@@ -23,9 +23,14 @@ extension MissionClaimBurst {
 
 extension WorkTimerStore {
     /// 미션 화면 맨 위 '크리스마스 이벤트' 묶음의 줄. 서버에 도전 미션이 없거나 · 아직 모르거나 · 기간 밖이면 [].
+    /// **이 빌드가 그릴 수 있는 캐릭터(`drawableCharacterIDs` — 번들에 그림이 실재하는 것)의 줄만** 남긴다: `achievements_status()` 는 능력 번호를
+    /// 받지 않아 서버가 거를 수 없다 — 다음 이벤트가 새 캐릭터(min_protocol 13 …)를 같은 `event_missions` 키로 내면 이 빌드는 날것의 id 칩 · 빈 초상
+    /// 줄을 세우고 [받기] 는 needs_update 만 받는다(`character_missions` 에서 피하려고 새 키를 만든 그 함정). 레일 배지(`missionClaimableCount`)도
+    /// 이 줄만 센다.
     var eventMissionRows: [EventMission] {
-        guard !achievementsUnavailable else { return [] }
-        return achievements?.eventRows ?? []
+        guard !achievementsUnavailable, let rows = achievements?.eventRows, !rows.isEmpty else { return [] }
+        let drawable = Set(drawableCharacterIDs)
+        return rows.filter { drawable.contains($0.characterID) }
     }
 
     /// 이벤트 미션 받기 — `event_mission_claim(p_key, p_protocol)`. **같은 키가 떠 있으면 요청 0건**(nil). 번호는 이 앱의 능력 번호

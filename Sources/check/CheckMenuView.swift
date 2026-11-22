@@ -1072,6 +1072,8 @@ struct CheckMenuView: View {
                         // 목록 패널이라 다른 목록과 **같은 창 높이 예산**을 받는다(배너 · 목표 편집이 얹히면 줄이 스크롤로 밀린다).
                         MissionPanel(
                             missions: store.missions,
+                            // 크리스마스 이벤트 묶음(맨 위 — 응답의 `event_missions`, 기간 밖 · 옛 서버면 []).
+                            eventMissions: store.eventMissionRows,
                             // 일일 미션 6줄(v0.3.64 — 응답의 `daily`, 하루가 끝났으면 새 날의 모양). nil 이면 6줄만 감춘다(3시간 줄은 남는다).
                             dailyMissions: store.dailyMissionRows,
                             weeklyWork: store.weeklyWork,
@@ -1102,7 +1104,11 @@ struct CheckMenuView: View {
                                 claimCharacter: { store.claimCharacterMission(key: $0) },
                                 // 묶음 머리 [모두 받기](제보 11-17) — 키 없는 받기 = 그 묶음의 받을 것 전부(누적은 루비 미션만).
                                 claimAllAchievements: { store.claimAchievement(key: nil) },
-                                claimAllDaily: { store.claimDailyMission(key: nil) }
+                                claimAllDaily: { store.claimDailyMission(key: nil) },
+                                // 이벤트 미션 받기(크리스마스 근무 미션 → 순록 아잉이 · `event_mission_claim`). 떠 있음 · 실패 안내는 따로 센다.
+                                claimEvent: { store.claimEventMission(key: $0) },
+                                eventInFlightKeys: store.eventMissionClaimsInFlight,
+                                eventFailures: store.eventMissionClaimFailures
                             ),
                             // 미션 화면이 떠 있으니 이 sync 가 도전 미션도 다시 묻는다(`achievementsReason(forWallet:)`).
                             onRetry: { store.syncUltraWallet(reason: .panelOpen) },
@@ -5644,6 +5650,8 @@ enum MissionPanelCopy {
 ///   스크롤 창 높이(`capHeight`)는 그대로다 — 묶음 머리는 **스크롤 내용**의 높이에만 더해진다(`contentHeight`). 창이 안 자란다.
 private struct MissionPanel: View {
     let missions: [MissionProgress]
+    /// 크리스마스 이벤트 줄(서버 `event_missions` — 기간 12-14 ~ 받기 마감 01-01 KST 동안만). 비면 묶음째 안 그린다(간격도 없다).
+    var eventMissions: [EventMission] = []
     /// 일일 미션 줄(v0.3.64 — 서버 `daily`, 하루가 끝난 응답이면 새 날의 모양). **nil = 감춘다**(옛 서버 · 404 · 해석 실패 · 아직 모름).
     var dailyMissions: [DailyMissionStatus.Mission]? = nil
     /// 이번 주 누적 근무 보상(v0.3.55). nil 이거나 줄을 그릴 만큼 모르면(`gauge == nil`) 줄을 **안 그린다** — 함수가 없는
@@ -5730,12 +5738,14 @@ private struct MissionPanel: View {
 
     /// 스크롤 **내용**의 높이(v0.3.64 — 세 묶음). 그리기와 같은 셈이다: 일일 머리 + 일일 줄(3시간 · 그 밖의 미션 줄 · 서버 일일 줄) +
     /// 안내줄 + 주간 묶음(머리 + 줄) + 누적 절. 창 높이를 정하는 것은 이 값이 아니라 `capHeight`(예전 줄 상한)다 — 넘치면 스크롤이다.
+    /// 크리스마스 이벤트 묶음(맨 위)도 센다 — 묶음 + 뒤 간격(`EventMissionSectionLayout`). 줄이 없으면 0.
     static func contentHeight(missionRowCount: Int, dailyRowCount: Int, hasNotice: Bool, hasWeekly: Bool,
-                              achievementSection: AchievementSectionState) -> CGFloat {
+                              achievementSection: AchievementSectionState, eventRowCount: Int = 0) -> CGFloat {
         let groupHeader = MissionGroupLayout.headerHeight + rowSpacing
         let dailyRows = max(1, missionRowCount) + dailyRowCount
         let weekly = hasWeekly ? rowSpacing + groupHeader + rowHeight : 0
-        return groupHeader + listContentHeight(rowCount: dailyRows) + (hasNotice ? noticeStripHeight : 0)
+        return EventMissionSectionLayout.height(rowCount: eventRowCount)
+            + groupHeader + listContentHeight(rowCount: dailyRows) + (hasNotice ? noticeStripHeight : 0)
             + weekly + AchievementSectionLayout.height(achievementSection)
     }
 
@@ -5748,8 +5758,12 @@ private struct MissionPanel: View {
         // 묶음 머리 · 일일 줄 · 주간 줄 · 누적 절도 같은 셈에 든다 — 빼고 세면 스크롤로 넘어가야 할 높이를 펼쳐 창이 자란다.
         let contentHeight = Self.contentHeight(missionRowCount: missions.count, dailyRowCount: daily.count,
                                                hasNotice: noticeHeight > 0, hasWeekly: weeklyRow != nil,
-                                               achievementSection: achievementSection)
+                                               achievementSection: achievementSection, eventRowCount: eventMissions.count)
         let rows = VStack(spacing: Self.rowSpacing) {
+            // ── 크리스마스 이벤트(맨 위) — 서버가 항목을 줄 때만(기간 밖 · 옛 서버면 묶음째 없다 · 간격도 없다) ──
+            if !eventMissions.isEmpty {
+                EventMissionSectionView(rows: eventMissions)
+            }
             // ── 일일 미션(v0.3.64) — 머리 · 3시간 줄 · 안내줄 · 서버 일일 줄 ──
             MissionGroupHeader(title: DailyMissionCopy.sectionTitle, note: DailyMissionCopy.resetNote,
                                pendingCount: dailyClaimableCount,

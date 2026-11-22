@@ -479,10 +479,11 @@ extension WorkTimerStore {
     func clearMissionClaimFailures() {
         if !achievementClaimFailedKeys.isEmpty { achievementClaimFailedKeys = [] }
         if !dailyMissionClaimFailedKeys.isEmpty { dailyMissionClaimFailedKeys = [] }
+        if !eventMissionClaimFailures.isEmpty { eventMissionClaimFailures = [:] }
         if weeklyClaimFailed { weeklyClaimFailed = false }
     }
 
-    private func startClaimBurst(target: String, amount: Int, characterID: String? = nil) {
+    func startClaimBurst(target: String, amount: Int, characterID: String? = nil) {
         missionClaimBurstSerial &+= 1
         missionClaimBursts[target] = MissionClaimBurst(serial: missionClaimBurstSerial, target: target, amount: amount,
                                                        characterID: characterID)
@@ -494,10 +495,12 @@ extension WorkTimerStore {
     }
 
     /// 레일 [미션] 칸의 숫자 = 받을 일일 미션 수(v0.3.64 — 하루가 끝난 줄은 안 센다) + 받을 누적 미션 수(계열로 접기 전 — 콕 10 · 50 을
-    /// 둘 다 채웠으면 2) + 받을 주간 단계 수(어느 주든). 서버에 도전 미션이 없으면 앞의 둘은 0 이다(옛 서버 주간 응답도 0 — 받기가 없다).
+    /// 둘 다 채웠으면 2) + 받을 주간 단계 수(어느 주든) + 받을 이벤트 줄 수(크리스마스 근무 미션). 서버에 도전 미션이 없으면 주간 말고는
+    /// 0 이다(옛 서버 주간 응답도 0 — 받기가 없다).
     var missionClaimableCount: Int {
         let achievementCount = achievementsUnavailable ? 0 : (achievements?.claimableCount ?? 0)
         let dailyCount = achievementsUnavailable ? 0 : (achievements?.daily.map { $0.claimableCount(serverNowMs: dailyServerNowMs($0)) } ?? 0)
-        return dailyCount + achievementCount + (weeklyWork?.pendingCount ?? 0)
+        let eventCount = eventMissionRows.filter(\.isClaimable).count
+        return dailyCount + achievementCount + (weeklyWork?.pendingCount ?? 0) + eventCount
     }
 }

@@ -1540,6 +1540,13 @@ final class WorkTimerStore {
     var dailyMissionClaimsInFlight: Set<String> = []
     /// 마지막 받기가 실패한 일일 키(그 줄의 보조 문장 자리가 실패를 말한다 — 누적 줄과 같은 규약).
     var dailyMissionClaimFailedKeys: Set<String> = []
+    // ── 기간 이벤트 미션(크리스마스 근무 미션 → 순록 아잉이 · 응답의 최상위 `event_missions` · `event_mission_claim`) —
+    //    받기 · 배지는 WorkTimerStoreEventMissions.swift.
+    /// 떠 있는 이벤트 받기(키). 같은 키는 한 번에 하나(두 번 눌러도 요청 1건) · 버튼이 흐려진다. 누적 · 일일과 **따로** 센다.
+    var eventMissionClaimsInFlight: Set<String> = []
+    /// 마지막 이벤트 받기가 실패 · 거절된 키 → 그 줄의 부제 자리에 띄울 짧은 안내(어휘마다 — `EventMissionCopy.claimFailure`).
+    /// 그 키의 받기가 실패 아닌 답을 받으면 내려가고, 미션 화면 · 팝오버를 닫으면 비운다(누적 줄과 같은 규약).
+    var eventMissionClaimFailures: [String: String] = [:]
     /// 서버 시계 − 이 맥 시계(밀리초). 마지막 도전 미션 응답의 `server_now_ms` 로 잰다 — 일일 줄의 "하루가 끝났나"를 **서버 시각**으로
     /// 판정하려고(이 맥의 시계가 틀려도 어제 [받기]를 세우지 않게). 화면이 직접 읽지 않는다(`estimatedServerNowMs()`).
     @ObservationIgnored var achievementsServerClockOffsetMs = 0
@@ -4435,6 +4442,9 @@ extension WorkTimerStore {
         // 일일 미션 받기(v0.3.64)도 같은 이유로 내린다.
         dailyMissionClaimsInFlight = []
         dailyMissionClaimFailedKeys = []
+        // 이벤트 미션 받기도 같은 이유로 내린다.
+        eventMissionClaimsInFlight = []
+        eventMissionClaimFailures = [:]
         achievementsServerClockOffsetMs = 0
         dailyMissionRolloverNoted = nil
         achievementsRefetchAfterInFlight = false

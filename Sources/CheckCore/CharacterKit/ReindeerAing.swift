@@ -25,9 +25,14 @@ package nonisolated enum ReindeerAingArt {
     package static let displayName = "순록 아잉이"
     package static let resourceExtension = "png"
 
-    /// ★ 코 모양 — **이 한 줄만 바꾸면** 맥 3D(몸 셰이더 · 장식)가 함께 바뀐다. 초상 PNG 두 장(`aing_reindeer-{neutral,negative}.png`)은
-    ///   구운 그림이라 저절로 안 바뀐다 — 바꾼 뒤 생성기(`scripts/make-reindeer-aing.swift` — 이 값을 읽는다)를 다시 돌려 새로 굽는다
-    ///   (`ReindeerAingMac3DTests.portraitMatchesTheNoseStyle` 가 초상과 이 값이 갈리면 빨갛다). 기본 R1B(추천안 — 카드 #d_1e2E9rCGnSpS 답 대기).
+    /// ★ 코 모양 — 이 값 하나로 맥 3D(몸 셰이더 · 장식)와 근무 시계 자리(R1B 면 목 띠 · 방울을 피해 몸 아래 — `CheckOverlayCharacterView.timerVerticalFraction`)가
+    ///   함께 바뀐다. 기본 R1B(추천안 — 카드 #d_1e2E9rCGnSpS 답 대기). **카드 답으로 바꿀 때 할 일은 셋이다**(한 줄로 안 끝난다):
+    ///   ① 이 상수를 바꾼다.
+    ///   ② 초상 PNG 두 장(`aing_reindeer-{neutral,negative}.png`)은 구운 그림이라 저절로 안 바뀐다 — 생성기(`scripts/make-reindeer-aing.swift` —
+    ///      이 값을 읽는다 · 사용법은 그 파일 머리말)를 다시 돌려 새로 굽는다(`ReindeerAingMac3DTests.portraitMatchesTheNoseStyle` 가 초상 설명 글
+    ///      'nose=…' 과 이 값이 갈리면 빨갛다).
+    ///   ③ 시험의 기본값 못(`ReindeerAingCoreTests.noseStyles` 첫 줄 `#expect(noseStyle == …)`)을 새 값으로 바꾼다 — 실수로 바뀌는 것을 막는 못이다.
+    ///   초상 알파 상자(`V0336PortraitBoxTests.artSizes` 의 150×171)는 네 모양이 같아 안 고친다(2026-11-23 생성기로 네 모양을 구워 α>8 상자를 잼).
     ///   절차는 저장소 밖 `xmas-aing/reindeer-mac/NOTES.md` 에도 적었다.
     package static let noseStyle: ReindeerNoseStyle = .brownWithBells
 

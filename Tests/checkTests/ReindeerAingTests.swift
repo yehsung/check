@@ -114,7 +114,8 @@ import Testing
 
     @Test("코 네 모양: 상수 한 줄(기본 R1B) · 이름표 R1 · R1B · R1P · R1N · 코 색 · 불빛은 R1 · R1P 만 · 목 띠 · 방울은 R1B 만 — 셰이더와 장식이 같은 값으로 갈린다")
     func noseStyles() throws {
-        #expect(ReindeerAingArt.noseStyle == .brownWithBells, "기본은 R1B(추천안) — 카드 #d_1e2E9rCGnSpS 답이 오면 이 한 줄과 초상을 바꾼다")
+        #expect(ReindeerAingArt.noseStyle == .brownWithBells,
+                "기본은 R1B(추천안) — 카드 #d_1e2E9rCGnSpS 답으로 바꿀 때는 셋: ① ReindeerAingArt.noseStyle ② scripts/make-reindeer-aing.swift 다시 돌려 초상 두 장 굽기 ③ 이 줄의 기대값")
         #expect(ReindeerNoseStyle.allCases.map(\.draftLabel) == ["R1", "R1B", "R1P", "R1N"])
         for style in ReindeerNoseStyle.allCases { #expect(ReindeerNoseStyle(draftLabel: style.draftLabel) == style) }
         #expect(ReindeerNoseStyle(draftLabel: "R2") == nil)

@@ -249,18 +249,22 @@ import Testing
         #expect(!WorkTimerStore.isGachaOnly(Self.id, rows: []))
     }
 
-    @Test("잠긴 칸: 안 가지면 '미션 보상' 잠긴 칸 · 가지면 보유 칸 · 글자는 크리스마스 근무 미션(개발 아잉이의 '누적 근무 100시간'이 아니다)")
+    @Test("잠긴 칸: 안 가지면 '크리스마스 이벤트' 잠긴 칸 · 가지면 보유 칸 · 글자는 근무 20시간(개발 아잉이의 '누적 근무 100시간'이 아니다)")
     func lockedCell() {
         #expect(ShopCardLine.of(id: Self.id, owned: false, rows: [Self.row]) == .missionLocked)
         #expect(ShopCardLine.of(id: Self.id, owned: true, rows: [Self.row]) == .price)
-        let caption = CharacterCatalog.missionRewardLockedCaption(Self.id), hint = CharacterCatalog.missionRewardLockedHint(Self.id)
-        #expect(caption == ReindeerAingEvent.lockedCaption && hint == ReindeerAingEvent.lockedHint)
-        #expect(hint.contains("크리스마스 근무 미션") && hint.contains("20시간") && !hint.contains("100시간"), "\(hint)")
+        // 기간 중 한 순간(2026-12-20 12:00 KST)으로 고정 — 날짜 경계는 `ReindeerEventLockedCopyTests` 가 잰다.
+        let during = Date(timeIntervalSince1970: 1_797_735_600)
+        let caption = CharacterCatalog.missionRewardLockedCaption(Self.id)
+        let hint = CharacterCatalog.missionRewardLockedHint(Self.id, now: during)
+        #expect(caption == ReindeerAingEvent.lockedCaption && caption == "크리스마스 이벤트")
+        #expect(hint == ReindeerAingEvent.lockedHint(now: during) && hint == "12/14~12/25 근무 20시간이면 받아요")
+        #expect(hint.contains("20시간") && !hint.contains("100시간"), "\(hint)")
         #expect(!hint.contains("루비") && !hint.contains("구매") && !hint.contains("뽑기"), "판매 · 뽑기로 읽히는 말이 섞였다 — \(hint)")
         #expect(ShopCardLine.missionLocked.tooltip(name: "순록 아잉이", owned: false, missionHint: hint) == "순록 아잉이 — \(hint)")
         #expect(ShopCardLine.missionLocked.accessibilityLabel(name: "순록 아잉이", owned: false, missionCaption: caption, missionHint: hint)
                 == "순록 아잉이 잠김, \(caption) — \(hint)")
-        #expect(CheckCharacterPanel.lockedLabel(Self.id, name: "순록 아잉이") == "순록 아잉이 잠김 — \(hint)")
+        #expect(CheckCharacterPanel.lockedLabel(Self.id, name: "순록 아잉이", now: during) == "순록 아잉이 잠김 — \(hint)")
         // 개발 아잉이 글자는 그대로다.
         #expect(CharacterCatalog.missionRewardLockedHint(CharacterCatalog.devAingID) == DevAingMission.lockedHint)
         #expect(CharacterCatalog.missionRewardLockedCaption(CharacterCatalog.devAingID) == DevAingMission.lockedCaption)
@@ -630,7 +634,8 @@ import Testing
         }
         #expect(ReindeerAingFinish.markerName == "check.reindeerAing" && ReindeerAingDecor.decorNodeName == "check.reindeerDecor")
         for word in Self.banned {
-            #expect(!ReindeerAingArt.displayName.lowercased().contains(word) && !ReindeerAingEvent.lockedHint.lowercased().contains(word))
+            #expect(!ReindeerAingArt.displayName.lowercased().contains(word) && !ReindeerAingEvent.lockedHintDuring.lowercased().contains(word)
+                    && !ReindeerAingEvent.lockedHintAfter.lowercased().contains(word) && !EventMissionCopy.sectionTitle.lowercased().contains(word))
         }
     }
 }

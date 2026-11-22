@@ -273,8 +273,9 @@ package struct CharacterCatalog: Sendable {
     }
 
     /// 미션 보상 잠긴 칸의 얻는 길(누를 때 · 말풍선 · 읽기 이름) — 캐릭터마다. 개발 아잉이 글자('누적 근무 100시간')를 순록 칸에 쓰면 거짓이다.
-    package static func missionRewardLockedHint(_ id: String?) -> String {
-        isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedHint : DevAingMission.lockedHint
+    /// 순록은 날짜로 갈린다(기간 중 '12/14~12/25 근무 20시간이면 받아요' · 끝난 뒤 '2026 크리스마스 이벤트 보상이에요' — `ReindeerAingEvent`).
+    package static func missionRewardLockedHint(_ id: String?, now: Date = Date()) -> String {
+        isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedHint(now: now) : DevAingMission.lockedHint
     }
 
     /// 루비로 사는 내장 캐릭터 — 루비 아잉이 하나(v0.3.78). '루비' 뜻 자리(능력 번호 8)는 이 목록이다.

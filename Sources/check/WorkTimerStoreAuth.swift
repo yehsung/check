@@ -682,7 +682,7 @@ extension WorkTimerStore {
         // 미션 보상(개발에 찌든 아잉이 — v0.3.81 · 순록 아잉이 — 크리스마스 근무 미션)도 **고르지 않는다** — 얻는 길(그 미션)만 말한다.
         if case .character(let id) = selection, CharacterCatalog.isMissionRewardBuiltIn(id) {
             shopSelection = nil
-            shopNotice = CharacterCatalog.missionRewardLockedHint(id)
+            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
             return
         }
         // 선물 전용(케이크 아잉이 — v0.3.66 · 이슬 아잉이 — v0.3.74)은 **고르지 않는다** — 가격도 [구매하기]도 없는 잠긴 칸이다.
@@ -760,7 +760,7 @@ extension WorkTimerStore {
         // 미션 보상(v0.3.81 개발 아잉이 · 순록 아잉이)도 여기까지 와도 사지 않는다(서버도 `not_for_sale` 로 거절한다).
         if case .character(let id) = selection, CharacterCatalog.isMissionRewardBuiltIn(id) {
             shopSelection = nil
-            shopNotice = CharacterCatalog.missionRewardLockedHint(id)
+            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
             return
         }
         // 선물 전용(v0.3.66 생일 · v0.3.74 술 한잔)도 여기까지 와도 사지 않는다(서버도 `not_for_sale` 로 거절한다).

@@ -783,14 +783,28 @@ private final class ReindeerRowBuffer: @unchecked Sendable {
 // MARK: - 얻는 길 — 크리스마스 근무 미션(이벤트 보상)
 
 /// 순록 아잉이를 얻는 크리스마스 근무 미션의 계약 값 · 잠긴 칸 글자(순수 — 맥 · 폰이 같은 글자를 쓴다). 서버 정본은 이벤트 미션
-/// (`achievements_status().event_missions` · `event_mission_claim(p_key, p_protocol)` — 서버 단계)이고, 미션 화면 · 받기는 다음 단계다.
-/// 여기는 상점 · 고르기의 잠긴 칸이 **판매로 읽히지 않게** 하는 글자만 둔다 — 잠긴 칸 문구는 미션 화면 단계가 다듬는다(지금 값은 서버 미션
-/// 제목 · 부제와 같은 말).
+/// (`achievements_status().event_missions` · `event_mission_claim(p_key, p_protocol)` — 저장소 밖 초안 `reindeer_aing_event.sql`)이고,
+/// 미션 화면 줄 · 받기는 `EventMissions.swift`(코어) · `CheckEventMissionRows.swift`(맥)다.
+/// 여기는 상점 · 고르기의 잠긴 칸이 **판매로 읽히지 않게** 하는 글자와 날짜만 둔다(생성기가 이 파일만 같이 컴파일한다 — Foundation 만).
 package enum ReindeerAingEvent {
     /// 서버 이벤트 미션 키.
     package static let missionKey = "xmas2026_work20"
-    /// 상점 · 고르기 잠긴 칸의 아래 줄(자물쇠 옆) — 개발 아잉이와 같은 '미션 보상'.
-    package static let lockedCaption = "미션 보상"
-    /// 잠긴 칸을 눌렀을 때 · 말풍선 — 얻는 길(서버 미션 제목 '크리스마스 근무 미션' · 부제 '12월 14일~25일에 20시간 근무하기').
-    package static let lockedHint = "크리스마스 근무 미션 '12월 14일~25일에 20시간 근무하기'를 채우면 받아요"
+    /// 상점 · 고르기 잠긴 칸의 아래 줄(자물쇠 옆).
+    package static let lockedCaption = "크리스마스 이벤트"
+    /// 기간 중(2026-12-14 ~ 12-25 KST) 잠긴 칸을 눌렀을 때 · 말풍선 — 얻는 길.
+    package static let lockedHintDuring = "12/14~12/25 근무 20시간이면 받아요"
+    /// 기간이 끝난 뒤(2026-12-26 00:00 KST ~) — 이제 얻는 길이 없다. 무엇의 보상이었는지만 말한다.
+    package static let lockedHintAfter = "2026 크리스마스 이벤트 보상이에요"
+
+    /// 기간 시작 2026-12-14 00:00 KST(포함) — 서버 정의표 `starts_at` 과 같은 순간.
+    package static let startsAt = Date(timeIntervalSince1970: 1_797_174_000)
+    /// 기간 끝 2026-12-26 00:00 KST(제외) — 서버 `ends_at`. 이 순간부터 잠긴 칸 글자가 '보상이에요'로 바뀐다.
+    package static let endsAt = Date(timeIntervalSince1970: 1_798_210_800)
+    /// 받기 마감 2027-01-01 00:00 KST(제외) — 서버 `claim_until`(그 뒤엔 미션 줄이 사라진다).
+    package static let claimUntil = Date(timeIntervalSince1970: 1_798_729_200)
+
+    /// 잠긴 칸의 얻는 길 — 날짜로 고른다(기간 끝 전 = 기간 중 글자). 서버 행이 12-14 아침에 생기므로 그 전에는 칸 자체가 없다.
+    package static func lockedHint(now: Date = Date()) -> String {
+        now < endsAt ? lockedHintDuring : lockedHintAfter
+    }
 }

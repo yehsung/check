@@ -124,7 +124,7 @@ extension WorkTimerStore {
         }
         // 미션 보상(개발에 찌든 아잉이 — v0.3.81 · 순록 아잉이 — 크리스마스 근무 미션): 상점을 열고 얻는 길을 말한다(글자는 캐릭터마다).
         if CharacterCatalog.isMissionRewardBuiltIn(id) {
-            shopNotice = CharacterCatalog.missionRewardLockedHint(id)
+            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
             return
         }
         guard CharacterCatalog.isGachaOnlyBuiltIn(id) else { return }

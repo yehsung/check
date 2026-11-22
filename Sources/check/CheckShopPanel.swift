@@ -808,6 +808,9 @@ struct CheckShopPanel: View {
         let missionLocked = line == .missionLocked
         // 잠긴 칸의 글자는 그 캐릭터를 주는 선물 종류의 묶음(케이크 → 생일 · 이슬 → 술 한잔 — v0.3.74).
         let giftCopy = WorkTimerStore.giftCopy(for: entry.id)
+        // 미션 보상 잠긴 칸의 글자도 캐릭터마다(개발 아잉이 '누적 근무 100시간' · 순록 아잉이 '크리스마스 근무 미션').
+        let missionCaption = CharacterCatalog.missionRewardLockedCaption(entry.id)
+        let missionHint = CharacterCatalog.missionRewardLockedHint(entry.id)
         let affordable = !giftLocked && !missionLocked && (gachaOnly || ((store.rubyBalance).flatMap { have in entry.price.map { have >= $0 } } ?? false))
         let name = catalog.manifest(id: entry.id)?.displayName ?? entry.id
         let picked = store.shopSelection == .character(entry.id)
@@ -826,7 +829,7 @@ struct CheckShopPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 if missionLocked {
-                    ShopMissionLockedCaption()
+                    ShopMissionLockedCaption(caption: missionCaption)
                 } else if giftLocked {
                     ShopGiftLockedCaption(copy: giftCopy)
                 } else if gachaOnly {
@@ -880,8 +883,9 @@ struct CheckShopPanel: View {
         // 구매 중에만 막는다. 보유한 것도 누를 수 있다 — 누르면 "이미 갖고 있어요"라고 말한다
         // (침묵하면 눌러도 아무 일이 없어 고장으로 보인다).
         .disabled(store.purchasingID != nil)
-        .checkTooltip(line.tooltip(name: name, owned: owned, gift: giftCopy, acquireHint: GachaText.acquireHint(for: entry.id)))
-        .accessibilityLabel(line.accessibilityLabel(name: name, owned: owned, gift: giftCopy, acquireHint: GachaText.acquireHint(for: entry.id)))
+        .checkTooltip(line.tooltip(name: name, owned: owned, gift: giftCopy, acquireHint: GachaText.acquireHint(for: entry.id), missionHint: missionHint))
+        .accessibilityLabel(line.accessibilityLabel(name: name, owned: owned, gift: giftCopy, acquireHint: GachaText.acquireHint(for: entry.id),
+                                                    missionCaption: missionCaption, missionHint: missionHint))
     }
 }
 
@@ -891,8 +895,8 @@ enum ShopCardLine: Equatable, Sendable {
     case giftLocked
     /// 뽑기 전용(황금 · 무지개 아잉이 — 서버 표식 포함): "뽑기 또는 조각 20개" / 보유.
     case gachaOnly
-    /// 미션 보상 잠긴 칸(v0.3.81 개발에 찌든 아잉이 — 안 가진 사람): 자물쇠 + '미션 보상'. 서버 행은 판매를 막으려 `gacha_only` 를 싣지만
-    /// 뽑기에는 없다 — 그래서 뽑기 갈래보다 **먼저** 가른다(id 로 안다).
+    /// 미션 보상 잠긴 칸(v0.3.81 개발에 찌든 아잉이 · 순록 아잉이 — 안 가진 사람): 자물쇠 + '미션 보상'. 서버 행은 판매를 막으려 `gacha_only` 를
+    /// 싣지만 뽑기에는 없다 — 그래서 뽑기 갈래보다 **먼저** 가른다(id 로 안다). 글자는 캐릭터마다(`CharacterCatalog.missionRewardLocked…`).
     case missionLocked
     /// 루비 가격 / 보유. 가진 케이크도 여기다(보통 보유 칸).
     case price
@@ -906,23 +910,26 @@ enum ShopCardLine: Equatable, Sendable {
 
     /// 말풍선 — 얻는 길을 말한다(잠긴 칸 · 뽑기 전용에 "사기"는 거짓이다). `gift` = 잠긴 칸을 주는 선물 종류의 문구(기본 생일 — 0.3.66).
     /// `acquireHint` = 뽑기 전용 칸의 얻는 길(기본 "뽑기나 조각 교환으로…" · 조각 교환 전용 흑우는 "조각 교환으로만…" — `GachaText.acquireHint(for:)`).
-    func tooltip(name: String, owned: Bool, gift: CharacterGiftCopy = .birthday, acquireHint: String = GachaText.gachaOnlyHint) -> String {
+    /// `missionHint` = 미션 보상 잠긴 칸의 얻는 길(기본 개발 아잉이 — 순록은 `CharacterCatalog.missionRewardLockedHint(id)`).
+    func tooltip(name: String, owned: Bool, gift: CharacterGiftCopy = .birthday, acquireHint: String = GachaText.gachaOnlyHint,
+                 missionHint: String = DevAingMission.lockedHint) -> String {
         if owned { return "\(name) — 보유 중" }
         switch self {
         case .giftLocked: return "\(name) — \(gift.lockedHint)"
         case .gachaOnly: return "\(name) — \(acquireHint)"
-        case .missionLocked: return "\(name) — \(DevAingMission.lockedHint)"
+        case .missionLocked: return "\(name) — \(missionHint)"
         case .price: return "\(name) 사기"
         }
     }
 
-    /// 읽기 이름.
-    func accessibilityLabel(name: String, owned: Bool, gift: CharacterGiftCopy = .birthday, acquireHint: String = GachaText.gachaOnlyHint) -> String {
+    /// 읽기 이름. `missionCaption` · `missionHint` = 미션 보상 잠긴 칸의 글자(기본 개발 아잉이).
+    func accessibilityLabel(name: String, owned: Bool, gift: CharacterGiftCopy = .birthday, acquireHint: String = GachaText.gachaOnlyHint,
+                            missionCaption: String = DevAingMission.lockedCaption, missionHint: String = DevAingMission.lockedHint) -> String {
         if owned { return "\(name) 보유 중" }
         switch self {
         case .giftLocked: return "\(name) 잠김, \(gift.lockedCaption) — \(gift.lockedHint)"
         case .gachaOnly: return "\(name), \(acquireHint)"
-        case .missionLocked: return "\(name) 잠김, \(DevAingMission.lockedCaption) — \(DevAingMission.lockedHint)"
+        case .missionLocked: return "\(name) 잠김, \(missionCaption) — \(missionHint)"
         case .price: return "\(name) 사기"
         }
     }
@@ -1036,13 +1043,16 @@ struct OmokSkinPreview: View {
     }
 }
 
-/// 상점 잠긴 칸(미션 보상 — v0.3.81 개발에 찌든 아잉이)의 아래 줄: 자물쇠 + '미션 보상'. 선물 잠긴 칸과 같은 모양 · 같은 자리.
+/// 상점 잠긴 칸(미션 보상 — v0.3.81 개발에 찌든 아잉이 · 순록 아잉이)의 아래 줄: 자물쇠 + '미션 보상'. 선물 잠긴 칸과 같은 모양 · 같은 자리.
 struct ShopMissionLockedCaption: View {
+    /// 아래 줄 글자(캐릭터마다 — `CharacterCatalog.missionRewardLockedCaption`). 기본은 개발 아잉이 '미션 보상'.
+    var caption: String = DevAingMission.lockedCaption
+
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "lock.fill")
                 .font(.system(size: 8, weight: .bold))
-            Text(DevAingMission.lockedCaption)
+            Text(caption)
                 .font(.caption2.weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)

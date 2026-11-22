@@ -182,11 +182,27 @@ package struct CharacterCatalog: Sendable {
         kind: .scene3D
     )
 
+    /// 순록 아잉이(크리스마스 근무 미션 보상)의 고정 id. 서버 CHECK · 가격표(개발 아잉이 행을 본뜬 미션 보상 행 — `gacha_only = true` 로 판매 ·
+    /// 뽑기 · 교환을 막는다 · 선물 아님 · `min_protocol = 12` · 정렬 2008) · 소유(`acquired_via = 'event'`)의 id 와 같다.
+    /// 대표 결정(2026-11-23 #d_NIXcpCrxw7xF) "근무 미션 · 12-14~25 · 맥 먼저" · 그림 시안 R1(코는 `ReindeerAingArt.noseStyle`). 정본은 `ReindeerAingArt`.
+    package static let reindeerAingID = ReindeerAingArt.characterID
+
+    /// 코드에 박힌 순록 아잉이 — 아잉과 **같은 3D 메시**(몸매 · 지느러미 팔 그대로)에 순록 마감(`CharacterManifest.Finish.reindeer` — 밤색 털 ·
+    /// 배 털 · 주둥이 · 뿔 · 귀 · 코 · 발굽 · 꼬리)을 입힌 변형이다. **이벤트 보상**(개발 아잉이의 '미션 보상'과 같은 길): 루비로도 · 뽑기로도 ·
+    /// 조각 교환으로도 · 선물로도 못 얻고, 크리스마스 근무 미션을 채운 사람이 받는다.
+    package static let builtInReindeerAing = CharacterManifest(
+        id: reindeerAingID,
+        displayName: ReindeerAingArt.displayName,
+        kind: .scene3D
+    )
+
     /// 코드에 박힌 항목 전부 — **표시 순서 그대로**(아잉, 황금 아잉이, 무지개 아잉이, 딸기 케이크 아잉이, 초코 케이크 아잉이, 이슬 아잉이,
-    /// 빼빼로 아잉이, 흑우 아잉이, 루비 아잉이, 개발에 찌든 아잉이, 부산 갈매기 아잉이, 서울의 밤 아잉이, 산타 아잉이). 번들이 비어도 이 열은 늘 있다.
+    /// 빼빼로 아잉이, 흑우 아잉이, 루비 아잉이, 개발에 찌든 아잉이, 부산 갈매기 아잉이, 서울의 밤 아잉이, 산타 아잉이, 순록 아잉이). 번들이 비어도
+    /// 이 열은 늘 있다.
     package static let builtIns: [CharacterManifest] = [
         builtInAing, builtInGoldAing, builtInRainbowAing, builtInCakeStrawberryAing, builtInCakeChocoAing, builtInIsulAing,
         builtInPeperoAing, builtInHwooAing, builtInRubyAing, builtInDevAing, builtInBusanAing, builtInSeoulAing, builtInSantaAing,
+        builtInReindeerAing,
     ]
 
     /// 이 id 가 황금 아잉이인가. 앞뒤 공백·대소문자를 봐주지 않는다(서버 값은 정확히 `aing_gold` 다).
@@ -230,11 +246,35 @@ package struct CharacterCatalog: Sendable {
     /// 개발에 찌든 아잉이 — '개발' 뜻 자리(능력 번호 9)는 이 목록이다.
     package static let devBuiltInIDs: [String] = [devAingID]
 
-    /// 도전 미션 보상으로만 얻는 내장 캐릭터인가(v0.3.81 개발에 찌든 아잉이 — 대표 #d_OwYy6Avg5alV "미션보상으로 가자. 총 누적근무시간
-    /// 100시간 이상달성"). 상점에서 못 사고 뽑기 · 조각 · 선물에도 없다. 서버 가격표 행은 판매를 막으려고 `gacha_only = true` 를 싣지만
-    /// **뽑기 전용이 아니다**(`ShopCharacterRow.isGachaOnly` 가 이 판정으로 거른다 — 케이크의 `gacha_only` 와 같은 사정).
+    /// 미션 보상으로만 얻는 내장 캐릭터인가 — 도전 미션(v0.3.81 개발에 찌든 아잉이 — 대표 #d_OwYy6Avg5alV "미션보상으로 가자. 총 누적근무시간
+    /// 100시간 이상달성")과 이벤트 미션(순록 아잉이 — 대표 #d_NIXcpCrxw7xF "근무 미션 · 12-14~25", `isEventRewardBuiltIn`). 상점에서 못 사고
+    /// 뽑기 · 조각 · 선물에도 없다. 서버 가격표 행은 판매를 막으려고 `gacha_only = true` 를 싣지만 **뽑기 전용이 아니다**(`ShopCharacterRow.isGachaOnly`
+    /// 가 이 판정으로 거른다 — 케이크의 `gacha_only` 와 같은 사정). 잠긴 칸의 글자는 캐릭터마다다(`missionRewardLockedCaption` · `…Hint`).
     package static func isMissionRewardBuiltIn(_ id: String?) -> Bool {
-        isDevAing(id)
+        isDevAing(id) || isEventRewardBuiltIn(id)
+    }
+
+    /// 이 id 가 순록 아잉이인가. 금과 같은 규칙(정확히 `aing_reindeer` 만 — 공백 · 대소문자를 봐주지 않는다).
+    package static func isReindeerAing(_ id: String?) -> Bool {
+        id == reindeerAingID
+    }
+
+    /// 이벤트 미션 보상 내장 캐릭터 — 순록 아잉이 하나(크리스마스 근무 미션). '순록' 뜻 자리(능력 번호 12)는 이 목록이다.
+    package static let eventRewardBuiltInIDs: [String] = [reindeerAingID]
+
+    /// 기간 이벤트 미션의 보상으로만 얻는 내장 캐릭터인가(순록 아잉이). 미션 보상(`isMissionRewardBuiltIn`)의 부분집합이다.
+    package static func isEventRewardBuiltIn(_ id: String?) -> Bool {
+        isReindeerAing(id)
+    }
+
+    /// 미션 보상 잠긴 칸의 아래 줄(자물쇠 옆) — 캐릭터마다(개발 = `DevAingMission` · 순록 = `ReindeerAingEvent`).
+    package static func missionRewardLockedCaption(_ id: String?) -> String {
+        isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedCaption : DevAingMission.lockedCaption
+    }
+
+    /// 미션 보상 잠긴 칸의 얻는 길(누를 때 · 말풍선 · 읽기 이름) — 캐릭터마다. 개발 아잉이 글자('누적 근무 100시간')를 순록 칸에 쓰면 거짓이다.
+    package static func missionRewardLockedHint(_ id: String?) -> String {
+        isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedHint : DevAingMission.lockedHint
     }
 
     /// 루비로 사는 내장 캐릭터 — 루비 아잉이 하나(v0.3.78). '루비' 뜻 자리(능력 번호 8)는 이 목록이다.
@@ -313,7 +353,7 @@ package struct CharacterCatalog: Sendable {
     package static let regionGiftBuiltInIDs: [String] = [busanAingID, seoulAingID]
 
     /// 크리스마스 선물 내장 캐릭터 — 산타 아잉이 하나. 크리스마스 선물의 선택지는 이 목록뿐이다. '산타' 뜻 자리(능력 번호 11 · 크리스마스 선물
-    /// 선택지)는 이 목록이다 — 루돌프(순록 아잉이)는 따로 기획한다(대표 #d_3VZdglOgRABx), 여기 섞지 않는다.
+    /// 선택지)는 이 목록이다 — 순록 아잉이는 따로 기획한 이벤트 보상이다(대표 #d_3VZdglOgRABx · #d_NIXcpCrxw7xF — `eventRewardBuiltInIDs`), 여기 섞지 않는다.
     package static let santaGiftBuiltInIDs: [String] = [santaAingID]
 
     /// 선물 전용 내장 캐릭터 **전부**(생일 → 술 → 빼빼로, 표시 순서) — '루비로 못 산다 · 잠긴 칸' 뜻으로만 쓴다(`isGiftOnlyBuiltIn` 과 같은 집합).

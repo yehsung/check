@@ -141,6 +141,8 @@ enum GachaPalette {
         case .busan, .seoul: return nil
         // 산타 아잉이(크리스마스 선물 전용)도 희귀가 아니다(`Finish.isRare` 거짓).
         case .santa: return nil
+        // 순록 아잉이(크리스마스 근무 미션 보상)도 희귀가 아니다(`Finish.isRare` 거짓).
+        case .reindeer: return nil
         }
     }
 

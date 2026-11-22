@@ -160,6 +160,10 @@ enum CheckCharacter3DScene {
         // 둥근 팔 장식(`check.santaDecor`) + 표식. 내려 세우지 않는다(털 방울이 빼빼로 막대 끝보다 낮다 — 울트라만 엔진이 내려 세운다,
         // `SantaAingFinish` 머리말 ★ 프레이밍).
         case .santa: SantaAingFinish.apply(to: character)
+        // 순록 아잉이(크리스마스 근무 미션 보상): 무지개와 같은 디퓨즈 합성 + 순록 몸 셰이더(코 모양 `ReindeerAingArt.noseStyle`) + 뿔 · 귀 · 코 ·
+        // (방울) · 발굽 · 꼬리 장식(`check.reindeerDecor`) + 표식 + 프레이밍 내림(`ReindeerAingFinish.framingDrop` — 뿔이 부유 꼭대기에서 안 잘리게,
+        // 울트라는 엔진이 더 내려 세운다 · `ReindeerAingFinish` 머리말 ★ 프레이밍).
+        case .reindeer: ReindeerAingFinish.apply(to: character)
         }
     }
 

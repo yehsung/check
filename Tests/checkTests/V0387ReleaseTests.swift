@@ -45,7 +45,8 @@ func v0387VersionAndChangelog() throws {
 func v0387SantaShipsHidden() throws {
     let drawable = WorkTimerStore.bundledDrawableCharacterIDs
     #expect(drawable.contains(CharacterCatalog.santaAingID), "번들 drawable \(drawable) 에 산타가 없다")
-    #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == ShopWire.santaProtocol,
+    // 옛 판 게이트 — 번호는 누적이라 '11 이상'(순록 아잉이 판은 12).
+    #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) >= ShopWire.santaProtocol,
             "출시 빌드가 11 을 싣지 않으면 12-21 에 아무도 산타 선물을 못 받는다")
     #expect(CharacterGiftKind.santa.minProtocol == ShopWire.santaProtocol)
     #expect(ShopWire.santaProtocol == 11)

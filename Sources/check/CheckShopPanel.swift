@@ -192,8 +192,16 @@ enum ShopText {
     /// 말하는 동안은 세우지 않는다 — 루비로 살 수 없는 것을 말하는 줄 옆에 흐린 [구매하기] 가 서면 "지금은 못 산다(루비가 모자라다)"로
     /// 읽힌다(폰 검토의 흐린 '사기' 단추와 같은 결함). 그 자리는 안내가 두 줄로 쓴다. 그 밖(아무것도 안 고름 · 고름 · 다른 안내)은 그대로다.
     /// (v0.3.74) 술 한잔 선물 전용(이슬 아잉이)의 잠긴 칸도 같다 — 안내가 **어느 선물 종류의** 얻는 길이든(`CharacterGiftKind.allCases`).
+    /// 미션 보상 잠긴 칸(개발에 찌든 아잉이 · 순록 아잉이)도 같다 — 판매하지 않는 캐릭터의 얻는 길 옆에 흐린 [구매하기] 가 서면 판매로 읽힌다
+    /// (폰은 미션 보상 칸에서 사기 단추를 일부러 없앴다 — `MeStoreCharacters.isMissionLocked`).
     static func barShowsBuyButton(selection: ShopSelection?, notice: String?) -> Bool {
-        !(selection == nil && isGiftLockedHint(notice))
+        !(selection == nil && (isGiftLockedHint(notice) || isMissionLockedHint(notice)))
+    }
+
+    /// 이 안내가 미션 보상 잠긴 칸의 얻는 길인가(개발 아잉이 · 순록 아잉이 기간 중 · 끝난 뒤 — `CharacterCatalog.missionRewardLockedHints`).
+    static func isMissionLockedHint(_ notice: String?) -> Bool {
+        guard let notice else { return false }
+        return CharacterCatalog.missionRewardLockedHints.contains(notice)
     }
 
     /// 이 안내가 선물 전용 잠긴 칸의 얻는 길인가(생일 · 술 한잔 — 종류의 문구 묶음 그대로).
@@ -413,7 +421,8 @@ struct CheckShopPanel: View {
             } else {
                 // 선물 전용 잠긴 칸을 눌렀다(v0.3.66 생일 · v0.3.74 술 한잔) — 살 수 없으므로 [구매하기] · 값을 세우지 않고, 얻는 길만 두 줄로 말한다
                 // (한 줄이면 "루비나 뽑기로…" 에서 잘린다). 두 줄 caption2 는 바의 고정 높이 안에 든다 — 높이는 그대로다.
-                // 글자는 스토어가 고른 그 종류의 안내다(`selectShopItem` → `WorkTimerStore.giftCopy(for:)`).
+                // 글자는 스토어가 고른 그 종류의 안내다(`selectShopItem` → `WorkTimerStore.giftCopy(for:)`). 미션 보상 잠긴 칸(개발 · 순록)도 이 자리다
+                // (안내 = `CharacterCatalog.missionRewardLockedHint` — 순록은 날짜로 갈린다).
                 Image(systemName: "lock.fill")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(CheckTheme.secondaryText)

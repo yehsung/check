@@ -278,6 +278,12 @@ package struct CharacterCatalog: Sendable {
         isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedHint(now: now) : DevAingMission.lockedHint
     }
 
+    /// `missionRewardLockedHint` 가 돌려줄 수 있는 글자 전부 — 맥 상점 바가 이 안내 옆에 [구매하기] 를 세우지 않는 판정(`ShopText.isMissionLockedHint`)이
+    /// 쓴다. 미션 보상 캐릭터나 날짜 갈래를 더하면 여기에도 더한다(`ReindeerShopBarTests.missionHintListCoversEveryHint` 가 모든 미션 보상 id · 날짜 경계로 맞댄다).
+    package static let missionRewardLockedHints: [String] = [
+        DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter,
+    ]
+
     /// 루비로 사는 내장 캐릭터 — 루비 아잉이 하나(v0.3.78). '루비' 뜻 자리(능력 번호 8)는 이 목록이다.
     package static let shopBuiltInIDs: [String] = [rubyAingID]
 

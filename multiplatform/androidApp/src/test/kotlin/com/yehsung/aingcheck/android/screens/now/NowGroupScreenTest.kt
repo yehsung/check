@@ -1,6 +1,6 @@
 // 화면 자리: layout-B.md(B안) ① 지금 탭 · 계약 server-contract.md §3-2 team_mine · §3-3 team_status_board · my_work_state (g1) · WBS WP-06 시험 줄(UI 스냅숏 · 짝 게이트)
 // 〔판 10 · WP-06〕 지금 탭 group 모드 화면 — 의미 트리로 잰다(픽셀 골든은 켜는 날 전 화면이 그대로라 기존 골든이 판 9 모습을 지킨다):
-//  · 그룹 카드: 칩 줄(그룹 2개 이상 · '개인' 칩 없음 · [+ 그룹]) · 이름 · 배지 · [대화방 n][초대][순위] · 톱니 · 카드/단추가 등록된 목적지를 연다.
+//  · 그룹 카드: 칩 줄(그룹이 있으면 그룹 칩 · '개인' 칩 없음 · [+ 그룹]) · 이름 · 배지 · [대화방 n][초대][순위] · 톱니 · 카드/단추가 등록된 목적지를 연다.
 //  · 개인 카드: [개인][+ 그룹] · 안내 카드 [만들기][찾기][코드] · 목표 없는 내 카드(연필 · % 없음) · 근무 단추가 켜져 있다(짝 게이트 — 실제 PhoneWorkController).
 //  · 그룹장 연필 있음 / 그룹원 · 운영자 관리 그룹 연필 없음 · 운영자 관리 그룹은 [초대] 없음.
 //  · legacy(문 닫힘): 칩 · 카드가 없다(판 9 모습).
@@ -86,9 +86,13 @@ class NowGroupScreenTest {
     @Volatile private var teams: List<String> = emptyList()
     @Volatile private var myWorkBody: String = MY_WORK_OFF
 
-    private fun group(id: String, name: String, role: String, adminManaged: Boolean = false, unread: Int = 0, visibility: String = "public"): String =
-        """{"team_id":"$id","name":"$name","role":"$role","visibility":"$visibility","join_policy":"open","admin_managed":$adminManaged,"member_count":6,""" +
-            """"member_cap":50,"weekly_goal_hours":20,"invite":null,"pending_requests":0,"chat_unread":$unread}"""
+    private fun group(
+        id: String, name: String, role: String, adminManaged: Boolean = false, unread: Int = 0, visibility: String = "public", inviteCode: String? = null,
+    ): String {
+        val invite = inviteCode?.let { """{"code":"$it","expires_at":null,"max_uses":null,"uses":0,"link":"https://aing-check.vercel.app/g/$it"}""" } ?: "null"
+        return """{"team_id":"$id","name":"$name","role":"$role","visibility":"$visibility","join_policy":"open","admin_managed":$adminManaged,"member_count":6,""" +
+            """"member_cap":50,"weekly_goal_hours":20,"invite":$invite,"pending_requests":0,"chat_unread":$unread}"""
+    }
 
     private val board = """{"status":"ok","team":{"team_id":"g-1","name":"주말 스터디","weekly_goal_hours":20,"member_count":6,"my_role":"owner"},
         "week_start":"2026-09-14","now":"2026-09-17T05:05:00Z","members":[
@@ -207,7 +211,7 @@ class NowGroupScreenTest {
         openFind = { opened += "find" },
         openJoin = { opened += "join" },
         openChat = { opened += "chat:$it" },
-        openInvite = { opened += "invite:$it" },
+        shareInvite = { opened += "share:$it" },
         openRankings = { opened += "rankings" },
         openSettings = { opened += "settings:$it" },
     )
@@ -222,7 +226,11 @@ class NowGroupScreenTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun groupCardChipsAndOwnerPencil() {
-        teams = listOf(group("g-1", "주말 스터디", role = "owner", unread = 3), group("g-2", "소마 15기", role = "member", adminManaged = true, unread = 12))
+        teams = listOf(
+            group("g-1", "주말 스터디", role = "owner", unread = 3, inviteCode = "ABCD2345"),
+            // 운영자 관리 그룹은 코드가 실려 와도 [초대]가 없다(B안).
+            group("g-2", "소마 15기", role = "member", adminManaged = true, unread = 12, inviteCode = "SOMA0015"),
+        )
         load()
         assertTrue(store.groupsOpen)
         show {
@@ -250,7 +258,9 @@ class NowGroupScreenTest {
             onNodeWithTag(NowGroupTags.GROUP_SETTINGS).performClick()
             onNodeWithTag(NowGroupTags.ADD_CHIP).performClick()
             waitForIdle()
-            assertEquals(listOf("chat:g-1", "invite:g-1", "rankings", "settings:g-1", "groups"), opened)
+            // [초대] = 서버 링크 그대로 시스템 공유(◇38 — 주소를 짓지 않는다).
+            val share = "share:" + NowText.groupInviteShare("주말 스터디", "https://aing-check.vercel.app/g/ABCD2345", "ABCD2345")
+            assertEquals(listOf("chat:g-1", share, "rankings", "settings:g-1", "groups"), opened)
 
             // 칩으로 소마 15기(운영자 관리 · 그룹원)를 고른다 → 연필 없음 · [초대] 없음 · 배지 '운영자 관리'.
             onNodeWithTag(NowGroupTags.chip("g-2")).performClick()
@@ -272,7 +282,8 @@ class NowGroupScreenTest {
         load()
         show {
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertExists()
-            onNodeWithTag(NowGroupTags.chip("g-1")).assertDoesNotExist() // 그룹 하나 — 고를 칩이 없다
+            onNodeWithTag(NowGroupTags.chip("g-1")).assertIsSelected() // 그룹 하나도 칩으로 선다(B안 '[그룹A n] [+ 그룹]')
+            onNodeWithTag(NowGroupTags.PERSONAL_CHIP).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.ADD_CHIP).assertExists()
             onNodeWithTag(NowTags.EDIT_GOAL).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.GROUP_INVITE).assertDoesNotExist() // 그룹원 · 코드 없음

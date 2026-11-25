@@ -55,7 +55,10 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 
 /**
  * 지금 탭이 그룹 화면을 여는 문(조립 — NowEntries 가 등록된 목적지로 잇는다). 기본값은 아무것도 안 한다(시험 · 문이 닫힌 조립).
- * [openChat] = 그 그룹 대화방(메시지 탭 그래프의 TeamChat) · [openInvite] = 초대 · 가입 요청(그룹 관리 WP 의 목적지) · [openRankings] = 순위 탭(칩 고르기는 함께 움직인다).
+ * [openChat] = 그 그룹 대화방(메시지 탭 그래프의 TeamChat) · [shareInvite] = 초대 글을 시스템 공유 시트로(서버 `invite.link` 그대로 — ◇38) ·
+ * [openRankings] = 순위 탭(칩 고르기는 함께 움직인다).
+ * 〔검토〕 [초대]는 새 목적지 없이 공유 시트로 연다 — 가입 요청 목록(GroupRequests)은 그룹장·부그룹장 몫이라 코드를 꺼낼 수 있는 그룹원에게는 맞지 않다.
+ * 코드 바꾸기 · 만료 · 승인 목록을 함께 둔 '초대 시트'(B안)는 WP-08 몫이다.
  */
 class NowGroupNav(
     val openGroups: () -> Unit = {},
@@ -64,7 +67,7 @@ class NowGroupNav(
     val openFind: () -> Unit = {},
     val openJoin: () -> Unit = {},
     val openChat: (teamId: String) -> Unit = {},
-    val openInvite: (teamId: String) -> Unit = {},
+    val shareInvite: (text: String) -> Unit = {},
     val openRankings: () -> Unit = {},
     val openSettings: (teamId: String) -> Unit = {},
 ) {
@@ -92,8 +95,11 @@ object NowGroupTags {
 
 /** 칩 · 카드 판정(순수 — 시험이 잰다). */
 object NowGroupRules {
-    /** 그룹 칩을 세울까 — 2개 이상일 때만(하나면 고를 것이 없다 — A-05). */
-    fun showsGroupChips(groups: List<GroupSummary>): Boolean = groups.size >= 2
+    /**
+     * 그룹 칩을 세울까 — 그룹이 하나라도 있으면(B안 칩 줄 '[개인]? [그룹A n] [그룹B n] [+ 그룹]' — '그룹이 있으면 개인 칩 뺌'). WBS §6 A-05 의
+     * '2개 이상' 가정은 B안(11-26 덧붙임 — §6 가정보다 앞섬)이 대신한다: 그룹 하나도 칩(이름 · 안 읽은 수)으로 선다.
+     */
+    fun showsGroupChips(groups: List<GroupSummary>): Boolean = groups.isNotEmpty()
 
     /** '개인' 칩 — 그룹이 없을 때만(그룹이 있으면 뺀다 — B안 보완). */
     fun showsPersonalChip(groups: List<GroupSummary>): Boolean = groups.isEmpty()
@@ -109,9 +115,19 @@ object NowGroupRules {
         else -> null
     }
 
-    /** [초대] — 운영자 관리 그룹은 없음, 그룹장·부그룹장(요청 승인) 또는 코드를 꺼낼 수 있는 사람(`invite` 가 실려 옴)만. */
-    fun showsInvite(group: GroupSummary): Boolean =
-        group.adminManaged != true && (GroupRole.canManageRequests(group.role) || group.invite != null)
+    /**
+     * [초대]로 보낼 링크 — 운영자 관리 그룹은 없음(B안), 그 밖에는 서버가 코드를 꺼낼 수 있는 사람에게만 싣는 `invite.link`(그룹장 · 부그룹장 ·
+     * `invite_by_members` 면 그룹원 — 판정은 서버 한 곳). 클라는 주소를 짓지 않는다(◇38).
+     */
+    fun inviteLink(group: GroupSummary): String? =
+        if (group.adminManaged == true) null else group.invite?.link?.takeIf { it.isNotEmpty() }
+
+    fun showsInvite(group: GroupSummary): Boolean = inviteLink(group) != null
+
+    /** [초대] 공유 글(링크가 없으면 null). */
+    fun inviteShareText(group: GroupSummary): String? = inviteLink(group)?.let { link ->
+        NowText.groupInviteShare(group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup, link, group.invite?.code)
+    }
 
     fun visibilityText(group: GroupSummary): String? = when (group.visibility) {
         GroupVisibility.public -> NowText.visibilityPublic
@@ -187,8 +203,12 @@ internal fun NowGroupCard(store: NowStore, group: GroupSummary, chatOpen: Boolea
     val colors = AingTheme.colors
     val name = group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup
     val me = store.context.sessionStore.userID
-    val working = store.teamMembers.filter { it.workVisible && it.status == WorkStatus.working }
-    val loaded = store.hasLoadedTeam
+    // 받아 둔 현황이 이 그룹 것일 때만 현황 숫자를 쓴다 — 칩을 막 바꾼 뒤 앞 그룹 판이 남아 있는 동안 새 이름 아래 앞 그룹 사람 · 인원을 그리지 않게.
+    val boardIsThisGroup = store.boardGroupID == group.teamId
+    val working = if (boardIsThisGroup) store.teamMembers.filter { it.workVisible && it.status == WorkStatus.working } else emptyList()
+    val loaded = store.hasLoadedTeam && boardIsThisGroup
+    val memberCount = store.boardTeam?.takeIf { boardIsThisGroup && it.teamId == group.teamId }?.memberCount ?: group.memberCount
+    val average = if (boardIsThisGroup) store.groupAverageWeekSeconds else null
     Column(
         modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).testTag(NowGroupTags.GROUP_CARD),
     ) {
@@ -208,7 +228,7 @@ internal fun NowGroupCard(store: NowStore, group: GroupSummary, chatOpen: Boolea
                     }
                 }
                 Text(
-                    NowText.groupCardSummary(store.boardTeam?.memberCount ?: group.memberCount, NowGroupRules.visibilityText(group), store.groupAverageWeekSeconds),
+                    NowText.groupCardSummary(memberCount, NowGroupRules.visibilityText(group), average),
                     style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 2,
                 )
             }
@@ -234,8 +254,8 @@ internal fun NowGroupCard(store: NowStore, group: GroupSummary, chatOpen: Boolea
                 AingButton(NowText.groupChatButton(NowGroupRules.unread(group, chatOpen)), { nav.openChat(group.teamId) },
                     Modifier.testTag(NowGroupTags.GROUP_CHAT), kind = AingButtonKind.Tinted, size = AingButtonSize.Sm)
             }
-            if (NowGroupRules.showsInvite(group)) {
-                AingButton(NowText.groupInviteButton, { nav.openInvite(group.teamId) }, Modifier.testTag(NowGroupTags.GROUP_INVITE),
+            NowGroupRules.inviteShareText(group)?.let { text ->
+                AingButton(NowText.groupInviteButton, { nav.shareInvite(text) }, Modifier.testTag(NowGroupTags.GROUP_INVITE),
                     kind = AingButtonKind.Gray, size = AingButtonSize.Sm)
             }
             AingButton(NowText.groupRankingButton, nav.openRankings, Modifier.testTag(NowGroupTags.GROUP_RANKING),

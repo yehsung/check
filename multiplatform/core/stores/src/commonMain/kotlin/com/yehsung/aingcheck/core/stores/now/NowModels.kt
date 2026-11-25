@@ -209,6 +209,15 @@ object NowText {
     const val groupNobodyWorking = "지금 근무 중인 사람이 없어요"
     fun groupChatButton(unread: Long): String = if (unread > 0) "대화방 $unread" else "대화방"
     const val groupInviteButton = "초대"
+
+    /**
+     * [초대] 공유 글(시스템 공유 시트). 링크는 서버가 준 `invite.link` 그대로(◇38 — 앱은 주소를 짓지 않는다), 코드는 맥에서 넣을 사람 몫으로 덧붙인다
+     * (랜딩 /g/ 페이지가 맥이면 코드를 보여 주는 것과 같은 까닭).
+     */
+    fun groupInviteShare(groupName: String, link: String, code: String?): String {
+        val codeLine = code?.takeIf { it.isNotEmpty() }?.let { "\n초대 코드: $it" } ?: ""
+        return "아잉체크 「$groupName」 그룹에 초대해요\n$link$codeLine"
+    }
     const val groupRankingButton = "순위"
     const val groupSettings = "그룹 설정"
     fun groupOpenDetail(name: String): String = "$name 그룹 화면 열기"

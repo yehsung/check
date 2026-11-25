@@ -65,4 +65,12 @@ object GroupSelection {
         }
         return GroupSelectionResolution(first?.teamId, vanished)
     }
+
+    /**
+     * 사라진 고른 그룹을 한 줄로 알릴까. **앞 목록과 새 목록이 모두 group 모드일 때만** — 켜는 날(legacy 옛 팀 → 소마 · 개인, §6-3 S1 보관)과
+     * 되돌리는 날(§6-5)에는 모든 사람의 고른 팀이 '사라지지만' 나가게 된 것이 아니다. 이 세션에 앞 목록이 없으면(실행 직후) 후보는 기기 저장본인데,
+     * 저장본은 사람이 칩으로 고를 때(그룹 화면 문이 열린 때)만 적히므로 group 고르기로 본다.
+     */
+    fun reportsVanished(previousLoaded: Boolean, previousMode: String?, newMode: String): Boolean =
+        ServerMode.isGroup(newMode) && (!previousLoaded || ServerMode.isGroup(previousMode))
 }

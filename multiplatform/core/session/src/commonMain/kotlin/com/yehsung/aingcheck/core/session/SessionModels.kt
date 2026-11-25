@@ -4,6 +4,7 @@ package com.yehsung.aingcheck.core.session
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
+import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 
 /** 세션 단계(Swift `MobileSessionPhase`). 셸은 이 값 하나로 로그인·업데이트 필요·탭을 가른다. */
 sealed interface SessionPhase {
@@ -46,6 +47,11 @@ data class SessionProfile(
     val requestsOut: List<GroupOutgoingRequest> = emptyList(),
     /** 이 세션에서 소속을 한 번이라도 읽었다(빈 목록이 '개인'인지 '아직 모름'인지 가른다). */
     val groupsLoaded: Boolean = false,
+    /**
+     * 마지막으로 적은 목록의 모드(`team_mine.mode` — 늘 app_bootstrap.mode 와 같다, §13-6 B. 옛 길 · 모름 = legacy).
+     * 켜는 날 · 되돌리는 날의 모드 바뀜(옛 팀이 보관되고 새 그룹이 선다 — §6-3 S1)을 '그룹에서 나가게 됐어요'로 읽지 않으려고 쥔다.
+     */
+    val groupsMode: String? = null,
 ) {
     /**
      * 옮기는 동안의 옛 꼴(팀 하나) — 윈도우 동결 코드와 그 시험이 이 이름으로 만든다(DV-13 "컴파일만 지킨다"). 새 코드는 쓰지 않는다.
@@ -70,11 +76,21 @@ data class SessionProfile(
     val selectedGroup: GroupSummary? get() = selectedGroupID?.let { id -> groups.firstOrNull { it.teamId == id } }
 
     // ---- 옛 칸(읽기 전용 — 고른 그룹에서 끌어낸다. WP-06 · WP-10 이 걷어낸다) ----
+    // 빈 칸은 판 9 옛 길(`membership(row)` — RpcCore)과 같은 기본값으로 채운다: 팀이 있는데 이름 · 목표 · 역할이 null 로 오면(legacy team_mine 의
+    // 열 값이 비었을 때) 나 탭 팀 줄이 '팀 없음'으로 · 기록 목표 줄이 빠지는 식으로 판 9 와 달라지지 않게.
 
     val teamID: String? get() = selectedGroup?.teamId
-    val teamName: String? get() = selectedGroup?.name
-    val teamGoalHours: Long? get() = selectedGroup?.weeklyGoalHours
-    val teamRole: String? get() = selectedGroup?.role
+    val teamName: String? get() = selectedGroup?.let { it.name ?: LEGACY_TEAM_NAME }
+    val teamGoalHours: Long? get() = selectedGroup?.let { it.weeklyGoalHours ?: TeamWeeklyGoal.defaultGoalHours }
+    val teamRole: String? get() = selectedGroup?.let { it.role ?: LEGACY_TEAM_ROLE }
+
+    private companion object {
+        /** 판 9 옛 길의 이름 기본값(`RpcCore.membership`). */
+        const val LEGACY_TEAM_NAME = "팀"
+
+        /** 판 9 옛 길의 역할 기본값(`RpcCore.membership`). */
+        const val LEGACY_TEAM_ROLE = "member"
+    }
 }
 
 /**

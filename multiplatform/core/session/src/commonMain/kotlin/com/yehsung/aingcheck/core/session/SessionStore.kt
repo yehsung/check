@@ -414,6 +414,9 @@ class SessionStore(
      * 자체가 "다 지웠다"는 약속에 어긋난다.
      */
     private fun endSession(cleanup: SignOutCleanup?) {
+        // 〔WP-03〕 고른 그룹 저장본은 계정별 기기 값이라 로그아웃해도 남긴다 — 계정 삭제(cleanup == null)만 지운다(지운 계정의 칸을 기기에 남기지 않는다).
+        val deletedUserID = if (cleanup == null) _session.value?.userID else null
+        if (deletedUserID != null) prefs.remove(SessionPrefsKeys.selectedGroup(deletedUserID))
         _generation.value += 1
         refreshCoordinator.invalidate()
         registrationJob?.cancel()
@@ -886,7 +889,10 @@ class SessionStore(
         return MyGroupsRules.fromMembership(membership)
     }
 
-    /** 새 목록을 프로필에 적고 고른 그룹을 맞춘다. 사라진 고른 그룹이면 기기 저장본도 지운다(기본 = 처음 든 그룹으로 돌아감). */
+    /**
+     * 새 목록을 프로필에 적고 고른 그룹을 맞춘다. 사라진 고른 그룹이면 기기 저장본도 지운다(기본 = 처음 든 그룹으로 돌아감).
+     * 사라짐은 **group 목록끼리일 때만** 알린다([GroupSelection.reportsVanished]) — 켜는 날 옛 팀이 보관되고 새 그룹이 서는 것(§6-3 S1)은 나가게 된 것이 아니다.
+     */
     private fun applyGroups(userID: String, list: GroupList): VanishedSelection? {
         val base = _profile.value?.takeIf { it.userID == userID } ?: SessionProfile(userID = userID, email = storedEmail)
         val key = SessionPrefsKeys.selectedGroup(userID)
@@ -895,15 +901,18 @@ class SessionStore(
         val resolution = GroupSelection.resolve(list.groups, candidate, base.groups)
         val vanished = resolution.vanished
         if (vanished != null && stored == vanished.teamID) prefs.remove(key)
+        val mode = list.resolvedMode
+        val reported = vanished?.takeIf { GroupSelection.reportsVanished(base.groupsLoaded, base.groupsMode, mode) }
         val next = base.copy(
             groups = list.groups,
             selectedGroupID = resolution.selectedID,
             requestsOut = list.outgoingRequests,
             groupsLoaded = true,
+            groupsMode = mode,
         )
         _profile.value = next
-        onProfileApplied?.invoke(next, vanished)
-        return vanished
+        onProfileApplied?.invoke(next, reported)
+        return reported
     }
 
     /**
@@ -1081,8 +1090,13 @@ class SessionStore(
         checksServerGate: Boolean = true,
     ) {
         val current = _session.value ?: return
-        if (_profile.value?.userID != current.userID) {
-            _profile.value = SessionProfile(userID = current.userID, email = storedEmail)
+        val previousProfile = _profile.value
+        if (previousProfile?.userID != current.userID) {
+            val fresh = SessionProfile(userID = current.userID, email = storedEmail)
+            _profile.value = fresh
+            // 〔WP-03〕 로그아웃을 거치지 않은 계정 바꿔 타기(A → B, adoptSignedInSession — 앞 프로필이 남아 있다)에도 비춘 소속이 앞 계정 것으로
+            // 남지 않게 빈 프로필을 알린다. 로그아웃 뒤 들이기(앞 프로필 null — 폰의 유일한 길)는 그룹 스토어 reset 사슬이 이미 비웠다.
+            if (previousProfile != null) onProfileApplied?.invoke(fresh, null)
         }
         _notice.value = null
         _updateMessage.value = null

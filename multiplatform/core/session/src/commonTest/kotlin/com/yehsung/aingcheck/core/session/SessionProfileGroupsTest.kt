@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.testkit.mock.PhoneForbiddenCalls
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.core.wire.SupabaseSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -208,6 +209,116 @@ class SessionProfileGroupsTest {
         assertEquals(VanishedSelection("g-b", null, "g-a", "가"), vanished, "실행 직후엔 앞 목록이 없어 이름 모름")
         assertNull(h.prefs.getString(SessionPrefsKeys.selectedGroup("user-1")), "사라진 저장본은 지운다")
         next.assertClean()
+    }
+
+    /**
+     * 켜는 날: 옛 팀이 보관되고(§6-3 S1) 소마 그룹이 선다 — 고른 팀이 '사라지지만' 나가게 된 것이 아니다. 한 줄 재료(VanishedSelection)를 내지 않는다.
+     * 되돌리는 날(group → legacy)도 같다. group 목록끼리의 사라짐만 알린다.
+     */
+    @Test
+    fun switchDayModeChangeIsNotReportedAsLeavingTheGroup(): Unit = runTest {
+        val server = Server(teamMine = mine("legacy", row("team-1", "아잉 데모팀")))
+        val h = signedIn(server)
+        h.store.launch()
+        advanceUntilIdle()
+        assertEquals("team-1", h.store.profile!!.selectedGroupID)
+        assertEquals("legacy", h.store.profile!!.groupsMode)
+
+        server.teamMine = mine("group", row("soma", "소마"))
+        assertEquals(ProfileRefreshResult.Applied(null), h.store.refreshProfile(), "legacy → group: 알림 없음")
+        assertEquals("soma", h.store.profile!!.selectedGroupID, "새 목록의 처음 든 그룹")
+
+        server.teamMine = mine("group", row("g-2", "둘"))
+        assertEquals(
+            ProfileRefreshResult.Applied(VanishedSelection("soma", "소마", "g-2", "둘")),
+            h.store.refreshProfile(),
+            "group 목록끼리의 사라짐은 알린다",
+        )
+
+        server.teamMine = mine("legacy", row("team-1", "아잉 데모팀"))
+        assertEquals(ProfileRefreshResult.Applied(null), h.store.refreshProfile(), "group → legacy(되돌리는 날): 알림 없음")
+        h.assertClean()
+    }
+
+    /** legacy team_mine 의 빈 칸(이름 · 목표 · 역할 null)은 판 9 옛 길과 같은 기본값으로 옛 칸에 선다(나 탭 팀 줄 · 기록 목표가 판 9 그대로). */
+    @Test
+    fun derivedTeamFieldsFallBackToTheLegacyDefaults(): Unit = runTest {
+        val server = Server(teamMine = Reply.Json("""{"status":"ok","mode":"legacy","teams":[{"team_id":"team-1"}],"requests_out":[]}"""))
+        val h = signedIn(server)
+        h.store.launch()
+        advanceUntilIdle()
+        val profile = h.store.profile!!
+        assertEquals("team-1", profile.teamID)
+        assertEquals("팀", profile.teamName)
+        assertEquals(com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal.defaultGoalHours, profile.teamGoalHours)
+        assertEquals("member", profile.teamRole)
+        h.assertClean()
+    }
+
+    /** 고른 그룹 저장본은 로그아웃에는 남고(계정별 기기 값) 계정 삭제에는 지운다. */
+    @Test
+    fun accountDeletionForgetsTheStoredSelectionButSignOutKeepsIt(): Unit = runTest {
+        val server = Server(teamMine = mine("group", row("g-a", "가"), row("g-b", "나")))
+        val h = SessionHarness(this) { r ->
+            when {
+                r.rpcName == "client_release" -> releaseOK
+                r.rpcName == "register_device_fcm" -> registerOK
+                r.rpcName == ServerModeFixtures.TEAM_MINE -> server.teamMine
+                r.rpcName == "unregister_device" -> SessionFixtures.unregistered
+                r.path == "/auth/v1/logout" -> SessionFixtures.emptyObject
+                r.path == "/auth/v1/token" && r.queryValue("grant_type") == "password" -> SessionFixtures.auth("reauth-access", "reauth-refresh")
+                r.method == "DELETE" && r.path.startsWith("/storage/v1/object/avatars/") -> SessionFixtures.emptyObject
+                r.path.startsWith("/rest/v1/profiles") -> Reply.Json("[]")
+                r.rpcName == "delete_my_account" -> Reply.Json("null")
+                else -> null
+            }
+        }
+        h.server.serverMode = TestServerMode.group
+        h.seed(access = h.jwtIn(3600.0, "a"), refresh = "r0")
+        h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"user-1","bootstrap":${ServerModeFixtures.appBootstrapGroup}}""")
+        h.store.launch()
+        advanceUntilIdle()
+        assertTrue(h.store.selectGroup("g-b"))
+        val key = SessionPrefsKeys.selectedGroup("user-1")
+
+        h.store.signOut()
+        advanceUntilIdle()
+        assertEquals("g-b", h.prefs.getString(key), "로그아웃은 계정별 기기 값을 남긴다")
+
+        h.seed(access = h.jwtIn(3600.0, "b"), refresh = "r1")
+        h.store.launch()
+        advanceUntilIdle()
+        assertEquals("g-b", h.store.profile!!.selectedGroupID, "같은 계정으로 돌아오면 같은 그룹")
+        assertEquals(AccountDeletionOutcome.Deleted, h.store.deleteAccount("pw"))
+        advanceUntilIdle()
+        assertNull(h.prefs.getString(key), "지운 계정의 고른 그룹을 기기에 남기지 않는다")
+        h.assertClean()
+    }
+
+    /** 로그아웃을 거치지 않은 계정 바꿔 타기(A → B): B 의 읽기가 오기 전에도 고리로 빈 프로필이 비친다(앞 계정 그룹이 남지 않는다). */
+    @Test
+    fun directAccountSwitchMirrorsAnEmptyProfileBeforeTheNewRead(): Unit = runTest {
+        val server = Server(teamMine = mine("group", row("g-a", "가")))
+        val h = signedIn(server, TestServerMode.group, cachedGroupMode = true)
+        val mirrored = mutableListOf<Pair<String, List<String>>>()
+        h.store.onProfileApplied = { p, _ -> mirrored += p.userID to p.groups.map { it.teamId } }
+        h.store.launch()
+        advanceUntilIdle()
+        assertEquals(listOf("user-1" to listOf("g-a")), mirrored.toList())
+
+        val gate = CompletableDeferred<Unit>()
+        server.teamMine = Reply.Gate(gate, mine("group", row("g-b", "나"))) // B 의 읽기는 아직 오지 않았다
+        h.store.adoptSignedInSession(
+            SupabaseSession(accessToken = h.jwtIn(3600.0, "b", subject = "user-2"), refreshToken = "r2", userID = "user-2"),
+            "b@b.co",
+        )
+        runCurrent()
+        assertEquals("user-2" to emptyList<String>(), mirrored.last(), "A 의 그룹이 B 화면에 남지 않는다")
+        assertFalse(h.store.profile!!.groupsLoaded)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("user-2" to listOf("g-b"), mirrored.last(), "B 의 읽기가 오면 B 의 그룹")
+        h.assertClean()
     }
 
     @Test

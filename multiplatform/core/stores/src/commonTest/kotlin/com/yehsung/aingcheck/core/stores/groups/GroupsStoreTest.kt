@@ -3,6 +3,7 @@
 // team 신호 → 다시 읽기(합치기) · legacy PGRST202 → memberships · group 에서 memberships 0회 · requests_out · 로그아웃 비움.
 package com.yehsung.aingcheck.core.stores.groups
 
+import com.yehsung.aingcheck.core.session.ServerGateRecheckReason
 import com.yehsung.aingcheck.core.session.SessionPrefsKeys
 import com.yehsung.aingcheck.core.session.app.ServerGate
 import com.yehsung.aingcheck.core.stores.messages.Reply
@@ -189,6 +190,30 @@ class GroupsStoreTest {
         assertTrue(store.isPersonal)
         assertNull(store.selectedGroupID)
         assertEquals("‘그룹1’ 그룹에서 나가게 됐어요 · 개인으로 돌아왔어요", store.notice)
+        h.assertClean()
+    }
+
+    /**
+     * 켜는 날 방송(app_config) → 서버 문 재확인 → 다시 읽기: 옛 팀은 보관되고(§6-3 S1) 소마 그룹이 선다. 문이 열린 뒤에 읽어도 이것은 '그룹에서
+     * 나가게 됐어요'가 아니다 — 79명 모두에게 엉뚱한 한 줄이 뜨지 않게.
+     */
+    @Test
+    fun switchDayTransitionRaisesNoNotice(): Unit = runTest {
+        var mode = "legacy"
+        var rows = listOf(row("team-1", "아잉 데모팀"))
+        val (h, store) = make(TestServerMode.legacy, { mine(mode, rows) })
+        assertEquals("team-1", store.selectedGroupID)
+        assertFalse(store.isOpen)
+
+        h.serverMode = TestServerMode.group
+        mode = "group"
+        rows = listOf(row("soma", "소마"))
+        h.session.recheckServerGate(ServerGateRecheckReason.appConfig)?.join()
+        store.serverGateDidChange()
+        advanceUntilIdle()
+        assertTrue(store.isOpen, "방송 뒤 문이 열렸다")
+        assertEquals("soma", store.selectedGroupID, "새 목록의 처음 든 그룹")
+        assertNull(store.notice, "모드가 바뀐 날의 목록 바뀜은 나가게 된 것이 아니다")
         h.assertClean()
     }
 

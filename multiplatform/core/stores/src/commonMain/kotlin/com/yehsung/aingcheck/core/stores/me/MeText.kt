@@ -804,6 +804,19 @@ object MeText {
     val deleteAccountItems: List<String> = listOf("근무 기록", "메시지", "할 일", "캐릭터와 루비", "순위 기록")
     const val deleteAccountIrreversible = "되돌릴 수 없어요. 맥·PC 앱도 같이 로그아웃돼요."
     const val deleteAccountFeedbackNote = "보낸 제보는 작성자 없이 내용만 남아요."
+
+    /**
+     * 〔판 10 · WP-09〕 group 모드 삭제 안내(계약 §3-1 `delete_my_account` — 그룹장 자동 승계 · 혼자인 그룹 해산 · 보낸 1:1 메시지는 받은 사람 쪽에
+     * '탈퇴한 사용자'로 30일, GR-11 · MV-06). legacy 서버는 판 9 그대로라 이 줄을 보이지 않는다.
+     */
+    const val deleteAccountGroupNotice = "그룹장이면 가장 먼저 든 부그룹장에게 넘어가요 · 혼자인 그룹은 해산돼요 · 보낸 메시지는 상대에게 한 달 남아요"
+
+    /** 삭제 화면 아래 안내 줄(위에서 아래로). legacy = 판 9 그대로(제보 한 줄) · group = 그룹 안내를 먼저. */
+    fun deleteAccountNotes(isGroupMode: Boolean): List<String> =
+        if (isGroupMode) listOf(deleteAccountGroupNotice, deleteAccountFeedbackNote) else listOf(deleteAccountFeedbackNote)
+
+    /** 〔판 10 · WP-09〕 소셜 계정 재인증 자리(문구 자리표시 — 흐름은 WP-16). */
+    const val deleteAccountSocialReauth = "구글·애플로 가입한 계정은 그 계정으로 다시 로그인해야 지울 수 있어요"
     const val deleteAccountPasswordPrompt = "비밀번호 확인"
     const val deleteAccountPasswordHelp = "본인 확인을 위해 비밀번호를 다시 입력해 주세요."
     const val deleteAccountConfirm = "영구 삭제"
@@ -820,6 +833,7 @@ object MeText {
         AccountDeletionFailure.Network -> SessionText.network
         AccountDeletionFailure.ServerNotReady -> "계정 삭제가 아직 서버에 준비되지 않았어요 — 잠시 뒤 다시 시도하거나 제보로 알려 주세요"
         AccountDeletionFailure.Rejected -> "계정을 지우지 못했어요 — 잠시 뒤 다시 시도해 주세요"
+        AccountDeletionFailure.SocialReauthRequired -> deleteAccountSocialReauth
     }
 
     /** 설정 맨 아래 한 줄: "아잉체크 Android 0.1.0 (1)"(Swift "아잉체크 iOS …" 자리 — 플랫폼 이름은 앱 정보에서). */

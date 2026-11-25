@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.JWTClaims
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.net.deleteAvatarIfAny
+import com.yehsung.aingcheck.core.net.deleteFolderAvatarIfAny
 import com.yehsung.aingcheck.core.net.deleteMyAccount
 import com.yehsung.aingcheck.core.net.fetchAppBootstrap
 import com.yehsung.aingcheck.core.net.fetchClientRelease
@@ -446,6 +447,7 @@ class SessionStore(
      *  1. 재인증 — 저장된 이메일 + 입력한 비밀번호로 signIn 한 번. 실패하면 **RPC 를 부르지 않는다**(잠금 해제된 폰을 집은 사람이
      *     로그인 상태만으로는 못 지운다).
      *  2. 사진 먼저 — 서버 함수는 Storage 표에 직접 못 써서 avatars/<uid>.jpg 를 남긴다. 실패는 무시한다.
+     *     〔판 10 · WP-09〕 새 경로 문이 열린 서버면 `avatars/<uid>/` 안의 지금 사진도 따로 한 번(최선 노력).
      *  3. `delete_my_account` — 재인증으로 받은 **새 토큰**으로 부른다.
      *  4. 성공하면 로그아웃과 같은 로컬 정리(장부 없이). 실패하면 로그인 상태를 **그대로** 두고 이유를 돌려준다(404 = 서버 준비 전 포함).
      * 재인증이 만든 두 번째 서버 세션은 RPC 가 실패했을 때 `logout?scope=local` 로 닫는다(성공했으면 cascade 로 이미 없다).
@@ -482,6 +484,10 @@ class SessionStore(
             }
 
             service.deleteAvatarIfAny(reauth.accessToken, reauth.userID)
+            // 〔판 10 · WP-09〕 새 경로(`<uid>/<무작위>.jpg`)의 지금 사진도 먼저 지운다 — 따로 선 최선 노력 단계(실패는 무시). 서버 함수의 폴더
+            // 지우기는 운영 Storage 가 SQL 삭제를 막아 매일 청소로 미뤄진다(계약 §1-11 · 서버 초안 g1_06 ③). 문(`features.avatar_folder`)이 닫힌
+            // 서버에는 부르지 않는다 — 그 서버에는 폴더 사진이 없고, 판 9 요청 모음(골든 delete-account-order)이 그대로 선다.
+            if (serverGate.state.gates.avatarFolder) service.deleteFolderAvatarIfAny(reauth.accessToken, reauth.userID)
 
             try {
                 service.deleteMyAccount(reauth.accessToken)

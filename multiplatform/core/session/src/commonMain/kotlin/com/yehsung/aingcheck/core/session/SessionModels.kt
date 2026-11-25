@@ -163,6 +163,13 @@ sealed interface AccountDeletionFailure {
 
     /** 서버가 거절했다(그 밖의 4xx). */
     data object Rejected : AccountDeletionFailure
+
+    /**
+     * 〔판 10 · WP-09〕 구글·애플로 든 계정 — 비밀번호 재인증 대신 그 공급자로 다시 로그인해야 지울 수 있다(애플은 삭제 직전 재로그인 코드로
+     * `account-delete-apple` 이 연결을 끊는다 — 계약 §3-1 ◇ · §13-1 #4·5). **갈래 자리만 있다**: 언제 돌려줄지(`my_account.providers`)와
+     * 재로그인 흐름은 WP-16 이 채운다. 지금 [SessionStore.deleteAccount] 는 이 값을 돌려주지 않는다.
+     */
+    data object SocialReauthRequired : AccountDeletionFailure
 }
 
 /** 실시간 선제·강제 갱신의 결과(Swift `Result<String, RealtimeRefreshFailure>`). */

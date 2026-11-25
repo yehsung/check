@@ -133,6 +133,11 @@ package actor SupabaseWorkService {
             accessToken: nil,
             prefer: nil
         )
+        return try signUpSession(from: data)
+    }
+
+    /// 가입 응답 → 세션. 이메일 가입 두 길(지금 `signUp(…center:)` · 판 1 `signUp(…termsVersion:)`, Group/AccountService)이 같이 쓴다.
+    package func signUpSession(from data: Data) throws -> SupabaseSession? {
         let response = try decoder.decode(SignUpResponse.self, from: data)
         guard let accessToken = response.accessToken else {
             // 세션 없음 = 확인 메일이 나갔다(가입 확인을 켠 서버). **그 nil 이 코드 화면의 신호다**(SupabaseWorkServiceSignUpOTP).

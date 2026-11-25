@@ -83,6 +83,7 @@ import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.CharacterPortrait
+import com.yehsung.aingcheck.ui.screens.now.AppNoticeSlot
 import com.yehsung.aingcheck.ui.screens.session.CreatedTeamCard
 import com.yehsung.aingcheck.ui.screens.session.kit.rememberPortrait
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -206,6 +207,8 @@ fun NowScreen(
                 // 〔판 10〕 그룹 한 줄 알림(나가게 됐어요 · 나왔어요 · 해산했어요 — WP-03 · WP-08 이 GroupsStore.postNotice 로 남긴다). 칩 아래(B안 공지 자리).
                 groups?.let { NowGroupNoticeRow(it, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
             }
+            // 〔판 10 · WP-17〕 운영자 공지 한 장(두 모드 · 칩 아래 — A-09). 그룹 대상 공지는 내 그룹을 안 뒤에만(소속 고리를 구독해 다시 판정).
+            AppNoticeSlot(store.appNotice, profile?.takeIf { it.groupsLoaded }?.groups?.mapTo(HashSet()) { it.teamId }, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
             if (latestBuild != null && store.showsUpdateNotice) {
                 NowUpdateNoticeRow(onOpenUpdate, store::dismissUpdateNotice, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
             }

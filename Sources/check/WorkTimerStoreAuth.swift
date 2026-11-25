@@ -1102,6 +1102,7 @@ extension WorkTimerStore {
         accumulatedSeconds = 0
         accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())
         teamMembers = []
+        personalWorkStateCache = nil
         currentTeamID = nil
         teamName = "팀"
         teamGoalSeconds = TeamWeeklyGoal.defaultGoalSeconds

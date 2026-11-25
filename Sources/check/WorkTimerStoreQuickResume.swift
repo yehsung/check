@@ -43,7 +43,7 @@ struct QuickResumeAnchor: Codable, Equatable {
     let closedDayStart: Date
     /// 그 세션의 주인 계정. 다른 계정으로 로그인하면 이어 가지 않는다.
     let ownerUserID: String
-    /// 그 세션의 팀. 팀이 바뀌었으면 이어 가지 않는다.
+    /// 그 세션의 팀. 팀이 바뀌었으면 이어 가지 않는다 — **legacy 모드에서만**(그룹 모드에선 근무가 사람 것이라 보지 않는다).
     let teamID: String?
 }
 
@@ -98,14 +98,16 @@ extension WorkTimerStore {
     }
 
     /// 지금 [근무 시작]이 이어 가기가 되는가 — 되면 그 대상을 돌려준다. **유일한 판정자다.**
-    ///  (1) 대상이 있다(= 이 맥이 연 세션을 사용자가 끝냈다) · 같은 계정 · 같은 팀,
+    ///  (1) 대상이 있다(= 이 맥이 연 세션을 사용자가 끝냈다) · 같은 계정 · 같은 팀(켜는 날 전 legacy 에서만 — 그룹 모드는 팀을 보지 않는다),
     ///  (2) 지금 − ended_at 이 0 이상 5분 이하다(음수 = 시계 어긋남 → 모른다 → 이어 가지 않는다),
     ///  (3) **같은 한국 날짜다** — 자정을 넘긴 다시 시작은 새 근무로 연다. 날마다 '그날 근무를 시작했는가'로 세는
     ///      것들(연속 근무 일수 · 첫 출근)이 이어 간 세션을 어제 시작한 것으로 읽어 새 날을 놓치지 않게.
     func quickResumeCandidate(now: Date) -> QuickResumeAnchor? {
         guard let anchor = quickResumeAnchor() else { return nil }
         guard let session, session.userID == anchor.ownerUserID else { return nil }
-        if let teamID = anchor.teamID, let current = currentTeamID, teamID != current { return nil }
+        // 팀 비교는 켜는 날 전(legacy)에만 — 그룹 모드의 세션은 사람 것이라 고른 그룹이 바뀌어도 그 세션이다(계약 §8 1번).
+        // 되열기 PATCH 도 팀 필터 없이 id + user_id 로 나간다(SupabaseWorkServiceMacOnly.reopenSession).
+        if !groupGates.isGroupMode, let teamID = anchor.teamID, let current = currentTeamID, teamID != current { return nil }
         let gap = now.timeIntervalSince(anchor.endedAt)
         guard gap >= 0, gap <= Self.quickResumeWindowSeconds else { return nil }
         guard TeamWeeklyGoal.koreanDayStart(for: now) == TeamWeeklyGoal.koreanDayStart(for: anchor.endedAt) else {

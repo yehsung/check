@@ -250,7 +250,7 @@ struct V0345StartConflictStubTests {
         do {
             try await service.startWork(
                 accessToken: "access-token",
-                teamID: URLProtocolStub.stubTeamID,
+                keying: .team(URLProtocolStub.stubTeamID),
                 userID: URLProtocolStub.startConflictUserID,
                 sessionID: "90000000-0000-0000-0000-00000000000f"
             )

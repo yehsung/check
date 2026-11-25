@@ -14,6 +14,8 @@ import Testing
         "/rest/v1/rpc/ultra_wallet_sync", "/rest/v1/rpc/buy_ultra", "/rest/v1/rpc/poke_user", "/rest/v1/rpc/ultra_poke_user",
         "/rest/v1/work_statuses", "/rest/v1/work_status_devices", "/rest/v1/token_usage_device_monthly",
         "/rest/v1/token_usage_monthly", "/rest/v1/rpc/away_sync",
+        // 그룹 개편 — 사람 키 30초 통합(하트비트 쓰기). 폰은 work_phone_* 를 쓴다.
+        "/rest/v1/rpc/work_tick_v2",
     ]
     /// 가입의 팀 합류/생성 — 폰이 불러도 되는 쓰기(본인 계정에만 작용). 맥 전용 조각에도, 공유 파일에도 없어야 한다.
     static let signUpPaths = ["/rest/v1/rpc/join_team", "/rest/v1/rpc/create_team"]
@@ -27,6 +29,8 @@ import Testing
         // fetchMyOverlappingSessions 는 읽기지만 같은 복구 쌍이라 함께 가둔다 — 폰이 이 조회를 쥐면
         // 다음 사람이 그 옆에 쓰기를 붙인다.
         "func insertClosedSession(", "func fetchMyOverlappingSessions(",
+        // 그룹 개편: 사람 키 30초 통합 · AI 토큰 모으기 동의(맥만 모은다).
+        "func workTickV2(", "func setTokenCollection(",
     ]
 
     @Test("맥 전용 쓰기는 전부 #if os(macOS) 조각에 있고, 공유 서비스 파일에는 경로·메서드가 한 줄도 없다")

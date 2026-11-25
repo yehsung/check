@@ -336,7 +336,7 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
 
         try await service.stopWork(
             accessToken: "access-token",
-            teamID: V0236HTTPURLProtocol.teamID,
+            keying: .team(V0236HTTPURLProtocol.teamID),
             userID: V0236HTTPURLProtocol.userID,
             startedAt: startedAt,
             endedAt: endedAt,
@@ -377,7 +377,7 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
 
         try await service.stopWork(
             accessToken: "access-token",
-            teamID: V0236HTTPURLProtocol.teamID,
+            keying: .team(V0236HTTPURLProtocol.teamID),
             userID: V0236HTTPURLProtocol.userID,
             startedAt: startedAt,
             endedAt: endedAt,
@@ -438,7 +438,7 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
 
         try await service.stopWork(
             accessToken: "access-token",
-            teamID: V0236HTTPURLProtocol.teamID,
+            keying: .team(V0236HTTPURLProtocol.teamID),
             userID: V0236HTTPURLProtocol.userID,
             startedAt: formatter.date(from: "2026-08-24T20:00:00Z")!,
             endedAt: formatter.date(from: "2026-08-24T21:00:00Z")!,
@@ -465,7 +465,7 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
 
         try await service.stopWork(
             accessToken: "access-token",
-            teamID: V0236HTTPURLProtocol.teamID,
+            keying: .team(V0236HTTPURLProtocol.teamID),
             userID: V0236HTTPURLProtocol.userID,
             startedAt: startedAt,
             endedAt: endedAt,
@@ -513,7 +513,7 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
 
         try await service.stopWork(
             accessToken: "access-token",
-            teamID: V0236HTTPURLProtocol.teamID,
+            keying: .team(V0236HTTPURLProtocol.teamID),
             userID: V0236HTTPURLProtocol.userID,
             startedAt: formatter.date(from: "2026-08-24T20:00:00Z")!,
             endedAt: formatter.date(from: "2026-08-24T21:00:00Z")!,
@@ -545,7 +545,7 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
 
         try await service.reopenSession(
             accessToken: "access-token",
-            teamID: V0236HTTPURLProtocol.teamID,
+            keying: .team(V0236HTTPURLProtocol.teamID),
             userID: V0236HTTPURLProtocol.userID,
             sessionID: V0236HTTPURLProtocol.mySessionID
         )
@@ -556,7 +556,9 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
         })
         let query = try v0236QueryItems(patch.request)
         #expect(query.contains(URLQueryItem(name: "id", value: "eq.\(V0236HTTPURLProtocol.mySessionID)")))
-        #expect(query.contains(URLQueryItem(name: "team_id", value: "eq.\(V0236HTTPURLProtocol.teamID)")))
+        // 그룹 개편(계약 §8 1번): 되열기 필터는 키와 무관하게 id + user_id — 팀 필터는 없다(세션 행은 사람 것).
+        #expect(query.contains(URLQueryItem(name: "user_id", value: "eq.\(V0236HTTPURLProtocol.userID)")))
+        #expect(!query.contains { $0.name == "team_id" }, "되열기 PATCH 에 팀 필터가 남았다")
         // 인코딩 바이트 검사: 재개(기존 두 null) + 잔재 정리(새 두 null)가 전부 **명시적 null** 로 나간다.
         #expect(patch.body.contains(#""ended_at":null"#))
         #expect(patch.body.contains(#""duration_seconds":null"#))
@@ -574,7 +576,7 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
 
         try await service.reopenSession(
             accessToken: "access-token",
-            teamID: V0236HTTPURLProtocol.teamID,
+            keying: .team(V0236HTTPURLProtocol.teamID),
             userID: V0236HTTPURLProtocol.userID,
             sessionID: V0236HTTPURLProtocol.mySessionID
         )

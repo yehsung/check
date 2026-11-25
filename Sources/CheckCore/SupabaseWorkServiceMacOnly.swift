@@ -18,6 +18,336 @@ import Foundation
 // 폰이 쓰는 읽기·허용 쓰기(메시지·읽음·할 일·오목·상점 캐릭터·별명·아바타·공개 설정·주간 목표)는 원래 파일에 남아 있다.
 
 #if os(macOS)
+// MARK: - 근무 쓰기 키 (그룹 개편 — 계약 판 1 §1-7 · §3-3 · §13-2 ◇41, 설계 checkcore-group-layer.md §3-8 · §4-6)
+
+/// 근무 쓰기(세션 · 상태 행 · 기기 행)를 **어느 키로** 쓰는가.
+///  · `.team(id)` — 지금 바이트 그대로: 본문에 `team_id`, 상태 `on_conflict=team_id,user_id`, 기기 `on_conflict=team_id,user_id,device_id`,
+///    종료 PATCH 에 `team_id=eq.` 필터.
+///  · `.person` — 서버 G02 이후(`features.person_work`): 본문에 `team_id` 키가 **없다**, 상태 `on_conflict=user_id`,
+///    기기 `on_conflict=user_id,device_id`, PATCH 는 `id` + `user_id` 필터만. 켜는 날 전(legacy)에는 서버 채움 트리거
+///    (`work__legacy_team_fill`)가 첫 팀을 넣어 옛 판 동료 화면에도 그대로 보인다.
+/// G02 가 옛 키 유일 색인을 남기므로 팀 키는 언제나 안전하다 — 그래서 문(`person_work`)이 없으면 팀 키다.
+package enum WorkWriteKeying: Equatable, Sendable {
+    case team(String)
+    case person
+
+    /// 정하는 곳은 여기 한 곳이다. 사람 키 문이 열렸으면 팀이 있어도 사람 키 · 아니면 팀 키 · 팀도 없으면 nil
+    /// (= 근무 쓰기를 못 한다 — 지금 '소속 팀이 없어요' 문구 그대로). 개인(그룹 없음)은 사람 키 문이 열렸을 때만 쓴다.
+    package static func resolve(personWorkKeys: Bool, currentTeamID: String?) -> WorkWriteKeying? {
+        if personWorkKeys { return .person }
+        if let currentTeamID { return .team(currentTeamID) }
+        return nil
+    }
+
+    package static func resolve(gates: GroupGates, currentTeamID: String?) -> WorkWriteKeying? {
+        resolve(personWorkKeys: gates.personWorkKeys, currentTeamID: currentTeamID)
+    }
+
+    /// `work_statuses` upsert 의 on_conflict.
+    package var statusConflictTarget: String {
+        switch self {
+        case .team: return "team_id,user_id"
+        case .person: return "user_id"
+        }
+    }
+
+    /// `work_status_devices` upsert 의 on_conflict.
+    package var deviceConflictTarget: String {
+        switch self {
+        case .team: return "team_id,user_id,device_id"
+        case .person: return "user_id,device_id"
+        }
+    }
+
+    /// 본문 · 필터에 싣는 팀. `.person` 이면 nil → 키가 통째로 빠진다.
+    package var bodyTeamID: String? {
+        switch self {
+        case .team(let teamID): return teamID
+        case .person: return nil
+        }
+    }
+}
+
+/// 근무 쓰기 본문 한 장. 팀 키면 공용 모델(`StartSessionRequest` 등)을 **그대로** 인코드해 지금 바이트와 같고,
+/// 사람 키면 아래 `Person…` 본문(team_id 칸이 없다)을 인코드한다. 감싼 값의 `encode(to:)` 를 같은 인코더로 부르므로
+/// 감싸개가 바이트에 남기는 것은 없다.
+package struct WorkWriteBody: Encodable {
+    private let body: any Encodable
+
+    package init(_ body: any Encodable) { self.body = body }
+
+    package func encode(to encoder: Encoder) throws {
+        try body.encode(to: encoder)
+    }
+}
+
+/// 사람 키 세션 열기(`POST work_sessions?on_conflict=id`, 계약 §3-3) — `StartSessionRequest` 에서 team_id 만 뺀 칸.
+package struct PersonStartSessionRequest: Encodable, Equatable {
+    package let id: String
+    package let userId: String
+    package let startedAt: String
+}
+
+/// 사람 키 닫힌 세션(`CompletedSessionRequest` 에서 team_id 만 뺀 칸). 자동 마감 꼬리표는 nil 이면 키 생략(같은 규약).
+package struct PersonCompletedSessionRequest: Encodable, Equatable {
+    package let id: String
+    package let userId: String
+    package let startedAt: String
+    package let endedAt: String
+    package let durationSeconds: Int
+    package let autoClosedAt: String?
+    package let autoClosedReason: String?
+}
+
+/// 사람 키 상태 행(`StatusUpsertRequest` 에서 team_id 만 뺀 칸 — nil 생략 규약 그대로).
+package struct PersonStatusUpsertRequest: Encodable, Equatable {
+    package let userId: String
+    package let status: String
+    package let activeSessionId: String?
+    package let lastSeenAt: String
+    package let updatedAt: String
+    package let lastInputAt: String?
+}
+
+/// 사람 키 기기 행(`StatusDeviceUpsertRequest` 에서 team_id 만 뺀 칸 — sessionId · openedSession 이 옵셔널이 아닌 까닭도 같다).
+package struct PersonStatusDeviceUpsertRequest: Encodable, Equatable {
+    package let userId: String
+    package let deviceId: String
+    package let sessionId: String
+    package let lastSeenAt: String
+    package let updatedAt: String
+    package let lastInputAt: String?
+    package let openedSession: Bool
+}
+
+/// 사람 키 비소유 맥 입력 보고(`StatusDeviceInputRequest` 에서 team_id 만 뺀 칸 — 세션 주장 칸을 싣지 않는 계약 그대로).
+package struct PersonStatusDeviceInputRequest: Encodable, Equatable {
+    package let userId: String
+    package let deviceId: String
+    package let lastInputAt: String
+}
+
+// MARK: - work_tick_v2 모델 (계약 판 1 §3-3 · 서버 초안 G02 — 응답 v · status · now · heartbeat · me · board · teams · away)
+
+/// `POST /rest/v1/rpc/work_tick_v2` 본문. **아홉 키를 언제나 싣는다**(nil 은 `null` — 옛 `WorkTickRequest` 와 같은 까닭:
+/// 키 집합이 상태마다 달라지면 한 조합만 서버 서명과 어긋나도 그 상태의 틱만 조용히 PGRST202 로 떨어진다). `p_team_id` 는 없다.
+package struct WorkTickV2Request: Encodable, Equatable, Sendable {
+    package let pHeartbeat: Bool
+    package let pSessionId: String?
+    package let pDeviceId: String?
+    package let pOpenedSession: Bool
+    package let pSeenAt: String
+    package let pLastInputAt: String?
+    package let pSince: String
+    /// 현황을 볼 그룹(`board = team_status_board(p_view_team_id)`). null 이면 board 없음.
+    package let pViewTeamId: String?
+    /// true 면 `teams = team_mine()`.
+    package let pIncludeMeta: Bool
+
+    package enum CodingKeys: String, CodingKey {
+        case pHeartbeat, pSessionId, pDeviceId, pOpenedSession, pSeenAt, pLastInputAt, pSince, pViewTeamId, pIncludeMeta
+    }
+
+    package func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        func put(_ value: String?, _ key: CodingKeys) throws {
+            if let value { try container.encode(value, forKey: key) } else { try container.encodeNil(forKey: key) }
+        }
+        try container.encode(pHeartbeat, forKey: .pHeartbeat)
+        try put(pSessionId, .pSessionId)
+        try put(pDeviceId, .pDeviceId)
+        try container.encode(pOpenedSession, forKey: .pOpenedSession)
+        try container.encode(pSeenAt, forKey: .pSeenAt)
+        try put(pLastInputAt, .pLastInputAt)
+        try container.encode(pSince, forKey: .pSince)
+        try put(pViewTeamId, .pViewTeamId)
+        try container.encode(pIncludeMeta, forKey: .pIncludeMeta)
+    }
+}
+
+/// `work_tick_v2` 응답(단일 jsonb). 칸은 전부 옵셔널(판 1 안에서도 칸이 는다). **board · teams · away 는 너그럽게** 읽는다 —
+/// 그 조각 하나의 모양이 어긋나도 응답 전체가 undecodable 로 떨어져 이 실행 동안 v2 를 끄면 안 된다(그 조각만 nil).
+package struct WorkTickV2Response: Decodable, Sendable {
+    package var v: Int?
+    package var status: RPCStatus?
+    /// 트랜잭션 시각 — 시계 차 계측 · board 숫자의 기준 시각.
+    package var now: ServerInstant?
+    package var heartbeat: WorkTickResponse.Heartbeat?
+    /// 내 근무 사실(남의 기기 행은 오지 않는다 — SF-03). 없으면 이 응답으로 내 줄을 만들지 않는다.
+    package var me: Me?
+    /// `team_status_board(p_view_team_id)` — legacy 에서는 `not_enabled`, G03 전 서버 · 그룹 없음이면 null.
+    package var board: GroupBoard?
+    /// `team_mine()`(p_include_meta 일 때) — 그룹 목록 반영은 그룹 화면 갈래 몫이라 지금은 읽기만 한다.
+    package var teams: GroupList?
+    /// `away_sync()` 와 같은 조각. 없으면 스토어가 지금처럼 away_sync 를 따로 부른다.
+    package var away: AwaySyncResponse?
+
+    package struct Me: Decodable, Sendable, Equatable {
+        package var status: String?
+        package var activeSessionId: String?
+        package var lastSeenAt: ServerInstant?
+        package var openSession: MyOpenSession?
+        package var devices: [Device]?
+    }
+
+    package struct Device: Decodable, Sendable, Equatable {
+        package let deviceId: String
+        package var sessionId: String?
+        package var lastSeenAt: ServerInstant?
+        package var openedSession: Bool?
+        package var lastInputAt: ServerInstant?
+    }
+
+    private enum CodingKeys: String, CodingKey { case v, status, now, heartbeat, me, board, teams, away }
+
+    package init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        v = try c.decodeIfPresent(Int.self, forKey: .v)
+        status = try c.decodeIfPresent(RPCStatus.self, forKey: .status)
+        now = try? c.decodeIfPresent(ServerInstant.self, forKey: .now)
+        heartbeat = try? c.decodeIfPresent(WorkTickResponse.Heartbeat.self, forKey: .heartbeat)
+        me = try c.decodeIfPresent(Me.self, forKey: .me)
+        board = try? c.decodeIfPresent(GroupBoard.self, forKey: .board)
+        teams = try? c.decodeIfPresent(GroupList.self, forKey: .teams)
+        away = try? c.decodeIfPresent(AwaySyncResponse.self, forKey: .away)
+    }
+}
+
+/// `set_token_collection(p_on)` 본문.
+package struct TokenCollectionRequest: Encodable, Sendable {
+    package let pOn: Bool
+}
+
+/// work_tick_v2 응답 → 지금 도메인 모델(`TeamMemberStatus` 목록). 스토어의 흡수 · 자동 마감 · 반응 감지가 **지금 길과 같은 모양**을
+/// 읽게 한다. 순수 함수라 시험이 직접 묻는다.
+///  · 남(board 줄): 근무 칸이 보일 때만 근무 중. 서버 today · week 는 **열린 세션 몫까지 넣은 값**(계약 §13-6 K)이라, 지금 모델의
+///    '닫힌 몫'으로 되돌린다(열린 몫은 `currentSessionStartedAt` 으로 라이브 계산 — 두 번 세지 않게). 마지막 신호 · 기기 주장 ·
+///    열린 행 id 는 board 가 주지 않는다(SF-03) → nil · [] · nil(지어내지 않는다).
+///  · 나(me): 상태 · 셀(active_session_id) · 마지막 신호 · 열린 행(id+시작 쌍) · 내 기기 주장은 `me` 에서. 이름 · 사진 · 오늘 · 이번 주는
+///    board 의 내 줄에서, 내 줄이 없으면(개인 · board 없음) `ownFallback` 으로 — 스토어가 아는 값(내 별명 · `my_work_state`)이다.
+///    `me` 에는 오늘 · 이번 주 칸이 없다(계약 §3-3). 흡수가 `accumulatedSeconds = 오늘` 로 읽으므로 이 값이 틀리면 근무가 사라진다.
+package enum WorkTickV2Assembler {
+    /// board 에 내 줄이 없을 때 내 줄의 화면 값. 오늘 · 이번 주는 **닫힌 몫**(열린 세션 몫을 뺀 값 — board 줄과 같은 규약).
+    /// 스토어가 채운다: 이름 = 내 프로필 별명, 오늘 · 이번 주 = `my_work_state`(§13-6 L)의 닫힌 몫, 못 받았으면 이 맥이 아는 오늘
+    /// 닫힌 몫(이번 주도 그 값 — `myLiveWeeklySeconds` 의 '모르면 오늘 누적' 하한과 같다. 0 을 박지 않는다).
+    package struct OwnRowFallback: Equatable, Sendable {
+        package var name: String
+        package var avatarURL: URL?
+        package var todaySeconds: Int
+        package var weekSeconds: Int
+
+        package init(name: String, avatarURL: URL? = nil, todaySeconds: Int, weekSeconds: Int) {
+            self.name = name
+            self.avatarURL = avatarURL
+            self.todaySeconds = todaySeconds
+            self.weekSeconds = weekSeconds
+        }
+    }
+
+    package static func teamMembers(
+        _ response: WorkTickV2Response,
+        userID: String,
+        ownFallback: OwnRowFallback,
+        now: Date
+    ) -> [TeamMemberStatus] {
+        var members: [TeamMemberStatus] = []
+        var ownBoardRow: TeamMemberStatus?
+        if let board = usableBoard(response) {
+            let boardNow = board.now?.date ?? response.now?.date ?? now
+            for row in board.members ?? [] {
+                let status = member(from: row, boardNow: boardNow)
+                if row.userId == userID {
+                    ownBoardRow = status
+                } else {
+                    members.append(status)
+                }
+            }
+        }
+        guard let me = response.me else { return members }
+        let open: OpenSessionFact? = me.openSession.flatMap { session in
+            session.startedAt?.date.map { OpenSessionFact(id: session.id.lowercased(), startedAt: $0) }
+        }
+        let own = TeamMemberStatus(
+            id: userID,
+            name: ownBoardRow?.name ?? ownFallback.name,
+            status: me.status == "working" ? .working : .offWork,
+            updatedAt: nil,
+            currentSessionStartedAt: open?.startedAt,
+            weeklyDurationSeconds: ownBoardRow?.weeklyDurationSeconds ?? max(0, ownFallback.weekSeconds),
+            todayDurationSeconds: ownBoardRow?.todayDurationSeconds ?? max(0, ownFallback.todaySeconds),
+            avatarURL: ownBoardRow == nil ? ownFallback.avatarURL : ownBoardRow?.avatarURL,
+            lastSeenAt: me.lastSeenAt?.date,
+            activeSessionID: me.activeSessionId,
+            deviceClaims: (me.devices ?? []).map { device in
+                StatusDeviceClaim(
+                    deviceID: device.deviceId,
+                    sessionID: device.sessionId,
+                    lastSeenAt: device.lastSeenAt?.date,
+                    // 모르면 약하다(지금 assembleTeamStatuses 와 같은 규약).
+                    openedSession: device.openedSession ?? false
+                )
+            },
+            openSession: open
+        )
+        // 내 줄은 board 순서 자리에 두지 않고 맨 앞에 둔다 — 찾는 쪽은 전부 id 로 찾는다.
+        return [own] + members
+    }
+
+    /// 응답의 board 에 내 줄이 있는가. 없으면(개인 · board 없음 · not_enabled) 스토어가 `OwnRowFallback` 재료를 마련한다.
+    package static func boardHasRow(for userID: String, in response: WorkTickV2Response) -> Bool {
+        usableBoard(response)?.members?.contains { $0.userId == userID } == true
+    }
+
+    /// `my_work_state` → 오늘 · 이번 주 **닫힌 몫**. 서버 값은 `server_now` 까지 열린 세션 몫을 넣은 값이라(§13-6 L) board 줄과 같은
+    /// 규약으로 뺀다. 상태가 ok 가 아니거나 칸이 비면 nil(모른다 — 0 으로 접지 않는다).
+    package static func closedTotals(of state: MyWorkState, now: Date) -> (today: Int, week: Int)? {
+        guard state.status == nil || state.status == .ok,
+              let today = state.todaySeconds, let week = state.weekSeconds
+        else { return nil }
+        let reference = state.serverNow?.date ?? now
+        let since = state.openSession?.startedAt?.date
+        return (
+            today: closedPortion(total: today, openSince: since, windowStart: TeamWeeklyGoal.koreanDayStart(for: reference), now: reference),
+            week: closedPortion(total: week, openSince: since, windowStart: TeamWeeklyGoal.koreanWeekStart(for: reference), now: reference)
+        )
+    }
+
+    /// board 한 줄 → 지금 모델. 근무 칸이 안 보이면 비근무 · 0(지어내지 않는다).
+    package static func member(from row: GroupBoardMember, boardNow: Date) -> TeamMemberStatus {
+        let work = row.work
+        let visible = work?.isVisible == true
+        let working = visible && work?.isWorking == true
+        let since: Date? = working ? work?.workingSince?.date : nil
+        let today = visible
+            ? closedPortion(total: work?.todaySeconds ?? 0, openSince: since, windowStart: TeamWeeklyGoal.koreanDayStart(for: boardNow), now: boardNow)
+            : 0
+        let week = visible
+            ? closedPortion(total: work?.weekSeconds ?? 0, openSince: since, windowStart: TeamWeeklyGoal.koreanWeekStart(for: boardNow), now: boardNow)
+            : 0
+        return TeamMemberStatus(
+            id: row.userId,
+            name: row.displayName ?? "팀원",
+            status: working ? .working : .offWork,
+            updatedAt: nil,
+            currentSessionStartedAt: since,
+            weeklyDurationSeconds: week,
+            todayDurationSeconds: today,
+            avatarURL: row.avatarUrl.flatMap { URL(string: $0) }
+        )
+    }
+
+    private static func usableBoard(_ response: WorkTickV2Response) -> GroupBoard? {
+        guard let board = response.board, board.status == nil || board.status == .ok else { return nil }
+        return board
+    }
+
+    /// 열린 몫을 넣은 서버 합계 → 닫힌 몫. 열린 몫 = 그 창(오늘 · 이번 주) 안에서 열린 세션이 흐른 시간.
+    private static func closedPortion(total: Int, openSince: Date?, windowStart: Date, now: Date) -> Int {
+        let open = openSince.map { max(0, Int(now.timeIntervalSince(max($0, windowStart)))) } ?? 0
+        return max(0, total - open)
+    }
+}
+
 extension SupabaseWorkService {
     /// 근무 시작. **들어간 행의 id**(소문자, 못 읽으면 nil)를 돌려준다.
     ///
@@ -37,24 +367,29 @@ extension SupabaseWorkService {
     ///
     /// 요청 **본문 바이트는 한 글자도 바뀌지 않는다** — Prefer 의 `return=minimal` 이 `return=representation`
     /// 으로만 바뀐다(쿼리·본문·메서드 동일).
+    ///
+    /// `keying`(그룹 개편): `.team` 이면 지금 바이트, `.person` 이면 본문에 team_id 키가 없다(계약 §3-3).
     @discardableResult
-    package func startWork(accessToken: String, teamID: String, userID: String, sessionID: String, startedAt: Date = Date()) async throws -> String? {
+    package func startWork(accessToken: String, keying: WorkWriteKeying, userID: String, sessionID: String, startedAt: Date = Date()) async throws -> String? {
         // 큐 재재생으로 이미 닫힌 동일 id 세션에 다시 POST 돼도 무해하도록 멱등화한다(stopWork fallback 과 동일 패턴).
         // on_conflict=id + resolution=ignore-duplicates 로 중복 id 는 서버가 조용히 무시한다(409 소멸).
+        let stamp = dateFormatter.string(from: startedAt)
+        let body: WorkWriteBody
+        switch keying {
+        case .team(let teamID):
+            body = WorkWriteBody(StartSessionRequest(id: sessionID, teamId: teamID, userId: userID, startedAt: stamp))
+        case .person:
+            body = WorkWriteBody(PersonStartSessionRequest(id: sessionID, userId: userID, startedAt: stamp))
+        }
         let inserted = try await send(
             path: "/rest/v1/work_sessions",
             method: "POST",
             queryItems: [URLQueryItem(name: "on_conflict", value: "id")],
-            body: StartSessionRequest(
-                id: sessionID,
-                teamId: teamID,
-                userId: userID,
-                startedAt: dateFormatter.string(from: startedAt)
-            ),
+            body: body,
             accessToken: accessToken,
             prefer: "resolution=ignore-duplicates,return=representation"
         )
-        try await upsertStatus(accessToken: accessToken, teamID: teamID, userID: userID, status: "working", activeSessionID: sessionID)
+        try await upsertStatus(accessToken: accessToken, keying: keying, userID: userID, status: "working", activeSessionID: sessionID)
         // 디코드 실패는 nil 로 접는다(옛 서버·빈 본문) — 여기서 던지면 **이미 성공한 INSERT** 가 큐에서 재생된다.
         let rows = (try? decoder.decode([WorkSessionRow].self, from: inserted)) ?? []
         return rows.first?.id?.lowercased()
@@ -71,7 +406,7 @@ extension SupabaseWorkService {
     /// 확인했다. 세션 한 행만 고치는 복구 경로는 공유 셀을 건드리지 않아야 한다.
     package func stopWork(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         startedAt: Date,
         endedAt: Date,
@@ -81,19 +416,20 @@ extension SupabaseWorkService {
         updateSharedStatus: Bool = true
     ) async throws {
         let closedStamp = dateFormatter.string(from: Date())
+        // ★ 내 세션만 명중해야 한다. id 없이 ended_at=is.null 로만 걸면, 깨어난 맥의 소급
+        //   잠자기 마감이 그 사이 **다른 맥이 연 새 세션**을 잡아 과거 시각으로 덮어 파괴한다.
+        //   0행이 되면 아래 폴백 POST(on_conflict=id)가 내 닫힌 세션을 만드므로 마감은 잃지 않는다.
+        //   팀 필터는 팀 키일 때만(지금 바이트) — 사람 키는 id + user_id 만(계약 §3-3 · 세션 행은 사람 것).
+        let teamFilter = keying.bodyTeamID.map { [URLQueryItem(name: "team_id", value: "eq.\($0)")] } ?? []
+        let filters: [URLQueryItem] = [URLQueryItem(name: "id", value: "eq.\(fallbackSessionID)")] + teamFilter + [
+            URLQueryItem(name: "user_id", value: "eq.\(userID)"),
+            URLQueryItem(name: "ended_at", value: "is.null")
+        ]
         func patch(includeReason: Bool) async throws -> Data {
             try await send(
                 path: "/rest/v1/work_sessions",
                 method: "PATCH",
-                queryItems: [
-                    // ★ 내 세션만 명중해야 한다. id 없이 ended_at=is.null 로만 걸면, 깨어난 맥의 소급
-                    //   잠자기 마감이 그 사이 **다른 맥이 연 새 세션**을 잡아 과거 시각으로 덮어 파괴한다.
-                    //   0행이 되면 아래 폴백 POST(on_conflict=id)가 내 닫힌 세션을 만드므로 마감은 잃지 않는다.
-                    URLQueryItem(name: "id", value: "eq.\(fallbackSessionID)"),
-                    URLQueryItem(name: "team_id", value: "eq.\(teamID)"),
-                    URLQueryItem(name: "user_id", value: "eq.\(userID)"),
-                    URLQueryItem(name: "ended_at", value: "is.null")
-                ],
+                queryItems: filters,
                 body: StopSessionRequest(
                     endedAt: dateFormatter.string(from: endedAt),
                     durationSeconds: max(0, durationSeconds),
@@ -121,12 +457,12 @@ extension SupabaseWorkService {
                 path: "/rest/v1/work_sessions",
                 method: "POST",
                 queryItems: [URLQueryItem(name: "on_conflict", value: "id")],
-                body: CompletedSessionRequest(
+                body: closedSessionBody(
+                    keying: keying,
                     id: fallbackSessionID,
-                    teamId: teamID,
-                    userId: userID,
-                    startedAt: dateFormatter.string(from: startedAt),
-                    endedAt: dateFormatter.string(from: endedAt),
+                    userID: userID,
+                    startedAt: startedAt,
+                    endedAt: endedAt,
                     durationSeconds: max(0, durationSeconds),
                     autoClosedAt: autoClosedReason == nil ? nil : closedStamp,
                     autoClosedReason: autoClosedReason?.rawValue
@@ -161,7 +497,34 @@ extension SupabaseWorkService {
             }
         }
         guard updateSharedStatus else { return }
-        try await upsertStatus(accessToken: accessToken, teamID: teamID, userID: userID, status: "off_work", activeSessionID: nil)
+        try await upsertStatus(accessToken: accessToken, keying: keying, userID: userID, status: "off_work", activeSessionID: nil)
+    }
+
+    /// 닫힌 세션 한 행 본문(stopWork 0행 폴백 · insertClosedSession 이 같이 쓴다). 팀 키 = `CompletedSessionRequest` 그대로.
+    private func closedSessionBody(
+        keying: WorkWriteKeying,
+        id: String,
+        userID: String,
+        startedAt: Date,
+        endedAt: Date,
+        durationSeconds: Int,
+        autoClosedAt: String?,
+        autoClosedReason: String?
+    ) -> WorkWriteBody {
+        let started = dateFormatter.string(from: startedAt)
+        let ended = dateFormatter.string(from: endedAt)
+        switch keying {
+        case .team(let teamID):
+            return WorkWriteBody(CompletedSessionRequest(
+                id: id, teamId: teamID, userId: userID, startedAt: started, endedAt: ended,
+                durationSeconds: durationSeconds, autoClosedAt: autoClosedAt, autoClosedReason: autoClosedReason
+            ))
+        case .person:
+            return WorkWriteBody(PersonCompletedSessionRequest(
+                id: id, userId: userID, startedAt: started, endedAt: ended,
+                durationSeconds: durationSeconds, autoClosedAt: autoClosedAt, autoClosedReason: autoClosedReason
+            ))
+        }
     }
 
     /// 서버가 먼저 닫아 둔 **내** 세션의 자동 마감 사유를 정정한다(그리고 ended_at 은 **더 이르게만** 당긴다).
@@ -226,10 +589,10 @@ extension SupabaseWorkService {
     /// lastInputAt: 이 맥이 관측한 마지막 의미 있는 입력 시각(v0.2.35). 같은 요청에 얹으므로 왕복은 그대로 1회다.
     /// **소유 맥은 반드시 sessionID 와 함께 보낸다** — away 자격 판정(away_input_observable)이 "지금 세션을
     /// 소유한 기기 행" 을 요구하므로, 세션을 안 실으면 그 사용자는 조용히 away 마감 대상에서 영원히 빠진다.
-    package func heartbeat(accessToken: String, teamID: String, userID: String, sessionID: String, lastInputAt: Date? = nil) async throws {
+    package func heartbeat(accessToken: String, keying: WorkWriteKeying, userID: String, sessionID: String, lastInputAt: Date? = nil) async throws {
         try await upsertStatus(
             accessToken: accessToken,
-            teamID: teamID,
+            keying: keying,
             userID: userID,
             status: "working",
             activeSessionID: sessionID,
@@ -250,7 +613,7 @@ extension SupabaseWorkService {
     /// 옛 true 가 남아 추측이 사실로 승격된다.
     package func upsertStatusDevice(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         deviceID: String,
         sessionID: String,
@@ -259,20 +622,25 @@ extension SupabaseWorkService {
     ) async throws {
         let stamp = dateFormatter.string(from: Date())
         func post(includeInput: Bool) async throws {
+            let input = includeInput ? lastInputAt.map { dateFormatter.string(from: $0) } : nil
+            let body: WorkWriteBody
+            switch keying {
+            case .team(let teamID):
+                body = WorkWriteBody(StatusDeviceUpsertRequest(
+                    teamId: teamID, userId: userID, deviceId: deviceID, sessionId: sessionID,
+                    lastSeenAt: stamp, updatedAt: stamp, lastInputAt: input, openedSession: openedSession
+                ))
+            case .person:
+                body = WorkWriteBody(PersonStatusDeviceUpsertRequest(
+                    userId: userID, deviceId: deviceID, sessionId: sessionID,
+                    lastSeenAt: stamp, updatedAt: stamp, lastInputAt: input, openedSession: openedSession
+                ))
+            }
             try await sendNoBody(
                 path: "/rest/v1/work_status_devices",
                 method: "POST",
-                queryItems: [URLQueryItem(name: "on_conflict", value: "team_id,user_id,device_id")],
-                body: StatusDeviceUpsertRequest(
-                    teamId: teamID,
-                    userId: userID,
-                    deviceId: deviceID,
-                    sessionId: sessionID,
-                    lastSeenAt: stamp,
-                    updatedAt: stamp,
-                    lastInputAt: includeInput ? lastInputAt.map { dateFormatter.string(from: $0) } : nil,
-                    openedSession: openedSession
-                ),
+                queryItems: [URLQueryItem(name: "on_conflict", value: keying.deviceConflictTarget)],
+                body: body,
                 accessToken: accessToken,
                 prefer: "resolution=merge-duplicates,return=minimal"
             )
@@ -292,21 +660,24 @@ extension SupabaseWorkService {
     /// 주석 참조). 담으면 소유권 판정의 증거가 되어 살아 있는 맥의 세션을 서로 뺏는 v0.2.16 사고로 되돌아간다.
     package func reportDeviceInput(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         deviceID: String,
         lastInputAt: Date
     ) async throws {
+        let input = dateFormatter.string(from: lastInputAt)
+        let body: WorkWriteBody
+        switch keying {
+        case .team(let teamID):
+            body = WorkWriteBody(StatusDeviceInputRequest(teamId: teamID, userId: userID, deviceId: deviceID, lastInputAt: input))
+        case .person:
+            body = WorkWriteBody(PersonStatusDeviceInputRequest(userId: userID, deviceId: deviceID, lastInputAt: input))
+        }
         try await sendNoBody(
             path: "/rest/v1/work_status_devices",
             method: "POST",
-            queryItems: [URLQueryItem(name: "on_conflict", value: "team_id,user_id,device_id")],
-            body: StatusDeviceInputRequest(
-                teamId: teamID,
-                userId: userID,
-                deviceId: deviceID,
-                lastInputAt: dateFormatter.string(from: lastInputAt)
-            ),
+            queryItems: [URLQueryItem(name: "on_conflict", value: keying.deviceConflictTarget)],
+            body: body,
             accessToken: accessToken,
             prefer: "resolution=merge-duplicates,return=minimal"
         )
@@ -420,13 +791,78 @@ extension SupabaseWorkService {
     /// 401 만은 `.sessionExpired` 로 던져 `withSessionRetry` 의 토큰 갱신·재시도를 그대로 탄다.
     /// 인코더의 convertToSnakeCase 가 `pTeamId → p_team_id` 를 만든다(다른 RPC 본문과 같은 규약).
     package func workTick(accessToken: String, request: WorkTickRequest) async throws -> WorkTickResponse {
+        let data = try await postTickRPC(path: Self.workTickPath, body: try encoder.encode(request), accessToken: accessToken)
+        guard let decoded = try? decoder.decode(WorkTickResponse.self, from: data) else {
+            throw WorkTickFailure.undecodable
+        }
+        guard decoded.v == 1 else {
+            throw WorkTickFailure.contractMismatch(version: decoded.v)
+        }
+        return decoded
+    }
+
+    // MARK: - 근무 틱 v2 (그룹 개편 — 계약 판 1 §3-3 · §13-6 A, 설계 §3-8 · §4-6)
+
+    package static let workTickV2Path = "/rest/v1/rpc/work_tick_v2"
+
+    /// work_tick_v2 요청 조립. 스탬프는 `makeWorkTickRequest` 와 같은 포매터 · 같은 `now` 하나(p_seen_at · p_since).
+    /// **하트비트에 팀이 없다** — 쓰기는 사람 키(on conflict (user_id) · (user_id, device_id)). `viewTeamID` 는 현황을 볼 그룹(없으면 null →
+    /// board 없음). 인자 뜻은 옛 work_tick 과 같다(소유 맥: 세션 + 기기 + 입력 · 흡수 맥: 기기 + 입력만 · 조회만: heartbeat=false).
+    package func makeWorkTickV2Request(
+        heartbeat: Bool,
+        sessionID: String?,
+        deviceID: String?,
+        openedSession: Bool,
+        lastInputAt: Date?,
+        viewTeamID: String?,
+        includeMeta: Bool,
+        now: Date
+    ) -> WorkTickV2Request {
+        WorkTickV2Request(
+            pHeartbeat: heartbeat,
+            pSessionId: sessionID,
+            pDeviceId: deviceID,
+            pOpenedSession: openedSession,
+            pSeenAt: dateFormatter.string(from: now),
+            pLastInputAt: lastInputAt.map { dateFormatter.string(from: $0) },
+            pSince: dateFormatter.string(from: weekStart(for: now)),
+            pViewTeamId: viewTeamID,
+            pIncludeMeta: includeMeta
+        )
+    }
+
+    /// `work_tick_v2(...)` 한 번. 실패 분류는 옛 `workTick` 과 **같은 문**(`postTickRPC`)을 지난다 — 404/PGRST202 = 함수 없음(G02 전 서버 →
+    /// 스토어가 이 실행 동안 옛 길로) · 403 · 5xx · 426(걸쇠 + `.updateRequired`, 게이트 실패 아님). `v != 2` 는 계약 불일치,
+    /// `status` 가 ok 가 아니면(unauthorized 등) 거절로 접는다.
+    package func workTickV2(accessToken: String, request: WorkTickV2Request) async throws -> WorkTickV2Response {
+        let data = try await postTickRPC(path: Self.workTickV2Path, body: try encoder.encode(request), accessToken: accessToken)
+        guard let decoded = try? decoder.decode(WorkTickV2Response.self, from: data) else {
+            throw WorkTickFailure.undecodable
+        }
+        guard decoded.v == 2 else {
+            throw WorkTickFailure.contractMismatch(version: decoded.v)
+        }
+        if let status = decoded.status, status != .ok {
+            throw WorkTickFailure.rejected(status: 200, code: status.rawValue)
+        }
+        return decoded
+    }
+
+    /// `set_token_collection(p_on)`(계약 §3-1 — AI 토큰 숫자 모으기 동의 · 설정 스위치). 맥만 부른다(폰은 모으지 않는다).
+    /// 함수가 없는 서버(G01 전)면 nil — 부르는 쪽은 '아직 없음'으로 접는다(지금처럼 동의 없이 올림).
+    package func setTokenCollection(accessToken: String, on: Bool) async throws -> RPCStatusResponse? {
+        try await optionalRPC("set_token_collection", body: TokenCollectionRequest(pOn: on), accessToken: accessToken)
+    }
+
+    /// 30초 통합 RPC(옛 work_tick · work_tick_v2) 한 번의 전송과 실패 분류. 2xx 면 본문을 돌려주고, 아니면 아래 규칙으로 던진다.
+    private func postTickRPC(path: String, body: Data, accessToken: String) async throws -> Data {
         guard anonKey != nil else {
             throw SupabaseWorkServiceError.missingAnonKey
         }
         var urlRequest = try authorizedRequest(
-            url: try url(path: Self.workTickPath, queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json"
+            url: try url(path: path, queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json"
         )
-        urlRequest.httpBody = try encoder.encode(request)
+        urlRequest.httpBody = body
 
         // URLError(네트워크·취소)는 그대로 전파한다 — 스토어가 취소를 실패로 세지 않게 가르려면 원형이 필요하다.
         let (data, response) = try await session.data(for: urlRequest)
@@ -434,8 +870,8 @@ extension SupabaseWorkService {
             throw WorkTickFailure.rejected(status: -1, code: nil)
         }
         // 옛 판 막기(426 · AING_UPDATE_REQUIRED) — 아래 폴백 규칙(끔·백오프·연속 실패)보다 먼저. 걸쇠를 세우고 `.updateRequired` 로 던진다.
-        // `WorkTickFailure` 가 아니므로 게이트를 끄지 않는다(끄면 폴백 GET 넷이 같은 426 을 또 맞는다). 스토어가 이 오류를
-        // 게이트 실패로 세지 않게 하는 배선은 막기 화면 단계(M5)에서 — 지금은 예전 `.rejected(426)` 과 같은 '일시 실패'로 세어진다.
+        // `WorkTickFailure` 가 아니므로 게이트를 끄지 않는다(끄면 폴백 GET 넷이 같은 426 을 또 맞는다). 스토어(performWorkTick)는
+        // 이 오류를 게이트 실패로 세지도, 옛 길로 펼치지도 않는다 — 서버가 모든 요청을 거절 중이라 펼친 요청도 같은 426 이다.
         if let refusal = UpdateRequiredRefusal.detect(statusCode: http.statusCode, data: data) {
             updateRequiredLatch.trip(message: refusal.message)
             throw SupabaseWorkServiceError.updateRequired(message: refusal.message)
@@ -459,13 +895,7 @@ extension SupabaseWorkService {
             if code == "42501" { throw WorkTickFailure.forbidden(code: code) }
             throw WorkTickFailure.rejected(status: http.statusCode, code: code)
         }
-        guard let decoded = try? decoder.decode(WorkTickResponse.self, from: data) else {
-            throw WorkTickFailure.undecodable
-        }
-        guard decoded.v == 1 else {
-            throw WorkTickFailure.contractMismatch(version: decoded.v)
-        }
-        return decoded
+        return data
     }
 
     /// 자동 마감한 세션을 되돌린다. ended_at/duration_seconds 를 null 로 재개하고 상태를 working 으로 복구.
@@ -483,10 +913,15 @@ extension SupabaseWorkService {
     /// 이어 가기는 사용자가 [근무 시작]을 누른 순간 로컬을 먼저 세우고 이 PATCH 를 큐로 보낸다. 그 세션이 이미
     /// 사라졌는데(다른 기기에서 지웠거나 팀이 바뀌었다) 상태행만 '근무중 · 그 id' 로 세우면 서버에 열린 세션이 없는
     /// 근무중이 남는다. 기본값 false 는 기존 자동 재개 경로의 요청 바이트를 그대로 둔다.
+    ///
+    /// **PATCH 필터는 키와 무관하게 언제나 `id=eq.<세션>&user_id=eq.<나>`** 다(그룹 개편 — 계약 §8 1번 · 설계 §4-6).
+    /// 세션 행은 사람 것이라 팀으로 거를 까닭이 없고(팀이 바뀌었다고 내 세션이 남의 것이 되지 않는다), 지금 운영 RLS
+    /// (`user_id = auth.uid() and is_team_member(team_id)`)로도 그대로 통과한다. started_at · team_id 는 서버 트리거
+    /// (`guard_work_session_update`)가 지킨다. 상태 행 쓰기만 `keying` 을 따른다.
     @discardableResult
     package func reopenSession(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         sessionID: String,
         statusOnlyWhenReopened: Bool = false
@@ -496,8 +931,8 @@ extension SupabaseWorkService {
                 path: "/rest/v1/work_sessions",
                 method: "PATCH",
                 queryItems: [
-                    URLQueryItem(name: "team_id", value: "eq.\(teamID)"),
-                    URLQueryItem(name: "id", value: "eq.\(sessionID)")
+                    URLQueryItem(name: "id", value: "eq.\(sessionID)"),
+                    URLQueryItem(name: "user_id", value: "eq.\(userID)")
                 ],
                 body: ReopenSessionRequest(resetAutoClose: resetAutoClose),
                 accessToken: accessToken,
@@ -518,7 +953,7 @@ extension SupabaseWorkService {
         }
         // 상태 복구는 **그대로 낸다**(바이트 동일). 0행일 때 이 쓰기를 빼는 판단은 호출부가 한다 —
         // 여기서 조용히 빼면 기존 경로의 '근무중 복구' 가 사라져 다른 사고가 된다.
-        try await upsertStatus(accessToken: accessToken, teamID: teamID, userID: userID, status: "working", activeSessionID: sessionID)
+        try await upsertStatus(accessToken: accessToken, keying: keying, userID: userID, status: "working", activeSessionID: sessionID)
         return reopenedID
     }
 
@@ -587,7 +1022,7 @@ extension SupabaseWorkService {
     /// 세션이 다시 생겨 23505 를 또 만든다. 즉 nil 이 사고를 되풀이하지 않는 유일한 값이다.
     package func insertClosedSession(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         sessionID: String,
         startedAt: Date,
@@ -597,12 +1032,12 @@ extension SupabaseWorkService {
             path: "/rest/v1/work_sessions",
             method: "POST",
             queryItems: [URLQueryItem(name: "on_conflict", value: "id")],
-            body: CompletedSessionRequest(
+            body: closedSessionBody(
+                keying: keying,
                 id: sessionID,
-                teamId: teamID,
-                userId: userID,
-                startedAt: dateFormatter.string(from: startedAt),
-                endedAt: dateFormatter.string(from: endedAt),
+                userID: userID,
+                startedAt: startedAt,
+                endedAt: endedAt,
                 durationSeconds: max(0, Int(endedAt.timeIntervalSince(startedAt))),
                 autoClosedAt: nil,
                 autoClosedReason: nil
@@ -945,26 +1380,41 @@ extension SupabaseWorkService {
     /// 건드리지 않는다 — 그래서 start/stop/reopen 경로의 바이트는 이 변경 전과 **한 글자도 다르지 않다**.
     private func upsertStatus(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         status: String,
         activeSessionID: String?,
         lastInputAt: Date? = nil
     ) async throws {
         func post(includeInput: Bool) async throws {
-            try await sendNoBody(
-                path: "/rest/v1/work_statuses",
-                method: "POST",
-                queryItems: [URLQueryItem(name: "on_conflict", value: "team_id,user_id")],
-                body: StatusUpsertRequest(
+            let input = includeInput ? lastInputAt.map { dateFormatter.string(from: $0) } : nil
+            let body: WorkWriteBody
+            switch keying {
+            case .team(let teamID):
+                body = WorkWriteBody(StatusUpsertRequest(
                     teamId: teamID,
                     userId: userID,
                     status: status,
                     activeSessionId: activeSessionID,
                     lastSeenAt: dateFormatter.string(from: Date()),
                     updatedAt: dateFormatter.string(from: Date()),
-                    lastInputAt: includeInput ? lastInputAt.map { dateFormatter.string(from: $0) } : nil
-                ),
+                    lastInputAt: input
+                ))
+            case .person:
+                body = WorkWriteBody(PersonStatusUpsertRequest(
+                    userId: userID,
+                    status: status,
+                    activeSessionId: activeSessionID,
+                    lastSeenAt: dateFormatter.string(from: Date()),
+                    updatedAt: dateFormatter.string(from: Date()),
+                    lastInputAt: input
+                ))
+            }
+            try await sendNoBody(
+                path: "/rest/v1/work_statuses",
+                method: "POST",
+                queryItems: [URLQueryItem(name: "on_conflict", value: keying.statusConflictTarget)],
+                body: body,
                 accessToken: accessToken,
                 prefer: "resolution=merge-duplicates,return=minimal"
             )

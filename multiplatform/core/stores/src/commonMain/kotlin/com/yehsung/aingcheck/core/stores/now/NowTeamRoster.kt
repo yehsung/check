@@ -6,6 +6,9 @@
 //
 // 서버 요청을 더하지 않는다: 재료는 지금 탭이 이미 받아 둔 `teamMembers` · `directory` 다.
 //
+// 〔판 10 · WP-06〕 그룹 현황 줄(`team_status_board`): 센터 · 상태메시지는 서버가 실은 값만(사람 목록으로 메우지 않는다 — RG-01). 이 그룹에 근무를
+//   보이지 않는 사람(보이기 끔 · 차단 사이 · 정지 — `work.visible=false`)은 **이름 · 캐릭터만**: 시간 · 목표 막대 · 근무/쉬는 중 글자가 없다(A-13).
+//
 // ★ 차단: **명단에서 빼지 않는다.** 차단 확인 시트가 "순위판·팀 현황의 이름은 그대로 남아요"라고 약속했고 맥 팀 카드도 빼지 않는다.
 //   대신 ① 그 사람이 쓴 문장(상태메시지)은 보이지 않는다 — 서버가 서로 차단한 사람을 사람 목록에서 빼므로 보통은 재료부터 없고, 방금 차단해 옛 목록을 쥔 창만
 //   `hiddenPeerIDs` 가 막는다. ② 이 화면에는 말 거는 입구가 없다.
@@ -45,11 +48,17 @@ data class NowTeamRosterRow(
     /** 1인당 목표 진행(0~1). */
     val goalProgress: Double,
     val isGoalMet: Boolean,
+    /** 〔판 10〕 이 그룹에 근무가 보이나. false 면 이름 · 캐릭터만 그린다(시간 · 막대 · 상태 글자 없음). 옛 길은 늘 true. */
+    val workVisible: Boolean = true,
+    /** 〔판 10〕 그룹 현황이 실은 캐릭터(없으면 화면이 기본 얼굴). */
+    val character: String? = null,
 ) {
     /** 톡백 한 줄: "민트, 근무 중, 3시간 20분째, 이번 주 9시간 0분". 화면 글자와 같은 사실을 말한다(줄이 자식을 합치므로 이 문장이 전부다). */
     fun spokenSummary(now: SwiftDate): String {
         val parts = mutableListOf(name)
         if (isMe) parts += "나"
+        // 근무가 보이지 않는 그룹원은 이름만 말한다(쉬는 중이라고도 말하지 않는다 — 모르는 것을 지어내지 않게).
+        if (!workVisible) return parts.joinToString(", ")
         val elapsed = elapsedSeconds
         when {
             isStale -> parts += NowText.staleLastSeen(lastSeenAt?.let { MobileRelativeTime.text(it, now) })
@@ -108,21 +117,25 @@ object NowTeamRosterRules {
             val entry = directoryByID[member.id]
             val isWorking = member.status == WorkStatus.working
             val isStale = isWorking && NowTimeMath.isStale(member, presenceAt)
-            val week = NowTimeMath.weekSeconds(member, fetchedAt, now, presenceAt)
+            val week = if (member.workVisible) NowTimeMath.weekSeconds(member, fetchedAt, now, presenceAt) else 0
+            val board = member.isFromGroupBoard
             NowTeamRosterRow(
                 id = member.id,
                 name = displayName(member.name),
-                avatarURL = member.avatarURL ?: SwiftURL.parse(entry?.avatarUrl),
-                center = entry?.center,
+                // board 줄의 사진은 서버가 정한 값만(null = 안 보여 줌 — person__card). 사람 목록으로 메우는 것은 옛 길뿐.
+                avatarURL = if (board) member.avatarURL else member.avatarURL ?: SwiftURL.parse(entry?.avatarUrl),
+                center = if (board) member.center else entry?.center,
                 isMe = me != null && member.id == me,
                 isWorking = isWorking,
                 isStale = isStale,
                 elapsedSeconds = if (isWorking && member.currentSessionStartedAt != null) NowTimeMath.elapsedSeconds(member, now, presenceAt) else null,
                 lastSeenAt = if (isStale) member.lastSeenAt ?: member.updatedAt else null,
-                statusMessage = if (member.id in hiddenPeerIDs) null else StatusMessage.display(entry?.statusMessage),
+                statusMessage = if (!member.workVisible || member.id in hiddenPeerIDs) null else StatusMessage.display(if (board) member.statusMessage else entry?.statusMessage),
                 weekSeconds = week,
                 goalProgress = TeamWeeklyGoal(week.toLong(), goalSeconds.toLong()).progress,
-                isGoalMet = week >= goalSeconds,
+                isGoalMet = member.workVisible && week >= goalSeconds,
+                workVisible = member.workVisible,
+                character = member.character,
             )
         }.sortedWith { l, r -> compare(l, r, collation) }
         return NowTeamRoster(working = rows.filter { it.isWorking }, resting = rows.filter { !it.isWorking })

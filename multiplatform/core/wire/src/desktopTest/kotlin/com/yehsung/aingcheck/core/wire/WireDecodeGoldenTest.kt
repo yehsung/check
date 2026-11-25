@@ -3,6 +3,7 @@ package com.yehsung.aingcheck.core.wire
 
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
+import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenDumpDiff
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
@@ -30,9 +31,16 @@ class WireDecodeGoldenTest {
                 is SwiftURL -> JsonObject(mapOf("\$url" to JsonPrimitive(v.absoluteString)))
                 is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
                 is ClientReleaseResponse -> swiftShape(v)
+                is PhoneWorkResponse -> JsonObject((GoldenDump().dump(v) as JsonObject) - phoneWorkKotlinOnly)
                 else -> null
             }
         })
+
+        /**
+         * 〔판 10 · WP-06〕 Swift `PhoneWorkResponse` 에 없는 Kotlin 칸(`resumed` — 계약 §3-3 `work_phone_start` 〔유지+〕 · §8 #3, 이 골든을 뽑은 Swift 에는 없다).
+         * Swift 덤프와 맞출 때 **이것만** 뺀다. 디코드 자체는 `PhoneWorkResumedDecodeTest` 가 잰다.
+         */
+        val phoneWorkKotlinOnly: Set<String> = setOf(PhoneWorkResponse::resumed.name)
 
         /**
          * Swift `ClientReleaseResponse` 에 없는 Kotlin 칸(서버 20261101100000 이 더 주는 셋 — 모델 주석)과 판 10 계약 칸(contract · mode · gate ·

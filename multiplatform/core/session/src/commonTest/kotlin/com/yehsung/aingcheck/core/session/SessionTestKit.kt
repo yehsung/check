@@ -13,6 +13,7 @@ import com.yehsung.aingcheck.core.session.app.AppInfo
 import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.WireTextRules
+import com.yehsung.aingcheck.testkit.mock.PhoneForbiddenCalls
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
@@ -63,8 +64,15 @@ class StubServer(scope: TestScope, private val route: (RecordedRequest) -> Reply
      */
     var serverMode: TestServerMode = TestServerMode.legacy
     private val recorded = mutableListOf<RecordedRequest>()
+    private val recordedModes = mutableListOf<TestServerMode>()
     private val unroutedList = mutableListOf<RecordedRequest>()
     val requests: List<RecordedRequest> get() = recorded.toList()
+
+    /**
+     * 〔판 10 · WP-06〕 폰 금지 호출 — 요청마다 **그 요청이 온 때의 서버 모드**로 잰다(group 모드 그물: 옛 팀 RPC 일곱 · 표 직접 GET · `work_*` 의
+     * `team_id=eq.` GET). 시험 가운데 서버를 group 으로 바꾸면(켜는 날) 그 앞 legacy 요청은 legacy 그물로 잰다.
+     */
+    fun forbiddenCalls(): List<String> = recorded.indices.mapNotNull { i -> PhoneForbiddenCalls.violation(recorded[i], recordedModes[i]) }
 
     /** 경로가 없는 요청(시험 끝에 비어 있어야 한다 — 모르는 요청은 실패). */
     val unrouted: List<RecordedRequest> get() = unroutedList.toList()
@@ -85,6 +93,7 @@ class StubServer(scope: TestScope, private val route: (RecordedRequest) -> Reply
                     bodyText = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "",
                 )
                 recorded += entry
+                recordedModes += serverMode
                 var reply: Reply = route(entry) ?: ServerModeFixtures.bootstrapBody(entry, serverMode)?.let { Reply.Json(it) }
                     // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
                     ?: ServerModeFixtures.teamMineDefault(entry, serverMode)?.let { (status, body) -> Reply.Json(body, status) } ?: run {

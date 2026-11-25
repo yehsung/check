@@ -3,6 +3,7 @@ package com.yehsung.aingcheck.core.stores.me
 
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
+import com.yehsung.aingcheck.core.net.fetchMyWorkState
 import com.yehsung.aingcheck.core.net.fetchMySessions
 import com.yehsung.aingcheck.core.net.fetchMyTokenDaily
 import com.yehsung.aingcheck.core.net.fetchTeamStatuses
@@ -20,7 +21,10 @@ import com.yehsung.aingcheck.core.rules.insights.WorkSessionTimes
 import com.yehsung.aingcheck.core.rules.token.TokenRowDisplayRule
 import com.yehsung.aingcheck.core.rules.token.TokenRowServerValue
 import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.core.wire.SwiftISO8601
 import com.yehsung.aingcheck.core.wire.models.MemberPresence
+import com.yehsung.aingcheck.core.wire.models.MyWorkState
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 import com.yehsung.aingcheck.core.wire.models.TokenBoardRow
 import com.yehsung.aingcheck.core.wire.models.TokenUsageDailyRow
@@ -32,6 +36,10 @@ import com.yehsung.aingcheck.core.rules.insights.WorkRhythmWeeks
 
 // 기록(지난주 회고 · 12주 근무 잔디 · 12주 AI 토큰 잔디 · 지난주 근무 리듬) — 계산은 전부 코어(rules insights) 그대로, 폰은 **읽기 GET** 만:
 // 내 완료 세션(work_sessions) · 내 일별 토큰(token_usage_device_daily) · 토큰 설정(profiles — 수집 여부만) · 팀 상태(진행 중 세션 시작 시각만).
+//
+// 〔판 10 · WP-06〕 group 모드(서버 문): 진행 중 세션은 `my_work_state`(그룹과 무관 — 팀 현황 GET 넷을 부르지 않는다), 목표는 고른 그룹의 1인당 목표
+// (개인은 그룹 목표가 없어 판 9 무소속과 같은 기본값), 공유 Codex 비율은 부르지 않고 1.0(AI-03 — 옛 저장 비율은 group 첫 계산에서 버린다).
+// legacy 는 판 9 그대로.
 
 suspend fun MeStore.loadRecords() {
     if (!context.sessionStore.isSignedIn) return
@@ -47,8 +55,11 @@ suspend fun MeStore.loadRecords() {
     try {
         val service = context.service
         val since = MeText.insightsWindowStart(now)
+        val group = context.serverGate.state.isGroupMode
         // 팀(목표 시간·진행 중 세션 조회)을 아직 모르면 먼저 읽는다 — 멤버십보다 기록이 먼저 오면 목표가 기본값(60시간)으로 굳는다.
-        if (context.sessionStore.profile?.teamID == null) {
+        // 〔판 10〕 group 은 소속을 이 세션에 한 번도 못 읽었을 때만(개인은 팀이 없어도 읽은 것이다 — 기록을 열 때마다 team_mine 을 또 묻지 않게).
+        val needsProfile = if (group) context.sessionStore.profile?.groupsLoaded != true else context.sessionStore.profile?.teamID == null
+        if (needsProfile) {
             context.sessionStore.refreshProfile()
             if (generation != context.generation || !isCurrent("records", serial)) return
         }
@@ -84,14 +95,24 @@ suspend fun MeStore.loadRecords() {
             if (generation != context.generation || !isCurrent("records", serial)) return
         }
 
-        // 공유 Codex 계정 비율(v0.3.36). 저장본 복구를 먼저 한다 — 첫 프레임에 부푼 잔디가 떴다가 내려앉지 않게.
-        if (tokenShareRatio == null) tokenShareRatio = storedTokenShareRatio()
-        refreshTokenShareRatio(tokenRows, collects, now, generation)
-        if (generation != context.generation || !isCurrent("records", serial)) return
+        if (group) {
+            // 〔판 10〕 AI-03: group 은 공유 Codex 비율을 쓰지 않는다(1.0) — 토큰 순위판을 부르지 않고, legacy 때 저장한 비율도 버린다.
+            discardTokenShareRatio()
+        } else {
+            // 공유 Codex 계정 비율(v0.3.36). 저장본 복구를 먼저 한다 — 첫 프레임에 부푼 잔디가 떴다가 내려앉지 않게.
+            if (tokenShareRatio == null) tokenShareRatio = storedTokenShareRatio()
+            refreshTokenShareRatio(tokenRows, collects, now, generation)
+            if (generation != context.generation || !isCurrent("records", serial)) return
+        }
 
         // 진행 중인 내 세션의 시작 시각. **신호가 신선할 때만** 얹는다(끊긴 세션을 now 까지 세면 부풀린다). 팀이 없으면 진행 중 세션도 없다.
         var ongoingStart: SwiftDate? = null
-        if (teamID != null) {
+        if (group) {
+            // 〔판 10〕 내 근무(`my_work_state` — 개인도). 함수 없음 · 실패면 진행 중 몫 없이(옛 길로 접지 않는다).
+            val state = attempt { s -> service.fetchMyWorkState(s.accessToken) }.getOrNull()
+            if (generation != context.generation || !isCurrent("records", serial)) return
+            ongoingStart = MeRecords.ongoingStart(state)
+        } else if (teamID != null) {
             val statuses = attempt { s -> service.fetchTeamStatuses(s.accessToken, teamID, now) }.getOrNull()
             if (generation != context.generation || !isCurrent("records", serial)) return
             val mine = statuses?.firstOrNull { it.id == userID }
@@ -100,7 +121,7 @@ suspend fun MeStore.loadRecords() {
 
         val input = MeRecordsInput(
             rows = rows, tokenRows = tokenRows, collects = collects, now = now, goalSeconds = goalSeconds,
-            ongoingStart = ongoingStart, previousTokenGrid = tokenGrid, accountShareRatio = tokenShareRatio ?: 1.0,
+            ongoingStart = ongoingStart, previousTokenGrid = tokenGrid, accountShareRatio = if (group) 1.0 else tokenShareRatio ?: 1.0,
         )
         // 세션이 많은 계정(수천 행)에서 메인을 막지 않게 계산은 밖에서.
         val output = withContext(computeContext) { MeRecordsOutput.compute(input) }
@@ -189,6 +210,14 @@ internal fun MeStore.persistTokenShareRatio(ratio: Double) {
     context.keyValueStore.putString(key, ratio.toString())
 }
 
+/** 〔판 10〕 group 모드: 공유 Codex 비율(메모리 · 계정별 저장본)을 버린다 — 되돌리는 날(legacy)에 다시 재기 시작한다. */
+internal fun MeStore.discardTokenShareRatio() {
+    tokenShareRatio = null
+    lastTokenBoardFetchAt = null
+    val key = tokenShareRatioKey ?: return
+    if (context.keyValueStore.getString(key) != null) context.keyValueStore.remove(key)
+}
+
 /** 화면에 그릴 회고 — 목표선은 **지금** 팀 목표를 따른다(목표가 계산 뒤에 확정·변경돼도 회고가 옛 목표에 굳지 않게). */
 val MeStore.retroForDisplay: WeeklyRetro?
     get() {
@@ -268,6 +297,21 @@ internal data class MeRecordsOutput(val insights: WorkInsightsComputation, val t
 /** 와이어 행 → 규칙 사실(rules 는 wire 에 기대지 않는다 — 칸 이름 그대로 옮긴다). */
 internal object MeRecords {
     fun sessions(rows: List<WorkSessionRow>): List<WorkSessionTimes> = rows.map { WorkSessionTimes(it.startedAt, it.endedAt) }
+
+    /**
+     * 〔판 10〕 `my_work_state` → 진행 중 세션 시작 시각. 근무 중이고 서버가 끊겼다고 하지 않을 때만(끊긴 세션을 now 까지 세면 부풀린다 — 옛 길의
+     * '신호가 신선할 때만'과 같은 뜻). 그 밖(받지 못함 · 쉬는 중 · 끊김)은 null.
+     */
+    fun ongoingStart(state: MyWorkState?): SwiftDate? {
+        if (state == null || !RPCStatus.isOK(state.status) || state.stale == true) return null
+        val working = when (state.presence) {
+            MyWorkState.presenceWorking -> true
+            MyWorkState.presenceOffWork -> false
+            else -> state.openSession != null
+        }
+        if (!working) return null
+        return state.openSession?.startedAt?.let(SwiftISO8601::parse)
+    }
 
     fun facts(rows: List<TokenUsageDailyRow>): List<TokenDailyRowFacts> =
         rows.map { TokenDailyRowFacts(it.day, it.claudeTotal, it.codexTotal, it.codexAccount, it.codexUtcTotal) }

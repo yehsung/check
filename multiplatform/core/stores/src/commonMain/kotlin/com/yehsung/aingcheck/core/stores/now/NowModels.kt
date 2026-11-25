@@ -151,6 +151,76 @@ object NowText {
     const val pushOffWarning = "알림이 꺼져 있어 확인 알림 없이 근무가 끝날 수 있어요"
     fun idleClosed(time: String?): String =
         if (time == null) "앱을 오래 열지 않아 근무를 끝냈어요" else "앱을 오래 열지 않아 ${time}에 근무를 끝냈어요"
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-06〕 그룹 모드(B안 — layout-B.md)
+
+    /** 5분 안에 다시 시작해 서버가 같은 세션을 되열었다(계약 §8 #3 · `resumed:true`) — 시간은 처음 시작부터 이어 센다. */
+    const val workResumed = "이어서 기록해요"
+
+    /** 근무 중 목록 둘째 묶음 머리(내 다른 그룹 사람 — `app_user_directory`). 첫 묶음 머리는 고른 그룹 이름이다. */
+    const val otherGroups = "내 다른 그룹"
+
+    /** 고른 그룹 이름을 모를 때(서버가 비웠다 — 운영자가 가린 이름 등). */
+    const val unnamedGroup = "이름 없는 그룹"
+
+    /** 목표 없는 내 카드(개인 — PR-04)의 이번 주 줄 "이번 주 24.8시간". */
+    fun weekLineNoGoal(weekSeconds: Int): String = "이번 주 ${NowFormat.hoursOneDecimal(weekSeconds)}시간"
+
+    /** 상태 카드 목표 머리 "주말 스터디 목표 · 1인당 주 20시간"(B안 그림 ①). */
+    fun groupGoalCaption(groupName: String, goalHours: Int): String = "$groupName 목표 · 1인당 주 ${goalHours}시간"
+
+    /** 주간 목표 시트 안내(group — 그룹장·부그룹장만 · 그룹 전체 1인당). */
+    const val goalExplainGroup = "그룹 전체의 1인당 목표가 함께 바뀌어요. 그룹장·부그룹장만 바꿀 수 있어요."
+
+    /** 서버가 목표 바꾸기를 거절했다(`forbidden` — 역할이 바뀌었을 수 있어 소속을 다시 읽는다). */
+    const val goalForbidden = "그룹장·부그룹장만 바꿀 수 있어요"
+
+    // ---- 그룹 고르기 칩 · 고른 그룹 카드 · 개인 안내 카드 ----
+
+    /** 그룹이 없는 사람의 칩(고른 채로만 — 그룹이 있으면 이 칩은 없다, B안 보완). */
+    const val personalChip = "개인"
+    const val addGroupChip = "그룹"
+    const val addGroupChipLabel = "그룹 더하기"
+
+    /** 칩 톡백 "소마 15기, 안 읽은 대화 12개". */
+    fun groupChipSpoken(name: String, unread: Long): String = if (unread > 0) "$name, 안 읽은 대화 ${unread}개" else name
+
+    const val personalGuideTitle = "그룹에 들면 같이 일하는 사람이 여기 보여요"
+    const val personalGuideBody = "근무 · 할 일 · 게임은 그룹 없이도 그대로 돼요"
+    const val personalGuideCreate = "만들기"
+    const val personalGuideFind = "찾기"
+    const val personalGuideCode = "코드"
+
+    const val roleOwner = "그룹장"
+    const val roleDeputy = "부그룹장"
+    const val adminManaged = "운영자 관리"
+    const val visibilityPublic = "공개"
+    const val visibilityPrivate = "비공개"
+
+    /** 고른 그룹 카드 둘째 줄 "6명 · 공개 · 그룹 평균 15시간 40분". 평균을 모르면 뺀다. */
+    fun groupCardSummary(memberCount: Long?, visibility: String?, averageSeconds: Int?): String = listOfNotNull(
+        memberCount?.let { "${it}명" },
+        visibility,
+        averageSeconds?.let { "그룹 평균 ${NowFormat.hoursMinutesText(it)}" },
+    ).joinToString(" · ")
+
+    /** 카드 셋째 줄 "3명 근무 중". */
+    fun groupWorkingCount(count: Int): String = "${count}명 근무 중"
+    const val groupNobodyWorking = "지금 근무 중인 사람이 없어요"
+    fun groupChatButton(unread: Long): String = if (unread > 0) "대화방 $unread" else "대화방"
+    const val groupInviteButton = "초대"
+
+    /**
+     * [초대] 공유 글(시스템 공유 시트). 링크는 서버가 준 `invite.link` 그대로(◇38 — 앱은 주소를 짓지 않는다), 코드는 맥에서 넣을 사람 몫으로 덧붙인다
+     * (랜딩 /g/ 페이지가 맥이면 코드를 보여 주는 것과 같은 까닭).
+     */
+    fun groupInviteShare(groupName: String, link: String, code: String?): String {
+        val codeLine = code?.takeIf { it.isNotEmpty() }?.let { "\n초대 코드: $it" } ?: ""
+        return "아잉체크 「$groupName」 그룹에 초대해요\n$link$codeLine"
+    }
+    const val groupRankingButton = "순위"
+    const val groupSettings = "그룹 설정"
+    fun groupOpenDetail(name: String): String = "$name 그룹 화면 열기"
 }
 
 /**
@@ -163,6 +233,16 @@ enum class NowWorkOrigin(val rawValue: String) {
 
     /** 아직 모른다(생존 신호 응답 전) — "근무 중"으로만 말한다. */
     unknown("unknown"),
+    ;
+
+    companion object {
+        /**
+         * 서버 출처 글자(`work_phone_*` 의 origin · 〔판 10〕 `my_work_state.open_session.source`) → 출처. 이 빌드가 아는 값(센티넬 `unknown` 빼고)은
+         * 그 출처로, 그 밖(모르는 값 · 없음 · 대소문자가 다른 글자 · `"unknown"` 글자)은 **mac** 으로 접는다 — 이 폰이 연 근무가 아니라는 뜻이다
+         * (W2-f `PhoneWorkController.originOf` 가 이 함수 하나를 쓴다).
+         */
+        fun fromServer(raw: String?): NowWorkOrigin = entries.firstOrNull { it != unknown && it.rawValue == raw } ?: mac
+    }
 }
 
 /** 폰 RPC 가 알려 준 내 열린 세션(시작 · touch 응답). 값은 폰 근무 갈래(W2-f `NowStorePhoneWork`)가 채운다. */
@@ -174,10 +254,17 @@ data class NowPhoneSession(
     val checkAfterSeconds: Int? = null,
 )
 
-/** `fetchOwnMembership` 의 결과(주 팀 하나). */
-data class NowMembership(val teamID: String, val teamName: String, val goalHours: Int, val role: String)
+/**
+ * `fetchOwnMembership` 의 결과(주 팀 하나). 〔판 10 · WP-06〕 group 모드에서는 **고른 그룹**(세션 프로필 `team_mine` 줄)에서 만든다 —
+ * [role] 은 열린 낱말(`GroupRole.resolve` 를 지난 값), [adminManaged] = 운영자 관리 그룹(목표 연필 · 초대 없음). legacy 는 늘 false.
+ */
+data class NowMembership(val teamID: String, val teamName: String, val goalHours: Int, val role: String, val adminManaged: Boolean = false)
 
-/** 내 상태 카드 한 장의 값(시각 `now` 기준 — 화면이 1초마다 다시 만든다). */
+/**
+ * 내 상태 카드 한 장의 값(시각 `now` 기준 — 화면이 1초마다 다시 만든다).
+ * 〔판 10 · WP-06〕 [hasGoal] = false 면 목표 없는 카드(개인 — PR-04): 화면은 목표 고리·%·막대를 그리지 않고 [weekLine] 은 시간만 말한다.
+ * 그때 [goalHours] 는 0 이다(목표 계산 값은 쓰지 않는다).
+ */
 data class NowMyCard(
     val isWorking: Boolean,
     val isStale: Boolean,
@@ -186,6 +273,7 @@ data class NowMyCard(
     val weekSeconds: Int,
     val goalHours: Int,
     val origin: NowWorkOrigin = NowWorkOrigin.unknown,
+    val hasGoal: Boolean = true,
 ) {
     val goalSeconds: Int get() = maxOf(1, goalHours) * 3600
 
@@ -203,8 +291,9 @@ data class NowMyCard(
     val isGoalComplete: Boolean get() = weekSeconds >= goalSeconds
     val percent: Int get() = NowFormat.percent(weekSeconds, goalSeconds)
 
-    /** "이번 주 24.8시간 · 목표 40시간 · 62%". */
-    val weekLine: String get() = "이번 주 ${NowFormat.hoursOneDecimal(weekSeconds)}시간 · 목표 ${goalHours}시간 · $percent%"
+    /** "이번 주 24.8시간 · 목표 40시간 · 62%". 목표 없는 카드는 "이번 주 24.8시간". */
+    val weekLine: String
+        get() = if (!hasGoal) NowText.weekLineNoGoal(weekSeconds) else "이번 주 ${NowFormat.hoursOneDecimal(weekSeconds)}시간 · 목표 ${goalHours}시간 · $percent%"
 }
 
 /** "지금 근무 중" 한 줄. 우리 팀은 경과 시간이 있고, 다른 팀은 근무 여부만 있다. */
@@ -231,13 +320,25 @@ object NowTimeMath {
     fun todaySeconds(member: TeamMemberStatus, fetchedAt: SwiftDate, now: SwiftDate, presenceAt: SwiftDate? = null): Int {
         val dayStart = TeamWeeklyGoal.koreanDayStart(now)
         val closed = if (TeamWeeklyGoal.koreanDayStart(fetchedAt) == dayStart) member.todayDurationSeconds else 0L
+        if (member.isFromGroupBoard) return serverSeconds(closed, member.status == WorkStatus.working && !isStale(member, presenceAt ?: now), fetchedAt, dayStart, now)
         return (maxOf(0L, closed) + currentContribution(member, dayStart, now, presenceAt)).toInt()
     }
 
     fun weekSeconds(member: TeamMemberStatus, fetchedAt: SwiftDate, now: SwiftDate, presenceAt: SwiftDate? = null): Int {
         val weekStart = TeamWeeklyGoal.koreanWeekStart(now)
         val closed = if (TeamWeeklyGoal.koreanWeekStart(fetchedAt) == weekStart) member.weeklyDurationSeconds else 0L
+        if (member.isFromGroupBoard) return serverSeconds(closed, member.status == WorkStatus.working && !isStale(member, presenceAt ?: now), fetchedAt, weekStart, now)
         return (maxOf(0L, closed) + currentContribution(member, weekStart, now, presenceAt)).toInt()
+    }
+
+    /**
+     * 〔판 10 · WP-06〕 서버 초(그룹 현황 줄 · `my_work_state` — 응답 `now` 까지 열린 몫이 이미 들어 있다, 계약 §13-6 K·L) + 지역 경과.
+     * **근무 중이고 끊기지 않았을 때만** 받은 뒤로 흐른 시간을 더한다(끊겼으면 서버 값에서 멈춘다 — WBS WP-06 · Q-06). 기준은 이 기기가 받은 시각
+     * [fetchedAt] 이다(서버 `now` 와 이 기기 시계의 차이를 숫자에 싣지 않게). 날 · 주가 바뀌었으면 서버 값은 지난 칸이라 0 부터 [windowStart] 뒤 몫만 센다.
+     */
+    fun serverSeconds(closedSeconds: Long, liveAndFresh: Boolean, fetchedAt: SwiftDate, windowStart: SwiftDate, now: SwiftDate): Int {
+        val live = if (liveAndFresh) maxOf(0L, swiftInt(now.timeIntervalSince(maxOf(fetchedAt, windowStart)))) else 0L
+        return (maxOf(0L, closedSeconds) + live).toInt()
     }
 
     /** 진행 세션의 [windowStart, 끝] 기여. 끝은 살아 있으면 now, 신호가 끊겼으면 마지막 신호. */

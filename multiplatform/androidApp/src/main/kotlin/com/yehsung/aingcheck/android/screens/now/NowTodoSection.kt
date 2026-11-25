@@ -289,7 +289,8 @@ fun NowGoalSheet(store: NowStore, onClose: () -> Unit, modifier: Modifier = Modi
                     )
                 }
             }
-            InlineNotice(NowText.goalExplain, NoticeKind.Info)
+            // 〔판 10〕 group: 그룹장·부그룹장만 바꾼다(`team_update`) — 안내도 그 말. legacy 는 판 9 글자(팀원 누구나).
+            InlineNotice(if (store.isGroupMode) NowText.goalExplainGroup else NowText.goalExplain, NoticeKind.Info)
             store.goalNotice?.let { InlineNotice(it, NoticeKind.Error) }
             AingButton(NowText.goalSave, { scope.launch { if (store.saveGoal(hours)) onClose() } }, Modifier.testTag(NowTags.GOAL_SAVE),
                 size = AingButtonSize.Lg, fillsWidth = true, isBusy = store.isSavingGoal)

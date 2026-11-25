@@ -3,6 +3,9 @@
 // 우리 팀 전체 명단(지금 탭 [전체 보기] → push). 값과 정렬은 core 쪽 [NowTeamRosterRules] 다 — 이 화면은 그리기만 한다. 정본은 iOS 다(양쪽 폰이 같아야 한다).
 // 값은 지금 탭이 받아 둔 것을 읽는다. 이 화면 때문에 도는 주기 조회는 없다 — 1분마다 다시 그리는 것은 폰이 세는 시간뿐이고, 서버는 기존 60초 주기와 당겨서 새로고침만 부른다.
 // 읽기 전용이다 — 맥 팀 카드처럼 말 거는 입구가 없다(차단한 사람의 얼굴을 눌러 대화가 열리는 길도 그래서 없다).
+//
+// 〔판 10 · WP-06〕 group 모드: 머리 글자는 고른 그룹 이름, 재료는 그 그룹 `team_status_board`. 이 그룹에 근무를 보이지 않는 그룹원(보이기 끔 · 차단 사이 ·
+// 정지)은 이름 · 얼굴만 — 주간 시간 · 막대 · 경과 줄이 없다(A-13, NowTeamRosterRow.workVisible).
 package com.yehsung.aingcheck.android.screens.now
 
 import androidx.compose.foundation.background
@@ -85,7 +88,7 @@ fun TeamRosterScreen(store: NowStore, onBack: () -> Unit, modifier: Modifier = M
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(colors.background).testTag(TeamRosterTags.SCREEN)) {
-        TeamRosterTopBar(onBack)
+        TeamRosterTopBar(onBack, if (store.isGroupMode) store.membership?.teamName ?: NowText.ourTeam else NowText.ourTeam)
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -106,16 +109,16 @@ fun TeamRosterScreen(store: NowStore, onBack: () -> Unit, modifier: Modifier = M
     }
 }
 
-/** 머리: 뒤로 · 가운데 "우리 팀"(팀 이름은 아래 요약 줄이 말한다). */
+/** 머리: 뒤로 · 가운데 "우리 팀"(팀 이름은 아래 요약 줄이 말한다). 〔판 10〕 group 은 고른 그룹 이름. */
 @Composable
-private fun TeamRosterTopBar(onBack: () -> Unit) {
+private fun TeamRosterTopBar(onBack: () -> Unit, title: String = NowText.ourTeam) {
     val colors = AingTheme.colors
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).testTag(TeamRosterTags.BACK).semantics { contentDescription = "뒤로" }) {
             AingIcon(sf("chevron.left", AppIcon.ChevronLeft), null, size = 26.dp, tint = colors.label)
         }
         Text(
-            NowText.ourTeam,
+            title,
             style = MaterialTheme.typography.titleMedium,
             color = colors.label,
             maxLines = 1,
@@ -196,7 +199,7 @@ private fun TeamRosterGroup(title: String, rows: List<NowTeamRosterRow>, now: Sw
 private fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate) {
     val stacked = LocalDensity.current.fontScale >= TeamRosterLayout.STACK_FONT_SCALE
     val presence = when {
-        !row.isWorking -> PresenceStatus.off
+        !row.workVisible || !row.isWorking -> PresenceStatus.off
         row.isStale -> PresenceStatus.pending
         else -> PresenceStatus.working
     }
@@ -227,9 +230,10 @@ private fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate) {
     }
 }
 
-/** 오른쪽 "주 8시간 5분". 목표를 넘기면 초록. 보통 크기는 이름 옆에서 줄지 않고, 큰 글자는 제 줄이 있으니 꺾인다. */
+/** 오른쪽 "주 8시간 5분". 목표를 넘기면 초록. 보통 크기는 이름 옆에서 줄지 않고, 큰 글자는 제 줄이 있으니 꺾인다. 〔판 10〕 근무가 보이지 않는 줄은 없다. */
 @Composable
 private fun TeamRosterWeekText(row: NowTeamRosterRow, wraps: Boolean) {
+    if (!row.workVisible) return
     val colors = AingTheme.colors
     Text(
         NowText.teamRosterWeek(row.weekSeconds),
@@ -245,6 +249,8 @@ private fun TeamRosterWeekText(row: NowTeamRosterRow, wraps: Boolean) {
 private fun TeamRosterDetails(row: NowTeamRosterRow, now: SwiftDate, statusLines: Int) {
     val colors = AingTheme.colors
     row.statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = statusLines, overflow = TextOverflow.Ellipsis) }
+    // 〔판 10〕 이 그룹에 근무를 보이지 않는 사람 — 이름 · 얼굴만(A-13 — 상태메시지도 규칙이 비운다).
+    if (!row.workVisible) return
     val elapsed = row.elapsedSeconds
     if (row.isStale) {
         Text(NowText.staleLastSeen(row.lastSeenAt?.let { MobileRelativeTime.text(it, now) }), style = MaterialTheme.typography.bodySmall, color = colors.pending)

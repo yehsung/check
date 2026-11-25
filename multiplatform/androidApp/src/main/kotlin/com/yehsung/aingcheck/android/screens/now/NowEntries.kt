@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.routing.AingRoute
+import com.yehsung.aingcheck.android.routing.RankingsBoard
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.session.app.AppLinks
 import com.yehsung.aingcheck.core.stores.now.NowStore
@@ -24,6 +25,10 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 /**
  * 지금 탭 뿌리(Dest.NowHome). [openRoute] 는 다른 탭 화면을 연다(말 걸기 → 메시지 탭 대화 — 셸의 ShellNavigator.open).
  * [work] 는 폰 근무 문(W2-f NowStorePhoneWork — 없으면 버튼 줄 없음). [characterID] 는 나 탭이 아는 착용 캐릭터.
+ *
+ * 〔판 10 · WP-06〕 그룹 입구(B안): 칩 [+ 그룹] → 내 그룹 목록 · 카드 → 그룹 화면 · 톱니 → 그룹 설정 · [초대] → 초대 링크 공유 시트 · [대화방] → 그 그룹 대화방
+ * (탭 막대를 숨기는 방이라 뒤로가 지금 탭으로 온다) · [순위] → 순위 탭(칩 고르기가 함께 움직인다) · 개인 안내 카드 → 만들기 · 찾기 · 코드. 목적지는 WP-03 이
+ * 등록했고 몸통은 각 WP 몫이다. 목표 시트 · 명단은 group 모드에서 고른 그룹 id 를 싣는다(legacy = null — 판 9 지금 팀).
  */
 @Composable
 fun NowHomeEntry(
@@ -40,8 +45,27 @@ fun NowHomeEntry(
         work = work,
         characterID = characterID,
         onTalk = { peer -> AingRoute.safeId(peer)?.let { openRoute(AingRoute.Message(it)) } },
-        onEditGoal = { open(Dest.TeamGoalSheet()) },
-        onOpenTeamRoster = { open(Dest.TeamRoster()) },
+        onEditGoal = { open(Dest.TeamGoalSheet(groupTeamID(store))) },
+        onOpenTeamRoster = { open(Dest.TeamRoster(groupTeamID(store))) },
+        groupNav = NowGroupNav(
+            openGroups = { open(Dest.Groups) },
+            openGroup = { teamId -> open(Dest.GroupDetail(teamId)) },
+            openCreate = { open(Dest.GroupCreate) },
+            openFind = { open(Dest.GroupFind) },
+            openJoin = { open(Dest.GroupJoin()) },
+            openChat = { teamId -> open(Dest.TeamChat(teamId)) },
+            // [초대] = 서버 초대 링크를 시스템 공유 시트로(설정 '팀 코드 공유'와 같은 꼴). 코드 바꾸기 · 승인 목록을 둔 초대 시트는 WP-08 몫.
+            shareInvite = { text ->
+                try {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: ActivityNotFoundException) {
+                    // 공유할 앱이 없다 — 단추는 그대로 남는다.
+                }
+            },
+            openRankings = { openRoute(AingRoute.Rankings(RankingsBoard.LEAGUE)) },
+            openSettings = { teamId -> open(Dest.GroupSettings(teamId)) },
+        ),
         // 업데이트 필요 화면과 같은 목적지(AppLinks — https 라 스토어 앱이 없어도 브라우저가 연다).
         onOpenUpdate = {
             AppLinks.updateDestination(ClientPlatform.ANDROID)?.let { url ->
@@ -55,6 +79,9 @@ fun NowHomeEntry(
         modifier = modifier,
     )
 }
+
+/** 〔판 10〕 group 모드면 고른 그룹 id(목표 시트 · 명단 목적지 인자), legacy 는 null(판 9 지금 팀). */
+internal fun groupTeamID(store: NowStore): String? = if (store.isGroupMode) store.membership?.teamID else null
 
 /** 주간 목표 시트(Dest.TeamGoalSheet). 저장하면 닫는다. */
 @Composable

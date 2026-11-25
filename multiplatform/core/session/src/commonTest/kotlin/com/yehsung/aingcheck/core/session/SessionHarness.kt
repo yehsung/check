@@ -76,10 +76,13 @@ class SessionHarness(
 
     private fun vaultPeek(key: String): String? = vault.peek(key)
 
-    /** 끝 단언 둘: 모르는 요청 0 · 폰 금지 호출 0(C§4 #13 — Android 스토어 시험 끝마다 violations == []). */
+    /**
+     * 끝 단언 둘: 모르는 요청 0 · 폰 금지 호출 0(C§4 #13 — Android 스토어 시험 끝마다 violations == []).
+     * 〔판 10 · WP-06〕 금지 호출은 요청마다 그때 서버 모드로 잰다(group 이면 group 그물 — [StubServer.forbiddenCalls]).
+     */
     fun assertClean() {
         assertEquals(emptyList(), server.unrouted.map { it.key }, "경로 없는 요청")
-        assertEquals(emptyList(), PhoneForbiddenCalls.violations(server.requests), "폰 금지 호출")
+        assertEquals(emptyList(), server.forbiddenCalls(), "폰 금지 호출")
         // 〔판 10〕 머리글을 켠 하네스 — /rest/v1 요청에 x-aing-client 가 빠진 것 0건(켜는 날 문지기가 막는다).
         assertEquals(emptyList(), PhoneForbiddenCalls.missingClientHeader(server.requests, StubServer.CLIENT_HEADER), "판 머리글 없는 /rest/v1 요청")
     }

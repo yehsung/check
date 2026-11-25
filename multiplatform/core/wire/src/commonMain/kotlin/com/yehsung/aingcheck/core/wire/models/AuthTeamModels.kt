@@ -54,7 +54,14 @@ data class StatusDeviceClaim(
     val openedSession: Boolean = false,
 )
 
-/** Swift `TeamMemberStatus`. */
+/**
+ * Swift `TeamMemberStatus`.
+ *
+ * 〔판 10 · WP-06〕 그룹 현황(`team_status_board` — 계약 §3-3 · §13-6 K)에서 온 줄은 [boardFetchedAt] 이 있다(checkcore-group-layer.md §3-4 변환표).
+ * 그 줄은 마지막 신호 시각을 싣지 않는다([lastSeenAt] · [updatedAt] = null — SF-03) — 끊김은 서버 판정 [serverStale] 이 정하고, 숫자
+ * ([todayDurationSeconds] · [weeklyDurationSeconds])는 응답 `now` 까지 열린 몫을 넣은 서버 값이다. 맨 뒤 칸은 모두 기본값이 있다 — 옛 GET 넷 길 ·
+ * 맥 · 윈도우 동결 코드는 그대로 컴파일되고 그대로 판정한다.
+ */
 data class TeamMemberStatus(
     val id: String,
     val name: String,
@@ -68,10 +75,40 @@ data class TeamMemberStatus(
     val activeSessionID: String? = null,
     val deviceClaims: List<StatusDeviceClaim> = emptyList(),
     val openSession: OpenSessionFact? = null,
+    // ---- 〔판 10 · WP-06〕 그룹 현황 줄 칸(옛 길은 기본값) ----
+    /** board 응답을 **이 기기가 받은** 시각(null = 옛 GET 넷 길). 숫자에 지역 경과를 더하는 기준이자 끊긴 줄의 멈춘 경과 기준이다. */
+    val boardFetchedAt: SwiftDate? = null,
+    /** 서버가 정한 끊김(마지막 신호 90초 넘게 없음 — §13-6 K). board 줄만. */
+    val serverStale: Boolean? = null,
+    /** 이 그룹에 근무가 보이나(`work.visible` — 보이기 끔 · 차단 사이 · 정지면 false, 근무 칸 null). false 면 명단에 이름·캐릭터만(A-13). */
+    val workVisible: Boolean = true,
+    /** 그룹 역할(owner · deputy · member — 열린 낱말). */
+    val role: String? = null,
+    val character: String? = null,
+    /** board 가 실은 상태메시지(원문 — 표시는 `StatusMessage.display`). 옛 길은 사람 목록에서 찾는다. */
+    val statusMessage: String? = null,
+    /** 센터 서버값(board 는 소마 그룹 안에서만 싣는다 — RG-01). 옛 길은 사람 목록에서 찾는다. */
+    val center: String? = null,
+    val focusMode: Boolean? = null,
+    /** 운영자 계정(`badge == "operator"` — SF-13). */
+    val isOperator: Boolean = false,
 ) {
-    /** seen = lastSeenAt ?? updatedAt. seen 이 없으면 살아 있다고 본다. 90초(하트비트 30초의 3배)를 넘으면 동결. */
+    /** 그룹 현황(`team_status_board`)에서 온 줄인가. */
+    val isFromGroupBoard: Boolean get() = boardFetchedAt != null
+
+    /**
+     * seen = lastSeenAt ?? updatedAt. seen 이 없으면 살아 있다고 본다. 90초(하트비트 30초의 3배)를 넘으면 동결.
+     * 〔판 10〕 board 줄: 서버 끊김이거나, 받은 지 90초가 넘었는데 [now] 가 그 뒤를 가리키면(뒤 요청이 실패해 화면 시각으로 판정할 때) 끊김 —
+     * 멈춘 경과는 받은 시각까지다.
+     */
     fun presence(now: SwiftDate): MemberPresence {
         if (status != WorkStatus.working) return MemberPresence.OffWork
+        val fetched = boardFetchedAt
+        if (fetched != null) {
+            val stale = serverStale == true || now.timeIntervalSince(fetched) > STALE_PRESENCE_SECONDS
+            if (!stale) return MemberPresence.ActiveWorking
+            return MemberPresence.StaleWorking(maxOf(0L, swiftInt(fetched.timeIntervalSince(currentSessionStartedAt ?: fetched))))
+        }
         val seen = lastSeenAt ?: updatedAt ?: return MemberPresence.ActiveWorking
         if (!(now.timeIntervalSince(seen) > STALE_PRESENCE_SECONDS)) return MemberPresence.ActiveWorking
         val frozen = maxOf(0L, swiftInt(seen.timeIntervalSince(currentSessionStartedAt ?: seen)))

@@ -22,7 +22,6 @@ import com.yehsung.aingcheck.core.wire.models.PhoneWorkOutcome
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkSessionInfo
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkWallet
-import com.yehsung.aingcheck.core.wire.models.WorkStatus
 import com.yehsung.aingcheck.feature.phone.app.rethrowIfOwnCancellation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -42,6 +41,11 @@ import kotlinx.coroutines.launch
  * - 함수가 없는 서버(404 PGRST202)는 이 세대 동안 [NowStore.phoneWorkAvailable] = false — 버튼을 숨긴다(앱이 db push 보다 먼저 나간 창, E§5.3).
  * - 세대 가드: 왕복 중 로그아웃·계정 전환이 있었으면 응답을 버린다.
  * - 시작·종료 뒤에는 팀 상태를 다시 읽고 위젯을 스로틀 없이 바로 새로고침한다([reloadWidgets]).
+ *
+ * 〔판 10 · WP-06〕 group 모드(서버 문 — [NowStore.isGroupMode]): **그룹이 없는 개인도 근무를 연다**(GR-02 — 짝 게이트: 이 클래스의
+ * [showsWorkControl] · [clockIn] 과 지금 탭 화면의 무소속 갈래 · 단추 enabled 가 같은 문을 연다). 내 근무 값은 `my_work_state`(그룹과 무관)에서 읽고,
+ * 종료의 세션 id 도 거기서(`open_session.id`). 서버가 5분 안의 같은 세션을 되열면(`resumed:true` — 계약 §8 #3) '이어서 기록해요' 한 줄 — 경과는
+ * 옛 started_at 부터 흐른다(카드가 서버 값을 다시 읽는다). `no_team` 디코드는 남긴다(Phase A 전 서버). legacy 는 판 9 그대로(팀 없으면 단추 끔 — A-14).
  *
  * @param ruby 루비 미러(지갑 정산 결과 — 3시간 랩이 방금 지급됐을 수 있다. 오목·체스·테트리스·상점과 **한 칸**).
  * @param weeklyWorkDidChange 근무가 막 닫혔다 — 나 탭 주간 보상을 스로틀 없이 다시 읽는다(Swift `context.links.me?.weeklyWorkDidChange()`).
@@ -73,21 +77,27 @@ class PhoneWorkController(
 
     // ---------------------------------------------------------------- 화면 값
 
-    /** 버튼 줄을 그릴지(소속이 있고 팀 상태를 받았고 서버에 함수가 있다). */
+    /**
+     * 버튼 줄을 그릴지(소속이 있고 팀 상태를 받았고 서버에 함수가 있다). 〔판 10〕 group: 내 근무(`my_work_state`)를 받았고 서버에 함수가 있으면 —
+     * 소속과 무관(개인도 근무를 연다).
+     */
     val showsWorkControl: Boolean
-        get() = now.phoneWorkAvailable && !now.hasNoTeam && !now.isSettlingTeam && now.membership != null && now.hasLoadedTeam
+        get() {
+            if (now.isGroupMode) return now.phoneWorkAvailable && now.hasLoadedMyWork
+            return now.phoneWorkAvailable && !now.hasNoTeam && !now.isSettlingTeam && now.membership != null && now.hasLoadedTeam
+        }
 
-    /** 무소속이라 버튼이 꺼진 자리를 그릴지(서버에 함수가 있을 때만 — 없으면 아예 안 보인다). */
+    /** 무소속이라 버튼이 꺼진 자리를 그릴지(서버에 함수가 있을 때만 — 없으면 아예 안 보인다). 〔판 10〕 legacy 만 — group 개인은 근무를 연다. */
     val showsDisabledWorkControlForNoTeam: Boolean
-        get() = now.phoneWorkAvailable && now.hasNoTeam
+        get() = now.phoneWorkAvailable && now.blocksWorkForNoTeam
 
-    /** 지금 근무 중인가(내 팀 상태 행 기준 — 카드와 같은 값). */
+    /** 지금 근무 중인가(카드와 같은 값 — legacy: 내 팀 상태 행 · group: `my_work_state`). */
     val isMyWorkOpen: Boolean
-        get() = now.myStatus?.status == WorkStatus.working
+        get() = now.isMyWorkOpen
 
     /** 지금 근무의 출처(버튼 아래 안내 · 종료 확인 문구). */
     val myWorkOrigin: NowWorkOrigin
-        get() = now.myStatus?.let(now::workOrigin) ?: NowWorkOrigin.unknown
+        get() = now.myWorkOrigin
 
     fun clearWorkNotice() {
         now.workNotice = null
@@ -98,7 +108,8 @@ class PhoneWorkController(
     /** [근무 시작]. 서버가 세션을 연다(시각 = 서버 now). 이미 열린 근무가 있으면(맥 포함) 새로 열지 않는다. */
     suspend fun clockIn() {
         if (!context.sessionStore.isSignedIn || now.isWorkBusy || !now.phoneWorkAvailable) return
-        if (now.membership == null || now.hasNoTeam) {
+        // 〔판 10〕 group 은 개인도 연다(팀 없이 시작 — 계약 §3-3 `work_phone_start` 〔유지+〕). legacy 만 판 9 처럼 막는다.
+        if (!now.isGroupMode && (now.membership == null || now.hasNoTeam)) {
             now.workNotice = NowText.workNeedsTeam
             return
         }
@@ -121,10 +132,12 @@ class PhoneWorkController(
                 is PhoneWorkOutcome.Working -> {
                     phoneSession(outcome.session, response)?.let { now.phoneSession = it }
                     lastPhoneTouchAt = context.clock.now()
-                    now.workNotice = if (outcome.alreadyWorking) {
-                        if (outcome.session.origin == NowWorkOrigin.mac.rawValue) NowText.alreadyWorkingOnMac else NowText.alreadyWorking
-                    } else {
-                        NowText.workStarted
+                    now.workNotice = when {
+                        outcome.alreadyWorking ->
+                            if (outcome.session.origin == NowWorkOrigin.mac.rawValue) NowText.alreadyWorkingOnMac else NowText.alreadyWorking
+                        // 〔판 10〕 서버가 5분 안의 같은 세션을 되열었다 — 시간은 처음 시작부터 이어진다.
+                        outcome.resumed -> NowText.workResumed
+                        else -> NowText.workStarted
                     }
                 }
                 PhoneWorkOutcome.NoTeam -> now.workNotice = NowText.workNeedsTeam
@@ -148,8 +161,8 @@ class PhoneWorkController(
         try {
             val generation = context.generation
             val service = context.service
-            val me = now.myStatus
-            val sessionID = (me?.openSession?.id ?: me?.activeSessionID ?: now.phoneSession?.id)?.lowercase()
+            // 보던 세션: legacy = 팀 상태의 열린 행 · 〔판 10〕 group = `my_work_state.open_session.id`. 모르면 폰 RPC 가 알려 준 세션.
+            val sessionID = (now.myOpenSessionID ?: now.phoneSession?.id)?.lowercase()
             val response: PhoneWorkResponse = try {
                 context.withSessionRetry { session -> service.stopPhoneWork(session.accessToken, sessionID) }
             } catch (error: Throwable) {
@@ -264,8 +277,7 @@ class PhoneWorkController(
         when (val outcome = PhoneWorkOutcome.from(response)) {
             is PhoneWorkOutcome.Working -> {
                 val next = phoneSession(outcome.session, response) ?: return
-                val me = now.myStatus
-                val known = (me?.openSession?.id ?: me?.activeSessionID)?.lowercase()
+                val known = now.myOpenSessionID
                 now.phoneSession = next
                 // 카드가 모르는 근무다(다른 기기가 방금 열었다) — 다시 읽는다.
                 if (known != next.id) now.refresh()
@@ -359,8 +371,7 @@ class PhoneWorkController(
          * §8-1 D:675 · §8-7 W2-f: 서버(M3)는 Windows 가 연 근무에 `'windows'` 를 싣는다. Android `NowWorkOrigin` 에 windows 갈래를 더하면(코어 W2-b
          * 몫 — 조정자 패치 0003) 이 함수는 손대지 않고 그 갈래로 읽는다. 갈래가 없는 빌드(옛 iOS 와 같다)는 mac 으로 접는다.
          */
-        fun originOf(raw: String?): NowWorkOrigin =
-            NowWorkOrigin.entries.firstOrNull { it != NowWorkOrigin.unknown && it.rawValue == raw } ?: NowWorkOrigin.mac
+        fun originOf(raw: String?): NowWorkOrigin = NowWorkOrigin.fromServer(raw)
 
         /** 서버 timestamptz 글자(소수초 있음·없음 둘 다 — Swift `parseServerDate`). */
         fun parseServerDate(value: String): SwiftDate? = SwiftISO8601.parse(value)

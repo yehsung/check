@@ -137,7 +137,7 @@ extension WorkTimerStore {
             // 순수 CPU 작업이라, 세션이 많은 계정(자리 비움 자동 마감이 잦으면 수백~수천 건)에서는
             // 메인액터에 올려 두면 응답이 도착하는 순간 UI 가 통째로 멈춘다 — 서버 limit 상한인 2000행에서
             // 350ms(60Hz 기준 21프레임) 이상 점유했다. 결과만 받아 대입하므로 메인액터 점유는 상수 시간이다.
-            let goalSeconds = teamGoalSeconds
+            let goalSeconds = insightsGoalSeconds
             // 진행 중인 내 세션은 서버 조회(ended_at not null)에 안 잡히므로 여기서 얹어 준다 — 주말을 넘겨
             // 아직 끝나지 않은 근무(일요일 밤 시작)의 지난주 몫이 통째로 빠지지 않게. 이 값을 넘겨도 이중
             // 계상은 없다 — 그 세션이 끝나 완료 행이 되면 startedAt 은 이미 nil 이다.
@@ -219,9 +219,15 @@ extension WorkTimerStore {
     /// retro 는 insightsWeekKey 때문에 그 주 내내 재계산되지 않아 '목표 달성'이 '몇 시간 부족'으로 뒤집혔다(회귀 지점).
     /// 목표에 의존하는 값은 goalSeconds/metGoal 뿐이라 세션 재조회 없이 사본으로 갈아 끼운다.
     func reconcileInsightsGoal() {
-        guard let current = retro, current.goalSeconds != teamGoalSeconds else { return }
-        retro = current.withGoal(teamGoalSeconds)
+        let goal = insightsGoalSeconds
+        guard let current = retro, current.goalSeconds != goal else { return }
+        retro = current.withGoal(goal)
     }
+
+    /// 회고(내 기록)의 목표선. 그룹 개편 개인(그룹 없음 — PR-04 '그룹 없는 개인은 목표 진행 고리가 없음')은 0 = 목표 없음:
+    /// '목표 달성' · 목표 대비 % · 진행 바를 그리지 않는다(헤더도 목표 줄 대신 '이번 주' 누적만 — `HeaderGoalSection`).
+    /// 팀 칸 기본값(60시간)이 개인 회고에 새어 드는 것을 막는다(검토 ui#10). legacy · 그룹은 지금처럼 팀 목표.
+    var insightsGoalSeconds: Int { showsPersonalHome ? 0 : teamGoalSeconds }
 
     /// 이 계정의 '이번 주 회고 배너 봤음' 키. 회고는 명백히 계정별 상태인데 전역 키 하나를 쓰던 시절엔,
     /// 같은 맥에서 A 로 배너를 소비하고 로그아웃한 뒤 같은 주에 B 로 로그인하면 B 가 그 주 내내 회고 배너를

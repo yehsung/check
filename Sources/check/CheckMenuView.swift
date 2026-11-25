@@ -664,7 +664,10 @@ struct CheckMenuView: View {
         // 안 세면 쓰는 사람의 창이 상한을 넘는다(토큰 행이 겪은 바로 그 회귀).
         // v0.3.46: 카드가 제공자 수만큼 자라므로 **그 수를 세서** 예산에 넣는다(한 줄 고정이 아니다).
         let aiLimitRow = showsAILimitRow ? Self.aiLimitCardHeight(providers: aiLimitProviderCount) : 0
-        let goalEditor = (store.isEditingWeeklyGoal || previewGoalEditing) ? Self.goalEditorHeight : 0
+        // 편집 줄은 연필이 있을 때만 그려진다(HeaderGoalSection) — 예산도 같은 술어로(그룹원이 되면 줄 없이 높이만 남지 않게).
+        // legacy 는 연필이 늘 있어(canEditSelectedGroupGoal 참) 지금 식 그대로다.
+        let goalEditor = ((store.isEditingWeeklyGoal && store.canEditSelectedGroupGoal) || previewGoalEditing)
+            ? Self.goalEditorHeight : 0
         // 그룹 고르기 줄(그룹 개편 M4 — 현황 패널 위, 홈에서만). 그릴 때만 센다(짝 게이트 — `showsGroupSwitcherRow`).
         let groupBar = showsGroupSwitcherRow ? GroupScreenBudget.switcherChromeHeight : 0
         return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupBar
@@ -5182,21 +5185,24 @@ struct InsightsPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 // 목표 대비 진행 바 — 달성이면 working, 미달이면 accent(헤더 목표 바와 같은 관례).
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(CheckTheme.trackFill)
-                        Capsule()
-                            .fill(retro.metGoal ? CheckTheme.working : CheckTheme.accent)
-                            .frame(width: max(0, proxy.size.width * Self.progress(retro)))
+                // 목표가 없으면(그룹 개편 개인 — `insightsGoalSeconds` 0) 바 · 목표 줄을 그리지 않는다. legacy 는 늘 목표가 있다.
+                if retro.goalSeconds > 0 {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(CheckTheme.trackFill)
+                            Capsule()
+                                .fill(retro.metGoal ? CheckTheme.working : CheckTheme.accent)
+                                .frame(width: max(0, proxy.size.width * Self.progress(retro)))
+                        }
                     }
+                    .frame(height: 5)
+                    Text(Self.goalLine(retro))
+                        .font(.caption2)
+                        .foregroundStyle(retro.metGoal ? CheckTheme.working : CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                .frame(height: 5)
-                Text(Self.goalLine(retro))
-                    .font(.caption2)
-                    .foregroundStyle(retro.metGoal ? CheckTheme.working : CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
                 if let deltaLine = Self.deltaLine(retro) {
                     Text(deltaLine)
                         .font(.caption2)

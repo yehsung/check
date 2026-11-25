@@ -225,7 +225,7 @@ extension WorkTimerStore {
 
     /// 팀 카드 자리에 띄울 한 번 묻기(우선순위: 별명 → 나이 · 약관 → 토큰). nil = 없음.
     var pendingAccountQuestion: AccountQuestion? {
-        guard isSignedIn, showsGroupScreens else { return nil }
+        guard asksAccountQuestions else { return nil }
         if groupAccount.profileNeeded || appBootstrap?.me?.displayNamePending == true { return .completeProfile }
         if needsAgeConfirmation { return .confirmAge }
         if tokenConsentPending { return .tokenConsent }
@@ -240,9 +240,14 @@ extension WorkTimerStore {
         return false
     }
 
-    /// AI 토큰 '모을까요'에 아직 답하지 않았다(group 모드 · 서버가 물어 달라고 함). 참이면 **토큰 숫자를 올리지 않는다**.
+    /// 한 번 묻기 카드를 세울 수 있는가 — 묻는 카드(`pendingAccountQuestion`)와 그 답을 기다리며 막는 문(`tokenConsentPending`)이
+    /// **같은 술어**를 본다. 둘이 갈리면(예: mode=group 인데 groups_ui 가 빠진 부트) 묻지도 않고 토큰 올리기만 영영 멈춘다(검토 ui#11).
+    var asksAccountQuestions: Bool { isSignedIn && showsGroupScreens }
+
+    /// AI 토큰 '모을까요'에 아직 답하지 않았다(묻는 카드가 서는 판 · 서버가 물어 달라고 함). 참이면 **토큰 숫자를 올리지 않는다**.
+    /// 카드가 못 서는 판에서는 막지 않는다 — 그 판에서 서버가 버리는 것(§1-8 group 모드 consent_at 없음)은 서버 몫이다.
     var tokenConsentPending: Bool {
-        isSignedIn && isGroupMode && groupAccount.tokenConsentAnswer == nil && appBootstrap?.me?.tokenConsentNeeded == true
+        asksAccountQuestions && groupAccount.tokenConsentAnswer == nil && appBootstrap?.me?.tokenConsentNeeded == true
     }
 
     /// 설정 '내 정보'에 토큰 모으기 스위치를 세우는가(group 모드 — legacy 는 지금처럼 서버 설정만).

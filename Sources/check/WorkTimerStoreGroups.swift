@@ -396,6 +396,8 @@ extension WorkTimerStore {
             if !teamMembers.isEmpty { teamMembers = [] }
             if groupState.board != nil { groupState.board = nil }
             teamGoalComplete = nil
+            // 앞 그룹에서 열어 둔 목표 편집을 내린다 — 남기면 스테퍼가 앞 그룹 값을 든 채 [목표 저장]이 새 그룹 목표를 덮는다(검토 ui#9).
+            if isEditingWeeklyGoal { isEditingWeeklyGoal = false }
             currentTeamID = newID
         }
         let name = row.map { $0.name ?? "그룹" } ?? "팀"

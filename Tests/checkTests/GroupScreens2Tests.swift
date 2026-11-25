@@ -426,6 +426,57 @@ struct GroupScreens2Tests {
         #expect(GroupStoreStubProtocol.calls(host: host).isEmpty, "로그인 화면 쪽에서 요청을 냈다: \(GroupStoreStubProtocol.rpcs(host: host))")
     }
 
+    @Test("한 번 묻기 카드와 토큰 올리기 막기는 같은 술어 — mode=group 인데 groups_ui 가 빠지면 둘 다 꺼진다(검토 ui#11)")
+    func tokenConsentGateMatchesQuestionCard() {
+        let off = store2("group2-consent-ui-off", bootstrap: G2.boot(groupsUI: false, me: #"{"token_consent_needed":true}"#))
+        defer { stop(off) }
+        #expect(off.isGroupMode && !off.showsGroupScreens)
+        #expect(off.pendingAccountQuestion == nil)
+        #expect(!off.tokenConsentPending, "묻지도 않고 토큰 올리기를 막았다")
+
+        let on = store2("group2-consent-ui-on", bootstrap: G2.boot(me: #"{"token_consent_needed":true}"#))
+        defer { stop(on) }
+        groupScreenSeed(on, mine: F.mineJSON([]))
+        #expect(on.pendingAccountQuestion == .tokenConsent)
+        #expect(on.tokenConsentPending)
+    }
+
+    @Test("그룹을 바꾸면 목표 편집을 내린다 — 앞 그룹 스테퍼 값으로 새 그룹 목표를 덮지 않게(검토 ui#9)")
+    func switchingGroupClosesGoalEditor() async {
+        let store = store2("group2-goal-switch")
+        defer { stop(store) }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "owner", goal: 40),
+                                                F.row(F.teamB, "소마 연수생", role: "owner", goal: 60)]))
+        store.isEditingWeeklyGoal = true
+        #expect(await store.selectGroup(F.teamB))
+        #expect(!store.isEditingWeeklyGoal, "그룹을 바꿨는데 목표 편집이 열려 있다")
+        // 같은 그룹을 다시 고르면 건드리지 않는다.
+        store.isEditingWeeklyGoal = true
+        #expect(await store.selectGroup(F.teamB))
+        #expect(store.isEditingWeeklyGoal)
+    }
+
+    @Test("개인(그룹 없음)의 회고에는 목표가 없다 — 팀 칸 기본 60시간이 새지 않는다 · 그룹 · legacy 는 팀 목표(검토 ui#10)")
+    func personalRetroHasNoGoal() {
+        let personal = store2("group2-retro-personal")
+        defer { stop(personal) }
+        groupScreenSeed(personal, mine: F.mineJSON([]))
+        #expect(personal.showsPersonalHome)
+        #expect(personal.insightsGoalSeconds == 0)
+        let retro = WeeklyRetro.build(parsed: [], now: Date(), goalSeconds: personal.insightsGoalSeconds)
+        #expect(retro.map { !$0.metGoal } ?? true)
+
+        let member = store2("group2-retro-member")
+        defer { stop(member) }
+        groupScreenSeed(member, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member", goal: 40)]))
+        #expect(member.insightsGoalSeconds == 40 * 3600)
+
+        let legacy = store2("group2-retro-legacy", bootstrap: nil)
+        defer { stop(legacy) }
+        legacy.currentTeamID = nil
+        #expect(legacy.insightsGoalSeconds == legacy.teamGoalSeconds, "legacy 는 지금 값 그대로")
+    }
+
     // MARK: - 가입 화면
 
     @Test("가입 화면 문 — 소셜(features.social_login) · 그룹 이메일(mode group) · 그 밖은 지금 화면")

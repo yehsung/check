@@ -244,6 +244,10 @@ object MessageGoldenChecks {
             MegaphoneSendOutcome.blackout -> "blackout"
             MegaphoneSendOutcome.unavailable -> "unavailable"
             MegaphoneSendOutcome.failed -> "failed"
+            // 〔판 10 · WP-14〕 옛 Swift 기준선에는 없는 갈래(골든 판에 안 나온다 — 나오면 이름 그대로 견준다).
+            MegaphoneSendOutcome.notMember -> "notMember"
+            MegaphoneSendOutcome.forbiddenWord -> "forbiddenWord"
+            MegaphoneSendOutcome.suspended -> "suspended"
         }
     }
 

@@ -50,6 +50,7 @@ import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import com.yehsung.aingcheck.core.wire.models.RegisterDeviceRequest
 import com.yehsung.aingcheck.core.wire.models.RegisterDeviceResponse
 import com.yehsung.aingcheck.core.wire.models.SendMegaphoneRequest
+import com.yehsung.aingcheck.core.wire.models.MegaphoneInfoRequest
 import com.yehsung.aingcheck.core.wire.models.SetPushPrefsRequest
 import com.yehsung.aingcheck.core.wire.models.SetPushPrefsResponse
 import com.yehsung.aingcheck.core.wire.models.TodoSyncRequest
@@ -382,14 +383,26 @@ suspend fun SupabaseWorkService.weeklyWorkStatusRaw(accessToken: String): JsonEl
 suspend fun SupabaseWorkService.weeklyWorkClaimRaw(accessToken: String, weekStart: String? = null, hours: Long? = null): JsonElement =
     decodeRaw(send(SupabaseWorkService.weeklyWorkClaimPath, "POST", emptyList(), encode(weeklyWorkClaimBody(weekStart, hours)), accessToken, null))
 
-/** send_megaphone — 본문 검증(`MegaphoneBody.validate`)은 W1-c 가 먼저 한다. 여기엔 정규화한 글자가 온다. */
-suspend fun SupabaseWorkService.sendMegaphoneRaw(accessToken: String, normalizedBody: String, requestID: String): JsonElement =
+/**
+ * send_megaphone — 본문 검증(`MegaphoneBody.validate`)은 W1-c 가 먼저 한다. 여기엔 정규화한 글자가 온다.
+ * 〔판 10 · WP-14〕 [teamID] 는 group 모드에서만(계약 §3-8 — 내가 든 그룹 하나). null 이면 키가 빠져 판 9 와 같은 바이트다(§13-6 F).
+ */
+suspend fun SupabaseWorkService.sendMegaphoneRaw(accessToken: String, normalizedBody: String, requestID: String, teamID: String? = null): JsonElement =
     decodeRaw(
-        send(SupabaseWorkService.sendMegaphonePath, "POST", emptyList(), encode(SendMegaphoneRequest.serializer(), SendMegaphoneRequest(normalizedBody, requestID)), accessToken, null),
+        send(
+            SupabaseWorkService.sendMegaphonePath, "POST", emptyList(),
+            encode(SendMegaphoneRequest.serializer(), SendMegaphoneRequest(normalizedBody, requestID, teamID)), accessToken, null,
+        ),
     )
 
-suspend fun SupabaseWorkService.megaphoneInfoRaw(accessToken: String): JsonElement =
-    decodeRaw(send(SupabaseWorkService.megaphoneInfoPath, "POST", emptyList(), emptyBody(), accessToken, null))
+/** megaphone_info — 〔판 10 · WP-14〕 [teamID] 가 있으면 `{"p_team_id":…}`(그 그룹의 대기 · 받는 사람), 없으면 지금처럼 `{}`. */
+suspend fun SupabaseWorkService.megaphoneInfoRaw(accessToken: String, teamID: String? = null): JsonElement =
+    decodeRaw(
+        send(
+            SupabaseWorkService.megaphoneInfoPath, "POST", emptyList(),
+            if (teamID == null) emptyBody() else encode(MegaphoneInfoRequest.serializer(), MegaphoneInfoRequest(teamID)), accessToken, null,
+        ),
+    )
 
 /**
  * megaphone_inbox(p_hours) — 원본 MegaphoneBanner.swift `fetchMegaphoneInbox` @ a6791165. 키를 언제나 싣는다(PostgREST 는 키 집합으로 함수를 고른다).

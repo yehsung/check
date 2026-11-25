@@ -9,8 +9,12 @@ import com.yehsung.aingcheck.core.stores.groups.GroupScreensTestKit.make
 import com.yehsung.aingcheck.core.stores.groups.GroupScreensTestKit.mine
 import com.yehsung.aingcheck.core.stores.groups.GroupScreensTestKit.row
 import com.yehsung.aingcheck.core.stores.groups.GroupScreensTestKit.status
+import com.yehsung.aingcheck.core.session.ServerGateRecheckReason
 import com.yehsung.aingcheck.core.stores.messages.Reply
+import com.yehsung.aingcheck.core.wire.models.GroupPreview
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -68,10 +72,10 @@ class GroupJoinStoreTest {
 
     @Test
     fun hiddenNameAndApprovalPolicyLines() {
-        val hidden = com.yehsung.aingcheck.core.wire.models.GroupPreview(name = null, memberCount = 12, weeklyGoalHours = 60, joinPolicy = "approval", nameHidden = true)
+        val hidden = GroupPreview(name = null, memberCount = 12, weeklyGoalHours = 60, joinPolicy = "approval", nameHidden = true)
         assertEquals("이름을 가린 그룹 · 12명 · 주 60시간", GroupListText.previewLine(hidden))
         assertEquals("승인을 받아야 들어가요 · 요청을 보내면 그룹장이 받아 줘요", GroupListText.previewPolicy(hidden))
-        val partial = com.yehsung.aingcheck.core.wire.models.GroupPreview(name = "반쪽")
+        val partial = GroupPreview(name = "반쪽")
         assertEquals("그룹 반쪽", GroupListText.previewLine(partial), "빠진 칸은 그 조각만 뺀다")
     }
 
@@ -106,7 +110,7 @@ class GroupJoinStoreTest {
     /** 늦게 온 앞 코드의 답은 버린다(마지막 입력 우선). */
     @Test
     fun latePreviewOfOldCodeIsDropped(): Unit = runTest {
-        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
         val (h, groups) = make(route = { r ->
             if (r.rpcName != "team_preview") null
             else if (body(r)["p_code"]!!.jsonPrimitive.content == "OLDCODE1") Reply.Gate(gate, okPreview)
@@ -255,6 +259,34 @@ class GroupJoinStoreTest {
         assertEquals(GroupListText.joinNotEnabled, store.previewFailure)
         assertEquals(0, h.server.requests.count { it.rpcName in GroupScreensTestKit.newGroupRpcs })
         assertEquals(0, h.server.requests.count { it.rpcName == "join_team" || it.rpcName == "lookup_team_by_code" })
+        h.assertClean()
+    }
+
+    /** 링크로 연 시트가 켜는 날 전(문 닫힘)에 떴다가 문이 열리면(app_config → 서버 문 재확인) 다시 미리본다. 닫힌 동안은 0회. */
+    @Test
+    fun gateOpeningRetriesPreview(): Unit = runTest {
+        var boot = ServerModeFixtures.appBootstrapLegacy
+        val (h, groups) = make(mode = TestServerMode.legacy, route = { r ->
+            when (r.rpcName) {
+                "app_bootstrap" -> Reply.Json(boot)
+                "team_preview" -> okPreview
+                else -> null
+            }
+        })
+        val store = GroupJoinStore(groups, initialCode = "ABCD1234")
+        store.appear()
+        advanceUntilIdle()
+        assertEquals(GroupListText.joinNotEnabled, store.previewFailure)
+        assertEquals(0, h.calls("team_preview").size)
+        boot = ServerModeFixtures.appBootstrapGroup
+        h.session.recheckServerGate(ServerGateRecheckReason.appConfig)?.join()
+        advanceUntilIdle()
+        assertTrue(groups.isOpen)
+        store.appear()
+        advanceUntilIdle()
+        assertNotNull(store.preview)
+        assertNull(store.previewFailure)
+        assertEquals(1, h.calls("team_preview").size)
         h.assertClean()
     }
 

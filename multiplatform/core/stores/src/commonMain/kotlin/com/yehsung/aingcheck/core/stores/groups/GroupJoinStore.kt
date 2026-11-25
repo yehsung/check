@@ -75,8 +75,11 @@ class GroupJoinStore(val groups: GroupsStore, initialCode: String? = null, priva
 
     val resultMessage: String? get() = outcome?.let { GroupJoinRules.message(it, previewName) }
 
-    /** 화면이 떴다 — 채워 온 코드가 있으면 바로 미리본다(링크 · 목록 화면 코드 칸). */
-    fun appear(): Job? = if (normalizedCode.isNotEmpty() && preview == null && previewFailure == null && outcome == null) previewNow() else null
+    /**
+     * 화면이 떴다(또는 서버 문이 바뀌었다 — 켜는 날 · 정지 풀림) — 채워 온 코드가 있고 아직 요약 · 결과가 없으면 바로 미리본다(링크 · 목록 화면 코드 칸).
+     * 문이 닫혀 있던 동안의 '아직' 줄은 문이 열리면 다시 묻는다.
+     */
+    fun appear(): Job? = if (normalizedCode.isNotEmpty() && preview == null && outcome == null && !isChecking) previewNow() else null
 
     /** 칸이 바뀌었다. 정규화 값이 같으면 아무것도 안 한다. 다르면 앞 결과를 지우고 입력 멈춤 뒤 미리본다. */
     fun codeChanged(text: String) {

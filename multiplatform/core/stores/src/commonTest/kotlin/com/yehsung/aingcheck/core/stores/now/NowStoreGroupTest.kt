@@ -11,6 +11,7 @@ import com.yehsung.aingcheck.core.wire.SwiftISO8601
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -242,6 +243,9 @@ class NowStoreGroupTest {
         assertFalse(store.canEditGoal, "개인은 목표 연필이 없다")
         assertEquals(NowLoadState.loaded, store.workingLoadState, "개인 — 사람 목록을 받으면 근무 중 자리가 선다")
         assertEquals(NowLoadState.loaded, store.myCardLoadState)
+        // 〔판 10 · WP-15〕 위젯 싱크와 근무 중 목록이 같이 보는 문 — 개인은 현황이 없어도 선다(followups WP-15 ②).
+        assertFalse(store.hasLoadedTeam)
+        assertTrue(store.hasLoadedWorkingPeople, "개인은 현황 없이도 근무 중 목록을 가를 만큼 받았다")
         rig.assertNoOldTeamPaths()
         h.assertClean()
     }
@@ -492,6 +496,32 @@ class NowStoreGroupTest {
         assertEquals("g-1", store.membership?.teamID)
         assertTrue(h.storeRequests.any { it.rpcName == "team_status_board" } && h.storeRequests.any { it.rpcName == "my_work_state" })
         assertNotNull(store.myCard(h.now()))
+        h.assertClean()
+    }
+
+    /**
+     * 〔판 10 · WP-15〕 위젯 쓰기 미루기 가드가 개인에게도 선다: 내 카드 재료(`my_work_state`)가 끊김 임계(90초)보다 낡았는데 새로고침이 돌면 미룬다 —
+     * 개인은 현황이 없어 팀 상태 시각만 보던 판정은 한 번도 안 섰다(background 에서 돌아온 직후의 추정을 30초 스로틀이 붙든다).
+     * 기준선(같은 개인 · 다른 상태): 새로고침이 돌지 않거나 응답을 받은 뒤에는 미루지 않는다.
+     */
+    @Test
+    fun personalDefersWidgetWriteWhileMyWorkIsOldAndRefreshing(): Unit = runTest {
+        val rig = rig { s -> s.groups = emptyList() }
+        val (h, store) = rig.h to rig.store
+        assertTrue(store.isPersonal)
+        assertFalse(store.shouldDeferWidgetWrite(h.now().addingTimeInterval(300.0)), "새로고침이 돌지 않으면 미루지 않는다")
+        store.appDidEnterBackground()
+        advanceUntilIdle()
+        h.clockShift += 300.0
+        val gate = CompletableDeferred<Unit>()
+        rig.server.myWork = Reply.Gate(gate, Reply.Json(GroupNowServer.MY_WORK_WORKING))
+        store.appDidBecomeActive()
+        runCurrent()
+        assertNotNull(store.refreshTask, "전제: 새로고침이 내 근무 응답을 기다린다")
+        assertTrue(store.shouldDeferWidgetWrite(h.now()), "5분 낡은 내 근무 추정을 위젯에 먼저 쓰지 않는다")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(store.shouldDeferWidgetWrite(h.now()), "응답을 받은 뒤에는 미루지 않는다")
         h.assertClean()
     }
 }

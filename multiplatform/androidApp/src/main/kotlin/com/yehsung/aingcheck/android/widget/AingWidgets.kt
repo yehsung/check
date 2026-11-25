@@ -283,8 +283,9 @@ private fun WorkingMedium(face: WorkingNowFace.People) {
             Head(AingWidgetText.workingShortTitle, face.total > 0)
             Spacer(GlanceModifier.height(6.dp))
             Text(AingWidgetText.people(face.total), style = style(34, FontWeight.Bold), maxLines = 1)
-            if (face.teammateCount > 0) Text(AingWidgetText.teammates(face.teammateCount), style = style(12, color = WidgetInk.secondary), maxLines = 1)
-            if (face.otherCount > 0) Text(AingWidgetText.otherTeams(face.otherCount), style = style(12, color = WidgetInk.secondary), maxLines = 1)
+            // 〔판 10 · WP-15〕 group 스냅숏은 '이 그룹 N · 다른 그룹 N'(legacy 는 판 9 '우리 팀 N · 다른 팀 N').
+            if (face.teammateCount > 0) Text(AingWidgetText.firstGroupCount(face.teammateCount, face.groupWords), style = style(12, color = WidgetInk.secondary), maxLines = 1)
+            if (face.otherCount > 0) Text(AingWidgetText.otherGroupCount(face.otherCount, face.groupWords), style = style(12, color = WidgetInk.secondary), maxLines = 1)
             Spacer(GlanceModifier.defaultWeight())
             Text(face.ago, style = style(11, color = WidgetInk.secondary), maxLines = 1)
         }
@@ -297,21 +298,21 @@ private fun WorkingMedium(face: WorkingNowFace.People) {
                 Text(AingWidgetText.workingEmptyHint, style = style(12, color = WidgetInk.secondary), maxLines = 2)
             }
         } else {
-            WorkingGrid(face.shown, GlanceModifier.defaultWeight())
+            WorkingGrid(face.shown, face.groupWords, GlanceModifier.defaultWeight())
         }
     }
 }
 
-/** 2×3 사람 칸(열 먼저 — 왼쪽 열이 우리 팀). */
+/** 2×3 사람 칸(열 먼저 — 왼쪽 열이 우리 팀 · 〔판 10〕 고른 그룹). */
 @Composable
-private fun WorkingGrid(people: List<WorkingPersonFace>, modifier: GlanceModifier) {
+private fun WorkingGrid(people: List<WorkingPersonFace>, groupWords: Boolean, modifier: GlanceModifier) {
     val columns = WorkingGridLayout.columns(people)
     Row(modifier) {
         columns.forEachIndexed { index, column ->
             if (index > 0) Spacer(GlanceModifier.width(12.dp))
             Column(GlanceModifier.defaultWeight()) {
                 column.forEach { person ->
-                    Row(GlanceModifier.fillMaxWidth().height(40.dp).semantics { contentDescription = WorkingGridLayout.spoken(person) }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(GlanceModifier.fillMaxWidth().height(40.dp).semantics { contentDescription = WorkingGridLayout.spoken(person, groupWords) }, verticalAlignment = Alignment.CenterVertically) {
                         Text(person.name, style = style(14, FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
                         if (person.detail != null) Text(person.detail, style = style(12, color = WidgetInk.secondary), maxLines = 1)
                     }
@@ -330,8 +331,9 @@ object WorkingGridLayout {
     fun columns(people: List<WorkingPersonFace>): List<List<WorkingPersonFace>> =
         people.take(COLUMNS * ROWS).chunked(ROWS)
 
-    /** 칸 하나의 소리(이름 · 우리 팀 · 경과/센터). */
-    fun spoken(person: WorkingPersonFace): String = listOfNotNull(person.name, if (person.isTeammate) "우리 팀" else null, person.detail).joinToString(" · ")
+    /** 칸 하나의 소리(이름 · 우리 팀 · 경과/센터). 〔판 10 · WP-15〕 group 스냅숏은 '우리 팀' 대신 '이 그룹'(톡백도 화면 글자와 같은 낱말). */
+    fun spoken(person: WorkingPersonFace, groupWords: Boolean = false): String =
+        listOfNotNull(person.name, if (person.isTeammate) AingWidgetText.firstGroupLabel(groupWords) else null, person.detail).joinToString(" · ")
 }
 
 // ---------------------------------------------------------------- 내 오늘
@@ -351,17 +353,22 @@ private fun MyTodayContent(face: MyTodayFace) {
             Spacer(GlanceModifier.height(12.dp))
             Text(face.todayText, style = style(if (face.timerStartEpochMillis != null) 28 else 24, FontWeight.Bold), maxLines = 1)
             Spacer(GlanceModifier.defaultWeight())
-            Row(GlanceModifier.fillMaxWidth()) {
-                Text(face.weekCaption, style = style(11, color = WidgetInk.secondary), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-                Text("${face.percent}%", style = style(11, FontWeight.Bold), maxLines = 1)
+            if (!face.hasGoal) {
+                // 〔판 10 · WP-15〕 group 개인(목표 없음 — PR-04): 이번 주 시간만. % · 막대를 그리지 않는다(지어낸 목표 고리 없음).
+                Text(face.weekCaption, style = style(11, color = WidgetInk.secondary), maxLines = 1)
+            } else {
+                Row(GlanceModifier.fillMaxWidth()) {
+                    Text(face.weekCaption, style = style(11, color = WidgetInk.secondary), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                    Text("${face.percent}%", style = style(11, FontWeight.Bold), maxLines = 1)
+                }
+                Spacer(GlanceModifier.height(5.dp))
+                LinearProgressIndicator(
+                    progress = face.progress.coerceIn(0f, 1f),
+                    modifier = GlanceModifier.fillMaxWidth().height(5.dp),
+                    color = if (face.isGoalComplete) WidgetInk.workingDot else WidgetInk.accentFill,
+                    backgroundColor = WidgetInk.fill,
+                )
             }
-            Spacer(GlanceModifier.height(5.dp))
-            LinearProgressIndicator(
-                progress = face.progress.coerceIn(0f, 1f),
-                modifier = GlanceModifier.fillMaxWidth().height(5.dp),
-                color = if (face.isGoalComplete) WidgetInk.workingDot else WidgetInk.accentFill,
-                backgroundColor = WidgetInk.fill,
-            )
         }
     }
 }

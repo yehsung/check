@@ -53,7 +53,34 @@ data class WidgetSnapshot(
      *   사용자에게 "팀에 참여하면 보여요"가 새거나 반대로 안 나온다. 리밋은 팀과 아무 상관이 없으므로 **다른 칸**이다(시험이 둘을 함께 잰다).
      */
     val aiLimits: MeAILimitWidgetPanel? = null,
+    /**
+     * 〔판 10 · WP-15〕 이 스냅숏의 범위(지금 탭과 같은 범위 — DV-15). **null = 판 9 뜻**(옛 스냅숏 · legacy 소속 있음): [Me.goalHours] 0 이
+     * 소속 없음 센티넬이다. 값이 있으면 이 칸이 센티넬보다 앞선다 — group 개인은 목표가 없어 `goalHours` 0 으로 싣는데, 이 칸 없이는 위젯이
+     * 그것을 '소속 없음'으로 읽어 "앱에서 팀에 참여하면 보여요"를 그린다.
+     *
+     * [aiLimits] 와 같은 까닭으로 `Me` **밖**에 둔다 — 싱크가 `me == noTeamMe` 로 판 9 센티넬을 알아보는데, `Me` 에 칸이 늘면 그 비교가 흔들린다.
+     */
+    val scope: Scope? = null,
 ) {
+    /**
+     * 〔판 10 · WP-15〕 스냅숏 범위. 글자로 싣고 **모르는 값은 null**(= 판 9 뜻)로 읽는다 — 다음 판이 더한 값을 이 판 위젯이 지어내 접지 않는다.
+     * - [legacyNoTeam]: legacy 이고 소속이 없다(판 9 합류 안내 — "앱에서 팀에 참여하면 보여요"는 이 뜻에서만).
+     * - [personal]: group 모드 개인(그룹 없음) — 내 오늘·이번 주는 목표 없이, 근무 중 목록은 지금 탭 그대로(보통 비어 있다).
+     * - [group]: group 모드 고른 그룹 — 목표 = 그 그룹 1인당 목표, 근무 중 목록 첫 묶음 = 그 그룹(경과 있음) · 둘째 = 내 다른 그룹(경과 없음).
+     */
+    enum class Scope(val rawValue: String) {
+        legacyNoTeam("legacyNoTeam"),
+        personal("personal"),
+        group("group");
+
+        /** group 모드 범위인가(위젯 글자가 '이 그룹 · 다른 그룹'). legacy 둘(null · [legacyNoTeam])은 판 9 글자. */
+        val isGroupMode: Boolean get() = this == personal || this == group
+
+        companion object {
+            fun of(raw: String): Scope? = entries.firstOrNull { it.rawValue == raw }
+        }
+    }
+
     /** 내 근무 상태(위젯 초상 표정·링). 옛 스냅숏은 [Me.working] 깃발만 있다 — 그때는 근무 중/안 함 둘로 읽는다. */
     enum class WorkState(val rawValue: String) {
         /** 근무 중(신호 신선). */
@@ -79,7 +106,10 @@ data class WidgetSnapshot(
         val todaySeconds: Int,
         /** 스냅숏 시각 기준 이번 주 누적 초. */
         val weekSeconds: Int,
-        /** 팀 1인당 주간 목표(시간). 0 = 소속 없음 표시(서버 목표는 1~168). */
+        /**
+         * 팀(그룹) 1인당 주간 목표(시간). [scope] 가 null 이면 0 = 소속 없음 표시(서버 목표는 1~168 — 판 9 뜻).
+         * 〔판 10〕 [scope] = personal 이면 0 = 목표 없음(개인 — PR-04)이지 소속 없음이 아니다.
+         */
         val goalHours: Int,
         /** 근무 상태 3갈래. null = 옛 스냅숏 · 이 빌드가 모르는 값 — 읽을 때는 [resolvedStatus]. */
         val status: WorkState? = null,
@@ -96,7 +126,7 @@ data class WidgetSnapshot(
         val name: String,
         /** 센터 서버값. 모르면 null. */
         val center: String?,
-        /** 우리 팀인가. 다른 팀 사람은 경과 시간을 모른다(startedAt null). */
+        /** 우리 팀인가(〔판 10〕 group 이면 고른 그룹 사람인가). 다른 팀(내 다른 그룹) 사람은 경과 시간을 모른다(startedAt null). */
         val teammate: Boolean,
         val startedAt: SwiftDate?,
         /** 얼굴에 그릴 착용 캐릭터 id. null = 모른다 → 이니셜. */
@@ -152,6 +182,8 @@ object WidgetSnapshotCodec {
         "todosPreview" to JsonArray(snapshot.todosPreview.map(::todoJson)),
         "characterID" to snapshot.characterID?.let(::JsonPrimitive),
         "aiLimits" to snapshot.aiLimits?.let(::panelJson),
+        // null(판 9 뜻)이면 키를 싣지 않는다 — legacy 소속 있음 스냅숏은 판 9 와 같은 바이트다.
+        "scope" to snapshot.scope?.let { JsonPrimitive(it.rawValue) },
     )
 
     private fun meJson(me: WidgetSnapshot.Me): JsonObject = sorted(
@@ -241,6 +273,9 @@ object WidgetSnapshotCodec {
                 // INV-WidgetSnapshot-f5226477 이식: 이 줄을 빼먹으면 **컴파일은 통과하고** 파일에 값이 있어도 영원히 null 이다(값 왕복 시험만으론
                 //   초록인 채 위젯에 아무것도 안 뜬다). 생 JSON 호환 시험(WidgetSnapshotCodecTest)이 이 줄을 지킨다.
                 aiLimits = c.lossy("aiLimits", PanelSerializer),
+                // 〔판 10 · WP-15〕 aiLimits 줄과 같은 함정 — 이 줄을 빼먹으면 컴파일은 통과하고 개인 위젯이 영원히 '팀에 참여하면'을 그린다(생 JSON 시험이 지킨다).
+                //   칸이 없거나(옛 스냅숏) 글자가 아니거나 모르는 값이면 null = 판 9 뜻.
+                scope = c.lossyString("scope")?.let(WidgetSnapshot.Scope::of),
             )
         }
     }

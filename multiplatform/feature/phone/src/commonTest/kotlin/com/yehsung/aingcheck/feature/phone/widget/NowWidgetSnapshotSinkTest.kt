@@ -9,7 +9,10 @@ import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftISO8601
 import com.yehsung.aingcheck.feature.phone.PhoneHarness
 import com.yehsung.aingcheck.feature.phone.Reply
+import com.yehsung.aingcheck.feature.phone.MemoryWidgetFile
+import com.yehsung.aingcheck.feature.phone.work.PhoneGroupWorkServer
 import com.yehsung.aingcheck.feature.phone.work.PhoneWorkServer
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -69,6 +72,9 @@ class NowWidgetSnapshotSinkTest {
         assertEquals(emptyList(), s.working, "나는 '지금 근무 중' 목록에 없다")
         assertTrue(s.generatedAt <= h.now() && s.generatedAt >= SwiftDate(1_789_621_500.0), "generatedAt 은 쓴 순간의 세션 시계")
         assertTrue(h.widgetReloads >= 1)
+        // 〔판 10 · WP-15〕 legacy 소속 있음 = 판 9 뜻 그대로(범위 칸 없음 — 판 9 와 같은 바이트).
+        assertNull(s.scope)
+        assertFalse(assertNotNull(h.widgetFile.bytes).decodeToString().contains("scope"), "legacy 소속 있음 스냅숏에 범위 키를 싣지 않는다")
     }
 
     /**
@@ -148,6 +154,7 @@ class NowWidgetSnapshotSinkTest {
         h.app.now.refresh()
         advanceUntilIdle()
         assertEquals(NowWidgetSnapshotSink.noTeamMe, snapshot(h).me, "소속 없음 = 목표 0시간인 me(센티넬)")
+        assertEquals(WidgetSnapshot.Scope.legacyNoTeam, snapshot(h).scope, "〔판 10〕 legacy 소속 없음은 범위 칸으로도 말한다")
         // INV-WidgetSnapshot-5dc1a78a: 리밋은 최상위 칸이다 — 리밋을 실어도 소속 없음 센티넬 비교가 흔들리지 않는다.
         h.app.widgetSink.noteAILimitPanel(panel)
         val withLimits = snapshot(h)
@@ -194,5 +201,126 @@ class NowWidgetSnapshotSinkTest {
         assertTrue(!unknown.app.me.equippedLoaded)
         assertEquals("fox", snapshot(unknown).characterID, "모르는 동안 지난 값을 지운다면 위젯 초상이 아잉으로 깜빡인다")
         assertNotNull(snapshot(unknown).me, "다른 칸은 새로 썼다")
+    }
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-15〕 위젯 범위 = 지금 탭 범위
+
+    /** group 서버 한 벌(내 소속 · 내 근무 · 고른 그룹 현황 · 사람 목록). [extra] 가 앞선다. */
+    private fun TestScope.groupRig(server: PhoneGroupWorkServer, seed: WidgetSnapshot? = null, extra: (com.yehsung.aingcheck.testkit.mock.RecordedRequest) -> Reply? = { null }): PhoneHarness {
+        val h = PhoneHarness(this, widgetFile = MemoryWidgetFile(seed?.let(WidgetSnapshotCodec::encode))) { r -> extra(r) ?: server.route(r) }
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        h.app.now.refresh()
+        advanceUntilIdle()
+        return h
+    }
+
+    /** 앞 실행(판 9 · legacy 소속 없음)이 남긴 파일 — 팀원 한 명이 근무 중이던 목록과 소속 없음 센티넬. */
+    private val version9NoTeamSeed = WidgetSnapshot(
+        generatedAt = SwiftDate(1_789_621_000.0),
+        me = NowWidgetSnapshotSink.noTeamMe,
+        working = listOf(WidgetSnapshot.WorkingPerson("옛 팀원", null, true, SwiftDate(1_789_610_000.0))),
+    )
+
+    /**
+     * group 개인(followups WP-15 ①②): 내 오늘은 **목표 없이**(goalHours 0 + scope personal — `max(1, …)` 가 1시간 고리를 그리던 결함) · 근무 중 목록은
+     * 지금 탭과 같은 값(개인은 비어 있다)으로 **쓰인다**(현황이 없어 '팀 상태를 받았나'만 보던 판정이 목록을 한 번도 안 썼다 — 앞 실행 목록이 남았다).
+     * 기준선(다른 입력): 앞 파일에는 '옛 팀원'이 있었다.
+     */
+    @Test
+    fun groupPersonalWritesGoallessCardAndReplacesTheWorkingList() = runTest {
+        val server = PhoneGroupWorkServer().apply { working = true }
+        val h = groupRig(server, seed = version9NoTeamSeed)
+        assertTrue(h.app.now.isPersonal, "전제: group 개인")
+        val s = snapshot(h)
+        assertEquals(WidgetSnapshot.Scope.personal, s.scope)
+        val me = assertNotNull(s.me)
+        assertEquals(0, me.goalHours, "개인은 목표가 없다 — 지어낸 1시간 목표를 싣지 않는다")
+        assertTrue(me.working)
+        assertEquals(SwiftISO8601.parse("2026-09-17T01:20:00Z"), me.sessionStartedAt, "위젯이 스스로 세도록 my_work_state 의 세션 시작")
+        assertEquals(13_500, me.todaySeconds, "오늘 = my_work_state 서버 초")
+        assertEquals(86_400, me.weekSeconds)
+        assertFalse(NowWidgetSnapshotSink.isNoTeamMark(s), "개인은 소속 없음이 아니다(위젯이 '팀에 참여하면'을 그리지 않는다)")
+        assertEquals(emptyList(), s.working, "근무 중 목록이 지금 탭 값(비어 있음)으로 쓰였다 — 앞 실행의 '옛 팀원'이 남지 않는다")
+        h.assertClean()
+    }
+
+    /**
+     * group 그룹: 내 카드 = my_work_state + 고른 그룹 목표 · 근무 중 첫 묶음 = 고른 그룹 현황(경과 있음 — 보이기를 끈 사람은 없음) · 둘째 = 사람 목록의
+     * 내 다른 그룹 사람(경과 없음 · 같은 사람은 한 번만). 기준선: 쉬는 그룹원 · 보이기를 끈 그룹원은 목록에 없다.
+     */
+    @Test
+    fun groupModeWritesSelectedBoardWithElapsedAndOtherGroupsWithout() = runTest {
+        val mint = "00000000-0000-4000-8000-0000000000a1"
+        val hidden = "00000000-0000-4000-8000-0000000000a2"
+        val rest = "00000000-0000-4000-8000-0000000000a3"
+        val other = "00000000-0000-4000-8000-0000000000b1"
+        fun member(id: String, name: String, work: String) =
+            """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"aing","status_message":null,"role":"member","center":null,"focus_mode":false,"badge":null,"work":$work}"""
+        val board = """{"status":"ok","team":{"team_id":"team-1","name":"아잉 데모팀","weekly_goal_hours":40,"member_count":4,"my_role":"member"},"week_start":"2026-09-14",""" +
+            """"now":"2026-09-17T05:05:00Z","members":[""" +
+            member(PhoneHarness.ME, "나", """{"visible":true,"is_working":true,"working_since":"2026-09-17T01:20:00Z","today_seconds":13500,"week_seconds":86400,"stale":false}""") + "," +
+            member(mint, "민트", """{"visible":true,"is_working":true,"working_since":"2026-09-17T02:00:00Z","today_seconds":11100,"week_seconds":40000,"stale":false}""") + "," +
+            member(hidden, "숨김", """{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}""") + "," +
+            member(rest, "자두", """{"visible":true,"is_working":false,"working_since":null,"today_seconds":3000,"week_seconds":30000,"stale":false}""") + "]}"
+        val server = PhoneGroupWorkServer().apply { hasGroup = true; working = true }
+        val h = groupRig(server) { r ->
+            when (r.rpcName) {
+                "team_status_board" -> Reply.Json(board)
+                "app_user_directory" -> Reply.Json(
+                    """[{"user_id":"$mint","display_name":"민트","is_working":true},{"user_id":"$other","display_name":"남","is_working":true,"center":"busan"}]""",
+                )
+                else -> null
+            }
+        }
+        val s = snapshot(h)
+        assertEquals(WidgetSnapshot.Scope.group, s.scope)
+        val me = assertNotNull(s.me)
+        assertEquals(40, me.goalHours, "목표 = 고른 그룹 1인당 목표")
+        assertEquals(13_500, me.todaySeconds)
+        assertEquals(listOf("민트", "남"), s.working.map { it.name }, "고른 그룹 먼저 · 내 다른 그룹 다음 · 같은 사람은 한 번")
+        val team = s.working[0]
+        assertTrue(team.teammate)
+        assertEquals(SwiftISO8601.parse("2026-09-17T02:00:00Z"), team.startedAt, "고른 그룹 사람은 경과(working_since)")
+        val stranger = s.working[1]
+        assertFalse(stranger.teammate)
+        assertNull(stranger.startedAt, "내 다른 그룹 사람은 경과 없음(app_user_directory — 근무 여부만)")
+        assertEquals("busan", stranger.center)
+        h.assertClean()
+    }
+
+    /** 켜는 날(legacy → group): 판 9 소속 없음 표시가 남은 파일인데 내 근무를 아직 못 받았다 — '팀에 참여하면'을 남기지 않고 모름으로 내린다. */
+    @Test
+    fun groupModeDropsTheLegacyNoTeamMarkWhileMyWorkIsUnknown() = runTest {
+        val server = PhoneGroupWorkServer()
+        val h = groupRig(server, seed = version9NoTeamSeed.copy(scope = WidgetSnapshot.Scope.legacyNoTeam)) { r ->
+            if (r.rpcName == "my_work_state") Reply.Json("""{"status":"not_enabled"}""") else null
+        }
+        assertNull(h.app.now.myCard(h.now()), "전제: 내 카드를 모른다")
+        val s = snapshot(h)
+        assertNull(s.me, "모름 = '앱을 열면 채워져요'(소속 없음 안내가 아니다)")
+        assertNull(s.scope)
+        assertEquals(emptyList(), s.working, "개인 근무 중 목록은 그대로 쓰인다")
+    }
+
+    /** 되돌리는 날(group → legacy): group 때 쓴 내 카드가 남았는데 legacy 소속을 아직 못 읽었다 — group 범위를 legacy 뜻으로 그리지 않는다. */
+    @Test
+    fun legacyDropsAGroupScopedCardItCannotReplaceYet() = runTest {
+        val seed = WidgetSnapshot(
+            generatedAt = SwiftDate(1_789_621_000.0),
+            me = WidgetSnapshot.Me(false, null, 3_600, 7_200, 0, WidgetSnapshot.WorkState.off),
+            scope = WidgetSnapshot.Scope.personal,
+        )
+        val server = PhoneWorkServer()
+        val h = PhoneHarness(this, widgetFile = MemoryWidgetFile(WidgetSnapshotCodec.encode(seed))) { r ->
+            if (r.path == "/rest/v1/memberships") Reply.Offline else server.route(r)
+        }
+        h.signIn()
+        h.app.now.refresh()
+        advanceUntilIdle()
+        assertFalse(h.app.now.isGroupMode)
+        val s = snapshot(h)
+        assertNull(s.me, "legacy 가 개인(목표 0) 카드를 소속 없음으로 읽지 않게 모름으로 내린다")
+        assertNull(s.scope)
     }
 }

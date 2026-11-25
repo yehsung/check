@@ -951,6 +951,13 @@ class NowStore(
 
     val hasLoadedTeam: Boolean get() = teamFetchedAt != null
 
+    /**
+     * '지금 근무 중' 둘째 묶음(다른 팀 · 내 다른 그룹)을 가를 만큼 받았나 — [workingPeople] 과 위젯 싱크가 **같은 값**을 본다.
+     * 판 9: 팀 상태를 받았거나 소속 없음 확정. 〔판 10 · WP-15〕 group 개인: 이 모드로 한 바퀴 돈 뒤 — 개인은 현황이 없어 [hasLoadedTeam] 이 늘
+     * false 라, 이 갈래가 없으면 위젯 근무 중 목록이 한 번도 안 쓰인다(followups WP-15 ②). legacy 는 [isPersonal] 이 늘 false — 판 9 식 그대로.
+     */
+    val hasLoadedWorkingPeople: Boolean get() = hasLoadedTeam || hasNoTeam || (isPersonal && loadedGroupMode == true)
+
     val teamLoadState: NowLoadState
         get() {
             if (isSettlingTeam) return NowLoadState.loading
@@ -1099,7 +1106,7 @@ class NowStore(
                 )
             }
             .sortedWith(::teammateOrder)
-        if (!(hasLoadedTeam || hasNoTeam || (isPersonal && loadedGroupMode == true))) return teammates
+        if (!hasLoadedWorkingPeople) return teammates
         // 〔판 10〕 둘째 묶음에서 빼는 사람 = 첫 묶음 재료인 '이 그룹에 근무가 보이는' 그룹원. 이 그룹에 보이기를 끈 사람이 내 다른 그룹에는 근무를
         // 보이면(사람 목록 is_working — 서버가 그 그룹 기준으로 판정) '내 다른 그룹'에 선다(PR-05 — 끈 그룹의 현황에서만 빠짐). legacy 는 모두 보인다(판 9 그대로).
         val teamIDs = teamMembers.filter { it.workVisible }.map { it.id }.toSet()
@@ -1292,7 +1299,8 @@ class NowStore(
      * background 에서 돌아온 직후의 값은 몇 분 전 판정을 늘려 센 추정이다 — 응답이 몇 초 뒤 오는데 그 추정을 먼저 쓰지 않게.
      */
     fun shouldDeferWidgetWrite(now: SwiftDate): Boolean {
-        val fetchedAt = teamFetchedAt ?: return false
+        // 〔판 10 · WP-15〕 group 의 내 카드는 `my_work_state` 에서 온다 — 개인은 현황이 없어 팀 상태 시각만 보면 이 가드가 한 번도 안 선다.
+        val fetchedAt = (if (isGroupMode) myWorkFetchedAt ?: teamFetchedAt else teamFetchedAt) ?: return false
         return refreshTask != null && now.timeIntervalSince(fetchedAt) > TeamMemberStatus.STALE_PRESENCE_SECONDS
     }
 

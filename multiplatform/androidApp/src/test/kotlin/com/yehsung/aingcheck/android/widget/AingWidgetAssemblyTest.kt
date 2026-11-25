@@ -50,6 +50,36 @@ class AingWidgetAssemblyTest {
         assertEquals(listOf(AingWidgetInput.Todo("a0000000-0000-4000-8000-000000000001", "리뷰", false, 2)), input.todosPreview)
         assertEquals("fox", input.characterID)
         assertNull(snapshot(null).toAingWidgetInput().me?.status)
+        // 〔판 10 · WP-15〕 범위도 칸 대 칸(같은 이름). 판 9 파일(범위 없음)은 null = 판 9 뜻.
+        assertNull(input.scope)
+        for (scope in WidgetSnapshot.Scope.entries) {
+            assertEquals(scope.name, s.copy(scope = scope).toAingWidgetInput().scope?.name)
+        }
+        assertEquals(
+            "두 열거의 이름이 같다(조립이 이름으로 옮긴다)",
+            WidgetSnapshot.Scope.entries.map { it.name },
+            AingWidgetInput.Scope.entries.map { it.name },
+        )
+    }
+
+    /** 〔판 10 · WP-15〕 앱이 쓴 개인 스냅숏 파일을 위젯이 목표 없는 '내 오늘'로 읽는다(파일 → 디코드 → 옮기기 → 얼굴 한 줄로). */
+    @Test
+    fun personalSnapshotFileReadsAsGoallessMyToday() {
+        val c = app.container
+        val personal = snapshot(WidgetSnapshot.WorkState.off, working = false).copy(
+            me = WidgetSnapshot.Me(false, null, 3_600, 89_280, 0, WidgetSnapshot.WorkState.off),
+            scope = WidgetSnapshot.Scope.personal,
+        )
+        c.widgetFile.writeAtomically(WidgetSnapshotCodec.encode(personal))
+        c.installWidgetRuntime()
+        val nowMillis = ((generated.timeIntervalSince1970 + 120) * 1000).toLong()
+        val today = AingWidgetRuntime.faces.myToday(nowMillis)
+        assertTrue("개인 파일을 소속 없음으로 읽었다: $today", today is MyTodayFace.Me)
+        today as MyTodayFace.Me
+        assertEquals(false, today.hasGoal)
+        assertEquals("이번 주 24.8시간", today.weekCaption)
+        val working = AingWidgetRuntime.faces.workingNow(nowMillis) as WorkingNowFace.People
+        assertTrue("group 범위 파일은 group 낱말", working.groupWords)
     }
 
     @Test

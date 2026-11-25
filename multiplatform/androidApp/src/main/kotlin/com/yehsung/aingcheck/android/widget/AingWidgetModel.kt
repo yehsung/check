@@ -43,9 +43,17 @@ data class AingWidgetInput(
     val characterID: String? = null,
     /** AI 리밋 칸. null = 옛 스냅숏 · 앱을 한 번도 안 열었다. */
     val aiLimits: MeAILimitWidgetPanel? = null,
+    /** 〔판 10 · WP-15〕 스냅숏 범위(W2-f `WidgetSnapshot.scope`). null = 판 9 뜻(옛 스냅숏 · legacy 소속 있음 — 목표 0시간 = 소속 없음). */
+    val scope: Scope? = null,
 ) {
     /** 근무 상태 세 갈래(Swift `WidgetSnapshot.WorkState`). */
     enum class WorkState { working, disconnected, off }
+
+    /** 〔판 10 · WP-15〕 스냅숏 범위(W2-f `WidgetSnapshot.Scope` 와 같은 이름 — 조립이 이름으로 옮긴다). */
+    enum class Scope { legacyNoTeam, personal, group }
+
+    /** 근무 중 글자가 group 낱말('이 그룹 · 다른 그룹')인가. legacy 둘(null · legacyNoTeam)은 판 9 글자('우리 팀 · 다른 팀') 그대로. */
+    val usesGroupWords: Boolean get() = scope == Scope.personal || scope == Scope.group
 
     data class Me(
         val working: Boolean,
@@ -72,7 +80,10 @@ object AingWidgetText {
     const val signedOut = "앱에서 로그인해 주세요"
     const val noData = "앱을 열면 채워져요"
 
-    /** 소속 없는 사용자의 "내 오늘". iOS 의 "맥 앱에서 …"는 폰 가입이 생긴 뒤 낡은 글자라 Android 판은 처음부터 "앱에서"(E§7.1). */
+    /**
+     * 소속 없는 사용자의 "내 오늘". iOS 의 "맥 앱에서 …"는 폰 가입이 생긴 뒤 낡은 글자라 Android 판은 처음부터 "앱에서"(E§7.1).
+     * 〔판 10 · WP-15〕 **legacy 만**(스냅숏 scope 없음 · legacyNoTeam) — group 개인은 근무를 열어 이 글자 대신 목표 없는 내 오늘을 그린다.
+     */
     const val noTeam = "앱에서 팀에 참여하면 보여요"
 
     const val workingTitle = "지금 근무 중"
@@ -91,6 +102,18 @@ object AingWidgetText {
     const val workingShortTitle = "근무 중"
     fun teammates(count: Int): String = "우리 팀 $count"
     fun otherTeams(count: Int): String = "다른 팀 $count"
+
+    // 〔판 10 · WP-15〕 group 모드 낱말(스냅숏 scope = personal · group). legacy(scope 없음 · legacyNoTeam)는 위 판 9 글자 그대로다.
+    /** 근무 중 칸 하나의 소리 · 머리 숫자 줄의 첫 묶음 = 고른 그룹. */
+    const val thisGroup = "이 그룹"
+    fun thisGroupCount(count: Int): String = "$thisGroup $count"
+    fun otherGroups(count: Int): String = "다른 그룹 $count"
+
+    /** 첫 묶음 이름(소리) — group 이면 '이 그룹', 아니면 '우리 팀'. */
+    fun firstGroupLabel(groupWords: Boolean): String = if (groupWords) thisGroup else teammate
+    fun firstGroupCount(count: Int, groupWords: Boolean): String = if (groupWords) thisGroupCount(count) else teammates(count)
+    fun otherGroupCount(count: Int, groupWords: Boolean): String = if (groupWords) otherGroups(count) else otherTeams(count)
+
     const val workingEmptyTitle = "아직 아무도 없어요"
     const val workingEmptyHint = "누가 근무를 시작하면 여기에 떠요"
     const val signedOutWorkingHint = "로그인하면 지금 근무 중인 사람이 떠요"
@@ -209,7 +232,13 @@ object AingWidgetLayout {
  * - 스냅숏 뒤 KST 자정이 지났으면 오늘은 0 부터(근무 중이면 자정부터 센다). 주(월요일 0시)도 같다.
  * - 스냅숏이 12시간 넘게 낡았으면 세지 않는다 — 끝없이 늘어나는 숫자는 거짓말이다(12시간 지점에서 멈춘다).
  */
-class AingWidgetMe(me: AingWidgetInput.Me, generatedAt: SwiftDate, at: SwiftDate) {
+class AingWidgetMe(
+    me: AingWidgetInput.Me,
+    generatedAt: SwiftDate,
+    at: SwiftDate,
+    /** 〔판 10 · WP-15〕 목표가 있나. false = group 개인(PR-04) — 이번 주는 시간만, 고리 · % · 막대 없음. */
+    val hasGoal: Boolean = true,
+) {
     val isWorking: Boolean = me.working
     val status: AingWidgetInput.WorkState = me.resolvedStatus
     val isTicking: Boolean
@@ -241,15 +270,18 @@ class AingWidgetMe(me: AingWidgetInput.Me, generatedAt: SwiftDate, at: SwiftDate
     }
 
     val goalSeconds: Int get() = max(1, goalHours) * 3600
-    val progress: Double get() = min(1.0, weekSeconds.toDouble() / goalSeconds.toDouble())
-    val percent: Int get() = AingWidgetFormat.percent(weekSeconds, goalSeconds)
-    val isGoalComplete: Boolean get() = weekSeconds >= goalSeconds
+
+    /** 목표 없는 카드는 0(그리는 쪽이 막대를 세우지 않는다 — 지어낸 1시간 목표로 채우지 않는다). */
+    val progress: Double get() = if (!hasGoal) 0.0 else min(1.0, weekSeconds.toDouble() / goalSeconds.toDouble())
+    val percent: Int get() = if (!hasGoal) 0 else AingWidgetFormat.percent(weekSeconds, goalSeconds)
+    val isGoalComplete: Boolean get() = hasGoal && weekSeconds >= goalSeconds
 
     /** 세는 중일 때 오늘 누적이 시작된 시각(= 칸 시각 − 오늘 누적). */
     fun timerStart(at: SwiftDate): SwiftDate? = if (isTicking) at.addingTimeInterval(-todaySeconds.toDouble()) else null
 
-    /** "24.8/40시간" */
-    val weekCaption: String get() = "${AingWidgetFormat.hoursOneDecimal(weekSeconds)}/${goalHours}시간"
+    /** "24.8/40시간". 목표 없는 카드는 "24.8시간"(지금 탭 `NowText.weekLineNoGoal` 과 같은 말). */
+    val weekCaption: String
+        get() = if (!hasGoal) "${AingWidgetFormat.hoursOneDecimal(weekSeconds)}시간" else "${AingWidgetFormat.hoursOneDecimal(weekSeconds)}/${goalHours}시간"
 
     val tone: WidgetTone
         get() = when (status) {
@@ -281,23 +313,36 @@ sealed interface AingWidgetMyTodayState {
     /** 앱이 아직 내 상태를 한 번도 못 받았다. */
     data object NoData : AingWidgetMyTodayState
 
-    /** 팀 소속이 없다 — 앱은 **목표 0시간인 me** 로 싣는다(스냅숏에 소속 칸이 없다 · 서버 목표는 1~168). */
+    /**
+     * 팀 소속이 없다(legacy 만) — 판 9 앱은 **목표 0시간인 me** 로 싣고(스냅숏에 소속 칸이 없다 · 서버 목표는 1~168), 〔판 10〕 앱은 거기에
+     * `scope = legacyNoTeam` 을 더한다.
+     */
     data object NoTeam : AingWidgetMyTodayState
     class Me(val me: AingWidgetMe) : AingWidgetMyTodayState
 
     companion object {
         fun of(snapshot: AingWidgetInput, at: SwiftDate): AingWidgetMyTodayState {
             val me = snapshot.me ?: return NoData
-            if (me.goalHours <= 0) return NoTeam
-            return Me(AingWidgetMe(me, snapshot.generatedAt, at))
+            return when (snapshot.scope) {
+                // 판 9 뜻(옛 스냅숏 · legacy 소속 있음) — 목표 0시간이 소속 없음 센티넬이다.
+                null -> if (me.goalHours <= 0) NoTeam else Me(AingWidgetMe(me, snapshot.generatedAt, at))
+                AingWidgetInput.Scope.legacyNoTeam -> NoTeam
+                // 〔판 10 · WP-15〕 group 개인 — 0시간이어도 소속 없음이 아니다. 오늘 · 이번 주를 목표 없이(PR-04).
+                AingWidgetInput.Scope.personal -> Me(AingWidgetMe(me, snapshot.generatedAt, at, hasGoal = false))
+                // 고른 그룹 목표. 목표 칸이 비었으면(쓰는 쪽은 1 이상만 싣는다) 지어낸 1시간 고리 대신 목표 없이 그린다.
+                AingWidgetInput.Scope.group -> Me(AingWidgetMe(me, snapshot.generatedAt, at, hasGoal = me.goalHours > 0))
+            }
         }
     }
 }
 
 // MARK: - 지금 근무 중(고르기)
 
-/** 우리 팀 먼저(앱이 준 순서 유지), 그다음 다른 팀. [limit] 명만 보이고 나머지는 "외 N명". */
-class AingWidgetWorking(working: List<AingWidgetInput.Person>, limit: Int) {
+/**
+ * 우리 팀 먼저(앱이 준 순서 유지), 그다음 다른 팀. [limit] 명만 보이고 나머지는 "외 N명".
+ * 〔판 10 · WP-15〕 [groupWords] = group 모드 스냅숏(첫 묶음 = 고른 그룹 · 둘째 = 내 다른 그룹) — 글자만 '이 그룹'으로 바뀌고 고르기는 같다.
+ */
+class AingWidgetWorking(working: List<AingWidgetInput.Person>, limit: Int, private val groupWords: Boolean = false) {
     private val ordered = working.filter { it.teammate } + working.filterNot { it.teammate }
     val total: Int = ordered.size
     val shown: List<AingWidgetInput.Person> = ordered.take(max(0, limit))
@@ -308,11 +353,11 @@ class AingWidgetWorking(working: List<AingWidgetInput.Person>, limit: Int) {
     /** 얼굴 더미 아래 이름 줄 "민트 · 보리 · 라임". */
     val namesLine: String get() = shown.joinToString(" · ") { it.name }
 
-    /** S 아래 줄 왼쪽 "우리 팀 3 · 외 3명"(둘 다 없으면 null). */
+    /** S 아래 줄 왼쪽 "우리 팀 3 · 외 3명"(group 이면 "이 그룹 3 · 외 3명" — 둘 다 없으면 null). */
     val smallFooter: String?
         get() = AingWidgetText.joined(
             listOf(
-                if (teammateCount > 0) AingWidgetText.teammates(teammateCount) else null,
+                if (teammateCount > 0) AingWidgetText.firstGroupCount(teammateCount, groupWords) else null,
                 if (hiddenCount > 0) AingWidgetText.morePeople(hiddenCount) else null,
             ),
         ).ifEmpty { null }

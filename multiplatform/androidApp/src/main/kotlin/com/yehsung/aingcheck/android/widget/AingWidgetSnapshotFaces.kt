@@ -15,8 +15,10 @@ class AingWidgetSnapshotFaces(private val read: () -> AingWidgetInput?) : AingWi
     override fun workingNow(nowMillis: Long): WorkingNowFace {
         val snapshot = read() ?: return WorkingNowFace.SignedOut()
         val now = now(nowMillis)
-        val medium = AingWidgetWorking(snapshot.working, AingWidgetLayout.WORKING_MEDIUM_CELLS)
-        val small = AingWidgetWorking(snapshot.working, AingWidgetLayout.WORKING_SMALL_FACES)
+        // 〔판 10 · WP-15〕 group 모드 스냅숏은 글자만 '이 그룹 · 다른 그룹'(고르기 · 경과 규칙은 같다). 옛 스냅숏 · legacy 는 판 9 글자.
+        val groupWords = snapshot.usesGroupWords
+        val medium = AingWidgetWorking(snapshot.working, AingWidgetLayout.WORKING_MEDIUM_CELLS, groupWords)
+        val small = AingWidgetWorking(snapshot.working, AingWidgetLayout.WORKING_SMALL_FACES, groupWords)
         return WorkingNowFace.People(
             total = medium.total,
             shown = medium.shown.map { WorkingPersonFace(it.name, it.teammate, AingWidgetWorking.detail(it, now), it.characterID) },
@@ -25,6 +27,7 @@ class AingWidgetSnapshotFaces(private val read: () -> AingWidgetInput?) : AingWi
             otherCount = medium.otherCount,
             footer = small.smallFooter,
             ago = AingWidgetFormat.ago(snapshot.generatedAt, now),
+            groupWords = groupWords,
         )
     }
 
@@ -49,6 +52,7 @@ class AingWidgetSnapshotFaces(private val read: () -> AingWidgetInput?) : AingWi
                     percent = me.percent,
                     progress = me.progress.toFloat(),
                     isGoalComplete = me.isGoalComplete,
+                    hasGoal = me.hasGoal,
                 )
             }
         }

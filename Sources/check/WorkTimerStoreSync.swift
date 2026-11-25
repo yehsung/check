@@ -1559,7 +1559,28 @@ extension WorkTimerStore {
         // 재개 RPC 왕복 전의 근무 상태 write 세대. 위 startedAt 가드는 await '이전'만 보므로, 응답을 반영할 때
         // 이 값을 한 번 더 확인해야 왕복 중 시작한 근무를 옛 세션으로 갈아치우지 않는다.
         let writeGeneration = workStateWriteGeneration
+        let closedAt = lastAutoClosedEndedAt
         do {
+            // ★ 그 마감 뒤의 **내 다른 세션**(그룹 개편 계약 §8 끝 '함께 알게 된 것' — 5분 이어 가기와 같은 검사).
+            //   자동 마감과 재개 사이에 폰 · 다른 맥이 근무를 열었거나(열린 행) 잠깐 켰다 껐으면(닫힌 행), 되연 세션이
+            //   그 구간을 덮어 폰 · 안드로이드의 오늘 · 이번 주 합계가 그 분을 두 번 센다. 그때는 되열지 않는다 —
+            //   로컬은 이미 비근무라(위 startedAt 가드) 재개 대상만 치운다. 열린 근무는 다음 폴링의 흡수가 그대로 받아 오고,
+            //   새 근무는 다음 넛지 주기가 정상으로 연다(재개 왕복 실패와 같은 규약 — CheckOverlayWindow.nudgeAutoStart).
+            //   조회 실패(네트워크)는 아래 catch 로 — 재개 실패와 같다(모르는 채 되열지 않는다).
+            if let closedAt {
+                let rows = try await withSessionRetry { activeSession in
+                    try await service.fetchMyOverlappingSessions(
+                        accessToken: activeSession.accessToken,
+                        userID: activeSession.userID,
+                        since: closedAt
+                    )
+                }
+                guard generation == sessionGeneration else { return }
+                if rows.contains(where: { Self.canonicalSessionID($0.id) != sessionID }) {
+                    clearRecentAutoCloseResume()
+                    return
+                }
+            }
             try await withSessionRetry { activeSession in
                 try await service.reopenSession(
                     accessToken: activeSession.accessToken,

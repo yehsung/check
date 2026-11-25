@@ -205,6 +205,42 @@ class NotificationTwoLayerAndroidTest {
         assertEquals(latest, model.prefs)
     }
 
+    /**
+     * 〔판 10 · WP-18〕 나 탭 '그룹 대화방' 토글: 대화방 문이 닫혀 있으면 행이 없고(판 9 다섯), 열리면 메시지 아래 선다. 서버가 키를 모르면 켜짐 →
+     * 끄면 `team_chat:false` 한 칸만 바꿔 저장한다(나머지 셋 그대로) · 채널을 시스템에서 끄면 그 행에 시스템 안내.
+     */
+    @Test
+    fun teamChatToggleFollowsTheChatGateAndSavesOnlyTeamChat() = runTest {
+        shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        manager.createNotificationChannel(NotificationChannel("team_chat", "그룹 대화방", NotificationManager.IMPORTANCE_NONE))
+        NotificationChannels.ensure(context)
+        val port = RecordingPort(PushPrefs(message = true, gomokuInvite = false, feedbackReply = true))
+        val model = AndroidNotificationSettings(context, savesOf(port), launchPermissionRequest = {}, everAsked = { true }, startActivity = {})
+        model.refreshSystemState()
+        assertFalse("문이 닫혀 있으면 행이 없다", model.kinds.any { it.raw == "team_chat" })
+        assertEquals(NotificationTwoLayer.androidKinds, model.kinds)
+
+        model.teamChatOpen = true
+        assertEquals(listOf("message", "team_chat"), model.kinds.take(2).map { it.raw })
+        val rows = NotificationTwoLayer.rows(model.kinds, model.permission, model.prefs, model.blockedChannels)
+        val teamChat = rows.single { it.kind.raw == "team_chat" }
+        assertTrue("키가 없으면 켜짐", teamChat.appOn)
+        assertTrue(teamChat.appEnabled)
+        assertTrue("시스템에서 끈 대화방 채널은 그 행에 안내", teamChat.systemBlocked)
+
+        model.setEnabled(teamChat.kind, false)
+        advanceUntilIdle()
+        assertEquals(listOf(PushPrefs(message = true, gomokuInvite = false, feedbackReply = true, teamChat = false)), port.saved)
+        assertFalse(NotificationTwoLayer.rows(model.kinds, model.permission, model.prefs, model.blockedChannels).single { it.kind.raw == "team_chat" }.appOn)
+        // 기준선: 다른 칸을 눌러도 대화방 값은 그대로 실려 간다(통째로 보내므로 꺼 둔 대화방이 되살아나지 않는다).
+        model.setEnabled(model.kinds.single { it.raw == "message" }, false)
+        advanceUntilIdle()
+        assertEquals(PushPrefs(message = false, gomokuInvite = false, feedbackReply = true, teamChat = false), port.saved.last())
+        // 문이 다시 닫히면(되돌리는 날) 행이 사라진다.
+        model.teamChatOpen = false
+        assertFalse(model.kinds.any { it.raw == "team_chat" })
+    }
+
     @Test
     fun withoutPermissionNothingIsSaved() = runTest {
         shadowOf(context as android.app.Application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)

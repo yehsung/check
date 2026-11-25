@@ -218,6 +218,11 @@ extension WorkTimerStore {
         if case .didWake = event, !realtime.transportAvailable {
             alkkagi.systemDidWake()
         }
+        // 아잉 윷놀이도 같은 게이트다 — 별도 블록(기존 블록에 끼우면 이웃 깨어남 글자 계약이 빨개진다). 방은 10분 TTL 이고
+        // 판은 결정마다 15초라 뚜껑을 닫아 둔 사이 초대가 오고 차례가 넘어가 있을 수 있다.
+        if case .didWake = event, !realtime.transportAvailable {
+            yut.systemDidWake()
+        }
     }
 
     /// full jitter 의 난수원. 링은 순수해야 하므로 난수는 **주입**이다.
@@ -273,6 +278,8 @@ extension WorkTimerStore {
                 // 1:1 길건너도 같다 — 소켓이 끊긴 사이 온 신청과 시작·정산을 이 한 번이 따라잡는다.
                 crossyDuel.realtimeDidJoin()
                 alkkagi.realtimeDidJoin()
+                // 아잉 윷놀이도 같다 — 소켓이 끊긴 사이 온 초대(방 TTL 10분)와 넘어간 차례(결정 15초)를 이 한 번이 따라잡는다.
+                yut.realtimeDidJoin()
             case .drain:
                 // 근무중 게이트를 지난 뒤에만 소비한다. 여기서 requestDrain 을 무조건 부르면
                 // 집 맥이 회사 맥의 찌르기를 훔친다(위 realtimeMayConsumePokes 주석).

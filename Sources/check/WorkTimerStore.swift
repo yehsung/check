@@ -383,6 +383,9 @@ final class WorkTimerStore {
             crossyDuel.refreshLobbyIfStale()
             // 1:1 알까기 받은 신청도 같은 자리 · 같은 가벼운 로비(`p_users` false — alkkagi/v2 SPEC §4.3 메뉴 스로틀 30초)다.
             alkkagi.refreshLobbyIfStale()
+            // 아잉 윷놀이 받은 초대도 같은 자리에서 본다 — 폴링이 창이 보일 때만 돌아서, 창을 안 연 사람에게는 이 한 줄과 소켓 신호가
+            // 초대(방 TTL 10분)를 아는 전부다(스로틀은 스토어의 로비 박자 20초).
+            yut.refreshLobbyIfStale()
             // 메시지 요약 + 이력을 60초 스로틀로 한 번 받는다(v0.3.30) — 대화 패널이 안 보여도 받는다: 안 읽음 점과
             // 메뉴바 점이 이력·요약 중 최신 쪽을 기준으로 계산되기 때문이다(unreadMessagePeerIDs).
             refreshMessageActivityOnMenuOpen()
@@ -1882,6 +1885,9 @@ final class WorkTimerStore {
             if crossyDuel.hiddenPeerIDs != blockHiddenPeerIDs { crossyDuel.hiddenPeerIDs = blockHiddenPeerIDs }
             // 1:1 알까기도 같은 관계다 — 차단한 사람이 로비·받은 신청·배너·말풍선·메뉴바 점에 남지 않게(길건너 꼴).
             if alkkagi.hiddenPeerIDs != blockHiddenPeerIDs { alkkagi.hiddenPeerIDs = blockHiddenPeerIDs }
+            // 아잉 윷놀이도 같은 관계다 — 차단한 사람이 받은 초대 · 공개 방 · 부를 사람 · 배너 · 말풍선 · 메뉴바 점에 남지 않게(알까기 꼴).
+            let yutHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
+            if yut.hiddenPeerIDs != yutHidden { yut.hiddenPeerIDs = yutHidden }
         }
     }
     /// 차단 왕복이 떠 있는 상대(한 번에 하나 — 확인 시트를 지난 동작이다).

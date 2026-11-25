@@ -139,6 +139,9 @@ extension WorkTimerStore {
                                            mahjongLive: mahjong.defersMegaphoneBanner,
                                            crossyDuelLive: crossyDuel.defersMegaphoneBanner,
                                            alkkagiLive: alkkagi.defersMegaphoneBanner)
+            // 아잉 윷놀이: 내 자리가 있는 서버 판 진행 중(`YutStore.defersMegaphoneBanner` — 결정 15초, 연습판은 미루지 않는다).
+            // 순수 판정의 인자 목록 뒤에 잇지 않고 여기서 더한다(이웃 게임들의 인자 · 서명 글자 계약을 그대로 두려고).
+            || yut.defersMegaphoneBanner
     }
 
     /// 미룸이 바뀌었으면 배너 스토어에 알린다(바뀐 때만 — 미루기 시작이면 떠 있던 배너를 줄로 되돌리고, 풀렸으면 신선한 것만 띄운다).

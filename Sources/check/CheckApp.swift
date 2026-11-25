@@ -97,7 +97,9 @@ struct CheckApp: App {
             // 때만 돈다). 만료·차단은 스토어가 걷어 이 값을 내린다(라벨은 시계를 안 읽는다).
             hasCrossyDuelInvite: appDelegate.store.crossyDuel.visibleIncoming != nil,
             // 받은 **1:1 알까기** 신청도 같은 점(길건너와 같은 사정). 만료·차단·내 판은 스토어가 걷어 이 값을 내린다(라벨은 시계를 안 읽는다).
-            hasAlkkagiInvite: appDelegate.store.alkkagi.visibleIncoming != nil
+            hasAlkkagiInvite: appDelegate.store.alkkagi.visibleIncoming != nil,
+            // 받은 **아잉 윷놀이** 초대도 같은 점(마작과 같은 사정). 만료 · 내가 앉은 방은 스토어가 걷어 이 값을 내린다.
+            hasYutInvite: appDelegate.store.yut.hasIncomingInvite
         )
     }
 }
@@ -758,19 +760,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///   ⑧ `onOpenAlkkagi` — 그 말풍선을 눌렀을 때 그 판의 창.
     ///   ⑨ 계정 감시자 — 로그아웃 · 계정 전환에 창을 닫고 말풍선 큐를 비운다.
     /// App Nap 붙들기는 없다(차례제 다수 — SPEC §2.2). `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
-    private func wireYut() {
-        let yut = store.yut
-        CheckYutWindowController.shared.configure(store: yut)
-        yut.presentWindow = { CheckYutWindowController.shared.show() }
-        yut.dismissWindow = { CheckYutWindowController.shared.close() }
-        CheckYutWindowController.shared.onClosed = { [weak self] byUser in
-            self?.store.duelWindowDidClose(.yut, byUser: byUser)
-        }
-        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) {
-            CheckYutWindowController.shared.close()
-        }.start()
-    }
-
     private func wireAlkkagi() {
         let alkkagi = store.alkkagi
         alkkagi.rankingEnabled = true
@@ -796,6 +785,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
             CheckAlkkagiWindowController.shared.close()
             self?.overlayController?.clearAlkkagiInvites()
+        }.start()
+    }
+
+    /// 아잉 윷놀이의 문들을 잇는다(실행당 1회 — 마작 꼴). 스토어 쪽 문이 옵셔널이라 **전부 빠져도 조용히 초록이다** — 그래서 소스 계약
+    /// 시험(V03xxYutWiringTests)이 줄마다 되묻는다.
+    ///   ① 창 `configure(store:)` · ② `presentWindow` · ③ `dismissWindow` — 창을 띄우고 닫는 유일한 문.
+    ///   ④ 창의 onClosed — 사람이 닫으면 미니게임 창으로 돌아온다(미니게임 창에서 들어온 창만).
+    ///   ⑤ `onInviteArrived` — **창 밖에서 초대를 아는 길**(캐릭터 말풍선). 폴링은 창이 보일 때만 돌아서 창을 안 연 사람에게는
+    ///      이 말풍선 · 팝오버 배너 · 메뉴바 점이 초대(방 TTL 10분)를 아는 세 표면이다.
+    ///   ⑥ `onOpenYut` — 그 말풍선을 눌렀을 때 윷놀이 창(로비의 받은 초대 줄이 그 방을 보인다).
+    ///   ⑦ 계정 감시자 — 로그아웃 · 계정 전환에 창을 닫고 말풍선 큐를 비운다.
+    /// `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
+    private func wireYut() {
+        let yut = store.yut
+        CheckYutWindowController.shared.configure(store: yut)
+        yut.presentWindow = { CheckYutWindowController.shared.show() }
+        yut.dismissWindow = { CheckYutWindowController.shared.close() }
+        CheckYutWindowController.shared.onClosed = { [weak self] byUser in
+            self?.store.duelWindowDidClose(.yut, byUser: byUser)
+        }
+        yut.onInviteArrived = { [weak self] room in
+            self?.overlayController?.enqueueYutInvite(room)
+        }
+        overlayController?.onOpenYut = { [weak self] _ in
+            self?.store.yut.openWindow()
+        }
+        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
+            CheckYutWindowController.shared.close()
+            self?.overlayController?.clearYutInvites()
         }.start()
     }
 

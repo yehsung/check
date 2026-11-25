@@ -8,6 +8,8 @@ import Observation
 //  ③ 늦은 응답 버리기 — 같은 판의 낮은 seq · 판이 된 id 의 forming 응답은 버린다(`applyState`).
 //  ④ 창이 보일 때만 폴링(판 2초 · 방 3초 · 로비 20초). 초인종('yut')은 조회 한 번(도는 중 온 신호는 끝난 뒤 한 번 더).
 //  ⑤ 문구는 `YutNoticeText` 한 곳.
+//  ⑥ 창 밖 표면(메뉴바 점 · 팝오버 배너 · 캐릭터 말풍선 · 사이드바 점)은 `visibleInvites` 하나만 읽는다. 만료(방 TTL 10분)는
+//     스토어 타이머가 목록에서 걷는다 — 뷰 · 라벨은 시계를 읽지 않는다.
 
 package typealias YutStoreHost = GomokuStoreHost
 
@@ -96,6 +98,8 @@ package final class YutStore {
     package private(set) var isWindowVisible = false
     /// 서버 시계 − 기기 시계(ms).
     package private(set) var serverClockOffsetMs: Double = 0
+    /// 차단해서 화면에서 걷어낸 사람(소문자 user id — 소유자 `blockHiddenPeerIDs` 의 거울). 서버도 다음 조회부터 빼지만 화면은 기다리지 않는다.
+    package var hiddenPeerIDs: Set<String> = []
 
     // 앱이 잇는 문(CheckApp.wireYut).
     @ObservationIgnored package var presentWindow: (() -> Void)?
@@ -118,6 +122,7 @@ package final class YutStore {
     @ObservationIgnored private var seenInviteIDs: Set<String> = []
     @ObservationIgnored private var finishedSeen: Set<String> = []
     @ObservationIgnored private var lastLobbyAt: Date?
+    @ObservationIgnored private var inviteExpiryTask: Task<Void, Never>?
 
     package init() {}
 
@@ -145,8 +150,33 @@ package final class YutStore {
         return Self.table(match: match, game: game)
     }
 
-    package var visibleInvites: [YutRoom] { lobby?.invites ?? [] }
+    /// 받은 초대(창 로비 · 메뉴바 점 · 팝오버 배너 · 말풍선 · 사이드바 점이 모두 이것 하나). 지금 앉은 방은 뺀다 — 방금 수락한
+    /// 방이 다음 로비 조회 전까지 배너에 남지 않게. 만료는 `pruneExpiredInvites` 가 목록에서 걷는다(여기서 시계를 읽지 않는다).
+    package var visibleInvites: [YutRoom] {
+        let seated = match?.id.lowercased()
+        return (lobby?.invites ?? []).filter { room in
+            if let seated, room.id.lowercased() == seated { return false }
+            return !isHiddenHost(room)
+        }
+    }
+    /// 들어갈 수 있는 공개 방(차단한 방장의 방은 뺀다).
+    package var visiblePublicRooms: [YutRoom] { (lobby?.publicRooms ?? []).filter { !isHiddenHost($0) } }
+    /// 부를 사람(차단한 사람은 뺀다).
+    package var visibleUsers: [YutPerson] {
+        (lobby?.users ?? []).filter { person in !hiddenPeerIDs.contains((person.userId ?? "").lowercased()) }
+    }
+    private func isHiddenHost(_ room: YutRoom) -> Bool {
+        guard !hiddenPeerIDs.isEmpty, let host = room.host?.userId?.lowercased() else { return false }
+        return hiddenPeerIDs.contains(host)
+    }
     package var hasIncomingInvite: Bool { !visibleInvites.isEmpty }
+    /// 서버 시계 추정(ms) — 배너 · 말풍선의 만료 판정이 같은 시계를 쓴다.
+    package var estimatedServerNowMs: Double { clock().timeIntervalSince1970 * 1000 + serverClockOffsetMs }
+    /// 확성기 배너를 미룰 판인가 — 내 자리가 있는 서버 판이 진행 중(결정마다 15초). 연습판은 미루지 않는다(마작 꼴).
+    package var defersMegaphoneBanner: Bool {
+        guard let match, match.isActive else { return false }
+        return match.mySeat != nil
+    }
     package var myUserID: String? { host?.session?.userID.lowercased() }
 
     /// 방 화면의 방(forming state 먼저, 없으면 로비 me.room).
@@ -321,13 +351,35 @@ package final class YutStore {
             guard response.status == .ok else { return }
             serverMissing = false
             lobby = response
-            for room in response.invites ?? [] where !seenInviteIDs.contains(room.id) {
-                seenInviteIDs.insert(room.id)
-                onInviteArrived?(room)
+            pruneExpiredInvites()
+            // 처음 본 초대만 알린다(살아 있는 것만 — 만료 · 내가 앉은 방은 본 것으로만 적는다).
+            for room in response.invites ?? [] where seenInviteIDs.insert(room.id).inserted {
+                if visibleInvites.contains(where: { $0.id == room.id }) { onInviteArrived?(room) }
             }
             if match == nil, practice == nil, let active = response.me?.activeMatchId ?? response.me?.room?.id {
                 await refreshState(matchID: active)
             }
+        }
+    }
+
+    /// 만료된 받은 초대를 목록에서 걷고, 남은 것 가운데 가장 이른 만료에 다시 깨어난다(창이 닫혀 있어도 — 점 · 배너가 스스로 내려가게).
+    package func pruneExpiredInvites() {
+        inviteExpiryTask?.cancel()
+        inviteExpiryTask = nil
+        guard var current = lobby, let invites = current.invites, !invites.isEmpty else { return }
+        let nowMs = estimatedServerNowMs
+        let alive = invites.filter { ($0.expiresAtMs ?? .infinity) > nowMs }
+        if alive != invites {
+            current.invites = alive
+            lobby = current
+        }
+        guard let next = alive.compactMap(\.expiresAtMs).min() else { return }
+        let wait = max(0.05, (next - nowMs) / 1000 + 0.25)
+        let generation = resetGeneration
+        inviteExpiryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self, self.resetGeneration == generation else { return }
+            self.pruneExpiredInvites()
         }
     }
 
@@ -482,6 +534,10 @@ package final class YutStore {
         }
     }
 
+    /// 소켓이 다시 붙었다 · 맥이 깨어났다(전송자 없는 맥) — 끊긴 사이 온 초대와 넘어간 차례를 초인종과 같은 조회 한 번으로 따라잡는다.
+    package func realtimeDidJoin() { handleSignal() }
+    package func systemDidWake() { handleSignal() }
+
     private func startPolling() {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
@@ -504,6 +560,8 @@ package final class YutStore {
         resetGeneration += 1
         pollTask?.cancel()
         pollTask = nil
+        inviteExpiryTask?.cancel()
+        inviteExpiryTask = nil
         botTask?.cancel()
         botTask = nil
         lobby = nil

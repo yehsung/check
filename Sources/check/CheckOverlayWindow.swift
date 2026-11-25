@@ -341,6 +341,13 @@ final class CheckOverlayController {
     private(set) var pendingAlkkagiAttention: AlkkagiAttention?
     private var alkkagiAttentionTask: Task<Void, Never>?
     private(set) var shownAlkkagiAttention: (text: String, matchID: String)?
+    /// 아잉 윷놀이의 초대 칸 넷(마작 초대 칸의 형제 — 받은 초대가 여러 건일 수 있어 살아 있음은 목록 전체 `visibleInvites` 로 본다).
+    /// 판 시작 · 차례 알림은 아직 없다(초대만).
+    private(set) var yutInviteQueue: [YutRoom] = []
+    private var yutDrainTask: Task<Void, Never>?
+    private(set) var shownYutInvite: (text: String, matchID: String)?
+    /// 아잉 윷놀이 말풍선을 눌렀을 때 열 곳(인자 = 방 id). nil 이면 클릭 자리를 만들지 않는다(배선은 CheckApp).
+    var onOpenYut: ((String) -> Void)?
 
     // MARK: - 할 일 보드 훅
     //
@@ -1027,6 +1034,8 @@ final class CheckOverlayController {
         if let rect = crossyDuelInviteBubbleScreenRect(), rect.contains(screenPoint) { return true }
         // 1:1 알까기 말풍선도 같은 이유로 몸체로 쳐 준다.
         if let rect = alkkagiInviteBubbleScreenRect(), rect.contains(screenPoint) { return true }
+        // 아잉 윷놀이 초대 말풍선도 같은 이유로 몸체로 쳐 준다.
+        if let rect = yutInviteBubbleScreenRect(), rect.contains(screenPoint) { return true }
         return engine.hasAttachedView
             ? isBodyAtScreenPointFresh(screenPoint)
             : panel.frame.contains(screenPoint)
@@ -1182,6 +1191,10 @@ final class CheckOverlayController {
         }
         if let rect = alkkagiInviteBubbleScreenRect(), rect.contains(location), let matchID = alkkagiBubbleMatchID() {
             onOpenAlkkagi?(matchID)
+            return
+        }
+        if let rect = yutInviteBubbleScreenRect(), rect.contains(location), let matchID = yutBubbleMatchID() {
+            onOpenYut?(matchID)
             return
         }
         if let rect = messageArrivalBubbleScreenRect(), rect.contains(location) {
@@ -2637,6 +2650,77 @@ final class CheckOverlayController {
             }
             self?.alkkagiAttentionTask = nil
         }
+    }
+
+    // MARK: - 아잉 윷놀이 말풍선 (마작 초대 말풍선의 형제)
+    //
+    // ★ 아잉 윷놀이 폴링도 창이 보일 때만 돌고 창을 여는 길은 미니게임 창 사이드바 · 팝오버 배너 · 이 말풍선뿐이다. 받은 초대는 방 TTL(10분)
+    //   안에서만 살고 푸시가 없다 — 이 말풍선 · 팝오버 배너 · 메뉴바 점이 초대를 아는 세 표면이다.
+    // 문구 글자는 여기 쓰지 않는다 — 맥 문구 집 `YutInviteText`(YutInviteBanner.swift)와 코어 `YutNoticeText` 한 곳이다.
+
+    /// 새 받은 초대를 큐에 넣고 펌프를 돌린다(같은 방 id 는 한 번만). `YutStore.onInviteArrived` 가 부른다.
+    func enqueueYutInvite(_ room: YutRoom) {
+        guard !yutInviteQueue.contains(where: { $0.id == room.id }) else { return }
+        yutInviteQueue.append(room)
+        drainYutInvitesIfNeeded()
+    }
+
+    /// 큐를 비운다(로그아웃 · 계정 전환).
+    func clearYutInvites() {
+        yutInviteQueue.removeAll()
+        shownYutInvite = nil
+    }
+
+    /// 큐 맨 앞 초대 1건을 말풍선으로 띄우고 큐에서 뺀다(띄웠으면 true). **못 띄우면 큐를 건드리지 않는다.**
+    /// 살아 있음은 마작형 — 스토어가 지금 보이는 초대 목록 전체(`visibleInvites`, 만료 · 내가 앉은 방은 이미 빠짐)로 본다. 만료는 서버 시각
+    /// (`expires_at_ms`)과 스토어 시계 추정으로도 본다 — 스토어 타이머가 목록에서 걷기 전의 틈만 메운다.
+    @discardableResult
+    func showNextYutInviteBubble() -> Bool {
+        let yut = store.yut
+        let alive = Set(yut.visibleInvites.map(\.id))
+        let nowMs = yut.estimatedServerNowMs
+        yutInviteQueue.removeAll { ($0.expiresAtMs.map { $0 <= nowMs } ?? false) || !alive.contains($0.id) }
+        guard let room = yutInviteQueue.first else { return false }
+        guard !isUltraActive, engine.greetingText == nil else { return false }
+        if case .playing = engine.state { return false }
+        let text = YutInviteText.bubbleText(name: room.host?.name)
+        if shouldBeVisible && panel.isVisible {
+            guard engine.request(.poked(bubbleText: text)) else { return false }
+        } else {
+            guard beginPeek(.poked(bubbleText: text)) else { return false }
+        }
+        shownYutInvite = (text, room.id)
+        yutInviteQueue.removeFirst()
+        return true
+    }
+
+    func drainYutInvitesIfNeeded() {
+        guard yutDrainTask == nil, !yutInviteQueue.isEmpty else { return }
+        let tick = messageBubbleSleep
+        yutDrainTask = Task { @MainActor [weak self] in
+            while true {
+                guard let self, !Task.isCancelled, !self.yutInviteQueue.isEmpty else { break }
+                self.showNextYutInviteBubble()
+                await tick(Self.messageBubbleTickSeconds)
+            }
+            self?.yutDrainTask = nil
+        }
+    }
+
+    /// 헤드리스 검증 지점: 아잉 윷놀이 초대 펌프가 돌고 있는가.
+    var isDrainingYutInvites: Bool { yutDrainTask != nil }
+
+    /// 지금 **누를 수 있는** 아잉 윷놀이 초대 말풍선의 화면 사각형(아니면 nil).
+    func yutInviteBubbleScreenRect() -> NSRect? {
+        guard yutBubbleMatchID() != nil else { return nil }
+        return OverlayMessageBubble.screenRect(inPanelFrame: panel.frame)
+    }
+
+    /// 지금 떠 있는 아잉 윷놀이 말풍선이 열 방 id. 문구와 id 를 **함께** 본다(같은 글자의 다른 말풍선을 이 문으로 열지 않게).
+    func yutBubbleMatchID() -> String? {
+        guard onOpenYut != nil, !isUltraActive, let text = engine.greetingText else { return nil }
+        if let shown = shownYutInvite, shown.text == text { return shown.matchID }
+        return nil
     }
 
     // MARK: - 울트라 찌르기 수신(전체화면 격발 5초)

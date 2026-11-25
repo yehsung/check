@@ -100,7 +100,7 @@ struct YutLobbyView: View {
                 }
                 card {
                     Text(YutNoticeText.publicRoomsTitle).font(.headline)
-                    let rooms = store.lobby?.publicRooms ?? []
+                    let rooms = store.visiblePublicRooms
                     if rooms.isEmpty {
                         Text(YutNoticeText.noPublicRooms).foregroundStyle(.secondary)
                     }
@@ -198,7 +198,7 @@ struct YutRoomView: View {
                     Text(YutNoticeText.inviteTitle).font(.headline)
                     ScrollView {
                         VStack(spacing: 6) {
-                            ForEach(store.lobby?.users ?? [], id: \.self) { user in
+                            ForEach(store.visibleUsers, id: \.self) { user in
                                 HStack {
                                     Circle().fill(user.isWorking == true ? Color.green : Color.gray.opacity(0.5)).frame(width: 8)
                                     Text(user.name)

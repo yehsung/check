@@ -80,7 +80,7 @@ enum class DiscoverBody { Closed, Suspended, NotEnabled, Loading, Failed, Empty,
 object GroupDiscoverRules {
     fun row(item: PublicGroupItem, state: PublicGroupRowState, notice: String?, isCancelling: Boolean): DiscoverRowModel = DiscoverRowModel(
         teamID = item.teamId,
-        name = GroupListText.name(item.name),
+        name = GroupListText.name(item.name, item.nameHidden),
         detail = listOfNotNull(item.memberCount?.let(GroupListText::memberCount), item.weeklyGoalHours?.let(GroupListText::goalPerWeek)).joinToString(" · "),
         approval = item.joinPolicy == GroupJoinPolicy.approval,
         state = state,
@@ -138,7 +138,7 @@ fun GroupDiscoverScreen(store: GroupDiscoverStore, onBack: () -> Unit, modifier:
             title = { Text(GroupListText.reportTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("‘${GroupListText.name(target.name)}’", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                    Text("‘${GroupListText.name(target.name, target.nameHidden)}’", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
                     Text(GroupListText.reportBody, style = MaterialTheme.typography.bodySmall)
                     for (reason in ContentReportReason.entries) {
                         TextButton(onClick = {

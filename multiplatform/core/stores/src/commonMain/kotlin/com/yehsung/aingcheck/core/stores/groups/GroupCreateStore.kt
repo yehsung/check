@@ -7,6 +7,8 @@ package com.yehsung.aingcheck.core.stores.groups
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.net.AuthErrorDisposition
+import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.ServiceErrorClassifier
 import com.yehsung.aingcheck.core.net.createGroup
 import com.yehsung.aingcheck.core.rules.text.TextScalars
@@ -70,8 +72,11 @@ object GroupNameRules {
     }
 }
 
-/** 만든 그룹(공유 카드 재료). 코드는 `team_create.invite_code`, 링크는 다시 읽은 `team_mine.invite.link`(◇38 — 짓지 않는다). */
-data class GroupCreated(val teamID: String, val name: String, val inviteCode: String?)
+/**
+ * 만든 그룹(공유 카드 재료). 코드는 `team_create.invite_code`, 링크는 `team_create.link`(서버 초안 G04) → 없으면 다시 읽은 `team_mine.invite.link`
+ * (◇38 — 짓지 않는다). 이름은 다시 읽은 소속의 이름이 있으면 그것(같은 요청 id 로 이어 만든 그룹은 처음 보낸 이름일 수 있다).
+ */
+data class GroupCreated(val teamID: String, val name: String, val inviteCode: String?, val link: String? = null)
 
 /**
  * 새 그룹 만들기(WP-07). 칸은 화면이 쓰고([name] · [goalHours] · [isPublic] · [requiresApproval]) 이 스토어가 왕복을 띄운다. 앱에 하나가 아니라 **화면마다 하나**
@@ -79,7 +84,9 @@ data class GroupCreated(val teamID: String, val name: String, val inviteCode: St
  *
  * - 문: 그룹 화면 문(`groupsOpen`)이 닫혀 있으면(legacy) **부르지 않는다**. 정지면 입구가 꺼져 부르지 않는다. `can_create_team=false` 면 양식 대신 중립 한 줄.
  * - 두 번 눌림 막기 · 이어 만들기: 시도마다 uuid `p_request_id` 를 쥐고, **결과를 모르는 실패**(연결 · 5xx · 응답 해석 실패)는 그 id 를 그대로 쥔 채
- *   다시 보낸다 — 서버가 같은 요청이면 만든 그룹을 그대로 돌려준다(두 개 생기지 않는다). 서버가 답을 줬으면(어떤 status 든) · 함수가 없으면 id 를 버린다.
+ *   다시 보낸다 — 서버가 같은 요청이면 만든 그룹을 그대로 돌려준다(두 개 생기지 않는다). 서버가 답을 줬으면(어떤 status 든 · 4xx 거절 — PostgREST 는
+ *   함수 트랜잭션을 되돌린다) · 함수가 없으면 id 를 버린다(다음은 새 시도 = 새 id). 쥔 동안 칸을 고쳐도 id 는 그대로다(앞 시도가 이미 만들었을 수 있다 —
+ *   그때 카드는 다시 읽은 소속의 이름을 보인다).
  * - ok: [created] 공유 카드 · 소속 다시 읽기 · 그 그룹 고르기 · '이 그룹에 내 근무가 보여요 [끄기]'([showWork]).
  */
 @OptIn(ExperimentalUuidApi::class)
@@ -189,9 +196,13 @@ class GroupCreateStore(
                     notice = failure ?: GroupListText.createFailed
                     return@launch
                 }
-                created = GroupCreated(teamID, cleaned, response.inviteCode)
+                created = GroupCreated(teamID, cleaned, response.inviteCode, response.link?.takeIf { it.isNotEmpty() })
                 groups.adoptGroup(teamID)
                 if (generation != context.generation) return@launch
+                // 같은 요청 id 로 이어 만든 그룹(서버 replay)은 앞 시도의 이름일 수 있다 — 서버가 아는 이름으로 맞춘다(공유 글이 틀린 이름으로 나가지 않게).
+                groups.groups.firstOrNull { it.teamId == teamID }?.name?.takeIf { it.isNotEmpty() && it != cleaned }?.let { serverName ->
+                    created = created?.copy(name = serverName)
+                }
                 showWork = GroupShowWorkLine.of(groups, teamID)
                 isSubmitting = false
             } catch (error: Throwable) {
@@ -204,7 +215,13 @@ class GroupCreateStore(
                     notice = GroupListText.createNotEnabled
                     return@launch
                 }
-                // 연결 · 5xx 는 '이어서 만들어요', 그 밖 서버 거절(4xx)은 일반 실패 줄 — 어느 쪽이든 id 는 쥔다(같은 id 재전송은 해가 없다). 취소는 말없이.
+                // 서버가 거절했다(4xx · 인증 끊김 — 함수 트랜잭션이 되돌려져 만든 것이 없다): 결과를 안다 — id 를 버린다(다음은 새 시도).
+                if (error is SupabaseWorkServiceError && AuthErrorRules.classify(error) == AuthErrorDisposition.fatal) {
+                    if (pendingRequestID == requestID) pendingRequestID = null
+                    notice = GroupListText.createFailed
+                    return@launch
+                }
+                // 연결 · 5xx · 응답 해석 실패는 결과를 모른다 — id 를 쥔 채 '이어서 만들어요'(같은 id 재전송은 만든 그룹을 돌려준다). 취소는 말없이.
                 notice = when (groupFailureMessage(error, GroupListText.createFailed)) {
                     null -> null
                     GroupListText.network -> GroupListText.createAmbiguous
@@ -221,11 +238,11 @@ class GroupCreateStore(
             return made.inviteCode?.takeIf { it.isNotEmpty() } ?: groups.groups.firstOrNull { it.teamId == made.teamID }?.invite?.code
         }
 
-    /** 만든 그룹의 초대 링크 — **서버가 준 값만**(◇38). 소속을 다시 읽기 전 · 서버가 안 줬으면 null(코드만 공유). */
+    /** 만든 그룹의 초대 링크 — **서버가 준 값만**(◇38): `team_create.link` → 다시 읽은 `team_mine.invite.link`. 둘 다 없으면 null(코드만 공유). */
     val inviteLink: String?
         get() {
             val made = created ?: return null
-            return groups.groups.firstOrNull { it.teamId == made.teamID }?.invite?.link?.takeIf { it.isNotEmpty() }
+            return made.link ?: groups.groups.firstOrNull { it.teamId == made.teamID }?.invite?.link?.takeIf { it.isNotEmpty() }
         }
 
     /** 공유 글(링크는 서버 값 그대로 — 없으면 코드만). 코드도 없으면 null. */

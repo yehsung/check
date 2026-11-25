@@ -178,6 +178,62 @@ class GroupCreateStoreTest {
         h.assertGroupClean()
     }
 
+    /** 서버 거절(4xx — PostgREST 가 함수 트랜잭션을 되돌려 만든 것이 없다)은 결과를 안다 — id 를 버리고 다음 시도는 새 id. */
+    @Test
+    fun definiteServerRefusalDropsRequestID(): Unit = runTest {
+        val replies = ArrayDeque<Reply>(
+            listOf(Reply.Json("""{"code":"P0001","message":"boom"}""", 400), status("ok", ""","team_id":"g-new","invite_code":"C0DE0001"""")),
+        )
+        val (h, groups) = make(
+            teamMine = { mine(listOf(row("g-1", "그룹1"), row("g-new", "새 그룹", role = "owner"))) },
+            route = { r -> if (r.rpcName == "team_create") replies.removeFirst() else null },
+        )
+        var made = 0
+        val store = GroupCreateStore(groups) { "req-${++made}" }
+        store.name = "새 그룹"
+        store.submit()
+        advanceUntilIdle()
+        assertEquals(GroupListText.createFailed, store.notice)
+        assertNull(store.pendingRequestID, "서버가 거절했다 — 쥘 id 가 없다")
+        store.submit()
+        advanceUntilIdle()
+        assertEquals(listOf("req-1", "req-2"), h.calls("team_create").map { body(it)["p_request_id"]!!.jsonPrimitive.content }, "새 시도 = 새 id")
+        assertEquals("g-new", store.created?.teamID)
+        h.assertGroupClean()
+    }
+
+    /**
+     * `team_create.link`(서버 초안 G04 · ◇38)를 그대로 쓴다 — 소속 invite 가 비어도. 결과를 모르는 실패 뒤 칸을 고쳐 같은 id 로 보내 서버가 앞 시도의 그룹을
+     * 돌려주면(replay) 카드 · 공유 글은 서버가 아는 이름이다(고친 이름으로 잘못 초대하지 않게).
+     */
+    @Test
+    fun createLinkAndReplayedNameComeFromServer(): Unit = runTest {
+        val link = "https://aing-check.vercel.app/g/C0DE0001"
+        val replies = ArrayDeque<Reply>(
+            listOf(Reply.Offline, status("ok", ""","team_id":"g-new","invite_code":"C0DE0001","link":"$link","replayed":true""")),
+        )
+        val (h, groups) = make(
+            teamMine = { mine(listOf(row("g-1", "그룹1"), row("g-new", "처음 이름", role = "owner"))) },
+            route = { r -> if (r.rpcName == "team_create") replies.removeFirst() else null },
+        )
+        val store = GroupCreateStore(groups, ids())
+        store.name = "처음 이름"
+        store.submit()
+        advanceUntilIdle()
+        assertEquals(GroupListText.createAmbiguous, store.notice)
+        store.name = "고친 이름"
+        store.submit()
+        advanceUntilIdle()
+        val sent = h.calls("team_create").map { body(it)["p_request_id"]!!.jsonPrimitive.content }
+        assertEquals(2, sent.size)
+        assertEquals(sent[0], sent[1], "결과를 모르면 같은 id")
+        assertEquals(GroupCreated("g-new", "처음 이름", "C0DE0001", link), store.created, "앞 시도가 만든 그룹 — 서버 이름 · 서버 링크")
+        assertEquals(link, store.inviteLink, "소속 invite 가 비어도 만들기 응답의 링크")
+        assertEquals("아잉체크 ‘처음 이름’ 그룹에 들어와요\n초대 코드: C0DE0001\n$link", store.shareText)
+        assertEquals("g-new", groups.selectedGroupID)
+        h.assertGroupClean()
+    }
+
     @Test
     fun nameRules() {
         assertEquals("아잉", GroupNameRules.trimmed(" ​아잉﻿　\n"))

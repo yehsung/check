@@ -46,7 +46,7 @@ enum class PublicGroupRowState {
  *   함수가 없으면 [notEnabled] — 화면은 '아직'이라고 말한다.
  * - 검색: [queryChanged] 는 [DEBOUNCE_MILLIS] 입력 멈춤 뒤 처음 쪽부터 다시 읽는다. 앞뒤 공백을 자르고 비면 `p_query` 키를 뺀다(서버 기본값).
  * - 쪽 넘김: 받은 `next` 를 **받은 꼴 그대로** `p_after` 로(불투명 커서). `next` 가 없으면 끝. 검색어가 바뀌면 날아가 있는 쪽 답은 버린다.
- * - 줄 상태: 든 그룹(`team_mine`) · 내가 낸 요청(`requests_out` + 방금 보낸 것) · 들어가는 중.
+ * - 줄 상태: 든 그룹(`team_mine` · 줄의 `is_member`) · 내가 낸 요청(`requests_out` · 줄의 `requested` + 방금 보낸 것 — 방금 거둔 것은 뺀다) · 들어가는 중.
  * - 신고: `report_target(p_kind='team_name', p_reason, p_team_id)` — 기본값 있는 칸은 값이 있을 때만(키 셋). 함수가 없으면 신고 단추를 숨긴다.
  */
 class GroupDiscoverStore(val groups: GroupsStore, private val debounceMillis: Long = DEBOUNCE_MILLIS) {
@@ -124,7 +124,9 @@ class GroupDiscoverStore(val groups: GroupsStore, private val debounceMillis: Lo
             groups.groups.any { it.teamId == id } -> PublicGroupRowState.Member
             id in joining -> PublicGroupRowState.Joining
             id in localRequested -> PublicGroupRowState.Requested
-            id !in localCancelled && groups.requestsOut.any { it.teamId == id } -> PublicGroupRowState.Requested
+            id !in localCancelled && (item.requested == true || groups.requestsOut.any { it.teamId == id }) -> PublicGroupRowState.Requested
+            // 목록을 받을 때 이미 든 그룹(소속 다시 읽기가 아직 못 따라왔을 때) — [들어가기] 대신 배지.
+            item.isMember == true -> PublicGroupRowState.Member
             else -> PublicGroupRowState.Joinable
         }
     }

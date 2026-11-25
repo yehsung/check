@@ -188,6 +188,41 @@ class GroupDiscoverStoreTest {
         h.assertGroupClean()
     }
 
+    /** 서버 줄 칸(초안 G04): requested → '승인 기다리는 중'(requests_out 이 비어도) · 거둔 뒤엔 되살리지 않음 · is_member → 든 그룹 · 가린 이름. */
+    @Test
+    fun serverRowFlagsDriveRowState(): Unit = runTest {
+        val (h, groups) = make(
+            teamMine = { mine(listOf(row("g-1", "그룹1"))) },
+            route = { r ->
+                when (r.rpcName) {
+                    "team_public_list" -> Reply.Json(
+                        """{"status":"ok","items":[""" +
+                            """{"team_id":"p-1","name":"하나","join_policy":"approval","requested":true,"is_member":false},""" +
+                            """{"team_id":"p-2","name":"둘","is_member":true,"requested":false},""" +
+                            """{"team_id":"p-3","name":null,"name_hidden":true,"is_member":false,"requested":false}],"next":null}""",
+                    )
+                    "team_request_cancel" -> status("ok")
+                    else -> null
+                }
+            },
+        )
+        val store = GroupDiscoverStore(groups)
+        store.appear()
+        advanceUntilIdle()
+        val (one, two, three) = store.items
+        assertEquals(PublicGroupRowState.Requested, store.rowState(one), "requests_out 이 비어도 줄의 requested")
+        assertEquals(PublicGroupRowState.Member, store.rowState(two), "소속 다시 읽기가 못 따라와도 줄의 is_member")
+        assertNull(store.join(two), "든 그룹은 부르지 않는다")
+        assertEquals(PublicGroupRowState.Joinable, store.rowState(three))
+        assertEquals(GroupListText.hiddenName, GroupListText.name(three.name, three.nameHidden))
+        store.cancelRequest(one)
+        advanceUntilIdle()
+        assertEquals("""{"p_team_id":"p-1"}""", h.calls("team_request_cancel").single().bodyText)
+        assertEquals(PublicGroupRowState.Joinable, store.rowState(one), "거둔 뒤엔 낡은 줄 칸이 되살리지 않는다")
+        assertEquals(0, h.calls("team_join_public").size)
+        h.assertGroupClean()
+    }
+
     /** 공개 목록 들어가기 ok → 소속 다시 읽기 · 그 그룹 고르기 · 위 한 줄 · '내 근무 보이기'(A-27). 막힘은 그 줄 아래. */
     @Test
     fun joinOkAdoptsAndRefusalsStayOnRow(): Unit = runTest {

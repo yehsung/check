@@ -101,6 +101,10 @@ struct GroupSwitcherBar: View {
                 ScrollView(.horizontal, showsIndicators: false) { chips }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // 대화방(그룹 개편 M4 화면 2 — MS-05). 대화방 문이 열렸을 때만 선다(legacy · 옛 서버엔 없다).
+            if store.showsGroupChat {
+                GroupChatBarButton(store: store)
+            }
             GroupBarIconButton(icon: "plus", help: "그룹 찾기 · 만들기") {
                 store.openGroupPanel(.hub(.find))
             }
@@ -298,6 +302,7 @@ struct GroupPanel: View {
         switch store.groupState.panelPage {
         case .hub: return GroupScreenCopy.hubTitle
         case .settings: return store.selectedGroup?.name ?? GroupScreenCopy.hubTitle
+        case .chat: return GroupChatCopy.title(store.selectedGroup?.name)
         }
     }
 
@@ -313,6 +318,13 @@ struct GroupPanel: View {
                 Spacer(minLength: 6)
                 if case .settings = store.groupState.panelPage {
                     GroupRoleChip(role: store.selectedGroupRole)
+                } else if case .chat = store.groupState.panelPage {
+                    if let count = store.selectedGroup?.memberCount {
+                        Text("\(count)명")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .monospacedDigit()
+                    }
                 } else {
                     Text(GroupScreenCopy.groupCountLine(count: store.myGroups.count, max: store.groupsMax))
                         .font(.caption2.weight(.semibold))
@@ -327,19 +339,25 @@ struct GroupPanel: View {
             if let result = store.groupState.screenResult, result.message?.isEmpty == false {
                 GroupResultLine(result: result)
             }
-            GroupScrollArea(
-                maxHeight: GroupScreenBudget.scrollHeight(extraChromeHeight: extraChromeHeight + resultLineHeight),
-                clips: clipsOverflowInsteadOfScroll,
-                full: showsFullContentForPreview
-            ) {
-                switch store.groupState.panelPage {
-                case .hub(let mode): GroupHubContent(store: store, mode: mode)
-                case .settings:
-                    // 설정을 보는 동안 그 그룹에서 빠졌다(내보내짐 · 해산 — 다음 현황 박자가 알아챔) → 고를 그룹이 없으면 찾기로.
-                    if store.selectedGroupID != nil {
-                        GroupSettingsContent(store: store)
-                    } else {
-                        GroupHubContent(store: store, mode: .find)
+            if case .chat = store.groupState.panelPage {
+                // 대화방은 바닥에 붙는 글 목록 + 고정 높이 작성기(WorkTimerStoreGroupChat · CheckGroupChatView).
+                GroupChatContent(store: store, extraChromeHeight: extraChromeHeight + resultLineHeight,
+                                 clips: clipsOverflowInsteadOfScroll, full: showsFullContentForPreview)
+            } else {
+                GroupScrollArea(
+                    maxHeight: GroupScreenBudget.scrollHeight(extraChromeHeight: extraChromeHeight + resultLineHeight),
+                    clips: clipsOverflowInsteadOfScroll,
+                    full: showsFullContentForPreview
+                ) {
+                    switch store.groupState.panelPage {
+                    case .hub(let mode): GroupHubContent(store: store, mode: mode)
+                    case .settings, .chat:
+                        // 설정을 보는 동안 그 그룹에서 빠졌다(내보내짐 · 해산 — 다음 현황 박자가 알아챔) → 고를 그룹이 없으면 찾기로.
+                        if store.selectedGroupID != nil {
+                            GroupSettingsContent(store: store)
+                        } else {
+                            GroupHubContent(store: store, mode: .find)
+                        }
                     }
                 }
             }

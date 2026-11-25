@@ -83,9 +83,12 @@ private func rgCount(_ needle: String, in text: String) -> Int { text.components
 
         let runner = rgStripped(try rgRepoFile("Sources/CheckMobileKit/Realtime/MobileRealtimeRunner.swift"))
         let mac = rgStripped(try rgRepoFile("Sources/check/WorkTimerStoreRealtime.swift"))
+        // 폰 러너는 빈 갈래 한 줄 — drain 이 아니다(메시지 조회 · take_pokes 로 새지 않는다). 채울 때는 이 줄을 셋으로 나눈다.
+        #expect(rgCount("case .teamChatSignal, .teamSignal, .appConfigSignal: break ", in: runner) == 1, "폰 러너에 새 신호 빈 갈래가 없다")
+        // 맥 스토어는 대화방 갈래를 채웠다(그룹 개편 M4 화면 2 — 방이 열려 있으면 첫 쪽, 아니면 안 읽은 수). 나머지 둘은 빈 갈래.
+        #expect(rgCount("case .teamChatSignal: handleTeamChatSignal() case .teamSignal, .appConfigSignal: break ", in: mac) == 1,
+                "맥 스토어의 대화방 갈래 · 빈 갈래가 없다")
         for (name, code) in [("폰 러너", runner), ("맥 스토어", mac)] {
-            // 빈 갈래 한 줄 — drain 이 아니다(메시지 조회 · take_pokes 로 새지 않는다). 채울 때는 이 줄을 셋으로 나눈다.
-            #expect(rgCount("case .teamChatSignal, .teamSignal, .appConfigSignal: break ", in: code) == 1, "\(name)에 새 신호 빈 갈래가 없다")
             for effect in ["teamChatSignal", "teamSignal", "appConfigSignal"] {
                 #expect(rgCount(".\(effect)", in: code) == 1, "\(name)에 .\(effect) 가 두 번 이상이다(다른 갈래로도 샌다)")
             }

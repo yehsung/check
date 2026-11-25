@@ -434,6 +434,7 @@ extension WorkTimerStore {
     /// 로그아웃이 부른다(signOut). 고른 그룹 영속값은 계정 키라 남긴다(같은 사람이 다시 들어오면 그 그룹부터).
     func resetGroupState() {
         groupState.reset()
+        groupChat.reset()
         // 그룹 화면도 계정의 것이다 — 다음 사람이 로그인하자마자 앞 사람의 설정 화면이 서지 않게.
         isGroupPanelVisible = false
     }
@@ -486,6 +487,8 @@ extension WorkTimerStore {
             }
             if let status = board.status, status != .ok { return }
             applyGroupBoard(board, generation: generation, goalWriteGeneration: goalWriteGen)
+            // 대화방 안 읽은 수(팝오버가 열려 있을 때 · 60초 하한 — 문이 닫혀 있으면 0건). 실시간 신호가 놓친 몫을 메운다.
+            await refreshGroupChatUnreadIfDue()
         } catch {
             if case .cancelled = classifyAuthError(error) { return }
             guard generation == sessionGeneration else { return }

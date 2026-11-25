@@ -17,6 +17,8 @@ enum GroupPanelPage: Equatable {
     case hub(GroupHubMode)
     /// 고른 그룹 설정(내 설정 · 초대 · 받은 요청 · 관리 · 그룹원 · 나가기).
     case settings
+    /// 고른 그룹 대화방(MS-05 — 화면 2, WorkTimerStoreGroupChat). 대화방 문(`showsGroupChat`)이 열렸을 때만.
+    case chat
 }
 
 enum GroupHubMode: String, CaseIterable, Equatable, Sendable {
@@ -335,6 +337,7 @@ extension WorkTimerStore {
     func openGroupPanel(_ page: GroupPanelPage) {
         guard showsGroupScreens, isSignedIn else { return }
         if case .settings = page, currentTeamID == nil { return }
+        if case .chat = page, !showsGroupChat { return }
         closeMessagePanel()
         closeFeedbackPanel()
         closeCharacterPanel()
@@ -347,6 +350,7 @@ extension WorkTimerStore {
         isInsightsPanelVisible = false
         let wasOpen = isGroupPanelVisible
         groupState.resetScreen(keepDrafts: wasOpen)
+        if page != .chat { groupChat.closeRoom() }
         groupState.panelPage = page
         isGroupPanelVisible = true
         loadForGroupPage(page)
@@ -359,6 +363,7 @@ extension WorkTimerStore {
         // 만들었어요 카드를 [확인] 없이 [뒤로]로 닫았어도 다음에 열 때 그 카드가 다시 서지 않게(코드는 설정 화면에 있다).
         if createdTeamCode != nil { dismissCreatedTeamCode() }
         groupState.resetScreen(keepDrafts: false)
+        groupChat.closeRoom()
         groupState.panelPage = .hub(.find)
     }
 
@@ -384,6 +389,11 @@ extension WorkTimerStore {
             groupState.renameDraft = selectedGroup?.name ?? teamName
             guard canManageSelectedGroupRequests, let teamID = currentTeamID else { return }
             Task { @MainActor in await loadJoinRequests(teamID: teamID) }
+        case .chat:
+            // 방은 언제나 고른 그룹의 것이다 — 앞 방이 남아 있으면 비우고 새로 읽는다(늦은 응답은 세대로 버린다).
+            if groupChat.teamID != currentTeamID { groupChat.closeRoom() }
+            groupChat.teamID = currentTeamID
+            Task { @MainActor in await loadGroupChat() }
         }
     }
 }

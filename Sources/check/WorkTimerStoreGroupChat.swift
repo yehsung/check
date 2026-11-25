@@ -1,0 +1,382 @@
+import CheckCore
+import Foundation
+import Observation
+
+// 그룹 개편 M4(맥 화면 2) — 그룹 대화방(결정 MS-05 · MS-06, 계약 판 1 §3-6 · §13-6 A · §13-7 · 실시간 §5-1 `team_chat`).
+// 그리는 쪽은 `CheckGroupChatView.swift`(그룹 화면의 `.chat` 쪽)이고, 뷰는 여기 값을 읽고 여기 함수를 부르기만 한다.
+//
+// 규칙(결정 그대로):
+//  · 그룹마다 방 하나 · 그 그룹 사람만 읽고 쓴다(그룹원 검사는 서버). 새로 든 사람은 **들어온 뒤 글만** 본다 · 30일.
+//  · 읽음 표시는 없다 — 안 읽은 수 커서(`team_chat_mark_read`)만 옮긴다. 1:1 의 '1' 같은 표시를 그리지 않는다.
+//  · 글 200자(코드포인트 — 확성기와 같은 눈금) · 1분 60통(`flood`) · 조용한 시간(`blackout`) · 기본 금칙어(`forbidden_word`)는 서버가 판정한다.
+//  · 그룹장도 글을 못 지운다(SF-06) — 이 화면에 지우기 단추가 없다. 운영자가 가린 글(`hidden`)은 본문을 그리지 않는다.
+//  · 사진: 이번 판에서는 **받은 사진을 '사진' 자리표로만** 그린다(올리기 · 크게 보기는 다음 판 — `uploadGroupChatPhoto` 가 공용 층에 아직 없다).
+//
+// 문(두 겹, memo: client-gates-come-in-pairs): 화면 문 `showsGroupChat`(groups_ui ∧ group 모드 ∧ features.team_chat ∧ 고른 그룹)과
+// 요청 문(같은 술어 — 문이 닫혀 있으면 이 파일의 어떤 함수도 서버를 부르지 않는다). legacy 서버는 네 함수 모두 not_enabled 다(§13-6 A) —
+// 한 번이라도 not_enabled · 함수 없음을 들으면 이 실행 동안 입구를 숨긴다(`unavailable`).
+
+// MARK: - 상태 한 벌
+
+@MainActor
+@Observable
+final class GroupChatState {
+    /// 지금 열린 방(그룹 id). nil = 대화방 화면이 닫혀 있다.
+    var teamID: String?
+    /// 열린 방의 글(오래된 것 먼저 — 화면은 위에서 아래로 그린다).
+    var messages: [GroupChatMessage] = []
+    /// 더 오래된 글 커서(서버 `next`). nil = 더 없음.
+    var olderCursor: ServerCursor?
+    var loading = false
+    /// 이 방을 한 번이라도 받았는가(빈 목록 = '아직 글이 없어요'와 '불러오는 중'을 가른다).
+    var loaded = false
+    var loadFailed = false
+    var loadingOlder = false
+    /// 작성 칸.
+    var draft = ""
+    var sending = false
+    /// 작성기 아래 한 줄(거절 · 실패). nil = 없음.
+    var notice: String?
+    /// 그룹별 안 읽은 수(`team_chat_unread` — 받은 적이 없으면 `team_mine.chat_unread` 를 쓴다).
+    var unread: [String: Int] = [:]
+    /// 그룹별 볼 수 있는 마지막 글(§13-7).
+    var last: [String: GroupChatLastMessage] = [:]
+    /// 이 서버(또는 모드)에 대화방이 없다고 들었다 — 이 실행 동안 입구를 숨긴다.
+    var unavailable = false
+
+    /// 재시도에 같은 값을 싣는 글 id(보낸 사람 + id 유일 — 두 번 올라가지 않게). 같은 글을 다시 보낼 때만 재사용한다.
+    @ObservationIgnored var pendingClientMessageID: String?
+    @ObservationIgnored var pendingBody: String?
+    /// 방을 바꾸거나 닫을 때 올린다 — 늦게 도착한 앞 방 응답을 버린다.
+    @ObservationIgnored var generation = 0
+    @ObservationIgnored var unreadFetchedAt: Date?
+    @ObservationIgnored var unreadFetching = false
+    /// 방마다 마지막으로 서버에 알린 읽은 자리(같은 값을 두 번 보내지 않는다).
+    @ObservationIgnored var markedReadUpTo: [String: Int64] = [:]
+
+    init() {}
+
+    /// 방 화면만 처음으로(안 읽은 수 · 마지막 글은 그대로).
+    func closeRoom() {
+        teamID = nil
+        messages = []
+        olderCursor = nil
+        loading = false
+        loaded = false
+        loadFailed = false
+        loadingOlder = false
+        notice = nil
+        sending = false
+        generation += 1
+    }
+
+    /// 로그아웃 — 계정의 것을 모두 지운다.
+    func reset() {
+        closeRoom()
+        draft = ""
+        unread = [:]
+        last = [:]
+        unavailable = false
+        pendingClientMessageID = nil
+        pendingBody = nil
+        unreadFetchedAt = nil
+        unreadFetching = false
+        markedReadUpTo = [:]
+    }
+}
+
+// MARK: - 규칙 · 문구(순수 — 시험이 직접 묻는다)
+
+enum GroupChatRules {
+    /// 글 한 개 상한(계약 §1-5 — 1:1 과 같은 200자). 서버와 같은 눈금(코드포인트)으로 센다.
+    static let maxLength = 200
+    /// 한 쪽 글 수(계약 기본값).
+    static let pageSize = 50
+    /// 안 읽은 수를 다시 묻는 최소 간격(팝오버 열기 · 현황 박자). 실시간 신호는 이 간격을 기다리지 않는다.
+    static let unreadThrottle: TimeInterval = 60
+
+    static func length(_ text: String) -> Int { text.unicodeScalars.count }
+
+    static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// 글을 오래된 것 먼저로 합친다(같은 id 는 새 값이 이긴다).
+    static func merged(_ old: [GroupChatMessage], _ new: [GroupChatMessage]) -> [GroupChatMessage] {
+        var byID: [Int64: GroupChatMessage] = [:]
+        for message in old { byID[message.messageId] = message }
+        for message in new { byID[message.messageId] = message }
+        return byID.values.sorted { $0.messageId < $1.messageId }
+    }
+
+    /// 서버 상태값 → 쉬운 한 줄(영어 낱말 없이).
+    static func sendMessage(_ status: RPCStatus) -> String {
+        switch status {
+        case .notMember: return "이 그룹 사람만 쓸 수 있어요"
+        case .tooLong: return "\(maxLength)자까지 쓸 수 있어요"
+        case .notText: return "보낼 글을 써 주세요"
+        case .forbiddenWord: return "쓸 수 없는 낱말이 들어 있어요"
+        case .flood: return "너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요"
+        case .blackout: return "지금은 조용한 시간이라 보낼 수 없어요"
+        case .suspended: return "이용이 잠시 멈춘 계정이에요"
+        case .notEnabled: return WorkTimerStore.groupUnavailableMessage
+        default: return "보내지 못했어요. 잠시 후 다시 해 주세요"
+        }
+    }
+}
+
+enum GroupChatCopy {
+    static let buttonHelp = "그룹 대화방"
+    static func title(_ groupName: String?) -> String { "\(groupName ?? "그룹") 대화방" }
+    static let empty = "아직 글이 없어요. 먼저 인사해 보세요"
+    static let placeholder = "그룹에 할 말"
+    static let send = "보내기"
+    static let older = "이전 글 더 보기"
+    static let loading = "불러오는 중…"
+    static let failed = "글을 불러오지 못했어요"
+    static let retry = "다시 시도"
+    static let deletedSender = "탈퇴한 사용자"
+    static let unknownSender = "그룹원"
+    static let hidden = "운영자가 가린 글이에요"
+    /// 사진 글(받은 것) — 맥에서 사진 보기 · 올리기는 다음 판.
+    static let photo = "사진을 보냈어요 · 맥에서는 아직 볼 수 없어요"
+    static let footnote = "들어온 뒤의 글만 보여요 · 30일이 지나면 지워져요"
+    static let mutedNote = "이 방 알림을 꺼 두었어요"
+}
+
+// MARK: - 판정(화면이 묻는 것)
+
+extension WorkTimerStore {
+    /// 그룹 대화방 입구를 세우는가(두 겹 문의 화면 쪽 — 요청 쪽도 이 술어를 본다).
+    var showsGroupChat: Bool {
+        showsGroupScreens && isGroupMode && groupGates.teamChat && !groupChat.unavailable && currentTeamID != nil
+    }
+
+    /// 그 그룹의 안 읽은 수 — 받은 `team_chat_unread` 가 이기고, 없으면 `team_mine.chat_unread`.
+    func groupChatUnread(for teamID: String) -> Int {
+        if let value = groupChat.unread[teamID] { return max(0, value) }
+        return max(0, myGroups.first { $0.teamId == teamID }?.chatUnread ?? 0)
+    }
+
+    /// 고른 그룹 대화방의 안 읽은 수(그룹 고르기 줄의 대화방 단추 배지). 방이 열려 있으면 0.
+    var selectedGroupChatUnread: Int {
+        guard showsGroupChat, let teamID = currentTeamID else { return 0 }
+        if groupChat.teamID == teamID, isGroupPanelVisible { return 0 }
+        return groupChatUnread(for: teamID)
+    }
+
+    /// 지금 열린 방이 고른 그룹의 방인가(그룹 화면 `.chat` 쪽이 떠 있다).
+    var isGroupChatOpen: Bool {
+        isGroupPanelVisible && groupState.panelPage == .chat && groupChat.teamID != nil
+    }
+
+    /// 대화방 알림을 꺼 둔 그룹인가(방 머리에 한 줄 — 그룹 알림 끄기를 켜도 대화방 알림이 함께 꺼진다, MS-06).
+    var selectedGroupChatMuted: Bool {
+        guard let teamID = currentTeamID, let prefs = groupPrefs(for: teamID) else { return false }
+        return prefs.chatMuted == true || prefs.notifyMuted == true
+    }
+
+    /// 글 한 줄의 보낸 사람 이름.
+    func groupChatSenderName(_ message: GroupChatMessage) -> String {
+        if message.fromDeleted == true { return GroupChatCopy.deletedSender }
+        return message.from?.displayName ?? GroupChatCopy.unknownSender
+    }
+
+    func isMyGroupChatMessage(_ message: GroupChatMessage) -> Bool {
+        guard let me = session?.userID, let from = message.from?.userId else { return false }
+        return from.lowercased() == me.lowercased()
+    }
+
+    /// [보내기]를 누를 수 있는가(빈 글 · 길이 넘침 · 보내는 중이면 잠금).
+    var canSendGroupChat: Bool {
+        let text = GroupChatRules.trimmed(groupChat.draft)
+        return showsGroupChat && !groupChat.sending && !text.isEmpty && GroupChatRules.length(text) <= GroupChatRules.maxLength
+    }
+}
+
+// MARK: - 흐름
+
+extension WorkTimerStore {
+    /// [대화방] — 고른 그룹의 방을 연다(그룹 화면의 `.chat` 쪽 — 다른 하위 패널과 배타는 `openGroupPanel` 이 맡는다).
+    func openGroupChat() {
+        guard showsGroupChat else { return }
+        openGroupPanel(.chat)
+    }
+
+    /// 방 첫 쪽을 읽는다(열 때 · [다시 시도] · 실시간 신호 · 보낸 뒤). 받아 둔 이전 글은 남긴다(합침).
+    func loadGroupChat() async {
+        guard showsGroupChat, let teamID = currentTeamID else { return }
+        if groupChat.teamID != teamID {
+            groupChat.closeRoom()
+            groupChat.teamID = teamID
+        }
+        let generation = groupChat.generation
+        let sessionGen = sessionGeneration
+        groupChat.loading = true
+        groupChat.loadFailed = false
+        defer { if generation == groupChat.generation { groupChat.loading = false } }
+        do {
+            let page = try await withSessionRetry { activeSession in
+                try await service.fetchGroupChatPage(accessToken: activeSession.accessToken, teamID: teamID, before: nil,
+                                                     limit: GroupChatRules.pageSize)
+            }
+            guard sessionGen == sessionGeneration, generation == groupChat.generation else { return }
+            guard let page, page.status != .notEnabled else {
+                groupChat.unavailable = true
+                closeGroupPanel()
+                return
+            }
+            if let status = page.status, status != .ok {
+                if status == .notMember {
+                    // 내보내졌거나 해산됐다 — 목록을 다시 읽어 다른 그룹(또는 개인)으로 옮긴다.
+                    closeGroupPanel()
+                    await confirmGroupMembership()
+                    return
+                }
+                groupChat.loadFailed = true
+                return
+            }
+            let items = page.items ?? []
+            let firstLoad = !groupChat.loaded
+            groupChat.messages = GroupChatRules.merged(groupChat.messages, items)
+            if firstLoad { groupChat.olderCursor = page.next }
+            groupChat.loaded = true
+            await markGroupChatReadIfNeeded()
+        } catch {
+            guard sessionGen == sessionGeneration, generation == groupChat.generation else { return }
+            if case .cancelled = classifyAuthError(error) { return }
+            groupChat.loadFailed = true
+        }
+    }
+
+    /// [이전 글 더 보기].
+    func loadOlderGroupChat() async {
+        guard showsGroupChat, let teamID = groupChat.teamID, teamID == currentTeamID, !groupChat.loadingOlder else { return }
+        guard let before = groupChat.olderCursor?.int64 ?? groupChat.messages.first?.messageId, groupChat.olderCursor != nil else { return }
+        let generation = groupChat.generation
+        let sessionGen = sessionGeneration
+        groupChat.loadingOlder = true
+        defer { if generation == groupChat.generation { groupChat.loadingOlder = false } }
+        do {
+            let page = try await withSessionRetry { activeSession in
+                try await service.fetchGroupChatPage(accessToken: activeSession.accessToken, teamID: teamID, before: before,
+                                                     limit: GroupChatRules.pageSize)
+            }
+            guard sessionGen == sessionGeneration, generation == groupChat.generation else { return }
+            guard let page, (page.status ?? .ok) == .ok else { return }
+            groupChat.messages = GroupChatRules.merged(groupChat.messages, page.items ?? [])
+            groupChat.olderCursor = page.next
+        } catch {
+            return
+        }
+    }
+
+    /// 방에서 본 마지막 글까지 읽음 커서를 옮긴다(읽음 표시는 없다 — 안 읽은 수만). 같은 자리는 두 번 보내지 않는다.
+    func markGroupChatReadIfNeeded() async {
+        guard showsGroupChat, let teamID = groupChat.teamID, let newest = groupChat.messages.last?.messageId else { return }
+        groupChat.unread[teamID] = 0
+        guard (groupChat.markedReadUpTo[teamID] ?? 0) < newest else { return }
+        groupChat.markedReadUpTo[teamID] = newest
+        _ = try? await withSessionRetry { activeSession in
+            try await service.markGroupChatRead(accessToken: activeSession.accessToken, teamID: teamID, upTo: newest)
+        }
+    }
+
+    /// [보내기]. 같은 글을 다시 보내면(실패 뒤 재시도) 같은 글 id 를 싣는다 — 서버가 두 번 올리지 않는다.
+    @discardableResult
+    func sendGroupChatDraft() async -> Bool {
+        guard showsGroupChat, let teamID = currentTeamID, !groupChat.sending else { return false }
+        let body = GroupChatRules.trimmed(groupChat.draft)
+        guard !body.isEmpty else { return false }
+        guard GroupChatRules.length(body) <= GroupChatRules.maxLength else {
+            groupChat.notice = GroupChatRules.sendMessage(.tooLong)
+            return false
+        }
+        let clientID: String
+        if groupChat.pendingBody == body, let pending = groupChat.pendingClientMessageID {
+            clientID = pending
+        } else {
+            clientID = UUID().uuidString.lowercased()
+            groupChat.pendingClientMessageID = clientID
+            groupChat.pendingBody = body
+        }
+        let sessionGen = sessionGeneration
+        groupChat.sending = true
+        groupChat.notice = nil
+        defer { groupChat.sending = false }
+        do {
+            let response = try await withSessionRetry { activeSession in
+                try await service.sendGroupChat(accessToken: activeSession.accessToken, teamID: teamID, body: body,
+                                                clientMessageID: clientID)
+            }
+            guard sessionGen == sessionGeneration else { return false }
+            guard let response else {
+                groupChat.unavailable = true
+                groupChat.notice = WorkTimerStore.groupUnavailableMessage
+                return false
+            }
+            let status = response.status ?? .ok
+            // 서버가 답을 줬으면(성공 · 거절) 글 id 를 버린다 — 다음 글은 새 id.
+            groupChat.pendingClientMessageID = nil
+            groupChat.pendingBody = nil
+            guard status == .ok else {
+                if status == .notEnabled { groupChat.unavailable = true }
+                groupChat.notice = GroupChatRules.sendMessage(status)
+                return false
+            }
+            if GroupChatRules.trimmed(groupChat.draft) == body { groupChat.draft = "" }
+            if groupChat.teamID == teamID { await loadGroupChat() }
+            return true
+        } catch {
+            guard sessionGen == sessionGeneration else { return false }
+            if case .cancelled = classifyAuthError(error) { return false }
+            // 글 id 는 남긴다 — 같은 글을 다시 누르면 같은 id 로 간다(이미 올라갔어도 두 번 생기지 않는다).
+            groupChat.notice = authMessage(for: error, fallback: "보내지 못했어요. 잠시 후 다시 해 주세요")
+            return false
+        }
+    }
+
+    /// 안 읽은 수를 다시 읽는다(팝오버가 열려 있을 때 · 60초 하한, `force` 는 실시간 신호). 문이 닫혀 있으면 0건.
+    func refreshGroupChatUnreadIfDue(force: Bool = false, now: Date = Date()) async {
+        guard showsGroupChat, session != nil, !groupChat.unreadFetching else { return }
+        if !force {
+            guard isMenuPresented else { return }
+            if let last = groupChat.unreadFetchedAt, now.timeIntervalSince(last) < GroupChatRules.unreadThrottle { return }
+        }
+        groupChat.unreadFetching = true
+        groupChat.unreadFetchedAt = now
+        defer { groupChat.unreadFetching = false }
+        let sessionGen = sessionGeneration
+        do {
+            let list = try await withSessionRetry { activeSession in
+                try await service.fetchGroupChatUnread(accessToken: activeSession.accessToken)
+            }
+            guard sessionGen == sessionGeneration else { return }
+            guard let list, list.status != .notEnabled else {
+                groupChat.unavailable = true
+                return
+            }
+            guard (list.status ?? .ok) == .ok else { return }
+            var unread: [String: Int] = [:]
+            var last: [String: GroupChatLastMessage] = [:]
+            for item in list.items ?? [] {
+                // 열려 있는 방은 0 으로 둔다(보고 있는 사이 온 글은 방이 다시 읽으며 커서를 옮긴다).
+                unread[item.teamId] = (isGroupChatOpen && groupChat.teamID == item.teamId) ? 0 : max(0, item.unread ?? 0)
+                if let message = item.last { last[item.teamId] = message }
+            }
+            if groupChat.unread != unread { groupChat.unread = unread }
+            if groupChat.last != last { groupChat.last = last }
+        } catch {
+            return
+        }
+    }
+
+    /// 실시간 `team_chat` 신호(§5-1). 방이 열려 있으면 첫 쪽을 다시 읽고(읽음 커서도 옮김), 아니면 안 읽은 수만.
+    /// 페이로드는 믿지 않는다(이름만 온다 — RealtimeLink 원칙). 문이 닫혀 있으면 아무것도 안 한다.
+    func handleTeamChatSignal() {
+        guard showsGroupChat else { return }
+        if isGroupChatOpen, isMenuPresented {
+            Task { @MainActor in await loadGroupChat() }
+        } else {
+            Task { @MainActor in await refreshGroupChatUnreadIfDue(force: true) }
+        }
+    }
+}

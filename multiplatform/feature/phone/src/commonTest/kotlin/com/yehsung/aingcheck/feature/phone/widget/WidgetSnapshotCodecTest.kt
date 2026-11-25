@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.stores.me.MeAILimitWidgetRow
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -131,5 +132,56 @@ class WidgetSnapshotCodecTest {
         )
         assertEquals(snapshot, WidgetSnapshotCodec.decode(text.encodeToByteArray()))
         assertTrue(snapshot.working[0].id.startsWith("o:라임:"), "목록 id 는 직렬화하지 않는 계산 값")
+        assertTrue("scope" !in text, "범위가 없으면(판 9 뜻) 키를 싣지 않는다 — legacy 소속 있음 스냅숏은 판 9 와 같은 바이트")
+    }
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-15〕 범위 칸
+
+    /** 판 9 앱이 쓴 파일(scope 키 없음) — 목표 0시간 센티넬 · 목표 있는 me 모두 지금 뜻(scope null)으로 읽는다. */
+    @Test
+    fun version9FilesWithoutScopeKeepTodaysMeaning() {
+        val noTeam = WidgetSnapshotCodec.decode(
+            """{"generatedAt":1789621500000,"me":{"goalHours":0,"todaySeconds":0,"weekSeconds":0,"working":false},"todosPreview":[],"version":1,"working":[]}""".encodeToByteArray(),
+        )!!
+        assertNull(noTeam.scope, "판 9 파일은 범위가 없다 = 판 9 뜻")
+        assertEquals(NowWidgetSnapshotSink.noTeamMe, noTeam.me, "판 9 소속 없음 센티넬을 그대로 읽는다")
+        assertTrue(NowWidgetSnapshotSink.isNoTeamMark(noTeam), "싱크가 판 9 센티넬을 알아본다(소속이 생기면 지운다)")
+        val member = WidgetSnapshotCodec.decode(
+            """{"generatedAt":1789621500000,"me":{"goalHours":40,"status":"working","todaySeconds":10,"weekSeconds":20,"working":true},"version":1,"working":[{"name":"민트","teammate":true}]}""".encodeToByteArray(),
+        )!!
+        assertNull(member.scope)
+        assertEquals(40, member.me!!.goalHours)
+        assertFalse(NowWidgetSnapshotSink.isNoTeamMark(member))
+    }
+
+    /** 새 칸 왕복(키 정렬 자리 · 값 글자) + 관대한 디코드(모르는 값 · 글자가 아닌 값 = null = 판 9 뜻 — 다음 판 값을 지어내 접지 않는다). */
+    @Test
+    fun scopeRoundTripsAndUnknownValuesFoldToVersion9Meaning() {
+        for (scope in WidgetSnapshot.Scope.entries) {
+            val snapshot = WidgetSnapshot(
+                generatedAt = ms(1_789_621_500_000),
+                me = WidgetSnapshot.Me(false, null, 3_600, 7_200, 0, WidgetSnapshot.WorkState.off),
+                scope = scope,
+            )
+            val text = WidgetSnapshotCodec.encode(snapshot).decodeToString()
+            assertTrue(text.contains(""""scope":"${scope.rawValue}","todosPreview""""), "키 정렬(me < scope < todosPreview): $text")
+            assertEquals(snapshot, WidgetSnapshotCodec.decode(text.encodeToByteArray()), "${scope.rawValue} 왕복")
+        }
+        assertEquals(listOf("legacyNoTeam", "personal", "group"), WidgetSnapshot.Scope.entries.map { it.rawValue }, "파일 글자(바꾸면 옛 파일을 못 읽는다)")
+        fun scopeOf(raw: String) = WidgetSnapshotCodec.decode("""{"version":1,"generatedAt":1000,"scope":$raw}""".encodeToByteArray())!!.scope
+        assertEquals(WidgetSnapshot.Scope.personal, scopeOf("\"personal\""))
+        assertNull(scopeOf("\"solo\""), "모르는 값(다음 판) = 판 9 뜻")
+        assertNull(scopeOf("3"), "글자가 아니어도 스냅숏은 산다")
+        assertNull(scopeOf("null"))
+        assertFalse(WidgetSnapshot.Scope.legacyNoTeam.isGroupMode)
+        assertTrue(WidgetSnapshot.Scope.personal.isGroupMode && WidgetSnapshot.Scope.group.isGroupMode)
+    }
+
+    /** 개인(목표 없음 · 0시간)은 범위가 personal 이면 판 9 센티넬로 읽히지 않는다 — 같은 me 라도 scope 가 가른다. */
+    @Test
+    fun personalZeroGoalIsNotTheNoTeamMark() {
+        val personal = WidgetSnapshot(generatedAt = ms(1_000), me = NowWidgetSnapshotSink.noTeamMe, scope = WidgetSnapshot.Scope.personal)
+        assertFalse(NowWidgetSnapshotSink.isNoTeamMark(personal), "개인의 '오늘 0 · 근무 안 함'이 센티넬과 같은 값이어도 소속 없음이 아니다")
+        assertTrue(NowWidgetSnapshotSink.isNoTeamMark(personal.copy(scope = WidgetSnapshot.Scope.legacyNoTeam)))
     }
 }

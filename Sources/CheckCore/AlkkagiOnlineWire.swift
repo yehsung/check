@@ -55,6 +55,8 @@ package enum AlkkagiCall: Equatable, Sendable {
     case chatMute(matchID: UUID, muted: Bool, actionID: UUID)
     case leave(matchID: UUID, expectedRevision: Int, actionID: UUID)
     case ranking
+    /// 범위를 실은 순위(그룹 개편 §3-9 · `p_scope` · `p_team_id`). legacy 범위는 부르지 않는다 — `.ranking` 이 지금 본문이다.
+    case rankingIn(DuelRankQuery)
     /// 관전(잠금 0 · 진행 0). `watchLive` 는 같은 응답에 관전자 수를 더한다(`match_watch_ping`).
     case watch(matchID: UUID?)
     case watchLive(matchID: UUID?)
@@ -73,7 +75,7 @@ package enum AlkkagiCall: Equatable, Sendable {
         case .chatSend: .chatSend
         case .chatMute: .chatMute
         case .leave: .leave
-        case .ranking: .ranking
+        case .ranking, .rankingIn: .ranking
         case .watch: .watch
         case .watchLive: .watchLive
         }
@@ -132,6 +134,9 @@ package enum AlkkagiCall: Equatable, Sendable {
             parameters.pActionID = actionID
         case .ranking:
             break
+        case let .rankingIn(query):
+            parameters.pScope = query.scope?.rawValue
+            parameters.pTeamID = query.teamID?.lowercased()
         case let .watch(matchID), let .watchLive(matchID):
             parameters.pMatchID = matchID
         }
@@ -157,6 +162,9 @@ package struct AlkkagiParameters: Encodable, Equatable, Sendable {
     package var pPullY: Double?
     package var pBody: String?
     package var pMuted: Bool?
+    /// 순위 범위(그룹 개편) — nil 이면 키를 싣지 않는다(지금 본문 그대로).
+    package var pScope: String?
+    package var pTeamID: String?
 
     private enum CodingKeys: String, CodingKey {
         case pProtocol = "p_protocol", pUsers = "p_users", pOpponent = "p_opponent", pStake = "p_stake"
@@ -166,6 +174,7 @@ package struct AlkkagiParameters: Encodable, Equatable, Sendable {
         case pSinceChatSeq = "p_since_chat_seq", pStoneID = "p_stone_id"
         case pX = "p_x", pY = "p_y", pPullX = "p_pull_x", pPullY = "p_pull_y"
         case pBody = "p_body", pMuted = "p_muted"
+        case pScope = "p_scope", pTeamID = "p_team_id"
     }
 }
 
@@ -228,7 +237,9 @@ package struct AlkkagiPeer: Codable, Identifiable, Equatable, Sendable {
     package init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: AlkkagiWireKey.self)
         id = try values.required(String.self, "id")
-        displayName = try values.required(String.self, "display_name")
+        // 별명 null 을 견딘다(그룹 개편 — 사람 칸이 `person__card` 로 오면 null 이 올 수 있다). 빠지면 진행 중 판(`black`·`white`)
+        // 전체가 디코드 실패해 판이 사라진다. 다른 게임과 같은 대체값 "" (화면이 이름 없는 사람 줄을 그린다).
+        displayName = try values.optional(String.self, "display_name") ?? ""
         avatarURL = try values.optional(String.self, "avatar_url")
         characterID = try values.optional(String.self, "character_id")
         busy = try values.optional(Bool.self, "busy")
@@ -528,6 +539,8 @@ package struct AlkkagiResponse: Decodable, Equatable, Sendable {
     package var ranking: AlkkagiRankingBoard?
     /// `alkkagi_watch` · `alkkagi_watch_live` 의 `state`(WATCH 모양).
     package var watch: AlkkagiWatchState?
+    /// 순위 응답의 `need_opt_in`(그룹 개편 — 전체 순위를 안 켜서 남의 줄이 없다). 옛 서버 · legacy 는 nil.
+    package var needOptIn: Bool?
 
     package init(status: AlkkagiRPCStatus, protocolVersion: Int = AlkkagiOnlineWire.protocolVersion, serverNowMs: Double,
                  me: AlkkagiPeer? = nil, users: [AlkkagiLobbyUser]? = nil,
@@ -535,7 +548,7 @@ package struct AlkkagiResponse: Decodable, Equatable, Sendable {
                  state: AlkkagiMatch? = nil, rubyBalance: Int? = nil, stakes: [Int]? = nil,
                  doorOpen: Bool? = nil, record: AlkkagiRecord? = nil, matches: [AlkkagiLiveMatch]? = nil,
                  need: Int? = nil, have: Int? = nil, side: String? = nil, matchID: String? = nil,
-                 ranking: AlkkagiRankingBoard? = nil, watch: AlkkagiWatchState? = nil) {
+                 ranking: AlkkagiRankingBoard? = nil, watch: AlkkagiWatchState? = nil, needOptIn: Bool? = nil) {
         self.status = status
         self.protocolVersion = protocolVersion
         self.serverNowMs = serverNowMs
@@ -555,6 +568,7 @@ package struct AlkkagiResponse: Decodable, Equatable, Sendable {
         self.matchID = matchID
         self.ranking = ranking
         self.watch = watch
+        self.needOptIn = needOptIn
     }
 
     package init(from decoder: any Decoder) throws {
@@ -573,8 +587,9 @@ package struct AlkkagiResponse: Decodable, Equatable, Sendable {
             me = try values.optional(AlkkagiPeer.self, "me")
             ranking = nil
         }
-        users = try values.optional([AlkkagiLobbyUser].self, "users")
-        incoming = try values.optional([AlkkagiInvite].self, "incoming")
+        // 사람 줄 하나가 깨져도 목록 전체가 사라지지 않게(그룹 개편 — 그룹 밖 줄은 사진 · 근무 칸이 null 로 온다).
+        users = try values.optional([AlkkagiLossy<AlkkagiLobbyUser>].self, "users").map { $0.compactMap(\.value) }
+        incoming = try values.optional([AlkkagiLossy<AlkkagiInvite>].self, "incoming").map { $0.compactMap(\.value) }
         outgoing = try values.optional(AlkkagiInvite.self, "outgoing")
         if values.hasValue("state") {
             let nested = try values.nestedContainer(keyedBy: AlkkagiWireKey.self, forKey: values.wireKey("state"))
@@ -593,11 +608,12 @@ package struct AlkkagiResponse: Decodable, Equatable, Sendable {
         stakes = try values.optional([Int].self, "stakes")
         doorOpen = try values.optional(Bool.self, "door_open")
         record = try values.optional(AlkkagiRecord.self, "record")
-        matches = try values.optional([AlkkagiLiveMatch].self, "matches")
+        matches = try values.optional([AlkkagiLossy<AlkkagiLiveMatch>].self, "matches").map { $0.compactMap(\.value) }
         need = try values.optional(Int.self, "need")
         have = try values.optional(Int.self, "have")
         side = try values.optional(String.self, "side")
         matchID = try values.optional(String.self, "match_id")
+        needOptIn = try? values.optional(Bool.self, "need_opt_in")
     }
 }
 
@@ -608,13 +624,15 @@ extension AlkkagiLobbyUser: Decodable {
     package init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: AlkkagiWireKey.self)
         self.init(id: try values.required(String.self, "id"),
-                  displayName: try values.required(String.self, "display_name"),
+                  displayName: try values.optional(String.self, "display_name") ?? "",
                   avatarURL: try values.optional(String.self, "avatar_url"),
                   characterID: try values.optional(String.self, "character_id"),
                   isWorking: try values.optional(Bool.self, "is_working") ?? false,
                   inMatch: try values.optional(Bool.self, "in_match") ?? false,
                   isCapable: try values.optional(Bool.self, "capable") ?? false,
-                  isFocused: try values.optional(Bool.self, "focus_mode") ?? false)
+                  isFocused: try values.optional(Bool.self, "focus_mode") ?? false,
+                  teamIds: try? values.optional([String].self, "team_ids"),
+                  badge: try? values.optional(String.self, "badge"))
     }
 }
 

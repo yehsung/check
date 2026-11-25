@@ -28,7 +28,11 @@ package nonisolated enum CrossyDuelPhase: Equatable, Sendable { case lobby, read
 /// 흐름과 따로 서는 상태 — 이 기기가 지금 대결을 할 수 있는가.
 package nonisolated enum CrossyDuelAvailability: Equatable, Sendable { case available, updateRequired, serverMissing }
 
-package nonisolated enum CrossyDuelStake: Int, CaseIterable, Sendable { case three = 3, five = 5, ten = 10 }
+/// 판돈(루비). **0 = 판돈 없이**(그룹 개편 DU-04 — 서버 stakes 에 0 이 있을 때만 고른다). `allCases` 는 늘 보이는 단추 3 · 5 · 10 뿐 — `DuelStakeChoice`.
+package nonisolated enum CrossyDuelStake: Int, CaseIterable, Sendable, DuelStakeChoice {
+    case free = 0, three = 3, five = 5, ten = 10
+    package static let allCases: [Self] = [.three, .five, .ten]
+}
 
 /// 판이 끝난 사유(서버 `end_reason` 글자). 모르는 글자는 `.unknown`.
 package nonisolated enum CrossyDuelEndReason: String, Sendable {
@@ -257,11 +261,13 @@ package final class CrossyDuelStore {
         self.host = host
         self.clock = clock
         self.uptime = uptime
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다.
     package func attach(host: any CrossyDuelStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태
@@ -300,6 +306,8 @@ package final class CrossyDuelStore {
     /// **순위 적재의 주 스위치. 기본 false.** 켜는 곳은 맥 배선 한 줄(T).
     package var rankingEnabled = false
     package var selectedStake: CrossyDuelStake = .three
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
     /// 차단으로 걷어낸 상대(소유자가 채운다).
     package var hiddenPeerIDs: Set<String> = []
 
@@ -579,6 +587,7 @@ package final class CrossyDuelStore {
             if !lobbyLoadFailed { lobbyLoadFailed = true }
             return
         }
+        duelGroup.noteServerStakes(response.stakes)
         noteServerNow(response.serverNowMs)
         if availability != .available { availability = .available }
         if lobbyLoadFailed { lobbyLoadFailed = false }
@@ -912,7 +921,8 @@ package final class CrossyDuelStore {
             noteActionFailure(error)
         case .success(let response):
             noteServerNow(response.serverNowMs)
-            setNotice(CrossyDuelNoticeText.challenge(response.status, need: response.need, have: response.have))
+            setNotice(CrossyDuelNoticeText.challenge(response.status, need: response.need, have: response.have,
+                                                     groupMode: duelGroup.isGroupMode))
             if response.status != .ok {
                 Self.logger.notice("challenge refused status=\(response.status.rawValue, privacy: .public)")
             }
@@ -1182,6 +1192,7 @@ package final class CrossyDuelStore {
         resetGeneration &+= 1
         stopPolling()
         discardDuel()
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         expiryTask?.cancel()
         expiryTask = nil
         syncTask?.cancel()

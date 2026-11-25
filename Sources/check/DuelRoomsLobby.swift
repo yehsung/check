@@ -201,8 +201,8 @@ struct DuelRoomRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.host?.displayName ?? "사용자").font(.callout.weight(.semibold)).lineLimit(1)
                 HStack(spacing: 4) {
-                    RubyIcon(size: 11)
-                    Text("\(room.stake) · \(DuelRoomText.waiting(seconds: waited))")
+                    if room.stake > 0 { RubyIcon(size: 11) }
+                    Text("\(room.stake > 0 ? String(room.stake) : DuelGroupText.stakeFree) · \(DuelRoomText.waiting(seconds: waited))")
                         .font(.caption2).foregroundStyle(CheckTheme.secondaryText).monospacedDigit().lineLimit(1)
                 }
             }
@@ -272,8 +272,12 @@ struct DuelCreateRoomCard: View {
                     let affordable = (rubyBalance ?? Int.max) >= stake
                     Button { store.selectedStake = stake } label: {
                         HStack(spacing: 3) {
-                            RubyIcon(size: 10)
-                            Text("\(stake)").font(.callout.weight(.semibold)).monospacedDigit()
+                            if stake <= 0 {
+                                Text(DuelGroupText.stakeFree).font(.callout.weight(.semibold))  // 그룹 개편 DU-04
+                            } else {
+                                RubyIcon(size: 10)
+                                Text("\(stake)").font(.callout.weight(.semibold)).monospacedDigit()
+                            }
                         }
                         .padding(.horizontal, 10).frame(height: 28)
                         .foregroundStyle(affordable ? CheckTheme.primaryText : CheckTheme.secondaryText)

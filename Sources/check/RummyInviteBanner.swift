@@ -33,11 +33,11 @@ enum RummyInviteText {
     /// 말풍선 문구(순수). 체스·테트리스 말풍선과 **같은 접기 규칙**(캡슐에 들어갈 때까지 세 단계)이고 게임 이름만 다르다.
     static func bubbleText(name: String?, stake: Int) -> String {
         let shortName = OverlayMessageBubble.clippedName(displayName(name))
-        let full = "\(shortName)님이 \(gameName)에 초대했어요 · 판돈 \(stake)"
+        let full = "\(shortName)님이 \(gameName)에 초대했어요 · \(DuelGroupText.stakeLabel(stake))"
         if OverlayMessageBubble.fitsCapsule(full) { return full }
-        let short = "\(shortName)님의 \(gameName) 초대 · 판돈 \(stake)"
+        let short = "\(shortName)님의 \(gameName) 초대 · \(DuelGroupText.stakeLabel(stake))"
         if OverlayMessageBubble.fitsCapsule(short) { return short }
-        return "\(gameName) 초대 · 판돈 \(stake)"
+        return "\(gameName) 초대 · \(DuelGroupText.stakeLabel(stake))"
     }
 
     static func displayName(_ name: String?) -> String {

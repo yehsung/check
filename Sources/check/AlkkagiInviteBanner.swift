@@ -52,12 +52,12 @@ enum AlkkagiText {
     static let stakeTitle = "판돈"
     static let stakeUnknown = "—"
     /// 판돈 줄. 이기면 **순이익**(`DuelFee.winnerNet` — 수수료 0) — 결과 카드의 루비 변화와 같은 숫자다.
-    static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
     static func stakeLine(_ stake: Int?) -> String { stake.map { stakeLine($0) } ?? stakeUnknown }
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
-    static func stakePromptChosen(_ stake: Int) -> String { "\(stakeTitle) \(stakeLine(stake))" }
-    static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stakeTitle) \(stakeLine(stake))" }
+    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
     /// 잔액 < 판돈(잔액을 모르면 막지 않는다).
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
@@ -73,7 +73,7 @@ enum AlkkagiText {
     /// 보낸 신청 한 줄 "보낸 신청 · 이름 · N"(옛 신청 — 판돈 nil — 이면 이름까지).
     static func outgoingLine(name: String, stake: Int?) -> String {
         guard let stake else { return "\(outgoingTitle) · \(name)" }
-        return "\(outgoingTitle) · \(name) · \(stake)"
+        return "\(outgoingTitle) · \(name) · \(stake <= 0 ? DuelGroupText.stakeFree : String(stake))"
     }
 
     static let recordTitle = "내 전적"
@@ -112,7 +112,7 @@ enum AlkkagiText {
 
     /// 받은 신청 말풍선(3단 줄임 — 체스·뒤집기·길건너와 같은 접기 규칙). 판돈은 "루비 N"(💎 금지 — VC-7).
     static func inviteBubbleText(name: String?, stake: Int?) -> String {
-        let ruby = stake.map { " · 루비 \($0)" } ?? ""
+        let ruby = stake.map { " · \(DuelGroupText.rubyStake($0))" } ?? ""
         let shortName = OverlayMessageBubble.clippedName(displayName(name))
         let full = "\(shortName)님이 \(gameName) 대결을 신청했어요\(ruby)"
         if OverlayMessageBubble.fitsCapsule(full) { return full }

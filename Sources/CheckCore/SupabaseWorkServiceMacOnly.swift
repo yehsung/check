@@ -420,21 +420,25 @@ extension SupabaseWorkService {
     /// 401 만은 `.sessionExpired` 로 던져 `withSessionRetry` 의 토큰 갱신·재시도를 그대로 탄다.
     /// 인코더의 convertToSnakeCase 가 `pTeamId → p_team_id` 를 만든다(다른 RPC 본문과 같은 규약).
     package func workTick(accessToken: String, request: WorkTickRequest) async throws -> WorkTickResponse {
-        guard let anonKey else {
+        guard anonKey != nil else {
             throw SupabaseWorkServiceError.missingAnonKey
         }
-        var urlRequest = URLRequest(url: try url(path: Self.workTickPath, queryItems: []))
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue(anonKey, forHTTPHeaderField: "apikey")
-        urlRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var urlRequest = try authorizedRequest(
+            url: try url(path: Self.workTickPath, queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json"
+        )
         urlRequest.httpBody = try encoder.encode(request)
 
         // URLError(네트워크·취소)는 그대로 전파한다 — 스토어가 취소를 실패로 세지 않게 가르려면 원형이 필요하다.
         let (data, response) = try await session.data(for: urlRequest)
         guard let http = response as? HTTPURLResponse else {
             throw WorkTickFailure.rejected(status: -1, code: nil)
+        }
+        // 옛 판 막기(426 · AING_UPDATE_REQUIRED) — 아래 폴백 규칙(끔·백오프·연속 실패)보다 먼저. 걸쇠를 세우고 `.updateRequired` 로 던진다.
+        // `WorkTickFailure` 가 아니므로 게이트를 끄지 않는다(끄면 폴백 GET 넷이 같은 426 을 또 맞는다). 스토어가 이 오류를
+        // 게이트 실패로 세지 않게 하는 배선은 막기 화면 단계(M5)에서 — 지금은 예전 `.rejected(426)` 과 같은 '일시 실패'로 세어진다.
+        if let refusal = UpdateRequiredRefusal.detect(statusCode: http.statusCode, data: data) {
+            updateRequiredLatch.trip(message: refusal.message)
+            throw SupabaseWorkServiceError.updateRequired(message: refusal.message)
         }
         let code = postgrestErrorCode(in: data)
         switch http.statusCode {
@@ -474,8 +478,19 @@ extension SupabaseWorkService {
     /// 호출부는 성공으로 보고받고 타이머를 다시 돌렸다. 성패는 "행이 돌아왔는가" 로만 가를 수 있으므로
     /// 여기서는 그 사실만 돌려주고, 0행을 실패로 다루는 것은 호출부 몫이다(`@discardableResult` 라
     /// 기존 호출부는 글자 그대로 컴파일된다).
+    ///
+    /// `statusOnlyWhenReopened`(0.3.89 — 5분 안 이어 가기의 큐 경로만 true): 0행이면 상태행을 **쓰지 않는다**.
+    /// 이어 가기는 사용자가 [근무 시작]을 누른 순간 로컬을 먼저 세우고 이 PATCH 를 큐로 보낸다. 그 세션이 이미
+    /// 사라졌는데(다른 기기에서 지웠거나 팀이 바뀌었다) 상태행만 '근무중 · 그 id' 로 세우면 서버에 열린 세션이 없는
+    /// 근무중이 남는다. 기본값 false 는 기존 자동 재개 경로의 요청 바이트를 그대로 둔다.
     @discardableResult
-    package func reopenSession(accessToken: String, teamID: String, userID: String, sessionID: String) async throws -> String? {
+    package func reopenSession(
+        accessToken: String,
+        teamID: String,
+        userID: String,
+        sessionID: String,
+        statusOnlyWhenReopened: Bool = false
+    ) async throws -> String? {
         func patch(resetAutoClose: Bool) async throws -> Data {
             try await send(
                 path: "/rest/v1/work_sessions",
@@ -496,11 +511,15 @@ extension SupabaseWorkService {
             { reopened = try await patch(resetAutoClose: true) },
             retry: { reopened = try await patch(resetAutoClose: false) }
         )
+        let rows = (try? decoder.decode([WorkSessionRow].self, from: reopened)) ?? []
+        let reopenedID = rows.first?.id?.lowercased()
+        if statusOnlyWhenReopened, reopenedID == nil {
+            return nil
+        }
         // 상태 복구는 **그대로 낸다**(바이트 동일). 0행일 때 이 쓰기를 빼는 판단은 호출부가 한다 —
         // 여기서 조용히 빼면 기존 경로의 '근무중 복구' 가 사라져 다른 사고가 된다.
         try await upsertStatus(accessToken: accessToken, teamID: teamID, userID: userID, status: "working", activeSessionID: sessionID)
-        let rows = (try? decoder.decode([WorkSessionRow].self, from: reopened)) ?? []
-        return rows.first?.id?.lowercased()
+        return reopenedID
     }
 
     /// 내 **열린** 세션 id(사람당 최대 하나 — 부분 유니크). stopWork 의 0행 갈래가 꼬리를 낼지 정할 때만 묻는다.

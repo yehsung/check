@@ -103,9 +103,9 @@ enum GomokuText {
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
     /// 판돈을 고른 뒤 캡션 자리(v0.3.30) — 무엇을 걸었는지와 이기면 얼마인지를 대국 화면 판돈 줄과 **같은 말**로.
-    static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
+    static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
     /// 판돈을 고르면 [취소] 자리에 서는 버튼(v0.3.30). 누르기 전에 무엇을 거는지 한 번 더 읽히게 숫자를 싣는다.
-    static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
     static let challengeNowHelp = "고른 판돈으로 신청해요 (↩)"
     /// 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 `WorkTimerStore.shortfallNotice(need:have:)` 의
     /// 모르는 경우 문구와 **같은 말**이다(같은 사실이 화면마다 다른 말을 하면 그게 곧 다음 조사거리다).
@@ -167,10 +167,10 @@ enum GomokuText {
 
     /// 대국 화면 판돈 줄. 이기면 **순이익**(판돈 − 수수료, `DuelFee.winnerNet`) — 결과 카드의 루비 변화와 같은 숫자를 말한다.
     /// (v0.3.54~0.3.63 은 수수료를 뗀 +2/+4/+8 이었다. v0.3.64 에 수수료가 0 이 되어 다시 +판돈이다 — 식은 `DuelFee` 한 곳이다.)
-    static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
 
     /// 관전 화면 판돈 줄 — 걸린 루비만 말한다. "이기면 +N" 을 붙이면 주어가 없다: 관전자는 이겨도 한 푼도 얻지 못한다.
-    static func watchStakeLine(_ stake: Int) -> String { "\(stake)" }
+    static func watchStakeLine(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stake)" }
 
     /// 판돈을 아직 모른다(관전 첫 응답 전).
     static let stakeUnknown = "—"
@@ -1187,10 +1187,18 @@ private struct GomokuStakeButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                RubyIcon(size: 18)
-                Text("\(stake)")
-                    .font(.system(size: 18, weight: .bold))
-                    .monospacedDigit()
+                if stake <= 0 {
+                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.system(size: 16, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    RubyIcon(size: 18)
+                    Text("\(stake)")
+                        .font(.system(size: 18, weight: .bold))
+                        .monospacedDigit()
+                }
             }
             .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
             .frame(maxWidth: .infinity)
@@ -1209,7 +1217,7 @@ private struct GomokuStakeButton: View {
         .disabled(!isEnabled)
         // 못 고르는 판돈은 **마지막에 고른 값이어도** 흐리다 — 골라져 보이는데 안 눌리면 고장으로 읽힌다.
         .opacity(isEnabled ? 1 : 0.45)
-        .checkTooltip(isEnabled ? "판돈 \(stake)루비" : GomokuText.stakeShortfall)
+        .checkTooltip(isEnabled ? (stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stake)루비") : GomokuText.stakeShortfall)
     }
 }
 
@@ -1920,7 +1928,8 @@ private struct GomokuResultCard: View {
                 }
                 Spacer(minLength: 8)
                 // AI 판은 루비가 걸리지 않는다(사용자 결정) — ±0 을 그리면 걸었다가 돌려받은 것처럼 읽힌다.
-                if !isAI {
+                // 판돈 없는 판(0, 그룹 개편 DU-04)도 같다.
+                if !isAI, match.stake > 0 {
                     HStack(spacing: 8) {
                         RubyIcon(size: 26)
                         Text(GomokuText.rubyDelta(delta))
@@ -3278,7 +3287,7 @@ private struct GomokuStakePrompt: View {
                     .font(.caption)
                     .foregroundStyle(selected == nil ? CheckTheme.secondaryText : CheckTheme.primaryText)
                 HStack(spacing: 8) {
-                    ForEach(GomokuStake.allCases, id: \.rawValue) { stake in
+                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
                         GomokuStakeButton(
                             stake: stake.rawValue,
                             isSelected: selected == stake,
@@ -3293,7 +3302,7 @@ private struct GomokuStakePrompt: View {
                 }
                 // 왜 못 누르는지를 **글자로도** 말한다 — 흐린 버튼만으로는 이유를 알 수 없고,
                 // 툴팁은 픽셀을 안 만들어 렌더 검증이 못 본다(이 파일 머리 주석의 규칙).
-                if GomokuStake.allCases.contains(where: { !affordable($0) }) {
+                if store.offeredStakes.contains(where: { !affordable($0) }) {
                     Text(GomokuText.stakeShortfall)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(CheckTheme.pending)

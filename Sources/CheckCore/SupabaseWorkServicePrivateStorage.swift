@@ -222,13 +222,10 @@ extension SupabaseWorkService {
         accessToken: String,
         operation: PrivateStorageOperation
     ) async throws -> Data {
-        guard let anonKey else { throw SupabaseWorkServiceError.missingAnonKey }
-        var request = URLRequest(url: try url(path: path, queryItems: []))
-        request.httpMethod = method
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue(accept, forHTTPHeaderField: "Accept")
-        if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
+        guard anonKey != nil else { throw SupabaseWorkServiceError.missingAnonKey }
+        var request = try authorizedRequest(
+            url: try url(path: path, queryItems: []), method: method, accessToken: accessToken, accept: accept, contentType: contentType
+        )
         request.httpBody = body
 
         let (data, response) = try await session.data(for: request)

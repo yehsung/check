@@ -117,6 +117,10 @@ package struct ChessSinceRequest: Encodable {
 /// 사람 한 명. 로비 `users[]` 에만 is_working·capable·in_match 가 실리고, 상대·관전의 두 사람에는 앞 다섯만 있다.
 /// `capable` 이 nil 이면 **불가**로 읽는다(스토어) — 모르는 상대에게 신청해 `target_outdated` 를 받는 것보다 낫다.
 package struct ChessUserRow: Decodable, Equatable, Sendable {
+    /// 그룹 개편(받기만): 나와 함께 든 그룹 id(`reach__peers` — 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 nil).
+    package var teamIds: [String]?
+    /// 그룹 개편(받기만): 'operator' = 운영자 계정(`person__card` — 흉내 낸 별명과 구별).
+    package var badge: String?
     package var userId: String?
     package var displayName: String?
     package var avatarUrl: String?
@@ -475,13 +479,8 @@ extension SupabaseWorkService {
     private func chessRPC<Body: Encodable, Response: Decodable>(
         _ name: String, body: Body, accessToken: String, retriesDeadlockOnce: Bool = false
     ) async throws -> Response {
-        guard let anonKey else { throw SupabaseWorkServiceError.missingAnonKey }
-        var request = URLRequest(url: try url(path: "/rest/v1/rpc/\(name)", queryItems: []))
-        request.httpMethod = "POST"
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard anonKey != nil else { throw SupabaseWorkServiceError.missingAnonKey }
+        var request = try authorizedRequest(url: try url(path: "/rest/v1/rpc/\(name)", queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json")
         request.httpBody = try encoder.encode(body)
 
         var attempt = 0

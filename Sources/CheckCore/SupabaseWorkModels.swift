@@ -152,6 +152,10 @@ package struct TeamMemberStatus: Equatable, Identifiable {
 package enum PendingWorkOperation: Equatable {
     case start
     case stop(durationSeconds: Int)
+    /// 방금 닫은 내 세션을 다시 연다(0.3.89 — 종료 5분 안 다시 시작하면 그 근무를 이어 간다, 대표 11-25).
+    /// 언제나 그 세션의 `.stop` **뒤에** 큐에 선다 — 같은 직렬 큐라 오프라인에서도 순서가 지켜진다(닫기 → 다시 열기).
+    /// 서버로 나가는 것은 기존 자동 재개와 같은 `reopenSession` PATCH 하나다(새 서버 계약 없음).
+    case reopen
 }
 
 /// 수동 Codable(v0.2.36 — pendingItems 영속용). 합성에 맡기지 않는 이유: 합성 포맷은 케이스 구조가
@@ -171,6 +175,8 @@ extension PendingWorkOperation: Codable {
             self = .start
         case "stop":
             self = .stop(durationSeconds: try container.decode(Int.self, forKey: .durationSeconds))
+        case "reopen":
+            self = .reopen
         case let kind:
             throw DecodingError.dataCorruptedError(
                 forKey: .kind, in: container, debugDescription: "unknown operation kind: \(kind)"
@@ -186,6 +192,8 @@ extension PendingWorkOperation: Codable {
         case .stop(let durationSeconds):
             try container.encode("stop", forKey: .kind)
             try container.encode(durationSeconds, forKey: .durationSeconds)
+        case .reopen:
+            try container.encode("reopen", forKey: .kind)
         }
     }
 }
@@ -737,6 +745,10 @@ package enum SupabaseWorkServiceError: Error, Equatable {
     case samePasswordReuse
     case authMessage(String)
     case invalidResponse(Int)
+    /// 서버 문지기가 이 판을 거절했다 — HTTP 426 또는 본문 `code == "AING_UPDATE_REQUIRED"`(그룹 개편 계약 §7-3 A).
+    /// `message` 는 서버가 준 한국어 문구(없으면 nil → `UpdateGate.defaultMessage`). 처분은 **일시(transient)** 다 —
+    /// 로그아웃하지 않고, 걸쇠(`updateRequiredLatch`)가 막기 화면을 띄운다. 새 갈래는 맨 뒤에 둔다.
+    case updateRequired(message: String?)
 }
 
 package struct EmptyBody: Encodable {}
@@ -1123,6 +1135,31 @@ package struct SupabaseErrorResponse: Decodable {
     package let error: String?
     package let errorDescription: String?
     package let errorCode: String?
+    /// PostgREST `code`(SQLSTATE·PGRSTxxx·`AING_UPDATE_REQUIRED`). **느슨하게 받는다** — GoTrue 는 같은 키에 정수 상태
+    /// (`{"code":503,"msg":…}`)를 싣는다. 글자로 엄하게 받으면 그 본문의 디코드가 통째로 깨져 위 칸들(msg 등)까지 잃는다
+    /// (그래서 지금까지 이 칸이 없었다). 글자면 그대로, 정수면 숫자 글자로, 그 밖은 nil.
+    package let code: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case message, msg, error, errorDescription, errorCode, code
+    }
+
+    package init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // 위 다섯 칸은 합성 디코더와 **같은 엄격함**(decodeIfPresent)으로 읽는다 — 디코드 성패가 지금과 한 글자도 갈리지 않게.
+        message = try container.decodeIfPresent(String.self, forKey: .message)
+        msg = try container.decodeIfPresent(String.self, forKey: .msg)
+        error = try container.decodeIfPresent(String.self, forKey: .error)
+        errorDescription = try container.decodeIfPresent(String.self, forKey: .errorDescription)
+        errorCode = try container.decodeIfPresent(String.self, forKey: .errorCode)
+        if let text = try? container.decodeIfPresent(String.self, forKey: .code) {
+            code = text
+        } else if let number = try? container.decodeIfPresent(Int.self, forKey: .code) {
+            code = String(number)
+        } else {
+            code = nil
+        }
+    }
 }
 
 // MARK: - 콕찌르기 / 토큰 사용량 공개 설정 (계약 타입)
@@ -3638,6 +3675,10 @@ package struct GomokuUserRow: Decodable, Equatable, Sendable {
     package var isWorking: Bool?
     package var capable: Bool?
     package var inMatch: Bool?
+    /// 그룹 개편(받기만): 나와 함께 든 그룹 id(`reach__peers` — 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 nil).
+    package var teamIds: [String]?
+    /// 그룹 개편(받기만): 'operator' = 운영자 계정(공용 `PersonCard.badge` 와 같은 칸 · 같은 뜻 — 흉내 낸 별명과 구별). 옛 서버 · legacy = nil.
+    package var badge: String?
 }
 
 package struct GomokuLobbyMe: Decodable, Equatable, Sendable {

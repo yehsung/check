@@ -68,6 +68,7 @@ extension MahjongStore {
         default:
             return
         }
+        duelGroup.noteServerStakes(response.stakes)
         if users != (response.users ?? []) { users = response.users ?? [] }
         if publicRooms != (response.publicRooms ?? []) { publicRooms = response.publicRooms ?? [] }
         let arriving = response.invites ?? []
@@ -176,7 +177,8 @@ extension MahjongStore {
         case .ok:
             setNotice(action == .invite ? MahjongNoticeText.invited : nil)
         default:
-            setNotice(MahjongNoticeText.status(response.status, for: action, need: response.need, have: response.have))
+            setNotice(MahjongNoticeText.status(response.status, for: action, need: response.need, have: response.have,
+                                               groupMode: duelGroup.isGroupMode))
         }
         let state = response.state
         let id = state?.match?.id ?? response.matchId?.lowercased()
@@ -251,14 +253,27 @@ extension MahjongStore {
     }
 
     /// 순위(`rankingEnabled` 일 때만 — 60초 폴링 ③). 10판 미만이면 `me.rank` 는 null(서버 것 그대로).
+    /// 도는 중 막기가 없는 순위라 겹쳐 돌 수 있다 — 더 늦게 낸 요청이 있으면 먼저 낸 요청의 늦은 응답은 버린다(번호표),
+    /// 도는 사이 범위를 바꾸면 끝난 뒤 새 범위로 한 번 더 읽는다(`DuelGroupState.runRankLoads`).
     package func refreshRanking() async {
+        let generation = resetGeneration
+        await duelGroup.runRankLoads(isCurrent: { generation == resetGeneration }) { await refreshRankingPass() }
+    }
+
+    private func refreshRankingPass() async {
         guard rankingEnabled, host?.session != nil else { return }
         lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.mahjongRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let ticket = duelGroup.beginRankRequest()
+        guard let result = await perform({ try await $0.mahjongRanking(query: ticket.query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
+        case .success(let scoped):
+            // 도는 사이 범위가 바뀌었거나 더 늦은 요청이 있으면 옛 줄이다 — 버린다(새 범위는 끝난 뒤 `runRankLoads` 가 한 번 더 읽는다).
+            guard duelGroup.admitsRank(ticket) else { return }
+            let response = scoped.base
             noteServerClock(response.serverNowMs)
             if response.status == .ok {
+                duelGroup.noteRankNeedOptIn(scoped.needOptIn)
                 if ranking != response { ranking = response }
                 if rankingUnavailable { rankingUnavailable = false }
             } else {

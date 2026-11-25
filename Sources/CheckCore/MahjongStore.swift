@@ -35,8 +35,10 @@ package nonisolated enum MahjongPhase: Equatable, Sendable { case lobby, room, p
 
 package enum MahjongAvailability: Equatable, Sendable { case available, updateRequired, serverMissing }
 
-package nonisolated enum MahjongStake: Int, CaseIterable, Sendable {
-    case three = 3, five = 5, ten = 10
+/// 판돈(루비). **0 = 판돈 없이**(그룹 개편 DU-04 — 서버 stakes 에 0 이 있을 때만 고른다). `allCases` 는 늘 보이는 단추 3 · 5 · 10 뿐 — `DuelStakeChoice`.
+package nonisolated enum MahjongStake: Int, CaseIterable, Sendable, DuelStakeChoice {
+    case free = 0, three = 3, five = 5, ten = 10
+    package static let allCases: [Self] = [.three, .five, .ten]
 }
 
 /// 보조(aids — UX:426-441). **기기 로컬 설정**(UserDefaults `mahjong.aids` — 시험은 격리 defaults).
@@ -222,6 +224,7 @@ package final class MahjongStore {
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다.
     package func attach(host: any MahjongStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태
@@ -258,6 +261,8 @@ package final class MahjongStore {
     package internal(set) var isWindowOccluded: Bool = false
 
     package var selectedStake: MahjongStake = .three
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
     package var selectedFormat: MahjongFormat = .tonpuu
     package var selectedPublic = false
     /// 연습판 '실전처럼 5+20'(기본 꺼짐 = 넉넉히).
@@ -558,6 +563,7 @@ package final class MahjongStore {
     /// 로그아웃·계정 바뀜. 화면·장부 밖 기록을 모두 비우고 나가 있던 응답을 버린다(장부는 사용자별 키라 둔다).
     package func reset() {
         resetGeneration += 1
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         pollTask?.cancel()
         pollTask = nil
         wakeTask?.cancel()

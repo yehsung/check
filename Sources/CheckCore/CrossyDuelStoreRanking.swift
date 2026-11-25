@@ -59,15 +59,25 @@ package nonisolated struct CrossyDuelRankingBoard: Equatable, Sendable {
 extension CrossyDuelStore {
     /// 순위표 한 번(60초 주기 — `rankingPollSeconds`). `rankingEnabled` 가 꺼져 있으면 아무것도 안 한다.
     package func refreshRanking() async {
+        let generation = resetGeneration
+        await duelGroup.runRankLoads(isCurrent: { generation == resetGeneration }) { await refreshRankingPass() }
+    }
+
+    private func refreshRankingPass() async {
         guard rankingEnabled, host?.session != nil, !rankingInFlight else { return }
         rankingInFlight = true
         let generation = resetGeneration
         defer { if generation == resetGeneration { rankingInFlight = false } }
         lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.crossyDuelRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let ticket = duelGroup.beginRankRequest()
+        guard let result = await perform({ try await $0.crossyDuelRanking(query: ticket.query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
-            applyRanking(response)
+        case .success(let scoped):
+            // 도는 사이 범위가 바뀌었거나 더 늦은 요청이 있으면 옛 줄이다 — 버린다(새 범위는 끝난 뒤 `runRankLoads` 가 한 번 더 읽는다).
+            guard duelGroup.admitsRank(ticket) else { return }
+            if scoped.base.status == .ok { duelGroup.noteRankNeedOptIn(scoped.needOptIn) }
+            applyRanking(scoped.base)
         case .failure(let error):
             if isSchemaMissing(error) {
                 if !rankingUnavailable { rankingUnavailable = true }

@@ -152,6 +152,8 @@ package final class RummyStore {
     /// 마지막 순위 조회가 실패했다(같은 뜻 · `ranking != nil`). 안내줄로 새지 않는다 — 순위 탭 안에서만 말한다.
     package internal(set) var rankingLoadFailed = false
     package var selectedStake: Int = 3
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
     package var createPublic: Bool = false
     package var rulesShown: Bool = false
     /// **순위 적재의 주 스위치. 기본 false**(배선 값 — `reset` 이 건드리지 않는다).
@@ -335,6 +337,7 @@ package final class RummyStore {
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다.
     package func attach(host: any RummyStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     /// 로그인한 내 id(소문자). 호스트가 없으면(미리보기) nil — 그때는 `my_seat_no` 로 나를 찾는다.
@@ -537,6 +540,7 @@ package final class RummyStore {
     package func reset() {
         resetGeneration &+= 1
         stopPolling()
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         syncTask?.cancel()
         syncTask = nil
         syncPendingTrailing = false

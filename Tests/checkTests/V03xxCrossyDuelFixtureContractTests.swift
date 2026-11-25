@@ -234,7 +234,11 @@ struct V03xxCrossyDuelFixtureContractTests {
         #expect(cfcFields(CrossyDuelFinalRow()) == (try cfcKeys("final", in: sql)))
         #expect(cfcFields(CrossyDuelLobbyResponse(status: .ok)) == (try cfcKeys("lobby", in: sql)))
         #expect(cfcFields(CrossyDuelLobbyMe()) == (try cfcKeys("lobby_me", in: sql)))
-        #expect(cfcFields(CrossyDuelUserRow()) == (try cfcKeys("user", in: sql)))
+        // 그룹 개편 덧칸(계약 §2-1 reach__peers 의 team_ids · person__card 의 badge)은 group 모드 서버만 싣는다 —
+        // 길건너 초안(legacy 키 표)에는 없으므로 이 둘만 빼고 같아야 한다. 덧칸이 아닌 칸이 늘거나 줄면 여전히 빨강.
+        let groupAdditiveUserKeys: Set<String> = ["team_ids", "badge"]
+        #expect(cfcFields(CrossyDuelUserRow()).subtracting(groupAdditiveUserKeys) == (try cfcKeys("user", in: sql)))
+        #expect(groupAdditiveUserKeys.isSubset(of: cfcFields(CrossyDuelUserRow())))
         #expect(cfcFields(CrossyDuelInviteRow())
                 == (try cfcKeys("invite", in: sql)).union(try cfcKeys("invite_out", in: sql)))
         #expect((try cfcKeys("invite_peer", in: sql)).isSubset(of: cfcFields(CrossyDuelPeerRow())))

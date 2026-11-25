@@ -24,7 +24,11 @@ import Observation
 /// 이 기기가 지금 대결을 할 수 있는가(흐름과 따로). `serverMissing` = '곧 열려요'(서버 옛판 · PGRST202 · 문 닫힘 — VC-8).
 package nonisolated enum AlkkagiAvailability: Equatable, Sendable { case available, updateRequired, serverMissing }
 
-package nonisolated enum AlkkagiStake: Int, CaseIterable, Sendable { case three = 3, five = 5, ten = 10 }
+/// 판돈(루비). **0 = 판돈 없이**(그룹 개편 DU-04 — 서버 stakes 에 0 이 있을 때만 고른다). `allCases` 는 늘 보이는 단추 3 · 5 · 10 뿐 — `DuelStakeChoice`.
+package nonisolated enum AlkkagiStake: Int, CaseIterable, Sendable, DuelStakeChoice {
+    case free = 0, three = 3, five = 5, ten = 10
+    package static let allCases: [Self] = [.three, .five, .ten]
+}
 
 /// 판이 끝난 사유(서버 `finish_reason` 글자). 모르는 글자(`rollback` 포함)는 `.unknown`.
 package nonisolated enum AlkkagiEndReason: String, Sendable {
@@ -45,9 +49,14 @@ package nonisolated struct AlkkagiLobbyUser: Identifiable, Equatable, Sendable {
     /// 서버 `capable` — 상대 앱이 1:1 알까기 v2 를 안다(문이 닫힌 동안은 모두 거짓 — 화면은 '곧 열려요' 갈래로 덮는다).
     package let isCapable: Bool
     package let isFocused: Bool
+    /// 그룹 개편(받기만): 나와 함께 든 그룹 id(`reach__peers` — 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 nil).
+    package let teamIds: [String]?
+    /// 그룹 개편(받기만): 'operator' = 운영자 계정(공용 `PersonCard.badge` 와 같은 칸).
+    package let badge: String?
 
     package init(id: String, displayName: String, avatarURL: String? = nil, characterID: String? = nil,
-                 isWorking: Bool = false, inMatch: Bool = false, isCapable: Bool = true, isFocused: Bool = false) {
+                 isWorking: Bool = false, inMatch: Bool = false, isCapable: Bool = true, isFocused: Bool = false,
+                 teamIds: [String]? = nil, badge: String? = nil) {
         self.id = id
         self.displayName = displayName
         self.avatarURL = avatarURL
@@ -56,6 +65,8 @@ package nonisolated struct AlkkagiLobbyUser: Identifiable, Equatable, Sendable {
         self.inMatch = inMatch
         self.isCapable = isCapable
         self.isFocused = isFocused
+        self.teamIds = teamIds
+        self.badge = badge
     }
 
     /// [도전] 이 설 수 있는 사람. 보낸 신청이 있어도 켜고 서버 `already_pending` 에 맡긴다(DF#23).
@@ -165,6 +176,8 @@ package final class AlkkagiOnlineStore {
     package var spectatorFeaturesEnabled = false
     /// 고른 판돈 기억(뒤집기 꼴 — 설계 결정 D16).
     package var selectedStake: AlkkagiStake = .three
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
 
     package var hiddenPeerIDs: Set<String> = [] {
         didSet {
@@ -530,11 +543,30 @@ package final class AlkkagiOnlineStore {
             notice = "대화는 100자까지 보낼 수 있어요."
             return
         }
+        // 그룹 개편 DU-06: group 모드는 빠른 문구만(서버도 목록 밖 본문을 invalid 로 거절한다) — 글로 들어와도 **id** 로 보낸다
+        // (운영자가 문구 글을 고친 뒤 옛 목록을 든 클라도 id 는 맞는다). legacy 는 지금처럼 글 그대로.
+        var outgoing = body
+        if duelGroup.isGroupMode {
+            guard let phrase = duelGroup.quickPhrase(matching: body) else {
+                notice = DuelGroupText.quickPhrasesOnly
+                return
+            }
+            outgoing = phrase.id
+        }
         let generation = resetGeneration
         isSendingChat = true
         defer { if generation == resetGeneration { isSendingChat = false } }
-        _ = await perform(.chatSend(matchID: id, body: body, actionID: UUID()))
+        _ = await perform(.chatSend(matchID: id, body: outgoing, actionID: UUID()))
     }
+
+    /// 빠른 문구 한 건(그룹 개편 DU-06). group 모드면 문구 **id**, legacy 면 문구 **글**을 본문으로 보낸다
+    /// (legacy 서버는 본문을 그대로 저장한다 — id 를 보내면 'gg' 가 글자 그대로 남는다).
+    package func sendQuickPhrase(_ phrase: DuelQuickPhrase) async {
+        await sendChat(body: duelGroup.isGroupMode ? phrase.id : phrase.text)
+    }
+
+    /// 빠른 문구 목록을 서버에서 받는다(세션마다 한 번 · 함수가 없으면 오목 여덟 문구).
+    package func refreshQuickPhrases() async { await duelGroup.refreshQuickPhrases(host: host) }
 
     package func setMuted(_ muted: Bool) async {
         guard !isBusy, let state, state.muted != muted,
@@ -636,6 +668,7 @@ package final class AlkkagiOnlineStore {
         resetGeneration &+= 1
         matchGeneration &+= 1
         muteGeneration &+= 1
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         syncTask?.cancel()
         syncTask = nil
         stopPolling()
@@ -759,6 +792,7 @@ package final class AlkkagiOnlineStore {
             if case .lobby = call, response.status == .ok {
                 // ok LOBBY 만 문 상태를 바꾼다(③ · ⑥). 남의 구버전(target_outdated)은 내 availability 를 안 바꾼다(DF#29).
                 availability = response.doorOpen == false ? .serverMissing : .available
+                duelGroup.noteServerStakes(response.stakes)
             }
             applyRuby(response.rubyBalance ?? response.state?.rubyBalance, serverNowMs: response.serverNowMs)
             eventNotice = nil
@@ -863,7 +897,10 @@ package final class AlkkagiOnlineStore {
         var messages = Dictionary(chat.filter { _ in sameMatch }.map { ($0.seq, $0) }, uniquingKeysWith: { first, _ in first })
         for message in next.chat where message.seq > 0 && message.seq <= next.chatSeq
             && message.sentAtMs.isFinite && message.body.unicodeScalars.count <= 100 {
-            if messages[message.seq] == nil { messages[message.seq] = message }
+            guard messages[message.seq] == nil else { continue }
+            var shown = message
+            shown.body = duelGroup.chatDisplayBody(message.body)  // group 모드 · 문구 id 로 온 본문 → 글
+            messages[message.seq] = shown
         }
         chat = messages.values.sorted { $0.seq < $1.seq }
         if let old, old.revision > next.revision { next = old }
@@ -973,7 +1010,7 @@ package final class AlkkagiOnlineStore {
         switch call {
         case .challenge:
             return .set(AlkkagiNoticeText.challenge(status, need: response.need, have: response.have,
-                                                    doorOpen: response.doorOpen))
+                                                    doorOpen: response.doorOpen, groupMode: duelGroup.isGroupMode))
         case .cancel:
             return .set(AlkkagiNoticeText.cancel(status))
         case let .respond(_, accept, _):
@@ -988,7 +1025,7 @@ package final class AlkkagiOnlineStore {
             return .set(AlkkagiNoticeText.move(status))
         case .place, .ready, .shoot, .leave, .chatSend, .chatMute:
             return .set(AlkkagiNoticeText.move(status))
-        case .lobby, .ranking, .watch, .watchLive:
+        case .lobby, .ranking, .rankingIn, .watch, .watchLive:
             return status == .ok ? .keep : .set(AlkkagiNoticeText.common(status))
         }
     }

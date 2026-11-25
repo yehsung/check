@@ -21,7 +21,11 @@ import OSLog
 
 // MARK: - 화면 값 타입 (설계서 §6.3 선언 그대로 — ui 트랙이 이 선언만 믿고 짠다)
 
-package nonisolated enum GomokuStake: Int, CaseIterable, Sendable { case three = 3, five = 5, ten = 10 }
+/// 판돈(루비). **0 = 판돈 없이**(그룹 개편 DU-04 — 서버 stakes 에 0 이 있을 때만 고른다). `allCases` 는 늘 보이는 단추 3 · 5 · 10 뿐 — `DuelStakeChoice`.
+package nonisolated enum GomokuStake: Int, CaseIterable, Sendable, DuelStakeChoice {
+    case free = 0, three = 3, five = 5, ten = 10
+    package static let allCases: [Self] = [.three, .five, .ten]
+}
 
 package nonisolated struct GomokuUser: Identifiable, Equatable, Sendable {
     package let id: String                 // user uuid 소문자 문자열
@@ -415,10 +419,11 @@ package nonisolated enum GomokuNoticeText {
     ///
     /// v0.3.30 부터 서버는 `not_working`·`target_not_working` 을 **내지 않는다**(신청·수락의 근무 조건 삭제). 두 문구는
     /// db push 가 앱보다 늦은 창의 옛 서버가 그 status 를 줄 때만 쓰인다 — 클라가 먼저 근무를 보고 막는 선게이트로 되살리지 마라.
-    package static func challenge(_ status: GomokuRPCStatus, need: Int? = nil, have: Int? = nil) -> String {
+    package static func challenge(_ status: GomokuRPCStatus, need: Int? = nil, have: Int? = nil,
+                                  groupMode: Bool = false) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return "신청할 수 없는 상대예요"
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요", groupMode: groupMode)
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .notWorking: return "근무 중일 때만 신청할 수 있어요"
         case .targetNotWorking: return "상대가 근무 중이 아니에요"
@@ -583,11 +588,13 @@ package final class GomokuStore {
 
     package init(host: (any GomokuStoreHost)? = nil) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다(저장 프로퍼티를 다 채우기 전에는 self 를 넘길 수 없다).
     package func attach(host: any GomokuStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태 — 전부 internal set(렌더 테스트가 직접 채운다)
@@ -596,6 +603,8 @@ package final class GomokuStore {
     package var users: [GomokuUser] = []
     package var record: GomokuRecord?
     package var selectedStake: GomokuStake = .three
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
     package var incoming: [GomokuInvite] = []
     package var outgoing: GomokuInvite?
     package var match: GomokuMatchState? {
@@ -764,7 +773,7 @@ package final class GomokuStore {
     /// 음소거·상대 버전도 여기서 잠그지 않는다 — 껐어도 내 말은 가고(상대 화면에 안 보일 뿐),
     /// 옛 버전 상대에게도 **왜 안 보이는지를 말해 주는 것**이 잠그는 것보다 낫다.
     package var canSendChatNow: Bool {
-        guard !isSendingChat, match != nil else { return false }
+        guard !isSendingChat, match != nil, !duelGroup.isGroupMode else { return false }
         if case .ok = GomokuChatBody.validate(chatDraft, maxLength: chatMaxLength) { return true }
         return false
     }
@@ -1064,6 +1073,7 @@ package final class GomokuStore {
         noteServerNow(response.serverNowMs)
         if lobbyLoadFailed { lobbyLoadFailed = false }
         if !hasLoadedLobby { hasLoadedLobby = true }
+        duelGroup.noteServerStakes(response.stakes)
         if let seconds = response.turnSeconds, seconds > 0, turnSeconds != seconds { turnSeconds = seconds }
         // 1 이하는 받지 않는다 — 임계값이 1이면 경고 조건(streak == 0)이 판 시작부터 참이 되어 매 판 뜬다.
         if let streak = response.autoAbandonStreak, streak > 1, autoAbandonStreak != streak {
@@ -1526,7 +1536,8 @@ package final class GomokuStore {
         case .success(let response):
             noteServerNow(response.serverNowMs)
             applyRuby(response.rubyBalance)
-            setNotice(GomokuNoticeText.challenge(response.status, need: response.need, have: response.have))
+            setNotice(GomokuNoticeText.challenge(response.status, need: response.need, have: response.have,
+                                                 groupMode: duelGroup.isGroupMode))
             if response.status != .ok {
                 Self.logger.notice("challenge refused status=\(response.status.rawValue, privacy: .public)")
             }
@@ -1978,6 +1989,7 @@ package final class GomokuStore {
         resetGeneration &+= 1
         stopPolling()
         discardAIGame()
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         syncTask?.cancel()
         syncTask = nil
         syncPendingTrailing = false
@@ -2057,6 +2069,13 @@ package final class GomokuStore {
     /// (버튼은 잠겨 있어도 ↩ 로 들어오는 길이 있고, 그때 아무 말도 없으면 사용자는 앱이 먹었다고 읽는다).
     package func sendChatDraft() {
         guard !isSendingChat, let current = match else { return }
+        // 그룹 개편 DU-06: group 모드는 빠른 문구만(서버도 자유 본문을 invalid 로 거절한다). 초안은 지우지 않는다.
+        if duelGroup.isGroupMode {
+            if !chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                setChatNotice(DuelGroupText.quickPhrasesOnly)
+            }
+            return
+        }
         switch GomokuChatBody.validate(chatDraft, maxLength: chatMaxLength) {
         case .empty:
             // 빈 입력은 말없이 무시한다. 여기서 안내를 띄우면 ↩ 를 한 번 헛친 사람이 혼난다.
@@ -2074,6 +2093,15 @@ package final class GomokuStore {
         guard !isSendingChat, let current = match else { return }
         sendChat(kind: .quick, body: phrase.rawValue, matchID: current.id, clearsDraft: false)
     }
+
+    /// 서버 빠른 문구 한 건(그룹 개편 DU-06). 코드 자리에 `duel_quick_phrases` 의 **id** 를 싣는다(서버는 id · text 둘 다 받는다).
+    package func sendQuickPhrase(_ phrase: DuelQuickPhrase) {
+        guard !isSendingChat, let current = match, !phrase.id.isEmpty else { return }
+        sendChat(kind: .quick, body: phrase.id, matchID: current.id, clearsDraft: false)
+    }
+
+    /// 빠른 문구 목록을 서버에서 받는다(세션마다 한 번 · 함수가 없으면 여덟 문구 그대로).
+    package func refreshQuickPhrases() async { await duelGroup.refreshQuickPhrases(host: host) }
 
     /// 이 판 채팅 끄기·켜기. 음소거는 내 화면 설정이 아니라 **서버가 아는 판 상태**라 상대 화면에도 뜬다
     /// (사용자 요구: "끄면 상대에게 티가 나게").

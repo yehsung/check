@@ -72,6 +72,13 @@ class WP05DuelUiTest {
         assertTrue(code.contains("gomoku.duelGroup.quickPhrases.forEach"), "알약이 서버 목록을 그리지 않는다")
         assertTrue(code.contains("gomoku.sendQuick(phrase.id)"), "알약이 id 로 보내지 않는다")
         assertTrue(code.contains("gomoku.loadQuickPhrasesIfNeeded()"), "서랍이 서버 목록을 묻지 않는다")
+        // 스토어에도 자유 글 갈래가 없다(두 모드 — 입력칸이 없는데 스토어 길만 살아 있으면 다른 조립이 되살린다). 보내는 kind 는 quick 하나.
+        val store = SwiftStyleComments.strip(File(mp, "core/stores/src/commonMain/kotlin/com/yehsung/aingcheck/core/stores/gomoku/GomokuStore.kt").readText())
+            .filter { !it.isWhitespace() }
+        for (banned in listOf("GomokuChatKind.text", "sendChatDraft", "chatDraft", "canSendChatNow")) {
+            assertFalse(store.contains(banned), "오목 스토어에 자유 글 흔적 '$banned' 가 있다(A-16)")
+        }
+        assertTrue(store.contains("service.gomokuChatSend(token,id,GomokuChatKind.quick,code)"), "오목 스토어가 quick 으로만 보내지 않는다")
         // 기준선: 걷기 전 원문에는 주석 속 낱말이 있어도 된다 — 걷개가 주석을 실제로 걷는다는 증거(심은 주석).
         val planted = "val a = 1 // OutlinedTextField(\n/* TextField( */ val b = 2"
         assertFalse(SwiftStyleComments.strip(planted).contains("TextField("), "주석 걷개가 주석을 걷지 않는다")

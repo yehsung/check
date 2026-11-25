@@ -30,11 +30,8 @@ import com.yehsung.aingcheck.core.rules.renju.GomokuRules
 import com.yehsung.aingcheck.core.rules.renju.GomokuTapRefusal
 import com.yehsung.aingcheck.core.rules.renju.GomokuTurnWarning
 import com.yehsung.aingcheck.core.rules.text.NaturalKoCollation
-import com.yehsung.aingcheck.core.rules.text.RulesWireTextRules
 import com.yehsung.aingcheck.core.session.app.AppConfig
 import com.yehsung.aingcheck.core.wire.CenterLabel
-import com.yehsung.aingcheck.core.wire.MessageBody
-import com.yehsung.aingcheck.core.wire.MessageBodyValidation
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.GomokuChatBody
@@ -62,7 +59,6 @@ import com.yehsung.aingcheck.core.rules.achievements.OmokStoneSkins
 import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.rules.ai.GomokuAIDifficulty
 import com.yehsung.aingcheck.core.stores.games.DuelGroupState
-import com.yehsung.aingcheck.core.stores.games.DuelGroupText
 import com.yehsung.aingcheck.core.stores.games.DuelStakes
 
 // 1:1 오목 대결 스토어(v0.3.27) — 화면 상태 · 서버 동기화 · 안전망 폴링 · RPC 호출.
@@ -418,8 +414,6 @@ class GomokuStore(
     var isOpponentMuted: Boolean by mutableStateOf(false)
     /** 상대 앱이 채팅을 받을 수 있는 버전인가(서버 `chat_capable`). **모르면 받을 수 있다고 본다**. */
     var opponentChatCapable: Boolean by mutableStateOf(true)
-    /** 입력칸의 글. 비우는 자리는 **전송 성공**과 판이 바뀔 때 둘뿐이다. */
-    var chatDraft: String by mutableStateOf("")
     /** 채팅 전용 안내 한 줄(실패만). */
     var chatNotice: String? by mutableStateOf(null)
     /** **`isBusy` 와 별개다.** 채팅 왕복이 착수·기권 버튼을 잠그면 한 수 30초짜리 판에서 그건 곧 패배다. */
@@ -427,15 +421,8 @@ class GomokuStore(
     /** 한 줄 상한. 서버가 `chat_max_len` 을 말해 주면 그 값으로 간다. */
     var chatMaxLength: Long by mutableStateOf(GomokuChatBody.maxLength)
 
-    /** 지금 입력칸에 있는 글의 길이(코드포인트 — 서버 `char_length` 와 같은 눈금). */
-    val chatDraftLength: Int get() = MessageBody.length(chatDraft, RulesWireTextRules)
-
-    /** 지금 채팅을 보낼 수 있는가. **시계를 읽지 않는다**(끝난 판의 인사 유예는 서버가 잰다). */
-    val canSendChatNow: Boolean
-        get() {
-            if (isSendingChat || match == null) return false
-            return GomokuChatBody.validate(chatDraft, RulesWireTextRules, chatMaxLength) is MessageBodyValidation.Ok
-        }
+    // 〔판 10 · WP-05 · DU-06 · 가정 A-16〕 자유 입력(입력칸 · 초안 · kind 'text' 보내기)은 두 모드 모두 없다 — 판 안 말은 빠른 문구([sendQuick])뿐이다.
+    // 상대가 옛 판에서 보낸 자유 글은 받은 그대로 보인다(받기 · 그리기는 그대로).
 
     // MARK: §8-17 #1 — 판돈 대결 진입 깃발
 
@@ -1616,27 +1603,7 @@ class GomokuStore(
 
     // MARK: - 채팅 동작
 
-    /**
-     * 입력칸의 글을 보낸다. 판정은 `canSendChatNow` 와 같은 한 벌이고 길이 초과만은 **여기서 말한다**.
-     * 〔판 10〕 폰 서랍에는 입력칸이 없다(두 모드 — A-16). group 모드에서는 서버도 자유 글을 `invalid` 로 막으므로 여기서 먼저 막고 한 줄로 말한다.
-     */
-    fun sendChatDraft() {
-        val current = match
-        if (isSendingChat || current == null) return
-        if (isGroupMode) {
-            setChatNotice(DuelGroupText.quickPhrasesOnly)
-            return
-        }
-        when (val verdict = GomokuChatBody.validate(chatDraft, RulesWireTextRules, chatMaxLength)) {
-            // 빈 입력은 말없이 무시한다. 여기서 안내를 띄우면 ↩ 를 한 번 헛친 사람이 혼난다.
-            MessageBodyValidation.Empty -> return
-            is MessageBodyValidation.TooLong -> setChatNotice(GomokuNoticeText.chatTooLong(verdict.maxLength))
-            // 보내는 것은 **정규화된 값**이다 — NFD 로 들어온 한글은 서버가 다르게 센다.
-            is MessageBodyValidation.Ok -> sendChat(GomokuChatKind.text, verdict.text, current.id, clearsDraft = true)
-        }
-    }
-
-    /** 빠른 문구 한 건. 서버로 가는 것은 **코드**이고, 쓰다 만 초안은 건드리지 않는다. */
+    /** 빠른 문구 한 건. 서버로 가는 것은 **코드**다. */
     fun sendQuick(phrase: GomokuQuickPhrase) = sendQuick(phrase.rawValue)
 
     /**
@@ -1647,7 +1614,7 @@ class GomokuStore(
         val current = match
         if (isSendingChat || current == null) return
         if (duelGroup.quickPhrases.none { it.id == id }) return
-        sendChat(GomokuChatKind.quick, id, current.id, clearsDraft = false)
+        sendQuickCode(id, current.id)
     }
 
     /** 빠른 문구 목록을 서버에서 한 번 받는다(서랍이 보일 때 — 세션마다 한 번, 실패해도 오목 여덟이 이미 그려져 있다). */
@@ -1693,15 +1660,17 @@ class GomokuStore(
         }
     }
 
-    /** 채팅 한 줄 보내기의 공통 몸통. **`isBusy` 를 세우지 않는다**(착수·기권을 잠그지 않는다). */
-    private fun sendChat(kind: GomokuChatKind, body: String, id: String, clearsDraft: Boolean) {
+    /**
+     * 빠른 문구 한 줄 보내기의 몸통(`p_kind='quick'` 고정 — 자유 글 갈래는 없다). **`isBusy` 를 세우지 않는다**(착수·기권을 잠그지 않는다).
+     */
+    private fun sendQuickCode(code: String, id: String) {
         if (host?.session == null || GomokuAIGame.isAIMatchID(id)) return
         isSendingChat = true
         setChatNotice(null)
         val generation = resetGeneration
         launch {
             try {
-                when (val result = perform { service, token -> service.gomokuChatSend(token, id, kind, body) }) {
+                when (val result = perform { service, token -> service.gomokuChatSend(token, id, GomokuChatKind.quick, code) }) {
                     null -> return@launch
                     is CallResult.Failure -> setChatNotice(GomokuNoticeText.checkConnection)
                     is CallResult.Success -> {
@@ -1714,11 +1683,10 @@ class GomokuStore(
                         response.chatCapable?.let { if (opponentChatCapable != it) opponentChatCapable = it }
                         setChatNotice(GomokuNoticeText.chat(response.status))
                         if (response.status != GomokuRPCStatus.ok) {
-                            // **자동 재전송은 없고 초안도 비우지 않는다.**
+                            // **자동 재전송은 없다.**
                             log("chat refused status=${response.status.rawValue}")
                             return@launch
                         }
-                        if (clearsDraft && match?.id == id) chatDraft = ""
                         // 낙관 삽입을 하지 않는다. 왕복 사이에 그 판을 떠났으면 읽지 않는다.
                         if (match?.id != id) return@launch
                         refreshMatch(id)
@@ -1801,7 +1769,6 @@ class GomokuStore(
         if (isMuted) isMuted = false
         if (isOpponentMuted) isOpponentMuted = false
         if (!opponentChatCapable) opponentChatCapable = true
-        if (chatDraft.isNotEmpty()) chatDraft = ""
         if (chatNotice != null) chatNotice = null
         if (chatMaxLength != GomokuChatBody.maxLength) chatMaxLength = GomokuChatBody.maxLength
         if (myAutoStreak != 0) myAutoStreak = 0

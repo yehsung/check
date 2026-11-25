@@ -1,7 +1,7 @@
 // 〔판 10 · WP-05〕 판 안 빠른 문구만(DU-06 · 가정 A-16 · 계약 §3-9 `duel_quick_phrases()` · §13-6 A · 서버 초안 g1_05b).
 //  ① 응답 해석: 줄 하나가 깨져도 나머지는 산다 · 빈 글 · 빈 id 는 버린다.
 //  ② 고르기: ok + 줄 → 서버 목록(다시 안 물음) · 함수 없음(PGRST202) → 오목 여덟(다시 안 물음) · 그 밖 → 들고 있던 목록(다음에 다시 물음).
-//  ③ 오목: 알약은 `p_kind:'quick'` + `p_body:<id>` · 목록 밖 id 는 보내지 않는다 · 받은 코드는 서버 글로 편다 · group 모드 자유 입력은 막는다.
+//  ③ 오목: 알약은 `p_kind:'quick'` + `p_body:<id>` · 목록 밖 id 는 보내지 않는다 · 받은 코드는 서버 글로 편다 · 자유 글 갈래는 두 모드 모두 없다.
 //  ④ 알까기: 스토어 `sendChat` 은 목록의 글만 보낸다(폰 화면에는 보내기가 없다).
 package com.yehsung.aingcheck.core.stores.games
 
@@ -148,22 +148,21 @@ class WP05QuickPhrasesTest {
         assertEquals(listOf("잘 뒀어요!", "좋은 수네요"), store.chat.map { it.body }, "서버 글 · 없으면 오목 여덟 글")
     }
 
+    /** 두 모드 모두 빠른 문구만 나간다(A-16 — 스토어에 자유 글 갈래가 없다). 목록 밖 낱말(자유 글)은 어느 모드에서도 보내지 않는다. */
     @Test
-    fun groupModeRefusesFreeTextButLegacyStillSends(): Unit = runTest {
+    fun bothModesSendOnlyQuickKindAndNeverFreeText(): Unit = runTest {
         val groupGates = GroupGates.from("group", AppBootstrap.Features(stakeFree = true))
-        val (group, groupServer) = rig(groupGates)
-        group.chatDraft = "자유 글"
-        group.sendChatDraft()
-        advanceUntilIdle()
-        assertEquals(0, groupServer.count("gomoku_chat_send"), "group 모드에서 자유 글을 보냈다")
-        assertEquals(DuelGroupText.quickPhrasesOnly, group.chatNotice)
-        // 기준선: legacy 는 지금 그대로(서버도 legacy 에서는 받는다 — 화면에는 입력칸이 없지만 스토어 길은 산다).
-        val (legacy, legacyServer) = rig { queue("gomoku_chat_send", jsonReply("status" to "ok", "server_now_ms" to 1_800_000_000_000.0)) }
-        legacy.chatDraft = "자유 글"
-        legacy.sendChatDraft()
-        advanceUntilIdle()
-        assertEquals(1, legacyServer.count("gomoku_chat_send"))
-        assertEquals("text", legacyServer.lastBody("gomoku_chat_send")["p_kind"]!!.jsonPrimitive.content)
+        for (gates in listOf(groupGates, GroupGates.legacyFallback)) {
+            val (store, server) = rig(gates) { queue("gomoku_chat_send", jsonReply("status" to "ok", "server_now_ms" to 1_800_000_000_000.0)) }
+            store.sendQuick("자유 글")
+            advanceUntilIdle()
+            assertEquals(0, server.count("gomoku_chat_send"), "${gates.mode}: 목록 밖 글을 보냈다")
+            store.sendQuick("hi")
+            advanceUntilIdle()
+            assertEquals(1, server.count("gomoku_chat_send"), "${gates.mode}: 빠른 문구가 나가지 않았다")
+            assertEquals("quick", server.lastBody("gomoku_chat_send")["p_kind"]!!.jsonPrimitive.content, "${gates.mode}: kind 가 quick 이 아니다")
+            assertEquals("hi", server.lastBody("gomoku_chat_send")["p_body"]!!.jsonPrimitive.content)
+        }
     }
 
     // MARK: ④ 알까기

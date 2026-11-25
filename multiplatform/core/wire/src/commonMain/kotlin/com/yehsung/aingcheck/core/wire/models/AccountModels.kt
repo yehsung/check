@@ -1,20 +1,11 @@
-// 계약: server-contract.md §3-1 · §3-11 · §3-12 · §13-5 · §13-6 J (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-2 · §8
+// 계약: server-contract.md §3-1 · §3-11 · §3-12 · §13-5 · §13-6 J · §13-7 (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-2 · §8
 package com.yehsung.aingcheck.core.wire.models
 
 import com.yehsung.aingcheck.core.wire.json.SwiftDecodableSerializer
 import com.yehsung.aingcheck.core.wire.json.SwiftDecoding
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonEncoder
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 // 가입 메타 · 별명 · 나이·약관 · 내 계정 · 집중 모드(폰) · 순위 스위치 · 신고 · 공지.
 // checkcore §3-2 의 PushPrefs(team_chat 칸) · RegisterDeviceRequest/Response 는 이미 DeviceWorkWire.kt 에 있다 — 이 WP 는 새 파일만 만들어서
@@ -93,9 +84,9 @@ data class MyAccount(
     /** null = 정지 아님. */
     val suspended: Suspension? = null,
     val isAdmin: Boolean? = null,
-    /** 제안 칸(Q19) — 순위 스위치 여섯의 지금 값. §13-6 H 는 클라가 이 값으로 '켜면 보여요'를 판단한다고 적었다. */
+    /** 순위 스위치 여섯의 지금 값(§13-7 11-26 고정 · group = 옛 token_usage_public · minigame_public · duel_rank_group). §13-6 H: '켜면 보여요'는 이 값으로 판단. */
     val rank: RankVisibility? = null,
-    /** 제안 칸(Q23) — 내가 동의한 약관 판. */
+    /** checkcore 제안 칸 — 계약은 내 동의 판을 `app_bootstrap.me.terms_version`(§13-7)에 둔다. 여기는 오면 받기만. */
     val termsVersion: String? = null,
 ) {
     val signedInWithApple: Boolean get() = providers?.contains("apple") == true
@@ -137,7 +128,7 @@ data class OnOffRequest(@SerialName("p_on") val pOn: Boolean)
 
 // ---------------------------------------------------------------- 순위 스위치
 
-/** 판마다 그룹·전체 한 쌍(모양은 Q19 제안 `{token:{group,global}, minigame:{…}, duel:{…}}`). */
+/** 판마다 그룹·전체 한 쌍 `{token:{group,global}, minigame:{…}, duel:{…}}`(모두 bool — §13-7 11-26 고정). */
 @Serializable(with = RankVisibility.Serializer::class)
 data class RankVisibility(val token: RankSwitchPair? = null, val minigame: RankSwitchPair? = null, val duel: RankSwitchPair? = null) {
     object Serializer : SwiftDecodableSerializer<RankVisibility>("RankVisibility") {
@@ -162,7 +153,7 @@ data class RankSwitchPair(val group: Boolean? = null, val global: Boolean? = nul
     }
 }
 
-/** `set_rank_visibility(p_board, p_scope, p_on)`. status: ok · invalid. 반환 '…현재 값' 모양은 Q19 — `rank` 로 받아 본다. */
+/** `set_rank_visibility(p_board, p_scope, p_on)`. status: ok · invalid. 응답 `rank` = 바꾼 뒤 스위치 여섯(§13-7 — my_account.rank 와 같은 모양). */
 @Serializable(with = SetRankVisibilityResponse.Serializer::class)
 data class SetRankVisibilityResponse(val status: String? = null, val rank: RankVisibility? = null) {
     object Serializer : SwiftDecodableSerializer<SetRankVisibilityResponse>("SetRankVisibilityResponse") {
@@ -193,42 +184,21 @@ object ReportTargetKind {
 }
 
 /**
- * `report_target` 본문 — **여섯 키를 늘 싣는다**(없는 값은 JSON null).
- * 계약 §3-11 은 `(p_kind, p_target_user default null, p_ref default null, p_team_id default null, p_reason, p_detail default null)` 로 적어
- * 기본값 있는 인자 뒤에 기본값 없는 `p_reason` 이 와서 그대로는 만들 수 없고(Q8), §13-6 J 는 `(p_kind, p_reason, p_target_user default null,
- * p_ref default null, p_team_id default null, p_detail default null)` 로 고정했다. PostgREST 는 본문 키 집합으로 함수를 고르는데, 여섯 키를
- * 다 실으면 어느 서명이든(기본값이 있든 없든) 맞는다 — 기본값이 모두 null 이라 null 을 싣는 것과 빼는 것이 같은 값이다.
+ * `report_target` 본문 — 서명은 §13-6 J 로 고정: `(p_kind, p_reason, p_target_user default null, p_ref default null, p_team_id default null,
+ * p_detail default null)`(§3-11 의 순서는 기본값 뒤에 기본값 없는 인자가 와서 만들 수 없던 것 — Q8 로 닫힘).
+ * 기본값 없는 둘(`p_kind` · `p_reason`)은 늘 싣고, **기본값 있는 넷은 값이 있을 때만 키를 싣는다**(checkcore P6 · wbs 덧붙임 3 ⑦ —
+ * 판 처음의 '여섯 키 언제나'를 대신함). 넷의 기본값이 모두 null 이라 빼는 것과 null 을 싣는 것은 같은 값이다.
  * `p_ref` 의 kind 별 뜻(team_chat = message_id 글자 · duel_match = match_id …)과 상한은 G05·G07 때 더해진다.
  */
-@Serializable(with = ReportTargetRequest.Serializer::class)
+@Serializable
 data class ReportTargetRequest(
-    val pKind: String,
-    val pTargetUser: String?,
-    val pRef: String?,
-    val pTeamId: String?,
-    val pReason: String,
-    val pDetail: String?,
-) {
-    object Serializer : KSerializer<ReportTargetRequest> {
-        override val descriptor: SerialDescriptor = buildClassSerialDescriptor("ReportTargetRequest")
-        override fun serialize(encoder: Encoder, value: ReportTargetRequest) {
-            fun text(v: String?): JsonElement = v?.let { JsonPrimitive(it) } ?: JsonNull
-            (encoder as JsonEncoder).encodeJsonElement(
-                JsonObject(
-                    linkedMapOf(
-                        "p_kind" to JsonPrimitive(value.pKind),
-                        "p_target_user" to text(value.pTargetUser),
-                        "p_ref" to text(value.pRef),
-                        "p_team_id" to text(value.pTeamId),
-                        "p_reason" to JsonPrimitive(value.pReason),
-                        "p_detail" to text(value.pDetail),
-                    ),
-                ),
-            )
-        }
-        override fun deserialize(decoder: Decoder): ReportTargetRequest = throw UnsupportedOperationException("요청 본문은 읽지 않는다")
-    }
-}
+    @SerialName("p_kind") val pKind: String,
+    @SerialName("p_target_user") val pTargetUser: String? = null,
+    @SerialName("p_ref") val pRef: String? = null,
+    @SerialName("p_team_id") val pTeamId: String? = null,
+    @SerialName("p_reason") val pReason: String,
+    @SerialName("p_detail") val pDetail: String? = null,
+)
 
 /**
  * `report_target` 응답. status 는 report_content 와 같은 어휘 + invalid(§13-6 J). `report_id` 는 §13-6 J 의 반환 칸 —
@@ -246,7 +216,7 @@ data class ReportTargetResponse(val status: String? = null, val reportId: String
 
 // ---------------------------------------------------------------- 공지(app_notice_feed)
 
-/** `app_notice_feed(p_platform)` — **반환 모양 미정**(Q32). 옛 공지 카드 한 장의 `items` 배열 + `team_ids` 로 본다. */
+/** `app_notice_feed(p_platform)` — `{status, items:[{v, id, title, body, link_url, link_label, team_ids}]}`(§13-7 11-26 고정 · legacy 에서도 ok). */
 @Serializable(with = AppNoticeFeed.Serializer::class)
 data class AppNoticeFeed(val status: String? = null, val items: List<AppNoticeItem>? = null) {
     object Serializer : SwiftDecodableSerializer<AppNoticeFeed>("AppNoticeFeed") {
@@ -284,6 +254,13 @@ data class AppNoticeItem(
     }
 }
 
-/** `{p_platform}` — app_notice_feed(기본값 없음). 안드로이드는 `"android"`. */
+/** `{p_platform}` — app_notice_feed(기본값 없음). 인자 낱말은 [NoticePlatform](§13-7 — 저장 값 `mac` 과의 짝은 서버가 맞춘다). */
 @Serializable
 data class PlatformRequest(@SerialName("p_platform") val pPlatform: String)
+
+/** `app_notice_feed(p_platform)` 의 인자 낱말(§13-7). 안드로이드는 [android] — 저장 값 `mac` 을 보내지 않는다. */
+object NoticePlatform {
+    const val macos = "macos"
+    const val ios = "ios"
+    const val android = "android"
+}

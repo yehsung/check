@@ -279,7 +279,7 @@ data class MyWorkState(
     }
 }
 
-/** 열린 세션. `source` ∈ mac · phone · windows(§13-6 L). */
+/** 열린 세션. `source` ∈ mac · phone · windows(§13-6 L) — 모르는 값은 원문 그대로 들고, 화면은 아는 값만 가른다. */
 @Serializable(with = MyOpenSession.Serializer::class)
 data class MyOpenSession(val id: String, val startedAt: String? = null, val source: String? = null) {
     object Serializer : SwiftDecodableSerializer<MyOpenSession>("MyOpenSession") {
@@ -287,5 +287,11 @@ data class MyOpenSession(val id: String, val startedAt: String? = null, val sour
             val c = SwiftDecoding.keyed(decoder)
             return MyOpenSession(id = c.string("id"), startedAt = c.lossyString("started_at"), source = c.lossyString("source"))
         }
+    }
+
+    companion object {
+        const val sourceMac = "mac"
+        const val sourcePhone = "phone"
+        const val sourceWindows = "windows"
     }
 }

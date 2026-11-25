@@ -1,7 +1,8 @@
-// 계약: server-contract.md §3-6 · §1-11 · §13-6 I (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-5 · §8
+// 계약: server-contract.md §3-6 · §1-11 · §13-6 I · §13-7 (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-5 · §8
 //   픽스처: checkcore 초안 ContractDecodeTests.swift(chat — bigint id · 정수/글자 커서 · 사진 경로) · 계약 §3-6 칸 — 전부 합성.
 package com.yehsung.aingcheck.core.wire.group
 
+import com.yehsung.aingcheck.core.wire.models.GroupChatLastMessage
 import com.yehsung.aingcheck.core.wire.models.GroupChatPage
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhoto
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoPath
@@ -77,6 +78,27 @@ class GroupChatModelsDecodeTest {
         assertNull(RPCStatus.recognized(unknown.status, RPCStatusWords.teamChatSend))
         val unread = decodeWire(GroupChatUnreadList.serializer(), """{"status":"ok","items":[{"team_id":"t1","unread":4},{"unread":2},{"team_id":"t2","unread":"many"}]}""")
         assertEquals(listOf("t1" to 4L, "t2" to null), unread.items?.map { it.teamId to it.unread })
+    }
+
+    // 없으면: §13-7(11-26 더함) team_chat_unread 줄의 `last`(마지막 글 미리보기)가 버려져 메시지 탭 대화방 줄이 빈다. 탈퇴한 사람 글은
+    // 서버 글자("탈퇴한 사용자") 그대로, last null · id 없는 last 는 그 칸만 null, 줄은 남는다.
+    @Test
+    fun unreadRowsCarryLastMessage() {
+        val unread = decodeWire(
+            GroupChatUnreadList.serializer(),
+            """{"status":"ok","items":[
+              {"team_id":"t1","unread":2,"last":{"message_id":9007199254740993,"from_display_name":"가","preview":"사진","created_at":"2026-12-01T00:00:00.123456+00:00"}},
+              {"team_id":"t2","unread":0,"last":null},
+              {"team_id":"t3","unread":1,"last":{"message_id":"77","from_display_name":"탈퇴한 사용자","preview":"안녕"}},
+              {"team_id":"t4","unread":1,"last":{"preview":"id 없음"}}]}""",
+        )
+        val items = assertNotNull(unread.items)
+        assertEquals(listOf("t1", "t2", "t3", "t4"), items.map { it.teamId })
+        assertEquals(GroupChatLastMessage(9_007_199_254_740_993L, "가", "사진", "2026-12-01T00:00:00.123456+00:00"), items[0].last)
+        assertNull(items[1].last)
+        assertEquals(GroupChatLastMessage(77L, "탈퇴한 사용자", "안녕"), items[2].last)
+        assertNull(items[3].last)
+        assertNull(decodeWire(GroupChatUnreadList.serializer(), """{"status":"ok","items":[{"team_id":"t1","unread":3}]}""").items?.single()?.last, "옛 모양(last 없음)")
     }
 
     // 없으면: 사진 글 본문에서 `p_body` 키가 빠져, 계약 서명(p_body 기본값 뒤에 기본값 없는 인자)이 어느 쪽으로 고쳐지느냐에 따라 PGRST202 가 난다.

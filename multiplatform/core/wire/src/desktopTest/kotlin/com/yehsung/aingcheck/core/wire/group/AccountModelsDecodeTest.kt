@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.wire.models.DisplayNameCheckResponse
 import com.yehsung.aingcheck.core.wire.models.DisplayNameRequest
 import com.yehsung.aingcheck.core.wire.models.FocusModeResponse
 import com.yehsung.aingcheck.core.wire.models.MyAccount
+import com.yehsung.aingcheck.core.wire.models.NoticePlatform
 import com.yehsung.aingcheck.core.wire.models.OnOffRequest
 import com.yehsung.aingcheck.core.wire.models.PlatformRequest
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
@@ -82,7 +83,7 @@ class AccountModelsDecodeTest {
         assertEquals(ReportTargetResponse("rate_limit"), decodeWire(ReportTargetResponse.serializer(), """{"status":"rate_limit","blocked":false}"""))
     }
 
-    // 없으면: 공지 묶음의 대상 그룹(team_ids) · 링크 칸이 빠진다. 모양은 Q32 제안(옛 공지 카드의 items 배열).
+    // 없으면: 공지 묶음의 대상 그룹(team_ids) · 링크 칸이 빠진다. 모양은 §13-7(11-26 고정) `{status, items:[{v,id,title,body,link_url,link_label,team_ids}]}`.
     @Test
     fun appNoticeFeed() {
         val feed = decodeWire(
@@ -111,16 +112,25 @@ class AccountModelsDecodeTest {
             sortedBody(RegisterDeviceRequest.serializer(), RegisterDeviceRequest("i", "macos", 142)))
     }
 
-    // 없으면: report_target 본문에서 null 인 인자 키가 빠져, 서명(§3-11 대 §13-6 J)에 따라 PGRST202 가 난다. 여섯 키 언제나.
+    // 없으면: report_target 키 정책이 흔들린다. 고정 서명(§13-6 J)은 p_kind · p_reason 만 기본값이 없고 넷은 default null —
+    // checkcore P6 · wbs 덧붙임 3 ⑦ 대로 넷은 **값이 있을 때만 키**(JSON null 을 싣지 않는다), 둘은 늘.
     @Test
-    fun reportTargetCarriesAllSixKeys() {
+    fun reportTargetOptionalKeysOnlyWhenPresent() {
         assertEquals(
-            """{"p_detail":null,"p_kind":"team_chat","p_reason":"spam","p_ref":"123","p_target_user":null,"p_team_id":"t1"}""",
+            """{"p_kind":"team_chat","p_reason":"spam","p_ref":"123","p_team_id":"t1"}""",
             sortedBody(ReportTargetRequest.serializer(), ReportTargetRequest(ReportTargetKind.teamChat, null, "123", "t1", "spam", null)),
         )
         assertEquals(
-            """{"p_detail":"설명","p_kind":"profile","p_reason":"other","p_ref":null,"p_target_user":"u1","p_team_id":null}""",
+            """{"p_detail":"설명","p_kind":"profile","p_reason":"other","p_target_user":"u1"}""",
             sortedBody(ReportTargetRequest.serializer(), ReportTargetRequest(ReportTargetKind.profile, "u1", null, null, "other", "설명")),
+        )
+        assertEquals(
+            """{"p_kind":"team_name","p_reason":"other"}""",
+            sortedBody(ReportTargetRequest.serializer(), ReportTargetRequest(pKind = ReportTargetKind.teamName, pReason = "other")),
+        )
+        assertEquals(
+            """{"p_detail":"d","p_kind":"duel_match","p_reason":"spam","p_ref":"m1","p_target_user":"u1","p_team_id":"t1"}""",
+            sortedBody(ReportTargetRequest.serializer(), ReportTargetRequest(ReportTargetKind.duelMatch, "u1", "m1", "t1", "spam", "d")),
         )
     }
 
@@ -134,6 +144,6 @@ class AccountModelsDecodeTest {
         assertEquals("""{"p_on":false}""", sortedBody(OnOffRequest.serializer(), OnOffRequest(false)))
         assertEquals("""{"p_board":"token","p_on":true,"p_scope":"global"}""",
             sortedBody(SetRankVisibilityRequest.serializer(), SetRankVisibilityRequest(RankBoardKind.token, RankScope.global, true)))
-        assertEquals("""{"p_platform":"android"}""", sortedBody(PlatformRequest.serializer(), PlatformRequest("android")))
+        assertEquals("""{"p_platform":"android"}""", sortedBody(PlatformRequest.serializer(), PlatformRequest(NoticePlatform.android)))
     }
 }

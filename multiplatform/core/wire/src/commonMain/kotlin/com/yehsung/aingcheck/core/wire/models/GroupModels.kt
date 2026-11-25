@@ -1,4 +1,4 @@
-// 계약: server-contract.md §3-2 · §13-2 ◇38·◇39 · §13-6 A·B (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-3 · §8
+// 계약: server-contract.md §3-2 · §13-2 ◇38·◇39 · §13-6 A·B · §13-7 (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-3 · §8
 package com.yehsung.aingcheck.core.wire.models
 
 import com.yehsung.aingcheck.core.wire.json.SwiftDecodableSerializer
@@ -22,15 +22,22 @@ import kotlinx.serialization.json.JsonPrimitive
 
 // ---------------------------------------------------------------- team_mine
 
-/** `team_mine()` 응답(= 맥 `work_tick_v2.teams`). legacy 에서도 같은 모양으로 지금 팀 한 줄(§13-6 B). `mode` 는 늘 `app_bootstrap.mode` 와 같다. */
+/**
+ * `team_mine()` 응답(= 맥 `work_tick_v2.teams`). legacy 에서도 같은 모양으로 지금 팀 한 줄(§13-6 B). `mode` 는 늘 `app_bootstrap.mode` 와 같다.
+ * `requests_out` = 내가 낸 대기 중 가입 요청(§13-7 11-26 더함 — 앱을 다시 켜도 '승인 기다리는 중'·[요청 거두기]를 그림). legacy 에서는 `[]`.
+ */
 @Serializable(with = GroupList.Serializer::class)
 data class GroupList(
     val status: String? = null,
     val mode: String? = null,
     val teams: List<GroupSummary>? = null,
+    val requestsOut: List<GroupOutgoingRequest>? = null,
 ) {
     /** 처음 든 그룹 먼저(서버 순서 그대로). 상한(5)을 가정하지 않는다(Q25). */
     val groups: List<GroupSummary> get() = teams ?: emptyList()
+
+    /** 내가 낸 대기 중 요청(없음·null = 빈 목록). */
+    val outgoingRequests: List<GroupOutgoingRequest> get() = requestsOut ?: emptyList()
 
     /** 모르는 모드·없음 = legacy. */
     val resolvedMode: String get() = ServerMode.resolve(mode)
@@ -42,6 +49,28 @@ data class GroupList(
                 status = c.lossyString("status"),
                 mode = c.lossyString("mode"),
                 teams = c.lossyRows("teams", GroupSummary.serializer()),
+                requestsOut = c.lossyRows("requests_out", GroupOutgoingRequest.serializer()),
+            )
+        }
+    }
+}
+
+/**
+ * `team_mine.requests_out` 한 줄 `{request_id, team_id, name, created_at}`(§13-7). 거두기는 `team_request_cancel(p_team_id)` 라
+ * **team_id 와 request_id 둘 다 필수**(없으면 그 줄만 버린다).
+ */
+@Serializable(with = GroupOutgoingRequest.Serializer::class)
+data class GroupOutgoingRequest(val requestId: String, val teamId: String, val name: String? = null, val createdAt: String? = null) {
+    val id: String get() = requestId
+
+    object Serializer : SwiftDecodableSerializer<GroupOutgoingRequest>("GroupOutgoingRequest") {
+        override fun deserialize(decoder: Decoder): GroupOutgoingRequest {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupOutgoingRequest(
+                requestId = c.string("request_id"),
+                teamId = c.string("team_id"),
+                name = c.lossyString("name"),
+                createdAt = c.lossyString("created_at"),
             )
         }
     }
@@ -65,6 +94,8 @@ data class GroupSummary(
     val invite: GroupInvite? = null,
     val pendingRequests: Long? = null,
     val chatUnread: Long? = null,
+    /** 그룹원도 초대 코드를 꺼낼 수 있나(§13-7 11-26 더함 — 그룹원 누구나 이 값을 본다). 설정 화면 스위치의 지금 값. */
+    val inviteByMembers: Boolean? = null,
 ) {
     val id: String get() = teamId
 
@@ -89,6 +120,7 @@ data class GroupSummary(
                 invite = c.lossy("invite", GroupInvite.serializer()),
                 pendingRequests = c.lossyLong("pending_requests"),
                 chatUnread = c.lossyLong("chat_unread"),
+                inviteByMembers = c.lossyBool("invite_by_members"),
             )
         }
     }
@@ -254,7 +286,7 @@ data class GroupCreateResponse(val status: String? = null, val teamId: String? =
 
 /**
  * `team_join` · `team_join_public`. status: ok · requested · already_member · not_found · expired · used_up · full · limit_teams · suspended ·
- * not_enabled. `requested` 일 때 team_id 가 오는지는 Q21(제안: 온다).
+ * not_enabled. `requested`(승인 대기)일 때도 team_id 가 온다(§13-7 11-26 — 그 id 로 `team_request_cancel`).
  */
 @Serializable(with = GroupJoinResponse.Serializer::class)
 data class GroupJoinResponse(val status: String? = null, val teamId: String? = null) {
@@ -294,7 +326,7 @@ data class GroupJoinRequest(val requestId: String, val user: PersonCard? = null,
     }
 }
 
-/** `team_leave`. status: ok · owner_must_transfer · not_member. 혼자인 그룹장 = 해산으로 끝남 — 그때 모양은 Q21(제안 칸 둘). */
+/** `team_leave`. status: ok · owner_must_transfer · not_member. 혼자 남은 그룹장 = 해산으로 끝남 `{status:'ok', disbanded:true, purge_at}`(§13-7 11-26). */
 @Serializable(with = GroupLeaveResponse.Serializer::class)
 data class GroupLeaveResponse(val status: String? = null, val disbanded: Boolean? = null, val purgeAt: String? = null) {
     object Serializer : SwiftDecodableSerializer<GroupLeaveResponse>("GroupLeaveResponse") {

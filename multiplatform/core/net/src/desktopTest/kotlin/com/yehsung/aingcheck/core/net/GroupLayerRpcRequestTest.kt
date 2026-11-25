@@ -31,7 +31,8 @@ import kotlin.test.assertNull
 /**
  * WP-02 계약 층 래퍼 전부 — 실제로 나간 요청(경로 · 방법 · 본문 키 집합과 값 · anon/로그인 토큰)을 MockRouter 로 잰다(망 0).
  * ① 경로는 `/rest/v1/rpc/<계약 이름>` 그대로 ② 본문은 정렬 키 글자로 **통째** 견준다(키 하나 많거나 적어도 빨강 — PostgREST 는 키 집합으로 함수를 고른다)
- * ③ 새 인자는 값이 있을 때만 키 · 기본값 없는 인자는 늘(report_target 여섯 · team_chat_send_photo 의 p_body) ④ 로그인 전 함수(team_preview ·
+ * ③ 기본값 있는 인자는 값이 있을 때만 키(report_target 의 넷 포함 — §13-6 J · checkcore P6) · 기본값 없는 인자는 늘(team_chat_send_photo 의
+ *   p_body 는 서명이 §13 에도 안 고쳐져 늘 — null 이면 JSON null) ④ 로그인 전 함수(team_preview ·
  * check_display_name)는 anon 키로 ⑤ 함수 없는 서버(404 · PGRST202) = null, 그 밖 오류(500)는 던진다.
  */
 class GroupLayerRpcRequestTest {
@@ -121,12 +122,15 @@ class GroupLayerRpcRequestTest {
             it.setRankVisibility(TOKEN, RankBoardKind.minigame, RankScope.global, false)
         },
         Case("fetchAppNoticeFeed", "app_notice_feed", """{"p_platform":"android"}""") { it.fetchAppNoticeFeed(TOKEN, "android") },
-        // §3-11 신고 — 여섯 키 언제나
-        Case("reportTarget 대화방", "report_target", """{"p_detail":null,"p_kind":"team_chat","p_reason":"spam","p_ref":"123","p_target_user":null,"p_team_id":"t1"}""") {
+        // §3-11 · §13-6 J 신고 — p_kind · p_reason 늘, 기본값 있는 넷은 값이 있을 때만 키(JSON null 을 싣지 않는다)
+        Case("reportTarget 대화방", "report_target", """{"p_kind":"team_chat","p_reason":"spam","p_ref":"123","p_team_id":"t1"}""") {
             it.reportTarget(TOKEN, ReportTargetKind.teamChat, null, "123", "t1", "spam", null)
         },
-        Case("reportTarget 사람", "report_target", """{"p_detail":"설명","p_kind":"profile","p_reason":"other","p_ref":null,"p_target_user":"u1","p_team_id":null}""") {
+        Case("reportTarget 사람", "report_target", """{"p_detail":"설명","p_kind":"profile","p_reason":"other","p_target_user":"u1"}""") {
             it.reportTarget(TOKEN, ReportTargetKind.profile, "u1", null, null, "other", "설명")
+        },
+        Case("reportTarget 최소", "report_target", """{"p_kind":"team_name","p_reason":"other"}""") {
+            it.reportTarget(TOKEN, ReportTargetKind.teamName, reason = "other")
         },
     )
 
@@ -140,10 +144,11 @@ class GroupLayerRpcRequestTest {
 
     private fun RecordedRequest.authorization(): String? = headers.entries.firstOrNull { it.key.equals("Authorization", ignoreCase = true) }?.value?.single()
 
-    // 없으면: 경로·본문 키가 계약 함수와 한 글자만 달라도(PGRST202) 스토어 스텁 시험은 전부 초록이다. null 키 정책(뺄 것 · 늘 실을 것)도 여기서만 잡힌다.
+    // 없으면: 경로·본문 키가 계약 함수와 한 글자만 달라도(PGRST202) 스토어 스텁 시험은 전부 초록이다. null 키 정책(뺄 것 · 늘 실을 것)도 여기서만 잡힌다
+    // — report_target 은 값 있는 키만(§13-6 J), team_chat_send_photo 의 p_body 는 늘.
     @Test
     fun everyWrapperPostsTheContractPathAndExactBody() = runBlocking<Unit> {
-        assertEquals(45, cases.size, "경우 수")
+        assertEquals(46, cases.size, "경우 수")
         for (case in cases) {
             val router = MockRouter().rpc(case.rpc, StubResponse.Json("""{"status":"ok"}"""))
             val result = case.call(service(router))

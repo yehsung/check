@@ -4,8 +4,8 @@ package com.yehsung.aingcheck.core.net
 import com.yehsung.aingcheck.core.wire.models.ReportTargetRequest
 import com.yehsung.aingcheck.core.wire.models.ReportTargetResponse
 
-// 그룹·사람·대결 신고(`report_target`). 1:1 메시지 신고는 지금 `report_content`(RpcCore.kt) 그대로.
-// 본문은 여섯 키를 늘 싣는다 — 계약 §3-11 과 §13-6 J 의 서명이 달라도 둘 다 맞게([ReportTargetRequest] 머리 주석).
+// 그룹·사람·대결 신고(`report_target`). 1:1 메시지 신고는 지금 `report_content`(RpcExtras.kt) 그대로.
+// 본문: `p_kind` · `p_reason` 은 늘, 기본값 있는 넷(p_target_user · p_ref · p_team_id · p_detail)은 값이 있을 때만 키(§13-6 J · checkcore P6).
 
 /** 신고 RPC 경로. */
 object ReportRPCPaths {
@@ -19,11 +19,11 @@ object ReportRPCPaths {
 suspend fun SupabaseWorkService.reportTarget(
     accessToken: String,
     kind: String,
-    targetUserID: String?,
-    ref: String?,
-    teamID: String?,
+    targetUserID: String? = null,
+    ref: String? = null,
+    teamID: String? = null,
     reason: String,
-    detail: String?,
+    detail: String? = null,
 ): ReportTargetResponse? =
     groupLayerRPC(
         ReportRPCPaths.reportTarget,

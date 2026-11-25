@@ -1,4 +1,4 @@
-// 계약: server-contract.md §3-6 · §1-11(team-chat-photos) · §13-6 I (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-5 · §8
+// 계약: server-contract.md §3-6 · §1-11(team-chat-photos) · §13-6 I · §13-7 (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-5 · §8
 package com.yehsung.aingcheck.core.wire.models
 
 import com.yehsung.aingcheck.core.wire.json.SwiftDecodableSerializer
@@ -117,12 +117,42 @@ data class GroupChatUnreadList(val status: String? = null, val items: List<Group
     }
 }
 
+/** 그룹 하나의 배지 줄. [last] = 내가 볼 수 있는 마지막 글(§13-7 11-26 더함 — 메시지 탭 맨 위 대화방 줄의 미리보기). 없으면 null. */
 @Serializable(with = GroupChatUnreadItem.Serializer::class)
-data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null) {
+data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null, val last: GroupChatLastMessage? = null) {
     object Serializer : SwiftDecodableSerializer<GroupChatUnreadItem>("GroupChatUnreadItem") {
         override fun deserialize(decoder: Decoder): GroupChatUnreadItem {
             val c = SwiftDecoding.keyed(decoder)
-            return GroupChatUnreadItem(teamId = c.string("team_id"), unread = c.lossyLong("unread"))
+            return GroupChatUnreadItem(
+                teamId = c.string("team_id"),
+                unread = c.lossyLong("unread"),
+                last = c.lossy("last", GroupChatLastMessage.serializer()),
+            )
+        }
+    }
+}
+
+/**
+ * `team_chat_unread.items[].last` `{message_id, from_display_name, preview, created_at}`(§13-7). 들어오기 전 글 · 차단한 사람 글 · 가린 글은
+ * 서버가 이미 뺐다. `preview` = 앞 40자(사진만이면 "사진"), 탈퇴한 사람 글은 `from_display_name` = "탈퇴한 사용자" — 클라는 글자를 짓지 않고
+ * 그대로 그린다. `message_id`(bigint)가 없거나 깨지면 `last` 전체를 null 로 본다.
+ */
+@Serializable(with = GroupChatLastMessage.Serializer::class)
+data class GroupChatLastMessage(
+    val messageId: Long,
+    val fromDisplayName: String? = null,
+    val preview: String? = null,
+    val createdAt: String? = null,
+) {
+    object Serializer : SwiftDecodableSerializer<GroupChatLastMessage>("GroupChatLastMessage") {
+        override fun deserialize(decoder: Decoder): GroupChatLastMessage {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupChatLastMessage(
+                messageId = c.requiredBigint("message_id"),
+                fromDisplayName = c.lossyString("from_display_name"),
+                preview = c.lossyString("preview"),
+                createdAt = c.lossyString("created_at"),
+            )
         }
     }
 }
@@ -140,7 +170,9 @@ data class TeamChatSendRequest(
 /**
  * `team_chat_send_photo(p_team_id, p_photo_path, p_width, p_height, p_body default null, p_client_message_id)`.
  * 계약 서명은 기본값 있는 `p_body` 뒤에 기본값 없는 `p_client_message_id` 가 와서 PostgreSQL 이 그대로는 만들 수 없다(report_target Q8 과 같은 꼴).
- * 어느 쪽으로 고쳐져도(p_body 기본값 유지 · 빼기 · 순서 바꾸기) 맞도록 **여섯 키를 늘 싣는다** — 글이 없으면 `"p_body": null`.
+ * report_target 은 §13-6 J 가 고쳐 적었지만 이 함수는 §13 에 답이 없다 — 서버가 어느 쪽으로 고쳐도(p_body 기본값을 두고 순서 바꾸기 ·
+ * 기본값 빼기) 맞도록 **여섯 키를 늘 싣는다**(글이 없으면 `"p_body": null`). 새 함수라 옛 서버의 PGRST202 걱정(checkcore P6 의 까닭)이 없다.
+ * 서명이 고정되어 p_body 기본값이 남으면 그때 '값 있을 때만'으로 바꿔도 된다(시험 GroupLayerRpcRequestTest 가 이 바이트를 잡고 있다).
  */
 @Serializable(with = TeamChatSendPhotoRequest.Serializer::class)
 data class TeamChatSendPhotoRequest(

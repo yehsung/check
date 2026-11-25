@@ -114,6 +114,28 @@ class GroupModelsDecodeTest {
         assertNull(row.invite?.maxUses)
     }
 
+    // 없으면: §13-7(11-26 고정 뒤 더함)의 team_mine 칸 — 내가 낸 대기 요청(requests_out) · 그룹원 초대 허용(invite_by_members) — 이
+    // 버려져, 앱을 다시 켜면 '승인 기다리는 중'·[요청 거두기]가 사라지고 설정 스위치의 지금 값을 모른다. 깨진 요청 줄만 버린다.
+    @Test
+    fun teamMineRequestsOutAndInviteByMembers() {
+        val list = decodeWire(
+            GroupList.serializer(),
+            """{"status":"ok","mode":"group","teams":[{"team_id":"t1","role":"member","invite_by_members":true},{"team_id":"t2","invite_by_members":"yes"}],
+              "requests_out":[{"request_id":"q1","team_id":"t9","name":"기다리는 그룹","created_at":"2026-12-01T00:00:00.5+00:00"},
+                {"request_id":"q2"},{"team_id":"t8"},{"request_id":"q3","team_id":"t7","name":null}]}""",
+        )
+        assertEquals(true, list.groups[0].inviteByMembers)
+        assertNull(list.groups[1].inviteByMembers, "형이 틀린 칸은 그 칸만 null")
+        assertEquals(listOf("q1" to "t9", "q3" to "t7"), list.outgoingRequests.map { it.requestId to it.teamId })
+        assertEquals("기다리는 그룹", list.outgoingRequests[0].name)
+        assertNotNull(ServerInstant.parse(list.outgoingRequests[0].createdAt))
+        assertNull(list.outgoingRequests[1].name)
+        val legacy = decodeWire(GroupList.serializer(), """{"status":"ok","mode":"legacy","teams":[],"requests_out":[]}""")
+        assertEquals(emptyList(), legacy.outgoingRequests)
+        assertEquals(emptyList(), decodeWire(GroupList.serializer(), """{"status":"ok"}""").outgoingRequests, "옛 서버(칸 없음) = 빈 목록")
+        assertNull(decodeWire(GroupList.serializer(), """{"status":"ok","requests_out":{}}""").requestsOut, "배열이 아니면 칸만 null")
+    }
+
     // 없으면: 미리보기가 team_id 를 기대해 실패하거나, 가린 이름(name null + name_hidden)·not_enabled(빈 team)가 깨진다.
     @Test
     fun teamPreviewShapes() {
@@ -148,7 +170,8 @@ class GroupModelsDecodeTest {
         assertNull(decodeWire(PublicGroupPage.serializer(), """{"status":"ok","next":false}""").next)
     }
 
-    // 없으면: 쓰기 응답 하나(만들기 · 들어가기 · 나가기 …)의 칸 이름이 어긋나 성공이 실패로 그려진다.
+    // 없으면: 쓰기 응답 하나(만들기 · 들어가기 · 나가기 …)의 칸 이름이 어긋나 성공이 실패로 그려진다. requested 에도 team_id(§13-7) ·
+    // 혼자 남은 그룹장의 나가기 = {ok, disbanded, purge_at}(§13-7).
     @Test
     fun writeResponses() {
         assertEquals(GroupCreateResponse("ok", "t1", "K7Q2XY"), decodeWire(GroupCreateResponse.serializer(), """{"status":"ok","team_id":"t1","invite_code":"K7Q2XY"}"""))

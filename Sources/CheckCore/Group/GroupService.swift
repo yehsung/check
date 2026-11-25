@@ -65,8 +65,10 @@ extension SupabaseWorkService {
     }
 
     /// `team_preview(p_code)` anon(허용 경로). legacy 는 어떤 코드에도 not_enabled(◇39). 없음 → nil.
-    package func previewGroup(code: String) async throws -> GroupPreviewResponse? {
-        try await optionalRPC("team_preview", body: TeamCodeRequest(pCode: code), accessToken: nil)
+    /// `accessToken` 은 **앱 안(로그인 뒤) 미리보기**에만 싣는다 — 숨김 쪽 Phase B 는 숨김 계정의 앱 안 미리보기만 열리고
+    /// 로그인 전 anon 은 일반 쪽이라 계속 not_enabled 다(◇39). 기본 nil = 지금 바이트(anon).
+    package func previewGroup(code: String, accessToken: String? = nil) async throws -> GroupPreviewResponse? {
+        try await optionalRPC("team_preview", body: TeamCodeRequest(pCode: code), accessToken: accessToken)
     }
 
     /// `team_public_list`. legacy = not_enabled. 없음 → nil(찾기 화면 숨김).

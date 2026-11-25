@@ -253,6 +253,12 @@ data class PublicGroupItem(
     val joinPolicy: String? = null,
     val weeklyGoalHours: Long? = null,
     val createdAt: String? = null,
+    /** 운영자가 가린 이름(`name:null`). 서버 초안 G04 의 칸 — checkcore 모델에는 없다(더하기만 함, 아래 둘도 같음). */
+    val nameHidden: Boolean? = null,
+    /** 내가 이미 든 그룹. */
+    val isMember: Boolean? = null,
+    /** 내가 낸 대기 중 가입 요청이 있다('승인 기다리는 중'). */
+    val requested: Boolean? = null,
 ) {
     val id: String get() = teamId
 
@@ -266,6 +272,9 @@ data class PublicGroupItem(
                 joinPolicy = c.lossyString("join_policy"),
                 weeklyGoalHours = c.lossyLong("weekly_goal_hours"),
                 createdAt = c.lossyString("created_at"),
+                nameHidden = c.lossyBool("name_hidden"),
+                isMember = c.lossyBool("is_member"),
+                requested = c.lossyBool("requested"),
             )
         }
     }
@@ -273,13 +282,21 @@ data class PublicGroupItem(
 
 // ---------------------------------------------------------------- 쓰기 응답
 
-/** `team_create`. status: ok · not_allowed · limit_teams · limit_created · limit_daily · name_invalid · suspended · not_enabled. */
+/**
+ * `team_create`. status: ok · not_allowed · limit_teams · limit_created · limit_daily · name_invalid · suspended · not_enabled.
+ * [link] = 서버 `app__invite_link(code)`(◇38 — 서버 초안 G04 의 칸, checkcore 모델에는 없다 · 더하기만 함). 클라는 주소를 짓지 않고 이 값을 그대로 쓴다.
+ */
 @Serializable(with = GroupCreateResponse.Serializer::class)
-data class GroupCreateResponse(val status: String? = null, val teamId: String? = null, val inviteCode: String? = null) {
+data class GroupCreateResponse(val status: String? = null, val teamId: String? = null, val inviteCode: String? = null, val link: String? = null) {
     object Serializer : SwiftDecodableSerializer<GroupCreateResponse>("GroupCreateResponse") {
         override fun deserialize(decoder: Decoder): GroupCreateResponse {
             val c = SwiftDecoding.keyed(decoder)
-            return GroupCreateResponse(status = c.lossyString("status"), teamId = c.lossyString("team_id"), inviteCode = c.lossyString("invite_code"))
+            return GroupCreateResponse(
+                status = c.lossyString("status"),
+                teamId = c.lossyString("team_id"),
+                inviteCode = c.lossyString("invite_code"),
+                link = c.lossyString("link"),
+            )
         }
     }
 }

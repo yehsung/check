@@ -170,6 +170,31 @@ class GroupModelsDecodeTest {
         assertNull(decodeWire(PublicGroupPage.serializer(), """{"status":"ok","next":false}""").next)
     }
 
+    // 없으면: 서버 초안 G04 가 실제로 주는 칸(공개 줄 name_hidden · is_member · requested, 만들기 link — ◇38)을 버려, 가린 이름이 '이름 없음'으로 ·
+    // 이미 낸 요청이 [가입 요청]으로 · 만든 직후 공유 글이 링크 없이 나간다. 칸이 없거나 깨지면 그 칸만 null(옛 모양 그대로 읽힘).
+    @Test
+    fun serverDraftExtraFieldsDecode() {
+        val page = decodeWire(
+            PublicGroupPage.serializer(),
+            """{"status":"ok","items":[{"team_id":"t1","name":null,"name_hidden":true,"member_count":3,"member_cap":50,"join_policy":"approval",""" +
+                """"weekly_goal_hours":40,"created_at":"2026-12-02T00:00:00+00:00","admin_managed":false,"is_member":false,"requested":true},""" +
+                """{"team_id":"t2","name":"둘","is_member":"yes"}],"next":"1764633600000000:t2"}""",
+        )
+        val (hidden, plain) = assertNotNull(page.items)
+        assertNull(hidden.name)
+        assertEquals(true, hidden.nameHidden)
+        assertEquals(false, hidden.isMember)
+        assertEquals(true, hidden.requested)
+        assertNull(plain.nameHidden)
+        assertNull(plain.isMember, "깨진 칸은 그 칸만 null")
+        assertNull(plain.requested)
+        val link = "https://aing-check.vercel.app/g/K7Q2XY9A"
+        assertEquals(
+            GroupCreateResponse("ok", "t1", "K7Q2XY9A", link),
+            decodeWire(GroupCreateResponse.serializer(), """{"status":"ok","team_id":"t1","invite_code":"K7Q2XY9A","link":"$link","replayed":true}"""),
+        )
+    }
+
     // 없으면: 쓰기 응답 하나(만들기 · 들어가기 · 나가기 …)의 칸 이름이 어긋나 성공이 실패로 그려진다. requested 에도 team_id(§13-7) ·
     // 혼자 남은 그룹장의 나가기 = {ok, disbanded, purge_at}(§13-7).
     @Test

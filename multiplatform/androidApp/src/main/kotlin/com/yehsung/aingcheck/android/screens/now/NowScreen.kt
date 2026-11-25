@@ -12,6 +12,10 @@
 //
 // 집중(판 7 · 대표 답 #d_6A32rmcoJZZd "말 걸 수 있는 줄 전부" — iOS 1.0.17 1776440d NowWorkingSection · NowWorkingGroup · NowWorkingRow 의 짝):
 // 근무 중 줄(우리 팀 · 다른 팀)의 이름 뒤 '집중' 칩. 출처는 NowStore.focusedPeerIDs(= 메시지 스토어 집합 그대로 — 폰 조립이 잇는다) 하나다.
+//
+// 〔판 10 · WP-06〕 B안(layout-B.md): 그룹 화면 문이 열리면 제목 아래 칩 줄(그룹 고르기 — 순위 탭과 함께) · 내 카드 아래 고른 그룹 카드(또는 개인 안내
+// 카드 — NowGroupPicker.kt). group 모드의 내 카드는 `my_work_state`(개인은 목표 없는 카드), 무소속 합류 카드는 legacy 에서만 — group 은 개인도 근무를
+// 연다(짝 게이트: PhoneWorkController.showsWorkControl · clockIn 과 이 화면의 갈래 · 단추 enabled). 문이 닫혀 있으면 판 9 모습 그대로다.
 package com.yehsung.aingcheck.android.screens.now
 
 import androidx.compose.foundation.background
@@ -134,6 +138,8 @@ object NowTags {
     const val WORK_START = "now-work-start"
     const val WORK_STOP = "now-work-stop"
     const val EDIT_GOAL = "now-edit-goal"
+    /** 〔판 10〕 목표 없는 카드의 이번 주 줄. */
+    const val WEEK_NO_GOAL = "now-week-no-goal"
     const val TODO_FIELD = "now-todo-field"
     const val TODO_ADD = "now-todo-add"
     fun todoRow(id: String): String = "now-todo-$id"
@@ -167,24 +173,39 @@ fun NowScreen(
     onOpenUpdate: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenTeamRoster: () -> Unit = {},
+    groupNav: NowGroupNav = NowGroupNav.None,
 ) {
     val colors = AingTheme.colors
     LaunchedEffect(store) { store.tabDidAppear() }
     // 최신 빌드는 실행 때 한 번 오는 Flow 값이라 구독해 둔다 — 그 한 번에 이 줄이 다시 판정된다.
     val latestBuild by store.context.sessionStore.latestBuildFlow.collectAsState()
+    // 〔판 10〕 서버 문(켜는 날 · 되돌리는 날에 바뀐다)과 내 소속(칩 · 카드)을 구독한다 — 바뀌면 이 화면이 다시 판정된다.
+    val gate by store.context.serverGate.stateFlow.collectAsState()
+    val profile by store.context.sessionStore.profileFlow.collectAsState()
+    val groupsOpen = gate.groupsOpen
     val now = rememberNow(store.context.clock, everySeconds = 1)
     Box(modifier.fillMaxSize().background(colors.background).testTag(NowTags.SCREEN), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8)) {
             Column(Modifier.padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, top = 8.dp, bottom = 4.dp)) {
                 Text(NowText.title, style = MaterialTheme.typography.headlineLarge, color = colors.label, modifier = Modifier.semantics { heading() })
-                Text(NowText.expandedSubtitle(NowFormat.longDate(now), store.membership?.teamName), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                // 〔판 10〕 그룹 화면 문이 열리면 그룹 이름은 칩 · 카드가 말한다 — 부제는 날짜만.
+                val subtitleTeam = if (groupsOpen) null else store.membership?.teamName
+                Text(NowText.expandedSubtitle(NowFormat.longDate(now), subtitleTeam), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+            }
+            if (groupsOpen) {
+                NowGroupChips(store, profile?.groups.orEmpty(), profile?.selectedGroupID, gate.chatOpen, groupNav, Modifier.padding(top = 4.dp, bottom = 4.dp))
             }
             if (latestBuild != null && store.showsUpdateNotice) {
                 NowUpdateNoticeRow(onOpenUpdate, store::dismissUpdateNotice, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
             }
             store.notice?.let { InlineNotice(it, NoticeKind.Warning, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
             store.createdTeamCode?.let { code -> CreatedTeamSection(code, onConfirm = store::dismissCreatedTeamCode) }
-            StatusSection(store, work, characterID, now, onEditGoal)
+            StatusSection(store, work, characterID, now, onEditGoal, groupsOpen)
+            if (groupsOpen && profile?.groupsLoaded == true) {
+                val selected = profile?.selectedGroup
+                val cardModifier = Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)
+                if (selected != null) NowGroupCard(store, selected, gate.chatOpen, groupNav, cardModifier) else NowPersonalGuideCard(groupNav, cardModifier)
+            }
             NowTodoSection(store)
             WorkingSection(store, work != null, now, onTalk, onOpenTeamRoster)
         }
@@ -263,12 +284,13 @@ private fun NowUpdateNoticeRow(onOpen: () -> Unit, onDismiss: () -> Unit, modifi
 // ---------------------------------------------------------------- 내 상태
 
 @Composable
-private fun StatusSection(store: NowStore, work: NowWorkActions?, characterID: String?, now: SwiftDate, onEditGoal: () -> Unit) {
+private fun StatusSection(store: NowStore, work: NowWorkActions?, characterID: String?, now: SwiftDate, onEditGoal: () -> Unit, groupsOpen: Boolean = false) {
     val colors = AingTheme.colors
     var confirmingStop by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 8.dp)) {
-        if (store.hasNoTeam) {
+        // 무소속 합류 카드는 legacy(판 9) 몫이다. 〔판 10〕 group 은 hasNoTeam 이 서지 않는다 — 개인도 아래 내 카드 · 근무 단추를 그린다(짝 게이트).
+        if (store.hasNoTeam && !store.isGroupMode) {
             // 무소속: 맨 위 버튼은 꺼진 채 이유를 말한다 — 아래 합류 카드가 그 이유를 푸는 자리다.
             if (work?.showsDisabledWorkControlForNoTeam == true) {
                 Card { WorkControlRow(store, work, onStop = {}) }
@@ -280,9 +302,11 @@ private fun StatusSection(store: NowStore, work: NowWorkActions?, characterID: S
             Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).testTag(NowTags.STATUS_CARD)) {
                 Box(Modifier.padding(16.dp)) {
                     val card = store.myCard(now)
+                    // 〔판 10〕 group 의 목표 머리 '주말 스터디 목표 · 1인당 주 20시간'(B안 ①) — 그룹 화면 문이 열렸고 목표가 있을 때만.
+                    val goalCaption = store.membership?.takeIf { groupsOpen && card?.hasGoal == true }?.let { NowText.groupGoalCaption(it.teamName, it.goalHours) }
                     when {
-                        card != null -> StatusCard(card, characterID, store.myStreakDays, onEditGoal)
-                        store.teamLoadState == NowLoadState.failed ->
+                        card != null -> StatusCard(card, characterID, store.myStreakDays, onEditGoal, canEditGoal = store.canEditGoal, goalCaption = goalCaption)
+                        store.myCardLoadState == NowLoadState.failed ->
                             LoadFailureRow(NowText.statusUnavailableTitle, store.isRefreshing, retry = { store.refresh() })
                         else -> LoadingRow()
                     }
@@ -365,7 +389,14 @@ object NowWorkLines {
 
 /** 상태 카드(시안 `.b-hero`): [초상 · 상태 글자 · 부제 · 목표 연필] / 큰 타이머(옆에 연속 근무 칩) / 이번 주 줄 + 막대. [streakDays] 가 null 이면 칩이 없다(서버가 안 알려 줌). */
 @Composable
-private fun StatusCard(card: NowMyCard, characterID: String?, streakDays: Long?, onEditGoal: () -> Unit) {
+private fun StatusCard(
+    card: NowMyCard,
+    characterID: String?,
+    streakDays: Long?,
+    onEditGoal: () -> Unit,
+    canEditGoal: Boolean = true,
+    goalCaption: String? = null,
+) {
     val colors = AingTheme.colors
     val mood = NowWorkLines.mood(card)
     val art = rememberPortrait(characterID ?: DEFAULT_CHARACTER, mood.expression)
@@ -381,13 +412,16 @@ private fun StatusCard(card: NowMyCard, characterID: String?, streakDays: Long?,
                 Text(card.stateText, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = stateColor)
                 Text(NowWorkLines.subtitle(card), style = MaterialTheme.typography.bodySmall, color = if (card.isStale) colors.pending else colors.label2)
             }
-            Box(
-                Modifier.size(44.dp).clickable(role = Role.Button, onClick = onEditGoal)
-                    .semantics { contentDescription = NowText.goalEdit }.testTag(NowTags.EDIT_GOAL),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(34.dp).background(colors.fill, CircleShape), contentAlignment = Alignment.Center) {
-                    AingIcon(sf("pencil", AppIcon.Edit), null, size = 18.dp, tint = colors.label2)
+            // 목표 연필: legacy 는 소속이 있으면 늘(판 9). 〔판 10〕 group 은 그룹장·부그룹장 ∧ 운영자 관리 아님만 · 개인은 목표가 없어 없다.
+            if (canEditGoal && card.hasGoal) {
+                Box(
+                    Modifier.size(44.dp).clickable(role = Role.Button, onClick = onEditGoal)
+                        .semantics { contentDescription = NowText.goalEdit }.testTag(NowTags.EDIT_GOAL),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(34.dp).background(colors.fill, CircleShape), contentAlignment = Alignment.Center) {
+                        AingIcon(sf("pencil", AppIcon.Edit), null, size = 18.dp, tint = colors.label2)
+                    }
                 }
             }
         }
@@ -401,7 +435,15 @@ private fun StatusCard(card: NowMyCard, characterID: String?, streakDays: Long?,
                     .clearAndSetSemantics { contentDescription = "${NowText.todayLabel} ${NowFormat.spokenDuration(card.todaySeconds)}" },
             )
         }
-        Column(Modifier.padding(top = 10.dp).clearAndSetSemantics { contentDescription = card.weekLine }, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (!card.hasGoal) {
+            // 〔판 10〕 목표 없는 카드(개인 — PR-04): 고리 · % · 막대 없이 이번 주 시간만.
+            Text("${NowText.weekPrefix} ${NowFormat.hoursMinutesText(card.weekSeconds)}", style = MaterialTheme.typography.bodyMedium, color = colors.label2,
+                modifier = Modifier.padding(top = 10.dp).testTag(NowTags.WEEK_NO_GOAL).clearAndSetSemantics { contentDescription = card.weekLine })
+            return@Column
+        }
+        Column(Modifier.padding(top = 10.dp).clearAndSetSemantics { contentDescription = listOfNotNull(goalCaption, card.weekLine).joinToString(", ") },
+            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            goalCaption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("${NowText.weekPrefix} ${NowFormat.hoursMinutesText(card.weekSeconds)} ${NowText.goalSuffix(card.goalHours)}",
                     style = MaterialTheme.typography.bodyMedium, color = colors.label2, modifier = Modifier.weight(1f))
@@ -503,6 +545,9 @@ internal fun WorkingSection(store: NowStore, phoneWorkWired: Boolean, now: Swift
     // [전체 보기]는 "우리 팀" 줄에 있다. 근무 중인 팀원이 없으면 그 줄이 없으므로 절 머리로 옮긴다 — 줄을 하나 더 세우면 첫 화면이 길어지고,
     // 머리의 사람 수는 "다른 팀" 줄(또는 "근무 중인 사람이 없어요")이 이미 말하고 있어 잃는 것이 없다.
     val showRoster: (() -> Unit)? = if (store.showsTeamRosterEntry) onOpenTeamRoster else null
+    // 〔판 10〕 group: 첫 묶음 머리 = 고른 그룹 이름 · 둘째 = '내 다른 그룹'. legacy 는 '우리 팀' · '다른 팀'(판 9).
+    val ourLabel = if (store.isGroupMode) store.membership?.teamName ?: NowText.ourTeam else NowText.ourTeam
+    val otherLabel = if (store.isGroupMode) NowText.otherGroups else NowText.otherTeams
     NowSectionHeader(
         title = NowText.workingTitle(null),
         trailing = if (state == NowLoadState.loaded) NowText.peopleCount(people.size) else null,
@@ -519,12 +564,12 @@ internal fun WorkingSection(store: NowStore, phoneWorkWired: Boolean, now: Swift
                 }
             }
         } else if (teammates.isNotEmpty() && others.isNotEmpty()) {
-            WorkingGroup(NowText.ourTeam, teammates, focused, now, store, onTalk, onShowRoster = showRoster)
-            WorkingGroup(NowText.otherTeams, others, focused, now, store, onTalk)
+            WorkingGroup(ourLabel, teammates, focused, now, store, onTalk, onShowRoster = showRoster)
+            WorkingGroup(otherLabel, others, focused, now, store, onTalk)
         } else {
             // 다른 팀 묶음에는 [전체 보기]를 붙이지 않는다 — 우리 팀 명단으로 가는 입구다.
             WorkingGroup(
-                if (teammates.isEmpty()) NowText.otherTeams else NowText.ourTeam, people, focused, now, store, onTalk,
+                if (teammates.isEmpty()) otherLabel else ourLabel, people, focused, now, store, onTalk,
                 onShowRoster = if (teammates.isEmpty()) null else showRoster,
             )
         }

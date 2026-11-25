@@ -5,6 +5,9 @@
 // 부르는 자리: 페이지가 서면 open()(첫 쪽) · [이전 확성기 더 보기] · [다시 시도] · 당겨서 새로 고침 · 떠 있는 동안 실시간 신호(폰 조립).
 // 줄: 얼굴 · 이름 · '내가 보낸' · 시각 · 받은 사람 수 · 본문(마크다운 기호를 벗긴 글 3줄, 넘치면 [더 보기]/[접기]) · ···(남의 글: 신고 · 차단 —
 // 시트를 **열기만** 한다). 줄에는 메시지 id 가 없어서 신고는 보낸 사람 신고다. 운영자 [내리기]는 폰에 없다(아이폰과 같다 — 맥에서만).
+// 〔판 10 · WP-14〕 group 모드: 맨 위 그룹 칩([내 그룹 전부] · 그룹마다 — 칩마다 줄 · 커서를 따로) · [내 그룹 전부]에서 줄 그룹 꼬리표 · 그 그룹의
+//   그룹장·부그룹장이면 남의 줄에 [내리기](확인 뒤 `team_megaphone_hide`) · 탈퇴한 보낸 사람은 '탈퇴한 사용자'(··· 메뉴 없음). [initialTeamID] 는
+//   그룹 설정 톱니의 '확성기 내리기'가 그 그룹 칩으로 열 때.
 package com.yehsung.aingcheck.ui.screens.messages
 
 import androidx.compose.foundation.background
@@ -22,7 +25,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +37,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +60,9 @@ import com.yehsung.aingcheck.core.stores.messages.MessagesMegaphoneFeedRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.MobileLoadText
 import com.yehsung.aingcheck.core.stores.messages.blockPeer
+import com.yehsung.aingcheck.core.stores.messages.canGroupHideMegaphone
+import com.yehsung.aingcheck.core.stores.messages.megaphoneFeedChips
+import com.yehsung.aingcheck.core.stores.messages.megaphoneGroupTag
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.session.kit.EmptyStateView
@@ -67,10 +77,13 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
 
-/** 지난 확성기 페이지(시트 안). [onBack] — 작성 시트로 돌아간다(머리의 ✕ 자리 · 낱말 '뒤로'). */
+/**
+ * 지난 확성기 페이지(시트 안). [onBack] — 작성 시트로 돌아간다(머리의 ✕ 자리 · 낱말 '뒤로').
+ * 〔판 10〕 [initialTeamID] 가 있으면 그 그룹 칩으로 연다(그룹 설정의 '확성기 내리기').
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MessagesMegaphoneFeedPage(store: MessagesStore, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun MessagesMegaphoneFeedPage(store: MessagesStore, onBack: () -> Unit, modifier: Modifier = Modifier, initialTeamID: String? = null) {
     val colors = AingTheme.colors
     val feed = store.megaphoneFeed
     val items = store.visibleMegaphoneFeed
@@ -79,7 +92,19 @@ fun MessagesMegaphoneFeedPage(store: MessagesStore, onBack: () -> Unit, modifier
     var reportTarget by remember { mutableStateOf<MessagesReportTarget?>(null) }
     var blockTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var hideTarget by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // 〔판 10 · WP-14〕 서버 문(모드 · 정지) · 내 그룹은 StateFlow 다 — 바뀌면 칩 · [내리기]를 다시 그리고, 없어진 그룹의 칩은 [내 그룹 전부]로 돌린다.
+    store.context.serverGate.stateFlow.collectAsState().value
+    store.context.sessionStore.profileFlow.collectAsState().value
+    val chips = store.megaphoneFeedChips
+    val chipIDs = chips?.map { it.teamID }.orEmpty()
+    LaunchedEffect(feed, chipIDs) { if (chips != null) feed.retainTeams(chipIDs.toSet()) }
+    // 그 그룹 칩으로 연다 — 아래 open 보다 **먼저** 돌아야 첫 쪽이 그 칩으로 나간다(효과는 놓인 차례로 돈다).
+    DisposableEffect(feed, initialTeamID) {
+        if (initialTeamID != null && chipIDs.contains(initialTeamID)) feed.selectTeam(initialTeamID)
+        onDispose { }
+    }
     DisposableEffect(feed) {
         feed.open()
         onDispose { feed.close() }
@@ -101,8 +126,16 @@ fun MessagesMegaphoneFeedPage(store: MessagesStore, onBack: () -> Unit, modifier
                     Text(MegaphoneFeedText.windowNote, style = MaterialTheme.typography.bodySmall, color = colors.label2,
                         modifier = Modifier.padding(start = AingDimens.titleMargin - AingDimens.sideMargin, top = 8.dp, bottom = 4.dp))
                 }
+                if (chips != null) {
+                    item("group-chips") { MegaphoneFeedChips(chips, feed.teamID, Modifier.padding(vertical = 6.dp)) { feed.selectTeam(it) } }
+                }
                 store.blockNotice?.let { notice ->
                     item("block-notice") { InlineNotice(notice, if (store.blockNoticeIsError) NoticeKind.Error else NoticeKind.Info) }
+                }
+                feed.notice?.let { notice ->
+                    item("feed-notice") {
+                        InlineNotice(notice.text, if (notice.isError) NoticeKind.Error else NoticeKind.Info, Modifier.testTag(MegaphoneGroupTags.FEED_NOTICE))
+                    }
                 }
                 if (items.isEmpty()) {
                     item("empty") { FeedEmptyState(feed) }
@@ -118,6 +151,9 @@ fun MessagesMegaphoneFeedPage(store: MessagesStore, onBack: () -> Unit, modifier
                             onBlock = target?.let { t -> { blockTarget = t.peerID to t.peerName } },
                             first = index == 0,
                             last = index == items.lastIndex,
+                            groupTag = store.megaphoneGroupTag(item),
+                            onHide = if (store.canGroupHideMegaphone(item)) ({ hideTarget = item.id }) else null,
+                            hiding = feed.hidingID == item.id,
                         )
                     }
                     item("footer") { FeedFooter(feed) }
@@ -131,6 +167,21 @@ fun MessagesMegaphoneFeedPage(store: MessagesStore, onBack: () -> Unit, modifier
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface) {
             MessagesReportSheet(store = store, target = target, onSent = { reportTarget = null }, onClose = { reportTarget = null })
         }
+    }
+    hideTarget?.let { id ->
+        ModalPresenceMark()
+        AlertDialog(
+            onDismissRequest = { hideTarget = null },
+            title = { Text(MegaphoneFeedText.groupHideConfirmTitle) },
+            text = { Text(MegaphoneFeedText.groupHideConfirmBody) },
+            confirmButton = {
+                TextButton(onClick = {
+                    hideTarget = null
+                    feed.groupHide(id)
+                }, modifier = Modifier.testTag(MegaphoneGroupTags.FEED_HIDE_CONFIRM)) { Text(MegaphoneFeedText.groupHideAction, color = colors.danger) }
+            },
+            dismissButton = { TextButton(onClick = { hideTarget = null }) { Text(MegaphoneFeedText.groupHideCancel) } },
+        )
     }
     blockTarget?.let { (peerID, peerName) ->
         ModalPresenceMark()
@@ -189,6 +240,9 @@ private fun FeedRow(
     onBlock: (() -> Unit)?,
     first: Boolean,
     last: Boolean,
+    groupTag: String? = null,
+    onHide: (() -> Unit)? = null,
+    hiding: Boolean = false,
 ) {
     val colors = AingTheme.colors
     val text = remember(item.body) { ChatMarkdown.plainPreview(item.body) }
@@ -225,6 +279,24 @@ private fun FeedRow(
                     Text(if (isExpanded) MegaphoneFeedText.collapse else MegaphoneFeedText.expand,
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.accent,
                         modifier = Modifier.clickable(role = Role.Button, onClick = onToggle))
+                }
+                // 〔판 10 · WP-14〕 그룹 꼬리표([내 그룹 전부]에서만) · 그룹장·부그룹장의 [내리기].
+                if (groupTag != null || onHide != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (groupTag != null) {
+                            Text(groupTag, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label2,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).background(colors.fill, RoundedCornerShape(50))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp).testTag(MegaphoneGroupTags.feedTag(item.id)))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (onHide != null) {
+                            Text(MegaphoneFeedText.groupHideAction, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (hiding) colors.label2 else colors.danger,
+                                modifier = Modifier.clickable(enabled = !hiding, role = Role.Button, onClick = onHide).padding(4.dp)
+                                    .testTag(MegaphoneGroupTags.feedHide(item.id)))
+                        }
+                    }
                 }
             }
         }

@@ -339,6 +339,8 @@ private fun PersonRowCard(person: PokeDirectoryEntry, isFocused: Boolean, index:
 /**
  * 확성기(📢 1.0.7) 작성 시트 — 루비로 **앱을 쓰는 모두에게** 1:1 메시지를 한 줄씩 보낸다. 판정·문구·요청 id·잔량 미러는 코어 MegaphoneStore 에 있고
  * 이 화면은 그리기와 **조합 확정**만 한다.
+ * 〔판 10 · WP-14〕 group 모드: 설명 아래 '보낼 그룹'(둘 이상이면 칩 · 하나면 고정 — 기본은 지금 탭 고른 그룹), 설명 · 안내 · 확인 질문이 그룹 글이다.
+ * 서버 문 · 내 그룹이 바뀌면 범위를 다시 맞춘다(그룹이 바뀌면 정보를 다시 읽는다). 정지 · 개인이면 [보내기]가 꺼지고 정보 줄이 그 까닭이다.
  * 흐름(2단 확인): 글 → [보내기] → "루비 50개로 N명에게 보낼까요?" → [보내기] → 결과 한 줄.
  * 입력칸은 대화 입력줄과 같은 규칙이다 — 상한을 넘어도 자르지 않고(카운터 빨강) 조합 중이면 단추를 켜 둔다(누르면 조합 글을 확정 글로 친다).
  * [rubyBalance] 는 오목·체스·상점과 같은 미러(조립이 넘긴다 — null 이면 칩을 세우지 않는다).
@@ -356,6 +358,11 @@ fun MessagesMegaphoneSheet(store: MessagesStore, rubyBalance: Long?, onClose: ()
     // 칸 ↔ 확성기 초안(대화 입력줄과 같은 한 벌 — 조합 중에는 덮지 않는다 · 보내면 스토어가 비운 글이 칸에 선다).
     BindFieldToStore(field, rememberFieldStoreSync(mega), read = { mega.draft }, write = { mega.setDraft(it) })
     val ruby = rememberRubyArt(17f)
+    // 〔판 10 · WP-14〕 서버 문(모드 · 정지) · 내 그룹(team_mine · 지금 탭 고른 그룹)은 StateFlow 다 — 바뀌면 범위를 다시 맞춘다(처음 한 번은 open 이 맞췄다).
+    val gate = store.context.serverGate.stateFlow.collectAsState().value
+    val profile = store.context.sessionStore.profileFlow.collectAsState().value
+    LaunchedEffect(mega, gate, profile) { mega.syncScope() }
+    val groupMode = mega.groupScope.groupMode
     // 지난 확성기(판 9 · 아이폰 1.0.19): 작성 시트를 여는 순간(다음 자연스러운 진입) 닫혔던 문을 모름으로 되돌린다 — 요청은 없다(코어 rearm).
     // 문을 누르면 같은 시트 안에서 페이지로 넘어간다(작성 초안 · 작성 스토어의 열림은 그대로 — 위 DisposableEffect 가 쥔다).
     var showsFeed by remember { mutableStateOf(false) }
@@ -384,7 +391,7 @@ fun MessagesMegaphoneSheet(store: MessagesStore, rubyBalance: Long?, onClose: ()
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(AingDimens.space3),
         ) {
-            Text(MegaphoneText.explainer, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+            Text(if (groupMode) MegaphoneText.groupExplainer else MegaphoneText.explainer, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
             // 지난 확성기 문(맥 작성기 설명 줄 끝 · 아이폰 작성 시트 설명 아래와 같은 글자). 서버가 모른다고 했을 때만 숨는다.
             if (store.showsMegaphoneFeedEntry) {
                 Text(
@@ -393,8 +400,9 @@ fun MessagesMegaphoneSheet(store: MessagesStore, rubyBalance: Long?, onClose: ()
                     modifier = Modifier.clickable(role = Role.Button) { showsFeed = true }.testTag(MessagesTags.MEGAPHONE_FEED_ENTRY),
                 )
             }
+            MegaphoneGroupPicker(mega)
             AingTextInput(
-                field, MegaphoneText.placeholder,
+                field, if (groupMode) MegaphoneText.groupPlaceholder else MegaphoneText.placeholder,
                 Modifier.fillMaxWidth().heightIn(min = 96.dp)
                     .background(colors.surface, RoundedCornerShape(AingDimens.innerRadius))
                     .hairlineBorder(if (mega.isOverLength) colors.danger else colors.separator, AingDimens.innerRadius, if (mega.isOverLength) 1.dp else AingDimens.hairline)
@@ -427,8 +435,8 @@ fun MessagesMegaphoneSheet(store: MessagesStore, rubyBalance: Long?, onClose: ()
                     { commitThen { mega.requestSend() } },
                     Modifier.testTag(MessagesTags.MEGAPHONE_SEND),
                     fillsWidth = true, isBusy = mega.isSending,
-                    // 조합 중이면 켠다(누르면 확정한 뒤 판정한다 — 대화 입력줄과 같은 규칙).
-                    enabled = field.isComposing || mega.canRequestSend,
+                    // 조합 중이면 켠다(누르면 확정한 뒤 판정한다 — 대화 입력줄과 같은 규칙). 〔판 10〕 정지 · 개인 · 그룹 모름이면 조합 중이어도 끈다.
+                    enabled = mega.scopeBlock == null && (field.isComposing || mega.canRequestSend),
                 )
             }
         }

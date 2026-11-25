@@ -87,6 +87,8 @@ object GroupManageTags {
     const val GOAL_SAVE = "group-goal-save"
     const val ROW_CODE = "group-row-code"
     const val ROW_MANAGE_MEMBERS = "group-row-manage-members"
+    /** 〔WP-14〕 설정 '확성기 내리기'. */
+    const val ROW_MEGAPHONES = "group-row-megaphones"
     const val DISBAND = "group-disband"
 
     // 대화상자

@@ -19,6 +19,7 @@ import com.yehsung.aingcheck.android.screens.settings.PushSettingsPort
 import com.yehsung.aingcheck.android.screens.settings.SessionPushSettingsPort
 import com.yehsung.aingcheck.android.widget.rankingsMood
 import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
+import com.yehsung.aingcheck.core.session.social.SocialSignInStore
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.now.NowMyCard
 import com.yehsung.aingcheck.core.stores.now.NowWorkOrigin
@@ -55,6 +56,11 @@ class AppScreens(
     val primerVisible: StateFlow<Boolean> = MutableStateFlow(false),
     /** 아잉 큐브 그림 받기·디스크(AndroidRummyArtSource). null 이면 번들 그림만(계측 시험 — 망을 타지 않는다). */
     rummyArtSource: GamesRummyArtSource? = null,
+    /**
+     * 〔판 10 WP-16〕 구글·애플 로그인 스토어(앱에 하나 — 셸이 복귀 Intent 를 넘기고 로그인 · 가입 · 계정 삭제 화면이 쓴다). null 이면 소셜 로그인을 잇지
+     * 않은 조립(계측 시험 스텁 — 단추는 꺼진 채).
+     */
+    val social: SocialSignInStore? = null,
 ) {
     /** 아잉 큐브 그림 저장소(앱에 하나 — 받기는 실행에 한 번). */
     val rummyArt: GamesRummyArt = GamesRummyArt(rummyArtSource)

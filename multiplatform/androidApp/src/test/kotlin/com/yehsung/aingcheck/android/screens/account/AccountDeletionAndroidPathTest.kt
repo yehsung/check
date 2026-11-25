@@ -22,6 +22,13 @@ import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.stores.me.DrawableCharacterSource
 import com.yehsung.aingcheck.core.stores.me.MeContext
 import com.yehsung.aingcheck.core.stores.me.MeStore
+import com.yehsung.aingcheck.core.stores.me.MeText
+import com.yehsung.aingcheck.core.stores.me.canDeleteAccount
+import com.yehsung.aingcheck.core.stores.me.loadAccountDeletionMethod
+import com.yehsung.aingcheck.core.session.social.SocialBrowserLauncher
+import com.yehsung.aingcheck.core.session.social.SocialSignInStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import com.yehsung.aingcheck.core.wire.SupabaseSession
 import com.yehsung.aingcheck.testkit.fixtures.RepoFiles
 import com.yehsung.aingcheck.testkit.vault.InMemoryTokenVault
@@ -66,7 +73,7 @@ class AccountDeletionAndroidPathTest {
         override fun remove(key: String) { values.remove(key) }
     }
 
-    private inner class Harness(scope: TestScope, private val rpcStatus: Int = 200) {
+    private inner class Harness(scope: TestScope, private val rpcStatus: Int = 200, private val providers: String = "[\"email\"]") {
         val events = mutableListOf<String>()
         val prefs = Prefs()
         val vault = InMemoryTokenVault()
@@ -83,7 +90,8 @@ class AccountDeletionAndroidPathTest {
                     when {
                         path == "/auth/v1/token" -> {
                             events += "reauth"
-                            if (body.contains("\"$rightPassword\"")) json("""{"access_token":"fresh-access","refresh_token":"fresh-refresh","user":{"id":"$me"}}""")
+                            // 〔판 10 WP-16〕 구글·애플 재로그인(브라우저 PKCE 교환)도 같은 새 토큰을 준다.
+                            if (body.contains("\"$rightPassword\"") || body.contains("\"auth_code\"")) json("""{"access_token":"fresh-access","refresh_token":"fresh-refresh","user":{"id":"$me"}}""")
                             else json("""{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}""", 400)
                         }
                         path.startsWith("/storage/v1/object/avatars/") && request.method.value == "DELETE" -> {
@@ -99,6 +107,11 @@ class AccountDeletionAndroidPathTest {
                             json("{}", 204)
                         }
                         path == "/rest/v1/memberships" -> json("[]")
+                        path == "/rest/v1/rpc/my_account" -> json("""{"status":"ok","user_id":"$me","providers":$providers}""")
+                        path == "/functions/v1/account-delete-apple" -> {
+                            events += "apple:$bearer"
+                            json("""{"status":"ok"}""")
+                        }
                         path == "/rest/v1/rpc/register_device_fcm" -> json("""{"status":"ok","device_id":"d","push_prefs":{"message":true,"gomoku_invite":true,"feedback_reply":true}}""")
                         else -> json("""{"message":"unrouted $path"}""", 418).also { events += "unrouted:$path" }
                     }
@@ -222,6 +235,65 @@ class AccountDeletionAndroidPathTest {
     }
 
     /**
+     * 〔판 10 WP-16〕 구글·애플로만 든 계정: 비밀번호 없이 [영구 삭제] → 그 공급자 브라우저 재로그인(소셜 로그인 스토어) → 같은 새 토큰으로 사진 · RPC →
+     * 로컬 → Android 정리. 애플이면 사진 앞에서 연결을 끊는다. 없으면: 소셜 계정이 비밀번호 칸에 막혀 계정을 못 지운다(Play 계정 삭제 정책).
+     */
+    @Test
+    fun socialOnlyAccountReauthsInTheBrowserThenDeletes() = runTest {
+        for ((providers, expectsApple) in listOf("[\"google\"]" to false, "[\"apple\"]" to true)) {
+            val h = Harness(this, providers = providers)
+            h.signIn()
+            advanceUntilIdle()
+            val opened = mutableListOf<String>()
+            val social = SocialSignInStore(h.session, SocialBrowserLauncher { url -> opened += url; true }, { size -> ByteArray(size) { 7 } })
+            h.store.loadAccountDeletionMethod()
+            assertTrue("$providers: 비밀번호 없이 누를 수 있다", h.store.canDeleteAccount)
+            h.events.clear()
+            val run = async { AccountDeletionFlow(h.store, h.cleanup, social).run() }
+            runCurrent()
+            assertEquals(1, opened.size)
+            assertTrue(opened.single().contains(if (expectsApple) "provider=apple" else "provider=google"))
+            assertTrue("다른 aingcheck 주소가 아니라 복귀로 받는다", social.handleCallback("aingcheck://auth/callback?code=re-1"))
+            assertTrue(run.await())
+            advanceUntilIdle()
+            assertEquals(
+                providers,
+                listOfNotNull(
+                    "reauth",
+                    "apple:fresh-access".takeIf { expectsApple },
+                    "avatar:fresh-access",
+                    "rpc:delete_my_account:fresh-access",
+                    "local:cleared",
+                    "android:notifications",
+                    "android:fcm-token",
+                    "android:widgets",
+                ),
+                h.events,
+            )
+            assertEquals(SessionPhase.SignedOut, h.session.phase)
+        }
+    }
+
+    /** 재로그인 브라우저를 닫으면(복귀 없음) 아무것도 지우지 않고 한 줄. */
+    @Test
+    fun closingTheReauthBrowserDeletesNothing() = runTest {
+        val h = Harness(this, providers = "[\"google\"]")
+        h.signIn()
+        advanceUntilIdle()
+        val social = SocialSignInStore(h.session, SocialBrowserLauncher { true }, { size -> ByteArray(size) })
+        h.store.loadAccountDeletionMethod()
+        h.events.clear()
+        val run = async { AccountDeletionFlow(h.store, h.cleanup, social).run() }
+        runCurrent()
+        social.browserDidReturn()
+        assertFalse(run.await())
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), h.events)
+        assertEquals(MeText.deleteAccountSocialCancelled, h.store.accountDeletionNotice)
+        assertEquals(SessionPhase.SignedIn, h.session.phase)
+    }
+
+    /**
      * 소스 계약: 삭제를 부르는 Android·공용 화면 파일은 AccountDeletionFlow 하나뿐 · 설정 화면은 삭제 화면을 열기만 · 삭제 화면의 키보드 완료 키는
      * 포커스만 내린다(키보드 닫기 습관 한 번에 계정이 지워지면 안 된다).
      */
@@ -233,6 +305,11 @@ class AccountDeletionAndroidPathTest {
             .filter { stripComments(it.readText()).contains(".deleteAccount()") }
             .map { it.relativeTo(mp).invariantSeparatorsPath }
         assertEquals(listOf("androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/account/AccountDeletionFlow.kt"), callers)
+        // 〔판 10 WP-16〕 소셜 갈래도 같은 한 곳에서만 부른다.
+        val socialCallers = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }.toList() }
+            .filter { stripComments(it.readText()).contains(".deleteSocialAccount(") }
+            .map { it.relativeTo(mp).invariantSeparatorsPath }
+        assertEquals(listOf("androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/account/AccountDeletionFlow.kt"), socialCallers)
         val settings = stripComments(File(mp, "ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/screens/settingscommon/SettingsScreen.kt").readText())
         assertFalse("설정 화면이 삭제를 부른다", settings.contains("deleteAccount("))
         assertTrue("설정 화면이 삭제 화면을 열지 않는다", settings.contains("actions::openAccountDeletion"))

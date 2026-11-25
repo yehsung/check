@@ -20,6 +20,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
+import com.yehsung.aingcheck.android.auth.AuthCallbackIntents
 import com.yehsung.aingcheck.android.routing.RouteTargets
 import androidx.lifecycle.lifecycleScope
 import com.yehsung.aingcheck.android.screens.games.hub.GamesKeepScreenOn
@@ -96,7 +97,8 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
         applySystemBars()
         super.onCreate(savedInstanceState)
         logIntent("onCreate", intent, restored = savedInstanceState != null)
-        if (savedInstanceState == null) route(intent)
+        // 로그인 복귀는 복원된 Activity 여도 넘긴다(브라우저에 가 있는 사이 Activity 가 다시 섰을 때 — 스토어가 기다리는 로그인이 없으면 버린다).
+        if (savedInstanceState == null) route(intent) else routeAuthCallback(intent)
         val c = container
         // 조립 셸(K11): 화면 켜짐(대국 · 1:1 판 — W4-b §3)과 알림 권한 창(W2-f §3)을 이 Activity 에 단다. 자리표시 셸(셸 시험)은 null.
         val screens = c.shellScreens
@@ -187,7 +189,28 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
         route(intent)
     }
 
+    /**
+     * 〔판 10 WP-16〕 앱이 앞으로 왔다 — 구글·애플 로그인 복귀 없이 돌아왔으면(브라우저를 닫음) 기다리던 로그인을 버린다(단추 화면 그대로).
+     * 복귀가 왔으면 onNewIntent 가 먼저 불려(Activity 는 새 Intent 전에 늘 멈춘다) 스토어가 이미 교환 중이다 — 그대로 둔다.
+     */
+    override fun onResume() {
+        super.onResume()
+        container.shellScreens?.social?.browserDidReturn()
+    }
+
+    /**
+     * 〔판 10 WP-16〕 구글·애플 로그인 복귀(`aingcheck://auth/callback?code=…` · `?error=…`)는 라우트가 아니다 — 소셜 로그인 스토어로 넘기고(기다리는
+     * 로그인이 없으면 스토어가 버린다) Intent 에서 주소를 지운다. 코드는 로그에 싣지 않는다(아래 라우트 로그 줄보다 먼저 빠진다).
+     */
+    private fun routeAuthCallback(intent: Intent?): Boolean {
+        val url = AuthCallbackIntents.callbackURL(intent) ?: return false
+        container.shellScreens?.social?.handleCallback(url)
+        intent?.let { setIntent(AuthCallbackIntents.consumed(it)) }
+        return true
+    }
+
     private fun route(intent: Intent?) {
+        if (routeAuthCallback(intent)) return
         val incoming = RouteIntents.read(intent) ?: return
         // 증표는 수락을 요청한 Intent 에서만 꺼낸다(처음 쓸 때 만들어 저장한다 — 화면만 여는 딥링크에 디스크 쓰기를 붙이지 않는다).
         // 기록에서 다시 온 Intent 의 수락을 버리는 문은 parse 한 곳이다(시험이 그 한 곳을 잰다 — 겹문으로 가리지 않는다).

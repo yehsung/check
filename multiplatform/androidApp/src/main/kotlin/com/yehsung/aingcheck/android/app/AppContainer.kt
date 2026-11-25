@@ -9,6 +9,8 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.yehsung.aingcheck.android.auth.BrowserAuthLauncher
+import com.yehsung.aingcheck.android.auth.SecureRandomBytes
 import com.yehsung.aingcheck.android.generated.ProdConfig
 import com.yehsung.aingcheck.android.http.HttpEngineFactory
 import com.yehsung.aingcheck.android.nav.AppScreens
@@ -28,6 +30,7 @@ import com.yehsung.aingcheck.core.net.realtime.KtorBroadcastFrameSocket
 import com.yehsung.aingcheck.core.rules.text.RulesWireTextRules
 import com.yehsung.aingcheck.core.session.app.AppInfo
 import com.yehsung.aingcheck.core.session.app.SessionClock
+import com.yehsung.aingcheck.core.session.social.SocialSignInStore
 import com.yehsung.aingcheck.core.stores.messages.NaturalKoNameCollation
 import com.yehsung.aingcheck.core.stores.now.NowTodoStorage
 import com.yehsung.aingcheck.android.screens.games.rummy.AndroidRummyArtSource
@@ -231,8 +234,15 @@ class AppContainer(
             screenArt = ScreenArt(AvatarPhotoLoader { url -> photoLoader.load(url) }),
             primerVisible = pushSystem.isPrimerVisible,
             rummyArtSource = AndroidRummyArtSource({ rummyArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidRummyArtSource.CACHE_DIR)),
+            social = socialSignIn,
         )
     }
+
+    /**
+     * 〔판 10 WP-16〕 구글·애플 로그인(앱에 하나). 로그인 주소는 [service] 의 프로젝트 주소(생성 구성 한 곳)로 만들고, 시스템 브라우저로 연다(WebView ·
+     * Custom Tabs 없음 — A-20). verifier 는 플랫폼 CSPRNG. 복귀(`aingcheck://auth/callback`)는 MainActivity 가 이 스토어로 넘긴다.
+     */
+    val socialSignIn: SocialSignInStore by lazy { SocialSignInStore(phone.session, BrowserAuthLauncher(app), SecureRandomBytes) }
 
     /** 원격 프로필 사진 읽개(앱의 단일 HTTP 엔진 — 구조 시험 R3c: ui 는 HTTP 를 만들지 않는다). 실패는 null → 캐릭터 · 이니셜. */
     private val photoLoader by lazy { AvatarPhotoHttp(HttpEngineFactory.ktorClient()) }

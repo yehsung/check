@@ -2,8 +2,10 @@
 // 루트 단계: 실행 중 → 업데이트 필요 → 로그인 → 탭(E§3). 탭 막대는 지금·메시지·순위·게임·나.
 // edge-to-edge 는 끌 수 없다(API 36, E§1.3) — Scaffold 가 막대·제스처 영역 인셋을 나눠 준다.
 // 라우트(딥링크·알림)는 로그인 전이면 기다렸다가 탭 단계가 되면 연다(iOS "실행 복원 중이면 끝날 때까지 기다린다").
-// 〔판 10 WP-04〕 로그인 뒤 탭 앞에 온보딩 문(OnboardingGate — 별명 정하기[WP-16] → 만 14세 · 약관 한 번 확인 → 탭)을 두고,
+// 〔판 10 WP-04〕 로그인 뒤 탭 앞에 온보딩 문(OnboardingGate — 별명 정하기 → 만 14세 · 약관 한 번 확인 → 탭)을 두고,
 //   정지 중이면 지금 · 나 탭 뿌리 위에 정지 띠를 단다(B안).
+// 〔판 10 WP-16〕 별명 정하기 화면(구글·애플 첫 로그인)을 문에 달고, 앱의 소셜 로그인 스토어를 [LocalSocialSignIn] 으로 내린다
+//   (로그인 · 가입 단추 · 계정 삭제 재로그인이 NavGraph 를 고치지 않고 같은 스토어를 받는다).
 package com.yehsung.aingcheck.android.shell
 
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +14,9 @@ import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.nav.NavRequests
 import com.yehsung.aingcheck.android.routing.RouteTargets
 import com.yehsung.aingcheck.android.screens.session.LaunchEntry
+import com.yehsung.aingcheck.android.screens.session.LocalSocialSignIn
+import com.yehsung.aingcheck.core.stores.me.signOut
+import com.yehsung.aingcheck.ui.screens.session.ProfileCompletionScreen
 import com.yehsung.aingcheck.android.screens.session.UpdateRequiredEntry
 import com.yehsung.aingcheck.android.screens.shop.CakeGiftSheetRoute
 import com.yehsung.aingcheck.android.screens.stage.AingStage
@@ -42,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +57,7 @@ import com.yehsung.aingcheck.ui.components.ModalPresence
 import com.yehsung.aingcheck.feature.phone.app.syncMegaphoneBannerDeferral
 import com.yehsung.aingcheck.feature.phone.messages.MegaphoneBannerPhoneRules
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -176,6 +183,8 @@ private fun AssembledShell(
         LocalAppUserCharacters provides phone.characters.directory,
         // W5-c 살아 있는 미리보기(고르기 머리 · 선물 받은 뒤 그림 — W4-c §5).
         LocalLiveCharacterPreview provides shellLivePreview(),
+        // 〔판 10 WP-16〕 구글·애플 로그인 스토어(앱에 하나).
+        LocalSocialSignIn provides app.social,
     ) {
         when (phase) {
             ShellPhase.LAUNCHING -> LaunchEntry()
@@ -188,7 +197,13 @@ private fun AssembledShell(
                 LaunchedEffect(Unit) { onVisibleRoute(null) }
                 SessionNavHost(rememberNavController(), screens = app.w3a)
             }
-            ShellPhase.SIGNED_IN -> OnboardingGate(app, onVisibleRoute) { SignedInTabs(onVisibleRoute, app) }
+            ShellPhase.SIGNED_IN -> {
+                val signOutScope = rememberCoroutineScope()
+                OnboardingGate(
+                    app, onVisibleRoute,
+                    displayNameStep = { store -> ProfileCompletionScreen(store, onSignOut = { signOutScope.launch { app.phone.me.signOut() } }) },
+                ) { SignedInTabs(onVisibleRoute, app) }
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,7 +119,11 @@ fun SignedOutEntry(session: SessionStore, initialRoute: AuthRoute? = null, modif
     }
 }
 
-/** 로그인(Dest.Login). 아래 화면으로 가는 길 셋은 부르는 쪽이 정한다. */
+/**
+ * 로그인(Dest.Login). 아래 화면으로 가는 길 셋은 부르는 쪽이 정한다.
+ * 〔판 10 WP-16〕 켜는 날부터(서버 문 `social_login`) 머리 아래에 구글·애플 단추([social] — 셸이 내린 소셜 로그인 스토어)를 두고 이메일 칸은 기존 계정
+ * 로그인으로 남긴다. 화면이 사라지면(로그인됨) 소셜 한 줄을 지운다 — 기다리는 브라우저 로그인은 버리지 않는다(Activity 가 다시 서도 복귀를 받게).
+ */
 @Composable
 fun LoginEntry(
     session: SessionStore,
@@ -126,16 +131,18 @@ fun LoginEntry(
     onPasswordReset: (email: String) -> Unit,
     onConfirmExit: (email: String) -> Unit,
     modifier: Modifier = Modifier,
+    social: SocialSignInActions = rememberSocialSignInActions(),
+    socialNotice: String? = rememberSocialSignInNotice(),
 ) {
-    LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier)
+    val store = LocalSocialSignIn.current
+    DisposableEffect(store) { onDispose { store?.clearNotice() } }
+    LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier, social = social, socialNotice = socialNotice)
 }
 
 /**
  * 가입(Dest.SignUp). [confirmEmail] 이 있으면 미확인 계정의 출구 — 코드 단계로 연다. 스토어는 화면이 사는 동안 하나.
- * 〔판 10 WP-04〕 켜는 날부터(서버 문 `social_login`) 화면은 구글·애플 단추 자리만 그린다 — 단추가 할 일은 WP-16 이 [social] 로 넘긴다(그 전엔 꺼진 단추).
- * [onBackToLogin] 은 소셜 가입 화면의 [로그인으로 돌아가기](이메일 계정은 로그인만).
- * **자리표시 — 출시 전 확인(WP-16 · WP-21):** [social] 기본값(꺼진 단추 + '준비하고 있어요')인 채로 내면 켜는 날(social_login=true)부터 이 앱의 새 가입 길이
- * 0 이다 — 서버도 그날부터 이메일 새 가입을 거절한다(§13-5). 소셜 계정은 로그인도 못 한다.
+ * 〔판 10 WP-04 · WP-16〕 켜는 날부터(서버 문 `social_login`) 화면은 구글·애플 단추만 그린다 — 누르면 셸이 내린 소셜 로그인 스토어가 브라우저 로그인을 한다
+ * (§13-5 — 그날부터 서버는 이메일 새 가입을 거절한다). [onBackToLogin] 은 소셜 가입 화면의 [로그인으로 돌아가기](이메일 계정은 로그인만).
  */
 @Composable
 fun SignUpEntry(
@@ -143,10 +150,11 @@ fun SignUpEntry(
     confirmEmail: String?,
     modifier: Modifier = Modifier,
     onBackToLogin: (() -> Unit)? = null,
-    social: SocialSignInActions = SocialSignInActions.None,
+    social: SocialSignInActions = rememberSocialSignInActions(),
+    socialNotice: String? = rememberSocialSignInNotice(),
 ) {
     val store = remember(session, confirmEmail) { SignUpStore(session) }
-    SignUpScreen(store, confirmEmail, modifier, social = social, onBackToLogin = onBackToLogin)
+    SignUpScreen(store, confirmEmail, modifier, social = social, onBackToLogin = onBackToLogin, socialNotice = socialNotice)
 }
 
 /** 비밀번호 재설정(Dest.PasswordReset). [email] 은 로그인 화면에 쳐 둔 값. */

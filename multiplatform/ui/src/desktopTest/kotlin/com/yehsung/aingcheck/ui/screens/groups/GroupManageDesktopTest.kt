@@ -11,6 +11,8 @@ package com.yehsung.aingcheck.ui.screens.groups
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -25,6 +27,8 @@ import com.yehsung.aingcheck.core.stores.groups.GroupMembersStore
 import com.yehsung.aingcheck.core.stores.groups.GroupRequestsStore
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
+import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenArt
@@ -79,7 +83,10 @@ class GroupManageDesktopTest {
         """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"aing","status_message":null,"role":"$role","center":null,""" +
             """"focus_mode":false,"badge":null,"work":{"visible":true,"is_working":false,"working_since":null,"today_seconds":0,"week_seconds":0,"stale":false}}"""
 
-    private class Rig(val h: ScreenHarness, val groups: GroupsStore, var teamMine: String)
+    private class Rig(val h: ScreenHarness, val groups: GroupsStore, var teamMine: String) {
+        /** 〔합친 뒤〕 상세 [대화방 n] 의 대화방 스토어(조립과 같은 짝 — 그룹 스토어 위). 부르지 않으면 호출 0. */
+        val teamChat: TeamChatStore = TeamChatStore(h.context, groups, h.storeScope)
+    }
 
     /** group 서버(app_bootstrap group) + 로그인 + 그룹 스토어. [extra] 는 team_mine 밖 응답(본문만 — 상태 200). */
     private fun TestScope.rig(row: Row, extra: (RecordedRequest) -> String? = { null }): Rig {
@@ -103,7 +110,9 @@ class GroupManageDesktopTest {
         W4cDesktopSnapshots.frame(false, W, heightDp) { CompositionLocalProvider(LocalScreenArt provides kitArt) { content() } }
 
     private val noSettings = GroupSettingsActions({}, {}, {}, {})
-    private val noInfo = GroupInfoActions({}, {}, {}, {}, {}, openChat = {})
+    /** 상세 화면 문 — [대화방 n] 은 조립과 같은 한 줄(WP-12 TeamChatEntryButton). */
+    private fun info(r: Rig, onChat: () -> Unit = {}) =
+        GroupInfoActions({}, {}, {}, {}, {}, chatEntry = { TeamChatEntryButton(r.teamChat, "g-1", onOpen = onChat) })
 
     private fun ScreenHarness.groupCalls(): List<String> = requests.mapNotNull { it.rpcName }.filter { it.startsWith("team_") && it != "team_mine" }
 
@@ -115,8 +124,9 @@ class GroupManageDesktopTest {
     }
 
     private fun TestScope.infoScene(row: Row): @Composable () -> Unit {
-        val store = GroupSettingsStore(rig(row).groups, "g-1")
-        return frame(INFO_H) { GroupInfoScreen(store, noInfo, scrollable = false) }
+        val r = rig(row)
+        val store = GroupSettingsStore(r.groups, "g-1")
+        return frame(INFO_H) { GroupInfoScreen(store, info(r), scrollable = false) }
     }
 
     /** 그룹장: 나에게만 적용 + 이름 · 공개/승인/초대 허용 · 목표 · 코드 · 요청 · 그룹원 관리 · 인원 · 해산. 기준선 = 승인제 켬(스위치 하나). */
@@ -190,12 +200,14 @@ class GroupManageDesktopTest {
                 setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.GOAL, T.DISBAND, T.NAME_FIELD),
             ),
         )
+        val chat = TeamChatTags.entry("g-1")
         for (case in cases) {
-            val store = GroupSettingsStore(rig(case.row).groups, "g-1")
+            val r = rig(case.row)
+            val store = GroupSettingsStore(r.groups, "g-1")
             val seen = mutableSetOf<String>()
-            val all = case.shown + case.hidden + setOf(T.ROW_CHAT, T.GEAR)
+            val all = case.shown + case.hidden + setOf(chat, T.GEAR)
             for (screen in listOf<@Composable () -> Unit>(
-                { GroupInfoScreen(store, noInfo, scrollable = false) },
+                { GroupInfoScreen(store, info(r), scrollable = false) },
                 { GroupSettingsScreen(store, noSettings, scrollable = false) },
             )) {
                 runComposeUiTest {
@@ -206,8 +218,34 @@ class GroupManageDesktopTest {
             }
             for (tag in case.shown) assertTrue(tag in seen, "${case.row}: $tag 가 보여야 한다")
             for (tag in case.hidden) assertTrue(tag !in seen, "${case.row}: $tag 는 숨어야 한다")
-            assertTrue(T.ROW_CHAT in seen, "대화방 줄(team_chat 문 열림) — 〔WP-12 자리〕")
+            assertTrue(chat in seen, "[대화방 n] 단추(team_chat 문 열림 — WP-12 입구)")
             assertTrue(T.GEAR in seen, "톱니는 모든 그룹원에게")
+        }
+    }
+
+    // ================================================================ ② 상세 [대화방 n] — 대화방 스토어의 안 읽은 수(합친 뒤)
+
+    /**
+     * 없으면: 상세의 대화방 입구가 team_mine 의 옛 chat_unread(4)를 그대로 말하거나(방에서 읽은 뒤에도 남는다) · 알림 끈 방을 가르지 못하거나 ·
+     * 눌러도 방이 안 열린다. 대화방 스토어가 `team_chat_unread`(7)를 받으면 단추가 그 수를 말한다.
+     */
+    @Test
+    fun infoChatEntryShowsTheChatStoreUnreadAndOpensTheRoom() = runTest {
+        val r = rig(Row(role = "member")) { req ->
+            if (req.rpcName == "team_chat_unread") """{"status":"ok","items":[{"team_id":"g-1","unread":7,"last":null}]}""" else null
+        }
+        val store = GroupSettingsStore(r.groups, "g-1")
+        var opened = 0
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInfoScreen(store, info(r) { opened += 1 }, scrollable = false) }() }
+            waitForIdle()
+            onNodeWithTag(TeamChatTags.entry("g-1")).assert(hasContentDescription(TeamChatText.rowAccessibility("새벽반", 4, false)))
+            r.teamChat.refreshUnread()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(TeamChatTags.entry("g-1")).assert(hasContentDescription(TeamChatText.rowAccessibility("새벽반", 7, false)))
+            onNodeWithTag(TeamChatTags.entry("g-1")).performClick()
+            assertEquals(1, opened)
         }
     }
 
@@ -456,11 +494,12 @@ class GroupManageDesktopTest {
             onNodeWithTag(GroupManageTags.PREF_SHOW_WORK).assertExists()
         }
         runComposeUiTest {
-            setContent { frame(TALL_H) { GroupInfoScreen(store, noInfo, scrollable = false) }() }
+            setContent { frame(TALL_H) { GroupInfoScreen(store, info(r), scrollable = false) }() }
             waitForIdle()
             onNodeWithTag(GroupManageTags.ROW_INVITE).assertDoesNotExist()
             onNodeWithTag(GroupManageTags.ROW_REQUESTS).assertDoesNotExist()
             onNodeWithTag(GroupManageTags.ROW_MEMBERS).assertExists()
+            onNodeWithTag(TeamChatTags.entry("g-1")).assertExists() // 읽기는 그대로 — 보내기는 방이 끈다(WP-12)
         }
         runComposeUiTest {
             setContent { frame(TALL_H) { GroupInviteSheet(store, GroupInvitePort.None, onClose = {}) }() }

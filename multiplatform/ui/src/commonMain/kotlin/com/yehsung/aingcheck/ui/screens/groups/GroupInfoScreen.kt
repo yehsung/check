@@ -42,7 +42,8 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
 /**
- * 상세 화면이 여는 곳. [openChat] 은 대화방 단추(〔WP-12 자리〕 — 지금은 조립이 `Dest.TeamChat(teamId)` 를 넘긴다. null 이면 줄 없음).
+ * 상세 화면이 여는 곳. [chatEntry] 는 [대화방 n] 단추 자리(WP-12) — 조립이 `TeamChatEntryButton(app.phone.teamChat, teamId) { open(Dest.TeamChat(teamId)) }`
+ * 한 줄을 넣는다(안 읽은 수 · 알림 끈 방 회색은 대화방 스토어가 센다 · 대화방 문이 닫혔거나 내 방이 아니면 단추가 스스로 서지 않는다). null 이면 없음.
  */
 class GroupInfoActions(
     val onBack: () -> Unit,
@@ -50,12 +51,12 @@ class GroupInfoActions(
     val openInvite: () -> Unit,
     val openRequests: () -> Unit,
     val openMembers: () -> Unit,
-    val openChat: (() -> Unit)? = null,
+    val chatEntry: (@Composable () -> Unit)? = null,
 )
 
 /**
  * 〔판 10 · WP-08〕 그룹 상세(정보): 내 근무 보임 한 줄 · 이름 · 역할 배지 · 인원 · 주간 목표 · 공개 · 승인제 · 그룹원 초대 허용 ·
- * [대화방](〔WP-12 자리〕) · [초대하기](초대를 꺼낼 수 있는 사람 · 정지 아님) · [가입 요청 N](그룹장 · 부그룹장) · [그룹원] · [그룹 설정](누구나).
+ * [대화방 n](WP-12 입구 단추) · [초대하기](초대를 꺼낼 수 있는 사람 · 정지 아님) · [가입 요청 N](그룹장 · 부그룹장) · [그룹원] · [그룹 설정](누구나).
  * 운영자 관리 그룹(소마)은 읽기만 — 초대 · 요청 줄 없이 안내 한 줄.
  */
 @Composable
@@ -101,9 +102,9 @@ fun GroupInfoScreen(store: GroupSettingsStore, actions: GroupInfoActions, modifi
             if (summary.adminManaged == true) {
                 InlineNotice(GroupManageText.adminManagedNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.ADMIN_NOTE))
             }
+            // [대화방 n](WP-12 TeamChatEntryButton — 조립의 한 줄). 문이 닫혔으면 아무것도 그리지 않아 줄 간격도 남지 않는다. 정지돼도 읽기는 연다(보내기는 방이 끈다).
+            actions.chatEntry?.invoke()
             val rows = buildList<@Composable (Boolean) -> Unit> {
-                // 〔WP-12 자리〕 대화방 단추 한 줄 — WP-12 가 이 줄을 바꾼다(features.team_chat 문 · 안 읽은 수).
-                if (gate.chatOpen && actions.openChat != null) add { last -> GroupNavRow(GroupManageText.rowChat, GroupManageText.countDetail(summary.chatUnread), GroupManageTags.ROW_CHAT, last, AppIcon.ChatBubble, actions.openChat) }
                 if (permissions.canShareInvite && gate.groupEntriesOpen) {
                     add { last -> GroupNavRow(GroupManageText.rowInvite, null, GroupManageTags.ROW_INVITE, last, AppIcon.PersonAdd, actions.openInvite) }
                 }

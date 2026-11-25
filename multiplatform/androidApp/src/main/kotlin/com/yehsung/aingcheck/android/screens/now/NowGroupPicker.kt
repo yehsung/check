@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,28 +38,34 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.stores.groups.GroupListText
+import com.yehsung.aingcheck.core.stores.groups.GroupPermissions
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.stores.now.NowText
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.core.wire.models.GroupRole
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import com.yehsung.aingcheck.core.wire.models.GroupVisibility
 import com.yehsung.aingcheck.core.wire.models.WorkStatus
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.groups.TeamChatEntryButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonSize
+import com.yehsung.aingcheck.ui.screens.session.kit.InlineNotice
 import com.yehsung.aingcheck.ui.screens.session.kit.LoadingRow
+import com.yehsung.aingcheck.ui.screens.session.kit.NoticeKind
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
 /**
  * 지금 탭이 그룹 화면을 여는 문(조립 — NowEntries 가 등록된 목적지로 잇는다). 기본값은 아무것도 안 한다(시험 · 문이 닫힌 조립).
- * [openChat] = 그 그룹 대화방(메시지 탭 그래프의 TeamChat) · [shareInvite] = 초대 글을 시스템 공유 시트로(서버 `invite.link` 그대로 — ◇38) ·
+ * [openChat] = 그 그룹 대화방(메시지 탭 그래프의 TeamChat) · [openInvite] = 초대 시트(WP-08 `groupInviteDestination(teamId)` — 코드 [복사] · 만료 ·
+ * 횟수 · [코드 바꾸기] · 승인 받고 들이기 · 가입 요청 · [초대 링크 보내기](시스템 공유 시트 — 서버 `invite.link` 그대로, ◇38)를 역할별로) ·
  * [openRankings] = 순위 탭(칩 고르기는 함께 움직인다).
- * 〔검토〕 [초대]는 새 목적지 없이 공유 시트로 연다 — 가입 요청 목록(GroupRequests)은 그룹장·부그룹장 몫이라 코드를 꺼낼 수 있는 그룹원에게는 맞지 않다.
- * 코드 바꾸기 · 만료 · 승인 목록을 함께 둔 '초대 시트'(B안)는 WP-08 몫이다.
  */
 class NowGroupNav(
     val openGroups: () -> Unit = {},
@@ -67,7 +74,7 @@ class NowGroupNav(
     val openFind: () -> Unit = {},
     val openJoin: () -> Unit = {},
     val openChat: (teamId: String) -> Unit = {},
-    val shareInvite: (text: String) -> Unit = {},
+    val openInvite: (teamId: String) -> Unit = {},
     val openRankings: () -> Unit = {},
     val openSettings: (teamId: String) -> Unit = {},
 ) {
@@ -83,7 +90,6 @@ object NowGroupTags {
     const val ADD_CHIP = "now-group-chip-add"
     fun chip(teamId: String): String = "now-group-chip-$teamId"
     const val GROUP_CARD = "now-group-card"
-    const val GROUP_CHAT = "now-group-chat"
     const val GROUP_INVITE = "now-group-invite"
     const val GROUP_RANKING = "now-group-ranking"
     const val GROUP_SETTINGS = "now-group-settings"
@@ -91,6 +97,11 @@ object NowGroupTags {
     const val PERSONAL_CREATE = "now-personal-create"
     const val PERSONAL_FIND = "now-personal-find"
     const val PERSONAL_CODE = "now-personal-code"
+    /** 〔판 10〕 정지 — 개인 카드의 만들기 · 찾기 · 코드 대신 서는 한 줄. */
+    const val PERSONAL_SUSPENDED = "now-personal-suspended"
+    /** 〔판 10〕 그룹 한 줄 알림(GroupsStore.notice — 나가게 됐어요 · 나왔어요 · 해산했어요) · 닫기. */
+    const val NOTICE = "now-group-notice"
+    const val NOTICE_DISMISS = "now-group-notice-dismiss"
 }
 
 /** 칩 · 카드 판정(순수 — 시험이 잰다). */
@@ -116,17 +127,24 @@ object NowGroupRules {
     }
 
     /**
-     * [초대]로 보낼 링크 — 운영자 관리 그룹은 없음(B안), 그 밖에는 서버가 코드를 꺼낼 수 있는 사람에게만 싣는 `invite.link`(그룹장 · 부그룹장 ·
-     * `invite_by_members` 면 그룹원 — 판정은 서버 한 곳). 클라는 주소를 짓지 않는다(◇38).
+     * [초대](→ 초대 시트)를 세울까 — 초대 시트 · 그룹 상세 [초대하기]와 같은 판정(WP-08 역할표 `GroupPermissions.canShareInvite` ∧ 그룹 입구 문):
+     * 서버가 이 사람에게 `invite` 를 실어 줬고(그룹장 · 부그룹장, `invite_by_members` 면 그룹원 — 판정은 서버 한 곳) · 운영자 관리 그룹이 아니고(B안) ·
+     * 정지가 아닐 때([entriesOpen] = `ServerGate.groupEntriesOpen` — WP-04). 링크 · 코드는 시트가 서버 값 그대로 보인다(◇38).
      */
-    fun inviteLink(group: GroupSummary): String? =
-        if (group.adminManaged == true) null else group.invite?.link?.takeIf { it.isNotEmpty() }
+    fun showsInvite(group: GroupSummary, entriesOpen: Boolean, suspended: Boolean): Boolean =
+        entriesOpen && GroupPermissions.of(group, suspended).canShareInvite
 
-    fun showsInvite(group: GroupSummary): Boolean = inviteLink(group) != null
+    /** [+ 그룹] 칩 — 그룹 입구(내 그룹 · 더하기)는 정지면 숨긴다(WP-04 `groupEntriesOpen` — 칩으로 그룹 고르기 · 현황 읽기는 그대로). */
+    fun showsAddChip(entriesOpen: Boolean): Boolean = entriesOpen
 
-    /** [초대] 공유 글(링크가 없으면 null). */
-    fun inviteShareText(group: GroupSummary): String? = inviteLink(group)?.let { link ->
-        NowText.groupInviteShare(group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup, link, group.invite?.code)
+    /**
+     * 칩의 안 읽은 수 — 대화방 스토어가 있으면 그 방 줄의 수(`team_chat_unread` 가 더 새면 그것, 아니면 `team_mine.chat_unread` · 열린 방 0 —
+     * 카드 [대화방 n](TeamChatEntryButton)과 같은 수), 방 줄이 없으면(스토어 없음 · 서버가 대화방을 못 줌) [unread]. 대화방 문이 닫혀 있으면 0.
+     * 방 줄(`rooms`)로 읽는다 — 그 길이 `team_chat_unread` 값을 늘 읽어 화면이 새 수에 다시 그려진다.
+     */
+    fun unread(group: GroupSummary, chatOpen: Boolean, teamChat: TeamChatStore?): Long {
+        if (!chatOpen) return 0L
+        return teamChat?.rooms?.firstOrNull { it.teamID == group.teamId }?.unread ?: unread(group, chatOpen)
     }
 
     fun visibilityText(group: GroupSummary): String? = when (group.visibility) {
@@ -137,8 +155,9 @@ object NowGroupRules {
 }
 
 /**
- * 제목 아래 칩 줄: [개인]? [그룹A n] [그룹B n] [+ 그룹]. 가로로 넘치면 밀어서 본다. [groups] · [selectedID] · [chatOpen] 은 화면이 구독한 값을 받는다
- * (세션 프로필 · 서버 문은 Flow 라 이 함수가 스토어에서 직접 읽으면 고르기가 바뀌어도 다시 그려지지 않는다).
+ * 제목 아래 칩 줄: [개인]? [그룹A n] [그룹B n] [+ 그룹]. 가로로 넘치면 밀어서 본다. [groups] · [selectedID] · [chatOpen] · [entriesOpen] 은 화면이 구독한
+ * 값을 받는다(세션 프로필 · 서버 문은 Flow 라 이 함수가 스토어에서 직접 읽으면 고르기가 바뀌어도 다시 그려지지 않는다). 〔판 10〕 정지면
+ * [+ 그룹] 칩이 없다([entriesOpen] = `groupEntriesOpen`) · 안 읽은 수는 [teamChat] 이 있으면 카드 [대화방 n]과 같은 값.
  */
 @Composable
 internal fun NowGroupChips(
@@ -148,6 +167,8 @@ internal fun NowGroupChips(
     chatOpen: Boolean,
     nav: NowGroupNav,
     modifier: Modifier = Modifier,
+    entriesOpen: Boolean = true,
+    teamChat: TeamChatStore? = null,
 ) {
     val selected = selectedID
     Row(
@@ -161,15 +182,17 @@ internal fun NowGroupChips(
         if (NowGroupRules.showsGroupChips(groups)) {
             for (group in groups) {
                 val name = group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup
-                val unread = NowGroupRules.unread(group, chatOpen)
+                val unread = NowGroupRules.unread(group, chatOpen, teamChat)
                 NowChip(
                     name, spoken = NowText.groupChipSpoken(name, unread), selected = group.teamId == selected, count = unread,
                     tap = { store.selectGroup(group.teamId) }, tag = NowGroupTags.chip(group.teamId),
                 )
             }
         }
-        NowChip(NowText.addGroupChip, spoken = NowText.addGroupChipLabel, selected = false, count = 0, tap = nav.openGroups,
-            tag = NowGroupTags.ADD_CHIP, leading = AppIcon.Add)
+        if (NowGroupRules.showsAddChip(entriesOpen)) {
+            NowChip(NowText.addGroupChip, spoken = NowText.addGroupChipLabel, selected = false, count = 0, tap = nav.openGroups,
+                tag = NowGroupTags.ADD_CHIP, leading = AppIcon.Add)
+        }
     }
 }
 
@@ -197,9 +220,19 @@ private fun NowChip(text: String, spoken: String, selected: Boolean, count: Long
 /**
  * 고른 그룹 카드(B안 ①): 이름 · 역할 배지 · 인원 · 공개 · 그룹 평균 / 'N명 근무 중' 이름들 / [대화방 n][초대][순위] · 톱니(나에게만 적용 — 그룹원 모두에게).
  * 카드를 누르면 그룹 화면. 현황을 아직 못 받았으면 근무 줄만 도는 표시.
+ * 〔판 10 · 합친 뒤〕 [대화방 n] = WP-12 `TeamChatEntryButton`(안 읽은 수 · 알림 끈 방 회색 — 대화방 문이 닫혔거나 [teamChat] 이 없으면 없음. 정지돼도 읽기는
+ * 열린다 — 보내기는 방이 끈다) · [초대] = 초대 시트([NowGroupRules.showsInvite] — [entriesOpen] · [suspended] 는 화면이 구독한 서버 문).
  */
 @Composable
-internal fun NowGroupCard(store: NowStore, group: GroupSummary, chatOpen: Boolean, nav: NowGroupNav, modifier: Modifier = Modifier) {
+internal fun NowGroupCard(
+    store: NowStore,
+    group: GroupSummary,
+    nav: NowGroupNav,
+    modifier: Modifier = Modifier,
+    teamChat: TeamChatStore? = null,
+    entriesOpen: Boolean = true,
+    suspended: Boolean = false,
+) {
     val colors = AingTheme.colors
     val name = group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup
     val me = store.context.sessionStore.userID
@@ -250,12 +283,10 @@ internal fun NowGroupCard(store: NowStore, group: GroupSummary, chatOpen: Boolea
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (chatOpen) {
-                AingButton(NowText.groupChatButton(NowGroupRules.unread(group, chatOpen)), { nav.openChat(group.teamId) },
-                    Modifier.testTag(NowGroupTags.GROUP_CHAT), kind = AingButtonKind.Tinted, size = AingButtonSize.Sm)
-            }
-            NowGroupRules.inviteShareText(group)?.let { text ->
-                AingButton(NowText.groupInviteButton, { nav.shareInvite(text) }, Modifier.testTag(NowGroupTags.GROUP_INVITE),
+            // 시험 표식은 단추 몫(TeamChatTags.entry(teamId)) — 감싸는 칸을 두면 문이 닫혀도 빈 칸이 간격을 먹는다.
+            if (teamChat != null) TeamChatEntryButton(teamChat, group.teamId) { nav.openChat(group.teamId) }
+            if (NowGroupRules.showsInvite(group, entriesOpen, suspended)) {
+                AingButton(NowText.groupInviteButton, { nav.openInvite(group.teamId) }, Modifier.testTag(NowGroupTags.GROUP_INVITE),
                     kind = AingButtonKind.Gray, size = AingButtonSize.Sm)
             }
             AingButton(NowText.groupRankingButton, nav.openRankings, Modifier.testTag(NowGroupTags.GROUP_RANKING),
@@ -264,9 +295,12 @@ internal fun NowGroupCard(store: NowStore, group: GroupSummary, chatOpen: Boolea
     }
 }
 
-/** 개인(그룹 0) 안내 카드 — 그룹 카드 자리. [만들기][찾기][코드] 는 그룹 목록 WP 의 목적지로 연다. */
+/**
+ * 개인(그룹 0) 안내 카드 — 그룹 카드 자리. [만들기][찾기][코드] 는 그룹 목록 WP 의 목적지로 연다. 〔판 10〕 정지면([entriesOpen] 거짓 —
+ * `groupEntriesOpen`) 세 단추 대신 '이용이 정지돼…' 한 줄(그룹 목록 화면과 같은 글).
+ */
 @Composable
-internal fun NowPersonalGuideCard(nav: NowGroupNav, modifier: Modifier = Modifier) {
+internal fun NowPersonalGuideCard(nav: NowGroupNav, modifier: Modifier = Modifier, entriesOpen: Boolean = true) {
     val colors = AingTheme.colors
     Column(
         modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).padding(16.dp).testTag(NowGroupTags.PERSONAL_CARD),
@@ -277,10 +311,44 @@ internal fun NowPersonalGuideCard(nav: NowGroupNav, modifier: Modifier = Modifie
             Text(NowText.personalGuideTitle, style = MaterialTheme.typography.titleSmall, color = colors.label, modifier = Modifier.weight(1f))
         }
         Text(NowText.personalGuideBody, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AingButton(NowText.personalGuideCreate, nav.openCreate, Modifier.testTag(NowGroupTags.PERSONAL_CREATE), kind = AingButtonKind.Tinted, size = AingButtonSize.Sm)
-            AingButton(NowText.personalGuideFind, nav.openFind, Modifier.testTag(NowGroupTags.PERSONAL_FIND), kind = AingButtonKind.Gray, size = AingButtonSize.Sm)
-            AingButton(NowText.personalGuideCode, nav.openJoin, Modifier.testTag(NowGroupTags.PERSONAL_CODE), kind = AingButtonKind.Gray, size = AingButtonSize.Sm)
+        if (entriesOpen) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AingButton(NowText.personalGuideCreate, nav.openCreate, Modifier.testTag(NowGroupTags.PERSONAL_CREATE), kind = AingButtonKind.Tinted, size = AingButtonSize.Sm)
+                AingButton(NowText.personalGuideFind, nav.openFind, Modifier.testTag(NowGroupTags.PERSONAL_FIND), kind = AingButtonKind.Gray, size = AingButtonSize.Sm)
+                AingButton(NowText.personalGuideCode, nav.openJoin, Modifier.testTag(NowGroupTags.PERSONAL_CODE), kind = AingButtonKind.Gray, size = AingButtonSize.Sm)
+            }
+        } else {
+            InlineNotice(GroupListText.suspendedEntries, NoticeKind.Warning, Modifier.testTag(NowGroupTags.PERSONAL_SUSPENDED))
+        }
+    }
+}
+
+/**
+ * 〔판 10 · 합친 뒤〕 그룹 한 줄 알림(`GroupsStore.notice` — WP-03 고른 그룹이 사라짐 · WP-08 나가게 됐어요 · 나왔어요 · 해산했어요). 칩 아래 카드 한 줄
+ * (새 버전 안내 줄과 같은 꼴 — 글 · 닫기 X 44dp). X 를 누르면 걷고, 보인 뒤 지금 탭을 떠나도 걷는다(한 번 알리는 줄 — 돌아와 다시 서지 않게).
+ * 그 사이 새 줄이 섰으면 그 줄은 남긴다.
+ */
+@Composable
+internal fun NowGroupNoticeRow(groups: GroupsStore, modifier: Modifier = Modifier) {
+    val text = groups.notice ?: return
+    DisposableEffect(groups, text) {
+        onDispose { if (groups.notice == text) groups.dismissNotice() }
+    }
+    val colors = AingTheme.colors
+    Row(
+        modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).testTag(NowGroupTags.NOTICE)
+            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AingIcon(sf("info.circle", AppIcon.Info), null, size = 18.dp, tint = colors.accent)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.label, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        Box(
+            Modifier.size(44.dp).clickable(role = Role.Button, onClick = groups::dismissNotice)
+                .semantics { contentDescription = NowText.groupNoticeDismiss }.testTag(NowGroupTags.NOTICE_DISMISS),
+            contentAlignment = Alignment.Center,
+        ) {
+            AingIcon(sf("xmark", AppIcon.Close), null, size = 16.dp, tint = colors.label2)
         }
     }
 }

@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.achievements.HeaderStreakCopy
 import com.yehsung.aingcheck.core.session.signup.SignUpText
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.messages.MobileRelativeTime
 import com.yehsung.aingcheck.core.stores.messages.PresenceStatus
 import com.yehsung.aingcheck.core.stores.now.NowFormat
@@ -78,6 +79,7 @@ import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.stores.now.NowText
 import com.yehsung.aingcheck.core.stores.now.NowWorkOrigin
 import com.yehsung.aingcheck.core.stores.now.NowWorkingPerson
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.CharacterPortrait
@@ -162,6 +164,8 @@ object NowTags {
  * 지금 탭 화면. [work] 는 폰 근무 문(없으면 버튼 줄 없음). [characterID] 는 내 착용 캐릭터(나 탭이 아는 값 — 모르면 아잉).
  * [onTalk] 는 다른 팀 사람에게 말 걸기(메시지 탭 대화 열기 — 조립이 AingRoute.Message 로 연다). [onEditGoal] 은 주간 목표 시트를 연다.
  * [onOpenUpdate] 는 새 버전 안내의 [업데이트] — Play 상세(조립이 AppLinks 의 주소로 연다).
+ * 〔판 10 · 합친 뒤〕 [groups] = 그룹 한 줄 알림(`GroupsStore.notice` — 칩 아래) · [teamChat] = 카드 [대화방 n](WP-12 입구 단추)과 칩 안 읽은 수.
+ * 둘 다 앱 조립(AppScreens)이 넘긴다 — 없으면 그 줄 · 단추가 없다.
  */
 @Composable
 fun NowScreen(
@@ -174,6 +178,8 @@ fun NowScreen(
     modifier: Modifier = Modifier,
     onOpenTeamRoster: () -> Unit = {},
     groupNav: NowGroupNav = NowGroupNav.None,
+    groups: GroupsStore? = null,
+    teamChat: TeamChatStore? = null,
 ) {
     val colors = AingTheme.colors
     LaunchedEffect(store) { store.tabDidAppear() }
@@ -193,7 +199,12 @@ fun NowScreen(
                 Text(NowText.expandedSubtitle(NowFormat.longDate(now), subtitleTeam), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
             }
             if (groupsOpen) {
-                NowGroupChips(store, profile?.groups.orEmpty(), profile?.selectedGroupID, gate.chatOpen, groupNav, Modifier.padding(top = 4.dp, bottom = 4.dp))
+                NowGroupChips(
+                    store, profile?.groups.orEmpty(), profile?.selectedGroupID, gate.chatOpen, groupNav, Modifier.padding(top = 4.dp, bottom = 4.dp),
+                    entriesOpen = gate.groupEntriesOpen, teamChat = teamChat,
+                )
+                // 〔판 10〕 그룹 한 줄 알림(나가게 됐어요 · 나왔어요 · 해산했어요 — WP-03 · WP-08 이 GroupsStore.postNotice 로 남긴다). 칩 아래(B안 공지 자리).
+                groups?.let { NowGroupNoticeRow(it, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
             }
             if (latestBuild != null && store.showsUpdateNotice) {
                 NowUpdateNoticeRow(onOpenUpdate, store::dismissUpdateNotice, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
@@ -204,7 +215,12 @@ fun NowScreen(
             if (groupsOpen && profile?.groupsLoaded == true) {
                 val selected = profile?.selectedGroup
                 val cardModifier = Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)
-                if (selected != null) NowGroupCard(store, selected, gate.chatOpen, groupNav, cardModifier) else NowPersonalGuideCard(groupNav, cardModifier)
+                // 〔판 10〕 정지(WP-04)면 [초대] · 개인 카드 단추를 숨긴다 — 그룹 현황 · 대화방 읽기는 그대로(보내기는 방이 끈다).
+                if (selected != null) {
+                    NowGroupCard(store, selected, groupNav, cardModifier, teamChat = teamChat, entriesOpen = gate.groupEntriesOpen, suspended = gate.isSuspended)
+                } else {
+                    NowPersonalGuideCard(groupNav, cardModifier, entriesOpen = gate.groupEntriesOpen)
+                }
             }
             NowTodoSection(store)
             WorkingSection(store, work != null, now, onTalk, onOpenTeamRoster)

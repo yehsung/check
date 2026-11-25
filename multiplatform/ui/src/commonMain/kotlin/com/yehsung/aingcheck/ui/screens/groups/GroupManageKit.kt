@@ -63,9 +63,7 @@ object GroupManageTags {
     const val SHOW_WORK_LINE_BUTTON = "group-show-work-line-button"
     const val NOTICE = "group-notice"
 
-    // 상세 줄
-    /** 〔WP-12 자리〕 대화방 줄. */
-    const val ROW_CHAT = "group-row-chat"
+    // 상세 줄(대화방은 WP-12 입구 단추 — TeamChatTags.entry(teamId))
     const val ROW_INVITE = "group-row-invite"
     const val ROW_REQUESTS = "group-row-requests"
     const val ROW_MEMBERS = "group-row-members"

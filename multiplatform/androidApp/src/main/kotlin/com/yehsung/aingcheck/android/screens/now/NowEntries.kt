@@ -15,10 +15,13 @@ import androidx.compose.ui.platform.LocalContext
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.RankingsBoard
+import com.yehsung.aingcheck.android.screens.groups.groupInviteDestination
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.session.app.AppLinks
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.stores.now.NowText
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.ui.screens.session.kit.SheetHeader
 import com.yehsung.aingcheck.ui.theme.AingDimens
 
@@ -26,9 +29,10 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
  * 지금 탭 뿌리(Dest.NowHome). [openRoute] 는 다른 탭 화면을 연다(말 걸기 → 메시지 탭 대화 — 셸의 ShellNavigator.open).
  * [work] 는 폰 근무 문(W2-f NowStorePhoneWork — 없으면 버튼 줄 없음). [characterID] 는 나 탭이 아는 착용 캐릭터.
  *
- * 〔판 10 · WP-06〕 그룹 입구(B안): 칩 [+ 그룹] → 내 그룹 목록 · 카드 → 그룹 화면 · 톱니 → 그룹 설정 · [초대] → 초대 링크 공유 시트 · [대화방] → 그 그룹 대화방
- * (탭 막대를 숨기는 방이라 뒤로가 지금 탭으로 온다) · [순위] → 순위 탭(칩 고르기가 함께 움직인다) · 개인 안내 카드 → 만들기 · 찾기 · 코드. 목적지는 WP-03 이
- * 등록했고 몸통은 각 WP 몫이다. 목표 시트 · 명단은 group 모드에서 고른 그룹 id 를 싣는다(legacy = null — 판 9 지금 팀).
+ * 〔판 10 · WP-06〕 그룹 입구(B안): 칩 [+ 그룹] → 내 그룹 목록 · 카드 → 그룹 화면 · 톱니 → 그룹 설정 · [초대] → 초대 시트(WP-08 — 공유 시트는 그 안의
+ * [초대 링크 보내기]) · [대화방] → 그 그룹 대화방(탭 막대를 숨기는 방이라 뒤로가 지금 탭으로 온다) · [순위] → 순위 탭(칩 고르기가 함께 움직인다) ·
+ * 개인 안내 카드 → 만들기 · 찾기 · 코드. 목적지는 WP-03 이 등록했고 몸통은 각 WP 몫이다. 목표 시트 · 명단은 group 모드에서 고른 그룹 id 를 싣는다
+ * (legacy = null — 판 9 지금 팀). [groups] · [teamChat] 은 앱 조립의 그룹 · 대화방 스토어(한 줄 알림 · [대화방 n] — 없으면 그 줄 · 단추 없음).
  */
 @Composable
 fun NowHomeEntry(
@@ -38,6 +42,8 @@ fun NowHomeEntry(
     open: (Any) -> Unit,
     openRoute: (AingRoute) -> Unit,
     modifier: Modifier = Modifier,
+    groups: GroupsStore? = null,
+    teamChat: TeamChatStore? = null,
 ) {
     val context = LocalContext.current
     NowScreen(
@@ -54,18 +60,13 @@ fun NowHomeEntry(
             openFind = { open(Dest.GroupFind) },
             openJoin = { open(Dest.GroupJoin()) },
             openChat = { teamId -> open(Dest.TeamChat(teamId)) },
-            // [초대] = 서버 초대 링크를 시스템 공유 시트로(설정 '팀 코드 공유'와 같은 꼴). 코드 바꾸기 · 승인 목록을 둔 초대 시트는 WP-08 몫.
-            shareInvite = { text ->
-                try {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: ActivityNotFoundException) {
-                    // 공유할 앱이 없다 — 단추는 그대로 남는다.
-                }
-            },
+            // [초대] = WP-08 초대 시트(그룹 상세 [초대하기] · 설정 [초대 코드 · 링크]와 같은 한 벌 — 코드 · 링크 공유 · 바꾸기 · 승인 · 요청을 역할별로).
+            openInvite = { teamId -> open(groupInviteDestination(teamId)) },
             openRankings = { openRoute(AingRoute.Rankings(RankingsBoard.LEAGUE)) },
             openSettings = { teamId -> open(Dest.GroupSettings(teamId)) },
         ),
+        groups = groups,
+        teamChat = teamChat,
         // 업데이트 필요 화면과 같은 목적지(AppLinks — https 라 스토어 앱이 없어도 브라우저가 연다).
         onOpenUpdate = {
             AppLinks.updateDestination(ClientPlatform.ANDROID)?.let { url ->

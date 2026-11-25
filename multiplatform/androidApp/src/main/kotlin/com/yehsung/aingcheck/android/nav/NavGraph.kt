@@ -224,7 +224,10 @@ private fun NavGraphBuilder.nowGraph(
     groups: GroupNavDeps,
 ) =
     navigation<Dest.NowGraph>(startDestination = Dest.NowHome) {
-        shellScreen<Dest.NowHome> { NowHomeEntry(screens.now, screens.nowWork, screens.characterID(), open, openRoute) }
+        shellScreen<Dest.NowHome> {
+            // 〔판 10 · 합친 뒤〕 그룹 한 줄 알림 · 카드 [대화방 n] 은 앱 조립의 그룹 · 대화방 스토어(셸 시험 · W3-a 만이면 없음).
+            NowHomeEntry(screens.now, screens.nowWork, screens.characterID(), open, openRoute, groups = groups.app?.groups, teamChat = groups.app?.phone?.teamChat)
+        }
         dialog<Dest.TeamGoalSheet> { TeamGoalSheetEntry(screens.now, back) }
         dialog<Dest.TeamJoinSheet> { TeamJoinSheetEntry(screens.now, back) }
         shellScreen<Dest.TeamRoster> { TeamRosterEntry(screens.now, back) }

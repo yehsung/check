@@ -5,6 +5,7 @@
 // 앱 조립이 없으면(셸 시험 — deps.app == null) WP-03 자리표시를 그대로 그린다.
 package com.yehsung.aingcheck.android.screens.groups
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -36,6 +37,7 @@ import com.yehsung.aingcheck.ui.screens.groups.GroupMembersScreen
 import com.yehsung.aingcheck.ui.screens.groups.GroupRequestsScreen
 import com.yehsung.aingcheck.ui.screens.groups.GroupSettingsActions
 import com.yehsung.aingcheck.ui.screens.groups.GroupSettingsScreen
+import com.yehsung.aingcheck.ui.screens.groups.TeamChatEntryButton
 import com.yehsung.aingcheck.ui.screens.groups.rememberGroupStore
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
@@ -77,7 +79,8 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
                 openInvite = { deps.open(groupInviteDestination(teamId)) },
                 openRequests = { deps.open(Dest.GroupRequests(teamId)) },
                 openMembers = { deps.open(Dest.GroupMembers(teamId)) },
-                openChat = { deps.open(Dest.TeamChat(teamId)) }, // 〔WP-12 자리〕 대화방 — WP-12 가 입구를 바꾸면 이 줄만 고친다.
+                // [대화방 n] = WP-12 입구 단추(안 읽은 수 · 알림 끈 방 회색 — 대화방 스토어 한 곳). 방은 메시지 탭 그래프의 TeamChat.
+                chatEntry = { TeamChatEntryButton(app.phone.teamChat, teamId) { deps.open(Dest.TeamChat(teamId)) } },
             ),
         )
     }
@@ -133,11 +136,17 @@ internal fun closeWhenOnTop(entry: NavBackStackEntry, back: () -> Unit): suspend
     back()
 }
 
-/** 안드로이드 공유 시트 · 붙여넣기판(설정 화면 '앱 공유'와 같은 길 — ACTION_SEND 고르개). */
+/**
+ * 안드로이드 공유 시트 · 붙여넣기판(설정 화면 '앱 공유'와 같은 길 — ACTION_SEND 고르개). 지금 탭 카드 [초대]도 이 시트로 오므로 그 카드가 쓰던 공유 길이
+ * 여기 하나로 모인다 — 받을 앱이 없으면 아무 일도 없다(코드 [복사]가 남는다).
+ */
 internal class AndroidGroupInvitePort(private val context: Context) : GroupInvitePort {
     override fun share(text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+        }
     }
 
     override fun copy(text: String) {

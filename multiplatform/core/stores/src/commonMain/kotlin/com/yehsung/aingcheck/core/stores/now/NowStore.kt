@@ -827,13 +827,13 @@ class NowStore(
 
     /**
      * 목표 연필을 세울까. legacy: 소속이 있으면 누구나(판 9 — `set_team_weekly_goal`). 〔판 10〕 group: 고른 그룹의 그룹장·부그룹장이고
-     * 운영자 관리 그룹이 아닐 때만(PR-04 · B안 — 개인은 목표가 없다).
+     * 운영자 관리 그룹이 아니고 정지가 아닐 때만(PR-04 · B안 — 개인은 목표가 없다 · 정지는 WP-08 역할표처럼 관리 입구를 숨긴다, 서버도 `suspended` 로 거절).
      */
     val canEditGoal: Boolean
         get() {
             val current = membership ?: return false
             if (!isGroupMode) return true
-            return GroupRole.canEditGoal(current.role) && !current.adminManaged
+            return GroupRole.canEditGoal(current.role) && !current.adminManaged && !context.serverGate.isSuspended
         }
 
     /** 팀 1인당 주간 목표 저장(1~168). 성공하면 true, 실패하면 문구를 남기고 false. 〔판 10〕 group 은 `team_update`([saveGroupGoal]). */

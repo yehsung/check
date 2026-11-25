@@ -57,7 +57,6 @@ object GroupManageText {
 
     const val adminManagedNote = "운영자가 관리하는 그룹이에요 · 설정은 운영자만 바꿀 수 있어요"
 
-    const val rowChat = "대화방"
     const val rowInvite = "초대하기"
     const val rowRequests = "가입 요청"
     const val rowMembers = "그룹원"

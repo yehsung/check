@@ -4,8 +4,13 @@
 //  · 개인 카드: [개인][+ 그룹] · 안내 카드 [만들기][찾기][코드] · 목표 없는 내 카드(연필 · % 없음) · 근무 단추가 켜져 있다(짝 게이트 — 실제 PhoneWorkController).
 //  · 그룹장 연필 있음 / 그룹원 · 운영자 관리 그룹 연필 없음 · 운영자 관리 그룹은 [초대] 없음.
 //  · legacy(문 닫힘): 칩 · 카드가 없다(판 9 모습).
+// 〔합친 뒤〕 [초대] → WP-08 초대 시트(역할표 그대로 — invite_by_members 그룹원도) · [대화방 n] = WP-12 입구 단추(대화방 스토어의 안 읽은 수 — 칩과 같은 값) ·
+//  그룹 한 줄 알림(GroupsStore.notice — 닫기 · 보인 뒤 떠나면 걷힘) · 정지면 [+ 그룹] · [초대] · 목표 연필 · 개인 카드 단추 없음(읽기 · 대화방 입구는 그대로).
 package com.yehsung.aingcheck.android.screens.now
 
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,6 +22,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import com.yehsung.aingcheck.android.nav.Dest
+import com.yehsung.aingcheck.android.screens.groups.GroupManageDest
+import com.yehsung.aingcheck.android.screens.groups.groupInviteDestination
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -24,6 +32,7 @@ import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.foundation.platform.SingleInstanceGuard
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.rules.text.RulesWireTextRules
+import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.session.SessionPhase
 import com.yehsung.aingcheck.core.session.SessionPrefsKeys
 import com.yehsung.aingcheck.core.session.SessionStore
@@ -31,15 +40,20 @@ import com.yehsung.aingcheck.core.session.SessionVaultKeys
 import com.yehsung.aingcheck.core.session.app.AppInfo
 import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.stores.groups.GroupListText
+import com.yehsung.aingcheck.core.stores.groups.GroupManageText
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.me.RubyBalanceCell
 import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.stores.now.NowText
 import com.yehsung.aingcheck.core.stores.now.NowTodoStorage
 import com.yehsung.aingcheck.core.stores.now.NowWorkOrigin
 import com.yehsung.aingcheck.core.stores.now.todo.JvmTodoFileSystem
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.feature.phone.work.PhoneWorkController
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.vault.InMemoryTokenVault
+import com.yehsung.aingcheck.ui.screens.groups.TeamChatTags
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -59,6 +73,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,6 +100,9 @@ class NowGroupScreenTest {
     @Volatile private var groupMode = true
     @Volatile private var teams: List<String> = emptyList()
     @Volatile private var myWorkBody: String = MY_WORK_OFF
+    /** 〔합친 뒤〕 정지(app_bootstrap.me.suspended) · 대화방 안 읽은 수(team_chat_unread) 장면 칸. */
+    @Volatile private var suspended = false
+    @Volatile private var chatUnreadBody: String = """{"status":"ok","items":[]}"""
 
     private fun group(
         id: String, name: String, role: String, adminManaged: Boolean = false, unread: Int = 0, visibility: String = "public", inviteCode: String? = null,
@@ -106,7 +124,9 @@ class NowGroupScreenTest {
         return when {
             rpc == "client_release" -> 200 to """{"status":"ok","platform":"android","min_build":1,"latest_build":1}"""
             rpc == ServerModeFixtures.APP_BOOTSTRAP ->
-                200 to if (groupMode) ServerModeFixtures.appBootstrapGroup else ServerModeFixtures.appBootstrapLegacy
+                200 to if (!groupMode) ServerModeFixtures.appBootstrapLegacy else if (suspended) SUSPENDED_BOOTSTRAP else ServerModeFixtures.appBootstrapGroup
+            // 대화방 안 읽은 수(대화방 스토어가 부를 때만 — 이 시험은 부르는 자리를 직접 정한다).
+            rpc == "team_chat_unread" -> 200 to chatUnreadBody
             rpc == ServerModeFixtures.TEAM_MINE ->
                 if (groupMode) 200 to """{"status":"ok","mode":"group","teams":[${teams.joinToString(",")}],"requests_out":[]}""" else 404 to MISSING
             rpc == "register_device_fcm" -> 200 to """{"status":"ok","device_id":"dev-1"}"""
@@ -162,6 +182,9 @@ class NowGroupScreenTest {
     private val context = SessionContext(session)
     private lateinit var store: NowStore
     private lateinit var controller: PhoneWorkController
+    /** 앱 조립과 같은 짝(그룹 스토어 위 대화방 스토어) — 지금 탭 한 줄 알림 · [대화방 n]. */
+    private lateinit var groups: GroupsStore
+    private lateinit var teamChat: TeamChatStore
 
     /** 조립(AppScreens.PhoneNowWork)과 같은 옮김 — 판정은 실제 PhoneWorkController 가 한다(짝 게이트의 스토어 몫). */
     private val work: NowWorkActions
@@ -188,6 +211,8 @@ class NowGroupScreenTest {
             check(session.profile?.groupsLoaded == true && session.serverGate.state.isGroupMode == groupMode) {
                 "시험 조립: 소속 · 서버 문을 기다리다 멈췄다 — profile=${session.profile} mode=${session.serverGate.state.mode} paths=$paths"
             }
+            groups = GroupsStore(context, scope)
+            teamChat = TeamChatStore(context, groups, scope)
             store = NowStore(context, scope, NowTodoStorage(todoDir.absolutePath, JvmTodoFileSystem()))
             controller = PhoneWorkController(store, RubyBalanceCell())
             store.phoneWork = controller
@@ -211,14 +236,18 @@ class NowGroupScreenTest {
         openFind = { opened += "find" },
         openJoin = { opened += "join" },
         openChat = { opened += "chat:$it" },
-        shareInvite = { opened += "share:$it" },
+        openInvite = { opened += "invite:$it" },
         openRankings = { opened += "rankings" },
         openSettings = { opened += "settings:$it" },
     )
 
+    @Composable
+    private fun nowScreen() =
+        NowScreen(store, work, characterID = null, onTalk = {}, onEditGoal = { opened += "goal" }, onOpenUpdate = {}, groupNav = nav, groups = groups, teamChat = teamChat)
+
     @OptIn(ExperimentalTestApi::class)
     private fun show(block: androidx.compose.ui.test.ComposeUiTest.() -> Unit) = runComposeUiTest {
-        setContent { AingTheme(dark = false) { NowScreen(store, work, characterID = null, onTalk = {}, onEditGoal = { opened += "goal" }, onOpenUpdate = {}, groupNav = nav) } }
+        setContent { AingTheme(dark = false) { nowScreen() } }
         waitForIdle()
         block()
     }
@@ -242,8 +271,8 @@ class NowGroupScreenTest {
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertExists()
             onNodeWithText("그룹장").assertExists()
             onNodeWithText("1명 근무 중 · 다나").assertExists() // 보이는 근무 중 그룹원
-            onNodeWithTag(NowGroupTags.GROUP_CHAT).assertExists()
-            onNodeWithText("대화방 3").assertExists()
+            // [대화방 n] = WP-12 입구 단추(대화방 스토어 — team_chat_unread 전에는 team_mine.chat_unread 3).
+            onNodeWithTag(TeamChatTags.entry("g-1")).assert(hasContentDescription(TeamChatText.rowAccessibility("주말 스터디", 3, false)))
             onNodeWithTag(NowGroupTags.GROUP_INVITE).assertExists()
             onNodeWithTag(NowGroupTags.GROUP_RANKING).assertExists()
             onNodeWithTag(NowGroupTags.GROUP_SETTINGS).assertExists()
@@ -252,15 +281,14 @@ class NowGroupScreenTest {
             onNodeWithTag(NowTags.TEAM_JOIN).assertDoesNotExist()
             onNodeWithContentDescription("주말 스터디 목표 · 1인당 주 20시간", substring = true).assertExists()
 
-            onNodeWithTag(NowGroupTags.GROUP_CHAT).performClick()
+            onNodeWithTag(TeamChatTags.entry("g-1")).performClick()
             onNodeWithTag(NowGroupTags.GROUP_INVITE).performClick()
             onNodeWithTag(NowGroupTags.GROUP_RANKING).performClick()
             onNodeWithTag(NowGroupTags.GROUP_SETTINGS).performClick()
             onNodeWithTag(NowGroupTags.ADD_CHIP).performClick()
             waitForIdle()
-            // [초대] = 서버 링크 그대로 시스템 공유(◇38 — 주소를 짓지 않는다).
-            val share = "share:" + NowText.groupInviteShare("주말 스터디", "https://aing-check.vercel.app/g/ABCD2345", "ABCD2345")
-            assertEquals(listOf("chat:g-1", share, "rankings", "settings:g-1", "groups"), opened)
+            // [초대] = 그 그룹의 초대 시트(공유 시트는 시트 안 [초대 링크 보내기] — 서버 링크 그대로, ◇38).
+            assertEquals(listOf("chat:g-1", "invite:g-1", "rankings", "settings:g-1", "groups"), opened)
 
             // 칩으로 소마 15기(운영자 관리 · 그룹원)를 고른다 → 연필 없음 · [초대] 없음 · 배지 '운영자 관리'.
             onNodeWithTag(NowGroupTags.chip("g-2")).performClick()
@@ -287,6 +315,139 @@ class NowGroupScreenTest {
             onNodeWithTag(NowGroupTags.ADD_CHIP).assertExists()
             onNodeWithTag(NowTags.EDIT_GOAL).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.GROUP_INVITE).assertDoesNotExist() // 그룹원 · 코드 없음
+        }
+    }
+
+    // 없으면: 초대 허용(invite_by_members) 그룹의 그룹원이 지금 탭에서 초대를 못 꺼내거나(시트 · 상세는 꺼내는데) · 공유만 열려 코드 · 만료가 안 보인다.
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun inviteByMembersMemberOpensTheInviteSheet() {
+        teams = listOf(group("g-1", "주말 스터디", role = "member", inviteCode = "ABCD2345"))
+        load()
+        show {
+            onNodeWithTag(NowGroupTags.GROUP_INVITE).assertExists().performClick()
+            onNodeWithTag(NowTags.EDIT_GOAL).assertDoesNotExist()
+            waitForIdle()
+            assertEquals(listOf("invite:g-1"), opened)
+        }
+    }
+
+    /**
+     * 부른 자리(지금 탭 뿌리 NowHomeEntry — 조립 그대로): [초대] 는 WP-08 초대 시트 목적지(`groupInviteDestination`), [대화방 n] 은 그 방(Dest.TeamChat).
+     * 대화방 스토어가 `team_chat_unread`(7)를 받으면 카드 단추와 칩이 같은 수를 말한다(team_mine 의 3 이 남지 않는다).
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun homeEntryOpensTheInviteSheetAndRoomWithTheChatStoreCount() {
+        teams = listOf(group("g-1", "주말 스터디", role = "owner", unread = 3, inviteCode = "ABCD2345"))
+        chatUnreadBody = """{"status":"ok","items":[{"team_id":"g-1","unread":7,"last":null}]}"""
+        load()
+        val dests = mutableListOf<Any>()
+        runComposeUiTest {
+            setContent {
+                AingTheme(dark = false) {
+                    NowHomeEntry(store, work, characterID = null, open = { dests += it }, openRoute = {}, groups = groups, teamChat = teamChat)
+                }
+            }
+            waitForIdle()
+            onNodeWithTag(TeamChatTags.entry("g-1")).assert(hasContentDescription(TeamChatText.rowAccessibility("주말 스터디", 3, false)))
+            runBlocking(dispatcher) { withTimeout(10_000) { teamChat.refreshUnread()?.join() } }
+            waitForIdle()
+            onNodeWithTag(TeamChatTags.entry("g-1")).assert(hasContentDescription(TeamChatText.rowAccessibility("주말 스터디", 7, false)))
+            onNodeWithTag(NowGroupTags.chip("g-1")).assert(hasContentDescription(NowText.groupChipSpoken("주말 스터디", 7)))
+            onNodeWithTag(NowGroupTags.GROUP_INVITE).performClick()
+            onNodeWithTag(TeamChatTags.entry("g-1")).performClick()
+            waitForIdle()
+        }
+        assertEquals(listOf<Any>(groupInviteDestination("g-1"), Dest.TeamChat("g-1")), dests)
+        assertEquals(GroupManageDest.Invite("g-1"), dests.first())
+    }
+
+    /**
+     * 없으면: 그룹에서 나오거나 · 내보내지거나 · 해산한 뒤 지금 탭이 아무 말도 안 하거나(WP-03 · WP-08 이 남긴 한 줄이 보이는 곳이 없다) ·
+     * 닫아도 남거나 · 한 번 본 줄이 돌아올 때마다 다시 선다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun groupNoticeShowsDismissesAndClearsAfterShown() {
+        teams = listOf(group("g-1", "주말 스터디", role = "owner"))
+        load()
+        val left = GroupManageText.leftNotice("점심반")
+        val gone = GroupManageText.goneNotice("새벽반")
+        groups.postNotice(left)
+        val visible = mutableStateOf(true)
+        runComposeUiTest {
+            setContent { AingTheme(dark = false) { if (visible.value) nowScreen() else Text("다른 탭") } }
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.NOTICE).assertExists()
+            onNodeWithText(left).assertExists()
+            onNodeWithTag(NowGroupTags.NOTICE_DISMISS).assert(hasContentDescription(NowText.groupNoticeDismiss)).performClick()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.NOTICE).assertDoesNotExist()
+            assertNull("닫으면 걷힌다", groups.notice)
+
+            // 보인 뒤 지금 탭을 떠나면 걷힌다 — 돌아와도 다시 서지 않는다.
+            runOnIdle { groups.postNotice(gone) }
+            waitForIdle()
+            onNodeWithText(gone).assertExists()
+            visible.value = false
+            waitForIdle()
+            assertNull("보인 줄은 떠날 때 걷힌다", groups.notice)
+            visible.value = true
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.NOTICE).assertDoesNotExist()
+
+            // 지금 탭이 없는 동안 선 줄은 남았다가 돌아오면 보인다.
+            visible.value = false
+            waitForIdle()
+            runOnIdle { groups.postNotice(left) }
+            assertEquals(left, groups.notice)
+            visible.value = true
+            waitForIdle()
+            onNodeWithText(left).assertExists()
+        }
+    }
+
+    // 없으면: 정지된 사람에게 [+ 그룹] · [초대] · 목표 연필이 남아 눌러도 서버가 suspended 로 거절한다(WP-08 상세 · 설정은 숨기는데 지금 탭만 연다).
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun suspendedHidesGroupEntriesButKeepsReading() {
+        suspended = true
+        teams = listOf(group("g-1", "주말 스터디", role = "owner", unread = 2, inviteCode = "ABCD2345"))
+        load()
+        assertTrue(session.serverGate.isSuspended)
+        assertFalse("정지면 목표 연필 없음(관리 입구)", store.canEditGoal)
+        show {
+            onNodeWithTag(NowGroupTags.CHIPS).assertExists()
+            onNodeWithTag(NowGroupTags.chip("g-1")).assertIsSelected() // 그룹 고르기 · 현황 읽기는 그대로
+            onNodeWithTag(NowGroupTags.ADD_CHIP).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.GROUP_CARD).assertExists()
+            onNodeWithText("1명 근무 중 · 다나").assertExists()
+            onNodeWithTag(NowGroupTags.GROUP_INVITE).assertDoesNotExist()
+            onNodeWithTag(NowTags.EDIT_GOAL).assertDoesNotExist()
+            onNodeWithTag(TeamChatTags.entry("g-1")).assertExists() // 대화방 읽기는 연다 — 보내기는 방이 끈다(WP-12)
+            onNodeWithTag(NowGroupTags.GROUP_RANKING).assertExists()
+            onNodeWithTag(NowGroupTags.GROUP_SETTINGS).assertExists() // 나에게만 적용 · 나가기(WP-08 이 관리 몫을 숨긴다)
+        }
+    }
+
+    // 없으면: 정지된 개인 사용자의 안내 카드에 [만들기][찾기][코드]가 남아 눌러도 거절된다.
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun suspendedPersonalCardHasNoEntryButtons() {
+        suspended = true
+        teams = emptyList()
+        load()
+        show {
+            onNodeWithTag(NowGroupTags.PERSONAL_CHIP).assertIsSelected()
+            onNodeWithTag(NowGroupTags.ADD_CHIP).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.PERSONAL_CARD).assertExists()
+            onNodeWithTag(NowGroupTags.PERSONAL_CREATE).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.PERSONAL_FIND).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.PERSONAL_CODE).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.PERSONAL_SUSPENDED).assertExists()
+            onNodeWithText(GroupListText.suspendedEntries).assertExists()
+            onNodeWithTag(NowTags.WORK_START).assertIsEnabled() // 개인 기능(근무)은 그대로
         }
     }
 
@@ -321,7 +482,9 @@ class NowGroupScreenTest {
         groupMode = false
         load()
         assertFalse(store.isGroupMode)
+        groups.postNotice(GroupManageText.leftNotice("점심반")) // legacy 에서는 그룹이 보이지 않는다 — 한 줄도 서지 않는다
         show {
+            onNodeWithTag(NowGroupTags.NOTICE).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.CHIPS).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.PERSONAL_CARD).assertDoesNotExist()
@@ -332,6 +495,8 @@ class NowGroupScreenTest {
 
     private companion object {
         const val MISSING = ServerModeFixtures.teamMineMissingBody
+        val SUSPENDED_BOOTSTRAP: String = ServerModeFixtures.appBootstrapGroup
+            .replace("\"suspended\":null", "\"suspended\":{\"until\":\"2026-12-08T00:00:00+00:00\",\"reason\":\"spam\"}")
         const val MY_WORK_OFF =
             """{"status":"ok","server_now":"2026-09-17T05:05:00Z","week_start":"2026-09-14","open_session":null,"today_seconds":3600,"week_seconds":7200,"presence":"off_work","stale":false}"""
     }

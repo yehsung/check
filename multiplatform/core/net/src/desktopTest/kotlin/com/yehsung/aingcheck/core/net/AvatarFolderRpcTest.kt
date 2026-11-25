@@ -165,9 +165,18 @@ class AvatarFolderRpcTest {
         assertEquals(AvatarRemovalOutcome.tableClearedFileLeft, service(folderLeft).removeFolderAvatar(TOKEN, ME))
         assertEquals(1, folderLeft.seen.count { it.method == "PATCH" }, "표는 어느 쪽이든 비운다")
 
-        // 지금 사진이 폴더면 옛 파일 결과(켜는 날 뒤 거둬진 정책)는 판정에 들지 않는다.
+        // 〔검토 고침〕 지금 사진이 폴더여도 옛 `<uid>.jpg` 결과는 판정에 든다 — 옛 파일은 주소를 지어낼 수 있는 얼굴이고(SF-04), 표를 null 로 비우면
+        // 서버 청소(옛 파일은 avatar_url 이 폴더로 옮겨 갔을 때만 지움 — g1_06 ①)도 다시는 안 치운다. 폴더 파일을 지웠다고 "되돌렸어요"라고 말하면 안 된다.
+        // 없는 파일은 Storage 가 정책보다 먼저 404 not_found 로 답하므로(gone) 켜는 날 뒤(옛 쓰기 정책 거둠)에도 사진이 없는 사람은 그대로 removed 다.
+        val legacyLeft = Server(removalRoutes(currentAvatar("$PUBLIC/$OLD_PATH"), legacy = 500 to """{"message":"boom"}"""))
+        assertEquals(AvatarRemovalOutcome.tableClearedFileLeft, service(legacyLeft).removeFolderAvatar(TOKEN, ME))
+        assertEquals(listOf("GET /rest/v1/profiles", "DELETE $OLD_OBJECT", "DELETE $LEGACY_OBJECT", "PATCH /rest/v1/profiles"), legacyLeft.keys)
         val legacyRefused = Server(removalRoutes(currentAvatar("$PUBLIC/$OLD_PATH"), legacy = 403 to """{"message":"forbidden"}"""))
-        assertEquals(AvatarRemovalOutcome.removed, service(legacyRefused).removeFolderAvatar(TOKEN, ME))
+        assertEquals(AvatarRemovalOutcome.tableClearedFileLeft, service(legacyRefused).removeFolderAvatar(TOKEN, ME))
+        val legacyMissing = Server(
+            removalRoutes(currentAvatar("$PUBLIC/$OLD_PATH"), legacy = 400 to """{"statusCode":"404","error":"not_found","message":"Object not found"}"""),
+        )
+        assertEquals(AvatarRemovalOutcome.removed, service(legacyMissing).removeFolderAvatar(TOKEN, ME), "옛 파일이 없으면(404) 폴더 결과대로")
     }
 
     // 없으면: 판 9 사진(옛 경로) · 사진 없음에서 판정이 판 9 와 달라지거나, 남의 폴더 파일을 지운다 · 어디 있는지 모르는데 지웠다고 말한다.

@@ -1291,7 +1291,10 @@ struct CheckMiniGameWindowView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(CheckTheme.primaryText)
             Spacer(minLength: 4)
-            if headerCount > 0 {
+            if store.showsRankScopePicker {
+                // 그룹 개편(RK-01): [그룹 | 전체] 범위 — 인원 칩 자리를 쓴다(머리글 폭을 늘리지 않는다). legacy 엔 없다.
+                RankScopePicker(selected: store.rankScope) { store.selectRankScope($0) }
+            } else if headerCount > 0 {
                 Label("\(headerCount)명", systemImage: "person.2.fill")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(CheckTheme.secondaryText)
@@ -1400,7 +1403,15 @@ struct CheckMiniGameWindowView: View {
     @ViewBuilder
     private func rows(placeholders visibleRows: Int) -> some View {
         VStack(spacing: MiniGameWindowLayout.rowSpacing) {
-            if boardCount == 0 {
+            if boardCount == 0, store.showsRankScopePicker,
+               let note = RankScopeHeader(store: store, board: .minigame).emptyNote {
+                // 그룹 개편(RK-01 · §13-6 H): 개인의 [그룹] 판 · 스위치를 안 켠 [전체] 판은 '왜 비었는가'를 먼저 말한다.
+                RankScopeEmptyRow(header: RankScopeHeader(store: store, board: .minigame), note: note)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, minHeight: MiniGameWindowLayout.rowHeight * 1.5, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(CheckTheme.fieldFill))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+            } else if boardCount == 0 {
                 HStack(spacing: 8) {
                     Text(showsAllTime ? allTimeEmptyText : emptyText)
                         .font(.caption2)

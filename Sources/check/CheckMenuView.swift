@@ -990,8 +990,10 @@ struct CheckMenuView: View {
                             isMyUsagePublic: store.tokenUsagePublic,
                             // 뒤로도 토글과 같은 닫기 경로를 타야 보던 과거 달이 남지 않는다(다음에 열면 늘 이번 달).
                             onBack: { store.closeTokenBoard() },
-                            extraChromeHeight: listExtraChromeHeight,
-                            clipsOverflowInsteadOfScroll: previewClipsOverflowList
+                            // 범위 줄(그룹 개편 RK-01)이 서면 그 높이만큼 행수를 줄인다(창 700pt 상한).
+                            extraChromeHeight: listExtraChromeHeight + (store.showsRankScopePicker ? RankScopeLayout.rowChrome : 0),
+                            clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                            rankScope: store.showsRankScopePicker ? RankScopeHeader(store: store, board: .token) : nil
                         )
                     } else if store.isPokePanelVisible {
                         // 콕찌르기 페이지(앱 사용자 전체 목록). 리그/토큰 보드와 같은 뼈대. store 값을 값+클로저로만 넘겨
@@ -3111,6 +3113,8 @@ private struct TokenBoardPanel: View {
     var extraChromeHeight: CGFloat = 0
     // 스냅샷 전용: 초과 리스트를 ScrollView 대신 클립으로 그린다(ImageRenderer 육안 확인용). 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    // 그룹 개편(RK-01): [그룹 | 전체] 범위 줄. nil = 지금 화면(legacy · 문 닫힘 — 줄도 높이도 없다).
+    var rankScope: RankScopeHeader? = nil
 
     // 토큰 행은 프로필 카드(RoundedRectangle 테두리 + 내부 패딩 + 좌측 악센트 바)라 밋밋한 한 줄보다 높다.
     // 우측이 "이번 달 총량 + 오늘 +N" 2줄로 커져(카드당 한 줄 추가) 아바타(30pt) 위아래 여백과 함께 수납하도록 62pt로 둔다.
@@ -3152,6 +3156,9 @@ private struct TokenBoardPanel: View {
                 // 순위판을 볼 때마다 손 닿는 곳에 있을 이유가 없고, 같은 스위치가 두 군데 있으면 언젠가 어긋난다.
                 // Spacer 는 남긴다: 제목이 짧은 달에도 월 이동 버튼 묶음이 왼쪽에 붙어 있어야 한다.
                 Spacer(minLength: 2)
+            }
+            if let rankScope {
+                RankScopeRow(header: rankScope)
             }
             PanelDivider()
             entryList
@@ -3196,7 +3203,11 @@ private struct TokenBoardPanel: View {
     @ViewBuilder
     private var rows: some View {
         VStack(spacing: Self.rowSpacing) {
-            if sortedEntries.isEmpty {
+            if sortedEntries.isEmpty, let rankScope, let note = rankScope.emptyNote {
+                // 그룹 개편(RK-01 · §13-6 H): 개인의 [그룹] 판 · 스위치를 안 켠 [전체] 판은 '왜 비었는가'를 먼저 말한다.
+                RankScopeEmptyRow(header: rankScope, note: note)
+                    .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+            } else if sortedEntries.isEmpty {
                 // 로드 성공했는데 비면 '아직 아무도 안 올림'(이번 달)/'기록 없음'(과거 달), 진행중이면 "불러오는 중…",
                 // 실패면 실패 문구 + [다시 시도]. 결정적 판정은 TokenBoardEmptyMessage 로 격리한다.
                 HStack(spacing: 8) {

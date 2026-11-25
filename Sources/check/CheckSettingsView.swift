@@ -1517,12 +1517,25 @@ struct CheckSettingsView: View {
                     )
                     PanelDivider()
                 }
+                // 그룹 개편(RK-02): group 모드에선 지금 '공개'가 '내 그룹 순위에 보이기'로 이어지고, 아래에 '전체 순위' 스위치가 선다.
                 CheckSettingsToggleRow(
-                    title: "AI 토큰 사용량 공개",
-                    detail: "끄면 AI 토큰 순위판에서 내 사용량이 다른 사람에게 보이지 않아요.",
+                    title: store.showsRankScopePicker ? GroupRankCopy.tokenGroupTitle : "AI 토큰 사용량 공개",
+                    detail: store.showsRankScopePicker ? GroupRankCopy.tokenGroupDetail
+                        : "끄면 AI 토큰 순위판에서 내 사용량이 다른 사람에게 보이지 않아요.",
                     isOn: tokenUsagePublicBinding
                 )
+                .task(id: store.showsRankScopePicker) {
+                    if store.showsRankScopePicker { await store.loadRankVisibilityIfNeeded() }
+                }
                 PanelDivider()
+                if store.showsGlobalRankSwitches {
+                    CheckSettingsToggleRow(
+                        title: GroupRankCopy.tokenGlobalTitle,
+                        detail: GroupRankCopy.tokenGlobalDetail,
+                        isOn: globalRankBinding(.token)
+                    )
+                    PanelDivider()
+                }
                 // 원격 기계 연결(aing-scan, 2026-11 — 대표 결정: "스캐너만 설치해서 계정과 연결"). 토큰 공개 바로 아래 —
                 // 둘 다 'AI 토큰'에 관한 행이다. 누르면 이 창 본문 자리에 명령·목록이 선다(차단한 사람과 같은 쪽 전환).
                 // 앱스토어 판(AI 도구 읽기 동의를 묻는 판)에는 두지 않는다 — 원격 집계는 Developer ID 판의 기능이다.
@@ -1531,11 +1544,20 @@ struct CheckSettingsView: View {
                     PanelDivider()
                 }
                 CheckSettingsToggleRow(
-                    title: "미니게임 순위 공개",
-                    detail: "끄면 내 최고기록이 순위표에 안 보이고 올라가지도 않아요.",
+                    title: store.showsRankScopePicker ? GroupRankCopy.miniGroupTitle : "미니게임 순위 공개",
+                    detail: store.showsRankScopePicker ? GroupRankCopy.miniGroupDetail
+                        : "끄면 내 최고기록이 순위표에 안 보이고 올라가지도 않아요.",
                     isOn: miniGamePublicBinding
                 )
                 PanelDivider()
+                if store.showsGlobalRankSwitches {
+                    CheckSettingsToggleRow(
+                        title: GroupRankCopy.miniGlobalTitle,
+                        detail: GroupRankCopy.miniGlobalDetail,
+                        isOn: globalRankBinding(.minigame)
+                    )
+                    PanelDivider()
+                }
                 CenterSettingsRow(store: store)
                 PanelDivider()
                 // 설정 → 차단한 사람(v0.3.34). 누르면 이 창의 본문 자리에 목록이 선다(`CheckBlockedPeopleSettingsPage`).
@@ -1660,6 +1682,14 @@ struct CheckSettingsView: View {
         Binding(
             get: { store.tokenUsagePublic },
             set: { store.setTokenUsagePublic($0) }
+        )
+    }
+
+    /// 그룹 개편(RK-02) — '전체 순위 공개' 스위치(모르면 꺼짐으로 그린다 — 행은 값을 알 때만 선다).
+    private func globalRankBinding(_ board: RankBoardKind) -> Binding<Bool> {
+        Binding(
+            get: { store.rankGlobalSwitch(board) == true },
+            set: { on in Task { @MainActor in await store.setGlobalRankVisibility(board, on: on) } }
         )
     }
 

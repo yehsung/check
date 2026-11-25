@@ -653,11 +653,26 @@ extension WorkTimerStore {
         // 이 조회가 끝나면(성공·실패·취소 무관) 진행중 표시를 내린다. 단, 그 사이 달이 바뀌었으면 새 조회가
         // 이미 켜 둔 표시라 건드리지 않는다 — 연달아 ‹ 를 눌러도 "불러오는 중…"이 끊기지 않는다.
         defer { if month == tokenBoardMonth, tokenBoardLoading { tokenBoardLoading = false } }
+        // 그룹 개편(RK-01): group 모드는 [그룹 | 전체] 범위를 싣는다(legacy = nil — 지금 바이트). 개인의 [그룹] 판은 요청 없이 빈 판이다
+        // ('그룹에 들면 보여요' — WorkTimerStoreGroupRank). 내 '전체 순위 공개' 값은 판을 그리기 전에 한 번 묻는다(60초 하한 · legacy 0건).
+        if showsRankScopePicker {
+            await loadRankVisibilityIfNeeded()
+            guard month == tokenBoardMonth else { return }
+        }
+        let rankArgs = rankArguments
+        let rankKey = rankArgumentsKey
+        if rankScopeNeedsGroup {
+            if !tokenBoard.isEmpty { tokenBoard = [] }
+            if !tokenBoardLoaded { tokenBoardLoaded = true }
+            return
+        }
         do {
-            let rows = try await fetchTokenBoardCoalesced(month: month)
+            let rows = try await fetchTokenBoardCoalesced(month: month, scope: rankArgs.scope, teamID: rankArgs.teamID)
             guard generation == sessionGeneration else { return }
             // 응답이 오는 사이 ‹ › 로 달을 옮겼으면 이 응답은 낡은 달의 것이라 버린다(월 이동 스냅백 방지).
             guard month == tokenBoardMonth else { return }
+            // 응답이 오는 사이 범위 · 고른 그룹을 바꿨으면 버린다(앞 범위의 줄이 새 범위 밑에 서지 않게).
+            guard rankKey == rankArgumentsKey else { return }
             let entries = rows.toTokenBoardEntries().sortedByTotalDescending()
             if tokenBoard != entries { tokenBoard = entries }
             // 성공 로드 완료 표시(빈 목록이어도 '아직 아무도 안 올림'과 로드 전/실패를 구분하기 위함).
@@ -665,7 +680,8 @@ extension WorkTimerStore {
             if tokenBoardFailed { tokenBoardFailed = false }
             // 덤: 순위판을 연 사람은 왕복 한 번 없이 팝오버 행까지 최신화된다(같은 응답에 내 행이 들어 있다).
             // **이번 달을 보고 있을 때만** — ‹ 로 지난 달을 보는 중이면 그 행은 팝오버가 쓸 값이 아니다.
-            if month == TokenUsageMonthKey.current(), let myID = session?.userID {
+            // 범위가 붙은 판(group 모드)은 내 행이 빠질 수 있다(전체 판 · 스위치 끔) — 덤으로 쓰지 않는다(빈 값으로 밀지 않게).
+            if month == TokenUsageMonthKey.current(), rankArgs.scope == nil, let myID = session?.userID {
                 // 스탬프는 내 행을 못 찾았어도 찍는다 — 방금 이번 달 보드를 받아 왔다는 사실은 같고,
                 // 그래야 팝오버 경로가 같은 RPC 를 한 번 더 쏘지 않는다.
                 lastMyTokenRowFetchAt = Date()
@@ -699,9 +715,13 @@ extension WorkTimerStore {
     /// - 기다리던 쪽이 취소됐으면 응답이 와도 `CancellationError` 로 빠진다(원래의 '취소 → 조용히' 갈래 그대로).
     ///   공유 조회 자체는 끊지 않는다 — 같이 기다리는 다른 호출자의 응답까지 날리지 않으려는 것이다.
     /// - `joinInFlight == false` 는 붙지 않고 새로 쏜 뒤 자리를 넘겨받는다(업로드 직후 force — 떠 있던 조회엔 방금 값이 없다).
-    func fetchTokenBoardCoalesced(month: String, joinInFlight: Bool = true) async throws -> [TokenBoardRow] {
+    func fetchTokenBoardCoalesced(month: String, joinInFlight: Bool = true, scope: RankScope? = nil,
+                                  teamID: String? = nil) async throws -> [TokenBoardRow] {
         let generation = sessionGeneration
-        if joinInFlight, let inFlight = tokenBoardFetchInFlight, inFlight.month == month, inFlight.generation == generation {
+        // 범위(그룹 개편)도 열쇠다 — 그룹 판 조회에 전체 판 호출자가 붙지 않게. legacy 는 빈 열쇠(지금과 같다).
+        let scopeKey = scope.map { "\($0.rawValue)|\(teamID ?? "")" } ?? ""
+        if joinInFlight, let inFlight = tokenBoardFetchInFlight, inFlight.month == month, inFlight.generation == generation,
+           inFlight.scopeKey == scopeKey {
             let rows = try await inFlight.task.value
             try Task.checkCancellation()
             return rows
@@ -711,11 +731,16 @@ extension WorkTimerStore {
             guard let self else { throw CancellationError() }
             defer { if self.tokenBoardFetchInFlight?.id == id { self.tokenBoardFetchInFlight = nil } }
             return try await self.withSessionRetry { activeSession in
-                try await self.service.fetchTokenBoard(accessToken: activeSession.accessToken, month: month)
+                if let scope {
+                    return try await self.service.fetchTokenBoard(accessToken: activeSession.accessToken, month: month,
+                                                                  scope: scope, teamID: teamID)
+                }
+                return try await self.service.fetchTokenBoard(accessToken: activeSession.accessToken, month: month)
             }
         }
         // 메인 액터 위라 위 Task 본문은 아래 await 전에는 시작하지 않는다 — 자리를 먼저 세워도 경합이 없다.
-        tokenBoardFetchInFlight = TokenBoardFetchInFlight(month: month, generation: generation, id: id, task: task)
+        tokenBoardFetchInFlight = TokenBoardFetchInFlight(month: month, generation: generation, id: id, task: task,
+                                                          scopeKey: scopeKey)
         let rows = try await task.value
         try Task.checkCancellation()
         return rows
@@ -2627,4 +2652,6 @@ struct TokenBoardFetchInFlight {
     let generation: Int
     let id: UUID
     let task: Task<[TokenBoardRow], Error>
+    /// 순위 범위(그룹 개편 — "group|팀" · "global|"). legacy 는 빈 글자 — 지금과 같은 열쇠다.
+    var scopeKey: String = ""
 }

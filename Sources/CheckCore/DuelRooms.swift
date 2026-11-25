@@ -273,7 +273,8 @@ package enum DuelRoomText {
         if seconds < 60 { return "방금" }
         return "\(seconds / 60)분째 기다림"
     }
-    package static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(stake)" }
+    /// 0 = "판돈 없이"(그룹 개편 DU-04 — 방을 열 때도 같은 선택).
+    package static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }
 
     /// 상태별 안내(열기 · 참가 · 닫기의 실패).
     package static func notice(_ status: DuelRoomStatus, need: Int? = nil) -> String? {

@@ -69,10 +69,13 @@ extension ReversiStore {
         let generation = resetGeneration
         defer { if generation == resetGeneration { runtime.rankingInFlight = false } }
         runtime.lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.reversiRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let query = duelGroup.rankQuery
+        guard let result = await perform({ try await $0.reversiRanking(query: query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
-            applyRanking(response)
+        case .success(let scoped):
+            if scoped.base.status == .ok, query == duelGroup.rankQuery { duelGroup.noteRankNeedOptIn(scoped.needOptIn) }
+            applyRanking(scoped.base)
         case .failure(let error):
             if isSchemaMissing(error) {
                 // 서버에 reversi_ranking 이 아직 없다. 60초 폴링은 그대로라 서버가 올라오면 저절로 회복한다.

@@ -35,8 +35,10 @@ package nonisolated enum MahjongPhase: Equatable, Sendable { case lobby, room, p
 
 package enum MahjongAvailability: Equatable, Sendable { case available, updateRequired, serverMissing }
 
-package nonisolated enum MahjongStake: Int, CaseIterable, Sendable {
-    case three = 3, five = 5, ten = 10
+/// 판돈(루비). **0 = 판돈 없이**(그룹 개편 DU-04 — 서버 stakes 에 0 이 있을 때만 고른다). `allCases` 는 늘 보이는 단추 3 · 5 · 10 뿐 — `DuelStakeChoice`.
+package nonisolated enum MahjongStake: Int, CaseIterable, Sendable, DuelStakeChoice {
+    case free = 0, three = 3, five = 5, ten = 10
+    package static let allCases: [Self] = [.three, .five, .ten]
 }
 
 /// 보조(aids — UX:426-441). **기기 로컬 설정**(UserDefaults `mahjong.aids` — 시험은 격리 defaults).
@@ -258,6 +260,8 @@ package final class MahjongStore {
     package internal(set) var isWindowOccluded: Bool = false
 
     package var selectedStake: MahjongStake = .three
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
     package var selectedFormat: MahjongFormat = .tonpuu
     package var selectedPublic = false
     /// 연습판 '실전처럼 5+20'(기본 꺼짐 = 넉넉히).

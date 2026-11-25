@@ -68,6 +68,7 @@ extension MahjongStore {
         default:
             return
         }
+        duelGroup.noteServerStakes(response.stakes)
         if users != (response.users ?? []) { users = response.users ?? [] }
         if publicRooms != (response.publicRooms ?? []) { publicRooms = response.publicRooms ?? [] }
         let arriving = response.invites ?? []
@@ -254,11 +255,15 @@ extension MahjongStore {
     package func refreshRanking() async {
         guard rankingEnabled, host?.session != nil else { return }
         lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.mahjongRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let query = duelGroup.rankQuery
+        guard let result = await perform({ try await $0.mahjongRanking(query: query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
+        case .success(let scoped):
+            let response = scoped.base
             noteServerClock(response.serverNowMs)
             if response.status == .ok {
+                if query == duelGroup.rankQuery { duelGroup.noteRankNeedOptIn(scoped.needOptIn) }
                 if ranking != response { ranking = response }
                 if rankingUnavailable { rankingUnavailable = false }
             } else {

@@ -78,6 +78,7 @@ extension RummyStore {
         if availability != .available { availability = .available }
         if lobbyLoadFailed { lobbyLoadFailed = false }
         rawLobby = response
+        duelGroup.noteServerStakes(response.stakes)
         publishLobby()
         applyRuby(response.me?.rubyBalance)
         if let stakes = response.stakes, let first = stakes.first, !stakes.contains(selectedStake) {
@@ -392,12 +393,16 @@ extension RummyStore {
         let generation = resetGeneration
         defer { if generation == resetGeneration { rankingInFlight = false } }
         lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.rummyRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let query = duelGroup.rankQuery
+        guard let result = await perform({ try await $0.rummyRanking(query: query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
+        case .success(let scoped):
+            let response = scoped.base
             noteServerNow(response.serverNowMs)
             switch response.status {
             case .ok:
+                if query == duelGroup.rankQuery { duelGroup.noteRankNeedOptIn(scoped.needOptIn) }
                 if rankingLoadFailed { rankingLoadFailed = false }
                 if ranking != response { ranking = response }
             case .unsupportedClient: noteUpdateRequired()

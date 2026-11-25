@@ -80,9 +80,12 @@ extension AlkkagiOnlineStore {
         let generation = resetGeneration
         defer { if generation == resetGeneration { rankingInFlight = false } }
         lastRankingRequestAt = clock()
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문(`.ranking`) 그대로다.
+        let query = duelGroup.rankQuery
         do {
-            let response = try await service.call(.ranking)
+            let response = try await service.call(query.isLegacy ? .ranking : .rankingIn(query))
             guard generation == resetGeneration, !Task.isCancelled else { return }
+            if response.status == .ok, query == duelGroup.rankQuery { duelGroup.noteRankNeedOptIn(response.needOptIn) }
             applyRanking(response)
         } catch let error as AlkkagiServiceError where error == .serverMissing {
             guard generation == resetGeneration else { return }

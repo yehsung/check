@@ -29,7 +29,7 @@ package nonisolated enum CrossyDuelNoticeText {
     package static func challenge(_ status: CrossyDuelRPCStatus, need: Int? = nil, have: Int? = nil) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return "신청할 수 없는 상대예요"
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요")
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .targetFocused: return "상대가 집중 모드라 신청할 수 없어요"
         case .targetOutdated: return targetOutdated

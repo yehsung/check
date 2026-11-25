@@ -87,10 +87,13 @@ extension ChessStore {
         let generation = resetGeneration
         defer { if generation == resetGeneration { runtime.rankingInFlight = false } }
         runtime.lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.chessRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let query = duelGroup.rankQuery
+        guard let result = await perform({ try await $0.chessRanking(query: query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
-            applyRanking(response)
+        case .success(let scoped):
+            if scoped.base.status == .ok, query == duelGroup.rankQuery { duelGroup.noteRankNeedOptIn(scoped.needOptIn) }
+            applyRanking(scoped.base)
         case .failure(let error):
             if isSchemaMissing(error) {
                 Self.logger.notice("ranking unavailable — function missing on server")

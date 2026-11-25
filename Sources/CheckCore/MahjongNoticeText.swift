@@ -135,7 +135,7 @@ package nonisolated enum MahjongNoticeText {
         case .invalid:
             switch action {
             case .create: return "고를 수 없는 판돈이에요"
-            case .invite: return "초대할 수 없는 사람이에요"
+            case .invite: return DuelGroupText.inviteInvalid(legacy: "초대할 수 없는 사람이에요")
             case .join: return "참가할 수 없는 방이에요"
             default: return tryAgain
             }

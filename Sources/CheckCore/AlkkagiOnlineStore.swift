@@ -24,7 +24,11 @@ import Observation
 /// 이 기기가 지금 대결을 할 수 있는가(흐름과 따로). `serverMissing` = '곧 열려요'(서버 옛판 · PGRST202 · 문 닫힘 — VC-8).
 package nonisolated enum AlkkagiAvailability: Equatable, Sendable { case available, updateRequired, serverMissing }
 
-package nonisolated enum AlkkagiStake: Int, CaseIterable, Sendable { case three = 3, five = 5, ten = 10 }
+/// 판돈(루비). **0 = 판돈 없이**(그룹 개편 DU-04 — 서버 stakes 에 0 이 있을 때만 고른다). `allCases` 는 늘 보이는 단추 3 · 5 · 10 뿐 — `DuelStakeChoice`.
+package nonisolated enum AlkkagiStake: Int, CaseIterable, Sendable, DuelStakeChoice {
+    case free = 0, three = 3, five = 5, ten = 10
+    package static let allCases: [Self] = [.three, .five, .ten]
+}
 
 /// 판이 끝난 사유(서버 `finish_reason` 글자). 모르는 글자(`rollback` 포함)는 `.unknown`.
 package nonisolated enum AlkkagiEndReason: String, Sendable {
@@ -165,6 +169,8 @@ package final class AlkkagiOnlineStore {
     package var spectatorFeaturesEnabled = false
     /// 고른 판돈 기억(뒤집기 꼴 — 설계 결정 D16).
     package var selectedStake: AlkkagiStake = .three
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
 
     package var hiddenPeerIDs: Set<String> = [] {
         didSet {
@@ -530,11 +536,24 @@ package final class AlkkagiOnlineStore {
             notice = "대화는 100자까지 보낼 수 있어요."
             return
         }
+        // 그룹 개편 DU-06: group 모드는 빠른 문구 글만(서버도 목록 밖 본문을 invalid 로 거절한다).
+        guard !duelGroup.isGroupMode || duelGroup.isQuickPhraseText(body) else {
+            notice = DuelGroupText.quickPhrasesOnly
+            return
+        }
         let generation = resetGeneration
         isSendingChat = true
         defer { if generation == resetGeneration { isSendingChat = false } }
         _ = await perform(.chatSend(matchID: id, body: body, actionID: UUID()))
     }
+
+    /// 빠른 문구 한 건(그룹 개편 DU-06). 알까기 채팅은 본문 하나뿐이라 문구 **글**을 그대로 보낸다(서버는 id · text 둘 다 받는다).
+    package func sendQuickPhrase(_ phrase: DuelQuickPhrase) async {
+        await sendChat(body: phrase.text)
+    }
+
+    /// 빠른 문구 목록을 서버에서 받는다(세션마다 한 번 · 함수가 없으면 오목 여덟 문구).
+    package func refreshQuickPhrases() async { await duelGroup.refreshQuickPhrases(host: host) }
 
     package func setMuted(_ muted: Bool) async {
         guard !isBusy, let state, state.muted != muted,
@@ -759,6 +778,7 @@ package final class AlkkagiOnlineStore {
             if case .lobby = call, response.status == .ok {
                 // ok LOBBY 만 문 상태를 바꾼다(③ · ⑥). 남의 구버전(target_outdated)은 내 availability 를 안 바꾼다(DF#29).
                 availability = response.doorOpen == false ? .serverMissing : .available
+                duelGroup.noteServerStakes(response.stakes)
             }
             applyRuby(response.rubyBalance ?? response.state?.rubyBalance, serverNowMs: response.serverNowMs)
             eventNotice = nil
@@ -988,7 +1008,7 @@ package final class AlkkagiOnlineStore {
             return .set(AlkkagiNoticeText.move(status))
         case .place, .ready, .shoot, .leave, .chatSend, .chatMute:
             return .set(AlkkagiNoticeText.move(status))
-        case .lobby, .ranking, .watch, .watchLive:
+        case .lobby, .ranking, .rankingIn, .watch, .watchLive:
             return status == .ok ? .keep : .set(AlkkagiNoticeText.common(status))
         }
     }

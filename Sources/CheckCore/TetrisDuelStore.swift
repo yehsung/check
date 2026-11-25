@@ -46,7 +46,11 @@ package typealias TetrisDuelStoreHost = GomokuStoreHost
 
 // MARK: - 화면 값 타입
 
-package nonisolated enum TetrisDuelStake: Int, CaseIterable, Sendable { case three = 3, five = 5, ten = 10 }
+/// 판돈(루비). **0 = 판돈 없이**(그룹 개편 DU-04 — 서버 stakes 에 0 이 있을 때만 고른다). `allCases` 는 늘 보이는 단추 3 · 5 · 10 뿐 — `DuelStakeChoice`.
+package nonisolated enum TetrisDuelStake: Int, CaseIterable, Sendable, DuelStakeChoice {
+    case free = 0, three = 3, five = 5, ten = 10
+    package static let allCases: [Self] = [.three, .five, .ten]
+}
 
 package nonisolated struct TetrisDuelUser: Identifiable, Equatable, Sendable {
     package let id: String                 // user uuid 소문자
@@ -364,7 +368,7 @@ package nonisolated enum TetrisDuelNoticeText {
     package static func challenge(_ status: TetrisRPCStatus, need: Int? = nil, have: Int? = nil) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return "신청할 수 없는 상대예요"
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요")
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .targetFocused: return "상대가 집중 모드라 신청할 수 없어요"
         case .targetOutdated: return "상대가 앱을 업데이트해야 해요"
@@ -533,6 +537,8 @@ package final class TetrisDuelStore {
     // 순위(로직은 TetrisDuelStoreGame.swift 의 순위 절).
     /// **순위 적재의 주 스위치. 기본 false.** 공용 스토어라 그리지도 않는 기기(폰 1.0.11 전)가 순위를 당기지 않게 한다.
     package var rankingEnabled = false
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
     package var ranking: TetrisDuelRankingBoard?
     package var rankingLoadFailed = false
     package var hasLoadedRanking = false
@@ -867,6 +873,7 @@ package final class TetrisDuelStore {
             return
         }
         noteServerNow(response.serverNowMs)
+        duelGroup.noteServerStakes(response.stakes)
         if availability != .available { availability = .available }
         if lobbyLoadFailed { lobbyLoadFailed = false }
         if !hasLoadedLobby { hasLoadedLobby = true }

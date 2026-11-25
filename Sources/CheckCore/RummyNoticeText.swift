@@ -33,7 +33,7 @@ package nonisolated enum RummyNoticeText {
     package static func invitation(_ room: RummyRoom) -> String {
         let name = room.host?.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? "친구"
         guard let stake = room.stake else { return "\(name)님이 아잉 큐브에 초대했어요" }
-        return "\(name)님이 아잉 큐브에 초대했어요 · 판돈 \(stake)"
+        return "\(name)님이 아잉 큐브에 초대했어요 · \(DuelGroupText.stakeLabel(stake))"
     }
 
     /// 첫 등록 진행 표시("첫 등록 18/30점").
@@ -91,7 +91,7 @@ package nonisolated enum RummyNoticeText {
         case .invalid:
             switch action {
             case .create: return "고를 수 없는 판돈이에요"
-            case .invite: return "초대할 수 없는 사람이에요"
+            case .invite: return DuelGroupText.inviteInvalid(legacy: "초대할 수 없는 사람이에요")
             case .join: return "참가할 수 없는 방이에요"
             default: return tryAgain
             }

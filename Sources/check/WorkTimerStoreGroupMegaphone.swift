@@ -12,6 +12,7 @@ enum GroupMegaphoneCopy {
     static func explainer(_ name: String?) -> String { "\(name ?? "그룹") 사람들 화면에 크게 떠요 · 집중 중인 사람은 빼요" }
     static let personal = "그룹에 들면 그 그룹 사람들에게 보낼 수 있어요"
     static func barTitle(_ name: String?) -> String { "\(name ?? "그룹")에 보내기" }
+    static func placeholder(_ name: String?) -> String { "\(name ?? "그룹") 사람들에게 할 말을 적어 주세요" }
 }
 
 extension WorkTimerStore {
@@ -38,6 +39,18 @@ extension WorkTimerStore {
         guard megaphoneUsesGroups else { return MegaphoneText.explainer }
         if megaphoneBlockedForPersonal { return GroupMegaphoneCopy.personal }
         return GroupMegaphoneCopy.explainer(megaphoneSelectedGroup?.name)
+    }
+
+    /// 입력칸 안내 글 — group 모드는 고른 그룹 이름으로(MG-01 — '모두에게'가 아니다), 개인은 보낼 수 없는 까닭, legacy 는 지금 글자.
+    var megaphonePlaceholderText: String {
+        guard megaphoneUsesGroups else { return MegaphoneText.placeholder }
+        if megaphoneBlockedForPersonal { return GroupMegaphoneCopy.personal }
+        return GroupMegaphoneCopy.placeholder(megaphoneSelectedGroup?.name)
+    }
+
+    /// 확성기 스토어의 보내기 문(두 단계 공통)에 꽂는 이유 — group 모드 개인이면 막는다. 단추 잠금(`megaphoneBlockedForPersonal`)과 짝.
+    var megaphoneSendBlockedReason: String? {
+        megaphoneBlockedForPersonal ? GroupMegaphoneCopy.personal : nil
     }
 
     /// 하단 바 첫 줄(확인 단계가 아닐 때) — group 모드는 "<그룹>에 보내기", legacy 는 nil(지금 글자).

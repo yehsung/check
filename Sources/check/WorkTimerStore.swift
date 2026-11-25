@@ -2310,6 +2310,8 @@ final class WorkTimerStore {
         // 옛 서버 · legacy 는 칸이 없어 늘 거짓이다(지금 동작). 맥 배너에는 소리가 없어 끌 것이 배너뿐이다.
         megaphoneBanner.suppressesBanner = { $0.quiet }
         // 보낸 사람 본인에게도 보낸 직후 자기 배너를 한 번(서버 fan-out 에는 본인이 없다 — 계약 C2).
+        // group 모드 개인(든 그룹 없음)은 보낼 곳이 없다 — 단추 · Return · 확인 단계가 같은 문을 본다(MG-01).
+        megaphone.sendBlockedReason = { [weak self] in self?.megaphoneSendBlockedReason }
         megaphone.onSent = { [weak self] body, megaphoneID in
             self?.presentOwnMegaphoneBanner(body: body, megaphoneID: megaphoneID)
         }

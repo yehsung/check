@@ -69,7 +69,7 @@ struct MegaphoneComposer: View {
 
     @ViewBuilder
     private func field(_ mega: MegaphoneStore) -> some View {
-        TextField(MegaphoneText.placeholder,
+        TextField(store.megaphonePlaceholderText,
                   text: Binding(get: { mega.draft }, set: { mega.setDraft($0) }),
                   axis: .vertical)
             .textFieldStyle(.plain)

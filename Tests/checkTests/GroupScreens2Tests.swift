@@ -347,6 +347,36 @@ struct GroupScreens2Tests {
         #expect(MegaphoneComposer.barTitle(personal.megaphone) == "모두에게 보내기", "legacy 글자가 바뀌었다")
     }
 
+    @Test("확성기 개인 잠금은 짝이다 — Return(requestSend) · 확인 단계(confirmSend)도 같은 문 · 요청 0건 · 안내 글은 그룹 이름(검토 ui#6)")
+    func megaphonePersonalLockIsPaired() async {
+        let host = "group2-mega-lock"
+        let personal = store2(host)
+        defer { stop(personal) }
+        groupScreenSeed(personal, mine: F.mineJSON([]))
+        personal.megaphone.setDraft("모두 안녕")
+        personal.megaphone.requestSend()   // 단추를 지나지 않는 Return 길
+        #expect(!personal.megaphone.isConfirming, "개인이 확인 단계로 갔다")
+        #expect(personal.megaphone.notice == GroupMegaphoneCopy.personal)
+        #expect(!personal.megaphone.confirmSend(), "확인 단계 문이 열려 있다")
+        #expect(personal.megaphonePlaceholderText == GroupMegaphoneCopy.personal)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(!GroupStoreStubProtocol.rpcs(host: host).contains("send_megaphone"))
+
+        // 그룹이 있으면 막지 않는다 · 안내 글은 그 그룹 이름.
+        let member = store2("group2-mega-lock-member")
+        defer { stop(member) }
+        groupScreenSeed(member, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
+        member.syncMegaphoneTeamForMode()
+        #expect(member.megaphoneSendBlockedReason == nil)
+        #expect(member.megaphonePlaceholderText == "아잉 스터디 사람들에게 할 말을 적어 주세요")
+
+        // legacy 는 지금 글자 · 막지 않는다.
+        let legacy = store2("group2-mega-lock-legacy", bootstrap: nil)
+        defer { stop(legacy) }
+        #expect(legacy.megaphonePlaceholderText == MegaphoneText.placeholder)
+        #expect(legacy.megaphoneSendBlockedReason == nil)
+    }
+
     @Test("로그인 전 판 정보는 이 화면이 묻지 않는다 — 비추기만(adoptPreLoginRelease) · 요청 0건(검토 ui#2)")
     func preLoginReleaseIsAdoptedNotFetched() async {
         let host = "group2-prelogin-adopt"

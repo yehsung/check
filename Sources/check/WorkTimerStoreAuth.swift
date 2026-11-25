@@ -98,7 +98,8 @@ extension WorkTimerStore {
     /// 세션을 손에 넣은 직후의 **공통 마무리**. 비밀번호/OTP 등 세션을 얻는 경로가 늘어나도 로그인 이후의
     /// 일은 반드시 여기 한 곳을 지나게 한다 — 복제하면 언젠가 갈리고, 갈린 쪽은 "로그인은 됐는데 팀이 없다 /
     /// 하트비트가 안 돈다 / 회고가 안 뜬다"처럼 **화면상 정상으로 보이는** 결함으로만 드러난다.
-    func completeSignIn(_ signedInSession: SupabaseSession, email: String) async {
+    /// `email` 이 nil 이면(구글 · 애플 — 그룹 개편 WorkTimerStoreGroupAccount) 저장한 로그인 이메일을 건드리지 않는다.
+    func completeSignIn(_ signedInSession: SupabaseSession, email: String?) async {
         let generation = sessionGeneration
         session = signedInSession
         persistSession(signedInSession, email: email)

@@ -831,7 +831,9 @@ extension WorkTimerStore {
         let usage = tokenUsage.currentMonthUsage
         // 맥 앱스토어 판(v0.3.51)은 프로브가 **없다**(`MacEdition.probesCodexAccount` — 로그인 셸·`codex app-server` 를 띄울 수 없다).
         // 부르지 않으므로 계정 상태도 nil 로 남아 서버에는 '모름'으로 간다('미로그인'으로 오보하지 않는다).
-        if session != nil, tokenUsageCollect, tokenUsageCollectLoaded, macEdition.probesCodexAccount, aiToolDataAllowed {
+        // 그룹 개편(AI-01): '모을까요'에 답하기 전(`tokenConsentPending`)에는 프로브도 업로드도 하지 않는다(legacy 는 늘 거짓).
+        if session != nil, tokenUsageCollect, tokenUsageCollectLoaded, macEdition.probesCodexAccount, aiToolDataAllowed,
+           !tokenConsentPending {
             let rolledOver = usage?.month != TokenUsageIncrementalScanner.kstMonthString(now)
             await codexAccount.refreshIfDue(now: now, force: rolledOver)
         }
@@ -868,6 +870,8 @@ extension WorkTimerStore {
         // 맥 앱스토어 판(v0.3.51)은 **AI 기록 읽기 동의**가 없으면 아무것도 올리지 않는다(`aiToolDataAllowed` — Developer ID 판은 늘 참).
         // 동의를 거둔 뒤에도 디스크에 남은 지난 스냅샷이 있을 수 있어, 스캔을 막는 것만으로는 부족하다 — 여기서도 막는다.
         guard tokenUsageCollect, aiToolDataAllowed else { return }
+        // 그룹 개편(AI-01): 첫 실행 '토큰 숫자를 모을까요'에 답하기 전에는 올리지 않는다(group 모드는 서버도 버린다 — 계약 §1-8).
+        guard !tokenConsentPending else { return }
         guard let usage else { return }
         let accountMonth = account?.monthTotal(usage.month) ?? 0
         // v0.3.12: 안티그래비티만 쓰는 사람도 올린다. `usage.total` 에는 안티그래비티가 들어가지 않으므로(업로드값의 뜻을
@@ -1002,7 +1006,7 @@ extension WorkTimerStore {
     func uploadTokenUsageDailyIfNeeded(
         usage: TokenUsageMonthly, account: CodexAccountUsage?, generation: Int, now: Date
     ) async {
-        guard session != nil, tokenUsageCollect, aiToolDataAllowed else { return }
+        guard session != nil, tokenUsageCollect, aiToolDataAllowed, !tokenConsentPending else { return }
         // 재기준: 날짜가 바뀌었으면 장부를 비운다. 여기서(전송 전) 날짜를 찍어 두는 것이 요건이다 — 실패해도 날짜가 남아야
         // 위 게이트의 dailyDue 가 내려가고, 남은 재시도는 tokenDailyRetryPending 이 맡는다(둘 다 열려 있으면 무한히 열린다).
         let today = TokenDailyGrid.dayString(now)

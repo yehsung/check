@@ -1517,6 +1517,15 @@ struct CheckSettingsView: View {
                     )
                     PanelDivider()
                 }
+                // 그룹 개편(AI-01): AI 토큰 숫자 모으기 — 첫 실행 '모을까요'의 답을 여기서 바꾼다(group 모드만, legacy 엔 행이 없다).
+                if store.showsTokenCollectionSwitch {
+                    CheckSettingsToggleRow(
+                        title: GroupAccountCopy.consentSettingsTitle,
+                        detail: GroupAccountCopy.consentSettingsDetail,
+                        isOn: tokenCollectionBinding
+                    )
+                    PanelDivider()
+                }
                 // 그룹 개편(RK-02): group 모드에선 지금 '공개'가 '내 그룹 순위에 보이기'로 이어지고, 아래에 '전체 순위' 스위치가 선다.
                 CheckSettingsToggleRow(
                     title: store.showsRankScopePicker ? GroupRankCopy.tokenGroupTitle : "AI 토큰 사용량 공개",
@@ -1682,6 +1691,14 @@ struct CheckSettingsView: View {
         Binding(
             get: { store.tokenUsagePublic },
             set: { store.setTokenUsagePublic($0) }
+        )
+    }
+
+    /// 그룹 개편(AI-01) — 토큰 모으기 스위치. 서버 값의 미러(`tokenUsageCollect`)를 그리고, 바꾸면 `set_token_collection`.
+    private var tokenCollectionBinding: Binding<Bool> {
+        Binding(
+            get: { store.tokenUsageCollect },
+            set: { on in Task { @MainActor in await store.setTokenCollection(on) } }
         )
     }
 

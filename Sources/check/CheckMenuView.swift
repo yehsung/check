@@ -1204,6 +1204,10 @@ struct CheckMenuView: View {
                             onBack: { store.closeGroupPanel() }
                         )
                         .environment(\.groupPlainFieldPreview, previewPlainTextEditors)
+                    } else if let question = store.pendingAccountQuestion {
+                        // 첫 로그인 한 번 묻기(그룹 개편 화면 2 — 별명 · 만 14세/약관 · AI 토큰 '모을까요'). 팀 카드 자리를 빌린다 —
+                        // 근무 단추(위 헤더 카드)는 그대로다. 그룹 화면 문(groups_ui)이 닫혀 있으면 서지 않는다(legacy 그림 그대로).
+                        AccountQuestionCard(store: store, question: question)
                     } else if store.showsPersonalHome {
                         // 그룹 없는 개인(GR-02 · DV-04): 팀 카드 자리에 개인 카드 — '그룹에 들면 함께 보여요' + 찾기/코드/만들기 입구.
                         // 근무 단추는 위 헤더 카드에 그대로 있다(막지 않는다).
@@ -6437,6 +6441,31 @@ private struct LoginPanel: View {
                 BrandHeader(subtitle: "팀 생성 완료")
                 PanelDivider()
                 CreatedTeamCodeCard(code: code) { store.dismissCreatedTeamCode() }
+            } else if store.loginUsesSocialOnly {
+                // 그룹 개편(§13-5 · AU-01 · AU-02): 서버가 소셜 가입을 연 판 — 새 가입은 구글 · 애플 단추만, 이메일은 기존 계정 로그인만.
+                BrandHeader(subtitle: mode == .signUp ? GroupAccountCopy.socialSignUpLead : "근무 타이머")
+                PanelDivider()
+                if mode == .signUp {
+                    GroupSignUpChecks(state: store.groupAccount)
+                    SocialLoginButtons(store: store, signUp: true)
+                    Text(GroupAccountCopy.emailOnlyForExisting)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    SocialLoginButtons(store: store, signUp: false)
+                    Text(GroupAccountCopy.emailSignInDivider)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .frame(maxWidth: .infinity)
+                    credentialFields
+                    primaryButton
+                        .disabled(!canSubmitPrimary)
+                }
+                AuthStatusLine(message: store.syncMessage)
+                    .opacity(store.syncMessage == "로그인 필요" ? 0 : 1)
+                    .accessibilityHidden(store.syncMessage == "로그인 필요")
+                switchLink
             } else {
                 BrandHeader(subtitle: subtitle)
                 PanelDivider()
@@ -6447,7 +6476,8 @@ private struct LoginPanel: View {
                     .disabled(!canSubmitPrimary)
                 // 약관 동의 한 줄(v0.3.51 — 심사 지침 1.2 · 5.1.1(i)). **계정이 실제로 만들어지는 가입 폼에만** 선다(폰과 같은 자리 —
                 // 가입 버튼 바로 아래). 두 낱말이 곧 링크다(`SignUpTermsNotice`).
-                if mode == .signUp {
+                // 그룹 모드 이메일 가입은 이 한 줄 대신 약관 동의 체크 칸을 든다(`GroupSignUpChecks`).
+                if mode == .signUp, !store.loginUsesGroupSignup {
                     SignUpTermsNotice()
                 }
                 // 상태 배너 슬롯은 항상 확보하고 메시지 유무는 opacity로만 토글한다 — 오류 배너 등장 시 창 튐 제거.
@@ -6469,6 +6499,8 @@ private struct LoginPanel: View {
         .panelStyle()
         .animation(.easeInOut(duration: 0.22), value: mode)
         .animation(.easeInOut(duration: 0.22), value: store.isCreateTeamMode)
+        // 로그인 전 판 정보(그룹 개편 — 소셜 · 그룹 가입 문). 옛 서버 · 실패면 지금 화면 그대로다.
+        .task { await store.loadPreLoginReleaseIfNeeded() }
     }
 
     private var subtitle: String {
@@ -6476,6 +6508,7 @@ private struct LoginPanel: View {
         case .signIn:
             return "팀 근무 타이머"
         case .signUp:
+            if store.loginUsesGroupSignup { return "계정을 만들어요" }
             return store.isCreateTeamMode ? "새 팀을 만들어요" : "팀 코드로 합류해요"
         }
     }
@@ -6523,7 +6556,11 @@ private struct LoginPanel: View {
             if mode == .signIn {
                 PasswordResetEntryLink(email: store.email) { store.beginPasswordReset(email: $0) }
             }
-            if mode == .signUp {
+            if mode == .signUp, store.loginUsesGroupSignup {
+                // 그룹 개편(MV-03 · SF-09): 팀 코드 · 새 팀 · 센터 칸이 없다 — 초대 코드(선택) + 만 14세 · 약관 동의.
+                GroupSignUpInviteField(state: store.groupAccount)
+                GroupSignUpChecks(state: store.groupAccount)
+            } else if mode == .signUp {
                 // 자리는 **비밀번호 다음 · 팀 블록 바로 위**다(별명→이메일→비밀번호→센터→팀코드).
                 // 별명 바로 뒤에 두면 Enter 로 별명→이메일→비밀번호를 훑는 키보드 체인 한가운데에
                 // 키보드로 못 닿는 칸이 끼어든다(AuthFocusField 체인엔 센터가 없다) — 사용자는 타이핑을
@@ -6586,7 +6623,7 @@ private struct LoginPanel: View {
     private var canSubmitPrimary: Bool {
         switch mode {
         case .signIn: return store.canSync
-        case .signUp: return store.canSubmitSignUp
+        case .signUp: return store.loginUsesGroupSignup ? store.canSubmitGroupSignUp : store.canSubmitSignUp
         }
     }
 
@@ -6607,7 +6644,11 @@ private struct LoginPanel: View {
         case .signIn:
             store.signIn()
         case .signUp:
-            FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUp() }
+            if store.loginUsesGroupSignup {
+                FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUpGroupMode() }
+            } else {
+                FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUp() }
+            }
         }
     }
 
@@ -6625,7 +6666,11 @@ private struct LoginPanel: View {
                 store.signIn()
             }
         case .signUp:
-            if store.isCreateTeamMode {
+            if store.loginUsesGroupSignup {
+                AuthButton(title: "가입", icon: "person.badge.plus", prominent: true) {
+                    FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUpGroupMode() }
+                }
+            } else if store.isCreateTeamMode {
                 AuthButton(title: "팀 만들고 시작하기", icon: "flag.fill", prominent: true) {
                     FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUp() }
                 }
@@ -6641,7 +6686,7 @@ private struct LoginPanel: View {
     @ViewBuilder
     private var links: some View {
         VStack(spacing: 8) {
-            if mode == .signUp {
+            if mode == .signUp, !store.loginUsesGroupSignup {
                 AuthLinkButton(
                     prompt: store.isCreateTeamMode ? "" : "팀 코드가 없나요?",
                     action: store.isCreateTeamMode ? "코드로 참여하기" : "새 팀 만들기"

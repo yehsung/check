@@ -19,6 +19,12 @@ package enum GroupsRules {
         items.reduce(0) { $0 + ($1.chatMuted ? 0 : max(0, $1.chatUnread)) }
     }
 
+    /// 메시지 탭 부제 "안 읽은 메시지 N" 에 더할 대화방 안 읽음 — **알림 끈 방도 센다**(그림 ④ 18 · 명세 배지 규칙 ◇).
+    /// 그래서 부제와 탭 배지(알림 끈 방 제외)는 달라질 수 있다 — 배지는 알림, 부제는 실제로 안 읽은 글 수다.
+    package static func chatUnreadAll(_ items: [GroupChipItem]) -> Int {
+        items.reduce(0) { $0 + max(0, $1.chatUnread) }
+    }
+
     /// 그룹 카드 둘째 줄: "6명 · 공개 · 그룹 평균 15시간 40분"(운영자 관리 그룹은 공개 칸 대신 '운영자 관리').
     package static func cardSubtitle(_ card: GroupCardState) -> String {
         var parts = [GroupsText.memberCount(card.memberCount)]

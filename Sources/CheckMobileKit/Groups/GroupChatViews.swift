@@ -32,14 +32,26 @@ struct GroupChatListSection: View {
                                     dividerLeading: MobileTheme.cardPadding + 56)
             }
         } header: {
-            HStack {
-                Text(GroupsText.chatSectionTitle).font(.title3.weight(.bold)).foregroundStyle(MobileTheme.label)
-                Spacer()
-                Text(GroupsText.chatSectionCount(rows.count)).font(.footnote).foregroundStyle(MobileTheme.label2)
-            }
-            .textCase(nil)
-            .padding(.horizontal, MobileTheme.titleMargin)
+            GroupListHeader(title: GroupsText.chatSectionTitle, trailing: GroupsText.chatSectionCount(rows.count))
+                .textCase(nil)
         }
+    }
+}
+
+/// 메시지 탭 묶음 머리 — '그룹 대화방 2개' 와 '1:1 대화' 가 같은 모양이다(그림 ④).
+struct GroupListHeader: View {
+    let title: String
+    var trailing: String?
+
+    var body: some View {
+        HStack {
+            Text(title).font(.title3.weight(.bold)).foregroundStyle(MobileTheme.label)
+            Spacer()
+            if let trailing {
+                Text(trailing).font(.footnote).foregroundStyle(MobileTheme.label2)
+            }
+        }
+        .padding(.horizontal, MobileTheme.titleMargin)
     }
 }
 

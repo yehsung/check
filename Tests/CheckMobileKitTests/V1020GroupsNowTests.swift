@@ -141,6 +141,43 @@ import Testing
         #expect(store.chatRows.isEmpty && store.roomMessages.isEmpty)
     }
 
+    @Test("메시지 부제는 알림 끈 방까지 센다(배지는 뺀다) · 묶음은 문+방이 있어야 선다 · [모두 읽음]이 방·칩·카드 숫자를 다 비운다")
+    func subtitleCountAndMarkAll() {
+        let store = GroupsStore(defaults: Self.suite("subtitle"))
+        store.apply(items: Self.two, cards: [
+            GroupCardState(groupID: "a", name: "소마 15기", role: .member, isPublic: false, adminManaged: true, memberCount: 79, chatUnread: 12),
+        ])
+        store.applyChat(rows: [
+            GroupChatRowState(id: "a", name: "소마 15기", memberCount: 79, unread: 12, muted: true),
+            GroupChatRowState(id: "b", name: "주말 스터디", memberCount: 6, unread: 3),
+        ])
+        #expect(store.chatUnreadAll == 0 && !store.showsChatSection, "숨김인데 부제에 섞이거나 묶음이 선다")
+        store.setVisible(true)
+        #expect(store.showsChatSection)
+        #expect(store.chatUnreadAll == 15, "부제는 알림 끈 방(12)도 센다 — 그림 ④")
+        #expect(store.chatBadge == 3, "배지는 알림 끈 방을 뺀다 — 보완 (7)")
+        store.markAllChatsReadLocal()
+        #expect(store.chatUnreadAll == 0 && store.chatBadge == 0)
+        #expect(store.chatRows.allSatisfy { $0.unread == 0 }, "방 줄 숫자가 남았다")
+        #expect(store.cards["a"]?.chatUnread == 0, "카드 [대화방] 숫자가 남았다")
+        #expect(store.chatRows.first { $0.id == "a" }?.muted == true, "읽음 처리가 알림 끔을 건드렸다")
+
+        let empty = GroupsStore(defaults: Self.suite("subtitle-empty"))
+        empty.setVisible(true)
+        empty.apply(items: Self.two, cards: [])
+        #expect(!empty.showsChatSection, "방이 없는데 묶음이 선다")
+    }
+
+    @Test("메시지 탭 배선: 부제는 1:1 + 대화방(알림 끈 방 포함) · 묶음이 서면 [모두 읽음]이 위로 가서 대화방도 읽음 · '1:1 대화' 머리 — 주석을 걷고 본다")
+    func messagesTabWiring() throws {
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesTab.swift").filter { !$0.isWhitespace }
+        let subtitle = "MessagesListRules.subtitle(unreadCount:store.badgeCount+(store.context.links.groups?.chatUnreadAll??0))"
+        #expect(tab.components(separatedBy: subtitle).count - 1 == 2, "부제 두 곳(iOS 26 머리 · 그 전 목록 첫 줄) 중 대화방을 안 세는 곳이 있다")
+        #expect(tab.contains("groups.markAllChatsReadLocal()"), "[모두 읽음]이 대화방을 안 비운다")
+        #expect(tab.contains("GroupListHeader(title:GroupsText.directSectionTitle)"), "1:1 묶음 머리가 없다")
+        #expect(tab.contains("$0.showsChatSection?$0:nil"), "묶음·머리·위 [모두 읽음]이 같은 조건을 안 본다")
+    }
+
     @Test("탈퇴한 사람의 글은 '탈퇴한 사용자' · 말풍선 시각은 KST 시:분")
     func chatLabels() {
         let gone = GroupChatMessageState(id: 1, isMine: false, senderName: nil, kind: .text("x"), sentAt: Date(timeIntervalSince1970: 0))

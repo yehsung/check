@@ -23,7 +23,7 @@ struct MessagesTab: View {
                 onNewConversation: { showsNewConversation = true }
             )
             .navigationTitle(AingTab.messages.title)
-            .modifier(MessagesListSubtitle(text: MessagesListRules.subtitle(unreadCount: store.badgeCount)))
+            .modifier(MessagesListSubtitle(text: MessagesListRules.subtitle(unreadCount: store.badgeCount + (store.context.links.groups?.chatUnreadAll ?? 0))))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     MessagesMegaphoneToolbarButton { showsMegaphone = true }
@@ -162,6 +162,8 @@ struct MessagesListView: View {
         // ① 근무중+안읽음 ② 근무안함+안읽음 ③ 근무중+다읽음 ④ 근무안함+다읽음, 같은 무리 안에서는 최근순.
         // **찌르기만 있는 사람도 행이 선다**. 뷰는 값을 그대로 그린다(배지·시각·안 읽음을 다시 세지 않는다).
         let rows = store.threadItems(now: now)
+        // 1.0.20: 그룹 대화방 묶음이 서는가(문 열림 + 방 하나 이상). 서면 [모두 읽음]이 위로 가고 1:1 묶음에 머리가 붙는다.
+        let groupRooms = store.context.links.groups.flatMap { $0.showsChatSection ? $0 : nil }
         // 집중 중인 상대(1.0.17 · 대표 답 #d_6A32rmcoJZZd "말 걸 수 있는 줄 전부")는 **한 번** 받아 줄마다 묻는다 — 출처는 [보내기] 잠금과 같은
         // `MessagesStore.focusedPeerIDs` 하나다(차단 거르기도 거기서 한다).
         let focused = store.focusedPeerIDs
@@ -170,7 +172,7 @@ struct MessagesListView: View {
             if #available(iOS 26.0, *) {
                 EmptyView()
             } else {
-                if let subtitle = MessagesListRules.subtitle(unreadCount: store.badgeCount) {
+                if let subtitle = MessagesListRules.subtitle(unreadCount: store.badgeCount + (store.context.links.groups?.chatUnreadAll ?? 0)) {
                     Text(subtitle)
                         .font(.subheadline)
                         .monospacedDigit()
@@ -193,25 +195,42 @@ struct MessagesListView: View {
                 InlineNotice(text: "새 메시지를 불러오지 못했어요. 당겨서 다시 시도해 주세요", kind: .error)
                     .cardListPlainRow()
             }
-            if let groups = store.context.links.groups, groups.isVisible, !groups.chatRows.isEmpty {
-                // 1.0.20 B안 ④: 맨 위 '그룹 대화방' 묶음(1:1 이 비어도 보인다). 켜는 날까지 숨김(`groups_ui`).
+            if let groups = groupRooms {
+                // 1.0.20 B안 ④: [모두 읽음]은 맨 위(그룹 대화방 묶음 위) — 1:1 과 대화방을 함께 읽음으로(명세 11-1).
+                if !store.sortUnreadPeerIDs.isEmpty || groups.chatUnreadAll > 0 {
+                    HStack {
+                        Spacer(minLength: 0)
+                        AingButton(MessagesListText.markAllRead, kind: .tinted, size: .sm) {
+                            store.markAllConversationsRead()
+                            groups.markAllChatsReadLocal()
+                        }
+                    }
+                    .cardListPlainRow(top: 0, bottom: 4)
+                }
+                // 맨 위 '그룹 대화방' 묶음(1:1 이 비어도 보인다). 켜는 날까지 숨김(`groups_ui`).
                 GroupChatListSection(rows: groups.chatRows, now: now) { id in
                     store.context.router.push(GroupDestination.chat(groupID: id), on: .messages)
                 }
+                // 그 아래 1:1 묶음 머리 "1:1 대화"(그림 ④). 묶음이 없으면(켜는 날 전) 지금 모습 그대로 머리가 없다.
+                GroupListHeader(title: GroupsText.directSectionTitle)
+                    .cardListPlainRow(top: 14, bottom: 6)
             }
             if rows.isEmpty {
                 emptyContent
                     .cardListPlainRow()
             } else {
                 // [모두 읽음] — 안 읽은 대화(메시지 ∪ 찌르기)가 있을 때만(대표 결정 11-10). 목록 머리 오른쪽 작은 단추.
-                if !store.sortUnreadPeerIDs.isEmpty {
-                    HStack {
-                        Spacer(minLength: 0)
-                        AingButton(MessagesListText.markAllRead, kind: .tinted, size: .sm) {
-                            store.markAllConversationsRead()
+                // 그룹 대화방 묶음이 서면 위(묶음 위)로 올라간다.
+                if groupRooms == nil {
+                    if !store.sortUnreadPeerIDs.isEmpty {
+                        HStack {
+                            Spacer(minLength: 0)
+                            AingButton(MessagesListText.markAllRead, kind: .tinted, size: .sm) {
+                                store.markAllConversationsRead()
+                            }
                         }
+                        .cardListPlainRow(top: 0, bottom: 4)
                     }
-                    .cardListPlainRow(top: 0, bottom: 4)
                 }
                 Section {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { offset, row in

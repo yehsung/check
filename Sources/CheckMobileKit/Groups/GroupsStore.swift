@@ -41,6 +41,19 @@ package final class GroupsStore {
     /// 메시지 탭·앱 아이콘 배지에 더할 대화방 안 읽음(알림 끈 방 제외). 숨김이면 0.
     package var chatBadge: Int { isVisible ? GroupsRules.chatBadge(items) : 0 }
 
+    /// 메시지 탭 부제에 더할 대화방 안 읽음(알림 끈 방 포함). 숨김이면 0.
+    package var chatUnreadAll: Int { isVisible ? GroupsRules.chatUnreadAll(items) : 0 }
+
+    /// 메시지 탭에 '그룹 대화방' 묶음이 서는가(문이 열렸고 방이 하나라도 있다). 묶음·'1:1 대화' 머리·맨 위 [모두 읽음]이 같이 본다.
+    package var showsChatSection: Bool { isVisible && !chatRows.isEmpty }
+
+    /// [모두 읽음]의 대화방 몫 — 모든 방의 안 읽은 수를 0 으로. 서버(`team_chat_mark_read` 방마다 마지막 글 id)는 넘김 뒤 잇는다.
+    package func markAllChatsReadLocal() {
+        for index in chatRows.indices { chatRows[index].unread = 0 }
+        for index in items.indices { items[index].chatUnread = 0 }
+        for key in Array(cards.keys) { cards[key]?.chatUnread = 0 }
+    }
+
     package func setVisible(_ visible: Bool) {
         guard isVisible != visible else { return }
         isVisible = visible

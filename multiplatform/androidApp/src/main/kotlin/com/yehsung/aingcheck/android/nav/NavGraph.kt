@@ -195,12 +195,23 @@ internal inline fun <reified T : Any> NavGraphBuilder.shellScreen(
  * (쳐 둔 이메일을 들고 가야 해서 — SignedOutEntry). Dest.SignUp · PasswordReset 은 딥링크·데모로 바로 열 때만 쓴다.
  */
 @Composable
-fun SessionNavHost(navController: NavHostController, modifier: Modifier = Modifier, screens: W3aScreenDeps? = null) {
+fun SessionNavHost(
+    navController: NavHostController,
+    modifier: Modifier = Modifier,
+    screens: W3aScreenDeps? = null,
+    // 〔판 10 · WP-13〕 로그인 전에 받은 초대 링크의 코드(앱 모델 pendingInviteCode) — 가입 초대 칸에 채운다 · 가입이 그 칸으로 합류해 보면 [onInviteUsed].
+    inviteCode: String? = null,
+    onInviteUsed: () -> Unit = {},
+) {
     val open: (Any) -> Unit = { navController.navigate(it) }
     NavHost(navController, startDestination = Dest.SessionGraph, modifier = modifier) {
         navigation<Dest.SessionGraph>(startDestination = Dest.Login) {
-            composable<Dest.Login> { if (screens == null) LoginPlaceholder(open) else SignedOutEntry(screens.session) }
-            composable<Dest.SignUp> { if (screens == null) SignUpPlaceholder() else SignUpEntry(screens.session, confirmEmail = null) }
+            composable<Dest.Login> {
+                if (screens == null) LoginPlaceholder(open) else SignedOutEntry(screens.session, inviteCode = inviteCode, onInviteUsed = onInviteUsed)
+            }
+            composable<Dest.SignUp> {
+                if (screens == null) SignUpPlaceholder() else SignUpEntry(screens.session, confirmEmail = null, inviteCode = inviteCode, onInviteUsed = onInviteUsed)
+            }
             composable<Dest.PasswordReset> {
                 if (screens == null) PasswordResetPlaceholder() else PasswordResetEntry(screens.session, screens.session.storedEmail ?: "")
             }

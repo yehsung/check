@@ -199,6 +199,22 @@ class NowStore(
     /** 한 줄 안내(불러오기 실패). 받아 둔 값은 지우지 않는다. */
     var notice: String? by mutableStateOf(null)
         private set
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-13〕 그룹 화면 문이 닫힌 동안 받은 초대 링크(A-30)
+
+    /** 문이 닫힌 동안(legacy) 연 초대 링크의 코드(정규화). 무소속이면 판 9 합류 카드에 채우고, 아니면 [inviteLinkNotice] 한 줄. */
+    var inviteLinkCode: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * '곧 열려요' 한 줄 — 링크를 받았는데 합류 카드가 서지 않을 때(팀이 있다 · group 인데 그룹 화면 문만 닫혔다). 소속을 아직 모르면 띄우지 않는다
+     * (곧 무소속 카드가 설 수도 있다 — 한 줄이 깜박였다 사라지지 않게). 뒤로 가거나 · 카드로 팀에 들거나 · 로그아웃하면 지운다.
+     */
+    val inviteLinkNotice: String?
+        get() {
+            if (inviteLinkCode == null || blocksWorkForNoTeam || isSettlingTeam) return null
+            return if (membership != null || isGroupMode) NowText.inviteLinkSoon else null
+        }
     var lastRefreshedAt: SwiftDate? by mutableStateOf(null)
         private set
 
@@ -309,6 +325,8 @@ class NowStore(
      * 그동안 무소속 카드는 내린다([isSettlingTeam] → 스피너). 재로그인은 요구하지 않는다.
      */
     private fun adoptSettledTeam() {
+        // 〔WP-13〕 링크로 채운 코드는 다 썼다 — 팀이 생긴 뒤 '곧 열려요' 한 줄이 서지 않게.
+        inviteLinkCode = null
         teamSettleSerial += 1
         isSettlingTeam = true
         hasNoTeam = false
@@ -318,6 +336,15 @@ class NowStore(
         refresh()
         // 팀 이름·역할은 다른 탭(나 탭 설정 · 머리)도 읽는다 — 로그인 직후와 같은 길로 한 번 채운다.
         scope.launch { context.sessionStore.refreshProfile() }
+    }
+
+    /**
+     * 〔판 10 · WP-13〕 그룹 화면 문이 닫힌 동안(legacy) 초대 링크가 왔다(앱 모델 `openRoute` — A-30). 판 9 합류 카드의 코드 칸에 채운다(카드가 이미 떠 있어도
+     * 칸이 따라온다 — 미리보기 `lookup_team_by_code` 는 칸이 부른다, 카드가 안 서면 부르지 않는다). 팀이 있으면 [inviteLinkNotice] 한 줄만 선다.
+     */
+    fun holdInviteLink(code: String) {
+        inviteLinkCode = code
+        teamJoin.form.prefillCode(code)
     }
 
     /** 참여코드 카드 [확인](맥 `dismissCreatedTeamCode`). */
@@ -344,6 +371,8 @@ class NowStore(
 
     fun appDidEnterBackground() {
         isActive = false
+        // 〔WP-13〕 '곧 열려요' 한 줄은 그 링크를 연 자리에서만 — 돌아왔을 때 남지 않게(칸에 채운 코드는 그대로).
+        inviteLinkCode = null
         refreshTimer?.cancel()
         refreshTimer = null
         // 되돌리기 창은 닫는다(삭제는 이미 파일에 있다) — 돌아왔을 때 몇 시간 지난 토스트가 남지 않게.
@@ -374,6 +403,7 @@ class NowStore(
         hasLoadedDirectory = false
         isRefreshing = false
         notice = null
+        inviteLinkCode = null
         lastRefreshedAt = null
         isSavingGoal = false
         goalNotice = null

@@ -210,6 +210,8 @@ fun NowScreen(
                 NowUpdateNoticeRow(onOpenUpdate, store::dismissUpdateNotice, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
             }
             store.notice?.let { InlineNotice(it, NoticeKind.Warning, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
+            // 〔판 10 · WP-13〕 문이 닫힌 동안 받은 초대 링크(팀이 있을 때) — '곧 열려요' 한 줄(A-30). 무소속이면 아래 합류 카드에 코드가 채워진다.
+            store.inviteLinkNotice?.let { InlineNotice(it, NoticeKind.Info, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
             store.createdTeamCode?.let { code -> CreatedTeamSection(code, onConfirm = store::dismissCreatedTeamCode) }
             StatusSection(store, work, characterID, now, onEditGoal, groupsOpen)
             if (groupsOpen && profile?.groupsLoaded == true) {

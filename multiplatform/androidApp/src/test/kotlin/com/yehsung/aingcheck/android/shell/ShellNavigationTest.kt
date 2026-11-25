@@ -120,6 +120,33 @@ class ShellNavigationTest {
         }
     }
 
+    /**
+     * 〔판 10 · WP-13〕 로그아웃 중 받은 초대 링크(App Links — https)는 버리지 않고, 로그인 뒤 지금 탭 위에 그 코드로 들어가기 시트를 연다.
+     * 셸 몫(링크 → 라우트 → 지금 탭 + GroupJoin(코드))을 잰다 — 앱 모델이 로그인 · 서버 문 재확인을 지나 쥐고 가는 몫은 PhoneInviteLinkTest.
+     */
+    @Test
+    fun inviteLinkWhileSignedOutOpensTheJoinSheetAfterSignIn() {
+        app.container.setPlaceholderPhase(ShellPhase.SIGNED_OUT)
+        ActivityScenario.launch<MainActivity>(deepLink("https://aing-check.vercel.app/g/K7Q2M9XA/?utm=kakao")).use {
+            compose.onNodeWithTag("placeholder:로그인").assertExists()
+            compose.waitUntil { app.container.visibleRoute.route.value == null }
+            app.container.setPlaceholderPhase(ShellPhase.SIGNED_IN)
+            compose.waitUntil { app.container.visibleRoute.route.value == AingRoute.GroupInvite("K7Q2M9XA") }
+            compose.onNodeWithTag("placeholder:코드로 들어가기").assertExists()
+            compose.onNodeWithText("K7Q2M9XA").assertExists()
+            compose.onNodeWithTag("tab:now").assertIsSelected()
+        }
+    }
+
+    /** 〔WP-13〕 다른 호스트 · http 링크는 앱이 받아도 아무 화면도 열지 않는다(시작 탭 그대로). */
+    @Test
+    fun foreignWebLinkStaysOnTheStartTab() {
+        ActivityScenario.launch<MainActivity>(deepLink("https://evil.example/g/K7Q2M9XA")).use {
+            compose.onNodeWithText(AingRoute.Now.url).assertExists()
+            compose.onNodeWithTag("tab:now").assertIsSelected()
+        }
+    }
+
     @Test
     fun unknownDeepLinkStaysOnTheStartTab() {
         ActivityScenario.launch<MainActivity>(deepLink("aingcheck://nope/1")).use {

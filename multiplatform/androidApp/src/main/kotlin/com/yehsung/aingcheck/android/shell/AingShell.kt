@@ -186,7 +186,8 @@ private fun AssembledShell(
             }
             ShellPhase.SIGNED_OUT -> {
                 LaunchedEffect(Unit) { onVisibleRoute(null) }
-                SessionNavHost(rememberNavController(), screens = app.w3a)
+                // 〔판 10 · WP-13〕 로그인 전에 받은 초대 링크는 앱 모델이 쥐고 가입 초대 칸에 채운다(로그인 뒤엔 들어가기 시트).
+                SessionNavHost(rememberNavController(), screens = app.w3a, inviteCode = phone.pendingInviteCode, onInviteUsed = phone::dropPendingInvite)
             }
             ShellPhase.SIGNED_IN -> OnboardingGate(app, onVisibleRoute) { SignedInTabs(onVisibleRoute, app) }
         }

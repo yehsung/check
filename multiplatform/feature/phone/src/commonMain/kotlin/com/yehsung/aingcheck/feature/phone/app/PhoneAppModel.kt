@@ -1,6 +1,9 @@
 // 원본: Sources/CheckMobileKit/App/MobileAppModel.swift · Sources/CheckMobileKit/App/MobileEnvironment.swift(조립 재료) @ 3bd04bd
 package com.yehsung.aingcheck.feature.phone.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.stores.rooms.adoptRoomMatch
 import com.yehsung.aingcheck.core.foundation.platform.Collation
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -67,6 +70,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 /**
  * 폰 앱 조립 재료(Swift `MobileEnvironment`). 조립 지점(Android `AppContainer` — K11 조정자)이 플랫폼 구현을 채워 넘긴다. 벽시계([clock])·
@@ -197,6 +201,14 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
      * 열리면 링크가 client_release 왕복보다 먼저 온다 — dbase-fix 검증 V1).
      */
     var pendingLaunchRoute: PhoneRouteTarget? = null
+        private set
+
+    /**
+     * 〔판 10 · WP-13〕 로그인 전에 받은 그룹 초대 링크의 코드(정규화). 다른 링크와 달리 **로그아웃이어도 버리지 않는다** — 남의 화면을 여는 링크가 아니라
+     * 가입하러 온 사람의 첫 링크다(아이폰 `MobileAppModel.keepsWhileSignedOut` 와 같은 결정). 로그아웃 화면이 가입 초대 칸에 채우고([dropPendingInvite] —
+     * 가입이 그 칸으로 합류해 보면 지운다), 로그인되면 서버 문을 다시 물은 뒤 연다([openRoute]).
+     */
+    var pendingInviteCode: String? by mutableStateOf(null)
         private set
 
     init {
@@ -560,9 +572,15 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
     /**
      * 딥링크(위젯 · 알림 · `aingcheck://`)로 열기. 실행 복원 중이면 붙잡아 두었다가 로그인 상태가 되면 연다(true). 로그아웃·업데이트 필요 상태면
-     * 무시한다(false) — 로그인 화면 뒤에 남의 대화가 열리지 않게.
+     * 무시한다(false) — 로그인 화면 뒤에 남의 대화가 열리지 않게. 〔WP-13〕 초대 링크만은 그때도 쥔다([pendingInviteCode]).
      */
     fun handleOpenRoute(target: PhoneRouteTarget): Boolean {
+        // 〔WP-13〕 초대 링크만은 로그인 전(실행 복원 · 로그아웃 · 업데이트 필요)에도 쥔다 — 실행 복원이 로그아웃으로 끝나도 버리지 않는다(start 의 버리기는 pendingLaunchRoute 만).
+        if (target is PhoneRouteTarget.GroupInvite && !session.isSignedIn) {
+            if (target.code.isEmpty()) return false
+            pendingInviteCode = target.code
+            return true
+        }
         if (session.phase == SessionPhase.Launching) {
             pendingLaunchRoute = target
             return true
@@ -584,6 +602,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
      * - 체스(Android 만): 오목·테트리스 판이 흐르면([GamesStore.chessEntryBlock]) 게임 탭 첫 화면에 세운다(한 사람 한 판 — 세 방향).
      * - 나: 탭을 뿌리로 열고 `MeStore.open` 이 하위 화면을 쌓는다(제보 링크는 그 제보에 초점).
      * - 순위: 판을 고른다. 그 밖(지금 · 메시지)은 그대로 연다.
+     * - 〔판 10 · WP-13〕 그룹(초대 · 목록 · 상세 · 요청 · 대화방): 문이 닫혀 있으면 지금 탭으로 접는다 — 초대는 판 9 합류 카드에 코드를 채운다(A-30).
+     *   대결 받은 신청 여섯은 게임 갈래 그대로(`routeStep` 이 그 게임의 입구 막기를 본다).
      */
     fun openRoute(target: PhoneRouteTarget) {
         // 떠나는 문을 **먼저** 지난다 — 나 · 순위 갈래는 router.open 뒤에 쌓기를 더 하니, 방장이 멈춰 묻는 동안 그 뒤 일이 먼저 나가면 안 된다. 수락하면 이 대상을 그때의 규칙으로 다시 푼다.
@@ -605,7 +625,50 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     rankings.open(target.board)
                 }
                 PhoneRouteTarget.Now, PhoneRouteTarget.Messages, is PhoneRouteTarget.Message -> router.open(target)
+                // 〔판 10 · WP-13〕 그룹 라우트: 그룹 화면 문(`mode == group ∧ groups_ui`)이 닫혀 있으면 지금 탭으로 접는다(목적지가 없는 판 9 모습).
+                // 초대: 문이 열렸으면 코드로 들어가기 시트(미리보기 `team_preview` → `team_join` — WP-07 시트). 닫혀 있으면(legacy · A-30) 지금 탭을 열고
+                // 판 9 합류 카드에 코드를 채운다 — 팀이 있으면 카드 대신 '곧 열려요' 한 줄(NowStore.holdInviteLink). 새 RPC 는 부르지 않는다.
+                is PhoneRouteTarget.GroupInvite -> when {
+                    target.code.isEmpty() -> router.open(PhoneRouteTarget.Now)
+                    groups.isOpen -> router.open(target)
+                    else -> {
+                        now.holdInviteLink(target.code)
+                        router.open(PhoneRouteTarget.Now)
+                    }
+                }
+                PhoneRouteTarget.Groups, is PhoneRouteTarget.Group, is PhoneRouteTarget.GroupRequests ->
+                    router.open(if (groups.isOpen) target else PhoneRouteTarget.Now)
+                // 대화방은 대화방 문(`team_chat`)까지 — 그룹 문만 열렸으면 그 그룹 상세로.
+                is PhoneRouteTarget.TeamChat -> router.open(
+                    when {
+                        groups.chatOpen -> target
+                        groups.isOpen -> PhoneRouteTarget.Group(target.teamID)
+                        else -> PhoneRouteTarget.Now
+                    },
+                )
             }
+        }
+    }
+
+    /** 〔WP-13〕 가입 화면이 초대 칸의 코드로 합류를 해 봤다(SignUpStore.onInviteCodeUsed) — 쥐고 있던 초대 링크는 다 썼다. */
+    fun dropPendingInvite() {
+        pendingInviteCode = null
+    }
+
+    /**
+     * 〔WP-13〕 로그인 뒤 쥐고 있던 초대 링크를 연다 — 로그인 직후 서버 문 재확인(`app_bootstrap`)이 끝난 **뒤**에. 숨김 계정(Phase B)은 로그인 전
+     * `client_release` 가 일반 쪽(legacy)이라 지금 열면 판 9 길로 접힌다(◇39). 재확인은 로그인 고리가 막 띄우므로 한 번 양보한 뒤 기다린다.
+     * 그 사이 로그아웃했으면 쥔 채로 둔다(다음 로그인에 연다).
+     */
+    private fun openPendingInviteAfterGate() {
+        if (pendingInviteCode == null) return
+        environment.scope.launch {
+            yield()
+            session.pendingServerGateCheck?.join()
+            val code = pendingInviteCode ?: return@launch
+            if (!session.isSignedIn) return@launch
+            pendingInviteCode = null
+            openRoute(PhoneRouteTarget.GroupInvite(code))
         }
     }
 
@@ -626,6 +689,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             pendingLaunchRoute = null
             openRoute(route)
         }
+        openPendingInviteAfterGate()
     }
 
     private fun sessionDidSignOut() {

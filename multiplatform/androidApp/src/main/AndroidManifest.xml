@@ -70,6 +70,17 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="aingcheck" />
             </intent-filter>
+            <!-- 〔판 10 · WP-13〕 그룹 초대 링크 App Links(계약 §13 ◇38 · §9 앱 열기 파일 · WBS A-24): https://aing-check.vercel.app/g/<코드> 만.
+                 확인 파일(/.well-known/assetlinks.json)은 랜딩이 같은 호스트에 넘겨주기 없이 올린다(android-v10/assetlinks-values.md).
+                 호스트가 바뀌면 이 줄과 AingRoute.INVITE_HOST 를 같이(MergedManifestTest 가 둘을 맞춰 잰다). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="aing-check.vercel.app" />
+                <data android:pathPrefix="/g/" />
+            </intent-filter>
         </activity>
 
         <service

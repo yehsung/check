@@ -5,6 +5,7 @@ package com.yehsung.aingcheck.android.routing
 
 import com.yehsung.aingcheck.android.push.AingChannel
 import com.yehsung.aingcheck.android.push.PushDecision
+import com.yehsung.aingcheck.core.net.normalizeInviteCode
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.stores.games.GamesRouteRequest
 import com.yehsung.aingcheck.core.stores.me.MeRoute
@@ -32,6 +33,13 @@ object RouteTargets {
         AingRoute.Shop -> PhoneRouteTarget.Me(MeRoute.Shop)
         is AingRoute.Feedback -> PhoneRouteTarget.Me(MeRoute.Feedback(route.reportId))
         AingRoute.Settings -> PhoneRouteTarget.Me(MeRoute.Settings)
+        // 〔판 10 · WP-13〕 초대 코드는 여기서 한 번 정규화한다(그룹 들어가기 · 가입 초대 칸 · 판 9 합류 카드가 같은 값을 받는다 — RpcCore.normalizeInviteCode).
+        is AingRoute.GroupInvite -> PhoneRouteTarget.GroupInvite(normalizeInviteCode(route.code))
+        AingRoute.Groups -> PhoneRouteTarget.Groups
+        is AingRoute.Group -> PhoneRouteTarget.Group(route.teamId)
+        is AingRoute.GroupRequests -> PhoneRouteTarget.GroupRequests(route.teamId)
+        is AingRoute.TeamChat -> PhoneRouteTarget.TeamChat(route.teamId)
+        is AingRoute.DuelInvite -> PhoneRouteTarget.Games(GamesRouteRequest.DuelInvite(duelGame(route.game), route.inviteId))
     }
 
     /**
@@ -49,6 +57,7 @@ object RouteTargets {
             GamesRouteRequest.GomokuLobby -> AingRoute.GomokuLobby
             is GamesRouteRequest.GomokuInvite -> AingRoute.safeId(request.inviteID)?.let { AingRoute.GomokuInvite(it) }
             is GamesRouteRequest.GomokuMatch -> request.matchID?.let { id -> AingRoute.safeId(id)?.let { AingRoute.GomokuMatch(it) } } ?: AingRoute.GomokuMatch(null)
+            is GamesRouteRequest.DuelInvite -> AingRoute.safeId(request.inviteID)?.let { AingRoute.DuelInvite(duelGame(request.game), it) }
             GamesRouteRequest.Other -> null
         }
         PhoneRouteTarget.ChessLobby -> AingRoute.ChessLobby
@@ -60,6 +69,30 @@ object RouteTargets {
             MeRoute.Settings -> AingRoute.Settings
             is MeRoute.Feedback -> AingRoute.Feedback(route.reportID?.let(AingRoute::safeId))
         }
+        is PhoneRouteTarget.GroupInvite -> AingRoute.safeId(target.code)?.let { AingRoute.GroupInvite(it) }
+        PhoneRouteTarget.Groups -> AingRoute.Groups
+        is PhoneRouteTarget.Group -> AingRoute.safeId(target.teamID)?.let { AingRoute.Group(it) }
+        is PhoneRouteTarget.GroupRequests -> AingRoute.safeId(target.teamID)?.let { AingRoute.GroupRequests(it) }
+        is PhoneRouteTarget.TeamChat -> AingRoute.safeId(target.teamID)?.let { AingRoute.TeamChat(it) }
+    }
+
+    /** 〔WP-13〕 대결 받은 신청 글자 ↔ 게임 탭 요청의 게임(빠짐없는 when 둘 — 한쪽만 넓히면 컴파일이 막는다). */
+    fun duelGame(game: AingDuelGame): GamesRouteRequest.DuelGame = when (game) {
+        AingDuelGame.TETRIS -> GamesRouteRequest.DuelGame.tetris
+        AingDuelGame.REVERSI -> GamesRouteRequest.DuelGame.reversi
+        AingDuelGame.CROSSY -> GamesRouteRequest.DuelGame.crossyDuel
+        AingDuelGame.ALKKAGI -> GamesRouteRequest.DuelGame.alkkagi
+        AingDuelGame.RUMMY -> GamesRouteRequest.DuelGame.rummy
+        AingDuelGame.MAHJONG -> GamesRouteRequest.DuelGame.mahjong
+    }
+
+    fun duelGame(game: GamesRouteRequest.DuelGame): AingDuelGame = when (game) {
+        GamesRouteRequest.DuelGame.tetris -> AingDuelGame.TETRIS
+        GamesRouteRequest.DuelGame.reversi -> AingDuelGame.REVERSI
+        GamesRouteRequest.DuelGame.crossyDuel -> AingDuelGame.CROSSY
+        GamesRouteRequest.DuelGame.alkkagi -> AingDuelGame.ALKKAGI
+        GamesRouteRequest.DuelGame.rummy -> AingDuelGame.RUMMY
+        GamesRouteRequest.DuelGame.mahjong -> AingDuelGame.MAHJONG
     }
 
     /**

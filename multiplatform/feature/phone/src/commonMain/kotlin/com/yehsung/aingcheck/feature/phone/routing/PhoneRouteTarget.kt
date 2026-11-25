@@ -35,11 +35,28 @@ sealed interface PhoneRouteTarget {
     /** 나 탭(나 · 상점 · 설정 · 제보). */
     data class Me(val route: MeRoute) : PhoneRouteTarget
 
+    // ---- 〔판 10 · WP-13〕 그룹(그룹 화면 문 — `mode == group ∧ groups_ui` — 이 닫혀 있으면 앱 모델이 지금 탭으로 접는다)
+
+    /** 초대 링크(`/g/<코드>`). [code] 는 정규화한 코드(대문자 · 공백 · 하이픈 뺌 — 조립 변환이 `normalizeInviteCode` 로). 로그인 전이면 앱 모델이 쥐고 간다. */
+    data class GroupInvite(val code: String) : PhoneRouteTarget
+
+    /** 내 그룹 목록. */
+    data object Groups : PhoneRouteTarget
+
+    /** 그룹 상세. */
+    data class Group(val teamID: String) : PhoneRouteTarget
+
+    /** 받은 가입 요청(그룹 상세 위). */
+    data class GroupRequests(val teamID: String) : PhoneRouteTarget
+
+    /** 그룹 대화방(메시지 탭 — 대화방 문 `team_chat` 까지 열려야). 보고 있는 방은 `TeamChatStore.openTeamID` 가 쥔다(라우터에 따로 두지 않는다). */
+    data class TeamChat(val teamID: String) : PhoneRouteTarget
+
     /** 이 대상이 속한 탭. */
     val tab: PhoneTab
         get() = when (this) {
-            Now -> PhoneTab.now
-            Messages, is Message -> PhoneTab.messages
+            Now, is GroupInvite, Groups, is Group, is GroupRequests -> PhoneTab.now
+            Messages, is Message, is TeamChat -> PhoneTab.messages
             is Rankings -> PhoneTab.rankings
             is Games, ChessLobby, is ChessInvite, is ChessMatch -> PhoneTab.games
             is Me -> PhoneTab.me

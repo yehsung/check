@@ -12,9 +12,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -95,9 +98,17 @@ fun UpdateRequiredEntry(minBuild: Long?, currentBuild: Long, modifier: Modifier 
 /**
  * 로그아웃 단계 전체(SessionPhase.SignedOut): 로그인 + 그 위에 쌓이는 가입 · 인증코드 · 재설정. [initialRoute] 는 데모·딥링크용 시작 경로.
  * 로그인에 성공하면 세션 단계가 SignedIn 으로 바뀌어 셸이 탭을 그린다(이 함수는 사라진다).
+ * 〔판 10 · WP-13〕 [inviteCode] = 로그인 전에 받은 초대 링크의 코드(앱 모델이 쥔다) — 가입 화면 초대 칸에 채운다. 가입이 그 칸으로 합류를 해 보면
+ * [onInviteUsed](앱 모델이 쥔 링크를 지운다). 로그인으로 가면 앱 모델이 로그인 뒤 들어가기 시트를 연다.
  */
 @Composable
-fun SignedOutEntry(session: SessionStore, initialRoute: AuthRoute? = null, modifier: Modifier = Modifier) {
+fun SignedOutEntry(
+    session: SessionStore,
+    initialRoute: AuthRoute? = null,
+    modifier: Modifier = Modifier,
+    inviteCode: String? = null,
+    onInviteUsed: () -> Unit = {},
+) {
     var stack by rememberSaveable(stateSaver = listSaver<List<String>, String>({ it }, { it })) {
         mutableStateOf(listOfNotNull(initialRoute?.let(AuthRouteCodec::encode)))
     }
@@ -112,8 +123,14 @@ fun SignedOutEntry(session: SessionStore, initialRoute: AuthRoute? = null, modif
             onConfirmExit = { email -> stack = stack + AuthRouteCodec.encode(AuthRoute.SignUpConfirm(email)) },
             modifier = modifier,
         )
-        AuthRoute.SignUp -> SignUpEntry(session, confirmEmail = null, modifier = modifier, onBackToLogin = { stack = stack.dropLast(1) })
-        is AuthRoute.SignUpConfirm -> SignUpEntry(session, confirmEmail = route.email, modifier = modifier, onBackToLogin = { stack = stack.dropLast(1) })
+        AuthRoute.SignUp -> SignUpEntry(
+            session, confirmEmail = null, modifier = modifier, onBackToLogin = { stack = stack.dropLast(1) },
+            inviteCode = inviteCode, onInviteUsed = onInviteUsed,
+        )
+        is AuthRoute.SignUpConfirm -> SignUpEntry(
+            session, confirmEmail = route.email, modifier = modifier, onBackToLogin = { stack = stack.dropLast(1) },
+            inviteCode = inviteCode, onInviteUsed = onInviteUsed,
+        )
         AuthRoute.PasswordReset -> PasswordResetEntry(session, AuthRouteCodec.resetEmail(top) ?: "", modifier = modifier)
     }
 }
@@ -144,8 +161,19 @@ fun SignUpEntry(
     modifier: Modifier = Modifier,
     onBackToLogin: (() -> Unit)? = null,
     social: SocialSignInActions = SocialSignInActions.None,
+    inviteCode: String? = null,
+    onInviteUsed: () -> Unit = {},
 ) {
     val store = remember(session, confirmEmail) { SignUpStore(session) }
+    // 〔판 10 · WP-13〕 로그인 전에 받은 초대 링크 → 초대 칸(선택)에 채운다. 화면이 떠 있는 동안 새 링크가 와도 칸이 따라온다(TeamJoinForm.prefillCode).
+    LaunchedEffect(store, inviteCode) {
+        if (!inviteCode.isNullOrEmpty() && store.teamForm.teamCode.value != inviteCode) store.teamForm.prefillCode(inviteCode)
+    }
+    val usedInvite by rememberUpdatedState(onInviteUsed)
+    DisposableEffect(store) {
+        store.onInviteCodeUsed = { usedInvite() }
+        onDispose { store.onInviteCodeUsed = null }
+    }
     SignUpScreen(store, confirmEmail, modifier, social = social, onBackToLogin = onBackToLogin)
 }
 

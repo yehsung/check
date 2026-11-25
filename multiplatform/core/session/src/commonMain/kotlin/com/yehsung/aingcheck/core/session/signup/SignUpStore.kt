@@ -135,6 +135,12 @@ class SignUpStore(private val session: SessionStore) {
     var confirmSentEmail: String = ""
         private set
 
+    /**
+     * 〔판 10 · WP-13〕 가입이 초대 칸의 코드로 합류를 해 봤다(결과와 무관 — A-21). 조립(가입 화면 진입)이 앱 모델의 '로그인 전에 받은 초대 링크'를
+     * 지우는 데 쓴다 — 안 지우면 방금 든 그룹의 들어가기 시트(group) · '곧 열려요' 한 줄(legacy)이 로그인 직후 또 뜬다.
+     */
+    var onInviteCodeUsed: (() -> Unit)? = null
+
     /** 계정을 만들어 받은 세션. 초대 합류를 마치고 세션 스토어로 넘길 때까지 **여기서만** 쥔다. 시험이 읽는다. */
     var createdSession: SupabaseSession? = null
         private set
@@ -370,6 +376,8 @@ class SignUpStore(private val session: SessionStore) {
         if (teamForm.hasCode) {
             // 실패를 삼키는 갈래(방금 받은 세션이라 갱신 재시도가 없다). 401·5xx·망 실패도 가입은 이어 간다.
             inviteOutcome = teamForm.performTeamStep(created.accessToken)
+            // 〔판 10 · WP-13〕 초대 칸으로 합류를 해 봤다 — 들고 온 초대 링크(앱 모델)는 다 썼다. 로그인 상태가 되기 **전에** 알린다(그 순간 앱이 붙잡은 링크를 연다).
+            onInviteCodeUsed?.invoke()
         }
         adopt(created, email)
     }

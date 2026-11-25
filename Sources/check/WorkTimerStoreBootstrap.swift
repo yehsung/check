@@ -41,6 +41,16 @@ import os
 // 개발 빌드도 읽는다 — block 서버가 판 없는 개발 빌드를 막는 것은 받아들임(계약 §13-6 N 맥 Q39).
 // `gate` 칸('off' · 'probe' · 'block')은 판정에 쓰지 않는다 — 막기는 min_build 와 426 만 가른다. 그래서 'probe' 는
 // 자연히 꺼진 것이다(◇42 '새 판은 gate=probe 를 off 로 본다'). block 이라도 내 판이 min_build 이상이면 문지기가 통과시킨다.
+//
+// 첫 답 전(검토 반영 — 부트는 메모리에만 있다): 실행 직후 망이 늦게 붙어 첫 조회가 '응답 없음'이면, 예전엔 다음 조회가 5분 뒤라
+// 그동안 그룹 모드 사람도 `GroupGates.legacy`(팀 키 근무 쓰기 · 옛 work_tick · 무소속 화면)로 돌았다. 둘로 막는다.
+//  · **짧게 다시 묻기** — 이 사람의 첫 답이 오기 전 실패는 다음 박자(30초)부터 두 배씩(30 · 60 · 120 · 240초, 위는 5분) 다시 묻는다.
+//    한 번 답을 받은 뒤의 실패는 지금처럼 5분 규칙이다(서버가 힘들 때 요청을 늘리지 않게 — 2026-10-29 장애의 교훈).
+//  · **지난 문을 디스크에** — 서버가 답한 모드 · 화면 문(`features` 일곱 칸)만 사람 하나 몫으로 남긴다(`SavedBootstrapGates`).
+//    실행 직후 첫 답이 오기 전에는 `groupGates` 가 그 사람의 지난 문을 읽는다. 서버 답(`appBootstrap`)이 오면 그것이 이긴다.
+//    막기 기준(release) · 내 상태(me) · 한도(limits)는 남기지 않는다 — **디스크 값으로는 막지 않고**, 정지 · 동의 같은 내 상태도
+//    서버가 답할 때까지 기다린다(`appBootstrap` 은 그대로 nil 이라 화면 갈래의 '처음 세션이면 부트 읽기'도 그대로 돈다).
+//    다른 사람 · 로그인 전 · 개발 빌드는 지난 문을 쓰지 않는다(지금 화면).
 
 /// 막기 상태 한 벌(관찰 가능 — 팝오버 막기 화면 · 메뉴바 점이 읽는다). 값을 바꾸는 곳은 `WorkTimerStore.reevaluateUpdateGate()` 하나다.
 /// 스토어의 저장 칸 하나(`updateGate`)로만 붙는다 — 병렬 갈래(근무 쓰기 · 그룹 화면)와 스토어 파일이 덜 겹치게.
@@ -56,6 +66,14 @@ final class UpdateGateState {
     @ObservationIgnored var lastRefreshAt: Date?
     /// 그 조회 때의 사람(nil = 로그인 전). 로그인 · 로그아웃 · 계정 전환이면 5분을 기다리지 않고 다시 묻는다.
     @ObservationIgnored var lastRefreshUserID: String?
+    /// 사람이 바뀐 뒤 서버가 부트를 답해 준 사람(함수 없음의 `.legacyFallback` 도 답이다). nil = 아직 답이 없다.
+    @ObservationIgnored var answeredUserID: String?
+    /// 그 사람의 첫 답을 기다리는 동안 이어진 '응답 없음' 횟수 — 짧게 다시 묻는 근거(답이 오거나 사람이 바뀌면 0).
+    @ObservationIgnored var unansweredFailures = 0
+    /// 디스크의 지난 문(사람 하나 몫). 처음 읽을 때 한 번 디스크에서 올리고, 서버가 답할 때마다 고친다.
+    /// 관찰하지 않는다 — 바뀌는 때(서버 답)엔 `appBootstrap` 이 같이 바뀌어 화면이 깨고, 사람이 바뀌면 `session` 이 깨운다.
+    @ObservationIgnored var savedGates: SavedBootstrapGates?
+    @ObservationIgnored var savedGatesLoaded = false
     /// 도는 조회(한 번에 하나).
     @ObservationIgnored var refreshTask: Task<Void, Never>?
     /// 조회가 도는 사이 `app_config` 신호가 왔다 — 끝나면 한 번 더 묻는다(그 신호 뒤의 값을 놓치지 않게).
@@ -80,9 +98,47 @@ final class UpdateGateState {
     }
 }
 
+/// 서버가 답한 부트 가운데 **모드 · 화면 문만** 사람 하나 몫으로 디스크에 남긴 것(머리말 '첫 답 전'). 막기 기준 · 내 상태는 없다.
+struct SavedBootstrapGates: Codable, Equatable {
+    var userID: String
+    var mode: ServerMode?
+    var groupsUi: Bool?
+    var teamChat: Bool?
+    var globalRank: Bool?
+    var socialLogin: Bool?
+    var stakeFree: Bool?
+    var personWork: Bool?
+    var avatarFolder: Bool?
+
+    init(userID: String, bootstrap: AppBootstrap) {
+        self.userID = userID
+        mode = bootstrap.mode
+        let features = bootstrap.features
+        groupsUi = features?.groupsUi
+        teamChat = features?.teamChat
+        globalRank = features?.globalRank
+        socialLogin = features?.socialLogin
+        stakeFree = features?.stakeFree
+        personWork = features?.personWork
+        avatarFolder = features?.avatarFolder
+    }
+
+    /// `GroupGates` 가 읽을 모양. release · me · limits 는 비운다 — 이 값으로는 막지도, 내 상태를 그리지도 않는다.
+    var bootstrap: AppBootstrap {
+        AppBootstrap(status: .ok, mode: mode, features: .init(
+            groupsUi: groupsUi, teamChat: teamChat, globalRank: globalRank, socialLogin: socialLogin,
+            stakeFree: stakeFree, personWork: personWork, avatarFolder: avatarFolder))
+    }
+}
+
 extension WorkTimerStore {
     /// 부트를 다시 묻는 주기(계약 §7-2 '5분마다').
     static let clientGateRefreshInterval: TimeInterval = 300
+    /// 첫 답 전 실패 뒤 다시 묻는 첫 간격. 박자(30초)보다 조금 짧게 둔다 — 다음 박자가 틀림없이 묻게(잠 오차로 한 박자 밀리지 않게).
+    /// 실패가 이어지면 두 배씩 늘리고 5분에서 멈춘다(`clientGateFirstAnswerRetryDelay`).
+    static let clientGateFirstAnswerRetryBase: TimeInterval = 25
+    /// 디스크의 지난 문(`SavedBootstrapGates`) 키.
+    static let savedBootstrapGatesKey = "check.bootstrap.lastGates"
     /// 걸쇠를 읽는 박자(설계 §2-2 '맥은 30초 박자'). 서버를 치지 않는다 — 잠금 아래 메모리 값 하나다.
     static let clientGateBeatInterval: TimeInterval = 30
     /// 앞으로 올 때(팝오버 열기 · 앱 활성화) 다시 묻는 최소 간격 — 여닫이마다 치지 않게(`UpdateCheckStore.serverOpenThrottle` 과 같은 값).
@@ -138,10 +194,53 @@ extension WorkTimerStore {
         // 로그인 · 로그아웃 · 계정 전환: 부트는 사람마다다(모드 · 문 · me).
         if updateGate.lastRefreshUserID != session?.userID { return true }
         let elapsed = now.timeIntervalSince(last)
+        let interval = clientGateRefreshIntervalNow
         switch trigger {
         case .appConfigSignal: return true
-        case .foreground: return elapsed >= Self.clientGateForegroundThrottle
-        case .beat, .signedIn: return elapsed >= Self.clientGateRefreshInterval
+        case .foreground: return elapsed >= min(Self.clientGateForegroundThrottle, interval)
+        case .beat, .signedIn: return elapsed >= interval
+        }
+    }
+
+    /// 지금 다시 묻는 간격. 보통 5분이고, 로그인한 사람의 첫 답이 오기 전 실패 뒤에만 짧다(머리말 '첫 답 전').
+    var clientGateRefreshIntervalNow: TimeInterval {
+        guard let userID = session?.userID, updateGate.answeredUserID != userID, updateGate.unansweredFailures > 0 else {
+            return Self.clientGateRefreshInterval
+        }
+        return Self.clientGateFirstAnswerRetryDelay(afterFailures: updateGate.unansweredFailures)
+    }
+
+    /// 첫 답 전 n 번째 실패 뒤 간격 — 25 · 50 · 100 · 200초(30초 박자로는 30 · 60 · 120 · 210초), 그 위는 5분.
+    static func clientGateFirstAnswerRetryDelay(afterFailures failures: Int) -> TimeInterval {
+        guard failures > 0 else { return clientGateRefreshInterval }
+        let doublings = Double(min(failures - 1, 8))
+        return min(clientGateRefreshInterval, clientGateFirstAnswerRetryBase * pow(2, doublings))
+    }
+
+    /// 첫 답 전 `groupGates` 가 읽는 이 사람의 지난 문(머리말 '첫 답 전'). 서버 답(`appBootstrap`)이 있으면 쓰이지 않는다.
+    /// 로그인 전 · 다른 사람 · 개발 빌드(서버에 묻지 않는 판)는 nil = 지금 화면.
+    var savedGroupGatesBootstrap: AppBootstrap? {
+        guard service.clientIdentity != nil, let userID = session?.userID,
+              let saved = loadSavedBootstrapGates(), saved.userID == userID else { return nil }
+        return saved.bootstrap
+    }
+
+    private func loadSavedBootstrapGates() -> SavedBootstrapGates? {
+        if !updateGate.savedGatesLoaded {
+            updateGate.savedGatesLoaded = true
+            updateGate.savedGates = defaults.data(forKey: Self.savedBootstrapGatesKey)
+                .flatMap { try? JSONDecoder().decode(SavedBootstrapGates.self, from: $0) }
+        }
+        return updateGate.savedGates
+    }
+
+    /// 서버가 답한 부트의 문을 남긴다(바뀌었을 때만 디스크에 쓴다 — 5분마다 같은 값을 다시 쓰지 않게).
+    private func rememberBootstrapGates(_ boot: AppBootstrap, userID: String) {
+        let next = SavedBootstrapGates(userID: userID, bootstrap: boot)
+        guard loadSavedBootstrapGates() != next else { return }
+        updateGate.savedGates = next
+        if let data = try? JSONEncoder().encode(next) {
+            defaults.set(data, forKey: Self.savedBootstrapGatesKey)
         }
     }
 
@@ -189,9 +288,14 @@ extension WorkTimerStore {
         // 실행 킥(저장 세션 활성화)이 토큰을 돌리는 중이면 먼저 기다린다 — 돌리기 전 토큰으로 나갔다가 401 이면 같은 낡은
         // refresh token 으로 두 번째 갱신을 치게 된다(`activateStoredSession` 과 같은 까닭).
         if let launchActivationTask { await launchActivationTask.value }
+        if updateGate.lastRefreshUserID != session?.userID {
+            // 사람이 바뀌었다 — 첫 답을 다시 기다린다.
+            updateGate.answeredUserID = nil
+            updateGate.unansweredFailures = 0
+        }
         updateGate.lastRefreshAt = now
         updateGate.lastRefreshUserID = session?.userID
-        if session != nil {
+        if let userID = session?.userID {
             let generation = sessionGeneration
             do {
                 let boot = try await withSessionRetry { activeSession in
@@ -200,11 +304,17 @@ extension WorkTimerStore {
                 guard generation == sessionGeneration else { return }
                 if appBootstrap != boot { appBootstrap = boot }
                 updateGate.clientRelease = nil
+                updateGate.answeredUserID = userID
+                updateGate.unansweredFailures = 0
+                rememberBootstrapGates(boot, userID: userID)
             } catch SupabaseWorkServiceError.updateRequired {
                 guard generation == sessionGeneration else { return }
                 await refreshClientRelease()
             } catch {
-                // 응답 없음 — 지난 값을 둔다.
+                // 응답 없음 — 지난 값을 둔다. 이 사람의 첫 답 전이면 짧게 다시 묻는다(`clientGateRefreshIntervalNow`).
+                if generation == sessionGeneration, updateGate.answeredUserID != userID {
+                    updateGate.unansweredFailures += 1
+                }
             }
         } else {
             // 로그인 전: 사람 부트는 없다. 지난 사람의 부트(모드 · 문 · 막기 기준)를 남기지 않는다 — 화면은 지금 화면(legacy).

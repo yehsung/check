@@ -34,7 +34,7 @@ suspend fun SupabaseWorkService.sendGroupChat(accessToken: String, teamID: Strin
         accessToken, GroupChatSendResponse.serializer(),
     )
 
-/** `team_chat_send_photo(…)` — 여섯 키를 늘 싣는다(글이 없으면 `"p_body": null` — [TeamChatSendPhotoRequest] 머리 주석). */
+/** `team_chat_send_photo(…)` — `p_body` 는 글이 있을 때만 키(§13-7 고친 서명의 기본값 null — [TeamChatSendPhotoRequest] 머리 주석). */
 suspend fun SupabaseWorkService.sendGroupChatPhoto(
     accessToken: String,
     teamID: String,

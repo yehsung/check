@@ -101,11 +101,11 @@ class GroupChatModelsDecodeTest {
         assertNull(decodeWire(GroupChatUnreadList.serializer(), """{"status":"ok","items":[{"team_id":"t1","unread":3}]}""").items?.single()?.last, "옛 모양(last 없음)")
     }
 
-    // 없으면: 사진 글 본문에서 `p_body` 키가 빠져, 계약 서명(p_body 기본값 뒤에 기본값 없는 인자)이 어느 쪽으로 고쳐지느냐에 따라 PGRST202 가 난다.
+    // 없으면: 사진 글 본문의 `p_body` 가 Swift(checkcore §8 — 값이 있을 때만)와 다른 바이트로 나간다 · 글이 있을 때 키가 빠진다(§13-7 서명은 p_body 기본값 null).
     @Test
     fun requestBodies() {
         assertEquals(
-            """{"p_body":null,"p_client_message_id":"c1","p_height":480,"p_photo_path":"t1/u1/f1.jpg","p_team_id":"t1","p_width":640}""",
+            """{"p_client_message_id":"c1","p_height":480,"p_photo_path":"t1/u1/f1.jpg","p_team_id":"t1","p_width":640}""",
             sortedBody(TeamChatSendPhotoRequest.serializer(), TeamChatSendPhotoRequest("t1", "t1/u1/f1.jpg", 640, 480, null, "c1")),
         )
         assertEquals(

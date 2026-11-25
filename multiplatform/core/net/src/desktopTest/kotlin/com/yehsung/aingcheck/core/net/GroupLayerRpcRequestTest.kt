@@ -31,8 +31,8 @@ import kotlin.test.assertNull
 /**
  * WP-02 계약 층 래퍼 전부 — 실제로 나간 요청(경로 · 방법 · 본문 키 집합과 값 · anon/로그인 토큰)을 MockRouter 로 잰다(망 0).
  * ① 경로는 `/rest/v1/rpc/<계약 이름>` 그대로 ② 본문은 정렬 키 글자로 **통째** 견준다(키 하나 많거나 적어도 빨강 — PostgREST 는 키 집합으로 함수를 고른다)
- * ③ 기본값 있는 인자는 값이 있을 때만 키(report_target 의 넷 포함 — §13-6 J · checkcore P6) · 기본값 없는 인자는 늘(team_chat_send_photo 의
- *   p_body 는 늘 — null 이면 JSON null, §13-7 이 고친 서명의 기본값 null 과 같은 뜻) ④ 로그인 전 함수(team_preview ·
+ * ③ 기본값 있는 인자는 값이 있을 때만 키(report_target 의 넷 · team_chat_send_photo 의 p_body 포함 — §13-6 J · §13-7 고친 서명 · checkcore P6 · §8)
+ *   · 기본값 없는 인자는 늘 ④ 로그인 전 함수(team_preview ·
  * check_display_name)는 anon 키로 ⑤ 함수 없는 서버(404 · PGRST202) = null, 그 밖 오류(500)는 던진다.
  */
 class GroupLayerRpcRequestTest {
@@ -96,7 +96,7 @@ class GroupLayerRpcRequestTest {
         // §3-6 대화방
         Case("sendGroupChat", "team_chat_send", """{"p_body":"안녕","p_client_message_id":"c1","p_team_id":"t1"}""") { it.sendGroupChat(TOKEN, "t1", "안녕", "c1") },
         Case("sendGroupChatPhoto 글 없음", "team_chat_send_photo",
-            """{"p_body":null,"p_client_message_id":"c1","p_height":480,"p_photo_path":"t1/u1/f1.jpg","p_team_id":"t1","p_width":640}""") {
+            """{"p_client_message_id":"c1","p_height":480,"p_photo_path":"t1/u1/f1.jpg","p_team_id":"t1","p_width":640}""") {
             it.sendGroupChatPhoto(TOKEN, "t1", "t1/u1/f1.jpg", 640, 480, null, "c1")
         },
         Case("sendGroupChatPhoto 글", "team_chat_send_photo",
@@ -145,7 +145,7 @@ class GroupLayerRpcRequestTest {
     private fun RecordedRequest.authorization(): String? = headers.entries.firstOrNull { it.key.equals("Authorization", ignoreCase = true) }?.value?.single()
 
     // 없으면: 경로·본문 키가 계약 함수와 한 글자만 달라도(PGRST202) 스토어 스텁 시험은 전부 초록이다. null 키 정책(뺄 것 · 늘 실을 것)도 여기서만 잡힌다
-    // — report_target 은 값 있는 키만(§13-6 J), team_chat_send_photo 의 p_body 는 늘.
+    // — report_target 은 값 있는 키만(§13-6 J), team_chat_send_photo 의 p_body 도 값 있을 때만(§13-7 · checkcore §8).
     @Test
     fun everyWrapperPostsTheContractPathAndExactBody() = runBlocking<Unit> {
         assertEquals(46, cases.size, "경우 수")

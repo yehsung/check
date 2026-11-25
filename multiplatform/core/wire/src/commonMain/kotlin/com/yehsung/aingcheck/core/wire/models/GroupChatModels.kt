@@ -12,7 +12,6 @@ import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonEncoder
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -168,10 +167,10 @@ data class TeamChatSendRequest(
 )
 
 /**
- * `team_chat_send_photo(p_team_id, p_photo_path, p_width, p_height, p_body default null, p_client_message_id)`.
- * §3-6 꼴은 PostgreSQL 이 만들 수 없어 **§13-7(11-26)이 서명을 고쳤다**: `(p_team_id uuid, p_photo_path text, p_width int, p_height int,
- * p_client_message_id uuid, p_body text default null)`. 여섯 키를 늘 싣는다(글이 없으면 `"p_body": null` — 기본값 null 과 같은 뜻이라 고친 서명에
- * 그대로 맞는다). 새 함수라 옛 서버의 PGRST202 걱정(checkcore P6 의 까닭)이 없다. 〔WP-12〕 대화방 사진은 설명 없이 보낸다(p_body null).
+ * `team_chat_send_photo` — §3-6 꼴은 PostgreSQL 이 만들 수 없어 **§13-7(11-26)이 서명을 고쳤다**: `(p_team_id uuid, p_photo_path text,
+ * p_width int, p_height int, p_client_message_id uuid, p_body text default null)`.
+ * 〔WP-12 검토〕 `p_body` 는 **값이 있을 때만** 키를 싣는다(checkcore-group-layer.md §8 `TeamChatSendPhotoRequest` 줄 · §13-6 F '새 키는 값이 있을
+ * 때만' — Swift 요청 바이트와 같게). 기본값이 null 이라 키를 빼도 같은 함수 · 같은 뜻이다. 대화방 사진은 설명 없이 보낸다(키 없음).
  * 바이트는 시험 GroupChatModelsDecodeTest.requestBodies 가 잡고 있다.
  */
 @Serializable(with = TeamChatSendPhotoRequest.Serializer::class)
@@ -193,9 +192,8 @@ data class TeamChatSendPhotoRequest(
                         "p_photo_path" to JsonPrimitive(value.pPhotoPath),
                         "p_width" to JsonPrimitive(value.pWidth),
                         "p_height" to JsonPrimitive(value.pHeight),
-                        "p_body" to (value.pBody?.let { JsonPrimitive(it) } ?: JsonNull),
                         "p_client_message_id" to JsonPrimitive(value.pClientMessageId),
-                    ),
+                    ).apply { value.pBody?.let { put("p_body", JsonPrimitive(it)) } },
                 ),
             )
         }

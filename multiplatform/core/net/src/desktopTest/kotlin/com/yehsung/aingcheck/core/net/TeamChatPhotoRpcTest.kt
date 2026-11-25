@@ -24,10 +24,15 @@ class TeamChatPhotoRpcTest {
         override fun statusMessageSanitized(raw: String): String = error("글자 규칙을 쓰지 않는다")
     }
 
+    /** 앱 조립처럼 판 머리글을 켠 서비스 — 저장소 · 서명 URL 받기에는 실리지 않아야 한다(§13-1 #1b). */
     private fun service(router: MockRouter): SupabaseWorkService {
         val client = HttpClient(router.engine) { SupabaseWorkService.clientConfig(this) }
-        return SupabaseWorkService("https://golden.invalid", "anon-key", client, { SwiftDate(1_796_083_200.0) }, UnusedTextRules) { "ABCDEF12-0000-4000-8000-000000000000" }
+        return SupabaseWorkService("https://golden.invalid", "anon-key", client, { SwiftDate(1_796_083_200.0) }, UnusedTextRules, CLIENT_HEADER) {
+            "ABCDEF12-0000-4000-8000-000000000000"
+        }
     }
+
+    private fun Map<String, List<String>>.has(name: String): Boolean = keys.any { it.equals(name, ignoreCase = true) }
 
     // 없으면: 대문자 uuid 로 올려 서버 정책(경로 글자 비교)에 403 · x-upsert 로 남의 시도를 덮음 · 다른 버킷 경로로 올림.
     @Test
@@ -38,7 +43,7 @@ class TeamChatPhotoRpcTest {
         assertEquals(path, returned)
         val r = router.requests.single()
         assertEquals("POST", r.method)
-        assertFalse(r.headers.keys.any { it.equals("x-upsert", ignoreCase = true) }, "덮어쓰기 금지")
+        assertFalse(r.headers.has("x-upsert"), "덮어쓰기 금지")
         assertEquals("Bearer $TOKEN", r.headers.entries.first { it.key.equals("Authorization", true) }.value.single())
         router.assertAllRouted()
     }
@@ -71,7 +76,10 @@ class TeamChatPhotoRpcTest {
         assertEquals("POST", sign.method)
         assertEquals("""{"expiresIn":3600}""", sign.bodyText)
         assertEquals("GET", get.method)
-        assertFalse(get.headers.keys.any { it.equals("Authorization", true) || it.equals("apikey", true) }, "서명 URL GET 은 머리글 · 토큰 없음")
+        assertFalse(get.headers.has("Authorization") || get.headers.has("apikey"), "서명 URL GET 은 머리글 · 토큰 없음")
+        // 〔검토〕 판 머리글도 없다 — 서명 URL 은 문지기를 지나지 않고(§13-1 #1b), 절대 URL 이 다른 호스트를 가리켜도 판 정보가 새지 않게.
+        assertFalse(get.headers.has(SupabaseWorkService.clientHeaderName), "서명 URL GET 에 x-aing-client 없음")
+        assertFalse(sign.headers.has(SupabaseWorkService.clientHeaderName), "저장소(/storage/v1) 서명 요청에도 판 머리글 없음")
         router.assertAllRouted()
     }
 
@@ -101,6 +109,7 @@ class TeamChatPhotoRpcTest {
 
     private companion object {
         const val TOKEN = "user-token"
+        const val CLIENT_HEADER = "android/10"
         const val TEAM = "11111111-1111-4111-8111-111111111111"
         const val ME = "00000000-0000-4000-8000-0000000000ee"
         const val OTHER = "22222222-2222-4222-8222-222222222222"

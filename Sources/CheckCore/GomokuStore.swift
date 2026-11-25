@@ -2246,8 +2246,12 @@ package final class GomokuStore {
         guard let seq = row.seq, seq >= 1 else { return nil }
         let isQuick = row.kind == GomokuChatKind.quick.rawValue
         let quick = isQuick ? GomokuQuickPhrase(rawValue: row.body ?? "") : nil
+        // 그룹 개편 DU-06: group 모드는 서버 정본 문구의 글을 먼저 본다(관리자가 글을 고친 날 보낸 쪽 단추와 받은 줄이 같게).
+        // 서버 목록의 id 는 오목 코드 안에서만 있다(05b CHECK) — 목록에 없으면 앱 글, 그것도 없으면 아래 한 문장.
+        let serverText = isQuick && duelGroup.isGroupMode
+            ? duelGroup.quickPhrases.first(where: { $0.id == row.body })?.text : nil
         // 앱이 모르는 코드(서버가 표를 넓힌 날)는 줄을 **지우지 않고** 한 문장으로 접는다 — 소실은 오배달보다 나쁘다.
-        let body = isQuick ? (quick?.text ?? GomokuNoticeText.chatUnknownQuick) : (row.body ?? "")
+        let body = isQuick ? (serverText ?? quick?.text ?? GomokuNoticeText.chatUnknownQuick) : (row.body ?? "")
         guard !body.isEmpty else { return nil }
         return GomokuChatMessage(
             seq: seq,

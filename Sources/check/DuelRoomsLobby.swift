@@ -227,7 +227,7 @@ struct DuelMyRoomCard: View {
             HStack(spacing: 8) {
                 Text(DuelRoomText.myRoomTitle).font(.headline)
                 HStack(spacing: 4) {
-                    RubyIcon(size: 12)
+                    if DuelGroupText.showsRuby(stake: room.stake) { RubyIcon(size: 12) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
                     Text(DuelRoomText.stakeLine(room.stake)).font(.caption.weight(.semibold)).monospacedDigit()
                 }
                 Spacer(minLength: 6)

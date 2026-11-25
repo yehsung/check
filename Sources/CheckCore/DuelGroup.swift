@@ -46,6 +46,8 @@ package nonisolated enum DuelGroupText {
     package static let inviteSameGroupOnly = "같은 그룹 사람만 초대할 수 있어요"
     /// group 모드에서 자유 입력을 보내려 할 때(입력칸이 아직 남은 옛 화면 · ↩ 길).
     package static let quickPhrasesOnly = "대결 중에는 빠른 문구만 보낼 수 있어요"
+    /// 내가 정지됐을 때 대결 신청 · 수락 · 대기방이 돌려주는 'suspended'(계약 SF-07 — group · legacy 모두). 안드로이드 판 10 과 같은 글.
+    package static let suspended = "이용이 정지된 계정이라 지금은 대결할 수 없어요"
     /// '전체' 순위가 빈 까닭이 내 스위치일 때(§13-6 H — 서버는 빈 배열만 준다).
     package static let rankNeedOptIn = "전체 순위 공개를 켜면 보여요"
 
@@ -63,6 +65,17 @@ package nonisolated enum DuelGroupText {
     /// 판돈 짧은 이름: 0 → "판돈 없이", 그 밖 → "판돈 N".
     package static func stakeLabel(_ stake: Int) -> String {
         stake <= 0 ? stakeFree : "판돈 \(stake)"
+    }
+
+    /// 루비 그림 옆 판돈 숫자 자리: 0 → "판돈 없이", 그 밖 → "N". 0 이면 화면은 루비 그림 · '판돈' 머리말도 그리지 않는다
+    /// (`showsRuby` — "판돈 판돈 없이" · 루비 0 금지).
+    package static func stakeAmount(_ stake: Int) -> String {
+        stake <= 0 ? stakeFree : "\(stake)"
+    }
+
+    /// 판돈 자리에 루비 그림(과 '판돈' 머리말)을 그리는가. 0 판이면 false. nil(모름)은 지금처럼 그린다.
+    package static func showsRuby(stake: Int?) -> Bool {
+        stake.map { $0 > 0 } ?? true
     }
 
     /// 판돈 낱말(말풍선 · 알림 — 루비 그림을 못 넣는 순수 글자): 0 → "판돈 없이", 그 밖 → "루비 N".

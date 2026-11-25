@@ -92,9 +92,11 @@ struct MahjongInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text(MahjongInviteText.stakeTitle)
-                        RubyIcon(size: 11)
-                        Text("\(room.stake ?? 0) · \(MahjongInviteText.bannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: room.stake ?? 0) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(MahjongInviteText.stakeTitle)
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(room.stake ?? 0)) · \(MahjongInviteText.bannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

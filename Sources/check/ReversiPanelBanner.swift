@@ -316,9 +316,11 @@ struct ReversiInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text(ReversiText.stakeTitle)
-                        RubyIcon(size: 11)
-                        Text("\(invite.stake) · \(ReversiText.inviteBannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(ReversiText.stakeTitle)
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(ReversiText.inviteBannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

@@ -93,9 +93,11 @@ struct AlkkagiSpectateView: View {
             Spacer(minLength: 4)
             if let stake = watch.stake {
                 HStack(spacing: 3) {
-                    Text(AlkkagiText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
-                    RubyIcon(size: 13)
-                    Text("\(stake)").monospacedDigit()
+                    if DuelGroupText.showsRuby(stake: stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                        Text(AlkkagiText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
+                        RubyIcon(size: 13)
+                    }
+                    Text(DuelGroupText.stakeAmount(stake)).monospacedDigit()
                 }
                 .font(.caption.weight(.semibold))
             }

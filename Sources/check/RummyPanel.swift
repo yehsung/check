@@ -453,7 +453,7 @@ private struct RummyHeader: View {
             Spacer(minLength: 12)
             if scene.phase == .playing || scene.phase == .finished, let match = scene.match {
                 HStack(spacing: 5) {
-                    RubyIcon(size: 13)
+                    if DuelGroupText.showsRuby(stake: match.stake) { RubyIcon(size: 13) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
                     Text(RummyText.stake(match.stake)).monospacedDigit()
                 }
                 .font(.caption.weight(.semibold))

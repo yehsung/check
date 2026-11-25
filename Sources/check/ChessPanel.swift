@@ -1809,8 +1809,10 @@ struct ChessStakeChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(ChessText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
-            RubyIcon(size: 16)
+            if DuelGroupText.showsRuby(stake: stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                Text(ChessText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
+                RubyIcon(size: 16)
+            }
             Text(Self.text(stake: stake, showsReward: showsReward))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -2534,9 +2536,11 @@ struct ChessInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text(ChessText.stakeTitle)
-                        RubyIcon(size: 11)
-                        Text("\(invite.stake) · \(ChessText.inviteBannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(ChessText.stakeTitle)
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(ChessText.inviteBannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

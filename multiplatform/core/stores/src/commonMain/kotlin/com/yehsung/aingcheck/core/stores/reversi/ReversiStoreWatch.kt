@@ -406,13 +406,18 @@ fun spectateState(
  */
 suspend fun ReversiStore.refreshRanking() {
     if (!rankingEnabled || host?.session == null) return
+    // 〔판 10 · WP-10 검토〕 켜기 안내면 묻지 않는다 · 범위가 바뀐 사이 도착한 응답은 버리고 지금 범위로 한 번 더(오목과 같은 규칙).
+    if (duelGroup.rankNeedsOptIn) return
     val runtime = watchRuntime
     if (runtime.rankingInFlight) return
     runtime.rankingInFlight = true
     val generation = resetGeneration
+    val query = duelGroup.rankQuery
     try {
         runtime.lastRankingRequestAt = clock()
-        when (val result = perform { service, token -> service.reversiRanking(token, duelGroup.rankQuery) }) {
+        val result = perform { service, token -> service.reversiRanking(token, query) }
+        if (!duelGroup.isCurrentRankQuery(query)) return
+        when (result) {
             null -> Unit
             is CallResult.Success -> applyRanking(result.value)
             is CallResult.Failure -> {
@@ -429,7 +434,10 @@ suspend fun ReversiStore.refreshRanking() {
             }
         }
     } finally {
-        if (generation == resetGeneration) runtime.rankingInFlight = false
+        if (generation == resetGeneration) {
+            runtime.rankingInFlight = false
+            if (!duelGroup.isCurrentRankQuery(query)) launch { refreshRanking() }
+        }
     }
 }
 

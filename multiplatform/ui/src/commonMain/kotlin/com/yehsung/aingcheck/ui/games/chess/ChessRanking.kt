@@ -101,8 +101,8 @@ internal fun ChessRankingSection(chess: ChessStore, state: ChessScreenState) {
     val colors = AingTheme.colors
     val since = ChessRankingPlan.sinceCaption(chess)
     Column(Modifier.fillMaxWidth().testTag("chess-ranking")) {
-        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
-        DuelRankScopeBar(chess.duelGroup, Modifier.padding(bottom = 8.dp)) { chess.loadRanking() }
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만). 켜기 안내가 서면 목록 자리는 비운다(안내 한 장만).
+        if (DuelRankScopeBar(chess.duelGroup, Modifier.padding(bottom = 8.dp)) { chess.loadRanking() }) return@Column
         when (ChessRankingPlan.content(chess)) {
             ChessRankingPlan.Content.rows -> {
                 BoardSectionHeader(ChessPhoneText.rankTitle, trailing = since)

@@ -5,6 +5,7 @@
 package com.yehsung.aingcheck.ui.games.tetris
 
 import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
+import com.yehsung.aingcheck.ui.games.duel.duelRankShowsOptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,6 +72,11 @@ fun GamesTetrisDuelRankingSection(store: TetrisDuelStore, myUserID: String?) {
         )
         // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
         DuelRankScopeBar(store.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { store.loadRanking() }
+    }
+    // 〔판 10 · WP-10 검토〕 켜기 안내가 서면(머리 안 범위 칸이 그린다) 목록 자리는 비운다 — 토큰 · 미니게임 판과 같은 안내 한 장.
+    if (duelRankShowsOptIn(store.duelGroup)) {
+        header()
+        return
     }
     // 분기 순서의 근거는 GamesTetrisDuelRankingPlan.content 머리말에 있다. 뷰는 **다시 판정하지 않는다.**
     when (GamesTetrisDuelRankingPlan.content(store)) {

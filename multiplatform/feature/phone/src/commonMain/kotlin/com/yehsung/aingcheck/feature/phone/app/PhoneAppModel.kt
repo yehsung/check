@@ -53,6 +53,7 @@ import com.yehsung.aingcheck.core.stores.rummy.setHiddenPeers
 import com.yehsung.aingcheck.core.stores.tetris.TetrisDuelStore
 import com.yehsung.aingcheck.core.wire.SwiftUUID
 import com.yehsung.aingcheck.core.wire.models.GroupRole
+import com.yehsung.aingcheck.core.wire.models.RankBoardKind
 import com.yehsung.aingcheck.feature.phone.push.PhonePushCoordinator
 import com.yehsung.aingcheck.feature.phone.realtime.PhoneRealtimeRunner
 import com.yehsung.aingcheck.feature.phone.realtime.RealtimeSignalReceiver
@@ -389,6 +390,11 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         messages.photoEncoder = env.photoEncoder
         megaphoneBanner = MegaphoneBannerStore(PhoneMegaphoneHost(context, ruby), scope, env.prefs, clock = { env.clock.now() })
         rankings = RankingsStore(context, scope, env.collation)
+        // 〔판 10 · WP-10 검토〕 대결 순위 8종의 [전체] 켜기 안내 — 전체 순위 문이 열렸고 내 대결 '전체 순위 공개'가 꺼졌다고 알면 순위 적재가 묻지 않는다
+        // (서버는 빈 배열뿐, §13-6 H). 순위 스위치는 순위 탭 스토어의 한 벌(게임 탭 범위 칸 · 나 탭 설정과 같은 값). 문이 닫히면(legacy) 늘 false — 판 9 그대로.
+        val duelRankOff = { context.serverGate.globalRankOpen && rankings.switches.knowsGlobalOff(RankBoardKind.duel) }
+        listOfNotNull(gomoku.duelGroup, chess.duelGroup, tetris.duelGroup, rummy.duelGroup, reversi?.duelGroup, crossyDuel?.duelGroup, alkkagi?.duelGroup, mahjong?.duelGroup)
+            .forEach { it.globalRankOffKnown = duelRankOff }
         gamesContext = PhoneGamesContext(context, PhoneGomokuLink(gomoku), PhoneChessLink(chess))
         games = GamesStore(gamesContext)
         // 폰 미니게임 일시정지의 주 스위치(iOS 폰 1.0.16 de5c153b). 기본이 꺼짐(Windows 창)이라 이 줄이 없으면 앱을 내리는 순간 판이 끝나고 [이어하기] 가 올 판이 없다 —

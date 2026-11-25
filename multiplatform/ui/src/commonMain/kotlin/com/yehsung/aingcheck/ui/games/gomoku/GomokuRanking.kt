@@ -84,8 +84,8 @@ internal fun GomokuRankingSection(gomoku: GomokuStore, state: GomokuScreenState)
     // 머리 오른쪽 = 전적 기준 기간. 한 번도 못 받았으면 아무것도 말하지 않는다(컷을 모르는데 "전체 기간"은 거짓이다).
     val since = ranking?.let { r -> r.recordSince?.let(GomokuScreenText::rankSince) ?: GomokuScreenText.rankWholePeriod }
     Column(Modifier.fillMaxWidth().testTag("gomoku-ranking")) {
-        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
-        DuelRankScopeBar(gomoku.duelGroup, Modifier.padding(bottom = 8.dp)) { gomoku.loadRanking() }
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만). 켜기 안내가 서면 목록 자리는 비운다(안내 한 장만).
+        if (DuelRankScopeBar(gomoku.duelGroup, Modifier.padding(bottom = 8.dp)) { gomoku.loadRanking() }) return@Column
         when (GomokuRankingPlan.content(gomoku)) {
             GomokuRankingPlan.Content.rows -> {
                 val entries = ranking?.entries.orEmpty()

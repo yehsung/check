@@ -55,8 +55,8 @@ internal fun ReversiRankingSection(reversi: ReversiStore, state: ReversiScreenSt
     val since = GamesReversiRankingPlan.sinceCaption(reversi)
     Column(Modifier.fillMaxWidth().testTag(ReversiScreenTags.ranking)) {
         BoardSectionHeader(ReversiPhoneText.rankTitle, trailing = since)
-        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
-        DuelRankScopeBar(reversi.duelGroup, Modifier.padding(bottom = 8.dp)) { reversi.refreshRanking() }
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만). 켜기 안내가 서면 목록 자리는 비운다(안내 한 장만).
+        if (DuelRankScopeBar(reversi.duelGroup, Modifier.padding(bottom = 8.dp)) { reversi.refreshRanking() }) return@Column
         when (GamesReversiRankingPlan.content(reversi)) {
             GamesReversiRankingPlan.Content.rows -> {
                 GamesReversiRankingPlan.myRank(reversi)?.let { mine ->

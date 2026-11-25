@@ -39,16 +39,23 @@ data class ChessMyRank(val rank: Long?, val wins: Long, val losses: Long, val dr
 /** 순위표 전체. **[entries] 는 서버 순서 그대로**(재정렬 금지). */
 data class ChessRankingBoard(val entries: List<ChessRankEntry>, val me: ChessMyRank?, val recordSince: SwiftDate?)
 
-/** 순위표 한 번. 도는 중이면 **합치지 않고 버린다**. */
+/**
+ * 순위표 한 번. 도는 중이면 **합치지 않고 버린다**.
+ * 〔판 10 · WP-10 검토〕 켜기 안내면 묻지 않고, 범위가 바뀐 사이 도착한 응답은 버린 뒤 지금 범위로 한 번 더 묻는다(오목과 같은 규칙).
+ */
 suspend fun ChessStore.loadRanking() {
     if (!spectatorFeaturesEnabled || host?.session == null) return
+    if (duelGroup.rankNeedsOptIn) return
     val runtime = watchRuntime
     if (runtime.rankingInFlight) return
     runtime.rankingInFlight = true
     val generation = resetGeneration
+    val query = duelGroup.rankQuery
     try {
         runtime.lastRankingRequestAt = clock()
-        when (val result = perform { service, token -> service.chessRanking(token, duelGroup.rankQuery) }) {
+        val result = perform { service, token -> service.chessRanking(token, query) }
+        if (!duelGroup.isCurrentRankQuery(query)) return
+        when (result) {
             null -> Unit
             is CallResult.Success -> applyRanking(result.value)
             is CallResult.Failure -> {
@@ -65,7 +72,10 @@ suspend fun ChessStore.loadRanking() {
             }
         }
     } finally {
-        if (generation == resetGeneration) runtime.rankingInFlight = false
+        if (generation == resetGeneration) {
+            runtime.rankingInFlight = false
+            if (!duelGroup.isCurrentRankQuery(query)) scope.launch { loadRanking() }
+        }
     }
 }
 

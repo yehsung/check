@@ -12,14 +12,20 @@ import com.yehsung.aingcheck.core.wire.games.CrossyDuelRPCStatus
 import com.yehsung.aingcheck.core.wire.games.CrossyDuelRankingResponse
 import kotlinx.coroutines.launch
 
-/** 순위표 한 번(60초 주기). `rankingEnabled` 가 꺼져 있으면 아무것도 안 한다. */
+/**
+ * 순위표 한 번(60초 주기). `rankingEnabled` 가 꺼져 있으면 아무것도 안 한다.
+ * 〔판 10 · WP-10 검토〕 켜기 안내면 묻지 않고, 범위가 바뀐 사이 도착한 응답은 버린 뒤 지금 범위로 한 번 더 묻는다.
+ */
 suspend fun CrossyDuelStore.refreshRanking() {
     if (!rankingEnabled || host?.session == null || rankingInFlight) return
+    if (duelGroup.rankNeedsOptIn) return
     rankingInFlight = true
     val generation = resetGeneration
+    val query = duelGroup.rankQuery
     try {
         lastRankingRequestAt = clock()
-        val result = perform { service, token -> service.crossyDuelRanking(token, duelGroup.rankQuery) } ?: return
+        val result = perform { service, token -> service.crossyDuelRanking(token, query) } ?: return
+        if (!duelGroup.isCurrentRankQuery(query)) return
         when (result) {
             is DuelCall.Success -> applyRanking(result.value)
             is DuelCall.Failure -> if (isSchemaMissing(result.error)) {
@@ -29,7 +35,10 @@ suspend fun CrossyDuelStore.refreshRanking() {
             }
         }
     } finally {
-        if (generation == resetGeneration) rankingInFlight = false
+        if (generation == resetGeneration) {
+            rankingInFlight = false
+            if (!duelGroup.isCurrentRankQuery(query)) scope.launch { refreshRanking() }
+        }
     }
 }
 

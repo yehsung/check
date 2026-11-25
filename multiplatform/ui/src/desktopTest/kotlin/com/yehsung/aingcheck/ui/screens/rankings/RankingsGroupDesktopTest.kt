@@ -9,6 +9,7 @@ package com.yehsung.aingcheck.ui.screens.rankings
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.stores.games.DuelGroupState
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.core.stores.me.MeLinks
 import com.yehsung.aingcheck.core.stores.me.MeStore
@@ -31,6 +33,7 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsBoard
 import com.yehsung.aingcheck.core.stores.rankings.RankingsScope
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
+import com.yehsung.aingcheck.core.wire.games.DuelRankQuery
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import com.yehsung.aingcheck.core.wire.models.RankBoardKind
 import com.yehsung.aingcheck.core.wire.models.RankScope
@@ -38,6 +41,9 @@ import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeTags
+import com.yehsung.aingcheck.ui.games.duel.LocalDuelRankScope
 import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
 import com.yehsung.aingcheck.ui.screens.settingscommon.FixedNotificationSettings
 import com.yehsung.aingcheck.ui.screens.settingscommon.NotificationPermission
@@ -57,6 +63,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -256,6 +263,43 @@ class RankingsGroupDesktopTest {
         for (board in listOf(RankBoardKind.token, RankBoardKind.minigame, RankBoardKind.duel)) {
             for (scope in listOf(RankScope.group, RankScope.global)) onAllNodesWithTag(SettingsTags.rankSwitch(board, scope)).assertCountEquals(0)
         }
+    }
+
+    // ---------------------------------------------------------------- 〔WP-10 검토〕 대결 순위 [전체] 켜기 안내
+
+    /** 대결 순위 범위 칸만 그린다(순위 탭 스토어의 스위치 한 벌 — 폰 조립과 같다). 돌려준 값(안내가 섰나)을 [shown] 에 적는다. */
+    private fun duelBar(store: RankingsStore, duel: DuelGroupState, shown: (Boolean) -> Unit): @Composable () -> Unit = {
+        ScreenScene(false, art, Modifier.size(W.dp, H.dp)) { modifier ->
+            CompositionLocalProvider(LocalDuelRankScope provides store.switches) { shown(DuelRankScopeBar(duel, modifier) {}) }
+        }
+    }
+
+    // 없으면: 대결 순위 [전체] 인데 '전체 순위 공개'를 안 켰을 때 켜기 안내 아래 절이 목록 자리(빈 표 · 불러오는 중)까지 그린다 — 토큰 · 미니게임과 다른 꼴.
+    @Test
+    fun duelScopeBarSaysWhenTheOptInCardStands() = runComposeUiTest {
+        val group = store(TestServerMode.group, groupRoutes())
+        assertTrue(group.switches.knowsGlobalOff(RankBoardKind.duel), "기준선: 대결 전체 스위치는 꺼졌다고 안다")
+        val duel = DuelGroupState().also { it.setRankQuery(DuelRankQuery.global) }
+        var shown: Boolean? = null
+        setContent { duelBar(group, duel) { shown = it }() }
+        onNodeWithTag(DuelRankScopeTags.OPT_IN).assertExists()
+        assertEquals(true, shown, "안내가 섰다고 알린다 — 절은 목록을 그리지 않는다")
+        // [내 그룹] 으로 돌아가면 안내도 없고 목록을 그린다.
+        onNodeWithTag(DuelRankScopeTags.segment(RankingsScope.group)).performClick()
+        waitForIdle()
+        onAllNodesWithTag(DuelRankScopeTags.OPT_IN).assertCountEquals(0)
+        assertEquals(false, shown)
+    }
+
+    @Test
+    fun legacyDuelScopeBarDrawsNothing() = runComposeUiTest {
+        val legacy = store(TestServerMode.legacy, { r -> if (r.rpcName == "team_league") RankingsLegacyScene.teamLeagueNotEnabled else null })
+        val duel = DuelGroupState().also { it.setRankQuery(DuelRankQuery.global) }
+        var shown: Boolean? = null
+        setContent { duelBar(legacy, duel) { shown = it }() }
+        onAllNodesWithTag(DuelRankScopeTags.OPT_IN).assertCountEquals(0)
+        onAllNodesWithTag(DuelRankScopeTags.segment(RankingsScope.all)).assertCountEquals(0)
+        assertEquals(false, shown, "legacy 는 판 9 — 범위 칸도 안내도 없다")
     }
 
     private companion object {

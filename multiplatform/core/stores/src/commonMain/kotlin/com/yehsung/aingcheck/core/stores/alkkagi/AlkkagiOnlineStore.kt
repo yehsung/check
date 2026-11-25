@@ -1206,24 +1206,32 @@ class AlkkagiOnlineStore(
     suspend fun refreshRanking() {
         val service = service ?: return
         if (!rankingEnabled || rankingInFlight) return
+        // 〔판 10 · WP-10 검토〕 켜기 안내면 묻지 않는다 · 범위가 바뀐 사이 도착한 응답은 버리고 지금 범위로 한 번 더(오목과 같은 규칙).
+        if (duelGroup.rankNeedsOptIn) return
         rankingInFlight = true
         val generation = resetGeneration
+        val query = duelGroup.rankQuery
         try {
             lastRankingRequestAt = clock()
             val response = try {
                 // 〔판 10〕 범위가 legacy(지금 본문)면 옛 호출 그대로, 아니면 p_scope · p_team_id 를 싣는다.
-                duelGroup.rankQuery.let { q -> service.call(if (q.isLegacy) AlkkagiCall.Ranking else AlkkagiCall.ScopedRanking(q.scope, q.effectiveTeamID)) }
+                service.call(if (query.isLegacy) AlkkagiCall.Ranking else AlkkagiCall.ScopedRanking(query.scope, query.effectiveTeamID))
             } catch (e: CancellationException) {
                 if (!coroutineContext.isActive) throw e
                 return
             } catch (e: Exception) {
-                if (generation == resetGeneration && e == AlkkagiServiceError.ServerMissing && !rankingUnavailable) rankingUnavailable = true
+                if (generation == resetGeneration && duelGroup.isCurrentRankQuery(query) && e == AlkkagiServiceError.ServerMissing && !rankingUnavailable) {
+                    rankingUnavailable = true
+                }
                 return
             }
-            if (generation != resetGeneration) return
+            if (generation != resetGeneration || !duelGroup.isCurrentRankQuery(query)) return
             applyRanking(response)
         } finally {
-            if (generation == resetGeneration) rankingInFlight = false
+            if (generation == resetGeneration) {
+                rankingInFlight = false
+                if (!duelGroup.isCurrentRankQuery(query)) scope.launch { refreshRanking() }
+            }
         }
     }
 

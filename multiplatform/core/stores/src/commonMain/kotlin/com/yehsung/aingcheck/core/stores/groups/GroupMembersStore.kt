@@ -1,0 +1,129 @@
+// 계약: server-contract.md §3-3 team_status_board(p_team_id).members[] — 평평한 person__card + role + work(§13-6 I · K: 그룹 관리 명단도 이 함수,
+// 보이기를 끈 사람 · 차단 사이 · 정지된 사람도 이름은 남는다) · §3-2 team_set_role(deputy ↔ member) · team_transfer_owner · team_kick(부그룹장은
+// 일반 그룹원만 ◇) · checkcore-group-layer.md §3-3 · §3-4 · §4-2 (g1)
+package com.yehsung.aingcheck.core.stores.groups
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.net.fetchGroupBoard
+import com.yehsung.aingcheck.core.net.kickMember
+import com.yehsung.aingcheck.core.net.setMemberRole
+import com.yehsung.aingcheck.core.net.transferOwnership
+import com.yehsung.aingcheck.core.wire.models.GroupBoardMember
+import com.yehsung.aingcheck.core.wire.models.GroupRole
+import com.yehsung.aingcheck.core.wire.models.RPCStatusResponse
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/**
+ * 〔판 10 · WP-08〕 그룹원 명단(역할 배지) + 부그룹장 지정/해제 · 그룹장 넘기기 · 내보내기. 줄 메뉴는 역할표([GroupPermissions.memberActions])로만 보이고,
+ * 판정은 서버다: `forbidden` → team_mine 다시 + 명단 다시 · `not_member` → '이미 그룹에 없는 사람이에요' + 명단 다시.
+ * 명단은 `team_status_board.members` 를 그룹장 → 부그룹장 → 그룹원 순으로(같은 역할 안은 서버 순서).
+ */
+class GroupMembersStore(groups: GroupsStore, teamID: String) : GroupScopedStore(groups, teamID) {
+    var members: List<GroupBoardMember> by mutableStateOf(emptyList())
+        private set
+
+    var loadState: GroupLoadState by mutableStateOf(GroupLoadState.Idle)
+        private set
+
+    /** 일 하는 중인 사람 id. */
+    var busyUserIDs: Set<String> by mutableStateOf(emptySet())
+        private set
+
+    var notice: String? by mutableStateOf(null)
+        private set
+
+    var noticeIsError: Boolean by mutableStateOf(false)
+        private set
+
+    val myUserID: String? get() = context.sessionStore.userID
+
+    fun isMe(member: GroupBoardMember): Boolean = member.userId == myUserID
+
+    /** 그 줄에 보일 메뉴(나 · 그룹장 줄은 대개 비어 있다). */
+    fun actionsFor(member: GroupBoardMember): List<GroupMemberAction> = permissions.memberActions(member.role, isMe(member))
+
+    private var loadJob: Job? = null
+
+    fun load(): Job? {
+        loadJob?.takeIf { it.isActive }?.let { return it }
+        if (!isAvailable) return null
+        if (loadState != GroupLoadState.Loaded) loadState = GroupLoadState.Loading
+        val job = scope.launch {
+            val result = call { fetchGroupBoard(it, teamID) }
+            val board = (result as? GroupCall.Done)?.value
+            when (board?.status) {
+                RPCStatus.ok -> {
+                    members = GroupRosterOrder.sorted(board.members.orEmpty())
+                    loadState = GroupLoadState.Loaded
+                }
+                RPCStatus.notMember -> {
+                    // 내가 이 그룹에 없다 — 내 목록을 다시 읽으면 화면이 닫힌다.
+                    loadState = GroupLoadState.Failed
+                    refreshGroups()
+                }
+                else -> if (result !is GroupCall.Stale && result !is GroupCall.Closed && loadState != GroupLoadState.Loaded) loadState = GroupLoadState.Failed
+            }
+        }
+        loadJob = job
+        return job
+    }
+
+    /** 확인 대화상자를 지난 뒤 부른다. 보이지 않는 일(역할표 밖)은 부르지 않는다. */
+    fun perform(action: GroupMemberAction, member: GroupBoardMember): Job? {
+        if (action !in actionsFor(member) || member.userId in busyUserIDs || !isAvailable) return null
+        val name = member.displayName?.takeIf { it.isNotEmpty() } ?: GroupManageText.unknownPerson
+        busyUserIDs = busyUserIDs + member.userId
+        notice = null
+        return writeScope.launch {
+            val result: GroupCall<RPCStatusResponse> = when (action) {
+                GroupMemberAction.MakeDeputy -> call { setMemberRole(it, teamID, member.userId, GroupRole.deputy) }
+                GroupMemberAction.RemoveDeputy -> call { setMemberRole(it, teamID, member.userId, GroupRole.member) }
+                GroupMemberAction.TransferOwner -> call { transferOwnership(it, teamID, member.userId) }
+                GroupMemberAction.Kick -> call { kickMember(it, teamID, member.userId) }
+            }
+            busyUserIDs = busyUserIDs - member.userId
+            when ((result as? GroupCall.Done)?.value?.status) {
+                RPCStatus.ok -> {
+                    say(
+                        when (action) {
+                            GroupMemberAction.MakeDeputy -> GroupManageText.madeDeputy(name)
+                            GroupMemberAction.RemoveDeputy -> GroupManageText.removedDeputy(name)
+                            GroupMemberAction.TransferOwner -> GroupManageText.transferred(name)
+                            GroupMemberAction.Kick -> GroupManageText.kicked(name)
+                        },
+                        error = false,
+                    )
+                    if (action == GroupMemberAction.Kick) members = members.filterNot { it.userId == member.userId }
+                    // 내 역할(넘기기) · 인원(내보내기)이 바뀌었다 — 둘 다 다시.
+                    refreshGroups()
+                    reload()
+                }
+                RPCStatus.forbidden -> {
+                    say(GroupManageText.forbidden, error = true)
+                    refreshGroups()
+                    reload()
+                }
+                RPCStatus.notMember -> {
+                    say(GroupManageText.memberGone, error = true)
+                    reload()
+                }
+                RPCStatus.invalid -> say(GroupManageText.invalidValue, error = true)
+                else -> if (result !is GroupCall.Stale) say(failureText(result), error = true)
+            }
+        }
+    }
+
+    private fun reload() {
+        loadJob = null
+        load()
+    }
+
+    private fun say(text: String, error: Boolean) {
+        notice = text
+        noticeIsError = error
+    }
+}

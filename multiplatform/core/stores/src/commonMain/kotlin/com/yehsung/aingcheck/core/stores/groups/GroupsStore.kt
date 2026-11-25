@@ -127,6 +127,14 @@ class GroupsStore(val context: SessionContext, parentScope: CoroutineScope) {
         notice = null
     }
 
+    /**
+     * 〔WP-08〕 그룹 화면이 닫히며 남기는 한 줄(내가 나감 · 해산 · 내보내짐 — 지금 탭에 남는다). [replace] 가 거짓이면 이미 선 한 줄
+     * (고른 그룹이 사라졌다는 더 자세한 줄 · 내가 나간 줄)을 덮지 않는다.
+     */
+    fun postNotice(text: String, replace: Boolean = true) {
+        if (replace || notice == null) notice = text
+    }
+
     /** 로그아웃(세대 바뀜) — 비춘 값 · 알림을 비우고 도는 읽기를 멈춘다. 세션 고리는 그대로 쥔다(다음 계정도 같은 스토어). */
     fun reset() {
         refreshJob?.cancel()

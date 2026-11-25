@@ -58,12 +58,34 @@ class AccountModelsDecodeTest {
         assertNull(plain.rank?.minigame)
     }
 
-    // 없으면(기존 모델 확인): 알림 설정 키가 없을 때 꺼짐으로 읽혀 알림이 조용히 꺼진다. `team_chat` 키는 지금 PushPrefs 에 칸이 없어 버려진다(다음 WP 몫).
+    // 없으면(기존 모델 확인): 알림 설정 키가 없을 때 꺼짐으로 읽혀 알림이 조용히 꺼진다.
     @Test
     fun existingPushPrefsMissingKeyIsTrue() {
         assertEquals(PushPrefs(message = false, gomokuInvite = true, feedbackReply = true), decodeWire(PushPrefs.serializer(), """{"message":false}"""))
-        assertEquals(PushPrefs(), decodeWire(PushPrefs.serializer(), """{"team_chat":false}"""), "모르는 키는 버리고 나머지는 켜짐")
+        assertEquals(PushPrefs(), decodeWire(PushPrefs.serializer(), """{"chess_invite":false}"""), "모르는 키는 버리고 나머지는 켜짐")
         assertEquals(PushPrefs(), decodeWire(PushPrefs.serializer(), """{}"""))
+    }
+
+    // 〔WP-18〕 없으면: 대화방 스위치를 끈 기기가 다시 켜짐으로 읽히거나(키를 버림), 스위치를 누른 적 없는 저장이 판 9 와 다른 바이트(키 넷)를 보낸다.
+    @Test
+    fun pushPrefsTeamChatMissingIsOnAndOmittedWhenUnknown() {
+        val missing = decodeWire(PushPrefs.serializer(), """{"message":true,"gomoku_invite":true,"feedback_reply":true}""")
+        assertNull(missing.teamChat)
+        assertTrue(missing.isTeamChatOn, "키가 없으면 켜짐")
+        val off = decodeWire(PushPrefs.serializer(), """{"team_chat":false}""")
+        assertEquals(PushPrefs(teamChat = false), off)
+        assertFalse(off.isTeamChatOn)
+        assertTrue(decodeWire(PushPrefs.serializer(), """{"team_chat":true}""").isTeamChatOn)
+        // 모양이 틀린 값은 lossy — 없는 것과 같다(켜짐).
+        assertNull(decodeWire(PushPrefs.serializer(), """{"team_chat":"nope"}""").teamChat)
+        // 보낼 때: 모르면 세 키(판 9 바이트) · 누르면 넷.
+        assertEquals("""{"feedback_reply":true,"gomoku_invite":true,"message":false}""", sortedBody(PushPrefs.serializer(), PushPrefs(message = false)))
+        assertEquals(
+            """{"feedback_reply":true,"gomoku_invite":true,"message":true,"team_chat":false}""",
+            sortedBody(PushPrefs.serializer(), PushPrefs(teamChat = false)),
+        )
+        // 되읽기: 보낸 값이 그대로 돌아온다.
+        assertEquals(PushPrefs(gomokuInvite = false, teamChat = true), decodeWire(PushPrefs.serializer(), sortedBody(PushPrefs.serializer(), PushPrefs(gomokuInvite = false, teamChat = true))))
     }
 
     // 없으면: 상태값 하나의 칸 이름이 어긋나 별명 검사 · 프로필 완성 · 집중 · 스위치 · 신고 결과가 늘 실패로 그려진다.

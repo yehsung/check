@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.wire.models.MessageHistoryWithPokesRow
 import com.yehsung.aingcheck.core.wire.models.MessageUnreadSummaryResponse
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
 import com.yehsung.aingcheck.core.wire.models.PokeDirectoryRow
+import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenDumpDiff
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
@@ -42,6 +43,8 @@ class WireDecodeGoldenTest {
                 is PokeDirectoryRow -> JsonObject((GoldenDump().dump(v) as JsonObject) - directoryKotlinOnly)
                 is MessageHistoryWithPokesRow, is MessageHistoryReadsRow, is MessageHistoryRow, is MessagePageRow, is MessageUnreadSummaryResponse.Peer ->
                     JsonObject((GoldenDump().dump(v) as JsonObject) - messageRowKotlinOnly)
+                // 〔판 10 · WP-18〕 알림 설정의 `team_chat` 칸(계약 §5-2 거르기 1 ◇ · checkcore §3-2 `PushPrefs.teamChat`)은 이 골든을 뽑은 Swift 에 없다.
+                is PushPrefs -> JsonObject((GoldenDump().dump(v) as JsonObject) - pushPrefsKotlinOnly)
                 else -> null
             }
         })
@@ -57,6 +60,12 @@ class WireDecodeGoldenTest {
          * (checkcore §3-7 은 맥 공용 층에도 `teamIds` 를 더한다고 적었다 — Swift 골든을 다시 뽑는 날(WP-20) 이 줄을 걷는다.)
          */
         val directoryKotlinOnly: Set<String> = setOf(PokeDirectoryRow::teamIds.name)
+
+        /**
+         * 〔판 10 · WP-18〕 Swift `PushPrefs` 에 없는 Kotlin 칸(`team_chat` — CheckCore 공용 층 0b13c60f 에는 있다). Swift 골든을 다시 뽑는 날(WP-20) 이 줄을
+         * 걷는다. 디코드 · 보내기 바이트는 `AccountModelsDecodeTest.pushPrefsTeamChatMissingIsOnAndOmittedWhenUnknown` 이 잰다.
+         */
+        val pushPrefsKotlinOnly: Set<String> = setOf(PushPrefs::teamChat.name)
 
         /** 〔판 10 · WP-11〕 1:1 이력 · 지난 쪽 · 요약 줄의 `can_send` · `from_deleted`(계약 §13-7 · §3-5). 디코드는 `WP11MessageReachDecodeTest`. */
         val messageRowKotlinOnly: Set<String> = setOf(MessageHistoryWithPokesRow::canSend.name, MessageHistoryWithPokesRow::fromDeleted.name)

@@ -75,6 +75,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.toRoute
 import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.AingTab
+import com.yehsung.aingcheck.android.routing.RouteTargets
 import com.yehsung.aingcheck.android.screens.messages.BlockConfirmEntry
 import com.yehsung.aingcheck.android.screens.messages.ConversationEntry
 import com.yehsung.aingcheck.android.screens.messages.MegaphoneSheetEntry
@@ -410,11 +411,13 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
     navigation<Dest.MeGraph>(startDestination = Dest.MeHome) {
         val p = app.phone
         val back: () -> Unit = { nav.popBackStack() }
+        val navigator = ShellNavigator(nav)
         shellScreen<Dest.MeHome> {
             MeHomeRouteScreen(
                 store = p.me,
                 presence = MeHomeRules.presence(p.now.myCard(p.environment.clock.now())),
-                open = { d -> MeDestinations.dest(d)?.let(open) },
+                // 〔WP-03〕 다른 탭에 사는 목적지('내 그룹' → 지금 탭)는 그 탭으로 옮겨 쌓는다(MeDestinations.open).
+                open = { d -> MeDestinations.open(d, open, navigator) { tab -> p.tabDidChange(RouteTargets.tab(tab)) } },
                 // W5-c 무대 칸(나 탭 132 · 근무 상태 발밑 빛) — 크기는 MeStageSpec 이 modifier 에 이미 걸었다.
                 stage = { spec, m -> AingStage(spec.characterId, spec.mood, m, artSize = spec.artSize) },
                 cakeGiftRow = { MeCakeGiftReopenRow(p.me) },
@@ -472,6 +475,15 @@ class ShellNavigator(val nav: NavHostController) {
             after()
         }
         if (isCurrentTab(tab)) go() else door(go)
+    }
+
+    /**
+     * 〔판 10 · WP-03〕 다른 탭 그래프의 목적지를 그 탭 스택에 쌓는다(나 탭 '내 그룹' 줄 → 지금 탭 내 그룹 목록). 탭은 저장된 스택으로 돌아가고
+     * ([selectTab]) 그 위에 [child] 를 한 장만 얹는다(이미 맨 위면 그대로).
+     */
+    fun openInTab(tab: AingTab, child: Any) {
+        selectTab(tab)
+        nav.navigate(child) { launchSingleTop = true }
     }
 
     /** 지금 목적지가 이 탭 그래프 안인가. */

@@ -11,6 +11,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import com.yehsung.aingcheck.android.nav.Dest
+import com.yehsung.aingcheck.android.nav.ShellNavigator
+import com.yehsung.aingcheck.android.routing.AingTab
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.me.MeDestination
 import com.yehsung.aingcheck.core.stores.me.MeStageMood
@@ -56,7 +58,29 @@ object MeDestinations {
         is MeDestination.Grass -> Dest.GrassDetail(destination.axis.name)
         // v1.0.13 「미션」 화면(W4-c ui/missions) — 7차 조립(K11)이 Dest.Missions 를 더해 이었다.
         MeDestination.Missions -> Dest.Missions
-        // 〔판 10 · WP-03〕 '내 그룹' 줄 → 내 그룹 목록(지금 탭 그래프 — B안: 그룹 고르기 · 카드는 지금 탭에 산다).
+        // 〔판 10 · WP-03〕 '내 그룹' 줄 → 내 그룹 목록(지금 탭 그래프 — B안: 그룹 고르기 · 카드는 지금 탭에 산다). 여는 길은 [open](탭을 옮겨 쌓는다).
         MeDestination.Groups -> Dest.Groups
+    }
+
+    /** 나 탭 밖(다른 탭 그래프)에 사는 목적지면 그 탭, 나 탭 안이면 null. */
+    fun foreignTab(destination: MeDestination): AingTab? = when (destination) {
+        MeDestination.Groups -> AingTab.NOW
+        else -> null
+    }
+
+    /**
+     * 나 탭 줄 하나를 연다. 나 탭 안 목적지는 지금 스택에 쌓고([navigate]), **다른 탭 그래프의 목적지는 그 탭으로 옮겨 그 탭 스택에 쌓는다**
+     * (탭마다 자기 백스택 — 나 탭 스택 위에 지금 탭 목적지를 얹으면 탭 막대는 '지금'인데 화면은 나 탭 스택이 쥐어, 나 탭을 다시 누르면 그 화면이
+     * 되살아나고 뒤로는 나 탭으로 간다). [onTabChanged] = 탭을 옮겼을 때(폰 라우터의 고른 탭 — 탭 막대 누름과 같은 고리).
+     */
+    fun open(destination: MeDestination, navigate: (Any) -> Unit, navigator: ShellNavigator, onTabChanged: (AingTab) -> Unit = {}) {
+        val target = dest(destination) ?: return
+        val tab = foreignTab(destination)
+        if (tab == null) {
+            navigate(target)
+            return
+        }
+        navigator.openInTab(tab, target)
+        onTabChanged(tab)
     }
 }

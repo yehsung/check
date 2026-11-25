@@ -183,7 +183,8 @@ object NavRequests {
             }
             is PhoneNavRequest.PushMe -> {
                 navigator.selectTab(com.yehsung.aingcheck.android.routing.AingTab.ME)
-                MeDestinations.dest(request.destination)?.let { nav.navigate(it) }
+                // 〔WP-03〕 다른 탭에 사는 목적지('내 그룹' → 지금 탭)는 그 탭으로 옮겨 쌓는다(나 탭 줄과 같은 한 길).
+                MeDestinations.open(request.destination, { nav.navigate(it) }, navigator)
             }
             is PhoneNavRequest.PopToRoot -> navigator.popToRoot(RouteTargets.tab(request.tab))
         }

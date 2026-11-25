@@ -745,6 +745,10 @@ package enum SupabaseWorkServiceError: Error, Equatable {
     case samePasswordReuse
     case authMessage(String)
     case invalidResponse(Int)
+    /// 서버 문지기가 이 판을 거절했다 — HTTP 426 또는 본문 `code == "AING_UPDATE_REQUIRED"`(그룹 개편 계약 §7-3 A).
+    /// `message` 는 서버가 준 한국어 문구(없으면 nil → `UpdateGate.defaultMessage`). 처분은 **일시(transient)** 다 —
+    /// 로그아웃하지 않고, 걸쇠(`updateRequiredLatch`)가 막기 화면을 띄운다. 새 갈래는 맨 뒤에 둔다.
+    case updateRequired(message: String?)
 }
 
 package struct EmptyBody: Encodable {}
@@ -1131,6 +1135,31 @@ package struct SupabaseErrorResponse: Decodable {
     package let error: String?
     package let errorDescription: String?
     package let errorCode: String?
+    /// PostgREST `code`(SQLSTATE·PGRSTxxx·`AING_UPDATE_REQUIRED`). **느슨하게 받는다** — GoTrue 는 같은 키에 정수 상태
+    /// (`{"code":503,"msg":…}`)를 싣는다. 글자로 엄하게 받으면 그 본문의 디코드가 통째로 깨져 위 칸들(msg 등)까지 잃는다
+    /// (그래서 지금까지 이 칸이 없었다). 글자면 그대로, 정수면 숫자 글자로, 그 밖은 nil.
+    package let code: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case message, msg, error, errorDescription, errorCode, code
+    }
+
+    package init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // 위 다섯 칸은 합성 디코더와 **같은 엄격함**(decodeIfPresent)으로 읽는다 — 디코드 성패가 지금과 한 글자도 갈리지 않게.
+        message = try container.decodeIfPresent(String.self, forKey: .message)
+        msg = try container.decodeIfPresent(String.self, forKey: .msg)
+        error = try container.decodeIfPresent(String.self, forKey: .error)
+        errorDescription = try container.decodeIfPresent(String.self, forKey: .errorDescription)
+        errorCode = try container.decodeIfPresent(String.self, forKey: .errorCode)
+        if let text = try? container.decodeIfPresent(String.self, forKey: .code) {
+            code = text
+        } else if let number = try? container.decodeIfPresent(Int.self, forKey: .code) {
+            code = String(number)
+        } else {
+            code = nil
+        }
+    }
 }
 
 // MARK: - 콕찌르기 / 토큰 사용량 공개 설정 (계약 타입)

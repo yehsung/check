@@ -420,21 +420,25 @@ extension SupabaseWorkService {
     /// 401 만은 `.sessionExpired` 로 던져 `withSessionRetry` 의 토큰 갱신·재시도를 그대로 탄다.
     /// 인코더의 convertToSnakeCase 가 `pTeamId → p_team_id` 를 만든다(다른 RPC 본문과 같은 규약).
     package func workTick(accessToken: String, request: WorkTickRequest) async throws -> WorkTickResponse {
-        guard let anonKey else {
+        guard anonKey != nil else {
             throw SupabaseWorkServiceError.missingAnonKey
         }
-        var urlRequest = URLRequest(url: try url(path: Self.workTickPath, queryItems: []))
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue(anonKey, forHTTPHeaderField: "apikey")
-        urlRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var urlRequest = try authorizedRequest(
+            url: try url(path: Self.workTickPath, queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json"
+        )
         urlRequest.httpBody = try encoder.encode(request)
 
         // URLError(네트워크·취소)는 그대로 전파한다 — 스토어가 취소를 실패로 세지 않게 가르려면 원형이 필요하다.
         let (data, response) = try await session.data(for: urlRequest)
         guard let http = response as? HTTPURLResponse else {
             throw WorkTickFailure.rejected(status: -1, code: nil)
+        }
+        // 옛 판 막기(426 · AING_UPDATE_REQUIRED) — 아래 폴백 규칙(끔·백오프·연속 실패)보다 먼저. 걸쇠를 세우고 `.updateRequired` 로 던진다.
+        // `WorkTickFailure` 가 아니므로 게이트를 끄지 않는다(끄면 폴백 GET 넷이 같은 426 을 또 맞는다). 스토어가 이 오류를
+        // 게이트 실패로 세지 않게 하는 배선은 막기 화면 단계(M5)에서 — 지금은 예전 `.rejected(426)` 과 같은 '일시 실패'로 세어진다.
+        if let refusal = UpdateRequiredRefusal.detect(statusCode: http.statusCode, data: data) {
+            updateRequiredLatch.trip(message: refusal.message)
+            throw SupabaseWorkServiceError.updateRequired(message: refusal.message)
         }
         let code = postgrestErrorCode(in: data)
         switch http.statusCode {

@@ -73,16 +73,28 @@ package actor SupabaseWorkService {
     /// 프로덕션은 기본값(`Date()`)이고, 이 이음새가 없으면 만료 단언이 "상수를 읽는다"로 퇴화한다.
     package nonisolated let clock: @Sendable () -> Date
 
+    /// 모든 PostgREST 요청에 싣는 `x-aing-client: <platform>/<build>` 의 재료(그룹 개편 계약 §0-3). nil = 빌드를 모름
+    /// (개발 빌드·시험 호스트) → 머리글을 싣지 않는다. 기본값은 이 프로세스의 `Bundle.main` 이라 위젯 확장은 확장 자기 판을 싣는다.
+    /// 붙이는 곳은 `authorizedRequest`(SupabaseWorkHTTP.swift) 한 곳이다.
+    package nonisolated let clientIdentity: AingClientIdentity?
+
+    /// 어떤 요청이든 HTTP 426 · `AING_UPDATE_REQUIRED` 를 본 순간 서는 걸쇠(설계 §2-2). `serviceError` 와 맥 `work_tick` 직접 송신이
+    /// 세우고, 막기 판정(`UpdateGate.decide`)이 읽는다. 스토어마다 오류를 삼키는 곳이 많아 호출마다 잡는 대신 여기 한 곳에 남긴다.
+    /// 잠금으로 보호되는 Sendable 클래스라 메인 액터가 await 없이 읽는다(`workTickGate` 와 같은 결).
+    package nonisolated let updateRequiredLatch = UpdateRequiredLatch()
+
     package init(
         projectURL: URL = SupabaseConfig.projectURL,
         anonKey: String? = SupabaseConfig.anonKey(),
         session: URLSession = SupabaseWorkService.defaultSession,
-        clock: @escaping @Sendable () -> Date = { Date() }
+        clock: @escaping @Sendable () -> Date = { Date() },
+        clientIdentity: AingClientIdentity? = AingClientIdentity.current()
     ) {
         self.projectURL = projectURL
         self.anonKey = anonKey
         self.session = session
         self.clock = clock
+        self.clientIdentity = clientIdentity
         encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         decoder = JSONDecoder()
@@ -427,15 +439,9 @@ package actor SupabaseWorkService {
     /// `.authMessage("Object not found")` 로 접혀 **403·5xx 와 구분되지 않는다**. 이 함수의 존재 이유가 바로 그 구분이므로
     /// 접기 전에 상태코드를 본다.
     package func deleteAvatarFile(accessToken: String, userID: String) async -> AvatarFileDeletion {
-        guard let anonKey,
-              let requestURL = try? url(path: "/storage/v1/object/avatars/\(userID).jpg", queryItems: [])
+        guard let requestURL = try? url(path: "/storage/v1/object/avatars/\(userID).jpg", queryItems: []),
+              let request = try? authorizedRequest(url: requestURL, method: "DELETE", accessToken: accessToken)
         else { return .left }
-
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "DELETE"
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         guard let (data, response) = try? await session.data(for: request),
               let http = response as? HTTPURLResponse
@@ -1786,15 +1792,10 @@ extension SupabaseWorkService {
     private func gomokuRPC<Body: Encodable, Response: Decodable>(
         _ name: String, body: Body, accessToken: String, retriesDeadlockOnce: Bool = false
     ) async throws -> Response {
-        guard let anonKey else {
+        guard anonKey != nil else {
             throw SupabaseWorkServiceError.missingAnonKey
         }
-        var request = URLRequest(url: try url(path: "/rest/v1/rpc/\(name)", queryItems: []))
-        request.httpMethod = "POST"
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = try authorizedRequest(url: try url(path: "/rest/v1/rpc/\(name)", queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json")
         request.httpBody = try encoder.encode(body)
 
         var attempt = 0

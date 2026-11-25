@@ -246,6 +246,52 @@ import Testing
         #expect(tab.contains("groups.needsGlobalOptIn(.tokens)") && tab.contains("groups.needsGlobalOptIn(.minigame)"))
     }
 
+    @Test("나이·약관 한 번 확인: 그룹 모드에서만 · 나이 미확인이거나 판이 다르면 · 대결 중이면 미룸(이미 섰으면 그대로) · [확인] 성공은 내림 · 실패는 다시")
+    func consentRules() async {
+        // ① 그룹 모드에서만 — legacy · 모름 · 판을 모름은 띄우지 않는다.
+        #expect(!GroupConsentRules.needsConfirm(mode: .legacy, ageConfirmed: false, myTerms: nil, currentTerms: "2026-12-01"))
+        #expect(!GroupConsentRules.needsConfirm(mode: nil, ageConfirmed: false, myTerms: nil, currentTerms: "2026-12-01"))
+        #expect(!GroupConsentRules.needsConfirm(mode: .group, ageConfirmed: false, myTerms: nil, currentTerms: nil))
+        // ② 나이 미확인 · 동의한 판이 다름 → 띄움 / 둘 다 맞음 → 안 띄움.
+        #expect(GroupConsentRules.needsConfirm(mode: .group, ageConfirmed: false, myTerms: "2026-12-01", currentTerms: "2026-12-01"))
+        #expect(GroupConsentRules.needsConfirm(mode: .group, ageConfirmed: true, myTerms: "2026-11-11", currentTerms: "2026-12-01"))
+        #expect(!GroupConsentRules.needsConfirm(mode: .group, ageConfirmed: true, myTerms: "2026-12-01", currentTerms: "2026-12-01"))
+        // ③ 대결 중이면 미룸 · ④ 이미 서 있으면 판이 시작돼도 그대로.
+        #expect(GroupConsentRules.shouldPresent(pending: true, onScreen: false, matchScreenVisible: false, liveMatch: false))
+        #expect(!GroupConsentRules.shouldPresent(pending: true, onScreen: false, matchScreenVisible: true, liveMatch: false))
+        #expect(!GroupConsentRules.shouldPresent(pending: true, onScreen: false, matchScreenVisible: false, liveMatch: true))
+        #expect(GroupConsentRules.shouldPresent(pending: true, onScreen: true, matchScreenVisible: true, liveMatch: true))
+        #expect(!GroupConsentRules.shouldPresent(pending: false, onScreen: true, matchScreenVisible: false, liveMatch: false))
+        #expect(!GroupConsentRules.canConfirm(age: true, terms: false, isSubmitting: false))
+        #expect(GroupConsentRules.canConfirm(age: true, terms: true, isSubmitting: false))
+
+        let store = GroupsStore(defaults: Self.suite("consent"))
+        store.applyConsent(mode: .group, ageConfirmed: false, myTerms: nil, currentTerms: "2026-12-01")
+        #expect(store.consent?.termsVersion == "2026-12-01" && store.consent?.note == GroupConsentText.defaultNote)
+        var sent: [String] = []
+        var answer = false
+        store.consentConfirmCall = { version in sent.append(version); return answer }
+        await store.confirmConsent()
+        #expect(sent == ["2026-12-01"] && store.consent?.failed == true && store.consent?.isSubmitting == false, "실패가 안내되지 않았다")
+        store.chooseUnder14()
+        #expect(store.consent?.stage == .under14)
+        store.backFromUnder14()
+        answer = true
+        await store.confirmConsent()
+        #expect(store.consent == nil, "확인이 됐는데 화면이 남았다")
+        // 연결 전(호출 없음)에는 성공으로 치지 않는다 — 서버에 안 적었는데 화면이 내려가면 안 된다.
+        store.consentConfirmCall = nil
+        store.applyConsent(mode: .group, ageConfirmed: true, myTerms: "2026-11-11", currentTerms: "2026-12-01", note: "12월 15일부터 바뀌어요")
+        #expect(store.consent?.note == "12월 15일부터 바뀌어요")
+        await store.confirmConsent()
+        #expect(store.consent?.failed == true)
+        store.applyConsent(mode: .legacy, ageConfirmed: false, myTerms: nil, currentTerms: "2026-12-01")
+        #expect(store.consent == nil, "legacy 로 돌아갔는데 화면 상태가 남았다")
+        store.applyConsent(mode: .group, ageConfirmed: false, myTerms: nil, currentTerms: "2026-12-01")
+        store.reset()
+        #expect(store.consent == nil && !store.consentOnScreen, "로그아웃 뒤 확인 화면이 남았다")
+    }
+
     @Test("탈퇴한 사람의 글은 '탈퇴한 사용자' · 말풍선 시각은 KST 시:분")
     func chatLabels() {
         let gone = GroupChatMessageState(id: 1, isMine: false, senderName: nil, kind: .text("x"), sentAt: Date(timeIntervalSince1970: 0))

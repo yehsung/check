@@ -90,6 +90,12 @@ enum MobileDemoGroups {
                 ],
                 globalOptIn: [.minigame]
             )
+            // `-AingCheckDemoConsent ask|under14` — 나이 · 약관 한 번 확인 화면(캡처용). [확인]은 데모라 늘 성공.
+            if let index = arguments.firstIndex(of: "-AingCheckDemoConsent"), arguments.indices.contains(index + 1) {
+                store.consentConfirmCall = { _ in true }
+                store.applyConsent(mode: .group, ageConfirmed: false, myTerms: nil, currentTerms: "2026-12-01")
+                if arguments[index + 1].lowercased() == "under14" { store.chooseUnder14() }
+            }
             // `-AingCheckDemoRankScope all` — 순위 탭을 [전체]로 연다(캡처용). 없으면 고른 그룹(처음 값).
             if let index = arguments.firstIndex(of: "-AingCheckDemoRankScope"), arguments.indices.contains(index + 1),
                arguments[index + 1].lowercased() == "all" {

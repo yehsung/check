@@ -39,6 +39,13 @@ package final class GroupsStore {
     /// '전체 순위 공개'를 켠 판(need_opt_in 이 아닌 판). 켜기는 넘김 뒤 set_rank_visibility(판, global, true).
     package private(set) var globalOptIn: Set<GroupGlobalBoard> = []
 
+    // 나이 · 약관 한 번 확인(SF-09 · `GroupConsent.swift`). nil = 띄울 것 없음.
+    package internal(set) var consent: GroupConsentState?
+    /// 확인 화면이 지금 서 있다(한번 서면 판이 시작돼도 내리지 않는다 — `GroupConsentRules.shouldPresent`).
+    package var consentOnScreen = false
+    /// `confirm_age(p_terms_version)` → 성공 여부. 11-28 CheckCore 그룹 서비스를 합칠 때 앱 모델이 잇는다(그 전엔 데모만).
+    @ObservationIgnored package var consentConfirmCall: ((String) async -> Bool)?
+
     @ObservationIgnored private let defaults: UserDefaults?
 
     package init(defaults: UserDefaults? = nil) {
@@ -139,6 +146,8 @@ package final class GroupsStore {
         personRanking = [:]
         personWeeksAgo = 0
         globalOptIn = []
+        consent = nil
+        consentOnScreen = false
         defaults?.removeObject(forKey: Self.selectedKey)
         defaults?.removeObject(forKey: Self.rankingsAllKey)
     }

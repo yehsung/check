@@ -63,7 +63,7 @@ fun GroupInfoScreen(store: GroupSettingsStore, actions: GroupInfoActions, modifi
     val colors = AingTheme.colors
     val gate = rememberServerGate(store.groups)
     val summary = store.summary
-    val permissions = store.permissions
+    val permissions = store.permissions(gate)
     Column(modifier.fillMaxSize().background(colors.background).testTag(GroupManageTags.INFO)) {
         GroupTopBar(GroupManageText.displayName(store.name), actions.onBack) {
             IconButton(

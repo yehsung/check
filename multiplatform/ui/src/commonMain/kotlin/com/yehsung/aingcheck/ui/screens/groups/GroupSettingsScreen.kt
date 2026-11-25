@@ -38,6 +38,7 @@ import com.yehsung.aingcheck.core.stores.groups.GroupManageText
 import com.yehsung.aingcheck.core.stores.groups.GroupNameRule
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingField
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
+import com.yehsung.aingcheck.core.wire.models.GroupRole
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.session.StepperButtons
@@ -72,7 +73,7 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
     val colors = AingTheme.colors
     val gate = rememberServerGate(store.groups)
     val summary = store.summary
-    val permissions = store.permissions
+    val permissions = store.permissions(gate)
     var confirmingLeave by rememberSaveable { mutableStateOf(false) }
     var confirmingDisband by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(colors.background).testTag(GroupManageTags.SETTINGS)) {
@@ -84,6 +85,9 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
             GroupMyPrefsSection(store, chatOpen = gate.chatOpen, onLeave = { confirmingLeave = true })
             if (summary.adminManaged == true) {
                 InlineNotice(GroupManageText.adminManagedNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.ADMIN_NOTE))
+            } else if (gate.isSuspended && GroupRole.resolve(summary.role) != GroupRole.member) {
+                // 정지된 그룹장 · 부그룹장 — 관리 몫을 숨긴 까닭(나가기 · 내 설정은 위에 그대로).
+                InlineNotice(GroupManageText.suspended, NoticeKind.Warning, Modifier.testTag(GroupManageTags.SUSPENDED_NOTE))
             }
             if (permissions.showsManageSection) {
                 Column(Modifier.fillMaxWidth().testTag(GroupManageTags.MANAGE), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {

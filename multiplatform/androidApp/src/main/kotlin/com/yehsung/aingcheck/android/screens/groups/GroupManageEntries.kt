@@ -116,10 +116,12 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
 @Composable
 private fun InviteSheetEntry(groups: GroupsStore, teamId: String, entry: NavBackStackEntry, back: () -> Unit) {
     val store = rememberGroupStore(groups, teamId, ::GroupSettingsStore)
+    // 시트 아래 가입 요청 목록(B안) — 그룹장 · 부그룹장이고 승인제이거나 기다리는 요청이 있을 때만 시트가 읽는다.
+    val requests = rememberGroupStore(groups, teamId, ::GroupRequestsStore)
     GroupGoneEffect(store, closeWhenOnTop(entry, back))
     val context = LocalContext.current
     val port = remember(context) { AndroidGroupInvitePort(context) }
-    GroupInviteSheet(store, port, onClose = back)
+    GroupInviteSheet(store, port, onClose = back, requests = requests)
 }
 
 /**

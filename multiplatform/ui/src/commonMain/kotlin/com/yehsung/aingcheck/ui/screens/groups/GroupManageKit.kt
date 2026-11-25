@@ -58,6 +58,7 @@ object GroupManageTags {
     const val ROLE_BADGE = "group-role-badge"
     const val ADMIN_BADGE = "group-admin-badge"
     const val ADMIN_NOTE = "group-admin-note"
+    const val SUSPENDED_NOTE = "group-suspended-note"
     const val SHOW_WORK_LINE = "group-show-work-line"
     const val SHOW_WORK_LINE_BUTTON = "group-show-work-line-button"
     const val NOTICE = "group-notice"
@@ -98,6 +99,10 @@ object GroupManageTags {
 
     // 초대
     const val INVITE_CODE = "group-invite-code"
+    const val INVITE_MEMBERS = "group-invite-members"
+    const val INVITE_APPROVAL = "group-invite-approval"
+    const val INVITE_REQUESTS = "group-invite-requests"
+    const val INVITE_REQUESTS_EMPTY = "group-invite-requests-empty"
     const val COPY = "group-invite-copy"
     const val SHARE = "group-invite-share"
     const val ROTATE = "group-invite-rotate"

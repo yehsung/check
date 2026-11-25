@@ -51,6 +51,8 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 fun GroupRequestsScreen(store: GroupRequestsStore, onBack: () -> Unit, modifier: Modifier = Modifier, scrollable: Boolean = true) {
     val colors = AingTheme.colors
     val pending = store.summary?.pendingRequests
+    // 정지 · 역할이 바뀌면 [받기]/[거절]을 끈다(판정은 서버 — forbidden · suspended).
+    val canDecide = store.permissions(rememberServerGate(store.groups)).canManageRequests
     LaunchedEffect(store, pending) { store.load() }
     val now = rememberNow(store.context.clock, everySeconds = 60)
     Column(modifier.fillMaxSize().background(colors.background).testTag(GroupManageTags.REQUESTS)) {
@@ -61,7 +63,7 @@ fun GroupRequestsScreen(store: GroupRequestsStore, onBack: () -> Unit, modifier:
             val items = store.items
             when {
                 items.isNotEmpty() -> InsetGroup {
-                    items.forEachIndexed { i, row -> RequestRow(store, row, now, isLast = i == items.lastIndex) }
+                    items.forEachIndexed { i, row -> GroupRequestRow(store, row, now, canDecide, isLast = i == items.lastIndex) }
                 }
                 store.loadState == GroupLoadState.Loading || store.loadState == GroupLoadState.Idle -> AingCard { LoadingRow(MobileLoadText.retrying) }
                 store.loadState == GroupLoadState.Failed -> AingCard {
@@ -73,8 +75,15 @@ fun GroupRequestsScreen(store: GroupRequestsStore, onBack: () -> Unit, modifier:
     }
 }
 
+/** 요청 한 줄(가입 요청 화면 · 초대 시트 아래 목록이 같이 쓴다). [canDecide] 가 거짓이면 단추를 끈다. */
 @Composable
-private fun RequestRow(store: GroupRequestsStore, row: GroupJoinRequest, now: com.yehsung.aingcheck.core.wire.SwiftDate, isLast: Boolean) {
+internal fun GroupRequestRow(
+    store: GroupRequestsStore,
+    row: GroupJoinRequest,
+    now: com.yehsung.aingcheck.core.wire.SwiftDate,
+    canDecide: Boolean,
+    isLast: Boolean,
+) {
     val colors = AingTheme.colors
     val name = GroupRequestsStore.personName(row)
     val busy = row.requestId in store.deciding
@@ -90,11 +99,11 @@ private fun RequestRow(store: GroupRequestsStore, row: GroupJoinRequest, now: co
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 AingButton(
-                    GroupManageText.reject, AingButtonKind.Gray, onClick = { store.reject(row.requestId) }, small = true, enabled = !busy,
+                    GroupManageText.reject, AingButtonKind.Gray, onClick = { store.reject(row.requestId) }, small = true, enabled = !busy && canDecide,
                     modifier = Modifier.testTag(GroupManageTags.reject(row.requestId)),
                 )
                 AingButton(
-                    GroupManageText.accept, AingButtonKind.Tinted, onClick = { store.accept(row.requestId) }, small = true, busy = busy,
+                    GroupManageText.accept, AingButtonKind.Tinted, onClick = { store.accept(row.requestId) }, small = true, busy = busy, enabled = canDecide,
                     modifier = Modifier.testTag(GroupManageTags.accept(row.requestId)),
                 )
             }

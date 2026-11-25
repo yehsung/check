@@ -272,7 +272,14 @@ class GroupManageDesktopTest {
     @Test
     fun myPrefSwitchIsOptimisticAndRollsBack() = runTest {
         var reply = """{"status":"ok","prefs":{"show_work":false,"notify_muted":false,"chat_muted":false,"celebrate":true}}"""
-        val r = rig(Row(role = "member")) { req -> if (req.rpcName == "team_set_my_prefs") reply else null }
+        lateinit var r: Rig
+        r = rig(Row(role = "member")) { req ->
+            if (req.rpcName == "team_set_my_prefs") {
+                // 저장이 되면 서버(team_mine)도 그 값을 들고 온다(덮개는 따라온 뒤 걷힌다).
+                if (reply.contains("\"status\":\"ok\"")) r.teamMine = mine(Row(role = "member", showWork = false).json(inviteJson))
+                reply
+            } else null
+        }
         val store = GroupSettingsStore(r.groups, "g-1")
         runComposeUiTest {
             setContent { frame(TALL_H) { GroupSettingsScreen(store, noSettings, scrollable = false) }() }
@@ -355,6 +362,113 @@ class GroupManageDesktopTest {
             onNodeWithText(GroupManageText.inviteUnavailable).assertExists()
             onNodeWithTag(GroupManageTags.SHARE).assertDoesNotExist()
         }
+    }
+
+    /** B안 초대 시트: 인원 · 승인 받고 들이기 스위치(그룹장) · 가입 요청 목록(그룹장 · 부그룹장 — 승인제이거나 기다리는 요청이 있을 때). */
+    @Test
+    fun inviteSheetCarriesApprovalSwitchAndRequestList() = runTest {
+        val requestsJson = """{"status":"ok","items":[{"request_id":"r-1","user":{"user_id":"u-9","display_name":"구름","avatar_url":null,""" +
+            """"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null},"created_at":"2026-09-17T05:00:00+00:00"}]}"""
+        val port = GroupInvitePort.None
+        fun TestScope.sheet(row: Row): Pair<Rig, Pair<GroupSettingsStore, GroupRequestsStore>> {
+            val r = rig(row) { req ->
+                when (req.rpcName) {
+                    "team_requests" -> requestsJson
+                    "team_request_decide" -> """{"status":"ok"}"""
+                    "team_update" -> """{"status":"ok"}"""
+                    else -> null
+                }
+            }
+            return r to (GroupSettingsStore(r.groups, "g-1") to GroupRequestsStore(r.groups, "g-1"))
+        }
+
+        // 그룹장 · 승인제: 스위치 + 요청 목록 → [받기].
+        val (owner, ownerStores) = sheet(Row(role = "owner", approval = true))
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(ownerStores.first, port, onClose = {}, requests = ownerStores.second) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText("인원 3 / 50명").assertExists()
+            onNodeWithTag(GroupManageTags.INVITE_APPROVAL).assertIsOn()
+            onNodeWithText(GroupManageText.inviteApprovalNote).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.INVITE_REQUESTS).assertExists()
+            onNodeWithText("구름").assertExists()
+            onNodeWithTag(GroupManageTags.accept("r-1")).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.INVITE_APPROVAL).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+        }
+        assertTrue(owner.h.requests.any { it.rpcName == "team_request_decide" && it.bodyText == """{"p_request_id":"r-1","p_approve":true}""" })
+        assertTrue(owner.h.requests.any { it.rpcName == "team_update" && it.bodyText == """{"p_team_id":"g-1","p_patch":{"join_policy":"open"}}""" })
+
+        // 부그룹장 · 승인제: 스위치 없음(그룹장 몫) — 안내 한 줄 + 요청 목록.
+        val (_, deputyStores) = sheet(Row(role = "deputy", approval = true))
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(deputyStores.first, port, onClose = {}, requests = deputyStores.second) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.INVITE_APPROVAL).assertDoesNotExist()
+            onNodeWithText(GroupManageText.inviteApprovalNote).assertExists()
+            onNodeWithText("구름").assertExists()
+        }
+
+        // 그룹원(초대 허용) · 승인제: 코드만 — 요청 목록 없음 · team_requests 0.
+        val (member, memberStores) = sheet(Row(role = "member", invite = true, approval = true))
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(memberStores.first, port, onClose = {}, requests = memberStores.second) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.SHARE).assertExists()
+            onNodeWithTag(GroupManageTags.INVITE_REQUESTS).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.INVITE_APPROVAL).assertDoesNotExist()
+        }
+        assertEquals(emptyList(), member.h.groupCalls(), "그룹원 시트는 관리 RPC 를 부르지 않는다")
+
+        // 그룹장 · 바로 들어옴 · 기다리는 요청 0: 요청 목록 없음 · team_requests 0.
+        val (open, openStores) = sheet(Row(role = "owner", approval = false, pending = 0))
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(openStores.first, port, onClose = {}, requests = openStores.second) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.INVITE_APPROVAL).assertIsOff()
+            onNodeWithTag(GroupManageTags.INVITE_REQUESTS).assertDoesNotExist()
+        }
+        assertEquals(emptyList(), open.h.groupCalls())
+    }
+
+    /** 정지된 그룹장: 관리 몫 · 초대 · 요청 입구가 모두 숨고 안내 한 줄 — 나가기 · 나에게만 적용은 그대로(계약 §2 SF-07). */
+    @Test
+    fun suspendedOwnerSeesNoManagement() = runTest {
+        val suspended = com.yehsung.aingcheck.testkit.mock.ServerModeFixtures.appBootstrapGroup
+            .replace("\"suspended\":null", "\"suspended\":{\"until\":null,\"reason\":\"운영 정책\"}")
+        val r = rig(Row(role = "owner")) { req -> if (req.rpcName == "app_bootstrap") suspended else null }
+        check(r.h.context.serverGate.isSuspended) { "시험 조립: 정지" }
+        val store = GroupSettingsStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupSettingsScreen(store, noSettings, scrollable = false) }() }
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.SUSPENDED_NOTE).assertExists()
+            onNodeWithTag(GroupManageTags.MANAGE).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.DISBAND).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.LEAVE).assertExists()
+            onNodeWithTag(GroupManageTags.PREF_SHOW_WORK).assertExists()
+        }
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInfoScreen(store, noInfo, scrollable = false) }() }
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.ROW_INVITE).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.ROW_REQUESTS).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.ROW_MEMBERS).assertExists()
+        }
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(store, GroupInvitePort.None, onClose = {}) }() }
+            waitForIdle()
+            onNodeWithText(GroupManageText.inviteSuspended).assertExists()
+            onNodeWithTag(GroupManageTags.SHARE).assertDoesNotExist()
+        }
+        assertEquals(emptyList(), r.h.groupCalls())
     }
 
     // ================================================================ ② team 신호 → 닫힘 · legacy

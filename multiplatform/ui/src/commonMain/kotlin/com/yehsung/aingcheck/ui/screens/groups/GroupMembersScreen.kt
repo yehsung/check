@@ -62,6 +62,8 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 fun GroupMembersScreen(store: GroupMembersStore, onBack: () -> Unit, modifier: Modifier = Modifier, scrollable: Boolean = true) {
     val colors = AingTheme.colors
     val summary = store.summary
+    // 서버 문(정지)을 모아 줄 메뉴를 다시 그린다 — 정지되면 메뉴가 사라진다.
+    val permissions = store.permissions(rememberServerGate(store.groups))
     LaunchedEffect(store, summary?.memberCount, summary?.role) { store.load() }
     var menuFor by rememberSaveable { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, GroupMemberAction>?>(null) }
@@ -73,7 +75,9 @@ fun GroupMembersScreen(store: GroupMembersStore, onBack: () -> Unit, modifier: M
             val members = store.members
             when {
                 members.isNotEmpty() -> InsetGroup {
-                    members.forEachIndexed { i, m -> MemberRow(store, m, isLast = i == members.lastIndex) { menuFor = m.userId } }
+                    members.forEachIndexed { i, m ->
+                        MemberRow(store, m, store.actionsFor(m, permissions), isLast = i == members.lastIndex) { menuFor = m.userId }
+                    }
                 }
                 store.loadState == GroupLoadState.Failed -> AingCard { LoadFailureRow(GroupManageText.membersFailed, MobileLoadText.retry) { store.load() } }
                 else -> AingCard { LoadingRow(MobileLoadText.retrying) }
@@ -83,7 +87,7 @@ fun GroupMembersScreen(store: GroupMembersStore, onBack: () -> Unit, modifier: M
 
     val menuMember = menuFor?.let { id -> store.members.firstOrNull { it.userId == id } }
     if (menuMember != null) {
-        val actions = store.actionsFor(menuMember)
+        val actions = store.actionsFor(menuMember, permissions)
         val name = memberName(menuMember)
         ModalPresenceMark()
         AlertDialog(
@@ -147,10 +151,9 @@ private fun actionLabel(action: GroupMemberAction): String = when (action) {
 }
 
 @Composable
-private fun MemberRow(store: GroupMembersStore, m: GroupBoardMember, isLast: Boolean, openMenu: () -> Unit) {
+private fun MemberRow(store: GroupMembersStore, m: GroupBoardMember, actions: List<GroupMemberAction>, isLast: Boolean, openMenu: () -> Unit) {
     val colors = AingTheme.colors
     val name = memberName(m)
-    val actions = store.actionsFor(m)
     val busy = m.userId in store.busyUserIDs
     GroupRow(
         Modifier.testTag(GroupManageTags.memberRow(m.userId)),

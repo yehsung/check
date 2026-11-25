@@ -191,7 +191,7 @@ fun SessionNavHost(navController: NavHostController, modifier: Modifier = Modifi
     NavHost(navController, startDestination = Dest.SessionGraph, modifier = modifier) {
         navigation<Dest.SessionGraph>(startDestination = Dest.Login) {
             composable<Dest.Login> { if (screens == null) LoginPlaceholder(open) else SignedOutEntry(screens.session) }
-            composable<Dest.SignUp> { if (screens == null) SignUpPlaceholder() else SignUpEntry(screens.session, createTeam = false, confirmEmail = null) }
+            composable<Dest.SignUp> { if (screens == null) SignUpPlaceholder() else SignUpEntry(screens.session, confirmEmail = null) }
             composable<Dest.PasswordReset> {
                 if (screens == null) PasswordResetPlaceholder() else PasswordResetEntry(screens.session, screens.session.storedEmail ?: "")
             }

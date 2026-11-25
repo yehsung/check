@@ -257,7 +257,9 @@ class SessionLaunchTest {
         signUp.displayName.value = "구름"
         signUp.email.value = "new@b.co"
         signUp.password.value = "secret1"
-        signUp.center.value = "seoul"
+        // 판 10: 센터 칸 대신 필수 체크 둘(만 14세 · 약관).
+        signUp.ageConfirmed.value = true
+        signUp.termsAgreed.value = true
         signUp.submit()!!.join()
         advanceUntilIdle()
         assertEquals(1, h.server.count("/rest/v1/rpc/join_team"), "가입 왕복도 끝까지 갔다")

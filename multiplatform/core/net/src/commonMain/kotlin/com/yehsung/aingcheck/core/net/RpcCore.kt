@@ -116,6 +116,9 @@ suspend fun SupabaseWorkService.signIn(email: String, password: String): Supabas
 /**
  * 계정만 만든다(팀은 가입 뒤 join_team/create_team). `center` 는 display_name 과 같은 메타 자리에 — nil 이면 키를 아예 싣지 않는다.
  * 세션이 없으면 확인 메일(null). 단 `identities: []` 면 이미 있는 계정이다(C§4 #8) → emailAlreadyRegistered.
+ *
+ * 〔판 10 WP-04〕 **판 9 길 — 새 판 가입 화면은 부르지 않는다.** 새 가입은 [signUpWithTerms](RpcAccount.kt — 메타 `{display_name, age_14:true,
+ * terms_version}`, center 없음)로 간다. 이 함수는 Swift 요청 골든(`wire/requests.json` 의 signUp 줄)과 윈도우 데스크톱(동결)을 위해 남긴다.
  */
 suspend fun SupabaseWorkService.signUp(email: String, password: String, displayName: String, center: String? = null): SupabaseSession? {
     val metadata = linkedMapOf("display_name" to displayName)

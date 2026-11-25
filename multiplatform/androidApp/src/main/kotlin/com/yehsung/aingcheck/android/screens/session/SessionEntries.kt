@@ -13,6 +13,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.yehsung.aingcheck.android.auth.SocialLoginDebugOverride
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.session.AuthRoute
 import com.yehsung.aingcheck.core.session.SessionStore
@@ -123,6 +125,7 @@ fun SignedOutEntry(session: SessionStore, initialRoute: AuthRoute? = null, modif
  * 로그인(Dest.Login). 아래 화면으로 가는 길 셋은 부르는 쪽이 정한다.
  * 〔판 10 WP-16〕 켜는 날부터(서버 문 `social_login`) 머리 아래에 구글·애플 단추([social] — 셸이 내린 소셜 로그인 스토어)를 두고 이메일 칸은 기존 계정
  * 로그인으로 남긴다. 화면이 사라지면(로그인됨) 소셜 한 줄을 지운다 — 기다리는 브라우저 로그인은 버리지 않는다(Activity 가 다시 서도 복귀를 받게).
+ * [socialForced] 는 debug 변형의 시험 스위치(SocialLoginDebugOverride — release · stub 은 늘 false): 켜는 날 전에도 단추를 그린다.
  */
 @Composable
 fun LoginEntry(
@@ -133,10 +136,11 @@ fun LoginEntry(
     modifier: Modifier = Modifier,
     social: SocialSignInActions = rememberSocialSignInActions(),
     socialNotice: String? = rememberSocialSignInNotice(),
+    socialForced: Boolean = SocialLoginDebugOverride.forced.collectAsState().value,
 ) {
     val store = LocalSocialSignIn.current
     DisposableEffect(store) { onDispose { store?.clearNotice() } }
-    LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier, social = social, socialNotice = socialNotice)
+    LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier, social = social, socialNotice = socialNotice, socialForced = socialForced)
 }
 
 /**

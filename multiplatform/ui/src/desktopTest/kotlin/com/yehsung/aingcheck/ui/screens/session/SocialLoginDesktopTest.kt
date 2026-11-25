@@ -118,6 +118,28 @@ class SocialLoginDesktopTest {
         }
     }
 
+    /**
+     * 〔WP-16 검토〕 debug 시험 스위치(socialForced — Android debug 변형만 넘긴다): 문이 닫힌 서버에서도 단추를 그리고, 이메일 로그인 · 가입하기는 그대로.
+     * 기본값(false)은 위 시험처럼 숨는다 — release 가 넘기는 값이다.
+     */
+    @Test
+    fun forcedSocialShowsButtonsWhileTheGateIsClosed() = runTest {
+        val h = signedOut(social = false)
+        var google = 0
+        runComposeUiTest {
+            val forced = androidx.compose.runtime.mutableStateOf(true)
+            setContent { frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, social = wired.copy(google = { google += 1 }), socialForced = forced.value) }() }
+            waitForIdle()
+            onNodeWithTag(SocialTags.GOOGLE).assertIsEnabled().performClick()
+            assertEquals(1, google)
+            onNodeWithTag(SessionTags.EMAIL).assertExists()
+            onNodeWithTag(SessionTags.SIGN_UP).assertExists()
+            forced.value = false
+            waitForIdle()
+            onNodeWithTag(SocialTags.SLOT).assertDoesNotExist()
+        }
+    }
+
     /** 문이 열린 서버: 단추 둘이 켜지고 누르면 부른다 · 이메일 칸은 기존 계정 로그인으로 남는다 · 한 줄 · 교환 중이면 꺼진다. 준비 중 줄은 없다. */
     @Test
     fun socialGateOnShowsWiredButtonsAboveEmailLogin() = runTest {

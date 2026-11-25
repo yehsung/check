@@ -165,6 +165,7 @@ fun UpdateRequiredScreen(
  * 〔판 10 WP-16〕 [social] 을 넘기고 서버 문 `social_login` 이 열려 있으면(켜는 날부터 · 숨김 쪽 Phase B) 머리 아래에 구글·애플 단추를 먼저 두고,
  * 이메일 칸은 '이메일로 가입한 계정은 아래에서 로그인해요' 한 줄 아래 기존 계정 로그인으로 남긴다(§13-5). [socialNotice] 는 소셜 로그인 한 줄.
  * 넘기지 않으면(데스크톱 · 판 9 시험) 지금 화면 그대로다.
+ * [socialForced] 는 서버 문이 닫혀 있어도 단추를 그린다 — **Android debug 변형의 시험 스위치만** 넘긴다(SocialLoginDebugOverride, release 는 늘 false).
  */
 @Composable
 fun LoginScreen(
@@ -177,12 +178,13 @@ fun LoginScreen(
     password: TextFieldState = rememberTextFieldState(),
     social: SocialSignInActions? = null,
     socialNotice: String? = null,
+    socialForced: Boolean = false,
 ) {
     val colors = AingTheme.colors
     val notice by session.noticeFlow.collectAsState()
     val signingIn by session.isSigningInFlow.collectAsState()
     val gate by session.serverGate.stateFlow.collectAsState()
-    val showsSocial = social != null && gate.socialLoginOpen
+    val showsSocial = social != null && (gate.socialLoginOpen || socialForced)
     val scope = rememberCoroutineScope()
     fun signIn() {
         val e = email.text.toString()

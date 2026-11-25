@@ -155,7 +155,13 @@ class StoreHarness(
 
     /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy = 판 9 와 같은 화면). */
     var serverMode: TestServerMode = TestServerMode.legacy
-    val server = StubServer(scope) { r -> this.route(r) ?: launchDefaults(r) }
+
+    /** 〔판 10 · WP-06〕 요청마다 그 요청이 온 때의 서버 모드(금지 호출 그물을 그 모드로 잰다 — 켜는 날 앞 legacy 요청은 legacy 그물). */
+    private val requestModes = mutableListOf<TestServerMode>()
+    val server = StubServer(scope) { r ->
+        requestModes += serverMode
+        this.route(r) ?: launchDefaults(r)
+    }
     val clock = SessionClock { SwiftDate(clockStart.timeIntervalSince1970 + clockShift + scope.testScheduler.currentTime / 1000.0) }
     private val storeJob = SupervisorJob()
     val storeScope: CoroutineScope = CoroutineScope(scope.coroutineContext.minusKey(Job) + storeJob)
@@ -227,10 +233,19 @@ class StoreHarness(
         assertEquals(userID, session.userID)
     }
 
-    /** 끝 단언 둘: 모르는 요청 0 · 폰 금지 호출 0(C§4 #13 — Android 스토어 시험 끝마다 violations == [] · G §2-3 W2-b ①). */
+    /**
+     * 끝 단언 둘: 모르는 요청 0 · 폰 금지 호출 0(C§4 #13 — Android 스토어 시험 끝마다 violations == [] · G §2-3 W2-b ①).
+     * 〔판 10 · WP-06〕 금지 호출은 요청마다 그때 서버 모드([serverMode])로 잰다 — group 이면 group 그물(옛 팀 RPC 일곱 · 표 직접 GET · `team_id=eq.` GET).
+     */
     fun assertClean() {
         assertEquals(emptyList(), server.unrouted.map { it.key }, "경로 없는 요청")
-        assertEquals(emptyList(), PhoneForbiddenCalls.violations(server.requests), "폰 금지 호출")
+        assertEquals(emptyList(), forbiddenCalls(), "폰 금지 호출")
+    }
+
+    /** 〔판 10 · WP-06〕 요청마다 그때 서버 모드로 잰 금지 호출. */
+    fun forbiddenCalls(): List<String> {
+        val requests = server.requests
+        return requests.indices.mapNotNull { i -> PhoneForbiddenCalls.violation(requests[i], requestModes.getOrElse(i) { serverMode }) }
     }
 
     private fun launchDefaults(r: RecordedRequest): Reply? = when {

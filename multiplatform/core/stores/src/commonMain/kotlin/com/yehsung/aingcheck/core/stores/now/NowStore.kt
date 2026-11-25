@@ -6,13 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
+import com.yehsung.aingcheck.core.net.fetchGroupBoard
+import com.yehsung.aingcheck.core.net.fetchMyWorkState
 import com.yehsung.aingcheck.core.net.fetchOwnMembership
 import com.yehsung.aingcheck.core.net.fetchPokeDirectory
 import com.yehsung.aingcheck.core.net.fetchTeamStatuses
 import com.yehsung.aingcheck.core.net.isMissingDeviceFunction
 import com.yehsung.aingcheck.core.net.setTeamWeeklyGoal
+import com.yehsung.aingcheck.core.net.updateGroup
 import com.yehsung.aingcheck.core.rules.todo.TodoRules
 import com.yehsung.aingcheck.core.rules.text.StatusMessage
+import com.yehsung.aingcheck.core.session.SessionProfile
 import com.yehsung.aingcheck.core.session.SessionText
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.session.team.TeamJoinStore
@@ -26,7 +30,13 @@ import com.yehsung.aingcheck.core.stores.now.todo.TodoSyncReason
 import com.yehsung.aingcheck.core.stores.now.todo.TodoSyncScheduler
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftURL
+import com.yehsung.aingcheck.core.wire.models.GroupBoardTeam
+import com.yehsung.aingcheck.core.wire.models.GroupPatch
+import com.yehsung.aingcheck.core.wire.models.GroupRole
+import com.yehsung.aingcheck.core.wire.models.GroupSummary
+import com.yehsung.aingcheck.core.wire.models.MyWorkState
 import com.yehsung.aingcheck.core.wire.models.PokeDirectoryRow
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
 import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 import com.yehsung.aingcheck.core.wire.models.WorkStatus
@@ -76,6 +86,12 @@ interface NowWidgetSink {
  * - 근무 시작·종료·생존 신호는 폰 근무 RPC 셋만(W2-f — [NowPhoneWorkLink]). E-1 은 읽기만 한다(C§3.2).
  * - 다른 팀: `app_user_directory` 의 근무 여부·센터만.
  * - 주간 목표 쓰기: `set_team_weekly_goal`(팀 전체 1인당 목표 — 팀원 누구나).
+ *
+ * 〔판 10 · WP-06〕 두 모드(WBS §1-1 · 계약 §13-6 A). 길은 새로고침마다 **그때 서버 문 모드**([isGroupMode])로 고른다.
+ * - legacy: 위 판 9 길 그대로(멤버십 끼워 읽기 · 직접 GET 넷 · `set_team_weekly_goal`). 팀 없는 사람은 합류 카드 · 근무 단추 끔(A-14).
+ * - group: 옛 팀 길을 **한 번도** 부르지 않는다. 소속은 세션 프로필(`team_mine` 합본 — 고른 그룹은 순위 탭과 함께 쓴다), 현황은 고른 그룹의
+ *   `team_status_board`, 내 카드는 `my_work_state`(그룹과 무관 — 개인도 근무를 연다), 목표는 `team_update`(그룹장·부그룹장만). 함수가 없거나
+ *   `not_enabled` 여도 옛 길로 접지 않는다(실패로 말한다). 고른 그룹이 바뀌거나 모드가 바뀌면 받아 둔 현황을 비우고 다시 읽는다.
  *
  * - 할 일: 엔진 [TodoListStore] · [TodoSync](core/stores …/now/todo)를 [NowTodoStorage] 의 파일로(위젯 동작과 같은 파일 · 같은 조정 — [NowTodoFileAccess]).
  *
@@ -196,6 +212,29 @@ class NowStore(
     /** 폰 RPC 가 알려 준 내 열린 세션. 근무 중이 아니면 null. */
     var phoneSession: NowPhoneSession? by mutableStateOf(null)
 
+    // ---------------------------------------------------------------- 〔판 10 · WP-06〕 group 모드 값
+
+    /** 내 근무(`my_work_state` — group 모드만 받는다). null = 아직 못 받음. */
+    var myWork: MyWorkState? by mutableStateOf(null)
+        private set
+
+    /** [myWork] 를 받은 시각(이 기기 시계 — 숫자에 지역 경과를 더하는 기준). */
+    var myWorkFetchedAt: SwiftDate? by mutableStateOf(null)
+        private set
+
+    /** 받아 둔 내 근무 뒤로 그 요청이 실패했다(끊김을 화면 시각으로 판정). */
+    private var myWorkFailedSinceFetch: Boolean by mutableStateOf(false)
+
+    /** 받아 둔 그룹 현황의 그룹 머리(인원 · 내 역할 · 서버 합 — 고른 그룹 카드). legacy · 개인이면 null. */
+    var boardTeam: GroupBoardTeam? by mutableStateOf(null)
+        private set
+
+    /** 받아 둔 현황([teamMembers])이 어느 그룹 것인가(group 모드 — 고른 그룹과 다르면 다시 읽는다). */
+    private var boardTeamID: String? = null
+
+    /** 받아 둔 값을 어느 모드 길로 읽었나(null = 아직). 서버 문 모드와 다르면 비우고 다시 읽는다(켜는 날 · 되돌리는 날 — WBS §1-1). */
+    private var loadedGroupMode: Boolean? = null
+
     // ---------------------------------------------------------------- 주간 목표
 
     var isSavingGoal: Boolean by mutableStateOf(false)
@@ -256,6 +295,9 @@ class NowStore(
         todos.onItemsChanged = { writeWidget(deferWhileRefreshing = true) }
         teamJoin.onTeamSettled = { adoptSettledTeam() }
         teamJoin.onTeamCreated = { code -> createdTeamCode = code }
+        // 〔판 10 · WP-06〕 고른 그룹 · 모드가 바뀌면(지금 탭 칩 · 순위 탭 칩 · 실시간 'team' · 켜는 날) 받아 둔 현황을 그 그룹 것으로 바꾼다.
+        // legacy 에서는 아무것도 하지 않는다(판 9 와 같은 요청 수).
+        scope.launch { context.sessionStore.profileFlow.collect { profileDidChange(it) } }
     }
 
     /**
@@ -331,6 +373,8 @@ class NowStore(
         lastRefreshedAt = null
         isSavingGoal = false
         goalNotice = null
+        clearGroupValues()
+        loadedGroupMode = null
         resetPhoneWork()
         editingTodoID = null
         closeUndoWindow()
@@ -348,15 +392,112 @@ class NowStore(
         phoneSession = null
     }
 
-    /** 탭이 화면에 나타났다(할 일 동기화 · 오래됐으면 새로고침). */
+    /** 탭이 화면에 나타났다(할 일 동기화 · 오래됐으면 새로고침). 〔판 10〕 받아 둔 현황이 고른 그룹 것이 아니면 갓 받았어도 다시 읽는다. */
     fun tabDidAppear() {
         if (!isActive || !context.sessionStore.isSignedIn) return
         todoSync.requestSync(TodoSyncReason.boardOpened)
+        if (refreshTask != null) return
+        if (needsGroupReload(context.sessionStore.profile)) {
+            refresh()
+            return
+        }
         val last = lastRefreshedAt
         if (last != null && context.clock.now().timeIntervalSince(last) < tabRefreshFreshSeconds) return
-        if (refreshTask != null) return
         refresh()
     }
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-06〕 두 모드 · 그룹 고르기
+
+    /** 지금 서버 문 모드가 group 인가(새로고침 길 · 개인 근무 문 · 목표 권한이 이것 하나로 갈린다 — 클라 게이트 짝). 모르면 legacy. */
+    val isGroupMode: Boolean get() = context.serverGate.state.isGroupMode
+
+    /** 그룹 화면 문(`mode == group ∧ features.groups_ui`) — 칩 줄 · 고른 그룹 카드 · 개인 안내 카드. 닫혀 있으면 판 9 모습. */
+    val groupsOpen: Boolean get() = context.serverGate.groupsOpen
+
+    /** 대화방 문(위 + `features.team_chat`) — 칩의 안 읽은 수 · 카드 [대화방]. */
+    val chatOpen: Boolean get() = context.serverGate.chatOpen
+
+    /** 내 그룹(세션 프로필 — 처음 든 그룹 먼저). 칩 순서다. */
+    val groups: List<GroupSummary> get() = context.sessionStore.profile?.groups.orEmpty()
+
+    /** 고른 그룹(순위 탭과 같은 값). 개인 · 아직 모름이면 null. */
+    val selectedGroup: GroupSummary? get() = context.sessionStore.profile?.selectedGroup
+
+    /** group 모드에서 소속을 읽었고 그룹이 없다(개인 — 목표 없는 카드 · 개인 안내 카드 · 근무는 연다). legacy 는 늘 false([hasNoTeam] 이 판 9 몫). */
+    val isPersonal: Boolean
+        get() {
+            if (!isGroupMode) return false
+            val profile = context.sessionStore.profile ?: return false
+            return profile.groupsLoaded && profile.groups.isEmpty()
+        }
+
+    /** 칩으로 그룹을 고른다(내 목록에 있는 그룹만). 값의 주인은 세션이다 — 순위 탭 칩도 같은 값을 본다. 현황은 바뀐 고르기를 받아 다시 읽는다. */
+    fun selectGroup(teamID: String): Boolean = context.sessionStore.selectGroup(teamID)
+
+    /**
+     * 메시지 근무 판정 재료(WP-11 이 쓴다): 받아 둔 현황에서 **근무가 보이는** 그룹원(나 포함)의 id. 보이기를 끈 사람 · 차단 사이 · 정지된 사람은 빠진다.
+     * legacy 현황은 모두 보인다(판 9 — 줄이 있는 사람 전부).
+     */
+    val visibleBoardMemberIDs: Set<String> get() = teamMembers.filter { it.workVisible }.map { it.id }.toSet()
+
+    /** 받아 둔 값이 지금 모드 · 고른 그룹 것이 아니다(다시 읽어야 한다). legacy 로 읽은 값을 legacy 에서 보면 늘 false. */
+    private fun needsGroupReload(profile: SessionProfile?): Boolean {
+        val group = isGroupMode
+        val loaded = loadedGroupMode ?: return false
+        if (loaded != group) return true
+        if (!group || profile == null || !profile.groupsLoaded) return false
+        return profile.selectedGroupID != boardTeamID
+    }
+
+    /** 세션 프로필이 바뀌었다(고르기 · 다시 읽기 · 로그인). 도는 새로고침은 끝에서 스스로 다시 맞춘다([performRefresh] 끝). */
+    private fun profileDidChange(profile: SessionProfile?) {
+        if (profile == null || !isActive || !context.sessionStore.isSignedIn) return
+        if (!needsGroupReload(profile)) return
+        // 도는 새로고침이 있으면 그 바퀴 끝이 맞춘다(한 바퀴 더 — 값은 그때 바꾼다, 도는 바퀴의 쓰기와 엇갈리지 않게).
+        if (refreshTask == null) {
+            if (loadedGroupMode != isGroupMode) clearForModeChange() else adoptSelection(profile)
+        }
+        refresh()
+    }
+
+    /** 고른 그룹이 바뀌었다 — 내 카드(`my_work_state`)는 두고, 현황만 비워 그 그룹 것을 기다린다(앞 그룹 사람을 새 이름 아래 그리지 않게). */
+    private fun adoptSelection(profile: SessionProfile) {
+        membership = profile.selectedGroup?.let(::membershipOf)
+        teamMembers = emptyList()
+        teamFetchedAt = null
+        teamStatusFailedSinceFetch = false
+        boardTeam = null
+        boardTeamID = profile.selectedGroupID
+    }
+
+    /** 모드가 바뀌었다(켜는 날 · 되돌리는 날) — 받아 둔 현황 · 소속 · 내 근무를 모두 비운다(WBS §1-1). */
+    private fun clearForModeChange() {
+        membership = null
+        hasNoTeam = false
+        isSettlingTeam = false
+        teamMembers = emptyList()
+        teamFetchedAt = null
+        teamStatusFailedSinceFetch = false
+        clearGroupValues()
+        loadedGroupMode = null
+    }
+
+    private fun clearGroupValues() {
+        myWork = null
+        myWorkFetchedAt = null
+        myWorkFailedSinceFetch = false
+        boardTeam = null
+        boardTeamID = null
+    }
+
+    /** 고른 그룹 한 줄 → 지금 탭 소속 값(이름이 비면 '이름 없는 그룹' · 목표가 비면 기본 · 모르는 역할 = 그룹원). */
+    private fun membershipOf(group: GroupSummary): NowMembership = NowMembership(
+        teamID = group.teamId,
+        teamName = group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup,
+        goalHours = (group.weeklyGoalHours ?: TeamWeeklyGoal.defaultGoalHours).toInt(),
+        role = group.resolvedRole,
+        adminManaged = group.adminManaged == true,
+    )
 
     // ---------------------------------------------------------------- 새로고침
 
@@ -406,6 +547,13 @@ class NowStore(
     private suspend fun performRefresh() {
         val userID = context.sessionStore.userID
         if (!context.sessionStore.isSignedIn || userID == null) return
+        val group = isGroupMode
+        // 앞 값이 다른 모드 길로 읽은 것이면 섞지 않는다(켜는 날 · 되돌리는 날).
+        if (loadedGroupMode != null && loadedGroupMode != group) clearForModeChange()
+        if (group) {
+            performGroupRefresh(userID)
+            return
+        }
         val generation = context.generation
         val goalSerial = goalWriteSerial
         val settleSerial = teamSettleSerial
@@ -480,6 +628,7 @@ class NowStore(
             }
         }
 
+        loadedGroupMode = false
         notice = notice(failures)
         hasFinishedRefreshAttempt = true
         val finishedAt = context.clock.now()
@@ -488,13 +637,180 @@ class NowStore(
         if (failures.isEmpty()) widgetSink?.touch(finishedAt)
     }
 
+    /**
+     * 〔판 10 · WP-06〕 group 모드 새로고침(옛 팀 길 0회 — 멤버십 끼워 읽기 · `team_id=eq.` GET 넷 · 옛 팀 RPC 를 부르지 않는다).
+     * ① 소속 = 세션 프로필(`team_mine`). 아직 모르면 로그인 직후 읽기를 기다리고, 그래도 모르면 한 번 읽는다.
+     * ② 사람 목록(`app_user_directory` — group 에서는 내 그룹 사람만 온다, reach__peers) — 둘째 묶음 '내 다른 그룹'.
+     * ③ 고른 그룹의 `team_status_board`. `not_member`(내보내짐 · 해산)면 소속을 다시 읽고, 고르기가 바뀌었으면 한 바퀴 더 돈다.
+     * ④ 내 근무 `my_work_state`(그룹과 무관 — 개인도 받는다).
+     * 함수 없음 · `not_enabled` · 모르는 status 는 실패로 말한다(group 에서는 옛 길로 접지 않는다 — WBS §1-1).
+     */
+    private suspend fun performGroupRefresh(userID: String) {
+        val generation = context.generation
+        val goalSerial = goalWriteSerial
+        val service = context.service
+        isRefreshing = true
+        refreshCount += 1
+        val failures = ArrayList<Throwable>()
+        var unanswered = false
+        fun stillCurrent(): Boolean = generation == context.generation && context.sessionStore.userID == userID
+
+        // ① 소속(세션 프로필 — 그룹 스토어 · 세션이 team_mine 으로 채운다).
+        var profile = context.sessionStore.profile?.takeIf { it.userID == userID }
+        if (profile?.groupsLoaded != true) {
+            context.sessionStore.pendingProfileRefresh?.join()
+            profile = context.sessionStore.profile?.takeIf { it.userID == userID }
+            if (profile?.groupsLoaded != true) {
+                context.sessionStore.refreshProfile()
+                profile = context.sessionStore.profile?.takeIf { it.userID == userID }
+            }
+            if (!stillCurrent()) return
+        }
+        val groupsKnown = profile?.groupsLoaded == true
+        var selected = if (groupsKnown) profile?.selectedGroup else null
+        if (!groupsKnown) unanswered = true
+        hasNoTeam = false
+        isSettlingTeam = false
+        if (groupsKnown) applyMembership(selected, goalSerial)
+
+        // ② 사람 목록(내 다른 그룹 사람의 근무 여부).
+        try {
+            val rows = context.withSessionRetry { session -> service.fetchPokeDirectory(session.accessToken) }
+            if (!stillCurrent()) return
+            directory = rows
+            hasLoadedDirectory = true
+            onDirectoryApplied()
+        } catch (error: Throwable) {
+            if (!stillCurrent()) return
+            failures += error
+        }
+
+        // ③ 고른 그룹 현황.
+        if (groupsKnown) {
+            var team = selected?.teamId
+            if (team == null) {
+                // 개인: 현황이 없다(지금 근무 중은 사람 목록만 — 개인에게는 비어 온다).
+                teamMembers = emptyList()
+                teamFetchedAt = null
+                teamStatusFailedSinceFetch = false
+                boardTeam = null
+                boardTeamID = null
+            }
+            var hops = 0
+            while (team != null && hops++ < MAX_BOARD_HOPS) {
+                val target: String = team
+                boardTeamID = target
+                try {
+                    val board = context.withSessionRetry { session -> service.fetchGroupBoard(session.accessToken, target) }
+                    if (!stillCurrent()) return
+                    val fetchedAt = context.clock.now()
+                    when {
+                        board == null -> {
+                            unanswered = true
+                            teamStatusFailedSinceFetch = true
+                        }
+                        RPCStatus.isOK(board.status) -> {
+                            teamMembers = NowBoardAdapter.members(board, fetchedAt)
+                            teamFetchedAt = fetchedAt
+                            teamStatusFailedSinceFetch = false
+                            boardTeam = board.team
+                        }
+                        board.status == RPCStatus.notMember -> {
+                            // 내보내짐 · 해산 · 나감 — 소속을 다시 읽는다(고른 그룹은 세션이 첫 그룹 · 개인으로 바꾼다). 앞 그룹 사람은 내린다.
+                            teamMembers = emptyList()
+                            teamFetchedAt = null
+                            boardTeam = null
+                            context.sessionStore.refreshProfile()
+                            if (!stillCurrent()) return
+                            val next = context.sessionStore.profile?.takeIf { it.userID == userID }?.selectedGroup
+                            if (next?.teamId != target) {
+                                selected = next
+                                applyMembership(next, goalSerial)
+                                team = next?.teamId
+                                if (team == null) boardTeamID = null
+                                continue
+                            }
+                            unanswered = true
+                        }
+                        else -> {
+                            unanswered = true
+                            teamStatusFailedSinceFetch = true
+                        }
+                    }
+                } catch (error: Throwable) {
+                    if (!stillCurrent()) return
+                    failures += error
+                    if (AuthErrorRules.classify(error) != AuthErrorDisposition.cancelled) teamStatusFailedSinceFetch = true
+                }
+                break
+            }
+        }
+
+        // ④ 내 근무(그룹과 무관).
+        try {
+            val state = context.withSessionRetry { session -> service.fetchMyWorkState(session.accessToken) }
+            if (!stillCurrent()) return
+            if (state != null && RPCStatus.isOK(state.status)) {
+                myWork = state
+                myWorkFetchedAt = context.clock.now()
+                myWorkFailedSinceFetch = false
+            } else {
+                unanswered = true
+                myWorkFailedSinceFetch = true
+            }
+        } catch (error: Throwable) {
+            if (!stillCurrent()) return
+            failures += error
+            if (AuthErrorRules.classify(error) != AuthErrorDisposition.cancelled) myWorkFailedSinceFetch = true
+        }
+
+        loadedGroupMode = true
+        notice = notice(failures) ?: (if (unanswered) NowText.loadFailed else null)
+        hasFinishedRefreshAttempt = true
+        val finishedAt = context.clock.now()
+        val clean = failures.isEmpty() && !unanswered
+        if (clean) lastRefreshedAt = finishedAt
+        // 도는 동안 고르기가 바뀌었다(칩 · 순위 탭) — 끝난 뒤 한 바퀴 더(그 사이 온 프로필 신호는 도는 중이라 건너뛰었다).
+        val now = context.sessionStore.profile?.takeIf { it.userID == userID }
+        if (now?.groupsLoaded == true && now.selectedGroupID != boardTeamID) {
+            adoptSelection(now)
+            refreshRerun = true
+        }
+        writeWidget(deferWhileRefreshing = false)
+        if (clean) widgetSink?.touch(finishedAt)
+    }
+
+    /** group 모드 소속 값을 고른 그룹으로 맞춘다(이 조회가 떠난 뒤 목표를 저장했으면 저장한 목표를 지킨다). 개인이면 null. */
+    private fun applyMembership(selected: GroupSummary?, goalSerial: Int) {
+        if (selected == null) {
+            membership = null
+            return
+        }
+        var next = membershipOf(selected)
+        val current = membership
+        if (goalSerial != goalWriteSerial && current != null && current.teamID == next.teamID) next = next.copy(goalHours = current.goalHours)
+        if (membership != next) membership = next
+    }
+
     // ---------------------------------------------------------------- 주간 목표
 
     val goalHours: Int get() = membership?.goalHours ?: TeamWeeklyGoal.defaultGoalHours.toInt()
 
-    /** 팀 1인당 주간 목표 저장(1~168). 성공하면 true, 실패하면 문구를 남기고 false. */
+    /**
+     * 목표 연필을 세울까. legacy: 소속이 있으면 누구나(판 9 — `set_team_weekly_goal`). 〔판 10〕 group: 고른 그룹의 그룹장·부그룹장이고
+     * 운영자 관리 그룹이 아닐 때만(PR-04 · B안 — 개인은 목표가 없다).
+     */
+    val canEditGoal: Boolean
+        get() {
+            val current = membership ?: return false
+            if (!isGroupMode) return true
+            return GroupRole.canEditGoal(current.role) && !current.adminManaged
+        }
+
+    /** 팀 1인당 주간 목표 저장(1~168). 성공하면 true, 실패하면 문구를 남기고 false. 〔판 10〕 group 은 `team_update`([saveGroupGoal]). */
     suspend fun saveGoal(hours: Int): Boolean {
         if (hours !in goalRange || isSavingGoal || !context.sessionStore.isSignedIn || membership == null) return false
+        if (isGroupMode) return saveGroupGoal(hours)
         isSavingGoal = true
         goalNotice = null
         try {
@@ -512,6 +828,56 @@ class NowStore(
                 if (AuthErrorRules.classify(error) == AuthErrorDisposition.cancelled) return false
                 goalNotice = if (AuthErrorRules.isTransport(error)) SessionText.network else AuthErrorRules.message(error, NowText.goalFailed)
                 false
+            }
+        } finally {
+            isSavingGoal = false
+        }
+    }
+
+    /**
+     * 〔판 10 · WP-06〕 그룹 목표 저장 — `team_update(p_team_id, {"weekly_goal_hours":N})`(계약 §3-3 · §3-2). 그룹장·부그룹장만, 운영자 관리 그룹은 못 바꾼다.
+     * 성공하면 소속을 다시 읽는다(목표의 주인은 `team_mine` 이다 — 다음 새로고침이 옛 목표로 되돌리지 않게 기다린다). `forbidden` 이면 실패 줄 +
+     * 소속 다시 읽기(역할이 바뀌었을 수 있다). 함수 없음 · 그 밖 status 는 일반 실패 줄. 옛 `set_team_weekly_goal` 로 내려가지 않는다.
+     */
+    private suspend fun saveGroupGoal(hours: Int): Boolean {
+        val current = membership ?: return false
+        if (!canEditGoal) {
+            goalNotice = NowText.goalForbidden
+            return false
+        }
+        isSavingGoal = true
+        goalNotice = null
+        try {
+            val generation = context.generation
+            val service = context.service
+            val response = try {
+                context.withSessionRetry { session -> service.updateGroup(session.accessToken, current.teamID, GroupPatch(weeklyGoalHours = hours.toLong())) }
+            } catch (error: Throwable) {
+                if (generation != context.generation) return false
+                if (AuthErrorRules.classify(error) == AuthErrorDisposition.cancelled) return false
+                goalNotice = if (AuthErrorRules.isTransport(error)) SessionText.network else AuthErrorRules.message(error, NowText.goalFailed)
+                return false
+            }
+            if (generation != context.generation) return false
+            when {
+                response != null && RPCStatus.isOK(response.status) -> {
+                    goalWriteSerial += 1
+                    val saved = (response.team?.weeklyGoalHours ?: hours.toLong()).toInt()
+                    membership?.takeIf { it.teamID == current.teamID }?.let { membership = it.copy(goalHours = saved) }
+                    context.sessionStore.refreshProfile()
+                    if (generation != context.generation) return false
+                    writeWidget(deferWhileRefreshing = true)
+                    return true
+                }
+                response?.status == RPCStatus.forbidden -> {
+                    goalNotice = NowText.goalForbidden
+                    context.sessionStore.refreshProfile()
+                    return false
+                }
+                else -> {
+                    goalNotice = NowText.goalFailed
+                    return false
+                }
             }
         } finally {
             isSavingGoal = false
@@ -537,8 +903,44 @@ class NowStore(
     val workingLoadState: NowLoadState
         get() {
             if (isSettlingTeam) return NowLoadState.loading
-            if (hasLoadedTeam || (hasNoTeam && hasLoadedDirectory)) return NowLoadState.loaded
+            if (hasLoadedTeam || (hasNoTeam && hasLoadedDirectory) || (isPersonal && loadedGroupMode == true && hasLoadedDirectory)) return NowLoadState.loaded
             return if (hasFinishedRefreshAttempt) NowLoadState.failed else NowLoadState.loading
+        }
+
+    /** 〔판 10〕 내 카드 자리(group — `my_work_state` 기준: 받았으면 loaded · 한 번이라도 끝났는데 못 받았으면 failed). legacy 는 [teamLoadState]. */
+    val myCardLoadState: NowLoadState
+        get() {
+            if (!isGroupMode) return teamLoadState
+            if (myWork != null) return NowLoadState.loaded
+            return if (hasFinishedRefreshAttempt) NowLoadState.failed else NowLoadState.loading
+        }
+
+    /** 〔판 10〕 내 근무를 받았다(group — 근무 단추를 세울 재료). legacy 는 팀 상태를 받았는가. */
+    val hasLoadedMyWork: Boolean get() = if (isGroupMode) myWork != null else hasLoadedTeam
+
+    /** 지금 근무 중인가(카드와 같은 값 — legacy: 팀 상태의 내 줄 · group: `my_work_state`). */
+    val isMyWorkOpen: Boolean
+        get() {
+            if (isGroupMode) return myWork?.let(NowBoardAdapter::isWorking) == true
+            return myStatus?.status == WorkStatus.working
+        }
+
+    /** 내 열린 세션 id(소문자 — 종료 본문 · 생존 신호 비교). legacy: 팀 상태의 열린 행 · group: `my_work_state.open_session.id`. */
+    val myOpenSessionID: String?
+        get() {
+            if (isGroupMode) return myWork?.takeIf(NowBoardAdapter::isWorking)?.openSession?.id?.lowercase()
+            val me = myStatus
+            return (me?.openSession?.id ?: me?.activeSessionID)?.lowercase()
+        }
+
+    /** 내 열린 근무의 출처(버튼 아래 안내 · 종료 확인). legacy: [workOrigin] · group: `open_session.source`. */
+    val myWorkOrigin: NowWorkOrigin
+        get() {
+            if (isGroupMode) {
+                val state = myWork ?: return NowWorkOrigin.unknown
+                return if (NowBoardAdapter.isWorking(state)) NowWorkOrigin.fromServer(state.openSession?.source) else NowWorkOrigin.unknown
+            }
+            return myStatus?.let(::workOrigin) ?: NowWorkOrigin.unknown
         }
 
     /**
@@ -566,8 +968,18 @@ class NowStore(
         return if (open == session.id) session.origin else NowWorkOrigin.unknown
     }
 
-    /** 내 상태 카드(팀 상태를 한 번이라도 받았을 때만). */
+    /**
+     * 내 상태 카드(팀 상태를 한 번이라도 받았을 때만). 〔판 10〕 group: `my_work_state` 를 받았을 때만(그룹과 무관) — 목표는 고른 그룹의 1인당 목표,
+     * 개인은 목표 없는 카드(PR-04). 이어서 기록한 세션도 서버가 옛 started_at 을 주므로 경과가 처음 시작부터 흐른다.
+     */
     fun myCard(now: SwiftDate): NowMyCard? {
+        if (isGroupMode) {
+            if (loadedGroupMode != true) return null
+            val state = myWork ?: return null
+            val fetchedAt = myWorkFetchedAt ?: return null
+            val presenceAt = if (myWorkFailedSinceFetch) now else minOf(now, fetchedAt)
+            return NowBoardAdapter.myCard(state, fetchedAt, now, presenceAt, membership?.goalHours)
+        }
         val fetchedAt = teamFetchedAt ?: return null
         if (membership == null) return null
         // 한 번도 근무하지 않은 팀원은 work_statuses 행이 없다 — 0 으로 보인다(지어내지 않는다).
@@ -609,18 +1021,19 @@ class NowStore(
                     id = member.id,
                     name = member.name,
                     avatarURL = member.avatarURL ?: SwiftURL.parse(entry?.avatarUrl),
-                    center = entry?.center,
+                    // 〔판 10〕 그룹 현황 줄은 센터 · 상태메시지를 서버가 정해 싣는다(센터는 소마 그룹 안에서만 — RG-01). 사람 목록으로 메우지 않는다.
+                    center = if (member.isFromGroupBoard) member.center else entry?.center,
                     isTeammate = true,
                     startedAt = member.currentSessionStartedAt,
                     elapsedSeconds = NowTimeMath.elapsedSeconds(member, now, judgedAt),
                     isStale = NowTimeMath.isStale(member, judgedAt),
                     lastSeenAt = member.lastSeenAt ?: member.updatedAt,
                     // 팀원의 상태메시지도 사람 목록에서 찾는다(팀 상태 조회는 이 칸을 싣지 않는다 — 옛 서버 42703 회피).
-                    statusMessage = StatusMessage.display(entry?.statusMessage),
+                    statusMessage = StatusMessage.display(if (member.isFromGroupBoard) member.statusMessage else entry?.statusMessage),
                 )
             }
             .sortedWith(::teammateOrder)
-        if (!(hasLoadedTeam || hasNoTeam)) return teammates
+        if (!(hasLoadedTeam || hasNoTeam || (isPersonal && loadedGroupMode == true))) return teammates
         val teamIDs = teamMembers.map { it.id }.toSet()
         val others = directory
             .filter { it.isWorking && it.userId != me && it.userId !in teamIDs }
@@ -638,6 +1051,10 @@ class NowStore(
 
     /** 지금 탭의 [전체 보기]를 세울까. 명단을 받았을 때만 — 모르는 채로 들어가면 빈 화면이 먼저 보인다(원본: NowTeamRoster.swift:162 @ 23b91326). */
     val showsTeamRosterEntry: Boolean get() = membership != null && hasLoadedTeam
+
+    /** 〔판 10〕 고른 그룹 카드의 '그룹 평균'(보이는 그룹원 이번 주 평균 초). 현황을 못 받았으면 null. */
+    val groupAverageWeekSeconds: Int?
+        get() = if (!hasLoadedTeam || boardTeamID == null) null else NowBoardAdapter.averageWeekSeconds(teamMembers, boardTeam?.weekSecondsTotal)
 
     /**
      * 우리 팀 전체 명단(팀 상태를 한 번이라도 받았을 때만 — 화면은 [hasNoTeam] · [teamLoadState] 로 먼저 가른다). 서버를 부르지 않는다.
@@ -822,6 +1239,9 @@ class NowStore(
         val goalRange: IntRange = 1..168
         const val widgetTodoLimit = 50
         const val widgetTouchAgeSeconds: Double = 60.0
+
+        /** 〔판 10〕 `not_member` 뒤 소속을 다시 읽어 다른 그룹으로 옮겨 가는 횟수 상한(한 새로고침 안 — 서버가 엇갈려도 돌지 않게). */
+        const val MAX_BOARD_HOPS = 3
 
         /** 실패 목록 → 한 줄 안내. 취소만 있으면 null. 전송 실패(Swift URLError)면 연결 안내. */
         fun notice(failures: List<Throwable>): String? {

@@ -353,6 +353,8 @@ class PhoneHarness(
         r.path == "/auth/v1/token" -> tokenReply
         r.path == "/rest/v1/profiles" && r.method == "GET" -> Reply.Json("""[{"display_name":"나","character":null}]""")
         r.path == "/rest/v1/memberships" -> Reply.Json(MEMBERSHIP)
+        // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
+        r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> Reply.Json(body, status) }
         // 로그인 직후 캐릭터 한 표(AppUserCharacterStore.refresh) · 근무 종료 뒤 주간 보상 재조회(MeStore.weeklyWorkDidChange).
         r.rpcName == "app_user_characters" -> Reply.Json("[]")
         r.rpcName == "weekly_work_status" -> Reply.Json("""{"status":"ok"}""")

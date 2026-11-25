@@ -13,6 +13,7 @@ import com.yehsung.aingcheck.core.net.deleteAvatarIfAny
 import com.yehsung.aingcheck.core.net.deleteMyAccount
 import com.yehsung.aingcheck.core.net.fetchAppBootstrap
 import com.yehsung.aingcheck.core.net.fetchClientRelease
+import com.yehsung.aingcheck.core.net.fetchGroups
 import com.yehsung.aingcheck.core.net.fetchOwnMembership
 import com.yehsung.aingcheck.core.net.isMissingDeviceFunction
 import com.yehsung.aingcheck.core.net.logoutLocalScope
@@ -30,6 +31,8 @@ import com.yehsung.aingcheck.core.session.app.UpdateGate
 import com.yehsung.aingcheck.core.session.app.UpdateGateDecision
 import com.yehsung.aingcheck.core.session.context.SessionHost
 import com.yehsung.aingcheck.core.session.device.DeviceRegistration
+import com.yehsung.aingcheck.core.session.groups.GroupSelection
+import com.yehsung.aingcheck.core.session.groups.MyGroupsRules
 import com.yehsung.aingcheck.core.session.refresh.SessionRefreshCoordinator
 import com.yehsung.aingcheck.core.session.signout.SignOutCleanup
 import com.yehsung.aingcheck.core.session.signout.SignOutCleanupLedger
@@ -40,7 +43,9 @@ import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
 import com.yehsung.aingcheck.core.wire.models.AppBootstrapRequest
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
+import com.yehsung.aingcheck.core.wire.models.GroupList
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
+import com.yehsung.aingcheck.core.wire.models.ServerMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -840,23 +845,81 @@ class SessionStore(
 
     // ------------------------------------------------------------------ 프로필
 
-    /** 팀 소속을 읽어 프로필을 채운다(읽기만). 실패는 조용히 — 탭이 다시 부를 수 있다. */
-    suspend fun refreshProfile() {
-        val current = _session.value ?: return
+    /**
+     * 내 소속(그룹 목록 · 고른 그룹)이 새로 적힌 순간 — 로그인 직후 읽기 · 다시 읽기 · 고르기 모두. 두 번째 인자는 고른 그룹이 사라졌을 때만.
+     * 폰 조립의 그룹 스토어(`GroupsStore` — 앱에 하나)가 쥐고 화면 값으로 비춘다. 로그아웃(프로필 null)은 울리지 않는다(스토어 `reset` 사슬 몫).
+     */
+    var onProfileApplied: ((SessionProfile, VanishedSelection?) -> Unit)? = null
+
+    private var profileLoadSerial = 0
+    private var profileAppliedSerial = 0
+
+    /**
+     * 〔판 10 · WP-03〕 내 소속을 읽어 프로필을 채운다(읽기만 — checkcore §4-2 `loadMyGroups` 합본).
+     * `team_mine` 을 먼저 묻고(두 모드 같은 모양 — 계약 §13-6 A·B), **legacy 동안만** 함수 없음 · `not_enabled` 이면 옛 길(memberships 끼워 읽기)로
+     * 한 번 접는다([MyGroupsRules]). group 모드에서는 옛 길을 부르지 않는다. 실패는 조용히 — 앞 값을 그대로 두고 [ProfileRefreshResult.Failed].
+     * 겹쳐 돌면 **늦게 떠난 읽기가 이긴다**(먼저 떠난 읽기가 늦게 도착하면 버린다). 고른 그룹은 [GroupSelection] 규칙으로 새 목록에 맞춘다.
+     */
+    suspend fun refreshProfile(): ProfileRefreshResult {
+        val current = _session.value ?: return ProfileRefreshResult.Skipped
         val startGeneration = generation
-        try {
-            val membership = withSessionRetry { s -> service.fetchOwnMembership(s.accessToken, s.userID) }
-            if (startGeneration != generation) return
-            val base = _profile.value ?: SessionProfile(userID = current.userID, email = storedEmail)
-            _profile.value = base.copy(
-                teamID = membership?.teamID,
-                teamName = membership?.teamName,
-                teamGoalHours = membership?.goalHours,
-                teamRole = membership?.role,
-            )
+        val serial = ++profileLoadSerial
+        val list = try {
+            loadMyGroups()
         } catch (error: Throwable) {
             rethrowIfOwnCancellation(error)
+            null
         }
+        if (startGeneration != generation || _session.value?.userID != current.userID) return ProfileRefreshResult.Skipped
+        if (list == null) return ProfileRefreshResult.Failed
+        if (serial < profileAppliedSerial) return ProfileRefreshResult.Skipped
+        profileAppliedSerial = serial
+        return ProfileRefreshResult.Applied(applyGroups(current.userID, list))
+    }
+
+    /** 합본 한 번: team_mine → (legacy 에서만) 옛 길. null = 이번엔 모름. */
+    private suspend fun loadMyGroups(): GroupList? {
+        val mine = withSessionRetry { s -> service.fetchGroups(s.accessToken) }
+        if (MyGroupsRules.accepts(mine)) return mine
+        if (!MyGroupsRules.foldsToMembership(mine, ServerMode.isGroup(serverGate.mode))) return null
+        val membership = withSessionRetry { s -> service.fetchOwnMembership(s.accessToken, s.userID) }
+        return MyGroupsRules.fromMembership(membership)
+    }
+
+    /** 새 목록을 프로필에 적고 고른 그룹을 맞춘다. 사라진 고른 그룹이면 기기 저장본도 지운다(기본 = 처음 든 그룹으로 돌아감). */
+    private fun applyGroups(userID: String, list: GroupList): VanishedSelection? {
+        val base = _profile.value?.takeIf { it.userID == userID } ?: SessionProfile(userID = userID, email = storedEmail)
+        val key = SessionPrefsKeys.selectedGroup(userID)
+        val stored = prefs.getString(key)
+        val candidate = if (base.groupsLoaded) base.selectedGroupID else stored
+        val resolution = GroupSelection.resolve(list.groups, candidate, base.groups)
+        val vanished = resolution.vanished
+        if (vanished != null && stored == vanished.teamID) prefs.remove(key)
+        val next = base.copy(
+            groups = list.groups,
+            selectedGroupID = resolution.selectedID,
+            requestsOut = list.outgoingRequests,
+            groupsLoaded = true,
+        )
+        _profile.value = next
+        onProfileApplied?.invoke(next, vanished)
+        return vanished
+    }
+
+    /**
+     * 그룹을 고른다(지금 탭 칩 · 순위 탭 칩이 함께 쓰는 값 — B안). 내 목록에 있는 그룹만(없으면 false · 아무것도 안 바꿈). 계정별로 기기에 남긴다.
+     * 개인은 고를 수 없다 — 그룹이 있으면 늘 하나를 고르고, 개인은 그룹이 없을 때의 상태다.
+     */
+    fun selectGroup(teamID: String): Boolean {
+        val current = _session.value ?: return false
+        val base = _profile.value?.takeIf { it.userID == current.userID } ?: return false
+        if (base.groups.none { it.teamId == teamID }) return false
+        prefs.putString(SessionPrefsKeys.selectedGroup(current.userID), teamID)
+        if (base.selectedGroupID == teamID) return true
+        val next = base.copy(selectedGroupID = teamID)
+        _profile.value = next
+        onProfileApplied?.invoke(next, null)
+        return true
     }
 
     /** 로그인 직후 띄운 소속 읽기(시험이 기다린다). */

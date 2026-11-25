@@ -40,6 +40,12 @@ object SessionPrefsKeys {
      */
     const val serverGateBootstrap: String = com.yehsung.aingcheck.core.session.app.ServerGate.STORE_KEY
 
+    /**
+     * 〔판 10 · WP-03〕 고른 그룹(계정별 — 뒤에 사용자 id 를 붙인다, A-10). 사람이 고른 때만 적고(기본 = 처음 든 그룹이라 적지 않는다),
+     * 고른 그룹이 사라지면 지운다. **계정별 기기 값이라 로그아웃해도 남긴다**([userScopedKeys] 밖) — 다시 그 계정으로 들어오면 같은 그룹이 선다.
+     */
+    fun selectedGroup(userID: String): String = "aingcheck.groups.selected.$userID"
+
     /** 로그아웃·만료 때 지우는 칸. 이메일은 만료 뒤 다시 들어올 때 채우려고 빼고, 스스로 로그아웃할 때만 따로 지운다. */
     val userScopedKeys: List<String> = listOf(userID, deviceRegisteredAt, deviceRegisteredSignature, serverGateBootstrap)
 }

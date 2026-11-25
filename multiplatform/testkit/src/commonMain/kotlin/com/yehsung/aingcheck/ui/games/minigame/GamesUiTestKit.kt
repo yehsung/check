@@ -133,6 +133,8 @@ object UiFixtures {
         r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> ServerModeFixtures.appBootstrap(serverMode) to 200
         r.rpcName == "register_device_fcm" -> """{"status":"ok","device_id":"dev-1","push_prefs":{"message":true,"gomoku_invite":false,"feedback_reply":true}}""" to 200
         r.path == "/rest/v1/memberships" -> """[{"team_id":"team-1","role":"member","teams":{"name":"테스트팀","weekly_goal_hours":40}}]""" to 200
+        // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
+        r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> body to status }
         else -> null
     }
 

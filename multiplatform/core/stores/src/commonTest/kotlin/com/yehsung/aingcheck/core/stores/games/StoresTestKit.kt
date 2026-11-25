@@ -192,11 +192,13 @@ fun sessionRoutes(r: RecordedRequest, serverMode: TestServerMode = TestServerMod
     r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> Reply.Json(ServerModeFixtures.appBootstrap(serverMode))
     r.rpcName == "register_device_fcm" -> StoreFixtures.registerOK
     r.path == "/rest/v1/memberships" -> StoreFixtures.membershipOK
+    // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
+    r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> Reply.Json(body, status) }
     else -> null
 }
 
 /** 세션 바탕 RPC 이름(시험이 게임 요청만 셀 때 뺀다). */
-val SESSION_RPCS: Set<String> = setOf("client_release", "register_device_fcm", ServerModeFixtures.APP_BOOTSTRAP)
+val SESSION_RPCS: Set<String> = setOf("client_release", "register_device_fcm", ServerModeFixtures.APP_BOOTSTRAP, ServerModeFixtures.TEAM_MINE)
 
 /** 테트리스 호스트(시험용 — 조립 지점이 세션 스토어 + 루비 미러 + 앱 구성으로 만드는 것과 같은 꼴). */
 class TestTetrisHost(private val store: SessionStore, override val appConfig: AppConfig) : TetrisDuelStoreHost {

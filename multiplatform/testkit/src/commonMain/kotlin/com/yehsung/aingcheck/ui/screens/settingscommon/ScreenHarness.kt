@@ -183,6 +183,9 @@ class ScreenHarness(
                     bodyText = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "",
                 )
                 recorded += entry
+                // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
+                val teamMine = if (override(entry) == null) ServerModeFixtures.teamMineDefault(entry, serverMode) else null
+                if (teamMine != null) return@addHandler respond(teamMine.second, HttpStatusCode.fromValue(teamMine.first), headersOf(HttpHeaders.ContentType, "application/json"))
                 val body = override(entry) ?: ServerModeFixtures.bootstrapBody(entry, serverMode) ?: fixtures.entry(entry, scenario)?.read()
                 if (body == null) {
                     missing += fixtures.key(entry)

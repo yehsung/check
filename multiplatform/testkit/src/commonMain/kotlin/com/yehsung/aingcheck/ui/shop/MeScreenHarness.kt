@@ -188,6 +188,8 @@ private fun route(scene: MeScene, r: RecordedRequest): String? = when {
     // 〔판 10〕 서버 문(로그인 직후 — legacy 기본).
     r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> ServerModeFixtures.appBootstrap(TestServerMode.legacy)
     r.method == "GET" && r.path == "/rest/v1/memberships" -> "[]"
+    // 〔판 10 · WP-03〕 내 소속(로그인 직후) — 글자 본문만 돌려주는 하네스라 legacy '소속 없음'(옛 길 `[]` 와 같은 끝).
+    r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineLegacyNoTeam
     r.rpcName == "shop_state" -> scene.shopState
     r.rpcName == "achievements_status" -> scene.achievements
     r.rpcName == "weekly_work_status" -> scene.weekly

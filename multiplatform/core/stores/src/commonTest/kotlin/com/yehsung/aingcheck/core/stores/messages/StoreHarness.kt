@@ -239,6 +239,8 @@ class StoreHarness(
         r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> Reply.Json(ServerModeFixtures.appBootstrap(serverMode))
         r.rpcName == "register_device_fcm" -> Reply.Json("""{"status":"ok","device_id":"dev-1"}""")
         r.path == "/rest/v1/memberships" -> Reply.Json(MEMBERSHIP)
+        // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
+        r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> Reply.Json(body, status) }
         // 로그아웃(시험이 세대를 바꿀 때): 기기 등록 해제 · local 범위 로그아웃.
         r.rpcName == "unregister_device" -> Reply.Json("""{"status":"ok","removed":true}""")
         r.path == "/auth/v1/logout" -> Reply.Json("{}")

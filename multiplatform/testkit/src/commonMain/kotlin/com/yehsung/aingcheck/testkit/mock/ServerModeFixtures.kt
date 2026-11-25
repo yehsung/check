@@ -41,4 +41,34 @@ object ServerModeFixtures {
 
     const val APP_BOOTSTRAP: String = "app_bootstrap"
     const val CLIENT_RELEASE: String = "client_release"
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-03〕 내 소속(team_mine)
+
+    const val TEAM_MINE: String = "team_mine"
+
+    /** 함수 없음(404 · PGRST202) — `team_mine` 이 아직 없는 판 9 서버. 세션은 legacy 동안 옛 길(memberships 끼워 읽기)로 접는다. */
+    const val teamMineMissingBody: String =
+        """{"code":"PGRST202","message":"Could not find the function public.team_mine in the schema cache","details":null,"hint":null}"""
+
+    /** group 모드 기본: 그룹 하나(하네스 옛 길 픽스처와 같은 id `team-1` · 이름 '아잉 데모팀' · 목표 40). */
+    const val teamMineGroup: String =
+        """{"status":"ok","mode":"group","teams":[{"team_id":"team-1","name":"아잉 데모팀","role":"member","visibility":"public",""" +
+            """"join_policy":"open","admin_managed":false,"member_count":3,"member_cap":50,"weekly_goal_hours":40,""" +
+            """"joined_at":"2026-12-01T03:00:00+00:00","prefs":{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true},""" +
+            """"invite":null,"pending_requests":0,"chat_unread":0,"invite_by_members":false}],"requests_out":[]}"""
+
+    /** legacy 서버(G01 뒤)의 '소속 없음' — 글자 본문만 돌려주는 하네스(상태 200 고정)가 옛 길 `[]` 대신 쓴다. */
+    const val teamMineLegacyNoTeam: String = """{"status":"ok","mode":"legacy","teams":[],"requests_out":[]}"""
+
+    /**
+     * 하네스 기본 응답(`team_mine` — 로그인 직후 소속 읽기 · 그룹 스토어 다시 읽기): legacy = **함수 없음**(판 9 서버 — 옛 길로 접혀 지금 시험의
+     * memberships 기대가 그대로 선다) · group = [teamMineGroup]. `team_mine` 이 아니면 null(다음 기본으로). 값은 (HTTP 상태, 본문).
+     */
+    fun teamMineDefault(r: RecordedRequest, mode: TestServerMode = TestServerMode.legacy): Pair<Int, String>? {
+        if (r.rpcName != TEAM_MINE) return null
+        return when (mode) {
+            TestServerMode.legacy -> 404 to teamMineMissingBody
+            TestServerMode.group -> 200 to teamMineGroup
+        }
+    }
 }

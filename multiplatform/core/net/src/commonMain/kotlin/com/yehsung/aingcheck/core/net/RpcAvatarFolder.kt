@@ -54,7 +54,10 @@ suspend fun SupabaseWorkService.uploadFolderAvatar(
  * 새 경로 서버에서 사진 지우기(기본 캐릭터로 되돌리기): 지금 avatar_url 을 읽고(실패하면 던진다 — 어디 있는지 모르면 지웠다고 말할 수 없다) →
  * 그것이 내 폴더 안이면 그 파일 DELETE → 옛 `<uid>.jpg` DELETE(판 9 와 같은 요청 — 남아 있으면 주소를 지어낼 수 있다, SF-04) →
  * `PATCH profiles{avatar_url: null}`(키를 빼지 않는다).
- * 결과: 지금 사진이 내 폴더 안이었으면 **그 파일**이 지워졌는지로, 아니면(없음 · 옛 경로 · 모르는 주소) 옛 `<uid>.jpg` 결과로 가른다(판 9 와 같다).
+ * 결과: 옛 `<uid>.jpg` **와** (지금 사진이 내 폴더 안이었으면) 그 파일이 **둘 다** 없어졌을 때만 removed(사진이 폴더 밖 · 없음이면 판 9 와 같다 —
+ * 옛 파일 결과 하나). 〔검토 고침〕 폴더 파일만 보고 판정하면 옛 `<uid>.jpg` 가 남았는데도(일시 실패) "되돌렸어요"라고 말한다 — 그 파일은 주소를
+ * 지어낼 수 있는 얼굴이고(SF-04), 표를 null 로 비운 뒤에는 서버 청소(옛 파일은 avatar_url 이 폴더로 옮겨 갔을 때만 — g1_06 ①)도 치우지 않는다.
+ * 없는 옛 파일은 Storage 가 정책보다 먼저 404 not_found 로 답하므로(gone) 켜는 날 뒤(옛 쓰기 정책 거둠)에도 판정을 흐리지 않는다.
  * 내 폴더 밖 파일은 어떤 경우에도 지우지 않는다.
  */
 suspend fun SupabaseWorkService.removeFolderAvatar(accessToken: String, userID: String): AvatarRemovalOutcome {
@@ -63,8 +66,8 @@ suspend fun SupabaseWorkService.removeFolderAvatar(accessToken: String, userID: 
     val folderFile = folderObject?.let { deleteAvatarObject(accessToken, it) }
     val legacyFile = deleteAvatarFile(accessToken, userID)
     sendNoBody("/rest/v1/profiles", "PATCH", listOf("id" to "eq.$userID"), encode(AvatarUpdateRequest.serializer(), AvatarUpdateRequest(null)), accessToken, "return=minimal")
-    val decisive = folderFile ?: legacyFile
-    return if (decisive == AvatarFileDeletion.gone) AvatarRemovalOutcome.removed else AvatarRemovalOutcome.tableClearedFileLeft
+    val allGone = legacyFile == AvatarFileDeletion.gone && (folderFile == null || folderFile == AvatarFileDeletion.gone)
+    return if (allGone) AvatarRemovalOutcome.removed else AvatarRemovalOutcome.tableClearedFileLeft
 }
 
 /**

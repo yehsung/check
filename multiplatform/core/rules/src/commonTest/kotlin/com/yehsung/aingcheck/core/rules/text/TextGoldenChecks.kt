@@ -216,6 +216,8 @@ object TextGoldenChecks {
         StatusMessageSaveOutcome.cleared -> "cleared"
         is StatusMessageSaveOutcome.tooLong -> "tooLong:" + value.maxLength
         StatusMessageSaveOutcome.notText -> "notText"
+        // 〔판 10 WP-04〕 group 모드 금칙어 — Swift 골든(status-message.json)에는 아직 없는 결과라 골든 줄과 맞붙지 않는다(이름만 준다).
+        StatusMessageSaveOutcome.forbiddenWord -> "forbiddenWord"
         StatusMessageSaveOutcome.serverNotReady -> "serverNotReady"
         StatusMessageSaveOutcome.invalid -> "invalid"
     }

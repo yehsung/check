@@ -108,7 +108,7 @@ suspend fun MeStore.saveStatusMessage(): Boolean {
                 statusMessageDraft = ""
                 true
             }
-            is StatusMessageSaveOutcome.tooLong, StatusMessageSaveOutcome.notText,
+            is StatusMessageSaveOutcome.tooLong, StatusMessageSaveOutcome.notText, StatusMessageSaveOutcome.forbiddenWord,
             StatusMessageSaveOutcome.serverNotReady, StatusMessageSaveOutcome.invalid -> false
         }
     } finally {

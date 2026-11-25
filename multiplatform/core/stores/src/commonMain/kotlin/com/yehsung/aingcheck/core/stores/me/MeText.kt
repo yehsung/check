@@ -29,6 +29,7 @@ import com.yehsung.aingcheck.core.session.AccountDeletionFailure
 import com.yehsung.aingcheck.core.session.SessionText
 import com.yehsung.aingcheck.core.session.app.AppInfo
 import com.yehsung.aingcheck.core.session.app.AppLinks
+import com.yehsung.aingcheck.core.session.signup.DisplayNameText
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.FeedbackReport
@@ -603,7 +604,11 @@ object MeText {
     const val displayNameHelp = "팀 목록과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
     const val displayNameSave = "저장"
     const val displayNameEmpty = "별명을 입력해 주세요"
-    const val displayNameTaken = "이미 쓰고 있는 별명이에요"
+    const val displayNameTaken = DisplayNameText.taken
+
+    /** 〔판 10 WP-04〕 group 모드 `set_display_name` 의 새 상태값 둘 — 가입 화면 별명 이유와 같은 문장(DisplayNameText 한 곳). */
+    const val displayNameForbiddenWord = DisplayNameText.forbiddenWord
+    const val displayNameImpersonation = DisplayNameText.impersonation
     const val displayNameInvalid = "지금은 별명을 바꿀 수 없어요"
     const val displayNameNetwork = "연결이 불안정해요. 잠시 후 다시 시도해 주세요"
     const val displayNameSaved = "별명을 바꿨어요"

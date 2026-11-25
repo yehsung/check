@@ -114,6 +114,8 @@ final class WorkTimerStore {
     /// 서버가 내려준 판 1 부트(`app_bootstrap` — 모드 · 화면 문 · 막기 기준). nil = 아직 모름/옛 서버 → 지금 화면(`GroupGates.legacy`).
     /// 채우는 곳은 막기 · 부트 주기(WorkTimerStoreBootstrap)이고, 화면 · 근무 쓰기는 `groupGates` 로만 읽는다(그룹 개편 공용 층).
     var appBootstrap: AppBootstrap?
+    /// 옛 판 막기 상태(판 1 §7-2 — 막기 화면 · 메뉴바 점이 읽는다). 채우는 곳 · 막힌 동안의 동작은 WorkTimerStoreBootstrap 머리말.
+    @ObservationIgnored let updateGate = UpdateGateState()
     /// accumulatedSeconds 가 귀속하는 KST 하루의 시작 시각. 대입/가산 지점마다 그 시점의 dayStart 로 스탬프해,
     /// 자정을 넘겨 어제 누적이 오늘 표시를 부풀리거나 새 날 마일스톤을 오발화시키지 않게 한다.
     @ObservationIgnored var accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())
@@ -2374,6 +2376,9 @@ final class WorkTimerStore {
         // 물러나는 중(마무리 동기화를 기다리는 동안)에도 열지 않는다 — 열면 곧 버려진다.
         guard !retiredForAppStoreEdition, !retiringForAppStoreEdition else { return }
         #endif
+        // 막힌 동안(판 1 §7-2 — 서버가 이 판을 거절 중)은 새 근무를 열지 않는다. 열면 대기열에만 쌓이고 서버엔 못 간다
+        // (단축키 · 넛지 · 5분 이어 가기 모두 이 문을 지난다). 이미 보낸 것은 그대로다 — WorkTimerStoreBootstrap 머리말.
+        guard !isBlockedForUpdate else { return }
         // 종료 5분 안 다시 시작이면 새 세션을 만들지 않고 방금 닫은 그 세션을 이어 간다(0.3.89 — WorkTimerStoreQuickResume).
         // **새 세션을 만들기 전**이어야 한다(순서가 뒤바뀌면 세션이 둘이 된다).
         if let anchor = quickResumeCandidate(now: now) {
@@ -3667,6 +3672,8 @@ final class WorkTimerStore {
     /// 팝오버를 한 번도 열지 않는 사용자에게는 refresh 루프가 유일한 회복 경로다.
     func confirmMembershipIfNeeded() async {
         guard session != nil, !membershipConfirmed else { return }
+        // 막힌 동안은 쉰다(문지기가 426 으로 막는다 — WorkTimerStoreBootstrap). 풀리면 다음 박자가 확정한다.
+        guard !isBlockedForUpdate else { return }
         await confirmMembership()
     }
 
@@ -3682,6 +3689,8 @@ final class WorkTimerStore {
         // 로그인·실행 직후 안 읽은 메시지 요약을 한 번 받는다(v0.3.30) — 근무 밖에서 쌓인 메시지가 팝오버를 열기 전에도
         // 메뉴바 점으로 뜨는 근거다. 겹치면 뒤따르는 한 번으로 합쳐진다(조인 직후 따라잡기와 몰려도 요청이 불어나지 않는다).
         requestMessageActivityRefresh()
+        // 로그인 · 실행 때 저장 세션이 살아난 자리 — 판 1 부트를 바로 묻는다(사람이 바뀌었거나 5분이 됐을 때만, WorkTimerStoreBootstrap).
+        requestClientGateRefresh(.signedIn)
         guard refreshTask == nil else { return }
         startRefreshLoopTask(runBodyFirst: false)
     }
@@ -3722,6 +3731,9 @@ final class WorkTimerStore {
                 // 잠에서 깬 반복이 취소된 루프의 것이면 본문을 쏘지 않는다 — 깨움 게이트가 루프를 내리는 순간 만료된
                 // 잠이 그대로 본문으로 이어지면 게이트가 막으려던 바로 그 폭주가 된다(M7).
                 if Task.isCancelled { return }
+                // 옛 판 막기(판 1 §7-2 · 설계 §2-2): 걸쇠를 이 박자에 읽고, 막힌 동안은 본문(대기열 · 하트비트 · 폴링)을 통째로
+                // 건너뛴다. 대기열은 버리지 않는다 — 풀리면(서버가 되돌림) 다음 박자가 그대로 내보낸다(WorkTimerStoreBootstrap).
+                if self?.holdRefreshLoopForUpdateBlock() == true { continue }
                 // 본문 맨 앞이어야 한다: performPendingOperation 은 teamID 가 없으면 throw 하므로,
                 // 팀 확정이 큐 드레인보다 앞서야 오프라인에서 쌓인 근무가 **같은 주기에** 재생된다.
                 await self?.confirmMembershipIfNeeded()

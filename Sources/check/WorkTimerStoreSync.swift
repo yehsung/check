@@ -1867,6 +1867,9 @@ extension WorkTimerStore {
         guard session != nil, !pendingItems.isEmpty else {
             return
         }
+        // 막힌 동안(판 1 §7-2)은 내보내지 않는다 — **버리지도 않는다**. 큐는 디스크에 남아 풀리면 다음 박자가, 업데이트하면
+        // 새 판이 이어 보낸다(WorkTimerStoreBootstrap 머리말).
+        guard !isBlockedForUpdate else { return }
         let generation = sessionGeneration
 
         // 큐를 순서대로 드레인한다. 한 항목이라도 실패하면 그 지점에서 멈춰(순서 보존) 다음 주기에 재시도한다.

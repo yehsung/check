@@ -26,9 +26,14 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PhoneServerGateTest {
-    /** 앞으로 올 때 스토어가 묻는 것들(이 시험이 재는 것은 서버 문 요청이다 — 나머지는 조용히 접는다). */
+    /**
+     * 앞으로 올 때 스토어가 묻는 것들(이 시험이 재는 것은 서버 문 요청이다 — 나머지는 조용히 접는다).
+     * 〔판 10 · WP-06〕 소속(`team_mine`)은 하네스 기본(모드별 — group 이면 그룹 한 줄)으로 둔다: group 서버에 team_mine 이 없는 꼴로 접으면 세션이
+     * 서버 문을 받기 전 legacy 로 옛 길(memberships)을 타고, 끝 단언의 group 그물이 그 요청을 잡는다(있을 수 없는 서버 꼴의 거짓 빨강).
+     */
     private fun quiet(r: RecordedRequest): Reply? = when {
         r.rpcName == ServerModeFixtures.APP_BOOTSTRAP || r.rpcName == ServerModeFixtures.CLIENT_RELEASE -> null
+        r.rpcName == ServerModeFixtures.TEAM_MINE -> null
         r.rpcName != null -> Reply.missingFunction
         r.method == "GET" -> Reply.Json("[]")
         else -> null

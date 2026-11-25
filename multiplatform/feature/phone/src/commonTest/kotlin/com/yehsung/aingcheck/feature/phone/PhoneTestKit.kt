@@ -254,7 +254,12 @@ class PhoneHarness(
 
     /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy = 판 9 와 같은 화면). */
     var serverMode: TestServerMode = TestServerMode.legacy
-    val server = StubServer(scope) { r -> this.route(r) ?: defaults(r) }
+    /** 〔판 10 · WP-06〕 요청마다 그 요청이 온 때의 서버 모드(금지 호출 그물을 그 모드로 잰다 — 켜는 날 앞 legacy 요청은 legacy 그물). */
+    private val requestModes = mutableListOf<TestServerMode>()
+    val server = StubServer(scope) { r ->
+        requestModes += serverMode
+        this.route(r) ?: defaults(r)
+    }
 
     /** 가상 시간을 밀지 않고 벽시계만 옮긴다. */
     var clockShift: Double = 0.0
@@ -335,11 +340,20 @@ class PhoneHarness(
         mark = server.requests.size
     }
 
-    /** 끝 단언 셋: 경로 없는 요청 0 · 폰 금지 호출 0(C§4 #13) · 〔판 10〕 머리글 없는 /rest/v1 요청 0(켜는 날 문지기가 막는다). */
+    /**
+     * 끝 단언 셋: 경로 없는 요청 0 · 폰 금지 호출 0(C§4 #13) · 〔판 10〕 머리글 없는 /rest/v1 요청 0(켜는 날 문지기가 막는다).
+     * 〔판 10 · WP-06〕 금지 호출은 요청마다 그때 서버 모드([serverMode])로 잰다 — group 이면 group 그물(옛 팀 RPC 일곱 · 표 직접 GET · `team_id=eq.` GET).
+     */
     fun assertClean() {
         assertEquals(emptyList(), server.unrouted.map { it.key }, "경로 없는 요청")
-        assertEquals(emptyList(), PhoneForbiddenCalls.violations(server.requests), "폰 금지 호출")
+        assertEquals(emptyList(), forbiddenCalls(), "폰 금지 호출")
         assertEquals(emptyList(), PhoneForbiddenCalls.missingClientHeader(server.requests, CLIENT_HEADER), "판 머리글 없는 /rest/v1 요청")
+    }
+
+    /** 〔판 10 · WP-06〕 요청마다 그때 서버 모드로 잰 금지 호출. */
+    fun forbiddenCalls(): List<String> {
+        val requests = server.requests
+        return requests.indices.mapNotNull { i -> PhoneForbiddenCalls.violation(requests[i], requestModes.getOrElse(i) { serverMode }) }
     }
 
     /** 로그인·기본 탭 조회에 쓰는 기본 응답(시험이 [route] 로 덮는다). */

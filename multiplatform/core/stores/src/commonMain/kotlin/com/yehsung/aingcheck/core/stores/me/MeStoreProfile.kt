@@ -7,12 +7,15 @@ import com.yehsung.aingcheck.core.net.AvatarRemovalOutcome
 import com.yehsung.aingcheck.core.net.fetchDisplayNameChangedAt
 import com.yehsung.aingcheck.core.net.fetchMyCenter
 import com.yehsung.aingcheck.core.net.removeAvatar
+import com.yehsung.aingcheck.core.net.removeFolderAvatar
 import com.yehsung.aingcheck.core.net.setDisplayName
 import com.yehsung.aingcheck.core.net.uploadAvatar
+import com.yehsung.aingcheck.core.net.uploadFolderAvatar
 import com.yehsung.aingcheck.core.wire.SwiftURL
 import com.yehsung.aingcheck.core.wire.models.DisplayNameChangeOutcome
 
 // 프로필 편집: 사진(storage 업로드 + profiles.avatar_url PATCH — net uploadAvatar) · 별명(`set_display_name`, 12자 · 7일 쿨타임).
+// 〔판 10 · WP-09〕 사진 경로는 서버 문(`features.avatar_folder` — ◇41)으로 고른다: 열림 = `avatars/<uid>/<무작위>.jpg`(net RpcAvatarFolder) · 닫힘 = 판 9 `<uid>.jpg`.
 // 맥은 성공 뒤 팀 상태를 다시 읽는데 그 반영 경로가 근무 세션 쓰기로 이어진다 — 폰은 머리만 서버 응답으로 바꾼다.
 
 val MeStore.Companion.displayNameMaxLength: Long get() = DisplayNameChangeOutcome.displayNameMaxLength
@@ -200,8 +203,17 @@ suspend fun MeStore.uploadAvatar(imageData: ByteArray, encodeJpeg: suspend (Byte
             return
         }
         val service = context.service
+        // 〔판 10 · WP-09〕 경로는 누를 때의 서버 문으로 고른다(◇41): 문이 열렸으면 새 경로 `<uid>/<무작위>.jpg`(무작위 = 요청 id 와 같은 uuid
+        // 만들개 — 재시도마다 새것), 아니면 판 9 그대로. 새 경로가 403 이면 옛 길로 한 번 접는 안전망은 legacy 모드에서만 켠다.
+        val gates = context.serverGate.state.gates
         val url = try {
-            context.withSessionRetry { s -> service.uploadAvatar(s.accessToken, s.userID, jpeg) }
+            context.withSessionRetry { s ->
+                if (gates.avatarFolder) {
+                    service.uploadFolderAvatar(s.accessToken, s.userID, jpeg, newRequestID(), legacyFallbackOn403 = !gates.isGroupMode)
+                } else {
+                    service.uploadAvatar(s.accessToken, s.userID, jpeg)
+                }
+            }
         } catch (e: Throwable) {
             if (generation != context.generation) return
             if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) return
@@ -255,8 +267,12 @@ suspend fun MeStore.performAvatarRemoval(): Boolean {
     val generation = context.generation
     try {
         val service = context.service
+        // 〔판 10 · WP-09〕 새 경로 문이 열렸으면 지금 avatar_url 이 가리키는 내 폴더 파일까지 지운다(옛 길은 `<uid>.jpg` 만 안다).
+        val folder = context.serverGate.state.gates.avatarFolder
         val outcome = try {
-            context.withSessionRetry { s -> service.removeAvatar(s.accessToken, s.userID) }
+            context.withSessionRetry { s ->
+                if (folder) service.removeFolderAvatar(s.accessToken, s.userID) else service.removeAvatar(s.accessToken, s.userID)
+            }
         } catch (e: Throwable) {
             if (generation != context.generation) return false
             if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) return false

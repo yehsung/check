@@ -107,8 +107,12 @@ class MergedManifestTest {
         val filters = main.children("intent-filter")
         val actions = filters.map { f -> f.children("action").mapNotNull { it.a("name") }.toSet() }
         assertTrue(actions.any { "android.intent.action.MAIN" in it })
-        val view = filters.single { f -> f.children("action").any { it.a("name") == "android.intent.action.VIEW" } }
+        // 〔판 10 · WP-13〕 VIEW 필터는 둘이다: 커스텀 스킴(aingcheck://) 하나 + 초대 링크 App Links 하나(appLinksVerifyOnlyTheInviteHost).
+        val views = filters.filter { f -> f.children("action").any { it.a("name") == "android.intent.action.VIEW" } }
+        assertEquals(2, views.size)
+        val view = views.single { f -> f.children("data").any { it.a("scheme") == "aingcheck" } }
         assertEquals(listOf("aingcheck"), view.children("data").mapNotNull { it.a("scheme") })
+        assertEquals("커스텀 스킴은 확인할 호스트가 없다", null, view.a("autoVerify"))
         assertEquals(
             setOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"),
             view.children("category").mapNotNull { it.a("name") }.toSet(),
@@ -118,6 +122,36 @@ class MergedManifestTest {
             act.children("category").any { it.a("name") == "android.intent.category.LAUNCHER" }
         }.mapNotNull { it.a("name") }
         assertEquals(listOf("com.yehsung.aingcheck.android.shell.MainActivity"), launchers)
+    }
+
+    /**
+     * 〔판 10 · WP-13〕 초대 링크 App Links(계약 §13 ◇38 · §9 · A-24): autoVerify · https 하나 · 호스트 하나(= AingRoute.INVITE_HOST — 앱이 받는 글자와
+     * 확인 파일을 올리는 호스트가 같아야 한다) · 경로 `/g/` 만. 다른 경로 꼴(path · pathPattern · pathSuffix)이나 http 가 끼면 랜딩의 다른 페이지까지 앱이 가로챈다.
+     */
+    @Test
+    fun appLinksVerifyOnlyTheInviteHost() {
+        val main = component("activity", "com.yehsung.aingcheck.android.shell.MainActivity")
+        val links = main.children("intent-filter").filter { f -> f.children("data").any { it.a("scheme") == "https" } }
+        assertEquals(1, links.size)
+        val link = links.single()
+        assertEquals("true", link.a("autoVerify"))
+        assertEquals(setOf("android.intent.action.VIEW"), link.children("action").mapNotNull { it.a("name") }.toSet())
+        assertEquals(
+            setOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"),
+            link.children("category").mapNotNull { it.a("name") }.toSet(),
+        )
+        val data = link.children("data")
+        assertEquals(listOf("https"), data.mapNotNull { it.a("scheme") })
+        assertEquals(listOf(com.yehsung.aingcheck.android.routing.AingRoute.INVITE_HOST), data.mapNotNull { it.a("host") })
+        assertEquals(listOf("aing-check.vercel.app"), data.mapNotNull { it.a("host") })
+        assertEquals(listOf(com.yehsung.aingcheck.android.routing.AingRoute.INVITE_PATH_PREFIX), data.mapNotNull { it.a("pathPrefix") })
+        assertEquals(listOf("/g/"), data.mapNotNull { it.a("pathPrefix") })
+        for (other in listOf("path", "pathPattern", "pathSuffix", "pathAdvancedPattern", "port", "mimeType")) {
+            assertTrue("App Links 필터에 $other 가 있다", data.none { it.a(other) != null })
+        }
+        // 다른 어떤 필터도 https · http 를 받지 않는다(이 필터 하나만 웹 주소를 연다).
+        val web = application.children("intent-filter").filter { f -> f.children("data").any { it.a("scheme") == "http" || it.a("scheme") == "https" } }
+        assertEquals(1, web.size)
     }
 
     @Test

@@ -255,6 +255,14 @@ class AppContainer(
     val shellScreens: AppScreens? get() = if (placeholderShell) null else screens
 
     private val placeholderPhase = MutableStateFlow(ShellPhase.SIGNED_IN)
+
+    /**
+     * 〔판 10 · WP-13〕 자리표시 셸의 단계(셸 시험만 — ShellNavigationTest '로그아웃 중 받은 초대 링크 → 로그인 뒤 들어가기 시트'). 조립 셸에는 닿지 않는다
+     * (그쪽 단계의 원천은 세션 스토어 하나).
+     */
+    fun setPlaceholderPhase(phase: ShellPhase) {
+        placeholderPhase.value = phase
+    }
     private val assembledPhase: StateFlow<ShellPhase> by lazy {
         phone.session.phaseFlow.map(ShellPhases::of).stateIn(mainScope, SharingStarted.Eagerly, ShellPhases.of(phone.session.phase))
     }

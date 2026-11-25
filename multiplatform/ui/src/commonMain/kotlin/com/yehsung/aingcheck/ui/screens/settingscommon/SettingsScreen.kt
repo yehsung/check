@@ -4,6 +4,8 @@
 // 계정(이메일 · 로그아웃 · 계정 삭제 행) → 처리방침 → 버전. **이 화면은 계정 삭제를 부르지 않는다** — 행은 삭제 화면을 열기만 한다(소스 계약,
 // AccountDeletionScreen 만 deleteAccount 를 부른다). 로그아웃은 확인을 한 번 거친다(isConfirmingSignOut — 껍데기가 대화상자를 띄운다).
 // 플랫폼 몫(알림 절 · 링크 열기 · 공유 시트 · 로그아웃 확인 대화상자)은 인자로 받는다 — Android 껍데기 androidApp …/screens/settings.
+// 〔판 10 · WP-10〕 group(그룹 화면 문)이면 공개 설정 자리에 '순위 공개' — 판마다 '내 그룹 순위에 보이기'(지금 값 승계) · '전체 순위 공개'(처음 꺼짐,
+//   전체 순위 문) + 대결 한 쌍. 저장 길은 스토어 한 곳(MeStore.setRankSwitch — 그룹 쪽 토큰 · 미니게임은 PATCH, 나머지는 set_rank_visibility).
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
 import androidx.compose.foundation.background
@@ -21,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,6 +39,14 @@ import com.yehsung.aingcheck.core.stores.me.CenterSettingsRowState
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.me.inviteCodeFailed
+import com.yehsung.aingcheck.core.stores.me.isSavingRankSwitch
+import com.yehsung.aingcheck.core.stores.me.rankSwitchValue
+import com.yehsung.aingcheck.core.stores.me.rankSwitches
+import com.yehsung.aingcheck.core.stores.me.setRankSwitch
+import com.yehsung.aingcheck.core.stores.me.showsDuelGroupSwitch
+import com.yehsung.aingcheck.core.stores.me.showsGlobalRankSwitches
+import com.yehsung.aingcheck.core.wire.models.RankBoardKind
+import com.yehsung.aingcheck.core.wire.models.RankScope
 import com.yehsung.aingcheck.core.stores.me.loadMyCenterIfNeeded
 import com.yehsung.aingcheck.core.stores.me.privacyLoadFailed
 import com.yehsung.aingcheck.core.stores.me.retrySettings
@@ -69,6 +81,9 @@ object SettingsTags {
     const val PRIVACY_POLICY = "settings-privacy-policy"
     const val TERMS = "settings-terms"
     const val CENTER_ROW = "settings-center"
+
+    /** 〔판 10〕 순위 공개 스위치(`settings-rank:token.global` 꼴). */
+    fun rankSwitch(board: String, scope: String) = "settings-rank:$board.$scope"
     fun appearance(raw: String) = "settings-appearance:$raw"
 }
 
@@ -134,6 +149,12 @@ fun SettingsScreen(
 
 @Composable
 private fun PrivacySection(store: MeStore) {
+    // 〔판 10〕 문이 열리면(켜는 날 · 숨김 쪽 Phase B) 순위 공개 절로 바꾼다. 닫히면 판 9 두 스위치 그대로.
+    val gate by store.context.serverGate.stateFlow.collectAsState()
+    if (gate.groupsOpen) {
+        RankSwitchesSection(store)
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
         SectionTitle(MeText.privacySection)
         InsetGroup {
@@ -150,6 +171,79 @@ private fun PrivacySection(store: MeStore) {
                 }
             }
             store.settingsNotice?.let { GroupRow(divider = RowDivider.None) { InlineNotice(it, NoticeKind.Error) } }
+        }
+    }
+}
+
+/** 〔판 10〕 순위 공개 절(group): 판마다 둘 + 대결 한 쌍. 값을 모르면 끈 채 잠근다(지어내지 않는다). */
+@Composable
+private fun RankSwitchesSection(store: MeStore) {
+    val showsGlobal = store.showsGlobalRankSwitches
+    val switches = store.rankSwitches
+    Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
+        SectionTitle(MeText.rankSection)
+        RankBoardGroup(store, MeText.rankTokenHeader, RankBoardKind.token, MeText.rankTokenGroupDetail, MeText.rankGlobalDetail, showsGroup = true, showsGlobal)
+        RankBoardGroup(store, MeText.rankMiniGameHeader, RankBoardKind.minigame, MeText.rankMiniGameGroupDetail, MeText.rankMiniGameGlobalDetail, showsGroup = true, showsGlobal)
+        if (store.showsDuelGroupSwitch || showsGlobal) {
+            RankBoardGroup(store, MeText.rankDuelHeader, RankBoardKind.duel, MeText.rankDuelGroupDetail, MeText.rankGlobalDetail, store.showsDuelGroupSwitch, showsGlobal)
+        }
+        val failures = buildList {
+            if (store.privacyLoadFailed) add(MeText.privacyLoadFailed)
+            if (switches?.loadFailed == true && switches.rank == null) add(MeText.rankSwitchesLoadFailed)
+        }
+        val notices = listOfNotNull(store.settingsNotice, switches?.notice)
+        if (failures.isNotEmpty() || notices.isNotEmpty()) {
+            InsetGroup {
+                failures.forEachIndexed { index, text ->
+                    val last = index == failures.lastIndex && notices.isEmpty()
+                    GroupRow(divider = if (last) RowDivider.None else RowDivider.Card) {
+                        LoadFailureRow(text, MeText.retry, isRetrying = store.isLoadingSettings || switches?.isLoading == true) {
+                            store.retrySettings()
+                            switches?.refreshIfStale()
+                        }
+                    }
+                }
+                notices.forEachIndexed { index, text ->
+                    GroupRow(divider = if (index == notices.lastIndex) RowDivider.None else RowDivider.Card) { InlineNotice(text, NoticeKind.Error) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RankBoardGroup(
+    store: MeStore,
+    header: String,
+    board: String,
+    groupDetail: String,
+    globalDetail: String,
+    showsGroup: Boolean,
+    showsGlobal: Boolean,
+) {
+    val colors = AingTheme.colors
+    if (!showsGroup && !showsGlobal) return
+    Text(header, style = MaterialTheme.typography.labelLarge, color = colors.label2, modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))
+    InsetGroup {
+        if (showsGroup) {
+            val value = store.rankSwitchValue(board, RankScope.group)
+            GroupRow(divider = if (showsGlobal) RowDivider.Card else RowDivider.None, minHeight = AingDimens.rowHeightTwoLine) {
+                ToggleRow(
+                    MeText.rankGroupTitle, groupDetail, value == true, value != null && !store.isSavingRankSwitch(board, RankScope.group),
+                    onCheckedChange = { store.setRankSwitch(board, RankScope.group, it) },
+                    modifier = Modifier.testTag(SettingsTags.rankSwitch(board, RankScope.group)),
+                )
+            }
+        }
+        if (showsGlobal) {
+            val value = store.rankSwitchValue(board, RankScope.global)
+            GroupRow(divider = RowDivider.None, minHeight = AingDimens.rowHeightTwoLine) {
+                ToggleRow(
+                    MeText.rankGlobalTitle, globalDetail, value == true, value != null && !store.isSavingRankSwitch(board, RankScope.global),
+                    onCheckedChange = { store.setRankSwitch(board, RankScope.global, it) },
+                    modifier = Modifier.testTag(SettingsTags.rankSwitch(board, RankScope.global)),
+                )
+            }
         }
     }
 }

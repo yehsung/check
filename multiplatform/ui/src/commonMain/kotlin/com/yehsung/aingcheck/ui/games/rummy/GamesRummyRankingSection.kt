@@ -3,6 +3,7 @@
 // 로비 [순위] 탭. 순위·배열 순서 모두 서버 것이다(다시 줄 세우지 않는다). 주기 갱신은 스토어 폴링이 돌고(60초), 이 뷰는 **탭을 처음 볼 때 빈 표면 한 번** 읽는다.
 package com.yehsung.aingcheck.ui.games.rummy
 
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,8 @@ fun GamesRummyRankingSection(rummy: RummyStore, myUserID: String?, modifier: Mod
     val ranking = rummy.ranking
     Column(modifier) {
         SectionHeader(RummyPhoneText.rankTab, trailing = SectionTrailing.Label(RummyPhoneText.rankHeader), padded = true)
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
+        DuelRankScopeBar(rummy.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { rummy.loadRanking() }
         when (GamesRummyRankingPlan.content(ranking, attempted)) {
             GamesRummyRankingPlan.Content.rows -> {
                 ranking?.me?.let { MyRankRow(it) }

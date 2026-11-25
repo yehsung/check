@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.yehsung.aingcheck.ui.games.duel.LocalDuelRankScope
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -142,7 +143,8 @@ fun TabsNavHost(
     val back: () -> Unit = { navController.popBackStack() }
     val toMessagesList: () -> Unit = { navController.popBackStack(Dest.MessagesList, inclusive = false) }
     val openRoute: (AingRoute) -> Unit = { ShellNavigator(navController).open(it) }
-    CompositionLocalProvider(LocalShellBars provides shellBars) {
+    // 〔판 10 · WP-10〕 게임 탭 대결 순위 [전체 | 내 그룹] 의 재료(순위 스위치 한 벌 — 순위 탭 스토어 것). 없으면(자리표시 조립) 칸을 그리지 않는다.
+    CompositionLocalProvider(LocalShellBars provides shellBars, LocalDuelRankScope provides app?.let { it.phone.rankings.switches }) {
     NavHost(navController, startDestination = Dest.NowGraph, modifier = modifier) {
         val w3a = screens ?: app?.w3a
         // [전체 보기]: 빠르게 두 번 눌러도 명단은 한 장만 쌓인다 — 두 장이면 뒤로를 두 번 눌러야 한다(Swift `NowStore.openTeamRoster`).

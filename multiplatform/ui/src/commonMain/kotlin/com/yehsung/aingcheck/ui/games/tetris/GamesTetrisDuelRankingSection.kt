@@ -4,6 +4,7 @@
 // 않는다 — 순위 주기는 스토어 폴링 루프가 돌고, 여기엔 초 단위로 변하는 글자가 없다.
 package com.yehsung.aingcheck.ui.games.tetris
 
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,6 +69,8 @@ fun GamesTetrisDuelRankingSection(store: TetrisDuelStore, myUserID: String?) {
             trailing = GamesTetrisDuelRankingPlan.sinceCaption(store)?.let { SectionTrailing.Label(it) } ?: SectionTrailing.None,
             padded = true,
         )
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
+        DuelRankScopeBar(store.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { store.loadRanking() }
     }
     // 분기 순서의 근거는 GamesTetrisDuelRankingPlan.content 머리말에 있다. 뷰는 **다시 판정하지 않는다.**
     when (GamesTetrisDuelRankingPlan.content(store)) {

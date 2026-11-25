@@ -4,6 +4,8 @@
 // 데스크톱 시험이 결과를 값으로 잰다. 순위 실패는 이 절 안에서만 말한다(안내줄로 올리지 않는다 — 대국 상태줄을 가린다).
 package com.yehsung.aingcheck.ui.games.chess
 
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -99,6 +101,8 @@ internal fun ChessRankingSection(chess: ChessStore, state: ChessScreenState) {
     val colors = AingTheme.colors
     val since = ChessRankingPlan.sinceCaption(chess)
     Column(Modifier.fillMaxWidth().testTag("chess-ranking")) {
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
+        DuelRankScopeBar(chess.duelGroup, Modifier.padding(bottom = 8.dp)) { chess.loadRanking() }
         when (ChessRankingPlan.content(chess)) {
             ChessRankingPlan.Content.rows -> {
                 BoardSectionHeader(ChessPhoneText.rankTitle, trailing = since)

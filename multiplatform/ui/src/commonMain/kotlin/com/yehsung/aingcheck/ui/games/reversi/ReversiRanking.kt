@@ -5,6 +5,8 @@
 // 실패 갈래는 Android 스토어만 아는 깃발(`rankingLoadFailed`)이다 — 문구는 체스 표의 같은 두 줄을 빌린다(새 글자 없음). 받은 행은 다음 실패에 지우지 않는다.
 package com.yehsung.aingcheck.ui.games.reversi
 
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +55,8 @@ internal fun ReversiRankingSection(reversi: ReversiStore, state: ReversiScreenSt
     val since = GamesReversiRankingPlan.sinceCaption(reversi)
     Column(Modifier.fillMaxWidth().testTag(ReversiScreenTags.ranking)) {
         BoardSectionHeader(ReversiPhoneText.rankTitle, trailing = since)
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
+        DuelRankScopeBar(reversi.duelGroup, Modifier.padding(bottom = 8.dp)) { reversi.refreshRanking() }
         when (GamesReversiRankingPlan.content(reversi)) {
             GamesReversiRankingPlan.Content.rows -> {
                 GamesReversiRankingPlan.myRank(reversi)?.let { mine ->

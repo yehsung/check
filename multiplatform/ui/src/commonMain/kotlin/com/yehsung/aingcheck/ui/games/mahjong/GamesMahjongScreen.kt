@@ -6,6 +6,7 @@
 // Android 판돈 깃발(G §8-17 #1): 꺼진 빌드는 [방 만들기] · [참가] · [초대] · [시작]을 그리지 않는다(스토어도 막는다). 연습 · 규칙 · 순위는 연다.
 package com.yehsung.aingcheck.ui.games.mahjong
 
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -415,6 +416,8 @@ private fun Ranking(mahjong: MahjongStore) {
     val colors = AingTheme.colors
     LaunchedEffect(mahjong) { mahjong.loadRanking() }
     SectionHeader(GamesMahjongPhoneText.rankingTitle, trailing = SectionTrailing.Label(GamesMahjongText.rankHeader), padded = true)
+    // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
+    DuelRankScopeBar(mahjong.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { mahjong.loadRanking() }
     InsetGroup {
         val me = mahjong.ranking?.me
         if (me != null && me.rank == null && me.gamesUntilRanked > 0) {

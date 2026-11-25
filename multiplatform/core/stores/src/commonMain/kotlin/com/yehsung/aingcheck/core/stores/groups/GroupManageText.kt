@@ -100,6 +100,8 @@ object GroupManageText {
     fun goalHours(hours: Long): String = "${hours}시간"
     const val rowCode = "초대 코드 · 링크"
     const val rowManageMembers = "그룹원 관리"
+    /** 〔WP-14〕 설정 톱니 → 이 그룹의 지난 확성기(남의 줄에 [내리기]) — layout-B '확성기 내리기'. */
+    const val rowMegaphones = "확성기 내리기"
     /** 그룹원 관리 줄 보조 글자 — 그 역할이 할 수 있는 일만(부그룹장은 그룹원 내보내기뿐). */
     fun manageMembersDetail(isOwner: Boolean): String = if (isOwner) "부그룹장 · 내보내기 · 그룹장 넘기기" else "그룹원 내보내기"
     fun capNote(count: Long?, cap: Long?): String = "인원 ${membersLine(count, cap)} · 인원 한도는 운영자만 바꿀 수 있어요"

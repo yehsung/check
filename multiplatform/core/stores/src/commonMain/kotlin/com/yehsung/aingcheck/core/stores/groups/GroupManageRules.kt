@@ -46,6 +46,9 @@ data class GroupPermissions(
     val canTransferOwner: Boolean get() = isOwner
     val canDisband: Boolean get() = isOwner
 
+    /** 〔WP-14〕 이 그룹의 지난 확성기를 내린다(`team_megaphone_hide` — 그룹장 · 부그룹장, 설정 톱니 '확성기 내리기'). */
+    val canHideMegaphones: Boolean get() = isStaff
+
     /** 누군가를 내보낼 수 있다(부그룹장은 그룹원만 — [canKick]). */
     val canKickSomeone: Boolean get() = isStaff
 

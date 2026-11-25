@@ -135,6 +135,11 @@ class MessagesStore(
     /** 작성 시트에 '지난 확성기 ›' 문을 세우는가 — 서버에 함수가 없다고 들었을 때(닫힘)만 숨는다. 모르면 선다(누르면 그때 묻는다). */
     val showsMegaphoneFeedEntry: Boolean get() = megaphoneFeed.isAvailable != false
 
+    init {
+        // 〔판 10 · WP-14〕 확성기 두 스토어에 범위 재료(서버 문 모드 · 내 그룹 · 지금 탭 고른 그룹 · 정지)를 꽂는다 — MessagesMegaphoneScope.kt.
+        wireMegaphoneScope()
+    }
+
     /** 지금 탭 스토어(약참조 자리 — Swift `context.links.now`). 사람들의 근무 여부·센터 판의 재료다. 조립이 채운다. */
     var nowStore: NowStore? = null
 

@@ -131,12 +131,25 @@ class AgeTermsConfirmStore(private val session: SessionStore) {
         if (generation != session.sessionGeneration || session.userID != user) return
         _isSubmitting.value = false
         when {
-            response == null -> _settled.value = Settled(user, null)
+            response == null -> {
+                _settled.value = Settled(user, null)
+                clearChecks()
+            }
             response.isOK -> {
                 _settled.value = Settled(user, version)
+                clearChecks()
                 session.recheckServerGate(ServerGateRecheckReason.signedIn)
             }
             else -> _notice.value = AgeTermsText.failed
         }
+    }
+
+    /**
+     * 마친 뒤 두 체크를 내린다. 같은 실행에서 새 약관 판이 와 화면이 다시 서면(§13-7) **새 판 동의는 사람이 다시 직접 체크해야 한다** —
+     * 앞 판의 체크가 남아 있으면 미리 체크된 동의가 된다(SF-09, 가입 화면 체크도 기본 꺼짐).
+     */
+    private fun clearChecks() {
+        ageConfirmed.value = false
+        termsAgreed.value = false
     }
 }

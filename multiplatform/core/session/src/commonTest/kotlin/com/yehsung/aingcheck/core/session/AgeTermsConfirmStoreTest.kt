@@ -139,6 +139,12 @@ class AgeTermsConfirmStoreTest {
         server.bootstrap = boot("group", ageConfirmed = true, myTerms = "2026-12-01", releaseTerms = "2026-12-15")
         h.store.recheckServerGate(ServerGateRecheckReason.foreground)?.join()
         assertEquals("2026-12-15", store.pendingTermsVersion())
+        // 새 판 동의는 다시 직접 체크해야 한다 — 앞 판의 체크가 남아 있으면 미리 체크된 동의다(SF-09).
+        assertFalse(store.ageConfirmed.value, "앞 판 확인의 만 14세 체크가 남았다")
+        assertFalse(store.termsAgreed.value, "앞 판 확인의 약관 체크가 남았다")
+        assertFalse(store.canSubmit)
+        assertNull(store.submit())
+        assertEquals(1, h.server.requests.count { it.rpcName == "confirm_age" }, "체크 없이 새 판 확인이 나갔다")
     }
 
     /** checkcore §4-1: 함수 없는 서버(PGRST202 → null) → 이 계정에는 띄우지 않는다(사람을 막을 근거가 없다). */

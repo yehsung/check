@@ -97,6 +97,13 @@ targets:
           - group.com.yehsung.aingcheck
         keychain-access-groups:
           - MQ2KQK37WD.com.yehsung.aingcheck.shared
+        # 1.0.20(그룹 개편): 초대 링크 https://aing-check.vercel.app/g/<코드> 를 앱이 받는다(랜딩이 AASA 를 11-28 게시).
+        # App ID 기능은 11-26 ASC API 로 켰다 — 배포 프로파일은 대표 애플 등록 뒤 다시 만든다.
+        com.apple.developer.associated-domains:
+          - applinks:aing-check.vercel.app
+        # 애플로 로그인(기기 안 로그인 · AU-01). 구글 로그인 때문에는 권한이 더 필요 없다.
+        com.apple.developer.applesignin:
+          - Default
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yehsung.aingcheck

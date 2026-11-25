@@ -11,6 +11,7 @@ import Foundation
 ///     aingcheck://gomoku/lobby             aingcheck://gomoku/invite/<match>    aingcheck://gomoku/match[/<match>]
 ///     aingcheck://me                       aingcheck://me/shop    aingcheck://me/settings
 ///     aingcheck://feedback[/<report>]
+///     aingcheck://g/<초대 코드>              https://aing-check.vercel.app/g/<초대 코드>(유니버설 링크 — 1.0.20)
 ///
 /// 모르는 모양은 nil 이다(조용히 "지금" 탭으로 접지 않는다 — 푸시 페이로드가 틀렸다는 사실을 호출부가 알아야 한다).
 public enum AingRoute: Hashable, Sendable {
@@ -29,6 +30,9 @@ public enum AingRoute: Hashable, Sendable {
     /// nil = 제보 목록.
     case feedback(reportID: String?)
     case settings
+    /// 그룹 초대 링크(1.0.20 · DV-14). 랜딩 `https://aing-check.vercel.app/g/<코드>` 가 유니버설 링크로 앱에 들어오면 이 값이다.
+    /// 로그아웃 상태에서도 보관했다가 로그인 뒤 연다(`MobileAppModel.handleOpenURL`) — 남의 화면을 여는 링크가 아니라서.
+    case groupInvite(code: String)
 
     public enum RankingsBoard: String, CaseIterable, Sendable {
         case league, tokens, minigame
@@ -50,11 +54,13 @@ public enum AingRoute: Hashable, Sendable {
     }
 
     public static let scheme = "aingcheck"
+    /// 초대 링크를 내보내는 랜딩 도메인(연결 도메인 `applinks:aing-check.vercel.app` 과 같은 값). 이 호스트의 `/g/<코드>` 만 받는다.
+    public static let inviteHost = "aing-check.vercel.app"
 
     /// 이 화면이 속한 탭.
     public var tab: AingTab {
         switch self {
-        case .now: return .now
+        case .now, .groupInvite: return .now
         case .messages, .message: return .messages
         case .rankings: return .rankings
         case .games, .miniGame, .gomokuLobby, .gomokuInvite, .gomokuMatch: return .games
@@ -65,6 +71,10 @@ public enum AingRoute: Hashable, Sendable {
     // MARK: URL ↔ 값
 
     public init?(url: URL) {
+        if let invite = Self.inviteRoute(url) {
+            self = invite
+            return
+        }
         guard url.scheme?.lowercased() == Self.scheme else { return nil }
         // aingcheck://message/<peer> 에서 host 가 "message", path 가 "/<peer>" 다.
         var segments: [String] = []
@@ -72,6 +82,16 @@ public enum AingRoute: Hashable, Sendable {
         segments.append(contentsOf: url.path(percentEncoded: false).split(separator: "/").map(String.init))
         guard let route = Self.parse(segments) else { return nil }
         self = route
+    }
+
+    /// `https://aing-check.vercel.app/g/<코드>`(끝 `/`·쿼리는 무시) → `.groupInvite`. 다른 호스트·경로·http 는 nil.
+    private static func inviteRoute(_ url: URL) -> AingRoute? {
+        guard url.scheme?.lowercased() == "https",
+              url.host(percentEncoded: false)?.lowercased() == inviteHost
+        else { return nil }
+        let parts = url.path(percentEncoded: false).split(separator: "/").map(String.init)
+        guard parts.count == 2, parts[0].lowercased() == "g", let code = safeID(parts[1]) else { return nil }
+        return .groupInvite(code: code)
     }
 
     /// 데모 실행 인자(`-AingCheckDemoRoute messages/<peer>`)와 URL 이 같은 해석을 지난다.
@@ -122,6 +142,7 @@ public enum AingRoute: Hashable, Sendable {
             case "feedback": return .feedback(reportID: nil)
             default: return nil
             }
+        case ("g", 1): return safeID(rest[0]).map { .groupInvite(code: $0) }
         case ("feedback", 0): return .feedback(reportID: nil)
         case ("feedback", 1):
             return safeID(rest[0]).map { .feedback(reportID: $0) }
@@ -149,6 +170,7 @@ public enum AingRoute: Hashable, Sendable {
         case .shop: segments = ["me", "shop"]
         case .feedback(let id): segments = ["feedback"] + (id.map { [$0] } ?? [])
         case .settings: segments = ["me", "settings"]
+        case .groupInvite(let code): segments = ["g", code]
         }
         components.host = segments[0]
         components.path = segments.count > 1 ? "/" + segments.dropFirst().joined(separator: "/") : ""

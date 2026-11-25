@@ -314,6 +314,36 @@ import Testing
         #expect(model.router.consumePendingRoute(for: .games) == nil)
     }
 
+    @Test("그룹 초대 링크(https …/g/<코드>)만은 로그아웃 상태에서도 보관했다가 로그인 뒤 지금 탭으로 연다(1.0.20 · DV-14) — 다른 링크는 그대로 버린다")
+    func groupInviteLinkSurvivesSignedOut() async {
+        let fresh = BaseStub.jwt(exp: MobileClock.demoInstant.addingTimeInterval(3600))
+        let h = makeHarness(label: "invite-link-out", access: nil, responder: Self.server { request in
+            if request.path == "/auth/v1/token" { return BaseStub.authResponse(access: fresh, refresh: "r", userID: "user-1") }
+            return nil
+        })
+        defer { h.tearDown() }
+        let slowRelease = BaseHold.rpc("client_release", host: h.host)
+        let model = h.makeModel()
+        model.start()
+        model.sceneDidBecomeActive()
+        #expect(await slowRelease.waitHeld())
+        #expect(model.session.phase == .launching)
+        // 콜드 스타트: 링크를 눌러 처음 앱을 연 사람 — 복원이 로그아웃으로 끝나도 초대는 남는다.
+        #expect(model.handleOpenURL(URL(string: "https://aing-check.vercel.app/g/K7Q2M9XA")!))
+        #expect(await slowRelease.releaseAndWaitDelivered())
+        #expect(await baseWaitUntil { model.session.phase == .signedOut })
+        #expect(model.router.selectedTab == .now)
+        #expect(!model.handleOpenURL(URL(string: "aingcheck://message/p1")!), "로그아웃 상태에서 남의 대화 링크를 받았다")
+        // 로그인 화면에서 다른 초대 링크를 또 누르면 새 것이 이긴다.
+        #expect(model.handleOpenURL(URL(string: "https://aing-check.vercel.app/g/AB12CD34")!), "로그아웃 상태의 초대 링크를 버렸다")
+
+        await model.session.signIn(email: "a@b.c", password: "pw")
+        #expect(model.session.phase == .signedIn)
+        #expect(model.router.selectedTab == .now)
+        #expect(model.router.consumePendingRoute(for: .now) == .groupInvite(code: "AB12CD34"))
+        #expect(model.router.consumePendingRoute(for: .messages) == nil, "버렸어야 할 대화 링크가 열렸다")
+    }
+
     // MARK: - V3 늦게 끝난 옛 실시간 갱신
 
     @Test("실시간 강제 갱신이 떠 있는 동안 로그아웃→재로그인해도, 늦게 끝난 옛 갱신이 새 세션의 소켓을 내리지 않는다")

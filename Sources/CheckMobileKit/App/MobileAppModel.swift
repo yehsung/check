@@ -344,7 +344,10 @@ public final class MobileAppModel {
             await self.session.launch()
             if !self.session.isSignedIn {
                 // 로그아웃·업데이트 필요로 끝났다 — 복원 중에 붙잡은 링크는 버린다(나중에 로그인해도 열지 않는다).
-                self.pendingLaunchRoute = nil
+                // 단, 그룹 초대 링크는 남긴다 — 링크를 받고 처음 앱을 연 사람이 가입·로그인한 뒤 그 그룹으로 이어 가야 한다(1.0.20 · DV-14).
+                if !Self.keepsWhileSignedOut(self.pendingLaunchRoute) {
+                    self.pendingLaunchRoute = nil
+                }
             }
             self.openDemoRouteIfNeeded()
         }
@@ -381,6 +384,7 @@ public final class MobileAppModel {
     /// `onOpenURL`(위젯 · 외부 링크).
     /// - 실행 복원 중(`.launching`)이면 붙잡아 두었다가 로그인 상태가 되면 연다(true). 모르는 URL 은 false.
     /// - 로그아웃·업데이트 필요 상태면 무시한다(false) — 로그인 화면 뒤에 남의 대화가 열리지 않게.
+    ///   **그룹 초대 링크만은** 보관했다가 로그인 뒤 연다(true) — 남의 화면을 여는 링크가 아니고, 가입하러 온 사람의 첫 링크다.
     @discardableResult
     public func handleOpenURL(_ url: URL) -> Bool {
         if session.phase == .launching {
@@ -388,8 +392,18 @@ public final class MobileAppModel {
             pendingLaunchRoute = route
             return true
         }
-        guard session.isSignedIn else { return false }
+        guard session.isSignedIn else {
+            guard let route = AingRoute(url: url), Self.keepsWhileSignedOut(route) else { return false }
+            pendingLaunchRoute = route
+            return true
+        }
         return router.open(url: url)
+    }
+
+    /// 로그아웃 상태에서도 버리지 않는 라우트 — 그룹 초대 링크 하나(짝: `start()` 의 복원 실패 갈래 · `handleOpenURL` 의 로그아웃 갈래).
+    static func keepsWhileSignedOut(_ route: AingRoute?) -> Bool {
+        if case .groupInvite = route { return true }
+        return false
     }
 
     // MARK: - 푸시 어댑터 전달(ios/App/AppDelegate.swift 가 부른다)

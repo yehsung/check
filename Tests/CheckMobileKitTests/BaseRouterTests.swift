@@ -13,6 +13,7 @@ import Testing
         .games, .miniGame(.timing), .miniGame(.flappy),
         .gomokuLobby, .gomokuInvite(matchID: "m-1"), .gomokuMatch(matchID: "m-2"), .gomokuMatch(matchID: nil),
         .me, .shop, .feedback(reportID: "42"), .feedback(reportID: nil), .settings,
+        .groupInvite(code: "K7Q2M9XA"),
     ]
 
     @Test("모든 라우트가 정규 URL 로 갔다가 같은 값으로 돌아온다")
@@ -21,6 +22,24 @@ import Testing
             #expect(route.url.scheme == "aingcheck")
             #expect(AingRoute(url: route.url) == route, "왕복 실패: \(route) → \(route.url)")
         }
+    }
+
+    @Test("그룹 초대 유니버설 링크: https://aing-check.vercel.app/g/<코드> 만 받고 다른 호스트·경로·http 는 거절한다(1.0.20)")
+    func groupInviteUniversalLink() {
+        #expect(AingRoute(url: URL(string: "https://aing-check.vercel.app/g/K7Q2M9XA")!) == .groupInvite(code: "K7Q2M9XA"))
+        #expect(AingRoute(url: URL(string: "https://AING-CHECK.vercel.app/g/K7Q2M9XA/")!) == .groupInvite(code: "K7Q2M9XA"))
+        #expect(AingRoute(url: URL(string: "https://aing-check.vercel.app/g/K7Q2M9XA?utm=kakao")!) == .groupInvite(code: "K7Q2M9XA"))
+        #expect(AingRoute(url: URL(string: "aingcheck://g/K7Q2M9XA")!) == .groupInvite(code: "K7Q2M9XA"))
+        #expect(AingRoute(path: "g/K7Q2M9XA") == .groupInvite(code: "K7Q2M9XA"))
+        #expect(AingRoute.groupInvite(code: "K7Q2M9XA").tab == .now)
+        // 거절: http · 다른 호스트 · 다른 경로 · 칸 수 · 안전하지 않은 코드
+        #expect(AingRoute(url: URL(string: "http://aing-check.vercel.app/g/K7Q2M9XA")!) == nil)
+        #expect(AingRoute(url: URL(string: "https://evil.example/g/K7Q2M9XA")!) == nil)
+        #expect(AingRoute(url: URL(string: "https://aing-check.vercel.app.evil.example/g/K7Q2M9XA")!) == nil)
+        #expect(AingRoute(url: URL(string: "https://aing-check.vercel.app/privacy")!) == nil)
+        #expect(AingRoute(url: URL(string: "https://aing-check.vercel.app/g")!) == nil)
+        #expect(AingRoute(url: URL(string: "https://aing-check.vercel.app/g/K7Q2/extra")!) == nil)
+        #expect(AingRoute(url: URL(string: "https://aing-check.vercel.app/g/..%2Fx")!) == nil)
     }
 
     @Test("SPEC-ios 의 딥링크 다섯 개를 글자 그대로 읽는다")

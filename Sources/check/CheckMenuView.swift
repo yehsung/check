@@ -665,7 +665,15 @@ struct CheckMenuView: View {
         // v0.3.46: 카드가 제공자 수만큼 자라므로 **그 수를 세서** 예산에 넣는다(한 줄 고정이 아니다).
         let aiLimitRow = showsAILimitRow ? Self.aiLimitCardHeight(providers: aiLimitProviderCount) : 0
         let goalEditor = (store.isEditingWeeklyGoal || previewGoalEditing) ? Self.goalEditorHeight : 0
-        return topBannerHeight + tokenRow + aiLimitRow + goalEditor
+        // 그룹 고르기 줄(그룹 개편 M4 — 현황 패널 위, 홈에서만). 그릴 때만 센다(짝 게이트 — `showsGroupSwitcherRow`).
+        let groupBar = showsGroupSwitcherRow ? GroupScreenBudget.switcherChromeHeight : 0
+        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupBar
+    }
+
+    /// 그룹 고르기 줄을 홈에 세우는가 — 그룹 화면 문이 열렸고 고른 그룹이 있으며 하위 패널이 닫혀 있을 때(그 자리는 패널이 쓴다).
+    /// 켜는 날 전(legacy)에는 언제나 거짓이라 지금 화면 · 예산이 그대로다.
+    private var showsGroupSwitcherRow: Bool {
+        !isSubPanelOpen && store.showsGroupSwitcher
     }
 
     // 배너 표시용 버전 문자열("v" 접두 정규화). 실 감지가 없으면(미리보기) 폴백 버전으로 렌더한다.
@@ -1185,7 +1193,24 @@ struct CheckMenuView: View {
                             // 얻을 길이 안 보이는 황금 · 무지개 아잉이(그 캐릭터를 안 내는 뽑기 · 뽑기 없는 서버)는 카드째 뺀다 — 폰 고르기와 같은 규칙(v0.3.54 · v0.3.59).
                             isListed: { store.isCharacterListed($0) }
                         )
+                    } else if store.isGroupPanelVisible {
+                        // 그룹 화면(그룹 개편 M4). 여는 문(`openGroupPanel`)이 그룹 화면 문(groups_ui)을 보므로 켜는 날 전엔 서지 않는다.
+                        GroupPanel(
+                            store: store,
+                            extraChromeHeight: listExtraChromeHeight,
+                            clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                            onBack: { store.closeGroupPanel() }
+                        )
+                        .environment(\.groupPlainFieldPreview, previewPlainTextEditors)
+                    } else if store.showsPersonalHome {
+                        // 그룹 없는 개인(GR-02 · DV-04): 팀 카드 자리에 개인 카드 — '그룹에 들면 함께 보여요' + 찾기/코드/만들기 입구.
+                        // 근무 단추는 위 헤더 카드에 그대로 있다(막지 않는다).
+                        PersonalHomeCard(store: store)
                     } else {
+                        // 그룹 고르기 칩(PR-03 — 처음 든 그룹 먼저). 켜는 날 전엔 서지 않는다(`showsGroupSwitcherRow`).
+                        if showsGroupSwitcherRow {
+                            GroupSwitcherBar(store: store)
+                        }
                         // store 를 통째로 내려보내 초단위(displayNow) 의존을 잎 뷰로 격리한다 — TeamPanel 본체는
                         // displayNow 를 읽지 않으므로 매초 재정렬/재계산이 사라진다.
                         TeamPanel(
@@ -2065,11 +2090,38 @@ private struct HeaderGoalSection: View {
     }
 
     var body: some View {
+        if store.showsPersonalHome {
+            personalCaption
+        } else {
+            goalBody
+        }
+    }
+
+    /// 개인(그룹 없음 — 그룹 개편 PR-04): 목표 고리가 없다. 진행 바 · '/ N시간' · 퍼센트 · 연필 없이 '이번 주' 누적과 연속 칩만.
+    /// 높이는 목표 줄과 같게 둔다(바 5 + 간격 4 + 캡션 18) — 개인 ↔ 그룹을 오갈 때 헤더가 튀지 않게.
+    private var personalCaption: some View {
+        let worked = store.myLiveWeeklySeconds
+        return HStack(spacing: 4) {
+            Text("이번 주 \(MenuBarStatusFormatter.hoursMinutes(worked))")
+                .font(.caption2)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .lineLimit(1)
+                .layoutPriority(1)
+            HeaderStreakChip(store: store)
+            Spacer(minLength: 4)
+        }
+        .frame(height: 27, alignment: .bottom)
+    }
+
+    /// 연필을 보이는가. 켜는 날 전(legacy)은 지금처럼 늘(팀원 누구나), group 모드는 그룹장 · 부그룹장만(PR-04 — 스토어 판정 한 곳).
+    private var canEditGoal: Bool { store.canEditSelectedGroupGoal }
+
+    private var goalBody: some View {
         let worked = store.myLiveWeeklySeconds
         let goalSeconds = store.teamGoalSeconds
         let goal = TeamWeeklyGoal(workedSeconds: worked, goalSeconds: goalSeconds)
         // 편집 행은 캡션 아래로만 자란다(상단 앵커 원칙 — 위 콘텐츠를 밀지 않는다).
-        VStack(spacing: 8) {
+        return VStack(spacing: 8) {
             VStack(spacing: 4) {
                 // 슬림 진행 바(카드 폭 전체). 달성 시 working, 미달 시 accent 로 채운다(트랙은 기존 게이지 관례).
                 GeometryReader { proxy in
@@ -2113,12 +2165,16 @@ private struct HeaderGoalSection: View {
                     // 주간 목표는 팀원 누구나 바꿀 수 있다 — 캡션 % 옆 작은 연필로 편집 행을 연다.
                     // 표준 IconButton(27pt)은 caption2 행 높이를 홀로 키워 캡션 줄 간격이 어색해지므로,
                     // 캡션 높이에 맞춘 소형(18pt) 버튼을 쓴다.
-                    HeaderCaptionIconButton(icon: "pencil", help: "주간 목표 수정", isActive: isEditingGoal) {
-                        toggleEditing()
+                    if canEditGoal {
+                        HeaderCaptionIconButton(icon: "pencil", help: "주간 목표 수정", isActive: isEditingGoal) {
+                            toggleEditing()
+                        }
                     }
                 }
+                // 연필이 없는 줄(그룹원 — PR-04)도 연필 줄과 같은 높이(18pt)를 지킨다 — 그룹을 바꿀 때 헤더가 튀지 않게.
+                .frame(minHeight: canEditGoal ? nil : 18)
             }
-            if isEditingGoal {
+            if isEditingGoal, canEditGoal {
                 goalEditor
             }
         }
@@ -2413,8 +2469,14 @@ private struct TeamPanel: View {
     }
 
     // 참여코드를 보유(소속 팀원이면 로드됨)했을 때 키 버튼/인라인 행을 노출한다 — owner 뿐 아니라 팀원 누구나.
+    // 그룹 모드에서는 이 칸이 고른 그룹의 초대 코드 거울이다(꺼낼 수 있는 사람에게만 값이 온다 — 계약 §3-2).
     private var canRevealCode: Bool {
         store.myTeamInviteCode != nil
+    }
+
+    /// 코드 이름 — 지금은 "참여코드", 그룹 화면 문이 열리면 "초대 코드"(DV-09).
+    private var codeLabel: String {
+        store.showsGroupScreens ? GroupScreenCopy.inviteCodeLabel : "참여코드"
     }
 
     var body: some View {
@@ -2436,7 +2498,7 @@ private struct TeamPanel: View {
                 if canRevealCode {
                     IconButton(
                         icon: showsInviteCode ? "key.fill" : "key",
-                        help: showsInviteCode ? "참여코드 숨기기" : "참여코드 보기",
+                        help: showsInviteCode ? "\(codeLabel) 숨기기" : "\(codeLabel) 보기",
                         tint: showsInviteCode ? CheckTheme.accent : CheckTheme.secondaryText
                     ) {
                         showsInviteCode.toggle()
@@ -2453,7 +2515,7 @@ private struct TeamPanel: View {
             .frame(minHeight: 27)
             // 참여코드 인라인 행은 헤더 아래에만 나타나 상단 앵커 원칙(아래로만 성장)을 지킨다.
             if canRevealCode, showsInviteCode, let inviteCode = store.myTeamInviteCode {
-                InviteCodeInlineRow(code: inviteCode)
+                InviteCodeInlineRow(code: inviteCode, label: codeLabel)
             }
             // 내 진행률은 헤더(내 박스)로 옮겼고, 팀원 각자의 진행률 바는 각 팀원 행 밑에 붙는다 — 단독 게이지 없음.
             PanelDivider()
@@ -2514,7 +2576,8 @@ private struct TeamPanel: View {
         let myUserID = store.session?.userID
         VStack(spacing: Self.rowSpacing) {
             if sortedMembers.isEmpty {
-                TeamMemberRow(name: "팀원", presence: .offWork, primaryDetail: store.syncMessage)
+                TeamMemberRow(name: store.showsGroupScreens ? GroupScreenCopy.personalMemberPlaceholder : "팀원",
+                              presence: .offWork, primaryDetail: store.syncMessage)
                     .frame(height: CheckTheme.memberRowHeight)
             } else {
                 ForEach(sortedMembers) { member in
@@ -2563,8 +2626,9 @@ private struct TeamWorkingCountChip: View {
 
     var body: some View {
         let now = store.displayNow
-        // 라이브 근무(activeWorking)만 집계한다. 연결 끊김은 제외.
-        CountChip(count: store.teamMembers.filter { $0.presence(now: now) == .activeWorking }.count)
+        // 라이브 근무(activeWorking)만 집계한다. 연결 끊김은 제외. 그룹 모드는 보이기를 끈 사람 · 오래된 신호를 덧씌운 판정이다
+        // (`displayPresence` — 켜는 날 전에는 `presence(now:)` 그대로).
+        CountChip(count: store.teamMembers.filter { store.displayPresence(of: $0, now: now) == .activeWorking }.count)
     }
 }
 
@@ -2597,10 +2661,32 @@ private struct TeamMemberLiveRow: View {
 
     var body: some View {
         let now = store.displayNow
-        let presence = member.presence(now: now)
+        if store.groupRowOverlay(for: member.id)?.hidden == true {
+            // 이 그룹에 근무를 안 보이는 사람(PR-02 · 차단 사이 · 정지 — 계약 §13-6 K): 이름만 남기고 근무 칸은 지어내지 않는다.
+            TeamMemberRow(
+                name: member.name,
+                userID: member.id,
+                avatarURL: member.avatarURL,
+                presence: .offWork,
+                primaryDetail: GroupScreenCopy.hiddenWork,
+                isMe: isMe,
+                onPickAvatar: isMe ? onPickAvatar : nil,
+                presenceLabelOverride: GroupScreenCopy.hiddenChip
+            )
+        } else {
+            liveRow(now: now)
+        }
+    }
+
+    @ViewBuilder
+    private func liveRow(now: Date) -> some View {
+        // 그룹 모드는 보드 원본의 '오래된 신호'를 덧씌운다(`displayPresence` — 켜는 날 전에는 `presence(now:)` 그대로).
+        let presence = store.displayPresence(of: member, now: now)
+        let weekly = store.displayWeeklySeconds(of: member, now: now)
+        let groupStale = store.groupRowOverlay(for: member.id)?.stale == true
         // 이 팀원의 1인당 목표 진행 비율(0~1 클램프). 라이브 주간 누적/목표 — displayNow 파생이라 이 잎 뷰가 읽는다.
         let goalFraction = TeamWeeklyGoal(
-            workedSeconds: member.liveWeeklyDurationSeconds(now: now),
+            workedSeconds: weekly,
             goalSeconds: teamGoalSeconds
         ).progress
         TeamMemberRow(
@@ -2608,9 +2694,12 @@ private struct TeamMemberLiveRow: View {
             userID: member.id,
             avatarURL: member.avatarURL,
             presence: presence,
-            primaryDetail: Self.primaryDetail(member, presence: presence, now: now),
-            secondaryDetail: Self.secondaryDetail(member, presence: presence, now: now),
-            meetsWeeklyGoal: member.hasMetWeeklyGoal(goalSeconds: teamGoalSeconds, now: now),
+            primaryDetail: Self.primaryDetail(member, presence: presence, now: now, weeklySeconds: weekly),
+            // 그룹 보드의 오래된 신호는 시각을 안 준다(SF-03) — '마지막 확인 N분 전' 대신 시각 없는 한 줄.
+            secondaryDetail: groupStale ? GroupScreenCopy.staleSignal : Self.secondaryDetail(member, presence: presence, now: now),
+            meetsWeeklyGoal: groupStale
+                ? (teamGoalSeconds > 0 && weekly >= teamGoalSeconds)
+                : member.hasMetWeeklyGoal(goalSeconds: teamGoalSeconds, now: now),
             goalFraction: goalFraction,
             isMe: isMe,
             onPickAvatar: isMe ? onPickAvatar : nil
@@ -2636,8 +2725,11 @@ private struct TeamMemberLiveRow: View {
         member.liveWeeklyDurationSeconds(now: now)
     }
 
-    private static func primaryDetail(_ member: TeamMemberStatus, presence: MemberPresence, now: Date) -> String {
-        let weekly = "주 \(MenuBarStatusFormatter.hoursMinutes(displayWeeklySeconds(member, presence: presence, now: now)))"
+    /// `weeklySeconds`: 호출부가 이미 구한 주간 누적(그룹 보드의 오래된 신호는 보드 시각에 멈춘 값 — `store.displayWeeklySeconds`).
+    /// 켜는 날 전에는 `displayWeeklySeconds` 와 같은 값이다.
+    private static func primaryDetail(_ member: TeamMemberStatus, presence: MemberPresence, now: Date,
+                                      weeklySeconds: Int? = nil) -> String {
+        let weekly = "주 \(MenuBarStatusFormatter.hoursMinutes(weeklySeconds ?? displayWeeklySeconds(member, presence: presence, now: now)))"
         switch presence {
         case .offWork:
             return weekly

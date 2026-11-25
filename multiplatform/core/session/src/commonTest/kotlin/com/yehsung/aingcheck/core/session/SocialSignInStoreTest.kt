@@ -19,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -126,9 +127,12 @@ class SocialSignInStoreTest {
     fun callbacksWithoutAPendingAttemptAreDropped() = runTest {
         val r = signedOut()
         assertTrue(r.social.handleCallback("aingcheck://auth/callback?code=forged"), "복귀 주소는 소비한다(다른 라우트로 넘기지 않는다)")
+        advanceUntilIdle()
+        assertEquals(0, tokenRequests(r.h).size, "기다리는 로그인이 없으면 교환하지 않는다")
         r.social.start(SocialProvider.GOOGLE)
         r.social.browserDidReturn()
-        assertEquals(SocialSignInStore.Phase.idle, r.social.phase, "브라우저를 닫으면 단추 화면 그대로")
+        advanceTimeBy(SocialSignInStore.RETURN_GRACE_MILLIS + 1)
+        assertEquals(SocialSignInStore.Phase.idle, r.social.phase, "브라우저를 닫으면(틈이 지나면) 단추 화면 그대로")
         assertNull(r.social.notice)
         assertTrue(r.social.handleCallback("aingcheck://auth/callback?code=late"))
         advanceUntilIdle()
@@ -140,7 +144,60 @@ class SocialSignInStoreTest {
         r.h.assertClean()
     }
 
-    // 오류 복귀 한 줄: 사용자 취소 · 서버 한국어 문구 · 그 밖(영어 원문은 안 보인다).
+    // 〔WP-16 검토〕 앞으로 오기가 복귀 Intent 보다 먼저 닿아도(느린 리디렉트 · 사용자가 앱을 먼저 엶) 틈 안에 온 진짜 코드는 받는다.
+    // 틈 안에 앱이 다시 뒤로 가면(브라우저로 돌아감) 버리기를 거둬 그 뒤의 복귀도 받는다. 없으면: 로그인을 마쳤는데 아무 일도 안 일어난다.
+    @Test
+    fun foregroundBeforeTheCallbackKeepsTheAttemptForAShortGrace() = runTest {
+        val r = signedOut()
+        r.social.start(SocialProvider.GOOGLE)
+        r.social.browserDidReturn()
+        advanceTimeBy(SocialSignInStore.RETURN_GRACE_MILLIS - 100)
+        assertEquals(SocialSignInStore.Phase.awaitingBrowser, r.social.phase, "틈 안에는 기다린다")
+        assertFalse(r.social.isBusy, "틈 동안에도 단추는 켜져 있다")
+        assertTrue(r.social.handleCallback("aingcheck://auth/callback?code=slow"))
+        advanceUntilIdle()
+        assertEquals("slow", Regex("\"auth_code\":\"([^\"]+)\"").find(tokenRequests(r.h).single().bodyText)?.groupValues?.get(1))
+        assertEquals(SessionPhase.SignedIn, r.h.store.phase)
+        r.h.assertClean()
+    }
+
+    @Test
+    fun leavingAgainCancelsTheDropAndLaterCallbacksStillCount() = runTest {
+        val r = signedOut()
+        r.social.start(SocialProvider.APPLE)
+        // 앱을 잠깐 열었다가(앞으로) 브라우저로 돌아가 로그인을 마저 한다.
+        r.social.browserDidReturn()
+        advanceTimeBy(500)
+        r.social.appDidLeaveForeground()
+        advanceTimeBy(SocialSignInStore.RETURN_GRACE_MILLIS * 10)
+        assertEquals(SocialSignInStore.Phase.awaitingBrowser, r.social.phase, "뒤로 갔으면 버리지 않는다")
+        assertTrue(r.social.handleCallback("aingcheck://auth/callback?code=after-return"))
+        advanceUntilIdle()
+        assertEquals(1, tokenRequests(r.h).size)
+        assertEquals(SessionPhase.SignedIn, r.h.store.phase)
+        // 이미 끝난 로그인 뒤의 앞으로 오기는 아무것도 하지 않는다.
+        r.social.browserDidReturn()
+        advanceUntilIdle()
+        assertEquals(SocialSignInStore.Phase.idle, r.social.phase)
+        r.h.assertClean()
+    }
+
+    // 다시 누르면 앞 로그인의 '버리기'가 새 로그인을 버리지 않는다(새 로그인은 새 기다림).
+    @Test
+    fun aNewStartIsNotDroppedByThePreviousReturnTimer() = runTest {
+        val r = signedOut()
+        r.social.start(SocialProvider.GOOGLE)
+        r.social.browserDidReturn()
+        advanceTimeBy(1_000)
+        r.social.start(SocialProvider.APPLE)
+        advanceTimeBy(SocialSignInStore.RETURN_GRACE_MILLIS * 2)
+        assertEquals(SocialSignInStore.Phase.awaitingBrowser, r.social.phase)
+        assertEquals(SocialProvider.APPLE, r.social.providerFlow.value)
+        r.h.assertClean()
+    }
+
+    // 오류 복귀 한 줄: 사용자 취소 · 그 밖은 공급자 문구. 복귀 주소의 글자(영어 원문 · 한국어 문장)는 화면에 싣지 않는다.
+    // 없으면: 아무 앱 · 웹 페이지가 쏜 aingcheck://auth/callback?error=…&error_description=<지어낸 한국어> 가 이 앱의 안내 줄로 보인다.
     @Test
     fun errorCallbackShowsOneLine() = runTest {
         val r = signedOut()
@@ -150,8 +207,12 @@ class SocialSignInStoreTest {
         assertEquals(SocialSignInStore.Phase.idle, r.social.phase)
         r.social.start(SocialProvider.APPLE)
         assertNull(r.social.notice, "새로 누르면 앞 줄을 지운다")
-        r.social.handleCallback("aingcheck://auth/callback#error=server_error&error_description=%EA%B0%80%EC%9E%85%EC%9D%84+%EB%A7%89%EC%95%98%EC%96%B4%EC%9A%94")
-        assertEquals("가입을 막았어요", r.social.notice)
+        // "보안 확인: 비밀번호를 문자로 보내 주세요"(지어낸 문장) — 싣지 않는다.
+        r.social.handleCallback(
+            "aingcheck://auth/callback#error=server_error&error_description=%EB%B3%B4%EC%95%88+%ED%99%95%EC%9D%B8%3A+%EB%B9%84%EB%B0%80%EB%B2%88%ED%98%B8%EB%A5%BC+" +
+                "%EB%AC%B8%EC%9E%90%EB%A1%9C+%EB%B3%B4%EB%82%B4+%EC%A3%BC%EC%84%B8%EC%9A%94",
+        )
+        assertEquals(SocialText.failed(SocialProvider.APPLE), r.social.notice)
         r.social.start(SocialProvider.APPLE)
         r.social.handleCallback("aingcheck://auth/callback?error=server_error&error_description=Unverified+email")
         assertEquals(SocialText.failed(SocialProvider.APPLE), r.social.notice)

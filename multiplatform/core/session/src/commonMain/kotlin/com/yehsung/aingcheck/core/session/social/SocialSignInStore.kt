@@ -25,6 +25,7 @@ import com.yehsung.aingcheck.core.session.rethrowIfOwnCancellation
 import com.yehsung.aingcheck.core.wire.SupabaseSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,14 +62,13 @@ object SocialText {
     fun cancelled(provider: SocialProvider): String = "${providerName(provider)} 로그인을 취소했어요"
 
     /**
-     * 실패 복귀 한 줄. 사용자 취소(`access_denied`)는 취소 문구, 서버가 한국어 문구를 실었으면(가입 전 훅 거절 등) 그 문구, 그 밖은 공급자 문구.
-     * 영어 원문은 보이지 않는다.
+     * 실패 복귀 한 줄. 사용자 취소(`access_denied`)는 취소 문구, 그 밖은 공급자 문구 — **복귀 주소의 글자(`error_description`)는 화면에 싣지 않는다.**
+     * 〔WP-16 검토〕 `aingcheck://auth/callback?error=…&error_description=…` 은 아무 앱 · 아무 웹 페이지(BROWSABLE)나 쏠 수 있어, 로그인을 기다리는 동안
+     * 남이 지은 한국어 문장('비밀번호를 …로 보내 주세요')이 이 앱의 안내 줄로 보이게 된다. 소셜 가입에 한국어 문구를 싣는 서버 거절은 계약에 없다
+     * (§13-5 가입 전 훅은 이메일 가입만 거절).
      */
-    fun callbackFailure(provider: SocialProvider, error: String?, description: String?): String = when {
-        error == "access_denied" -> cancelled(provider)
-        description != null && description.any { it in '가'..'힣' } -> description
-        else -> failed(provider)
-    }
+    fun callbackFailure(provider: SocialProvider, error: String?): String =
+        if (error == "access_denied") cancelled(provider) else failed(provider)
 }
 
 class SocialSignInStore(
@@ -99,6 +99,9 @@ class SocialSignInStore(
 
     private var attempt: Attempt? = null
     private var serial = 0
+
+    /** 앞으로 온 뒤 걸어 둔 '기다림 버리기'(틈 — [browserDidReturn]). 새 로그인 · 끝 · 앱이 다시 뒤로 가면 거둔다. */
+    private var returnWatch: Job? = null
     private val _phase = MutableStateFlow(Phase.idle)
     private val _notice = MutableStateFlow<String?>(null)
     private val _provider = MutableStateFlow<SocialProvider?>(null)
@@ -192,7 +195,7 @@ class SocialSignInStore(
         }
         when (callback) {
             is SocialAuthCallback.Failure -> {
-                val line = SocialText.callbackFailure(current.provider, callback.error, callback.description)
+                val line = SocialText.callbackFailure(current.provider, callback.error)
                 finish(current, SocialReauthOutcome.Failed(line))
                 if (current.purpose is Purpose.SignIn) _notice.value = line
             }
@@ -243,11 +246,26 @@ class SocialSignInStore(
         }
     }
 
-    /** 복귀 없이 앱이 앞으로 왔다(브라우저를 닫음 · 뒤로가기). 기다리던 로그인을 버린다 — 교환 중이면 그대로 둔다. */
+    /**
+     * 복귀 없이 앱이 앞으로 왔다(브라우저를 닫음 · 뒤로가기). 기다리던 로그인을 [RETURN_GRACE_MILLIS] 뒤에 버린다 — 교환 중이면 그대로 둔다.
+     * 〔WP-16 검토〕 바로 버리지 않는다: 앞으로 오기가 복귀 Intent 보다 먼저 닿는 기기 · 브라우저(느린 리디렉트가 막 넘어오는 중에 사용자가 앱을
+     * 먼저 연 경우)에서 진짜 코드가 버려져 '아무 일도 안 일어난' 로그인이 된다. 그 틈 안에 온 복귀는 받는다. 틈 안에 앱이 다시 뒤로 가면
+     * ([appDidLeaveForeground] — 브라우저로 돌아감) 버리기를 거둔다. 단추는 기다리는 동안에도 켜져 있어(다시 누르면 새 로그인) 틈이 화면을 막지 않는다.
+     */
     fun browserDidReturn() {
         val current = attempt ?: return
         if (_phase.value != Phase.awaitingBrowser) return
-        finish(current, SocialReauthOutcome.Cancelled)
+        returnWatch?.cancel()
+        returnWatch = session.scope.launch {
+            delay(RETURN_GRACE_MILLIS)
+            if (attempt === current && _phase.value == Phase.awaitingBrowser) finish(current, SocialReauthOutcome.Cancelled)
+        }
+    }
+
+    /** 앱이 다시 뒤로 갔다(브라우저로 돌아감 · 다른 앱) — 앞으로 온 뒤 걸어 둔 '버리기'를 거둔다. 기다리는 로그인은 그대로(복귀를 계속 받는다). */
+    fun appDidLeaveForeground() {
+        returnWatch?.cancel()
+        returnWatch = null
     }
 
     /** 화면을 떠남 · 로그아웃 — 기다림과 한 줄을 버린다(교환 중이면 늦은 교환이 세션을 들이지 않게 된다). */
@@ -270,5 +288,15 @@ class SocialSignInStore(
         attempt = null
         _phase.value = Phase.idle
         _provider.value = null
+        returnWatch?.cancel()
+        returnWatch = null
+    }
+
+    companion object {
+        /**
+         * 앞으로 온 뒤 복귀를 더 기다리는 틈. 브라우저의 리디렉트 → 복귀 Intent 는 보통 앞으로 오기와 같은 순간(onNewIntent 가 onResume 앞)이라
+         * 짧게 둔다 — 브라우저를 닫은 사람에게 재로그인(계정 삭제) '취소' 줄이 늦게 서는 것 말고는 보이는 차이가 없다.
+         */
+        const val RETURN_GRACE_MILLIS: Long = 1_500
     }
 }

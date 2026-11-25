@@ -190,12 +190,19 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
     }
 
     /**
-     * 〔판 10 WP-16〕 앱이 앞으로 왔다 — 구글·애플 로그인 복귀 없이 돌아왔으면(브라우저를 닫음) 기다리던 로그인을 버린다(단추 화면 그대로).
-     * 복귀가 왔으면 onNewIntent 가 먼저 불려(Activity 는 새 Intent 전에 늘 멈춘다) 스토어가 이미 교환 중이다 — 그대로 둔다.
+     * 〔판 10 WP-16〕 앱이 앞으로 왔다 — 구글·애플 로그인 복귀 없이 돌아왔으면(브라우저를 닫음) 기다리던 로그인을 짧은 틈 뒤에 버린다(단추 화면 그대로).
+     * 복귀가 왔으면 보통 onNewIntent 가 먼저 불려(Activity 는 새 Intent 전에 늘 멈춘다) 스토어가 이미 교환 중이다 — 그대로 둔다. 복귀가 앞으로 오기보다
+     * 늦게 닿아도 틈 안이면 받는다(SocialSignInStore.RETURN_GRACE_MILLIS).
      */
     override fun onResume() {
         super.onResume()
         container.shellScreens?.social?.browserDidReturn()
+    }
+
+    /** 〔WP-16 검토〕 다시 뒤로 간다(브라우저로 돌아가 로그인을 마저 함) — 앞으로 왔을 때 걸어 둔 '기다림 버리기'를 거둔다. */
+    override fun onPause() {
+        container.shellScreens?.social?.appDidLeaveForeground()
+        super.onPause()
     }
 
     /**

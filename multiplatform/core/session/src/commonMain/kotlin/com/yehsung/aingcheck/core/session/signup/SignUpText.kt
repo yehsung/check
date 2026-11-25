@@ -98,7 +98,7 @@ object SignUpText {
     const val continueWithGoogle: String = "구글로 계속하기"
     const val continueWithApple: String = "애플로 계속하기"
 
-    /** 소셜 단추가 아직 이어지지 않은 판(WP-16 전)의 한 줄. 단추는 꺼져 있다. */
+    /** 소셜 로그인이 이어지지 않은 조립(Windows 데스크톱)의 한 줄. 단추는 꺼져 있다. Android 는 WP-16 부터 단추가 켜져 이 줄이 없다. */
     const val socialPreparing: String = "구글·애플 가입을 준비하고 있어요 · 조금만 기다려 주세요"
 
     /** 소셜 가입 화면 아래 — 이메일은 '기존 계정 로그인'만 남는다. */

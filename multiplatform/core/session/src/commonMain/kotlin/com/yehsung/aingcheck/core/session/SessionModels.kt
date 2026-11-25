@@ -2,6 +2,7 @@
 package com.yehsung.aingcheck.core.session
 
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
+import com.yehsung.aingcheck.core.net.SocialProvider
 import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
@@ -165,11 +166,26 @@ sealed interface AccountDeletionFailure {
     data object Rejected : AccountDeletionFailure
 
     /**
-     * 〔판 10 · WP-09〕 구글·애플로 든 계정 — 비밀번호 재인증 대신 그 공급자로 다시 로그인해야 지울 수 있다(애플은 삭제 직전 재로그인 코드로
-     * `account-delete-apple` 이 연결을 끊는다 — 계약 §3-1 ◇ · §13-1 #4·5). **갈래 자리만 있다**: 언제 돌려줄지(`my_account.providers`)와
-     * 재로그인 흐름은 WP-16 이 채운다. 지금 [SessionStore.deleteAccount] 는 이 값을 돌려주지 않는다.
+     * 〔판 10 · WP-09 · WP-16〕 구글·애플로만 든 계정(`my_account.providers` 에 'email' 없음) — 비밀번호 재인증 대신 그 공급자로 다시 로그인해야 지울 수
+     * 있다(애플은 삭제 직전 `account-delete-apple` 이 연결을 끊는다 — 계약 §3-1 ◇ · §13-1 #4·5). [SessionStore.deleteAccount] 가 요청 없이 돌려주고,
+     * 화면은 [SessionStore.deleteSocialAccount] 로 간다.
      */
     data object SocialReauthRequired : AccountDeletionFailure
+
+    /** 〔판 10 WP-16〕 재로그인 브라우저를 닫았다(아무것도 나가지 않았다). */
+    data object SocialReauthCancelled : AccountDeletionFailure
+
+    /** 〔판 10 WP-16〕 재로그인이 지금 계정과 다른 사람이었다 — 그 세션만 닫았다(어느 계정도 지우지 않았다). */
+    data object SocialAccountMismatch : AccountDeletionFailure
+}
+
+/** 〔판 10 WP-16〕 삭제 전 다시 확인할 길. */
+sealed interface AccountDeletionMethod {
+    /** 저장된 메일 + 비밀번호(판 9 그대로 — 로그인 수단을 모를 때도). */
+    data object Password : AccountDeletionMethod
+
+    /** 그 공급자로 브라우저에서 다시 로그인. [revokesApple] 이면 지우기 직전 애플 연결을 끊는다. */
+    data class Social(val provider: SocialProvider, val revokesApple: Boolean) : AccountDeletionMethod
 }
 
 /** 실시간 선제·강제 갱신의 결과(Swift `Result<String, RealtimeRefreshFailure>`). */

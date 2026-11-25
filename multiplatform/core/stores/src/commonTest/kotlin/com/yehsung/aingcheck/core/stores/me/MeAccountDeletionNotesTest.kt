@@ -15,6 +15,6 @@ class MeAccountDeletionNotesTest {
             listOf("그룹장이면 가장 먼저 든 부그룹장에게 넘어가요 · 혼자인 그룹은 해산돼요 · 보낸 메시지는 상대에게 한 달 남아요", "보낸 제보는 작성자 없이 내용만 남아요."),
             MeText.deleteAccountNotes(isGroupMode = true),
         )
-        assertEquals("구글·애플로 가입한 계정은 그 계정으로 다시 로그인해야 지울 수 있어요", MeText.deleteAccountFailure(AccountDeletionFailure.SocialReauthRequired))
+        assertEquals("구글·애플로 가입한 계정이에요 · 가입한 계정으로 다시 로그인하면 지워져요", MeText.deleteAccountFailure(AccountDeletionFailure.SocialReauthRequired))
     }
 }

@@ -8,6 +8,8 @@ import com.yehsung.aingcheck.core.foundation.platform.TokenVault
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.JWTClaims
+import com.yehsung.aingcheck.core.net.SocialAccountProviders
+import com.yehsung.aingcheck.core.net.SocialProvider
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.net.deleteAvatarIfAny
 import com.yehsung.aingcheck.core.net.deleteFolderAvatarIfAny
@@ -15,10 +17,12 @@ import com.yehsung.aingcheck.core.net.deleteMyAccount
 import com.yehsung.aingcheck.core.net.fetchAppBootstrap
 import com.yehsung.aingcheck.core.net.fetchClientRelease
 import com.yehsung.aingcheck.core.net.fetchGroups
+import com.yehsung.aingcheck.core.net.fetchMyAccount
 import com.yehsung.aingcheck.core.net.fetchOwnMembership
 import com.yehsung.aingcheck.core.net.isMissingDeviceFunction
 import com.yehsung.aingcheck.core.net.logoutLocalScope
 import com.yehsung.aingcheck.core.net.refreshSession
+import com.yehsung.aingcheck.core.net.revokeAppleBeforeDeletion
 import com.yehsung.aingcheck.core.net.setPushPrefs
 import com.yehsung.aingcheck.core.net.signIn
 import com.yehsung.aingcheck.core.net.signOut
@@ -38,6 +42,7 @@ import com.yehsung.aingcheck.core.session.refresh.SessionRefreshCoordinator
 import com.yehsung.aingcheck.core.session.signout.SignOutCleanup
 import com.yehsung.aingcheck.core.session.signout.SignOutCleanupLedger
 import com.yehsung.aingcheck.core.session.signout.SignOutCleanupOutcome
+import com.yehsung.aingcheck.core.session.social.SocialReauthOutcome
 import com.yehsung.aingcheck.core.wire.SupabaseSession
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
@@ -365,8 +370,11 @@ class SessionStore(
      * **다른 계정으로 바로 바꿔 탈 때만 세대를 올린다**(A 로그인 상태에서 B 를 들임 — 로그아웃을 거치지 않아 세대가 그대로였다).
      * 안 올리면 A 때 나간 요청의 늦은 응답이 세대 가드를 지나 B 화면에 A 의 값을 적는다(윈도우 세션 10-31 실재현: 지갑 잔량).
      * 같은 계정을 다시 들이거나 로그아웃 뒤 들이는 길(폰의 유일한 길)은 그대로다 — 호출부가 캡처한 세대가 계속 맞아야 한다.
+     *
+     * 〔판 10 WP-16〕 구글·애플 브라우저 로그인([com.yehsung.aingcheck.core.session.social.SocialSignInStore])도 이 길이다. 그쪽은 메일을 모를 수
+     * 있어 [email] 이 null 이면 기억한 메일을 지운다(앞 사람 메일이 로그인 칸에 남지 않게).
      */
-    fun adoptSignedInSession(signedIn: SupabaseSession, email: String) {
+    fun adoptSignedInSession(signedIn: SupabaseSession, email: String?) {
         if (!acquireInstance()) {
             refuseAnotherInstance()
             return
@@ -375,7 +383,7 @@ class SessionStore(
         if (previous != null && previous.userID != signedIn.userID) _generation.value += 1
         persist(signedIn)
         serverGate.useAccount(signedIn.userID)
-        prefs.putString(SessionPrefsKeys.email, email)
+        if (email != null) prefs.putString(SessionPrefsKeys.email, email) else prefs.remove(SessionPrefsKeys.email)
         _session.value = signedIn
         enterSignedIn(DeviceRegistrationReason.signIn)
         // 네트워크가 확실히 있는 순간 — 지난 로그아웃의 못 한 정리를 갚는다(같은 계정이면 새 기기 행은 건드리지 않는다).
@@ -442,6 +450,45 @@ class SessionStore(
 
     // ------------------------------------------------------------------ 계정 삭제(C§4 #35)
 
+    /** 〔판 10 WP-16〕 이 계정의 로그인 수단(`my_account.providers` — 없으면 JWT `app_metadata.providers`). 계정 id 와 같이 쥔다. */
+    private var deletionProviders: Pair<String, List<String>>? = null
+
+    /**
+     * 〔판 10 WP-16〕 삭제 화면이 열릴 때 부른다: 로그인 수단을 읽어 다시 확인할 길(비밀번호 · 구글 · 애플)을 고른다. 정본은 `my_account.providers`,
+     * 함수가 없거나 실패하면 access token 의 `app_metadata.providers`, 그것도 모르면 지금처럼 비밀번호. 늦은 답(로그아웃 · 계정 바뀜)은 버린다.
+     */
+    suspend fun loadAccountDeletionMethod(): AccountDeletionMethod {
+        val user = userID ?: return AccountDeletionMethod.Password
+        val startGeneration = generation
+        val fromServer = try {
+            withSessionRetry { s -> service.fetchMyAccount(s.accessToken) }?.providers
+        } catch (error: Throwable) {
+            rethrowIfOwnCancellation(error)
+            null
+        }
+        if (startGeneration != generation || userID != user) return AccountDeletionMethod.Password
+        val providers = fromServer ?: _session.value?.accessToken?.let(SocialAccountProviders::fromAccessToken)
+        if (providers != null) deletionProviders = user to providers
+        return accountDeletionMethod
+    }
+
+    /** 다시 확인할 길(읽은 적 없으면 비밀번호 — 판 9 그대로). 'email' 이 없는 소셜만 계정이면 그 공급자 재로그인(애플이 있으면 애플). */
+    val accountDeletionMethod: AccountDeletionMethod
+        get() {
+            val providers = currentDeletionProviders() ?: return AccountDeletionMethod.Password
+            val provider = SocialAccountProviders.reauthProvider(providers)
+            return if (SocialAccountProviders.isSocialOnly(providers) && provider != null) {
+                AccountDeletionMethod.Social(provider, revokesApple = SocialProvider.APPLE.rawValue in providers)
+            } else {
+                AccountDeletionMethod.Password
+            }
+        }
+
+    private fun currentDeletionProviders(): List<String>? {
+        val (user, providers) = deletionProviders ?: return null
+        return providers.takeIf { user == userID }
+    }
+
     /**
      * **계정을 영구 삭제한다**. 순서가 계약이다:
      *  1. 재인증 — 저장된 이메일 + 입력한 비밀번호로 signIn 한 번. 실패하면 **RPC 를 부르지 않는다**(잠금 해제된 폰을 집은 사람이
@@ -452,10 +499,13 @@ class SessionStore(
      *  4. 성공하면 로그아웃과 같은 로컬 정리(장부 없이). 실패하면 로그인 상태를 **그대로** 두고 이유를 돌려준다(404 = 서버 준비 전 포함).
      * 재인증이 만든 두 번째 서버 세션은 RPC 가 실패했을 때 `logout?scope=local` 로 닫는다(성공했으면 cascade 로 이미 없다).
      * 쥔 아잉 큐브 판 · 방은 여기서 나가지 않는다 — 서버 `delete_my_account` 가 같은 트랜잭션에서 기권 · 방 정리를 한다(먼저 나가면 삭제가 실패해도 기권이 안 되돌아간다).
+     * 〔판 10 WP-16〕 구글·애플로만 든 계정([accountDeletionMethod] 가 소셜)은 비밀번호가 없다 → 요청 없이 [AccountDeletionFailure.SocialReauthRequired]
+     * (화면은 [deleteSocialAccount] 로 간다). 애플이 이어진 메일 계정은 2 앞에서 애플 연결도 끊는다([finishAccountDeletion]).
      */
     suspend fun deleteAccount(password: String): AccountDeletionOutcome {
         if (!isSignedIn) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
         if (_isDeletingAccount.value) return AccountDeletionOutcome.Failed(AccountDeletionFailure.AlreadyRunning)
+        if (accountDeletionMethod is AccountDeletionMethod.Social) return AccountDeletionOutcome.Failed(AccountDeletionFailure.SocialReauthRequired)
         if (password.isEmpty()) return AccountDeletionOutcome.Failed(AccountDeletionFailure.PasswordRequired)
         val email = _profile.value?.email ?: storedEmail
         if (email.isNullOrEmpty()) return AccountDeletionOutcome.Failed(AccountDeletionFailure.EmailUnknown)
@@ -482,31 +532,85 @@ class SessionStore(
                 service.signOut(reauth.accessToken)
                 return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
             }
+            val revokesApple = currentDeletionProviders()?.contains(SocialProvider.APPLE.rawValue) == true
+            return finishAccountDeletion(reauth, startGeneration, revokesApple)
+        } finally {
+            _isDeletingAccount.value = false
+        }
+    }
 
-            service.deleteAvatarIfAny(reauth.accessToken, reauth.userID)
-            // 〔판 10 · WP-09〕 새 경로(`<uid>/<무작위>.jpg`)의 지금 사진도 먼저 지운다 — 따로 선 최선 노력 단계(실패는 무시). 서버 함수의 폴더
-            // 지우기는 운영 Storage 가 SQL 삭제를 막아 매일 청소로 미뤄진다(계약 §1-11 · 서버 초안 g1_06 ③). 문(`features.avatar_folder`)이 닫힌
-            // 서버에는 부르지 않는다 — 그 서버에는 폴더 사진이 없고, 판 9 요청 모음(골든 delete-account-order)이 그대로 선다.
-            if (serverGate.state.gates.avatarFolder) service.deleteFolderAvatarIfAny(reauth.accessToken, reauth.userID)
+    /**
+     * 〔판 10 WP-16〕 구글·애플로만 든 계정의 영구 삭제. 1 재인증 = [reauthenticate](그 공급자로 브라우저에서 다시 로그인 — 받은 세션은 들이지 않는다) →
+     * **같은 사람인지**(아니면 그 세션만 닫고 멈춘다) → 애플이면 `account-delete-apple`(404 = 아직 없음 → 그대로) → 사진 둘 → `delete_my_account` →
+     * 로컬 정리. 비밀번호 길과 뒤 단계는 한 벌([finishAccountDeletion])이다. 사용자가 브라우저를 닫으면 [AccountDeletionFailure.SocialReauthCancelled].
+     */
+    suspend fun deleteSocialAccount(reauthenticate: suspend (SocialProvider) -> SocialReauthOutcome): AccountDeletionOutcome {
+        if (!isSignedIn) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
+        if (_isDeletingAccount.value) return AccountDeletionOutcome.Failed(AccountDeletionFailure.AlreadyRunning)
+        val method = accountDeletionMethod as? AccountDeletionMethod.Social
+            ?: return AccountDeletionOutcome.Failed(AccountDeletionFailure.PasswordRequired)
+        val me = userID ?: return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
+        _isDeletingAccount.value = true
+        try {
+            val startGeneration = generation
+            val reauth = when (val outcome = reauthenticate(method.provider)) {
+                is SocialReauthOutcome.Reauthenticated -> outcome.session
+                SocialReauthOutcome.Cancelled -> return AccountDeletionOutcome.Failed(AccountDeletionFailure.SocialReauthCancelled)
+                is SocialReauthOutcome.Failed -> return AccountDeletionOutcome.Failed(AccountDeletionFailure.ReauthRejected(outcome.message))
+            }
+            if (startGeneration != generation) {
+                service.signOut(reauth.accessToken)
+                return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
+            }
+            if (reauth.userID != me) {
+                // 다른 구글·애플 계정으로 들어왔다 — 그 세션만 닫는다(지금 계정 · 그 계정 둘 다 지우지 않는다).
+                service.signOut(reauth.accessToken)
+                return AccountDeletionOutcome.Failed(AccountDeletionFailure.SocialAccountMismatch)
+            }
+            return finishAccountDeletion(reauth, startGeneration, method.revokesApple)
+        } finally {
+            _isDeletingAccount.value = false
+        }
+    }
 
+    /** 재인증 뒤 단계 한 벌(비밀번호 · 소셜 공용): (애플이면 연결 끊기) → 사진 둘 → `delete_my_account`(재인증 토큰) → 로컬 정리. */
+    private suspend fun finishAccountDeletion(reauth: SupabaseSession, startGeneration: Int, revokesApple: Boolean): AccountDeletionOutcome {
+        if (revokesApple) {
+            // 애플 연결 끊기(계약 §3-1 ◇ · ◇40). 404 = 함수가 아직 없다 → 그대로 간다. 그 밖의 실패면 지우지 않는다(사진도 남긴다 — 다시 누르면 처음부터).
             try {
-                service.deleteMyAccount(reauth.accessToken)
+                service.revokeAppleBeforeDeletion(reauth.accessToken)
             } catch (error: Throwable) {
                 rethrowIfOwnCancellation(error)
                 service.signOut(reauth.accessToken)
                 if (startGeneration != generation) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
-                if (isMissingDeviceFunction(error)) return AccountDeletionOutcome.Failed(AccountDeletionFailure.ServerNotReady)
                 return when (AuthErrorRules.classify(error)) {
                     AuthErrorDisposition.cancelled, AuthErrorDisposition.transient -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Network)
                     AuthErrorDisposition.fatal -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Rejected)
                 }
             }
-            // 서버가 지웠다. 그 사이 세대가 바뀌었으면(실시간 갱신이 치명으로 끝나 이미 로그아웃) 로컬은 이미 비었다 — 다시 비우지 않는다.
-            if (startGeneration == generation) endSession(cleanup = null)
-            return AccountDeletionOutcome.Deleted
-        } finally {
-            _isDeletingAccount.value = false
         }
+
+        service.deleteAvatarIfAny(reauth.accessToken, reauth.userID)
+        // 〔판 10 · WP-09〕 새 경로(`<uid>/<무작위>.jpg`)의 지금 사진도 먼저 지운다 — 따로 선 최선 노력 단계(실패는 무시). 서버 함수의 폴더
+        // 지우기는 운영 Storage 가 SQL 삭제를 막아 매일 청소로 미뤄진다(계약 §1-11 · 서버 초안 g1_06 ③). 문(`features.avatar_folder`)이 닫힌
+        // 서버에는 부르지 않는다 — 그 서버에는 폴더 사진이 없고, 판 9 요청 모음(골든 delete-account-order)이 그대로 선다.
+        if (serverGate.state.gates.avatarFolder) service.deleteFolderAvatarIfAny(reauth.accessToken, reauth.userID)
+
+        try {
+            service.deleteMyAccount(reauth.accessToken)
+        } catch (error: Throwable) {
+            rethrowIfOwnCancellation(error)
+            service.signOut(reauth.accessToken)
+            if (startGeneration != generation) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
+            if (isMissingDeviceFunction(error)) return AccountDeletionOutcome.Failed(AccountDeletionFailure.ServerNotReady)
+            return when (AuthErrorRules.classify(error)) {
+                AuthErrorDisposition.cancelled, AuthErrorDisposition.transient -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Network)
+                AuthErrorDisposition.fatal -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Rejected)
+            }
+        }
+        // 서버가 지웠다. 그 사이 세대가 바뀌었으면(실시간 갱신이 치명으로 끝나 이미 로그아웃) 로컬은 이미 비었다 — 다시 비우지 않는다.
+        if (startGeneration == generation) endSession(cleanup = null)
+        return AccountDeletionOutcome.Deleted
     }
 
     /** 치명 만료(refresh token 무효 등). 서버에 알릴 토큰이 없으므로 로컬만 정리한다. 이메일은 남긴다(같은 사람이 다시 들어온다). */

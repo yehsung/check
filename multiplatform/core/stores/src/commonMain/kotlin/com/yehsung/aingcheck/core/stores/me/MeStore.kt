@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
+import com.yehsung.aingcheck.core.session.AccountDeletionMethod
 import com.yehsung.aingcheck.core.net.fetchMyCenter
 import com.yehsung.aingcheck.core.net.fetchMyProfileCard
 import com.yehsung.aingcheck.core.rules.achievements.AchievementStatus
@@ -465,6 +466,10 @@ class MeStore(
     var accountDeletionNotice by mutableStateOf<String?>(null)
         internal set
 
+    /** 〔판 10 WP-16〕 다시 확인할 길(비밀번호 · 구글 · 애플 — 삭제 화면이 열릴 때 세션이 `my_account.providers` 로 고른다). */
+    var accountDeletionMethod by mutableStateOf<AccountDeletionMethod>(AccountDeletionMethod.Password)
+        internal set
+
     internal val serials = HashMap<String, Int>()
 
     /** 공개 설정 저장이 떠 있는 칸("token" · "minigame") — 늦게 온 GET 이 방금 바꾼 스위치를 되돌리지 않게. */
@@ -625,6 +630,7 @@ class MeStore(
         accountDeletionPassword = ""
         isDeletingAccount = false
         accountDeletionNotice = null
+        accountDeletionMethod = AccountDeletionMethod.Password
         savingPrivacyKeys.clear()
     }
 

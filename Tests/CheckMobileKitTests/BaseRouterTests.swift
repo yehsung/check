@@ -14,7 +14,8 @@ import Testing
         .gomokuLobby, .gomokuInvite(matchID: "m-1"), .gomokuMatch(matchID: "m-2"), .gomokuMatch(matchID: nil),
         .me, .shop, .feedback(reportID: "42"), .feedback(reportID: nil), .settings,
         .groupInvite(code: "K7Q2M9XA"),
-    ]
+        .myGroups, .group(teamID: "t-1"), .groupChat(teamID: "t-1"), .groupRequests(teamID: "t-1"),
+    ] + AingRoute.DuelGame.allCases.map { .duelInvite(game: $0, matchID: "m-\($0.rawValue)") }
 
     @Test("모든 라우트가 정규 URL 로 갔다가 같은 값으로 돌아온다")
     func urlRoundTrip() {

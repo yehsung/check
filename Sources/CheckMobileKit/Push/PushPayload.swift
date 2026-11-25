@@ -12,6 +12,13 @@ import Foundation
 // 오목 차례·결과·읽음은 푸시하지 않는다(서버가 만들지 않는다). 모르는 type·id 가 빠진 페이로드는 nil — 조용히 "지금" 탭으로 접지 않는다.
 // 확성기 배너: 메시지 푸시에 최상위 `megaphone_id` 가 붙으면 확성기다 — 옵셔널로 읽고, 앞에 있으면 앱 배너로(`PushCoordinator`).
 // `message_id` 는 서버가 계속 싣지만 앱은 읽지 않는다 — 그것을 쓰던 알림 액션(답장 · 읽음)을 걷어냈다(w10). 있든 없든 · 모양이 틀리든 알림은 산다.
+//
+// 1.0.20(그룹 개편 · 계약 §5-2 · 서버 초안 G07 · 07a): 새 열 종류. 서버는 `push__kind_min_build(kind, 'ios') = 36`(1.0.20) 이상 기기에만 보낸다.
+//   team_chat          {"type":"team_chat","team_id":uuid,"team_name","message_id","from_display_name","preview"}          → 그 대화방
+//   team_join_request  {"type":"team_join_request","team_id":uuid,"team_name","request_id","requester_display_name"}       → 그 그룹 가입 요청
+//   team_join_result   {"type":"team_join_result","team_id":uuid,"team_name"|null,"approved":bool}                         → 승인: 그 그룹 · 거절: 내 그룹
+//   chess_invite(지금 서버가 이미 보냄 — 0) · tetris_invite · reversi_invite · crossy_duel_invite · alkkagi_invite · rummy_invite · mahjong_invite
+//                      {"type":…,"game","match_id":uuid,"from_display_name","stake"}(큐브 · 마작도 키는 match_id = 방 id)  → 그 게임 받은 신청
 
 /// 푸시 종류(서버 `push_outbox.kind` · `client_devices.push_prefs` 의 키와 같은 이름).
 ///
@@ -22,9 +29,38 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
     case gomokuInvite = "gomoku_invite"
     case feedbackReply = "feedback_reply"
     case workCheck = "work_check"
+    // 1.0.20 — 그룹 셋(group 모드에서만 온다) · 대결 신청 일곱(오목은 위 — 체스는 서버가 이미 보내던 종류).
+    case teamChat = "team_chat"
+    case teamJoinRequest = "team_join_request"
+    case teamJoinResult = "team_join_result"
+    case chessInvite = "chess_invite"
+    case tetrisInvite = "tetris_invite"
+    case reversiInvite = "reversi_invite"
+    case crossyDuelInvite = "crossy_duel_invite"
+    case alkkagiInvite = "alkkagi_invite"
+    case rummyInvite = "rummy_invite"
+    case mahjongInvite = "mahjong_invite"
 
     /// 나 탭에서 켜고 끌 수 있는 종류(서버 `set_push_prefs` 허용 목록과 같은 셋 — 체스 신청은 폰에 아직 없다).
+    /// 1.0.20 새 종류의 줄('그룹 대화방' 등)은 그룹 문과 함께 더한다 — 그 전까지 새 종류는 서버 기본(켜짐)이다.
     package static let configurable: [PushKind] = [.message, .gomokuInvite, .feedbackReply]
+
+    /// 권한 설명 시트의 줄(지금 넷 그대로 — 새 종류 줄은 그룹 문과 함께 정한다. `allCases` 로 그리면 열네 줄이 된다).
+    package static let primerKinds: [PushKind] = [.message, .gomokuInvite, .feedbackReply, .workCheck]
+
+    /// 대결 신청 푸시가 여는 게임(오목은 `gomokuInvite` 로 따로 — 수락 액션이 있다). 그 밖의 종류는 nil.
+    package var duelGame: AingRoute.DuelGame? {
+        switch self {
+        case .chessInvite: return .chess
+        case .tetrisInvite: return .tetris
+        case .reversiInvite: return .reversi
+        case .crossyDuelInvite: return .crossy
+        case .alkkagiInvite: return .alkkagi
+        case .rummyInvite: return .rummy
+        case .mahjongInvite: return .mahjong
+        case .message, .gomokuInvite, .feedbackReply, .workCheck, .teamChat, .teamJoinRequest, .teamJoinResult: return nil
+        }
+    }
 
     /// APNs `aps.category`(카테고리 등록 식별자와 같다).
     package var categoryIdentifier: String {
@@ -33,6 +69,16 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .gomokuInvite: return PushIdentifiers.gomokuInviteCategory
         case .feedbackReply: return PushIdentifiers.feedbackReplyCategory
         case .workCheck: return PushIdentifiers.workCheckCategory
+        case .teamChat: return "TEAM_CHAT"
+        case .teamJoinRequest: return "TEAM_JOIN_REQUEST"
+        case .teamJoinResult: return "TEAM_JOIN_RESULT"
+        case .chessInvite: return "CHESS_INVITE"
+        case .tetrisInvite: return "TETRIS_INVITE"
+        case .reversiInvite: return "REVERSI_INVITE"
+        case .crossyDuelInvite: return "CROSSY_DUEL_INVITE"
+        case .alkkagiInvite: return "ALKKAGI_INVITE"
+        case .rummyInvite: return "RUMMY_INVITE"
+        case .mahjongInvite: return "MAHJONG_INVITE"
         }
     }
 
@@ -43,6 +89,16 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .gomokuInvite: return "오목 신청"
         case .feedbackReply: return "제보 답장"
         case .workCheck: return "근무 확인"
+        case .teamChat: return "그룹 대화방"
+        case .teamJoinRequest: return "가입 요청"
+        case .teamJoinResult: return "가입 결과"
+        case .chessInvite: return "체스 신청"
+        case .tetrisInvite: return "테트리스 신청"
+        case .reversiInvite: return "아잉 뒤집기 신청"
+        case .crossyDuelInvite: return "1:1 길건너 신청"
+        case .alkkagiInvite: return "알까기 신청"
+        case .rummyInvite: return "아잉 큐브 초대"
+        case .mahjongInvite: return "아잉 마작 초대"
         }
     }
 
@@ -53,6 +109,11 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .gomokuInvite: return "누가 오목 대결을 신청하면"
         case .feedbackReply: return "보낸 제보에 답장이 오면"
         case .workCheck: return "폰으로 연 근무를 오래 확인하지 않으면"
+        case .teamChat: return "그룹 대화방에 새 글이 오면"
+        case .teamJoinRequest: return "누가 내 그룹에 들어오고 싶어 하면"
+        case .teamJoinResult: return "보낸 가입 요청이 처리되면"
+        case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite: return "누가 대결을 신청하면"
+        case .rummyInvite, .mahjongInvite: return "누가 방에 초대하면"
         }
     }
 
@@ -63,6 +124,10 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .gomokuInvite: return "circle.grid.3x3.fill"
         case .feedbackReply: return "envelope.open.fill"
         case .workCheck: return "clock.fill"
+        case .teamChat: return "bubble.left.and.bubble.right.fill"
+        case .teamJoinRequest, .teamJoinResult: return "person.2.fill"
+        case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
+            return "gamecontroller.fill"
         }
     }
 
@@ -73,6 +138,10 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .feedbackReply: return prefs.feedbackReply
         // 끌 수 없다(서버가 키를 받지 않는다) — 늘 켜짐.
         case .workCheck: return true
+        // 1.0.20 새 종류 — 아직 기기 스위치가 없다(`configurable` 밖). 서버는 없는 키를 켜짐으로 본다.
+        case .teamChat, .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
+             .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
+            return true
         }
     }
 
@@ -82,7 +151,9 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .message: next.message = enabled
         case .gomokuInvite: next.gomokuInvite = enabled
         case .feedbackReply: next.feedbackReply = enabled
-        case .workCheck: break
+        case .workCheck, .teamChat, .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
+             .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
+            break
         }
         return next
     }
@@ -97,6 +168,14 @@ package struct PushPayload: Equatable, Sendable {
         case feedbackReply(reportID: String?)
         /// 근무 확인(0.3.51). `session_id` 는 참고값이다(없어도 산다) — 여는 곳은 언제나 지금 탭이다.
         case workCheck(sessionID: String?)
+        /// 그룹 대화방 새 글(1.0.20).
+        case groupChat(teamID: String)
+        /// 내 그룹에 가입 요청이 왔다(그룹장 · 부그룹장).
+        case groupJoinRequest(teamID: String)
+        /// 내 가입 요청이 처리됐다. `approved` 가 없거나 모양이 틀리면 false(거절) 로 본다 — 여는 곳이 '내 그룹'이라 잘못 열어도 해가 없다.
+        case groupJoinResult(teamID: String, approved: Bool)
+        /// 대결 신청 · 방 초대(오목 밖 일곱).
+        case duelInvite(game: AingRoute.DuelGame, matchID: String)
     }
 
     package let content: Content
@@ -116,6 +195,19 @@ package struct PushPayload: Equatable, Sendable {
         case .gomokuInvite: return .gomokuInvite
         case .feedbackReply: return .feedbackReply
         case .workCheck: return .workCheck
+        case .groupChat: return .teamChat
+        case .groupJoinRequest: return .teamJoinRequest
+        case .groupJoinResult: return .teamJoinResult
+        case .duelInvite(let game, _):
+            switch game {
+            case .chess: return .chessInvite
+            case .tetris: return .tetrisInvite
+            case .reversi: return .reversiInvite
+            case .crossy: return .crossyDuelInvite
+            case .alkkagi: return .alkkagiInvite
+            case .rummy: return .rummyInvite
+            case .mahjong: return .mahjongInvite
+            }
         }
     }
 
@@ -126,7 +218,17 @@ package struct PushPayload: Equatable, Sendable {
         case .gomokuInvite(let match): return .gomokuInvite(matchID: match)
         case .feedbackReply(let report): return .feedback(reportID: report)
         case .workCheck: return .now
+        case .groupChat(let team): return .groupChat(teamID: team)
+        case .groupJoinRequest(let team): return .groupRequests(teamID: team)
+        case .groupJoinResult(let team, let approved): return approved ? .group(teamID: team) : .myGroups
+        case .duelInvite(let game, let match): return .duelInvite(game: game, matchID: match)
         }
+    }
+
+    /// 그룹 대화방 알림이면 그 그룹(지금 보고 있는 방이면 앞에서 띄우지 않는다).
+    package var groupChatTeamID: String? {
+        if case .groupChat(let team) = content { return team }
+        return nil
     }
 
     /// 메시지 알림이면 보낸 사람(대화 상대).
@@ -161,6 +263,28 @@ package struct PushPayload: Equatable, Sendable {
             content = .feedbackReply(reportID: text("report_id").flatMap(Self.safeID))
         case .workCheck:
             content = .workCheck(sessionID: text("session_id").flatMap(Self.safeID))
+        case .teamChat:
+            guard let team = text("team_id").flatMap(Self.safeID) else { return nil }
+            content = .groupChat(teamID: team)
+        case .teamJoinRequest:
+            guard let team = text("team_id").flatMap(Self.safeID) else { return nil }
+            content = .groupJoinRequest(teamID: team)
+        case .teamJoinResult:
+            guard let team = text("team_id").flatMap(Self.safeID) else { return nil }
+            content = .groupJoinResult(teamID: team, approved: Self.flag(userInfo["approved"]))
+        case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
+            guard let game = kind.duelGame, let match = text("match_id").flatMap(Self.safeID) else { return nil }
+            content = .duelInvite(game: game, matchID: match)
+        }
+    }
+
+    /// JSON 참 · 거짓(`true` · 1 · "true"). 그 밖은 false.
+    private static func flag(_ raw: Any?) -> Bool {
+        switch raw {
+        case let value as Bool: return value
+        case let value as NSNumber: return value.boolValue
+        case let value as String: return value.trimmingCharacters(in: .whitespaces).lowercased() == "true"
+        default: return false
         }
     }
 
@@ -277,7 +401,14 @@ package enum PushCategories {
         ]),
         PushCategorySpec(identifier: PushIdentifiers.feedbackReplyCategory, actions: []),
         PushCategorySpec(identifier: PushIdentifiers.workCheckCategory, actions: []),
-    ]
+    ] + newKindCategories
+
+    /// 1.0.20 새 열 종류 — 모두 액션 없음(누르면 그 화면). 대결 신청에 [수락]을 두지 않는다(안드로이드 A-17 과 같음 — 판돈 · 판 시계가
+    /// 걸린 수락은 앱 안 화면에서). 이름은 서버 초안 G07 · 07a 의 `aps.category` 글자 그대로(`PushKind.categoryIdentifier`).
+    private static let newKindCategories: [PushCategorySpec] = [
+        PushKind.teamChat, .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
+        .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite,
+    ].map { PushCategorySpec(identifier: $0.categoryIdentifier, actions: []) }
 }
 
 /// 포그라운드에서 알림이 왔을 때 보일지.

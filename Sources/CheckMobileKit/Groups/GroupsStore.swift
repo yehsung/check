@@ -1,5 +1,14 @@
+import CheckMobileShared
 import Foundation
 import Observation
+
+/// 그룹 라우트가 지금 탭에 남긴 '열 화면'(1.0.20 — 푸시 · 링크). 그룹 화면 · 내 그룹 시트가 꺼내 쓴다(꺼내면 비운다).
+package enum GroupRoutePanel: Equatable, Sendable {
+    /// 내 그룹 시트(가입 거절 푸시 · `teams`).
+    case myGroups
+    /// 그 그룹 화면 › 초대 시트의 요청 목록(가입 요청 푸시 · `team/<그룹>/requests`).
+    case requests(groupID: String)
+}
 
 /// 지금 탭·순위 탭·위젯이 함께 쓰는 '내 그룹'과 '고른 그룹'(1.0.20 B안 보완 (5)). 짝 게이트 2(`groups_ui`)의 정본도 여기 하나다 —
 /// 칩 줄 · 그룹/혼자 카드 · 메시지 그룹 절 · 📢 그룹 고르기 · 순위 칩 · 나 탭 '내 그룹' · 초대 링크 · '전체 순위' 스위치가 모두
@@ -23,6 +32,10 @@ package final class GroupsStore {
     /// 열린(또는 데모로 채운) 방의 글. 넘김 뒤 `team_chat_page` 가 채운다.
     package private(set) var roomMessages: [String: [GroupChatMessageState]] = [:]
     @ObservationIgnored private var localMessageSerial: Int64 = -1
+    /// 그룹 라우트가 남긴 열 화면(`openRoute`). 그룹 화면 · 내 그룹 시트가 `consumeRoutePanel()` 로 꺼낸다.
+    package private(set) var routePanel: GroupRoutePanel?
+    /// 라우트가 고르라고 했는데 아직 목록에 없는 그룹(방금 승인된 그룹 — 다음 `apply` 가 고른다).
+    @ObservationIgnored private var pendingSelectID: String?
 
     // 순위 탭(B안 ⑦ · 명세 12). 넘김 뒤 team_league · team_person_ranking · token_usage_board/minigame_*(p_scope) 가 채운다.
     /// 순위 탭에서 [전체]를 골랐는가. 순위 탭에서만 기억한다(지금 탭·위젯은 고른 그룹 그대로).
@@ -86,8 +99,45 @@ package final class GroupsStore {
     package func apply(items: [GroupChipItem], cards: [GroupCardState]) {
         self.items = items
         self.cards = Dictionary(cards.map { ($0.groupID, $0) }, uniquingKeysWith: { _, new in new })
-        let resolved = GroupsRules.resolvedSelection(saved: selectedID ?? defaults?.string(forKey: Self.selectedKey), items: items)
+        // 승인 푸시로 연 그룹이 이제 목록에 들어왔으면 그 그룹을 고른다(한 번만).
+        let wanted = pendingSelectID.flatMap { id in items.contains(where: { $0.id == id }) ? id : nil }
+        if wanted != nil { pendingSelectID = nil }
+        let resolved = GroupsRules.resolvedSelection(saved: wanted ?? selectedID ?? defaults?.string(forKey: Self.selectedKey), items: items)
         setSelected(resolved)
+    }
+
+    /// 지금 탭이 꺼낸 그룹 라우트(`.myGroups` · `.group` · `.groupRequests`)를 고른 그룹 · 열 화면으로 옮긴다. 다른 라우트면 false.
+    /// 문이 닫혀 있으면 여기 오지 않는다 — 라우터가 이미 `.now` 로 접었다(`MobileRouteRules.resolve`).
+    @discardableResult
+    package func openRoute(_ route: AingRoute) -> Bool {
+        switch route {
+        case .myGroups:
+            routePanel = .myGroups
+        case .group(let id):
+            selectOrRemember(id)
+            routePanel = nil
+        case .groupRequests(let id):
+            selectOrRemember(id)
+            routePanel = .requests(groupID: id)
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// 열 화면을 꺼낸다(꺼내면 비운다 — 같은 푸시로 두 번 열지 않는다).
+    package func consumeRoutePanel() -> GroupRoutePanel? {
+        defer { routePanel = nil }
+        return routePanel
+    }
+
+    private func selectOrRemember(_ id: String) {
+        if items.contains(where: { $0.id == id }) {
+            setSelected(id)
+            pendingSelectID = nil
+        } else {
+            pendingSelectID = id
+        }
     }
 
     /// 대화방 목록·글을 넣는다(넘김 뒤 `team_chat_unread`·`team_chat_page`, 그 전엔 데모).
@@ -148,6 +198,8 @@ package final class GroupsStore {
         globalOptIn = []
         consent = nil
         consentOnScreen = false
+        routePanel = nil
+        pendingSelectID = nil
         defaults?.removeObject(forKey: Self.selectedKey)
         defaults?.removeObject(forKey: Self.rankingsAllKey)
     }

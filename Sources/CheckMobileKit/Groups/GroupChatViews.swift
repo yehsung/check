@@ -5,12 +5,13 @@ import SwiftUI
 struct GroupDestinationView: View {
     let destination: GroupDestination
     let groups: GroupsStore
+    let router: MobileRouter
     let now: () -> Date
 
     var body: some View {
         switch destination {
         case .chat(let groupID):
-            GroupChatRoomView(groups: groups, groupID: groupID, now: now)
+            GroupChatRoomView(groups: groups, router: router, groupID: groupID, now: now)
                 .hidesTabBar(for: .conversation)
         }
     }
@@ -92,6 +93,8 @@ private struct GroupChatRow: View {
 /// 그룹 대화방(B안 ⑤ · MS-05·MS-06): 머리(아이콘 · 이름 · 인원 · 종) · '읽음 표시가 없는 방이에요' · 글 · 쓰기 칸(200자).
 struct GroupChatRoomView: View {
     let groups: GroupsStore
+    /// 보이는 방을 적는 곳(`visibleGroupChatID` — 그 방의 team_chat 푸시는 앞에서 띄우지 않는다).
+    let router: MobileRouter
     let groupID: String
     let now: () -> Date
 
@@ -127,6 +130,8 @@ struct GroupChatRoomView: View {
             composer
         }
         .background(MobileTheme.background)
+        .onAppear { router.visibleGroupChatID = groupID }
+        .onDisappear { if router.visibleGroupChatID == groupID { router.visibleGroupChatID = nil } }
         .overlay(alignment: .top) {
             if let toast {
                 Text(toast).font(.footnote.weight(.semibold)).foregroundStyle(.white)

@@ -696,6 +696,12 @@ package enum MessagesListRules {
         default: return nil
         }
     }
+
+    /// 그룹 대화방 라우트(1.0.20) → 메시지 탭에 쌓을 방. 그 밖은 nil.
+    package static func groupChatDestination(for route: AingRoute) -> GroupDestination? {
+        if case .groupChat(let teamID) = route { return .chat(groupID: teamID) }
+        return nil
+    }
 }
 
 // MARK: - 대화 줄

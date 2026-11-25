@@ -600,6 +600,11 @@ package final class PushCoordinator {
            let visible = context.router.visibleConversationPeerID, visible.lowercased() == peer {
             return .hidden
         }
+        // 그룹 대화방(1.0.20 · 명세 16 ◇): 지금 보고 있는 그 방의 새 글은 띄우지 않는다(1:1 대화와 같은 규칙).
+        if let team = payload.groupChatTeamID, isAppActive,
+           let visible = context.router.visibleGroupChatID, visible.lowercased() == team {
+            return .hidden
+        }
         // 근무 확인(0.3.51): 앱이 이미 앞에 있다 = 그 자체가 답이다. 위 refreshStores 가 생존 신호를 바로 보냈다 —
         // "10분 안에 앱을 열면…" 배너를 앱 안에서 띄우면 이미 연 사람에게 열라고 말하게 된다.
         if case .workCheck = payload.content, isAppActive {
@@ -619,6 +624,21 @@ package final class PushCoordinator {
             if let me = context.links.me { notifyFeedback(me, reportID: report) }
         case .workCheck:
             if let now = context.links.now { notifyWorkCheck(now) }
+        case .groupChat, .groupJoinRequest, .groupJoinResult:
+            // 1.0.20 그룹 셋 — 다시 읽을 서버 데이터가 아직 없다(대화방 안 읽은 수 · team_mine 은 11-28 CheckCore 그룹 층을 합칠 때
+            // `GroupsStore` 에 잇는다 — 그때 여기서 그 재조회를 부른다). 실시간 `team_chat` · `team` 신호도 같은 문을 쓴다.
+            break
+        case .duelInvite(let game, _):
+            // 실시간 신청 신호와 같은 문(직렬화된 재조회 — 받은 신청이 그 게임 로비 · 게임 탭 카드에 곧 온다).
+            switch game {
+            case .chess: context.chess.handleSignal()
+            case .tetris: context.tetris.handleSignal()
+            case .reversi: context.reversi.handleSignal()
+            case .crossy: context.crossyDuel.handleSignal()
+            case .alkkagi: context.alkkagi.handleSignal()
+            case .rummy: context.rummy.handleSignal()
+            case .mahjong: context.mahjong.handleSignal()
+            }
         }
     }
 

@@ -293,6 +293,9 @@ public final class MobileAppModel {
         links.me = me
         links.megaphoneBanner = megaphoneBanner
         links.groups = groups
+        router.routeResolver = { [weak groups] route in
+            MobileRouteRules.resolve(route, groupsVisible: groups?.isVisible ?? false)
+        }
         #if DEBUG
         if context.isDemo { MobileDemoGroups.apply(to: groups) }
         #endif

@@ -68,9 +68,9 @@ struct PushPermissionPrimerView: View {
             .padding(.top, MobileTheme.space4)
 
             InsetGroup {
-                ForEach(Array(PushKind.allCases.enumerated()), id: \.element) { index, kind in
+                ForEach(Array(PushKind.primerKinds.enumerated()), id: \.element) { index, kind in
                     GroupRow(
-                        divider: index == PushKind.allCases.count - 1 ? .none : .inset(PushKindRow.textLeading),
+                        divider: index == PushKind.primerKinds.count - 1 ? .none : .inset(PushKindRow.textLeading),
                         minHeight: 60
                     ) {
                         PushKindRow(kind: kind)

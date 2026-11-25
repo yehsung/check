@@ -78,6 +78,9 @@ object LoginText {
     const val requiredBuild = "필요한 빌드"
     fun requiredBuildValue(minBuild: Long): String = "$minBuild 이상"
     const val loading = "불러오는 중"
+
+    /** 〔판 10 WP-16〕 켜는 날부터(social_login) 구글·애플 단추 아래 — 이메일 칸은 기존 계정 로그인만(§13-5). */
+    const val existingEmailLogin = "이메일로 가입한 계정은 아래에서 로그인해요"
 }
 
 /** 세션 화면 시험 표식. */
@@ -89,6 +92,7 @@ object SessionTags {
     const val SIGN_UP = "login-signup"
     const val FORGOT = "login-forgot"
     const val CONFIRM_EXIT = "login-confirm-exit"
+    const val EXISTING_EMAIL = "login-existing-email"
     const val LAUNCH = "launch-screen"
     const val UPDATE = "update-screen"
     const val UPDATE_BUTTON = "update-open-store"
@@ -158,6 +162,9 @@ fun UpdateRequiredScreen(
  * 로그인 화면(재디자인 B): 아잉 + 워드마크 · 입력 그룹 · 로그인 단추(시작 그라디언트 — 로그인 전용) · 맨 아래 두 길(가입하기 · 비밀번호를 잊었어요).
  * [onPasswordReset] 은 지금 입력해 둔 이메일을 그대로 들고 넘어간다(재설정 화면에서 다시 치지 않게).
  * [onConfirmExit] 은 미확인 계정의 출구(가입 화면을 코드 단계로 연다).
+ * 〔판 10 WP-16〕 [social] 을 넘기고 서버 문 `social_login` 이 열려 있으면(켜는 날부터 · 숨김 쪽 Phase B) 머리 아래에 구글·애플 단추를 먼저 두고,
+ * 이메일 칸은 '이메일로 가입한 계정은 아래에서 로그인해요' 한 줄 아래 기존 계정 로그인으로 남긴다(§13-5). [socialNotice] 는 소셜 로그인 한 줄.
+ * 넘기지 않으면(데스크톱 · 판 9 시험) 지금 화면 그대로다.
  */
 @Composable
 fun LoginScreen(
@@ -168,10 +175,14 @@ fun LoginScreen(
     modifier: Modifier = Modifier,
     email: TextFieldState = rememberTextFieldState(session.storedEmail ?: ""),
     password: TextFieldState = rememberTextFieldState(),
+    social: SocialSignInActions? = null,
+    socialNotice: String? = null,
 ) {
     val colors = AingTheme.colors
     val notice by session.noticeFlow.collectAsState()
     val signingIn by session.isSigningInFlow.collectAsState()
+    val gate by session.serverGate.stateFlow.collectAsState()
+    val showsSocial = social != null && gate.socialLoginOpen
     val scope = rememberCoroutineScope()
     fun signIn() {
         val e = email.text.toString()
@@ -191,7 +202,12 @@ fun LoginScreen(
         },
     ) {
         BrandHeader(CharacterMood.Working, APP_DISPLAY_NAME, if (LocalDesktopWording.current) LoginText.ledeDesktop else LoginText.lede)
-        InsetGroup(Modifier.padding(top = AingDimens.space6)) {
+        if (showsSocial && social != null) {
+            SocialSignInSlot(social, Modifier.padding(top = AingDimens.space6).testTag(SocialTags.SLOT))
+            socialNotice?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = AingDimens.space3).testTag(SocialTags.NOTICE)) }
+            HelpText(LoginText.existingEmailLogin, Modifier.padding(top = AingDimens.space5).testTag(SessionTags.EXISTING_EMAIL))
+        }
+        InsetGroup(Modifier.padding(top = if (showsSocial) AingDimens.space3 else AingDimens.space6)) {
             FieldRow("envelope", AppIcon.Mail, divider = true) {
                 AingTextInput(email, LoginText.email, Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,

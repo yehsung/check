@@ -1,7 +1,8 @@
 // 원본: Sources/CheckMobileKit/Me/MeAccountDeletionView.swift @ 3bd04bd (계정 삭제 시트)
 //
 // 계정 삭제(Play 계정 삭제 정책 · iOS 5.1.1(v) 와 같은 자리 — 앱 안에서 지울 수 있어야 한다).
-// 위에서 아래로: 머리(✕ · 제목) → 무엇이 지워지는지 한 줄 + 목록 → 되돌릴 수 없음(경고) → (group 모드면 그룹 안내) → 제보는 익명으로 남는다 → 비밀번호 재입력 →
+// 위에서 아래로: 머리(✕ · 제목) → 무엇이 지워지는지 한 줄 + 목록 → 되돌릴 수 없음(경고) → (group 모드면 그룹 안내) → 제보는 익명으로 남는다 → 비밀번호 재입력
+// (〔판 10 WP-16〕 구글·애플로만 든 계정은 '그 공급자로 다시 로그인' 한 줄) →
 // 실패 문구 → [영구 삭제](위험 색). **삭제를 부르는 곳은 이 파일뿐이고, 이 파일 안에서도 단추 하나뿐이다**(소스 계약 — 키보드 완료 키는
 // 키보드만 내린다: 로그인 폼처럼 제출에 묶으면 키보드를 닫으려는 습관 한 번에 계정이 영구 삭제된다). 도는 중에는 ✕ 를 잠근다.
 // 순서(재인증 → 사진 → delete_my_account → 로컬 정리)는 세션 스토어(W2-a deleteAccount)가 지킨다 — 이 화면은 [onDelete] 하나만 부른다.
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.me.accountDeletionDidDisappear
+import com.yehsung.aingcheck.core.stores.me.accountDeletionSocialHelp
 import com.yehsung.aingcheck.core.stores.me.canDeleteAccount
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
@@ -54,6 +56,7 @@ object AccountDeletionTags {
     const val PASSWORD = "account-deletion-password"
     const val CONFIRM = "account-deletion-confirm"
     const val NOTICE = "account-deletion-notice"
+    const val SOCIAL_HELP = "account-deletion-social-help"
 }
 
 /**
@@ -94,6 +97,11 @@ fun AccountDeletionScreen(store: MeStore, onDelete: () -> Unit, onClose: () -> U
             MeText.deleteAccountNotes(gate.isGroupMode).forEach { note ->
                 Text(note, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = 4.dp))
             }
+            // 〔판 10 WP-16〕 구글·애플로만 든 계정은 비밀번호가 없다 — 칸 대신 '[영구 삭제]를 누르면 그 공급자 로그인 창이 열려요' 한 줄(같은 단추 하나).
+            val socialHelp = store.accountDeletionSocialHelp
+            if (socialHelp != null) {
+                InlineNotice(socialHelp, NoticeKind.Info, Modifier.testTag(AccountDeletionTags.SOCIAL_HELP))
+            } else {
             OutlinedTextField(
                 value = store.accountDeletionPassword,
                 onValueChange = { store.accountDeletionPassword = it },
@@ -108,6 +116,7 @@ fun AccountDeletionScreen(store: MeStore, onDelete: () -> Unit, onClose: () -> U
                 modifier = Modifier.fillMaxWidth().testTag(AccountDeletionTags.PASSWORD),
             )
             Text(MeText.deleteAccountPasswordHelp, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = 4.dp))
+            }
             store.accountDeletionNotice?.let { InlineNotice(it, NoticeKind.Error, Modifier.testTag(AccountDeletionTags.NOTICE)) }
             Button(
                 onClick = {

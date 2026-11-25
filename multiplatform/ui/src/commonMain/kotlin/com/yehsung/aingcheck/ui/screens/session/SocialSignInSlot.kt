@@ -1,8 +1,8 @@
 // 계약: server-contract.md §13-5(새 가입은 구글·애플로만 — 켜는 날부터) · §13-6 M(안드로이드 = 브라우저 PKCE, 복귀 aingcheck://auth/callback) · WBS WP-04 · WP-16
 //
-// 〔판 10 WP-04〕 구글·애플 단추 **자리**. 실제 로그인(브라우저 PKCE → `/auth/v1/token?grant_type=pkce` → adoptSignedInSession)은 WP-16 몫이다 —
-// 이 파일은 단추 모양과 켜짐 규칙만 둔다. WP-16 은 [SocialSignInActions] 에 두 동작을 채워 넘기기만 하면 된다(화면·문 판정은 그대로).
-// 동작이 null 이면 단추는 **꺼진 채** 보이고 '준비하고 있어요' 한 줄이 선다(가입 길이 0 인 것처럼 보이지 않게 — 그러나 누를 수 없다).
+// 〔판 10 WP-04 · WP-16〕 구글·애플 단추 둘(가입 화면 · 로그인 화면 공용). 이 파일은 단추 모양과 켜짐 규칙만 둔다 — 로그인 한 번
+// (브라우저 PKCE → `/auth/v1/token?grant_type=pkce` → adoptSignedInSession)은 세션 층 SocialSignInStore 가 하고, Android 셸이 그 두 동작을
+// [SocialSignInActions] 로 넘긴다. 동작이 null 인 조립(Windows 데스크톱 — 소셜 로그인이 없다)에서는 단추가 꺼진 채 보이고 '준비하고 있어요' 한 줄이 선다.
 package com.yehsung.aingcheck.ui.screens.session
 
 import androidx.compose.foundation.layout.Arrangement
@@ -20,19 +20,19 @@ import com.yehsung.aingcheck.ui.screens.session.kit.NoticeKind
 import com.yehsung.aingcheck.ui.theme.AingDimens
 
 /**
- * 구글·애플 단추가 할 일(WP-16 이 채운다). null = 아직 이어지지 않음 → 단추 꺼짐.
- * [isBusy] 는 브라우저에서 돌아오기를 기다리는 동안(두 단추를 함께 끈다).
+ * 구글·애플 단추가 할 일(Android 셸이 SocialSignInStore 로 채운다). null = 이 조립에는 소셜 로그인이 없다 → 단추 꺼짐.
+ * [isBusy] 는 돌아온 코드를 세션으로 바꾸는 동안(두 단추를 함께 끈다 — 브라우저를 기다리는 동안은 켜 둔다).
  */
 data class SocialSignInActions(
     val google: (() -> Unit)? = null,
     val apple: (() -> Unit)? = null,
     val isBusy: Boolean = false,
 ) {
-    /** 둘 다 이어지지 않았다(WP-16 전 판). */
+    /** 둘 다 이어지지 않았다(소셜 로그인이 없는 조립). */
     val isUnwired: Boolean get() = google == null && apple == null
 
     companion object {
-        /** WP-16 전 기본값 — 단추 둘 다 꺼짐. */
+        /** 소셜 로그인이 없는 조립의 기본값 — 단추 둘 다 꺼짐. */
         val None: SocialSignInActions = SocialSignInActions()
     }
 }
@@ -43,7 +43,7 @@ object SocialSignInRules {
     fun appleEnabled(actions: SocialSignInActions): Boolean = actions.apple != null && !actions.isBusy
 }
 
-/** 구글·애플 단추 둘(+ 이어지지 않았으면 안내 한 줄). 가입 화면이 켜는 날부터 그리고, WP-16 이 로그인 화면에도 같은 것을 단다. */
+/** 구글·애플 단추 둘(+ 이어지지 않았으면 안내 한 줄). 가입 화면 · 로그인 화면이 켜는 날부터(서버 문 social_login) 그린다. */
 @Composable
 fun SocialSignInSlot(actions: SocialSignInActions, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
@@ -66,4 +66,5 @@ object SocialTags {
     const val GOOGLE = "social-google"
     const val APPLE = "social-apple"
     const val PREPARING = "social-preparing"
+    const val NOTICE = "social-notice"
 }

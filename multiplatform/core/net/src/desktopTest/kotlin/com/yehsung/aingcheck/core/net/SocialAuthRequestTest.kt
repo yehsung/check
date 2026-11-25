@@ -1,6 +1,6 @@
 // 계약: server-contract.md §3-1(GoTrue `/authorize` · `token?grant_type=pkce` · Edge account-delete-apple) · §13-6 M · RFC 7636 부록 B ·
 //       공용 층 restructure/mac-int:Sources/CheckCore/Group/SocialAuth.swift · 인계 android-social-login-handoff.md §2 (Kotlin 전용 — Swift 골든 없음)
-// 〔판 10 WP-16〕 구글·애플 로그인 망 쪽: 로그인 주소 글자 그대로 · PKCE 시험 벡터 · 토큰 교환 요청 모양 · 애플 연결 끊기 404 = 아직 없음 · JWT 로그인 수단 읽기.
+// 〔판 10 WP-16〕 구글·애플 로그인 망 쪽: 로그인 주소 글자 그대로 · PKCE 시험 벡터 · 토큰 교환 요청 모양 · 애플 연결 끊기 응답 표(막는 값 없음) · JWT 로그인 수단 읽기.
 package com.yehsung.aingcheck.core.net
 
 import com.yehsung.aingcheck.core.wire.SupabaseSession
@@ -103,23 +103,44 @@ class SocialAuthRequestTest {
         assertEquals(AuthErrorDisposition.fatal, AuthErrorRules.classify(error))
     }
 
-    // 없으면: 함수가 아직 없는 서버(G06 전)에서 애플 가입자는 계정을 영영 못 지운다 · 다른 토큰으로 나간다.
+    // 서버 초안(edge/account-delete-apple README) 응답 표를 결과로 접는다 — HTTP 상태로 던지지 않는다(삭제를 막는 값이 없다).
+    // 없으면: 함수가 올라간 날부터 `{}`(애플 코드 없음)에 400 invalid 가 와 애플 계정은 안드로이드에서 영영 못 지운다 · 함수가 탈퇴까지 마쳤는데
+    // delete_my_account 를 또 불러 실패로 보인다 · 다른 토큰으로 나간다.
     @Test
-    fun appleRevokeTreats404AsNotYet(): Unit = runBlocking {
+    fun appleRevokeFoldsEveryStatusIntoAResult(): Unit = runBlocking {
         val router = MockRouter().on(
             HttpMethod.Post, SocialAuthPaths.accountDeleteApple,
+            StubResponse.Json("""{"status":"ok","apple_revoked":true,"deleted":true}"""),
             StubResponse.Json("""{"status":"ok"}"""),
+            StubResponse.Json("""{"status":"ok","deleted":"true"}"""),
             StubResponse.Json("""{"code":"NOT_FOUND","message":"Requested function was not found"}""", 404),
+            StubResponse.Json("""{"status":"invalid"}""", 400),
+            StubResponse.Json("""{"status":"not_apple"}""", 409),
+            StubResponse.Json("""{"status":"unauthorized"}""", 401),
+            StubResponse.Json("""{"status":"delete_failed","apple_revoked":true}""", 500),
             StubResponse.Json("""{"message":"upstream"}""", 503),
         )
         val s = service(router)
-        assertEquals(AppleRevokeResult.REVOKED, s.revokeAppleBeforeDeletion("fresh"))
-        assertEquals(AppleRevokeResult.NOT_DEPLOYED, s.revokeAppleBeforeDeletion("fresh"))
-        val error = assertFailsWith<SupabaseWorkServiceError> { s.revokeAppleBeforeDeletion("fresh") }
-        assertEquals(AuthErrorDisposition.transient, AuthErrorRules.classify(error))
+        val results = (1..9).map { s.revokeAppleBeforeDeletion("fresh") }
+        assertEquals(
+            listOf(
+                AppleRevokeResult.DELETED,
+                AppleRevokeResult.REVOKED,
+                AppleRevokeResult.REVOKED, // 글자 "true" 는 bool 이 아니다 — 지웠다고 믿지 않고 delete_my_account 로 마저 지운다
+                AppleRevokeResult.NOT_DEPLOYED,
+                AppleRevokeResult.NOT_REVOKED,
+                AppleRevokeResult.NOT_REVOKED,
+                AppleRevokeResult.NOT_REVOKED,
+                AppleRevokeResult.NOT_REVOKED,
+                AppleRevokeResult.NOT_REVOKED,
+            ),
+            results,
+        )
+        assertEquals(9, router.requests.size)
         for (r in router.requests) {
-            assertEquals("{}", r.bodyText)
+            assertEquals("{}", r.bodyText, "애플 코드 · 토큰을 지어 싣지 않는다")
             assertEquals(listOf("Bearer fresh"), r.headers["Authorization"])
+            assertEquals(listOf(ANON), r.headers["apikey"])
         }
     }
 

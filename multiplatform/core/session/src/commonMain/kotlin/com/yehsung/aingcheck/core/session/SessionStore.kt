@@ -6,6 +6,7 @@ import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.foundation.platform.SingleInstanceGuard
 import com.yehsung.aingcheck.core.foundation.platform.TokenVault
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
+import com.yehsung.aingcheck.core.net.AppleRevokeResult
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.JWTClaims
 import com.yehsung.aingcheck.core.net.SocialAccountProviders
@@ -500,7 +501,7 @@ class SessionStore(
      * 재인증이 만든 두 번째 서버 세션은 RPC 가 실패했을 때 `logout?scope=local` 로 닫는다(성공했으면 cascade 로 이미 없다).
      * 쥔 아잉 큐브 판 · 방은 여기서 나가지 않는다 — 서버 `delete_my_account` 가 같은 트랜잭션에서 기권 · 방 정리를 한다(먼저 나가면 삭제가 실패해도 기권이 안 되돌아간다).
      * 〔판 10 WP-16〕 구글·애플로만 든 계정([accountDeletionMethod] 가 소셜)은 비밀번호가 없다 → 요청 없이 [AccountDeletionFailure.SocialReauthRequired]
-     * (화면은 [deleteSocialAccount] 로 간다). 애플이 이어진 메일 계정은 2 앞에서 애플 연결도 끊는다([finishAccountDeletion]).
+     * (화면은 [deleteSocialAccount] 로 간다). 애플이 이어진 메일 계정은 2 와 3 사이에서 애플 연결도 끊어 본다(최선 노력 — [finishAccountDeletion]).
      */
     suspend fun deleteAccount(password: String): AccountDeletionOutcome {
         if (!isSignedIn) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
@@ -541,7 +542,7 @@ class SessionStore(
 
     /**
      * 〔판 10 WP-16〕 구글·애플로만 든 계정의 영구 삭제. 1 재인증 = [reauthenticate](그 공급자로 브라우저에서 다시 로그인 — 받은 세션은 들이지 않는다) →
-     * **같은 사람인지**(아니면 그 세션만 닫고 멈춘다) → 애플이면 `account-delete-apple`(404 = 아직 없음 → 그대로) → 사진 둘 → `delete_my_account` →
+     * **같은 사람인지**(아니면 그 세션만 닫고 멈춘다) → 사진 둘 → 애플이면 `account-delete-apple`(최선 노력 — 철회 못 해도 그대로) → `delete_my_account` →
      * 로컬 정리. 비밀번호 길과 뒤 단계는 한 벌([finishAccountDeletion])이다. 사용자가 브라우저를 닫으면 [AccountDeletionFailure.SocialReauthCancelled].
      */
     suspend fun deleteSocialAccount(reauthenticate: suspend (SocialProvider) -> SocialReauthOutcome): AccountDeletionOutcome {
@@ -573,44 +574,46 @@ class SessionStore(
         }
     }
 
-    /** 재인증 뒤 단계 한 벌(비밀번호 · 소셜 공용): (애플이면 연결 끊기) → 사진 둘 → `delete_my_account`(재인증 토큰) → 로컬 정리. */
+    /**
+     * 재인증 뒤 단계 한 벌(비밀번호 · 소셜 공용): 사진 둘 → (애플이 이어졌으면 연결 끊기 — 최선 노력) → `delete_my_account`(재인증 토큰) → 로컬 정리.
+     * 〔WP-16 검토〕 애플 연결 끊기는 삭제의 조건이 아니다([AppleRevokeResult] — 안드로이드는 함수가 요구하는 애플 코드를 받을 수 없어 철회를 막는 값으로
+     * 두면 애플 계정은 영영 못 지운다). 함수가 탈퇴까지 마쳤다고 하면(`deleted:true`) `delete_my_account` 를 다시 부르지 않는다 — 그래서 사진이 먼저다.
+     */
     private suspend fun finishAccountDeletion(reauth: SupabaseSession, startGeneration: Int, revokesApple: Boolean): AccountDeletionOutcome {
-        if (revokesApple) {
-            // 애플 연결 끊기(계약 §3-1 ◇ · ◇40). 404 = 함수가 아직 없다 → 그대로 간다. 그 밖의 실패면 지우지 않는다(사진도 남긴다 — 다시 누르면 처음부터).
-            try {
-                service.revokeAppleBeforeDeletion(reauth.accessToken)
-            } catch (error: Throwable) {
-                rethrowIfOwnCancellation(error)
-                service.signOut(reauth.accessToken)
-                if (startGeneration != generation) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
-                return when (AuthErrorRules.classify(error)) {
-                    AuthErrorDisposition.cancelled, AuthErrorDisposition.transient -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Network)
-                    AuthErrorDisposition.fatal -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Rejected)
-                }
-            }
-        }
-
         service.deleteAvatarIfAny(reauth.accessToken, reauth.userID)
         // 〔판 10 · WP-09〕 새 경로(`<uid>/<무작위>.jpg`)의 지금 사진도 먼저 지운다 — 따로 선 최선 노력 단계(실패는 무시). 서버 함수의 폴더
         // 지우기는 운영 Storage 가 SQL 삭제를 막아 매일 청소로 미뤄진다(계약 §1-11 · 서버 초안 g1_06 ③). 문(`features.avatar_folder`)이 닫힌
         // 서버에는 부르지 않는다 — 그 서버에는 폴더 사진이 없고, 판 9 요청 모음(골든 delete-account-order)이 그대로 선다.
         if (serverGate.state.gates.avatarFolder) service.deleteFolderAvatarIfAny(reauth.accessToken, reauth.userID)
 
-        try {
-            service.deleteMyAccount(reauth.accessToken)
-        } catch (error: Throwable) {
-            rethrowIfOwnCancellation(error)
-            service.signOut(reauth.accessToken)
-            if (startGeneration != generation) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
-            if (isMissingDeviceFunction(error)) return AccountDeletionOutcome.Failed(AccountDeletionFailure.ServerNotReady)
-            return when (AuthErrorRules.classify(error)) {
-                AuthErrorDisposition.cancelled, AuthErrorDisposition.transient -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Network)
-                AuthErrorDisposition.fatal -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Rejected)
+        // 함수가 철회와 탈퇴(account__delete — delete_my_account 와 같은 길)를 함께 마쳤으면 RPC 를 다시 부르지 않는다(사라진 계정에 나가 실패로 보일 수 있다).
+        val deletedByAppleFunction = revokesApple && revokeAppleBestEffort(reauth) == AppleRevokeResult.DELETED
+
+        if (!deletedByAppleFunction) {
+            try {
+                service.deleteMyAccount(reauth.accessToken)
+            } catch (error: Throwable) {
+                rethrowIfOwnCancellation(error)
+                service.signOut(reauth.accessToken)
+                if (startGeneration != generation) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
+                if (isMissingDeviceFunction(error)) return AccountDeletionOutcome.Failed(AccountDeletionFailure.ServerNotReady)
+                return when (AuthErrorRules.classify(error)) {
+                    AuthErrorDisposition.cancelled, AuthErrorDisposition.transient -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Network)
+                    AuthErrorDisposition.fatal -> AccountDeletionOutcome.Failed(AccountDeletionFailure.Rejected)
+                }
             }
         }
         // 서버가 지웠다. 그 사이 세대가 바뀌었으면(실시간 갱신이 치명으로 끝나 이미 로그아웃) 로컬은 이미 비었다 — 다시 비우지 않는다.
         if (startGeneration == generation) endSession(cleanup = null)
         return AccountDeletionOutcome.Deleted
+    }
+
+    /** `account-delete-apple` 한 번(계약 §3-1 ◇ · ◇40). 전송 실패도 삼킨다 — 철회 못 함([AppleRevokeResult.NOT_REVOKED]) · 삭제는 계속. */
+    private suspend fun revokeAppleBestEffort(reauth: SupabaseSession): AppleRevokeResult = try {
+        service.revokeAppleBeforeDeletion(reauth.accessToken)
+    } catch (error: Throwable) {
+        rethrowIfOwnCancellation(error)
+        AppleRevokeResult.NOT_REVOKED
     }
 
     /** 치명 만료(refresh token 무효 등). 서버에 알릴 토큰이 없으므로 로컬만 정리한다. 이메일은 남긴다(같은 사람이 다시 들어온다). */

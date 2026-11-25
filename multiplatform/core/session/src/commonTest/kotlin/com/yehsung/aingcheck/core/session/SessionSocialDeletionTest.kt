@@ -1,7 +1,7 @@
 // 계약: server-contract.md §3-1(my_account.providers · delete_my_account · Edge account-delete-apple) · §13-1 #4·#5 · ◇40 · WBS WP-16(계정 삭제 소셜 갈래)
 // (Kotlin 전용 — Swift 골든 없음)
 // 〔판 10 WP-16〕 계정 삭제 소셜 갈래: 'email' 없는 계정은 비밀번호 길이 요청 없이 SocialReauthRequired → 그 공급자 재로그인 → 같은 사람이면
-//   (애플이면 연결 끊기 — 404 는 아직 없음) → 사진 둘 → delete_my_account(재로그인 토큰) → 로컬 정리. 다른 사람 · 취소 · 연결 끊기 실패면 지우지 않는다.
+//   사진 둘 → (애플이면 연결 끊기 — 최선 노력, 막지 않음) → delete_my_account(재로그인 토큰) → 로컬 정리. 다른 사람 · 취소면 지우지 않는다.
 package com.yehsung.aingcheck.core.session
 
 import com.yehsung.aingcheck.core.net.SocialProvider
@@ -85,13 +85,24 @@ class SessionSocialDeletionTest {
         h.assertClean()
     }
 
-    // 애플: 사진·RPC 앞에서 연결 끊기 · 404 = 아직 없음 → 그대로 · 503 = 지우지 않고(사진도 남김) 재로그인 세션만 닫는다.
+    // 애플: 사진 둘 → 연결 끊기(최선 노력) → delete_my_account. 함수의 어떤 답도 삭제를 막지 않는다 — 안드로이드는 함수가 요구하는 애플 코드가 없어
+    // 운영 함수는 `{}` 에 400 invalid 를 준다(서버 초안 README). 함수가 탈퇴까지 마쳤다고 하면(deleted:true) delete_my_account 를 다시 부르지 않는다.
+    // 없으면: 함수가 올라간 날부터 애플 계정은 안드로이드에서 영영 못 지운다(Play 계정 삭제 정책) · 지워진 계정에 RPC 가 나가 실패로 보인다.
     @Test
-    fun appleRevokesFirstAndTreats404AsNotYet() = runTest {
-        for ((reply, deleted) in listOf(
+    fun appleRevokeIsBestEffortAndNeverBlocksDeletion() = runTest {
+        val photos = listOf(
+            "DELETE /storage/v1/object/avatars/user-1.jpg",
+            "GET /rest/v1/profiles",
+            "DELETE /storage/v1/object/avatars/user-1/0ld00000-0000-4000-8000-000000000000.jpg",
+            "POST /functions/v1/account-delete-apple",
+        )
+        for ((reply, callsRpc) in listOf(
+            Reply.Json("""{"status":"ok","apple_revoked":true,"deleted":true}""") to false,
             Reply.Json("""{"status":"ok"}""") to true,
             Reply.Json("""{"code":"NOT_FOUND","message":"Requested function was not found"}""", 404) to true,
-            SessionFixtures.serverDown to false,
+            Reply.Json("""{"status":"invalid"}""", 400) to true,
+            Reply.Json("""{"status":"not_configured"}""", 500) to true,
+            SessionFixtures.serverDown to true,
         )) {
             val server = Server("""["apple"]""").also { it.apple = reply }
             val h = signedIn(server)
@@ -99,16 +110,12 @@ class SessionSocialDeletionTest {
             val before = h.server.requests.size
             val outcome = h.store.deleteSocialAccount(reauthAs("user-1"))
             advanceUntilIdle()
-            val after = keys(h.server.requests.drop(before))
-            assertEquals("POST /functions/v1/account-delete-apple", after.first())
-            if (deleted) {
-                assertEquals(AccountDeletionOutcome.Deleted, outcome)
-                assertEquals("POST rpc/delete_my_account", after.last())
-            } else {
-                assertEquals(AccountDeletionOutcome.Failed(AccountDeletionFailure.Network), outcome)
-                assertEquals(listOf("POST /functions/v1/account-delete-apple", "POST /auth/v1/logout"), after)
-                assertEquals(SessionPhase.SignedIn, h.store.phase)
-            }
+            val after = h.server.requests.drop(before)
+            assertEquals(AccountDeletionOutcome.Deleted, outcome, "$reply")
+            assertEquals(if (callsRpc) photos + "POST rpc/delete_my_account" else photos, keys(after), "$reply")
+            assertEquals(listOf("Bearer social-fresh"), after.map { it.authorization }.distinct(), "모두 재로그인 토큰")
+            assertEquals("{}", after.single { it.path == "/functions/v1/account-delete-apple" }.bodyText)
+            assertEquals(SessionPhase.SignedOut, h.store.phase)
             h.assertClean()
         }
     }
@@ -146,8 +153,8 @@ class SessionSocialDeletionTest {
         assertEquals(AccountDeletionOutcome.Deleted, h.store.deleteAccount("pw"))
         advanceUntilIdle()
         val after = keys(h.server.requests.drop(before))
-        assertEquals(listOf("POST /auth/v1/token", "POST /functions/v1/account-delete-apple"), after.take(2))
-        assertEquals("POST rpc/delete_my_account", after.last())
+        assertEquals("POST /auth/v1/token", after.first())
+        assertEquals(listOf("POST /functions/v1/account-delete-apple", "POST rpc/delete_my_account"), after.takeLast(2), "사진 뒤 · RPC 앞에서 한 번")
         assertEquals(AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn), h.store.deleteSocialAccount(reauthAs("user-1")))
         h.assertClean()
     }

@@ -110,7 +110,8 @@ class AccountDeletionAndroidPathTest {
                         path == "/rest/v1/rpc/my_account" -> json("""{"status":"ok","user_id":"$me","providers":$providers}""")
                         path == "/functions/v1/account-delete-apple" -> {
                             events += "apple:$bearer"
-                            json("""{"status":"ok"}""")
+                            // 서버 초안(edge/account-delete-apple)은 애플 authorization_code 가 없는 본문에 400 invalid — 안드로이드는 그 코드를 받을 수 없다.
+                            json("""{"status":"invalid"}""", 400)
                         }
                         path == "/rest/v1/rpc/register_device_fcm" -> json("""{"status":"ok","device_id":"d","push_prefs":{"message":true,"gomoku_invite":true,"feedback_reply":true}}""")
                         else -> json("""{"message":"unrouted $path"}""", 418).also { events += "unrouted:$path" }
@@ -236,7 +237,8 @@ class AccountDeletionAndroidPathTest {
 
     /**
      * 〔판 10 WP-16〕 구글·애플로만 든 계정: 비밀번호 없이 [영구 삭제] → 그 공급자 브라우저 재로그인(소셜 로그인 스토어) → 같은 새 토큰으로 사진 · RPC →
-     * 로컬 → Android 정리. 애플이면 사진 앞에서 연결을 끊는다. 없으면: 소셜 계정이 비밀번호 칸에 막혀 계정을 못 지운다(Play 계정 삭제 정책).
+     * 로컬 → Android 정리. 애플이면 사진 뒤 · RPC 앞에서 연결 끊기를 한 번 해 보고, 함수가 거절해도(애플 코드 없음 → 400) 지운다.
+     * 없으면: 소셜 계정이 비밀번호 칸에 막혀 계정을 못 지운다 · 함수가 올라간 날부터 애플 계정은 못 지운다(Play 계정 삭제 정책).
      */
     @Test
     fun socialOnlyAccountReauthsInTheBrowserThenDeletes() = runTest {
@@ -260,8 +262,8 @@ class AccountDeletionAndroidPathTest {
                 providers,
                 listOfNotNull(
                     "reauth",
-                    "apple:fresh-access".takeIf { expectsApple },
                     "avatar:fresh-access",
+                    "apple:fresh-access".takeIf { expectsApple },
                     "rpc:delete_my_account:fresh-access",
                     "local:cleared",
                     "android:notifications",

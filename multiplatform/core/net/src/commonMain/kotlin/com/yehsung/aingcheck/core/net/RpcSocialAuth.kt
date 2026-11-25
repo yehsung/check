@@ -35,7 +35,7 @@ object SocialAuthPaths {
     const val authorize: String = "/auth/v1/authorize"
     const val token: String = "/auth/v1/token"
 
-    /** 애플 가입자 삭제 때 애플 연결 끊기(Edge 함수 — 계약 §3-1 ◇ · G06). 본문 모양은 계약에 없다 → 새 토큰만 싣는다(`{}`). */
+    /** 애플 가입자 삭제 때 애플 연결 끊기(Edge 함수 — 계약 §3-1 ◇ · G06). 안드로이드는 애플 코드가 없어 `{}` 만 싣는다 — [AppleRevokeResult]. */
     const val accountDeleteApple: String = "/functions/v1/account-delete-apple"
 
     /** 안드로이드 복귀 주소(GoTrue 허용 목록에 **이 글자 그대로** — 인계 §3 · §13-6 M). 아이폰 구글도 같은 주소를 쓴다. */
@@ -65,6 +65,8 @@ object PKCE {
 /**
  * 브라우저로 열 GoTrue 로그인 주소(구글·애플 공용). 질의 이름 · 차례 · `s256` 소문자까지 CheckCore `socialAuthorizeURL` 과 같다.
  * 값은 RFC 3986 비예약 글자만 두고 모두 `%XX`(대문자)로 싼다 — 복귀 주소는 `aingcheck%3A%2F%2Fauth%2Fcallback` 이 된다(인계 §2 글자 그대로).
+ * 〔WP-16 검토〕 CheckCore 는 `URLComponents.queryItems` 라 `:` · `/` 를 싸지 않는다(`redirect_to=aingcheck://auth/callback` — 11-26 실측). 바이트는 다르나
+ * GoTrue 는 질의를 풀어(Go `url.Query`) 같은 `aingcheck://auth/callback` 로 허용 목록과 견주므로 둘 다 받는다 — 여기는 인계 글자를 따른다.
  * 주소 앞부분은 서비스의 [SupabaseWorkService.projectURL](조립의 생성 구성 한 곳)이다 — 여기서 프로젝트 주소를 박지 않는다.
  */
 fun SupabaseWorkService.socialAuthorizeURL(provider: SocialProvider, redirectTo: String, codeChallenge: String): String =
@@ -90,26 +92,54 @@ suspend fun SupabaseWorkService.exchangePKCE(authCode: String, codeVerifier: Str
     return SocialSignInGrant(SupabaseSession(r.accessToken, r.refreshToken, r.user.id), r.user.email?.takeIf { it.isNotEmpty() })
 }
 
-/** 애플 연결 끊기 결과. */
+/**
+ * 애플 연결 끊기 결과(서버 초안 `server-drafts/edge/account-delete-apple/README.md` 의 응답 표 — 계약 §3-1 ◇ '확인 못 함' · WBS Q-20 열림).
+ * **삭제를 막는 값은 없다**: 함수는 `authorization_code`(애플이 준 코드)를 요구하는데, 안드로이드 브라우저 PKCE 에서는 애플 코드를 GoTrue 가 자기
+ * 콜백에서 써 버려 앱이 받을 수 없다(인계 §1 — 애플 Return URL 은 https 만). 그래서 철회는 최선 노력이고 삭제는 `delete_my_account` 가 한다
+ * (함수 주석: '철회가 안 되면 … 앱이 delete_my_account 를 부를지 정한다'). 철회를 삭제의 조건으로 두면 함수가 올라간 날부터 애플 계정은
+ * 안드로이드에서 영영 못 지운다(Play 계정 삭제 정책).
+ */
 enum class AppleRevokeResult {
-    /** 2xx — 서버가 받았다. */
+    /** 2xx + `"deleted":true` — 함수가 철회하고 탈퇴(`account__delete`)까지 마쳤다. `delete_my_account` 를 다시 부르지 않는다. */
+    DELETED,
+
+    /** 2xx(지웠다는 표시 없음) — 철회만 됐다. `delete_my_account` 로 마저 지운다. */
     REVOKED,
 
-    /** 404 — 함수가 아직 없다(G06 전). 부르는 쪽은 `delete_my_account` 로 그대로 간다(인계 · 계약 ◇ '확인 못 함'). */
+    /** 404 — 함수가 아직 없다(G06 전). `delete_my_account` 로 그대로 간다. */
     NOT_DEPLOYED,
+
+    /**
+     * 그 밖(400 `invalid` — 애플 코드가 없다 · 409 `not_apple` · 401 · 5xx `not_configured`·`delete_failed` …). 철회는 못 했다 —
+     * `delete_my_account` 로 그대로 간다(토큰이 거절됐으면 그 RPC 가 같은 이유로 실패를 돌려준다).
+     */
+    NOT_REVOKED,
 }
 
 /**
- * Edge `account-delete-apple`(애플 가입자 삭제 직전 — 애플 토큰 철회). [accessToken] 은 **삭제 직전 애플 재로그인으로 받은 새 토큰**이다.
- * 계약이 본문 모양을 정하지 않았다 → `{}` 만 싣는다(서버가 토큰의 사람으로 고른다). 2xx = [AppleRevokeResult.REVOKED] ·
- * 404 = [AppleRevokeResult.NOT_DEPLOYED] · 그 밖은 서비스 오류로 던진다(부르는 쪽이 일시 · 치명을 가른다).
+ * Edge `account-delete-apple`(애플 가입자 삭제 직전 — 애플 토큰 철회). [accessToken] 은 **삭제 직전 다시 확인으로 받은 새 토큰**이다.
+ * 안드로이드는 애플 `authorization_code` 가 없어 `{}` 만 싣는다(코드 · 토큰을 지어 싣지 않는다). HTTP 상태는 던지지 않고 [AppleRevokeResult] 로
+ * 접는다 — 전송 실패만 던진다(부르는 쪽이 최선 노력으로 삼킨다).
  */
 suspend fun SupabaseWorkService.revokeAppleBeforeDeletion(accessToken: String): AppleRevokeResult {
     val response = rawRequest(SocialAuthPaths.accountDeleteApple, "POST", emptyList(), "{}".encodeToByteArray(), "application/json", accessToken, null, emptyMap())
     return when (response.statusCode) {
-        in 200..299 -> AppleRevokeResult.REVOKED
+        in 200..299 -> if (AppleRevokeBody.saysDeleted(response.body)) AppleRevokeResult.DELETED else AppleRevokeResult.REVOKED
         404 -> AppleRevokeResult.NOT_DEPLOYED
-        else -> throw serviceError(response.statusCode, response.body)
+        else -> AppleRevokeResult.NOT_REVOKED
+    }
+}
+
+/** 함수 응답 본문 읽기(초안 README: 200 `{"status":"ok","apple_revoked":true,"deleted":true}`). JSON bool `true` 만 '지웠다'로 본다. */
+internal object AppleRevokeBody {
+    fun saysDeleted(body: ByteArray): Boolean {
+        val root = try {
+            Json.parseToJsonElement(body.decodeToString()) as? JsonObject
+        } catch (e: Exception) {
+            null
+        } ?: return false
+        val flag = root["deleted"] as? JsonPrimitive ?: return false
+        return !flag.isString && flag.content == "true"
     }
 }
 

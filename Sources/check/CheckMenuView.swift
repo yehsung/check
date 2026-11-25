@@ -969,7 +969,8 @@ struct CheckMenuView: View {
                             // 없다 — 자세한 근거는 `leagueClockNow` 주석.
                             now: { store.leagueClockNow },
                             extraChromeHeight: listExtraChromeHeight,
-                            clipsOverflowInsteadOfScroll: previewClipsOverflowList
+                            clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                            groupWording: store.showsGroupScreens
                         )
                     } else if store.isTokenBoardVisible {
                         // AI 토큰 순위 페이지(앱 사용자 전체 공개). 리그와 같은 뼈대(뒤로 + 제목 + 고정 행높이 리스트/스크롤).
@@ -1375,8 +1376,9 @@ struct CheckMenuSideRail: View {
             .background(DailyMissionRolloverWake(store: store))
             CheckMenuRailButton(
                 icon: "chart.bar.xaxis",
-                label: "팀 현황",
-                help: "팀별 현황",
+                // 그룹 개편(DV-09): 그룹 화면 문이 열리면 '팀' → '그룹'(legacy 는 지금 글자 그대로).
+                label: store.showsGroupScreens ? "그룹 현황" : "팀 현황",
+                help: store.showsGroupScreens ? "그룹별 현황" : "팀별 현황",
                 isActive: store.isLeaderboardVisible
             ) {
                 store.toggleLeaderboard()
@@ -2865,8 +2867,15 @@ private struct LeaderboardPanel: View {
     var extraChromeHeight: CGFloat = 0
     // 스냅샷 전용: 초과 리스트를 ScrollView 대신 클립으로 그린다(ImageRenderer 육안 확인용). 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    // 그룹 개편(DV-09): 그룹 화면 문이 열렸으면 화면 글자의 '팀'을 '그룹'으로 읽는다(legacy = false — 한 글자도 안 바뀐다).
+    var groupWording: Bool = false
     // 재오픈 때 얼어 있던 시계를 되살리기 위한 재평가 트리거(body 첫 줄 주석 참고). 값은 안 쓴다.
     @Environment(\.controlActiveState) private var controlActiveState
+
+    /// 화면 글자의 '팀' → '그룹'(그룹 화면 문이 열렸을 때만 — DV-09).
+    private func word(_ text: String) -> String {
+        groupWording ? text.replacingOccurrences(of: "팀", with: "그룹") : text
+    }
 
     // 팀 행 고정 높이·간격. 팀원 행보다 높다(아바타 + 이름/시간 + 게이지 + 캡션 3단).
     private static let rowHeight: CGFloat = 58
@@ -2905,7 +2914,7 @@ private struct LeaderboardPanel: View {
         //   버튼 배선이 바뀌는 순간 조용히 같이 뒤집힌다. 주는 주 키로 판정한다.
         let isPastWeek = !TeamLeagueWeekNavigator.isCurrentWeek(weekKey, now: now)
         // 과거 주 머리글 아래 한 줄(이번 주는 nil).
-        let weekNote = LeagueWeekNote.text(isPastWeek: isPastWeek, myTeamMissing: myTeamMissing)
+        let weekNote = LeagueWeekNote.text(isPastWeek: isPastWeek, myTeamMissing: myTeamMissing).map(word)
         // ◂ 는 과거로(6주 전에서 비활성), ▸ 는 현재 쪽으로(이번 주면 비활성 — 미래는 볼 수 없다).
         let canStepBack = TeamLeagueWeekNavigator.canStepBack(from: weekKey, now: now)
         let canStepForward = TeamLeagueWeekNavigator.canStepForward(from: weekKey, now: now)
@@ -2923,7 +2932,7 @@ private struct LeaderboardPanel: View {
                         IconButton(icon: "arrowtriangle.left.fill", help: "이전 주", enabled: canStepBack) { onStepWeek(-1) }
                     }
                     // 이번 주에는 "팀별 이번 주" — 제목 문자열이 예전과 **한 글자도 다르지 않다**.
-                    Text("팀별 \(TeamLeagueWeekNavigator.displayTitle(weekKey, now: now))")
+                    Text("\(groupWording ? "그룹" : "팀")별 \(TeamLeagueWeekNavigator.displayTitle(weekKey, now: now))")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(CheckTheme.primaryText)
                         .lineLimit(1)
@@ -2985,13 +2994,13 @@ private struct LeaderboardPanel: View {
                 // 원본에 팀이 있었는데 표시 목록이 비면 필터로 전부 숨겨진 것 — 중립 문구. 원본도 비면 로드 전/실패로
                 // 보고 fallbackStatus(동기화 상태 문구)를 쓴다(결정적 판정은 LeaderboardEmptyMessage 로 격리).
                 HStack(spacing: 8) {
-                    Text(LeaderboardEmptyMessage.text(
+                    Text(word(LeaderboardEmptyMessage.text(
                         isPastWeek: isPastWeek,
                         unfilteredCount: unfilteredCount,
                         isLoading: isLoading,
                         hasFailed: hasFailed,
                         fallbackStatus: fallbackStatus
-                    ))
+                    )))
                         .font(.caption)
                         .foregroundStyle(CheckTheme.secondaryText)
                     Spacer(minLength: 4)

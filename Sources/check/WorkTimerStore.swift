@@ -2359,6 +2359,9 @@ final class WorkTimerStore {
         // 재개 대상이 사라졌으면 그 대상의 강도도 함께 잊는다 — 남기면 다음 자동 마감이 강도를 못 채운
         // 경로에서 앞 세션의 strong 을 물려받아, 남이 연 세션에 대고 '내가 열었다'고 주장하게 된다.
         if lastAutoClosedClaimStrength != .weak { lastAutoClosedClaimStrength = .weak }
+        // 5분 이어 가기 대상(0.3.89)도 같은 수명이다 — 새 근무 · 재개 · 로그아웃 · 계정 전환에서 함께 끊긴다.
+        // 수동 종료(stop)는 이 함수를 먼저 부른 **뒤** 방금 닫은 세션을 새 대상으로 남긴다.
+        clearQuickResumeAnchor()
     }
 
     func start(now: Date = Date()) {
@@ -2368,6 +2371,12 @@ final class WorkTimerStore {
         // 물러나는 중(마무리 동기화를 기다리는 동안)에도 열지 않는다 — 열면 곧 버려진다.
         guard !retiredForAppStoreEdition, !retiringForAppStoreEdition else { return }
         #endif
+        // 종료 5분 안 다시 시작이면 새 세션을 만들지 않고 방금 닫은 그 세션을 이어 간다(0.3.89 — WorkTimerStoreQuickResume).
+        // **새 세션을 만들기 전**이어야 한다(순서가 뒤바뀌면 세션이 둘이 된다).
+        if let anchor = quickResumeCandidate(now: now) {
+            resumeQuickly(anchor, now: now)
+            return
+        }
         // 어떤 경로로든 근무가 시작되면 억제는 끝이다 — 수동 시작은 명시적 의사이고, 넛지 시작은
         // 억제 중엔 자격 미달이라 여기 오지 못하므로 이 한 줄이 억제를 세탁하는 일은 없다.
         clearAutoStartSuppression()
@@ -2449,8 +2458,12 @@ final class WorkTimerStore {
         // 클리핑해, 자정을 넘긴 세션이 '오늘 누적'에 통째로 더해져 표시가 점프하는 것을 막는다.
         let duration = max(0, Int(now.timeIntervalSince(startedAt)))
         let sessionStart = startedAt
-        accumulatedSeconds += max(0, Int(now.timeIntervalSince(max(sessionStart, TeamWeeklyGoal.koreanDayStart(for: now)))))
+        let closedTodaySeconds = max(0, Int(now.timeIntervalSince(max(sessionStart, TeamWeeklyGoal.koreanDayStart(for: now)))))
+        accumulatedSeconds += closedTodaySeconds
         accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: now)
+        // 5분 이어 가기 대상(0.3.89)의 재료 — 소유 증거는 아래 releaseSessionOwnership() 이 지우기 **전에** 붙잡는다.
+        let closedSessionID = Self.canonicalSessionID(currentSessionID)
+        let closedOwnedStrongly = !adoptedRemoteSession && ownsCurrentSessionStrongly
         self.startedAt = nil
         // 사용자가 직접 누른 종료는 흡수 세션이어도 서버에 쓴다(아래 syncCurrentStatus) — 같은 사람의 명시적
         // 의사이기 때문이다. 그리고 그 세션은 여기서 끝나므로 표식도 영속된 소유 ID 도 함께 내린다.
@@ -2467,6 +2480,15 @@ final class WorkTimerStore {
         stopTimerIfIdle()
         refreshMenuBarTitle()
         syncCurrentStatus(durationSeconds: duration, sessionStartedAt: sessionStart, endedAt: now)
+        // 종료 항목이 큐에 선 **뒤에** 이어 가기 대상을 남긴다(이어 가면 `.reopen` 이 이 종료 뒤에 선다).
+        // 종료 시퀀스(⌘Q · 업데이트 재실행)의 종료도 남긴다 — 5분 안에 다시 켜고 시작하면 이어 간다.
+        rememberQuickResume(
+            sessionID: closedSessionID,
+            sessionStartedAt: sessionStart,
+            endedAt: now,
+            closedTodaySeconds: closedTodaySeconds,
+            ownedStrongly: closedOwnedStrongly
+        )
         // 수신 찔림 폴링이 '근무 중'으로 제한되므로(O1), 근무가 끝나는 이 순간 꼬리를 한 번 회수하지 않으면
         // 마지막 폴링 이후 도착한 찔림이 다음 근무 시작 때까지 전달되지 못한다(신선도 1시간을 넘기면 영구 소실).
         // 단, 종료 경로의 stop() 에서는 부르지 않는다 — take_pokes 는 서버에서 **원자 소비**라 응답 전에
@@ -4833,6 +4855,9 @@ struct PendingWorkItem: Equatable, Codable {
     /// v0.2.34 와 바이트가 같다. 큐에 실어 나르는 이유는 오프라인 재생 때문이다 — 재생 시점에는
     /// 스토어의 근무 상태가 이미 다음 세션으로 넘어가 있어 사유를 되살릴 방법이 없다.
     let autoCloseReason: AutoCloseReason?
+    /// `.reopen`(0.3.89) 전용: 사용자가 [근무 시작]을 누른 시각. 서버가 그 세션을 다시 열 수 없을 때(그새 지워졌거나
+    /// 사이에 다른 기기 근무가 있었다) 이 시각으로 새 근무를 연다. 옛 큐(키 없음)는 nil 로 읽힌다.
+    let resumeRequestedAt: Date?
 
     init(
         id: UUID,
@@ -4841,7 +4866,8 @@ struct PendingWorkItem: Equatable, Codable {
         sessionStartedAt: Date?,
         endedAt: Date?,
         ownerUserID: String? = nil,
-        autoCloseReason: AutoCloseReason? = nil
+        autoCloseReason: AutoCloseReason? = nil,
+        resumeRequestedAt: Date? = nil
     ) {
         self.id = id
         self.operation = operation
@@ -4850,6 +4876,7 @@ struct PendingWorkItem: Equatable, Codable {
         self.endedAt = endedAt
         self.ownerUserID = ownerUserID
         self.autoCloseReason = autoCloseReason
+        self.resumeRequestedAt = resumeRequestedAt
     }
 }
 

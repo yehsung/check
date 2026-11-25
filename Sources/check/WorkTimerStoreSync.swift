@@ -2081,6 +2081,56 @@ extension WorkTimerStore {
                     autoClosedReason: item.autoCloseReason
                 )
             }
+        case .reopen:
+            try await performQuickResumeReopen(item, teamID: teamID)
+        }
+    }
+
+    /// 5분 이어 가기의 서버 몫(0.3.89 — WorkTimerStoreQuickResume). 같은 큐에서 그 세션의 `.stop` 뒤에 돈다.
+    ///  (1) 그 종료(`item.endedAt`) 뒤에 시작했거나 그 뒤까지 이어진 **내 다른 세션**이 있으면 되열지 않는다 — 열린 것이면
+    ///      (다른 기기에서 지금 근무 중) 로컬만 내리고 드레인 끝의 흡수가 그 근무를 받아 오게 하고, 닫힌 것이면(폰에서
+    ///      잠깐 켰다 끔) 누른 시각으로 새 근무를 연다.
+    ///  (2) 되연다. 행이 돌아오면 끝. 0행(그새 사라졌다)이면 새 근무를 연다. 23505(그 사이 다른 기기가 근무를 열었다)면
+    ///      로컬만 내린다.
+    /// 네트워크 오류는 그대로 던진다 — 순서 보존 재시도(이 큐의 다른 항목과 같다).
+    private func performQuickResumeReopen(_ item: PendingWorkItem, teamID: String) async throws {
+        let mine = Self.canonicalSessionID(item.sessionID)
+        if let since = item.endedAt {
+            let rows = try await withSessionRetry { activeSession in
+                try await service.fetchMyOverlappingSessions(
+                    accessToken: activeSession.accessToken,
+                    userID: activeSession.userID,
+                    since: since
+                )
+            }
+            let others = rows.filter { Self.canonicalSessionID($0.id) != mine }
+            if others.contains(where: { $0.endedAt == nil }) {
+                abandonFailedQuickResume(sessionID: item.sessionID, notify: false)
+                return
+            }
+            if !others.isEmpty {
+                restartFreshAfterFailedQuickResume(item)
+                return
+            }
+        }
+        do {
+            let reopenedID = try await withSessionRetry { activeSession in
+                try await service.reopenSession(
+                    accessToken: activeSession.accessToken,
+                    teamID: teamID,
+                    userID: activeSession.userID,
+                    sessionID: item.sessionID,
+                    statusOnlyWhenReopened: true
+                )
+            }
+            if let reopenedID, reopenedID == mine {
+                // 도장 규칙 (a): 서버가 그 행을 돌려줬다.
+                confirmedServerSessionID = reopenedID
+                return
+            }
+            restartFreshAfterFailedQuickResume(item)
+        } catch SupabaseWorkServiceError.sessionAlreadyOpen {
+            abandonFailedQuickResume(sessionID: item.sessionID, notify: false)
         }
     }
 
@@ -2331,6 +2381,9 @@ extension WorkTimerStore {
     /// @Observable 은 같은 값 대입도 관찰자를 발화시켜 팝오버 서브트리 전체가 매 폴링 무효화된다.
     /// (호출자인 applyRemoteOwnStatus 가 끝에서 refreshMenuBarTitle 을 부르므로 여기선 생략한다.)
     private func adoptRemoteSession(_ ownMember: TeamMemberStatus) {
+        // 서버의 근무(다른 기기 · 재시작 복귀)를 받아 오는 순간 5분 이어 가기 대상은 끝이다(0.3.89) — 그 뒤의 [근무 시작]이
+        // 받아 온 근무 이전의 세션을 되살리지 않게.
+        clearQuickResumeAnchor()
         // 표시 시계는 맞춰 두되 계산은 주입 시계로 한다 — 팝오버 시계는 닫힌 동안 얼어 있다(M1).
         let now = clock()
         let restoredStart = ownMember.currentSessionStartedAt ?? now

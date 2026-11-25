@@ -288,9 +288,11 @@ private struct MahjongJoinCard: View {
                 MahjongChip(text: MahjongText.seats(room.joinedCount), tint: CheckTheme.secondaryText)
             }
             HStack(spacing: 4) {
-                Text(MahjongText.stakeLabel).font(.caption)
-                RubyIcon(size: 11)
-                Text("\(room.stake ?? 0)").font(.caption.weight(.bold))
+                if DuelGroupText.showsRuby(stake: room.stake ?? 0) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                    Text(MahjongText.stakeLabel).font(.caption)
+                    RubyIcon(size: 11)
+                }
+                Text(DuelGroupText.stakeAmount(room.stake ?? 0)).font(.caption.weight(.bold))
             }
             .foregroundStyle(CheckTheme.secondaryText)
             if let expires = MahjongClockMath.local(room.expiresAtMs, store: store) {

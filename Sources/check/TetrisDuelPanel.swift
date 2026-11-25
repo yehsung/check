@@ -723,8 +723,8 @@ private struct TetrisDuelLiveRow: View {
             Text(live.b.displayName).font(.caption2).lineLimit(1)
             Spacer(minLength: 4)
             HStack(spacing: 3) {
-                RubyIcon(size: 11)
-                Text("\(live.stake.rawValue)").monospacedDigit()
+                if DuelGroupText.showsRuby(stake: live.stake.rawValue) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                Text(DuelGroupText.stakeAmount(live.stake.rawValue)).monospacedDigit()
             }
             .font(.caption2.weight(.semibold))
             .foregroundStyle(CheckTheme.secondaryText)
@@ -854,8 +854,10 @@ private struct TetrisDuelTopBar: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
-                Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
-                RubyIcon(size: 15)
+                if DuelGroupText.showsRuby(stake: match.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                    Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
+                    RubyIcon(size: 15)
+                }
                 Text(TetrisDuelText.stakeLine(match.stake)).monospacedDigit().lineLimit(1)
             }
             .font(.callout.weight(.semibold))
@@ -1666,8 +1668,10 @@ private struct TetrisDuelSpectateInfo: View {
         VStack(alignment: .leading, spacing: TetrisDuelWindowLayout.spectateInfoSpacing) {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
-                    RubyIcon(size: 15)
+                    if DuelGroupText.showsRuby(stake: watch.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                        Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
+                        RubyIcon(size: 15)
+                    }
                     // ★ 관전 칩은 판돈 **숫자만** 말한다 — "이기면 +n" 은 대국자의 문장이다(관전자는 이겨도 얻는 것이 없다).
                     Text(watch.stake.map { $0 <= 0 ? DuelGroupText.stakeFree : String($0) } ?? "—").monospacedDigit().lineLimit(1)
                 }
@@ -1918,9 +1922,11 @@ struct TetrisDuelInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text(TetrisDuelText.stakeTitle)
-                        RubyIcon(size: 11)
-                        Text("\(invite.stake) · \(TetrisDuelText.inviteBannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(TetrisDuelText.stakeTitle)
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(TetrisDuelText.inviteBannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

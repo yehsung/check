@@ -252,9 +252,11 @@ struct AlkkagiInviteBanner: View {
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
                         if let stake = invite.stake {
-                            Text(AlkkagiText.stakeTitle)
-                            RubyIcon(size: 11)
-                            Text("\(stake) · \(AlkkagiText.inviteBannerSubtitle)")
+                            if DuelGroupText.showsRuby(stake: stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                                Text(AlkkagiText.stakeTitle)
+                                RubyIcon(size: 11)
+                            }
+                            Text("\(DuelGroupText.stakeAmount(stake)) · \(AlkkagiText.inviteBannerSubtitle)")
                         } else {
                             Text(AlkkagiText.inviteBannerSubtitle)
                         }

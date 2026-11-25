@@ -346,8 +346,8 @@ struct AlkkagiLiveRow: View {
             Spacer(minLength: 4)
             if let stake = live.stake {
                 HStack(spacing: 2) {
-                    RubyIcon(size: 11)
-                    Text("\(stake)").font(.caption2.weight(.bold)).monospacedDigit()
+                    if DuelGroupText.showsRuby(stake: stake) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                    Text(DuelGroupText.stakeAmount(stake)).font(.caption2.weight(.bold)).monospacedDigit()
                 }
                 .foregroundStyle(CheckTheme.secondaryText)
             }
@@ -424,7 +424,7 @@ struct AlkkagiInviteCard: View {
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     HStack(spacing: 3) {
-                        RubyIcon(size: 11)
+                        if DuelGroupText.showsRuby(stake: invite.stake) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
                         Text(AlkkagiText.stakeLine(invite.stake))
                             .monospacedDigit()
                     }

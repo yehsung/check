@@ -1068,7 +1068,7 @@ private struct RummyPotCard: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            RubyIcon(size: 20)
+            if DuelGroupText.showsRuby(stake: match.stake) { RubyIcon(size: 20) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
             VStack(alignment: .leading, spacing: 2) {
                 Text(RummyMatchText.pot(stake: match.stake, seats: match.seatCount))
                     .font(.callout.weight(.bold))

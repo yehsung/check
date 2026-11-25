@@ -226,7 +226,7 @@ struct MahjongMatchResultCard: View {
                             .foregroundStyle(CheckTheme.secondaryText)
                     }
                     Spacer()
-                    if !store.isPractice, payload.match?.isVoid != true {
+                    if !store.isPractice, payload.match?.isVoid != true, stake > 0 {  // 판돈 없는 판(0)은 루비 칸 없음('0' 금지 — 그룹 개편 DU-04)
                         let net = (seat.payout ?? 0) - stake
                         HStack(spacing: 3) {
                             RubyIcon(size: 13)

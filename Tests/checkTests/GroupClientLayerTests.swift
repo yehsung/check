@@ -212,3 +212,41 @@ struct GroupClientLayerTests {
         #expect(old.contract == nil && old.features == nil && !old.socialLoginEnabled)
     }
 }
+
+// MARK: - 소셜 로그인 교환(공용 — 맥 브라우저 PKCE · 아이폰 애플 id_token)
+
+@Suite(.serialized)
+struct GroupSocialAuthTests {
+    @Test func pkceChallengeIsS256Base64URL() {
+        // RFC 7636 부록 B 의 예: verifier → challenge.
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        #expect(PKCE.challenge(for: verifier) == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+        let fresh = PKCE.makeVerifier()
+        #expect(fresh.count == 43)
+        #expect(!fresh.contains("+") && !fresh.contains("/") && !fresh.contains("="))
+        #expect(PKCE.makeVerifier() != fresh, "로그인마다 새 verifier")
+    }
+
+    @Test func authorizeURLCarriesProviderRedirectAndChallenge() throws {
+        let service = SupabaseWorkService(projectURL: URL(string: "https://example.supabase.co")!, anonKey: "anon", session: URLSession(configuration: .stubbed), clientIdentity: nil)
+        let url = try service.socialAuthorizeURL(provider: .google, redirectTo: "aingcheck://auth/callback", codeChallenge: "abc")
+        let items = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        #expect(url.path == "/auth/v1/authorize")
+        #expect(items["provider"] == "google")
+        #expect(items["redirect_to"] == "aingcheck://auth/callback")
+        #expect(items["code_challenge"] == "abc")
+        #expect(items["code_challenge_method"] == "s256")
+    }
+
+    @Test func grantBodiesAreSnakeCase() throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.outputFormatting = .sortedKeys
+        let idToken = String(decoding: try encoder.encode(IDTokenGrantRequest(provider: "apple", idToken: "jwt", nonce: "n1")), as: UTF8.self)
+        #expect(idToken == #"{"id_token":"jwt","nonce":"n1","provider":"apple"}"#)
+        let noNonce = String(decoding: try encoder.encode(IDTokenGrantRequest(provider: "google", idToken: "jwt", nonce: nil)), as: UTF8.self)
+        #expect(!noNonce.contains("nonce"), "nonce 가 없으면 키를 싣지 않는다")
+        let pkce = String(decoding: try encoder.encode(PKCEGrantRequest(authCode: "c", codeVerifier: "v")), as: UTF8.self)
+        #expect(pkce == #"{"auth_code":"c","code_verifier":"v"}"#)
+    }
+}

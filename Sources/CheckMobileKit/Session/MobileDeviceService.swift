@@ -7,22 +7,9 @@ import Foundation
 // 응답 필드는 전부 옵셔널이다(앱이 먼저 나가고 db push 가 늦은 창 · 옛 서버). 함수가 없는 서버(404 PGRST202 →
 // `.databaseSchemaMissing`)는 호출부가 조용히 접는다 — `MobileDeviceRPC.isMissingFunction(_:)`.
 
-/// `client_release(p_platform)` 응답. anon 으로 부른다(로그인 전 확인).
-package struct ClientReleaseResponse: Decodable, Equatable, Sendable {
-    package let status: String?
-    package let platform: String?
-    package let minBuild: Int?
-    package let latestBuild: Int?
-    package let notes: String?
-
-    package init(status: String?, platform: String?, minBuild: Int?, latestBuild: Int?, notes: String?) {
-        self.status = status
-        self.platform = platform
-        self.minBuild = minBuild
-        self.latestBuild = latestBuild
-        self.notes = notes
-    }
-}
+// `client_release(p_platform)` 응답 타입과 요청 본문은 **CheckCore 로 옮겼다**(그룹 개편 공용 층 — `ClientRelease`,
+// 옛 이름 `ClientReleaseResponse` 는 typealias). 막기 판정도 세 기기 공용 `UpdateGate.decide` 다. 계약 판 1 이 더한 칸
+// (contract · mode · gate · server_bundle · features)은 그 타입에 있다.
 
 /// `register_device` · `set_push_prefs` 가 돌려주는 알림 종류별 켜짐. 모르는 키는 무시, 없는 키는 켜짐(서버 기본값).
 package struct PushPrefs: Codable, Equatable, Sendable {
@@ -79,23 +66,14 @@ struct SetPushPrefsRequest: Encodable {
     let pPrefs: PushPrefs
 }
 
-struct ClientReleaseRequest: Encodable {
-    let pPlatform: String
-}
-
 package enum MobileDeviceRPC {
     /// 폰 플랫폼 이름(서버 check 제약 어휘와 같은 글자).
     package static let platform = "ios"
 
     /// 함수가 없는 서버(마이그레이션 미적용)인가. 그때는 조용히 옛 동작(등록 없음·업데이트 검사 없음)으로 접는다.
+    /// 규칙은 CheckCore `ServerCapability.isMissingFunction` 한 곳(세 기기 공용)에 있다 — 여기는 지금 호출 자리를 위한 한 줄 전달.
     package static func isMissingFunction(_ error: Error) -> Bool {
-        guard let serviceError = error as? SupabaseWorkServiceError else { return false }
-        switch serviceError {
-        case .databaseSchemaMissing, .invalidResponse(404):
-            return true
-        default:
-            return false
-        }
+        ServerCapability.isMissingFunction(error)
     }
 }
 

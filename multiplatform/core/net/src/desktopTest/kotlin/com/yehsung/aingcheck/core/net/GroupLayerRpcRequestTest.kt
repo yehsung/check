@@ -32,7 +32,7 @@ import kotlin.test.assertNull
  * WP-02 계약 층 래퍼 전부 — 실제로 나간 요청(경로 · 방법 · 본문 키 집합과 값 · anon/로그인 토큰)을 MockRouter 로 잰다(망 0).
  * ① 경로는 `/rest/v1/rpc/<계약 이름>` 그대로 ② 본문은 정렬 키 글자로 **통째** 견준다(키 하나 많거나 적어도 빨강 — PostgREST 는 키 집합으로 함수를 고른다)
  * ③ 기본값 있는 인자는 값이 있을 때만 키(report_target 의 넷 포함 — §13-6 J · checkcore P6) · 기본값 없는 인자는 늘(team_chat_send_photo 의
- *   p_body 는 서명이 §13 에도 안 고쳐져 늘 — null 이면 JSON null) ④ 로그인 전 함수(team_preview ·
+ *   p_body 는 늘 — null 이면 JSON null, §13-7 이 고친 서명의 기본값 null 과 같은 뜻) ④ 로그인 전 함수(team_preview ·
  * check_display_name)는 anon 키로 ⑤ 함수 없는 서버(404 · PGRST202) = null, 그 밖 오류(500)는 던진다.
  */
 class GroupLayerRpcRequestTest {
@@ -227,13 +227,16 @@ class GroupLayerRpcRequestTest {
     }
 
     // 없으면: 대화방 사진이 다른 버킷·대문자 경로로 올라가 서버 정책(경로의 team_id·uid 비교)에 막힌다.
+    // 〔WP-12〕 올리기 전 세 마디 소문자 uuid 검사가 붙어 id 도 실제 모양(uuid)으로 — 글자 id(t1 · u1)는 이제 요청 없이 invalidPath.
     @Test
     fun uploadGroupChatPhotoPath() = runBlocking<Unit> {
-        val path = "/storage/v1/object/team-chat-photos/t1/u1/00000000-0000-4000-8000-00000000000a.jpg"
-        val router = MockRouter().on(HttpMethod.Post, path, StubResponse.Json("""{"Key":"team-chat-photos/t1/u1/x.jpg"}"""))
-        val uploaded = service(router).uploadGroupChatPhoto(TOKEN, "T1", "U1", "JPEG".encodeToByteArray(), "00000000-0000-4000-8000-00000000000A")
+        val team = "aaaaaaaa-0000-4000-8000-000000000001"
+        val user = "bbbbbbbb-0000-4000-8000-000000000002"
+        val path = "/storage/v1/object/team-chat-photos/$team/$user/00000000-0000-4000-8000-00000000000a.jpg"
+        val router = MockRouter().on(HttpMethod.Post, path, StubResponse.Json("""{"Key":"team-chat-photos/$team/$user/x.jpg"}"""))
+        val uploaded = service(router).uploadGroupChatPhoto(TOKEN, team.uppercase(), user.uppercase(), "JPEG".encodeToByteArray(), "00000000-0000-4000-8000-00000000000A")
         router.assertAllRouted()
-        assertEquals("t1/u1/00000000-0000-4000-8000-00000000000a.jpg", uploaded)
+        assertEquals("$team/$user/00000000-0000-4000-8000-00000000000a.jpg", uploaded)
         assertEquals("JPEG", router.requests.single().bodyText)
         assertEquals("Bearer $TOKEN", router.requests.single().authorization())
     }

@@ -2,6 +2,7 @@
 package com.yehsung.aingcheck.core.net
 
 import com.yehsung.aingcheck.core.wire.messages.PrivateStorage
+import com.yehsung.aingcheck.core.wire.messages.TeamChatPhotoWire
 import com.yehsung.aingcheck.core.wire.models.GroupChatPage
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoPath
 import com.yehsung.aingcheck.core.wire.models.GroupChatSendResponse
@@ -70,8 +71,23 @@ suspend fun SupabaseWorkService.fetchGroupChatUnread(accessToken: String): Group
 /**
  * 대화방 사진 한 장을 올리고 그 경로를 돌려준다(`team-chat-photos/<team>/<나>/<fileID>.jpg`, 소문자). [fileID] 는 시도마다 새 uuid(같은 경로를
  * 덮지 않는다 — x-upsert 없음). 돌려준 경로를 [sendGroupChatPhoto] 의 photoPath 로 싣는다.
+ * 〔WP-12〕 올리기 전 두 가지를 스스로 막는다(요청을 내지 않는다): 경로가 세 마디 소문자 uuid 모양이 아니면 [PrivateStorageError.invalidPath] ·
+ * 5MB([TeamChatPhotoWire.maxUploadBytes])를 넘으면 [PrivateStorageError.tooLarge].
  */
-suspend fun SupabaseWorkService.uploadGroupChatPhoto(accessToken: String, teamID: String, userID: String, jpeg: ByteArray, fileID: String): String =
-    uploadPrivateObject(
-        GroupChatPhotoPath.bucket, GroupChatPhotoPath.objectPath(teamID, userID, fileID), jpeg, PrivateStorage.jpegContentType, accessToken,
-    )
+suspend fun SupabaseWorkService.uploadGroupChatPhoto(accessToken: String, teamID: String, userID: String, jpeg: ByteArray, fileID: String): String {
+    val path = TeamChatPhotoWire.uploadPath(teamID, userID, fileID)
+    if (!TeamChatPhotoWire.isServerShaped(path)) throw PrivateStorageError.invalidPath
+    if (jpeg.size.toLong() > TeamChatPhotoWire.maxUploadBytes) throw PrivateStorageError.tooLarge
+    return uploadPrivateObject(GroupChatPhotoPath.bucket, path, jpeg, PrivateStorage.jpegContentType, accessToken)
+}
+
+/**
+ * 〔WP-12〕 대화방 사진 바이트를 받는다: `POST /storage/v1/object/sign/team-chat-photos/<path>` → 받은 서명 URL 을 **머리글 · 토큰 없이** GET
+ * (계약 §13-1 #1b). 읽기 판정은 서버 `team_chat_photo_readable`(들어오기 전 글 · 차단 사이 · 가린 글이면 서명 거절 400/403/404 →
+ * [PrivateStorageError.forbidden] · [PrivateStorageError.objectMissing] · InvalidResponse(400)). 경로가 서버 모양이 아니면 요청을 내지 않는다.
+ * 서명 URL 은 비밀이다 — 로그에 남기지 않는다.
+ */
+suspend fun SupabaseWorkService.fetchGroupChatPhotoData(accessToken: String, path: String): ByteArray {
+    if (!TeamChatPhotoWire.isServerShaped(path)) throw PrivateStorageError.invalidPath
+    return downloadPrivateObjectViaSignedURL(TeamChatPhotoWire.bucket, path, TeamChatPhotoWire.signedURLSeconds, accessToken)
+}

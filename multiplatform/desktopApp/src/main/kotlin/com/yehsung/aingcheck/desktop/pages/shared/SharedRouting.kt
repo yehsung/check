@@ -102,7 +102,8 @@ object SharedRouter {
         runtimeShown: (FlyoutRoute) -> Boolean = { true },
     ): SharedPage = when (phase) {
         SessionPhase.Launching -> SharedPage.Launching
-        is SessionPhase.NeedsUpdate -> SharedPage.NeedsUpdate(phase.minBuild)
+        // 〔판 10〕 세션의 최소 빌드는 문지기 거절이면 null 이다(모름). 동결된 윈도우 화면은 숫자 칸 하나라 판 9 의 폰 조립과 같은 0 으로 접는다.
+        is SessionPhase.NeedsUpdate -> SharedPage.NeedsUpdate(phase.minBuild ?: 0L)
         SessionPhase.SignedOut -> SharedPage.SignedOut
         SessionPhase.AnotherInstanceRunning -> SharedPage.AnotherInstance
         SessionPhase.SignedIn -> {

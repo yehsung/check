@@ -66,7 +66,8 @@ private let missingBootstrapBody = #"{"code":"PGRST202","message":"Could not fin
 private let missingReleaseBody = #"{"code":"PGRST202","message":"Could not find the function public.client_release(p_platform) in the schema cache"}"#
 
 @MainActor
-private func makeGateStore(host: String, build: Int? = 142, signedIn: Bool = true,
+private func makeGateStore(host: String, build: Int? = 142, signedIn: Bool = true, userID: String = "me",
+                           defaults sharedDefaults: UserDefaults? = nil,
                            function: String = #function) -> WorkTimerStore {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [BlockGateStub.self]
@@ -79,10 +80,11 @@ private func makeGateStore(host: String, build: Int? = 142, signedIn: Bool = tru
     let store = WorkTimerStore(
         service: service,
         environment: ["CHECK_SUPABASE_ANON_KEY": "anon-test-key"],
-        defaults: CheckTestScratch.defaults(host, function: function),
+        // 같은 defaults 를 넘기면 '같은 맥에서 다시 켠 앱'이다(CheckTestScratch.defaults 는 만들 때 비운다 — 다시 부르지 않는다).
+        defaults: sharedDefaults ?? CheckTestScratch.defaults(host, function: function),
         workspaceNotifications: nil
     )
-    store.session = signedIn ? SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "me") : nil
+    store.session = signedIn ? SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: userID) : nil
     return store
 }
 
@@ -367,6 +369,117 @@ struct UpdateGateBlockTests {
         #expect(store.clientGateRefreshDue(.signedIn, now: t0.addingTimeInterval(10)), "계정이 바뀌면 바로")
         store.session = nil
         #expect(store.clientGateRefreshDue(.beat, now: t0.addingTimeInterval(10)), "로그아웃하면 바로(로그인 전 길로)")
+    }
+
+    // MARK: 7-2. 첫 답 전(검토 반영 — 부트는 메모리에만 있어, 실행 직후 첫 조회가 실패하면 5분 동안 legacy 로 돌았다)
+
+    @Test func 첫_부트가_응답_없으면_5분을_기다리지_않고_다음_박자부터_다시_묻는다() async {
+        let host = "block-first-answer-retry"
+        BlockGateStub.script(host: host, path: bootstrapPath, status: 503, body: #"{"message":"upstream"}"#)
+        let store = makeGateStore(host: host)
+        defer { stopTasks(store) }
+        let t0 = Date(timeIntervalSince1970: 1_790_000_000)
+        let beatSeconds = WorkTimerStore.clientGateBeatInterval
+        // 30초 박자 한 번(실제 길 — 때가 아니면 묻지 않는다). 건 조회가 끝날 때까지 기다린다.
+        func beatAt(_ seconds: TimeInterval) async {
+            store.requestClientGateRefresh(.beat, now: t0.addingTimeInterval(seconds))
+            await store.updateGate.refreshTask?.value
+        }
+        func asked() -> Int { BlockGateStub.paths(forHost: host).filter { $0 == bootstrapPath }.count }
+
+        #expect(store.clientGateRefreshIntervalNow == WorkTimerStore.clientGateRefreshInterval, "실패 전엔 5분 규칙")
+        await beatAt(0)                 // 실행 때 첫 조회 — 망이 아직 안 붙었다
+        #expect(asked() == 1)
+        #expect(store.appBootstrap == nil)
+        #expect(store.groupGates == .legacy)
+        await beatAt(beatSeconds)       // 다음 박자 — 예전엔 5분 뒤까지 안 물었다
+        #expect(asked() == 2, "첫 답 전 실패 뒤 다음 박자에 다시 안 물었다")
+        // 이어 실패하면 두 배씩: 그다음 박자는 건너뛰고(50초 하한) 그다음에 묻는다.
+        await beatAt(beatSeconds * 2)
+        #expect(asked() == 2, "실패가 이어지는데 박자마다 두드린다")
+        await beatAt(beatSeconds * 3)
+        #expect(asked() == 3)
+        #expect([1, 2, 3, 4, 5, 9, 40].map(WorkTimerStore.clientGateFirstAnswerRetryDelay(afterFailures:))
+                    == [25, 50, 100, 200, 300, 300, 300], "늘어나는 간격 · 5분 위로는 안 간다")
+
+        // 망이 붙어 답이 온다 → 문이 바뀐다.
+        BlockGateStub.script(host: host, path: bootstrapPath, status: 200,
+                             body: #"{"status":"ok","contract":1,"mode":"group","gate":"off","server_bundle":2,"features":{"groups_ui":true,"person_work":true}}"#)
+        let answeredAt = beatSeconds * 3 + 100
+        await beatAt(answeredAt)
+        #expect(asked() == 4)
+        #expect(store.groupGates.isGroupMode)
+        #expect(store.groupGates.personWorkKeys)
+        #expect(store.updateGate.unansweredFailures == 0)
+
+        // 대조: 한 번 답을 받은 뒤의 실패는 지금처럼 5분 규칙이다(서버가 힘들 때 요청을 늘리지 않는다).
+        BlockGateStub.script(host: host, path: bootstrapPath, status: 503, body: #"{"message":"upstream"}"#)
+        await beatAt(answeredAt + WorkTimerStore.clientGateRefreshInterval)
+        #expect(asked() == 5)
+        #expect(store.groupGates.isGroupMode, "응답 없음이 받아 둔 문을 지웠다")
+        await beatAt(answeredAt + WorkTimerStore.clientGateRefreshInterval + beatSeconds)
+        #expect(asked() == 5, "답을 받은 뒤의 실패까지 짧게 다시 묻는다")
+        #expect(store.clientGateRefreshIntervalNow == WorkTimerStore.clientGateRefreshInterval)
+
+        // 사람이 바뀌면 첫 답을 다시 기다린다 — 새 사람의 실패는 다시 짧게.
+        store.session = SupabaseSession(accessToken: "other", refreshToken: nil, userID: "someone-else")
+        let switchedAt = answeredAt + WorkTimerStore.clientGateRefreshInterval + beatSeconds * 2
+        await beatAt(switchedAt)
+        #expect(asked() == 6, "계정이 바뀌었는데 바로 안 물었다")
+        await beatAt(switchedAt + beatSeconds)
+        #expect(asked() == 7, "새 사람의 첫 답 전 실패인데 짧게 다시 안 물었다")
+    }
+
+    @Test func 지난_문을_디스크에_남겨_다시_켠_직후_첫_답_전에도_쓴다() async {
+        let host = "block-saved-gates"
+        let groupAnswer = #"{"status":"ok","contract":1,"mode":"group","gate":"block","server_bundle":2,"release":{"min_build":150,"latest_build":150},"features":{"groups_ui":true,"team_chat":true,"person_work":true},"me":{"display_name_pending":true},"limits":{"teams_max":3}}"#
+        BlockGateStub.script(host: host, path: bootstrapPath, status: 200, body: groupAnswer)
+        let disk = CheckTestScratch.defaults(host)   // 한 맥의 설정 — 아래 '다시 켠 앱'들이 나눠 쓴다
+        let first = makeGateStore(host: host, defaults: disk)
+        await first.refreshClientGate()
+        #expect(first.groupGates.isGroupMode)
+        #expect(first.isBlockedForUpdate, "대조: 서버가 답한 min_build(150 > 142)는 막는다")
+        stopTasks(first)
+
+        // 같은 맥에서 다시 켬 — 망이 늦게 붙어 첫 조회가 응답 없음.
+        BlockGateStub.script(host: host, path: bootstrapPath, status: 503, body: #"{"message":"upstream"}"#)
+        let relaunched = makeGateStore(host: host, defaults: disk)
+        defer { stopTasks(relaunched) }
+        #expect(relaunched.groupGates.isGroupMode, "다시 켠 직후 첫 답 전에 그룹 모드 사람이 legacy 로 돈다")
+        #expect(relaunched.groupGates.personWorkKeys, "첫 답 전 근무 쓰기가 팀 키로 떨어진다")
+        #expect(relaunched.groupGates.groupsUI)
+        #expect(relaunched.groupGates.teamChat)
+        #expect(!relaunched.groupGates.globalRank, "서버가 안 연 문을 열었다")
+        await relaunched.refreshClientGate()
+        #expect(relaunched.groupGates.isGroupMode, "응답 없음 뒤 지난 문을 버렸다")
+        // 디스크 값은 서버 답 자리에 넣지 않는다 — 내 상태(me) · 한도 · 막기 기준은 서버가 답할 때까지 모른다.
+        #expect(relaunched.appBootstrap == nil)
+        #expect(!relaunched.isBlockedForUpdate, "디스크에 남은 문으로 막았다(막기 기준은 남기지 않는다)")
+
+        // 대조: 지난 문이 없는 맥(처음 실행)은 같은 서버에서 지금 화면이다 — 위 참이 디스크 덕이다.
+        let fresh = makeGateStore(host: host, defaults: CheckTestScratch.defaults(host + "-fresh"))
+        defer { stopTasks(fresh) }
+        #expect(fresh.groupGates == .legacy)
+        // 다른 사람 · 로그인 전 · 개발 빌드는 지난 문을 쓰지 않는다.
+        let other = makeGateStore(host: host, userID: "someone-else", defaults: disk)
+        let signedOut = makeGateStore(host: host, signedIn: false, defaults: disk)
+        let devBuild = makeGateStore(host: host, build: nil, defaults: disk)
+        defer { [other, signedOut, devBuild].forEach(stopTasks) }
+        #expect(other.groupGates == .legacy, "앞 사람의 그룹 문이 다른 계정에 보인다")
+        #expect(signedOut.groupGates == .legacy)
+        #expect(devBuild.groupGates == .legacy)
+
+        // 서버가 답하면 그 값이 이기고 디스크도 고친다 — 되돌림(switch_off)이 다음 실행에 남지 않게.
+        BlockGateStub.script(host: host, path: bootstrapPath, status: 200,
+                             body: #"{"status":"ok","contract":1,"mode":"legacy","gate":"off","server_bundle":2,"features":{"groups_ui":false,"person_work":true}}"#)
+        await relaunched.refreshClientGate()
+        #expect(!relaunched.groupGates.isGroupMode)
+        #expect(!relaunched.groupGates.groupsUI)
+        let third = makeGateStore(host: host, defaults: disk)
+        defer { stopTasks(third) }
+        #expect(!third.groupGates.isGroupMode, "되돌린 뒤 다시 켠 앱이 낡은 그룹 문을 읽는다")
+        #expect(!third.groupGates.groupsUI)
+        #expect(third.groupGates.personWorkKeys)
     }
 
     // MARK: 8. 막기 화면

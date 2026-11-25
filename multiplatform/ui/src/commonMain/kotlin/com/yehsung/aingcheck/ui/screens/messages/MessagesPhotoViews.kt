@@ -178,7 +178,8 @@ internal fun MessagesPhotoPreviewSheet(store: MessagesStore, peerID: String, dra
                     Text(caption, style = MaterialTheme.typography.bodyMedium, color = colors.label, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
             }
-            MessagesComposerRules.noticeLine(store.focusBlock(peerID), store.sendNotices[peerID])?.let { InlineNotice(it, NoticeKind.Warning) }
+            // 〔판 10 · WP-11〕 막힘 사유(정지 · 탈퇴 · 같은 그룹 아님) → 집중 → 지난 결과(입력줄과 같은 한 줄).
+            store.composerNotice(peerID)?.let { InlineNotice(it, NoticeKind.Warning) }
             AingButton(
                 if (store.isSending) MessagePhotoText.sending else MessagePhotoText.previewSend,
                 onClick = { store.sendPhotoDraft(peerID) },

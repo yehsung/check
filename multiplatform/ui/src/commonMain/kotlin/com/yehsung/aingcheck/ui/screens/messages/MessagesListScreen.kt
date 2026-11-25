@@ -283,14 +283,23 @@ fun MessagesThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, 
             .padding(horizontal = AingDimens.cardPadding, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PersonAvatar(row.peerName, row.peerUserID, row.peerAvatarURL, THREAD_AVATAR, status = presence?.status)
+        // 〔판 10 · WP-11〕 탈퇴한 상대는 사진 · 캐릭터 · 이니셜 없이 일반 기호(이름은 이미 '탈퇴한 사용자').
+        if (row.isPeerDeleted) DeletedPersonAvatar(THREAD_AVATAR)
+        else PersonAvatar(row.peerName, row.peerUserID, row.peerAvatarURL, THREAD_AVATAR, status = presence?.status)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PersonName(
-                    row.peerName, presence?.center, Modifier.weight(1f),
-                    style = if (row.isUnread) MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleSmall,
-                    focusChip = personFocusChip(isFocused),
-                )
+                val nameStyle = if (row.isUnread) MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleSmall
+                if (row.isReadOnly) {
+                    // 〔판 10 · WP-11〕 읽기만(같은 그룹 아님 · 탈퇴) 칩 — 이름 바로 뒤(이름이 길면 이름이 말줄임으로 양보한다) · 시각은 오른쪽 끝 그대로.
+                    // 줄은 clearAndSetSemantics 한 덩이라 칩 표식은 지워진다 — 시험은 줄 글(accessibilityText 의 '읽기만')과 스냅숏으로 잰다.
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PersonName(row.peerName, presence?.center, Modifier.weight(1f, fill = false), style = nameStyle, focusChip = personFocusChip(isFocused))
+                        ReadOnlyChip()
+                    }
+                } else {
+                    // 아니면 판 9 그림 그대로.
+                    PersonName(row.peerName, presence?.center, Modifier.weight(1f), style = nameStyle, focusChip = personFocusChip(isFocused))
+                }
                 Text(
                     row.timeText,
                     style = if (row.isUnread) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium,

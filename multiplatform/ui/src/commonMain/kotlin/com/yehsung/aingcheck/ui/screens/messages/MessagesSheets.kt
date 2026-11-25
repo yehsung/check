@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import com.yehsung.aingcheck.core.stores.messages.MessagesComposerRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
 import com.yehsung.aingcheck.core.stores.messages.MessagesPresenceFilter
 import com.yehsung.aingcheck.core.stores.messages.MessagesPresenceFilterText
+import com.yehsung.aingcheck.core.stores.messages.MessagesReachText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.MobileLoadText
 import com.yehsung.aingcheck.core.stores.messages.PresenceStatus
@@ -112,7 +114,8 @@ fun MessagesStickerSheet(store: MessagesStore, peerID: String, onClose: () -> Un
         SheetHeader(AingStickerText.gridTitle, onClose, closeLabel = AingStickerText.closeGridLabel)
         Column(Modifier.padding(horizontal = AingDimens.sideMargin).padding(bottom = AingDimens.space6), verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
             // 집중이 막고 있으면(판 7) 고르기 **전에** 그 사유가 선다(입력줄 사유 줄은 이 시트 뒤에 가린다). 고른 뒤의 한 줄보다 앞이다.
-            MessagesComposerRules.noticeLine(store.focusBlock(peerID), notice)?.let { InlineNotice(it, NoticeKind.Warning) }
+            // 〔판 10 · WP-11〕 막힘 사유(정지 · 탈퇴 · 같은 그룹 아님)가 집중보다 앞선다 — 입력줄과 같은 한 줄(store.composerNotice).
+            store.composerNotice(peerID, notice)?.let { InlineNotice(it, NoticeKind.Warning) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalArrangement = Arrangement.spacedBy(AingDimens.space3), maxItemsInEachRow = 3) {
                 for (sticker in AingSticker.entries) {
                     StickerCell(sticker, art, Modifier.weight(1f)) {
@@ -122,7 +125,7 @@ fun MessagesStickerSheet(store: MessagesStore, peerID: String, onClose: () -> Un
                         } else {
                             // 까닭은 집중이 먼저다(판 7 — 맥 blockedHelp 짝): "보내는 중"으로 접으면 다시 누르면 될 것처럼 읽힌다. 집중 사유는 위 줄이
                             // 스토어에서 **바로** 읽으므로 여기 적어 두지 않는다 — 적어 두면 집중이 풀린 뒤에도 옛 사유가 남는다.
-                            notice = if (store.focusBlock(peerID) == null) AingStickerText.sendingNowNotice else null
+                            notice = if (store.focusBlock(peerID) == null && store.sendBlock(peerID) == null) AingStickerText.sendingNowNotice else null
                         }
                     }
                 }
@@ -168,18 +171,27 @@ object NewConversationText {
     const val footnote = "근무 중이 아니어도 메시지를 보낼 수 있어요"
 }
 
-/** 사람 찾기 시트(검색 · 근무 중 / 근무 안 함 두 묶음 · 정렬은 스토어 filteredDirectory — 네 무리 · 이름순). */
+/**
+ * 사람 찾기 시트(검색 · 근무 중 / 근무 안 함 두 묶음 · 정렬은 스토어 filteredDirectory — 네 무리 · 이름순).
+ * 〔판 10 · WP-11〕 group 모드: 두 묶음 대신 **그룹마다 절**(team_mine 순서 · 그룹 이름 · 사람 수, 여러 그룹 사람은 처음 겹치는 그룹 절에만 — A-12).
+ * 절 안 순서 · 근무 칸 · 이름 찾기(AND)는 그대로. 그룹이 하나도 없으면(개인) 사람 목록 대신 '그룹에 들어가면 대화할 사람이 보여요'. legacy 는 판 9 그대로.
+ */
 @Composable
 fun MessagesNewConversationSheet(store: MessagesStore, onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
     val query = rememberTextFieldState()
     LaunchedEffect(store) { store.loadDirectory() }
+    // 서버 문(모드) · 내 소속(team_mine 순서)은 StateFlow 다 — 바뀌면 다시 그린다.
+    store.context.serverGate.stateFlow.collectAsState().value
+    store.context.sessionStore.profileFlow.collectAsState().value
     val q = query.text.toString()
     // 이름 찾기 + 거르기 칸(판 9 · 아이폰 1.0.19 777a0e31 · 맥 0.3.87 '전체 · 근무중 · 자리비움') — 빼기만, 순서 그대로.
     val people = store.visibleDirectory(q)
     val presence = store.directoryPresenceFilter
     val working = people.filter { it.isWorking }
     val others = people.filter { !it.isWorking }
+    // 〔판 10 · WP-11〕 group 모드 절(null = legacy 두 묶음).
+    val sections = store.directorySections(people)
     // 집중 중인 사람은 **한 번** 받아 줄마다 묻는다 — 출처는 [보내기] 잠금과 같은 MessagesStore.focusedPeerIDs 하나다(차단 거르기도 거기서 ·
     // 게이트가 꺼진 조립은 빈 집합).
     val focused = store.focusedPeerIDs
@@ -193,6 +205,12 @@ fun MessagesNewConversationSheet(store: MessagesStore, onSelect: (String) -> Uni
         )
         LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             when {
+                // 〔판 10 · WP-11〕 group 모드 개인 — 대화할 사람은 그룹 사람뿐이다(명부 = reach__peers).
+                store.isDirectoryPersonal -> item("personal") {
+                    Box(Modifier.testTag(MessagesReachTags.PERSONAL_DIRECTORY)) {
+                        EmptyStateView(sf("person.2", AppIcon.Group), MessagesReachText.personalDirectory, null)
+                    }
+                }
                 store.directoryFailed && store.directory.isEmpty() -> item("failed") {
                     EmptyStateView(sf("exclamationmark.triangle", AppIcon.Warning), NewConversationText.loadFailed, MobileLoadText.checkConnection,
                         // 명부 둘(메시지 + 지금 탭)을 받는다 — 메시지 명부만 받으면 지금 탭이 쥔 옛 집중 값이 이긴다(refreshPeopleDirectories · 검토 F5).
@@ -207,6 +225,20 @@ fun MessagesNewConversationSheet(store: MessagesStore, onSelect: (String) -> Uni
                         EmptyStateView(sf("person.crop.circle.badge.questionmark", AppIcon.Help),
                             presenceEmpty ?: if (q.isEmpty()) NewConversationText.nobody else NewConversationText.notFound(q),
                             if (presenceEmpty == null && q.isNotEmpty()) NewConversationText.searchHint else null)
+                    }
+                }
+                sections != null -> {
+                    item("presence") { PresenceFilterRow(presence) { store.selectDirectoryPresenceFilter(it) } }
+                    for (section in sections) {
+                        val key = section.teamID ?: "other"
+                        item("section-title-$key") { DirectorySectionTitle(section.title, section.teamID) }
+                        itemsIndexed(section.people, key = { _, p -> "g-$key-${p.userID}" }) { index, person ->
+                            PersonRowCard(person, person.userID in focused, index, section.people.size, onSelect)
+                        }
+                    }
+                    item("foot") {
+                        Text(NewConversationText.footnote, style = MaterialTheme.typography.bodySmall, color = colors.label2,
+                            modifier = Modifier.padding(horizontal = AingDimens.titleMargin, vertical = 12.dp))
                     }
                 }
                 else -> {

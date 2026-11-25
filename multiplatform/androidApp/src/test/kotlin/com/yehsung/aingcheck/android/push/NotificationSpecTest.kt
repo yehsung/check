@@ -12,7 +12,7 @@ class NotificationSpecTest {
 
     @Test
     fun unknownOrMissingTypeIsNotPosted() {
-        assertTrue(decide("type" to "tetris_invite", "match_id" to "m") is PushDecision.Drop)
+        assertTrue(decide("type" to "nope_invite", "match_id" to "m") is PushDecision.Drop)
         assertTrue(decide("peer_id" to "p") is PushDecision.Drop)
         assertTrue(decide("type" to "") is PushDecision.Drop)
     }

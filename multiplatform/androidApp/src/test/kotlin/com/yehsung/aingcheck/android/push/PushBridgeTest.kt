@@ -6,6 +6,7 @@ package com.yehsung.aingcheck.android.push
 import androidx.test.core.app.ApplicationProvider
 import com.google.firebase.messaging.RemoteMessage
 import com.yehsung.aingcheck.android.app.AingApplication
+import com.yehsung.aingcheck.android.routing.RouteTargets
 import com.yehsung.aingcheck.feature.phone.push.PhonePushContent
 import com.yehsung.aingcheck.testkit.fixtures.RepoFiles
 import kotlinx.coroutines.CoroutineScope
@@ -37,8 +38,9 @@ class PushBridgeTest {
         try {
             val service = Robolectric.buildService(AingMessagingService::class.java).create().get()
             for (kind in listOf("message", "gomoku_invite", "chess_invite", "feedback_reply", "work_check")) service.onMessageReceived(remote(kind))
-            // 모르는 type 은 게시하지 않고 조정자에도 가지 않는다.
-            service.onMessageReceived(RemoteMessage.Builder("x@fcm.googleapis.com").setData(mapOf("type" to "tetris_invite", "match_id" to "t-1")).build())
+            // 모르는 type · report_admin(A-18)은 게시하지 않고 조정자에도 가지 않는다.
+            service.onMessageReceived(RemoteMessage.Builder("x@fcm.googleapis.com").setData(mapOf("type" to "nope_invite", "match_id" to "t-1")).build())
+            service.onMessageReceived(RemoteMessage.Builder("x@fcm.googleapis.com").setData(NotificationSpecWp18Test.REPORT_ADMIN).build())
             assertEquals(
                 listOf(
                     PhonePushContent.Message("0a11ce00-0000-4000-8000-00000000a501"),
@@ -47,6 +49,23 @@ class PushBridgeTest {
                     PhonePushContent.FeedbackReply("1b1b0000-0000-4000-8000-00000001b508"),
                     PhonePushContent.WorkCheck(null),
                 ),
+                delivered,
+            )
+            // 〔WP-18〕 판 10 새 아홉(초안 골든 data) — 같은 다리로 조정자 입구까지, id 는 판정이 고른 라우트에서.
+            delivered.clear()
+            val team = NotificationSpecWp18Test.TEAM
+            service.onMessageReceived(RemoteMessage.Builder("x@fcm.googleapis.com").setData(NotificationSpecWp18Test.TEAM_CHAT).build())
+            service.onMessageReceived(RemoteMessage.Builder("x@fcm.googleapis.com").setData(NotificationSpecWp18Test.TEAM_JOIN_REQUEST).build())
+            service.onMessageReceived(RemoteMessage.Builder("x@fcm.googleapis.com").setData(NotificationSpecWp18Test.TEAM_JOIN_RESULT).build())
+            for (d in NotificationSpecWp18Test.DUELS) {
+                service.onMessageReceived(RemoteMessage.Builder("x@fcm.googleapis.com").setData(NotificationSpecWp18Test.duelData(d)).build())
+            }
+            assertEquals(
+                listOf(
+                    PhonePushContent.TeamChat(team),
+                    PhonePushContent.TeamJoinRequest(team),
+                    PhonePushContent.TeamJoinResult(team, approved = true),
+                ) + NotificationSpecWp18Test.DUELS.map { PhonePushContent.DuelInvite(RouteTargets.duelGame(it.game), it.match) },
                 delivered,
             )
             service.onNewToken("tok-" + "A".repeat(40))

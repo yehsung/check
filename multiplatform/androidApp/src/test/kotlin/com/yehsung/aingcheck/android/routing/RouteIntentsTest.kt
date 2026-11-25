@@ -76,6 +76,26 @@ class RouteIntentsTest {
         }
     }
 
+    /**
+     * 〔WP-18 검토〕 가입 결과 알림 탭의 표식: 앱 안 이동(OPEN_ROUTE)의 `team/<id>` · `teams` 에서만 산다 — 다른 라우트 · 바깥 VIEW 딥링크에서는 버린다.
+     * 화면만 바꾸는 표식이라 증표를 보지 않는다(증표가 없어도 · 틀려도 산다).
+     */
+    @Test
+    fun joinResultMarkerOnlyOnGroupLettersViaOpenRoute() {
+        fun marked(url: String) = open(url, false, null).copy(joinResultExtra = true)
+        assertEquals(RouteRequest(AingRoute.Group("t1"), joinResult = true), RouteIntents.parse(marked("aingcheck://team/t1"), proof))
+        assertEquals(RouteRequest(AingRoute.Groups, joinResult = true), RouteIntents.parse(marked("aingcheck://teams"), proof))
+        assertEquals(RouteRequest(AingRoute.Groups, joinResult = true), RouteIntents.parse(marked("aingcheck://teams").copy(proofExtra = "0".repeat(64)), proof))
+        // 다른 라우트에 붙은 표식은 버린다.
+        assertEquals(RouteRequest(AingRoute.TeamChat("t1")), RouteIntents.parse(marked("aingcheck://team/t1/chat"), proof))
+        assertEquals(RouteRequest(AingRoute.Now), RouteIntents.parse(marked("aingcheck://now"), proof))
+        // 바깥 VIEW 딥링크는 extra 를 보지 않는다.
+        val view = Incoming(Intent.ACTION_VIEW, "aingcheck://team/t1", routeExtra = null, acceptExtra = false, proofExtra = null, joinResultExtra = true)
+        assertEquals(RouteRequest(AingRoute.Group("t1")), RouteIntents.parse(view, proof))
+        // 기준선: 표식이 없으면 같은 글자도 그냥 라우트.
+        assertEquals(RouteRequest(AingRoute.Group("t1")), RouteIntents.parse(open("aingcheck://team/t1", false, null), proof))
+    }
+
     @Test
     fun proofIsStableAndPerInstall() {
         val storeA = MapStore()

@@ -14,6 +14,8 @@ import androidx.navigation.toRoute
 import com.yehsung.aingcheck.android.routing.AingTab
 import com.yehsung.aingcheck.android.screens.me.MeDestinations
 import com.yehsung.aingcheck.core.stores.me.MeDestination
+import com.yehsung.aingcheck.feature.phone.routing.PhoneNavRequest
+import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +72,40 @@ class GroupDestinationsNavTest {
         Dest.GroupRequests("t1") to com.yehsung.aingcheck.android.routing.AingRoute.GroupRequests("t1"),
         Dest.TeamChat("t1") to com.yehsung.aingcheck.android.routing.AingRoute.TeamChat("t1"),
     )
+
+    /**
+     * 〔WP-18 검토〕 가입 결과 알림의 안쪽 대상(글자는 아이폰과 같은 `teams` · `team/<id>`)은 셸이 글자로 열지 않는다: 거절 = 지금 탭 뿌리 위 공개 그룹
+     * 찾기(글자 없는 계획 — 보이는 라우트 null), 승인 = 지금 탭 뿌리(고르기는 앱 모델). 다른 탭에 있어도 지금 탭으로 간다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun joinResultInnerTargetsOpenFindAndNowWithoutLetters() = runComposeUiTest {
+        lateinit var nav: NavHostController
+        setContent {
+            nav = rememberNavController()
+            TabsNavHost(nav)
+        }
+        waitForIdle()
+        val navigator = ShellNavigator(nav)
+        runOnUiThread { navigator.selectTab(AingTab.ME) }
+        waitForIdle()
+        runOnUiThread { NavRequests.apply(PhoneNavRequest.Open(PhoneRouteTarget.GroupFind), nav, navigator) }
+        waitForIdle()
+        assertTrue("공개 그룹 찾기", nav.currentDestination!!.hasRoute(Dest.GroupFind::class))
+        assertTrue(navigator.isCurrentTab(AingTab.NOW))
+        assertTrue("바로 밑이 지금 탭 뿌리", nav.previousBackStackEntry?.destination?.hasRoute(Dest.NowHome::class) == true)
+        assertEquals("글자 없는 목적지 — 보이는 라우트가 아니다", null, RoutePlans.routeOf(CurrentDest.of(nav.currentBackStackEntry!!)))
+
+        runOnUiThread { navigator.selectTab(AingTab.GAMES) }
+        waitForIdle()
+        runOnUiThread { NavRequests.apply(PhoneNavRequest.Open(PhoneRouteTarget.GroupOnNow("t1")), nav, navigator) }
+        waitForIdle()
+        assertTrue("지금 탭 뿌리(상세를 열지 않는다)", nav.currentDestination!!.hasRoute(Dest.NowHome::class))
+        // 기준선: 같은 글자의 딥링크(`team/<id>`)는 그룹 상세.
+        runOnUiThread { NavRequests.apply(PhoneNavRequest.Open(PhoneRouteTarget.Group("t1")), nav, navigator) }
+        waitForIdle()
+        assertTrue(nav.currentDestination!!.hasRoute(Dest.GroupDetail::class))
+    }
 
     /**
      * 나 탭 '내 그룹' 줄 → 내 그룹 목록은 **지금 탭 스택**에 쌓인다(탭마다 자기 백스택). 나 탭 스택 위에 지금 탭 목적지를 얹으면 탭 막대는 '지금'을

@@ -586,16 +586,25 @@ class GroupManageStoresTest {
 
     @Test
     fun requestsForbiddenRereadsTeamMine(): Unit = runTest {
+        var forbidden = true
         val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner"))) }) { r ->
-            if (r.rpcName == "team_requests") status("forbidden") else null
+            if (r.rpcName == "team_requests") (if (forbidden) status("forbidden") else requestsBody) else null
         }
         val store = GroupRequestsStore(groups, "g-1")
+        assertFalse(store.forbidden)
         val mines = h.teamMines()
         store.load()
         advanceUntilIdle()
         assertEquals(GroupLoadState.Failed, store.loadState)
         assertEquals(GroupManageText.requestsForbidden, store.notice)
         assertEquals(mines + 1, h.teamMines())
+        // 〔WP-18〕 역할을 잃음 깃발 — 가입 요청 화면 목적지가 이 값을 보고 그 그룹 상세로 돌아간다(가입 요청 푸시를 눌러 왔어도).
+        assertTrue(store.forbidden)
+        // 다음 읽기가 ok 면 내린다(역할을 되찾음).
+        forbidden = false
+        store.load()
+        advanceUntilIdle()
+        assertFalse(store.forbidden)
         h.assertGroupClean()
     }
 

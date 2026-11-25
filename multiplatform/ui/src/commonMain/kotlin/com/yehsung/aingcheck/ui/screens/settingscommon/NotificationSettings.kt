@@ -82,11 +82,22 @@ object NotificationTwoLayer {
         NotificationKind("work_check", "근무 확인", null),
     )
 
+    /**
+     * 〔판 10 · WP-18〕 '그룹 대화방' 토글(와이어 `PushPrefs.teamChat` — 키가 없으면 켜짐). 대화방 문(`mode == group ∧ groups_ui ∧ team_chat`)이 열렸을
+     * 때만 선다. 가입 요청 · 가입 결과 · 대결 신청 여섯 같은 나머지 새 종류는 앱 안 행을 두지 않는다 — 시스템 채널로만 끈다.
+     */
+    val teamChatKind: NotificationKind = NotificationKind("team_chat", "그룹 대화방", "team_chat")
+
+    /** 이 화면의 종류 표 — 대화방 문이 열렸으면 메시지 바로 아래 '그룹 대화방'. */
+    fun androidKinds(teamChatOpen: Boolean): List<NotificationKind> =
+        if (!teamChatOpen) androidKinds else androidKinds.take(1) + teamChatKind + androidKinds.drop(1)
+
     /** 서버 선호값의 한 칸. 모르는 키는 null(지어내지 않는다). */
     fun serverValue(prefs: PushPrefs, prefsKey: String): Boolean? = when (prefsKey) {
         "message" -> prefs.message
         "gomoku_invite" -> prefs.gomokuInvite
         "feedback_reply" -> prefs.feedbackReply
+        "team_chat" -> prefs.isTeamChatOn
         else -> null
     }
 
@@ -95,6 +106,7 @@ object NotificationTwoLayer {
         "message" -> prefs.copy(message = enabled)
         "gomoku_invite" -> prefs.copy(gomokuInvite = enabled)
         "feedback_reply" -> prefs.copy(feedbackReply = enabled)
+        "team_chat" -> prefs.copy(teamChat = enabled)
         else -> null
     }
 
@@ -117,9 +129,10 @@ object NotificationTwoLayer {
         )
     }
 
-    /** 공용 문구에 없는 종류의 한 줄(체스 신청 — iOS 에는 아직 없는 종류다). */
+    /** 공용 문구에 없는 종류의 한 줄(체스 신청 — iOS 에는 아직 없는 종류다 · 그룹 대화방 — 판 10). */
     private fun kindDetail(raw: String): String? = when (raw) {
         "chess_invite" -> "1:1 체스 대결 신청이 오면 알려 줘요."
+        "team_chat" -> "내 그룹 대화방에 새 글이 오면 알려 줘요."
         else -> null
     }
 

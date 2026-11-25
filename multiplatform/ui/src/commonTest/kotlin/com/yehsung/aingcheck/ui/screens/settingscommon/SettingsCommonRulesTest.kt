@@ -122,6 +122,31 @@ class SettingsCommonRulesTest {
         assertEquals(PushPrefs(message = false, gomokuInvite = true, feedbackReply = true), NotificationTwoLayer.withValue(prefsAllOn, "message", false))
     }
 
+    /**
+     * 〔판 10 · WP-18〕 '그룹 대화방' 토글: 대화방 문이 열렸을 때만 메시지 바로 아래 선다. 서버가 키를 모르면(null) 켜짐으로 그리고, 누르면 `team_chat` 한 칸만
+     * 바꾼다(나머지 셋 그대로). 문이 닫혔으면 판 9 다섯 그대로 — 가입 요청 · 결과 · 대결 여섯은 앱 안 행이 없다(시스템 채널로만).
+     */
+    @Test
+    fun teamChatToggleStandsOnlyWithTheChatGate() {
+        assertEquals(NotificationTwoLayer.androidKinds, NotificationTwoLayer.androidKinds(teamChatOpen = false))
+        val open = NotificationTwoLayer.androidKinds(teamChatOpen = true)
+        assertEquals(listOf("message", "team_chat", "gomoku_invite", "chess_invite", "feedback_reply", "work_check"), open.map { it.raw })
+        assertEquals("그룹 대화방", open[1].title)
+        val unknownKey = NotificationTwoLayer.rows(open, NotificationPermission.Granted, prefsAllOn, emptySet())
+        assertNull(prefsAllOn.teamChat, "전제: 서버가 team_chat 키를 주지 않았다")
+        assertTrue(row(unknownKey, "team_chat").appOn, "키가 없으면 켜짐")
+        assertTrue(row(unknownKey, "team_chat").appEnabled)
+        assertEquals("내 그룹 대화방에 새 글이 오면 알려 줘요.", row(unknownKey, "team_chat").detail)
+        val off = NotificationTwoLayer.withValue(prefsAllOn, "team_chat", false)
+        assertEquals(prefsAllOn.copy(teamChat = false), off)
+        assertFalse(row(NotificationTwoLayer.rows(open, NotificationPermission.Granted, off, emptySet()), "team_chat").appOn)
+        assertEquals(false, NotificationTwoLayer.serverValue(off!!, "team_chat"))
+        assertTrue(row(NotificationTwoLayer.rows(open, NotificationPermission.Granted, prefsAllOn, setOf("team_chat")), "team_chat").systemBlocked)
+        for (raw in listOf("team_join_request", "team_join_result", "tetris_invite", "mahjong_invite")) {
+            assertNull(NotificationTwoLayer.withValue(prefsAllOn, raw, false), "$raw 는 앱 안 칸이 없다")
+        }
+    }
+
     // ---------------------------------------------------------------- 팀 · 계정 · 시트 붙잡기
 
     @Test

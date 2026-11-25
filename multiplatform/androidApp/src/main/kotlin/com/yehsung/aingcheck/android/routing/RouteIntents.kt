@@ -11,6 +11,10 @@
 // 확성기 알림 탭(Swift PushCoordinator.handleResponse 의 megaphoneID 가지 @ a6791165): 대화가 아니라 그 확성기를 배너로 띄운다 — 표식(id ·
 // 보낸 사람 · 본문)은 extra 로 싣고, 수락과 같은 증표가 맞을 때만 믿는다(다른 앱이 지어낸 글로 배너를 띄우지 못하게). 증표가 틀리거나 기록에서
 // 다시 왔으면 메시지 탭만 연다 — 그 대화를 열면 확성기 줄이 숨겨져 있어 빈 대화가 뜬다.
+//
+// 〔판 10 · WP-18〕 가입 결과 알림 탭: 글자는 아이폰과 같은 `team/<id>`(승인) · `teams`(거절)이고, 알림에서 왔다는 표식(EXTRA_JOIN_RESULT)만 더 싣는다 —
+// 앱 모델이 승인이면 지금 탭에서 그 그룹을 고르고(목록이 옛것이면 다시 읽고), 거절이면 공개 그룹 찾기를 연다. 화면만 바꾸는 표식이라 증표를 보지 않는다
+// (다른 앱이 지어내도 내 그룹 고르기 · 찾기 화면이 열릴 뿐이다). 다른 라우트에 붙은 표식은 버린다.
 package com.yehsung.aingcheck.android.routing
 
 import android.content.Context
@@ -21,8 +25,21 @@ import com.yehsung.aingcheck.feature.phone.push.PhonePushMegaphone
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-/** 앱 안 이동 요청 하나. [accept] 는 오목·체스 신청에서만 참일 수 있다. [megaphone] 은 확성기 알림 탭에서만(라우트는 보낸 사람과의 대화). */
-data class RouteRequest(val route: AingRoute, val accept: Boolean = false, val megaphone: PhonePushMegaphone? = null)
+/**
+ * 앱 안 이동 요청 하나. [accept] 는 오목·체스 신청에서만 참일 수 있다. [megaphone] 은 확성기 알림 탭에서만(라우트는 보낸 사람과의 대화).
+ * 〔WP-18〕 [joinResult] 는 가입 결과 알림 탭에서만(라우트는 `team/<id>` 또는 `teams` — [RouteTargets.target] 이 안쪽 대상으로 바꾼다).
+ */
+data class RouteRequest(
+    val route: AingRoute,
+    val accept: Boolean = false,
+    val megaphone: PhonePushMegaphone? = null,
+    val joinResult: Boolean = false,
+) {
+    companion object {
+        /** 가입 결과 알림이 여는 글자인가(아이폰과 같은 둘 — 승인 `team/<id>` · 거절 `teams`). */
+        fun isJoinResultRoute(route: AingRoute): Boolean = route is AingRoute.Group || route == AingRoute.Groups
+    }
+}
 
 object RouteIntents {
     const val ACTION_OPEN_ROUTE = "com.yehsung.aingcheck.action.OPEN_ROUTE"
@@ -32,6 +49,7 @@ object RouteIntents {
     const val EXTRA_MEGAPHONE_ID = "com.yehsung.aingcheck.extra.MEGAPHONE_ID"
     const val EXTRA_MEGAPHONE_TITLE = "com.yehsung.aingcheck.extra.MEGAPHONE_TITLE"
     const val EXTRA_MEGAPHONE_BODY = "com.yehsung.aingcheck.extra.MEGAPHONE_BODY"
+    const val EXTRA_JOIN_RESULT = "com.yehsung.aingcheck.extra.JOIN_RESULT"
 
     /** 들어온 Intent 의 글자들(순수 판정용 — JVM 시험이 Intent 없이 닿는다). */
     data class Incoming(
@@ -46,6 +64,8 @@ object RouteIntents {
         val megaphoneIdExtra: String? = null,
         val megaphoneTitleExtra: String? = null,
         val megaphoneBodyExtra: String? = null,
+        /** 〔WP-18〕 가입 결과 알림 탭의 표식. */
+        val joinResultExtra: Boolean = false,
     )
 
     /**
@@ -58,6 +78,7 @@ object RouteIntents {
     fun parse(incoming: Incoming, expectedProof: String?): RouteRequest? = when (incoming.action) {
         Intent.ACTION_VIEW -> incoming.dataString?.let(AingRoute::parse)?.let { RouteRequest(it) }
         ACTION_OPEN_ROUTE -> incoming.routeExtra?.let(AingRoute::parse)?.let { route ->
+            // 체스 [수락]: 판 10 부터 새 알림엔 없다(A-17 · 아이폰과 같음) — 판 9 가 이미 게시한 알림의 단추만 증표로 받는다.
             val acceptable = route is AingRoute.GomokuInvite || route is AingRoute.ChessInvite
             val proven = !expectedProof.isNullOrEmpty() && !incoming.proofExtra.isNullOrEmpty() &&
                 MessageDigest.isEqual(expectedProof.toByteArray(), incoming.proofExtra.toByteArray())
@@ -66,7 +87,11 @@ object RouteIntents {
                 if (id == null || route !is AingRoute.Message || !proven || incoming.launchedFromHistory) return RouteRequest(AingRoute.Messages)
                 return RouteRequest(route, megaphone = PhonePushMegaphone(id, incoming.megaphoneTitleExtra, incoming.megaphoneBodyExtra))
             }
-            RouteRequest(route, accept = incoming.acceptExtra && acceptable && proven && !incoming.launchedFromHistory)
+            RouteRequest(
+                route,
+                accept = incoming.acceptExtra && acceptable && proven && !incoming.launchedFromHistory,
+                joinResult = incoming.joinResultExtra && RouteRequest.isJoinResultRoute(route),
+            )
         }
         else -> null
     }
@@ -82,6 +107,7 @@ object RouteIntents {
             megaphoneIdExtra = it.getStringExtra(EXTRA_MEGAPHONE_ID),
             megaphoneTitleExtra = it.getStringExtra(EXTRA_MEGAPHONE_TITLE),
             megaphoneBodyExtra = it.getStringExtra(EXTRA_MEGAPHONE_BODY),
+            joinResultExtra = it.getBooleanExtra(EXTRA_JOIN_RESULT, false),
         )
     }
 
@@ -93,6 +119,7 @@ object RouteIntents {
         removeExtra(EXTRA_MEGAPHONE_ID)
         removeExtra(EXTRA_MEGAPHONE_TITLE)
         removeExtra(EXTRA_MEGAPHONE_BODY)
+        removeExtra(EXTRA_JOIN_RESULT)
     }
 
     /** 알림·위젯이 여는 명시적 Intent. [proof] 는 수락 요청 · 확성기 탭일 때만 싣는다. */
@@ -111,6 +138,7 @@ object RouteIntents {
                 megaphone.body?.let { putExtra(EXTRA_MEGAPHONE_BODY, it) }
                 if (!proof.isNullOrEmpty()) putExtra(EXTRA_PROOF, proof)
             }
+            if (request.joinResult && RouteRequest.isJoinResultRoute(request.route)) putExtra(EXTRA_JOIN_RESULT, true)
         }
 }
 

@@ -109,9 +109,23 @@ typealias ClientRelease = ClientReleaseResponse
 internal fun jsonObjectOfPresent(vararg entries: Pair<String, JsonElement?>): JsonObject =
     JsonObject(LinkedHashMap<String, JsonElement>().apply { for ((k, v) in entries) if (v != null) put(k, v) })
 
-/** Swift `PushPrefs` — 읽을 때 칸마다 lossy, 없으면 **true**(알림은 기본 켬). 쓸 때는 셋 다 싣는다. */
+/**
+ * Swift `PushPrefs` — 읽을 때 칸마다 lossy, 없으면 **true**(알림은 기본 켬). 쓸 때는 앞 셋을 언제나 싣는다.
+ *
+ * 〔판 10 · WP-18〕 `team_chat`(그룹 대화방 — 계약 §5-2 거르기 1 ◇ · checkcore-group-layer.md §3-2 · §8 `PushPrefs.teamChat`): 받을 때 키가 없으면
+ * null(= 켜짐 — [isTeamChatOn]), **보낼 때 null 이면 키를 뺀다** — 대화방 스위치를 누른 적 없는 저장은 판 9 와 같은 바이트(세 키)다. 누르면 그 값을 싣는다.
+ */
 @Serializable(with = PushPrefs.Serializer::class)
-data class PushPrefs(val message: Boolean = true, val gomokuInvite: Boolean = true, val feedbackReply: Boolean = true) {
+data class PushPrefs(
+    val message: Boolean = true,
+    val gomokuInvite: Boolean = true,
+    val feedbackReply: Boolean = true,
+    /** 그룹 대화방 알림. null = 서버가 모른다(키 없음) = 켜짐. */
+    val teamChat: Boolean? = null,
+) {
+    /** 그룹 대화방 알림이 켜져 있는가(키가 없으면 켜짐). */
+    val isTeamChatOn: Boolean get() = teamChat ?: true
+
     object Serializer : KSerializer<PushPrefs> {
         override val descriptor: SerialDescriptor = buildClassSerialDescriptor("PushPrefs")
         override fun deserialize(decoder: Decoder): PushPrefs {
@@ -120,16 +134,16 @@ data class PushPrefs(val message: Boolean = true, val gomokuInvite: Boolean = tr
                 message = c.lossyBool("message") ?: true,
                 gomokuInvite = c.lossyBool("gomoku_invite") ?: true,
                 feedbackReply = c.lossyBool("feedback_reply") ?: true,
+                teamChat = c.lossyBool("team_chat"),
             )
         }
         override fun serialize(encoder: Encoder, value: PushPrefs) {
             (encoder as JsonEncoder).encodeJsonElement(
-                JsonObject(
-                    mapOf(
-                        "message" to JsonPrimitive(value.message),
-                        "gomoku_invite" to JsonPrimitive(value.gomokuInvite),
-                        "feedback_reply" to JsonPrimitive(value.feedbackReply),
-                    ),
+                jsonObjectOfPresent(
+                    "message" to JsonPrimitive(value.message),
+                    "gomoku_invite" to JsonPrimitive(value.gomokuInvite),
+                    "feedback_reply" to JsonPrimitive(value.feedbackReply),
+                    "team_chat" to value.teamChat?.let(::JsonPrimitive),
                 ),
             )
         }

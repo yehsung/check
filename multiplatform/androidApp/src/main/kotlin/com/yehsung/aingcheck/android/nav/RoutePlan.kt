@@ -62,6 +62,12 @@ object RoutePlans {
         is AingRoute.DuelInvite -> games(duelDest(route.game))
     }
 
+    /**
+     * 〔WP-18〕 가입 거절 알림 탭이 여는 공개 그룹 찾기(지금 탭 카드가 여는 것과 같은 자리). 글자가 아니다 — 알림의 글자는 아이폰과 같은 `teams` 이고,
+     * 알림 표식이 있는 탭만 이 계획으로 연다(NavRequests · RouteTargets.target(RouteRequest)).
+     */
+    val groupFind: RoutePlan = RoutePlan(AingTab.NOW, Dest.NowHome, listOf(Dest.GroupFind))
+
     /** 〔WP-13〕 대결 여섯 → 게임 탭 목적지(허브 카드 · 코어 `present` 와 같은 목적지). */
     fun duelDest(game: AingDuelGame): Any = when (game) {
         AingDuelGame.TETRIS -> Dest.TetrisDuel
@@ -79,7 +85,7 @@ object RoutePlans {
     /**
      * 목적지 → 라우트(지금 보이는 화면 판정 — 푸시 숨김). 라우트로 나타낼 수 없는 목적지(시트·관전·순위 등)는 null.
      * `routeOf(plan(r).top) == r` 가 모든 라우트에서 성립한다(RoutePlanTest) — 〔WP-13〕 **대결 받은 신청만 빼고**: 그 목적지(게임 한 화면)는 id 를
-     * 싣지 않아 '그 신청을 보고 있다'로 읽지 않는다(로비를 보는 것과 같다 — 알림이 숨지 않게 null).
+     * 싣지 않아 '그 신청을 보고 있다'로 읽지 않는다(로비를 보는 것과 같다 — 알림이 숨지 않게 null). 공개 그룹 찾기([groupFind])는 글자가 없어 null.
      */
     fun routeOf(dest: Any?): AingRoute? = when (dest) {
         Dest.NowHome -> AingRoute.Now

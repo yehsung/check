@@ -196,7 +196,13 @@ class AndroidNotificationSettings(
     /** 런타임 권한을 한 번이라도 물었는가(설정 저장소 — 두 번 거절이면 시스템이 다시 묻지 않으므로 설정 앱으로 보낸다). */
     private val everAsked: () -> Boolean,
     private val startActivity: (Intent) -> Unit = { context.startActivity(it) },
+    teamChatOpen: Boolean = false,
 ) : NotificationSettingsModel {
+    /** 〔WP-18〕 대화방 문(`features.team_chat`)이 열렸는가 — 열렸으면 '그룹 대화방' 토글이 선다. 껍데기가 서버 문을 따라 바꾼다. */
+    var teamChatOpen: Boolean by mutableStateOf(teamChatOpen)
+
+    override val kinds: List<NotificationKind> get() = NotificationTwoLayer.androidKinds(teamChatOpen)
+
     override var permission: NotificationPermission by mutableStateOf(NotificationPermission.Unknown)
         private set
     override var blockedChannels: Set<String> by mutableStateOf(emptySet())

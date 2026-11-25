@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,9 +79,12 @@ fun SettingsRouteScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             },
             everAsked = { NotificationAskRecord.asked(prefs) },
+            teamChatOpen = store.context.serverGate.chatOpen,
         )
     }
     notifications = model
+    // 〔WP-18〕 대화방 문이 열리고 닫힐 때(켜는 날 · 되돌리는 날 · app_bootstrap) '그룹 대화방' 토글을 따라 세운다.
+    LaunchedEffect(model, store) { store.context.serverGate.stateFlow.collect { model.teamChatOpen = it.chatOpen } }
 
     // 보일 때마다(설정 앱에서 돌아옴 포함) 권한·채널을 다시 읽는다 — Swift `scenePhase == .active → refreshAuthorization`.
     val lifecycle = LocalLifecycleOwner.current.lifecycle

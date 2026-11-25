@@ -92,6 +92,33 @@ class AingRouteTest {
         assertEquals(AingRoute.DuelInvite(AingDuelGame.MAHJONG, "M-1"), AingRoute.parse("aingcheck://Mahjong/Invite/M-1"))
     }
 
+    /**
+     * 〔WP-18 검토 — 아이폰 맞춤〕 아이폰 1.0.20(ios-1020-restructure c2688c76 `AingRoute.swift` url · parse)이 쓰는 그룹 · 대결 글자와 한 글자도 다르지
+     * 않다 — 아이폰 표를 그대로 옮겨 이쪽 parse → url 왕복으로 잰다(체스 `chess/invite/<판>` 은 아이폰 `.duelInvite(.chess)`, 이쪽은 판 9 부터의
+     * [AingRoute.ChessInvite]). 안드로이드만의 글자(WP-18 초판의 `teams/find` · `team/<id>/now`)는 없다 — 모르는 모양이라 null.
+     */
+    @Test
+    fun groupAndDuelLettersAreIdenticalToIphone() {
+        val iphone = listOf(
+            "aingcheck://g/K7Q2M9XA", "aingcheck://teams", "aingcheck://team/t-1", "aingcheck://team/t-1/chat", "aingcheck://team/t-1/requests",
+            "aingcheck://chess/invite/m-1", "aingcheck://tetris/invite/m-1", "aingcheck://reversi/invite/m-1", "aingcheck://crossy/invite/m-1",
+            "aingcheck://alkkagi/invite/m-1", "aingcheck://rummy/invite/m-1", "aingcheck://mahjong/invite/m-1",
+        )
+        for (url in iphone) {
+            val route = AingRoute.parse(url)
+            assertEquals("$url 가 같은 글자로 돌아온다", url, route?.url)
+        }
+        assertEquals(AingRoute.ChessInvite("m-1"), AingRoute.parse("aingcheck://chess/invite/m-1"))
+        // 아이폰 DuelGame 일곱 = 체스 + 이쪽 대결 여섯(글자 그대로).
+        assertEquals(
+            listOf("chess", "tetris", "reversi", "crossy", "alkkagi", "rummy", "mahjong").toSet(),
+            (AingDuelGame.entries.map { it.raw } + "chess").toSet(),
+        )
+        for (gone in listOf("aingcheck://teams/find", "aingcheck://team/t-1/now", "aingcheck://Teams/FIND", "aingcheck://team/T1/Now")) {
+            assertNull("$gone 는 아이폰에 없는 글자다", AingRoute.parse(gone))
+        }
+    }
+
     /** 〔WP-13〕 초대 링크(App Links): `https://aing-check.vercel.app/g/<코드>` — 끝 `/` · 질의 · 조각 · 호스트 대소문자는 무시(아이폰 groupInviteUniversalLink 와 같은 표). */
     @Test
     fun inviteLinkParsesLikeIphone() {
@@ -135,7 +162,7 @@ class AingRouteTest {
     fun malformedGroupAndDuelRoutesAreNull() {
         for (url in listOf(
             "aingcheck://team", "aingcheck://team/t1/members", "aingcheck://team/t1/chat/x", "aingcheck://team/../chat",
-            "aingcheck://teams/t1",
+            "aingcheck://teams/t1", "aingcheck://teams/find/x", "aingcheck://team/t1/now/x", "aingcheck://team/../now",
             "aingcheck://tetris", "aingcheck://tetris/invite", "aingcheck://tetris/match/x", "aingcheck://tetris/invite/a/b",
             "aingcheck://reversi/lobby", "aingcheck://crossyduel/invite/x", "aingcheck://gomoku/invite/a%2Fb",
         )) assertNull(url, AingRoute.parse(url))

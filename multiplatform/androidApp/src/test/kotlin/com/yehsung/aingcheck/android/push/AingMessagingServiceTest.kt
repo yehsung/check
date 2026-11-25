@@ -195,4 +195,80 @@ class AingMessagingServiceTest {
             controller.destroy()
         }
     }
+
+    private fun teamChatIn(team: String): RemoteMessage =
+        RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com")
+            .setData(NotificationSpecWp18Test.TEAM_CHAT + ("team_id" to team) + ("thread_id" to "team_chat:$team"))
+            .build()
+
+    private fun postedTag(tag: String): Int = shadowOf(manager).activeNotifications.count { it.tag == tag }
+
+    /**
+     * 〔WP-18〕 진짜 서비스 객체로: 앞에서 **그 방**을 보고 있으면 대화방 알림을 내지 않고(다른 방은 낸다), 뒤로 가면 낸다 · 누르면 그 방 라우트.
+     * 대결 신청은 collapse_key 의 보낸 사람으로 태그를 짓고 [수락] 단추 없이 그 게임 받은 신청을 연다(A-17). report_admin 은 아무것도 내지 않는다(A-18).
+     */
+    @Test
+    fun teamChatRoomOnScreenIsHiddenAndDuelInvitesPostTapOnly() {
+        shadowOf(manager).setNotificationsEnabled(true)
+        val controller = Robolectric.buildService(AingMessagingService::class.java).create()
+        val service = controller.get()
+        val visible = app.container.visibleRoute
+        val team = NotificationSpecWp18Test.TEAM
+        try {
+            visible.setRoute(AingRoute.TeamChat(team))
+            visible.setForeground(true)
+            service.onMessageReceived(teamChatIn(team))
+            assertEquals("앞에서 보고 있는 방의 알림이 게시됐다", 0, postedTag("team_chat:$team"))
+            // 기준선(같은 순간 · 다른 방): 게시한다 — 위 0 이 '게시가 안 되는 환경' 탓이 아니다.
+            service.onMessageReceived(teamChatIn("t-2"))
+            assertEquals(1, postedTag("team_chat:t-2"))
+            // 뒤로 가면 같은 방도 게시한다. 같은 방 다음 글은 갈아 끼운다(방 하나에 알림 하나).
+            visible.setForeground(false)
+            service.onMessageReceived(teamChatIn(team))
+            service.onMessageReceived(teamChatIn(team))
+            assertEquals(1, postedTag("team_chat:$team"))
+            assertEquals(RouteRequest(AingRoute.TeamChat(team)), tapRequest("team_chat:$team"))
+
+            val duel = NotificationSpecWp18Test.DUELS.first()
+            service.onMessageReceived(
+                RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com")
+                    .setCollapseKey(NotificationSpecWp18Test.duelCollapseKey(duel))
+                    .setData(NotificationSpecWp18Test.duelData(duel))
+                    .build(),
+            )
+            val tag = "${duel.kind}:${NotificationSpecWp18Test.SENDER}"
+            val posted = shadowOf(manager).activeNotifications.single { it.tag == tag }.notification
+            assertEquals(duel.kind, posted.channelId)
+            assertTrue("대결 신청에 단추가 달렸다(A-17)", posted.actions.isNullOrEmpty())
+            assertEquals(RouteRequest(AingRoute.DuelInvite(duel.game, duel.match)), tapRequest(tag))
+
+            // 〔WP-18 검토 — 아이폰 맞춤〕 체스도 대결 신청 일곱의 하나: 자기 채널 · 단추 없음 · 누르면 `chess/invite/<판>`(collapse_key 가 판 id).
+            val chess = "1a1a0000-0000-4000-8000-00000001a507"
+            service.onMessageReceived(
+                RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com").setCollapseKey(chess)
+                    .setData(mapOf("type" to "chess_invite", "match_id" to chess, "title" to "체스 신청", "body" to "보낸사람님이 체스 대결을 신청했어요 · 루비 5"))
+                    .build(),
+            )
+            val chessPosted = shadowOf(manager).activeNotifications.single { it.tag == "chess_invite:$chess" }.notification
+            assertEquals("chess_invite", chessPosted.channelId)
+            assertTrue("체스 신청에 단추가 달렸다(A-17)", chessPosted.actions.isNullOrEmpty())
+            assertEquals(RouteRequest(AingRoute.ChessInvite(chess)), tapRequest("chess_invite:$chess"))
+
+            // 가입 결과: 알림 PendingIntent 를 셸과 같은 길로 풀면 아이폰과 같은 글자 + 가입 결과 표식(승인 `team/<id>` · approved 없음 = `teams`).
+            service.onMessageReceived(RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com").setData(NotificationSpecWp18Test.TEAM_JOIN_RESULT).build())
+            assertEquals(RouteRequest(AingRoute.Group(team), joinResult = true), tapRequest("team_join_result:$team"))
+            service.onMessageReceived(
+                RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com").setData(NotificationSpecWp18Test.TEAM_JOIN_RESULT - "approved" + ("team_id" to "t-3")).build(),
+            )
+            assertEquals(RouteRequest(AingRoute.Groups, joinResult = true), tapRequest("team_join_result:t-3"))
+
+            val before = shadowOf(manager).activeNotifications.size
+            service.onMessageReceived(RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com").setData(NotificationSpecWp18Test.REPORT_ADMIN).build())
+            assertEquals("report_admin 이 게시됐다", before, shadowOf(manager).activeNotifications.size)
+        } finally {
+            visible.setRoute(null)
+            visible.setForeground(false)
+            controller.destroy()
+        }
+    }
 }

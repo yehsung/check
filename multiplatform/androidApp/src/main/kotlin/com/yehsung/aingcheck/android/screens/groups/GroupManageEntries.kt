@@ -11,6 +11,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -102,6 +103,9 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
         val teamId = entry.toRoute<Dest.GroupRequests>().teamId
         val store = rememberGroupStore(groups, teamId, ::GroupRequestsStore)
         GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
+        // 〔WP-18〕 역할을 잃었으면(서버 `forbidden`) 그 그룹 상세로 돌아간다 — 가입 요청 푸시는 상세 위에 이 화면을 쌓는다(RoutePlans).
+        val forbidden = store.forbidden
+        LaunchedEffect(forbidden) { if (forbidden) closeWhenOnTop(entry, deps.back)() }
         GroupRequestsScreen(store, onBack = deps.back)
     }
     shellScreen<Dest.GroupMembers> { entry ->

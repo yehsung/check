@@ -28,16 +28,34 @@ class NotificationChannelsTest {
     private val manager get() = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     @Test
-    fun fiveChannelsWithContractIds() {
+    fun channelsWithContractIds() {
         val channels = manager.notificationChannels.associateBy { it.id }
-        assertEquals(setOf("message", "gomoku_invite", "chess_invite", "feedback_reply", "work_check"), channels.keys)
+        // 판 9 다섯 + 〔WP-18〕 판 10 아홉(그룹 셋 · 대결 여섯). report_admin 은 만들지 않는다(A-18).
+        assertEquals(
+            setOf("message", "gomoku_invite", "chess_invite", "feedback_reply", "work_check") + NotificationSpecWp18Test.NEW_KINDS,
+            channels.keys,
+        )
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channels.getValue("message").importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channels.getValue("work_check").importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, channels.getValue("feedback_reply").importance)
         assertEquals("근무 확인", channels.getValue("work_check").name)
-        // 끌 수 있는 키 넷(서버 set_push_prefs 허용 목록) · work_check 는 없다.
-        assertEquals(listOf("message", "gomoku_invite", "chess_invite", "feedback_reply"), AingChannel.entries.mapNotNull { it.prefsKey })
+        // 〔WP-18〕 대화방 · 가입 요청 · 대결 신청은 HIGH, 가입 결과는 DEFAULT. 이름은 한국어 채널 제목.
+        for (id in NotificationSpecWp18Test.NEW_KINDS - "team_join_result") {
+            assertEquals(id, NotificationManager.IMPORTANCE_HIGH, channels.getValue(id).importance)
+        }
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, channels.getValue("team_join_result").importance)
+        assertEquals("그룹 대화방", channels.getValue("team_chat").name)
+        assertEquals("아잉 마작 초대", channels.getValue("mahjong_invite").name)
+        assertFalse("report_admin 채널이 생겼다", "report_admin" in channels.keys)
+        // 서버 set_push_prefs 가 받는 키(판 9 넷 + G07 셋 + 07a 여섯) · work_check 는 없다.
+        assertEquals(
+            listOf("message", "gomoku_invite", "chess_invite", "feedback_reply") + AingChannel.entries.drop(5).map { it.id },
+            AingChannel.entries.mapNotNull { it.prefsKey },
+        )
         assertFalse(NotificationChannels.isBlockedBySystem(app, AingChannel.MESSAGE)!!)
+        // 멱등: 시작마다 다시 만들어도 채널 수 · id 가 같다.
+        NotificationChannels.ensure(app)
+        assertEquals(channels.keys, manager.notificationChannels.map { it.id }.toSet())
     }
 
     @Test

@@ -16,8 +16,10 @@ class AingMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val c = container
+        // 〔WP-18〕 collapse_key 는 대결 여섯의 '같은 보낸 사람 · 같은 게임 하나로' 태그에만 쓴다(data 에 보낸 사람 id 가 없을 때 — NotificationSpec 머리말).
         val decision = NotificationSpecs.decide(
             message.data, viewing = c.visibleRoute.viewing(), duelsEnabled = c.appConfig.duelsEnabled, isForeground = c.visibleRoute.isForeground(),
+            collapseKey = message.collapseKey,
         )
         when (decision) {
             is PushDecision.Post -> {
@@ -25,7 +27,7 @@ class AingMessagingService : FirebaseMessagingService() {
                 c.logger.log(LogLevel.INFO, TAG, "push ${decision.spec.channel.id} posted=$posted")
             }
             is PushDecision.Hide ->
-                c.logger.log(LogLevel.INFO, TAG, "push ${decision.refresh.id} hidden(${if (decision.megaphone != null) "확성기 — 앱 배너" else "보고 있는 대화"})")
+                c.logger.log(LogLevel.INFO, TAG, "push ${decision.refresh.id} hidden(${if (decision.megaphone != null) "확성기 — 앱 배너" else "보고 있는 대화 · 대화방"})")
             is PushDecision.Drop -> c.logger.log(LogLevel.WARN, TAG, "push dropped: ${decision.reason}")
         }
         c.pushInbox.publish(decision)

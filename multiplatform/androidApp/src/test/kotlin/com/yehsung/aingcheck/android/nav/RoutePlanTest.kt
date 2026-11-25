@@ -52,6 +52,8 @@ class RoutePlanTest {
             RoutePlans.plan(AingRoute.GroupRequests("t1")),
         )
         assertEquals(RoutePlan(AingTab.MESSAGES, Dest.MessagesList, listOf(Dest.TeamChat("t1"))), RoutePlans.plan(AingRoute.TeamChat("t1")))
+        // 〔WP-18〕 가입 거절 알림(표식 있는 `teams`)이 여는 공개 그룹 찾기 — 글자 없는 계획(지금 탭 카드가 여는 자리).
+        assertEquals(RoutePlan(AingTab.NOW, Dest.NowHome, listOf(Dest.GroupFind)), RoutePlans.groupFind)
         val duels = mapOf<AingDuelGame, Any>(
             AingDuelGame.TETRIS to Dest.TetrisDuel, AingDuelGame.REVERSI to Dest.Reversi, AingDuelGame.CROSSY to Dest.CrossyDuel,
             AingDuelGame.ALKKAGI to Dest.Alkkagi, AingDuelGame.RUMMY to Dest.Rummy, AingDuelGame.MAHJONG to Dest.Mahjong,

@@ -119,6 +119,29 @@ class DeviceRegistrationTest {
         assertEquals(1, registrations(second).size, "설정을 안 뒤로는 스로틀")
     }
 
+    /**
+     * 〔판 10 · WP-18 · DV-12〕 서버는 새 푸시 kind 를 `push__kind_min_build(kind,'android')`(= 10) 이상인 기기에만 보낸다 — 기기 판은 등록이 싣는
+     * `p_app_build`(versionCode) 하나다. 판 9 에서 판 10 으로 올린 첫 실행이 1시간 스로틀 안이어도 새 판으로 다시 등록해야 새 푸시를 받는다.
+     */
+    @Test
+    fun upgradedBuildReRegistersWithTheNewVersionCode() = runTest {
+        val v9 = AppInfo(ClientIdentity(ClientPlatform.ANDROID, 9, "1.0.9"), "Android 15")
+        val first = SessionHarness(this, appInfo = v9, route = routes())
+        signedInViaForm(first)
+        assertEquals("9", bodyOf(registrations(first).last())["p_app_build"]!!.jsonPrimitive.content)
+        // 같은 기기(금고 · 설정 그대로) · 몇 분 뒤 · 판 10 으로 올린 첫 실행.
+        val v10 = AppInfo(ClientIdentity(ClientPlatform.ANDROID, 10, "1.0.10"), "Android 15")
+        val second = SessionHarness(this, appInfo = v10, vault = first.vault, prefs = first.prefs, route = routes())
+        second.store.launch()
+        advanceUntilIdle()
+        assertEquals(1, registrations(second).size, "판이 바뀐 첫 실행은 스로틀 안이어도 등록한다")
+        assertEquals("10", bodyOf(registrations(second).last())["p_app_build"]!!.jsonPrimitive.content, "p_app_build = versionCode")
+        assertEquals("1.0.10", bodyOf(registrations(second).last())["p_app_version"]!!.jsonPrimitive.content)
+        // 서명(스로틀 열쇠)에 판이 들어 있다 — 같은 사람 · 같은 토큰이어도 판이 다르면 다른 서명.
+        val fcm = DeviceRegistration.Fcm
+        assertTrue(fcm.signature("u", v9, "t") != fcm.signature("u", v10, "t"))
+    }
+
     /** 함수가 없는 서버(PGRST202)·`invalid` 응답은 조용히 접고 스탬프를 찍지 않는다 — 다음 포그라운드가 다시 시도한다. */
     @Test
     fun serverNotReadyRegistrationFoldsQuietlyWithoutStamp() = runTest {

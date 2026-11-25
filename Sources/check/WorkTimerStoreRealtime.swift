@@ -328,6 +328,10 @@ extension WorkTimerStore {
                 startRealtimeTokenRefresh()
             case .sendHeartbeat:
                 realtime.transport?.sendHeartbeat()
+            case .teamChatSignal, .teamSignal, .appConfigSignal:
+                // 그룹 개편 새 신호 셋(계약 판 1 §5-1 — legacy 서버는 보내지 않는다). **빈 갈래다** — 맥 그룹 화면 · 부트 주기 배선
+                // (restructure/mac-int)이 채운다. take_pokes 로 보내지 않는다(조회 신호일 뿐 소비할 줄이 없다).
+                break
             }
         }
     }

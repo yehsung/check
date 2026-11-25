@@ -87,9 +87,9 @@ class PhoneWorkController(
             return now.phoneWorkAvailable && !now.hasNoTeam && !now.isSettlingTeam && now.membership != null && now.hasLoadedTeam
         }
 
-    /** 무소속이라 버튼이 꺼진 자리를 그릴지(서버에 함수가 있을 때만 — 없으면 아예 안 보인다). */
+    /** 무소속이라 버튼이 꺼진 자리를 그릴지(서버에 함수가 있을 때만 — 없으면 아예 안 보인다). 〔판 10〕 legacy 만 — group 개인은 근무를 연다. */
     val showsDisabledWorkControlForNoTeam: Boolean
-        get() = now.phoneWorkAvailable && now.hasNoTeam
+        get() = now.phoneWorkAvailable && now.blocksWorkForNoTeam
 
     /** 지금 근무 중인가(카드와 같은 값 — legacy: 내 팀 상태 행 · group: `my_work_state`). */
     val isMyWorkOpen: Boolean

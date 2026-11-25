@@ -229,8 +229,12 @@ class NowStore(
     var boardTeam: GroupBoardTeam? by mutableStateOf(null)
         private set
 
-    /** 받아 둔 현황([teamMembers])이 어느 그룹 것인가(group 모드 — 고른 그룹과 다르면 다시 읽는다). */
-    private var boardTeamID: String? = null
+    /**
+     * 받아 둔 현황([teamMembers] · [boardTeam])이 어느 그룹 것인가(group 모드 — 고른 그룹과 다르면 다시 읽는다). 화면은 고른 그룹 카드를 그릴 때
+     * 이 값이 그 그룹일 때만 현황 숫자를 쓴다(칩을 막 바꾼 프레임에 앞 그룹 사람을 새 이름 아래 그리지 않게).
+     */
+    var boardGroupID: String? by mutableStateOf(null)
+        private set
 
     /** 받아 둔 값을 어느 모드 길로 읽었나(null = 아직). 서버 문 모드와 다르면 비우고 다시 읽는다(켜는 날 · 되돌리는 날 — WBS §1-1). */
     private var loadedGroupMode: Boolean? = null
@@ -446,19 +450,35 @@ class NowStore(
         val loaded = loadedGroupMode ?: return false
         if (loaded != group) return true
         if (!group || profile == null || !profile.groupsLoaded) return false
-        return profile.selectedGroupID != boardTeamID
+        return profile.selectedGroupID != boardGroupID
     }
 
-    /** 세션 프로필이 바뀌었다(고르기 · 다시 읽기 · 로그인). 도는 새로고침은 끝에서 스스로 다시 맞춘다([performRefresh] 끝). */
+    /**
+     * 세션 프로필이 바뀌었다(고르기 · 다시 읽기 · 로그인).
+     * - 고른 그룹이 바뀌었으면 **도는 새로고침이 있어도 지금** 현황을 비우고 새 그룹을 기다린다 — 도는 바퀴가 받아 오는 앞 그룹 판은 그 바퀴가 버리고
+     *   ([performGroupRefresh] ③), 한 바퀴 더 돈다. 모드가 바뀌었으면(켜는 날) 도는 바퀴 시작이 비운다.
+     * - 고르기는 그대로인데 고른 그룹 줄이 바뀌었으면(`team_mine` 다시 읽기 · 실시간 team — 역할 · 목표 · 이름 · 운영자 관리) 소속 값을 따라 고친다
+     *   (목표 연필 · 막대가 다음 새로고침까지 옛 역할 · 목표에 머물지 않게).
+     */
     private fun profileDidChange(profile: SessionProfile?) {
         if (profile == null || !isActive || !context.sessionStore.isSignedIn) return
-        if (!needsGroupReload(profile)) return
-        // 도는 새로고침이 있으면 그 바퀴 끝이 맞춘다(한 바퀴 더 — 값은 그때 바꾼다, 도는 바퀴의 쓰기와 엇갈리지 않게).
-        if (refreshTask == null) {
-            if (loadedGroupMode != isGroupMode) clearForModeChange() else adoptSelection(profile)
+        if (!needsGroupReload(profile)) {
+            if (isGroupMode && loadedGroupMode == true && profile.groupsLoaded && profile.userID == context.sessionStore.userID) {
+                applyMembership(profile.selectedGroup, goalWriteSerial)
+            }
+            return
+        }
+        if (loadedGroupMode != isGroupMode) {
+            if (refreshTask == null) clearForModeChange()
+        } else {
+            adoptSelection(profile)
         }
         refresh()
     }
+
+    /** 지금 세션 프로필의 고른 그룹 id(그 계정 · 소속을 읽었을 때만 — 아니면 null). */
+    private fun selectedGroupIDNow(userID: String): String? =
+        context.sessionStore.profile?.takeIf { it.userID == userID && it.groupsLoaded }?.selectedGroupID
 
     /** 고른 그룹이 바뀌었다 — 내 카드(`my_work_state`)는 두고, 현황만 비워 그 그룹 것을 기다린다(앞 그룹 사람을 새 이름 아래 그리지 않게). */
     private fun adoptSelection(profile: SessionProfile) {
@@ -467,7 +487,7 @@ class NowStore(
         teamFetchedAt = null
         teamStatusFailedSinceFetch = false
         boardTeam = null
-        boardTeamID = profile.selectedGroupID
+        boardGroupID = profile.selectedGroupID
     }
 
     /** 모드가 바뀌었다(켜는 날 · 되돌리는 날) — 받아 둔 현황 · 소속 · 내 근무를 모두 비운다(WBS §1-1). */
@@ -487,7 +507,7 @@ class NowStore(
         myWorkFetchedAt = null
         myWorkFailedSinceFetch = false
         boardTeam = null
-        boardTeamID = null
+        boardGroupID = null
     }
 
     /** 고른 그룹 한 줄 → 지금 탭 소속 값(이름이 비면 '이름 없는 그룹' · 목표가 비면 기본 · 모르는 역할 = 그룹원). */
@@ -687,6 +707,12 @@ class NowStore(
 
         // ③ 고른 그룹 현황.
         if (groupsKnown) {
+            // 사람 목록을 받는 사이 칩이 바뀌었을 수 있다(지금 탭 · 순위 탭) — 지금 고르기로 읽는다.
+            val latest = context.sessionStore.profile?.takeIf { it.userID == userID && it.groupsLoaded }
+            if (latest != null && latest.selectedGroupID != selected?.teamId) {
+                selected = latest.selectedGroup
+                applyMembership(selected, goalSerial)
+            }
             var team = selected?.teamId
             if (team == null) {
                 // 개인: 현황이 없다(지금 근무 중은 사람 목록만 — 개인에게는 비어 온다).
@@ -694,15 +720,18 @@ class NowStore(
                 teamFetchedAt = null
                 teamStatusFailedSinceFetch = false
                 boardTeam = null
-                boardTeamID = null
+                boardGroupID = null
             }
             var hops = 0
             while (team != null && hops++ < MAX_BOARD_HOPS) {
                 val target: String = team
-                boardTeamID = target
+                boardGroupID = target
                 try {
                     val board = context.withSessionRetry { session -> service.fetchGroupBoard(session.accessToken, target) }
                     if (!stillCurrent()) return
+                    // 받는 사이 칩이 다른 그룹으로 갔다 — 이 판은 버린다(바뀐 그룹 이름 아래 앞 그룹 사람을 그리지 않게). 고르기가 이미 현황을 비웠고,
+                    // 끝에서(또는 고르기가 건 다음 바퀴가) 새 그룹을 읽는다.
+                    if (selectedGroupIDNow(userID) != target) break
                     val fetchedAt = context.clock.now()
                     when {
                         board == null -> {
@@ -727,7 +756,7 @@ class NowStore(
                                 selected = next
                                 applyMembership(next, goalSerial)
                                 team = next?.teamId
-                                if (team == null) boardTeamID = null
+                                if (team == null) boardGroupID = null
                                 continue
                             }
                             unanswered = true
@@ -772,7 +801,7 @@ class NowStore(
         if (clean) lastRefreshedAt = finishedAt
         // 도는 동안 고르기가 바뀌었다(칩 · 순위 탭) — 끝난 뒤 한 바퀴 더(그 사이 온 프로필 신호는 도는 중이라 건너뛰었다).
         val now = context.sessionStore.profile?.takeIf { it.userID == userID }
-        if (now?.groupsLoaded == true && now.selectedGroupID != boardTeamID) {
+        if (now?.groupsLoaded == true && now.selectedGroupID != boardGroupID) {
             adoptSelection(now)
             refreshRerun = true
         }
@@ -915,6 +944,12 @@ class NowStore(
             return if (hasFinishedRefreshAttempt) NowLoadState.failed else NowLoadState.loading
         }
 
+    /**
+     * 무소속이라 근무를 막는가 — **legacy 만**(판 9 합류 카드 · 꺼진 근무 단추, A-14). 〔판 10〕 group 은 개인도 근무를 연다(GR-02). 짝 게이트의 한 문:
+     * 스토어 쪽(`PhoneWorkController.showsDisabledWorkControlForNoTeam`)과 화면 쪽(지금 탭 무소속 갈래 · 단추 enabled · 안내 줄)이 이 값 하나를 본다.
+     */
+    val blocksWorkForNoTeam: Boolean get() = hasNoTeam && !isGroupMode
+
     /** 〔판 10〕 내 근무를 받았다(group — 근무 단추를 세울 재료). legacy 는 팀 상태를 받았는가. */
     val hasLoadedMyWork: Boolean get() = if (isGroupMode) myWork != null else hasLoadedTeam
 
@@ -1020,7 +1055,8 @@ class NowStore(
                 NowWorkingPerson(
                     id = member.id,
                     name = member.name,
-                    avatarURL = member.avatarURL ?: SwiftURL.parse(entry?.avatarUrl),
+                    // 〔판 10〕 그룹 현황 줄의 사진도 서버가 정한 값만(null = 안 보여 줌 — person__card). 사람 목록으로 메우는 것은 옛 길뿐.
+                    avatarURL = if (member.isFromGroupBoard) member.avatarURL else member.avatarURL ?: SwiftURL.parse(entry?.avatarUrl),
                     // 〔판 10〕 그룹 현황 줄은 센터 · 상태메시지를 서버가 정해 싣는다(센터는 소마 그룹 안에서만 — RG-01). 사람 목록으로 메우지 않는다.
                     center = if (member.isFromGroupBoard) member.center else entry?.center,
                     isTeammate = true,
@@ -1034,7 +1070,9 @@ class NowStore(
             }
             .sortedWith(::teammateOrder)
         if (!(hasLoadedTeam || hasNoTeam || (isPersonal && loadedGroupMode == true))) return teammates
-        val teamIDs = teamMembers.map { it.id }.toSet()
+        // 〔판 10〕 둘째 묶음에서 빼는 사람 = 첫 묶음 재료인 '이 그룹에 근무가 보이는' 그룹원. 이 그룹에 보이기를 끈 사람이 내 다른 그룹에는 근무를
+        // 보이면(사람 목록 is_working — 서버가 그 그룹 기준으로 판정) '내 다른 그룹'에 선다(PR-05 — 끈 그룹의 현황에서만 빠짐). legacy 는 모두 보인다(판 9 그대로).
+        val teamIDs = teamMembers.filter { it.workVisible }.map { it.id }.toSet()
         val others = directory
             .filter { it.isWorking && it.userId != me && it.userId !in teamIDs }
             .map { row ->
@@ -1054,7 +1092,7 @@ class NowStore(
 
     /** 〔판 10〕 고른 그룹 카드의 '그룹 평균'(보이는 그룹원 이번 주 평균 초). 현황을 못 받았으면 null. */
     val groupAverageWeekSeconds: Int?
-        get() = if (!hasLoadedTeam || boardTeamID == null) null else NowBoardAdapter.averageWeekSeconds(teamMembers, boardTeam?.weekSecondsTotal)
+        get() = if (!hasLoadedTeam || boardGroupID == null) null else NowBoardAdapter.averageWeekSeconds(teamMembers, boardTeam?.weekSecondsTotal)
 
     /**
      * 우리 팀 전체 명단(팀 상태를 한 번이라도 받았을 때만 — 화면은 [hasNoTeam] · [teamLoadState] 로 먼저 가른다). 서버를 부르지 않는다.

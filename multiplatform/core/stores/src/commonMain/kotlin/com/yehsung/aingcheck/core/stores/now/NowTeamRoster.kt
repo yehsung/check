@@ -122,7 +122,8 @@ object NowTeamRosterRules {
             NowTeamRosterRow(
                 id = member.id,
                 name = displayName(member.name),
-                avatarURL = member.avatarURL ?: SwiftURL.parse(entry?.avatarUrl),
+                // board 줄의 사진은 서버가 정한 값만(null = 안 보여 줌 — person__card). 사람 목록으로 메우는 것은 옛 길뿐.
+                avatarURL = if (board) member.avatarURL else member.avatarURL ?: SwiftURL.parse(entry?.avatarUrl),
                 center = if (board) member.center else entry?.center,
                 isMe = me != null && member.id == me,
                 isWorking = isWorking,

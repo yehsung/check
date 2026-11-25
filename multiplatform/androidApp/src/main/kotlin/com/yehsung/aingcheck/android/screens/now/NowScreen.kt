@@ -290,7 +290,7 @@ private fun StatusSection(store: NowStore, work: NowWorkActions?, characterID: S
     val scope = rememberCoroutineScope()
     Column(Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 8.dp)) {
         // 무소속 합류 카드는 legacy(판 9) 몫이다. 〔판 10〕 group 은 hasNoTeam 이 서지 않는다 — 개인도 아래 내 카드 · 근무 단추를 그린다(짝 게이트).
-        if (store.hasNoTeam && !store.isGroupMode) {
+        if (store.blocksWorkForNoTeam) {
             // 무소속: 맨 위 버튼은 꺼진 채 이유를 말한다 — 아래 합류 카드가 그 이유를 푸는 자리다.
             if (work?.showsDisabledWorkControlForNoTeam == true) {
                 Card { WorkControlRow(store, work, onStop = {}) }
@@ -353,9 +353,10 @@ private fun WorkControlRow(store: NowStore, work: NowWorkActions, onStop: () -> 
                 isBusy = store.isWorkBusy, enabled = !store.isWorkBusy, icon = sf("stop.fill", AppIcon.StopFill))
         } else {
             AingButton(NowText.workStart, { scope.launch { work.clockIn() } }, Modifier.testTag(NowTags.WORK_START), fillsWidth = true,
-                isBusy = store.isWorkBusy, enabled = !store.isWorkBusy && !store.hasNoTeam, icon = sf("play.fill", AppIcon.PlayArrowFill))
+                isBusy = store.isWorkBusy, enabled = !store.isWorkBusy && !store.blocksWorkForNoTeam, icon = sf("play.fill", AppIcon.PlayArrowFill))
         }
-        for (line in NowWorkLines.lines(store.hasNoTeam, working, origin, store.phoneSession?.checkAfterSeconds)) {
+        // 무소속 막기는 legacy 만(짝 게이트 — 스토어 쪽 PhoneWorkController 와 같은 값 NowStore.blocksWorkForNoTeam). group 개인은 단추가 켜진다.
+        for (line in NowWorkLines.lines(store.blocksWorkForNoTeam, working, origin, store.phoneSession?.checkAfterSeconds)) {
             Text(line, style = MaterialTheme.typography.bodySmall, color = colors.label2)
         }
         store.workNotice?.let { InlineNotice(it, NoticeKind.Info) }

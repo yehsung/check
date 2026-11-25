@@ -14,6 +14,7 @@ import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -270,6 +271,106 @@ class NowStoreGroupTest {
         advanceUntilIdle()
         assertEquals(boards, rig.count("team_status_board"))
         rig.assertNoOldTeamPaths()
+        h.assertClean()
+    }
+
+    /**
+     * 〔검토〕 칩을 빠르게 바꿀 때: 앞 그룹 현황을 받는 중에 다른 그룹을 고르면 ① 그 자리에서 현황을 비우고 소속을 새 그룹으로(앞 그룹 사람을 새 이름 아래
+     * 그리지 않게) ② 늦게 온 앞 그룹 판은 버리고 ③ 새 그룹 판을 읽는다.
+     */
+    @Test
+    fun quickChipSwitchDropsTheLateBoardOfTheLeftGroup(): Unit = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val gate3 = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val rig = rig { s ->
+            s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디"), GroupNowServer.group("g-2", "소마 15기"), GroupNowServer.group("g-3", "야간반"))
+            s.boards["g-1"] = Reply.Json(GroupNowServer.board("g-1", listOf(GroupNowServer.member("u-mint", "민트", GroupNowServer.working("2026-09-17T00:55:00Z", 1, 1)))))
+            s.boards["g-2"] = Reply.Gate(gate, Reply.Json(GroupNowServer.board("g-2", listOf(GroupNowServer.member("u-coral", "코랄", GroupNowServer.working("2026-09-17T03:00:00Z", 1, 1))))))
+        }
+        val (h, store) = rig.h to rig.store
+        assertEquals("g-1", store.boardGroupID)
+        rig.server.boards["g-3"] = Reply.Gate(
+            gate3, Reply.Json(GroupNowServer.board("g-3", listOf(GroupNowServer.member("u-pine", "파인", GroupNowServer.working("2026-09-17T02:00:00Z", 1, 1))))),
+        )
+
+        assertTrue(store.selectGroup("g-2"))
+        runCurrent() // g-2 판에서 멈춰 있다(가상 시계를 밀지 않는다 — 요청 시간 넘김이 문을 대신 열지 않게)
+        assertEquals(listOf("g-1", "g-2"), rig.boardTeams())
+        assertEquals("g-2", store.membership?.teamID)
+        assertTrue(store.teamMembers.isEmpty(), "고르는 순간 앞 그룹(g-1) 사람을 내린다")
+
+        assertTrue(store.selectGroup("g-3"))
+        runCurrent() // 프로필 신호만 돈다 — g-2 판은 아직 문 앞이다
+        assertTrue(store.isRefreshing, "g-2 판을 기다리는 새로고침이 아직 돈다")
+        assertEquals("g-3", store.membership?.teamID, "도는 새로고침이 있어도 고르기를 바로 따른다")
+        assertEquals("g-3", store.boardGroupID)
+        assertTrue(store.teamMembers.isEmpty())
+
+        gate.complete(Unit)
+        runCurrent() // g-2 판이 닿았고, 다음 바퀴가 g-3 판에서 멈춰 있다
+        assertEquals(listOf("g-1", "g-2", "g-3"), rig.boardTeams())
+        assertEquals("g-3", store.membership?.teamID)
+        assertTrue(store.teamMembers.isEmpty(), "늦게 온 g-2 판을 g-3 이름 아래 쓰지 않는다")
+        assertNull(store.boardTeam)
+
+        gate3.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("g-1", "g-2", "g-3"), rig.boardTeams())
+        assertEquals("g-3", store.membership?.teamID)
+        assertEquals("g-3", store.boardGroupID)
+        assertEquals(listOf("u-pine"), store.teamMembers.map { it.id }, "늦게 온 g-2 판은 버렸다")
+        assertEquals("g-3", store.boardTeam?.teamId)
+        rig.assertNoOldTeamPaths()
+        h.assertClean()
+    }
+
+    /** 〔검토〕 고르기는 그대로인데 team_mine 이 역할을 바꿔 왔다(내려감) — 다음 새로고침을 기다리지 않고 연필이 사라진다. */
+    @Test
+    fun membershipFollowsTeamMineRoleChange(): Unit = runTest {
+        val rig = rig { s -> s.groups = listOf(GroupNowServer.group("g-1", "주말 스터디", role = "deputy", goal = 20)) }
+        val (h, store) = rig.h to rig.store
+        assertTrue(store.canEditGoal)
+        val boards = rig.count("team_status_board")
+        rig.server.groups = listOf(GroupNowServer.group("g-1", "주말 스터디 2", role = "member", goal = 30))
+        h.session.refreshProfile()
+        advanceUntilIdle()
+        assertFalse(store.canEditGoal, "그룹원으로 내려가면 연필이 없다")
+        assertEquals(NowMembership("g-1", "주말 스터디 2", 30, "member"), store.membership)
+        assertEquals(boards, rig.count("team_status_board"), "고르기가 그대로면 현황을 다시 읽지 않는다")
+        h.assertClean()
+    }
+
+    /** 〔검토〕 이 그룹에 보이기를 끈 사람이 내 다른 그룹에는 근무를 보인다(사람 목록 is_working) — '내 다른 그룹'에 선다. 사진은 board 값만. */
+    @Test
+    fun hiddenHereButWorkingInAnotherGroupShowsUnderOtherGroups(): Unit = runTest {
+        val rig = rig { s ->
+            s.boards["g-1"] = Reply.Json(
+                GroupNowServer.board(
+                    "g-1",
+                    listOf(
+                        GroupNowServer.member(me, "나", GroupNowServer.resting(0, 0)),
+                        GroupNowServer.member("u-hidden", "숨김", null),
+                        GroupNowServer.member("u-plain", "민무늬", GroupNowServer.working("2026-09-17T01:00:00Z", 1, 1)),
+                    ),
+                ),
+            )
+            s.base.override(
+                "rpc.app_user_directory",
+                Reply.Json(
+                    """[{"user_id":"u-hidden","display_name":"숨김","avatar_url":"https://cdn.invalid/h.jpg","is_working":true,"message_capable":true,"center":null},""" +
+                        """{"user_id":"u-plain","display_name":"민무늬","avatar_url":"https://cdn.invalid/p.jpg","is_working":true,"message_capable":true,"center":"busan","status_message":"목록 글"}]""",
+                ),
+            )
+        }
+        val (h, store) = rig.h to rig.store
+        val people = store.workingPeople(h.now())
+        assertEquals(listOf("u-plain"), people.filter { it.isTeammate }.map { it.id })
+        assertEquals(listOf("u-hidden"), people.filter { !it.isTeammate }.map { it.id }, "끈 그룹 현황에서만 빠진다(PR-05)")
+        val plain = people.single { it.id == "u-plain" }
+        assertNull(plain.avatarURL, "board 가 사진을 비우면 사람 목록으로 메우지 않는다")
+        assertNull(plain.center, "센터는 board 값만")
+        assertNull(plain.statusMessage, "상태메시지는 board 값만")
+        assertNull(assertNotNull(store.teamRoster(h.now())).working.single { it.id == "u-plain" }.avatarURL)
         h.assertClean()
     }
 

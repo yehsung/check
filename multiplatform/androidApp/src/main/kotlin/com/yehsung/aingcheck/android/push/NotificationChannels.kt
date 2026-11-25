@@ -41,7 +41,7 @@ enum class AingChannel(
     TEAM_JOIN_REQUEST("team_join_request", "그룹 가입 요청", "내가 관리하는 그룹에 가입 요청이 오면", ChannelImportance.HIGH, "team_join_request"),
     TEAM_JOIN_RESULT("team_join_result", "그룹 가입 결과", "보낸 가입 요청이 승인되거나 거절되면", ChannelImportance.DEFAULT, "team_join_result"),
 
-    // ---- 〔판 10 · WP-18〕 대결 신청 여섯(오목 · 체스는 위 — 누르기만, [수락] 없음 A-17)
+    // ---- 〔판 10 · WP-18〕 대결 신청 여섯(오목 · 체스는 위). 체스와 같이 누르기만 — [수락] 없음(A-17). [수락]은 오목 하나.
     TETRIS_INVITE("tetris_invite", "테트리스 신청", "누가 테트리스 대결을 신청하면", ChannelImportance.HIGH, "tetris_invite", AingDuelGame.TETRIS),
     REVERSI_INVITE("reversi_invite", "아잉 뒤집기 신청", "누가 아잉 뒤집기 대결을 신청하면", ChannelImportance.HIGH, "reversi_invite", AingDuelGame.REVERSI),
     CROSSY_DUEL_INVITE("crossy_duel_invite", "1:1 길건너 신청", "누가 1:1 길건너 대결을 신청하면", ChannelImportance.HIGH, "crossy_duel_invite", AingDuelGame.CROSSY),

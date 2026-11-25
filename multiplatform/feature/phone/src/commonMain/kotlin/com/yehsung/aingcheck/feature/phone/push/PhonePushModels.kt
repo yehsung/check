@@ -11,7 +11,7 @@ import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
  * 푸시 종류(서버 `push_outbox.kind` · `client_devices.push_prefs` 키와 같은 글자 — Android 채널 id 도 같다, K7).
  *
  * [workCheck] 는 **끌 수 없다**(서버 `set_push_prefs` 허용 목록 밖) — 그래서 나 탭 토글 목록([configurable])에서 빠진다.
- * [chessInvite] 는 Android 에만 있다(E§6.1 — iOS 는 아직 체스 신청 푸시가 없다). 앱 안 토글은 두지 않는다: 와이어 `PushPrefs` 가 세 칸
+ * [chessInvite] 는 판 9 부터 Android 가 받았다(E§6.1 — 아이폰은 1.0.20 부터 같은 kind 를 대결 신청 일곱의 하나로 받는다). 앱 안 토글은 두지 않는다: 와이어 `PushPrefs` 가 세 칸
  * (message · gomoku_invite · feedback_reply)뿐이라 이 판에서 보내면 서버 칸을 지어내게 된다 — 시스템 채널로만 끈다(두 겹 스위치의 바깥쪽).
  *
  * 〔판 10 · WP-18〕 새 아홉(계약 §5-2): 그룹 대화방([teamChat] — 와이어 `PushPrefs.teamChat` 칸이 있어 나 탭 토글 '그룹 대화방'이 선다, 대화방 문이
@@ -93,7 +93,10 @@ sealed interface PhonePushContent {
     /** 〔WP-18〕 내가 관리하는 그룹에 가입 요청(그룹장 · 부그룹장). */
     data class TeamJoinRequest(val teamID: String) : PhonePushContent
 
-    /** 〔WP-18〕 보낸 가입 요청의 결과. 거절이면 여는 곳(공개 그룹 찾기)이 그룹을 싣지 않아 [teamID] 가 없을 수 있다. */
+    /**
+     * 〔WP-18〕 보낸 가입 요청의 결과. 알림 글자는 아이폰과 같다(승인 `team/<id>` · 거절 `teams` — 거절 글자는 그룹을 싣지 않아 [teamID] 가 없을 수 있다).
+     * 누르면 안드로이드는 승인 = 지금 탭에서 그 그룹 고르기, 거절 = 공개 그룹 찾기([target]).
+     */
     data class TeamJoinResult(val teamID: String?, val approved: Boolean) : PhonePushContent
 
     /** 〔WP-18〕 대결 신청 · 초대 여섯(오목 · 체스 밖). [matchID] = 그 판(큐브 · 마작은 방) id. [수락] 없이 받은 신청 화면만 연다(A-17). */

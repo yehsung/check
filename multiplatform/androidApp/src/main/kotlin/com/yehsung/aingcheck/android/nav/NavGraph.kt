@@ -507,8 +507,10 @@ class ShellNavigator(val nav: NavHostController) {
         nav.currentDestination?.hierarchy?.any { it.hasRoute(RoutePlans.graphOf(tab)::class) } == true
 
     /** 라우트 열기(딥링크·알림·위젯): 그 탭을 뿌리부터 다시 세우고 자식 목적지를 쌓는다. */
-    fun open(route: AingRoute) {
-        val plan = RoutePlans.plan(route)
+    fun open(route: AingRoute) = open(RoutePlans.plan(route))
+
+    /** 계획 열기 — 글자 없는 목적지(〔WP-18〕 가입 거절 알림의 공개 그룹 찾기 [RoutePlans.groupFind])도 라우트와 같은 길로 연다. */
+    fun open(plan: RoutePlan) {
         val graph = RoutePlans.graphOf(plan.tab)
         nav.navigate(graph) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }

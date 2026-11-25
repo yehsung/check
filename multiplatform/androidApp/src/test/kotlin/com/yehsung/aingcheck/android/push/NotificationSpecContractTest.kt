@@ -25,12 +25,13 @@ class NotificationSpecContractTest {
     private fun decideFor(kind: String, viewing: AingRoute?, duelsEnabled: Boolean = true) = NotificationSpecs.decide(data(kind), viewing, duelsEnabled)
 
     /**
-     * §8-17 #1(W2-f 검증 7차 지적): 판돈 깃발이 꺼진 빌드는 신청 알림에 [수락]을 달지 않는다 — 본문 탭만 남는다. 기준선(다른 입력): 켠 빌드는
-     * 단추 하나(아래 두 시험의 기대 사양). 깃발을 넘기지 않은 호출(기본값)도 꺼짐이다.
+     * §8-17 #1(W2-f 검증 7차 지적): 판돈 깃발이 꺼진 빌드는 오목 신청 알림에 [수락]을 달지 않는다 — 본문 탭만 남는다. 기준선(다른 입력): 켠 빌드는
+     * 단추 하나(아래 오목 시험의 기대 사양). 깃발을 넘기지 않은 호출(기본값)도 꺼짐이다. 〔판 10 · WP-18 검토〕 체스는 대결 신청 일곱의 하나라
+     * 깃발과 상관없이 단추가 없다(A-17 · 아이폰 CHESS_INVITE 카테고리) — [chessInviteSpecHasNoAccept].
      */
     @Test
     fun lockedBuildPostsInvitesWithoutAccept() {
-        for (kind in listOf("gomoku_invite", "chess_invite")) {
+        for (kind in listOf("gomoku_invite")) {
             val locked = (decideFor(kind, null, duelsEnabled = false) as PushDecision.Post).spec
             assertEquals("$kind 꺼진 빌드에 [수락]", emptyList<NotificationActionSpec>(), locked.actions)
             assertEquals(locked, (NotificationSpecs.decide(data(kind), null) as PushDecision.Post).spec)
@@ -92,19 +93,17 @@ class NotificationSpecContractTest {
         )
     }
 
+    /** 〔판 10 · WP-18 검토 — 아이폰 맞춤〕 체스 = 대결 신청 일곱의 하나: 글자 `chess/invite/<match_id>` · 태그 `chess_invite:<판>` · [수락] 없음(켠 빌드여도). */
     @Test
-    fun chessInviteSpecCarriesAccept() {
+    fun chessInviteSpecHasNoAccept() {
         val match = "1a1a0000-0000-4000-8000-00000001a507"
-        val route = AingRoute.ChessInvite(match)
-        assertEquals(
-            NotificationSpec(
-                AingChannel.CHESS_INVITE, "체스 신청", "보낸사람님이 체스 대결을 신청했어요 · 루비 5", "chess-$match", null,
-                RouteRequest(route),
-                listOf(NotificationActionSpec(NotificationSpecs.ACCEPT_ACTION_ID, "수락", RouteRequest(route, accept = true))),
-                NotificationSpecs.CATEGORY_SOCIAL,
-            ),
-            post("chess_invite"),
+        val want = NotificationSpec(
+            AingChannel.CHESS_INVITE, "체스 신청", "보낸사람님이 체스 대결을 신청했어요 · 루비 5", "chess_invite:$match", null,
+            RouteRequest(AingRoute.ChessInvite(match)), emptyList(), NotificationSpecs.CATEGORY_SOCIAL,
         )
+        assertEquals(want, post("chess_invite"))
+        assertEquals(want, (decideFor("chess_invite", null, duelsEnabled = false) as PushDecision.Post).spec)
+        assertEquals("aingcheck://chess/invite/$match", want.tap.route.url)
     }
 
     @Test

@@ -9,17 +9,22 @@
 // - 앞에서 **보고 있는 대화**의 메시지는 숨긴다(PushCoordinator 2). 다른 종류는 앞이어도 게시한다(헤즈업).
 // - 확성기(메시지 푸시의 `megaphone_id`)는 **앱이 앞이면 어느 화면이든** 숨기고 앱 배너로, 뒤면 게시하고 탭에 표식을 싣는다(눌러 들어오면
 //   대화가 아니라 그 확성기 배너 — Swift PushCoordinator `isAppActive` · handleResponse @ a6791165).
-// - 체스 신청(chess_invite)은 iOS 에 아직 없고 Android 는 처리한다(E§6.1).
+// - 체스 신청(chess_invite)은 판 9 부터 Android 가 처리했다(E§6.1). 〔판 10 · WP-18 검토〕 아이폰 1.0.20 과 같이 대결 신청 일곱의 하나로 다룬다 —
+//   글자 `chess/invite/<match_id>` · 태그 `chess_invite:<보낸 사람 또는 판>` · [수락] 없음(A-17 · 아이폰 CHESS_INVITE 카테고리도 액션 없음).
+//   [수락]은 오목 하나에만 남는다(아이폰 GOMOKU_ACCEPT 와 같음).
 // - 짧은 실행 창 안에서 끝낸다: 이 판정은 네트워크·디스크를 쓰지 않는다.
 //
 // 〔판 10 · WP-18〕 새 아홉(계약 §5-2 · G07 20261127100700 · 07a 20261127100750 초안 — push-send 가 SQL payload 최상위 키를 data 글자로 옮긴다):
 // - team_chat `{team_id, team_name, message_id, from_display_name, preview}` → 태그 `team_chat:<team_id>`(방 하나에 알림 하나 — 서버 thread_id ·
 //   collapse_key 와 같은 글자) · 묶음 "team_chat" · 누르면 그 방. 앞에서 그 방을 보고 있으면 숨기고 방만 다시 읽는다.
 // - team_join_request `{team_id, team_name, request_id, requester_display_name}` → 태그 `team_join_request:<team_id>` · 누르면 그 그룹 요청 화면.
-// - team_join_result `{team_id, team_name, approved}` → 태그 `team_join_result:<team_id>` · 승인이면 지금 탭에서 그 그룹, 거절이면 공개 그룹 찾기.
-// - 대결 여섯 `{game, match_id, from_display_name, stake}` → 태그 `<kind>:<보낸 사람>`(같은 보낸 사람 · 같은 게임 하나로 — 서버 collapse_key 와 같은
-//   글자). 보낸 사람 id 는 data `from_user_id`(Q-18 요청 — 아직 안 실림) → FCM collapse_key(`<kind>:<uuid>`) 순으로 찾고, 없으면 `<kind>:<match_id>`.
-//   [수락] 없이 누르기만(A-17) — 받은 신청 화면(그 게임 로비)을 연다.
+// - team_join_result `{team_id, team_name, approved}` → 태그 `team_join_result:<team_id>` · 글자는 아이폰(PushPayload.route)과 같다: 승인 = `team/<id>`,
+//   거절 · approved 없음 · 모양 틀림 = `teams`(아이폰 flag — 잘못 열어도 해가 없는 쪽). 알림 탭에는 표식(RouteRequest.joinResult)을 실어 앱이 승인은
+//   지금 탭에서 그 그룹을 고르고, 거절은 공개 그룹 찾기를 연다(딥링크로 온 같은 글자는 그룹 상세 · 목록).
+// - 대결 일곱(체스 + 07a 여섯) `{game, match_id, from_display_name, stake}` → 글자 `<게임>/invite/<match_id>`(데이터 키는 match_id 하나 — 07a ·
+//   아이폰과 같음, 큐브 · 마작도 방 id 가 match_id) · 태그 `<kind>:<보낸 사람>`(같은 보낸 사람 · 같은 게임 하나로 — 서버 collapse_key 와 같은
+//   글자). 보낸 사람 id 는 data `from_user_id`(Q-18 요청 — 아직 안 실림) → FCM collapse_key(`<kind>:<uuid>`) 순으로 찾고, 없으면 `<kind>:<match_id>`
+//   (체스 collapse_key 는 판 id 라 늘 이쪽). [수락] 없이 누르기만(A-17) — 받은 신청 화면(그 게임 로비 — 다른 판이 흐르면 게임 탭 첫 화면)을 연다.
 // - report_admin 은 버린다(A-18 — Android 에 운영 화면이 없다. 채널도 만들지 않는다).
 // - 제목 · 본문은 서버 title · body, 없으면 채널 제목 + 미리보기 · 이름으로 짓는다. id 는 모두 safeId 로 거르고 틀리면 버린다.
 package com.yehsung.aingcheck.android.push
@@ -81,8 +86,9 @@ object NotificationSpecs {
      * [data] = RemoteMessage.data. [viewing] = 앱이 앞일 때 보고 있는 라우트(뒤면 null — 앞이어도 라우트 없는 화면이면 null).
      * [isForeground] = 앱이 앞인가(`VisibleRoute.isForeground` — 화면과 상관없이). 기본값은 viewing 이 있으면 앞(순수 시험 표 몫 — 서비스는 넘긴다).
      * [duelsEnabled] = 이 빌드의 판돈 대결 깃발(`AppConfig.duelsEnabled`). 꺼진 빌드(§8-17 #1 — 신청·수락 진입은 켜진 빌드에서만 보인다)는
-     * 신청 알림에 [수락] 단추를 달지 않는다 — 본문 탭(신청 화면 열기)만 남는다. 기본값은 꺼짐(안전한 쪽 — 깃발을 잊은 호출이 진입을 열지 않게).
-     * [collapseKey] = FCM 메시지의 collapse_key(`RemoteMessage.collapseKey` — 서버 `_apns.collapse_id`). 대결 여섯의 보낸 사람을 찾는 데만 쓴다.
+     * 오목 신청 알림에 [수락] 단추를 달지 않는다 — 본문 탭(신청 화면 열기)만 남는다. 기본값은 꺼짐(안전한 쪽 — 깃발을 잊은 호출이 진입을 열지 않게).
+     * 대결 일곱(체스 포함)은 깃발과 상관없이 [수락]이 없다(A-17).
+     * [collapseKey] = FCM 메시지의 collapse_key(`RemoteMessage.collapseKey` — 서버 `_apns.collapse_id`). 대결 일곱의 보낸 사람을 찾는 데만 쓴다.
      */
     fun decide(
         data: Map<String, String>,
@@ -121,10 +127,8 @@ object NotificationSpecs {
                 val match = safeId(data["match_id"]) ?: return PushDecision.Drop("gomoku_invite 에 match_id 가 없거나 모양이 틀렸다")
                 invite(channel, title, body, tag = "gomoku-$match", route = AingRoute.GomokuInvite(match), duelsEnabled)
             }
-            AingChannel.CHESS_INVITE -> {
-                val match = safeId(data["match_id"]) ?: return PushDecision.Drop("chess_invite 에 match_id 가 없거나 모양이 틀렸다")
-                invite(channel, title, body, tag = "chess-$match", route = AingRoute.ChessInvite(match), duelsEnabled)
-            }
+            // 〔WP-18 검토 — 아이폰 맞춤〕 체스도 대결 신청 일곱의 하나: 글자 `chess/invite/<match_id>`(판 9 부터 같은 글자) · [수락] 없음.
+            AingChannel.CHESS_INVITE -> duelInvite(channel, data, title, collapseKey, "체스", AingRoute::ChessInvite)
             AingChannel.FEEDBACK_REPLY -> {
                 // report_id 가 없으면 제보 목록으로 연다(Swift 와 같다). 모양이 틀린 id 도 목록으로 접는다.
                 val report = safeId(data["report_id"])
@@ -154,27 +158,43 @@ object NotificationSpecs {
             }
             AingChannel.TEAM_JOIN_RESULT -> {
                 val team = safeId(data["team_id"]) ?: return PushDecision.Drop("team_join_result 에 team_id 가 없거나 모양이 틀렸다")
-                val approved = flag(data["approved"]) ?: return PushDecision.Drop("team_join_result 에 approved 가 없거나 모양이 틀렸다")
-                post(
-                    channel, title, serverText(data["body"]) ?: joinResultBody(data, approved),
-                    tag = "team_join_result:$team", group = null,
-                    route = if (approved) AingRoute.GroupOnNow(team) else AingRoute.GroupFind, CATEGORY_SOCIAL,
+                // 아이폰 PushPayload.flag 와 같이: approved 가 없거나 모양이 틀리면 거절로 본다(여는 곳이 `teams` 라 잘못 열어도 해가 없다).
+                val approved = flag(data["approved"]) == true
+                val route = if (approved) AingRoute.Group(team) else AingRoute.Groups
+                PushDecision.Post(
+                    NotificationSpec(
+                        channel, title, serverText(data["body"]) ?: joinResultBody(data, approved), tag = "team_join_result:$team", group = null,
+                        tap = RouteRequest(route, joinResult = true), actions = emptyList(), category = CATEGORY_SOCIAL,
+                    ),
+                    refresh = channel,
                 )
             }
             AingChannel.TETRIS_INVITE, AingChannel.REVERSI_INVITE, AingChannel.CROSSY_DUEL_INVITE,
             AingChannel.ALKKAGI_INVITE, AingChannel.RUMMY_INVITE, AingChannel.MAHJONG_INVITE -> {
                 val game = channel.duelGame ?: return PushDecision.Drop("${channel.id} 의 게임을 모른다")
-                // 계약 §5-2 는 `request_id(또는 match_id·room_id)` — 07a 초안은 여섯 모두 match_id(큐브 · 마작은 방 id). 처음 있는 키 하나만 본다.
-                val rawMatch = data["match_id"] ?: data["room_id"] ?: data["request_id"]
-                val match = safeId(rawMatch) ?: return PushDecision.Drop("${channel.id} 에 match_id 가 없거나 모양이 틀렸다")
-                val sender = safeId(data["from_user_id"]) ?: collapseSender(collapseKey, channel.id)
-                // [수락] 없이 누르기만(A-17) — 판돈 깃발과 상관없다.
-                post(
-                    channel, title, serverText(data["body"]) ?: duelBody(data, game),
-                    tag = "${channel.id}:${sender ?: match}", group = null, route = AingRoute.DuelInvite(game, match), CATEGORY_SOCIAL,
-                )
+                duelInvite(channel, data, title, collapseKey, duelName(game)) { match -> AingRoute.DuelInvite(game, match) }
             }
         }
+    }
+
+    /**
+     * 대결 신청 · 방 초대 일곱(체스 + 07a 여섯). 데이터 키는 `match_id` 하나(07a · 아이폰 PushPayload — 큐브 · 마작도 방 id 가 match_id) — 없거나 모양이
+     * 틀리면 버린다. 태그 `<kind>:<보낸 사람>`(보낸 사람을 모르면 판 id). [수락] 없이 누르기만(A-17 — 판돈 깃발과 상관없다).
+     */
+    private fun duelInvite(
+        channel: AingChannel,
+        data: Map<String, String>,
+        title: String,
+        collapseKey: String?,
+        gameName: String,
+        route: (String) -> AingRoute,
+    ): PushDecision {
+        val match = safeId(data["match_id"]) ?: return PushDecision.Drop("${channel.id} 에 match_id 가 없거나 모양이 틀렸다")
+        val sender = safeId(data["from_user_id"]) ?: collapseSender(collapseKey, channel.id)
+        return post(
+            channel, title, serverText(data["body"]) ?: duelBody(data, gameName, room = channel == AingChannel.RUMMY_INVITE || channel == AingChannel.MAHJONG_INVITE),
+            tag = "${channel.id}:${sender ?: match}", group = null, route = route(match), CATEGORY_SOCIAL,
+        )
     }
 
     /** 서버 글자(앞뒤 공백만 걷은 값이 비면 없음). */
@@ -217,16 +237,19 @@ object NotificationSpecs {
         return if (approved) "${team}에 들어갔어요" else "$team 가입 요청이 받아들여지지 않았어요"
     }
 
-    private fun duelBody(data: Map<String, String>, game: AingDuelGame): String {
+    private fun duelName(game: AingDuelGame): String = when (game) {
+        AingDuelGame.RUMMY -> "아잉 큐브"
+        AingDuelGame.MAHJONG -> "아잉 마작"
+        AingDuelGame.TETRIS -> "테트리스"
+        AingDuelGame.REVERSI -> "아잉 뒤집기"
+        AingDuelGame.CROSSY -> "1:1 길건너"
+        AingDuelGame.ALKKAGI -> "알까기"
+    }
+
+    /** 대결 본문 대체(서버 본문과 같은 꼴 — 판돈 꼬리는 짓지 않는다). 큐브 · 마작은 방 초대. */
+    private fun duelBody(data: Map<String, String>, gameName: String, room: Boolean): String {
         val who = serverText(data["from_display_name"]) ?: "누군가"
-        return when (game) {
-            AingDuelGame.RUMMY -> "${who}님이 아잉 큐브 방에 초대했어요"
-            AingDuelGame.MAHJONG -> "${who}님이 아잉 마작 방에 초대했어요"
-            AingDuelGame.TETRIS -> "${who}님이 테트리스 대결을 신청했어요"
-            AingDuelGame.REVERSI -> "${who}님이 아잉 뒤집기 대결을 신청했어요"
-            AingDuelGame.CROSSY -> "${who}님이 1:1 길건너 대결을 신청했어요"
-            AingDuelGame.ALKKAGI -> "${who}님이 알까기 대결을 신청했어요"
-        }
+        return if (room) "${who}님이 $gameName 방에 초대했어요" else "${who}님이 $gameName 대결을 신청했어요"
     }
 
     private fun post(

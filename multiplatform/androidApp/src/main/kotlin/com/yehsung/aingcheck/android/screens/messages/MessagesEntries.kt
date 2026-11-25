@@ -41,7 +41,7 @@ object MessagesRouting {
         AingRoute.Me, AingRoute.Shop, is AingRoute.Feedback, AingRoute.Settings -> null
         // 〔판 10 · WP-13〕 그룹 대화방은 메시지 탭이지만 1:1 목록 규칙(MessagesListRules) 밖이다 — 셸 계획(RoutePlans)이 직접 쌓는다.
         is AingRoute.GroupInvite, AingRoute.Groups, is AingRoute.Group, is AingRoute.GroupRequests, is AingRoute.TeamChat,
-        is AingRoute.DuelInvite, AingRoute.GroupFind, is AingRoute.GroupOnNow -> null
+        is AingRoute.DuelInvite -> null
     }
 
     /** 메시지 탭 경로 원소 → 셸 목적지. */

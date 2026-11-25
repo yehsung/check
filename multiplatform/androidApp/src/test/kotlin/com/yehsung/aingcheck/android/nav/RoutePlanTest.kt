@@ -20,29 +20,22 @@ class RoutePlanTest {
         // 〔판 10 · WP-13〕
         add(AingRoute.GroupInvite("K7Q2M9XA")); add(AingRoute.Groups); add(AingRoute.Group("t1")); add(AingRoute.TeamChat("t1")); add(AingRoute.GroupRequests("t1"))
         AingDuelGame.entries.forEach { add(AingRoute.DuelInvite(it, "d1")) }
-        // 〔WP-18〕 가입 결과 푸시
-        add(AingRoute.GroupFind); add(AingRoute.GroupOnNow("t1"))
     }
 
     /**
      * 라우트를 열어 맨 위에 보이는 목적지가 다시 같은 라우트로 읽힌다(푸시 숨김 판정이 이 짝에 기댄다).
      * 〔WP-13〕 대결 받은 신청만 예외: 목적지(게임 한 화면)가 id 를 싣지 않아 null 로 읽힌다 — '그 신청을 보고 있다'로 읽어 알림을 숨기지 않게.
-     * 〔WP-18〕 `team/<id>/now` 도 예외: 지금 탭 뿌리라 [AingRoute.Now] 로 읽힌다(그룹 고르기는 앱 모델 몫 — 화면 자리는 지금 탭 그대로).
      */
     @Test
     fun planTopReadsBackAsTheSameRoute() {
         // kotlin-reflect 없이: 하위형은 전부 AingRoute 안에 선언돼 있다(Java 리플렉션의 declaredClasses).
         val declared = AingRoute::class.java.declaredClasses.filter { AingRoute::class.java.isAssignableFrom(it) }.toSet()
-        assertEquals("Swift 13 + 체스 3 + 판 10 그룹·초대·대결 6 + 가입 결과 2", 24, declared.size)
+        assertEquals("Swift 13 + 체스 3 + 판 10 그룹·초대·대결 6", 22, declared.size)
         assertEquals(declared, all.map { it.javaClass }.toSet())
         for (route in all) {
             val plan = RoutePlans.plan(route)
             assertEquals("$route 의 탭", route.tab, plan.tab)
-            val want = when (route) {
-                is AingRoute.DuelInvite -> null
-                is AingRoute.GroupOnNow -> AingRoute.Now
-                else -> route
-            }
+            val want = if (route is AingRoute.DuelInvite) null else route
             assertEquals("$route 를 연 화면이 다른 라우트로 읽힌다", want, RoutePlans.routeOf(plan.top))
         }
     }
@@ -59,9 +52,8 @@ class RoutePlanTest {
             RoutePlans.plan(AingRoute.GroupRequests("t1")),
         )
         assertEquals(RoutePlan(AingTab.MESSAGES, Dest.MessagesList, listOf(Dest.TeamChat("t1"))), RoutePlans.plan(AingRoute.TeamChat("t1")))
-        // 〔WP-18〕 가입 거절 = 공개 그룹 찾기(지금 탭 카드가 여는 자리) · 가입 승인 = 지금 탭 뿌리(고르기는 앱 모델).
-        assertEquals(RoutePlan(AingTab.NOW, Dest.NowHome, listOf(Dest.GroupFind)), RoutePlans.plan(AingRoute.GroupFind))
-        assertEquals(RoutePlan(AingTab.NOW, Dest.NowHome, emptyList()), RoutePlans.plan(AingRoute.GroupOnNow("t1")))
+        // 〔WP-18〕 가입 거절 알림(표식 있는 `teams`)이 여는 공개 그룹 찾기 — 글자 없는 계획(지금 탭 카드가 여는 자리).
+        assertEquals(RoutePlan(AingTab.NOW, Dest.NowHome, listOf(Dest.GroupFind)), RoutePlans.groupFind)
         val duels = mapOf<AingDuelGame, Any>(
             AingDuelGame.TETRIS to Dest.TetrisDuel, AingDuelGame.REVERSI to Dest.Reversi, AingDuelGame.CROSSY to Dest.CrossyDuel,
             AingDuelGame.ALKKAGI to Dest.Alkkagi, AingDuelGame.RUMMY to Dest.Rummy, AingDuelGame.MAHJONG to Dest.Mahjong,
@@ -91,10 +83,8 @@ class RoutePlanTest {
     fun groupDestinationsWithoutLettersAreStillNotRoutes() {
         assertEquals(AingRoute.GroupInvite("ABCD1234"), RoutePlans.routeOf(Dest.GroupJoin("ABCD1234")))
         assertEquals(AingRoute.TeamChat("t1"), RoutePlans.routeOf(Dest.TeamChat("t1")))
-        // 〔WP-18〕 공개 그룹 찾기는 가입 거절 푸시의 글자(`teams/find`)가 됐다.
-        assertEquals(AingRoute.GroupFind, RoutePlans.routeOf(Dest.GroupFind))
         val groups = listOf(
-            Dest.GroupCreate, Dest.GroupJoin(), Dest.GroupJoin("AB CD"),
+            Dest.GroupCreate, Dest.GroupFind, Dest.GroupJoin(), Dest.GroupJoin("AB CD"),
             Dest.GroupSettings("t1"), Dest.GroupMembers("t1"), Dest.GroupDetail("../t"), Dest.TeamChat("t 1"),
             Dest.TeamRoster(), Dest.TeamRoster("t1"), Dest.TeamGoalSheet(), Dest.TeamGoalSheet("t1"),
         )

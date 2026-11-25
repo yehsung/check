@@ -28,8 +28,6 @@ object CurrentDest {
             d.hasRoute<Dest.Groups>() -> Dest.Groups
             d.hasRoute<Dest.GroupDetail>() -> entry.toRoute<Dest.GroupDetail>()
             d.hasRoute<Dest.GroupRequests>() -> entry.toRoute<Dest.GroupRequests>()
-            // 〔WP-18〕 가입 거절 푸시가 여는 공개 그룹 찾기.
-            d.hasRoute<Dest.GroupFind>() -> Dest.GroupFind
             else -> null
         }
     }

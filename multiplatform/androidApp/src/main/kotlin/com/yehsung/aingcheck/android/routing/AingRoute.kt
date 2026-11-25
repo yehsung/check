@@ -1,6 +1,6 @@
 // 원본: Sources/CheckMobileShared/AingRoute.swift @ ios-1011(988609b) — E§4.6 딥링크
 // Android 판 차이(E§6.1): 체스 신청 푸시를 처리하므로 체스 라우트(chess/lobby · chess/invite/<id> · chess/match[/<id>])를
-// 오목과 같은 꼴로 더했다. iOS 는 아직 체스 신청 푸시가 없어 이 셋이 없다 — iOS 쪽 열거를 넓힐 때 같은 글자를 쓴다.
+// 오목과 같은 꼴로 더했다. 아이폰은 1.0.20 부터 `chess/invite/<판>` 하나를 같은 글자로 받는다(로비 · 판 글자는 아직 안드로이드에만).
 //
 // 규칙(Swift 그대로)
 // - 모르는 모양은 null 이다. 조용히 "지금" 탭으로 접지 않는다(푸시 페이로드가 틀렸다는 사실을 호출부가 알아야 한다).
@@ -13,11 +13,13 @@
 // 〔판 10 · WP-13〕 그룹 · 초대 · 대결 신청 라우트(계약 §13 ◇38 · §5-2 · §9 앱 열기 파일 · WBS WP-13).
 // - 초대 링크: `https://aing-check.vercel.app/g/<코드>`(App Links — 끝 `/`·질의·조각은 무시) 와 `aingcheck://g/<코드>`(아이폰 ios-1020-restructure
 //   AingRoute.groupInvite 와 같은 글자). 다른 호스트 · http · 다른 경로는 null. 코드는 모양(safeId)만 보고, 정규화는 조립 변환이 한다(RouteTargets).
-// - 그룹 글자(WBS 목록 그대로 — 아이폰 열거엔 아직 없다, 넓힐 때 같은 글자를 쓴다): `teams` · `team/<id>` · `team/<id>/chat` · `team/<id>/requests`.
-// - 대결 받은 신청: `<게임>/invite/<id>`(tetris · reversi · crossy · alkkagi · rummy · mahjong). `games/tetris` · `games/crossy` 는 솔로 미니게임 링크라
-//   대결로 쓰지 않는다(GamesStore.routeStep 머리말).
-// 〔판 10 · WP-18〕 가입 결과 푸시(`team_join_result`)가 여는 글자 둘: `team/<id>/now`(승인 — 지금 탭에서 그 그룹을 고른다) · `teams/find`(거절 — 공개 그룹 찾기).
-//   아이폰 열거엔 아직 없다 — 넓힐 때 같은 글자를 쓴다.
+// - 그룹 글자: `teams` · `team/<id>` · `team/<id>/chat` · `team/<id>/requests`.
+// - 대결 받은 신청: `<게임>/invite/<id>`(tetris · reversi · crossy · alkkagi · rummy · mahjong — 체스는 위 `chess/invite/<id>` 가 같은 글자다).
+//   `games/tetris` · `games/crossy` 는 솔로 미니게임 링크라 대결로 쓰지 않는다(GamesStore.routeStep 머리말).
+// 〔판 10 · WP-18 검토 — 아이폰 맞춤〕 아이폰 1.0.20(ios-1020-restructure c2688c76 AingRoute.swift)이 위 그룹 · 대결 글자를 **같은 글자로** 실었다
+//   (`chess/invite/<판>` 포함 — 아이폰은 `.duelInvite(.chess, …)`, 안드로이드는 판 9 부터 있던 [ChessInvite]). 푸시가 여는 글자도 두 기기가 같다:
+//   가입 결과 승인 = `team/<id>` · 거절(또는 approved 없음) = `teams`. 안드로이드만의 글자(`teams/find` · `team/<id>/now`)는 두지 않는다 —
+//   가입 결과 알림을 눌렀을 때 지금 탭에서 고르기 · 공개 찾기로 여는 것은 글자가 아니라 알림 표식([RouteRequest.joinResult])으로 가른다.
 package com.yehsung.aingcheck.android.routing
 
 /** 탭 다섯 개. 순서가 곧 탭 막대 순서다(AingTab.swift). */
@@ -69,16 +71,10 @@ sealed interface AingRoute {
     /** 〔WP-13〕 대결 받은 신청(`<게임>/invite/<id>` — 푸시 `*_invite`, 계약 §5-2). 그 게임 한 화면(로비)을 연다. */
     data class DuelInvite(val game: AingDuelGame, val inviteId: String) : AingRoute
 
-    /** 〔WP-18〕 공개 그룹 찾기(`teams/find` — 가입 거절 푸시). */
-    data object GroupFind : AingRoute
-
-    /** 〔WP-18〕 지금 탭에서 그 그룹 고르기(`team/<id>/now` — 가입 승인 푸시). 화면은 지금 탭 뿌리다. */
-    data class GroupOnNow(val teamId: String) : AingRoute
-
     /** 이 화면이 속한 탭. */
     val tab: AingTab
         get() = when (this) {
-            Now, is GroupInvite, Groups, is Group, is GroupRequests, GroupFind, is GroupOnNow -> AingTab.NOW
+            Now, is GroupInvite, Groups, is Group, is GroupRequests -> AingTab.NOW
             Messages, is Message, is TeamChat -> AingTab.MESSAGES
             is Rankings -> AingTab.RANKINGS
             Games, is MiniGame, GomokuLobby, is GomokuInvite, is GomokuMatch,
@@ -112,8 +108,6 @@ sealed interface AingRoute {
                 is TeamChat -> listOf("team", teamId, "chat")
                 is GroupRequests -> listOf("team", teamId, "requests")
                 is DuelInvite -> listOf(game.raw, "invite", inviteId)
-                GroupFind -> listOf("teams", "find")
-                is GroupOnNow -> listOf("team", teamId, "now")
             }
             val path = if (segments.size > 1) "/" + segments.drop(1).joinToString("/") else ""
             return "$SCHEME://${segments[0]}$path"
@@ -215,17 +209,13 @@ sealed interface AingRoute {
                     else -> null
                 }
                 "g" -> if (rest.size == 1) safeId(rest[0])?.let { GroupInvite(it) } else null
-                "teams" -> when {
-                    rest.isEmpty() -> Groups
-                    rest.size == 1 && rest[0].lowercase() == "find" -> GroupFind
-                    else -> null
-                }
+                "teams" -> if (rest.isEmpty()) Groups else null
                 "team" -> team(rest)
                 else -> AingDuelGame.fromRaw(head)?.let { game -> duelInvite(game, rest) }
             }
         }
 
-        /** `team/<id>` · `team/<id>/chat` · `team/<id>/requests` · `team/<id>/now`(WP-18). 그 밖(`team` 홀로 · 모르는 꼬리)은 null. */
+        /** `team/<id>` · `team/<id>/chat` · `team/<id>/requests`. 그 밖(`team` 홀로 · 모르는 꼬리)은 null. */
         private fun team(rest: List<String>): AingRoute? {
             val id = rest.firstOrNull()?.let(::safeId) ?: return null
             return when (rest.size) {
@@ -233,7 +223,6 @@ sealed interface AingRoute {
                 2 -> when (rest[1].lowercase()) {
                     "chat" -> TeamChat(id)
                     "requests" -> GroupRequests(id)
-                    "now" -> GroupOnNow(id)
                     else -> null
                 }
                 else -> null

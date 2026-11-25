@@ -6,6 +6,7 @@ package com.yehsung.aingcheck.android.nav
 
 import androidx.navigation.NavHostController
 import com.yehsung.aingcheck.android.lifecycle.AppLifecycle
+import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.RouteTargets
 import com.yehsung.aingcheck.android.screens.account.AndroidAccountCleanup
 import com.yehsung.aingcheck.android.screens.games.chess.ChessRoute
@@ -27,6 +28,7 @@ import com.yehsung.aingcheck.feature.phone.push.PhonePushAuthorization
 import com.yehsung.aingcheck.feature.phone.push.PhonePushKind
 import com.yehsung.aingcheck.feature.phone.push.PhonePushText
 import com.yehsung.aingcheck.feature.phone.routing.PhoneNavRequest
+import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGameMe
 import com.yehsung.aingcheck.ui.games.rummy.GamesRummyArt
@@ -164,7 +166,13 @@ class PhoneNowWork(private val phone: PhoneAppModel) : NowWorkActions {
 object NavRequests {
     fun apply(request: PhoneNavRequest, nav: NavHostController, navigator: ShellNavigator) {
         when (request) {
-            is PhoneNavRequest.Open -> RouteTargets.route(request.target)?.let(navigator::open)
+            is PhoneNavRequest.Open -> when (val target = request.target) {
+                // 〔WP-18〕 가입 결과 알림의 안쪽 대상(글자는 아이폰과 같은 `teams` · `team/<id>` — 화면만 안드로이드 몫): 거절 = 공개 그룹 찾기,
+                // 승인 = 지금 탭(앱 모델이 열기 전에 지금 탭 + 고르기로 풀지만, 혹시 넘어와도 상세가 아니라 지금 탭).
+                PhoneRouteTarget.GroupFind -> navigator.open(RoutePlans.groupFind)
+                is PhoneRouteTarget.GroupOnNow -> navigator.open(AingRoute.Now)
+                else -> RouteTargets.route(target)?.let(navigator::open)
+            }
             is PhoneNavRequest.PresentGames -> {
                 navigator.popToRoot(com.yehsung.aingcheck.android.routing.AingTab.GAMES)
                 val dest: Any? = when (val d = request.destination) {

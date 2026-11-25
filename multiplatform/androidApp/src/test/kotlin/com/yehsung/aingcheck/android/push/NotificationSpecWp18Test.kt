@@ -149,26 +149,38 @@ class NotificationSpecWp18Test {
         post(NotificationSpecs.decide(TEAM_JOIN_REQUEST, viewing = AingRoute.GroupRequests(TEAM)))
     }
 
+    /**
+     * 〔WP-18 검토 — 아이폰 맞춤〕 글자는 아이폰 PushPayload.route 와 같다: 승인 = `team/<id>`, 거절 · approved 없음 · 모양 틀림 = `teams`(버리지 않는다).
+     * 탭에는 가입 결과 표식을 싣는다(앱은 승인 = 지금 탭에서 고르기, 거절 = 공개 찾기 — RouteTargetsTest.joinResultTapsUseIphoneLettersAndAMarker).
+     */
     @Test
-    fun joinResultApprovedSelectsGroupRejectedOpensFind() {
+    fun joinResultUsesIphoneLettersApprovedGroupOtherwiseTeams() {
         val approved = post(NotificationSpecs.decide(TEAM_JOIN_RESULT, null))
         assertEquals(
             NotificationSpec(
                 AingChannel.TEAM_JOIN_RESULT, "가입 승인", "우리 그룹에 들어갔어요", "team_join_result:$TEAM", null,
-                RouteRequest(AingRoute.GroupOnNow(TEAM)), emptyList(), NotificationSpecs.CATEGORY_SOCIAL,
+                RouteRequest(AingRoute.Group(TEAM), joinResult = true), emptyList(), NotificationSpecs.CATEGORY_SOCIAL,
             ),
             approved,
         )
+        assertEquals("aingcheck://team/$TEAM", approved.tap.route.url)
         assertEquals(TEAM_JOIN_RESULT["thread_id"], approved.tag)
         val rejected = post(NotificationSpecs.decide(mapOf("type" to "team_join_result", "team_id" to TEAM, "team_name" to "우리 그룹", "approved" to "false"), null))
-        assertEquals(RouteRequest(AingRoute.GroupFind), rejected.tap)
+        assertEquals(RouteRequest(AingRoute.Groups, joinResult = true), rejected.tap)
+        assertEquals("aingcheck://teams", rejected.tap.route.url)
         assertEquals("그룹 가입 결과", rejected.title)
         assertEquals("우리 그룹 가입 요청이 받아들여지지 않았어요", rejected.body)
         assertEquals("team_join_result:$TEAM", rejected.tag)
         assertEquals("우리 그룹에 들어갔어요", post(NotificationSpecs.decide(mapOf("type" to "team_join_result", "team_id" to TEAM, "team_name" to "우리 그룹", "approved" to "TRUE"), null)).body)
-        // approved 가 없거나 모양이 틀리면 버린다(승인 · 거절을 지어내지 않는다).
-        drop(NotificationSpecs.decide(TEAM_JOIN_RESULT - "approved", null))
-        drop(NotificationSpecs.decide(TEAM_JOIN_RESULT + ("approved" to "maybe"), null))
+        // approved 가 없거나 모양이 틀리면 거절로 본다 — 버리지 않고 `teams`(아이폰 flag: 잘못 열어도 해가 없는 쪽).
+        for (data in listOf(TEAM_JOIN_RESULT - "approved" - "body", TEAM_JOIN_RESULT - "body" + ("approved" to "maybe"))) {
+            val missing = post(NotificationSpecs.decide(data, null))
+            assertEquals(RouteRequest(AingRoute.Groups, joinResult = true), missing.tap)
+            assertEquals("team_join_result:$TEAM", missing.tag)
+            assertEquals("우리 그룹 가입 요청이 받아들여지지 않았어요", missing.body)
+        }
+        // 이름이 가려진 거절(team_name 없음)도 산다.
+        assertEquals("그룹 가입 요청이 받아들여지지 않았어요", post(NotificationSpecs.decide(mapOf("type" to "team_join_result", "team_id" to TEAM, "approved" to "false"), null)).body)
     }
 
     // ---------------------------------------------------------------- 대결 여섯
@@ -210,15 +222,76 @@ class NotificationSpecWp18Test {
         assertEquals("${d.kind}:${d.match}", post(NotificationSpecs.decide(data + ("from_user_id" to "a b"), null)).tag)
     }
 
+    /** 데이터 키는 `match_id` 하나(07a · 아이폰 — 큐브 · 마작도 방 id 가 match_id). 계약 §5-2 의 다른 이름(room_id · request_id)만 오면 버린다. */
     @Test
-    fun duelTitleAndBodyFallBackAndAlternateIdKeys() {
-        val bare = post(NotificationSpecs.decide(mapOf("type" to "rummy_invite", "room_id" to "R-1", "from_display_name" to "가"), null))
+    fun duelTitleAndBodyFallBackAndMatchIdIsTheOnlyKey() {
+        val bare = post(NotificationSpecs.decide(mapOf("type" to "rummy_invite", "match_id" to "R-1", "from_display_name" to "가"), null))
         assertEquals("아잉 큐브 초대", bare.title)
         assertEquals("가님이 아잉 큐브 방에 초대했어요", bare.body)
         assertEquals(RouteRequest(AingRoute.DuelInvite(AingDuelGame.RUMMY, "r-1")), bare.tap)
-        val anon = post(NotificationSpecs.decide(mapOf("type" to "tetris_invite", "request_id" to "q-1"), null))
+        val anon = post(NotificationSpecs.decide(mapOf("type" to "tetris_invite", "match_id" to "q-1"), null))
         assertEquals("누군가님이 테트리스 대결을 신청했어요", anon.body)
         assertEquals("tetris_invite:q-1", anon.tag)
+        assertEquals("누군가님이 아잉 마작 방에 초대했어요", post(NotificationSpecs.decide(mapOf("type" to "mahjong_invite", "match_id" to "q-1"), null)).body)
+        assertEquals("누군가님이 1:1 길건너 대결을 신청했어요", post(NotificationSpecs.decide(mapOf("type" to "crossy_duel_invite", "match_id" to "q-1"), null)).body)
+        drop(NotificationSpecs.decide(mapOf("type" to "rummy_invite", "room_id" to "R-1"), null))
+        drop(NotificationSpecs.decide(mapOf("type" to "tetris_invite", "request_id" to "q-1"), null))
+    }
+
+    /**
+     * 〔WP-18 검토 — 아이폰 맞춤〕 대결 일곱(체스 포함)의 탭 글자 = 아이폰 `<게임>/invite/<match_id>`(게임 글자: chess · tetris · reversi · crossy ·
+     * alkkagi · rummy · mahjong — 길건너 kind 는 crossy_duel_invite 지만 글자는 crossy).
+     */
+    @Test
+    fun allSevenDuelTapsUseIphoneLetters() {
+        val letters = mapOf(
+            "chess_invite" to "chess", "tetris_invite" to "tetris", "reversi_invite" to "reversi", "crossy_duel_invite" to "crossy",
+            "alkkagi_invite" to "alkkagi", "rummy_invite" to "rummy", "mahjong_invite" to "mahjong",
+        )
+        for ((kind, letter) in letters) {
+            val spec = post(NotificationSpecs.decide(mapOf("type" to kind, "match_id" to "M-7"), null, duelsEnabled = true))
+            assertEquals(kind, "aingcheck://$letter/invite/m-7", spec.tap.route.url)
+            assertEquals(kind, AingRoute.parse(spec.tap.route.url), spec.tap.route)
+            assertTrue("$kind 에 [수락](A-17)", spec.actions.isEmpty())
+            assertEquals(kind, ChannelImportance.HIGH, spec.channel.importance)
+            assertEquals(kind, kind, spec.channel.id)
+        }
+    }
+
+    /**
+     * 〔WP-18 검토 — 아이폰 맞춤〕 체스(서버가 지금도 보냄 — G07 min_build 0)는 대결 신청 일곱의 하나: 글자 `chess/invite/<match_id>`(판 9 부터의
+     * [AingRoute.ChessInvite] — 체스 로비 받은 신청 · 다른 판이면 게임 탭 첫 화면), 자기 채널, 태그 `chess_invite:<보낸 사람 또는 판>`(체스 collapse_key 는
+     * 판 id 라 판), 판돈 깃발과 상관없이 [수락] 없음. 입력은 초안 골든(fcm-golden/chess_invite.json — 판 9 정본과 같은 글자).
+     */
+    @Test
+    fun chessInviteIsTheSeventhDuelWithoutAccept() {
+        val match = "1a1a0000-0000-4000-8000-00000001a507"
+        val data = mapOf(
+            "body" to "보낸사람님이 체스 대결을 신청했어요 · 루비 5", "category" to "CHESS_INVITE", "match_id" to match, "thread_id" to "chess",
+            "title" to "체스 신청", "type" to "chess_invite",
+        )
+        for (duels in listOf(true, false)) {
+            assertEquals(
+                "판돈 깃발 $duels",
+                NotificationSpec(
+                    AingChannel.CHESS_INVITE, "체스 신청", "보낸사람님이 체스 대결을 신청했어요 · 루비 5", "chess_invite:$match", null,
+                    RouteRequest(AingRoute.ChessInvite(match)), emptyList(), NotificationSpecs.CATEGORY_SOCIAL,
+                ),
+                post(NotificationSpecs.decide(data, null, duelsEnabled = duels, collapseKey = match)),
+            )
+        }
+        assertEquals(ChannelImportance.HIGH, AingChannel.CHESS_INVITE.importance)
+        // 보낸 사람을 알면 같은 보낸 사람 하나로(다른 대결과 같은 규칙).
+        assertEquals("chess_invite:u-9", post(NotificationSpecs.decide(data + ("from_user_id" to "U-9"), null)).tag)
+        assertEquals("chess_invite:$SENDER", post(NotificationSpecs.decide(data, null, collapseKey = "chess_invite:$SENDER")).tag)
+        // 제목 · 본문 대체 · 버림.
+        val bare = post(NotificationSpecs.decide(mapOf("type" to "chess_invite", "match_id" to "C-1", "from_display_name" to "가"), null))
+        assertEquals("체스 신청", bare.title)
+        assertEquals("가님이 체스 대결을 신청했어요", bare.body)
+        for (bad in listOf("../x", "a b", "", "x".repeat(65))) drop(NotificationSpecs.decide(data + ("match_id" to bad), null))
+        drop(NotificationSpecs.decide(data - "match_id", null))
+        // 기준선: 오목은 [수락]이 남는다(아이폰 GOMOKU_ACCEPT 와 같다 — 위 '없음'이 늘 없는 판정이 아니다).
+        assertEquals(1, post(NotificationSpecs.decide(mapOf("type" to "gomoku_invite", "match_id" to "g-1"), null, duelsEnabled = true)).actions.size)
     }
 
     // ---------------------------------------------------------------- 버림

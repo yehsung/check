@@ -168,7 +168,8 @@ private fun AssembledShell(
     LaunchedEffect(requests) {
         requests.collect { request ->
             // [수락]은 푸시 조정자가 세션을 기다렸다가 응답 · 화면 열기를 한다(onAccept → handleResponse). 화면만 여는 링크는 라우터 한 문.
-            if (request.accept) onAccept(request.route) else phone.handleOpenRoute(RouteTargets.target(request.route))
+            // 〔WP-18〕 가입 결과 알림 탭은 표식으로 안쪽 대상(지금 탭에서 고르기 · 공개 찾기)이 된다 — RouteTargets.target(RouteRequest).
+            if (request.accept) onAccept(request.route) else phone.handleOpenRoute(RouteTargets.target(request))
         }
     }
     CompositionLocalProvider(

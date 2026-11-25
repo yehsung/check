@@ -23,8 +23,6 @@ class RouteTargetsTest {
         AingRoute.Me, AingRoute.Shop, AingRoute.Feedback(null), AingRoute.Feedback("r-1"), AingRoute.Settings,
         // 〔판 10 · WP-13〕 초대 코드는 정규화된 글자일 때 왕복한다(정규화는 target 이 한다 — 아래 시험).
         AingRoute.GroupInvite("K7Q2M9XA"), AingRoute.Groups, AingRoute.Group("t-1"), AingRoute.TeamChat("t-1"), AingRoute.GroupRequests("t-1"),
-        // 〔WP-18〕 가입 결과 푸시가 여는 둘.
-        AingRoute.GroupFind, AingRoute.GroupOnNow("t-1"),
     ) + AingDuelGame.entries.map { AingRoute.DuelInvite(it, "d-1") }
 
     @Test
@@ -64,6 +62,30 @@ class RouteTargetsTest {
         )
     }
 
+    /**
+     * 〔WP-18 검토 — 아이폰 맞춤〕 가입 결과 알림: 글자는 아이폰과 같은 `team/<id>` · `teams`. 알림 표식이 있는 탭만 안쪽 대상(지금 탭에서 고르기 ·
+     * 공개 찾기)이 되고, 같은 글자의 딥링크는 그룹 상세 · 목록 그대로다. 표식은 다른 라우트에서 아무 일도 안 한다. 안쪽 대상의 글자는 그 알림의 글자다.
+     */
+    @Test
+    fun joinResultTapsUseIphoneLettersAndAMarker() {
+        assertEquals(PhoneRouteTarget.GroupOnNow("t-1"), RouteTargets.target(RouteRequest(AingRoute.Group("t-1"), joinResult = true)))
+        assertEquals(PhoneRouteTarget.GroupFind, RouteTargets.target(RouteRequest(AingRoute.Groups, joinResult = true)))
+        // 기준선: 표식 없는 같은 글자(딥링크 · 위젯)는 상세 · 목록.
+        assertEquals(PhoneRouteTarget.Group("t-1"), RouteTargets.target(RouteRequest(AingRoute.Group("t-1"))))
+        assertEquals(PhoneRouteTarget.Groups, RouteTargets.target(RouteRequest(AingRoute.Groups)))
+        assertEquals(PhoneRouteTarget.TeamChat("t-1"), RouteTargets.target(RouteRequest(AingRoute.TeamChat("t-1"), joinResult = true)))
+        // 안쪽 대상 → 알림이 실은 글자(아이폰과 같음).
+        assertEquals("aingcheck://team/t-1", RouteTargets.route(PhoneRouteTarget.GroupOnNow("t-1"))?.url)
+        assertEquals("aingcheck://teams", RouteTargets.route(PhoneRouteTarget.GroupFind)?.url)
+        assertNull(RouteTargets.route(PhoneRouteTarget.GroupOnNow("../x")))
+        // 알림 판정 → 탭 → 안쪽 대상(승인 · 거절 · approved 없음).
+        fun tapTarget(data: Map<String, String>) = RouteTargets.target((NotificationSpecs.decide(data, null) as PushDecision.Post).spec.tap)
+        val base = mapOf("type" to "team_join_result", "team_id" to "T-1")
+        assertEquals(PhoneRouteTarget.GroupOnNow("t-1"), tapTarget(base + ("approved" to "true")))
+        assertEquals(PhoneRouteTarget.GroupFind, tapTarget(base + ("approved" to "false")))
+        assertEquals(PhoneRouteTarget.GroupFind, tapTarget(base))
+    }
+
     @Test
     fun miniGameLinksAndPhoneCasesWidenTogether() {
         // INV-AingRoute-67c8ae7d: 딥링크 미니게임 열거와 MiniGameKind.phoneCases 는 1:1 — 한쪽만 넓히면 오배달·링크 소실.
@@ -98,6 +120,8 @@ class RouteTargetsTest {
         assertEquals(PhonePushContent.TeamJoinRequest("t-1"), content(mapOf("type" to "team_join_request", "team_id" to "t-1", "request_id" to "q-1")))
         assertEquals(PhonePushContent.TeamJoinResult("t-1", approved = true), content(mapOf("type" to "team_join_result", "team_id" to "t-1", "approved" to "true")))
         assertEquals(PhonePushContent.TeamJoinResult(null, approved = false), content(mapOf("type" to "team_join_result", "team_id" to "t-1", "approved" to "false")))
+        // approved 가 없으면 거절로 본다(아이폰 flag — 알림을 버리지 않는다).
+        assertEquals(PhonePushContent.TeamJoinResult(null, approved = false), content(mapOf("type" to "team_join_result", "team_id" to "t-1")))
         val duelKinds = mapOf(
             "tetris_invite" to GamesRouteRequest.DuelGame.tetris, "reversi_invite" to GamesRouteRequest.DuelGame.reversi,
             "crossy_duel_invite" to GamesRouteRequest.DuelGame.crossyDuel, "alkkagi_invite" to GamesRouteRequest.DuelGame.alkkagi,
@@ -112,6 +136,7 @@ class RouteTargetsTest {
         }
         assertNull(RouteTargets.content(PushDecision.Drop("x")))
         assertEquals(PhonePushContent.GomokuInvite("m-1"), RouteTargets.acceptContent(AingRoute.GomokuInvite("m-1")))
+        // 판 9 가 이미 게시한 체스 알림의 [수락]만 받는다(판 10 의 새 체스 알림엔 단추가 없다 — NotificationSpecWp18Test).
         assertEquals(PhonePushContent.ChessInvite("c-1"), RouteTargets.acceptContent(AingRoute.ChessInvite("c-1")))
         assertNull(RouteTargets.acceptContent(AingRoute.Message("p-1")))
         // 〔WP-18〕 대결 여섯은 [수락]이 없다(A-17) — 증표가 실린 수락 라우트가 와도 수락 대상이 되지 않는다.

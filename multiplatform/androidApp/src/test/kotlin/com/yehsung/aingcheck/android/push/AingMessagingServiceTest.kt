@@ -242,6 +242,26 @@ class AingMessagingServiceTest {
             assertTrue("대결 신청에 단추가 달렸다(A-17)", posted.actions.isNullOrEmpty())
             assertEquals(RouteRequest(AingRoute.DuelInvite(duel.game, duel.match)), tapRequest(tag))
 
+            // 〔WP-18 검토 — 아이폰 맞춤〕 체스도 대결 신청 일곱의 하나: 자기 채널 · 단추 없음 · 누르면 `chess/invite/<판>`(collapse_key 가 판 id).
+            val chess = "1a1a0000-0000-4000-8000-00000001a507"
+            service.onMessageReceived(
+                RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com").setCollapseKey(chess)
+                    .setData(mapOf("type" to "chess_invite", "match_id" to chess, "title" to "체스 신청", "body" to "보낸사람님이 체스 대결을 신청했어요 · 루비 5"))
+                    .build(),
+            )
+            val chessPosted = shadowOf(manager).activeNotifications.single { it.tag == "chess_invite:$chess" }.notification
+            assertEquals("chess_invite", chessPosted.channelId)
+            assertTrue("체스 신청에 단추가 달렸다(A-17)", chessPosted.actions.isNullOrEmpty())
+            assertEquals(RouteRequest(AingRoute.ChessInvite(chess)), tapRequest("chess_invite:$chess"))
+
+            // 가입 결과: 알림 PendingIntent 를 셸과 같은 길로 풀면 아이폰과 같은 글자 + 가입 결과 표식(승인 `team/<id>` · approved 없음 = `teams`).
+            service.onMessageReceived(RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com").setData(NotificationSpecWp18Test.TEAM_JOIN_RESULT).build())
+            assertEquals(RouteRequest(AingRoute.Group(team), joinResult = true), tapRequest("team_join_result:$team"))
+            service.onMessageReceived(
+                RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com").setData(NotificationSpecWp18Test.TEAM_JOIN_RESULT - "approved" + ("team_id" to "t-3")).build(),
+            )
+            assertEquals(RouteRequest(AingRoute.Groups, joinResult = true), tapRequest("team_join_result:t-3"))
+
             val before = shadowOf(manager).activeNotifications.size
             service.onMessageReceived(RemoteMessage.Builder("aingcheck-test@fcm.googleapis.com").setData(NotificationSpecWp18Test.REPORT_ADMIN).build())
             assertEquals("report_admin 이 게시됐다", before, shadowOf(manager).activeNotifications.size)

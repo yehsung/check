@@ -40,8 +40,22 @@ object RouteTargets {
         is AingRoute.GroupRequests -> PhoneRouteTarget.GroupRequests(route.teamId)
         is AingRoute.TeamChat -> PhoneRouteTarget.TeamChat(route.teamId)
         is AingRoute.DuelInvite -> PhoneRouteTarget.Games(GamesRouteRequest.DuelInvite(duelGame(route.game), route.inviteId))
-        AingRoute.GroupFind -> PhoneRouteTarget.GroupFind
-        is AingRoute.GroupOnNow -> PhoneRouteTarget.GroupOnNow(route.teamId)
+    }
+
+    /**
+     * 셸이 받은 이동 요청 → 폰 로직의 대상. 〔WP-18〕 가입 결과 알림 탭([RouteRequest.joinResult])만 글자와 다른 안쪽 대상으로 간다 — 글자는 아이폰과
+     * 같은 `team/<id>`(승인) · `teams`(거절)이고, 안드로이드는 승인이면 지금 탭에서 그 그룹을 고르고([PhoneRouteTarget.GroupOnNow] — 목록이 옛것이면 다시
+     * 읽는다), 거절이면 공개 그룹 찾기를 연다([PhoneRouteTarget.GroupFind]). 그 밖은 [target] 그대로(딥링크로 온 같은 글자는 그룹 상세 · 목록).
+     */
+    fun target(request: RouteRequest): PhoneRouteTarget {
+        if (request.joinResult) {
+            when (val route = request.route) {
+                is AingRoute.Group -> return PhoneRouteTarget.GroupOnNow(route.teamId)
+                AingRoute.Groups -> return PhoneRouteTarget.GroupFind
+                else -> Unit
+            }
+        }
+        return target(request.route)
     }
 
     /**
@@ -76,8 +90,10 @@ object RouteTargets {
         is PhoneRouteTarget.Group -> AingRoute.safeId(target.teamID)?.let { AingRoute.Group(it) }
         is PhoneRouteTarget.GroupRequests -> AingRoute.safeId(target.teamID)?.let { AingRoute.GroupRequests(it) }
         is PhoneRouteTarget.TeamChat -> AingRoute.safeId(target.teamID)?.let { AingRoute.TeamChat(it) }
-        PhoneRouteTarget.GroupFind -> AingRoute.GroupFind
-        is PhoneRouteTarget.GroupOnNow -> AingRoute.safeId(target.teamID)?.let { AingRoute.GroupOnNow(it) }
+        // 〔WP-18〕 가입 결과 알림의 안쪽 대상 — 글자는 그 알림이 실은 아이폰과 같은 글자(`teams` · `team/<id>`). 셸은 이 둘을 글자로 열지 않는다
+        // (NavRequests: 찾기 화면 · 지금 탭 — 앱 모델은 GroupOnNow 를 라우터에 넘기지 않고 지금 탭 + 고르기로 푼다).
+        PhoneRouteTarget.GroupFind -> AingRoute.Groups
+        is PhoneRouteTarget.GroupOnNow -> AingRoute.safeId(target.teamID)?.let { AingRoute.Group(it) }
     }
 
     /** 〔WP-13〕 대결 받은 신청 글자 ↔ 게임 탭 요청의 게임(빠짐없는 when 둘 — 한쪽만 넓히면 컴파일이 막는다). */
@@ -184,12 +200,12 @@ object RouteTargets {
         AingChannel.FEEDBACK_REPLY -> (route as? AingRoute.Feedback)?.let { PhonePushContent.FeedbackReply(it.reportId) }
         // session_id 는 참고값이다 — 판정이 라우트(지금 탭)에 싣지 않으므로 여기서도 없다(조정자는 쓰지 않는다).
         AingChannel.WORK_CHECK -> PhonePushContent.WorkCheck(null)
-        // 〔WP-18〕 그룹 셋 · 대결 여섯 — 판정이 고른 라우트에서 id 를 꺼낸다(거절 결과는 공개 그룹 찾기라 그룹 id 가 없다 — 조정자는 쓰지 않는다).
+        // 〔WP-18〕 그룹 셋 · 대결 여섯 — 판정이 고른 라우트에서 id 를 꺼낸다(거절 결과는 글자가 `teams` 라 그룹 id 가 없다 — 조정자는 쓰지 않는다).
         AingChannel.TEAM_CHAT -> (route as? AingRoute.TeamChat)?.let { PhonePushContent.TeamChat(it.teamId) }
         AingChannel.TEAM_JOIN_REQUEST -> (route as? AingRoute.GroupRequests)?.let { PhonePushContent.TeamJoinRequest(it.teamId) }
         AingChannel.TEAM_JOIN_RESULT -> when (route) {
-            is AingRoute.GroupOnNow -> PhonePushContent.TeamJoinResult(route.teamId, approved = true)
-            AingRoute.GroupFind -> PhonePushContent.TeamJoinResult(null, approved = false)
+            is AingRoute.Group -> PhonePushContent.TeamJoinResult(route.teamId, approved = true)
+            AingRoute.Groups -> PhonePushContent.TeamJoinResult(null, approved = false)
             else -> null
         }
         AingChannel.TETRIS_INVITE, AingChannel.REVERSI_INVITE, AingChannel.CROSSY_DUEL_INVITE,

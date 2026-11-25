@@ -51,6 +51,12 @@ final class GroupChatState {
     @ObservationIgnored var generation = 0
     @ObservationIgnored var unreadFetchedAt: Date?
     @ObservationIgnored var unreadFetching = false
+    /// 팝오버가 닫힌 동안 `team_chat` 신호가 왔다 — 안 읽은 수는 팝오버 안에서만 보이니 그때 읽지 않고, 다음에 열 때 한 번 읽는다.
+    @ObservationIgnored var unreadDirty = false
+    /// 신호 묶기 — 이 시간 안에 온 신호는 한 번의 읽기로 접는다(79명 방에서 글 하나에 사람마다 한 건, 연달아 써도 한 건).
+    @ObservationIgnored var signalTask: Task<Void, Never>?
+    /// 묶는 간격(시험이 줄인다). 방이 열려 있으면 `GroupChatRules.signalCoalesceOpenRoom`.
+    @ObservationIgnored var signalCoalesceSeconds: TimeInterval = GroupChatRules.signalCoalesce
     /// 방마다 마지막으로 서버에 알린 읽은 자리(같은 값을 두 번 보내지 않는다).
     @ObservationIgnored var markedReadUpTo: [String: Int64] = [:]
 
@@ -81,6 +87,9 @@ final class GroupChatState {
         pendingBody = nil
         unreadFetchedAt = nil
         unreadFetching = false
+        unreadDirty = false
+        signalTask?.cancel()
+        signalTask = nil
         markedReadUpTo = [:]
     }
 }
@@ -92,8 +101,12 @@ enum GroupChatRules {
     static let maxLength = 200
     /// 한 쪽 글 수(계약 기본값).
     static let pageSize = 50
-    /// 안 읽은 수를 다시 묻는 최소 간격(팝오버 열기 · 현황 박자). 실시간 신호는 이 간격을 기다리지 않는다.
+    /// 안 읽은 수를 다시 묻는 최소 간격(팝오버 열기 · 현황 박자). 실시간 신호는 이 간격을 기다리지 않는다(대신 `signalCoalesce` 로 묶는다).
     static let unreadThrottle: TimeInterval = 60
+    /// 실시간 신호 묶기(방이 닫혀 있을 때 — 안 읽은 수만). 이 안에 온 신호는 한 번의 `team_chat_unread` 로 접는다.
+    static let signalCoalesce: TimeInterval = 3
+    /// 방이 열려 있을 때의 묶기 — 새 글이 늦게 보이지 않게 짧게(연달아 온 글은 첫 쪽 한 번으로).
+    static let signalCoalesceOpenRoom: TimeInterval = 0.3
 
     static func length(_ text: String) -> Int { text.unicodeScalars.count }
 
@@ -339,8 +352,11 @@ extension WorkTimerStore {
         guard showsGroupChat, session != nil, !groupChat.unreadFetching else { return }
         if !force {
             guard isMenuPresented else { return }
-            if let last = groupChat.unreadFetchedAt, now.timeIntervalSince(last) < GroupChatRules.unreadThrottle { return }
+            // 닫힌 동안 신호가 왔으면(unreadDirty) 60초 하한을 기다리지 않는다 — 연 사람이 낡은 숫자를 보지 않게.
+            if !groupChat.unreadDirty, let last = groupChat.unreadFetchedAt,
+               now.timeIntervalSince(last) < GroupChatRules.unreadThrottle { return }
         }
+        groupChat.unreadDirty = false
         groupChat.unreadFetching = true
         groupChat.unreadFetchedAt = now
         defer { groupChat.unreadFetching = false }
@@ -371,12 +387,33 @@ extension WorkTimerStore {
 
     /// 실시간 `team_chat` 신호(§5-1). 방이 열려 있으면 첫 쪽을 다시 읽고(읽음 커서도 옮김), 아니면 안 읽은 수만.
     /// 페이로드는 믿지 않는다(이름만 온다 — RealtimeLink 원칙). 문이 닫혀 있으면 아무것도 안 한다.
+    ///
+    /// **신호마다 읽지 않는다**(검토 ui#7): 79명 방에 글 하나면 맥을 켠 그룹원 전원이 한 번씩, 연달아 쓰면 그 배수가 된다.
+    ///  · 팝오버가 닫혀 있으면 요청 0 — 안 읽은 수는 팝오버 안에서만 보인다. 표시만 해 두고(unreadDirty) 열 때 한 번 읽는다.
+    ///  · 열려 있으면 짧게 묶는다(방이 닫혀 있으면 3초, 열려 있으면 0.3초) — 그 안에 온 신호는 한 번의 읽기로 접는다.
+    /// 새 글 말풍선(MS-06 '맥은 말풍선')은 이 판에 없다 — 다음 판 몫으로 남긴다(보낸 사람 · 글을 믿을 수 있는 길로 읽어야 한다).
     func handleTeamChatSignal() {
         guard showsGroupChat else { return }
-        if isGroupChatOpen, isMenuPresented {
-            Task { @MainActor in await loadGroupChat() }
-        } else {
-            Task { @MainActor in await refreshGroupChatUnreadIfDue(force: true) }
+        guard isMenuPresented else {
+            groupChat.unreadDirty = true
+            return
+        }
+        guard groupChat.signalTask == nil else { return }
+        let generation = sessionGeneration
+        let delay = isGroupChatOpen ? min(groupChat.signalCoalesceSeconds, GroupChatRules.signalCoalesceOpenRoom)
+                                    : groupChat.signalCoalesceSeconds
+        groupChat.signalTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled else { return }
+            self.groupChat.signalTask = nil
+            guard generation == self.sessionGeneration, self.showsGroupChat else { return }
+            if !self.isMenuPresented {
+                self.groupChat.unreadDirty = true
+            } else if self.isGroupChatOpen {
+                await self.loadGroupChat()
+            } else {
+                await self.refreshGroupChatUnreadIfDue(force: true)
+            }
         }
     }
 }

@@ -209,6 +209,40 @@ struct GroupScreens2Tests {
         #expect(ids.count == 2 && ids[0] == ids[1], "재시도가 새 글 id 를 만들었다: \(ids)")
     }
 
+    @Test("대화방 실시간 신호 — 팝오버가 닫혀 있으면 요청 0(열 때 한 번) · 열려 있으면 연달아 온 신호를 한 번으로 묶는다(검토 ui#7)")
+    func chatSignalsAreCoalesced() async {
+        let host = "group2-chat-signal"
+        let store = store2(host) { call, _ in
+            call.rpc == "team_chat_unread"
+                ? Reply(body: #"{"status":"ok","items":[{"team_id":"\#(F.teamA)","unread":2,"last":null}]}"#)
+                : nil
+        }
+        defer { stop(store) }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
+        store.groupChat.signalCoalesceSeconds = 0.05
+        func unreadCalls() -> Int { GroupStoreStubProtocol.rpcs(host: host).filter { $0 == "team_chat_unread" }.count }
+
+        // 닫힌 팝오버 — 글이 다섯 번 와도 0건.
+        store.isMenuPresented = false
+        for _ in 0..<5 { store.handleTeamChatSignal() }
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(unreadCalls() == 0, "팝오버가 닫혔는데 신호마다 물었다")
+        #expect(store.groupChat.unreadDirty)
+
+        // 열면 한 번(60초 하한을 기다리지 않는다 — 닫힌 동안 온 글이 있다).
+        store.isMenuPresented = true
+        store.groupChat.unreadFetchedAt = Date()   // 방금 읽은 적이 있어도
+        await store.refreshGroupChatUnreadIfDue()
+        #expect(unreadCalls() == 1, "닫힌 동안 온 글을 열 때 안 읽었다")
+        #expect(!store.groupChat.unreadDirty)
+        #expect(store.groupChatUnread(for: F.teamA) == 2)
+
+        // 열린 팝오버 — 연달아 온 신호 다섯은 한 번으로.
+        for _ in 0..<5 { store.handleTeamChatSignal() }
+        try? await Task.sleep(for: .milliseconds(250))
+        #expect(unreadCalls() == 2, "연달아 온 신호를 묶지 않았다: \(unreadCalls())")
+    }
+
     @Test("대화방 — 서버가 not_enabled · 함수 없음이면 이 실행 동안 입구를 숨긴다 · 안 읽은 수는 대화방 문이 열렸을 때만")
     func chatUnavailableHidesEntry() async {
         let host = "group2-chat-off"

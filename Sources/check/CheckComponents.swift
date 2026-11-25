@@ -74,8 +74,11 @@ struct StatusChip: View {
 /// 팀원 3상태 칩. 라이브 근무(초록 "근무중"), 연결 끊김(앰버 "연결 끊김"), 근무종료(회색 테두리).
 struct PresenceChip: View {
     let presence: MemberPresence
+    /// 상태 대신 그릴 글자(그룹 현황의 '비공개' — 근무를 안 보이는 사람의 상태를 지어내지 않는다). nil 이면 지금 글자.
+    var labelOverride: String? = nil
 
     private var label: String {
+        if let labelOverride { return labelOverride }
         switch presence {
         case .activeWorking: return "근무중"
         case .staleWorking: return "연결 끊김"
@@ -228,6 +231,8 @@ struct TeamMemberRow: View {
     /// 내 행 별명 편집 진입. non-nil 이면 이름 옆 18pt 자리를 **늘** 차지하고, hover 시에만 연필을 칠한다.
     /// 파라미터는 반드시 맨 끝이다 — 위치 인자로 이 뷰를 만드는 렌더 테스트가 그대로 컴파일되어야 한다.
     var onBeginEditName: (() -> Void)? = nil
+    /// 상태 칩 글자를 바꿔 그린다(그룹 현황의 근무 비공개 줄 — '근무종료'라고 지어내지 않게). nil 이면 지금 칩. 맨 끝 인자다(위와 같은 이유).
+    var presenceLabelOverride: String? = nil
 
     // 아바타 칼럼(26) + 상단 HStack 간격(10). 목표 바를 텍스트 칼럼 시작점부터 그리도록 들여쓸 폭.
     private static let textColumnInset: CGFloat = 26 + 10
@@ -279,7 +284,7 @@ struct TeamMemberRow: View {
                     }
                 }
                 Spacer(minLength: 6)
-                PresenceChip(presence: presence)
+                PresenceChip(presence: presence, labelOverride: presenceLabelOverride)
             }
             if let goalFraction {
                 // 바는 아바타가 아니라 텍스트 칼럼 시작점부터 행 우측 끝까지. 위치가 "이 팀원의 진행률"임을 말한다.
@@ -1489,6 +1494,8 @@ struct CreatedTeamCodeCard: View {
 /// 모노스페이스 코드 + [복사] 버튼. 상단 앵커 원칙상 헤더 아래로만 자란다.
 struct InviteCodeInlineRow: View {
     let code: String
+    /// 코드 앞 이름. 지금 화면은 "참여코드" 그대로이고, 그룹 화면(DV-09)은 "초대 코드"를 넘긴다.
+    var label: String = "참여코드"
 
     @State private var copied = false
 
@@ -1497,7 +1504,7 @@ struct InviteCodeInlineRow: View {
             Image(systemName: "key.fill")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(CheckTheme.accent)
-            Text("참여코드")
+            Text(label)
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)
             Text(code)

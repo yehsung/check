@@ -153,7 +153,9 @@ class GomokuScreenFlowTest {
         assertEquals(GomokuPhase.result, rig.gomoku.phase)
         assertEquals(2, rig.server.count("gomoku_lobby"), "화면 열기 1 + 끝난 순간 재조회 1")
         assertEquals(GomokuRecord(1, 0, 0), rig.gomoku.record)
-        for (call in rig.server.calls) assertEquals(2L, call.long("p_protocol"), "${call.rpc} 본문에 p_protocol 2 가 없다")
+        // 〔판 10 · WP-05〕 `duel_quick_phrases()` 는 오목 RPC 가 아니라 인자 없는 공용 RPC 다(본문 `{}` — 서버 초안 g1_05b). 대화 서랍이 한 번 묻는다.
+        assertTrue(rig.server.calls.filter { it.rpc == "duel_quick_phrases" }.all { it.body.isEmpty() }, "빠른 문구 목록 본문이 {} 가 아니다")
+        for (call in rig.server.calls.filter { it.rpc != "duel_quick_phrases" }) assertEquals(2L, call.long("p_protocol"), "${call.rpc} 본문에 p_protocol 2 가 없다")
         // 화면도 같은 끝을 말한다: 결과 카드 · "이겼어요!" · +5.
         onNodeWithTag(GomokuScreenTags.result).assertExists()
         onNodeWithText("이겼어요!").assertExists()

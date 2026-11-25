@@ -295,9 +295,12 @@ fun ReversiScreen(
             GamesReversiRespond.AcceptRoute.blocked -> Unit
         }
     }
+    // 〔판 10 · WP-05〕 판 화면 · 끝난 판의 [신고]·[차단](머리 ⋯ — group 은 report_target('duel_match'), legacy 는 report_content).
+    val duelSafety = remember { com.yehsung.aingcheck.ui.games.duel.DuelSafetyState() }
+    com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets(duelSafety, games.context.messagesSafety)
     Box(modifier.fillMaxSize().background(colors.background).testTag(ReversiScreenTags.screen)) {
         Column(Modifier.fillMaxSize()) {
-            ReversiTopBar(reversi, onBack = { if (!state.handleBack(reversi)) onLeave() })
+            ReversiTopBar(reversi, onBack = { if (!state.handleBack(reversi)) onLeave() }, safety = if (games.context.messagesSafety != null) duelSafety else null)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (reversi.phase) {
                     // 판이 없으면 로비가 선다 — 늦게 온 응답이 단계만 올려 놓고 판을 못 세운 틈이다(체스·오목과 같은 대체 갈래).
@@ -365,7 +368,7 @@ fun ReversiScreen(
 
 /** 머리 줄: 뒤로 · 가운데 제목(대국 중이면 판돈 부제 또는 '로봇과 연습' 칩 + 관전자 수) · 규칙 책(로비와 판 화면 **둘 다** — 판 중에도 규칙을 읽는다). */
 @Composable
-private fun ReversiTopBar(reversi: ReversiStore, onBack: () -> Unit) {
+private fun ReversiTopBar(reversi: ReversiStore, onBack: () -> Unit, safety: com.yehsung.aingcheck.ui.games.duel.DuelSafetyState? = null) {
     val colors = AingTheme.colors
     val match = reversi.match
     val inMatch = match != null && reversi.phase != ReversiPhase.lobby
@@ -389,7 +392,10 @@ private fun ReversiTopBar(reversi: ReversiStore, onBack: () -> Unit) {
             }
         }
         BarIcon(AppIcon.MenuBook, ReversiPhoneText.rulesTitle, ReversiScreenTags.rules) { reversi.isRulesVisible = true }
-        Spacer(Modifier.size(AingDimens.minimumTarget))
+        val target = if (inMatch && safety != null && match != null && !match.isAI) {
+            com.yehsung.aingcheck.ui.games.duel.duelSafetyTarget(match.opponent.id, match.opponent.displayName, null) { id, name -> com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(id, name, match.id) }
+        } else null
+        if (target != null && safety != null) com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(target, safety) else Spacer(Modifier.size(AingDimens.minimumTarget))
     }
 }
 
@@ -438,7 +444,7 @@ internal fun ReversiLobby(games: GamesStore, reversi: ReversiStore, state: Rever
                     ReversiBlockedByOtherGame(games)
                     ReversiOutgoing(reversi)
                     // 1:1 대기방(판 9) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위.
-                    com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(games.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.reversi)
+                    com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(games.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.reversi, messages = games.context.messagesSafety)
                     Spacer(Modifier.height(AingDimens.rowSpacing))
                     ReversiAIEntryCard(reversi, onPlay = { state.showsAIColorSheet = true })
                     ReversiOpponents(games, reversi, onChallenge = { state.stakeTarget = it })
@@ -536,14 +542,16 @@ private fun ReversiOutgoing(reversi: ReversiStore) {
 private fun ReversiOpponents(games: GamesStore, reversi: ReversiStore, onChallenge: (ReversiUser) -> Unit) {
     val colors = AingTheme.colors
     val users = games.reversiLobbyUsers
-    BoardSectionHeader(ReversiPhoneText.lobbyTitle, trailing = if (users.isEmpty()) null else ReversiPhoneText.peopleCount(users.size))
+    // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람".
+    val groupMode = games.context.serverGate.state.isGroupMode
+    BoardSectionHeader(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(ReversiPhoneText.lobbyTitle, groupMode), trailing = if (users.isEmpty()) null else ReversiPhoneText.peopleCount(users.size))
     BoardGroup {
         when (GamesReversiLobbyPlan.users(games)) {
             // ★ **정렬하지 않는다** — 코어가 서버와 같은 규칙으로 이미 맞췄다(`sortedForLobby`).
             GamesReversiLobbyPlan.Users.rows -> users.forEachIndexed { index, user ->
                 ReversiOpponentRow(games, reversi, user, isLast = index == users.size - 1, onChallenge = onChallenge)
             }
-            GamesReversiLobbyPlan.Users.empty -> BoardRow { Text(ReversiPhoneText.emptyUsers, style = BoardText.subheadline(), color = colors.label2) }
+            GamesReversiLobbyPlan.Users.empty -> BoardRow { Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyEmpty(ReversiPhoneText.emptyUsers, groupMode), style = BoardText.subheadline(), color = colors.label2) }
             // 불러오기 실패(Android 스토어만 아는 깃발) — 체스 표의 같은 문장 + 공용 [다시 시도].
             GamesReversiLobbyPlan.Users.failed -> BoardRow { BoardLoadFailure(ChessPhoneText.usersLoadFailed) { reversi.scope.launch { reversi.refreshLobby() } } }
             GamesReversiLobbyPlan.Users.loading -> BoardRow { BoardLoading(ReversiPhoneText.loadingUsers) }

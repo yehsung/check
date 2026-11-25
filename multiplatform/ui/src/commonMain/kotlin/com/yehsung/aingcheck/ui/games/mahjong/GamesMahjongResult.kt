@@ -282,6 +282,8 @@ fun GamesMahjongMatchResultCard(store: GamesStore, mahjong: MahjongStore, payloa
                     enabled = !mahjong.isWorking && store.mahjongEntryBlock == null && mahjong.duelsEnabled,
                 ) {
                     store.mahjongDismissedMatchID = payload.match?.id
+                    // 〔판 10 · WP-05〕 판돈 없는 판의 '한 판 더'는 판돈 없이 그대로(다시 신청은 0 을 지킨다).
+                    if (payload.match?.stake == 0) mahjong.selectedStake = com.yehsung.aingcheck.core.stores.mahjong.MahjongStake.zero
                     mahjong.scope.launch { mahjong.createRoom() }
                 }
             }

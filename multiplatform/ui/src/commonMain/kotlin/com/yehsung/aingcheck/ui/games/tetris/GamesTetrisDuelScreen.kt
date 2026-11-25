@@ -216,7 +216,7 @@ private fun TetrisLobby(
         }
         OutgoingSection(store, now)
         // 1:1 대기방(판 9) — 시간이 흐르는 신청 바로 아래 · 사람 · 순위 칸 위.
-        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.tetris)
+        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.tetris, messages = store.context.messagesSafety)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = AingDimens.rowSpacing)) {
             GamesTetrisLobbyTab.entries.forEachIndexed { index, value ->
                 SegmentedButton(
@@ -374,8 +374,10 @@ private fun Opponents(store: GamesStore, onChallenge: (TetrisDuelUser) -> Unit) 
     val scope = rememberCoroutineScope()
     // INV-GamesTetrisDuelScreen-3f51e35a 이식: **정렬하지 않는다** — 코어가 서버와 같은 규칙으로 이미 맞췄다(GamesStore.tetrisLobbyUsers — 차단 거르기 포함).
     val users = store.tetrisLobbyUsers
+    // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람".
+    val groupMode = store.context.serverGate.state.isGroupMode
     SectionHeader(
-        TetrisPhoneText.usersTab,
+        com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(TetrisPhoneText.usersTab, groupMode),
         trailing = if (users.isEmpty()) SectionTrailing.None else SectionTrailing.Label(TetrisPhoneText.peopleCount(users.size)),
         padded = true,
     )
@@ -389,7 +391,7 @@ private fun Opponents(store: GamesStore, onChallenge: (TetrisDuelUser) -> Unit) 
         if (users.isEmpty()) {
             if (!tetris.lobbyLoadFailed) {
                 GroupRow(dividerInset = null) {
-                    if (tetris.hasLoadedLobby) Text(TetrisPhoneText.emptyUsers, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                    if (tetris.hasLoadedLobby) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyEmpty(TetrisPhoneText.emptyUsers, groupMode), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
                     else LoadingRow(TetrisPhoneText.loadingUsers)
                 }
             }
@@ -529,8 +531,9 @@ private fun GamesTetrisStakeSheet(store: GamesStore, target: TetrisDuelUser, onD
                     }
                 }
             }
+            // 〔판 10〕 칸은 열거가 아니라 서버 로비 `stakes`(0 '판돈 없이'는 서버 목록에 0 + `features.stake_free` 일 때만 맨 앞).
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TetrisDuelStake.entries.forEach { stake ->
+                tetris.offeredStakes.forEach { stake ->
                     StakeOption(stake, selected == stake, GamesTetrisStakeSelection.affordable(stake, balance), !tetris.isBusy, Modifier.weight(1f)) {
                         selected = GamesTetrisStakeSelection.toggled(selected, stake)
                     }
@@ -541,7 +544,7 @@ private fun GamesTetrisStakeSheet(store: GamesStore, target: TetrisDuelUser, onD
                     Text(TetrisPhoneText.myRubyTitle, style = MaterialTheme.typography.bodySmall, color = colors.label2)
                     if (balance != null) RubyPrice(balance, isShort = false, art = rememberRubyArt(14f), gemSize = 14.dp, fontSize = 13f)
                     else Text(TetrisPhoneText.unknownNumber, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-                    if (TetrisDuelStake.entries.any { !GamesTetrisStakeSelection.affordable(it, balance) }) {
+                    if (tetris.offeredStakes.any { !GamesTetrisStakeSelection.affordable(it, balance) }) {
                         Text(TetrisPhoneText.bulletPrefix + TetrisPhoneText.stakeShortfall, style = MaterialTheme.typography.bodySmall, color = colors.label2)
                     }
                 }
@@ -581,7 +584,9 @@ private fun StakeOption(stake: TetrisDuelStake, isSelected: Boolean, affordable:
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            RubyPrice(stake.rawValue.toLong(), isShort = !affordable, art = rememberRubyArt(20f), gemSize = 20.dp, fontSize = 20f)
+            // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말(아래 줄 "전적만 남아요").
+            if (stake.rawValue <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
+            else RubyPrice(stake.rawValue.toLong(), isShort = !affordable, art = rememberRubyArt(20f), gemSize = 20.dp, fontSize = 20f)
             Text(
                 TetrisPhoneText.stakeGain(stake.rawValue), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal, fontFeatureSettings = TNUM),
                 color = if (affordable) colors.label2 else colors.label3Text,

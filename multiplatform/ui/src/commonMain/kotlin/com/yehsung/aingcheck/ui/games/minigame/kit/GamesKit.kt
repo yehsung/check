@@ -404,6 +404,11 @@ fun ChampionRow(caption: String, name: String, center: String?, score: String, a
 /** 판돈 한 줄 "판돈 [보석]5 · 이기면 +5". */
 @Composable
 fun StakeLine(stake: Int, modifier: Modifier = Modifier, prefix: String? = null, suffix: String? = null, color: Color = AingTheme.colors.label2, style: TextStyle = rowSubtitleStyle()) {
+    // 〔판 10 · WP-05〕 판돈 0 은 루비 그림 · 숫자 · 꼬리 없이 "판돈 없이" 한 낱말('루비 0' · '+0' 을 만들지 않는다).
+    if (stake <= 0) {
+        Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = style, color = color, modifier = modifier)
+        return
+    }
     Row(
         modifier.semantics(mergeDescendants = true) { contentDescription = "${prefix ?: ""} 루비 $stake${suffix ?: ""}" },
         verticalAlignment = Alignment.CenterVertically,

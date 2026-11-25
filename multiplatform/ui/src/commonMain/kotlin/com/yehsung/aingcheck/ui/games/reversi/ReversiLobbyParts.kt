@@ -277,11 +277,12 @@ internal fun BoxScope.ReversiStakeSheet(games: GamesStore, reversi: ReversiStore
         val option: @Composable (ReversiStake, Modifier) -> Unit = { stake, m -> ReversiStakeOption(stake, selected, balance, reversi.isBusy, m) { selected = GamesReversiStakeSend.toggled(selected, stake) } }
         if (reversiLargeFont()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (stake in ReversiStake.entries) option(stake, Modifier.fillMaxWidth())
+                for (stake in reversi.offeredStakes) option(stake, Modifier.fillMaxWidth())
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (stake in ReversiStake.entries) option(stake, Modifier.weight(1f))
+                // 〔판 10〕 칸은 열거가 아니라 서버 로비 `stakes`(0 '판돈 없이'는 서버 목록에 0 + `features.stake_free` 일 때만 맨 앞).
+                for (stake in reversi.offeredStakes) option(stake, Modifier.weight(1f))
             }
         }
         Column(Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -293,7 +294,7 @@ internal fun BoxScope.ReversiStakeSheet(games: GamesStore, reversi: ReversiStore
                 } else {
                     Text(ReversiPhoneText.unknownNumber, style = BoardText.rowSubtitle(), color = colors.label2)
                 }
-                if (ReversiStake.entries.any { !GamesReversiStakeSend.affordable(it, balance) }) {
+                if (reversi.offeredStakes.any { !GamesReversiStakeSend.affordable(it, balance) }) {
                     Text(ReversiPhoneText.bulletPrefix + ReversiPhoneText.stakeShortfall, style = BoardText.rowSubtitle(), color = colors.label2)
                 }
             }
@@ -335,9 +336,14 @@ private fun ReversiStakeOption(stake: ReversiStake, selected: ReversiStake?, bal
             },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            BoardRuby(20.dp, Modifier.alpha(if (affordable) 1f else 0.5f))
-            Text("${stake.rawValue}", style = BoardText.digits(BoardText.title3()), color = if (affordable) colors.label else colors.label3Text)
+        if (stake.rawValue <= 0) {
+            // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말(아래 줄 "전적만 남아요").
+            Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = BoardText.subheadline(), color = colors.label, maxLines = 1)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                BoardRuby(20.dp, Modifier.alpha(if (affordable) 1f else 0.5f))
+                Text("${stake.rawValue}", style = BoardText.digits(BoardText.title3()), color = if (affordable) colors.label else colors.label3Text)
+            }
         }
         Text(ReversiPhoneText.stakeGain(stake.rawValue), style = BoardText.digits(BoardText.caption()), color = if (affordable) colors.label2 else colors.label3Text)
         if (isSelected) AingIcon(AppIcon.CheckCircleFill, contentDescription = null, size = 16.dp, tint = colors.accent)

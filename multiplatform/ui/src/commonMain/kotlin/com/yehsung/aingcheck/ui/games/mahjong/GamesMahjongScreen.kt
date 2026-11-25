@@ -469,7 +469,8 @@ private fun CreateRoomSheet(store: GamesStore, mahjong: MahjongStore, onDismiss:
         SheetTitle(GamesMahjongText.createTitle, onDismiss)
         Column(Modifier.padding(AingDimens.sideMargin), verticalArrangement = Arrangement.spacedBy(AingDimens.space4)) {
             Choice(GamesMahjongText.stakeLabel) {
-                Segmented(MahjongStake.entries.map { it to "루비 ${it.rawValue}" }, mahjong.selectedStake) { mahjong.selectedStake = it }
+                // 〔판 10〕 서버 로비 `stakes`(0 '판돈 없이'는 서버 목록에 0 + `features.stake_free` 일 때만 맨 앞 — '루비 0' 을 만들지 않는다).
+                Segmented(mahjong.offeredStakes.map { it to GamesMahjongText.stakeChoice(it.rawValue) }, mahjong.selectedStake) { mahjong.selectedStake = it }
             }
             Choice(GamesMahjongText.formatLabel) {
                 Segmented(listOf(MahjongFormat.tonpuu to GamesMahjongText.format(MahjongFormat.tonpuu), MahjongFormat.hanchan to GamesMahjongText.format(MahjongFormat.hanchan)), mahjong.selectedFormat) { mahjong.selectedFormat = it }

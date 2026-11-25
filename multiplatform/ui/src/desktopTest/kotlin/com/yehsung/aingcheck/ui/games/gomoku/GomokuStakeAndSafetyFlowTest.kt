@@ -264,7 +264,8 @@ class GomokuStakeAndSafetyFlowTest {
             assertEquals(true, rig.gomoku.pollTask?.isActive, "신고 시트가 폴링을 죽였다")
         }
         openReport()
-        assertEquals(BoardReportTarget(HAND_RIVAL, "라이벌"), safety.reported.last())
+        // 〔판 10 · WP-05〕 대상에 그 판 id 가 붙는다(group 모드 신고가 report_target('duel_match', p_ref) 로 싣는다).
+        assertEquals(BoardReportTarget(HAND_RIVAL, "라이벌", matchID = rig.gomoku.match?.id), safety.reported.last())
         // 신고만 — 음소거는 나가지 않는다(기준선).
         onNodeWithTag("fake-report-send").performClick()
         settle(rig)

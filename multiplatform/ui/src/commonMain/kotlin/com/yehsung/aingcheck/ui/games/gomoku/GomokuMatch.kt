@@ -306,7 +306,8 @@ internal fun GomokuResultView(games: GamesStore, gomoku: GomokuStore, match: Gom
                                 Text(GomokuScreenText.opponentLine(chrome, match.opponent.displayName), style = BoardText.caption(), color = colors.label2)
                             }
                         }
-                        if (chrome.showsStake) BoardRubyDelta(delta, GomokuPhoneText.rubyDelta(delta.toInt()))
+                        // 〔판 10〕 판돈 없는 판(0)은 루비 칸을 그리지 않는다(AI 판과 같은 판단 — '±0' 을 내지 않는다).
+                        if (chrome.showsStake && match.stake > 0) BoardRubyDelta(delta, GomokuPhoneText.rubyDelta(delta.toInt()))
                     }
                 }
                 gomoku.notice?.let { BoardNotice(it) }

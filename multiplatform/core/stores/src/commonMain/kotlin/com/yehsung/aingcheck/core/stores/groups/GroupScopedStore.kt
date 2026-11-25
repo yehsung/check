@@ -2,6 +2,7 @@
 package com.yehsung.aingcheck.core.stores.groups
 
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
+import com.yehsung.aingcheck.core.session.app.ServerGateState
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import kotlinx.coroutines.CancellationException
@@ -49,8 +50,14 @@ abstract class GroupScopedStore(val groups: GroupsStore, val teamID: String) {
     /** 내 목록의 이 그룹 한 줄(없으면 null — 아직 안 읽었거나 사라졌다). */
     val summary: GroupSummary? get() = groups.groups.firstOrNull { it.teamId == teamID }
 
-    /** 역할표(보일 단추). */
-    val permissions: GroupPermissions get() = GroupPermissions.of(summary)
+    /** 역할표(보일 단추) — 정지는 지금 서버 문 값. 화면은 모은 문 상태로 [permissions] 를 불러 정지가 바뀔 때 다시 그린다. */
+    val permissions: GroupPermissions get() = GroupPermissions.of(summary, context.serverGate.isSuspended)
+
+    /** 화면용 역할표 — [gate] 는 화면이 모은 서버 문(StateFlow) 값. */
+    fun permissions(gate: ServerGateState): GroupPermissions = GroupPermissions.of(summary, gate.isSuspended)
+
+    /** 정지 중이라 관리 일을 부르지 않는다(서버도 `suspended`). */
+    protected val isSuspended: Boolean get() = context.serverGate.isSuspended
 
     /** 그룹 화면 문. 서버 문 상태는 StateFlow 라 화면은 [goneWhen] 에 모은 값을 넘긴다. */
     val isAvailable: Boolean get() = groups.isOpen
@@ -123,4 +130,7 @@ abstract class GroupScopedStore(val groups: GroupsStore, val teamID: String) {
         is GroupCall.Failed -> GroupManageText.checkConnection
         else -> GroupManageText.failed
     }
+
+    /** 늦게 바뀐 값을 걷어도 되나: 다시 읽기가 성공했거나 team_mine 이 이미 그 값을 들고 왔다(실패했으면 저장한 값을 그대로 보인다). */
+    protected fun caughtUp(summaryMatches: Boolean): Boolean = summaryMatches || !groups.lastRefreshFailed
 }

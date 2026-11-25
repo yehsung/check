@@ -154,6 +154,10 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
 
     private fun update(field: GroupSettingField, patch: GroupPatch): Job? {
         if (field in savingFields || !isAvailable) return null
+        if (isSuspended) {
+            say(GroupManageText.suspended, error = true)
+            return null
+        }
         rememberName()
         pendingPatch = pendingPatch.merged(patch)
         savingFields = savingFields + field
@@ -166,9 +170,12 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
                 status == RPCStatus.ok -> {
                     patch.name?.let { knownName = it }
                     say(GroupManageText.saved, error = false)
-                    // team_mine 이 새 값을 들고 오면 덮개를 걷는다(다른 사람이 뒤에 바꾼 값이 덮개에 가리지 않게).
+                    // team_mine 이 새 값을 들고 오면 덮개를 걷는다(다른 사람이 뒤에 바꾼 값이 덮개에 가리지 않게). 다시 읽기 동안 같은 칸을
+                    // 또 바꿨으면 그 덮개는 그대로 둔다 · 다시 읽기가 실패해 옛 값만 있으면 저장한 값을 계속 보인다.
                     refreshGroups()?.join()
-                    pendingPatch = pendingPatch.without(field)
+                    if (pendingPatch.valueOf(field) == patch.valueOf(field) && caughtUp(summaryValueOf(field) == patch.valueOf(field))) {
+                        pendingPatch = pendingPatch.without(field)
+                    }
                 }
                 status == RPCStatus.forbidden -> {
                     pendingPatch = pendingPatch.without(field)
@@ -177,6 +184,7 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
                 }
                 status == RPCStatus.nameInvalid -> rollback(field, GroupManageText.nameInvalid)
                 status == RPCStatus.invalid -> rollback(field, GroupManageText.invalidValue)
+                status == RPCStatus.suspended -> rollback(field, GroupManageText.suspended)
                 result is GroupCall.Stale || result is GroupCall.Closed -> pendingPatch = pendingPatch.without(field)
                 else -> rollback(field, failureText(result))
             }
@@ -208,8 +216,13 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
             when {
                 response?.status == RPCStatus.ok -> {
                     // 서버가 돌려준 값이 정본(그 칸만 — 다른 칸은 아직 저장 중일 수 있다).
-                    response.prefs?.valueOf(field)?.let { prefsOverride = prefsOverride.with(field, it) }
-                    refreshGroups()
+                    val saved = response.prefs?.valueOf(field) ?: patch.valueOf(field)
+                    prefsOverride = prefsOverride.with(field, saved)
+                    // team_mine 이 따라오면 덮개를 걷는다 — 다른 기기에서 뒤에 바꾼 값(실시간 team prefs)이 덮개에 가리지 않게.
+                    refreshGroups()?.join()
+                    if (prefsOverride.valueOf(field) == saved && caughtUp(summary?.prefs?.valueOf(field) == saved)) {
+                        prefsOverride = prefsOverride.with(field, null)
+                    }
                 }
                 response?.status == RPCStatus.notMember -> {
                     prefsOverride = prefsOverride.with(field, before)
@@ -229,6 +242,10 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
     /** 코드 바꾸기(그룹장 · 부그룹장). [expiresInDays] · [maxUses] null = 없음. 새 링크는 team_mine 을 다시 읽어 받는다. */
     fun rotateCode(expiresInDays: Int?, maxUses: Long?): Job? {
         if (isRotating || !isAvailable) return null
+        if (isSuspended) {
+            say(GroupManageText.suspended, error = true)
+            return null
+        }
         isRotating = true
         notice = null
         val expiresAt = expiresInDays?.let { context.clock.now().addingTimeInterval(it * 86_400.0) }
@@ -244,6 +261,7 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
                     say(GroupManageText.forbidden, error = true)
                     refreshGroups()
                 }
+                RPCStatus.suspended -> say(GroupManageText.suspended, error = true)
                 else -> if (result !is GroupCall.Stale) say(failureText(result), error = true)
             }
             isRotating = false
@@ -341,6 +359,10 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
 
     fun disband(): Job? {
         if (isDisbanding || !isAvailable) return null
+        if (isSuspended) {
+            say(GroupManageText.suspended, error = true)
+            return null
+        }
         rememberName()
         isDisbanding = true
         notice = null
@@ -358,6 +380,15 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
         }
     }
 
+    /** team_mine 한 줄의 그 칸(덮개를 걷어도 되는지 견줄 때). */
+    private fun summaryValueOf(field: GroupSettingField): Any? = when (field) {
+        GroupSettingField.Name -> summary?.name
+        GroupSettingField.Visibility -> summary?.visibility
+        GroupSettingField.JoinPolicy -> summary?.joinPolicy
+        GroupSettingField.InviteByMembers -> summary?.inviteByMembers
+        GroupSettingField.WeeklyGoal -> summary?.weeklyGoalHours
+    }
+
     private fun say(text: String, error: Boolean) {
         notice = text
         noticeIsError = error
@@ -373,6 +404,14 @@ private fun GroupPatch.merged(other: GroupPatch): GroupPatch = GroupPatch(
     inviteByMembers = other.inviteByMembers ?: inviteByMembers,
     weeklyGoalHours = other.weeklyGoalHours ?: weeklyGoalHours,
 )
+
+private fun GroupPatch.valueOf(field: GroupSettingField): Any? = when (field) {
+    GroupSettingField.Name -> name
+    GroupSettingField.Visibility -> visibility
+    GroupSettingField.JoinPolicy -> joinPolicy
+    GroupSettingField.InviteByMembers -> inviteByMembers
+    GroupSettingField.WeeklyGoal -> weeklyGoalHours
+}
 
 private fun GroupPatch.without(field: GroupSettingField): GroupPatch = when (field) {
     GroupSettingField.Name -> copy(name = null)

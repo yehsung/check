@@ -40,8 +40,9 @@ class GroupManageStoresTest {
         invite: String = "null",
         prefs: String = """{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true}""",
         joinPolicy: String = "open",
+        visibility: String = "public",
     ): String =
-        """{"team_id":"$id","name":"$name","role":"$role","visibility":"public","join_policy":"$joinPolicy","admin_managed":$adminManaged,""" +
+        """{"team_id":"$id","name":"$name","role":"$role","visibility":"$visibility","join_policy":"$joinPolicy","admin_managed":$adminManaged,""" +
             """"member_count":$memberCount,"member_cap":50,"weekly_goal_hours":40,"joined_at":"2026-11-01T00:00:00+00:00",""" +
             """"prefs":$prefs,"invite":$invite,"pending_requests":2,"chat_unread":0,"invite_by_members":false}"""
 
@@ -64,12 +65,20 @@ class GroupManageStoresTest {
     private suspend fun TestScope.make(
         teamMine: () -> Reply?,
         mode: TestServerMode = TestServerMode.group,
+        /** group 서버 문 본문을 바꿀 때(정지 등) — 저장본과 로그인 직후 app_bootstrap 이 같은 본문. */
+        bootstrap: String? = null,
         extra: (RecordedRequest) -> Reply? = { null },
     ): Pair<StoreHarness, GroupsStore> {
-        val h = StoreHarness(this) { r -> if (r.rpcName == ServerModeFixtures.TEAM_MINE) teamMine() else extra(r) }
+        val h = StoreHarness(this) { r ->
+            when {
+                r.rpcName == ServerModeFixtures.TEAM_MINE -> teamMine()
+                bootstrap != null && r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> Reply.Json(bootstrap)
+                else -> extra(r)
+            }
+        }
         h.serverMode = mode
         if (mode == TestServerMode.group) {
-            h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"$me","bootstrap":${ServerModeFixtures.appBootstrapGroup}}""")
+            h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"$me","bootstrap":${bootstrap ?: ServerModeFixtures.appBootstrapGroup}}""")
         }
         val groups = GroupsStore(h.context, h.storeScope)
         h.signIn(me)
@@ -228,6 +237,134 @@ class GroupManageStoresTest {
         h.assertGroupClean()
     }
 
+    @Test
+    fun serverSuspendedRollsBackWithSuspendedText(): Unit = runTest {
+        val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner"))) }) { r ->
+            when (r.rpcName) {
+                "team_update" -> status("suspended")
+                "team_rotate_code" -> status("suspended")
+                else -> null
+            }
+        }
+        val store = GroupSettingsStore(groups, "g-1")
+        store.saveWeeklyGoal(50)
+        assertEquals(50L, store.weeklyGoalHours, "누르는 순간 덮개")
+        advanceUntilIdle()
+        assertEquals(40L, store.weeklyGoalHours, "suspended → 되돌림")
+        assertEquals(GroupManageText.suspended, store.notice, "'잠시 뒤에 다시' 가 아니라 정지 문구")
+        store.rotateCode(null, null)
+        advanceUntilIdle()
+        assertEquals(GroupManageText.suspended, store.notice)
+        h.assertGroupClean()
+    }
+
+    /** 덮개: 다시 읽기 동안 같은 칸을 또 바꾸면 새 덮개는 남는다(깜박임 없음) · 다시 읽기가 실패하면 저장한 값을 계속 보인다. */
+    @Test
+    fun overlayKeepsNewerSaveAndSurvivesFailedReread(): Unit = runTest {
+        var visibility = "public"
+        val mineGate = CompletableDeferred<Unit>()
+        var holdMine = false
+        var failMine = false
+        val updateGate = CompletableDeferred<Unit>()
+        var updates = 0
+        val (h, groups) = make({
+            val body = mine(listOf(row("g-1", "새벽반", role = "owner", visibility = visibility)))
+            when {
+                failMine -> Reply.serverDown
+                holdMine -> Reply.Gate(mineGate, body)
+                else -> body
+            }
+        }) { r ->
+            if (r.rpcName == "team_update") {
+                val wanted = Regex("\"visibility\":\"([a-z]+)\"").find(r.bodyText)!!.groupValues[1]
+                updates += 1
+                if (updates == 1) {
+                    visibility = wanted
+                    status("ok")
+                } else {
+                    Reply.Gate(updateGate, status("ok")) // 서버 값은 시험이 문을 열 때 바꾼다
+                }
+            } else null
+        }
+        val store = GroupSettingsStore(groups, "g-1")
+        holdMine = true
+        store.setPublic(false)
+        runCurrent()
+        assertFalse(store.isPublic)
+        store.setPublic(true)
+        runCurrent()
+        assertTrue(store.isPublic, "두 번째 저장의 덮개")
+        holdMine = false
+        mineGate.complete(Unit)
+        runCurrent()
+        assertTrue(store.isPublic, "첫 저장의 다시 읽기가 끝나도 두 번째 덮개를 걷지 않는다(옛 값 private 로 깜박이지 않게)")
+        visibility = "public"
+        updateGate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(store.isPublic)
+        assertNull(store.pendingPatch.visibility, "team_mine 이 따라오면 걷는다")
+
+        failMine = true
+        store.setPublic(false)
+        advanceUntilIdle()
+        assertTrue(groups.lastRefreshFailed)
+        assertFalse(store.isPublic, "다시 읽기 실패 — 서버에는 저장됐으니 저장한 값을 보인다")
+        assertEquals(GroupManageText.saved, store.notice)
+        h.assertGroupClean()
+    }
+
+    // ================================================================ 정지 — 관리 단추 숨김 · 관리 호출 0
+
+    private val suspendedBootstrap =
+        ServerModeFixtures.appBootstrapGroup.replace("\"suspended\":null", "\"suspended\":{\"until\":null,\"reason\":\"운영 정책\"}")
+
+    @Test
+    fun suspendedStaffKeepsOnlyLeaveAndMyPrefs(): Unit = runTest {
+        val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner", invite = inviteJson))) }, bootstrap = suspendedBootstrap) { r ->
+            when (r.rpcName) {
+                "team_set_my_prefs" -> status("ok", ""","prefs":{"show_work":false,"notify_muted":false,"chat_muted":false,"celebrate":true}""")
+                "team_requests" -> requestsBody
+                "team_status_board" -> board(member(me, "나", "owner"), member("u-2", "민트", "member"))
+                else -> null
+            }
+        }
+        assertTrue(h.context.serverGate.isSuspended, "시험 조립: 정지")
+        val settings = GroupSettingsStore(groups, "g-1")
+        val p = settings.permissions
+        assertEquals(
+            listOf(false, false, false, false, false, false, false, false, false, false, true, true),
+            listOf(
+                p.canEditProfile, p.canEditGoal, p.canManageRequests, p.canRotateCode, p.canAppointDeputy, p.canTransferOwner,
+                p.canDisband, p.canKickSomeone, p.canShareInvite, p.showsManageSection, p.canLeave, p.canEditMyPrefs,
+            ),
+            "정지된 그룹장 = 나가기 · 내 설정만",
+        )
+        assertEquals(p, settings.permissions(h.context.serverGate.state), "화면용 역할표도 같다")
+        assertNull(settings.setPublic(false))
+        assertEquals(GroupManageText.suspended, settings.notice)
+        assertNull(settings.saveWeeklyGoal(10))
+        assertNull(settings.rotateCode(7, 10))
+        assertNull(settings.disband())
+
+        val requests = GroupRequestsStore(groups, "g-1")
+        requests.load()
+        advanceUntilIdle()
+        assertNull(requests.accept("r-1"))
+        assertEquals(GroupManageText.suspended, requests.notice)
+
+        val members = GroupMembersStore(groups, "g-1")
+        members.load()
+        advanceUntilIdle()
+        val mint = members.members.first { it.userId == "u-2" }
+        assertEquals(emptyList(), members.actionsFor(mint), "줄 메뉴 없음")
+        assertNull(members.perform(GroupMemberAction.Kick, mint))
+
+        settings.setShowWork(false)
+        advanceUntilIdle()
+        assertEquals(listOf("team_requests", "team_status_board", "team_set_my_prefs"), h.groupCalls(), "관리 호출 0 · 내 설정은 그대로")
+        h.assertGroupClean()
+    }
+
     // ================================================================ 그룹장 나가기 → 넘기기
 
     @Test
@@ -313,7 +450,10 @@ class GroupManageStoresTest {
     fun myPrefsAreOptimisticAndRollBackOnFailure(): Unit = runTest {
         val gate = CompletableDeferred<Unit>()
         var reply: Reply = Reply.Gate(gate, status("ok", ""","prefs":{"show_work":false,"notify_muted":false,"chat_muted":false,"celebrate":true}"""))
-        val (h, groups) = make({ mine(listOf(row("g-1", "새벽반"))) }) { r -> if (r.rpcName == "team_set_my_prefs") reply else null }
+        var serverShowWork = true // 서버(team_mine)의 내 설정 — 저장이 끝나면 따라온다
+        val (h, groups) = make({
+            mine(listOf(row("g-1", "새벽반", prefs = """{"show_work":$serverShowWork,"notify_muted":false,"chat_muted":false,"celebrate":true}""")))
+        }) { r -> if (r.rpcName == "team_set_my_prefs") reply else null }
         val store = GroupSettingsStore(groups, "g-1")
         assertTrue(store.showWork)
         store.setShowWork(false)
@@ -322,6 +462,7 @@ class GroupManageStoresTest {
         assertTrue(store.isSaving(GroupPrefField.ShowWork))
         assertNull(store.setShowWork(true), "저장 중인 칸은 다시 못 누른다")
         assertEquals("""{"p_team_id":"g-1","p_patch":{"show_work":false}}""", h.bodyOf("team_set_my_prefs"), "그 키 하나만 · celebrate 없음(A-26)")
+        serverShowWork = false
         gate.complete(Unit)
         advanceUntilIdle()
         assertFalse(store.showWork)
@@ -344,24 +485,56 @@ class GroupManageStoresTest {
         h.assertGroupClean()
     }
 
+    /** 내 설정 덮개는 team_mine 이 따라오면 걷힌다 — 뒤에 다른 기기에서 바꾼 값(실시간 team prefs → team_mine)이 보인다. */
+    @Test
+    fun myPrefOverrideYieldsToTeamMineAfterCatchUp(): Unit = runTest {
+        var showWork = true
+        val (h, groups) = make({
+            mine(listOf(row("g-1", "새벽반", prefs = """{"show_work":$showWork,"notify_muted":false,"chat_muted":false,"celebrate":true}""")))
+        }) { r ->
+            if (r.rpcName == "team_set_my_prefs") {
+                showWork = false
+                status("ok", ""","prefs":{"show_work":false,"notify_muted":false,"chat_muted":false,"celebrate":true}""")
+            } else null
+        }
+        val store = GroupSettingsStore(groups, "g-1")
+        store.setShowWork(false)
+        advanceUntilIdle()
+        assertFalse(store.showWork)
+        assertNull(store.prefsOverride.showWork, "team_mine 이 따라와 덮개를 걷었다")
+
+        showWork = true // 다른 기기에서 다시 켬
+        groups.handleTeamSignal()
+        advanceUntilIdle()
+        assertTrue(store.showWork, "덮개가 남아 옛 값(false)을 가리지 않는다")
+        h.assertGroupClean()
+    }
+
     // ================================================================ 가입 요청
 
-    private val requestsBody = Reply.Json(
-        """{"status":"ok","items":[""" +
-            """{"request_id":"r-1","user":{"user_id":"u-9","display_name":"구름","avatar_url":null,"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null},"created_at":"2026-12-01T02:00:00+00:00"},""" +
-            """{"request_id":"r-2","user":{"user_id":"u-8","display_name":"바다","avatar_url":null,"character":null,"status_message":null,"focus_mode":null,"center":null,"badge":null},"created_at":"2026-12-01T02:30:00+00:00"},""" +
-            """{"request_id":"r-3","user":null,"created_at":null}]}""",
+    private val requestRows = listOf(
+        "r-1" to """{"request_id":"r-1","user":{"user_id":"u-9","display_name":"구름","avatar_url":null,"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null},"created_at":"2026-12-01T02:00:00+00:00"}""",
+        "r-2" to """{"request_id":"r-2","user":{"user_id":"u-8","display_name":"바다","avatar_url":null,"character":null,"status_message":null,"focus_mode":null,"center":null,"badge":null},"created_at":"2026-12-01T02:30:00+00:00"}""",
+        "r-3" to """{"request_id":"r-3","user":null,"created_at":null}""",
     )
+
+    /** 기다리는 요청(서버에서 처리 · 거둠 · 만료된 [closed] 는 빠진다). */
+    private fun requestsBody(closed: Set<String> = emptySet()): Reply = Reply.Json(
+        """{"status":"ok","items":[""" + requestRows.filter { it.first !in closed }.joinToString(",") { it.second } + "]}",
+    )
+
+    private val requestsBody: Reply get() = requestsBody()
 
     @Test
     fun requestDecisionTexts(): Unit = runTest {
         val decide = mutableMapOf("r-1" to "full", "r-2" to "limit_teams", "r-3" to "not_found")
+        val closed = mutableSetOf<String>() // 서버에서 끝난 요청(받음 · 거절 · 다른 부그룹장이 먼저 처리) — 다시 읽으면 빠진다
         val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "deputy", joinPolicy = "approval"))) }) { r ->
             when (r.rpcName) {
-                "team_requests" -> requestsBody
+                "team_requests" -> requestsBody(closed)
                 "team_request_decide" -> {
                     val id = Regex("\"p_request_id\":\"([^\"]+)\"").find(r.bodyText)!!.groupValues[1]
-                    status(decide.getValue(id))
+                    decide.getValue(id).also { if (it == "ok" || it == "not_found") closed += id }.let(::status)
                 }
                 else -> null
             }
@@ -402,6 +575,12 @@ class GroupManageStoresTest {
         advanceUntilIdle()
         assertEquals(GroupManageText.forbidden, store.notice)
         assertEquals(mines + 2, h.teamMines(), "forbidden → team_mine 다시")
+
+        decide["r-2"] = "invalid" // 요청한 사람이 정지 중(초안 G04 — 요청은 대기로 남는다)
+        store.accept("r-2")
+        advanceUntilIdle()
+        assertEquals("지금은 이 사람을 받을 수 없어요", store.rowNotices["r-2"])
+        assertEquals(listOf("r-2"), store.items.map { it.requestId }, "줄은 남긴다")
         h.assertGroupClean()
     }
 
@@ -484,6 +663,41 @@ class GroupManageStoresTest {
         advanceUntilIdle()
         assertEquals("""{"p_team_id":"g-1","p_user_id":"u-3","p_role":"member"}""", h.bodyOf("team_set_role"))
         assertEquals(GroupManageText.memberGone, store.notice)
+        h.assertGroupClean()
+    }
+
+    /** 내보내기 전에 떠난 명단 읽기가 늦게 와도 내보낸 사람을 되살리지 않는다(바꾼 뒤 다시 읽기가 앞 읽기를 멈춘다). */
+    @Test
+    fun staleRosterReadDoesNotResurrectKickedMember(): Unit = runTest {
+        var boards = 0
+        val staleGate = CompletableDeferred<Unit>()
+        val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner"))) }) { r ->
+            when (r.rpcName) {
+                "team_status_board" -> {
+                    boards += 1
+                    val withMint = board(member(me, "나", "owner"), member("u-2", "민트", "member"))
+                    when (boards) {
+                        1 -> withMint
+                        2 -> Reply.Gate(staleGate, withMint) // 내보내기 전에 떠난 읽기
+                        else -> board(member(me, "나", "owner"))
+                    }
+                }
+                "team_kick" -> status("ok")
+                else -> null
+            }
+        }
+        val store = GroupMembersStore(groups, "g-1")
+        store.load()
+        advanceUntilIdle()
+        val mint = store.members.first { it.userId == "u-2" }
+        store.load() // 인원이 바뀌어 화면이 다시 읽는 중(붙잡힘)
+        runCurrent()
+        store.perform(GroupMemberAction.Kick, mint)
+        runCurrent()
+        assertEquals(listOf(me), store.members.map { it.userId })
+        staleGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(me), store.members.map { it.userId }, "늦게 온 옛 명단이 덮지 않는다")
         h.assertGroupClean()
     }
 

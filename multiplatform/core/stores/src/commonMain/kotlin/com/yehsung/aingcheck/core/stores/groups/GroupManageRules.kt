@@ -22,6 +22,8 @@ enum class GroupMemberAction { MakeDeputy, RemoveDeputy, TransferOwner, Kick }
  * | 나가기 · 나에게만 적용(내 설정) | ○ | ○ | ○ |
  *
  * 운영자 관리 그룹(소마 — `admin_managed`)은 역할과 상관없이 **읽기만 + 내 설정 + 나가기**(MV-02 ⑤ · B안 '톱니 관리 부분 · 초대 없음').
+ * **정지된 사람**(`ServerGate.isSuspended` — 계약 §2 SF-07 '개인 기능 + 제보 탭만')도 역할과 상관없이 내 설정 + 나가기만(그룹장 나가기의 넘기기 흐름은
+ * 나가기 몫이라 남는다). 서버도 관리 RPC 를 `suspended` 로 거절한다.
  * 모르는 역할은 그룹원으로 접는다(단추를 숨기는 쪽).
  */
 data class GroupPermissions(
@@ -29,9 +31,11 @@ data class GroupPermissions(
     val adminManaged: Boolean,
     /** 서버가 이 사람에게 초대(`team_mine.invite`)를 줬다 — 그룹장·부그룹장, `invite_by_members` 면 그룹원도(legacy 는 모두). */
     val hasInvite: Boolean,
+    /** 정지 중(`me.suspended != null`) — 관리 · 초대 단추를 모두 숨긴다. */
+    val suspended: Boolean = false,
 ) {
-    private val isOwner: Boolean get() = role == GroupRole.owner && !adminManaged
-    private val isStaff: Boolean get() = role != GroupRole.member && !adminManaged
+    private val isOwner: Boolean get() = role == GroupRole.owner && !adminManaged && !suspended
+    private val isStaff: Boolean get() = role != GroupRole.member && !adminManaged && !suspended
 
     /** 이름 · 공개 · 승인제 · 그룹원 초대 허용(그룹장). */
     val canEditProfile: Boolean get() = isOwner
@@ -45,8 +49,8 @@ data class GroupPermissions(
     /** 누군가를 내보낼 수 있다(부그룹장은 그룹원만 — [canKick]). */
     val canKickSomeone: Boolean get() = isStaff
 
-    /** 초대 코드 · 링크 공유(운영자 관리 그룹은 초대 없음). */
-    val canShareInvite: Boolean get() = hasInvite && !adminManaged
+    /** 초대 코드 · 링크 공유(운영자 관리 그룹은 초대 없음 · 정지면 초대 입구를 끈다 — WP-04 groupEntriesOpen). */
+    val canShareInvite: Boolean get() = hasInvite && !adminManaged && !suspended
 
     /** 누구나 — 운영자 관리 그룹도. */
     val canLeave: Boolean get() = true
@@ -75,10 +79,11 @@ data class GroupPermissions(
     }
 
     companion object {
-        fun of(summary: GroupSummary?): GroupPermissions = GroupPermissions(
+        fun of(summary: GroupSummary?, suspended: Boolean = false): GroupPermissions = GroupPermissions(
             role = GroupRole.resolve(summary?.role),
             adminManaged = summary?.adminManaged == true,
             hasInvite = summary?.invite != null,
+            suspended = suspended,
         )
     }
 }

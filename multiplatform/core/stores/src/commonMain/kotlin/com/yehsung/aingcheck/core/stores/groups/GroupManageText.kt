@@ -112,6 +112,9 @@ object GroupManageText {
     const val failed = "잠시 뒤에 다시 시도해 주세요"
     const val checkConnection = "연결을 확인하고 다시 시도해 주세요"
 
+    /** 정지된 사람이 관리 일을 하려 했다(서버 `suspended` · 계약 §2 SF-07 '개인 기능 + 제보 탭만'). */
+    const val suspended = "이용이 정지돼 지금은 그룹을 관리할 수 없어요"
+
     // ---------------------------------------------------------------- 초대
 
     const val inviteTitle = "그룹 초대"
@@ -124,6 +127,7 @@ object GroupManageText {
     const val inviteStaffOnly = "그룹장·부그룹장만 초대할 수 있어요"
     const val inviteSuspended = "이용이 정지돼 지금은 초대할 수 없어요"
     const val inviteApprovalNote = "승인 받고 들이기가 켜져 있어 그룹장·부그룹장이 받아 줘야 들어와요"
+    fun inviteMembersLine(count: Long?, cap: Long?): String = "인원 ${membersLine(count, cap)}"
     const val rotateTitle = "새 코드 만들기"
     const val rotateDetail = "새 코드를 만들면 지금 코드와 링크는 더 쓸 수 없어요"
     const val expiryTitle = "만료"
@@ -172,6 +176,8 @@ object GroupManageText {
     const val requestsEmptyDetail = "승인 받고 들이기가 켜진 그룹에 들어오려는 사람이 여기 보여요"
     const val requestFull = "인원이 꽉 차서 받을 수 없어요"
     const val requestLimitTeams = "그 사람은 이미 그룹이 5개예요"
+    /** `invalid` — 요청한 사람이 정지 중이라 지금은 들일 수 없다(서버는 요청을 대기로 남긴다 · SF-07). */
+    const val requestUnavailable = "지금은 이 사람을 받을 수 없어요"
     const val requestGone = "이미 처리된 요청이에요"
     const val requestsForbidden = "가입 요청은 그룹장·부그룹장만 볼 수 있어요"
     const val requestsFailed = "요청을 불러오지 못했어요"

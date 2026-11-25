@@ -1,5 +1,6 @@
 // 계약: server-contract.md §3-2 team_requests(p_team_id) → {status, items[{request_id, user: person__card, created_at}]} ·
-// team_request_decide(p_request_id, p_approve) → ok · forbidden · not_found · full · limit_teams · §13-6 I(그룹 밖 = 별명·캐릭터만) ·
+// team_request_decide(p_request_id, p_approve) → ok · forbidden · not_found · full · limit_teams(+ 초안 G04: invalid = 요청한 사람 정지 · suspended = 내가 정지) ·
+// §13-6 I(그룹 밖 = 별명·캐릭터만) ·
 // checkcore-group-layer.md §3-3 · §4-2 (g1)
 package com.yehsung.aingcheck.core.stores.groups
 
@@ -80,6 +81,10 @@ class GroupRequestsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
 
     private fun decide(requestID: String, approve: Boolean): Job? {
         if (requestID in deciding || !isAvailable) return null
+        if (isSuspended) {
+            say(GroupManageText.suspended, error = true)
+            return null
+        }
         val row = items.firstOrNull { it.requestId == requestID } ?: return null
         val name = personName(row)
         deciding = deciding + requestID
@@ -93,21 +98,35 @@ class GroupRequestsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
                     items = items.filterNot { it.requestId == requestID }
                     say(if (approve) GroupManageText.accepted(name) else GroupManageText.rejected(name), error = false)
                     refreshGroups()
+                    reloadAfterChange()
                 }
                 RPCStatus.full -> rowNotices = rowNotices + (requestID to GroupManageText.requestFull)
                 RPCStatus.limitTeams -> rowNotices = rowNotices + (requestID to GroupManageText.requestLimitTeams)
+                RPCStatus.invalid -> rowNotices = rowNotices + (requestID to GroupManageText.requestUnavailable)
                 RPCStatus.notFound -> {
                     items = items.filterNot { it.requestId == requestID }
                     say(GroupManageText.requestGone, error = false)
                     refreshGroups()
+                    reloadAfterChange()
                 }
                 RPCStatus.forbidden -> {
                     say(GroupManageText.forbidden, error = true)
                     refreshGroups()
                 }
+                RPCStatus.suspended -> say(GroupManageText.suspended, error = true)
                 else -> if (result !is GroupCall.Stale) rowNotices = rowNotices + (requestID to failureText(result))
             }
         }
+    }
+
+    /**
+     * 처리 뒤 목록을 새로 읽는다 — 처리 **전에** 떠난 읽기가 늦게 와 방금 뺀 줄을 되살리지 않게 그 읽기는 멈춘다(화면이 닫혔으면 읽기 스코프가 멈춰 있어
+     * 아무것도 안 한다).
+     */
+    private fun reloadAfterChange() {
+        loadJob?.cancel()
+        loadJob = null
+        load()
     }
 
     private fun say(text: String, error: Boolean) {

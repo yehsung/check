@@ -43,8 +43,12 @@ class GroupMembersStore(groups: GroupsStore, teamID: String) : GroupScopedStore(
 
     fun isMe(member: GroupBoardMember): Boolean = member.userId == myUserID
 
-    /** 그 줄에 보일 메뉴(나 · 그룹장 줄은 대개 비어 있다). */
+    /** 그 줄에 보일 메뉴(나 · 그룹장 줄은 대개 비어 있다 · 정지면 비어 있다). */
     fun actionsFor(member: GroupBoardMember): List<GroupMemberAction> = permissions.memberActions(member.role, isMe(member))
+
+    /** 화면용 — [permissions] 는 화면이 모은 서버 문으로 만든 역할표([GroupScopedStore.permissions]). */
+    fun actionsFor(member: GroupBoardMember, permissions: GroupPermissions): List<GroupMemberAction> =
+        permissions.memberActions(member.role, isMe(member))
 
     private var loadJob: Job? = null
 
@@ -112,12 +116,15 @@ class GroupMembersStore(groups: GroupsStore, teamID: String) : GroupScopedStore(
                     reload()
                 }
                 RPCStatus.invalid -> say(GroupManageText.invalidValue, error = true)
+                RPCStatus.suspended -> say(GroupManageText.suspended, error = true)
                 else -> if (result !is GroupCall.Stale) say(failureText(result), error = true)
             }
         }
     }
 
+    /** 바꾼 뒤 명단을 새로 읽는다 — 바꾸기 **전에** 떠난 읽기가 늦게 와 내보낸 사람을 되살리지 않게 그 읽기는 멈춘다. */
     private fun reload() {
+        loadJob?.cancel()
         loadJob = null
         load()
     }

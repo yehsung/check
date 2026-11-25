@@ -40,8 +40,8 @@ fun NowHomeEntry(
         work = work,
         characterID = characterID,
         onTalk = { peer -> AingRoute.safeId(peer)?.let { openRoute(AingRoute.Message(it)) } },
-        onEditGoal = { open(Dest.TeamGoalSheet) },
-        onOpenTeamRoster = { open(Dest.TeamRoster) },
+        onEditGoal = { open(Dest.TeamGoalSheet()) },
+        onOpenTeamRoster = { open(Dest.TeamRoster()) },
         // 업데이트 필요 화면과 같은 목적지(AppLinks — https 라 스토어 앱이 없어도 브라우저가 연다).
         onOpenUpdate = {
             AppLinks.updateDestination(ClientPlatform.ANDROID)?.let { url ->

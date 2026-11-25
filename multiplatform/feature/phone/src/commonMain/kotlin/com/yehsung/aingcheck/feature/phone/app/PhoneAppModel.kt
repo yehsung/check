@@ -23,6 +23,7 @@ import com.yehsung.aingcheck.core.stores.games.GamesRouteStep
 import com.yehsung.aingcheck.core.stores.games.GamesStore
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuStore
 import com.yehsung.aingcheck.core.stores.gomoku.SessionGomokuHost
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.me.DrawableCharacterSource
 import com.yehsung.aingcheck.core.stores.me.MeRoute
 import com.yehsung.aingcheck.core.stores.me.MeStore
@@ -152,6 +153,12 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
     val mahjong: com.yehsung.aingcheck.core.stores.mahjong.MahjongStore?
     val characters: AppUserCharacterStore
     val push: PhonePushCoordinator
+
+    /**
+     * 〔판 10 · WP-03〕 내 그룹 소속(team_mine · 고른 그룹 — 지금 탭 · 순위 탭이 함께 쓴다). 값의 주인은 세션 프로필이고 이 스토어가 화면 값으로 비춘다.
+     * 세션의 소속 고리를 쥐므로 앱에 하나다.
+     */
+    val groups: GroupsStore
     val now: NowStore
     val messages: MessagesStore
 
@@ -347,6 +354,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         context.characters = characters
 
         push = PhonePushCoordinator(context, isDemo = env.isDemo)
+        groups = GroupsStore(context, scope)
         now = NowStore(context, scope, env.todoStorage, runsPeriodicRefresh = env.runsTimers)
         // 집중 모드 보내기 게이트(판 7 · 대표 요청 5·6)는 폰만 켠다 — 같은 스토어를 쓰는 Windows 는 v1 동결로 꺼 둔다(MessagesStore.focusSendGate).
         // "기본값이 꺼짐이니 빼도 되겠지"로 지우지 마라 — 이 줄이 없으면 폰에서 상대 '집중' 표시 · 보내기 잠금 · 내 집중 안내가 모두 사라진다.
@@ -457,7 +465,16 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 〔판 10〕 서버가 이 판을 막았다(로그아웃 아님 — 금고 · 푸시 토큰 · 스토어 값은 그대로). 실시간을 내려놓고 폴링을 멈춘다. 풀리면 onSignedIn 이 다시 깨운다.
         session.onUpdateBlocked = { sessionDidBlockForUpdate() }
         // 〔판 10〕 운영자 방송 'app_config'(켜는 날 · 되돌리는 날) → client_release + app_bootstrap 다시 묻기(본문은 믿지 않는다 — 계약 §5-1).
-        realtime.appConfig = { session.recheckServerGate(ServerGateRecheckReason.appConfig) }
+        // 〔WP-03〕 재확인이 끝나면 소속도 다시 읽는다 — 모드가 바뀌면 길(team_mine 만 / legacy 옛 길)이 바뀐다(WBS §1-1).
+        realtime.appConfig = {
+            val recheck = session.recheckServerGate(ServerGateRecheckReason.appConfig)
+            scope.launch {
+                recheck?.join()
+                groups.serverGateDidChange()
+            }
+        }
+        // 〔WP-03〕 실시간 'team'(들어옴 · 나감 · 내보냄 · 역할 · 요청 · 승인 · 해산 · 설정) → team_mine 다시 읽기(본문은 버린다 — 계약 §5-1).
+        realtime.team = { groups.handleTeamSignal() }
         session.onAccessTokenChanged = { token -> realtime.accessTokenDidChange(token) }
         // 로컬 사용자 데이터를 지운 직후(로그아웃 · 만료 · 삭제) 위젯 스냅숏을 지우고 바로 새로 그린다(위젯이 앞 계정을 그리지 않게).
         session.onLocalUserDataCleared = { widgets.clear() }
@@ -502,6 +519,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         realtime.appDidBecomeActive()
         if (!session.isSignedIn) return
         activateStores()
+        // 〔WP-03〕 앞으로 올 때만 소속을 다시 읽는다 — 로그인 직후 활성화([activateStores] 를 sessionDidSignIn 도 부른다)는 세션이 이미 읽고 있다(두 번 보내지 않게).
+        groups.appDidBecomeActive()
     }
 
     fun sceneDidEnterBackground() {
@@ -608,6 +627,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         ruby.rubyBalance = null
         router.reset()
         widgets.forgetCurrent()
+        // 〔WP-03〕 소속도 같은 사슬이다 — 빠뜨리면 다음 사람의 지금 탭 칩 · 나 탭 '내 그룹' 줄에 앞 계정의 그룹이 남는다.
+        groups.reset()
         now.reset()
         // 배너 스토어가 먼저 — 메시지 스토어의 필터가 앞 계정의 확성기 id 로 다음 계정의 줄을 거르지 않게.
         megaphoneBanner.reset()

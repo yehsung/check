@@ -222,6 +222,8 @@ class MeHarness(
         // 〔판 10〕 서버 문(로그인 직후 — SessionStore.recheckServerGate). 세션 층 요청이라 [meRequests] 에서 빠진다.
         r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> MeReply.Json(ServerModeFixtures.appBootstrap(serverMode))
         r.method == "GET" && r.path == "/rest/v1/memberships" -> MeReply.Json(membership)
+        // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
+        r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> MeReply.Json(body, status) }
         r.rpcName == "unregister_device" -> MeReply.Json("""{"status":"ok","removed":true}""")
         r.path == "/auth/v1/logout" -> MeReply.Json("{}", 204)
         else -> null

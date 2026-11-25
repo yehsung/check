@@ -48,6 +48,18 @@ class ShellTabBarRulesTest {
         }
     }
 
+    /** 〔판 10 · WP-03〕 그룹 대화방은 1:1 대화처럼 늘 탭 막대를 숨긴다(아래 입력칸). 그룹 목록 · 상세 · 관리 화면은 탭 막대가 보인다. */
+    @Test
+    fun teamChatHidesTheTabBarLikeConversationButGroupScreensKeepIt() {
+        assertTrue(ShellTabBarRules.hidesTabBar(Dest.TeamChat::class, idle))
+        assertTrue(ShellTabBarRules.hidesTabBar(Dest.TeamChat::class, inPlay))
+        val groupScreens = listOf(
+            Dest.Groups::class, Dest.GroupCreate::class, Dest.GroupFind::class, Dest.GroupJoin::class,
+            Dest.GroupDetail::class, Dest.GroupSettings::class, Dest.GroupRequests::class, Dest.GroupMembers::class,
+        )
+        for (route in groupScreens) assertFalse("$route: 그룹 화면에서 탭 막대가 숨었다", ShellTabBarRules.hidesTabBar(route, inPlay))
+    }
+
     @Test
     fun listScreensKeepTheTabBarEvenDuringPlay() {
         val lists = listOf(

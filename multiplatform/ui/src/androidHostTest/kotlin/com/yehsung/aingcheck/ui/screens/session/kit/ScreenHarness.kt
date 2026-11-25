@@ -153,6 +153,8 @@ class ScreenHarness(
                 if (frozen) awaitCancellation()
                 val (status, text) = override?.invoke(request.method.value, path, request.url.encodedQuery)
                     ?: (if (path == "/rest/v1/rpc/" + ServerModeFixtures.APP_BOOTSTRAP) 200 to ServerModeFixtures.appBootstrap(serverMode) else null)
+                    // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
+                    ?: (if (path == "/rest/v1/rpc/" + ServerModeFixtures.TEAM_MINE) (if (serverMode == TestServerMode.group) 200 to ServerModeFixtures.teamMineGroup else 404 to ServerModeFixtures.teamMineMissingBody) else null)
                     ?: fixtures.response(request.method.value, path, request.url.encodedQuery, body, scenario)
                 respond(text, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json"))
             }

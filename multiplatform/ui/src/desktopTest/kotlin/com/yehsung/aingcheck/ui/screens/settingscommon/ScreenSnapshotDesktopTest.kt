@@ -151,6 +151,22 @@ class ScreenSnapshotDesktopTest {
     @Test fun rankingsAllTimeDark() = rankingsAllTime(true)
     @Test fun meHomeLight() = meHome(false)
     @Test fun meHomeDark() = meHome(true)
+
+    /**
+     * 〔판 10 · WP-03〕 그룹 화면 문이 열린 나 탭(B안): 팀 이름 줄 자리가 '내 그룹 3개 · 그룹1 ›'. 기준선 = 그룹 하나(머리 수만 다르다).
+     * 문이 닫힌 legacy 는 위 meHome* 이 지금 골든 그대로 잰다(팀 이름 줄).
+     */
+    @Test
+    fun meHomeGroupsLight() {
+        fun group(n: Int) = com.yehsung.aingcheck.core.wire.models.GroupSummary(teamId = "g-$n", name = "그룹$n")
+        val three = com.yehsung.aingcheck.ui.screens.me.MeHomeRules.myGroupsRow(true, listOf(group(1), group(2), group(3)), "g-1")
+        val one = com.yehsung.aingcheck.ui.screens.me.MeHomeRules.myGroupsRow(true, listOf(group(1)), "g-1")
+        check(
+            "screens/me", "me-home-groups-light", ME_H,
+            scene(false, ME_H) { MeHomeScene(me, MeStageMood.working, it, myGroups = three) },
+            scene(false, ME_H) { MeHomeScene(me, MeStageMood.working, it, myGroups = one) },
+        )
+    }
     @Test fun settingsLight() = settings(false)
     @Test fun settingsDark() = settings(true)
 

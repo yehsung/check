@@ -23,6 +23,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.window.DialogProperties
 import com.yehsung.aingcheck.android.screens.account.AccountDeletionRouteScreen
+import com.yehsung.aingcheck.android.screens.groupchat.teamChatEntries
+import com.yehsung.aingcheck.android.screens.groups.groupListEntries
+import com.yehsung.aingcheck.android.screens.groups.groupManageEntries
 import com.yehsung.aingcheck.android.screens.games.chess.ChessDestination
 import com.yehsung.aingcheck.android.screens.games.gomoku.GomokuDestination
 import com.yehsung.aingcheck.android.screens.games.hub.GamesHubRoute
@@ -72,6 +75,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.toRoute
 import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.AingTab
+import com.yehsung.aingcheck.android.routing.RouteTargets
 import com.yehsung.aingcheck.android.screens.messages.BlockConfirmEntry
 import com.yehsung.aingcheck.android.screens.messages.ConversationEntry
 import com.yehsung.aingcheck.android.screens.messages.MegaphoneSheetEntry
@@ -143,8 +147,11 @@ fun TabsNavHost(
         val w3a = screens ?: app?.w3a
         // [전체 보기]: 빠르게 두 번 눌러도 명단은 한 장만 쌓인다 — 두 장이면 뒤로를 두 번 눌러야 한다(Swift `NowStore.openTeamRoster`).
         val openFromNow: (Any) -> Unit = { d -> if (d is Dest.TeamRoster) navController.navigate(d) { launchSingleTop = true } else open(d) }
-        if (w3a == null) nowGraph(open) else nowGraph(w3a, openFromNow, back, openRoute)
-        if (w3a == null) messagesGraph(open) else messagesGraph(w3a, open, back, toMessagesList)
+        // 〔판 10 · WP-03〕 그룹 목적지는 지금 탭(목록 · 상세 · 관리)과 메시지 탭(대화방) 그래프 안에 둔다 — B안 입구 자리.
+        val groupNav = GroupNavDeps(app, if (w3a == null) open else openFromNow, back)
+        if (w3a == null) nowGraph(open, groupNav) else nowGraph(w3a, openFromNow, back, openRoute, groupNav)
+        val chatNav = GroupNavDeps(app, open, back)
+        if (w3a == null) messagesGraph(open, chatNav) else messagesGraph(w3a, open, back, toMessagesList, chatNav)
         if (app == null) {
             rankingsGraph()
             gamesGraph(open)
@@ -165,16 +172,16 @@ fun TabsNavHost(
     }
 }
 
-private val NoShellBars = PaddingValues(0.dp)
+internal val NoShellBars = PaddingValues(0.dp)
 
 /** 셸(Scaffold)이 내려 준 시스템 막대 · 탭 막대 몫 여백. [shellScreen] 만 읽는다. */
-private val LocalShellBars = compositionLocalOf { NoShellBars }
+internal val LocalShellBars = compositionLocalOf { NoShellBars }
 
 /**
  * 탭 목적지 한 칸 — 셸 여백을 **NavHost 가 아니라 화면마다** 입힌다. NavHost 한 벌에 입히면 여백이 꼭대기 목적지 기준으로 즉시 바뀌어,
  * 뽑기 진입 · 종료 페이드(기본 700ms) 동안 나가는 화면이 상태 바 높이만큼 튄다(ShellBarsTransitionTest). 막대 뒤까지 그리는 목적지([ShellSystemBarRules])만 여백을 안 받는다.
  */
-private inline fun <reified T : Any> NavGraphBuilder.shellScreen(
+internal inline fun <reified T : Any> NavGraphBuilder.shellScreen(
     noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable<T> { entry ->
     val bars = if (ShellSystemBarRules.drawsBehindSystemBars(entry.destination)) NoShellBars else LocalShellBars.current
@@ -199,23 +206,33 @@ fun SessionNavHost(navController: NavHostController, modifier: Modifier = Modifi
     }
 }
 
-private fun NavGraphBuilder.nowGraph(open: (Any) -> Unit) =
+private fun NavGraphBuilder.nowGraph(open: (Any) -> Unit, groups: GroupNavDeps) =
     navigation<Dest.NowGraph>(startDestination = Dest.NowHome) {
         shellScreen<Dest.NowHome> { NowHomePlaceholder(open) }
         dialog<Dest.TeamGoalSheet> { TeamGoalSheetPlaceholder() }
         dialog<Dest.TeamJoinSheet> { TeamJoinSheetPlaceholder() }
         shellScreen<Dest.TeamRoster> { TeamRosterPlaceholder() }
+        groupListEntries(groups) // 〔WP-03〕 WP-07 몫
+        groupManageEntries(groups) // 〔WP-03〕 WP-08 몫
     }
 
-private fun NavGraphBuilder.nowGraph(screens: W3aScreenDeps, open: (Any) -> Unit, back: () -> Unit, openRoute: (AingRoute) -> Unit) =
+private fun NavGraphBuilder.nowGraph(
+    screens: W3aScreenDeps,
+    open: (Any) -> Unit,
+    back: () -> Unit,
+    openRoute: (AingRoute) -> Unit,
+    groups: GroupNavDeps,
+) =
     navigation<Dest.NowGraph>(startDestination = Dest.NowHome) {
         shellScreen<Dest.NowHome> { NowHomeEntry(screens.now, screens.nowWork, screens.characterID(), open, openRoute) }
         dialog<Dest.TeamGoalSheet> { TeamGoalSheetEntry(screens.now, back) }
         dialog<Dest.TeamJoinSheet> { TeamJoinSheetEntry(screens.now, back) }
         shellScreen<Dest.TeamRoster> { TeamRosterEntry(screens.now, back) }
+        groupListEntries(groups) // 〔WP-03〕 WP-07 몫
+        groupManageEntries(groups) // 〔WP-03〕 WP-08 몫
     }
 
-private fun NavGraphBuilder.messagesGraph(screens: W3aScreenDeps, open: (Any) -> Unit, back: () -> Unit, toList: () -> Unit) =
+private fun NavGraphBuilder.messagesGraph(screens: W3aScreenDeps, open: (Any) -> Unit, back: () -> Unit, toList: () -> Unit, groups: GroupNavDeps) =
     navigation<Dest.MessagesGraph>(startDestination = Dest.MessagesList) {
         shellScreen<Dest.MessagesList> { MessagesListEntry(screens.messages, open) }
         shellScreen<Dest.Conversation> { ConversationEntry(screens.messages, it.toRoute<Dest.Conversation>().peerId, back, toList) }
@@ -223,9 +240,10 @@ private fun NavGraphBuilder.messagesGraph(screens: W3aScreenDeps, open: (Any) ->
         dialog<Dest.MegaphoneSheet> { MegaphoneSheetEntry(screens.messages, screens.rubyBalance(), back) }
         dialog<Dest.ReportSheet> { ReportSheetEntry(screens.messages, it.toRoute<Dest.ReportSheet>().subjectId, back, toList) }
         dialog<Dest.BlockConfirm> { BlockConfirmEntry(screens.messages, it.toRoute<Dest.BlockConfirm>().peerId, back, toList) }
+        teamChatEntries(groups) // 〔WP-03〕 WP-12 몫
     }
 
-private fun NavGraphBuilder.messagesGraph(open: (Any) -> Unit) =
+private fun NavGraphBuilder.messagesGraph(open: (Any) -> Unit, groups: GroupNavDeps) =
     navigation<Dest.MessagesGraph>(startDestination = Dest.MessagesList) {
         shellScreen<Dest.MessagesList> { MessagesListPlaceholder(open) }
         shellScreen<Dest.Conversation> { ConversationPlaceholder(it.toRoute<Dest.Conversation>().peerId, open) }
@@ -233,7 +251,15 @@ private fun NavGraphBuilder.messagesGraph(open: (Any) -> Unit) =
         dialog<Dest.MegaphoneSheet> { MegaphoneSheetPlaceholder() }
         dialog<Dest.ReportSheet> { ReportSheetPlaceholder(it.toRoute<Dest.ReportSheet>().subjectId) }
         dialog<Dest.BlockConfirm> { BlockConfirmPlaceholder(it.toRoute<Dest.BlockConfirm>().peerId) }
+        teamChatEntries(groups) // 〔WP-03〕 WP-12 몫
     }
+
+// ---------- 〔판 10 · WP-03〕 그룹 목적지 뼈대 — 등록 자리만 여기, 몸통은 WP 별 파일(GroupListEntries · GroupManageEntries · TeamChatEntries) ----------
+
+/** 그룹 화면 진입 함수가 받는 것. [app] 이 null 이면 셸 시험(자리표시만 — 스토어 없음). */
+class GroupNavDeps(val app: AppScreens?, val open: (Any) -> Unit, val back: () -> Unit)
+
+// ---------- 〔WP-03〕 그룹 목적지 뼈대 끝 ----------
 
 private fun NavGraphBuilder.rankingsGraph() =
     navigation<Dest.RankingsGraph>(startDestination = Dest.RankingsHome()) {
@@ -385,14 +411,17 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
     navigation<Dest.MeGraph>(startDestination = Dest.MeHome) {
         val p = app.phone
         val back: () -> Unit = { nav.popBackStack() }
+        val navigator = ShellNavigator(nav)
         shellScreen<Dest.MeHome> {
             MeHomeRouteScreen(
                 store = p.me,
                 presence = MeHomeRules.presence(p.now.myCard(p.environment.clock.now())),
-                open = { d -> MeDestinations.dest(d)?.let(open) },
+                // 〔WP-03〕 다른 탭에 사는 목적지('내 그룹' → 지금 탭)는 그 탭으로 옮겨 쌓는다(MeDestinations.open).
+                open = { d -> MeDestinations.open(d, open, navigator) { tab -> p.tabDidChange(RouteTargets.tab(tab)) } },
                 // W5-c 무대 칸(나 탭 132 · 근무 상태 발밑 빛) — 크기는 MeStageSpec 이 modifier 에 이미 걸었다.
                 stage = { spec, m -> AingStage(spec.characterId, spec.mood, m, artSize = spec.artSize) },
                 cakeGiftRow = { MeCakeGiftReopenRow(p.me) },
+                groups = app.groups, // 〔WP-03〕 '내 그룹' 줄
             )
         }
         shellScreen<Dest.Shop> { ShopRoute(p.me, onBack = back, onOpenMachine = { open(Dest.GachaMachine) }) }
@@ -446,6 +475,15 @@ class ShellNavigator(val nav: NavHostController) {
             after()
         }
         if (isCurrentTab(tab)) go() else door(go)
+    }
+
+    /**
+     * 〔판 10 · WP-03〕 다른 탭 그래프의 목적지를 그 탭 스택에 쌓는다(나 탭 '내 그룹' 줄 → 지금 탭 내 그룹 목록). 탭은 저장된 스택으로 돌아가고
+     * ([selectTab]) 그 위에 [child] 를 한 장만 얹는다(이미 맨 위면 그대로).
+     */
+    fun openInTab(tab: AingTab, child: Any) {
+        selectTab(tab)
+        nav.navigate(child) { launchSingleTop = true }
     }
 
     /** 지금 목적지가 이 탭 그래프 안인가. */

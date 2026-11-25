@@ -6,6 +6,7 @@
 package com.yehsung.aingcheck.ui.screens.me
 
 import com.yehsung.aingcheck.core.rules.insights.WorkRhythmHeatmap
+import com.yehsung.aingcheck.core.stores.groups.GroupsText
 import com.yehsung.aingcheck.core.stores.me.MeCharacterCards
 import com.yehsung.aingcheck.core.stores.me.MeDestination
 import com.yehsung.aingcheck.core.stores.me.MeGrassAxis
@@ -13,10 +14,14 @@ import com.yehsung.aingcheck.core.stores.me.MeLoadState
 import com.yehsung.aingcheck.core.stores.me.MeStageMood
 import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.now.NowMyCard
+import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import kotlin.math.max
 import kotlin.math.min
+
+/** 〔판 10 · WP-03〕 나 탭 '내 그룹' 줄(B안 — 팀 이름 줄 자리). [title] '내 그룹 3개'(굵게) · [summary] 고른 그룹 이름(길면 말줄임). */
+data class MeMyGroupsRow(val title: String, val summary: String)
 
 /** 기록 덩어리의 세 상태(Swift `ContributionGridPhase`). */
 enum class MeRecordsPhase { Ready, Loading, Failed }
@@ -47,6 +52,16 @@ enum class MeAnchor(val raw: String) {
 }
 
 object MeHomeRules {
+    /**
+     * 〔판 10 · WP-03〕 '내 그룹' 줄. 그룹 화면 문([isOpen] — `mode == group && features.groups_ui`)이 닫혀 있으면 null — legacy 는 지금처럼 팀 이름 줄이다.
+     * 머리는 그룹 수, 꼬리는 고른 그룹 이름(없으면 첫 그룹) — 그룹이 없으면 '아직 든 그룹이 없어요'.
+     */
+    fun myGroupsRow(isOpen: Boolean, groups: List<GroupSummary>, selectedID: String?): MeMyGroupsRow? {
+        if (!isOpen) return null
+        val selected = groups.firstOrNull { it.teamId == selectedID } ?: groups.firstOrNull()
+        return MeMyGroupsRow(GroupsText.myGroupsTitle(groups.size), GroupsText.myGroupsSummary(selected?.name, groups.size))
+    }
+
     /**
      * 내 근무 상태 → 무대 기분. 지금 탭 내 카드(가장 새 값)가 있으면 그것, 없으면 위젯 스냅숏의 지난 값([snapshotMood]),
      * 둘 다 없으면 null(모름 — 지어내지 않는다). Swift `MeStageCard.presence` 순서 그대로.

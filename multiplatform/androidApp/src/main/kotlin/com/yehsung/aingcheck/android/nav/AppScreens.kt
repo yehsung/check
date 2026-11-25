@@ -59,6 +59,9 @@ class AppScreens(
     /** 아잉 큐브 그림 저장소(앱에 하나 — 받기는 실행에 한 번). */
     val rummyArt: GamesRummyArt = GamesRummyArt(rummyArtSource)
 
+    /** 〔판 10 · WP-03〕 내 그룹 소속(고른 그룹 — 지금 탭 칩 · 순위 탭 칩 · 나 탭 '내 그룹' 줄이 함께 읽는다). 앱 모델의 한 벌이다. */
+    val groups: com.yehsung.aingcheck.core.stores.groups.GroupsStore get() = phone.groups
+
     /** W3-a 화면(세션 · 지금 · 메시지). 착용 캐릭터 · 루비는 나 탭 스토어(같은 루비 칸)에서 읽는다. */
     val w3a: W3aScreenDeps = W3aScreenDeps(
         session = phone.session,
@@ -180,7 +183,8 @@ object NavRequests {
             }
             is PhoneNavRequest.PushMe -> {
                 navigator.selectTab(com.yehsung.aingcheck.android.routing.AingTab.ME)
-                MeDestinations.dest(request.destination)?.let { nav.navigate(it) }
+                // 〔WP-03〕 다른 탭에 사는 목적지('내 그룹' → 지금 탭)는 그 탭으로 옮겨 쌓는다(나 탭 줄과 같은 한 길).
+                MeDestinations.open(request.destination, { nav.navigate(it) }, navigator)
             }
             is PhoneNavRequest.PopToRoot -> navigator.popToRoot(RouteTargets.tab(request.tab))
         }

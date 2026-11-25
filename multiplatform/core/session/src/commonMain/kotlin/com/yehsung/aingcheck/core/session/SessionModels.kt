@@ -2,6 +2,9 @@
 package com.yehsung.aingcheck.core.session
 
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
+import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
+import com.yehsung.aingcheck.core.wire.models.GroupSummary
+import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 
 /** 세션 단계(Swift `MobileSessionPhase`). 셸은 이 값 하나로 로그인·업데이트 필요·탭을 가른다. */
 sealed interface SessionPhase {
@@ -26,15 +29,92 @@ sealed interface SessionPhase {
     data object AnotherInstanceRunning : SessionPhase
 }
 
-/** 로그인한 사람의 최소 정보(Swift `MobileProfile`). 탭이 더 필요한 것은 각자 읽는다. */
+/**
+ * 로그인한 사람의 최소 정보(Swift `MobileProfile`). 탭이 더 필요한 것은 각자 읽는다.
+ *
+ * 〔판 10 · WP-03〕 팀 칸 넷을 **내 그룹 목록 + 고른 그룹**으로 바꿨다(계약 §3-2 `team_mine` · checkcore-group-layer.md §4-2 `loadMyGroups`).
+ * legacy 서버의 옛 길(memberships 끼워 읽기)도 같은 모양 한 줄로 접혀 들어온다. 고른 그룹은 지금 탭 · 순위 탭이 함께 쓴다(B안 — 칩 고르기 공유).
+ * 옛 칸([teamID] · [teamName] · [teamGoalHours] · [teamRole])은 옮기는 동안 **고른 그룹에서 끌어낸 읽기 전용 값**이다(WP-06 · WP-10 이 걷어낸다).
+ */
 data class SessionProfile(
     val userID: String,
     val email: String?,
-    val teamID: String? = null,
-    val teamName: String? = null,
-    val teamGoalHours: Long? = null,
-    val teamRole: String? = null,
+    /** 내 그룹(처음 든 그룹 먼저 — 서버 순서). 개인이면 빈 목록. */
+    val groups: List<GroupSummary> = emptyList(),
+    /** 고른 그룹(null = 개인 — 그룹이 없을 때만). 계정별로 기기에 남는다(A-10). */
+    val selectedGroupID: String? = null,
+    /** 내가 낸 대기 중 가입 요청(`team_mine.requests_out` — §13-7). legacy · 옛 길이면 빈 목록. */
+    val requestsOut: List<GroupOutgoingRequest> = emptyList(),
+    /** 이 세션에서 소속을 한 번이라도 읽었다(빈 목록이 '개인'인지 '아직 모름'인지 가른다). */
+    val groupsLoaded: Boolean = false,
+    /**
+     * 마지막으로 적은 목록의 모드(`team_mine.mode` — 늘 app_bootstrap.mode 와 같다, §13-6 B. 옛 길 · 모름 = legacy).
+     * 켜는 날 · 되돌리는 날의 모드 바뀜(옛 팀이 보관되고 새 그룹이 선다 — §6-3 S1)을 '그룹에서 나가게 됐어요'로 읽지 않으려고 쥔다.
+     */
+    val groupsMode: String? = null,
+) {
+    /**
+     * 옮기는 동안의 옛 꼴(팀 하나) — 윈도우 동결 코드와 그 시험이 이 이름으로 만든다(DV-13 "컴파일만 지킨다"). 새 코드는 쓰지 않는다.
+     * [teamID] 가 null 이면 '소속 없음을 확인함'(빈 목록 · 읽음)이다.
+     */
+    constructor(
+        userID: String,
+        email: String?,
+        teamID: String?,
+        teamName: String? = null,
+        teamGoalHours: Long? = null,
+        teamRole: String? = null,
+    ) : this(
+        userID = userID,
+        email = email,
+        groups = listOfNotNull(teamID?.let { GroupSummary(teamId = it, name = teamName, role = teamRole, weeklyGoalHours = teamGoalHours) }),
+        selectedGroupID = teamID,
+        groupsLoaded = true,
+    )
+
+    /** 고른 그룹 한 줄(개인 · 아직 모름이면 null). */
+    val selectedGroup: GroupSummary? get() = selectedGroupID?.let { id -> groups.firstOrNull { it.teamId == id } }
+
+    // ---- 옛 칸(읽기 전용 — 고른 그룹에서 끌어낸다. WP-06 · WP-10 이 걷어낸다) ----
+    // 빈 칸은 판 9 옛 길(`membership(row)` — RpcCore)과 같은 기본값으로 채운다: 팀이 있는데 이름 · 목표 · 역할이 null 로 오면(legacy team_mine 의
+    // 열 값이 비었을 때) 나 탭 팀 줄이 '팀 없음'으로 · 기록 목표 줄이 빠지는 식으로 판 9 와 달라지지 않게.
+
+    val teamID: String? get() = selectedGroup?.teamId
+    val teamName: String? get() = selectedGroup?.let { it.name ?: LEGACY_TEAM_NAME }
+    val teamGoalHours: Long? get() = selectedGroup?.let { it.weeklyGoalHours ?: TeamWeeklyGoal.defaultGoalHours }
+    val teamRole: String? get() = selectedGroup?.let { it.role ?: LEGACY_TEAM_ROLE }
+
+    private companion object {
+        /** 판 9 옛 길의 이름 기본값(`RpcCore.membership`). */
+        const val LEGACY_TEAM_NAME = "팀"
+
+        /** 판 9 옛 길의 역할 기본값(`RpcCore.membership`). */
+        const val LEGACY_TEAM_ROLE = "member"
+    }
+}
+
+/**
+ * 고른 그룹이 새 목록에서 사라졌다(내보내짐 · 해산 · 나감 — 한 줄 알림 재료). 이름은 앞 목록에서 찾고, 모르면(실행 직후 — 기기 저장본은 id 만) null.
+ * [replacementID] = 대신 고른 그룹(첫 그룹), null 이면 개인으로 돌아왔다.
+ */
+data class VanishedSelection(
+    val teamID: String,
+    val name: String?,
+    val replacementID: String?,
+    val replacementName: String?,
 )
+
+/** 소속 읽기([SessionStore.refreshProfile]) 한 번의 결과. */
+sealed interface ProfileRefreshResult {
+    /** 새 목록을 적었다. [vanished] 는 고른 그룹이 사라져 바꿨을 때만. */
+    data class Applied(val vanished: VanishedSelection?) : ProfileRefreshResult
+
+    /** 이번엔 모른다(일시 실패 · group 모드인데 함수 없음 · 모르는 status) — 앞 값을 그대로 둔다(깜박임 없음). */
+    data object Failed : ProfileRefreshResult
+
+    /** 적지 않았다(로그아웃 · 계정 바뀜 · 더 늦게 떠난 읽기가 먼저 적었다). */
+    data object Skipped : ProfileRefreshResult
+}
 
 /**
  * 〔판 10〕 서버 문 재확인(`client_release` + `app_bootstrap`)을 부르는 이유(계약 §7-2 · checkcore-group-layer.md §2-3 "부르는 때").

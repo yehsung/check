@@ -85,7 +85,9 @@ class StubServer(scope: TestScope, private val route: (RecordedRequest) -> Reply
                     bodyText = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "",
                 )
                 recorded += entry
-                var reply: Reply = route(entry) ?: ServerModeFixtures.bootstrapBody(entry, serverMode)?.let { Reply.Json(it) } ?: run {
+                var reply: Reply = route(entry) ?: ServerModeFixtures.bootstrapBody(entry, serverMode)?.let { Reply.Json(it) }
+                    // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
+                    ?: ServerModeFixtures.teamMineDefault(entry, serverMode)?.let { (status, body) -> Reply.Json(body, status) } ?: run {
                     unroutedList += entry
                     Reply.Json("""{"message":"unrouted ${entry.key}"}""", 418)
                 }

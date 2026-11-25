@@ -137,6 +137,9 @@ sealed interface MeDestination {
 
     /** v1.0.13 「미션」 화면(이번 주 근무 + 일일 · 누적 미션). 딥링크는 두지 않는다. */
     data object Missions : MeDestination
+
+    /** 〔판 10 · WP-03〕 '내 그룹' 줄(B안 — 그룹 화면 문이 열렸을 때만 보인다). 내 그룹 목록으로 간다. */
+    data object Groups : MeDestination
 }
 
 /** 잔디 축(Swift `ContributionAxis` 의 나 탭 몫). */

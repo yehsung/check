@@ -315,7 +315,8 @@ internal fun NowTeamJoinSection(store: TeamJoinStore) {
             Text(NowText.noTeamBody, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
         }
         TeamJoinFields(store.form, onSubmit = { store.submit() })
-        notice?.let { InlineNotice(it, NoticeKind.Error) }
+        // 승인 요청 보냄(group)만 안내색 — 색 판정은 스토어 한 곳(TeamJoinStore.noticeIsError).
+        notice?.let { InlineNotice(it, if (store.noticeIsError) NoticeKind.Error else NoticeKind.Info) }
         AingButton(store.primaryTitle, { store.submit() }, size = AingButtonSize.Lg, fillsWidth = true, isBusy = submitting, enabled = store.canSubmit)
         TeamModeSwitch(createMode, enabled = !submitting) { store.toggleCreateTeamMode() }
     }

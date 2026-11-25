@@ -9,10 +9,12 @@ import com.yehsung.aingcheck.core.session.SessionFixtures.membershipOK
 import com.yehsung.aingcheck.core.session.SessionFixtures.registerOK
 import com.yehsung.aingcheck.core.session.SessionFixtures.releaseOK
 import com.yehsung.aingcheck.core.session.app.TermsVersion
+import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.session.signup.DisplayNameText
 import com.yehsung.aingcheck.core.session.signup.SignUpStore
 import com.yehsung.aingcheck.core.session.signup.SignUpText
 import com.yehsung.aingcheck.core.session.team.TeamJoinForm
+import com.yehsung.aingcheck.core.session.team.TeamJoinStore
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.testkit.mock.PhoneForbiddenCalls
@@ -395,6 +397,42 @@ class SignUpStoreV10Test {
         h.store.serverGate.applyRelease(ClientReleaseResponse(status = "ok", platform = "android", mode = "group", socialLogin = true))
         assertEquals(SignUpStore.Path.social, SignUpStore(h.store).path)
         assertNotNull(h.store.serverGate.state.release)
+    }
+
+    /**
+     * group 의 '지금' 탭 무소속 카드(화면 문은 지금 탭 WP 몫 — 그 전의 안전망): 옛 팀 만들기는 왕복 없이 거절하고 **그 이유를 카드 줄에 세운다**
+     * (만들기 칸에는 코드 줄이 없어 폼 줄만 바꾸면 단추가 아무 일도 안 한 것처럼 보인다). 승인 요청 보냄은 안내색(noticeIsError=false).
+     */
+    @Test
+    fun groupNowCardCreateRefusalIsVisible() = runTest {
+        val h = SessionHarness(this) { r ->
+            when {
+                r.rpcName == "team_preview" -> groupPreview
+                r.rpcName == "team_join" -> Reply.Json("""{"status":"requested","team_id":"team-9"}""")
+                else -> base(r)
+            }
+        }
+        h.server.serverMode = TestServerMode.group
+        h.seed(access = "access-0", refresh = "r0")
+        h.store.launch()
+        advanceUntilIdle()
+        assertTrue(h.store.serverGate.state.isGroupMode)
+        val team = TeamJoinStore(SessionContext(h.store))
+        team.toggleCreateTeamMode()
+        team.form.createTeamName.value = "새 그룹"
+        team.submit()!!.join()
+        assertEquals(SignUpText.createUnavailable, team.notice, "만들기 칸에서 거절 이유가 안 보인다")
+        assertTrue(team.noticeIsError)
+        assertEquals(0, h.server.count("/rest/v1/rpc/create_team") + h.server.count("/rest/v1/rpc/team_create"), "group 에서 옛 만들기 왕복이 나갔다")
+
+        team.toggleCreateTeamMode()
+        assertNull(team.notice)
+        team.form.teamCode.value = "abcd1234"
+        team.form.previewTeamCode().join()
+        team.submit()!!.join()
+        assertEquals(SignUpText.joinRequested, team.notice)
+        assertFalse(team.noticeIsError, "승인 요청 보냄은 오류가 아니다")
+        assertEquals(0, h.server.count("/rest/v1/rpc/join_team") + h.server.count("/rest/v1/rpc/lookup_team_by_code"))
     }
 
     /** 약관 판(A-23): 서버 값이 있으면 그 값, 비었거나 없으면 상수. */

@@ -121,8 +121,9 @@ class TeamJoinStore(private val context: SessionContext) {
                 }
                 // 승인제 그룹(group) — 아직 그룹원이 아니다. 카드는 그대로 두고 한 줄로 알린다(요청 목록 · 거두기는 그룹 화면 몫).
                 is TeamJoinForm.Settled.Requested -> _notice.value = SignUpText.joinRequested
-                // 코드 칸 아래 줄은 폼이 이미 이유로 바꿔 놓았다 — 카드는 그대로 두고 다시 치게 한다.
-                is TeamJoinForm.Settled.Rejected -> Unit
+                // 코드 칸 아래 줄은 폼이 이미 이유로 바꿔 놓았다 — 카드는 그대로 두고 다시 치게 한다. 만들기 칸에는 그 줄이 없으므로
+                // (group 의 옛 팀 만들기 거절 — 왕복 없음) 이유를 카드 줄에 세운다. 안 세우면 단추가 아무 일도 안 한 것처럼 보인다.
+                is TeamJoinForm.Settled.Rejected -> if (form.isCreateTeamMode.value) _notice.value = settled.message
             }
             is TeamJoinForm.Outcome.Failed -> _notice.value = outcome.message
         }

@@ -11,6 +11,7 @@ import com.yehsung.aingcheck.core.net.JWTClaims
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.net.deleteAvatarIfAny
 import com.yehsung.aingcheck.core.net.deleteMyAccount
+import com.yehsung.aingcheck.core.net.fetchAppBootstrap
 import com.yehsung.aingcheck.core.net.fetchClientRelease
 import com.yehsung.aingcheck.core.net.fetchOwnMembership
 import com.yehsung.aingcheck.core.net.isMissingDeviceFunction
@@ -21,7 +22,12 @@ import com.yehsung.aingcheck.core.net.signIn
 import com.yehsung.aingcheck.core.net.signOut
 import com.yehsung.aingcheck.core.net.unregisterDevice
 import com.yehsung.aingcheck.core.session.app.AppInfo
+import com.yehsung.aingcheck.core.session.app.ServerGate
 import com.yehsung.aingcheck.core.session.app.SessionClock
+import com.yehsung.aingcheck.core.session.app.UpdateBlock
+import com.yehsung.aingcheck.core.session.app.UpdateBlockReason
+import com.yehsung.aingcheck.core.session.app.UpdateGate
+import com.yehsung.aingcheck.core.session.app.UpdateGateDecision
 import com.yehsung.aingcheck.core.session.context.SessionHost
 import com.yehsung.aingcheck.core.session.device.DeviceRegistration
 import com.yehsung.aingcheck.core.session.refresh.SessionRefreshCoordinator
@@ -31,6 +37,8 @@ import com.yehsung.aingcheck.core.session.signout.SignOutCleanupOutcome
 import com.yehsung.aingcheck.core.wire.SupabaseSession
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.core.wire.models.AppBootstrap
+import com.yehsung.aingcheck.core.wire.models.AppBootstrapRequest
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import kotlinx.coroutines.CoroutineScope
@@ -139,6 +147,24 @@ class SessionStore(
     val isDeletingAccount: Boolean get() = _isDeletingAccount.value
     val isDeletingAccountFlow: StateFlow<Boolean> = _isDeletingAccount.asStateFlow()
 
+    /**
+     * 〔판 10〕 서버 문(모드 · 기능 문 · 막기 재료 — `client_release` + 이 계정의 `app_bootstrap` 마지막 성공값). 스토어·화면은 이것으로
+     * 그룹 화면을 숨기거나 연다(WBS §1-2). 받은 적이 없거나 모르는 값이면 legacy 다.
+     */
+    val serverGate: ServerGate = ServerGate(prefs)
+
+    private val _updateMessage = MutableStateFlow<String?>(null)
+
+    /**
+     * 〔판 10〕 막기 화면 본문. 서버 문지기 거절(426)이면 서버 문구, 없으면 [UpdateGate.defaultMessage]. 최소 빌드 막기(`client_release`)면
+     * null — 화면이 지금 문구([SessionText.updateBody])를 쓴다.
+     */
+    val updateMessage: String? get() = _updateMessage.value
+    val updateMessageFlow: StateFlow<String?> = _updateMessage.asStateFlow()
+
+    /** 〔판 10〕 로그인 상태에서 막기로 넘어간 순간(앱 조립이 실시간을 내려놓고 폴링을 멈춘다 — 로그아웃이 아니라 `onSignedOut` 은 울리지 않는다). */
+    var onUpdateBlocked: (() -> Unit)? = null
+
     /** 로그인 상태가 된 순간(실행 복원 포함). 앱 조립이 실시간·탭 스토어를 깨운다. */
     var onSignedIn: (() -> Unit)? = null
 
@@ -164,6 +190,16 @@ class SessionStore(
     private var profileJob: Job? = null
     private var instanceHeld = false
     private var confirmedInstallationID: String? = null
+    private var gateCheckJob: Job? = null
+    private var gateCheckQueued = false
+    private var gateCheckQueuedRelease = false
+    private var gateCheckCurrentIncludesRelease = false
+    private var gateCheckQueuedMayUnblock = false
+
+    init {
+        // 어느 요청이든 문지기 거절을 받으면 서비스가 걸쇠를 세우고 이 고리를 울린다 — 세션 줄기로 옮겨 막기 판정을 한다.
+        service.onUpdateRequired = { scope.launch { didReceiveUpdateRequired() } }
+    }
 
     val isSignedIn: Boolean get() = _phase.value == SessionPhase.SignedIn && _session.value != null
     val userID: String? get() = _session.value?.userID
@@ -210,25 +246,31 @@ class SessionStore(
         val startGeneration = generation
 
         // 함수가 없는 서버(404 · PGRST202) · `unknown_platform` · 네트워크 실패 · 상한 초과는 **막지 않는다**(C§4 #34 — 모르면 막지 않는다).
-        // 최소 빌드 검사는 서버가 기능을 바꿀 때의 안전장치이지 로그인의 조건이 아니다.
+        // 최소 빌드 검사는 서버가 기능을 바꿀 때의 안전장치이지 로그인의 조건이 아니다. 판정은 세 기기 같은 순수 함수(UpdateGate.decide)다.
         val release = fetchClientReleaseWithinLimit()
         if (startGeneration != generation) return
         settleSignOutCleanup()
-        if (release != null) {
-            _latestBuild.value = release.latestBuild
-            val minBuild = release.minBuild
-            if (release.status == "ok" && minBuild != null && appInfo.build < minBuild) {
-                _phase.value = SessionPhase.NeedsUpdate(minBuild)
-                return
-            }
+        if (release != null) applyRelease(release)
+        val gate = decideUpdateGate()
+        if (gate is UpdateGateDecision.Blocked) {
+            enterUpdateBlock(gate.block)
+            return
         }
+        restoreAndEnter(startGeneration)
+    }
 
+    /**
+     * 실행의 뒤 절반: 금고 복원 → 곧 만료면 갱신 → 로그인 상태. 실행이 막기에서 멈췄다가 재확인으로 풀릴 때도 여기서 잇는다
+     * (막힌 실행은 금고를 열지 않았다).
+     */
+    private suspend fun restoreAndEnter(startGeneration: Int) {
         val restored = restoredSession()
         if (restored == null) {
             _phase.value = SessionPhase.SignedOut
             return
         }
         _session.value = restored
+        serverGate.useAccount(restored.userID)
 
         val expiry = JWTClaims.expiry(restored.accessToken)
         if (expiry != null && expiry.timeIntervalSince(clock.now()) < LAUNCH_REFRESH_LEAD_SECONDS) {
@@ -248,6 +290,12 @@ class SessionStore(
             }
         }
         if (startGeneration != generation || _session.value == null) return
+        // 복원·갱신 사이에 어떤 요청이 문지기 거절을 받았으면(걸쇠) 로그인 상태로 들어가지 않고 막는다.
+        val gate = decideUpdateGate()
+        if (gate is UpdateGateDecision.Blocked) {
+            enterUpdateBlock(gate.block)
+            return
+        }
         enterSignedIn()
     }
 
@@ -320,6 +368,7 @@ class SessionStore(
         val previous = _session.value
         if (previous != null && previous.userID != signedIn.userID) _generation.value += 1
         persist(signedIn)
+        serverGate.useAccount(signedIn.userID)
         prefs.putString(SessionPrefsKeys.email, email)
         _session.value = signedIn
         enterSignedIn(DeviceRegistrationReason.signIn)
@@ -365,6 +414,7 @@ class SessionStore(
         registrationJob?.cancel()
         registrationJob = null
         registrationQueued = null
+        forgetServerGateAccount()
         if (cleanup != null) {
             SignOutCleanupLedger.update(vault) { it.add(cleanup) }
         }
@@ -376,6 +426,7 @@ class SessionStore(
         _profile.value = null
         _pushPrefs.value = null
         _notice.value = null
+        _updateMessage.value = null
         _phase.value = SessionPhase.SignedOut
         onSignedOut?.invoke()
     }
@@ -452,12 +503,14 @@ class SessionStore(
         registrationJob?.cancel()
         registrationJob = null
         registrationQueued = null
+        forgetServerGateAccount()
         clearLocalUserData()
         _session.value = null
         _profile.value = null
         _pushPrefs.value = null
         _notice.value = message
-        _phase.value = SessionPhase.SignedOut
+        // 〔판 10〕 막기 중에 만료되면 막기 화면에 머문다 — 풀리면 금고(이제 비었다)에서 복원을 시도해 로그인 화면으로 간다.
+        if (_phase.value !is SessionPhase.NeedsUpdate) _phase.value = SessionPhase.SignedOut
         onSignedOut?.invoke()
     }
 
@@ -533,9 +586,13 @@ class SessionStore(
 
     // ------------------------------------------------------------------ 기기 등록(C§4 #33 · #41)
 
-    /** 포그라운드 진입. 못 한 로그아웃 정리가 있으면 갚고(로그인 여부와 무관), 로그인 상태면 1시간 스로틀로 등록. */
+    /**
+     * 포그라운드 진입. 못 한 로그아웃 정리가 있으면 갚고(로그인 여부와 무관), 서버 문을 다시 묻고(〔판 10〕 — 막기 · 모드), 로그인 상태면
+     * 1시간 스로틀로 등록.
+     */
     fun appDidBecomeActive() {
         settleSignOutCleanup()
+        recheckServerGate(ServerGateRecheckReason.foreground)
         if (!isSignedIn) return
         requestDeviceRegistration(DeviceRegistrationReason.foreground)
     }
@@ -805,19 +862,174 @@ class SessionStore(
     /** 로그인 직후 띄운 소속 읽기(시험이 기다린다). */
     val pendingProfileRefresh: Job? get() = profileJob
 
+    // ------------------------------------------------------------------ 서버 문 재확인 · 막기(판 10 — checkcore-group-layer.md §2-2·§2-3)
+
+    /** 진행 중인 서버 문 재확인(시험이 기다린다). */
+    val pendingServerGateCheck: Job? get() = gateCheckJob
+
+    /**
+     * 서버 문을 다시 묻는다: `client_release`(anon — [ServerGateRecheckReason.signedIn] 은 빼고) + 세션이 있으면 `app_bootstrap`. 부르는 때(계약 §7-2):
+     * 로그인 직후 · 앞으로 올 때 · 앞에 있는 동안 5분마다(앱 조립의 타이머) · 실시간 `app_config` · 426 직후. 실행 중([SessionPhase.Launching])에는
+     * 부르지 않는다 — 실행이 같은 일을 한다.
+     *
+     * - **겹치면 하나로**: 도는 중이면 뒤따르는 한 바퀴로 합친다(426 직후는 도는 바퀴가 판정 때 걸쇠를 읽으므로, 그 바퀴가 client_release 를
+     *   묻지 않을 때만 한 바퀴를 더한다). 426 직후 바퀴는 막기를 풀지 않는다(막기 ↔ 풀기 되풀이 방지).
+     * - **늦은 답은 버린다**: 띄울 때의 세대와 다르면(로그아웃 · 계정 바뀜) 아무것도 적지 않는다.
+     * - **실패는 아무것도 바꾸지 않는다**(마지막 성공값 유지 — group→legacy 깜박임 없음). 함수 없는 서버(404 · PGRST202)도 '아직'이라 그대로.
+     * - 판정은 [UpdateGate.decide] — 막히면 [SessionPhase.NeedsUpdate](로그아웃 아님), 막혀 있다가 통과하면 스스로 푼다(되돌리기 `switch_off` 대비).
+     */
+    fun recheckServerGate(reason: ServerGateRecheckReason): Job? {
+        val phase = _phase.value
+        if (phase == SessionPhase.Launching || phase == SessionPhase.AnotherInstanceRunning) return null
+        val wantsRelease = reason != ServerGateRecheckReason.signedIn
+        // 426 직후 바퀴는 풀지 않는다 — 막기를 푸는 것은 앞으로 올 때 · 5분 · app_config · 로그인 바퀴다. 같은 바퀴가 풀면 거절을 받은 요청이
+        // 다시 나가 막기 ↔ 풀기가 쉬지 않고 돌 수 있다(app_bootstrap 만 통과하고 다른 요청은 거절하는 서버).
+        val mayUnblock = reason != ServerGateRecheckReason.updateRequired
+        val running = gateCheckJob
+        if (running != null) {
+            // 426 직후: 도는 바퀴가 판정 때 걸쇠를 읽으므로 다시 돌 까닭은 client_release(최소 빌드) 하나뿐 — 도는 바퀴가 이미 묻고 있으면 합친다.
+            if (reason != ServerGateRecheckReason.updateRequired || !gateCheckCurrentIncludesRelease) {
+                gateCheckQueued = true
+                gateCheckQueuedRelease = gateCheckQueuedRelease || wantsRelease
+                gateCheckQueuedMayUnblock = gateCheckQueuedMayUnblock || mayUnblock
+            }
+            return running
+        }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            var includeRelease = wantsRelease
+            var unblocks = mayUnblock
+            do {
+                gateCheckQueued = false
+                gateCheckQueuedRelease = false
+                gateCheckQueuedMayUnblock = false
+                gateCheckCurrentIncludesRelease = includeRelease
+                performServerGateCheck(includeRelease, unblocks)
+                includeRelease = gateCheckQueuedRelease
+                unblocks = gateCheckQueuedMayUnblock
+            } while (gateCheckQueued)
+            if (gateCheckJob === currentCoroutineContext().job) gateCheckJob = null
+        }
+        gateCheckJob = job
+        job.invokeOnCompletion { if (gateCheckJob === job) gateCheckJob = null }
+        job.start()
+        return job
+    }
+
+    /** 재확인 한 바퀴. [mayUnblock] 이 거짓이면(426 직후 바퀴) 막기를 풀지도 걸쇠를 비우지도 않는다 — 판 정보만 새로 적는다. */
+    private suspend fun performServerGateCheck(includeRelease: Boolean, mayUnblock: Boolean) {
+        val startGeneration = generation
+        if (includeRelease) {
+            val release = try {
+                service.fetchClientRelease(appInfo.platform.wire)
+            } catch (error: Throwable) {
+                rethrowIfOwnCancellation(error)
+                null
+            }
+            if (startGeneration != generation) return
+            if (release != null) applyRelease(release)
+        }
+        val current = _session.value
+        if (current != null) {
+            val bootstrap: AppBootstrap? = try {
+                withSessionRetry { s ->
+                    service.fetchAppBootstrap(s.accessToken, AppBootstrapRequest(appInfo.platform.wire, appInfo.build, appInfo.version))
+                }
+            } catch (error: Throwable) {
+                // 문지기 거절(걸쇠는 서비스가 이미 세웠다) · 일시 실패 · 모양 깨짐 — 마지막 성공값을 그대로 둔다.
+                rethrowIfOwnCancellation(error)
+                null
+            }
+            if (startGeneration != generation || _session.value?.userID != current.userID) return
+            if (bootstrap != null) {
+                serverGate.applyBootstrap(current.userID, bootstrap)
+                // 허용 경로가 아닌 app_bootstrap 이 2xx 로 왔다 — 서버가 더는 거절하지 않는다(checkcore-group-layer.md §2-2 비우는 때).
+                if (mayUnblock) service.updateRequiredLatch.clear()
+            }
+        }
+        when (val gate = decideUpdateGate()) {
+            is UpdateGateDecision.Blocked -> enterUpdateBlock(gate.block)
+            UpdateGateDecision.Open -> if (mayUnblock && _phase.value is SessionPhase.NeedsUpdate) leaveUpdateBlock(startGeneration)
+        }
+    }
+
+    /** 426 을 받았다(서비스 고리 — 세션 줄기). 곧바로 막고, 허용 경로(`client_release`)로 판 정보를 다시 읽는다. 이미 거절로 막혀 있으면 그대로. */
+    private fun didReceiveUpdateRequired() {
+        val phase = _phase.value
+        // 실행 중이면 실행이 로그인 상태로 들어가기 직전에 걸쇠를 읽는다.
+        if (phase == SessionPhase.Launching || phase == SessionPhase.AnotherInstanceRunning) return
+        if (phase is SessionPhase.NeedsUpdate && _updateBlockReason == UpdateBlockReason.serverRefused) return
+        val gate = decideUpdateGate()
+        if (gate is UpdateGateDecision.Blocked) enterUpdateBlock(gate.block)
+        recheckServerGate(ServerGateRecheckReason.updateRequired)
+    }
+
+    private var _updateBlockReason: UpdateBlockReason? = null
+
+    private fun decideUpdateGate(): UpdateGateDecision {
+        val state = serverGate.state
+        return UpdateGate.decide(appInfo.build, state.release, state.freshBootstrap, service.updateRequiredLatch.snapshot)
+    }
+
+    /** `client_release` 응답 하나를 적는다(최신 빌드 안내 · 서버 문). */
+    private fun applyRelease(release: ClientReleaseResponse) {
+        _latestBuild.value = release.latestBuild
+        serverGate.applyRelease(release)
+    }
+
+    /** 막기로 간다(로그아웃이 아니다 — 세션 · 금고 · 푸시 토큰은 그대로). 로그인 상태에서 왔으면 앱 조립에 알린다. */
+    private fun enterUpdateBlock(block: UpdateBlock) {
+        val previous = _phase.value
+        _updateBlockReason = block.reason
+        _updateMessage.value = when (block.reason) {
+            UpdateBlockReason.serverRefused -> block.serverMessage ?: UpdateGate.defaultMessage(appInfo.platform)
+            UpdateBlockReason.belowMinimumBuild -> null
+        }
+        _phase.value = SessionPhase.NeedsUpdate(block.minBuild)
+        if (previous == SessionPhase.SignedIn) onUpdateBlocked?.invoke()
+    }
+
+    /** 재확인이 통과했다 — 세션이 있으면 그대로 로그인 상태로(앱 조립이 실시간 · 스토어를 다시 깨운다), 없으면(막힌 실행) 금고 복원부터. */
+    private suspend fun leaveUpdateBlock(startGeneration: Int) {
+        _updateBlockReason = null
+        _updateMessage.value = null
+        if (_session.value != null) {
+            enterSignedIn(checksServerGate = false)
+        } else {
+            // 복원하는 동안은 실행 화면(그 사이 재확인은 실행과 같이 건너뛴다 · 치명 만료면 로그인 화면으로 간다).
+            _phase.value = SessionPhase.Launching
+            restoreAndEnter(startGeneration)
+        }
+    }
+
+    /** 로그아웃 · 만료: 계정 서버 문 값을 비우고 도는 재확인을 멈춘다(늦은 답은 세대 가드가 어차피 버린다). */
+    private fun forgetServerGateAccount() {
+        gateCheckJob?.cancel()
+        gateCheckJob = null
+        gateCheckQueued = false
+        gateCheckQueuedRelease = false
+        gateCheckQueuedMayUnblock = false
+        serverGate.signedOut()
+    }
+
     // ------------------------------------------------------------------ 저장
 
-    private fun enterSignedIn(registrationReason: DeviceRegistrationReason = DeviceRegistrationReason.foreground) {
+    private fun enterSignedIn(
+        registrationReason: DeviceRegistrationReason = DeviceRegistrationReason.foreground,
+        checksServerGate: Boolean = true,
+    ) {
         val current = _session.value ?: return
         if (_profile.value?.userID != current.userID) {
             _profile.value = SessionProfile(userID = current.userID, email = storedEmail)
         }
         _notice.value = null
+        _updateMessage.value = null
         signedInViaForm = registrationReason == DeviceRegistrationReason.signIn
         _phase.value = SessionPhase.SignedIn
         onSignedIn?.invoke()
         requestDeviceRegistration(registrationReason)
         profileJob = scope.launch { refreshProfile() }
+        // 〔판 10〕 로그인 직후 이 계정의 모드 · 기능 문(app_bootstrap). client_release 는 실행이 방금 거쳤다.
+        if (checksServerGate) recheckServerGate(ServerGateRecheckReason.signedIn)
     }
 
     private fun restoredSession(): SupabaseSession? {

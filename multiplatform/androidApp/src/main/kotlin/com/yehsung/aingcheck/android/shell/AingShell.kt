@@ -171,7 +171,11 @@ private fun AssembledShell(
     ) {
         when (phase) {
             ShellPhase.LAUNCHING -> LaunchEntry()
-            ShellPhase.NEEDS_UPDATE -> UpdateRequiredEntry((phone.session.phase as? SessionPhase.NeedsUpdate)?.minBuild ?: 0L, app.currentBuild)
+            ShellPhase.NEEDS_UPDATE -> {
+                // 〔판 10〕 막기 본문은 세션이 고른다(문지기 거절 = 서버 문구 → 기본 문구 · 최소 빌드 = 지금 본문). 최소 빌드를 모르면 그 줄을 숨긴다.
+                val message by phone.session.updateMessageFlow.collectAsState()
+                UpdateRequiredEntry((phone.session.phase as? SessionPhase.NeedsUpdate)?.minBuild, app.currentBuild, message = message)
+            }
             ShellPhase.SIGNED_OUT -> {
                 LaunchedEffect(Unit) { onVisibleRoute(null) }
                 SessionNavHost(rememberNavController(), screens = app.w3a)

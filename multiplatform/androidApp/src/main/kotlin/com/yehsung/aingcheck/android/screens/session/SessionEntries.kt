@@ -66,15 +66,17 @@ fun LaunchEntry(modifier: Modifier = Modifier) = LaunchScreen(modifier)
 /**
  * 업데이트 필요(SessionPhase.NeedsUpdate). 단추는 Play 상세 https 주소(iOS 의 https 교훈 — 스토어 앱이 없으면 브라우저가 연다).
  * [currentBuild] 는 이 빌드 번호(조립의 ClientIdentity.build).
+ * 〔판 10〕 [message] = 세션 `updateMessage`(서버 문지기 거절이면 서버 문구 → 기본 문구, 최소 빌드 막기면 null → 지금 본문). 제목은 그대로
+ * `SessionText.updateTitle`. [minBuild] 를 모르면 '필요한 빌드' 줄을 숨긴다.
  */
 @Composable
-fun UpdateRequiredEntry(minBuild: Long, currentBuild: Long, modifier: Modifier = Modifier) {
+fun UpdateRequiredEntry(minBuild: Long?, currentBuild: Long, modifier: Modifier = Modifier, message: String? = null) {
     val context = LocalContext.current
     val destination = AppLinks.updateDestination(ClientPlatform.ANDROID)
     UpdateRequiredScreen(
         minBuild = minBuild,
         currentBuild = currentBuild,
-        body = SessionText.updateBody(ClientPlatform.ANDROID),
+        body = message ?: SessionText.updateBody(ClientPlatform.ANDROID),
         buttonTitle = destination?.let { SessionText.updateButton(ClientPlatform.ANDROID) },
         onOpenStore = {
             destination?.let { url ->

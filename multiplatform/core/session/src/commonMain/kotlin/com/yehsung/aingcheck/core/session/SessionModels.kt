@@ -8,8 +8,12 @@ sealed interface SessionPhase {
     /** 실행 직후(client_release · 금고 복원 · 만료 토큰 갱신 중). */
     data object Launching : SessionPhase
 
-    /** 이 빌드가 서버 최소 빌드보다 낮다 — 스토어로 보낸다([com.yehsung.aingcheck.core.session.app.AppLinks.updateDestination]). */
-    data class NeedsUpdate(val minBuild: Long) : SessionPhase
+    /**
+     * 이 빌드가 서버 최소 빌드보다 낮다 — 스토어로 보낸다([com.yehsung.aingcheck.core.session.app.AppLinks.updateDestination]).
+     * 〔판 10〕 서버 문지기가 거절해도(426 · `AING_UPDATE_REQUIRED`) 여기로 온다 — **로그아웃이 아니다**(금고 · 푸시 토큰 · 세션은 그대로).
+     * [minBuild] 를 모르면(거절만 받음) null — 화면은 '필요한 빌드' 줄을 숨긴다. 재확인이 통과하면 스스로 풀린다(`SessionStore.recheckServerGate`).
+     */
+    data class NeedsUpdate(val minBuild: Long?) : SessionPhase
 
     data object SignedOut : SessionPhase
 
@@ -31,6 +35,13 @@ data class SessionProfile(
     val teamGoalHours: Long? = null,
     val teamRole: String? = null,
 )
+
+/**
+ * 〔판 10〕 서버 문 재확인(`client_release` + `app_bootstrap`)을 부르는 이유(계약 §7-2 · checkcore-group-layer.md §2-3 "부르는 때").
+ * 실행은 [SessionStore.launch] 가 직접 한다. [signedIn] 은 실행·로그인이 방금 client_release 를 거쳤으므로 app_bootstrap 만 묻는다.
+ */
+@Suppress("EnumEntryName")
+enum class ServerGateRecheckReason { signedIn, foreground, periodic, appConfig, updateRequired }
 
 /** 기기 등록을 부르는 이유(Swift `DeviceRegistrationReason`). 로그인 직후는 스로틀 무시, 포그라운드는 1시간 스로틀, 토큰이 바뀌면 즉시. */
 @Suppress("EnumEntryName")

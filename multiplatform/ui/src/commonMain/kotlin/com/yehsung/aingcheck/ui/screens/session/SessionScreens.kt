@@ -120,10 +120,12 @@ fun LaunchScreen(modifier: Modifier = Modifier) {
 /**
  * 업데이트 필요 화면: 이 빌드 < 서버 최소 빌드 → 스토어 열기(목적지가 없으면 단추 없음 — Windows 보류). 로그인과 같은 가운데 정렬(시무룩한 아잉).
  * `client_release('android')` 가 status=ok 이고 build < min 일 때만 온다(unknown_platform 은 통과 — SessionStore).
+ * 〔판 10〕 서버 문지기가 거절해도(426) 온다 — 그때 [minBuild] 를 모르면 null 이고 '필요한 빌드' 줄을 숨긴다. 본문([body])은 부르는 쪽이 고른다
+ * (거절이면 서버 문구 → 기본 문구, 최소 빌드 막기면 지금 문구).
  */
 @Composable
 fun UpdateRequiredScreen(
-    minBuild: Long,
+    minBuild: Long?,
     currentBuild: Long,
     body: String,
     buttonTitle: String?,
@@ -134,13 +136,15 @@ fun UpdateRequiredScreen(
     CenteredScreen(modifier.testTag(SessionTags.UPDATE)) {
         BrandHeader(CharacterMood.Off, SessionText.updateTitle, body)
         InsetGroup(Modifier.padding(top = AingDimens.space6)) {
-            GroupRow {
+            GroupRow(dividerInset = if (minBuild != null) AingDimens.cardPadding else null) {
                 Text(LoginText.currentBuild, style = MaterialTheme.typography.bodyLarge, color = colors.label2, modifier = Modifier.weight(1f))
                 Text("$currentBuild", style = MaterialTheme.typography.bodyLarge, color = colors.label)
             }
-            GroupRow(dividerInset = null) {
-                Text(LoginText.requiredBuild, style = MaterialTheme.typography.bodyLarge, color = colors.label2, modifier = Modifier.weight(1f))
-                Text(LoginText.requiredBuildValue(minBuild), style = MaterialTheme.typography.bodyLarge, color = colors.label)
+            if (minBuild != null) {
+                GroupRow(dividerInset = null) {
+                    Text(LoginText.requiredBuild, style = MaterialTheme.typography.bodyLarge, color = colors.label2, modifier = Modifier.weight(1f))
+                    Text(LoginText.requiredBuildValue(minBuild), style = MaterialTheme.typography.bodyLarge, color = colors.label)
+                }
             }
         }
         if (buttonTitle != null) {

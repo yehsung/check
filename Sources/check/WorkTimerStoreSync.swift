@@ -379,6 +379,67 @@ extension WorkTimerStore {
         route.isV2 ? workTickV2Gate : service.workTickGate
     }
 
+    /// `my_work_state` 를 다시 읽는 간격(초). 닫힌 몫은 세션이 닫힐 때만 바뀌고 그 순간은 `me` 의 열린 세션이 바뀌는 것으로 따로 잡으므로,
+    /// 이 간격은 **이 맥이 못 본 근무**(맥이 꺼진 동안 폰에서 켰다 끈 근무)를 잡는 몫이다.
+    static let personalWorkStateRefreshSeconds: TimeInterval = 300
+
+    /// 개인의 v2 내 줄이 쓴 마지막 `my_work_state` 닫힌 몫. 계정 · 받은 날 · 그때 `me` 의 열린 세션과 함께 든다.
+    struct PersonalWorkStateCache: Equatable {
+        let userID: String
+        let attemptedAt: Date
+        let dayStart: Date
+        /// 읽던 때 `me.open_session.id`(소문자). 지금 `me` 와 다르면 그사이 세션이 열렸거나 닫혔다 — 닫힌 몫이 바뀌었으니 다시 읽는다.
+        let meOpenSessionID: String?
+        let today: Int?
+        let week: Int?
+    }
+
+    /// 개인(board 에 내 줄 없음)의 오늘 · 이번 주 닫힌 몫. `my_work_state` 는 **필요할 때만** 다시 읽는다 — 처음 · 한국 날짜가 바뀜 ·
+    /// 5분 지남 · `me` 의 열린 세션이 읽던 때와 달라짐(폰 · 다른 맥이 근무를 열었거나 끝냈거나 서버가 닫았다 — 흡수가
+    /// `accumulatedSeconds = 오늘` 로 그 근무 몫을 받아야 오늘에서 사라지지 않는다). 개인 한 사람의 요청은 30초에 v2 한 건 그대로이고
+    /// 5분에 한 번 · 근무가 바뀔 때 한 번이 더해진다.
+    /// 실패(네트워크 · 함수 없음 · 426 · 응답 모양)는 v2 틱의 실패로 세지 않는다: 같은 날 · 같은 열린 세션이면 직전 값을, 아니면 nil
+    /// (호출부가 이 맥이 아는 오늘로). 던지지 않는다 — v2 틱의 do 블록 안에서 부른다.
+    func personalOwnTotals(me: WorkTickV2Response.Me, userID: String, generation: Int) async -> (today: Int, week: Int)? {
+        let now = clock()
+        let dayStart = TeamWeeklyGoal.koreanDayStart(for: now)
+        let meOpen = me.openSession?.id.lowercased()
+        let previous = personalWorkStateCache
+        let reusable = previous.map { $0.userID == userID && $0.dayStart == dayStart && $0.meOpenSessionID == meOpen } ?? false
+        func known(_ cache: PersonalWorkStateCache?) -> (today: Int, week: Int)? {
+            guard let cache, let today = cache.today, let week = cache.week else { return nil }
+            return (today, week)
+        }
+        if reusable, let previous, now.timeIntervalSince(previous.attemptedAt) < Self.personalWorkStateRefreshSeconds {
+            return known(previous)
+        }
+        var fetched: (today: Int, week: Int)?
+        do {
+            let state = try await withSessionRetry { activeSession in
+                try await service.fetchMyWorkState(accessToken: activeSession.accessToken)
+            }
+            fetched = state.flatMap { WorkTickV2Assembler.closedTotals(of: $0, now: clock()) }
+        } catch {
+            if case .cancelled = classifyAuthError(error) { return reusable ? known(previous) : nil }
+        }
+        guard generation == sessionGeneration, session?.userID == userID else { return nil }
+        let totals = fetched ?? (reusable ? known(previous) : nil)
+        personalWorkStateCache = PersonalWorkStateCache(
+            userID: userID, attemptedAt: now, dayStart: dayStart, meOpenSessionID: meOpen,
+            today: totals?.today, week: totals?.week
+        )
+        return totals
+    }
+
+    /// board 에 내 줄이 없을 때 내 줄의 이름 — 내 프로필 별명(별명 바꾸기가 고치는 값), 모르면 직전 내 줄 이름, 그것도 없으면 대결
+    /// 얼굴(`mine?.name ?? "나"`)과 같은 "나". 빈 글자를 박으면 그 대체가 꺼진다.
+    func ownRowFallbackName(userID: String) -> String {
+        let nickname = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !nickname.isEmpty { return nickname }
+        if let previous = teamMembers.first(where: { $0.id == userID })?.name, !previous.isEmpty { return previous }
+        return "나"
+    }
+
     /// work_tick 한 번의 결과. 성공이면 팀 조각을 `assembleTeamStatuses` 로 조립해 함께 돌려준다(4 GET 경로와 같은 함수).
     /// 성공한 틱 하나가 스토어에 넘기는 것(두 길 같은 모양).
     struct WorkTickPayload {
@@ -415,7 +476,8 @@ extension WorkTimerStore {
         let wall = Date()
         let gate = workTickGate(for: route)
         let generation = sessionGeneration
-        // 내 줄이 board 에 없을 때(그룹 없음) v2 조립이 쓰는 오늘 닫힌 몫 — 지금 로컬이 아는 값 그대로(흡수가 0 으로 밀지 않게).
+        // 내 줄이 board 에 없을 때(그룹 없음) `my_work_state` 도 못 받으면 v2 조립이 쓰는 오늘 닫힌 몫 — 지금 로컬이 아는 값 그대로
+        // (흡수가 0 으로 밀지 않게).
         let ownTodayFallback = accumulatedDayStart == TeamWeeklyGoal.koreanDayStart(for: clock()) ? accumulatedSeconds : 0
         let ownerUserID = session?.userID
         do {
@@ -465,9 +527,22 @@ extension WorkTimerStore {
                 }
                 gate.recordSuccess(serverNow: response.now?.date, localNow: Date())
                 if heartbeat, generation == sessionGeneration { lastHeartbeatSucceededAt = clock() }
-                let members = ownerUserID.map {
-                    WorkTickV2Assembler.teamMembers(response, userID: $0, ownFallback: (today: ownTodayFallback, week: 0), now: wall)
-                } ?? []
+                var members: [TeamMemberStatus] = []
+                if let ownerUserID {
+                    // board 에 내 줄이 없으면(개인) 내 줄의 화면 값을 스토어가 아는 것으로 채운다 — 이름 = 내 별명, 오늘 · 이번 주 =
+                    // my_work_state 닫힌 몫(필요할 때만 읽는다), 못 받았으면 로컬 오늘(이번 주도 그 하한). 0 · 빈 이름을 박지 않는다.
+                    var totals: (today: Int, week: Int)?
+                    if let me = response.me, !WorkTickV2Assembler.boardHasRow(for: ownerUserID, in: response) {
+                        totals = await personalOwnTotals(me: me, userID: ownerUserID, generation: generation)
+                    }
+                    let fallback = WorkTickV2Assembler.OwnRowFallback(
+                        name: ownRowFallbackName(userID: ownerUserID),
+                        avatarURL: teamMembers.first { $0.id == ownerUserID }?.avatarURL,
+                        todaySeconds: totals?.today ?? ownTodayFallback,
+                        weekSeconds: totals?.week ?? ownTodayFallback
+                    )
+                    members = WorkTickV2Assembler.teamMembers(response, userID: ownerUserID, ownFallback: fallback, now: wall)
+                }
                 payload = WorkTickPayload(members: members, away: response.away, awayIncluded: response.away != nil, meta: nil)
             case .none:
                 // 부르는 쪽이 이미 걸렀다(통합 대상 아님) — 기존 경로로.
@@ -549,7 +624,8 @@ extension WorkTimerStore {
     /// 팀의 이번 주 1인당 평균 근무 초(총합 ÷ 인원). 리그 표시(TeamLeaderboardEntry.averageSeconds)와 같은 규약이라
     /// 화면에 보이는 진행률과 축하 발화 기준이 어긋나지 않는다. 인원 0(로드 전)이면 0.
     func teamWeeklyAverageSeconds(now: Date = Date()) -> Int {
-        guard !teamMembers.isEmpty else { return 0 }
+        // 팀이 없으면 팀 평균도 없다 — 개인의 v2 내 줄(흡수용) 하나가 '팀 목표 달성' 축하를 내지 않게(지금 무소속은 명단이 비어 0).
+        guard currentTeamID != nil, !teamMembers.isEmpty else { return 0 }
         let total = teamMembers.reduce(0) { $0 + $1.liveWeeklyDurationSeconds(now: now) }
         return total / teamMembers.count
     }

@@ -76,6 +76,38 @@ private func tvV2JSON(mySession: String, boardNow: Date, withBoard: Bool = true,
 
 private let tv426 = #"{"code":"AING_UPDATE_REQUIRED","message":"메뉴에서 새 버전으로 업데이트해 주세요","details":null,"hint":null}"#
 private let tv404 = #"{"code":"PGRST202","message":"Could not find the function public.work_tick_v2 in the schema cache","details":null,"hint":null}"#
+private let tvMyWorkStatePath = "/rest/v1/rpc/my_work_state"
+
+/// 개인(board 없음) v2 응답. `openSession` 이 있으면 내가 그 세션으로 `openStartedAt` 부터 근무 중, 없으면 비근무(다른 기기가 끝냈다).
+private func tvV2PersonalJSON(now: Date, openSession: String?, openStartedAt: Date = tvT0) -> String {
+    let fresh = tvISO(Date())
+    let me: String
+    if let openSession {
+        me = """
+        {"status":"working","active_session_id":"\(openSession)","last_seen_at":"\(fresh)",
+         "open_session":{"id":"\(openSession)","started_at":"\(tvISO(openStartedAt))","source":"mac"},
+         "devices":[{"device_id":"\(tvDevice)","session_id":"\(openSession)","last_seen_at":"\(fresh)","opened_session":true,"last_input_at":null}]}
+        """
+    } else {
+        me = #"{"status":"off_work","active_session_id":null,"last_seen_at":"\#(fresh)","open_session":null,"devices":[]}"#
+    }
+    return """
+    {"v":2,"status":"ok","now":"\(tvISO(now))","heartbeat":null,"me":\(me),"board":null,"teams":null,"away":\(tvAwayJSON())}
+    """
+}
+
+/// `my_work_state`(계약 §13-6 L) — today · week 는 열린 몫 포함.
+private func tvMyWorkStateJSON(now: Date, openSession: String?, openStartedAt: Date = tvT0, today: Int, week: Int) -> String {
+    let open = openSession.map { #"{"id":"\#($0)","started_at":"\#(tvISO(openStartedAt))","source":"mac"}"# } ?? "null"
+    return """
+    {"status":"ok","server_now":"\(tvISO(now))","week_start":"2026-08-17","open_session":\(open),"today_seconds":\(today),
+     "week_seconds":\(week),"presence":"\(openSession == nil ? "off_work" : "working")","stale":false}
+    """
+}
+
+private func tvFallback(today: Int, week: Int) -> WorkTickV2Assembler.OwnRowFallback {
+    WorkTickV2Assembler.OwnRowFallback(name: "아잉", todaySeconds: today, weekSeconds: week)
+}
 
 // MARK: - 스토어
 
@@ -253,20 +285,105 @@ struct GroupWorkTickV2Tests {
         let clock = TVClock(tvT0.addingTimeInterval(600))
         let (store, _) = tvMakeStore(host: host, teamID: nil, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
         defer { tvCancel(store) }
+        store.displayName = "아잉"
         let mine = tvBeginOwnedWork(store, at: tvT0)
         store.accumulatedSeconds = 900
         store.accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: clock.now)
         GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path,
                                       body: tvV2JSON(mySession: mine, boardNow: clock.now, withBoard: false))
+        // 서버: 오늘 900(이 맥) + 1200(폰) + 열린 600 · 이번 주는 거기에 지난 날 10시간.
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvMyWorkStatePath,
+                                      body: tvMyWorkStateJSON(now: clock.now, openSession: mine, today: 2_700, week: 38_700))
         #expect(store.workTickRoute == .v2(viewTeamID: nil))
         let mark = tvMark(host)
         await tvRunTick(store)
         let sent = tvRequests(host: host, since: mark)
-        #expect(sent.map(\.path) == [tvV2Path])
+        #expect(sent.map(\.path) == [tvV2Path, tvMyWorkStatePath], "\(sent.map { "\($0.method) \($0.path)" })")
         #expect(sent.first?.json["p_view_team_id"] is NSNull)
         #expect(store.snapshot.isWorking)
         #expect(store.teamMembers.map(\.id) == [tvUser])
-        #expect(store.accumulatedSeconds == 900, "board 가 없는 개인의 오늘 누적을 흡수가 0 으로 밀었다")
+        let me = try #require(store.teamMembers.first)
+        #expect(me.name == "아잉", "board 가 없는 개인의 내 줄 이름이 비었다(대결 얼굴의 '나' 대체가 꺼진다)")
+        #expect(me.weeklyDurationSeconds == 38_100, "이번 주 = 서버 이번 주 − 열린 몫(0 을 박지 않는다)")
+        #expect(me.todayDurationSeconds == 2_100)
+        #expect(store.accumulatedSeconds == 2_100, "폰에서 한 오늘 근무가 맥 '오늘'에 안 잡혔다")
+        #expect(store.teamWeeklyAverageSeconds(now: clock.now) == 0, "팀이 없는데 팀 평균이 생겼다('팀 목표 달성' 축하가 나간다)")
+    }
+
+    @Test func personalWeekAndTodaySurviveTheEndOfWorkOnAnotherDevice() async throws {
+        // 검토 시나리오: 개인이 한 시간 일하고 폰에서 끝낸다 → 끝낸 뒤 '이번 주' · 헤더 게이지가 0 이 되면 안 되고, 그 한 시간이 오늘에서 사라지면 안 된다.
+        let host = "tick-v2-personal-end"
+        let clock = TVClock(tvT0.addingTimeInterval(3_600))
+        let (store, _) = tvMakeStore(host: host, teamID: nil, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(store) }
+        store.displayName = "아잉"
+        let mine = tvBeginOwnedWork(store, at: tvT0)
+        store.accumulatedSeconds = 900
+        store.accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: clock.now)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path, body: tvV2PersonalJSON(now: clock.now, openSession: mine))
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvMyWorkStatePath,
+                                      body: tvMyWorkStateJSON(now: clock.now, openSession: mine, today: 900 + 3_600, week: 900 + 3_600 + 36_000))
+        await tvRunTick(store)
+        #expect(store.snapshot.isWorking)
+
+        // 폰에서 끝냈다(서버가 tvT0+3650 에 닫음). 같은 5분 안이라도 열린 세션이 바뀌었으니 my_work_state 를 다시 읽는다.
+        clock.now = tvT0.addingTimeInterval(3_700)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path, body: tvV2PersonalJSON(now: clock.now, openSession: nil))
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvMyWorkStatePath,
+                                      body: tvMyWorkStateJSON(now: clock.now, openSession: nil, today: 900 + 3_650, week: 900 + 3_650 + 36_000))
+        let mark = tvMark(host)
+        await tvRunTick(store)
+        #expect(tvRequests(host: host, since: mark).map(\.path).filter { $0 != tvAwayPath } == [tvV2Path, tvMyWorkStatePath])
+        #expect(store.startedAt == nil, "다른 기기에서 끝낸 근무가 맥에서 안 내려갔다")
+        #expect(store.accumulatedSeconds == 4_550, "끝난 근무 몫이 오늘에서 사라졌다(이 맥이 아는 오늘만 남음)")
+        #expect(store.myLiveWeeklySeconds == 40_550, "끝낸 뒤 이번 주가 0 이 됐다")
+        #expect(store.teamMembers.first?.name == "아잉")
+    }
+
+    @Test func personalWorkStateIsReadOnlyWhenNeeded() async {
+        // 개인 한 사람의 요청: 30초에 v2 한 건, my_work_state 는 처음 · 5분마다 · 근무가 바뀔 때만.
+        let host = "tick-v2-personal-throttle"
+        let clock = TVClock(tvT0.addingTimeInterval(600))
+        let (store, _) = tvMakeStore(host: host, teamID: nil, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(store) }
+        let mine = tvBeginOwnedWork(store, at: tvT0)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path, body: tvV2PersonalJSON(now: clock.now, openSession: mine))
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvMyWorkStatePath,
+                                      body: tvMyWorkStateJSON(now: clock.now, openSession: mine, today: 600, week: 600))
+        func tick() async -> [String] {
+            let mark = tvMark(host)
+            await tvRunTick(store)
+            return tvRequests(host: host, since: mark).map(\.path).filter { $0 != tvAwayPath }
+        }
+        #expect(await tick() == [tvV2Path, tvMyWorkStatePath])
+        clock.now = clock.now.addingTimeInterval(30)
+        #expect(await tick() == [tvV2Path], "같은 근무 · 5분 안인데 my_work_state 를 또 읽었다")
+        clock.now = clock.now.addingTimeInterval(240)
+        #expect(await tick() == [tvV2Path])
+        clock.now = clock.now.addingTimeInterval(40)
+        #expect(await tick() == [tvV2Path, tvMyWorkStatePath], "5분이 지났는데 다시 읽지 않았다(맥이 못 본 폰 근무를 못 잡는다)")
+    }
+
+    @Test func personalWorkStateFailureNeitherFailsTheTickNorInventsZero() async throws {
+        let host = "tick-v2-personal-mws-missing"
+        let missing = #"{"code":"PGRST202","message":"Could not find the function public.my_work_state","details":null,"hint":null}"#
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvMyWorkStatePath, status: 404, body: missing)
+        let clock = TVClock(tvT0.addingTimeInterval(600))
+        let (store, _) = tvMakeStore(host: host, teamID: nil, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(store) }
+        store.displayName = ""
+        let mine = tvBeginOwnedWork(store, at: tvT0)
+        store.accumulatedSeconds = 900
+        store.accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: clock.now)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path, body: tvV2PersonalJSON(now: clock.now, openSession: mine))
+        await tvRunTick(store)
+        let gate = store.workTickV2Gate.snapshot
+        #expect(gate.successCount == 1 && gate.consecutiveTransientFailures == 0, "my_work_state 실패를 v2 틱 실패로 셌다")
+        let me = try #require(store.teamMembers.first { $0.id == tvUser })
+        #expect(me.todayDurationSeconds == 900)
+        #expect(me.weeklyDurationSeconds == 900, "모르는 이번 주를 0 으로 박았다(하한은 오늘)")
+        #expect(me.name == "나", "별명도 직전 줄도 없을 때는 대결 얼굴과 같은 '나'")
+        #expect(store.accumulatedSeconds == 900)
     }
 
     // MARK: - 4. v2 가 없는 서버 → 지금 길
@@ -386,7 +503,7 @@ struct GroupWorkTickV2Tests {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let response = try decoder.decode(WorkTickV2Response.self, from: data)
-        #expect(WorkTickV2Assembler.teamMembers(response, userID: tvUser, ownFallback: (today: 5, week: 0), now: tvT0).isEmpty)
+        #expect(WorkTickV2Assembler.teamMembers(response, userID: tvUser, ownFallback: tvFallback(today: 5, week: 5), now: tvT0).isEmpty)
     }
 
     @Test func assemblerSurvivesABoardOfAnUnexpectedShape() throws {
@@ -399,10 +516,12 @@ struct GroupWorkTickV2Tests {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let response = try decoder.decode(WorkTickV2Response.self, from: data)
         #expect(response.board == nil)
-        let members = WorkTickV2Assembler.teamMembers(response, userID: tvUser, ownFallback: (today: 42, week: 0), now: tvT0)
+        let members = WorkTickV2Assembler.teamMembers(response, userID: tvUser, ownFallback: tvFallback(today: 42, week: 700), now: tvT0)
         #expect(members.count == 1)
         #expect(members.first?.status == .offWork)
         #expect(members.first?.todayDurationSeconds == 42)
+        #expect(members.first?.weeklyDurationSeconds == 700)
+        #expect(members.first?.name == "아잉")
     }
 
     @Test func hiddenWorkIsNotInvented() {

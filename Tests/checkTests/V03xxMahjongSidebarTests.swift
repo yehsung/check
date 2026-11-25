@@ -141,21 +141,21 @@ struct V03xxMahjongSidebarTests {
         #expect(MSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(MSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 1:1 길건너가 일곱째(CD/SPEC.md §9.5 #18) — 마작은 여섯째 그대로다.
-        #expect(MSB.layout.sidebarDuelRows == 8)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
+        #expect(MSB.layout.sidebarDuelRows == 9)
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut])
         #expect(MiniGameDuelDoor.allCases.firstIndex(of: .mahjong) == 5, "마작이 여섯째 자리가 아니다")
         #expect(MSB.layout.sidebarDuelViewportHeight == 202, "같이 하기 칸은 그대로")
-        #expect(MSB.layout.sidebarDuelRowsHeight == 364, "줄 여덟 = 8×42 + 7×4")
+        #expect(MSB.layout.sidebarDuelRowsHeight == 410, "줄 아홉 = 9×42 + 8×4")
         #expect(MSB.layout.sidebarDuelFadeHeight == 16)
-        #expect(MSB.maxScroll == 178)
+        #expect(MSB.maxScroll == 224)
         let sixthRowTop = MSB.duelRowsTop + 5 * (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing)
         // 마작 초대는 그 줄 바닥이 칸 바닥에 닿을 만큼만 굴린다(70) — 끝까지 내리면 여섯째 문은 흐림 위에 온전히 선다.
         #expect(MSB.mahjongRevealScroll == 70)
         #expect(sixthRowTop - MSB.mahjongRevealScroll + MSB.layout.sidebarRowHeight == MSB.viewportBottom)
         #expect(sixthRowTop - MSB.maxScroll + MSB.layout.sidebarRowHeight <= MSB.viewportBottom - MSB.layout.sidebarDuelFadeHeight,
                 "끝까지 내리면 여섯째 문 바닥이 흐림 위에 선다")
-        // ★ 기준선: 일곱 문일 때의 끝 거리(132)와 갈린다.
-        #expect(MSB.maxScroll - (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing) == 132)
+        // ★ 기준선: 여덟 문일 때의 끝 거리(178)와 갈린다.
+        #expect(MSB.maxScroll - (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing) == 178)
     }
 
     /// 없으면(결과): 칸 안 실제 ScrollView 의 내용이 여섯 줄 + 꼬리가 아니라 끝까지 내려도 여섯째 문(아잉 마작)이 안 보이거나 흐림 밑에 깔린다.
@@ -165,7 +165,7 @@ struct V03xxMahjongSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(msbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (364 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 여덟 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (410 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 아홉 + 꼬리가 아니다")
         #expect(msbScrolled(scrollView) < 0.5, "초대가 없는데 처음부터 굴러가 있다")
         let top = try msbHostBitmap(host)
         // ★ 기준선: 맨 위에서는 여섯째 문 자리가 칸 바닥 아래(보이지 않음)다.

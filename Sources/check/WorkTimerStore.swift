@@ -1433,14 +1433,13 @@ final class WorkTimerStore {
     /// (`MahjongStoreHost = GomokuStoreHost`). 판정은 서버가 하고 이 스토어는 서버 state 를 그대로 든다(혼자 연습판만 로컬).
     let mahjong: MahjongStore
 
-    /// 아잉 윷놀이(2~4인 — 내부 이름 yut) 스토어. 같은 호스트 프로토콜(`YutStoreHost = GomokuStoreHost`).
-    /// 온라인 판은 서버 state 를 그대로 들고, 혼자 연습판만 로컬 엔진(YutGameState + YutBot)으로 돈다. 루비 판돈 없음.
-    let yut: YutStore
-
     /// 1:1 길건너(내부 이름 crossy_duel) 스토어. 아잉 마작과 **같은 호스트 프로토콜**을 요구한다
     /// (`CrossyDuelStoreHost = GomokuStoreHost`). 판정·정산은 서버가 하고 판 구동기(`CrossyGame`)만 이 기기에서 돈다.
     let crossyDuel: CrossyDuelStore
     let alkkagi: AlkkagiOnlineStore
+    /// 아잉 윷놀이(2~4인 — 내부 이름 yut) 스토어. 같은 호스트 프로토콜(`YutStoreHost = GomokuStoreHost`).
+    /// 온라인 판은 서버 state 를 그대로 들고, 혼자 연습판만 로컬 엔진(YutGameState + YutBot)으로 돈다. 루비 판돈 없음.
+    let yut: YutStore
     /// 1:1 대기방(맥 1:1 여섯 게임 공용 — 방 = 상대 없는 신청). 창 여섯이 `DuelRoomsHub.store` 로 같은 스토어를 본다.
     let duelRooms = DuelRoomStore()
 

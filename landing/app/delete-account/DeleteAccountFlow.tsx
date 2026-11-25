@@ -32,7 +32,7 @@ const browserFetch = browserFetchFrom((url, init) => fetch(url, init));
 
 const MODES: { id: Mode; label: string; help: string }[] = [
   { id: "password", label: "비밀번호로 확인", help: "가입한 이메일과 비밀번호로 본인 확인을 해요." },
-  { id: "code", label: "메일 코드로 확인", help: "비밀번호를 모르면, 가입한 메일로 6자리 코드를 받아 본인 확인을 해요." },
+  { id: "code", label: "메일 코드로 확인", help: "비밀번호를 모르거나 구글·애플로 가입했다면, 가입한 메일로 6자리 코드를 받아 본인 확인을 해요. 애플로 가입하며 메일 가리기를 골랐다면 애플이 만든 주소를 넣어 주세요(아이폰 설정의 'Apple로 로그인'에서 아잉체크를 누르면 보여요)." },
 ];
 
 const FIELD =

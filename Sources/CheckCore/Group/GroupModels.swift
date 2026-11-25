@@ -9,15 +9,31 @@ package struct GroupList: Decodable, Equatable, Sendable {
     package var status: RPCStatus?
     package var mode: ServerMode?
     package var teams: [GroupSummary]?
+    /// 내가 낸 대기 중 가입 요청(계약 §13-7 — 앱을 다시 켜도 '승인 기다리는 중' · [요청 거두기]를 그린다). legacy 는 `[]`.
+    package var requestsOut: [GroupOutgoingRequest]?
 
-    package init(status: RPCStatus? = .ok, mode: ServerMode? = .legacy, teams: [GroupSummary]? = []) {
+    package init(status: RPCStatus? = .ok, mode: ServerMode? = .legacy, teams: [GroupSummary]? = [],
+                 requestsOut: [GroupOutgoingRequest]? = nil) {
         self.status = status
         self.mode = mode
         self.teams = teams
+        self.requestsOut = requestsOut
     }
 
     /// 처음 든 그룹 먼저(서버 순서 그대로). 상한(5)을 가정하지 않는다 — 소마가 상한에 드는지 질문 Q25.
     package var groups: [GroupSummary] { teams ?? [] }
+    /// 승인 기다리는 내 요청(없으면 빈 목록).
+    package var pendingOutgoing: [GroupOutgoingRequest] { requestsOut ?? [] }
+}
+
+/// `team_mine.requests_out[]` 한 줄 `{request_id, team_id, name, created_at}`(계약 §13-7). 거둘 때는 `cancelJoinRequest(teamID:)`.
+package struct GroupOutgoingRequest: Decodable, Equatable, Sendable, Identifiable {
+    package let requestId: String
+    package var teamId: String?
+    package var name: String?
+    package var createdAt: ServerInstant?
+
+    package var id: String { requestId }
 }
 
 /// `team_mine` 한 줄.
@@ -33,7 +49,10 @@ package struct GroupSummary: Decodable, Equatable, Sendable, Identifiable {
     package var weeklyGoalHours: Int?
     package var joinedAt: ServerInstant?
     package var prefs: GroupPrefs?
+    /// 그룹원 누구나 초대 코드를 꺼낼 수 있나(계약 §13-7 — 그룹원 누구나 이 칸을 본다). 바꾸기는 `GroupPatch.inviteByMembers`.
+    package var inviteByMembers: Bool?
     /// 코드를 꺼낼 수 있는 사람에게만(그룹장·부그룹장, `invite_by_members` 면 그룹원). 아니면 null.
+    /// legacy 는 그룹원 모두에게 `{code, link, expires_at:null, max_uses:null, uses:0}`(§13-6 B).
     package var invite: GroupInvite?
     package var pendingRequests: Int?
     package var chatUnread: Int?

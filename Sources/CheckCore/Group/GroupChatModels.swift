@@ -48,6 +48,18 @@ package struct GroupChatUnreadList: Decodable, Equatable, Sendable {
 package struct GroupChatUnreadItem: Decodable, Equatable, Sendable {
     package let teamId: String
     package var unread: Int?
+    /// 내가 볼 수 있는 마지막 글(계약 §13-7 — 들어오기 전 글 · 차단한 사람 글 · 가린 글 제외). 없으면 null.
+    package var last: GroupChatLastMessage?
+}
+
+/// `team_chat_unread.items[].last` `{message_id, from_display_name, preview, created_at}`(계약 §13-7). 목록 한 줄 미리보기용.
+package struct GroupChatLastMessage: Decodable, Equatable, Sendable {
+    package var messageId: Int64?
+    /// 탈퇴한 사람 글은 서버가 "탈퇴한 사용자"로 준다.
+    package var fromDisplayName: String?
+    /// 앞 40자. 사진만 있으면 "사진".
+    package var preview: String?
+    package var createdAt: ServerInstant?
 }
 
 // MARK: - 요청 본문
@@ -59,13 +71,15 @@ package struct TeamChatSendRequest: Encodable, Sendable {
     package let pClientMessageId: String
 }
 
+/// `team_chat_send_photo(p_team_id, p_photo_path, p_width, p_height, p_client_message_id, p_body default null)`(계약 §13-7 서명 고침).
+/// 이름 붙은 인자라 키 순서는 상관없다. `p_body` 는 값이 있을 때만.
 package struct TeamChatSendPhotoRequest: Encodable, Sendable {
     package let pTeamId: String
     package let pPhotoPath: String
     package let pWidth: Int
     package let pHeight: Int
-    package var pBody: String?
     package let pClientMessageId: String
+    package var pBody: String?
 }
 
 package struct TeamChatPageRequest: Encodable, Sendable {

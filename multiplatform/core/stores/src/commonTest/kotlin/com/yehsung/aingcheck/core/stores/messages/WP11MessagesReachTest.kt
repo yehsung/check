@@ -20,6 +20,7 @@ import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -329,6 +330,38 @@ class WP11MessagesReachTest {
         r.h.assertClean()
     }
 
+    @Test
+    fun deletedPeerNameAlsoReachesBubblesPokeLinesAndPokeOnlyRows(): Unit = runTest {
+        val r = rig { s ->
+            // A: 탈퇴한 상대가 보낸 말 · 찌르기(서버 이름 null → 폴백 '사용자') + 내가 보낸 말.
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = false, canSend = false, fromDeleted = true, name = null)
+            s.rows += ReachServer.Row("ap", peerA, 150, mine = false, kind = "poke", canSend = false, fromDeleted = true, name = null)
+            s.rows += ReachServer.Row("a2", peerA, 200, mine = true, canSend = false, fromDeleted = false, name = "사용자")
+            // C: 찌르기만 남은 탈퇴한 상대(목록 줄 이름 · 미리 보기가 찌르기 줄에서 온다).
+            s.rows += ReachServer.Row("cp", peerC, 120, mine = false, kind = "poke", canSend = false, fromDeleted = true, name = null)
+            // 기준선: 같은 모양의 살아 있는 상대 B.
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true, fromDeleted = false, name = "비")
+            s.rows += ReachServer.Row("bp", peerB, 150, mine = false, kind = "poke", canSend = true, fromDeleted = false, name = "비")
+        }
+        loadAll(r)
+        fun bubbles(peer: String) = r.store.conversationItems(peer).filterIsInstance<MessagesConversationItem.bubble>().filter { !it.isMine }
+        fun pokeTexts(peer: String) = r.store.conversationItems(peer).filterIsInstance<MessagesConversationItem.poke>().map { it.line.text }
+        // 말풍선 소리 · 메시지 신고 시트가 읽는 이름 · 찌르기 줄 주어가 '사용자'로 새지 않는다(대화 머리와 같은 이름).
+        assertEquals(listOf("탈퇴한 사용자"), bubbles(peerA).map { it.line.entry.peerName })
+        assertTrue(bubbles(peerA).all { it.line.entry.avatarURL == null })
+        assertTrue(pokeTexts(peerA).single().startsWith("탈퇴한 사용자님이"), pokeTexts(peerA).single())
+        val rows = r.store.threadItems(r.h.now()).associateBy { it.peerUserID }
+        val c = rows.getValue(peerC)
+        assertEquals("탈퇴한 사용자", c.peerName)
+        assertTrue(c.previewText.startsWith("탈퇴한 사용자님이"), c.previewText)
+        assertTrue(c.isPeerDeleted && c.isReadOnly)
+        // 기준선: 살아 있는 상대는 서버 이름 그대로.
+        assertEquals(listOf("비"), bubbles(peerB).map { it.line.entry.peerName })
+        assertTrue(pokeTexts(peerB).single().startsWith("비님이"), pokeTexts(peerB).single())
+        assertTrue(rows.getValue(peerB).previewText.startsWith("비님이"), rows.getValue(peerB).previewText)
+        r.h.assertClean()
+    }
+
     // ---------------------------------------------------------------- ⑤ 정지된 나 — 보내기 입구(서버 문)
 
     @Test
@@ -415,6 +448,46 @@ class WP11MessagesReachTest {
         assertTrue(r.h.count("app_user_directory") > directoriesBefore, "group 의 invalid 뒤 명부를 다시 받지 않았다")
         assertEquals(MessagesReachText.notSameGroupLine, r.store.composerNotice(peerB), "읽기만 줄이 결과 문구보다 앞선다")
         r.h.assertClean()
+    }
+
+    @Test
+    fun groupPhotoInvalidRefetchesHistoryAndDirectoryLikeText(): Unit = runTest {
+        // 글 보내기의 짝(위 시험): 사진 보내기가 group 에서 invalid 를 받으면 이력(can_send) · 명부를 다시 받는다. 기준선 legacy — 다시 받지 않는다.
+        for (mode in TestServerMode.entries) {
+            val server = ReachServer().apply { rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true) }
+            val h = StoreHarness(this) { r ->
+                when {
+                    r.rpcName == "send_photo_message" -> Reply.Json("""{"status":"invalid"}""")
+                    r.method == "POST" && r.path.startsWith("/storage/v1/object/message-photos/") -> Reply.Json("""{"Key":"ok"}""")
+                    else -> server.route(r)
+                }
+            }
+            h.serverMode = mode
+            h.signIn()
+            val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
+            store.photoEncoder = PhotoEncoding { data -> EncodedPhoto(data, 64, 48) }
+            store.photoComputeContext = StandardTestDispatcher(testScheduler)
+            store.newPhotoID = { "0f8fad5b-d9cb-469f-a165-000000000001" }
+            store.conversationDidAppear(peerB, "t1")
+            advanceUntilIdle()
+            store.preparePhoto("jpeg".encodeToByteArray(), peerB)
+            advanceUntilIdle()
+            assertTrue(store.photoDraft(peerB) != null, "$mode: 시험 조립 — 사진을 골라야 한다")
+            val histories = h.count("message_history_with_pokes")
+            val directories = h.count("app_user_directory")
+            store.sendPhotoDraft(peerB)
+            advanceUntilIdle()
+            assertEquals(1, h.count("send_photo_message"), "$mode")
+            assertEquals(MessageNoticeText.invalid, store.sendNotices[peerB], "$mode: 같은 그룹(can_send=true)이면 지금 일반 안내")
+            if (mode == TestServerMode.group) {
+                assertTrue(h.count("message_history_with_pokes") > histories, "group 의 사진 invalid 뒤 이력(can_send)을 다시 받지 않았다")
+                assertTrue(h.count("app_user_directory") > directories, "group 의 사진 invalid 뒤 명부를 다시 받지 않았다")
+            } else {
+                assertEquals(histories, h.count("message_history_with_pokes"), "legacy 가 판 9 보다 더 불렀다")
+                assertEquals(directories, h.count("app_user_directory"), "legacy 가 판 9 보다 더 불렀다")
+            }
+            h.assertClean()
+        }
     }
 
     @Test

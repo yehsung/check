@@ -13,6 +13,7 @@ package com.yehsung.aingcheck.core.stores.messages
 
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
+import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
 import com.yehsung.aingcheck.core.wire.models.PokeDirectoryEntry
 
 /** 보내기 막힘 사유(집중 [MessagesFocusBlock] 과 따로 — 이것이 앞선다). 문장은 [notice] 하나다. */
@@ -89,6 +90,22 @@ object MessagesReachRules {
 
     /** 줄 하나라도 `from_deleted` 인 상대(보낸 사람이 탈퇴 — 그 상대가 보낸 줄에만 선다). */
     fun deletedPeers(rows: Iterable<Row>): Set<String> = rows.filter { it.fromDeleted }.mapTo(LinkedHashSet()) { it.peerID }
+
+    /**
+     * 탈퇴한 상대의 메시지 줄을 '탈퇴한 사용자' · 사진 없음으로 바꿔 쓴다. 줄마다 실린 서버 이름(탈퇴 뒤에는 폴백 '사용자')이 말풍선 소리 ·
+     * 메시지 신고 시트로 새지 않게 — 대화 머리([MessagesStore.peerName]) · 목록 줄과 같은 이름이다.
+     */
+    fun asDeleted(entry: MessageEntry): MessageEntry =
+        MessageEntry(entry.wire.copy(peerName = MessagesReachText.deletedUser, peerAvatarURL = null))
+
+    /** 같은 일(찌르기 줄 — "○○님이 콕 찔렀어요" 의 주어 · 목록 미리 보기 · 찌르기만 있는 줄의 이름 · 사진). */
+    fun asDeleted(entry: MessagePokeLogEntry): MessagePokeLogEntry =
+        entry.copy(peerName = MessagesReachText.deletedUser, peerAvatarURL = null)
+
+    /** [deleted] 에 든 상대의 찌르기 줄만 [asDeleted] 로(없으면 같은 목록 그대로). */
+    fun namingDeleted(pokes: List<MessagePokeLogEntry>, deleted: Set<String>): List<MessagePokeLogEntry> =
+        if (deleted.isEmpty() || pokes.none { it.peerUserID in deleted }) pokes
+        else pokes.map { if (it.peerUserID in deleted) asDeleted(it) else it }
 
     /**
      * 그 상대에게 **새로** 보낼 수 있나(읽기만이 아닌가).

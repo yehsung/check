@@ -648,14 +648,21 @@ class MessagesStore(
     fun isHiddenByBlock(peerID: String): Boolean = peerID in hiddenBlockedPeerIDs
 
     /** 대화 화면 줄(말풍선 · 날짜 · **찌르기 기록** · 보내는 중). 찌르기는 차단 관문을 지난 [pokeLog] 에서 온다. */
-    fun conversationItems(peerID: String): List<MessagesConversationItem> = MessagesConversationRules.items(
-        messages = conversationMessages(peerID),
-        pokes = pokeLog(peerID),
-        chronology = pokeChronology,
-        pending = pendingOutgoing.filter { it.peerUserID == peerID },
-        receiptsAvailable = readReceiptsAvailable,
-        now = context.clock.now(),
-    )
+    fun conversationItems(peerID: String): List<MessagesConversationItem> {
+        // 〔판 10 · WP-11〕 탈퇴한 상대는 말풍선 소리 · 메시지 신고 시트 · 찌르기 줄("○○님이 콕 찔렀어요")도 '탈퇴한 사용자'다(대화 머리와 같은 이름 —
+        //   줄에 실린 서버 이름은 탈퇴 뒤 폴백 '사용자'다). legacy 서버에서는 탈퇴 줄이 없어 판 9 그대로다.
+        val deleted = isPeerDeleted(peerID)
+        val messages = conversationMessages(peerID)
+        val pokes = pokeLog(peerID)
+        return MessagesConversationRules.items(
+            messages = if (deleted) messages.map { MessagesReachRules.asDeleted(it) } else messages,
+            pokes = if (deleted) pokes.map { MessagesReachRules.asDeleted(it) } else pokes,
+            chronology = pokeChronology,
+            pending = pendingOutgoing.filter { it.peerUserID == peerID },
+            receiptsAvailable = readReceiptsAvailable,
+            now = context.clock.now(),
+        )
+    }
 
     fun draft(peerID: String): String = drafts[peerID] ?: ""
 

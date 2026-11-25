@@ -442,6 +442,11 @@ fun MessagesStore.sendPhotoDraft(peerID: String) {
                     } else {
                         // 〔판 10 · WP-11〕 정지 · 금칙어 · group 의 invalid(읽기만이면 '같은 그룹이 아니라서') — 글 보내기와 같은 문장. 설명 글은 입력칸에 남는다.
                         MessagesSendRules.notice(o, response.send.maxLength, isGroupMode, canReach(peerID))?.let { noteSendNotice(peerID, it) }
+                        // 〔판 10 · WP-11〕 group 의 invalid — 글 보내기와 같은 짝(소속이 바뀌었을 수 있다): 이력(can_send)과 명부를 다시 받아 읽기만 판정이 따라오게.
+                        if (isGroupMode && o == MessageSendOutcome.Invalid) {
+                            refreshPeopleDirectories()
+                            requestActivityRefresh(includeHistory = true)
+                        }
                     }
                 }
                 is MessagePhotoSendOutcome.unsupportedClient ->

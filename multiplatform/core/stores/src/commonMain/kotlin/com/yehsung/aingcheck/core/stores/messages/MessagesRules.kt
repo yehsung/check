@@ -446,7 +446,9 @@ object MessagesThreadListRules {
         deletedPeerIDs: Set<String> = emptySet(),
     ): List<MessagesThreadItem> {
         val unread = MessagesSortRules.combinedUnreadPeerIDs(messageUnreadPeerIDs, pokeUnreadPeerIDs)
-        val decorated = items(threads, pokes, chronology, zone, chatMarkdown).map { item ->
+        // 〔판 10 · WP-11〕 탈퇴한 상대의 찌르기 줄도 '탈퇴한 사용자'(미리 보기 "○○님이 콕 찔렀어요" · 찌르기만 있는 줄의 이름 · 사진).
+        val namedPokes = MessagesReachRules.namingDeleted(pokes, deletedPeerIDs)
+        val decorated = items(threads, namedPokes, chronology, zone, chatMarkdown).map { item ->
             val peer = item.peerUserID
             val isUnread = peer in unread
             val deleted = peer in deletedPeerIDs

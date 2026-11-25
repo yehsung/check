@@ -1,0 +1,145 @@
+// 계약: server-contract.md §3-6(team_chat_* 상태값) · §5-2 거르기 3(대화방 푸시 끄기 · 집중 · 조용한 시간) · §13-6 I(탈퇴한 사람) ·
+//       §13-7(team_chat_unread.last) · checkcore-group-layer.md §3-5 (g1) · 화면 자리 layout-B.md(B안 — 메시지 탭 맨 위 '그룹 대화방')
+// 〔판 10 · WP-12〕 그룹 대화방 글자 · 상태값 번역(순수). 1:1 메시지와 같은 해요체 · 같은 문장은 MessageNoticeText 를 그대로 쓴다.
+package com.yehsung.aingcheck.core.rules.text
+
+import com.yehsung.aingcheck.core.wire.messages.MessagePhotoText
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
+
+/** 보내기 결과가 화면에 남기는 것(상태값 하나 → 문구 · 방 닫기 · 숨김). */
+data class TeamChatSendEffect(
+    /** 입력칸 위 한 줄(null = 성공 · 숨김). */
+    val notice: String?,
+    /** 그룹을 나갔다(`not_member`) — 방을 닫고 `team_mine` 을 다시 읽는다. */
+    val closesRoom: Boolean = false,
+    /** 대화방이 꺼져 있다(`not_enabled` · 함수 없음) — 입구를 숨긴다. */
+    val hidesEntries: Boolean = false,
+    /** 사진 이름을 새로 지어야 한다(`invalid_photo` — 서버가 그 경로를 받지 않았다). */
+    val renewsPhoto: Boolean = false,
+)
+
+object TeamChatText {
+    // ---------------------------------------------------------------- 입구(메시지 탭 맨 위 · 그룹 카드)
+
+    const val sectionTitle = "그룹 대화방"
+    const val entryButton = "대화방"
+    const val mutedMarker = "알림 끔"
+    const val emptyPreview = "아직 글이 없어요"
+    const val unnamedGroup = "이름 없는 그룹"
+
+    /** 대화방 줄 TalkBack 한 문장(이름 · 안 읽은 수 · 알림 끔). */
+    fun rowAccessibility(name: String, unread: Long, muted: Boolean): String {
+        val parts = mutableListOf("$name 대화방")
+        if (unread > 0) parts += "안 읽은 글 ${unread}개"
+        if (muted) parts += mutedMarker
+        return parts.joinToString(", ")
+    }
+
+    /** 줄 꼬리 미리보기: 서버가 지은 글(`last` — 탈퇴한 사람은 서버가 '탈퇴한 사용자'로 준다)을 그대로 — 클라는 글자를 짓지 않는다. */
+    fun preview(fromDisplayName: String?, preview: String?): String {
+        val body = preview?.takeIf { it.isNotEmpty() } ?: return emptyPreview
+        val name = fromDisplayName?.takeIf { it.isNotEmpty() } ?: return body
+        return "$name: $body"
+    }
+
+    // ---------------------------------------------------------------- 방
+
+    /** 방 맨 위 안내(MS-06 — 들어온 뒤 글만 · 30일 · 읽음 표시 없음). */
+    const val joinedOnlyNote = "들어온 뒤 글부터 보여요 · 30일이 지난 글은 사라져요"
+
+    /** 집중 · 조용한 시간에는 푸시 없이 안 읽은 수만 쌓인다(§5-2 거르기 3). */
+    const val quietNote = "집중 모드나 조용한 시간에는 알림 없이 안 읽은 수만 쌓여요"
+
+    const val muteAction = "이 방 알림 끄기"
+    const val unmuteAction = "이 방 알림 켜기"
+    const val menuAccessibility = "대화방 더 보기"
+
+    /** 그룹 알림 끄기가 켜져 있으면 방 스위치는 효과가 없다(서버가 chat_muted 또는 notify_muted 면 안 보낸다). */
+    const val groupMutedNote = "그룹 알림이 꺼져 있어 이 방 알림도 오지 않아요"
+    const val mutedNotice = "이 방 알림을 껐어요"
+    const val unmutedNotice = "이 방 알림을 켰어요"
+    const val muteFailed = "알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요"
+
+    const val deletedUser = "탈퇴한 사용자"
+    const val hiddenBody = "운영자가 가린 글이에요"
+    const val photoRefused = "사진을 보여 줄 수 없어요"
+    const val photoFailed = MessagePhotoText.unavailable
+    const val photoLoading = MessagePhotoText.loadingLabel
+    const val photoOnlyAccessibility = "사진"
+
+    const val loadFailed = "대화를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"
+    const val olderButton = "이전 글 더 보기"
+    const val olderLoading = "이전 글을 불러오는 중…"
+    const val olderFailed = "이전 글을 못 불러왔어요 · 다시 시도"
+    const val emptyRoom = "아직 글이 없어요. 먼저 인사해 보세요"
+
+    /** 방이 닫혔다(그룹에서 나감 · 내보내짐 · 해산). */
+    const val closedNotMember = "이 그룹의 그룹원이 아니라서 대화방을 닫았어요"
+
+    /** 대화방이 꺼져 있다(켜는 날 전 · 되돌리기 · 함수 없음). 입구는 숨기고 열린 방에만 이 한 줄. */
+    const val notEnabled = "그룹 대화방은 아직 열리지 않았어요"
+
+    // ---------------------------------------------------------------- 보내기 상태값(§3-6 + invalid_photo)
+
+    const val forbiddenWord = "쓸 수 없는 말이 들어 있어요"
+    const val flood = "잠시 뒤에 다시 보내 주세요"
+    val blackout: String get() = MessageNoticeText.blackout
+    /** 정지 안내(WBS WP-12 — 정지 안내 · 제보 탭). 지금 탭 정지 띠(SuspendedBanner)와 같은 말: 보내기는 쉬고 제보는 연다. */
+    const val suspended = "이용이 정지돼 지금은 대화방에 글을 보낼 수 없어요 · 제보는 지금도 보낼 수 있어요"
+    val invalidPhoto: String get() = MessagePhotoText.invalidPhotoNotice
+    val tooLong: String get() = MessageNoticeText.tooLong(MessageBody.maxLength)
+    val notText: String get() = MessageNoticeText.notText
+
+    /** 모르는 상태값 · 응답 해석 실패가 아닌 거절. */
+    val failed: String get() = MessageNoticeText.invalid
+
+    /** 결과를 모르는 실패(오프라인 · 5xx · 해석 실패) — 같은 id 로 다시 보낼 수 있게 글을 남긴다. */
+    const val connection = "보내지 못했어요. 연결을 확인하고 다시 보내 주세요"
+    const val photoTooLarge = MessagePhotoText.tooLargeNotice
+    const val photoUnreadable = MessagePhotoText.unreadableNotice
+    const val photoUploadFailed = MessagePhotoText.uploadFailedNotice
+
+    /**
+     * 보내기 응답 status → 화면 효과. [photo] 면 `invalid_photo` 도 아는 낱말이다. ok 는 문구 없음. 모르는 낱말은 일반 실패로 접는다.
+     * 어느 status 든 **서버가 답했다** — 부르는 쪽은 client_message_id 를 버린다(결과를 모르는 실패만 쥔다).
+     */
+    fun sendEffect(status: String?, photo: Boolean = false): TeamChatSendEffect {
+        val words = if (photo) RPCStatusWords.teamChatSendPhoto else RPCStatusWords.teamChatSend
+        return when (RPCStatus.recognized(status, words)) {
+            RPCStatus.ok -> TeamChatSendEffect(notice = null)
+            RPCStatus.notMember -> TeamChatSendEffect(notice = closedNotMember, closesRoom = true)
+            RPCStatus.notEnabled -> TeamChatSendEffect(notice = notEnabled, hidesEntries = true)
+            RPCStatus.tooLong -> TeamChatSendEffect(notice = tooLong)
+            RPCStatus.notText -> TeamChatSendEffect(notice = notText)
+            RPCStatus.forbiddenWord -> TeamChatSendEffect(notice = forbiddenWord)
+            RPCStatus.flood -> TeamChatSendEffect(notice = flood)
+            RPCStatus.blackout -> TeamChatSendEffect(notice = blackout)
+            RPCStatus.suspended -> TeamChatSendEffect(notice = suspended)
+            RPCStatus.invalidPhoto -> TeamChatSendEffect(notice = invalidPhoto, renewsPhoto = true)
+            else -> TeamChatSendEffect(notice = failed)
+        }
+    }
+
+    // ---------------------------------------------------------------- 신고(report_target 'team_chat')
+
+    const val reportAction = "신고"
+    const val blockAction = "차단"
+    const val copyAction = "복사"
+    const val reportTitle = "이 글 신고하기"
+    const val reportLede = "이 글을 신고해요. 운영자만 봅니다."
+    const val reportSent = BlockReportText.reportSentNotice
+    const val reportRateLimited = "오늘은 신고를 더 보낼 수 없어요. 내일 다시 시도해 주세요"
+    const val reportFailed = "신고를 보내지 못했어요. 잠시 후 다시 시도해 주세요"
+    fun blocked(name: String): String = BlockReportText.blockedNotice(name)
+
+    /** `report_target` 응답 status → 한 줄(ok 면 접수 문구). 상태값은 report_content 와 같음 + invalid. */
+    fun reportNotice(status: String?): String = when (status) {
+        RPCStatus.ok -> reportSent
+        RPCStatus.rateLimit -> reportRateLimited
+        RPCStatus.tooLong -> BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength)
+        RPCStatus.invalidReason -> BlockReportText.reportReasonRequired
+        RPCStatus.notEnabled -> notEnabled
+        else -> reportFailed
+    }
+}

@@ -16,6 +16,8 @@ import com.yehsung.aingcheck.core.stores.messages.MessagesListRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesRouteTarget
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.blockPeer
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
+import com.yehsung.aingcheck.ui.screens.groups.TeamChatListSection
 import com.yehsung.aingcheck.ui.screens.messages.ConversationScreen
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesListScreen
@@ -77,15 +79,19 @@ object ReportSubject {
     }
 }
 
-/** 메시지 탭 뿌리(Dest.MessagesList). [open] 은 목적지를 쌓는다(NavGraph 의 open). */
+/**
+ * 메시지 탭 뿌리(Dest.MessagesList). [open] 은 목적지를 쌓는다(NavGraph 의 open).
+ * 〔판 10 · WP-12〕 [teamChat] 이 있으면 목록 맨 위에 '그룹 대화방' 절(B안) — 문이 닫혔거나(legacy · team_chat 꺼짐) 개인이면 절이 스스로 비고 호출도 없다.
+ */
 @Composable
-fun MessagesListEntry(store: MessagesStore, open: (Any) -> Unit, modifier: Modifier = Modifier) {
+fun MessagesListEntry(store: MessagesStore, open: (Any) -> Unit, modifier: Modifier = Modifier, teamChat: TeamChatStore? = null) {
     MessagesListScreen(
         store = store,
         onOpen = { peer -> open(Dest.Conversation(peer)) },
         onNewConversation = { open(Dest.NewConversationSheet) },
         onMegaphone = { open(Dest.MegaphoneSheet) },
         modifier = modifier,
+        topSection = teamChat?.let { chat -> { TeamChatListSection(chat, onOpen = { teamId -> open(Dest.TeamChat(teamId)) }) } },
     )
 }
 

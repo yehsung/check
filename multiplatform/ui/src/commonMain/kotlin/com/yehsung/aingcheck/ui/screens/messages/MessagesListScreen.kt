@@ -108,6 +108,8 @@ fun MessagesListScreen(
     onNewConversation: () -> Unit,
     onMegaphone: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 〔판 10 · WP-12〕 목록 맨 위(제목 바로 밑) 절 — 조립이 '그룹 대화방' 절(TeamChatListSection)을 넣는다. 없으면 판 9 그림 그대로. */
+    topSection: (@Composable () -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     DisposableEffect(store) {
@@ -130,6 +132,7 @@ fun MessagesListScreen(
                     onNewConversation = onNewConversation,
                 )
             }
+            topSection?.let { section -> item("team-chat") { section() } } // 〔WP-12〕 그룹 대화방 절(B안 — 메시지 탭 맨 위)
             // 내가 집중 중이면 목록 위 한 줄 — 입력줄 사유 · 서버 거절과 같은 문장("맥에서 집중을 끄면 보낼 수 있어요"). 맥에서 끈 값을 받으면
             // 스스로 사라진다(목록이 설 때 · 앞으로 올 때 · 켜짐일 때 60초 틱이 내 집중을 다시 묻는다 — MessagesStore.myFocusMode).
             MessagesFocusRules.listNotice(store.myFocusMode)?.let { notice ->

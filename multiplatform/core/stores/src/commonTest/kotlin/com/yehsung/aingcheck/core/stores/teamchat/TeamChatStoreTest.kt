@@ -1,0 +1,877 @@
+// 계약: server-contract.md §3-6 · §1-11 · §5-1 team_chat · §13-6 A·I · §13-7(last · team_chat_send_photo 서명) · checkcore-group-layer.md §3-5 · §4-4 (g1)
+// 〔판 10 · WP-12〕 그룹 대화방 스토어: legacy · team_chat 꺼짐 호출 0 · 쪽 넘김 · 중복 · mark_read 최댓값 · 보내기 상태값 · 모호한 실패 같은 id ·
+// 서버 status 면 id 버림 · not_member 닫힘 + team_mine · unread 지도 · 알림 끈 방 배지 제외 · last 미리보기 · 사진 경로 · 5MB · 서명 거절 자리 ·
+// 실시간 1초 합치기 · 방 알림 끄기 · 신고 · 차단 · 직접 GET 0 · 로그아웃 비움.
+package com.yehsung.aingcheck.core.stores.teamchat
+
+import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
+import com.yehsung.aingcheck.core.rules.text.TeamChatText
+import com.yehsung.aingcheck.core.session.app.ServerGate
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.core.stores.me.EncodedPhoto
+import com.yehsung.aingcheck.core.stores.me.PhotoEncoding
+import com.yehsung.aingcheck.core.stores.messages.Reply
+import com.yehsung.aingcheck.core.stores.messages.StoreHarness
+import com.yehsung.aingcheck.core.wire.json.SwiftJson
+import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.testkit.mock.PhoneForbiddenCalls
+import com.yehsung.aingcheck.testkit.mock.RecordedRequest
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TeamChatStoreTest {
+    private val me = StoreHarness.ME
+
+    private fun group(id: String, name: String, chatMuted: Boolean = false, notifyMuted: Boolean = false, chatUnread: Int = 0): String =
+        """{"team_id":"$id","name":"$name","role":"member","visibility":"public","join_policy":"open","admin_managed":false,""" +
+            """"member_count":3,"member_cap":50,"weekly_goal_hours":40,"joined_at":"2026-12-01T03:00:00+00:00",""" +
+            """"prefs":{"show_work":true,"notify_muted":$notifyMuted,"chat_muted":$chatMuted,"celebrate":true},"invite":null,""" +
+            """"pending_requests":0,"chat_unread":$chatUnread,"invite_by_members":false}"""
+
+    private fun mine(vararg rows: String): Reply = Reply.Json("""{"status":"ok","mode":"group","teams":[${rows.joinToString(",")}],"requests_out":[]}""")
+
+    private fun msg(id: Long, from: String? = OTHER, body: String? = "글 $id", hidden: Boolean = false, photo: String? = null, deleted: Boolean = false): String {
+        val sender = if (from == null) "null" else
+            """{"user_id":"$from","display_name":"가나","avatar_url":null,"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null}"""
+        val b = if (body == null) "null" else "\"$body\""
+        val p = if (photo == null) "null" else """{"path":"$photo","width":640,"height":480}"""
+        return """{"message_id":$id,"from":$sender,"from_deleted":$deleted,"body":$b,"photo":$p,"created_at":"2026-12-01T00:00:0${id % 10}Z","hidden":$hidden}"""
+    }
+
+    private fun page(ids: List<String>, next: Long? = null, status: String = "ok"): Reply =
+        Reply.Json("""{"status":"$status","items":[${ids.joinToString(",")}],"next":${next ?: "null"}}""")
+
+    private fun ok(extra: String = ""): Reply = Reply.Json("""{"status":"ok"$extra}""")
+
+    private class Env(val h: StoreHarness, val groups: GroupsStore, val store: TeamChatStore) {
+        fun chatCalls(): List<RecordedRequest> = h.server.requests.filter { (it.rpcName ?: "").startsWith("team_chat_") || it.path.contains("team-chat-photos") }
+        fun body(r: RecordedRequest): JsonObject = SwiftJson.parse(r.bodyText).jsonObject
+        fun last(rpc: String): RecordedRequest = h.server.requests.last { it.rpcName == rpc }
+        fun count(rpc: String): Int = h.server.requests.count { it.rpcName == rpc }
+    }
+
+    /**
+     * 하네스(group 이면 지난 실행의 app_bootstrap 저장본을 심어 로그인 직후부터 group) + 그룹 · 대화방 스토어. [route] 가 null 을 돌려주면 하네스 기본.
+     * [bootstrap] 을 주면 그 본문으로 app_bootstrap 에 답한다(기능 문을 바꿀 때).
+     */
+    private suspend fun TestScope.make(
+        mode: TestServerMode = TestServerMode.group,
+        teamMine: () -> Reply = { mine(group(TEAM_A, "우리 팀")) },
+        bootstrap: String? = null,
+        route: (RecordedRequest) -> Reply? = { null },
+    ): Env {
+        val h = StoreHarness(this) { r ->
+            when {
+                r.rpcName == ServerModeFixtures.TEAM_MINE && mode == TestServerMode.group -> teamMine()
+                r.rpcName == ServerModeFixtures.APP_BOOTSTRAP && bootstrap != null -> Reply.Json(bootstrap)
+                else -> route(r)
+            }
+        }
+        h.serverMode = mode
+        if (mode == TestServerMode.group) {
+            h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"$me","bootstrap":${bootstrap ?: ServerModeFixtures.appBootstrapGroup}}""")
+        }
+        val groups = GroupsStore(h.context, h.storeScope)
+        var n = 0
+        val store = TeamChatStore(h.context, groups, h.storeScope, makeClientID = { n += 1; "c0000000-0000-4000-8000-00000000000$n" })
+        store.photoComputeContext = EmptyCoroutineContext
+        store.coalesceSeconds = 1.0
+        h.signIn(me)
+        return Env(h, groups, store)
+    }
+
+    // ---------------------------------------------------------------- 문(legacy · team_chat 꺼짐 = 숨김 · 호출 0)
+
+    // 없으면: 켜는 날 전(legacy)에 team_chat_* 가 나가 not_enabled 를 받거나 · 메시지 탭에 빈 대화방 절이 선다.
+    @Test
+    fun legacyHidesEntriesAndMakesZeroCalls(): Unit = runTest {
+        val e = make(mode = TestServerMode.legacy)
+        e.store.listDidAppear()
+        e.store.appDidBecomeActive()
+        e.store.sessionDidSignIn()
+        e.store.handleSignal()
+        e.store.open(TEAM_A)
+        e.store.setDraft("안녕", TEAM_A)
+        assertFalse(e.store.send(TEAM_A))
+        e.store.requestPhoto("$TEAM_A/$OTHER/$FILE.jpg")
+        e.store.setRoomMuted(TEAM_A, true)
+        advanceUntilIdle()
+        assertFalse(e.store.gateOpen)
+        assertFalse(e.store.entriesVisible)
+        assertEquals(emptyList(), e.store.rooms)
+        assertEquals(0, e.store.badgeCount)
+        assertEquals(emptyList(), e.chatCalls().map { it.key })
+        assertEquals(0, e.count("team_set_my_prefs"))
+        e.h.assertClean()
+    }
+
+    // 없으면: group 모드라도 features.team_chat=false 인 날 대화방 호출이 나간다(서버는 not_enabled — 기능 문이 정본).
+    @Test
+    fun groupModeWithTeamChatOffMakesZeroCalls(): Unit = runTest {
+        val off = ServerModeFixtures.appBootstrapGroup.replace("\"team_chat\":true", "\"team_chat\":false")
+        val e = make(bootstrap = off)
+        assertTrue(e.groups.isOpen, "그룹 화면 문은 열림")
+        e.store.listDidAppear()
+        e.store.handleSignal()
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertFalse(e.store.entriesVisible)
+        assertEquals(emptyList(), e.chatCalls().map { it.key })
+        e.h.assertClean()
+    }
+
+    // 없으면: 문은 열렸는데 서버가 not_enabled(되돌리기 · 판 어긋남)로 답할 때 입구가 남아 헛조회가 이어진다.
+    @Test
+    fun notEnabledFromServerHidesEntries(): Unit = runTest {
+        val e = make(route = { r -> if (r.rpcName == "team_chat_unread") Reply.Json("""{"status":"not_enabled"}""") else null })
+        assertTrue(e.store.entriesVisible)
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        assertTrue(e.store.serverUnavailable)
+        assertFalse(e.store.entriesVisible)
+        assertEquals(0, e.store.badgeCount)
+        e.h.assertClean()
+    }
+
+    // 없으면: 개인(그룹 0)에게 빈 '그룹 대화방' 절이 선다.
+    @Test
+    fun personalHasNoEntries(): Unit = runTest {
+        val e = make(teamMine = { mine() })
+        assertFalse(e.store.entriesVisible)
+        assertEquals(emptyList(), e.store.rooms)
+        e.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- 방: 쪽 넘김 · 중복 · 정렬 · 읽음 커서
+
+    // 없으면: 위로 올릴 때 같은 쪽을 또 받거나(p_before 빠짐) · 겹친 줄이 두 번 · 순서가 뒤집혀 최신 글이 위에 선다.
+    @Test
+    fun pagingDedupesAndSortsNewestLast(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> if (r.bodyText.contains("p_before")) page(listOf(msg(3), msg(2), msg(1)), next = null) else page(listOf(msg(5), msg(4), msg(3)), next = 3)
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(listOf(3L, 4L, 5L), e.store.messages.map { it.messageId })
+        assertEquals(3L, e.store.nextBefore)
+        val first = e.body(e.h.server.requests.first { it.rpcName == "team_chat_page" })
+        assertEquals(setOf("p_team_id"), first.keys, "첫 쪽은 서버 기본값(p_before · p_limit 키 없음)")
+        e.store.loadOlder(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), e.store.messages.map { it.messageId }, "id 3 은 한 번")
+        assertEquals(JsonPrimitive(3), e.body(e.last("team_chat_page"))["p_before"])
+        assertNull(e.store.nextBefore, "next null = 더 이전 글 없음")
+        assertNull(e.store.loadOlder(TEAM_A), "커서가 없으면 부르지 않는다")
+        e.h.assertClean()
+    }
+
+    // 없으면: 읽음 커서가 첫 줄 id 로 가거나(안 읽은 수가 남음) · 같은 값으로 거듭 나간다.
+    @Test
+    fun markReadSendsMaxIDOnceAndOnNewMessages(): Unit = runTest {
+        var items = listOf(msg(7), msg(9), msg(8))
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(items)
+                "team_chat_mark_read" -> ok()
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":0}]}""")
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(1, e.count("team_chat_mark_read"))
+        assertEquals(JsonPrimitive(9), e.body(e.last("team_chat_mark_read"))["p_up_to"])
+        e.store.loadLatest(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(1, e.count("team_chat_mark_read"), "새 글이 없으면 다시 안 보낸다")
+        items = listOf(msg(10), msg(9))
+        e.store.handleSignal()
+        advanceUntilIdle()
+        assertEquals(2, e.count("team_chat_mark_read"))
+        assertEquals(JsonPrimitive(10), e.body(e.last("team_chat_mark_read"))["p_up_to"])
+        assertEquals(listOf(7L, 8L, 9L, 10L), e.store.messages.map { it.messageId })
+        e.h.assertClean()
+    }
+
+    // 없으면: 오래 떠나 있다 돌아와 첫 쪽(50줄)과 지금 줄 사이에 빈 구간이 생겨도 이어 붙여, 그 사이 글이 영원히 안 보인다.
+    @Test
+    fun gapAfterLongAbsenceReplacesRows(): Unit = runTest {
+        assertTrue(TeamChatRules.isGap(listOf(m(1), m(2)), listOf(m(60), m(61)), firstPageHasOlder = true))
+        assertFalse(TeamChatRules.isGap(listOf(m(1), m(2)), listOf(m(2), m(3)), firstPageHasOlder = true))
+        assertFalse(TeamChatRules.isGap(listOf(m(1), m(2)), listOf(m(60)), firstPageHasOlder = false))
+        assertEquals(listOf(1L, 2L, 3L), TeamChatRules.merge(listOf(m(3), m(1)), listOf(m(2), m(1))).map { it.messageId })
+    }
+
+    private fun m(id: Long) = com.yehsung.aingcheck.core.wire.models.GroupChatMessage(messageId = id, body = "b$id")
+
+    // ---------------------------------------------------------------- 보내기
+
+    // 없으면: 서버 상태값이 일반 실패로 접히거나, 답을 받은 뒤에도 id 를 쥐어 다음 글이 서버 중복 거르기에 먹힌다.
+    @Test
+    fun sendStatusesShowSentencesAndDropTheID(): Unit = runTest {
+        var status = "ok"
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_send" -> Reply.Json("""{"status":"$status","message_id":1}""")
+                "team_chat_page" -> page(listOf(msg(1)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val expected = mapOf(
+            "forbidden_word" to "쓸 수 없는 말이 들어 있어요",
+            "flood" to "잠시 뒤에 다시 보내 주세요",
+            "blackout" to MessageNoticeText.blackout,
+            "suspended" to TeamChatText.suspended,
+            "too_long" to MessageNoticeText.tooLong(200),
+            "not_text" to MessageNoticeText.notText,
+            "weird_new_word" to MessageNoticeText.invalid,
+        )
+        val ids = mutableListOf<String>()
+        for ((s, sentence) in expected) {
+            status = s
+            e.store.setDraft("안녕", TEAM_A)
+            assertTrue(e.store.send(TEAM_A))
+            advanceUntilIdle()
+            assertEquals(sentence, e.store.notice, s)
+            assertNull(e.store.pendingSend, "서버가 답했다 — id 버림($s)")
+            assertEquals("안녕", e.store.draft(TEAM_A), "거절이면 글이 남는다($s)")
+            ids += e.body(e.last("team_chat_send"))["p_client_message_id"]!!.jsonPrimitive.content
+        }
+        assertEquals(ids.size, ids.toSet().size, "답을 받은 뒤엔 매번 새 id")
+        assertTrue(ids.all { it == it.lowercase() }, "소문자 uuid")
+        e.h.assertClean()
+    }
+
+    // 없으면: 오프라인 · 5xx · 해석 실패 뒤 다시 보내면 새 id 라 앞 글이 실은 저장됐을 때 두 통이 된다 · 낙관 삽입으로 같은 글이 두 번 보인다.
+    @Test
+    fun ambiguousFailuresKeepTheSameIDAndOkReloadsFirstPage(): Unit = runTest {
+        val replies = ArrayDeque(listOf(Reply.Offline, Reply.serverDown, Reply.Json("not json", 200), Reply.Json("""{"status":"ok","message_id":2}""")))
+        var pageItems = listOf(msg(1))
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_send" -> replies.removeFirst()
+                "team_chat_page" -> page(pageItems)
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val pagesBefore = e.count("team_chat_page")
+        e.store.setDraft("  모호해  ", TEAM_A)
+        repeat(3) {
+            assertTrue(e.store.send(TEAM_A))
+            advanceUntilIdle()
+            assertEquals(TeamChatText.connection, e.store.notice)
+            assertEquals("c0000000-0000-4000-8000-000000000001", e.store.pendingSend?.clientMessageID, "결과 모름 — 같은 id 를 쥔다")
+            assertEquals(listOf(1L), e.store.messages.map { it.messageId }, "낙관 삽입 없음")
+        }
+        pageItems = listOf(msg(2, from = me, body = "모호해"), msg(1))
+        assertTrue(e.store.send(TEAM_A))
+        advanceUntilIdle()
+        val sends = e.h.server.requests.filter { it.rpcName == "team_chat_send" }.map { e.body(it) }
+        assertEquals(4, sends.size)
+        assertEquals(1, sends.map { it["p_client_message_id"]!!.jsonPrimitive.content }.toSet().size, "네 번 모두 같은 id")
+        assertEquals("모호해", sends.last()["p_body"]!!.jsonPrimitive.content, "1:1 과 같은 정규화(앞뒤 공백)")
+        assertNull(e.store.pendingSend)
+        assertEquals("", e.store.draft(TEAM_A), "ok 뒤에만 비운다")
+        assertEquals(pagesBefore + 1, e.count("team_chat_page"), "ok 뒤 첫 쪽 다시")
+        assertEquals(listOf(1L, 2L), e.store.messages.map { it.messageId })
+        assertTrue(e.store.messages.last().from?.userId == me)
+        assertEquals(1, e.store.sentCount)
+        // 4xx(서버가 답함)는 id 를 버린다 → 다음은 새 id.
+        replies.addAll(listOf(Reply.Json("""{"message":"bad"}""", 400), Reply.Json("""{"status":"ok","message_id":3}""")))
+        e.store.setDraft("다음", TEAM_A)
+        e.store.send(TEAM_A)
+        advanceUntilIdle()
+        assertNull(e.store.pendingSend, "4xx = 답을 받음")
+        e.store.send(TEAM_A)
+        advanceUntilIdle()
+        val tail = e.h.server.requests.filter { it.rpcName == "team_chat_send" }.takeLast(2).map { e.body(it)["p_client_message_id"]!!.jsonPrimitive.content }
+        assertNotEquals(tail[0], tail[1])
+        e.h.assertClean()
+    }
+
+    // 없으면: 200자를 넘는 글을 잘라 보내거나(사람이 쓴 글이 사라짐) · 그대로 서버에 보내 too_long 을 받는다.
+    @Test
+    fun overLengthIsBlockedNotTruncated(): Unit = runTest {
+        val e = make(route = { r -> if (r.rpcName == "team_chat_page") page(emptyList()) else null })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val long = "가".repeat(201)
+        e.store.setDraft(long, TEAM_A)
+        assertFalse(e.store.canSend(TEAM_A))
+        assertFalse(e.store.send(TEAM_A))
+        assertEquals(TeamChatText.tooLong, e.store.notice)
+        assertEquals(long, e.store.draft(TEAM_A), "자르지 않는다")
+        e.store.setDraft("   ", TEAM_A)
+        assertFalse(e.store.send(TEAM_A), "빈 글")
+        assertEquals(0, e.count("team_chat_send"))
+        e.h.assertClean()
+    }
+
+    // 없으면: 그룹에서 내보내진 뒤에도 방이 열려 있고 · 내 그룹 목록이 옛 값으로 남는다.
+    @Test
+    fun notMemberClosesRoomAndRereadsTeamMine(): Unit = runTest {
+        var pageStatus = "ok"
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(listOf(msg(1)), status = pageStatus)
+                "team_chat_mark_read" -> ok()
+                "team_chat_send" -> Reply.Json("""{"status":"not_member"}""")
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val mines = e.count(ServerModeFixtures.TEAM_MINE)
+        e.store.setDraft("안녕", TEAM_A)
+        e.store.send(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(TEAM_A, e.store.closedTeamID)
+        assertNull(e.store.openTeamID)
+        assertEquals(TeamChatText.closedNotMember, e.store.notice)
+        assertEquals(mines + 1, e.count(ServerModeFixtures.TEAM_MINE), "team_mine 다시")
+        // 쪽 읽기도 같다.
+        pageStatus = "not_member"
+        e.store.open(TEAM_A)
+        assertNull(e.store.closedTeamID, "다시 열면 닫힘 표시를 걷는다")
+        advanceUntilIdle()
+        assertEquals(TEAM_A, e.store.closedTeamID)
+        assertEquals(mines + 2, e.count(ServerModeFixtures.TEAM_MINE))
+        e.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- 안 읽은 수 · 배지 · 미리보기
+
+    // 없으면: 알림 끈 방(방 · 그룹)의 수가 탭 배지에 더해지거나 · `last` 미리보기가 버려지거나 · 그룹 순서가 서버 순서와 어긋난다.
+    @Test
+    fun unreadMapPreviewAndMutedRoomsExcludedFromBadge(): Unit = runTest {
+        val e = make(
+            teamMine = { mine(group(TEAM_A, "가 팀"), group(TEAM_B, "나 팀", chatMuted = true), group(TEAM_C, "다 팀", notifyMuted = true)) },
+            route = { r ->
+                if (r.rpcName == "team_chat_unread") {
+                    Reply.Json(
+                        """{"status":"ok","items":[{"team_id":"$TEAM_A","unread":3,"last":{"message_id":9,"from_display_name":"가나","preview":"안녕","created_at":"2026-12-01T00:00:00Z"}},""" +
+                            """{"team_id":"$TEAM_B","unread":5,"last":{"message_id":4,"from_display_name":"탈퇴한 사용자","preview":"사진"}},{"team_id":"$TEAM_C","unread":2,"last":null}]}""",
+                    )
+                } else {
+                    null
+                }
+            },
+        )
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        val rooms = e.store.rooms
+        assertEquals(listOf(TEAM_A, TEAM_B, TEAM_C), rooms.map { it.teamID })
+        assertEquals(listOf(3L, 5L, 2L), rooms.map { it.unread })
+        assertEquals(listOf(false, true, true), rooms.map { it.muted })
+        assertEquals("가나: 안녕", rooms[0].preview)
+        assertEquals("탈퇴한 사용자: 사진", rooms[1].preview, "서버 글자 그대로")
+        assertEquals(TeamChatText.emptyPreview, rooms[2].preview)
+        assertEquals(3, e.store.badgeCount, "알림 끈 방 둘(5 · 2)은 배지에서 뺀다")
+        e.h.assertClean()
+    }
+
+    // 없으면: 대화방 절을 연 뒤 앞으로 와서 team_mine 을 다시 읽어도 배지가 옛 team_chat_unread 값에 머문다.
+    @Test
+    fun newerTeamMineChatUnreadWinsOverOlderUnreadFetch(): Unit = runTest {
+        var unreadOnMine = 0
+        val e = make(
+            teamMine = { mine(group(TEAM_A, "가 팀", chatUnread = unreadOnMine)) },
+            route = { r -> if (r.rpcName == "team_chat_unread") Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":4}]}""") else null },
+        )
+        assertEquals(0, e.store.badgeCount)
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        assertEquals(4, e.store.badgeCount)
+        unreadOnMine = 7
+        e.groups.refresh()
+        advanceUntilIdle()
+        assertEquals(7, e.store.badgeCount, "team_mine 이 더 새 값")
+        e.h.assertClean()
+    }
+
+    // 없으면: 신호가 몰릴 때마다 조회가 나가 실시간 예산(§13-1 #9)을 태우거나, 열린 방이 새 글을 이어 읽지 않는다.
+    @Test
+    fun realtimeSignalsCoalesceToOneUnreadAndOneRoomRead(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
+                "team_chat_page" -> page(listOf(msg(1)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val pages = e.count("team_chat_page")
+        repeat(5) { e.store.handleSignal() }
+        advanceTimeBy(900)
+        runCurrent()
+        assertEquals(0, e.count("team_chat_unread"), "1초 창 안에는 아직")
+        advanceUntilIdle()
+        assertEquals(1, e.count("team_chat_unread"))
+        assertEquals(pages + 1, e.count("team_chat_page"), "열린 방 이어 읽기 한 번")
+        e.store.close(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(2, e.count("team_chat_unread"), "〔검토〕 방을 나오면 안 읽은 수를 한 번 다시")
+        e.store.handleSignal()
+        advanceUntilIdle()
+        assertEquals(3, e.count("team_chat_unread"))
+        assertEquals(pages + 1, e.count("team_chat_page"), "방이 닫혀 있으면 안 읽은 수만")
+        e.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- 사진
+
+    // 없으면: 사진이 남의 폴더 · 대문자 경로로 올라가 403 · RPC 에 다른 경로가 실림 · 파일 이름과 멱등 키가 갈린다.
+    @Test
+    fun photoUploadsToTeamFolderThenSendsPhotoRPC(): Unit = runTest {
+        val jpeg = ByteArray(1000) { 7 }
+        val e = make(route = { r ->
+            when {
+                r.path.startsWith("/storage/v1/object/team-chat-photos/") -> Reply.Json("{}")
+                r.rpcName == "team_chat_send_photo" -> Reply.Json("""{"status":"ok","message_id":5}""")
+                r.rpcName == "team_chat_page" -> page(emptyList())
+                else -> null
+            }
+        })
+        e.store.photoEncoder = PhotoEncoding { EncodedPhoto(jpeg, 640, 480) }
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.preparePhoto(byteArrayOf(1, 2), TEAM_A)
+        advanceUntilIdle()
+        val draft = e.store.photoDraft(TEAM_A)!!
+        assertTrue(e.store.sendPhoto(TEAM_A))
+        advanceUntilIdle()
+        val path = "$TEAM_A/$me/${draft.id}.jpg"
+        val upload = e.h.server.requests.single { it.path.startsWith("/storage/v1/object/team-chat-photos/") }
+        assertEquals("/storage/v1/object/team-chat-photos/$path", upload.path)
+        assertEquals("POST", upload.method)
+        assertFalse(upload.headers.keys.any { it.equals("x-upsert", true) })
+        val rpc = e.body(e.last("team_chat_send_photo"))
+        assertEquals(setOf("p_team_id", "p_photo_path", "p_width", "p_height", "p_client_message_id"), rpc.keys, "설명 없음 = p_body 키 없음(checkcore §8)")
+        assertEquals(path, rpc["p_photo_path"]!!.jsonPrimitive.content)
+        assertEquals(draft.id, rpc["p_client_message_id"]!!.jsonPrimitive.content, "파일 이름 = 멱등 키")
+        assertNull(e.store.photoDraft(TEAM_A))
+        assertEquals(TeamChatPhotoState.loaded, e.store.photoState(path), "내 사진은 받지 않고 올린 바이트로")
+        e.h.assertClean()
+    }
+
+    // 없으면: 5MB 넘는 사진을 올려 저장소가 끊는 데 왕복을 쓰거나 조용히 사라진다.
+    @Test
+    fun photoOverFiveMegabytesNeverUploads(): Unit = runTest {
+        val e = make(route = { r -> if (r.rpcName == "team_chat_page") page(emptyList()) else null })
+        e.store.photoEncoder = PhotoEncoding { EncodedPhoto(ByteArray(5 * 1024 * 1024 + 1), 4000, 3000) }
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.preparePhoto(byteArrayOf(1), TEAM_A)
+        advanceUntilIdle()
+        assertNull(e.store.photoDraft(TEAM_A))
+        assertEquals(TeamChatText.photoTooLarge, e.store.notice)
+        assertEquals(0, e.h.server.requests.count { it.path.contains("team-chat-photos") })
+        e.h.assertClean()
+    }
+
+    // 없으면: 사진 올리기 뒤 RPC 가 끊기면 다시 [보내기]가 새 이름으로 또 올려 같은 사진이 두 장 · 서버가 답한 뒤 같은 이름을 다시 써 중복에 먹힌다.
+    @Test
+    fun photoAmbiguousRpcKeepsNameServerStatusRenewsIt(): Unit = runTest {
+        val replies = ArrayDeque(listOf(Reply.Offline, Reply.Json("""{"status":"invalid_photo"}"""), Reply.Json("""{"status":"ok","message_id":5}""")))
+        val e = make(route = { r ->
+            when {
+                r.path.startsWith("/storage/v1/object/team-chat-photos/") -> Reply.Json("{}")
+                r.rpcName == "team_chat_send_photo" -> replies.removeFirst()
+                r.rpcName == "team_chat_page" -> page(emptyList())
+                else -> null
+            }
+        })
+        e.store.photoEncoder = PhotoEncoding { EncodedPhoto(ByteArray(10), 10, 10) }
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.preparePhoto(byteArrayOf(1), TEAM_A)
+        advanceUntilIdle()
+        val first = e.store.photoDraft(TEAM_A)!!.id
+        e.store.sendPhoto(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(TeamChatText.connection, e.store.notice)
+        assertEquals(first, e.store.photoDraft(TEAM_A)?.id, "결과 모름 — 같은 이름")
+        assertTrue(e.store.photoDraft(TEAM_A)!!.uploaded)
+        e.store.sendPhoto(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(1, e.h.server.requests.count { it.path.startsWith("/storage/v1/object/team-chat-photos/") }, "올린 파일은 다시 안 올린다")
+        assertEquals(TeamChatText.invalidPhoto, e.store.notice)
+        val renewed = e.store.photoDraft(TEAM_A)!!
+        assertNotEquals(first, renewed.id, "서버가 답했다 — 새 이름")
+        assertFalse(renewed.uploaded)
+        e.store.sendPhoto(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(2, e.h.server.requests.count { it.path.startsWith("/storage/v1/object/team-chat-photos/") })
+        assertNull(e.store.photoDraft(TEAM_A))
+        e.h.assertClean()
+    }
+
+    // 없으면: 서명 거절(들어오기 전 글 · 차단 사이)이 '다시' 단추로 그려져 누를 때마다 거절을 또 받는다 · 모양 틀린 경로로 서명을 구한다.
+    @Test
+    fun signRefusalBecomesPlaceholderWithoutRetries(): Unit = runTest {
+        val refused = "$TEAM_A/$OTHER/$FILE.jpg"
+        val flaky = "$TEAM_A/$OTHER/${FILE.replace('a', 'b')}.jpg"
+        var flakyStatus = 500
+        val e = make(route = { r ->
+            when {
+                r.method == "POST" && r.path == "/storage/v1/object/sign/team-chat-photos/$refused" -> Reply.Json("""{"message":"denied"}""", 403)
+                r.method == "POST" && r.path == "/storage/v1/object/sign/team-chat-photos/$flaky" ->
+                    if (flakyStatus == 500) Reply.Json("""{"message":"boom"}""", 500) else Reply.Json("""{"signedURL":"/object/sign/team-chat-photos/$flaky?token=t"}""")
+                r.method == "GET" && r.path == "/storage/v1/object/sign/team-chat-photos/$flaky" -> Reply.Json("JPEG")
+                else -> null
+            }
+        })
+        e.store.requestPhoto(refused)
+        advanceUntilIdle()
+        assertEquals(TeamChatPhotoState.refused, e.store.photoState(refused))
+        e.store.retryPhoto(refused)
+        e.store.requestPhoto(refused)
+        advanceUntilIdle()
+        assertEquals(1, e.h.server.requests.count { it.path.endsWith(refused) }, "거절은 다시 묻지 않는다")
+        e.store.requestPhoto(flaky)
+        advanceUntilIdle()
+        assertEquals(TeamChatPhotoState.failed, e.store.photoState(flaky))
+        flakyStatus = 200
+        e.store.retryPhoto(flaky)
+        advanceUntilIdle()
+        assertEquals(TeamChatPhotoState.loaded, e.store.photoState(flaky))
+        e.store.requestPhoto("$OTHER/$FILE.jpg")
+        assertEquals(TeamChatPhotoState.refused, e.store.photoState("$OTHER/$FILE.jpg"), "두 마디(1:1 모양) = 요청 없이 자리")
+        assertEquals(0, e.h.server.requests.count { it.path.endsWith("$OTHER/$FILE.jpg") && !it.path.contains(TEAM_A) })
+        e.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- 줄 모양
+
+    // 없으면: 탈퇴한 사람 글에 빈 이름 · 남의 사진이 서거나, 가린 글 본문이 그대로 보이거나, 사진 없는 사람이 빈 동그라미가 된다.
+    @Test
+    fun rowsShowDeletedHiddenAndCharacterFallback(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(listOf(
+                    msg(1, from = null, deleted = true, body = "잘 있어요"),
+                    msg(2, hidden = true, body = "나쁜 말"),
+                    msg(3, from = me, body = "내 글"),
+                    msg(4, body = null, photo = "t1/u1/f1.jpg"),
+                ))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val (deleted, hidden, mine, badPhoto) = e.store.rows(TEAM_A)
+        assertEquals(TeamChatText.deletedUser, deleted.senderName)
+        assertTrue(deleted.isDeletedSender)
+        assertNull(deleted.sender, "기본 그림(사진 · 캐릭터 없음)")
+        assertTrue(deleted.canReport, "글 id 로 신고는 된다")
+        assertFalse(deleted.canBlock)
+        assertEquals(TeamChatText.hiddenBody, hidden.body)
+        assertFalse(hidden.canReport)
+        assertTrue(mine.isMine)
+        assertFalse(mine.canReport)
+        assertFalse(mine.canBlock)
+        assertEquals("fox", hidden.sender?.character, "avatar_url null 이면 캐릭터 · 머리글자(PersonAvatar)")
+        assertNull(hidden.sender?.avatarUrl)
+        assertTrue(badPhoto.photoUnshowable, "모양 틀린 사진 칸 = '사진을 보여 줄 수 없어요' 자리")
+        assertNull(badPhoto.photo)
+        e.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- 방 알림 끄기 · 신고 · 차단
+
+    // 없으면: 방 알림 끄기가 그룹 전체 알림을 끄거나(notify_muted) · 끈 뒤 team_mine 을 안 읽어 다른 화면이 옛 값을 그린다.
+    @Test
+    fun muteRoomSetsChatMutedAndRereadsTeamMine(): Unit = runTest {
+        var muted = false
+        val e = make(
+            teamMine = { mine(group(TEAM_A, "가 팀", chatMuted = muted)) },
+            route = { r -> if (r.rpcName == "team_set_my_prefs") { muted = true; ok(""","prefs":{"chat_muted":true}""") } else null },
+        )
+        val mines = e.count(ServerModeFixtures.TEAM_MINE)
+        assertFalse(e.store.isRoomMuted(TEAM_A))
+        e.store.setRoomMuted(TEAM_A, true)
+        advanceUntilIdle()
+        assertEquals("""{"p_patch":{"chat_muted":true},"p_team_id":"$TEAM_A"}""", sorted(e.last("team_set_my_prefs").bodyText))
+        assertTrue(e.store.isRoomMuted(TEAM_A))
+        assertTrue(e.store.isEffectivelyMuted(TEAM_A))
+        assertFalse(e.store.isGroupMuted(TEAM_A))
+        assertEquals(TeamChatText.mutedNotice, e.store.notice)
+        assertEquals(mines + 1, e.count(ServerModeFixtures.TEAM_MINE))
+        e.h.assertClean()
+    }
+
+    // 없으면: 신고가 1:1 report_content 로 가거나, 글 id · 그룹이 빠져 운영자가 어느 방 글인지 모른다.
+    @Test
+    fun reportUsesReportTargetTeamChat(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(listOf(msg(41)))
+                "team_chat_mark_read" -> ok()
+                "report_target" -> Reply.Json("""{"status":"ok","report_id":"r1"}""")
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val row = e.store.rows(TEAM_A).single()
+        assertFalse(e.store.report(TEAM_A, row, null, ""), "사유 없음")
+        assertEquals(0, e.count("report_target"))
+        assertTrue(e.store.report(TEAM_A, row, ContentReportReason.spam, "  "))
+        assertEquals(
+            """{"p_kind":"team_chat","p_reason":"spam","p_ref":"41","p_target_user":"$OTHER","p_team_id":"$TEAM_A"}""",
+            sorted(e.last("report_target").bodyText),
+        )
+        assertEquals(0, e.count("report_content"))
+        assertEquals(TeamChatText.reportSent, e.store.notice)
+        e.h.assertClean()
+    }
+
+    // 없으면: 차단한 사람 글이 서버 답까지 방에 남거나, 실패해도 감춘 채로 남는다.
+    @Test
+    fun blockHidesSenderAndReloads(): Unit = runTest {
+        var blockReply: Reply = Reply.Json("", 204)
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(listOf(msg(1), msg(2, from = me)))
+                "team_chat_mark_read" -> ok()
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
+                "block_user" -> blockReply
+                else -> null
+            }
+        })
+        val blocked = mutableListOf<String>()
+        e.store.onBlocked = { blocked += it }
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val pages = e.count("team_chat_page")
+        assertTrue(e.store.block(TEAM_A, OTHER.uppercase(), "가나"))
+        assertEquals(listOf(2L), e.store.rows(TEAM_A).map { it.messageID }, "곧바로 감춘다")
+        advanceUntilIdle()
+        assertEquals(1, e.count("block_user"))
+        assertEquals(pages + 1, e.count("team_chat_page"), "서버가 차단 사이 글을 뺀 첫 쪽")
+        assertEquals(TeamChatText.blocked("가나"), e.store.notice)
+        assertEquals(listOf(OTHER), blocked, "〔검토〕 서버가 받은 뒤 한 번 · 소문자 — 조립이 1:1 차단 숨김에 잇는다")
+        assertFalse(e.store.block(TEAM_A, me, "나"), "나 자신은 차단하지 않는다")
+        // 실패하면 알리지 않는다(1:1 쪽을 걷지 않는다).
+        blockReply = Reply.serverDown
+        assertTrue(e.store.block(TEAM_A, THIRD, "다라"))
+        advanceUntilIdle()
+        assertEquals(listOf(OTHER), blocked)
+        e.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- 그물 · 로그아웃
+
+    // 없으면: 대화방 표를 직접 GET 해(정책 0 → 빈 배열 · 켜는 날 회수) 화면이 비거나 금지 호출 그물에 걸린다.
+    @Test
+    fun noDirectTableReadsAndResetClearsEverything(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(listOf(msg(1)), next = 1)
+                "team_chat_mark_read" -> ok()
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":2}]}""")
+                else -> null
+            }
+        })
+        e.store.listDidAppear()
+        e.store.open(TEAM_A)
+        e.store.setDraft("남은 글", TEAM_A)
+        advanceUntilIdle()
+        assertEquals(0, e.h.server.requests.count { it.path.startsWith("/rest/v1/team_chat_") }, "team_chat_messages · team_chat_reads 직접 GET 0")
+        assertEquals(emptyList(), PhoneForbiddenCalls.violations(e.h.server.requests, TestServerMode.group))
+        e.store.reset()
+        assertNull(e.store.openTeamID)
+        assertEquals(emptyList(), e.store.messages)
+        assertEquals(emptyMap(), e.store.unreadItems)
+        assertEquals("", e.store.draft(TEAM_A))
+        assertNull(e.store.nextBefore)
+        assertNull(e.store.notice)
+        e.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- 〔검토〕 겹침 · 수명 · 계정
+
+    // 없으면: 이전 쪽 읽기가 도는 사이 첫 쪽이 빈 구간으로 새로 서면, 늦게 온 옛 쪽이 새 첫 쪽 앞에 붙고 커서가 옛 쪽 것(null)으로 바뀌어
+    // 그 사이 글(6~97)이 영영 안 보인다(실시간 · 보낸 뒤 첫 쪽과 위로 올리기가 겹칠 때).
+    @Test
+    fun olderPageInFlightDuringGapResetIsDropped(): Unit = runTest {
+        val olderGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var latest = listOf(msg(5), msg(4), msg(3))
+        var latestNext: Long? = 3
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" ->
+                    if (r.bodyText.contains("p_before")) Reply.Gate(olderGate, page(listOf(msg(2), msg(1)), next = null)) else page(latest, next = latestNext)
+                "team_chat_mark_read" -> ok()
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(3L, e.store.nextBefore)
+        e.store.loadOlder(TEAM_A)
+        runCurrent()
+        assertTrue(e.store.isLoadingOlder, "옛 커서(3)로 이전 쪽이 도는 중")
+        latest = listOf(msg(100), msg(99), msg(98))
+        latestNext = 98
+        e.store.loadLatest(TEAM_A)
+        runCurrent()
+        assertEquals(listOf(98L, 99L, 100L), e.store.messages.map { it.messageId }, "빈 구간 — 첫 쪽으로 새로 선다")
+        assertEquals(98L, e.store.nextBefore)
+        assertFalse(e.store.isLoadingOlder)
+        olderGate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(98L, 99L, 100L), e.store.messages.map { it.messageId }, "옛 커서의 쪽은 버린다(구멍 없음)")
+        assertEquals(98L, e.store.nextBefore, "커서는 새 첫 쪽의 것")
+        assertNotNull(e.store.loadOlder(TEAM_A), "새 커서로 다시 올릴 수 있다")
+        runCurrent()
+        assertEquals(JsonPrimitive(98), e.body(e.last("team_chat_page"))["p_before"])
+        e.h.assertClean()
+    }
+
+    // 없으면: 지금 탭 카드 · 그룹 화면에서 연 방을 읽고 나와도, 그 사이 다시 읽은 team_mine 의 읽기 전 chat_unread 가 '더 새 값'으로 남아
+    // 메시지 탭 배지가 다음 목록 열기까지 옛 수에 머문다.
+    @Test
+    fun leavingARoomRereadsUnreadSoTheBadgeDropsAfterReading(): Unit = runTest {
+        var serverUnread = 4
+        var mineUnread = 4
+        val e = make(
+            teamMine = { mine(group(TEAM_A, "가 팀", chatUnread = mineUnread)) },
+            route = { r ->
+                when (r.rpcName) {
+                    "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":$serverUnread}]}""")
+                    "team_chat_page" -> page(listOf(msg(9)))
+                    "team_chat_mark_read" -> {
+                        serverUnread = 0
+                        ok()
+                    }
+                    else -> null
+                }
+            },
+        )
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        assertEquals(4, e.store.badgeCount)
+        // 새 글 하나 — 앞으로 와서 team_mine 을 다시 읽었다(그 값이 더 새 값).
+        mineUnread = 5
+        serverUnread = 5
+        e.groups.refresh()
+        advanceUntilIdle()
+        assertEquals(5, e.store.badgeCount, "team_mine 이 더 새 값(읽기 전)")
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(0, e.store.badgeCount, "열린 방은 0")
+        e.store.close(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(0, e.store.badgeCount, "읽고 나오면 0 — team_mine 의 읽기 전 값(5)으로 돌아가지 않는다")
+        e.h.assertClean()
+    }
+
+    // 없으면: 뒤에 있는 동안(실시간 끊김) 온 글이 앞으로 와도 배지 · 열린 방에 안 붙는다 · 앞으로 옴 · 로그인 · 목록이 한 순간에 겹치면 세 번 묻는다.
+    @Test
+    fun foregroundRereadsUnreadAndOpenRoomOnce(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
+                "team_chat_page" -> page(listOf(msg(1)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val pages = e.count("team_chat_page")
+        val unreads = e.count("team_chat_unread")
+        e.store.appDidBecomeActive()
+        e.store.sessionDidSignIn()
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        assertEquals(unreads + 1, e.count("team_chat_unread"), "겹친 부름은 한 번")
+        assertEquals(pages + 1, e.count("team_chat_page"), "열린 방 첫 쪽 이어 읽기")
+        e.h.assertClean()
+    }
+
+    // 없으면: 로그아웃 사슬을 거치지 않고 다른 계정으로 바꿔 타면(같은 그룹) 앞 계정의 `last` 미리보기가 다음 사람 줄에 보이고, 앞 계정의 읽음 커서
+    // 때문에 다음 사람이 방을 열어도 mark_read 가 안 나가 안 읽은 수가 영영 남는다.
+    @Test
+    fun accountSwitchWithoutSignOutDropsThePreviousOwnersValues(): Unit = runTest {
+        var firstOwner = true
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_unread" ->
+                    if (firstOwner) {
+                        Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":2,"last":{"message_id":9,"from_display_name":"가나","preview":"비밀"}}]}""")
+                    } else {
+                        Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":1,"last":null}]}""")
+                    }
+                "team_chat_page" -> page(listOf(msg(9)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.listDidAppear()
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals("가나: 비밀", e.store.rooms.single().preview)
+        val marks = e.count("team_chat_mark_read")
+        firstOwner = false
+        e.h.signInAs(SECOND_USER)
+        assertEquals(TeamChatText.emptyPreview, e.store.rooms.single().preview, "앞 계정의 미리보기가 새지 않는다")
+        assertEquals(emptyList(), e.store.rows(TEAM_A), "앞 계정의 글도 그리지 않는다")
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(marks + 1, e.count("team_chat_mark_read"), "다음 사람의 읽음 커서는 새로 — 같은 id 라도 보낸다")
+        e.h.assertClean()
+    }
+
+    private fun sorted(body: String): String {
+        fun canon(e: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement = when (e) {
+            is JsonObject -> JsonObject(e.entries.sortedBy { it.key }.associate { it.key to canon(it.value) })
+            else -> e
+        }
+        return canon(SwiftJson.parse(body)).toString()
+    }
+
+    private companion object {
+        const val TEAM_A = "11111111-1111-4111-8111-111111111111"
+        const val TEAM_B = "aaaaaaaa-1111-4111-8111-111111111111"
+        const val TEAM_C = "cccccccc-1111-4111-8111-111111111111"
+        const val OTHER = "22222222-2222-4222-8222-222222222222"
+        const val THIRD = "33333333-3333-4333-8333-333333333333"
+        const val SECOND_USER = "44444444-4444-4444-8444-444444444444"
+        const val FILE = "abcdef12-3456-4789-8abc-def012345678"
+    }
+}

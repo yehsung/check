@@ -1,0 +1,1026 @@
+// 계약: server-contract.md §3-6(team_chat_send · team_chat_send_photo · team_chat_page · team_chat_mark_read · team_chat_unread) · §1-5 · §1-11 ·
+//       §5-1(team_chat 신호) · §13-1 #9(실시간 예산 — 신호는 1초 합치기) · §13-6 A(legacy = not_enabled → 숨김 · 호출 0) · §13-6 I · §13-7(last ·
+//       team_chat_send_photo 서명) · checkcore-group-layer.md §3-5 · §3-6 · §4-4 (g1) · 화면 자리 layout-B.md(B안)
+// 〔판 10 · WP-12〕 그룹 대화방 스토어(앱에 하나). 세대 가드는 확성기 스토어(MegaphoneStore)와 같은 꼴 — 세션 세대 + 이 스토어의 reset 세대 + 방 순번.
+package com.yehsung.aingcheck.core.stores.teamchat
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.net.AuthErrorDisposition
+import com.yehsung.aingcheck.core.net.AuthErrorRules
+import com.yehsung.aingcheck.core.net.PrivateStorageError
+import com.yehsung.aingcheck.core.net.blockUser
+import com.yehsung.aingcheck.core.net.fetchGroupChatPage
+import com.yehsung.aingcheck.core.net.fetchGroupChatPhotoData
+import com.yehsung.aingcheck.core.net.fetchGroupChatUnread
+import com.yehsung.aingcheck.core.net.markGroupChatRead
+import com.yehsung.aingcheck.core.net.reportTarget
+import com.yehsung.aingcheck.core.net.sendGroupChat
+import com.yehsung.aingcheck.core.net.sendGroupChatPhoto
+import com.yehsung.aingcheck.core.net.setMyGroupPrefs
+import com.yehsung.aingcheck.core.net.uploadGroupChatPhoto
+import com.yehsung.aingcheck.core.rules.text.BlockReportAction
+import com.yehsung.aingcheck.core.rules.text.BlockReportRules
+import com.yehsung.aingcheck.core.rules.text.ContentReportDetail
+import com.yehsung.aingcheck.core.rules.text.MessageBody
+import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
+import com.yehsung.aingcheck.core.rules.text.TeamChatText
+import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.core.stores.me.EncodedPhoto
+import com.yehsung.aingcheck.core.stores.me.PhotoEncoding
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
+import com.yehsung.aingcheck.core.stores.messages.serviceErrorFacts
+import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
+import com.yehsung.aingcheck.core.wire.messages.TeamChatPhotoWire
+import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.core.wire.models.GroupChatMessage
+import com.yehsung.aingcheck.core.wire.models.GroupChatSendResponse
+import com.yehsung.aingcheck.core.wire.models.GroupChatUnreadItem
+import com.yehsung.aingcheck.core.wire.models.GroupPrefs
+import com.yehsung.aingcheck.core.wire.models.GroupSummary
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import com.yehsung.aingcheck.core.wire.models.ReportTargetKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+/** 결과를 모르는 실패로 쥔 글 하나(같은 방 · 같은 본문을 다시 보내면 같은 id — 앞 것이 실은 저장됐으면 서버가 한 통으로 남긴다). */
+data class TeamChatPendingSend(val teamID: String, val body: String, val clientMessageID: String)
+
+/** 고른 사진(보내기 전). [id] 가 파일 이름이자 p_client_message_id 다. [uploaded] 면 다시 [보내기] 때 올리기를 건너뛴다. */
+class TeamChatPhotoDraft(val id: String, val teamID: String, val encoded: EncodedPhoto, val uploaded: Boolean = false) {
+    fun with(id: String = this.id, uploaded: Boolean = this.uploaded) = TeamChatPhotoDraft(id, teamID, encoded, uploaded)
+    override fun equals(other: Any?): Boolean = other is TeamChatPhotoDraft && other.id == id && other.teamID == teamID && other.uploaded == uploaded
+    override fun hashCode(): Int = id.hashCode() * 31 + teamID.hashCode()
+}
+
+/** 사진 한 장의 받기 상태. [refused] = 서명 거절(400 · 403 · 404) — 다시 받지 않고 '사진을 보여 줄 수 없어요' 자리(오류 띠 아님). */
+enum class TeamChatPhotoState { loading, loaded, failed, refused }
+
+/**
+ * 그룹 대화방 스토어.
+ *
+ * - **문**: 입구 · 호출은 서버 문 `chatOpen`(group ∧ groups_ui ∧ team_chat — WBS §1-2)이 열렸을 때만. legacy · team_chat 꺼짐이면 **호출 0**(§13-6 A —
+ *   그때는 모든 함수가 not_enabled). 문이 열렸는데 서버가 not_enabled · 함수 없음이면 [serverUnavailable] 로 입구를 숨긴다(다음 성공에서 풀림).
+ * - **방**: 최신 글이 아래. 위로 올리면 `p_before = next`. message_id 로 중복을 지우고 정렬([TeamChatRules.merge]). 들어가면 · 새 글을 받으면 받은 가장 큰
+ *   id 로 `team_chat_mark_read`(읽음 표시 없음 — 안 읽은 수 커서만).
+ * - **보내기**: 낙관 삽입 없이 ok 뒤 첫 쪽을 다시 받는다. `client_message_id`(소문자 uuid)는 **결과를 모르는 실패**(오프라인 · 5xx · 해석 실패)면
+ *   쥐고 같은 방 · 같은 본문의 다음 [보내기]에 다시 쓴다. 서버가 status 로 답하면(어떤 값이든) 버린다. 200자를 넘으면 자르지 않고 막는다(카운터 빨강).
+ * - **실시간** `team_chat`: 1초 합치기 → `team_chat_unread` + 열린 방이면 첫 쪽 다시(본문의 team_id 는 믿지 않는다 — 다른 방이면 빈 결과, Q-17).
+ * - **안 읽은 수**: `team_chat_unread`(+ `last` 미리보기)가 정본이되, 그 뒤 `team_mine` 을 다시 읽었으면 그 `chat_unread` 가 더 새 값이다. 알림 끈 방
+ *   (`chat_muted` · `notify_muted`)은 탭 배지에서 뺀다(B안 보완). 다시 묻는 때: 목록이 섬 · 실시간 · 방을 나옴 · 앞으로 옴([appDidBecomeActive]) ·
+ *   로그인 · 대화방 문이 열림([sessionDidSignIn] — 조립이 부른다). 겹치면 하나로 합친다.
+ */
+@OptIn(ExperimentalUuidApi::class)
+class TeamChatStore(
+    val context: SessionContext,
+    private val groupsStore: GroupsStore,
+    parentScope: CoroutineScope,
+    /** client_message_id · 사진 파일 이름(시험이 바꾼다). 소문자 uuid. */
+    var makeClientID: () -> String = { Uuid.random().toString().lowercase() },
+) {
+    val scope: CoroutineScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
+
+    /** 사진 줄이기(앱 조립이 넣는다 — 1:1 메시지와 같은 길: 긴 변 1600px · JPEG · HEIC 등도 JPEG 로). 없으면 [사진] 단추가 서지 않는다. */
+    var photoEncoder: PhotoEncoding? = null
+
+    /** 줄이기가 도는 자리(시험은 시험 디스패처). */
+    var photoComputeContext: CoroutineContext = Dispatchers.Default
+
+    /** 실시간 신호 합치기 창(초 — 계약 §13-1 #9 예산). */
+    var coalesceSeconds: Double = 1.0
+
+    /**
+     * 〔검토〕 차단이 서버에서 끝났다(소문자 user id). 앱 조립이 1:1 메시지 스토어의 차단 숨김 · 차단 목록에 잇는다 — 차단은 앱 전체 일이라 대화방에서
+     * 막은 사람의 1:1 대화 · 게임 상대 줄도 같은 순간에 걷혀야 한다(1:1 시트에서 막은 것과 같은 결과).
+     */
+    var onBlocked: ((String) -> Unit)? = null
+
+    // ---------------------------------------------------------------- 상태(화면이 읽는다)
+
+    /** 문은 열렸는데 서버가 not_enabled · 함수 없음으로 답했다(입구 숨김). */
+    var serverUnavailable: Boolean by mutableStateOf(false)
+        private set
+
+    /** 그룹별 `team_chat_unread` 마지막 성공값. */
+    var unreadItems: Map<String, GroupChatUnreadItem> by mutableStateOf(emptyMap())
+        private set
+
+    /** 열린 방(null = 방 화면 없음). */
+    var openTeamID: String? by mutableStateOf(null)
+        private set
+
+    /** 열린 방의 글(오름차순 — 마지막이 가장 최근). */
+    var messages: List<GroupChatMessage> by mutableStateOf(emptyList())
+        private set
+
+    /** 다음 쪽 커서(`p_before`). null = 더 이전 글 없음. */
+    var nextBefore: Long? by mutableStateOf(null)
+        private set
+
+    /** 첫 쪽을 한 번이라도 받았다(빈 방 안내를 그 뒤에만). */
+    var roomLoaded: Boolean by mutableStateOf(false)
+        private set
+    var isLoading: Boolean by mutableStateOf(false)
+        private set
+    var loadFailed: Boolean by mutableStateOf(false)
+        private set
+    var isLoadingOlder: Boolean by mutableStateOf(false)
+        private set
+    var olderFailed: Boolean by mutableStateOf(false)
+        private set
+
+    /** 방이 닫혔다(`not_member`) — 그 방 id. 화면은 이 값이 제 방이면 뒤로 간다. */
+    var closedTeamID: String? by mutableStateOf(null)
+        private set
+
+    /** 방 위 · 입력칸 위 한 줄. */
+    var notice: String? by mutableStateOf(null)
+        private set
+    var noticeIsError: Boolean by mutableStateOf(false)
+        private set
+
+    var drafts: Map<String, String> by mutableStateOf(emptyMap())
+        private set
+    var isSending: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * ok 로 끝난 글 보내기 수와 그 본문(정규화). 입력칸은 이 값이 바뀌면 같은 글일 때만 프로그램 편집으로 비운다 — 한글 조합 중인 칸은 스토어 초안을
+     * 비워도 덮이지 않으므로(ComposerInputRules.externalDraft) 조합을 끝내며 비우는 자리가 따로 있어야 한다.
+     */
+    var sentCount: Int by mutableStateOf(0)
+        private set
+    var lastSentBody: String? = null
+        private set
+
+    /** 결과를 모르는 실패로 쥔 id(시험이 읽는다). */
+    var pendingSend: TeamChatPendingSend? = null
+        private set
+
+    var photoDraft: TeamChatPhotoDraft? by mutableStateOf(null)
+        private set
+    var photoPreparing: Boolean by mutableStateOf(false)
+        private set
+    var photoStates: Map<String, TeamChatPhotoState> by mutableStateOf(emptyMap())
+        private set
+
+    var isMuting: Boolean by mutableStateOf(false)
+        private set
+    var isReporting: Boolean by mutableStateOf(false)
+        private set
+
+    /** `report_target` 이 없는 서버 — [신고] 를 숨긴다. */
+    var reportUnavailable: Boolean by mutableStateOf(false)
+        private set
+
+    /** 방금 차단한 사람(서버 답 전 · 뒤 — 그 사람 글을 곧바로 감춘다. 다시 받은 쪽은 서버가 이미 뺀다). */
+    var hiddenSenders: Set<String> by mutableStateOf(emptySet())
+        private set
+    var blockingUserID: String? by mutableStateOf(null)
+        private set
+
+    // ---------------------------------------------------------------- 내부 장부
+
+    private var resetGeneration = 0
+    private var roomToken = 0
+
+    /** 〔검토〕 줄이 첫 쪽으로 새로 섰다(빈 구간) — 그 앞에 나간 이전 쪽 읽기는 옛 커서라 버린다(안 버리면 새 첫 쪽과 옛 쪽 사이에 구멍이 남는다). */
+    private var pageEpoch = 0
+
+    /** 〔검토〕 값의 주인(소문자 user id). 로그아웃을 거치지 않은 계정 바꿔 타기에도 앞 계정의 미리보기 · 읽음 커서가 새지 않게 다르면 비운다. */
+    private var stateOwner: String? by mutableStateOf(null)
+    private var unreadBase: List<GroupSummary>? = null
+    private var muteOverrides: Map<String, Boolean> by mutableStateOf(emptyMap())
+    private var muteBase: List<GroupSummary>? = null
+    private val lastMarked = HashMap<String, Long>()
+    private var unreadJob: Job? = null
+    private var unreadRerun = false
+    private var latestJob: Job? = null
+    private var latestRerun = false
+    private var coalesceJob: Job? = null
+    private val photoBytes = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
+    private var photoToken = 0
+
+    // ---------------------------------------------------------------- 파생값
+
+    private val isSignedIn: Boolean get() = context.sessionStore.isSignedIn
+    private val me: String? get() = context.sessionStore.userID
+
+    /** 서버 문(호출해도 되는가). legacy · team_chat 꺼짐이면 false — 호출 0. */
+    val gateOpen: Boolean get() = context.serverGate.chatOpen && isSignedIn
+
+    /** 입구(메시지 탭 맨 위 절 · 그룹 카드 [대화방])를 그릴까. 개인(그룹 0)은 절이 없다. */
+    val entriesVisible: Boolean get() = gateOpen && !serverUnavailable && groupsStore.groups.isNotEmpty()
+
+    /** 보내기 입구(정지면 끈다 — 서버도 suspended 로 거절). */
+    val sendOpen: Boolean get() = gateOpen && !serverUnavailable && context.serverGate.sendEntriesOpen
+
+    private fun group(teamID: String): GroupSummary? = groupsStore.groups.firstOrNull { it.teamId == teamID }
+
+    fun groupName(teamID: String): String = group(teamID)?.name?.takeIf { it.isNotEmpty() } ?: TeamChatText.unnamedGroup
+
+    /** 이 방 알림 끔(`chat_muted`) — 방금 바꾼 값은 다음 `team_mine` 까지 덮어 둔다. */
+    fun isRoomMuted(teamID: String): Boolean {
+        if (muteBase === groupsStore.groups) muteOverrides[teamID]?.let { return it }
+        return group(teamID)?.prefs?.chatMuted == true
+    }
+
+    /** 그룹 알림 끔(`notify_muted`) — 켜져 있으면 방 스위치는 효과가 없다. */
+    fun isGroupMuted(teamID: String): Boolean = group(teamID)?.prefs?.notifyMuted == true
+
+    /** 배지에서 빼고 회색으로 그리는 방. */
+    fun isEffectivelyMuted(teamID: String): Boolean = isRoomMuted(teamID) || isGroupMuted(teamID)
+
+    /** 지금 계정의 `team_chat_unread` 값(앞 계정 것이면 빈 지도 — [stateOwner]). 상태를 먼저 읽는다(화면이 그 값의 바뀜을 구독하게). */
+    private val ownedUnread: Map<String, GroupChatUnreadItem>
+        get() {
+            val items = unreadItems
+            val owner = stateOwner
+            return if (owner != null && owner == currentUser()) items else emptyMap()
+        }
+
+    /** 안 읽은 수: `team_chat_unread` 를 받은 뒤 `team_mine` 을 다시 읽지 않았으면 그 값, 아니면 `team_mine.chat_unread`. 열린 방은 0. */
+    fun unreadCount(teamID: String): Long {
+        if (openTeamID == teamID && roomLoaded) return 0
+        val fresh = if (unreadBase === groupsStore.groups) ownedUnread[teamID]?.unread else null
+        return maxOf(0L, fresh ?: group(teamID)?.chatUnread ?: 0L)
+    }
+
+    /** 메시지 탭 맨 위 줄(team_mine 순서). */
+    val rooms: List<TeamChatRoomRow>
+        get() {
+            if (!entriesVisible) return emptyList()
+            val unread = ownedUnread
+            return groupsStore.groups.map { g ->
+                val last = unread[g.teamId]?.last
+                TeamChatRoomRow(
+                    teamID = g.teamId,
+                    name = g.name?.takeIf { it.isNotEmpty() } ?: TeamChatText.unnamedGroup,
+                    unread = unreadCount(g.teamId),
+                    muted = isEffectivelyMuted(g.teamId),
+                    preview = TeamChatText.preview(last?.fromDisplayName, last?.preview),
+                )
+            }
+        }
+
+    /** 메시지 탭 배지 몫(알림 끈 방 제외). 문이 닫혔으면 0. */
+    val badgeCount: Int get() = TeamChatRules.badge(rooms)
+
+    /** 열린 방의 그릴 줄(방금 차단한 사람 글은 감춘다). */
+    fun rows(teamID: String): List<TeamChatRowModel> {
+        val rows = messages
+        val hidden = hiddenSenders
+        if (openTeamID != teamID || stateOwner != currentUser()) return emptyList()
+        return rows.filter { m -> m.from?.userId?.let { it.lowercase() !in hidden } ?: true }.map { TeamChatRules.row(it, me) }
+    }
+
+    fun draft(teamID: String): String = drafts[teamID] ?: ""
+
+    fun setDraft(text: String, teamID: String) {
+        if (draft(teamID) == text) return
+        drafts = drafts + (teamID to text)
+        if (notice != null && noticeIsError) setNotice(null)
+    }
+
+    fun canSend(teamID: String): Boolean =
+        sendOpen && !isSending && openTeamID == teamID && MessageBody.validate(draft(teamID)) is MessageBodyValidation.ok
+
+    val showsPhotoButton: Boolean get() = photoEncoder != null && sendOpen
+
+    fun canPickPhoto(teamID: String): Boolean = showsPhotoButton && !isSending && !photoPreparing && openTeamID == teamID
+
+    fun photoDraft(teamID: String): TeamChatPhotoDraft? = photoDraft?.takeIf { it.teamID == teamID }
+
+    fun photoState(path: String): TeamChatPhotoState? = photoStates[path]
+
+    fun photoImage(path: String): ByteArray? = if (photoStates[path] == TeamChatPhotoState.loaded) photoBytes[path] else null
+
+    // ---------------------------------------------------------------- 안 읽은 수
+
+    /** 메시지 탭 목록이 섰다 — 안 읽은 수(+ 미리보기)를 한 번 묻는다. */
+    fun listDidAppear() {
+        refreshUnread(rerunIfRunning = false)
+    }
+
+    /**
+     * 〔검토〕 앱이 앞으로 왔다(뒤에 있는 동안 실시간이 끊겨 신호를 놓쳤다) — 안 읽은 수를 다시 묻고, 방이 열려 있으면 첫 쪽을 이어 읽는다.
+     * 도는 읽기가 있으면 그것으로 갈음한다(겹친 부름은 하나). 문이 닫혔으면 아무것도 부르지 않는다.
+     */
+    fun appDidBecomeActive() {
+        if (!gateOpen) return
+        refreshUnread(rerunIfRunning = false)
+        openTeamID?.let { loadLatest(it) }
+    }
+
+    /**
+     * 〔검토〕 로그인했다 · 대화방 문이 열렸다(로그인 뒤 app_bootstrap · 켜는 날 app_config) — 안 읽은 수(+ `last`)를 한 번 묻는다. 문이 아직 닫혀
+     * 있으면 부르지 않는다(문이 열리는 순간 조립이 다시 부른다). 같은 순간 여러 번 불려도 한 번만 나간다([refreshUnread] 합치기).
+     */
+    fun sessionDidSignIn() {
+        refreshUnread(rerunIfRunning = false)
+    }
+
+    /**
+     * `team_chat_unread` 한 번. 문이 닫혔으면 부르지 않는다. 도는 읽기가 있으면 새로 내지 않고 그것을 돌려준다 — [rerunIfRunning] 이면(그 읽기가
+     * 나간 **뒤** 새 글 신호 · 차단처럼 값이 바뀌었을 때) 끝난 뒤 한 번 더, 아니면(목록이 섬 · 방을 나옴 · 앞으로 옴 · 로그인) 도는 읽기로 충분하다.
+     */
+    fun refreshUnread(rerunIfRunning: Boolean = true): Job? {
+        if (!gateOpen) return null
+        adoptOwner()
+        unreadJob?.takeIf { it.isActive }?.let {
+            if (rerunIfRunning) unreadRerun = true
+            return it
+        }
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        val job = scope.launch {
+            do {
+                unreadRerun = false
+                val base = groupsStore.groups
+                try {
+                    val response = context.withSessionRetry { s -> service.fetchGroupChatUnread(s.accessToken) }
+                    if (!isCurrent(generation, reset)) return@launch
+                    when {
+                        response == null || response.status == RPCStatus.notEnabled -> serverUnavailable = true
+                        RPCStatus.isOK(response.status) -> {
+                            serverUnavailable = false
+                            unreadItems = (response.items ?: emptyList()).associateBy { it.teamId }
+                            unreadBase = base
+                        }
+                        else -> Unit
+                    }
+                } catch (e: Throwable) {
+                    if (!isCurrent(generation, reset)) return@launch
+                    // 일시 실패 — 받아 둔 값을 그대로 둔다(배지가 깜박이지 않게).
+                }
+            } while (unreadRerun && isCurrent(generation, reset))
+        }
+        unreadJob = job
+        return job
+    }
+
+    /** 실시간 `team_chat`(본문은 버린다). 1초 합치기 → 안 읽은 수 + 열린 방 이어 읽기. */
+    fun handleSignal() {
+        if (!gateOpen) return
+        if (coalesceJob?.isActive == true) return
+        val generation = context.generation
+        val reset = resetGeneration
+        coalesceJob = scope.launch {
+            delay((maxOf(0.0, coalesceSeconds) * 1000.0).toLong())
+            if (!isCurrent(generation, reset)) return@launch
+            coalesceJob = null
+            refreshUnread()
+            openTeamID?.let { loadLatest(it) }
+        }
+    }
+
+    // ---------------------------------------------------------------- 방 열기 · 닫기 · 읽기
+
+    /** 방 화면이 섰다. 다른 방이면 줄을 비우고 첫 쪽을 받는다. */
+    fun open(teamID: String) {
+        adoptOwner()
+        if (openTeamID != teamID) {
+            roomToken += 1
+            pageEpoch += 1
+            openTeamID = teamID
+            messages = emptyList()
+            nextBefore = null
+            roomLoaded = false
+            loadFailed = false
+            olderFailed = false
+            isLoadingOlder = false
+            latestJob?.cancel()
+            latestJob = null
+            latestRerun = false
+        }
+        if (closedTeamID == teamID) closedTeamID = null
+        setNotice(null)
+        loadLatest(teamID)
+    }
+
+    /**
+     * 방 화면이 내려갔다. 글 초안 · 고른 사진은 남는다(다시 들어오면 그대로).
+     * 〔검토〕 나오면서 안 읽은 수를 한 번 다시 묻는다 — 방에서 읽은 뒤(mark_read)에도 그 사이 다시 읽은 `team_mine.chat_unread`(읽기 전 값)가
+     * 더 새 값으로 남아, 지금 탭 카드 · 그룹 화면에서 연 방을 닫고 나오면 메시지 탭 배지가 다음 목록 열기까지 옛 수에 머물렀다.
+     */
+    fun close(teamID: String) {
+        if (openTeamID != teamID) return
+        roomToken += 1
+        pageEpoch += 1
+        openTeamID = null
+        messages = emptyList()
+        nextBefore = null
+        roomLoaded = false
+        isLoading = false
+        isLoadingOlder = false
+        latestJob?.cancel()
+        latestJob = null
+        latestRerun = false
+        if (!isSending) setNotice(null)
+        refreshUnread(rerunIfRunning = false)
+    }
+
+    /** 첫 쪽(최신부터 50줄)을 받아 지금 줄에 잇는다. 겹치면 끝난 뒤 한 번 더. */
+    fun loadLatest(teamID: String): Job? {
+        if (!gateOpen || openTeamID != teamID) return null
+        latestJob?.takeIf { it.isActive }?.let {
+            latestRerun = true
+            return it
+        }
+        val generation = context.generation
+        val reset = resetGeneration
+        val token = roomToken
+        val service = context.service
+        isLoading = true
+        val job = scope.launch {
+            try {
+                do {
+                    latestRerun = false
+                    val page = try {
+                        context.withSessionRetry { s -> service.fetchGroupChatPage(s.accessToken, teamID) }
+                    } catch (e: Throwable) {
+                        if (!isCurrentRoom(generation, reset, token)) return@launch
+                        if (AuthErrorRules.classify(e) != AuthErrorDisposition.cancelled && !roomLoaded) loadFailed = true
+                        return@launch
+                    }
+                    if (!isCurrentRoom(generation, reset, token)) return@launch
+                    when {
+                        page == null || page.status == RPCStatus.notEnabled -> {
+                            markUnavailable()
+                            return@launch
+                        }
+                        page.status == RPCStatus.notMember -> {
+                            roomDidCloseNotMember(teamID)
+                            return@launch
+                        }
+                        RPCStatus.isOK(page.status) -> {
+                            val items = page.items ?: emptyList()
+                            val hasOlder = page.nextBefore != null
+                            if (!roomLoaded || TeamChatRules.isGap(messages, items, hasOlder)) {
+                                // 새로 선다 — 옛 커서로 나간 이전 쪽 읽기는 버린다(도착하면 새 첫 쪽 앞에 붙어 그 사이가 영영 빈다).
+                                pageEpoch += 1
+                                isLoadingOlder = false
+                                olderFailed = false
+                                messages = TeamChatRules.merge(emptyList(), items)
+                                nextBefore = page.nextBefore
+                            } else {
+                                messages = TeamChatRules.merge(messages, items)
+                            }
+                            roomLoaded = true
+                            loadFailed = false
+                            serverUnavailable = false
+                            markRead(teamID)
+                        }
+                        else -> if (!roomLoaded) loadFailed = true
+                    }
+                } while (latestRerun && isCurrentRoom(generation, reset, token))
+            } finally {
+                if (isCurrentRoom(generation, reset, token)) isLoading = false
+            }
+        }
+        latestJob = job
+        return job
+    }
+
+    /** 위로 올렸다 — 이전 쪽(`p_before = next`). */
+    fun loadOlder(teamID: String): Job? {
+        if (!gateOpen || openTeamID != teamID || isLoadingOlder || !roomLoaded) return null
+        val before = nextBefore ?: return null
+        val generation = context.generation
+        val reset = resetGeneration
+        val token = roomToken
+        val epoch = pageEpoch
+        val service = context.service
+        isLoadingOlder = true
+        olderFailed = false
+        return scope.launch {
+            try {
+                val page = context.withSessionRetry { s -> service.fetchGroupChatPage(s.accessToken, teamID, before = before) }
+                if (!isCurrentRoom(generation, reset, token) || epoch != pageEpoch) return@launch
+                isLoadingOlder = false
+                when {
+                    page == null || page.status == RPCStatus.notEnabled -> markUnavailable()
+                    page.status == RPCStatus.notMember -> roomDidCloseNotMember(teamID)
+                    RPCStatus.isOK(page.status) -> {
+                        messages = TeamChatRules.merge(messages, page.items ?: emptyList())
+                        nextBefore = page.nextBefore
+                    }
+                    else -> olderFailed = true
+                }
+            } catch (e: Throwable) {
+                if (!isCurrentRoom(generation, reset, token) || epoch != pageEpoch) return@launch
+                isLoadingOlder = false
+                if (AuthErrorRules.classify(e) != AuthErrorDisposition.cancelled) olderFailed = true
+            }
+        }
+    }
+
+    /** 받은 가장 큰 id 로 읽음 커서를 옮긴다(앞으로만). 실패하면 다음 읽기에서 다시. */
+    private fun markRead(teamID: String) {
+        val upTo = TeamChatRules.maxID(messages) ?: return
+        if (upTo <= (lastMarked[teamID] ?: Long.MIN_VALUE)) return
+        lastMarked[teamID] = upTo
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        scope.launch {
+            try {
+                val response = context.withSessionRetry { s -> service.markGroupChatRead(s.accessToken, teamID, upTo) }
+                if (!isCurrent(generation, reset)) return@launch
+                if (response != null && RPCStatus.isOK(response.status)) {
+                    unreadItems[teamID]?.let { item -> unreadItems = unreadItems + (teamID to item.copy(unread = 0)) }
+                } else if (lastMarked[teamID] == upTo) {
+                    lastMarked.remove(teamID)
+                }
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                if (lastMarked[teamID] == upTo) lastMarked.remove(teamID)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 보내기(글)
+
+    /** [보내기]. 요청을 띄웠으면 true(입력칸은 ok 뒤 스토어가 비운다 — 낙관 삽입 없음). */
+    fun send(teamID: String): Boolean {
+        if (!sendOpen || isSending || openTeamID != teamID) return false
+        val value = when (val v = MessageBody.validate(draft(teamID))) {
+            is MessageBodyValidation.ok -> v.value
+            MessageBodyValidation.empty -> return false
+            is MessageBodyValidation.tooLong -> {
+                setNotice(TeamChatText.tooLong, error = true)
+                return false
+            }
+        }
+        val id = pendingSend?.takeIf { it.teamID == teamID && it.body == value }?.clientMessageID ?: makeClientID()
+        pendingSend = TeamChatPendingSend(teamID, value, id)
+        isSending = true
+        setNotice(null)
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        scope.launch {
+            try {
+                val response = context.withSessionRetry { s -> service.sendGroupChat(s.accessToken, teamID, value, id) }
+                if (!isCurrent(generation, reset)) return@launch
+                isSending = false
+                settleSend(teamID, response, photo = false)
+                if (response != null && RPCStatus.isOK(response.status)) {
+                    if (MessageBody.sanitized(draft(teamID)) == value) drafts = drafts + (teamID to "")
+                    lastSentBody = value
+                    sentCount += 1
+                }
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                isSending = false
+                sendDidFail(e, keepsID = { /* 글은 id 를 쥔 채 그대로 — 다음 [보내기]가 같은 id */ }, dropsID = { pendingSend = null })
+            }
+        }
+        return true
+    }
+
+    /** 서버가 답했다(어떤 status 든) — id 를 버리고 효과를 옮긴다. null = 함수 없음(숨김). */
+    private fun settleSend(teamID: String, response: GroupChatSendResponse?, photo: Boolean) {
+        if (!photo) pendingSend = null
+        if (response == null) {
+            markUnavailable()
+            return
+        }
+        val effect = TeamChatText.sendEffect(response.status, photo)
+        when {
+            effect.closesRoom -> roomDidCloseNotMember(teamID)
+            effect.hidesEntries -> markUnavailable()
+            effect.notice != null -> setNotice(effect.notice, error = true)
+            else -> {
+                setNotice(null)
+                loadLatest(teamID)
+            }
+        }
+    }
+
+    /**
+     * throw 로 끝난 보내기. 취소는 말없이 id 를 쥔다. **결과를 모르는 실패**(전송 · 5xx · 해석 실패 — 전선 오류가 아닌 것)면 id 를 쥔 채 연결 문구.
+     * 그 밖(4xx · 429 · 만료 — 서버가 답했다)이면 id 를 버리고 일반 실패 문구.
+     */
+    private fun sendDidFail(error: Throwable, keepsID: () -> Unit, dropsID: () -> Unit) {
+        if (AuthErrorRules.classify(error) == AuthErrorDisposition.cancelled) {
+            keepsID()
+            return
+        }
+        if (isAmbiguous(error)) {
+            keepsID()
+            setNotice(TeamChatText.connection, error = true)
+        } else {
+            dropsID()
+            setNotice(TeamChatText.failed, error = true)
+        }
+    }
+
+    // ---------------------------------------------------------------- 보내기(사진)
+
+    /** 고른 사진 원본 → 줄이기(메인 밖) → 5MB 상한 → 미리 보기. */
+    fun preparePhoto(data: ByteArray, teamID: String) {
+        if (!canPickPhoto(teamID)) return
+        val encoder = photoEncoder ?: return
+        photoToken += 1
+        val token = photoToken
+        val generation = context.generation
+        val reset = resetGeneration
+        photoPreparing = true
+        scope.launch {
+            val encoded = withContext(photoComputeContext) { runCatching { encoder.encode(data) }.getOrNull() }
+            if (!isCurrent(generation, reset) || token != photoToken) return@launch
+            photoPreparing = false
+            when {
+                encoded == null || encoded.jpeg.isEmpty() -> setNotice(TeamChatText.photoUnreadable, error = true)
+                encoded.jpeg.size.toLong() > TeamChatPhotoWire.maxUploadBytes -> setNotice(TeamChatText.photoTooLarge, error = true)
+                else -> {
+                    setNotice(null)
+                    photoDraft = TeamChatPhotoDraft(makeClientID(), teamID, encoded)
+                }
+            }
+        }
+    }
+
+    /** 미리 보기 [취소](보내는 중이면 무시). */
+    fun cancelPhotoDraft() {
+        if (isSending) return
+        photoToken += 1
+        photoPreparing = false
+        photoDraft = null
+    }
+
+    /** 미리 보기 [보내기]: 올리기(필요하면) → `team_chat_send_photo`(설명 없이 — p_body 키 없음). 같은 uuid 가 파일 이름 · p_client_message_id. */
+    fun sendPhoto(teamID: String): Boolean {
+        val draft = photoDraft(teamID) ?: return false
+        val owner = me ?: return false
+        if (!sendOpen || isSending || openTeamID != teamID) return false
+        isSending = true
+        setNotice(null)
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        scope.launch {
+            val path = TeamChatPhotoWire.uploadPath(teamID, owner, draft.id)
+            try {
+                if (!draft.uploaded) {
+                    val uploaded = try {
+                        context.withSessionRetry { s -> service.uploadGroupChatPhoto(s.accessToken, teamID, owner, draft.encoded.jpeg, draft.id) }
+                        true
+                    } catch (e: PrivateStorageError.alreadyExists) {
+                        true // 우리 앞 시도가 올린 우리 파일이다.
+                    } catch (e: PrivateStorageError.forbidden) {
+                        false // 거절 사유는 RPC 가 가른다(그룹 밖 · 정지 …).
+                    }
+                    if (!isCurrent(generation, reset)) return@launch
+                    if (uploaded) updatePhotoDraft(draft.id) { it.with(uploaded = true) }
+                }
+                val response = context.withSessionRetry { s ->
+                    service.sendGroupChatPhoto(
+                        s.accessToken, teamID, path, draft.encoded.pixelWidth.toLong(), draft.encoded.pixelHeight.toLong(), null, draft.id,
+                    )
+                }
+                if (!isCurrent(generation, reset)) return@launch
+                isSending = false
+                if (response != null && RPCStatus.isOK(response.status)) {
+                    // 내 사진은 받지 않는다 — 올린 바이트를 그 자리에 둔다.
+                    putPhoto(path, draft.encoded.jpeg)
+                    if (photoDraft?.id == draft.id) photoDraft = null
+                } else {
+                    // 서버가 답했다 — 이 id 는 다시 쓰지 않는다(다음 [보내기]는 새 이름으로 다시 올린다).
+                    updatePhotoDraft(draft.id) { it.with(id = makeClientID(), uploaded = false) }
+                }
+                settleSend(teamID, response, photo = true)
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                isSending = false
+                when (e) {
+                    PrivateStorageError.tooLarge -> {
+                        photoDraft = null
+                        setNotice(TeamChatText.photoTooLarge, error = true)
+                    }
+                    SupabaseWorkServiceError.DatabaseSchemaMissing -> {
+                        photoDraft = null
+                        markUnavailable()
+                    }
+                    PrivateStorageError.invalidPath -> {
+                        updatePhotoDraft(draft.id) { it.with(id = makeClientID(), uploaded = false) }
+                        setNotice(TeamChatText.photoUploadFailed, error = true)
+                    }
+                    else -> sendDidFail(
+                        e,
+                        keepsID = { /* 같은 이름 · 같은 키로 다시 */ },
+                        dropsID = { updatePhotoDraft(draft.id) { it.with(id = makeClientID(), uploaded = false) } },
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    private fun updatePhotoDraft(id: String, change: (TeamChatPhotoDraft) -> TeamChatPhotoDraft) {
+        val current = photoDraft ?: return
+        if (current.id != id) return
+        photoDraft = change(current)
+    }
+
+    // ---------------------------------------------------------------- 사진 받기(서명 URL)
+
+    /** 말풍선이 보일 때 그 사진을 받는다(경로마다 하나 · 실패 기억 · 서명 거절은 다시 받지 않는다). */
+    fun requestPhoto(path: String) {
+        if (!gateOpen) return
+        if (!TeamChatPhotoWire.isServerShaped(path)) {
+            photoStates = photoStates + (path to TeamChatPhotoState.refused)
+            return
+        }
+        if (photoStates[path] != null) return
+        photoStates = photoStates + (path to TeamChatPhotoState.loading)
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        scope.launch {
+            val next = try {
+                val bytes = context.withSessionRetry { s -> service.fetchGroupChatPhotoData(s.accessToken, path) }
+                if (!isCurrent(generation, reset)) return@launch
+                if (bytes.isEmpty()) TeamChatPhotoState.failed else {
+                    putPhoto(path, bytes)
+                    return@launch
+                }
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                when {
+                    AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled -> null
+                    isSignRefusal(e) -> TeamChatPhotoState.refused
+                    else -> TeamChatPhotoState.failed
+                }
+            }
+            photoStates = if (next == null) photoStates - path else photoStates + (path to next)
+        }
+    }
+
+    /** 실패 칸을 사람이 눌렀다(서명 거절은 다시 묻지 않는다). */
+    fun retryPhoto(path: String) {
+        if (photoStates[path] != TeamChatPhotoState.failed) return
+        photoStates = photoStates - path
+        requestPhoto(path)
+    }
+
+    private fun putPhoto(path: String, bytes: ByteArray) {
+        photoBytes[path] = bytes
+        var states = photoStates + (path to TeamChatPhotoState.loaded)
+        while (photoBytes.size > PHOTO_CACHE_CAPACITY) {
+            val eldest = photoBytes.keys.first()
+            photoBytes.remove(eldest)
+            states = states - eldest
+        }
+        photoStates = states
+    }
+
+    // ---------------------------------------------------------------- 방 알림 끄기
+
+    /** 머리 ⋯ '이 방 알림 끄기/켜기' — `team_set_my_prefs{chat_muted}`. ok 면 `team_mine` 을 다시 읽는다. */
+    fun setRoomMuted(teamID: String, muted: Boolean): Job? {
+        if (!gateOpen || isMuting) return null
+        isMuting = true
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        return scope.launch {
+            try {
+                val response = context.withSessionRetry { s -> service.setMyGroupPrefs(s.accessToken, teamID, GroupPrefs(chatMuted = muted)) }
+                if (!isCurrent(generation, reset)) return@launch
+                isMuting = false
+                when {
+                    response == null || response.status == RPCStatus.notEnabled -> {
+                        markUnavailable()
+                        setNotice(TeamChatText.muteFailed, error = true)
+                    }
+                    response.status == RPCStatus.notMember -> roomDidCloseNotMember(teamID)
+                    RPCStatus.isOK(response.status) -> {
+                        muteOverrides = (if (muteBase === groupsStore.groups) muteOverrides else emptyMap()) + (teamID to (response.prefs?.chatMuted ?: muted))
+                        muteBase = groupsStore.groups
+                        setNotice(if (muted) TeamChatText.mutedNotice else TeamChatText.unmutedNotice)
+                        groupsStore.refresh()
+                    }
+                    else -> setNotice(TeamChatText.muteFailed, error = true)
+                }
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                isMuting = false
+                if (AuthErrorRules.classify(e) != AuthErrorDisposition.cancelled) setNotice(TeamChatText.muteFailed, error = true)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 신고 · 차단
+
+    /**
+     * 글 하나 신고 — `report_target('team_chat', p_target_user = 보낸 사람, p_ref = message_id, p_team_id)`. 보냈으면 true(시트를 닫는다).
+     * 함수가 없으면 [reportUnavailable] 로 [신고] 를 숨긴다.
+     */
+    suspend fun report(teamID: String, message: TeamChatRowModel, reason: ContentReportReason?, detail: String): Boolean {
+        if (!gateOpen || isReporting || message.isMine) return false
+        if (reason == null) {
+            setNotice(com.yehsung.aingcheck.core.rules.text.BlockReportText.reportReasonRequired, error = true)
+            return false
+        }
+        if (!ContentReportDetail.isWithinLimit(detail)) {
+            setNotice(com.yehsung.aingcheck.core.rules.text.BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength), error = true)
+            return false
+        }
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        isReporting = true
+        return try {
+            val response = context.withSessionRetry { s ->
+                service.reportTarget(
+                    s.accessToken, kind = ReportTargetKind.teamChat, targetUserID = message.sender?.userId, ref = message.messageID.toString(),
+                    teamID = teamID, reason = reason.rawValue, detail = ContentReportDetail.payload(detail),
+                )
+            }
+            if (!isCurrent(generation, reset)) return false
+            isReporting = false
+            if (response == null) {
+                reportUnavailable = true
+                setNotice(com.yehsung.aingcheck.core.rules.text.BlockReportText.serverNotReady, error = true)
+                return false
+            }
+            val ok = RPCStatus.isOK(response.status)
+            setNotice(TeamChatText.reportNotice(response.status), error = !ok)
+            ok
+        } catch (e: Throwable) {
+            if (!isCurrent(generation, reset)) return false
+            isReporting = false
+            BlockReportRules.notice(BlockReportRules.classify(serviceErrorFacts(e)), BlockReportAction.report)?.let { setNotice(it, error = true) }
+            false
+        }
+    }
+
+    /** 글쓴이 차단(확인 시트 뒤에만 — 지금 `block_user`). 그 사람 글을 곧바로 감추고, 성공하면 첫 쪽을 다시 받는다(서버가 차단 사이 글을 뺀다). */
+    fun block(teamID: String, userID: String, name: String): Boolean {
+        val mine = me ?: return false
+        if (!gateOpen || blockingUserID != null || userID.isEmpty() || userID.lowercase() == mine.lowercase()) return false
+        val key = userID.lowercase()
+        blockingUserID = key
+        hiddenSenders = hiddenSenders + key
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        scope.launch {
+            try {
+                context.withSessionRetry { s -> service.blockUser(s.accessToken, userID) }
+                if (!isCurrent(generation, reset)) return@launch
+                blockingUserID = null
+                onBlocked?.invoke(key)
+                setNotice(TeamChatText.blocked(name))
+                loadLatest(teamID)
+                refreshUnread()
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                blockingUserID = null
+                hiddenSenders = hiddenSenders - key
+                BlockReportRules.notice(BlockReportRules.classify(serviceErrorFacts(e)), BlockReportAction.block)?.let { setNotice(it, error = true) }
+            }
+        }
+        return true
+    }
+
+    fun dismissNotice() {
+        setNotice(null)
+    }
+
+    // ---------------------------------------------------------------- 수명
+
+    /** 로그아웃 · 계정 전환 — 계정에 묶인 값을 모두 비우고, 나가 있던 응답은 세대로 버린다. */
+    fun reset() {
+        resetGeneration += 1
+        roomToken += 1
+        pageEpoch += 1
+        stateOwner = null
+        unreadJob?.cancel()
+        unreadJob = null
+        unreadRerun = false
+        latestJob?.cancel()
+        latestJob = null
+        latestRerun = false
+        coalesceJob?.cancel()
+        coalesceJob = null
+        serverUnavailable = false
+        unreadItems = emptyMap()
+        unreadBase = null
+        muteOverrides = emptyMap()
+        muteBase = null
+        lastMarked.clear()
+        openTeamID = null
+        messages = emptyList()
+        nextBefore = null
+        roomLoaded = false
+        isLoading = false
+        loadFailed = false
+        isLoadingOlder = false
+        olderFailed = false
+        closedTeamID = null
+        setNotice(null)
+        drafts = emptyMap()
+        isSending = false
+        pendingSend = null
+        lastSentBody = null
+        photoToken += 1
+        photoDraft = null
+        photoPreparing = false
+        photoBytes.clear()
+        photoStates = emptyMap()
+        isMuting = false
+        isReporting = false
+        reportUnavailable = false
+        hiddenSenders = emptySet()
+        blockingUserID = null
+    }
+
+    // ---------------------------------------------------------------- 도우미
+
+    private fun isCurrent(generation: Int, reset: Int): Boolean = generation == context.generation && reset == resetGeneration
+
+    private fun currentUser(): String? = me?.lowercase()
+
+    /** 앞 계정의 값이 남아 있으면 비우고(로그아웃 사슬을 거치지 않은 계정 바꿔 타기) 지금 계정을 주인으로 적는다. */
+    private fun adoptOwner() {
+        val current = currentUser() ?: return
+        if (stateOwner != null && stateOwner != current) reset()
+        stateOwner = current
+    }
+
+    private fun isCurrentRoom(generation: Int, reset: Int, token: Int): Boolean = isCurrent(generation, reset) && token == roomToken
+
+    /** 그룹을 나갔다(`not_member`) — 방을 닫고(화면이 뒤로) 소속을 다시 읽는다. */
+    private fun roomDidCloseNotMember(teamID: String) {
+        if (openTeamID == teamID) {
+            closedTeamID = teamID
+            roomToken += 1
+            openTeamID = null
+            messages = emptyList()
+            nextBefore = null
+            roomLoaded = false
+        }
+        unreadItems = unreadItems - teamID
+        if (photoDraft?.teamID == teamID) photoDraft = null
+        setNotice(TeamChatText.closedNotMember, error = true)
+        groupsStore.refresh()
+    }
+
+    private fun markUnavailable() {
+        serverUnavailable = true
+        setNotice(TeamChatText.notEnabled, error = true)
+    }
+
+    private fun setNotice(text: String?, error: Boolean = false) {
+        if (notice != text) notice = text
+        val isError = text != null && error
+        if (noticeIsError != isError) noticeIsError = isError
+    }
+
+    companion object {
+        /** 메모리에만 두는 사진 수(디스크 금지 — 남의 사진이다). */
+        const val PHOTO_CACHE_CAPACITY = 60
+
+        /**
+         * 결과를 모르는 실패인가 — 서버의 답을 못 받아 글이 저장됐는지 모르는 것들: 전선 오류가 아닌 것(전송 실패 · 응답 해석 실패) · HTTP 5xx.
+         * 4xx · 429 · 만료는 서버가 **답한** 것이라 넣지 않는다.
+         */
+        fun isAmbiguous(error: Throwable): Boolean = when (error) {
+            is SupabaseWorkServiceError.InvalidResponse -> error.statusCode in 500..599
+            is SupabaseWorkServiceError -> false
+            is PrivateStorageError -> false
+            else -> true
+        }
+
+        /** 서명 거절(400 · 403 · 404) · 모양 틀림 — 다시 받지 않고 자리만 그린다. */
+        fun isSignRefusal(error: Throwable): Boolean = when (error) {
+            PrivateStorageError.forbidden, PrivateStorageError.objectMissing, PrivateStorageError.invalidPath -> true
+            is SupabaseWorkServiceError.InvalidResponse -> error.statusCode in setOf(400, 403, 404)
+            else -> false
+        }
+    }
+}
+
+/**
+ * 〔WP-12 검토〕 그룹 대화방에서 한 차단이 서버에서 끝났다 — 1:1 쪽도 같은 순간 걷는다(`blockPeer` 성공과 같은 결과: 그 사람의 1:1 대화 · 사람 찾기 ·
+ * 게임 상대 줄이 숨김 집합 한 곳으로 빠지고, 차단 목록은 다음에 설 때 서버에서 다시 받는다). 앱 조립이 [TeamChatStore.onBlocked] 에 잇는다.
+ */
+fun MessagesStore.noteBlockedFromTeamChat(userID: String) {
+    if (userID.isEmpty() || userID == context.sessionStore.userID?.lowercase()) return
+    if (userID !in hiddenBlockedPeerIDs) hiddenBlockedPeerIDs = hiddenBlockedPeerIDs + userID
+    blocksLoaded = false
+}

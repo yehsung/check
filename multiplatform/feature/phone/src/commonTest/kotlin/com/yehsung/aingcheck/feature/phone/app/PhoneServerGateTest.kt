@@ -101,7 +101,8 @@ class PhoneServerGateTest {
     }
 
     /**
-     * 실시간 'app_config'(운영자 방송) → 세션 재확인(본문은 버린다). 'team_chat' 은 받는 자리가 비어 있으면 아무 일도 하지 않는다(drain 으로 새지 않는다 — WP-12 가 잇는다).
+     * 실시간 'app_config'(운영자 방송) → 세션 재확인(본문은 버린다). 'team_chat' 은 〔WP-12〕 대화방 스토어로 가지만 legacy(대화방 문 닫힘)에서는
+     * 아무것도 부르지 않는다(drain 으로 새지 않는다 — group 쪽은 PhoneTeamChatWiringTest).
      * 〔WP-03〕 'team' 은 소속 다시 읽기(team_mine) 하나뿐 — 메시지 조회로 새지 않는다.
      */
     @Test
@@ -117,7 +118,7 @@ class PhoneServerGateTest {
         val flushes = h.app.realtime.activityFlushCount
         transport.emit(RealtimeTransportEvent.Broadcast(RealtimeLinkConstants.teamChatBroadcastEvent))
         settleActive()
-        assertEquals(emptyList(), h.rpcNames(), "받는 자리가 빈 대화방 신호는 아무것도 부르지 않는다")
+        assertEquals(emptyList(), h.rpcNames(), "legacy 의 대화방 신호는 아무것도 부르지 않는다")
         transport.emit(RealtimeTransportEvent.Broadcast(RealtimeLinkConstants.teamBroadcastEvent))
         settleActive()
         assertEquals(listOf("team_mine"), h.rpcNames(), "〔WP-03〕 'team' → 소속 다시 읽기 하나")

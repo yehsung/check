@@ -1,0 +1,187 @@
+// 계약: server-contract.md §3-6 team_chat_unread · §13-7(last 미리보기) · §13-6 A(legacy = 숨김 · 호출 0) (g1)
+// 화면 자리: layout-B.md(B안 — 메시지 탭 맨 위 '그룹 대화방' 묶음: 네모 그림 · 종 꺼짐 = 회색 배지 · 알림 끈 방은 탭 배지에서 뺌)
+// 〔판 10 · WP-12〕 메시지 탭 맨 위 절. 메시지 목록 화면은 이 함수를 한 줄로 부른다(MessagesListScreen 의 topSection). 개인(그룹 0) · 문 닫힘이면 그리지 않는다.
+package com.yehsung.aingcheck.ui.screens.groups
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.rules.text.TeamChatText
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatRoomRow
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
+import com.yehsung.aingcheck.ui.icons.AingIcon
+import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.session.kit.AingCard
+import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingTheme
+
+/** 대화방 화면 · 절의 시험 표식. */
+object TeamChatTags {
+    const val SECTION = "team-chat-section"
+    const val ROOM_SCREEN = "team-chat-room"
+    const val BACK = "team-chat-back"
+    const val MENU = "team-chat-menu"
+    const val MUTE_ACTION = "team-chat-mute"
+    const val MUTED_ICON = "team-chat-muted-icon"
+    const val NOTICE = "team-chat-notice"
+    const val COMPOSER_FIELD = "team-chat-field"
+    const val SEND = "team-chat-send"
+    const val COUNTER = "team-chat-counter"
+    const val PHOTO_BUTTON = "team-chat-photo-button"
+    const val PHOTO_PREVIEW = "team-chat-photo-preview"
+    const val PHOTO_PREVIEW_SEND = "team-chat-photo-preview-send"
+    const val OLDER = "team-chat-older"
+    const val EMPTY = "team-chat-empty"
+    const val REPORT_SHEET = "team-chat-report-sheet"
+    const val REPORT_SUBMIT = "team-chat-report-submit"
+    fun row(teamID: String) = "team-chat-row:$teamID"
+    fun badge(teamID: String) = "team-chat-badge:$teamID"
+    fun entry(teamID: String) = "team-chat-entry:$teamID"
+    fun bubble(messageID: Long) = "team-chat-bubble:$messageID"
+    fun photo(messageID: Long) = "team-chat-photo:$messageID"
+}
+
+/**
+ * 메시지 탭 맨 위 '그룹 대화방' 절(그룹마다 한 줄 — team_mine 순서). 설 때마다 안 읽은 수(+ `last`)를 한 번 묻는다(문이 닫혔으면 스토어가 부르지 않는다).
+ * [onOpen] 은 그 방을 연다(조립의 Dest.TeamChat).
+ */
+@Composable
+fun TeamChatListSection(store: TeamChatStore, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    LaunchedEffect(store) { store.listDidAppear() }
+    val rooms = store.rooms
+    if (rooms.isEmpty()) return
+    val colors = AingTheme.colors
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 6.dp).testTag(TeamChatTags.SECTION),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            TeamChatText.sectionTitle,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.label2,
+            modifier = Modifier.padding(start = 4.dp).semantics { heading() },
+        )
+        AingCard(padding = 0.dp) {
+            rooms.forEachIndexed { index, room ->
+                if (index > 0) HorizontalDivider(color = colors.separator, thickness = AingDimens.hairline, modifier = Modifier.padding(start = 64.dp))
+                TeamChatRoomRowView(room) { onOpen(room.teamID) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
+    val colors = AingTheme.colors
+    val description = TeamChatText.rowAccessibility(room.name, room.unread, room.muted)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+                onClick { onClick(); true }
+                testTag = TeamChatTags.row(room.teamID)
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 네모 그림(그룹) — 1:1 줄의 둥근 얼굴과 갈린다.
+        Box(Modifier.size(40.dp).background(colors.fill, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            AingIcon(AppIcon.GroupsFill, null, size = 22.dp, tint = colors.accent)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    room.name,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (room.muted) AingIcon(AppIcon.NotificationsOff, null, size = 14.dp, tint = colors.label3)
+            }
+            Text(room.preview, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (room.unread > 0) UnreadBadge(room.unread, room.muted, Modifier.testTag(TeamChatTags.badge(room.teamID)))
+    }
+}
+
+/** 안 읽은 수 — 알림 끈 방은 회색(탭 배지에서는 빠진다). */
+@Composable
+private fun UnreadBadge(count: Long, muted: Boolean, modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    Box(
+        modifier
+            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+            .background(if (muted) colors.fill else colors.badge, RoundedCornerShape(50))
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (count > 99) "99+" else count.toString(),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (muted) colors.label2 else colors.onAccentFill,
+        )
+    }
+}
+
+/**
+ * 그룹 카드 · 그룹 화면의 [대화방 n] 단추(B안 — 지금 탭 고른 그룹 카드 · 그룹 화면 타일). 뒤 WP(06 지금 탭 카드 · 08 그룹 화면)가 **한 줄**로 넣는다:
+ * `TeamChatEntryButton(app.phone.teamChat, teamId) { open(Dest.TeamChat(teamId)) }`. 대화방 문이 닫혔거나(legacy · team_chat 꺼짐) 개인이면 그리지 않는다.
+ * 알림 끈 방의 수는 회색.
+ */
+@Composable
+fun TeamChatEntryButton(store: TeamChatStore, teamID: String, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    if (store.rooms.none { it.teamID == teamID }) return // 문 닫힘 · 개인 · 내 그룹이 아님
+    val colors = AingTheme.colors
+    val unread = store.unreadCount(teamID)
+    val muted = store.isEffectivelyMuted(teamID)
+    Row(
+        modifier
+            .heightIn(min = 36.dp)
+            .background(colors.fill, RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onOpen)
+            .semantics { contentDescription = TeamChatText.rowAccessibility(store.groupName(teamID), unread, muted) }
+            .testTag(TeamChatTags.entry(teamID))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AingIcon(AppIcon.ChatBubbleFill, null, size = 16.dp, tint = colors.accent)
+        Text(TeamChatText.entryButton, style = MaterialTheme.typography.labelLarge, color = colors.label)
+        if (unread > 0) UnreadBadge(unread, muted)
+    }
+}

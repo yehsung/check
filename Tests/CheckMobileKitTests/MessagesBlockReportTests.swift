@@ -416,14 +416,18 @@ import Testing
         #expect(conversation.contains("MessagesReportSheet("))
         #expect(conversation.contains("line.entry.isMine ? nil :"), "내 말풍선에도 신고 메뉴가 붙는다")
 
-        // 차단을 부르는 파일은 **확인 시트를 지나는 두 UGC 면**뿐이다(스토어 정의 파일 제외):
-        // 1:1 대화 화면과 오목 채팅 서랍. 확인 없는 차단은 여전히 없다(둘 다 `MessagesBlockConfirmSheet` 가 유일한 입구다).
+        // 차단을 부르는 파일은 **확인 시트를 지나는 세 UGC 면**뿐이다(스토어 정의 파일 제외):
+        // 1:1 대화 화면 · 오목 채팅 서랍 · 지난 확성기(폰 1.0.19). 확인 없는 차단은 여전히 없다(셋 다 `MessagesBlockConfirmSheet` 가 유일한 입구다).
         let callers = try IntegrationContractTests.files(containing: ["blockPeer("], under: "Sources/CheckMobileKit")
         #expect(callers == [
             "Sources/CheckMobileKit/Games/GamesGomokuChat.swift",
             "Sources/CheckMobileKit/Messages/MessagesBlockStore.swift",
             "Sources/CheckMobileKit/Messages/MessagesConversationView.swift",
+            "Sources/CheckMobileKit/Messages/MessagesMegaphoneFeedView.swift",
         ], "차단을 부르는 파일이 늘었다: \(callers)")
+        let feed = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesMegaphoneFeedView.swift")
+        #expect(feed.contains("MessagesBlockConfirmSheet(") && feed.components(separatedBy: "store.blockPeer(").count - 1 == 1,
+                "지난 확성기의 차단이 확인 시트 한 곳을 지나지 않는다")
         #expect(conversation.components(separatedBy: "store.blockPeer(").count - 1 == 1, "차단을 부르는 자리가 한 곳이 아니다")
 
         // 신고를 **보내는** 곳은 시트 하나다(입구가 늘어도 보내는 문은 하나여야 한다).
@@ -547,7 +551,7 @@ import Testing
     @Test("문서 계약: 이용약관 페이지가 나가고(무관용 · 24시간 · 신고/차단 사용법 · 처리방침 링크) 지원 페이지가 그 자리를 알린다")
     func termsDocument() throws {
         let root = IntegrationContractTests.root
-        let terms = try String(contentsOf: root.appendingPathComponent("docs/terms.md"), encoding: .utf8)
+        /* 지금 출시된 앱이 따르는 판(11-30까지 시행). 그룹 개편을 켜는 날 새 판 docs/terms.md 로 옮긴다. */ let terms = try String(contentsOf: root.appendingPathComponent("docs/terms-2026-09-18.md"), encoding: .utf8)
         #expect(terms.contains("permalink: /terms"), "가입 화면 링크(/terms)와 페이지 주소가 갈렸다")
         #expect(terms.contains("아잉체크"), "약관이 앱 이름을 말하지 않는다")
         for word in ["괴롭힘", "혐오", "음란물", "스팸"] {

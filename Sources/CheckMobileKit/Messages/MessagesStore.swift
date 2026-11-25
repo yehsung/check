@@ -30,6 +30,9 @@ package final class MessagesStore {
     /// 확성기(📢 1.0.7) 작성 스토어 — **맥과 같은 코어 스토어**(`MegaphoneStore`)다. 호스트는 오목·체스·상점과 같은 하나
     /// (`context.gomokuHost` — 루비 미러를 한 칸으로 나눠 쓴다). 화면은 메시지 탭 위 📢 버튼의 시트(`MessagesMegaphoneSheet`).
     @ObservationIgnored package let megaphone: MegaphoneStore
+    /// 지난 확성기(최근 30일 모아 보기 — 폰 1.0.19 · 맥 0.3.86 과 같은 코어 스토어 `MegaphoneFeedStore`). 문은 작성 시트의 '지난 확성기 ›'.
+    /// 부르는 자리는 사람이 누른 자리뿐이다(페이지 열기 · 더 보기 · 다시 시도 · 페이지가 떠 있는 동안의 실시간 신호 — 코어 머리말 ③).
+    @ObservationIgnored package let megaphoneFeed: MegaphoneFeedStore
 
     // MARK: 이력 · 읽음
 
@@ -70,6 +73,43 @@ package final class MessagesStore {
     package private(set) var directoryLoaded = false
     package private(set) var directoryLoading = false
     package private(set) var directoryFailed = false
+    // MARK: 이전 대화 더 보기(폰 1.0.19 — 메시지 30일 보관 · `message_page` · 맥 0.3.86 `WorkTimerStoreMessageOlder` 의 폰 짝)
+
+    /// 상대별 지난 쪽(오래된 것 → 최신). **24시간 머리(`history`)와 따로 든다** — 읽음 경계 · 점 · 모두 읽음 어디에도 안 들어간다.
+    package internal(set) var olderPages: [String: [MessageHistoryEntry]] = [:]
+    /// 상대별 다음 쪽 커서(서버가 준 가장 오래된 줄 — 확성기 줄 포함). 뒤로만 간다.
+    @ObservationIgnored package internal(set) var olderCursors: [String: MessagePageCursor] = [:]
+    /// 상대별 "더 있다"(false = 서버가 끝이라고 했다).
+    package internal(set) var olderHasMore: [String: Bool] = [:]
+    /// 쓸 수 있는가: nil 모름 · false 함수 없는 서버(버튼을 숨긴다 — 다음 대화 열기에서 모름으로) · true 한 번이라도 성공.
+    package internal(set) var olderAvailable: Bool?
+    package internal(set) var olderLoading = false
+    package internal(set) var olderFailed = false
+    /// 지난 쪽을 붙인 직후 위에 맞출 줄(`serial` 이 바뀔 때만 화면이 움직인다).
+    package internal(set) var olderScrollAnchor: MessagesOlderScrollAnchor?
+    /// 날아가던 응답을 버리는 순번(비우기 · 상대 바꾸기 · 로그아웃이 올린다).
+    @ObservationIgnored package internal(set) var olderRequestToken = 0
+
+    // MARK: 메시지 사진(폰 1.0.19 — 맥 0.3.86 `WorkTimerStoreMessagePhotos` 의 폰 짝 · `MessagesStorePhotos.swift`)
+
+    /// 상대별 사진 칸 표(메시지 id → 사진 · 설명). 24시간 머리는 사진 칸이 없어 따로 배우고 **그릴 때만** 얹는다.
+    package internal(set) var photoMeta: [String: [String: MessagesPhotoMeta]] = [:]
+    /// 사진 칸 조회(`message_page`)가 되는 서버인가: nil 모름 · false 함수 없음(다음 대화 열기까지 안 묻는다) · true.
+    package internal(set) var photoMetaAvailable: Bool?
+    /// 이 세션에 사진 보내기 문이 닫혔다(문 닫힘 · 함수 · 버킷 없음) — [사진] 버튼을 다음 대화 열기까지 숨긴다.
+    package internal(set) var photoSendClosed = false
+    /// 고른 사진(미리 보기 · 보내기 전).
+    package internal(set) var photoDraft: MessagesPhotoDraft?
+    /// 고른 사진을 줄이는 중.
+    package internal(set) var photoPreparing = false
+    /// 사진 그림 캐시(메모리 · 경로 열쇠).
+    @ObservationIgnored package let photoImages = MessagesPhotoImageCache()
+    @ObservationIgnored var photoRuntime = MessagesPhotoRuntime()
+    /// 시험이 넣는 그림 받기(없으면 서버에서 서명 URL 로 받는다).
+    @ObservationIgnored package var photoDataLoader: (@Sendable @MainActor (String) async throws -> Data)?
+
+    /// 사람 찾기 거르기 칸(폰 1.0.19 — `MessagesPresenceFilter`). 앱이 켜져 있는 동안 남고 로그아웃하면 전체.
+    package private(set) var directoryPresenceFilter: MessagesPresenceFilter = .all
 
     // MARK: 차단 · 신고 (앱스토어 1.2 — 규칙과 문구는 코어 `BlockReportRules`(맥과 한 벌), 동작은 `MessagesBlockStore.swift`)
 
@@ -115,9 +155,9 @@ package final class MessagesStore {
     /// 왕복 중 안내를 세우려고 열었는데, 그리드는 **시트** 안에 있어서 입력줄의 이 한 줄이 시트에 **가려** 안
     /// 보인다. 그래서 그 안내는 시트가 자기 `@State` 로 들고(`MessagesStickerSheet`), 이 문은 다시 닫혔다.
     /// 쓰는 자리가 없는 접근 확대는 남겨 두지 않는다.
-    package private(set) var sendNotices: [String: String] = [:]
+    package internal(set) var sendNotices: [String: String] = [:]
     /// 전송 왕복 중인가. **한 번에 하나** — 순서가 곧 상대가 읽는 순서라 두 전송을 나란히 띄우지 않는다.
-    package private(set) var isSending = false
+    package internal(set) var isSending = false
 
     // MARK: 집중 모드 (1.0.17 · 대표 요청 5·6 — 규칙은 `MessagesFocusRules`)
 
@@ -163,6 +203,7 @@ package final class MessagesStore {
         let clock = context.clock
         megaphone.clock = { clock.now() }
         self.megaphone = megaphone
+        self.megaphoneFeed = MegaphoneFeedStore(host: context.gomokuHost)
         // 등록은 네트워크가 아니다. 핸들러가 스스로 로그인·active·세대를 확인한다(등록은 reset 뒤에도 살아 있다).
         registrations.append(context.onMessageActivity { [weak self] in self?.realtimeMessageActivity() })
         registrations.append(context.onMessageRead { [weak self] in self?.realtimeMessageRead() })
@@ -214,6 +255,11 @@ package final class MessagesStore {
         directoryLoaded = false
         directoryLoading = false
         directoryFailed = false
+        directoryPresenceFilter = .all
+        megaphoneFeed.reset()
+        clearOlderMessages()
+        olderAvailable = nil
+        resetPhotoState()
         hiddenBlockedPeerIDs = []
         blockedPeople = []
         blocksLoaded = false
@@ -435,7 +481,7 @@ package final class MessagesStore {
     /// 대화 화면 줄(말풍선 · 날짜 · **찌르기 기록** · 보내는 중). 찌르기는 차단 관문을 지난 `pokeLog(for:)` 에서 온다.
     package func conversationItems(for peerID: String) -> [MessagesConversationItem] {
         MessagesConversationRules.items(
-            messages: thread(for: peerID)?.messages ?? [],
+            messages: conversationMessages(for: peerID),
             pokes: pokeLog(for: peerID),
             chronology: pokeChronology,
             pending: pendingOutgoing.filter { $0.peerUserID == peerID },
@@ -531,7 +577,7 @@ package final class MessagesStore {
     /// 서버가 보내기를 **내** 집중으로 거절했다(`sender_focused` — 20261108121000). 이 폰은 몰랐다(알았으면 `focusBlock` 이 요청 전에 막았다) —
     /// 맥에서 켰다. 켜짐으로 들여 [보내기] 잠금과 사유 줄이 따라오게 한다(맥 `adoptServerSenderFocused` 의 폰 짝). 폰은 PATCH 가 없어
     /// 맥의 의도 번호가 필요 없다 — 그 전에 띄운 조회의 답만 낡은 것으로 버린다(`myFocusAppliedSerial`).
-    private func adoptServerSenderFocused() {
+    func adoptServerSenderFocused() {
         runtime.myFocusAppliedSerial = runtime.nextSerial()
         if myFocusMode != true { myFocusMode = true }
     }
@@ -543,6 +589,29 @@ package final class MessagesStore {
         // 정렬 입력은 **언제나 명시적으로** 넘긴다(코어 `sortedForPokeDisplay` 의 기본값에 기대지 않는다 —
         // 0.3.65 에서 기본값이 빠지고 인자가 하나 더 붙는다).
         return MessagesDirectoryRules.filter(visible, query: query, unreadPeerIDs: sortUnreadPeerIDs)
+    }
+
+    /// 사람 찾기에 **보일 사람** — 이름 찾기(`filteredDirectory`) 결과에서 거르기 칸에 안 드는 사람을 뺀다(순서 그대로 · AND).
+    package func visibleDirectory(query: String) -> [PokeDirectoryEntry] {
+        let found = filteredDirectory(query: query)
+        let presence = directoryPresenceFilter
+        return presence == .all ? found : found.filter(presence.admits)
+    }
+
+    /// 지난 확성기 페이지가 그리는 목록 — 차단으로 걷어낸 사람의 글은 곧바로 뺀다(원본은 서버가 답한 그대로 · 맥 `visibleMegaphoneFeed`).
+    package var visibleMegaphoneFeed: [MegaphoneFeedItem] {
+        let items = megaphoneFeed.items
+        guard !hiddenBlockedPeerIDs.isEmpty else { return items }
+        return items.filter { item in item.senderID.map { !hiddenBlockedPeerIDs.contains($0) } ?? true }
+    }
+
+    /// 작성 시트에 '지난 확성기 ›' 문을 세우는가 — 서버에 함수가 없다고 들었을 때(닫힘)만 숨는다. 모르면 선다(누르면 그때 묻는다).
+    package var showsMegaphoneFeedEntry: Bool { megaphoneFeed.isAvailable != false }
+
+    /// 거르기 칸 고르기. 같은 값은 쓰지 않는다(관찰 무효화로 시트 body 가 헛돌지 않게). 네트워크는 건드리지 않는다.
+    package func selectDirectoryPresenceFilter(_ filter: MessagesPresenceFilter) {
+        guard directoryPresenceFilter != filter else { return }
+        directoryPresenceFilter = filter
     }
 
     // MARK: - 화면 사건(탭 화면이 부른다)
@@ -590,6 +659,14 @@ package final class MessagesStore {
     /// 대화 화면이 섰다. `token` 은 뷰 인스턴스마다 다르다 — 같은 상대의 새 화면이 옛 화면의 사라짐보다 먼저 서도 표시가 꺼지지 않게.
     package func conversationDidAppear(peerID: String, token: UUID) {
         guard !peerID.isEmpty else { return }
+        // 이전 대화 더 보기: 다른 상대의 지난 쪽은 비우고(남의 30일 대화가 다른 화면에 붙지 않게), 함수 없음 숨김은 모름으로 되돌린다.
+        if runtime.shownConversations.last?.peerID != peerID, olderPages.keys.contains(where: { $0 != peerID })
+            || olderCursors.keys.contains(where: { $0 != peerID }) {
+            clearOlderMessages()
+        }
+        rearmOlderMessagesAvailability()
+        // 사진: 닫힌 문 · 함수 없음 숨김을 되돌리고, 다른 사람의 사진 상태를 걷고, 사진 칸을 한 번 묻는다.
+        armPhotoMeta(for: peerID)
         runtime.shownConversations.removeAll { $0.token == token }
         runtime.shownConversations.append((token, peerID))
         openConversationPeerID = peerID
@@ -610,6 +687,11 @@ package final class MessagesStore {
         runtime.shownConversations.removeAll { $0.token == token }
         let current = runtime.shownConversations.last?.peerID
         if openConversationPeerID != current { openConversationPeerID = current }
+        // 대화를 다 닫으면 지난 쪽 · 사진 칸 · 고른 사진을 비운다(다시 열면 다시 묻는다 — 맥 패널 닫기와 같다). 그림 캐시는 남는다.
+        if current == nil {
+            clearOlderMessages()
+            clearPhotoConversation()
+        }
         syncRouterVisibility()
     }
 
@@ -735,6 +817,8 @@ package final class MessagesStore {
                 // 깃발은 **마지막 ok** 가 정한다 — message_id 없는 ok 는 키를 모르는 판이다(서버 되돌림 · 코어가 옛 모양으로 되물었다).
                 // 한 번 선 깃발을 그대로 두면 되돌린 서버에서 재시도가 두 통을 만든다. 거절 status 는 판을 말하지 않으니 건드리지 않는다.
                 if succeeded { self.runtime.serverKnowsSendKey = response.messageId != nil }
+                // 이 폰이 보낸 말은 사진 칸을 물어본 것으로 친다(글이라 물을 것이 없다 — 보낼 때마다 묻지 않게).
+                if succeeded { self.noteMessageSentForPhotos(messageID: response.messageId, peer: peerID) }
                 // 확정 답 — 이 키·이 (상대, 본문)의 기억을 지운다(성공이면 다음 같은 말은 새 말이고, 거절이면 저장된 것이 없다).
                 self.runtime.unconfirmedSends.removeAll {
                     $0.key == localID || ($0.peerUserID == peerID && $0.body == body)
@@ -926,7 +1010,13 @@ package final class MessagesStore {
             }
             let previousIDs = Set(history.map(\.id))
             let sorted = loaded.entries.sortedForMessageHistory(serverOrder: loaded.hasReadReceipts ? loaded.serverOrder : nil)
-            if history != sorted { history = sorted }
+            // 24시간 머리가 미끄러졌으면 지난 쪽을 받은 상대의 빠진 옛 줄을 지난 쪽 끝으로 옮긴다(대화 가운데가 비지 않게 — 1.0.19).
+            carryOlderMessagesAcrossHeadSlide(previousHead: threads.flatMap(\.messages), nextHead: sorted)
+            if history != sorted {
+                history = sorted
+                // 열린 대화에 사진 칸을 모르는 말이 생겼으면 합쳐서 한 번 묻는다(사진 ②).
+                noteHeadChangedForPhotos()
+            }
             if loaded.hasReadReceipts {
                 let snapshot = MessageHistoryReadSnapshot(serial: serial, serverOrder: loaded.serverOrder)
                 if historySnapshot != snapshot { historySnapshot = snapshot }

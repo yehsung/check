@@ -172,15 +172,17 @@ class MegaphoneStore(
     /**
      * 범위를 다시 맞춘다(시트가 열릴 때 · 서버 문 · 내 그룹이 바뀔 때 · 보내기 직전). 고른 그룹이 바뀌었거나 모드가 바뀌었으면 정보 · 확인 단계를
      * 내리고, 작성 화면이 열려 있으면 정보를 다시 읽는다. 반환: 그룹(또는 모드)이 바뀌었는가.
+     * [followPreferred] 는 시트를 **새로 열 때**만 — 지난번 시트에서 고른 그룹이 아니라 지금 탭 고른 그룹으로 다시 선다(A-10 · B안 '그룹 고르기는 함께
+     * 움직임'). 결과 모르는 id 를 쥔 동안은 이것도 지금 값을 지킨다.
      */
-    fun syncScope(reloadIfChanged: Boolean = true): Boolean {
+    fun syncScope(reloadIfChanged: Boolean = true, followPreferred: Boolean = false): Boolean {
         val next = scopeProvider()
         val modeChanged = next.groupMode != groupScope.groupMode
         if (next != groupScope) groupScope = next
         // 켜는 날 · 되돌리는 날 모드가 바뀌었다 — 앞 모드로 쥔 요청 id 는 같은 뜻으로 다시 물을 수 없다(group 서버는 그룹 없는 요청을 not_member 로
         // 거절한다). 쥔 채 두면 그룹 고르기가 영영 잠기므로 버린다(보내는 중이면 그 답이 버린다).
         if (modeChanged && !isSending) requestID.reset()
-        val target = MegaphoneGroupRules.resolve(next, selectedTeamID, isTeamLocked)
+        val target = MegaphoneGroupRules.resolve(next, selectedTeamID, isTeamLocked, followPreferred)
         if (target == selectedTeamID && !modeChanged) return false
         selectedTeamID = target
         teamDidChange(reloadIfChanged)
@@ -212,11 +214,14 @@ class MegaphoneStore(
 
     // ---------------------------------------------------------------- 화면 사건
 
-    /** 작성 화면을 연다. 글은 남겨 둔다 · 확인 단계는 내린다 · 정보를 다시 읽는다. 결과 한 줄은 여기서 지우지 않는다. */
+    /**
+     * 작성 화면을 연다. 글은 남겨 둔다 · 확인 단계는 내린다 · 정보를 다시 읽는다. 결과 한 줄은 여기서 지우지 않는다.
+     * 〔판 10〕 보낼 그룹은 지금 탭 고른 그룹으로 다시 선다(지난번 시트에서 바꾼 값은 그 시트 한 번 몫 — 잠겼으면 그대로).
+     */
     fun open() {
         isComposerOpen = true
         isConfirming = false
-        syncScope(reloadIfChanged = false)
+        syncScope(reloadIfChanged = false, followPreferred = true)
         loadInfo()
     }
 

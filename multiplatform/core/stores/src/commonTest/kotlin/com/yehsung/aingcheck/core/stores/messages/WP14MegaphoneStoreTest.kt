@@ -166,6 +166,46 @@ class WP14MegaphoneStoreTest {
         r.h.assertClean()
     }
 
+    /** A-10: 기본은 **언제나** 지금 탭 고른 그룹 — 시트에서 한 번 바꾼 값이 다음 시트의 기본이 되지 않는다(잠겼으면 그대로). */
+    @Test
+    fun reopeningFollowsTheNowTabGroupUnlessLocked() = runTest {
+        var offline = false
+        val r = rig(select = "g-2", setup = {
+            twoGroups(it)
+            it.sendReply = { _ -> if (offline) Reply.Offline else Reply.Json("""{"status":"ok","duplicate":false,"megaphone_id":"m-1","recipients":3,"price":30}""") }
+        })
+        r.mega.open()
+        advanceUntilIdle()
+        assertEquals("g-2", r.mega.selectedTeamID)
+        assertTrue(r.mega.selectTeam("g-1"), "시험 조립: 시트에서 이번만 g-1")
+        advanceUntilIdle()
+        r.mega.close()
+        // 지금 탭은 그대로 g-2 — 다시 열면 지금 탭 그룹으로(기준선: 바로 앞 시트는 g-1 이었다).
+        r.mega.open()
+        advanceUntilIdle()
+        assertEquals("g-2", r.mega.selectedTeamID, "지난 시트에서 고른 그룹이 다음 시트의 기본이 됐다")
+        assertEquals("g-2", r.teams("megaphone_info").last(), "다시 연 그룹의 정보를 읽지 않았다")
+        r.mega.close()
+        // 지금 탭에서 g-1 을 고르면 다음 시트는 g-1.
+        assertTrue(r.h.session.selectGroup("g-1"))
+        r.mega.open()
+        advanceUntilIdle()
+        assertEquals("g-1", r.mega.selectedTeamID)
+        // 결과 모르는 id 를 쥔 채 닫고, 지금 탭을 g-2 로 바꿔 다시 열어도 쥔 그룹(g-1) 그대로.
+        offline = true
+        r.mega.setDraft("안녕")
+        r.mega.requestSend()
+        r.mega.confirmSend()
+        advanceUntilIdle()
+        assertEquals("req-1", r.mega.pendingRequestID, "시험 조립: 결과 모르는 id")
+        r.mega.close()
+        assertTrue(r.h.session.selectGroup("g-2"))
+        r.mega.open()
+        advanceUntilIdle()
+        assertEquals("g-1", r.mega.selectedTeamID, "잠겼는데 다시 열면서 그룹이 바뀌었다")
+        r.h.assertClean()
+    }
+
     @Test
     fun lateInfoForThePreviousGroupIsDropped() = runTest {
         val r = rig(select = "g-2", setup = twoGroups)

@@ -48,11 +48,13 @@ data class MegaphoneScope(
 object MegaphoneGroupRules {
     /**
      * 작성 시트가 쓸 그룹. legacy 면 언제나 null. [locked](결과 모르는 요청 id 를 쥠)이면 지금 값을 지킨다(다른 그룹으로 다시 보내지 않게).
-     * 아니면: 지금 값이 내 목록에 있으면 그대로 → 지금 탭 고른 그룹 → 첫 그룹 → 없음.
+     * 아니면: ([followPreferred] — 시트를 새로 열 때: 기본은 언제나 지금 탭 고른 그룹 A-10) 지금 탭 고른 그룹 → 지금 값이 내 목록에 있으면 그대로
+     * → 지금 탭 고른 그룹 → 첫 그룹 → 없음.
      */
-    fun resolve(scope: MegaphoneScope, current: String?, locked: Boolean): String? {
+    fun resolve(scope: MegaphoneScope, current: String?, locked: Boolean, followPreferred: Boolean = false): String? {
         if (!scope.groupMode) return null
         if (locked) return current
+        if (followPreferred) scope.group(scope.preferredTeamID)?.let { return it.teamID }
         if (scope.group(current) != null) return current
         scope.group(scope.preferredTeamID)?.let { return it.teamID }
         return scope.groups.firstOrNull()?.teamID

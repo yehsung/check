@@ -25,6 +25,12 @@ class VisibleRoute {
     fun viewing(): AingRoute? = if (foreground.value) onScreen.value else null
 
     /**
+     * 〔판 10 · WP-13〕 사용자가 지금 **보고 있는** 그룹 대화방(앞일 때만 — 대화방 푸시 숨김, WP-18 이 읽는다). 셸 목적지에서 읽은 값이라
+     * 폰 쪽 '열린 방'(`TeamChatStore.openTeamID` — 스토어가 방 수명으로 적는다)과 따로 두지 않는다: 둘 다 같은 목적지가 적고 지운다.
+     */
+    fun viewingTeamChatID(): String? = (viewing() as? AingRoute.TeamChat)?.teamId
+
+    /**
      * 앱이 앞인가(화면과 상관없이). 앞이어도 라우트로 나타낼 수 없는 화면(미션 · 프로필 · 뽑기 · nav 대화상자 …)에서는 [viewing] 이 null 이라
      * '앞/뒤'를 viewing 으로 읽으면 안 된다 — 확성기 푸시 판정(Swift `isAppActive`)은 이 값을 본다.
      */

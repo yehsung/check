@@ -3,6 +3,7 @@
 // 그 탭으로 가서 탭 뿌리 위에 자식 목적지를 쌓는다. 빠짐없는 when — 라우트를 더하면 여기가 컴파일로 막는다(E§3 규약).
 package com.yehsung.aingcheck.android.nav
 
+import com.yehsung.aingcheck.android.routing.AingDuelGame
 import com.yehsung.aingcheck.android.routing.AingMiniGame
 import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.AingTab
@@ -51,14 +52,34 @@ object RoutePlans {
         AingRoute.Shop -> me(Dest.Shop)
         is AingRoute.Feedback -> me(Dest.Feedback(route.reportId))
         AingRoute.Settings -> me(Dest.Settings)
+        // 〔판 10 · WP-13〕 그룹 목적지는 B안 자리(목록 · 상세 · 요청 · 들어가기 = 지금 탭, 대화방 = 메시지 탭 — WP-03 등록 그대로). 요청은 상세 위에 쌓는다(뒤로 = 상세).
+        is AingRoute.GroupInvite -> now(Dest.GroupJoin(route.code))
+        AingRoute.Groups -> now(Dest.Groups)
+        is AingRoute.Group -> now(Dest.GroupDetail(route.teamId))
+        is AingRoute.GroupRequests -> RoutePlan(AingTab.NOW, Dest.NowHome, listOf(Dest.GroupDetail(route.teamId), Dest.GroupRequests(route.teamId)))
+        is AingRoute.TeamChat -> RoutePlan(AingTab.MESSAGES, Dest.MessagesList, listOf(Dest.TeamChat(route.teamId)))
+        // 대결 받은 신청: 그 게임 한 화면(입구 하나 — 받은 신청은 로비 카드). 목적지에 id 를 싣지 않는다(허브 카드로 연 것과 같은 화면).
+        is AingRoute.DuelInvite -> games(duelDest(route.game))
     }
 
+    /** 〔WP-13〕 대결 여섯 → 게임 탭 목적지(허브 카드 · 코어 `present` 와 같은 목적지). */
+    fun duelDest(game: AingDuelGame): Any = when (game) {
+        AingDuelGame.TETRIS -> Dest.TetrisDuel
+        AingDuelGame.REVERSI -> Dest.Reversi
+        AingDuelGame.CROSSY -> Dest.CrossyDuel
+        AingDuelGame.ALKKAGI -> Dest.Alkkagi
+        AingDuelGame.RUMMY -> Dest.Rummy
+        AingDuelGame.MAHJONG -> Dest.Mahjong
+    }
+
+    private fun now(child: Any) = RoutePlan(AingTab.NOW, Dest.NowHome, listOf(child))
     private fun games(child: Any) = RoutePlan(AingTab.GAMES, Dest.GamesHome, listOf(child))
     private fun me(child: Any) = RoutePlan(AingTab.ME, Dest.MeHome, listOf(child))
 
     /**
      * 목적지 → 라우트(지금 보이는 화면 판정 — 푸시 숨김). 라우트로 나타낼 수 없는 목적지(시트·관전·순위 등)는 null.
-     * `routeOf(plan(r).top) == r` 가 모든 라우트에서 성립한다(RoutePlanTest).
+     * `routeOf(plan(r).top) == r` 가 모든 라우트에서 성립한다(RoutePlanTest) — 〔WP-13〕 **대결 받은 신청만 빼고**: 그 목적지(게임 한 화면)는 id 를
+     * 싣지 않아 '그 신청을 보고 있다'로 읽지 않는다(로비를 보는 것과 같다 — 알림이 숨지 않게 null).
      */
     fun routeOf(dest: Any?): AingRoute? = when (dest) {
         Dest.NowHome -> AingRoute.Now
@@ -73,6 +94,12 @@ object RoutePlans {
         Dest.Shop -> AingRoute.Shop
         is Dest.Feedback -> AingRoute.Feedback(dest.reportId)
         Dest.Settings -> AingRoute.Settings
+        // 〔WP-13〕 코드 없이 연 들어가기 시트는 라우트가 아니다(링크로 연 것만).
+        is Dest.GroupJoin -> dest.code?.let(AingRoute::safeId)?.let { AingRoute.GroupInvite(it) }
+        Dest.Groups -> AingRoute.Groups
+        is Dest.GroupDetail -> AingRoute.safeId(dest.teamId)?.let { AingRoute.Group(it) }
+        is Dest.GroupRequests -> AingRoute.safeId(dest.teamId)?.let { AingRoute.GroupRequests(it) }
+        is Dest.TeamChat -> AingRoute.safeId(dest.teamId)?.let { AingRoute.TeamChat(it) }
         else -> null
     }
 

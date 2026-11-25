@@ -22,6 +22,12 @@ object CurrentDest {
             d.hasRoute<Dest.Shop>() -> Dest.Shop
             d.hasRoute<Dest.Feedback>() -> entry.toRoute<Dest.Feedback>()
             d.hasRoute<Dest.Settings>() -> Dest.Settings
+            // 〔판 10 · WP-13〕 그룹 라우트가 된 목적지(보고 있는 대화방 — 대화방 푸시 숨김 · 들어가기 시트 · 상세 · 요청 · 목록).
+            d.hasRoute<Dest.TeamChat>() -> entry.toRoute<Dest.TeamChat>()
+            d.hasRoute<Dest.GroupJoin>() -> entry.toRoute<Dest.GroupJoin>()
+            d.hasRoute<Dest.Groups>() -> Dest.Groups
+            d.hasRoute<Dest.GroupDetail>() -> entry.toRoute<Dest.GroupDetail>()
+            d.hasRoute<Dest.GroupRequests>() -> entry.toRoute<Dest.GroupRequests>()
             else -> null
         }
     }

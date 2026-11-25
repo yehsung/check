@@ -57,6 +57,25 @@ class RouteIntentsTest {
         assertNull(RouteIntents.parse(Incoming(null, null, null, false, null), proof))
     }
 
+    /**
+     * 〔판 10 · WP-13〕 App Links(VIEW + https 초대 링크)는 화면만 연다(초대 = 들어가기 시트 — 부작용 없음). 다른 호스트 · http 는 아무것도 안 한다.
+     * 대결 받은 신청(푸시 여섯)은 [수락] 이 없다(A-17) — 증표가 맞아도 수락이 아니다.
+     */
+    @Test
+    fun appLinkInviteOpensWithoutSideEffects() {
+        val link = Incoming(Intent.ACTION_VIEW, "https://aing-check.vercel.app/g/K7Q2M9XA/?utm=kakao", routeExtra = null, acceptExtra = true, proofExtra = proof)
+        assertEquals(RouteRequest(AingRoute.GroupInvite("K7Q2M9XA"), accept = false), RouteIntents.parse(link, proof))
+        assertNull(RouteIntents.parse(link.copy(dataString = "http://aing-check.vercel.app/g/K7Q2M9XA"), proof))
+        assertNull(RouteIntents.parse(link.copy(dataString = "https://evil.example/g/K7Q2M9XA"), proof))
+        // 앱 안 이동(알림 · 위젯)도 같은 글자로 연다.
+        assertEquals(RouteRequest(AingRoute.TeamChat("t1")), RouteIntents.parse(open(AingRoute.TeamChat("t1").url, true, proof), proof))
+        for (game in AingDuelGame.entries) {
+            val duel = AingRoute.DuelInvite(game, "d1")
+            assertFalse("$game 대결 신청에 수락이 실렸다", RouteIntents.parse(open(duel.url, true, proof), proof)!!.accept)
+            assertEquals(duel, RouteIntents.parse(open(duel.url, true, proof), proof)!!.route)
+        }
+    }
+
     @Test
     fun proofIsStableAndPerInstall() {
         val storeA = MapStore()

@@ -9,6 +9,13 @@
 // - 미니게임 열거는 W2-e 의 미니게임 종류와 **같이** 넓힌다(한쪽만 넓히면 오배달 — Swift 머리말). 아래 `when` 에 else 를 두지 않는다.
 //
 // android.net.Uri 를 쓰지 않는다 — JVM 단위 시험이 그대로 닿게 순수 Kotlin 으로 푼다.
+//
+// 〔판 10 · WP-13〕 그룹 · 초대 · 대결 신청 라우트(계약 §13 ◇38 · §5-2 · §9 앱 열기 파일 · WBS WP-13).
+// - 초대 링크: `https://aing-check.vercel.app/g/<코드>`(App Links — 끝 `/`·질의·조각은 무시) 와 `aingcheck://g/<코드>`(아이폰 ios-1020-restructure
+//   AingRoute.groupInvite 와 같은 글자). 다른 호스트 · http · 다른 경로는 null. 코드는 모양(safeId)만 보고, 정규화는 조립 변환이 한다(RouteTargets).
+// - 그룹 글자(WBS 목록 그대로 — 아이폰 열거엔 아직 없다, 넓힐 때 같은 글자를 쓴다): `teams` · `team/<id>` · `team/<id>/chat` · `team/<id>/requests`.
+// - 대결 받은 신청: `<게임>/invite/<id>`(tetris · reversi · crossy · alkkagi · rummy · mahjong). `games/tetris` · `games/crossy` 는 솔로 미니게임 링크라
+//   대결로 쓰지 않는다(GamesStore.routeStep 머리말).
 package com.yehsung.aingcheck.android.routing
 
 /** 탭 다섯 개. 순서가 곧 탭 막대 순서다(AingTab.swift). */
@@ -42,14 +49,32 @@ sealed interface AingRoute {
     data class Feedback(val reportId: String?) : AingRoute
     data object Settings : AingRoute
 
+    /** 〔WP-13〕 그룹 초대 링크(`/g/<코드>` — DV-14). 코드는 링크 글자 그대로(모양만 본 값). 로그아웃이어도 버리지 않는다(앱 모델이 로그인 뒤 연다). */
+    data class GroupInvite(val code: String) : AingRoute
+
+    /** 〔WP-13〕 내 그룹 목록(`teams`). */
+    data object Groups : AingRoute
+
+    /** 〔WP-13〕 그룹 상세(`team/<id>`). */
+    data class Group(val teamId: String) : AingRoute
+
+    /** 〔WP-13〕 그룹 대화방(`team/<id>/chat` — 메시지 탭). */
+    data class TeamChat(val teamId: String) : AingRoute
+
+    /** 〔WP-13〕 받은 가입 요청(`team/<id>/requests` — 그룹장 · 부그룹장 푸시 `team_join_request`). */
+    data class GroupRequests(val teamId: String) : AingRoute
+
+    /** 〔WP-13〕 대결 받은 신청(`<게임>/invite/<id>` — 푸시 `*_invite`, 계약 §5-2). 그 게임 한 화면(로비)을 연다. */
+    data class DuelInvite(val game: AingDuelGame, val inviteId: String) : AingRoute
+
     /** 이 화면이 속한 탭. */
     val tab: AingTab
         get() = when (this) {
-            Now -> AingTab.NOW
-            Messages, is Message -> AingTab.MESSAGES
+            Now, is GroupInvite, Groups, is Group, is GroupRequests -> AingTab.NOW
+            Messages, is Message, is TeamChat -> AingTab.MESSAGES
             is Rankings -> AingTab.RANKINGS
             Games, is MiniGame, GomokuLobby, is GomokuInvite, is GomokuMatch,
-            ChessLobby, is ChessInvite, is ChessMatch -> AingTab.GAMES
+            ChessLobby, is ChessInvite, is ChessMatch, is DuelInvite -> AingTab.GAMES
             Me, Shop, is Feedback, Settings -> AingTab.ME
         }
 
@@ -73,6 +98,12 @@ sealed interface AingRoute {
                 Shop -> listOf("me", "shop")
                 is Feedback -> listOf("feedback") + listOfNotNull(reportId)
                 Settings -> listOf("me", "settings")
+                is GroupInvite -> listOf("g", code)
+                Groups -> listOf("teams")
+                is Group -> listOf("team", teamId)
+                is TeamChat -> listOf("team", teamId, "chat")
+                is GroupRequests -> listOf("team", teamId, "requests")
+                is DuelInvite -> listOf(game.raw, "invite", inviteId)
             }
             val path = if (segments.size > 1) "/" + segments.drop(1).joinToString("/") else ""
             return "$SCHEME://${segments[0]}$path"
@@ -81,8 +112,16 @@ sealed interface AingRoute {
     companion object {
         const val SCHEME = "aingcheck"
 
-        /** `aingcheck://…` 문자열 → 값. 다른 스킴·모르는 모양이면 null. */
+        /**
+         * 〔WP-13〕 초대 링크를 내보내는 랜딩 호스트(계약 §13 ◇38 — 앱은 서버가 준 `link` 를 그대로 쓰고 주소를 짓지 않는다). 매니페스트 App Links
+         * 필터(autoVerify · pathPrefix [INVITE_PATH_PREFIX])와 같은 값이다(MergedManifestTest 가 이 상수로 잰다). 바뀌면 매니페스트 한 줄과 같이(A-24).
+         */
+        const val INVITE_HOST = "aing-check.vercel.app"
+        const val INVITE_PATH_PREFIX = "/g/"
+
+        /** `aingcheck://…` 또는 초대 링크(`https://aing-check.vercel.app/g/<코드>`) 문자열 → 값. 다른 스킴·모르는 모양이면 null. */
         fun parse(url: String): AingRoute? {
+            inviteLink(url)?.let { return it }
             val colon = url.indexOf(':')
             if (colon <= 0 || !url.substring(0, colon).equals(SCHEME, ignoreCase = true)) return null
             var rest = url.substring(colon + 1)
@@ -99,6 +138,25 @@ sealed interface AingRoute {
             val path = percentDecode(rest) ?: return null
             segments += path.split('/')
             return parseSegments(segments)
+        }
+
+        /**
+         * 〔WP-13〕 `https://aing-check.vercel.app/g/<코드>`(호스트 대소문자 무시 · 끝 `/`·질의·조각 무시 · 포트 무시) → [GroupInvite].
+         * https 가 아니거나 · 다른 호스트 · `/g/<코드>` 한 토막이 아니면 null(아이폰 AingRoute.inviteRoute 와 같은 판정).
+         */
+        private fun inviteLink(url: String): AingRoute? {
+            val colon = url.indexOf(':')
+            if (colon <= 0 || !url.substring(0, colon).equals("https", ignoreCase = true)) return null
+            val rest = url.substring(colon + 1).substringBefore('#').substringBefore('?')
+            if (!rest.startsWith("//")) return null
+            val afterSlashes = rest.substring(2)
+            val authority = afterSlashes.substringBefore('/')
+            val host = hostOf(authority) ?: return null
+            if (!host.equals(INVITE_HOST, ignoreCase = true)) return null
+            val path = percentDecode(afterSlashes.substring(authority.length)) ?: return null
+            val parts = path.split('/').filter { it.isNotEmpty() }
+            if (parts.size != 2 || parts[0].lowercase() != "g") return null
+            return safeId(parts[1])?.let { GroupInvite(it) }
         }
 
         /** 데모·시험 표기(`messages/<peer>` · `games/gomoku/lobby` · `me/feedback`)도 같은 해석을 지난다. */
@@ -146,9 +204,30 @@ sealed interface AingRoute {
                     1 -> safeId(rest[0])?.let { Feedback(it) }
                     else -> null
                 }
+                "g" -> if (rest.size == 1) safeId(rest[0])?.let { GroupInvite(it) } else null
+                "teams" -> if (rest.isEmpty()) Groups else null
+                "team" -> team(rest)
+                else -> AingDuelGame.fromRaw(head)?.let { game -> duelInvite(game, rest) }
+            }
+        }
+
+        /** `team/<id>` · `team/<id>/chat` · `team/<id>/requests`. 그 밖(`team` 홀로 · 모르는 꼬리)은 null. */
+        private fun team(rest: List<String>): AingRoute? {
+            val id = rest.firstOrNull()?.let(::safeId) ?: return null
+            return when (rest.size) {
+                1 -> Group(id)
+                2 -> when (rest[1].lowercase()) {
+                    "chat" -> TeamChat(id)
+                    "requests" -> GroupRequests(id)
+                    else -> null
+                }
                 else -> null
             }
         }
+
+        /** `<게임>/invite/<id>` 만. 로비 · 판 글자는 아직 없다(대결 화면은 입구 하나 — 받은 신청은 로비 카드가 보인다). */
+        private fun duelInvite(game: AingDuelGame, rest: List<String>): AingRoute? =
+            if (rest.size == 2 && rest[0].lowercase() == "invite") safeId(rest[1])?.let { DuelInvite(game, it) } else null
 
         private fun boardGame(
             rest: List<String>,
@@ -216,6 +295,23 @@ enum class RankingsBoard(val raw: String) {
 
     companion object {
         fun fromRaw(raw: String): RankingsBoard? = entries.firstOrNull { it.raw == raw.lowercase() }
+    }
+}
+
+/**
+ * 〔WP-13〕 받은 신청 라우트(`aingcheck://<raw>/invite/<id>`)가 있는 대결 여섯(계약 §5-2 새 푸시 kind 여섯 — 오목 · 체스는 자기 라우트가 있다).
+ * 글자는 WBS WP-13 목록 그대로(`crossy` = 1:1 길건너 — 솔로 길건너는 `games/crossy`).
+ */
+enum class AingDuelGame(val raw: String) {
+    TETRIS("tetris"),
+    REVERSI("reversi"),
+    CROSSY("crossy"),
+    ALKKAGI("alkkagi"),
+    RUMMY("rummy"),
+    MAHJONG("mahjong");
+
+    companion object {
+        fun fromRaw(raw: String): AingDuelGame? = entries.firstOrNull { it.raw == raw.lowercase() }
     }
 }
 

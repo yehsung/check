@@ -21,7 +21,9 @@ class RouteTargetsTest {
         AingRoute.GomokuLobby, AingRoute.GomokuInvite("m-1"), AingRoute.GomokuMatch(null), AingRoute.GomokuMatch("m-2"),
         AingRoute.ChessLobby, AingRoute.ChessInvite("c-1"), AingRoute.ChessMatch(null), AingRoute.ChessMatch("c-2"),
         AingRoute.Me, AingRoute.Shop, AingRoute.Feedback(null), AingRoute.Feedback("r-1"), AingRoute.Settings,
-    )
+        // 〔판 10 · WP-13〕 초대 코드는 정규화된 글자일 때 왕복한다(정규화는 target 이 한다 — 아래 시험).
+        AingRoute.GroupInvite("K7Q2M9XA"), AingRoute.Groups, AingRoute.Group("t-1"), AingRoute.TeamChat("t-1"), AingRoute.GroupRequests("t-1"),
+    ) + AingDuelGame.entries.map { AingRoute.DuelInvite(it, "d-1") }
 
     @Test
     fun everyRouteRoundTripsAndKeepsItsTab() {
@@ -35,6 +37,29 @@ class RouteTargetsTest {
         assertEquals("길건너 링크", AingRoute.MiniGame(AingMiniGame.CROSSY), RouteTargets.route(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.crossy))))
         assertNull("모양이 틀린 id 는 라우트가 되지 않는다", RouteTargets.route(PhoneRouteTarget.Message("../x")))
         assertEquals(PhoneTab.entries.size, AingTab.entries.size)
+    }
+
+    /** 〔WP-13〕 초대 코드는 조립 변환 한 곳에서 정규화한다(대문자 · 하이픈 · 공백 뺌 — RpcCore.normalizeInviteCode). */
+    @Test
+    fun inviteCodeIsNormalizedOnceAtTheSeam() {
+        assertEquals(PhoneRouteTarget.GroupInvite("K7Q2M9XA"), RouteTargets.target(AingRoute.parse("https://aing-check.vercel.app/g/k7q2-m9xa")!!))
+        assertEquals(PhoneRouteTarget.GroupInvite("K7Q2M9XA"), RouteTargets.target(AingRoute.GroupInvite("K7Q2M9XA")))
+        // 하이픈만 있는 코드는 빈 코드가 된다 — 셸 라우트가 없다(앱 모델이 지금 탭으로 접는다).
+        assertEquals(PhoneRouteTarget.GroupInvite(""), RouteTargets.target(AingRoute.GroupInvite("---")))
+        assertNull(RouteTargets.route(PhoneRouteTarget.GroupInvite("")))
+        assertNull("모양이 틀린 그룹 id 는 라우트가 되지 않는다", RouteTargets.route(PhoneRouteTarget.TeamChat("../x")))
+    }
+
+    /** 〔WP-13〕 대결 받은 신청 글자 ↔ 게임 탭 요청 — 여섯 모두 1:1(한쪽만 넓히면 컴파일이 막고, 이 시험이 짝을 잰다). */
+    @Test
+    fun duelInviteGamesMapOneToOne() {
+        assertEquals(AingDuelGame.entries.size, GamesRouteRequest.DuelGame.entries.size)
+        assertEquals(GamesRouteRequest.DuelGame.entries.toSet(), AingDuelGame.entries.map(RouteTargets::duelGame).toSet())
+        for (game in AingDuelGame.entries) assertEquals(game, RouteTargets.duelGame(RouteTargets.duelGame(game)))
+        assertEquals(
+            PhoneRouteTarget.Games(GamesRouteRequest.DuelInvite(GamesRouteRequest.DuelGame.crossyDuel, "c-9")),
+            RouteTargets.target(AingRoute.parse("aingcheck://crossy/invite/c-9")!!),
+        )
     }
 
     @Test

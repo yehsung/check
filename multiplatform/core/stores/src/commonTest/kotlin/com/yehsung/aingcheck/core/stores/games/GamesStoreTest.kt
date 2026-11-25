@@ -140,6 +140,36 @@ class GamesStoreTest {
     }
 
     /**
+     * 〔판 10 · WP-13〕 대결 받은 신청 링크(`<게임>/invite/<id>` — 푸시 여섯): 막힘이 없으면 그 게임 한 화면을 쌓고, 다른 판이 흐르면(그 게임의 입구 막기)
+     * 첫 화면에 세운다(오목 링크와 같은 꼴). 떼어 낸 게임(스토어 없음)도 첫 화면 — 허브에 카드가 없는 화면을 링크로 열지 않는다.
+     */
+    @Test
+    fun duelInviteLinksPassTheirGamesEntryBlock() = runTest {
+        val (h, games) = games()
+        fun invite(game: GamesRouteRequest.DuelGame) = games.routeStep(GamesRouteRequest.DuelInvite(game, "d-1"))
+        // 기준선: 막힘 없음 → 테트리스 화면을 쌓는다(솔로 `games/tetris` 와 다른 목적지).
+        assertEquals(GamesRouteStep.Push(GamesDestination.TetrisDuel), invite(GamesRouteRequest.DuelGame.tetris))
+        // 스토어가 없는 조립(이 하네스 기본 — 떼어 내기 깃발 끔): 화면을 쌓지 않는다.
+        for (game in listOf(
+            GamesRouteRequest.DuelGame.reversi, GamesRouteRequest.DuelGame.crossyDuel, GamesRouteRequest.DuelGame.alkkagi,
+            GamesRouteRequest.DuelGame.rummy, GamesRouteRequest.DuelGame.mahjong,
+        )) assertEquals(GamesRouteStep.PopToRoot, invite(game), "$game")
+        // 스토어가 있으면 연다(큐브).
+        h.rummyStore = com.yehsung.aingcheck.core.stores.rummy.RummyStore(h.storeScope, TestRummyHost(h.sessionStore, AppConfig()) { h.clock.now() }).also {
+            it.pollStepSeconds = Double.POSITIVE_INFINITY
+            it.deadlineWakeEnabled = false
+            it.heartbeatEnabled = false
+        }
+        assertEquals(GamesRouteStep.Push(GamesDestination.Rummy), invite(GamesRouteRequest.DuelGame.rummy))
+        // 오목 판이 흐르면 테트리스 · 큐브 입구가 막힌다 → 첫 화면.
+        h.gomoku.holdMatch()
+        assertEquals(GamesBusyGame.gomoku, games.tetrisEntryBlock)
+        assertEquals(GamesRouteStep.PopToRoot, invite(GamesRouteRequest.DuelGame.tetris))
+        assertEquals(GamesRouteStep.PopToRoot, invite(GamesRouteRequest.DuelGame.rummy))
+        assertTrue(h.router.presented.isEmpty(), "링크 판정은 화면을 직접 열지 않는다(경로 동작만 돌려준다)")
+    }
+
+    /**
      * ★ 화면이 뜨면 **준비 보고가 나간다** — 그 문을 켜는 것은 `tetrisScreenDidAppear()` 의 `windowDidShow()` 하나다. 기준선(훅을 안 부름)은
      * 같은 수락한 판에서 보고 0건이다(= 수락한 판이 30초 뒤 no_show 로 흘러간다). 떠나는 길(`…DidDisappear`)에서는 요청이 한 건도 안 나간다.
      */

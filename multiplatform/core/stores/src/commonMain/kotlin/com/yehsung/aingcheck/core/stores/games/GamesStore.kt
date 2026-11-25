@@ -146,6 +146,16 @@ sealed interface GamesRouteRequest {
     data class GomokuMatch(val matchID: String?) : GamesRouteRequest
     data class GomokuInvite(val inviteID: String) : GamesRouteRequest
 
+    /**
+     * 〔판 10 · WP-13〕 대결 받은 신청(앱 셸 `<게임>/invite/<id>` — 새 푸시 kind 여섯, 계약 §5-2). 그 게임 한 화면(로비 — 받은 신청 카드)을 연다.
+     * [inviteID] 는 싣고만 온다(대결 화면은 입구 하나라 초점을 받지 않는다). 오목 · 체스는 자기 요청이 따로 있다.
+     */
+    data class DuelInvite(val game: DuelGame, val inviteID: String) : GamesRouteRequest
+
+    /** 받은 신청 라우트가 있는 대결 여섯(이름은 [GamesBusyGame] 과 같다). */
+    @Suppress("EnumEntryName")
+    enum class DuelGame { tetris, reversi, crossyDuel, alkkagi, rummy, mahjong }
+
     /** 게임 탭 밖 라우트(앱 셸이 다른 탭으로 보낸다). */
     data object Other : GamesRouteRequest
 }
@@ -1430,6 +1440,8 @@ class GamesStore(val context: GamesContext) {
      *   ③ 지금 그 라우트를 쓸 소비자가 없다(푸시 `tetris_invite` 는 서버 범위 밖 — D8). 화면을 여는 길은 게임 탭 카드와 코어가 부르는
      *   `presentTetrisScreen()` 둘이다. 푸시·위젯이 대결을 열어야 하는 날 `games/tetris` 가 **아닌** 글자로 가지를 더하고 여기 [tetrisEntryBlock]
      *   가드를 지나는 가지를 더한다.
+     *   〔판 10 · WP-13〕 그날이 왔다: 대결 신청 푸시 여섯(계약 §5-2)의 글자는 `<게임>/invite/<id>`([GamesRouteRequest.DuelInvite]) 이고, 그 가지가
+     *   게임마다의 입구 막기(테트리스는 [tetrisEntryBlock])를 지난다. `games/tetris` 는 여전히 솔로다.
      *
      * Android(G §2-3 W2-e ④): 이 빌드에 보이지 않는 미니게임([MiniGameExposure.visible] 밖) 링크는 화면을 쌓지 않고 첫 화면에 세운다.
      */
@@ -1440,6 +1452,19 @@ class GamesStore(val context: GamesContext) {
         GamesRouteRequest.GomokuLobby -> openGomokuRoute(null)
         is GamesRouteRequest.GomokuMatch -> openGomokuRoute(request.matchID)
         is GamesRouteRequest.GomokuInvite -> openGomokuRoute(request.inviteID)
+        // 〔판 10 · WP-13〕 대결 받은 신청: 다른 판이 흐르면(그 게임의 입구 막기 — 한 사람 한 판) 화면을 쌓지 않고 첫 화면에 세운다(오목 링크와 같은 꼴).
+        //   떼어 낸 게임(스토어 없음 — 깃발 끔)도 첫 화면이다(허브에 카드가 없는 게임 화면을 링크로 열지 않는다).
+        is GamesRouteRequest.DuelInvite -> {
+            val (block, destination) = when (request.game) {
+                GamesRouteRequest.DuelGame.tetris -> tetrisEntryBlock to GamesDestination.TetrisDuel
+                GamesRouteRequest.DuelGame.reversi -> reversiEntryBlock to GamesDestination.Reversi.takeIf { context.reversi != null }
+                GamesRouteRequest.DuelGame.crossyDuel -> crossyDuelEntryBlock to GamesDestination.CrossyDuel.takeIf { context.crossyDuel != null }
+                GamesRouteRequest.DuelGame.alkkagi -> alkkagiEntryBlock to GamesDestination.Alkkagi.takeIf { context.alkkagi != null }
+                GamesRouteRequest.DuelGame.rummy -> rummyEntryBlock to GamesDestination.Rummy.takeIf { context.rummy != null }
+                GamesRouteRequest.DuelGame.mahjong -> mahjongEntryBlock to GamesDestination.Mahjong.takeIf { context.mahjong != null }
+            }
+            if (block != null || destination == null) GamesRouteStep.PopToRoot else GamesRouteStep.Push(destination)
+        }
         GamesRouteRequest.Other -> null
     }
 

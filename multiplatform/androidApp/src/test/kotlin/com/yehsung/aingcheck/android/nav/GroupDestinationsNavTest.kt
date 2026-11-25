@@ -57,8 +57,19 @@ class GroupDestinationsNavTest {
             assertTrue("$dest: 목적지가 아니다", current.hasRoute(dest::class))
             assertTrue("$dest: ${graph::class.simpleName} 안이 아니다", current.hierarchy.any { it.hasRoute(graph::class) })
             assertEquals("$dest: 탭 막대 숨김", hidesTabBar, ShellTabBarRules.hidesTabBar(current, ShellTabBarRules.Play()))
+            // 〔판 10 · WP-13〕 보이는 라우트(푸시 숨김 — VisibleRoute)는 백스택 항목에서 읽는다: 글자가 있는 다섯만 라우트, 나머지는 null.
+            assertEquals("$dest: 보이는 라우트", visibleRoutes[dest], RoutePlans.routeOf(CurrentDest.of(nav.currentBackStackEntry!!)))
         }
     }
+
+    /** 〔WP-13〕 라우트 글자가 있는 그룹 목적지 → 그 라우트(표에 없는 목적지는 null 이어야 한다). */
+    private val visibleRoutes: Map<Any, com.yehsung.aingcheck.android.routing.AingRoute> = mapOf(
+        Dest.Groups to com.yehsung.aingcheck.android.routing.AingRoute.Groups,
+        Dest.GroupJoin("ABCD1234") to com.yehsung.aingcheck.android.routing.AingRoute.GroupInvite("ABCD1234"),
+        Dest.GroupDetail("t1") to com.yehsung.aingcheck.android.routing.AingRoute.Group("t1"),
+        Dest.GroupRequests("t1") to com.yehsung.aingcheck.android.routing.AingRoute.GroupRequests("t1"),
+        Dest.TeamChat("t1") to com.yehsung.aingcheck.android.routing.AingRoute.TeamChat("t1"),
+    )
 
     /**
      * 나 탭 '내 그룹' 줄 → 내 그룹 목록은 **지금 탭 스택**에 쌓인다(탭마다 자기 백스택). 나 탭 스택 위에 지금 탭 목적지를 얹으면 탭 막대는 '지금'을

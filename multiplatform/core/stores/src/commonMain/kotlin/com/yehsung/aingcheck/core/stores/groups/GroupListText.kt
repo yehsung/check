@@ -200,6 +200,9 @@ object GroupListText {
     const val joinButton: String = "들어가기"
     const val requestButton: String = "가입 요청 보내기"
 
+    /** 공개 목록 줄의 승인제 단추(좁은 줄 — 이름이 덜 잘리게). */
+    const val requestShort: String = "가입 요청"
+
     /** 미리보기 요약 '그룹 <이름> · N명 · 주 N시간'(가린 이름은 '이름을 가린 그룹'). 칸이 빠지면 그 조각만 뺀다. */
     fun previewLine(preview: GroupPreview): String {
         val parts = mutableListOf(if (preview.nameHidden == true || preview.name.isNullOrEmpty()) hiddenName else "그룹 ${preview.name}")

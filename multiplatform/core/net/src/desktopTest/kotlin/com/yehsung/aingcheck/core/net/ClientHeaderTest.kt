@@ -61,7 +61,7 @@ class ClientHeaderTest {
     }
 
     @Test
-    fun restRequestsCarryTheHeaderAndOthersDoNot() = runBlocking {
+    fun restRequestsCarryTheHeaderAndOthersDoNot(): Unit = runBlocking {
         val rec = Recorder()
         val s = service(rec.engine, identity.headerValue)
         // /rest/v1 — RPC(anon · 인증) · 표 GET · POST · PATCH · 위젯 todo_sync(sendData) · 기기 등록 RPC.
@@ -94,7 +94,7 @@ class ClientHeaderTest {
 
     /** 빌드를 모르는 조립(기본값 null — 데스크톱 · 시험 하네스)은 어디에도 싣지 않는다. 기준선: 같은 요청이 위에서는 실린다. */
     @Test
-    fun noHeaderWithoutIdentity() = runBlocking {
+    fun noHeaderWithoutIdentity(): Unit = runBlocking {
         val rec = Recorder()
         val s = service(rec.engine, null)
         s.fetchClientRelease("android")

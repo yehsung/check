@@ -80,7 +80,7 @@ class ServiceErrorUpdateRequiredTest {
 
     /** 서비스: 어느 요청이든 거절을 받으면 걸쇠가 서고 고리가 울린다 — 던지는 오류는 UpdateRequired. 2xx 는 걸쇠를 건드리지 않는다. */
     @Test
-    fun serviceTripsTheLatchOnAnyRefusal() = runBlocking {
+    fun serviceTripsTheLatchOnAnyRefusal(): Unit = runBlocking {
         var status = 426
         val engine = MockEngine { respond(gateBody, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json")) }
         val s = SupabaseWorkService(

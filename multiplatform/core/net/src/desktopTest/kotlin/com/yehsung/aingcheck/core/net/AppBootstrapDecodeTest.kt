@@ -154,7 +154,7 @@ class AppBootstrapDecodeTest {
     )
 
     @Test
-    fun requestShapeAndThinFunction() = runBlocking {
+    fun requestShapeAndThinFunction(): Unit = runBlocking {
         val ok = OneReply(200, legacy)
         val got = service(ok.engine).fetchAppBootstrap("tok", AppBootstrapRequest("android", 10, "1.0.0"))
         assertEquals("legacy", got?.mode)
@@ -164,7 +164,7 @@ class AppBootstrapDecodeTest {
 
     /** PGRST202(함수 없음 · Phase A 전 서버): 얇은 함수 null, 합본 legacyFallback. 그 밖 오류는 던진다(기준선 — 같은 404 라도 PGRST202 가 아니면 404 갈래). */
     @Test
-    fun missingFunctionIsNotYet() = runBlocking {
+    fun missingFunctionIsNotYet(): Unit = runBlocking {
         val missing = OneReply(404, """{"code":"PGRST202","message":"Could not find the function public.app_bootstrap(p_build, p_platform, p_version) in the schema cache"}""")
         assertNull(service(missing.engine).fetchAppBootstrap("tok", AppBootstrapRequest("android", 10, "1.0.0")))
         assertEquals(AppBootstrap.legacyFallback, service(missing.engine).loadBootstrap("tok", AppBootstrapRequest("android", 10, "1.0.0")))

@@ -721,7 +721,7 @@ class MessagesStore(
         if (!isGroupMode) return { true }
         val latest = MessagesReachRules.latestCanSend(rows)
         val summary = visibleSummary?.summary?.peers?.associate { it.peerUserID to it.canSend }.orEmpty()
-        val messages = if (directoryLoaded) directory.mapTo(HashSet()) { it.userID } else null
+        val messages = if (directoryLoaded && directoryIsCurrentMode) directory.mapTo(HashSet()) { it.userID } else null
         val now = nowStore?.let { store -> if (store.hasLoadedDirectory) store.directory.mapTo(HashSet()) { it.userId } else null }
         return { peer ->
             val inDirectory = if (messages == null && now == null) null else messages?.contains(peer) == true || now?.contains(peer) == true
@@ -737,6 +737,13 @@ class MessagesStore(
 
     /** 읽기만인가(탈퇴 · 같은 그룹 아님) — 대화 목록 '읽기만' 칩 · 입력줄 잠금의 재료. 정지는 상대 탓이 아니라 여기 넣지 않는다. */
     fun isReadOnly(peerID: String): Boolean = isPeerDeleted(peerID) || !canReach(peerID)
+
+    /**
+     * 받아 둔 메시지 명부가 지금 모드의 것인가(아직 안 받았으면 true). 켜는 날 · 되돌리는 날 모드가 바뀌면 거짓 — legacy 명부(같은 쪽 모두 · team_ids 빈
+     * 배열)를 group 의 그룹 절 · 읽기만 보조 판정에 쓰지 않고 시간 문을 건너 다시 받는다. 모드가 그대로인 동안(판 9 legacy 포함)은 늘 true 다.
+     */
+    val directoryIsCurrentMode: Boolean
+        get() = runtime.directoryGroupMode.let { it == null || it == isGroupMode }
 
     /** 대화 목록 줄의 '읽기만'(같은 그룹 아님 — 탈퇴는 [deletedPeerIDs] 로 따로 넘긴다). 판정을 한 번 만들어 줄마다 묻는다. */
     val readOnlyPeerIDs: Set<String>
@@ -947,7 +954,8 @@ class MessagesStore(
         // 내 집중도 이때 묻는다([myFocusMode] ①) — 폰은 집중을 스스로 바꾸지 않으니 맥이 바꾼 값을 여기서 따라간다.
         refreshMyFocusMode()
         // 〔판 10 · WP-11〕 group 모드는 칸 없는 줄의 읽기만 보조 판정(명부에 없으면 못 보냄)에 명부가 필요하다 — 이름을 알아도 받는다.
-        if (!directoryLoaded && (thread(peerID) == null || isGroupMode)) loadDirectory()
+        //   모드가 바뀐 뒤 받아 둔 명부(다른 모드의 것)도 다시 받는다.
+        if ((!directoryLoaded || !directoryIsCurrentMode) && (thread(peerID) == null || isGroupMode)) loadDirectory()
     }
 
     fun conversationDidDisappear(token: String) {
@@ -1139,8 +1147,10 @@ class MessagesStore(
     fun loadDirectory(force: Boolean = false) {
         if (!isSignedIn || directoryLoading) return
         val now = context.clock.now()
-        if (!force && directoryLoaded && now.timeIntervalSince(runtime.lastDirectoryLoadAt) < directoryRefreshThrottleSeconds) return
+        // 〔판 10 · WP-11〕 다른 모드에서 받은 명부면 시간 문을 건넌다([directoryIsCurrentMode]).
+        if (!force && directoryLoaded && directoryIsCurrentMode && now.timeIntervalSince(runtime.lastDirectoryLoadAt) < directoryRefreshThrottleSeconds) return
         runtime.lastDirectoryLoadAt = now
+        val groupMode = isGroupMode
         val generation = context.generation
         directoryLoading = true
         val service = context.service
@@ -1151,6 +1161,7 @@ class MessagesStore(
                 directoryLoading = false
                 // INV-MessagesStore-4c1e9529 이식: 저장 순서에는 안 읽음 축을 넣지 않는다(값을 명시 — 빈 집합). 진짜 정렬 자리는 filteredDirectory 하나.
                 //   workKnown = true — 명부 행은 isWorking 을 서버에서 직접 받는다(모르는 창이 없다).
+                runtime.directoryGroupMode = groupMode
                 directory = rows.toPokeDirectoryEntries(RulesWireTextRules)
                     .sortedForPokeDisplay(unreadPeerIDs = emptySet(), workKnown = true, collation = collation)
                 directoryLoaded = true
@@ -1160,7 +1171,12 @@ class MessagesStore(
                 if (generation != context.generation) return@launch
                 directoryLoading = false
                 if (AuthErrorRules.classify(error) == AuthErrorDisposition.cancelled) return@launch
-                if (error == SupabaseWorkServiceError.DatabaseSchemaMissing) directoryLoaded = true else directoryFailed = true
+                if (error == SupabaseWorkServiceError.DatabaseSchemaMissing) {
+                    runtime.directoryGroupMode = groupMode
+                    directoryLoaded = true
+                } else {
+                    directoryFailed = true
+                }
             }
         }
     }
@@ -1770,6 +1786,9 @@ private class MessagesRuntime {
     var activeBypassStaleSerial: Int? = null
     var lastListRefreshAt: SwiftDate = MessagesThreadListRules.distantPast
     var lastDirectoryLoadAt: SwiftDate = MessagesThreadListRules.distantPast
+
+    /** 〔판 10 · WP-11〕 받아 둔 메시지 명부를 받을 때의 모드(true = group · null = 아직 안 받음). [MessagesStore.directoryIsCurrentMode] 의 재료. */
+    var directoryGroupMode: Boolean? = null
     val markInFlight: MutableSet<String> = LinkedHashSet()
     val markAgain: MutableSet<String> = LinkedHashSet()
     var postMarkWindowTask: Job? = null

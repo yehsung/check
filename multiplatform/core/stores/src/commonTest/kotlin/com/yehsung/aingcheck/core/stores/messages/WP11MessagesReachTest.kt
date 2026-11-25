@@ -6,6 +6,7 @@ package com.yehsung.aingcheck.core.stores.messages
 
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
+import com.yehsung.aingcheck.core.session.ServerGateRecheckReason
 import com.yehsung.aingcheck.core.stores.me.EncodedPhoto
 import com.yehsung.aingcheck.core.stores.me.PhotoEncoding
 import com.yehsung.aingcheck.core.stores.now.GroupNowServer
@@ -178,6 +179,43 @@ class WP11MessagesReachTest {
         assertNull(r.store.directorySections(r.store.visibleDirectory("")))
         assertFalse(r.store.isDirectoryPersonal)
         assertEquals(4, r.store.visibleDirectory("").size)
+        r.h.assertClean()
+    }
+
+    @Test
+    fun switchOnDayDirectoryFromLegacyIsRefetchedPastTheThrottleAndNotUsedForReach(): Unit = runTest {
+        // 켜는 날: legacy 명부(같은 쪽 모두 · team_ids 빈 배열)를 쥔 채 모드가 group 으로 바뀐다 — 그 명부를 그룹 절 · 읽기만 보조에 쓰면 안 된다.
+        val r = rig(TestServerMode.legacy) { s ->
+            s.directory = ReachServer.directory(
+                ReachServer.person("u-out", "바깥", teamIds = emptyList()),
+                ReachServer.person("u-in", "안", teamIds = emptyList()),
+            )
+        }
+        loadAll(r)
+        assertTrue(r.store.directoryIsCurrentMode)
+        val loads = r.h.count("app_user_directory")
+        // 기준선: 모드가 그대로면 시간 문(60초) 안의 다시 받기는 요청이 없다(판 9).
+        r.store.loadDirectory()
+        advanceUntilIdle()
+        assertEquals(loads, r.h.count("app_user_directory"))
+
+        r.h.serverMode = TestServerMode.group
+        r.server.directory = ReachServer.directory(ReachServer.person("u-in", "안", teamIds = listOf("g-1")))
+        r.server.teamMine = ReachServer.teamMine(GroupNowServer.group("g-1", "소마 15기"))
+        r.h.session.recheckServerGate(ServerGateRecheckReason.appConfig)?.join()
+        advanceUntilIdle()
+        r.h.session.refreshProfile()
+        advanceUntilIdle()
+        assertTrue(r.store.isGroupMode, "시험 조립: 모드가 group 이 돼야 한다")
+        assertFalse(r.store.directoryIsCurrentMode, "legacy 명부를 group 명부로 읽었다")
+        assertTrue(r.store.canReach("u-out"), "옛 모드 명부로 보조 판정을 하지 않는다(모름 = 서버가 판정)")
+        // 시간 문 안이어도 다시 받는다 → 그 뒤 명부는 group 의 것.
+        r.store.loadDirectory()
+        advanceUntilIdle()
+        assertEquals(loads + 1, r.h.count("app_user_directory"), "모드가 바뀌었는데 시간 문에 막혀 옛 명부를 쥐고 있다")
+        assertTrue(r.store.directoryIsCurrentMode)
+        assertEquals(listOf("소마 15기 · 1명"), r.store.directorySections(r.store.visibleDirectory(""))!!.map { it.title })
+        assertFalse(r.store.canReach("u-out"), "group 명부에 없는 사람(칸 없는 줄 · 줄 없음)은 읽기만")
         r.h.assertClean()
     }
 

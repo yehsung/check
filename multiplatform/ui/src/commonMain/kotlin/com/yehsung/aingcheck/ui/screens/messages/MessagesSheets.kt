@@ -180,9 +180,10 @@ object NewConversationText {
 fun MessagesNewConversationSheet(store: MessagesStore, onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
     val query = rememberTextFieldState()
-    LaunchedEffect(store) { store.loadDirectory() }
     // 서버 문(모드) · 내 소속(team_mine 순서)은 StateFlow 다 — 바뀌면 다시 그린다.
     store.context.serverGate.stateFlow.collectAsState().value
+    // 〔판 10 · WP-11〕 시트가 떠 있는 동안 모드가 바뀌면(켜는 날) 그 모드의 명부를 다시 받는다(모드가 그대로면 판 9 처럼 한 번).
+    LaunchedEffect(store, store.isGroupMode) { store.loadDirectory() }
     store.context.sessionStore.profileFlow.collectAsState().value
     val q = query.text.toString()
     // 이름 찾기 + 거르기 칸(판 9 · 아이폰 1.0.19 777a0e31 · 맥 0.3.87 '전체 · 근무중 · 자리비움') — 빼기만, 순서 그대로.
@@ -211,12 +212,14 @@ fun MessagesNewConversationSheet(store: MessagesStore, onSelect: (String) -> Uni
                         EmptyStateView(sf("person.2", AppIcon.Group), MessagesReachText.personalDirectory, null)
                     }
                 }
-                store.directoryFailed && store.directory.isEmpty() -> item("failed") {
+                // 〔판 10 · WP-11〕 다른 모드의 명부만 쥐고 다시 받기에 실패했어도 실패 화면(옛 명부를 그리지 않는다 — 아래 줄).
+                store.directoryFailed && (store.directory.isEmpty() || !store.directoryIsCurrentMode) -> item("failed") {
                     EmptyStateView(sf("exclamationmark.triangle", AppIcon.Warning), NewConversationText.loadFailed, MobileLoadText.checkConnection,
                         // 명부 둘(메시지 + 지금 탭)을 받는다 — 메시지 명부만 받으면 지금 탭이 쥔 옛 집중 값이 이긴다(refreshPeopleDirectories · 검토 F5).
                         MobileLoadText.retry, { store.refreshPeopleDirectories() })
                 }
-                !store.directoryLoaded -> item("loading") { Box(Modifier.padding(horizontal = AingDimens.sideMargin)) { LoadingRow() } }
+                // 〔판 10 · WP-11〕 다른 모드에서 받은 명부(켜는 날 직전의 legacy 명부)는 그리지 않고 새 명부를 기다린다.
+                !store.directoryLoaded || !store.directoryIsCurrentMode -> item("loading") { Box(Modifier.padding(horizontal = AingDimens.sideMargin)) { LoadingRow() } }
                 people.isEmpty() -> {
                     if (store.directory.isNotEmpty()) item("presence") { PresenceFilterRow(presence) { store.selectDirectoryPresenceFilter(it) } }
                     item("empty") {

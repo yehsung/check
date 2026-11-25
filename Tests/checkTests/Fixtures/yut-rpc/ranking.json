@@ -1,0 +1,73 @@
+{
+    "me": {
+        "wins": 3,
+        "games": 6
+    },
+    "rows": [
+        {
+            "rank": 1,
+            "user": {
+                "badge": null,
+                "center": "seoul",
+                "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+                "character": null,
+                "avatar_url": null,
+                "focus_mode": false,
+                "display_name": "abto.app",
+                "status_message": null
+            },
+            "wins": 3,
+            "games": 6,
+            "is_me": true
+        },
+        {
+            "rank": 2,
+            "user": {
+                "badge": null,
+                "center": "seoul",
+                "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+                "character": null,
+                "avatar_url": null,
+                "focus_mode": false,
+                "display_name": "코덱스토큰도둑예은",
+                "status_message": null
+            },
+            "wins": 3,
+            "games": 7,
+            "is_me": false
+        },
+        {
+            "rank": 3,
+            "user": {
+                "badge": null,
+                "center": "seoul",
+                "user_id": "544e3837-f01c-4560-b82f-4d44c269f044",
+                "character": null,
+                "avatar_url": null,
+                "focus_mode": false,
+                "display_name": "코덱스토큰도둑지유",
+                "status_message": null
+            },
+            "wins": 2,
+            "games": 4,
+            "is_me": false
+        },
+        {
+            "rank": 4,
+            "user": {
+                "badge": "operator",
+                "center": "seoul",
+                "user_id": "785b5732-75fe-4a71-931a-2e3f06e63505",
+                "character": null,
+                "avatar_url": null,
+                "focus_mode": false,
+                "display_name": "씨앗다섯",
+                "status_message": null
+            },
+            "wins": 1,
+            "games": 4,
+            "is_me": false
+        }
+    ],
+    "status": "ok"
+}

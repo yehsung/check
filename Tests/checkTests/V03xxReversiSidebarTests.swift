@@ -384,6 +384,7 @@ struct V03xxReversiSidebarTests {
             case .reversi: invites.reversi = true
             case .mahjong: invites.mahjong = true
             case .crossyDuel: invites.crossyDuel = true
+            case .yut: invites.yut = true
             case .alkkagi:
                 #expect(!invites[door])
                 #expect(MiniGameDuelInvites.scrollTarget(from: none, to: invites) == nil)

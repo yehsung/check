@@ -230,6 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wireCrossyDuel()
         // 1:1 알까기(외부 기여 PR #9) — 길건너와 **같은 순서 제약**이다(초대 말풍선 · 창 · 계정 전환 정리).
         wireAlkkagi()
+        // 아잉 윷놀이 — 창 · 닫기 복귀 · 계정 전환 정리(초대 말풍선은 다음 몫).
+        wireYut()
         // 확성기 배너(2026-10-30) — 받은 확성기를 화면 위 배너로. **오버레이 컨트롤러를 만든 뒤에** 잇는다: 배너는 캐릭터 패널 한 칸 위에
         // 서고, 대결 미룸(위 세 판의 단계)이 이미 배선돼 있어야 첫 확성기가 제자리에 뜬다.
         wireMegaphoneBanner()
@@ -756,6 +758,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///   ⑧ `onOpenAlkkagi` — 그 말풍선을 눌렀을 때 그 판의 창.
     ///   ⑨ 계정 감시자 — 로그아웃 · 계정 전환에 창을 닫고 말풍선 큐를 비운다.
     /// App Nap 붙들기는 없다(차례제 다수 — SPEC §2.2). `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
+    private func wireYut() {
+        let yut = store.yut
+        CheckYutWindowController.shared.configure(store: yut)
+        yut.presentWindow = { CheckYutWindowController.shared.show() }
+        yut.dismissWindow = { CheckYutWindowController.shared.close() }
+        CheckYutWindowController.shared.onClosed = { [weak self] byUser in
+            self?.store.duelWindowDidClose(.yut, byUser: byUser)
+        }
+        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) {
+            CheckYutWindowController.shared.close()
+        }.start()
+    }
+
     private func wireAlkkagi() {
         let alkkagi = store.alkkagi
         alkkagi.rankingEnabled = true

@@ -1,0 +1,521 @@
+import Foundation
+import Observation
+
+// 아잉 윷놀이 스토어(YUT/SPEC.md §4) — 로비 · 방 · 판(서버 권위) · 혼자 연습판(로컬 엔진 + YutBot).
+// 규약(마작 · 큐브 스토어에서 빌린 것만):
+//  ① 서버 권위 — 온라인 판은 서버 state 를 그대로 그린다(낙관적 그림 없음). 연습판은 YutGameState 가 권위다.
+//  ② `match` 는 서버 방 · 판 전용, 연습판은 `practice` 칸에만 산다. 화면은 `table` 한 길로 그린다.
+//  ③ 늦은 응답 버리기 — 같은 판의 낮은 seq · 판이 된 id 의 forming 응답은 버린다(`applyState`).
+//  ④ 창이 보일 때만 폴링(판 2초 · 방 3초 · 로비 20초). 초인종('yut')은 조회 한 번(도는 중 온 신호는 끝난 뒤 한 번 더).
+//  ⑤ 문구는 `YutNoticeText` 한 곳.
+
+package typealias YutStoreHost = GomokuStoreHost
+
+/// 화면 단계.
+package nonisolated enum YutScreen: Equatable, Sendable { case lobby, room, playing, finished }
+
+/// 판 화면 한 장(연습판 · 서버 판 공통) — 뷰는 이것만 그린다.
+package nonisolated struct YutTable: Equatable, Sendable {
+    package var matchID: String
+    package var isPractice: Bool
+    package var game: YutGameState
+    package var seatNames: [String]
+    package var seatCharacters: [String?]
+    package var seatAway: [Bool]
+    package var mySeat: Int?
+    /// 내 차례 · 고르기 단계에서만 찬다.
+    package var legal: [YutMove]
+    /// 서버 판의 지금 결정 마감(서버 ms) — 연습판은 nil.
+    package var dueAtMs: Double?
+    package var isVoid: Bool
+    /// 자리 → 등수(끝난 판).
+    package var ranks: [Int: Int]
+
+    package init(matchID: String, isPractice: Bool, game: YutGameState, seatNames: [String], seatCharacters: [String?] = [],
+                 seatAway: [Bool] = [], mySeat: Int?, legal: [YutMove], dueAtMs: Double? = nil, isVoid: Bool = false,
+                 ranks: [Int: Int] = [:]) {
+        self.matchID = matchID
+        self.isPractice = isPractice
+        self.game = game
+        self.seatNames = seatNames
+        self.seatCharacters = seatCharacters
+        self.seatAway = seatAway
+        self.mySeat = mySeat
+        self.legal = legal
+        self.dueAtMs = dueAtMs
+        self.isVoid = isVoid
+        self.ranks = ranks
+    }
+
+    package var mySide: Int? { mySeat.map { game.setup.side(ofSeat: $0) } }
+    package var isMyTurn: Bool { game.winnerSide == nil && !isVoid && mySeat != nil && mySeat == game.turnSeat }
+    package var isFinished: Bool { game.winnerSide != nil || isVoid }
+    package func seatName(_ seat: Int) -> String { seatNames.indices.contains(seat) ? seatNames[seat] : YutNoticeText.someone }
+    package func isAway(_ seat: Int) -> Bool { seatAway.indices.contains(seat) && seatAway[seat] }
+
+    /// 편 이름: 두 편이면 색 이름, 각자면 그 자리 사람 이름.
+    package func sideName(_ side: Int) -> String {
+        if game.setup.teams { return YutNoticeText.teamName(side) }
+        return seatName(game.setup.seats(ofSide: side).first ?? side)
+    }
+}
+
+/// 혼자 연습판(나 + 컴퓨터). 기록 · 서버 없음.
+package nonisolated struct YutPracticeSession: Equatable, Sendable {
+    package static let idPrefix = "ai-"
+    package var matchID: String
+    package var game: YutGameState
+    package var mySeat: Int
+    package var names: [String]
+    /// 마지막 움직임(화면 강조 · 소리).
+    package var lastOutcome: YutMoveOutcomeSummary?
+}
+
+/// 화면 강조용 마지막 움직임 요약.
+package nonisolated struct YutMoveOutcomeSummary: Equatable, Sendable {
+    package var side: Int
+    package var from: Int
+    package var to: Int
+    package var captured: Int
+    package var bonus: Bool
+}
+
+@MainActor
+@Observable
+package final class YutStore {
+    @ObservationIgnored package weak var host: (any YutStoreHost)?
+
+    package internal(set) var lobby: YutLobbyResponse?
+    package private(set) var match: YutMatchState?
+    package internal(set) var practice: YutPracticeSession?
+    package internal(set) var ranking: YutRankingResponse?
+    package internal(set) var notice: String?
+    package private(set) var isWorking = false
+    package private(set) var updateRequired = false
+    package private(set) var serverMissing = false
+    package private(set) var isWindowVisible = false
+    /// 서버 시계 − 기기 시계(ms).
+    package private(set) var serverClockOffsetMs: Double = 0
+
+    // 앱이 잇는 문(CheckApp.wireYut).
+    @ObservationIgnored package var presentWindow: (() -> Void)?
+    @ObservationIgnored package var dismissWindow: (() -> Void)?
+    @ObservationIgnored package var onMatchFinished: (() -> Void)?
+    @ObservationIgnored package var onInviteArrived: ((YutRoom) -> Void)?
+
+    // 시험이 바꾸는 박자.
+    @ObservationIgnored package var pollStepSeconds: Double = 2
+    @ObservationIgnored package var lobbyPollSeconds: Double = 20
+    @ObservationIgnored package var practiceDelaySeconds: Double = 0.9
+    @ObservationIgnored package var practiceRoll: () -> Int = { Int.random(in: 0..<16) }
+    @ObservationIgnored package var clock: () -> Date = { Date() }
+
+    @ObservationIgnored var resetGeneration = 0
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored var botTask: Task<Void, Never>?
+    @ObservationIgnored private var signalRunning = false
+    @ObservationIgnored private var signalAgain = false
+    @ObservationIgnored private var seenInviteIDs: Set<String> = []
+    @ObservationIgnored private var finishedSeen: Set<String> = []
+    @ObservationIgnored private var lastLobbyAt: Date?
+
+    package init() {}
+
+    package func attach(host: any YutStoreHost) {
+        self.host = host
+    }
+
+    // MARK: 파생
+
+    package var isPractice: Bool { practice != nil }
+
+    package var screen: YutScreen {
+        if let practice { return practice.game.winnerSide == nil ? .playing : .finished }
+        guard let match else { return .lobby }
+        if match.isForming { return .room }
+        if match.isActive { return .playing }
+        if match.isFinished { return .finished }
+        return .lobby
+    }
+
+    /// 지금 그릴 판(연습판이 있으면 연습판).
+    package var table: YutTable? {
+        if let practice { return Self.table(practice: practice) }
+        guard let match, !match.isForming, !match.isClosedRoom, let game = match.gameState else { return nil }
+        return Self.table(match: match, game: game)
+    }
+
+    package var visibleInvites: [YutRoom] { lobby?.invites ?? [] }
+    package var hasIncomingInvite: Bool { !visibleInvites.isEmpty }
+    package var myUserID: String? { host?.session?.userID.lowercased() }
+
+    /// 방 화면의 방(forming state 먼저, 없으면 로비 me.room).
+    package var shownRoom: YutMatchState? {
+        if let match, match.isForming { return match }
+        return nil
+    }
+
+    package var isHostOfRoom: Bool {
+        guard let room = shownRoom, let me = myUserID else { return false }
+        return room.host?.userId?.lowercased() == me
+    }
+
+    /// 내 결정 마감까지 남은 초(서버 판 · 내 차례).
+    package func secondsLeft(now: Date) -> Int? {
+        guard let table, table.isMyTurn, let due = table.dueAtMs else { return nil }
+        let local = due - serverClockOffsetMs
+        return max(0, Int(((local - now.timeIntervalSince1970 * 1000) / 1000).rounded(.up)))
+    }
+
+    nonisolated static func table(practice: YutPracticeSession) -> YutTable {
+        let g = practice.game
+        let legal = g.winnerSide == nil && g.turnSeat == practice.mySeat ? g.legalMoves() : []
+        var ranks: [Int: Int] = [:]
+        if let w = g.winnerSide {
+            let order = (0..<g.setup.sides).sorted { a, b in
+                if (a == w) != (b == w) { return a == w }
+                if g.outCount(side: a) != g.outCount(side: b) { return g.outCount(side: a) > g.outCount(side: b) }
+                return g.progress(side: a) > g.progress(side: b)
+            }
+            for seat in 0..<g.setup.players {
+                ranks[seat] = (order.firstIndex(of: g.setup.side(ofSeat: seat)) ?? 0) + 1
+            }
+        }
+        return YutTable(matchID: practice.matchID, isPractice: true, game: g, seatNames: practice.names,
+                        seatCharacters: Array(repeating: nil, count: g.setup.players),
+                        seatAway: Array(repeating: false, count: g.setup.players), mySeat: practice.mySeat,
+                        legal: legal, ranks: ranks)
+    }
+
+    nonisolated static func table(match: YutMatchState, game: YutGameState) -> YutTable {
+        let players = game.setup.players
+        var names: [String] = []
+        var chars: [String?] = []
+        var away: [Bool] = []
+        var ranks: [Int: Int] = [:]
+        for seat in 0..<players {
+            let row = match.seat(seat)
+            names.append(row?.user?.name ?? YutNoticeText.someone)
+            chars.append(row?.user?.character)
+            away.append(row?.away ?? false)
+            if let r = row?.finalRank { ranks[seat] = r }
+        }
+        let legal: [YutMove] = match.isMyTurn ? (match.legal ?? []).compactMap { w in
+            guard let t = w.throwValue else { return nil }
+            return YutMove(result: t, piece: w.piece, to: w.to, toPrev: w.toPrev ?? -1, group: w.group ?? [w.piece],
+                           captures: w.captures ?? [], stacksWith: w.stacks ?? [])
+        } : []
+        return YutTable(matchID: match.id, isPractice: false, game: game, seatNames: names, seatCharacters: chars,
+                        seatAway: away, mySeat: match.mySeat, legal: legal, dueAtMs: match.isActive ? match.dueAtMs : nil,
+                        isVoid: match.isVoid, ranks: ranks)
+    }
+
+    // MARK: 창
+
+    package func openWindow() {
+        presentWindow?()
+        windowDidShow()
+    }
+
+    package func windowDidShow() {
+        isWindowVisible = true
+        startPolling()
+        Task { await refreshAll() }
+        resumePracticeBotIfNeeded()
+    }
+
+    /// 최소화 — 폴링 · 컴퓨터만 멈춘다(판은 그대로).
+    package func windowDidHide() {
+        isWindowVisible = false
+        pollTask?.cancel()
+        pollTask = nil
+        botTask?.cancel()
+        botTask = nil
+    }
+
+    /// 창 닫힘. 사용자가 닫았고 서버 판이 진행 중이면 자리 비움(Y-15 — 기권 아님). 연습판은 컴퓨터가 멈춘다.
+    package func windowDidClose(byUser: Bool) {
+        isWindowVisible = false
+        pollTask?.cancel()
+        pollTask = nil
+        botTask?.cancel()
+        botTask = nil
+        if byUser, let match, match.isActive, match.mySeat != nil {
+            Task { await leaveMatch() }
+        }
+    }
+
+    // MARK: 공용 호출
+
+    /// 세션 가드 → 세대 캡처 → withSessionRetry → 세대 대조. nil = 버린 결과.
+    func perform<T: Sendable>(
+        _ operation: @escaping @Sendable (SupabaseWorkService, String) async throws -> T
+    ) async -> Result<T, any Error>? {
+        guard let host, host.session != nil else { return nil }
+        let sessionGeneration = host.sessionGeneration
+        let generation = resetGeneration
+        let service = host.service
+        do {
+            let value = try await host.withSessionRetry { session in
+                try await operation(service, session.accessToken)
+            }
+            guard host.sessionGeneration == sessionGeneration, generation == resetGeneration else { return nil }
+            return .success(value)
+        } catch {
+            guard host.sessionGeneration == sessionGeneration, generation == resetGeneration else { return nil }
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
+            if case .cancelled = host.classifyAuthError(error) { return nil }
+            return .failure(error)
+        }
+    }
+
+    private func noteFailure(_ error: any Error) {
+        if (error as? SupabaseWorkServiceError) == .databaseSchemaMissing {
+            serverMissing = true
+            notice = YutNoticeText.serverMissing
+        } else {
+            notice = YutNoticeText.checkConnection
+        }
+    }
+
+    private func noteServerNow(_ ms: Double?) {
+        guard let ms else { return }
+        serverClockOffsetMs = ms - clock().timeIntervalSince1970 * 1000
+    }
+
+    /// 쓰기 응답 하나를 받는다: 상태 문구 · state 적용.
+    @discardableResult
+    private func handle(_ result: Result<YutActionResponse, any Error>?) -> YutActionResponse? {
+        guard let result else { return nil }
+        switch result {
+        case .failure(let error):
+            noteFailure(error)
+            return nil
+        case .success(let response):
+            noteServerNow(response.serverNowMs)
+            if response.status == .unsupportedClient || response.status == .outdated { updateRequired = true }
+            if let line = YutNoticeText.status(response.status) { notice = line } else if response.status == .ok { notice = nil }
+            if let state = response.state { applyState(state) }
+            return response
+        }
+    }
+
+    // MARK: 로비
+
+    package func refreshAll() async {
+        await refreshLobby()
+        if let id = match?.id ?? lobby?.me?.room?.id ?? lobby?.me?.activeMatchId {
+            await refreshState(matchID: id)
+        }
+    }
+
+    package func refreshLobby() async {
+        guard let result = await perform({ service, token in try await service.yutLobby(accessToken: token) }) else { return }
+        switch result {
+        case .failure(let error):
+            noteFailure(error)
+        case .success(let response):
+            lastLobbyAt = clock()
+            noteServerNow(response.serverNowMs)
+            if response.status == .unsupportedClient { updateRequired = true; return }
+            guard response.status == .ok else { return }
+            serverMissing = false
+            lobby = response
+            for room in response.invites ?? [] where !seenInviteIDs.contains(room.id) {
+                seenInviteIDs.insert(room.id)
+                onInviteArrived?(room)
+            }
+            if match == nil, practice == nil, let active = response.me?.activeMatchId ?? response.me?.room?.id {
+                await refreshState(matchID: active)
+            }
+        }
+    }
+
+    package func refreshLobbyIfStale() {
+        guard let last = lastLobbyAt else { Task { await refreshLobby() }; return }
+        if clock().timeIntervalSince(last) > lobbyPollSeconds { Task { await refreshLobby() } }
+    }
+
+    package func loadRanking() async {
+        guard let result = await perform({ service, token in try await service.yutRanking(accessToken: token) }) else { return }
+        if case .success(let response) = result, response.status == .ok { ranking = response }
+    }
+
+    package func createRoom(isPublic: Bool, seats: Int, teams: Bool) async {
+        await act { service, token in try await service.yutCreate(accessToken: token, isPublic: isPublic, seats: seats, teams: teams) }
+    }
+
+    package func invite(userID: String) async {
+        guard let id = shownRoom?.id else { return }
+        await act { service, token in try await service.yutInvite(accessToken: token, matchID: id, userID: userID) }
+    }
+
+    package func join(roomID: String) async {
+        practice = nil
+        await act { service, token in try await service.yutJoin(accessToken: token, matchID: roomID) }
+        await refreshLobby()
+    }
+
+    package func decline(roomID: String) async {
+        await act { service, token in try await service.yutDecline(accessToken: token, matchID: roomID) }
+        await refreshLobby()
+    }
+
+    /// 방에서 나가기(방장이면 방 닫기).
+    package func leaveRoom() async {
+        guard let id = shownRoom?.id else { return }
+        await act { service, token in try await service.yutLeave(accessToken: token, matchID: id) }
+        match = nil
+        await refreshLobby()
+    }
+
+    package func start() async {
+        guard let id = shownRoom?.id else { return }
+        await act { service, token in try await service.yutStart(accessToken: token, matchID: id) }
+    }
+
+    /// 판 중 나가기 = 자리 비움(Y-15).
+    package func leaveMatch() async {
+        guard let id = match?.id, match?.isActive == true else { return }
+        await act { service, token in try await service.yutLeave(accessToken: token, matchID: id) }
+    }
+
+    package func comeBack() async {
+        guard let id = match?.id, match?.isActive == true else { return }
+        await act { service, token in try await service.yutBack(accessToken: token, matchID: id) }
+    }
+
+    package func react(_ key: String) async {
+        guard let id = match?.id, match?.isActive == true, YutWire.reactionKeys.contains(key) else { return }
+        await act { service, token in try await service.yutReact(accessToken: token, matchID: id, key: key) }
+    }
+
+    /// 끝난 판 화면에서 로비로.
+    package func backToLobby() {
+        botTask?.cancel()
+        botTask = nil
+        practice = nil
+        if let match, !match.isForming { self.match = nil }
+        Task { await refreshLobby() }
+    }
+
+    private func act(_ operation: @escaping @Sendable (SupabaseWorkService, String) async throws -> YutActionResponse) async {
+        isWorking = true
+        defer { isWorking = false }
+        handle(await perform(operation))
+    }
+
+    // MARK: 판
+
+    package func refreshState(matchID: String? = nil) async {
+        guard let id = matchID ?? match?.id, !id.hasPrefix(YutPracticeSession.idPrefix) else { return }
+        let since = 0
+        guard let result = await perform({ service, token in try await service.yutState(accessToken: token, matchID: id, sinceSeq: since) })
+        else { return }
+        switch result {
+        case .failure(let error):
+            noteFailure(error)
+        case .success(let response):
+            noteServerNow(response.serverNowMs)
+            if response.status == .notFound, match?.id == id { match = nil; return }
+            if let state = response.state { applyState(state) }
+        }
+    }
+
+    /// 윷 던지기(연습판이면 로컬).
+    package func throwSticks() async {
+        if practice != nil { practiceThrow(); return }
+        guard let match, match.isMyTurn, match.phase == "throw" else { return }
+        let id = match.id, seq = match.seq
+        await act { service, token in try await service.yutThrow(accessToken: token, matchID: id, seq: seq) }
+    }
+
+    /// 움직임 하나(연습판이면 로컬).
+    package func choose(_ move: YutMove) async {
+        if practice != nil { practiceMove(move); return }
+        guard let match, match.isMyTurn, match.phase == "move" else { return }
+        let id = match.id, seq = match.seq
+        await act { service, token in
+            try await service.yutMove(accessToken: token, matchID: id, seq: seq, result: move.result.rawValue, piece: move.piece)
+        }
+    }
+
+    package enum ApplyOutcome: Equatable, Sendable { case applied, ignored }
+
+    /// 서버 state 적용(가드 ③). 연습판 id 는 받지 않는다.
+    @discardableResult
+    package func applyState(_ state: YutMatchState) -> ApplyOutcome {
+        guard !state.id.hasPrefix(YutPracticeSession.idPrefix) else { return .ignored }
+        if let current = match, current.id == state.id {
+            if state.seq < current.seq { return .ignored }
+            if !current.isForming, state.isForming { return .ignored }
+        }
+        let wasFinished = match?.id == state.id && match?.isFinished == true
+        match = state
+        if state.isClosedRoom {
+            match = nil
+            Task { await refreshLobby() }
+        }
+        if state.isFinished, !wasFinished, !finishedSeen.contains(state.id) {
+            finishedSeen.insert(state.id)
+            if !state.isVoid { onMatchFinished?() }
+        }
+        return .applied
+    }
+
+    // MARK: 초인종 · 폴링
+
+    /// 실시간 'yut' 신호 — 조회 한 번(겹친 신호는 끝난 뒤 한 번 더).
+    package func handleSignal() {
+        if signalRunning { signalAgain = true; return }
+        signalRunning = true
+        Task {
+            repeat {
+                signalAgain = false
+                if let match, match.isForming || match.isActive {
+                    await refreshState()
+                } else {
+                    await refreshLobby()
+                }
+            } while signalAgain
+            signalRunning = false
+        }
+    }
+
+    private func startPolling() {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let step = self.match?.isActive == true ? self.pollStepSeconds : self.pollStepSeconds * 1.5
+                try? await Task.sleep(for: .seconds(step))
+                guard !Task.isCancelled, self.isWindowVisible else { return }
+                if let match = self.match, match.isForming || match.isActive {
+                    await self.refreshState()
+                } else if self.practice == nil {
+                    self.refreshLobbyIfStale()
+                }
+            }
+        }
+    }
+
+    /// 로그아웃 · 계정 바꿈.
+    package func reset() {
+        resetGeneration += 1
+        pollTask?.cancel()
+        pollTask = nil
+        botTask?.cancel()
+        botTask = nil
+        lobby = nil
+        match = nil
+        practice = nil
+        ranking = nil
+        notice = nil
+        isWorking = false
+        updateRequired = false
+        serverMissing = false
+        seenInviteIDs = []
+        finishedSeen = []
+        lastLobbyAt = nil
+    }
+}

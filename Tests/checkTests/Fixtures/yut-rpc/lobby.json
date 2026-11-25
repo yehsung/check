@@ -1,0 +1,168 @@
+{
+    "me": {
+        "room": null,
+        "record": {
+            "wins": 3,
+            "games": 6
+        },
+        "active_match_id": null
+    },
+    "users": [
+        {
+            "badge": null,
+            "center": "seoul",
+            "capable": true,
+            "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "in_match": true,
+            "team_ids": [
+            ],
+            "character": null,
+            "avatar_url": null,
+            "focus_mode": false,
+            "is_working": false,
+            "display_name": "abto.app",
+            "status_message": null
+        },
+        {
+            "badge": null,
+            "center": "seoul",
+            "capable": true,
+            "user_id": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
+            "in_match": false,
+            "team_ids": [
+            ],
+            "character": null,
+            "avatar_url": null,
+            "focus_mode": false,
+            "is_working": false,
+            "display_name": "거부목록사용자",
+            "status_message": null
+        },
+        {
+            "badge": "operator",
+            "center": "seoul",
+            "capable": true,
+            "user_id": "785b5732-75fe-4a71-931a-2e3f06e63505",
+            "in_match": false,
+            "team_ids": [
+            ],
+            "character": null,
+            "avatar_url": null,
+            "focus_mode": false,
+            "is_working": false,
+            "display_name": "씨앗다섯",
+            "status_message": null
+        },
+        {
+            "badge": null,
+            "center": "seoul",
+            "capable": true,
+            "user_id": "544e3837-f01c-4560-b82f-4d44c269f044",
+            "in_match": true,
+            "team_ids": [
+            ],
+            "character": null,
+            "avatar_url": null,
+            "focus_mode": false,
+            "is_working": false,
+            "display_name": "코덱스토큰도둑지유",
+            "status_message": null
+        }
+    ],
+    "status": "ok",
+    "invites": [
+        {
+            "id": "327989f5-e171-4f72-9a21-703ba0828ef7",
+            "host": {
+                "badge": null,
+                "center": "seoul",
+                "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+                "character": null,
+                "avatar_url": null,
+                "focus_mode": false,
+                "display_name": "abto.app",
+                "status_message": null
+            },
+            "teams": false,
+            "status": "forming",
+            "members": [
+                {
+                    "user": {
+                        "badge": null,
+                        "center": "seoul",
+                        "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+                        "character": null,
+                        "avatar_url": null,
+                        "focus_mode": false,
+                        "display_name": "abto.app",
+                        "status_message": null
+                    },
+                    "state": "joined",
+                    "is_host": true
+                },
+                {
+                    "user": {
+                        "badge": null,
+                        "center": "seoul",
+                        "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+                        "character": null,
+                        "avatar_url": null,
+                        "focus_mode": false,
+                        "display_name": "코덱스토큰도둑예은",
+                        "status_message": null
+                    },
+                    "state": "invited",
+                    "is_host": false
+                }
+            ],
+            "is_public": false,
+            "seats_max": 2,
+            "joined_count": 1,
+            "created_at_ms": 1795619955914,
+            "expires_at_ms": 1795620555910
+        }
+    ],
+    "decision_ms": 15000,
+    "max_invites": 6,
+    "public_rooms": [
+        {
+            "id": "a19547db-43ea-453a-954f-ef1ccf5d907d",
+            "host": {
+                "badge": null,
+                "center": "seoul",
+                "user_id": "544e3837-f01c-4560-b82f-4d44c269f044",
+                "character": null,
+                "avatar_url": null,
+                "focus_mode": false,
+                "display_name": "코덱스토큰도둑지유",
+                "status_message": null
+            },
+            "teams": true,
+            "status": "forming",
+            "members": [
+                {
+                    "user": {
+                        "badge": null,
+                        "center": "seoul",
+                        "user_id": "544e3837-f01c-4560-b82f-4d44c269f044",
+                        "character": null,
+                        "avatar_url": null,
+                        "focus_mode": false,
+                        "display_name": "코덱스토큰도둑지유",
+                        "status_message": null
+                    },
+                    "state": "joined",
+                    "is_host": true
+                }
+            ],
+            "is_public": true,
+            "seats_max": 4,
+            "joined_count": 1,
+            "created_at_ms": 1795619955920,
+            "expires_at_ms": 1795620555919
+        }
+    ],
+    "server_now_ms": 1795619955920,
+    "pieces_per_side": 4,
+    "room_ttl_seconds": 600
+}

@@ -109,20 +109,23 @@ extension WorkTimerStore {
     /// 내지 않고(`holdTickDuringOverload`), 근무 중이며 마지막 성공 하트비트가 120초보다 오래됐을 때만 레거시 하트비트
     /// 한 번으로 세션 생존만 지킨다(서버 스캐빈저는 10분 공백에 마감한다). 백오프가 끝난 첫 틱의 work_tick 1건이 회복 확인이다.
     ///
-    /// 무소속(`currentTeamID == nil`)은 통합 대상이 아니다: 기존 경로가 팀 GET 을 내지 않아 합칠 것이 없고
+    /// 무소속(`currentTeamID == nil`)은 사람 키 문이 닫혀 있으면 통합 대상이 아니다: 기존 경로가 팀 GET 을 내지 않아 합칠 것이 없고
     /// (away_sync 만 120초 스로틀로), work_tick 으로 바꾸면 그 사용자에게 요청이 오히려 늘어난다. 기존 함수로 보낸다.
+    /// 문이 열렸으면(그룹 개편 — 개인 근무) work_tick_v2 가 하트비트 · 내 근무 · away 를 한 건으로 낸다(`workTickRoute`).
     func workTickIfPossible() async -> WorkTickAwayHandoff {
-        guard Self.workTickEnabled, let session, let teamID = currentTeamID else {
+        let route = workTickRoute
+        guard Self.workTickEnabled, let session, route != .none else {
             await sendHeartbeatIfWorking()
             await refreshTeamStatus()
             return .fallback
         }
-        switch service.workTickGate.availability(now: clock()) {
+        let gate = workTickGate(for: route)
+        switch gate.availability(now: clock()) {
         case .available:
             break
         case .disabled, .suspended:
             // 이 실행 동안 꺼졌거나(404/403/계약) 15분 정지 중 — 기존 경로 그대로(진단 카운터만 올린다).
-            service.workTickGate.recordFallback()
+            gate.recordFallback()
             await sendHeartbeatIfWorking()
             await refreshTeamStatus()
             return .fallback
@@ -176,7 +179,10 @@ extension WorkTimerStore {
         }
         // 팀 메타는 팝오버가 열려 있고 60초 스로틀을 지났을 때만 싣는다. 스탬프는 setMenuPresented 의
         // refreshTeamMetaIfStale 과 **같은 값**을 보므로 이중 발사가 없다. 실패하면 스탬프를 되돌려 다음 기회가 산다.
-        let includeMeta = isMenuPresented
+        // v2 는 메타(`teams = team_mine()`)를 싣지 않는다 — 그룹 목록 반영은 그룹 화면 갈래 몫이고, 팀 메타는 지금처럼
+        // refreshTeamMetaIfStale(팝오버 열 때 60초 스로틀)이 따로 맡는다(스탬프를 여기서 먹지 않으므로 그쪽이 그대로 돈다).
+        let includeMeta = route.isV2 == false
+            && isMenuPresented
             && now.timeIntervalSince(lastTeamMetaRefreshAt) >= Self.teamMetaRefreshThrottleSeconds
         let metaStampBefore = lastTeamMetaRefreshAt
         if includeMeta { lastTeamMetaRefreshAt = now }
@@ -188,7 +194,7 @@ extension WorkTimerStore {
         let goalWriteGeneration = teamGoalWriteGeneration
         let ownerUserID = session.userID
         let outcome = await performWorkTick(
-            teamID: teamID,
+            route: route,
             heartbeat: heartbeat,
             sessionID: sessionID,
             deviceID: deviceIDToSend,
@@ -199,10 +205,15 @@ extension WorkTimerStore {
         switch outcome {
         case .cancelled:
             return .skipped
+        case .updateRequired:
+            // 426 — 서버가 이 판의 모든 요청을 거절 중이다(걸쇠는 서비스가 세웠다 → 막기 화면). 옛 길로 펼치면 같은 426 을
+            // 일곱 번 더 맞을 뿐이라 아무것도 더 내지 않는다. 메타 스탬프만 되돌린다.
+            if includeMeta, lastTeamMetaRefreshAt == now { lastTeamMetaRefreshAt = metaStampBefore }
+            return .skipped
         case .failed:
             // 이 틱을 기존 경로로 즉시 재수행한다. 메타 스탬프는 되돌린다(이번 틱엔 메타를 못 받았다).
             if includeMeta, lastTeamMetaRefreshAt == now { lastTeamMetaRefreshAt = metaStampBefore }
-            service.workTickGate.recordFallback()
+            gate.recordFallback()
             await sendHeartbeatIfWorking()
             await refreshTeamStatus()
             return .fallback
@@ -210,13 +221,16 @@ extension WorkTimerStore {
             // 과부하·도달 불가 — 기존 경로로 펼치지 않는다(위 doc). 메타 스탬프는 같은 이유로 되돌린다.
             if includeMeta, lastTeamMetaRefreshAt == now { lastTeamMetaRefreshAt = metaStampBefore }
             return await holdTickDuringOverload(ownerUserID: ownerUserID, generation: generation)
-        case .success(let response, let members):
-            await applyFetchedTeamStatuses(members, generation: generation, writeGeneration: writeGeneration)
+        case .success(let payload):
+            await applyFetchedTeamStatuses(payload.members, generation: generation, writeGeneration: writeGeneration)
             guard generation == sessionGeneration else { return .skipped }
-            if let meta = response.meta {
+            if let meta = payload.meta {
                 applyTeamMeta(meta, goalWriteGeneration: goalWriteGeneration)
             }
-            return .fromTick(away: response.away, ownerUserID: ownerUserID, generation: generation)
+            // away 조각이 아예 안 온 v2 응답(서버가 칸을 안 실음)은 '모른다'로 접지 않고 지금처럼 away_sync 를 따로 부른다 —
+            // 접으면 정책이 비어 자리 비움 마감이 조용히 멈춘다.
+            guard payload.awayIncluded else { return .fallback }
+            return .fromTick(away: payload.away, ownerUserID: ownerUserID, generation: generation)
         }
     }
 
@@ -292,15 +306,17 @@ extension WorkTimerStore {
     /// 과부하 게이트도 폴링과 한 벌이다: 백오프 중이면 네트워크를 내지 않고, (b) 실패면 `refreshTeamStatus()` 로 펼치지 않는다
     /// (팝오버를 여닫는 손이 과부하인 서버에 팀 GET 4건씩을 얹지 않게). 화면은 마지막으로 받은 팀 상태 그대로다.
     func refreshTeamStatusOnDemand() async {
-        guard Self.workTickEnabled, session != nil, let teamID = currentTeamID else {
+        let route = workTickRoute
+        guard Self.workTickEnabled, session != nil, route != .none else {
             await refreshTeamStatus()
             return
         }
-        switch service.workTickGate.availability(now: clock()) {
+        let gate = workTickGate(for: route)
+        switch gate.availability(now: clock()) {
         case .available:
             break
         case .disabled, .suspended:
-            service.workTickGate.recordFallback()
+            gate.recordFallback()
             await refreshTeamStatus()
             return
         case .backingOff:
@@ -309,23 +325,74 @@ extension WorkTimerStore {
         let generation = sessionGeneration
         let writeGeneration = workStateWriteGeneration
         let outcome = await performWorkTick(
-            teamID: teamID, heartbeat: false, sessionID: nil, deviceID: nil,
+            route: route, heartbeat: false, sessionID: nil, deviceID: nil,
             openedSession: false, lastInputAt: nil, includeMeta: false
         )
         switch outcome {
-        case .cancelled, .overloaded:
+        case .cancelled, .overloaded, .updateRequired:
             return
         case .failed:
-            service.workTickGate.recordFallback()
+            gate.recordFallback()
             await refreshTeamStatus()
-        case .success(_, let members):
-            await applyFetchedTeamStatuses(members, generation: generation, writeGeneration: writeGeneration)
+        case .success(let payload):
+            await applyFetchedTeamStatuses(payload.members, generation: generation, writeGeneration: writeGeneration)
         }
     }
 
+    // MARK: - 30초 통합의 길 고르기 (그룹 개편 — work_tick_v2, 계약 판 1 §3-3 · §13-6 A)
+
+    /// 30초 통합을 어느 함수로 내는가.
+    enum WorkTickRoute: Equatable {
+        /// work_tick_v2 — 하트비트에 팀이 없다(사람 키). `viewTeamID` = 현황을 볼 그룹(없으면 board 없음).
+        case v2(viewTeamID: String?)
+        /// 옛 work_tick(p_team_id) — 지금 길.
+        case v1(teamID: String)
+        /// 통합 대상 아님(무소속 · 사람 키 문 닫힘) — 기존 함수들로.
+        case none
+
+        var isV2: Bool {
+            if case .v2 = self { return true }
+            return false
+        }
+    }
+
+    /// 길 고르기 — **v2 는 사람 키 문(`features.person_work`)이 열렸을 때만**, 그리고
+    ///  · 그룹 모드(켜는 날 뒤 · 숨김 계정은 Phase B) — 옛 work_tick 은 켜는 날 실행권을 잃는다(계약 §0-5 2번), 또는
+    ///  · 팀이 없는 사람 — 옛 work_tick 은 하트비트에 팀이 필요하다.
+    /// 켜는 날 전(legacy)의 팀 있는 사람은 문이 열려 있어도 **지금 work_tick** 그대로다: legacy 에서 v2 의 board 는
+    /// `not_enabled`(§13-6 A)라 팀 현황을 받으려면 GET 넷을 더 내야 한다(30초에 1건 → 5건, 10-29 과부하 사고의 그 모양).
+    /// 옛 work_tick 의 팀 키 하트비트는 G02 가 남기는 옛 키 유일 색인 · 팀 맞춤 트리거로 사람 키 줄과 같은 줄에 닿는다(§13-1 #16).
+    /// v2 가 이 실행 동안 꺼졌으면(함수 없음 · 403 · 계약 불일치) 옛 길 · 기존 함수로 내려간다.
+    var workTickRoute: WorkTickRoute {
+        let gates = groupGates
+        if gates.personWorkKeys,
+           gates.isGroupMode || currentTeamID == nil,
+           workTickV2Gate.snapshot.disabledReason == nil {
+            return .v2(viewTeamID: currentTeamID)
+        }
+        if let currentTeamID { return .v1(teamID: currentTeamID) }
+        return .none
+    }
+
+    /// 그 길의 가용성 게이트(v2 는 스토어가 따로 든다 — `workTickV2Gate` 주석).
+    func workTickGate(for route: WorkTickRoute) -> WorkTickGate {
+        route.isV2 ? workTickV2Gate : service.workTickGate
+    }
+
     /// work_tick 한 번의 결과. 성공이면 팀 조각을 `assembleTeamStatuses` 로 조립해 함께 돌려준다(4 GET 경로와 같은 함수).
+    /// 성공한 틱 하나가 스토어에 넘기는 것(두 길 같은 모양).
+    struct WorkTickPayload {
+        let members: [TeamMemberStatus]
+        let away: AwaySyncResponse?
+        /// 응답에 away 조각 자리가 있었는가. 옛 work_tick 은 늘 참(조각이 비면 '모른다'로 접는 지금 규약), v2 는 칸이 왔을 때만.
+        let awayIncluded: Bool
+        let meta: WorkTickResponse.Meta?
+    }
+
     enum WorkTickCallOutcome {
-        case success(WorkTickResponse, members: [TeamMemberStatus])
+        case success(WorkTickPayload)
+        /// 426(`AING_UPDATE_REQUIRED`) — 걸쇠만 섰다. 게이트 실패로 세지 않고, 옛 길로 펼치지도 않는다.
+        case updateRequired
         /// 계약 실패(a)·그 밖의 일시 실패(c) — 호출부가 기존 경로로 즉시 재수행한다.
         case failed
         /// 과부하·도달 불가(b) — 게이트가 백오프를 세웠다. 호출부는 기존 경로로 펼치지 않는다.
@@ -337,7 +404,7 @@ extension WorkTimerStore {
     /// `p_seen_at`/`p_since`/조립 `now` 는 **벽시계**(기존 upsertStatus 의 `Date()`·fetchTeamStatuses 의 `now: Date()`
     /// 그대로)이고, 게이트의 시각만 주입 시계(clock)다 — 15분 정지·백오프의 만료를 테스트가 시계 전진으로 재현한다.
     private func performWorkTick(
-        teamID: String,
+        route: WorkTickRoute,
         heartbeat: Bool,
         sessionID: String?,
         deviceID: String?,
@@ -346,36 +413,71 @@ extension WorkTimerStore {
         includeMeta: Bool
     ) async -> WorkTickCallOutcome {
         let wall = Date()
-        let request = await service.makeWorkTickRequest(
-            teamID: teamID,
-            heartbeat: heartbeat,
-            sessionID: sessionID,
-            deviceID: deviceID,
-            openedSession: openedSession,
-            lastInputAt: lastInputAt,
-            includeMeta: includeMeta,
-            now: wall
-        )
-        let gate = service.workTickGate
+        let gate = workTickGate(for: route)
         let generation = sessionGeneration
+        // 내 줄이 board 에 없을 때(그룹 없음) v2 조립이 쓰는 오늘 닫힌 몫 — 지금 로컬이 아는 값 그대로(흡수가 0 으로 밀지 않게).
+        let ownTodayFallback = accumulatedDayStart == TeamWeeklyGoal.koreanDayStart(for: clock()) ? accumulatedSeconds : 0
+        let ownerUserID = session?.userID
         do {
-            let response = try await withSessionRetry { activeSession in
-                try await service.workTick(accessToken: activeSession.accessToken, request: request)
+            let payload: WorkTickPayload
+            switch route {
+            case .v1(let teamID):
+                let request = await service.makeWorkTickRequest(
+                    teamID: teamID,
+                    heartbeat: heartbeat,
+                    sessionID: sessionID,
+                    deviceID: deviceID,
+                    openedSession: openedSession,
+                    lastInputAt: lastInputAt,
+                    includeMeta: includeMeta,
+                    now: wall
+                )
+                let response = try await withSessionRetry { activeSession in
+                    try await service.workTick(accessToken: activeSession.accessToken, request: request)
+                }
+                var serverNow: Date?
+                if let raw = response.serverNow { serverNow = await service.parseDate(raw) }
+                gate.recordSuccess(serverNow: serverNow, localNow: Date())
+                // 하트비트를 실은 틱의 성공 = 서버가 그 하트비트를 썼다(하트비트가 실패하면 RPC 전체가 실패한다 — 위 doc).
+                // 세대가 바뀌었으면(로그아웃·재로그인 중 늦게 온 응답) 옛 계정의 성공을 새 계정의 시각에 찍지 않는다.
+                if heartbeat, generation == sessionGeneration { lastHeartbeatSucceededAt = clock() }
+                let members = await service.assembleTeamStatuses(
+                    rows: response.statuses ?? [],
+                    active: response.sessionsActive ?? [],
+                    weekly: response.sessionsWeekly ?? [],
+                    devices: response.devices ?? [],
+                    now: wall
+                )
+                payload = WorkTickPayload(members: members, away: response.away, awayIncluded: true, meta: response.meta)
+            case .v2(let viewTeamID):
+                let request = await service.makeWorkTickV2Request(
+                    heartbeat: heartbeat,
+                    sessionID: sessionID,
+                    deviceID: deviceID,
+                    openedSession: openedSession,
+                    lastInputAt: lastInputAt,
+                    viewTeamID: viewTeamID,
+                    includeMeta: false,
+                    now: wall
+                )
+                let response = try await withSessionRetry { activeSession in
+                    try await service.workTickV2(accessToken: activeSession.accessToken, request: request)
+                }
+                gate.recordSuccess(serverNow: response.now?.date, localNow: Date())
+                if heartbeat, generation == sessionGeneration { lastHeartbeatSucceededAt = clock() }
+                let members = ownerUserID.map {
+                    WorkTickV2Assembler.teamMembers(response, userID: $0, ownFallback: (today: ownTodayFallback, week: 0), now: wall)
+                } ?? []
+                payload = WorkTickPayload(members: members, away: response.away, awayIncluded: response.away != nil, meta: nil)
+            case .none:
+                // 부르는 쪽이 이미 걸렀다(통합 대상 아님) — 기존 경로로.
+                return .failed
             }
-            var serverNow: Date?
-            if let raw = response.serverNow { serverNow = await service.parseDate(raw) }
-            gate.recordSuccess(serverNow: serverNow, localNow: Date())
-            // 하트비트를 실은 틱의 성공 = 서버가 그 하트비트를 썼다(하트비트가 실패하면 RPC 전체가 실패한다 — 위 doc).
-            // 세대가 바뀌었으면(로그아웃·재로그인 중 늦게 온 응답) 옛 계정의 성공을 새 계정의 시각에 찍지 않는다.
-            if heartbeat, generation == sessionGeneration { lastHeartbeatSucceededAt = clock() }
-            let members = await service.assembleTeamStatuses(
-                rows: response.statuses ?? [],
-                active: response.sessionsActive ?? [],
-                weekly: response.sessionsWeekly ?? [],
-                devices: response.devices ?? [],
-                now: wall
-            )
-            return .success(response, members: members)
+            return .success(payload)
+        } catch SupabaseWorkServiceError.updateRequired {
+            // 426 — 걸쇠는 서비스가 세웠다(막기 화면이 읽는다). 게이트 실패로 세지 않는다: 세면 연속 3회에 15분 정지 · 폴백으로
+            // 펼친 요청들이 같은 426 을 또 맞는다(설계 §4-6 · 막기 판정은 걸쇠 한 곳).
+            return .updateRequired
         } catch let failure as WorkTickFailure {
             let now = clock()
             switch failure {

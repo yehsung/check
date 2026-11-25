@@ -127,6 +127,180 @@ package struct PersonStatusDeviceInputRequest: Encodable, Equatable {
     package let lastInputAt: String
 }
 
+// MARK: - work_tick_v2 모델 (계약 판 1 §3-3 · 서버 초안 G02 — 응답 v · status · now · heartbeat · me · board · teams · away)
+
+/// `POST /rest/v1/rpc/work_tick_v2` 본문. **아홉 키를 언제나 싣는다**(nil 은 `null` — 옛 `WorkTickRequest` 와 같은 까닭:
+/// 키 집합이 상태마다 달라지면 한 조합만 서버 서명과 어긋나도 그 상태의 틱만 조용히 PGRST202 로 떨어진다). `p_team_id` 는 없다.
+package struct WorkTickV2Request: Encodable, Equatable, Sendable {
+    package let pHeartbeat: Bool
+    package let pSessionId: String?
+    package let pDeviceId: String?
+    package let pOpenedSession: Bool
+    package let pSeenAt: String
+    package let pLastInputAt: String?
+    package let pSince: String
+    /// 현황을 볼 그룹(`board = team_status_board(p_view_team_id)`). null 이면 board 없음.
+    package let pViewTeamId: String?
+    /// true 면 `teams = team_mine()`.
+    package let pIncludeMeta: Bool
+
+    package enum CodingKeys: String, CodingKey {
+        case pHeartbeat, pSessionId, pDeviceId, pOpenedSession, pSeenAt, pLastInputAt, pSince, pViewTeamId, pIncludeMeta
+    }
+
+    package func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        func put(_ value: String?, _ key: CodingKeys) throws {
+            if let value { try container.encode(value, forKey: key) } else { try container.encodeNil(forKey: key) }
+        }
+        try container.encode(pHeartbeat, forKey: .pHeartbeat)
+        try put(pSessionId, .pSessionId)
+        try put(pDeviceId, .pDeviceId)
+        try container.encode(pOpenedSession, forKey: .pOpenedSession)
+        try container.encode(pSeenAt, forKey: .pSeenAt)
+        try put(pLastInputAt, .pLastInputAt)
+        try container.encode(pSince, forKey: .pSince)
+        try put(pViewTeamId, .pViewTeamId)
+        try container.encode(pIncludeMeta, forKey: .pIncludeMeta)
+    }
+}
+
+/// `work_tick_v2` 응답(단일 jsonb). 칸은 전부 옵셔널(판 1 안에서도 칸이 는다). **board · teams · away 는 너그럽게** 읽는다 —
+/// 그 조각 하나의 모양이 어긋나도 응답 전체가 undecodable 로 떨어져 이 실행 동안 v2 를 끄면 안 된다(그 조각만 nil).
+package struct WorkTickV2Response: Decodable, Sendable {
+    package var v: Int?
+    package var status: RPCStatus?
+    /// 트랜잭션 시각 — 시계 차 계측 · board 숫자의 기준 시각.
+    package var now: ServerInstant?
+    package var heartbeat: WorkTickResponse.Heartbeat?
+    /// 내 근무 사실(남의 기기 행은 오지 않는다 — SF-03). 없으면 이 응답으로 내 줄을 만들지 않는다.
+    package var me: Me?
+    /// `team_status_board(p_view_team_id)` — legacy 에서는 `not_enabled`, G03 전 서버 · 그룹 없음이면 null.
+    package var board: GroupBoard?
+    /// `team_mine()`(p_include_meta 일 때) — 그룹 목록 반영은 그룹 화면 갈래 몫이라 지금은 읽기만 한다.
+    package var teams: GroupList?
+    /// `away_sync()` 와 같은 조각. 없으면 스토어가 지금처럼 away_sync 를 따로 부른다.
+    package var away: AwaySyncResponse?
+
+    package struct Me: Decodable, Sendable, Equatable {
+        package var status: String?
+        package var activeSessionId: String?
+        package var lastSeenAt: ServerInstant?
+        package var openSession: MyOpenSession?
+        package var devices: [Device]?
+    }
+
+    package struct Device: Decodable, Sendable, Equatable {
+        package let deviceId: String
+        package var sessionId: String?
+        package var lastSeenAt: ServerInstant?
+        package var openedSession: Bool?
+        package var lastInputAt: ServerInstant?
+    }
+
+    private enum CodingKeys: String, CodingKey { case v, status, now, heartbeat, me, board, teams, away }
+
+    package init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        v = try c.decodeIfPresent(Int.self, forKey: .v)
+        status = try c.decodeIfPresent(RPCStatus.self, forKey: .status)
+        now = try? c.decodeIfPresent(ServerInstant.self, forKey: .now)
+        heartbeat = try? c.decodeIfPresent(WorkTickResponse.Heartbeat.self, forKey: .heartbeat)
+        me = try c.decodeIfPresent(Me.self, forKey: .me)
+        board = try? c.decodeIfPresent(GroupBoard.self, forKey: .board)
+        teams = try? c.decodeIfPresent(GroupList.self, forKey: .teams)
+        away = try? c.decodeIfPresent(AwaySyncResponse.self, forKey: .away)
+    }
+}
+
+/// `set_token_collection(p_on)` 본문.
+package struct TokenCollectionRequest: Encodable, Sendable {
+    package let pOn: Bool
+}
+
+/// work_tick_v2 응답 → 지금 도메인 모델(`TeamMemberStatus` 목록). 스토어의 흡수 · 자동 마감 · 반응 감지가 **지금 길과 같은 모양**을
+/// 읽게 한다. 순수 함수라 시험이 직접 묻는다.
+///  · 남(board 줄): 근무 칸이 보일 때만 근무 중. 서버 today · week 는 **열린 세션 몫까지 넣은 값**(계약 §13-6 K)이라, 지금 모델의
+///    '닫힌 몫'으로 되돌린다(열린 몫은 `currentSessionStartedAt` 으로 라이브 계산 — 두 번 세지 않게). 마지막 신호 · 기기 주장 ·
+///    열린 행 id 는 board 가 주지 않는다(SF-03) → nil · [] · nil(지어내지 않는다).
+///  · 나(me): 상태 · 셀(active_session_id) · 마지막 신호 · 열린 행(id+시작 쌍) · 내 기기 주장은 `me` 에서. 이름 · 오늘 · 이번 주는
+///    board 의 내 줄에서, 내 줄이 없으면(그룹 없음 · board 없음) `ownFallback`(스토어가 이미 아는 오늘 닫힌 몫)으로 — 흡수가
+///    오늘 누적을 0 으로 밀지 않게.
+package enum WorkTickV2Assembler {
+    package static func teamMembers(
+        _ response: WorkTickV2Response,
+        userID: String,
+        ownFallback: (today: Int, week: Int),
+        now: Date
+    ) -> [TeamMemberStatus] {
+        var members: [TeamMemberStatus] = []
+        var ownBoardRow: TeamMemberStatus?
+        if let board = response.board, board.status == nil || board.status == .ok {
+            let boardNow = board.now?.date ?? response.now?.date ?? now
+            for row in board.members ?? [] {
+                let status = member(from: row, boardNow: boardNow)
+                if row.userId == userID {
+                    ownBoardRow = status
+                } else {
+                    members.append(status)
+                }
+            }
+        }
+        guard let me = response.me else { return members }
+        let open: OpenSessionFact? = me.openSession.flatMap { session in
+            session.startedAt?.date.map { OpenSessionFact(id: session.id.lowercased(), startedAt: $0) }
+        }
+        let own = TeamMemberStatus(
+            id: userID,
+            name: ownBoardRow?.name ?? "",
+            status: me.status == "working" ? .working : .offWork,
+            updatedAt: nil,
+            currentSessionStartedAt: open?.startedAt,
+            weeklyDurationSeconds: ownBoardRow?.weeklyDurationSeconds ?? max(0, ownFallback.week),
+            todayDurationSeconds: ownBoardRow?.todayDurationSeconds ?? max(0, ownFallback.today),
+            avatarURL: ownBoardRow?.avatarURL,
+            lastSeenAt: me.lastSeenAt?.date,
+            activeSessionID: me.activeSessionId,
+            deviceClaims: (me.devices ?? []).map { device in
+                StatusDeviceClaim(
+                    deviceID: device.deviceId,
+                    sessionID: device.sessionId,
+                    lastSeenAt: device.lastSeenAt?.date,
+                    // 모르면 약하다(지금 assembleTeamStatuses 와 같은 규약).
+                    openedSession: device.openedSession ?? false
+                )
+            },
+            openSession: open
+        )
+        // 내 줄은 board 순서 자리에 두지 않고 맨 앞에 둔다 — 찾는 쪽은 전부 id 로 찾는다.
+        return [own] + members
+    }
+
+    /// board 한 줄 → 지금 모델. 근무 칸이 안 보이면 비근무 · 0(지어내지 않는다).
+    package static func member(from row: GroupBoardMember, boardNow: Date) -> TeamMemberStatus {
+        let work = row.work
+        let visible = work?.isVisible == true
+        let working = visible && work?.isWorking == true
+        let since: Date? = working ? work?.workingSince?.date : nil
+        func openPortion(from windowStart: Date) -> Int {
+            guard let since else { return 0 }
+            return max(0, Int(boardNow.timeIntervalSince(max(since, windowStart))))
+        }
+        let today = visible ? max(0, (work?.todaySeconds ?? 0) - openPortion(from: TeamWeeklyGoal.koreanDayStart(for: boardNow))) : 0
+        let week = visible ? max(0, (work?.weekSeconds ?? 0) - openPortion(from: TeamWeeklyGoal.koreanWeekStart(for: boardNow))) : 0
+        return TeamMemberStatus(
+            id: row.userId,
+            name: row.displayName ?? "팀원",
+            status: working ? .working : .offWork,
+            updatedAt: nil,
+            currentSessionStartedAt: since,
+            weeklyDurationSeconds: week,
+            todayDurationSeconds: today,
+            avatarURL: row.avatarUrl.flatMap { URL(string: $0) }
+        )
+    }
+}
+
 extension SupabaseWorkService {
     /// 근무 시작. **들어간 행의 id**(소문자, 못 읽으면 nil)를 돌려준다.
     ///
@@ -570,13 +744,78 @@ extension SupabaseWorkService {
     /// 401 만은 `.sessionExpired` 로 던져 `withSessionRetry` 의 토큰 갱신·재시도를 그대로 탄다.
     /// 인코더의 convertToSnakeCase 가 `pTeamId → p_team_id` 를 만든다(다른 RPC 본문과 같은 규약).
     package func workTick(accessToken: String, request: WorkTickRequest) async throws -> WorkTickResponse {
+        let data = try await postTickRPC(path: Self.workTickPath, body: try encoder.encode(request), accessToken: accessToken)
+        guard let decoded = try? decoder.decode(WorkTickResponse.self, from: data) else {
+            throw WorkTickFailure.undecodable
+        }
+        guard decoded.v == 1 else {
+            throw WorkTickFailure.contractMismatch(version: decoded.v)
+        }
+        return decoded
+    }
+
+    // MARK: - 근무 틱 v2 (그룹 개편 — 계약 판 1 §3-3 · §13-6 A, 설계 §3-8 · §4-6)
+
+    package static let workTickV2Path = "/rest/v1/rpc/work_tick_v2"
+
+    /// work_tick_v2 요청 조립. 스탬프는 `makeWorkTickRequest` 와 같은 포매터 · 같은 `now` 하나(p_seen_at · p_since).
+    /// **하트비트에 팀이 없다** — 쓰기는 사람 키(on conflict (user_id) · (user_id, device_id)). `viewTeamID` 는 현황을 볼 그룹(없으면 null →
+    /// board 없음). 인자 뜻은 옛 work_tick 과 같다(소유 맥: 세션 + 기기 + 입력 · 흡수 맥: 기기 + 입력만 · 조회만: heartbeat=false).
+    package func makeWorkTickV2Request(
+        heartbeat: Bool,
+        sessionID: String?,
+        deviceID: String?,
+        openedSession: Bool,
+        lastInputAt: Date?,
+        viewTeamID: String?,
+        includeMeta: Bool,
+        now: Date
+    ) -> WorkTickV2Request {
+        WorkTickV2Request(
+            pHeartbeat: heartbeat,
+            pSessionId: sessionID,
+            pDeviceId: deviceID,
+            pOpenedSession: openedSession,
+            pSeenAt: dateFormatter.string(from: now),
+            pLastInputAt: lastInputAt.map { dateFormatter.string(from: $0) },
+            pSince: dateFormatter.string(from: weekStart(for: now)),
+            pViewTeamId: viewTeamID,
+            pIncludeMeta: includeMeta
+        )
+    }
+
+    /// `work_tick_v2(...)` 한 번. 실패 분류는 옛 `workTick` 과 **같은 문**(`postTickRPC`)을 지난다 — 404/PGRST202 = 함수 없음(G02 전 서버 →
+    /// 스토어가 이 실행 동안 옛 길로) · 403 · 5xx · 426(걸쇠 + `.updateRequired`, 게이트 실패 아님). `v != 2` 는 계약 불일치,
+    /// `status` 가 ok 가 아니면(unauthorized 등) 거절로 접는다.
+    package func workTickV2(accessToken: String, request: WorkTickV2Request) async throws -> WorkTickV2Response {
+        let data = try await postTickRPC(path: Self.workTickV2Path, body: try encoder.encode(request), accessToken: accessToken)
+        guard let decoded = try? decoder.decode(WorkTickV2Response.self, from: data) else {
+            throw WorkTickFailure.undecodable
+        }
+        guard decoded.v == 2 else {
+            throw WorkTickFailure.contractMismatch(version: decoded.v)
+        }
+        if let status = decoded.status, status != .ok {
+            throw WorkTickFailure.rejected(status: 200, code: status.rawValue)
+        }
+        return decoded
+    }
+
+    /// `set_token_collection(p_on)`(계약 §3-1 — AI 토큰 숫자 모으기 동의 · 설정 스위치). 맥만 부른다(폰은 모으지 않는다).
+    /// 함수가 없는 서버(G01 전)면 nil — 부르는 쪽은 '아직 없음'으로 접는다(지금처럼 동의 없이 올림).
+    package func setTokenCollection(accessToken: String, on: Bool) async throws -> RPCStatusResponse? {
+        try await optionalRPC("set_token_collection", body: TokenCollectionRequest(pOn: on), accessToken: accessToken)
+    }
+
+    /// 30초 통합 RPC(옛 work_tick · work_tick_v2) 한 번의 전송과 실패 분류. 2xx 면 본문을 돌려주고, 아니면 아래 규칙으로 던진다.
+    private func postTickRPC(path: String, body: Data, accessToken: String) async throws -> Data {
         guard anonKey != nil else {
             throw SupabaseWorkServiceError.missingAnonKey
         }
         var urlRequest = try authorizedRequest(
-            url: try url(path: Self.workTickPath, queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json"
+            url: try url(path: path, queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json"
         )
-        urlRequest.httpBody = try encoder.encode(request)
+        urlRequest.httpBody = body
 
         // URLError(네트워크·취소)는 그대로 전파한다 — 스토어가 취소를 실패로 세지 않게 가르려면 원형이 필요하다.
         let (data, response) = try await session.data(for: urlRequest)
@@ -584,8 +823,8 @@ extension SupabaseWorkService {
             throw WorkTickFailure.rejected(status: -1, code: nil)
         }
         // 옛 판 막기(426 · AING_UPDATE_REQUIRED) — 아래 폴백 규칙(끔·백오프·연속 실패)보다 먼저. 걸쇠를 세우고 `.updateRequired` 로 던진다.
-        // `WorkTickFailure` 가 아니므로 게이트를 끄지 않는다(끄면 폴백 GET 넷이 같은 426 을 또 맞는다). 스토어가 이 오류를
-        // 게이트 실패로 세지 않게 하는 배선은 막기 화면 단계(M5)에서 — 지금은 예전 `.rejected(426)` 과 같은 '일시 실패'로 세어진다.
+        // `WorkTickFailure` 가 아니므로 게이트를 끄지 않는다(끄면 폴백 GET 넷이 같은 426 을 또 맞는다). 스토어(performWorkTick)는
+        // 이 오류를 게이트 실패로 세지도, 옛 길로 펼치지도 않는다 — 서버가 모든 요청을 거절 중이라 펼친 요청도 같은 426 이다.
         if let refusal = UpdateRequiredRefusal.detect(statusCode: http.statusCode, data: data) {
             updateRequiredLatch.trip(message: refusal.message)
             throw SupabaseWorkServiceError.updateRequired(message: refusal.message)
@@ -609,13 +848,7 @@ extension SupabaseWorkService {
             if code == "42501" { throw WorkTickFailure.forbidden(code: code) }
             throw WorkTickFailure.rejected(status: http.statusCode, code: code)
         }
-        guard let decoded = try? decoder.decode(WorkTickResponse.self, from: data) else {
-            throw WorkTickFailure.undecodable
-        }
-        guard decoded.v == 1 else {
-            throw WorkTickFailure.contractMismatch(version: decoded.v)
-        }
-        return decoded
+        return data
     }
 
     /// 자동 마감한 세션을 되돌린다. ended_at/duration_seconds 를 null 로 재개하고 상태를 working 으로 복구.

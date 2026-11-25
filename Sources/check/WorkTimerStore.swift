@@ -2075,6 +2075,9 @@ final class WorkTimerStore {
     @ObservationIgnored var lastScavengeAt: Date = .distantPast
     /// 팀 메타(목표/이름/역할/참여코드) 마지막 재조회 시각. 팝오버 열 때 60초 스로틀 판정에 쓴다(관찰 대상 아님).
     @ObservationIgnored var lastTeamMetaRefreshAt: Date = .distantPast
+    /// work_tick_v2(그룹 개편 — 사람 키 30초 통합) 가용성. 옛 work_tick 게이트(`service.workTickGate`)와 **따로** 센다 — 켜는 날 옛 함수가
+    /// 실행권을 잃어 그쪽 게이트가 꺼져도 새 함수는 살아 있고, 새 함수가 없는 서버(G02 전)에서 꺼져도 옛 길은 그대로 돈다.
+    @ObservationIgnored let workTickV2Gate = WorkTickGate()
     /// 팀 목표 변경 중복 호출 방지 플래그(관찰 대상 아님). 저장 버튼 연타/재진입을 막는다.
     @ObservationIgnored var isUpdatingTeamGoal = false
 

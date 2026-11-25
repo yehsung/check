@@ -111,6 +111,9 @@ final class WorkTimerStore {
 
     var startedAt: Date?
     var accumulatedSeconds: Int = 0
+    /// 서버가 내려준 판 1 부트(`app_bootstrap` — 모드 · 화면 문 · 막기 기준). nil = 아직 모름/옛 서버 → 지금 화면(`GroupGates.legacy`).
+    /// 채우는 곳은 막기 · 부트 주기(WorkTimerStoreBootstrap)이고, 화면 · 근무 쓰기는 `groupGates` 로만 읽는다(그룹 개편 공용 층).
+    var appBootstrap: AppBootstrap?
     /// accumulatedSeconds 가 귀속하는 KST 하루의 시작 시각. 대입/가산 지점마다 그 시점의 dayStart 로 스탬프해,
     /// 자정을 넘겨 어제 누적이 오늘 표시를 부풀리거나 새 날 마일스톤을 오발화시키지 않게 한다.
     @ObservationIgnored var accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())

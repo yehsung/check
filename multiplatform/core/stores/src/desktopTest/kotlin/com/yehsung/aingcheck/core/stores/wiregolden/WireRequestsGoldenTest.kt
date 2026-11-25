@@ -290,8 +290,10 @@ class WireRequestsGoldenTest {
         "blockUser" to { s -> s.blockUser(t, p) },
         "unblockUser" to { s -> s.unblockUser(t, p) },
         "fetchBlocks" to { s -> s.fetchBlocks(t) },
-        "reportContent" to { s -> s.reportContent(t, p, ContentReportReason.harassment, "욕설", "msg-1", true) },
-        "reportContent#empty" to { s -> s.reportContent(t, p, ContentReportReason.spam, "", null, false) },
+        // 〔판 10 · WP-17〕 Kotlin 은 응답 status 를 읽어 돌려준다(Swift 는 아직 본문을 버린다 — 결과 "$void"). 이 골든은 **요청 바이트**를 재므로
+        // 결과는 버려 Swift 와 같은 Void 로 견준다. status 읽기는 core/net WP17ReportContentStatusTest 가 잰다.
+        "reportContent" to { s -> s.reportContent(t, p, ContentReportReason.harassment, "욕설", "msg-1", true).let { } },
+        "reportContent#empty" to { s -> s.reportContent(t, p, ContentReportReason.spam, "", null, false).let { } },
         // ---- 캐릭터 · 선물 · 뽑기 ----
         "fetchAppUserCharacters" to { s -> s.fetchAppUserCharacters(t) },
         "fetchCharacterGiftPending" to { s -> s.fetchCharacterGiftPending(t, 4) },

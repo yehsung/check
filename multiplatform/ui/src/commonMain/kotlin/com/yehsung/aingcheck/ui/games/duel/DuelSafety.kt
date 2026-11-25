@@ -25,6 +25,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ import com.yehsung.aingcheck.core.stores.games.DuelReportTarget
 import com.yehsung.aingcheck.core.stores.games.submitDuelReport
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.blockPeer
+import com.yehsung.aingcheck.core.stores.messages.reportOpensFeedbackInstead
 import com.yehsung.aingcheck.core.stores.messages.reportSheetDidDisappear
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
@@ -52,6 +54,7 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.messages.ReportBlockMenuButton
+import com.yehsung.aingcheck.ui.screens.messages.SuspendedReportPanel
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonSize
 import com.yehsung.aingcheck.ui.screens.session.kit.AingTextInput
@@ -187,6 +190,12 @@ fun DuelReportSheet(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
         ) {
+            // 〔판 10 · WP-17〕 정지된 계정은 신고 대신 제보 탭(메시지 신고 시트와 같은 판).
+            store.context.serverGate.stateFlow.collectAsState().value
+            if (store.reportOpensFeedbackInstead) {
+                SuspendedReportPanel(onClose)
+                return@Column
+            }
             Text(BlockReportText.reportLede(target.peerName), style = MaterialTheme.typography.bodyMedium, color = colors.label, modifier = Modifier.padding(horizontal = 4.dp))
             Header(BlockReportText.reportReasonHeader)
             InsetGroup(Modifier.background(colors.background, RoundedCornerShape(AingDimens.groupRadius))) {

@@ -15,6 +15,7 @@ import com.yehsung.aingcheck.core.stores.messages.MessagesDestination
 import com.yehsung.aingcheck.core.stores.messages.MessagesListRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesRouteTarget
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
+import com.yehsung.aingcheck.core.stores.messages.ReportRoute
 import com.yehsung.aingcheck.core.stores.messages.blockPeer
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatListSection
@@ -73,13 +74,17 @@ object ReportSubject {
         }
     }
 
-    /** 신고 대상 값(이름은 스토어가 아는 것 — 모르면 대화 머리 폴백, 메시지 본문은 이력에서). */
-    fun target(store: MessagesStore, subject: String): MessagesReportTarget? {
+    /** 신고 대상 값(이름은 스토어가 아는 것 — 모르면 대화 머리 폴백, 메시지 본문은 이력에서). 〔WP-17〕 [route] 는 목적지의 넓힌 대상. */
+    fun target(store: MessagesStore, subject: String, route: ReportRoute? = null): MessagesReportTarget? {
         val decoded = decode(subject) ?: return null
         val name = store.peerName(decoded.peerID) ?: MessagesConversationHeader.fallbackTitle
         val body = decoded.messageID?.let { id -> store.history.firstOrNull { it.id == id }?.body }
-        return MessagesReportTarget(decoded.peerID, name, decoded.messageID, body)
+        return MessagesReportTarget(decoded.peerID, name, decoded.messageID, body, route = route)
     }
+
+    /** 〔판 10 · WP-17〕 목적지 인자 → 넓힌 대상(kind 가 없으면 null — 사람 · 메시지 신고). */
+    fun route(kind: String?, ref: String?, teamID: String?): ReportRoute? =
+        kind?.takeIf { it.isNotEmpty() }?.let { ReportRoute(it, ref?.takeIf { r -> r.isNotEmpty() }, teamID?.takeIf { t -> t.isNotEmpty() }) }
 }
 
 /**
@@ -144,8 +149,8 @@ fun MegaphoneSheetEntry(store: MessagesStore, rubyBalance: Long?, dismiss: () ->
  * 모양이 틀린 글자면 아무것도 그리지 않고 닫는다.
  */
 @Composable
-fun ReportSheetEntry(store: MessagesStore, subjectId: String, dismiss: () -> Unit, leaveToList: () -> Unit) {
-    val target = ReportSubject.target(store, subjectId)
+fun ReportSheetEntry(store: MessagesStore, subjectId: String, dismiss: () -> Unit, leaveToList: () -> Unit, route: ReportRoute? = null) {
+    val target = ReportSubject.target(store, subjectId, route)
     if (target == null) {
         androidx.compose.runtime.LaunchedEffect(subjectId) { dismiss() }
         return

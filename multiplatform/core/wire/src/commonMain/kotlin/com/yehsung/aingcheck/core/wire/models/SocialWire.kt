@@ -51,6 +51,31 @@ data class ContentReportRequest(
     }
 }
 
+/**
+ * 〔판 10 · WP-17〕 `report_content` 응답 `{status, report_id, blocked, message_attached}`(운영 20260918180000 · 20261114101000 — 상태값 ok · invalid ·
+ * invalid_reason · too_long · rate_limit · unauthorized). 판 9 까지는 본문을 버려(sendNoBody) `rate_limit` 도 '신고했어요'로 보였다.
+ * 칸은 모두 lossy 다 — 본문 모양이 달라 status 를 못 읽으면 null 이고, 부르는 쪽은 그것을 2xx 성공으로 본다(Swift `reportContent` ① 원칙 그대로).
+ */
+@Serializable(with = ContentReportResponse.Serializer::class)
+data class ContentReportResponse(
+    val status: String? = null,
+    val reportId: String? = null,
+    val blocked: Boolean? = null,
+    val messageAttached: Boolean? = null,
+) {
+    object Serializer : SwiftDecodableSerializer<ContentReportResponse>("ContentReportResponse") {
+        override fun deserialize(decoder: Decoder): ContentReportResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return ContentReportResponse(
+                status = c.lossyString("status"),
+                reportId = c.lossyString("report_id"),
+                blocked = c.lossyBool("blocked"),
+                messageAttached = c.lossyBool("message_attached"),
+            )
+        }
+    }
+}
+
 /** Swift `BlockedUserRow`(list_blocks 행) — id·시각 칸 이름이 서버 판마다 달라 둘 이상을 차례로 본다. */
 @Serializable(with = BlockedUserRow.Serializer::class)
 data class BlockedUserRow(

@@ -92,7 +92,11 @@ suspend fun SupabaseWorkService.fetchBlocks(accessToken: String): List<BlockedUs
     }
 }
 
-/** 신고 — 다섯 키 언제나(빈 상세·메시지 id 는 null 로). */
+/**
+ * 신고 — 다섯 키 언제나(빈 상세·메시지 id 는 null 로).
+ * 〔판 10 · WP-17〕 응답 본문의 status 를 읽어 돌려준다(판 9 는 본문을 버려 `rate_limit` · `invalid` 도 성공으로 보였다). 본문 모양이 달라 못 읽으면
+ * status null 인 빈 응답 — 부르는 쪽은 2xx 를 성공으로 본다(응답 모양이 성공을 실패로 만들지 않는다 · Swift `reportContent` ①).
+ */
 suspend fun SupabaseWorkService.reportContent(
     accessToken: String,
     targetUserID: String,
@@ -100,8 +104,8 @@ suspend fun SupabaseWorkService.reportContent(
     detail: String?,
     messageID: String?,
     alsoBlock: Boolean,
-) {
-    sendNoBody(
+): com.yehsung.aingcheck.core.wire.models.ContentReportResponse {
+    val data = send(
         SupabaseWorkService.reportContentPath, "POST", emptyList(),
         encode(
             ContentReportRequest.serializer(),
@@ -109,6 +113,10 @@ suspend fun SupabaseWorkService.reportContent(
         ),
         accessToken, null,
     )
+    // 새 import 를 두지 않는다 — 이 파일 머리(import 줄)는 다른 갈래(WP-14 확성기)가 함께 고친다.
+    return com.yehsung.aingcheck.core.wire.json.swiftTry {
+        decode(com.yehsung.aingcheck.core.wire.models.ContentReportResponse.serializer(), data)
+    } ?: com.yehsung.aingcheck.core.wire.models.ContentReportResponse()
 }
 
 // ======================================================================== 캐릭터

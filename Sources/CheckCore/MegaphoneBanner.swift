@@ -64,7 +64,7 @@ package struct MegaphoneBanner: Equatable, Sendable, Identifiable {
     }
 
     /// 같은 확성기의 더 나은 정보(inbox 가 푸시 자리값을 맞출 때)를 얹는다. 새 쪽에 값이 있으면 새 쪽이 이긴다.
-    /// 내가 보낸 배너인가(`isOwn`)는 처음 값을 지킨다.
+    /// 내가 보낸 배너인가(`isOwn`)는 처음 값을 지킨다. 그룹 알림 끄기(`quiet`)는 아는 쪽이 이긴다 — 푸시 자리값은 모른다(false).
     package func merged(with newer: MegaphoneBanner) -> MegaphoneBanner {
         MegaphoneBanner(
             messageID: newer.messageID ?? messageID,
@@ -74,7 +74,8 @@ package struct MegaphoneBanner: Equatable, Sendable, Identifiable {
             senderAvatarURL: newer.senderAvatarURL ?? senderAvatarURL,
             body: newer.body.isEmpty ? body : newer.body,
             createdAt: newer.createdAt,
-            isOwn: isOwn
+            isOwn: isOwn,
+            quiet: quiet || newer.quiet
         )
     }
 }

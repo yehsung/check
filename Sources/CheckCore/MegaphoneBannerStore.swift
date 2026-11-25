@@ -16,6 +16,10 @@ import Observation
 //    `timerToken` 으로 버린다(취소 대신 세대).
 // ⑤ **본 것 기록**: 계정별 키로 최근 100개 `megaphoneID` 를 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다.
 //    (기기 사이에는 나누지 않는다 — 맥에서 본 것이 폰에 또 뜨는 것은 허용.) `reset()` 은 메모리 캐시만 비운다(기록은 계정 키에 남는다).
+// ⑥ **그룹 알림을 끈 확성기는 띄우지 않는다**(그룹 개편 계약 판 1 §3-8 · NT-02 — inbox 줄의 `quiet`). 맥 배너 창 · 폰 위 배너가
+//    이 스토어의 `current` 하나만 그리므로 줄에 안 올리는 것으로 둘 다 꺼진다(두 화면 모두 소리 · 진동은 따로 없다).
+//    받은 기록은 그대로다 — 메시지함 필터 id 는 늘고(①, 메시지함 · 배지에서 빠짐) 지난 확성기 목록은 따로 읽는다. 옛 서버 · legacy 는
+//    칸이 없어 false(= 지금 동작).
 
 /// 배너 타이머를 거는 곳. `after` 초 뒤 `fire` 를 메인 액터에서 부른다. 취소는 없다 — 스토어가 세대로 지난 것을 버린다.
 package typealias MegaphoneBannerSchedule = @MainActor (_ after: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void) -> Void
@@ -387,6 +391,15 @@ package final class MegaphoneBannerStore {
         if let showing = current, showing.megaphoneID == banner.megaphoneID {
             let merged = showing.merged(with: banner)
             if merged != showing { current = merged }
+            return
+        }
+        // 그룹 알림을 끈 확성기(머리말 ⑥) — 줄에 안 올린다. 기다리던 같은 확성기(그 사이 알림을 껐다)도 뺀다.
+        // 이미 떠 있는 것은 위에서 정보만 얹고 그대로 둔다(떠 있는 장을 갑자기 걷지 않는다). 본 것 기록에도 안 적는다(기록 = 띄웠다).
+        if banner.quiet {
+            if let index = queue.firstIndex(where: { $0.megaphoneID == banner.megaphoneID }) {
+                queue.remove(at: index)
+                fromPushIDs.remove(banner.megaphoneID)
+            }
             return
         }
         if let index = queue.firstIndex(where: { $0.megaphoneID == banner.megaphoneID }) {

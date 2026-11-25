@@ -79,6 +79,12 @@ interface MeLinks {
     /** 순위 탭에 토큰 공개 설정이 바뀌었음을 알린다(Swift `context.links.rankings?.noteTokenUsagePublic`, W2-b). */
     fun noteTokenUsagePublic(isPublic: Boolean) {}
 
+    /**
+     * 〔판 10 · WP-10〕 순위 스위치 여섯(순위 탭 스토어가 쥔 한 벌 — '전체 순위 공개' · 대결 한 쌍을 설정 화면이 같은 값으로 읽고 쓴다).
+     * 없으면(Windows · 시험 조립) 설정은 판 9 의 두 스위치만 그린다.
+     */
+    val rankSwitches: com.yehsung.aingcheck.core.stores.rankings.RankSwitchesStore? get() = null
+
     /** 설정 화면을 떠날 때 푸시 저장 안내를 걷는다(Swift `context.links.push?.prefsNotice = nil`, W2-f). */
     fun clearPushPrefsNotice() {}
 

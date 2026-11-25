@@ -6,6 +6,7 @@
 // Android 판돈 깃발(G §8-17 #1): 꺼진 빌드는 [신청] · 판돈 시트 · [수락]을 그리지 않는다(스토어도 같은 깃발로 요청을 막는다).
 package com.yehsung.aingcheck.ui.games.crossy
 
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -392,6 +393,8 @@ private fun CrossyDuelRankingSection(duel: CrossyDuelStore, myUserID: String?) {
     val colors = AingTheme.colors
     LaunchedEffect(duel) { duel.refreshRanking() }
     SectionHeader(CrossyDuelPhoneText.rankTitle, trailing = SectionTrailing.Label(CrossyDuelPhoneText.rankHelp), padded = true)
+    // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
+    DuelRankScopeBar(duel.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { duel.refreshRanking() }
     InsetGroup {
         val board = duel.ranking
         if (board != null && board.entries.isNotEmpty()) {

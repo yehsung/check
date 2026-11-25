@@ -2,6 +2,9 @@
 // 원본: Sources/CheckMobileKit/Rankings/RankingsTab.swift @ 3bd04bd (큰 제목 + 판 부제 + 세그먼트 셋)
 // 원본: Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift @ 3bd04bd (팀 리그 · AI 토큰 · 미니게임 판, 행, 기간 넘기기, 게임 메뉴, 어제 1등, 상품 줄)
 // 원본: Sources/CheckMobileKit/Components/RankBoardParts.swift @ 3bd04bd (행 문법 · ChampionRow) · MobileRankComponents.swift(RankBadge · 메달)
+// 〔판 10 · WP-10〕 layout-B.md 순위 탭: 맨 위 [전체 | 내 그룹](판마다 — 리그 = 그룹 리그/사람별, 토큰 · 미니게임 = 전체/내 그룹) · 그룹 칩(지금 탭과 함께 움직임) ·
+//   그룹 리그(서버 순위 · is_mine 여러 줄 · 센터 칩 없음 · '우리만 봐요' · 그룹 이름 신고) · 사람별(PersonRankingSection) · 전체 순위 켜기 카드.
+//   문이 닫히면(legacy) 판 9 화면 그대로 — 범위 칸 · 칩 · 사람별 · 신고 깃발 · 켜기 카드가 없다.
 //
 // 순위 탭(SPEC-ios §3.4 · 시안 B 05·06). 하위 화면은 없다. 딥링크 `aingcheck://rankings/<board>` 는 세그먼트를 고른다(RankingsBoardRestore).
 // 미니게임 판의 [오늘|역대] 전환과 메뉴의 길건너는 폰 경로(isPhone)에서만 — Windows 플라이아웃은 오늘 순위 · 셋 그대로다(v1 동결).
@@ -26,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -33,17 +37,23 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -56,6 +66,9 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsBoard
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
 import com.yehsung.aingcheck.core.stores.rankings.isPastWeek
+import com.yehsung.aingcheck.core.stores.groups.GroupListText
+import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.core.wire.CenterLabel
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
@@ -89,6 +102,20 @@ import kotlinx.coroutines.launch
 object RankingsTags {
     const val SEGMENT_PREFIX = "rankings-segment:"
     const val SECTION_PREFIX = "rankings-section:"
+
+    /** 〔판 10〕 범위 칸(`rankings-scope:all` · `rankings-scope:group`). */
+    const val SCOPE_PREFIX = "rankings-scope:"
+
+    /** 〔판 10〕 그룹 칩(`rankings-group-chip:<team_id>` · 모든 그룹 = `rankings-group-chip:all`). */
+    const val CHIP_PREFIX = "rankings-group-chip:"
+    const val ALL_GROUPS_CHIP = "rankings-group-chip:all"
+    const val OPT_IN_CARD = "rankings-opt-in"
+    const val OPT_IN_BUTTON = "rankings-opt-in-button"
+    const val PEOPLE = "rankings-people"
+    const val LEAGUE_NOTE = "rankings-league-note"
+
+    /** 〔판 10〕 리그 줄 신고 깃발(`rankings-report:<team_id>`). */
+    const val REPORT_PREFIX = "rankings-report:"
 }
 
 /**
@@ -109,10 +136,19 @@ fun RankingsScreen(
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    // 〔판 10〕 문(모드 · 기능) · 내 그룹 · 고른 그룹은 세션 흐름이다 — 읽어 두어야 켜는 날 · 칩 고르기에 화면이 다시 그려진다.
+    val gate by store.context.serverGate.stateFlow.collectAsState()
+    val profile by store.context.sessionStore.profileFlow.collectAsState()
+    // 질의(모드 · 범위 · 그룹)가 바뀌면 보이는 판을 다시 맞춘다(받는 판단은 스토어 한 곳 — 신선하면 아무것도 안 한다).
+    val queryKey = listOf(gate.mode, gate.groupsOpen, gate.globalRankOpen, profile?.selectedGroupID, store.board, store.currentScope)
+    LaunchedEffect(queryKey) { if (store.isTabVisible) store.refreshIfStale() }
     Column(
         modifier.background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin).padding(bottom = AingDimens.space6),
     ) {
         LargeTitle(RankingsScreenText.tabTitle, store.boardSubtitle)
+        // 〔판 10〕 B안 맨 위 [전체 | 내 그룹] + 그룹 칩(group · 문이 열렸을 때만 — legacy 는 판 9 화면).
+        if (store.showsScopePicker) RankingsScopePicker(store, Modifier.padding(top = 12.dp))
+        if (store.showsGroupChips) RankingsGroupChips(store, Modifier.padding(top = 10.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 14.dp)) {
             val boards = RankingsScreenRules.boards
             boards.forEachIndexed { index, board ->
@@ -127,7 +163,7 @@ fun RankingsScreen(
         }
         Box(Modifier.testTag(RankingsTags.SECTION_PREFIX + store.board.rawValue)) {
             when (store.board) {
-                RankingsBoard.league -> RankingsLeagueSection(store, scope)
+                RankingsBoard.league -> if (store.showsPeople) PersonRankingSection(store, me, scope) else RankingsLeagueSection(store, scope)
                 RankingsBoard.tokens -> RankingsTokenSection(store, me, scope)
                 RankingsBoard.minigame -> RankingsMiniGameSection(store, me, scope, isPhone)
             }
@@ -145,7 +181,7 @@ object RankingsScreenText {
 
 /** 판 머리(제목 19~20 bold + 오른쪽 부속). 위 18 · 아래 8. */
 @Composable
-private fun SectionHeader(title: String, trailing: @Composable () -> Unit = {}) {
+internal fun SectionHeader(title: String, trailing: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -157,7 +193,7 @@ private fun SectionHeader(title: String, trailing: @Composable () -> Unit = {}) 
 
 /** 빈 목록·불러오는 중·실패(인셋 그룹 한 장). */
 @Composable
-private fun EmptyCard(state: RankingsEmptyCardState, onRetry: () -> Unit) {
+internal fun EmptyCard(state: RankingsEmptyCardState, onRetry: () -> Unit) {
     InsetGroup {
         Box(Modifier.padding(AingDimens.cardPadding)) {
             when {
@@ -187,7 +223,7 @@ internal fun RankBadge(rank: Int) {
 
 /** 행 얼굴(Swift `RankingsFace`): 나 = 착용 캐릭터 초상(표정 = 상태), 그 밖 = 사진 → 착용 캐릭터 → 이니셜(공용 아바타 판정). */
 @Composable
-private fun RowFace(name: String, userID: String, url: String?, size: Dp, me: RankingsMyFace?) {
+internal fun RowFace(name: String, userID: String, url: String?, size: Dp, me: RankingsMyFace?) {
     if (me != null) {
         val art = LocalScreenArt.current.portrait(me.characterId ?: DEFAULT_CHARACTER, me.mood)
         CharacterPortrait(art, me.mood, size, ringGap = AingTheme.colors.accentTint)
@@ -196,11 +232,11 @@ private fun RowFace(name: String, userID: String, url: String?, size: Dp, me: Ra
     }
 }
 
-private const val DEFAULT_CHARACTER = "aing"
+internal const val DEFAULT_CHARACTER = "aing"
 
 /** 이름 + 센터 배지 + 칩. */
 @Composable
-private fun NameLine(name: String, centerServerValue: String?, chips: List<RankingsChip>, modifier: Modifier = Modifier) {
+internal fun NameLine(name: String, centerServerValue: String?, chips: List<RankingsChip>, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(name, style = MaterialTheme.typography.titleSmall, color = colors.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
@@ -210,6 +246,7 @@ private fun NameLine(name: String, centerServerValue: String?, chips: List<Ranki
                 RankingsChip.Me -> AingChipLabel(RankingsText.meChip, tint = colors.onAccentFill, background = colors.accentFill)
                 RankingsChip.MyTeam -> AingChipLabel(RankingsText.myTeamChip, tint = colors.accent)
                 RankingsChip.PrivateUsage -> AingChipLabel(RankingsText.privateChip, tint = colors.label2, background = colors.fill)
+                RankingsChip.PrivateOurs -> AingChipLabel(RankingsText.privateOursChip, tint = colors.label2, background = colors.fill)
             }
         }
     }
@@ -217,7 +254,7 @@ private fun NameLine(name: String, centerServerValue: String?, chips: List<Ranki
 
 /** 얇은 진행 막대(트랙 fill + 채움). */
 @Composable
-private fun ThinBar(fraction: Double, brush: Brush, modifier: Modifier = Modifier) {
+internal fun ThinBar(fraction: Double, brush: Brush, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
     Box(modifier.fillMaxWidth().height(6.dp).background(colors.fill, CircleShape)) {
         val f = fraction.coerceIn(0.0, 1.0).toFloat()
@@ -227,10 +264,26 @@ private fun ThinBar(fraction: Double, brush: Brush, modifier: Modifier = Modifie
 
 /** 행 한 줄(그룹 안 — 내 행·우리 팀은 강조 칠). */
 @Composable
-private fun RankRow(rank: Int, isMine: Boolean, isLast: Boolean, faceBase: Dp, minHeight: Dp = 0.dp, content: @Composable () -> Unit, face: @Composable () -> Unit, description: String) {
+internal fun RankRow(
+    rank: Int,
+    isMine: Boolean,
+    isLast: Boolean,
+    faceBase: Dp,
+    minHeight: Dp = 0.dp,
+    content: @Composable () -> Unit,
+    face: @Composable () -> Unit,
+    description: String,
+    /** 〔판 10〕 줄 안 단추(신고 깃발)를 화면 읽기에 열어 두는 자리 — 줄은 한 문장으로 읽히므로 단추는 사용자 지정 동작으로 건다. */
+    actions: List<CustomAccessibilityAction> = emptyList(),
+) {
     val colors = AingTheme.colors
     val divider = if (isLast) RowDivider.None else RowDivider.Inset(AingDimens.cardPadding + 24.dp + 10.dp + faceBase + 10.dp)
-    Box(Modifier.fillMaxWidth().background(if (isMine) colors.accentTint else Color.Transparent).clearAndSetSemantics { contentDescription = description }) {
+    Box(
+        Modifier.fillMaxWidth().background(if (isMine) colors.accentTint else Color.Transparent).clearAndSetSemantics {
+            contentDescription = description
+            if (actions.isNotEmpty()) customActions = actions
+        },
+    ) {
         GroupRow(divider = divider, minHeight = minHeight, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = AingDimens.cardPadding, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 RankBadge(rank)
@@ -243,7 +296,7 @@ private fun RankRow(rank: Int, isMine: Boolean, isLast: Boolean, faceBase: Dp, m
 
 /** 기간 넘기기 알약(‹ ›). 보이는 높이 30 · 누름 영역 44. */
 @Composable
-private fun PeriodStepper(canStepBack: Boolean, canStepForward: Boolean, backLabel: String, forwardLabel: String, previous: () -> Unit, next: () -> Unit) {
+internal fun PeriodStepper(canStepBack: Boolean, canStepForward: Boolean, backLabel: String, forwardLabel: String, previous: () -> Unit, next: () -> Unit) {
     val colors = AingTheme.colors
     Row(Modifier.background(colors.fill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
         StepperArrow(AppIcon.ChevronLeft, backLabel, canStepBack, previous)
@@ -253,7 +306,7 @@ private fun PeriodStepper(canStepBack: Boolean, canStepForward: Boolean, backLab
 }
 
 @Composable
-private fun StepperArrow(icon: AppIcon, label: String, enabled: Boolean, action: () -> Unit) {
+internal fun StepperArrow(icon: AppIcon, label: String, enabled: Boolean, action: () -> Unit) {
     val colors = AingTheme.colors
     Box(
         Modifier
@@ -277,6 +330,7 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
     val entries = page.entries
     val state = store.leagueState
     val isPast = store.isLeaguePastWeek
+    var reporting by remember { mutableStateOf<TeamLeaderboardEntry?>(null) }
     Column {
         SectionHeader(store.leagueTitle) {
             if (store.showsLeagueWeekNavigation) {
@@ -292,32 +346,89 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
             Text(note ?: "", style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.weight(1f))
             Text(RankingsText.leagueAverageHint, style = MaterialTheme.typography.bodySmall, color = colors.label2)
         }
+        // 〔판 10〕 머리 한 줄(group): 여러 그룹 근무는 그룹마다.
+        store.leagueHeaderNote?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2,
+                modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 8.dp).testTag(RankingsTags.LEAGUE_NOTE))
+        }
+        store.leagueNotice?.let {
+            InlineNotice(it, if (store.leagueNoticeIsError) NoticeKind.Warning else NoticeKind.Info, Modifier.padding(bottom = 8.dp))
+        }
         if (entries.isEmpty()) {
             EmptyCard(RankingsScreenRules.leagueEmpty(state, page.unfilteredCount.toInt(), isPast, store.league.isEmpty())) { scope.launch { store.loadLeague() } }
         } else {
             if (state.hasFailed) InlineNotice(RankingsText.leagueFailedText(isPast), NoticeKind.Warning, Modifier.padding(bottom = 8.dp))
-            InsetGroup {
+            // 〔판 10〕 내 그룹 줄이 여럿이라 맨 위 · 맨 아래 줄도 강조될 수 있다 — 강조 바탕이 둥근 모서리 밖으로 새지 않게 자른다.
+            InsetGroup(Modifier.clip(RoundedCornerShape(AingDimens.groupRadius))) {
                 entries.forEachIndexed { index, entry ->
-                    LeagueRow(index + 1, entry, entry.id == store.myTeamID, index == entries.lastIndex, now)
+                    LeagueRow(
+                        store.leagueDisplayRank(index, entry), entry, store.isMine(entry), store.isPrivateOurs(entry), index == entries.lastIndex, now,
+                        onReport = if (store.canReport(entry)) ({ reporting = entry }) else null,
+                    )
                 }
             }
         }
     }
+    reporting?.let { target ->
+        GroupNameReportDialog(RankingsText.leagueName(target), onDismiss = { reporting = null }) { reason ->
+            reporting = null
+            store.reportGroupName(target.id, reason)
+        }
+    }
+}
+
+/** 〔판 10〕 '그룹 이름 신고' 이유 고르기(공개 찾기와 같은 글 · 같은 이유 목록). */
+@Composable
+private fun GroupNameReportDialog(name: String, onDismiss: () -> Unit, onReport: (ContentReportReason) -> Unit) {
+    ModalPresenceMark()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(GroupListText.reportTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("‘$name’", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                Text(GroupListText.reportBody, style = MaterialTheme.typography.bodySmall)
+                for (reason in ContentReportReason.entries) {
+                    TextButton(onClick = { onReport(reason) }, modifier = Modifier.fillMaxWidth()) { Text(reason.label) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(GroupListText.reportCancel) } },
+    )
 }
 
 @Composable
-private fun LeagueRow(rank: Int, entry: TeamLeaderboardEntry, isMyTeam: Boolean, isLast: Boolean, now: com.yehsung.aingcheck.core.wire.SwiftDate) {
+private fun LeagueRow(
+    rank: Int,
+    entry: TeamLeaderboardEntry,
+    isMyTeam: Boolean,
+    privateOurs: Boolean,
+    isLast: Boolean,
+    now: com.yehsung.aingcheck.core.wire.SwiftDate,
+    onReport: (() -> Unit)? = null,
+) {
     val colors = AingTheme.colors
     RankRow(
         rank, isMine = isMyTeam, isLast = isLast, faceBase = 36.dp,
-        description = RankingsText.leagueRowAccessibility(rank, entry, isMyTeam, now),
-        face = { InitialAvatar(entry.name, 36.dp) },
+        description = RankingsText.leagueRowAccessibility(rank, entry, isMyTeam, now, privateOurs),
+        actions = if (onReport != null) listOf(CustomAccessibilityAction(GroupListText.reportName) { onReport(); true }) else emptyList(),
+        // 〔판 10 · 검토〕 운영자가 가린 바깥 그룹 이름(서버 null)은 빈 줄 대신 '이름을 가린 그룹'.
+        face = { InitialAvatar(RankingsText.leagueName(entry), 36.dp) },
         content = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    NameLine(entry.name, entry.center, if (isMyTeam) listOf(RankingsChip.MyTeam) else emptyList(), Modifier.weight(1f))
+                    // 〔판 10〕 센터 칩은 뺀다(리그에 센터 칸 없음 — RG-01).
+                    NameLine(RankingsText.leagueName(entry), null, RankingsScreenRules.leagueChips(isMyTeam, privateOurs), Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     Text(RankingsText.leagueValue(entry), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
+                    if (onReport != null) {
+                        Box(
+                            Modifier.size(32.dp).clickable(role = Role.Button, onClick = onReport)
+                                .semantics { contentDescription = GroupListText.reportName }.testTag(RankingsTags.REPORT_PREFIX + entry.id),
+                            contentAlignment = Alignment.Center,
+                        ) { AingIcon(AppIcon.Flag, contentDescription = null, size = 16.dp, tint = colors.label3) }
+                    }
                 }
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!entry.isPastWeek(now) && entry.workingCount > 0) {
@@ -354,7 +465,9 @@ private fun RankingsTokenSection(store: RankingsStore, me: RankingsMyFace, scope
                 previous = { store.stepTokenMonth(-1) }, next = { store.stepTokenMonth(1) },
             )
         }
-        if (entries.isEmpty()) {
+        if (store.showsOptInCard) {
+            RankingsOptInCard(store, scope)
+        } else if (entries.isEmpty()) {
             EmptyCard(RankingsScreenRules.tokenEmpty(state, isCurrent)) { scope.launch { store.loadTokens() } }
         } else {
             if (state.hasFailed) InlineNotice(RankingsText.tokenFailed, NoticeKind.Warning, Modifier.padding(bottom = 8.dp))
@@ -437,12 +550,16 @@ private fun RankingsMiniGameSection(store: RankingsStore, me: RankingsMyFace, sc
             GameMenu(store.miniGameKind, RankingsScreenRules.miniGameKinds(isPhone)) { store.select(it) }
         }
         if (isPhone) GamesBoardScopePicker(store.miniGameScope, Modifier.padding(start = 4.dp, bottom = 12.dp)) { store.select(it) }
+        if (store.showsOptInCard) {
+            RankingsOptInCard(store, scope)
+            return@Column
+        }
         if (showsAllTime) {
             RankingsMiniGameAllTime(store, me, scope)
             return@Column
         }
         val winner = store.miniGameWinner
-        if (winner != null) ChampionRow(winner, Modifier.padding(bottom = 12.dp))
+        if (winner != null) ChampionRow(winner, store.yesterdayChampionTitle, Modifier.padding(bottom = 12.dp))
         if (entries.isEmpty()) {
             EmptyCard(RankingsScreenRules.miniGameEmpty(state)) { scope.launch { store.loadMiniGame() } }
         } else {
@@ -455,8 +572,12 @@ private fun RankingsMiniGameSection(store: RankingsStore, me: RankingsMyFace, sc
         }
         Column(Modifier.padding(horizontal = 4.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PrizeLine()
-            RankingsScreenRules.quorumLine(store.knowsMiniGamePlayerCount, store.miniGamePlayers)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            // 〔판 10〕 상금은 전체 순위를 켠 사람끼리(⚑1) — group 의 [내 그룹] 표에서는 사람 수로 지급 조건을 말하지 않는다.
+            store.miniGamePrizeNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2) }
+            if (store.showsMiniGameQuorum) {
+                RankingsScreenRules.quorumLine(store.knowsMiniGamePlayerCount, store.miniGamePlayers)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                }
             }
         }
     }
@@ -518,11 +639,11 @@ private fun GameMenu(selected: MiniGameKind, kinds: List<MiniGameKind>, select: 
 
 /** 어제 1등 한 줄(왕관 원 + "어제 1등" / 이름·배지 · 점수 + 획득 칩). */
 @Composable
-private fun ChampionRow(winner: MiniGameWinner, modifier: Modifier = Modifier) {
+private fun ChampionRow(winner: MiniGameWinner, title: String, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
     val award = RankingsScreenRules.championAward(winner.awarded)
     val description = buildList {
-        add(RankingsText.yesterdayChampion)
+        add(title)
         add(winner.name)
         CenterLabel.display(RankingsScreenRules.centerServerValue(winner.center))?.let { add(it) }
         add(RankingsText.score(winner.score))
@@ -534,7 +655,7 @@ private fun ChampionRow(winner: MiniGameWinner, modifier: Modifier = Modifier) {
                 AingIcon(AppIcon.CrownFill, contentDescription = null, size = 20.dp, tint = colors.crownInk)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(RankingsText.yesterdayChampion, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                Text(title, style = MaterialTheme.typography.bodySmall, color = colors.label2)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(winner.name, style = MaterialTheme.typography.titleSmall, color = colors.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                     CenterBadge(RankingsScreenRules.centerServerValue(winner.center))

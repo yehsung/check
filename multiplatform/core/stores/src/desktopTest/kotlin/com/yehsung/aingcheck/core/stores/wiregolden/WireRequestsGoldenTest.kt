@@ -103,8 +103,10 @@ private val MEGAPHONE_BODIES = listOf(
 /**
  * Kotlin 이 이 가지의 Swift 보다 앞선 칸 — `AchievementStatus.streakDays`(iOS 1ca907fa · ios-next-bits, 이 가지에 아직 없다). 골든은 이 가지의 Swift 로 만들어 그 칸이 없다.
  * **골든에 키가 없고 Kotlin 값이 null 일 때만** 뺀다 — 값이 있으면 그대로 빨강이고, iOS 가 들어와 골든에 키가 생기면 이 거름은 저절로 아무 일도 안 한다.
+ * 〔판 10 · WP-10〕 `team_league` 봉투 칸(checkcore-group-layer.md §3-4 — Swift `TeamLeaderboardEntry` 에 `isMine` · `rank` · `visibleMembers` ·
+ * `avgSeconds` 를 더하는 판, `TeamLeaderboardPage` 의 봉투 주 · `min_visible`). 옛 길(team_weekly_leaderboard) 결과에서는 늘 null 이다.
  */
-private val AHEAD_OF_SWIFT_KEYS = setOf("streakDays")
+private val AHEAD_OF_SWIFT_KEYS = setOf("streakDays", "isMine", "rank", "visibleMembers", "avgSeconds", "envelopeWeekStart", "minVisible")
 
 private fun withoutAheadOfSwiftKeys(got: JsonElement, want: JsonElement?): JsonElement = when (got) {
     is JsonObject -> JsonObject(

@@ -7,6 +7,7 @@
 // 분기 판정은 [GomokuRankingPlan] 한 곳(순수 — 데스크톱 시험이 값으로 잰다). 그림은 판정을 받아 그리기만 한다.
 package com.yehsung.aingcheck.ui.games.gomoku
 
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +84,8 @@ internal fun GomokuRankingSection(gomoku: GomokuStore, state: GomokuScreenState)
     // 머리 오른쪽 = 전적 기준 기간. 한 번도 못 받았으면 아무것도 말하지 않는다(컷을 모르는데 "전체 기간"은 거짓이다).
     val since = ranking?.let { r -> r.recordSince?.let(GomokuScreenText::rankSince) ?: GomokuScreenText.rankWholePeriod }
     Column(Modifier.fillMaxWidth().testTag("gomoku-ranking")) {
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
+        DuelRankScopeBar(gomoku.duelGroup, Modifier.padding(bottom = 8.dp)) { gomoku.loadRanking() }
         when (GomokuRankingPlan.content(gomoku)) {
             GomokuRankingPlan.Content.rows -> {
                 val entries = ranking?.entries.orEmpty()

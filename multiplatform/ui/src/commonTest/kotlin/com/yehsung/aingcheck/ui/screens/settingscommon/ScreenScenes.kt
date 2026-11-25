@@ -88,6 +88,11 @@ object NoSettingsActions : SettingsActions {
     override fun share(text: String) {}
 }
 
+/** 〔판 10 · WP-10〕 legacy 순위 장면의 서버 몫(데모 픽스처에는 team_league 가 없다 — 하네스의 '픽스처 없음' 404 는 함수 없음으로 읽히지 않는다). */
+object RankingsLegacyScene {
+    const val teamLeagueNotEnabled: String = """{"status":"not_enabled"}"""
+}
+
 /** 스냅숏 장면 묶음. 스토어 준비는 runTest 안에서 끝내고(가상 시간 — 데모 시각), 그리기는 그 뒤 값으로만 한다. */
 @OptIn(ExperimentalCoroutinesApi::class)
 object ScreenScenes {
@@ -107,16 +112,26 @@ object ScreenScenes {
                 RankingsBoard.minigame -> "rankings-minigame"
             }
             val h = ScreenHarness(this, DemoFixtures(DemoFixtures.rankings), scenario)
+            // 〔판 10 · WP-10〕 legacy 서버가 team_league 를 아직 안 연다(not_enabled) — 리그는 옛 team_weekly_leaderboard 픽스처로 한 번 접힌다(WBS §1-1).
+            h.override = { r -> if (r.rpcName == "team_league") RankingsLegacyScene.teamLeagueNotEnabled else null }
             // 음성 기준선: 1위 팀 합계에 60초만 더한다(행 하나의 숫자 한 칸만 바뀐다 — "25시간 07분" → "25시간 08분").
             if (oneMinuteMore) h.override = { r ->
-                if (r.rpcName == "team_weekly_leaderboard") DemoFixture("rankings/rpc.team_weekly_leaderboard.json").read().replace("452100", "452400") else null
+                when (r.rpcName) {
+                    "team_league" -> RankingsLegacyScene.teamLeagueNotEnabled
+                    "team_weekly_leaderboard" -> DemoFixture("rankings/rpc.team_weekly_leaderboard.json").read().replace("452100", "452400")
+                    else -> null
+                }
             }
             // 역대 표는 데모 픽스처(iOS 1.0.16 과 같은 파일). 음성 기준선: 1위 이름만 바꾼다(행 하나).
             if (allTime) h.override = { r ->
-                if (r.rpcName == "minigame_alltime_board") {
-                    val body = DemoFixture("rankings/_rankings-minigame/rpc.minigame_alltime_board.json").read()
-                    if (allTimeTopBumped) body.replace("구름", "구름구름구름") else body
-                } else null
+                when (r.rpcName) {
+                    "team_league" -> RankingsLegacyScene.teamLeagueNotEnabled
+                    "minigame_alltime_board" -> {
+                        val body = DemoFixture("rankings/_rankings-minigame/rpc.minigame_alltime_board.json").read()
+                        if (allTimeTopBumped) body.replace("구름", "구름구름구름") else body
+                    }
+                    else -> null
+                }
             }
             h.signIn()
             advanceUntilIdle()

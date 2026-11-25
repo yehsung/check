@@ -17,8 +17,8 @@ import com.yehsung.aingcheck.ui.components.CharacterMood
 /** 빈 목록 자리 한 장: 글자 · [다시 시도] 를 세우는가 · 불러오는 중 돌이를 세우는가. */
 data class RankingsEmptyCardState(val text: String, val showsRetry: Boolean, val isLoading: Boolean)
 
-/** 이름 줄 칩(Swift `RankingsNameLine.Chip`). */
-enum class RankingsChip { MyTeam, Me, PrivateUsage }
+/** 이름 줄 칩(Swift `RankingsNameLine.Chip`). 〔판 10〕 [PrivateOurs] = 비공개인 내 그룹 줄('우리만 봐요'). */
+enum class RankingsChip { MyTeam, Me, PrivateUsage, PrivateOurs }
 
 /** 순위의 '나' 행 얼굴: 착용 캐릭터 + 표정(= 지금 근무 상태). */
 data class RankingsMyFace(val characterId: String?, val mood: CharacterMood)
@@ -62,6 +62,28 @@ object RankingsScreenRules {
 
     /** 목록이 있을 때 위에 거는 경고 한 줄(지난 조회가 실패했다 — 받아 둔 목록은 그대로 보인다). */
     fun showsFailedNotice(state: RankingsLoadState, hasRows: Boolean): Boolean = hasRows && state.hasFailed
+
+    /**
+     * 〔판 10〕 리그 줄 칩 하나: 비공개 내 그룹이면 '우리만 봐요'(우리 그룹이라는 뜻을 품는다 — 칩 둘이면 그룹 이름이 한 글자로 접힌다), 그 밖의
+     * 내 그룹(여러 줄일 수 있다)은 '우리 그룹'. 소리 글은 둘 다 말한다(leagueRowAccessibility).
+     */
+    fun leagueChips(isMyTeam: Boolean, privateOurs: Boolean): List<RankingsChip> = when {
+        privateOurs -> listOf(RankingsChip.PrivateOurs)
+        isMyTeam -> listOf(RankingsChip.MyTeam)
+        else -> emptyList()
+    }
+
+    /** 〔판 10〕 사람별 빈 자리 한 장(그룹 없음 → 안내만 · 실패면 [다시 시도]). */
+    fun peopleEmpty(store: RankingsStore): RankingsEmptyCardState {
+        if (store.peopleTeamID == null) return RankingsEmptyCardState(RankingsText.peopleNoGroup, showsRetry = false, isLoading = false)
+        val people = store.people
+        val state = people.state
+        return RankingsEmptyCardState(
+            text = people.emptyText(store.peopleGroup?.joinedAt),
+            showsRetry = state.hasFailed && !state.isLoading && !people.notMember,
+            isLoading = state.isLoading && !state.hasLoaded,
+        )
+    }
 
     /** 토큰 행 칩: 나 → (내 토큰 공개가 꺼져 있으면) 비공개. */
     fun tokenChips(isMe: Boolean, myTokenUsagePublic: Boolean?): List<RankingsChip> = buildList {

@@ -39,7 +39,8 @@ class RankingsAllTimeTest {
     }
 
     private suspend fun TestScope.make(route: (RecordedRequest) -> Reply? = ::answering): Pair<StoreHarness, RankingsStore> {
-        val h = StoreHarness(this, route)
+        // 〔판 10 · WP-10〕 판 9 서버(team_league 없음) — legacy 리그는 옛 team_weekly_leaderboard 로 한 번 접힌다.
+        val h = StoreHarness(this) { r -> if (r.rpcName == "team_league") Reply.missingFunction else route(r) }
         h.signIn()
         return h to RankingsStore(h.context, h.storeScope, NaturalKoNameCollation)
     }

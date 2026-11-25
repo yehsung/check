@@ -200,6 +200,10 @@ class PhoneMeLinks(private val context: PhoneContext) : MeLinks {
         context.links.rankings?.noteTokenUsagePublic(isPublic)
     }
 
+    /** 〔판 10 · WP-10〕 순위 스위치 — 순위 탭 스토어의 한 벌(설정 · 순위 탭 켜기 안내 · 대결 순위가 같은 값). */
+    override val rankSwitches: com.yehsung.aingcheck.core.stores.rankings.RankSwitchesStore?
+        get() = context.links.rankings?.switches
+
     override fun clearPushPrefsNotice() {
         context.links.push?.prefsNotice = null
     }

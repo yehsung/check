@@ -1,0 +1,201 @@
+// 계약: server-contract.md §3-3 team_person_ranking(p_team_id, p_week_offset 0~6) · §13-6 I(rows[].person) (g1) · WBS WP-10 '사람별 순위' ·
+//       layout-B.md(순위 탭 그룹 칩 = 그 그룹 사람별 순위 · 지금 탭과 그룹 고르기가 함께 움직임)
+//
+// 〔판 10 · WP-10〕 순위 탭 리그 판의 [내 그룹] — 고른 그룹 안 사람별 주간 근무 순위. 머리(그룹 이름 · 주 + 주 이동 ‹ ›) · 한 줄 안내(근태 관리 아님) ·
+// 줄(순위 원 · 얼굴 · 이름 · 시간). 빈 자리: 그룹 없음 · 들어오기 전 주 · 기록 없음 · 실패([다시 시도]). 판정은 스토어(PersonRankingState ·
+// RankingsScreenRules.peopleEmpty)에 있고 이 파일은 그리기만 한다.
+package com.yehsung.aingcheck.ui.screens.rankings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.stores.rankings.RankingsScope
+import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
+import com.yehsung.aingcheck.core.stores.rankings.RankingsText
+import com.yehsung.aingcheck.core.wire.models.PersonRankRow
+import com.yehsung.aingcheck.ui.screens.settingscommon.InsetGroup
+import com.yehsung.aingcheck.ui.screens.settingscommon.InlineNotice
+import com.yehsung.aingcheck.ui.screens.settingscommon.NoticeKind
+import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** 사람별 순위 판(리그 판 [내 그룹]). */
+@Composable
+internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scope: CoroutineScope) {
+    val colors = AingTheme.colors
+    val people = store.people
+    val group = store.peopleGroup
+    val team = store.peopleTeamID
+    Column(Modifier.testTag(RankingsTags.PEOPLE)) {
+        SectionHeader(RankingsText.peopleTitle(group?.name, people.weekKey, people.now)) {
+            if (team != null) {
+                PeriodStepper(
+                    people.canStepBack, people.canStepForward, RankingsText.previousWeek, RankingsText.nextWeek,
+                    previous = { store.stepPeopleWeek(-1) }, next = { store.stepPeopleWeek(1) },
+                )
+            }
+        }
+        Text(
+            RankingsText.peopleNote, style = MaterialTheme.typography.bodySmall, color = colors.label2,
+            modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 8.dp),
+        )
+        val rows = if (team != null && people.teamID == team) people.ordered else emptyList()
+        if (rows.isEmpty()) {
+            EmptyCard(RankingsScreenRules.peopleEmpty(store)) { if (team != null) scope.launch { people.load(team) } }
+        } else {
+            if (people.state.hasFailed) InlineNotice(RankingsText.peopleFailed, NoticeKind.Warning, Modifier.padding(bottom = 8.dp))
+            // 내 줄이 맨 위면 강조 바탕이 둥근 모서리 밖으로 새지 않게 자른다.
+            InsetGroup(Modifier.clip(RoundedCornerShape(AingDimens.groupRadius))) {
+                rows.forEachIndexed { index, row ->
+                    val isMe = RankingsScreenRules.isMe(row.person.userId, store.myUserID)
+                    PersonRow(people.displayRank(index, row), row, isMe, if (isMe) me else null, index == rows.lastIndex)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonRow(rank: Int, row: PersonRankRow, isMe: Boolean, me: RankingsMyFace?, isLast: Boolean) {
+    val colors = AingTheme.colors
+    val name = row.person.displayName?.takeIf { it.isNotEmpty() } ?: RankingsScreenText.unnamedPerson
+    val seconds = row.weekSeconds ?: 0
+    RankRow(
+        rank, isMine = isMe, isLast = isLast, faceBase = 30.dp, minHeight = 48.dp,
+        description = RankingsText.peopleRowAccessibility(rank, name, seconds, isMe),
+        face = { RowFace(name, row.person.userId, row.person.avatarUrl, 30.dp, me) },
+        content = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NameLine(name, null, if (isMe) listOf(RankingsChip.Me) else emptyList(), Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Text(RankingsText.peopleValue(seconds), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
+            }
+        },
+    )
+}
+
+private val RankingsScreenText.unnamedPerson: String get() = "사용자"
+
+// ---------------------------------------------------------------- 범위 칸 · 그룹 칩 · 전체 순위 켜기(맨 위 — B안)
+
+/** 맨 위 [전체 | 내 그룹](판마다 따로 기억 — 스토어 `scopeFor`). */
+@Composable
+internal fun RankingsScopePicker(store: RankingsStore, modifier: Modifier = Modifier) {
+    val scopes = RankingsScope.entries
+    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+        scopes.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = store.currentScope == option,
+                onClick = { store.selectScope(option) },
+                shape = SegmentedButtonDefaults.itemShape(index, scopes.size),
+                modifier = Modifier.testTag(RankingsTags.SCOPE_PREFIX + option.rawValue),
+                icon = {},
+            ) { Text(RankingsText.scopeTitle(option), maxLines = 1) }
+        }
+    }
+}
+
+/** [내 그룹] 아래 그룹 칩(지금 탭과 같은 고른 그룹 — 고르면 지금 탭 칩도 바뀐다). 토큰 · 미니게임은 첫 칩이 '모든 그룹'. */
+@Composable
+internal fun RankingsGroupChips(store: RankingsStore, modifier: Modifier = Modifier) {
+    val selected = store.selectedChipGroupID
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (store.groupChipsIncludeAll) {
+            RankingsChipButton(RankingsText.allGroupsChip, selected = selected == null, tag = RankingsTags.ALL_GROUPS_CHIP) { store.selectChip(null) }
+        }
+        for (group in store.myGroups) {
+            val name = group.name?.takeIf { it.isNotEmpty() } ?: RankingsText.scopeGroup
+            RankingsChipButton(name, selected = selected == group.teamId, tag = RankingsTags.CHIP_PREFIX + group.teamId) { store.selectChip(group.teamId) }
+        }
+    }
+}
+
+@Composable
+private fun RankingsChipButton(text: String, selected: Boolean, tag: String, tap: () -> Unit) {
+    val colors = AingTheme.colors
+    val shape = CircleShape
+    val base = Modifier.heightIn(min = 34.dp).testTag(tag)
+        .clickable(role = Role.Tab, onClick = tap)
+        .clearAndSetSemantics {
+            contentDescription = text
+            this.selected = selected
+            role = Role.Tab
+            onClick(label = null) { tap(); true }
+        }
+    val styled = if (selected) base.background(colors.accentFill, shape) else base.background(colors.surface, shape).border(1.dp, colors.separator, shape)
+    Box(styled.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = if (selected) colors.onAccentFill else colors.label, maxLines = 1,
+        )
+    }
+}
+
+/** '전체 순위 공개를 켜면 켠 사람끼리 볼 수 있어요 [켜기]'(§13-6 H — 서버는 빈 배열, 판단은 내 스위치). */
+@Composable
+internal fun RankingsOptInCard(store: RankingsStore, scope: CoroutineScope) {
+    OptInCard(saving = store.switches.saving.isNotEmpty(), notice = store.switches.notice, modifier = Modifier.testTag(RankingsTags.OPT_IN_CARD)) {
+        scope.launch { store.optInGlobal() }
+    }
+}
+
+/** 켜기 안내 한 장(순위 탭 · 게임 탭 대결 순위가 함께 쓴다). */
+@Composable
+fun OptInCard(saving: Boolean, notice: String?, modifier: Modifier = Modifier, onOptIn: () -> Unit) {
+    val colors = AingTheme.colors
+    InsetGroup(modifier) {
+        Column(Modifier.fillMaxWidth().padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(RankingsText.optInTitle, style = MaterialTheme.typography.titleSmall, color = colors.label)
+            Text(RankingsText.optInBody, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            Box(
+                Modifier.padding(top = 4.dp).heightIn(min = 36.dp).background(colors.accentFill, CircleShape)
+                    .clickable(enabled = !saving, role = Role.Button, onClick = onOptIn).testTag(RankingsTags.OPT_IN_BUTTON)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (saving) RankingsText.optInSaving else RankingsText.optInButton,
+                    style = MaterialTheme.typography.labelLarge, color = colors.onAccentFill, maxLines = 1,
+                )
+            }
+            notice?.let { InlineNotice(it, NoticeKind.Error) }
+        }
+    }
+}

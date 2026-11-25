@@ -53,17 +53,21 @@ data class MiniGameSubmitScoreResponse(
     @SerialName("max") val max: Long? = null,
 )
 
-/** minigame_board 본문. `p_day` 가 null 이면 키째 뺀다(오늘). */
+/** minigame_board 본문. `p_day` 가 null 이면 키째 뺀다(오늘). 〔판 10 · WP-10〕 범위 둘(`p_scope` · `p_team_id`)도 값이 있을 때만 — legacy 는 판 9 본문 그대로. */
 @Serializable
 data class MiniGameBoardRequest(
     @SerialName("p_game") val pGame: String,
     @SerialName("p_day") val pDay: String? = null,
+    @SerialName("p_scope") val pScope: String? = null,
+    @SerialName("p_team_id") val pTeamId: String? = null,
 )
 
-/** Swift `MiniGameWinnerRequest`: Encodable. */
+/** Swift `MiniGameWinnerRequest`: Encodable. 〔판 10 · WP-10〕 범위 둘은 값이 있을 때만 키(legacy = `{p_game}`). */
 @Serializable
 data class MiniGameWinnerRequest(
     @SerialName("p_game") val pGame: String,
+    @SerialName("p_scope") val pScope: String? = null,
+    @SerialName("p_team_id") val pTeamId: String? = null,
 )
 
 /** Swift `MiniGameBoardRow`: Decodable, Equatable. */
@@ -149,8 +153,13 @@ enum class MiniGameBoardScope(val rawValue: String) {
     val boardTitle: String get() = when (this) { today -> "오늘 순위"; allTime -> "역대 순위" }
 }
 
+/** 〔판 10 · WP-10〕 범위 둘은 값이 있을 때만 키(legacy = `{p_game}`). */
 @Serializable
-data class MiniGameAllTimeBoardRequest(@SerialName("p_game") val pGame: String)
+data class MiniGameAllTimeBoardRequest(
+    @SerialName("p_game") val pGame: String,
+    @SerialName("p_scope") val pScope: String? = null,
+    @SerialName("p_team_id") val pTeamId: String? = null,
+)
 
 /**
  * Swift `MiniGameAllTimeBoardRow`(minigame_alltime_board 행) — **어느 칸도 행 전체를 죽이지 않는다**: 칸마다 `try?`,

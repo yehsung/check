@@ -3,6 +3,7 @@
 //       Sources/CheckMobileKit/Components/MobileComponentRules.swift:1-33(MobileLoadKnowledge) @ 1b8260d
 package com.yehsung.aingcheck.core.stores.rankings
 
+import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.core.rules.format.MenuBarStatusFormatter
 import com.yehsung.aingcheck.core.rules.format.TokenNumberFormatter
 import com.yehsung.aingcheck.core.rules.format.roundedHalfAwayFromZero
@@ -79,7 +80,7 @@ object MobileLoadKnowledge {
 /** 순위 탭 문구와 순수 서식. 맥과 뜻이 같은 문장은 **맥 문장 그대로** 옮겼다. */
 object RankingsText {
     fun segmentTitle(board: RankingsBoard): String = when (board) {
-        RankingsBoard.league -> "팀 리그"
+        RankingsBoard.league -> "그룹 리그"
         RankingsBoard.tokens -> "AI 토큰"
         RankingsBoard.minigame -> "미니게임"
     }
@@ -94,25 +95,45 @@ object RankingsText {
     const val loading = "불러오는 중…"
     const val retry = MobileLoadText.retry
 
-    // ---------------------------------------------------------------- 팀 리그
+    // ---------------------------------------------------------------- 그룹 리그(〔판 10 · WP-10〕 '팀' → '그룹' — 두 모드 모두, 가정 A-15)
 
-    fun leagueTitle(weekKey: String, now: SwiftDate): String = "팀별 ${TeamLeagueWeekNavigator.displayTitle(weekKey, now.timeIntervalSince1970)}"
+    fun leagueTitle(weekKey: String, now: SwiftDate): String = "그룹별 ${TeamLeagueWeekNavigator.displayTitle(weekKey, now.timeIntervalSince1970)}"
     fun leagueWeekName(weekKey: String, now: SwiftDate): String = TeamLeagueWeekNavigator.displayTitle(weekKey, now.timeIntervalSince1970)
     const val leagueCaption = "1인당 평균 근무시간 순이에요"
-    const val leagueFilteredOut = "아직 이번 주 근무한 팀이 없어요"
+    const val leagueFilteredOut = "아직 이번 주 근무한 그룹이 없어요"
     const val leagueFailed = "리그를 불러오지 못했어요"
-    const val myTeamChip = "우리 팀"
+    const val myTeamChip = "우리 그룹"
+
+    /** 〔판 10〕 비공개인 내 그룹 줄 칩(바깥에는 안 보이고 우리끼리만 본다 — B안 '비공개 내 그룹은 우리만 봐요'). */
+    const val privateOursChip = "우리만 봐요"
+
+    /** 〔판 10〕 리그 머리 한 줄(group — 계약 §3-3 '여러 그룹 근무는 그룹마다' 안내는 화면 몫). */
+    const val leagueMultiGroupNote = "여러 그룹에 든 사람의 근무는 그룹마다 잡혀요"
 
     fun leagueAverage(entry: TeamLeaderboardEntry): String = "평균 ${MenuBarStatusFormatter.hoursMinutes(entry.averageSeconds)}"
 
-    /** "각자 목표 40시간 · 총 51시간 12분 · 4명 · 2명 근무중". 과거 주는 마지막 조각이 참여 인원으로 갈린다('근무중' 조각이 사라진다). */
+    /**
+     * "각자 목표 40시간 · 총 51시간 12분 · 4명 · 2명 근무중". 과거 주는 마지막 조각이 참여 인원으로 갈린다('근무중' 조각이 사라진다).
+     * 〔판 10〕 group 모드 `team_league` 줄은 참여 인원 칸이 없다 — 과거 주도 그 주 보이기 켠 사람 수(`N명`)로 말한다('참여 인원 모름'을 만들지 않는다).
+     * legacy 봉투는 옛 참여 인원을 함께 싣는다 — 그때는 판 9 글 그대로.
+     */
     fun leagueCaption(entry: TeamLeaderboardEntry, now: SwiftDate): String {
         val total = MenuBarStatusFormatter.hoursMinutes(entry.totalSeconds)
         if (!entry.isPastWeek(now)) {
             return "각자 목표 ${entry.weeklyGoalHours}시간 · 총 $total · ${entry.memberCount}명 · ${entry.workingCount}명 근무중"
         }
-        return "각자 목표 ${entry.weeklyGoalHours}시간 · 총 $total · ${leagueParticipation(entry)}"
+        return "각자 목표 ${entry.weeklyGoalHours}시간 · 총 $total · ${leaguePastMembers(entry)}"
     }
+
+    /** 과거 주 인원 조각: 참여 인원을 모르는 봉투 줄(group)은 `N명`, 그 밖(옛 길 · legacy 봉투)은 참여 인원 글. */
+    private fun leaguePastMembers(entry: TeamLeaderboardEntry): String =
+        if (entry.isLeagueEnvelopeRow && entry.participantCount == null) leagueMembers(entry) else leagueParticipation(entry)
+
+    /**
+     * 〔판 10 · WP-10 검토〕 리그 줄에 그릴 그룹 이름. 운영자가 가린 바깥 그룹 이름은 서버가 null 로 준다(봉투 `name:null` · `name_hidden:true`) —
+     * 빈 줄 대신 '이름을 가린 그룹'.
+     */
+    fun leagueName(entry: TeamLeaderboardEntry): String = if (entry.name.isEmpty()) GroupListText.hiddenName else entry.name
 
     /** "5명 중 4명 참여" · participantCount 가 없으면 "5명 중 참여 인원 모름"(workingCount 로 대신하지 않는다). */
     fun leagueParticipation(entry: TeamLeaderboardEntry): String =
@@ -134,10 +155,10 @@ object RankingsText {
 
     fun leagueGoal(entry: TeamLeaderboardEntry): String = "목표 ${entry.weeklyGoalHours}시간"
 
-    /** 부제 한 줄. 과거 주는 '근무 중' 조각을 **아예 뺀다**(값이 0 인지 따지지 않고 주 판정으로 끊는다). */
+    /** 부제 한 줄. 과거 주는 '근무 중' 조각을 **아예 뺀다**(값이 0 인지 따지지 않고 주 판정으로 끊는다). `team_league` 줄은 참여 인원 대신 인원. */
     fun leagueSubtitle(entry: TeamLeaderboardEntry, now: SwiftDate): String {
         if (!entry.isPastWeek(now)) return listOf(leagueMembers(entry), leagueWorking(entry), leagueGoal(entry)).joinToString(" · ")
-        return listOf(leagueParticipation(entry), leagueGoal(entry)).joinToString(" · ")
+        return listOf(leaguePastMembers(entry), leagueGoal(entry)).joinToString(" · ")
     }
 
     enum class LeagueBarKind { done, gauge, accent }
@@ -167,15 +188,92 @@ object RankingsText {
         return leaguePastFilteredOut
     }
 
-    const val leaguePastFilteredOut = "그 주엔 근무한 팀이 없었어요"
+    const val leaguePastFilteredOut = "그 주엔 근무한 그룹이 없었어요"
     const val leaguePastFailed = "순위를 불러오지 못했어요"
     fun leagueFailedText(isPastWeek: Boolean): String = if (isPastWeek) leaguePastFailed else leagueFailed
     const val leagueWeekBasis = "인원은 그 주 기준이에요"
-    const val leagueMyTeamMissing = "그 주엔 아직 우리 팀이 없었어요"
+    const val leagueMyTeamMissing = "그 주엔 아직 우리 그룹이 없었어요"
 
     fun leagueWeekNote(isPastWeek: Boolean, myTeamMissing: Boolean): String? {
         if (!isPastWeek) return null
         return if (myTeamMissing) leagueMyTeamMissing else leagueWeekBasis
+    }
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-10〕 범위 · 사람별 · 전체 순위 켜기
+
+    /** 범위 고르기 두 칸(B안 순위 탭 맨 위). */
+    const val scopeAll = "전체"
+    const val scopeGroup = "내 그룹"
+
+    /** 토큰 · 미니게임 [내 그룹] 칸의 첫 칩(내 모든 그룹 — `p_team_id` 없음, 가정 A-11). */
+    const val allGroupsChip = "모든 그룹"
+
+    fun scopeTitle(scope: RankingsScope): String = when (scope) {
+        RankingsScope.all -> scopeAll
+        RankingsScope.group -> scopeGroup
+    }
+
+    /** 사람별 순위 머리 한 줄(근태 관리 아님 · 보이기를 끄면 순위에서도 빠짐 — PR-05). */
+    const val peopleNote = "근태 관리용이 아니에요 · 이 그룹에 근무를 안 보이게 하면 순위에도 안 올라요"
+
+    /** 사람별 순위 제목(그룹 이름 · 주). */
+    fun peopleTitle(groupName: String?, weekKey: String, now: SwiftDate): String {
+        val week = TeamLeagueWeekNavigator.displayTitle(weekKey, now.timeIntervalSince1970)
+        val name = groupName?.takeIf { it.isNotEmpty() } ?: scopeGroup
+        return "$name · $week"
+    }
+
+    /** `rows:[]` 이고 내가 그 그룹에 들어오기 전 주(계약 §3-3 — 들어온 주보다 앞선 주는 빈 줄). */
+    const val peopleBeforeJoin = "들어오기 전 주는 볼 수 없어요"
+
+    /** `rows:[]` 그 밖(그 주에 보이는 근무가 없음). */
+    const val peopleEmpty = "아직 기록이 없어요"
+    const val peopleFailed = "순위를 불러오지 못했어요"
+
+    /** not_member(나가게 됐거나 내보내짐) — 소속을 다시 읽는다. */
+    const val peopleNotMember = "이 그룹 순위를 볼 수 없어요"
+
+    /** 그룹이 없는 사람이 [내 그룹] 을 골랐다. */
+    const val peopleNoGroup = "그룹에 들면 같이 일하는 사람 순위가 여기 보여요"
+
+    /** 사람별 빈 자리 문구(실패 → 불러오는 중 → 들어오기 전 / 기록 없음). */
+    fun peopleEmptyText(hasLoaded: Boolean, isLoading: Boolean, hasFailed: Boolean, notMember: Boolean, beforeJoin: Boolean): String {
+        if (notMember) return peopleNotMember
+        if (hasFailed && !isLoading) return peopleFailed
+        if (!hasLoaded || isLoading) return loading
+        return if (beforeJoin) peopleBeforeJoin else peopleEmpty
+    }
+
+    fun peopleRowAccessibility(rank: Int, name: String, seconds: Long, isMe: Boolean): String {
+        val parts = arrayListOf("${rank}위", name)
+        if (isMe) parts += meChip
+        parts += peopleValue(seconds)
+        return parts.joinToString(", ")
+    }
+
+    fun peopleValue(seconds: Long): String = if (seconds > 0) MenuBarStatusFormatter.hoursMinutes(seconds) else noValue
+
+    /** '전체 순위 공개'를 안 켠 사람이 [전체] 를 골랐다(§13-6 H — 서버는 빈 배열, 안내는 내 스위치로). */
+    const val optInTitle = "전체 순위는 켠 사람끼리 봐요"
+    const val optInBody = "전체 순위 공개를 켜면 켠 사람끼리 볼 수 있어요"
+    const val optInButton = "켜기"
+    const val optInSaving = "켜는 중…"
+
+    /** 순위 공개 스위치 저장 실패(낙관 반영을 되돌린 뒤). */
+    const val switchSaveFailed = "순위 공개 설정을 저장하지 못했어요 — 잠시 뒤 다시 시도해 주세요"
+
+    /** 미니게임 상금 줄 아래(group — 대표 결정 ⚑1: 상금은 '전체 순위 공개'를 켠 사람끼리). */
+    const val prizeAmongGlobal = "상금은 전체 순위를 켠 사람끼리 겨뤄요"
+
+    /**
+     * 어제 1등 머리 — group 모드에서는 보고 있는 범위를 함께 말한다. 서버(G05 `minigame_yesterday_winner`)는 [전체] 면 상금 1등(전체 순위를 켠
+     * 사람끼리, ⚑1), [내 그룹] 이면 그 범위에서 보이는 1등을 준다(상금을 받았는지는 `awarded`) — 내 그룹 1등을 '전체 순위를 켠 사람끼리'의 1등이라고
+     * 말하지 않는다. legacy 는 판 9 그대로.
+     */
+    fun yesterdayChampionTitle(groupMode: Boolean, scope: RankingsScope = RankingsScope.all): String = when {
+        !groupMode -> yesterdayChampion
+        scope == RankingsScope.all -> "$yesterdayChampion · 전체 순위를 켠 사람끼리"
+        else -> "$yesterdayChampion · $scopeGroup"
     }
 
     const val previousWeek = "이전 주"
@@ -267,12 +365,28 @@ object RankingsText {
     }
 
     /** 행 보이스오버 한 줄. **주 이름은 넣지 않는다**(보조 줄이 한 번만 한다). */
-    fun leagueRowAccessibility(rank: Int, entry: TeamLeaderboardEntry, isMyTeam: Boolean, now: SwiftDate): String {
-        val parts = arrayListOf("${rank}위", entry.name)
+    fun leagueRowAccessibility(rank: Int, entry: TeamLeaderboardEntry, isMyTeam: Boolean, now: SwiftDate, privateOurs: Boolean = false): String {
+        val parts = arrayListOf("${rank}위", leagueName(entry))
         if (isMyTeam) parts += myTeamChip
+        if (privateOurs) parts += privateOursChip
         parts += leagueAverage(entry)
         parts += "목표 대비 ${leaguePercent(entry)}%"
         parts += leagueCaption(entry, now)
         return parts.joinToString(", ")
+    }
+}
+
+/**
+ * 〔판 10 · WP-10〕 순위 범위(B안 순위 탭 맨 위 [전체 | 내 그룹]). 판마다 따로 기억한다 — 리그는 [all](= 그룹 리그) · 토큰 · 미니게임은 [group]
+ * (= 내 모든 그룹, 가정 A-11)이 처음 값이다. legacy 에서는 보이지 않고 쓰이지도 않는다(판 9 본문).
+ *  · 리그: [all] = 그룹 리그(`team_league`) · [group] = 고른 그룹 사람별(`team_person_ranking`).
+ *  · 토큰 · 미니게임: [all] = `p_scope:'global'`(내가 켜야 보인다) · [group] = `p_scope:'group'`(+ 고른 그룹이면 `p_team_id`).
+ */
+@Suppress("EnumEntryName")
+enum class RankingsScope(val rawValue: String) {
+    all("all"), group("group");
+
+    companion object {
+        fun fromRaw(raw: String?): RankingsScope? = entries.firstOrNull { it.rawValue == raw }
     }
 }

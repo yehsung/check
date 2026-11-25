@@ -54,6 +54,7 @@ import com.yehsung.aingcheck.core.stores.tetris.TetrisDuelStore
 import com.yehsung.aingcheck.core.wire.SwiftUUID
 import com.yehsung.aingcheck.core.wire.models.GroupRole
 import com.yehsung.aingcheck.core.wire.models.RankBoardKind
+import com.yehsung.aingcheck.core.wire.models.NoticePlatform
 import com.yehsung.aingcheck.feature.phone.push.PhonePushCoordinator
 import com.yehsung.aingcheck.feature.phone.realtime.PhoneRealtimeRunner
 import com.yehsung.aingcheck.feature.phone.realtime.RealtimeSignalReceiver
@@ -379,7 +380,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 〔WP-12〕 대화방 — 사진 줄이기는 1:1 메시지와 같은 것 · 탭 배지 합은 링크(PhoneStoreLinks.badges) 한 곳.
         teamChat = TeamChatStore(context, groups, scope).also { it.photoEncoder = env.photoEncoder }
         links.teamChat = teamChat
-        now = NowStore(context, scope, env.todoStorage, runsPeriodicRefresh = env.runsTimers)
+        // 〔판 10 · WP-17〕 공지 카드(app_notice_feed(p_platform:'android') — 지금 탭 맨 위)는 폰 조립만 켠다.
+        now = NowStore(context, scope, env.todoStorage, runsPeriodicRefresh = env.runsTimers, noticePlatform = NoticePlatform.android)
         // 집중 모드 보내기 게이트(판 7 · 대표 요청 5·6)는 폰만 켠다 — 같은 스토어를 쓰는 Windows 는 v1 동결로 꺼 둔다(MessagesStore.focusSendGate).
         // "기본값이 꺼짐이니 빼도 되겠지"로 지우지 마라 — 이 줄이 없으면 폰에서 상대 '집중' 표시 · 보내기 잠금 · 내 집중 안내가 모두 사라진다.
         // 채팅 서식(판 7 — 제목·굵게·링크)도 폰만 켠다(MessagesStore.chatMarkdown). 이 인자가 빠지면 폰 말풍선이 기호째 보이고 링크가 안 열린다.
@@ -502,6 +504,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             scope.launch {
                 recheck?.join()
                 groups.serverGateDidChange()
+                now.appNotice?.serverConfigDidChange() // 〔WP-17〕 켜는 날 · 되돌리는 날 공지도 다시 읽는다(스로틀 없음)
             }
         }
         // 〔WP-03〕 실시간 'team'(들어옴 · 나감 · 내보냄 · 역할 · 요청 · 승인 · 해산 · 설정) → team_mine 다시 읽기(본문은 버린다 — 계약 §5-1).

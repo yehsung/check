@@ -124,8 +124,13 @@ fun MessageComposer(
     ) {
         // 입력칸 위 한 줄(판 7 · iOS 1.0.17): 집중 사유가 **먼저이고 늘 뜬다**(누르기 전에 [보내기]가 흐린 까닭을 말한다) — 없으면 지난 전송 결과.
         // 한 줄만 그린다(MessagesComposerRules.noticeLine) — 두 줄이면 입력줄이 자라 마지막 말풍선을 덮는다.
-        MessagesComposerRules.noticeLine(block, focus, store.sendNotices[peerID])?.let {
-            InlineNotice(it, NoticeKind.Warning, Modifier.testTag(MessagesTags.SEND_NOTICE))
+        // 〔판 10 · WP-17〕 막는 것이 내 집중이고 이 폰에서 끌 수 있으면 그 자리에 '집중을 끄면 보낼 수 있어요 [끄기]'(스토어 판정 하나 — 막힘 사유가 먼저).
+        if (store.showsFocusOffAction(peerID)) {
+            MessagesFocusOffRow(store)
+        } else {
+            MessagesComposerRules.noticeLine(block, focus, store.sendNotices[peerID])?.let {
+                InlineNotice(it, NoticeKind.Warning, Modifier.testTag(MessagesTags.SEND_NOTICE))
+            }
         }
         if (counter != null) {
             Text(

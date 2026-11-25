@@ -658,6 +658,30 @@ class TeamChatStoreTest {
         e.h.assertClean()
     }
 
+    // 〔WP-17 검토〕 없으면: 정지된 계정이 시트를 지나지 않는 길(같은 스토어 문)로 신고를 보낸다 — 시트의 제보 탭 안내와 짝인 스토어 판정.
+    // 기준선은 위 reportUsesReportTargetTeamChat(정지 아님 · 같은 글 · 같은 사유면 보낸다).
+    @Test
+    fun suspendedAccountReportSendsNothing(): Unit = runTest {
+        val suspendedBoot = ServerModeFixtures.appBootstrapGroup.replace("\"suspended\":null", "\"suspended\":{\"until\":null,\"reason\":\"욕설\"}")
+        assertNotEquals(ServerModeFixtures.appBootstrapGroup, suspendedBoot, "픽스처 모양이 바뀌었다")
+        val e = make(bootstrap = suspendedBoot, route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(listOf(msg(41)))
+                "team_chat_mark_read" -> ok()
+                "report_target" -> Reply.Json("""{"status":"ok","report_id":"r1"}""")
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertTrue(e.h.context.serverGate.isSuspended, "시험 조립: 정지여야 한다")
+        val row = e.store.rows(TEAM_A).single()
+        assertFalse(e.store.report(TEAM_A, row, ContentReportReason.spam, ""))
+        advanceUntilIdle()
+        assertEquals(0, e.count("report_target"), "정지된 계정이 신고를 보냈다")
+        assertEquals(com.yehsung.aingcheck.core.rules.text.BlockReportText.reportSuspended, e.store.notice)
+    }
+
     // 없으면: 차단한 사람 글이 서버 답까지 방에 남거나, 실패해도 감춘 채로 남는다.
     @Test
     fun blockHidesSenderAndReloads(): Unit = runTest {

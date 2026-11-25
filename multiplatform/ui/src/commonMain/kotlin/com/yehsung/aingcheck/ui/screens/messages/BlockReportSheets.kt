@@ -6,6 +6,8 @@
 //
 // **차단을 부르는 곳은 확인 시트 하나다**(소스 계약 — 메뉴는 시트만 연다). 확인 없는 차단은 만들지 않는다: 차단은 상대에게 알리지 않는
 // 조용한 동작이라, 잘못 눌러도 사용자가 알아채는 신호가 없다(스토어 MessagesBlockStore ② 와 같은 약속).
+// 〔판 10 · WP-17〕 신고 시트 대상 넓히기(대상의 [MessagesReportTarget.route] — group 이면 report_target · '신고하면서 차단'은 신고 뒤 block_user) ·
+// 정지된 계정은 시트 대신 제보 탭 안내([SuspendedReportPanel] — 대결 · 대화방 신고 시트도 같은 판을 쓴다).
 package com.yehsung.aingcheck.ui.screens.messages
 
 import androidx.compose.foundation.background
@@ -30,6 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +52,8 @@ import com.yehsung.aingcheck.core.rules.text.ChatMarkdown
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
+import com.yehsung.aingcheck.core.stores.messages.ReportRoute
+import com.yehsung.aingcheck.core.stores.messages.reportOpensFeedbackInstead
 import com.yehsung.aingcheck.core.stores.messages.submitReport
 import com.yehsung.aingcheck.core.stores.messages.reportSheetDidDisappear
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
@@ -79,8 +84,40 @@ data class MessagesReportTarget(
     val messageBody: String? = null,
     /** 〔판 10 · WP-11〕 '신고하면서 차단'을 세울까 — 탈퇴한 상대는 차단할 사람이 없다(시트에 스위치가 없고 차단도 안 보낸다). */
     val canBlock: Boolean = true,
+    /**
+     * 〔판 10 · WP-17〕 넓힌 대상(kind · ref · team — 오목 채팅 서랍의 판 등). group 모드면 `report_target` 으로 보낸다(legacy · 함수 없는 서버는
+     * `report_content` 사람 신고). null 이면 지금처럼 사람 · 메시지 신고.
+     */
+    val route: ReportRoute? = null,
 ) {
-    val id: String get() = messageID ?: peerID
+    val id: String get() = messageID ?: route?.let { "${it.kind}:${it.ref}:${it.teamID}:$peerID" } ?: peerID
+}
+
+object SuspendedReportTags {
+    const val PANEL = "report-suspended"
+    const val OPEN_FEEDBACK = "report-suspended-feedback"
+}
+
+/**
+ * 〔판 10 · WP-17〕 정지된 계정의 신고 시트 몸통 — 사유 · 입력 · [신고 보내기] 대신 안내 한 줄 + [제보하기](시트를 닫고 나 탭 → 제보). 서버도 정지된 사람의
+ * 보내기를 거절하므로 글을 쓰게 하지 않는다. 제보 문([LocalOpenFeedback])이 없는 조립은 안내 글만.
+ */
+@Composable
+fun SuspendedReportPanel(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val openFeedback = LocalOpenFeedback.current
+    Column(modifier.fillMaxWidth().testTag(SuspendedReportTags.PANEL), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
+        InlineNotice(BlockReportText.reportSuspended, NoticeKind.Warning)
+        if (openFeedback != null) {
+            AingButton(
+                BlockReportText.reportSuspendedAction,
+                {
+                    onClose()
+                    openFeedback()
+                },
+                Modifier.testTag(SuspendedReportTags.OPEN_FEEDBACK), size = AingButtonSize.Lg, fillsWidth = true,
+            )
+        }
+    }
 }
 
 /**
@@ -193,7 +230,7 @@ fun MessagesReportSheet(
         val blocked = alsoBlock && target.canBlock
         noticeMasked = false
         scope.launch {
-            val sent = store.submitReport(target.peerID, reason, detail.text.toString(), target.messageID, blocked)
+            val sent = store.submitReport(target.peerID, reason, detail.text.toString(), target.messageID, blocked, target.route)
             if (sent) onSent(blocked)
         }
     }
@@ -204,6 +241,12 @@ fun MessagesReportSheet(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
         ) {
+            // 〔판 10 · WP-17〕 정지된 계정은 신고 대신 제보 탭(서버 문이 바뀌면 다시 그린다 — 서버 문은 StateFlow 다).
+            store.context.serverGate.stateFlow.collectAsState().value
+            if (store.reportOpensFeedbackInstead) {
+                SuspendedReportPanel(onClose)
+                return@Column
+            }
             Text(
                 if (target.messageID == null) BlockReportText.reportLede(target.peerName) else BlockReportText.reportMessageLede,
                 style = MaterialTheme.typography.bodyMedium, color = colors.label, modifier = Modifier.padding(horizontal = 4.dp),

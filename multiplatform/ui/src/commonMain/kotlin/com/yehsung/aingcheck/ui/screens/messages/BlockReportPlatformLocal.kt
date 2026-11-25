@@ -16,3 +16,9 @@ import com.yehsung.aingcheck.core.rules.text.BlockReportPlatform
  * 앱이 사는 동안 바뀌지 않는 값이라 static 이다(바꾸면 아래 전체를 다시 그린다).
  */
 val LocalBlockReportPlatform = staticCompositionLocalOf { BlockReportPlatform.phone }
+
+/**
+ * 〔판 10 · WP-17〕 제보 탭을 여는 문(정지된 계정의 신고 시트가 [제보하기]로 부른다 — 계약 §3-11 '정지된 사람: 개인 기능 + 제보 탭만').
+ * Android 셸(TabsNavHost)이 나 탭 → 제보로 가는 길을 제공한다. 제공이 없으면(Windows · 시험) 시트는 안내 글만 세운다.
+ */
+val LocalOpenFeedback = staticCompositionLocalOf<(() -> Unit)?> { null }

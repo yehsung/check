@@ -371,6 +371,8 @@ class PhoneHarness(
         r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> Reply.Json(body, status) }
         // 〔판 10 · WP-12〕 그룹 대화방 안 읽은 수(문이 열린 뒤 · 앞으로 올 때) — group 기본은 빈 목록. legacy 는 부르지 않으므로 기본 응답 없음(부르면 '경로 없는 요청'으로 잡힌다).
         r.rpcName == "team_chat_unread" && serverMode == TestServerMode.group -> Reply.Json("""{"status":"ok","items":[]}""")
+        // 〔판 10 · WP-17〕 공지 카드(로그인 뒤 첫 활성화 · 앞으로 올 때 5분 스로틀 · app_config) — 두 모드 같은 모양(§13-6 A). 기본은 공지 없음.
+        r.rpcName == "app_notice_feed" -> Reply.Json("""{"status":"ok","items":[]}""")
         // 로그인 직후 캐릭터 한 표(AppUserCharacterStore.refresh) · 근무 종료 뒤 주간 보상 재조회(MeStore.weeklyWorkDidChange).
         r.rpcName == "app_user_characters" -> Reply.Json("[]")
         r.rpcName == "weekly_work_status" -> Reply.Json("""{"status":"ok"}""")

@@ -46,7 +46,8 @@ import com.yehsung.aingcheck.core.rules.insights.WorkRhythmWeeks
  * 도전 미션 · 생일 선물은 읽는다(위젯 · 탭 막대 배지의 재료) · [reset] 계정에 묶인 값 전부 비움 · [badgeCount] = 안 본 제보 답장이면 1
  * (탭 막대의 나 탭 배지는 이 값이 아니라 `missionClaimableCount` — 받을 보상 수).
  *
- * 폰이 **하지 않는 것**(코드로 막혀 있다): 울트라 구매 · 지갑 동기화 · 집중 모드 PATCH(공개 설정 GET 의 focus_mode 는 읽고 버린다) ·
+ * 폰이 **하지 않는 것**(코드로 막혀 있다): 울트라 구매 · 지갑 동기화 · 집중 모드 **PATCH**(공개 설정 GET 의 focus_mode 는 읽고 버린다 — 〔판 10 · WP-17〕
+ * 집중을 켜고 끄는 길은 메시지 스토어의 `set_focus_mode` RPC 하나다, 설정 스위치도 그것을 부른다) ·
  * 앱 빌드 PATCH · 팀 상태 반영(진행 중 세션 시각만 읽는다) · 제보 진단 줄 · AI 리밋 쓰기.
  *
  * 늦은 응답 가드: 세대(로그아웃) · 덩어리별 요청 순번 · 쓰기 표(`write.*`) · 루비 미러 쓰기 횟수 · (기록) 주가 바뀌면 옛 계산 버림.

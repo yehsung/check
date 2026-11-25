@@ -138,10 +138,11 @@ fun MessagesListScreen(
             topSection?.let { section -> item("team-chat") { section() } } // 〔WP-12〕 그룹 대화방 절(B안 — 메시지 탭 맨 위)
             // 내가 집중 중이면 목록 위 한 줄 — 입력줄 사유 · 서버 거절과 같은 문장("맥에서 집중을 끄면 보낼 수 있어요"). 맥에서 끈 값을 받으면
             // 스스로 사라진다(목록이 설 때 · 앞으로 올 때 · 켜짐일 때 60초 틱이 내 집중을 다시 묻는다 — MessagesStore.myFocusMode).
+            // 〔판 10 · WP-17〕 이 폰에서 끌 수 있으면(set_focus_mode 가 있는 서버) 입력줄과 같은 '집중을 끄면 보낼 수 있어요 [끄기]' 줄이다.
             MessagesFocusRules.listNotice(store.myFocusMode)?.let { notice ->
                 item("focus-notice") {
-                    InlineNotice(notice, NoticeKind.Info,
-                        Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp).testTag(MessagesTags.LIST_FOCUS_NOTICE))
+                    val place = Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp).testTag(MessagesTags.LIST_FOCUS_NOTICE)
+                    if (store.canToggleFocusMode) Box(place) { MessagesFocusOffRow(store) } else InlineNotice(notice, NoticeKind.Info, place)
                 }
             }
             store.blockNotice?.let { notice ->

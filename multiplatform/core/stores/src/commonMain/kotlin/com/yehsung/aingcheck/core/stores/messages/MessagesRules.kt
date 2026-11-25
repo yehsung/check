@@ -290,6 +290,15 @@ object MessagesComposerRules {
      */
     fun noticeLine(block: MessagesSendBlock?, focus: MessagesFocusBlock?, sendNotice: String?): String? =
         block?.notice ?: noticeLine(focus, sendNotice)
+
+    /**
+     * 〔판 10 · WP-17〕 이 폰에서 집중을 끌 수 있으면([focusToggleable] — `set_focus_mode` 가 있는 서버) 내 집중 사유는 '맥에서'를 뺀
+     * [MessageNoticeText.senderFocusedToggleable] 이다. 막힘 사유 · 상대 집중 · 지난 결과의 순서는 위 세 인자 판 그대로.
+     */
+    fun noticeLine(block: MessagesSendBlock?, focus: MessagesFocusBlock?, sendNotice: String?, focusToggleable: Boolean): String? {
+        if (block == null && focus == MessagesFocusBlock.myself && focusToggleable) return MessageNoticeText.senderFocusedToggleable
+        return noticeLine(block, focus, sendNotice)
+    }
 }
 
 // ---------------------------------------------------------------- 사람 찾기
@@ -969,7 +978,9 @@ object MessagesPresenceRules {
  * `sendDraft` · `sendSticker`)와 화면(입력줄 [보내기] · 사유 줄 · 이모티콘 시트)이 전부 그 답을 본다(memory client-gates-come-in-pairs).
  *
  *  · [myself] — 내가 집중 중(요청 6 "자기는 못받으면서 남들한텐 할 수 있는게 안맞음"). 누구에게도 못 보낸다. 서버도 `sender_focused` 로 거절한다
- *    (20261108121000 · 11-03 운영). 폰은 집중을 켜지도 끄지도 않는다(focus_mode PATCH 금지) — 그래서 문장이 "맥에서 끄라"다.
+ *    (20261108121000 · 11-03 운영). 〔판 10 · WP-17〕 폰도 `set_focus_mode` RPC 로 켜고 끈다(profiles PATCH 의 focus_mode 는 여전히 금지 호출).
+ *    이 값의 문장은 끌 단추가 없을 때(함수 없는 서버 · Windows)의 "맥에서 끄라"이고, 끌 수 있으면 화면은 [MessagesFocusRules.offAction] 줄
+ *    ('집중을 끄면 보낼 수 있어요 [끄기]')과 [MessagesComposerRules.noticeLine] 네 인자 판을 쓴다.
  *  · [peer] — 명부가 상대를 집중이라 말한다(요청 5 — 서버 `target_focused` 를 **보내기 전에** 알린다).
  *
  * 문장은 코어 `MessageNoticeText` 다 — **서버가 거절했을 때 뜨는 문장과 같은 글자**라([MessagesSendRules.notice]) 미리 막혔을 때와 보낸 뒤 거절됐을 때
@@ -1002,6 +1013,22 @@ object MessagesFocusText {
 
     /** TalkBack 이 사람 줄 · 이름표 · 얼굴 띠 문장에 덧붙이는 말(칩 하나를 따로 읽는 자리 — 지금 탭 근무 중 줄 — 에서는 칩 자신의 이름이기도 하다). */
     const val accessibility = "집중 중"
+
+    // ── 〔판 10 · WP-17〕 폰 집중 켜고 끄기(계약 §3-1 `set_focus_mode` · SF-05 · 가정 A-08 "나 탭 설정 스위치 + 대화 화면 [끄기]") ──
+    /** 입력줄 위 · 대화 목록 위 한 줄(내가 집중 중이고 이 폰에서 끌 수 있을 때). 옆에 [offAction]. */
+    const val offPrompt = "집중을 끄면 보낼 수 있어요"
+    const val offAction = "끄기"
+    /** 〔WP-17 검토〕 지금 탭 오른쪽 위 [집중] 단추(layout-B) — 꺼짐 · 켜짐 글자(TalkBack 상태 설명도 같은 글자). */
+    const val buttonOff = "집중"
+    const val buttonOn = "집중 중"
+    /** 나 탭 → 설정 '집중 모드' 스위치. */
+    const val settingsTitle = "집중 모드"
+    const val settingsDetail = "켜 두면 찌르기 · 메시지 · 게임 신청을 받지 않아요 · 나도 찌르기와 메시지를 보낼 수 없어요"
+    /** 서버 `denied`(운영자가 집중을 막은 계정 — 거부 목록 트리거). */
+    const val deniedOn = "지금은 집중 모드를 켤 수 없어요"
+    const val deniedOff = "지금은 집중 모드를 끌 수 없어요"
+    /** 연결 · 서버 오류 · 모르는 낱말(Windows 집중 단계 `CHANGE_FAILED_NOTICE` 와 같은 글자). */
+    const val changeFailed = "집중 모드를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요"
 }
 
 object MessagesFocusRules {
@@ -1053,10 +1080,19 @@ object MessagesFocusRules {
     fun rechecksOnTick(myFocus: Boolean?, messagesShown: Boolean): Boolean = myFocus == true && messagesShown
 
     /**
+     * 〔판 10 · WP-17〕 입력줄 · 대화 목록 위에 '집중을 끄면 보낼 수 있어요 [끄기]' 줄을 세울까 — 막힘 사유([MessagesSendBlock] — 정지 · 탈퇴 ·
+     * 같은 그룹 아님)가 없고 · 막는 것이 **내** 집중이고 · 이 폰에서 끌 수 있을 때(`set_focus_mode` 가 있는 서버 — PGRST202 면 숨김).
+     * 상대 집중([MessagesFocusBlock.peer])은 내가 끌 수 없으니 세우지 않는다.
+     */
+    fun offAction(block: MessagesSendBlock?, focus: MessagesFocusBlock?, focusToggleable: Boolean): Boolean =
+        block == null && focus == MessagesFocusBlock.myself && focusToggleable
+
+    /**
      * 메시지 탭 대화 목록 위 한 줄(판 7 · 대표 답 #d_6A32rmcoJZZd "내가 집중 중이면 메시지 탭 위에 한 줄"). **켜짐으로 알 때만** 선다 —
      * 모름(null)은 막지 않으므로 말하지도 않는다. 문장은 입력줄 사유 · 서버 거절(`sender_focused`)과 **같은 글자**다([MessagesFocusBlock.myself])
-     * — 목록에서 읽은 말과 대화에서 막혔을 때 읽는 말이 같아야 같은 사정으로 읽힌다. 폰에는 [집중 끄기] 단추가 없다
-     * (대표 답 #d_ldP912RctnTt "안내만 (단추 없음)") — 그래서 문장이 "맥에서 끄라"다(iOS 1.0.17 1776440d `listNotice`).
+     * — 목록에서 읽은 말과 대화에서 막혔을 때 읽는 말이 같아야 같은 사정으로 읽힌다. 판 7 의 폰에는 [집중 끄기] 단추가 없었다
+     * (대표 답 #d_ldP912RctnTt "안내만 (단추 없음)") — 그래서 이 문장이 "맥에서 끄라"다(iOS 1.0.17 1776440d `listNotice`).
+     * 〔판 10 · WP-17〕 대표 결정 SF-05(폰도 켜고 끄기)로 끌 수 있으면 화면은 이 문장 대신 [offAction] 줄('집중을 끄면 보낼 수 있어요 [끄기]')을 세운다.
      */
     fun listNotice(myFocus: Boolean?): String? = if (myFocus == true) MessagesFocusBlock.myself.notice else null
 }

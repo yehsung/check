@@ -16,6 +16,7 @@ import com.yehsung.aingcheck.core.net.fetchPokeDirectory
 import com.yehsung.aingcheck.core.net.markConversationRead
 import com.yehsung.aingcheck.core.net.markMessagesRead
 import com.yehsung.aingcheck.core.net.sendMessage
+import com.yehsung.aingcheck.core.net.setFocusMode
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
@@ -42,6 +43,8 @@ import com.yehsung.aingcheck.core.wire.models.MessageSendOutcome
 import com.yehsung.aingcheck.core.wire.models.PokeDirectoryEntry
 import com.yehsung.aingcheck.core.wire.models.PokeKind
 import com.yehsung.aingcheck.core.wire.models.PokeSendResponse
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
 import com.yehsung.aingcheck.core.wire.models.TakenPokeRow
 import com.yehsung.aingcheck.core.wire.models.sortedForPokeDisplay
 import com.yehsung.aingcheck.core.wire.models.toPokeDirectoryEntries
@@ -348,7 +351,8 @@ class MessagesStore(
     /**
      * **내** 집중 모드 서버값(`profiles.focus_mode`). **null = 모른다 = 막지 않는다** — 서버(`sender_focused`)가 최종 판정이다.
      *
-     * 폰은 이 값을 켜지도 끄지도 않는다(focus_mode PATCH 는 금지 호출이다). 맥이 켜고 끈 값을 **따라가기만** 하므로 켜짐과 꺼짐을 둘 다 묻는다.
+     * 〔판 10 · WP-17〕 폰도 이 값을 켜고 끈다 — **`set_focus_mode(p_on)` RPC 하나로만**([setMyFocusMode] — 응답 `focus_mode` 를 이 칸에 들인다).
+     * profiles PATCH 의 focus_mode 는 여전히 금지 호출이다(PhoneForbiddenCalls). 맥(또는 다른 기기)이 켜고 끈 값도 따라가야 하므로 켜짐과 꺼짐을 둘 다 묻는다.
      * 묻는 때([refreshMyFocusMode]): ① 대화 화면이 설 때 ①-2 대화 목록이 설 때(목록 위 한 줄 [MessagesFocusRules.listNotice] — 대표 답
      * #d_6A32rmcoJZZd "내가 집중 중이면 메시지 탭 위에 한 줄") ② 메시지 화면(목록 · 대화)이 떠 있는 채 앱이 앞으로 올 때(맥에서 끄고 폰으로
      * 돌아오는 흔한 길) ③ 켜짐으로 알고 메시지 화면이 떠 있을 때만 지금 탭 60초 틱([refreshMyFocusModeIfFocused]). 메시지 화면이 없으면
@@ -359,6 +363,23 @@ class MessagesStore(
      * 같은 칸을 나 탭 설정 · 순위 탭이 공개 설정 GET 에 딸려 받지만 읽고 버린다 — 주인은 이 스토어 하나다.
      */
     var myFocusMode: Boolean? by mutableStateOf(null)
+        private set
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-17〕 폰 집중 켜고 끄기(계약 §3-1 · §13-6 A — 두 모드 · SF-05 · 가정 A-08)
+
+    /**
+     * 이 서버에 `set_focus_mode` 가 있는가 — null 모름(아직 안 불렀다 — 있다고 보고 단추를 세운다) · true 있음 · false 없음(PGRST202 · 404 → 설정 스위치와
+     * 대화 [끄기]를 숨기고 문장은 "맥에서 끄라"로 돌아간다). 로그아웃하면 모름으로 돌아간다.
+     */
+    var focusToggleAvailable: Boolean? by mutableStateOf(null)
+        private set
+
+    /** 켜고 끄기 왕복이 떠 있다(설정 스위치 · [끄기]를 잠근다 — 겹쳐 보내지 않는다). */
+    var isSavingFocusMode: Boolean by mutableStateOf(false)
+        private set
+
+    /** 마지막 켜고 끄기의 거절 · 실패 한 줄(`denied` · 연결). 설정 스위치 아래와 대화 [끄기] 줄이 읽는다. 다음 누름 · 설정을 떠날 때 걷는다. */
+    var focusModeNotice: String? by mutableStateOf(null)
         private set
 
     // ---------------------------------------------------------------- 조절 값(시험이 바꾼다)
@@ -476,6 +497,10 @@ class MessagesStore(
         isSending = false
         // 내 집중은 계정의 값이다 — 남기면 다음 사람이 앞 사람의 집중으로 잠긴다(조회 순번 · 날아가는 표시는 장부째 바뀐다).
         myFocusMode = null
+        // 〔WP-17〕 켜고 끄기 왕복 · 문구 · 함수 유무도 계정 세대와 함께 비운다(날아가던 답은 세대 가드가 버린다).
+        focusToggleAvailable = null
+        isSavingFocusMode = false
+        focusModeNotice = null
         // 확성기 글·요청 id·정보도 계정에 묶인다 — 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         megaphoneFeed.reset()
@@ -768,7 +793,10 @@ class MessagesStore(
 
     /** 입력줄 위 한 줄(막힘 사유 → 집중 → 지난 결과). 입력줄 · 이모티콘 시트 · 사진 미리 보기가 같은 줄을 띄운다. */
     fun composerNotice(peerID: String, sendNotice: String? = sendNotices[peerID]): String? =
-        MessagesComposerRules.noticeLine(sendBlock(peerID), focusBlock(peerID), sendNotice)
+        MessagesComposerRules.noticeLine(sendBlock(peerID), focusBlock(peerID), sendNotice, focusToggleable = canToggleFocusMode)
+
+    /** 〔판 10 · WP-17〕 입력줄 위에 '집중을 끄면 보낼 수 있어요 [끄기]'를 세울까([MessagesFocusRules.offAction] — 막힘 사유가 먼저). */
+    fun showsFocusOffAction(peerID: String): Boolean = MessagesFocusRules.offAction(sendBlock(peerID), focusBlock(peerID), canToggleFocusMode)
 
     /**
      * 새 대화 시트의 그룹 절(group 모드 — team_mine 순서 · 한 사람은 처음 겹치는 그룹 절에만, A-12). legacy 면 null(근무 중 · 근무 안 함 두 묶음 그대로).
@@ -876,6 +904,84 @@ class MessagesStore(
     internal fun adoptServerSenderFocused() {
         runtime.myFocusAppliedSerial = runtime.nextSerial()
         if (myFocusMode != true) myFocusMode = true
+    }
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-17〕 폰 집중 켜고 끄기
+
+    /**
+     * 폰이 집중을 켜고 끌 수 있나 — 폰 조립([focusSendGate] — Windows 동결 조립은 끔) · 로그인 · 서버에 함수가 없다고 듣지 않았다([focusToggleAvailable] ≠ false).
+     * 나 탭 설정 스위치 · 대화 [끄기] · 대화 목록 위 [끄기] 가 모두 이것 하나를 본다(짝 게이트 — 스토어 [setMyFocusMode] 도 같은 판정으로 막는다).
+     */
+    val canToggleFocusMode: Boolean get() = focusSendGate && isSignedIn && focusToggleAvailable != false
+
+    /** 나 탭 → 설정 '집중 모드' 스위치를 세울까(= [canToggleFocusMode]). 값을 모르면([myFocusMode] null) 스위치는 끈 채 잠긴다 — 지어내지 않는다. */
+    val showsFocusModeSwitch: Boolean get() = canToggleFocusMode
+
+    /** 설정 화면이 섰다 — 지난 실패 문구를 걷고 내 집중을 한 번 묻는다(스위치가 지금 값으로 서게 · 날아가는 중이면 겹쳐 띄우지 않는다). */
+    fun focusSettingsDidAppear() {
+        focusModeNotice = null
+        refreshMyFocusMode()
+    }
+
+    /**
+     * 〔WP-17 검토〕 지금 탭 오른쪽 위 [집중] 단추가 섰다(layout-B — B안이 §6 가정 A-08 보다 앞선다) — 내 집중을 한 번 묻는다(단추가 지금 값으로 서게 ·
+     * 맥에서 바꾼 값을 따라가게). 날아가는 중이면 겹쳐 띄우지 않는다. 지난 실패 문구는 그대로 둔다(단추 아래 한 줄 — 다음 누름이 걷는다).
+     */
+    fun focusButtonDidAppear() {
+        refreshMyFocusMode()
+    }
+
+    /** 설정 화면을 떠났다 — 실패 문구를 걷는다(대화 [끄기] 줄에 남지 않게). */
+    fun focusSettingsDidDisappear() {
+        focusModeNotice = null
+    }
+
+    /**
+     * 집중을 켜고 끈다 — `set_focus_mode(p_on)` **하나로만**(profiles PATCH 의 focus_mode 는 금지 호출 그대로). 낙관 반영하지 않는다: 응답의 `focus_mode` 가
+     * [myFocusMode] 의 새 값이다(서버가 거부 목록으로 바꿀 수 있다 — 거절이면 서버가 준 지금 값을 들인다).
+     *  · ok → 응답 값(칸이 없으면 보낸 값) · 그 전에 띄운 집중 GET 의 답은 낡은 것으로 버린다.
+     *  · denied → '지금은 집중 모드를 켤(끌) 수 없어요' · 응답에 값이 있으면 그 값.
+     *  · 함수 없음(PGRST202 · 404 — null) → [focusToggleAvailable] = false(단추 숨김 · 문구 없음 — 사유 줄이 "맥에서 끄라"로 돌아간다).
+     *  · 연결 · 서버 오류 · 모르는 낱말 → '집중 모드를 바꾸지 못했어요…'(값은 그대로).
+     */
+    fun setMyFocusMode(on: Boolean) {
+        if (!canToggleFocusMode || isSavingFocusMode) return
+        val owner = runtime
+        val generation = context.generation
+        val service = context.service
+        isSavingFocusMode = true
+        focusModeNotice = null
+        scope.launch {
+            val response = try {
+                context.withSessionRetry { session -> service.setFocusMode(session.accessToken, on) }
+            } catch (error: Throwable) {
+                if (generation != context.generation || owner !== runtime) return@launch
+                isSavingFocusMode = false
+                if (AuthErrorRules.classify(error) != AuthErrorDisposition.cancelled) focusModeNotice = MessagesFocusText.changeFailed
+                return@launch
+            }
+            if (generation != context.generation || owner !== runtime) return@launch
+            isSavingFocusMode = false
+            if (response == null) {
+                focusToggleAvailable = false
+                return@launch
+            }
+            focusToggleAvailable = true
+            when (RPCStatus.recognized(response.status, RPCStatusWords.setFocusMode)) {
+                RPCStatus.ok -> adoptMyFocusMode(response.focusMode ?: on)
+                RPCStatus.denied -> {
+                    response.focusMode?.let(::adoptMyFocusMode)
+                    focusModeNotice = if (on) MessagesFocusText.deniedOn else MessagesFocusText.deniedOff
+                }
+                else -> focusModeNotice = MessagesFocusText.changeFailed
+            }
+        }
+    }
+
+    /** 서버가 답한 내 집중을 들인다 — 그 전에 띄운 조회의 답은 낡았다(`myFocusAppliedSerial` — [adoptServerSenderFocused] 와 같은 장부). */
+    private fun adoptMyFocusMode(value: Boolean) {
+        runtime.myFocusAppliedSerial = runtime.nextSerial()
+        if (myFocusMode != value) myFocusMode = value
     }
 
     /** 사람 찾기 목록(검색 + 차단해 숨긴 사람 제외). 정렬 입력은 **언제나 명시적으로** 넘긴다(그 순간의 합친 안 읽음). */

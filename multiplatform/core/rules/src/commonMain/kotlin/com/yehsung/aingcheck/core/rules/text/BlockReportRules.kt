@@ -69,6 +69,17 @@ object BlockReportText {
     const val serverNotReady = "이 기능이 아직 서버에 준비되지 않았어요 — 잠시 뒤 다시 시도하거나 제보로 알려 주세요"
     /** Swift `GomokuNoticeText.checkConnection`(오목 문구 묶음 — 같은 글자를 여기서 고정한다, 골든이 원문과 대조). */
     const val checkConnection = "연결을 확인하고 다시 시도해 주세요"
+
+    // ── 〔판 10 · WP-17〕 신고 응답 읽기(report_content · report_target 의 status — 판 9 는 본문을 버려 거절도 '접수했어요'로 보였다) ──
+    /** `rate_limit`(같은 대상 24시간 상한 · report_target 하루 10건). 시트는 열린 채 이 한 줄 — 성공 문구는 뜨지 않는다. */
+    const val reportRateLimited = "오늘은 더 신고할 수 없어요"
+    /** 메시지 · 판 · 방을 실은 신고의 `invalid`(대상이 지워졌거나 더는 보이지 않는다). */
+    const val reportTargetGone = "이미 사라진 글이에요"
+    /** 사람만 실은 신고의 `invalid`(탈퇴했거나 · 나 자신이거나 · 닿을 수 없는 사람 — 계약 §13-7 ④). */
+    const val reportPersonGone = "이미 떠났거나 신고할 수 없는 사람이에요"
+    /** 정지된 계정은 신고 시트 대신 제보 탭으로 간다(계약 §3-11 '정지된 사람: 개인 기능 + 제보 탭만'). */
+    const val reportSuspended = "이용이 정지돼 지금은 신고를 보낼 수 없어요 · 제보로 알려 주시면 운영자가 확인해요"
+    const val reportSuspendedAction = "제보하기"
 }
 
 enum class BlockReportFailure { serverNotReady, network, rejected, cancelled }

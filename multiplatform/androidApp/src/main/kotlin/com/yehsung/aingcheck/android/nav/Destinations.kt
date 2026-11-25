@@ -48,8 +48,11 @@ object Dest {
     @Serializable data class Conversation(val peerId: String)
     @Serializable data object NewConversationSheet
     @Serializable data object MegaphoneSheet
-    /** 신고(대화 ⋮ · 받은 말풍선 길게 누르기 · 오목 채팅 서랍 ⋮ — 세 입구가 같은 시트). [subjectId] = 신고 대상(사람 또는 메시지). */
-    @Serializable data class ReportSheet(val subjectId: String)
+    /**
+     * 신고(대화 ⋮ · 받은 말풍선 길게 누르기 · 오목 채팅 서랍 ⋮ — 세 입구가 같은 시트). [subjectId] = 신고 대상(사람 또는 메시지).
+     * 〔판 10 · WP-17〕 넓힌 대상(report_target — group 모드): [kind] · [ref] · [teamId](없으면 지금처럼 사람 · 메시지 신고).
+     */
+    @Serializable data class ReportSheet(val subjectId: String, val kind: String? = null, val ref: String? = null, val teamId: String? = null)
     @Serializable data class BlockConfirm(val peerId: String)
     /** 〔판 10 · WP-03〕 그룹 대화방 한 방(메시지 탭 맨 위 '그룹 대화방' — WP-12 `TeamChatEntries`). 1:1 대화처럼 탭 막대를 숨긴다. */
     @Serializable data class TeamChat(val teamId: String)

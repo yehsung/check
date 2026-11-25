@@ -9,6 +9,9 @@
 // 집중 표시 넓히기(ios-1017-int 1776440d — 대표 답 #d_6A32rmcoJZZd "말 걸 수 있는 줄 전부"): 대화 목록 줄 '집중' 칩(하린 — 아이폰 데모와 같은 사람) ·
 // 얼굴 띠 TalkBack · 내 집중이면 목록 위 한 줄. 기준선: 목록 줄 칩 = 게이트가 꺼진 스토어(Windows — 같은 명부인데 칩이 없다) · 목록 위 한 줄 =
 // 한결 한 사람만 다른 캐릭터를 입은 같은 장면(한 줄이 없는 장면은 아래가 통째로 밀려 '한 군데'가 아니다).
+//
+// 〔판 10 · WP-17〕 폰도 집중을 켜고 끈다(set_focus_mode — SF-05). 내 집중의 입력줄 · 목록 위 한 줄은 '집중을 끄면 보낼 수 있어요 [끄기]' 이고,
+// 판 7 문장("맥에서 집중을 끄면…")은 그 함수가 없는 서버(PGRST202 — [load] 의 toggleMissing)에서만 선다.
 package com.yehsung.aingcheck.ui.screens.messages
 
 import androidx.compose.foundation.layout.Box
@@ -108,11 +111,14 @@ class MessagesFocusSnapshotTest {
         return JsonArray(rows).toString()
     }
 
-    private fun load(peerFocus: Set<String>, myFocus: Boolean?) {
+    private fun load(peerFocus: Set<String>, myFocus: Boolean?, toggleMissing: Boolean = false) {
         val directory = directoryWithFocus(peerFocus)
         harness.override = { method, path, query ->
             when {
                 path == "/rest/v1/rpc/app_user_directory" -> 200 to directory
+                // 〔WP-17〕 함수 없는 서버(toggleMissing 일 때만 부른다) — 운영 PostgREST 의 404 본문 모양.
+                path == "/rest/v1/rpc/set_focus_mode" ->
+                    404 to """{"code":"PGRST202","message":"Could not find the function public.set_focus_mode(p_on) in the schema cache"}"""
                 method == "GET" && path == "/rest/v1/profiles" && query.contains("select=focus_mode") ->
                     if (myFocus == null) null else 200 to """[{"focus_mode":$myFocus}]"""
                 else -> null
@@ -139,6 +145,11 @@ class MessagesFocusSnapshotTest {
         }
         harness.awaitStore("내 집중") { !store.isFetchingMyFocusMode && !store.historyLoading }
         harness.onStore { store.conversationDidDisappear("warmup") }
+        if (toggleMissing) {
+            // 〔WP-17〕 [끄기]를 한 번 눌러 함수 없음(PGRST202)을 듣게 한다 — 단추가 숨고 판 7 문장으로 돌아간다.
+            harness.onStore { store.setMyFocusMode(false) }
+            harness.awaitStore("집중 함수 없음") { store.focusToggleAvailable == false && !store.isSavingFocusMode }
+        }
         assertTrue("데모 이력을 못 받았다", store.historyLoaded)
         harness.freeze()
     }
@@ -176,13 +187,14 @@ class MessagesFocusSnapshotTest {
         conversation(true, "conversation-peer-focus-phone-dark")
     }
 
-    // ---------------------------------------------------------------- 내 집중: 칩 없이 사유 줄(맥에서 끄라)만
+    // ---------------------------------------------------------------- 내 집중: 칩 없이 '집중을 끄면 보낼 수 있어요 [끄기]'(〔WP-17〕 — 판 7 은 "맥에서 끄라")
 
     @Test fun conversationMyFocusPhoneLight() {
         load(peerFocus = emptySet(), myFocus = true)
         assertEquals(true, store.myFocusMode)
         assertFalse(store.isPeerFocused(hangyeol))
         assertEquals(MessagesFocusBlock.myself, store.focusBlock(hangyeol))
+        assertTrue("〔WP-17〕 끌 수 있는 폰인데 [끄기] 줄이 아니다", store.showsFocusOffAction(hangyeol))
         conversation(false, "conversation-my-focus-phone-light")
     }
 
@@ -355,7 +367,7 @@ class MessagesFocusSnapshotTest {
 
     @Test fun listPeerFocusPhoneLargeFont() = listPeerFocus(false, "list-peer-focus-phone-large-font", fontScale = 1.6f)
 
-    /** 내가 집중 중: 목록 위 한 줄(입력줄 사유 · sender_focused 와 같은 문장 — 폰엔 [집중 끄기] 단추가 없다). */
+    /** 내가 집중 중: 목록 위 한 줄(〔WP-17〕 끌 수 있으면 입력줄과 같은 '집중을 끄면 보낼 수 있어요 [끄기]' — 판 7 은 단추 없이 sender_focused 문장). */
     private fun listMyFocus(dark: Boolean, name: String) {
         load(peerFocus = emptySet(), myFocus = true)
         assertEquals(true, store.myFocusMode)
@@ -411,7 +423,8 @@ class MessagesFocusSnapshotTest {
     @Config(qualifiers = "ko-rKR-w360dp-h800dp-xhdpi")
     @Test fun listFocusNoticeBreaksOnlyBetweenWords() {
         assertEquals("전제: 기기 언어가 한국어여야 한다", "ko", java.util.Locale.getDefault().language)
-        load(peerFocus = emptySet(), myFocus = true)
+        // 〔WP-17〕 두 줄짜리 판 7 문장은 set_focus_mode 가 없는 서버에서만 선다(끌 수 있으면 짧은 '[끄기]' 줄).
+        load(peerFocus = emptySet(), myFocus = true, toggleMissing = true)
         fun midWordBreaks(layout: TextLayoutResult): List<Int> {
             val text = layout.layoutInput.text.text
             return (1 until layout.lineCount).map { layout.getLineStart(it) }.filter { start -> start in 1 until text.length && !text[start - 1].isWhitespace() }
@@ -441,7 +454,10 @@ class MessagesFocusSnapshotTest {
         }
     }
 
-    /** 목록 위 한 줄의 부르는 자리: 내 집중이 켜짐이면 서고 문장은 입력줄 사유와 같다 · 게이트 끈 스토어(Windows)는 같은 순간에도 없다(기준선). */
+    /**
+     * 목록 위 한 줄의 부르는 자리: 내 집중이 켜짐이면 서고 입력줄과 같은 '[끄기]' 줄이다(〔WP-17〕) · 게이트 끈 스토어(Windows)는 같은 순간에도 없다(기준선).
+     * 함수 없는 서버의 판 7 문장은 [listFocusNoticeBreaksOnlyBetweenWords] 가 그 자리에서 잰다.
+     */
     @OptIn(ExperimentalTestApi::class)
     @Test fun listFocusNoticeStandsOnlyForMyFocus() {
         load(peerFocus = emptySet(), myFocus = true)
@@ -449,7 +465,9 @@ class MessagesFocusSnapshotTest {
             setContent { ScreenSnapshots.Frame(false, art, characters.directory) { MessagesListScreen(store, {}, {}, {}) } }
             waitForIdle()
             onNodeWithTag(MessagesTags.LIST_FOCUS_NOTICE).assertExists()
-            onNodeWithText(MessageNoticeText.senderFocused).assertExists()
+            onNodeWithText(MessagesFocusText.offPrompt).assertExists()
+            onNodeWithTag(MessagesFocusOffTags.BUTTON).assertExists()
+            onNodeWithText(MessageNoticeText.senderFocused).assertDoesNotExist()
         }
         runComposeUiTest {
             setContent { ScreenSnapshots.Frame(false, art, characters.directory) { MessagesListScreen(gateOff, {}, {}, {}) } }

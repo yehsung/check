@@ -61,6 +61,9 @@ import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBoardFacts
 import com.yehsung.aingcheck.ui.screens.me.MeHomeRules
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesReportSheet
+import com.yehsung.aingcheck.android.screens.messages.ReportSubject
+import com.yehsung.aingcheck.ui.screens.messages.LocalOpenFeedback
+import com.yehsung.aingcheck.core.stores.messages.ReportRoute
 import com.yehsung.aingcheck.ui.screens.messages.MessagesReportTarget
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsScreenRules
 import com.yehsung.aingcheck.ui.shop.MeCakeGiftReopenRow
@@ -144,7 +147,11 @@ fun TabsNavHost(
     val toMessagesList: () -> Unit = { navController.popBackStack(Dest.MessagesList, inclusive = false) }
     val openRoute: (AingRoute) -> Unit = { ShellNavigator(navController).open(it) }
     // 〔판 10 · WP-10〕 게임 탭 대결 순위 [전체 | 내 그룹] 의 재료(순위 스위치 한 벌 — 순위 탭 스토어 것). 없으면(자리표시 조립) 칸을 그리지 않는다.
-    CompositionLocalProvider(LocalShellBars provides shellBars, LocalDuelRankScope provides app?.let { it.phone.rankings.switches }) {
+    // 〔판 10 · WP-17〕 정지된 계정의 신고 시트 [제보하기] → 나 탭 제보(LocalOpenFeedback — 세 신고 시트가 읽는다).
+    val openFeedback: () -> Unit = { openRoute(AingRoute.Feedback(null)) }
+    CompositionLocalProvider(
+        LocalShellBars provides shellBars, LocalDuelRankScope provides app?.let { it.phone.rankings.switches }, LocalOpenFeedback provides openFeedback,
+    ) {
     NavHost(navController, startDestination = Dest.NowGraph, modifier = modifier) {
         val w3a = screens ?: app?.w3a
         // [전체 보기]: 빠르게 두 번 눌러도 명단은 한 장만 쌓인다 — 두 장이면 뒤로를 두 번 눌러야 한다(Swift `NowStore.openTeamRoster`).
@@ -239,7 +246,10 @@ private fun NavGraphBuilder.nowGraph(
     navigation<Dest.NowGraph>(startDestination = Dest.NowHome) {
         shellScreen<Dest.NowHome> {
             // 〔판 10 · 합친 뒤〕 그룹 한 줄 알림 · 카드 [대화방 n] 은 앱 조립의 그룹 · 대화방 스토어(셸 시험 · W3-a 만이면 없음).
-            NowHomeEntry(screens.now, screens.nowWork, screens.characterID(), open, openRoute, groups = groups.app?.groups, teamChat = groups.app?.phone?.teamChat)
+            NowHomeEntry(
+                screens.now, screens.nowWork, screens.characterID(), open, openRoute, groups = groups.app?.groups, teamChat = groups.app?.phone?.teamChat,
+                focus = screens.messages, // 〔WP-17 검토〕 제목 오른쪽 위 [집중](layout-B)
+            )
         }
         dialog<Dest.TeamGoalSheet> { TeamGoalSheetEntry(screens.now, back) }
         dialog<Dest.TeamJoinSheet> { TeamJoinSheetEntry(screens.now, back) }
@@ -254,7 +264,10 @@ private fun NavGraphBuilder.messagesGraph(screens: W3aScreenDeps, open: (Any) ->
         shellScreen<Dest.Conversation> { ConversationEntry(screens.messages, it.toRoute<Dest.Conversation>().peerId, back, toList) }
         dialog<Dest.NewConversationSheet> { NewConversationSheetEntry(screens.messages, open, back) }
         dialog<Dest.MegaphoneSheet> { MegaphoneSheetEntry(screens.messages, screens.rubyBalance(), back) }
-        dialog<Dest.ReportSheet> { ReportSheetEntry(screens.messages, it.toRoute<Dest.ReportSheet>().subjectId, back, toList) }
+        dialog<Dest.ReportSheet> {
+            val d = it.toRoute<Dest.ReportSheet>()
+            ReportSheetEntry(screens.messages, d.subjectId, back, toList, ReportSubject.route(d.kind, d.ref, d.teamId)) // 〔WP-17〕 넓힌 대상
+        }
         dialog<Dest.BlockConfirm> { BlockConfirmEntry(screens.messages, it.toRoute<Dest.BlockConfirm>().peerId, back, toList) }
         teamChatEntries(groups) // 〔WP-03〕 WP-12 몫
     }
@@ -364,7 +377,10 @@ private fun NavGraphBuilder.gamesGraph(
             safety = BoardGameSafety(
                 block = { peerID -> p.messages.blockPeer(peerID) }, // 확인 덮개를 지난 뒤에만 불린다
                 reportSheet = { target, onSent, onClose ->
-                    MessagesReportSheet(p.messages, MessagesReportTarget(target.peerID, target.peerName), onSent, onClose)
+                    // 〔판 10 · WP-17〕 그 판(matchID)을 넓힌 대상으로 싣는다 — group 이면 report_target('duel_match', p_ref=판 id), legacy 는 사람 신고 그대로.
+                    MessagesReportSheet(
+                        p.messages, MessagesReportTarget(target.peerID, target.peerName, route = target.matchID?.let(ReportRoute::duelMatch)), onSent, onClose,
+                    )
                 },
                 blockConfirmSheet = { peerName, onConfirm, onClose -> MessagesBlockConfirmSheet(peerName, onConfirm, onClose) },
             ),
@@ -462,6 +478,7 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 prefs = app.prefs,
                 openBlockedPeople = { open(Dest.BlockedPeople) },
                 openAccountDeletion = { open(Dest.AccountDeletion) },
+                messages = p.messages, // 〔WP-17〕 '집중 모드' 스위치
             )
         }
         shellScreen<Dest.BlockedPeople> { BlockedPeopleRouteScreen(p.messages) }

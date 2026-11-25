@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.achievements.HeaderStreakCopy
 import com.yehsung.aingcheck.core.session.signup.SignUpText
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.MobileRelativeTime
 import com.yehsung.aingcheck.core.stores.messages.PresenceStatus
 import com.yehsung.aingcheck.core.stores.now.NowFormat
@@ -83,6 +84,8 @@ import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.CharacterPortrait
+import com.yehsung.aingcheck.ui.screens.messages.MessagesFocusModeButton
+import com.yehsung.aingcheck.ui.screens.now.AppNoticeSlot
 import com.yehsung.aingcheck.ui.screens.session.CreatedTeamCard
 import com.yehsung.aingcheck.ui.screens.session.kit.rememberPortrait
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -166,6 +169,7 @@ object NowTags {
  * [onOpenUpdate] 는 새 버전 안내의 [업데이트] — Play 상세(조립이 AppLinks 의 주소로 연다).
  * 〔판 10 · 합친 뒤〕 [groups] = 그룹 한 줄 알림(`GroupsStore.notice` — 칩 아래) · [teamChat] = 카드 [대화방 n](WP-12 입구 단추)과 칩 안 읽은 수.
  * 둘 다 앱 조립(AppScreens)이 넘긴다 — 없으면 그 줄 · 단추가 없다.
+ * 〔판 10 · WP-17 검토〕 [focus] = 제목 오른쪽 위 [집중] 단추의 주인(메시지 스토어 — layout-B '오른쪽 위 [집중] 단추'). 없으면(시험 · 다른 조립) 단추가 없다.
  */
 @Composable
 fun NowScreen(
@@ -180,6 +184,7 @@ fun NowScreen(
     groupNav: NowGroupNav = NowGroupNav.None,
     groups: GroupsStore? = null,
     teamChat: TeamChatStore? = null,
+    focus: MessagesStore? = null,
 ) {
     val colors = AingTheme.colors
     LaunchedEffect(store) { store.tabDidAppear() }
@@ -193,7 +198,12 @@ fun NowScreen(
     Box(modifier.fillMaxSize().background(colors.background).testTag(NowTags.SCREEN), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8)) {
             Column(Modifier.padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, top = 8.dp, bottom = 4.dp)) {
-                Text(NowText.title, style = MaterialTheme.typography.headlineLarge, color = colors.label, modifier = Modifier.semantics { heading() })
+                // 〔WP-17 검토〕 제목 오른쪽 위 [집중](B안) — 켬/끔은 set_focus_mode 하나 · 함수 없는 서버(PGRST202)면 단추가 숨는다.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(NowText.title, style = MaterialTheme.typography.headlineLarge, color = colors.label, modifier = Modifier.weight(1f).semantics { heading() })
+                    focus?.let { MessagesFocusModeButton(it) }
+                }
+                focus?.takeIf { it.showsFocusModeSwitch }?.focusModeNotice?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = 4.dp)) }
                 // 〔판 10〕 그룹 화면 문이 열리면 그룹 이름은 칩 · 카드가 말한다 — 부제는 날짜만.
                 val subtitleTeam = if (groupsOpen) null else store.membership?.teamName
                 Text(NowText.expandedSubtitle(NowFormat.longDate(now), subtitleTeam), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
@@ -206,6 +216,8 @@ fun NowScreen(
                 // 〔판 10〕 그룹 한 줄 알림(나가게 됐어요 · 나왔어요 · 해산했어요 — WP-03 · WP-08 이 GroupsStore.postNotice 로 남긴다). 칩 아래(B안 공지 자리).
                 groups?.let { NowGroupNoticeRow(it, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
             }
+            // 〔판 10 · WP-17〕 운영자 공지 한 장(두 모드 · 칩 아래 — A-09). 그룹 대상 공지는 내 그룹을 안 뒤에만(소속 고리를 구독해 다시 판정).
+            AppNoticeSlot(store.appNotice, profile?.takeIf { it.groupsLoaded }?.groups?.mapTo(HashSet()) { it.teamId }, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
             if (latestBuild != null && store.showsUpdateNotice) {
                 NowUpdateNoticeRow(onOpenUpdate, store::dismissUpdateNotice, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
             }

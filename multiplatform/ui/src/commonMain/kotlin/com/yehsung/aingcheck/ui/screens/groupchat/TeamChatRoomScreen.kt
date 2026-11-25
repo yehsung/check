@@ -43,6 +43,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,6 +89,7 @@ import com.yehsung.aingcheck.ui.screens.messages.ComposerInputRules
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoHooks
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoViewer
+import com.yehsung.aingcheck.ui.screens.messages.SuspendedReportPanel
 import com.yehsung.aingcheck.ui.screens.messages.rememberFieldStoreSync
 import com.yehsung.aingcheck.ui.screens.messages.rememberPhotoBitmap
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
@@ -642,6 +644,11 @@ private fun TeamChatReportSheet(store: TeamChatStore, teamID: String, target: Te
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
         ) {
+            // 〔판 10 · WP-17〕 정지된 계정은 신고 대신 제보 탭(1:1 신고 시트와 같은 판 — 서버 문이 바뀌면 다시 그린다).
+            if (gateOf(store).stateFlow.collectAsState().value.isSuspended) {
+                SuspendedReportPanel(onDone)
+                return@Column
+            }
             Text(TeamChatText.reportLede, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
             Text(BlockReportText.reportReasonHeader, style = MaterialTheme.typography.bodySmall, color = colors.label2)
             for (r in ContentReportReason.entries) {

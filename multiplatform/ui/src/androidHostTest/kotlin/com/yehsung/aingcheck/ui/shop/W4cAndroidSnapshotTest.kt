@@ -79,13 +79,16 @@ class W4cAndroidSnapshotTest {
 
     @Test
     fun missionsLight() {
-        // 기준선: 일일 「1:1 오목」 한 줄만 받음으로.
-        fun scene(gomokuClaimed: Boolean): @Composable () -> Unit {
+        // 기준선: 일일 「플래피」 한 줄만 받음 → 받을 수 있음으로(데스크톱 MissionsScreenDesktopTest 와 같은 기준선 — 판 9).
+        // 〔판 10 · WP-17 검토〕 판 9 전 기준선(「1:1 오목」을 받음으로)은 일일 받을 것이 하나로 줄어 머리 [모두 받기]가 사라지고 아래가 통째로
+        // 밀린다(612k px — '한 군데'가 아니다). 데스크톱은 판 9 에 바꿨고 Android 호스트 시험만 남아 빨갰다.
+        fun scene(flappyUnclaimed: Boolean): @Composable () -> Unit {
             val base = MeScreenFixtures.achievements
-            val json = if (!gomokuClaimed) base else {
-                val at = base.indexOf("\"key\": \"daily_gomoku\"")
-                val claimed = base.indexOf("\"claimed\": false", at)
-                base.substring(0, claimed) + "\"claimed\": true" + base.substring(claimed + "\"claimed\": false".length)
+            val json = if (!flappyUnclaimed) base else {
+                val at = base.indexOf("\"key\": \"daily_flappy\"")
+                val claimed = base.indexOf("\"claimed\": true", at)
+                require(at >= 0 && claimed > at) { "픽스처에 받은 일일 플래피 줄이 없다" }
+                base.substring(0, claimed) + "\"claimed\": false" + base.substring(claimed + "\"claimed\": true".length)
             }
             val store = loadedMeStore(MeScene(achievements = json))
             return frame(false, W, 1640) { MeMissionsContent(store, scrolls = false) }

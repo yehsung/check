@@ -22,6 +22,7 @@ import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.session.team.TeamJoinStore
 import com.yehsung.aingcheck.core.stores.messages.NaturalKoNameCollation
 import com.yehsung.aingcheck.core.stores.messages.SwiftStrings
+import com.yehsung.aingcheck.core.stores.notice.AppNoticeStore
 import com.yehsung.aingcheck.core.stores.now.todo.TodoListStore
 import com.yehsung.aingcheck.core.stores.now.todo.TodoSync
 import com.yehsung.aingcheck.core.stores.now.todo.TodoSyncCancellable
@@ -106,9 +107,17 @@ class NowStore(
     private val runsPeriodicRefresh: Boolean = false,
     /** 타이머(60초 새로고침 · 5초 되돌리기 · 할 일 디바운스/주기). null = 이 스토어 스코프의 코루틴 타이머. 시험은 손으로 미는 것을 꽂는다. */
     timers: TodoSyncScheduler? = null,
+    /**
+     * 〔판 10 · WP-17〕 운영자 공지 카드(`app_notice_feed(p_platform)` — 지금 탭 맨 위, 가정 A-09)를 둘까. 폰 조립만 `'android'` 를 넘긴다 — 기본 null 은
+     * 카드 · 요청이 없다(시험 · 다른 조립은 판 9 와 같은 호출).
+     */
+    noticePlatform: String? = null,
 ) {
     val scope: CoroutineScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val timers: TodoSyncScheduler = timers ?: TodoSyncCoroutineScheduler(scope)
+
+    /** 〔판 10 · WP-17〕 공지 카드(로그인 직후 · 앞으로 올 때 5분 스로틀 · `app_config`). [noticePlatform] 이 없으면 null. */
+    val appNotice: AppNoticeStore? = noticePlatform?.let { AppNoticeStore(context, scope, it) }
 
     var phoneWork: NowPhoneWorkLink? = null
     var widgetSink: NowWidgetSink? = null
@@ -367,6 +376,8 @@ class NowStore(
         armRefreshTimer()
         // 앱이 앞으로 왔다 = 폰 근무의 생존 신호(근무 중이 아니어도 보낸다 — 응답이 출처와 자리비움 안내를 알려 준다).
         phoneWork?.appDidBecomeActive()
+        // 〔WP-17〕 공지 카드 — 로그인 뒤 첫 활성화는 곧바로, 그 뒤는 5분 스로틀.
+        appNotice?.appDidBecomeActive()
     }
 
     fun appDidEnterBackground() {
@@ -389,6 +400,7 @@ class NowStore(
         refreshTimer?.cancel()
         refreshTimer = null
         refreshRerun = false
+        appNotice?.reset()
         membership = null
         hasNoTeam = false
         isSettlingTeam = false

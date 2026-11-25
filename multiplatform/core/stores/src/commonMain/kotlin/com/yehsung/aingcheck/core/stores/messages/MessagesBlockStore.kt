@@ -6,6 +6,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.blockUser
 import com.yehsung.aingcheck.core.net.fetchBlocks
 import com.yehsung.aingcheck.core.net.reportContent
+import com.yehsung.aingcheck.core.net.reportTarget
 import com.yehsung.aingcheck.core.net.unblockUser
 import com.yehsung.aingcheck.core.rules.text.BlockReportAction
 import com.yehsung.aingcheck.core.rules.text.BlockReportFailure
@@ -15,6 +16,9 @@ import com.yehsung.aingcheck.core.rules.text.ContentReportDetail
 import com.yehsung.aingcheck.core.rules.text.ServiceErrorFacts
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
+import com.yehsung.aingcheck.core.wire.models.ReportTargetKind
 import kotlinx.coroutines.launch
 
 /*
@@ -140,8 +144,51 @@ fun MessagesStore.blockedListDidAppear() {
 }
 
 /**
- * 신고 한 건(+ `alsoBlock` 이면 서버가 같은 트랜잭션에서 차단까지). 보냈으면 true — 화면은 그때만 시트를 닫는다.
- * 실패하면 시트를 **열어 둔 채** 이유 한 줄을 세운다(사용자가 쓴 글이 사라지지 않게).
+ * 〔판 10 · WP-17〕 신고 시트 대상 넓히기(kind · ref · team — 계약 §3-11 `report_target` · §13-6 J · §13-7). 사람 · 메시지 신고([MessagesStore.submitReport] 의
+ * `route` 없음)는 두 모드 모두 `report_content` 그대로이고, 이 값이 있으면 **group 모드에서만** `report_target(p_kind, p_reason, p_target_user = 그 사람,
+ * p_ref, p_team_id)` 로 보낸다(가정 A-25 — legacy 는 `report_content` 만). [ref] · [teamID] 는 값이 있을 때만 키(§13-6 J).
+ */
+data class ReportRoute(val kind: String, val ref: String? = null, val teamID: String? = null) {
+    companion object {
+        /** 그 사람과 둔 판(오목 채팅 서랍 ⋯ 등) — p_ref = 판 id(소문자 uuid · §13-7 '대결 p_ref'). */
+        fun duelMatch(matchID: String): ReportRoute = ReportRoute(ReportTargetKind.duelMatch, matchID.lowercase())
+    }
+}
+
+/** 〔판 10 · WP-17〕 신고 응답 status → 시트 한 줄(null = 보냈다). report_content · report_target 이 같은 낱말을 쓴다(§13-6 J — + invalid). */
+object MessagesReportRules {
+    /**
+     * - `ok` · **status 를 못 읽음(null)** → 보냈다(2xx 본문 모양이 성공을 실패로 만들지 않는다 — 판 9 는 본문을 통째로 버렸다).
+     * - `rate_limit` → '오늘은 더 신고할 수 없어요'(**성공 문구는 뜨지 않는다** — 판 9 결함).
+     * - `invalid` → 메시지 · 판 · 방을 실었으면 '이미 사라진 글이에요', 사람만이면 '이미 떠났거나 신고할 수 없는 사람이에요'.
+     * - `invalid_reason` · `too_long` → 시트의 그 칸 문구. 그 밖(unauthorized · 모르는 낱말) → 일반 실패.
+     */
+    fun notice(status: String?, carriesSubject: Boolean): String? {
+        if (status == null) return null
+        return when (RPCStatus.recognized(status, RPCStatusWords.reportTarget)) {
+            RPCStatus.ok -> null
+            RPCStatus.rateLimit -> BlockReportText.reportRateLimited
+            RPCStatus.invalid -> if (carriesSubject) BlockReportText.reportTargetGone else BlockReportText.reportPersonGone
+            RPCStatus.invalidReason -> BlockReportText.reportReasonRequired
+            RPCStatus.tooLong -> BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength)
+            else -> BlockReportRules.notice(com.yehsung.aingcheck.core.rules.text.BlockReportFailure.rejected, BlockReportAction.report)
+        }
+    }
+
+    /** group 이고 넓힌 대상이 있으면 `report_target`, 아니면 `report_content`(가정 A-25). */
+    fun usesReportTarget(isGroupMode: Boolean, route: ReportRoute?): Boolean = isGroupMode && route != null
+}
+
+/** 정지된 계정이면 신고 시트 대신 제보 탭(계약 §3-11 '정지된 사람: 개인 기능 + 제보 탭만' · WBS WP-17). 시트 셋(1:1 · 대결 · 대화방)이 이 값을 본다. */
+val MessagesStore.reportOpensFeedbackInstead: Boolean get() = isSendSuspended
+
+/**
+ * 신고 한 건. 보냈으면 true — 화면은 그때만 시트를 닫는다. 실패하면 시트를 **열어 둔 채** 이유 한 줄을 세운다(사용자가 쓴 글이 사라지지 않게).
+ *  · `report_content`(사람 · 메시지 — 두 모드): `alsoBlock` 이면 서버가 같은 트랜잭션에서 차단까지 한다.
+ *  · 〔판 10 · WP-17〕 [route] 가 있고 group 모드면 `report_target`. 거기에는 차단 칸이 없어 '신고하면서 차단'은 **신고가 받아들여진 뒤** `block_user` 를
+ *    따로 부른다(§13-7 '신고는 차단보다 먼저' — 차단한 뒤에는 profile 신고가 invalid). 함수가 없는 서버(PGRST202)면 `report_content` 로 한 번 접는다.
+ *  · 〔판 10 · WP-17〕 응답 status 를 읽는다 — `rate_limit` · `invalid` 등은 거절이다(판 9 는 본문을 버려 '신고를 접수했어요'를 띄웠다). 거절이면 차단도 하지 않는다.
+ *  · 정지된 계정은 보내지 않는다(시트가 제보 탭 안내로 바뀐다 — [reportOpensFeedbackInstead]).
  */
 suspend fun MessagesStore.submitReport(
     peerID: String,
@@ -149,8 +196,13 @@ suspend fun MessagesStore.submitReport(
     detail: String,
     messageID: String?,
     alsoBlock: Boolean,
+    route: ReportRoute? = null,
 ): Boolean {
     if (!isSignedIn || peerID.isEmpty() || isSendingReport) return false
+    if (reportOpensFeedbackInstead) {
+        reportNotice = BlockReportText.reportSuspended
+        return false
+    }
     if (reason == null) {
         reportNotice = BlockReportText.reportReasonRequired
         return false
@@ -163,16 +215,58 @@ suspend fun MessagesStore.submitReport(
     isSendingReport = true
     reportNotice = null
     val service = context.service
+    val payload = ContentReportDetail.payload(detail)
+    // ── report_target(group + 넓힌 대상) ──
+    if (route != null && MessagesReportRules.usesReportTarget(isGroupMode, route)) {
+        val response = try {
+            context.withSessionRetry { session ->
+                service.reportTarget(
+                    session.accessToken, kind = route.kind, targetUserID = peerID, ref = route.ref, teamID = route.teamID,
+                    reason = reason.rawValue, detail = payload,
+                )
+            }
+        } catch (error: Throwable) {
+            if (generation != context.generation) return false
+            isSendingReport = false
+            BlockReportRules.notice(blockFailure(error), BlockReportAction.report)?.let { reportNotice = it }
+            return false
+        }
+        if (generation != context.generation) return false
+        if (response != null) {
+            isSendingReport = false
+            MessagesReportRules.notice(response.status, carriesSubject = route.ref != null)?.let {
+                reportNotice = it
+                return false
+            }
+            // 신고가 받아들여진 뒤에만 차단한다(확인을 지난 시트의 '신고하면서 차단' — 낙관적으로 숨기고 block_user 를 띄운다).
+            if (alsoBlock) blockPeer(peerID)
+            blockNotice = BlockReportText.reportSentNotice
+            blockNoticeIsError = false
+            return true
+        }
+        // 함수가 없는 서버(group 인데 묶음이 덜 올라간 창) — 사람 신고로 한 번 접는다(신고가 사라지지 않게).
+    }
+    // ── report_content(사람 · 메시지) ──
     return try {
-        context.withSessionRetry { session ->
-            service.reportContent(session.accessToken, peerID, reason, ContentReportDetail.payload(detail), messageID, alsoBlock)
+        val response = context.withSessionRetry { session ->
+            service.reportContent(session.accessToken, peerID, reason, payload, messageID, alsoBlock)
         }
         if (generation != context.generation) return false
         isSendingReport = false
+        MessagesReportRules.notice(response.status, carriesSubject = !messageID.isNullOrEmpty())?.let {
+            // 거절(rate_limit · invalid …) — 서버는 차단도 하지 않았다(상한 · 대상 검사가 넣기 · 차단보다 앞선다). 시트는 열린 채.
+            reportNotice = it
+            return false
+        }
         if (alsoBlock) {
-            // 서버가 이미 차단했다 — 화면도 같은 순간에 걷어낸다(되돌릴 실패가 없다).
-            hiddenBlockedPeerIDs = hiddenBlockedPeerIDs + peerID
-            blocksLoaded = false
+            if (response.blocked == false) {
+                // 〔WP-17 검토〕 신고는 받아들였는데 서버가 '차단 안 함'이라 말했다 — 숨긴 척하지 않고 차단 문을 따로 부른다(실패면 숨김을 되돌리고 이유 한 줄).
+                blockPeer(peerID)
+            } else {
+                // 서버가 이미 차단했다(또는 본문을 못 읽은 2xx — 판 9 관용) — 화면도 같은 순간에 걷어낸다.
+                hiddenBlockedPeerIDs = hiddenBlockedPeerIDs + peerID
+                blocksLoaded = false
+            }
         }
         blockNotice = BlockReportText.reportSentNotice
         blockNoticeIsError = false

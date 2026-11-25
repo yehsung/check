@@ -165,6 +165,9 @@ class ScreenHarness(
     /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy — 데모 픽스처에는 이 함수가 없다). */
     var serverMode: TestServerMode = TestServerMode.legacy
 
+    /** 〔판 10 · WP-17〕 [override] 가 답한 본문의 HTTP 상태(null = 200). 함수 없는 서버(404 + PGRST202 '…schema cache')를 장면이 흉내 낼 때만 쓴다. */
+    var overrideStatus: (RecordedRequest) -> Int? = { null }
+
     val clock: SessionClock = SessionClock { SwiftDate(SessionClock.demoInstant.timeIntervalSince1970 + scope.testScheduler.currentTime / 1000.0) }
     private val storeJob = SupervisorJob()
     val storeScope: CoroutineScope = CoroutineScope(scope.coroutineContext.minusKey(Job) + storeJob)
@@ -191,7 +194,8 @@ class ScreenHarness(
                     missing += fixtures.key(entry)
                     respond("""{"code":"PGRST202","message":"no fixture"}""", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
                 } else {
-                    respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    val status = if (override(entry) != null) overrideStatus(entry) else null
+                    respond(body, status?.let(HttpStatusCode::fromValue) ?: HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
                 }
             }
         },

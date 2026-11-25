@@ -77,6 +77,7 @@ private func tvV2JSON(mySession: String, boardNow: Date, withBoard: Bool = true,
 private let tv426 = #"{"code":"AING_UPDATE_REQUIRED","message":"메뉴에서 새 버전으로 업데이트해 주세요","details":null,"hint":null}"#
 private let tv404 = #"{"code":"PGRST202","message":"Could not find the function public.work_tick_v2 in the schema cache","details":null,"hint":null}"#
 private let tvMyWorkStatePath = "/rest/v1/rpc/my_work_state"
+private let tv500 = #"{"code":"XX000","message":"내부 오류","details":null,"hint":null}"#
 
 /// 개인(board 없음) v2 응답. `openSession` 이 있으면 내가 그 세션으로 `openStartedAt` 부터 근무 중, 없으면 비근무(다른 기기가 끝냈다).
 private func tvV2PersonalJSON(now: Date, openSession: String?, openStartedAt: Date = tvT0) -> String {
@@ -384,6 +385,88 @@ struct GroupWorkTickV2Tests {
         #expect(me.weeklyDurationSeconds == 900, "모르는 이번 주를 0 으로 박았다(하한은 오늘)")
         #expect(me.name == "나", "별명도 직전 줄도 없을 때는 대결 얼굴과 같은 '나'")
         #expect(store.accumulatedSeconds == 900)
+    }
+
+    // MARK: - 3-1. 현황 읽기도 같은 길(refreshTeamStatus — 대기열 비운 끝 · 이름 바꾼 뒤 · 실패 폴백)
+
+    @Test func refreshTeamStatusKeepsThePersonalOwnRowAndTodaysTeamlessWords() async throws {
+        // 켜는 날 전(legacy) + 사람 키 문 · 팀 없음. 전에는 틱이 [내 줄] · '동기화됨', refreshTeamStatus 가 [] · '소속 팀이 없어요' 로 번갈았다.
+        let host = "tick-v2-personal-refresh"
+        let clock = TVClock(tvT0.addingTimeInterval(600))
+        let (store, _) = tvMakeStore(host: host, teamID: nil, bootstrap: tvBoot(mode: .legacy, personWork: true), clock: clock)
+        defer { tvCancel(store) }
+        let mine = tvBeginOwnedWork(store, at: tvT0)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path, body: tvV2PersonalJSON(now: clock.now, openSession: mine))
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvMyWorkStatePath,
+                                      body: tvMyWorkStateJSON(now: clock.now, openSession: mine, today: 600, week: 600))
+        await tvRunTick(store)
+        #expect(store.syncMessage == WorkTimerStore.teamlessSyncMessage, "legacy 무소속 문구가 바뀌었다: \(store.syncMessage)")
+        let afterTick = store.teamMembers
+
+        clock.now = clock.now.addingTimeInterval(5)
+        let mark = tvMark(host)
+        await store.refreshTeamStatus()
+        let sent = tvRequests(host: host, since: mark)
+        #expect(sent.map(\.path) == [tvV2Path], "\(sent.map { "\($0.method) \($0.path)" })")
+        #expect(sent.first?.json["p_heartbeat"] as? Bool == false, "현황 읽기가 하트비트를 실었다")
+        #expect(store.teamMembers == afterTick, "refreshTeamStatus 가 내 줄 모양을 바꿨다")
+        #expect(store.teamMembers.first?.openSession?.id == mine)
+        #expect(store.syncMessage == WorkTimerStore.teamlessSyncMessage)
+        #expect(store.snapshot.isWorking)
+    }
+
+    @Test func groupModeRefreshTeamStatusReadsV2WithMyFacts() async throws {
+        // 그룹 모드 · 팀 있음: 현황 읽기도 v2 한 건(GET 넷 아님) — 내 줄에 열린 행 · 기기 주장이 있는 틱과 같은 모양.
+        let host = "tick-v2-group-refresh"
+        let clock = TVClock(tvT0.addingTimeInterval(600))
+        let (store, _) = tvMakeStore(host: host, teamID: tvTeam, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(store) }
+        let mine = tvBeginOwnedWork(store, at: tvT0)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path, body: tvV2JSON(mySession: mine, boardNow: clock.now))
+        let mark = tvMark(host)
+        await store.refreshTeamStatus()
+        let sent = tvRequests(host: host, since: mark)
+        #expect(sent.map(\.path) == [tvV2Path], "\(sent.map { "\($0.method) \($0.path)" })")
+        #expect(sent.first?.json["p_heartbeat"] as? Bool == false)
+        #expect(sent.first?.json["p_view_team_id"] as? String == tvTeam)
+        let me = try #require(store.teamMembers.first { $0.id == tvUser })
+        #expect(me.openSession == OpenSessionFact(id: mine, startedAt: tvT0))
+        #expect(me.deviceClaims.map(\.deviceID) == [tvDevice])
+        #expect(store.teamMembers.contains { $0.id == tvMate })
+    }
+
+    @Test func aTransientV2FailureIsNotKnockedTwiceByTheFallbackRefresh() async throws {
+        // 팀: 실패한 틱은 지금 길(GET 넷)로 펼친다 — 그 자리의 refreshTeamStatus 가 v2 를 또 내지 않는다.
+        let teamHost = "tick-v2-transient-team"
+        GKRecordingURLProtocol.script(host: teamHost, method: "POST", path: tvV2Path, status: 500, body: tv500)
+        let clock = TVClock(tvT0.addingTimeInterval(600))
+        let (teamStore, _) = tvMakeStore(host: teamHost, teamID: tvTeam, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(teamStore) }
+        _ = tvBeginOwnedWork(teamStore, at: tvT0)
+        var mark = tvMark(teamHost)
+        #expect(await tvRunTick(teamStore) == .fallback)
+        let teamSent = tvRequests(host: teamHost, since: mark)
+        #expect(teamSent.filter { $0.path == tvV2Path }.count == 1, "\(teamSent.map { "\($0.method) \($0.path)" })")
+        #expect(teamSent.contains { $0.method == "GET" && $0.path == "/rest/v1/work_statuses" }, "지금 길로 펼치지 않았다")
+
+        // 개인: 펼칠 지금 길이 없다 — v2 한 번 · 직전 내 줄 그대로.
+        let personalHost = "tick-v2-transient-personal"
+        let (personalStore, _) = tvMakeStore(host: personalHost, teamID: nil, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(personalStore) }
+        let mine = tvBeginOwnedWork(personalStore, at: tvT0)
+        GKRecordingURLProtocol.script(host: personalHost, method: "POST", path: tvV2Path, body: tvV2PersonalJSON(now: clock.now, openSession: mine))
+        GKRecordingURLProtocol.script(host: personalHost, method: "POST", path: tvMyWorkStatePath,
+                                      body: tvMyWorkStateJSON(now: clock.now, openSession: mine, today: 600, week: 600))
+        await tvRunTick(personalStore)
+        let before = personalStore.teamMembers
+        #expect(before.map(\.id) == [tvUser])
+        GKRecordingURLProtocol.script(host: personalHost, method: "POST", path: tvV2Path, status: 500, body: tv500)
+        clock.now = clock.now.addingTimeInterval(30)
+        mark = tvMark(personalHost)
+        await tvRunTick(personalStore)
+        let personalSent = tvRequests(host: personalHost, since: mark)
+        #expect(personalSent.filter { $0.path == tvV2Path }.count == 1, "\(personalSent.map { "\($0.method) \($0.path)" })")
+        #expect(personalStore.teamMembers == before, "실패 폴백이 개인의 내 줄을 비웠다")
     }
 
     // MARK: - 4. v2 가 없는 서버 → 지금 길

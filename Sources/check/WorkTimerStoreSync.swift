@@ -7,6 +7,16 @@ extension WorkTimerStore {
         guard session != nil else {
             return
         }
+        // 그룹 개편 — 30초 틱이 v2 길이면(사람 키 문 · 그룹 모드나 개인) 현황 읽기도 v2(p_heartbeat=false) 한 건이다. 틱과 **같은 모양**의
+        // 내 줄(열린 행 · 기기 주장 · 마지막 신호)을 쓰고 흡수도 같은 길로 돈다 — 여기만 다른 모양(개인은 [] · 팀은 GET 넷)을 쓰면
+        // 대기열을 비운 끝 · 이름 바꾼 뒤마다 내 줄이 틱과 번갈아 바뀌어 '이번 주' 가 튀고 흡수가 찢어진 읽기처럼 돈다.
+        let route = workTickRoute
+        if Self.workTickEnabled, route.isV2 {
+            if await readTeamStatusViaWorkTick(route: route, skipAfterTransientFailure: true) != .notRead { return }
+            // 이번엔 v2 로 못 읽었다(정지 중 · 방금 일시 실패). 팀이 있으면 아래 지금 길로 펼친다(옛 폴백 그대로). 개인은 지금 길이
+            // 없다 — 마지막 내 줄 · 문구를 그대로 둔다(비우면 다음 틱과 [내 줄] ↔ [] 로 번갈아 흡수가 끊긴다).
+            guard currentTeamID != nil else { return }
+        }
         guard let teamID = currentTeamID else {
             // 무소속: 팀 데이터를 비우고 팀 코드 참여 안내 문구만 남긴다. 내용이 같으면 재대입하지 않아
             // 30초 폴링이 숨은 트리를 헛무효화하지 않게 한다.
@@ -16,7 +26,7 @@ extension WorkTimerStore {
             // 사용자에게 "소속 팀이 없어요"가 화면 한 번 안 거치고 그대로 뜬다 — 멀쩡히 팀에 속한 사람이 팀 코드를
             // 다시 입력하러 가는 오안내다. 확정 전에는 문구를 건드리지 않고 refresh 루프의 재확정을 기다린다.
             guard membershipConfirmed else { return }
-            let teamlessMessage = "소속 팀이 없어요 — 팀 코드로 참여해 주세요"
+            let teamlessMessage = Self.teamlessSyncMessage
             if syncMessage != teamlessMessage { syncMessage = teamlessMessage }
             return
         }
@@ -66,7 +76,19 @@ extension WorkTimerStore {
         applyRemoteOwnStatus(writeGeneration: writeGeneration)
         stopTimerIfIdle()
         scavengeAbandonedTeamSessionsIfNeeded()
-        if syncMessage == messageBeforeApply, syncMessage != "동기화됨" { syncMessage = "동기화됨" }
+        let steady = steadySyncMessage
+        if syncMessage == messageBeforeApply, syncMessage != steady { syncMessage = steady }
+    }
+
+    /// 무소속 문구(지금 판 그대로 — 켜는 날 전 팀 없는 사람이 보는 글자).
+    static let teamlessSyncMessage = "소속 팀이 없어요 — 팀 코드로 참여해 주세요"
+
+    /// 현황을 잘 받았을 때 세우는 문구. 지금은 늘 '동기화됨' 이었다 — 팀 없는 사람은 이 함수까지 오지 않았다. 사람 키 문이 열리면
+    /// 개인도 v2 로 여기를 지나는데, 켜는 날 전(legacy) 무소속은 **지금 문구**를 지킨다: '동기화됨' 으로 덮으면 refreshTeamStatus 의
+    /// 무소속 갈래가 되돌려 30초마다 번갈아 바뀐다. 그룹 모드의 개인은 정상 상태라 '동기화됨'(그룹 화면 갈래와 같다).
+    var steadySyncMessage: String {
+        if currentTeamID == nil, membershipConfirmed, !groupGates.isGroupMode { return Self.teamlessSyncMessage }
+        return "동기화됨"
     }
 
     // MARK: - 근무 쓰기 키 (그룹 개편 — 계약 판 1 §1-7 · §13-2 ◇41)
@@ -311,17 +333,37 @@ extension WorkTimerStore {
             await refreshTeamStatus()
             return
         }
+        if await readTeamStatusViaWorkTick(route: route, skipAfterTransientFailure: false) == .notRead {
+            workTickGate(for: route).recordFallback()
+            await refreshTeamStatus()
+        }
+    }
+
+    /// `p_heartbeat=false` 틱 한 건으로 현황을 읽어 반영한다(쓰기 0) — 팝오버 즉시 새로고침과 refreshTeamStatus 의 v2 갈래가 같이 쓴다.
+    /// 게이트 판정 · 실패 분류는 30초 틱과 한 벌이다. 폴백 카운터는 부르는 쪽이 올린다(안쪽 읽기가 두 번 세지 않게).
+    enum TickStatusRead: Equatable {
+        /// 받아서 반영했다.
+        case applied
+        /// 일부러 쉬었다 — 과부하 백오프 · (b) 실패 · 426 · 취소. 지금 길로 펼치지 않는다(과부하인 서버에 GET 넷을 얹지 않게).
+        case held
+        /// 이번엔 틱으로 못 읽었다 — 꺼짐 · 15분 정지 · 일시 실패. 부르는 쪽이 지금 길로 펼칠지 정한다.
+        case notRead
+    }
+
+    /// `skipAfterTransientFailure`: 방금 일시 실패한 틱을 곧바로 다시 두드리지 않는다(refreshTeamStatus 의 v2 갈래 — 30초 틱이 실패해
+    /// 지금 길로 펼친 자리에서 같은 틱에 v2 가 두 번 나가지 않게. 다음 틱이 성공하면 실패 수가 0 으로 돌아온다). 팝오버 즉시
+    /// 새로고침은 false — 지금 바이트 그대로.
+    private func readTeamStatusViaWorkTick(route: WorkTickRoute, skipAfterTransientFailure: Bool) async -> TickStatusRead {
         let gate = workTickGate(for: route)
         switch gate.availability(now: clock()) {
         case .available:
             break
         case .disabled, .suspended:
-            gate.recordFallback()
-            await refreshTeamStatus()
-            return
+            return .notRead
         case .backingOff:
-            return
+            return .held
         }
+        if skipAfterTransientFailure, gate.snapshot.consecutiveTransientFailures > 0 { return .notRead }
         let generation = sessionGeneration
         let writeGeneration = workStateWriteGeneration
         let outcome = await performWorkTick(
@@ -330,12 +372,12 @@ extension WorkTimerStore {
         )
         switch outcome {
         case .cancelled, .overloaded, .updateRequired:
-            return
+            return .held
         case .failed:
-            gate.recordFallback()
-            await refreshTeamStatus()
+            return .notRead
         case .success(let payload):
             await applyFetchedTeamStatuses(payload.members, generation: generation, writeGeneration: writeGeneration)
+            return .applied
         }
     }
 

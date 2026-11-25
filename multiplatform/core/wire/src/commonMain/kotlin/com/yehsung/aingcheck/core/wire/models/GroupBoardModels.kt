@@ -175,6 +175,11 @@ data class LeagueRow(
      * group 모드 줄에는 없다(null). 있으면 과거 주 글이 판 9 그대로('5명 중 4명 참여')다.
      */
     val participantCount: Long? = null,
+    /**
+     * 〔판 10 · WP-10 검토〕 운영자가 이름을 가린 그룹인가(서버 초안 G04 team_league — `name_hidden_at is not null`, 모든 줄에 실림). 바깥 줄은 `name` 이
+     * null 이고, 내 그룹 줄은 이름이 그대로 온다(그룹장이 바꾸게). null = 칸 없음(옛 봉투 · legacy 봉투 일부).
+     */
+    val nameHidden: Boolean? = null,
 ) {
     val id: String get() = teamId
 
@@ -192,6 +197,7 @@ data class LeagueRow(
                 isMine = c.lossyBool("is_mine"),
                 rank = c.lossyLong("rank"),
                 participantCount = c.lossyLong("participant_count"),
+                nameHidden = c.lossyBool("name_hidden"),
             )
         }
     }

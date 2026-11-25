@@ -130,10 +130,10 @@ object RankingsText {
         if (entry.isLeagueEnvelopeRow && entry.participantCount == null) leagueMembers(entry) else leagueParticipation(entry)
 
     /**
-     * 〔판 10 · WP-10 검토〕 리그 줄에 그릴 그룹 이름. 운영자가 가린 바깥 그룹 이름은 서버가 null 로 준다(봉투 `name:null` · `name_hidden:true`) —
-     * 빈 줄 대신 '이름을 가린 그룹'.
+     * 〔판 10 · WP-10 검토〕 리그 줄에 그릴 그룹 이름. 가렸는지는 서버 깃발 `name_hidden` 이 정한다([TeamLeaderboardEntry.showsHiddenName] — 깃발이 없을
+     * 때만 빈 이름으로 가른다). 가린 바깥 그룹은 '이름을 가린 그룹'(서버가 이름을 실어 보냈어도 그리지 않는다).
      */
-    fun leagueName(entry: TeamLeaderboardEntry): String = if (entry.name.isEmpty()) GroupListText.hiddenName else entry.name
+    fun leagueName(entry: TeamLeaderboardEntry): String = if (entry.showsHiddenName) GroupListText.hiddenName else entry.name
 
     /** "5명 중 4명 참여" · participantCount 가 없으면 "5명 중 참여 인원 모름"(workingCount 로 대신하지 않는다). */
     fun leagueParticipation(entry: TeamLeaderboardEntry): String =

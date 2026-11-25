@@ -315,6 +315,83 @@ class RankingsGroupModeTest {
         h.assertClean()
     }
 
+    // 없으면: 서버가 가렸다고 한 바깥 그룹(name_hidden:true)이 이름을 실어 보내면 그 이름이 그대로 그려지고 신고 깃발까지 선다 — 판정이 빈 이름 기준이라서.
+    //         또 내 그룹 줄(그룹원에게는 가린 이름도 그대로 온다)을 '이름을 가린 그룹'으로 바꾸거나, 깃발 없는 옛 줄의 빈 이름을 빈 줄로 그린다.
+    @Test
+    fun hiddenNameIsDecidedByTheServerFlag() = runTest {
+        val rows = """{"status":"ok","week_start":"2026-09-14","min_visible":3,"rows":[
+            {"team_id":"g-flagged","name":"가렸지만 실린 이름","name_hidden":true,"visible_members":4,"avg_seconds":7200,"total_seconds":28800,"working_count":1,"weekly_goal_hours":40,"is_mine":false,"rank":1},
+            {"team_id":"team-1","name":"아잉 데모팀","name_hidden":true,"visible_members":3,"avg_seconds":3600,"total_seconds":10800,"working_count":0,"weekly_goal_hours":40,"is_mine":true,"rank":2},
+            {"team_id":"g-old","name":"","visible_members":5,"avg_seconds":1800,"total_seconds":9000,"working_count":0,"weekly_goal_hours":40,"is_mine":false,"rank":3},
+            {"team_id":"g-plain","name":"보이는 그룹","name_hidden":false,"visible_members":5,"avg_seconds":900,"total_seconds":4500,"working_count":0,"weekly_goal_hours":40,"is_mine":false,"rank":4}
+        ]}"""
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.Json(rows)
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
+                else -> null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        val byID = store.leagueDisplay.associateBy { it.id }
+        val flagged = byID.getValue("g-flagged")
+        assertEquals(true, flagged.nameHidden, "봉투 name_hidden 을 읽는다")
+        assertEquals(GroupListText.hiddenName, RankingsText.leagueName(flagged), "깃발이 정본 — 실린 이름을 그리지 않는다")
+        assertFalse(store.canReport(flagged), "가린 이름은 신고 깃발이 없다")
+        assertTrue(RankingsText.leagueRowAccessibility(1, flagged, false, store.leagueNow).startsWith("1위, ${GroupListText.hiddenName},"))
+        val mine = byID.getValue("team-1")
+        assertEquals("아잉 데모팀", RankingsText.leagueName(mine), "내 그룹 줄은 가린 이름도 그대로(그룹원은 안다)")
+        assertFalse(store.canReport(mine))
+        val old = byID.getValue("g-old")
+        assertNull(old.nameHidden)
+        assertEquals(GroupListText.hiddenName, RankingsText.leagueName(old), "깃발이 없을 때만 빈 이름으로 가른다")
+        assertFalse(store.canReport(old))
+        val plain = byID.getValue("g-plain")
+        assertEquals("보이는 그룹", RankingsText.leagueName(plain))
+        assertTrue(store.canReport(plain), "가리지 않은 바깥 줄은 신고할 수 있다")
+        h.assertClean()
+    }
+
+    // 없으면: group 모드 그룹 0개 사람의 토큰 · 미니게임 처음 칸이 [내 그룹] 이라 자기 줄 하나만 보인다 — §2-2 '개인은 전체 스위치를 켜면 전체 순위,
+    //         안 켰으면 켜기 안내'. 고른 칸은 그대로 따르고, 그룹이 있는 사람의 처음 칸(내 그룹)은 바뀌지 않는다.
+    @Test
+    fun personalUserBoardsDefaultToGlobalWithOptInCard() = runTest {
+        val personal = """{"status":"ok","mode":"group","requests_out":[],"teams":[]}"""
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_mine" -> Reply.Json(personal)
+                "team_league" -> Reply.Json("""{"status":"ok","week_start":"2026-09-14","min_visible":3,"rows":[]}""")
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(tokenGlobal = false, miniGameGlobal = true)}}""")
+                "minigame_board", "minigame_yesterday_winner" -> Reply.Json("[]")
+                else -> null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        assertTrue(store.isPersonal, "group · 소속 읽음 · 그룹 0개")
+        assertTrue(store.myGroups.isEmpty())
+        store.select(RankingsBoard.tokens)
+        advanceUntilIdle()
+        assertEquals(RankingsScope.all, store.currentScope, "개인의 토큰 처음 칸은 [전체]")
+        assertTrue(store.showsOptInCard, "전체 스위치를 안 켰다 — 켜기 안내")
+        assertFalse(store.showsGroupChips)
+        assertEquals(0, h.count("token_usage_board"), "안 켰으면 묻지 않는다(빈 배열뿐)")
+
+        store.select(RankingsBoard.minigame)
+        advanceUntilIdle()
+        assertEquals(RankingsScope.all, store.currentScope, "개인의 미니게임 처음 칸도 [전체]")
+        assertFalse(store.showsOptInCard, "미니게임 전체는 켰다")
+        assertEquals(listOf("""{"p_game":"timing_bar","p_scope":"global"}"""), h.bodies("minigame_board"))
+
+        // 사용자가 고른 칸은 그대로 따른다.
+        store.selectScope(RankingsScope.group)
+        advanceUntilIdle()
+        assertEquals(RankingsScope.group, store.currentScope)
+        assertEquals("""{"p_game":"timing_bar","p_scope":"group"}""", h.bodies("minigame_board").last())
+        h.assertClean()
+    }
+
     // 없으면: legacy 서버가 team_league 를 열면(G04 · 켜기 전) 과거 주 글이 판 9 의 '5명 중 4명 참여'에서 '5명'으로 바뀐다.
     @Test
     fun legacyEnvelopeKeepsVersion9PastWeekParticipation() = runTest {

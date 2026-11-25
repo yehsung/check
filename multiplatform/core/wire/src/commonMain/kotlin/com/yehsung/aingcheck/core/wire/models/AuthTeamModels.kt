@@ -175,6 +175,8 @@ data class TeamLeaderboardEntry(
     val visibleMembers: Long? = null,
     /** 서버가 센 1인당 평균(초) — 있으면 이것이 정본이다(클라가 총합 ÷ 인원을 다시 재지 않는다). */
     val avgSeconds: Long? = null,
+    /** 〔판 10 · WP-10 검토〕 봉투 `name_hidden`(운영자가 이름을 가림). null = 칸 없음(옛 길 · 옛 봉투) — 그때만 빈 이름으로 가른다. */
+    val nameHidden: Boolean? = null,
 ) {
     /** 1인당 평균(초). 봉투 줄은 서버 값, 옛 길은 총합 ÷ 인원(인원 0 이면 0). 정렬·게이지·% 의 단일 기준. */
     val averageSeconds: Long get() = avgSeconds ?: if (memberCount > 0) totalSeconds / memberCount else 0
@@ -186,6 +188,19 @@ data class TeamLeaderboardEntry(
 
     /** 내 그룹 줄인가 — 서버 `is_mine` 이 있으면 그것, 없으면(옛 길) 내 그룹 id 모음에 드는가. */
     fun isMine(myTeamIDs: Set<String>): Boolean = isMine ?: (id in myTeamIDs)
+
+    /**
+     * 〔판 10 · WP-10 검토〕 '이름을 가린 그룹'으로 그리는가(신고 깃발도 없다). 정본은 서버 깃발 [nameHidden] — 깃발이 있으면 이름 칸이 비었는지는 보지 않는다.
+     * 다만 내 그룹 줄(서버 `is_mine` — 깃발은 봉투에서만 오고 봉투 줄은 늘 `is_mine` 을 든다)은 서버가 가린 이름도 그대로 싣는다(그룹원이 알고
+     * 그룹장이 바꾸게 — 초안 G04 `case when mine or name_hidden_at is null`)라 이름이 있으면 그 이름을 그린다. 깃발이 없을 때만(옛 길 · 옛 봉투)
+     * 빈 이름으로 가른다.
+     */
+    val showsHiddenName: Boolean
+        get() = when (nameHidden) {
+            true -> isMine != true || name.isEmpty()
+            false -> false
+            null -> name.isEmpty()
+        }
 }
 
 /** 리그 정렬 단일 규약: 평균 내림차순, 동률이면 이름 오름차순(Swift `localizedStandardCompare` — [Collation] 으로 받는다). */
@@ -279,6 +294,7 @@ fun LeaguePage.toLeaderboardPage(requestedWeekOffset: Long): TeamLeaderboardPage
                 rank = row.rank,
                 visibleMembers = row.visibleMembers,
                 avgSeconds = row.avgSeconds,
+                nameHidden = row.nameHidden,
             )
         },
         requestedWeekOffset = requestedWeekOffset,

@@ -109,11 +109,12 @@ private val MEGAPHONE_BODIES = listOf(
  * **골든에 키가 없고 Kotlin 값이 null 일 때만** 뺀다 — 값이 있으면 그대로 빨강이고, iOS 가 들어와 골든에 키가 생기면 이 거름은 저절로 아무 일도 안 한다.
  * 〔판 10 · WP-10〕 `team_league` 봉투 칸(checkcore-group-layer.md §3-4 — Swift `TeamLeaderboardEntry` 에 `isMine` · `rank` · `visibleMembers` ·
  * `avgSeconds` 를 더하는 판, `TeamLeaderboardPage` 의 봉투 주 · `min_visible`). 옛 길(team_weekly_leaderboard) 결과에서는 늘 null 이다.
+ * 〔판 10 · WP-10 검토〕 봉투 줄의 `nameHidden`(서버 `name_hidden` — 가린 이름 판정의 정본). 옛 길 결과에서는 늘 null.
  * 〔판 10 · WP-14〕 확성기 칸(checkcore §3-7 — Swift `MegaphoneInboxItem.quiet` · `MegaphoneBanner.quiet` · 그룹 대기 칸): 배너 `quiet`(true 만 값 ·
  * 그 밖 null) · `MegaphoneInfoResponse` 의 `teamId` · `teamCooldownSeconds` · `teamCooldownRemainingSeconds`(group 모드 서버만). 옛 응답에서는 늘 null.
  */
 private val AHEAD_OF_SWIFT_KEYS = setOf(
-    "streakDays", "isMine", "rank", "visibleMembers", "avgSeconds", "envelopeWeekStart", "minVisible",
+    "streakDays", "isMine", "rank", "visibleMembers", "avgSeconds", "envelopeWeekStart", "minVisible", "nameHidden",
     "quiet", "teamId", "teamCooldownSeconds", "teamCooldownRemainingSeconds",
 )
 

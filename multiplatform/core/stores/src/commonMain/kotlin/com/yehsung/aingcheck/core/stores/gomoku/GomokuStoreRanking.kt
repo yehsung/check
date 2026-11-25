@@ -19,16 +19,24 @@ import kotlin.jvm.JvmName
 // ── 내 순위는 한 출처(C16) ── 머리글이 읽을 순위·승점·전적은 전부 `ranking.me` 다. [myRankConsistentWithRecord] 가 그 가드다.
 // ── 주 스위치(C11) ── `spectatorFeaturesEnabled` 가 꺼져 있으면 `loadRanking` 은 요청을 내지 않는다. **판돈 깃발(§8-17 #1)과는 무관하다.**
 
-/** 순위표 한 번. 도는 중이면 **합치지 않고 버린다**(60초 주기 목록이라 뒤따르는 한 번이 필요 없다). */
+/**
+ * 순위표 한 번. 도는 중이면 **합치지 않고 버린다**(60초 주기 목록이라 뒤따르는 한 번이 필요 없다).
+ * 〔판 10 · WP-10 검토〕 [전체] 인데 내가 켜지 않았다고 알면 묻지 않는다(켜기 안내 — 서버는 빈 배열뿐). 떠날 때 범위를 찍고, 도착했을 때 범위가 바뀌었으면
+ * 버린 뒤 지금 범위로 한 번 더 묻는다(도는 중 가드가 새 범위의 조회를 삼켰다).
+ */
 suspend fun GomokuStore.loadRanking() {
     if (!spectatorFeaturesEnabled || host?.session == null) return
+    if (duelGroup.rankNeedsOptIn) return
     val runtime = watchRuntime
     if (runtime.rankingInFlight) return
     runtime.rankingInFlight = true
     val generation = resetGeneration
+    val query = duelGroup.rankQuery
     try {
         runtime.lastRankingRequestAt = clock()
-        when (val result = perform { service, token -> service.gomokuRanking(token, duelGroup.rankQuery) }) {
+        val result = perform { service, token -> service.gomokuRanking(token, query) }
+        if (!duelGroup.isCurrentRankQuery(query)) return
+        when (result) {
             null -> Unit
             is CallResult.Success -> applyRanking(result.value)
             is CallResult.Failure -> {
@@ -45,7 +53,10 @@ suspend fun GomokuStore.loadRanking() {
             }
         }
     } finally {
-        if (generation == resetGeneration) runtime.rankingInFlight = false
+        if (generation == resetGeneration) {
+            runtime.rankingInFlight = false
+            if (!duelGroup.isCurrentRankQuery(query)) scope.launch { loadRanking() }
+        }
     }
 }
 

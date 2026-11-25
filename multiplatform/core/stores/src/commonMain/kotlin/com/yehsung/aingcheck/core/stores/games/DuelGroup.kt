@@ -12,6 +12,7 @@ import com.yehsung.aingcheck.core.stores.gomoku.GomokuQuickPhrase
 import com.yehsung.aingcheck.core.wire.games.DuelQuickPhrase
 import com.yehsung.aingcheck.core.wire.games.DuelQuickPhrasesResponse
 import com.yehsung.aingcheck.core.wire.games.DuelRankQuery
+import com.yehsung.aingcheck.core.wire.games.DuelRankScope
 import kotlinx.coroutines.CancellationException
 
 // 게임 8종이 함께 쓰는 대결 묶음 몫(그룹 개편). 두 모드를 다 견딘다:
@@ -20,6 +21,9 @@ import kotlinx.coroutines.CancellationException
 //  · 빠른 문구만 — **group 모드 규칙**(계약 §13-1 #17 · WBS 덧붙임 5 — A-16 '두 모드'를 바꿈). legacy 는 판 9 그대로 오목 · 알까기 자유 글.
 //    group 모드 목록은 서버 `duel_quick_phrases()` 순서, 실패 · 함수 없음이면 오목 여덟, 서버가 빈 목록을 주면 알약 없음.
 //  · 순위 범위 — 기본은 legacy 질의(새 키 없음 = 지금 본문). 그룹/전체 스위치 한 쌍은 WP-10 이 [DuelGroupState.setRankQuery] 로 바꾼다.
+//    〔WP-10 검토〕 순위 적재 8종의 공통 두 규칙: ① [전체] 인데 내 대결 '전체 순위 공개'가 꺼졌다고 알면 묻지 않는다([DuelGroupState.rankNeedsOptIn] —
+//    서버는 빈 배열만 준다, §13-6 H) ② 떠날 때 질의를 찍고, 도착했을 때 범위가 바뀌었으면 버린다([DuelGroupState.isCurrentRankQuery]) — '도는 중이면
+//    버림' 가드가 새 범위의 조회를 삼켰으면 그 자리에서 지금 질의로 한 번 더 묻는다.
 //  · 정지 — 게임마다 status 열거에 `suspended` 를 두고 [DuelGroupText.suspended] 한 줄로 말한다.
 // 문구는 0 일 때 '+0 루비' · '−0' · '0 걸고' · '판돈 0' 을 만들지 않는다(맥 V0400DuelGroupClientFixTests 와 같은 규칙).
 
@@ -181,6 +185,21 @@ class DuelGroupState {
     /** 순위 범위(기본 legacy — 지금 본문). */
     var rankQuery: DuelRankQuery by mutableStateOf(DuelRankQuery.legacy)
         private set
+
+    /**
+     * 〔판 10 · WP-10 검토〕 내 대결 '전체 순위 공개'가 꺼졌다고 **아는가**(조립이 순위 스위치 한 벌 + 전체 순위 문을 잇는다 — 폰만). null(Windows · 시험
+     * 조립) = 모른다 — 지금처럼 늘 묻는다. 문이 닫혔으면(legacy) 조립 쪽이 false 를 준다.
+     */
+    var globalRankOffKnown: (() -> Boolean)? = null
+
+    /** [전체] 인데 내가 켜지 않았다고 안다 — 서버는 빈 배열을 줄 뿐이라(§13-6 H) 순위 적재가 묻지 않고, 화면은 켜기 안내만 그린다. */
+    val rankNeedsOptIn: Boolean get() = rankQuery.scope == DuelRankScope.global && globalRankOffKnown?.invoke() == true
+
+    /**
+     * 늦은 응답 가드: 순위 조회를 떠나보낼 때 찍은 질의가 아직 지금 질의인가. 아니면 그 응답(성공 · 실패 모두)을 화면에 옮기지 않는다 — 범위를 빨리
+     * 바꾼 사이 옛 범위 줄이 새 범위 칸 아래 남지 않게.
+     */
+    fun isCurrentRankQuery(query: DuelRankQuery): Boolean = query == rankQuery
 
     private var quickPhrasesInFlight = false
 

@@ -38,7 +38,8 @@ import com.yehsung.aingcheck.core.rules.insights.WorkRhythmWeeks
 // 내 완료 세션(work_sessions) · 내 일별 토큰(token_usage_device_daily) · 토큰 설정(profiles — 수집 여부만) · 팀 상태(진행 중 세션 시작 시각만).
 //
 // 〔판 10 · WP-06〕 group 모드(서버 문): 진행 중 세션은 `my_work_state`(그룹과 무관 — 팀 현황 GET 넷을 부르지 않는다), 목표는 고른 그룹의 1인당 목표
-// (개인은 그룹 목표가 없어 판 9 무소속과 같은 기본값), 공유 Codex 비율은 부르지 않고 1.0(AI-03 — 옛 저장 비율은 group 첫 계산에서 버린다).
+// (〔검토〕 개인 = 소속을 읽었고 그룹 0개는 **목표 없음** — 회고에 % · 고리 없이 시간만, 지금 탭 개인 카드 · 위젯과 같은 말 PR-04), 공유 Codex 비율은
+// 부르지 않고 1.0(AI-03 — 옛 저장 비율은 group 첫 계산에서 버린다).
 // legacy 는 판 9 그대로.
 
 suspend fun MeStore.loadRecords() {
@@ -64,7 +65,8 @@ suspend fun MeStore.loadRecords() {
             if (generation != context.generation || !isCurrent("records", serial)) return
         }
         val teamID = context.sessionStore.profile?.teamID
-        val goalSeconds = (context.sessionStore.profile?.teamGoalHours ?: TeamWeeklyGoal.defaultGoalHours) * 3600
+        // 〔판 10 · 검토〕 group 개인은 목표가 없다(0 — 판 9 무소속 기본 60시간을 지어내지 않는다). legacy · 그룹 있음은 그대로.
+        val goalSeconds = if (isPersonalRecords) 0L else (context.sessionStore.profile?.teamGoalHours ?: TeamWeeklyGoal.defaultGoalHours) * 3600
         val rows = try {
             // 판 8 — 주별 근무 리듬이 서비스 첫 주까지 넘겨보므로 세션만 그날부터 받는다(토큰 일별은 since 그대로 — 맥 · 폰과 같다).
             context.withSessionRetry { s -> service.fetchMySessions(s.accessToken, s.userID, minOf(since, MeText.rhythmHistoryStart)) }
@@ -218,10 +220,22 @@ internal fun MeStore.discardTokenShareRatio() {
     if (context.keyValueStore.getString(key) != null) context.keyValueStore.remove(key)
 }
 
-/** 화면에 그릴 회고 — 목표선은 **지금** 팀 목표를 따른다(목표가 계산 뒤에 확정·변경돼도 회고가 옛 목표에 굳지 않게). */
+/**
+ * 〔판 10 · 검토〕 group 모드에서 소속을 읽었고 그룹이 없다(개인) — 기록에 목표가 없다(PR-04 · 지금 탭 개인 카드 · 위젯 '목표 없이 오늘 · 이번 주'와 같은 뜻).
+ * legacy 는 늘 false(판 9 — 무소속은 기본 목표 60시간).
+ */
+val MeStore.isPersonalRecords: Boolean
+    get() {
+        if (!context.serverGate.state.isGroupMode) return false
+        val profile = context.sessionStore.profile ?: return false
+        return profile.groupsLoaded && profile.groups.isEmpty()
+    }
+
+/** 화면에 그릴 회고 — 목표선은 **지금** 팀 목표를 따른다(목표가 계산 뒤에 확정·변경돼도 회고가 옛 목표에 굳지 않게). 개인은 목표 없음(0). */
 val MeStore.retroForDisplay: WeeklyRetro?
     get() {
         val retro = retro ?: return null
+        if (isPersonalRecords) return if (retro.goalSeconds == 0L) retro else retro.withGoal(0)
         val hours = context.sessionStore.profile?.teamGoalHours ?: return retro
         val goalSeconds = hours * 3600
         return if (retro.goalSeconds == goalSeconds) retro else retro.withGoal(goalSeconds)

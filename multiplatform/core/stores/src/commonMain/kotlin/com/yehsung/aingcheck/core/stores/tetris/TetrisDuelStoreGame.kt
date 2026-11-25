@@ -454,11 +454,15 @@ private fun decodeOwnedMatches(text: String?): Map<String, Double> {
  */
 suspend fun TetrisDuelStore.loadRanking() {
     if (!rankingEnabled || host?.session == null || rankingInFlight) return
+    // 〔판 10 · WP-10 검토〕 켜기 안내면 묻지 않는다 · 범위가 바뀐 사이 도착한 응답은 버리고 지금 범위로 한 번 더(오목과 같은 규칙).
+    if (duelGroup.rankNeedsOptIn) return
     rankingInFlight = true
     val generation = resetGeneration
+    val query = duelGroup.rankQuery
     try {
         lastRankingRequestAt = clock()
-        val result = perform { service, token -> service.tetrisRanking(token, duelGroup.rankQuery) } ?: return
+        val result = perform { service, token -> service.tetrisRanking(token, query) } ?: return
+        if (!duelGroup.isCurrentRankQuery(query)) return
         when (result) {
             is DuelCall.Success -> applyRanking(result.value)
             is DuelCall.Failure -> {
@@ -472,7 +476,10 @@ suspend fun TetrisDuelStore.loadRanking() {
             }
         }
     } finally {
-        if (generation == resetGeneration) rankingInFlight = false
+        if (generation == resetGeneration) {
+            rankingInFlight = false
+            if (!duelGroup.isCurrentRankQuery(query)) scope.launch { loadRanking() }
+        }
     }
 }
 

@@ -217,13 +217,17 @@ class MeHarness(
     /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy). */
     var serverMode: TestServerMode = TestServerMode.legacy
 
+    /** 〔판 10 · 검토〕 `team_mine` 응답을 갈아 끼운다(null = 모드 기본 — group 은 그룹 둘). 개인(그룹 0개) 시험이 쓴다. */
+    var teamMineBody: String? = null
+
     private fun sessionRoute(r: RecordedRequest): MeReply? = when {
         r.rpcName == "register_device_fcm" -> MeReply.Json(MeFixtures.registerOK)
         // 〔판 10〕 서버 문(로그인 직후 — SessionStore.recheckServerGate). 세션 층 요청이라 [meRequests] 에서 빠진다.
         r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> MeReply.Json(ServerModeFixtures.appBootstrap(serverMode))
         r.method == "GET" && r.path == "/rest/v1/memberships" -> MeReply.Json(membership)
         // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
-        r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> MeReply.Json(body, status) }
+        r.rpcName == ServerModeFixtures.TEAM_MINE ->
+            teamMineBody?.let { MeReply.Json(it) } ?: ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> MeReply.Json(body, status) }
         r.rpcName == "unregister_device" -> MeReply.Json("""{"status":"ok","removed":true}""")
         r.path == "/auth/v1/logout" -> MeReply.Json("{}", 204)
         else -> null

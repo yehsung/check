@@ -326,8 +326,8 @@ private fun Ranking(alkkagi: AlkkagiOnlineStore, myUserID: String?) {
     val colors = AingTheme.colors
     LaunchedEffect(alkkagi) { alkkagi.refreshRanking() }
     SectionHeader(AlkkagiPhoneText.rankTitle, trailing = SectionTrailing.Label(AlkkagiPhoneText.rankHelp), padded = true)
-    // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
-    DuelRankScopeBar(alkkagi.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { alkkagi.refreshRanking() }
+    // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만). 켜기 안내가 서면 목록 자리는 비운다(안내 한 장만).
+    if (DuelRankScopeBar(alkkagi.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { alkkagi.refreshRanking() }) return
     InsetGroup {
         val board = alkkagi.ranking
         when {

@@ -67,8 +67,10 @@ fun GamesRummyRankingSection(rummy: RummyStore, myUserID: String?, modifier: Mod
     val ranking = rummy.ranking
     Column(modifier) {
         SectionHeader(RummyPhoneText.rankTab, trailing = SectionTrailing.Label(RummyPhoneText.rankHeader), padded = true)
-        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만).
-        DuelRankScopeBar(rummy.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { rummy.loadRanking() }
+        // 〔판 10 · WP-10〕 대결 순위 범위 [전체 | 내 그룹](전체 순위 문이 열렸을 때만). 켜기 안내가 서면 목록 자리는 비운다(안내 한 장만).
+        if (DuelRankScopeBar(rummy.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { rummy.loadRanking() }) {
+            return@Column
+        }
         when (GamesRummyRankingPlan.content(ranking, attempted)) {
             GamesRummyRankingPlan.Content.rows -> {
                 ranking?.me?.let { MyRankRow(it) }

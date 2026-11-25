@@ -260,11 +260,19 @@ fun MahjongStore.loadLobby() {
     scope.launch { refreshLobby() }
 }
 
-/** 순위(rankingEnabled 일 때만). 10판 미만이면 me.rank 는 null(서버 것 그대로). */
+/**
+ * 순위(rankingEnabled 일 때만). 10판 미만이면 me.rank 는 null(서버 것 그대로).
+ * 〔판 10 · WP-10 검토〕 켜기 안내면 묻지 않는다. 이 적재는 '도는 중' 가드가 없어 범위를 바꾸면 새 조회가 따로 나간다 — 그 사이 도착한 옛 범위 응답만
+ * 버린다(늦게 와서 새 범위 줄을 덮지 않게).
+ */
 internal suspend fun MahjongStore.refreshRanking() {
     if (!rankingEnabled || host?.session == null) return
+    if (duelGroup.rankNeedsOptIn) return
     lastRankingRequestAt = clock()
-    when (val result = perform { s, t -> s.mahjongRanking(t, duelGroup.rankQuery) } ?: return) {
+    val query = duelGroup.rankQuery
+    val result = perform { s, t -> s.mahjongRanking(t, query) } ?: return
+    if (!duelGroup.isCurrentRankQuery(query)) return
+    when (result) {
         is DuelCall.Success -> {
             val response = result.value
             noteServerClock(response.serverNowMs)

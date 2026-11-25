@@ -97,13 +97,31 @@ class RankingsStore(
 
     // ---------------------------------------------------------------- 〔판 10〕 범위 · 사람별
 
-    /** 판마다 고른 범위(B안 맨 위 [전체 | 내 그룹]). 처음 값: 리그 = 전체(그룹 리그) · 토큰 · 미니게임 = 내 그룹(내 모든 그룹). */
+    /** 판마다 고른 범위(B안 맨 위 [전체 | 내 그룹]). 처음 값: 리그 = 전체(그룹 리그) · 토큰 · 미니게임 = [boardDefaultScope]. */
     var leagueScope: RankingsScope by mutableStateOf(RankingsScope.all)
         private set
-    var tokenScope: RankingsScope by mutableStateOf(RankingsScope.group)
-        private set
-    var miniGameRankScope: RankingsScope by mutableStateOf(RankingsScope.group)
-        private set
+
+    /** 토큰 · 미니게임에서 사용자가 **고른** 범위(null = 아직 안 골랐다 — [boardDefaultScope] 를 따른다). */
+    private var tokenScopeChoice: RankingsScope? by mutableStateOf(null)
+    private var miniGameRankScopeChoice: RankingsScope? by mutableStateOf(null)
+
+    val tokenScope: RankingsScope get() = tokenScopeChoice ?: boardDefaultScope
+    val miniGameRankScope: RankingsScope get() = miniGameRankScopeChoice ?: boardDefaultScope
+
+    /**
+     * 〔판 10 · WP-10 검토〕 토큰 · 미니게임 처음 범위. 그룹이 있으면 [내 그룹](내 모든 그룹), group 모드에서 소속을 읽었고 그룹이 0개인 개인은 [전체]
+     * (§2-2 '개인(그룹 0) — 내 전체 스위치를 켜면 전체 순위, 안 켰으면 켜기 안내') — [내 그룹] 이 자기 줄 하나뿐이라 처음 화면으로 뜻이 없다.
+     * 소속을 아직 모르면 [내 그룹](지어내지 않는다 — 읽고 나면 질의가 바뀐 것으로 보고 다시 받는다).
+     */
+    val boardDefaultScope: RankingsScope get() = if (isPersonal) RankingsScope.all else RankingsScope.group
+
+    /** group 모드에서 소속을 읽었고 그룹이 없다(개인). legacy 는 늘 false. */
+    val isPersonal: Boolean
+        get() {
+            if (!isGroupMode) return false
+            val profile = context.sessionStore.profile ?: return false
+            return profile.groupsLoaded && profile.groups.isEmpty()
+        }
 
     /** 토큰 · 미니게임 [내 그룹] 칸이 '모든 그룹'(p_team_id 없음, A-11)인가 — 거짓이면 고른 그룹(지금 탭과 같은 값) 하나. */
     var boardGroupFilterAll: Boolean by mutableStateOf(true)
@@ -263,8 +281,8 @@ class RankingsStore(
         miniGameKind = MiniGameKind.timingBar
         // 〔판 10〕 범위 · 사람별 · 스위치도 계정 값이다(다음 계정은 그룹이 다르다).
         leagueScope = RankingsScope.all
-        tokenScope = RankingsScope.group
-        miniGameRankScope = RankingsScope.group
+        tokenScopeChoice = null
+        miniGameRankScopeChoice = null
         boardGroupFilterAll = true
         people.reset()
         switches.reset()
@@ -397,12 +415,12 @@ class RankingsStore(
             }
             RankingsBoard.tokens -> {
                 if (!globalRankOpen) return
-                tokenScope = target
+                tokenScopeChoice = target
                 clearTokens()
             }
             RankingsBoard.minigame -> {
                 if (!globalRankOpen) return
-                miniGameRankScope = target
+                miniGameRankScopeChoice = target
                 clearMiniGame()
             }
         }
@@ -526,8 +544,11 @@ class RankingsStore(
     /** 리그 줄이 내 그룹인가(봉투 줄은 서버 `is_mine` — 여러 줄 · 옛 길은 내 그룹 id 모음). */
     fun isMine(entry: TeamLeaderboardEntry): Boolean = entry.isMine(myGroupIDs)
 
-    /** 리그 줄에 신고 깃발을 다는가(group · 서버에 함수가 있음 · 내 그룹 줄 아님 · 이름이 보임 — 운영자가 이미 가린 이름은 신고할 글이 없다). */
-    fun canReport(entry: TeamLeaderboardEntry): Boolean = groupsOpen && reportAvailable && !isMine(entry) && entry.name.isNotEmpty()
+    /**
+     * 리그 줄에 신고 깃발을 다는가(group · 서버에 함수가 있음 · 내 그룹 줄 아님 · 이름이 보임 — 운영자가 이미 가린 이름은 신고할 글이 없다).
+     * 〔검토〕 가렸는지는 서버 깃발 `name_hidden`([TeamLeaderboardEntry.showsHiddenName] — 깃발이 없을 때만 빈 이름)으로 가른다.
+     */
+    fun canReport(entry: TeamLeaderboardEntry): Boolean = groupsOpen && reportAvailable && !isMine(entry) && !entry.showsHiddenName
 
     /** '그룹 이름 신고' — `report_target('team_name', p_reason, p_team_id)`(기본값 있는 칸은 값이 있을 때만). */
     fun reportGroupName(teamID: String, reason: ContentReportReason): Job? {

@@ -17,9 +17,20 @@ import com.yehsung.aingcheck.core.stores.now.NowTodoStorage
 import com.yehsung.aingcheck.core.stores.now.todo.TodoFileStore
 import com.yehsung.aingcheck.core.stores.now.todo.TodoFileSystem
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
+import com.yehsung.aingcheck.core.net.SupabaseWorkService
+import com.yehsung.aingcheck.core.rules.text.RulesWireTextRules
+import com.yehsung.aingcheck.core.wire.SwiftDate
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
@@ -185,5 +196,44 @@ class WidgetTodoToggleTest {
         assertEquals("snapshot:$todoA=false", events[1])
         assertEquals(null, calls.single().changes.single { it.id == todoA }.completedAtMs)
         assertEquals(TodoSyncWireItem::class, calls.single().changes.first()::class)
+    }
+
+    /**
+     * 〔판 10 · WP-15〕 위젯 체크의 `todo_sync` 는 앱 서비스 한 벌([WidgetTodoToggle.serviceSync] — 조립은 그릇의 `service` 를 넘긴다, ClientHeaderWiringTest)을
+     * 탄다 — 그 서비스가 `/rest/v1/` 요청에 싣는 `x-aing-client` 가 위젯 요청에도 실린다(켜는 날 문지기는 머리글 없는 요청을 막는다). MockEngine 으로 실제
+     * 나간 요청을 잰다. 기준선(다른 입력): 머리글 없이 만든 서비스(판 9 꼴)로 보내면 머리글이 없다 — 시험이 헛돌지 않는다.
+     */
+    @Test
+    fun widgetTodoSyncCarriesTheClientHeaderThroughTheAppService(): Unit = runBlocking {
+        val seen = mutableListOf<HttpRequestData>()
+        fun service(header: String?) = SupabaseWorkService(
+            projectURL = "https://golden.invalid",
+            anonKey = "anon",
+            client = HttpClient(
+                MockEngine { request ->
+                    seen += request
+                    respond(
+                        """{"status":"ok","items":[],"watermark_ms":900,"rejected":[],"full":false}""",
+                        HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                },
+            ) { SupabaseWorkService.clientConfig(this) },
+            clock = { SwiftDate(now) },
+            text = RulesWireTextRules,
+            clientHeader = header,
+            newUUIDString = { "ABCDEF12-0000-4000-8000-000000000000" },
+        )
+        val outcome = WidgetTodoToggle.run(todoA, fixture().shared, { now }, WidgetTodoToggle.serviceSync(service("android/10")))
+        assertEquals(WidgetTodoToggle.Outcome.Synced, outcome)
+        val request = seen.single()
+        assertEquals("POST", request.method.value)
+        assertEquals("/rest/v1/rpc/todo_sync", request.url.encodedPath)
+        assertEquals("위젯 todo_sync 에 판 머리글", "android/10", request.headers[SupabaseWorkService.clientHeaderName])
+        assertTrue("금고의 access token 그대로", request.headers[HttpHeaders.Authorization].orEmpty().startsWith("Bearer hdr."))
+
+        seen.clear()
+        assertEquals(WidgetTodoToggle.Outcome.Synced, WidgetTodoToggle.run(todoB, fixture().shared, { now }, WidgetTodoToggle.serviceSync(service(null))))
+        assertNull("기준선: 머리글 없는 서비스는 싣지 않는다", seen.single().headers[SupabaseWorkService.clientHeaderName])
     }
 }

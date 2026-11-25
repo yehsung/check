@@ -56,6 +56,28 @@ class ClientHeaderWiringTest {
         assertTrue("클라이언트 설정(모든 요청)에 머리글이 들어갔다", !clientConfig.contains("clientHeader") && !clientConfig.contains("x-aing-client"))
     }
 
+    /**
+     * 〔판 10 · WP-15〕 위젯 체크의 `todo_sync` 는 그릇의 서비스 한 벌(위 [containerServiceCarriesTheBuildHeader] 가 머리글을 잰 `service`)을 탄다 —
+     * 위젯 갈래는 HTTP 클라이언트 · 서비스를 따로 만들지 않는다(그러면 머리글이 빠진다). 실제 요청의 머리글은 WidgetTodoToggleTest 가 MockEngine 으로 잰다.
+     */
+    @Test
+    fun widgetTodoSyncRidesTheContainerService() {
+        val mp = File(requireNotNull(System.getProperty("aingcheck.mpRoot")))
+        val container = stripComments(File(mp, "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/app/AppContainer.kt").readText())
+        val install = container.substringAfter("fun installWidgetRuntime()", "").substringBefore("\n    }")
+        assertTrue("installWidgetRuntime 를 못 찾았다 — 시험이 헛돈다", install.isNotEmpty())
+        assertTrue(install, install.contains("WidgetTodoToggle.serviceSync(service)"))
+        assertEquals("그릇의 서비스는 한 벌", 1, Regex("""\bval service: SupabaseWorkService\b""").findAll(container).count())
+        val widgetDir = File(mp, "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/widget")
+        val widgetFiles = widgetDir.walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }.toList()
+        assertTrue("위젯 소스를 못 찾았다", widgetFiles.size >= 5)
+        val makers = widgetFiles.filter { f ->
+            val code = stripComments(f.readText())
+            code.contains("HttpClient(") || Regex("""(?<![A-Za-z0-9_.])SupabaseWorkService\(""").containsMatchIn(code)
+        }.map { it.name }
+        assertEquals("위젯 갈래가 서비스 · HTTP 클라이언트를 따로 만든다", emptyList<String>(), makers)
+    }
+
     /** 여는 괄호 바로 뒤에서 짝이 맞는 닫는 괄호까지(글자 안의 괄호는 건너뛴다). */
     private fun balancedArgs(code: String, start: Int): String {
         var depth = 1

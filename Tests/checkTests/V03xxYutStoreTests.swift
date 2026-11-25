@@ -77,7 +77,7 @@ struct V03xxYutWireTests {
         #expect(invite.host?.displayName == "abto.app" && invite.seatsMax == 2 && invite.isPublic == false)
         #expect(invite.members?.contains { $0.state == "invited" } == true)
         let room = try #require(lobby.publicRooms?.first)
-        #expect(room.isPublic == true && room.seatsMax == 4 && room.teams == true && room.joinedCount == 1)
+        #expect(room.isPublic == true && room.seatsMax == 2 && room.teams == false && room.joinedCount == 1)
         #expect((lobby.users ?? []).contains { $0.userId != nil && $0.capable == true })
         #expect(lobby.me?.record?.games != nil)
         #expect(lobby.decisionMs == 15_000 && lobby.piecesPerSide == 4)
@@ -123,6 +123,7 @@ struct V03xxYutWireTests {
         #expect(stale.status == .notActive || stale.status == .stale)
         let ranking = try ysDecode(YutRankingResponse.self, "ranking")
         #expect(ranking.status == .ok && (ranking.rows ?? []).allSatisfy { $0.wins <= $0.games })
+        #expect(ranking.me?.rank != nil && ranking.me?.games ?? 0 > 0, "순위 응답의 내 등수")
     }
 
     @Test("모르는 상태값은 unknown(디코드가 통째로 실패하지 않는다)")
@@ -135,14 +136,17 @@ struct V03xxYutWireTests {
 
     @Test("요청 본문 키 = 서버 인자 이름")
     func requestKeysMatchSQL() throws {
-        #expect(try ysKeys(YutCreateRequest(pPublic: true, pSeats: 4, pTeams: true)) == ["p_protocol", "p_public", "p_seats", "p_teams"])
+        #expect(try ysKeys(YutCreateRequest(pPublic: true)) == ["p_protocol", "p_public"])
         #expect(try ysKeys(YutInviteRequest(pMatchId: "m", pUserId: "u")) == ["p_protocol", "p_match_id", "p_user_id"])
         #expect(try ysKeys(YutStateRequest(pMatchId: "m", pSinceSeq: 0)) == ["p_protocol", "p_match_id", "p_since_seq"])
         #expect(try ysKeys(YutThrowRequest(pMatchId: "m", pSeq: 3)) == ["p_protocol", "p_match_id", "p_seq"])
         #expect(try ysKeys(YutMoveRequest(pMatchId: "m", pSeq: 3, pResult: 2, pPiece: 0))
                 == ["p_protocol", "p_match_id", "p_seq", "p_result", "p_piece"])
         #expect(try ysKeys(YutReactRequest(pMatchId: "m", pKey: "joy")) == ["p_protocol", "p_match_id", "p_key"])
-        #expect(try ysKeys(YutRankingRequest(pLimit: 50)) == ["p_protocol", "p_limit"])
+        // 계약 §13-6 G · F — 범위 · 그룹은 값이 있을 때만 싣는다.
+        #expect(try ysKeys(YutRankingRequest()) == ["p_protocol"])
+        #expect(try ysKeys(YutRankingRequest(scope: "global")) == ["p_protocol", "p_scope"])
+        #expect(try ysKeys(YutRankingRequest(scope: "group", teamID: "t1")) == ["p_protocol", "p_scope", "p_team_id"])
         #expect(YutWire.RPC.allCases.count == 13 && YutWire.RPC.allCases.allSatisfy { $0.rawValue.hasPrefix("yut_") })
     }
 }
@@ -150,18 +154,19 @@ struct V03xxYutWireTests {
 @MainActor
 @Suite("아잉 윷놀이 스토어 — 연습판 끝까지 · 서버 방 → 판", .serialized)
 struct V03xxYutStoreTests {
-    @Test("연습판(1:1 · 3명 · 4명 두 편)이 끝까지 간다 — 내 차례는 손수, 컴퓨터 차례는 컴퓨터가")
+    @Test("연습판(컴퓨터와 1:1)이 끝까지 간다 — 내 차례는 손수, 컴퓨터 차례는 컴퓨터가")
     func practiceRunsToTheEnd() throws {
-        for (opponents, teams) in [(1, true), (2, true), (3, true)] {
+        for round in 1...3 {
             let store = YutStore()
             store.practiceDelaySeconds = 3_600
-            var seed: UInt64 = UInt64(opponents) * 977
+            var seed: UInt64 = UInt64(round) * 977
             store.practiceRoll = {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 return Int((seed >> 33) % 16)
             }
-            store.startPractice(opponents: opponents, teams: teams)
+            store.startPractice()
             #expect(store.screen == .playing && store.isPractice && store.table?.isPractice == true)
+            #expect(store.table?.game.setup.players == 2 && store.table?.game.setup.teams == false, "연습판은 1:1 만")
             var guardSteps = 0
             while let practice = store.practice, practice.game.winnerSide == nil {
                 guardSteps += 1
@@ -179,7 +184,7 @@ struct V03xxYutStoreTests {
             }
             #expect(store.screen == .finished)
             let table = try #require(store.table)
-            #expect(table.isFinished && table.ranks.count == opponents + 1 && table.ranks.values.contains(1))
+            #expect(table.isFinished && table.ranks.count == 2 && table.ranks.values.contains(1))
             #expect(YutNoticeText.turnLine(table: table) == YutNoticeText.youWon || YutNoticeText.turnLine(table: table) == YutNoticeText.youLost)
             store.leavePractice()
             #expect(store.screen == .lobby)
@@ -194,10 +199,10 @@ struct V03xxYutStoreTests {
             "yut_create": create, "yut_lobby": lobby, "yut_start": start,
             "yut_state": try ysText("state_forming"), "yut_ranking": try ysText("ranking"),
         ])
-        await store.createRoom(isPublic: false, seats: 2, teams: true)
+        await store.createRoom(isPublic: false)
         #expect(store.screen == .room && store.isHostOfRoom)
         let body = try #require(GomokuStubProtocol.calls(host: host, rpc: "yut_create").first).json
-        #expect(body["p_seats"] as? Int == 2 && body["p_public"] as? Bool == false && body["p_protocol"] as? Int == 1)
+        #expect(body["p_public"] as? Bool == false && body["p_protocol"] as? Int == 1 && body["p_seats"] == nil && body["p_teams"] == nil)
         await store.start()
         #expect(store.screen == .playing)
         let table = try #require(store.table)

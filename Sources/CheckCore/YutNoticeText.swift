@@ -12,7 +12,7 @@ package nonisolated enum YutNoticeText {
     package static let practiceTitle = "컴퓨터와 연습"
     package static let practiceDetail = "혼자서 컴퓨터와 두어요. 기록에는 남지 않아요."
     package static let roomTitle = "방 만들기"
-    package static let roomDetail = "2~4명이 모이면 방장이 시작해요. 4명이면 마주 앉은 둘이 한 편이에요."
+    package static let roomDetail = "둘이 모이면 방장이 시작해요. 1:1로 겨뤄요."
     package static let publicRoomsTitle = "들어갈 수 있는 방"
     package static let invitesTitle = "받은 초대"
     package static let noPublicRooms = "지금 열린 방이 없어요"
@@ -20,9 +20,7 @@ package nonisolated enum YutNoticeText {
     package static let waitingForHost = "방장이 시작하기를 기다리고 있어요"
     package static let noStake = "루비는 걸지 않아요"
     package static func roomCount(_ joined: Int, _ max: Int) -> String { "\(joined)/\(max)명" }
-    package static func teamsLabel(_ teams: Bool, seats: Int) -> String {
-        seats == 4 ? (teams ? "두 편(2:2)" : "각자") : "각자"
-    }
+    package static let oneOnOne = "1:1"
 
     // 판
     package static let throwButton = "윷 던지기"
@@ -69,7 +67,7 @@ package nonisolated enum YutNoticeText {
         case .targetFocused: "그 사람은 집중 중이에요"
         case .blackout: "지금은 조용한 시간이에요"
         case .notInvited: "초대받은 방만 들어갈 수 있어요"
-        case .notEnoughPlayers: "2명 이상 모여야 시작해요"
+        case .notEnoughPlayers: "둘이 모여야 시작해요"
         case .seatsDropped: "자리를 비운 사람이 빠졌어요 — 다시 시작해 주세요"
         case .notActive: "판이 끝났어요"
         case .notYourTurn: "아직 내 차례가 아니에요"

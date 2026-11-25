@@ -299,10 +299,13 @@ package nonisolated struct YutMatchState: Decodable, Equatable, Sendable, Identi
 package nonisolated struct YutRecord: Decodable, Equatable, Hashable, Sendable {
     package var games: Int
     package var wins: Int
+    /// 순위 응답의 내 등수(보이는 줄끼리 매김). 로비 전적 · 아직 판이 없거나 전체 순위를 안 켰으면 nil.
+    package var rank: Int?
 
-    package init(games: Int, wins: Int) {
+    package init(games: Int, wins: Int, rank: Int? = nil) {
         self.games = games
         self.wins = wins
+        self.rank = rank
     }
 }
 
@@ -373,11 +376,10 @@ package nonisolated struct YutProtocolRequest: Encodable, Equatable, Sendable {
     package init() {}
 }
 
+/// 방은 1:1(2자리)만 — 대표 #d_Z2rb2dQABrTX. 자리 수 · 편 인자는 서버에 없다.
 package nonisolated struct YutCreateRequest: Encodable, Equatable, Sendable {
     package var pProtocol = YutWire.protocolVersion
     package var pPublic: Bool
-    package var pSeats: Int
-    package var pTeams: Bool
 }
 
 package nonisolated struct YutMatchRequest: Encodable, Equatable, Sendable {
@@ -417,9 +419,17 @@ package nonisolated struct YutReactRequest: Encodable, Equatable, Sendable {
     package var pKey: String
 }
 
+/// 계약 판 1 §13-6 G 서명 `(p_protocol, p_scope, p_team_id)`. 범위 · 그룹은 값이 있을 때만 싣는다(§13-6 F) —
+/// 비우면 서버가 legacy 규칙(켜기 전) · 'group'(켠 뒤)으로 답한다.
 package nonisolated struct YutRankingRequest: Encodable, Equatable, Sendable {
     package var pProtocol = YutWire.protocolVersion
-    package var pLimit: Int
+    package var pScope: String?
+    package var pTeamId: String?
+
+    package init(scope: String? = nil, teamID: String? = nil) {
+        pScope = scope
+        pTeamId = teamID
+    }
 }
 
 // MARK: - 서비스 호출(몸통은 공용 duelRPC 하나)
@@ -429,8 +439,8 @@ extension SupabaseWorkService {
         try await yutCall(.lobby, body: YutProtocolRequest(), accessToken: accessToken)
     }
 
-    package func yutCreate(accessToken: String, isPublic: Bool, seats: Int, teams: Bool) async throws -> YutActionResponse {
-        try await yutCall(.create, body: YutCreateRequest(pPublic: isPublic, pSeats: seats, pTeams: teams), accessToken: accessToken)
+    package func yutCreate(accessToken: String, isPublic: Bool) async throws -> YutActionResponse {
+        try await yutCall(.create, body: YutCreateRequest(pPublic: isPublic), accessToken: accessToken)
     }
 
     package func yutInvite(accessToken: String, matchID: String, userID: String) async throws -> YutActionResponse {
@@ -476,8 +486,8 @@ extension SupabaseWorkService {
         try await yutCall(.react, body: YutReactRequest(pMatchId: matchID, pKey: key), accessToken: accessToken)
     }
 
-    package func yutRanking(accessToken: String, limit: Int = 50) async throws -> YutRankingResponse {
-        try await yutCall(.ranking, body: YutRankingRequest(pLimit: limit), accessToken: accessToken)
+    package func yutRanking(accessToken: String, scope: String? = nil, teamID: String? = nil) async throws -> YutRankingResponse {
+        try await yutCall(.ranking, body: YutRankingRequest(scope: scope, teamID: teamID), accessToken: accessToken)
     }
 
     private func yutCall<Body: Encodable, Response: Decodable>(

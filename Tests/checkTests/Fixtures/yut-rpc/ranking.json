@@ -1,7 +1,8 @@
 {
     "me": {
-        "wins": 3,
-        "games": 6
+        "rank": 1,
+        "wins": 2,
+        "games": 2
     },
     "rows": [
         {
@@ -16,24 +17,24 @@
                 "display_name": "abto.app",
                 "status_message": null
             },
-            "wins": 3,
-            "games": 6,
+            "wins": 2,
+            "games": 2,
             "is_me": true
         },
         {
             "rank": 2,
             "user": {
-                "badge": null,
+                "badge": "operator",
                 "center": "seoul",
-                "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+                "user_id": "785b5732-75fe-4a71-931a-2e3f06e63505",
                 "character": null,
                 "avatar_url": null,
                 "focus_mode": false,
-                "display_name": "코덱스토큰도둑예은",
+                "display_name": "씨앗다섯",
                 "status_message": null
             },
-            "wins": 3,
-            "games": 7,
+            "wins": 1,
+            "games": 1,
             "is_me": false
         },
         {
@@ -48,24 +49,24 @@
                 "display_name": "코덱스토큰도둑지유",
                 "status_message": null
             },
-            "wins": 2,
-            "games": 4,
+            "wins": 0,
+            "games": 1,
             "is_me": false
         },
         {
             "rank": 4,
             "user": {
-                "badge": "operator",
+                "badge": null,
                 "center": "seoul",
-                "user_id": "785b5732-75fe-4a71-931a-2e3f06e63505",
+                "user_id": "3e240c02-8972-478e-a674-014f498a641b",
                 "character": null,
                 "avatar_url": null,
                 "focus_mode": false,
-                "display_name": "씨앗다섯",
+                "display_name": "코덱스토큰도둑예은",
                 "status_message": null
             },
-            "wins": 1,
-            "games": 4,
+            "wins": 0,
+            "games": 2,
             "is_me": false
         }
     ],

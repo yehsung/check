@@ -1,7 +1,7 @@
 {
     "state": {
-        "id": "327989f5-e171-4f72-9a21-703ba0828ef7",
-        "seq": 176,
+        "id": "68aa9811-6a3d-423f-a7c8-98b4f521133a",
+        "seq": 183,
         "host": {
             "badge": null,
             "center": "seoul",
@@ -60,119 +60,26 @@
         "events": [
             {
                 "pub": {
-                    "turn_index": 34
-                },
-                "seq": 117,
-                "kind": "turn",
-                "at_ms": 1795619956069,
-                "seat_no": 0
-            },
-            {
-                "pub": {
                     "auto": false,
-                    "roll": 11,
-                    "result": 3
-                },
-                "seq": 118,
-                "kind": "throw",
-                "at_ms": 1795619956071,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "to": 4,
-                    "auto": false,
-                    "from": 1,
-                    "side": 0,
-                    "group": [
-                        3
-                    ],
-                    "piece": 3,
-                    "result": 3,
-                    "stacks": [
-                    ],
-                    "to_prev": -1,
-                    "captures": [
-                    ]
-                },
-                "seq": 119,
-                "kind": "move",
-                "at_ms": 1795619956072,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "turn_index": 35
-                },
-                "seq": 120,
-                "kind": "turn",
-                "at_ms": 1795619956073,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "auto": false,
-                    "roll": 9,
-                    "result": 2
-                },
-                "seq": 121,
-                "kind": "throw",
-                "at_ms": 1795619956074,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "to": 99,
-                    "auto": false,
-                    "from": 19,
-                    "side": 1,
-                    "group": [
-                        1
-                    ],
-                    "piece": 1,
-                    "result": 2,
-                    "stacks": [
-                    ],
-                    "to_prev": -1,
-                    "captures": [
-                    ]
-                },
-                "seq": 122,
-                "kind": "move",
-                "at_ms": 1795619956076,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "turn_index": 36
-                },
-                "seq": 123,
-                "kind": "turn",
-                "at_ms": 1795619956076,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "auto": false,
-                    "roll": 0,
-                    "result": -1
+                    "roll": 2,
+                    "result": 1
                 },
                 "seq": 124,
                 "kind": "throw",
-                "at_ms": 1795619956077,
+                "at_ms": 1795627294843,
                 "seat_no": 0
             },
             {
                 "pub": {
-                    "to": 3,
+                    "to": 25,
                     "auto": false,
-                    "from": 4,
+                    "from": 10,
                     "side": 0,
                     "group": [
-                        3
+                        2
                     ],
-                    "piece": 3,
-                    "result": -1,
+                    "piece": 2,
+                    "result": 1,
                     "stacks": [
                     ],
                     "to_prev": -1,
@@ -181,7 +88,7 @@
                 },
                 "seq": 125,
                 "kind": "move",
-                "at_ms": 1795619956079,
+                "at_ms": 1795627294845,
                 "seat_no": 0
             },
             {
@@ -190,91 +97,18 @@
                 },
                 "seq": 126,
                 "kind": "turn",
-                "at_ms": 1795619956079,
+                "at_ms": 1795627294845,
                 "seat_no": 1
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 3,
-                    "result": 1
+                    "roll": 14,
+                    "result": 4
                 },
                 "seq": 127,
                 "kind": "throw",
-                "at_ms": 1795619956080,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "to": 1,
-                    "auto": false,
-                    "from": -1,
-                    "side": 1,
-                    "group": [
-                        2
-                    ],
-                    "piece": 2,
-                    "result": 1,
-                    "stacks": [
-                    ],
-                    "to_prev": -1,
-                    "captures": [
-                    ]
-                },
-                "seq": 128,
-                "kind": "move",
-                "at_ms": 1795619956082,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "turn_index": 38
-                },
-                "seq": 129,
-                "kind": "turn",
-                "at_ms": 1795619956082,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "auto": false,
-                    "roll": 2,
-                    "result": 1
-                },
-                "seq": 130,
-                "kind": "throw",
-                "at_ms": 1795619956083,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "to": 4,
-                    "auto": false,
-                    "from": 3,
-                    "side": 0,
-                    "group": [
-                        3
-                    ],
-                    "piece": 3,
-                    "result": 1,
-                    "stacks": [
-                    ],
-                    "to_prev": -1,
-                    "captures": [
-                    ]
-                },
-                "seq": 131,
-                "kind": "move",
-                "at_ms": 1795619956085,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "turn_index": 39
-                },
-                "seq": 132,
-                "kind": "turn",
-                "at_ms": 1795619956085,
+                "at_ms": 1795627294846,
                 "seat_no": 1
             },
             {
@@ -283,21 +117,43 @@
                     "roll": 1,
                     "result": 1
                 },
-                "seq": 133,
+                "seq": 128,
                 "kind": "throw",
-                "at_ms": 1795619956086,
+                "at_ms": 1795627294918,
                 "seat_no": 1
             },
             {
                 "pub": {
-                    "to": 2,
+                    "to": 4,
                     "auto": false,
-                    "from": 1,
+                    "from": -1,
                     "side": 1,
                     "group": [
-                        2
+                        3
                     ],
-                    "piece": 2,
+                    "piece": 3,
+                    "result": 4,
+                    "stacks": [
+                    ],
+                    "to_prev": -1,
+                    "captures": [
+                    ]
+                },
+                "seq": 129,
+                "kind": "move",
+                "at_ms": 1795627295038,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "to": 5,
+                    "auto": false,
+                    "from": 4,
+                    "side": 1,
+                    "group": [
+                        3
+                    ],
+                    "piece": 3,
                     "result": 1,
                     "stacks": [
                     ],
@@ -305,102 +161,18 @@
                     "captures": [
                     ]
                 },
-                "seq": 134,
+                "seq": 130,
                 "kind": "move",
-                "at_ms": 1795619956088,
+                "at_ms": 1795627295084,
                 "seat_no": 1
             },
             {
                 "pub": {
-                    "turn_index": 40
+                    "turn_index": 38
                 },
-                "seq": 135,
+                "seq": 131,
                 "kind": "turn",
-                "at_ms": 1795619956088,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "auto": false,
-                    "roll": 10,
-                    "result": 3
-                },
-                "seq": 136,
-                "kind": "throw",
-                "at_ms": 1795619956089,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "to": 7,
-                    "auto": false,
-                    "from": 4,
-                    "side": 0,
-                    "group": [
-                        3
-                    ],
-                    "piece": 3,
-                    "result": 3,
-                    "stacks": [
-                    ],
-                    "to_prev": -1,
-                    "captures": [
-                    ]
-                },
-                "seq": 137,
-                "kind": "move",
-                "at_ms": 1795619956091,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "turn_index": 41
-                },
-                "seq": 138,
-                "kind": "turn",
-                "at_ms": 1795619956091,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "auto": false,
-                    "roll": 10,
-                    "result": 3
-                },
-                "seq": 139,
-                "kind": "throw",
-                "at_ms": 1795619956092,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "to": 5,
-                    "auto": false,
-                    "from": 2,
-                    "side": 1,
-                    "group": [
-                        2
-                    ],
-                    "piece": 2,
-                    "result": 3,
-                    "stacks": [
-                    ],
-                    "to_prev": -1,
-                    "captures": [
-                    ]
-                },
-                "seq": 140,
-                "kind": "move",
-                "at_ms": 1795619956094,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "turn_index": 42
-                },
-                "seq": 141,
-                "kind": "turn",
-                "at_ms": 1795619956094,
+                "at_ms": 1795627295085,
                 "seat_no": 0
             },
             {
@@ -409,94 +181,41 @@
                     "roll": 9,
                     "result": 2
                 },
-                "seq": 142,
+                "seq": 132,
                 "kind": "throw",
-                "at_ms": 1795619956095,
+                "at_ms": 1795627295086,
                 "seat_no": 0
             },
             {
                 "pub": {
-                    "to": 9,
+                    "to": 22,
                     "auto": false,
-                    "from": 7,
+                    "from": 25,
                     "side": 0,
-                    "group": [
-                        3
-                    ],
-                    "piece": 3,
-                    "result": 2,
-                    "stacks": [
-                    ],
-                    "to_prev": -1,
-                    "captures": [
-                    ]
-                },
-                "seq": 143,
-                "kind": "move",
-                "at_ms": 1795619956122,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "turn_index": 43
-                },
-                "seq": 144,
-                "kind": "turn",
-                "at_ms": 1795619956124,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "auto": false,
-                    "roll": 2,
-                    "result": 1
-                },
-                "seq": 145,
-                "kind": "throw",
-                "at_ms": 1795619956127,
-                "seat_no": 1
-            },
-            {
-                "pub": {
-                    "to": 20,
-                    "auto": false,
-                    "from": 5,
-                    "side": 1,
                     "group": [
                         2
                     ],
                     "piece": 2,
-                    "result": 1,
+                    "result": 2,
                     "stacks": [
                     ],
-                    "to_prev": -1,
+                    "to_prev": 26,
                     "captures": [
                     ]
                 },
-                "seq": 146,
+                "seq": 133,
                 "kind": "move",
-                "at_ms": 1795619956130,
-                "seat_no": 1
+                "at_ms": 1795627295088,
+                "seat_no": 0
             },
             {
                 "pub": {
-                    "turn_index": 44
+                    "turn_index": 39
                 },
-                "seq": 147,
+                "seq": 134,
                 "kind": "turn",
-                "at_ms": 1795619956130,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "auto": false,
-                    "roll": 15,
-                    "result": 5
-                },
-                "seq": 148,
-                "kind": "throw",
-                "at_ms": 1795619956131,
-                "seat_no": 0
+                "at_ms": 1795627295088,
+                "seat_no": 1
             },
             {
                 "pub": {
@@ -504,39 +223,17 @@
                     "roll": 0,
                     "result": -1
                 },
-                "seq": 149,
+                "seq": 135,
                 "kind": "throw",
-                "at_ms": 1795619956132,
-                "seat_no": 0
+                "at_ms": 1795627295089,
+                "seat_no": 1
             },
             {
                 "pub": {
-                    "to": 14,
+                    "to": 4,
                     "auto": false,
-                    "from": 9,
-                    "side": 0,
-                    "group": [
-                        3
-                    ],
-                    "piece": 3,
-                    "result": 5,
-                    "stacks": [
-                    ],
-                    "to_prev": -1,
-                    "captures": [
-                    ]
-                },
-                "seq": 150,
-                "kind": "move",
-                "at_ms": 1795619956134,
-                "seat_no": 0
-            },
-            {
-                "pub": {
-                    "to": 13,
-                    "auto": false,
-                    "from": 14,
-                    "side": 0,
+                    "from": 5,
+                    "side": 1,
                     "group": [
                         3
                     ],
@@ -548,9 +245,219 @@
                     "captures": [
                     ]
                 },
+                "seq": 136,
+                "kind": "move",
+                "at_ms": 1795627295091,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "turn_index": 40
+                },
+                "seq": 137,
+                "kind": "turn",
+                "at_ms": 1795627295091,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 10,
+                    "result": 3
+                },
+                "seq": 138,
+                "kind": "throw",
+                "at_ms": 1795627295093,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "to": 0,
+                    "auto": false,
+                    "from": 22,
+                    "side": 0,
+                    "group": [
+                        2
+                    ],
+                    "piece": 2,
+                    "result": 3,
+                    "stacks": [
+                    ],
+                    "to_prev": 28,
+                    "captures": [
+                    ]
+                },
+                "seq": 139,
+                "kind": "move",
+                "at_ms": 1795627295095,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "turn_index": 41
+                },
+                "seq": 140,
+                "kind": "turn",
+                "at_ms": 1795627295095,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 11,
+                    "result": 3
+                },
+                "seq": 141,
+                "kind": "throw",
+                "at_ms": 1795627295096,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "to": 7,
+                    "auto": false,
+                    "from": 4,
+                    "side": 1,
+                    "group": [
+                        3
+                    ],
+                    "piece": 3,
+                    "result": 3,
+                    "stacks": [
+                    ],
+                    "to_prev": -1,
+                    "captures": [
+                    ]
+                },
+                "seq": 142,
+                "kind": "move",
+                "at_ms": 1795627295098,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "turn_index": 42
+                },
+                "seq": 143,
+                "kind": "turn",
+                "at_ms": 1795627295098,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 3,
+                    "result": 1
+                },
+                "seq": 144,
+                "kind": "throw",
+                "at_ms": 1795627295099,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "to": 99,
+                    "auto": false,
+                    "from": 0,
+                    "side": 0,
+                    "group": [
+                        2
+                    ],
+                    "piece": 2,
+                    "result": 1,
+                    "stacks": [
+                    ],
+                    "to_prev": -1,
+                    "captures": [
+                    ]
+                },
+                "seq": 145,
+                "kind": "move",
+                "at_ms": 1795627295101,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "turn_index": 43
+                },
+                "seq": 146,
+                "kind": "turn",
+                "at_ms": 1795627295101,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 7,
+                    "result": 2
+                },
+                "seq": 147,
+                "kind": "throw",
+                "at_ms": 1795627295119,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "to": 9,
+                    "auto": false,
+                    "from": 7,
+                    "side": 1,
+                    "group": [
+                        3
+                    ],
+                    "piece": 3,
+                    "result": 2,
+                    "stacks": [
+                    ],
+                    "to_prev": -1,
+                    "captures": [
+                    ]
+                },
+                "seq": 148,
+                "kind": "move",
+                "at_ms": 1795627295160,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "turn_index": 44
+                },
+                "seq": 149,
+                "kind": "turn",
+                "at_ms": 1795627295160,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 13,
+                    "result": 3
+                },
+                "seq": 150,
+                "kind": "throw",
+                "at_ms": 1795627295161,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "to": 3,
+                    "auto": false,
+                    "from": -1,
+                    "side": 0,
+                    "group": [
+                        3
+                    ],
+                    "piece": 3,
+                    "result": 3,
+                    "stacks": [
+                    ],
+                    "to_prev": -1,
+                    "captures": [
+                    ]
+                },
                 "seq": 151,
                 "kind": "move",
-                "at_ms": 1795619956148,
+                "at_ms": 1795627295163,
                 "seat_no": 0
             },
             {
@@ -559,40 +466,40 @@
                 },
                 "seq": 152,
                 "kind": "turn",
-                "at_ms": 1795619956149,
+                "at_ms": 1795627295163,
                 "seat_no": 1
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 7,
-                    "result": 2
+                    "roll": 10,
+                    "result": 3
                 },
                 "seq": 153,
                 "kind": "throw",
-                "at_ms": 1795619956150,
+                "at_ms": 1795627295165,
                 "seat_no": 1
             },
             {
                 "pub": {
-                    "to": 22,
+                    "to": 12,
                     "auto": false,
-                    "from": 20,
+                    "from": 9,
                     "side": 1,
                     "group": [
-                        2
+                        3
                     ],
-                    "piece": 2,
-                    "result": 2,
+                    "piece": 3,
+                    "result": 3,
                     "stacks": [
                     ],
-                    "to_prev": 21,
+                    "to_prev": -1,
                     "captures": [
                     ]
                 },
                 "seq": 154,
                 "kind": "move",
-                "at_ms": 1795619956154,
+                "at_ms": 1795627295167,
                 "seat_no": 1
             },
             {
@@ -601,25 +508,25 @@
                 },
                 "seq": 155,
                 "kind": "turn",
-                "at_ms": 1795619956160,
+                "at_ms": 1795627295167,
                 "seat_no": 0
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 8,
+                    "roll": 7,
                     "result": 2
                 },
                 "seq": 156,
                 "kind": "throw",
-                "at_ms": 1795619956162,
+                "at_ms": 1795627295168,
                 "seat_no": 0
             },
             {
                 "pub": {
-                    "to": 15,
+                    "to": 5,
                     "auto": false,
-                    "from": 13,
+                    "from": 3,
                     "side": 0,
                     "group": [
                         3
@@ -628,13 +535,13 @@
                     "result": 2,
                     "stacks": [
                     ],
-                    "to_prev": 14,
+                    "to_prev": -1,
                     "captures": [
                     ]
                 },
                 "seq": 157,
                 "kind": "move",
-                "at_ms": 1795619956164,
+                "at_ms": 1795627295170,
                 "seat_no": 0
             },
             {
@@ -643,40 +550,40 @@
                 },
                 "seq": 158,
                 "kind": "turn",
-                "at_ms": 1795619956164,
+                "at_ms": 1795627295170,
                 "seat_no": 1
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 6,
-                    "result": 2
+                    "roll": 10,
+                    "result": 3
                 },
                 "seq": 159,
                 "kind": "throw",
-                "at_ms": 1795619956165,
+                "at_ms": 1795627295171,
                 "seat_no": 1
             },
             {
                 "pub": {
-                    "to": 28,
+                    "to": 15,
                     "auto": false,
-                    "from": 22,
+                    "from": 12,
                     "side": 1,
                     "group": [
-                        2
+                        3
                     ],
-                    "piece": 2,
-                    "result": 2,
+                    "piece": 3,
+                    "result": 3,
                     "stacks": [
                     ],
-                    "to_prev": -1,
+                    "to_prev": 14,
                     "captures": [
                     ]
                 },
                 "seq": 160,
                 "kind": "move",
-                "at_ms": 1795619956168,
+                "at_ms": 1795627295173,
                 "seat_no": 1
             },
             {
@@ -685,31 +592,31 @@
                 },
                 "seq": 161,
                 "kind": "turn",
-                "at_ms": 1795619956168,
+                "at_ms": 1795627295174,
                 "seat_no": 0
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 4,
-                    "result": 2
+                    "roll": 3,
+                    "result": 1
                 },
                 "seq": 162,
                 "kind": "throw",
-                "at_ms": 1795619956169,
+                "at_ms": 1795627295175,
                 "seat_no": 0
             },
             {
                 "pub": {
-                    "to": 17,
+                    "to": 20,
                     "auto": false,
-                    "from": 15,
+                    "from": 5,
                     "side": 0,
                     "group": [
                         3
                     ],
                     "piece": 3,
-                    "result": 2,
+                    "result": 1,
                     "stacks": [
                     ],
                     "to_prev": -1,
@@ -718,7 +625,7 @@
                 },
                 "seq": 163,
                 "kind": "move",
-                "at_ms": 1795619956171,
+                "at_ms": 1795627295177,
                 "seat_no": 0
             },
             {
@@ -727,30 +634,30 @@
                 },
                 "seq": 164,
                 "kind": "turn",
-                "at_ms": 1795619956171,
+                "at_ms": 1795627295177,
                 "seat_no": 1
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 7,
+                    "roll": 4,
                     "result": 2
                 },
                 "seq": 165,
                 "kind": "throw",
-                "at_ms": 1795619956172,
+                "at_ms": 1795627295178,
                 "seat_no": 1
             },
             {
                 "pub": {
-                    "to": 99,
+                    "to": 17,
                     "auto": false,
-                    "from": 28,
+                    "from": 15,
                     "side": 1,
                     "group": [
-                        2
+                        3
                     ],
-                    "piece": 2,
+                    "piece": 3,
                     "result": 2,
                     "stacks": [
                     ],
@@ -760,7 +667,7 @@
                 },
                 "seq": 166,
                 "kind": "move",
-                "at_ms": 1795619956174,
+                "at_ms": 1795627295180,
                 "seat_no": 1
             },
             {
@@ -769,25 +676,25 @@
                 },
                 "seq": 167,
                 "kind": "turn",
-                "at_ms": 1795619956174,
+                "at_ms": 1795627295180,
                 "seat_no": 0
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 9,
+                    "roll": 6,
                     "result": 2
                 },
                 "seq": 168,
                 "kind": "throw",
-                "at_ms": 1795619956208,
+                "at_ms": 1795627295182,
                 "seat_no": 0
             },
             {
                 "pub": {
-                    "to": 19,
+                    "to": 22,
                     "auto": false,
-                    "from": 17,
+                    "from": 20,
                     "side": 0,
                     "group": [
                         3
@@ -796,13 +703,13 @@
                     "result": 2,
                     "stacks": [
                     ],
-                    "to_prev": -1,
+                    "to_prev": 21,
                     "captures": [
                     ]
                 },
                 "seq": 169,
                 "kind": "move",
-                "at_ms": 1795619956244,
+                "at_ms": 1795627295183,
                 "seat_no": 0
             },
             {
@@ -811,31 +718,31 @@
                 },
                 "seq": 170,
                 "kind": "turn",
-                "at_ms": 1795619956244,
+                "at_ms": 1795627295184,
                 "seat_no": 1
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 4,
-                    "result": 2
+                    "roll": 1,
+                    "result": 1
                 },
                 "seq": 171,
                 "kind": "throw",
-                "at_ms": 1795619956245,
+                "at_ms": 1795627295185,
                 "seat_no": 1
             },
             {
                 "pub": {
-                    "to": 2,
+                    "to": 18,
                     "auto": false,
-                    "from": -1,
+                    "from": 17,
                     "side": 1,
                     "group": [
                         3
                     ],
                     "piece": 3,
-                    "result": 2,
+                    "result": 1,
                     "stacks": [
                     ],
                     "to_prev": -1,
@@ -844,7 +751,7 @@
                 },
                 "seq": 172,
                 "kind": "move",
-                "at_ms": 1795619956247,
+                "at_ms": 1795627295187,
                 "seat_no": 1
             },
             {
@@ -853,31 +760,31 @@
                 },
                 "seq": 173,
                 "kind": "turn",
-                "at_ms": 1795619956248,
+                "at_ms": 1795627295187,
                 "seat_no": 0
             },
             {
                 "pub": {
                     "auto": false,
-                    "roll": 9,
-                    "result": 2
+                    "roll": 1,
+                    "result": 1
                 },
                 "seq": 174,
                 "kind": "throw",
-                "at_ms": 1795619956283,
+                "at_ms": 1795627295188,
                 "seat_no": 0
             },
             {
                 "pub": {
-                    "to": 99,
+                    "to": 27,
                     "auto": false,
-                    "from": 19,
+                    "from": 22,
                     "side": 0,
                     "group": [
                         3
                     ],
                     "piece": 3,
-                    "result": 2,
+                    "result": 1,
                     "stacks": [
                     ],
                     "to_prev": -1,
@@ -886,7 +793,102 @@
                 },
                 "seq": 175,
                 "kind": "move",
-                "at_ms": 1795619956285,
+                "at_ms": 1795627295190,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "turn_index": 53
+                },
+                "seq": 176,
+                "kind": "turn",
+                "at_ms": 1795627295191,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 4,
+                    "result": 2
+                },
+                "seq": 177,
+                "kind": "throw",
+                "at_ms": 1795627295192,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "to": 0,
+                    "auto": false,
+                    "from": 18,
+                    "side": 1,
+                    "group": [
+                        3
+                    ],
+                    "piece": 3,
+                    "result": 2,
+                    "stacks": [
+                    ],
+                    "to_prev": 19,
+                    "captures": [
+                    ]
+                },
+                "seq": 178,
+                "kind": "move",
+                "at_ms": 1795627295194,
+                "seat_no": 1
+            },
+            {
+                "pub": {
+                    "turn_index": 54
+                },
+                "seq": 179,
+                "kind": "turn",
+                "at_ms": 1795627295194,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 14,
+                    "result": 4
+                },
+                "seq": 180,
+                "kind": "throw",
+                "at_ms": 1795627295195,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 1,
+                    "result": 1
+                },
+                "seq": 181,
+                "kind": "throw",
+                "at_ms": 1795627295196,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "to": 99,
+                    "auto": false,
+                    "from": 27,
+                    "side": 0,
+                    "group": [
+                        3
+                    ],
+                    "piece": 3,
+                    "result": 4,
+                    "stacks": [
+                    ],
+                    "to_prev": -1,
+                    "captures": [
+                    ]
+                },
+                "seq": 182,
+                "kind": "move",
+                "at_ms": 1795627295340,
                 "seat_no": 0
             },
             {
@@ -894,9 +896,9 @@
                     "reason": "won",
                     "winner_side": 0
                 },
-                "seq": 176,
+                "seq": 183,
                 "kind": "end",
-                "at_ms": 1795619956286,
+                "at_ms": 1795627295341,
                 "seat_no": null
             }
         ],
@@ -933,8 +935,8 @@
                     "prev": -1
                 },
                 {
-                    "pos": 2,
-                    "prev": -1
+                    "pos": 0,
+                    "prev": 19
                 }
             ]
         ],
@@ -954,18 +956,18 @@
         "team_play": false,
         "turn_seat": 0,
         "end_reason": "won",
-        "last_throw": 2,
-        "turn_index": 52,
+        "last_throw": 1,
+        "turn_index": 54,
         "decision_ms": 15000,
         "throws_left": 0,
         "winner_side": 0,
-        "created_at_ms": 1795619955914,
-        "expires_at_ms": 1795620555910,
-        "started_at_ms": 1795619955927,
-        "finished_at_ms": 1795619956285,
+        "created_at_ms": 1795627294419,
+        "expires_at_ms": 1795627894415,
+        "started_at_ms": 1795627294435,
+        "finished_at_ms": 1795627295341,
         "pieces_per_side": 4,
-        "decision_started_at_ms": 1795619956282
+        "decision_started_at_ms": 1795627295196
     },
     "status": "ok",
-    "server_now_ms": 1795619956287
+    "server_now_ms": 1795627295342
 }

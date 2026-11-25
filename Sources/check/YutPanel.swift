@@ -54,8 +54,6 @@ struct YutPanel: View {
 struct YutLobbyView: View {
     @Bindable var store: YutStore
     @State private var isPublic = true
-    @State private var seats = 4
-    @State private var teams = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
@@ -63,36 +61,23 @@ struct YutLobbyView: View {
                 card {
                     Text(YutNoticeText.practiceTitle).font(.headline)
                     Text(YutNoticeText.practiceDetail).font(.callout).foregroundStyle(.secondary)
-                    HStack(spacing: 10) {
-                        Button("1:1") { store.startPractice(opponents: 1) }
-                        Button("3명") { store.startPractice(opponents: 2) }
-                        Button("4명 두 편") { store.startPractice(opponents: 3, teams: true) }
-                    }
-                    .buttonStyle(.borderedProminent)
+                    Button("컴퓨터와 1:1") { store.startPractice() }
+                        .buttonStyle(.borderedProminent)
                 }
                 card {
                     Text(YutNoticeText.roomTitle).font(.headline)
                     Text(YutNoticeText.roomDetail).font(.callout).foregroundStyle(.secondary)
-                    // 시스템 분할 단추 대신 직접 그린 칩 — 그림 뜨기(ImageRenderer)도 그대로 그린다.
-                    HStack(spacing: 6) {
-                        ForEach([2, 3, 4], id: \.self) { n in
-                            Button("\(n)명") { seats = n }
-                                .buttonStyle(.bordered)
-                                .tint(seats == n ? YutPalette.highlight : .gray)
-                        }
-                    }
-                    HStack(spacing: 16) {
-                        Toggle("공개 방(누구나 들어와요)", isOn: $isPublic)
-                        if seats == 4 { Toggle("4명이면 두 편", isOn: $teams) }
-                    }
-                    Button("방 만들기") { Task { await store.createRoom(isPublic: isPublic, seats: seats, teams: teams) } }
+                    Toggle("공개 방(누구나 들어와요)", isOn: $isPublic)
+                    Button("방 만들기") { Task { await store.createRoom(isPublic: isPublic) } }
                         .buttonStyle(.borderedProminent)
                         .disabled(store.isWorking || store.updateRequired)
                 }
-                if let record = store.lobby?.me?.record {
+                // 순위 응답의 내 줄(전적 + 등수, 한 응답이라 서로 맞다)을 먼저, 없으면 로비 전적.
+                if let record = store.ranking?.me ?? store.lobby?.me?.record {
                     card {
                         Text("내 전적").font(.headline)
-                        Text("\(record.games)판 \(record.wins)승").font(.title3.monospacedDigit())
+                        Text("\(record.games)판 \(record.wins)승" + (record.rank.map { " · \($0)등" } ?? ""))
+                            .font(.title3.monospacedDigit())
                     }
                 }
                 Spacer(minLength: 0)
@@ -161,8 +146,7 @@ struct YutRoomLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(room.host?.name ?? YutNoticeText.someone)의 방").fontWeight(.semibold)
-            Text("\(YutNoticeText.roomCount(room.joinedCount ?? 1, room.seatsMax ?? 4)) · "
-                 + YutNoticeText.teamsLabel(room.teams ?? false, seats: room.seatsMax ?? 4))
+            Text("\(YutNoticeText.roomCount(room.joinedCount ?? 1, room.seatsMax ?? 2)) · " + YutNoticeText.oneOnOne)
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -179,8 +163,8 @@ struct YutRoomView: View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("\(room?.host?.name ?? YutNoticeText.someone)의 방").font(.title2.bold())
-                Text("\(YutNoticeText.roomCount(members.filter { $0.state == "joined" }.count, room?.seatsMax ?? 4)) · "
-                     + YutNoticeText.teamsLabel(room?.teams ?? false, seats: room?.seatsMax ?? 4)
+                Text("\(YutNoticeText.roomCount(members.filter { $0.state == "joined" }.count, room?.seatsMax ?? 2)) · "
+                     + YutNoticeText.oneOnOne
                      + ((room?.isPublic ?? false) ? " · 공개 방" : " · 초대한 사람만"))
                     .foregroundStyle(.secondary)
                 ForEach(members, id: \.self) { member in
@@ -362,7 +346,7 @@ struct YutTableView: View {
             HStack(spacing: 12) {
                 if table.isPractice {
                     Button(YutNoticeText.playAgain) {
-                        store.startPractice(opponents: g.setup.players - 1, teams: g.setup.teams)
+                        store.startPractice()
                     }
                     .buttonStyle(.borderedProminent)
                 }

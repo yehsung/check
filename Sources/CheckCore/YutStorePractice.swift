@@ -4,12 +4,12 @@ import Foundation
 // 컴퓨터 차례는 `practiceDelaySeconds` 간격으로 한 걸음씩 둔다(창이 닫히면 멈추고, 다시 열면 이어 간다).
 
 extension YutStore {
-    /// 연습판 시작. opponents = 컴퓨터 수(1...3). 4명(opponents 3)일 때 teams 면 나 + 마주 앉은 컴퓨터가 한 편.
-    package func startPractice(opponents: Int, teams: Bool = true) {
+    /// 연습판 시작 — 나와 컴퓨터 하나의 1:1(대표 #d_Z2rb2dQABrTX "1대1만"). 규칙 엔진(YutSetup)은 일반형 그대로다.
+    package func startPractice() {
         botTask?.cancel()
         botTask = nil
-        let count = min(max(opponents, 1), 3) + 1
-        let setup = YutSetup(players: count, teams: teams)
+        let count = 2
+        let setup = YutSetup(players: count, teams: false)
         let first = Int(practiceRoll()) % count
         var names = [YutNoticeText.me]
         for i in 1..<count { names.append(YutNoticeText.bot(i)) }

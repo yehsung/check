@@ -341,8 +341,8 @@ package final class YutStore {
         if case .success(let response) = result, response.status == .ok { ranking = response }
     }
 
-    package func createRoom(isPublic: Bool, seats: Int, teams: Bool) async {
-        await act { service, token in try await service.yutCreate(accessToken: token, isPublic: isPublic, seats: seats, teams: teams) }
+    package func createRoom(isPublic: Bool) async {
+        await act { service, token in try await service.yutCreate(accessToken: token, isPublic: isPublic) }
     }
 
     package func invite(userID: String) async {

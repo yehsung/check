@@ -77,13 +77,13 @@ private func yrrPaperPixels(_ bitmap: NSBitmapImageRep) -> Int {
 
 /// 정한 윷으로 연습판을 몇 걸음 굴려 둔다(내 차례 · 고르기에서 멈춘다).
 @MainActor
-private func yrrPractice(_ store: YutStore, opponents: Int, teams: Bool, seed: UInt64, actions: Int) {
+private func yrrPractice(_ store: YutStore, seed: UInt64, actions: Int) {
     var s = seed
     store.practiceRoll = {
         s = s &* 6364136223846793005 &+ 1442695040888963407
         return Int((s >> 33) % 16)
     }
-    store.startPractice(opponents: opponents, teams: teams)
+    store.startPractice()
     var n = 0
     while let p = store.practice, p.game.winnerSide == nil {
         let mine = p.game.turnSeat == p.mySeat
@@ -100,7 +100,7 @@ private func yrrPractice(_ store: YutStore, opponents: Int, teams: Bool, seed: U
 @MainActor
 @Suite("아잉 윷놀이 화면 렌더", .serialized)
 struct V03xxYutPanelRenderTests {
-    @Test("로비 · 방 · 연습판(1:1 · 2:2) · 온라인 판 · 결과 — 그림을 남기고 말판이 그려졌는지 본다")
+    @Test("로비 · 방 · 연습판(1:1) · 온라인 판 · 결과 — 그림을 남기고 말판이 그려졌는지 본다")
     func renders() throws {
         let sub = "yut"
         // ① 로비(받은 초대 · 공개 방 · 순위).
@@ -121,18 +121,12 @@ struct V03xxYutPanelRenderTests {
 
         // ③ 연습판 1:1 — 내 차례 · 고르기(움직일 말 · 갈 자리 표시).
         let practice = yrrStore()
-        yrrPractice(practice, opponents: 1, teams: true, seed: 41, actions: 24)
+        yrrPractice(practice, seed: 41, actions: 24)
         let table = try #require(practice.table)
         #expect(table.isMyTurn && table.game.phase == .moving && !table.legal.isEmpty)
         let practiceBitmap = try yrrBitmap(practice)
         MiniGameSnapshots.save(practiceBitmap, name: "3-practice-1v1.png", sub: sub)
         #expect(yrrPaperPixels(practiceBitmap) > 5_000, "말판이 안 그려졌다")
-
-        // ④ 연습판 4명 두 편.
-        let teams = yrrStore()
-        yrrPractice(teams, opponents: 3, teams: true, seed: 7, actions: 60)
-        #expect(teams.table?.game.setup.teams == true)
-        MiniGameSnapshots.save(try yrrBitmap(teams), name: "4-practice-2v2.png", sub: sub)
 
         // ⑤ 온라인 판(서버 원문 — 내 차례, 모 · 걸 줄).
         let online = yrrStore()
@@ -145,8 +139,14 @@ struct V03xxYutPanelRenderTests {
 
         // ⑥ 결과(연습판 끝까지).
         let done = yrrStore()
-        yrrPractice(done, opponents: 1, teams: true, seed: 5, actions: Int.max)
+        yrrPractice(done, seed: 5, actions: Int.max)
         #expect(done.screen == .finished)
         MiniGameSnapshots.save(try yrrBitmap(done), name: "6-result.png", sub: sub)
+    }
+
+    @Test("일일 미션 daily_yut 줄 아이콘 = 미니게임 창의 윷놀이 문 기호")
+    func missionIcon() {
+        #expect(DailyMissionCopy.icon(game: "yut") == YutEntryIcon.resolved)
+        #expect(DailyMissionCopy.icon(game: "yut") != AchievementCopy.fallbackIcon)
     }
 }

@@ -84,6 +84,12 @@ object SignUpText {
     const val previewUsedUp: String = "더 쓸 수 없는 코드예요"
     const val previewFull: String = "인원이 다 찬 그룹이에요"
 
+    /**
+     * 〔판 10 · WP-13〕 켜기 전(legacy) `team_preview` 는 어떤 코드에도 `not_enabled` 다(계약 §13 ◇39) — 초대 링크로 채운 코드에 '코드를 확인해 주세요'를
+     * 세우면 맞는 링크를 틀렸다고 말한다. 중립 한 줄(그룹 들어가기 시트 `GroupListText.joinNotEnabled` 와 같은 글자).
+     */
+    const val previewNotEnabled: String = "아직 그룹에 들어갈 수 없어요 · 곧 열려요"
+
     /** legacy `join_team` 0행 — 서버가 받지 않았다(코드가 바뀌었거나 들 수 없는 팀). 무소속 카드에서 같은 코드로 헛왕복하지 않게 미리보기를 비운다. */
     const val joinRejected: String = "들어가지 못했어요 · 코드를 다시 확인해 주세요"
 
@@ -150,11 +156,12 @@ object SignUpText {
         return parts.joinToString(" · ")
     }
 
-    /** group `team_preview` 의 ok 아닌 상태 → 코드 칸 아래 한 줄(모르는 낱말 · not_enabled 는 '코드를 확인해 주세요'로 접는다). */
+    /** group `team_preview` 의 ok 아닌 상태 → 코드 칸 아래 한 줄(모르는 낱말은 '코드를 확인해 주세요'로 접는다 · not_enabled 는 중립 '곧 열려요' — ◇39). */
     fun groupPreviewFailure(status: String?): String = when (status) {
         RPCStatus.expired -> previewExpired
         RPCStatus.usedUp -> previewUsedUp
         RPCStatus.full -> previewFull
+        RPCStatus.notEnabled -> previewNotEnabled
         else -> previewMiss
     }
 

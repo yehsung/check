@@ -86,6 +86,19 @@ class TeamJoinForm(
     /** 코드 미리보기 재입력 경합 방지(마지막 요청 우선). 세션과 무관 — 비로그인에서도 쓴다. */
     private var previewGeneration = 0
 
+    /**
+     * 〔판 10 · WP-13〕 바깥이 코드 칸을 채운 횟수(초대 링크 — 가입 초대 칸 · 지금 탭 합류 카드). 칸은 처음 그릴 때만 [teamCode] 를 읽고 그 뒤로는
+     * 칸 → 흐름 한 방향이라, **이미 떠 있는 칸**은 이 값이 바뀔 때 [teamCode] 로 글을 갈아 끼운다(ui TeamJoinFields). 미리보기는 칸이 부른다.
+     */
+    val prefillSerial: MutableStateFlow<Int> = MutableStateFlow(0)
+
+    /** 〔WP-13〕 코드 칸을 바깥 값으로 채운다(만들기 모드였으면 코드 입력으로 돌린다 — 앞 미리보기 잔상도 지운다). */
+    fun prefillCode(code: String) {
+        if (isCreateTeamMode.value) toggleCreateTeamMode()
+        teamCode.value = code
+        prefillSerial.value += 1
+    }
+
     /** 정규화한 코드에 글자가 있는가(가입 화면 — 초대 코드는 선택이라 비었으면 합류를 건너뛴다). */
     val hasCode: Boolean get() = normalizeInviteCode(teamCode.value).isNotEmpty()
 

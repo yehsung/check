@@ -56,6 +56,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.isComposing
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 팀 칸 규칙(순수 — 시험이 잰다). */
@@ -101,6 +102,15 @@ fun TeamJoinFields(form: TeamJoinForm, onSubmit: () -> Unit, modifier: Modifier 
     val groupPreview by form.groupPreview.collectAsState()
     val code = rememberFlowField(form.teamCode)
     val teamName = rememberFlowField(form.createTeamName)
+    // 〔판 10 · WP-13〕 초대 링크가 떠 있는 칸을 채웠다 — 칸 글을 흐름 값으로 갈아 끼운다(그 뒤 정규화 · 미리보기는 아래 두 효과가 평소처럼 한다).
+    // 조합 중(한글 입력 도중)이면 조합이 끝난 뒤에 덮는다 — 조합을 끊지 않게.
+    val prefill by form.prefillSerial.collectAsState()
+    LaunchedEffect(form, prefill) {
+        if (prefill == 0) return@LaunchedEffect
+        snapshotFlow { code.isComposing }.first { composing -> !composing }
+        val wanted = form.teamCode.value
+        if (!code.isComposing && code.text.toString() != wanted) code.setTextAndPlaceCursorAtEnd(wanted)
+    }
 
     if (!createMode) {
         // 대문자 · 공백/하이픈 제거(맥 TeamCodeField) → 0.5초 디바운스 뒤 미리보기(마지막 요청 우선 — 스토어가 경합을 막는다).

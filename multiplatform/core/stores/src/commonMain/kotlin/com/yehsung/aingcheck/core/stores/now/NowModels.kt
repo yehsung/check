@@ -55,6 +55,9 @@ object NowText {
     const val todayLabel = "오늘 누적"
     const val noTeamTitle = "팀에 속해 있지 않아요"
     const val noTeamBody = "팀 코드로 합류하거나 새 팀을 만들면 근무 시간과 주간 목표가 여기에 보여요"
+
+    /** 〔판 10 · WP-13〕 그룹 화면 문이 닫힌 동안 받은 초대 링크(팀이 있을 때 — A-30 · 계약 ◇39 '곧 열려요' 중립 한 줄). */
+    const val inviteLinkSoon = "그룹 초대 링크는 곧 열려요"
     const val loadFailed = "지금 상태를 불러오지 못했어요. 아래로 당겨 다시 시도해 주세요"
     const val networkFailed = MobileLoadText.checkConnection
 

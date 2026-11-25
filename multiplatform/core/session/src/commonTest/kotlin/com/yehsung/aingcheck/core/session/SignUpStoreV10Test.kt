@@ -148,6 +148,48 @@ class SignUpStoreV10Test {
         h.assertClean()
     }
 
+    /**
+     * 〔판 10 · WP-13〕 초대 링크로 채운 칸(prefillCode)으로 가입하면 합류를 해 본 **뒤, 로그인 상태가 되기 전에** 알린다(앱 모델이 쥔 링크를 지운다 —
+     * 안 지우면 로그인 직후 같은 그룹의 들어가기 시트가 또 뜬다). 결과와 무관(실패해도 알린다). 칸이 비었으면 알리지 않는다(기준선).
+     */
+    @Test
+    fun inviteCodeUseIsAnnouncedBeforeSignIn() = runTest {
+        val h = SessionHarness(this) { r ->
+            when {
+                r.path == "/auth/v1/signup" -> auth("new-access", "new-refresh", "u-new")
+                r.rpcName == "lookup_team_by_code" -> legacyPreview
+                r.rpcName == "join_team" -> Reply.Json("""{"message":"boom"}""", 500)
+                else -> base(r)
+            }
+        }
+        val store = SignUpStore(h.store)
+        val signedInWhenTold = mutableListOf<Boolean>()
+        store.onInviteCodeUsed = { signedInWhenTold += h.store.isSignedIn }
+        // 만들기 모드였어도 링크는 코드 입력으로 돌린다(앞 잔상 없이).
+        store.teamForm.isCreateTeamMode.value = true
+        store.teamForm.prefillCode("K7Q2M9XA")
+        assertFalse(store.teamForm.isCreateTeamMode.value)
+        assertEquals("K7Q2M9XA", store.teamForm.teamCode.value)
+        assertEquals(1, store.teamForm.prefillSerial.value, "떠 있는 칸이 글을 갈아 끼울 신호")
+        store.fill()
+        store.submit()!!.join()
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedIn, h.store.phase)
+        assertEquals(listOf(false), signedInWhenTold, "합류를 해 본 뒤 · 로그인 전에 한 번")
+        assertIs<TeamJoinForm.Outcome.Failed>(store.inviteOutcome)
+
+        // 기준선: 칸이 비면 합류도 알림도 없다.
+        val plain = SessionHarness(this) { r -> if (r.path == "/auth/v1/signup") auth("new-access", "new-refresh", "u-new") else base(r) }
+        val bare = SignUpStore(plain.store)
+        var told = 0
+        bare.onInviteCodeUsed = { told += 1 }
+        bare.fill()
+        bare.submit()!!.join()
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedIn, plain.store.phase)
+        assertEquals(0, told)
+    }
+
     /** 미리보기가 '못 찾음'이어도 가입은 된다(A-21 — 판 9 는 코드 미확인이면 가드가 막았다). 칸에 코드가 있으니 합류는 한 번 해 본다. */
     @Test
     fun previewMissDoesNotBlockSignUp() = runTest {
@@ -240,7 +282,10 @@ class SignUpStoreV10Test {
         h.assertClean()
     }
 
-    /** group 미리보기의 실패 이유(expired · used_up · full → 각자 · not_found · not_enabled · 함수 없음 → '코드를 확인해 주세요'). */
+    /**
+     * group 미리보기의 실패 이유(expired · used_up · full → 각자 · not_found · 함수 없음 → '코드를 확인해 주세요').
+     * 〔WP-13〕 not_enabled 는 중립 '곧 열려요'(◇39 — 켜기 전엔 어떤 코드에도 not_enabled 라 초대 링크 코드를 틀렸다고 말하지 않는다).
+     */
     @Test
     fun groupPreviewFailureReasons() = runTest {
         var reply: Reply = Reply.Json("""{"status":"expired"}""")
@@ -253,7 +298,7 @@ class SignUpStoreV10Test {
             Reply.Json("""{"status":"used_up"}""") to SignUpText.previewUsedUp,
             Reply.Json("""{"status":"full"}""") to SignUpText.previewFull,
             Reply.Json("""{"status":"not_found"}""") to SignUpText.previewMiss,
-            Reply.Json("""{"status":"not_enabled"}""") to SignUpText.previewMiss,
+            Reply.Json("""{"status":"not_enabled"}""") to SignUpText.previewNotEnabled,
             SessionFixtures.pgrst202 to SignUpText.previewMiss,
         )) {
             reply = r

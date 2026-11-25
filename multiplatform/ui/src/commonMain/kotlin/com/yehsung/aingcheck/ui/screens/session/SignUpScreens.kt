@@ -88,8 +88,9 @@ object SignUpFieldRules {
  * 가입 화면. [confirmEmail] 이 있으면(미확인 계정의 출구) 들어가면서 코드를 다시 보내고 코드 단계에 선다 — 한 번만.
  * 화면을 떠나면 날아가 있는 왕복과 카운트다운만 끊는다(store.cancelPendingWork).
  *
- * @param social 구글·애플 단추가 할 일(WP-16 이 채운다 — 기본은 꺼진 단추).
+ * @param social 구글·애플 단추가 할 일(Android 셸이 SocialSignInStore 로 채운다 — 기본은 꺼진 단추: 소셜 로그인이 없는 조립).
  * @param onBackToLogin 소셜 가입 화면의 [로그인으로 돌아가기](이메일 계정은 로그인만). null 이면 단추를 달지 않는다(시스템 뒤로가기만).
+ * @param socialNotice 〔판 10 WP-16〕 소셜 로그인 한 줄(브라우저 없음 · 공급자 거절 · 교환 실패 — 단추 아래).
  */
 @Composable
 fun SignUpScreen(
@@ -98,6 +99,7 @@ fun SignUpScreen(
     modifier: Modifier = Modifier,
     social: SocialSignInActions = SocialSignInActions.None,
     onBackToLogin: (() -> Unit)? = null,
+    socialNotice: String? = null,
 ) {
     val stage by store.stageFlow.collectAsState()
     val notice by store.noticeFlow.collectAsState()
@@ -157,6 +159,7 @@ fun SignUpScreen(
             stage == SignUpStore.Stage.ConfirmCode -> CodeEntryGroup(store.confirmSentEmail, code, ::submit, Modifier.padding(top = AingDimens.space6))
             path == SignUpStore.Path.social -> {
                 SocialSignInSlot(social, Modifier.padding(top = AingDimens.space6).testTag(SocialTags.SLOT))
+                socialNotice?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = AingDimens.space3).testTag(SocialTags.NOTICE)) }
                 HelpText(SignUpText.existingEmailHelp, Modifier.padding(top = AingDimens.space4))
                 if (onBackToLogin != null) {
                     AingButton(SignUpText.backToLogin, onBackToLogin, Modifier.padding(top = AingDimens.space1).testTag(SignUpTags.BACK_TO_LOGIN),

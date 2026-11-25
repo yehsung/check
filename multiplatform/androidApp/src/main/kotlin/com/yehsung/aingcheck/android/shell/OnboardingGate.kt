@@ -1,29 +1,45 @@
-// 계약: server-contract.md §1-8 · §3-1(app_bootstrap.me — display_name_pending · age_confirmed · terms_version · suspended) · §13-7(약관 판 글자)
-//       WBS WP-04(OnboardingGate 자리 · 정지 띠) · WP-16(별명 정하기 단계) · A-22 · 판 10 배치 B안(layout-B.md — 정지 띠는 지금 · 나 탭 위)
+// 계약: server-contract.md §1-8 · §3-1(app_bootstrap.me — display_name_pending · age_confirmed · terms_version · suspended · complete_profile) · §13-7(약관 판 글자)
+//       WBS WP-04(OnboardingGate 자리 · 정지 띠) · WP-16(별명 정하기 단계 · 대결 중 미루기 — 덧붙임 6 ②) · A-22 · 판 10 배치 B안(layout-B.md — 정지 띠는 지금 · 나 탭 위)
+//       인계 android-social-login-handoff.md §5(대결 중이면 판이 끝난 뒤로 미룬다 — 판 화면 위에 덮지 않음)
 //
-// 〔판 10 WP-04〕 로그인 뒤 탭 **앞**의 문. 차례: ① 별명 정하기(구글·애플 첫 로그인 — WP-16 이 화면을 단다, 지금은 자리만) → ② 만 14세 · 새 약관 판
-// 한 번 확인(group 모드에서만) → ③ 탭. 정지 띠의 자리 판정도 여기 둔다(셸이 위 막대 자리에 그린다).
+// 〔판 10 WP-04 · WP-16〕 로그인 뒤 탭 **앞**의 문. 차례: ① 별명 정하기(구글·애플 첫 로그인 — `me.display_name_pending`, ok 까지 탭을 막는다) →
+// ② 만 14세 · 새 약관 판 한 번 확인(group 모드에서만 — **대결이 흐르거나 대결 화면이 떠 있으면 탭을 그대로 두고 판이 끝난 뒤로 미룬다**) → ③ 탭.
+// 별명 단계에서 동의한 판은 ②가 다시 묻지 않는다(서버 문 다시 읽기가 오기 전에도). 정지 띠의 자리 판정도 여기 둔다(셸이 위 막대 자리에 그린다).
 package com.yehsung.aingcheck.android.shell
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.android.nav.AppScreens
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.routing.AingRoute
+import com.yehsung.aingcheck.android.screens.session.LaunchEntry
 import com.yehsung.aingcheck.core.session.app.ServerGateState
 import com.yehsung.aingcheck.core.session.onboarding.AgeTermsConfirmStore
+import com.yehsung.aingcheck.core.session.onboarding.ProfileCompletionStore
+import com.yehsung.aingcheck.core.stores.games.defersOnboardingPrompt
 import com.yehsung.aingcheck.core.stores.me.signOut
 import com.yehsung.aingcheck.ui.screens.session.AgeTermsConfirmScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** 온보딩 문의 단계. */
 @Suppress("EnumEntryName")
 enum class OnboardingStep {
-    /** 별명 정하기(`me.display_name_pending` — 구글·애플 첫 로그인의 임시 별명). WP-16 이 화면을 줄 때만 선다. */
+    /** 방금 구글·애플로 들인 계정의 첫 `app_bootstrap` 을 기다린다(잠깐 — [OnboardingGateRules.BOOTSTRAP_WAIT_MILLIS] 뒤에는 넘어간다). */
+    loading,
+
+    /** 별명 정하기(`me.display_name_pending` — 구글·애플 첫 로그인의 임시 별명). 화면이 붙었을 때만 선다(셸 시험 · 데스크톱은 없음). */
     displayName,
 
     /** 만 14세 · 새 약관 판 한 번 확인(`confirm_age`). */
@@ -39,41 +55,99 @@ object OnboardingGateRules {
     fun displayNamePending(state: ServerGateState): Boolean = state.me?.displayNamePending == true
 
     /**
-     * 지금 그릴 단계. [pendingTermsVersion] 은 한 번 확인 스토어의 판정(null = 안 띄움). [hasDisplayNameStep] 은 별명 화면이 붙었는지(WP-16 전 false —
-     * 화면이 없는 단계로 사람을 가두지 않는다).
+     * 지금 그릴 단계. [pendingTermsVersion] 은 한 번 확인 스토어의 판정(null = 안 띄움). [hasDisplayNameStep] 은 별명 화면이 붙었는지(없으면 false —
+     * 화면이 없는 단계로 사람을 가두지 않는다). [needsProfile] 은 별명 스토어 판정(기본 = 서버 문 그대로 — 마친 뒤 다시 읽기 전에는 스토어가 내린다).
+     * [defersConfirm] 은 대결이 흐르거나 대결 화면이 떠 있는가 — 그동안 한 번 확인을 세우지 않는다(탭 · 판 화면 그대로). 단 확인 화면이 **이미 서 있으면**
+     * ([confirmShowing]) 그대로 둔다 — 다른 기기 판 id 가 늦게 와도 체크하던 화면이 탭으로 튀지 않게(탭이 막혀 있어 이 기기는 판을 열 수 없다).
+     * 별명 단계는 미루지 않는다 — 별명을 정하기 전에는 탭에 들어갈 수 없어 이 기기에 판이 없다.
      */
-    fun step(state: ServerGateState, pendingTermsVersion: String?, hasDisplayNameStep: Boolean): OnboardingStep = when {
-        hasDisplayNameStep && displayNamePending(state) -> OnboardingStep.displayName
-        pendingTermsVersion != null -> OnboardingStep.ageTerms
+    fun step(
+        state: ServerGateState,
+        pendingTermsVersion: String?,
+        hasDisplayNameStep: Boolean,
+        needsProfile: Boolean = displayNamePending(state),
+        defersConfirm: Boolean = false,
+        confirmShowing: Boolean = false,
+        awaitingBootstrap: Boolean = false,
+    ): OnboardingStep = when {
+        hasDisplayNameStep && awaitingBootstrap -> OnboardingStep.loading
+        hasDisplayNameStep && needsProfile -> OnboardingStep.displayName
+        pendingTermsVersion != null && (confirmShowing || !defersConfirm) -> OnboardingStep.ageTerms
         else -> OnboardingStep.tabs
     }
+
+    /** 미루는 동안 다시 볼 간격(서버가 말한 진행 판 id 처럼 Compose 상태가 아닌 값이 섞여 있다). */
+    const val DEFER_POLL_MILLIS: Long = 1_000
+
+    /** 방금 소셜로 들인 계정의 첫 서버 문을 기다리는 상한(못 받으면 — 망 · 옛 서버 — 탭으로 넘어간다. 다음 다시 읽기가 별명 단계를 세운다). */
+    const val BOOTSTRAP_WAIT_MILLIS: Long = 5_000
+
+    /** 방금 구글·애플로 들인 계정인데 그 계정의 `app_bootstrap` 을 아직 못 받았다(별명 단계를 알 수 없다). */
+    fun awaitingSocialBootstrap(state: ServerGateState, socialAccount: String?): Boolean =
+        state.accountID != null && state.accountID == socialAccount && state.bootstrap == null
+
+    /** 별명 단계에서 마친 판을 한 번 확인의 '마침'으로 옮긴다(같은 판을 두 번 묻지 않게). 한 번 확인 쪽이 따로 마쳤으면 그것이 먼저다. */
+    fun confirmSettled(confirm: AgeTermsConfirmStore.Settled?, profile: ProfileCompletionStore.Settled?): AgeTermsConfirmStore.Settled? =
+        confirm ?: profile?.let { AgeTermsConfirmStore.Settled(it.userID, it.termsVersion) }
 
     /** 정지 띠를 이 화면 위에 달까 — 정지 중이고 지금 탭 · 나 탭 **뿌리**일 때만(B안). [current] 는 `CurrentDest.of(entry)`. */
     fun showsSuspendedBanner(current: Any?, suspended: Boolean): Boolean = suspended && (current == Dest.NowHome || current == Dest.MeHome)
 }
 
 /**
- * 탭 앞의 문. [displayNameStep] 은 WP-16 이 넘길 별명 정하기 화면(그 전엔 null — 단계를 건너뛴다). 탭이 아닌 단계를 그리는 동안은 보이는 라우트를
- * null 로 알린다(푸시 숨김 판정이 탭 화면을 보고 있다고 여기지 않게).
+ * 탭 앞의 문. [displayNameStep] 은 별명 정하기 화면(계정마다 한 벌인 [ProfileCompletionStore] 를 받는다 — 셸 시험은 null 이라 단계를 건너뛴다).
+ * 탭이 아닌 단계를 그리는 동안은 보이는 라우트를 null 로 알린다(푸시 숨김 판정이 탭 화면을 보고 있다고 여기지 않게).
  */
 @Composable
 internal fun OnboardingGate(
     app: AppScreens,
     onVisibleRoute: (AingRoute?) -> Unit,
-    displayNameStep: (@Composable () -> Unit)? = null,
+    displayNameStep: (@Composable (ProfileCompletionStore) -> Unit)? = null,
     tabs: @Composable () -> Unit,
 ) {
     val session = app.phone.session
     val gate by session.serverGate.stateFlow.collectAsState()
-    // 계정마다 한 벌(체크 칸 · '마침' 기록이 다음 계정에 새지 않게).
+    // 계정마다 한 벌(체크 칸 · 별명 칸 · '마침' 기록이 다음 계정에 새지 않게).
     val confirm = remember(session, gate.accountID) { AgeTermsConfirmStore(session) }
-    val settled by confirm.settledFlow.collectAsState()
-    val pending = confirm.pendingTermsVersion(gate, settled)
+    val profile = remember(session, gate.accountID) { ProfileCompletionStore(session) }
+    val confirmSettled by confirm.settledFlow.collectAsState()
+    val profileSettled by profile.settledFlow.collectAsState()
+    val pending = confirm.pendingTermsVersion(gate, OnboardingGateRules.confirmSettled(confirmSettled, profileSettled))
+    // 대결 중 미루기: 판 · 대결 화면을 1초마다 다시 본다(미루는 동안만). 확인 화면이 한 번 서면 그대로 둔다.
+    var pollTick by remember(gate.accountID) { mutableIntStateOf(0) }
+    var confirmShowing by remember(gate.accountID) { mutableStateOf(false) }
+    val defers = key(pollTick) { pending != null && app.phone.games.defersOnboardingPrompt }
+    LaunchedEffect(defers) {
+        while (defers) {
+            delay(OnboardingGateRules.DEFER_POLL_MILLIS)
+            pollTick += 1
+        }
+    }
+    // 방금 구글·애플로 들인 계정: 첫 서버 문(별명 단계 여부)을 잠깐 기다린다 — 새 가입자가 별명 화면 전에 탭을 보지 않게.
+    val socialAccount by (app.social?.signedInAccountFlow ?: noSocialAccount).collectAsState()
+    var bootstrapWaitOver by remember(gate.accountID) { mutableStateOf(false) }
+    val awaitingBootstrap = !bootstrapWaitOver && OnboardingGateRules.awaitingSocialBootstrap(gate, socialAccount)
+    LaunchedEffect(awaitingBootstrap) {
+        if (awaitingBootstrap) {
+            delay(OnboardingGateRules.BOOTSTRAP_WAIT_MILLIS)
+            bootstrapWaitOver = true
+        }
+    }
     val scope = rememberCoroutineScope()
-    when (OnboardingGateRules.step(gate, pending, hasDisplayNameStep = displayNameStep != null)) {
+    val step = OnboardingGateRules.step(
+        gate, pending, hasDisplayNameStep = displayNameStep != null,
+        needsProfile = profile.needsProfile(gate, profileSettled), defersConfirm = defers, confirmShowing = confirmShowing,
+        awaitingBootstrap = awaitingBootstrap,
+    )
+    SideEffect { confirmShowing = step == OnboardingStep.ageTerms }
+    when (step) {
+        OnboardingStep.loading -> {
+            LaunchedEffect(Unit) { onVisibleRoute(null) }
+            LaunchEntry()
+        }
         OnboardingStep.displayName -> {
             LaunchedEffect(Unit) { onVisibleRoute(null) }
-            displayNameStep?.invoke()
+            displayNameStep?.invoke(profile)
         }
         OnboardingStep.ageTerms -> {
             LaunchedEffect(Unit) { onVisibleRoute(null) }
@@ -82,3 +156,6 @@ internal fun OnboardingGate(
         OnboardingStep.tabs -> tabs()
     }
 }
+
+/** 소셜 로그인 스토어가 없는 조립(셸 시험 · 계측 스텁)의 빈 값. */
+private val noSocialAccount: StateFlow<String?> = MutableStateFlow(null)

@@ -10,13 +10,18 @@
 //     ③ 위젯 넷 다시 그리기(스냅숏이 비었으니 로그인 안내로)
 //     로그인 화면으로 가는 일은 세션 단계(SignedOut)가 한다 — 셸이 SessionNavHost 로 바꾼다.
 // 실패한 삭제는 5 를 하지 않는다(로그인 상태 그대로 — 알림·토큰·위젯을 건드리면 살아 있는 계정의 알림이 끊긴다).
+// 〔판 10 WP-16〕 구글·애플로만 든 계정(삭제 화면이 연 때 읽은 `my_account.providers` 에 'email' 없음)은 1 이 비밀번호 대신 그 공급자 재로그인이다
+//   (소셜 로그인 스토어 reauthenticate — 브라우저) → 같은 사람 → 애플이면 `account-delete-apple` → 2~4 그대로(세션 스토어 deleteSocialAccount). 5 는 같다.
 package com.yehsung.aingcheck.android.screens.account
 
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import com.yehsung.aingcheck.android.widget.AingWidgetUpdater
+import com.yehsung.aingcheck.core.session.social.SocialSignInStore
 import com.yehsung.aingcheck.core.stores.me.MeStore
+import com.yehsung.aingcheck.core.stores.me.accountDeletionIsSocial
 import com.yehsung.aingcheck.core.stores.me.deleteAccount
+import com.yehsung.aingcheck.core.stores.me.deleteSocialAccount
 
 /** 삭제가 끝난 뒤 이 기기에서 할 일(순서 그대로 부른다). */
 interface AndroidAccountCleanup {
@@ -48,11 +53,23 @@ class DefaultAndroidAccountCleanup(
     override suspend fun refreshWidgets() = AingWidgetUpdater.updateAll(context)
 }
 
-/** [영구 삭제] 한 번. 화면(AccountDeletionScreen)의 onDelete 가 이것을 띄운다 — 삭제로 가는 길은 이것 하나. */
-class AccountDeletionFlow(private val store: MeStore, private val cleanup: AndroidAccountCleanup) {
+/**
+ * [영구 삭제] 한 번. 화면(AccountDeletionScreen)의 onDelete 가 이것을 띄운다 — 삭제로 가는 길은 이것 하나.
+ * [social] 은 앱의 소셜 로그인 스토어(구글·애플로만 든 계정의 재로그인). null 이면 소셜 갈래가 없다(비밀번호 길만 — 판 9 그대로).
+ */
+class AccountDeletionFlow(
+    private val store: MeStore,
+    private val cleanup: AndroidAccountCleanup,
+    private val social: SocialSignInStore? = null,
+) {
     /** 지웠으면 true(이 기기 정리까지 끝났다), 아니면 false(로그인 상태 그대로 — 이유는 store.accountDeletionNotice). */
     suspend fun run(): Boolean {
-        val deleted = store.deleteAccount()
+        val reauth = social
+        val deleted = if (store.accountDeletionIsSocial && reauth != null) {
+            store.deleteSocialAccount(reauth::reauthenticate)
+        } else {
+            store.deleteAccount()
+        }
         if (!deleted) return false
         cleanup.cancelNotifications()
         cleanup.deletePushToken()

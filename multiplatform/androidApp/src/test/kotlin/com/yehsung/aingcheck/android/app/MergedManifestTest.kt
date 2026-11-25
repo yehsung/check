@@ -154,6 +154,27 @@ class MergedManifestTest {
         assertEquals(1, web.size)
     }
 
+    /**
+     * 〔판 10 WP-16〕 구글·애플 로그인 복귀 `aingcheck://auth/callback` 을 MainActivity 가 받는다(브라우저가 BROWSABLE 로 부른다). 지금 `aingcheck` 스킴
+     * filter(호스트 · 경로 없음)가 이미 받으므로 따로 filter 를 두지 않는다 — 그 filter 를 좁히거나(호스트를 박아) 지우면 빨강이다.
+     * 판 13(WP-13)이 https 앱 링크 filter 를 더해도 이 시험은 그대로다(VIEW filter 중 하나가 맞으면 된다).
+     */
+    @Test
+    fun socialAuthCallbackReachesMainActivity() {
+        val main = component("activity", "com.yehsung.aingcheck.android.shell.MainActivity")
+        val catches = main.children("intent-filter").any { f ->
+            val view = f.children("action").any { it.a("name") == "android.intent.action.VIEW" }
+            val categories = f.children("category").mapNotNull { it.a("name") }.toSet()
+            val data = f.children("data")
+            val schemes = data.mapNotNull { it.a("scheme") }.toSet()
+            val hosts = data.mapNotNull { it.a("host") }.toSet()
+            val paths = data.mapNotNull { it.a("path") ?: it.a("pathPrefix") }.toSet()
+            view && "android.intent.category.BROWSABLE" in categories && "android.intent.category.DEFAULT" in categories &&
+                "aingcheck" in schemes && (hosts.isEmpty() || "auth" in hosts) && (paths.isEmpty() || paths.any { "/callback".startsWith(it) })
+        }
+        assertTrue("aingcheck://auth/callback 을 받는 VIEW · BROWSABLE filter 가 없다", catches)
+    }
+
     @Test
     fun firebaseNeverAutoInitializes() {
         val providers = application.children("provider").mapNotNull { it.a("name") }

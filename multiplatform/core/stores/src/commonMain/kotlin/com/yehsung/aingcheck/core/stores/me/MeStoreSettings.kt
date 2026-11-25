@@ -243,9 +243,11 @@ suspend fun MeStore.signOut() {
     isSigningOut = false
 }
 
-/** [영구 삭제] 를 누를 수 있는가 — 비밀번호를 쳤고 · 도는 중이 아니고 · 로그인 상태. */
+/**
+ * [영구 삭제] 를 누를 수 있는가 — 비밀번호를 쳤고(〔판 10 WP-16〕 구글·애플로만 든 계정은 비밀번호 없이 — 누르면 재로그인) · 도는 중이 아니고 · 로그인 상태.
+ */
 val MeStore.canDeleteAccount: Boolean
-    get() = accountDeletionPassword.isNotEmpty() && !isDeletingAccount && context.sessionStore.isSignedIn
+    get() = (accountDeletionPassword.isNotEmpty() || accountDeletionIsSocial) && !isDeletingAccount && context.sessionStore.isSignedIn
 
 /**
  * 영구 삭제. 재인증 → RPC → 로컬 정리는 전부 세션 스토어가 한다 — 나 탭은 문구와 깃발만. 성공하면 true, 실패하면 로그인 상태 그대로 + 이유 한 줄.
@@ -271,6 +273,8 @@ suspend fun MeStore.deleteAccount(): Boolean {
         is AccountDeletionOutcome.Failed -> {
             isDeletingAccount = false
             accountDeletionNotice = MeText.deleteAccountFailure(outcome.reason)
+            // 〔판 10 WP-16〕 소셜만 계정이었다 — 화면을 재로그인 길로 바꾼다(세션이 고른 길).
+            accountDeletionMethod = context.sessionStore.accountDeletionMethod
             false
         }
     }

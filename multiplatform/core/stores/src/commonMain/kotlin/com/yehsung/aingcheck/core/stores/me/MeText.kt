@@ -829,8 +829,18 @@ object MeText {
     fun deleteAccountNotes(isGroupMode: Boolean): List<String> =
         if (isGroupMode) listOf(deleteAccountGroupNotice, deleteAccountFeedbackNote) else listOf(deleteAccountFeedbackNote)
 
-    /** 〔판 10 · WP-09〕 소셜 계정 재인증 자리(문구 자리표시 — 흐름은 WP-16). */
-    const val deleteAccountSocialReauth = "구글·애플로 가입한 계정은 그 계정으로 다시 로그인해야 지울 수 있어요"
+    /** 〔판 10 · WP-09 · WP-16〕 구글·애플로만 든 계정에 비밀번호 길로 들어왔을 때(화면은 곧 재로그인 단추로 바뀐다). */
+    const val deleteAccountSocialReauth = "구글·애플로 가입한 계정이에요 · 가입한 계정으로 다시 로그인하면 지워져요"
+
+    /** 〔판 10 WP-16〕 재로그인 창을 닫았다(아무것도 지우지 않았다). */
+    const val deleteAccountSocialCancelled = "다시 로그인을 마치지 않아 계정을 지우지 않았어요"
+
+    /** 〔판 10 WP-16〕 재로그인이 다른 사람이었다(그 세션만 닫았다). */
+    const val deleteAccountSocialMismatch = "가입한 계정과 다른 계정으로 로그인했어요 · 이 계정을 만든 구글·애플 계정으로 다시 시도해 주세요"
+
+    /** 〔판 10 WP-16〕 소셜 계정 삭제 화면의 본인 확인 줄(비밀번호 칸 자리). */
+    fun deleteAccountSocialHelp(providerName: String): String =
+        "[영구 삭제]를 누르면 $providerName 로그인 창이 열려요 · 가입한 $providerName 계정으로 다시 로그인하면 지워져요"
     const val deleteAccountPasswordPrompt = "비밀번호 확인"
     const val deleteAccountPasswordHelp = "본인 확인을 위해 비밀번호를 다시 입력해 주세요."
     const val deleteAccountConfirm = "영구 삭제"
@@ -848,6 +858,8 @@ object MeText {
         AccountDeletionFailure.ServerNotReady -> "계정 삭제가 아직 서버에 준비되지 않았어요 — 잠시 뒤 다시 시도하거나 제보로 알려 주세요"
         AccountDeletionFailure.Rejected -> "계정을 지우지 못했어요 — 잠시 뒤 다시 시도해 주세요"
         AccountDeletionFailure.SocialReauthRequired -> deleteAccountSocialReauth
+        AccountDeletionFailure.SocialReauthCancelled -> deleteAccountSocialCancelled
+        AccountDeletionFailure.SocialAccountMismatch -> deleteAccountSocialMismatch
     }
 
     /** 설정 맨 아래 한 줄: "아잉체크 Android 0.1.0 (1)"(Swift "아잉체크 iOS …" 자리 — 플랫폼 이름은 앱 정보에서). */

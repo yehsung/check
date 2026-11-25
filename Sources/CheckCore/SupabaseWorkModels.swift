@@ -152,6 +152,10 @@ package struct TeamMemberStatus: Equatable, Identifiable {
 package enum PendingWorkOperation: Equatable {
     case start
     case stop(durationSeconds: Int)
+    /// 방금 닫은 내 세션을 다시 연다(0.3.89 — 종료 5분 안 다시 시작하면 그 근무를 이어 간다, 대표 11-25).
+    /// 언제나 그 세션의 `.stop` **뒤에** 큐에 선다 — 같은 직렬 큐라 오프라인에서도 순서가 지켜진다(닫기 → 다시 열기).
+    /// 서버로 나가는 것은 기존 자동 재개와 같은 `reopenSession` PATCH 하나다(새 서버 계약 없음).
+    case reopen
 }
 
 /// 수동 Codable(v0.2.36 — pendingItems 영속용). 합성에 맡기지 않는 이유: 합성 포맷은 케이스 구조가
@@ -171,6 +175,8 @@ extension PendingWorkOperation: Codable {
             self = .start
         case "stop":
             self = .stop(durationSeconds: try container.decode(Int.self, forKey: .durationSeconds))
+        case "reopen":
+            self = .reopen
         case let kind:
             throw DecodingError.dataCorruptedError(
                 forKey: .kind, in: container, debugDescription: "unknown operation kind: \(kind)"
@@ -186,6 +192,8 @@ extension PendingWorkOperation: Codable {
         case .stop(let durationSeconds):
             try container.encode("stop", forKey: .kind)
             try container.encode(durationSeconds, forKey: .durationSeconds)
+        case .reopen:
+            try container.encode("reopen", forKey: .kind)
         }
     }
 }

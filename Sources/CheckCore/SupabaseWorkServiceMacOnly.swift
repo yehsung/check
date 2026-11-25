@@ -474,8 +474,19 @@ extension SupabaseWorkService {
     /// 호출부는 성공으로 보고받고 타이머를 다시 돌렸다. 성패는 "행이 돌아왔는가" 로만 가를 수 있으므로
     /// 여기서는 그 사실만 돌려주고, 0행을 실패로 다루는 것은 호출부 몫이다(`@discardableResult` 라
     /// 기존 호출부는 글자 그대로 컴파일된다).
+    ///
+    /// `statusOnlyWhenReopened`(0.3.89 — 5분 안 이어 가기의 큐 경로만 true): 0행이면 상태행을 **쓰지 않는다**.
+    /// 이어 가기는 사용자가 [근무 시작]을 누른 순간 로컬을 먼저 세우고 이 PATCH 를 큐로 보낸다. 그 세션이 이미
+    /// 사라졌는데(다른 기기에서 지웠거나 팀이 바뀌었다) 상태행만 '근무중 · 그 id' 로 세우면 서버에 열린 세션이 없는
+    /// 근무중이 남는다. 기본값 false 는 기존 자동 재개 경로의 요청 바이트를 그대로 둔다.
     @discardableResult
-    package func reopenSession(accessToken: String, teamID: String, userID: String, sessionID: String) async throws -> String? {
+    package func reopenSession(
+        accessToken: String,
+        teamID: String,
+        userID: String,
+        sessionID: String,
+        statusOnlyWhenReopened: Bool = false
+    ) async throws -> String? {
         func patch(resetAutoClose: Bool) async throws -> Data {
             try await send(
                 path: "/rest/v1/work_sessions",
@@ -496,11 +507,15 @@ extension SupabaseWorkService {
             { reopened = try await patch(resetAutoClose: true) },
             retry: { reopened = try await patch(resetAutoClose: false) }
         )
+        let rows = (try? decoder.decode([WorkSessionRow].self, from: reopened)) ?? []
+        let reopenedID = rows.first?.id?.lowercased()
+        if statusOnlyWhenReopened, reopenedID == nil {
+            return nil
+        }
         // 상태 복구는 **그대로 낸다**(바이트 동일). 0행일 때 이 쓰기를 빼는 판단은 호출부가 한다 —
         // 여기서 조용히 빼면 기존 경로의 '근무중 복구' 가 사라져 다른 사고가 된다.
         try await upsertStatus(accessToken: accessToken, teamID: teamID, userID: userID, status: "working", activeSessionID: sessionID)
-        let rows = (try? decoder.decode([WorkSessionRow].self, from: reopened)) ?? []
-        return rows.first?.id?.lowercased()
+        return reopenedID
     }
 
     /// 내 **열린** 세션 id(사람당 최대 하나 — 부분 유니크). stopWork 의 0행 갈래가 꼬리를 낼지 정할 때만 묻는다.

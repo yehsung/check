@@ -35,7 +35,7 @@ class WP17ReportContentStatusTest {
         }
 
     @Test
-    fun readsTheStatusWordsInsteadOfSwallowingThem() = runBlocking<Unit> {
+    fun readsTheStatusWordsInsteadOfSwallowingThem(): Unit = runBlocking {
         val (ok, router) = call("""{"status":"ok","report_id":"r-1","blocked":true,"message_attached":false}""")
         assertEquals("ok", ok.status)
         assertEquals("r-1", ok.reportId)
@@ -51,7 +51,7 @@ class WP17ReportContentStatusTest {
     }
 
     @Test
-    fun unreadableSuccessBodiesAreNotErrors() = runBlocking<Unit> {
+    fun unreadableSuccessBodiesAreNotErrors(): Unit = runBlocking {
         for (body in listOf("", "null", "{}", "[]", """{"status":5}""", "not json")) {
             val (response, _) = call(body)
             assertNull(response.status, "본문 '$body' 에서 status 를 지어냈다")
@@ -59,7 +59,7 @@ class WP17ReportContentStatusTest {
     }
 
     @Test
-    fun httpFailuresStillThrow() = runBlocking<Unit> {
+    fun httpFailuresStillThrow(): Unit = runBlocking {
         assertFailsWith<SupabaseWorkServiceError> { call("""{"message":"boom"}""", status = 500) }
         assertFailsWith<SupabaseWorkServiceError> { call("""{"code":"PGRST202","message":"Could not find the function"}""", status = 404) }
     }

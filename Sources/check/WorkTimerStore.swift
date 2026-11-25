@@ -114,6 +114,8 @@ final class WorkTimerStore {
     /// 서버가 내려준 판 1 부트(`app_bootstrap` — 모드 · 화면 문 · 막기 기준). nil = 아직 모름/옛 서버 → 지금 화면(`GroupGates.legacy`).
     /// 채우는 곳은 막기 · 부트 주기(WorkTimerStoreBootstrap)이고, 화면 · 근무 쓰기는 `groupGates` 로만 읽는다(그룹 개편 공용 층).
     var appBootstrap: AppBootstrap?
+    /// 그룹 상태 한 벌(내 그룹 목록 · 현황 원본 · 공개 목록 · 요청 …, WorkTimerStoreGroups). 팀 칸(currentTeamID …)은 고른 그룹의 거울.
+    let groupState = GroupStoreState()
     /// accumulatedSeconds 가 귀속하는 KST 하루의 시작 시각. 대입/가산 지점마다 그 시점의 dayStart 로 스탬프해,
     /// 자정을 넘겨 어제 누적이 오늘 표시를 부풀리거나 새 날 마일스톤을 오발화시키지 않게 한다.
     @ObservationIgnored var accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())
@@ -2114,7 +2116,8 @@ final class WorkTimerStore {
         guard let userID = session?.userID,
               let mine = teamMembers.first(where: { $0.id == userID })
         else {
-            return todayDuration
+            // 그룹 개편(GR-02): 개인(그룹 없음)은 명단이 없다 — group 모드면 내 근무 응답(my_work_state)으로 센다.
+            return personalLiveWeeklySeconds(now: displayNow) ?? todayDuration
         }
         return mine.liveWeeklyDurationSeconds(now: displayNow)
     }
@@ -2135,8 +2138,10 @@ final class WorkTimerStore {
     }
 
     /// 로그인은 되어 있으나 소속 팀이 없는 상태. 무소속 계정에 팀 코드 입력 패널을 띄우는 판정에 쓴다.
+    /// 그룹 개편(GR-02): group 모드의 개인(그룹 없음)은 막지 않는다 — `allowsPersonalUse` 가 참이면 거짓이다(개인 = `isPersonal`).
+    /// 이 한 정의가 화면 분기(CheckMenuView.content)와 스토어 게이트(단축키 · 넛지 자동 시작)를 함께 연다(짝).
     var isTeamless: Bool {
-        isSignedIn && currentTeamID == nil
+        isSignedIn && currentTeamID == nil && !allowsPersonalUse
     }
 
     /// 내가 현재 팀의 owner 인지. owner 여야 팀 카드에서 참여코드 보기/복사를 노출한다.

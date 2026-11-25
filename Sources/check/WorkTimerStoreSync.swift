@@ -7,6 +7,17 @@ extension WorkTimerStore {
         guard session != nil else {
             return
         }
+        // 그룹 개편: group 모드는 고른 그룹 현황(team_status_board) · 개인은 내 근무(WorkTimerStoreGroups).
+        if groupGates.isGroupMode {
+            await refreshGroupStatus()
+            return
+        }
+        // group → legacy 로 되돌아갔다(되돌리기) — 그룹 목록을 접고 지금 길(첫 팀 하나)로 다시 확정한다.
+        if groupState.list != nil {
+            dropGroupListForLegacy()
+            await confirmMembership()
+            guard session != nil else { return }
+        }
         guard let teamID = currentTeamID else {
             // 무소속: 팀 데이터를 비우고 팀 코드 참여 안내 문구만 남긴다. 내용이 같으면 재대입하지 않아
             // 30초 폴링이 숨은 트리를 헛무효화하지 않게 한다.
@@ -414,6 +425,8 @@ extension WorkTimerStore {
     /// 발사 전 세대와 같을 때만(스냅백 방지), 정상 0행(무소속)은 여기서 처리하지 않는다. 참여코드는 `invite_code`
     /// 조각이 있을 때만 반영한다(0행 = nil 확정, 조각 자체가 없으면 기존 값 유지 — loadMyInviteCode 와 같다).
     func applyTeamMeta(_ meta: WorkTickResponse.Meta, goalWriteGeneration: Int) {
+        // group 모드의 팀 칸은 '고른 그룹'의 거울이다 — 옛 틱의 첫 멤버십 줄로 덮으면 고른 그룹이 첫 그룹으로 튄다.
+        guard !groupGates.isGroupMode else { return }
         guard let row = meta.memberships?.first else { return }
         let membership = service.membership(from: row)
         if currentTeamID != membership.teamID { currentTeamID = membership.teamID }
@@ -448,8 +461,11 @@ extension WorkTimerStore {
     func detectTeamReactions() {
         let now = Date()
         let names = greetingDetector.detect(members: teamMembers, selfID: session?.userID, now: now)
-        for name in names {
-            onReactionTrigger?(.greeting(name: name))
+        // 그룹마다 알림 끄기(NT-01) — 감지(시드)는 그대로 돌리고 말풍선만 건너뛴다. legacy 는 늘 띄운다.
+        if selectedGroupAllowsGreetings {
+            for name in names {
+                onReactionTrigger?(.greeting(name: name))
+            }
         }
 
         // 주간 목표는 팀 총합이 아니라 "각자 이번 주 이만큼"인 1인당 약속이다. 그래서 달성 판정도 리그와 같은
@@ -461,7 +477,9 @@ extension WorkTimerStore {
         ).isComplete
         defer { teamGoalComplete = complete }
         // 첫 관측(nil)은 전이로 치지 않는다. 미완료→완료 로 바뀌는 순간에만, 1일 1회 축하한다.
-        if teamGoalComplete == false, complete, milestoneTracker.fireIfNeeded(MilestoneTracker.teamGoalKey, now: now) {
+        // 그룹마다 축하 끄기(NT-01)는 하루치 장부를 쓰기 **전에** 거른다(끈 날 소비해 버리면 켠 뒤에도 그날은 안 뜬다).
+        if teamGoalComplete == false, complete, selectedGroupAllowsCelebration,
+           milestoneTracker.fireIfNeeded(MilestoneTracker.teamGoalKey, now: now) {
             // ★ `.milestone` 이 아니라 `.goalAchieved` 다. 실사용 신고("주간 목표 달성이 1시간 근무와
             //   똑같아 보인다")의 원인이 정확히 이 한 줄이었다 — 같은 폴짝, 같은 색종이, 말풍선 없음.
             //   **onRewardTrigger 가 아니라 기존 채널을 그대로 탄다**: 이 감지는 근무 여부와 무관한
@@ -545,8 +563,9 @@ extension WorkTimerStore {
         // 표시라 건드리지 않는다 — 연달아 ◂ 를 눌러도 "불러오는 중…"이 끊기지 않는다(토큰 순위판과 같은 규약).
         defer { if showsLoading, weekKey == leagueWeekKey, leagueLoading { leagueLoading = false } }
         do {
+            // legacy = 지금 team_weekly_leaderboard 그대로, group = team_league(WorkTimerStoreGroups — 같은 모양으로 접음).
             let page = try await withSessionRetry { activeSession in
-                try await service.fetchTeamLeaderboard(accessToken: activeSession.accessToken, weekOffset: weekOffset)
+                try await fetchLeaguePageForCurrentMode(accessToken: activeSession.accessToken, weekOffset: weekOffset)
             }
             guard generation == sessionGeneration else { return }
             let sorted = page.entries.sortedByAverageDescending()

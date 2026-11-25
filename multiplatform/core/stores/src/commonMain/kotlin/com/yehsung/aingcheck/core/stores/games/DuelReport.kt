@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.rules.text.ContentReportDetail
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.blockFailure
 import com.yehsung.aingcheck.core.stores.messages.blockPeer
+import com.yehsung.aingcheck.core.stores.messages.reportOpensFeedbackInstead
 import com.yehsung.aingcheck.core.stores.messages.submitReport
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
@@ -65,6 +66,11 @@ suspend fun MessagesStore.submitDuelReport(
     val groupMode = context.serverGate.state.isGroupMode
     if (!DuelReportRoute.usesReportTarget(groupMode)) return submitReport(target.peerID, reason, detail, null, alsoBlock)
     if (!isSignedIn || target.peerID.isEmpty() || isSendingReport) return false
+    // 〔WP-17 검토〕 정지된 계정은 보내지 않는다 — 시트([reportOpensFeedbackInstead])와 짝(legacy 길은 submitReport 가 같은 판정을 한다).
+    if (reportOpensFeedbackInstead) {
+        reportNotice = BlockReportText.reportSuspended
+        return false
+    }
     if (reason == null) {
         reportNotice = BlockReportText.reportReasonRequired
         return false

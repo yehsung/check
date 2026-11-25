@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.fetchAppNoticeFeed
+import com.yehsung.aingcheck.core.rules.text.ChatMarkdown
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
@@ -65,7 +66,7 @@ object AppNoticeRules {
             val id = item.id?.let(::swiftTrim)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val title = item.title?.let(::swiftTrim)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val body = item.body?.let(::swiftTrim)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val link = item.linkUrl?.let(::swiftTrim)?.takeIf(::isWebLink)
+            val link = item.linkUrl?.let(::swiftTrim)?.let { ChatMarkdown.openableLink(it)?.absoluteString }
             AppNoticeCard(
                 id = id,
                 title = title,
@@ -77,11 +78,12 @@ object AppNoticeRules {
         }
     }
 
-    /** 브라우저로 열어도 되는 주소(http · https 만 — `intent:` 같은 주소로 다른 앱을 부르지 않게). */
-    fun isWebLink(url: String): Boolean {
-        val lower = url.lowercase()
-        return (lower.startsWith("https://") || lower.startsWith("http://")) && url.length > lower.indexOf("//") + 2
-    }
+    /**
+     * 브라우저로 열어도 되는 주소 — 채팅 링크와 **같은 문**([ChatMarkdown.openableLink]: http · https 만 · 호스트가 있고 · 사용자 정보(`…@`) ·
+     * 호스트 `%` · 공백 · 제어 · 비ASCII 없음). 〔WP-17 검토〕 앞 판의 접두어 검사는 `https://you@evil.example` · `https://n%D0%B0ver.com` 을 지나보냈다.
+     * 여는 자리(AppNoticeCardView)도 `ChatBubbleMarkdown.follow` 로 한 번 더 본다(두 겹).
+     */
+    fun isWebLink(url: String): Boolean = ChatMarkdown.isOpenable(url)
 
     /**
      * 지금 그릴 한 장(공지 한 장 — B안): 닫지 않았고 · 대상이 모두이거나 내 그룹과 겹치는 첫 카드. [myGroupIDs] null = 소속을 아직 모름(그룹 공지는 그리지 않는다).

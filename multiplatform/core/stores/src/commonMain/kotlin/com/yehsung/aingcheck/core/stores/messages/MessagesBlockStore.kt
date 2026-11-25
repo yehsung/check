@@ -259,9 +259,14 @@ suspend fun MessagesStore.submitReport(
             return false
         }
         if (alsoBlock) {
-            // 서버가 이미 차단했다 — 화면도 같은 순간에 걷어낸다(되돌릴 실패가 없다).
-            hiddenBlockedPeerIDs = hiddenBlockedPeerIDs + peerID
-            blocksLoaded = false
+            if (response.blocked == false) {
+                // 〔WP-17 검토〕 신고는 받아들였는데 서버가 '차단 안 함'이라 말했다 — 숨긴 척하지 않고 차단 문을 따로 부른다(실패면 숨김을 되돌리고 이유 한 줄).
+                blockPeer(peerID)
+            } else {
+                // 서버가 이미 차단했다(또는 본문을 못 읽은 2xx — 판 9 관용) — 화면도 같은 순간에 걷어낸다.
+                hiddenBlockedPeerIDs = hiddenBlockedPeerIDs + peerID
+                blocksLoaded = false
+            }
         }
         blockNotice = BlockReportText.reportSentNotice
         blockNoticeIsError = false

@@ -7,6 +7,8 @@
 package com.yehsung.aingcheck.core.stores.messages
 
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.stores.games.DuelReportTarget
+import com.yehsung.aingcheck.core.stores.games.submitDuelReport
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.core.wire.models.ReportTargetKind
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
@@ -37,11 +39,12 @@ class WP17ReportStatusTest {
         reportContent: Reply = Reply.Json("""{"status":"ok","report_id":"r-1","blocked":true,"message_attached":true}"""),
         reportTarget: Reply? = Reply.Json("""{"status":"ok","report_id":"r-2"}"""),
         suspended: Boolean = false,
+        block: Reply = Reply.Json("null"),
     ): Pair<StoreHarness, MessagesStore> {
         val server = MessagesServer().apply {
             received("a1", peer, 0, unread = false, name = "소라")
             reportReply = reportContent
-            blockReply = Reply.Json("null")
+            blockReply = block
         }
         val h = StoreHarness(this) { r ->
             when {
@@ -100,6 +103,38 @@ class WP17ReportStatusTest {
         val (_, unknown) = make(reportContent = Reply.Json("""{"status":"brand_new_word"}"""))
         assertFalse(unknown.submitReport(peer, ContentReportReason.spam, "", null, alsoBlock = false))
         assertTrue(unknown.reportNotice!!.contains("신고를 보내지 못했어요"), "모르는 낱말을 일반 실패로 접지 않았다: ${unknown.reportNotice}")
+    }
+
+    /**
+     * 〔WP-17 검토〕 report_content 가 ok 인데 `blocked:false`(서버가 차단하지 않았다고 말함)면 숨긴 척하지 않고 block_user 를 따로 부른다.
+     * 기준선: `blocked:true` 면 block_user 0회(서버가 같은 트랜잭션에서 차단했다) · 따로 부른 차단이 실패하면 숨김이 되돌아온다.
+     */
+    @Test
+    fun okWithBlockedFalseBlocksSeparatelyInsteadOfPretending(): Unit = runTest {
+        val (served, done) = make(reportContent = Reply.Json("""{"status":"ok","report_id":"r-1","blocked":true}"""))
+        assertTrue(done.submitReport(peer, ContentReportReason.spam, "", "a1", alsoBlock = true))
+        advanceUntilIdle()
+        assertEquals(0, served.count("block_user"), "서버가 이미 차단했는데 또 불렀다")
+        assertTrue(done.isHiddenByBlock(peer))
+
+        val (h, store) = make(reportContent = Reply.Json("""{"status":"ok","report_id":"r-1","blocked":false}"""))
+        assertTrue(store.submitReport(peer, ContentReportReason.spam, "", "a1", alsoBlock = true))
+        advanceUntilIdle()
+        assertEquals(listOf("report_content", "block_user"), h.storeRequests.mapNotNull { it.rpcName }.filter { it == "report_content" || it == "block_user" })
+        assertTrue(store.isHiddenByBlock(peer))
+        assertEquals(BlockReportText.reportSentNotice, store.blockNotice)
+
+        // 따로 부른 차단이 실패하면 — 숨김을 되돌리고 차단 실패 한 줄(신고는 이미 접수됐다 — 시트는 닫힌다).
+        val (h2, failing) = make(
+            reportContent = Reply.Json("""{"status":"ok","report_id":"r-1","blocked":false}"""),
+            block = Reply.Json("""{"message":"boom"}""", 500),
+        )
+        assertTrue(failing.submitReport(peer, ContentReportReason.spam, "", "a1", alsoBlock = true))
+        advanceUntilIdle()
+        assertEquals(1, h2.count("block_user"))
+        assertFalse(failing.isHiddenByBlock(peer), "차단이 실패했는데 대화를 숨긴 채 두었다")
+        assertTrue(failing.blockNoticeIsError)
+        assertNotEquals(BlockReportText.reportSentNotice, failing.blockNotice)
     }
 
     @Test
@@ -185,8 +220,11 @@ class WP17ReportStatusTest {
         assertTrue(store.reportOpensFeedbackInstead)
         assertFalse(store.submitReport(peer, ContentReportReason.spam, "", null, alsoBlock = true))
         assertFalse(store.submitReport(peer, ContentReportReason.spam, "", null, alsoBlock = true, route = ReportRoute.duelMatch(match)))
+        // 〔WP-17 검토〕 대결 신고(group 길 — report_target)도 스토어에서 막는다(시트 판정과 짝).
+        assertFalse(store.submitDuelReport(DuelReportTarget.match(peer, "소라", match), ContentReportReason.spam, "", alsoBlock = true))
         advanceUntilIdle()
         assertEquals(emptyList(), reports(h).map { it.rpcName }, "정지된 계정이 신고를 보냈다")
+        assertEquals(0, h.count("block_user"))
         assertEquals(BlockReportText.reportSuspended, store.reportNotice)
         // 기준선: 정지가 아니면 보낸다.
         val (ok, open) = make(mode = TestServerMode.group)

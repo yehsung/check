@@ -831,6 +831,11 @@ class TeamChatStore(
      */
     suspend fun report(teamID: String, message: TeamChatRowModel, reason: ContentReportReason?, detail: String): Boolean {
         if (!gateOpen || isReporting || message.isMine) return false
+        // 〔WP-17 검토〕 정지된 계정은 보내지 않는다 — 신고 시트가 제보 탭 안내로 바뀌는 판정(serverGate.isSuspended)과 짝.
+        if (context.serverGate.isSuspended) {
+            setNotice(com.yehsung.aingcheck.core.rules.text.BlockReportText.reportSuspended, error = true)
+            return false
+        }
         if (reason == null) {
             setNotice(com.yehsung.aingcheck.core.rules.text.BlockReportText.reportReasonRequired, error = true)
             return false

@@ -201,6 +201,17 @@ class WP17AppNoticeStoreTest {
         assertFalse(AppNoticeRules.isWebLink("javascript:alert(1)"))
         assertFalse(AppNoticeRules.isWebLink("https://"))
         assertTrue(AppNoticeRules.isWebLink("HTTPS://aing-check.vercel.app"))
+        // 〔WP-17 검토〕 채팅 링크와 같은 문(ChatMarkdown.openableLink): 사용자 정보 · 호스트 % · 공백 · 비ASCII · 다른 스킴은 링크가 아니다.
+        assertFalse(AppNoticeRules.isWebLink("https://aing-check.vercel.app@evil.example/x"), "사용자 정보로 다른 호스트를 숨긴 주소를 열었다")
+        assertFalse(AppNoticeRules.isWebLink("https://n%D0%B0ver.com"), "호스트 퍼센트 인코딩(키릴 문자 호스트)을 열었다")
+        assertFalse(AppNoticeRules.isWebLink("https://aing check.app"))
+        assertFalse(AppNoticeRules.isWebLink("file:///etc/passwd"))
+        assertFalse(AppNoticeRules.isWebLink("content://x/y"))
+        val tricky = AppNoticeRules.cards(
+            AppNoticeFeed("ok", listOf(AppNoticeItem(1, "n9", "제목", "본문", "https://you@evil.example", "열기", null))),
+        )
+        assertNull(tricky.single().linkURL, "사용자 정보가 든 주소를 단추로 세웠다")
+        assertNull(tricky.single().linkLabel)
         assertEquals(emptyList(), AppNoticeRules.cards(AppNoticeFeed("ok", null)))
         assertEquals(emptyList(), AppNoticeRules.decodeDismissed("{broken"))
         val many = (1..60).map { "n$it" }

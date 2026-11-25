@@ -33,6 +33,7 @@ import com.yehsung.aingcheck.core.stores.notice.AppNoticeStore
 import com.yehsung.aingcheck.core.stores.notice.AppNoticeText
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.messages.ChatBubbleMarkdown
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonSize
@@ -92,7 +93,8 @@ fun AppNoticeCardView(card: AppNoticeCard, onDismiss: () -> Unit, modifier: Modi
             // 링크 단추는 본문 아래에 따로 둔다 — 제목 줄에 두면 좁은 폭에서 제목이 먼저 잘린다. 톡백이 글과 단추에 따로 닿는다.
             card.linkURL?.let { link ->
                 AingButton(
-                    AppNoticeRules.linkTitle(card), { runCatching { uri.openUri(link) } },
+                    // 〔WP-17 검토〕 채팅 링크와 같은 문으로 연다(여는 자리에서 한 번 더 — http(s) · 사용자 정보 없음 · 호스트 % 없음).
+                    AppNoticeRules.linkTitle(card), { ChatBubbleMarkdown.follow(link) { runCatching { uri.openUri(it) } } },
                     Modifier.padding(top = 4.dp).testTag(AppNoticeTags.LINK), kind = AingButtonKind.Tinted, size = AingButtonSize.Sm,
                 )
             }

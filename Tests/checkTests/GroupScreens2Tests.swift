@@ -99,8 +99,9 @@ struct GroupScreens2Tests {
             #expect(!store.showsTokenCollectionSwitch, "\(label)")
             await store.refreshGroupChatUnreadIfDue(force: true)
             await store.loadRankVisibilityIfNeeded(force: true)
-            #expect(GroupStoreStubProtocol.rpcs(host: host).filter { $0.hasPrefix("team_chat") || $0 == "my_account" }.isEmpty,
-                    "\(label): 문이 닫혔는데 새 요청을 냈다")
+            // 이름으로 거르지 않는다(검토 ui#5) — 지금 판은 이 입구들에서 아무것도 내지 않으므로 기록 전체가 비어야 한다.
+            #expect(GroupStoreStubProtocol.calls(host: host).isEmpty,
+                    "\(label): 문이 닫혔는데 요청을 냈다: \(GroupStoreStubProtocol.calls(host: host).map { "\($0.method) \($0.path) \($0.body)" })")
         }
         // legacy 의 토큰 '모을까요'는 묻지도 막지도 않는다(지금처럼 올린다).
         let legacy = store2("group2-gate-consent", bootstrap: G2.boot(mode: "legacy", groupsUI: false, me: #"{"token_consent_needed":true}"#))

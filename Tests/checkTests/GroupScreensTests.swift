@@ -159,7 +159,9 @@ struct GroupScreensTests {
             store.currentTeamID = nil
             #expect(!store.showsPersonalHome, "\(label)")
             try? await Task.sleep(for: .milliseconds(50))
-            #expect(GroupStoreStubProtocol.watchedRPCs(host: host).isEmpty, "\(label): 문이 닫혔는데 그룹 요청을 냈다")
+            // 이름으로 거르지 않는다(검토 ui#5) — 지금 판은 이 입구들에서 아무것도 내지 않으므로 기록 전체가 비어야 한다.
+            #expect(GroupStoreStubProtocol.calls(host: host).isEmpty,
+                    "\(label): 문이 닫혔는데 요청을 냈다: \(GroupStoreStubProtocol.calls(host: host).map { "\($0.method) \($0.path) \($0.body)" })")
         }
     }
 

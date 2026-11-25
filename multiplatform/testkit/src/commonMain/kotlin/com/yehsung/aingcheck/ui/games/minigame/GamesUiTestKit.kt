@@ -2,6 +2,8 @@
 // 스텁 서버(가상 시간 MockEngine) · 로그인한 세션 스토어 · 게임 탭 문맥. 망은 쓰지 않는다(봉인 게이트 아래 — golden.invalid 는 MockEngine 이 받는다).
 package com.yehsung.aingcheck.ui.games.minigame
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.Collation
@@ -125,9 +127,10 @@ object UiFixtures {
         return "hdr." + b64("""{"sub":"$subject","exp":${exp.timeIntervalSince1970.toLong()}}""") + ".sig"
     }
 
-    /** 세션 바탕 요청(실행 복원 · 기기 등록 · 소속). */
-    fun sessionRoute(r: RecordedRequest): Pair<String, Int>? = when {
+    /** 세션 바탕 요청(실행 복원 · 기기 등록 · 소속 · 〔판 10〕 서버 문). */
+    fun sessionRoute(r: RecordedRequest, serverMode: TestServerMode = TestServerMode.legacy): Pair<String, Int>? = when {
         r.rpcName == "client_release" -> """{"status":"ok","platform":"android","min_build":1,"latest_build":3,"notes":null}""" to 200
+        r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> ServerModeFixtures.appBootstrap(serverMode) to 200
         r.rpcName == "register_device_fcm" -> """{"status":"ok","device_id":"dev-1","push_prefs":{"message":true,"gomoku_invite":false,"feedback_reply":true}}""" to 200
         r.path == "/rest/v1/memberships" -> """[{"team_id":"team-1","role":"member","teams":{"name":"테스트팀","weekly_goal_hours":40}}]""" to 200
         else -> null
@@ -172,7 +175,9 @@ class UiFakeGomokuLink(private val link: UiFakeBoardGameLink = UiFakeBoardGameLi
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class UiGamesHarness(val testScope: TestScope, appConfig: AppConfig = AppConfig(), route: (RecordedRequest) -> Pair<String, Int>?) {
-    val server = UiStubServer(testScope) { r -> UiFixtures.sessionRoute(r) ?: route(r) }
+    /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy). */
+    var serverMode: TestServerMode = TestServerMode.legacy
+    val server = UiStubServer(testScope) { r -> UiFixtures.sessionRoute(r, serverMode) ?: route(r) }
     val clock: SessionClock = UiFixtures.clock(testScope)
     private val storeJob = SupervisorJob()
     val storeScope: CoroutineScope = CoroutineScope(testScope.coroutineContext.minusKey(Job) + storeJob)

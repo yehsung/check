@@ -2,6 +2,8 @@
 // 나 탭 시험 도우미: 가상 시간 위의 스텁 서버(MockEngine 을 시험 디스패처에서 돌린다 — 문(Gate)·멈춤(Hang)이 runTest 시계를 본다).
 package com.yehsung.aingcheck.core.stores.me
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -212,8 +214,13 @@ class MeHarness(
         scope.backgroundScope.coroutineContext.job.invokeOnCompletion { storeJob.cancel() }
     }
 
+    /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy). */
+    var serverMode: TestServerMode = TestServerMode.legacy
+
     private fun sessionRoute(r: RecordedRequest): MeReply? = when {
         r.rpcName == "register_device_fcm" -> MeReply.Json(MeFixtures.registerOK)
+        // 〔판 10〕 서버 문(로그인 직후 — SessionStore.recheckServerGate). 세션 층 요청이라 [meRequests] 에서 빠진다.
+        r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> MeReply.Json(ServerModeFixtures.appBootstrap(serverMode))
         r.method == "GET" && r.path == "/rest/v1/memberships" -> MeReply.Json(membership)
         r.rpcName == "unregister_device" -> MeReply.Json("""{"status":"ok","removed":true}""")
         r.path == "/auth/v1/logout" -> MeReply.Json("{}", 204)

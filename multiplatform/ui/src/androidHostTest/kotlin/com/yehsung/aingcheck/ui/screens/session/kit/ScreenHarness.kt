@@ -8,6 +8,8 @@
 // 오지 않는다 — 화면이 서며 띄운 새로고침(listDidAppear · conversationDidAppear)이 그리는 도중 값을 바꾸지 못한다.
 package com.yehsung.aingcheck.ui.screens.session.kit
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -137,6 +139,10 @@ class ScreenHarness(
     @Volatile
     var override: ((method: String, path: String, query: String) -> Pair<Int, String>?)? = null
 
+    /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(데모 픽스처에는 이 함수가 없다 — 기본 legacy = 판 9 와 같은 화면). */
+    @Volatile
+    var serverMode: TestServerMode = TestServerMode.legacy
+
     private val engine = MockEngine(
         MockEngineConfig().apply {
             dispatcher = this@ScreenHarness.dispatcher
@@ -146,6 +152,7 @@ class ScreenHarness(
                 requests += "${request.method.value} $path"
                 if (frozen) awaitCancellation()
                 val (status, text) = override?.invoke(request.method.value, path, request.url.encodedQuery)
+                    ?: (if (path == "/rest/v1/rpc/" + ServerModeFixtures.APP_BOOTSTRAP) 200 to ServerModeFixtures.appBootstrap(serverMode) else null)
                     ?: fixtures.response(request.method.value, path, request.url.encodedQuery, body, scenario)
                 respond(text, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json"))
             }

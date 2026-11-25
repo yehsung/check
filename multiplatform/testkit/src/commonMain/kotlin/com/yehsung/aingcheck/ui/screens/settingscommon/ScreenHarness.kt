@@ -5,6 +5,8 @@
 // 바깥보다 앞 → 바늘(@뒤 글자 — 본문·쿼리에 들어 있어야 한다)이 긴 것이 앞. 시계는 데모 시각(2026-09-17 14:05 KST)에 고정이라 렌더가 결정적이다.
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -160,6 +162,9 @@ class ScreenHarness(
     val requests: List<RecordedRequest> get() = recorded.toList()
     val missing = mutableListOf<String>()
 
+    /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy — 데모 픽스처에는 이 함수가 없다). */
+    var serverMode: TestServerMode = TestServerMode.legacy
+
     val clock: SessionClock = SessionClock { SwiftDate(SessionClock.demoInstant.timeIntervalSince1970 + scope.testScheduler.currentTime / 1000.0) }
     private val storeJob = SupervisorJob()
     val storeScope: CoroutineScope = CoroutineScope(scope.coroutineContext.minusKey(Job) + storeJob)
@@ -178,7 +183,7 @@ class ScreenHarness(
                     bodyText = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "",
                 )
                 recorded += entry
-                val body = override(entry) ?: fixtures.entry(entry, scenario)?.read()
+                val body = override(entry) ?: ServerModeFixtures.bootstrapBody(entry, serverMode) ?: fixtures.entry(entry, scenario)?.read()
                 if (body == null) {
                     missing += fixtures.key(entry)
                     respond("""{"code":"PGRST202","message":"no fixture"}""", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))

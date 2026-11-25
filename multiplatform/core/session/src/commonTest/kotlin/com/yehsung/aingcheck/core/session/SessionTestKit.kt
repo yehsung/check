@@ -14,6 +14,8 @@ import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.WireTextRules
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import com.yehsung.aingcheck.testkit.vault.InMemoryTokenVault
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -55,6 +57,11 @@ val RecordedRequest.authorization: String get() = headers["Authorization"]?.firs
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StubServer(scope: TestScope, private val route: (RecordedRequest) -> Reply?) {
+    /**
+     * 〔판 10〕 `app_bootstrap` 기본 응답의 모드(시험의 [route] 가 덮지 않으면 이것 — 기본 legacy = 판 9 와 같은 화면). 세션이 로그인 직후 ·
+     * 앞으로 올 때 이 함수를 부르므로 기본이 없으면 모든 시험의 끝 단언(경로 없는 요청 0)이 빨갛다.
+     */
+    var serverMode: TestServerMode = TestServerMode.legacy
     private val recorded = mutableListOf<RecordedRequest>()
     private val unroutedList = mutableListOf<RecordedRequest>()
     val requests: List<RecordedRequest> get() = recorded.toList()
@@ -78,7 +85,7 @@ class StubServer(scope: TestScope, private val route: (RecordedRequest) -> Reply
                     bodyText = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: "",
                 )
                 recorded += entry
-                var reply: Reply = route(entry) ?: run {
+                var reply: Reply = route(entry) ?: ServerModeFixtures.bootstrapBody(entry, serverMode)?.let { Reply.Json(it) } ?: run {
                     unroutedList += entry
                     Reply.Json("""{"message":"unrouted ${entry.key}"}""", 418)
                 }
@@ -109,11 +116,15 @@ class StubServer(scope: TestScope, private val route: (RecordedRequest) -> Reply
         client = HttpClient(engine) { SupabaseWorkService.clientConfig(this) },
         clock = { clock.now() },
         text = PlainTextRules,
+        clientHeader = CLIENT_HEADER,
         newUUIDString = { "ABCDEF12-0000-4000-8000-000000000000" },
     )
 
     companion object {
         const val STUB_ANON: String = "stub-anon-key"
+
+        /** 〔판 10〕 하네스 서비스의 판 머리글(조립과 같은 꼴 — SessionFixtures.androidInfo 의 build 1). */
+        const val CLIENT_HEADER: String = "android/1"
     }
 }
 

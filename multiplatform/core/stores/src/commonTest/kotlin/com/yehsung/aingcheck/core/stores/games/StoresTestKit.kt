@@ -2,6 +2,8 @@
 // 나눌 수 없어 이 갈래 패키지에 둔다). Swift 쪽 짝은 Tests/CheckMobileKitTests/GamesTestSupport.swift(스텁 서버 · 폰 세션).
 package com.yehsung.aingcheck.core.stores.games
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.Collation
@@ -184,16 +186,17 @@ object StoreFixtures {
     val membershipOK: Reply = Reply.Json("""[{"team_id":"team-1","role":"member","teams":{"name":"테스트팀","weekly_goal_hours":40}}]""")
 }
 
-/** 세션 바탕 요청(실행 복원 · 기기 등록 · 소속) — 시험의 경로표 앞에 붙는다. */
-fun sessionRoutes(r: RecordedRequest): Reply? = when {
+/** 세션 바탕 요청(실행 복원 · 기기 등록 · 소속 · 〔판 10〕 서버 문) — 시험의 경로표 앞에 붙는다. */
+fun sessionRoutes(r: RecordedRequest, serverMode: TestServerMode = TestServerMode.legacy): Reply? = when {
     r.rpcName == "client_release" -> StoreFixtures.releaseOK
+    r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> Reply.Json(ServerModeFixtures.appBootstrap(serverMode))
     r.rpcName == "register_device_fcm" -> StoreFixtures.registerOK
     r.path == "/rest/v1/memberships" -> StoreFixtures.membershipOK
     else -> null
 }
 
 /** 세션 바탕 RPC 이름(시험이 게임 요청만 셀 때 뺀다). */
-val SESSION_RPCS: Set<String> = setOf("client_release", "register_device_fcm")
+val SESSION_RPCS: Set<String> = setOf("client_release", "register_device_fcm", ServerModeFixtures.APP_BOOTSTRAP)
 
 /** 테트리스 호스트(시험용 — 조립 지점이 세션 스토어 + 루비 미러 + 앱 구성으로 만드는 것과 같은 꼴). */
 class TestTetrisHost(private val store: SessionStore, override val appConfig: AppConfig) : TetrisDuelStoreHost {
@@ -272,7 +275,9 @@ class StoreHarness(
     val prefs: MemoryPrefs = MemoryPrefs(),
     route: (RecordedRequest) -> Reply?,
 ) {
-    val server = StubServer(testScope) { r -> sessionRoutes(r) ?: route(r) }
+    /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy). */
+    var serverMode: TestServerMode = TestServerMode.legacy
+    val server = StubServer(testScope) { r -> sessionRoutes(r, serverMode) ?: route(r) }
     val clock: SessionClock = StoreFixtures.clock(testScope)
     private val storeJob = SupervisorJob()
     val storeScope: CoroutineScope = CoroutineScope(testScope.coroutineContext.minusKey(Job) + storeJob)

@@ -2,6 +2,8 @@
 // Swift 짝: Tests/CheckMobileKitTests/MessagesTestSupport.swift · NowTestSupport.swift(스텁 서버 + 로그인한 앱 문맥) @ 1b8260d
 package com.yehsung.aingcheck.core.stores.messages
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -148,8 +150,11 @@ class StoreHarness(
 
     /** 가상 시간을 밀지 않고 벽시계만 옮긴다(Swift `clock.advance` — 타이머·HTTP 시한을 깨우지 않는다). */
     var clockShift: Double = 0.0
-    /** 시험이 고르는 응답(없으면 로그인 기본 응답 — client_release · 기기 등록 · 소속). */
+    /** 시험이 고르는 응답(없으면 로그인 기본 응답 — client_release · 기기 등록 · 소속 · 서버 문). */
     var route: (RecordedRequest) -> Reply? = route
+
+    /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy = 판 9 와 같은 화면). */
+    var serverMode: TestServerMode = TestServerMode.legacy
     val server = StubServer(scope) { r -> this.route(r) ?: launchDefaults(r) }
     val clock = SessionClock { SwiftDate(clockStart.timeIntervalSince1970 + clockShift + scope.testScheduler.currentTime / 1000.0) }
     private val storeJob = SupervisorJob()
@@ -230,6 +235,8 @@ class StoreHarness(
 
     private fun launchDefaults(r: RecordedRequest): Reply? = when {
         r.rpcName == "client_release" -> Reply.Json("""{"status":"ok","platform":"android","min_build":1,"latest_build":1}""")
+        // 〔판 10〕 서버 문(로그인 직후 · 앞으로 올 때 — SessionStore.recheckServerGate).
+        r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> Reply.Json(ServerModeFixtures.appBootstrap(serverMode))
         r.rpcName == "register_device_fcm" -> Reply.Json("""{"status":"ok","device_id":"dev-1"}""")
         r.path == "/rest/v1/memberships" -> Reply.Json(MEMBERSHIP)
         // 로그아웃(시험이 세대를 바꿀 때): 기기 등록 해제 · local 범위 로그아웃.

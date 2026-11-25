@@ -207,6 +207,17 @@ extension SupabaseWorkService {
         try await optionalRPC("team_chat_send", body: TeamChatSendRequest(pTeamId: teamID, pBody: body, pClientMessageId: clientMessageID), accessToken: accessToken)
     }
 
+    /// 사진 글(계약 §13-7 서명). 사진은 먼저 버킷 `team-chat-photos` 의 `GroupChatPhotoPath.objectPath` 에 올리고 그 경로를 싣는다.
+    package func sendGroupChatPhoto(accessToken: String, teamID: String, photoPath: String, width: Int, height: Int,
+                                    body: String?, clientMessageID: String) async throws -> GroupChatSendResponse? {
+        try await optionalRPC(
+            "team_chat_send_photo",
+            body: TeamChatSendPhotoRequest(pTeamId: teamID, pPhotoPath: photoPath, pWidth: width, pHeight: height,
+                                           pClientMessageId: clientMessageID, pBody: body),
+            accessToken: accessToken
+        )
+    }
+
     package func fetchGroupChatPage(accessToken: String, teamID: String, before: Int64?, limit: Int?) async throws -> GroupChatPage? {
         try await optionalRPC("team_chat_page", body: TeamChatPageRequest(pTeamId: teamID, pBefore: before, pLimit: limit), accessToken: accessToken)
     }

@@ -58,6 +58,11 @@ package final class MegaphoneBannerStore {
     /// 본문은 최대 198자라 읽어 주는 시간을 정해 둘 수 없고, "누르고 있으면 멈춤"은 보이스오버 사용자의 조작이 아니다 — 참이면 [닫기] 동작으로만
     /// 닫힌다(2026-10-31 모바일 세션 지적). 켬·끔이 바뀌면 소유자가 `autoDismissHoldChanged()` 를 부른다.
     @ObservationIgnored package var holdsAutoDismiss: () -> Bool = { false }
+    /// 이 배너를 크게 띄우지 않는가(그룹 개편 NT-02 — 그 확성기 그룹의 알림을 끈 사람). 참이면 줄에 넣지 않고 **본 것으로만 적는다**
+    /// (받은 기록은 지난 확성기 · 메시지함 필터 쪽에 그대로 — 나중에 알림을 다시 켜도 지난 것이 뒤늦게 튀어나오지 않게).
+    /// 기본은 아무것도 끄지 않는다(지금 동작). 맥은 inbox 줄의 `quiet` 를 꽂는다(계약 판 1 §3-8 '맥 큰 배너 · 소리를 이 칸으로 끈다').
+    /// 폰은 이 칸을 아직 꽂지 않는다(폰 갈래 몫 — 설계 표 '확성기 배너 | 소리 · 진동 끔').
+    @ObservationIgnored package var suppressesBanner: (MegaphoneBanner) -> Bool = { _ in false }
 
     // MARK: 상태(화면이 읽는다)
 
@@ -391,12 +396,23 @@ package final class MegaphoneBannerStore {
         }
         if let index = queue.firstIndex(where: { $0.megaphoneID == banner.megaphoneID }) {
             let merged = queue[index].merged(with: banner)
+            if !merged.isOwn, suppressesBanner(merged) {
+                // 줄에서 기다리던 것이 조용한 그룹 것으로 밝혀졌다(푸시 자리값 → inbox) — 띄우지 않고 본 것으로만.
+                queue.remove(at: index)
+                fromPushIDs.remove(banner.megaphoneID)
+                recordSeen(banner.megaphoneID)
+                return
+            }
             if merged != queue[index] { queue[index] = merged }
             if fromPush { fromPushIDs.insert(banner.megaphoneID) }
             return
         }
         guard !hasSeen(megaphoneID: banner.megaphoneID),
               MegaphoneBannerRules.isPresentable(createdAt: banner.createdAt, now: now, fromPush: fromPush) else { return }
+        if !banner.isOwn, suppressesBanner(banner) {
+            recordSeen(banner.megaphoneID)
+            return
+        }
         if fromPush { fromPushIDs.insert(banner.megaphoneID) }
         if atFront {
             queue.insert(banner, at: 0)

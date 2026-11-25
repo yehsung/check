@@ -2306,6 +2306,9 @@ final class WorkTimerStore {
         megaphoneFeed.attach(host: self)
         // 실시간 대결 · 미니게임 판 동안 배너를 미룬다(바뀔 때 알리는 쪽은 배너 창 컨트롤러 · 판 장부).
         megaphoneBanner.isBannerDeferred = { [weak self] in self?.isMegaphoneBannerDeferred ?? false }
+        // 그룹 알림을 끈 그룹의 확성기(inbox 줄 `quiet`, NT-02)는 큰 배너로 띄우지 않는다 — 받은 기록(지난 확성기)에만 남는다.
+        // 옛 서버 · legacy 는 칸이 없어 늘 거짓이다(지금 동작). 맥 배너에는 소리가 없어 끌 것이 배너뿐이다.
+        megaphoneBanner.suppressesBanner = { $0.quiet }
         // 보낸 사람 본인에게도 보낸 직후 자기 배너를 한 번(서버 fan-out 에는 본인이 없다 — 계약 C2).
         megaphone.onSent = { [weak self] body, megaphoneID in
             self?.presentOwnMegaphoneBanner(body: body, megaphoneID: megaphoneID)

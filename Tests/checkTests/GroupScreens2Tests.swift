@@ -347,6 +347,21 @@ struct GroupScreens2Tests {
         #expect(MegaphoneComposer.barTitle(personal.megaphone) == "모두에게 보내기", "legacy 글자가 바뀌었다")
     }
 
+    @Test("로그인 전 판 정보는 이 화면이 묻지 않는다 — 비추기만(adoptPreLoginRelease) · 요청 0건(검토 ui#2)")
+    func preLoginReleaseIsAdoptedNotFetched() async {
+        let host = "group2-prelogin-adopt"
+        let store = store2(host, bootstrap: nil)
+        defer { stop(store) }
+        store.session = nil
+        #expect(!store.loginUsesGroupSignup && !store.loginUsesSocialOnly)
+        store.adoptPreLoginRelease(F.decode(ClientRelease.self, #"{"status":"ok","mode":"group","features":{"social_login":false}}"#))
+        #expect(store.loginUsesGroupSignup)
+        store.adoptPreLoginRelease(nil)
+        #expect(!store.loginUsesGroupSignup, "nil(옛 서버 · 못 받음)이면 지금 가입 화면")
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(GroupStoreStubProtocol.calls(host: host).isEmpty, "로그인 화면 쪽에서 요청을 냈다: \(GroupStoreStubProtocol.rpcs(host: host))")
+    }
+
     // MARK: - 가입 화면
 
     @Test("가입 화면 문 — 소셜(features.social_login) · 그룹 이메일(mode group) · 그 밖은 지금 화면")

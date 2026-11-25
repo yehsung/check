@@ -6508,8 +6508,8 @@ private struct LoginPanel: View {
         .panelStyle()
         .animation(.easeInOut(duration: 0.22), value: mode)
         .animation(.easeInOut(duration: 0.22), value: store.isCreateTeamMode)
-        // 로그인 전 판 정보(그룹 개편 — 소셜 · 그룹 가입 문). 옛 서버 · 실패면 지금 화면 그대로다.
-        .task { await store.loadPreLoginReleaseIfNeeded() }
+        // 로그인 전 판 정보(소셜 · 그룹 가입 문)는 이 화면이 묻지 않는다 — `client_release('macos')` 는 막기 갈래의 5분 박자 한 곳이
+        // 내고(합칠 때 `adoptPreLoginRelease` 로 넘긴다), 이 화면은 그 값만 읽는다. 같은 요청을 두 벌로 내지 않는다(검토 ui#2).
     }
 
     private var subtitle: String {

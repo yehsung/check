@@ -44,9 +44,8 @@ enum GroupTermsVersion {
 @Observable
 final class GroupAccountState {
     /// 로그인 전 판 정보(`client_release('macos')`). nil = 모름(옛 서버 · 아직 못 읽음) → 지금 가입 화면.
+    /// **이 상태는 요청을 내지 않는다** — 값은 막기 갈래의 부트 주기(로그인 전 5분 박자)가 받은 것을 `adoptPreLoginRelease` 로 비춘다.
     var preLoginRelease: ClientRelease?
-    @ObservationIgnored var preLoginFetchedAt: Date?
-    @ObservationIgnored var preLoginFetching = false
 
     /// 가입 화면(그룹 모드 이메일 · 소셜)의 확인 칸 둘과 초대 코드(선택).
     var signupAge14 = false
@@ -260,16 +259,14 @@ enum AccountQuestion: Equatable {
 // MARK: - 흐름
 
 extension WorkTimerStore {
-    /// 로그인 전 판 정보를 읽는다(가입 · 로그인 화면이 설 때). 5분 하한. 로그인 뒤엔 부르지 않는다(부트가 이긴다).
-    /// 이 값은 화면 문(소셜 · 그룹 가입)에만 쓴다 — 막기 판정은 막기 갈래(WorkTimerStoreBootstrap)의 몫이다.
-    func loadPreLoginReleaseIfNeeded(now: Date = Date()) async {
-        guard !isSignedIn, !groupAccount.preLoginFetching else { return }
-        if let last = groupAccount.preLoginFetchedAt, now.timeIntervalSince(last) < 300 { return }
-        groupAccount.preLoginFetching = true
-        groupAccount.preLoginFetchedAt = now
-        defer { groupAccount.preLoginFetching = false }
-        guard let release = try? await service.fetchClientRelease(for: .macos) else { return }
-        guard !isSignedIn else { return }
+    /// 로그인 전 판 정보를 받아 화면 문(소셜 · 그룹 가입)에 비춘다. **네트워크를 내지 않는다.**
+    ///
+    /// `client_release('macos')` 를 내는 곳은 막기 갈래(WorkTimerStoreBootstrap `refreshClientRelease` → `updateGate.clientRelease`)
+    /// 한 곳이다 — 실행 때부터 5분 박자로 묻는다. 이 화면이 따로 물으면 같은 값을 두 벌로 들고 요청도 두 번 나간다(검토 ui#2).
+    /// 합칠 때 그 함수가 받은 값(nil 포함)을 여기로 넘긴다. `updateGate.clientRelease` 는 관찰 밖(@ObservationIgnored)이라
+    /// 가입 화면이 직접 읽으면 값이 와도 다시 그려지지 않는다 — 그래서 관찰되는 거울 한 칸을 둔다.
+    /// 로그인 뒤엔 비춘 값을 쓰지 않는다(부트가 이긴다 — 판정 술어가 `!isSignedIn` 을 본다).
+    func adoptPreLoginRelease(_ release: ClientRelease?) {
         if groupAccount.preLoginRelease != release { groupAccount.preLoginRelease = release }
     }
 

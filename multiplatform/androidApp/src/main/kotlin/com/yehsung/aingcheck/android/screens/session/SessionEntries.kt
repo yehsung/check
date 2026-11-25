@@ -63,6 +63,17 @@ object AuthRouteCodec {
     fun resetWith(email: String): String = "reset:$email"
 }
 
+/**
+ * 〔판 10 · WP-13 검토〕 로그인 전에 받은 초대 링크의 코드를 가입 화면 초대 칸에 채울지(채울 코드 · 아니면 null).
+ * 초대 칸이 **보이는** 가입 폼으로 왔을 때만 채운다. 코드 화면으로 바로 온 갈래([confirmEmail] — 로그인의 '이메일 확인 필요' 출구)는 칸을 그리지 않는데,
+ * 거기 채우면 코드 확인 뒤 가입 마무리(SignUpStore.continueAfterSession)가 **보이지 않는 칸**으로 미리보기 없이 합류(join_team · team_join)해 버리고
+ * 쥐고 있던 링크까지 지운다. 채우지 않으면 링크는 앱 모델이 쥔 채로 남아 로그인 뒤 들어가기 시트(group) · 판 9 합류 카드(legacy)로 열린다.
+ */
+object SignUpInvitePrefill {
+    fun code(confirmEmail: String?, inviteCode: String?, fieldCode: String): String? =
+        if (confirmEmail == null && !inviteCode.isNullOrEmpty() && fieldCode != inviteCode) inviteCode else null
+}
+
 /** 실행 중(SessionPhase.Launching). */
 @Composable
 fun LaunchEntry(modifier: Modifier = Modifier) = LaunchScreen(modifier)
@@ -166,8 +177,9 @@ fun SignUpEntry(
 ) {
     val store = remember(session, confirmEmail) { SignUpStore(session) }
     // 〔판 10 · WP-13〕 로그인 전에 받은 초대 링크 → 초대 칸(선택)에 채운다. 화면이 떠 있는 동안 새 링크가 와도 칸이 따라온다(TeamJoinForm.prefillCode).
+    // 코드 화면으로 바로 온 갈래(로그인의 '이메일 확인 필요' 출구)는 채우지 않는다 — SignUpInvitePrefill.
     LaunchedEffect(store, inviteCode) {
-        if (!inviteCode.isNullOrEmpty() && store.teamForm.teamCode.value != inviteCode) store.teamForm.prefillCode(inviteCode)
+        SignUpInvitePrefill.code(confirmEmail, inviteCode, store.teamForm.teamCode.value)?.let(store.teamForm::prefillCode)
     }
     val usedInvite by rememberUpdatedState(onInviteUsed)
     DisposableEffect(store) {

@@ -55,6 +55,9 @@ class PhoneStoreLinks {
     /** 확성기 배너(2026-10-30 — Swift `MobileStoreLinks.megaphoneBanner`). 푸시 조정자가 앱 배너로 옮길 때 본다. */
     var megaphoneBanner: MegaphoneBannerStore? = null
     var messages: MessagesStore? = null
+
+    /** 〔판 10 · WP-12〕 그룹 대화방 — 메시지 탭 배지에 안 읽은 수를 더한다(알림 끈 방 제외 · 문이 닫히면 0). */
+    var teamChat: com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore? = null
     var rankings: RankingsStore? = null
     var games: GamesStore? = null
     var me: MeStore? = null
@@ -73,10 +76,13 @@ class PhoneStoreLinks {
      */
     var routeResolver: ((PhoneRouteTarget) -> Unit)? = null
 
-    /** 탭 배지 합성(메시지 · 게임 · 나 = 받을 보상). 앱 아이콘 배지는 메시지 + 게임만이다([PhoneBadges.appBadgeTotal]). */
+    /**
+     * 탭 배지 합성(메시지 · 게임 · 나 = 받을 보상). 앱 아이콘 배지는 메시지 + 게임만이다([PhoneBadges.appBadgeTotal]).
+     * 〔WP-12〕 메시지 = 1:1 안 읽은 수 + 그룹 대화방 안 읽은 수(알림 끈 방 제외 — B안 보완). 탭 막대(AingTabBar)는 이 값을 그대로 그린다.
+     */
     val badges: PhoneBadges
         get() = PhoneBadges(
-            messages = messages?.badgeCount ?: 0,
+            messages = (messages?.badgeCount ?: 0) + (teamChat?.badgeCount ?: 0),
             games = games?.badgeCount ?: 0,
             missions = me?.missionClaimableCount ?: 0,
         )

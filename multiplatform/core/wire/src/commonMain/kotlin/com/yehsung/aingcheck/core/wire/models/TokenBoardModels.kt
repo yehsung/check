@@ -132,9 +132,22 @@ fun List<TokenBoardRow>.toTokenBoardEntries(): List<TokenBoardEntry> = map { row
 fun List<TokenBoardEntry>.sortedByTotalDescending(collation: Collation): List<TokenBoardEntry> =
     sortedWith { l, r -> if (l.total != r.total) r.total.compareTo(l.total) else collation.compare(l.name, r.name) }
 
-/** token_usage_board(p_month) 본문. */
+/**
+ * token_usage_board(p_month[, p_scope][, p_team_id]) 본문. 〔판 10 · WP-10〕 범위 둘은 **값이 있을 때만** 키를 싣는다(SwiftJson `explicitNulls = false`) —
+ * legacy(둘 다 null)면 판 9 본문 `{p_month}` 와 글자까지 같다(`wire/requests.json` 골든 그대로). 계약 §3-10 · §13-6 H.
+ */
 @Serializable
-data class TokenBoardRequest(@SerialName("p_month") val pMonth: String)
+data class TokenBoardRequest(
+    @SerialName("p_month") val pMonth: String,
+    @SerialName("p_scope") val pScope: String? = null,
+    @SerialName("p_team_id") val pTeamId: String? = null,
+)
+
+/**
+ * 순위판(토큰 · 미니게임) 조회 범위 한 벌 — 대결 순위의 [com.yehsung.aingcheck.core.wire.games.DuelRankQuery] 와 같은 값(범위 낱말 · 그룹 id ·
+ * '그룹이 아니면 id 버림' · legacy = 키 없음)이라 따로 짓지 않고 이름만 붙인다.
+ */
+typealias RankBoardQuery = com.yehsung.aingcheck.core.wire.games.DuelRankQuery
 
 /** Swift `TokenUsageDailyRow`(token_usage_device_daily GET — 폰 '나'의 기록이 읽는다). */
 @Serializable

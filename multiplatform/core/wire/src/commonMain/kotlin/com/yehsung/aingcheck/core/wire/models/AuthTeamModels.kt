@@ -152,6 +152,10 @@ data class TeamJoinPreview(val teamID: String, val name: String, val weeklyGoalH
 
 /**
  * Swift `TeamLeaderboardEntry`. `isPastWeek` 는 `TeamLeagueWeekNavigator`(W1-c insights)의 키 파싱을 쓰므로 그쪽에 둔다.
+ *
+ * 〔판 10 · WP-10〕 맨 뒤 네 칸은 `team_league` 봉투(계약 §3-3 · checkcore §3-4 `LeagueRow` → `TeamLeaderboardEntry`)에서만 온다 — 옛 길
+ * (`team_weekly_leaderboard`)이면 모두 null 이고 지금 계산(총합 ÷ 인원 · 평균 정렬 · 내 팀 하나)이 그대로 돈다.
+ * [memberCount] 는 봉투에서 `visible_members`(그 주 보이기 켠 사람 수)다. [center] 는 봉투에 없다(센터 칸 없음).
  */
 data class TeamLeaderboardEntry(
     val id: String,
@@ -163,11 +167,25 @@ data class TeamLeaderboardEntry(
     val center: String? = null,
     val weekStart: String? = null,
     val participantCount: Long? = null,
+    /** 서버가 내 그룹이라고 한 줄(여러 줄일 수 있다). null = 옛 길(내 팀 id 로 가른다). */
+    val isMine: Boolean? = null,
+    /** 서버 순위(정렬 정본). null = 옛 길(평균 정렬). */
+    val rank: Long? = null,
+    /** 그 주 보이기 켠 사람 수(봉투 원값 — [memberCount] 와 같다). */
+    val visibleMembers: Long? = null,
+    /** 서버가 센 1인당 평균(초) — 있으면 이것이 정본이다(클라가 총합 ÷ 인원을 다시 재지 않는다). */
+    val avgSeconds: Long? = null,
 ) {
-    /** 1인당 평균(초). 인원 0 이면 0. 정렬·게이지·% 의 단일 기준. */
-    val averageSeconds: Long get() = if (memberCount > 0) totalSeconds / memberCount else 0
+    /** 1인당 평균(초). 봉투 줄은 서버 값, 옛 길은 총합 ÷ 인원(인원 0 이면 0). 정렬·게이지·% 의 단일 기준. */
+    val averageSeconds: Long get() = avgSeconds ?: if (memberCount > 0) totalSeconds / memberCount else 0
+
+    /** `team_league` 봉투에서 온 줄인가(서버 순위 · 서버 평균 · is_mine). */
+    val isLeagueEnvelopeRow: Boolean get() = rank != null || avgSeconds != null || isMine != null
 
     val goal: TeamWeeklyGoal get() = TeamWeeklyGoal(workedSeconds = averageSeconds, goalSeconds = weeklyGoalHours * 3600)
+
+    /** 내 그룹 줄인가 — 서버 `is_mine` 이 있으면 그것, 없으면(옛 길) 내 그룹 id 모음에 드는가. */
+    fun isMine(myTeamIDs: Set<String>): Boolean = isMine ?: (id in myTeamIDs)
 }
 
 /** 리그 정렬 단일 규약: 평균 내림차순, 동률이면 이름 오름차순(Swift `localizedStandardCompare` — [Collation] 으로 받는다). */
@@ -177,28 +195,96 @@ fun List<TeamLeaderboardEntry>.sortedByAverageDescending(collation: Collation): 
         else collation.compare(l.name, r.name)
     }
 
+/**
+ * 〔판 10 · WP-10〕 리그 정렬: **서버 순위가 정본**(작은 순위 먼저 — 순위가 없는 줄은 뒤), 같은 순위 · 순위 없음끼리는 위 평균 규약.
+ * 옛 길(순위 전부 null)이면 [sortedByAverageDescending] 과 같다.
+ */
+fun List<TeamLeaderboardEntry>.sortedForLeague(collation: Collation): List<TeamLeaderboardEntry> =
+    sortedWith { l, r ->
+        val lr = l.rank
+        val rr = r.rank
+        when {
+            lr != null && rr != null && lr != rr -> lr.compareTo(rr)
+            lr != null && rr == null -> -1
+            lr == null && rr != null -> 1
+            l.averageSeconds != r.averageSeconds -> r.averageSeconds.compareTo(l.averageSeconds)
+            else -> collation.compare(l.name, r.name)
+        }
+    }
+
 /** 총합 0 인 팀은 숨기되 내 팀은 남긴다(정렬은 위 규약). */
 fun List<TeamLeaderboardEntry>.filteredForDisplay(myTeamID: String?, collation: Collation): List<TeamLeaderboardEntry> =
-    filter { it.totalSeconds != 0L || it.id == myTeamID }.sortedByAverageDescending(collation)
+    filteredForDisplay(setOfNotNull(myTeamID), collation)
+
+/** 〔판 10 · WP-10〕 총합 0 인 그룹은 숨기되 **내 그룹 줄(여러 줄)** 은 남긴다. 정렬은 [sortedForLeague](옛 길이면 평균 규약과 같다). */
+fun List<TeamLeaderboardEntry>.filteredForDisplay(myTeamIDs: Set<String>, collation: Collation): List<TeamLeaderboardEntry> =
+    filter { it.totalSeconds != 0L || it.isMine(myTeamIDs) }.sortedForLeague(collation)
 
 /** 표시 목록 + 문구를 가르는 사실 둘(`myTeamMissing` 은 원본이 비었으면 false — 통신 실패를 과거 사실로 바꾸지 않는다). */
 fun List<TeamLeaderboardEntry>.leagueDisplay(myTeamID: String?, collation: Collation): TeamLeagueDisplay =
+    leagueDisplay(setOfNotNull(myTeamID), collation)
+
+/**
+ * 〔판 10 · WP-10〕 내 그룹이 여럿인 판(checkcore §3-4 `leagueDisplay(myTeamIDs:)`). 줄의 `is_mine` 이 있으면 그것을 쓴다.
+ * `myTeamMissing` = 원본이 있고 · 내가 그룹에 들어 있는데 · 내 줄이 하나도 없다(개인이면 늘 false).
+ */
+fun List<TeamLeaderboardEntry>.leagueDisplay(myTeamIDs: Set<String>, collation: Collation): TeamLeagueDisplay =
     TeamLeagueDisplay(
-        entries = filteredForDisplay(myTeamID, collation),
+        entries = filteredForDisplay(myTeamIDs, collation),
         unfilteredCount = size.toLong(),
-        myTeamMissing = isNotEmpty() && myTeamID != null && none { it.id == myTeamID },
+        myTeamMissing = isNotEmpty() && myTeamIDs.isNotEmpty() && none { it.isMine(myTeamIDs) },
     )
 
 /** Swift `TeamLeagueDisplay`. */
 data class TeamLeagueDisplay(val entries: List<TeamLeaderboardEntry>, val unfilteredCount: Long, val myTeamMissing: Boolean)
 
-/** Swift `TeamLeaderboardPage`. `supportsWeekOffset` 거짓 = 주 인자를 모르는 옛 서버(이번 주로 폴백). */
+/**
+ * Swift `TeamLeaderboardPage`. `supportsWeekOffset` 거짓 = 주 인자를 모르는 옛 서버(이번 주로 폴백).
+ * 〔판 10 · WP-10〕 [envelopeWeekStart] = `team_league` 봉투의 `week_start`(줄이 비어도 서버가 답한 주를 안다). 옛 길이면 null.
+ */
 data class TeamLeaderboardPage(
     val entries: List<TeamLeaderboardEntry>,
     val requestedWeekOffset: Long,
     val supportsWeekOffset: Boolean,
+    val envelopeWeekStart: String? = null,
+    /** 봉투 `min_visible`(바깥 그룹이 리그에 뜨는 최소 보이기 켠 사람 수). 옛 길이면 null. */
+    val minVisible: Long? = null,
 ) {
-    val serverWeekStart: String? get() = entries.firstNotNullOfOrNull { it.weekStart }
+    val serverWeekStart: String? get() = envelopeWeekStart ?: entries.firstNotNullOfOrNull { it.weekStart }
+
+    /** `team_league` 봉투에서 왔는가. */
+    val fromLeagueEnvelope: Boolean get() = envelopeWeekStart != null || entries.any { it.isLeagueEnvelopeRow }
+}
+
+/**
+ * 〔판 10 · WP-10〕 `team_league` 봉투 → 지금 도메인(checkcore §3-4 표): id=teamId · name · weeklyGoalHours · totalSeconds · workingCount ·
+ * memberCount=visibleMembers · weekStart=봉투 week_start + isMine · rank · visibleMembers · avgSeconds. 센터는 없다. 주 인자는 늘 안다.
+ */
+fun LeaguePage.toLeaderboardPage(requestedWeekOffset: Long): TeamLeaderboardPage {
+    val start = weekStart
+    return TeamLeaderboardPage(
+        entries = rows.orEmpty().map { row ->
+            TeamLeaderboardEntry(
+                id = row.teamId,
+                name = row.name ?: "",
+                weeklyGoalHours = row.weeklyGoalHours ?: 0,
+                totalSeconds = row.totalSeconds ?: 0,
+                workingCount = row.workingCount ?: 0,
+                memberCount = row.visibleMembers ?: 0,
+                center = null,
+                weekStart = start,
+                participantCount = null,
+                isMine = row.isMine ?: false,
+                rank = row.rank,
+                visibleMembers = row.visibleMembers,
+                avgSeconds = row.avgSeconds,
+            )
+        },
+        requestedWeekOffset = requestedWeekOffset,
+        supportsWeekOffset = true,
+        envelopeWeekStart = start,
+        minVisible = minVisible,
+    )
 }
 
 /** Swift `TeamLeagueWeekNavigator.maxWeeksBack`·`clamp` 의 와이어 몫(주 인자는 0~6 으로 접어 보낸다). */

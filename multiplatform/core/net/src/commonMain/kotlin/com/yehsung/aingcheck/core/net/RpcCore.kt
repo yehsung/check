@@ -75,11 +75,14 @@ import com.yehsung.aingcheck.core.wire.models.SignUpResponse
 import com.yehsung.aingcheck.core.wire.models.StatusDeviceClaim
 import com.yehsung.aingcheck.core.wire.models.TeamJoinPreview
 import com.yehsung.aingcheck.core.wire.models.TeamJoinPreviewRow
+import com.yehsung.aingcheck.core.wire.models.RankBoardQuery
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.TeamLeaderboardEntry
 import com.yehsung.aingcheck.core.wire.models.TeamLeaderboardPage
 import com.yehsung.aingcheck.core.wire.models.TeamLeaderboardRequest
 import com.yehsung.aingcheck.core.wire.models.TeamLeaderboardRow
 import com.yehsung.aingcheck.core.wire.models.TeamLeagueWeekClamp
+import com.yehsung.aingcheck.core.wire.models.toLeaderboardPage
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
 import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 import com.yehsung.aingcheck.core.wire.models.TokenBoardRequest
@@ -252,6 +255,23 @@ suspend fun SupabaseWorkService.fetchTeamLeaderboard(accessToken: String, weekOf
     } catch (e: SupabaseWorkServiceError.DatabaseSchemaMissing) {
         TeamLeaderboardPage(teamLeaderboardEntries(accessToken, null), clamped, supportsWeekOffset = false)
     }
+}
+
+/**
+ * 〔판 10 · WP-10〕 리그 합본(checkcore §1-3 · §4-3 `loadLeague`): **두 모드 모두 `team_league(p_week_offset 0~6)` 먼저**(계약 §13-6 A — legacy 에서도
+ * 같은 봉투). [groupMode] 가 거짓(legacy)일 때만 함수 없음(PGRST202 · 404) · `not_enabled` 이면 옛 `team_weekly_leaderboard` 로 **한 번** 접는다
+ * (옛 길의 주 인자 되묻기 그대로). group 모드는 접지 않는다(켜는 날 S7 이 옛 함수 실행권을 거둔다) — 함수 없음 · status 가 ok 가 아니면 null(실패).
+ * legacy 에서 `team_league` 가 ok 가 아닌 다른 status(예 `invalid`)를 내도 null 이다(옛 길로 바꿔 묻지 않는다 — 같은 주를 다른 함수로 다시 재지 않게).
+ */
+suspend fun SupabaseWorkService.loadLeague(accessToken: String, weekOffset: Long, groupMode: Boolean): TeamLeaderboardPage? {
+    val clamped = TeamLeagueWeekClamp.clamp(weekOffset)
+    val page = fetchLeague(accessToken, clamped)
+    if (page == null || page.status == RPCStatus.notEnabled) {
+        if (groupMode) return null
+        return fetchTeamLeaderboard(accessToken, clamped)
+    }
+    if (!RPCStatus.isOK(page.status)) return null
+    return page.toLeaderboardPage(clamped)
 }
 
 private suspend fun SupabaseWorkService.teamLeaderboardEntries(accessToken: String, weekOffset: Long?): List<TeamLeaderboardEntry> {
@@ -433,8 +453,16 @@ suspend fun SupabaseWorkService.fetchMyTokenDaily(accessToken: String, userID: S
     return decode(ListSerializer(TokenUsageDailyRow.serializer()), data)
 }
 
-suspend fun SupabaseWorkService.fetchTokenBoard(accessToken: String, month: String): List<TokenBoardRow> {
-    val data = send("/rest/v1/rpc/token_usage_board", "POST", emptyList(), encode(TokenBoardRequest.serializer(), TokenBoardRequest(month)), accessToken, null)
+suspend fun SupabaseWorkService.fetchTokenBoard(accessToken: String, month: String): List<TokenBoardRow> =
+    fetchTokenBoard(accessToken, month, RankBoardQuery.legacy)
+
+/**
+ * 〔판 10 · WP-10〕 범위 판(계약 §3-10 `token_usage_board(p_month, p_scope, p_team_id)`). [query] 가 legacy 면 판 9 본문 그대로(`{p_month}`).
+ * 반환 모양은 그대로 배열이다(§13-6 H) — group 모드에서 내가 '전체 순위 공개'를 안 켰으면 global 은 빈 배열(켜라는 안내는 부르는 쪽이 내 스위치로 가른다).
+ */
+suspend fun SupabaseWorkService.fetchTokenBoard(accessToken: String, month: String, query: RankBoardQuery): List<TokenBoardRow> {
+    val body = TokenBoardRequest(month, query.scope, query.effectiveTeamID)
+    val data = send("/rest/v1/rpc/token_usage_board", "POST", emptyList(), encode(TokenBoardRequest.serializer(), body), accessToken, null)
     return decode(ListSerializer(TokenBoardRow.serializer()), data)
 }
 
@@ -583,8 +611,13 @@ suspend fun SupabaseWorkService.submitMiniGameScore(accessToken: String, game: S
     return decode(MiniGameSubmitScoreResponse.serializer(), data)
 }
 
-suspend fun SupabaseWorkService.fetchMiniGameBoard(accessToken: String, game: String, day: String? = null): List<MiniGameBoardEntry> {
-    val data = send("/rest/v1/rpc/minigame_board", "POST", emptyList(), encode(MiniGameBoardRequest.serializer(), MiniGameBoardRequest(game, day)), accessToken, null)
+suspend fun SupabaseWorkService.fetchMiniGameBoard(accessToken: String, game: String, day: String? = null): List<MiniGameBoardEntry> =
+    fetchMiniGameBoard(accessToken, game, day, RankBoardQuery.legacy)
+
+/** 〔판 10 · WP-10〕 범위 판(`minigame_board(…, p_scope, p_team_id)`). legacy 면 판 9 본문 그대로. 반환은 배열 그대로(§13-6 H). */
+suspend fun SupabaseWorkService.fetchMiniGameBoard(accessToken: String, game: String, day: String?, query: RankBoardQuery): List<MiniGameBoardEntry> {
+    val body = MiniGameBoardRequest(game, day, query.scope, query.effectiveTeamID)
+    val data = send("/rest/v1/rpc/minigame_board", "POST", emptyList(), encode(MiniGameBoardRequest.serializer(), body), accessToken, null)
     return decode(ListSerializer(MiniGameBoardRow.serializer()), data).map { r ->
         MiniGameBoardEntry(
             userID = r.userId, name = r.displayName ?: "사용자", avatarURL = SwiftURL.parse(r.avatarUrl), bestScore = r.bestScore,
@@ -593,8 +626,13 @@ suspend fun SupabaseWorkService.fetchMiniGameBoard(accessToken: String, game: St
     }
 }
 
-suspend fun SupabaseWorkService.fetchMiniGameYesterdayWinner(accessToken: String, game: String): MiniGameWinner? {
-    val data = send("/rest/v1/rpc/minigame_yesterday_winner", "POST", emptyList(), encode(MiniGameWinnerRequest.serializer(), MiniGameWinnerRequest(game)), accessToken, null)
+suspend fun SupabaseWorkService.fetchMiniGameYesterdayWinner(accessToken: String, game: String): MiniGameWinner? =
+    fetchMiniGameYesterdayWinner(accessToken, game, RankBoardQuery.legacy)
+
+/** 〔판 10 · WP-10〕 범위 판(`minigame_yesterday_winner(p_game, p_scope, p_team_id)` — 상금은 '전체 순위 공개'를 켠 사람끼리, ⚑1). legacy 면 `{p_game}`. */
+suspend fun SupabaseWorkService.fetchMiniGameYesterdayWinner(accessToken: String, game: String, query: RankBoardQuery): MiniGameWinner? {
+    val body = MiniGameWinnerRequest(game, query.scope, query.effectiveTeamID)
+    val data = send("/rest/v1/rpc/minigame_yesterday_winner", "POST", emptyList(), encode(MiniGameWinnerRequest.serializer(), body), accessToken, null)
     val r = decode(ListSerializer(MiniGameWinnerRow.serializer()), data).firstOrNull() ?: return null
     return MiniGameWinner(
         day = r.day ?: "", userID = r.userId, name = r.displayName ?: "사용자", avatarURL = SwiftURL.parse(r.avatarUrl),
@@ -606,10 +644,14 @@ suspend fun SupabaseWorkService.fetchMiniGameYesterdayWinner(accessToken: String
  * 역대 순위(v0.3.67 `minigame_alltime_board`). 행 하나를 못 읽으면 **그 행만** 버린다(user_id·best_score 없는 행 — 행 디코드는
  * 어느 칸도 행을 죽이지 않는다). 정렬은 [com.yehsung.aingcheck.core.wire.models.sortedForMiniGameAllTimeBoard].
  */
-suspend fun SupabaseWorkService.fetchMiniGameAllTimeBoard(accessToken: String, game: String): List<MiniGameAllTimeEntry> {
+suspend fun SupabaseWorkService.fetchMiniGameAllTimeBoard(accessToken: String, game: String): List<MiniGameAllTimeEntry> =
+    fetchMiniGameAllTimeBoard(accessToken, game, RankBoardQuery.legacy)
+
+/** 〔판 10 · WP-10〕 범위 판(`minigame_alltime_board(p_game, p_scope, p_team_id)`). legacy 면 판 9 본문 그대로(`{p_game}`). */
+suspend fun SupabaseWorkService.fetchMiniGameAllTimeBoard(accessToken: String, game: String, query: RankBoardQuery): List<MiniGameAllTimeEntry> {
     val data = send(
         SupabaseWorkService.miniGameAllTimeBoardPath, "POST", emptyList(),
-        encode(MiniGameAllTimeBoardRequest.serializer(), MiniGameAllTimeBoardRequest(game)), accessToken, null,
+        encode(MiniGameAllTimeBoardRequest.serializer(), MiniGameAllTimeBoardRequest(game, query.scope, query.effectiveTeamID)), accessToken, null,
     )
     return decode(ListSerializer(MiniGameAllTimeBoardRow.serializer()), data).mapNotNull { r ->
         val userID = r.userId ?: return@mapNotNull null

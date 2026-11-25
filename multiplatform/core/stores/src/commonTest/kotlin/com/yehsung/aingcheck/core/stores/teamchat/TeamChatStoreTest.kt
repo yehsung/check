@@ -33,6 +33,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -105,6 +106,8 @@ class TeamChatStoreTest {
     fun legacyHidesEntriesAndMakesZeroCalls(): Unit = runTest {
         val e = make(mode = TestServerMode.legacy)
         e.store.listDidAppear()
+        e.store.appDidBecomeActive()
+        e.store.sessionDidSignIn()
         e.store.handleSignal()
         e.store.open(TEAM_A)
         e.store.setDraft("안녕", TEAM_A)
@@ -437,9 +440,11 @@ class TeamChatStoreTest {
         assertEquals(1, e.count("team_chat_unread"))
         assertEquals(pages + 1, e.count("team_chat_page"), "열린 방 이어 읽기 한 번")
         e.store.close(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(2, e.count("team_chat_unread"), "〔검토〕 방을 나오면 안 읽은 수를 한 번 다시")
         e.store.handleSignal()
         advanceUntilIdle()
-        assertEquals(2, e.count("team_chat_unread"))
+        assertEquals(3, e.count("team_chat_unread"))
         assertEquals(pages + 1, e.count("team_chat_page"), "방이 닫혀 있으면 안 읽은 수만")
         e.h.assertClean()
     }
@@ -666,16 +671,24 @@ class TeamChatStoreTest {
                 else -> null
             }
         })
+        val blocked = mutableListOf<String>()
+        e.store.onBlocked = { blocked += it }
         e.store.open(TEAM_A)
         advanceUntilIdle()
         val pages = e.count("team_chat_page")
-        assertTrue(e.store.block(TEAM_A, OTHER, "가나"))
+        assertTrue(e.store.block(TEAM_A, OTHER.uppercase(), "가나"))
         assertEquals(listOf(2L), e.store.rows(TEAM_A).map { it.messageID }, "곧바로 감춘다")
         advanceUntilIdle()
         assertEquals(1, e.count("block_user"))
         assertEquals(pages + 1, e.count("team_chat_page"), "서버가 차단 사이 글을 뺀 첫 쪽")
         assertEquals(TeamChatText.blocked("가나"), e.store.notice)
+        assertEquals(listOf(OTHER), blocked, "〔검토〕 서버가 받은 뒤 한 번 · 소문자 — 조립이 1:1 차단 숨김에 잇는다")
         assertFalse(e.store.block(TEAM_A, me, "나"), "나 자신은 차단하지 않는다")
+        // 실패하면 알리지 않는다(1:1 쪽을 걷지 않는다).
+        blockReply = Reply.serverDown
+        assertTrue(e.store.block(TEAM_A, THIRD, "다라"))
+        advanceUntilIdle()
+        assertEquals(listOf(OTHER), blocked)
         e.h.assertClean()
     }
 
@@ -708,6 +721,142 @@ class TeamChatStoreTest {
         e.h.assertClean()
     }
 
+    // ---------------------------------------------------------------- 〔검토〕 겹침 · 수명 · 계정
+
+    // 없으면: 이전 쪽 읽기가 도는 사이 첫 쪽이 빈 구간으로 새로 서면, 늦게 온 옛 쪽이 새 첫 쪽 앞에 붙고 커서가 옛 쪽 것(null)으로 바뀌어
+    // 그 사이 글(6~97)이 영영 안 보인다(실시간 · 보낸 뒤 첫 쪽과 위로 올리기가 겹칠 때).
+    @Test
+    fun olderPageInFlightDuringGapResetIsDropped(): Unit = runTest {
+        val olderGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var latest = listOf(msg(5), msg(4), msg(3))
+        var latestNext: Long? = 3
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" ->
+                    if (r.bodyText.contains("p_before")) Reply.Gate(olderGate, page(listOf(msg(2), msg(1)), next = null)) else page(latest, next = latestNext)
+                "team_chat_mark_read" -> ok()
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(3L, e.store.nextBefore)
+        e.store.loadOlder(TEAM_A)
+        runCurrent()
+        assertTrue(e.store.isLoadingOlder, "옛 커서(3)로 이전 쪽이 도는 중")
+        latest = listOf(msg(100), msg(99), msg(98))
+        latestNext = 98
+        e.store.loadLatest(TEAM_A)
+        runCurrent()
+        assertEquals(listOf(98L, 99L, 100L), e.store.messages.map { it.messageId }, "빈 구간 — 첫 쪽으로 새로 선다")
+        assertEquals(98L, e.store.nextBefore)
+        assertFalse(e.store.isLoadingOlder)
+        olderGate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(98L, 99L, 100L), e.store.messages.map { it.messageId }, "옛 커서의 쪽은 버린다(구멍 없음)")
+        assertEquals(98L, e.store.nextBefore, "커서는 새 첫 쪽의 것")
+        assertNotNull(e.store.loadOlder(TEAM_A), "새 커서로 다시 올릴 수 있다")
+        runCurrent()
+        assertEquals(JsonPrimitive(98), e.body(e.last("team_chat_page"))["p_before"])
+        e.h.assertClean()
+    }
+
+    // 없으면: 지금 탭 카드 · 그룹 화면에서 연 방을 읽고 나와도, 그 사이 다시 읽은 team_mine 의 읽기 전 chat_unread 가 '더 새 값'으로 남아
+    // 메시지 탭 배지가 다음 목록 열기까지 옛 수에 머문다.
+    @Test
+    fun leavingARoomRereadsUnreadSoTheBadgeDropsAfterReading(): Unit = runTest {
+        var serverUnread = 4
+        var mineUnread = 4
+        val e = make(
+            teamMine = { mine(group(TEAM_A, "가 팀", chatUnread = mineUnread)) },
+            route = { r ->
+                when (r.rpcName) {
+                    "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":$serverUnread}]}""")
+                    "team_chat_page" -> page(listOf(msg(9)))
+                    "team_chat_mark_read" -> {
+                        serverUnread = 0
+                        ok()
+                    }
+                    else -> null
+                }
+            },
+        )
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        assertEquals(4, e.store.badgeCount)
+        // 새 글 하나 — 앞으로 와서 team_mine 을 다시 읽었다(그 값이 더 새 값).
+        mineUnread = 5
+        serverUnread = 5
+        e.groups.refresh()
+        advanceUntilIdle()
+        assertEquals(5, e.store.badgeCount, "team_mine 이 더 새 값(읽기 전)")
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(0, e.store.badgeCount, "열린 방은 0")
+        e.store.close(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(0, e.store.badgeCount, "읽고 나오면 0 — team_mine 의 읽기 전 값(5)으로 돌아가지 않는다")
+        e.h.assertClean()
+    }
+
+    // 없으면: 뒤에 있는 동안(실시간 끊김) 온 글이 앞으로 와도 배지 · 열린 방에 안 붙는다 · 앞으로 옴 · 로그인 · 목록이 한 순간에 겹치면 세 번 묻는다.
+    @Test
+    fun foregroundRereadsUnreadAndOpenRoomOnce(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
+                "team_chat_page" -> page(listOf(msg(1)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val pages = e.count("team_chat_page")
+        val unreads = e.count("team_chat_unread")
+        e.store.appDidBecomeActive()
+        e.store.sessionDidSignIn()
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        assertEquals(unreads + 1, e.count("team_chat_unread"), "겹친 부름은 한 번")
+        assertEquals(pages + 1, e.count("team_chat_page"), "열린 방 첫 쪽 이어 읽기")
+        e.h.assertClean()
+    }
+
+    // 없으면: 로그아웃 사슬을 거치지 않고 다른 계정으로 바꿔 타면(같은 그룹) 앞 계정의 `last` 미리보기가 다음 사람 줄에 보이고, 앞 계정의 읽음 커서
+    // 때문에 다음 사람이 방을 열어도 mark_read 가 안 나가 안 읽은 수가 영영 남는다.
+    @Test
+    fun accountSwitchWithoutSignOutDropsThePreviousOwnersValues(): Unit = runTest {
+        var firstOwner = true
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_unread" ->
+                    if (firstOwner) {
+                        Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":2,"last":{"message_id":9,"from_display_name":"가나","preview":"비밀"}}]}""")
+                    } else {
+                        Reply.Json("""{"status":"ok","items":[{"team_id":"$TEAM_A","unread":1,"last":null}]}""")
+                    }
+                "team_chat_page" -> page(listOf(msg(9)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.listDidAppear()
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals("가나: 비밀", e.store.rooms.single().preview)
+        val marks = e.count("team_chat_mark_read")
+        firstOwner = false
+        e.h.signInAs(SECOND_USER)
+        assertEquals(TeamChatText.emptyPreview, e.store.rooms.single().preview, "앞 계정의 미리보기가 새지 않는다")
+        assertEquals(emptyList(), e.store.rows(TEAM_A), "앞 계정의 글도 그리지 않는다")
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(marks + 1, e.count("team_chat_mark_read"), "다음 사람의 읽음 커서는 새로 — 같은 id 라도 보낸다")
+        e.h.assertClean()
+    }
+
     private fun sorted(body: String): String {
         fun canon(e: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement = when (e) {
             is JsonObject -> JsonObject(e.entries.sortedBy { it.key }.associate { it.key to canon(it.value) })
@@ -721,6 +870,8 @@ class TeamChatStoreTest {
         const val TEAM_B = "aaaaaaaa-1111-4111-8111-111111111111"
         const val TEAM_C = "cccccccc-1111-4111-8111-111111111111"
         const val OTHER = "22222222-2222-4222-8222-222222222222"
+        const val THIRD = "33333333-3333-4333-8333-333333333333"
+        const val SECOND_USER = "44444444-4444-4444-8444-444444444444"
         const val FILE = "abcdef12-3456-4789-8abc-def012345678"
     }
 }

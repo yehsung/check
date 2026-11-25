@@ -25,6 +25,7 @@ import com.yehsung.aingcheck.core.stores.gomoku.GomokuStore
 import com.yehsung.aingcheck.core.stores.gomoku.SessionGomokuHost
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
+import com.yehsung.aingcheck.core.stores.teamchat.noteBlockedFromTeamChat
 import com.yehsung.aingcheck.core.stores.me.DrawableCharacterSource
 import com.yehsung.aingcheck.core.stores.me.MeRoute
 import com.yehsung.aingcheck.core.stores.me.MeStore
@@ -62,6 +63,8 @@ import com.yehsung.aingcheck.feature.phone.work.PhoneWorkController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -391,6 +394,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         links.push = push
         links.now = now
         links.messages = messages
+        // 〔WP-12 검토〕 대화방에서 막은 사람도 1:1 · 사람 찾기 · 게임 상대 줄에서 같은 순간 걷는다(차단은 앱 전체 일 — 1:1 시트 차단과 같은 결과).
+        teamChat.onBlocked = { userID -> messages.noteBlockedFromTeamChat(userID) }
         links.rankings = rankings
         links.games = games
         links.me = me
@@ -484,6 +489,12 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         realtime.team = { groups.handleTeamSignal() }
         // 〔WP-12〕 실시간 'team_chat' → 1초 합치기 → team_chat_unread + 열린 방 이어 읽기(본문은 버린다 — 계약 §5-1).
         realtime.teamChat = { teamChat.handleSignal() }
+        // 〔WP-12 검토〕 대화방 문이 열리는 순간(로그인 뒤 app_bootstrap · 켜는 날 app_config · 앞으로 올 때 재확인) 안 읽은 수(+ last)를 한 번 묻는다.
+        // 로그인 직후는 지난 실행의 저장본이 없으면(로그아웃이 지움) 문이 app_bootstrap 뒤에야 열린다 — sessionDidSignIn 만으로는 그 순간을 놓친다.
+        // 스토어가 문 · 로그인 · 세대를 다시 보고 겹친 읽기는 하나로 합친다.
+        scope.launch {
+            context.serverGate.stateFlow.map { it.chatOpen }.distinctUntilChanged().collect { open -> if (open) teamChat.sessionDidSignIn() }
+        }
         session.onAccessTokenChanged = { token -> realtime.accessTokenDidChange(token) }
         // 로컬 사용자 데이터를 지운 직후(로그아웃 · 만료 · 삭제) 위젯 스냅숏을 지우고 바로 새로 그린다(위젯이 앞 계정을 그리지 않게).
         session.onLocalUserDataCleared = { widgets.clear() }
@@ -530,6 +541,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         activateStores()
         // 〔WP-03〕 앞으로 올 때만 소속을 다시 읽는다 — 로그인 직후 활성화([activateStores] 를 sessionDidSignIn 도 부른다)는 세션이 이미 읽고 있다(두 번 보내지 않게).
         groups.appDidBecomeActive()
+        // 〔WP-12 검토〕 뒤에 있는 동안 실시간이 끊겨 놓친 대화방 신호를 메운다 — 안 읽은 수 + 열린 방 첫 쪽(문이 닫혔으면 호출 0).
+        teamChat.appDidBecomeActive()
     }
 
     fun sceneDidEnterBackground() {
@@ -605,6 +618,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         me.primeEquippedCharacter()
         // 캐릭터 한 표도 로그인 직후 한 번(그 뒤는 기존 갱신 시점에 60초 스로틀).
         characters.refresh()
+        // 〔WP-12 검토〕 대화방 안 읽은 수(+ last) — 문이 이미 열려 있을 때(복원 · 같은 기기 저장본). 아직 닫혀 있으면 문이 열리는 순간 위 감시가 부른다.
+        teamChat.sessionDidSignIn()
         if (isSceneActive) activateStores()
         val route = pendingLaunchRoute
         if (route != null) {

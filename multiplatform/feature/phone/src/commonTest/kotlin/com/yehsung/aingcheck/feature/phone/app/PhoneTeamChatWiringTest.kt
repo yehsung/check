@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -104,6 +105,68 @@ class PhoneTeamChatWiringTest {
         settleActive()
         assertEquals(0, h.appRequests.count { (it.rpcName ?: "").startsWith("team_chat_") })
         assertEquals(null, h.app.badges.badge(PhoneTab.messages))
+        h.assertClean()
+    }
+
+    // 〔검토〕 없으면: 뒤에 있는 동안(실시간 끊김) 온 대화방 글이 앞으로 와도 배지에 안 붙는다(다음 목록 열기 · 신호까지).
+    @Test
+    fun foregroundRereadsTeamChatUnreadOncePerReturn() = runTest {
+        val h = groupHarness(FakeTransport())
+        h.signIn()
+        h.markRequests()
+        h.app.sceneDidBecomeActive()
+        settleActive()
+        assertEquals(1, h.count("team_chat_unread"), "앞으로 올 때 한 번")
+        h.app.sceneDidBecomeActive()
+        settleActive()
+        assertEquals(1, h.count("team_chat_unread"), "앞에 있는 채로는 늘지 않는다")
+        h.app.sceneDidEnterBackground()
+        h.app.sceneDidBecomeActive()
+        settleActive()
+        assertEquals(2, h.count("team_chat_unread"), "다시 앞으로 오면 또 한 번")
+        h.assertClean()
+    }
+
+    // 〔검토〕 없으면: 로그아웃 뒤 다시 로그인하면(저장본이 지워져 문이 app_bootstrap 뒤에야 열린다) 대화방 줄 미리보기(`last`)와 안 읽은 수가
+    // 목록을 열 때까지 비어 있다 — 로그인 순간의 부름은 문이 닫혀 있어 나가지 않는다.
+    @Test
+    fun gateOpeningAfterSignInReadsUnreadOnce() = runTest {
+        val h = PhoneHarness(this, transport = FakeTransport()) { quiet(it) }
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        val names = h.server.requests.mapNotNull { it.rpcName }
+        assertTrue(h.app.teamChat.gateOpen, "app_bootstrap(group) 뒤 문이 열렸다")
+        assertEquals(1, names.count { it == "team_chat_unread" }, "문이 열리는 순간 한 번: $names")
+        assertTrue(names.indexOf("team_chat_unread") > names.indexOf(ServerModeFixtures.APP_BOOTSTRAP), "app_bootstrap 뒤: $names")
+        assertEquals("가: 안녕", h.app.teamChat.unreadItems["team-1"]?.last?.let { "${it.fromDisplayName}: ${it.preview}" })
+        h.assertClean()
+    }
+
+    // 〔검토〕 없으면: 대화방에서 막은 사람의 1:1 대화 · 사람 찾기 · 게임 상대 줄이 그대로 남고, 차단 목록이 다음 앱 실행까지 옛 목록이다.
+    @Test
+    fun blockingInTheRoomAlsoHidesThePeerOnTheOneToOneSide() = runTest {
+        val other = "22222222-2222-4222-8222-222222222222"
+        val sender = """{"user_id":"$other","display_name":"가나","avatar_url":null,"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null}"""
+        val h = PhoneHarness(
+            this, transport = FakeTransport(),
+            initialPrefs = mapOf(ServerGate.STORE_KEY to """{"user_id":"${PhoneHarness.ME}","bootstrap":${ServerModeFixtures.appBootstrapGroup}}"""),
+        ) { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> Reply.Json("""{"status":"ok","items":[{"message_id":1,"from":$sender,"from_deleted":false,"body":"안녕","photo":null,"hidden":false}],"next":null}""")
+                "team_chat_mark_read" -> Reply.Json("""{"status":"ok"}""")
+                "block_user" -> Reply.Json("", 204)
+                else -> quiet(r)
+            }
+        }
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        h.app.teamChat.open("team-1")
+        h.settle()
+        assertTrue(h.app.teamChat.block("team-1", other, "가나"))
+        h.settle()
+        assertEquals(1, h.count("block_user"))
+        assertTrue(h.app.messages.isHiddenByBlock(other), "1:1 쪽 차단 숨김 집합에도 — 대화 · 사람 찾기 · 게임 상대 줄이 한 곳에서 걷힌다")
+        assertFalse(h.app.messages.blocksLoaded, "차단 목록은 다음에 설 때 서버에서 다시")
         h.assertClean()
     }
 }

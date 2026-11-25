@@ -13,6 +13,8 @@
 //    timerToken 으로 버린다(취소 대신 세대).
 // ⑤ **본 것 기록**: 계정별 키로 최근 100개 megaphoneID 를 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다.
 //    (기기 사이에는 나누지 않는다.) [reset] 은 메모리 캐시만 비운다(기록은 계정 키에 남는다).
+// ⑥ 〔판 10 · WP-14〕 inbox 줄의 `quiet`(그 확성기 그룹의 알림을 껐다 — 계약 §3-8 · §5-1)이면 **띄우지 않고 본 것으로 적는다**(가정 A-19 — 지난 확성기에서만
+//    본다). 그 줄의 message_id 는 그대로 [knownMessageIDs] 에 든다(메시지함 거르기는 조용해도 같다). legacy 서버는 늘 false.
 package com.yehsung.aingcheck.core.stores.messages
 
 import androidx.compose.runtime.getValue
@@ -257,13 +259,25 @@ class MegaphoneBannerStore(
 
     /** inbox 한 벌을 반영한다(네트워크 없음). */
     private fun applyInbox(banners: List<MegaphoneBanner>) {
+        // 거르기 근거는 조용한 줄까지 전부(⑥ — 조용해도 메시지함에 다시 서면 안 된다).
         val ids = banners.mapNotNull { it.messageID }.toSet()
         if (!knownMessageIDs.containsAll(ids)) knownMessageIDs = knownMessageIDs + ids
         val next = if (unreadSummaryV2Missing) Capability.unavailable else Capability.available
         if (capability != next) capability = next
         val now = clock()
-        for (banner in banners.sortedBy { it.createdAt }) offer(banner, fromPush = false, atFront = false, now = now)
+        val (quiet, loud) = banners.partition { it.isQuiet }
+        for (banner in quiet) silence(banner.megaphoneID)
+        for (banner in loud.sortedBy { it.createdAt }) offer(banner, fromPush = false, atFront = false, now = now)
         pump()
+    }
+
+    /** 〔판 10〕 조용한 확성기 — 기다리는 줄에서 빼고 본 것으로 적는다(다시 오거나 그룹 알림을 다시 켜도 그 확성기는 안 뜬다). 떠 있는 배너는 건드리지 않는다. */
+    private fun silence(megaphoneID: String) {
+        if (queue.any { it.megaphoneID == megaphoneID }) {
+            queue = queue.filter { it.megaphoneID != megaphoneID }
+            fromPushIDs.remove(megaphoneID)
+        }
+        if (current?.megaphoneID != megaphoneID && !hasSeen(megaphoneID)) recordSeen(megaphoneID)
     }
 
     // ---------------------------------------------------------------- 띄우기

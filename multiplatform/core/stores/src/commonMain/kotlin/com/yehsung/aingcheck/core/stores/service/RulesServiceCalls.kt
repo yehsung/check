@@ -100,17 +100,21 @@ suspend fun SupabaseWorkService.weeklyWorkClaim(accessToken: String, weekStart: 
  * Swift `sendMegaphone(accessToken:body:requestID:)`. **빈 글 · 상한 초과는 요청을 내지 않고** 서버와 같은 status 로 즉답한다
  * (`MegaphoneBody.validate` 의 empty · tooLong). 보내는 글자는 정규화한 값이고, 표식(`📢 `)은 서버가 붙인다.
  * 함수가 없는 서버는 net 오류(databaseSchemaMissing)로 던진다 — 스토어가 "지금은 보낼 수 없어요"로 접는다.
+ * 〔판 10 · WP-14〕 [teamID] 는 group 모드에서만(checkcore §4-5 `sendMegaphone(…teamID:)` — nil 이면 지금 바이트).
  */
-suspend fun SupabaseWorkService.sendMegaphone(accessToken: String, body: String, requestID: String): MegaphoneSendResponse =
+suspend fun SupabaseWorkService.sendMegaphone(accessToken: String, body: String, requestID: String, teamID: String? = null): MegaphoneSendResponse =
     when (val validation = MegaphoneBody.validate(body)) {
         is MessageBodyValidation.empty -> MegaphoneSendResponse(status = "empty", maxLength = MegaphoneBody.maxLength.toLong())
         is MessageBodyValidation.tooLong -> MegaphoneSendResponse(status = "too_long", maxLength = validation.maxLength.toLong())
-        is MessageBodyValidation.ok -> MegaphoneSendResponse.decode(sendMegaphoneRaw(accessToken, validation.value, requestID))
+        is MessageBodyValidation.ok -> MegaphoneSendResponse.decode(sendMegaphoneRaw(accessToken, validation.value, requestID, teamID))
     }
 
-/** Swift `megaphoneInfo(accessToken:)` — 작성 화면 정보(인자 없는 RPC, 본문 `{}`). 칸 모양이 틀리면 전체 throw. */
-suspend fun SupabaseWorkService.megaphoneInfo(accessToken: String): MegaphoneInfoResponse =
-    MegaphoneInfoResponse.decode(megaphoneInfoRaw(accessToken))
+/**
+ * Swift `megaphoneInfo(accessToken:)` — 작성 화면 정보(인자 없는 RPC, 본문 `{}`). 칸 모양이 틀리면 전체 throw.
+ * 〔판 10 · WP-14〕 [teamID] 가 있으면 그 그룹의 대기 · 받는 사람(checkcore §4-5 `megaphoneInfo(…teamID:)` — nil = `{}`).
+ */
+suspend fun SupabaseWorkService.megaphoneInfo(accessToken: String, teamID: String? = null): MegaphoneInfoResponse =
+    MegaphoneInfoResponse.decode(megaphoneInfoRaw(accessToken, teamID))
 
 /**
  * Swift `fetchMyAILimits(accessToken:userID:)` → `[AILimitFetchedRow]`. 요청 · 행 디코드는 net [fetchMyAILimitRows], 행 거르기 · 값 정규화는

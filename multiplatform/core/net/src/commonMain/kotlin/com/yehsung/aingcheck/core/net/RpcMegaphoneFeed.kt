@@ -19,10 +19,14 @@ data class MegaphoneFeedResponse(val rows: List<MegaphoneFeedRow>, val wireRowCo
 
 /**
  * 지난 확성기 한 쪽. [beforeUs] 는 이미 보이는 가장 오래된 줄의 created_epoch_us(첫 쪽은 null — null 로 실린다).
+ * 〔판 10〕 [teamID] 는 group 모드에서 그룹 하나만 볼 때만(null = 키 없음 — legacy 본문 그대로 · group 이면 내 그룹 전부).
  * 함수가 없는 서버(PGRST202 · 404)는 던진다 — 스토어가 "문 닫힘"으로 접는다.
  */
-suspend fun SupabaseWorkService.fetchMegaphoneFeed(accessToken: String, beforeUs: Long?, limit: Int): MegaphoneFeedResponse {
-    val data = send(MEGAPHONE_FEED_PATH, "POST", emptyList(), encode(MegaphoneFeedRequest.serializer(), MegaphoneFeedRequest(beforeUs, limit)), accessToken, null)
+suspend fun SupabaseWorkService.fetchMegaphoneFeed(accessToken: String, beforeUs: Long?, limit: Int, teamID: String? = null): MegaphoneFeedResponse {
+    val data = send(
+        MEGAPHONE_FEED_PATH, "POST", emptyList(),
+        encode(MegaphoneFeedRequest.serializer(), MegaphoneFeedRequest(beforeUs, limit, teamID)), accessToken, null,
+    )
     return megaphoneFeedResponse(data.decodeToString())
 }
 

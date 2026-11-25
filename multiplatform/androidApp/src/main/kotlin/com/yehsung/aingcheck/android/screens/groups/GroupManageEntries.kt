@@ -40,6 +40,7 @@ import com.yehsung.aingcheck.ui.screens.groups.GroupSettingsActions
 import com.yehsung.aingcheck.ui.screens.groups.GroupSettingsScreen
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatEntryButton
 import com.yehsung.aingcheck.ui.screens.groups.rememberGroupStore
+import com.yehsung.aingcheck.ui.screens.messages.MessagesMegaphoneFeedPage
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 
@@ -52,6 +53,9 @@ private const val OWNER = "WP-08 그룹 관리"
 object GroupManageDest {
     /** 초대 시트(코드 · 링크 공유 · 코드 바꾸기). */
     @Serializable data class Invite(val teamId: String)
+
+    /** 〔WP-14〕 이 그룹의 지난 확성기(설정 톱니 '확성기 내리기' — 그 그룹 칩으로 연 지난 확성기 페이지). */
+    @Serializable data class Megaphones(val teamId: String)
 }
 
 /**
@@ -96,6 +100,7 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
                 openInvite = { deps.open(groupInviteDestination(teamId)) },
                 openRequests = { deps.open(Dest.GroupRequests(teamId)) },
                 openMembers = { deps.open(Dest.GroupMembers(teamId)) },
+                openMegaphones = { deps.open(GroupManageDest.Megaphones(teamId)) },
             ),
         )
     }
@@ -117,6 +122,11 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
     dialog<GroupManageDest.Invite> { entry ->
         val teamId = entry.toRoute<GroupManageDest.Invite>().teamId
         InviteSheetEntry(groups, teamId, entry, deps.back)
+    }
+    // 〔WP-14〕 확성기 작성 시트 안의 지난 확성기 페이지와 같은 화면(같은 스토어) — 그 그룹 칩으로 연다.
+    dialog<GroupManageDest.Megaphones> { entry ->
+        val teamId = entry.toRoute<GroupManageDest.Megaphones>().teamId
+        MessagesMegaphoneFeedPage(app.phone.messages, onBack = deps.back, initialTeamID = teamId)
     }
 }
 
@@ -178,4 +188,5 @@ private fun NavGraphBuilder.placeholderEntries(deps: GroupNavDeps) {
     shellScreen<Dest.GroupRequests> { PlaceholderScreen("가입 요청", OWNER, detail = it.toRoute<Dest.GroupRequests>().teamId) }
     shellScreen<Dest.GroupMembers> { PlaceholderScreen("그룹원", OWNER, detail = it.toRoute<Dest.GroupMembers>().teamId) }
     dialog<GroupManageDest.Invite> { PlaceholderScreen("그룹 초대", OWNER, detail = it.toRoute<GroupManageDest.Invite>().teamId) }
+    dialog<GroupManageDest.Megaphones> { PlaceholderScreen("확성기 내리기", "WP-14 확성기", detail = it.toRoute<GroupManageDest.Megaphones>().teamId) }
 }

@@ -1,6 +1,8 @@
 // 원본: Sources/CheckCore/Megaphone.swift:272-578(MegaphoneStore — 배선 · 세대 · 비동기) @ 1b8260d
 // 규칙(요청·응답 모양 · 결과 · 본문 판정 · 문구 · 정보 · 보내기 전 판정 · request_id 쥐기)은 W1-c core/rules/…/text/Megaphone.kt — 그 머리말이
 // "MegaphoneStore 의 배선 · 세대 · 비동기는 메시지 스토어 갈래(W2-b)가 이 규칙 위에 옮긴다"고 넘겼다.
+// 〔판 10 · WP-14〕 보낼 그룹(checkcore §4-5 `MegaphoneStore.selectedTeamID`): group 모드면 [selectedTeamID] 를 보내기 · 정보에 같은 값으로 싣고,
+//   legacy 면 키를 싣지 않는다. 결과 모르는 요청 id 를 쥔 동안 그룹을 못 바꾼다([isTeamLocked]). 그룹이 바뀌면 정보를 다시 읽는다.
 package com.yehsung.aingcheck.core.stores.messages
 
 import androidx.compose.runtime.getValue
@@ -84,6 +86,29 @@ class MegaphoneStore(
     var serverUnavailable: Boolean by mutableStateOf(false)
         private set
 
+    // ---------------------------------------------------------------- 〔판 10 · WP-14〕 보낼 그룹
+
+    /** 범위 재료(서버 문 모드 · 내 그룹 · 지금 탭 고른 그룹 · 정지). 소유자(MessagesStore)가 채운다 — 비어 있으면 legacy. */
+    var scopeProvider: () -> MegaphoneScope = { MegaphoneScope.legacy }
+
+    /** 그 그룹에 없다(`not_member`)고 들었다 — 소유자가 소속(team_mine)을 다시 읽고 [syncScope] 를 다시 부른다. */
+    var onGroupsStale: (() -> Unit)? = null
+
+    /** 마지막으로 맞춘 범위(화면이 그린다). */
+    var groupScope: MegaphoneScope by mutableStateOf(MegaphoneScope.legacy)
+        private set
+
+    /** 보낼 그룹(group 모드만 — legacy 는 늘 null). 보내기 · 정보 둘 다 이 값을 싣는다. */
+    var selectedTeamID: String? by mutableStateOf(null)
+        private set
+
+    /** 정보가 거절된 까닭 한 줄(`not_member` — 정보 줄이 그린다). */
+    var infoRefusal: String? by mutableStateOf(null)
+        private set
+
+    /** 그룹이 바뀔 때마다 오른다 — 앞 그룹으로 나간 정보 응답을 버린다. */
+    private var infoGeneration = 0
+
     private val requestID = MegaphoneRequestID()
 
     /** 이 작성의 요청 id. **서버가 답을 준 뒤에만** 버린다. 시험이 읽는다. */
@@ -116,20 +141,87 @@ class MegaphoneStore(
     /** [보내기](첫 단계)를 누를 수 있는가. 판정의 나머지는 누르는 순간 [requestSend] 가 **그때의 시계로** 본다. */
     val canRequestSend: Boolean
         get() {
-            if (isSending || host?.session == null || serverUnavailable) return false
+            if (isSending || host?.session == null || serverUnavailable || scopeBlock != null) return false
             return MegaphoneBody.validate(draft, maxLength) is MessageBodyValidation.ok
         }
 
-    fun infoLine(now: SwiftDate): String = MegaphoneRules.infoLine(serverUnavailable, info, infoFailed, now.timeIntervalSince1970)
+    fun infoLine(now: SwiftDate): String =
+        infoRefusal ?: MegaphoneRules.infoLine(serverUnavailable, info, infoFailed, now.timeIntervalSince1970, scopeBlock)
 
-    val confirmQuestion: String? get() = info?.let { MegaphoneText.confirm(it.price, it.recipients) }
+    /** 확인 질문 — group 모드면 그룹 이름을 넣는다(값은 서버 `megaphone_info(p_team_id)` 그대로). */
+    val confirmQuestion: String?
+        get() {
+            val known = info ?: return null
+            val group = if (groupScope.groupMode) groupScope.group(selectedTeamID) else null
+            return if (group != null) MegaphoneText.confirmGroup(known.price, group.name, known.recipients) else MegaphoneText.confirm(known.price, known.recipients)
+        }
+
+    /** 〔판 10〕 보내기 입구를 미리 끌 까닭(정지 · 개인 · 그룹 모름). null 이면 막지 않는다. */
+    val scopeBlock: String?
+        get() = MegaphoneRules.scopeBlock(groupScope.groupMode, groupScope.groupsLoaded, groupScope.groups.size, groupScope.suspended, selectedTeamID)
+
+    /** 결과 모르는 요청 id 를 쥐었거나 보내는 중 — 그룹을 못 바꾼다(같은 id 를 다른 그룹으로 다시 보내지 않게). */
+    val isTeamLocked: Boolean get() = requestID.pending != null || isSending
+
+    /** 보낼 그룹의 이름(group 모드 · 고른 그룹이 있을 때). */
+    val selectedGroup: MegaphoneGroupChoice? get() = if (groupScope.groupMode) groupScope.group(selectedTeamID) else null
+
+    /** 고르기 칩을 세우는가(그룹 둘 이상). 하나면 이름만 고정. */
+    val showsGroupChoices: Boolean get() = MegaphoneGroupRules.showsChoices(groupScope)
+
+    /**
+     * 범위를 다시 맞춘다(시트가 열릴 때 · 서버 문 · 내 그룹이 바뀔 때 · 보내기 직전). 고른 그룹이 바뀌었거나 모드가 바뀌었으면 정보 · 확인 단계를
+     * 내리고, 작성 화면이 열려 있으면 정보를 다시 읽는다. 반환: 그룹(또는 모드)이 바뀌었는가.
+     * [followPreferred] 는 시트를 **새로 열 때**만 — 지난번 시트에서 고른 그룹이 아니라 지금 탭 고른 그룹으로 다시 선다(A-10 · B안 '그룹 고르기는 함께
+     * 움직임'). 결과 모르는 id 를 쥔 동안은 이것도 지금 값을 지킨다.
+     */
+    fun syncScope(reloadIfChanged: Boolean = true, followPreferred: Boolean = false): Boolean {
+        val next = scopeProvider()
+        val modeChanged = next.groupMode != groupScope.groupMode
+        if (next != groupScope) groupScope = next
+        // 켜는 날 · 되돌리는 날 모드가 바뀌었다 — 앞 모드로 쥔 요청 id 는 같은 뜻으로 다시 물을 수 없다(group 서버는 그룹 없는 요청을 not_member 로
+        // 거절한다). 쥔 채 두면 그룹 고르기가 영영 잠기므로 버린다(보내는 중이면 그 답이 버린다).
+        if (modeChanged && !isSending) requestID.reset()
+        val target = MegaphoneGroupRules.resolve(next, selectedTeamID, isTeamLocked, followPreferred)
+        if (target == selectedTeamID && !modeChanged) return false
+        selectedTeamID = target
+        teamDidChange(reloadIfChanged)
+        return true
+    }
+
+    /** 그룹을 고른다(시트의 칩). 잠겼거나 · legacy 거나 · 내 그룹이 아니면 false. */
+    fun selectTeam(teamID: String): Boolean {
+        syncScope(reloadIfChanged = false)
+        if (isTeamLocked || !groupScope.groupMode || groupScope.group(teamID) == null) return false
+        if (teamID == selectedTeamID) return true
+        selectedTeamID = teamID
+        teamDidChange(reload = true)
+        return true
+    }
+
+    /** 지금 요청에 실을 그룹 — **그때의** 모드로 다시 본다(legacy 로 돌아갔으면 남은 값이 있어도 키를 싣지 않는다). */
+    private fun requestTeamID(): String? = if (scopeProvider().groupMode) selectedTeamID else null
+
+    private fun teamDidChange(reload: Boolean) {
+        infoGeneration += 1
+        info = null
+        infoLoading = false
+        infoFailed = false
+        infoRefusal = null
+        if (isConfirming) isConfirming = false
+        if (reload && isComposerOpen) loadInfo()
+    }
 
     // ---------------------------------------------------------------- 화면 사건
 
-    /** 작성 화면을 연다. 글은 남겨 둔다 · 확인 단계는 내린다 · 정보를 다시 읽는다. 결과 한 줄은 여기서 지우지 않는다. */
+    /**
+     * 작성 화면을 연다. 글은 남겨 둔다 · 확인 단계는 내린다 · 정보를 다시 읽는다. 결과 한 줄은 여기서 지우지 않는다.
+     * 〔판 10〕 보낼 그룹은 지금 탭 고른 그룹으로 다시 선다(지난번 시트에서 바꾼 값은 그 시트 한 번 몫 — 잠겼으면 그대로).
+     */
     fun open() {
         isComposerOpen = true
         isConfirming = false
+        syncScope(reloadIfChanged = false, followPreferred = true)
         loadInfo()
     }
 
@@ -150,9 +242,16 @@ class MegaphoneStore(
 
     /** 첫 단계 [보내기]. **요청을 내지 않는다** — 막을 것을 지금 시계로 보고, 통과하면 확인 단계로 간다. */
     fun requestSend() {
+        syncScope()
+        infoRefusal?.let {
+            // 그 그룹에 없다고 들은 채다 — 그 한 줄을 다시 세우고 정보를 다시 묻는다(그 사이 다시 들었으면 ok 로 풀린다).
+            setNotice(it, error = true)
+            loadInfo()
+            return
+        }
         when (
             val gate = MegaphoneRules.requestSend(
-                isSending, host?.session != null, serverUnavailable, draft, info, infoFailed, host?.rubyBalance, now(),
+                isSending, host?.session != null, serverUnavailable, draft, info, infoFailed, host?.rubyBalance, now(), scopeBlock,
             )
         ) {
             MegaphoneSendGate.ignore -> return
@@ -174,12 +273,15 @@ class MegaphoneStore(
     /** 확인 단계 [보내기] — **실제 요청은 여기 하나뿐이다.** 반환: 요청을 띄웠는가. */
     fun confirmSend(): Boolean {
         val host = host ?: return false
-        if (!isConfirming || isSending || host.session == null) return false
+        // 확인한 뒤 범위가 바뀌었으면(그룹이 사라짐 · 모드 바뀜) 확인 단계가 내려간다 — 확인 질문에 없던 그룹으로 보내지 않는다.
+        syncScope()
+        if (!isConfirming || isSending || host.session == null || scopeBlock != null) return false
         val validation = MegaphoneBody.validate(draft, maxLength) as? MessageBodyValidation.ok
         if (validation == null) {
             isConfirming = false
             return false
         }
+        val teamID = requestTeamID()
         val id = requestID.begin(makeRequestID)
         isSending = true
         setNotice(null)
@@ -188,7 +290,7 @@ class MegaphoneStore(
         val service = host.service
         scope.launch {
             try {
-                val raw = host.withSessionRetry { session -> service.sendMegaphoneRaw(session.accessToken, validation.value, id) }
+                val raw = host.withSessionRetry { session -> service.sendMegaphoneRaw(session.accessToken, validation.value, id, teamID) }
                 val response = MegaphoneSendResponse.decode(raw)
                 if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return@launch
                 isSending = false
@@ -229,6 +331,11 @@ class MegaphoneStore(
                 serverUnavailable = true
                 setNotice(MegaphoneText.unavailable, error = true)
             }
+            MegaphoneSendOutcome.notMember -> {
+                // 그 그룹에서 나갔거나 내보내졌다 — 소속을 다시 읽는다(다 읽으면 소유자가 범위를 다시 맞춘다).
+                setNotice(MegaphoneText.notMember, error = true)
+                onGroupsStale?.invoke()
+            }
             else -> {
                 val (text, isError) = MegaphoneText.notice(outcome, left)
                 setNotice(text, isError)
@@ -243,19 +350,29 @@ class MegaphoneStore(
     fun loadInfo(mirrorsRubyBalance: Boolean = true) {
         val host = host ?: return
         if (host.session == null || infoLoading) return
+        // 〔판 10〕 정지 · 개인 · 그룹 모름이면 물을 것이 없다(group 모드 서버는 그룹 없이 받는 사람 0 으로 답한다).
+        if (scopeBlock != null) return
         infoLoading = true
         val sessionGeneration = host.sessionGeneration
         val generation = resetGeneration
+        val teamGeneration = infoGeneration
+        val teamID = requestTeamID()
         val service = host.service
         scope.launch {
             try {
-                val raw = host.withSessionRetry { session -> service.megaphoneInfoRaw(session.accessToken) }
+                val raw = host.withSessionRetry { session -> service.megaphoneInfoRaw(session.accessToken, teamID) }
                 val response = MegaphoneInfoResponse.decode(raw)
-                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return@launch
+                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration || teamGeneration != infoGeneration) return@launch
                 infoLoading = false
+                if (response.status == "not_member") {
+                    // 그 그룹에 없다 — 숫자를 지어내지 않고 그 한 줄을 세운 뒤 소속을 다시 읽는다.
+                    infoRefusal = MegaphoneText.notMember
+                    onGroupsStale?.invoke()
+                    return@launch
+                }
                 applyInfo(response, mirrorsRubyBalance)
             } catch (error: Throwable) {
-                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return@launch
+                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration || teamGeneration != infoGeneration) return@launch
                 infoLoading = false
                 if (host.classifyAuthError(error) == AuthErrorDisposition.cancelled) return@launch
                 if (BlockReportRules.isMissingFunction(serviceErrorFacts(error))) {
@@ -276,6 +393,7 @@ class MegaphoneStore(
         }
         info = accepted
         infoFailed = false
+        infoRefusal = null
         serverUnavailable = false
         if (mirrorsRubyBalance) host?.let { it.rubyBalance = MegaphoneRules.rubyAfterInfo(response, accepted, it.rubyBalance) }
     }
@@ -294,6 +412,10 @@ class MegaphoneStore(
         infoFailed = false
         serverUnavailable = false
         requestID.reset()
+        infoGeneration += 1
+        infoRefusal = null
+        selectedTeamID = null
+        groupScope = MegaphoneScope.legacy
     }
 
     private fun setNotice(text: String?, error: Boolean = false) {

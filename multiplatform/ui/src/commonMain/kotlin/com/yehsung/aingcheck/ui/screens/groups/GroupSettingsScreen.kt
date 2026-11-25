@@ -61,6 +61,8 @@ class GroupSettingsActions(
     val openInvite: () -> Unit,
     val openRequests: () -> Unit,
     val openMembers: () -> Unit,
+    /** 〔WP-14〕 이 그룹의 지난 확성기(그룹장 · 부그룹장의 [내리기]). null 이면 줄을 세우지 않는다(조립이 없는 시험 · 미리보기). */
+    val openMegaphones: (() -> Unit)? = null,
 )
 
 /**
@@ -121,6 +123,10 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                         }
                         add { last ->
                             GroupNavRow(GroupManageText.rowManageMembers, GroupManageText.manageMembersDetail(permissions.canTransferOwner), GroupManageTags.ROW_MANAGE_MEMBERS, last, AppIcon.Groups, actions.openMembers)
+                        }
+                        val openMegaphones = actions.openMegaphones
+                        if (permissions.canHideMegaphones && openMegaphones != null) {
+                            add { last -> GroupNavRow(GroupManageText.rowMegaphones, null, GroupManageTags.ROW_MEGAPHONES, last, AppIcon.Campaign, openMegaphones) }
                         }
                     }
                     InsetGroup { rows.forEachIndexed { i, row -> row(i == rows.lastIndex) } }

@@ -9,6 +9,8 @@ import kotlinx.datetime.TimeZone
 // 지난 확성기 모아 보기의 규칙(맥 · 아이폰과 한 벌). 지키는 것: ① 배너가 아니다 — 줄은 [MegaphoneFeedItem] 이라는 다른 타입이라 배너 스토어에
 // 들어갈 길이 막힌다 ② 문은 세 갈래(모름 · 닫힘 · 열림) ③ 자동 호출이 없다(사람이 누른 자리 · 페이지가 떠 있는 동안의 실시간 신호뿐)
 // ④ 세대 가드 ⑤ 본문을 로그로 흘리지 않는다 ⑥ 꼬리 지키기는 떠 있는 동안만.
+// 〔판 10 · WP-14〕 group 모드: 그룹 칩([내 그룹 전부] · 그룹마다 — `p_team_id`) · 줄 그룹 꼬리표(`team_id` 가 올 때) · 그룹장·부그룹장의 [내리기]
+//   (`team_megaphone_hide`) · 탈퇴한 보낸 사람('탈퇴한 사용자' — 신고 · 차단 대상이 아니다).
 
 object MegaphoneFeedRules {
     /** 서버가 남기는 기간(일 — 서버 `message_store_days()`). */
@@ -37,6 +39,23 @@ object MegaphoneFeedText {
     const val adminForbidden = "운영자만 내릴 수 있어요"
     const val adminHideFailed = "내리지 못했어요. 다시 해 주세요"
 
+    // ── 〔판 10 · WP-14〕 그룹 확성기 ──
+    /** 첫 칩(`p_team_id` 없음 = 내가 든 그룹 전부). */
+    const val allGroupsChip = "내 그룹 전부"
+    /** 탈퇴한 보낸 사람(서버 이름과 같은 글자 — 서버가 비워 보내도 이 이름). */
+    const val deletedSender = "탈퇴한 사용자"
+    /** 그룹장·부그룹장의 [내리기](`team_megaphone_hide`). */
+    const val groupHideAction = "내리기"
+    const val groupHideConfirmTitle = "이 확성기를 내릴까요?"
+    const val groupHideConfirmBody = "그룹 사람들의 지난 확성기에서 빠져요"
+    const val groupHideCancel = "취소"
+    const val groupHidden = "확성기를 내렸어요"
+    /** `forbidden` — 그 그룹의 그룹장·부그룹장이 아니다(또는 그룹 확성기가 아니다). */
+    const val groupHideForbidden = "그룹장·부그룹장만 내릴 수 있어요"
+    /** `suspended` — 정지된 계정은 그룹 관리를 못 한다(계약 §13-7 그룹 함수의 정지). */
+    const val groupHideSuspended = "계정이 정지돼 지금은 내릴 수 없어요"
+    val groupHideFailed: String get() = adminHideFailed
+
     /** 받은 사람 수(작은 글씨 — "46명에게"). */
     fun recipients(count: Long): String = "${count}명에게"
 
@@ -60,6 +79,10 @@ data class MegaphoneFeedItem(
     /** 서버 정수 마이크로초 — 다음 쪽 커서. Long 그대로(실수로 바꾸면 µs 가 뭉개진다). */
     val createdEpochUs: Long,
     val isOwn: Boolean = false,
+    /** 〔판 10〕 그 확성기의 그룹(group 모드 — 서버 `team_id`, legacy 는 null). 줄 꼬리표 · [내리기] 권한의 재료. */
+    val teamID: String? = null,
+    /** 〔판 10〕 보낸 사람이 탈퇴했다(이름은 '탈퇴한 사용자' — 신고 · 차단 메뉴가 없다). */
+    val fromDeleted: Boolean = false,
 ) {
     val id: String get() = megaphoneID
 }
@@ -76,10 +99,12 @@ object MegaphoneFeedDecode {
         val text = MessageBody.sanitized(row.body ?: "")
         if (!MessageBody.hasVisibleContent(text)) return null
         val millis = row.createdEpochMs ?: (cursor / 1000)
-        val sender = nonEmpty(row.senderId)
-        val name = TextScalars.trimmingWhitespacesAndNewlines(row.senderDisplayName ?: "")
+        val deleted = row.fromDeleted == true
+        // 탈퇴한 보낸 사람은 id 를 버린다(서버도 null — 남은 값이 있어도 신고 · 차단 · 얼굴 조회에 쓰지 않는다).
+        val sender = if (deleted) null else nonEmpty(row.senderId)
+        val name = if (deleted) MegaphoneFeedText.deletedSender else TextScalars.trimmingWhitespacesAndNewlines(row.senderDisplayName ?: "")
         val mine = nonEmpty(me)
-        val own = row.isMine ?: (sender != null && mine != null && sender.lowercase() == mine.lowercase())
+        val own = !deleted && (row.isMine ?: (sender != null && mine != null && sender.lowercase() == mine.lowercase()))
         return MegaphoneFeedItem(
             megaphoneID = megaphoneID,
             senderID = sender,
@@ -90,6 +115,8 @@ object MegaphoneFeedDecode {
             createdAt = SwiftDate.fromEpochMillis(millis),
             createdEpochUs = cursor,
             isOwn = own,
+            teamID = nonEmpty(row.teamId),
+            fromDeleted = deleted,
         )
     }
 

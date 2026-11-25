@@ -18,16 +18,21 @@ import kotlinx.serialization.json.JsonPrimitive
 // `POST /rest/v1/rpc/megaphone_feed` 본문 정확히 {"p_before_us": <정수 µs>|null, "p_limit": 30} — 키 둘을 **언제나** 싣는다.
 // 응답은 줄 배열(봉투 · 문 없음 — 로그인만). 최신이 먼저, 받은 줄이 p_limit 보다 적으면 끝. 커서는 가장 오래된 줄의 created_epoch_us(정수 그대로).
 // 줄의 body 는 서버가 머리말 '📢 ' 를 이미 뗐다 — 다시 떼지 않는다. 줄에는 메시지 id 가 없다.
+// 〔판 10 · WP-14〕 group 모드는 셋째 키 `p_team_id`(그 그룹만 — null 이면 내 그룹 전부)를 **값이 있을 때만** 싣는다(계약 §13-6 F · checkcore §3-7 손 인코딩).
+//   앞 두 키는 지금처럼 null 도 싣는다(checkcore §8). 줄 끝 두 칸 `from_deleted` · `team_id`(G05 — legacy 는 false · null).
 
-/** `megaphone_feed(p_before_us, p_limit)` 요청 — 키 둘을 언제나(첫 쪽은 null). */
+/** `megaphone_feed(p_before_us, p_limit, p_team_id)` 요청 — 앞 키 둘은 언제나(첫 쪽은 null), [pTeamId] 는 값이 있을 때만. */
 @Serializable(with = MegaphoneFeedRequest.Serializer::class)
-data class MegaphoneFeedRequest(val pBeforeUs: Long?, val pLimit: Int) {
+data class MegaphoneFeedRequest(val pBeforeUs: Long?, val pLimit: Int, val pTeamId: String? = null) {
     object Serializer : KSerializer<MegaphoneFeedRequest> {
         override val descriptor: SerialDescriptor = buildClassSerialDescriptor("MegaphoneFeedRequest")
         override fun serialize(encoder: Encoder, value: MegaphoneFeedRequest) {
-            (encoder as JsonEncoder).encodeJsonElement(
-                JsonObject(linkedMapOf("p_before_us" to (value.pBeforeUs?.let { JsonPrimitive(it) } ?: JsonNull), "p_limit" to JsonPrimitive(value.pLimit))),
+            val map = linkedMapOf<String, kotlinx.serialization.json.JsonElement>(
+                "p_before_us" to (value.pBeforeUs?.let { JsonPrimitive(it) } ?: JsonNull),
+                "p_limit" to JsonPrimitive(value.pLimit),
             )
+            value.pTeamId?.let { map["p_team_id"] = JsonPrimitive(it) }
+            (encoder as JsonEncoder).encodeJsonElement(JsonObject(map))
         }
         override fun deserialize(decoder: Decoder): MegaphoneFeedRequest = throw UnsupportedOperationException("요청 본문은 읽지 않는다")
     }
@@ -45,6 +50,10 @@ data class MegaphoneFeedRow(
     val isMine: Boolean? = null,
     val createdEpochMs: Long? = null,
     val createdEpochUs: Long? = null,
+    /** 〔판 10〕 보낸 사람이 탈퇴했다(group 모드 — sender_id null · 이름 '탈퇴한 사용자'). */
+    val fromDeleted: Boolean? = null,
+    /** 〔판 10〕 그 확성기가 속한 그룹(group 모드 — legacy 확성기는 null). */
+    val teamId: String? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<MegaphoneFeedRow>("MegaphoneFeedRow") {
         override fun deserialize(decoder: Decoder): MegaphoneFeedRow {
@@ -60,6 +69,8 @@ data class MegaphoneFeedRow(
                 isMine = c.lossyBool("is_mine"),
                 createdEpochMs = exact("created_epoch_ms"),
                 createdEpochUs = exact("created_epoch_us"),
+                fromDeleted = c.lossyBool("from_deleted"),
+                teamId = c.lossyString("team_id"),
             )
         }
     }

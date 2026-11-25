@@ -1,4 +1,7 @@
 // 원본: Sources/CheckCore/MegaphoneFeed.swift:334-624(MegaphoneFeedNotice · MegaphoneFeedStore — 맥 · 폰 공용 스토어) @ main 341eb4e3
+// 〔판 10 · WP-14〕 group 모드 그룹 칩(계약 §3-8 `megaphone_feed(…, p_team_id)` — null = 내 그룹 전부): 칩마다 줄 · 커서 · 더 보기를 따로 쥔다
+//   ([selectTeam] 이 칸을 바꿔 끼운다 · 앞 칩으로 나간 응답은 칸 세대로 버린다). 그룹장·부그룹장의 [내리기]는 `team_megaphone_hide`([groupHide]).
+//   legacy 는 칩이 없고 셋째 키를 싣지 않는다(판 9 와 같은 바이트).
 package com.yehsung.aingcheck.core.stores.messages
 
 import androidx.compose.runtime.getValue
@@ -6,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.fetchMegaphoneFeed
+import com.yehsung.aingcheck.core.net.hideGroupMegaphone
 import com.yehsung.aingcheck.core.net.megaphoneAdminHide
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
 import com.yehsung.aingcheck.core.rules.text.MegaphoneFeedDecode
@@ -15,6 +19,7 @@ import com.yehsung.aingcheck.core.rules.text.MegaphoneFeedRules
 import com.yehsung.aingcheck.core.rules.text.MegaphoneFeedText
 import com.yehsung.aingcheck.core.session.context.SessionHost
 import com.yehsung.aingcheck.core.wire.messages.MegaphoneAdminHideResponse
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -61,6 +66,32 @@ class MegaphoneFeedStore(host: SessionHost?, private val scope: CoroutineScope) 
     var missedSignal: Boolean = false
         private set
 
+    // ---------------------------------------------------------------- 〔판 10 · WP-14〕 그룹 칩
+
+    /** 서버 문 모드가 group 인가(소유자가 채운다 — 비어 있으면 legacy: 셋째 키를 싣지 않는다). */
+    var groupMode: () -> Boolean = { false }
+
+    /** 고른 칩(null = [내 그룹 전부] · legacy). */
+    var teamID: String? by mutableStateOf(null)
+        private set
+
+    /** `team_megaphone_hide` 가 없는 서버였다 — [내리기]를 숨긴다(이 세션 동안). */
+    var groupHideUnavailable: Boolean by mutableStateOf(false)
+        private set
+
+    /** 칩 하나의 쥔 값(줄 · 더 있음 · 받은 적 있음). 커서는 줄의 마지막 µs 라 칩마다 따로다. */
+    private data class Slot(val items: List<MegaphoneFeedItem>, val hasMore: Boolean, val hasLoaded: Boolean)
+
+    private val slots = HashMap<String, Slot>()
+
+    /** 칩이 바뀔 때마다 오른다 — 앞 칩으로 나간 첫 쪽 · 다음 쪽 응답을 버린다(계정 세대 [resetGeneration] 과 따로). */
+    private var scopeGeneration = 0
+
+    private fun slotKey(teamID: String?): String = teamID ?: ALL_KEY
+
+    /** 지금 요청에 실을 그룹 — **그때의** 모드로 본다(legacy 면 칩 값이 남아 있어도 키를 싣지 않는다). */
+    private fun requestTeamID(): String? = if (groupMode()) teamID else null
+
     private var resetGeneration = 0
     private var refreshJob: Job? = null
     private var rerunRequested = false
@@ -106,6 +137,37 @@ class MegaphoneFeedStore(host: SessionHost?, private val scope: CoroutineScope) 
         if (isAvailable == false) isAvailable = null
     }
 
+    /**
+     * 〔판 10〕 칩을 고른다(null = 내 그룹 전부). 지금 칩의 줄을 쥐어 두고, 고른 칩에 쥔 줄이 있으면 그것을 먼저 보인 뒤 첫 쪽을 다시 읽는다
+     * (읽던 꼬리는 살린다). 처음이면 비우고 읽는다. 페이지가 닫혀 있으면 읽지 않는다(다음 [open] 이 읽는다).
+     */
+    fun selectTeam(teamID: String?): Job? {
+        if (teamID == this.teamID) return null
+        slots[slotKey(this.teamID)] = Slot(items, hasMore, hasLoaded)
+        this.teamID = teamID
+        scopeGeneration += 1
+        refreshJob = null
+        rerunRequested = false
+        isLoading = false
+        isLoadingMore = false
+        loadFailed = false
+        loadMoreFailed = false
+        if (notice != null) notice = null
+        val kept = slots[slotKey(teamID)]
+        items = kept?.items ?: emptyList()
+        hasMore = kept?.hasMore ?: false
+        hasLoaded = kept?.hasLoaded ?: false
+        replacesLoadedTail = kept == null
+        return if (isOpen) refresh() else null
+    }
+
+    /** 〔판 10〕 내 그룹 목록이 바뀌었다 — 고른 칩의 그룹이 없어졌으면 [내 그룹 전부]로 돌아가고, 없어진 그룹의 쥔 줄을 버린다. */
+    fun retainTeams(teamIDs: Set<String>): Job? {
+        slots.keys.retainAll { it == ALL_KEY || it in teamIDs }
+        val current = teamID ?: return null
+        return if (current !in teamIDs) selectTeam(null) else null
+    }
+
     /** 첫 쪽을 읽어 목록 머리를 갈아 끼운다. 겹친 호출은 하나로 모이되, 진행 중에 들어온 요청은 **한 번 더** 돈다. */
     fun refresh(): Job? {
         refreshJob?.let {
@@ -115,14 +177,16 @@ class MegaphoneFeedStore(host: SessionHost?, private val scope: CoroutineScope) 
         val host = host ?: return null
         if (host.session == null) return null
         val generation = resetGeneration
+        val chip = scopeGeneration
         val sessionGeneration = host.sessionGeneration
         isLoading = true
         if (loadFailed) loadFailed = false
         val job = scope.launch {
             do {
                 rerunRequested = false
-                performRefresh(host, generation, sessionGeneration)
-                if (generation != resetGeneration) return@launch
+                performRefresh(host, generation, sessionGeneration, chip)
+                // 칩이 바뀌었으면 이 바퀴의 자리는 새 칩 몫이다 — 자리 · 읽는 중 표시를 건드리지 않고 빠진다.
+                if (generation != resetGeneration || chip != scopeGeneration) return@launch
             } while (rerunRequested)
             refreshJob = null
             isLoading = false
@@ -137,23 +201,25 @@ class MegaphoneFeedStore(host: SessionHost?, private val scope: CoroutineScope) 
         val tail = items.lastOrNull() ?: return null
         if (isAvailable != true || !hasMore || isLoadingMore || host.session == null) return null
         val generation = resetGeneration
+        val chip = scopeGeneration
         val sessionGeneration = host.sessionGeneration
         val service = host.service
         val limit = pageSize
         val me = host.session?.userID
         val cursor = tail.createdEpochUs
         val tailID = tail.megaphoneID
+        val team = requestTeamID()
         isLoadingMore = true
         if (loadMoreFailed) loadMoreFailed = false
         return scope.launch {
             try {
-                val response = host.withSessionRetry { s -> service.fetchMegaphoneFeed(s.accessToken, cursor, limit) }
+                val response = host.withSessionRetry { s -> service.fetchMegaphoneFeed(s.accessToken, cursor, limit, team) }
                 val page = MegaphoneFeedDecode.page(response.rows, response.wireRowCount, limit, me)
-                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return@launch
+                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration || chip != scopeGeneration) return@launch
                 isLoadingMore = false
                 applyNextPage(page, tailID)
             } catch (error: Throwable) {
-                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return@launch
+                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration || chip != scopeGeneration) return@launch
                 isLoadingMore = false
                 if (host.classifyAuthError(error) == AuthErrorDisposition.cancelled) return@launch
                 if (isMissingFunction(error)) {
@@ -196,9 +262,58 @@ class MegaphoneFeedStore(host: SessionHost?, private val scope: CoroutineScope) 
         }
     }
 
+    /**
+     * 〔판 10〕 그룹장·부그룹장의 [내리기](`team_megaphone_hide`). 판정은 서버가 한다(ok · forbidden · suspended). 성공이면 그 줄을 모든 칩에서 뺀다.
+     * 함수가 없는 서버(null)면 [groupHideUnavailable] 를 세워 단추를 숨긴다. 겹쳐 누르면 하나만 나간다(운영자 내리기와 같은 [hidingID]).
+     */
+    fun groupHide(megaphoneID: String): Job? {
+        val host = host ?: return null
+        if (hidingID != null || items.none { it.id == megaphoneID } || host.session == null) return null
+        val generation = resetGeneration
+        val sessionGeneration = host.sessionGeneration
+        val service = host.service
+        hidingID = megaphoneID
+        if (notice != null) notice = null
+        return scope.launch {
+            try {
+                val response = host.withSessionRetry { s -> service.hideGroupMegaphone(s.accessToken, megaphoneID) }
+                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return@launch
+                hidingID = null
+                notice = when {
+                    response == null -> {
+                        groupHideUnavailable = true
+                        MegaphoneFeedNotice(MegaphoneFeedText.groupHideFailed, isError = true)
+                    }
+                    response.isOK -> {
+                        dropEverywhere(megaphoneID)
+                        MegaphoneFeedNotice(MegaphoneFeedText.groupHidden, isError = false)
+                    }
+                    response.status == RPCStatus.forbidden -> MegaphoneFeedNotice(MegaphoneFeedText.groupHideForbidden, isError = true)
+                    response.status == RPCStatus.suspended -> MegaphoneFeedNotice(MegaphoneFeedText.groupHideSuspended, isError = true)
+                    else -> MegaphoneFeedNotice(MegaphoneFeedText.groupHideFailed, isError = true)
+                }
+            } catch (error: Throwable) {
+                if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return@launch
+                hidingID = null
+                if (host.classifyAuthError(error) == AuthErrorDisposition.cancelled) return@launch
+                notice = MegaphoneFeedNotice(MegaphoneFeedText.groupHideFailed, isError = true)
+            }
+        }
+    }
+
+    /** 내린 줄을 지금 칩과 쥐어 둔 모든 칩에서 뺀다. */
+    private fun dropEverywhere(megaphoneID: String) {
+        items = items.filter { it.id != megaphoneID }
+        for ((key, slot) in slots.toList()) slots[key] = slot.copy(items = slot.items.filter { it.id != megaphoneID })
+    }
+
     /** 로그아웃 · 계정 전환. 계정에 묶인 값을 전부 비우고, 나가 있던 응답은 세대로 버린다. */
     fun reset() {
         resetGeneration += 1
+        scopeGeneration += 1
+        slots.clear()
+        teamID = null
+        groupHideUnavailable = false
         refreshJob = null
         rerunRequested = false
         items = emptyList()
@@ -218,20 +333,21 @@ class MegaphoneFeedStore(host: SessionHost?, private val scope: CoroutineScope) 
 
     // ---------------------------------------------------------------- 내부
 
-    private suspend fun performRefresh(host: SessionHost, generation: Int, sessionGeneration: Int) {
-        if (host.session == null || host.sessionGeneration != sessionGeneration || generation != resetGeneration) return
+    private suspend fun performRefresh(host: SessionHost, generation: Int, sessionGeneration: Int, chip: Int = scopeGeneration) {
+        if (host.session == null || host.sessionGeneration != sessionGeneration || generation != resetGeneration || chip != scopeGeneration) return
         val service = host.service
         val limit = pageSize
         val me = host.session?.userID
+        val team = requestTeamID()
         try {
-            val response = host.withSessionRetry { s -> service.fetchMegaphoneFeed(s.accessToken, null, limit) }
+            val response = host.withSessionRetry { s -> service.fetchMegaphoneFeed(s.accessToken, null, limit, team) }
             val page = MegaphoneFeedDecode.page(response.rows, response.wireRowCount, limit, me)
-            if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return
+            if (host.sessionGeneration != sessionGeneration || generation != resetGeneration || chip != scopeGeneration) return
             val keepsLoadedTail = !replacesLoadedTail
             replacesLoadedTail = false
             applyFirstPage(page, keepsLoadedTail)
         } catch (error: Throwable) {
-            if (host.sessionGeneration != sessionGeneration || generation != resetGeneration) return
+            if (host.sessionGeneration != sessionGeneration || generation != resetGeneration || chip != scopeGeneration) return
             if (host.classifyAuthError(error) == AuthErrorDisposition.cancelled) return
             if (isMissingFunction(error)) {
                 shutDoor()
@@ -283,4 +399,9 @@ class MegaphoneFeedStore(host: SessionHost?, private val scope: CoroutineScope) 
     }
 
     private fun isMissingFunction(error: Throwable): Boolean = BlockReportRules.isMissingFunction(serviceErrorFacts(error))
+
+    private companion object {
+        /** [내 그룹 전부] 칸의 열쇠(그룹 id 와 겹치지 않는 글자). */
+        const val ALL_KEY = "*all*"
+    }
 }

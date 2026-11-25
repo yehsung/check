@@ -410,11 +410,17 @@ fun achievementClaimBody(key: String?): JsonObject = JsonObject(mapOf("p_key" to
 fun weeklyWorkClaimBody(weekStart: String?, hours: Long?): JsonObject =
     JsonObject(mapOf("p_week_start" to str(weekStart), "p_hours" to num(hours)))
 
+/** `send_megaphone` 본문. 〔판 10 · WP-14〕 [pTeamId] 는 group 모드에서만 — null 이면 키째 빠진다(`explicitNulls = false` · 판 9 와 같은 바이트). */
 @Serializable
 data class SendMegaphoneRequest(
     @SerialName("p_body") val pBody: String,
     @SerialName("p_request_id") val pRequestId: String,
+    @SerialName("p_team_id") val pTeamId: String? = null,
 )
+
+/** 〔판 10 · WP-14〕 `megaphone_info(p_team_id)` 본문 — teamID 가 null 이면 `{}`(지금 `EmptyBody()` 와 같은 바이트 · checkcore §3-7). */
+@Serializable
+data class MegaphoneInfoRequest(@SerialName("p_team_id") val pTeamId: String? = null)
 
 @Suppress("unused")
 private val keepSwiftTry = swiftTry { 0 }

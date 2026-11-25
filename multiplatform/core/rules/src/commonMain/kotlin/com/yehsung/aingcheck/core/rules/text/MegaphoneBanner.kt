@@ -7,6 +7,8 @@
 // ★ `📢 ` 접두는 표식이 아니다 — `send_message` 는 접두를 막지 않는다(아무나 `📢 안녕` 을 1:1 로 보낼 수 있다).
 //   표식은 서버의 `messages.megaphone_id` 하나뿐이고, 클라가 그것을 아는 길은 `megaphone_inbox` 하나뿐이다.
 //   그래서 이 파일의 어떤 판정도 본문 접두만 보고 숨기거나 띄우지 않는다(접두는 "확인해 볼 이유"일 뿐 — 스토어의 needsVerification).
+// 〔판 10 · WP-14〕 inbox 줄의 `quiet`(계약 §3-8 · §5-1 — 그 확성기 그룹의 알림 끄기 · legacy 는 늘 false)를 배너까지 옮긴다. 띄우지 않고 본 것으로
+//   적는 판정은 스토어 몫(가정 A-19) — 메시지함 거르기에는 그대로 쓴다.
 package com.yehsung.aingcheck.core.rules.text
 
 import com.yehsung.aingcheck.core.rules.format.SwiftDecodingError
@@ -33,7 +35,15 @@ data class MegaphoneBanner(
     val createdAt: SwiftDate,
     /** 내가 보낸 직후 띄우는 "이렇게 떴어요" 배너인가(답장 버튼이 없다). */
     val isOwn: Boolean = false,
+    /**
+     * 〔판 10〕 조용한 확성기(inbox `quiet` = true — 그 그룹 알림을 껐다). **true 만 뜻이 있다**(null · false = 지금처럼 띄움). 칸을 null 로 두는 까닭:
+     * 옛 서버 · 푸시로 안 배너는 이 값을 모르고, 옛 Swift 기준선 덤프(골든)에 이 칸이 없다.
+     */
+    val quiet: Boolean? = null,
 ) {
+    /** 띄우지 않을 조용한 확성기인가. */
+    val isQuiet: Boolean get() = quiet == true
+
     val id: String get() = megaphoneID
 
     /** 같은 확성기의 더 나은 정보(inbox 가 푸시 자리값을 맞출 때)를 얹는다. 새 쪽에 값이 있으면 새 쪽이 이긴다. [isOwn] 은 처음 값을 지킨다. */
@@ -46,6 +56,7 @@ data class MegaphoneBanner(
         body = newer.body.ifEmpty { body },
         createdAt = newer.createdAt,
         isOwn = isOwn,
+        quiet = newer.quiet ?: quiet,
     )
 
     companion object {
@@ -113,6 +124,8 @@ data class MegaphoneInboxItem(
     val createdAt: String? = null,
     /** 초(정본). 밀리초로 와도 받는다(1e11 이 넘으면 밀리초로 본다 — 초로는 서기 5138년이다). */
     val createdEpoch: Double? = null,
+    /** 〔판 10〕 그 확성기 그룹의 알림을 껐다(계약 §3-8). 없거나 모양이 이상하면 null = 지금 동작(checkcore §3-7 손 디코더). */
+    val quiet: Boolean? = null,
 ) {
     /** 도메인으로. id 가 비었거나 · 보이는 본문이 없거나 · 시각을 모르면 null(지어내지 않는다). */
     fun banner(parseDate: (String) -> SwiftDate? = SwiftISO8601::parse): MegaphoneBanner? {
@@ -128,6 +141,7 @@ data class MegaphoneInboxItem(
             senderAvatarURL = senderAvatarUrl?.ifEmpty { null }?.let(SwiftURL::parse),
             body = text,
             createdAt = created,
+            quiet = if (quiet == true) true else null,
         )
     }
 
@@ -144,6 +158,7 @@ data class MegaphoneInboxItem(
                 body = k.stringIfPresent("body"),
                 createdAt = k.stringIfPresent("createdAt"),
                 createdEpoch = k.doubleIfPresent("createdEpoch"),
+                quiet = k.lossyBool("quiet"),
             )
         }
 

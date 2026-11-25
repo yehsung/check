@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -60,6 +61,7 @@ import com.yehsung.aingcheck.core.stores.messages.MessagesThreadItem
 import com.yehsung.aingcheck.core.stores.messages.MessagesThreadListRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesWorkingPerson
 import com.yehsung.aingcheck.core.stores.messages.MobileLoadText
+import com.yehsung.aingcheck.core.stores.messages.megaphoneEntryBlock
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.session.kit.AingCard
@@ -130,6 +132,7 @@ fun MessagesListScreen(
                     subtitle = MessagesListRules.subtitle(store.badgeCount),
                     onMegaphone = onMegaphone,
                     onNewConversation = onNewConversation,
+                    megaphoneOff = rememberMegaphoneEntryBlock(store),
                 )
             }
             topSection?.let { section -> item("team-chat") { section() } } // 〔WP-12〕 그룹 대화방 절(B안 — 메시지 탭 맨 위)
@@ -210,15 +213,30 @@ fun MessagesListScreen(
     }
 }
 
-/** 큰 제목 줄: "메시지" + 오른쪽 위 📢 · 새 대화 + 부제(안 읽은 메시지 N). */
+/**
+ * 〔판 10 · WP-14〕 📢 를 끈 까닭(정지 · group 모드의 개인 — null 이면 켬). 서버 문 · 내 그룹은 StateFlow 라 여기서 구독한다.
+ * 꺼도 누를 수는 있다 — 시트가 같은 한 줄('그룹에 들어가면 보낼 수 있어요')을 보이고 [보내기]를 끈다(지난 확성기는 볼 수 있다).
+ */
 @Composable
-private fun ListTitleBar(subtitle: String?, onMegaphone: () -> Unit, onNewConversation: () -> Unit) {
+private fun rememberMegaphoneEntryBlock(store: MessagesStore): String? {
+    store.context.serverGate.stateFlow.collectAsState().value
+    store.context.sessionStore.profileFlow.collectAsState().value
+    return store.megaphoneEntryBlock
+}
+
+/** 큰 제목 줄: "메시지" + 오른쪽 위 📢 · 새 대화 + 부제(안 읽은 메시지 N). [megaphoneOff] 면 📢 를 흐리게(까닭은 화면 읽기 글에도). */
+@Composable
+private fun ListTitleBar(subtitle: String?, onMegaphone: () -> Unit, onNewConversation: () -> Unit, megaphoneOff: String? = null) {
     val colors = AingTheme.colors
     Column(Modifier.fillMaxWidth().padding(start = AingDimens.titleMargin, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(MessagesListText.title, style = MaterialTheme.typography.headlineLarge, color = colors.label,
                 modifier = Modifier.weight(1f).semantics { heading() })
-            ToolbarCircle(sf("megaphone", AppIcon.Campaign), MessagesListText.megaphone, MessagesTags.MEGAPHONE_BUTTON, onMegaphone)
+            ToolbarCircle(
+                sf("megaphone", AppIcon.Campaign),
+                megaphoneOff?.let { "${MessagesListText.megaphone}, $it" } ?: MessagesListText.megaphone,
+                MessagesTags.MEGAPHONE_BUTTON, onMegaphone, dimmed = megaphoneOff != null,
+            )
             ToolbarCircle(sf("square.and.pencil", AppIcon.EditSquare), MessagesListText.newConversation, MessagesTags.NEW_CONVERSATION_BUTTON, onNewConversation)
         }
         if (subtitle != null) {
@@ -229,7 +247,7 @@ private fun ListTitleBar(subtitle: String?, onMegaphone: () -> Unit, onNewConver
 
 /** 오른쪽 위 유리 원 단추(기호는 글자색 — 이모지는 다크 모드에서 혼자 튄다). */
 @Composable
-internal fun ToolbarCircle(icon: AppIcon, label: String, tag: String, onClick: () -> Unit) {
+internal fun ToolbarCircle(icon: AppIcon, label: String, tag: String, onClick: () -> Unit, dimmed: Boolean = false) {
     val colors = AingTheme.colors
     Box(
         Modifier
@@ -240,7 +258,7 @@ internal fun ToolbarCircle(icon: AppIcon, label: String, tag: String, onClick: (
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(38.dp).background(colors.glass, CircleShape), contentAlignment = Alignment.Center) {
-            AingIcon(icon, contentDescription = null, size = 20.dp, tint = colors.label)
+            AingIcon(icon, contentDescription = null, size = 20.dp, tint = if (dimmed) colors.label3 else colors.label)
         }
     }
 }

@@ -5,8 +5,18 @@
 // 〔판 10 WP-04 · WP-16〕 로그인 뒤 탭 **앞**의 문. 차례: ① 별명 정하기(구글·애플 첫 로그인 — `me.display_name_pending`, ok 까지 탭을 막는다) →
 // ② 만 14세 · 새 약관 판 한 번 확인(group 모드에서만 — **대결이 흐르거나 대결 화면이 떠 있으면 탭을 그대로 두고 판이 끝난 뒤로 미룬다**) → ③ 탭.
 // 별명 단계에서 동의한 판은 ②가 다시 묻지 않는다(서버 문 다시 읽기가 오기 전에도). 정지 띠의 자리 판정도 여기 둔다(셸이 위 막대 자리에 그린다).
+// 〔판 10 · 대표 #d_OmMkwSxy2YaR〕 ②의 '만 14세가 안 됐어요' 단계(아이폰 GroupConsentScreen 과 같다): [로그아웃] = 보통 로그아웃 ·
+// [계정 삭제] = **지금 있는 계정 삭제 화면**(AccountDeletionRouteScreen — 비밀번호 · 구글·애플 재로그인 갈래 그대로)을 이 문 안에 띄운다
+// (탭 · NavHost 가 아직 없다 — 아이폰도 확인 덮개 위 시트) · [돌아가기] · 시스템 뒤로 = 체크 단계로. 삭제 화면의 ✕ · 뒤로는 under14 단계로 돌아온다.
 package com.yehsung.aingcheck.android.shell
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -18,16 +28,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import com.yehsung.aingcheck.android.nav.AppScreens
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.routing.AingRoute
+import com.yehsung.aingcheck.android.screens.account.AccountDeletionRouteScreen
+import com.yehsung.aingcheck.android.screens.account.AndroidAccountCleanup
 import com.yehsung.aingcheck.android.screens.session.LaunchEntry
 import com.yehsung.aingcheck.core.session.app.ServerGateState
 import com.yehsung.aingcheck.core.session.onboarding.AgeTermsConfirmStore
 import com.yehsung.aingcheck.core.session.onboarding.ProfileCompletionStore
 import com.yehsung.aingcheck.core.stores.games.defersOnboardingPrompt
+import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.signOut
 import com.yehsung.aingcheck.ui.screens.session.AgeTermsConfirmScreen
+import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,6 +128,8 @@ internal fun OnboardingGate(
     val confirmSettled by confirm.settledFlow.collectAsState()
     val profileSettled by profile.settledFlow.collectAsState()
     val pending = confirm.pendingTermsVersion(gate, OnboardingGateRules.confirmSettled(confirmSettled, profileSettled))
+    // 판이 내려가거나 바뀌면 '만 14세가 안 됐어요' 단계를 지운다(아이폰 applyConsent — 새 판은 체크 단계부터).
+    LaunchedEffect(confirm, pending) { confirm.syncPending(pending) }
     // 대결 중 미루기: 판 · 대결 화면을 1초마다 다시 본다(미루는 동안만). 확인 화면이 한 번 서면 그대로 둔다.
     var pollTick by remember(gate.accountID) { mutableIntStateOf(0) }
     var confirmShowing by remember(gate.accountID) { mutableStateOf(false) }
@@ -151,9 +168,38 @@ internal fun OnboardingGate(
         }
         OnboardingStep.ageTerms -> {
             LaunchedEffect(Unit) { onVisibleRoute(null) }
-            AgeTermsConfirmScreen(confirm, pending ?: "", onSignOut = { scope.launch { app.phone.me.signOut() } })
+            AgeTermsStep(confirm, pending ?: "", app.phone.me, app.accountCleanup, onSignOut = { scope.launch { app.phone.me.signOut() } })
         }
         OnboardingStep.tabs -> tabs()
+    }
+}
+
+/**
+ * 한 번 확인 단계(ask ↔ under14)와 그 위의 계정 삭제 화면. [onSignOut] 은 보통 로그아웃(셸이 `MeStore.signOut` 을 띄운다 — confirm_age 는 부르지 않는다).
+ * [계정 삭제]는 설정의 그 목적지와 **같은 화면**(AccountDeletionRouteScreen)을 연다 — 탭 막대 · 셸 여백이 없는 자리라 시스템 막대 · 키보드 몫 여백만 입힌다.
+ * 삭제가 끝나면 세션이 로그아웃 단계로 바뀌어 셸이 로그인 화면으로 간다(이 문은 내려간다). 도는 중에는 ✕ · 뒤로가 닫지 않는다(그 화면의 규칙 그대로).
+ */
+@Composable
+internal fun AgeTermsStep(
+    confirm: AgeTermsConfirmStore,
+    termsVersion: String,
+    me: MeStore,
+    cleanup: AndroidAccountCleanup,
+    onSignOut: () -> Unit,
+) {
+    var deleting by remember(confirm) { mutableStateOf(false) }
+    if (deleting) {
+        val close = { deleting = false }
+        Box(Modifier.fillMaxSize().background(AingTheme.colors.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            AccountDeletionRouteScreen(me, cleanup, onClose = close)
+        }
+        // 설정에서 연 삭제 화면은 뒤로가 목적지를 내린다 — 여기서는 under14 단계로 돌아온다(도는 중이면 그 화면의 BackHandler 가 먹는다).
+        BackHandler(enabled = !me.isDeletingAccount, onBack = close)
+    } else {
+        val choice by confirm.under14Flow.collectAsState()
+        // under14 단계의 시스템 뒤로 = [돌아가기](앱을 닫지 않는다). 체크 단계는 지금처럼 시스템에 맡긴다.
+        BackHandler(enabled = confirm.stage(termsVersion, choice) == AgeTermsConfirmStore.Stage.under14) { confirm.backFromUnder14() }
+        AgeTermsConfirmScreen(confirm, termsVersion, onSignOut = onSignOut, onDeleteAccount = { deleting = true })
     }
 }
 

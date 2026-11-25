@@ -2,9 +2,11 @@
 //
 // 〔판 10 WP-04〕 데스크톱 오프스크린(java.awt.headless=true) 두 갈래:
 //  ① 스냅숏(밝음 — W4c 하네스의 세 판정: 세 번 그려 같다 · 골든과 같다 · 한 군데 다른 기준선은 다르다). 골든: ui/snapshots/screens/session/desktop/.
-//     가입(이메일 — 켜기 전) · 가입(구글·애플 자리 — 켜는 날부터) · 한 번 확인 · 정지 띠.
+//     가입(이메일 — 켜기 전) · 가입(구글·애플 자리 — 켜는 날부터) · 한 번 확인(ask · '만 14세가 안 됐어요' 단계) · 정지 띠.
 //  ② 화면 문 의미 시험: social_login=false → 이메일 가입 칸 + 두 체크 + 초대 코드, 센터 · 팀 만들기 전환 · '그룹을 만들려면…' 줄 없음 /
 //     true → 구글·애플 단추 자리만(꺼진 단추 + 준비 중 한 줄) · 이메일 칸 · 주 단추 없음 · [로그인으로 돌아가기]. 서버 문이 바뀌면 화면이 따라 바뀐다.
+//  ③ 〔대표 #d_OmMkwSxy2YaR〕 한 번 확인의 '만 14세가 안 됐어요'(아이폰 GroupConsentViews.swift @ f31542cf): ask → under14 → [돌아가기] →
+//     ask · [로그아웃] · [계정 삭제] 는 넘긴 콜백을 한 번씩 · 어느 단추도 confirm_age 를 부르지 않는다 · 화면 글자 = 아이폰 정본.
 package com.yehsung.aingcheck.ui.screens.session
 
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.session.onboarding.AgeTermsConfirmStore
+import com.yehsung.aingcheck.core.session.onboarding.AgeTermsText
 import com.yehsung.aingcheck.core.session.signup.SignUpStore
 import com.yehsung.aingcheck.core.session.signup.SignUpText
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
@@ -37,10 +41,15 @@ import com.yehsung.aingcheck.ui.screens.session.kit.brandPortraitPath
 import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
 import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenHarness
 import com.yehsung.aingcheck.ui.shop.W4cDesktopSnapshots
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -104,12 +113,28 @@ class SessionV10DesktopTest {
         )
     }
 
-    /** 한 번 확인(group · 만 14세 + 약관 판). 기준선 = [만 14세] 체크만 켠 판. */
+    /** 한 번 확인(group · 만 14세 + 약관 판) ask 단계: 제목 · 체크 둘 · 두 링크 · 작은 글 · [확인] · [만 14세가 안 됐어요]. 기준선 = [만 14세] 체크만 켠 판. */
     @Test
     fun ageTermsConfirmLight() = W4cDesktopSnapshots.check(
         "screens/session", "age-terms-confirm-light", W, CONFIRM_H,
-        frame(CONFIRM_H) { AgeTermsConfirmContent(false, false, null, false, "2026-12-01", {}, {}, {}, {}) },
-        frame(CONFIRM_H) { AgeTermsConfirmContent(true, false, null, false, "2026-12-01", {}, {}, {}, {}) },
+        frame(CONFIRM_H) { AgeTermsConfirmContent(false, false, null, false, {}, {}, {}, {}) },
+        frame(CONFIRM_H) { AgeTermsConfirmContent(true, false, null, false, {}, {}, {}, {}) },
+    )
+
+    /**
+     * '만 14세가 안 됐어요' 단계(막는 화면 — 같은 전체 화면 · 닫을 수 없음): 기호 · 제목 · 본문 · [로그아웃] [계정 삭제] [돌아가기].
+     * 이 단계에는 바뀌는 값이 없어 기준선은 같은 장면의 왼쪽 위 빈 자리에 작은 점 하나를 얹은 판(한 군데만 다르다).
+     */
+    @Test
+    fun ageTermsUnder14Light() = W4cDesktopSnapshots.check(
+        "screens/session", "age-terms-under14-light", W, CONFIRM_H,
+        frame(CONFIRM_H) { AgeTermsUnder14Content({}, {}, {}) },
+        frame(CONFIRM_H) {
+            Box {
+                AgeTermsUnder14Content({}, {}, {})
+                Box(Modifier.padding(8.dp).size(16.dp).background(Color(0xFFFF3B30)))
+            }
+        },
     )
 
     /** 정지 띠(지금 · 나 탭 위). 기준선 = 끝나는 날이 없는 정지(언제까지 줄만 다르다 — 이유 두 글자 차이는 굵은 대조 칸보다 작다). */
@@ -211,6 +236,66 @@ class SessionV10DesktopTest {
         waitForIdle()
         onNodeWithTag(SuspendedBannerTags.BANNER, useUnmergedTree = true).assertExists()
         onNodeWithText("12월 3일 14:00까지 · 이유: 욕설", useUnmergedTree = true).assertExists()
+    }
+
+    // ---------------------------------------------------------------- ③ '만 14세가 안 됐어요'
+
+    /** group · age_confirmed=false 계정으로 로그인한 세션(확인 화면이 설 조건). */
+    private fun TestScope.unconfirmed(): ScreenHarness {
+        val h = ScreenHarness(this, DemoFixtures(emptyList()))
+        h.serverMode = TestServerMode.group
+        val body = ServerModeFixtures.appBootstrapGroup.replace("\"age_confirmed\":true", "\"age_confirmed\":false")
+        check(body != ServerModeFixtures.appBootstrapGroup) { "시험 조립: age_confirmed 를 못 바꿨다" }
+        h.override = { req -> if (req.rpcName == "app_bootstrap") body else null }
+        h.signIn()
+        advanceUntilIdle()
+        return h
+    }
+
+    /**
+     * ask → [만 14세가 안 됐어요] → under14(제목 · 본문 · 세 단추 — 체크 · [확인] 은 없다) → [로그아웃] · [계정 삭제] 는 넘긴 콜백을 한 번씩 →
+     * [돌아가기] → ask(체크는 남는다). 처음부터 끝까지 confirm_age 0회. 글자는 아이폰 정본.
+     */
+    @Test
+    fun under14StageFlow() = runTest {
+        val h = unconfirmed()
+        val store = AgeTermsConfirmStore(h.session)
+        val version = store.pendingTermsVersion()
+        assertEquals("2026-12-01", version, "시험 조립: 확인 화면이 설 계정")
+        var signOuts = 0
+        var deletes = 0
+        runComposeUiTest {
+            setContent { frame(CONFIRM_H) { AgeTermsConfirmScreen(store, version!!, onSignOut = { signOuts += 1 }, onDeleteAccount = { deletes += 1 }) }() }
+            waitForIdle()
+            for (text in listOf(AgeTermsText.title, AgeTermsText.ageCheck, AgeTermsText.termsCheck, AgeTermsText.defaultNote, AgeTermsText.confirm, AgeTermsText.under14)) {
+                onNodeWithText(text, useUnmergedTree = true).assertExists()
+            }
+            onNodeWithTag(SignUpTags.AGE_CHECK).performClick()
+            waitForIdle()
+            onNodeWithTag(AgeTermsTags.UNDER14).performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(AgeTermsConfirmStore.Stage.under14, store.stage(version))
+            onNodeWithTag(AgeTermsTags.UNDER14_STAGE).assertExists()
+            for (text in listOf(AgeTermsText.under14Title, AgeTermsText.under14Body, AgeTermsText.signOut, AgeTermsText.deleteAccount, AgeTermsText.back)) {
+                onNodeWithText(text, useUnmergedTree = true).assertExists()
+            }
+            for (tag in listOf(AgeTermsTags.CONFIRM, AgeTermsTags.UNDER14, SignUpTags.AGE_CHECK, SignUpTags.TERMS_CHECK)) onNodeWithTag(tag).assertDoesNotExist()
+            onNodeWithTag(AgeTermsTags.SIGN_OUT).performScrollTo().performClick()
+            onNodeWithTag(AgeTermsTags.DELETE_ACCOUNT).performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, signOuts)
+            assertEquals(1, deletes)
+            onNodeWithTag(AgeTermsTags.UNDER14_STAGE).assertExists()
+            onNodeWithTag(AgeTermsTags.BACK).performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(AgeTermsConfirmStore.Stage.ask, store.stage(version))
+            onNodeWithTag(AgeTermsTags.UNDER14_STAGE).assertDoesNotExist()
+            onNodeWithTag(AgeTermsTags.CONFIRM).assertExists()
+            assertEquals(true, store.ageConfirmed.value)
+        }
+        advanceUntilIdle()
+        assertEquals(0, h.requests.count { it.rpcName == "confirm_age" }, "만 14세 미만 길이 confirm_age 를 불렀다")
+        assertEquals(version, store.pendingTermsVersion(), "확인 화면이 내려갔다")
     }
 
     companion object {

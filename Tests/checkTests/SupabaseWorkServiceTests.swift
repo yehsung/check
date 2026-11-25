@@ -90,7 +90,7 @@ func startWorkEncodesRestBodiesAsSnakeCase() async throws {
 
     try await service.startWork(
         accessToken: "access-token",
-        teamID: "10000000-0000-0000-0000-000000000001",
+        keying: .team("10000000-0000-0000-0000-000000000001"),
         userID: "00000000-0000-0000-0000-000000000002",
         sessionID: "30000000-0000-0000-0000-000000000009"
     )
@@ -119,7 +119,7 @@ func startWorkPostsIdempotentlyWithOnConflictAndIgnoreDuplicates() async throws 
 
     try await service.startWork(
         accessToken: "access-token",
-        teamID: "10000000-0000-0000-0000-000000000001",
+        keying: .team("10000000-0000-0000-0000-000000000001"),
         userID: "00000000-0000-0000-0000-000000000002",
         sessionID: "30000000-0000-0000-0000-000000000009"
     )
@@ -366,13 +366,13 @@ func heartbeatKeepsTheLegacyStatusBodyByteIdenticalAndWritesDeviceClaimSeparatel
     // 스토어의 하트비트 한 주기가 서비스에 내리는 두 호출(sendHeartbeatIfWorking 과 같은 순서).
     try await service.heartbeat(
         accessToken: "access-token",
-        teamID: URLProtocolStub.stubTeamID,
+        keying: .team(URLProtocolStub.stubTeamID),
         userID: "00000000-0000-0000-0000-000000000002",
         sessionID: "30000000-0000-0000-0000-000000000001"
     )
     try await service.upsertStatusDevice(
         accessToken: "access-token",
-        teamID: URLProtocolStub.stubTeamID,
+        keying: .team(URLProtocolStub.stubTeamID),
         userID: "00000000-0000-0000-0000-000000000002",
         deviceID: "THIS-MAC",
         sessionID: "30000000-0000-0000-0000-000000000001",

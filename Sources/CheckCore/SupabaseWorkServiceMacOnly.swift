@@ -18,6 +18,115 @@ import Foundation
 // 폰이 쓰는 읽기·허용 쓰기(메시지·읽음·할 일·오목·상점 캐릭터·별명·아바타·공개 설정·주간 목표)는 원래 파일에 남아 있다.
 
 #if os(macOS)
+// MARK: - 근무 쓰기 키 (그룹 개편 — 계약 판 1 §1-7 · §3-3 · §13-2 ◇41, 설계 checkcore-group-layer.md §3-8 · §4-6)
+
+/// 근무 쓰기(세션 · 상태 행 · 기기 행)를 **어느 키로** 쓰는가.
+///  · `.team(id)` — 지금 바이트 그대로: 본문에 `team_id`, 상태 `on_conflict=team_id,user_id`, 기기 `on_conflict=team_id,user_id,device_id`,
+///    종료 PATCH 에 `team_id=eq.` 필터.
+///  · `.person` — 서버 G02 이후(`features.person_work`): 본문에 `team_id` 키가 **없다**, 상태 `on_conflict=user_id`,
+///    기기 `on_conflict=user_id,device_id`, PATCH 는 `id` + `user_id` 필터만. 켜는 날 전(legacy)에는 서버 채움 트리거
+///    (`work__legacy_team_fill`)가 첫 팀을 넣어 옛 판 동료 화면에도 그대로 보인다.
+/// G02 가 옛 키 유일 색인을 남기므로 팀 키는 언제나 안전하다 — 그래서 문(`person_work`)이 없으면 팀 키다.
+package enum WorkWriteKeying: Equatable, Sendable {
+    case team(String)
+    case person
+
+    /// 정하는 곳은 여기 한 곳이다. 사람 키 문이 열렸으면 팀이 있어도 사람 키 · 아니면 팀 키 · 팀도 없으면 nil
+    /// (= 근무 쓰기를 못 한다 — 지금 '소속 팀이 없어요' 문구 그대로). 개인(그룹 없음)은 사람 키 문이 열렸을 때만 쓴다.
+    package static func resolve(personWorkKeys: Bool, currentTeamID: String?) -> WorkWriteKeying? {
+        if personWorkKeys { return .person }
+        if let currentTeamID { return .team(currentTeamID) }
+        return nil
+    }
+
+    package static func resolve(gates: GroupGates, currentTeamID: String?) -> WorkWriteKeying? {
+        resolve(personWorkKeys: gates.personWorkKeys, currentTeamID: currentTeamID)
+    }
+
+    /// `work_statuses` upsert 의 on_conflict.
+    package var statusConflictTarget: String {
+        switch self {
+        case .team: return "team_id,user_id"
+        case .person: return "user_id"
+        }
+    }
+
+    /// `work_status_devices` upsert 의 on_conflict.
+    package var deviceConflictTarget: String {
+        switch self {
+        case .team: return "team_id,user_id,device_id"
+        case .person: return "user_id,device_id"
+        }
+    }
+
+    /// 본문 · 필터에 싣는 팀. `.person` 이면 nil → 키가 통째로 빠진다.
+    package var bodyTeamID: String? {
+        switch self {
+        case .team(let teamID): return teamID
+        case .person: return nil
+        }
+    }
+}
+
+/// 근무 쓰기 본문 한 장. 팀 키면 공용 모델(`StartSessionRequest` 등)을 **그대로** 인코드해 지금 바이트와 같고,
+/// 사람 키면 아래 `Person…` 본문(team_id 칸이 없다)을 인코드한다. 감싼 값의 `encode(to:)` 를 같은 인코더로 부르므로
+/// 감싸개가 바이트에 남기는 것은 없다.
+package struct WorkWriteBody: Encodable {
+    private let body: any Encodable
+
+    package init(_ body: any Encodable) { self.body = body }
+
+    package func encode(to encoder: Encoder) throws {
+        try body.encode(to: encoder)
+    }
+}
+
+/// 사람 키 세션 열기(`POST work_sessions?on_conflict=id`, 계약 §3-3) — `StartSessionRequest` 에서 team_id 만 뺀 칸.
+package struct PersonStartSessionRequest: Encodable, Equatable {
+    package let id: String
+    package let userId: String
+    package let startedAt: String
+}
+
+/// 사람 키 닫힌 세션(`CompletedSessionRequest` 에서 team_id 만 뺀 칸). 자동 마감 꼬리표는 nil 이면 키 생략(같은 규약).
+package struct PersonCompletedSessionRequest: Encodable, Equatable {
+    package let id: String
+    package let userId: String
+    package let startedAt: String
+    package let endedAt: String
+    package let durationSeconds: Int
+    package let autoClosedAt: String?
+    package let autoClosedReason: String?
+}
+
+/// 사람 키 상태 행(`StatusUpsertRequest` 에서 team_id 만 뺀 칸 — nil 생략 규약 그대로).
+package struct PersonStatusUpsertRequest: Encodable, Equatable {
+    package let userId: String
+    package let status: String
+    package let activeSessionId: String?
+    package let lastSeenAt: String
+    package let updatedAt: String
+    package let lastInputAt: String?
+}
+
+/// 사람 키 기기 행(`StatusDeviceUpsertRequest` 에서 team_id 만 뺀 칸 — sessionId · openedSession 이 옵셔널이 아닌 까닭도 같다).
+package struct PersonStatusDeviceUpsertRequest: Encodable, Equatable {
+    package let userId: String
+    package let deviceId: String
+    package let sessionId: String
+    package let lastSeenAt: String
+    package let updatedAt: String
+    package let lastInputAt: String?
+    package let openedSession: Bool
+}
+
+/// 사람 키 비소유 맥 입력 보고(`StatusDeviceInputRequest` 에서 team_id 만 뺀 칸 — 세션 주장 칸을 싣지 않는 계약 그대로).
+package struct PersonStatusDeviceInputRequest: Encodable, Equatable {
+    package let userId: String
+    package let deviceId: String
+    package let lastInputAt: String
+}
+
 extension SupabaseWorkService {
     /// 근무 시작. **들어간 행의 id**(소문자, 못 읽으면 nil)를 돌려준다.
     ///
@@ -37,24 +146,29 @@ extension SupabaseWorkService {
     ///
     /// 요청 **본문 바이트는 한 글자도 바뀌지 않는다** — Prefer 의 `return=minimal` 이 `return=representation`
     /// 으로만 바뀐다(쿼리·본문·메서드 동일).
+    ///
+    /// `keying`(그룹 개편): `.team` 이면 지금 바이트, `.person` 이면 본문에 team_id 키가 없다(계약 §3-3).
     @discardableResult
-    package func startWork(accessToken: String, teamID: String, userID: String, sessionID: String, startedAt: Date = Date()) async throws -> String? {
+    package func startWork(accessToken: String, keying: WorkWriteKeying, userID: String, sessionID: String, startedAt: Date = Date()) async throws -> String? {
         // 큐 재재생으로 이미 닫힌 동일 id 세션에 다시 POST 돼도 무해하도록 멱등화한다(stopWork fallback 과 동일 패턴).
         // on_conflict=id + resolution=ignore-duplicates 로 중복 id 는 서버가 조용히 무시한다(409 소멸).
+        let stamp = dateFormatter.string(from: startedAt)
+        let body: WorkWriteBody
+        switch keying {
+        case .team(let teamID):
+            body = WorkWriteBody(StartSessionRequest(id: sessionID, teamId: teamID, userId: userID, startedAt: stamp))
+        case .person:
+            body = WorkWriteBody(PersonStartSessionRequest(id: sessionID, userId: userID, startedAt: stamp))
+        }
         let inserted = try await send(
             path: "/rest/v1/work_sessions",
             method: "POST",
             queryItems: [URLQueryItem(name: "on_conflict", value: "id")],
-            body: StartSessionRequest(
-                id: sessionID,
-                teamId: teamID,
-                userId: userID,
-                startedAt: dateFormatter.string(from: startedAt)
-            ),
+            body: body,
             accessToken: accessToken,
             prefer: "resolution=ignore-duplicates,return=representation"
         )
-        try await upsertStatus(accessToken: accessToken, teamID: teamID, userID: userID, status: "working", activeSessionID: sessionID)
+        try await upsertStatus(accessToken: accessToken, keying: keying, userID: userID, status: "working", activeSessionID: sessionID)
         // 디코드 실패는 nil 로 접는다(옛 서버·빈 본문) — 여기서 던지면 **이미 성공한 INSERT** 가 큐에서 재생된다.
         let rows = (try? decoder.decode([WorkSessionRow].self, from: inserted)) ?? []
         return rows.first?.id?.lowercased()
@@ -71,7 +185,7 @@ extension SupabaseWorkService {
     /// 확인했다. 세션 한 행만 고치는 복구 경로는 공유 셀을 건드리지 않아야 한다.
     package func stopWork(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         startedAt: Date,
         endedAt: Date,
@@ -81,19 +195,20 @@ extension SupabaseWorkService {
         updateSharedStatus: Bool = true
     ) async throws {
         let closedStamp = dateFormatter.string(from: Date())
+        // ★ 내 세션만 명중해야 한다. id 없이 ended_at=is.null 로만 걸면, 깨어난 맥의 소급
+        //   잠자기 마감이 그 사이 **다른 맥이 연 새 세션**을 잡아 과거 시각으로 덮어 파괴한다.
+        //   0행이 되면 아래 폴백 POST(on_conflict=id)가 내 닫힌 세션을 만드므로 마감은 잃지 않는다.
+        //   팀 필터는 팀 키일 때만(지금 바이트) — 사람 키는 id + user_id 만(계약 §3-3 · 세션 행은 사람 것).
+        let teamFilter = keying.bodyTeamID.map { [URLQueryItem(name: "team_id", value: "eq.\($0)")] } ?? []
+        let filters: [URLQueryItem] = [URLQueryItem(name: "id", value: "eq.\(fallbackSessionID)")] + teamFilter + [
+            URLQueryItem(name: "user_id", value: "eq.\(userID)"),
+            URLQueryItem(name: "ended_at", value: "is.null")
+        ]
         func patch(includeReason: Bool) async throws -> Data {
             try await send(
                 path: "/rest/v1/work_sessions",
                 method: "PATCH",
-                queryItems: [
-                    // ★ 내 세션만 명중해야 한다. id 없이 ended_at=is.null 로만 걸면, 깨어난 맥의 소급
-                    //   잠자기 마감이 그 사이 **다른 맥이 연 새 세션**을 잡아 과거 시각으로 덮어 파괴한다.
-                    //   0행이 되면 아래 폴백 POST(on_conflict=id)가 내 닫힌 세션을 만드므로 마감은 잃지 않는다.
-                    URLQueryItem(name: "id", value: "eq.\(fallbackSessionID)"),
-                    URLQueryItem(name: "team_id", value: "eq.\(teamID)"),
-                    URLQueryItem(name: "user_id", value: "eq.\(userID)"),
-                    URLQueryItem(name: "ended_at", value: "is.null")
-                ],
+                queryItems: filters,
                 body: StopSessionRequest(
                     endedAt: dateFormatter.string(from: endedAt),
                     durationSeconds: max(0, durationSeconds),
@@ -121,12 +236,12 @@ extension SupabaseWorkService {
                 path: "/rest/v1/work_sessions",
                 method: "POST",
                 queryItems: [URLQueryItem(name: "on_conflict", value: "id")],
-                body: CompletedSessionRequest(
+                body: closedSessionBody(
+                    keying: keying,
                     id: fallbackSessionID,
-                    teamId: teamID,
-                    userId: userID,
-                    startedAt: dateFormatter.string(from: startedAt),
-                    endedAt: dateFormatter.string(from: endedAt),
+                    userID: userID,
+                    startedAt: startedAt,
+                    endedAt: endedAt,
                     durationSeconds: max(0, durationSeconds),
                     autoClosedAt: autoClosedReason == nil ? nil : closedStamp,
                     autoClosedReason: autoClosedReason?.rawValue
@@ -161,7 +276,34 @@ extension SupabaseWorkService {
             }
         }
         guard updateSharedStatus else { return }
-        try await upsertStatus(accessToken: accessToken, teamID: teamID, userID: userID, status: "off_work", activeSessionID: nil)
+        try await upsertStatus(accessToken: accessToken, keying: keying, userID: userID, status: "off_work", activeSessionID: nil)
+    }
+
+    /// 닫힌 세션 한 행 본문(stopWork 0행 폴백 · insertClosedSession 이 같이 쓴다). 팀 키 = `CompletedSessionRequest` 그대로.
+    private func closedSessionBody(
+        keying: WorkWriteKeying,
+        id: String,
+        userID: String,
+        startedAt: Date,
+        endedAt: Date,
+        durationSeconds: Int,
+        autoClosedAt: String?,
+        autoClosedReason: String?
+    ) -> WorkWriteBody {
+        let started = dateFormatter.string(from: startedAt)
+        let ended = dateFormatter.string(from: endedAt)
+        switch keying {
+        case .team(let teamID):
+            return WorkWriteBody(CompletedSessionRequest(
+                id: id, teamId: teamID, userId: userID, startedAt: started, endedAt: ended,
+                durationSeconds: durationSeconds, autoClosedAt: autoClosedAt, autoClosedReason: autoClosedReason
+            ))
+        case .person:
+            return WorkWriteBody(PersonCompletedSessionRequest(
+                id: id, userId: userID, startedAt: started, endedAt: ended,
+                durationSeconds: durationSeconds, autoClosedAt: autoClosedAt, autoClosedReason: autoClosedReason
+            ))
+        }
     }
 
     /// 서버가 먼저 닫아 둔 **내** 세션의 자동 마감 사유를 정정한다(그리고 ended_at 은 **더 이르게만** 당긴다).
@@ -226,10 +368,10 @@ extension SupabaseWorkService {
     /// lastInputAt: 이 맥이 관측한 마지막 의미 있는 입력 시각(v0.2.35). 같은 요청에 얹으므로 왕복은 그대로 1회다.
     /// **소유 맥은 반드시 sessionID 와 함께 보낸다** — away 자격 판정(away_input_observable)이 "지금 세션을
     /// 소유한 기기 행" 을 요구하므로, 세션을 안 실으면 그 사용자는 조용히 away 마감 대상에서 영원히 빠진다.
-    package func heartbeat(accessToken: String, teamID: String, userID: String, sessionID: String, lastInputAt: Date? = nil) async throws {
+    package func heartbeat(accessToken: String, keying: WorkWriteKeying, userID: String, sessionID: String, lastInputAt: Date? = nil) async throws {
         try await upsertStatus(
             accessToken: accessToken,
-            teamID: teamID,
+            keying: keying,
             userID: userID,
             status: "working",
             activeSessionID: sessionID,
@@ -250,7 +392,7 @@ extension SupabaseWorkService {
     /// 옛 true 가 남아 추측이 사실로 승격된다.
     package func upsertStatusDevice(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         deviceID: String,
         sessionID: String,
@@ -259,20 +401,25 @@ extension SupabaseWorkService {
     ) async throws {
         let stamp = dateFormatter.string(from: Date())
         func post(includeInput: Bool) async throws {
+            let input = includeInput ? lastInputAt.map { dateFormatter.string(from: $0) } : nil
+            let body: WorkWriteBody
+            switch keying {
+            case .team(let teamID):
+                body = WorkWriteBody(StatusDeviceUpsertRequest(
+                    teamId: teamID, userId: userID, deviceId: deviceID, sessionId: sessionID,
+                    lastSeenAt: stamp, updatedAt: stamp, lastInputAt: input, openedSession: openedSession
+                ))
+            case .person:
+                body = WorkWriteBody(PersonStatusDeviceUpsertRequest(
+                    userId: userID, deviceId: deviceID, sessionId: sessionID,
+                    lastSeenAt: stamp, updatedAt: stamp, lastInputAt: input, openedSession: openedSession
+                ))
+            }
             try await sendNoBody(
                 path: "/rest/v1/work_status_devices",
                 method: "POST",
-                queryItems: [URLQueryItem(name: "on_conflict", value: "team_id,user_id,device_id")],
-                body: StatusDeviceUpsertRequest(
-                    teamId: teamID,
-                    userId: userID,
-                    deviceId: deviceID,
-                    sessionId: sessionID,
-                    lastSeenAt: stamp,
-                    updatedAt: stamp,
-                    lastInputAt: includeInput ? lastInputAt.map { dateFormatter.string(from: $0) } : nil,
-                    openedSession: openedSession
-                ),
+                queryItems: [URLQueryItem(name: "on_conflict", value: keying.deviceConflictTarget)],
+                body: body,
                 accessToken: accessToken,
                 prefer: "resolution=merge-duplicates,return=minimal"
             )
@@ -292,21 +439,24 @@ extension SupabaseWorkService {
     /// 주석 참조). 담으면 소유권 판정의 증거가 되어 살아 있는 맥의 세션을 서로 뺏는 v0.2.16 사고로 되돌아간다.
     package func reportDeviceInput(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         deviceID: String,
         lastInputAt: Date
     ) async throws {
+        let input = dateFormatter.string(from: lastInputAt)
+        let body: WorkWriteBody
+        switch keying {
+        case .team(let teamID):
+            body = WorkWriteBody(StatusDeviceInputRequest(teamId: teamID, userId: userID, deviceId: deviceID, lastInputAt: input))
+        case .person:
+            body = WorkWriteBody(PersonStatusDeviceInputRequest(userId: userID, deviceId: deviceID, lastInputAt: input))
+        }
         try await sendNoBody(
             path: "/rest/v1/work_status_devices",
             method: "POST",
-            queryItems: [URLQueryItem(name: "on_conflict", value: "team_id,user_id,device_id")],
-            body: StatusDeviceInputRequest(
-                teamId: teamID,
-                userId: userID,
-                deviceId: deviceID,
-                lastInputAt: dateFormatter.string(from: lastInputAt)
-            ),
+            queryItems: [URLQueryItem(name: "on_conflict", value: keying.deviceConflictTarget)],
+            body: body,
             accessToken: accessToken,
             prefer: "resolution=merge-duplicates,return=minimal"
         )
@@ -483,10 +633,15 @@ extension SupabaseWorkService {
     /// 이어 가기는 사용자가 [근무 시작]을 누른 순간 로컬을 먼저 세우고 이 PATCH 를 큐로 보낸다. 그 세션이 이미
     /// 사라졌는데(다른 기기에서 지웠거나 팀이 바뀌었다) 상태행만 '근무중 · 그 id' 로 세우면 서버에 열린 세션이 없는
     /// 근무중이 남는다. 기본값 false 는 기존 자동 재개 경로의 요청 바이트를 그대로 둔다.
+    ///
+    /// **PATCH 필터는 키와 무관하게 언제나 `id=eq.<세션>&user_id=eq.<나>`** 다(그룹 개편 — 계약 §8 1번 · 설계 §4-6).
+    /// 세션 행은 사람 것이라 팀으로 거를 까닭이 없고(팀이 바뀌었다고 내 세션이 남의 것이 되지 않는다), 지금 운영 RLS
+    /// (`user_id = auth.uid() and is_team_member(team_id)`)로도 그대로 통과한다. started_at · team_id 는 서버 트리거
+    /// (`guard_work_session_update`)가 지킨다. 상태 행 쓰기만 `keying` 을 따른다.
     @discardableResult
     package func reopenSession(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         sessionID: String,
         statusOnlyWhenReopened: Bool = false
@@ -496,8 +651,8 @@ extension SupabaseWorkService {
                 path: "/rest/v1/work_sessions",
                 method: "PATCH",
                 queryItems: [
-                    URLQueryItem(name: "team_id", value: "eq.\(teamID)"),
-                    URLQueryItem(name: "id", value: "eq.\(sessionID)")
+                    URLQueryItem(name: "id", value: "eq.\(sessionID)"),
+                    URLQueryItem(name: "user_id", value: "eq.\(userID)")
                 ],
                 body: ReopenSessionRequest(resetAutoClose: resetAutoClose),
                 accessToken: accessToken,
@@ -518,7 +673,7 @@ extension SupabaseWorkService {
         }
         // 상태 복구는 **그대로 낸다**(바이트 동일). 0행일 때 이 쓰기를 빼는 판단은 호출부가 한다 —
         // 여기서 조용히 빼면 기존 경로의 '근무중 복구' 가 사라져 다른 사고가 된다.
-        try await upsertStatus(accessToken: accessToken, teamID: teamID, userID: userID, status: "working", activeSessionID: sessionID)
+        try await upsertStatus(accessToken: accessToken, keying: keying, userID: userID, status: "working", activeSessionID: sessionID)
         return reopenedID
     }
 
@@ -587,7 +742,7 @@ extension SupabaseWorkService {
     /// 세션이 다시 생겨 23505 를 또 만든다. 즉 nil 이 사고를 되풀이하지 않는 유일한 값이다.
     package func insertClosedSession(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         sessionID: String,
         startedAt: Date,
@@ -597,12 +752,12 @@ extension SupabaseWorkService {
             path: "/rest/v1/work_sessions",
             method: "POST",
             queryItems: [URLQueryItem(name: "on_conflict", value: "id")],
-            body: CompletedSessionRequest(
+            body: closedSessionBody(
+                keying: keying,
                 id: sessionID,
-                teamId: teamID,
-                userId: userID,
-                startedAt: dateFormatter.string(from: startedAt),
-                endedAt: dateFormatter.string(from: endedAt),
+                userID: userID,
+                startedAt: startedAt,
+                endedAt: endedAt,
                 durationSeconds: max(0, Int(endedAt.timeIntervalSince(startedAt))),
                 autoClosedAt: nil,
                 autoClosedReason: nil
@@ -945,26 +1100,41 @@ extension SupabaseWorkService {
     /// 건드리지 않는다 — 그래서 start/stop/reopen 경로의 바이트는 이 변경 전과 **한 글자도 다르지 않다**.
     private func upsertStatus(
         accessToken: String,
-        teamID: String,
+        keying: WorkWriteKeying,
         userID: String,
         status: String,
         activeSessionID: String?,
         lastInputAt: Date? = nil
     ) async throws {
         func post(includeInput: Bool) async throws {
-            try await sendNoBody(
-                path: "/rest/v1/work_statuses",
-                method: "POST",
-                queryItems: [URLQueryItem(name: "on_conflict", value: "team_id,user_id")],
-                body: StatusUpsertRequest(
+            let input = includeInput ? lastInputAt.map { dateFormatter.string(from: $0) } : nil
+            let body: WorkWriteBody
+            switch keying {
+            case .team(let teamID):
+                body = WorkWriteBody(StatusUpsertRequest(
                     teamId: teamID,
                     userId: userID,
                     status: status,
                     activeSessionId: activeSessionID,
                     lastSeenAt: dateFormatter.string(from: Date()),
                     updatedAt: dateFormatter.string(from: Date()),
-                    lastInputAt: includeInput ? lastInputAt.map { dateFormatter.string(from: $0) } : nil
-                ),
+                    lastInputAt: input
+                ))
+            case .person:
+                body = WorkWriteBody(PersonStatusUpsertRequest(
+                    userId: userID,
+                    status: status,
+                    activeSessionId: activeSessionID,
+                    lastSeenAt: dateFormatter.string(from: Date()),
+                    updatedAt: dateFormatter.string(from: Date()),
+                    lastInputAt: input
+                ))
+            }
+            try await sendNoBody(
+                path: "/rest/v1/work_statuses",
+                method: "POST",
+                queryItems: [URLQueryItem(name: "on_conflict", value: keying.statusConflictTarget)],
+                body: body,
                 accessToken: accessToken,
                 prefer: "resolution=merge-duplicates,return=minimal"
             )

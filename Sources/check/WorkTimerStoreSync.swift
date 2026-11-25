@@ -69,6 +69,15 @@ extension WorkTimerStore {
         if syncMessage == messageBeforeApply, syncMessage != "동기화됨" { syncMessage = "동기화됨" }
     }
 
+    // MARK: - 근무 쓰기 키 (그룹 개편 — 계약 판 1 §1-7 · §13-2 ◇41)
+
+    /// 지금 근무 쓰기를 어느 키로 내는가. 서버 문 `features.person_work` 가 열렸으면 사람 키(팀이 없어도 쓴다),
+    /// 아니면 지금처럼 팀 키(팀이 없으면 nil — '소속 팀이 없어요'). 오프라인 대기열 항목은 키를 들고 있지 않고 **실행 시점의**
+    /// 이 값을 쓴다(지금 `currentTeamID` 를 실행 시점에 읽던 것과 같은 규약).
+    var workWriteKeying: WorkWriteKeying? {
+        WorkWriteKeying.resolve(gates: groupGates, currentTeamID: currentTeamID)
+    }
+
     // MARK: - 근무 틱 통합 RPC work_tick (v0.2.38 S3 / docs/work-tick.md)
 
     /// 컴파일 타임 킬스위치. false 면 아래 전부 죽고 v0.2.37 의 다중 호출 경로 그대로다(서버측 킬스위치는
@@ -1226,12 +1235,12 @@ extension WorkTimerStore {
         //   결정론적으로 매일 오마감된다(소유 맥의 last_input_at 은 얼어붙고, 노트북은 아무 말도 하지 않는다).
         //   새 타이머는 만들지 않는다: 이 함수가 이미 30초마다 돌고 있다.
         let observedInput = advanceMeaningfulInput(now: clock())
-        guard startedAt != nil, session != nil, let teamID = currentTeamID else { return }
+        guard startedAt != nil, session != nil, let keying = workWriteKeying else { return }
         // 흡수 세션이어도 **입력만은** 자기 기기 행에 남긴다. session_id/last_seen_at 은 절대 건드리지 않으므로
         // (SupabaseWorkService.reportDeviceInput) 아래 가드가 지키는 계약 — "흡수 맥은 그 세션의 생존신호를
         // 대신 보내지 않는다" — 은 한 글자도 약해지지 않는다. 그 계약이 깨지면 '아무도 못 닫는 세션'이 된다.
         guard !adoptedRemoteSession else {
-            await reportDeviceInputIfPossible(teamID: teamID, lastInputAt: observedInput)
+            await reportDeviceInputIfPossible(keying: keying, lastInputAt: observedInput)
             return
         }
         // ★ **확인된 세션만 공유 행에 실린다.** `currentSessionID` 가 아니라 `confirmedSessionID` 다 —
@@ -1244,7 +1253,7 @@ extension WorkTimerStore {
         //   `reportDeviceInput` 은 session_id/last_seen_at/opened_session 을 담지 않으므로 세션 주장이 아니다 —
         //   위 흡수 맥 가지와 정확히 같은 처지로 떨어뜨리는 것이다.
         guard let sessionID = confirmedSessionID else {
-            await reportDeviceInputIfPossible(teamID: teamID, lastInputAt: observedInput)
+            await reportDeviceInputIfPossible(keying: keying, lastInputAt: observedInput)
             return
         }
         let generation = sessionGeneration
@@ -1254,7 +1263,7 @@ extension WorkTimerStore {
             try await withSessionRetry { activeSession in
                 try await service.heartbeat(
                     accessToken: activeSession.accessToken,
-                    teamID: teamID,
+                    keying: keying,
                     userID: activeSession.userID,
                     sessionID: sessionID,
                     lastInputAt: awayServerSupported ? observedInput : nil
@@ -1284,7 +1293,7 @@ extension WorkTimerStore {
             try await withSessionRetry { activeSession in
                 try await service.upsertStatusDevice(
                     accessToken: activeSession.accessToken,
-                    teamID: teamID,
+                    keying: keying,
                     userID: activeSession.userID,
                     deviceID: deviceID,
                     sessionID: sessionID,
@@ -1300,7 +1309,7 @@ extension WorkTimerStore {
 
     /// 비소유 맥(흡수 상태)이 **자기 기기 행에 last_input_at 만** 올린다. 실패는 조용히 무시한다 —
     /// 이 값이 없으면 away 자격이 서지 않아 그 사용자가 면제될 뿐이고, 그건 안전한 쪽이다.
-    private func reportDeviceInputIfPossible(teamID: String, lastInputAt: Date?) async {
+    private func reportDeviceInputIfPossible(keying: WorkWriteKeying, lastInputAt: Date?) async {
         guard awayServerSupported, let lastInputAt else { return }
         // 신원 없는 실행은 입력 보고도 거른다 — 실행마다 새 기기 행이 생겨 away 판정 재료가 유령들에게
         // 흩어진다. 이 함수의 실패가 이미 안전한 쪽(그 사람이 면제될 뿐)이라고 적어 둔 그 결말과 같다.
@@ -1311,7 +1320,7 @@ extension WorkTimerStore {
             try await withSessionRetry { activeSession in
                 try await service.reportDeviceInput(
                     accessToken: activeSession.accessToken,
-                    teamID: teamID,
+                    keying: keying,
                     userID: activeSession.userID,
                     deviceID: deviceID,
                     lastInputAt: lastInputAt
@@ -1386,7 +1395,7 @@ extension WorkTimerStore {
         // [근무 시작]을 눌렀다는 뜻이고, 그때 로컬을 옛 세션 기준으로 오프로 되돌리면 방금 만든 세션이 서버에
         // 열린 채 추적을 잃는다(팀원 화면 '근무중' 고착 + 되돌리기 배너가 옛 세션으로 갈아치움).
         let writeGeneration = workStateWriteGeneration
-        guard let teamID = currentTeamID else { return false }
+        guard let keying = workWriteKeying else { return false }
         guard let session, let member = teamMembers.first(where: { $0.id == session.userID }) else {
             return false
         }
@@ -1425,7 +1434,7 @@ extension WorkTimerStore {
             try await withSessionRetry { activeSession in
                 try await service.stopWork(
                     accessToken: activeSession.accessToken,
-                    teamID: teamID,
+                    keying: keying,
                     userID: activeSession.userID,
                     startedAt: sessionStart,
                     endedAt: seen,
@@ -1545,7 +1554,7 @@ extension WorkTimerStore {
         }
         // 재개 성공 시 누적에서 뺄 몫. clearRecentAutoCloseResume 가 0으로 되돌리기 전에 미리 붙잡아 둔다.
         let closedSeconds = lastAutoClosedSeconds
-        guard let teamID = currentTeamID else { return }
+        guard let keying = workWriteKeying else { return }
         let generation = sessionGeneration
         // 재개 RPC 왕복 전의 근무 상태 write 세대. 위 startedAt 가드는 await '이전'만 보므로, 응답을 반영할 때
         // 이 값을 한 번 더 확인해야 왕복 중 시작한 근무를 옛 세션으로 갈아치우지 않는다.
@@ -1554,7 +1563,7 @@ extension WorkTimerStore {
             try await withSessionRetry { activeSession in
                 try await service.reopenSession(
                     accessToken: activeSession.accessToken,
-                    teamID: teamID,
+                    keying: keying,
                     userID: activeSession.userID,
                     sessionID: sessionID
                 )
@@ -1912,7 +1921,7 @@ extension WorkTimerStore {
     /// ★ **끝 시각을 절대 고르지 않는다.** 끝의 정본은 셋뿐이다 — 큐의 `.stop` · 잠자기 마커 ·
     ///   "아직 안 끝났다". 셋 중 아무것도 없으면 **아무것도 쓰지 않고** 되던진다. 설계 심사에서 끝을
     ///   추정하는 안들이 전부 깨졌다(최악 3시간 55분을 지어냈다).
-    private func resolveStartBlockedByOpenSession(_ item: PendingWorkItem, teamID: String) async throws {
+    private func resolveStartBlockedByOpenSession(_ item: PendingWorkItem, keying: WorkWriteKeying) async throws {
         let authGeneration = sessionGeneration
         let writeGeneration = workStateWriteGeneration
         let mineID = Self.canonicalSessionID(item.sessionID)
@@ -1942,7 +1951,7 @@ extension WorkTimerStore {
         func retryStart() async -> Bool {
             guard let id = try? await withSessionRetry({ activeSession -> String? in
                 try await service.startWork(
-                    accessToken: activeSession.accessToken, teamID: teamID,
+                    accessToken: activeSession.accessToken, keying: keying,
                     userID: activeSession.userID, sessionID: item.sessionID, startedAt: mineStart
                 )
             }) else { return false }
@@ -2009,7 +2018,7 @@ extension WorkTimerStore {
             if coverageStart.timeIntervalSince(mineStart) >= 1 {
                 try await withSessionRetry { activeSession in
                     try await service.insertClosedSession(
-                        accessToken: activeSession.accessToken, teamID: teamID,
+                        accessToken: activeSession.accessToken, keying: keying,
                         userID: activeSession.userID, sessionID: item.sessionID,
                         startedAt: mineStart, endedAt: coverageStart
                     )
@@ -2037,8 +2046,8 @@ extension WorkTimerStore {
     }
 
     private func performPendingOperation(_ item: PendingWorkItem) async throws {
-        guard let teamID = currentTeamID else {
-            // 소속 팀이 없으면 근무 시작/종료를 서버에 반영할 수 없다.
+        guard let keying = workWriteKeying else {
+            // 소속 팀이 없으면(사람 키 문이 아직 안 열린 서버) 근무 시작/종료를 서버에 반영할 수 없다.
             throw SupabaseWorkServiceError.authMessage("소속 팀이 없어요 — 팀 코드로 참여해 주세요")
         }
         switch item.operation {
@@ -2048,7 +2057,7 @@ extension WorkTimerStore {
                 let insertedID: String? = try await withSessionRetry { activeSession in
                     return try await service.startWork(
                         accessToken: activeSession.accessToken,
-                        teamID: teamID,
+                        keying: keying,
                         userID: activeSession.userID,
                         sessionID: item.sessionID,
                         startedAt: item.sessionStartedAt ?? Date()
@@ -2063,13 +2072,13 @@ extension WorkTimerStore {
             } catch SupabaseWorkServiceError.sessionAlreadyOpen {
                 // ★ 23505 는 "중복"이지 "무효"가 아니다. 버리지도 않고(근무가 사라진다) 영원히 재시도하지도
                 //   않는다(큐 전체가 멈춘다 — 2026-10-09 사고의 정체). 해소기로 넘긴다.
-                try await resolveStartBlockedByOpenSession(item, teamID: teamID)
+                try await resolveStartBlockedByOpenSession(item, keying: keying)
             }
         case .stop(let durationSeconds):
             try await withSessionRetry { activeSession in
                 try await service.stopWork(
                     accessToken: activeSession.accessToken,
-                    teamID: teamID,
+                    keying: keying,
                     userID: activeSession.userID,
                     startedAt: item.sessionStartedAt ?? Date(),
                     endedAt: item.endedAt ?? Date(),
@@ -2082,7 +2091,7 @@ extension WorkTimerStore {
                 )
             }
         case .reopen:
-            try await performQuickResumeReopen(item, teamID: teamID)
+            try await performQuickResumeReopen(item, keying: keying)
         }
     }
 
@@ -2093,7 +2102,7 @@ extension WorkTimerStore {
     ///  (2) 되연다. 행이 돌아오면 끝. 0행(그새 사라졌다)이면 새 근무를 연다. 23505(그 사이 다른 기기가 근무를 열었다)면
     ///      로컬만 내린다.
     /// 네트워크 오류는 그대로 던진다 — 순서 보존 재시도(이 큐의 다른 항목과 같다).
-    private func performQuickResumeReopen(_ item: PendingWorkItem, teamID: String) async throws {
+    private func performQuickResumeReopen(_ item: PendingWorkItem, keying: WorkWriteKeying) async throws {
         let mine = Self.canonicalSessionID(item.sessionID)
         if let since = item.endedAt {
             let rows = try await withSessionRetry { activeSession in
@@ -2117,7 +2126,7 @@ extension WorkTimerStore {
             let reopenedID = try await withSessionRetry { activeSession in
                 try await service.reopenSession(
                     accessToken: activeSession.accessToken,
-                    teamID: teamID,
+                    keying: keying,
                     userID: activeSession.userID,
                     sessionID: item.sessionID,
                     statusOnlyWhenReopened: true

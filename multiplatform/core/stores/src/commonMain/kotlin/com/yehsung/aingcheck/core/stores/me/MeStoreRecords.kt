@@ -82,7 +82,7 @@ suspend fun MeStore.loadRecords() {
         val settings = attempt { s -> service.fetchTokenUsageSettings(s.accessToken, s.userID) }.getOrNull()
         if (generation != context.generation || !isCurrent("records", serial)) return
         if (settings != null && canApplyPrivacyRead("token", privacyStamp)) {
-            // focus_mode 는 읽기만 하고 버린다 — 폰은 집중 모드를 건드리지 않는다(R9).
+            // focus_mode 는 읽기만 하고 버린다 — 이 PATCH 길로는 집중 모드를 건드리지 않는다(R9 · 〔판 10〕 켜고 끄기는 메시지 스토어의 set_focus_mode 만).
             tokenUsagePublic = settings.isPublic
             tokenUsagePublicLoaded = true
         }

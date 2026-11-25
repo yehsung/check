@@ -6,6 +6,8 @@
 // 플랫폼 몫(알림 절 · 링크 열기 · 공유 시트 · 로그아웃 확인 대화상자)은 인자로 받는다 — Android 껍데기 androidApp …/screens/settings.
 // 〔판 10 · WP-10〕 group(그룹 화면 문)이면 공개 설정 자리에 '순위 공개' — 판마다 '내 그룹 순위에 보이기'(지금 값 승계) · '전체 순위 공개'(처음 꺼짐,
 //   전체 순위 문) + 대결 한 쌍. 저장 길은 스토어 한 곳(MeStore.setRankSwitch — 그룹 쪽 토큰 · 미니게임은 PATCH, 나머지는 set_rank_visibility).
+// 〔판 10 · WP-17〕 안전 절 맨 위 '집중 모드' 스위치(가정 A-08 · SF-05 — 두 모드). 값 · 저장은 메시지 스토어 한 곳(myFocusMode · set_focus_mode RPC —
+//   profiles PATCH 아님). 폰 조립만 [focus] 를 넘기고(Windows 동결 조립은 없음 → 판 9 그대로), 서버에 함수가 없으면(PGRST202) 줄이 숨는다.
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
 import androidx.compose.foundation.background
@@ -53,6 +55,8 @@ import com.yehsung.aingcheck.core.stores.me.retrySettings
 import com.yehsung.aingcheck.core.stores.me.setMiniGamePublic
 import com.yehsung.aingcheck.core.stores.me.setTokenUsagePublic
 import com.yehsung.aingcheck.core.stores.me.versionLine
+import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
@@ -81,6 +85,9 @@ object SettingsTags {
     const val PRIVACY_POLICY = "settings-privacy-policy"
     const val TERMS = "settings-terms"
     const val CENTER_ROW = "settings-center"
+
+    /** 〔판 10 · WP-17〕 '집중 모드' 스위치. */
+    const val FOCUS_MODE = "settings-focus-mode"
 
     /** 〔판 10〕 순위 공개 스위치(`settings-rank:token.global` 꼴). */
     fun rankSwitch(board: String, scope: String) = "settings-rank:$board.$scope"
@@ -114,6 +121,8 @@ fun SettingsScreen(
     /** 이용약관 줄 · 소속 센터 줄(맥 SettingsLegalLinks · CenterSettingsRow). Android 경로만 켠다 — Windows 는 기능 동결이다. */
     showsTermsRow: Boolean = false,
     showsCenterRow: Boolean = false,
+    /** 〔판 10 · WP-17〕 '집중 모드' 스위치의 주인(메시지 스토어 — 폰 조립만 넘긴다). null 이면 줄이 없다. */
+    focus: MessagesStore? = null,
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
@@ -122,7 +131,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
     ) {
         PrivacySection(store)
-        SafetySection(actions)
+        SafetySection(actions, focus)
         if (notifications != null) notifications()
         AppearanceSection(appearance)
         TeamSection(store, actions)
@@ -248,11 +257,28 @@ private fun RankBoardGroup(
     }
 }
 
-/** 안전: 차단한 사람(되돌리는 자리는 여기 하나 — 목록과 해제는 메시지 스토어가 쥔다). */
+/**
+ * 안전: 차단한 사람(되돌리는 자리는 여기 하나 — 목록과 해제는 메시지 스토어가 쥔다).
+ * 〔판 10 · WP-17〕 [focus] 가 있고 이 폰에서 끌 수 있으면 맨 위 '집중 모드' 스위치(값을 모르면 끈 채 잠근다 — 지어내지 않는다 · 저장 중에도 잠근다).
+ */
 @Composable
-private fun SafetySection(actions: SettingsActions) {
+private fun SafetySection(actions: SettingsActions, focus: MessagesStore?) {
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
         SectionTitle(MeText.safetySection)
+        if (focus != null && focus.showsFocusModeSwitch) {
+            InsetGroup {
+                val value = focus.myFocusMode
+                val notice = focus.focusModeNotice
+                GroupRow(divider = if (notice != null) RowDivider.Card else RowDivider.None, minHeight = AingDimens.rowHeightTwoLine) {
+                    ToggleRow(
+                        MessagesFocusText.settingsTitle, MessagesFocusText.settingsDetail, value == true, value != null && !focus.isSavingFocusMode,
+                        onCheckedChange = { focus.setMyFocusMode(it) },
+                        modifier = Modifier.testTag(SettingsTags.FOCUS_MODE),
+                    )
+                }
+                notice?.let { GroupRow(divider = RowDivider.None) { InlineNotice(it, NoticeKind.Error) } }
+            }
+        }
         InsetGroup {
             GroupRow(divider = RowDivider.None, onClick = actions::openBlockedPeople) {
                 ChevronRowContent(BlockReportText.blockedListTitle, BlockReportText.blockedListMenuDetail)

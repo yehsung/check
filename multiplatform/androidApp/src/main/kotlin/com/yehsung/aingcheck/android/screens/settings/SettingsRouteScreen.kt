@@ -33,6 +33,7 @@ import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.me.settingsDidAppear
 import com.yehsung.aingcheck.core.stores.me.settingsDidDisappear
 import com.yehsung.aingcheck.core.stores.me.signOut
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.ui.screens.settingscommon.AppearanceStore
 import com.yehsung.aingcheck.ui.screens.settingscommon.NotificationSettingsSection
 import com.yehsung.aingcheck.ui.screens.settingscommon.SettingsActions
@@ -51,6 +52,7 @@ object NotificationAskRecord {
  * @param push 알림 종류 저장 줄(화면보다 오래 산다 — 조립이 세션 자리에 하나 만든다. 문은 기본 SessionPushSettingsPort ·
  *   조립이 W2-f 푸시 조정자로 바꿔 끼운다). 화면 자리(rememberCoroutineScope)에서 돌리면 설정을 떠날 때 저장이 취소된다(8차 검증).
  * @param prefs 비밀 아닌 설정 저장소(권한을 물었는지 기록).
+ * @param messages 〔판 10 · WP-17〕 '집중 모드' 스위치의 주인(메시지 스토어 — 값 · set_focus_mode). null 이면 줄이 없다(셸 시험 조립).
  */
 @Composable
 fun SettingsRouteScreen(
@@ -61,6 +63,7 @@ fun SettingsRouteScreen(
     openBlockedPeople: () -> Unit,
     openAccountDeletion: () -> Unit,
     modifier: Modifier = Modifier,
+    messages: MessagesStore? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -97,6 +100,11 @@ fun SettingsRouteScreen(
             model.clearNotice()
         }
     }
+    // 〔WP-17〕 '집중 모드' 스위치가 지금 값으로 서게 한 번 묻는다(메시지 화면이 안 떠 있으면 메시지 스토어는 묻지 않는다) · 떠나면 실패 문구를 걷는다.
+    DisposableEffect(messages) {
+        messages?.focusSettingsDidAppear()
+        onDispose { messages?.focusSettingsDidDisappear() }
+    }
 
     // 바깥 매개변수를 다른 이름으로 잡는다 — 익명 객체 안의 같은 이름 호출은 읽는 사람에게 자기 멤버 호출(재귀)로 보인다.
     // Kotlin 은 지역 이름(매개변수)을 먼저 풀어 실제로는 재귀가 아니다(결함 심기로 같은 이름으로 되돌려도 시험 초록 — 동치 확인). 읽기 쉬우라고 가른다.
@@ -119,7 +127,10 @@ fun SettingsRouteScreen(
         }
     }
 
-    SettingsScreen(store, appearance, actions, modifier, notifications = { NotificationSettingsSection(model) }, showsTermsRow = true, showsCenterRow = true)
+    SettingsScreen(
+        store, appearance, actions, modifier, notifications = { NotificationSettingsSection(model) }, showsTermsRow = true, showsCenterRow = true,
+        focus = messages,
+    )
 
     if (confirmingSignOut) {
         ModalPresenceMark()

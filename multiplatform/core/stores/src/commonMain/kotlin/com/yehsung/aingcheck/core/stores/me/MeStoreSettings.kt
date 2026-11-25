@@ -17,7 +17,7 @@ import com.yehsung.aingcheck.core.wire.models.RankScope
 
 // 설정: 공개 설정 2개(profiles 자기 행 PATCH — token_usage_public · minigame_public) · 알림(푸시 코디네이터 — W2-f) · 팀 코드 ·
 // 로그아웃(세션) · 계정 삭제(세션) · 버전. 공개 토글은 맥과 같은 **낙관 반영 → 실패 시 원복**이다. 공개 설정 GET 에 딸려 오는 focus_mode 는
-// 읽고 버린다(폰은 집중 모드를 바꾸지 않는다).
+// 읽고 버린다 — 〔판 10 · WP-17〕 '집중 모드' 스위치의 값 · 저장은 메시지 스토어 한 곳(`myFocusMode` · `set_focus_mode` — PATCH 는 여전히 금지 호출)이다.
 //
 // 〔판 10 · WP-10〕 순위 공개 스위치(계약 §1-8 · §3-1 set_rank_visibility · §13-7 · WBS WP-10 '설정 스위치'): group 이면 판마다 둘 + 대결 한 쌍.
 //  · '내 그룹 순위에 보이기'(토큰 · 미니게임) = 지금 PATCH `{token_usage_public}` · `{minigame_public}` 그대로(지금 값 승계 — 같은 칸이다).

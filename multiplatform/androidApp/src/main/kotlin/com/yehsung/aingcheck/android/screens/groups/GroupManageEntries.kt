@@ -1,26 +1,158 @@
-// 계약: server-contract.md §3-2(team_update · team_requests · team_request_decide · team_set_role · team_kick · team_leave · team_disband · team_set_my_prefs) · checkcore-group-layer.md §4-2 (g1) · 화면 자리 layout-B.md(B안)
-// 〔판 10 · WP-03 뼈대〕 그룹 상세 · 설정 · 받은 요청 · 그룹원 목적지의 몸통 — **WP-08 몫**. 등록 자리(지금 탭 그래프)는 NavGraph 가 이 함수 한 줄로 쥐고,
-// 몸통은 WP-08 이 이 파일만 고쳐 바꾼다. 지금은 자리표시다.
+// 계약: server-contract.md §3-2(team_update · team_rotate_code · team_requests · team_request_decide · team_set_role · team_transfer_owner · team_kick ·
+// team_leave · team_disband · team_set_my_prefs) · §3-3 team_status_board · §5-1 team · §13-2 ◇38 · §13-6 A·B·K · §13-7 ·
+// checkcore-group-layer.md §4-2 (g1) · 화면 자리 layout-B.md(B안)
+// 〔판 10 · WP-08〕 그룹 상세 · 설정 · 받은 요청 · 그룹원 목적지의 몸통 + 초대 시트 목적지. 등록 자리(지금 탭 그래프)는 NavGraph 가 이 함수 한 줄로 쥔다.
+// 앱 조립이 없으면(셸 시험 — deps.app == null) WP-03 자리표시를 그대로 그린다.
 package com.yehsung.aingcheck.android.screens.groups
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.dialog
 import androidx.navigation.toRoute
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.nav.GroupNavDeps
 import com.yehsung.aingcheck.android.nav.shellScreen
 import com.yehsung.aingcheck.android.shell.PlaceholderLink
 import com.yehsung.aingcheck.android.shell.PlaceholderScreen
+import com.yehsung.aingcheck.core.stores.groups.GroupManageText
+import com.yehsung.aingcheck.core.stores.groups.GroupMembersStore
+import com.yehsung.aingcheck.core.stores.groups.GroupRequestsStore
+import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.ui.screens.groups.GroupGoneEffect
+import com.yehsung.aingcheck.ui.screens.groups.GroupInfoActions
+import com.yehsung.aingcheck.ui.screens.groups.GroupInfoScreen
+import com.yehsung.aingcheck.ui.screens.groups.GroupInvitePort
+import com.yehsung.aingcheck.ui.screens.groups.GroupInviteSheet
+import com.yehsung.aingcheck.ui.screens.groups.GroupMembersScreen
+import com.yehsung.aingcheck.ui.screens.groups.GroupRequestsScreen
+import com.yehsung.aingcheck.ui.screens.groups.GroupSettingsActions
+import com.yehsung.aingcheck.ui.screens.groups.GroupSettingsScreen
+import com.yehsung.aingcheck.ui.screens.groups.rememberGroupStore
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.Serializable
 
 private const val OWNER = "WP-08 그룹 관리"
 
-/** 지금 탭 그래프 안: [Dest.GroupDetail] · [Dest.GroupSettings] · [Dest.GroupRequests] · [Dest.GroupMembers]. 대화방([Dest.TeamChat])은 메시지 탭 그래프. */
+/**
+ * 〔WP-08〕 이 파일이 더한 목적지(뜨거운 파일 Destinations.kt 를 건드리지 않으려고 여기 둔다 — 타입 안전 라우트라 어느 파일이든 같다).
+ * 지금 탭 그래프 안의 시트(dialog)다.
+ */
+object GroupManageDest {
+    /** 초대 시트(코드 · 링크 공유 · 코드 바꾸기). */
+    @Serializable data class Invite(val teamId: String)
+}
+
+/**
+ * 초대 시트를 여는 목적지 — 지금 탭 고른 그룹 카드의 [초대](WP-06) · 그룹 상세 [초대하기] · 설정 [초대 코드 · 링크] 가 같은 한 벌을 연다:
+ * `open(groupInviteDestination(teamId))`. 지금 탭 그래프 안에서만 쓴다(그 그래프에 등록돼 있다).
+ */
+fun groupInviteDestination(teamId: String): Any = GroupManageDest.Invite(teamId)
+
+/** 지금 탭 그래프 안: [Dest.GroupDetail] · [Dest.GroupSettings] · [Dest.GroupRequests] · [Dest.GroupMembers] · [GroupManageDest.Invite]. 대화방([Dest.TeamChat])은 메시지 탭 그래프. */
 internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
+    val app = deps.app
+    if (app == null) {
+        placeholderEntries(deps)
+        return
+    }
+    val groups = app.groups
+    shellScreen<Dest.GroupDetail> { entry ->
+        val teamId = entry.toRoute<Dest.GroupDetail>().teamId
+        val store = rememberGroupStore(groups, teamId, ::GroupSettingsStore)
+        GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
+        GroupInfoScreen(
+            store,
+            GroupInfoActions(
+                onBack = deps.back,
+                openSettings = { deps.open(Dest.GroupSettings(teamId)) },
+                openInvite = { deps.open(groupInviteDestination(teamId)) },
+                openRequests = { deps.open(Dest.GroupRequests(teamId)) },
+                openMembers = { deps.open(Dest.GroupMembers(teamId)) },
+                openChat = { deps.open(Dest.TeamChat(teamId)) }, // 〔WP-12 자리〕 대화방 — WP-12 가 입구를 바꾸면 이 줄만 고친다.
+            ),
+        )
+    }
+    shellScreen<Dest.GroupSettings> { entry ->
+        val teamId = entry.toRoute<Dest.GroupSettings>().teamId
+        val store = rememberGroupStore(groups, teamId, ::GroupSettingsStore)
+        GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
+        GroupSettingsScreen(
+            store,
+            GroupSettingsActions(
+                onBack = deps.back,
+                openInvite = { deps.open(groupInviteDestination(teamId)) },
+                openRequests = { deps.open(Dest.GroupRequests(teamId)) },
+                openMembers = { deps.open(Dest.GroupMembers(teamId)) },
+            ),
+        )
+    }
+    shellScreen<Dest.GroupRequests> { entry ->
+        val teamId = entry.toRoute<Dest.GroupRequests>().teamId
+        val store = rememberGroupStore(groups, teamId, ::GroupRequestsStore)
+        GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
+        GroupRequestsScreen(store, onBack = deps.back)
+    }
+    shellScreen<Dest.GroupMembers> { entry ->
+        val teamId = entry.toRoute<Dest.GroupMembers>().teamId
+        val store = rememberGroupStore(groups, teamId, ::GroupMembersStore)
+        GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
+        GroupMembersScreen(store, onBack = deps.back)
+    }
+    dialog<GroupManageDest.Invite> { entry ->
+        val teamId = entry.toRoute<GroupManageDest.Invite>().teamId
+        InviteSheetEntry(groups, teamId, entry, deps.back)
+    }
+}
+
+@Composable
+private fun InviteSheetEntry(groups: GroupsStore, teamId: String, entry: NavBackStackEntry, back: () -> Unit) {
+    val store = rememberGroupStore(groups, teamId, ::GroupSettingsStore)
+    GroupGoneEffect(store, closeWhenOnTop(entry, back))
+    val context = LocalContext.current
+    val port = remember(context) { AndroidGroupInvitePort(context) }
+    GroupInviteSheet(store, port, onClose = back)
+}
+
+/**
+ * 사라진 그룹 화면 닫기: **이 목적지가 맨 위가 됐을 때만** 뒤로(맨 위 = RESUMED). 그룹 화면이 여러 장 쌓여 있으면 위 화면부터 차례로 닫힌다 —
+ * 밑 화면은 위 화면이 닫혀 맨 위가 된 뒤에야 뒤로를 부른다(남의 목적지를 꺼내지 않게).
+ */
+internal fun closeWhenOnTop(entry: NavBackStackEntry, back: () -> Unit): suspend () -> Unit = {
+    entry.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+    back()
+}
+
+/** 안드로이드 공유 시트 · 붙여넣기판(설정 화면 '앱 공유'와 같은 길 — ACTION_SEND 고르개). */
+internal class AndroidGroupInvitePort(private val context: Context) : GroupInvitePort {
+    override fun share(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun copy(text: String) {
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText(GroupManageText.inviteCodeLabel, text))
+    }
+}
+
+/** 셸 시험(앱 조립 없음): WP-03 자리표시 그대로 + 초대 시트 자리표시. */
+private fun NavGraphBuilder.placeholderEntries(deps: GroupNavDeps) {
     shellScreen<Dest.GroupDetail> {
         val teamId = it.toRoute<Dest.GroupDetail>().teamId
         PlaceholderScreen(
             "그룹", OWNER, detail = teamId,
             links = listOf(
                 PlaceholderLink("설정") { deps.open(Dest.GroupSettings(teamId)) },
+                PlaceholderLink("초대") { deps.open(groupInviteDestination(teamId)) },
                 PlaceholderLink("가입 요청") { deps.open(Dest.GroupRequests(teamId)) },
                 PlaceholderLink("그룹원") { deps.open(Dest.GroupMembers(teamId)) },
                 PlaceholderLink("대화방") { deps.open(Dest.TeamChat(teamId)) },
@@ -30,4 +162,5 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
     shellScreen<Dest.GroupSettings> { PlaceholderScreen("그룹 설정", OWNER, detail = it.toRoute<Dest.GroupSettings>().teamId) }
     shellScreen<Dest.GroupRequests> { PlaceholderScreen("가입 요청", OWNER, detail = it.toRoute<Dest.GroupRequests>().teamId) }
     shellScreen<Dest.GroupMembers> { PlaceholderScreen("그룹원", OWNER, detail = it.toRoute<Dest.GroupMembers>().teamId) }
+    dialog<GroupManageDest.Invite> { PlaceholderScreen("그룹 초대", OWNER, detail = it.toRoute<GroupManageDest.Invite>().teamId) }
 }

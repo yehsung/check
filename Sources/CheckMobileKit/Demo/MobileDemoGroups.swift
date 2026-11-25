@@ -1,4 +1,5 @@
 #if DEBUG
+import CheckCore
 import Foundation
 
 /// 그룹 화면 데모(DEBUG 전용 — Release 에서 컴파일되지 않는다). CheckCore 넘김(11-28) 전이라 서버 픽스처 대신 화면 상태를 바로 넣는다.
@@ -42,7 +43,30 @@ enum MobileDemoGroups {
             ]
             store.apply(items: items, cards: cards)
             store.select("g-weekend")
+            // 대화방(B안 ④⑤) — 데모 시계(2026-09-17 14:05 KST) 기준 시각.
+            let base = MobileClock.demoInstant
+            func at(_ minutesAgo: Double) -> Date { base.addingTimeInterval(-minutesAgo * 60) }
+            store.applyChat(rows: [
+                GroupChatRowState(id: "g-soma", name: "소마 15기", memberCount: 79, lastLine: "다나: 금요일 리허설은 3시예요!",
+                                  lastAt: at(3), unread: 12, muted: true),
+                GroupChatRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, lastLine: "민준: 사진", lastAt: at(9), unread: 3),
+            ], messages: [
+                "g-soma": [
+                    GroupChatMessageState(id: 1, isMine: false, senderName: "다나", kind: .text("금요일 리허설은 3시예요! 3층 큰 방이에요"), sentAt: at(25)),
+                    GroupChatMessageState(id: 2, isMine: false, senderName: "민준", kind: .text("넵 확인했어요 🙌"), sentAt: at(24)),
+                    GroupChatMessageState(id: 3, isMine: false, senderName: "하린", kind: .photo, sentAt: at(20)),
+                    GroupChatMessageState(id: 4, isMine: true, senderName: nil, kind: .text("저도 갈게요. 발표 자료는 미리 올려 둘게요"), sentAt: at(13)),
+                    GroupChatMessageState(id: 5, isMine: false, senderName: nil, kind: .text("안녕하세요! 잘 부탁드려요"), sentAt: at(4)),
+                    GroupChatMessageState(id: 6, isMine: false, senderName: "서연", kind: .hiddenByOperator, sentAt: at(3)),
+                ],
+            ])
         }
+    }
+
+    /// `-AingCheckDemoGroupChat <그룹 id>` — 메시지 탭이 뜨자마자 그 대화방을 연다(캡처용).
+    static func openRoom(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChat"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
     }
 }
 #endif

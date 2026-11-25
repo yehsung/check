@@ -58,3 +58,49 @@ package struct GroupCardState: Equatable, Sendable {
 
     package var canInvite: Bool { !adminManaged }
 }
+
+/// 메시지 탭 맨 위 '그룹 대화방' 묶음의 한 줄(B안 ④ · MS-05). 넘김 뒤 `team_chat_unread` 줄(+ `last`)에서 만든다.
+package struct GroupChatRowState: Equatable, Identifiable, Sendable {
+    package let id: String
+    package var name: String
+    package var memberCount: Int
+    /// "다나: 금요일 리허설은 3시예요!" · 사진이면 "민준: 사진" · 글이 없으면 nil.
+    package var lastLine: String?
+    package var lastAt: Date?
+    package var unread: Int
+    /// 방 알림(chat_muted) 또는 그룹 알림(notify_muted)을 끔 — 빗금 종, 숫자는 회색, 배지 합계에서 뺌.
+    package var muted: Bool
+
+    package init(id: String, name: String, memberCount: Int, lastLine: String? = nil, lastAt: Date? = nil, unread: Int = 0, muted: Bool = false) {
+        self.id = id
+        self.name = name
+        self.memberCount = memberCount
+        self.lastLine = lastLine
+        self.lastAt = lastAt
+        self.unread = unread
+        self.muted = muted
+    }
+}
+
+/// 대화방 글 한 줄(B안 ⑤). 읽음 숫자는 없다(MS-04 — 읽음은 1:1 에만).
+package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
+    package enum Kind: Equatable, Sendable { case text(String), photo, hiddenByOperator }
+
+    package let id: Int64
+    package var isMine: Bool
+    /// nil = 탈퇴한 사용자(from_deleted).
+    package var senderName: String?
+    package var kind: Kind
+    package var sentAt: Date
+    /// 내가 보낸 글이 아직 서버에 안 닿았다(실패면 [다시 보내기]).
+    package var isPending: Bool
+
+    package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false) {
+        self.id = id
+        self.isMine = isMine
+        self.senderName = senderName
+        self.kind = kind
+        self.sentAt = sentAt
+        self.isPending = isPending
+    }
+}

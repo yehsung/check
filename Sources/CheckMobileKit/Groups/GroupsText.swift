@@ -35,4 +35,21 @@ package enum GroupsText {
     package static let createGroup = "새 그룹 만들기"
     /// PR-05 — 그룹을 근태 관리에 쓰지 않는다는 안내(만들기 · 0개 카드 · 들어갈 때).
     package static let notAttendance = "그룹은 근태 관리용이 아니에요"
+
+    // 메시지 탭 · 대화방(B안 ④⑤ · MS-05·MS-06)
+    package static let chatSectionTitle = "그룹 대화방"
+    package static func chatSectionCount(_ count: Int) -> String { "\(count)개" }
+    package static let directSectionTitle = "1:1 대화"
+    package static func roomSubtitle(memberCount: Int) -> String { "\(memberCount)명 · 대화방" }
+    package static let noReadReceipts = "읽음 표시가 없는 방이에요"
+    package static let roomMuted = "이 방 알림을 껐어요 · 안 읽은 수만 쌓여요"
+    package static let roomUnmuted = "이 방 알림을 다시 켰어요"
+    package static let roomEmpty = "아직 글이 없어요 · 첫 인사를 남겨 보세요"
+    package static let deletedUser = "탈퇴한 사용자"
+    package static let hiddenByOperator = "운영자가 가린 글이에요"
+    package static let photoLabel = "사진"
+    package static let composerPlaceholder = "메시지 보내기"
+    package static let resend = "다시 보내기"
+    /// 대화방 글 길이 상한(계약 §3-6 — 1:1 과 같다).
+    package static let messageLimit = 200
 }

@@ -51,7 +51,9 @@ struct NowTab: View {
                         // 1.0.20 B안 ①: 고른 그룹 카드 / 그룹이 없으면 '혼자서도 돼요'(보완 (2)).
                         Section {
                             if let card = groups.selectedCard {
-                                GroupNowCard(card: card)
+                                GroupNowCard(card: card, onChat: {
+                                    router.push(GroupDestination.chat(groupID: card.groupID), on: .now)
+                                })
                             } else if !groups.hasGroups {
                                 GroupSoloCard()
                             }
@@ -80,6 +82,12 @@ struct NowTab: View {
                 .navigationDestination(for: NowDestination.self) { destination in
                     switch destination {
                     case .teamRoster: NowTeamRosterScreen(store: store)
+                    }
+                }
+                .navigationDestination(for: GroupDestination.self) { destination in
+                    // 1.0.20 B안: 그룹 카드 [대화방] → 대화방(지금 탭 스택에 쌓는다).
+                    if let groups = store.context.links.groups {
+                        GroupDestinationView(destination: destination, groups: groups, now: { store.context.clock.now() })
                     }
                 }
                 .refreshable { await store.refreshNow() }

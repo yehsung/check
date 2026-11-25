@@ -18,6 +18,11 @@ package final class GroupsStore {
     package private(set) var items: [GroupChipItem] = []
     package private(set) var cards: [String: GroupCardState] = [:]
     package private(set) var selectedID: String?
+    /// 메시지 탭 맨 위 '그룹 대화방' 묶음(마지막 글 시각 순).
+    package private(set) var chatRows: [GroupChatRowState] = []
+    /// 열린(또는 데모로 채운) 방의 글. 넘김 뒤 `team_chat_page` 가 채운다.
+    package private(set) var roomMessages: [String: [GroupChatMessageState]] = [:]
+    @ObservationIgnored private var localMessageSerial: Int64 = -1
 
     @ObservationIgnored private let defaults: UserDefaults?
 
@@ -49,6 +54,42 @@ package final class GroupsStore {
         setSelected(resolved)
     }
 
+    /// 대화방 목록·글을 넣는다(넘김 뒤 `team_chat_unread`·`team_chat_page`, 그 전엔 데모).
+    package func applyChat(rows: [GroupChatRowState], messages: [String: [GroupChatMessageState]] = [:]) {
+        chatRows = GroupsRules.sortedChatRows(rows)
+        for (room, list) in messages { roomMessages[room] = list.sorted { $0.sentAt < $1.sentAt } }
+        syncMutedFromRows()
+    }
+
+    package func chatRow(_ groupID: String) -> GroupChatRowState? { chatRows.first { $0.id == groupID } }
+
+    /// 대화방 머리의 종 — '이 방 알림 끄기'를 뒤집고 새 값을 돌려준다. 서버(`team_set_my_prefs` chat_muted)는 넘김 뒤 잇는다.
+    @discardableResult
+    package func toggleRoomMute(_ groupID: String) -> Bool? {
+        guard let index = chatRows.firstIndex(where: { $0.id == groupID }) else { return nil }
+        chatRows[index].muted.toggle()
+        syncMutedFromRows()
+        return chatRows[index].muted
+    }
+
+    /// 쓰기 칸의 [보내기]. 앞뒤 공백을 걷고 비었거나 200자를 넘으면 보내지 않는다(false). 보낸 글은 '보내는 중'으로 먼저 선다.
+    @discardableResult
+    package func sendLocal(_ groupID: String, text raw: String, now: Date) -> Bool {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= GroupsText.messageLimit, chatRow(groupID) != nil else { return false }
+        let message = GroupChatMessageState(id: localMessageSerial, isMine: true, senderName: nil, kind: .text(text), sentAt: now, isPending: true)
+        localMessageSerial -= 1
+        roomMessages[groupID, default: []].append(message)
+        return true
+    }
+
+    private func syncMutedFromRows() {
+        let muted = Dictionary(chatRows.map { ($0.id, $0.muted) }, uniquingKeysWith: { _, new in new })
+        for index in items.indices {
+            if let value = muted[items[index].id] { items[index].chatMuted = value }
+        }
+    }
+
     /// 칩·펼침 메뉴에서 고름. 목록에 없는 id 는 무시한다.
     package func select(_ id: String) {
         guard items.contains(where: { $0.id == id }) else { return }
@@ -60,6 +101,8 @@ package final class GroupsStore {
         items = []
         cards = [:]
         selectedID = nil
+        chatRows = []
+        roomMessages = [:]
         isVisible = false
         defaults?.removeObject(forKey: Self.selectedKey)
     }

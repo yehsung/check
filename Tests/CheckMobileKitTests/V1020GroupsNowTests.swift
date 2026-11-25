@@ -107,4 +107,45 @@ import Testing
         model.groups.apply(items: Self.two, cards: [])
         #expect(model.links.badges.messages == (model.messages.badgeCount))
     }
+
+    @Test("대화방 묶음: 마지막 글 최근순(글 없는 방은 뒤) · 종을 누르면 알림 끔이 뒤집히고 배지에서 빠진다 · 보내기는 공백·200자 넘침을 막는다")
+    func chatRoomsAndMute() {
+        let store = GroupsStore(defaults: Self.suite("chat"))
+        store.setVisible(true)
+        store.apply(items: [
+            GroupChipItem(id: "a", name: "소마 15기", chatUnread: 12),
+            GroupChipItem(id: "b", name: "주말 스터디", chatUnread: 3),
+            GroupChipItem(id: "c", name: "가나다", chatUnread: 0),
+        ], cards: [])
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        store.applyChat(rows: [
+            GroupChatRowState(id: "c", name: "가나다", memberCount: 2),
+            GroupChatRowState(id: "b", name: "주말 스터디", memberCount: 6, lastAt: t0.addingTimeInterval(-600), unread: 3),
+            GroupChatRowState(id: "a", name: "소마 15기", memberCount: 79, lastAt: t0.addingTimeInterval(-60), unread: 12),
+        ])
+        #expect(store.chatRows.map(\.id) == ["a", "b", "c"])
+        #expect(store.chatBadge == 15)
+        #expect(store.toggleRoomMute("a") == true)
+        #expect(store.chatBadge == 3, "알림 끈 방이 배지에 남았다")
+        #expect(store.toggleRoomMute("a") == false)
+        #expect(store.chatBadge == 15)
+        #expect(store.toggleRoomMute("zzz") == nil)
+
+        #expect(!store.sendLocal("b", text: "   ", now: t0))
+        #expect(!store.sendLocal("b", text: String(repeating: "가", count: 201), now: t0))
+        #expect(!store.sendLocal("zzz", text: "안녕", now: t0), "없는 방에 보냈다")
+        #expect(store.sendLocal("b", text: "  안녕하세요  ", now: t0))
+        let sent = store.roomMessages["b"]?.last
+        #expect(sent?.kind == .text("안녕하세요") && sent?.isMine == true && sent?.isPending == true)
+        store.reset()
+        #expect(store.chatRows.isEmpty && store.roomMessages.isEmpty)
+    }
+
+    @Test("탈퇴한 사람의 글은 '탈퇴한 사용자' · 말풍선 시각은 KST 시:분")
+    func chatLabels() {
+        let gone = GroupChatMessageState(id: 1, isMine: false, senderName: nil, kind: .text("x"), sentAt: Date(timeIntervalSince1970: 0))
+        #expect(GroupsRules.senderLabel(gone) == "탈퇴한 사용자")
+        // 1970-01-01 00:00 UTC = 09:00 KST
+        #expect(GroupsRules.clockStamp(Date(timeIntervalSince1970: 0)) == "09:00")
+    }
 }

@@ -39,6 +39,12 @@ struct MessagesTab: View {
                         .hidesTabBar(for: .conversation)
                 }
             }
+            .navigationDestination(for: GroupDestination.self) { destination in
+                // 1.0.20 B안 ⑤ 그룹 대화방. 그룹 스토어가 없으면(시험 조립) 빈 화면.
+                if let groups = store.context.links.groups {
+                    GroupDestinationView(destination: destination, groups: groups, now: { store.context.clock.now() })
+                }
+            }
         }
         .sheet(isPresented: $showsNewConversation) {
             MessagesNewConversationSheet(store: store) { peer in
@@ -52,6 +58,9 @@ struct MessagesTab: View {
         .onAppear {
             consumeRoute()
             #if DEBUG
+            if let room = MobileDemoGroups.openRoom(isDemo: store.context.isDemo) {
+                router.push(GroupDestination.chat(groupID: room), on: .messages)
+            }
             if MessagesDemoLaunch.opensNewConversation(isDemo: store.context.isDemo) { showsNewConversation = true }
             if MessagesDemoLaunch.opensMegaphone(isDemo: store.context.isDemo) { showsMegaphone = true }
             #endif
@@ -183,6 +192,12 @@ struct MessagesListView: View {
             if store.historyFailed, !rows.isEmpty {
                 InlineNotice(text: "새 메시지를 불러오지 못했어요. 당겨서 다시 시도해 주세요", kind: .error)
                     .cardListPlainRow()
+            }
+            if let groups = store.context.links.groups, groups.isVisible, !groups.chatRows.isEmpty {
+                // 1.0.20 B안 ④: 맨 위 '그룹 대화방' 묶음(1:1 이 비어도 보인다). 켜는 날까지 숨김(`groups_ui`).
+                GroupChatListSection(rows: groups.chatRows, now: now) { id in
+                    store.context.router.push(GroupDestination.chat(groupID: id), on: .messages)
+                }
             }
             if rows.isEmpty {
                 emptyContent

@@ -50,4 +50,27 @@ package enum GroupsRules {
         case .member: return nil
         }
     }
+
+    /// 그룹 대화방 묶음 순서: 마지막 글 최근순(글 없는 방은 뒤), 같으면 이름순.
+    package static func sortedChatRows(_ rows: [GroupChatRowState]) -> [GroupChatRowState] {
+        rows.sorted { a, b in
+            switch (a.lastAt, b.lastAt) {
+            case let (x?, y?) where x != y: return x > y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return a.name < b.name
+            }
+        }
+    }
+
+    /// 대화방 글의 보낸 사람 이름(탈퇴한 사람은 "탈퇴한 사용자").
+    package static func senderLabel(_ message: GroupChatMessageState) -> String {
+        message.senderName ?? GroupsText.deletedUser
+    }
+
+    /// 말풍선 옆 시각 "13:40"(KST).
+    package static func clockStamp(_ date: Date) -> String {
+        let parts = MobileRelativeTime.kst.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
 }

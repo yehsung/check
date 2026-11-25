@@ -54,6 +54,8 @@ extension WorkTimerStore {
     func openMegaphoneFeed() {
         guard isShopPanelVisible, megaphone.isComposerOpen, showsMegaphoneFeedEntry else { return }
         clearBlockReportNotice(on: .megaphoneFeed)
+        // 그룹 개편(MG-03): 지난 글은 작성기에서 고른 그룹 것(legacy 는 nil — 지금 바이트).
+        syncMegaphoneTeamForMode()
         megaphoneFeed.open()
     }
 

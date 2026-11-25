@@ -136,10 +136,13 @@ struct CheckMegaphoneFeedPanel: View {
     private var header: some View {
         HStack(spacing: 8) {
             IconButton(icon: "chevron.left", help: "뒤로", action: onBack)
-            Text(MegaphoneFeedText.title)
+            // 그룹 개편(MG-03): group 모드는 그 그룹의 지난 글이다 — 제목 앞에 그룹 이름(legacy 는 지금 글자 그대로).
+            Text(store.megaphoneUsesGroups ? "\(store.megaphoneSelectedGroup?.name ?? "그룹") \(MegaphoneFeedText.title)"
+                                           : MegaphoneFeedText.title)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(MegaphoneFeedText.windowNote)
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)

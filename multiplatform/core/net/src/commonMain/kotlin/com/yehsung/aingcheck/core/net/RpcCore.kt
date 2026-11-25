@@ -709,6 +709,8 @@ suspend fun SupabaseWorkService.fetchMessageHistory(accessToken: String, hours: 
         MessageHistoryEntry(
             id = r.id, peerUserID = peer, peerName = r.peerDisplayName?.ifEmpty { null } ?: "사용자", peerAvatarURL = SwiftURL.parse(r.peerAvatarUrl),
             body = body, createdAt = createdAt, isMine = r.isMine ?: false,
+            // 〔판 10 · WP-11〕 G05 끝 두 칸(계약 §13-7 — legacy 는 칸 없음 = 보낼 수 있음).
+            canSend = r.canSend, fromDeleted = r.fromDeleted == true,
         )
     }
 }

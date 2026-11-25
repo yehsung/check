@@ -3,7 +3,13 @@ package com.yehsung.aingcheck.core.wire
 
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
+import com.yehsung.aingcheck.core.wire.messages.MessagePageRow
+import com.yehsung.aingcheck.core.wire.models.MessageHistoryReadsRow
+import com.yehsung.aingcheck.core.wire.models.MessageHistoryRow
+import com.yehsung.aingcheck.core.wire.models.MessageHistoryWithPokesRow
+import com.yehsung.aingcheck.core.wire.models.MessageUnreadSummaryResponse
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
+import com.yehsung.aingcheck.core.wire.models.PokeDirectoryRow
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenDumpDiff
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
@@ -32,6 +38,10 @@ class WireDecodeGoldenTest {
                 is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
                 is ClientReleaseResponse -> swiftShape(v)
                 is PhoneWorkResponse -> JsonObject((GoldenDump().dump(v) as JsonObject) - phoneWorkKotlinOnly)
+                // 〔판 10 · WP-11〕 1:1 메시지 줄 · 명부 줄의 새 칸(can_send · from_deleted · team_ids)은 이 골든을 뽑은 Swift 에 없다 — 그것만 뺀다.
+                is PokeDirectoryRow -> JsonObject((GoldenDump().dump(v) as JsonObject) - directoryKotlinOnly)
+                is MessageHistoryWithPokesRow, is MessageHistoryReadsRow, is MessageHistoryRow, is MessagePageRow, is MessageUnreadSummaryResponse.Peer ->
+                    JsonObject((GoldenDump().dump(v) as JsonObject) - messageRowKotlinOnly)
                 else -> null
             }
         })
@@ -41,6 +51,15 @@ class WireDecodeGoldenTest {
          * Swift 덤프와 맞출 때 **이것만** 뺀다. 디코드 자체는 `PhoneWorkResumedDecodeTest` 가 잰다.
          */
         val phoneWorkKotlinOnly: Set<String> = setOf(PhoneWorkResponse::resumed.name)
+
+        /**
+         * 〔판 10 · WP-11〕 Swift `PokeDirectoryRow` 에 없는 Kotlin 칸(`team_ids` — 계약 §3-5 · G05 끝 칸). 디코드 자체는 `WP11MessageReachDecodeTest` 가 잰다.
+         * (checkcore §3-7 은 맥 공용 층에도 `teamIds` 를 더한다고 적었다 — Swift 골든을 다시 뽑는 날(WP-20) 이 줄을 걷는다.)
+         */
+        val directoryKotlinOnly: Set<String> = setOf(PokeDirectoryRow::teamIds.name)
+
+        /** 〔판 10 · WP-11〕 1:1 이력 · 지난 쪽 · 요약 줄의 `can_send` · `from_deleted`(계약 §13-7 · §3-5). 디코드는 `WP11MessageReachDecodeTest`. */
+        val messageRowKotlinOnly: Set<String> = setOf(MessageHistoryWithPokesRow::canSend.name, MessageHistoryWithPokesRow::fromDeleted.name)
 
         /**
          * Swift `ClientReleaseResponse` 에 없는 Kotlin 칸(서버 20261101100000 이 더 주는 셋 — 모델 주석)과 판 10 계약 칸(contract · mode · gate ·

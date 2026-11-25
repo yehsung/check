@@ -29,6 +29,7 @@ import com.yehsung.aingcheck.core.rules.text.MessageUnreadRules
 import com.yehsung.aingcheck.core.rules.text.RulesWireTextRules
 import com.yehsung.aingcheck.core.rules.text.sortedForMessageHistory
 import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.stores.groups.GroupsText
 import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
@@ -575,6 +576,9 @@ class MessagesStore(
             workKnown = board.isKnown,
             now = now,
             chatMarkdown = chatMarkdown,
+            // 〔판 10 · WP-11〕 읽기만 칩 · 탈퇴한 사용자(이름 · 사진). legacy 서버에서는 둘 다 비어 판 9 그대로다.
+            readOnlyPeerIDs = readOnlyPeerIDs,
+            deletedPeerIDs = deletedPeerIDs,
         )
     }
 
@@ -588,7 +592,9 @@ class MessagesStore(
     fun presenceBoard(now: SwiftDate): MessagesPresenceBoard {
         val nowStore = nowStore
         val working = nowStore?.workingPeople(now) ?: emptyList()
-        val teamIDs: Set<String> = nowStore?.let { store -> if (store.hasLoadedTeam) store.teamMembers.map { it.id }.toSet() else emptySet() }
+        // 〔판 10 · WP-11〕 우리 팀(고른 그룹) 판정은 **근무가 보이는** 그룹원만(WP-06 `visibleBoardMemberIDs`). 보이기를 끈 사람 · 차단 사이 · 정지는 빼서
+        //   명부의 근무 값을 '근무 안 함'으로 덮지 않게 한다(그 사람이 다른 그룹에서는 보일 수 있다 — 명부는 그 판정을 이미 지났다). legacy 현황은 모두 보인다.
+        val teamIDs: Set<String> = nowStore?.let { store -> if (store.hasLoadedTeam) store.visibleBoardMemberIDs else emptySet() }
             ?: emptySet()
         return hidingBlocked(
             MessagesPresenceRules.board(
@@ -618,6 +624,8 @@ class MessagesStore(
 
     /** 대화 머리 이름: 이력(가장 최신 이름) → **찌르기 기록** → 사람 찾기 목록 → null. */
     fun peerName(peerID: String): String? {
+        // 〔판 10 · WP-11〕 탈퇴한 상대는 어느 줄의 이름이든 '탈퇴한 사용자'(내가 보낸 줄이 가장 최근이어도 — 서버는 '사용자'로 접는다).
+        if (isPeerDeleted(peerID)) return MessagesReachText.deletedUser
         thread(peerID)?.let { return it.peerName }
         visiblePokeLog.lastOrNull { it.peerUserID == peerID }?.let { return it.peerName }
         return directory.firstOrNull { it.userID == peerID }?.name
@@ -630,6 +638,8 @@ class MessagesStore(
     }
 
     fun peerAvatarURL(peerID: String): String? {
+        // 〔판 10 · WP-11〕 탈퇴한 상대는 사진 · 캐릭터가 없다(옛 줄에 남은 주소도 쓰지 않는다).
+        if (isPeerDeleted(peerID)) return null
         thread(peerID)?.peerAvatarURL?.let { return it }
         visiblePokeLog.lastOrNull { it.peerUserID == peerID }?.peerAvatarURL?.let { return it.absoluteString }
         return directory.firstOrNull { it.userID == peerID }?.avatarURL?.absoluteString
@@ -660,8 +670,103 @@ class MessagesStore(
      */
     fun canSend(peerID: String): Boolean {
         if (!isSignedIn || peerID.isEmpty() || isSending || focusBlock(peerID) != null) return false
+        // 〔판 10 · WP-11〕 막힘 사유(정지 · 탈퇴 · 같은 그룹 아님)는 짝 게이트 셋(글 · 이모티콘 · 사진)과 화면 단추가 같은 [sendBlock] 하나를 본다.
+        if (sendBlock(peerID) != null) return false
         return MessageBody.validate(draft(peerID)) is MessageBodyValidation.ok
     }
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-11〕 읽기만 · 탈퇴한 사용자 · 정지 · 그룹별 묶기
+
+    /** 서버 문 모드(로그인 뒤 `app_bootstrap.mode` — 모르면 legacy). 읽기만 판정 · 새 대화 그룹 절은 group 에서만. */
+    val isGroupMode: Boolean get() = context.serverGate.state.isGroupMode
+
+    /** 내가 정지됐다(서버 문 `me.suspended` — 두 모드, [com.yehsung.aingcheck.core.session.app.ServerGate.sendEntriesOpen] 의 짝). 보내기 입구를 끈다. */
+    val isSendSuspended: Boolean get() = !context.serverGate.sendEntriesOpen
+
+    /** 읽기만 판정 재료(차단 관문을 지난 이력 · 찌르기 + 받아 둔 지난 쪽). */
+    private val reachRows: List<MessagesReachRules.Row>
+        get() = buildList {
+            for (entry in visibleHistory) add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted))
+            for (poke in visiblePokeLog) add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted))
+            for ((peer, entries) in olderPages) {
+                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted))
+            }
+        }
+
+    /** 탈퇴한 상대(줄 하나라도 `from_deleted` · 요약 줄 `from_deleted`). 서버가 켜는 날 전에는 싣지 않아 legacy 서버에서는 언제나 비어 있다. */
+    val deletedPeerIDs: Set<String>
+        get() {
+            val fromRows = MessagesReachRules.deletedPeers(reachRows)
+            val fromSummary = visibleSummary?.summary?.peers?.filter { it.fromDeleted }?.map { it.peerUserID }.orEmpty()
+            return if (fromSummary.isEmpty()) fromRows else fromRows + fromSummary
+        }
+
+    fun isPeerDeleted(peerID: String): Boolean = peerID.isNotEmpty() && peerID in deletedPeerIDs
+
+    /** 대화 머리 ⋯ 의 [차단] — 탈퇴한 상대에게는 세우지 않는다(신고는 남는다 · 신고 시트의 '차단도 하기'도 없다). */
+    fun showsBlockAction(peerID: String): Boolean = !isPeerDeleted(peerID)
+
+    /**
+     * 같은 그룹 판정 하나를 만든다([rows] 의 가장 최근 줄 → 요약 줄 → 명부 보조). legacy 는 늘 true. 명부는 메시지 명부 · 지금 탭 명부 중 받은 것(둘 다
+     * app_user_directory — group 에서는 reach__peers 라 그룹 밖은 없다). 둘 다 모르면 보조 판정을 하지 않는다(서버가 invalid 로 답한다).
+     */
+    private fun reachJudge(rows: List<MessagesReachRules.Row>): (String) -> Boolean {
+        if (!isGroupMode) return { true }
+        val latest = MessagesReachRules.latestCanSend(rows)
+        val summary = visibleSummary?.summary?.peers?.associate { it.peerUserID to it.canSend }.orEmpty()
+        val messages = if (directoryLoaded) directory.mapTo(HashSet()) { it.userID } else null
+        val now = nowStore?.let { store -> if (store.hasLoadedDirectory) store.directory.mapTo(HashSet()) { it.userId } else null }
+        return { peer ->
+            val inDirectory = if (messages == null && now == null) null else messages?.contains(peer) == true || now?.contains(peer) == true
+            MessagesReachRules.canReach(isGroupMode = true, latestCanSend = latest[peer], summaryCanSend = summary[peer], inDirectory = inDirectory)
+        }
+    }
+
+    /** 그 상대에게 **새로** 보낼 수 있나(group 모드 읽기만이 아닌가 — 탈퇴 · 정지는 [sendBlock] 이 따로 본다). */
+    fun canReach(peerID: String): Boolean {
+        if (!isGroupMode) return true
+        return reachJudge(reachRows.filter { it.peerID == peerID })(peerID)
+    }
+
+    /** 읽기만인가(탈퇴 · 같은 그룹 아님) — 대화 목록 '읽기만' 칩 · 입력줄 잠금의 재료. 정지는 상대 탓이 아니라 여기 넣지 않는다. */
+    fun isReadOnly(peerID: String): Boolean = isPeerDeleted(peerID) || !canReach(peerID)
+
+    /** 대화 목록 줄의 '읽기만'(같은 그룹 아님 — 탈퇴는 [deletedPeerIDs] 로 따로 넘긴다). 판정을 한 번 만들어 줄마다 묻는다. */
+    val readOnlyPeerIDs: Set<String>
+        get() {
+            if (!isGroupMode) return emptySet()
+            val rows = reachRows
+            val judge = reachJudge(rows)
+            return rows.mapTo(LinkedHashSet()) { it.peerID }.filterTo(LinkedHashSet()) { !judge(it) }
+        }
+
+    /**
+     * 보내기 막힘 사유(정지 > 탈퇴 > 같은 그룹 아님 · null = 막지 않는다). 스토어 짝 게이트 셋([canSend] · [canSendSticker] · `canSendPhoto`)과 화면
+     * (입력칸 · [보내기] · 이모티콘 · 사진 단추 · 사유 줄)이 **전부 이것 하나**를 본다(memory client-gates-come-in-pairs). 집중([focusBlock])보다 앞선다.
+     */
+    fun sendBlock(peerID: String): MessagesSendBlock? =
+        MessagesReachRules.sendBlock(suspended = isSendSuspended, peerDeleted = isPeerDeleted(peerID), reachable = canReach(peerID))
+
+    /** 입력줄 위 한 줄(막힘 사유 → 집중 → 지난 결과). 입력줄 · 이모티콘 시트 · 사진 미리 보기가 같은 줄을 띄운다. */
+    fun composerNotice(peerID: String, sendNotice: String? = sendNotices[peerID]): String? =
+        MessagesComposerRules.noticeLine(sendBlock(peerID), focusBlock(peerID), sendNotice)
+
+    /**
+     * 새 대화 시트의 그룹 절(group 모드 — team_mine 순서 · 한 사람은 처음 겹치는 그룹 절에만, A-12). legacy 면 null(근무 중 · 근무 안 함 두 묶음 그대로).
+     * [people] 은 [visibleDirectory] 결과(정렬 · 근무 칸 · 이름 찾기를 지난 목록) — 절 안 순서는 그대로다.
+     */
+    fun directorySections(people: List<PokeDirectoryEntry>): List<MessagesDirectorySection>? {
+        if (!isGroupMode) return null
+        return MessagesDirectoryGrouping.sections(people, context.sessionStore.profile?.groups.orEmpty(), GroupsText.unnamedGroup)
+    }
+
+    /** group 모드인데 그룹이 하나도 없다(개인) — 새 대화 시트는 사람 목록 대신 '그룹에 들어가면 대화할 사람이 보여요'. */
+    val isDirectoryPersonal: Boolean
+        get() {
+            if (!isGroupMode) return false
+            val profile = context.sessionStore.profile ?: return false
+            return profile.groupsLoaded && profile.groups.isEmpty()
+        }
 
     // ---------------------------------------------------------------- 집중 모드(판 7)
 
@@ -834,7 +939,8 @@ class MessagesStore(
         requestActivityRefresh(includeHistory = true)
         // 내 집중도 이때 묻는다([myFocusMode] ①) — 폰은 집중을 스스로 바꾸지 않으니 맥이 바꾼 값을 여기서 따라간다.
         refreshMyFocusMode()
-        if (thread(peerID) == null && !directoryLoaded) loadDirectory()
+        // 〔판 10 · WP-11〕 group 모드는 칸 없는 줄의 읽기만 보조 판정(명부에 없으면 못 보냄)에 명부가 필요하다 — 이름을 알아도 받는다.
+        if (!directoryLoaded && (thread(peerID) == null || isGroupMode)) loadDirectory()
     }
 
     fun conversationDidDisappear(token: String) {
@@ -871,7 +977,8 @@ class MessagesStore(
      * 지금 아잉이 이모티콘을 보낼 수 있는가(1.0.12). 입력칸 글을 보지 않는다 — 남는 조건은 [canSend] 첫 줄의 넷과 글자 그대로 같다
      * (집중은 본다 — 판 7, 글과 같은 [focusBlock] 규칙).
      */
-    fun canSendSticker(peerID: String): Boolean = isSignedIn && peerID.isNotEmpty() && !isSending && focusBlock(peerID) == null
+    fun canSendSticker(peerID: String): Boolean =
+        isSignedIn && peerID.isNotEmpty() && !isSending && focusBlock(peerID) == null && sendBlock(peerID) == null
 
     /**
      * 이모티콘 한 장을 보낸다(1.0.12). **입력칸을 거치지 않는다** — 초안을 읽지도 쓰지도 않는다(맥에서 난 결함 둘).
@@ -905,6 +1012,7 @@ class MessagesStore(
             var succeeded = false
             var cancelled = false
             var refreshesDirectory = false
+            var refreshesHistory = false
             suspend fun roundTrip(): Result<PokeSendResponse> = try {
                 Result.success(context.withSessionRetry { session -> service.sendMessage(session.accessToken, peerID, body, localID) })
             } catch (error: Throwable) {
@@ -926,12 +1034,15 @@ class MessagesStore(
                     val outcome = MessageSendOutcome.of(response).let {
                         if (!focusSendGate && it == MessageSendOutcome.SenderFocused) MessageSendOutcome.Invalid else it
                     }
-                    notice = MessagesSendRules.notice(outcome, response.maxLength)
+                    // 〔판 10 · WP-11〕 group 의 invalid 는 그 상대가 읽기만으로 보이면 '같은 그룹이 아니라서'(서버는 이유를 싣지 않는다 — 계약 §0-5 ③).
+                    notice = MessagesSendRules.notice(outcome, response.maxLength, isGroupMode, canReach(peerID))
                     succeeded = outcome == MessageSendOutcome.Ok
+                    // 〔판 10 · WP-11〕 group 의 invalid — 소속이 바뀌었을 수 있다. 이력(can_send)과 명부를 다시 받아 읽기만 판정이 따라오게 한다.
+                    if (isGroupMode && outcome == MessageSendOutcome.Invalid) refreshesHistory = true
                     // ★ 게이트가 켜졌으면 지금 탭 명부도 받는다(겹치기 순서 함정 — [refreshPeopleDirectories]). 상대를 여기서 집중으로 찍지는 않는다
                     //   ([isPeerFocused] 주석). `target_focused` 문구는 명부가 그 사람을 집중으로 알게 되면 상태로 넘어간다([settleFocusNotices]).
                     refreshesDirectory = outcome == MessageSendOutcome.TargetNotWorking ||
-                        (focusSendGate && outcome == MessageSendOutcome.TargetFocused)
+                        (focusSendGate && outcome == MessageSendOutcome.TargetFocused) || refreshesHistory
                     // 내 집중으로 거절했다 — 이 폰은 몰랐다. 켜짐으로 들인다. 문구는 [sendNotices] 에 적지 않는다: 켜짐을 들인 순간부터 [focusBlock] 이
                     // 같은 문장(MessageNoticeText.senderFocused)을 입력줄에 띄우고, 맥에서 끈 값을 받으면 그 줄과 함께 사라진다. 적어 두면 집중이 풀린 뒤에도
                     // "맥에서 집중을 끄면 보낼 수 있어요"가 켜진 [보내기] 위에 남는다(아이폰 1.0.17 99bd480d · 검토 F1).
@@ -970,6 +1081,7 @@ class MessagesStore(
             if (restoresDraftOnFailure && draft(peerID).isEmpty()) drafts = drafts + (peerID to body)
             if (!cancelled && notice != null) sendNotices = sendNotices + (peerID to notice)
             if (refreshesDirectory) refreshPeopleDirectories()
+            if (refreshesHistory) requestActivityRefresh(includeHistory = true)
         }
         return true
     }

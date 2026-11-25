@@ -50,7 +50,7 @@ data class MessagePageRequest(val pPeer: String, val pBeforeUs: Long?, val pBefo
     }
 }
 
-/** 응답 한 행(서버 최종 목록 §1의 열네 칸). **칸마다 따로 읽는다**(한 칸이 깨져도 그 칸만 null). */
+/** 응답 한 행(서버 최종 목록 §1의 열네 칸 + 판 10 의 두 칸). **칸마다 따로 읽는다**(한 칸이 깨져도 그 칸만 null). */
 @Serializable(with = MessagePageRow.Serializer::class)
 data class MessagePageRow(
     val id: String? = null,
@@ -68,6 +68,10 @@ data class MessagePageRow(
     val readByPeer: Boolean? = null,
     /** 받은 줄만: 내가 안 읽었나. **읽기만 하고 옮기지 않는다**. */
     val unreadForMe: Boolean? = null,
+    /** 〔판 10 · WP-11〕 `can_send`(G05 끝 칸 · 계약 §13-7). */
+    val canSend: Boolean? = null,
+    /** 〔판 10 · WP-11〕 `from_deleted`(보낸 사람 탈퇴 — 그 줄의 from_user 는 null). */
+    val fromDeleted: Boolean? = null,
 ) {
     /** 이 줄의 커서(µs · id 둘 다 있을 때만). */
     val cursor: MessagePageCursor?
@@ -98,6 +102,8 @@ data class MessagePageRow(
                 createdEpochUs = exact("created_epoch_us"),
                 readByPeer = c.lossyBool("read_by_peer"),
                 unreadForMe = c.lossyBool("unread_for_me"),
+                canSend = c.lossyBool("can_send"),
+                fromDeleted = c.lossyBool("from_deleted"),
             )
         }
     }

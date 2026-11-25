@@ -202,7 +202,17 @@ object MessagesSendRules {
         MessageSendOutcome.Flood, MessageSendOutcome.Invalid -> MessageNoticeText.invalid
         // 내 집중으로 거절(서버 20261108121000). iOS `MessagesSendRules.notice` 와 같은 코어 문장 — 미리 막을 때의 사유 줄과 같은 글자다.
         MessageSendOutcome.SenderFocused -> MessageNoticeText.senderFocused
+        // 〔판 10 · WP-11〕 정지(두 모드) · 금칙어(group) — 미리 막을 때(MessagesSendBlock.suspended)와 같은 문장.
+        MessageSendOutcome.Suspended -> MessageNoticeText.suspended
+        MessageSendOutcome.ForbiddenWord -> MessageNoticeText.forbiddenWord
     }
+
+    /**
+     * 〔판 10 · WP-11〕 group 모드의 `invalid` — 그 상대가 지금 읽기만으로 보이면(can_send=false · 명부에 없음) '같은 그룹이 아니라서'. 아니면 지금 문구.
+     * 서버는 그룹 밖을 '없는 사람'(invalid)으로 답하고 이유 칸을 붙이지 않는다(계약 §0-5 ③) — 이유는 클라가 아는 읽기만 사실로만 말한다.
+     */
+    fun notice(outcome: MessageSendOutcome, maxLength: Long?, isGroupMode: Boolean, reachable: Boolean): String? =
+        if (outcome == MessageSendOutcome.Invalid && isGroupMode && !reachable) MessageNoticeText.notSameGroup else notice(outcome, maxLength)
 }
 
 /**
@@ -273,6 +283,13 @@ object MessagesComposerRules {
         if (sendNotice.isNullOrEmpty()) return null
         return sendNotice
     }
+
+    /**
+     * 〔판 10 · WP-11〕 막힘 사유([MessagesSendBlock] — 정지 · 탈퇴 · 같은 그룹 아님)가 집중보다 **앞선다**(상태가 더 오래 간다 — 집중은 끄면 풀린다).
+     * 없으면 판 7 의 [noticeLine] 그대로.
+     */
+    fun noticeLine(block: MessagesSendBlock?, focus: MessagesFocusBlock?, sendNotice: String?): String? =
+        block?.notice ?: noticeLine(focus, sendNotice)
 }
 
 // ---------------------------------------------------------------- 사람 찾기
@@ -387,6 +404,10 @@ data class MessagesThreadItem(
     val countBadge: String?,
     /** 정렬 무리(근무를 알면 0…3, 모르면 0·2). */
     val group: Int,
+    /** 〔판 10 · WP-11〕 읽기만(같은 그룹 아님 · 탈퇴) — 줄에 '읽기만' 칩. 맨 끝(기본값 — 기존 생성 호출부 그대로). */
+    val isReadOnly: Boolean = false,
+    /** 〔판 10 · WP-11〕 상대가 탈퇴했다 — 이름은 '탈퇴한 사용자'(이미 [thread] 에 들었다) · 사진 · 캐릭터 없음. */
+    val isPeerDeleted: Boolean = false,
 ) {
     val previewNeedsMinePrefix: Boolean get() = lastIsMine && !previewIsPoke
     val id: String get() = thread.peerUserID
@@ -419,17 +440,25 @@ object MessagesThreadListRules {
         now: SwiftDate,
         zone: TimeZone = MessagesTime.kst,
         chatMarkdown: Boolean = false,
+        /** 〔판 10 · WP-11〕 읽기만 상대(줄 칩). 기본 빈 집합 = 판 9 그대로. */
+        readOnlyPeerIDs: Set<String> = emptySet(),
+        /** 〔판 10 · WP-11〕 탈퇴한 상대 — 이름 '탈퇴한 사용자' · 사진 없음(찌르기만 있는 줄도 같다). */
+        deletedPeerIDs: Set<String> = emptySet(),
     ): List<MessagesThreadItem> {
         val unread = MessagesSortRules.combinedUnreadPeerIDs(messageUnreadPeerIDs, pokeUnreadPeerIDs)
         val decorated = items(threads, pokes, chronology, zone, chatMarkdown).map { item ->
             val peer = item.peerUserID
             val isUnread = peer in unread
+            val deleted = peer in deletedPeerIDs
             item.copy(
+                thread = if (deleted) item.thread.copy(peerName = MessagesReachText.deletedUser, peerAvatarURL = null) else item.thread,
                 timeText = MessagesListRules.timeText(item.lastActivityAt, now, zone),
                 isUnread = isUnread,
                 // INV-MessagesRules-616eea1f 이식: 숫자는 메시지 안 읽음에만(찌르기뿐인 행은 null — 배지는 메시지만 센다).
                 countBadge = if (peer in messageUnreadPeerIDs) MessagesListRules.countBadge(true, unreadCounts[peer]) else null,
                 group = MessagesSortRules.rank(isUnread, peer in workingPeerIDs, workKnown),
+                isReadOnly = deleted || peer in readOnlyPeerIDs,
+                isPeerDeleted = deleted,
             )
         }
         return MessagesSortRules.sortedThreads(decorated)
@@ -517,6 +546,8 @@ object MessagesThreadListRules {
         val parts = arrayListOf(row.peerName)
         if (presenceLine != null) parts += presenceLine
         if (isFocused) parts += MessagesFocusText.accessibility
+        // 〔판 10 · WP-11〕 '읽기만' 칩을 소리로(아니면 판 9 문장 그대로).
+        if (row.isReadOnly) parts += MessagesReachText.readOnlyChip
         val badge = row.countBadge
         if (badge != null) parts += "안 읽은 메시지 ${badge}개" else if (row.isUnread) parts += unseenPokeAccessibilityLabel
         parts += (if (row.previewNeedsMinePrefix) "나: " else "") + row.previewText

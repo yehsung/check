@@ -608,7 +608,7 @@ struct CheckMenuView: View {
             || store.isInsightsPanelVisible || store.isUltraPanelVisible
             || store.isMessagePanelVisible || store.isFeedbackPanelVisible
             || store.isCharacterPanelVisible || store.isShopPanelVisible
-            || store.isMissionPanelVisible
+            || store.isMissionPanelVisible || store.isGroupPanelVisible
     }
 
     /// 위 목록이 세는 **패널 깃발의 이름들**(테스트가 읽는 유일한 권위).
@@ -627,7 +627,9 @@ struct CheckMenuView: View {
         // 상점(v0.3.17). 진입점은 헤더의 루비 잔량 칩이지만, 팝오버 자리를 먹는 것은 같다.
         "isShopPanelVisible",
         // 미션(v0.3.56 — 레일 [미션]). 3시간 줄 · 이번 주 근무 줄 · 방금 받은 안내가 울트라 화면에서 이리로 왔다.
-        "isMissionPanelVisible"
+        "isMissionPanelVisible",
+        // 그룹 화면(그룹 개편 M4 — 찾기 · 코드 · 만들기 / 고른 그룹 설정). 문은 그룹 고르기 줄과 개인 홈 카드다.
+        "isGroupPanelVisible"
     ]
 
     /// 토큰 소모량 행은 홈(팀 목록) 화면의 구성요소다 — 하위 패널이 열리면 감춘다. 패널이 쓸 세로 공간을

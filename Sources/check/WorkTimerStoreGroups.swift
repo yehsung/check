@@ -57,7 +57,52 @@ final class GroupStoreState {
     /// 만들기 재시도에 같은 값을 싣는 요청 id(`p_request_id` — 두 번 만들어지지 않게). 확답(성공 · 거절)을 받으면 비운다.
     @ObservationIgnored var pendingCreateRequestID: String?
 
+    // MARK: 화면 상태(M4 — WorkTimerStoreGroupScreens). 그리는 쪽은 CheckGroupScreens.
+
+    /// 그룹 화면의 어느 쪽인가(`isGroupPanelVisible` 이 참일 때만 뜻이 있다).
+    var panelPage: GroupPanelPage = .hub(.find)
+    /// 만들기 칸들(GR-08 기본 공개 · GR-05 기본 바로 들어옴).
+    var createName = ""
+    var createGoalHours = TeamWeeklyGoal.defaultGoalHours
+    var createPublic = true
+    var createNeedsApproval = false
+    /// 코드 · 링크 칸(붙여 넣은 링크는 `GroupInviteInput.code(from:)` 가 코드로 바꾼다).
+    var codeDraft = ""
+    /// 공개 그룹 찾기 칸(입력 중인 글자 — 요청에 실린 글자는 `publicQuery`).
+    var findDraft = ""
+    /// 이름 바꾸기 칸(설정 화면을 열 때 지금 이름으로 채운다).
+    var renameDraft = ""
+    /// 화면 쓰기의 마지막 결과(성공이면 nil 로 접는다) — 화면 아래 한 줄.
+    var screenResult: GroupActionResult?
+    /// 방금 들어간 그룹(들어왔어요 · '이 그룹에 내 근무가 보여요 [끄기]' 한 줄, PR-02).
+    var joinedGroupID: String?
+    /// 한 번 더 눌러야 하는 일(나가기 · 해산 · 내보내기 · 넘기기 · 코드 바꾸기).
+    var pendingConfirm: GroupConfirm?
+    /// 그룹원 관리 줄 중 펼친 사람(역할 · 넘기기 · 내보내기 단추).
+    var expandedMemberID: String?
+
     init() {}
+
+    /// 화면 칸만 처음으로(목록 · 현황은 그대로) — 그룹 화면을 열고 닫을 때.
+    func resetScreen(keepDrafts: Bool) {
+        if !keepDrafts {
+            createName = ""
+            createGoalHours = TeamWeeklyGoal.defaultGoalHours
+            createPublic = true
+            createNeedsApproval = false
+            codeDraft = ""
+            findDraft = ""
+            invitePreview = nil
+            invitePreviewMessage = ""
+            invitePreviewGeneration += 1
+        }
+        renameDraft = ""
+        screenResult = nil
+        joinedGroupID = nil
+        pendingConfirm = nil
+        expandedMemberID = nil
+        message = ""
+    }
 
     func reset() {
         list = nil
@@ -77,6 +122,8 @@ final class GroupStoreState {
         actionInFlight = false
         message = ""
         pendingCreateRequestID = nil
+        panelPage = .hub(.find)
+        resetScreen(keepDrafts: false)
     }
 }
 
@@ -387,6 +434,8 @@ extension WorkTimerStore {
     /// 로그아웃이 부른다(signOut). 고른 그룹 영속값은 계정 키라 남긴다(같은 사람이 다시 들어오면 그 그룹부터).
     func resetGroupState() {
         groupState.reset()
+        // 그룹 화면도 계정의 것이다 — 다음 사람이 로그인하자마자 앞 사람의 설정 화면이 서지 않게.
+        isGroupPanelVisible = false
     }
 }
 

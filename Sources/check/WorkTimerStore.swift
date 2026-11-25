@@ -1368,6 +1368,12 @@ final class WorkTimerStore {
     /// 다른 하위 패널 **전부와 양방향 배타**다(울트라 패널과 같은 규약 — 여는 자리마다 `closeMissionPanel()` 을 부른다).
     var isMissionPanelVisible = false
 
+    // ── 그룹 화면(그룹 개편 M4) ──
+    /// 그룹 화면(그룹 찾기 · 코드로 들어가기 · 만들기 / 고른 그룹 설정)이 떠 있는가. 어느 쪽인지는 `groupState.panelPage`.
+    /// 그룹 화면 문(`showsGroupScreens` = `features.groups_ui`)이 닫혀 있으면 열리지 않는다(`openGroupPanel` — 켜는 날까지 숨김).
+    /// 다른 하위 패널 **전부와 양방향 배타**다(미션 화면과 같은 규약 — 여는 자리마다 `closeGroupPanel()` 을 부른다).
+    var isGroupPanelVisible = false
+
     /// 초인종 링의 현재 상태. **W1 은 이 값을 읽기만 하고, 쓰는 것은 agent-realtime(W2)이다.**
     /// 출시 기본값 `.idle(.disabled)` 이 곧 "리얼타임 없음"이고, 그 상태에서 폴링이 예전 그대로 돈다.
     var realtimeState: RealtimeState = .idle(.disabled)
@@ -3010,6 +3016,7 @@ final class WorkTimerStore {
             closePokePanel()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             isInsightsPanelVisible = false
             // 앱을 켜 둔 채 주가 바뀐 경우(지난주를 보고 닫은 뒤 월요일 0시) 낡은 주가 그대로 그려지고 재조회마저
             // 그 주로 나가지 않도록, 여는 순간 이번 주로 맞춘다(토큰 순위판 syncTokenBoardMonthToCurrent 과 같은 근거).
@@ -3130,6 +3137,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         // 앱을 켜 둔 채 달이 바뀐 경우(6월에 보고 닫은 뒤 7월 1일) 지난달 캐시가 그대로 그려지고
         // 재조회마저 지난달로 나가지 않도록, 여는 순간 현재 달로 맞춘다.
@@ -3172,6 +3180,7 @@ final class WorkTimerStore {
             closeTokenBoard()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             isInsightsPanelVisible = false
             loadPokeDirectory()
             // 패널을 여는 순간 지갑을 한 번 맞춘다. 잔량 배지가 제목 행에 상시 떠 있으므로
@@ -3199,6 +3208,7 @@ final class WorkTimerStore {
         isLeaderboardVisible = false
         closeTokenBoard()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         syncUltraWallet(reason: .panelOpen)
     }
@@ -3259,6 +3269,7 @@ final class WorkTimerStore {
         // 콕찌르기를 **되살린다** — 미션과 콕찌르기가 함께 서고 화면은 콕찌르기가 이긴다(디스패치 순서). 건너가는 문은
         // 진입 맥락을 홈으로 접고 닫는다(되살림 · 목록 조회 둘 다 안 일어난다 — 다른 문들도 같은 함수를 쓴다).
         closeUltraPanelForAnotherScreen()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         isMissionPanelVisible = true
         // 이 sync 가 도전 미션(v0.3.58)도 함께 묻는다 — 미션 화면이 떠 있는 `.panelOpen` 이라서다(`achievementsReason(forWallet:)`).
@@ -3292,6 +3303,7 @@ final class WorkTimerStore {
             closePokePanel()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             // 근무 리듬은 열 때마다 이번 주부터 보여 준다(대표 결정: "매주 실시간 쌓이고 있는게 보이게끔").
             if rhythmWeekOffset != 0 { rhythmWeekOffset = 0 }
             // 배너 소비 판정은 evaluateRetroBanner 한 곳에만 둔다 — 예전엔 여기서 markRetroBannerSeen() 을
@@ -3347,6 +3359,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         loadShopState()
         // 오목알 스킨 상태(v0.3.81)도 상점 진입에 묻는다 — 가짐 · 낌 · 값은 다른 기기에서도 바뀐다.
@@ -3380,6 +3393,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         loadShopState()
     }

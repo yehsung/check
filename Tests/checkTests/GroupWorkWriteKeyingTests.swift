@@ -415,6 +415,34 @@ struct GroupWorkWriteKeyingTests {
         #expect(store.syncMessage == "근무 재개됨")
     }
 
+    @Test func autoResumeInLegacySendsTheIntendedNewBytes() async throws {
+        // legacy(부트 없음 · 지금 운영)에서도 30분 재개는 사이 세션 GET 하나를 먼저 내고, 되열기 PATCH 는 id+user_id 필터다(팀 필터 없음).
+        // 0.3.88 과 다른 바이트지만 의도다(계약 §8 1·5번 · §8 끝 ◇ · 설계 정본 §0 결정 7) — 서버 로그로 바이트를 대조하는 검증의 기준.
+        // 상태 행만 지금 팀 키(on_conflict=team_id,user_id · 본문 team_id).
+        let host = "start-conflict-keying-resume-bytes"
+        let store = armAutoResume(host: host, extra: [])
+        defer { gkCancel(store) }
+        let before = URLProtocolStub.requests(forHost: host).count
+        await store.performResumeRecentlyClosedSession()
+        let sent = gkStubExchanges(host: host, since: before).filter {
+            let path = $0.request.url?.path ?? ""
+            return path == "/rest/v1/work_sessions" || path == "/rest/v1/work_statuses"
+        }
+        #expect(sent.map { "\($0.request.httpMethod ?? "") \($0.request.url?.path ?? "")" } == [
+            "GET /rest/v1/work_sessions", "PATCH /rest/v1/work_sessions", "POST /rest/v1/work_statuses"
+        ])
+        let lookup = try #require(sent.first)
+        #expect(gkQuery(lookup.request).first { $0.name == "user_id" }?.value == "eq.\(gkUser)")
+        #expect(gkQuery(lookup.request).contains { $0.name == "or" && ($0.value ?? "").hasPrefix("(ended_at.is.null,ended_at.gte.") })
+        #expect(!gkQuery(lookup.request).contains { $0.name == "team_id" })
+        let patch = sent[1]
+        #expect(gkQuery(patch.request).map(\.name) == ["id", "user_id"])
+        #expect(gkQuery(patch.request).first { $0.name == "id" }?.value == "eq.\(closedID)")
+        let status = sent[2]
+        #expect(gkQuery(status.request).first { $0.name == "on_conflict" }?.value == "team_id,user_id")
+        #expect(status.json["team_id"] as? String == gkTeam)
+    }
+
     @Test func autoResumeDoesNotCoverAClosedSessionInBetween() async throws {
         // 자동 마감 → 폰에서 잠깐 켰다 끔 → 맥 넛지 재개. 되열면 폰 세션 시간을 덮어 폰 · 안드로이드 합계가 그 분을 두 번 센다.
         let host = "start-conflict-keying-resume-between"

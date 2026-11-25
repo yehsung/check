@@ -1787,6 +1787,9 @@ extension WorkTimerStore {
             //   로컬은 이미 비근무라(위 startedAt 가드) 재개 대상만 치운다. 열린 근무는 다음 폴링의 흡수가 그대로 받아 오고,
             //   새 근무는 다음 넛지 주기가 정상으로 연다(재개 왕복 실패와 같은 규약 — CheckOverlayWindow.nudgeAutoStart).
             //   조회 실패(네트워크)는 아래 catch 로 — 재개 실패와 같다(모르는 채 되열지 않는다).
+            //   ★ 이 GET 과 아래 되열기 PATCH 필터(id+user_id)는 **사람 키 문과 무관하게 두 모드 같은 바이트**다 — legacy(지금 운영)에서도
+            //   0.3.88 과 다르게 나간다(의도: 계약 §8 1·5번 '큰 맥 판에 합치면 1번 모양' · §8 끝 ◇ '그 길에도 건다' · 설계 정본 §0 결정 7 ·
+            //   §4-6 reopenSession 줄). 사람 키로 갈리는 것은 상태 행 쓰기뿐이다. 바이트는 GroupWorkWriteKeyingTests 가 못 박는다.
             if let closedAt {
                 let rows = try await withSessionRetry { activeSession in
                     try await service.fetchMyOverlappingSessions(

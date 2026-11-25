@@ -40,6 +40,8 @@ import com.yehsung.aingcheck.core.wire.games.RummyLayout
 import com.yehsung.aingcheck.core.wire.games.RummyPoint
 import com.yehsung.aingcheck.core.wire.models.CharacterSyncFetchError
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
+import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
+import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
 import kotlinx.serialization.SerializationException
@@ -501,11 +503,35 @@ class WireRequestsGoldenTest {
     /** Swift `nowMarked`: 응답 시각을 못 읽어 시계로 떨어진 값 → "$now"(Swift = 벽시계 Date(), Kotlin = 주입 시계 — 앱 조립에서 시스템 시계). */
     private fun nowMarked(date: SwiftDate): Any = if (date == clockNow) "\$now" else date
 
+    /** 날짜 · 주소 · uuid 잎만 아는 덤프(아래 칸 빼기 자리가 안쪽 값을 같은 규칙으로 덤프하려고 — 자기 자신을 부르지 않게). */
+    private val baseDumper = GoldenDump(leaf = { v ->
+        when (v) {
+            is SwiftDate -> GoldenDump.date(v.timeIntervalSince1970)
+            is SwiftURL -> JsonObject(mapOf("\$url" to JsonPrimitive(v.absoluteString)))
+            is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
+            else -> null
+        }
+    })
+
+    /**
+     * 〔판 10 · WP-06〕 Swift 에 없는 Kotlin 칸 — 폰 근무 응답 `resumed`(계약 §8 #3) · 팀원 상태의 그룹 현황 칸(boardFetchedAt … — checkcore §3-4
+     * '새 칸 — 맨 뒤, 기본값 있음'). 이 골든을 뽑은 Swift 에는 없다. Swift 덤프와 맞출 때 **이것만** 뺀다(칸 이름은 속성 참조 — 이름을 바꾸면 컴파일이 깨진다).
+     */
+    private val phoneWorkKotlinOnly: Set<String> = setOf(PhoneWorkResponse::resumed.name)
+    private val teamMemberKotlinOnly: Set<String> = setOf(
+        TeamMemberStatus::boardFetchedAt.name, TeamMemberStatus::serverStale.name, TeamMemberStatus::workVisible.name,
+        TeamMemberStatus::role.name, TeamMemberStatus::character.name, TeamMemberStatus::statusMessage.name,
+        TeamMemberStatus::center.name, TeamMemberStatus::focusMode.name, TeamMemberStatus::isOperator.name,
+        TeamMemberStatus::isFromGroupBoard.name,
+    )
+
     private val dumper = GoldenDump(leaf = { v ->
         when (v) {
             is SwiftDate -> GoldenDump.date(v.timeIntervalSince1970)
             is SwiftURL -> JsonObject(mapOf("\$url" to JsonPrimitive(v.absoluteString)))
             is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
+            is PhoneWorkResponse -> JsonObject((baseDumper.dump(v) as JsonObject) - phoneWorkKotlinOnly)
+            is TeamMemberStatus -> JsonObject((baseDumper.dump(v) as JsonObject) - teamMemberKotlinOnly)
             // Swift 에 없는 Kotlin 칸(latest_version·download_url·updated_at — 모델 주석 · 판 10 계약 칸)만 빼고 Swift 덤프와 맞춘다(fetchClientRelease).
             is ClientReleaseResponse -> JsonObject(
                 (GoldenDump().dump(v) as JsonObject) -

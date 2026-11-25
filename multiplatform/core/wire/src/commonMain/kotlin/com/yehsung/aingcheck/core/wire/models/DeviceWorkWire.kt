@@ -195,7 +195,11 @@ data class PhoneWorkSessionInfo(
 @Serializable
 data class PhoneWorkWallet(@SerialName("ruby_balance") val rubyBalance: Long? = null)
 
-/** Swift `PhoneWorkResponse` — 칸마다 lossy(`try?`). */
+/**
+ * Swift `PhoneWorkResponse` — 칸마다 lossy(`try?`).
+ * 〔판 10 · WP-06〕 [resumed](계약 §3-3 `work_phone_start` 〔유지+〕 · §8 #3): 5분 안에 다시 시작해 서버가 **같은 세션**(같은 id · 옛 started_at)을 되열었으면
+ * `status:'ok'` + `resumed:true`. 새 status 를 만들지 않는다(옛 폰은 이 칸을 버린다). 칸이 없거나 이상하면 null = 새로 시작.
+ */
 @Serializable(with = PhoneWorkResponse.Serializer::class)
 data class PhoneWorkResponse(
     val status: String? = null,
@@ -206,6 +210,7 @@ data class PhoneWorkResponse(
     val checkAfterSeconds: Long? = null,
     val graceSeconds: Long? = null,
     val wallet: PhoneWorkWallet? = null,
+    val resumed: Boolean? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<PhoneWorkResponse>("PhoneWorkResponse") {
         override fun deserialize(decoder: Decoder): PhoneWorkResponse {
@@ -219,6 +224,7 @@ data class PhoneWorkResponse(
                 checkAfterSeconds = c.lossyLong("check_after_seconds"),
                 graceSeconds = c.lossyLong("grace_seconds"),
                 wallet = c.lossy("wallet", PhoneWorkWallet.serializer()),
+                resumed = c.lossyBool("resumed"),
             )
         }
     }
@@ -229,8 +235,11 @@ data class PhoneWorkResponse(
  * 모르는 status 는 [Failed] — 지어내지 않는다.
  */
 sealed interface PhoneWorkOutcome {
-    /** 근무 중(시작 ok · 이미 근무 중 · touch ok). [alreadyWorking] = 시작을 눌렀는데 이미 열린 세션이 있었다. */
-    data class Working(val session: PhoneWorkSessionInfo, val alreadyWorking: Boolean) : PhoneWorkOutcome
+    /**
+     * 근무 중(시작 ok · 이미 근무 중 · touch ok). [alreadyWorking] = 시작을 눌렀는데 이미 열린 세션이 있었다.
+     * 〔판 10〕 [resumed] = 시작 ok 인데 서버가 5분 안의 같은 세션을 되열었다(경과는 옛 started_at 부터 — 계약 §8 #3).
+     */
+    data class Working(val session: PhoneWorkSessionInfo, val alreadyWorking: Boolean, val resumed: Boolean = false) : PhoneWorkOutcome
     /** 종료가 닫았다. */
     data class Stopped(val session: PhoneWorkSessionInfo?) : PhoneWorkOutcome
     /** 근무 중이 아니다. [last] = 최근 12시간 안에 닫힌 내 폰 세션. */
@@ -244,7 +253,9 @@ sealed interface PhoneWorkOutcome {
     companion object {
         fun from(response: PhoneWorkResponse): PhoneWorkOutcome = when (response.status) {
             // 종료 응답은 ended_at 이 찍힌 세션을 싣는다. 시작 · touch 는 열린 세션이다.
-            "ok" -> response.session?.let { if (it.endedAt == null) Working(it, alreadyWorking = false) else Stopped(it) } ?: Failed
+            "ok" -> response.session?.let {
+                if (it.endedAt == null) Working(it, alreadyWorking = false, resumed = response.resumed == true) else Stopped(it)
+            } ?: Failed
             "already_working" -> response.session?.let { Working(it, alreadyWorking = true) } ?: Failed
             "not_working" -> NotWorking(response.last)
             "mismatch" -> Mismatch

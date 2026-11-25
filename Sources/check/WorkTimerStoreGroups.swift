@@ -439,6 +439,7 @@ extension WorkTimerStore {
         groupChat.reset()
         groupRank.reset()
         groupAccount.resetForSignOut()
+        groupReport.reset()
         // 그룹 화면도 계정의 것이다 — 다음 사람이 로그인하자마자 앞 사람의 설정 화면이 서지 않게.
         isGroupPanelVisible = false
     }
@@ -576,6 +577,13 @@ extension WorkTimerStore {
     /// 리그 줄이 내 그룹인가(여러 그룹 — 줄의 is_mine 또는 내 목록).
     func isMyLeagueRow(_ teamID: String) -> Bool {
         groupState.leagueMineIDs.contains(teamID) || myGroupIDs.contains(teamID)
+    }
+
+    /// 리그 화면이 '내 그룹' 칩을 다는 줄들(그룹 화면 문이 열렸을 때만 — legacy 는 빈 집합이라 칩은 지금처럼 고른 팀 하나뿐).
+    /// `isMyLeagueRow` 와 같은 근거(줄의 is_mine ∪ 내 목록)다.
+    var leagueMyGroupIDs: Set<String> {
+        guard showsGroupScreens, isGroupMode else { return [] }
+        return groupState.leagueMineIDs.union(myGroupIDs)
     }
 }
 

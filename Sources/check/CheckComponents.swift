@@ -361,6 +361,12 @@ struct LeaderboardRow: View {
     /// 팀의 소속 센터. 아바타 모서리에 겹쳐 그린다.
     var center: String? = nil
     var isMyTeam: Bool = false
+    /// 그룹 개편(PR-03): 고른 그룹 말고도 내가 든 그룹 줄(줄의 is_mine · 내 목록). legacy 는 늘 거짓 — 칩은 지금처럼 `isMyTeam` 하나.
+    var isMyGroup: Bool = false
+    /// 내 줄 칩 글자. legacy 는 '우리 팀'(지금 그대로), 그룹 화면 문이 열리면 '내 그룹'(DV-09 — 여러 그룹이면 내 그룹 줄마다).
+    var myChipText: String = "우리 팀"
+    /// 우클릭 [그룹 이름 신고하기 ▸ 사유](GR-09). nil 이면 메뉴가 없다(legacy · 내 그룹 · 서버에 함수 없음).
+    var onReport: ((ContentReportReason) -> Void)? = nil
     /// 과거 주 판정에 쓰는 '지금'. **주 오프셋을 들고 다니지 않는다** — 행이 자기 주(`entry.weekStart`)를 알고,
     /// 이 값은 그 주를 이번 주와 견주는 기준선일 뿐이다(v0.3.37). 앱은 `LeaderboardPanel` 이 body 에서 한 번 읽은
     /// 리그 시계(`store.leagueClockNow` — 닫혀도 마지막 실제 시각이고, 주 판정을 접는 `menuClockNow` 의
@@ -424,8 +430,8 @@ struct LeaderboardRow: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(CheckTheme.primaryText)
                         .lineLimit(1)
-                    if isMyTeam {
-                        Text("우리 팀")
+                    if isMyTeam || isMyGroup {
+                        Text(myChipText)
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(CheckTheme.accent)
                             .padding(.horizontal, 6)
@@ -459,6 +465,7 @@ struct LeaderboardRow: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport))
     }
 
     private var miniGauge: some View {

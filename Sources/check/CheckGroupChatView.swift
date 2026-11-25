@@ -114,7 +114,8 @@ struct GroupChatContent: View {
                         message: message,
                         isMine: store.isMyGroupChatMessage(message),
                         senderName: store.groupChatSenderName(message),
-                        showsSender: previous.map { !Self.sameSender($0, message) } ?? true
+                        showsSender: previous.map { !Self.sameSender($0, message) } ?? true,
+                        onReport: Self.reportAction(store: store, chat: chat, message: message)
                     )
                 }
             }
@@ -150,6 +151,16 @@ struct GroupChatContent: View {
         .padding(.vertical, 24)
     }
 
+    /// 남의 글 우클릭 [이 글 신고하기 ▸ 사유](SF-06 — 운영자에게만 간다). 입구가 없으면 nil(메뉴를 달지 않는다).
+    static func reportAction(store: WorkTimerStore, chat: GroupChatState,
+                             message: GroupChatMessage) -> ((ContentReportReason) -> Void)? {
+        guard store.offersGroupChatReport(message), let teamID = chat.teamID, let sender = message.from?.userId else { return nil }
+        let messageID = message.messageId
+        return { reason in
+            store.sendGroupReport(.chatMessage(teamID: teamID, messageID: messageID, senderID: sender), reason: reason)
+        }
+    }
+
     /// 앞 글과 같은 사람이면 얼굴 · 이름을 다시 그리지 않는다(탈퇴한 사람 글은 언제나 따로).
     static func sameSender(_ lhs: GroupChatMessage, _ rhs: GroupChatMessage) -> Bool {
         guard lhs.fromDeleted != true, rhs.fromDeleted != true,
@@ -164,6 +175,8 @@ struct GroupChatMessageRow: View {
     let isMine: Bool
     let senderName: String
     var showsSender: Bool = true
+    /// 우클릭 [이 글 신고하기 ▸ 사유]. nil 이면 메뉴가 없다(내 글 · 가린 글 · 문이 닫힘 · 서버에 함수 없음).
+    var onReport: ((ContentReportReason) -> Void)? = nil
 
     private var clockText: String {
         guard let date = message.createdAt?.date else { return "" }
@@ -201,6 +214,7 @@ struct GroupChatMessageRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+        .modifier(GroupReportContextMenu(title: GroupReportCopy.chatAction, onPick: onReport))
     }
 
     private var time: some View {

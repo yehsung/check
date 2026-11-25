@@ -122,6 +122,8 @@ final class WorkTimerStore {
     let groupRank = GroupRankState()
     /// 가입 · 로그인 · 첫 로그인 한 번 묻기(그룹 개편 M4 화면 2 — WorkTimerStoreGroupAccount).
     let groupAccount = GroupAccountState()
+    /// 그룹 신고 · 그룹 확성기 내리기 결과(WorkTimerStoreGroupReports — SF-06 · GR-09).
+    let groupReport = GroupReportState()
     /// accumulatedSeconds 가 귀속하는 KST 하루의 시작 시각. 대입/가산 지점마다 그 시점의 dayStart 로 스탬프해,
     /// 자정을 넘겨 어제 누적이 오늘 표시를 부풀리거나 새 날 마일스톤을 오발화시키지 않게 한다.
     @ObservationIgnored var accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())

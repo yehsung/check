@@ -411,6 +411,15 @@ struct AILimitMainDeviceSettingsRow: View {
 /// `store.isEditingDisplayName` / `store.displayNameDraft` 는 팀 목록 행이 폴링 재구성에도 살아남게
 /// 하려고 스토어에 둔 값이라, 설정 창이 그걸 같이 쓰면 설정 창을 여는 것만으로 팝오버의 내 행이
 /// 편집 모드로 바뀐다. 여기서는 로컬 초안을 쓰고, 스토어에는 **규칙(잠금·저장)만** 물어본다.
+/// 별명 설명 한 줄(순수 — 문 두 갈래).
+enum DisplayNameSettingsCopy {
+    static func caption(groupWording: Bool) -> String {
+        groupWording
+            ? "그룹 현황과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
+            : "팀 목록과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
+    }
+}
+
 private struct DisplayNameSettingsRow: View {
     let store: WorkTimerStore
 
@@ -422,7 +431,8 @@ private struct DisplayNameSettingsRow: View {
                 Text("별명")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(CheckTheme.primaryText)
-                Text("팀 목록과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요.")
+                // 그룹 개편(DV-09): 그룹 화면 문이 열렸으면 '그룹'으로(legacy 는 지금 글자 그대로).
+                Text(DisplayNameSettingsCopy.caption(groupWording: store.showsGroupScreens))
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

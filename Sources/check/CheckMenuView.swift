@@ -730,6 +730,8 @@ struct CheckMenuView: View {
             .frame(width: isMainScreen ? Self.mainWindowWidth : Self.compactWindowWidth)
             .background(CheckTheme.background)
             .foregroundStyle(CheckTheme.primaryText)
+            // 그룹 신고 · 그룹에서 내리기 결과 한 줄(그룹 개편 SF-06 · GR-09) — 덧그림이라 창 높이 예산을 바꾸지 않는다. 결과가 없으면 아무것도 안 그린다.
+            .overlay(alignment: .bottom) { GroupReportToast(store: store) }
             // 툴팁 말풍선 레이어(v0.3.25) — 팝오버 루트. 창 전체를 덮는 가장 바깥 시각 체인 뒤라, 목록 ScrollView·카드 clipShape
             // 안의 버튼도 말풍선이 잘리지 않고 창 가장자리(오른쪽 레일·하단 푸터) 안으로 배치된다(CheckTooltip.swift).
             .checkTooltipLayer()
@@ -946,6 +948,7 @@ struct CheckMenuView: View {
                             // 원본 leaderboard 는 스토어에 보존하고, 표시 시점에 0시간 타팀만 숨긴다(내 팀은 0이어도 유지).
                             entries: leagueDisplay.entries,
                             myTeamID: store.currentTeamID,
+                            myGroupIDs: store.leagueMyGroupIDs,
                             fallbackStatus: store.syncMessage,
                             unfilteredCount: leagueDisplay.unfilteredCount,
                             // 뒤로도 토글과 같은 닫기 경로를 타야 보던 주가 남지 않는다(다음에 열면 늘 이번 주).
@@ -973,7 +976,9 @@ struct CheckMenuView: View {
                             now: { store.leagueClockNow },
                             extraChromeHeight: listExtraChromeHeight,
                             clipsOverflowInsteadOfScroll: previewClipsOverflowList,
-                            groupWording: store.showsGroupScreens
+                            groupWording: store.showsGroupScreens,
+                            offersNameReport: { store.offersGroupNameReport(teamID: $0) },
+                            onReportName: { store.sendGroupReport(.groupName(teamID: $0), reason: $1) }
                         )
                     } else if store.isTokenBoardVisible {
                         // AI 토큰 순위 페이지(앱 사용자 전체 공개). 리그와 같은 뼈대(뒤로 + 제목 + 고정 행높이 리스트/스크롤).
@@ -2838,6 +2843,8 @@ private struct LeaderboardPanel: View {
     let entries: [TeamLeaderboardEntry]
     // 우리 팀 id(칩 표시 판정용). 무소속이면 nil 이라 어떤 행에도 칩이 붙지 않는다.
     var myTeamID: String? = nil
+    // 그룹 개편(PR-03): 내가 든 다른 그룹 줄들(줄의 is_mine · 내 목록). legacy 는 빈 집합 — 칩은 지금처럼 myTeamID 하나뿐.
+    var myGroupIDs: Set<String> = []
     // 아직 로드 전/실패 시 빈 목록 자리에 표시할 안내 문구.
     let fallbackStatus: String
     // 필터 전(원본) 팀 수. >0 인데 표시 목록이 비면 '0시간 필터로 전부 숨겨진' 것이므로 중립 문구를 쓴다(아래).
@@ -2872,6 +2879,9 @@ private struct LeaderboardPanel: View {
     var clipsOverflowInsteadOfScroll: Bool = false
     // 그룹 개편(DV-09): 그룹 화면 문이 열렸으면 화면 글자의 '팀'을 '그룹'으로 읽는다(legacy = false — 한 글자도 안 바뀐다).
     var groupWording: Bool = false
+    // 그룹 개편(GR-09): 줄 우클릭 [그룹 이름 신고하기]. 판정 · 보내기는 스토어가 한다(legacy = 늘 거짓 — 메뉴 없음).
+    var offersNameReport: (String) -> Bool = { _ in false }
+    var onReportName: (String, ContentReportReason) -> Void = { _, _ in }
     // 재오픈 때 얼어 있던 시계를 되살리기 위한 재평가 트리거(body 첫 줄 주석 참고). 값은 안 쓴다.
     @Environment(\.controlActiveState) private var controlActiveState
 
@@ -3021,6 +3031,9 @@ private struct LeaderboardPanel: View {
                         entry: entry,
                         center: entry.center,
                         isMyTeam: entry.id == myTeamID,
+                        isMyGroup: myGroupIDs.contains(entry.id),
+                        myChipText: groupWording ? "내 그룹" : "우리 팀",
+                        onReport: offersNameReport(entry.id) ? { onReportName(entry.id, $0) } : nil,
                         now: now
                     )
                         .frame(height: Self.rowHeight)

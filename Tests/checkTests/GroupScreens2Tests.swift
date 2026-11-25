@@ -411,6 +411,95 @@ struct GroupScreens2Tests {
         #expect(legacy.megaphoneSendBlockedReason == nil)
     }
 
+    // MARK: - 신고 · 그룹 확성기 내리기(검토 ui#4 — SF-06 · GR-09)
+
+    @Test("그룹 이름 · 대화방 글 신고 — 내 그룹 · 내 글엔 입구 없음 · report_target 인자 · 결과 한 줄 · 함수 없으면 입구를 숨긴다")
+    func groupReportsUseReportTarget() async {
+        let host = "group2-report"
+        let store = store2(host) { call, index in
+            guard call.rpc == "report_target" else { return nil }
+            return index < 2 ? Reply(body: #"{"status":"ok","report_id":"r\#(index)"}"#) : GroupStoreStubProtocol.missing("report_target")
+        }
+        defer { stop(store) }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
+        store.groupReport.noticeSeconds = 60
+        #expect(store.showsGroupReportEntries)
+        #expect(!store.offersGroupNameReport(teamID: F.teamA), "내 그룹 이름에 신고 입구가 섰다")
+        #expect(store.offersGroupNameReport(teamID: F.teamB))
+
+        await store.sendGroupReport(.groupName(teamID: F.teamB), reason: .harassment)?.value
+        var body = GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "report_target" }?.json ?? [:]
+        #expect(body["p_kind"] as? String == "team_name" && body["p_reason"] as? String == "harassment")
+        #expect(body["p_team_id"] as? String == F.teamB && body["p_target_user"] == nil && body["p_ref"] == nil)
+        #expect(store.groupReport.notice == GroupReportNotice(text: GroupReportCopy.sent, isError: false))
+
+        // 대화방 — 남의 글만 · 가린 글 · 내 글은 입구 없음.
+        store.groupChat.teamID = F.teamA
+        let theirs = F.decode(GroupChatMessage.self, G2.message(9, from: F.minji, name: "민지", body: "안녕"))
+        let mine = F.decode(GroupChatMessage.self, G2.message(10, from: F.me, name: "예성", body: "응"))
+        let hidden = F.decode(GroupChatMessage.self, G2.message(11, from: F.minji, name: "민지", body: nil, hidden: true))
+        #expect(store.offersGroupChatReport(theirs) && !store.offersGroupChatReport(mine) && !store.offersGroupChatReport(hidden))
+        let action = GroupChatContent.reportAction(store: store, chat: store.groupChat, message: theirs)
+        #expect(action != nil && GroupChatContent.reportAction(store: store, chat: store.groupChat, message: mine) == nil)
+        await store.sendGroupReport(.chatMessage(teamID: F.teamA, messageID: 9, senderID: F.minji), reason: .spam)?.value
+        body = GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "report_target" }?.json ?? [:]
+        #expect(body["p_kind"] as? String == "team_chat" && body["p_target_user"] as? String == F.minji)
+        #expect(body["p_ref"] as? String == "9" && body["p_team_id"] as? String == F.teamA)
+
+        // 함수 없는 서버 — 아직이라 말하고 이 실행 동안 입구를 숨긴다.
+        await store.sendGroupReport(.groupName(teamID: F.teamB), reason: .other)?.value
+        #expect(store.groupReport.reportUnavailable && !store.showsGroupReportEntries)
+        #expect(!store.offersGroupNameReport(teamID: F.teamB) && !store.offersGroupChatReport(theirs))
+        #expect(store.groupReport.notice?.text == GroupReportCopy.unavailable)
+
+        // legacy — 입구 없음 · 요청 0.
+        let legacyHost = "group2-report-legacy"
+        let legacy = store2(legacyHost, bootstrap: nil)
+        defer { stop(legacy) }
+        legacy.currentTeamID = F.teamA
+        #expect(!legacy.showsGroupReportEntries && !legacy.offersGroupNameReport(teamID: F.teamB))
+        #expect(legacy.sendGroupReport(.groupName(teamID: F.teamB), reason: .spam) == nil)
+        #expect(GroupStoreStubProtocol.calls(host: legacyHost).isEmpty)
+    }
+
+    @Test("그룹 확성기 내리기 — 고른 그룹의 그룹장 · 부그룹장만 · team_megaphone_hide · 그룹원 · legacy 는 입구 없음 · 함수 없으면 숨김")
+    func groupMegaphoneHideIsForManagers() async {
+        let host = "group2-mega-hide"
+        let store = store2(host) { call, index in
+            guard call.rpc == "team_megaphone_hide" else { return nil }
+            return index == 0 ? Reply(body: #"{"status":"ok"}"#) : GroupStoreStubProtocol.missing("team_megaphone_hide")
+        }
+        defer { stop(store) }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "deputy"), F.row(F.teamB, "소마", role: "member")]))
+        store.groupReport.noticeSeconds = 60
+        store.syncMegaphoneTeamForMode()
+        #expect(store.offersGroupMegaphoneHide, "부그룹장에게 내리기가 없다")
+        let item = MegaphoneFeedItem(megaphoneID: "mega-1", senderID: F.minji, senderName: "민지", senderAvatarURL: nil, body: "모두 안녕",
+                                     recipients: 3, createdAt: Date(), createdEpochUs: 1, isOwn: false)
+        #expect(MegaphoneFeedSafetyRule.actions(for: item, me: F.me, isAdmin: false, canGroupHide: true) == [.report, .block, .groupHide])
+        #expect(MegaphoneFeedSafetyRule.actions(for: item, me: F.me, isAdmin: true, canGroupHide: true) == [.report, .block, .groupHide, .adminHide])
+        #expect(MegaphoneFeedSafetyRule.actions(for: item, me: F.me, isAdmin: false) == [.report, .block], "기본값이 지금 목록을 바꿨다")
+
+        await store.hideGroupMegaphone(item)?.value
+        #expect(GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "team_megaphone_hide" }?.json["p_megaphone_id"] as? String == "mega-1")
+        #expect(store.groupReport.notice == GroupReportNotice(text: GroupReportCopy.megaphoneHidden, isError: false))
+
+        // 그룹원인 그룹으로 바꾸면 입구가 없다.
+        store.selectMegaphoneGroup(F.teamB)
+        #expect(!store.offersGroupMegaphoneHide)
+        #expect(store.hideGroupMegaphone(item) == nil)
+
+        // 함수 없는 서버 — 숨긴다.
+        store.selectMegaphoneGroup(F.teamA)
+        await store.hideGroupMegaphone(item)?.value
+        #expect(store.groupReport.megaphoneHideUnavailable && !store.offersGroupMegaphoneHide)
+
+        let legacy = store2("group2-mega-hide-legacy", bootstrap: nil)
+        defer { stop(legacy) }
+        legacy.currentTeamID = F.teamA
+        #expect(!legacy.offersGroupMegaphoneHide)
+    }
+
     @Test("로그인 전 판 정보는 이 화면이 묻지 않는다 — 비추기만(adoptPreLoginRelease) · 요청 0건(검토 ui#2)")
     func preLoginReleaseIsAdoptedNotFetched() async {
         let host = "group2-prelogin-adopt"
@@ -475,6 +564,23 @@ struct GroupScreens2Tests {
         defer { stop(legacy) }
         legacy.currentTeamID = nil
         #expect(legacy.insightsGoalSeconds == legacy.teamGoalSeconds, "legacy 는 지금 값 그대로")
+    }
+
+    @Test("리그 '내 그룹' 칩 — 그룹 화면 문이 열리면 내가 든 그룹 줄마다(줄의 is_mine ∪ 내 목록) · legacy 는 빈 집합 · 설정 글자(검토 ui#8)")
+    func leagueMineChipsFollowGroupWording() {
+        let store = store2("group2-league-mine")
+        defer { stop(store) }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member"), F.row(F.teamB, "소마 연수생", role: "member")]))
+        store.groupState.leagueMineIDs = ["c0000000-0000-0000-0000-00000000000c"]
+        #expect(store.leagueMyGroupIDs == [F.teamA, F.teamB, "c0000000-0000-0000-0000-00000000000c"])
+        #expect(store.leagueMyGroupIDs.allSatisfy(store.isMyLeagueRow))
+
+        let legacy = store2("group2-league-mine-legacy", bootstrap: nil)
+        defer { stop(legacy) }
+        legacy.currentTeamID = F.teamA
+        #expect(legacy.leagueMyGroupIDs.isEmpty)
+        #expect(DisplayNameSettingsCopy.caption(groupWording: false) == "팀 목록과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요.")
+        #expect(!DisplayNameSettingsCopy.caption(groupWording: true).contains("팀"))
     }
 
     // MARK: - 가입 화면

@@ -575,7 +575,9 @@ private struct GroupFindSection: View {
                         PublicGroupRow(
                             item: item,
                             state: rowState(for: item),
-                            enabled: !state.actionInFlight && store.joinGroupBlockedReason == nil
+                            enabled: !state.actionInFlight && store.joinGroupBlockedReason == nil,
+                            onReport: store.offersGroupNameReport(teamID: item.teamId)
+                                ? { store.sendGroupReport(.groupName(teamID: item.teamId), reason: $0) } : nil
                         ) {
                             Task { @MainActor in await store.submitGroupJoinPublic(item.teamId) }
                         }
@@ -604,6 +606,8 @@ private struct PublicGroupRow: View {
     let item: PublicGroupItem
     let state: RowState
     var enabled: Bool = true
+    /// 우클릭 [그룹 이름 신고하기 ▸ 사유](GR-09). nil 이면 메뉴가 없다(내 그룹 · 문이 닫힘 · 서버에 함수 없음).
+    var onReport: ((ContentReportReason) -> Void)? = nil
     let action: () -> Void
 
     var body: some View {
@@ -639,6 +643,56 @@ private struct PublicGroupRow: View {
                 .fill(Color.white.opacity(0.04))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.border, lineWidth: 1))
         )
+        .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport))
+    }
+}
+
+/// 우클릭 신고 메뉴 — [제목 ▸ 사유 넷]. 사유를 고르는 그 순간이 보내기다(사유 없이 보내는 길이 없다). `onPick` 이 nil 이면 메뉴를 달지 않는다
+/// (빈 우클릭 메뉴를 세우지 않는다). 그림에는 아무것도 더하지 않는다 — 우클릭 메뉴는 자리를 차지하지 않는다.
+struct GroupReportContextMenu: ViewModifier {
+    let title: String
+    let onPick: ((ContentReportReason) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onPick {
+            content.contextMenu {
+                Menu(title) {
+                    ForEach(ContentReportReason.allCases) { reason in
+                        Button(reason.label) { onPick(reason) }
+                    }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// 신고 · 그룹에서 내리기 결과 한 줄 — 팝오버 아래쪽에 잠깐 떠 있다가 걷힌다(덧그림이라 창 높이 예산을 바꾸지 않는다).
+struct GroupReportToast: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        if let notice = store.groupReport.notice {
+            HStack(spacing: 7) {
+                Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(notice.text)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(notice.isError ? CheckTheme.danger : CheckTheme.working)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                Capsule().fill(CheckTheme.background)
+                    .overlay(Capsule().stroke(CheckTheme.border, lineWidth: 1))
+            )
+            .padding(.bottom, 18)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

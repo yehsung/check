@@ -329,9 +329,10 @@ internal fun MeRecordsCard(store: MeStore, scope: CoroutineScope, modifier: Modi
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(MeText.retroTitle, style = MaterialTheme.typography.titleMedium, color = colors.label, modifier = Modifier.weight(1f).semantics { heading() })
-                if (retro != null) {
-                    if (retro.metGoal) AingChipLabel(MeText.retroChip(retro), tint = colors.working)
-                    else AingChipLabel(MeText.retroChip(retro), tint = colors.label2, background = colors.fill)
+                // 〔판 10 · 검토〕 목표 없는 회고(group 개인)는 칩이 없다 — % 없이 시간만.
+                if (retro != null) MeText.retroChip(retro)?.let { chip ->
+                    if (retro.metGoal) AingChipLabel(chip, tint = colors.working)
+                    else AingChipLabel(chip, tint = colors.label2, background = colors.fill)
                 }
             }
             if (retro != null) {

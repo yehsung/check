@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -57,8 +58,37 @@ class MeStoreRecordsGroupTest {
         assertEquals(1_300L, h.store.tokenGrid.totalTokens)
         assertEquals(SwiftISO8601.parse("2026-09-17T03:05:00Z")!!.timeIntervalSince1970, h.store.rhythmLiveStart, "진행 중 세션 시작이 리듬에 얹힌다")
         assertEquals(40L * 3600, assertNotNull(h.store.retroForDisplay).goalSeconds, "목표 = 고른 그룹(team-1) 1인당 40시간")
+        assertNotNull(MeText.retroChip(assertNotNull(h.store.retroForDisplay)), "그룹이 있으면 목표 칩이 선다")
+        assertFalse(h.store.isPersonalRecords)
         val old = h.server.requests.filter { (it.method == "GET" && it.path.startsWith("/rest/v1/work_statuses")) || it.path == "/rest/v1/memberships" }
         assertEquals(emptyList(), old.map { it.key }, "팀 현황 GET 넷 · 멤버십 끼워 읽기 0회")
+        assertEquals(emptyList(), PhoneForbiddenCalls.violations(h.server.requests, TestServerMode.group), "group 그물")
+        h.assertClean()
+    }
+
+    // 없으면: group 모드 개인(그룹 0개)의 나 탭 회고가 판 9 무소속 기본 목표 60시간으로 '목표의 N%' 칩을 그린다 — 지금 탭 개인 카드 · 위젯은 목표 없이
+    //         시간만 말하는데 나 탭만 지어낸 목표를 말한다.
+    @Test
+    fun personalRecordsHaveNoGoal() = runTest {
+        val h = harness(this)
+        h.teamMineBody = """{"status":"ok","mode":"group","requests_out":[],"teams":[]}"""
+        h.signIn()
+        advanceUntilIdle()
+        assertTrue(h.sessionStore.serverGate.state.isGroupMode)
+        assertTrue(h.sessionStore.profile?.groupsLoaded == true && h.sessionStore.profile?.groups.isNullOrEmpty(), "소속을 읽었고 그룹이 없다")
+        assertTrue(h.store.isPersonalRecords)
+
+        h.store.launch { h.store.loadRecords() }
+        advanceUntilIdle()
+        assertTrue(h.store.recordsState.hasLoaded)
+        val stored = assertNotNull(h.store.retro, "지난주 세션이 있다")
+        assertEquals(0L, stored.goalSeconds, "계산부터 목표 없이(지어낸 60시간 없음)")
+        val retro = assertNotNull(h.store.retroForDisplay)
+        assertEquals(0L, retro.goalSeconds)
+        assertFalse(retro.metGoal, "목표가 없으면 '달성'도 없다")
+        assertNull(MeText.retroChip(retro), "목표 없는 회고는 % 칩이 없다 — 시간만")
+        assertEquals(MeText.retroHeadline(retro), com.yehsung.aingcheck.core.rules.format.MenuBarStatusFormatter.hoursMinutes(retro.totalSeconds))
+        assertEquals(1, h.server.count("my_work_state"), "개인도 내 근무는 my_work_state")
         assertEquals(emptyList(), PhoneForbiddenCalls.violations(h.server.requests, TestServerMode.group), "group 그물")
         h.assertClean()
     }

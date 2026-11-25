@@ -264,8 +264,15 @@ object MeText {
     fun retroSummaryLine(retro: WeeklyRetro): String =
         listOfNotNull(retroDeltaLine(retro), "세션 ${retro.sessionCount}회").joinToString(" · ")
 
-    fun retroChip(retro: WeeklyRetro): String =
-        if (retro.metGoal) metGoalChip else "목표의 ${shortfallPercent(retro.totalSeconds, retro.goalSeconds)}%"
+    /**
+     * 회고 머리 칩("목표 달성" · "목표의 N%"). 〔판 10 · 검토〕 목표가 없는 회고(group 개인 — goalSeconds 0)는 null — 칩을 그리지 않는다(% 없이 시간만,
+     * 지금 탭 개인 카드 `NowText.weekLineNoGoal` · 위젯과 같은 말). 판 9 경로는 목표가 늘 있다(무소속 기본 60시간).
+     */
+    fun retroChip(retro: WeeklyRetro): String? = when {
+        retro.goalSeconds <= 0 -> null
+        retro.metGoal -> metGoalChip
+        else -> "목표의 ${shortfallPercent(retro.totalSeconds, retro.goalSeconds)}%"
+    }
 
     fun rhythmCaption(heatmap: WorkRhythmHeatmap): String = peakLine(heatmap) ?: noRetro
 

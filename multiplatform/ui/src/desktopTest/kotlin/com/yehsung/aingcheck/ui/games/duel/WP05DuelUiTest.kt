@@ -97,6 +97,19 @@ class WP05DuelUiTest {
         assertTrue(phone.contains("overridevalmessagesSafety:com.yehsung.aingcheck.core.stores.messages.MessagesStore?get()=phone.links.messages"), "폰 문맥이 메시지 스토어를 넘기지 않는다")
     }
 
+    /** 큐브 · 마작의 루비 칸(탁자 상금 · 판 정보 · 결과 줄)이 판돈 0 판에서 '루비 그림 + 0' 을 그리지 않는다(검토에서 찾은 자리 — 주석 걷고). */
+    @Test
+    fun rummyAndMahjongRubySlotsGuardStakeZero() {
+        val g = "ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/games"
+        val compact = { rel: String -> code(rel).filter { !it.isWhitespace() } }
+        assertTrue(compact("$g/rummy/GamesRummyRoomView.kt").contains("if(GamesRummyRoomPlan.isStakeFree(room)){"), "큐브 탁자 상금이 판돈 0 을 가르지 않는다")
+        val rummyResult = compact("$g/rummy/GamesRummyResultView.kt")
+        assertTrue(rummyResult.contains("valnet=if(stakeFree)nullelse"), "큐브 결과 머리가 판돈 0 에서 루비 칸을 그린다")
+        assertTrue(rummyResult.contains("if((stake?:1L)>0L)RubyNet("), "큐브 결과 줄이 판돈 0 에서 루비 칸을 그린다")
+        assertTrue(compact("$g/mahjong/GamesMahjongResult.kt").contains("payload.match?.isVoid!=true&&!stakeFree)"), "마작 결과 줄이 판돈 0 에서 루비 칸을 그린다")
+        assertTrue(compact("$g/mahjong/GamesMahjongTable.kt").contains("elseif((match?.stake?:1)<=0){"), "마작 판 정보가 판돈 0 에서 루비 0 을 그린다")
+    }
+
     // MARK: ② 대화 서랍
 
     @Test

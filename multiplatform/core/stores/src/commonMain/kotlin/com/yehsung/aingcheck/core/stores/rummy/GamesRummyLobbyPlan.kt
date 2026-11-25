@@ -232,10 +232,18 @@ object GamesRummyRoomPlan {
     /** 탁자 가운데의 상금(판돈 × 인원). */
     fun potTotal(room: RummyRoom?): Long = (room?.stake ?: 0L) * players(room)
 
-    fun potFormula(room: RummyRoom?): String = "${RummyPhoneText.stake(room?.stake)} × ${players(room)}명"
+    /** 〔판 10〕 판돈 없는 탁자(0)는 곱셈 대신 "판돈 없는 판이에요"('판돈 없이 × 2명' · 루비 0 을 만들지 않는다). */
+    fun potFormula(room: RummyRoom?): String =
+        if (isStakeFree(room)) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch
+        else "${RummyPhoneText.stake(room?.stake)} × ${players(room)}명"
+
+    /** 판돈 없는 탁자인가(서버 stake 0 — group 모드에서만 생긴다). 판돈을 모르면(null) 아니다. */
+    fun isStakeFree(room: RummyRoom?): Boolean = room?.stake?.let { it <= 0 } == true
 
     /** 등수 분배 — **순수익**이다(2명 +N/−N · 3명 +N/0/−N · 4명 +2N/0/−N/−N). 안내 글자 전용이고 실제 분배는 서버 값(`payout`)만 쓴다. 4명의 3·4등은 같은 값이라 한 줄로 합친다. */
     fun splitLines(room: RummyRoom?): List<String> {
+        // 〔판 10〕 판돈 없는 탁자는 나눌 루비가 없다('1등 0 · 2등 0' 을 내지 않는다).
+        if (isStakeFree(room)) return emptyList()
         val stake = room?.stake ?: 0L
         return when (players(room)) {
             2 -> listOf("1등 ${RummyPhoneText.net(stake)}", "2등 ${RummyPhoneText.net(-stake)}")

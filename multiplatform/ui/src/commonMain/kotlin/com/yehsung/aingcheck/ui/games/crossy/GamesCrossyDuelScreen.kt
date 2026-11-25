@@ -603,7 +603,7 @@ private fun ResultCard(duel: CrossyDuelStore, match: CrossyDuelMatchState) {
         CrossyDuelOutcome.loss -> colors.danger
         else -> colors.label2
     }
-    val reason = CrossyDuelNoticeText.endReason(match.endReason, match.outcome, match.meReady, match.opponentReady)
+    val reason = CrossyDuelNoticeText.endReason(match.endReason, match.outcome, match.meReady, match.opponentReady, stake = match.stake.toLong())
     Column(
         Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(16.dp)).padding(16.dp).semantics(mergeDescendants = true) { },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),

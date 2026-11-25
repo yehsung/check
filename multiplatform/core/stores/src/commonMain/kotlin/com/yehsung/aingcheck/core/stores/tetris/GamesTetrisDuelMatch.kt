@@ -189,7 +189,7 @@ class GamesTetrisDuelChrome(
             }
             return Result(
                 title = TetrisPhoneText.outcomeTitle(outcome),
-                reason = TetrisDuelNoticeText.endReason(match.endReason, outcome),
+                reason = TetrisDuelNoticeText.endReason(match.endReason, outcome, stake = match.stake.toLong()),
                 rubyDelta = delta, rubyDeltaText = TetrisPhoneText.rubyDelta(delta),
                 tone = tone, isDraw = outcome == TetrisDuelOutcome.draw,
             )

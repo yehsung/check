@@ -59,7 +59,8 @@ object AlkkagiPhoneText {
     fun liveLine(match: AlkkagiLiveMatch): String = "${displayName(match.black.displayName)} vs ${displayName(match.white.displayName)}"
     fun liveDetail(match: AlkkagiLiveMatch): String {
         val parts = mutableListOf<String>()
-        match.stake?.let { parts += "$stakeTitle $it" }
+        // 〔판 10〕 판돈 없는 판(0)은 "판돈 없이"('판돈 0' 을 만들지 않는다).
+        match.stake?.let { parts += com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLabel(it.toLong()) }
         parts += "${match.shotCount}수"
         if (match.watchers > 0) parts += "${match.watchers}명 관전"
         return parts.joinToString(" · ")

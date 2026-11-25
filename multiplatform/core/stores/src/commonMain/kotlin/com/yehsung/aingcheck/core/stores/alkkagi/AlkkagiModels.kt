@@ -251,7 +251,8 @@ object AlkkagiNoticeText {
         else -> common(status)
     }
 
-    fun endReason(reason: AlkkagiEndReason?, outcome: AlkkagiOutcome?): String {
+    /** [stake] 0(판돈 없는 판)이면 무효 사유가 '판돈을 돌려받았어요' 대신 '판돈 없는 판이에요'(〔판 10〕 맥 AlkkagiNoticeText 와 같은 말). */
+    fun endReason(reason: AlkkagiEndReason?, outcome: AlkkagiOutcome?, stake: Long? = null): String {
         reason ?: return ""
         return when (reason) {
             AlkkagiEndReason.ringOut -> when (outcome) {
@@ -262,7 +263,7 @@ object AlkkagiNoticeText {
             AlkkagiEndReason.timeout -> if (outcome == AlkkagiOutcome.win) "상대가 차례를 세 번 넘겼어요" else "차례를 세 번 넘겨 졌어요"
             AlkkagiEndReason.resign -> if (outcome == AlkkagiOutcome.win) "상대가 기권했어요" else "기권했어요"
             AlkkagiEndReason.abandoned -> if (outcome == AlkkagiOutcome.win) "상대가 떠났어요" else "대결을 떠났어요"
-            AlkkagiEndReason.void -> "판이 무효가 되어 판돈을 돌려받았어요"
+            AlkkagiEndReason.void -> "판이 무효가 되어 " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
             AlkkagiEndReason.unknown -> ""
         }
     }

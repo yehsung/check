@@ -300,7 +300,7 @@ internal fun GomokuResultView(games: GamesStore, gomoku: GomokuStore, match: Gom
                         BoardPortrait(me.characterID, me.mood, 60.dp, stoneIsBlack = match.myColor == GomokuColor.black)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(GomokuPhoneText.outcomeTitle(match.outcome), style = BoardText.title2(), color = colors.label)
-                            Text(GomokuScreenText.endReason(chrome, match.endReason, match.outcome), style = BoardText.subheadline(), color = colors.label2)
+                            Text(GomokuScreenText.endReason(chrome, match.endReason, match.outcome, stake = match.stake), style = BoardText.subheadline(), color = colors.label2)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (chrome.isAI) GomokuAIPortrait(20.dp) else BoardAvatar(match.opponent.displayName, match.opponent.id, 20.dp, url = match.opponent.avatarURL, characterHint = match.opponent.characterID)
                                 Text(GomokuScreenText.opponentLine(chrome, match.opponent.displayName), style = BoardText.caption(), color = colors.label2)

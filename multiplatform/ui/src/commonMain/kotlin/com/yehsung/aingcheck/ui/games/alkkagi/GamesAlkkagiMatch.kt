@@ -302,7 +302,7 @@ fun GamesAlkkagiResultCard(outcome: AlkkagiOutcome?, reason: AlkkagiEndReason?, 
         AlkkagiOutcome.loss -> colors.danger
         else -> colors.label2
     }
-    val reasonText = AlkkagiNoticeText.endReason(reason, outcome)
+    val reasonText = AlkkagiNoticeText.endReason(reason, outcome, stake = stake)
     Column(
         Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(14.dp)).padding(12.dp).semantics(mergeDescendants = true) { },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),

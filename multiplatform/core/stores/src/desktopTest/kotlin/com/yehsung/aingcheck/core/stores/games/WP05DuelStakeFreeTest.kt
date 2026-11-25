@@ -277,6 +277,57 @@ class WP05DuelStakeFreeTest {
         }
     }
 
+    /**
+     * 검토에서 찾은 0 의 글자 자리(초대 말풍선 · 관전 줄 · 탁자 상금 · 돌려받기 사유). 판돈 0 이면 '판돈 0' · '1등 0' · '판돈을 돌려받았어요' 를 내지 않는다.
+     * 기준선: 판돈이 있는 판과 판돈을 모르는 옛 판(null)은 지금 글자 그대로다.
+     */
+    @Test
+    fun reviewFoundZeroStakeTextsStaySilentAboutRuby() {
+        val id = com.yehsung.aingcheck.core.wire.SwiftUUID.parse("00000000-0000-4000-8000-000000000001")!!
+        val host = com.yehsung.aingcheck.core.wire.games.RummyPeer(id = id, displayName = "영식")
+        val room0 = com.yehsung.aingcheck.core.wire.games.RummyRoom(id = id, host = host, stake = 0)
+        val room5 = com.yehsung.aingcheck.core.wire.games.RummyRoom(id = id, host = host, stake = 5)
+        val peer = com.yehsung.aingcheck.core.wire.games.AlkkagiPeer(a, "달토끼")
+        val live0 = com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiLiveMatch("m", peer, peer, stake = 0, shotCount = 3)
+        val alkVoid = com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiEndReason.void
+        val crossyNoShow = com.yehsung.aingcheck.core.stores.crossy.CrossyDuelEndReason.noShow
+        val crossyVoid = com.yehsung.aingcheck.core.stores.crossy.CrossyDuelEndReason.void
+        val tetrisTimeCap = com.yehsung.aingcheck.core.stores.tetris.TetrisDuelEndReason.timeCap
+        val tetrisNoShow = com.yehsung.aingcheck.core.stores.tetris.TetrisDuelEndReason.noShow
+        val zero = mapOf(
+            "큐브 초대" to com.yehsung.aingcheck.core.stores.rummy.RummyNoticeText.invitation(room0),
+            "큐브 상금식" to com.yehsung.aingcheck.core.stores.rummy.GamesRummyRoomPlan.potFormula(room0),
+            "알까기 관전 줄" to AlkkagiPhoneText.liveDetail(live0),
+            "알까기 무효" to com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiNoticeText.endReason(alkVoid, null, stake = 0),
+            "길건너 시작 못 함(나만 준비)" to com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.endReason(crossyNoShow, null, meReady = true, opponentReady = false, stake = 0),
+            "길건너 시작 못 함(상대만 준비)" to com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.endReason(crossyNoShow, null, meReady = false, opponentReady = true, stake = 0),
+            "길건너 무효" to com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.endReason(crossyVoid, null, stake = 0),
+            "테트리스 시간 초과" to com.yehsung.aingcheck.core.stores.tetris.TetrisDuelNoticeText.endReason(tetrisTimeCap, null, stake = 0),
+            "테트리스 시작 못 함" to com.yehsung.aingcheck.core.stores.tetris.TetrisDuelNoticeText.endReason(tetrisNoShow, null, stake = 0),
+        )
+        for ((name, text) in zero) {
+            for (word in listOf("판돈 0", "루비 0", "돌려받", "+0", "−0", " 0 ·")) assertFalse(text.contains(word), "$name 이 '$word' 를 말한다: \"$text\"")
+        }
+        assertEquals("영식님이 아잉 큐브에 초대했어요 · 판돈 없이", zero["큐브 초대"])
+        assertEquals("판돈 없이 · 3수", zero["알까기 관전 줄"])
+        assertEquals("판이 무효가 되어 판돈 없는 판이에요", zero["알까기 무효"])
+        assertTrue(com.yehsung.aingcheck.core.stores.rummy.GamesRummyRoomPlan.splitLines(room0).isEmpty(), "판돈 없는 탁자가 '1등 0 · 2등 0' 을 그린다")
+        assertTrue(com.yehsung.aingcheck.core.stores.rummy.GamesRummyRoomPlan.isStakeFree(room0))
+        // 기준선: 판돈이 있는 판 · 판돈을 모르는 옛 판은 지금 글자 그대로.
+        assertEquals("영식님이 아잉 큐브에 초대했어요 · 판돈 5", com.yehsung.aingcheck.core.stores.rummy.RummyNoticeText.invitation(room5))
+        assertEquals("판돈 5 × 2명", com.yehsung.aingcheck.core.stores.rummy.GamesRummyRoomPlan.potFormula(room5))
+        assertEquals(listOf("1등 +5", "2등 −5"), com.yehsung.aingcheck.core.stores.rummy.GamesRummyRoomPlan.splitLines(room5))
+        assertFalse(com.yehsung.aingcheck.core.stores.rummy.GamesRummyRoomPlan.isStakeFree(com.yehsung.aingcheck.core.wire.games.RummyRoom(id = id, host = host)))
+        assertEquals("판돈 5 · 3수", AlkkagiPhoneText.liveDetail(live0.copy(stake = 5)))
+        assertEquals("판이 무효가 되어 판돈을 돌려받았어요", com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiNoticeText.endReason(alkVoid, null, stake = 5))
+        assertEquals("판이 무효가 되어 판돈을 돌려받았어요", com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiNoticeText.endReason(alkVoid, null))
+        assertEquals("준비하지 않아 판이 열리지 않았어요 · 판돈은 돌려받았어요",
+            com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.endReason(crossyNoShow, null, meReady = false, opponentReady = true, stake = 3))
+        assertEquals("시간 초과 — 판돈을 돌려받았어요", com.yehsung.aingcheck.core.stores.tetris.TetrisDuelNoticeText.endReason(tetrisTimeCap, null, stake = 10))
+        assertEquals("판돈 없는 판이에요", DuelGroupText.refundLine(0))
+        assertEquals("판돈을 돌려받았어요", DuelGroupText.refundLine(null))
+    }
+
     /** 순위 범위: legacy 질의 = 지금 본문 글자 그대로, 범위는 값이 있을 때만 키(§13-6 G). */
     @Test
     fun rankingBodyCarriesScopeOnlyWhenPresent() {

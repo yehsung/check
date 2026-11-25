@@ -200,7 +200,8 @@ object CrossyDuelNoticeText {
     }
 
     /** 결과 카드의 사유 한 줄(**내 기준**). 사유를 모르면 빈 문자열. */
-    fun endReason(reason: CrossyDuelEndReason?, outcome: CrossyDuelOutcome?, meReady: Boolean? = null, opponentReady: Boolean? = null): String {
+    /** [stake] 0(판돈 없는 판)이면 돌려받기 사유가 '판돈 없는 판이에요'(〔판 10〕 맥 CrossyDuelNoticeText 와 같은 말). */
+    fun endReason(reason: CrossyDuelEndReason?, outcome: CrossyDuelOutcome?, meReady: Boolean? = null, opponentReady: Boolean? = null, stake: Long? = null): String {
         reason ?: return ""
         return when (reason) {
             CrossyDuelEndReason.goal -> when (outcome) {
@@ -223,13 +224,13 @@ object CrossyDuelNoticeText {
                 val me = meReady ?: false
                 val them = opponentReady ?: false
                 when {
-                    me && !them -> "상대가 준비하지 않아 판돈을 돌려받았어요"
-                    !me && them -> "준비하지 않아 판이 열리지 않았어요 · 판돈은 돌려받았어요"
-                    else -> "둘 다 준비하지 않아 판돈을 돌려받았어요"
+                    me && !them -> "상대가 준비하지 않아 " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
+                    !me && them -> "준비하지 않아 판이 열리지 않았어요 · " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake, paid = "판돈은 돌려받았어요")
+                    else -> "둘 다 준비하지 않아 " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
                 }
             }
             CrossyDuelEndReason.abandoned -> if (outcome == CrossyDuelOutcome.win) "상대가 떠났어요" else "대결을 떠났어요"
-            CrossyDuelEndReason.void -> "판이 무효가 되어 판돈을 돌려받았어요"
+            CrossyDuelEndReason.void -> "판이 무효가 되어 " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
             CrossyDuelEndReason.unknown -> ""
         }
     }

@@ -45,7 +45,8 @@ object RummyNoticeText {
     fun invitation(room: RummyRoom): String {
         val name = room.host?.displayName?.takeIf { it.isNotEmpty() } ?: "친구"
         val stake = room.stake ?: return "${name}님이 아잉 큐브에 초대했어요"
-        return "${name}님이 아잉 큐브에 초대했어요 · 판돈 $stake"
+        // 〔판 10〕 판돈 없는 탁자(0)는 "판돈 없이"('판돈 0' 을 만들지 않는다 — 맥 RummyNoticeText 와 같은 말).
+        return "${name}님이 아잉 큐브에 초대했어요 · ${com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLabel(stake)}"
     }
 
     /** 첫 등록 진행 표시("첫 등록 18/30점"). */

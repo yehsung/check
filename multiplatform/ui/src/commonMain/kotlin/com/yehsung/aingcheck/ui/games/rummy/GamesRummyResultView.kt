@@ -182,7 +182,9 @@ private fun ResultHeadline(rummy: RummyStore, match: RummyMatchState, rows: List
     val winnerIsMe = winner != null && winner === mine
     val title = mine?.let { RummyPhoneText.myResult(it.finalRank, it.state == RummySeatState.forfeit) } ?: RummyPhoneText.resultTitle
     val reason = RummyPhoneText.endReason(match.endReason, RummyResultSummary.winnerName(rows), winnerIsMe)
-    val net = mine?.let { RummyResultSummary.net(it, match.stake) }
+    // 〔판 10 · WP-05〕 판돈 없는 판(0)은 루비 칸 대신 "판돈 없는 판이에요"(루비 그림 + 0 을 그리지 않는다).
+    val stakeFree = (match.stake ?: 1L) <= 0L
+    val net = if (stakeFree) null else mine?.let { RummyResultSummary.net(it, match.stake) }
     val stacked = LocalDensity.current.fontScale >= 1.3f
     InsetGroup {
         Column(
@@ -201,11 +203,13 @@ private fun ResultHeadline(rummy: RummyStore, match: RummyMatchState, rows: List
                     if (!stacked) Text(reason, style = rowSubtitleStyle(), color = colors.label2)
                 }
                 if (!stacked && net != null) RubyNet(net)
+                if (!stacked && stakeFree) StakeFreeNote()
                 GamesRummyReactionButton(rummy, now)
             }
             if (stacked) {
                 Text(reason, style = rowSubtitleStyle(), color = colors.label2)
                 if (net != null) RubyNet(net)
+                if (stakeFree) StakeFreeNote()
             }
         }
     }
@@ -263,10 +267,16 @@ private fun ResultRow(seat: RummyMatchSeat, stake: Long?, isMe: Boolean, me: Rum
                     maxLines = 1,
                 )
             }
-            RubyNet(RummyResultSummary.net(seat, stake))
+            if ((stake ?: 1L) > 0L) RubyNet(RummyResultSummary.net(seat, stake))
         }
         RackLine(seat.finalRack ?: emptyList())
     }
+}
+
+/** 〔판 10〕 판돈 없는 판의 루비 자리 한 줄. */
+@Composable
+private fun StakeFreeNote() {
+    Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, style = rowSubtitleStyle(), color = AingTheme.colors.label2, maxLines = 1)
 }
 
 /** 루비 순수익(+ 초록 · − 빨강 · 0 기본 글자). 루비 표시는 언제나 RubyIcon + 숫자다. */

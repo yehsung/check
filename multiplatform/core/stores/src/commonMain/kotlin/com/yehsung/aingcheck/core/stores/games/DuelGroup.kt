@@ -72,6 +72,12 @@ object DuelGroupText {
     /** 판돈 짧은 이름: 0 → "판돈 없이", 그 밖 → "판돈 N". */
     fun stakeLabel(stake: Long): String = if (stake <= 0) stakeFree else "판돈 $stake"
 
+    /**
+     * '판돈을 돌려받았어요' 자리(무효 · 시작 못 함 · 판이 가득 참). 판돈 없는 판(0)이면 [stakeFreeMatch] — 돌려받을 루비가 없다(맥 `DuelGroupText.refundLine`).
+     * 판돈을 모르면(null — 옛 판) 지금 문구 그대로.
+     */
+    fun refundLine(stake: Long?, paid: String = "판돈을 돌려받았어요"): String = if (stake != null && stake <= 0) stakeFreeMatch else paid
+
     /** 판돈 한 줄: 0 → "판돈 없이", 그 밖 → "N · 이기면 +N"(순이익 — [DuelFee.winnerNet]). */
     fun stakeLine(stake: Long): String = if (stake <= 0) stakeFree else "$stake · 이기면 +${DuelFee.winnerNet(stake.toInt())}"
 

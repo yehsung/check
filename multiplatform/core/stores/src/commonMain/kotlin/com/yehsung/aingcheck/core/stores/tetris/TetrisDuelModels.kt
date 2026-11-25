@@ -304,7 +304,8 @@ object TetrisDuelNoticeText {
     }
 
     /** 결과 카드의 사유 한 줄(**내 기준** — 승자면 주어가 "상대"). 사유를 모르면 빈 문자열. */
-    fun endReason(reason: TetrisDuelEndReason?, outcome: TetrisDuelOutcome?): String = when (reason) {
+    /** [stake] 0(판돈 없는 판)이면 돌려받기 사유가 '판돈 없는 판이에요'(〔판 10〕). */
+    fun endReason(reason: TetrisDuelEndReason?, outcome: TetrisDuelOutcome?, stake: Long? = null): String = when (reason) {
         null -> ""
         TetrisDuelEndReason.topout -> if (outcome == TetrisDuelOutcome.won) "상대가 꼭대기까지 쌓였어요" else "꼭대기까지 쌓였어요"
         TetrisDuelEndReason.resign -> if (outcome == TetrisDuelOutcome.won) "상대가 기권했어요" else "기권했어요"
@@ -313,8 +314,8 @@ object TetrisDuelNoticeText {
             TetrisDuelOutcome.lost -> "연결이 끊겼어요"
             TetrisDuelOutcome.draw, null -> "둘 다 연결이 끊겼어요"
         }
-        TetrisDuelEndReason.timeCap -> "시간 초과 — 판돈을 돌려받았어요"
-        TetrisDuelEndReason.noShow -> "대결이 시작되지 않아 판돈을 돌려받았어요"
+        TetrisDuelEndReason.timeCap -> "시간 초과 — " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
+        TetrisDuelEndReason.noShow -> "대결이 시작되지 않아 " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
         TetrisDuelEndReason.abandoned -> if (outcome == TetrisDuelOutcome.won) "상대가 더 할 수 없게 됐어요" else "대결을 떠났어요"
     }
 

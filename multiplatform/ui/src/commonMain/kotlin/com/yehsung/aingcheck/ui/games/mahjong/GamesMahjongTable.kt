@@ -293,6 +293,9 @@ private fun InfoBox(mahjong: MahjongStore, payload: MahjongStatePayload) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             if (mahjong.isPractice) {
                 Text(GamesMahjongText.practiceTitle, fontSize = 11.sp, color = AingTheme.colors.working, maxLines = 1)
+            } else if ((match?.stake ?: 1) <= 0) {
+                // 〔판 10 · WP-05〕 판돈 없는 판은 루비 그림 · 0 없이 "판돈 없이".
+                Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
             } else {
                 RubyIcon(ruby, size = 10.dp)
                 Text("${match?.stake ?: 0}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)

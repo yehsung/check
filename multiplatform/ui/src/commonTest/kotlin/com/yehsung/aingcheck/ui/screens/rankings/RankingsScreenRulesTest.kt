@@ -9,6 +9,7 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsLoadState
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
+import com.yehsung.aingcheck.ui.screens.settingscommon.RankingsLegacyScene
 import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenHarness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -32,8 +33,8 @@ class RankingsScreenRulesTest {
         assertEquals("이 달에는 기록이 없어요", RankingsScreenRules.tokenEmpty(empty, false).text)
         assertEquals(RankingsEmptyCardState("리그를 불러오지 못했어요", true, false), RankingsScreenRules.leagueEmpty(failed, 0, isPastWeek = false, leagueIsEmpty = true))
         assertFalse(RankingsScreenRules.leagueEmpty(failed, 0, false, leagueIsEmpty = false).showsRetry, "받아 둔 리그가 있으면 빈 카드에 다시 시도를 세우지 않는다")
-        assertEquals("아직 이번 주 근무한 팀이 없어요", RankingsScreenRules.leagueEmpty(empty, 3, false, false).text, "0시간 팀만 있다")
-        assertEquals("그 주엔 근무한 팀이 없었어요", RankingsScreenRules.leagueEmpty(empty, 0, isPastWeek = true, leagueIsEmpty = true).text)
+        assertEquals("아직 이번 주 근무한 그룹이 없어요", RankingsScreenRules.leagueEmpty(empty, 3, false, false).text, "0시간 팀만 있다")
+        assertEquals("그 주엔 근무한 그룹이 없었어요", RankingsScreenRules.leagueEmpty(empty, 0, isPastWeek = true, leagueIsEmpty = true).text)
         assertEquals(RankingsEmptyCardState("아직 기록이 없어요 — 첫 기록의 주인공이 되세요", false, false), RankingsScreenRules.miniGameEmpty(empty))
         assertTrue(RankingsScreenRules.miniGameEmpty(failed).showsRetry)
         assertFalse(RankingsScreenRules.miniGameEmpty(RankingsLoadState(hasLoaded = true, hasFailed = true)).showsRetry, "받은 적이 있으면 다시 시도 대신 빈 문구")
@@ -99,6 +100,8 @@ class RankingsScreenRulesTest {
     @Test
     fun demoStoreFeedsScreenRules() = runTest {
         val h = ScreenHarness(this, DemoFixtures(DemoFixtures.rankings), scenario = "rankings-tokens")
+        // 〔판 10 · WP-10〕 legacy 서버가 team_league 를 아직 안 연다(not_enabled) — 리그는 옛 team_weekly_leaderboard 픽스처로 한 번 접힌다.
+        h.override = { r -> if (r.rpcName == "team_league") RankingsLegacyScene.teamLeagueNotEnabled else null }
         h.signIn()
         advanceUntilIdle()
         val store = RankingsStore(h.context, h.storeScope, ScreenTestCollation)

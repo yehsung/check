@@ -1,0 +1,286 @@
+// 계약: server-contract.md §3-3 team_league · team_person_ranking · §3-10 · §3-11 report_target('team_name') · §13-6 A · §13-6 H · §13-7 (g1)
+//       · WBS WP-10 시험(legacy PGRST202 폴백 · group 에서 team_weekly_leaderboard 0회 · is_mine 여러 줄 · 사람별 rows:[] 두 문구 · need_opt_in 카드 ·
+//       legacy 본문 키 정확히) · layout-B.md(순위 탭 그룹 칩 = 지금 탭과 함께)
+package com.yehsung.aingcheck.core.stores.rankings
+
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.stores.groups.GroupListText
+import com.yehsung.aingcheck.core.stores.messages.NaturalKoNameCollation
+import com.yehsung.aingcheck.core.stores.messages.Reply
+import com.yehsung.aingcheck.core.stores.messages.StoreHarness
+import com.yehsung.aingcheck.core.wire.json.SwiftJson
+import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.testkit.mock.RecordedRequest
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RankingsGroupModeTest {
+    /** 내 그룹 둘: team-1(공개 · 9/1 들어옴) · team-2(비공개 · 9/15 들어옴 — 데모 '이번 주' 9/14 주 안). 처음 든 그룹 = team-1. */
+    private val teamMine = """{"status":"ok","mode":"group","requests_out":[],"teams":[
+        {"team_id":"team-1","name":"아잉 데모팀","role":"member","visibility":"public","join_policy":"open","member_count":3,"weekly_goal_hours":40,
+         "joined_at":"2026-09-01T00:00:00+00:00","prefs":{"show_work":true}},
+        {"team_id":"team-2","name":"비밀 스터디","role":"owner","visibility":"private","join_policy":"approval","member_count":2,"weekly_goal_hours":20,
+         "joined_at":"2026-09-15T01:00:00+00:00","prefs":{"show_work":true}}
+    ]}"""
+
+    /** 서버 순위 순서가 응답 차례와 다르다(클라가 서버 순위로 줄을 세우는지). */
+    private val league = """{"status":"ok","week_start":"2026-09-14","min_visible":3,"rows":[
+        {"team_id":"team-1","name":"아잉 데모팀","visible_members":3,"avg_seconds":0,"total_seconds":0,"working_count":0,"weekly_goal_hours":40,"is_mine":true,"rank":3},
+        {"team_id":"g-zero","name":"쉬는 그룹","visible_members":4,"avg_seconds":0,"total_seconds":0,"working_count":0,"weekly_goal_hours":40,"is_mine":false,"rank":4},
+        {"team_id":"team-2","name":"비밀 스터디","visible_members":2,"avg_seconds":5400,"total_seconds":10800,"working_count":1,"weekly_goal_hours":20,"is_mine":true,"rank":2},
+        {"team_id":"g-out","name":"바깥 그룹","visible_members":5,"avg_seconds":9000,"total_seconds":45000,"working_count":2,"weekly_goal_hours":40,"is_mine":false,"rank":1}
+    ]}"""
+
+    private fun rank(tokenGlobal: Boolean, miniGameGlobal: Boolean = true, duelGlobal: Boolean = false) =
+        """{"token":{"group":true,"global":$tokenGlobal},"minigame":{"group":true,"global":$miniGameGlobal},"duel":{"group":true,"global":$duelGlobal}}"""
+
+    private fun person(id: String, name: String, seconds: Long, rank: Long) =
+        """{"person":{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"aing","status_message":null,"focus_mode":null,"center":null,"badge":null},"week_seconds":$seconds,"rank":$rank}"""
+
+    private fun sorted(element: JsonElement): JsonElement = when (element) {
+        is JsonObject -> JsonObject(element.entries.sortedBy { it.key }.associateTo(LinkedHashMap()) { it.key to sorted(it.value) })
+        is JsonArray -> JsonArray(element.map { sorted(it) })
+        else -> element
+    }
+
+    private fun body(r: RecordedRequest): String = sorted(SwiftJson.parse(r.bodyText)).toString()
+
+    private fun StoreHarness.bodies(rpc: String): List<String> = storeRequests.filter { it.rpcName == rpc }.map(::body)
+
+    private suspend fun TestScope.make(mode: TestServerMode, route: (RecordedRequest) -> Reply?): Pair<StoreHarness, RankingsStore> {
+        val h = StoreHarness(this) { r ->
+            route(r) ?: when {
+                mode == TestServerMode.group && r.rpcName == "team_mine" -> Reply.Json(teamMine)
+                else -> null
+            }
+        }
+        h.serverMode = mode
+        h.signIn()
+        return h to RankingsStore(h.context, h.storeScope, NaturalKoNameCollation)
+    }
+
+    // 없으면: group 에서 옛 team_weekly_leaderboard(S7 회수)를 부르거나, 서버 순위 대신 평균을 다시 재거나, 내 그룹이 하나만 강조된다.
+    @Test
+    fun groupLeagueUsesTeamLeagueOnlyAndMarksEveryMineRow() = runTest {
+        var tokenGlobal = false
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.Json(league)
+                "my_account" -> Reply.Json("""{"status":"ok","user_id":"${StoreHarness.ME}","rank":${rank(tokenGlobal)}}""")
+                else -> null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        assertEquals(1, h.count("team_league"))
+        assertEquals(0, h.count("team_weekly_leaderboard"), "group 은 옛 리그 함수를 부르지 않는다")
+        assertEquals(listOf("""{"p_week_offset":0}"""), h.bodies("team_league"))
+        val rows = store.leagueDisplay
+        assertEquals(listOf("g-out", "team-2", "team-1"), rows.map { it.id }, "서버 순위 순 · 0 합계 바깥 줄 숨김 · 0 합계 내 줄 남김")
+        assertEquals(listOf(1, 2, 3), rows.mapIndexed { i, e -> store.leagueDisplayRank(i, e) })
+        assertEquals(listOf(false, true, true), rows.map { store.isMine(it) }, "내 그룹 둘 다 강조")
+        assertEquals(listOf(false, true, false), rows.map { store.isPrivateOurs(it) }, "비공개 내 그룹 = 우리만 봐요")
+        assertEquals(listOf(true, false, false), rows.map { store.canReport(it) }, "신고 깃발은 바깥 줄에만")
+        assertEquals(9000L, rows[0].averageSeconds, "평균은 서버 avg_seconds")
+        assertEquals(RankingsText.leagueMultiGroupNote, store.leagueHeaderNote)
+        assertTrue(store.showsScopePicker)
+        assertEquals(RankingsScope.all, store.currentScope, "리그는 처음에 전체(그룹 리그)")
+        assertEquals(1, h.count("my_account"), "전체 순위 문이 열리면 내 스위치를 한 번 읽는다")
+        assertEquals("그룹 리그", RankingsText.segmentTitle(RankingsBoard.league))
+        h.assertClean()
+    }
+
+    // 없으면: 판 9 서버(team_league 없음)에서 legacy 리그가 죽거나, legacy 에 범위 키 · my_account 가 새어 판 9 와 다른 호출이 나간다.
+    @Test
+    fun legacyFoldsOnceToOldLeagueAndKeepsVersion9Bodies() = runTest {
+        val (h, store) = make(TestServerMode.legacy) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.missingFunction
+                "team_weekly_leaderboard" -> Reply.Json(
+                    """[{"team_id":"team-1","team_name":"아잉 데모팀","weekly_goal_hours":40,"total_seconds":3600,"working_count":0,"member_count":3,"center":"seoul"}]""",
+                )
+                "token_usage_board", "minigame_board", "minigame_yesterday_winner", "minigame_alltime_board" -> Reply.Json("[]")
+                else -> if (r.path == "/rest/v1/profiles" && r.method == "GET") Reply.Json("""[{"token_usage_public":true}]""") else null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        assertEquals(listOf("rpc/team_league", "rpc/team_weekly_leaderboard"), h.paths())
+        assertEquals(listOf("team-1"), store.leagueDisplay.map { it.id })
+        assertTrue(store.isMine(store.leagueDisplay.single()), "옛 줄은 내 그룹 id 로 가른다")
+        assertFalse(store.showsScopePicker)
+        assertFalse(store.showsGroupChips)
+        assertNull(store.leagueHeaderNote)
+        assertFalse(store.canReport(store.leagueDisplay.single()))
+        store.selectScope(RankingsScope.group)
+        assertFalse(store.showsPeople, "legacy 는 사람별 순위가 없다")
+        store.select(RankingsBoard.tokens)
+        advanceUntilIdle()
+        store.select(RankingsBoard.minigame)
+        advanceUntilIdle()
+        store.select(com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope.allTime)
+        advanceUntilIdle()
+        assertEquals(listOf("""{"p_month":"2026-09"}"""), h.bodies("token_usage_board"))
+        assertEquals(listOf("""{"p_game":"timing_bar"}"""), h.bodies("minigame_board"))
+        assertEquals(listOf("""{"p_game":"timing_bar"}"""), h.bodies("minigame_yesterday_winner"))
+        assertEquals(listOf("""{"p_game":"timing_bar"}"""), h.bodies("minigame_alltime_board"))
+        assertEquals(0, h.count("my_account"), "legacy 는 스위치를 읽지 않는다")
+        assertNull(store.miniGamePrizeNote)
+        assertTrue(store.showsMiniGameQuorum)
+        h.assertClean()
+    }
+
+    // 없으면: 사람별 빈 표가 '들어오기 전 주'와 '기록 없음'을 가르지 못하고, 순위 칩이 지금 탭 고른 그룹과 따로 논다.
+    @Test
+    fun peopleRankingFollowsSelectedGroupAndExplainsEmptyWeeks() = runTest {
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.Json(league)
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
+                "team_person_ranking" -> {
+                    val b = r.bodyText
+                    if (b.contains("team-2") && b.contains("\"p_week_offset\":0")) {
+                        Reply.Json("""{"status":"ok","week_start":"2026-09-14","rows":[${person("u-b", "둘째", 3600, 2)},${person(StoreHarness.ME, "나", 7200, 1)}]}""")
+                    } else {
+                        Reply.Json("""{"status":"ok","week_start":"2026-09-14","rows":[]}""")
+                    }
+                }
+                else -> null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        assertEquals("team-1", store.selectedGroupID, "처음 든 그룹")
+        store.selectScope(RankingsScope.group)
+        assertTrue(store.showsPeople)
+        assertTrue(store.showsGroupChips)
+        assertFalse(store.groupChipsIncludeAll, "리그 사람별 칩에는 '모든 그룹'이 없다")
+        advanceUntilIdle()
+        assertEquals(listOf("""{"p_team_id":"team-1","p_week_offset":0}"""), h.bodies("team_person_ranking"))
+        assertEquals(RankingsText.peopleEmpty, store.people.emptyText(store.peopleGroup?.joinedAt), "rows:[] + 들어온 뒤 주 = 기록 없음")
+
+        store.selectChip("team-2")
+        assertEquals("team-2", h.session.profile?.selectedGroupID, "순위 칩이 지금 탭과 같은 고른 그룹을 바꾼다")
+        advanceUntilIdle()
+        assertEquals("""{"p_team_id":"team-2","p_week_offset":0}""", h.bodies("team_person_ranking").last())
+        assertEquals(listOf(StoreHarness.ME, "u-b"), store.people.ordered.map { it.person.userId }, "서버 순위 순")
+        assertEquals(listOf(1, 2), store.people.ordered.mapIndexed { i, row -> store.people.displayRank(i, row) })
+
+        store.stepPeopleWeek(-1)
+        assertEquals(emptyList(), store.people.rows, "주를 옮기는 순간 줄을 비운다")
+        advanceUntilIdle()
+        assertEquals("""{"p_team_id":"team-2","p_week_offset":1}""", h.bodies("team_person_ranking").last())
+        assertEquals(RankingsText.peopleBeforeJoin, store.people.emptyText(store.peopleGroup?.joinedAt), "들어온 주(9/14 주)보다 앞선 주")
+
+        store.selectChip("team-1")
+        advanceUntilIdle()
+        assertEquals("""{"p_team_id":"team-1","p_week_offset":1}""", h.bodies("team_person_ranking").last())
+        assertEquals(RankingsText.peopleEmpty, store.people.emptyText(store.peopleGroup?.joinedAt))
+
+        // 리그로 돌아가면 그룹 리그(사람별 요청 없음).
+        val before = h.count("team_person_ranking")
+        store.selectScope(RankingsScope.all)
+        advanceUntilIdle()
+        assertFalse(store.showsPeople)
+        assertEquals(before, h.count("team_person_ranking"))
+        h.assertClean()
+    }
+
+    // 없으면: 전체 순위를 안 켠 사람에게 빈 표('아직 없어요')만 보이고 켜는 길이 없다 — 또는 켜기가 PATCH 로 새 칸을 쓴다.
+    @Test
+    fun globalScopeNeedsOptInThenOptsInAndReloads() = runTest {
+        var tokenGlobal = false
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.Json(league)
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(tokenGlobal)}}""")
+                "set_rank_visibility" -> {
+                    tokenGlobal = true
+                    Reply.Json("""{"status":"ok","rank":${rank(true)}}""")
+                }
+                "token_usage_board", "minigame_board", "minigame_yesterday_winner" -> Reply.Json("[]")
+                else -> if (r.path == "/rest/v1/profiles" && r.method == "GET") Reply.Json("""[{"token_usage_public":true}]""") else null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        store.select(RankingsBoard.tokens)
+        advanceUntilIdle()
+        assertEquals(RankingsScope.group, store.currentScope, "토큰은 처음에 내 그룹(내 모든 그룹)")
+        assertTrue(store.groupChipsIncludeAll)
+        assertNull(store.selectedChipGroupID, "'모든 그룹' 칩")
+        assertEquals(listOf("""{"p_month":"2026-09","p_scope":"group"}"""), h.bodies("token_usage_board"), "내 모든 그룹 = p_team_id 없음(A-11)")
+
+        store.selectChip("team-2")
+        advanceUntilIdle()
+        assertEquals("""{"p_month":"2026-09","p_scope":"group","p_team_id":"team-2"}""", h.bodies("token_usage_board").last())
+        assertEquals("team-2", store.selectedChipGroupID)
+        store.selectChip(null)
+        advanceUntilIdle()
+        assertEquals("""{"p_month":"2026-09","p_scope":"group"}""", h.bodies("token_usage_board").last())
+
+        val asked = h.count("token_usage_board")
+        store.selectScope(RankingsScope.all)
+        advanceUntilIdle()
+        assertTrue(store.showsOptInCard, "전체 + 내 스위치 꺼짐 = 켜기 안내")
+        assertEquals(asked, h.count("token_usage_board"), "안 켰으면 빈 배열뿐이라 묻지 않는다")
+
+        store.optInGlobal()
+        advanceUntilIdle()
+        assertEquals(listOf("""{"p_board":"token","p_on":true,"p_scope":"global"}"""), h.bodies("set_rank_visibility"))
+        assertFalse(store.showsOptInCard)
+        assertEquals("""{"p_month":"2026-09","p_scope":"global"}""", h.bodies("token_usage_board").last(), "켠 뒤 전체로 다시 읽는다")
+        assertEquals(0, h.storeRequests.count { it.method == "PATCH" }, "전체 스위치는 PATCH 가 아니다")
+
+        // 미니게임: 처음 내 그룹 — 상금 글자는 '켠 사람끼리', 정족수 줄은 전체 표에서만.
+        store.select(RankingsBoard.minigame)
+        advanceUntilIdle()
+        assertEquals(RankingsText.prizeAmongGlobal, store.miniGamePrizeNote)
+        assertFalse(store.showsMiniGameQuorum)
+        assertEquals("어제 1등 · 전체 순위를 켠 사람끼리", store.yesterdayChampionTitle)
+        assertEquals("""{"p_game":"timing_bar","p_scope":"group"}""", h.bodies("minigame_board").last())
+        store.selectScope(RankingsScope.all)
+        advanceUntilIdle()
+        assertFalse(store.showsOptInCard, "미니게임 전체는 이미 켰다")
+        assertTrue(store.showsMiniGameQuorum)
+        assertEquals("""{"p_game":"timing_bar","p_scope":"global"}""", h.bodies("minigame_board").last())
+        assertEquals("""{"p_game":"timing_bar","p_scope":"global"}""", h.bodies("minigame_yesterday_winner").last())
+        store.select(MiniGameKind.flappy)
+        advanceUntilIdle()
+        assertEquals("""{"p_game":"flappy","p_scope":"global"}""", h.bodies("minigame_board").last())
+        h.assertClean()
+    }
+
+    // 없으면: 리그 줄 메뉴의 신고가 report_content(메시지)로 가거나 키 집합이 틀려 함수가 안 골라진다.
+    @Test
+    fun reportGroupNameSendsTeamNameTarget() = runTest {
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.Json(league)
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
+                "report_target" -> Reply.Json("""{"status":"ok","report_id":"r1"}""")
+                else -> null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        store.reportGroupName("g-out", ContentReportReason.inappropriate)
+        advanceUntilIdle()
+        assertEquals(listOf("""{"p_kind":"team_name","p_reason":"inappropriate","p_team_id":"g-out"}"""), h.bodies("report_target"))
+        assertEquals(GroupListText.reportDone, store.leagueNotice)
+        assertFalse(store.leagueNoticeIsError)
+        h.assertClean()
+    }
+}

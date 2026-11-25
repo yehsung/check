@@ -44,7 +44,7 @@ class RankingsTextTest {
         assertEquals("이번 주 · 월요일 0시에 새로 시작해요", RankingsText.boardSubtitle(RankingsBoard.league))
         assertEquals("이번 달 · 1일에 새로 시작해요", RankingsText.boardSubtitle(RankingsBoard.tokens))
         assertEquals("오늘 · 자정에 마감해요", RankingsText.boardSubtitle(RankingsBoard.minigame))
-        assertEquals("팀 리그", RankingsText.segmentTitle(RankingsBoard.league))
+        assertEquals("그룹 리그", RankingsText.segmentTitle(RankingsBoard.league))
         assertEquals("AI 토큰", RankingsText.segmentTitle(RankingsBoard.tokens))
         assertEquals("미니게임", RankingsText.segmentTitle(RankingsBoard.minigame))
     }
@@ -125,10 +125,10 @@ class RankingsTextTest {
         assertEquals("순위를 불러오지 못했어요", RankingsText.tokenEmpty(hasLoaded = false, isLoading = false, hasFailed = true, isCurrentMonth = true))
         assertEquals("아직 이번 달 소모량을 올린 사용자가 없어요", RankingsText.tokenEmpty(hasLoaded = true, isLoading = false, hasFailed = false, isCurrentMonth = true))
         assertEquals("이 달에는 기록이 없어요", RankingsText.tokenEmpty(hasLoaded = true, isLoading = false, hasFailed = false, isCurrentMonth = false))
-        assertEquals("아직 이번 주 근무한 팀이 없어요", RankingsText.leagueEmpty(hasLoaded = true, isLoading = false, hasFailed = false, unfilteredCount = 3))
+        assertEquals("아직 이번 주 근무한 그룹이 없어요", RankingsText.leagueEmpty(hasLoaded = true, isLoading = false, hasFailed = false, unfilteredCount = 3))
         assertEquals("리그를 불러오지 못했어요", RankingsText.leagueEmpty(hasLoaded = false, isLoading = false, hasFailed = true, unfilteredCount = 0))
         assertEquals("불러오는 중…", RankingsText.leagueEmpty(hasLoaded = false, isLoading = true, hasFailed = false, unfilteredCount = 0))
-        assertEquals("아직 이번 주 근무한 팀이 없어요", RankingsText.leagueEmpty(hasLoaded = true, isLoading = false, hasFailed = false, unfilteredCount = 0))
+        assertEquals("아직 이번 주 근무한 그룹이 없어요", RankingsText.leagueEmpty(hasLoaded = true, isLoading = false, hasFailed = false, unfilteredCount = 0))
         assertEquals("아직 기록이 없어요 — 첫 기록의 주인공이 되세요", RankingsText.miniGameEmptyText(hasLoaded = true, hasFailed = false))
         assertEquals("순위를 불러오지 못했어요", RankingsText.miniGameEmptyText(hasLoaded = false, hasFailed = true))
         assertEquals("불러오는 중…", RankingsText.miniGameEmptyText(hasLoaded = false, hasFailed = false))
@@ -145,13 +145,13 @@ class RankingsTextTest {
         assertNull(RankingsText.leagueWeekNote(isPastWeek = false, myTeamMissing = false))
         assertNull(RankingsText.leagueWeekNote(isPastWeek = false, myTeamMissing = true))
         assertEquals("인원은 그 주 기준이에요", RankingsText.leagueWeekNote(isPastWeek = true, myTeamMissing = false))
-        assertEquals("그 주엔 아직 우리 팀이 없었어요", RankingsText.leagueWeekNote(isPastWeek = true, myTeamMissing = true))
+        assertEquals("그 주엔 아직 우리 그룹이 없었어요", RankingsText.leagueWeekNote(isPastWeek = true, myTeamMissing = true))
 
         assertEquals("불러오는 중…", RankingsText.leagueEmpty(hasLoaded = false, isLoading = true, hasFailed = false, unfilteredCount = 0, isPastWeek = true))
         assertEquals("순위를 불러오지 못했어요", RankingsText.leagueEmpty(hasLoaded = false, isLoading = false, hasFailed = true, unfilteredCount = 0, isPastWeek = true))
         assertEquals("불러오는 중…", RankingsText.leagueEmpty(hasLoaded = false, isLoading = false, hasFailed = false, unfilteredCount = 0, isPastWeek = true),
             "취소된 조회가 '그 주엔 근무한 팀이 없었어요'로 둔갑했다")
-        assertEquals("그 주엔 근무한 팀이 없었어요", RankingsText.leagueEmpty(hasLoaded = true, isLoading = false, hasFailed = false, unfilteredCount = 0, isPastWeek = true))
+        assertEquals("그 주엔 근무한 그룹이 없었어요", RankingsText.leagueEmpty(hasLoaded = true, isLoading = false, hasFailed = false, unfilteredCount = 0, isPastWeek = true))
         assertEquals("순위를 불러오지 못했어요", RankingsText.leagueFailedText(isPastWeek = true))
         assertEquals("리그를 불러오지 못했어요", RankingsText.leagueFailedText(isPastWeek = false))
 
@@ -164,7 +164,7 @@ class RankingsTextTest {
         val row = RankingsText.leagueRowAccessibility(2, pastTeam, isMyTeam = false, now = now)
         assertEquals("2위, 팀, 평균 10시간 14분, 목표 대비 26%, 각자 목표 40시간 · 총 51시간 12분 · 5명 중 4명 참여", row)
         assertFalse("주 " in row || row.endsWith("주"), "행 라벨에 주 이름이 들어갔다")
-        assertEquals("1위, 팀, 우리 팀, 평균 10시간 14분, 목표 대비 26%, 각자 목표 40시간 · 총 51시간 12분 · 5명 · 3명 근무중",
+        assertEquals("1위, 팀, 우리 그룹, 평균 10시간 14분, 목표 대비 26%, 각자 목표 40시간 · 총 51시간 12분 · 5명 · 3명 근무중",
             RankingsText.leagueRowAccessibility(1, weekTeam(weekStart = weekKey(0)), isMyTeam = true, now = now))
 
         val thisWeek = weekTeam(weekStart = weekKey(0))
@@ -174,8 +174,8 @@ class RankingsTextTest {
             "구버전 RPC(week_start 없음)는 이번 주로 읽는다")
         assertFalse(weekTeam(weekStart = "not-a-week").isPastWeek(now), "읽을 수 없는 week_start 는 이번 주로 본다")
 
-        assertEquals("팀별 이번 주", RankingsText.leagueTitle(weekKey(0), now))
-        assertEquals("팀별 9월 14일 주", RankingsText.leagueTitle(past, now))
+        assertEquals("그룹별 이번 주", RankingsText.leagueTitle(weekKey(0), now))
+        assertEquals("그룹별 9월 14일 주", RankingsText.leagueTitle(past, now))
         assertEquals("9월 14일 주", RankingsText.leagueWeekName(past, now))
         assertEquals("이전 주", RankingsText.previousWeek)
         assertEquals("다음 주", RankingsText.nextWeek)

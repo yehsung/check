@@ -747,6 +747,20 @@ object MeText {
     const val miniGamePublicDetail = "끄면 내 최고기록이 순위표에 안 보이고 올라가지도 않아요."
     const val privacySaveFailed = "공개 설정을 저장하지 못했어요 — 잠시 뒤 다시 시도해 주세요"
     const val privacyLoadFailed = "공개 설정을 불러오지 못했어요"
+
+    // 〔판 10 · WP-10〕 순위 공개 스위치(group — 판마다 둘 + 대결 한 쌍). 그룹 쪽은 지금 값 승계 · 전체는 처음 꺼짐(계약 §1-8).
+    const val rankSection = "순위 공개"
+    const val rankTokenHeader = "AI 토큰"
+    const val rankMiniGameHeader = "미니게임"
+    const val rankDuelHeader = "1:1 대결"
+    const val rankGroupTitle = "내 그룹 순위에 보이기"
+    const val rankGlobalTitle = "전체 순위 공개"
+    const val rankTokenGroupDetail = "끄면 내 그룹 사람들의 AI 토큰 순위에 내 사용량이 안 보여요."
+    const val rankMiniGameGroupDetail = "끄면 내 그룹 사람들의 미니게임 순위에 내 기록이 안 보여요."
+    const val rankDuelGroupDetail = "끄면 내 그룹 사람들의 대결 순위에 내 전적이 안 보여요."
+    const val rankGlobalDetail = "켜면 전체 순위 공개를 켠 사람끼리 서로 보여요."
+    const val rankMiniGameGlobalDetail = "켜면 전체 순위 공개를 켠 사람끼리 서로 보여요 · 미니게임 상금도 켠 사람끼리 겨뤄요."
+    const val rankSwitchesLoadFailed = "전체 순위 공개 설정을 불러오지 못했어요"
     const val safetySection = "안전"
     const val pushSection = "알림"
 

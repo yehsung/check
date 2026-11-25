@@ -40,8 +40,8 @@ object TetrisPhoneText {
     const val close: String = "닫기"
 
     /** 판돈 줄. 이기면 **순이익**(`DuelFee.winnerNet` — v0.3.64 부터 수수료 0 이라 +판돈) — 결과 카드의 루비 변화와 같은 숫자다. */
-    fun stakeLine(stake: Int): String = "$stake · 이기면 +${DuelFee.winnerNet(stake)}"
-    fun challengeWithStake(stake: Int): String = "$stake 걸고 신청하기"
+    fun stakeLine(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLine(stake.toLong())
+    fun challengeWithStake(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake.toLong(), verb = "신청하기")
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
     const val stakePromptCaption: String = "판돈을 고르세요"
 
@@ -196,13 +196,13 @@ object TetrisPhoneText {
 
     // ── 판돈 고르기 ──
 
-    /** 고를 수 있는 판돈 셋(3 · 5 · 10). 집합의 주인은 서버(`stakes`)이고 앱 값과 갈리면 진실은 거절한 쪽에 있다. */
-    val stakes: List<Int> get() = TetrisDuelStake.entries.map { it.rawValue }
+    /** 판돈이 있는 칸 셋(3 · 5 · 10 — 0 '판돈 없이'는 서버 목록 · 문이 정한다, `TetrisDuelStore.offeredStakes`). 집합의 주인은 서버(`stakes`)다. */
+    val stakes: List<Int> get() = TetrisDuelStake.entries.filter { it.rawValue > 0 }.map { it.rawValue }
 
-    /** "이기면 +5" — 판돈 칸 아래 줄(꼬리 [stakeGainSuffix] 와 달리 앞 가운뎃점이 없다). */
-    fun stakeGain(stake: Int): String = "이기면 +${DuelFee.winnerNet(stake)}"
-    fun stakeGainSuffix(stake: Int): String = " · 이기면 +${DuelFee.winnerNet(stake)}"
-    fun stakePromptChosen(stake: Int): String = "판돈 ${stakeLine(stake)}"
+    /** "이기면 +5" — 판돈 칸 아래 줄(꼬리 [stakeGainSuffix] 와 달리 앞 가운뎃점이 없다). 0 이면 "전적만 남아요". */
+    fun stakeGain(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGain(stake.toLong())
+    fun stakeGainSuffix(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGainSuffix(stake.toLong())
+    fun stakePromptChosen(stake: Int): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "판돈 ${stakeLine(stake)}"
 
     /** 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 앱의 다른 화면과 **같은 말**이다. */
     val stakeShortfall: String get() = DuelShortfallText.shortfallNotice(null, null)
@@ -210,7 +210,7 @@ object TetrisPhoneText {
     /** 판돈이 **언제** 빠지는지(주어가 '수락'이다) — 오목·체스와 같은 한 문장. */
     const val stakeCaption: String = GomokuPhoneText.stakeCaption
     const val selected: String = "선택됨"
-    fun stakeOptionAccessibility(stake: Int): String = "판돈 루비 $stake"
+    fun stakeOptionAccessibility(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeAccessibility(stake.toLong())
 
     const val myRubyTitle: String = "내 루비"
 

@@ -16,7 +16,14 @@ enum class CrossyDuelPhase { lobby, ready, countdown, playing, finished }
 /** 흐름과 따로 서는 상태 — 이 기기가 지금 대결을 할 수 있는가. */
 enum class CrossyDuelAvailability { available, updateRequired, serverMissing }
 
-enum class CrossyDuelStake(val rawValue: Int) { three(3), five(5), ten(10) }
+/** 판돈(서버 CHECK 0·3·5·10 — 0 = 판돈 없이, group 모드에서만. 계약 §1-10). */
+enum class CrossyDuelStake(val rawValue: Int) {
+    zero(0), three(3), five(5), ten(10);
+
+    companion object {
+        fun of(raw: Int?): CrossyDuelStake? = entries.firstOrNull { it.rawValue == raw }
+    }
+}
 
 /** 판이 끝난 사유(서버 `end_reason` 글자). 모르는 글자는 unknown. */
 enum class CrossyDuelEndReason(val rawValue: String) {
@@ -153,9 +160,10 @@ object CrossyDuelNoticeText {
     const val otherDevice = "다른 기기에서 대결 중이에요"
 
     /** 신청 결과. 근무 조건은 없다 — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라. */
-    fun challenge(status: CrossyDuelRPCStatus, need: Long? = null, have: Long? = null): String = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun challenge(status: CrossyDuelRPCStatus, need: Long? = null, have: Long? = null, groupMode: Boolean = false): String = when (status) {
         CrossyDuelRPCStatus.ok -> "신청을 보냈어요"
-        CrossyDuelRPCStatus.invalid -> "신청할 수 없는 상대예요"
+        CrossyDuelRPCStatus.invalid -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeInvalid("신청할 수 없는 상대예요", groupMode)
         CrossyDuelRPCStatus.blackout -> "지금은 조용한 기간이라 신청할 수 없어요"
         CrossyDuelRPCStatus.targetFocused -> "상대가 집중 모드라 신청할 수 없어요"
         CrossyDuelRPCStatus.targetOutdated -> targetOutdated
@@ -193,7 +201,8 @@ object CrossyDuelNoticeText {
     }
 
     /** 결과 카드의 사유 한 줄(**내 기준**). 사유를 모르면 빈 문자열. */
-    fun endReason(reason: CrossyDuelEndReason?, outcome: CrossyDuelOutcome?, meReady: Boolean? = null, opponentReady: Boolean? = null): String {
+    /** [stake] 0(판돈 없는 판)이면 돌려받기 말 없이 그 일만 말한다(〔판 10〕 "상대가 준비하지 않아 판이 열리지 않았어요" 등). */
+    fun endReason(reason: CrossyDuelEndReason?, outcome: CrossyDuelOutcome?, meReady: Boolean? = null, opponentReady: Boolean? = null, stake: Long? = null): String {
         reason ?: return ""
         return when (reason) {
             CrossyDuelEndReason.goal -> when (outcome) {
@@ -216,13 +225,13 @@ object CrossyDuelNoticeText {
                 val me = meReady ?: false
                 val them = opponentReady ?: false
                 when {
-                    me && !them -> "상대가 준비하지 않아 판돈을 돌려받았어요"
-                    !me && them -> "준비하지 않아 판이 열리지 않았어요 · 판돈은 돌려받았어요"
-                    else -> "둘 다 준비하지 않아 판돈을 돌려받았어요"
+                    me && !them -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundReason(stake, paid = "상대가 준비하지 않아 판돈을 돌려받았어요", free = "상대가 준비하지 않아 판이 열리지 않았어요")
+                    !me && them -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundReason(stake, paid = "준비하지 않아 판이 열리지 않았어요 · 판돈은 돌려받았어요", free = "준비하지 않아 판이 열리지 않았어요")
+                    else -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundReason(stake, paid = "둘 다 준비하지 않아 판돈을 돌려받았어요", free = "둘 다 준비하지 않아 판이 열리지 않았어요")
                 }
             }
             CrossyDuelEndReason.abandoned -> if (outcome == CrossyDuelOutcome.win) "상대가 떠났어요" else "대결을 떠났어요"
-            CrossyDuelEndReason.void -> "판이 무효가 되어 판돈을 돌려받았어요"
+            CrossyDuelEndReason.void -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundReason(stake, paid = "판이 무효가 되어 판돈을 돌려받았어요", free = "판이 무효가 됐어요")
             CrossyDuelEndReason.unknown -> ""
         }
     }
@@ -230,6 +239,8 @@ object CrossyDuelNoticeText {
     fun common(status: CrossyDuelRPCStatus): String = when (status) {
         CrossyDuelRPCStatus.unsupportedClient -> updateMine
         CrossyDuelRPCStatus.notSignedIn -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다).
+        CrossyDuelRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

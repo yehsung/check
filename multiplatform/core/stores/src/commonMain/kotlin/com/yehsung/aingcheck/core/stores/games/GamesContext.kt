@@ -131,4 +131,10 @@ interface GamesContext : GamesMiniGameContext {
 
     /** 1:1 대기방(판 9 — 여섯 게임 로비가 같은 스토어를 본다 · 내 방은 어느 게임이든 하나). 없으면(Windows v1 동결) 로비에 절이 없다. */
     val duelRooms: com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore? get() = null
+
+    /**
+     * 〔판 10 · WP-05〕 대결 화면의 [신고]·[차단] 문(메시지 탭 스토어 — 같은 신고 시트 · 같은 차단 목록). 판 화면 · 끝난 판 · 기다리는 방 줄의 ⋯ 메뉴가
+     * 이것으로 연다(`submitDuelReport` — group 은 report_target, legacy 는 report_content). 기본 null = 메뉴를 세우지 않는다(Windows 조립 · 시험).
+     */
+    val messagesSafety: com.yehsung.aingcheck.core.stores.messages.MessagesStore? get() = null
 }

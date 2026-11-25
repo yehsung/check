@@ -134,14 +134,16 @@ data class ChessMatchChrome(
             // 환불 한 줄은 **무승부일 때만**이고 로봇 판에는 없다(걸린 루비가 없다 — 대신 "기록 없음").
             val note = when {
                 isRobotMatch -> ChessPhoneText.robotNoRecord
-                isDraw && match.stake > 0 -> ChessPhoneText.drawRefund(match.stake)
+                // 〔판 10〕 판돈 없는 판은 루비 칸 대신 이 한 줄(±0 을 그리면 걸었다가 돌려받은 것처럼 읽힌다).
+                match.stake <= 0 -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch
+                isDraw -> ChessPhoneText.drawRefund(match.stake)
                 else -> null
             }
             // 로봇 판은 **다른 표**를 쓴다(루비·'상대' 어휘가 없다).
             val reason = if (isRobotMatch) ChessPhoneText.robotEndReason(match.endReason, match.outcome) else ChessPhoneText.endReason(match.endReason, match.outcome)
             return Result(
                 title = ChessPhoneText.outcomeTitle(match.outcome), reason = reason, tint = tint,
-                rubyDelta = delta, rubyDeltaText = ChessPhoneText.rubyDelta(delta), showsRubyDelta = !isRobotMatch, rubyNote = note, isDraw = isDraw,
+                rubyDelta = delta, rubyDeltaText = ChessPhoneText.rubyDelta(delta), showsRubyDelta = !isRobotMatch && match.stake > 0, rubyNote = note, isDraw = isDraw,
             )
         }
 

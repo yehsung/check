@@ -142,7 +142,8 @@ internal fun BoxScope.ChessRulesSheet(initialMs: Long, incrementMs: Long, invite
 }
 
 /**
- * 판돈 시트 — **아무것도 안 골라진 채** 열리고, 판돈 3·5·10(서버 CHECK — `ChessStake`)은 고르기만, 신청은 맨 아래 채운 단추 하나.
+ * 판돈 시트 — **아무것도 안 골라진 채** 열리고, 판돈 칸(〔판 10〕 열거가 아니라 서버 로비 `stakes` — `ChessStore.offeredStakes`. 0 '판돈 없이'는
+ * 서버 목록에 0 이 있고 `features.stake_free` 가 켜졌을 때만 맨 앞에, 루비 그림 없이)은 고르기만, 신청은 맨 아래 채운 단추 하나.
  * INV-GamesChessScreen-a86d17f4 이식: 캡션이 **거짓말을 하지 않는 것**이 이 시트의 계약이다 — 신청만 한 상태에서는 0원도 안 움직이고 양쪽에서 빠지는 것은
  *   **수락하는 순간**이다(신청은 60초 뒤 만료되고 그때도 루비 이동이 없다). 캡션은 `ChessPhoneText.stakeCaption`(수락하는 순간 …) 그대로다.
  * 신청을 낼 수 있는가는 `GamesChessStakeSend.sendable` **한 곳**이다(요청이 나가는 마지막 문 — §8-17 깃발 · 잔액 · 다른 게임 판 · 내 판 · 보낸 신청).
@@ -166,7 +167,7 @@ internal fun BoxScope.ChessStakeSheet(games: GamesStore, chess: ChessStore, targ
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (stake in ChessStake.entries) {
+            for (stake in chess.offeredStakes) {
                 val isSelected = selected == stake
                 val affordable = GamesChessStakeSelection.affordable(stake.rawValue.toInt(), balance)
                 val shape = RoundedCornerShape(AingDimens.tileRadius)
@@ -182,9 +183,14 @@ internal fun BoxScope.ChessStakeSheet(games: GamesStore, chess: ChessStore, targ
                         .semantics(mergeDescendants = true) { contentDescription = ChessPhoneText.stakeOptionAccessibility(stake.rawValue); this.selected = isSelected },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BoardRuby(20.dp, Modifier.alpha(if (affordable) 1f else 0.5f))
-                        Text("${stake.rawValue}", style = BoardText.digits(BoardText.title3()), color = if (affordable) colors.label else colors.label3Text)
+                    if (stake.rawValue <= 0) {
+                        // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말(아래 줄 "전적만 남아요").
+                        Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = BoardText.subheadline().copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BoardRuby(20.dp, Modifier.alpha(if (affordable) 1f else 0.5f))
+                            Text("${stake.rawValue}", style = BoardText.digits(BoardText.title3()), color = if (affordable) colors.label else colors.label3Text)
+                        }
                     }
                     Text(ChessPhoneText.stakeGain(stake.rawValue), style = BoardText.digits(BoardText.caption()), color = if (affordable) colors.label2 else colors.label3Text)
                     if (isSelected) AingIcon(AppIcon.CheckCircleFill, contentDescription = null, size = 16.dp, tint = colors.accent)
@@ -196,7 +202,7 @@ internal fun BoxScope.ChessStakeSheet(games: GamesStore, chess: ChessStore, targ
                 Text(ChessPhoneText.myRubyTitle, style = BoardText.rowSubtitle(), color = colors.label2)
                 if (balance != null) { BoardRuby(14.dp); Text("$balance", style = BoardText.digits(BoardText.rowSubtitle()), color = colors.label) }
                 else Text(ChessPhoneText.unknownNumber, style = BoardText.rowSubtitle(), color = colors.label2)
-                if (ChessStake.entries.any { !GamesChessStakeSelection.affordable(it.rawValue.toInt(), balance) }) {
+                if (chess.offeredStakes.any { !GamesChessStakeSelection.affordable(it.rawValue.toInt(), balance) }) {
                     Text(ChessPhoneText.bulletPrefix + ChessPhoneText.stakeShortfall, style = BoardText.rowSubtitle(), color = colors.label2)
                 }
             }

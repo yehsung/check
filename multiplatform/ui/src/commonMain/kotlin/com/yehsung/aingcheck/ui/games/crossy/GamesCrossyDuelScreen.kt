@@ -159,8 +159,16 @@ fun GamesCrossyDuelScreen(
     var stakeTarget by remember { mutableStateOf<CrossyDuelUser?>(null) }
     LaunchedEffect(duel.match?.id) { stakeTarget = null }
     val colors = AingTheme.colors
+    // 〔판 10 · WP-05〕 판 화면 · 끝난 판의 [신고]·[차단](머리 ⋯ — group 은 report_target('duel_match'), legacy 는 report_content).
+    val duelSafety = remember { com.yehsung.aingcheck.ui.games.duel.DuelSafetyState() }
+    val messages = store.context.messagesSafety
+    val match = duel.match
+    val safetyTarget = if (messages != null && duel.phase != CrossyDuelPhase.lobby && match != null) {
+        com.yehsung.aingcheck.ui.games.duel.duelSafetyTarget(match.opponent.id, match.opponent.displayName, null) { id, name -> com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(id, name, match.id) }
+    } else null
+    com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets(duelSafety, messages)
     Column(modifier.fillMaxSize().background(colors.background)) {
-        GamesHeaderBar(CrossyDuelPhoneText.title, onBack = onBack)
+        GamesHeaderBar(CrossyDuelPhoneText.title, onBack = onBack, trailing = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } })
         when (duel.phase) {
             CrossyDuelPhase.lobby -> CrossyDuelLobby(store, duel, myUserID, onChallenge = { stakeTarget = it })
             else -> GamesCrossyDuelMatchView(duel, refreshHz, reduceMotion, Modifier.fillMaxSize().testTag(CrossyDuelTags.MATCH))
@@ -202,8 +210,9 @@ private fun CrossyDuelLobby(store: GamesStore, duel: CrossyDuelStore, myUserID: 
             InsetGroup { CrossyDuelOutgoingRow(duel, outgoing) }
         }
         // 1:1 대기방(판 9) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위.
-        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.crossyDuel)
-        SectionHeader(CrossyDuelPhoneText.usersTitle, padded = true)
+        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.crossyDuel, messages = store.context.messagesSafety)
+        // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람".
+        SectionHeader(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(CrossyDuelPhoneText.usersTitle, store.context.serverGate.state.isGroupMode), padded = true)
         InsetGroup { CrossyDuelUsers(duel, blockedBy, onChallenge) }
         SectionHeader(CrossyDuelPhoneText.recordTitle, padded = true)
         InsetGroup {
@@ -227,7 +236,7 @@ private fun CrossyDuelUsers(duel: CrossyDuelStore, blockedBy: GamesBusyGame?, on
         GroupRow(dividerInset = null) {
             when {
                 duel.lobbyLoadFailed -> LoadFailureRow(CrossyDuelPhoneText.usersLoadFailed) { duel.scope.launch { duel.refreshLobby() } }
-                duel.hasLoadedLobby -> Text(CrossyDuelPhoneText.emptyUsers, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                duel.hasLoadedLobby -> Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyEmpty(CrossyDuelPhoneText.emptyUsers, duel.isGroupMode), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
                 else -> LoadingRow(CrossyDuelPhoneText.loadingUsers)
             }
         }
@@ -318,7 +327,10 @@ private fun RemainingText(duel: CrossyDuelStore, expiresAt: SwiftDate) {
 
 // MARK: - 판돈 시트
 
-/** 판돈 고르기(3 · 5 · 10) → 신청. 잔액이 모자라는 칸은 흐리다(서버도 막는다). */
+/**
+ * 판돈 고르기 → 신청. 잔액이 모자라는 칸은 흐리다(서버도 막는다). 〔판 10〕 칸은 열거가 아니라 서버 로비 `stakes`(`CrossyDuelStore.offeredStakes`) —
+ * 0 '판돈 없이'는 서버 목록에 0 + `features.stake_free` 일 때만 맨 앞에, 루비 그림 없이 · 잔액 판정 없이.
+ */
 @Composable
 private fun CrossyDuelStakeSheet(store: GamesStore, duel: CrossyDuelStore, target: CrossyDuelUser, onDismiss: () -> Unit) {
     val colors = AingTheme.colors
@@ -328,8 +340,8 @@ private fun CrossyDuelStakeSheet(store: GamesStore, duel: CrossyDuelStore, targe
         GamesHeaderBar(CrossyDuelPhoneText.stakeTitle, subtitle = CrossyDuelPhoneText.stakePromptTitle(target.displayName), onBack = onDismiss, backIcon = AppIcon.Close)
         Column(Modifier.padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space2), verticalArrangement = Arrangement.spacedBy(AingDimens.space4)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CrossyDuelStake.entries.forEach { stake ->
-                    val affordable = balance?.let { it >= stake.rawValue } ?: true
+                duel.offeredStakes.forEach { stake ->
+                    val affordable = stake.rawValue <= 0 || (balance?.let { it >= stake.rawValue } ?: true)
                     val isSelected = selected == stake
                     val shape = RoundedCornerShape(AingDimens.tileRadius)
                     Box(
@@ -337,16 +349,17 @@ private fun CrossyDuelStakeSheet(store: GamesStore, duel: CrossyDuelStore, targe
                             .then(if (isSelected) Modifier.border(1.5.dp, colors.accent, shape) else Modifier)
                             .clickable(enabled = affordable && !duel.isBusy, role = Role.Button) { selected = stake }
                             .semantics {
-                                contentDescription = "판돈 ${stake.rawValue}"
+                                contentDescription = CrossyDuelPhoneText.stakeAccessibility(stake.rawValue)
                                 this.selected = isSelected
                             }
                             .testTag(CrossyDuelTags.stake(stake.rawValue)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            RubyPrice(stake.rawValue.toLong(), isShort = !affordable, art = rememberRubyArt(16f), gemSize = 16.dp, fontSize = 20f)
+                            if (stake.rawValue <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
+                            else RubyPrice(stake.rawValue.toLong(), isShort = !affordable, art = rememberRubyArt(16f), gemSize = 16.dp, fontSize = 20f)
                             Text(
-                                "이기면 +${DuelFee.winnerNet(stake.rawValue)}",
+                                CrossyDuelPhoneText.stakeGain(stake.rawValue),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal, fontFeatureSettings = TNUM),
                                 color = if (affordable) colors.label2 else colors.label3Text,
                             )
@@ -354,7 +367,7 @@ private fun CrossyDuelStakeSheet(store: GamesStore, duel: CrossyDuelStore, targe
                     }
                 }
             }
-            if (balance != null && CrossyDuelStake.entries.any { balance < it.rawValue }) {
+            if (balance != null && duel.offeredStakes.any { it.rawValue > 0 && balance < it.rawValue }) {
                 Text(CrossyDuelPhoneText.stakeShortfall, style = MaterialTheme.typography.bodySmall, color = colors.label2)
             }
             PillButton(
@@ -450,7 +463,8 @@ fun GamesCrossyDuelMatchView(duel: CrossyDuelStore, refreshHz: Int, reduceMotion
     if (confirmingResign) {
         AlertDialog(
             onDismissRequest = { confirmingResign = false },
-            title = { Text(CrossyDuelPhoneText.resignWarning) },
+            // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
+            title = { Text(if ((duel.match?.stake ?: 1) <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree else CrossyDuelPhoneText.resignWarning) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingResign = false
@@ -589,7 +603,7 @@ private fun ResultCard(duel: CrossyDuelStore, match: CrossyDuelMatchState) {
         CrossyDuelOutcome.loss -> colors.danger
         else -> colors.label2
     }
-    val reason = CrossyDuelNoticeText.endReason(match.endReason, match.outcome, match.meReady, match.opponentReady)
+    val reason = CrossyDuelNoticeText.endReason(match.endReason, match.outcome, match.meReady, match.opponentReady, stake = match.stake.toLong())
     Column(
         Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(16.dp)).padding(16.dp).semantics(mergeDescendants = true) { },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -602,7 +616,9 @@ private fun ResultCard(duel: CrossyDuelStore, match: CrossyDuelMatchState) {
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), color = colors.label,
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // 〔판 10〕 판돈 없는 판은 루비 줄 대신 "판돈 없는 판이에요"('±0' 을 내지 않는다).
+        if (match.stake <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             RubyIcon(rememberRubyArt(16f), size = 16.dp)
             Text(
                 CrossyDuelPhoneText.rubyLine(delta),

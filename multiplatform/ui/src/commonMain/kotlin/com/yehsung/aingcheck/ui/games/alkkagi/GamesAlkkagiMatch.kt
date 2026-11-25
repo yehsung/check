@@ -117,7 +117,7 @@ fun GamesAlkkagiMatchView(
             state.stake?.let { stake ->
                 StakeLine(stake.toInt(), prefix = AlkkagiPhoneText.stakeTitle, suffix = AlkkagiPhoneText.stakeGainSuffix(stake.toInt()))
             }
-            if (state.phase == AlkkagiMatchPhase.finished) GamesAlkkagiResultCard(alkkagi.outcome, alkkagi.endReason, alkkagi.rubyDelta)
+            if (state.phase == AlkkagiMatchPhase.finished) GamesAlkkagiResultCard(alkkagi.outcome, alkkagi.endReason, alkkagi.rubyDelta, stake = state.stake)
             PlayerRow(opponent, null, myColor.opponent, detail(model, myColor.opponent, state, state.opponentMissedTurns), isTurn(myColor.opponent, state), alkkagi)
             GamesAlkkagiBoardView(model, if (state.phase == AlkkagiMatchPhase.placing) myColor else null, refreshHz, reduceMotion)
             PlayerRow(myPeer, myName, myColor, detail(model, myColor, state, state.myMissedTurns), isTurn(myColor, state), alkkagi)
@@ -295,21 +295,24 @@ fun GamesAlkkagiPlacementBar(model: GamesAlkkagiBoardModel, ready: Boolean) {
 
 /** 결과 카드 — 결과 · 사유 · 루비. */
 @Composable
-fun GamesAlkkagiResultCard(outcome: AlkkagiOutcome?, reason: AlkkagiEndReason?, rubyDelta: Int?) {
+fun GamesAlkkagiResultCard(outcome: AlkkagiOutcome?, reason: AlkkagiEndReason?, rubyDelta: Int?, stake: Long? = null) {
     val colors = AingTheme.colors
     val tint = when (outcome) {
         AlkkagiOutcome.win -> colors.working
         AlkkagiOutcome.loss -> colors.danger
         else -> colors.label2
     }
-    val reasonText = AlkkagiNoticeText.endReason(reason, outcome)
+    val reasonText = AlkkagiNoticeText.endReason(reason, outcome, stake = stake)
     Column(
         Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(14.dp)).padding(12.dp).semantics(mergeDescendants = true) { },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(AlkkagiPhoneText.outcomeTitle(outcome), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = tint)
         if (reasonText.isNotEmpty()) Text(reasonText, style = MaterialTheme.typography.bodySmall, color = colors.label2, textAlign = TextAlign.Center)
-        if (rubyDelta != null) {
+        // 〔판 10〕 판돈 없는 판(0)은 루비 줄 대신 "판돈 없는 판이에요"('0 · 판돈을 돌려받았어요' 를 내지 않는다).
+        if (stake != null && stake <= 0) {
+            Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+        } else if (rubyDelta != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 RubyIcon(rememberRubyArt(16f), size = 16.dp)
                 Text(

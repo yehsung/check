@@ -108,5 +108,5 @@ object GamesReversiStakeSend {
         return selected
     }
 
-    fun affordable(stake: ReversiStake, balance: Long?): Boolean = balance == null || balance >= stake.rawValue
+    fun affordable(stake: ReversiStake, balance: Long?): Boolean = stake.rawValue <= 0 || balance == null || balance >= stake.rawValue
 }

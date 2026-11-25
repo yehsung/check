@@ -311,8 +311,9 @@ object GomokuPhoneText {
     const val stakeCaption: String = "수락하는 순간 두 사람 모두 걸고, 이기면 판돈만큼 더 받아요"
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
     const val stakePromptCaption: String = "판돈을 고르세요"
-    fun stakePromptChosen(stake: Int): String = "판돈 ${stakeLine(stake)}"
-    fun challengeWithStake(stake: Int): String = "$stake 걸고 도전하기"
+    /** 0(판돈 없이)이면 "판돈 없이" — '판돈 0 · 이기면 +0' 을 만들지 않는다(WP-05). */
+    fun stakePromptChosen(stake: Int): String = if (stake <= 0) DuelGroupText.stakeFree else "판돈 ${stakeLine(stake)}"
+    fun challengeWithStake(stake: Int): String = DuelGroupText.challengeWithStake(stake.toLong())
     const val stakeShortfall: String = "루비가 모자라요"
     const val incomingTitle: String = "받은 신청"
     const val outgoingTitle: String = "보낸 신청"
@@ -363,7 +364,7 @@ object GomokuPhoneText {
         if (reason == GomokuForbiddenReason.budget) "판정할 수 없는 자리예요" else "${reasonLabel(reason)}라 둘 수 없어요"
 
     /** "5 · 이기면 +5" — 꼬리 숫자는 **순이익**(`DuelFee.winnerNet` — v0.3.64 부터 수수료 0 이라 +판돈)이다. 결과 카드의 +N 과 같은 눈금. */
-    fun stakeLine(stake: Int): String = "$stake · 이기면 +${DuelFee.winnerNet(stake)}"
+    fun stakeLine(stake: Int): String = DuelGroupText.stakeLine(stake.toLong())
 
     fun stoneName(color: GomokuColor): String = if (color == GomokuColor.black) "흑 · 먼저 둬요" else "백"
 
@@ -410,10 +411,10 @@ object GomokuPhoneText {
     const val needsUpdate: String = "앱 업데이트가 필요해요"
 
     /** " · 이기면 +5"(판돈 5 의 줄 꼬리 — 순이익, `DuelFee.winnerNet`). */
-    fun stakeGainSuffix(stake: Int): String = " · 이기면 +${DuelFee.winnerNet(stake)}"
+    fun stakeGainSuffix(stake: Int): String = DuelGroupText.stakeGainSuffix(stake.toLong())
 
     /** "이기면 +5" — 판돈 시트의 칸 아래 줄(앞 가운뎃점 없음 · 순이익). 체스 `ChessPhoneText.stakeGain` 과 같은 말. */
-    fun stakeGain(stake: Int): String = "이기면 +${DuelFee.winnerNet(stake)}"
+    fun stakeGain(stake: Int): String = DuelGroupText.stakeGain(stake.toLong())
 
     /** "42초 남음"(받은 신청 머리 · 보낸 신청 부제). */
     fun remainingPhrase(seconds: Double): String = "${remaining(seconds)} 남음"

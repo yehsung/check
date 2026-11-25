@@ -23,7 +23,10 @@ enum class ChessRPCStatus(override val rawValue: String) : SwiftRawValued {
     targetFocused("target_focused"), targetOutdated("target_outdated"), busy("busy"), targetBusy("target_busy"),
     alreadyPending("already_pending"), insufficient("insufficient"), notFound("not_found"), notPending("not_pending"),
     expired("expired"), notActive("not_active"), stale("stale"), notYourTurn("not_your_turn"), illegal("illegal"),
-    retry("retry"), offerPending("offer_pending"), noOffer("no_offer"), unknown("unknown");
+    retry("retry"), offerPending("offer_pending"), noOffer("no_offer"),
+    /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
+    suspended("suspended"),
+    unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<ChessRPCStatus>("ChessRPCStatus", entries, unknown)
 }

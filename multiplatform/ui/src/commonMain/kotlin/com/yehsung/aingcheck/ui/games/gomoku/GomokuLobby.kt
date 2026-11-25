@@ -97,7 +97,7 @@ internal fun GomokuLobby(games: GamesStore, gomoku: GomokuStore, roster: GamesLo
         GomokuIncomingSection(gomoku)
         GomokuOutgoingSection(gomoku)
         // 1:1 대기방(판 9) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위(문이 닫혀 있으면 자리가 없다).
-        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(games.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.gomoku)
+        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(games.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.gomoku, messages = games.context.messagesSafety)
         Spacer(Modifier.height(AingDimens.rowSpacing))
         GomokuAIEntryCard(gomoku, onPlay = { state.showsAIPicker = true })
         GomokuOpponentsSection(games, gomoku, roster, onChallenge = { state.stakeTarget = it })
@@ -228,7 +228,9 @@ internal fun GomokuAIEntryCard(gomoku: GomokuStore, onPlay: () -> Unit) {
 internal fun GomokuOpponentsSection(games: GamesStore, gomoku: GomokuStore, roster: GamesLobbyRoster<GomokuUser>, onChallenge: (GomokuUser) -> Unit) {
     val colors = AingTheme.colors
     val users = games.gomokuLobbyUsers(roster)
-    BoardSectionHeader(GomokuPhoneText.lobbyTitle, trailing = if (users.isEmpty()) null else GomokuPhoneText.peopleCount(users.size))
+    // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람"(서버가 같은 그룹 사람만 싣는다 — 그룹 밖 상대는 기다리는 방에서).
+    val groupMode = games.context.serverGate.state.isGroupMode
+    BoardSectionHeader(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(GomokuPhoneText.lobbyTitle, groupMode), trailing = if (users.isEmpty()) null else GomokuPhoneText.peopleCount(users.size))
     BoardGroup {
         if (gomoku.lobbyLoadFailed) {
             BoardRow(divider = users.isNotEmpty()) { BoardLoadFailure(GomokuPhoneText.usersLoadFailed) { gomoku.scope.launch { gomoku.refreshLobby() } } }
@@ -236,7 +238,7 @@ internal fun GomokuOpponentsSection(games: GamesStore, gomoku: GomokuStore, rost
         if (users.isEmpty()) {
             if (!gomoku.lobbyLoadFailed) {
                 BoardRow {
-                    if (gomoku.hasLoadedLobby) Text(GomokuPhoneText.emptyUsers, style = BoardText.subheadline(), color = colors.label2)
+                    if (gomoku.hasLoadedLobby) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyEmpty(GomokuPhoneText.emptyUsers, groupMode), style = BoardText.subheadline(), color = colors.label2)
                     else BoardLoading(GomokuPhoneText.loadingUsers)
                 }
             }

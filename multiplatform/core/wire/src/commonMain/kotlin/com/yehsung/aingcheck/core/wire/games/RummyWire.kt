@@ -58,7 +58,10 @@ enum class RummyRPCStatus(override val rawValue: String) : SwiftRawValued {
     targetFocused("target_focused"), targetOutdated("target_outdated"), targetBusy("target_busy"), roomFull("room_full"),
     tooManyInvites("too_many_invites"), alreadyInvited("already_invited"), roomClosed("room_closed"), notInvited("not_invited"),
     notEnoughPlayers("not_enough_players"), seatsDropped("seats_dropped"), notFound("not_found"), notYourTurn("not_your_turn"),
-    stale("stale"), malformed("malformed"), tooFast("too_fast"), rejected("rejected"), notActive("not_active"), unknown("unknown");
+    stale("stale"), malformed("malformed"), tooFast("too_fast"), rejected("rejected"), notActive("not_active"),
+    /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
+    suspended("suspended"),
+    unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<RummyRPCStatus>("RummyRPCStatus", entries, unknown)
 }

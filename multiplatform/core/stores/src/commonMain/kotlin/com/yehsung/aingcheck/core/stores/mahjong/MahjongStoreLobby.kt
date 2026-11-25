@@ -73,7 +73,9 @@ internal fun MahjongStore.applyLobby(response: MahjongLobbyResponse, predatesWri
     val arriving = response.invites ?: emptyList()
     if (invites != arriving) invites = arriving
     val stakes = response.stakes
-    val first = stakes?.firstOrNull()
+    duelGroup.noteServerStakes(stakes?.map { it.toLong() })
+    // 〔판 10〕 첫 **양수** — 0(판돈 없이)은 문이 열렸을 때 사람이 고를 때만 든다.
+    val first = stakes?.firstOrNull { it > 0 } ?: stakes?.firstOrNull()
     if (stakes != null && first != null && selectedStake.rawValue !in stakes) selectedStake = MahjongStake.of(first) ?: selectedStake
     response.me?.let { me ->
         me.record?.let { if (record != it) record = it }
@@ -181,7 +183,7 @@ internal fun MahjongStore.handleRoomResponse(response: MahjongActionResponse, ac
             setNotice(MahjongNoticeText.droppedOthers(response.reasons?.values?.toList() ?: emptyList()))
         }
         MahjongRPCStatus.ok -> setNotice(if (action == MahjongNoticeText.Action.invite) MahjongNoticeText.invited else null)
-        else -> setNotice(MahjongNoticeText.status(response.status, action, response.need, response.have))
+        else -> setNotice(MahjongNoticeText.status(response.status, action, response.need, response.have, groupMode = isGroupMode))
     }
     val state = response.state
     val id = state?.match?.id ?: response.matchId?.lowercase()
@@ -262,7 +264,7 @@ fun MahjongStore.loadLobby() {
 internal suspend fun MahjongStore.refreshRanking() {
     if (!rankingEnabled || host?.session == null) return
     lastRankingRequestAt = clock()
-    when (val result = perform { s, t -> s.mahjongRanking(t) } ?: return) {
+    when (val result = perform { s, t -> s.mahjongRanking(t, duelGroup.rankQuery) } ?: return) {
         is DuelCall.Success -> {
             val response = result.value
             noteServerClock(response.serverNowMs)

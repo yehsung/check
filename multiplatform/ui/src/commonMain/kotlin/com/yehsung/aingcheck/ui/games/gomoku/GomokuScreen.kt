@@ -275,7 +275,8 @@ fun GomokuScreen(
             val chrome = gomoku.match?.let { com.yehsung.aingcheck.core.stores.gomoku.GomokuPhoneMatchChrome(it) }
             if (chrome != null) {
                 BoardConfirmOverlay(
-                    title = GomokuScreenText.resignConfirmTitle(chrome),
+                    // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다 — "기권하면 이번 판은 져요".
+                    title = if (!chrome.isAI && (gomoku.match?.stake ?: 1L) <= 0L) com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree else GomokuScreenText.resignConfirmTitle(chrome),
                     message = GomokuScreenText.resignConfirmMessage(chrome),
                     confirmTitle = GomokuPhoneText.resignNow,
                     cancelTitle = GomokuPhoneText.keepPlaying,
@@ -306,15 +307,23 @@ fun GomokuScreen(
             }
             state.reportTarget?.let { target ->
                 BoardSheetFrame(onDismiss = null, testTag = BoardSafetyTags.reportSheet) {
-                    safety.reportSheet(
-                        target,
-                        { blocked ->
-                            state.reportTarget = null
-                            // '신고하면서 차단'은 서버가 이미 차단했다 — 화면도 같은 순간에 상대 말을 덮는다(Swift `onSent(blocked)` → muteAfterBlock).
-                            if (blocked) gomoku.muteChatAfterBlock()
-                        },
-                        { state.reportTarget = null },
-                    )
+                    val onSent: (Boolean) -> Unit = { blocked ->
+                        state.reportTarget = null
+                        // '신고하면서 차단'은 서버가 이미 차단했다 — 화면도 같은 순간에 상대 말을 덮는다(Swift `onSent(blocked)` → muteAfterBlock).
+                        if (blocked) gomoku.muteChatAfterBlock()
+                    }
+                    // 〔판 10 · WP-05〕 판이 붙은 신고는 대결 신고 시트로 — 보내는 길을 모드가 가른다(group = report_target('duel_match'),
+                    // legacy = report_content 그대로). 메시지 스토어 문이 없는 조립(시험 · Windows)은 조립이 넣은 시트 그대로.
+                    val messages = games.context.messagesSafety
+                    val matchID = target.matchID
+                    if (messages != null && matchID != null) {
+                        com.yehsung.aingcheck.ui.games.duel.DuelReportSheet(
+                            messages, com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(target.peerID, target.peerName, matchID),
+                            onSent = onSent, onClose = { state.reportTarget = null },
+                        )
+                    } else {
+                        safety.reportSheet(target, onSent) { state.reportTarget = null }
+                    }
                 }
             }
         }
@@ -405,8 +414,11 @@ internal fun BarIcon(icon: AppIcon, label: String, tag: String, enabled: Boolean
     }
 }
 
-/** 신고·차단 대상 — **사람**이다(대국 채팅 줄은 1:1 메시지와 다른 표라 그 id 로는 운영자가 못 찾는다 — 메시지 id 를 싣지 않는다). */
-data class BoardReportTarget(val peerID: String, val peerName: String)
+/**
+ * 신고·차단 대상 — **사람**이다(대국 채팅 줄은 1:1 메시지와 다른 표라 그 id 로는 운영자가 못 찾는다 — 메시지 id 를 싣지 않는다).
+ * 〔판 10 · WP-05〕 [matchID] 는 그 사람과 둔 판(group 모드 신고가 `report_target('duel_match', p_ref=판 id)` 로 붙인다 — legacy 는 쓰지 않는다).
+ */
+data class BoardReportTarget(val peerID: String, val peerName: String, val matchID: String? = null)
 
 /**
  * 대국 채팅 서랍의 신고·차단 문(메시지 탭 스토어·시트 — 조립이 넣는다). 없으면 ⋯ 메뉴를 세우지 않는다(Swift `messages == nil`).

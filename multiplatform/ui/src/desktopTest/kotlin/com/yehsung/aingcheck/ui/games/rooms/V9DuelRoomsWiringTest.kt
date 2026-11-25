@@ -31,13 +31,14 @@ class V9DuelRoomsWiringTest {
     @Test
     fun sixLobbiesDrawTheSectionForTheirOwnGameOnlyWhenTheDoorIsOpen() {
         val g = "ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/games"
+        // 〔판 10 · WP-05〕 셋째 인자 = 신고 문(메시지 스토어 — 방 줄 ⋯).
         val lobbies = listOf(
-            "$g/gomoku/GomokuLobby.kt" to "games.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.gomoku",
-            "$g/chess/ChessScreen.kt" to "games.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.chess",
-            "$g/tetris/GamesTetrisDuelScreen.kt" to "store.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.tetris",
-            "$g/reversi/ReversiScreen.kt" to "games.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.reversi",
-            "$g/crossy/GamesCrossyDuelScreen.kt" to "store.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.crossyDuel",
-            "$g/alkkagi/GamesAlkkagiScreen.kt" to "store.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi",
+            "$g/gomoku/GomokuLobby.kt" to "games.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.gomoku,messages=games.context.messagesSafety",
+            "$g/chess/ChessScreen.kt" to "games.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.chess,messages=games.context.messagesSafety",
+            "$g/tetris/GamesTetrisDuelScreen.kt" to "store.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.tetris,messages=store.context.messagesSafety",
+            "$g/reversi/ReversiScreen.kt" to "games.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.reversi,messages=games.context.messagesSafety",
+            "$g/crossy/GamesCrossyDuelScreen.kt" to "store.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.crossyDuel,messages=store.context.messagesSafety",
+            "$g/alkkagi/GamesAlkkagiScreen.kt" to "store.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi,messages=store.context.messagesSafety",
         )
         for ((file, args) in lobbies) assertTrue(code(file).contains("GamesDuelRoomsSection($args)"), "$file 에 대기방 절이 없다")
         val section = code("$g/rooms/GamesDuelRoomsSection.kt")

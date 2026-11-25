@@ -57,6 +57,8 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.time.TimeSource
+import com.yehsung.aingcheck.core.stores.games.DuelGroupState
+import com.yehsung.aingcheck.core.stores.games.DuelStakes
 
 class CrossyDuelStore(
     host: CrossyDuelStoreHost? = null,
@@ -217,6 +219,19 @@ class CrossyDuelStore(
     /** 순위 적재의 주 스위치. 기본 false — 켜는 곳은 앱 배선 한 줄. */
     var rankingEnabled: Boolean = false
     var selectedStake: CrossyDuelStake by mutableStateOf(CrossyDuelStake.three)
+
+    /** 〔판 10 · WP-05〕 대결 묶음 상태(서버 판돈 목록 · 순위 범위). 로그아웃 reset 이 비운다. */
+    val duelGroup: DuelGroupState = DuelGroupState()
+
+    /** '판돈 없이' 기능 문(`features.stake_free`). 호스트가 없으면(미리보기) 꺼짐. */
+    val stakeFreeOpen: Boolean get() = host?.groupGates?.stakeFree == true
+
+    /** group 모드인가(로비 글 · 빠른 문구만). 모르면 legacy. */
+    val isGroupMode: Boolean get() = host?.groupGates?.isGroupMode == true
+
+    /** 판돈 시트가 그릴 칸 — **열거가 아니라 서버 `stakes`**. 0 칸은 서버 목록에 0 이 있고 문이 열렸을 때만 맨 앞에. */
+    val offeredStakes: List<CrossyDuelStake>
+        get() = DuelStakes.offered(CrossyDuelStake.entries, { it.rawValue.toLong() }, duelGroup.serverStakes, stakeFreeOpen)
     /** 차단으로 걷어낸 상대(소유자가 채운다). */
     var hiddenPeerIDs: Set<String> by mutableStateOf(emptySet())
 
@@ -517,6 +532,7 @@ class CrossyDuelStore(
         noteServerNow(response.serverNowMs)
         if (availability != CrossyDuelAvailability.available) availability = CrossyDuelAvailability.available
         if (lobbyLoadFailed) lobbyLoadFailed = false
+        duelGroup.noteServerStakes(response.stakes)
         val light = isLightLobby(response)
         if (!light) {
             if (!hasLoadedLobby) hasLoadedLobby = true
@@ -827,7 +843,7 @@ class CrossyDuelStore(
                 is DuelCall.Success -> {
                     val response = result.value
                     noteServerNow(response.serverNowMs)
-                    setNotice(CrossyDuelNoticeText.challenge(response.status, response.need, response.have))
+                    setNotice(CrossyDuelNoticeText.challenge(response.status, response.need, response.have, groupMode = isGroupMode))
                     if (response.status != CrossyDuelRPCStatus.ok) logNotice("challenge refused status=${response.status.rawValue}")
                     when (response.status) {
                         CrossyDuelRPCStatus.ok -> {
@@ -1083,6 +1099,7 @@ class CrossyDuelStore(
 
     /** 로그아웃 · 계정 전환. 판·신청·목록을 비운다. **배선 값**(`rankingEnabled` · 시계 · 주기 · UI 문)은 건드리지 않는다. */
     fun reset() {
+        duelGroup.reset()
         resetGeneration += 1
         stopPolling()
         discardDuel()

@@ -267,7 +267,9 @@ private fun JoinInfo(item: RummyJoinable, blockText: String?, entry: GamesRummyE
             style = rowTitleStyle(), color = colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            RubyPrice(item.room.stake ?: 0L, isShort = false, art = rememberRubyArt(14f), gemSize = 14.dp, fontSize = 13f)
+            // 〔판 10〕 판돈 없는 방은 루비 그림 없이 "판돈 없이".
+            if ((item.room.stake ?: 0L) <= 0L) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = rowSubtitleStyle(), color = colors.label2, maxLines = 1)
+            else RubyPrice(item.room.stake ?: 0L, isShort = false, art = rememberRubyArt(14f), gemSize = 14.dp, fontSize = 13f)
             Text("· ${GamesRummyLobbyPlan.joinSeatChip(item)}", style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2, maxLines = 1)
         }
         if (blockText != null && !entry.duelsLocked) Text(blockText, style = rowSubtitleStyle(), color = colors.danger)
@@ -348,7 +350,8 @@ private fun StakeShortLine(stake: Long, entry: GamesRummyEntry) {
 @Composable
 private fun GamesRummyTableOptions(rummy: RummyStore, entry: GamesRummyEntry, tileFill: Color) {
     val colors = AingTheme.colors
-    val stakes = rummy.lobby?.stakes?.takeIf { it.isNotEmpty() } ?: GamesRummyLobbyPlan.defaultStakes
+    // 〔판 10〕 서버 로비 `stakes` — 0 '판돈 없이'는 서버 목록에 0 + `features.stake_free` 일 때만 맨 앞(`RummyStore.offeredStakes`).
+    val stakes = rummy.offeredStakes
     val selected = rummy.selectedStake
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -395,7 +398,9 @@ private fun StakeChip(stake: Long, isSelected: Boolean, affordable: Boolean, not
             .testTag(GamesRummyLobbyTags.stake(stake)),
         contentAlignment = Alignment.Center,
     ) {
-        RubyPrice(stake, isShort = !affordable, art = rememberRubyArt(18f), gemSize = 18.dp, fontSize = 17f)
+        // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말.
+        if (stake <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = rowTitleStyle().copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
+        else RubyPrice(stake, isShort = !affordable, art = rememberRubyArt(18f), gemSize = 18.dp, fontSize = 17f)
     }
 }
 

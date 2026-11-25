@@ -55,6 +55,9 @@ data class AlkkagiParameters(
     @SerialName("p_pull_y") val pPullY: Double? = null,
     @SerialName("p_body") val pBody: String? = null,
     @SerialName("p_muted") val pMuted: Boolean? = null,
+    /** 〔판 10〕 순위 범위(§13-6 G) — 값이 있을 때만 키. */
+    @SerialName("p_scope") val pScope: String? = null,
+    @SerialName("p_team_id") val pTeamID: String? = null,
 )
 
 /** 한 번의 동작(Swift `AlkkagiCall`). 동작마다 한 번 만든 값이 세션 · 교착 재시도에 그대로 다시 쓰인다(action_id 멱등). uuid 는 소문자 글자. */
@@ -72,6 +75,9 @@ sealed interface AlkkagiCall {
     data class ChatMute(val matchID: String, val muted: Boolean, val actionID: String) : AlkkagiCall
     data class Leave(val matchID: String, val expectedRevision: Long, val actionID: String) : AlkkagiCall
     data object Ranking : AlkkagiCall
+
+    /** 〔판 10 · WP-05〕 범위를 실은 순위(`p_scope` · `p_team_id` 는 값이 있을 때만). legacy 질의는 [Ranking] 을 쓴다(본문 글자까지 지금과 같게). */
+    data class ScopedRanking(val scope: String?, val teamID: String?) : AlkkagiCall
     data class Watch(val matchID: String?) : AlkkagiCall
     data class WatchLive(val matchID: String?) : AlkkagiCall
 
@@ -90,6 +96,7 @@ sealed interface AlkkagiCall {
             is ChatMute -> AlkkagiWire.RPC.chatMute
             is Leave -> AlkkagiWire.RPC.leave
             Ranking -> AlkkagiWire.RPC.ranking
+            is ScopedRanking -> AlkkagiWire.RPC.ranking
             is Watch -> AlkkagiWire.RPC.watch
             is WatchLive -> AlkkagiWire.RPC.watchLive
         }
@@ -111,6 +118,7 @@ sealed interface AlkkagiCall {
             is ChatSend -> AlkkagiParameters(pMatchID = matchID, pBody = body, pActionID = actionID)
             is ChatMute -> AlkkagiParameters(pMatchID = matchID, pMuted = muted, pActionID = actionID)
             Ranking -> AlkkagiParameters()
+            is ScopedRanking -> AlkkagiParameters(pScope = scope, pTeamID = teamID)
             is Watch -> AlkkagiParameters(pMatchID = matchID)
             is WatchLive -> AlkkagiParameters(pMatchID = matchID)
         }
@@ -122,7 +130,10 @@ enum class AlkkagiRPCStatus(override val rawValue: String) : SwiftRawValued {
     ok("ok"), stale("stale"), invalid("invalid"), busy("busy"), expired("expired"), forbidden("forbidden"), blackout("blackout"),
     insufficient("insufficient"), notSignedIn("not_signed_in"), unsupportedClient("unsupported_client"), notFound("not_found"),
     notPending("not_pending"), notActive("not_active"), alreadyPending("already_pending"), targetBusy("target_busy"),
-    targetFocused("target_focused"), targetOutdated("target_outdated"), rateLimited("rate_limited"), unknown("unknown");
+    targetFocused("target_focused"), targetOutdated("target_outdated"), rateLimited("rate_limited"),
+    /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
+    suspended("suspended"),
+    unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<AlkkagiRPCStatus>("AlkkagiRPCStatus", entries, unknown)
 }

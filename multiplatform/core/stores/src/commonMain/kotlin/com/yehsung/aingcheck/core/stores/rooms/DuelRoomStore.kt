@@ -13,7 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
+import com.yehsung.aingcheck.core.session.app.GroupGates
 import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.stores.games.DuelStakes
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoom
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomCall
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame
@@ -30,10 +32,15 @@ import kotlinx.coroutines.launch
 /** 방 RPC 한 번(시험이 바꿔 낀다). */
 fun interface DuelRoomServing {
     suspend fun call(call: DuelRoomCall): DuelRoomsResponse
+
+    /** 〔판 10 · WP-05〕 서버 문(모드 · `features.stake_free`). 기본 legacy(시험 가짜 · Windows) — 폰은 [DuelRoomLiveService] 가 세션의 서버 문을 빌린다. */
+    val groupGates: GroupGates get() = GroupGates.legacyFallback
 }
 
 /** 실제 서버 — 1:1 대결 RPC 공용 몸통(duelRPC)으로 부른다. 세션이 바뀌면 결과를 버린다. */
 class DuelRoomLiveService(private val context: SessionContext) : DuelRoomServing {
+    override val groupGates: GroupGates get() = context.serverGate.state.gates
+
     override suspend fun call(call: DuelRoomCall): DuelRoomsResponse {
         val userID = context.sessionStore.userID ?: throw kotlinx.coroutines.CancellationException("로그인 전")
         val generation = context.generation
@@ -52,8 +59,8 @@ class DuelRoomLiveService(private val context: SessionContext) : DuelRoomServing
 object DuelRoomsRules {
     /** 목록을 다시 읽는 주기(초) — 맥 DuelRoomsTab 과 같은 15초. */
     const val refreshSeconds = 15.0
-    /** 이 방에 들어갈 루비가 있는가(잔액을 모르면 막지 않는다 — 서버가 다시 잰다). */
-    fun affordable(stake: Long, balance: Long?): Boolean = (balance ?: Long.MAX_VALUE) >= stake
+    /** 이 방에 들어갈 루비가 있는가(잔액을 모르면 막지 않는다 — 서버가 다시 잰다). 판돈 없는 방(0)은 언제나 참. */
+    fun affordable(stake: Long, balance: Long?): Boolean = DuelStakes.affordable(stake, balance)
     /** [참가]를 누를 수 있는가: 루비 · 걸린 일 없음 · 이 게임에 내 방이 열려 있지 않음. */
     fun canJoin(room: DuelRoom, store: DuelRoomStore, game: DuelRoomGame): Boolean =
         affordable(room.stake, store.rubyBalance) && !store.isBusy && store.myOpenRoom(game) == null
@@ -112,6 +119,15 @@ class DuelRoomStore(
     private var lastSignalPingAt = Double.NEGATIVE_INFINITY
 
     val isAvailable: Boolean get() = service != null && doorOpen == true
+
+    /** 〔판 10 · WP-05〕 '판돈 없이' 기능 문(`features.stake_free`). */
+    val stakeFreeOpen: Boolean get() = service?.groupGates?.stakeFree == true
+
+    /** group 모드인가(신고 길 · 로비 글). */
+    val isGroupMode: Boolean get() = service?.groupGates?.isGroupMode == true
+
+    /** 방 만들기 판돈 칸 — 서버 `stakes`. 0 '판돈 없이'는 서버 목록에 0 + 문이 열렸을 때만 맨 앞(대결 8종과 같은 규칙). */
+    val offeredStakes: List<Long> get() = DuelStakes.offered(stakes, stakeFreeOpen)
     val serverNowMs: Double get() = clockMs() + serverOffsetMs
 
     fun rooms(game: DuelRoomGame): List<DuelRoom> = rooms[game] ?: emptyList()

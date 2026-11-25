@@ -269,12 +269,20 @@ private fun PotText(room: RummyRoom?, onFelt: Boolean, modifier: Modifier = Modi
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            RubyIcon(rememberRubyArt(17f), size = 17.dp)
+        // 〔판 10 · WP-05〕 판돈 없는 탁자는 루비 그림 · 0 없이 "판돈 없이" 한 낱말.
+        if (GamesRummyRoomPlan.isStakeFree(room)) {
             Text(
-                GamesRummyRoomPlan.potTotal(room).toString(),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black, fontFeatureSettings = TNUM), color = primary, maxLines = 1, softWrap = false,
+                com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black), color = primary, maxLines = 1, softWrap = false,
             )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                RubyIcon(rememberRubyArt(17f), size = 17.dp)
+                Text(
+                    GamesRummyRoomPlan.potTotal(room).toString(),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black, fontFeatureSettings = TNUM), color = primary, maxLines = 1, softWrap = false,
+                )
+            }
         }
         val small = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TNUM)
         Text(GamesRummyRoomPlan.potFormula(room), style = small.copy(fontWeight = FontWeight.SemiBold), color = secondary, maxLines = 1, softWrap = false)

@@ -238,6 +238,11 @@ fun GamesMahjongMatchResultCard(store: GamesStore, mahjong: MahjongStore, payloa
             Spacer(Modifier.weight(1f))
             Text(GamesMahjongText.matchEnd(payload.match?.endReason), fontSize = 12.sp, color = GamesMahjongPalette.secondary, maxLines = 2, textAlign = TextAlign.End)
         }
+        // 〔판 10 · WP-05〕 판돈 없는 판은 자리마다 루비 칸(루비 그림 + 0)을 그리지 않고 이 한 줄로 말한다.
+        val stakeFree = payload.match?.stake?.let { it <= 0 } == true
+        if (stakeFree && !mahjong.isPractice) {
+            Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, fontSize = 12.sp, color = GamesMahjongPalette.secondary)
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             seats.forEach { seat ->
                 val mine = seat.seatNo == payload.mySeat
@@ -256,7 +261,7 @@ fun GamesMahjongMatchResultCard(store: GamesStore, mahjong: MahjongStore, payloa
                         }
                         Text("${GamesMahjongText.grouped(seat.finalScore ?: seat.score ?: 0)}점", style = LocalTextStyle.current.copy(fontSize = 12.sp, fontFeatureSettings = TNUM), color = GamesMahjongPalette.secondary)
                     }
-                    if (!mahjong.isPractice && payload.match?.isVoid != true) {
+                    if (!mahjong.isPractice && payload.match?.isVoid != true && !stakeFree) {
                         val net = (seat.payout ?: 0) - stake
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             RubyIcon(ruby, size = 13.dp)
@@ -282,6 +287,8 @@ fun GamesMahjongMatchResultCard(store: GamesStore, mahjong: MahjongStore, payloa
                     enabled = !mahjong.isWorking && store.mahjongEntryBlock == null && mahjong.duelsEnabled,
                 ) {
                     store.mahjongDismissedMatchID = payload.match?.id
+                    // 〔판 10 · WP-05〕 판돈 없는 판의 '한 판 더'는 판돈 없이 그대로(다시 신청은 0 을 지킨다).
+                    if (payload.match?.stake == 0) mahjong.selectedStake = com.yehsung.aingcheck.core.stores.mahjong.MahjongStake.zero
                     mahjong.scope.launch { mahjong.createRoom() }
                 }
             }

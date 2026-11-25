@@ -81,7 +81,9 @@ suspend fun RummyStore.applyLobby(response: RummyLobby, revision: Int? = null) {
     publishLobby()
     applyRuby(response.me?.rubyBalance)
     val stakes = response.stakes
-    if (!stakes.isNullOrEmpty() && selectedStake !in stakes) selectedStake = stakes.first()
+    duelGroup.noteServerStakes(stakes)
+    // 〔판 10〕 고른 판돈이 목록에 없으면 첫 **양수** — 0(판돈 없이)은 문이 열렸을 때 사람이 고를 때만 든다.
+    if (!stakes.isNullOrEmpty() && selectedStake !in stakes) selectedStake = stakes.firstOrNull { it > 0 } ?: stakes.first()
     // 새 초대 — 방 id 마다 **한 번**. 차단한 방장의 초대·잠긴 빌드는 알리지 않는다(본 것으로는 적는다).
     for (room in response.invites ?: emptyList()) {
         if (room.id in seenInviteIDs) continue
@@ -433,7 +435,7 @@ suspend fun RummyStore.loadRanking() {
     val generation = resetGeneration
     try {
         lastRankingRequestAt = clock()
-        val result = perform("loadRanking") { service, token -> service.rummyRanking(token) } ?: return
+        val result = perform("loadRanking") { service, token -> service.rummyRanking(token, duelGroup.rankQuery) } ?: return
         when (result) {
             is DuelCall.Success -> {
                 val response = result.value
@@ -469,7 +471,7 @@ internal fun RummyStore.noteRefusal(response: RummyActionResponse, action: Rummy
         noteUpdateRequired()
         return
     }
-    setNotice(RummyNoticeText.status(response.status, action))
+    setNotice(RummyNoticeText.status(response.status, action, groupMode = isGroupMode))
 }
 
 /** 받은 초대 카드 하나를 걷는다(원본과 거울 둘 다). */

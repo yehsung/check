@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.stores.games.DuelReportTarget
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore
 import com.yehsung.aingcheck.core.stores.rooms.DuelRoomsRules
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoom
@@ -45,6 +47,9 @@ import com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomText
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
+import com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu
+import com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets
+import com.yehsung.aingcheck.ui.games.duel.DuelSafetyState
 import com.yehsung.aingcheck.ui.games.minigame.kit.GroupRow
 import com.yehsung.aingcheck.ui.games.minigame.kit.InsetGroup
 import com.yehsung.aingcheck.ui.games.minigame.kit.PersonAvatar
@@ -76,9 +81,11 @@ object DuelRoomsTags {
 /**
  * 로비에 끼우는 '기다리는 방' 절. [store] 가 없거나(Windows v1 동결 · 시험) 문이 열려 있지 않으면 빈 자리다(처음 한 번은 묻는다).
  * 머리는 로비의 다른 절과 같은 여백(padded) — 위 간격은 머리가 준다.
+ * 〔판 10 · WP-05〕 [messages] 가 있으면 남의 방 줄마다 ⋯([신고하기] · [차단하기] — group 은 report_target('duel_room'), legacy 는 report_content).
+ * 판돈 0 방은 루비 그림 없이 "판돈 없이". 방 만들기 판돈 칸은 서버 `stakes`(0 은 `features.stake_free` 일 때만).
  */
 @Composable
-fun GamesDuelRoomsSection(store: DuelRoomStore?, game: DuelRoomGame) {
+fun GamesDuelRoomsSection(store: DuelRoomStore?, game: DuelRoomGame, messages: MessagesStore? = null) {
     if (store == null) return
     // 처음 한 번 묻고, 문이 열려 있는 동안 15초마다 목록을 다시 읽는다(화면이 사라지면 작업이 끝난다).
     LaunchedEffect(store, game) {
@@ -90,6 +97,7 @@ fun GamesDuelRoomsSection(store: DuelRoomStore?, game: DuelRoomGame) {
     }
     if (store.doorOpen != true) return
     var creating by remember(game) { mutableStateOf(false) }
+    val safety = remember { DuelSafetyState() }
     val scope = rememberCoroutineScope()
     val colors = AingTheme.colors
     val rubyArt = rememberRubyArt(13f)
@@ -104,7 +112,7 @@ fun GamesDuelRoomsSection(store: DuelRoomStore?, game: DuelRoomGame) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(DuelRoomText.myRoomTitle, style = rowTitleStyle().copy(fontWeight = FontWeight.SemiBold), color = colors.label)
-                            RubyIcon(rubyArt, size = 13.dp)
+                            if (mine.stake > 0) RubyIcon(rubyArt, size = 13.dp)
                             Text(DuelRoomText.stakeLine(mine.stake), style = rowSubtitleStyle().copy(fontWeight = FontWeight.SemiBold), color = colors.label)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -139,10 +147,12 @@ fun GamesDuelRoomsSection(store: DuelRoomStore?, game: DuelRoomGame) {
                     Text(if (game in store.loadedGames) DuelRoomText.emptyRooms else DuelRoomText.loading, style = rowSubtitleStyle(), color = colors.label2)
                 }
             } else {
-                rooms.forEachIndexed { index, room -> RoomRow(store, game, room, isLast = index == rooms.size - 1) }
+                val myID = messages?.context?.sessionStore?.userID?.lowercase()
+                rooms.forEachIndexed { index, room -> RoomRow(store, game, room, isLast = index == rooms.size - 1, safety = if (messages != null) safety else null, myID = myID) }
             }
         }
     }
+    DuelSafetySheets(safety, messages)
 }
 
 @Composable
@@ -162,7 +172,7 @@ private fun CreateRow(store: DuelRoomStore, game: DuelRoomGame, onDone: () -> Un
             Text(DuelRoomText.createHint, style = rowSubtitleStyle(), color = colors.label2)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(DuelRoomText.stakeLabel, style = rowSubtitleStyle(), color = colors.label2)
-                for (stake in store.stakes) {
+                for (stake in store.offeredStakes) {
                     val affordable = DuelRoomsRules.affordable(stake, store.rubyBalance)
                     val selected = store.selectedStake == stake
                     val shape = RoundedCornerShape(9.dp)
@@ -178,8 +188,13 @@ private fun CreateRow(store: DuelRoomStore, game: DuelRoomGame, onDone: () -> Un
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        RubyIcon(rubyArt, size = 12.dp)
-                        Text("$stake", style = rowTitleStyle().copy(fontWeight = FontWeight.SemiBold), color = if (affordable) colors.label else colors.label3)
+                        // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말.
+                        if (stake <= 0) {
+                            Text(DuelRoomText.stakeFree, style = rowTitleStyle().copy(fontWeight = FontWeight.SemiBold), color = colors.label)
+                        } else {
+                            RubyIcon(rubyArt, size = 12.dp)
+                            Text("$stake", style = rowTitleStyle().copy(fontWeight = FontWeight.SemiBold), color = if (affordable) colors.label else colors.label3)
+                        }
                     }
                 }
             }
@@ -197,7 +212,7 @@ private fun CreateRow(store: DuelRoomStore, game: DuelRoomGame, onDone: () -> Un
 }
 
 @Composable
-private fun RoomRow(store: DuelRoomStore, game: DuelRoomGame, room: DuelRoom, isLast: Boolean) {
+private fun RoomRow(store: DuelRoomStore, game: DuelRoomGame, room: DuelRoom, isLast: Boolean, safety: DuelSafetyState? = null, myID: String? = null) {
     val colors = AingTheme.colors
     val scope = rememberCoroutineScope()
     val rubyArt = rememberRubyArt(13f)
@@ -208,9 +223,15 @@ private fun RoomRow(store: DuelRoomStore, game: DuelRoomGame, room: DuelRoom, is
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = rowTitleStyle().copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                RubyIcon(rubyArt, size = 12.dp)
-                Text("${room.stake} · ${DuelRoomText.waiting(store.waitedSeconds(room))}", style = rowSubtitleStyle(), color = colors.label2, maxLines = 1)
+                // 〔판 10〕 판돈 없는 방은 루비 그림 없이 "판돈 없이 · 방금".
+                if (room.stake > 0) RubyIcon(rubyArt, size = 12.dp)
+                Text(DuelRoomText.roomLine(room.stake, store.waitedSeconds(room)), style = rowSubtitleStyle(), color = colors.label2, maxLines = 1)
             }
+        }
+        // 〔판 10 · WP-05〕 남의 방 — ⋯ [신고하기] · [차단하기](방장 사람 + 방 id).
+        val hostID = room.host?.userID
+        if (safety != null && !hostID.isNullOrEmpty() && hostID.lowercase() != myID) {
+            DuelSafetyMenu(DuelReportTarget.room(hostID, name, room.id), safety)
         }
         Spacer(Modifier.width(8.dp))
         PillButton(

@@ -288,9 +288,12 @@ fun ChessScreen(
             haptics.performHapticFeedback(if (chess.match?.outcome == ChessMatchOutcome.won) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
         }
     }
+    // 〔판 10 · WP-05〕 판 화면 · 끝난 판의 [신고]·[차단](머리 ⋯ — group 은 report_target('duel_match'), legacy 는 report_content).
+    val duelSafety = remember { com.yehsung.aingcheck.ui.games.duel.DuelSafetyState() }
+    com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets(duelSafety, games.context.messagesSafety)
     Box(modifier.fillMaxSize().background(colors.background).testTag(ChessScreenTags.screen)) {
         Column(Modifier.fillMaxSize()) {
-            ChessTopBar(chess, onBack = { if (!state.handleBack(chess)) onLeave() })
+            ChessTopBar(chess, onBack = { if (!state.handleBack(chess)) onLeave() }, safety = if (games.context.messagesSafety != null) duelSafety else null)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (chess.phase) {
                     // 대국·결과는 한 화면이 맡는다. 판이 없으면 로비(늦게 온 응답이 단계만 올려 놓고 판을 못 세운 틈). 로봇 판은 로봇 화면(덮개)이 그린다.
@@ -327,7 +330,12 @@ fun ChessScreen(
         if (state.confirmsResign) {
             val robot = chess.isAIMatch
             BoardConfirmOverlay(
-                title = if (robot) ChessPhoneText.robotResignConfirmTitle else ChessPhoneText.resignConfirmTitle,
+                title = when {
+                    robot -> ChessPhoneText.robotResignConfirmTitle
+                    // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
+                    (chess.match?.stake ?: 1L) <= 0L -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree
+                    else -> ChessPhoneText.resignConfirmTitle
+                },
                 message = if (robot) ChessPhoneText.robotNoRecord else ChessPhoneText.resignConfirmMessage,
                 confirmTitle = ChessPhoneText.resignNow, cancelTitle = ChessPhoneText.keepPlaying,
                 onConfirm = {
@@ -352,7 +360,7 @@ fun ChessScreen(
 
 /** 머리 줄: 뒤로 · 가운데 제목(대국 중이면 판돈 부제 + 관전자 수) · 규칙 책. */
 @Composable
-private fun ChessTopBar(chess: ChessStore, onBack: () -> Unit) {
+private fun ChessTopBar(chess: ChessStore, onBack: () -> Unit, safety: com.yehsung.aingcheck.ui.games.duel.DuelSafetyState? = null) {
     val colors = AingTheme.colors
     val match = chess.match
     val inMatch = match != null && !chess.isAIMatch && chess.phase != ChessPhase.lobby
@@ -369,7 +377,11 @@ private fun ChessTopBar(chess: ChessStore, onBack: () -> Unit) {
             }
         }
         BarIcon(AppIcon.MenuBook, ChessPhoneText.rulesTitle, ChessScreenTags.rules) { chess.isRulesVisible = true }
-        Spacer(Modifier.size(AingDimens.minimumTarget))
+        val opponent = match?.opponent
+        val target = if (inMatch && safety != null && match != null && opponent != null) {
+            com.yehsung.aingcheck.ui.games.duel.duelSafetyTarget(opponent.id, opponent.displayName, null) { id, name -> com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(id, name, match.id) }
+        } else null
+        if (target != null && safety != null) com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(target, safety) else Spacer(Modifier.size(AingDimens.minimumTarget))
     }
 }
 
@@ -413,7 +425,7 @@ internal fun ChessLobby(games: GamesStore, chess: ChessStore, roster: GamesLobby
         ChessIncoming(games, chess, state)
         ChessOutgoing(chess)
         // 1:1 대기방(판 9) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위.
-        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(games.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.chess)
+        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(games.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.chess, messages = games.context.messagesSafety)
         Spacer(Modifier.height(AingDimens.rowSpacing))
         // 로봇과 두기 — 사람 목록 바로 위. 판돈도 순위도 없고 로그인을 보지 않는다.
         ChessRobotEntry(chess, onOpen = { state.robotScreenOpen = true })
@@ -506,12 +518,14 @@ private fun ChessOpponents(games: GamesStore, chess: ChessStore, roster: GamesLo
     val colors = AingTheme.colors
     val users = games.chessLobbyUsers(roster)
     val facts = remember(chess) { ChessGateFacts(chess) }
-    BoardSectionHeader(ChessPhoneText.lobbyTitle, trailing = if (users.isEmpty()) null else ChessPhoneText.peopleCount(users.size))
+    // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람".
+    val groupMode = games.context.serverGate.state.isGroupMode
+    BoardSectionHeader(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(ChessPhoneText.lobbyTitle, groupMode), trailing = if (users.isEmpty()) null else ChessPhoneText.peopleCount(users.size))
     BoardGroup {
         if (chess.lobbyLoadFailed) BoardRow(divider = users.isNotEmpty()) { BoardLoadFailure(ChessPhoneText.usersLoadFailed) { chess.scope.launch { chess.refreshLobby() } } }
         if (users.isEmpty()) {
             if (!chess.lobbyLoadFailed) BoardRow {
-                if (chess.hasLoadedLobby) Text(ChessPhoneText.emptyUsers, style = BoardText.subheadline(), color = colors.label2) else BoardLoading(ChessPhoneText.loadingUsers)
+                if (chess.hasLoadedLobby) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyEmpty(ChessPhoneText.emptyUsers, groupMode), style = BoardText.subheadline(), color = colors.label2) else BoardLoading(ChessPhoneText.loadingUsers)
             }
         } else {
             users.forEachIndexed { index, user ->

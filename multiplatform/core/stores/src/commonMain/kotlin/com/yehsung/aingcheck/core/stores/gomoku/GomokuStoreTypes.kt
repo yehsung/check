@@ -19,9 +19,12 @@ import com.yehsung.aingcheck.core.rules.achievements.OmokStoneSkins
 // 같은 이름을 여기 다시 만들면 AI 판과 서버 판이 다른 열거를 든다).
 // 숫자 규칙(C§2.5): 금액·와이어 카운터·시각은 Long, 판 좌표·기록 수(≤225)·연속 횟수처럼 범위가 정해진 값은 Int.
 
-/** 판돈(서버 CHECK 가 3·5·10 으로 묶었다). */
+/**
+ * 판돈(서버 CHECK 0·3·5·10 — 계약 §1-10). **0 = 판돈 없이**(group 모드에서만 생긴다 — 서버 로비 `stakes` 에 0 이 있을 때). 0 이 열거에 있어야
+ * 받은 신청 · '지금 대결 중' 줄 · 다시 신청이 0 판을 버리지 않는다. 시트는 열거가 아니라 서버 목록을 그린다(`GomokuStore.offeredStakes`).
+ */
 enum class GomokuStake(val rawValue: Long) {
-    three(3), five(5), ten(10);
+    zero(0), three(3), five(5), ten(10);
 
     companion object {
         fun fromRawValue(raw: Long?): GomokuStake? = entries.firstOrNull { it.rawValue == raw }
@@ -372,9 +375,10 @@ object GomokuNoticeText {
      * 신청(gomoku_challenge) 결과. v0.3.30 부터 서버는 `not_working`·`target_not_working` 을 내지 않는다 — 두 문구는 배포 중간 창의 옛 서버가
      * 그 status 를 줄 때만 쓰인다(클라가 먼저 근무를 보고 막는 선게이트로 되살리지 마라).
      */
-    fun challenge(status: GomokuRPCStatus, need: Long? = null, have: Long? = null): String = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun challenge(status: GomokuRPCStatus, need: Long? = null, have: Long? = null, groupMode: Boolean = false): String = when (status) {
         GomokuRPCStatus.ok -> "신청을 보냈어요"
-        GomokuRPCStatus.invalid -> "신청할 수 없는 상대예요"
+        GomokuRPCStatus.invalid -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeInvalid("신청할 수 없는 상대예요", groupMode)
         GomokuRPCStatus.blackout -> "지금은 조용한 기간이라 신청할 수 없어요"
         GomokuRPCStatus.notWorking -> "근무 중일 때만 신청할 수 있어요"
         GomokuRPCStatus.targetNotWorking -> "상대가 근무 중이 아니에요"
@@ -447,6 +451,8 @@ object GomokuNoticeText {
     private fun common(status: GomokuRPCStatus): String = when (status) {
         GomokuRPCStatus.unsupportedClient -> updateMine
         GomokuRPCStatus.unauthorized -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다 — 다시 해도 안 된다).
+        GomokuRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

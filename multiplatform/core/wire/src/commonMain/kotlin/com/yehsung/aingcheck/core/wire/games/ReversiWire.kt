@@ -95,6 +95,8 @@ enum class ReversiRPCStatus(override val rawValue: String) : SwiftRawValued {
 
     /** 착수 직전 서버 따라잡기가 **내 색**을 시간 초과로 대신 뒀다(`auto_placed_count`). 내 수는 쓰지 않았다. */
     autoPlaced("auto_placed"),
+    /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
+    suspended("suspended"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<ReversiRPCStatus>("ReversiRPCStatus", entries, unknown)

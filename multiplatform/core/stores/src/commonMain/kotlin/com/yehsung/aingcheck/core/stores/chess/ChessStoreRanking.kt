@@ -48,7 +48,7 @@ suspend fun ChessStore.loadRanking() {
     val generation = resetGeneration
     try {
         runtime.lastRankingRequestAt = clock()
-        when (val result = perform { service, token -> service.chessRanking(token) }) {
+        when (val result = perform { service, token -> service.chessRanking(token, duelGroup.rankQuery) }) {
             null -> Unit
             is CallResult.Success -> applyRanking(result.value)
             is CallResult.Failure -> {

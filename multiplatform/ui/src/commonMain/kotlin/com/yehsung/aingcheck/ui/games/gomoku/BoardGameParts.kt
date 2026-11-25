@@ -420,6 +420,11 @@ fun BoardRuby(size: Dp, modifier: Modifier = Modifier) {
 fun BoardStakeLine(stake: Long, modifier: Modifier = Modifier, prefix: String? = "판돈", suffix: String? = null, gemSize: Dp = 14.dp, style: TextStyle? = null, color: Color? = null) {
     val textStyle = BoardText.digits(style ?: BoardText.rowSubtitle())
     val ink = color ?: AingTheme.colors.label2
+    // 〔판 10 · WP-05〕 판돈 0 은 루비 그림 · 숫자 · 꼬리 없이 "판돈 없이" 한 낱말('판돈 💎0 · 이기면 +0' 을 만들지 않는다).
+    if (stake <= 0) {
+        Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = textStyle, color = ink, maxLines = 1, modifier = modifier)
+        return
+    }
     Row(
         modifier.clearAndSetSemantics { contentDescription = "${prefix ?: ""} 루비 $stake${suffix ?: ""}".trim() },
         horizontalArrangement = Arrangement.spacedBy(2.dp),

@@ -274,17 +274,17 @@ object ChessPhoneText {
     // INV-GamesChessText-d08cc645 이식: 판돈 — **빠지는 순간은 수락이다**(신청은 0원도 움직이지 않는다).
 
     const val stakeTitle: String = "판돈"
-    /** 고를 수 있는 판돈 셋(3 · 5 · 10). 집합의 주인은 서버다. */
-    val stakes: List<Long> = ChessStake.entries.map { it.rawValue }
-    /** "5 · 이기면 +5" — 꼬리 숫자는 **순이익**(`DuelFee.winnerNet`, v0.3.64 부터 수수료 0). */
-    fun stakeLine(stake: Long): String = "$stake · 이기면 +${net(stake)}"
-    fun stakeGainSuffix(stake: Long): String = " · 이기면 +${net(stake)}"
-    /** "이기면 +5" — 판돈 칸 아래 줄(앞 가운뎃점이 없다). */
-    fun stakeGain(stake: Long): String = "이기면 +${net(stake)}"
+    /** 판돈이 있는 칸 셋(3 · 5 · 10 — 0 '판돈 없이'는 서버 목록 · 문이 정한다, `ChessStore.offeredStakes`). 집합의 주인은 서버다. */
+    val stakes: List<Long> = ChessStake.entries.filter { it.rawValue > 0 }.map { it.rawValue }
+    /** "5 · 이기면 +5" — 꼬리 숫자는 **순이익**(`DuelFee.winnerNet`, v0.3.64 부터 수수료 0). 0 이면 "판돈 없이". */
+    fun stakeLine(stake: Long): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLine(stake)
+    fun stakeGainSuffix(stake: Long): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGainSuffix(stake)
+    /** "이기면 +5" — 판돈 칸 아래 줄(앞 가운뎃점이 없다). 0 이면 "전적만 남아요". */
+    fun stakeGain(stake: Long): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGain(stake)
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
     const val stakePromptCaption: String = "판돈을 고르세요"
-    fun stakePromptChosen(stake: Long): String = "판돈 ${stakeLine(stake)}"
-    fun challengeWithStake(stake: Long): String = "$stake 걸고 도전하기"
+    fun stakePromptChosen(stake: Long): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "판돈 ${stakeLine(stake)}"
+    fun challengeWithStake(stake: Long): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake)
     /** 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 앱의 다른 화면과 **같은 말**이다. */
     val stakeShortfall: String = SharedText.shortfallNotice(null, null)
     /** 판돈이 **언제** 빠지는지 — 오목과 같은 문장(`GomokuPhoneText.stakeCaption` 과 같은 글자 — 파일 머리말). */
@@ -393,7 +393,7 @@ object ChessPhoneText {
     const val unreadableBoard: String = "판을 그릴 수 없어요 · 결과는 그대로 보여요"
 
     /** 무승부로 끝난 판에서 **돌려받은 액수**를 말한다(±0 만 그리면 "걸었다가 그대로"인지 "잃었는지"를 못 가른다). */
-    fun drawRefund(stake: Long): String = "판돈 $stake 루비를 돌려받았어요"
+    fun drawRefund(stake: Long): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch else "판돈 $stake 루비를 돌려받았어요"
 
     /** 판 전체를 읽는 보이스오버 한 줄(64칸을 하나씩 읽히면 못 쓴다). */
     fun boardAccessibility(ply: Int, turn: ChessColor?, inCheck: Boolean): String {
@@ -704,7 +704,7 @@ object ChessPhoneText {
     /** [도전] 버튼의 보이스오버 힌트 — 누르면 **바로 신청이 나가지 않는다**(판돈 시트가 먼저다). */
     fun challengeHint(name: String): String = "${name}님에게 판돈을 골라 신청해요"
     fun remainingAccessibility(seconds: Double): String = "남은 시간 ${remaining(seconds)}"
-    fun stakeOptionAccessibility(stake: Long): String = "판돈 루비 $stake"
+    fun stakeOptionAccessibility(stake: Long): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeAccessibility(stake)
     fun rubyDeltaAccessibility(text: String): String = "루비 $text"
 
     // MARK: 조사

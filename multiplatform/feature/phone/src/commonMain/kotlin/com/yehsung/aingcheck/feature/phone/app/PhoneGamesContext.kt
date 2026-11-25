@@ -59,6 +59,9 @@ class PhoneGamesContext(private val phone: PhoneContext, override val gomoku: Ph
 
     override val duelRooms: com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore? get() = phone.duelRooms
 
+    /** 〔판 10 · WP-05〕 대결 [신고]·[차단] 문 — 메시지 탭 스토어(없으면 메뉴를 세우지 않는다). */
+    override val messagesSafety: com.yehsung.aingcheck.core.stores.messages.MessagesStore? get() = phone.links.messages
+
     override fun refreshAchievementsAfterGameResult(game: String) = phone.refreshAchievementsAfterGameResult(game)
 }
 

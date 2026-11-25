@@ -643,7 +643,7 @@ internal suspend fun MahjongStore.handleDecisionResponse(result: DuelCall<Mahjon
                 noteUpdateRequired()
                 return
             }
-            setNotice(MahjongNoticeText.status(response.status, action, response.need, response.have))
+            setNotice(MahjongNoticeText.status(response.status, action, response.need, response.have, groupMode = isGroupMode))
             if (response.status == MahjongRPCStatus.notFound) {
                 matchNotFound(matchID)
                 return

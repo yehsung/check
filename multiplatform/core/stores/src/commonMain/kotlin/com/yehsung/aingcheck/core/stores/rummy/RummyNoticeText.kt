@@ -45,7 +45,8 @@ object RummyNoticeText {
     fun invitation(room: RummyRoom): String {
         val name = room.host?.displayName?.takeIf { it.isNotEmpty() } ?: "친구"
         val stake = room.stake ?: return "${name}님이 아잉 큐브에 초대했어요"
-        return "${name}님이 아잉 큐브에 초대했어요 · 판돈 $stake"
+        // 〔판 10〕 판돈 없는 탁자(0)는 "판돈 없이"('판돈 0' 을 만들지 않는다 — 맥 RummyNoticeText 와 같은 말).
+        return "${name}님이 아잉 큐브에 초대했어요 · ${com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLabel(stake)}"
     }
 
     /** 첫 등록 진행 표시("첫 등록 18/30점"). */
@@ -66,7 +67,8 @@ object RummyNoticeText {
     }
 
     /** RPC 거절 한 줄(설계서 §4.3 상태 문구 + 동작별 보충). ok 는 부르지 않는다. */
-    fun status(status: RummyRPCStatus, action: Action): String = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 초대 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun status(status: RummyRPCStatus, action: Action, groupMode: Boolean = false): String = when (status) {
         RummyRPCStatus.busy -> "이미 다른 게임 중이에요"
         RummyRPCStatus.targetBusy -> "상대가 다른 게임 중이에요"
         RummyRPCStatus.targetOutdated -> "상대 앱이 아잉 큐브를 아직 몰라요"
@@ -95,12 +97,14 @@ object RummyNoticeText {
         RummyRPCStatus.malformed -> reason(RummyTurnReason.malformed, null) ?: tryAgain
         RummyRPCStatus.invalid -> when (action) {
             Action.create -> "고를 수 없는 판돈이에요"
-            Action.invite -> "초대할 수 없는 사람이에요"
+            Action.invite -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.inviteInvalid("초대할 수 없는 사람이에요", groupMode)
             Action.join -> "참가할 수 없는 방이에요"
             else -> tryAgain
         }
         // v2 반응 쿨다운 — 화면은 이 문구를 띄우지 않는다(조용히 버린다). 표를 빠짐없이 두려고만 있다.
         RummyRPCStatus.tooFast -> "조금 천천히 보내 주세요"
+        // 〔판 10〕 정지된 계정.
+        RummyRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         RummyRPCStatus.ok, RummyRPCStatus.rejected, RummyRPCStatus.unknown -> tryAgain
     }
 }

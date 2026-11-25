@@ -165,10 +165,10 @@ object ReversiPhoneText {
     fun rubyDeltaAccessibility(text: String): String = "루비 $text"
 
     /** 무승부 판의 루비 — 건 판돈이 그대로 돌아왔다. */
-    fun drawRefund(stake: Int): String = "판돈 $stake 루비를 돌려받았어요"
+    fun drawRefund(stake: Int): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch else "판돈 $stake 루비를 돌려받았어요"
 
-    /** " · 이기면 +5"(내비 부제 판돈 줄 꼬리 — 순이익). */
-    fun stakeGainSuffix(stake: Int): String = " · 이기면 +${DuelFee.winnerNet(stake)}"
+    /** " · 이기면 +5"(내비 부제 판돈 줄 꼬리 — 순이익). 0 이면 꼬리 없음. */
+    fun stakeGainSuffix(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGainSuffix(stake.toLong())
 
     /** 판 전체 화면 읽기 한 줄(돌 수 · 차례 · 둘 수 있는 칸 수). */
     fun boardAccessibility(counts: ReversiCounts, turn: ReversiColor?, legalCount: Int): String {
@@ -331,14 +331,14 @@ object ReversiPhoneText {
     const val stakeTitle: String = "판돈"
 
     /** "5 · 이기면 +5" — 꼬리 숫자는 **순이익**(결과 카드의 루비 변화와 같은 숫자). */
-    fun stakeLine(stake: Int): String = "$stake · 이기면 +${DuelFee.winnerNet(stake)}"
+    fun stakeLine(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLine(stake.toLong())
 
-    /** 판돈 칸 아래 줄 "이기면 +5"(꼬리 [stakeGainSuffix] 와 달리 앞 가운뎃점이 없다). */
-    fun stakeGain(stake: Int): String = "이기면 +${DuelFee.winnerNet(stake)}"
+    /** 판돈 칸 아래 줄 "이기면 +5"(꼬리 [stakeGainSuffix] 와 달리 앞 가운뎃점이 없다). 0 이면 "전적만 남아요". */
+    fun stakeGain(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGain(stake.toLong())
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
     const val stakePromptCaption: String = "판돈을 고르세요"
-    fun stakePromptChosen(stake: Int): String = "판돈 ${stakeLine(stake)}"
-    fun challengeWithStake(stake: Int): String = "$stake 걸고 도전하기"
+    fun stakePromptChosen(stake: Int): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "판돈 ${stakeLine(stake)}"
+    fun challengeWithStake(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake.toLong())
 
     /** 루비가 모자라 못 고르는 판돈의 까닭 — 앱의 다른 화면과 **같은 말**(한 곳). */
     val stakeShortfall: String get() = SharedText.shortfallNotice(null, null)
@@ -348,7 +348,7 @@ object ReversiPhoneText {
 
     /** 신청만 한 상태를 말하는 줄 — 체스와 같은 문장 한 곳. 초는 로비 응답 값. */
     fun stakeNotHeldYet(ttlSeconds: Int): String = ChessPhoneText.stakeNotHeldYet(ttlSeconds)
-    fun stakeOptionAccessibility(stake: Int): String = "판돈 루비 $stake"
+    fun stakeOptionAccessibility(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeAccessibility(stake.toLong())
 
     // 받은 신청 · 보낸 신청(60초 — 로비 응답 `invite_ttl_seconds`).
     const val incomingTitle: String = "받은 신청"

@@ -2,7 +2,8 @@
 //
 // 화면 안 시트 셋 — 판돈(신청) · 규칙(렌주) · AI 돌 색. 머리는 왼쪽 위 ✕ 하나(아래에 [취소]를 또 두지 않는다), 채운 단추는 화면당 하나.
 //
-// 판돈 시트(맥 `GomokuStakePrompt` 흐름): **아무것도 안 골라진 채** 열리고, 판돈 3·5·10(서버 CHECK — `GomokuStake` 열거)은 고르기만(다시 누르면 해제),
+// 판돈 시트(맥 `GomokuStakePrompt` 흐름): **아무것도 안 골라진 채** 열리고, 판돈 칸(〔판 10〕 열거가 아니라 서버 로비 `stakes` — `GomokuStore.offeredStakes`.
+// 0 '판돈 없이' 칸은 서버 목록에 0 이 있고 `features.stake_free` 가 켜졌을 때만 맨 앞에, 루비 그림 없이 · 잔액 판정 없이)은 고르기만(다시 누르면 해제),
 // 신청은 맨 아래 채운 단추 하나 — 고르기 전에는 "판돈을 고르세요"로 비활성이다. 잔액이 모자란 판돈은 흐린 가격 + 비활성, **잔액을 모르면 막지 않는다**
 // (맥 0.3.29). 신청할 때 고른 값을 `selectedStake` 에 적는다(결과의 [다시 신청]이 쓴다).
 package com.yehsung.aingcheck.ui.games.gomoku
@@ -84,8 +85,9 @@ internal fun BoxScope.GomokuStakeSheet(gomoku: GomokuStore, target: GomokuUser, 
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (stake in GomokuStake.entries) {
+            for (stake in gomoku.offeredStakes) {
                 val isSelected = selected == stake
+                val isFree = stake.rawValue <= 0
                 val affordable = GomokuPhoneStakeSelection.affordable(stake, balance)
                 val enabled = affordable && !gomoku.isBusy
                 val shape = RoundedCornerShape(AingDimens.tileRadius)
@@ -97,15 +99,20 @@ internal fun BoxScope.GomokuStakeSheet(gomoku: GomokuStore, target: GomokuUser, 
                         .padding(vertical = 12.dp)
                         .testTag(GomokuScreenTags.stakeOption(stake.rawValue))
                         .semantics(mergeDescendants = true) {
-                            contentDescription = "판돈 루비 ${stake.rawValue}"
+                            contentDescription = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeAccessibility(stake.rawValue)
                             this.selected = isSelected
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BoardRuby(20.dp, Modifier.alpha(if (affordable) 1f else 0.5f))
-                        Text("${stake.rawValue}", style = BoardText.digits(BoardText.title3()), color = if (affordable) colors.label else colors.label3Text)
+                    if (isFree) {
+                        // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말(아래 줄 "전적만 남아요").
+                        Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = BoardText.subheadline().copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BoardRuby(20.dp, Modifier.alpha(if (affordable) 1f else 0.5f))
+                            Text("${stake.rawValue}", style = BoardText.digits(BoardText.title3()), color = if (affordable) colors.label else colors.label3Text)
+                        }
                     }
                     Text(GomokuPhoneText.stakeGain(stake.rawValue.toInt()), style = BoardText.digits(BoardText.caption()), color = if (affordable) colors.label2 else colors.label3Text)
                     if (isSelected) AingIcon(AppIcon.CheckCircleFill, contentDescription = null, size = 16.dp, tint = colors.accent)
@@ -121,7 +128,7 @@ internal fun BoxScope.GomokuStakeSheet(gomoku: GomokuStore, target: GomokuUser, 
                 } else {
                     Text("–", style = BoardText.rowSubtitle(), color = colors.label2)
                 }
-                if (GomokuStake.entries.any { !GomokuPhoneStakeSelection.affordable(it, balance) }) {
+                if (gomoku.offeredStakes.any { !GomokuPhoneStakeSelection.affordable(it, balance) }) {
                     Text("· " + GomokuPhoneText.stakeShortfall, style = BoardText.rowSubtitle(), color = colors.label2)
                 }
             }

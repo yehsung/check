@@ -119,7 +119,10 @@ object GamesMahjongText {
         return "평균 ${twoDecimals(avg)}등 · ${games}판"
     }
 
-    fun stake(stake: Int?): String = "판돈 ${stake ?: 0}"
+    fun stake(stake: Int?): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLabel((stake ?: 0).toLong())
+
+    /** 판돈 고르기 칸 — 0 이면 "판돈 없이"(루비 그림 없이), 그 밖 "루비 N". */
+    fun stakeChoice(stake: Int): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "루비 $stake"
     fun seats(joined: Int): String = "$joined/4명"
     fun roomOf(name: String): String = "${name}님의 방"
     fun inviteFrom(name: String): String = "${name}님이 초대했어요"
@@ -183,7 +186,9 @@ object GamesMahjongText {
     const val roomBandReady = "4명이 모였어요"
 
     /** 분배 안내(`[3N, N, 0, 0]` 지급, 순수익 +2N · 0 · −N · −N). */
-    fun split(stake: Int): String = "1위 +${stake * 2} · 2위 본전 · 3·4위 −$stake"
+    fun split(stake: Int): String =
+        // 〔판 10〕 판돈 없는 방은 나눌 루비가 없다('1위 +0 · 3·4위 −0' 을 만들지 않는다).
+        if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch else "1위 +${stake * 2} · 2위 본전 · 3·4위 −$stake"
 
     fun handEnd(reason: String?): String = when (reason) {
         "exhaustive" -> "황패 유국"

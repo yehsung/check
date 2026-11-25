@@ -33,8 +33,9 @@ enum class ReversiPhase { lobby, playing, result }
 enum class ReversiAvailability { available, updateRequired, serverMissing }
 
 /** 판돈(루비). 승자 2× · 수수료 0 · 무승부 각자 환불(DEC:19). 판정은 서버가 한다 — 스토어는 서버가 준 잔액만 옮긴다. */
+/** 〔판 10〕 0 = 판돈 없이(서버 CHECK 0·3·5·10 — group 모드에서만, 계약 §1-10). */
 enum class ReversiStake(val rawValue: Int) {
-    three(3), five(5), ten(10);
+    zero(0), three(3), five(5), ten(10);
 
     companion object {
         fun of(raw: Int?): ReversiStake? = entries.firstOrNull { it.rawValue == raw }
@@ -290,9 +291,10 @@ object ReversiNoticeText {
     }
 
     /** 신청 결과. 서버는 근무 조건이 없다 — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라. */
-    fun challenge(status: ReversiRPCStatus, need: Long? = null, have: Long? = null): String = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun challenge(status: ReversiRPCStatus, need: Long? = null, have: Long? = null, groupMode: Boolean = false): String = when (status) {
         ReversiRPCStatus.ok -> "신청을 보냈어요"
-        ReversiRPCStatus.invalid -> "신청할 수 없는 상대예요"
+        ReversiRPCStatus.invalid -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeInvalid("신청할 수 없는 상대예요", groupMode)
         ReversiRPCStatus.blackout -> "지금은 조용한 기간이라 신청할 수 없어요"
         ReversiRPCStatus.targetFocused -> "상대가 집중 모드라 신청할 수 없어요"
         ReversiRPCStatus.targetOutdated -> targetOutdated
@@ -342,6 +344,8 @@ object ReversiNoticeText {
     private fun common(status: ReversiRPCStatus): String = when (status) {
         ReversiRPCStatus.unsupportedClient -> updateRequired
         ReversiRPCStatus.unauthorized -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다).
+        ReversiRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

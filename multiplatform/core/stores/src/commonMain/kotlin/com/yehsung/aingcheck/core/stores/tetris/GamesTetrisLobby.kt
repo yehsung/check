@@ -143,7 +143,7 @@ object GamesTetrisStakeSelection {
     fun toggled(current: TetrisDuelStake?, tapped: TetrisDuelStake): TetrisDuelStake? = if (current == tapped) null else tapped
 
     /** 이 판돈을 걸 수 있는가. **잔액을 모르면(null) 막지 않는다** — 서버가 거절하면 그때 안내한다. */
-    fun affordable(stake: TetrisDuelStake, balance: Long?): Boolean = balance == null || balance >= stake.rawValue
+    fun affordable(stake: TetrisDuelStake, balance: Long?): Boolean = stake.rawValue <= 0 || balance == null || balance >= stake.rawValue
 }
 
 /** 이 기기가 지금 대결을 할 수 없다(코어 `availability`) — 로비 대신 세울 안내. **문구는 코어 것**이다(맥과 같은 말이어야 한다). */

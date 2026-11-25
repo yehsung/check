@@ -458,7 +458,7 @@ suspend fun TetrisDuelStore.loadRanking() {
     val generation = resetGeneration
     try {
         lastRankingRequestAt = clock()
-        val result = perform { service, token -> service.tetrisRanking(token) } ?: return
+        val result = perform { service, token -> service.tetrisRanking(token, duelGroup.rankQuery) } ?: return
         when (result) {
             is DuelCall.Success -> applyRanking(result.value)
             is DuelCall.Failure -> {

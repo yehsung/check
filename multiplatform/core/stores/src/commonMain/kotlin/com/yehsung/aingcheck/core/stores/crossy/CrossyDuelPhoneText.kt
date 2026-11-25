@@ -26,11 +26,14 @@ object CrossyDuelPhoneText {
     const val focused = "집중 모드"
     const val available = "대결할 수 있어요"
     const val stakeTitle = "판돈"
-    fun stakeLine(stake: Int): String = "$stake · 이기면 +${DuelFee.winnerNet(stake)}"
-    fun stakeGainSuffix(stake: Int): String = " · 이기면 +${DuelFee.winnerNet(stake)}"
+    fun stakeLine(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLine(stake.toLong())
+    fun stakeGainSuffix(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGainSuffix(stake.toLong())
+    /** 판돈 칸 아래 줄 — 0 이면 "전적만 남아요". */
+    fun stakeGain(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGain(stake.toLong())
+    fun stakeAccessibility(stake: Int): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "판돈 $stake"
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
     const val stakePromptCaption = "판돈을 고르세요"
-    fun challengeWithStake(stake: Int): String = "$stake 걸고 신청하기"
+    fun challengeWithStake(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake.toLong(), verb = "신청하기")
     val stakeShortfall: String = DuelShortfallText.shortfallNotice(null, null)
     const val incomingTitle = "받은 신청"
     fun incomingFrom(name: String): String = "${name}님의 신청"

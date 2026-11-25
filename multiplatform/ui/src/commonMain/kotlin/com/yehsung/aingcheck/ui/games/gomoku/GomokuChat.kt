@@ -5,6 +5,10 @@
 //  · 펼침: 대화 전체(높이 상한) · 빠른 문구 · 상태 줄 · 입력칸(100자, 80자부터 카운터).
 // 맥 `GomokuChatCard` 와 같은 규칙: 음소거는 서버가 아는 판 상태라 상대에게도 표시된다 · 실패한 말은 초안에 남는다 · 채팅 왕복은 착수·기권을 잠그지 않는다.
 //
+// 〔판 10 · WP-05 · DU-06 · 계약 §13-1 #17 · WBS 덧붙임 5〕 **빠른 문구만은 group 모드 규칙**이다. legacy(켜는 날 전)는 판 9 그대로 — 빠른 문구 여덟 ·
+// [키보드] · 입력칸 · [보내기](맥 · 아이폰과 같다). group 모드는 입력칸 · 보내기 · [키보드]를 그리지 않고, 알약은 서버 `duel_quick_phrases()` 순서
+// (실패 · 함수 없음이면 오목 여덟, 서버가 빈 목록을 주면 알약 없이 한 줄)이며 누르면 `p_kind='quick'`, `p_body=<id>` 로 나간다.
+//
 // 신고·차단(애플 심사 지침 1.2 · Play UGC 정책): 이 서랍은 자유 입력 100자를 주고받는 UGC 면이라 머리 ⋯ 에 [신고하기]·[차단하기]를 둔다. 메뉴는 **시트만
 // 연다**(Swift `safetyMenu` — 차단도 확인 시트를 지난다, 확인 없는 차단은 없다). 시트는 메시지 탭과 같은 것을 화면 루트가 **화면 안 덮개**로 띄운다
 // (GomokuScreen — 조립이 넣는 [BoardGameSafety] 의 시트 칸). 문이 없으면 메뉴를 세우지 않는다. 차단 뒤에는 이 판의 채팅을 끈다(판은 그대로 — 판돈).
@@ -34,6 +38,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,10 +52,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.stores.games.DuelGroupText
 import com.yehsung.aingcheck.core.stores.games.GomokuPhoneText
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuChatMessage
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuNoticeText
-import com.yehsung.aingcheck.core.stores.gomoku.GomokuQuickPhrase
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuStore
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuUser
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -64,6 +69,9 @@ internal fun GomokuChatDrawer(gomoku: GomokuStore, opponent: GomokuUser, safety:
     val expanded = state.chatExpanded
     val opponentName = opponent.displayName.ifEmpty { GomokuPhoneText.opponentFallbackName }
     var menuOpen by remember { mutableStateOf(false) }
+    // 〔판 10〕 group 모드면 빠른 문구만(입력칸 없음) · 서버 목록을 세션마다 한 번 묻는다(legacy 는 판 9 그대로 — 묻지 않는다).
+    val groupMode = gomoku.isGroupMode
+    LaunchedEffect(gomoku, groupMode) { if (groupMode) gomoku.loadQuickPhrasesIfNeeded() }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp)
             .background(colors.glass, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
@@ -107,7 +115,7 @@ internal fun GomokuChatDrawer(gomoku: GomokuStore, opponent: GomokuUser, safety:
                             text = { Text(BlockReportText.reportAction) },
                             leadingIcon = { AingIcon(AppIcon.Feedback, contentDescription = null, size = 20.dp) },
                             modifier = Modifier.testTag(BoardSafetyTags.menuReport),
-                            onClick = { menuOpen = false; state.reportTarget = BoardReportTarget(opponent.id, opponentName) },
+                            onClick = { menuOpen = false; state.reportTarget = BoardReportTarget(opponent.id, opponentName, matchID = gomoku.match?.id) },
                         )
                         // 차단은 여기서 나가지 않는다 — 확인 덮개만 연다(화면 루트).
                         DropdownMenuItem(
@@ -131,17 +139,20 @@ internal fun GomokuChatDrawer(gomoku: GomokuStore, opponent: GomokuUser, safety:
         }
         // 빠른 문구(회색 알약 — 말풍선과 모양을 갈라 둔다)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GomokuQuickPhrase.entries.forEach { phrase ->
+            // 알약: legacy = 오목 여덟(판 9 그대로), group = 서버 목록. 보내는 것은 **코드(id)**.
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).testTag(GomokuChatText.quickRowTag), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                gomoku.chatQuickPhrases.forEach { phrase ->
                     Text(
                         phrase.text, style = BoardText.subheadline(), color = colors.label, maxLines = 1,
                         modifier = Modifier.heightIn(min = AingDimens.minimumTarget).padding(vertical = 6.dp)
-                            .background(colors.fill, CircleShape).clickable(enabled = !gomoku.isSendingChat) { gomoku.sendQuick(phrase) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .background(colors.fill, CircleShape).clickable(enabled = !gomoku.isSendingChat) { gomoku.sendQuick(phrase.id) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag(GomokuChatText.quickTag(phrase.id)),
                     )
                 }
             }
-            if (!expanded) {
+            // [키보드](입력칸 펼치기)는 legacy 에만 — group 모드는 자유 입력이 없다.
+            if (!expanded && !groupMode) {
                 Box(
                     Modifier.size(AingDimens.minimumTarget).clickable { state.chatExpanded = true }.semantics { contentDescription = GomokuPhoneText.chatWrite },
                     contentAlignment = Alignment.Center,
@@ -153,10 +164,13 @@ internal fun GomokuChatDrawer(gomoku: GomokuStore, opponent: GomokuUser, safety:
             }
         }
         // 상태 줄 — 조건이 참인 동안 서 있다.
+        // 〔판 10〕 group 모드에서 서버가 빈 목록을 줬다 — 보낼 문구가 없다(오목 여덟으로 대신하면 서버가 거절한다).
+        if (groupMode && gomoku.chatQuickPhrases.isEmpty()) StatusLine(DuelGroupText.quickPhrasesEmpty, colors.label2)
         gomoku.chatNotice?.takeIf { it.isNotEmpty() }?.let { StatusLine(it, colors.pending) }
         if (gomoku.isOpponentMuted) StatusLine(GomokuNoticeText.chatMutedByOpponent, colors.pending)
         if (!gomoku.opponentChatCapable) StatusLine(GomokuNoticeText.chatOpponentOutdated, colors.label2)
-        if (expanded) {
+        // 입력칸 · [보내기]는 legacy 에만(판 9 그대로). group 모드는 빠른 문구만.
+        if (expanded && !groupMode) {
             val length = gomoku.chatDraftLength
             val showsCounter = length >= gomoku.chatMaxLength * GomokuPhoneText.chatCounterFromRatio
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,6 +203,9 @@ internal object GomokuChatText {
     const val muteHint: String = "상대 말을 꺼요 · 상대에게도 표시돼요"
     const val unmuteHint: String = "상대 말을 다시 받아요"
     const val muteTag: String = "gomoku-chat-mute"
+    const val quickRowTag: String = "gomoku-chat-quick-row"
+    fun quickTag(id: String): String = "gomoku-chat-quick:$id"
+    const val inputTag: String = "gomoku-chat-input"
 }
 
 @Composable

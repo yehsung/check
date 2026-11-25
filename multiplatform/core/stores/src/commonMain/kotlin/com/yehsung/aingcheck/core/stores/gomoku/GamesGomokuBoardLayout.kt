@@ -143,7 +143,8 @@ object GomokuPhoneStakeSelection {
 
     /** 이 판돈을 걸 수 있는가. **잔액을 모르면(null) 막지 않는다**(맥 0.3.29 규칙 — 서버가 거절하면 그때 안내한다). */
     fun affordable(stake: GomokuStake, balance: Long?): Boolean {
-        if (balance == null) return true
+        // 〔판 10〕 판돈 없이(0)는 잔액을 보지 않는다(언제나 통과).
+        if (stake.rawValue <= 0 || balance == null) return true
         return balance >= stake.rawValue
     }
 }

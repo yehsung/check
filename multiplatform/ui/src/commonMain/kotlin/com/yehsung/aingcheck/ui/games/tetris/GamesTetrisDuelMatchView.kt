@@ -158,17 +158,23 @@ fun GamesTetrisDuelMatchView(
         touch.reset()
     }
     val colors = AingTheme.colors
+    // 〔판 10 · WP-05〕 판 화면 · 끝난 판의 [신고]·[차단](띠 끝 ⋯ — group 은 report_target('duel_match'), legacy 는 report_content).
+    val duelSafety = remember { com.yehsung.aingcheck.ui.games.duel.DuelSafetyState() }
+    val messages = store.context.messagesSafety
+    val safetyTarget = if (messages != null) com.yehsung.aingcheck.ui.games.duel.duelSafetyTarget(match.opponent.id, match.opponent.displayName, null) { id, name -> com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(id, name, match.id) } else null
+    val duelSafetyMenu: (@Composable () -> Unit)? = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } }
+    com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets(duelSafety, messages)
     Column(
         modifier.fillMaxSize().background(colors.background).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2),
         verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
     ) {
-        TopStrip(tetris, chrome) { confirmsResign = true }
+        TopStrip(tetris, chrome, safetyMenu = duelSafetyMenu) { confirmsResign = true }
         OpponentRow(tetris, match, chrome)
         BoardBox(tetris, chrome, touch, refreshHz, reduceMotion, Modifier.weight(1f).fillMaxWidth())
         if (chrome.showsLeaveWarning) WarningRow(chrome, meName)
         chrome.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.fillMaxWidth()) }
         val result = chrome.result
-        if (result != null) ResultCard(result) { tetris.backToLobby() } else Controls(tetris, chrome)
+        if (result != null) ResultCard(result, stakeFree = chrome.stake <= 0) { tetris.backToLobby() } else Controls(tetris, chrome)
     }
     // 확인은 **불투명 대화상자**로 — 기권만 확인을 받는다(판돈을 잃는다). 조작 버튼에는 확인을 넣지 않는다(계약 ⑥).
     if (confirmsResign) {
@@ -176,7 +182,8 @@ fun GamesTetrisDuelMatchView(
         AlertDialog(
             onDismissRequest = { confirmsResign = false },
             title = { Text(TetrisPhoneText.resignConfirmTitle) },
-            text = { Text(TetrisPhoneText.resignWarning) },
+            // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
+            text = { Text(if (chrome.stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree else TetrisPhoneText.resignWarning) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmsResign = false
@@ -193,13 +200,14 @@ fun GamesTetrisDuelMatchView(
 
 /** 판돈 · 관전자 수 · 경과(잎) · 가속 칩 · [기권]. 좁은 화면에서 가속 칩이 **짧은 꼴로 접힌다**(보이스오버는 접히기 전 문장을 읽는다). */
 @Composable
-private fun TopStrip(tetris: TetrisDuelStore, chrome: GamesTetrisDuelChrome, onResign: () -> Unit) {
+private fun TopStrip(tetris: TetrisDuelStore, chrome: GamesTetrisDuelChrome, safetyMenu: (@Composable () -> Unit)? = null, onResign: () -> Unit) {
     val colors = AingTheme.colors
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val narrow = maxWidth < 360.dp
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
             StripChip(colors.label, Modifier.semantics(mergeDescendants = true) { contentDescription = "${TetrisPhoneText.stakeTitle} ${chrome.stakeLine}" }) {
-                RubyIcon(rememberRubyArt(13f), size = 13.dp)
+                // 〔판 10〕 판돈 없는 판은 루비 그림 없이 "판돈 없이".
+                if (chrome.stake > 0) RubyIcon(rememberRubyArt(13f), size = 13.dp)
                 Text(chrome.stakeLine, style = stripText(), color = colors.label, maxLines = 1)
             }
             // 내 판을 보고 있는 사람 수(0.3.65 — 대국자 본인 화면: 판돈 칩 줄에 같이). 0 이면 서지 않는다.
@@ -218,6 +226,7 @@ private fun TopStrip(tetris: TetrisDuelStore, chrome: GamesTetrisDuelChrome, onR
                 //   그다음 가속 칩이 짧은 꼴로 접힌다). 안 걸면 작은 화면에서 칩이 넷일 때 이 버튼부터 좁혀져 "기 / 권" 두 줄로 쪼개진다.
                 PillButton(TetrisPhoneText.resign, kind = PillKind.Destructive, size = PillSize.Sm, icon = AppIcon.Flag, onClick = onResign)
             }
+            safetyMenu?.invoke()
         }
     }
 }
@@ -515,7 +524,7 @@ private fun Controls(tetris: TetrisDuelStore, chrome: GamesTetrisDuelChrome) {
 
 /** 승/패/무 · 사유 · 루비 증감 · [로비로]. 판은 **그대로 위에 남는다**(마지막 판이 보인다). */
 @Composable
-private fun ResultCard(result: GamesTetrisDuelChrome.Result, onLobby: () -> Unit) {
+private fun ResultCard(result: GamesTetrisDuelChrome.Result, stakeFree: Boolean = false, onLobby: () -> Unit) {
     val colors = AingTheme.colors
     val tint = when (result.tone) {
         GamesTetrisDuelTone.good -> colors.working
@@ -537,7 +546,9 @@ private fun ResultCard(result: GamesTetrisDuelChrome.Result, onLobby: () -> Unit
                     Text(result.title, style = MaterialTheme.typography.titleLarge, color = tint)
                     if (result.reason.isNotEmpty()) Text(result.reason, style = MaterialTheme.typography.bodySmall, color = colors.label2)
                 }
-                Row(
+                // 〔판 10〕 판돈 없는 판은 루비 칸 대신 "판돈 없는 판이에요"('0' 을 내지 않는다).
+                if (stakeFree) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                else Row(
                     Modifier.semantics(mergeDescendants = true) { contentDescription = "루비 ${result.rubyDeltaText}" },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

@@ -116,12 +116,19 @@ fun GamesAlkkagiScreen(
         }
     }
     val colors = AingTheme.colors
+    val duelSafety = remember { com.yehsung.aingcheck.ui.games.duel.DuelSafetyState() }
+    com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets(duelSafety, store.context.messagesSafety)
     Column(modifier.fillMaxSize().background(colors.background)) {
         val state = alkkagi.state
         val watched = alkkagi.watched
         when {
             state != null -> {
-                GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack)
+                // 〔판 10 · WP-05〕 판 화면 · 끝난 판의 [신고]·[차단](머리 ⋯ — group 은 report_target('duel_match'), legacy 는 report_content).
+                val opponent = if (state.myColor == com.yehsung.aingcheck.core.wire.games.AlkkagiPlayerWire.black) state.white else state.black
+                val safetyTarget = if (store.context.messagesSafety != null) {
+                    com.yehsung.aingcheck.ui.games.duel.duelSafetyTarget(opponent.id, opponent.displayName, null) { id, name -> com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(id, name, state.id) }
+                } else null
+                GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack, trailing = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } })
                 GamesAlkkagiMatchView(alkkagi, state, myName, refreshHz, reduceMotion, guidePrefs = store.context.keyValueStore)
             }
             watched != null -> {
@@ -183,8 +190,9 @@ private fun AlkkagiLobby(store: GamesStore, alkkagi: AlkkagiOnlineStore, myUserI
             InsetGroup { OutgoingRow(alkkagi, sent) }
         }
         // 1:1 대기방(판 9) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위.
-        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi)
-        SectionHeader(AlkkagiPhoneText.usersTitle, padded = true)
+        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi, messages = store.context.messagesSafety)
+        // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람".
+        SectionHeader(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(AlkkagiPhoneText.usersTitle, store.context.serverGate.state.isGroupMode), padded = true)
         InsetGroup { Users(alkkagi, blockedBy, onChallenge) }
         if (alkkagi.spectatorFeaturesEnabled) {
             SectionHeader(AlkkagiPhoneText.liveTitle, padded = true)
@@ -229,7 +237,7 @@ private fun Users(alkkagi: AlkkagiOnlineStore, blockedBy: GamesBusyGame?, onChal
         GroupRow(dividerInset = null) {
             when {
                 alkkagi.lobbyLoadFailed -> LoadFailureRow(AlkkagiPhoneText.usersLoadFailed) { alkkagi.scope.launch { alkkagi.refreshLobby() } }
-                alkkagi.hasLoadedLobby -> Text(AlkkagiPhoneText.emptyUsers, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                alkkagi.hasLoadedLobby -> Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyEmpty(AlkkagiPhoneText.emptyUsers, alkkagi.isGroupMode), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
                 else -> LoadingRow(AlkkagiPhoneText.loadingUsers)
             }
         }
@@ -339,18 +347,22 @@ private fun Ranking(alkkagi: AlkkagiOnlineStore, myUserID: String?) {
     }
 }
 
-/** 판돈 고르기(3 · 5 · 10) → 도전. 잔액이 모자라는 칸은 흐리다(서버도 막는다). 고른 판돈은 스토어가 기억한다. */
+/**
+ * 판돈 고르기 → 도전. 잔액이 모자라는 칸은 흐리다(서버도 막는다). 고른 판돈은 스토어가 기억한다. 〔판 10〕 칸은 열거가 아니라 서버 로비 `stakes`
+ * (`AlkkagiOnlineStore.offeredStakes`) — 0 '판돈 없이'는 서버 목록에 0 + `features.stake_free` 일 때만 맨 앞에, 루비 그림 없이 · 잔액 판정 없이.
+ * 기억한 판돈이 지금 목록에 없으면(문이 닫힌 0 등) 아무것도 안 고른 채 연다.
+ */
 @Composable
 private fun AlkkagiStakeSheet(store: GamesStore, alkkagi: AlkkagiOnlineStore, target: AlkkagiLobbyUser, onDismiss: () -> Unit) {
     val colors = AingTheme.colors
-    var selected by remember(target.id) { mutableStateOf<AlkkagiStake?>(alkkagi.selectedStake) }
+    var selected by remember(target.id) { mutableStateOf<AlkkagiStake?>(alkkagi.selectedStake.takeIf { it in alkkagi.offeredStakes }) }
     val balance = store.rubyBalance
     GamesSheet(onDismiss) {
         GamesHeaderBar(AlkkagiPhoneText.stakeTitle, subtitle = AlkkagiPhoneText.stakePromptTitle(AlkkagiPhoneText.displayName(target.displayName)), onBack = onDismiss, backIcon = AppIcon.Close)
         Column(Modifier.padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space2), verticalArrangement = Arrangement.spacedBy(AingDimens.space4)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AlkkagiStake.entries.forEach { stake ->
-                    val affordable = balance?.let { it >= stake.rawValue } ?: true
+                alkkagi.offeredStakes.forEach { stake ->
+                    val affordable = stake.rawValue <= 0 || (balance?.let { it >= stake.rawValue } ?: true)
                     val isSelected = selected == stake && affordable
                     val shape = RoundedCornerShape(AingDimens.tileRadius)
                     Box(
@@ -358,20 +370,21 @@ private fun AlkkagiStakeSheet(store: GamesStore, alkkagi: AlkkagiOnlineStore, ta
                             .then(if (isSelected) Modifier.border(1.5.dp, colors.accent, shape) else Modifier)
                             .clickable(enabled = affordable && !alkkagi.isBusy, role = Role.Button) { selected = stake }
                             .semantics {
-                                contentDescription = "판돈 ${stake.rawValue}"
+                                contentDescription = AlkkagiPhoneText.stakeAccessibility(stake.rawValue)
                                 this.selected = isSelected
                             },
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            RubyPrice(stake.rawValue.toLong(), isShort = !affordable, art = rememberRubyArt(16f), gemSize = 16.dp, fontSize = 20f)
-                            Text("이기면 +${DuelFee.winnerNet(stake.rawValue)}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TNUM), color = if (affordable) colors.label2 else colors.label3Text)
+                            if (stake.rawValue <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
+                            else RubyPrice(stake.rawValue.toLong(), isShort = !affordable, art = rememberRubyArt(16f), gemSize = 16.dp, fontSize = 20f)
+                            Text(AlkkagiPhoneText.stakeGain(stake.rawValue), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TNUM), color = if (affordable) colors.label2 else colors.label3Text)
                         }
                     }
                 }
             }
-            if (balance != null && AlkkagiStake.entries.any { balance < it.rawValue }) Text(AlkkagiPhoneText.stakeShortfall, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-            val stake = selected?.takeIf { s -> balance?.let { it >= s.rawValue } ?: true }
+            if (balance != null && alkkagi.offeredStakes.any { it.rawValue > 0 && balance < it.rawValue }) Text(AlkkagiPhoneText.stakeShortfall, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            val stake = selected?.takeIf { s -> s.rawValue <= 0 || (balance?.let { it >= s.rawValue } ?: true) }
             PillButton(
                 stake?.let { AlkkagiPhoneText.challengeWithStake(it.rawValue) } ?: AlkkagiPhoneText.stakePromptCaption,
                 Modifier.testTag(AlkkagiLobbyTags.STAKE_SEND).padding(bottom = AingDimens.space3), kind = PillKind.Filled, size = PillSize.Lg, fillsWidth = true,

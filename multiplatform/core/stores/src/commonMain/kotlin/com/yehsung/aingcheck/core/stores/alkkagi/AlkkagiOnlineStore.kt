@@ -49,6 +49,8 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
 import kotlin.random.Random
+import com.yehsung.aingcheck.core.stores.games.DuelGroupState
+import com.yehsung.aingcheck.core.stores.games.DuelStakes
 
 /** 서비스 실패 갈래(Swift `AlkkagiServiceError`). */
 sealed class AlkkagiServiceError(message: String) : Exception(message) {
@@ -206,6 +208,22 @@ class AlkkagiOnlineStore(
     var rankingEnabled: Boolean = false
     var spectatorFeaturesEnabled: Boolean = false
     var selectedStake: AlkkagiStake by mutableStateOf(AlkkagiStake.three)
+
+    /** 〔판 10 · WP-05〕 대결 묶음 상태(서버 판돈 목록 · 순위 범위). 로그아웃 reset 이 비운다. */
+    val duelGroup: DuelGroupState = DuelGroupState()
+
+    /** 서버 문을 읽는 길(기본 = 호스트 — [attach] 로 들어온다). 시험은 호스트 없이 문만 바꿔 끼운다. 모르면 legacy. */
+    internal var groupGatesSource: () -> com.yehsung.aingcheck.core.session.app.GroupGates? = { host?.groupGates }
+
+    /** '판돈 없이' 기능 문(`features.stake_free`). 호스트가 없으면(미리보기) 꺼짐. */
+    val stakeFreeOpen: Boolean get() = groupGatesSource()?.stakeFree == true
+
+    /** group 모드인가(로비 글 · 빠른 문구만). 모르면 legacy. */
+    val isGroupMode: Boolean get() = groupGatesSource()?.isGroupMode == true
+
+    /** 판돈 시트가 그릴 칸 — **열거가 아니라 서버 `stakes`**. 0 칸은 서버 목록에 0 이 있고 문이 열렸을 때만 맨 앞에. */
+    val offeredStakes: List<AlkkagiStake>
+        get() = DuelStakes.offered(AlkkagiStake.entries, { it.rawValue.toLong() }, duelGroup.serverStakes, stakeFreeOpen)
 
     private val hiddenCell = mutableStateOf<Set<String>>(emptySet())
     var hiddenPeerIDs: Set<String>
@@ -517,6 +535,11 @@ class AlkkagiOnlineStore(
         act(AlkkagiCall.Resign(id, s.revision, randomUUIDString()))
     }
 
+    /**
+     * 판 안 채팅 한 줄. 〔판 10 · WP-05 · DU-06 · WBS 덧붙임 5〕 legacy 는 판 9 그대로 자유 글(1~100자). **group 모드는 빠른 문구만** —
+     * [DuelGroupState.quickPhrases] 의 글이 아니면 보내지 않는다. 본문은 문구 **글** 그대로다(알까기 채팅은 본문 하나뿐 — group 서버는 id · 글 둘 다
+     * 받아 글로 저장하고, legacy 서버는 받은 본문을 그대로 저장하므로 글을 보내야 상대에게 코드가 보이지 않는다).
+     */
     suspend fun sendChat(body: String) {
         val text = body.trim()
         val s = state ?: return
@@ -524,6 +547,10 @@ class AlkkagiOnlineStore(
         val id = uuidKey(s.id) ?: return
         if (text.isEmpty() || text.codePointCount() > 100) {
             notice = AlkkagiNoticeText.chatTooLong
+            return
+        }
+        if (isGroupMode && !duelGroup.isQuickPhraseText(text)) {
+            notice = com.yehsung.aingcheck.core.stores.games.DuelGroupText.quickPhrasesOnly
             return
         }
         val generation = resetGeneration
@@ -625,6 +652,7 @@ class AlkkagiOnlineStore(
 
     /** 계정 상태를 비운다(주입한 서비스 · 호스트는 남긴다). */
     fun reset() {
+        duelGroup.reset()
         resetGeneration += 1
         matchGeneration += 1
         muteGeneration += 1
@@ -792,6 +820,7 @@ class AlkkagiOnlineStore(
         if (context.sequence >= lobbySequence) {
             response.me?.let { me = it }
             // 가벼운 로비(users [] · record null · matches [])는 사람 · 전적 · 대결 중을 **덮지 않는다**.
+            if (call is AlkkagiCall.Lobby && response.status == AlkkagiRPCStatus.ok) duelGroup.noteServerStakes(response.stakes)
             if (call is AlkkagiCall.Lobby && call.users && response.status == AlkkagiRPCStatus.ok) {
                 response.users?.let { rows -> users = rows.map(AlkkagiLobbyUser::of).filter { !isPeerHidden(it.id) } }
                 response.record?.let {
@@ -955,7 +984,7 @@ class AlkkagiOnlineStore(
     private fun noticeUpdate(call: AlkkagiCall, response: AlkkagiResponse): NoticeSet? {
         val status = response.status
         return when (call) {
-            is AlkkagiCall.Challenge -> NoticeSet(AlkkagiNoticeText.challenge(status, response.need, response.have, response.doorOpen))
+            is AlkkagiCall.Challenge -> NoticeSet(AlkkagiNoticeText.challenge(status, response.need, response.have, response.doorOpen, groupMode = isGroupMode))
             is AlkkagiCall.Cancel -> NoticeSet(AlkkagiNoticeText.cancel(status))
             is AlkkagiCall.Respond -> NoticeSet(AlkkagiNoticeText.respond(call.accept, status, response.side, response.need, response.have, response.doorOpen))
             is AlkkagiCall.Resign -> NoticeSet(AlkkagiNoticeText.resign(status))
@@ -966,7 +995,7 @@ class AlkkagiOnlineStore(
             }
             is AlkkagiCall.Place, is AlkkagiCall.Ready, is AlkkagiCall.Shoot, is AlkkagiCall.Leave, is AlkkagiCall.ChatSend, is AlkkagiCall.ChatMute ->
                 NoticeSet(AlkkagiNoticeText.move(status))
-            is AlkkagiCall.Lobby, AlkkagiCall.Ranking, is AlkkagiCall.Watch, is AlkkagiCall.WatchLive ->
+            is AlkkagiCall.Lobby, AlkkagiCall.Ranking, is AlkkagiCall.ScopedRanking, is AlkkagiCall.Watch, is AlkkagiCall.WatchLive ->
                 if (status == AlkkagiRPCStatus.ok) null else NoticeSet(AlkkagiNoticeText.common(status))
         }
     }
@@ -1182,7 +1211,8 @@ class AlkkagiOnlineStore(
         try {
             lastRankingRequestAt = clock()
             val response = try {
-                service.call(AlkkagiCall.Ranking)
+                // 〔판 10〕 범위가 legacy(지금 본문)면 옛 호출 그대로, 아니면 p_scope · p_team_id 를 싣는다.
+                duelGroup.rankQuery.let { q -> service.call(if (q.isLegacy) AlkkagiCall.Ranking else AlkkagiCall.ScopedRanking(q.scope, q.effectiveTeamID)) }
             } catch (e: CancellationException) {
                 if (!coroutineContext.isActive) throw e
                 return

@@ -113,8 +113,9 @@ extension WorkTimerStore {
     ///
     /// 무소속(`currentTeamID == nil`)은 통합 대상이 아니다: 기존 경로가 팀 GET 을 내지 않아 합칠 것이 없고
     /// (away_sync 만 120초 스로틀로), work_tick 으로 바꾸면 그 사용자에게 요청이 오히려 늘어난다. 기존 함수로 보낸다.
+    /// group 모드도 옛 work_tick 을 타지 않는다(`legacyWorkTickTeamID` 주석).
     func workTickIfPossible() async -> WorkTickAwayHandoff {
-        guard Self.workTickEnabled, let session, let teamID = currentTeamID else {
+        guard Self.workTickEnabled, let session, let teamID = legacyWorkTickTeamID else {
             await sendHeartbeatIfWorking()
             await refreshTeamStatus()
             return .fallback
@@ -294,7 +295,7 @@ extension WorkTimerStore {
     /// 과부하 게이트도 폴링과 한 벌이다: 백오프 중이면 네트워크를 내지 않고, (b) 실패면 `refreshTeamStatus()` 로 펼치지 않는다
     /// (팝오버를 여닫는 손이 과부하인 서버에 팀 GET 4건씩을 얹지 않게). 화면은 마지막으로 받은 팀 상태 그대로다.
     func refreshTeamStatusOnDemand() async {
-        guard Self.workTickEnabled, session != nil, let teamID = currentTeamID else {
+        guard Self.workTickEnabled, session != nil, let teamID = legacyWorkTickTeamID else {
             await refreshTeamStatus()
             return
         }
@@ -323,6 +324,20 @@ extension WorkTimerStore {
         case .success(_, let members):
             await applyFetchedTeamStatuses(members, generation: generation, writeGeneration: writeGeneration)
         }
+    }
+
+    /// 옛 work_tick(p_team_id)으로 30초 통합을 낼 팀. **group 모드면 nil** — 박자 · 팝오버 즉시 새로고침이 `refreshTeamStatus` 를
+    /// 지나 고른 그룹 현황(`team_status_board` → `groupState.board`)을 다시 읽게 한다.
+    ///
+    /// 옛 틱의 팀 조각은 옛 표(work_statuses · 세션 GET)로 짓는 명단이라 보드가 없다. 그 길로 가면 보드는 로그인 · 그룹 고르기 ·
+    /// 쓰기 직후에만 읽혀 그 값에 굳고, 보드에 기대는 것(근무 비공개 · '연결 끊김' · 역할 · 대화방 안 읽은 수 메우기)이 다 낡는다
+    /// (Phase B 숨김 계정 — 켜는 날 전이라 옛 work_tick 이 산다). 켜는 날 뒤엔 옛 work_tick 의 실행권이 거둬져(계약 §0-5 2번)
+    /// 어차피 403 → 이 실행 동안 기존 경로다 — 이 문은 그 전 창을 같은 길로 맞춘다.
+    ///
+    /// 합칠 때(근무 쓰기 갈래 `workTickRoute`): v1 길은 이 값으로 고른다(`if let teamID = legacyWorkTickTeamID { return .v1 }`).
+    /// v2 길(사람 키 문이 열린 그룹 모드)은 응답의 `board` 를 `adoptGroupBoardSnapshot` 으로 `groupState.board` 에 넣는다.
+    var legacyWorkTickTeamID: String? {
+        groupGates.isGroupMode ? nil : currentTeamID
     }
 
     /// work_tick 한 번의 결과. 성공이면 팀 조각을 `assembleTeamStatuses` 로 조립해 함께 돌려준다(4 GET 경로와 같은 함수).

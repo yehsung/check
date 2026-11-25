@@ -502,11 +502,22 @@ extension WorkTimerStore {
     func applyGroupBoard(_ board: GroupBoard, generation: Int, goalWriteGeneration: Int) {
         guard generation == sessionGeneration else { return }
         lastTeamStatusAt = clock()
-        if groupState.board != board { groupState.board = board }
         let boardNow = board.now?.date
         let members = (board.members ?? []).map { TeamMemberStatus(groupBoardMember: $0, boardNow: boardNow) }
         if teamMembers != members { teamMembers = members }
-        if let team = board.team, team.teamId == currentTeamID {
+        adoptGroupBoardSnapshot(board, goalWriteGeneration: goalWriteGeneration)
+        detectTeamReactions()
+        if syncMessage != "동기화됨" { syncMessage = "동기화됨" }
+    }
+
+    /// 보드 원본 · 고른 그룹 칸(이름 · 목표 · 내 역할)만 반영한다 — 명단(`teamMembers`)은 건드리지 않는다.
+    /// `applyGroupBoard` 가 부르고, 합칠 때 근무 쓰기 갈래의 `work_tick_v2` 성공 길도 응답 `board` 로 부른다
+    /// (그 길은 명단을 `me` 로 내 줄까지 따로 짓는다). 다른 그룹의 보드 · 비정상 보드는 버린다.
+    func adoptGroupBoardSnapshot(_ board: GroupBoard, goalWriteGeneration: Int) {
+        guard isGroupMode, board.status == nil || board.status == .ok,
+              let teamID = currentTeamID, (board.team?.teamId ?? teamID) == teamID else { return }
+        if groupState.board != board { groupState.board = board }
+        if let team = board.team {
             if let name = team.name, teamName != name { teamName = name }
             if let role = team.myRole?.rawValue, teamRole != role { teamRole = role }
             if let hours = team.weeklyGoalHours, teamGoalWriteGeneration == goalWriteGeneration {
@@ -517,8 +528,6 @@ extension WorkTimerStore {
                 }
             }
         }
-        detectTeamReactions()
-        if syncMessage != "동기화됨" { syncMessage = "동기화됨" }
     }
 
     /// 개인의 내 근무를 읽는다. 팝오버가 열려 있으면 매번(30초), 닫혀 있으면 5분에 한 번 — 개인 한 사람당 요청을 늘리지 않게.

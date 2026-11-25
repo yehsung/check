@@ -693,6 +693,100 @@ struct GroupStoreTests {
         #expect(defaults.string(forKey: WorkTimerStore.groupSelectionKeyPrefix + G.me) == G.teamA)
     }
 
+    // MARK: - 30초 박자 · 팝오버 즉시 새로고침이 보드를 다시 읽는다(검토 ui#1)
+
+    /// 보드 한 장 — 준호(other)가 끊김(stale)인지 · 보이기 켰는지만 바꾼다.
+    private nonisolated static func pulseBoard(staleOther: Bool, otherVisible: Bool, now: String) -> GroupStoreStubProtocol.Reply {
+        let other = otherVisible
+            ? #"{"user_id":"\#(G.other)","display_name":"준호","avatar_url":null,"character":"aing","status_message":null,"role":"member","center":null,"focus_mode":false,"work":{"visible":true,"is_working":true,"working_since":"2026-11-26T02:00:00+00:00","today_seconds":3600,"week_seconds":7200,"stale":\#(staleOther)}}"#
+            : G.member(G.other, "준호", working: false, today: 0, week: 0, visible: false)
+        return G.board(G.teamA, name: "첫 그룹", now: now,
+                       members: [G.member(G.me, "나", working: false, today: 0, week: 0), other])
+    }
+
+    @Test("group — 30초 박자(workTickIfPossible)는 옛 work_tick 을 타지 않고 보드를 다시 읽는다 · 끊김 · 비공개가 굳지 않는다")
+    func groupPollingBeatRereadsBoard() async throws {
+        let host = "group-store-beat-board"
+        let store = makeGroupStore(host: host) { call, index in
+            switch call.rpc {
+            case "team_mine": return G.mine([G.row(G.teamA, "첫 그룹")])
+            case "team_status_board":
+                // 로그인 때는 준호가 끊김 · 그다음 박자엔 다시 이어짐 · 셋째 박자엔 보이기를 끔.
+                switch index {
+                case 0: return Self.pulseBoard(staleOther: true, otherVisible: true, now: "2026-11-26T03:00:00+00:00")
+                case 1: return Self.pulseBoard(staleOther: false, otherVisible: true, now: "2026-11-26T03:00:30+00:00")
+                default: return Self.pulseBoard(staleOther: false, otherVisible: false, now: "2026-11-26T03:01:00+00:00")
+                }
+            // 켜는 날 전(Phase B 숨김 계정)엔 옛 work_tick 이 산다 — 성공으로 답해도 group 모드는 그 길을 타면 안 된다.
+            case "work_tick": return .init(body: #"{"v":1,"server_now":"2026-11-26T03:00:00+00:00","team_id":"\#(G.teamA)","statuses":[],"sessions_active":[],"sessions_weekly":[],"devices":[],"away":null}"#)
+            default: return nil
+            }
+        }
+        defer { stop(store) }
+        await store.confirmMembership()
+        await store.refreshTeamStatus()
+        #expect(store.groupBoardMember(G.other)?.work?.stale == true)
+
+        // 박자 한 번 — 실제로 불리는 자리(폴링 본문의 workTickIfPossible)로 잰다.
+        let handoff = await store.workTickIfPossible()
+        #expect(handoff == .fallback)
+        #expect(store.groupBoardMember(G.other)?.work?.stale == false, "박자가 보드를 다시 안 읽어 끊김이 굳었다")
+        #expect(store.groupState.board?.now?.date == ISO8601DateFormatter().date(from: "2026-11-26T03:00:30Z"))
+
+        // 팝오버 즉시 새로고침(activateStoredSession fast path) — 같은 길.
+        await store.refreshTeamStatusOnDemand()
+        #expect(store.groupBoardMember(G.other)?.work?.visible == false, "즉시 새로고침이 보드를 다시 안 읽었다")
+
+        let rpcs = GroupStoreStubProtocol.rpcs(host: host)
+        #expect(!rpcs.contains("work_tick"), "group 모드에서 옛 work_tick 을 냈다: \(rpcs)")
+        #expect(rpcs.filter { $0 == "team_status_board" }.count == 3)
+        #expect(store.legacyWorkTickTeamID == nil)
+    }
+
+    @Test("legacy — 박자는 지금처럼 옛 work_tick 한 건(팀 있음) · 보드 · 새 RPC 0건")
+    func legacyPollingBeatKeepsWorkTick() async {
+        let host = "group-store-beat-legacy"
+        let store = makeGroupStore(host: host, mode: "legacy") { call, _ in
+            switch call.rpc {
+            case "work_tick": return .init(body: #"{"v":1,"server_now":"2026-11-26T03:00:00+00:00","team_id":"\#(G.teamA)","statuses":[],"sessions_active":[],"sessions_weekly":[],"devices":[],"away":null}"#)
+            default: return nil
+            }
+        }
+        defer { stop(store) }
+        store.currentTeamID = G.teamA
+        store.membershipConfirmed = true
+        #expect(store.legacyWorkTickTeamID == G.teamA)
+        _ = await store.workTickIfPossible()
+        let rpcs = GroupStoreStubProtocol.rpcs(host: host)
+        #expect(rpcs.first == "work_tick", "legacy 박자가 옛 work_tick 을 안 냈다: \(rpcs)")
+        #expect(!rpcs.contains("team_status_board") && !rpcs.contains("team_mine"))
+    }
+
+    @Test("adoptGroupBoardSnapshot — 고른 그룹 보드만 원본에 넣고 명단은 안 건드린다(합칠 때 v2 길이 부른다)")
+    func adoptBoardSnapshotKeepsRoster() async {
+        let host = "group-store-adopt-snapshot"
+        let store = makeGroupStore(host: host) { call, _ in
+            call.rpc == "team_mine" ? G.mine([G.row(G.teamA, "첫 그룹", role: "member")]) : nil
+        }
+        defer { stop(store) }
+        await store.confirmGroupMembership()
+        let roster = [TeamMemberStatus(id: G.me, name: "나", status: .working, updatedAt: nil, currentSessionStartedAt: nil,
+                                       weeklyDurationSeconds: 20, todayDurationSeconds: 10)]
+        store.teamMembers = roster
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let other = try! decoder.decode(GroupBoard.self, from: Data(G.board(G.teamB, name: "남의 그룹", myRole: "owner",
+                                                                            now: "2026-11-26T03:00:00+00:00", members: []).body.utf8))
+        store.adoptGroupBoardSnapshot(other, goalWriteGeneration: store.teamGoalWriteGeneration)
+        #expect(store.groupState.board == nil, "다른 그룹 보드를 넣었다")
+        let mine = try! decoder.decode(GroupBoard.self, from: Data(G.board(G.teamA, name: "새 이름", goal: 30, myRole: "deputy",
+                                                                           now: "2026-11-26T03:00:00+00:00", members: []).body.utf8))
+        store.adoptGroupBoardSnapshot(mine, goalWriteGeneration: store.teamGoalWriteGeneration)
+        #expect(store.groupState.board == mine)
+        #expect(store.teamName == "새 이름" && store.teamRole == "deputy" && store.teamGoalSeconds == 30 * 3600)
+        #expect(store.teamMembers == roster, "명단은 v2 길이 따로 짓는다")
+    }
+
     // MARK: - 순수: 문구 · 변환
 
     @Test("상태값 문구는 쉬운 한국어(영어 낱말 없음) · 모르는 값은 일반 문구")

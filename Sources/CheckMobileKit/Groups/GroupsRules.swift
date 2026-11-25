@@ -79,4 +79,64 @@ package enum GroupsRules {
         let parts = MobileRelativeTime.kst.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
+
+    // MARK: 순위 탭(B안 ⑦ · 명세 12)
+
+    /// 순위 줄 오른쪽 숫자: "25시간 07분"(시간이 있으면 분은 두 자리 — 그림 ⑦) · "40분" · "0분".
+    package static func hoursMinutesPadded(_ seconds: Int) -> String {
+        let minutes = max(0, seconds) / 60
+        let h = minutes / 60, m = minutes % 60
+        return h == 0 ? "\(m)분" : "\(h)시간 \(String(format: "%02d", m))분"
+    }
+
+    /// 그룹 리그 순서: 1인당 평균 큰 순, 같으면 이름순.
+    package static func sortedLeague(_ rows: [GroupLeagueRowState]) -> [GroupLeagueRowState] {
+        rows.sorted { $0.averageSeconds != $1.averageSeconds ? $0.averageSeconds > $1.averageSeconds : $0.name < $1.name }
+    }
+
+    /// 사람별 순위 순서: 이번 주 근무 큰 순, 같으면 이름순.
+    package static func sortedPeople(_ rows: [GroupPersonRankRowState]) -> [GroupPersonRankRowState] {
+        rows.sorted { $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.name < $1.name }
+    }
+
+    /// 막대 길이(0…1): 1등 값 대비(그림 ⑦ — 1등 100%, 18시간 25분 73%). 1등이 0 이면 모두 0.
+    package static func barFraction(_ value: Int, top: Int) -> Double {
+        guard top > 0 else { return 0 }
+        return min(1, max(0, Double(value) / Double(top)))
+    }
+
+    /// 리그 줄 둘째 줄 앞부분: "12명" + (근무 중 있으면) "4명 근무 중" / (없으면) "근무 중 없음".
+    package static func leagueWorkingText(_ row: GroupLeagueRowState) -> String {
+        row.workingCount > 0 ? GroupsText.workingCount(row.workingCount) : GroupsText.nobodyWorkingShort
+    }
+
+    /// 사람 줄 둘째 줄(그림 ③): 초록 "지금 1시간 20분째" · "쉬는 중" · "연결 끊김" · "집중". 없으면 nil(줄 없음).
+    package static func personStatusText(_ status: GroupPersonRankRowState.Status?) -> String? {
+        switch status {
+        case .working(let seconds): return GroupsText.workingFor(hoursMinutes(seconds))
+        case .resting: return GroupsText.statusResting
+        case .disconnected: return GroupsText.statusDisconnected
+        case .focus: return GroupsText.statusFocus
+        case nil: return nil
+        }
+    }
+
+    /// 주 넘기기 이름: "이번 주" · "지난주" · "3주 전".
+    package static func weekName(weeksAgo: Int) -> String {
+        switch weeksAgo {
+        case ...0: return GroupsText.thisWeek
+        case 1: return GroupsText.lastWeek
+        default: return GroupsText.weeksAgo(weeksAgo)
+        }
+    }
+
+    /// 리그 · 사람별 순위 빈 글(이번 주 / 지난 주).
+    package static func leagueEmptyText(weeksAgo: Int) -> String {
+        weeksAgo == 0 ? GroupsText.leagueEmptyThisWeek : GroupsText.leagueEmptyPastWeek
+    }
+
+    package static func personEmptyText(weeksAgo: Int) -> String {
+        weeksAgo == 0 ? GroupsText.personEmptyThisWeek : GroupsText.personEmptyPastWeek
+    }
+
 }

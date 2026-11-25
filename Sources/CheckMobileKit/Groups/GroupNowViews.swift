@@ -59,16 +59,20 @@ struct GroupChipBar: View {
     }
 }
 
-private struct GroupChip: View {
+/// 그룹 칩 한 개 — 지금 탭과 순위 탭이 같은 모양을 쓴다(명세 12-1 '지금 탭과 같은 칩 모양').
+struct GroupChip: View {
     let title: String
     let count: Int?
     let isSelected: Bool
     var isAccent = false
+    /// 순위 탭 [전체]의 지구 아이콘.
+    var systemImage: String? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
+                if let systemImage { Image(systemName: systemImage).font(.footnote.weight(.semibold)) }
                 Text(title).font(.subheadline.weight(isSelected ? .semibold : .regular)).lineLimit(1)
                 if let count {
                     Text("\(count)")

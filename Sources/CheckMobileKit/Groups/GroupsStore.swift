@@ -24,10 +24,26 @@ package final class GroupsStore {
     package private(set) var roomMessages: [String: [GroupChatMessageState]] = [:]
     @ObservationIgnored private var localMessageSerial: Int64 = -1
 
+    // 순위 탭(B안 ⑦ · 명세 12). 넘김 뒤 team_league · team_person_ranking · token_usage_board/minigame_*(p_scope) 가 채운다.
+    /// 순위 탭에서 [전체]를 골랐는가. 순위 탭에서만 기억한다(지금 탭·위젯은 고른 그룹 그대로).
+    package static let rankingsAllKey = "groups.rankingsAll.v1"
+    /// 몇 주 전까지 넘겨 볼 수 있나(이번 주 + 지난 6주 — 계약 l.219).
+    package static let maxWeeksBack = 6
+    package private(set) var rankingsShowsAll = false
+    /// 그룹 리그 — 몇 주 전(0 = 이번 주) → 줄. 리그에 안 나가는 내 그룹(자물쇠 줄)도 함께 든다.
+    package private(set) var leagueByWeek: [Int: [GroupLeagueRowState]] = [:]
+    package private(set) var leagueWeeksAgo = 0
+    /// 그룹 × 근무 — "그룹 id#몇 주 전" → 사람별 줄.
+    package private(set) var personRanking: [String: [GroupPersonRankRowState]] = [:]
+    package private(set) var personWeeksAgo = 0
+    /// '전체 순위 공개'를 켠 판(need_opt_in 이 아닌 판). 켜기는 넘김 뒤 set_rank_visibility(판, global, true).
+    package private(set) var globalOptIn: Set<GroupGlobalBoard> = []
+
     @ObservationIgnored private let defaults: UserDefaults?
 
     package init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
+        rankingsShowsAll = defaults?.bool(forKey: Self.rankingsAllKey) ?? false
     }
 
     /// 고른 그룹의 카드. 그룹이 0개면 nil(→ '혼자서도 돼요' 카드).
@@ -117,7 +133,73 @@ package final class GroupsStore {
         chatRows = []
         roomMessages = [:]
         isVisible = false
+        rankingsShowsAll = false
+        leagueByWeek = [:]
+        leagueWeeksAgo = 0
+        personRanking = [:]
+        personWeeksAgo = 0
+        globalOptIn = []
         defaults?.removeObject(forKey: Self.selectedKey)
+        defaults?.removeObject(forKey: Self.rankingsAllKey)
+    }
+
+    // MARK: 순위 탭
+
+    /// 순위 탭 칩이 가리키는 것. 그룹이 0개면 늘 [전체](칩도 [전체] 하나). 처음 값은 고른 그룹(명세 12-1 ◇ · 보완 5 '함께 움직임').
+    package var rankingScope: GroupRankingScope {
+        guard !rankingsShowsAll, let id = selectedID else { return .all }
+        return .group(id)
+    }
+
+    package func selectRankingAll() {
+        rankingsShowsAll = true
+        defaults?.set(true, forKey: Self.rankingsAllKey)
+    }
+
+    /// 순위 탭에서 그룹 칩을 고르면 지금 탭·위젯의 고른 그룹도 같이 바뀐다(보완 5). 목록에 없는 id 는 무시.
+    package func selectRankingGroup(_ id: String) {
+        guard items.contains(where: { $0.id == id }) else { return }
+        rankingsShowsAll = false
+        defaults?.set(false, forKey: Self.rankingsAllKey)
+        setSelected(id)
+    }
+
+    /// 서버(또는 데모)에서 받은 순위. `league` 는 몇 주 전 → 줄, `people` 은 (그룹 id, 몇 주 전) → 줄.
+    package func applyRankings(league: [Int: [GroupLeagueRowState]] = [:],
+                               people: [(groupID: String, weeksAgo: Int, rows: [GroupPersonRankRowState])] = [],
+                               globalOptIn: Set<GroupGlobalBoard>? = nil) {
+        for (weeks, rows) in league { leagueByWeek[weeks] = rows }
+        for entry in people { personRanking[Self.personKey(entry.groupID, entry.weeksAgo)] = entry.rows }
+        if let globalOptIn { self.globalOptIn = globalOptIn }
+    }
+
+    /// 리그에 나가는 줄(1인당 평균 큰 순 · 같으면 이름순).
+    package var leagueEntries: [GroupLeagueRowState] {
+        GroupsRules.sortedLeague((leagueByWeek[leagueWeeksAgo] ?? []).filter { $0.lock == nil })
+    }
+
+    /// 리그에 안 나가는 **내** 그룹(목록 아래 흐린 줄). 남의 비공개 그룹은 서버가 주지 않지만 와도 그리지 않는다.
+    package var leagueLockedMine: [GroupLeagueRowState] {
+        (leagueByWeek[leagueWeeksAgo] ?? []).filter { $0.lock != nil && $0.isMine }
+    }
+
+    package func personRows(_ groupID: String) -> [GroupPersonRankRowState] {
+        GroupsRules.sortedPeople(personRanking[Self.personKey(groupID, personWeeksAgo)] ?? [])
+    }
+
+    /// ‹ › — delta -1 = 한 주 앞으로(과거), +1 = 뒤로(이번 주 쪽). 이번 주 ~ 6주 전 밖으로는 안 간다.
+    package func stepLeagueWeek(by delta: Int) { leagueWeeksAgo = Self.stepped(leagueWeeksAgo, by: delta) }
+    package func stepPersonWeek(by delta: Int) { personWeeksAgo = Self.stepped(personWeeksAgo, by: delta) }
+
+    package func needsGlobalOptIn(_ board: GroupGlobalBoard) -> Bool { !globalOptIn.contains(board) }
+
+    /// need_opt_in 카드의 [켜기] — 확인 없이 켠다(명세 12-2 ◇). 서버(set_rank_visibility)는 넘김 뒤 잇는다.
+    package func optInGlobal(_ board: GroupGlobalBoard) { globalOptIn.insert(board) }
+
+    private static func personKey(_ groupID: String, _ weeksAgo: Int) -> String { "\(groupID)#\(weeksAgo)" }
+
+    private static func stepped(_ weeksAgo: Int, by delta: Int) -> Int {
+        min(maxWeeksBack, max(0, weeksAgo - delta))
     }
 
     private func setSelected(_ id: String?) {

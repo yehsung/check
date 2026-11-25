@@ -178,6 +178,74 @@ import Testing
         #expect(tab.contains("$0.showsChatSection?$0:nil"), "묶음·머리·위 [모두 읽음]이 같은 조건을 안 본다")
     }
 
+    @Test("순위 칩: 처음 값은 고른 그룹 · [전체]는 순위 탭에서만 기억 · 그룹 칩은 지금 탭 고른 그룹도 바꾼다 · 그룹 0개면 늘 [전체]")
+    func rankingScope() {
+        let defaults = Self.suite("rank-scope")
+        let store = GroupsStore(defaults: defaults)
+        #expect(store.rankingScope == .all, "그룹이 없는데 그룹 칩이 골라졌다")
+        store.apply(items: Self.two, cards: [])
+        #expect(store.rankingScope == .group("a"), "처음 값은 고른 그룹(명세 12-1 ◇)")
+        store.selectRankingAll()
+        #expect(store.rankingScope == .all)
+        #expect(store.selectedID == "a", "[전체]가 지금 탭 고른 그룹을 지웠다")
+        #expect(GroupsStore(defaults: defaults).rankingsShowsAll, "[전체]를 다음 실행에 잊었다")
+        store.selectRankingGroup("b")
+        #expect(store.rankingScope == .group("b") && store.selectedID == "b", "순위 칩이 지금 탭과 함께 안 움직인다(보완 5)")
+        store.selectRankingGroup("zzz")
+        #expect(store.rankingScope == .group("b"))
+        store.reset()
+        #expect(!store.rankingsShowsAll && defaults.object(forKey: GroupsStore.rankingsAllKey) == nil, "로그아웃 뒤 [전체] 기억이 남았다")
+    }
+
+    @Test("그룹 리그: 1인당 평균 큰 순 · 자물쇠 줄은 목록 밖(내 그룹만) · 막대는 1등 대비 · 주는 이번 주~6주 전 · 사람별 순위는 그룹·주마다")
+    func leagueAndPeople() {
+        let store = GroupsStore(defaults: Self.suite("league"))
+        store.applyRankings(
+            league: [0: [
+                GroupLeagueRowState(id: "x", name: "나중", visibleMembers: 8, averageSeconds: 100),
+                GroupLeagueRowState(id: "y", name: "먼저", visibleMembers: 12, workingCount: 4, averageSeconds: 900),
+                GroupLeagueRowState(id: "a", name: "소마", visibleMembers: 64, averageSeconds: 5000, isMine: true, lock: .privateGroup),
+                GroupLeagueRowState(id: "z", name: "남의 비공개", visibleMembers: 3, averageSeconds: 50, lock: .privateGroup),
+            ]],
+            people: [(groupID: "b", weeksAgo: 0, rows: [
+                GroupPersonRankRowState(id: "u1", name: "가", seconds: 10),
+                GroupPersonRankRowState(id: "u2", name: "나", seconds: 30, isMe: true),
+            ])],
+            globalOptIn: [.minigame]
+        )
+        #expect(store.leagueEntries.map(\.id) == ["y", "x"], "자물쇠 줄이 리그 등수에 섞였다")
+        #expect(store.leagueLockedMine.map(\.id) == ["a"], "남의 비공개 그룹이 흐린 줄로 섰다")
+        #expect(GroupsRules.barFraction(655, top: 900) > 0.72 && GroupsRules.barFraction(655, top: 900) < 0.73)
+        #expect(GroupsRules.barFraction(5, top: 0) == 0)
+        #expect(GroupsRules.leagueWorkingText(store.leagueEntries[0]) == "4명 근무 중")
+        #expect(GroupsRules.leagueWorkingText(store.leagueEntries[1]) == "근무 중 없음")
+        #expect(store.personRows("b").map(\.id) == ["u2", "u1"])
+        store.stepPersonWeek(by: -1)
+        #expect(store.personWeeksAgo == 1 && store.personRows("b").isEmpty)
+        #expect(GroupsRules.personEmptyText(weeksAgo: 1) == "그 주엔 근무를 보인 사람이 없었어요")
+        for _ in 0..<10 { store.stepLeagueWeek(by: -1) }
+        #expect(store.leagueWeeksAgo == GroupsStore.maxWeeksBack, "6주 전보다 더 갔다")
+        for _ in 0..<10 { store.stepLeagueWeek(by: 1) }
+        #expect(store.leagueWeeksAgo == 0, "이번 주보다 앞으로 갔다")
+        #expect(store.needsGlobalOptIn(.tokens) && !store.needsGlobalOptIn(.minigame))
+        store.optInGlobal(.tokens)
+        #expect(!store.needsGlobalOptIn(.tokens))
+        #expect(GroupsRules.weekName(weeksAgo: 0) == "이번 주" && GroupsRules.weekName(weeksAgo: 1) == "지난주" && GroupsRules.weekName(weeksAgo: 3) == "3주 전")
+        #expect(GroupsRules.hoursMinutesPadded(25 * 3600 + 7 * 60) == "25시간 07분" && GroupsRules.hoursMinutesPadded(40 * 60) == "40분")
+        #expect(GroupsRules.personStatusText(.working(seconds: 80 * 60)) == "지금 1시간 20분째")
+        store.reset()
+        #expect(store.leagueEntries.isEmpty && store.personRanking.isEmpty && store.globalOptIn.isEmpty)
+    }
+
+    @Test("순위 탭 배선: 문이 열렸을 때만 칩·그룹 판 · 첫 칸 '근무' · 전체 × 토큰/미니게임은 안 켠 사람에게 카드 — 주석을 걷고 본다")
+    func rankingsTabWiring() throws {
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsTab.swift").filter { !$0.isWhitespace }
+        #expect(tab.contains("store.context.links.groups.flatMap{$0.isVisible?$0:nil}"), "문 값을 안 본다(켜는 날 전에도 칩이 선다)")
+        #expect(tab.contains("RankingsLeagueSection(store:store)"), "켜는 날 전 팀 리그가 사라졌다")
+        #expect(tab.contains("GroupsText.workSegment"))
+        #expect(tab.contains("groups.needsGlobalOptIn(.tokens)") && tab.contains("groups.needsGlobalOptIn(.minigame)"))
+    }
+
     @Test("탈퇴한 사람의 글은 '탈퇴한 사용자' · 말풍선 시각은 KST 시:분")
     func chatLabels() {
         let gone = GroupChatMessageState(id: 1, isMine: false, senderName: nil, kind: .text("x"), sentAt: Date(timeIntervalSince1970: 0))

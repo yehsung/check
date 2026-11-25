@@ -9,6 +9,7 @@ import Foundation
 /// - two: 소마 15기(운영자 관리, 79명) · 주말 스터디(그룹장, 6명) — 주말 스터디를 고른 모습(그림 ①)
 /// - five: 그룹 다섯(칩 대신 펼침 메뉴 — 보완 (6))
 /// - solo: 그룹 0개(‘혼자서도 돼요’ 카드 — 보완 (2))
+/// two 에서 `-AingCheckDemoRankScope all` 이면 순위 탭이 [전체]로 열린다(그룹 리그 · 전체 순위 카드).
 /// 깃발이 없으면 아무것도 하지 않는다(= 숨김, 지금 앱 그대로).
 @MainActor
 enum MobileDemoGroups {
@@ -60,6 +61,42 @@ enum MobileDemoGroups {
                     GroupChatMessageState(id: 6, isMine: false, senderName: "서연", kind: .hiddenByOperator, sentAt: at(3)),
                 ],
             ])
+            // 순위 탭(B안 ⑦) — 그룹 리그 · 주말 스터디/소마 사람별 근무 · AI 토큰 '전체 순위 공개'는 아직 안 켬(카드), 미니게임은 켬.
+            func hm(_ h: Int, _ m: Int) -> Int { h * 3600 + m * 60 }
+            store.applyRankings(
+                league: [0: [
+                    GroupLeagueRowState(id: "g-dawn", name: "새벽 커피단", visibleMembers: 12, workingCount: 4, averageSeconds: hm(25, 7)),
+                    GroupLeagueRowState(id: "g-algo", name: "알고리즘 모각코", visibleMembers: 31, workingCount: 9, averageSeconds: hm(18, 25)),
+                    GroupLeagueRowState(id: "g-weekend", name: "주말 스터디", visibleMembers: 6, workingCount: 3, averageSeconds: hm(15, 40), isMine: true),
+                    GroupLeagueRowState(id: "g-library", name: "독서실 메이트", visibleMembers: 8, averageSeconds: hm(11, 30)),
+                    GroupLeagueRowState(id: "g-soma", name: "소마 15기", visibleMembers: 64, workingCount: 3, averageSeconds: hm(21, 10),
+                                        isMine: true, lock: .privateGroup),
+                ]],
+                people: [
+                    (groupID: "g-weekend", weeksAgo: 0, rows: [
+                        GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(26, 5), status: .working(seconds: hm(1, 20))),
+                        GroupPersonRankRowState(id: "d-minjun", name: "민준", seconds: hm(22, 40), role: .deputy, status: .working(seconds: hm(0, 35))),
+                        GroupPersonRankRowState(id: MobileDemo.userID, name: "지우", seconds: hm(15, 40), role: .owner, isMe: true,
+                                                status: .working(seconds: hm(0, 45))),
+                        GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(12, 10), status: .resting),
+                        GroupPersonRankRowState(id: "d-seoyeon", name: "서연", seconds: hm(8, 30), status: .focus),
+                        GroupPersonRankRowState(id: "d-doyun", name: "도윤", seconds: hm(4, 20), status: .disconnected),
+                    ]),
+                    (groupID: "g-soma", weeksAgo: 0, rows: [
+                        GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(31, 2), status: .working(seconds: hm(2, 5))),
+                        GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(27, 48), status: .working(seconds: hm(0, 50))),
+                        GroupPersonRankRowState(id: MobileDemo.userID, name: "지우", seconds: hm(15, 40), isMe: true),
+                    ]),
+                ],
+                globalOptIn: [.minigame]
+            )
+            // `-AingCheckDemoRankScope all` — 순위 탭을 [전체]로 연다(캡처용). 없으면 고른 그룹(처음 값).
+            if let index = arguments.firstIndex(of: "-AingCheckDemoRankScope"), arguments.indices.contains(index + 1),
+               arguments[index + 1].lowercased() == "all" {
+                store.selectRankingAll()
+            } else {
+                store.selectRankingGroup("g-weekend")
+            }
         }
     }
 

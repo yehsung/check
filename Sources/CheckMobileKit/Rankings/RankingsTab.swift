@@ -10,20 +10,46 @@ struct RankingsTab: View {
 
     var body: some View {
         let router = store.context.router
+        // 1.0.20 B안 ⑦: 그룹 문(`groups_ui`)이 열렸을 때만 맨 위 [전체 | 내 그룹] 칩과 그룹 판을 그린다. 닫혀 있으면 지금 모습 그대로.
+        let groups = store.context.links.groups.flatMap { $0.isVisible ? $0 : nil }
         NavigationStack(path: router.pathBinding(for: .rankings)) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         RankingsBoardSubtitle(text: store.boardSubtitle)
-                        boardPicker
-                            .padding(.top, 14)
+                        if let groups {
+                            GroupRankingChipBar(groups: groups)
+                                .padding(.top, 12)
+                        }
+                        boardPicker(groupMode: groups != nil)
+                            .padding(.top, groups == nil ? 14 : 10)
                         switch store.board {
                         case .league:
-                            RankingsLeagueSection(store: store)
+                            if let groups {
+                                switch groups.rankingScope {
+                                case .all:
+                                    GroupLeagueSection(groups: groups) { id in
+                                        groups.selectRankingGroup(id)
+                                        store.select(board: .league)
+                                    }
+                                case .group(let id):
+                                    GroupPersonRankingSection(groups: groups, groupID: id)
+                                }
+                            } else {
+                                RankingsLeagueSection(store: store)
+                            }
                         case .tokens:
-                            RankingsTokenSection(store: store)
+                            if let groups, groups.rankingScope == .all, groups.needsGlobalOptIn(.tokens) {
+                                GroupGlobalOptInCard { groups.optInGlobal(.tokens) }
+                            } else {
+                                RankingsTokenSection(store: store)
+                            }
                         case .minigame:
-                            RankingsMiniGameSection(store: store)
+                            if let groups, groups.rankingScope == .all, groups.needsGlobalOptIn(.minigame) {
+                                GroupGlobalOptInCard { groups.optInGlobal(.minigame) }
+                            } else {
+                                RankingsMiniGameSection(store: store)
+                            }
                         }
                         Color.clear.frame(height: 1).id(RankingsDemoHooks.bottomAnchor)
                     }
@@ -44,13 +70,14 @@ struct RankingsTab: View {
         .onChange(of: router.routeSerial) { consumeRoute() }
     }
 
-    private var boardPicker: some View {
+    /// 그룹 모드면 첫 칸이 '근무'(그룹 리그 · 그룹 안 사람별 근무), 아니면 지금처럼 '팀 리그'.
+    private func boardPicker(groupMode: Bool) -> some View {
         Picker(
             "순위 종류",
             selection: Binding(get: { store.board }, set: { store.select(board: $0) })
         ) {
             ForEach(AingRoute.RankingsBoard.allCases, id: \.self) { board in
-                Text(RankingsText.segmentTitle(board)).tag(board)
+                Text(groupMode && board == .league ? GroupsText.workSegment : RankingsText.segmentTitle(board)).tag(board)
             }
         }
         .pickerStyle(.segmented)

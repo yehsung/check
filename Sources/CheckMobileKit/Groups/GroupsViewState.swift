@@ -104,3 +104,83 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
         self.isPending = isPending
     }
 }
+
+// MARK: - 순위 탭(B안 ⑦ · 명세 12)
+
+/// 순위 탭 맨 위 칩: [전체] 또는 내 그룹 하나. [전체]는 순위 탭에서만 기억한다(지금 탭·위젯은 늘 그룹 하나를 본다).
+package enum GroupRankingScope: Equatable, Sendable {
+    case all
+    case group(String)
+
+    package var groupID: String? {
+        if case .group(let id) = self { return id }
+        return nil
+    }
+}
+
+/// 전체 순위(AI 토큰·미니게임)에 나를 올리는 스위치가 있는 판. 근무(그룹 리그)는 그룹 단위라 해당 없음.
+package enum GroupGlobalBoard: String, CaseIterable, Sendable {
+    case tokens
+    case minigame
+}
+
+/// 그룹 리그 한 줄(전체 × 근무 · 계약 team_league). 사람 이름·센터는 없다 — 그룹 이름·인원·1인당 평균·근무 중 수만.
+package struct GroupLeagueRowState: Equatable, Identifiable, Sendable {
+    /// 리그에 안 나가는 내 그룹(목록 아래 흐린 줄 · 자물쇠).
+    package enum Lock: Equatable, Sendable {
+        /// 비공개 그룹 — "비공개라 리그엔 안 나가요 · 우리만 봐요"(RK-05).
+        case privateGroup
+        /// 근무를 보이는 사람이 3명 미만 — "근무를 보이는 사람이 3명이 되면 리그에 나가요 · 우리만 봐요"(RK-06).
+        case tooFew
+    }
+
+    package let id: String
+    package var name: String
+    /// 근무를 보이게 한 사람 수(visible_members — 리그 숫자는 이 사람들만 센다, PR-02).
+    package var visibleMembers: Int
+    package var workingCount: Int
+    /// 1인당 평균(초).
+    package var averageSeconds: Int
+    package var isMine: Bool
+    /// nil = 리그에 나가는 줄.
+    package var lock: Lock?
+
+    package init(id: String, name: String, visibleMembers: Int, workingCount: Int = 0, averageSeconds: Int,
+                 isMine: Bool = false, lock: Lock? = nil) {
+        self.id = id
+        self.name = name
+        self.visibleMembers = visibleMembers
+        self.workingCount = workingCount
+        self.averageSeconds = averageSeconds
+        self.isMine = isMine
+        self.lock = lock
+    }
+}
+
+/// 그룹 안 사람별 근무 순위 한 줄(그룹 × 근무 · 계약 team_person_ranking). 그룹 화면 '이번 주 순위'와 같은 줄.
+package struct GroupPersonRankRowState: Equatable, Identifiable, Sendable {
+    package enum Status: Equatable, Sendable {
+        /// 지금 근무 중 — 둘째 줄 초록 "지금 1시간 20분째".
+        case working(seconds: Int)
+        case resting
+        case disconnected
+        case focus
+    }
+
+    /// 사용자 id.
+    package let id: String
+    package var name: String
+    package var seconds: Int
+    package var role: GroupCardState.Role
+    package var isMe: Bool
+    package var status: Status?
+
+    package init(id: String, name: String, seconds: Int, role: GroupCardState.Role = .member, isMe: Bool = false, status: Status? = nil) {
+        self.id = id
+        self.name = name
+        self.seconds = seconds
+        self.role = role
+        self.isMe = isMe
+        self.status = status
+    }
+}

@@ -40,14 +40,21 @@ class NotificationSpecContractTest {
         }
     }
 
+    /**
+     * 정본 폴더(서버 트리거 실출력)는 판 9 다섯을 담는다. 〔WP-18〕 판 10 의 새 아홉은 G07 · 07a 재생 하네스 실출력이 이 폴더에 오기 전까지
+     * NotificationSpecWp18Test 가 초안 골든(server-drafts edge/push-send fcm-golden)의 data 로 잰다 — 폴더에 새 파일이 오면 모두 아는 kind 여야 한다
+     * (report_admin 은 판정이 버리는 kind — A-18).
+     */
     @Test
-    fun contractFolderHasExactlyTheFiveKinds() {
+    fun contractFolderKindsAreAllKnownChannels() {
         val dir = File(System.getProperty("aingcheck.repoRoot"), "contract/push/payloads")
         assertTrue("정본 폴더가 없다: $dir (W0-c 병합 전이면 빨강이 맞다)", dir.isDirectory)
         val names = dir.listFiles()!!.filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()
-        assertEquals(kinds.toSet(), names)
-        // 채널 다섯과 글자까지 같다(K7 · E§6.5).
-        assertEquals(kinds.toSet(), AingChannel.entries.map { it.id }.toSet())
+        assertTrue("판 9 다섯이 빠졌다: $names", names.containsAll(kinds))
+        for (name in names - NotificationSpecs.REPORT_ADMIN) assertTrue("모르는 kind 파일 $name", AingChannel.fromId(name) != null)
+        // 채널 = 판 9 다섯 + 판 10 아홉(K7 · E§6.5 · 계약 §5-2). report_admin 은 채널이 없다.
+        assertEquals(kinds.toSet() + NotificationSpecWp18Test.NEW_KINDS, AingChannel.entries.map { it.id }.toSet())
+        assertTrue(AingChannel.fromId(NotificationSpecs.REPORT_ADMIN) == null)
     }
 
     @Test

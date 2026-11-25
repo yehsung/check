@@ -52,6 +52,7 @@ import com.yehsung.aingcheck.core.stores.rummy.RummyStore
 import com.yehsung.aingcheck.core.stores.rummy.setHiddenPeers
 import com.yehsung.aingcheck.core.stores.tetris.TetrisDuelStore
 import com.yehsung.aingcheck.core.wire.SwiftUUID
+import com.yehsung.aingcheck.core.wire.models.GroupRole
 import com.yehsung.aingcheck.feature.phone.push.PhonePushCoordinator
 import com.yehsung.aingcheck.feature.phone.realtime.PhoneRealtimeRunner
 import com.yehsung.aingcheck.feature.phone.realtime.RealtimeSignalReceiver
@@ -604,6 +605,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
      * - 순위: 판을 고른다. 그 밖(지금 · 메시지)은 그대로 연다.
      * - 〔판 10 · WP-13〕 그룹(초대 · 목록 · 상세 · 요청 · 대화방): 문이 닫혀 있으면 지금 탭으로 접는다 — 초대는 판 9 합류 카드에 코드를 채운다(A-30).
      *   대결 받은 신청 여섯은 게임 갈래 그대로(`routeStep` 이 그 게임의 입구 막기를 본다).
+     * - 〔판 10 · WP-18〕 가입 요청(푸시 `team_join_request`): 내 목록이 그 그룹의 역할을 그룹원으로 알면(역할을 잃음) 요청 화면 대신 그룹 상세.
+     *   모르면 요청 화면을 열고 서버가 가른다(`forbidden` → 화면이 상세로 돌아간다). 가입 결과(`team_join_result`): 승인 = 지금 탭에서 그 그룹을
+     *   고른다(목록에 아직 없으면 소속을 다시 읽은 뒤) · 거절 = 공개 그룹 찾기. 문이 닫혀 있으면 모두 지금 탭.
      */
     fun openRoute(target: PhoneRouteTarget) {
         // 떠나는 문을 **먼저** 지난다 — 나 · 순위 갈래는 router.open 뒤에 쌓기를 더 하니, 방장이 멈춰 묻는 동안 그 뒤 일이 먼저 나가면 안 된다. 수락하면 이 대상을 그때의 규칙으로 다시 푼다.
@@ -636,8 +640,19 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                         router.open(PhoneRouteTarget.Now)
                     }
                 }
-                PhoneRouteTarget.Groups, is PhoneRouteTarget.Group, is PhoneRouteTarget.GroupRequests ->
+                PhoneRouteTarget.Groups, is PhoneRouteTarget.Group, PhoneRouteTarget.GroupFind ->
                     router.open(if (groups.isOpen) target else PhoneRouteTarget.Now)
+                is PhoneRouteTarget.GroupRequests -> router.open(
+                    when {
+                        !groups.isOpen -> PhoneRouteTarget.Now
+                        knownMemberOnly(target.teamID) -> PhoneRouteTarget.Group(target.teamID)
+                        else -> target
+                    },
+                )
+                is PhoneRouteTarget.GroupOnNow -> {
+                    router.open(PhoneRouteTarget.Now)
+                    if (groups.isOpen) selectJoinedGroup(target.teamID)
+                }
                 // 대화방은 대화방 문(`team_chat`)까지 — 그룹 문만 열렸으면 그 그룹 상세로.
                 is PhoneRouteTarget.TeamChat -> router.open(
                     when {
@@ -647,6 +662,26 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     },
                 )
             }
+        }
+    }
+
+    /** 〔WP-18〕 내 목록(team_mine)이 그 그룹에서 내 역할을 그룹원으로 안다 — 가입 요청을 볼 수 없다(목록에 없으면 모름 = false). */
+    private fun knownMemberOnly(teamID: String): Boolean {
+        val group = groups.groups.firstOrNull { it.teamId.equals(teamID, ignoreCase = true) } ?: return false
+        return !GroupRole.canManageRequests(group.role)
+    }
+
+    /**
+     * 〔WP-18〕 가입 승인 푸시를 눌렀다: 지금 탭에서 그 그룹을 고른다. 알림을 뒤에서 받았으면 내 목록이 아직 옛것일 수 있다 — 고르기가 실패하면 소속을
+     * 한 번 다시 읽고 다시 고른다(그 사이 로그아웃 · 문 닫힘이면 그만둔다). 끝내 목록에 없으면(그 사이 나감 · 해산) 지금 탭 그대로다.
+     */
+    private fun selectJoinedGroup(teamID: String) {
+        if (groups.select(teamID)) return
+        val generation = context.generation
+        environment.scope.launch {
+            groups.refresh()?.join()
+            if (generation != context.generation || !session.isSignedIn || !groups.isOpen) return@launch
+            groups.groups.firstOrNull { it.teamId.equals(teamID, ignoreCase = true) }?.let { groups.select(it.teamId) }
         }
     }
 

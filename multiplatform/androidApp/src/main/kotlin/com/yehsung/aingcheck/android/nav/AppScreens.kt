@@ -87,7 +87,7 @@ class AppScreens(
         settingsNote = PhonePushText.primerSettingsNote,
         allow = PhonePushText.primerAllow,
         later = PhonePushText.primerLater,
-        kinds = PhonePushKind.entries.map { NotificationPrimerContent.Kind(it.rawValue, it.settingTitle, it.settingDetail) },
+        kinds = PhonePushKind.primerKinds.map { NotificationPrimerContent.Kind(it.rawValue, it.settingTitle, it.settingDetail) },
     )
 
     val primerPort: NotificationPrimerPort = object : NotificationPrimerPort {

@@ -57,7 +57,7 @@ class GroupDestinationsNavTest {
             assertTrue("$dest: 목적지가 아니다", current.hasRoute(dest::class))
             assertTrue("$dest: ${graph::class.simpleName} 안이 아니다", current.hierarchy.any { it.hasRoute(graph::class) })
             assertEquals("$dest: 탭 막대 숨김", hidesTabBar, ShellTabBarRules.hidesTabBar(current, ShellTabBarRules.Play()))
-            // 〔판 10 · WP-13〕 보이는 라우트(푸시 숨김 — VisibleRoute)는 백스택 항목에서 읽는다: 글자가 있는 다섯만 라우트, 나머지는 null.
+            // 〔판 10 · WP-13〕 보이는 라우트(푸시 숨김 — VisibleRoute)는 백스택 항목에서 읽는다: 글자가 있는 여섯(WP-18 찾기 포함)만 라우트, 나머지는 null.
             assertEquals("$dest: 보이는 라우트", visibleRoutes[dest], RoutePlans.routeOf(CurrentDest.of(nav.currentBackStackEntry!!)))
         }
     }
@@ -69,6 +69,8 @@ class GroupDestinationsNavTest {
         Dest.GroupDetail("t1") to com.yehsung.aingcheck.android.routing.AingRoute.Group("t1"),
         Dest.GroupRequests("t1") to com.yehsung.aingcheck.android.routing.AingRoute.GroupRequests("t1"),
         Dest.TeamChat("t1") to com.yehsung.aingcheck.android.routing.AingRoute.TeamChat("t1"),
+        // 〔WP-18〕 가입 거절 푸시가 여는 공개 그룹 찾기(`teams/find`).
+        Dest.GroupFind to com.yehsung.aingcheck.android.routing.AingRoute.GroupFind,
     )
 
     /**

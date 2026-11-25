@@ -40,6 +40,8 @@ object RouteTargets {
         is AingRoute.GroupRequests -> PhoneRouteTarget.GroupRequests(route.teamId)
         is AingRoute.TeamChat -> PhoneRouteTarget.TeamChat(route.teamId)
         is AingRoute.DuelInvite -> PhoneRouteTarget.Games(GamesRouteRequest.DuelInvite(duelGame(route.game), route.inviteId))
+        AingRoute.GroupFind -> PhoneRouteTarget.GroupFind
+        is AingRoute.GroupOnNow -> PhoneRouteTarget.GroupOnNow(route.teamId)
     }
 
     /**
@@ -74,6 +76,8 @@ object RouteTargets {
         is PhoneRouteTarget.Group -> AingRoute.safeId(target.teamID)?.let { AingRoute.Group(it) }
         is PhoneRouteTarget.GroupRequests -> AingRoute.safeId(target.teamID)?.let { AingRoute.GroupRequests(it) }
         is PhoneRouteTarget.TeamChat -> AingRoute.safeId(target.teamID)?.let { AingRoute.TeamChat(it) }
+        PhoneRouteTarget.GroupFind -> AingRoute.GroupFind
+        is PhoneRouteTarget.GroupOnNow -> AingRoute.safeId(target.teamID)?.let { AingRoute.GroupOnNow(it) }
     }
 
     /** 〔WP-13〕 대결 받은 신청 글자 ↔ 게임 탭 요청의 게임(빠짐없는 when 둘 — 한쪽만 넓히면 컴파일이 막는다). */
@@ -180,5 +184,16 @@ object RouteTargets {
         AingChannel.FEEDBACK_REPLY -> (route as? AingRoute.Feedback)?.let { PhonePushContent.FeedbackReply(it.reportId) }
         // session_id 는 참고값이다 — 판정이 라우트(지금 탭)에 싣지 않으므로 여기서도 없다(조정자는 쓰지 않는다).
         AingChannel.WORK_CHECK -> PhonePushContent.WorkCheck(null)
+        // 〔WP-18〕 그룹 셋 · 대결 여섯 — 판정이 고른 라우트에서 id 를 꺼낸다(거절 결과는 공개 그룹 찾기라 그룹 id 가 없다 — 조정자는 쓰지 않는다).
+        AingChannel.TEAM_CHAT -> (route as? AingRoute.TeamChat)?.let { PhonePushContent.TeamChat(it.teamId) }
+        AingChannel.TEAM_JOIN_REQUEST -> (route as? AingRoute.GroupRequests)?.let { PhonePushContent.TeamJoinRequest(it.teamId) }
+        AingChannel.TEAM_JOIN_RESULT -> when (route) {
+            is AingRoute.GroupOnNow -> PhonePushContent.TeamJoinResult(route.teamId, approved = true)
+            AingRoute.GroupFind -> PhonePushContent.TeamJoinResult(null, approved = false)
+            else -> null
+        }
+        AingChannel.TETRIS_INVITE, AingChannel.REVERSI_INVITE, AingChannel.CROSSY_DUEL_INVITE,
+        AingChannel.ALKKAGI_INVITE, AingChannel.RUMMY_INVITE, AingChannel.MAHJONG_INVITE ->
+            (route as? AingRoute.DuelInvite)?.takeIf { it.game == channel.duelGame }?.let { PhonePushContent.DuelInvite(duelGame(it.game), it.inviteId) }
     }
 }

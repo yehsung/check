@@ -46,6 +46,13 @@ class GroupRequestsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
     var noticeIsError: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * 〔WP-18〕 목록 읽기가 `forbidden` 으로 끝났다(역할을 잃음 — 그룹장 · 부그룹장이 아니다). 가입 요청 화면 목적지는 이 값을 보고 그룹 상세로 돌아간다
+     * (가입 요청 푸시를 눌러 왔어도 빈 목록에 머물지 않는다). 다음 읽기가 ok 면 내린다.
+     */
+    var forbidden: Boolean by mutableStateOf(false)
+        private set
+
     private var loadJob: Job? = null
 
     /** 불러온다(겹치면 하나). 문이 닫혀 있으면 부르지 않는다. */
@@ -58,6 +65,7 @@ class GroupRequestsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
             val response = (result as? GroupCall.Done)?.value
             when (response?.status) {
                 RPCStatus.ok -> {
+                    forbidden = false
                     items = response.items.orEmpty()
                     val live = items.map { it.requestId }.toSet()
                     rowNotices = rowNotices.filterKeys { it in live }
@@ -65,6 +73,7 @@ class GroupRequestsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
                 }
                 RPCStatus.forbidden -> {
                     items = emptyList()
+                    forbidden = true
                     loadState = GroupLoadState.Failed
                     say(GroupManageText.requestsForbidden, error = true)
                     refreshGroups()

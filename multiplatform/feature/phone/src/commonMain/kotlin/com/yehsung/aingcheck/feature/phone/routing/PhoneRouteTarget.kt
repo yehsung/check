@@ -52,10 +52,16 @@ sealed interface PhoneRouteTarget {
     /** 그룹 대화방(메시지 탭 — 대화방 문 `team_chat` 까지 열려야). 보고 있는 방은 `TeamChatStore.openTeamID` 가 쥔다(라우터에 따로 두지 않는다). */
     data class TeamChat(val teamID: String) : PhoneRouteTarget
 
+    /** 〔WP-18〕 공개 그룹 찾기(가입 거절 푸시 `team_join_result` approved=false 를 누르면). */
+    data object GroupFind : PhoneRouteTarget
+
+    /** 〔WP-18〕 지금 탭에서 그 그룹을 고른다(가입 승인 푸시 `team_join_result` approved=true 를 누르면). 내 목록에 아직 없으면 소속을 다시 읽고 고른다. */
+    data class GroupOnNow(val teamID: String) : PhoneRouteTarget
+
     /** 이 대상이 속한 탭. */
     val tab: PhoneTab
         get() = when (this) {
-            Now, is GroupInvite, Groups, is Group, is GroupRequests -> PhoneTab.now
+            Now, is GroupInvite, Groups, is Group, is GroupRequests, GroupFind, is GroupOnNow -> PhoneTab.now
             Messages, is Message, is TeamChat -> PhoneTab.messages
             is Rankings -> PhoneTab.rankings
             is Games, ChessLobby, is ChessInvite, is ChessMatch -> PhoneTab.games

@@ -18,6 +18,8 @@ class AingRouteTest {
         add(AingRoute.GroupInvite("K7Q2M9XA")); add(AingRoute.Groups); add(AingRoute.Group(TEAM))
         add(AingRoute.TeamChat(TEAM)); add(AingRoute.GroupRequests(TEAM))
         AingDuelGame.entries.forEach { add(AingRoute.DuelInvite(it, "d-1")) }
+        // 〔WP-18〕 가입 결과 푸시가 여는 둘.
+        add(AingRoute.GroupFind); add(AingRoute.GroupOnNow(TEAM))
     }
 
     private companion object {
@@ -29,7 +31,7 @@ class AingRouteTest {
         // 열거가 빠짐없는지: 모든 sealed 하위형이 목록에 하나 이상 있다(빠진 하위형이 있으면 왕복 시험이 그 값을 안 잰다).
         // kotlin-reflect 없이: 하위형은 전부 AingRoute 안에 선언돼 있다(Java 리플렉션의 declaredClasses).
         val declared = AingRoute::class.java.declaredClasses.filter { AingRoute::class.java.isAssignableFrom(it) }.toSet()
-        assertEquals("Swift 13 + 체스 3 + 판 10 그룹·초대·대결 6", 22, declared.size)
+        assertEquals("Swift 13 + 체스 3 + 판 10 그룹·초대·대결 6 + 가입 결과 2", 24, declared.size)
         assertEquals(declared, all.map { it.javaClass }.toSet())
         for (route in all) {
             assertEquals("왕복 실패: $route → ${route.url}", route, AingRoute.parse(route.url))
@@ -72,6 +74,9 @@ class AingRouteTest {
             AingRoute.DuelInvite(AingDuelGame.ALKKAGI, "x") to "aingcheck://alkkagi/invite/x",
             AingRoute.DuelInvite(AingDuelGame.RUMMY, "x") to "aingcheck://rummy/invite/x",
             AingRoute.DuelInvite(AingDuelGame.MAHJONG, "x") to "aingcheck://mahjong/invite/x",
+            // 〔WP-18〕
+            AingRoute.GroupFind to "aingcheck://teams/find",
+            AingRoute.GroupOnNow("t1") to "aingcheck://team/t1/now",
         )
         for ((route, url) in table) {
             assertEquals("$route 의 URL", url, route.url)
@@ -84,6 +89,10 @@ class AingRouteTest {
         assertEquals(AingTab.NOW, AingRoute.GroupRequests("t").tab)
         assertEquals(AingTab.MESSAGES, AingRoute.TeamChat("t").tab)
         assertEquals(AingTab.GAMES, AingRoute.DuelInvite(AingDuelGame.RUMMY, "r").tab)
+        assertEquals(AingTab.NOW, AingRoute.GroupFind.tab)
+        assertEquals(AingTab.NOW, AingRoute.GroupOnNow("t").tab)
+        assertEquals(AingRoute.GroupFind, AingRoute.parse("aingcheck://Teams/FIND"))
+        assertEquals(AingRoute.GroupOnNow("T1"), AingRoute.parse("aingcheck://team/T1/Now"))
         // 솔로 링크는 그대로 솔로다 — 대결 글자는 `games/` 밑이 아니다.
         assertEquals(AingRoute.MiniGame(AingMiniGame.TETRIS), AingRoute.parse("aingcheck://games/tetris"))
         assertEquals(AingRoute.MiniGame(AingMiniGame.CROSSY), AingRoute.parse("aingcheck://games/crossy"))
@@ -135,7 +144,7 @@ class AingRouteTest {
     fun malformedGroupAndDuelRoutesAreNull() {
         for (url in listOf(
             "aingcheck://team", "aingcheck://team/t1/members", "aingcheck://team/t1/chat/x", "aingcheck://team/../chat",
-            "aingcheck://teams/t1",
+            "aingcheck://teams/t1", "aingcheck://teams/find/x", "aingcheck://team/t1/now/x", "aingcheck://team/../now",
             "aingcheck://tetris", "aingcheck://tetris/invite", "aingcheck://tetris/match/x", "aingcheck://tetris/invite/a/b",
             "aingcheck://reversi/lobby", "aingcheck://crossyduel/invite/x", "aingcheck://gomoku/invite/a%2Fb",
         )) assertNull(url, AingRoute.parse(url))

@@ -1,0 +1,253 @@
+// 〔판 10 · WP-18〕 새 푸시 아홉(+ report_admin) 순수 판정: kind 별 data 글자 → 채널 · 태그 · 라우트 · 제목 대체 · 모르는/위험 id 버림.
+// 입력: 서버 초안 골든(.claude/restructure-1125/server-drafts/edge/push-send/fixtures/fcm-golden/*.json — G07 20261127100700 · 07a 20261127100750
+// 초안 트리거 실출력을 push-send 가 FCM data 로 옮긴 글자, 11-26 하네스)의 `message.data` 와 `message.android.collapse_key` 를 그대로 옮겼다.
+// 저장소 정본(contract/push/payloads)에 판 10 실출력이 오면 그 파일로 바꾼다(NotificationSpecContractTest 머리말).
+package com.yehsung.aingcheck.android.push
+
+import com.yehsung.aingcheck.android.routing.AingDuelGame
+import com.yehsung.aingcheck.android.routing.AingRoute
+import com.yehsung.aingcheck.android.routing.RouteRequest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NotificationSpecWp18Test {
+    companion object {
+        /** 판 10 새 채널 아홉(계약 §5-2 kind 글자 그대로 — report_admin 은 채널이 아니다). */
+        val NEW_KINDS: Set<String> = setOf(
+            "team_chat", "team_join_request", "team_join_result",
+            "tetris_invite", "reversi_invite", "crossy_duel_invite", "alkkagi_invite", "rummy_invite", "mahjong_invite",
+        )
+
+        const val TEAM = "0c0c0000-0000-4000-8000-00000000c701"
+        const val SENDER = "dddd0000-0000-4000-8000-000000000002"
+
+        /** 초안 골든 data(전부 문자열 — push-send buildFcmMessage). */
+        val TEAM_CHAT = mapOf(
+            "body" to "보낸사람: 오늘 저녁 같이 먹어요", "category" to "TEAM_CHAT", "from_display_name" to "보낸사람", "message_id" to "7001",
+            "preview" to "오늘 저녁 같이 먹어요", "team_id" to TEAM, "team_name" to "우리 그룹", "thread_id" to "team_chat:$TEAM",
+            "title" to "우리 그룹", "type" to "team_chat",
+        )
+        val TEAM_JOIN_REQUEST = mapOf(
+            "body" to "요청한사람님이 우리 그룹에 들어오고 싶어 해요", "category" to "TEAM_JOIN_REQUEST",
+            "request_id" to "0c0c0000-0000-4000-8000-00000000c702", "requester_display_name" to "요청한사람", "team_id" to TEAM,
+            "team_name" to "우리 그룹", "thread_id" to "team_join_request:$TEAM", "title" to "가입 요청", "type" to "team_join_request",
+        )
+        val TEAM_JOIN_RESULT = mapOf(
+            "approved" to "true", "body" to "우리 그룹에 들어갔어요", "category" to "TEAM_JOIN_RESULT", "team_id" to TEAM, "team_name" to "우리 그룹",
+            "thread_id" to "team_join_result:$TEAM", "title" to "가입 승인", "type" to "team_join_result",
+        )
+        val REPORT_ADMIN = mapOf(
+            "body" to "사용자 신고 · 처리 안 한 신고 1건", "category" to "REPORT_ADMIN", "count" to "1",
+            "report_id" to "0c0c0000-0000-4000-8000-00000000c703", "target_key" to "user:dddd0000-0000-4000-8000-000000000003",
+            "thread_id" to "report_admin", "title" to "새 신고", "type" to "report_admin",
+        )
+
+        /** 대결 여섯: kind → (게임 라우트 · 판 id · 제목 · 본문 · 판돈). */
+        data class Duel(val kind: String, val game: AingDuelGame, val gameRaw: String, val match: String, val title: String, val body: String, val stake: String)
+
+        val DUELS = listOf(
+            Duel("tetris_invite", AingDuelGame.TETRIS, "tetris", "0f0f0000-0000-4000-8000-00000000f601", "테트리스 신청", "보낸사람님이 테트리스 대결을 신청했어요 · 루비 3", "3"),
+            Duel("reversi_invite", AingDuelGame.REVERSI, "reversi", "0f0f0000-0000-4000-8000-00000000f602", "아잉 뒤집기 신청", "보낸사람님이 아잉 뒤집기 대결을 신청했어요 · 루비 3", "3"),
+            Duel("crossy_duel_invite", AingDuelGame.CROSSY, "crossy_duel", "0f0f0000-0000-4000-8000-00000000f603", "1:1 길건너 신청", "보낸사람님이 1:1 길건너 대결을 신청했어요 · 루비 3", "3"),
+            Duel("alkkagi_invite", AingDuelGame.ALKKAGI, "alkkagi", "0f0f0000-0000-4000-8000-00000000f604", "알까기 신청", "보낸사람님이 알까기 대결을 신청했어요 · 루비 3", "3"),
+            Duel("rummy_invite", AingDuelGame.RUMMY, "rummy", "0f0f0000-0000-4000-8000-00000000f605", "아잉 큐브 초대", "보낸사람님이 아잉 큐브 방에 초대했어요 · 루비 5", "5"),
+            Duel("mahjong_invite", AingDuelGame.MAHJONG, "mahjong", "0f0f0000-0000-4000-8000-00000000f606", "아잉 마작 초대", "보낸사람님이 아잉 마작 방에 초대했어요 · 판돈 없이", "0"),
+        )
+
+        fun duelData(d: Duel): Map<String, String> = mapOf(
+            "body" to d.body, "category" to d.kind.uppercase(), "from_display_name" to "보낸사람", "game" to d.gameRaw, "match_id" to d.match,
+            "stake" to d.stake, "thread_id" to d.gameRaw, "title" to d.title, "type" to d.kind,
+        )
+
+        /** FCM android.collapse_key(초안 골든) = `<kind>:<보낸 사람>`. */
+        fun duelCollapseKey(d: Duel): String = "${d.kind}:$SENDER"
+    }
+
+    private fun post(d: PushDecision): NotificationSpec {
+        assertTrue("게시돼야 한다: $d", d is PushDecision.Post)
+        return (d as PushDecision.Post).spec
+    }
+
+    private fun drop(d: PushDecision) = assertTrue("버려야 한다: $d", d is PushDecision.Drop)
+
+    // ---------------------------------------------------------------- 그룹 대화방
+
+    @Test
+    fun teamChatDraftGoldenSpec() {
+        val spec = post(NotificationSpecs.decide(TEAM_CHAT, viewing = null))
+        assertEquals(
+            NotificationSpec(
+                channel = AingChannel.TEAM_CHAT,
+                title = "우리 그룹",
+                body = "보낸사람: 오늘 저녁 같이 먹어요",
+                tag = "team_chat:$TEAM",
+                group = NotificationSpecs.TEAM_CHAT_GROUP,
+                tap = RouteRequest(AingRoute.TeamChat(TEAM)),
+                actions = emptyList(),
+                category = NotificationSpecs.CATEGORY_MESSAGE,
+            ),
+            spec,
+        )
+        // 방 하나에 알림 하나: 서버 thread_id · collapse_key 와 같은 글자.
+        assertEquals(TEAM_CHAT["thread_id"], spec.tag)
+        // 같은 방 다음 글은 같은 태그(갈아 끼움), 다른 방은 다른 태그.
+        val next = post(NotificationSpecs.decide(TEAM_CHAT + ("body" to "둘째"), viewing = null))
+        assertEquals(spec.tag, next.tag)
+        val other = post(NotificationSpecs.decide(TEAM_CHAT + ("team_id" to "t-2"), viewing = null))
+        assertEquals("team_chat:t-2", other.tag)
+    }
+
+    /** 앞에서 그 방을 보고 있으면 숨기고(방만 다시 읽음) · 다른 방 · 다른 화면 · 뒤면 게시. */
+    @Test
+    fun teamChatIsHiddenOnlyWhileViewingThatRoom() {
+        assertEquals(
+            PushDecision.Hide(AingRoute.TeamChat(TEAM), AingChannel.TEAM_CHAT),
+            NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.TeamChat(TEAM)),
+        )
+        // 라우트 글자가 대문자여도 같은 방이다(서버 id 는 소문자로 접는다).
+        assertTrue(NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.TeamChat(TEAM.uppercase())) is PushDecision.Hide)
+        // 기준선: 다른 방 · 메시지 목록 · 같은 그룹 상세 · 뒤(viewing null)면 게시한다.
+        post(NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.TeamChat("t-2")))
+        post(NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.Messages))
+        post(NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.Group(TEAM)))
+        post(NotificationSpecs.decide(TEAM_CHAT, viewing = null, isForeground = true))
+    }
+
+    @Test
+    fun teamChatTitleAndBodyFallBack() {
+        val bare = mapOf("type" to "team_chat", "team_id" to TEAM)
+        val none = post(NotificationSpecs.decide(bare, null))
+        assertEquals("제목 · 그룹 이름이 없으면 채널 제목", "그룹 대화방", none.title)
+        assertEquals("", none.body)
+        val named = post(NotificationSpecs.decide(bare + mapOf("team_name" to "우리 그룹", "from_display_name" to "가", "preview" to "안녕"), null))
+        assertEquals("우리 그룹", named.title)
+        assertEquals("가: 안녕", named.body)
+        assertEquals("안녕", post(NotificationSpecs.decide(bare + ("preview" to "안녕"), null)).body)
+        // 빈 글자는 없는 것과 같다.
+        assertEquals("그룹 대화방", post(NotificationSpecs.decide(bare + mapOf("title" to " ", "team_name" to ""), null)).title)
+    }
+
+    // ---------------------------------------------------------------- 가입 요청 · 결과
+
+    @Test
+    fun joinRequestOpensThatGroupsRequests() {
+        val spec = post(NotificationSpecs.decide(TEAM_JOIN_REQUEST, null))
+        assertEquals(
+            NotificationSpec(
+                AingChannel.TEAM_JOIN_REQUEST, "가입 요청", "요청한사람님이 우리 그룹에 들어오고 싶어 해요", "team_join_request:$TEAM", null,
+                RouteRequest(AingRoute.GroupRequests(TEAM)), emptyList(), NotificationSpecs.CATEGORY_SOCIAL,
+            ),
+            spec,
+        )
+        assertEquals(TEAM_JOIN_REQUEST["thread_id"], spec.tag)
+        // 대체: 채널 제목 + 이름.
+        val bare = post(NotificationSpecs.decide(mapOf("type" to "team_join_request", "team_id" to TEAM, "requester_display_name" to "가", "team_name" to "나"), null))
+        assertEquals("그룹 가입 요청", bare.title)
+        assertEquals("가님이 나에 들어오고 싶어 해요", bare.body)
+        // 그룹 상세를 보고 있어도 게시한다(숨김은 대화방 · 1:1 대화만).
+        post(NotificationSpecs.decide(TEAM_JOIN_REQUEST, viewing = AingRoute.GroupRequests(TEAM)))
+    }
+
+    @Test
+    fun joinResultApprovedSelectsGroupRejectedOpensFind() {
+        val approved = post(NotificationSpecs.decide(TEAM_JOIN_RESULT, null))
+        assertEquals(
+            NotificationSpec(
+                AingChannel.TEAM_JOIN_RESULT, "가입 승인", "우리 그룹에 들어갔어요", "team_join_result:$TEAM", null,
+                RouteRequest(AingRoute.GroupOnNow(TEAM)), emptyList(), NotificationSpecs.CATEGORY_SOCIAL,
+            ),
+            approved,
+        )
+        assertEquals(TEAM_JOIN_RESULT["thread_id"], approved.tag)
+        val rejected = post(NotificationSpecs.decide(mapOf("type" to "team_join_result", "team_id" to TEAM, "team_name" to "우리 그룹", "approved" to "false"), null))
+        assertEquals(RouteRequest(AingRoute.GroupFind), rejected.tap)
+        assertEquals("그룹 가입 결과", rejected.title)
+        assertEquals("우리 그룹 가입 요청이 받아들여지지 않았어요", rejected.body)
+        assertEquals("team_join_result:$TEAM", rejected.tag)
+        assertEquals("우리 그룹에 들어갔어요", post(NotificationSpecs.decide(mapOf("type" to "team_join_result", "team_id" to TEAM, "team_name" to "우리 그룹", "approved" to "TRUE"), null)).body)
+        // approved 가 없거나 모양이 틀리면 버린다(승인 · 거절을 지어내지 않는다).
+        drop(NotificationSpecs.decide(TEAM_JOIN_RESULT - "approved", null))
+        drop(NotificationSpecs.decide(TEAM_JOIN_RESULT + ("approved" to "maybe"), null))
+    }
+
+    // ---------------------------------------------------------------- 대결 여섯
+
+    @Test
+    fun duelInvitesDraftGoldenSpecsWithoutAccept() {
+        assertEquals(6, DUELS.size)
+        assertEquals(NEW_KINDS.filter { it.endsWith("_invite") }.toSet(), DUELS.map { it.kind }.toSet())
+        for (d in DUELS) {
+            // 판돈 깃발이 켜진 빌드여도 [수락] 이 없다(A-17).
+            val spec = post(NotificationSpecs.decide(duelData(d), viewing = null, duelsEnabled = true, collapseKey = duelCollapseKey(d)))
+            assertEquals(
+                d.kind,
+                NotificationSpec(
+                    AingChannel.fromId(d.kind)!!, d.title, d.body, "${d.kind}:$SENDER", null,
+                    RouteRequest(AingRoute.DuelInvite(d.game, d.match)), emptyList(), NotificationSpecs.CATEGORY_SOCIAL,
+                ),
+                spec,
+            )
+            assertEquals(d.kind, d.game, AingChannel.fromId(d.kind)!!.duelGame)
+        }
+    }
+
+    /** 같은 보낸 사람 · 같은 게임 하나로: from_user_id → collapse_key → 판 id 순. */
+    @Test
+    fun duelTagPrefersSenderThenFallsBackToMatch() {
+        val d = DUELS.first()
+        val data = duelData(d)
+        // data 에 보낸 사람이 실리면(Q-18 요청) 그 값이 이긴다.
+        assertEquals("${d.kind}:u-9", post(NotificationSpecs.decide(data + ("from_user_id" to "U-9"), null, collapseKey = duelCollapseKey(d))).tag)
+        // 같은 보낸 사람의 다른 판은 같은 태그(갈아 끼움).
+        val other = post(NotificationSpecs.decide(data + ("match_id" to "m-2"), null, collapseKey = duelCollapseKey(d)))
+        assertEquals("${d.kind}:$SENDER", other.tag)
+        assertEquals(RouteRequest(AingRoute.DuelInvite(d.game, "m-2")), other.tap)
+        // collapse_key 가 없거나 · 다른 kind 접두거나 · 모양이 틀리면 `<kind>:<판 id>`(Q-18 대체).
+        assertEquals("${d.kind}:${d.match}", post(NotificationSpecs.decide(data, null)).tag)
+        assertEquals("${d.kind}:${d.match}", post(NotificationSpecs.decide(data, null, collapseKey = "reversi_invite:$SENDER")).tag)
+        assertEquals("${d.kind}:${d.match}", post(NotificationSpecs.decide(data, null, collapseKey = "${d.kind}:../x")).tag)
+        assertEquals("${d.kind}:${d.match}", post(NotificationSpecs.decide(data + ("from_user_id" to "a b"), null)).tag)
+    }
+
+    @Test
+    fun duelTitleAndBodyFallBackAndAlternateIdKeys() {
+        val bare = post(NotificationSpecs.decide(mapOf("type" to "rummy_invite", "room_id" to "R-1", "from_display_name" to "가"), null))
+        assertEquals("아잉 큐브 초대", bare.title)
+        assertEquals("가님이 아잉 큐브 방에 초대했어요", bare.body)
+        assertEquals(RouteRequest(AingRoute.DuelInvite(AingDuelGame.RUMMY, "r-1")), bare.tap)
+        val anon = post(NotificationSpecs.decide(mapOf("type" to "tetris_invite", "request_id" to "q-1"), null))
+        assertEquals("누군가님이 테트리스 대결을 신청했어요", anon.body)
+        assertEquals("tetris_invite:q-1", anon.tag)
+    }
+
+    // ---------------------------------------------------------------- 버림
+
+    @Test
+    fun unsafeOrMissingIdsAreDropped() {
+        for (bad in listOf("../x", "a b", "", " ", "x".repeat(65), "a%2Fb")) {
+            drop(NotificationSpecs.decide(TEAM_CHAT + ("team_id" to bad), null))
+            drop(NotificationSpecs.decide(TEAM_JOIN_REQUEST + ("team_id" to bad), null))
+            drop(NotificationSpecs.decide(TEAM_JOIN_RESULT + ("team_id" to bad), null))
+            for (d in DUELS) drop(NotificationSpecs.decide(duelData(d) + ("match_id" to bad), null, collapseKey = duelCollapseKey(d)))
+        }
+        drop(NotificationSpecs.decide(TEAM_CHAT - "team_id", null))
+        drop(NotificationSpecs.decide(TEAM_JOIN_REQUEST - "team_id", null))
+        drop(NotificationSpecs.decide(TEAM_JOIN_RESULT - "team_id", null))
+        for (d in DUELS) drop(NotificationSpecs.decide(duelData(d) - "match_id", null))
+        // 기준선: 모양이 맞으면 게시한다(위 버림이 늘 버리는 판정이 아니다).
+        post(NotificationSpecs.decide(TEAM_CHAT + ("team_id" to " T-1 "), null))
+    }
+
+    /** report_admin(A-18): Android 에 운영 화면이 없다 — 모양이 맞아도 버리고, 채널도 없다. 모르는 kind 도 버린다. */
+    @Test
+    fun reportAdminAndUnknownKindsAreDropped() {
+        val d = NotificationSpecs.decide(REPORT_ADMIN, viewing = null, isForeground = true)
+        assertTrue(d is PushDecision.Drop)
+        assertTrue((d as PushDecision.Drop).reason.contains("report_admin"))
+        drop(NotificationSpecs.decide(REPORT_ADMIN + ("type" to " REPORT_ADMIN "), null))
+        assertTrue(AingChannel.fromId("report_admin") == null)
+        drop(NotificationSpecs.decide(mapOf("type" to "team_kick", "team_id" to TEAM), null))
+        drop(NotificationSpecs.decide(mapOf("type" to "chess_duel_invite", "match_id" to "m"), null))
+    }
+}

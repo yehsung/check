@@ -60,6 +60,9 @@ object RoutePlans {
         is AingRoute.TeamChat -> RoutePlan(AingTab.MESSAGES, Dest.MessagesList, listOf(Dest.TeamChat(route.teamId)))
         // 대결 받은 신청: 그 게임 한 화면(입구 하나 — 받은 신청은 로비 카드). 목적지에 id 를 싣지 않는다(허브 카드로 연 것과 같은 화면).
         is AingRoute.DuelInvite -> games(duelDest(route.game))
+        // 〔WP-18〕 가입 결과 푸시: 거절 = 공개 그룹 찾기(지금 탭 카드가 여는 것과 같은 자리) · 승인 = 지금 탭 뿌리(그룹 고르기는 앱 모델이 한다).
+        AingRoute.GroupFind -> now(Dest.GroupFind)
+        is AingRoute.GroupOnNow -> RoutePlan(AingTab.NOW, Dest.NowHome, emptyList())
     }
 
     /** 〔WP-13〕 대결 여섯 → 게임 탭 목적지(허브 카드 · 코어 `present` 와 같은 목적지). */
@@ -79,7 +82,7 @@ object RoutePlans {
     /**
      * 목적지 → 라우트(지금 보이는 화면 판정 — 푸시 숨김). 라우트로 나타낼 수 없는 목적지(시트·관전·순위 등)는 null.
      * `routeOf(plan(r).top) == r` 가 모든 라우트에서 성립한다(RoutePlanTest) — 〔WP-13〕 **대결 받은 신청만 빼고**: 그 목적지(게임 한 화면)는 id 를
-     * 싣지 않아 '그 신청을 보고 있다'로 읽지 않는다(로비를 보는 것과 같다 — 알림이 숨지 않게 null).
+     * 싣지 않아 '그 신청을 보고 있다'로 읽지 않는다(로비를 보는 것과 같다 — 알림이 숨지 않게 null). 〔WP-18〕 `team/<id>/now` 도 빼고: 지금 탭 뿌리라 [AingRoute.Now] 로 읽는다.
      */
     fun routeOf(dest: Any?): AingRoute? = when (dest) {
         Dest.NowHome -> AingRoute.Now
@@ -97,6 +100,7 @@ object RoutePlans {
         // 〔WP-13〕 코드 없이 연 들어가기 시트는 라우트가 아니다(링크로 연 것만).
         is Dest.GroupJoin -> dest.code?.let(AingRoute::safeId)?.let { AingRoute.GroupInvite(it) }
         Dest.Groups -> AingRoute.Groups
+        Dest.GroupFind -> AingRoute.GroupFind
         is Dest.GroupDetail -> AingRoute.safeId(dest.teamId)?.let { AingRoute.Group(it) }
         is Dest.GroupRequests -> AingRoute.safeId(dest.teamId)?.let { AingRoute.GroupRequests(it) }
         is Dest.TeamChat -> AingRoute.safeId(dest.teamId)?.let { AingRoute.TeamChat(it) }

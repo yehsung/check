@@ -13,33 +13,57 @@ import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
  * [workCheck] 는 **끌 수 없다**(서버 `set_push_prefs` 허용 목록 밖) — 그래서 나 탭 토글 목록([configurable])에서 빠진다.
  * [chessInvite] 는 Android 에만 있다(E§6.1 — iOS 는 아직 체스 신청 푸시가 없다). 앱 안 토글은 두지 않는다: 와이어 `PushPrefs` 가 세 칸
  * (message · gomoku_invite · feedback_reply)뿐이라 이 판에서 보내면 서버 칸을 지어내게 된다 — 시스템 채널로만 끈다(두 겹 스위치의 바깥쪽).
+ *
+ * 〔판 10 · WP-18〕 새 아홉(계약 §5-2): 그룹 대화방([teamChat] — 와이어 `PushPrefs.teamChat` 칸이 있어 나 탭 토글 '그룹 대화방'이 선다, 대화방 문이
+ * 열렸을 때만) · 가입 요청 · 가입 결과 · 대결 신청 여섯(시스템 채널로만 끈다). 설명 시트가 말하는 종류는 [primerKinds](판 9 다섯) 그대로다.
  */
 enum class PhonePushKind(val rawValue: String, val settingTitle: String, val settingDetail: String) {
     message("message", "메시지", "누가 나에게 메시지를 보내면"),
     gomokuInvite("gomoku_invite", "오목 신청", "누가 오목 대결을 신청하면"),
     chessInvite("chess_invite", "체스 신청", "누가 체스 대결을 신청하면"),
     feedbackReply("feedback_reply", "제보 답장", "보낸 제보에 답장이 오면"),
-    workCheck("work_check", "근무 확인", "폰으로 연 근무를 오래 확인하지 않으면");
+    workCheck("work_check", "근무 확인", "폰으로 연 근무를 오래 확인하지 않으면"),
 
-    /** 지금 설정에서 켜져 있는가(끌 수 없는 종류는 늘 켜짐). */
+    // ---- 〔판 10 · WP-18〕 그룹 셋 · 대결 신청 여섯(글자 = 서버 kind = Android 채널 id)
+    teamChat("team_chat", "그룹 대화방", "내 그룹 대화방에 새 글이 오면"),
+    teamJoinRequest("team_join_request", "그룹 가입 요청", "내가 관리하는 그룹에 가입 요청이 오면"),
+    teamJoinResult("team_join_result", "그룹 가입 결과", "보낸 가입 요청이 승인되거나 거절되면"),
+    tetrisInvite("tetris_invite", "테트리스 신청", "누가 테트리스 대결을 신청하면"),
+    reversiInvite("reversi_invite", "아잉 뒤집기 신청", "누가 아잉 뒤집기 대결을 신청하면"),
+    crossyDuelInvite("crossy_duel_invite", "1:1 길건너 신청", "누가 1:1 길건너 대결을 신청하면"),
+    alkkagiInvite("alkkagi_invite", "알까기 신청", "누가 알까기 대결을 신청하면"),
+    rummyInvite("rummy_invite", "아잉 큐브 초대", "누가 아잉 큐브 방에 나를 초대하면"),
+    mahjongInvite("mahjong_invite", "아잉 마작 초대", "누가 아잉 마작 방에 나를 초대하면");
+
+    /** 지금 설정에서 켜져 있는가(앱 안 칸이 없는 종류는 늘 켜짐 — 시스템 채널로만 끈다). */
     fun isEnabled(prefs: PushPrefs): Boolean = when (this) {
         message -> prefs.message
         gomokuInvite -> prefs.gomokuInvite
         feedbackReply -> prefs.feedbackReply
-        chessInvite, workCheck -> true
+        teamChat -> prefs.isTeamChatOn
+        chessInvite, workCheck, teamJoinRequest, teamJoinResult,
+        tetrisInvite, reversiInvite, crossyDuelInvite, alkkagiInvite, rummyInvite, mahjongInvite -> true
     }
 
-    /** 이 종류만 바꾼 설정(끌 수 없는 종류는 그대로). */
+    /** 이 종류만 바꾼 설정(앱 안 칸이 없는 종류는 그대로). */
     fun setting(enabled: Boolean, prefs: PushPrefs): PushPrefs = when (this) {
         message -> prefs.copy(message = enabled)
         gomokuInvite -> prefs.copy(gomokuInvite = enabled)
         feedbackReply -> prefs.copy(feedbackReply = enabled)
-        chessInvite, workCheck -> prefs
+        teamChat -> prefs.copy(teamChat = enabled)
+        chessInvite, workCheck, teamJoinRequest, teamJoinResult,
+        tetrisInvite, reversiInvite, crossyDuelInvite, alkkagiInvite, rummyInvite, mahjongInvite -> prefs
     }
 
     companion object {
         /** 나 탭에서 켜고 끌 수 있는 종류(서버 `set_push_prefs` 허용 목록 중 와이어가 싣는 셋 — Swift `configurable` 과 같은 순서). */
         val configurable: List<PhonePushKind> = listOf(message, gomokuInvite, feedbackReply)
+
+        /** 〔WP-18〕 대화방 문(`features.team_chat`)이 열렸을 때 나 탭 토글 — 위 셋 + 그룹 대화방. */
+        fun configurable(teamChatOpen: Boolean): List<PhonePushKind> = if (teamChatOpen) configurable + teamChat else configurable
+
+        /** 알림 권한 설명 시트가 말하는 종류(판 9 다섯 그대로 — 새 종류로 시트를 늘리지 않는다). */
+        val primerKinds: List<PhonePushKind> = listOf(message, gomokuInvite, chessInvite, feedbackReply, workCheck)
 
         fun of(raw: String): PhonePushKind? = entries.firstOrNull { it.rawValue == raw }
     }
@@ -63,6 +87,18 @@ sealed interface PhonePushContent {
     /** 근무 확인(0.3.51). session_id 는 참고값이다 — 여는 곳은 언제나 지금 탭이다. */
     data class WorkCheck(val sessionID: String?) : PhonePushContent
 
+    /** 〔WP-18〕 그룹 대화방 새 글(방 하나에 알림 하나). */
+    data class TeamChat(val teamID: String) : PhonePushContent
+
+    /** 〔WP-18〕 내가 관리하는 그룹에 가입 요청(그룹장 · 부그룹장). */
+    data class TeamJoinRequest(val teamID: String) : PhonePushContent
+
+    /** 〔WP-18〕 보낸 가입 요청의 결과. 거절이면 여는 곳(공개 그룹 찾기)이 그룹을 싣지 않아 [teamID] 가 없을 수 있다. */
+    data class TeamJoinResult(val teamID: String?, val approved: Boolean) : PhonePushContent
+
+    /** 〔WP-18〕 대결 신청 · 초대 여섯(오목 · 체스 밖). [matchID] = 그 판(큐브 · 마작은 방) id. [수락] 없이 받은 신청 화면만 연다(A-17). */
+    data class DuelInvite(val game: GamesRouteRequest.DuelGame, val matchID: String) : PhonePushContent
+
     val kind: PhonePushKind
         get() = when (this) {
             is Message -> PhonePushKind.message
@@ -70,9 +106,23 @@ sealed interface PhonePushContent {
             is ChessInvite -> PhonePushKind.chessInvite
             is FeedbackReply -> PhonePushKind.feedbackReply
             is WorkCheck -> PhonePushKind.workCheck
+            is TeamChat -> PhonePushKind.teamChat
+            is TeamJoinRequest -> PhonePushKind.teamJoinRequest
+            is TeamJoinResult -> PhonePushKind.teamJoinResult
+            is DuelInvite -> when (game) {
+                GamesRouteRequest.DuelGame.tetris -> PhonePushKind.tetrisInvite
+                GamesRouteRequest.DuelGame.reversi -> PhonePushKind.reversiInvite
+                GamesRouteRequest.DuelGame.crossyDuel -> PhonePushKind.crossyDuelInvite
+                GamesRouteRequest.DuelGame.alkkagi -> PhonePushKind.alkkagiInvite
+                GamesRouteRequest.DuelGame.rummy -> PhonePushKind.rummyInvite
+                GamesRouteRequest.DuelGame.mahjong -> PhonePushKind.mahjongInvite
+            }
         }
 
-    /** 알림을 눌렀을 때 여는 곳(Swift `PushPayload.route`). */
+    /**
+     * 알림을 눌렀을 때 여는 곳(Swift `PushPayload.route`). 〔WP-18〕 그룹 셋은 앱 모델의 대상 해석이 문(`groups_ui` · `team_chat`)을 본다 — 닫혀
+     * 있으면 지금 탭으로 접는다. 대결은 게임 탭 `routeStep` 이 그 게임의 입구 막기(한 사람 한 판)를 본다.
+     */
     val target: PhoneRouteTarget
         get() = when (this) {
             is Message -> PhoneRouteTarget.Message(peerID)
@@ -80,6 +130,10 @@ sealed interface PhonePushContent {
             is ChessInvite -> PhoneRouteTarget.ChessInvite(matchID)
             is FeedbackReply -> PhoneRouteTarget.Me(MeRoute.Feedback(reportID))
             is WorkCheck -> PhoneRouteTarget.Now
+            is TeamChat -> PhoneRouteTarget.TeamChat(teamID)
+            is TeamJoinRequest -> PhoneRouteTarget.GroupRequests(teamID)
+            is TeamJoinResult -> if (approved && teamID != null) PhoneRouteTarget.GroupOnNow(teamID) else PhoneRouteTarget.GroupFind
+            is DuelInvite -> PhoneRouteTarget.Games(GamesRouteRequest.DuelInvite(game, matchID))
         }
 
     /** 메시지 알림이면 보낸 사람(대화 상대). */

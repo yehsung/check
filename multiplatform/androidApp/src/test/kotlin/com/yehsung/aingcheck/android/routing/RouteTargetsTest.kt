@@ -23,6 +23,8 @@ class RouteTargetsTest {
         AingRoute.Me, AingRoute.Shop, AingRoute.Feedback(null), AingRoute.Feedback("r-1"), AingRoute.Settings,
         // 〔판 10 · WP-13〕 초대 코드는 정규화된 글자일 때 왕복한다(정규화는 target 이 한다 — 아래 시험).
         AingRoute.GroupInvite("K7Q2M9XA"), AingRoute.Groups, AingRoute.Group("t-1"), AingRoute.TeamChat("t-1"), AingRoute.GroupRequests("t-1"),
+        // 〔WP-18〕 가입 결과 푸시가 여는 둘.
+        AingRoute.GroupFind, AingRoute.GroupOnNow("t-1"),
     ) + AingDuelGame.entries.map { AingRoute.DuelInvite(it, "d-1") }
 
     @Test
@@ -88,10 +90,31 @@ class RouteTargetsTest {
         assertEquals(PhonePushContent.FeedbackReply("r-1"), content(mapOf("type" to "feedback_reply", "report_id" to "r-1")))
         assertEquals(PhonePushContent.FeedbackReply(null), content(mapOf("type" to "feedback_reply")))
         assertEquals(PhonePushContent.WorkCheck(null), content(mapOf("type" to "work_check", "session_id" to "s-1")))
-        assertNull("버린 메시지는 조정자에 가지 않는다", content(mapOf("type" to "tetris_invite", "match_id" to "t-1")))
+        assertNull("버린 메시지는 조정자에 가지 않는다", content(mapOf("type" to "nope_invite", "match_id" to "t-1")))
+        assertNull("report_admin 은 버린다(A-18)", content(mapOf("type" to "report_admin", "report_id" to "r-1", "target_key" to "user:u", "count" to "1")))
+        // 〔WP-18〕 그룹 셋 · 대결 여섯 — 판정이 고른 라우트에서 id 를 꺼낸다(보고 있는 방의 숨김도 같은 내용 — 조정자가 방을 다시 읽는다).
+        assertEquals(PhonePushContent.TeamChat("t-1"), content(mapOf("type" to "team_chat", "team_id" to "T-1")))
+        assertEquals(PhonePushContent.TeamChat("t-1"), content(mapOf("type" to "team_chat", "team_id" to "t-1"), viewing = AingRoute.TeamChat("t-1")))
+        assertEquals(PhonePushContent.TeamJoinRequest("t-1"), content(mapOf("type" to "team_join_request", "team_id" to "t-1", "request_id" to "q-1")))
+        assertEquals(PhonePushContent.TeamJoinResult("t-1", approved = true), content(mapOf("type" to "team_join_result", "team_id" to "t-1", "approved" to "true")))
+        assertEquals(PhonePushContent.TeamJoinResult(null, approved = false), content(mapOf("type" to "team_join_result", "team_id" to "t-1", "approved" to "false")))
+        val duelKinds = mapOf(
+            "tetris_invite" to GamesRouteRequest.DuelGame.tetris, "reversi_invite" to GamesRouteRequest.DuelGame.reversi,
+            "crossy_duel_invite" to GamesRouteRequest.DuelGame.crossyDuel, "alkkagi_invite" to GamesRouteRequest.DuelGame.alkkagi,
+            "rummy_invite" to GamesRouteRequest.DuelGame.rummy, "mahjong_invite" to GamesRouteRequest.DuelGame.mahjong,
+        )
+        for ((kind, game) in duelKinds) {
+            val c = content(mapOf("type" to kind, "match_id" to "M-1"))
+            assertEquals(kind, PhonePushContent.DuelInvite(game, "m-1"), c)
+            assertEquals(kind, c!!.kind.rawValue)
+            // 누르면 그 게임 받은 신청(게임 탭 routeStep 이 입구 막기를 본다).
+            assertEquals(PhoneRouteTarget.Games(GamesRouteRequest.DuelInvite(game, "m-1")), c.target)
+        }
         assertNull(RouteTargets.content(PushDecision.Drop("x")))
         assertEquals(PhonePushContent.GomokuInvite("m-1"), RouteTargets.acceptContent(AingRoute.GomokuInvite("m-1")))
         assertEquals(PhonePushContent.ChessInvite("c-1"), RouteTargets.acceptContent(AingRoute.ChessInvite("c-1")))
         assertNull(RouteTargets.acceptContent(AingRoute.Message("p-1")))
+        // 〔WP-18〕 대결 여섯은 [수락]이 없다(A-17) — 증표가 실린 수락 라우트가 와도 수락 대상이 되지 않는다.
+        for (game in AingDuelGame.entries) assertNull(RouteTargets.acceptContent(AingRoute.DuelInvite(game, "d-1")))
     }
 }

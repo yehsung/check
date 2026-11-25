@@ -19,6 +19,7 @@ import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerStore
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import com.yehsung.aingcheck.feature.phone.app.PhoneContext
 import com.yehsung.aingcheck.feature.phone.app.rethrowIfOwnCancellation
+import com.yehsung.aingcheck.feature.phone.realtime.RealtimeSignalReceiver
 import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -55,6 +56,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * 폰 금지 호출 없음: 이 자리가 부르는 서버 함수는 message_unread_summary(배지 확인) · gomoku/chess respond(수락 — 스토어 경유) ·
  * register_device_fcm · unregister_device · set_push_prefs(세션 경유)뿐이다.
+ *
+ * 〔판 10 · WP-18〕 새 아홉(계약 §5-2): 앞에서 받으면 실시간 신호와 **같은 문**으로 다시 읽는다 — 대화방 → `TeamChatStore.handleSignal`(안 읽은 수 +
+ * 열린 방), 가입 요청 · 결과 → 실시간 'team' 문(team_mine), 대결 여섯 → 그 게임의 실시간 받는 쪽(`handleSignal` · 마작은 `requestSync`). 열린 방의
+ * 대화방 푸시는 숨긴다(`TeamChatStore.openTeamID` — 셸은 보고 있는 목적지로 같은 판정을 한다). 대결 여섯은 [수락] 없이 받은 신청 화면만 연다(A-17).
  */
 class PhonePushCoordinator(
     private val context: PhoneContext,
@@ -606,6 +611,8 @@ class PhonePushCoordinator(
         val peer = content.messagePeerID
         val visible = context.router.visibleConversationPeerID
         if (peer != null && isAppActive && visible != null && visible.lowercase() == peer) return PhonePushPresentation.hidden
+        // 〔WP-18〕 보고 있는 그룹 대화방의 새 글: 위 refreshStores 가 방을 이어 읽는다 — 알림은 숨긴다(1:1 대화와 같은 규칙).
+        if (content is PhonePushContent.TeamChat && isViewingTeamChat(content.teamID)) return PhonePushPresentation.hidden
         // 근무 확인(0.3.51): 앱이 이미 앞에 있다 = 그 자체가 답이다. 위 refreshStores 가 생존 신호를 바로 보냈다 — "10분 안에 앱을 열면…" 배너를
         // 앱 안에서 띄우면 이미 연 사람에게 열라고 말하게 된다.
         if (content is PhonePushContent.WorkCheck && isAppActive) return PhonePushPresentation.hidden
@@ -634,7 +641,27 @@ class PhonePushCoordinator(
             is PhonePushContent.ChessInvite -> context.chess.handleSignal()
             is PhonePushContent.FeedbackReply -> context.links.me?.didReceiveFeedbackReplyPush(content.reportID)
             is PhonePushContent.WorkCheck -> context.links.work?.didReceiveWorkCheckPush()
+            // 〔WP-18〕 실시간 'team_chat' 과 같은 문(1초 합치기 → 안 읽은 수 + 열린 방 이어 읽기). 실시간과 푸시가 함께 와도 하나로 합쳐진다.
+            is PhonePushContent.TeamChat -> context.links.teamChat?.handleSignal()
+            // 〔WP-18〕 실시간 'team' 과 같은 문(team_mine 다시 읽기 — 요청 수 · 새 소속).
+            is PhonePushContent.TeamJoinRequest, is PhonePushContent.TeamJoinResult -> context.realtime.team?.invoke()
+            // 〔WP-18〕 그 게임의 실시간 받는 쪽(오목 · 체스와 같은 꼴 — 받은 신청이 로비 · 탭 배지에 곧 온다). 떼어 낸 게임(받는 쪽 없음)은 아무 일도 안 한다.
+            is PhonePushContent.DuelInvite -> duelReceiver(content.game)?.handleSignal()
         }
+    }
+
+    /** 〔WP-18〕 지금 그 그룹 대화방이 열려 있는가(대화방 스토어가 방 수명으로 적는 값 — 대소문자는 가리지 않는다). */
+    private fun isViewingTeamChat(teamID: String): Boolean =
+        isAppActive && context.links.teamChat?.openTeamID?.equals(teamID, ignoreCase = true) == true
+
+    /** 〔WP-18〕 대결 여섯 → 실시간 링이 쓰는 그 게임의 받는 쪽(조립이 붙인 것 — 깃발로 떼어 낸 게임은 null). */
+    private fun duelReceiver(game: GamesRouteRequest.DuelGame): RealtimeSignalReceiver? = when (game) {
+        GamesRouteRequest.DuelGame.tetris -> context.realtime.tetris
+        GamesRouteRequest.DuelGame.reversi -> context.realtime.reversi
+        GamesRouteRequest.DuelGame.crossyDuel -> context.realtime.crossyDuel
+        GamesRouteRequest.DuelGame.alkkagi -> context.realtime.alkkagi
+        GamesRouteRequest.DuelGame.rummy -> context.realtime.rummy
+        GamesRouteRequest.DuelGame.mahjong -> context.realtime.mahjong
     }
 
     // ---------------------------------------------------------------- 응답(탭 · 액션)

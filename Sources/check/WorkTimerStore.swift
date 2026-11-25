@@ -1423,6 +1423,8 @@ final class WorkTimerStore {
     @ObservationIgnored var megaphoneBannerLastRefreshAt: Date = .distantPast
     /// 배너 미룸의 마지막 값(바뀐 때만 `deferralChanged()` 를 부른다 — `megaphoneBannerDeferralMayHaveChanged`).
     @ObservationIgnored var megaphoneBannerLastDeferred = false
+    /// 맥 기기 등록 장부(그룹 개편 판 1 §3-1 'macos' — 실행 동안만). 배선은 `WorkTimerStoreDeviceRegistration.swift`.
+    @ObservationIgnored var macDeviceRegistration = MacDeviceRegistrationLedger()
 
     /// 미션 보상 연출 싱크. onReactionTrigger 와 **따로 둔 이유**: 그쪽은 `shouldBeVisible` 게이트를 지나므로
     /// 캐릭터를 숨긴 사용자에게는 아무것도 안 뜬다. 보상은 서버가 재화를 이미 올렸고 되돌릴 수 없으므로
@@ -3673,6 +3675,8 @@ final class WorkTimerStore {
     func startStatusRefreshLoop() {
         // 수신 찔림 폴링은 refresh 루프와 수명을 같이한다(로그인/활성화 지점에서 함께 시작, 자체 idempotent 가드).
         startPokePolling()
+        // 맥 기기 등록(그룹 개편 판 1 §3-1 'macos', 토큰 없음) — 같은 사람은 실행당 한 번, 빌드를 모르면 0건(WorkTimerStoreDeviceRegistration).
+        registerMacDeviceIfDue()
         // 초인종도 같은 자리에서 붙는다 — **로그인이 기준이다**(v0.3.30. v0.2.34 의 근무 게이트를 걷었다: 서버가
         // 메시지·오목 신청의 근무 조건을 풀어 근무하지 않는 사람에게도 신호가 온다). take_pokes 소비는 여전히
         // 근무 중 + 이 맥이 주인일 때만이다(realtimeMayConsumePokes).

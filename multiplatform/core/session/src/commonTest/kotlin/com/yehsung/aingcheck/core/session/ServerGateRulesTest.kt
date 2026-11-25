@@ -12,6 +12,7 @@ import com.yehsung.aingcheck.core.session.app.UpdateGateDecision
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
+import com.yehsung.aingcheck.core.wire.models.Suspension
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -88,7 +89,7 @@ class ServerGateRulesTest {
 
         val group = ServerGateState(
             release = legacyRelease,
-            bootstrap = AppBootstrap(mode = "group", gate = "block", serverBundle = 2, features = features, me = AppBootstrap.Me(suspended = AppBootstrap.Suspension(null, "spam"))),
+            bootstrap = AppBootstrap(mode = "group", gate = "block", serverBundle = 2, features = features, me = AppBootstrap.Me(suspended = Suspension(null, "spam"))),
             accountID = "u",
         )
         assertEquals("group", group.mode, "로그인 뒤에는 app_bootstrap.mode 가 이긴다(숨김 계정)")
@@ -96,7 +97,7 @@ class ServerGateRulesTest {
         assertTrue(group.chatOpen)
         assertFalse(group.globalRankOpen)
         assertTrue(group.stakeFreeOpen)
-        assertEquals(AppBootstrap.Suspension(null, "spam"), group.suspended)
+        assertEquals(Suspension(null, "spam"), group.suspended)
         assertEquals("block", group.gate, "로그인 뒤에는 app_bootstrap 값이 이긴다(◇42)")
         assertEquals(2L, group.serverBundle)
         assertFalse(group.socialLoginOpen, "로그인 뒤 문은 app_bootstrap.features(social_login 없음 = 꺼짐)")
@@ -128,5 +129,30 @@ class ServerGateRulesTest {
         val broken = ServerGate(prefs)
         broken.useAccount("a")
         assertEquals("legacy", broken.mode, "깨진 저장본 = 모름")
+    }
+
+    /** 정지 칸이 계정별 저장본을 왕복한다(계약 층 Suspension 의 쓰기 길) — 무기한(until null)과 기한 있는 정지 둘 다, 저장 글자 꼴도 그대로 읽는다. */
+    @Test
+    fun cachedSuspensionRoundTrips() {
+        val prefs = MemoryPrefs()
+        val gate = ServerGate(prefs)
+        val forever = Suspension(until = null, reason = "spam")
+        gate.applyBootstrap("a", AppBootstrap(mode = "group", me = AppBootstrap.Me(suspended = forever)))
+        assertEquals(
+            """{"user_id":"a","bootstrap":{"mode":"group","me":{"suspended":{"reason":"spam"}}}}""",
+            prefs.values[ServerGate.STORE_KEY],
+            "값이 있는 칸만 싣는다",
+        )
+        val reloaded = ServerGate(prefs)
+        reloaded.useAccount("a")
+        assertEquals(forever, reloaded.state.suspended)
+        assertFalse(reloaded.state.bootstrapIsFresh)
+
+        prefs.values[ServerGate.STORE_KEY] =
+            """{"user_id":"a","bootstrap":{"mode":"group","me":{"suspended":{"until":"2026-12-08T00:00:00+00:00","reason":"spam"}}}}"""
+        val dated = ServerGate(prefs)
+        dated.useAccount("a")
+        assertEquals(Suspension("2026-12-08T00:00:00+00:00", "spam"), dated.state.suspended)
+        assertEquals("group", dated.mode)
     }
 }

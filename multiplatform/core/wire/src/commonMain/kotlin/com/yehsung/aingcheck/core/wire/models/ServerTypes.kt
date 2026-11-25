@@ -15,15 +15,19 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 // 그룹 개편 공용 원자(CheckCore Group/ServerTypes.swift 와 같은 자리) — 열린 낱말 · 시각 · 커서 · 사람 줄 · {status} 응답.
 // 규칙(checkcore §8): 서버 낱말은 **String 으로 받는다**(enum 으로 받으면 모르는 값에 응답 전체가 깨진다). 아래 object 들은 아는 낱말 상수와
 // 접기 함수만 준다 — 모르는 모드 = legacy · 모르는 역할 = member · 모르는 status = 일반 실패(화면이 `else` 갈래로). 시각은 원문 글자,
 // 대화방 글 id·커서는 Long(커서는 글자일 수도 있어 JsonPrimitive), uuid 는 String.
-// GateMode(`off`·`probe`·`block`)는 ClientRelease·AppBootstrap 과 함께 WP-01 몫이라 여기 두지 않는다(checkcore §9-1 은 이 파일에 둔다 — 합칠 때 한 곳으로).
+// GateMode(`off`·`probe`·`block`)도 여기 둔다(checkcore §9-1 자리 — WP-01 `AppBootstrapModels.kt` 에서 옮겨 접음). `Suspension` 은 이 파일 한 벌을
+// `app_bootstrap.me.suspended` · `my_account.suspended` 가 함께 쓴다(서버 문 계정별 저장본 때문에 쓰기 길도 있다).
 
 // ---------------------------------------------------------------- 열린 낱말
 
@@ -151,6 +155,19 @@ object ServerMode {
 }
 
 /**
+ * 옛 판 문지기 낱말(계약 §13-2 ◇42 — `off` · `probe` · `block`, 글자로 받는다). **새 판은 `probe` 를 `off` 로 본다**(◇30 — 시험 머리글이 붙은
+ * 요청만 막는 운영 확인용). 모르는 값·없음도 off — 막기 판정은 이 낱말이 아니라 426 · min_build 로 한다(`UpdateGate.decide`).
+ */
+object GateMode {
+    const val off: String = "off"
+    const val probe: String = "probe"
+    const val block: String = "block"
+
+    /** `block` 일 때만 block, 그 밖(`probe` · null · 모르는 값)은 off. */
+    fun normalized(raw: String?): String = if (raw == block) block else off
+}
+
+/**
  * 그룹 안 역할. `deputy` 는 group 모드에서만 생긴다. **모르는 값 = 그룹원**(단추를 숨기는 쪽 — 판정은 서버 `forbidden`).
  * 할 수 있는 일 표는 계약 §3-2 '역할별로 할 수 있는 것'.
  */
@@ -269,13 +286,22 @@ data class PersonCard(
     }
 }
 
-/** 정지(`suspended`). 칸이 null 이면 정지 아님. `until` null = 무기한(제안 Q29 — 계약 미확정). */
+/**
+ * 정지(`suspended`). 칸이 null 이면 정지 아님. `until` null = 무기한(제안 Q29 — 계약 미확정). 시각은 원문 글자.
+ * 읽기는 칸마다 lossy. 쓰기([toJson])는 값이 있는 칸만 싣는다 — 서버 문 계정별 저장본(`AppBootstrap.Me.toJson`)이 같은 직렬화기로 다시 읽는다.
+ */
 @Serializable(with = Suspension.Serializer::class)
 data class Suspension(val until: String? = null, val reason: String? = null) {
+    fun toJson(): JsonObject = jsonObjectOfPresent("until" to until?.let(::JsonPrimitive), "reason" to reason?.let(::JsonPrimitive))
+
     object Serializer : SwiftDecodableSerializer<Suspension>("Suspension") {
         override fun deserialize(decoder: Decoder): Suspension {
             val c = SwiftDecoding.keyed(decoder)
             return Suspension(until = c.lossyString("until"), reason = c.lossyString("reason"))
+        }
+
+        override fun serialize(encoder: Encoder, value: Suspension) {
+            (encoder as JsonEncoder).encodeJsonElement(value.toJson())
         }
     }
 }

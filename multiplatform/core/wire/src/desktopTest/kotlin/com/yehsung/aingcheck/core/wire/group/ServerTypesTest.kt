@@ -1,6 +1,8 @@
 // 계약: server-contract.md §2-1 · §3 공통 규칙 · §13-6 I (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-1 · §8
 package com.yehsung.aingcheck.core.wire.group
 
+import com.yehsung.aingcheck.core.wire.json.SwiftJson
+import com.yehsung.aingcheck.core.wire.models.GateMode
 import com.yehsung.aingcheck.core.wire.models.GroupRole
 import com.yehsung.aingcheck.core.wire.models.PersonCard
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
@@ -33,6 +35,16 @@ class ServerTypesTest {
         assertEquals(ServerMode.legacy, ServerMode.resolve(null))
         assertTrue(ServerMode.isGroup("group"))
         assertFalse(ServerMode.isGroup("GROUP"), "대소문자도 서버 글자 그대로만")
+    }
+
+    // 없으면: 옛 판 시험 낱말 `probe` 가 막기로 읽혀 운영 확인 중에 새 판이 닫힌다. probe · 모르는 값 · 없음 = off.
+    @Test
+    fun gateModeProbeIsOff() {
+        assertEquals(GateMode.block, GateMode.normalized("block"))
+        assertEquals(GateMode.off, GateMode.normalized(GateMode.probe))
+        assertEquals(GateMode.off, GateMode.normalized("off"))
+        assertEquals(GateMode.off, GateMode.normalized("BLOCK"))
+        assertEquals(GateMode.off, GateMode.normalized(null))
     }
 
     // 없으면: 모르는 역할(`vice_captain`)에 그룹장 단추가 보인다. 모르는 역할 = 그룹원(단추를 숨기는 쪽).
@@ -114,6 +126,12 @@ class ServerTypesTest {
     fun suspensionAndStatusResponse() {
         assertEquals(Suspension(until = null, reason = "스팸"), decodeWire(Suspension.serializer(), """{"until":null,"reason":"스팸"}"""))
         assertEquals("2026-12-31T00:00:00Z", decodeWire(Suspension.serializer(), """{"until":"2026-12-31T00:00:00Z"}""").until)
+        // 쓰기 길(서버 문 계정별 저장본) — 값이 있는 칸만 싣고, 같은 직렬화기로 다시 읽으면 같다.
+        for (s in listOf(Suspension(), Suspension(reason = "스팸"), Suspension("2026-12-31T00:00:00Z", "스팸"))) {
+            assertEquals(s, decodeWire(Suspension.serializer(), SwiftJson.encode(Suspension.serializer(), s)))
+            assertEquals(s.toJson().toString(), SwiftJson.encode(Suspension.serializer(), s))
+        }
+        assertEquals("""{"reason":"스팸"}""", SwiftJson.encode(Suspension.serializer(), Suspension(null, "스팸")))
         assertTrue(decodeWire(RPCStatusResponse.serializer(), """{"status":"ok","extra":true}""").isOK)
         assertEquals(RPCStatusResponse(null), decodeWire(RPCStatusResponse.serializer(), """{"status":7}"""))
         assertFalse(decodeWire(RPCStatusResponse.serializer(), """{}""").isOK)

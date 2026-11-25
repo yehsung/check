@@ -9,6 +9,9 @@ import com.yehsung.aingcheck.core.wire.json.swiftTry
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.core.wire.models.GateMode
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import com.yehsung.aingcheck.core.wire.models.ServerMode
+import com.yehsung.aingcheck.core.wire.models.Suspension
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,11 +35,11 @@ data class GroupGates(
     /** 아바타 `<uid>/<무작위>.jpg` 경로(`features.avatar_folder` — ◇41, server_bundle ≥ 6). 없으면 꺼짐 = 지금 `<uid>.jpg`. */
     val avatarFolder: Boolean = false,
 ) {
-    val isGroupMode: Boolean get() = mode == AppBootstrap.MODE_GROUP
+    val isGroupMode: Boolean get() = ServerMode.isGroup(mode)
 
     companion object {
         fun from(mode: String?, features: AppBootstrap.Features?, socialLoginFallback: Boolean? = null): GroupGates {
-            val normalized = AppBootstrap.normalizedMode(mode)
+            val normalized = ServerMode.resolve(mode)
             return GroupGates(
                 mode = normalized,
                 groupsUI = features?.groupsUi == true,
@@ -44,7 +47,7 @@ data class GroupGates(
                 globalRank = features?.globalRank == true,
                 socialLogin = (features?.socialLogin ?: socialLoginFallback) == true,
                 stakeFree = features?.stakeFree == true,
-                personWorkKeys = features?.personWork ?: (normalized == AppBootstrap.MODE_GROUP),
+                personWorkKeys = features?.personWork ?: ServerMode.isGroup(normalized),
                 avatarFolder = features?.avatarFolder == true,
             )
         }
@@ -72,9 +75,9 @@ data class ServerGateState(
     private val boot: AppBootstrap? get() = if (accountID != null) bootstrap else null
 
     /** 모드: 로그인 뒤에는 `app_bootstrap.mode` 가 이긴다(사람마다 다르다 — 숨김 계정은 먼저 group). 없으면 `client_release.mode`(일반 쪽). 모르면 legacy. */
-    val mode: String get() = AppBootstrap.normalizedMode(boot?.mode ?: release?.mode)
+    val mode: String get() = ServerMode.resolve(boot?.mode ?: release?.mode)
 
-    val isGroupMode: Boolean get() = mode == AppBootstrap.MODE_GROUP
+    val isGroupMode: Boolean get() = ServerMode.isGroup(mode)
 
     /** 문지기 `off`|`block`(`probe` = off — ◇42. 표시·진단용 — 막기 판정은 [UpdateGate.decide]). */
     val gate: String get() = GateMode.normalized(boot?.gate ?: release?.gate)
@@ -111,7 +114,7 @@ data class ServerGateState(
     val socialLoginOpen: Boolean get() = gates.socialLogin
 
     /** 정지(null = 정지 아님). 정지면 그룹 입구 · 보내기 입구를 끄고 개인 기능 · 제보 탭만. */
-    val suspended: AppBootstrap.Suspension? get() = me?.suspended
+    val suspended: Suspension? get() = me?.suspended
 
     /** 막기 판정 ④에 넣을 값(이번 실행에 받은 것만). */
     val freshBootstrap: AppBootstrap? get() = if (bootstrapIsFresh) bootstrap else null
@@ -212,7 +215,7 @@ object UpdateGate {
         bootstrap: AppBootstrap?,
         refusal: UpdateRequiredLatch.Snapshot?,
     ): UpdateGateDecision {
-        val releaseMin = release?.takeIf { it.status == "ok" }?.minBuild
+        val releaseMin = release?.takeIf { RPCStatus.isOK(it.status) }?.minBuild
         val bootstrapMin = bootstrap?.release?.minBuild
         if (refusal != null) {
             val known = if (myBuild == null) null else listOfNotNull(releaseMin, bootstrapMin).filter { it > myBuild }.maxOrNull()

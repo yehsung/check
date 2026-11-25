@@ -1,7 +1,7 @@
 // 계약: server-contract.md §3-1 · §13-2 ◇41·◇42 · §13-7 · checkcore-group-layer.md §2-3 (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조)
 // 칸 대응: checkcore-group-layer.md §8(`AppBootstrap` · `.Release` · `.Features` · `.Me` · `.Limits` · `Suspension` · `AppBootstrapRequest`).
-// 이 파일의 최상위 이름은 셋뿐이다 — `GateMode` · `AppBootstrap` · `AppBootstrapRequest`. 모드 낱말(`ServerMode`)·`Suspension` 은 계약 층(WP-02
-// `ServerTypes.kt`)이 최상위로 두므로 여기서는 `AppBootstrap` 안에 둔다(합칠 때 같은 이름 두 벌이 생기지 않게 — 합친 뒤 한쪽으로 접는다).
+// 이 파일의 최상위 이름은 둘뿐이다 — `AppBootstrap` · `AppBootstrapRequest`. 모드 낱말(`ServerMode`) · 문지기 낱말(`GateMode`) · 정지(`Suspension`)는
+// 계약 층 `ServerTypes.kt` 한 벌을 쓴다(checkcore §9-1 자리 — WP-01·WP-02 를 합친 뒤 그쪽으로 접었다).
 package com.yehsung.aingcheck.core.wire.models
 
 import com.yehsung.aingcheck.core.wire.json.SwiftDecoding
@@ -17,19 +17,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * 옛 판 문지기 낱말(계약 §13-2 ◇42 — `off` · `probe` · `block`, 글자로 받는다). **새 판은 `probe` 를 `off` 로 본다**(◇30 — 시험 머리글이 붙은
- * 요청만 막는 운영 확인용). 모르는 값·없음도 off — 막기 판정은 이 낱말이 아니라 426 · min_build 로 한다(`UpdateGate.decide`).
- */
-object GateMode {
-    const val off: String = "off"
-    const val probe: String = "probe"
-    const val block: String = "block"
-
-    /** `block` 일 때만 block, 그 밖(`probe` · null · 모르는 값)은 off. */
-    fun normalized(raw: String?): String = if (raw == block) block else off
-}
-
-/**
  * `app_bootstrap(p_platform, p_build, p_version)` 응답 — 모드 · 기능 문 · 내 상태를 한 번에(계약 §3-1 · §13-7). 새 판이 실행 · 로그인 직후 ·
  * 앞으로 올 때 · 5분마다 · 실시간 `app_config` 신호 · 426 직후에 부른다(§7-2). **모든 칸이 옵셔널이고 lossy** 다 — 한 칸의 모양이 틀려도 나머지를
  * 읽는다(계약 §0-4 "칸 더하기만" — 모르는 키는 버린다). 낱말(`mode`·`gate`·`status`)은 글자 그대로, 시각(`switch_at`)도 원문 글자다.
@@ -39,7 +26,7 @@ object GateMode {
 data class AppBootstrap(
     val status: String? = null,
     val contract: Long? = null,
-    /** 그 사람의 모드 `legacy`|`group`(숨김 계정은 Phase B 부터 group). 모르면 legacy — [normalizedMode]. */
+    /** 그 사람의 모드 `legacy`|`group`(숨김 계정은 Phase B 부터 group). 모르면 legacy — [ServerMode.resolve]. */
     val mode: String? = null,
     /** 문지기 `off`|`probe`|`block` — [GateMode.normalized]. */
     val gate: String? = null,
@@ -130,24 +117,10 @@ data class AppBootstrap(
         }
     }
 
-    /** 정지(`me.suspended`). null 칸 = 정지 아님. `until` null 의 뜻은 Q29(무기한 제안). 시각은 원문 글자. */
-    @Serializable(with = Suspension.Serializer::class)
-    data class Suspension(val until: String? = null, val reason: String? = null) {
-        fun toJson(): JsonObject = jsonObjectOfPresent("until" to until?.let(::JsonPrimitive), "reason" to reason?.let(::JsonPrimitive))
-
-        object Serializer : KSerializer<Suspension> {
-            override val descriptor: SerialDescriptor = buildClassSerialDescriptor("AppBootstrap.Suspension")
-            override fun deserialize(decoder: Decoder): Suspension {
-                val c = SwiftDecoding.keyed(decoder)
-                return Suspension(until = c.lossyString("until"), reason = c.lossyString("reason"))
-            }
-            override fun serialize(encoder: Encoder, value: Suspension) {
-                (encoder as JsonEncoder).encodeJsonElement(value.toJson())
-            }
-        }
-    }
-
-    /** `me` — 내 상태. `suspended` null = 정지 아님. `terms_version` = 내가 동의한 약관 판(없으면 null — §13-7, 쓰는 곳은 가입 WP). */
+    /**
+     * `me` — 내 상태. `suspended` null = 정지 아님(계약 층 [Suspension] — `my_account.suspended` 와 같은 타입). `terms_version` = 내가 동의한
+     * 약관 판(없으면 null — §13-7, 쓰는 곳은 가입 WP).
+     */
     @Serializable(with = Me.Serializer::class)
     data class Me(
         val canCreateTeam: Boolean? = null,
@@ -245,20 +218,13 @@ data class AppBootstrap(
     }
 
     companion object {
-        /** 모드 낱말(계약 §0-2). 계약 층의 `ServerMode`(WP-02)와 같은 글자다 — 합친 뒤 그쪽 하나로 접는다. */
-        const val MODE_LEGACY: String = "legacy"
-        const val MODE_GROUP: String = "group"
-
-        /** 모드 정규화: `group` 일 때만 group, 그 밖(null · 모르는 값)은 legacy(P2 — 받은 적 없거나 새 낱말이면 그룹 화면은 숨은 채). */
-        fun normalizedMode(raw: String?): String = if (raw == MODE_GROUP) MODE_GROUP else MODE_LEGACY
-
         /**
          * 함수가 없는 서버(404 · PGRST202)의 값(checkcore-group-layer.md §2-3 "없으면 .legacyFallback") — 계약 0 · legacy · 문지기 off ·
          * 문 전부 꺼짐. 판정 쪽은 이 값과 "받은 적 없음(null)"을 같게 다룬다.
          */
         val legacyFallback: AppBootstrap = AppBootstrap(
             contract = 0,
-            mode = MODE_LEGACY,
+            mode = ServerMode.legacy,
             gate = GateMode.off,
             features = Features(
                 groupsUi = false, teamChat = false, globalRank = false, socialLogin = false, stakeFree = false,

@@ -9,6 +9,8 @@ import com.yehsung.aingcheck.core.wire.models.AppBootstrap
 import com.yehsung.aingcheck.core.wire.models.AppBootstrapRequest
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.core.wire.models.GateMode
+import com.yehsung.aingcheck.core.wire.models.ServerMode
+import com.yehsung.aingcheck.core.wire.models.Suspension
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -69,7 +71,7 @@ class AppBootstrapDecodeTest {
         assertEquals(6L, b.serverBundle)
         assertEquals(true, b.features?.personWork)
         assertEquals(true, b.features?.avatarFolder)
-        assertEquals(AppBootstrap.Suspension("2026-12-08T00:00:00+00:00", "spam"), b.me?.suspended)
+        assertEquals(Suspension("2026-12-08T00:00:00+00:00", "spam"), b.me?.suspended)
         assertEquals("2026-12-01", b.me?.termsVersion, "내가 동의한 판(§13-7)")
         assertEquals("2026-12-01", b.release?.termsVersion, "지금 시행 판(§13-7)")
     }
@@ -89,7 +91,7 @@ class AppBootstrapDecodeTest {
         // 모르는 모드 낱말은 글자 그대로 들고, 판정에서 legacy 로 접는다.
         val future = decode("""{"mode":"groups_v2"}""")
         assertEquals("groups_v2", future.mode)
-        assertEquals(AppBootstrap.MODE_LEGACY, AppBootstrap.normalizedMode(future.mode))
+        assertEquals(ServerMode.legacy, ServerMode.resolve(future.mode))
         // 문지기 낱말: probe 는 off 로 본다(◇42) · 모르는 값도 off.
         assertEquals(GateMode.off, GateMode.normalized("probe"))
         assertEquals(GateMode.off, GateMode.normalized("drill"))
@@ -102,6 +104,10 @@ class AppBootstrapDecodeTest {
         val b = decode(group)
         assertEquals(b, decode(SwiftJson.encode(AppBootstrap.serializer(), b)))
         assertEquals("{}", SwiftJson.encode(AppBootstrap.serializer(), AppBootstrap()))
+        // 정지 칸(계약 층 Suspension 한 벌) — 값이 있는 칸만, 무기한(until null)도 왕복.
+        val suspended = AppBootstrap(me = AppBootstrap.Me(suspended = Suspension(until = null, reason = "spam")))
+        assertEquals("""{"me":{"suspended":{"reason":"spam"}}}""", SwiftJson.encode(AppBootstrap.serializer(), suspended))
+        assertEquals(suspended, decode(SwiftJson.encode(AppBootstrap.serializer(), suspended)))
     }
 
     /**
@@ -168,7 +174,7 @@ class AppBootstrapDecodeTest {
         val missing = OneReply(404, """{"code":"PGRST202","message":"Could not find the function public.app_bootstrap(p_build, p_platform, p_version) in the schema cache"}""")
         assertNull(service(missing.engine).fetchAppBootstrap("tok", AppBootstrapRequest("android", 10, "1.0.0")))
         assertEquals(AppBootstrap.legacyFallback, service(missing.engine).loadBootstrap("tok", AppBootstrapRequest("android", 10, "1.0.0")))
-        assertEquals(AppBootstrap.MODE_LEGACY, AppBootstrap.legacyFallback.mode)
+        assertEquals(ServerMode.legacy, AppBootstrap.legacyFallback.mode)
         assertEquals(false, AppBootstrap.legacyFallback.features?.groupsUi)
         val down = OneReply(503, """{"message":"upstream"}""")
         assertFailsWith<SupabaseWorkServiceError.InvalidResponse> { service(down.engine).fetchAppBootstrap("tok", AppBootstrapRequest("android", 10, "1.0.0")) }

@@ -365,10 +365,11 @@ package nonisolated enum TetrisDuelNoticeText {
     package static let otherDevice = "다른 기기에서 대결 중이에요"
 
     /// 신청 결과. 근무 조건은 없다(D1) — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라.
-    package static func challenge(_ status: TetrisRPCStatus, need: Int? = nil, have: Int? = nil) -> String {
+    package static func challenge(_ status: TetrisRPCStatus, need: Int? = nil, have: Int? = nil,
+                                  groupMode: Bool = false) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요")
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요", groupMode: groupMode)
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .targetFocused: return "상대가 집중 모드라 신청할 수 없어요"
         case .targetOutdated: return "상대가 앱을 업데이트해야 해요"
@@ -417,7 +418,8 @@ package nonisolated enum TetrisDuelNoticeText {
     }
 
     /// 결과 카드의 사유 한 줄(**내 기준** — 승자면 주어가 "상대"). 사유를 모르면 빈 문자열.
-    package static func endReason(_ reason: TetrisDuelEndReason?, outcome: TetrisDuelOutcome?) -> String {
+    /// - Parameter stake: 그 판 판돈. 0(판돈 없는 판)이면 '판돈을 돌려받았어요' 대신 '판돈 없는 판이에요'(그룹 개편 DU-04).
+    package static func endReason(_ reason: TetrisDuelEndReason?, outcome: TetrisDuelOutcome?, stake: Int? = nil) -> String {
         guard let reason else { return "" }
         switch reason {
         case .topout: return outcome == .won ? "상대가 꼭대기까지 쌓였어요" : "꼭대기까지 쌓였어요"
@@ -428,8 +430,8 @@ package nonisolated enum TetrisDuelNoticeText {
             case .lost: return "연결이 끊겼어요"
             case .draw, nil: return "둘 다 연결이 끊겼어요"
             }
-        case .timeCap: return "시간 초과 — 판돈을 돌려받았어요"
-        case .noShow: return "대결이 시작되지 않아 판돈을 돌려받았어요"
+        case .timeCap: return "시간 초과 — " + DuelGroupText.refundLine(stake: stake)
+        case .noShow: return "대결이 시작되지 않아 " + DuelGroupText.refundLine(stake: stake)
         case .abandoned: return outcome == .won ? "상대가 더 할 수 없게 됐어요" : "대결을 떠났어요"
         }
     }
@@ -488,11 +490,13 @@ package final class TetrisDuelStore {
 
     package init(host: (any TetrisDuelStoreHost)? = nil) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다.
     package func attach(host: any TetrisDuelStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태
@@ -1217,7 +1221,8 @@ package final class TetrisDuelStore {
         case .success(let response):
             noteServerNow(response.serverNowMs)
             applyRuby(response.rubyBalance, serverNowMs: response.serverNowMs)
-            setNotice(TetrisDuelNoticeText.challenge(response.status, need: response.need, have: response.have))
+            setNotice(TetrisDuelNoticeText.challenge(response.status, need: response.need, have: response.have,
+                                                     groupMode: duelGroup.isGroupMode))
             if response.status != .ok {
                 Self.logger.notice("challenge refused status=\(response.status.rawValue, privacy: .public)")
             }
@@ -1500,6 +1505,7 @@ package final class TetrisDuelStore {
         resetGeneration &+= 1
         stopPolling()
         discardDuel()
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         expiryTask?.cancel()
         expiryTask = nil
         syncTask?.cancel()

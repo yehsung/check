@@ -180,7 +180,8 @@ struct MahjongCreateRoomSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(MahjongText.createTitle).font(.title3.weight(.bold))
             labeled(MahjongText.stakeLabel) {
-                MahjongChoiceRow(options: MahjongStake.allCases.map { ($0, "\($0.rawValue)") }, selected: store.selectedStake,
+                MahjongChoiceRow(options: store.offeredStakes.map { ($0, $0.isFree ? DuelGroupText.stakeFree : "\($0.rawValue)") },
+                                 selected: store.selectedStake,
                                  onSelect: { store.selectedStake = $0 })
             }
             labeled(MahjongText.formatLabel) {

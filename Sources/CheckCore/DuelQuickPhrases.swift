@@ -2,8 +2,10 @@
 //
 // DU-06 "모든 판을 빠른 문구 · 이모티콘만" — 오목 · 알까기의 자유 입력을 없애고 서버가 정본인 문구 목록만 오간다.
 //  · 오목: 지금처럼 `kind:'quick'` + **문구 id**(`GomokuQuickPhrase` 여덟 코드와 같은 자리). 서버는 id · text 둘 다 받는다.
-//  · 알까기: 본문 하나뿐인 채팅이라 **문구 text** 를 본문으로 그대로 보낸다.
-//  · 받는 쪽은 지금처럼 그린다(오목은 코드 → 글, 모르는 코드는 `chatUnknownQuick` 한 줄).
+//  · 알까기: 본문 하나뿐인 채팅이다. **group 모드면 문구 id**, legacy 면 지금처럼 **문구 글**을 본문으로 보낸다
+//    (legacy 서버는 본문을 그대로 저장하므로 id 'gg' 가 글자 그대로 남는다. 05b group 서버는 id 를 글로 바꿔 저장한다).
+//  · 받는 쪽은 지금처럼 그린다(오목은 코드 → 글, 모르는 코드는 `chatUnknownQuick` 한 줄). 알까기는 group 모드에서 본문이
+//    문구 id 로 오면 글로 바꿔 그린다(`chatDisplayBody` — 대부분 이미 글로 온다).
 // 함수가 서버에 아직 없으면(PGRST202 → `.databaseSchemaMissing` — 앱이 db push 보다 먼저 나간 창) 오목 여덟 문구로 대신한다.
 import Foundation
 
@@ -114,9 +116,21 @@ extension DuelGroupState {
         applyQuickPhrases(resolved.phrases, loaded: resolved.loaded)
     }
 
-    /// 이 본문이 빠른 문구인가(알까기 — 본문이 문구 글 그대로다). 앞뒤 빈칸은 본다.
-    package func isQuickPhraseText(_ body: String) -> Bool {
+    /// 이 본문에 맞는 빠른 문구(글 또는 id — 서버 `duel__quick_phrase_text` 와 같은 규칙). 앞뒤 빈칸은 본다. 없으면 nil.
+    package func quickPhrase(matching body: String) -> DuelQuickPhrase? {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        return quickPhrases.contains { $0.text == trimmed }
+        guard !trimmed.isEmpty else { return nil }
+        return quickPhrases.first { $0.text == trimmed } ?? quickPhrases.first { $0.id == trimmed }
+    }
+
+    /// 이 본문이 빠른 문구인가(글 또는 id).
+    package func isQuickPhrase(_ body: String) -> Bool { quickPhrase(matching: body) != nil }
+
+    /// 받은 알까기 채팅 본문을 그릴 글. group 모드에서 본문이 문구 **id** 로 오면 그 글로 바꾼다(어느 문구 글과도 같지 않을 때만).
+    /// legacy 는 손대지 않는다 — 자유 입력이 살아 있어 'gg' 를 글자 그대로 쓴 사람이 있을 수 있다.
+    package func chatDisplayBody(_ body: String) -> String {
+        guard isGroupMode, !quickPhrases.contains(where: { $0.text == body }),
+              let phrase = quickPhrases.first(where: { $0.id == body }) else { return body }
+        return phrase.text
     }
 }

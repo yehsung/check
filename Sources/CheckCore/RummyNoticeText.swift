@@ -59,7 +59,7 @@ package nonisolated enum RummyNoticeText {
     }
 
     /// RPC 거절 한 줄(설계서 §4.3 상태 문구 + 동작별 보충). `ok` 는 부르지 않는다.
-    package static func status(_ status: RummyRPCStatus, for action: Action) -> String {
+    package static func status(_ status: RummyRPCStatus, for action: Action, groupMode: Bool = false) -> String {
         switch status {
         case .busy: return "이미 다른 게임 중이에요"
         case .targetBusy: return "상대가 다른 게임 중이에요"
@@ -91,7 +91,7 @@ package nonisolated enum RummyNoticeText {
         case .invalid:
             switch action {
             case .create: return "고를 수 없는 판돈이에요"
-            case .invite: return DuelGroupText.inviteInvalid(legacy: "초대할 수 없는 사람이에요")
+            case .invite: return DuelGroupText.inviteInvalid(legacy: "초대할 수 없는 사람이에요", groupMode: groupMode)
             case .join: return "참가할 수 없는 방이에요"
             default: return tryAgain
             }

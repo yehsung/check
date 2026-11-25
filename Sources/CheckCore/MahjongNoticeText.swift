@@ -94,7 +94,7 @@ package nonisolated enum MahjongNoticeText {
     /// RPC 거절 한 줄. **nil = 말하지 않는다** — 성공 · `stale`(결정 동작) · `window_closed` · `too_early` · 반응 쿨다운은
     /// 실려 온 state 로 화면이 답한다(§4.5 늦은 응답 가드 (e) · ⑤).
     package static func status(
-        _ status: MahjongRPCStatus, for action: Action, need: Int? = nil, have: Int? = nil
+        _ status: MahjongRPCStatus, for action: Action, need: Int? = nil, have: Int? = nil, groupMode: Bool = false
     ) -> String? {
         switch status {
         case .ok: return nil
@@ -135,7 +135,7 @@ package nonisolated enum MahjongNoticeText {
         case .invalid:
             switch action {
             case .create: return "고를 수 없는 판돈이에요"
-            case .invite: return DuelGroupText.inviteInvalid(legacy: "초대할 수 없는 사람이에요")
+            case .invite: return DuelGroupText.inviteInvalid(legacy: "초대할 수 없는 사람이에요", groupMode: groupMode)
             case .join: return "참가할 수 없는 방이에요"
             default: return tryAgain
             }

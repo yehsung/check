@@ -4,7 +4,8 @@
 //  · 그룹 밖 상대 줄의 null 칸 하나 때문에 로비 응답 전체가 디코드 실패 → 대기방에서 만난 상대 · 순위가 통째로 사라진다
 //    → `lobbyRowsSurviveNullPersonFields` · `alkkagiOneBadRowDoesNotKillTheList`.
 //  · 새 칸(team_ids · badge)이 들어와 디코드가 깨진다 → 같은 시험(받기만).
-//  · group 모드에서 invalid 가 '신청할 수 없는 상대예요' 그대로면 사용자는 왜 막혔는지 모른다 → `sameGroupNoticeOnlyInGroupMode`.
+//  · group 모드에서 invalid 가 '신청할 수 없는 상대예요' 그대로면 사용자는 왜 막혔는지 모른다 → `sameGroupNoticeOnlyInGroupMode`
+//    (스토어가 주입된 GroupGates 로 그 인자를 넘기는지는 V0400DuelGroupClientFixTests).
 //  · legacy 에서 '같은 그룹' 문구가 나가면 켜는 날 전 사용자가 헷갈린다 → 같은 시험의 legacy 쪽.
 import Foundation
 import Testing
@@ -70,8 +71,11 @@ struct V0400DuelGroupPersonRowTests {
 
     @Test("알까기 — 깨진 사람 줄 하나가 목록 전체를 지우지 않는다")
     func alkkagiOneBadRowDoesNotKillTheList() throws {
-        let alk = try snake(AlkkagiResponse.self, #"{"status":"ok","protocol":2,"server_now_ms":1,"users":[{"id":"\#(uid1)","display_name":"멀리"},{"id":"\#(uid2)"}],"incoming":[{"id":"x"}],"matches":[{"id":"m"}]}"#)
-        #expect(alk.users?.map(\.id) == [uid1], "별명 없는 줄만 빠진다")
+        let alk = try snake(AlkkagiResponse.self, #"{"status":"ok","protocol":2,"server_now_ms":1,"users":[{"id":"\#(uid1)","display_name":"멀리"},{"id":"\#(uid2)","display_name":null},{"display_name":"id 없음"}],"incoming":[{"id":"x"}],"matches":[{"id":"m"}]}"#)
+        #expect(alk.users?.map(\.id) == [uid1, uid2], "id 없는 줄만 빠진다 — 별명 null 은 다른 게임처럼 \"\" 로 산다")
+        #expect(alk.users?.last?.displayName == "")
+        let peer = try snake(AlkkagiPeer.self, #"{"id":"\#(uid2)","display_name":null}"#)
+        #expect(peer.displayName == "", "진행 중 판의 black · white 가 별명 null 하나로 통째 사라지지 않는다")
         #expect(alk.incoming == [] && alk.matches == [], "깨진 신청 · 대결 중 줄도 응답을 죽이지 않는다")
     }
 
@@ -81,9 +85,7 @@ struct V0400DuelGroupPersonRowTests {
         #expect(DuelGroupText.challengeInvalid(legacy: legacy, groupMode: false) == legacy)
         #expect(DuelGroupText.challengeInvalid(legacy: legacy, groupMode: true) == "같은 그룹 사람에게만 신청할 수 있어요")
         #expect(DuelGroupText.inviteInvalid(legacy: "초대할 수 없는 사람이에요", groupMode: true) == "같은 그룹 사람만 초대할 수 있어요")
-        // 앱 전체 값이 legacy(기본)면 여덟 게임 문구가 지금 그대로다.
-        DuelGroupMode.reset()
-        #expect(!DuelGroupMode.isGroup)
+        // 모드 인자를 안 넘기면(기본 legacy) 여덟 게임 문구가 지금 그대로다.
         #expect(GomokuNoticeText.challenge(.invalid) == legacy)
         #expect(ChessNoticeText.challenge(.invalid) == legacy)
         #expect(TetrisDuelNoticeText.challenge(.invalid) == legacy)
@@ -95,18 +97,11 @@ struct V0400DuelGroupPersonRowTests {
         #expect(RummyNoticeText.status(.invalid, for: .create) == "고를 수 없는 판돈이에요", "초대 밖 invalid 는 그대로")
     }
 
-    @Test("모드 값 — bootstrap 'group' 만 group, 모르는 값 · nil 은 legacy")
-    func modeParsing() {
-        defer { DuelGroupMode.reset() }
-        DuelGroupMode.update(mode: "legacy")
-        #expect(!DuelGroupMode.isGroup)
-        DuelGroupMode.update(mode: "brand_new")
-        #expect(!DuelGroupMode.isGroup)
-        DuelGroupMode.update(mode: nil)
-        #expect(!DuelGroupMode.isGroup)
-        DuelGroupMode.update(mode: "group")
-        #expect(DuelGroupMode.isGroup)
-        DuelGroupMode.reset()
-        #expect(!DuelGroupMode.isGroup)
+    @Test("모드 값 — 공용 층 GroupGates 가 정본: bootstrap 'group' 만 group, 모르는 값 · nil 은 legacy")
+    func modeComesFromGroupGates() {
+        #expect(!GroupGates(bootstrap: nil).isGroupMode)
+        #expect(!GroupGates(bootstrap: AppBootstrap(status: .ok, mode: .legacy)).isGroupMode)
+        #expect(!GroupGates(bootstrap: AppBootstrap(status: .ok, mode: ServerMode(rawValue: "brand_new"))).isGroupMode)
+        #expect(GroupGates(bootstrap: AppBootstrap(status: .ok, mode: .group)).isGroupMode)
     }
 }

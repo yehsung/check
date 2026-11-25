@@ -33,16 +33,22 @@ package nonisolated enum AlkkagiNoticeText {
     package static let keepPlaying = "계속하기"
     /// 판돈 판의 확인 단계 경고.
     package static let resignWarning = "기권하면 판돈을 잃어요"
-    /// 옛 판(판돈 nil)의 확인 단계 경고.
+    /// 옛 판(판돈 nil)의 확인 단계 경고. 판돈 없는 판(0)도 이 문구다(잃을 판돈이 없다).
     package static let resignHelp = "기권하면 이번 판은 져요"
+
+    /// 기권 확인 경고 — 판돈 판이면 '판돈을 잃어요', 옛 판(nil) · 판돈 없는 판(0)이면 '이번 판은 져요'.
+    package static func resignWarning(stake: Int?) -> String {
+        guard let stake, stake > 0 else { return resignHelp }
+        return resignWarning
+    }
 
     /// 신청 결과. 근무 조건은 없다 — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라.
     /// - Parameter doorOpen: `unsupported_client` 봉투의 `door_open`. false 면 '곧 열려요'(내 앱 탓이 아니다, VC-8).
     package static func challenge(_ status: AlkkagiRPCStatus, need: Int? = nil, have: Int? = nil,
-                                  doorOpen: Bool? = nil) -> String {
+                                  doorOpen: Bool? = nil, groupMode: Bool = false) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요")
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요", groupMode: groupMode)
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .targetFocused: return "상대가 집중 모드라 신청할 수 없어요"
         case .targetOutdated: return targetOutdated
@@ -108,7 +114,8 @@ package nonisolated enum AlkkagiNoticeText {
 
     /// 결과 카드의 사유 한 줄(**내 기준**). 사유를 모르면 빈 문자열.
     /// `abandoned` 는 표에 두지만 cascade 로 판이 지워져 화면에 닿지 않는다(§3.6 · VC-16).
-    package static func endReason(_ reason: AlkkagiEndReason?, outcome: AlkkagiOutcome?) -> String {
+    /// - Parameter stake: 그 판 판돈. 0(판돈 없는 판)이면 '판돈을 돌려받았어요' 대신 '판돈 없는 판이에요'(그룹 개편 DU-04).
+    package static func endReason(_ reason: AlkkagiEndReason?, outcome: AlkkagiOutcome?, stake: Int? = nil) -> String {
         guard let reason else { return "" }
         switch reason {
         case .ringOut:
@@ -124,7 +131,7 @@ package nonisolated enum AlkkagiNoticeText {
         case .abandoned:
             return outcome == .win ? "상대가 떠났어요" : "대결을 떠났어요"
         case .void:
-            return "판이 무효가 되어 판돈을 돌려받았어요"
+            return "판이 무효가 되어 " + DuelGroupText.refundLine(stake: stake)
         case .unknown:
             return ""
         }

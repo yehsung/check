@@ -49,9 +49,14 @@ package nonisolated struct AlkkagiLobbyUser: Identifiable, Equatable, Sendable {
     /// 서버 `capable` — 상대 앱이 1:1 알까기 v2 를 안다(문이 닫힌 동안은 모두 거짓 — 화면은 '곧 열려요' 갈래로 덮는다).
     package let isCapable: Bool
     package let isFocused: Bool
+    /// 그룹 개편(받기만): 나와 함께 든 그룹 id(`reach__peers` — 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 nil).
+    package let teamIds: [String]?
+    /// 그룹 개편(받기만): 'operator' = 운영자 계정(공용 `PersonCard.badge` 와 같은 칸).
+    package let badge: String?
 
     package init(id: String, displayName: String, avatarURL: String? = nil, characterID: String? = nil,
-                 isWorking: Bool = false, inMatch: Bool = false, isCapable: Bool = true, isFocused: Bool = false) {
+                 isWorking: Bool = false, inMatch: Bool = false, isCapable: Bool = true, isFocused: Bool = false,
+                 teamIds: [String]? = nil, badge: String? = nil) {
         self.id = id
         self.displayName = displayName
         self.avatarURL = avatarURL
@@ -60,6 +65,8 @@ package nonisolated struct AlkkagiLobbyUser: Identifiable, Equatable, Sendable {
         self.inMatch = inMatch
         self.isCapable = isCapable
         self.isFocused = isFocused
+        self.teamIds = teamIds
+        self.badge = badge
     }
 
     /// [도전] 이 설 수 있는 사람. 보낸 신청이 있어도 켜고 서버 `already_pending` 에 맡긴다(DF#23).
@@ -536,20 +543,26 @@ package final class AlkkagiOnlineStore {
             notice = "대화는 100자까지 보낼 수 있어요."
             return
         }
-        // 그룹 개편 DU-06: group 모드는 빠른 문구 글만(서버도 목록 밖 본문을 invalid 로 거절한다).
-        guard !duelGroup.isGroupMode || duelGroup.isQuickPhraseText(body) else {
-            notice = DuelGroupText.quickPhrasesOnly
-            return
+        // 그룹 개편 DU-06: group 모드는 빠른 문구만(서버도 목록 밖 본문을 invalid 로 거절한다) — 글로 들어와도 **id** 로 보낸다
+        // (운영자가 문구 글을 고친 뒤 옛 목록을 든 클라도 id 는 맞는다). legacy 는 지금처럼 글 그대로.
+        var outgoing = body
+        if duelGroup.isGroupMode {
+            guard let phrase = duelGroup.quickPhrase(matching: body) else {
+                notice = DuelGroupText.quickPhrasesOnly
+                return
+            }
+            outgoing = phrase.id
         }
         let generation = resetGeneration
         isSendingChat = true
         defer { if generation == resetGeneration { isSendingChat = false } }
-        _ = await perform(.chatSend(matchID: id, body: body, actionID: UUID()))
+        _ = await perform(.chatSend(matchID: id, body: outgoing, actionID: UUID()))
     }
 
-    /// 빠른 문구 한 건(그룹 개편 DU-06). 알까기 채팅은 본문 하나뿐이라 문구 **글**을 그대로 보낸다(서버는 id · text 둘 다 받는다).
+    /// 빠른 문구 한 건(그룹 개편 DU-06). group 모드면 문구 **id**, legacy 면 문구 **글**을 본문으로 보낸다
+    /// (legacy 서버는 본문을 그대로 저장한다 — id 를 보내면 'gg' 가 글자 그대로 남는다).
     package func sendQuickPhrase(_ phrase: DuelQuickPhrase) async {
-        await sendChat(body: phrase.text)
+        await sendChat(body: duelGroup.isGroupMode ? phrase.id : phrase.text)
     }
 
     /// 빠른 문구 목록을 서버에서 받는다(세션마다 한 번 · 함수가 없으면 오목 여덟 문구).
@@ -655,6 +668,7 @@ package final class AlkkagiOnlineStore {
         resetGeneration &+= 1
         matchGeneration &+= 1
         muteGeneration &+= 1
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         syncTask?.cancel()
         syncTask = nil
         stopPolling()
@@ -883,7 +897,10 @@ package final class AlkkagiOnlineStore {
         var messages = Dictionary(chat.filter { _ in sameMatch }.map { ($0.seq, $0) }, uniquingKeysWith: { first, _ in first })
         for message in next.chat where message.seq > 0 && message.seq <= next.chatSeq
             && message.sentAtMs.isFinite && message.body.unicodeScalars.count <= 100 {
-            if messages[message.seq] == nil { messages[message.seq] = message }
+            guard messages[message.seq] == nil else { continue }
+            var shown = message
+            shown.body = duelGroup.chatDisplayBody(message.body)  // group 모드 · 문구 id 로 온 본문 → 글
+            messages[message.seq] = shown
         }
         chat = messages.values.sorted { $0.seq < $1.seq }
         if let old, old.revision > next.revision { next = old }
@@ -993,7 +1010,7 @@ package final class AlkkagiOnlineStore {
         switch call {
         case .challenge:
             return .set(AlkkagiNoticeText.challenge(status, need: response.need, have: response.have,
-                                                    doorOpen: response.doorOpen))
+                                                    doorOpen: response.doorOpen, groupMode: duelGroup.isGroupMode))
         case .cancel:
             return .set(AlkkagiNoticeText.cancel(status))
         case let .respond(_, accept, _):

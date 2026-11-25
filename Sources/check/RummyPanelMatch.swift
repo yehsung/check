@@ -150,7 +150,9 @@ enum RummyMatchText {
     static let pool = "더미에 남은 타일"
     static let initialProgress = "첫 등록"
     static let me = "나"
-    static func pot(stake: Int?, seats: Int?) -> String { "판돈 \(stake ?? 0) × \(seats ?? 0)명" }
+    static func pot(stake: Int?, seats: Int?) -> String {
+        (stake ?? 0) <= 0 ? DuelGroupText.stakeFree : "판돈 \(stake ?? 0) × \(seats ?? 0)명"
+    }
 }
 
 private struct RummyDragState: Equatable {

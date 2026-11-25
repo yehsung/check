@@ -6,6 +6,7 @@
 //  · group 모드에서 자유 입력이 나가면 서버 invalid 만 쌓인다(사용자는 '잠시 뒤에' 를 본다) → `gomokuGroupModeBlocksFreeText`.
 //  · legacy 에서 자유 입력을 막으면 켜는 날 전 새 판 사용자의 채팅이 먼저 죽는다 → 같은 시험의 legacy 쪽.
 //  · 오목 빠른 문구가 글을 보내면 서버 코드 검사(`gomoku_chat_quick_codes`)에 걸린다 → `gomokuQuickPhraseSendsID`.
+//  · 알까기 보내기 본문(group = 문구 id · legacy = 글)은 스토어를 불러 V0400DuelGroupClientFixTests 가 잰다.
 import Foundation
 import Testing
 @testable import check
@@ -14,6 +15,8 @@ import Testing
 private let me = "00000000-0000-0000-0000-0000000000a1"
 private let rival = "00000000-0000-0000-0000-0000000000b2"
 private let matchID = "dddddddd-0000-0000-0000-00000000dddd"
+/// 공용 층이 group 모드를 읽어 준 값(app_bootstrap mode 'group'). 전역을 흔들지 않고 스토어마다 주입한다.
+private let phraseGroupGates = GroupGates(bootstrap: AppBootstrap(status: .ok, mode: .group))
 
 private func jsonText(_ object: Any) -> String {
     String(decoding: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
@@ -107,7 +110,8 @@ struct V0400DuelGroupQuickPhraseTests {
         let state = DuelGroupState()
         #expect(state.quickPhrases == DuelQuickPhrase.fallback && !state.quickPhrasesLoaded)
         state.applyQuickPhrases([DuelQuickPhrase(id: "p1", text: "잘 부탁해요")], loaded: true)
-        #expect(state.quickPhrasesLoaded && state.isQuickPhraseText(" 잘 부탁해요 ") && !state.isQuickPhraseText("아무 말"))
+        #expect(state.quickPhrasesLoaded && state.isQuickPhrase(" 잘 부탁해요 ") && state.isQuickPhrase("p1")
+                && !state.isQuickPhrase("아무 말"))
         await state.refreshQuickPhrases(host: nil)
         #expect(state.quickPhrases.count == 1, "받은 뒤엔 부르지 않는다(호스트가 없어도 그대로)")
         state.reset()
@@ -118,7 +122,7 @@ struct V0400DuelGroupQuickPhraseTests {
     @Test("오목 group 모드 — 자유 입력은 안 나가고 안내 한 줄 · legacy 는 지금처럼 나간다", .gomokuDefaultsCleanup)
     func gomokuGroupModeBlocksFreeText() async throws {
         let (gomoku, host) = try gomokuInMatch("free")
-        gomoku.duelGroup.groupModeOverride = true
+        gomoku.duelGroup.gates = { phraseGroupGates }
         gomoku.chatDraft = "아무 말이나"
         #expect(!gomoku.canSendChatNow)
         gomoku.sendChatDraft()
@@ -126,7 +130,7 @@ struct V0400DuelGroupQuickPhraseTests {
         #expect(GomokuStubProtocol.count(host: host, rpc: "gomoku_chat_send") == 0)
         #expect(gomoku.chatNotice == DuelGroupText.quickPhrasesOnly && gomoku.chatDraft == "아무 말이나", "초안은 지우지 않는다")
 
-        gomoku.duelGroup.groupModeOverride = false
+        gomoku.duelGroup.gates = { .legacy }
         #expect(gomoku.canSendChatNow)
         gomoku.sendChatDraft()
         await settle { GomokuStubProtocol.count(host: host, rpc: "gomoku_chat_send") == 1 }
@@ -138,18 +142,11 @@ struct V0400DuelGroupQuickPhraseTests {
     @Test("오목 빠른 문구 — 코드 자리에 문구 id 를 싣는다", .gomokuDefaultsCleanup)
     func gomokuQuickPhraseSendsID() async throws {
         let (gomoku, host) = try gomokuInMatch("quick")
-        gomoku.duelGroup.groupModeOverride = true
+        gomoku.duelGroup.gates = { phraseGroupGates }
         gomoku.sendQuickPhrase(DuelQuickPhrase(id: "gg", text: "잘 뒀어요"))
         await settle { GomokuStubProtocol.count(host: host, rpc: "gomoku_chat_send") == 1 }
         let body = GomokuStubProtocol.calls(host: host, rpc: "gomoku_chat_send").first?.json
         #expect(body?["p_kind"] as? String == "quick" && body?["p_body"] as? String == "gg")
-    }
-
-    @Test("알까기 빠른 문구 — 본문에 문구 글 그대로")
-    func alkkagiQuickPhraseSendsText() throws {
-        let phrase = DuelQuickPhrase(id: "nice", text: "좋은 수네요")
-        let parameters = AlkkagiCall.chatSend(matchID: UUID(), body: phrase.text, actionID: UUID()).parameters
-        #expect(parameters.pBody == "좋은 수네요")
     }
 
     @MainActor

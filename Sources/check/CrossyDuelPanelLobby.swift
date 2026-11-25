@@ -459,7 +459,7 @@ struct CrossyDuelStakePrompt: View {
                     .foregroundStyle(CheckTheme.secondaryText)
                     .frame(height: 20)
                 HStack(spacing: 10) {
-                    ForEach(CrossyDuelStake.allCases, id: \.rawValue) { stake in
+                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
                         stakeButton(stake)
                     }
                 }
@@ -508,14 +508,19 @@ struct CrossyDuelStakePrompt: View {
             selection = (chosen == stake) ? nil : stake
         } label: {
             VStack(spacing: 3) {
-                HStack(spacing: 3) {
-                    RubyIcon(size: 14)
-                    Text("\(stake.rawValue)").font(.title3.weight(.bold)).monospacedDigit()
+                if stake.isFree {
+                    // 판돈 없는 판(그룹 개편 DU-04) — '0 · 이기면 +0' 대신 이름.
+                    Text(DuelGroupText.stakeFree).font(.callout.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                } else {
+                    HStack(spacing: 3) {
+                        RubyIcon(size: 14)
+                        Text("\(stake.rawValue)").font(.title3.weight(.bold)).monospacedDigit()
+                    }
+                    Text("이기면 +\(DuelFee.winnerNet(stake: stake.rawValue))")
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .monospacedDigit()
                 }
-                Text("이기면 +\(DuelFee.winnerNet(stake: stake.rawValue))")
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .monospacedDigit()
             }
             .frame(maxWidth: .infinity)
             .frame(height: 58)

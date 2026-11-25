@@ -35,11 +35,11 @@ enum MahjongInviteText {
     /// 초대 말풍선(3단 줄임 — 체스·큐브 말풍선과 같은 접기 규칙): 이름 있는 꼴 → 짧은 꼴 → 이름 없는 꼴.
     static func bubbleText(name: String?, stake: Int) -> String {
         let shortName = OverlayMessageBubble.clippedName(displayName(name))
-        let full = "\(shortName)님이 \(gameName) 방에 초대했어요 · 루비 \(stake)"
+        let full = "\(shortName)님이 \(gameName) 방에 초대했어요 · \(DuelGroupText.rubyStake(stake))"
         if OverlayMessageBubble.fitsCapsule(full) { return full }
-        let short = "\(shortName)님의 \(gameName) 초대 · 루비 \(stake)"
+        let short = "\(shortName)님의 \(gameName) 초대 · \(DuelGroupText.rubyStake(stake))"
         if OverlayMessageBubble.fitsCapsule(short) { return short }
-        return "\(gameName) 초대 · 루비 \(stake)"
+        return "\(gameName) 초대 · \(DuelGroupText.rubyStake(stake))"
     }
 
     /// 자리 비움 말풍선(3단 줄임 — 초대 말풍선 규칙 그대로).

@@ -7,23 +7,20 @@
 // 한다(겹쳐 두면 `{p_protocol}` 이 두 판에 다 맞아 PGRST203). 서버 초안 몫.
 //
 // ── 응답 ──
-// 서버는 지금 응답에 `need_opt_in`(bool) 한 칸만 더한다. 게임마다 응답 타입을 고치지 않고 `DuelScopedRanking` 이 그 타입을
-// 그대로 디코드한 뒤 같은 JSON 에서 `need_opt_in` 만 더 읽는다. 키는 두 디코더에서 다 맞는다(운영 디코더는 `.convertFromSnakeCase`
+// 계약 §13-6 H: 순위 응답 모양은 **바뀌지 않는다**. group 모드에서 내가 '전체 순위 공개'를 안 켰으면 scope global 은 빈 목록이고,
+// `need_opt_in` 은 서버가 주지 않는다 — 클라가 자기 스위치(`my_account.rank.duel.global`)로 판단한다(`DuelGroupState.needsRankOptIn`).
+// 그래도 서버가 훗날 `need_opt_in` 을 실으면 받아 준다(더하기만): `DuelScopedRanking` 이 게임 응답 타입을 그대로 디코드한 뒤
+// 같은 JSON 에서 `need_opt_in` 만 더 읽는다. 키는 두 디코더에서 다 맞는다(운영 디코더는 `.convertFromSnakeCase`
 // 라 `needOptIn` 으로 바뀌어 온다 — DuelRooms 0.3.83 사고와 같은 자리).
 import Foundation
 
-/// 순위 범위. 서버 글자 그대로.
-package nonisolated enum DuelRankScope: String, Sendable, Equatable, CaseIterable {
-    case group, global
-}
-
-/// 순위 조회 범위 한 벌. `legacy`(둘 다 nil) = 지금 본문.
+/// 순위 조회 범위 한 벌. `legacy`(둘 다 nil) = 지금 본문. 범위 낱말은 공용 층 `RankScope`(group · global) 그대로다.
 package nonisolated struct DuelRankQuery: Equatable, Sendable {
-    package var scope: DuelRankScope?
+    package var scope: RankScope?
     /// 그룹 하나만 볼 때(`p_team_id`). scope 가 group 일 때만 뜻이 있다 — nil 이면 내 그룹 전부.
     package var teamID: String?
 
-    package init(scope: DuelRankScope? = nil, teamID: String? = nil) {
+    package init(scope: RankScope? = nil, teamID: String? = nil) {
         self.scope = scope
         self.teamID = scope == .group ? teamID : nil
     }

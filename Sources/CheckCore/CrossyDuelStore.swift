@@ -261,11 +261,13 @@ package final class CrossyDuelStore {
         self.host = host
         self.clock = clock
         self.uptime = uptime
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다.
     package func attach(host: any CrossyDuelStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태
@@ -919,7 +921,8 @@ package final class CrossyDuelStore {
             noteActionFailure(error)
         case .success(let response):
             noteServerNow(response.serverNowMs)
-            setNotice(CrossyDuelNoticeText.challenge(response.status, need: response.need, have: response.have))
+            setNotice(CrossyDuelNoticeText.challenge(response.status, need: response.need, have: response.have,
+                                                     groupMode: duelGroup.isGroupMode))
             if response.status != .ok {
                 Self.logger.notice("challenge refused status=\(response.status.rawValue, privacy: .public)")
             }
@@ -1189,6 +1192,7 @@ package final class CrossyDuelStore {
         resetGeneration &+= 1
         stopPolling()
         discardDuel()
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         expiryTask?.cancel()
         expiryTask = nil
         syncTask?.cancel()

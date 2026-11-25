@@ -237,7 +237,9 @@ package struct AlkkagiPeer: Codable, Identifiable, Equatable, Sendable {
     package init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: AlkkagiWireKey.self)
         id = try values.required(String.self, "id")
-        displayName = try values.required(String.self, "display_name")
+        // 별명 null 을 견딘다(그룹 개편 — 사람 칸이 `person__card` 로 오면 null 이 올 수 있다). 빠지면 진행 중 판(`black`·`white`)
+        // 전체가 디코드 실패해 판이 사라진다. 다른 게임과 같은 대체값 "" (화면이 이름 없는 사람 줄을 그린다).
+        displayName = try values.optional(String.self, "display_name") ?? ""
         avatarURL = try values.optional(String.self, "avatar_url")
         characterID = try values.optional(String.self, "character_id")
         busy = try values.optional(Bool.self, "busy")
@@ -622,13 +624,15 @@ extension AlkkagiLobbyUser: Decodable {
     package init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: AlkkagiWireKey.self)
         self.init(id: try values.required(String.self, "id"),
-                  displayName: try values.required(String.self, "display_name"),
+                  displayName: try values.optional(String.self, "display_name") ?? "",
                   avatarURL: try values.optional(String.self, "avatar_url"),
                   characterID: try values.optional(String.self, "character_id"),
                   isWorking: try values.optional(Bool.self, "is_working") ?? false,
                   inMatch: try values.optional(Bool.self, "in_match") ?? false,
                   isCapable: try values.optional(Bool.self, "capable") ?? false,
-                  isFocused: try values.optional(Bool.self, "focus_mode") ?? false)
+                  isFocused: try values.optional(Bool.self, "focus_mode") ?? false,
+                  teamIds: try? values.optional([String].self, "team_ids"),
+                  badge: try? values.optional(String.self, "badge"))
     }
 }
 

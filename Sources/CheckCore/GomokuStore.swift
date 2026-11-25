@@ -419,10 +419,11 @@ package nonisolated enum GomokuNoticeText {
     ///
     /// v0.3.30 부터 서버는 `not_working`·`target_not_working` 을 **내지 않는다**(신청·수락의 근무 조건 삭제). 두 문구는
     /// db push 가 앱보다 늦은 창의 옛 서버가 그 status 를 줄 때만 쓰인다 — 클라가 먼저 근무를 보고 막는 선게이트로 되살리지 마라.
-    package static func challenge(_ status: GomokuRPCStatus, need: Int? = nil, have: Int? = nil) -> String {
+    package static func challenge(_ status: GomokuRPCStatus, need: Int? = nil, have: Int? = nil,
+                                  groupMode: Bool = false) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요")
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요", groupMode: groupMode)
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .notWorking: return "근무 중일 때만 신청할 수 있어요"
         case .targetNotWorking: return "상대가 근무 중이 아니에요"
@@ -587,11 +588,13 @@ package final class GomokuStore {
 
     package init(host: (any GomokuStoreHost)? = nil) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다(저장 프로퍼티를 다 채우기 전에는 self 를 넘길 수 없다).
     package func attach(host: any GomokuStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태 — 전부 internal set(렌더 테스트가 직접 채운다)
@@ -1533,7 +1536,8 @@ package final class GomokuStore {
         case .success(let response):
             noteServerNow(response.serverNowMs)
             applyRuby(response.rubyBalance)
-            setNotice(GomokuNoticeText.challenge(response.status, need: response.need, have: response.have))
+            setNotice(GomokuNoticeText.challenge(response.status, need: response.need, have: response.have,
+                                                 groupMode: duelGroup.isGroupMode))
             if response.status != .ok {
                 Self.logger.notice("challenge refused status=\(response.status.rawValue, privacy: .public)")
             }
@@ -1985,6 +1989,7 @@ package final class GomokuStore {
         resetGeneration &+= 1
         stopPolling()
         discardAIGame()
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         syncTask?.cancel()
         syncTask = nil
         syncPendingTrailing = false

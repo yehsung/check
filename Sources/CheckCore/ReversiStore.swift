@@ -324,10 +324,11 @@ package nonisolated enum ReversiNoticeText {
     }
 
     /// 신청 결과. 서버는 근무 조건이 없다 — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라.
-    package static func challenge(_ status: ReversiRPCStatus, need: Int? = nil, have: Int? = nil) -> String {
+    package static func challenge(_ status: ReversiRPCStatus, need: Int? = nil, have: Int? = nil,
+                                  groupMode: Bool = false) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요")
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요", groupMode: groupMode)
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .targetFocused: return "상대가 집중 모드라 신청할 수 없어요"
         case .targetOutdated: return targetOutdated
@@ -454,6 +455,7 @@ package final class ReversiStore {
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다.
     package func attach(host: any ReversiStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태 (칸은 전부 `package internal(set)`)
@@ -1083,7 +1085,8 @@ package final class ReversiStore {
                 noteUpdateRequired()
                 return
             }
-            setNotice(ReversiNoticeText.challenge(response.status, need: response.need, have: response.have))
+            setNotice(ReversiNoticeText.challenge(response.status, need: response.need, have: response.have,
+                                                  groupMode: duelGroup.isGroupMode))
             if response.status != .ok {
                 Self.logger.notice("challenge refused status=\(response.status.rawValue, privacy: .public)")
             }
@@ -1473,6 +1476,7 @@ package final class ReversiStore {
         stopPolling()
         discardAIGame()
         clearFlip()
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         expiryTask?.cancel()
         expiryTask = nil
         // 신호 재조회도 끊는다 — 앞 계정의 따라잡기가 다음 사람의 화면에 신청·판을 세우면 안 된다.

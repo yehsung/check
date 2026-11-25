@@ -4,6 +4,7 @@
 //  · legacy 본문에 `p_scope:null` 같은 키가 실리면 PostgREST 가 다른 함수를 고르거나(옛 한 인자 판) 404 → `legacyBodyIsTodaysBody`.
 //  · 운영 디코더(.convertFromSnakeCase)에서 `need_opt_in` 을 못 읽으면 빈 전체 순위를 '아무도 없음'으로 그린다 → `needOptInBothDecoders`.
 //  · 스토어가 범위를 바꿔도 본문에 안 실으면 그룹 탭 · 전체 탭이 같은 목록 → `gomokuStoreSendsScopeAndReadsOptIn`.
+//  · 판 1 서버는 need_opt_in 을 안 준다(§13-6 H) — 클라가 내 스위치로 판단하지 않으면 빈 전체 순위가 '아무도 없음' → `gomokuStoreJudgesOptInFromMySwitch`.
 import Foundation
 import Testing
 @testable import check
@@ -20,6 +21,8 @@ private func rankText(_ object: [String: Any]) -> String {
 
 private let me = "00000000-0000-0000-0000-0000000000a1"
 private let teamID = "AAAAAAAA-0000-0000-0000-00000000000B"
+/// §13-7 `set_rank_visibility` 응답 — 판마다 그룹 · 전체 한 쌍.
+private let switchedOn = #"{"status":"ok","rank":{"token":{"group":true,"global":false},"minigame":{"group":true,"global":false},"duel":{"group":true,"global":true}}}"#
 
 private func okRanking(needOptIn: Bool?) -> [String: Any] {
     var body: [String: Any] = [
@@ -131,40 +134,87 @@ struct V0400DuelGroupRankScopeTests {
         gomoku.pollStepSeconds = 3_600
 
         await gomoku.loadRanking()
-        #expect(!gomoku.rankNeedsOptIn)
+        #expect(!gomoku.needsRankOptIn)
         await gomoku.selectRankQuery(.global)
-        #expect(gomoku.rankNeedsOptIn, "전체 스위치를 안 켰다 → 빈 목록 + 켜면 보여요")
+        #expect(gomoku.needsRankOptIn, "서버가 need_opt_in 을 실으면(더하기만) 그것도 본다 → 빈 목록 + 켜면 보여요")
         #expect(gomoku.ranking?.entries.isEmpty == true)
         await gomoku.selectRankQuery(.global)
         await gomoku.selectRankQuery(.group())
-        #expect(!gomoku.rankNeedsOptIn)
+        #expect(!gomoku.needsRankOptIn)
         let bodies = GomokuStubProtocol.calls(host: host, rpc: "gomoku_ranking").map(\.json)
         #expect(bodies.count == 3, "같은 범위를 다시 고르면 다시 읽지 않는다")
         #expect(bodies.map { $0["p_scope"] as? String } == [nil, "global", "group"])
     }
 
-    @Test("대결 순위 스위치 — p_board 'duel' 고정 · 응답 값 두 이름")
+    @MainActor
+    @Test("오목 스토어 — 서버는 need_opt_in 을 안 준다(§13-6 H): 내 대결 전체 스위치로 '켜면 보여요' · 이 세션에서 켜면 사라진다",
+          .gomokuDefaultsCleanup)
+    func gomokuStoreJudgesOptInFromMySwitch() async throws {
+        let host = "v0400-rank-judge-\(UUID().uuidString.prefix(8))".lowercased()
+        GomokuStubProtocol.register(host: host) { rpc, _, _ in
+            switch rpc {
+            case "gomoku_ranking": return GomokuStubProtocol.Reply(body: rankText(okRanking(needOptIn: nil)))
+            case "set_rank_visibility": return GomokuStubProtocol.Reply(body: switchedOn)
+            default: return GomokuStubProtocol.Reply(body: "[]")
+            }
+        }
+        let service = SupabaseWorkService(
+            projectURL: URL(string: "http://\(host)")!, anonKey: "anon-test-key", session: GomokuStubProtocol.session())
+        let store = WorkTimerStore(
+            service: service, environment: ["CHECK_SUPABASE_ANON_KEY": "anon-test-key"],
+            defaults: GomokuTestDefaults.make("v0400-rank-judge"), workspaceNotifications: nil)
+        store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: me)
+        ScopeRetention.stores.append(store)
+        let gomoku = store.gomoku
+        gomoku.spectatorFeaturesEnabled = true
+        gomoku.pollStepSeconds = 3_600
+        gomoku.duelGroup.accountRank = { RankVisibility(duel: RankSwitchPair(group: true, global: false)) }
+
+        await gomoku.selectRankQuery(.group())
+        #expect(!gomoku.needsRankOptIn, "그룹 범위는 전체 스위치와 상관없다")
+        await gomoku.selectRankQuery(.global)
+        #expect(gomoku.needsRankOptIn, "전체 범위 + 내 전체 스위치 꺼짐 → 빈 목록을 '아무도 없음' 이 아니라 '켜면 보여요' 로")
+        let response = try await DuelRankVisibility.set(scope: .global, on: true, host: store, noting: [gomoku.duelGroup])
+        #expect(response.rank?.duel?.global == true)
+        #expect(!gomoku.needsRankOptIn, "이 세션에서 켠 값이 계정 값보다 먼저다")
+        let sent = GomokuStubProtocol.calls(host: host, rpc: "set_rank_visibility").first?.json
+        #expect(sent?["p_board"] as? String == "duel" && sent?["p_scope"] as? String == "global" && sent?["p_on"] as? Bool == true)
+
+        // 스위치를 모르면(옛 서버 · my_account 를 아직 안 읽음) 서버 칸만 본다 — 없으면 '켜면 보여요' 를 지어내지 않는다.
+        let unknown = DuelGroupState()
+        unknown.setRankQuery(.global)
+        #expect(!unknown.needsRankOptIn)
+    }
+
+    @Test("대결 순위 스위치 — 공용 SetRankVisibilityRequest(p_board 'duel') · 응답은 §13-7 rank.duel 만 읽는다")
+    @MainActor
     func rankVisibilityWire() throws {
-        let body = try sorted(DuelRankVisibilityRequest(scope: .global, on: true))
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let body = try #require(try JSONSerialization.jsonObject(
+            with: encoder.encode(SetRankVisibilityRequest(pBoard: .duel, pScope: .global, pOn: true))) as? [String: Any])
         #expect(body["p_board"] as? String == "duel" && body["p_scope"] as? String == "global" && body["p_on"] as? Bool == true)
         let snake = JSONDecoder()
         snake.keyDecodingStrategy = .convertFromSnakeCase
-        let a = try snake.decode(DuelRankVisibilityResponse.self, from: Data(#"{"status":"ok","duel_rank_group":true,"duel_rank_global":false}"#.utf8))
-        #expect(a == DuelRankVisibilityResponse(status: .ok, group: true, global: false))
-        let b = try JSONDecoder().decode(DuelRankVisibilityResponse.self, from: Data(#"{"status":"ok","global":true}"#.utf8))
-        #expect(b.global == true && b.group == nil)
-        let c = try JSONDecoder().decode(DuelRankVisibilityResponse.self, from: Data(#"{"status":"brand_new"}"#.utf8))
-        #expect(c.status == .unknown)
+        let now = try snake.decode(SetRankVisibilityResponse.self, from: Data(switchedOn.utf8))
+        #expect(now.status == .ok && now.rank?.duel == RankSwitchPair(group: true, global: true))
+        let flat = try snake.decode(SetRankVisibilityResponse.self, from: Data(#"{"status":"ok","duel_rank_global":true}"#.utf8))
+        #expect(flat.rank == nil, "평평한 옛 초안 꼴은 계약(§13-7)이 아니다")
+        let state = DuelGroupState()
+        state.noteRankVisibility(flat)
+        #expect(state.duelRankSwitch == nil, "모르는 꼴이면 아무것도 바꾸지 않는다")
+        state.noteRankVisibility(now)
+        #expect(state.duelRankSwitch?.global == true)
     }
 
     @MainActor
     @Test("대결 순위 스위치 — 서비스 본문")
     func rankVisibilityService() async throws {
         let (service, host) = stubService("vis") { _, _, _ in
-            GomokuStubProtocol.Reply(body: #"{"status":"ok","duel_rank_global":true}"#)
+            GomokuStubProtocol.Reply(body: switchedOn)
         }
         let response = try await service.setDuelRankVisibility(scope: .global, on: true, accessToken: "t")
-        #expect(response.status == .ok && response.global == true)
+        #expect(response.status == .ok && response.rank?.duel?.global == true)
         let sent = GomokuStubProtocol.calls(host: host, rpc: "set_rank_visibility").first?.json
         #expect(sent?["p_board"] as? String == "duel" && sent?["p_on"] as? Bool == true)
     }

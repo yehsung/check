@@ -224,6 +224,7 @@ package final class MahjongStore {
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다.
     package func attach(host: any MahjongStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태
@@ -562,6 +563,7 @@ package final class MahjongStore {
     /// 로그아웃·계정 바뀜. 화면·장부 밖 기록을 모두 비우고 나가 있던 응답을 버린다(장부는 사용자별 키라 둔다).
     package func reset() {
         resetGeneration += 1
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         pollTask?.cancel()
         pollTask = nil
         wakeTask?.cancel()

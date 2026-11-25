@@ -85,7 +85,8 @@ object TeamChatText {
     const val forbiddenWord = "쓸 수 없는 말이 들어 있어요"
     const val flood = "잠시 뒤에 다시 보내 주세요"
     val blackout: String get() = MessageNoticeText.blackout
-    const val suspended = "계정이 정지돼 지금은 메시지를 보낼 수 없어요"
+    /** 정지 안내(WBS WP-12 — 정지 안내 · 제보 탭). 지금 탭 정지 띠(SuspendedBanner)와 같은 말: 보내기는 쉬고 제보는 연다. */
+    const val suspended = "이용이 정지돼 지금은 대화방에 글을 보낼 수 없어요 · 제보는 지금도 보낼 수 있어요"
     val invalidPhoto: String get() = MessagePhotoText.invalidPhotoNotice
     val tooLong: String get() = MessageNoticeText.tooLong(MessageBody.maxLength)
     val notText: String get() = MessageNoticeText.notText

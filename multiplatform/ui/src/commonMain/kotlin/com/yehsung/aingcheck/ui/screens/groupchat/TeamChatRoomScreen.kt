@@ -315,7 +315,12 @@ private fun RoomList(
         }
         if (!store.roomLoaded) {
             item("loading") {
-                if (store.loadFailed) {
+                if (!store.gateOpen) {
+                    // 〔검토〕 문이 닫힌 채 방에 남았다(되돌리기 방송 · 오래된 뒤로 쌓기) — 스토어가 부르지 않으니 도는 표시 대신 한 줄.
+                    InlineNotice(TeamChatText.notEnabled, NoticeKind.Info)
+                } else if (store.serverUnavailable) {
+                    Unit // 서버가 not_enabled · 함수 없음으로 답했다 — 입력줄 위 한 줄(스토어 notice)이 이미 말한다. 도는 표시는 세우지 않는다.
+                } else if (store.loadFailed) {
                     InlineNotice(TeamChatText.loadFailed, NoticeKind.Warning)
                 } else {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {

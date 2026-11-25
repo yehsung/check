@@ -614,8 +614,11 @@ extension Array where Element == TokenBoardEntry {
 }
 
 /// token_usage_board(p_month) RPC 본문(snake_case 인코딩 → p_month). 앱이 계산한 KST 'YYYY-MM' 를 보낸다.
+/// 그룹 개편(계약 판 1 §3-10): `p_scope`·`p_team_id` 는 **값이 있을 때만** 실린다(합성 Encodable — nil 이면 지금 바이트, §13-6 F).
 package struct TokenBoardRequest: Encodable {
     package let pMonth: String
+    package var pScope: RankScope? = nil
+    package var pTeamId: String? = nil
 }
 
 /// 옛 표 token_usage_monthly upsert 본문(= v0.2.10 이 쓰던 그 모양, device_id 없음).
@@ -2870,14 +2873,19 @@ package struct MiniGameSubmitScoreResponse: Decodable, Equatable {
 
 /// minigame_board(p_game, p_day) RPC 본문. pDay 가 nil 이면 키를 생략해(encodeIfPresent) 서버가 KST 오늘을 쓴다;
 /// 'YYYY-MM-DD' 를 주면 그 날(어제 등)의 순위를 받는다.
+/// 그룹 개편(계약 판 1 §3-10): `p_scope`·`p_team_id` 도 값이 있을 때만(nil = 지금 바이트).
 package struct MiniGameBoardRequest: Encodable {
     package let pGame: String
     package var pDay: String? = nil
+    package var pScope: RankScope? = nil
+    package var pTeamId: String? = nil
 }
 
-/// minigame_yesterday_winner(p_game) RPC 본문.
+/// minigame_yesterday_winner(p_game) RPC 본문. 그룹 인자는 값이 있을 때만(범위 세부는 계약 G05 — §13-6 H).
 package struct MiniGameWinnerRequest: Encodable {
     package let pGame: String
+    package var pScope: RankScope? = nil
+    package var pTeamId: String? = nil
 }
 
 /// minigame_board RPC 응답 행(snake_case 디코드). 행 자체 완결(이름/아바타 포함) — 토큰 보드와 같은 설계.
@@ -2996,8 +3004,11 @@ package enum MiniGameBoardScope: String, CaseIterable, Identifiable, Equatable, 
 }
 
 /// `minigame_alltime_board(p_game)` RPC 본문. 인자는 이것 하나이고 서버에 DEFAULT 가 없다 — 키를 빼면 PGRST202 다.
+/// 그룹 개편(계약 판 1 §3-10): `p_scope`·`p_team_id` 는 값이 있을 때만(nil = 지금 바이트).
 package struct MiniGameAllTimeBoardRequest: Encodable {
     package let pGame: String
+    package var pScope: RankScope? = nil
+    package var pTeamId: String? = nil
 }
 
 /// `minigame_alltime_board` 응답 배열의 한 원소. **전부 옵셔널이고 칸마다 따로 읽는다** — 원소 하나가 이상해도(칸 없음·

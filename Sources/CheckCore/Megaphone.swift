@@ -26,13 +26,26 @@ import Observation
 // MARK: 전선 모양
 
 /// `send_megaphone` 요청. **키 둘을 언제나 싣는다**(서버 인자는 둘 다 DEFAULT 지만, 키 집합이 흔들리면 PostgREST 가 다른 함수를 찾는다).
+/// 셋째 `p_team_id`(그룹 개편 계약 판 1 §3-8)는 **값이 있을 때만** 싣는다 — 합성 Encodable 이라 nil 이면 키가 빠져 지금 바이트 그대로다
+/// (§13-6 F: 서버는 옛 서명을 지우고 기본값 인자 하나짜리 새 서명만 남긴다). group 모드 화면만 값을 넣는다.
 package struct SendMegaphoneRequest: Encodable, Equatable, Sendable {
     package let pBody: String
     package let pRequestId: String
+    package var pTeamId: String?
 
-    package init(pBody: String, pRequestId: String) {
+    package init(pBody: String, pRequestId: String, pTeamId: String? = nil) {
         self.pBody = pBody
         self.pRequestId = pRequestId
+        self.pTeamId = pTeamId
+    }
+}
+
+/// `megaphone_info(p_team_id uuid default null)` 요청(계약 판 1 §3-8). teamID 가 nil 이면 `{}` — 지금 인자 없는 호출과 같은 바이트.
+package struct MegaphoneInfoRequest: Encodable, Equatable, Sendable {
+    package var pTeamId: String?
+
+    package init(pTeamId: String? = nil) {
+        self.pTeamId = pTeamId
     }
 }
 
@@ -113,11 +126,20 @@ package enum MegaphoneCooldownScope: Equatable, Sendable {
     case personal
     /// 앱 전체(누가 보내면 그 뒤 5분은 아무도).
     case global
+    /// 그룹 하나(group 모드 — 그 그룹에 5분에 하나, 계약 판 1 §3-8 `cooldown_scope:'team'`). legacy 서버는 이 값을 내지 않는다.
+    case team
 
     /// 서버 문자열 → 값. 모르는 값·nil 은 사람당(옛 서버가 말하던 유일한 대기다).
     package init(serverValue: String?) {
-        self = serverValue == "global" ? .global : .personal
+        switch serverValue {
+        case "global": self = .global
+        case "team": self = .team
+        default: self = .personal
+        }
     }
+
+    /// 여럿이 나눠 쓰는 대기(앱 전체 · 그룹)인가 — 화면 문구 '다음 확성기까지 N분' 과 공용 대기 시각 칸을 쓴다.
+    package var isShared: Bool { self != .personal }
 }
 
 /// 전송 결과의 도메인 표현. **모르는 status 는 `.failed`** 로 접는다(일반 안내 한 줄 — 새 어휘가 생겨도 화면이 죽지 않는다).
@@ -245,12 +267,14 @@ extension SupabaseWorkService {
     package nonisolated static let sendMegaphonePath = "/rest/v1/rpc/send_megaphone"
     package nonisolated static let megaphoneInfoPath = "/rest/v1/rpc/megaphone_info"
 
-    /// 확성기를 보낸다. `send_megaphone(p_body, p_request_id)`.
+    /// 확성기를 보낸다. `send_megaphone(p_body, p_request_id, p_team_id)`.
     ///
     /// **빈 글·198자 초과는 요청을 내지 않고** 서버와 같은 status 로 즉답한다(sendMessage 와 같은 규약 — 로컬 거절과 서버 거절이
     /// 같은 switch 로 간다). 보내는 문자열은 정규화된 값이다. 표식(`📢 `)은 **서버가** 붙인다.
     /// 함수가 없는 서버는 PGRST202 → `.databaseSchemaMissing` 으로 던진다(스토어가 "지금은 보낼 수 없어요"로 접는다).
-    package func sendMegaphone(accessToken: String, body: String, requestID: String) async throws -> MegaphoneSendResponse {
+    /// `teamID`(그룹 개편)는 group 모드에서만 넣는다 — nil 이면 지금 바이트 그대로다(legacy · 옛 서버).
+    package func sendMegaphone(accessToken: String, body: String, requestID: String,
+                               teamID: String? = nil) async throws -> MegaphoneSendResponse {
         switch MegaphoneBody.validate(body) {
         case .empty:
             return MegaphoneSendResponse(status: "empty", maxLength: MegaphoneBody.maxLength)
@@ -260,7 +284,7 @@ extension SupabaseWorkService {
             let data = try await send(
                 path: Self.sendMegaphonePath,
                 method: "POST",
-                body: SendMegaphoneRequest(pBody: normalized, pRequestId: requestID),
+                body: SendMegaphoneRequest(pBody: normalized, pRequestId: requestID, pTeamId: teamID),
                 accessToken: accessToken,
                 prefer: nil
             )
@@ -268,12 +292,12 @@ extension SupabaseWorkService {
         }
     }
 
-    /// 작성 화면 정보. `megaphone_info()` — 인자 없는 RPC 라 본문은 `{}` 다.
-    package func megaphoneInfo(accessToken: String) async throws -> MegaphoneInfoResponse {
+    /// 작성 화면 정보. `megaphone_info(p_team_id)` — teamID 가 nil 이면 본문은 지금처럼 `{}` 다(그룹 개편: group 모드는 그 그룹의 대기).
+    package func megaphoneInfo(accessToken: String, teamID: String? = nil) async throws -> MegaphoneInfoResponse {
         let data = try await send(
             path: Self.megaphoneInfoPath,
             method: "POST",
-            body: EmptyBody(),
+            body: MegaphoneInfoRequest(pTeamId: teamID),
             accessToken: accessToken,
             prefer: nil
         )
@@ -347,6 +371,9 @@ package final class MegaphoneStore {
     /// (`MegaphoneBannerStore.presentOwn` — 서버 fan-out 에는 본인이 없다). 같은 id 는 배너 스토어의 본 것 기록이 두 번 안 띄운다.
     @ObservationIgnored package var onSent: (@MainActor (_ body: String, _ megaphoneID: String?) -> Void)?
 
+    /// 확성기를 보낼 그룹(그룹 개편 — group 모드 화면이 고른 값). **nil 이면 지금 바이트**(legacy · 옛 서버 — 앱 사용자 모두).
+    /// 정보(`megaphone_info`)와 보내기(`send_megaphone`)가 같은 값을 싣는다. 바뀌면 화면이 `loadInfo()` 를 다시 부른다.
+    package var selectedTeamID: String?
     /// 작성 칸(화면이 바인딩한다 — 고칠 때는 `setDraft` 를 지난다).
     package private(set) var draft = ""
     /// 작성 화면이 열려 있는가(맥: 상점 패널 안의 작성기 · 폰: 시트).
@@ -487,11 +514,12 @@ package final class MegaphoneStore {
         let sessionGeneration = host.sessionGeneration
         let generation = resetGeneration
         let service = host.service
+        let teamID = selectedTeamID
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 let response = try await host.withSessionRetry { session in
-                    try await service.sendMegaphone(accessToken: session.accessToken, body: body, requestID: requestID)
+                    try await service.sendMegaphone(accessToken: session.accessToken, body: body, requestID: requestID, teamID: teamID)
                 }
                 guard host.sessionGeneration == sessionGeneration, generation == self.resetGeneration else { return }
                 self.isSending = false
@@ -540,14 +568,15 @@ package final class MegaphoneStore {
         case .insufficient(let need, let have):
             setNotice(MegaphoneText.shortfall(need: need, have: have), error: true)
         case .cooldown(let seconds, let scope):
-            let fallback = scope == .global ? info?.globalCooldownSeconds : info?.cooldownSeconds
+            // 앱 전체(legacy)와 그룹 하나(group 모드)는 같은 '나눠 쓰는 대기' 칸 · 문구를 쓴다. legacy 서버는 'team' 을 내지 않는다.
+            let fallback = scope.isShared ? info?.globalCooldownSeconds : info?.cooldownSeconds
             let left = max(1, seconds ?? fallback ?? Self.defaultCooldownSeconds)
             let ends = now.addingTimeInterval(TimeInterval(left))
             if var known = info {
-                if scope == .global { known.globalCooldownEndsAt = ends } else { known.cooldownEndsAt = ends }
+                if scope.isShared { known.globalCooldownEndsAt = ends } else { known.cooldownEndsAt = ends }
                 info = known
             }
-            setNotice(scope == .global ? MegaphoneText.globalCooldown(seconds: left) : MegaphoneText.cooldown(seconds: left),
+            setNotice(scope.isShared ? MegaphoneText.globalCooldown(seconds: left) : MegaphoneText.cooldown(seconds: left),
                       error: true)
         case .noRecipients:
             if var known = info { known.recipients = 0; info = known }
@@ -582,11 +611,12 @@ package final class MegaphoneStore {
         let sessionGeneration = host.sessionGeneration
         let generation = resetGeneration
         let service = host.service
+        let teamID = selectedTeamID
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 let response = try await host.withSessionRetry { session in
-                    try await service.megaphoneInfo(accessToken: session.accessToken)
+                    try await service.megaphoneInfo(accessToken: session.accessToken, teamID: teamID)
                 }
                 guard host.sessionGeneration == sessionGeneration, generation == self.resetGeneration else { return }
                 self.infoLoading = false
@@ -614,7 +644,8 @@ package final class MegaphoneStore {
         let cooldown = response.cooldownSeconds ?? Self.defaultCooldownSeconds
         let left = max(0, response.cooldownRemainingSeconds ?? 0)
         // 앱 전체 몫: 새 키가 있으면 그 값, 없고 scope 만 'global' 이면 남은 시간 전부가 앱 전체 몫이다(옛 서버는 둘 다 없다 = 0).
-        let globalLeft = max(0, response.globalCooldownRemainingSeconds ?? (response.cooldownScope == "global" ? left : 0))
+        let globalLeft = max(0, response.globalCooldownRemainingSeconds
+                             ?? (MegaphoneCooldownScope(serverValue: response.cooldownScope).isShared ? left : 0))
         let now = clock()
         info = MegaphoneInfo(
             enabled: response.enabled ?? true,

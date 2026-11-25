@@ -24,12 +24,15 @@ package struct MegaphoneBanner: Equatable, Sendable, Identifiable {
     package var createdAt: Date
     /// 내가 보낸 직후 띄우는 "이렇게 떴어요" 배너인가(답장 버튼이 없다).
     package var isOwn: Bool
+    /// 그 확성기가 속한 그룹의 알림을 껐다(그룹 개편 계약 판 1 §3-8 `megaphone_inbox` 줄의 `quiet`). 참이면 큰 배너 · 소리를 끈다
+    /// (받은 기록은 그대로). 옛 서버 · legacy 는 칸이 없다 = false(지금 동작).
+    package var quiet: Bool
 
     package var id: String { megaphoneID }
 
 
     package init(messageID: String?, megaphoneID: String, senderID: String?, senderName: String, senderAvatarURL: URL?,
-                 body: String, createdAt: Date, isOwn: Bool = false) {
+                 body: String, createdAt: Date, isOwn: Bool = false, quiet: Bool = false) {
         self.messageID = messageID
         self.megaphoneID = megaphoneID
         self.senderID = senderID
@@ -38,6 +41,7 @@ package struct MegaphoneBanner: Equatable, Sendable, Identifiable {
         self.body = body
         self.createdAt = createdAt
         self.isOwn = isOwn
+        self.quiet = quiet
     }
 
     /// 사람 이름이 비었을 때(서버 coalesce 와 같은 말).
@@ -115,9 +119,13 @@ package struct MegaphoneInboxItem: Decodable, Equatable, Sendable {
     package var createdAt: String?
     /// 초(정본). 밀리초로 와도 받는다(1e11 이 넘으면 밀리초로 본다 — 초로는 서기 5138년이다).
     package var createdEpoch: Double?
+    /// 그 확성기 그룹의 알림 끄기(그룹 개편 계약 판 1 §3-8 — `notify__quiet(나, 보낸 사람, megaphones.team_id)`). 옛 서버엔 없다(nil).
+    /// ⚠️ 손 디코더라 CodingKeys · init(from:) **둘 다**에 줄이 있어야 한다(하나만 더하면 이 칸은 영원히 nil).
+    package var quiet: Bool?
 
     package init(messageId: String, megaphoneId: String, senderId: String? = nil, senderDisplayName: String? = nil,
-                 senderAvatarUrl: String? = nil, body: String? = nil, createdAt: String? = nil, createdEpoch: Double? = nil) {
+                 senderAvatarUrl: String? = nil, body: String? = nil, createdAt: String? = nil, createdEpoch: Double? = nil,
+                 quiet: Bool? = nil) {
         self.messageId = messageId
         self.megaphoneId = megaphoneId
         self.senderId = senderId
@@ -126,10 +134,11 @@ package struct MegaphoneInboxItem: Decodable, Equatable, Sendable {
         self.body = body
         self.createdAt = createdAt
         self.createdEpoch = createdEpoch
+        self.quiet = quiet
     }
 
     private enum CodingKeys: String, CodingKey {
-        case messageId, megaphoneId, senderId, fromUser, senderDisplayName, senderAvatarUrl, body, createdAt, createdEpoch
+        case messageId, megaphoneId, senderId, fromUser, senderDisplayName, senderAvatarUrl, body, createdAt, createdEpoch, quiet
     }
 
     package init(from decoder: Decoder) throws {
@@ -143,6 +152,8 @@ package struct MegaphoneInboxItem: Decodable, Equatable, Sendable {
         body = try c.decodeIfPresent(String.self, forKey: .body)
         createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
         createdEpoch = try c.decodeIfPresent(Double.self, forKey: .createdEpoch)
+        // 칸 하나가 이상해도 줄을 버리지 않는다(새 칸이라 모양이 흔들릴 수 있다) — 못 읽으면 nil(= 지금 동작).
+        quiet = try? c.decodeIfPresent(Bool.self, forKey: .quiet)
     }
 
     /// 도메인으로. id 가 비었거나 · 보이는 본문이 없거나 · 시각을 모르면 nil(지어내지 않는다).
@@ -158,7 +169,8 @@ package struct MegaphoneInboxItem: Decodable, Equatable, Sendable {
             senderName: name.isEmpty ? MegaphoneBanner.fallbackSenderName : name,
             senderAvatarURL: senderAvatarUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) },
             body: text,
-            createdAt: created
+            createdAt: created,
+            quiet: quiet ?? false
         )
     }
 }

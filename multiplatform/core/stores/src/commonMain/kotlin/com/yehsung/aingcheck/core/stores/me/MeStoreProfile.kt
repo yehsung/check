@@ -160,6 +160,16 @@ suspend fun MeStore.saveDisplayName(): Boolean {
                 isDisplayNameNoticeError = true
                 false
             }
+            DisplayNameChangeOutcome.ForbiddenWord -> {
+                displayNameNotice = MeText.displayNameForbiddenWord
+                isDisplayNameNoticeError = true
+                false
+            }
+            DisplayNameChangeOutcome.Impersonation -> {
+                displayNameNotice = MeText.displayNameImpersonation
+                isDisplayNameNoticeError = true
+                false
+            }
             DisplayNameChangeOutcome.Invalid -> {
                 displayNameNotice = MeText.displayNameInvalid
                 isDisplayNameNoticeError = true

@@ -427,7 +427,11 @@ data class DisplayNameChangeResponse(
     @SerialName("max_length") val maxLength: Long? = null,
 )
 
-/** Swift `DisplayNameChangeOutcome`. 쿨다운 기본 7일, 길이 기본 `displayNameMaxLength`(12). */
+/**
+ * Swift `DisplayNameChangeOutcome`. 쿨다운 기본 7일, 길이 기본 `displayNameMaxLength`(12).
+ * 〔판 10 WP-04〕 group 모드의 `set_display_name` 이 더하는 상태값 둘(계약 §3-1 — 금칙어 · 사칭, 운영자 계정은 사칭 검사 제외)을 받는다.
+ * legacy 서버는 이 둘을 내지 않으므로 옛 판과 같은 갈래로 산다.
+ */
 sealed interface DisplayNameChangeOutcome {
     data class Ok(val name: String) : DisplayNameChangeOutcome
     data object Unchanged : DisplayNameChangeOutcome
@@ -435,6 +439,12 @@ sealed interface DisplayNameChangeOutcome {
     data class Cooldown(val retryAfterSeconds: Long) : DisplayNameChangeOutcome
     data class TooLong(val maxLength: Long) : DisplayNameChangeOutcome
     data object Empty : DisplayNameChangeOutcome
+
+    /** 〔판 10〕 `forbidden_word` — 금칙어가 들어 있다(group 모드). */
+    data object ForbiddenWord : DisplayNameChangeOutcome
+
+    /** 〔판 10〕 `impersonation` — 운영자·공식 계정으로 오해할 수 있는 별명(group 모드). */
+    data object Impersonation : DisplayNameChangeOutcome
     data object Invalid : DisplayNameChangeOutcome
 
     companion object {
@@ -448,6 +458,8 @@ sealed interface DisplayNameChangeOutcome {
             "cooldown" -> Cooldown(maxOf(1L, response.retryAfterSeconds ?: 604_800))
             "invalid_long" -> TooLong(maxOf(1L, response.maxLength ?: displayNameMaxLength))
             "invalid_empty" -> Empty
+            "forbidden_word" -> ForbiddenWord
+            "impersonation" -> Impersonation
             else -> Invalid
         }
     }

@@ -41,3 +41,18 @@ object AppLinks {
         ClientPlatform.WINDOWS -> null
     }
 }
+
+/**
+ * 〔판 10〕 약관·처리방침의 판 글자(계약 §1-8 `terms_version` · §13-7 11-26 `app_bootstrap.release.terms_version`). 가입 메타 `terms_version` 과
+ * 한 번 확인 `confirm_age(p_terms_version)` 이 싣는 값이다(WBS A-23).
+ *
+ * **서버가 값을 주면 그 값**이 이긴다 — 켜는 날이 밀리면 서버 판이 그날로 바뀌기 때문이다. 로그인 전(가입 화면)에는 `client_release` 에 이 칸이
+ * 없어서 [current] 를 싣는다.
+ */
+object TermsVersion {
+    /** 지금 시행 판(처리방침·약관 그룹 새 판 — 2026-12-01 시행). */
+    const val current: String = "2026-12-01"
+
+    /** 서버 값(앞뒤 공백 제외 글자가 있을 때) → 아니면 [current]. */
+    fun resolve(server: String?): String = server?.trim()?.takeIf { it.isNotEmpty() } ?: current
+}

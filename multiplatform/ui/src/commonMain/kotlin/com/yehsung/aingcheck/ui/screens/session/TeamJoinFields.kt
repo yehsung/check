@@ -3,6 +3,8 @@
 // 원본: Sources/CheckMobileKit/Session/MobileTeamJoinForm.swift @ 3bd04bd (goalHoursRange 1~168)
 //
 // 팀 칸 한 벌(코드로 합류 ↔ 새 팀 만들기). 가입 화면과 지금 탭 무소속 카드가 같은 것을 쓴다(스토어도 한 벌 — W2-a TeamJoinForm).
+// 〔판 10 WP-04〕 가입 화면은 코드 칸만 '초대 코드 (선택)' 이름으로 쓴다(만들기 전환 줄을 달지 않는다). 미리보기 줄은 legacy(lookup_team_by_code)와
+//   group(team_preview) 결과를 같은 줄에 그린다(팀 칸 한 벌의 previewLine).
 //
 // 칸 → 스토어는 한 방향이다(칸이 쥐고, 바뀔 때마다 스토어 흐름에 싣는다). Compose 의 칸 글에는 조합 중 글자가 들어 있으므로
 // 스토어는 늘 마지막 음절까지 본다 — iOS 가 "포커스를 내려 조합을 확정한 뒤 다음 차례에 제출"한 까닭(마지막 음절이 바인딩에 없다)이
@@ -68,7 +70,7 @@ object TeamFieldRules {
         return if (normalized != text) normalized else null
     }
 
-    /** 미리보기 줄 색: 찾음 · 확인 중은 안내, 그 밖(못 찾음 · 다른 센터)은 오류. */
+    /** 미리보기 줄 색: 찾음 · 확인 중은 안내, 그 밖(못 찾음 · 기한 지남 · 받지 않음)은 오류. */
     fun previewIsError(line: TeamJoinForm.PreviewLine): Boolean = !(line.isSuccess || line.text == SignUpText.previewChecking)
 
     /** 주간 목표 한 칸 올리기·내리기(1~168 안에서만). */
@@ -87,14 +89,16 @@ fun rememberFlowField(flow: MutableStateFlow<String>): TextFieldState {
 
 /**
  * 팀 칸(코드 ↔ 만들기) + 미리보기 줄. [onSubmit] 은 칸의 [가기] 키(제출은 부르는 쪽 단추와 같은 문). 모드 바꾸기 줄은 [TeamModeSwitch].
+ * [codeLabel] 은 코드 칸 자리표시 글자(가입 화면은 '초대 코드 (선택)').
  */
 @Composable
-fun TeamJoinFields(form: TeamJoinForm, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
+fun TeamJoinFields(form: TeamJoinForm, onSubmit: () -> Unit, modifier: Modifier = Modifier, codeLabel: String = SignUpText.teamCode) {
     val colors = AingTheme.colors
     val createMode by form.isCreateTeamMode.collectAsState()
     val goal by form.createTeamGoalHours.collectAsState()
     val previewMessage by form.joinPreviewMessage.collectAsState()
     val preview by form.joinPreview.collectAsState()
+    val groupPreview by form.groupPreview.collectAsState()
     val code = rememberFlowField(form.teamCode)
     val teamName = rememberFlowField(form.createTeamName)
 
@@ -139,14 +143,14 @@ fun TeamJoinFields(form: TeamJoinForm, onSubmit: () -> Unit, modifier: Modifier 
         } else {
             InsetGroup {
                 FieldRow("key", AppIcon.Key, divider = false) {
-                    AingTextInput(code, SignUpText.teamCode, Modifier.weight(1f),
+                    AingTextInput(code, codeLabel, Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false,
                             keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go),
                         onSubmit = onSubmit, tag = TeamTags.TEAM_CODE)
                 }
             }
             // 두 흐름을 읽어 구독하고(다시 그리기) 줄 값은 스토어 판정 그대로 쓴다(문구가 요약보다 먼저).
-            val line = if (previewMessage.isEmpty() && preview == null) null else form.previewLine
+            val line = if (previewMessage.isEmpty() && preview == null && groupPreview == null) null else form.previewLine
             line?.let { InlineNotice(it.text, if (TeamFieldRules.previewIsError(it)) NoticeKind.Error else NoticeKind.Info) }
         }
     }

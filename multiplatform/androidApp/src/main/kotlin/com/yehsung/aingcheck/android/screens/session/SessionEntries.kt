@@ -32,22 +32,23 @@ import com.yehsung.aingcheck.ui.screens.session.LoginScreen
 import com.yehsung.aingcheck.ui.screens.session.PasswordResetScreen
 import com.yehsung.aingcheck.ui.screens.session.SessionGraphemes
 import com.yehsung.aingcheck.ui.screens.session.SignUpScreen
+import com.yehsung.aingcheck.ui.screens.session.SocialSignInActions
 import com.yehsung.aingcheck.ui.screens.session.UpdateRequiredScreen
 
 /**
  * 로그인 아래 화면 경로를 글자로(프로세스 죽음 뒤에도 남게 — rememberSaveable). 이메일은 경로에 들어간다(그 화면의 입력값이다).
- * `signup` · `signup:create` · `confirm:<email>` · `reset:<email>`. 모르는 모양은 null.
+ * `signup` · `confirm:<email>` · `reset:<email>`. 모르는 모양은 null.
+ * 〔판 10 WP-04〕 팀 만들기 모드 가입(`signup:create`)은 없어졌다 — 판 9 에서 저장된 그 글자는 그냥 가입 화면으로 연다(프로세스 복원 · 업데이트 직후).
  */
 object AuthRouteCodec {
     fun encode(route: AuthRoute): String = when (route) {
-        is AuthRoute.SignUp -> if (route.createTeam) "signup:create" else "signup"
+        AuthRoute.SignUp -> "signup"
         is AuthRoute.SignUpConfirm -> "confirm:${route.email}"
         AuthRoute.PasswordReset -> "reset:"
     }
 
     fun decode(raw: String): AuthRoute? = when {
-        raw == "signup" -> AuthRoute.SignUp(createTeam = false)
-        raw == "signup:create" -> AuthRoute.SignUp(createTeam = true)
+        raw == "signup" || raw == "signup:create" -> AuthRoute.SignUp
         raw.startsWith("confirm:") -> AuthRoute.SignUpConfirm(raw.removePrefix("confirm:"))
         raw.startsWith("reset:") -> AuthRoute.PasswordReset
         else -> null
@@ -106,13 +107,13 @@ fun SignedOutEntry(session: SessionStore, initialRoute: AuthRoute? = null, modif
     when (route) {
         null -> LoginEntry(
             session,
-            onSignUp = { stack = stack + AuthRouteCodec.encode(AuthRoute.SignUp(createTeam = false)) },
+            onSignUp = { stack = stack + AuthRouteCodec.encode(AuthRoute.SignUp) },
             onPasswordReset = { email -> stack = stack + AuthRouteCodec.resetWith(email) },
             onConfirmExit = { email -> stack = stack + AuthRouteCodec.encode(AuthRoute.SignUpConfirm(email)) },
             modifier = modifier,
         )
-        is AuthRoute.SignUp -> SignUpEntry(session, route.createTeam, confirmEmail = null, modifier = modifier)
-        is AuthRoute.SignUpConfirm -> SignUpEntry(session, createTeam = false, confirmEmail = route.email, modifier = modifier)
+        AuthRoute.SignUp -> SignUpEntry(session, confirmEmail = null, modifier = modifier, onBackToLogin = { stack = stack.dropLast(1) })
+        is AuthRoute.SignUpConfirm -> SignUpEntry(session, confirmEmail = route.email, modifier = modifier, onBackToLogin = { stack = stack.dropLast(1) })
         AuthRoute.PasswordReset -> PasswordResetEntry(session, AuthRouteCodec.resetEmail(top) ?: "", modifier = modifier)
     }
 }
@@ -129,11 +130,23 @@ fun LoginEntry(
     LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier)
 }
 
-/** 가입(Dest.SignUp). [confirmEmail] 이 있으면 미확인 계정의 출구 — 코드 단계로 연다. 스토어는 화면이 사는 동안 하나. */
+/**
+ * 가입(Dest.SignUp). [confirmEmail] 이 있으면 미확인 계정의 출구 — 코드 단계로 연다. 스토어는 화면이 사는 동안 하나.
+ * 〔판 10 WP-04〕 켜는 날부터(서버 문 `social_login`) 화면은 구글·애플 단추 자리만 그린다 — 단추가 할 일은 WP-16 이 [social] 로 넘긴다(그 전엔 꺼진 단추).
+ * [onBackToLogin] 은 소셜 가입 화면의 [로그인으로 돌아가기](이메일 계정은 로그인만).
+ * **자리표시 — 출시 전 확인(WP-16 · WP-21):** [social] 기본값(꺼진 단추 + '준비하고 있어요')인 채로 내면 켜는 날(social_login=true)부터 이 앱의 새 가입 길이
+ * 0 이다 — 서버도 그날부터 이메일 새 가입을 거절한다(§13-5). 소셜 계정은 로그인도 못 한다.
+ */
 @Composable
-fun SignUpEntry(session: SessionStore, createTeam: Boolean, confirmEmail: String?, modifier: Modifier = Modifier) {
-    val store = remember(session, createTeam, confirmEmail) { SignUpStore(session, createTeam) }
-    SignUpScreen(store, confirmEmail, modifier)
+fun SignUpEntry(
+    session: SessionStore,
+    confirmEmail: String?,
+    modifier: Modifier = Modifier,
+    onBackToLogin: (() -> Unit)? = null,
+    social: SocialSignInActions = SocialSignInActions.None,
+) {
+    val store = remember(session, confirmEmail) { SignUpStore(session) }
+    SignUpScreen(store, confirmEmail, modifier, social = social, onBackToLogin = onBackToLogin)
 }
 
 /** 비밀번호 재설정(Dest.PasswordReset). [email] 은 로그인 화면에 쳐 둔 값. */

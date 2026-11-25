@@ -86,6 +86,8 @@ sealed interface StatusMessageSaveOutcome {
     data object cleared : StatusMessageSaveOutcome
     data class tooLong(val maxLength: Int) : StatusMessageSaveOutcome
     data object notText : StatusMessageSaveOutcome
+    /** 〔판 10 WP-04〕 `forbidden_word` — 금칙어가 들어 있다(group 모드의 `set_status_message`, 계약 §3-1). legacy 서버는 내지 않는다. */
+    data object forbiddenWord : StatusMessageSaveOutcome
     /** 서버에 함수가 아직 없다(PGRST202 · 404). */
     data object serverNotReady : StatusMessageSaveOutcome
     /** unauthorized · 모르는 status. */
@@ -102,6 +104,7 @@ sealed interface StatusMessageSaveOutcome {
             "cleared" -> cleared
             "too_long" -> tooLong(maxLength?.toInt() ?: StatusMessage.maxLength)
             "not_text" -> notText
+            "forbidden_word" -> forbiddenWord
             else -> invalid
         }
     }
@@ -116,6 +119,8 @@ object StatusMessageText {
     const val saved = "상태메시지를 바꿨어요"
     const val cleared = "상태메시지를 지웠어요"
     const val notText = "쓸 수 없는 글자가 있어요"
+    /** 〔판 10〕 금칙어(별명 이유 문구 `DisplayNameText.forbiddenWord` 와 같은 문장 — 이 모듈은 세션 층을 모른다). */
+    const val forbiddenWord = "쓸 수 없는 말이 들어 있어요"
     const val invalid = "지금은 상태메시지를 바꿀 수 없어요"
     const val serverNotReady = "상태메시지는 서버 준비가 끝나면 쓸 수 있어요"
     const val network = "연결이 불안정해요. 잠시 후 다시 시도해 주세요"
@@ -130,6 +135,7 @@ object StatusMessageText {
         StatusMessageSaveOutcome.cleared -> cleared to false
         is StatusMessageSaveOutcome.tooLong -> tooLong(outcome.maxLength) to true
         StatusMessageSaveOutcome.notText -> notText to true
+        StatusMessageSaveOutcome.forbiddenWord -> forbiddenWord to true
         StatusMessageSaveOutcome.serverNotReady -> serverNotReady to true
         StatusMessageSaveOutcome.invalid -> invalid to true
     }

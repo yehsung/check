@@ -116,6 +116,21 @@ data class ServerGateState(
     /** 정지(null = 정지 아님). 정지면 그룹 입구 · 보내기 입구를 끄고 개인 기능 · 제보 탭만. */
     val suspended: Suspension? get() = me?.suspended
 
+    /** 〔WP-04〕 정지 중인가(`me.suspended != null` — 모드와 무관, 계약 §3 공통 `suspended` 는 group·legacy 모두). */
+    val isSuspended: Boolean get() = suspended != null
+
+    /**
+     * 〔WP-04〕 그룹 **입구**(만들기 · 찾기 · 코드로 들어가기 · 초대 · 확성기 그룹 고르기 · 대결 신청)를 열어 둘까 — 그룹 화면 문([groupsOpen])이 열렸고
+     * 정지가 아닐 때. 그룹 화면을 **보는 것**은 [groupsOpen] 그대로다(정지돼도 내 그룹 현황은 본다). 뒤 WP(07·08·12·14·05)가 입구 단추에 이 값을 쓴다.
+     */
+    val groupEntriesOpen: Boolean get() = groupsOpen && !isSuspended
+
+    /**
+     * 〔WP-04〕 **보내기** 입구(1:1 메시지 · 대화방 글 · 사진 · 확성기 · 찌르기 · 대결 신청)를 열어 둘까 — 정지가 아닐 때. 제보(피드백) 탭은 이 값을 보지
+     * 않는다(정지돼도 제보는 연다 — WBS §1-2 정지 줄). 서버도 같은 일을 `suspended` 로 거절하므로 이 값은 입구를 미리 끄는 화면 몫이다.
+     */
+    val sendEntriesOpen: Boolean get() = !isSuspended
+
     /** 막기 판정 ④에 넣을 값(이번 실행에 받은 것만). */
     val freshBootstrap: AppBootstrap? get() = if (bootstrapIsFresh) bootstrap else null
 }
@@ -136,6 +151,11 @@ class ServerGate(private val prefs: KeyValueStore) {
     val chatOpen: Boolean get() = state.chatOpen
     val globalRankOpen: Boolean get() = state.globalRankOpen
     val stakeFreeOpen: Boolean get() = state.stakeFreeOpen
+
+    /** 〔WP-04〕 정지 깃발 셋(뜻은 [ServerGateState] 의 같은 이름). */
+    val isSuspended: Boolean get() = state.isSuspended
+    val groupEntriesOpen: Boolean get() = state.groupEntriesOpen
+    val sendEntriesOpen: Boolean get() = state.sendEntriesOpen
 
     /** `client_release` 응답을 받았다(상태값과 무관하게 서버의 답이다 — `unknown_platform` 이면 새 칸이 비어 legacy 로 읽힌다). */
     fun applyRelease(release: ClientReleaseResponse) {

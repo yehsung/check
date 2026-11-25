@@ -1,6 +1,8 @@
 // 원본: Tests/CheckMobileKitTests/BasePasswordResetTests.swift · MobileSignUpStore.swift · MobileTeamJoinForm.swift · NowTeamJoin.swift @ 1b8260d
 //       + BaseSignUpTests.swift:159-187 · BasePasswordResetTests.swift:217-232 · BaseSignUpConfirmTests.swift:390-411 · NowTeamJoinTests.swift:182-211(늦은 응답)
 // C§4 #8(가입 응답에 세션이 없으면 "메일 보냄", identities [] 면 이미 있는 계정) · 팀 칸 한 벌 · 재설정 3단 · 쿨다운.
+// 〔판 10 WP-04〕 가입은 계정만(MV-03): 센터 칸 · 팀 코드 미리보기 필수 · 무소속(Teamless) 단계 · '다른 센터 팀이에요'가 없어졌다. 바뀐 기대는
+//   각 시험 머리에 '판 10:' 으로 까닭을 적었다. 새 규칙 자체(나이·약관 · center 없음 · 두 모드 길 · 소셜 문)는 SignUpStoreV10Test 가 잰다.
 package com.yehsung.aingcheck.core.session
 
 import com.yehsung.aingcheck.core.foundation.platform.GraphemeCounter
@@ -46,11 +48,13 @@ class SignUpResetTeamTest {
         override fun count(text: String): Int = text.codePointCountCompat()
     }
 
-    private fun SignUpStore.fill(email: String = "new@b.co", center: String? = "seoul") {
+    /** 판 10: 센터 칸이 없어지고 필수 체크 둘(만 14세 · 약관)이 생겼다 — 판 9 의 '센터 고름'이 서던 자리에 두 체크를 켠다. */
+    private fun SignUpStore.fill(email: String = "new@b.co", age: Boolean = true, terms: Boolean = true) {
         displayName.value = "구름"
         this.email.value = email
         password.value = "secret1"
-        this.center.value = center
+        ageConfirmed.value = age
+        termsAgreed.value = terms
     }
 
     /** #8 ①: 세션 없는 200(가입 확인을 켠 서버) → 코드 화면 · 첫 메일은 다시 보내지 않는다 · 비밀번호는 비운다. */
@@ -90,7 +94,10 @@ class SignUpResetTeamTest {
         assertTrue(SignUpStore.offersConfirmationExit("이메일 확인 필요"), "미확인 계정 문구엔 단다(대조)")
     }
 
-    /** 세션이 온 가입 → join_team → 세션 스토어로 넘긴다(로그인과 같은 길: 금고 · 이메일 · 기기 등록). */
+    /**
+     * 세션이 온 가입 → join_team → 세션 스토어로 넘긴다(로그인과 같은 길: 금고 · 이메일 · 기기 등록).
+     * 판 10: 메타에 center 를 **싣지 않는다**(판 9 는 "센터는 메타 자리에"를 단언했다 — RG-01 · 계약 §3-1). 대신 age_14 · terms_version 이 실린다.
+     */
     @Test
     fun signUpWithSessionJoinsTeamThenAdopts() = runTest {
         val h = SessionHarness(this) { r ->
@@ -110,29 +117,38 @@ class SignUpResetTeamTest {
         assertEquals("new@b.co", h.store.storedEmail)
         assertEquals(1, h.server.count("/rest/v1/rpc/register_device_fcm"))
         val signup = h.server.requests.single { it.path == "/auth/v1/signup" }
-        assertTrue(signup.bodyText.contains("\"center\":\"seoul\""), "센터는 메타 자리에")
+        assertFalse(signup.bodyText.contains("center"), "판 10 새 가입은 center 를 싣지 않는다")
+        assertTrue(signup.bodyText.contains("\"age_14\":true"), signup.bodyText)
+        assertEquals(1, h.server.count("/rest/v1/rpc/join_team"), "초대 코드가 있으면 합류 한 번")
     }
 
-    /** 가드 순서(맥 signUp()): 입력 셋 → 팀 칸(코드 미확인) → 센터. 막히면 요청 0. 센터 미선택은 키보드 제출 경로에서도 막는다. */
+    /**
+     * 가드 순서: 입력 셋 → 만 14세 → 약관. 막히면 요청 0. 체크 미선택은 키보드 제출 경로에서도 막는다.
+     * 판 10: 판 9 의 '팀 칸(코드 미확인)' · '센터' 가드는 없어졌다 — 초대 코드는 선택(A-21)이고 센터 칸이 없다(RG-01). 그 자리에 나이 · 약관 가드가 섰다.
+     */
     @Test
-    fun guardsRunInMacOrderWithoutRequests() = runTest {
+    fun guardsRunInOrderWithoutRequests() = runTest {
         val h = SessionHarness(this) { r -> base(r) }
         val store = SignUpStore(h.store)
         assertNull(store.submit())
         assertEquals(SignUpText.missingFields, store.notice)
-        store.fill(center = null)
+        store.fill(age = false, terms = false)
         assertNull(store.submit())
-        assertEquals(SignUpText.codeUnverified, store.notice)
-        store.teamCode()
+        assertEquals(SignUpText.ageRequired, store.notice)
+        store.ageConfirmed.value = true
         assertNull(store.submit())
-        assertEquals(SignUpText.centerRequired, store.notice)
+        assertEquals(SignUpText.termsRequired, store.notice)
         assertFalse(store.canSubmit)
-        assertEquals(listOf("rpc/lookup_team_by_code"), h.server.paths())
+        assertEquals(emptyList(), h.server.paths(), "판 10: 코드 칸이 비어도 가드가 미리보기를 부르지 않는다")
     }
 
-    /** join_team 0행(센터 게이트) → 무소속 · 미리보기 비움 · "다른 센터 팀이에요"(INV d11a3161) · 같은 코드 재제출은 왕복 없이 막힌다. */
+    /**
+     * join_team 0행 → 판 10: **가입은 그대로 이어 간다**(세션을 넘긴다) · 미리보기는 비우고 '받지 않았다' 줄. 판 9 는 0행을 센터 게이트로 읽어
+     * 무소속 단계에 세션을 쥐고 머물렀다(INV d11a3161 — "다른 센터 팀이에요"). 새 가입은 센터가 없고 초대 실패가 가입을 실패시키면 안 된다(A-21) —
+     * 팀 없는 사람은 지금 탭 카드에서 다시 든다.
+     */
     @Test
-    fun zeroRowJoinIsCenterGateNotWrongCode() = runTest {
+    fun zeroRowJoinStillCompletesSignUp() = runTest {
         val h = SessionHarness(this) { r ->
             when {
                 r.path == "/auth/v1/signup" -> auth("new-access", "new-refresh", "u-new")
@@ -144,14 +160,14 @@ class SignUpResetTeamTest {
         store.teamCode()
         store.fill()
         store.submit()!!.join()
-        assertEquals(SignUpStore.Stage.Teamless, store.stage)
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedIn, h.store.phase, "초대가 0행이어도 계정은 넘긴다")
+        assertEquals("new-access", h.vaultAccess)
         assertNull(store.teamForm.joinPreview.value)
-        assertEquals(SignUpText.teamlessJoinBlocked, store.previewLine?.text)
+        assertEquals(SignUpText.joinRejected, store.previewLine?.text)
         assertEquals(false, store.previewLine?.isSuccess)
-        val joins = h.server.count("/rest/v1/rpc/join_team")
-        assertNull(store.submit(), "같은 코드 재제출은 가드가 막는다")
-        assertEquals(joins, h.server.count("/rest/v1/rpc/join_team"))
-        assertEquals(SessionPhase.Launching, h.store.phase, "팀이 정해질 때까지 세션을 넘기지 않는다")
+        assertEquals(1, h.server.count("/rest/v1/rpc/join_team"))
+        assertNull(store.createdSession)
     }
 
     /** 재전송 안내: 출구(첫 발송)는 "보냈어요", 그 뒤는 "앞 코드는 이제 쓸 수 없어요"(INV 9dd2a9a0 · 65f4ca6b). 429 는 서버 초. */

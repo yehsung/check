@@ -1,14 +1,15 @@
 // 원본: Sources/CheckMobileKit/Session/MobileAuthRoute.swift @ 1b8260d
+// 〔판 10 WP-04〕 가입은 계정만(MV-03) — 팀 만들기 모드로 여는 `SignUp(createTeam)` 을 없앴다. 옛 데모 경로 `signup/create` 는 그냥 가입 화면으로 연다.
 package com.yehsung.aingcheck.core.session
 
 /**
  * 로그인 화면 아래에 쌓이는 화면: 가입 · 가입 인증코드 · 비밀번호 재설정(Swift `MobileAuthRoute`). 로그인 화면의 내비게이션 경로 원소이고,
- * 데모·스텁 실행 인자(`signup|signup/create|signup/confirm|reset`)도 이 값으로 연다. 탭 딥링크(`AingRoute`)와 섞지 않는다 —
+ * 데모·스텁 실행 인자(`signup|signup/confirm|reset` — 옛 `signup/create` 는 `signup` 과 같다)도 이 값으로 연다. 탭 딥링크(`AingRoute`)와 섞지 않는다 —
  * 저쪽은 로그인 **뒤** 화면이고 라우터가 쥔다.
  */
 sealed interface AuthRoute {
-    /** 가입. [createTeam] 이면 팀 만들기 모드로 시작한다(스크린샷용 — 사용자는 항상 코드 입력으로 시작한다). */
-    data class SignUp(val createTeam: Boolean) : AuthRoute
+    /** 가입(계정만 — 초대 코드는 선택 칸). 켜는 날부터는 구글·애플 단추만 보인다(계약 §13-5, 화면이 서버 문으로 가른다). */
+    data object SignUp : AuthRoute
 
     /**
      * 미확인 계정의 **출구**: 가입 화면을 코드 입력 단계로 바로 연다 — 들어가면서 코드를 다시 보낸다. 가입 도중 앱을 닫은 사람은 계정만
@@ -28,10 +29,8 @@ sealed interface AuthRoute {
             val parts = raw.split("/").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             return when (parts.firstOrNull()) {
                 "signup" -> when (parts.getOrNull(1)) {
-                    null -> SignUp(createTeam = false)
-                    "create" -> SignUp(createTeam = true)
                     "confirm" -> SignUpConfirm(demoEmail)
-                    else -> SignUp(createTeam = false)
+                    else -> SignUp
                 }
                 "reset" -> if (parts.size == 1) PasswordReset else null
                 else -> null

@@ -1,4 +1,5 @@
 // 원본: Sources/CheckMobileKit/Now/NowTeamJoin.swift @ 1b8260d
+// 〔판 10 WP-04〕 무소속 카드는 legacy 에서만 보인다(WBS A-14 — 화면 문은 지금 탭 몫). 길은 팀 칸 한 벌이 서버 모드로 고른다(group 이면 새 RPC 만).
 package com.yehsung.aingcheck.core.session.team
 
 import com.yehsung.aingcheck.core.session.context.SessionContext
@@ -20,15 +21,21 @@ import kotlinx.coroutines.launch
  */
 class TeamJoinStore(private val context: SessionContext) {
     /** 팀 칸 한 벌(코드 ↔ 만들기 · 미리보기). 화면이 바인딩한다. */
-    val form: TeamJoinForm = TeamJoinForm(context.service, context.sessionStore.scope)
+    val form: TeamJoinForm = TeamJoinForm(context.service, context.sessionStore.scope, mode = { context.serverGate.mode })
 
     private val _notice = MutableStateFlow<String?>(null)
     private val _isSubmitting = MutableStateFlow(false)
 
-    /** 카드 한 줄(가드 이유 · 실패 원인) — 여기 서는 문구는 전부 거절·실패라 늘 오류색이다(성공하면 카드가 사라진다). */
+    /**
+     * 카드 한 줄(가드 이유 · 실패 원인 · 승인 요청 보냄) — 승인 요청([SignUpText.joinRequested], group 만)을 빼면 전부 거절·실패라 오류색이다
+     * (성공하면 카드가 사라진다). 색 판정은 [noticeIsError].
+     */
     val notice: String? get() = _notice.value
     val noticeFlow: StateFlow<String?> = _notice.asStateFlow()
     val isSubmitting: Boolean get() = _isSubmitting.value
+
+    /** 안내 줄을 빨갛게 그릴까 — 승인 요청 보냄만 안내다. */
+    val noticeIsError: Boolean get() = _notice.value != null && _notice.value != SignUpText.joinRequested
     val isSubmittingFlow: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
     /** 팀이 정해졌다 — 지금 탭이 받아 소속을 다시 읽는다. */
@@ -63,13 +70,7 @@ class TeamJoinStore(private val context: SessionContext) {
         submitGeneration += 1
         _isSubmitting.value = false
         _notice.value = null
-        form.cancelPendingPreview()
-        form.isCreateTeamMode.value = false
-        form.teamCode.value = ""
-        form.joinPreview.value = null
-        form.joinPreviewMessage.value = ""
-        form.createTeamName.value = ""
-        form.createTeamGoalHours.value = TeamJoinForm.DEFAULT_GOAL_HOURS
+        form.clear()
     }
 
     /**
@@ -118,8 +119,11 @@ class TeamJoinStore(private val context: SessionContext) {
                     onTeamCreated?.invoke(settled.inviteCode)
                     onTeamSettled?.invoke()
                 }
-                // 코드 칸 아래 줄은 폼이 이미 '다른 센터 팀이에요' 로 바꿔 놓았다 — 카드는 그대로 두고 다시 치게 한다.
-                TeamJoinForm.Settled.Blocked -> Unit
+                // 승인제 그룹(group) — 아직 그룹원이 아니다. 카드는 그대로 두고 한 줄로 알린다(요청 목록 · 거두기는 그룹 화면 몫).
+                is TeamJoinForm.Settled.Requested -> _notice.value = SignUpText.joinRequested
+                // 코드 칸 아래 줄은 폼이 이미 이유로 바꿔 놓았다 — 카드는 그대로 두고 다시 치게 한다. 만들기 칸에는 그 줄이 없으므로
+                // (group 의 옛 팀 만들기 거절 — 왕복 없음) 이유를 카드 줄에 세운다. 안 세우면 단추가 아무 일도 안 한 것처럼 보인다.
+                is TeamJoinForm.Settled.Rejected -> if (form.isCreateTeamMode.value) _notice.value = settled.message
             }
             is TeamJoinForm.Outcome.Failed -> _notice.value = outcome.message
         }

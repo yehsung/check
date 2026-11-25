@@ -2,6 +2,8 @@
 // 루트 단계: 실행 중 → 업데이트 필요 → 로그인 → 탭(E§3). 탭 막대는 지금·메시지·순위·게임·나.
 // edge-to-edge 는 끌 수 없다(API 36, E§1.3) — Scaffold 가 막대·제스처 영역 인셋을 나눠 준다.
 // 라우트(딥링크·알림)는 로그인 전이면 기다렸다가 탭 단계가 되면 연다(iOS "실행 복원 중이면 끝날 때까지 기다린다").
+// 〔판 10 WP-04〕 로그인 뒤 탭 앞에 온보딩 문(OnboardingGate — 별명 정하기[WP-16] → 만 14세 · 약관 한 번 확인 → 탭)을 두고,
+//   정지 중이면 지금 · 나 탭 뿌리 위에 정지 띠를 단다(B안).
 package com.yehsung.aingcheck.android.shell
 
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,9 +26,15 @@ import com.yehsung.aingcheck.ui.screens.session.kit.LocalAppUserCharacters
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenArt
 import com.yehsung.aingcheck.ui.shop.LiveCharacterPreview
 import com.yehsung.aingcheck.ui.shop.LocalLiveCharacterPreview
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import com.yehsung.aingcheck.ui.components.SuspendedBanner
+import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -180,7 +188,7 @@ private fun AssembledShell(
                 LaunchedEffect(Unit) { onVisibleRoute(null) }
                 SessionNavHost(rememberNavController(), screens = app.w3a)
             }
-            ShellPhase.SIGNED_IN -> SignedInTabs(onVisibleRoute, app)
+            ShellPhase.SIGNED_IN -> OnboardingGate(app, onVisibleRoute) { SignedInTabs(onVisibleRoute, app) }
         }
     }
 }
@@ -227,9 +235,20 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
             phone.syncMegaphoneBannerDeferral()
         }
     }
+    // 〔판 10 WP-04〕 정지 띠(지금 · 나 탭 뿌리 위 — B안). 위 막대 자리에 두면 Scaffold 가 그 높이만큼 화면을 내려 준다(띠가 내용을 가리지 않는다).
+    val gate by phone.session.serverGate.stateFlow.collectAsState()
+    val suspension = gate.suspended
+    val showsSuspendedBanner = OnboardingGateRules.showsSuspendedBanner(entry?.let { CurrentDest.of(it) }, suspension != null)
     CompositionLocalProvider(LocalModalPresence provides modals) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
+        topBar = {
+            if (showsSuspendedBanner && suspension != null) {
+                Box(Modifier.fillMaxWidth().background(AingTheme.colors.background).statusBarsPadding()) {
+                    SuspendedBanner(suspension, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2))
+                }
+            }
+        },
         bottomBar = {
             if (!hideTabBar) {
                 AingTabBar(

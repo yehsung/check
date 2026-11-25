@@ -1,6 +1,8 @@
 // 계약: server-contract.md §1-8 · §3-1 confirm_age(p_terms_version default null) · §13-6 A · §13-7(약관 판 글자) · checkcore-group-layer.md §4-1 · WBS WP-04 · A-22 · A-23
 // (Kotlin 전용 — Swift 골든 없음) 기존 사용자 한 번 확인: group 에서 age_confirmed=false 거나 판이 다르면 한 번 · legacy 면 안 띄움 · 함수 없음 → 안 띄움 ·
 //   ok 뒤 다시 띄우지 않음(서버 문 다시 읽기 전에도) · 실패는 머묾 · 늦은 답 버림.
+// 〔대표 #d_OmMkwSxy2YaR〕 '만 14세가 안 됐어요' 단계(아이폰 GroupConsent.swift @ dcb32181 — chooseUnder14 · backFromUnder14 · 새 판이면 ask):
+//   ask → under14 → 돌아가기 · confirm_age 0회 · 판이 바뀌면 ask · 로그아웃하면 풀리고 다시 로그인해도 확인 화면이 다시 선다 · 글자는 아이폰 정본 그대로.
 package com.yehsung.aingcheck.core.session
 
 import com.yehsung.aingcheck.core.session.SessionFixtures.membershipOK
@@ -70,11 +72,13 @@ class AgeTermsConfirmStoreTest {
         assertEquals("2026-12-01", store.pendingTermsVersion())
         assertTrue(store.needsConfirm)
         assertFalse(store.canSubmit)
+        // 체크가 덜 되면 단추가 꺼져 있다 — 눌려도 아무것도 안 나간다(아이폰처럼 따로 문구가 없다).
         assertNull(store.submit())
-        assertEquals(AgeTermsText.ageRequired, store.notice)
+        assertNull(store.notice)
         store.ageConfirmed.value = true
         assertNull(store.submit())
-        assertEquals(AgeTermsText.termsRequired, store.notice)
+        assertNull(store.notice)
+        assertEquals(0, h.server.requests.count { it.rpcName == "confirm_age" })
         store.termsAgreed.value = true
         assertTrue(store.canSubmit)
         val boots = h.server.requests.count { it.rpcName == "app_bootstrap" }
@@ -172,9 +176,10 @@ class AgeTermsConfirmStoreTest {
         assertEquals(AgeTermsText.failed, store.notice)
         assertTrue(store.needsConfirm)
         assertFalse(store.isSubmitting)
+        // 망 실패도 아이폰처럼 같은 한 줄("확인하지 못했어요. 잠시 뒤 다시 눌러 주세요").
         server.confirm = Reply.Offline
         store.submit()!!.join()
-        assertEquals(SessionText.network, store.notice)
+        assertEquals(AgeTermsText.failed, store.notice)
         assertTrue(store.needsConfirm)
     }
 
@@ -196,6 +201,124 @@ class AgeTermsConfirmStoreTest {
         job.join()
         runCurrent()
         assertNull(store.settledFlow.value, "로그아웃 뒤 도착한 ok 를 적었다")
+    }
+
+    /**
+     * '만 14세가 안 됐어요': ask → under14 → [돌아가기] → ask. 어느 단계에서도 confirm_age 를 부르지 않는다 · 확인 화면은 그대로 떠 있다(띄울 판 그대로) ·
+     * 체크는 남는다(아이폰 화면 상태) · 보내는 중에는 고를 수 없다(아이폰은 그 단추가 꺼진다).
+     */
+    @Test
+    fun under14StageTransitionsWithoutConfirmAge() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val server = Server(boot("group", ageConfirmed = false, myTerms = null))
+        val h = signedIn(server)
+        val store = AgeTermsConfirmStore(h.store)
+        val version = store.pendingTermsVersion()!!
+        assertEquals(AgeTermsConfirmStore.Stage.ask, store.stage(version))
+        store.ageConfirmed.value = true
+        store.chooseUnder14(version)
+        assertEquals(AgeTermsConfirmStore.Stage.under14, store.stage(version))
+        assertEquals(version, store.pendingTermsVersion(), "확인 화면은 내려가지 않는다")
+        advanceUntilIdle()
+        assertEquals(0, h.server.requests.count { it.rpcName == "confirm_age" }, "만 14세 미만 길이 confirm_age 를 불렀다")
+        store.backFromUnder14()
+        assertEquals(AgeTermsConfirmStore.Stage.ask, store.stage(version))
+        assertTrue(store.ageConfirmed.value, "체크 단계로 돌아와도 고르던 체크는 남는다")
+        store.chooseUnder14(version)
+        assertEquals(AgeTermsConfirmStore.Stage.under14, store.stage(version))
+        store.backFromUnder14()
+        // 보내는 중에는 고를 수 없다.
+        server.confirm = Reply.Gate(gate, Reply.Json("""{"status":"unauthorized"}"""))
+        store.termsAgreed.value = true
+        val job = store.submit()!!
+        runCurrent()
+        assertTrue(store.isSubmitting)
+        store.chooseUnder14(version)
+        assertEquals(AgeTermsConfirmStore.Stage.ask, store.stage(version))
+        gate.complete(Unit)
+        job.join()
+        assertEquals(1, h.server.requests.count { it.rpcName == "confirm_age" }, "[확인]만 confirm_age 를 부른다")
+    }
+
+    /** 새 판이 오면(켜는 날이 밀려 판이 바뀜) ask 부터 — 같은 판이면 그대로. 판이 내려가면(legacy 로 돌아감) 지운다(아이폰 applyConsent). */
+    @Test
+    fun under14ResetsWhenTermsVersionChanges() = runTest {
+        val server = Server(boot("group", ageConfirmed = false, myTerms = null))
+        val h = signedIn(server)
+        val store = AgeTermsConfirmStore(h.store)
+        store.chooseUnder14("2026-12-01")
+        store.syncPending("2026-12-01")
+        assertEquals(AgeTermsConfirmStore.Stage.under14, store.stage("2026-12-01"), "같은 판이면 고른 단계를 지킨다")
+        server.bootstrap = boot("group", ageConfirmed = false, myTerms = null, releaseTerms = "2026-12-15")
+        h.store.recheckServerGate(ServerGateRecheckReason.foreground)?.join()
+        val next = store.pendingTermsVersion()
+        assertEquals("2026-12-15", next)
+        assertEquals(AgeTermsConfirmStore.Stage.ask, store.stage(next), "새 판인데 앞 판의 under14 단계가 남았다")
+        store.chooseUnder14("2026-12-15")
+        assertEquals(AgeTermsConfirmStore.Stage.under14, store.stage("2026-12-15"))
+        store.syncPending(null)
+        assertNull(store.under14Flow.value)
+        assertEquals(AgeTermsConfirmStore.Stage.ask, store.stage("2026-12-15"), "판이 내려갔다 같은 판으로 다시 서면 ask 부터")
+        assertEquals(0, h.server.requests.count { it.rpcName == "confirm_age" })
+    }
+
+    /**
+     * under14 → [로그아웃](보통 로그아웃 — 계정은 남는다) → 단계가 풀린다 · 다시 로그인하면 서버의 age_confirmed 가 그대로 false 라 확인 화면이 **다시** 선다(ask 부터).
+     * 그 사이 confirm_age 는 한 번도 나가지 않는다.
+     */
+    @Test
+    fun under14ThenSignOutAndBackInStillAsks() = runTest {
+        val server = Server(boot("group", ageConfirmed = false, myTerms = null))
+        val routes = server::route
+        val h = SessionHarness(this, route = { r ->
+            when {
+                r.path == "/auth/v1/token" -> SessionFixtures.auth("second", "r-second", "user-1")
+                r.path == "/auth/v1/logout" -> SessionFixtures.emptyObject
+                else -> routes(r)
+            }
+        })
+        h.seed(access = h.jwtIn(3600.0, "a"), refresh = "r0")
+        h.store.launch()
+        advanceUntilIdle()
+        val store = AgeTermsConfirmStore(h.store)
+        val version = store.pendingTermsVersion()!!
+        store.chooseUnder14(version)
+        assertEquals(AgeTermsConfirmStore.Stage.under14, store.stage(version))
+        h.store.signOut()
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedOut, h.store.phase)
+        assertNull(store.pendingTermsVersion(), "로그아웃하면 띄울 판이 없다")
+        assertEquals(AgeTermsConfirmStore.Stage.ask, store.stage(version), "로그아웃하면 고른 단계가 풀린다")
+        h.store.signIn("a@b.co", "pw")
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedIn, h.store.phase)
+        assertEquals(version, store.pendingTermsVersion(), "다시 로그인해도 확인 화면이 다시 선다(age_confirmed=false 그대로)")
+        assertEquals(AgeTermsConfirmStore.Stage.ask, store.stage(version), "같은 스토어여도 다시 로그인하면 ask 부터")
+        assertEquals(version, AgeTermsConfirmStore(h.store).pendingTermsVersion(), "새 스토어(셸은 계정마다 한 벌)도 띄운다")
+        assertEquals(0, h.server.requests.count { it.rpcName == "confirm_age" }, "만 14세 미만 길이 confirm_age 를 불렀다")
+    }
+
+    /** 글자는 아이폰 정본(Sources/CheckMobileKit/Groups/GroupConsent.swift `GroupConsentText` @ dcb32181)과 한 글자도 다르지 않다. */
+    @Test
+    fun textsMatchIPhone() {
+        val iphone = listOf(
+            AgeTermsText.title to "한 가지만 확인할게요",
+            AgeTermsText.ageCheck to "만 14세 이상입니다",
+            AgeTermsText.termsCheck to "바뀐 이용약관과 개인정보 처리방침에 동의합니다",
+            AgeTermsText.defaultNote to "12월 1일부터 '팀'이 '그룹'이 되면서 약관과 처리방침이 바뀌어요",
+            AgeTermsText.confirm to "확인",
+            AgeTermsText.failed to "확인하지 못했어요. 잠시 뒤 다시 눌러 주세요",
+            AgeTermsText.under14 to "만 14세가 안 됐어요",
+            AgeTermsText.under14Title to "만 14세 미만은 아잉체크를 쓸 수 없어요",
+            AgeTermsText.under14Body to "로그아웃하거나 계정을 지울 수 있어요.",
+            AgeTermsText.signOut to "로그아웃",
+            AgeTermsText.deleteAccount to "계정 삭제",
+            AgeTermsText.back to "돌아가기",
+        )
+        for ((android, want) in iphone) assertEquals(want, android)
+        // 약관 줄의 두 낱말이 두 링크의 글자와 같다(링크가 그 낱말을 가리킨다).
+        assertTrue(AgeTermsText.termsCheck.contains(AgeTermsText.termsLink))
+        assertTrue(AgeTermsText.termsCheck.contains(AgeTermsText.privacyLink))
     }
 
     /** 순수 판정 표(로그아웃 · me 없음 · 모르는 모드). */

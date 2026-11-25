@@ -43,6 +43,11 @@ data class PokeDirectoryRow(
      * [toPokeDirectoryEntries] 한 곳에 있다(Swift `PokeDirectoryRow.focusMode` · SupabaseWorkModels.swift @ 12624739).
      */
     val focusMode: Boolean? = null,
+    /**
+     * 〔판 10 · WP-11〕 나와 **함께 든** 그룹 id(`team_ids` — 계약 §2-1 reach__peers · §3-5, G05 끝 칸). legacy 서버는 빈 배열, 그 전 서버는 키가 없다(null).
+     * 배열이 아니면 null, 글자가 아닌 원소는 버린다(lossy). group 모드의 새 대화 시트가 그룹별로 묶는 재료다 — legacy 는 읽지 않는다.
+     */
+    val teamIds: List<String>? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<PokeDirectoryRow>("PokeDirectoryRow") {
         override fun deserialize(decoder: Decoder): PokeDirectoryRow {
@@ -57,6 +62,8 @@ data class PokeDirectoryRow(
                 statusMessage = c.stringIfPresent("status_message"),
                 // 이 줄을 빼고 칸만 더하면 값은 영원히 null 이다(INV-SupabaseWorkModels-27bf4155 — 디코드 줄과 칸을 함께).
                 focusMode = c.boolIfPresent("focus_mode"),
+                // 같은 함정(디코드 줄과 칸을 함께) — 칸이 깨져도 줄은 산다(lossy).
+                teamIds = c.lossyStrings("team_ids"),
             )
         }
     }
@@ -78,6 +85,10 @@ data class PokeDirectoryEntry(
      * **맨 끝에 둔다**(기본값 false — 기존 생성 호출부가 그대로 컴파일된다).
      */
     val isFocused: Boolean = false,
+    /**
+     * 〔판 10 · WP-11〕 나와 함께 든 그룹 id(소문자 · 빈 글자 뺌). 모르면(옛 서버 · legacy) 빈 목록. **맨 끝에 둔다**(기본값 — 기존 생성 호출부 그대로).
+     */
+    val teamIDs: List<String> = emptyList(),
 ) {
     val id: String get() = userID
 }
@@ -94,6 +105,7 @@ fun List<PokeDirectoryRow>.toPokeDirectoryEntries(text: WireTextRules): List<Pok
         statusMessage = text.statusMessageDisplay(row.statusMessage),
         // '모름(null)'은 집중 아님으로 읽는다 — 옛 서버에서 전원이 잠기지 않게(근거는 PokeDirectoryEntry.isFocused 주석).
         isFocused = row.focusMode ?: false,
+        teamIDs = row.teamIds.orEmpty().filter { it.isNotEmpty() }.map { it.lowercase() },
     )
 }
 
@@ -245,6 +257,12 @@ sealed interface MessageSendOutcome {
      */
     data object SenderFocused : MessageSendOutcome
 
+    /** 〔판 10 · WP-11〕 **보낸 사람**(나)이 정지됐다(`suspended` — 두 모드, 계약 §2-1 SF-07 · G05). 받는 사람이 정지면 서버는 `invalid` 다. */
+    data object Suspended : MessageSendOutcome
+
+    /** 〔판 10 · WP-11〕 금칙어(`forbidden_word` — group 모드, 계약 §3-5 · SF-08). 고쳐서 다시 보내게 초안을 남긴다. */
+    data object ForbiddenWord : MessageSendOutcome
+
     companion object {
         fun of(response: PokeSendResponse): MessageSendOutcome = when (response.status) {
             "ok" -> Ok
@@ -256,6 +274,8 @@ sealed interface MessageSendOutcome {
             "target_focused" -> TargetFocused
             "flood" -> Flood
             "sender_focused" -> SenderFocused
+            "suspended" -> Suspended
+            "forbidden_word" -> ForbiddenWord
             else -> Invalid
         }
     }
@@ -280,6 +300,10 @@ data class MessageHistoryRow(
     @SerialName("peer_display_name") val peerDisplayName: String? = null,
     @SerialName("peer_avatar_url") val peerAvatarUrl: String? = null,
     @SerialName("created_epoch") val createdEpoch: Long? = null,
+    /** 〔판 10 · WP-11〕 이 상대에게 새로 보낼 수 있나(계약 §13-7 — group 모드 줄만, 칸 없음 = 보낼 수 있음). */
+    @SerialName("can_send") val canSend: Boolean? = null,
+    /** 〔판 10 · WP-11〕 이 줄을 보낸 사람이 탈퇴했다(계약 §3-5 · MV-06 — 켜는 날 전에는 내지 않음). */
+    @SerialName("from_deleted") val fromDeleted: Boolean? = null,
 )
 
 // INV-SupabaseWorkModels-3666309f 이식: body 는 사람이 쓴 문장 — 로그·진단 글자로 흘리지 않는다(이 모듈엔 로그가 없다).
@@ -299,6 +323,13 @@ data class MessageHistoryEntry(
      * 언제나 null 이다(사진 메시지는 대체 문구로 보인다). 모델 모양만 맥 · 폰과 같게 둔다(골든 덤프 칸).
      */
     val photo: MessagePhotoAttachment? = null,
+    /**
+     * 〔판 10 · WP-11〕 서버 `can_send`(계약 §13-7 — group 모드 줄만 싣는다). null = 칸이 없다(legacy · 옛 서버 = 보낼 수 있음). 읽기만 판정은
+     * 상대 줄 가운데 **가장 최근 줄**의 이 값이다(스토어 `MessagesReachRules`). 맨 끝에 둔다(기본값 — 기존 생성 호출부 그대로).
+     */
+    val canSend: Boolean? = null,
+    /** 〔판 10 · WP-11〕 이 줄을 보낸 사람이 탈퇴했다(`from_deleted` — MV-06). 상대가 탈퇴했다는 표시('탈퇴한 사용자' · 읽기만)의 재료. */
+    val fromDeleted: Boolean = false,
 )
 
 /** Swift `MessagePhotoAttachment`(맥 0.3.86 메시지 사진 — 경로 · 픽셀 크기). Android 판 8 은 만들지 않는다(모양만). */

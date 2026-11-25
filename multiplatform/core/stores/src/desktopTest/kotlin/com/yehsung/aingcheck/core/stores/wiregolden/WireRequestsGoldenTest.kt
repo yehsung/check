@@ -42,6 +42,10 @@ import com.yehsung.aingcheck.core.wire.models.CharacterSyncFetchError
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
+import com.yehsung.aingcheck.core.wire.models.MessageHistoryEntry
+import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
+import com.yehsung.aingcheck.core.wire.models.MessageUnreadSummaryResponse
+import com.yehsung.aingcheck.core.wire.models.PokeDirectoryRow
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
 import kotlinx.serialization.SerializationException
@@ -527,6 +531,13 @@ class WireRequestsGoldenTest {
         TeamMemberStatus::isFromGroupBoard.name,
     )
 
+    /**
+     * 〔판 10 · WP-11〕 Swift 에 없는 Kotlin 칸 — 1:1 이력 · 찌르기 · 요약 줄의 `can_send` · `from_deleted`(계약 §13-7 · §3-5) · 명부 줄의 `team_ids`.
+     * 이 골든을 뽑은 Swift 에는 없다. 디코드 · 옮김은 `WP11MessageReachDecodeTest` · `WP11MessageReachNetTest` 가 잰다.
+     */
+    private val messageRowKotlinOnly: Set<String> = setOf(MessageHistoryEntry::canSend.name, MessageHistoryEntry::fromDeleted.name)
+    private val directoryKotlinOnly: Set<String> = setOf(PokeDirectoryRow::teamIds.name)
+
     private val dumper = GoldenDump(leaf = { v ->
         when (v) {
             is SwiftDate -> GoldenDump.date(v.timeIntervalSince1970)
@@ -534,6 +545,9 @@ class WireRequestsGoldenTest {
             is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
             is PhoneWorkResponse -> JsonObject((baseDumper.dump(v) as JsonObject) - phoneWorkKotlinOnly)
             is TeamMemberStatus -> JsonObject((baseDumper.dump(v) as JsonObject) - teamMemberKotlinOnly)
+            is MessageHistoryEntry, is MessagePokeLogEntry, is MessageUnreadSummaryResponse.Peer ->
+                JsonObject((baseDumper.dump(v) as JsonObject) - messageRowKotlinOnly)
+            is PokeDirectoryRow -> JsonObject((baseDumper.dump(v) as JsonObject) - directoryKotlinOnly)
             // Swift 에 없는 Kotlin 칸(latest_version·download_url·updated_at — 모델 주석 · 판 10 계약 칸)만 빼고 Swift 덤프와 맞춘다(fetchClientRelease).
             is ClientReleaseResponse -> JsonObject(
                 (GoldenDump().dump(v) as JsonObject) -

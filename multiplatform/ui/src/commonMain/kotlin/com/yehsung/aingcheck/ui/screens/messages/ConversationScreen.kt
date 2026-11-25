@@ -186,6 +186,8 @@ fun ConversationScreen(
     // 판은 이름을 알 때만 계산한다(이름 모르는 대화도 잠금은 선다). 내 집중은 칩이 아니라 입력줄 사유 줄이 말한다(칩은 상대의 상태다).
     val peerFocused = store.isPeerFocused(peerID)
     val peerDisplayName = store.peerName(peerID) ?: MessagesConversationHeader.fallbackTitle
+    // 〔판 10 · WP-11〕 탈퇴한 상대: 이름은 '탈퇴한 사용자'(store.peerName) · 얼굴은 일반 기호 · ⋯ 에 [차단] 없음 · 신고 시트에 '차단도 하기' 없음.
+    val canBlock = store.showsBlockAction(peerID)
     val stickerArt = rememberStickerArt()
     val scope = rememberCoroutineScope()
     // 메시지 사진(판 9): 크게 보는 사진 · 말풍선이 그림을 받는 묶음.
@@ -202,8 +204,9 @@ fun ConversationScreen(
             avatarURL = store.peerAvatarURL(peerID),
             presence = presence,
             onBack = onBack,
-            onReport = { reportTarget = MessagesReportTarget(peerID, peerDisplayName) },
-            onBlock = { showsBlock = true },
+            onReport = { reportTarget = MessagesReportTarget(peerID, peerDisplayName, canBlock = canBlock) },
+            onBlock = if (canBlock) ({ showsBlock = true }) else null,
+            peerDeleted = !canBlock,
         )
         Nameplate(header, presence, statusMessage, peerFocused)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -214,7 +217,9 @@ fun ConversationScreen(
                 blockNoticeIsError = store.blockNoticeIsError,
                 empty = if (items.isEmpty()) MessagesConversationRules.emptyState(store.historyLoaded, store.historyFailed) else null,
                 onRetry = { scope.launch { store.retryConversation(peerID) } },
-                onReportMessage = { entry -> reportTarget = MessagesReportTarget(peerID, entry.peerName, entry.id, entry.body) },
+                onReportMessage = { entry ->
+                    reportTarget = MessagesReportTarget(peerID, if (canBlock) entry.peerName else peerDisplayName, entry.id, entry.body, canBlock = canBlock)
+                },
                 formatting = formatting,
                 modifier = Modifier.widthIn(max = READABLE_WIDTH),
                 // 이전 대화 더 보기(판 9 · 아이폰 1.0.19 — 메시지 30일 보관). 서버를 부르는 자리는 이 줄 하나다.
@@ -297,7 +302,8 @@ private fun ConversationTopBar(
     presence: MessagesPeerPresence?,
     onBack: () -> Unit,
     onReport: () -> Unit,
-    onBlock: () -> Unit,
+    onBlock: (() -> Unit)?,
+    peerDeleted: Boolean = false,
 ) {
     val colors = AingTheme.colors
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
@@ -310,7 +316,9 @@ private fun ConversationTopBar(
         ) { AingIcon(sf("chevron.left", AppIcon.ChevronLeft), null, size = 26.dp, tint = colors.label) }
         Box(Modifier.align(Alignment.Center).clearAndSetSemantics { }) {
             val name = header.avatarName
-            if (name != null) {
+            if (peerDeleted) {
+                DeletedPersonAvatar(40.dp)
+            } else if (name != null) {
                 PersonAvatar(name, peerID, avatarURL, 40.dp, status = presence?.status, ringColor = colors.background)
             } else {
                 AingIcon(sf(MessagesConversationHeader.unknownAvatarSymbol, AppIcon.AccountCircle), null, size = 36.dp, tint = colors.label2)

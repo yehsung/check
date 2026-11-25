@@ -1,0 +1,588 @@
+// 계약: server-contract.md §13-7('1:1 can_send 를 싣는 함수') · §13-6 I · §13-6 A · §3-5 · §2-1(reach__can · reach__peers · SF-07) · §0-5 ③ (g1) ·
+//       WBS WP-11 시험(directory 디코드 · 묶기 · 중복 · 읽기만 짝 게이트(스토어 셋 + 화면) · 새 status 문구 · 탈퇴 줄 · presence) · 가정 A-12
+// 〔판 10 · WP-11〕 메시지 스토어 — 그룹별 묶기 · 읽기만 · 탈퇴한 사용자 · 정지 · 새 보내기 상태값 · 근무 판(보이는 그룹원만).
+// 비교 기준선은 언제나 다른 입력이다(memory comparison-baseline-must-differ): 같은 서버 legacy/group · 같은 줄 can_send 있음/없음 · 정지/아님 · 탈퇴/아님.
+package com.yehsung.aingcheck.core.stores.messages
+
+import com.yehsung.aingcheck.core.rules.text.AingSticker
+import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
+import com.yehsung.aingcheck.core.session.ServerGateRecheckReason
+import com.yehsung.aingcheck.core.stores.me.EncodedPhoto
+import com.yehsung.aingcheck.core.stores.me.PhotoEncoding
+import com.yehsung.aingcheck.core.stores.now.GroupNowServer
+import com.yehsung.aingcheck.core.stores.now.InMemoryTodoFileSystem
+import com.yehsung.aingcheck.core.stores.now.ManualScheduler
+import com.yehsung.aingcheck.core.stores.now.NowStore
+import com.yehsung.aingcheck.core.stores.now.NowTodoStorage
+import com.yehsung.aingcheck.core.wire.models.GroupSummary
+import com.yehsung.aingcheck.core.wire.models.PokeDirectoryEntry
+import com.yehsung.aingcheck.testkit.mock.RecordedRequest
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** 메시지 서버(판 10 칸을 싣는 이력 · 명부 · 요약 · 보내기 + 서버 문 · 내 소속 바꿔 끼우기). 칸 이름은 G05 초안 RETURNS TABLE 그대로. */
+class ReachServer {
+    data class Row(
+        val id: String, val peer: String, val at: Long, val mine: Boolean, val kind: String = "message",
+        val canSend: Boolean? = null, val fromDeleted: Boolean? = null, val name: String? = "상대",
+    )
+
+    val base: Long = 1_789_621_500 - 600
+    val rows = mutableListOf<Row>()
+    var directory = "[]"
+    var summary = """{"status":"ok","total":0,"peers":[]}"""
+    var sendReply: Reply = Reply.Json("""{"status":"ok","message_id":"srv-1"}""")
+    /** null 이면 하네스 기본(그 모드의 team_mine). */
+    var teamMine: String? = null
+    /** null 이면 하네스 기본(그 모드의 app_bootstrap). */
+    var bootstrap: String? = null
+
+    private fun json(r: Row): String {
+        fun q(v: String?) = v?.let { "\"$it\"" } ?: "null"
+        val from = if (r.mine) StoreHarness.ME else if (r.fromDeleted == true) null else r.peer
+        val to = if (r.mine) r.peer else StoreHarness.ME
+        val body = if (r.kind == "message") "\"말 ${r.id}\"" else "null"
+        val tail = buildString {
+            r.canSend?.let { append(",\"can_send\":$it") }
+            r.fromDeleted?.let { append(",\"from_deleted\":$it") }
+        }
+        return """{"id":"${r.id}","from_user":${q(from)},"to_user":${q(to)},"body":$body,"created_at":null,"is_mine":${r.mine},""" +
+            """"peer_user_id":"${r.peer}","peer_display_name":${q(r.name)},"peer_avatar_url":${if (r.name == null) "null" else "\"https://x.invalid/${r.peer}.jpg\""},""" +
+            """"created_epoch":${base + r.at},"read_by_peer":${if (r.mine) "false" else "null"},"unread":${if (r.mine) "null" else "false"},"kind":"${r.kind}"$tail}"""
+    }
+
+    fun route(r: RecordedRequest): Reply? = when (r.rpcName) {
+        "message_history_with_pokes" -> Reply.Json("[" + rows.sortedWith(compareBy({ it.at }, { it.id })).joinToString(",") { json(it) } + "]")
+        "message_unread_summary" -> Reply.Json(summary)
+        "app_user_directory" -> Reply.Json(directory)
+        "send_message" -> sendReply
+        "mark_conversation_read" -> Reply.Json("""{"status":"ok","advanced":true,"unread":0,"poke_advanced":true,"poke_unread":0}""")
+        "mark_messages_read" -> Reply.Json("""{"status":"ok","advanced":true,"unread":0}""")
+        "message_page" -> Reply.Json("[]")
+        ServerModeFixtures.TEAM_MINE -> teamMine?.let { Reply.Json(it) }
+        ServerModeFixtures.APP_BOOTSTRAP -> bootstrap?.let { Reply.Json(it) }
+        else -> null
+    }
+
+    companion object {
+        fun person(id: String, name: String, working: Boolean = false, teamIds: List<String>? = null): String {
+            val teams = teamIds?.let { ids -> ""","team_ids":[${ids.joinToString(",") { "\"$it\"" }}]""" } ?: ""
+            return """{"user_id":"$id","display_name":"$name","avatar_url":null,"is_working":$working,"message_capable":true,"center":null,""" +
+                """"status_message":null,"focus_mode":false$teams}"""
+        }
+
+        fun directory(vararg people: String) = "[" + people.joinToString(",") + "]"
+
+        fun teamMine(vararg groups: String) = """{"status":"ok","mode":"group","teams":[${groups.joinToString(",")}],"requests_out":[]}"""
+
+        /** 정지된 나(두 모드 — 서버 문 me.suspended). */
+        fun suspended(mode: TestServerMode): String =
+            ServerModeFixtures.appBootstrap(mode).replace(""""suspended":null""", """"suspended":{"until":null,"reason":"spam"}""")
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WP11MessagesReachTest {
+    private val peerA = "peer-a"
+    private val peerB = "peer-b"
+    private val peerC = "peer-c"
+
+    private class Rig(val h: StoreHarness, val server: ReachServer, val store: MessagesStore) {
+        fun sends(): Int = h.count("send_message")
+        fun histories(): Int = h.count("message_history_with_pokes")
+    }
+
+    private suspend fun TestScope.rig(mode: TestServerMode = TestServerMode.group, setup: (ReachServer) -> Unit = {}): Rig {
+        val server = ReachServer().also(setup)
+        val h = StoreHarness(this) { server.route(it) }
+        h.serverMode = mode
+        h.signIn()
+        val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
+        store.photoEncoder = PhotoEncoding { data -> EncodedPhoto(data, 64, 48) }
+        return Rig(h, server, store)
+    }
+
+    /** 목록이 서고 이력 · 명부를 받은 상태. */
+    private fun TestScope.loadAll(r: Rig, directory: Boolean = true) {
+        r.store.appDidBecomeActive()
+        r.store.listDidAppear()
+        if (directory) r.store.loadDirectory(force = true)
+        advanceUntilIdle()
+    }
+
+    // ---------------------------------------------------------------- ① 새 대화 시트 묶기(순수 — A-12)
+
+    @Test
+    fun groupingFollowsTeamMineOrderAndSharedPeopleStandOnlyInTheFirstOverlap() {
+        fun p(id: String, vararg teams: String) = PokeDirectoryEntry(id, "이름$id", null, isWorking = false, teamIDs = teams.toList())
+        val people = listOf(p("a", "g-1"), p("b", "g-1", "g-2"), p("c", "g-9"), p("d", "g-3"), p("e", "g-2"))
+        val groups = listOf(GroupSummary("G-2", "주말 스터디"), GroupSummary("g-1", "소마 15기"), GroupSummary("g-3", null), GroupSummary("g-4", "빈 그룹"))
+        val sections = MessagesDirectoryGrouping.sections(people, groups, "이름 없는 그룹")
+        assertEquals(listOf("G-2", "g-1", "g-3", null), sections.map { it.teamID }, "team_mine 순서 · 빈 그룹 절 없음 · 겹치지 않는 사람은 맨 끝")
+        assertEquals(listOf(listOf("b", "e"), listOf("a"), listOf("d"), listOf("c")), sections.map { s -> s.people.map { it.userID } })
+        assertEquals(listOf("주말 스터디 · 2명", "소마 15기 · 1명", "이름 없는 그룹 · 1명", "그 밖의 사람 · 1명"), sections.map { it.title })
+        assertEquals(people.size, sections.sumOf { it.people.size }, "한 사람은 한 번만 선다")
+        // 기준선: 같은 사람 · 그룹 순서만 바꿈 — 두 그룹에 든 b 가 처음 겹치는 g-1 절로 간다.
+        val swapped = MessagesDirectoryGrouping.sections(people, listOf(groups[1], groups[0], groups[2]), "이름 없는 그룹")
+        assertEquals(listOf(listOf("a", "b"), listOf("e"), listOf("d"), listOf("c")), swapped.map { s -> s.people.map { it.userID } })
+        assertEquals(emptyList(), MessagesDirectoryGrouping.sections(emptyList(), groups, "x"))
+    }
+
+    // ---------------------------------------------------------------- ② 새 대화 시트(스토어) — group 은 그룹 절, legacy 는 두 묶음
+
+    private fun groupDirectory() = ReachServer.directory(
+        ReachServer.person("u-mint", "민트", working = true, teamIds = listOf("g-1")),
+        ReachServer.person("u-lime", "라임", working = false, teamIds = listOf("G-1", "g-2")),
+        ReachServer.person("u-bori", "보리", working = true, teamIds = listOf("g-2")),
+        ReachServer.person("u-jadu", "자두", working = false, teamIds = emptyList()),
+    )
+
+    private fun groupTeamMine() = ReachServer.teamMine(GroupNowServer.group("g-2", "주말 스터디"), GroupNowServer.group("g-1", "소마 15기"))
+
+    @Test
+    fun newConversationSheetGroupsByTeamMineOrderKeepingSortFilterAndSearch(): Unit = runTest {
+        val r = rig { s ->
+            s.directory = groupDirectory()
+            s.teamMine = groupTeamMine()
+        }
+        loadAll(r)
+        val all = r.store.directorySections(r.store.visibleDirectory(""))!!
+        assertEquals(listOf("주말 스터디 · 2명", "소마 15기 · 1명", "그 밖의 사람 · 1명"), all.map { it.title })
+        // 절 안 순서는 지금 정렬 그대로(근무 중 먼저 → 이름) · 라임은 처음 겹치는 g-2 절에만.
+        assertEquals(listOf(listOf("u-bori", "u-lime"), listOf("u-mint"), listOf("u-jadu")), all.map { s -> s.people.map { it.userID } })
+        // 근무 칸(빼기만) AND 이름 찾기.
+        r.store.selectDirectoryPresenceFilter(MessagesPresenceFilter.working)
+        assertEquals(listOf(listOf("u-bori"), listOf("u-mint")), r.store.directorySections(r.store.visibleDirectory(""))!!.map { s -> s.people.map { it.userID } })
+        r.store.selectDirectoryPresenceFilter(MessagesPresenceFilter.all)
+        assertEquals(listOf(listOf("u-lime")), r.store.directorySections(r.store.visibleDirectory("라"))!!.map { s -> s.people.map { it.userID } })
+        assertFalse(r.store.isDirectoryPersonal)
+        r.h.assertClean()
+    }
+
+    @Test
+    fun legacySheetIgnoresTeamIdsAndKeepsTwoSections(): Unit = runTest {
+        // 기준선: 같은 명부 · 같은 소속 응답인데 legacy — 그룹 절이 없다(판 9 두 묶음).
+        val r = rig(TestServerMode.legacy) { s -> s.directory = groupDirectory() }
+        loadAll(r)
+        assertNull(r.store.directorySections(r.store.visibleDirectory("")))
+        assertFalse(r.store.isDirectoryPersonal)
+        assertEquals(4, r.store.visibleDirectory("").size)
+        r.h.assertClean()
+    }
+
+    @Test
+    fun switchOnDayDirectoryFromLegacyIsRefetchedPastTheThrottleAndNotUsedForReach(): Unit = runTest {
+        // 켜는 날: legacy 명부(같은 쪽 모두 · team_ids 빈 배열)를 쥔 채 모드가 group 으로 바뀐다 — 그 명부를 그룹 절 · 읽기만 보조에 쓰면 안 된다.
+        val r = rig(TestServerMode.legacy) { s ->
+            s.directory = ReachServer.directory(
+                ReachServer.person("u-out", "바깥", teamIds = emptyList()),
+                ReachServer.person("u-in", "안", teamIds = emptyList()),
+            )
+        }
+        loadAll(r)
+        assertTrue(r.store.directoryIsCurrentMode)
+        val loads = r.h.count("app_user_directory")
+        // 기준선: 모드가 그대로면 시간 문(60초) 안의 다시 받기는 요청이 없다(판 9).
+        r.store.loadDirectory()
+        advanceUntilIdle()
+        assertEquals(loads, r.h.count("app_user_directory"))
+
+        r.h.serverMode = TestServerMode.group
+        r.server.directory = ReachServer.directory(ReachServer.person("u-in", "안", teamIds = listOf("g-1")))
+        r.server.teamMine = ReachServer.teamMine(GroupNowServer.group("g-1", "소마 15기"))
+        r.h.session.recheckServerGate(ServerGateRecheckReason.appConfig)?.join()
+        advanceUntilIdle()
+        r.h.session.refreshProfile()
+        advanceUntilIdle()
+        assertTrue(r.store.isGroupMode, "시험 조립: 모드가 group 이 돼야 한다")
+        assertFalse(r.store.directoryIsCurrentMode, "legacy 명부를 group 명부로 읽었다")
+        assertTrue(r.store.canReach("u-out"), "옛 모드 명부로 보조 판정을 하지 않는다(모름 = 서버가 판정)")
+        // 시간 문 안이어도 다시 받는다 → 그 뒤 명부는 group 의 것.
+        r.store.loadDirectory()
+        advanceUntilIdle()
+        assertEquals(loads + 1, r.h.count("app_user_directory"), "모드가 바뀌었는데 시간 문에 막혀 옛 명부를 쥐고 있다")
+        assertTrue(r.store.directoryIsCurrentMode)
+        assertEquals(listOf("소마 15기 · 1명"), r.store.directorySections(r.store.visibleDirectory(""))!!.map { it.title })
+        assertFalse(r.store.canReach("u-out"), "group 명부에 없는 사람(칸 없는 줄 · 줄 없음)은 읽기만")
+        r.h.assertClean()
+    }
+
+    @Test
+    fun personalUserInGroupModeSeesTheJoinHintNotAList(): Unit = runTest {
+        val r = rig { s -> s.teamMine = ReachServer.teamMine() }
+        loadAll(r)
+        assertTrue(r.store.isDirectoryPersonal)
+        assertEquals("그룹에 들어가면 대화할 사람이 보여요", MessagesReachText.personalDirectory)
+        // 기준선: 그룹이 하나 있는 사람.
+        val grouped = rig { s -> s.teamMine = groupTeamMine() }
+        loadAll(grouped)
+        assertFalse(grouped.store.isDirectoryPersonal)
+        r.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- ③ 읽기만 — 짝 게이트(스토어 셋) · 줄 칩
+
+    @Test
+    fun readOnlyPeerLocksTextStickerAndPhotoTogether(): Unit = runTest {
+        val r = rig { s ->
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = false, canSend = false)
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true)
+        }
+        loadAll(r)
+        r.store.conversationDidAppear(peerA, "t1")
+        advanceUntilIdle()
+        r.store.setDraft("안녕", peerA)
+        r.store.setDraft("안녕", peerB)
+        assertEquals(MessagesSendBlock.notSameGroup, r.store.sendBlock(peerA))
+        assertFalse(r.store.canSend(peerA))
+        assertFalse(r.store.canSendSticker(peerA))
+        assertTrue(r.store.showsPhotoButton(peerA), "단추는 서 있고 꺼진다")
+        assertFalse(r.store.canSendPhoto(peerA))
+        assertEquals("같은 그룹이 아니라서 새 메시지를 보낼 수 없어요 · 지난 대화는 읽을 수 있어요", r.store.composerNotice(peerA))
+        // 막힌 누름은 요청이 없고 초안을 지우지 않는다.
+        assertFalse(r.store.sendDraft(peerA, isComposing = false))
+        assertFalse(r.store.sendSticker(AingSticker.joy, peerA))
+        r.store.preparePhoto(byteArrayOf(1, 2, 3), peerA)
+        advanceUntilIdle()
+        assertNull(r.store.photoDraft(peerA), "읽기만인데 사진을 골랐다")
+        assertEquals(0, r.sends())
+        assertEquals("안녕", r.store.draft(peerA))
+        // 기준선: 같은 그룹 상대(can_send=true) — 셋 다 열린다.
+        assertNull(r.store.sendBlock(peerB))
+        assertTrue(r.store.canSend(peerB))
+        assertTrue(r.store.canSendSticker(peerB))
+        assertTrue(r.store.canSendPhoto(peerB))
+        assertNull(r.store.composerNotice(peerB))
+        // 목록 줄: A 만 '읽기만' 칩 · 소리.
+        val rows = r.store.threadItems(r.h.now()).associateBy { it.peerUserID }
+        assertTrue(rows.getValue(peerA).isReadOnly)
+        assertFalse(rows.getValue(peerB).isReadOnly)
+        assertEquals(setOf(peerA), r.store.readOnlyPeerIDs)
+        assertTrue(MessagesThreadListRules.accessibilityText(rows.getValue(peerA), null).contains("읽기만"))
+        assertFalse(MessagesThreadListRules.accessibilityText(rows.getValue(peerB), null).contains("읽기만"))
+        r.h.assertClean()
+    }
+
+    @Test
+    fun theLatestRowOfThePeerDecidesIncludingPokes(): Unit = runTest {
+        val r = rig { s ->
+            // A: 옛 줄 false → 최근 줄(내 말) true — 다시 같은 그룹.
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = false, canSend = false)
+            s.rows += ReachServer.Row("a2", peerA, 200, mine = true, canSend = true)
+            // B: 옛 줄 true → 최근 줄(찌르기) false — 그룹을 나갔다.
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true)
+            s.rows += ReachServer.Row("b2", peerB, 200, mine = false, kind = "poke", canSend = false)
+        }
+        loadAll(r)
+        assertTrue(r.store.canReach(peerA))
+        assertFalse(r.store.canReach(peerB))
+        assertEquals(setOf(peerB), r.store.readOnlyPeerIDs)
+        r.h.assertClean()
+    }
+
+    @Test
+    fun missingColumnInGroupModeFallsBackToTheDirectoryAndSummary(): Unit = runTest {
+        val r = rig { s ->
+            // 칸 없는 줄(옛 함수로 접힌 응답) — 명부에는 B 만.
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = false)
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = false)
+            s.directory = ReachServer.directory(ReachServer.person(peerB, "비", teamIds = listOf("team-1")))
+            // 줄이 없는 C 는 요약 줄의 can_send 로.
+            s.summary = """{"status":"ok","total":1,"peers":[{"peer_user_id":"$peerC","count":1,"last_epoch_ms":1000,"can_send":false}]}"""
+        }
+        loadAll(r, directory = false)
+        // 명부를 아직 모른다 — 보조 판정을 하지 않는다(서버가 invalid 로 답한다).
+        assertTrue(r.store.canReach(peerA))
+        assertTrue(r.store.canReach(peerB))
+        assertFalse(r.store.canReach(peerC), "줄이 없으면 요약 줄 값")
+        r.store.loadDirectory(force = true)
+        advanceUntilIdle()
+        assertFalse(r.store.canReach(peerA), "group · 칸 없음 · 명부에 없음 → 못 보냄")
+        assertTrue(r.store.canReach(peerB), "명부에 있으면 보낼 수 있음")
+        assertEquals(MessagesSendBlock.notSameGroup, r.store.sendBlock(peerA))
+        r.h.assertClean()
+    }
+
+    @Test
+    fun legacyIsVersionNineCanSendIsNotRead(): Unit = runTest {
+        // 기준선: 위와 같은 줄 · 명부 · 요약에 can_send=false 까지 — legacy 는 읽지 않는다(늘 보낼 수 있음).
+        val r = rig(TestServerMode.legacy) { s ->
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = false, canSend = false)
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = false)
+            s.directory = ReachServer.directory(ReachServer.person(peerC, "씨", teamIds = listOf("team-1")))
+            s.summary = """{"status":"ok","total":1,"peers":[{"peer_user_id":"$peerC","count":1,"last_epoch_ms":1000,"can_send":false}]}"""
+        }
+        loadAll(r)
+        for (peer in listOf(peerA, peerB, peerC)) {
+            assertTrue(r.store.canReach(peer), peer)
+            assertNull(r.store.sendBlock(peer), peer)
+        }
+        assertEquals(emptySet(), r.store.readOnlyPeerIDs)
+        r.store.setDraft("안녕", peerA)
+        assertTrue(r.store.sendDraft(peerA, isComposing = false))
+        advanceUntilIdle()
+        assertEquals(1, r.sends())
+        r.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- ④ 탈퇴한 사용자
+
+    @Test
+    fun deletedPeerIsNamedHiddenFaceReadOnlyAndCannotBeBlocked(): Unit = runTest {
+        val r = rig { s ->
+            // A 가 보낸 줄은 from_deleted(이름 · 사진 null — §13-6 I), 가장 최근 줄은 내가 보낸 말(서버 이름 폴백 '사용자').
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = false, canSend = false, fromDeleted = true, name = null)
+            s.rows += ReachServer.Row("a2", peerA, 200, mine = true, canSend = false, fromDeleted = false, name = "사용자")
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true, fromDeleted = false, name = "비")
+        }
+        loadAll(r)
+        assertEquals(setOf(peerA), r.store.deletedPeerIDs)
+        assertEquals("탈퇴한 사용자", r.store.peerName(peerA), "가장 최근 줄이 내 말이어도 '탈퇴한 사용자'")
+        assertNull(r.store.peerAvatarURL(peerA), "탈퇴한 상대의 옛 사진 주소를 쓰면 안 된다")
+        assertEquals("탈퇴한 사용자", r.store.conversationHeader(peerA).title)
+        assertFalse(r.store.showsBlockAction(peerA))
+        assertEquals(MessagesSendBlock.deletedPeer, r.store.sendBlock(peerA))
+        assertEquals(MessagesReachText.deletedPeerLine, r.store.composerNotice(peerA))
+        assertFalse(r.store.canSend(peerA))
+        val row = r.store.threadItems(r.h.now()).first { it.peerUserID == peerA }
+        assertEquals("탈퇴한 사용자", row.peerName)
+        assertNull(row.peerAvatarURL)
+        assertTrue(row.isPeerDeleted)
+        assertTrue(row.isReadOnly)
+        // 기준선: 같은 서버의 다른 상대.
+        assertEquals("비", r.store.peerName(peerB))
+        assertTrue(r.store.showsBlockAction(peerB))
+        assertFalse(r.store.threadItems(r.h.now()).first { it.peerUserID == peerB }.isPeerDeleted)
+        r.h.assertClean()
+    }
+
+    @Test
+    fun deletedPeerNameAlsoReachesBubblesPokeLinesAndPokeOnlyRows(): Unit = runTest {
+        val r = rig { s ->
+            // A: 탈퇴한 상대가 보낸 말 · 찌르기(서버 이름 null → 폴백 '사용자') + 내가 보낸 말.
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = false, canSend = false, fromDeleted = true, name = null)
+            s.rows += ReachServer.Row("ap", peerA, 150, mine = false, kind = "poke", canSend = false, fromDeleted = true, name = null)
+            s.rows += ReachServer.Row("a2", peerA, 200, mine = true, canSend = false, fromDeleted = false, name = "사용자")
+            // C: 찌르기만 남은 탈퇴한 상대(목록 줄 이름 · 미리 보기가 찌르기 줄에서 온다).
+            s.rows += ReachServer.Row("cp", peerC, 120, mine = false, kind = "poke", canSend = false, fromDeleted = true, name = null)
+            // 기준선: 같은 모양의 살아 있는 상대 B.
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true, fromDeleted = false, name = "비")
+            s.rows += ReachServer.Row("bp", peerB, 150, mine = false, kind = "poke", canSend = true, fromDeleted = false, name = "비")
+        }
+        loadAll(r)
+        fun bubbles(peer: String) = r.store.conversationItems(peer).filterIsInstance<MessagesConversationItem.bubble>().filter { !it.isMine }
+        fun pokeTexts(peer: String) = r.store.conversationItems(peer).filterIsInstance<MessagesConversationItem.poke>().map { it.line.text }
+        // 말풍선 소리 · 메시지 신고 시트가 읽는 이름 · 찌르기 줄 주어가 '사용자'로 새지 않는다(대화 머리와 같은 이름).
+        assertEquals(listOf("탈퇴한 사용자"), bubbles(peerA).map { it.line.entry.peerName })
+        assertTrue(bubbles(peerA).all { it.line.entry.avatarURL == null })
+        assertTrue(pokeTexts(peerA).single().startsWith("탈퇴한 사용자님이"), pokeTexts(peerA).single())
+        val rows = r.store.threadItems(r.h.now()).associateBy { it.peerUserID }
+        val c = rows.getValue(peerC)
+        assertEquals("탈퇴한 사용자", c.peerName)
+        assertTrue(c.previewText.startsWith("탈퇴한 사용자님이"), c.previewText)
+        assertTrue(c.isPeerDeleted && c.isReadOnly)
+        // 기준선: 살아 있는 상대는 서버 이름 그대로.
+        assertEquals(listOf("비"), bubbles(peerB).map { it.line.entry.peerName })
+        assertTrue(pokeTexts(peerB).single().startsWith("비님이"), pokeTexts(peerB).single())
+        assertTrue(rows.getValue(peerB).previewText.startsWith("비님이"), rows.getValue(peerB).previewText)
+        r.h.assertClean()
+    }
+
+    // ---------------------------------------------------------------- ⑤ 정지된 나 — 보내기 입구(서버 문)
+
+    @Test
+    fun suspendedMeLocksEverySendInBothModes(): Unit = runTest {
+        for (mode in TestServerMode.entries) {
+            val r = rig(mode) { s ->
+                s.bootstrap = ReachServer.suspended(mode)
+                s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true)
+            }
+            loadAll(r)
+            assertFalse(r.h.context.serverGate.sendEntriesOpen, "$mode: 서버 문이 정지를 모른다")
+            r.store.setDraft("안녕", peerB)
+            assertEquals(MessagesSendBlock.suspended, r.store.sendBlock(peerB), "$mode")
+            assertEquals("계정이 정지돼 지금은 메시지를 보낼 수 없어요", r.store.composerNotice(peerB))
+            assertFalse(r.store.canSend(peerB))
+            assertFalse(r.store.canSendSticker(peerB))
+            assertFalse(r.store.canSendPhoto(peerB))
+            assertFalse(r.store.sendDraft(peerB, isComposing = false))
+            advanceUntilIdle()
+            assertEquals(0, r.sends(), "$mode: 정지인데 보냈다")
+            assertFalse(r.store.isReadOnly(peerB), "정지는 상대 탓이 아니다 — 줄에 '읽기만'을 달지 않는다")
+            r.h.assertClean()
+        }
+        // 기준선: 정지 아님(같은 줄).
+        val open = rig { s -> s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true) }
+        loadAll(open)
+        open.store.setDraft("안녕", peerB)
+        assertTrue(open.store.canSend(peerB))
+    }
+
+    // ---------------------------------------------------------------- ⑥ 새 보내기 상태값
+
+    @Test
+    fun serverSuspendedAndForbiddenWordSpeakTheirSentencesAndKeepTheDraft(): Unit = runTest {
+        val r = rig { s -> s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true) }
+        loadAll(r)
+        r.store.conversationDidAppear(peerB, "t1")
+        advanceUntilIdle()
+        r.server.sendReply = Reply.Json("""{"status":"forbidden_word"}""")
+        r.store.setDraft("나쁜 말", peerB)
+        assertTrue(r.store.sendDraft(peerB, isComposing = false))
+        advanceUntilIdle()
+        assertEquals("보낼 수 없는 낱말이 있어요. 고쳐서 보내 주세요", r.store.sendNotices[peerB])
+        assertEquals("나쁜 말", r.store.draft(peerB), "금칙어 거절이 초안을 지웠다")
+        assertEquals(emptyList(), r.store.pendingOutgoing)
+        r.server.sendReply = Reply.Json("""{"status":"suspended"}""")
+        assertTrue(r.store.sendDraft(peerB, isComposing = false))
+        advanceUntilIdle()
+        assertEquals(MessageNoticeText.suspended, r.store.sendNotices[peerB])
+        assertEquals("나쁜 말", r.store.draft(peerB))
+        // 기준선: 모르는 낱말은 지금 일반 안내.
+        r.server.sendReply = Reply.Json("""{"status":"no_such_word"}""")
+        assertTrue(r.store.sendDraft(peerB, isComposing = false))
+        advanceUntilIdle()
+        assertEquals(MessageNoticeText.invalid, r.store.sendNotices[peerB])
+        r.h.assertClean()
+    }
+
+    @Test
+    fun groupInvalidSaysNotSameGroupOnlyWhenThePeerIsReadOnlyAndRefetches(): Unit = runTest {
+        val r = rig { s -> s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true) }
+        loadAll(r)
+        r.store.conversationDidAppear(peerB, "t1")
+        advanceUntilIdle()
+        // ① 보낼 때는 같은 그룹이었고 답을 기다리는 동안 이력이 can_send=false 를 실어 왔다 → '같은 그룹이 아니라서'.
+        val gate = CompletableDeferred<Unit>()
+        r.server.sendReply = Reply.Gate(gate, Reply.Json("""{"status":"invalid"}"""))
+        r.store.setDraft("안녕", peerB)
+        assertTrue(r.store.sendDraft(peerB, isComposing = false))
+        runCurrent()
+        r.server.rows.clear()
+        r.server.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = false)
+        // 붙잡은 보내기가 있는 동안은 가상 시간을 밀지 않는다(밀면 붙잡힌 요청이 HTTP 시한에 걸린다) — 지금 몫만 돌린다.
+        r.store.requestActivityRefresh(includeHistory = true)
+        repeat(20) { runCurrent() }
+        assertFalse(r.store.canReach(peerB), "시험 조립: 답을 기다리는 동안 이력이 can_send=false 를 실어 와야 한다")
+        val historiesBefore = r.histories()
+        val directoriesBefore = r.h.count("app_user_directory")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("같은 그룹이 아니라서 보낼 수 없어요", r.store.sendNotices[peerB])
+        assertEquals("안녕", r.store.draft(peerB))
+        assertTrue(r.histories() > historiesBefore, "group 의 invalid 뒤 이력(can_send)을 다시 받지 않았다")
+        assertTrue(r.h.count("app_user_directory") > directoriesBefore, "group 의 invalid 뒤 명부를 다시 받지 않았다")
+        assertEquals(MessagesReachText.notSameGroupLine, r.store.composerNotice(peerB), "읽기만 줄이 결과 문구보다 앞선다")
+        r.h.assertClean()
+    }
+
+    @Test
+    fun groupPhotoInvalidRefetchesHistoryAndDirectoryLikeText(): Unit = runTest {
+        // 글 보내기의 짝(위 시험): 사진 보내기가 group 에서 invalid 를 받으면 이력(can_send) · 명부를 다시 받는다. 기준선 legacy — 다시 받지 않는다.
+        for (mode in TestServerMode.entries) {
+            val server = ReachServer().apply { rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = true) }
+            val h = StoreHarness(this) { r ->
+                when {
+                    r.rpcName == "send_photo_message" -> Reply.Json("""{"status":"invalid"}""")
+                    r.method == "POST" && r.path.startsWith("/storage/v1/object/message-photos/") -> Reply.Json("""{"Key":"ok"}""")
+                    else -> server.route(r)
+                }
+            }
+            h.serverMode = mode
+            h.signIn()
+            val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
+            store.photoEncoder = PhotoEncoding { data -> EncodedPhoto(data, 64, 48) }
+            store.photoComputeContext = StandardTestDispatcher(testScheduler)
+            store.newPhotoID = { "0f8fad5b-d9cb-469f-a165-000000000001" }
+            store.conversationDidAppear(peerB, "t1")
+            advanceUntilIdle()
+            store.preparePhoto("jpeg".encodeToByteArray(), peerB)
+            advanceUntilIdle()
+            assertTrue(store.photoDraft(peerB) != null, "$mode: 시험 조립 — 사진을 골라야 한다")
+            val histories = h.count("message_history_with_pokes")
+            val directories = h.count("app_user_directory")
+            store.sendPhotoDraft(peerB)
+            advanceUntilIdle()
+            assertEquals(1, h.count("send_photo_message"), "$mode")
+            assertEquals(MessageNoticeText.invalid, store.sendNotices[peerB], "$mode: 같은 그룹(can_send=true)이면 지금 일반 안내")
+            if (mode == TestServerMode.group) {
+                assertTrue(h.count("message_history_with_pokes") > histories, "group 의 사진 invalid 뒤 이력(can_send)을 다시 받지 않았다")
+                assertTrue(h.count("app_user_directory") > directories, "group 의 사진 invalid 뒤 명부를 다시 받지 않았다")
+            } else {
+                assertEquals(histories, h.count("message_history_with_pokes"), "legacy 가 판 9 보다 더 불렀다")
+                assertEquals(directories, h.count("app_user_directory"), "legacy 가 판 9 보다 더 불렀다")
+            }
+            h.assertClean()
+        }
+    }
+
+    @Test
+    fun invalidStaysTheOldSentenceWhenReachableOrInLegacy(): Unit = runTest {
+        // 기준선 둘: group 인데 같은 그룹(can_send=true) · legacy(can_send=false 줄이 있어도 읽지 않는다) — 둘 다 지금 일반 안내.
+        for ((mode, canSend) in listOf(TestServerMode.group to true, TestServerMode.legacy to false)) {
+            val r = rig(mode) { s ->
+                s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = canSend)
+                s.sendReply = Reply.Json("""{"status":"invalid"}""")
+            }
+            loadAll(r)
+            r.store.setDraft("안녕", peerB)
+            assertTrue(r.store.sendDraft(peerB, isComposing = false), "$mode")
+            advanceUntilIdle()
+            assertEquals(MessageNoticeText.invalid, r.store.sendNotices[peerB], "$mode")
+            r.h.assertClean()
+        }
+    }
+
+    // ---------------------------------------------------------------- ⑦ 근무 판 — 보이는 그룹원만이 명부를 덮는다
+
+    @Test
+    fun presenceBoardUsesOnlyVisibleBoardMembersSoHiddenWorkDoesNotOverrideTheDirectory(): Unit = runTest {
+        val server = GroupNowServer()
+        val me = StoreHarness.ME
+        server.boards["g-1"] = Reply.Json(
+            GroupNowServer.board(
+                "g-1",
+                listOf(
+                    GroupNowServer.member(me, "나", GroupNowServer.working("2026-09-17T01:20:00Z", 13_500, 86_400), role = "owner"),
+                    // 이 그룹에서는 보이기를 끈 사람(visible=false) — 다른 그룹에서는 근무가 보여 명부가 '근무 중'이라 한다.
+                    GroupNowServer.member("u-hide", "숨김", null),
+                    // 보이는 그룹원 — 현황은 쉬는 중, 명부는 (낡은) 근무 중.
+                    GroupNowServer.member("u-rest", "쉼", GroupNowServer.resting(3_000, 30_000)),
+                ),
+            ),
+        )
+        val directory = ReachServer.directory(
+            ReachServer.person("u-hide", "숨김", working = true, teamIds = listOf("g-1", "g-2")),
+            ReachServer.person("u-rest", "쉼", working = true, teamIds = listOf("g-1")),
+        )
+        server.base.override("rpc.app_user_directory", Reply.Json(directory))
+        val h = StoreHarness(this) { server.route(it) }
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        val now = NowStore(h.context, h.storeScope, NowTodoStorage("/mem/wp11", InMemoryTodoFileSystem()), runsPeriodicRefresh = false, ManualScheduler())
+        val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
+        store.nowStore = now
+        now.appDidBecomeActive()
+        store.loadDirectory(force = true)
+        advanceUntilIdle()
+        assertTrue(now.hasLoadedTeam, "시험 조립: 고른 그룹 현황을 받아야 한다")
+        assertEquals(setOf(me, "u-rest"), now.visibleBoardMemberIDs)
+        val board = store.presenceBoard(h.now())
+        assertEquals(PresenceStatus.working, board.peers["u-hide"]?.status, "보이기를 끈 그룹원이 명부의 근무 값을 덮었다")
+        // 기준선: 보이는 그룹원은 현황이 명부를 이긴다(쉬는 중).
+        assertEquals(PresenceStatus.off, board.peers["u-rest"]?.status)
+        h.assertClean()
+    }
+}

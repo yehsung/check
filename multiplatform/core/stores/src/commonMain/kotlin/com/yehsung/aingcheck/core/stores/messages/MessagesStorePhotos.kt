@@ -180,8 +180,12 @@ private const val PHOTO_COVER_SLACK_SECONDS = 1.0
 /** [사진] 버튼이 서는가 — 이 빌드가 사진을 줄일 수 있고 · 로그인 · 상대 있음 · 이 세션에 문이 닫혀 있지 않음. */
 fun MessagesStore.showsPhotoButton(peerID: String): Boolean = photoEncoder != null && isSignedIn && peerID.isNotEmpty() && !photoSendClosed
 
-/** 지금 사진을 고르거나 보낼 수 있는가 — 글과 같은 조건(왕복 중 아님 · 집중이 막지 않음) + 문 + 준비 중 아님. */
-fun MessagesStore.canSendPhoto(peerID: String): Boolean = showsPhotoButton(peerID) && !isSending && focusBlock(peerID) == null && !photoPreparing
+/**
+ * 지금 사진을 고르거나 보낼 수 있는가 — 글과 같은 조건(왕복 중 아님 · 집중이 막지 않음) + 문 + 준비 중 아님.
+ * 〔판 10 · WP-11〕 + 막힘 사유 없음(정지 · 탈퇴 · 같은 그룹 아님 — 글 · 이모티콘과 같은 [MessagesStore.sendBlock] 하나). 단추는 서 있고 꺼진다.
+ */
+fun MessagesStore.canSendPhoto(peerID: String): Boolean =
+    showsPhotoButton(peerID) && !isSending && focusBlock(peerID) == null && !photoPreparing && sendBlock(peerID) == null
 
 /** 그 대화의 고른 사진(다른 사람에게 고른 사진은 이 대화에 안 선다). */
 fun MessagesStore.photoDraft(peerID: String): MessagesPhotoDraft? = photoDraft?.takeIf { it.peer == peerID }
@@ -436,7 +440,13 @@ fun MessagesStore.sendPhotoDraft(peerID: String) {
                         // 내 집중으로 거절 — 켜짐으로 들인다(사유는 입력줄이 띄운다 · 글 보내기와 같다).
                         adoptServerSenderFocused()
                     } else {
-                        MessagesSendRules.notice(o, response.send.maxLength)?.let { noteSendNotice(peerID, it) }
+                        // 〔판 10 · WP-11〕 정지 · 금칙어 · group 의 invalid(읽기만이면 '같은 그룹이 아니라서') — 글 보내기와 같은 문장. 설명 글은 입력칸에 남는다.
+                        MessagesSendRules.notice(o, response.send.maxLength, isGroupMode, canReach(peerID))?.let { noteSendNotice(peerID, it) }
+                        // 〔판 10 · WP-11〕 group 의 invalid — 글 보내기와 같은 짝(소속이 바뀌었을 수 있다): 이력(can_send)과 명부를 다시 받아 읽기만 판정이 따라오게.
+                        if (isGroupMode && o == MessageSendOutcome.Invalid) {
+                            refreshPeopleDirectories()
+                            requestActivityRefresh(includeHistory = true)
+                        }
                     }
                 }
                 is MessagePhotoSendOutcome.unsupportedClient ->

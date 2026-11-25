@@ -140,6 +140,10 @@ data class MessageHistoryReadsRow(
     @SerialName("created_epoch") val createdEpoch: Long? = null,
     @SerialName("read_by_peer") val readByPeer: Boolean? = null,
     @SerialName("unread") val unread: Boolean? = null,
+    /** 〔판 10 · WP-11〕 `can_send`(계약 §13-7 — group 모드 줄만 · 칸 없음 = 보낼 수 있음). */
+    @SerialName("can_send") val canSend: Boolean? = null,
+    /** 〔판 10 · WP-11〕 `from_deleted`(보낸 사람 탈퇴 — MV-06). */
+    @SerialName("from_deleted") val fromDeleted: Boolean? = null,
 )
 
 /** mark_messages_read 본문 — `p_through` 가 null 이면 키째 뺀다(합성 인코더). */
@@ -169,6 +173,10 @@ data class MessageUnreadSummaryResponse(
         @SerialName("peer_user_id") val peerUserId: String? = null,
         @SerialName("count") val count: Long? = null,
         @SerialName("last_epoch_ms") val lastEpochMs: Double? = null,
+        /** 〔판 10 · WP-11〕 그 상대에게 새로 보낼 수 있나(계약 §13-7 — group 모드만 싣는다). */
+        @SerialName("can_send") val canSend: Boolean? = null,
+        /** 〔판 10 · WP-11〕 그 상대가 탈퇴했다(group 모드만). */
+        @SerialName("from_deleted") val fromDeleted: Boolean? = null,
     )
 
     /** ok 일 때만. 빈 id·0 이하 count 는 버리고, total 이 없으면 행 합. */
@@ -179,7 +187,10 @@ data class MessageUnreadSummaryResponse(
                 val id = peer.peerUserId
                 val count = peer.count
                 if (id.isNullOrEmpty() || count == null || count <= 0) return@mapNotNull null
-                MessageUnreadPeer(peerUserID = id, count = count, lastMessageAt = peer.lastEpochMs?.let { SwiftDate(it / 1000) })
+                MessageUnreadPeer(
+                    peerUserID = id, count = count, lastMessageAt = peer.lastEpochMs?.let { SwiftDate(it / 1000) },
+                    canSend = peer.canSend, fromDeleted = peer.fromDeleted == true,
+                )
             }
             return MessageUnreadSummary(total = maxOf(0L, total ?: rows.sumOf { it.count }), peers = rows)
         }
@@ -197,7 +208,14 @@ data class MessageUnreadSummary(val total: Long, val peers: List<MessageUnreadPe
     }
 }
 
-data class MessageUnreadPeer(val peerUserID: String, val count: Long, val lastMessageAt: SwiftDate?)
+/** 〔판 10 · WP-11〕 [canSend] · [fromDeleted] 는 맨 끝(기본값 — 기존 생성 호출부 그대로). 줄이 없을 때 읽기만 판정의 보조 재료다. */
+data class MessageUnreadPeer(
+    val peerUserID: String,
+    val count: Long,
+    val lastMessageAt: SwiftDate?,
+    val canSend: Boolean? = null,
+    val fromDeleted: Boolean = false,
+)
 
 // ---------------------------------------------------------------- 찌르기 기록(v0.3.65 — message_history_with_pokes · mark_conversation_read)
 
@@ -237,6 +255,10 @@ data class MessagePokeLogEntry(
     val isMine: Boolean,
     val kind: MessagePokeLogKind,
     val isUnread: Boolean? = null,
+    /** 〔판 10 · WP-11〕 서버 `can_send`(group 모드 줄만 — 칸 없음 = null). 찌르기 줄도 '가장 최근 줄'의 후보다. */
+    val canSend: Boolean? = null,
+    /** 〔판 10 · WP-11〕 이 찌르기를 보낸 사람이 탈퇴했다. */
+    val fromDeleted: Boolean = false,
 )
 
 /**
@@ -257,6 +279,10 @@ data class MessageHistoryWithPokesRow(
     val readByPeer: Boolean? = null,
     val unread: Boolean? = null,
     val kind: String? = null,
+    /** 〔판 10 · WP-11〕 `can_send`(G05 — kind 뒤 칸, 계약 §13-7). */
+    val canSend: Boolean? = null,
+    /** 〔판 10 · WP-11〕 `from_deleted`(보낸 사람 탈퇴). */
+    val fromDeleted: Boolean? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<MessageHistoryWithPokesRow>("MessageHistoryWithPokesRow") {
         override fun deserialize(decoder: Decoder): MessageHistoryWithPokesRow {
@@ -278,6 +304,9 @@ data class MessageHistoryWithPokesRow(
                 readByPeer = c.lossyBool("read_by_peer"),
                 unread = c.lossyBool("unread"),
                 kind = c.lossyString("kind"),
+                // 디코드 줄과 칸을 함께(INV-SupabaseWorkModels-27bf4155 와 같은 함정) — 칸마다 lossy.
+                canSend = c.lossyBool("can_send"),
+                fromDeleted = c.lossyBool("from_deleted"),
             )
         }
     }

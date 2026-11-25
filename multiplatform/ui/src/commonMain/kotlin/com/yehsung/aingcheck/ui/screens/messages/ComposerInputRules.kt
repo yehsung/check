@@ -49,6 +49,13 @@ object ComposerInputRules {
     fun sendEnabled(composing: Boolean, canSend: Boolean, isSending: Boolean, focusBlocked: Boolean): Boolean =
         !isSending && !focusBlocked && (composing || canSend)
 
+    /**
+     * 〔판 10 · WP-11〕 막힘 사유(정지 · 탈퇴 · 같은 그룹 아님 — 스토어 `sendBlock`)가 있으면 조합 중이어도 끈다(짝 게이트의 화면 쪽 — 집중과 같은 까닭).
+     * [sendBlocked] 도 기본값을 두지 않는다 — 입력줄이 스토어 값을 꼭 넘기게.
+     */
+    fun sendEnabled(composing: Boolean, canSend: Boolean, isSending: Boolean, focusBlocked: Boolean, sendBlocked: Boolean): Boolean =
+        !sendBlocked && sendEnabled(composing, canSend, isSending, focusBlocked)
+
     /** 보내기 원을 파랑으로 칠할지(보내는 중에도 파랑 — 돌림표가 흰색이다). */
     fun sendLooksEnabled(isSending: Boolean, sendEnabled: Boolean): Boolean = isSending || sendEnabled
 

@@ -77,6 +77,8 @@ data class MessagesReportTarget(
     val peerName: String,
     val messageID: String? = null,
     val messageBody: String? = null,
+    /** 〔판 10 · WP-11〕 '신고하면서 차단'을 세울까 — 탈퇴한 상대는 차단할 사람이 없다(시트에 스위치가 없고 차단도 안 보낸다). */
+    val canBlock: Boolean = true,
 ) {
     val id: String get() = messageID ?: peerID
 }
@@ -85,7 +87,7 @@ data class MessagesReportTarget(
  * ⋮ 단추 + 메뉴([신고하기] · [차단하기]). 메뉴는 **시트만 연다** — 대화 머리 · 오목 채팅 서랍(W4-a)이 같은 것을 단다.
  */
 @Composable
-fun ReportBlockMenuButton(onReport: () -> Unit, onBlock: () -> Unit, modifier: Modifier = Modifier) {
+fun ReportBlockMenuButton(onReport: () -> Unit, onBlock: (() -> Unit)?, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -106,12 +108,15 @@ fun ReportBlockMenuButton(onReport: () -> Unit, onBlock: () -> Unit, modifier: M
                 onClick = { expanded = false; onReport() },
                 modifier = Modifier.testTag(MessagesTags.MENU_REPORT),
             )
-            DropdownMenuItem(
-                text = { Text(BlockReportText.blockAction, color = colors.danger) },
-                leadingIcon = { AingIcon(sf("nosign", AppIcon.Block), null, size = 20.dp, tint = colors.danger) },
-                onClick = { expanded = false; onBlock() },
-                modifier = Modifier.testTag(MessagesTags.MENU_BLOCK),
-            )
+            // 〔판 10 · WP-11〕 [onBlock] 이 null 이면(탈퇴한 상대) [차단]을 세우지 않는다.
+            if (onBlock != null) {
+                DropdownMenuItem(
+                    text = { Text(BlockReportText.blockAction, color = colors.danger) },
+                    leadingIcon = { AingIcon(sf("nosign", AppIcon.Block), null, size = 20.dp, tint = colors.danger) },
+                    onClick = { expanded = false; onBlock() },
+                    modifier = Modifier.testTag(MessagesTags.MENU_BLOCK),
+                )
+            }
         }
     }
 }
@@ -170,7 +175,7 @@ fun MessagesReportSheet(
     var reasonRaw by rememberSaveable(target.id) { mutableStateOf<String?>(null) }
     val reason = reasonRaw?.let { raw -> ContentReportReason.entries.firstOrNull { it.rawValue == raw } }
     val detail = rememberTextFieldState()
-    var alsoBlock by rememberSaveable(target.id) { mutableStateOf(true) }
+    var alsoBlock by rememberSaveable(target.id) { mutableStateOf(target.canBlock) }
     // 사유를 고르면 "사유를 골라 주세요"는 더 이상 참이 아니다 — 스토어 문구는 시트만 지울 수 없어(internal set) 다음 제출까지 가린다.
     var noticeMasked by remember(target.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -184,7 +189,8 @@ fun MessagesReportSheet(
     }
 
     fun submit() {
-        val blocked = alsoBlock
+        // 〔판 10 · WP-11〕 차단할 수 없는 상대(탈퇴)는 스위치 값과 상관없이 차단하지 않는다.
+        val blocked = alsoBlock && target.canBlock
         noticeMasked = false
         scope.launch {
             val sent = store.submitReport(target.peerID, reason, detail.text.toString(), target.messageID, blocked)
@@ -246,13 +252,15 @@ fun MessagesReportSheet(
                     color = if (BlockReportRules.isDetailOverflowing(detailText)) colors.danger else colors.label2,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
-            InsetGroup(Modifier.background(colors.background, RoundedCornerShape(AingDimens.groupRadius))) {
-                GroupRow(dividerInset = null, minHeight = AingDimens.rowHeightTwoLine) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(BlockReportText.reportAlsoBlock, style = MaterialTheme.typography.bodyLarge, color = colors.label)
-                        Text(BlockReportText.reportAlsoBlockDetail, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            if (target.canBlock) {
+                InsetGroup(Modifier.background(colors.background, RoundedCornerShape(AingDimens.groupRadius))) {
+                    GroupRow(dividerInset = null, minHeight = AingDimens.rowHeightTwoLine) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(BlockReportText.reportAlsoBlock, style = MaterialTheme.typography.bodyLarge, color = colors.label)
+                            Text(BlockReportText.reportAlsoBlockDetail, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                        }
+                        Switch(alsoBlock, { alsoBlock = it }, enabled = !store.isSendingReport, modifier = Modifier.testTag(MessagesTags.REPORT_ALSO_BLOCK))
                     }
-                    Switch(alsoBlock, { alsoBlock = it }, enabled = !store.isSendingReport, modifier = Modifier.testTag(MessagesTags.REPORT_ALSO_BLOCK))
                 }
             }
             Text(BlockReportText.reviewPromise, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = 4.dp))

@@ -110,5 +110,8 @@ fun SupabaseWorkService.messagePageEntry(
         isMine = isMine,
         readByPeer = if (isMine) row.readByPeer else null,
         photo = photo,
+        // 〔판 10 · WP-11〕 G05 끝 두 칸(계약 §13-7).
+        canSend = row.canSend,
+        fromDeleted = row.fromDeleted == true,
     )
 }

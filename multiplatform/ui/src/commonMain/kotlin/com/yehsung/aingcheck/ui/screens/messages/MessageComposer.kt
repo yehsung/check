@@ -33,7 +33,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -85,7 +87,12 @@ fun MessageComposer(
     val overflowing = ComposerInputRules.isOverflowing(text)
     // 집중(판 7 — 스토어 focusBlock 한 규칙): [보내기]를 끄고 입력칸 위 사유 줄을 늘 세운다. 게이트가 꺼진 조립(Windows)은 언제나 null.
     val focus = store.focusBlock(peerID)
-    val sendEnabled = ComposerInputRules.sendEnabled(composing, store.canSend(peerID) || isSendableField(text), store.isSending, focusBlocked = focus != null)
+    // 〔판 10 · WP-11〕 막힘 사유(정지 · 탈퇴 · 같은 그룹 아님 — 스토어 sendBlock 한 규칙): 입력칸 · 이모티콘 · 사진 · [보내기]를 함께 끄고 사유 한 줄을 늘 세운다.
+    //   서버 문(정지)이 바뀌면 다시 그린다(서버 문은 StateFlow 다).
+    store.context.serverGate.stateFlow.collectAsState().value
+    val block = store.sendBlock(peerID)
+    val sendEnabled = ComposerInputRules.sendEnabled(composing, store.canSend(peerID) || isSendableField(text), store.isSending, focusBlocked = focus != null,
+        sendBlocked = block != null)
     val looksEnabled = ComposerInputRules.sendLooksEnabled(store.isSending, sendEnabled)
     val metrics = MessagesComposerRules.sendButtonMetrics(MessagesComposerRules.minimumTouchTarget)
 
@@ -117,7 +124,7 @@ fun MessageComposer(
     ) {
         // 입력칸 위 한 줄(판 7 · iOS 1.0.17): 집중 사유가 **먼저이고 늘 뜬다**(누르기 전에 [보내기]가 흐린 까닭을 말한다) — 없으면 지난 전송 결과.
         // 한 줄만 그린다(MessagesComposerRules.noticeLine) — 두 줄이면 입력줄이 자라 마지막 말풍선을 덮는다.
-        MessagesComposerRules.noticeLine(focus, store.sendNotices[peerID])?.let {
+        MessagesComposerRules.noticeLine(block, focus, store.sendNotices[peerID])?.let {
             InlineNotice(it, NoticeKind.Warning, Modifier.testTag(MessagesTags.SEND_NOTICE))
         }
         if (counter != null) {
@@ -130,7 +137,7 @@ fun MessageComposer(
             )
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StickerButton(onStickerSheet)
+            StickerButton(onStickerSheet, enabled = block == null)
             // [사진](판 9 · 아이폰 1.0.19) — 시스템 사진 고르기(권한 창 없음). 문이 닫힌 세션엔 서지 않는다(다음 대화 열기에 다시).
             if (onPickPhoto != null && store.showsPhotoButton(peerID)) PhotoButton(store, peerID, onPickPhoto)
             val shape = RoundedCornerShape((MessagesComposerRules.minimumTouchTarget / 2).dp)
@@ -148,6 +155,8 @@ fun MessageComposer(
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp).padding(start = 16.dp, top = 11.dp, bottom = 11.dp, end = 4.dp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 5),
+                    // 〔판 10 · WP-11〕 읽기만 · 정지면 입력칸을 끈다(초안은 그대로 남는다).
+                    enabled = block == null,
                     tag = MessagesTags.COMPOSER_FIELD,
                 )
                 Box(
@@ -187,14 +196,16 @@ private fun isSendableField(text: String): Boolean =
  * 그림은 아잉이 기쁨이고 못 읽으면 얼굴 기호다(빈 자리를 만들지 않는다).
  */
 @Composable
-private fun StickerButton(onClick: () -> Unit) {
+private fun StickerButton(onClick: () -> Unit, enabled: Boolean = true) {
     val colors = AingTheme.colors
     val state = rememberStickerArt()
     val metrics = MessagesComposerRules.sendButtonMetrics(MessagesComposerRules.minimumTouchTarget)
     Box(
         Modifier
             .size(metrics.diameter.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            // 〔판 10 · WP-11〕 막힘 사유가 있으면 끈다(보내는 중에는 끄지 않는다 — 아래 INV 그대로). 흐리게 그려 꺼졌음을 보인다.
+            .alpha(if (enabled) 1f else 0.35f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = AingStickerText.buttonLabel }
             .testTag(MessagesTags.STICKER_BUTTON),
         contentAlignment = Alignment.Center,

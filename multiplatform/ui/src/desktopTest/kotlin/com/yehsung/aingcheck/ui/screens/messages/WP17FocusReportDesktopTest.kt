@@ -236,6 +236,48 @@ class WP17FocusReportDesktopTest {
         }
     }
 
+    /**
+     * 〔WP-17 검토〕 지금 탭 오른쪽 위 [집중](layout-B): 서면 내 집중을 묻고 그 값으로 선다 · 누르면 set_focus_mode 하나(켬 → 끔) · profiles PATCH 0 ·
+     * 함수 없는 서버(PGRST202)면 숨는다. 기준선: 같은 스토어인데 함수가 있으면 선다(위) — 함수 유무 하나만 다르다.
+     */
+    @Test
+    fun nowFocusButtonTogglesThroughTheRpcAndHidesWhenMissing() = runTest {
+        val r = rig(myFocus = false)
+        val before = r.h.requests.count { it.method == "GET" && it.path == "/rest/v1/profiles" && it.query.any { q -> q.second == "focus_mode" } }
+        runComposeUiTest {
+            setContent { frame(120) { MessagesFocusModeButton(r.store) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText(MessagesFocusText.buttonOff).assertExists()
+            onNodeWithTag(MessagesFocusOffTags.NOW_BUTTON).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText(MessagesFocusText.buttonOn).assertExists()
+            onNodeWithTag(MessagesFocusOffTags.NOW_BUTTON).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText(MessagesFocusText.buttonOff).assertExists()
+        }
+        val after = r.h.requests.count { it.method == "GET" && it.path == "/rest/v1/profiles" && it.query.any { q -> q.second == "focus_mode" } }
+        assertTrue(after > before, "단추가 서면서 내 집중을 묻지 않았다")
+        assertEquals(listOf("""{"p_on":true}""", """{"p_on":false}"""), r.toggles().map { it.bodyText })
+        assertEquals(false, r.store.myFocusMode)
+        assertEquals(emptyList(), r.profileWrites().map { it.path }, "집중을 profiles PATCH 로 썼다")
+
+        val missing = rig(myFocus = false, toggleReply = { null })
+        runComposeUiTest {
+            setContent { frame(120) { MessagesFocusModeButton(missing.store) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(MessagesFocusOffTags.NOW_BUTTON).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(MessagesFocusOffTags.NOW_BUTTON).assertDoesNotExist()
+        }
+        assertFalse(missing.store.showsFocusModeSwitch)
+        assertEquals(1, missing.toggles().size)
+    }
+
     // ---------------------------------------------------------------- ③ 정지 → 제보 탭
 
     @Test

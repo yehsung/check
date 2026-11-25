@@ -19,6 +19,7 @@ import com.yehsung.aingcheck.android.screens.groups.groupInviteDestination
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.session.app.AppLinks
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.stores.now.NowText
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
@@ -33,6 +34,7 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
  * [초대 링크 보내기]) · [대화방] → 그 그룹 대화방(탭 막대를 숨기는 방이라 뒤로가 지금 탭으로 온다) · [순위] → 순위 탭(칩 고르기가 함께 움직인다) ·
  * 개인 안내 카드 → 만들기 · 찾기 · 코드. 목적지는 WP-03 이 등록했고 몸통은 각 WP 몫이다. 목표 시트 · 명단은 group 모드에서 고른 그룹 id 를 싣는다
  * (legacy = null — 판 9 지금 팀). [groups] · [teamChat] 은 앱 조립의 그룹 · 대화방 스토어(한 줄 알림 · [대화방 n] — 없으면 그 줄 · 단추 없음).
+ * 〔판 10 · WP-17 검토〕 [focus] = 제목 오른쪽 위 [집중] 단추의 주인(메시지 스토어 — layout-B). 없으면 단추 없음.
  */
 @Composable
 fun NowHomeEntry(
@@ -44,6 +46,7 @@ fun NowHomeEntry(
     modifier: Modifier = Modifier,
     groups: GroupsStore? = null,
     teamChat: TeamChatStore? = null,
+    focus: MessagesStore? = null,
 ) {
     val context = LocalContext.current
     NowScreen(
@@ -67,6 +70,7 @@ fun NowHomeEntry(
         ),
         groups = groups,
         teamChat = teamChat,
+        focus = focus,
         // 업데이트 필요 화면과 같은 목적지(AppLinks — https 라 스토어 앱이 없어도 브라우저가 연다).
         onOpenUpdate = {
             AppLinks.updateDestination(ClientPlatform.ANDROID)?.let { url ->

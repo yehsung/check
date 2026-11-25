@@ -918,6 +918,14 @@ class MessagesStore(
         refreshMyFocusMode()
     }
 
+    /**
+     * 〔WP-17 검토〕 지금 탭 오른쪽 위 [집중] 단추가 섰다(layout-B — B안이 §6 가정 A-08 보다 앞선다) — 내 집중을 한 번 묻는다(단추가 지금 값으로 서게 ·
+     * 맥에서 바꾼 값을 따라가게). 날아가는 중이면 겹쳐 띄우지 않는다. 지난 실패 문구는 그대로 둔다(단추 아래 한 줄 — 다음 누름이 걷는다).
+     */
+    fun focusButtonDidAppear() {
+        refreshMyFocusMode()
+    }
+
     /** 설정 화면을 떠났다 — 실패 문구를 걷는다(대화 [끄기] 줄에 남지 않게). */
     fun focusSettingsDidDisappear() {
         focusModeNotice = null

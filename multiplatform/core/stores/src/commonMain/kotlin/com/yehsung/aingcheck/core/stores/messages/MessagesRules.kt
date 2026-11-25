@@ -1018,6 +1018,9 @@ object MessagesFocusText {
     /** 입력줄 위 · 대화 목록 위 한 줄(내가 집중 중이고 이 폰에서 끌 수 있을 때). 옆에 [offAction]. */
     const val offPrompt = "집중을 끄면 보낼 수 있어요"
     const val offAction = "끄기"
+    /** 〔WP-17 검토〕 지금 탭 오른쪽 위 [집중] 단추(layout-B) — 꺼짐 · 켜짐 글자(TalkBack 상태 설명도 같은 글자). */
+    const val buttonOff = "집중"
+    const val buttonOn = "집중 중"
     /** 나 탭 → 설정 '집중 모드' 스위치. */
     const val settingsTitle = "집중 모드"
     const val settingsDetail = "켜 두면 찌르기 · 메시지 · 게임 신청을 받지 않아요 · 나도 찌르기와 메시지를 보낼 수 없어요"

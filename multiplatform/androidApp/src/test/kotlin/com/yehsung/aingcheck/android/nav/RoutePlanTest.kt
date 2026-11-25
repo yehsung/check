@@ -41,6 +41,24 @@ class RoutePlanTest {
         assertEquals(Dest.RankingsHome("league"), RoutePlans.defaultRoot(AingTab.RANKINGS))
     }
 
+    /**
+     * 〔판 10 · WP-03〕 그룹 목적지(뼈대)는 아직 라우트가 아니다 — 라우트 글자(`team/<id>` · `team/<id>/chat` · `teams` …)는 WP-13 이 아이폰 AingRoute 와
+     * 같은 글자로 더한다. 그 전까지 푸시 숨김 판정(routeOf)은 null 이어야 한다(엉뚱한 라우트로 읽히면 알림이 숨는다).
+     */
+    @Test
+    fun groupDestinationsAreNotRoutesYet() {
+        val groups = listOf(
+            Dest.Groups, Dest.GroupCreate, Dest.GroupFind, Dest.GroupJoin(), Dest.GroupJoin("ABCD1234"),
+            Dest.GroupDetail("t1"), Dest.GroupSettings("t1"), Dest.GroupRequests("t1"), Dest.GroupMembers("t1"), Dest.TeamChat("t1"),
+            Dest.TeamRoster(), Dest.TeamRoster("t1"), Dest.TeamGoalSheet(), Dest.TeamGoalSheet("t1"),
+        )
+        for (dest in groups) assertNull("$dest", RoutePlans.routeOf(dest))
+        // 인자 기본값: 코드 없이 여는 들어가기 · legacy 지금 팀(null)의 명단 · 목표 시트.
+        assertNull(Dest.GroupJoin().code)
+        assertNull(Dest.TeamRoster().teamId)
+        assertNull(Dest.TeamGoalSheet().teamId)
+    }
+
     @Test
     fun sheetsAndUnknownSectionsAreNotRoutes() {
         assertNull(RoutePlans.routeOf(Dest.MegaphoneSheet))

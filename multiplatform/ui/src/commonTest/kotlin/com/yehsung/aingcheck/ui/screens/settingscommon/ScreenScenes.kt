@@ -259,9 +259,9 @@ fun RankingsScene(store: RankingsStore, me: RankingsMyFace, modifier: Modifier, 
 }
 
 @Composable
-fun MeHomeScene(store: MeStore, presence: MeStageMood?, modifier: Modifier) {
+fun MeHomeScene(store: MeStore, presence: MeStageMood?, modifier: Modifier, myGroups: com.yehsung.aingcheck.ui.screens.me.MeMyGroupsRow? = null) {
     val scope = rememberCoroutineScope()
-    MeHomeScreen(store, presence, open = {}, scope = scope, modifier = modifier, scrollable = false)
+    MeHomeScreen(store, presence, open = {}, scope = scope, modifier = modifier, scrollable = false, myGroups = myGroups)
 }
 
 @Composable

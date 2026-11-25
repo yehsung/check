@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -93,6 +94,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 /**
  * 나 탭 루트.
  * @param presence 내 근무 상태(MeHomeRules.presence — 지금 탭 내 카드 → 위젯 스냅숏 → null). 조립이 NowStore 에서 넘긴다.
+ * @param myGroups 〔판 10 · WP-03〕 '내 그룹' 줄([MeHomeRules.myGroupsRow] — 그룹 화면 문이 열렸을 때만). null 이면 지금처럼 팀 이름 줄.
  * @param stage 무대 자리(기본 정지 초상 — W5-c 가 살아 있는 미리보기로 바꾼다).
  * @param open 하위 화면 열기(Swift `router.push(_, on: .me)`).
  * @param scope 다시 시도·당겨서 새로고침이 띄우는 자리(화면 수명 스코프 — rememberCoroutineScope).
@@ -108,6 +110,7 @@ fun MeHomeScreen(
     stage: MeStageContent = MeStageDefaults.Static,
     cakeGiftRow: @Composable () -> Unit = {},
     scrollable: Boolean = true,
+    myGroups: MeMyGroupsRow? = null,
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
@@ -124,7 +127,7 @@ fun MeHomeScreen(
                 AingIcon(AppIcon.Settings, contentDescription = MeText.settingsTitle, tint = colors.label)
             }
         }
-        MeStageCard(store, MeHomeRules.characterMood(presence), stage, open, scope, Modifier.testTag(MeAnchor.Header.tag))
+        MeStageCard(store, MeHomeRules.characterMood(presence), stage, open, scope, Modifier.testTag(MeAnchor.Header.tag), myGroups)
         cakeGiftRow()
         // INV-MeTab-1dd608f6 이식: 1.0.13 「일일 미션」 절은 **여기 두지 않는다**("나 탭에 미션들 쭈루룩 다 나열하니까 칸이 너무 길어져 —
         //   미션 창 버튼 두고 그거 누르면 미션 페이지 따로" 사용자 지시). 루트에는 [미션] 줄 하나만 남고, 받을 것은 줄의 배지가 말한다
@@ -141,7 +144,15 @@ fun MeHomeScreen(
 
 /** 무대 카드: [무대 자리][이름 · 팀+센터 · 큰 루비 칩 · 상태 줄] → (머리 실패면 다시 시도) → [캐릭터 바꾸기][상점]. */
 @Composable
-internal fun MeStageCard(store: MeStore, mood: CharacterMood?, stage: MeStageContent, open: (MeDestination) -> Unit, scope: CoroutineScope, modifier: Modifier = Modifier) {
+internal fun MeStageCard(
+    store: MeStore,
+    mood: CharacterMood?,
+    stage: MeStageContent,
+    open: (MeDestination) -> Unit,
+    scope: CoroutineScope,
+    modifier: Modifier = Modifier,
+    myGroups: MeMyGroupsRow? = null,
+) {
     val colors = AingTheme.colors
     val spec = MeStageSpec(characterId = store.equippedCharacterID, mood = mood)
     Column(
@@ -154,7 +165,7 @@ internal fun MeStageCard(store: MeStore, mood: CharacterMood?, stage: MeStageCon
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
             // 자리 크기는 계약(MeStageSpec)이 정한다 — 내용(정지 초상 · 살아 있는 미리보기)이 무엇이든 옆 배치가 흔들리지 않는다.
             stage(spec, Modifier.size(spec.slotWidth, spec.slotHeight).testTag(MeStageTags.SLOT))
-            MeStageIdentity(store, mood, open, Modifier.weight(1f))
+            MeStageIdentity(store, mood, open, Modifier.weight(1f), myGroups)
         }
         if (MeHomeRules.showsHeaderRetry(store.headerState)) {
             LoadFailureRow(MeText.headerLoadFailed, MeText.retry, isRetrying = store.headerState.isLoading) { scope.launch { store.loadHeader() } }
@@ -179,14 +190,19 @@ object MeStageTags {
 }
 
 @Composable
-private fun MeStageIdentity(store: MeStore, mood: CharacterMood?, open: (MeDestination) -> Unit, modifier: Modifier) {
+private fun MeStageIdentity(store: MeStore, mood: CharacterMood?, open: (MeDestination) -> Unit, modifier: Modifier, myGroups: MeMyGroupsRow? = null) {
     val colors = AingTheme.colors
     val email = store.context.sessionStore.profile?.email
     val name = MeHomeRules.identityName(store.displayName, store.headerState.hasLoaded, email)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(name, style = MaterialTheme.typography.headlineMedium, color = colors.label, maxLines = 2)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(store.teamName ?: MeText.noTeam, style = MaterialTheme.typography.bodyMedium, color = colors.label2, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            if (myGroups == null) {
+                Text(store.teamName ?: MeText.noTeam, style = MaterialTheme.typography.bodyMedium, color = colors.label2, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            } else {
+                // 〔판 10 · WP-03〕 그룹 화면 문이 열렸다 — 팀 이름 자리가 '내 그룹' 줄이 된다(누르면 내 그룹 목록, B안).
+                MeMyGroupsLine(myGroups, onOpen = { open(MeDestination.Groups) }, modifier = Modifier.weight(1f, fill = false))
+            }
             CenterBadge(store.centerServerValue)
         }
         RubyBalanceChip(
@@ -197,6 +213,37 @@ private fun MeStageIdentity(store: MeStore, mood: CharacterMood?, open: (MeDesti
         )
         MeStatusLine(store, mood)
     }
+}
+
+/** 〔판 10 · WP-03〕 '내 그룹 3개 · 고른 그룹 ›'(누르면 내 그룹 목록). 좁으면 꼬리(이름)만 말줄임 — 수는 머리에 있어 늘 보인다. */
+@Composable
+private fun MeMyGroupsLine(row: MeMyGroupsRow, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    Row(
+        modifier.clickable(role = Role.Button, onClick = onOpen).testTag(MeHomeTags.MY_GROUPS),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.label)) { append(row.title) }
+                append(" · ")
+                append(row.summary)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.label2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 14.dp, tint = colors.label3)
+    }
+}
+
+/** 나 탭 루트 시험 꼬리표. */
+object MeHomeTags {
+    /** 〔판 10 · WP-03〕 '내 그룹' 줄. */
+    const val MY_GROUPS = "me-my-groups"
 }
 
 /** "● 근무 중 · 여우 착용 중". 착용값을 모르면 불러오는 중 · 실패 문구(실패는 주의색). */

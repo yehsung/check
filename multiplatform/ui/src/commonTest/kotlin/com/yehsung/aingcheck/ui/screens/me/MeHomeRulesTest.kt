@@ -17,6 +17,19 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MeHomeRulesTest {
+    /** 〔판 10 · WP-03〕 '내 그룹' 줄: 문이 닫히면(legacy) null — 지금처럼 팀 이름 줄. 열리면 고른 그룹 이름 + 나머지 수. */
+    @Test
+    fun myGroupsRowOnlyWhenGroupUiIsOpen() {
+        fun g(id: String, name: String?) = com.yehsung.aingcheck.core.wire.models.GroupSummary(teamId = id, name = name)
+        val groups = listOf(g("a", "가"), g("b", "나"), g("c", "다"))
+        assertNull(MeHomeRules.myGroupsRow(isOpen = false, groups, "b"), "legacy = 팀 이름 줄 그대로")
+        assertEquals(MeMyGroupsRow("내 그룹 3개", "나"), MeHomeRules.myGroupsRow(isOpen = true, groups, "b"))
+        assertEquals(MeMyGroupsRow("내 그룹 1개", "가"), MeHomeRules.myGroupsRow(isOpen = true, groups.take(1), "a"))
+        assertEquals(MeMyGroupsRow("내 그룹 3개", "가"), MeHomeRules.myGroupsRow(isOpen = true, groups, null), "고른 것을 모르면 첫 그룹")
+        assertEquals(MeMyGroupsRow("내 그룹", "아직 든 그룹이 없어요"), MeHomeRules.myGroupsRow(isOpen = true, emptyList(), null))
+        assertEquals(MeMyGroupsRow("내 그룹 1개", "이름 없는 그룹"), MeHomeRules.myGroupsRow(isOpen = true, listOf(g("x", null)), "x"))
+    }
+
     @Test
     fun presenceUsesNowCardThenSnapshotElseUnknown() {
         val card = NowMyCard(isWorking = true, isStale = false, sessionStartedAt = null, todaySeconds = 0, weekSeconds = 0, goalHours = 40)

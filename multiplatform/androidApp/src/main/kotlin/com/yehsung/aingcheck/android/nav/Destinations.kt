@@ -18,10 +18,29 @@ object Dest {
     // ---- 탭: 지금 ----
     @Serializable data object NowGraph
     @Serializable data object NowHome
-    @Serializable data object TeamGoalSheet
+    /** 주간 목표 시트. [teamId] = 그 그룹(〔판 10〕 null = legacy 지금 팀 — WP-06 이 고른 그룹을 넘긴다). */
+    @Serializable data class TeamGoalSheet(val teamId: String? = null)
     @Serializable data object TeamJoinSheet
-    /** 우리 팀 전체 명단(지금 탭 [팀 전체 보기] — 맥 TeamPanel). */
-    @Serializable data object TeamRoster
+    /** 우리 팀 전체 명단(지금 탭 [팀 전체 보기] — 맥 TeamPanel). [teamId] = 그 그룹(〔판 10〕 null = legacy 지금 팀). */
+    @Serializable data class TeamRoster(val teamId: String? = null)
+
+    // ---- 〔판 10 · WP-03〕 그룹 화면(B안 — 지금 탭 칩 · 고른 그룹 카드에서 연다. 나 탭 '내 그룹' 줄도 [Groups] 로). 몸통은 WP 마다 자기 파일 ----
+    /** 내 그룹 목록(+ 그룹 더하기 — WP-07 `GroupListEntries`). */
+    @Serializable data object Groups
+    /** 새 그룹 만들기(WP-07). */
+    @Serializable data object GroupCreate
+    /** 공개 그룹 찾기(WP-07). */
+    @Serializable data object GroupFind
+    /** 코드로 들어가기(WP-07). [code] = 미리 채울 초대 코드(링크 · 가입 초대 칸 — WP-13), 없으면 빈 칸. */
+    @Serializable data class GroupJoin(val code: String? = null)
+    /** 그룹 상세(정보 · 대화방 · 초대 · 순위 — WP-08 `GroupManageEntries`). */
+    @Serializable data class GroupDetail(val teamId: String)
+    /** 그룹 설정(톱니 — 나에게만 적용 + 그룹장·부그룹장 몫, WP-08). */
+    @Serializable data class GroupSettings(val teamId: String)
+    /** 받은 가입 요청(WP-08). */
+    @Serializable data class GroupRequests(val teamId: String)
+    /** 그룹원(역할 · 내보내기 · 넘기기 — WP-08). */
+    @Serializable data class GroupMembers(val teamId: String)
 
     // ---- 탭: 메시지 ----
     @Serializable data object MessagesGraph
@@ -32,6 +51,8 @@ object Dest {
     /** 신고(대화 ⋮ · 받은 말풍선 길게 누르기 · 오목 채팅 서랍 ⋮ — 세 입구가 같은 시트). [subjectId] = 신고 대상(사람 또는 메시지). */
     @Serializable data class ReportSheet(val subjectId: String)
     @Serializable data class BlockConfirm(val peerId: String)
+    /** 〔판 10 · WP-03〕 그룹 대화방 한 방(메시지 탭 맨 위 '그룹 대화방' — WP-12 `TeamChatEntries`). 1:1 대화처럼 탭 막대를 숨긴다. */
+    @Serializable data class TeamChat(val teamId: String)
 
     // ---- 탭: 순위 ----
     @Serializable data object RankingsGraph

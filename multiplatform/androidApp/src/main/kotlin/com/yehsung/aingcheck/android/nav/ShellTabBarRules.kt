@@ -28,6 +28,8 @@ object ShellTabBarRules {
 
     val rows: List<Row> = listOf(
         Row(Dest.Conversation::class, TabBarPolicy.Screen.conversation) { true },
+        // 〔판 10 · WP-03〕 그룹 대화방 — 1:1 대화와 같은 화면 꼴(아래 입력칸이 탭 막대 자리를 쓴다). iOS 표에 따로 없는 Android 줄이라 화면 칸은 비운다.
+        Row(Dest.TeamChat::class, null) { true },
         Row(Dest.Gomoku::class, TabBarPolicy.Screen.gomokuMatch) { it.boardScreenHides },
         Row(Dest.Chess::class, TabBarPolicy.Screen.chessMatch) { it.boardScreenHides },
         // 판 시간이 단조 시계로 흐른다 — 탭을 잘못 눌러 나가면 안 보이는 채로 조각이 계속 떨어진다(판돈이 걸린 판).

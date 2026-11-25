@@ -29,6 +29,8 @@ class MeDestinationsTest {
         assertEquals(Dest.GrassDetail("token"), MeDestinations.dest(MeDestination.Grass(MeGrassAxis.token)))
         // 7차 조립(K11): 미션 화면 목적지 — 나 탭 「미션」 줄이 여기로 간다(W4-c MissionsRoute).
         assertEquals(Dest.Missions, MeDestinations.dest(MeDestination.Missions))
+        // 〔판 10 · WP-03〕 '내 그룹' 줄 → 내 그룹 목록(지금 탭 그래프 — B안).
+        assertEquals(Dest.Groups, MeDestinations.dest(MeDestination.Groups))
     }
 
     /** 잔디 목적지 인자는 왕복한다(나 탭이 넣은 글자를 잔디 화면이 같은 축으로 푼다) · 모르는 글자는 근무로 연다. */

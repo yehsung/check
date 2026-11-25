@@ -101,6 +101,8 @@ object RummyNoticeText {
         }
         // v2 반응 쿨다운 — 화면은 이 문구를 띄우지 않는다(조용히 버린다). 표를 빠짐없이 두려고만 있다.
         RummyRPCStatus.tooFast -> "조금 천천히 보내 주세요"
+        // 〔판 10〕 정지된 계정.
+        RummyRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         RummyRPCStatus.ok, RummyRPCStatus.rejected, RummyRPCStatus.unknown -> tryAgain
     }
 }

@@ -19,7 +19,7 @@ suspend fun CrossyDuelStore.refreshRanking() {
     val generation = resetGeneration
     try {
         lastRankingRequestAt = clock()
-        val result = perform { service, token -> service.crossyDuelRanking(token) } ?: return
+        val result = perform { service, token -> service.crossyDuelRanking(token, duelGroup.rankQuery) } ?: return
         when (result) {
             is DuelCall.Success -> applyRanking(result.value)
             is DuelCall.Failure -> if (isSchemaMissing(result.error)) {

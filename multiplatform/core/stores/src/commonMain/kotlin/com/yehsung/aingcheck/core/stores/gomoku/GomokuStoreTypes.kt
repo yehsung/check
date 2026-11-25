@@ -19,9 +19,12 @@ import com.yehsung.aingcheck.core.rules.achievements.OmokStoneSkins
 // 같은 이름을 여기 다시 만들면 AI 판과 서버 판이 다른 열거를 든다).
 // 숫자 규칙(C§2.5): 금액·와이어 카운터·시각은 Long, 판 좌표·기록 수(≤225)·연속 횟수처럼 범위가 정해진 값은 Int.
 
-/** 판돈(서버 CHECK 가 3·5·10 으로 묶었다). */
+/**
+ * 판돈(서버 CHECK 0·3·5·10 — 계약 §1-10). **0 = 판돈 없이**(group 모드에서만 생긴다 — 서버 로비 `stakes` 에 0 이 있을 때). 0 이 열거에 있어야
+ * 받은 신청 · '지금 대결 중' 줄 · 다시 신청이 0 판을 버리지 않는다. 시트는 열거가 아니라 서버 목록을 그린다(`GomokuStore.offeredStakes`).
+ */
 enum class GomokuStake(val rawValue: Long) {
-    three(3), five(5), ten(10);
+    zero(0), three(3), five(5), ten(10);
 
     companion object {
         fun fromRawValue(raw: Long?): GomokuStake? = entries.firstOrNull { it.rawValue == raw }
@@ -447,6 +450,8 @@ object GomokuNoticeText {
     private fun common(status: GomokuRPCStatus): String = when (status) {
         GomokuRPCStatus.unsupportedClient -> updateMine
         GomokuRPCStatus.unauthorized -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다 — 다시 해도 안 된다).
+        GomokuRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

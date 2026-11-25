@@ -7,6 +7,7 @@ import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.net.realtime.IdleReason
 import com.yehsung.aingcheck.core.net.realtime.RealtimeState
 import com.yehsung.aingcheck.core.session.app.AppConfig
+import com.yehsung.aingcheck.core.session.app.GroupGates
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.session.context.SessionHost
 import com.yehsung.aingcheck.core.stores.me.RubyBalanceMirror
@@ -41,6 +42,12 @@ interface GomokuStoreHost : SessionHost {
 
     /** 진단 한 줄을 받는 곳(Swift `Logger(subsystem: "kingcheck", category: …)`). null 이면 버린다. */
     val logger: Logger? get() = null
+
+    /**
+     * 〔판 10 · WP-05〕 서버 문(모드 · `features.stake_free`). 대결 8종이 '판돈 없이' 칩 · 빠른 문구만 · 같은 그룹 안내를 이것으로 가른다.
+     * 기본은 legacy(모두 꺼짐) — Windows 조립 · 시험 호스트는 손대지 않아도 지금과 같다. 폰은 [SessionGomokuHost] 가 세션의 서버 문을 빌린다.
+     */
+    val groupGates: GroupGates get() = GroupGates.legacyFallback
 }
 
 /**
@@ -71,6 +78,7 @@ class SessionGomokuHost(
     override val service: SupabaseWorkService get() = context.service
     override val realtimeState: RealtimeState get() = realtime()
     override val appConfig: AppConfig get() = context.appConfig
+    override val groupGates: GroupGates get() = context.serverGate.state.gates
 
     override fun now(): SwiftDate = context.clock.now()
 

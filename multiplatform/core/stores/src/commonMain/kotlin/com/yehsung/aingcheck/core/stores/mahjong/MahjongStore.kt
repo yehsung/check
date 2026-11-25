@@ -37,6 +37,8 @@ import kotlinx.serialization.json.Json
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
+import com.yehsung.aingcheck.core.stores.games.DuelGroupState
+import com.yehsung.aingcheck.core.stores.games.DuelStakes
 
 /** 호스트(네트워크 · 세션 · 루비 미러) — 오목 계약을 그대로 빌린다. */
 typealias MahjongStoreHost = GomokuStoreHost
@@ -46,8 +48,9 @@ enum class MahjongPhase { lobby, room, playing, finished }
 
 enum class MahjongAvailability { available, updateRequired, serverMissing }
 
+/** 판돈(서버 CHECK 0·3·5·10 — 0 = 판돈 없이, group 모드에서만. 계약 §1-10). */
 enum class MahjongStake(val rawValue: Int) {
-    three(3), five(5), ten(10);
+    zero(0), three(3), five(5), ten(10);
 
     companion object {
         fun of(raw: Int): MahjongStake? = entries.firstOrNull { it.rawValue == raw }
@@ -276,6 +279,19 @@ class MahjongStore(
         internal set
 
     var selectedStake by mutableStateOf(MahjongStake.three)
+
+    /** 〔판 10 · WP-05〕 대결 묶음 상태(서버 판돈 목록 · 순위 범위). 로그아웃 reset 이 비운다. */
+    val duelGroup: DuelGroupState = DuelGroupState()
+
+    /** '판돈 없이' 기능 문(`features.stake_free`). 호스트가 없으면(미리보기) 꺼짐. */
+    val stakeFreeOpen: Boolean get() = host?.groupGates?.stakeFree == true
+
+    /** group 모드인가(로비 글 · 빠른 문구만). 모르면 legacy. */
+    val isGroupMode: Boolean get() = host?.groupGates?.isGroupMode == true
+
+    /** 판돈 시트가 그릴 칸 — **열거가 아니라 서버 `stakes`**. 0 칸은 서버 목록에 0 이 있고 문이 열렸을 때만 맨 앞에. */
+    val offeredStakes: List<MahjongStake>
+        get() = DuelStakes.offered(MahjongStake.entries, { it.rawValue.toLong() }, duelGroup.serverStakes, stakeFreeOpen)
     var selectedFormat by mutableStateOf(MahjongFormat.tonpuu)
     var selectedPublic by mutableStateOf(false)
     /** 연습판 '실전처럼 5+20'(기본 꺼짐 = 넉넉히). */
@@ -556,6 +572,7 @@ class MahjongStore(
 
     /** 로그아웃 · 계정 바뀜. 화면 · 장부 밖 기록을 모두 비우고 나가 있던 응답을 버린다. */
     fun reset() {
+        duelGroup.reset()
         resetGeneration += 1
         pollJob?.cancel()
         pollJob = null

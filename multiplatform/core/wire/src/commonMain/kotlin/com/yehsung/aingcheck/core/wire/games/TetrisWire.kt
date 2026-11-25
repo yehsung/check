@@ -32,6 +32,8 @@ enum class TetrisRPCStatus(override val rawValue: String) : SwiftRawValued {
      * 클라는 판 루프를 멈추고 그 판에서 물러난다(`yieldMatchToOtherDevice`). 옛 코어(≤ 0.3.68)는 [unknown] 으로 접는다.
      */
     otherDevice("other_device"),
+    /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
+    suspended("suspended"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<TetrisRPCStatus>("TetrisRPCStatus", entries, unknown)

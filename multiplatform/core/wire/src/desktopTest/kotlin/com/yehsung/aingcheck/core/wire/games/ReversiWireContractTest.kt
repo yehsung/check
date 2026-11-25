@@ -277,7 +277,9 @@ class ReversiWireContractTest {
             assertNotEquals(ReversiRPCStatus.unknown, decoded, "$word 가 unknown 으로 접혔다")
             assertEquals(word, decoded.rawValue)
         }
-        assertEquals(vocabulary + "unknown", ReversiRPCStatus.entries.map { it.rawValue }, "어휘 집합이 맥 ReversiRPCStatus 와 같다(순서까지)")
+        // 〔판 10 · WP-05〕 `suspended`(정지 — 계약 §3-11 · SF-07)를 unknown 바로 앞에 더했다(맥 대결 묶음은 아직 없음 — 게임 추가에 질문으로 넘김).
+        assertEquals(ReversiRPCStatus.suspended, decode(ReversiActionResponse.serializer(), """{"status":"suspended"}""").status)
+        assertEquals(vocabulary + "suspended" + "unknown", ReversiRPCStatus.entries.map { it.rawValue }, "어휘 집합이 맥 ReversiRPCStatus 와 같다(순서까지 · 판 10 덧칸)")
         val row = decode(ReversiMatchRow.serializer(), """{"status":"paused","end_reason":"timeout_new"}""")
         assertEquals(ReversiMatchStatus.unknown, row.matchStatus)
         assertEquals(ReversiEndReason.unknown, row.endReason)

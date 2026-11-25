@@ -22,7 +22,14 @@ import com.yehsung.aingcheck.core.wire.games.AlkkagiWatchStateWire
 /** 이 기기가 지금 대결을 할 수 있는가. serverMissing = '곧 열려요'(서버 옛판 · PGRST202 · 문 닫힘). */
 enum class AlkkagiAvailability { available, updateRequired, serverMissing }
 
-enum class AlkkagiStake(val rawValue: Int) { three(3), five(5), ten(10) }
+/** 판돈(서버 CHECK `stake in (0,3,5,10)` — 0 = 판돈 없이, group 모드에서만. null 은 v1 옛 판 뜻이라 열거에 없다. 계약 §1-10). */
+enum class AlkkagiStake(val rawValue: Int) {
+    zero(0), three(3), five(5), ten(10);
+
+    companion object {
+        fun of(raw: Int?): AlkkagiStake? = entries.firstOrNull { it.rawValue == raw }
+    }
+}
 
 /** 판이 끝난 사유(서버 `finish_reason`). 모르는 글자는 unknown. */
 enum class AlkkagiEndReason(val rawValue: String) {
@@ -273,6 +280,8 @@ object AlkkagiNoticeText {
     fun common(status: AlkkagiRPCStatus): String = when (status) {
         AlkkagiRPCStatus.unsupportedClient -> updateMine
         AlkkagiRPCStatus.notSignedIn -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다).
+        AlkkagiRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

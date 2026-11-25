@@ -105,6 +105,8 @@ object MahjongNoticeText {
             Action.join -> "참가할 수 없는 방이에요"
             else -> tryAgain
         }
+        // 〔판 10〕 정지된 계정.
+        MahjongRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         MahjongRPCStatus.unknown -> tryAgain
     }
 }

@@ -48,6 +48,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.jvm.JvmName
 import kotlin.math.abs
+import com.yehsung.aingcheck.core.stores.games.DuelGroupState
+import com.yehsung.aingcheck.core.stores.games.DuelStakes
 
 // 1:1 체스 대결 스토어(v0.3.44) — 화면 상태 · 서버 동기화 · 안전망 폴링 · RPC 호출. 본은 `GomokuStore` 다(같은 규약 ①~⑥).
 //
@@ -193,6 +195,19 @@ class ChessStore(
     var users: List<ChessUser> by mutableStateOf(emptyList())
     var record: ChessRecord? by mutableStateOf(null)
     var selectedStake: ChessStake by mutableStateOf(ChessStake.three)
+
+    /** 〔판 10 · WP-05〕 대결 묶음 상태(서버 판돈 목록 · 순위 범위). 로그아웃 reset 이 비운다. */
+    val duelGroup: DuelGroupState = DuelGroupState()
+
+    /** '판돈 없이' 기능 문(`features.stake_free`). 호스트가 없으면(미리보기) 꺼짐. */
+    val stakeFreeOpen: Boolean get() = host?.groupGates?.stakeFree == true
+
+    /** group 모드인가(로비 글 · 빠른 문구만). 모르면 legacy. */
+    val isGroupMode: Boolean get() = host?.groupGates?.isGroupMode == true
+
+    /** 판돈 시트가 그릴 칸 — **열거가 아니라 서버 `stakes`**. 0 칸은 서버 목록에 0 이 있고 문이 열렸을 때만 맨 앞에. */
+    val offeredStakes: List<ChessStake>
+        get() = DuelStakes.offered(ChessStake.entries, { it.rawValue }, duelGroup.serverStakes, stakeFreeOpen)
     /** 받은 신청(서버가 한 번에 하나만 말해 준다 — 로비 `me.incoming_match_id`). */
     var incoming: ChessInvite? by mutableStateOf(null)
     /** 보낸 신청(부분 유니크 인덱스로 한 사람당 하나뿐이다). */
@@ -553,6 +568,7 @@ class ChessStore(
         noteServerNow(response.serverNowMs)
         if (lobbyLoadFailed) lobbyLoadFailed = false
         if (!hasLoadedLobby) hasLoadedLobby = true
+        duelGroup.noteServerStakes(response.stakes)
         response.initialMs?.let { if (it > 0 && initialMs != it) initialMs = it }
         response.incrementMs?.let { if (it >= 0 && incrementMs != it) incrementMs = it }
         response.graceMs?.let { if (it >= 0 && graceMs != it) graceMs = it }
@@ -1436,6 +1452,7 @@ class ChessStore(
 
     /** 로그아웃·계정 전환. 창을 닫고 체스 상태를 전부 비운다. */
     fun reset() {
+        duelGroup.reset()
         resetGeneration += 1
         stopPolling()
         discardAIGame()

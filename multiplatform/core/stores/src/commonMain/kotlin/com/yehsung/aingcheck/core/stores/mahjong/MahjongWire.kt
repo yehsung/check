@@ -75,7 +75,10 @@ enum class MahjongRPCStatus(val rawValue: String) {
     roomClosed("room_closed"), notInvited("not_invited"), notHost("not_host"), notEnoughPlayers("not_enough_players"),
     seatsDropped("seats_dropped"), insufficient("insufficient"), notFound("not_found"), notActive("not_active"),
     notYourTurn("not_your_turn"), stale("stale"), illegal("illegal"), windowClosed("window_closed"), tooFast("too_fast"),
-    tooEarly("too_early"), unknown("unknown");
+    tooEarly("too_early"),
+    /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
+    suspended("suspended"),
+    unknown("unknown");
 
     companion object {
         fun of(raw: String): MahjongRPCStatus = entries.firstOrNull { it.rawValue == raw } ?: unknown
@@ -828,3 +831,14 @@ suspend fun SupabaseWorkService.mahjongReact(accessToken: String, matchID: Strin
 
 suspend fun SupabaseWorkService.mahjongRanking(accessToken: String): MahjongRankingResponse =
     mahjongCall(MahjongWire.RPC.ranking, MahjongProtocolRequest.serializer(), MahjongProtocolRequest(), accessToken, MahjongRankingResponse.Serializer)
+
+/**
+ * 〔판 10 · WP-05〕 범위를 실은 순위(§13-6 G `(p_protocol, p_scope, p_team_id)`). legacy 질의면 위 함수 그대로(본문 글자까지 같다),
+ * 아니면 `{p_protocol[, p_scope][, p_team_id]}` — null 칸은 키째 빠진다.
+ */
+suspend fun SupabaseWorkService.mahjongRanking(accessToken: String, query: com.yehsung.aingcheck.core.wire.games.DuelRankQuery): MahjongRankingResponse =
+    if (query.isLegacy) mahjongRanking(accessToken)
+    else mahjongCall(
+        MahjongWire.RPC.ranking, com.yehsung.aingcheck.core.wire.games.DuelRankingRequest.serializer(),
+        com.yehsung.aingcheck.core.wire.games.DuelRankingRequest.of(MahjongWire.protocolVersion.toLong(), query), accessToken, MahjongRankingResponse.Serializer,
+    )

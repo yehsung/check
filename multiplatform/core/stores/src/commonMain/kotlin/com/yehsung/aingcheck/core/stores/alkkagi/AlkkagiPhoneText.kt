@@ -34,11 +34,14 @@ object AlkkagiPhoneText {
     const val available = "대결할 수 있어요"
     val unavailable: String = AlkkagiNoticeText.unavailable
     const val stakeTitle = "판돈"
-    fun stakeLine(stake: Int): String = "$stake · 이기면 +${DuelFee.winnerNet(stake)}"
-    fun stakeGainSuffix(stake: Int): String = " · 이기면 +${DuelFee.winnerNet(stake)}"
+    fun stakeLine(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLine(stake.toLong())
+    fun stakeGainSuffix(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGainSuffix(stake.toLong())
+    /** 판돈 칸 아래 줄 — 0 이면 "전적만 남아요". */
+    fun stakeGain(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeGain(stake.toLong())
+    fun stakeAccessibility(stake: Int): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "판돈 $stake"
     fun stakePromptTitle(name: String): String = "${name}님에게 신청"
     const val stakePromptCaption = "판돈을 고르세요"
-    fun challengeWithStake(stake: Int): String = "$stake 걸고 도전하기"
+    fun challengeWithStake(stake: Int): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeWithStake(stake.toLong())
     val stakeShortfall: String = DuelShortfallText.shortfallNotice(null, null)
     const val incomingTitle = "받은 신청"
     fun incomingFrom(name: String): String = "${displayName(name)}님의 신청"
@@ -99,7 +102,12 @@ object AlkkagiPhoneText {
     val resign: String = AlkkagiNoticeText.resign
     val confirmResign: String = AlkkagiNoticeText.confirmResign
     val keepPlaying: String = AlkkagiNoticeText.keepPlaying
-    fun resignWarning(stake: Int?): String = if (stake == null) AlkkagiNoticeText.resignHelp else AlkkagiNoticeText.resignWarning
+    fun resignWarning(stake: Int?): String = when {
+        stake == null -> AlkkagiNoticeText.resignHelp
+        // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
+        stake <= 0 -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree
+        else -> AlkkagiNoticeText.resignWarning
+    }
     const val backToLobby = "로비로"
     const val leaveKeepsMatch = "화면을 나가도 대결은 계속돼요"
     fun outcomeTitle(outcome: AlkkagiOutcome?): String = when (outcome) {

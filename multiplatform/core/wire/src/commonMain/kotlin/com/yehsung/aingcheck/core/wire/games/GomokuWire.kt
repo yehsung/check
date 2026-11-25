@@ -22,7 +22,11 @@ enum class GomokuRPCStatus(override val rawValue: String) : SwiftRawValued {
     targetOutdated("target_outdated"), busy("busy"), targetBusy("target_busy"), alreadyPending("already_pending"),
     insufficient("insufficient"), notFound("not_found"), notPending("not_pending"), expired("expired"), notActive("not_active"),
     notFinished("not_finished"), timeout("timeout"), autoPlaced("auto_placed"), notYourTurn("not_your_turn"), stale("stale"),
-    forbidden("forbidden"), flood("flood"), unknown("unknown");
+    forbidden("forbidden"), flood("flood"),
+
+    /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07 — 대결 8종 · 대기방이 낸다). 옛 판은 [unknown] 으로 접었다. */
+    suspended("suspended"),
+    unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<GomokuRPCStatus>("GomokuRPCStatus", entries, unknown)
 }

@@ -23,8 +23,9 @@ import com.yehsung.aingcheck.core.wire.games.ChessRPCStatus
  */
 typealias ChessStoreHost = GomokuStoreHost
 
+/** 판돈(서버 CHECK 0·3·5·10 — 0 = 판돈 없이, group 모드에서만. 계약 §1-10). 시트는 서버 목록을 그린다(`ChessStore.offeredStakes`). */
 enum class ChessStake(val rawValue: Long) {
-    three(3), five(5), ten(10);
+    zero(0), three(3), five(5), ten(10);
 
     companion object {
         fun fromRawValue(raw: Long?): ChessStake? = entries.firstOrNull { it.rawValue == raw }
@@ -415,6 +416,8 @@ object ChessNoticeText {
     private fun common(status: ChessRPCStatus): String = when (status) {
         ChessRPCStatus.unsupportedClient -> updateMine
         ChessRPCStatus.unauthorized -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다).
+        ChessRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

@@ -36,6 +36,8 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.time.TimeSource
+import com.yehsung.aingcheck.core.stores.games.DuelGroupState
+import com.yehsung.aingcheck.core.stores.games.DuelStakes
 
 // 아잉 큐브(rummy) 스토어 — 화면 상태 · 서버 동기화 · 작업 상태 전송 · RPC 호출. 맥·폰 공용(코어).
 //
@@ -234,6 +236,18 @@ class RummyStore(
     var ranking: RummyRanking? by mutableStateOf(null)
         internal set
     var selectedStake: Long by mutableStateOf(3L)
+
+    /** 〔판 10 · WP-05〕 대결 묶음 상태(서버 판돈 목록 · 순위 범위). 로그아웃 reset 이 비운다. */
+    val duelGroup: DuelGroupState = DuelGroupState()
+
+    /** '판돈 없이' 기능 문(`features.stake_free`). 호스트가 없으면(미리보기) 꺼짐. */
+    val stakeFreeOpen: Boolean get() = host?.groupGates?.stakeFree == true
+
+    /** group 모드인가(로비 글 · 빠른 문구만). 모르면 legacy. */
+    val isGroupMode: Boolean get() = host?.groupGates?.isGroupMode == true
+
+    /** 탁자 열기 판돈 — 서버 `stakes`(0 칸은 서버 목록에 0 이 있고 문이 열렸을 때만 맨 앞). */
+    val offeredStakes: List<Long> get() = DuelStakes.offered(duelGroup.serverStakes, stakeFreeOpen)
     var createPublic: Boolean by mutableStateOf(false)
     var rulesShown: Boolean by mutableStateOf(false)
 
@@ -729,6 +743,7 @@ class RummyStore(
      * **배선 값**(`rankingEnabled` · 시계 · 주기 · 문)은 건드리지 않는다.
      */
     fun reset() {
+        duelGroup.reset()
         resetGeneration += 1
         stopPolling()
         syncJob?.cancel()

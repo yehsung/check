@@ -4,6 +4,7 @@ package com.yehsung.aingcheck.core.stores.tetris
 import com.yehsung.aingcheck.core.rules.tetris.TetrisDuelCell
 import com.yehsung.aingcheck.core.rules.tetris.TetrisGame
 import com.yehsung.aingcheck.core.session.app.AppConfig
+import com.yehsung.aingcheck.core.session.app.GroupGates
 import com.yehsung.aingcheck.core.session.context.SessionHost
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.games.TetrisRPCStatus
@@ -25,11 +26,14 @@ interface TetrisDuelStoreHost : SessionHost {
 
     /** 앱 구성(빌드 깃발). 스토어는 이 자리로만 읽는다(W2-a `SessionContext.appConfig` 와 같은 값). */
     val appConfig: AppConfig
+
+    /** 〔판 10 · WP-05〕 서버 문(모드 · `features.stake_free`). 기본 legacy — 폰 호스트가 세션의 서버 문을 빌린다([GomokuStoreHost.groupGates] 와 같은 뜻). */
+    val groupGates: GroupGates get() = GroupGates.legacyFallback
 }
 
-/** 판돈(서버 CHECK 3·5·10). */
+/** 판돈(서버 CHECK 0·3·5·10 — 0 = 판돈 없이, group 모드에서만 생긴다. 계약 §1-10). */
 enum class TetrisDuelStake(val rawValue: Int) {
-    three(3), five(5), ten(10);
+    zero(0), three(3), five(5), ten(10);
 
     companion object {
         fun fromRawValue(raw: Int): TetrisDuelStake? = entries.firstOrNull { it.rawValue == raw }
@@ -317,6 +321,8 @@ object TetrisDuelNoticeText {
     fun common(status: TetrisRPCStatus): String = when (status) {
         TetrisRPCStatus.unsupportedClient -> updateMine
         TetrisRPCStatus.notSignedIn -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다).
+        TetrisRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

@@ -61,6 +61,9 @@ import com.yehsung.aingcheck.core.rules.achievements.OmokStoneSkin
 import com.yehsung.aingcheck.core.rules.achievements.OmokStoneSkins
 import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.rules.ai.GomokuAIDifficulty
+import com.yehsung.aingcheck.core.stores.games.DuelGroupState
+import com.yehsung.aingcheck.core.stores.games.DuelGroupText
+import com.yehsung.aingcheck.core.stores.games.DuelStakes
 
 // 1:1 오목 대결 스토어(v0.3.27) — 화면 상태 · 서버 동기화 · 안전망 폴링 · RPC 호출.
 //
@@ -253,6 +256,20 @@ class GomokuStore(
     var users: List<GomokuUser> by mutableStateOf(emptyList())
     var record: GomokuRecord? by mutableStateOf(null)
     var selectedStake: GomokuStake by mutableStateOf(GomokuStake.three)
+
+    /** 〔판 10 · WP-05〕 대결 묶음 상태(서버 판돈 목록 · 빠른 문구 · 순위 범위). 로그아웃 [reset] 이 비운다. */
+    val duelGroup: DuelGroupState = DuelGroupState()
+
+    /** '판돈 없이' 기능 문(`features.stake_free`). 호스트가 없으면(미리보기) 꺼짐. */
+    val stakeFreeOpen: Boolean get() = host?.groupGates?.stakeFree == true
+
+    /** group 모드인가(빠른 문구만). 모르면 legacy. */
+    val isGroupMode: Boolean get() = host?.groupGates?.isGroupMode == true
+
+    /** 판돈 시트가 그릴 칸 — **열거가 아니라 서버 `stakes`**. 0 칸은 서버 목록에 0 이 있고 문이 열렸을 때만 맨 앞에. */
+    val offeredStakes: List<GomokuStake>
+        get() = DuelStakes.offered(GomokuStake.entries, { it.rawValue }, duelGroup.serverStakes, stakeFreeOpen)
+
     var incoming: List<GomokuInvite> by mutableStateOf(emptyList())
     var outgoing: GomokuInvite? by mutableStateOf(null)
 
@@ -680,6 +697,7 @@ class GomokuStore(
         noteServerNow(response.serverNowMs)
         if (lobbyLoadFailed) lobbyLoadFailed = false
         if (!hasLoadedLobby) hasLoadedLobby = true
+        duelGroup.noteServerStakes(response.stakes)
         val seconds = response.turnSeconds
         if (seconds != null && seconds > 0 && turnSeconds != seconds) turnSeconds = seconds
         // 1 이하는 받지 않는다 — 임계값이 1이면 경고 조건(streak == 0)이 판 시작부터 참이 되어 매 판 뜬다.
@@ -1541,6 +1559,7 @@ class GomokuStore(
         if (users.isNotEmpty()) users = emptyList()
         if (record != null) record = null
         if (selectedStake != GomokuStake.three) selectedStake = GomokuStake.three
+        duelGroup.reset()
         if (incoming.isNotEmpty()) incoming = emptyList()
         // 차단으로 걷어낸 상대도 계정에 묶인다.
         if (hiddenPeerIDs.isNotEmpty()) hiddenPeerIDs = emptySet()
@@ -1597,10 +1616,17 @@ class GomokuStore(
 
     // MARK: - 채팅 동작
 
-    /** 입력칸의 글을 보낸다. 판정은 `canSendChatNow` 와 같은 한 벌이고 길이 초과만은 **여기서 말한다**. */
+    /**
+     * 입력칸의 글을 보낸다. 판정은 `canSendChatNow` 와 같은 한 벌이고 길이 초과만은 **여기서 말한다**.
+     * 〔판 10〕 폰 서랍에는 입력칸이 없다(두 모드 — A-16). group 모드에서는 서버도 자유 글을 `invalid` 로 막으므로 여기서 먼저 막고 한 줄로 말한다.
+     */
     fun sendChatDraft() {
         val current = match
         if (isSendingChat || current == null) return
+        if (isGroupMode) {
+            setChatNotice(DuelGroupText.quickPhrasesOnly)
+            return
+        }
         when (val verdict = GomokuChatBody.validate(chatDraft, RulesWireTextRules, chatMaxLength)) {
             // 빈 입력은 말없이 무시한다. 여기서 안내를 띄우면 ↩ 를 한 번 헛친 사람이 혼난다.
             MessageBodyValidation.Empty -> return
@@ -1611,10 +1637,23 @@ class GomokuStore(
     }
 
     /** 빠른 문구 한 건. 서버로 가는 것은 **코드**이고, 쓰다 만 초안은 건드리지 않는다. */
-    fun sendQuick(phrase: GomokuQuickPhrase) {
+    fun sendQuick(phrase: GomokuQuickPhrase) = sendQuick(phrase.rawValue)
+
+    /**
+     * 〔판 10 · WP-05〕 빠른 문구 한 건을 **코드(id)** 로 보낸다(`p_kind='quick'`, `p_body=<id>` — Q-16). 목록([DuelGroupState.quickPhrases])에 없는
+     * 코드는 보내지 않는다(서버가 group 모드에서 어차피 `invalid` 로 막는다).
+     */
+    fun sendQuick(id: String) {
         val current = match
         if (isSendingChat || current == null) return
-        sendChat(GomokuChatKind.quick, phrase.rawValue, current.id, clearsDraft = false)
+        if (duelGroup.quickPhrases.none { it.id == id }) return
+        sendChat(GomokuChatKind.quick, id, current.id, clearsDraft = false)
+    }
+
+    /** 빠른 문구 목록을 서버에서 한 번 받는다(서랍이 보일 때 — 세션마다 한 번, 실패해도 오목 여덟이 이미 그려져 있다). */
+    fun loadQuickPhrasesIfNeeded() {
+        if (duelGroup.quickPhrasesLoaded || host?.session == null) return
+        launch { duelGroup.refreshQuickPhrases(host) }
     }
 
     /** 이 판 채팅 끄기·켜기. 음소거는 내 화면 설정이 아니라 **서버가 아는 판 상태**라 상대 화면에도 뜬다. */
@@ -1745,7 +1784,8 @@ class GomokuStore(
         if (seq < 1) return null
         val isQuick = row.kind == GomokuChatKind.quick.rawValue
         val quick = if (isQuick) GomokuQuickPhrase.fromRawValue(row.body ?: "") else null
-        val body = if (isQuick) (quick?.text ?: GomokuNoticeText.chatUnknownQuick) else (row.body ?: "")
+        // 〔판 10〕 글은 서버 목록(duel_quick_phrases)이 먼저, 없으면 오목 여덟 — 운영자가 글을 고쳐도 두 사람이 같은 글을 본다.
+        val body = if (isQuick) (duelGroup.quickText(row.body ?: "") ?: GomokuNoticeText.chatUnknownQuick) else (row.body ?: "")
         if (body.isEmpty()) return null
         return GomokuChatMessage(seq = seq, isMine = row.mine ?: false, sentAt = deviceDate(row.createdMs) ?: clock(), quick = quick, body = body)
     }
@@ -1899,7 +1939,8 @@ class GomokuStore(
         if (id.isNullOrEmpty()) return null
         val a = peerUser(row.a, working = true, capable = true, inMatch = true) ?: return null
         val b = peerUser(row.b, working = true, capable = true, inMatch = true) ?: return null
-        // 판돈은 서버 CHECK 가 3·5·10 으로 묶어 둔 값이다. 서버가 그 표를 넓히는 날 이 줄이 먼저 막는다.
+        // 판돈은 서버 CHECK(0·3·5·10)가 묶은 값이다. 0(판돈 없이 — group 모드)도 열거에 있어 카드가 남는다(WP-05 회귀 그물).
+        // 그 밖의 모르는 값은 여전히 카드를 만들지 않는다(그 판돈을 말할 문구가 없다).
         val stake = GomokuStake.fromRawValue(row.stake) ?: return null
         val startedAt = deviceDate(row.startedMs) ?: return null
         // 안 싣는 서버면 0 — 카드는 그냥 눈 아이콘을 안 그린다(없는 숫자를 지어내지 않는다).

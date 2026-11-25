@@ -33,8 +33,9 @@ enum class ReversiPhase { lobby, playing, result }
 enum class ReversiAvailability { available, updateRequired, serverMissing }
 
 /** 판돈(루비). 승자 2× · 수수료 0 · 무승부 각자 환불(DEC:19). 판정은 서버가 한다 — 스토어는 서버가 준 잔액만 옮긴다. */
+/** 〔판 10〕 0 = 판돈 없이(서버 CHECK 0·3·5·10 — group 모드에서만, 계약 §1-10). */
 enum class ReversiStake(val rawValue: Int) {
-    three(3), five(5), ten(10);
+    zero(0), three(3), five(5), ten(10);
 
     companion object {
         fun of(raw: Int?): ReversiStake? = entries.firstOrNull { it.rawValue == raw }
@@ -342,6 +343,8 @@ object ReversiNoticeText {
     private fun common(status: ReversiRPCStatus): String = when (status) {
         ReversiRPCStatus.unsupportedClient -> updateRequired
         ReversiRPCStatus.unauthorized -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다).
+        ReversiRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

@@ -231,7 +231,12 @@ data class GamesReversiMatchChrome(
                 autoStreakWarning = if (finished) null else ReversiPhoneText.autoStreakWarning(match.myAutoStreak, lossStreak),
                 clockLine = ReversiPhoneText.clockLine(isAI, turnSeconds, lossStreak),
                 turnSeconds = turnSeconds,
-                resignConfirmTitle = if (isAI) ReversiPhoneText.aiResignConfirmTitle else ReversiPhoneText.resignConfirmTitle,
+                resignConfirmTitle = when {
+                    isAI -> ReversiPhoneText.aiResignConfirmTitle
+                    // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
+                    match.stake <= 0 -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree
+                    else -> ReversiPhoneText.resignConfirmTitle
+                },
                 resignConfirmMessage = if (isAI) ReversiPhoneText.aiNoRecord else ReversiPhoneText.resignConfirmMessage,
                 result = if (finished) makeResult(match, isAI) else null,
             )
@@ -279,7 +284,9 @@ data class GamesReversiMatchChrome(
             // 환불 한 줄은 **무승부일 때만**이고 로봇 판에는 없다(걸린 루비가 없다 — 대신 기록이 안 남는다는 한 줄).
             val note = when {
                 isAI -> ReversiPhoneText.aiNoRecord
-                isDraw && match.stake > 0 -> ReversiPhoneText.drawRefund(match.stake)
+                // 〔판 10〕 판돈 없는 판은 루비 칸 대신 이 한 줄(무승부여도 돌려받을 루비가 없다).
+                match.stake <= 0 -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch
+                isDraw -> ReversiPhoneText.drawRefund(match.stake)
                 else -> null
             }
             val subject = if (isAI) ReversiPhoneText.aiName else ReversiPhoneText.opponentFallbackName
@@ -288,7 +295,7 @@ data class GamesReversiMatchChrome(
                 title = ReversiPhoneText.outcomeTitle(outcome),
                 reason = ReversiPhoneText.endReason(match.endReason, outcome, subject, maxOf(1, match.autoAbandonStreak)),
                 tint = tint, rubyDelta = delta, rubyDeltaText = ReversiPhoneText.rubyDelta(delta),
-                showsRubyDelta = !isAI, rubyNote = note, scoreLine = scoreLine(match),
+                showsRubyDelta = !isAI && match.stake > 0, rubyNote = note, scoreLine = scoreLine(match),
                 opponentLine = if (isAI) ReversiPhoneText.aiOpponentLine else ReversiPhoneText.opponentLine(name.ifEmpty { ReversiPhoneText.opponentFallbackName }),
                 isDraw = isDraw,
             )

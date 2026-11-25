@@ -84,6 +84,8 @@ enum class DuelRoomStatus(val rawValue: String) {
     ok("ok"), unauthorized("unauthorized"), invalid("invalid"), insufficient("insufficient"), busy("busy"), stale("stale"),
     focused("focused"), blackout("blackout"), unsupportedClient("unsupported_client"), unsupportedGame("unsupported_game"),
     notFound("not_found"), roomGone("room_gone"), ownRoom("own_room"), updateRequired("update_required"), hostBusy("host_busy"),
+    /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
+    suspended("suspended"),
     unknown("");
 
     companion object {
@@ -196,7 +198,18 @@ object DuelRoomText {
     const val stakeLabel = "판돈"
     fun otherGameRoom(game: DuelRoomGame): String = "${game.title} 방을 열어 두었어요"
     fun waiting(seconds: Long): String = if (seconds < 60) "방금" else "${seconds / 60}분째 기다림"
-    fun stakeLine(stake: Long): String = "$stake · 이기면 +$stake"
+
+    /** 〔판 10〕 판돈 0 의 이름(대결 8종 `DuelGroupText.stakeFree` 와 같은 글 — '+0' · '루비 0' 을 만들지 않는다). */
+    const val stakeFree = "판돈 없이"
+
+    /** 〔판 10〕 정지된 계정(대결 8종 `DuelGroupText.suspended` 와 같은 글). */
+    const val suspended = "이용이 정지된 계정이라 지금은 대결할 수 없어요"
+
+    /** 내 방 줄: 0 → "판돈 없이", 그 밖 → "N · 이기면 +N". */
+    fun stakeLine(stake: Long): String = if (stake <= 0) stakeFree else "$stake · 이기면 +$stake"
+
+    /** 기다리는 방 줄 부제: 0 → "판돈 없이 · 방금", 그 밖 → "N · 방금"(N 앞에 루비 그림 — 0 이면 그림도 없다). */
+    fun roomLine(stake: Long, waitedSeconds: Long): String = "${if (stake <= 0) stakeFree else "$stake"} · ${waiting(waitedSeconds)}"
 
     /** 상태별 안내(열기 · 참가 · 닫기의 실패). */
     fun notice(status: DuelRoomStatus, need: Long? = null): String? = when (status) {
@@ -209,6 +222,7 @@ object DuelRoomText {
         DuelRoomStatus.updateRequired, DuelRoomStatus.unsupportedGame, DuelRoomStatus.unsupportedClient -> "앱을 업데이트하면 방을 쓸 수 있어요"
         DuelRoomStatus.blackout -> "지금은 대결 신청을 받지 않는 시간이에요"
         DuelRoomStatus.hostBusy -> "방장이 다른 신청을 기다리는 중이에요 · 잠시 뒤에 다시"
+        DuelRoomStatus.suspended -> suspended
         DuelRoomStatus.notFound, DuelRoomStatus.stale -> "방이 바뀌었어요 · 다시 불러올게요"
         DuelRoomStatus.invalid, DuelRoomStatus.unauthorized, DuelRoomStatus.unknown -> "잠시 뒤에 다시 해 주세요"
     }

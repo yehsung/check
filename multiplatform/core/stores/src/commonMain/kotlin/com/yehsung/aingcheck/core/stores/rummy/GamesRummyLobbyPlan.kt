@@ -81,7 +81,7 @@ object RummyLobbyPhoneText {
 
     fun inviteSheetPrompt(name: String): String = "${name}님을 부를 탁자를 열어요"
 
-    fun openAndCall(stake: Long): String = "판돈 $stake 탁자 열고 부르기"
+    fun openAndCall(stake: Long): String = if (stake <= 0) "${com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree} 탁자 열고 부르기" else "판돈 $stake 탁자 열고 부르기"
 
     /** 고른 판돈이 잔액을 넘었다 — 왜 막혔는지 + 무엇을 하면 풀리는지. */
     fun stakeShort(stake: Long, balance: Long): String = "판돈 ${stake}에 루비가 모자라요(내 루비 $balance). 판돈을 낮춰 보세요."

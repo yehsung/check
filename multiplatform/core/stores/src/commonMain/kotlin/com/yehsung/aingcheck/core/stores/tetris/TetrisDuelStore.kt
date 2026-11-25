@@ -39,6 +39,8 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.time.TimeSource
+import com.yehsung.aingcheck.core.stores.games.DuelGroupState
+import com.yehsung.aingcheck.core.stores.games.DuelStakes
 
 // 1:1 테트리스 대결 스토어(v0.3.60) — 화면 상태 · 서버 동기화 · 판 구동 · 보고 루프 · RPC 호출. 맥·폰 공용(코어).
 //
@@ -296,6 +298,19 @@ class TetrisDuelStore(
     // 순위(로직은 TetrisDuelStoreGame.kt 의 순위 절).
     /** **순위 적재의 주 스위치. 기본 false.** 공용 스토어라 그리지도 않는 기기가 순위를 당기지 않게 한다. */
     var rankingEnabled: Boolean by mutableStateOf(false)
+
+    /** 〔판 10 · WP-05〕 대결 묶음 상태(서버 판돈 목록 · 순위 범위). 로그아웃 reset 이 비운다. */
+    val duelGroup: DuelGroupState = DuelGroupState()
+
+    /** '판돈 없이' 기능 문(`features.stake_free`). 호스트가 없으면(미리보기) 꺼짐. */
+    val stakeFreeOpen: Boolean get() = host?.groupGates?.stakeFree == true
+
+    /** group 모드인가(로비 글 · 빠른 문구만). 모르면 legacy. */
+    val isGroupMode: Boolean get() = host?.groupGates?.isGroupMode == true
+
+    /** 판돈 시트가 그릴 칸 — **열거가 아니라 서버 `stakes`**. 0 칸은 서버 목록에 0 이 있고 문이 열렸을 때만 맨 앞에. */
+    val offeredStakes: List<TetrisDuelStake>
+        get() = DuelStakes.offered(TetrisDuelStake.entries, { it.rawValue.toLong() }, duelGroup.serverStakes, stakeFreeOpen)
     var ranking: TetrisDuelRankingBoard? by mutableStateOf(null)
     var rankingLoadFailed: Boolean by mutableStateOf(false)
     var hasLoadedRanking: Boolean by mutableStateOf(false)
@@ -616,6 +631,7 @@ class TetrisDuelStore(
         if (availability != TetrisDuelAvailability.available) availability = TetrisDuelAvailability.available
         if (lobbyLoadFailed) lobbyLoadFailed = false
         if (!hasLoadedLobby) hasLoadedLobby = true
+        duelGroup.noteServerStakes(response.stakes)
         response.users?.let { rows ->
             val mapped = sortedForLobby(rows.mapNotNull(::user), collation)
             if (users != mapped) users = mapped
@@ -1223,6 +1239,7 @@ class TetrisDuelStore(
      * **배선 값**(`rankingEnabled` · `spectatorFeaturesEnabled` · 시계 · 주기 · UI 문)은 건드리지 않는다.
      */
     fun reset() {
+        duelGroup.reset()
         resetGeneration += 1
         stopPolling()
         discardDuel()

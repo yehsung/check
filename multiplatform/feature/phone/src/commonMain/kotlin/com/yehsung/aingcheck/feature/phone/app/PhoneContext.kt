@@ -239,6 +239,7 @@ class PhoneTetrisHost(private val context: SessionContext, private val ruby: Rub
             ruby.rubyBalance = value
         }
     override val appConfig: AppConfig get() = context.appConfig
+    override val groupGates: com.yehsung.aingcheck.core.session.app.GroupGates get() = context.serverGate.state.gates
     override val session: SupabaseSession? get() = context.sessionStore.session
     override val sessionGeneration: Int get() = context.sessionStore.sessionGeneration
     override val service: SupabaseWorkService get() = context.service

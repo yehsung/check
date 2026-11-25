@@ -16,7 +16,14 @@ enum class CrossyDuelPhase { lobby, ready, countdown, playing, finished }
 /** 흐름과 따로 서는 상태 — 이 기기가 지금 대결을 할 수 있는가. */
 enum class CrossyDuelAvailability { available, updateRequired, serverMissing }
 
-enum class CrossyDuelStake(val rawValue: Int) { three(3), five(5), ten(10) }
+/** 판돈(서버 CHECK 0·3·5·10 — 0 = 판돈 없이, group 모드에서만. 계약 §1-10). */
+enum class CrossyDuelStake(val rawValue: Int) {
+    zero(0), three(3), five(5), ten(10);
+
+    companion object {
+        fun of(raw: Int?): CrossyDuelStake? = entries.firstOrNull { it.rawValue == raw }
+    }
+}
 
 /** 판이 끝난 사유(서버 `end_reason` 글자). 모르는 글자는 unknown. */
 enum class CrossyDuelEndReason(val rawValue: String) {
@@ -230,6 +237,8 @@ object CrossyDuelNoticeText {
     fun common(status: CrossyDuelRPCStatus): String = when (status) {
         CrossyDuelRPCStatus.unsupportedClient -> updateMine
         CrossyDuelRPCStatus.notSignedIn -> signInAgain
+        // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다).
+        CrossyDuelRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
         else -> tryAgain
     }
 }

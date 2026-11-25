@@ -91,9 +91,9 @@ object RummyPhoneText {
 
     fun seats(joined: Int, max: Int): String = "$joined/${max}명"
 
-    fun stake(stake: Long?): String = "판돈 ${stake ?: 0}"
+    fun stake(stake: Long?): String = com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeLabel(stake ?: 0)
 
-    fun stakeCaption(stake: Long): String = "판돈 $stake · 끝나면 등수대로 · 한 차례 60초"
+    fun stakeCaption(stake: Long): String = if (stake <= 0) "${com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree} · 한 차례 60초" else "판돈 $stake · 끝나면 등수대로 · 한 차례 60초"
 
     /** 로비 사람 목록 머리 — 방이 없으면 방장이 되는 법, 내가 방장이면 고르라는 말, 남의 방이면 못 한다는 말. */
     fun peopleCaption(inRoom: Boolean, amHost: Boolean): String = when {
@@ -161,7 +161,7 @@ object RummyPhoneText {
 
     fun turnOf(name: String): String = "${name}님 차례예요"
 
-    fun matchPot(stake: Long?, seats: Long?): String = "판돈 ${stake ?: 0} × ${seats ?: 0}명"
+    fun matchPot(stake: Long?, seats: Long?): String = if ((stake ?: 0) <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "판돈 ${stake ?: 0} × ${seats ?: 0}명"
 
     fun seconds(value: Int): String = "${value}초"
 

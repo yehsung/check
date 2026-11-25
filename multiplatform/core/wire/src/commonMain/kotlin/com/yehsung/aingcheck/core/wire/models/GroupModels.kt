@@ -1,0 +1,422 @@
+// 계약: server-contract.md §3-2 · §13-2 ◇38·◇39 · §13-6 A·B (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-3 · §8
+package com.yehsung.aingcheck.core.wire.models
+
+import com.yehsung.aingcheck.core.wire.json.SwiftDecodableSerializer
+import com.yehsung.aingcheck.core.wire.json.SwiftDecoding
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+// 내 그룹 목록·미리보기·찾기·만들기·들어가기·요청·관리. 서버 키는 team_id 그대로, 클라 이름은 Group*(checkcore P1).
+// 응답 칸은 전부 lossy(칸 하나가 깨져도 그 칸만 null), 필수는 줄의 id 하나(없으면 그 줄을 버린다). 낱말 칸(role · visibility · join_policy ·
+// mode · status)은 String — 접기는 ServerTypes 의 object 들이 한다. 요청 본문의 null 칸은 **키째 빠진다**(= 서버 기본값, checkcore P6):
+// 이 파일의 RPC 는 기본값 없는 인자가 늘 값이 있어 JSON null 을 실을 일이 없다.
+
+// ---------------------------------------------------------------- team_mine
+
+/** `team_mine()` 응답(= 맥 `work_tick_v2.teams`). legacy 에서도 같은 모양으로 지금 팀 한 줄(§13-6 B). `mode` 는 늘 `app_bootstrap.mode` 와 같다. */
+@Serializable(with = GroupList.Serializer::class)
+data class GroupList(
+    val status: String? = null,
+    val mode: String? = null,
+    val teams: List<GroupSummary>? = null,
+) {
+    /** 처음 든 그룹 먼저(서버 순서 그대로). 상한(5)을 가정하지 않는다(Q25). */
+    val groups: List<GroupSummary> get() = teams ?: emptyList()
+
+    /** 모르는 모드·없음 = legacy. */
+    val resolvedMode: String get() = ServerMode.resolve(mode)
+
+    object Serializer : SwiftDecodableSerializer<GroupList>("GroupList") {
+        override fun deserialize(decoder: Decoder): GroupList {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupList(
+                status = c.lossyString("status"),
+                mode = c.lossyString("mode"),
+                teams = c.lossyRows("teams", GroupSummary.serializer()),
+            )
+        }
+    }
+}
+
+/** `team_mine` 한 줄. */
+@Serializable(with = GroupSummary.Serializer::class)
+data class GroupSummary(
+    val teamId: String,
+    val name: String? = null,
+    val role: String? = null,
+    val visibility: String? = null,
+    val joinPolicy: String? = null,
+    val adminManaged: Boolean? = null,
+    val memberCount: Long? = null,
+    val memberCap: Long? = null,
+    val weeklyGoalHours: Long? = null,
+    val joinedAt: String? = null,
+    val prefs: GroupPrefs? = null,
+    /** 코드를 꺼낼 수 있는 사람에게만(그룹장·부그룹장, `invite_by_members` 면 그룹원 — legacy 는 그룹원 모두). 아니면 null. */
+    val invite: GroupInvite? = null,
+    val pendingRequests: Long? = null,
+    val chatUnread: Long? = null,
+) {
+    val id: String get() = teamId
+
+    /** 모르는 역할 = 그룹원. */
+    val resolvedRole: String get() = GroupRole.resolve(role)
+
+    object Serializer : SwiftDecodableSerializer<GroupSummary>("GroupSummary") {
+        override fun deserialize(decoder: Decoder): GroupSummary {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupSummary(
+                teamId = c.string("team_id"),
+                name = c.lossyString("name"),
+                role = c.lossyString("role"),
+                visibility = c.lossyString("visibility"),
+                joinPolicy = c.lossyString("join_policy"),
+                adminManaged = c.lossyBool("admin_managed"),
+                memberCount = c.lossyLong("member_count"),
+                memberCap = c.lossyLong("member_cap"),
+                weeklyGoalHours = c.lossyLong("weekly_goal_hours"),
+                joinedAt = c.lossyString("joined_at"),
+                prefs = c.lossy("prefs", GroupPrefs.serializer()),
+                invite = c.lossy("invite", GroupInvite.serializer()),
+                pendingRequests = c.lossyLong("pending_requests"),
+                chatUnread = c.lossyLong("chat_unread"),
+            )
+        }
+    }
+}
+
+/**
+ * 그룹마다 내 설정 넷. 응답(`team_mine.prefs` · `team_set_my_prefs.prefs`)이자 **쓰기 패치**(`team_set_my_prefs.p_patch` — null 칸은 키가
+ * 빠진다 = 안 바꿈). 대화방 알림 끄기도 이것(`chatMuted = true`).
+ */
+@Serializable(with = GroupPrefs.Serializer::class)
+data class GroupPrefs(
+    val showWork: Boolean? = null,
+    val notifyMuted: Boolean? = null,
+    val chatMuted: Boolean? = null,
+    val celebrate: Boolean? = null,
+) {
+    object Serializer : KSerializer<GroupPrefs> {
+        override val descriptor: SerialDescriptor = buildClassSerialDescriptor("GroupPrefs")
+
+        override fun deserialize(decoder: Decoder): GroupPrefs {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupPrefs(
+                showWork = c.lossyBool("show_work"),
+                notifyMuted = c.lossyBool("notify_muted"),
+                chatMuted = c.lossyBool("chat_muted"),
+                celebrate = c.lossyBool("celebrate"),
+            )
+        }
+
+        override fun serialize(encoder: Encoder, value: GroupPrefs) {
+            val map = LinkedHashMap<String, JsonElement>()
+            value.showWork?.let { map["show_work"] = JsonPrimitive(it) }
+            value.notifyMuted?.let { map["notify_muted"] = JsonPrimitive(it) }
+            value.chatMuted?.let { map["chat_muted"] = JsonPrimitive(it) }
+            value.celebrate?.let { map["celebrate"] = JsonPrimitive(it) }
+            (encoder as JsonEncoder).encodeJsonElement(JsonObject(map))
+        }
+    }
+}
+
+/** 초대(`team_mine.invite`). `link` = `https://aing-check.vercel.app/g/<code>`(◇38) — 클라는 주소를 짓지 않고 이 값을 그대로 쓴다. */
+@Serializable(with = GroupInvite.Serializer::class)
+data class GroupInvite(
+    val code: String? = null,
+    val expiresAt: String? = null,
+    val maxUses: Long? = null,
+    val uses: Long? = null,
+    val link: String? = null,
+) {
+    object Serializer : SwiftDecodableSerializer<GroupInvite>("GroupInvite") {
+        override fun deserialize(decoder: Decoder): GroupInvite {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupInvite(
+                code = c.lossyString("code"),
+                expiresAt = c.lossyString("expires_at"),
+                maxUses = c.lossyLong("max_uses"),
+                uses = c.lossyLong("uses"),
+                link = c.lossyString("link"),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- team_preview · team_public_list
+
+/**
+ * `team_preview(p_code)`(anon·auth · 문지기 허용 경로). **team_id 가 없다.** legacy 에서는 어떤 코드에도 `not_enabled`(◇39).
+ * status: ok · not_found · expired(소마 포함) · used_up · full · not_enabled.
+ */
+@Serializable(with = GroupPreviewResponse.Serializer::class)
+data class GroupPreviewResponse(val status: String? = null, val team: GroupPreview? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupPreviewResponse>("GroupPreviewResponse") {
+        override fun deserialize(decoder: Decoder): GroupPreviewResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupPreviewResponse(status = c.lossyString("status"), team = c.lossy("team", GroupPreview.serializer()))
+        }
+    }
+}
+
+@Serializable(with = GroupPreview.Serializer::class)
+data class GroupPreview(
+    /** 운영자가 가린 이름이면 null(+ [nameHidden] true). */
+    val name: String? = null,
+    val memberCount: Long? = null,
+    val weeklyGoalHours: Long? = null,
+    val joinPolicy: String? = null,
+    val visibility: String? = null,
+    /** 계약 ◇39·서버 초안 G01b 의 칸 — checkcore 모델에는 없다(더하기만 함). */
+    val nameHidden: Boolean? = null,
+) {
+    object Serializer : SwiftDecodableSerializer<GroupPreview>("GroupPreview") {
+        override fun deserialize(decoder: Decoder): GroupPreview {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupPreview(
+                name = c.lossyString("name"),
+                memberCount = c.lossyLong("member_count"),
+                weeklyGoalHours = c.lossyLong("weekly_goal_hours"),
+                joinPolicy = c.lossyString("join_policy"),
+                visibility = c.lossyString("visibility"),
+                nameHidden = c.lossyBool("name_hidden"),
+            )
+        }
+    }
+}
+
+/** `team_public_list(p_query, p_limit, p_after)`. status: ok · not_enabled. `next` 는 불투명(글자든 수든 받은 꼴로 [TeamPublicListRequest.pAfter] 에). */
+@Serializable(with = PublicGroupPage.Serializer::class)
+data class PublicGroupPage(
+    val status: String? = null,
+    val items: List<PublicGroupItem>? = null,
+    val next: JsonPrimitive? = null,
+) {
+    object Serializer : SwiftDecodableSerializer<PublicGroupPage>("PublicGroupPage") {
+        override fun deserialize(decoder: Decoder): PublicGroupPage {
+            val c = SwiftDecoding.keyed(decoder)
+            return PublicGroupPage(
+                status = c.lossyString("status"),
+                items = c.lossyRows("items", PublicGroupItem.serializer()),
+                next = c.lossyCursor("next"),
+            )
+        }
+    }
+}
+
+@Serializable(with = PublicGroupItem.Serializer::class)
+data class PublicGroupItem(
+    val teamId: String,
+    val name: String? = null,
+    val memberCount: Long? = null,
+    val joinPolicy: String? = null,
+    val weeklyGoalHours: Long? = null,
+    val createdAt: String? = null,
+) {
+    val id: String get() = teamId
+
+    object Serializer : SwiftDecodableSerializer<PublicGroupItem>("PublicGroupItem") {
+        override fun deserialize(decoder: Decoder): PublicGroupItem {
+            val c = SwiftDecoding.keyed(decoder)
+            return PublicGroupItem(
+                teamId = c.string("team_id"),
+                name = c.lossyString("name"),
+                memberCount = c.lossyLong("member_count"),
+                joinPolicy = c.lossyString("join_policy"),
+                weeklyGoalHours = c.lossyLong("weekly_goal_hours"),
+                createdAt = c.lossyString("created_at"),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 쓰기 응답
+
+/** `team_create`. status: ok · not_allowed · limit_teams · limit_created · limit_daily · name_invalid · suspended · not_enabled. */
+@Serializable(with = GroupCreateResponse.Serializer::class)
+data class GroupCreateResponse(val status: String? = null, val teamId: String? = null, val inviteCode: String? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupCreateResponse>("GroupCreateResponse") {
+        override fun deserialize(decoder: Decoder): GroupCreateResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupCreateResponse(status = c.lossyString("status"), teamId = c.lossyString("team_id"), inviteCode = c.lossyString("invite_code"))
+        }
+    }
+}
+
+/**
+ * `team_join` · `team_join_public`. status: ok · requested · already_member · not_found · expired · used_up · full · limit_teams · suspended ·
+ * not_enabled. `requested` 일 때 team_id 가 오는지는 Q21(제안: 온다).
+ */
+@Serializable(with = GroupJoinResponse.Serializer::class)
+data class GroupJoinResponse(val status: String? = null, val teamId: String? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupJoinResponse>("GroupJoinResponse") {
+        override fun deserialize(decoder: Decoder): GroupJoinResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupJoinResponse(status = c.lossyString("status"), teamId = c.lossyString("team_id"))
+        }
+    }
+}
+
+/** `team_requests(p_team_id)`(그룹장·부그룹장). status: ok · forbidden. */
+@Serializable(with = GroupJoinRequestList.Serializer::class)
+data class GroupJoinRequestList(val status: String? = null, val items: List<GroupJoinRequest>? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupJoinRequestList>("GroupJoinRequestList") {
+        override fun deserialize(decoder: Decoder): GroupJoinRequestList {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupJoinRequestList(status = c.lossyString("status"), items = c.lossyRows("items", GroupJoinRequest.serializer()))
+        }
+    }
+}
+
+/** 받은 요청 한 줄. `user` 는 그룹 밖 사람이라 별명·캐릭터만 온다(나머지 null). 사람 줄이 null·깨짐이어도 요청 줄은 남는다. */
+@Serializable(with = GroupJoinRequest.Serializer::class)
+data class GroupJoinRequest(val requestId: String, val user: PersonCard? = null, val createdAt: String? = null) {
+    val id: String get() = requestId
+
+    object Serializer : SwiftDecodableSerializer<GroupJoinRequest>("GroupJoinRequest") {
+        override fun deserialize(decoder: Decoder): GroupJoinRequest {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupJoinRequest(
+                requestId = c.string("request_id"),
+                user = c.lossy("user", PersonCard.serializer()),
+                createdAt = c.lossyString("created_at"),
+            )
+        }
+    }
+}
+
+/** `team_leave`. status: ok · owner_must_transfer · not_member. 혼자인 그룹장 = 해산으로 끝남 — 그때 모양은 Q21(제안 칸 둘). */
+@Serializable(with = GroupLeaveResponse.Serializer::class)
+data class GroupLeaveResponse(val status: String? = null, val disbanded: Boolean? = null, val purgeAt: String? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupLeaveResponse>("GroupLeaveResponse") {
+        override fun deserialize(decoder: Decoder): GroupLeaveResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupLeaveResponse(status = c.lossyString("status"), disbanded = c.lossyBool("disbanded"), purgeAt = c.lossyString("purge_at"))
+        }
+    }
+}
+
+/** `team_disband`. status: ok · forbidden. */
+@Serializable(with = GroupDisbandResponse.Serializer::class)
+data class GroupDisbandResponse(val status: String? = null, val purgeAt: String? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupDisbandResponse>("GroupDisbandResponse") {
+        override fun deserialize(decoder: Decoder): GroupDisbandResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupDisbandResponse(status = c.lossyString("status"), purgeAt = c.lossyString("purge_at"))
+        }
+    }
+}
+
+/** `team_update(p_team_id, p_patch)`. status: ok · forbidden · name_invalid · invalid. `team` 모양은 Q20(제안: team_mine 한 줄). */
+@Serializable(with = GroupUpdateResponse.Serializer::class)
+data class GroupUpdateResponse(val status: String? = null, val team: GroupSummary? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupUpdateResponse>("GroupUpdateResponse") {
+        override fun deserialize(decoder: Decoder): GroupUpdateResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupUpdateResponse(status = c.lossyString("status"), team = c.lossy("team", GroupSummary.serializer()))
+        }
+    }
+}
+
+/** `team_rotate_code`. status: ok · forbidden. */
+@Serializable(with = GroupRotateCodeResponse.Serializer::class)
+data class GroupRotateCodeResponse(val status: String? = null, val inviteCode: String? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupRotateCodeResponse>("GroupRotateCodeResponse") {
+        override fun deserialize(decoder: Decoder): GroupRotateCodeResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupRotateCodeResponse(status = c.lossyString("status"), inviteCode = c.lossyString("invite_code"))
+        }
+    }
+}
+
+/** `team_set_my_prefs`. status: ok · not_member. */
+@Serializable(with = GroupPrefsResponse.Serializer::class)
+data class GroupPrefsResponse(val status: String? = null, val prefs: GroupPrefs? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupPrefsResponse>("GroupPrefsResponse") {
+        override fun deserialize(decoder: Decoder): GroupPrefsResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupPrefsResponse(status = c.lossyString("status"), prefs = c.lossy("prefs", GroupPrefs.serializer()))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 요청 본문(p_* — null 칸은 키째 빠진다 = 서버 기본값)
+
+/**
+ * `team_update.p_patch`. 키: name · visibility · join_policy · invite_by_members(그룹장) · weekly_goal_hours(그룹장·부그룹장). null = 안 바꿈.
+ * 주간 목표 바꾸기도 이것(`GroupPatch(weeklyGoalHours = N)`).
+ */
+@Serializable
+data class GroupPatch(
+    @SerialName("name") val name: String? = null,
+    @SerialName("visibility") val visibility: String? = null,
+    @SerialName("join_policy") val joinPolicy: String? = null,
+    @SerialName("invite_by_members") val inviteByMembers: Boolean? = null,
+    @SerialName("weekly_goal_hours") val weeklyGoalHours: Long? = null,
+)
+
+/** `{p_team_id}` — team_join_public · team_request_cancel · team_requests · team_leave · team_disband. */
+@Serializable
+data class TeamIDRequest(@SerialName("p_team_id") val pTeamId: String)
+
+/** `{p_code}` — team_preview · team_join. */
+@Serializable
+data class TeamCodeRequest(@SerialName("p_code") val pCode: String)
+
+/** `{p_team_id, p_user_id}` — team_kick · team_transfer_owner. */
+@Serializable
+data class TeamMemberRequest(@SerialName("p_team_id") val pTeamId: String, @SerialName("p_user_id") val pUserId: String)
+
+/** `team_set_role` — deputy ↔ member. */
+@Serializable
+data class TeamSetRoleRequest(
+    @SerialName("p_team_id") val pTeamId: String,
+    @SerialName("p_user_id") val pUserId: String,
+    @SerialName("p_role") val pRole: String,
+)
+
+@Serializable
+data class TeamRequestDecideRequest(@SerialName("p_request_id") val pRequestId: String, @SerialName("p_approve") val pApprove: Boolean)
+
+/** `{p_team_id, p_patch}` — team_update(`GroupPatch`) · team_set_my_prefs(`GroupPrefs`). 직렬화기는 `TeamPatchRequest.serializer(<패치>.serializer())`. */
+@Serializable
+data class TeamPatchRequest<P>(@SerialName("p_team_id") val pTeamId: String, @SerialName("p_patch") val pPatch: P)
+
+/** `team_create` — 서버 기본값: 목표 60 · public · open · 요청 id null. 요청 id 는 두 번 눌림 막기(재시도에 같은 uuid). */
+@Serializable
+data class TeamCreateRequest(
+    @SerialName("p_name") val pName: String,
+    @SerialName("p_weekly_goal_hours") val pWeeklyGoalHours: Long? = null,
+    @SerialName("p_visibility") val pVisibility: String? = null,
+    @SerialName("p_join_policy") val pJoinPolicy: String? = null,
+    @SerialName("p_request_id") val pRequestId: String? = null,
+)
+
+/** `team_public_list` — 서버 기본값: 찾을 말 null · 30줄 · 처음부터. [pAfter] 는 받은 `next` 그대로(글자든 수든). */
+@Serializable
+data class TeamPublicListRequest(
+    @SerialName("p_query") val pQuery: String? = null,
+    @SerialName("p_limit") val pLimit: Long? = null,
+    @SerialName("p_after") val pAfter: JsonPrimitive? = null,
+)
+
+/** `team_rotate_code` — 만료·횟수 null = 없음(서버 기본값). */
+@Serializable
+data class TeamRotateCodeRequest(
+    @SerialName("p_team_id") val pTeamId: String,
+    @SerialName("p_expires_at") val pExpiresAt: String? = null,
+    @SerialName("p_max_uses") val pMaxUses: Long? = null,
+)
+
+/** `team_megaphone_hide(p_megaphone_id)`(계약 §3-8 · checkcore §4-5 `hideGroupMegaphone`). */
+@Serializable
+data class TeamMegaphoneHideRequest(@SerialName("p_megaphone_id") val pMegaphoneId: String)

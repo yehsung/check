@@ -1,0 +1,109 @@
+// 계약: server-contract.md §3-6 · §1-11 · §13-6 I (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-5 · §8
+//   픽스처: checkcore 초안 ContractDecodeTests.swift(chat — bigint id · 정수/글자 커서 · 사진 경로) · 계약 §3-6 칸 — 전부 합성.
+package com.yehsung.aingcheck.core.wire.group
+
+import com.yehsung.aingcheck.core.wire.models.GroupChatPage
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhoto
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoPath
+import com.yehsung.aingcheck.core.wire.models.GroupChatSendResponse
+import com.yehsung.aingcheck.core.wire.models.GroupChatUnreadList
+import com.yehsung.aingcheck.core.wire.models.PersonCard
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
+import com.yehsung.aingcheck.core.wire.models.TeamChatMarkReadRequest
+import com.yehsung.aingcheck.core.wire.models.TeamChatPageRequest
+import com.yehsung.aingcheck.core.wire.models.TeamChatSendPhotoRequest
+import com.yehsung.aingcheck.core.wire.models.TeamChatSendRequest
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class GroupChatModelsDecodeTest {
+    // 없으면: 글 id 가 2^53 을 넘는 bigint 에서 반올림되거나(Double 경유), 탈퇴한 사람 글(from null)이 사라진다. 커서 12 → 다음 p_before 12.
+    @Test
+    fun chatPageSwiftDraftFixture() {
+        val page = decodeWire(
+            GroupChatPage.serializer(),
+            """{"status":"ok","items":[{"message_id":9007199254740991,"from":null,"from_deleted":true,"body":"안녕","photo":null,"created_at":"2026-12-01T00:00:00Z","hidden":false}],"next":12}""",
+        )
+        val m = page.items!!.single()
+        assertEquals(9_007_199_254_740_991L, m.messageId)
+        assertNull(m.from)
+        assertEquals(true, m.fromDeleted)
+        assertEquals("안녕", m.body)
+        assertNull(m.photo)
+        assertEquals(false, m.hidden)
+        assertEquals(JsonPrimitive(12), page.next)
+        assertEquals(12L, page.nextBefore)
+    }
+
+    // 없으면: 그룹 밖 보낸 사람(사진·상태 null) · 사진 글 · 가린 글 · 글자로 온 id 중 하나가 쪽 전체를 깨뜨린다. id 없는 줄만 버린다.
+    @Test
+    fun chatRowsAreLossy() {
+        val page = decodeWire(
+            GroupChatPage.serializer(),
+            """{"status":"ok","items":[
+              {"message_id":9223372036854775807,"from":{"user_id":"u1","display_name":"가","avatar_url":null,"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":"operator"},
+               "from_deleted":false,"body":null,"photo":{"path":"t1/u1/f1.jpg","width":640,"height":480},"created_at":"2026-12-01T00:00:00.123456+00:00","created_epoch_ms":1796083200123,"hidden":false},
+              {"message_id":"123","body":"글자 id","hidden":true},
+              {"body":"id 없음"},
+              {"message_id":1.5,"body":"정수 아님"}],"next":"opaque"}""",
+        )
+        val items = assertNotNull(page.items)
+        assertEquals(listOf(Long.MAX_VALUE, 123L), items.map { it.id })
+        val photo = items[0]
+        assertEquals(PersonCard(userId = "u1", displayName = "가", character = "fox", badge = "operator"), photo.from)
+        assertEquals(GroupChatPhoto("t1/u1/f1.jpg", 640, 480), photo.photo)
+        assertEquals(1_796_083_200_123L, photo.createdEpochMs)
+        assertEquals(true, items[1].hidden)
+        assertEquals(JsonPrimitive("opaque"), page.next)
+        assertNull(page.nextBefore, "글자 커서가 정수가 아니면 p_before 로 못 쓴다")
+        assertEquals(34L, decodeWire(GroupChatPage.serializer(), """{"status":"ok","items":[],"next":"34"}""").nextBefore)
+        assertNull(decodeWire(GroupChatPage.serializer(), """{"status":"ok","items":[],"next":null}""").next)
+    }
+
+    // 없으면: 보내기 응답의 bigint id · 모르는 상태값(접기) · 안 읽은 수 줄 이름이 어긋난다.
+    @Test
+    fun sendResponseAndUnread() {
+        assertEquals(
+            GroupChatSendResponse("ok", 42L, "2026-12-01T00:00:00Z", null),
+            decodeWire(GroupChatSendResponse.serializer(), """{"status":"ok","message_id":42,"created_at":"2026-12-01T00:00:00Z"}"""),
+        )
+        val flood = decodeWire(GroupChatSendResponse.serializer(), """{"status":"flood"}""")
+        assertEquals(RPCStatus.flood, RPCStatus.recognized(flood.status, RPCStatusWords.teamChatSend))
+        val unknown = decodeWire(GroupChatSendResponse.serializer(), """{"status":"slow_down"}""")
+        assertNull(RPCStatus.recognized(unknown.status, RPCStatusWords.teamChatSend))
+        val unread = decodeWire(GroupChatUnreadList.serializer(), """{"status":"ok","items":[{"team_id":"t1","unread":4},{"unread":2},{"team_id":"t2","unread":"many"}]}""")
+        assertEquals(listOf("t1" to 4L, "t2" to null), unread.items?.map { it.teamId to it.unread })
+    }
+
+    // 없으면: 사진 글 본문에서 `p_body` 키가 빠져, 계약 서명(p_body 기본값 뒤에 기본값 없는 인자)이 어느 쪽으로 고쳐지느냐에 따라 PGRST202 가 난다.
+    @Test
+    fun requestBodies() {
+        assertEquals(
+            """{"p_body":null,"p_client_message_id":"c1","p_height":480,"p_photo_path":"t1/u1/f1.jpg","p_team_id":"t1","p_width":640}""",
+            sortedBody(TeamChatSendPhotoRequest.serializer(), TeamChatSendPhotoRequest("t1", "t1/u1/f1.jpg", 640, 480, null, "c1")),
+        )
+        assertEquals(
+            """{"p_body":"설명","p_client_message_id":"c1","p_height":480,"p_photo_path":"t1/u1/f1.jpg","p_team_id":"t1","p_width":640}""",
+            sortedBody(TeamChatSendPhotoRequest.serializer(), TeamChatSendPhotoRequest("t1", "t1/u1/f1.jpg", 640, 480, "설명", "c1")),
+        )
+        assertEquals("""{"p_body":"안녕","p_client_message_id":"c1","p_team_id":"t1"}""", sortedBody(TeamChatSendRequest.serializer(), TeamChatSendRequest("t1", "안녕", "c1")))
+        assertEquals("""{"p_team_id":"t1"}""", sortedBody(TeamChatPageRequest.serializer(), TeamChatPageRequest("t1")))
+        assertEquals("""{"p_before":120,"p_limit":30,"p_team_id":"t1"}""", sortedBody(TeamChatPageRequest.serializer(), TeamChatPageRequest("t1", 120, 30)))
+        assertEquals("""{"p_team_id":"t1","p_up_to":9007199254740993}""", sortedBody(TeamChatMarkReadRequest.serializer(), TeamChatMarkReadRequest("t1", 9_007_199_254_740_993L)))
+    }
+
+    // 없으면: 사진 경로가 대문자 uuid 로 만들어져 서버 정책(경로의 team_id·uid 글자 비교)에 막힌다. checkcore 초안 골든과 같은 글자.
+    @Test
+    fun photoPathIsLowercase() {
+        assertEquals(
+            "t/u/00000000-0000-0000-0000-000000000001.jpg",
+            GroupChatPhotoPath.objectPath("T", "U", "00000000-0000-0000-0000-000000000001"),
+        )
+        assertEquals("team-chat-photos", GroupChatPhotoPath.bucket)
+        assertEquals(5L * 1024 * 1024, GroupChatPhotoPath.maxBytes)
+    }
+}

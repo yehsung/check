@@ -17,6 +17,7 @@ package enum GroupConsentText {
     package static let defaultNote = "12월 1일부터 '팀'이 '그룹'이 되면서 약관과 처리방침이 바뀌어요"
     package static let confirm = "확인"
     package static let failed = "확인하지 못했어요. 잠시 뒤 다시 눌러 주세요"
+    /// '만 14세가 안 됐어요' → 쓸 수 없다는 안내 + [로그아웃] [계정 삭제](대표 #d_OmMkwSxy2YaR "쓸 수 없다고 알리고 로그아웃·계정 삭제 단추를 보여 주기" — 세 기기 같음).
     package static let under14 = "만 14세가 안 됐어요"
     package static let under14Title = "만 14세 미만은 아잉체크를 쓸 수 없어요"
     package static let under14Body = "로그아웃하거나 계정을 지울 수 있어요."

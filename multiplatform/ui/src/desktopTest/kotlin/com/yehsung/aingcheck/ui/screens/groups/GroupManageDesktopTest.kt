@@ -1,0 +1,431 @@
+// 계약: server-contract.md §3-2(역할표 · team_update · team_rotate_code · team_requests · team_request_decide · team_leave · team_transfer_owner ·
+// team_set_my_prefs) · §3-3 team_status_board · §5-1 team · §13-2 ◇38 · §13-6 A·B·K · §13-7 (g1) · WBS WP-08 시험 · layout-B.md
+//
+// 〔판 10 · WP-08〕 데스크톱 오프스크린(java.awt.headless=true) 두 갈래:
+//  ① 스냅숏(밝음 — 세 번 그려 같다 · 골든과 같다 · 한 군데 다른 기준선은 다르다). 골든: ui/snapshots/screens/groups/desktop/.
+//     그룹 설정(톱니) 그룹장 · 부그룹장 · 그룹원 · 운영자 관리(소마) + 그룹 상세(그룹장).
+//  ② 화면 의미: 역할 × 단추(보임/숨김) · 그룹장 나가기 → '먼저 그룹장을 넘겨 주세요' → 고르기 → 넘기고 나가기 · 내 설정 스위치 낙관 ·
+//     요청 줄 full 문구 · 초대 시트(서버 링크 그대로 공유) · team 신호 → 화면 닫힘 + 한 줄 · legacy 닫힘 + 호출 0.
+package com.yehsung.aingcheck.ui.screens.groups
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runComposeUiTest
+import com.yehsung.aingcheck.core.stores.groups.GroupLeaveState
+import com.yehsung.aingcheck.core.stores.groups.GroupManageText
+import com.yehsung.aingcheck.core.stores.groups.GroupMembersStore
+import com.yehsung.aingcheck.core.stores.groups.GroupRequestsStore
+import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.testkit.mock.RecordedRequest
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenArt
+import com.yehsung.aingcheck.ui.screens.session.kit.ScreenArt
+import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
+import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenHarness
+import com.yehsung.aingcheck.ui.shop.W4cDesktopSnapshots
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+class GroupManageDesktopTest {
+    @BeforeTest
+    fun headless() {
+        System.setProperty("java.awt.headless", "true")
+    }
+
+    private val me = DemoFixtures.DEMO_USER
+    private val link = "https://aing-check.vercel.app/g/ABCD2345"
+    private val inviteJson = """{"code":"ABCD2345","expires_at":null,"max_uses":10,"uses":3,"link":"$link"}"""
+
+    /** 한 그룹 줄(team_mine). */
+    private data class Row(
+        val role: String = "owner",
+        val adminManaged: Boolean = false,
+        val invite: Boolean = role != "member",
+        val memberCount: Int = 3,
+        val pending: Int = 2,
+        val showWork: Boolean = true,
+        val goal: Int = 40,
+        val approval: Boolean = adminManaged,
+        val name: String = if (adminManaged) "소마" else "새벽반",
+    ) {
+        fun json(inviteJson: String): String =
+            """{"team_id":"g-1","name":"$name","role":"$role","visibility":"${if (adminManaged) "private" else "public"}",""" +
+                """"join_policy":"${if (approval) "approval" else "open"}","admin_managed":$adminManaged,"member_count":$memberCount,""" +
+                """"member_cap":${if (adminManaged) 200 else 50},"weekly_goal_hours":$goal,"joined_at":"2026-12-01T03:00:00+00:00",""" +
+                """"prefs":{"show_work":$showWork,"notify_muted":false,"chat_muted":false,"celebrate":true},""" +
+                """"invite":${if (invite && !adminManaged) inviteJson else "null"},"pending_requests":$pending,"chat_unread":4,"invite_by_members":false}"""
+    }
+
+    private fun mine(vararg rows: String): String = """{"status":"ok","mode":"group","teams":[${rows.joinToString(",")}],"requests_out":[]}"""
+
+    private fun member(id: String, name: String, role: String): String =
+        """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"aing","status_message":null,"role":"$role","center":null,""" +
+            """"focus_mode":false,"badge":null,"work":{"visible":true,"is_working":false,"working_since":null,"today_seconds":0,"week_seconds":0,"stale":false}}"""
+
+    private class Rig(val h: ScreenHarness, val groups: GroupsStore, var teamMine: String)
+
+    /** group 서버(app_bootstrap group) + 로그인 + 그룹 스토어. [extra] 는 team_mine 밖 응답(본문만 — 상태 200). */
+    private fun TestScope.rig(row: Row, extra: (RecordedRequest) -> String? = { null }): Rig {
+        val h = ScreenHarness(this, DemoFixtures(emptyList()))
+        h.serverMode = TestServerMode.group
+        lateinit var r: Rig
+        h.override = { req -> if (req.rpcName == "team_mine") r.teamMine else extra(req) }
+        h.signIn(me)
+        val groups = GroupsStore(h.context, h.storeScope)
+        r = Rig(h, groups, mine(row.json(inviteJson)))
+        advanceUntilIdle()
+        groups.refresh()
+        advanceUntilIdle()
+        check(groups.isOpen && groups.groups.size == 1) { "시험 조립: group 문 · 그룹 하나" }
+        return r
+    }
+
+    private val kitArt: ScreenArt by lazy { ScreenArt.bundledOnly() }
+
+    private fun frame(heightDp: Int, content: @Composable () -> Unit): @Composable () -> Unit =
+        W4cDesktopSnapshots.frame(false, W, heightDp) { CompositionLocalProvider(LocalScreenArt provides kitArt) { content() } }
+
+    private val noSettings = GroupSettingsActions({}, {}, {}, {})
+    private val noInfo = GroupInfoActions({}, {}, {}, {}, {}, openChat = {})
+
+    private fun ScreenHarness.groupCalls(): List<String> = requests.mapNotNull { it.rpcName }.filter { it.startsWith("team_") && it != "team_mine" }
+
+    // ================================================================ ① 스냅숏 — 톱니(그룹 설정) 네 역할 + 상세
+
+    private fun TestScope.settingsScene(row: Row, heightDp: Int): @Composable () -> Unit {
+        val store = GroupSettingsStore(rig(row).groups, "g-1")
+        return frame(heightDp) { GroupSettingsScreen(store, noSettings, scrollable = false) }
+    }
+
+    private fun TestScope.infoScene(row: Row): @Composable () -> Unit {
+        val store = GroupSettingsStore(rig(row).groups, "g-1")
+        return frame(INFO_H) { GroupInfoScreen(store, noInfo, scrollable = false) }
+    }
+
+    /** 그룹장: 나에게만 적용 + 이름 · 공개/승인/초대 허용 · 목표 · 코드 · 요청 · 그룹원 관리 · 인원 · 해산. 기준선 = 승인제 켬(스위치 하나). */
+    @Test
+    fun settingsOwnerLight() = runTest {
+        W4cDesktopSnapshots.check(
+            "screens/groups", "group-settings-owner-light", W, OWNER_H,
+            settingsScene(Row(role = "owner"), OWNER_H), settingsScene(Row(role = "owner", approval = true), OWNER_H),
+        )
+    }
+
+    /** 부그룹장: 이름 · 공개 · 해산 없음 — 목표 · 코드 · 요청 · 그룹원 관리(그룹원 내보내기)만. 기준선 = 내 근무 보이기 끔(스위치 하나). */
+    @Test
+    fun settingsDeputyLight() = runTest {
+        W4cDesktopSnapshots.check(
+            "screens/groups", "group-settings-deputy-light", W, DEPUTY_H,
+            settingsScene(Row(role = "deputy"), DEPUTY_H), settingsScene(Row(role = "deputy", showWork = false), DEPUTY_H),
+        )
+    }
+
+    /** 그룹원: 나에게만 적용 + 나가기만. 기준선 = 내 근무 보이기 끔(스위치 하나). */
+    @Test
+    fun settingsMemberLight() = runTest {
+        W4cDesktopSnapshots.check(
+            "screens/groups", "group-settings-member-light", W, MEMBER_H,
+            settingsScene(Row(role = "member"), MEMBER_H), settingsScene(Row(role = "member", showWork = false), MEMBER_H),
+        )
+    }
+
+    /** 운영자 관리 그룹(소마): 역할이 그룹장이어도 읽기만 — 나에게만 적용 + 나가기 + 안내 한 줄. 기준선 = 내 근무 보이기 끔. */
+    @Test
+    fun settingsAdminManagedLight() = runTest {
+        W4cDesktopSnapshots.check(
+            "screens/groups", "group-settings-admin-managed-light", W, ADMIN_H,
+            settingsScene(Row(role = "owner", adminManaged = true), ADMIN_H), settingsScene(Row(role = "owner", adminManaged = true, showWork = false), ADMIN_H),
+        )
+    }
+
+    /** 그룹 상세(그룹장): 내 근무 보임 줄 · 정보 · 대화방 · 초대 · 요청 · 그룹원 · 설정. 기준선 = 목표 41시간. */
+    @Test
+    fun infoOwnerLight() = runTest {
+        W4cDesktopSnapshots.check("screens/groups", "group-info-owner-light", W, INFO_H, infoScene(Row()), infoScene(Row(goal = 41)))
+    }
+
+    // ================================================================ ② 역할 × 단추
+
+    @Test
+    fun roleButtonsShowAndHide() = runTest {
+        data class Expect(val row: Row, val shown: Set<String>, val hidden: Set<String>)
+        val T = GroupManageTags
+        val cases = listOf(
+            Expect(
+                Row(role = "owner"),
+                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.NAME_FIELD, T.TOGGLE_PUBLIC, T.TOGGLE_APPROVAL, T.TOGGLE_INVITE_BY_MEMBERS, T.GOAL, T.ROW_CODE, T.ROW_MANAGE_MEMBERS, T.DISBAND, T.LEAVE, T.PREF_CHAT),
+                setOf(T.ADMIN_NOTE),
+            ),
+            Expect(
+                Row(role = "deputy"),
+                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.GOAL, T.ROW_CODE, T.ROW_MANAGE_MEMBERS, T.LEAVE),
+                setOf(T.NAME_FIELD, T.TOGGLE_PUBLIC, T.TOGGLE_APPROVAL, T.TOGGLE_INVITE_BY_MEMBERS, T.DISBAND, T.ADMIN_NOTE),
+            ),
+            Expect(
+                Row(role = "member"),
+                setOf(T.LEAVE, T.PREF_SHOW_WORK, T.PREF_NOTIFY),
+                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.GOAL, T.DISBAND, T.ROW_CODE, T.ADMIN_NOTE),
+            ),
+            Expect(Row(role = "member", invite = true), setOf(T.ROW_INVITE, T.LEAVE), setOf(T.ROW_REQUESTS, T.MANAGE)),
+            Expect(
+                Row(role = "owner", adminManaged = true),
+                setOf(T.LEAVE, T.ADMIN_NOTE, T.PREF_SHOW_WORK),
+                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.GOAL, T.DISBAND, T.NAME_FIELD),
+            ),
+        )
+        for (case in cases) {
+            val store = GroupSettingsStore(rig(case.row).groups, "g-1")
+            val seen = mutableSetOf<String>()
+            val all = case.shown + case.hidden + setOf(T.ROW_CHAT, T.GEAR)
+            for (screen in listOf<@Composable () -> Unit>(
+                { GroupInfoScreen(store, noInfo, scrollable = false) },
+                { GroupSettingsScreen(store, noSettings, scrollable = false) },
+            )) {
+                runComposeUiTest {
+                    setContent { frame(TALL_H) { screen() }() }
+                    waitForIdle()
+                    for (tag in all) if (onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) seen += tag
+                }
+            }
+            for (tag in case.shown) assertTrue(tag in seen, "${case.row}: $tag 가 보여야 한다")
+            for (tag in case.hidden) assertTrue(tag !in seen, "${case.row}: $tag 는 숨어야 한다")
+            assertTrue(T.ROW_CHAT in seen, "대화방 줄(team_chat 문 열림) — 〔WP-12 자리〕")
+            assertTrue(T.GEAR in seen, "톱니는 모든 그룹원에게")
+        }
+    }
+
+    // ================================================================ ② 그룹장 나가기 → 넘기기
+
+    @Test
+    fun ownerLeaveFlowPicksSuccessorThenLeaves() = runTest {
+        // 하네스는 응답을 고를 때 override 를 두 번 부른다 — 횟수는 기록된 요청으로 센다(부를 때마다 세면 두 배).
+        lateinit var r: Rig
+        val leaves = { r.h.requests.count { it.rpcName == "team_leave" } }
+        r = rig(Row(role = "owner")) { req ->
+            when (req.rpcName) {
+                "team_leave" -> {
+                    if (leaves() == 1) """{"status":"owner_must_transfer"}""" else {
+                        r.teamMine = mine()
+                        """{"status":"ok"}"""
+                    }
+                }
+                "team_status_board" -> """{"status":"ok","team":{"team_id":"g-1","name":"새벽반","member_count":3,"my_role":"owner"},"members":[""" +
+                    member(me, "나", "owner") + "," + member("u-2", "민트", "member") + "," + member("u-3", "달토끼", "deputy") + "]}"
+                "team_transfer_owner" -> """{"status":"ok"}"""
+                else -> null
+            }
+        }
+        val store = GroupSettingsStore(r.groups, "g-1")
+        var closed = 0
+        runComposeUiTest {
+            setContent {
+                frame(TALL_H) {
+                    GroupGoneEffect(store) { closed += 1 }
+                    GroupSettingsScreen(store, noSettings, scrollable = false)
+                }()
+            }
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.LEAVE).performClick()
+            waitForIdle()
+            onNodeWithText(GroupManageText.leaveConfirmBody).assertExists()
+            onNodeWithTag(GroupManageTags.CONFIRM).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertIs<GroupLeaveState.NeedsTransfer>(store.leaveState)
+            onNodeWithText(GroupManageText.pickSuccessor).assertExists()
+            assertTrue(onAllNodesWithText(GroupManageText.ownerMustTransfer).fetchSemanticsNodes().isNotEmpty(), "'먼저 그룹장을 넘겨 주세요'")
+            onNodeWithTag(GroupManageTags.successor("u-2")).assertExists()
+            onNodeWithTag(GroupManageTags.successor(me)).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.successor("u-3")).assertExists().performClick()
+            waitForIdle()
+            onNodeWithText(GroupManageText.transferAndLeaveTitle("달토끼")).assertExists()
+            onNodeWithTag(GroupManageTags.CONFIRM).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertEquals(GroupLeaveState.Done(disbanded = false), store.leaveState)
+            assertEquals(1, closed, "team_mine 에서 빠짐 → 화면 닫힘 한 번")
+        }
+        assertEquals(2, leaves())
+        assertTrue(r.h.requests.any { it.rpcName == "team_transfer_owner" && it.bodyText == """{"p_team_id":"g-1","p_user_id":"u-3"}""" })
+        assertEquals(GroupManageText.leftNotice("새벽반"), r.groups.notice)
+    }
+
+    // ================================================================ ② 내 설정 · 요청 · 초대
+
+    @Test
+    fun myPrefSwitchIsOptimisticAndRollsBack() = runTest {
+        var reply = """{"status":"ok","prefs":{"show_work":false,"notify_muted":false,"chat_muted":false,"celebrate":true}}"""
+        val r = rig(Row(role = "member")) { req -> if (req.rpcName == "team_set_my_prefs") reply else null }
+        val store = GroupSettingsStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupSettingsScreen(store, noSettings, scrollable = false) }() }
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.PREF_SHOW_WORK).assertIsOn().performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.PREF_SHOW_WORK).assertIsOff()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.PREF_SHOW_WORK).assertIsOff()
+            reply = """{"status":"weird"}"""
+            onNodeWithTag(GroupManageTags.PREF_NOTIFY).assertIsOff().performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.PREF_NOTIFY).assertIsOn()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.PREF_NOTIFY).assertIsOff()
+            onNodeWithText(GroupManageText.prefsFailed).assertExists()
+        }
+    }
+
+    @Test
+    fun requestRowShowsFullText() = runTest {
+        val r = rig(Row(role = "owner")) { req ->
+            when (req.rpcName) {
+                "team_requests" -> """{"status":"ok","items":[{"request_id":"r-1","user":{"user_id":"u-9","display_name":"구름","avatar_url":null,""" +
+                    """"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null},"created_at":"2026-09-17T05:00:00+00:00"}]}"""
+                "team_request_decide" -> """{"status":"full"}"""
+                else -> null
+            }
+        }
+        val store = GroupRequestsStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupRequestsScreen(store, onBack = {}, scrollable = false) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText("구름").assertExists()
+            onNodeWithTag(GroupManageTags.accept("r-1")).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.requestNotice("r-1"), useUnmergedTree = true).assertExists()
+            onNodeWithText("인원이 꽉 차서 받을 수 없어요").assertExists()
+        }
+    }
+
+    @Test
+    fun inviteSheetSharesServerLinkAsIs() = runTest {
+        val r = rig(Row(role = "deputy"))
+        val store = GroupSettingsStore(r.groups, "g-1")
+        val shared = mutableListOf<String>()
+        val copied = mutableListOf<String>()
+        val port = object : GroupInvitePort {
+            override fun share(text: String) { shared += text }
+            override fun copy(text: String) { copied += text }
+        }
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(store, port, onClose = {}) }() }
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.INVITE_CODE).assertExists()
+            onNodeWithText("10번 중 3번 썼어요").assertExists()
+            onNodeWithTag(GroupManageTags.COPY).performClick()
+            onNodeWithTag(GroupManageTags.SHARE).performClick()
+            onNodeWithTag(GroupManageTags.ROTATE).assertExists("부그룹장은 코드를 바꾼다")
+            waitForIdle()
+        }
+        assertEquals(listOf("ABCD2345"), copied)
+        assertEquals(listOf("아잉체크 ‘새벽반’ 그룹에 초대해요\n$link\n초대 코드 ABCD2345"), shared, "링크는 서버 값 그대로")
+
+        val plain = GroupSettingsStore(rig(Row(role = "member")).groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(plain, port, onClose = {}) }() }
+            waitForIdle()
+            onNodeWithText(GroupManageText.inviteStaffOnly).assertExists()
+            onNodeWithTag(GroupManageTags.SHARE).assertDoesNotExist()
+        }
+        val soma = GroupSettingsStore(rig(Row(role = "owner", adminManaged = true)).groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(soma, port, onClose = {}) }() }
+            waitForIdle()
+            onNodeWithText(GroupManageText.inviteUnavailable).assertExists()
+            onNodeWithTag(GroupManageTags.SHARE).assertDoesNotExist()
+        }
+    }
+
+    // ================================================================ ② team 신호 → 닫힘 · legacy
+
+    @Test
+    fun teamSignalClosesOpenScreensWithOneLine() = runTest {
+        val r = rig(Row(role = "member")) { req ->
+            if (req.rpcName == "team_status_board") """{"status":"ok","members":[${member(me, "나", "member")}]}""" else null
+        }
+        val settings = GroupSettingsStore(r.groups, "g-1")
+        val members = GroupMembersStore(r.groups, "g-1")
+        var closed = 0
+        runComposeUiTest {
+            setContent {
+                frame(TALL_H) {
+                    GroupGoneEffect(settings) { closed += 1 }
+                    GroupGoneEffect(members) { closed += 1 }
+                    GroupMembersScreen(members, onBack = {}, scrollable = false)
+                }()
+            }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertEquals(0, closed)
+            r.teamMine = mine() // 내보내짐 · 해산
+            r.groups.handleTeamSignal()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertEquals(2, closed, "열린 그룹 화면이 모두 닫힌다")
+        }
+        assertEquals("‘새벽반’ 그룹에서 나가게 됐어요 · 개인으로 돌아왔어요", r.groups.notice, "한 줄(고른 그룹 — 자세한 줄을 덮지 않음)")
+    }
+
+    @Test
+    fun legacyClosesImmediatelyWithZeroCalls() = runTest {
+        val h = ScreenHarness(this, DemoFixtures(emptyList()))
+        h.override = { req ->
+            if (req.rpcName == "team_mine") """{"status":"ok","mode":"legacy","teams":[${Row(role = "owner").json(inviteJson)}],"requests_out":[]}""" else null
+        }
+        h.signIn(me)
+        val groups = GroupsStore(h.context, h.storeScope)
+        advanceUntilIdle()
+        val store = GroupSettingsStore(groups, "g-1")
+        var closed = 0
+        runComposeUiTest {
+            setContent {
+                frame(TALL_H) {
+                    GroupGoneEffect(store) { closed += 1 }
+                    GroupSettingsScreen(store, noSettings, scrollable = false)
+                }()
+            }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertEquals(1, closed, "legacy = 그룹 화면 숨김(열려도 바로 닫힘)")
+            onNodeWithTag(GroupManageTags.LEAVE).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.CONFIRM).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+        }
+        assertEquals(emptyList(), h.groupCalls(), "legacy 에서 새 그룹 RPC 0")
+        assertIs<GroupLeaveState.Idle>(store.leaveState)
+        assertEquals(null, groups.notice, "되돌리는 날은 나가게 된 것이 아니다")
+    }
+
+    companion object {
+        const val W = 380
+        const val OWNER_H = 1360
+        const val DEPUTY_H = 880
+        const val MEMBER_H = 520
+        const val ADMIN_H = 600
+        const val INFO_H = 760
+        const val TALL_H = 2600
+    }
+}

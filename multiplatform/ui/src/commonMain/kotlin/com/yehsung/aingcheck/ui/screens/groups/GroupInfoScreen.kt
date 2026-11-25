@@ -1,0 +1,163 @@
+// 계약: server-contract.md §3-2 team_mine 한 줄(role · visibility · join_policy · admin_managed · member_count/member_cap · weekly_goal_hours · prefs ·
+// invite · pending_requests · chat_unread · invite_by_members §13-7) · 역할표 · §13-6 B · WBS WP-08 '그룹 상세(=정보)' · 화면 자리 layout-B.md
+// (그룹 화면 — 맨 위 '이 그룹에 내 근무가 보여요 [끄기]' · 그룹 정보 · 대화방 · 초대 요청 · 톱니는 모든 그룹원에게)
+package com.yehsung.aingcheck.ui.screens.groups
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.stores.groups.GroupManageText
+import com.yehsung.aingcheck.core.stores.groups.GroupPrefField
+import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
+import com.yehsung.aingcheck.ui.icons.AingIcon
+import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.settingscommon.AingCard
+import com.yehsung.aingcheck.ui.screens.settingscommon.AingChipLabel
+import com.yehsung.aingcheck.ui.screens.settingscommon.InlineNotice
+import com.yehsung.aingcheck.ui.screens.settingscommon.InsetGroup
+import com.yehsung.aingcheck.ui.screens.settingscommon.NoticeKind
+import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingTheme
+
+/**
+ * 상세 화면이 여는 곳. [openChat] 은 대화방 단추(〔WP-12 자리〕 — 지금은 조립이 `Dest.TeamChat(teamId)` 를 넘긴다. null 이면 줄 없음).
+ */
+class GroupInfoActions(
+    val onBack: () -> Unit,
+    val openSettings: () -> Unit,
+    val openInvite: () -> Unit,
+    val openRequests: () -> Unit,
+    val openMembers: () -> Unit,
+    val openChat: (() -> Unit)? = null,
+)
+
+/**
+ * 〔판 10 · WP-08〕 그룹 상세(정보): 내 근무 보임 한 줄 · 이름 · 역할 배지 · 인원 · 주간 목표 · 공개 · 승인제 · 그룹원 초대 허용 ·
+ * [대화방](〔WP-12 자리〕) · [초대하기](초대를 꺼낼 수 있는 사람 · 정지 아님) · [가입 요청 N](그룹장 · 부그룹장) · [그룹원] · [그룹 설정](누구나).
+ * 운영자 관리 그룹(소마)은 읽기만 — 초대 · 요청 줄 없이 안내 한 줄.
+ */
+@Composable
+fun GroupInfoScreen(store: GroupSettingsStore, actions: GroupInfoActions, modifier: Modifier = Modifier, scrollable: Boolean = true) {
+    val colors = AingTheme.colors
+    val gate = rememberServerGate(store.groups)
+    val summary = store.summary
+    val permissions = store.permissions
+    Column(modifier.fillMaxSize().background(colors.background).testTag(GroupManageTags.INFO)) {
+        GroupTopBar(GroupManageText.displayName(store.name), actions.onBack) {
+            IconButton(
+                onClick = actions.openSettings,
+                modifier = Modifier.testTag(GroupManageTags.GEAR).semantics { contentDescription = GroupManageText.settingsTitle },
+            ) { AingIcon(AppIcon.Settings, null, size = 24.dp, tint = colors.label) }
+        }
+        if (summary == null) return@Column
+        val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.fillMaxWidth().then(scroll).then(GroupBodyPadding), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
+            ShowWorkLine(store)
+            AingCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
+                    Text(
+                        GroupManageText.displayName(store.name),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.label,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 2,
+                    )
+                    GroupRoleBadge(summary.role, Modifier.testTag(GroupManageTags.ROLE_BADGE), showMember = true)
+                    if (summary.adminManaged == true) {
+                        AingChipLabel(GroupManageText.adminManagedBadge, colors.label2, modifier = Modifier.testTag(GroupManageTags.ADMIN_BADGE))
+                    }
+                }
+                GroupInfoLine(GroupManageText.infoMembers, GroupManageText.membersLine(summary.memberCount, summary.memberCap))
+                GroupInfoLine(GroupManageText.infoGoal, GroupManageText.goalLine(store.weeklyGoalHours))
+                GroupInfoLine(GroupManageText.infoVisibility, if (store.isPublic) GroupManageText.publicGroup else GroupManageText.privateGroup)
+                GroupInfoLine(GroupManageText.infoJoinPolicy, if (store.requiresApproval) GroupManageText.approvalOn else GroupManageText.approvalOff)
+                GroupInfoLine(
+                    GroupManageText.infoInviteByMembers,
+                    if (store.inviteByMembers) GroupManageText.inviteByMembersOn else GroupManageText.inviteByMembersOff,
+                )
+            }
+            if (summary.adminManaged == true) {
+                InlineNotice(GroupManageText.adminManagedNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.ADMIN_NOTE))
+            }
+            val rows = buildList<@Composable (Boolean) -> Unit> {
+                // 〔WP-12 자리〕 대화방 단추 한 줄 — WP-12 가 이 줄을 바꾼다(features.team_chat 문 · 안 읽은 수).
+                if (gate.chatOpen && actions.openChat != null) add { last -> GroupNavRow(GroupManageText.rowChat, GroupManageText.countDetail(summary.chatUnread), GroupManageTags.ROW_CHAT, last, AppIcon.ChatBubble, actions.openChat) }
+                if (permissions.canShareInvite && gate.groupEntriesOpen) {
+                    add { last -> GroupNavRow(GroupManageText.rowInvite, null, GroupManageTags.ROW_INVITE, last, AppIcon.PersonAdd, actions.openInvite) }
+                }
+                if (permissions.canManageRequests) {
+                    add { last ->
+                        GroupNavRow(GroupManageText.rowRequests, GroupManageText.countDetail(summary.pendingRequests), GroupManageTags.ROW_REQUESTS, last, AppIcon.Inbox, actions.openRequests)
+                    }
+                }
+                add { last ->
+                    GroupNavRow(GroupManageText.rowMembers, GroupManageText.membersLine(summary.memberCount, null), GroupManageTags.ROW_MEMBERS, last, AppIcon.Groups, actions.openMembers)
+                }
+                add { last -> GroupNavRow(GroupManageText.rowSettings, null, GroupManageTags.ROW_SETTINGS, last, AppIcon.Settings, actions.openSettings) }
+            }
+            InsetGroup { rows.forEachIndexed { i, row -> row(i == rows.lastIndex) } }
+            store.notice?.let { InlineNotice(it, if (store.noticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.testTag(GroupManageTags.NOTICE)) }
+        }
+    }
+}
+
+/** 맨 위 한 줄: '이 그룹에 내 근무가 보여요 [끄기]' / '…안 보여요 [켜기]'(B안 · A-27). 누르면 내 설정 show_work 를 바꾼다(낙관). */
+@Composable
+private fun ShowWorkLine(store: GroupSettingsStore) {
+    val colors = AingTheme.colors
+    val on = store.showWork
+    val saving = store.isSaving(GroupPrefField.ShowWork)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (on) colors.workingTint else colors.fill, RoundedCornerShape(AingDimens.innerRadius))
+            .padding(start = 14.dp, end = 4.dp)
+            .heightIn(min = AingDimens.minimumTarget)
+            .testTag(GroupManageTags.SHOW_WORK_LINE),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AingIcon(if (on) AppIcon.Visibility else AppIcon.VisibilityOff, null, size = 18.dp, tint = if (on) colors.working else colors.label2)
+        Text(
+            if (on) GroupManageText.showWorkOnLine else GroupManageText.showWorkOffLine,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.label,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+        Box(
+            Modifier
+                .heightIn(min = AingDimens.minimumTarget)
+                .clickable(enabled = !saving, role = Role.Button) { store.setShowWork(!on) }
+                .padding(horizontal = 12.dp)
+                .testTag(GroupManageTags.SHOW_WORK_LINE_BUTTON),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (on) GroupManageText.turnOff else GroupManageText.turnOn,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (saving) colors.label3Text else colors.accent,
+            )
+        }
+    }
+}

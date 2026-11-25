@@ -24,6 +24,12 @@ data class ClientIdentity(val platform: ClientPlatform, val build: Long, val ver
         require(version.isNotBlank()) { "version 이 비었다" }
     }
 
+    /**
+     * 모든 PostgREST 요청(`/rest/v1/` — 표 · RPC)에 싣는 머리글 `x-aing-client` 의 값 `<platform>/<build>`(계약 server-contract.md §0-3 ·
+     * checkcore-group-layer.md §2-1). 판 10 은 `android/10`. 켜는 날 서버 문지기(§7-3 A)가 이 값으로 옛 판을 가른다.
+     */
+    val headerValue: String get() = "${platform.wire}/$build"
+
     companion object {
         /** 생성 파일(BuildIdentity.PLATFORM·BUILD·VERSION)의 문자열에서 조립한다. */
         fun fromGenerated(platform: String, build: String, version: String): ClientIdentity {

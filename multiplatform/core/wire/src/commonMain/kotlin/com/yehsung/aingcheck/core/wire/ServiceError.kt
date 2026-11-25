@@ -26,6 +26,13 @@ sealed class SupabaseWorkServiceError(message: String) : Exception(message) {
     data class AuthMessage(val text: String) : SupabaseWorkServiceError("authMessage($text)")
     data class InvalidResponse(val statusCode: Int) : SupabaseWorkServiceError("invalidResponse($statusCode)")
 
+    /**
+     * 〔판 10〕 서버 문지기가 이 판을 거절했다 — HTTP 426 또는 본문 `code == "AING_UPDATE_REQUIRED"`(계약 server-contract.md §7-3 A ·
+     * checkcore-group-layer.md §2-2 `.updateRequired(message:)`). [serverMessage] 는 본문 `message`(없으면 null — 화면이 기본 문구를 쓴다).
+     * 처분은 **일시**(`AuthErrorRules` — 로그아웃하지 않는다). 받으면 세션이 막기 화면으로 간다(금고·푸시 토큰은 그대로).
+     */
+    data class UpdateRequired(val serverMessage: String?) : SupabaseWorkServiceError("updateRequired")
+
     /** Swift case 이름(골든 표기). */
     val caseName: String
         get() = when (this) {
@@ -45,6 +52,7 @@ sealed class SupabaseWorkServiceError(message: String) : Exception(message) {
             SamePasswordReuse -> "samePasswordReuse"
             is AuthMessage -> "authMessage"
             is InvalidResponse -> "invalidResponse"
+            is UpdateRequired -> "updateRequired"
         }
 }
 

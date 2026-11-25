@@ -36,4 +36,17 @@ object PhoneForbiddenCalls {
     }
 
     fun violations(requests: List<RecordedRequest>): List<String> = requests.mapNotNull(::violation)
+
+    /** 〔판 10〕 판 머리글 이름(계약 server-contract.md §0-3). */
+    const val clientHeaderName: String = "x-aing-client"
+
+    /**
+     * 〔판 10〕 머리글을 켠 하네스에서 `/rest/v1/`(표 · RPC) 요청인데 `x-aing-client` 가 없거나 [expected] 와 다른 것(사람이 읽는 줄). 켜는 날 문지기는
+     * 머리글 없는 비브라우저 요청을 기본으로 막는다(§7-3 A) — 한 경로라도 빠지면 그 기능이 그날 멈춘다. `assertClean` 끝에 `[]` 를 단언한다.
+     */
+    fun missingClientHeader(requests: List<RecordedRequest>, expected: String): List<String> = requests.mapNotNull { r ->
+        if (!r.path.startsWith("/rest/v1/")) return@mapNotNull null
+        val value = r.headers.entries.firstOrNull { it.key.equals(clientHeaderName, ignoreCase = true) }?.value?.firstOrNull()
+        if (value == expected) null else "${r.method} ${r.path} ($clientHeaderName=${value ?: "없음"})"
+    }
 }

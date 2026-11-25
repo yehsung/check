@@ -2,6 +2,8 @@
 // Swift 짝: Tests/CheckMobileKitTests/BaseTestSupport.swift(BaseTestClock · BaseFakeTransport) · PushTestSupport.swift(PushFakeSystem · PushHarness) @ 3bd04bd
 package com.yehsung.aingcheck.feature.phone
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -117,12 +119,14 @@ class StubServer(scope: TestScope, var route: (RecordedRequest) -> Reply?) {
         },
     )
 
-    fun service(clock: SessionClock): SupabaseWorkService = SupabaseWorkService(
+    /** 〔판 10〕 조립(AppContainer)과 같이 판 머리글을 켠 서비스. 머리글 없는 꼴이 필요한 시험은 null 을 넘긴다. */
+    fun service(clock: SessionClock, clientHeader: String? = null): SupabaseWorkService = SupabaseWorkService(
         projectURL = "https://golden.invalid",
         anonKey = "stub-anon-key",
         client = HttpClient(engine) { SupabaseWorkService.clientConfig(this) },
         clock = { clock.now() },
         text = RulesWireTextRules,
+        clientHeader = clientHeader,
         newUUIDString = { "ABCDEF12-0000-4000-8000-000000000000" },
     )
 }
@@ -241,10 +245,15 @@ class PhoneHarness(
     drawableCharacters: List<String> = listOf("aing"),
     /** 앱을 만들기 전에 저장소에 있던 값(앞 실행이 남긴 칸 — 스토어는 만들어질 때 읽는다). */
     initialPrefs: Map<String, Any> = emptyMap(),
+    /** 벽시계 타이머(지금 탭 60초 · 〔판 10〕 서버 문 5분). 기본은 끔 — 타이머를 재는 시험만 켜고 가상 시간을 조금씩 민다. */
+    runsTimers: Boolean = false,
     route: (RecordedRequest) -> Reply? = { null },
 ) {
     /** 시험이 고르는 응답(없으면 로그인 기본 응답). */
     var route: (RecordedRequest) -> Reply? = route
+
+    /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy = 판 9 와 같은 화면). */
+    var serverMode: TestServerMode = TestServerMode.legacy
     val server = StubServer(scope) { r -> this.route(r) ?: defaults(r) }
 
     /** 가상 시간을 밀지 않고 벽시계만 옮긴다. */
@@ -260,7 +269,7 @@ class PhoneHarness(
     val pushSystem = RecordingPushSystem()
 
     val env = PhoneEnvironment(
-        service = server.service(clock),
+        service = server.service(clock, clientHeader = CLIENT_HEADER),
         vault = vault,
         prefs = prefs,
         appInfo = AppInfo(ClientIdentity(ClientPlatform.ANDROID, 7, "0.1.0"), "Android 15"),
@@ -275,7 +284,7 @@ class PhoneHarness(
         appConfig = appConfig,
         scope = storeScope,
         realtimeTransport = transport,
-        runsTimers = false,
+        runsTimers = runsTimers,
         widgetFile = widgetFile,
         reloadWidgetTimelines = { widgetReloads += 1 },
         todoStorage = NowTodoStorage("/mem/aing", todoFiles),
@@ -326,15 +335,18 @@ class PhoneHarness(
         mark = server.requests.size
     }
 
-    /** 끝 단언 둘: 경로 없는 요청 0 · 폰 금지 호출 0(C§4 #13). */
+    /** 끝 단언 셋: 경로 없는 요청 0 · 폰 금지 호출 0(C§4 #13) · 〔판 10〕 머리글 없는 /rest/v1 요청 0(켜는 날 문지기가 막는다). */
     fun assertClean() {
         assertEquals(emptyList(), server.unrouted.map { it.key }, "경로 없는 요청")
         assertEquals(emptyList(), PhoneForbiddenCalls.violations(server.requests), "폰 금지 호출")
+        assertEquals(emptyList(), PhoneForbiddenCalls.missingClientHeader(server.requests, CLIENT_HEADER), "판 머리글 없는 /rest/v1 요청")
     }
 
     /** 로그인·기본 탭 조회에 쓰는 기본 응답(시험이 [route] 로 덮는다). */
     fun defaults(r: RecordedRequest): Reply? = when {
         r.rpcName == "client_release" -> Reply.Json("""{"status":"ok","platform":"android","min_build":1,"latest_build":1}""")
+        // 〔판 10〕 서버 문(로그인 직후 · 앞으로 올 때 · 5분마다 · app_config — SessionStore.recheckServerGate).
+        r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> Reply.Json(ServerModeFixtures.appBootstrap(serverMode))
         r.rpcName == "register_device_fcm" -> Reply.Json("""{"status":"ok","device_id":"dev-1","push_prefs":{"message":true,"gomoku_invite":true,"feedback_reply":true}}""")
         r.rpcName == "unregister_device" -> Reply.Json("""{"status":"ok","removed":true}""")
         r.path == "/auth/v1/logout" -> Reply.Json("{}")
@@ -353,6 +365,9 @@ class PhoneHarness(
     companion object {
         const val ME = "00000000-0000-4000-8000-0000000000ee"
         const val INSTALLATION = "11111111-2222-4333-8444-555555555555"
+
+        /** 〔판 10〕 하네스 앱 정보(build 7)와 같은 판 머리글. */
+        const val CLIENT_HEADER = "android/7"
         const val MEMBERSHIP = """[{"team_id":"team-1","role":"member","teams":{"name":"아잉 데모팀","weekly_goal_hours":40}}]"""
 
         /** 요청 본문(JSON) — 빈 본문이면 null. */

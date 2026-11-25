@@ -5,6 +5,8 @@
 // 스토어 범위는 runTest 가 끝날 때 닫힌다 — 그 뒤 화면이 부르는 `charactersDidAppear` 같은 읽기는 닫힌 범위라 망에 닿지 않는다(봉인과 별개로 0).
 package com.yehsung.aingcheck.ui.shop
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.core.foundation.identity.ClientIdentity
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
@@ -183,6 +185,8 @@ fun loadedMeStore(scene: MeScene, drawable: Set<String> = MeScreenFixtures.allPo
 
 private fun route(scene: MeScene, r: RecordedRequest): String? = when {
     r.rpcName == "register_device_fcm" -> MeScreenFixtures.registerOK
+    // 〔판 10〕 서버 문(로그인 직후 — legacy 기본).
+    r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> ServerModeFixtures.appBootstrap(TestServerMode.legacy)
     r.method == "GET" && r.path == "/rest/v1/memberships" -> "[]"
     r.rpcName == "shop_state" -> scene.shopState
     r.rpcName == "achievements_status" -> scene.achievements

@@ -34,6 +34,12 @@ object SessionPrefsKeys {
     /** 마지막으로 받은 FCM 토큰(Swift `apnsToken` 자리). 기기 값이라 로그아웃해도 남긴다. */
     const val pushToken: String = "aingcheck.push.fcmToken"
 
+    /**
+     * 〔판 10〕 이 계정의 `app_bootstrap` 마지막 성공값(`{"user_id", "bootstrap"}` — [com.yehsung.aingcheck.core.session.app.ServerGate]).
+     * 다음 실행이 응답을 받기 전에도 같은 모드로 서게(group→legacy 깜박임 없이). 그 계정일 때만 쓰고, 로그아웃·만료 때 지운다.
+     */
+    const val serverGateBootstrap: String = com.yehsung.aingcheck.core.session.app.ServerGate.STORE_KEY
+
     /** 로그아웃·만료 때 지우는 칸. 이메일은 만료 뒤 다시 들어올 때 채우려고 빼고, 스스로 로그아웃할 때만 따로 지운다. */
-    val userScopedKeys: List<String> = listOf(userID, deviceRegisteredAt, deviceRegisteredSignature)
+    val userScopedKeys: List<String> = listOf(userID, deviceRegisteredAt, deviceRegisteredSignature, serverGateBootstrap)
 }

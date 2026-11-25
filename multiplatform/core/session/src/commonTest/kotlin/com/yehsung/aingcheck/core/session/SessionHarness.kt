@@ -80,5 +80,7 @@ class SessionHarness(
     fun assertClean() {
         assertEquals(emptyList(), server.unrouted.map { it.key }, "경로 없는 요청")
         assertEquals(emptyList(), PhoneForbiddenCalls.violations(server.requests), "폰 금지 호출")
+        // 〔판 10〕 머리글을 켠 하네스 — /rest/v1 요청에 x-aing-client 가 빠진 것 0건(켜는 날 문지기가 막는다).
+        assertEquals(emptyList(), PhoneForbiddenCalls.missingClientHeader(server.requests, StubServer.CLIENT_HEADER), "판 머리글 없는 /rest/v1 요청")
     }
 }

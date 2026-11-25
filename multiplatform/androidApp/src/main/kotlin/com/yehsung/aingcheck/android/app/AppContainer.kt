@@ -130,7 +130,11 @@ class AppContainer(
     /** 벽시계는 조립 지점에서만 만든다(구조 시험 R2). */
     val wallClock: SessionClock = SessionClock { SwiftDate(System.currentTimeMillis() / 1000.0) }
 
-    /** 서버 문(단일 HTTP 팩토리 — G §8-12). 주소는 생성 구성(release 만 Gradle 속성, 그 밖은 .invalid). */
+    /**
+     * 서버 문(단일 HTTP 팩토리 — G §8-12). 주소는 생성 구성(release 만 Gradle 속성, 그 밖은 .invalid).
+     * 〔판 10〕 `x-aing-client: android/<versionCode>` 는 [clientIdentity] 한 곳에서 온다(K4) — 서비스가 `/rest/v1/` 요청에만 싣는다(위젯 todo_sync ·
+     * FCM 기기 등록도 이 서비스 하나를 쓴다). 엔진 팩토리 · 클라이언트 설정에는 넣지 않는다(사진 · 실시간 · 서명 URL 로 샌다).
+     */
     val service: SupabaseWorkService by lazy {
         SupabaseWorkService(
             projectURL = ProdConfig.SUPABASE_URL,
@@ -139,6 +143,7 @@ class AppContainer(
             clock = { wallClock.now() },
             text = RulesWireTextRules,
             newUUIDString = { UUID.randomUUID().toString().uppercase() },
+            clientHeader = clientIdentity.headerValue,
         )
     }
 

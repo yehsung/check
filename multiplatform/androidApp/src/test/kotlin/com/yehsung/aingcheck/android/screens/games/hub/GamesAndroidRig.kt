@@ -3,6 +3,8 @@
 // 망은 127.0.0.1 MockWebServer 뿐이다(운영 주소 0 — projectURL 은 server.url("/")).
 package com.yehsung.aingcheck.android.screens.games.hub
 
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
 import com.yehsung.aingcheck.android.http.HttpEngineFactory
@@ -50,6 +52,10 @@ internal class GamesAndroidRig(appConfig: AppConfig = AppConfig()) : AutoCloseab
     val calls: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
     private var issued = 0
 
+    /** 〔판 10〕 `app_bootstrap` 기본 응답의 모드(기본 legacy). */
+    @Volatile
+    var serverMode: TestServerMode = TestServerMode.legacy
+
     val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -61,6 +67,8 @@ internal class GamesAndroidRig(appConfig: AppConfig = AppConfig()) : AutoCloseab
                     "minigame_submit_score" -> """{"status":"ok","best_score":1,"plays":1,"improved":true}"""
                     "minigame_board", "minigame_yesterday_winner" -> "[]"
                     "/rest/v1/profiles" -> """[{"minigame_public":true}]"""
+                    // 〔판 10〕 서버 문(로그인 직후 — SessionStore.recheckServerGate). 기본 legacy.
+                    ServerModeFixtures.APP_BOOTSTRAP -> ServerModeFixtures.appBootstrap(serverMode)
                     else -> return MockResponse.Builder().code(404).body("""{"message":"no route $rpc"}""").build()
                 }
                 return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body(body).build()

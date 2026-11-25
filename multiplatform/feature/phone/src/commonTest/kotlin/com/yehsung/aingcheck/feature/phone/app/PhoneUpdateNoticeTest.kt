@@ -55,9 +55,13 @@ class PhoneUpdateNoticeTest {
         }
     }
 
-    /** 실행 때 한 번만 묻는다 — 앞으로 돌아와도 client_release 가 늘지 않는다. */
+    /**
+     * 〔판 10 — Swift V1016 의 "실행 때 한 번만"을 바꿈〕 계약 server-contract.md §7-2: 새 판은 `client_release` 를 **앞으로 올 때마다**(+ 5분마다 ·
+     * app_config) 다시 묻는다 — 켜는 날 min_build 를 올리면 메모리에 남은 앱도 막혀야 하기 때문이다. 앞으로 올 때 한 번씩만(같은 앞에서 겹치면 하나),
+     * 안내는 그대로 남는다(같은 최신 빌드 — 닫은 빌드 기록과 무관).
+     */
     @Test
-    fun foregroundDoesNotAskAgain() = runTest {
+    fun foregroundAsksAgainOncePerForegroundAndKeepsTheNotice() = runTest {
         val h = launched(release(8))
         val before = h.server.requests.count { it.rpcName == "client_release" }
         assertEquals(1, before)
@@ -70,9 +74,11 @@ class PhoneUpdateNoticeTest {
             runCurrent()
         }
         h.app.sceneDidBecomeActive()
+        h.app.sceneDidBecomeActive() // 같은 앞에서 겹친 신호는 하나로
         advanceTimeBy(1_000)
         runCurrent()
-        assertEquals(before, h.server.requests.count { it.rpcName == "client_release" }, "앞으로 돌아올 때 client_release 를 또 불렀다")
+        assertEquals(before + 3, h.server.requests.count { it.rpcName == "client_release" }, "앞으로 올 때마다 한 번씩")
+        assertEquals(8L, h.app.session.latestBuild)
         assertTrue(h.app.now.showsUpdateNotice)
     }
 

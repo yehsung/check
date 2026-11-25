@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.foundation.platform.SingleInstanceGuard
 import com.yehsung.aingcheck.core.foundation.platform.TokenVault
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.net.realtime.RealtimeTransport
+import com.yehsung.aingcheck.core.session.ServerGateRecheckReason
 import com.yehsung.aingcheck.core.session.SessionPhase
 import com.yehsung.aingcheck.core.session.SessionStore
 import com.yehsung.aingcheck.core.session.app.AppConfig
@@ -58,6 +59,8 @@ import com.yehsung.aingcheck.feature.phone.widget.WidgetSnapshotWriter
 import com.yehsung.aingcheck.feature.phone.work.PhoneWorkController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -168,6 +171,12 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         private set
     private var started = false
     private var startJob: Job? = null
+
+    /** 〔판 10〕 앞에 있는 동안 5분마다 서버 문을 다시 묻는 타이머(백그라운드에서 멈춘다 · [PhoneEnvironment.runsTimers] 를 따른다). */
+    private var serverGateTimer: Job? = null
+
+    /** 서버 문 주기 타이머가 돌고 있는가(시험 · 진단). */
+    val isServerGateTimerRunning: Boolean get() = serverGateTimer?.isActive == true
 
     /**
      * 실행 복원(`Launching`) 중에 온 딥링크. 로그인 상태가 되는 순간 연다 — 복원이 로그아웃·업데이트 필요로 끝나면 버린다(앱이 꺼진 채 위젯·알림으로
@@ -445,6 +454,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
         session.onSignedIn = { sessionDidSignIn() }
         session.onSignedOut = { sessionDidSignOut() }
+        // 〔판 10〕 서버가 이 판을 막았다(로그아웃 아님 — 금고 · 푸시 토큰 · 스토어 값은 그대로). 실시간을 내려놓고 폴링을 멈춘다. 풀리면 onSignedIn 이 다시 깨운다.
+        session.onUpdateBlocked = { sessionDidBlockForUpdate() }
+        // 〔판 10〕 운영자 방송 'app_config'(켜는 날 · 되돌리는 날) → client_release + app_bootstrap 다시 묻기(본문은 믿지 않는다 — 계약 §5-1).
+        realtime.appConfig = { session.recheckServerGate(ServerGateRecheckReason.appConfig) }
         session.onAccessTokenChanged = { token -> realtime.accessTokenDidChange(token) }
         // 로컬 사용자 데이터를 지운 직후(로그아웃 · 만료 · 삭제) 위젯 스냅숏을 지우고 바로 새로 그린다(위젯이 앞 계정을 그리지 않게).
         session.onLocalUserDataCleared = { widgets.clear() }
@@ -483,7 +496,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         games.sceneDidComeForward()
         if (isSceneActive) return
         isSceneActive = true
+        // 〔판 10〕 앞으로 올 때 서버 문을 다시 묻는다(세션 — 실행 중이면 건너뛴다) · 앞에 있는 동안 5분마다.
         session.appDidBecomeActive()
+        startServerGateTimer()
         realtime.appDidBecomeActive()
         if (!session.isSignedIn) return
         activateStores()
@@ -492,6 +507,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
     fun sceneDidEnterBackground() {
         if (!isSceneActive) return
         isSceneActive = false
+        stopServerGateTimer()
         realtime.appDidEnterBackground()
         now.appDidEnterBackground()
         messages.appDidEnterBackground()
@@ -603,6 +619,37 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         characters.reset()
     }
 
+    /**
+     * 〔판 10〕 막기 고리(checkcore-group-layer.md §2-2 동작): 로그아웃하지 않는다 · 오프라인 근무 대기열을 버리지 않는다 · 폴링 · 하트비트 ·
+     * 실시간 재조회를 멈춘다. 스토어 값은 지우지 않는다(`reset` 은 로그아웃 사슬 몫) — 풀리면 [sessionDidSignIn] 이 소켓을 붙이고 스토어를 깨운다.
+     * 서버 문 5분 타이머는 그대로 둔다(그것이 막기를 푸는 길이다).
+     */
+    private fun sessionDidBlockForUpdate() {
+        realtime.sessionDidBlockForUpdate()
+        if (!isSceneActive) return
+        now.appDidEnterBackground()
+        messages.appDidEnterBackground()
+        rankings.appDidEnterBackground()
+        games.appDidEnterBackground()
+        me.appDidEnterBackground()
+        push.appDidEnterBackground()
+    }
+
+    private fun startServerGateTimer() {
+        if (!environment.runsTimers || serverGateTimer != null) return
+        serverGateTimer = environment.scope.launch {
+            while (isActive) {
+                delay(SERVER_GATE_RECHECK_MILLIS)
+                session.recheckServerGate(ServerGateRecheckReason.periodic)
+            }
+        }
+    }
+
+    private fun stopServerGateTimer() {
+        serverGateTimer?.cancel()
+        serverGateTimer = null
+    }
+
     private fun activateStores() {
         now.appDidBecomeActive()
         messages.appDidBecomeActive()
@@ -614,6 +661,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
     }
 
     companion object {
+        /** 〔판 10〕 앞에 있는 동안 서버 문 재확인 간격(계약 §7-2 "5분마다"). */
+        const val SERVER_GATE_RECHECK_MILLIS: Long = 5 * 60 * 1000L
+
         /** 서버 `daily_mission_defs()` 의 game 값(일일 미션 판정 — 솔로 `tetris` 가 아니다). */
         const val GAME_GOMOKU: String = "gomoku"
         const val GAME_CHESS: String = "chess"

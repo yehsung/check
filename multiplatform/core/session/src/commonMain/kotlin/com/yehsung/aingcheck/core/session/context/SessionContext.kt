@@ -8,6 +8,7 @@ import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.session.SessionStore
 import com.yehsung.aingcheck.core.session.app.AppConfig
 import com.yehsung.aingcheck.core.session.app.AppInfo
+import com.yehsung.aingcheck.core.session.app.ServerGate
 import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.wire.SupabaseSession
 
@@ -56,6 +57,12 @@ interface SessionContext {
 
     /** 지금 세션 세대(Swift `context.generation`). */
     val generation: Int get() = sessionStore.sessionGeneration
+
+    /**
+     * 〔판 10〕 서버 문(모드 · 기능 문 · 내 상태 — checkcore-group-layer.md §1-2 `GroupGates`). 그룹 화면 · 대화방 · 전체 순위 · 판돈 없이 ·
+     * 정지 입구는 이것 하나로 연다(WBS §1-2). 받은 적이 없거나 모르는 값이면 legacy(모두 숨김).
+     */
+    val serverGate: ServerGate get() = sessionStore.serverGate
 
     suspend fun <T> withSessionRetry(operation: suspend (SupabaseSession) -> T): T = sessionStore.withSessionRetry(operation)
 

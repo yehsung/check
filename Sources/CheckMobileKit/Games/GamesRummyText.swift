@@ -34,7 +34,8 @@ package enum GamesRummyText {
     /// 값으로 자리를 맞추는 글자들.
     package static func seconds(_ value: Int) -> String { "\(value)초" }
     package static func clock(_ seconds: Int) -> String { String(format: "%d:%02d", seconds / 60, seconds % 60) }
-    package static func stake(_ stake: Int?) -> String { "판돈 \(stake ?? 0)" }
+    /// "판돈 N" · 판돈 없는 판(0)은 "판돈 없이"(그룹 개편 DU-04 — 아래 판돈 글자들 모두 같은 규칙).
+    package static func stake(_ stake: Int?) -> String { DuelGroupText.stakeLabel(stake ?? 0) }
     package static func seats(_ joined: Int, max: Int) -> String { "\(joined)/\(max)명" }
     package static func rackCount(_ count: Int?) -> String { "\(count ?? 0)장" }
     package static func pool(_ count: Int?) -> String { "더미 \(count ?? 0)장" }
@@ -97,7 +98,7 @@ package enum GamesRummyText {
     package static func called(by name: String) -> String { "\(name)님이 불렀어요" }
     package static func publicTable(of name: String) -> String { "\(name)님의 공개 탁자" }
     package static func freeSeats(_ count: Int) -> String { "빈자리 \(count)" }
-    package static func stakeCaption(_ stake: Int) -> String { "판돈 \(stake) · 끝나면 등수대로 · 한 차례 60초" }
+    package static func stakeCaption(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) · 한 차례 60초" : "판돈 \(stake) · 끝나면 등수대로 · 한 차례 60초" }
     package static func peopleCaption(inRoom: Bool, amHost: Bool) -> String {
         guard inRoom else { return peopleCaptionNoRoom }
         return amHost ? peopleCaptionHost : peopleCaptionGuest
@@ -119,8 +120,8 @@ package enum GamesRummyText {
     package static func places(_ count: Int) -> String { "\(count)곳" }
     package static func peopleTabWithInvites(_ count: Int) -> String { "\(usersTab) · 초대 \(count)" }
     package static func inviteSheetPrompt(name: String) -> String { "\(name)님을 부를 탁자를 열어요" }
-    package static func openAndCall(stake: Int) -> String { "판돈 \(stake) 탁자 열고 부르기" }
-    package static func stakeOption(_ stake: Int) -> String { "판돈 \(stake)" }
+    package static func openAndCall(stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 탁자 열고 부르기" : "판돈 \(stake) 탁자 열고 부르기" }
+    package static func stakeOption(_ stake: Int) -> String { DuelGroupText.stakeLabel(stake) }
     package static func inviteHint(name: String) -> String { "\(name)님을 탁자로 불러요" }
     /// 고른 판돈이 잔액을 넘었다 — 왜 막혔는지 + 무엇을 하면 풀리는지(폰엔 호버 툴팁이 없다).
     package static func stakeShort(stake: Int, balance: Int) -> String {
@@ -128,7 +129,7 @@ package enum GamesRummyText {
     }
     /// 참가 행 라벨(접근성) — 초대는 누가 불렀는지, 공개 방은 빈자리.
     package static func joinableAccessibility(title: String, stake: Int, seats: String) -> String {
-        "\(title), 판돈 \(stake), \(seats)"
+        "\(title), \(DuelGroupText.stakeLabel(stake)), \(seats)"
     }
     package static let rankLoadFailed = "순위를 불러오지 못했어요"
     package static let rankLoading = "순위를 불러오는 중…"
@@ -153,16 +154,17 @@ package enum GamesRummyText {
     package static let startHintHost = "2명 이상 모이면 시작할 수 있어요"
     package static let startHintGuest = "방장이 시작하기를 기다리고 있어요"
     package static func startWith(_ players: Int) -> String { "\(players)명으로 시작" }
-    package static func pot(stake: Int, players: Int) -> String { "\(stake) × \(players)명 = \(stake * players)" }
+    package static func pot(stake: Int, players: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stake) × \(players)명 = \(stake * players)" }
     package static func closesIn(_ seconds: Int) -> String { "\(clock(seconds)) 뒤 닫혀요" }
     package static let emptyChairInvite = "초대"
     package static let startBlockedShort = "루비가 모자라 시작할 수 없어요"
     /// 탁자 가운데의 상금(판돈 × 인원).
     package static func potTotal(stake: Int, players: Int) -> String { "\(stake * players)" }
-    package static func potFormula(stake: Int, players: Int) -> String { "판돈 \(stake) × \(players)명" }
+    package static func potFormula(stake: Int, players: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stake) × \(players)명" }
     /// 등수 분배 — **순수익**이다(2명 +판돈/−판돈 · 3명 +판돈/0/−판돈 · 4명 +판돈×2/0/−판돈/−판돈). 안내 글자 전용이고 실제 분배는 서버 값(`payout`)만 쓴다.
     /// 탁자 가운데가 좁아(320pt 기기 112pt) 한 줄씩 낸다. 4명의 3·4등은 같은 값이라 한 줄로 합친다.
     package static func splitLines(players: Int, stake: Int) -> [String] {
+        guard stake > 0 else { return [] }  // 판돈 없는 판은 분배가 없다("+0 · −0" 금지)
         switch players {
         case ...2: return ["1등 \(net(stake))", "2등 \(net(-stake))"]
         case 3: return ["1등 \(net(stake))", "2등 \(net(0))", "3등 \(net(-stake))"]
@@ -196,7 +198,7 @@ package enum GamesRummyText {
     package static func turnOf(_ name: String) -> String { "\(name)님 차례예요" }
     package static func placing(_ name: String) -> String { "\(name)님이 놓는 중" }
     package static func initialProgress(_ points: Int) -> String { RummyNoticeText.initialProgress(points) }
-    package static func potLine(stake: Int?, seats: Int?) -> String { "판돈 \(stake ?? 0) × \(seats ?? 0)명" }
+    package static func potLine(stake: Int?, seats: Int?) -> String { (stake ?? 0) <= 0 ? DuelGroupText.stakeFree : "판돈 \(stake ?? 0) × \(seats ?? 0)명" }
     package static func timeouts(_ streak: Int) -> String { "시간 초과 \(streak)/3" }
     /// 화면 밖 묶음 배지(◀ 2 · 2 ▶)의 보이스오버 글자.
     package static func offscreenLeft(_ count: Int) -> String { "왼쪽 화면 밖 묶음 \(count)개" }

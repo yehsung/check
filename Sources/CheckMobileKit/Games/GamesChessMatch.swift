@@ -193,7 +193,8 @@ package struct GamesChessMatchChrome: Equatable, Sendable {
         // 환불 한 줄은 **무승부일 때만**이고 로봇 판에는 없다(걸린 루비가 없다).
         let note: String? = {
             if isRobotMatch { return GamesChessText.robotNoRecord }
-            if isDraw, match.stake > 0 { return GamesChessText.drawRefund(stake: match.stake) }
+            // 판돈 없는 판(0)의 무승부는 "판돈 없는 판이에요"(`drawRefund` 가 0 을 가른다 · 그룹 개편 DU-04).
+            if isDraw { return GamesChessText.drawRefund(stake: match.stake) }
             return nil
         }()
         // 로봇 판은 **다른 표**를 쓴다(루비·'상대' 어휘가 없다 — 문구 레인의 `robotEndReason`).
@@ -203,7 +204,7 @@ package struct GamesChessMatchChrome: Equatable, Sendable {
                       reason: reason,
                       tint: tint, rubyDelta: delta,
                       rubyDeltaText: GamesChessText.rubyDelta(delta),
-                      showsRubyDelta: !isRobotMatch, rubyNote: note, isDraw: isDraw)
+                      showsRubyDelta: !isRobotMatch && match.stake > 0, rubyNote: note, isDraw: isDraw)
     }
 
     // MARK: 시간을 받는 둘 — **잎 뷰 전용**(규약 ⑥)

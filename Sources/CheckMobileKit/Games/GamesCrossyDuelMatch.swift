@@ -38,7 +38,7 @@ struct GamesCrossyDuelMatchView: View {
             .padding(.vertical, MobileTheme.space3)
             .onChange(of: context.date) { _, _ in duel.tick() }
         }
-        .confirmationDialog(CrossyDuelPhoneText.resignWarning, isPresented: $confirmingResign, titleVisibility: .visible) {
+        .confirmationDialog(CrossyDuelPhoneText.resignWarning(stake: store.crossyDuel.match?.stake), isPresented: $confirmingResign, titleVisibility: .visible) {
             Button(CrossyDuelPhoneText.confirmResign, role: .destructive) { Task { await duel.resign() } }
             Button(CrossyDuelPhoneText.keepPlaying, role: .cancel) {}
         }
@@ -213,7 +213,7 @@ struct GamesCrossyDuelResultCard: View {
         let delta = CrossyDuelPhoneText.rubyDelta(match)
         let tint: Color = match.outcome == .win ? MobileTheme.working : (match.outcome == .loss ? MobileTheme.danger : MobileTheme.label2)
         let reason = CrossyDuelNoticeText.endReason(match.endReason, outcome: match.outcome,
-                                                    meReady: match.meReady, opponentReady: match.opponentReady)
+                                                    meReady: match.meReady, opponentReady: match.opponentReady, stake: match.stake)
         VStack(spacing: 8) {
             Text(CrossyDuelPhoneText.outcomeTitle(match.outcome))
                 .font(.title2.weight(.bold))
@@ -227,12 +227,14 @@ struct GamesCrossyDuelResultCard: View {
                     .font(.headline)
                     .monospacedDigit()
             }
-            HStack(spacing: 4) {
-                RubyIcon(size: 16)
-                Text(CrossyDuelPhoneText.rubyLine(delta))
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(delta > 0 ? MobileTheme.working : (delta < 0 ? MobileTheme.danger : MobileTheme.label2))
+            if match.stake > 0 {  // 판돈 없는 판(0)은 루비 줄을 안 그린다 — 사유 줄이 "판돈 없는 판이에요"를 말한다(그룹 개편 DU-04)
+                HStack(spacing: 4) {
+                    RubyIcon(size: 16)
+                    Text(CrossyDuelPhoneText.rubyLine(delta))
+                        .font(.title3.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(delta > 0 ? MobileTheme.working : (delta < 0 ? MobileTheme.danger : MobileTheme.label2))
+                }
             }
         }
         .padding(16)

@@ -287,8 +287,9 @@ package enum GomokuPhoneText {
     package static let stakeCaption = "수락하는 순간 두 사람 모두 걸고, 이기면 판돈만큼 더 받아요"
     package static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     package static let stakePromptCaption = "판돈을 고르세요"
-    package static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
-    package static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    /// 0 판(그룹 모드 '판돈 없이')은 "판돈 없이" — "판돈 0 · 이기면 +0" 을 만들지 않는다(대결 묶음 인계 2-2).
+    package static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
+    package static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "판돈 없이 도전하기" : "\(stake) 걸고 도전하기" }
     package static let stakeShortfall = "루비가 모자라요"
     package static let incomingTitle = "받은 신청"
     package static let outgoingTitle = "보낸 신청"
@@ -349,7 +350,8 @@ package enum GomokuPhoneText {
     }
 
     /// "5 · 이기면 +5" — 꼬리 숫자는 **순이익**(`DuelFee.winnerNet` — v0.3.64 부터 수수료 0 이라 +판돈)이다. 결과 카드의 +N 과 같은 눈금.
-    package static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    /// 0 → "판돈 없이"(`DuelGroupText.stakeLine`).
+    package static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }
 
     package static func stoneName(_ color: GomokuColor) -> String { color == .black ? "흑 · 먼저 둬요" : "백" }
 
@@ -409,9 +411,11 @@ package enum GomokuPhoneText {
     package static let inMatchButton = "대국 중"
     package static let needsUpdate = "앱 업데이트가 필요해요"
     /// " · 이기면 +5"(판돈 5 의 줄 꼬리 — 순이익, `DuelFee.winnerNet`).
-    package static func stakeGainSuffix(_ stake: Int) -> String { " · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    /// 0 판은 꼬리 없음("").
+    package static func stakeGainSuffix(_ stake: Int) -> String { stake <= 0 ? "" : " · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
     /// "이기면 +5" — 판돈 시트의 칸 아래 줄(앞 가운뎃점 없음 · 순이익). 체스 `ChessPhoneText.stakeGain` 과 같은 말.
-    package static func stakeGain(_ stake: Int) -> String { "이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    /// 0 판은 "" — 칸 아래 줄을 그리지 않는다.
+    package static func stakeGain(_ stake: Int) -> String { stake <= 0 ? "" : "이기면 +\(DuelFee.winnerNet(stake: stake))" }
     /// "42초 남음"(받은 신청 머리 · 보낸 신청 부제).
     package static func remainingPhrase(_ seconds: Double) -> String { "\(remaining(seconds)) 남음" }
     /// "민트별 · 달토끼".

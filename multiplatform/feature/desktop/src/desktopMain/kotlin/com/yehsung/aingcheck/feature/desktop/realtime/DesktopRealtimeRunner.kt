@@ -258,6 +258,9 @@ class DesktopRealtimeRunner(
                 RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.MahjongSignal -> Unit
                 // 확성기 배너(2026-10-30)는 아직 데스크톱 화면이 없다(데스크톱 세션 몫) — 같은 묶음의 `ring` 이 메시지를 갚는다.
                 RealtimeEffect.MegaphoneSignal -> Unit
+                // 〔판 10〕 그룹 개편 신호 셋 — 윈도우는 개편 밖(동결 · 계약 §0-5 6)이라 받을 스토어가 없다. 빈 가지(`Drain` 으로 떨어뜨리면 울릴 때마다
+                // take_pokes 가 한 번 더 나간다). 링에 효과를 더하면 이 빠짐없는 when 이 깨지므로 같은 커밋에서 이 한 줄만 더한다.
+                RealtimeEffect.TeamChatSignal, RealtimeEffect.TeamSignal, RealtimeEffect.AppConfigSignal -> Unit
                 is RealtimeEffect.PushAccessToken -> transport?.pushAccessToken(effect.token)
                 is RealtimeEffect.ScheduleTokenRefresh -> scheduleTokenRefresh(effect.at, now)
                 is RealtimeEffect.RefreshToken -> startTokenRefresh()

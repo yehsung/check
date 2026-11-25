@@ -20,6 +20,9 @@ object AuthErrorRules {
             return AuthErrorDisposition.transient
         }
         if (error is SupabaseWorkServiceError.RateLimited) return AuthErrorDisposition.transient
+        // 〔판 10〕 문지기 거절은 **일시**다 — fatal 이면 갱신 경로에서 로그아웃된다(checkcore-group-layer.md §2-2). 막기 화면은 세션이 띄운다.
+        // 처분 종류는 더하지 않는다(처분을 빠짐없이 가르는 when 들이 깨진다).
+        if (error is SupabaseWorkServiceError.UpdateRequired) return AuthErrorDisposition.transient
         return AuthErrorDisposition.fatal
     }
 
@@ -56,6 +59,11 @@ object AuthErrorRules {
             SupabaseWorkServiceError.SamePasswordReuse -> "이전과 다른 비밀번호로 정해주세요"
             is SupabaseWorkServiceError.AuthMessage -> e.text
             is SupabaseWorkServiceError.InvalidResponse -> fallback
+            // 서버 문구가 먼저, 없으면 플랫폼을 모르는 기본 문구(막기 화면 본문은 세션이 플랫폼 문구로 따로 고른다 — UpdateGate.defaultMessage).
+            is SupabaseWorkServiceError.UpdateRequired -> e.serverMessage ?: updateRequiredFallback
         }
     }
+
+    /** 〔판 10〕 문지기 거절에 서버 문구가 없을 때(플랫폼 중립 — 영어 낱말 없이, 계약 §7-3 A). */
+    const val updateRequiredFallback: String = "새 버전으로 업데이트해야 쓸 수 있어요."
 }

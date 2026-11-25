@@ -93,6 +93,15 @@ class PhoneRealtimeRunner(
     var megaphone: (() -> Unit)? = null
 
     /**
+     * 〔판 10〕 그룹 개편 신호 셋을 받을 자리(계약 §5-1). 본문은 버리고 이름만 온다 — 받는 쪽이 서버를 다시 읽는다. 비어 있으면 아무 일도 안 한다
+     * (`.drain` 으로 떨어뜨리지 않는다 — 울릴 때마다 메시지 조회가 한 번 더 나간다). 대화방(`team_chat`)은 WP-12, 그룹(`team`)은 WP-03 이 잇는다.
+     * `app_config` 는 판 10 기반(WP-01)에서 세션 재확인(`SessionStore.recheckServerGate`)으로 잇는다 — PhoneAppModel.
+     */
+    var teamChat: (() -> Unit)? = null
+    var team: (() -> Unit)? = null
+    var appConfig: (() -> Unit)? = null
+
+    /**
      * 메시지 활동(`.drain`·`.catchUp`)·읽음 신호를 모으는 창(초). 시험은 크게 두고 [flushCoalescedSignals] 를 직접 부른다.
      * 메시지 활동은 이 창의 **앞쪽**(조용하던 창의 첫 신호)을 곧바로 갚고 창 안의 나머지를 창 끝에 한 번 갚는다 — 창 하나에 최대 두 번.
      * 읽음 신호는 뒤쪽 한 번뿐이다(stab-1030 §5-2: 읽음·배경까지 즉시 조회로 넓히지 않는다).
@@ -186,6 +195,15 @@ class PhoneRealtimeRunner(
     }
 
     fun sessionDidSignOut() {
+        apply(RealtimeEvent.SignedOut)
+        cancelTimers()
+    }
+
+    /**
+     * 〔판 10〕 서버가 이 판을 막았다(세션 `NeedsUpdate` — 로그아웃 아님). 소켓을 내려놓고 타이머를 멈춘다 — 받은 신호로 부를 RPC 가 어차피 426 이다
+     * (checkcore-group-layer.md §2-2 "실시간 재조회를 멈춘다"). 풀리면 세션이 다시 로그인 상태가 되며 [sessionDidSignIn] 이 붙인다.
+     */
+    fun sessionDidBlockForUpdate() {
         apply(RealtimeEvent.SignedOut)
         cancelTimers()
     }
@@ -292,6 +310,10 @@ class PhoneRealtimeRunner(
                 // 확성기 배너(Swift MobileRealtimeRunner .megaphoneSignal @ 8b40bd44): 배너 목록 재조회 — **take_pokes 도 메시지 조회도 아니다**
                 //   (확성기 줄의 소비·요약은 같은 묶음의 ring → .drain 이 맡는다). `.drain` 으로 떨어뜨리면 배너가 안 뜬다.
                 RealtimeEffect.MegaphoneSignal -> megaphone?.invoke()
+                // 〔판 10〕 그룹 개편 신호 셋 — 이름만 보고 받는 자리를 부른다(비면 빈 가지). take_pokes 도 메시지 조회도 아니다.
+                RealtimeEffect.TeamChatSignal -> teamChat?.invoke()
+                RealtimeEffect.TeamSignal -> team?.invoke()
+                RealtimeEffect.AppConfigSignal -> appConfig?.invoke()
                 is RealtimeEffect.PushAccessToken -> transport?.pushAccessToken(effect.token)
                 is RealtimeEffect.ScheduleTokenRefresh -> scheduleTokenRefresh(effect.at, now)
                 is RealtimeEffect.RefreshToken -> startTokenRefresh()

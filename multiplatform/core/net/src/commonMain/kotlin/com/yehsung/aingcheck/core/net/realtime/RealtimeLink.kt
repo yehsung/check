@@ -73,6 +73,15 @@ object RealtimeLinkConstants {
     const val crossyDuelBroadcastEvent = "crossy_duel"
     const val alkkagiBroadcastEvent = "alkkagi"
     const val mahjongBroadcastEvent = "mahjong"
+
+    /**
+     * 〔판 10〕 그룹 개편 신호 셋(계약 server-contract.md §5-1 · checkcore-group-layer.md §3-6). 새 채널 없이 개인 채널 `poke:<uid>` 에 더해진 이름이다.
+     * 본문(`{v:1, team_id, message_id, at}` · `{v:1, team_id, change, user_id?}` · `{v:1, mode, gate}`)은 지금처럼 **버리고 이름만** 본다 —
+     * 받는 쪽이 서버를 다시 읽는다. 이 이름들이 없으면 '모르는 이름'(drain)으로 떨어져 울릴 때마다 메시지 조회가 한 번 더 나간다.
+     */
+    const val teamChatBroadcastEvent = "team_chat"
+    const val teamBroadcastEvent = "team"
+    const val appConfigBroadcastEvent = "app_config"
 }
 
 /** Swift `RealtimeTransportEvent`. */
@@ -133,6 +142,15 @@ sealed interface RealtimeEffect {
 
     /** 확성기 신호('megaphone')를 받았다 → 배너 목록 재조회 1회(겹치면 배너 스토어 refresh 가 하나로 모은다). **take_pokes 가 아니다.** */
     data object MegaphoneSignal : RealtimeEffect
+
+    /** 〔판 10〕 그룹 대화방 새 글('team_chat') → 열린 방이면 `team_chat_page`, 아니면 `team_chat_unread`(받는 스토어는 WP-12). **take_pokes 가 아니다.** */
+    data object TeamChatSignal : RealtimeEffect
+
+    /** 〔판 10〕 그룹 변화('team' — 들어옴 · 나감 · 역할 · 요청 · 해산 · 설정) → `team_mine`(+ 보고 있는 현황) 다시 읽기(WP-03). */
+    data object TeamSignal : RealtimeEffect
+
+    /** 〔판 10〕 운영자 방송('app_config' — 켜는 날 · 되돌리는 날) → `client_release` + `app_bootstrap` 다시 묻기(세션 재확인). */
+    data object AppConfigSignal : RealtimeEffect
     data class PushAccessToken(val token: String) : RealtimeEffect
     data class ScheduleTokenRefresh(val at: SwiftDate) : RealtimeEffect
     data class RefreshToken(val force: Boolean) : RealtimeEffect
@@ -339,6 +357,10 @@ class RealtimeLink(transportAvailable: Boolean = false) {
                     // 확성기(2026-10-30)는 테트리스 가지 앞에 선다(Swift 와 같은 순서). 이 줄이 없으면 아래 기본값으로 떨어져 배너는 안 뜨고
                     // 메시지 조회만 한 번 더 나간다.
                     RealtimeLinkConstants.megaphoneBroadcastEvent -> listOf(RealtimeEffect.MegaphoneSignal)
+                    // 〔판 10〕 그룹 개편 신호 셋은 확성기 줄 바로 뒤, 알까기 줄 앞(checkcore-group-layer.md §3-6 — Swift 와 같은 자리).
+                    RealtimeLinkConstants.teamChatBroadcastEvent -> listOf(RealtimeEffect.TeamChatSignal)
+                    RealtimeLinkConstants.teamBroadcastEvent -> listOf(RealtimeEffect.TeamSignal)
+                    RealtimeLinkConstants.appConfigBroadcastEvent -> listOf(RealtimeEffect.AppConfigSignal)
                     // 알까기 · 1:1 길건너 · 마작은 뒤집기 줄 **앞**에 선다(Swift 1.0.18 과 같은 순서).
                     RealtimeLinkConstants.alkkagiBroadcastEvent -> listOf(RealtimeEffect.AlkkagiSignal)
                     RealtimeLinkConstants.crossyDuelBroadcastEvent -> listOf(RealtimeEffect.CrossyDuelSignal)

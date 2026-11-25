@@ -416,7 +416,7 @@ fun isMissingDeviceFunction(error: Throwable): Boolean =
 
 /** client_release(anon). `platform` 은 앱 정보에서 주입(C§3.2 C-2 — iOS 는 "ios"). */
 suspend fun SupabaseWorkService.fetchClientRelease(platform: String): ClientReleaseResponse {
-    val data = send("/rest/v1/rpc/client_release", "POST", emptyList(), encode(ClientReleaseRequest.serializer(), ClientReleaseRequest(platform)), null, null)
+    val data = send(clientReleasePath, "POST", emptyList(), encode(ClientReleaseRequest.serializer(), ClientReleaseRequest(platform)), null, null)
     return decode(ClientReleaseResponse.serializer(), data)
 }
 

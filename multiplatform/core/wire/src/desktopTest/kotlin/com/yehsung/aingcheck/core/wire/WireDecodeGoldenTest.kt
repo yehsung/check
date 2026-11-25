@@ -35,11 +35,14 @@ class WireDecodeGoldenTest {
         })
 
         /**
-         * Swift `ClientReleaseResponse` 에 없는 Kotlin 칸(서버 20261101100000 이 더 주는 셋 — 모델 주석). Swift 덤프와 맞출 때 **이 셋만** 뺀다.
-         * 칸 이름은 속성 참조라 이름을 바꾸면 컴파일이 깨진다. 세 칸의 디코드 자체는 `ClientReleaseResponseDecodeTest` 가 잰다.
+         * Swift `ClientReleaseResponse` 에 없는 Kotlin 칸(서버 20261101100000 이 더 주는 셋 — 모델 주석)과 판 10 계약 칸(contract · mode · gate ·
+         * features · social_login · server_bundle — CheckCore 초안 `ClientRelease` 에는 있지만 이 골든을 뽑은 Swift 에는 없다). Swift 덤프와 맞출 때 **이것만** 뺀다.
+         * 칸 이름은 속성 참조라 이름을 바꾸면 컴파일이 깨진다. 칸들의 디코드 자체는 `ClientReleaseResponseDecodeTest` · `AppBootstrapDecodeTest` 가 잰다.
          */
         val clientReleaseKotlinOnly: Set<String> = setOf(
             ClientReleaseResponse::latestVersion.name, ClientReleaseResponse::downloadUrl.name, ClientReleaseResponse::updatedAt.name,
+            ClientReleaseResponse::contract.name, ClientReleaseResponse::mode.name, ClientReleaseResponse::gate.name,
+            ClientReleaseResponse::features.name, ClientReleaseResponse::socialLogin.name, ClientReleaseResponse::serverBundle.name,
         )
 
         fun swiftShape(v: ClientReleaseResponse): JsonElement = JsonObject((GoldenDump().dump(v) as JsonObject) - clientReleaseKotlinOnly)

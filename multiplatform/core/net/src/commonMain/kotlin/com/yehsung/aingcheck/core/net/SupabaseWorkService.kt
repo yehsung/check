@@ -41,9 +41,28 @@ class SupabaseWorkService(
     /** Swift `clock` — 상점 번호 깃발 만료와 캐시 무력화 값에 쓴다. */
     val clock: () -> SwiftDate,
     val text: WireTextRules,
+    /**
+     * 〔판 10〕 `x-aing-client` 머리글 값(`ClientIdentity.headerValue` — `android/<versionCode>`, 계약 server-contract.md §0-3 ·
+     * checkcore-group-layer.md §2-1). **`/rest/v1/` 요청(표 · RPC)에만** 싣는다 — Storage(`/storage/v1`) · GoTrue(`/auth/v1`) · 서명 URL
+     * 받기([rawGetUnauthenticated]) · 실시간 소켓(따로 만든 클라이언트)에는 싣지 않는다. 클라이언트 설정([clientConfig])·엔진 팩토리에 넣지 않는
+     * 까닭도 같다(그러면 사진 · 큐브 · 실시간 · 서명 URL 로 샌다). null 이면 싣지 않는다(빌드를 모르는 조립).
+     * 자리가 [newUUIDString] 앞인 까닭: 옛 조립 자리의 끝 람다(`SupabaseWorkService(…) { uuid }`)가 그대로 컴파일되게. 여섯 인자를 자리로 넘기는
+     * 옛 꼴은 아래 보조 생성자가 받는다(머리글 없음) — 옛 조립 자리 어디도 고치지 않는다(WBS §0-3 "새 생성자 인자는 모두 기본값").
+     */
+    val clientHeader: String? = null,
     /** Swift `UUID().uuidString`(대문자) — 아바타 캐시 무력화 꼬리에만 쓴다. */
     private val newUUIDString: () -> String,
 ) {
+    /** 판 9 까지의 여섯 인자 꼴(머리글 없음 — 시험 하네스 · 데스크톱 조립). */
+    constructor(
+        projectURL: String,
+        anonKey: String?,
+        client: HttpClient,
+        clock: () -> SwiftDate,
+        text: WireTextRules,
+        newUUIDString: () -> String,
+    ) : this(projectURL, anonKey, client, clock, text, null, newUUIDString)
+
     companion object {
         /**
          * 클라이언트 설정(C§4 #39 · `SupabaseWorkService.swift:19-33`): 요청 15초 · 리소스 30초. 캐시는 붙이지 않는다(Ktor 기본 = 캐시 없음).
@@ -56,6 +75,12 @@ class SupabaseWorkService(
                 requestTimeoutMillis = 30_000
             }
         }
+
+        /** 〔판 10〕 판 머리글 이름(계약 §0-3 ◇). */
+        const val clientHeaderName = "x-aing-client"
+
+        /** 머리글을 싣는 경로 머리(PostgREST — 문지기가 서는 곳, §7-3 A). */
+        const val restPathPrefix = "/rest/v1/"
 
         const val gomokuDeadlockCode = "40P01"
         const val teamWeeklyLeaderboardPath = "/rest/v1/rpc/team_weekly_leaderboard"
@@ -93,6 +118,25 @@ class SupabaseWorkService(
         const val megaphoneInboxPath = "/rest/v1/rpc/megaphone_inbox"
         const val aiLimitsPath = "/rest/v1/ai_limits"
         const val aiLimitsPrefsPath = "/rest/v1/ai_limits_prefs"
+    }
+
+    // ------------------------------------------------------------------ 문지기 거절(판 10 — checkcore-group-layer.md §2-2)
+
+    /** 서버가 이 판을 거절했는가(어느 요청이든 426 · `AING_UPDATE_REQUIRED` 를 받으면 선다). 세션이 읽어 막기 화면을 띄운다. */
+    val updateRequiredLatch: UpdateRequiredLatch = UpdateRequiredLatch()
+
+    /**
+     * 걸쇠를 세운 순간 울리는 고리(세션 스토어가 붙인다 — 막기 판정 · client_release 재확인). 부르는 줄기는 그 요청을 띄운 쪽이다 —
+     * 받는 쪽이 자기 줄기로 옮긴다(SessionStore 는 자기 scope 에 띄운다).
+     */
+    @Volatile
+    var onUpdateRequired: (() -> Unit)? = null
+
+    /** 응답 하나가 문지기 거절이면 걸쇠를 세우고 고리를 울린다(2xx 는 보지 않는다). */
+    private fun noteUpdateRequired(response: RawResponse) {
+        if (!ServiceErrorClassifier.isUpdateRequired(response.statusCode, response.body)) return
+        updateRequiredLatch.trip(ServiceErrorClassifier.updateRequiredMessage(response.body), clock())
+        onUpdateRequired?.invoke()
     }
 
     // ------------------------------------------------------------------ HTTP 바탕(SupabaseWorkHTTP.swift)
@@ -162,7 +206,10 @@ class SupabaseWorkService(
         return response.body
     }
 
-    /** 상태코드를 보고 직접 가르는 자리(대결 RPC 의 40P01 재시도 · 사진 지우기). */
+    /**
+     * 상태코드를 보고 직접 가르는 자리(대결 RPC 의 40P01 재시도 · 사진 지우기). 모든 인증 요청이 지나는 **한 곳**이라 판 머리글과 문지기 걸쇠도
+     * 여기서만 다룬다(checkcore-group-layer.md §2-1 "붙이는 곳 한 곳" — 위젯 todo_sync · FCM 기기 등록도 이 길이다).
+     */
     suspend fun rawRequest(
         path: String,
         method: String,
@@ -180,10 +227,13 @@ class SupabaseWorkService(
             header("Authorization", "Bearer ${accessToken ?: key}")
             header("Accept", "application/json")
             if (prefer != null) header("Prefer", prefer)
+            if (path.startsWith(restPathPrefix)) clientHeader?.let { header(clientHeaderName, it) }
             for ((name, value) in extraHeaders) header(name, value)
             if (body != null) setBody(ByteArrayContent(body, ContentType.parse(contentType)))
         }
-        return RawResponse(response.status.value, response.body<ByteArray>())
+        val raw = RawResponse(response.status.value, response.body<ByteArray>())
+        noteUpdateRequired(raw)
+        return raw
     }
 
     /**

@@ -13,6 +13,7 @@ import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -25,18 +26,88 @@ import kotlinx.serialization.json.JsonPrimitive
  * 뒤 세 칸(`latest_version`·`download_url`·`updated_at`)은 서버가 마이그레이션 20261101100000 부터 더 주는 칸으로 **Kotlin 에만** 있다
  * (Swift 에 없어 Swift 골든 덤프와 맞출 때는 뺀다 — 디코드 골든·요청 골든 시험). 옛 서버(세 칸 없음)면 null 이다.
  * 시각은 이 파일의 다른 서버 시각 칸(`started_at`·`ended_at`)처럼 원문 문자열로 둔다.
+ *
+ * 판 10(계약 판 1 — server-contract.md §3-1 · §13-2 ◇41·◇42 · checkcore-group-layer.md §2-3 `ClientRelease`): `contract`·`mode`·`gate`·
+ * `server_bundle`·`features`(app_bootstrap 과 같은 일곱 칸)를 더 받는다(서버는 모두 null 아님으로 준다). 이 칸들은 **lossy** 다 — 새 칸 하나가
+ * 모양이 틀려도 앞 칸(min_build 막기 판정)을 잃지 않는다. 앞 여덟 칸은 예전 합성 직렬화기와 같은 엄격함(`decodeIfPresent` — 없음·null 은 null,
+ * 타입이 다르면 던진다)을 그대로 지킨다. 낱말(`mode`·`gate`)은 글자로 받는다(모르는 모드 = legacy · `probe` = off — [GateMode]).
+ * 로그인 뒤에는 `app_bootstrap` 값이 이긴다(◇42).
  */
-@Serializable
+@Serializable(with = ClientReleaseResponse.Serializer::class)
 data class ClientReleaseResponse(
-    @SerialName("status") val status: String? = null,
-    @SerialName("platform") val platform: String? = null,
-    @SerialName("min_build") val minBuild: Long? = null,
-    @SerialName("latest_build") val latestBuild: Long? = null,
-    @SerialName("notes") val notes: String? = null,
-    @SerialName("latest_version") val latestVersion: String? = null,
-    @SerialName("download_url") val downloadUrl: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null,
-)
+    val status: String? = null,
+    val platform: String? = null,
+    val minBuild: Long? = null,
+    val latestBuild: Long? = null,
+    val notes: String? = null,
+    val latestVersion: String? = null,
+    val downloadUrl: String? = null,
+    val updatedAt: String? = null,
+    /** 계약 판(지금 1). 〔판 10〕 */
+    val contract: Long? = null,
+    /** 일반 쪽 모드 `legacy`|`group`(로그인 전 판정 — 로그인 뒤에는 app_bootstrap 이 이긴다). 〔판 10〕 */
+    val mode: String? = null,
+    /** 옛 판 문지기 `off`|`probe`|`block`(새 판은 probe = off). 〔판 10〕 */
+    val gate: String? = null,
+    /** 로그인 전 기능 문(◇42 — `app_bootstrap.features` 와 같은 일곱 칸, 소셜 단추는 여기 `social_login`). 〔판 10〕 */
+    val features: AppBootstrap.Features? = null,
+    /** 최상위 `social_login`(◇42 전 초안 꼴 — `features.social_login` 이 없을 때만 읽는 예비). 〔판 10〕 */
+    val socialLogin: Boolean? = null,
+    /** 서버 묶음 표시(◇41). 〔판 10〕 */
+    val serverBundle: Long? = null,
+) {
+    object Serializer : KSerializer<ClientReleaseResponse> {
+        override val descriptor: SerialDescriptor = buildClassSerialDescriptor("ClientReleaseResponse")
+
+        override fun deserialize(decoder: Decoder): ClientReleaseResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return ClientReleaseResponse(
+                status = c.stringIfPresent("status"),
+                platform = c.stringIfPresent("platform"),
+                minBuild = c.longIfPresent("min_build"),
+                latestBuild = c.longIfPresent("latest_build"),
+                notes = c.stringIfPresent("notes"),
+                latestVersion = c.stringIfPresent("latest_version"),
+                downloadUrl = c.stringIfPresent("download_url"),
+                updatedAt = c.stringIfPresent("updated_at"),
+                contract = c.lossyLong("contract"),
+                mode = c.lossyString("mode"),
+                gate = c.lossyString("gate"),
+                features = c.lossy("features", AppBootstrap.Features.Serializer),
+                socialLogin = c.lossyBool("social_login"),
+                serverBundle = c.lossyLong("server_bundle"),
+            )
+        }
+
+        override fun serialize(encoder: Encoder, value: ClientReleaseResponse) {
+            (encoder as JsonEncoder).encodeJsonElement(
+                jsonObjectOfPresent(
+                    "status" to value.status?.let(::JsonPrimitive),
+                    "platform" to value.platform?.let(::JsonPrimitive),
+                    "min_build" to value.minBuild?.let(::JsonPrimitive),
+                    "latest_build" to value.latestBuild?.let(::JsonPrimitive),
+                    "notes" to value.notes?.let(::JsonPrimitive),
+                    "latest_version" to value.latestVersion?.let(::JsonPrimitive),
+                    "download_url" to value.downloadUrl?.let(::JsonPrimitive),
+                    "updated_at" to value.updatedAt?.let(::JsonPrimitive),
+                    "contract" to value.contract?.let(::JsonPrimitive),
+                    "mode" to value.mode?.let(::JsonPrimitive),
+                    "gate" to value.gate?.let(::JsonPrimitive),
+                    "features" to value.features?.toJson(),
+                    "social_login" to value.socialLogin?.let(::JsonPrimitive),
+                    "server_bundle" to value.serverBundle?.let(::JsonPrimitive),
+                ),
+            )
+        }
+    }
+}
+
+/** 판 10 이름(checkcore-group-layer.md §2-3 `ClientRelease`) — 옛 이름은 그대로 둔다(데스크톱 · 골든 시험이 부른다). */
+typealias ClientRelease = ClientReleaseResponse
+
+/** 값이 있는 칸만 실은 객체(합성 인코더의 `explicitNulls = false` 와 같은 꼴 — 직접 짠 직렬화기들이 함께 쓴다). */
+internal fun jsonObjectOfPresent(vararg entries: Pair<String, JsonElement?>): JsonObject =
+    JsonObject(LinkedHashMap<String, JsonElement>().apply { for ((k, v) in entries) if (v != null) put(k, v) })
 
 /** Swift `PushPrefs` — 읽을 때 칸마다 lossy, 없으면 **true**(알림은 기본 켬). 쓸 때는 셋 다 싣는다. */
 @Serializable(with = PushPrefs.Serializer::class)

@@ -196,6 +196,15 @@ class RankingsStore(
     private var miniGameLoadedQuery: RankBoardQuery? = null
     private var miniGameAllTimeLoadedQuery: RankBoardQuery? = null
 
+    /**
+     * 〔판 10 · WP-10 검토〕 떠 있는 조회의 질의. 받은 질의가 아직 없을 때(첫 조회 중) 모드 · 문 · 고른 그룹이 바깥에서 바뀌면 이 값으로 낡음을 안다 —
+     * 없으면 옛 질의의 줄이 도착해 새 질의 이름 아래 남고, 다시 묻는 사람이 없다(화면 효과는 조회 중이라 돌아섰다).
+     */
+    private var leagueInflightGroupMode: Boolean? = null
+    private var tokenInflightQuery: RankBoardQuery? = null
+    private var miniGameInflightQuery: RankBoardQuery? = null
+    private var miniGameAllTimeInflightQuery: RankBoardQuery? = null
+
     private var leagueSerial = 0
     private var tokenSerial = 0
     private var miniGameSerial = 0
@@ -266,6 +275,10 @@ class RankingsStore(
         tokenLoadedQuery = null
         miniGameLoadedQuery = null
         miniGameAllTimeLoadedQuery = null
+        leagueInflightGroupMode = null
+        tokenInflightQuery = null
+        miniGameInflightQuery = null
+        miniGameAllTimeInflightQuery = null
     }
 
     val badgeCount: Int get() = 0
@@ -432,6 +445,7 @@ class RankingsStore(
         tokenBoard = emptyList()
         tokenState = RankingsLoadState()
         tokenLoadedQuery = null
+        tokenInflightQuery = null
     }
 
     private fun clearMiniGame() {
@@ -440,6 +454,7 @@ class RankingsStore(
         miniGameWinner = null
         miniGameState = RankingsLoadState()
         miniGameLoadedQuery = null
+        miniGameInflightQuery = null
         miniGameAllTimeSerial += 1
         clearMiniGameAllTime()
     }
@@ -511,8 +526,8 @@ class RankingsStore(
     /** 리그 줄이 내 그룹인가(봉투 줄은 서버 `is_mine` — 여러 줄 · 옛 길은 내 그룹 id 모음). */
     fun isMine(entry: TeamLeaderboardEntry): Boolean = entry.isMine(myGroupIDs)
 
-    /** 리그 줄에 신고 깃발을 다는가(group · 서버에 함수가 있음 · 내 그룹 줄 아님). */
-    fun canReport(entry: TeamLeaderboardEntry): Boolean = groupsOpen && reportAvailable && !isMine(entry)
+    /** 리그 줄에 신고 깃발을 다는가(group · 서버에 함수가 있음 · 내 그룹 줄 아님 · 이름이 보임 — 운영자가 이미 가린 이름은 신고할 글이 없다). */
+    fun canReport(entry: TeamLeaderboardEntry): Boolean = groupsOpen && reportAvailable && !isMine(entry) && entry.name.isNotEmpty()
 
     /** '그룹 이름 신고' — `report_target('team_name', p_reason, p_team_id)`(기본값 있는 칸은 값이 있을 때만). */
     fun reportGroupName(teamID: String, reason: ContentReportReason): Job? {
@@ -566,12 +581,14 @@ class RankingsStore(
             return
         }
         // 〔판 10〕 질의(모드 · 범위 · 그룹)가 받은 때와 다르면 신선도와 무관하게 다시 받는다 — 옛 질의의 줄을 새 질의 이름 아래 두지 않는다.
+        // 떠 있는 조회가 있으면 그 질의가, 없으면 받은 질의가 기준이다(첫 조회 중에 바뀐 것도 놓치지 않게).
         val queryChanged = when (board) {
-            RankingsBoard.league -> leagueLoadedGroupMode != null && leagueLoadedGroupMode != isGroupMode
-            RankingsBoard.tokens -> tokenLoadedQuery != null && tokenLoadedQuery != queryFor(RankingsBoard.tokens)
+            RankingsBoard.league -> (leagueInflightGroupMode ?: leagueLoadedGroupMode).let { it != null && it != isGroupMode }
+            RankingsBoard.tokens -> (tokenInflightQuery ?: tokenLoadedQuery).let { it != null && it != queryFor(RankingsBoard.tokens) }
             RankingsBoard.minigame -> {
-                val loaded = if (miniGameScope == MiniGameBoardScope.allTime) miniGameAllTimeLoadedQuery else miniGameLoadedQuery
-                loaded != null && loaded != queryFor(RankingsBoard.minigame)
+                val pending = if (miniGameScope == MiniGameBoardScope.allTime) miniGameAllTimeInflightQuery ?: miniGameAllTimeLoadedQuery
+                else miniGameInflightQuery ?: miniGameLoadedQuery
+                pending != null && pending != queryFor(RankingsBoard.minigame)
             }
         }
         if (queryChanged) {
@@ -581,6 +598,7 @@ class RankingsStore(
                     league = emptyList()
                     leagueState = RankingsLoadState()
                     leagueLoadedGroupMode = null
+                    leagueInflightGroupMode = null
                 }
                 RankingsBoard.tokens -> clearTokens()
                 RankingsBoard.minigame -> clearMiniGame()
@@ -680,6 +698,7 @@ class RankingsStore(
         val weekOffset = TeamLeagueWeekNavigator.offset(weekKey, nowSeconds())
         val generation = context.generation
         val groupMode = isGroupMode
+        leagueInflightGroupMode = groupMode
         leagueState = leagueState.copy(isLoading = true, hasFailed = false)
         try {
             val service = context.service
@@ -721,7 +740,10 @@ class RankingsStore(
             leagueState = leagueState.copy(hasFailed = true)
         } finally {
             // 순번만 본다 — 여기에 주 키를 넣으면 '서버 주 채택' 갈래에서 "불러오는 중"이 영영 남는다(맥이 두 번 고친 결함).
-            if (serial == leagueSerial) leagueState = leagueState.copy(isLoading = false)
+            if (serial == leagueSerial) {
+                leagueState = leagueState.copy(isLoading = false)
+                leagueInflightGroupMode = null
+            }
         }
     }
 
@@ -763,9 +785,12 @@ class RankingsStore(
         if (needsOptIn(RankingsBoard.tokens)) {
             tokenBoard = emptyList()
             tokenLoadedQuery = query
-            tokenState = RankingsLoadState(hasLoaded = true, loadedAt = context.clock.now())
+            tokenInflightQuery = null
+            // 받은 시각을 찍지 않는다 — 다른 자리(나 탭 설정)에서 켜고 돌아오면 다음 refreshIfStale 이 곧바로 다시 판단한다(망 없이 끝나는 판단이라 값싸다).
+            tokenState = RankingsLoadState(hasLoaded = true)
             return
         }
+        tokenInflightQuery = query
         tokenState = tokenState.copy(isLoading = true, hasFailed = false)
         val service = context.service
         try {
@@ -796,7 +821,10 @@ class RankingsStore(
                 tokenState = tokenState.copy(hasLoaded = true, hasFailed = false, loadedAt = context.clock.now())
             }
         } finally {
-            if (serial == tokenSerial) tokenState = tokenState.copy(isLoading = false)
+            if (serial == tokenSerial) {
+                tokenState = tokenState.copy(isLoading = false)
+                tokenInflightQuery = null
+            }
         }
     }
 
@@ -872,9 +900,12 @@ class RankingsStore(
             miniGameBoard = emptyList()
             miniGameWinner = null
             miniGameLoadedQuery = query
-            miniGameState = RankingsLoadState(hasLoaded = true, loadedAt = context.clock.now())
+            miniGameInflightQuery = null
+            // 받은 시각을 찍지 않는다(토큰 판과 같은 까닭).
+            miniGameState = RankingsLoadState(hasLoaded = true)
             return
         }
+        miniGameInflightQuery = query
         miniGameState = miniGameState.copy(isLoading = true, hasFailed = false)
         val service = context.service
         try {
@@ -901,7 +932,10 @@ class RankingsStore(
             if (generation != context.generation || serial != miniGameSerial || kind != miniGameKind) return
             if (miniGameWinner != winner) miniGameWinner = winner
         } finally {
-            if (serial == miniGameSerial) miniGameState = miniGameState.copy(isLoading = false)
+            if (serial == miniGameSerial) {
+                miniGameState = miniGameState.copy(isLoading = false)
+                miniGameInflightQuery = null
+            }
         }
     }
 
@@ -932,9 +966,12 @@ class RankingsStore(
         if (needsOptIn(RankingsBoard.minigame)) {
             miniGameAllTime = emptyList()
             miniGameAllTimeLoadedQuery = query
-            miniGameAllTimeState = RankingsLoadState(hasLoaded = true, loadedAt = context.clock.now())
+            miniGameAllTimeInflightQuery = null
+            // 받은 시각을 찍지 않는다(토큰 판과 같은 까닭).
+            miniGameAllTimeState = RankingsLoadState(hasLoaded = true)
             return
         }
+        miniGameAllTimeInflightQuery = query
         miniGameAllTimeState = miniGameAllTimeState.copy(isLoading = true, hasFailed = false)
         val service = context.service
         try {
@@ -959,7 +996,10 @@ class RankingsStore(
                 miniGameAllTimeState = miniGameAllTimeState.copy(hasFailed = true)
             }
         } finally {
-            if (serial == miniGameAllTimeSerial) miniGameAllTimeState = miniGameAllTimeState.copy(isLoading = false)
+            if (serial == miniGameAllTimeSerial) {
+                miniGameAllTimeState = miniGameAllTimeState.copy(isLoading = false)
+                miniGameAllTimeInflightQuery = null
+            }
         }
     }
 
@@ -974,6 +1014,7 @@ class RankingsStore(
         miniGameAllTimeState = RankingsLoadState()
         miniGameAllTimeUnavailable = false
         miniGameAllTimeLoadedQuery = null
+        miniGameAllTimeInflightQuery = null
     }
 
     // ---------------------------------------------------------------- 〔판 10〕 미니게임 상금 글자
@@ -984,8 +1025,8 @@ class RankingsStore(
     /** 정족수 줄을 그리는가 — group 의 [내 그룹] 표는 상금 겨루는 사람(전체 순위 켠 사람)과 다른 모음이라 사람 수로 지급 조건을 말하지 않는다. */
     val showsMiniGameQuorum: Boolean get() = !isGroupMode || scopeFor(RankingsBoard.minigame) == RankingsScope.all
 
-    /** 어제 1등 머리. */
-    val yesterdayChampionTitle: String get() = RankingsText.yesterdayChampionTitle(isGroupMode)
+    /** 어제 1등 머리(group 은 보고 있는 범위 — [전체] = 상금 1등 · [내 그룹] = 그 범위 1등). */
+    val yesterdayChampionTitle: String get() = RankingsText.yesterdayChampionTitle(isGroupMode, scopeFor(RankingsBoard.minigame))
 
     // ---------------------------------------------------------------- 내부
 

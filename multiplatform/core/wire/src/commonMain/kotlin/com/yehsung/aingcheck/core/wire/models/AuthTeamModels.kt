@@ -273,7 +273,8 @@ fun LeaguePage.toLeaderboardPage(requestedWeekOffset: Long): TeamLeaderboardPage
                 memberCount = row.visibleMembers ?: 0,
                 center = null,
                 weekStart = start,
-                participantCount = null,
+                // legacy 봉투만 참여 인원을 싣는다(group 줄은 null → 과거 주도 보이기 켠 사람 수로 말한다).
+                participantCount = row.participantCount,
                 isMine = row.isMine ?: false,
                 rank = row.rank,
                 visibleMembers = row.visibleMembers,

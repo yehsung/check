@@ -15,6 +15,7 @@ import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -45,6 +46,10 @@ class RankingsGroupModeTest {
 
     private fun rank(tokenGlobal: Boolean, miniGameGlobal: Boolean = true, duelGlobal: Boolean = false) =
         """{"token":{"group":true,"global":$tokenGlobal},"minigame":{"group":true,"global":$miniGameGlobal},"duel":{"group":true,"global":$duelGlobal}}"""
+
+    private fun tokenRow(user: String, name: String, total: Long): String =
+        """{"user_id":"$user","display_name":"$name","avatar_url":null,"claude_input":$total,"claude_output":0,"claude_cache_read":0,""" +
+            """"claude_cache_creation":0,"codex_input":0,"codex_output":0,"total":$total,"today_total":0,"today_date":"2026-09-17","codex_effective":0}"""
 
     private fun person(id: String, name: String, seconds: Long, rank: Long) =
         """{"person":{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"aing","status_message":null,"focus_mode":null,"center":null,"badge":null},"week_seconds":$seconds,"rank":$rank}"""
@@ -249,12 +254,13 @@ class RankingsGroupModeTest {
         advanceUntilIdle()
         assertEquals(RankingsText.prizeAmongGlobal, store.miniGamePrizeNote)
         assertFalse(store.showsMiniGameQuorum)
-        assertEquals("어제 1등 · 전체 순위를 켠 사람끼리", store.yesterdayChampionTitle)
+        assertEquals("어제 1등 · 내 그룹", store.yesterdayChampionTitle, "[내 그룹] 의 어제 1등은 그 범위 1등이다(상금 1등이라고 말하지 않는다)")
         assertEquals("""{"p_game":"timing_bar","p_scope":"group"}""", h.bodies("minigame_board").last())
         store.selectScope(RankingsScope.all)
         advanceUntilIdle()
         assertFalse(store.showsOptInCard, "미니게임 전체는 이미 켰다")
         assertTrue(store.showsMiniGameQuorum)
+        assertEquals("어제 1등 · 전체 순위를 켠 사람끼리", store.yesterdayChampionTitle, "[전체] 의 어제 1등 = 상금 1등(⚑1)")
         assertEquals("""{"p_game":"timing_bar","p_scope":"global"}""", h.bodies("minigame_board").last())
         assertEquals("""{"p_game":"timing_bar","p_scope":"global"}""", h.bodies("minigame_yesterday_winner").last())
         store.select(MiniGameKind.flappy)
@@ -281,6 +287,134 @@ class RankingsGroupModeTest {
         assertEquals(listOf("""{"p_kind":"team_name","p_reason":"inappropriate","p_team_id":"g-out"}"""), h.bodies("report_target"))
         assertEquals(GroupListText.reportDone, store.leagueNotice)
         assertFalse(store.leagueNoticeIsError)
+        h.assertClean()
+    }
+
+    // 없으면: 운영자가 가린 바깥 그룹 이름(서버 name:null)이 빈 줄 · 빈 신고 대화상자로 그려진다.
+    @Test
+    fun hiddenOutsideGroupNameIsLabelledAndNotReportable() = runTest {
+        val hidden = """{"status":"ok","week_start":"2026-09-14","min_visible":3,"rows":[
+            {"team_id":"g-hidden","name":null,"name_hidden":true,"visible_members":4,"avg_seconds":7200,"total_seconds":28800,"working_count":1,"weekly_goal_hours":40,"is_mine":false,"rank":1},
+            {"team_id":"team-1","name":"아잉 데모팀","visible_members":3,"avg_seconds":3600,"total_seconds":10800,"working_count":0,"weekly_goal_hours":40,"is_mine":true,"rank":2}
+        ]}"""
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.Json(hidden)
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
+                else -> null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        val row = store.leagueDisplay.first()
+        assertEquals("g-hidden", row.id)
+        assertEquals(GroupListText.hiddenName, RankingsText.leagueName(row))
+        assertFalse(store.canReport(row), "가린 이름은 신고할 글이 없다")
+        assertTrue(RankingsText.leagueRowAccessibility(1, row, false, store.leagueNow).startsWith("1위, ${GroupListText.hiddenName},"))
+        assertEquals("아잉 데모팀", RankingsText.leagueName(store.leagueDisplay[1]))
+        h.assertClean()
+    }
+
+    // 없으면: legacy 서버가 team_league 를 열면(G04 · 켜기 전) 과거 주 글이 판 9 의 '5명 중 4명 참여'에서 '5명'으로 바뀐다.
+    @Test
+    fun legacyEnvelopeKeepsVersion9PastWeekParticipation() = runTest {
+        val legacyEnvelope = """{"status":"ok","week_start":"2026-09-07","min_visible":3,"rows":[
+            {"team_id":"team-1","name":"아잉 데모팀","name_hidden":false,"visible_members":5,"avg_seconds":3600,"total_seconds":18000,"working_count":0,
+             "weekly_goal_hours":40,"is_mine":true,"rank":1,"member_count":5,"participant_count":4,"center":"seoul"}
+        ]}"""
+        val groupEnvelope = """{"status":"ok","week_start":"2026-09-07","min_visible":3,"rows":[
+            {"team_id":"team-1","name":"아잉 데모팀","visible_members":5,"avg_seconds":3600,"total_seconds":18000,"working_count":0,"weekly_goal_hours":40,"is_mine":true,"rank":1}
+        ]}"""
+        for ((mode, body, want) in listOf(
+            Triple(TestServerMode.legacy, legacyEnvelope, "5명 중 4명 참여 · 목표 40시간"),
+            Triple(TestServerMode.group, groupEnvelope, "5명 · 목표 40시간"),
+        )) {
+            val (h, store) = make(mode) { r ->
+                when (r.rpcName) {
+                    // 지난 주(오프셋 1 = 9/7 주)만 이 봉투 — 이번 주는 같은 줄을 이번 주(9/14)로.
+                    "team_league" -> Reply.Json(if (r.bodyText.contains("\"p_week_offset\":1")) body else body.replace("2026-09-07", "2026-09-14"))
+                    "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
+                    else -> null
+                }
+            }
+            store.tabDidAppear()
+            advanceUntilIdle()
+            store.stepLeagueWeek(-1)
+            advanceUntilIdle()
+            val row = store.leagueDisplay.single()
+            assertTrue(store.isLeaguePastWeek)
+            assertEquals(want, RankingsText.leagueSubtitle(row, store.leagueNow), "$mode")
+            assertEquals(0, h.count("team_weekly_leaderboard"), "봉투가 ok 면 옛 함수로 접지 않는다($mode)")
+            h.assertClean()
+        }
+    }
+
+    // 없으면: 첫 조회가 떠 있는 사이 바깥(지금 탭 칩)에서 고른 그룹이 바뀌면 옛 그룹 줄이 도착해 새 칩 아래 남고, 다시 묻는 사람이 없다.
+    @Test
+    fun selectedGroupChangedElsewhereWhileFirstLoadIsInFlightRefetches() = runTest {
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.Json(league)
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
+                "token_usage_board" -> when {
+                    r.bodyText.contains("team-1") -> Reply.Gate(held, Reply.Json("[${tokenRow("u-a", "하나팀 사람", 100)}]"))
+                    r.bodyText.contains("team-2") -> Reply.Json("[${tokenRow("u-b", "둘팀 사람", 200)}]")
+                    else -> Reply.Json("[]")
+                }
+                else -> if (r.path == "/rest/v1/profiles" && r.method == "GET") Reply.Json("""[{"token_usage_public":true}]""") else null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        store.select(RankingsBoard.tokens)
+        advanceUntilIdle()
+        store.selectChip("team-1")
+        // 가상 시간은 밀지 않는다 — 밀면 붙잡힌 조회가 HTTP 시한에 걸려 '늦은 응답'이 아니라 '실패'가 된다.
+        runCurrent()
+        assertTrue(store.tokenState.isLoading, "team-1 조회가 떠 있다")
+        // 지금 탭에서 고른 그룹을 바꿨다(순위 칩과 같은 값) — 화면의 LaunchedEffect 가 refreshIfStale 을 부른다.
+        assertTrue(h.session.selectGroup("team-2"))
+        store.refreshIfStale()
+        runCurrent()
+        held.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("team-2", store.selectedChipGroupID)
+        assertEquals(listOf("u-b"), store.tokenBoard.map { it.userID }, "옛 그룹(team-1) 줄이 새 칩 아래 남았다")
+        assertEquals("""{"p_month":"2026-09","p_scope":"group","p_team_id":"team-2"}""", h.bodies("token_usage_board").last())
+        assertFalse(store.tokenState.isLoading)
+        h.assertClean()
+    }
+
+    // 없으면: 켜기 안내를 보다가 나 탭 설정에서 '전체 순위 공개'를 켜고 30초 안에 돌아오면 빈 표('아직 없어요')가 남는다.
+    @Test
+    fun optInFromSettingsRefetchesOnReturn() = runTest {
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "team_league" -> Reply.Json(league)
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
+                "set_rank_visibility" -> Reply.Json("""{"status":"ok","rank":${rank(true)}}""")
+                "token_usage_board" -> Reply.Json("[${tokenRow("u-g", "전체 사람", 300)}]")
+                else -> if (r.path == "/rest/v1/profiles" && r.method == "GET") Reply.Json("""[{"token_usage_public":true}]""") else null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        store.select(RankingsBoard.tokens)
+        advanceUntilIdle()
+        store.selectScope(RankingsScope.all)
+        advanceUntilIdle()
+        assertTrue(store.showsOptInCard)
+        val asked = h.count("token_usage_board")
+        // 나 탭으로 갔다가(같은 스위치 한 벌) 켜고 곧바로 돌아온다.
+        store.tabDidDisappear()
+        store.switches.save(com.yehsung.aingcheck.core.wire.models.RankBoardKind.token, com.yehsung.aingcheck.core.wire.models.RankScope.global, true)
+        advanceUntilIdle()
+        store.tabDidAppear()
+        advanceUntilIdle()
+        assertFalse(store.showsOptInCard)
+        assertEquals(asked + 1, h.count("token_usage_board"), "돌아오면 전체 순위를 받는다")
+        assertEquals(listOf("u-g"), store.tokenBoard.map { it.userID })
         h.assertClean()
     }
 }

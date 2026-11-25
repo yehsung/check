@@ -170,6 +170,11 @@ data class LeagueRow(
     /** 내 그룹마다 참(여러 줄일 수 있다). 클라가 '내 팀 하나'로 다시 가르지 않는다. */
     val isMine: Boolean? = null,
     val rank: Long? = null,
+    /**
+     * 〔판 10 · WP-10 검토〕 legacy 봉투에만 실리는 옛 칸(서버 초안 G04 team_league legacy 갈래 — `team_weekly_leaderboard` 의 참여 인원).
+     * group 모드 줄에는 없다(null). 있으면 과거 주 글이 판 9 그대로('5명 중 4명 참여')다.
+     */
+    val participantCount: Long? = null,
 ) {
     val id: String get() = teamId
 
@@ -186,6 +191,7 @@ data class LeagueRow(
                 weeklyGoalHours = c.lossyLong("weekly_goal_hours"),
                 isMine = c.lossyBool("is_mine"),
                 rank = c.lossyLong("rank"),
+                participantCount = c.lossyLong("participant_count"),
             )
         }
     }

@@ -370,7 +370,7 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
         }
     }
     reporting?.let { target ->
-        GroupNameReportDialog(target.name, onDismiss = { reporting = null }) { reason ->
+        GroupNameReportDialog(RankingsText.leagueName(target), onDismiss = { reporting = null }) { reason ->
             reporting = null
             store.reportGroupName(target.id, reason)
         }
@@ -413,12 +413,13 @@ private fun LeagueRow(
         rank, isMine = isMyTeam, isLast = isLast, faceBase = 36.dp,
         description = RankingsText.leagueRowAccessibility(rank, entry, isMyTeam, now, privateOurs),
         actions = if (onReport != null) listOf(CustomAccessibilityAction(GroupListText.reportName) { onReport(); true }) else emptyList(),
-        face = { InitialAvatar(entry.name, 36.dp) },
+        // 〔판 10 · 검토〕 운영자가 가린 바깥 그룹 이름(서버 null)은 빈 줄 대신 '이름을 가린 그룹'.
+        face = { InitialAvatar(RankingsText.leagueName(entry), 36.dp) },
         content = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // 〔판 10〕 센터 칩은 뺀다(리그에 센터 칸 없음 — RG-01).
-                    NameLine(entry.name, null, RankingsScreenRules.leagueChips(isMyTeam, privateOurs), Modifier.weight(1f))
+                    NameLine(RankingsText.leagueName(entry), null, RankingsScreenRules.leagueChips(isMyTeam, privateOurs), Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     Text(RankingsText.leagueValue(entry), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
                     if (onReport != null) {

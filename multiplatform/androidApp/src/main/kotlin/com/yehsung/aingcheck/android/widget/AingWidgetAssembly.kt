@@ -26,6 +26,8 @@ fun WidgetSnapshot.toAingWidgetInput(): AingWidgetInput = AingWidgetInput(
     todosPreview = todosPreview.map { AingWidgetInput.Todo(it.id, it.title, it.isCompleted, it.carryOverDays) },
     characterID = characterID,
     aiLimits = aiLimits,
+    // 〔판 10 · WP-15〕 범위(같은 이름 — 모르는 값은 디코더가 이미 null 로 접었다).
+    scope = scope?.let { s -> AingWidgetInput.Scope.valueOf(s.name) },
 )
 
 /** 순위 '나' 행의 스냅숏 표정(Swift `myCharacterMood` 의 둘째 갈래). 스냅숏에 me 가 없으면 null(규칙이 근무 안 함으로 접는다). */

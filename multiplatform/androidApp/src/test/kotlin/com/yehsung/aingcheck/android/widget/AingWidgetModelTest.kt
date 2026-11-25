@@ -410,4 +410,91 @@ class AingWidgetModelTest {
         assertTrue(signedOut.todos(nowMillis) is TodosFace.SignedOut)
         assertTrue(signedOut.aiLimits(nowMillis) is AILimitsFace.SignedOut)
     }
+
+    // ---------------------------------------------------------------- 〔판 10 · WP-15〕 위젯 범위(scope)
+
+    /**
+     * MyTodayState: 범위 칸이 판 9 센티넬보다 앞선다. 개인(scope personal · 목표 0)은 **소속 없음이 아니다** — 오늘 · 이번 주를 목표 없이.
+     * 기준선(같은 me · 다른 범위): 범위가 없으면(판 9 파일) 목표 0 = 소속 없음 그대로 · legacyNoTeam 은 목표 칸과 무관하게 소속 없음.
+     */
+    @Test
+    fun myTodayStateReadsScopeBeforeTheZeroGoalSentinel() {
+        val zero = AingWidgetInput(generatedAt = now, me = me(false, null, 3_600, 89_280, goal = 0))
+        assertEquals("판 9 뜻: 목표 0 = 소속 없음", AingWidgetMyTodayState.NoTeam, AingWidgetMyTodayState.of(zero, now))
+        val personal = AingWidgetMyTodayState.of(zero.copy(scope = AingWidgetInput.Scope.personal), now)
+        assertTrue("개인을 소속 없음으로 그렸다", personal is AingWidgetMyTodayState.Me)
+        personal as AingWidgetMyTodayState.Me
+        assertFalse(personal.me.hasGoal)
+        assertEquals("목표 없는 이번 주는 시간만", "24.8시간", personal.me.weekCaption)
+        assertEquals(0, personal.me.percent)
+        assertEquals(0.0, personal.me.progress, 0.0)
+        assertFalse("목표 없는 카드는 '목표 달성'이 없다", personal.me.isGoalComplete)
+        assertEquals(3_600, personal.me.todaySeconds)
+        assertEquals(
+            AingWidgetMyTodayState.NoTeam,
+            AingWidgetMyTodayState.of(zero.copy(me = me(false, null, 0, 0, goal = 40), scope = AingWidgetInput.Scope.legacyNoTeam), now),
+        )
+        val group = AingWidgetMyTodayState.of(zero.copy(me = me(false, null, 0, 72_000, goal = 20), scope = AingWidgetInput.Scope.group), now)
+        group as AingWidgetMyTodayState.Me
+        assertTrue(group.me.hasGoal)
+        assertEquals("20.0/20시간", group.me.weekCaption)
+        assertEquals(100, group.me.percent)
+        // 목표 칸이 빈 group(쓰는 쪽은 싣지 않는다) — 지어낸 1시간 고리 대신 목표 없이.
+        val emptyGoal = AingWidgetMyTodayState.of(zero.copy(scope = AingWidgetInput.Scope.group), now) as AingWidgetMyTodayState.Me
+        assertFalse(emptyGoal.me.hasGoal)
+        assertEquals("목표 1시간 고리를 지어내지 않는다", "24.8시간", emptyGoal.me.weekCaption)
+    }
+
+    /** 근무 중 글자: group 범위는 '이 그룹 N · 다른 그룹 N'(S 아래 줄 · 칸 소리 포함), legacy(범위 없음 · legacyNoTeam)는 판 9 글자 그대로. */
+    @Test
+    fun workingWordsFollowTheScope() {
+        val working = listOf(
+            AingWidgetInput.Person("코랄", "busan", false, null),
+            AingWidgetInput.Person("민트", "seoul", true, at(-15_000.0)),
+            AingWidgetInput.Person("라임", null, true, at(-600.0)),
+        )
+        assertEquals("이 그룹 2 · 외 1명", AingWidgetWorking(working, 2, groupWords = true).smallFooter)
+        assertEquals("판 9 글자 그대로", "우리 팀 2 · 외 1명", AingWidgetWorking(working, 2).smallFooter)
+        assertEquals("이 그룹 3", AingWidgetText.firstGroupCount(3, groupWords = true))
+        assertEquals("다른 그룹 2", AingWidgetText.otherGroupCount(2, groupWords = true))
+        assertEquals("우리 팀 3", AingWidgetText.firstGroupCount(3, groupWords = false))
+        assertEquals("다른 팀 2", AingWidgetText.otherGroupCount(2, groupWords = false))
+        val mint = WorkingPersonFace("민트", true, "4:10")
+        assertEquals("톡백도 화면 글자와 같은 낱말", "민트 · 이 그룹 · 4:10", WorkingGridLayout.spoken(mint, groupWords = true))
+        assertEquals("민트 · 우리 팀 · 4:10", WorkingGridLayout.spoken(mint))
+        assertEquals("코랄 · 부산", WorkingGridLayout.spoken(WorkingPersonFace("코랄", false, "부산"), groupWords = true))
+
+        val base = AingWidgetInput(generatedAt = now, working = working)
+        assertFalse(base.usesGroupWords)
+        assertFalse(base.copy(scope = AingWidgetInput.Scope.legacyNoTeam).usesGroupWords)
+        assertTrue(base.copy(scope = AingWidgetInput.Scope.personal).usesGroupWords)
+        val groupFace = AingWidgetSnapshotFaces { base.copy(scope = AingWidgetInput.Scope.group) }.workingNow(nowMillis) as WorkingNowFace.People
+        assertTrue(groupFace.groupWords)
+        assertEquals("이 그룹 2", groupFace.footer)
+        val legacyFace = AingWidgetSnapshotFaces { base }.workingNow(nowMillis) as WorkingNowFace.People
+        assertFalse(legacyFace.groupWords)
+        assertEquals("우리 팀 2", legacyFace.footer)
+    }
+
+    /** 스냅숏 → 얼굴: 개인 '내 오늘'은 목표 없는 얼굴(글자 "이번 주 24.8시간") · '팀에 참여하면'이 아니다 — 판 9 센티넬 파일은 그대로 그 안내. */
+    @Test
+    fun personalSnapshotFaceHasNoGoalAndIsNotTheNoTeamMessage() {
+        val personal = AingWidgetSnapshotFaces {
+            AingWidgetInput(generatedAt = now, me = me(true, at(-600.0), 600, 89_280, goal = 0, status = AingWidgetInput.WorkState.working), scope = AingWidgetInput.Scope.personal)
+        }
+        val face = personal.myToday(nowMillis)
+        assertTrue("$face", face is MyTodayFace.Me)
+        face as MyTodayFace.Me
+        assertFalse(face.hasGoal)
+        assertEquals("이번 주 24.8시간", face.weekCaption)
+        assertEquals("근무 중", face.stateTitle)
+        assertEquals("0:10:00", face.todayText)
+        val legacy = AingWidgetSnapshotFaces { AingWidgetInput(generatedAt = now, me = me(false, null, 0, 0, goal = 0)) }
+        assertEquals(MyTodayFace.Message(AingWidgetText.noTeam, "aing"), legacy.myToday(nowMillis))
+        val group = AingWidgetSnapshotFaces { AingWidgetInput(generatedAt = now, me = me(false, null, 0, 89_280), scope = AingWidgetInput.Scope.group) }
+        val groupFace = group.myToday(nowMillis) as MyTodayFace.Me
+        assertTrue(groupFace.hasGoal)
+        assertEquals("이번 주 24.8/40시간", groupFace.weekCaption)
+        assertEquals(62, groupFace.percent)
+    }
 }

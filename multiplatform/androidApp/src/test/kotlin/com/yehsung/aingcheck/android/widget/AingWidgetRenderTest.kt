@@ -266,6 +266,52 @@ class AingWidgetRenderTest {
         assertTrue("사선이 45° 가 아니다", segments.all { (from, to) -> to - from == height })
     }
 
+    /**
+     * 〔판 10 · WP-15〕 스냅숏 범위별 그림: group 은 '이 그룹 N · 다른 그룹 N', 개인 '내 오늘'은 목표 없이(% · 막대 없음) · 근무 중 칸은 '아직 아무도 없어요'.
+     * 기준선(다른 입력): 같은 사람을 범위 없이(판 9 파일) 그리면 '우리 팀 · 다른 팀' 그대로, 판 9 소속 없음 파일은 '앱에서 팀에 참여하면 보여요'.
+     */
+    @Test
+    fun scopeDecidesTheWordsAndTheGoal() {
+        val now = com.yehsung.aingcheck.core.session.app.SessionClock.demoInstant
+        fun at(offset: Double) = now.addingTimeInterval(offset)
+        val people = listOf(
+            AingWidgetInput.Person("민트", "seoul", true, at(-15_000.0)),
+            AingWidgetInput.Person("보리", "busan", true, at(-10_320.0)),
+            AingWidgetInput.Person("모래", "seoul", false, null),
+        )
+        AingWidgetRuntime.nowMillis = { (now.timeIntervalSince1970 * 1000).toLong() }
+        AingWidgetRuntime.faces = AingWidgetSnapshotFaces { AingWidgetInput(generatedAt = at(-120.0), working = people, scope = AingWidgetInput.Scope.group) }
+        val groupSmall = texts(render(WorkingNowWidget(), AingWidgetSizes.small, "scope-group-working-now-small"))
+        assertTrue(groupSmall.toString(), groupSmall.contains("이 그룹 2"))
+        val groupMedium = texts(render(WorkingNowWidget(), AingWidgetSizes.medium, "scope-group-working-now-medium"))
+        assertTrue(groupMedium.toString(), groupMedium.containsAll(listOf("이 그룹 2", "다른 그룹 1", "4:10", "서울")))
+        assertFalse("group 범위에 판 9 글자가 남았다: $groupMedium", groupMedium.any { "팀" in it })
+
+        AingWidgetRuntime.faces = AingWidgetSnapshotFaces { AingWidgetInput(generatedAt = at(-120.0), working = people) }
+        val legacyMedium = texts(render(WorkingNowWidget(), AingWidgetSizes.medium, "scope-legacy-working-now-medium"))
+        assertTrue(legacyMedium.toString(), legacyMedium.containsAll(listOf("우리 팀 2", "다른 팀 1")))
+
+        AingWidgetRuntime.faces = AingWidgetSnapshotFaces {
+            AingWidgetInput(
+                generatedAt = at(-120.0),
+                me = AingWidgetInput.Me(false, null, 3_600, 89_280, 0, AingWidgetInput.WorkState.off),
+                scope = AingWidgetInput.Scope.personal,
+            )
+        }
+        val personalToday = texts(render(MyTodayWidget(), AingWidgetSizes.small, "scope-personal-my-today"))
+        assertTrue(personalToday.toString(), personalToday.containsAll(listOf("근무 안 함", "1시간 0분", "이번 주 24.8시간")))
+        assertFalse("개인에게 목표 %를 그렸다: $personalToday", personalToday.any { it.endsWith("%") })
+        assertFalse("개인에게 '팀에 참여하면'을 그렸다", personalToday.contains(AingWidgetText.noTeam))
+        val personalWorking = texts(render(WorkingNowWidget(), AingWidgetSizes.medium, "scope-personal-working-now-medium"))
+        assertTrue(personalWorking.toString(), personalWorking.containsAll(listOf("0명", AingWidgetText.workingEmptyTitle)))
+
+        AingWidgetRuntime.faces = AingWidgetSnapshotFaces {
+            AingWidgetInput(generatedAt = at(-120.0), me = AingWidgetInput.Me(false, null, 0, 0, 0))
+        }
+        val legacyNoTeam = texts(render(MyTodayWidget(), AingWidgetSizes.small, "scope-legacy-no-team-my-today"))
+        assertTrue(legacyNoTeam.toString(), legacyNoTeam.contains("앱에서 팀에 참여하면 보여요"))
+    }
+
     /** 사람 칸 배치(열 먼저 · 6칸 상한)와 할 일 줄 소리. */
     @Test
     fun layoutRules() {

@@ -17,6 +17,7 @@ sealed interface WorkingNowFace {
      * @param shown 그릴 사람(S 는 얼굴 더미 6 · M 은 2×3 칸 — 열 먼저, 왼쪽 열이 우리 팀).
      * @param footer S 아래 줄 "우리 팀 3 · 외 3명"(없으면 null).
      * @param ago 오른쪽 아래 신선도 "2분 전".
+     * @param groupWords 〔판 10 · WP-15〕 group 모드 스냅숏 — 머리 숫자 줄 · 칸 소리가 '이 그룹 N · 다른 그룹 N'. legacy 는 false(판 9 글자).
      */
     data class People(
         val total: Int,
@@ -26,6 +27,7 @@ sealed interface WorkingNowFace {
         val otherCount: Int,
         val footer: String?,
         val ago: String,
+        val groupWords: Boolean = false,
     ) : WorkingNowFace
 }
 
@@ -35,12 +37,13 @@ enum class WidgetTone { Working, Lost, Off }
 sealed interface MyTodayFace {
     data object SignedOut : MyTodayFace
 
-    /** 소속 없음 · 아직 채워지지 않음(글자 한 줄 + 캐릭터). */
+    /** 소속 없음(legacy 만) · 아직 채워지지 않음(글자 한 줄 + 캐릭터). */
     data class Message(val text: String, val characterId: String) : MyTodayFace
 
     /**
      * @param timerStartEpochMillis 세는 중이면 근무 시작 시각(위젯이 스스로 흐르게 하는 자리 — 지금 판은 렌더 순간의 경과 [todayText] 를 쓴다), 아니면 null.
      * @param todayText 멈춘 값 "5시간 10분" 또는 렌더 순간의 경과.
+     * @param hasGoal 〔판 10 · WP-15〕 false = group 개인(목표 없음 — PR-04): [weekCaption] 은 "이번 주 24.8시간"이고 % · 막대를 그리지 않는다.
      */
     data class Me(
         val characterId: String,
@@ -53,6 +56,7 @@ sealed interface MyTodayFace {
         val percent: Int,
         val progress: Float,
         val isGoalComplete: Boolean,
+        val hasGoal: Boolean = true,
     ) : MyTodayFace
 }
 

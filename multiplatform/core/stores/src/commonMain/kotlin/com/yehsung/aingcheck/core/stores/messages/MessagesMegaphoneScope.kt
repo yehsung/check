@@ -19,7 +19,7 @@ val MessagesStore.megaphoneScope: MegaphoneScope
         if (!gate.isGroupMode) return MegaphoneScope(groupMode = false, suspended = suspended)
         val profile = context.sessionStore.profile
         val groups = profile?.groups.orEmpty().map { group ->
-            MegaphoneGroupChoice(group.teamId, group.name?.ifEmpty { null } ?: GroupsText.unnamedGroup, group.role)
+            MegaphoneGroupChoice(group.teamId, group.name?.ifEmpty { null } ?: GroupsText.unnamedGroup, group.role, adminManaged = group.adminManaged == true)
         }
         return MegaphoneScope(
             groupMode = true,
@@ -73,7 +73,8 @@ fun MessagesStore.megaphoneGroupTag(item: MegaphoneFeedItem): String? {
 }
 
 /**
- * 그 줄에 [내리기]를 세우는가: group 모드 · 정지 아님 · 서버에 함수가 있음 · 남의 줄(탈퇴한 사람 글 포함) · 그 줄의 그룹에서 내가 그룹장·부그룹장.
+ * 그 줄에 [내리기]를 세우는가: group 모드 · 정지 아님 · 서버에 함수가 있음 · 남의 줄(탈퇴한 사람 글 포함) · 그 줄의 그룹에서 내가 그룹장·부그룹장
+ * · 운영자 관리 그룹(소마)이 아님(그룹 설정 '확성기 내리기' 줄과 같은 판정 — [MegaphoneGroupChoice.canHideMegaphones]).
  * 판정의 정본은 서버(`forbidden`)다 — 이 값은 단추를 세울지만 정한다.
  */
 fun MessagesStore.canGroupHideMegaphone(item: MegaphoneFeedItem): Boolean {

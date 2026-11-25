@@ -54,8 +54,8 @@ class MegaphoneServer {
     }
 
     companion object {
-        fun group(id: String, name: String, role: String = "member") =
-            """{"team_id":"$id","name":"$name","role":"$role","visibility":"public","join_policy":"open","admin_managed":false,"member_count":6,""" +
+        fun group(id: String, name: String, role: String = "member", adminManaged: Boolean = false) =
+            """{"team_id":"$id","name":"$name","role":"$role","visibility":"public","join_policy":"open","admin_managed":$adminManaged,"member_count":6,""" +
                 """"member_cap":50,"weekly_goal_hours":20,"invite":null,"pending_requests":0,"chat_unread":0}"""
 
         fun teamMine(vararg groups: String) = """{"status":"ok","mode":"group","teams":[${groups.joinToString(",")}],"requests_out":[]}"""
@@ -430,6 +430,30 @@ class WP14MegaphoneStoreTest {
         assertTrue(r.feed.groupHideUnavailable)
         assertFalse(r.store.canGroupHideMegaphone(byID.getValue("x4")))
         r.h.assertClean()
+    }
+
+    /** 운영자 관리 그룹(소마)은 역할과 상관없이 [내리기]가 없다 — 그룹 설정 '확성기 내리기' 줄(GroupPermissions)과 같은 판정. */
+    @Test
+    fun hideIsOffInAdminManagedGroupLikeTheSettingsRow() = runTest {
+        val row = MegaphoneServer.feedRow("x1", 5_000_000, "g-1")
+        val soma = rig(setup = {
+            it.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "소마 15기", role = "owner", adminManaged = true))
+            it.feedReply = { _ -> Reply.Json("[$row]") }
+        })
+        soma.feed.open()
+        advanceUntilIdle()
+        assertFalse(soma.store.canGroupHideMegaphone(soma.feed.items.single()), "운영자 관리 그룹에 [내리기]가 선다")
+        val somaGroup = soma.h.session.profile?.groups.orEmpty().single()
+        assertFalse(com.yehsung.aingcheck.core.stores.groups.GroupPermissions.of(somaGroup).canHideMegaphones, "설정 줄과 판정이 갈렸다")
+        // 기준선: 같은 줄 · 같은 역할(그룹장)인데 운영자 관리 그룹이 아님.
+        val plain = rig(setup = {
+            it.teamMine = MegaphoneServer.teamMine(MegaphoneServer.group("g-1", "주말 스터디", role = "owner"))
+            it.feedReply = { _ -> Reply.Json("[$row]") }
+        })
+        plain.feed.open()
+        advanceUntilIdle()
+        assertTrue(plain.store.canGroupHideMegaphone(plain.feed.items.single()))
+        assertTrue(com.yehsung.aingcheck.core.stores.groups.GroupPermissions.of(plain.h.session.profile?.groups.orEmpty().single()).canHideMegaphones)
     }
 
     @Test

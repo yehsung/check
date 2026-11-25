@@ -3,12 +3,20 @@
 // MegaphoneFeedStore)는 이 값만 보고 판정한다(세션 · 서버 문을 직접 읽지 않는다 — 시험이 값으로 바꿔 끼운다). 채우는 곳은 MessagesStore 하나다.
 package com.yehsung.aingcheck.core.stores.messages
 
+import com.yehsung.aingcheck.core.stores.groups.GroupPermissions
 import com.yehsung.aingcheck.core.wire.models.GroupRole
 
-/** 고를 수 있는 그룹 한 줄(내 그룹 — team_mine 순서). [role] 은 서버 낱말 그대로(모르면 그룹원). */
-data class MegaphoneGroupChoice(val teamID: String, val name: String, val role: String? = null) {
-    /** 이 그룹의 확성기를 내릴 수 있는 역할인가(그룹장 · 부그룹장 — 계약 §3-8 `team_megaphone_hide`, 판정은 서버 `forbidden`). */
-    val canHideMegaphones: Boolean get() = GroupRole.resolve(role) != GroupRole.member
+/**
+ * 고를 수 있는 그룹 한 줄(내 그룹 — team_mine 순서). [role] 은 서버 낱말 그대로(모르면 그룹원). [adminManaged] 는 운영자 관리 그룹(소마 — MV-02 ⑤).
+ */
+data class MegaphoneGroupChoice(val teamID: String, val name: String, val role: String? = null, val adminManaged: Boolean = false) {
+    /**
+     * 이 그룹의 확성기를 내릴 수 있는가(그룹장 · 부그룹장 — 계약 §3-8 `team_megaphone_hide`, 판정은 서버 `forbidden`). 단추 판정은 그룹 설정 톱니의
+     * '확성기 내리기' 줄과 **같은 한 곳**([GroupPermissions.canHideMegaphones])이다 — 운영자 관리 그룹(소마)은 역할과 상관없이 관리 단추가 없다
+     * (layout-B '운영자 관리 그룹은 톱니(관리 부분) 없음' · 소마 확성기는 운영자가 웹 관리 화면에서 내린다). 정지는 부르는 쪽([MegaphoneScope.suspended])이 본다.
+     */
+    val canHideMegaphones: Boolean
+        get() = GroupPermissions(role = GroupRole.resolve(role), adminManaged = adminManaged, hasInvite = false).canHideMegaphones
 }
 
 /**

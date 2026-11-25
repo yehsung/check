@@ -471,7 +471,7 @@ internal fun RummyStore.noteRefusal(response: RummyActionResponse, action: Rummy
         noteUpdateRequired()
         return
     }
-    setNotice(RummyNoticeText.status(response.status, action))
+    setNotice(RummyNoticeText.status(response.status, action, groupMode = isGroupMode))
 }
 
 /** 받은 초대 카드 하나를 걷는다(원본과 거울 둘 다). */

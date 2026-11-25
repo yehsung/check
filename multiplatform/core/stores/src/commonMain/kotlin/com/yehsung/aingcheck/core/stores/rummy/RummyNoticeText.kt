@@ -67,7 +67,8 @@ object RummyNoticeText {
     }
 
     /** RPC 거절 한 줄(설계서 §4.3 상태 문구 + 동작별 보충). ok 는 부르지 않는다. */
-    fun status(status: RummyRPCStatus, action: Action): String = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 초대 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun status(status: RummyRPCStatus, action: Action, groupMode: Boolean = false): String = when (status) {
         RummyRPCStatus.busy -> "이미 다른 게임 중이에요"
         RummyRPCStatus.targetBusy -> "상대가 다른 게임 중이에요"
         RummyRPCStatus.targetOutdated -> "상대 앱이 아잉 큐브를 아직 몰라요"
@@ -96,7 +97,7 @@ object RummyNoticeText {
         RummyRPCStatus.malformed -> reason(RummyTurnReason.malformed, null) ?: tryAgain
         RummyRPCStatus.invalid -> when (action) {
             Action.create -> "고를 수 없는 판돈이에요"
-            Action.invite -> "초대할 수 없는 사람이에요"
+            Action.invite -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.inviteInvalid("초대할 수 없는 사람이에요", groupMode)
             Action.join -> "참가할 수 없는 방이에요"
             else -> tryAgain
         }

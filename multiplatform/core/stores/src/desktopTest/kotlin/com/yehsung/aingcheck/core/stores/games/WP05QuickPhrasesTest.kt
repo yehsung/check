@@ -1,8 +1,9 @@
 // 〔판 10 · WP-05〕 판 안 빠른 문구만(DU-06 · 가정 A-16 · 계약 §3-9 `duel_quick_phrases()` · §13-6 A · 서버 초안 g1_05b).
 //  ① 응답 해석: 줄 하나가 깨져도 나머지는 산다 · 빈 글 · 빈 id 는 버린다.
-//  ② 고르기: ok + 줄 → 서버 목록(다시 안 물음) · 함수 없음(PGRST202) → 오목 여덟(다시 안 물음) · 그 밖 → 들고 있던 목록(다음에 다시 물음).
-//  ③ 오목: 알약은 `p_kind:'quick'` + `p_body:<id>` · 목록 밖 id 는 보내지 않는다 · 받은 코드는 서버 글로 편다 · 자유 글 갈래는 두 모드 모두 없다.
-//  ④ 알까기: 스토어 `sendChat` 은 목록의 글만 보낸다(폰 화면에는 보내기가 없다).
+//  ② 고르기: ok → 서버 목록 그대로(빈 목록도 — 다시 안 물음) · 함수 없음(PGRST202) → 오목 여덟(다시 안 물음) · 그 밖 → 들고 있던 목록(다음에 다시 물음).
+//  ③ 오목(빠른 문구만은 group 모드 규칙 — WBS 덧붙임 5): legacy 는 판 9 그대로(오목 여덟 · 자유 글 kind 'text'), group 은 서버 목록 알약만 ·
+//     `p_kind:'quick'` + `p_body:<id>` · 목록 밖 id 는 보내지 않는다 · 서버가 빈 목록이면 알약 없음 · 받은 코드는 서버 글로 편다.
+//  ④ 알까기: legacy 는 자유 글 그대로, group 은 목록의 글만.
 package com.yehsung.aingcheck.core.stores.games
 
 import com.yehsung.aingcheck.core.session.app.GroupGates
@@ -68,7 +69,8 @@ class WP05QuickPhrasesTest {
         assertEquals(DuelQuickPhrases.fallback to true, DuelQuickPhrases.resolve(Result.success(null), current), "함수 없음이면 오목 여덟")
         assertEquals(current to false, DuelQuickPhrases.resolve(Result.failure(SupabaseWorkServiceError.InvalidResponse(500)), current))
         assertEquals(current to false, DuelQuickPhrases.resolve(Result.success(DuelQuickPhrasesResponse("unauthorized")), current))
-        assertEquals(current to false, DuelQuickPhrases.resolve(Result.success(DuelQuickPhrasesResponse("ok", emptyList())), current), "빈 목록으로 알약을 지우지 않는다")
+        assertEquals(emptyList<DuelQuickPhrase>() to true, DuelQuickPhrases.resolve(Result.success(DuelQuickPhrasesResponse("ok", emptyList())), current),
+            "서버가 빈 목록을 줬는데 다른 목록으로 대신했다(group 서버가 거절할 문구)")
         // 대체 목록 = 오목 여덟 코드 · 글 그대로(서버 씨앗과 같은 차례).
         assertEquals(listOf("hi", "gg", "nice", "hurry", "sorry", "think", "oops", "rematch"), DuelQuickPhrases.fallback.map { it.id })
     }
@@ -148,21 +150,56 @@ class WP05QuickPhrasesTest {
         assertEquals(listOf("잘 뒀어요!", "좋은 수네요"), store.chat.map { it.body }, "서버 글 · 없으면 오목 여덟 글")
     }
 
-    /** 두 모드 모두 빠른 문구만 나간다(A-16 — 스토어에 자유 글 갈래가 없다). 목록 밖 낱말(자유 글)은 어느 모드에서도 보내지 않는다. */
     @Test
-    fun bothModesSendOnlyQuickKindAndNeverFreeText(): Unit = runTest {
+    fun groupModeRefusesFreeTextButLegacyStillSends(): Unit = runTest {
         val groupGates = GroupGates.from("group", AppBootstrap.Features(stakeFree = true))
-        for (gates in listOf(groupGates, GroupGates.legacyFallback)) {
-            val (store, server) = rig(gates) { queue("gomoku_chat_send", jsonReply("status" to "ok", "server_now_ms" to 1_800_000_000_000.0)) }
-            store.sendQuick("자유 글")
-            advanceUntilIdle()
-            assertEquals(0, server.count("gomoku_chat_send"), "${gates.mode}: 목록 밖 글을 보냈다")
-            store.sendQuick("hi")
-            advanceUntilIdle()
-            assertEquals(1, server.count("gomoku_chat_send"), "${gates.mode}: 빠른 문구가 나가지 않았다")
-            assertEquals("quick", server.lastBody("gomoku_chat_send")["p_kind"]!!.jsonPrimitive.content, "${gates.mode}: kind 가 quick 이 아니다")
-            assertEquals("hi", server.lastBody("gomoku_chat_send")["p_body"]!!.jsonPrimitive.content)
-        }
+        val (group, groupServer) = rig(groupGates)
+        group.chatDraft = "자유 글"
+        assertFalse(group.canSendChatNow, "group 모드에서 자유 글을 보낼 수 있다고 했다")
+        group.sendChatDraft()
+        advanceUntilIdle()
+        assertEquals(0, groupServer.count("gomoku_chat_send"), "group 모드에서 자유 글을 보냈다")
+        assertEquals(DuelGroupText.quickPhrasesOnly, group.chatNotice)
+        assertEquals("자유 글", group.chatDraft, "막힌 초안을 지웠다")
+        // legacy 는 판 9 그대로(입력칸 · kind 'text' — 서버도 legacy 에서는 받는다, WBS 덧붙임 5).
+        val (legacy, legacyServer) = rig { queue("gomoku_chat_send", jsonReply("status" to "ok", "server_now_ms" to 1_800_000_000_000.0)) }
+        legacy.chatDraft = "자유 글"
+        assertTrue(legacy.canSendChatNow)
+        legacy.sendChatDraft()
+        advanceUntilIdle()
+        assertEquals(1, legacyServer.count("gomoku_chat_send"))
+        assertEquals("text", legacyServer.lastBody("gomoku_chat_send")["p_kind"]!!.jsonPrimitive.content)
+    }
+
+    /** group 모드: 서버 목록이 알약이고 서버가 빈 목록을 주면 알약이 없다(오목 여덟으로 대신하지 않는다). legacy 는 판 9 그대로 오목 여덟. */
+    @Test
+    fun groupDrawerFollowsTheServerListEvenWhenEmptyLegacyKeepsGomokuEight(): Unit = runTest {
+        val groupGates = GroupGates.from("group", AppBootstrap.Features(stakeFree = true))
+        val (group, groupServer) = rig(groupGates) { queue("duel_quick_phrases", StubReply.Json(serverList)) }
+        group.loadQuickPhrasesIfNeeded()
+        advanceUntilIdle()
+        assertEquals(listOf("gg", "hi", "rematch"), group.chatQuickPhrases.map { it.id }, "group 모드 알약이 서버 목록이 아니다")
+        group.sendQuick("nice")
+        advanceUntilIdle()
+        assertEquals(0, groupServer.count("gomoku_chat_send"), "group 모드에서 서버 목록 밖 코드를 보냈다")
+
+        val (empty, emptyServer) = rig(groupGates) { queue("duel_quick_phrases", StubReply.Json("""{"status":"ok","items":[]}""")) }
+        empty.loadQuickPhrasesIfNeeded()
+        advanceUntilIdle()
+        assertTrue(empty.chatQuickPhrases.isEmpty(), "서버가 빈 목록을 줬는데 알약을 지어냈다")
+        assertTrue(empty.duelGroup.quickPhrasesLoaded, "빈 목록인데 다음에 또 묻게 남았다")
+        empty.sendQuick("hi")
+        advanceUntilIdle()
+        assertEquals(0, emptyServer.count("gomoku_chat_send"), "빈 목록인데 오목 여덟 코드를 보냈다")
+        assertFalse(empty.canSendChatNow, "group 모드에서 자유 글을 보낼 수 있다고 했다")
+
+        // 기준선: legacy 는 서버 목록과 상관없이 판 9 그대로 오목 여덟(빈 목록을 받아도).
+        val (legacy, legacyServer) = rig { queue("duel_quick_phrases", StubReply.Json("""{"status":"ok","items":[]}"""), StubReply.Json("""{"status":"ok","items":[]}""")) }
+        legacy.loadQuickPhrasesIfNeeded()
+        advanceUntilIdle()
+        assertEquals(DuelQuickPhrases.fallback, legacy.chatQuickPhrases)
+        assertEquals(listOf("hi", "gg", "nice", "hurry", "sorry", "think", "oops", "rematch"), legacy.chatQuickPhrases.map { it.id })
+        assertEquals(0, legacyServer.count("gomoku_chat_send"))
     }
 
     // MARK: ④ 알까기
@@ -179,26 +216,43 @@ class WP05QuickPhrasesTest {
         }
     }
 
-    @Test
-    fun alkkagiSendsOnlyListedPhrases(): Unit = runTest {
+    private suspend fun TestScope.alkkagiInMatch(gates: GroupGates?): Pair<AlkkagiOnlineStore, AlkStub> {
         val accepted = decodeFixture(ALK, "alkkagi_respond__accepted", AlkkagiResponse.serializer())
         val stub = AlkStub().queue("alkkagi_lobby", "alkkagi_lobby__ok").queue("alkkagi_state", "alkkagi_respond__accepted")
             .queue("alkkagi_chat_send", "alkkagi_chat_send__ok")
         val s = AlkkagiOnlineStore(storeScope(), stub, clock = { SwiftDate(accepted.serverNowMs / 1000) }).also { it.outsidePollStepSeconds = 3_600.0 }
+        if (gates != null) s.groupGatesSource = { gates }
         s.refreshLobby()
         settle()
         s.openWindow(accepted.state!!.id)
         settle()
+        return s to stub
+    }
+
+    @Test
+    fun alkkagiGroupModeSendsOnlyListedPhrases(): Unit = runTest {
+        val (s, stub) = alkkagiInMatch(GroupGates.from("group", AppBootstrap.Features(stakeFree = true)))
         val before = stub.calls.count { it is AlkkagiCall.ChatSend }
         s.sendChat("아무 말이나")
         settle()
-        assertEquals(before, stub.calls.count { it is AlkkagiCall.ChatSend }, "목록 밖 글을 보냈다")
+        assertEquals(before, stub.calls.count { it is AlkkagiCall.ChatSend }, "group 모드에서 목록 밖 글을 보냈다")
         assertEquals(DuelGroupText.quickPhrasesOnly, s.notice)
         s.sendChat(" 안녕하세요 ")
         settle()
         val sent = stub.calls.filterIsInstance<AlkkagiCall.ChatSend>()
         assertEquals(1, sent.size, "목록의 글인데 보내지 않았다")
         assertEquals("안녕하세요", sent.single().body, "알까기는 글을 그대로 보낸다(앞뒤 공백만 다듬고)")
+    }
+
+    /** 기준선: legacy 는 판 9 그대로 자유 글(서버도 받는다 — 맥 · 아이폰과 같다). */
+    @Test
+    fun alkkagiLegacyStillSendsFreeText(): Unit = runTest {
+        val (s, stub) = alkkagiInMatch(gates = null)
+        s.sendChat("아무 말이나")
+        settle()
+        val sent = stub.calls.filterIsInstance<AlkkagiCall.ChatSend>()
+        assertEquals(1, sent.size, "legacy 자유 글을 막았다(판 9 와 달라졌다)")
+        assertEquals("아무 말이나", sent.single().body)
     }
 
     private companion object {

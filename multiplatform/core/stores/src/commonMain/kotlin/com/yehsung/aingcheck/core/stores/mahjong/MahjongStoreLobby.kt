@@ -183,7 +183,7 @@ internal fun MahjongStore.handleRoomResponse(response: MahjongActionResponse, ac
             setNotice(MahjongNoticeText.droppedOthers(response.reasons?.values?.toList() ?: emptyList()))
         }
         MahjongRPCStatus.ok -> setNotice(if (action == MahjongNoticeText.Action.invite) MahjongNoticeText.invited else null)
-        else -> setNotice(MahjongNoticeText.status(response.status, action, response.need, response.have))
+        else -> setNotice(MahjongNoticeText.status(response.status, action, response.need, response.have, groupMode = isGroupMode))
     }
     val state = response.state
     val id = state?.match?.id ?: response.matchId?.lowercase()

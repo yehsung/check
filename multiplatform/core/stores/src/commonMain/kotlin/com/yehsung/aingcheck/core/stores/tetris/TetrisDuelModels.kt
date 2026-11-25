@@ -262,9 +262,10 @@ object TetrisDuelNoticeText {
     const val otherDevice: String = "다른 기기에서 대결 중이에요"
 
     /** 신청 결과. 근무 조건은 없다(D1) — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라. */
-    fun challenge(status: TetrisRPCStatus, need: Long? = null, have: Long? = null): String = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun challenge(status: TetrisRPCStatus, need: Long? = null, have: Long? = null, groupMode: Boolean = false): String = when (status) {
         TetrisRPCStatus.ok -> "신청을 보냈어요"
-        TetrisRPCStatus.invalid -> "신청할 수 없는 상대예요"
+        TetrisRPCStatus.invalid -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeInvalid("신청할 수 없는 상대예요", groupMode)
         TetrisRPCStatus.blackout -> "지금은 조용한 기간이라 신청할 수 없어요"
         TetrisRPCStatus.targetFocused -> "상대가 집중 모드라 신청할 수 없어요"
         TetrisRPCStatus.targetOutdated -> "상대가 앱을 업데이트해야 해요"
@@ -304,7 +305,7 @@ object TetrisDuelNoticeText {
     }
 
     /** 결과 카드의 사유 한 줄(**내 기준** — 승자면 주어가 "상대"). 사유를 모르면 빈 문자열. */
-    /** [stake] 0(판돈 없는 판)이면 돌려받기 사유가 '판돈 없는 판이에요'(〔판 10〕). */
+    /** [stake] 0(판돈 없는 판)이면 돌려받기 말 없이 그 일만 말한다(〔판 10〕). */
     fun endReason(reason: TetrisDuelEndReason?, outcome: TetrisDuelOutcome?, stake: Long? = null): String = when (reason) {
         null -> ""
         TetrisDuelEndReason.topout -> if (outcome == TetrisDuelOutcome.won) "상대가 꼭대기까지 쌓였어요" else "꼭대기까지 쌓였어요"
@@ -314,8 +315,8 @@ object TetrisDuelNoticeText {
             TetrisDuelOutcome.lost -> "연결이 끊겼어요"
             TetrisDuelOutcome.draw, null -> "둘 다 연결이 끊겼어요"
         }
-        TetrisDuelEndReason.timeCap -> "시간 초과 — " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
-        TetrisDuelEndReason.noShow -> "대결이 시작되지 않아 " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
+        TetrisDuelEndReason.timeCap -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundReason(stake, paid = "시간 초과 — 판돈을 돌려받았어요", free = "시간 초과로 끝났어요")
+        TetrisDuelEndReason.noShow -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundReason(stake, paid = "대결이 시작되지 않아 판돈을 돌려받았어요", free = "대결이 시작되지 않았어요")
         TetrisDuelEndReason.abandoned -> if (outcome == TetrisDuelOutcome.won) "상대가 더 할 수 없게 됐어요" else "대결을 떠났어요"
     }
 

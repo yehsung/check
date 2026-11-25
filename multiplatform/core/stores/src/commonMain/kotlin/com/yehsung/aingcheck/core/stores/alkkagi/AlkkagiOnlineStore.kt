@@ -212,11 +212,14 @@ class AlkkagiOnlineStore(
     /** 〔판 10 · WP-05〕 대결 묶음 상태(서버 판돈 목록 · 순위 범위). 로그아웃 reset 이 비운다. */
     val duelGroup: DuelGroupState = DuelGroupState()
 
+    /** 서버 문을 읽는 길(기본 = 호스트 — [attach] 로 들어온다). 시험은 호스트 없이 문만 바꿔 끼운다. 모르면 legacy. */
+    internal var groupGatesSource: () -> com.yehsung.aingcheck.core.session.app.GroupGates? = { host?.groupGates }
+
     /** '판돈 없이' 기능 문(`features.stake_free`). 호스트가 없으면(미리보기) 꺼짐. */
-    val stakeFreeOpen: Boolean get() = host?.groupGates?.stakeFree == true
+    val stakeFreeOpen: Boolean get() = groupGatesSource()?.stakeFree == true
 
     /** group 모드인가(로비 글 · 빠른 문구만). 모르면 legacy. */
-    val isGroupMode: Boolean get() = host?.groupGates?.isGroupMode == true
+    val isGroupMode: Boolean get() = groupGatesSource()?.isGroupMode == true
 
     /** 판돈 시트가 그릴 칸 — **열거가 아니라 서버 `stakes`**. 0 칸은 서버 목록에 0 이 있고 문이 열렸을 때만 맨 앞에. */
     val offeredStakes: List<AlkkagiStake>
@@ -533,8 +536,9 @@ class AlkkagiOnlineStore(
     }
 
     /**
-     * 판 안 채팅 한 줄. 〔판 10 · WP-05 · DU-06〕 **빠른 문구만** — [DuelGroupState.quickPhrases] 의 글이 아니면 보내지 않는다(두 모드 · 폰 화면에는
-     * 보내기 칸이 없다). 본문은 문구 **글** 그대로다(알까기 채팅은 본문 하나뿐 — 서버는 id · 글 둘 다 받아 글로 저장한다).
+     * 판 안 채팅 한 줄. 〔판 10 · WP-05 · DU-06 · WBS 덧붙임 5〕 legacy 는 판 9 그대로 자유 글(1~100자). **group 모드는 빠른 문구만** —
+     * [DuelGroupState.quickPhrases] 의 글이 아니면 보내지 않는다. 본문은 문구 **글** 그대로다(알까기 채팅은 본문 하나뿐 — group 서버는 id · 글 둘 다
+     * 받아 글로 저장하고, legacy 서버는 받은 본문을 그대로 저장하므로 글을 보내야 상대에게 코드가 보이지 않는다).
      */
     suspend fun sendChat(body: String) {
         val text = body.trim()
@@ -545,7 +549,7 @@ class AlkkagiOnlineStore(
             notice = AlkkagiNoticeText.chatTooLong
             return
         }
-        if (!duelGroup.isQuickPhraseText(text)) {
+        if (isGroupMode && !duelGroup.isQuickPhraseText(text)) {
             notice = com.yehsung.aingcheck.core.stores.games.DuelGroupText.quickPhrasesOnly
             return
         }
@@ -980,7 +984,7 @@ class AlkkagiOnlineStore(
     private fun noticeUpdate(call: AlkkagiCall, response: AlkkagiResponse): NoticeSet? {
         val status = response.status
         return when (call) {
-            is AlkkagiCall.Challenge -> NoticeSet(AlkkagiNoticeText.challenge(status, response.need, response.have, response.doorOpen))
+            is AlkkagiCall.Challenge -> NoticeSet(AlkkagiNoticeText.challenge(status, response.need, response.have, response.doorOpen, groupMode = isGroupMode))
             is AlkkagiCall.Cancel -> NoticeSet(AlkkagiNoticeText.cancel(status))
             is AlkkagiCall.Respond -> NoticeSet(AlkkagiNoticeText.respond(call.accept, status, response.side, response.need, response.have, response.doorOpen))
             is AlkkagiCall.Resign -> NoticeSet(AlkkagiNoticeText.resign(status))

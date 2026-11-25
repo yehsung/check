@@ -1118,7 +1118,7 @@ class ChessStore(
                     val response = result.value
                     noteServerNow(response.serverNowMs)
                     applyRuby(response.rubyBalance)
-                    setNotice(ChessNoticeText.challenge(response.status, response.need, response.have))
+                    setNotice(ChessNoticeText.challenge(response.status, response.need, response.have, groupMode = isGroupMode))
                     if (response.status != ChessRPCStatus.ok) log("challenge refused status=${response.status.rawValue}")
                     when (response.status) {
                         ChessRPCStatus.ok -> {

@@ -1,6 +1,6 @@
 // 〔판 10 · WP-05〕 대결 묶음 화면 시험.
-//  ① 소스 계약(주석을 걷고): 오목 대화 서랍에 자유 입력칸 · 보내기 · 키보드 단추가 없다(두 모드 — A-16) · 알약은 서버 목록에서 id 로 보낸다.
-//  ② 대화 서랍: 입력칸 표지가 없고 알약은 서버 순서 · 누르면 p_kind quick + p_body id.
+//  ① 소스 계약(주석을 걷고): 오목 대화 서랍의 입력칸 · 보내기 · 키보드 단추는 group 모드 문 안에만(legacy 는 판 9 그대로 — WBS 덧붙임 5) · 알약은 id 로.
+//  ② 대화 서랍: group 은 입력칸 없이 서버 순서 알약 · 누르면 p_kind quick + p_body id · 빈 목록이면 알약 없이 한 줄. legacy 는 판 9 그대로 kind text.
 //  ③ 판돈 시트: legacy(문 닫힘)는 '판돈 없이' 칸이 없다 · group(서버 0 + stake_free)은 맨 앞에 서고 루비 0 이어도 고를 수 있고
 //     단추는 "판돈 없이 도전하기" · 보내면 p_stake 0 · 화면 어디에도 '+0'·'루비 0' 이 없다.
 //  ④ 기다리는 방: 판돈 0 방 줄은 "판돈 없이 · 방금"(루비 그림 없이) · 방 만들기 칸의 0 은 문이 열렸을 때만.
@@ -9,14 +9,18 @@ package com.yehsung.aingcheck.ui.games.duel
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.yehsung.aingcheck.core.session.app.GroupGates
 import com.yehsung.aingcheck.core.stores.games.DuelGroupText
+import com.yehsung.aingcheck.core.stores.games.GomokuPhoneText
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuStake
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuStoreHost
 import com.yehsung.aingcheck.core.stores.rooms.DuelRoomServing
@@ -62,23 +66,37 @@ class WP05DuelUiTest {
 
     // MARK: ① 소스 계약
 
+    /**
+     * 빠른 문구만은 **group 모드 규칙**(계약 §13-1 #17 · WBS 덧붙임 5). 오목 대화 서랍의 입력칸 · [보내기] · [키보드]는 없어진 게 아니라 **모드로 가려져**
+     * 있어야 한다(legacy 는 판 9 그대로). 스토어의 자유 글 길도 group 모드에서 먼저 막힌다. 주석을 걷고 잰다.
+     */
     @Test
-    fun gomokuChatDrawerHasNoFreeTextInputAfterCommentStripping() {
+    fun gomokuFreeTextComposerIsGatedByModeAfterCommentStripping() {
         val raw = File(mp, "ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/games/gomoku/GomokuChat.kt").readText()
         val code = SwiftStyleComments.strip(raw).filter { !it.isWhitespace() }
-        for (banned in listOf("OutlinedTextField", "TextField(", "BasicTextField", "KeyboardOptions", "KeyboardActions", "ImeAction", "sendChatDraft", "chatDraft", "AppIcon.Keyboard", "chatSend", "GomokuQuickPhrase.entries")) {
-            assertFalse(code.contains(banned), "오목 대화 서랍에 자유 입력 흔적 '$banned' 가 있다(A-16 — 두 모드 모두 뺀다)")
+        // legacy 몫이 살아 있다(판 9 그대로).
+        for (kept in listOf("OutlinedTextField(", "KeyboardActions(onSend={gomoku.sendChatDraft()})", "AppIcon.Keyboard", "GomokuPhoneText.chatSend")) {
+            assertTrue(code.contains(kept), "legacy 자유 입력 '$kept' 가 사라졌다(판 9 와 달라졌다)")
         }
-        assertTrue(code.contains("gomoku.duelGroup.quickPhrases.forEach"), "알약이 서버 목록을 그리지 않는다")
+        // 그 몫은 모드 문 안에만 있다.
+        assertTrue(code.contains("valgroupMode=gomoku.isGroupMode"), "서랍이 모드를 읽지 않는다")
+        assertTrue(code.contains("if(expanded&&!groupMode){vallength=gomoku.chatDraftLength"), "입력칸이 group 모드 문 밖에 있다")
+        assertTrue(code.contains("if(!expanded&&!groupMode){"), "[키보드] 단추가 group 모드 문 밖에 있다")
+        assertEquals(1, Regex("OutlinedTextField\\(").findAll(code).count(), "입력칸이 문 밖에 하나 더 있다")
+        assertTrue(code.indexOf("if(expanded&&!groupMode){") < code.indexOf("OutlinedTextField("), "입력칸이 모드 문보다 앞에 있다")
+        // 알약은 스토어 목록(legacy 오목 여덟 · group 서버 목록)에서 id 로 보낸다 · group 모드만 서버 목록을 묻는다 · 빈 목록 한 줄.
+        assertTrue(code.contains("gomoku.chatQuickPhrases.forEach"), "알약이 스토어 목록을 그리지 않는다")
         assertTrue(code.contains("gomoku.sendQuick(phrase.id)"), "알약이 id 로 보내지 않는다")
-        assertTrue(code.contains("gomoku.loadQuickPhrasesIfNeeded()"), "서랍이 서버 목록을 묻지 않는다")
-        // 스토어에도 자유 글 갈래가 없다(두 모드 — 입력칸이 없는데 스토어 길만 살아 있으면 다른 조립이 되살린다). 보내는 kind 는 quick 하나.
+        assertTrue(code.contains("LaunchedEffect(gomoku,groupMode){if(groupMode)gomoku.loadQuickPhrasesIfNeeded()}"), "서랍이 group 모드에서 서버 목록을 묻지 않는다")
+        assertTrue(code.contains("if(groupMode&&gomoku.chatQuickPhrases.isEmpty())StatusLine(DuelGroupText.quickPhrasesEmpty"), "빈 목록 한 줄이 없다")
+        // 스토어: 자유 글 길은 group 모드에서 먼저 막히고(서버도 invalid), legacy 는 kind 'text' 그대로.
         val store = SwiftStyleComments.strip(File(mp, "core/stores/src/commonMain/kotlin/com/yehsung/aingcheck/core/stores/gomoku/GomokuStore.kt").readText())
             .filter { !it.isWhitespace() }
-        for (banned in listOf("GomokuChatKind.text", "sendChatDraft", "chatDraft", "canSendChatNow")) {
-            assertFalse(store.contains(banned), "오목 스토어에 자유 글 흔적 '$banned' 가 있다(A-16)")
-        }
-        assertTrue(store.contains("service.gomokuChatSend(token,id,GomokuChatKind.quick,code)"), "오목 스토어가 quick 으로만 보내지 않는다")
+        val draft = store.substring(store.indexOf("funsendChatDraft(){"))
+        assertTrue(draft.indexOf("if(isGroupMode){setChatNotice(DuelGroupText.quickPhrasesOnly)") in 0 until draft.indexOf("sendChat(GomokuChatKind.text,"),
+            "오목 스토어의 자유 글 길이 group 모드에서 막히지 않는다")
+        assertTrue(store.contains("if(isSendingChat||match==null||isGroupMode)returnfalse"), "canSendChatNow 가 group 모드를 보지 않는다")
+        assertTrue(store.contains("if(chatQuickPhrases.none{it.id==id})return"), "빠른 문구가 서랍 목록 밖 코드를 보낸다")
         // 기준선: 걷기 전 원문에는 주석 속 낱말이 있어도 된다 — 걷개가 주석을 실제로 걷는다는 증거(심은 주석).
         val planted = "val a = 1 // OutlinedTextField(\n/* TextField( */ val b = 2"
         assertFalse(SwiftStyleComments.strip(planted).contains("TextField("), "주석 걷개가 주석을 걷지 않는다")
@@ -119,18 +137,25 @@ class WP05DuelUiTest {
 
     // MARK: ② 대화 서랍
 
-    @Test
-    fun chatDrawerShowsServerPillsOnlyAndSendsTheId() = runDesktopComposeUiTest(420, 2600) {
-        val rig = BoardGameRig(me = HAND_ME) {
+    private fun chatRig(gates: GroupGates?, phrases: String = """{"status":"ok","items":[{"id":"gg","text":"잘 뒀어요!"},{"id":"hi","text":"안녕하세요"}]}"""): BoardGameRig =
+        BoardGameRig(me = HAND_ME) {
             respondWith("gomoku_inbox") { _, _ -> """{"status":"ok","incoming":[],"outgoing":null,"ruby_balance":100,"last_finished":null,"server_now_ms":1789547568000,"active_match_id":null}""" }
-            respondWith("duel_quick_phrases") { _, _ -> """{"status":"ok","items":[{"id":"gg","text":"잘 뒀어요!"},{"id":"hi","text":"안녕하세요"}]}""" }
+            respondWith("duel_quick_phrases") { _, _ -> phrases }
             respondWith("gomoku_chat_send") { _, _ -> """{"status":"ok","server_now_ms":1789547568000}""" }
-        }.also { it.gomoku.applyState(handGomokuState(myColor = "black", turn = "white", moveCount = 1, stones = listOf(Triple(7, 7, 'b')), opponentName = "라이벌")) }
+        }.also { rig ->
+            if (gates != null) rig.gomoku.attach(GatedBoardHost(rig.host, gates))
+            rig.gomoku.applyState(handGomokuState(myColor = "black", turn = "white", moveCount = 1, stones = listOf(Triple(7, 7, 'b')), opponentName = "라이벌"))
+        }
+
+    @Test
+    fun groupChatDrawerShowsServerPillsOnlyAndSendsTheId() = runDesktopComposeUiTest(420, 2600) {
+        val rig = chatRig(groupGates)
         rig.games.appDidBecomeActive()
         setContent { BoardTestTheme { GomokuScreen(rig.games, rig.gomoku, BoardGameMe.unknown, onLeave = {}) } }
         waitForIdle(); rig.settle(); waitForIdle()
         onNodeWithTag("gomoku-chat-drawer").assertExists()
-        assertEquals(0, onAllNodesWithTag("gomoku-chat-input").fetchSemanticsNodes().size, "자유 입력칸이 남았다")
+        assertEquals(0, onAllNodesWithTag(GomokuChatText.inputTag).fetchSemanticsNodes().size, "group 모드에 자유 입력칸이 섰다")
+        assertEquals(0, onAllNodesWithContentDescription(GomokuPhoneText.chatWrite).fetchSemanticsNodes().size, "group 모드에 [키보드] 단추가 섰다")
         assertEquals(1, rig.server.count("duel_quick_phrases"))
         onNodeWithTag(GomokuChatText.quickTag("gg"), useUnmergedTree = true).assertExists()
         onNodeWithTag(GomokuChatText.quickTag("hi"), useUnmergedTree = true).assertExists()
@@ -140,6 +165,45 @@ class WP05DuelUiTest {
         assertEquals(1, rig.server.count("gomoku_chat_send"))
         assertEquals("quick", rig.server.last("gomoku_chat_send").str("p_kind"))
         assertEquals("gg", rig.server.last("gomoku_chat_send").str("p_body"))
+        rig.close()
+    }
+
+    @Test
+    fun groupChatDrawerWithEmptyServerListShowsNoPillsAndOneLine() = runDesktopComposeUiTest(420, 2600) {
+        val rig = chatRig(groupGates, phrases = """{"status":"ok","items":[]}""")
+        rig.games.appDidBecomeActive()
+        setContent { BoardTestTheme { GomokuScreen(rig.games, rig.gomoku, BoardGameMe.unknown, onLeave = {}) } }
+        waitForIdle(); rig.settle(); waitForIdle()
+        assertEquals(1, rig.server.count("duel_quick_phrases"))
+        onNodeWithText(DuelGroupText.quickPhrasesEmpty, useUnmergedTree = true).assertExists()
+        for (code in listOf("hi", "gg", "nice", "rematch")) {
+            assertEquals(0, onAllNodesWithTag(GomokuChatText.quickTag(code), useUnmergedTree = true).fetchSemanticsNodes().size, "빈 목록인데 오목 여덟 '$code' 알약이 섰다")
+        }
+        assertEquals(0, onAllNodesWithTag(GomokuChatText.inputTag).fetchSemanticsNodes().size)
+        rig.close()
+    }
+
+    /** legacy 는 판 9 그대로 — 오목 여덟 알약 · [키보드] · 입력칸 · [보내기] · kind 'text'. 서버 목록은 묻지 않는다. */
+    @Test
+    fun legacyChatDrawerKeepsTheFreeTextComposerLikeV9() = runDesktopComposeUiTest(420, 2600) {
+        val rig = chatRig(gates = null)
+        rig.games.appDidBecomeActive()
+        setContent { BoardTestTheme { GomokuScreen(rig.games, rig.gomoku, BoardGameMe.unknown, onLeave = {}) } }
+        waitForIdle(); rig.settle(); waitForIdle()
+        assertEquals(0, rig.server.count("duel_quick_phrases"), "legacy 서랍이 서버 목록을 물었다(판 9 와 달라졌다)")
+        for (code in listOf("hi", "gg", "nice", "hurry", "sorry", "think", "oops", "rematch")) {
+            onNodeWithTag(GomokuChatText.quickTag(code), useUnmergedTree = true).assertExists()
+        }
+        assertEquals(0, onAllNodesWithText(DuelGroupText.quickPhrasesEmpty, useUnmergedTree = true).fetchSemanticsNodes().size)
+        onNodeWithContentDescription(GomokuPhoneText.chatWrite).performClick()
+        waitForIdle()
+        onNodeWithTag(GomokuChatText.inputTag).performTextInput("잘 부탁해요")
+        waitForIdle()
+        onNodeWithText(GomokuPhoneText.chatSend).performClick()
+        waitForIdle(); rig.settle(); waitForIdle()
+        assertEquals(1, rig.server.count("gomoku_chat_send"))
+        assertEquals("text", rig.server.last("gomoku_chat_send").str("p_kind"))
+        assertEquals("잘 부탁해요", rig.server.last("gomoku_chat_send").str("p_body"))
         rig.close()
     }
 

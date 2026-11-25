@@ -204,9 +204,10 @@ object AlkkagiNoticeText {
     const val resignHelp = "기권하면 이번 판은 져요"
     const val chatTooLong = "대화는 100자까지 보낼 수 있어요."
 
-    fun challenge(status: AlkkagiRPCStatus, need: Long? = null, have: Long? = null, doorOpen: Boolean? = null): String = when {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun challenge(status: AlkkagiRPCStatus, need: Long? = null, have: Long? = null, doorOpen: Boolean? = null, groupMode: Boolean = false): String = when {
         status == AlkkagiRPCStatus.ok -> "신청을 보냈어요"
-        status == AlkkagiRPCStatus.invalid -> "신청할 수 없는 상대예요"
+        status == AlkkagiRPCStatus.invalid -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeInvalid("신청할 수 없는 상대예요", groupMode)
         status == AlkkagiRPCStatus.blackout -> "지금은 조용한 기간이라 신청할 수 없어요"
         status == AlkkagiRPCStatus.targetFocused -> "상대가 집중 모드라 신청할 수 없어요"
         status == AlkkagiRPCStatus.targetOutdated -> targetOutdated
@@ -251,7 +252,7 @@ object AlkkagiNoticeText {
         else -> common(status)
     }
 
-    /** [stake] 0(판돈 없는 판)이면 무효 사유가 '판돈을 돌려받았어요' 대신 '판돈 없는 판이에요'(〔판 10〕 맥 AlkkagiNoticeText 와 같은 말). */
+    /** [stake] 0(판돈 없는 판)이면 무효 사유에 돌려받기 말이 없다(〔판 10〕 "판이 무효가 됐어요"). */
     fun endReason(reason: AlkkagiEndReason?, outcome: AlkkagiOutcome?, stake: Long? = null): String {
         reason ?: return ""
         return when (reason) {
@@ -263,7 +264,7 @@ object AlkkagiNoticeText {
             AlkkagiEndReason.timeout -> if (outcome == AlkkagiOutcome.win) "상대가 차례를 세 번 넘겼어요" else "차례를 세 번 넘겨 졌어요"
             AlkkagiEndReason.resign -> if (outcome == AlkkagiOutcome.win) "상대가 기권했어요" else "기권했어요"
             AlkkagiEndReason.abandoned -> if (outcome == AlkkagiOutcome.win) "상대가 떠났어요" else "대결을 떠났어요"
-            AlkkagiEndReason.void -> "판이 무효가 되어 " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake)
+            AlkkagiEndReason.void -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundReason(stake, paid = "판이 무효가 되어 판돈을 돌려받았어요", free = "판이 무효가 됐어요")
             AlkkagiEndReason.unknown -> ""
         }
     }

@@ -291,9 +291,10 @@ object ReversiNoticeText {
     }
 
     /** 신청 결과. 서버는 근무 조건이 없다 — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라. */
-    fun challenge(status: ReversiRPCStatus, need: Long? = null, have: Long? = null): String = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun challenge(status: ReversiRPCStatus, need: Long? = null, have: Long? = null, groupMode: Boolean = false): String = when (status) {
         ReversiRPCStatus.ok -> "신청을 보냈어요"
-        ReversiRPCStatus.invalid -> "신청할 수 없는 상대예요"
+        ReversiRPCStatus.invalid -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeInvalid("신청할 수 없는 상대예요", groupMode)
         ReversiRPCStatus.blackout -> "지금은 조용한 기간이라 신청할 수 없어요"
         ReversiRPCStatus.targetFocused -> "상대가 집중 모드라 신청할 수 없어요"
         ReversiRPCStatus.targetOutdated -> targetOutdated

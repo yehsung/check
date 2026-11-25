@@ -129,33 +129,36 @@ class GomokuChatStoreTest {
 
     // MARK: 보내기
 
-    // 〔판 10 · WP-05 · A-16〕 자유 입력은 두 모드 모두 없다 — 보내기 규칙(자동 재전송 없음 · 낙관 삽입 없음 · 착수를 잠그지 않음)은 빠른 문구로 잰다.
     @Test
-    fun aFailedQuickSendIsNotResent() = runTest {
+    fun aFailedSendKeepsTheDraftAndIsNotResent() = runTest {
         val (store, _, server) = rig {
             respondWith("gomoku_chat_send") { _, index ->
                 if (index == 0) jsonReply("status" to "invalid", "chat_max_len" to 100)
                 else jsonReply("status" to "ok", "chat_seq" to 1, "opponent_muted" to true, "chat_capable" to false)
             }
-            queue("gomoku_state", handReply(handState(chat = listOf(handChat(1, "hi", mine = true, kind = "quick")), chatSeq = 1, opponentMuted = true, chatCapable = false)))
+            queue("gomoku_state", handReply(handState(chat = listOf(handChat(1, "안녕하세요", mine = true)), chatSeq = 1, opponentMuted = true, chatCapable = false)))
         }
         store.applyState(handPayload(handState(chat = emptyList(), chatSeq = 0)))
+        store.chatDraft = "안녕하세요"
+        assertTrue(store.canSendChatNow)
 
-        store.sendQuick("hi")
+        store.sendChatDraft()
         advanceUntilIdle()
+        assertEquals("안녕하세요", store.chatDraft, "실패한 글은 사용자 것이다 — 비우지 않는다")
         assertEquals(GomokuNoticeText.chatBlocked, store.chatNotice)
         assertEquals(1, server.count("gomoku_chat_send"), "실패를 자동으로 다시 보냈다")
         assertEquals(0, server.count("gomoku_state"), "실패에는 다시 읽지 않는다")
         assertTrue(store.chat.isEmpty())
 
-        store.sendQuick("hi")
+        store.sendChatDraft()
         advanceUntilIdle()
+        assertEquals("", store.chatDraft, "성공했을 때만 비운다")
         assertNull(store.chatNotice)
-        // 낙관 삽입이 아니라 서버가 적은 줄을 다시 받아 그린다(코드 → 글).
+        // 낙관 삽입이 아니라 서버가 정규화한 줄을 다시 받아 그린다.
         assertEquals(listOf("안녕하세요"), store.chat.map { it.body })
         assertEquals(true, store.chat.first().isMine)
-        assertEquals("quick", server.lastBody("gomoku_chat_send").str("p_kind"))
-        assertEquals("hi", server.lastBody("gomoku_chat_send").str("p_body"))
+        assertEquals("text", server.lastBody("gomoku_chat_send").str("p_kind"))
+        assertEquals("안녕하세요", server.lastBody("gomoku_chat_send").str("p_body"))
         // 상대가 껐다 · 못 받는 버전이다를 **보낸 사람이 안다**.
         assertTrue(store.isOpponentMuted)
         assertFalse(store.opponentChatCapable)
@@ -169,7 +172,8 @@ class GomokuChatStoreTest {
             respondWith("gomoku_state") { _, _ -> handReply(handState(turn = "white", moveCount = 1, moves = listOf(handMove(1, "black", 7, 7)), chat = emptyList(), chatSeq = 1)) }
         }
         store.applyState(handPayload(handState(turn = "black", chat = emptyList(), chatSeq = 0)))
-        store.sendQuick("hi")
+        store.chatDraft = "잘 부탁해요"
+        store.sendChatDraft()
         runCurrent()
         assertTrue(store.isSendingChat)
         assertFalse(store.isBusy, "채팅 왕복이 착수를 잠갔다 — 한 수 30초짜리 판에서 그건 곧 패배다")
@@ -288,17 +292,19 @@ class GomokuChatStoreTest {
     }
 
     @Test
-    fun switchingMatchesClearsChatAndMute() = runTest {
+    fun switchingMatchesClearsChatDraftAndMute() = runTest {
         val (store, _, _) = rig()
         store.applyState(
             handPayload(handState(chat = listOf(handChat(1, "안녕", mine = true)), chatSeq = 1, myMuted = true, opponentMuted = true, chatCapable = false, chatMaxLen = 80)),
         )
+        store.chatDraft = "쓰다 만 글"
         assertTrue(store.isMuted && store.isOpponentMuted && !store.opponentChatCapable)
         assertEquals(80L, store.chatMaxLength)
         store.applyState(handPayload(handState(id = HAND_OTHER_MATCH)))
         assertEquals(HAND_OTHER_MATCH, store.match?.id)
         assertTrue(store.chat.isEmpty(), "앞 판의 대화가 새 판에 남았다")
         assertEquals(0L, store.chatSeq, "앞 판의 발급 번호로 새 판을 물으면 새 판 대화가 안 보인다")
+        assertEquals("", store.chatDraft)
         assertFalse(store.isMuted || store.isOpponentMuted)
         assertTrue(store.opponentChatCapable)
         assertEquals(100L, store.chatMaxLength, "앞 판의 상한이 새 판에 남았다(기본 100)")

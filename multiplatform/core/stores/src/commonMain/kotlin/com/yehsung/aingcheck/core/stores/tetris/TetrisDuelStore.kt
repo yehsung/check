@@ -963,7 +963,7 @@ class TetrisDuelStore(
                     val response = result.value
                     noteServerNow(response.serverNowMs)
                     applyRuby(response.rubyBalance, response.serverNowMs)
-                    setNotice(TetrisDuelNoticeText.challenge(response.status, response.need, response.have))
+                    setNotice(TetrisDuelNoticeText.challenge(response.status, response.need, response.have, groupMode = isGroupMode))
                     if (response.status != TetrisRPCStatus.ok) logNotice("challenge refused status=${response.status.rawValue}")
                     when (response.status) {
                         TetrisRPCStatus.ok -> {

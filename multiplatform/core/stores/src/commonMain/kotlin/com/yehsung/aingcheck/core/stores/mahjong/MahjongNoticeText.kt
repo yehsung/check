@@ -66,7 +66,8 @@ object MahjongNoticeText {
     }
 
     /** RPC 거절 한 줄. null = 말하지 않는다(성공 · stale(결정 동작) · window_closed · too_early · 반응 쿨다운). */
-    fun status(status: MahjongRPCStatus, action: Action, need: Int? = null, have: Int? = null): String? = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 초대 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun status(status: MahjongRPCStatus, action: Action, need: Int? = null, have: Int? = null, groupMode: Boolean = false): String? = when (status) {
         MahjongRPCStatus.ok -> null
         MahjongRPCStatus.busy -> "이미 다른 게임 중이에요"
         MahjongRPCStatus.targetBusy -> "상대가 다른 게임 중이에요"
@@ -101,7 +102,7 @@ object MahjongNoticeText {
         MahjongRPCStatus.tooFast -> if (action == Action.back) backTooFast else null
         MahjongRPCStatus.invalid -> when (action) {
             Action.create -> "고를 수 없는 판돈이에요"
-            Action.invite -> "초대할 수 없는 사람이에요"
+            Action.invite -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.inviteInvalid("초대할 수 없는 사람이에요", groupMode)
             Action.join -> "참가할 수 없는 방이에요"
             else -> tryAgain
         }

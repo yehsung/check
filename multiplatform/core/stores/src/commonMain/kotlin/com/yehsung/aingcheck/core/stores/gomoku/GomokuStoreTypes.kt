@@ -375,9 +375,10 @@ object GomokuNoticeText {
      * 신청(gomoku_challenge) 결과. v0.3.30 부터 서버는 `not_working`·`target_not_working` 을 내지 않는다 — 두 문구는 배포 중간 창의 옛 서버가
      * 그 status 를 줄 때만 쓰인다(클라가 먼저 근무를 보고 막는 선게이트로 되살리지 마라).
      */
-    fun challenge(status: GomokuRPCStatus, need: Long? = null, have: Long? = null): String = when (status) {
+    /** 〔판 10 · 맥 대결 묶음〕 [groupMode] 면 '대상 없음'(invalid)을 같은 그룹 안내로(legacy 는 지금 문구 그대로). */
+    fun challenge(status: GomokuRPCStatus, need: Long? = null, have: Long? = null, groupMode: Boolean = false): String = when (status) {
         GomokuRPCStatus.ok -> "신청을 보냈어요"
-        GomokuRPCStatus.invalid -> "신청할 수 없는 상대예요"
+        GomokuRPCStatus.invalid -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.challengeInvalid("신청할 수 없는 상대예요", groupMode)
         GomokuRPCStatus.blackout -> "지금은 조용한 기간이라 신청할 수 없어요"
         GomokuRPCStatus.notWorking -> "근무 중일 때만 신청할 수 있어요"
         GomokuRPCStatus.targetNotWorking -> "상대가 근무 중이 아니에요"

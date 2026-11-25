@@ -17,7 +17,8 @@ import kotlinx.coroutines.CancellationException
 // 게임 8종이 함께 쓰는 대결 묶음 몫(그룹 개편). 두 모드를 다 견딘다:
 //  · 판돈 없이(0) — 서버 로비 `stakes` 에 0 이 있고 **그리고** `features.stake_free` 가 켜졌을 때만 칩을 그린다(WBS §1-2 기능 문 표).
 //    legacy 서버는 0 을 안 내리므로 지금 그대로 3·5·10. 0 은 열거에도 있다 — 받은 신청 · 대결 중 줄 · 다시 신청이 0 판을 버리지 않게.
-//  · 빠른 문구만 — 오목 자유 입력 칸은 두 모드 모두 없다(A-16). 목록은 서버 `duel_quick_phrases()` 순서, 없으면 오목 여덟.
+//  · 빠른 문구만 — **group 모드 규칙**(계약 §13-1 #17 · WBS 덧붙임 5 — A-16 '두 모드'를 바꿈). legacy 는 판 9 그대로 오목 · 알까기 자유 글.
+//    group 모드 목록은 서버 `duel_quick_phrases()` 순서, 실패 · 함수 없음이면 오목 여덟, 서버가 빈 목록을 주면 알약 없음.
 //  · 순위 범위 — 기본은 legacy 질의(새 키 없음 = 지금 본문). 그룹/전체 스위치 한 쌍은 WP-10 이 [DuelGroupState.setRankQuery] 로 바꾼다.
 //  · 정지 — 게임마다 status 열거에 `suspended` 를 두고 [DuelGroupText.suspended] 한 줄로 말한다.
 // 문구는 0 일 때 '+0 루비' · '−0' · '0 걸고' · '판돈 0' 을 만들지 않는다(맥 V0400DuelGroupClientFixTests 와 같은 규칙).
@@ -48,8 +49,17 @@ object DuelGroupText {
     /** 초대 대상 없음(invalid — 큐브 · 마작)의 group 모드 문구. */
     const val inviteSameGroupOnly: String = "같은 그룹 사람만 초대할 수 있어요"
 
-    /** 자유 입력을 보내려 했다(입력칸은 없지만 옛 길 · 시험). */
+    /** 자유 입력을 보내려 했다(group 모드 — 입력칸은 없지만 옛 길 · 시험). 맥 `DuelGroupText.quickPhrasesOnly` 와 같은 말. */
     const val quickPhrasesOnly: String = "대결 중에는 빠른 문구만 보낼 수 있어요"
+
+    /** group 모드인데 서버 빠른 문구 목록이 비었다(운영자가 모두 껐다) — 알약 없이 이 한 줄. */
+    const val quickPhrasesEmpty: String = "지금은 보낼 수 있는 빠른 문구가 없어요"
+
+    /** 신청 결과가 '대상 없음'(invalid)일 때 — group 모드면 같은 그룹 안내, legacy 는 그 게임의 지금 문구(맥 `challengeInvalid`). */
+    fun challengeInvalid(legacy: String, groupMode: Boolean): String = if (groupMode) challengeSameGroupOnly else legacy
+
+    /** 초대 결과가 '대상 없음'(invalid)일 때(큐브 · 마작) — group 모드면 같은 그룹 안내(맥 `inviteInvalid`). */
+    fun inviteInvalid(legacy: String, groupMode: Boolean): String = if (groupMode) inviteSameGroupOnly else legacy
 
     /** 정지된 계정(서버 status `suspended`). */
     const val suspended: String = "이용이 정지된 계정이라 지금은 대결할 수 없어요"
@@ -73,10 +83,10 @@ object DuelGroupText {
     fun stakeLabel(stake: Long): String = if (stake <= 0) stakeFree else "판돈 $stake"
 
     /**
-     * '판돈을 돌려받았어요' 자리(무효 · 시작 못 함 · 판이 가득 참). 판돈 없는 판(0)이면 [stakeFreeMatch] — 돌려받을 루비가 없다(맥 `DuelGroupText.refundLine`).
-     * 판돈을 모르면(null — 옛 판) 지금 문구 그대로.
+     * 돌려받기가 들어간 사유 문장(무효 · 시작 못 함 · 시간 초과 · 판이 가득 참). 판돈 없는 판(0)이면 [free] — **돌려받기 말을 아예 하지 않는다**
+     * (돌려받을 루비가 없다). 판돈이 있거나 모르면(null — 옛 판) [paid] 그대로(지금 글자).
      */
-    fun refundLine(stake: Long?, paid: String = "판돈을 돌려받았어요"): String = if (stake != null && stake <= 0) stakeFreeMatch else paid
+    fun refundReason(stake: Long?, paid: String, free: String): String = if (stake != null && stake <= 0) free else paid
 
     /** 판돈 한 줄: 0 → "판돈 없이", 그 밖 → "N · 이기면 +N"(순이익 — [DuelFee.winnerNet]). */
     fun stakeLine(stake: Long): String = if (stake <= 0) stakeFree else "$stake · 이기면 +${DuelFee.winnerNet(stake.toInt())}"
@@ -140,13 +150,13 @@ object DuelQuickPhrases {
 
     /**
      * 조회 결과 → (쓸 목록, 이 세션에서 다시 묻지 않아도 되는가).
-     *  · ok + 줄 있음 → 서버 목록 · 다시 안 물음.
+     *  · ok → 서버 목록 그대로 · 다시 안 물음. **빈 목록도 그대로**(운영자가 모두 껐다 — 오목 여덟으로 대신하면 group 서버가 `invalid` 로 막는다).
      *  · 함수 없음(응답 null — PGRST202 · 404) → 오목 여덟 · 다시 안 물음.
-     *  · 그 밖(unauthorized · 빈 목록 · 연결 실패) → 들고 있던 목록 그대로 · 다음 계기에 다시 물음.
+     *  · 그 밖(unauthorized · 연결 실패) → 들고 있던 목록 그대로 · 다음 계기에 다시 물음.
      */
     fun resolve(result: Result<DuelQuickPhrasesResponse?>, current: List<DuelQuickPhrase>): Pair<List<DuelQuickPhrase>, Boolean> {
         val response = result.getOrElse { return current to false } ?: return fallback to true
-        if (response.status != "ok" || response.items.isEmpty()) return current to false
+        if (response.status != "ok") return current to false
         return response.items to true
     }
 }

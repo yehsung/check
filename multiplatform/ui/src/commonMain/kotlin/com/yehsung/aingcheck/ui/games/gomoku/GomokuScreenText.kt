@@ -36,12 +36,12 @@ object GomokuScreenText {
         return if (user.isWorking) "근무 중" else "근무 안 함"
     }
 
-    /** [stake] 0(판돈 없는 판)이면 판이 가득 찬 사유에 루비 말을 하지 않는다(〔판 10〕 '판돈 없는 판이에요'). */
+    /** [stake] 0(판돈 없는 판)이면 판이 가득 찬 사유에 루비 말을 하지 않는다(〔판 10〕). */
     fun endReason(reason: GomokuEndReason?, outcome: GomokuOutcome?, stake: Long? = null): String = when (reason) {
         GomokuEndReason.five -> if (outcome == GomokuOutcome.won) "5목을 완성했어요" else "상대가 5목을 완성했어요"
         GomokuEndReason.timeout -> if (outcome == GomokuOutcome.won) "상대의 시간이 다 됐어요" else "시간이 다 됐어요"
         GomokuEndReason.resign -> if (outcome == GomokuOutcome.won) "상대가 기권했어요" else "기권했어요"
-        GomokuEndReason.boardFull -> "판이 가득 찼어요 · " + com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundLine(stake, paid = "건 루비는 돌려받아요")
+        GomokuEndReason.boardFull -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.refundReason(stake, paid = "판이 가득 찼어요 · 건 루비는 돌려받아요", free = "판이 가득 찼어요")
         GomokuEndReason.abandoned -> GomokuNoticeText.abandoned(outcome)
         null -> ""
     }

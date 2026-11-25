@@ -310,7 +310,18 @@ class WP05DuelStakeFreeTest {
         }
         assertEquals("영식님이 아잉 큐브에 초대했어요 · 판돈 없이", zero["큐브 초대"])
         assertEquals("판돈 없이 · 3수", zero["알까기 관전 줄"])
-        assertEquals("판이 무효가 되어 판돈 없는 판이에요", zero["알까기 무효"])
+        // 돌려받기가 든 사유는 판돈 0 이면 그 일만 말한다(돌려받기 말 · '판돈 없는 판이에요'를 사유 자리에 끼우지 않는다).
+        assertEquals("판이 무효가 됐어요", zero["알까기 무효"])
+        assertEquals("상대가 준비하지 않아 판이 열리지 않았어요", zero["길건너 시작 못 함(나만 준비)"])
+        assertEquals("준비하지 않아 판이 열리지 않았어요", zero["길건너 시작 못 함(상대만 준비)"])
+        assertEquals("둘 다 준비하지 않아 판이 열리지 않았어요",
+            com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.endReason(crossyNoShow, null, meReady = false, opponentReady = false, stake = 0))
+        assertEquals("판이 무효가 됐어요", zero["길건너 무효"])
+        assertEquals("시간 초과로 끝났어요", zero["테트리스 시간 초과"])
+        assertEquals("대결이 시작되지 않았어요", zero["테트리스 시작 못 함"])
+        for (key in listOf("알까기 무효", "길건너 시작 못 함(나만 준비)", "길건너 시작 못 함(상대만 준비)", "길건너 무효", "테트리스 시간 초과", "테트리스 시작 못 함")) {
+            assertFalse(zero.getValue(key).contains(DuelGroupText.stakeFreeMatch), "$key 사유에 '판돈 없는 판이에요' 를 끼웠다")
+        }
         assertTrue(com.yehsung.aingcheck.core.stores.rummy.GamesRummyRoomPlan.splitLines(room0).isEmpty(), "판돈 없는 탁자가 '1등 0 · 2등 0' 을 그린다")
         assertTrue(com.yehsung.aingcheck.core.stores.rummy.GamesRummyRoomPlan.isStakeFree(room0))
         // 기준선: 판돈이 있는 판 · 판돈을 모르는 옛 판은 지금 글자 그대로.
@@ -324,8 +335,58 @@ class WP05DuelStakeFreeTest {
         assertEquals("준비하지 않아 판이 열리지 않았어요 · 판돈은 돌려받았어요",
             com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.endReason(crossyNoShow, null, meReady = false, opponentReady = true, stake = 3))
         assertEquals("시간 초과 — 판돈을 돌려받았어요", com.yehsung.aingcheck.core.stores.tetris.TetrisDuelNoticeText.endReason(tetrisTimeCap, null, stake = 10))
-        assertEquals("판돈 없는 판이에요", DuelGroupText.refundLine(0))
-        assertEquals("판돈을 돌려받았어요", DuelGroupText.refundLine(null))
+        assertEquals("상대가 준비하지 않아 판돈을 돌려받았어요",
+            com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.endReason(crossyNoShow, null, meReady = true, opponentReady = false))
+        assertEquals("free", DuelGroupText.refundReason(0, paid = "paid", free = "free"))
+        assertEquals("paid", DuelGroupText.refundReason(null, paid = "paid", free = "free"))
+        assertEquals("paid", DuelGroupText.refundReason(3, paid = "paid", free = "free"))
+    }
+
+    /**
+     * 신청 · 초대가 '대상 없음'(invalid)이면 group 모드는 같은 그룹 안내(맥 `challengeInvalid` · `inviteInvalid`), legacy 는 지금 문구 그대로 — 여덟 게임.
+     */
+    @Test
+    fun invalidChallengeSaysSameGroupOnlyInGroupModeOnly() {
+        val sameGroup = DuelGroupText.challengeSameGroupOnly
+        val legacy = "신청할 수 없는 상대예요"
+        val challenges: List<Pair<String, (Boolean) -> String>> = listOf(
+            "오목" to { g -> GomokuNoticeText.challenge(com.yehsung.aingcheck.core.wire.games.GomokuRPCStatus.invalid, groupMode = g) },
+            "체스" to { g -> com.yehsung.aingcheck.core.stores.chess.ChessNoticeText.challenge(com.yehsung.aingcheck.core.wire.games.ChessRPCStatus.invalid, groupMode = g) },
+            "테트리스" to { g -> com.yehsung.aingcheck.core.stores.tetris.TetrisDuelNoticeText.challenge(com.yehsung.aingcheck.core.wire.games.TetrisRPCStatus.invalid, groupMode = g) },
+            "뒤집기" to { g -> com.yehsung.aingcheck.core.stores.reversi.ReversiNoticeText.challenge(com.yehsung.aingcheck.core.wire.games.ReversiRPCStatus.invalid, groupMode = g) },
+            "길건너" to { g -> com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.challenge(com.yehsung.aingcheck.core.wire.games.CrossyDuelRPCStatus.invalid, groupMode = g) },
+            "알까기" to { g -> com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiNoticeText.challenge(com.yehsung.aingcheck.core.wire.games.AlkkagiRPCStatus.invalid, groupMode = g) },
+        )
+        for ((name, text) in challenges) {
+            assertEquals(sameGroup, text(true), "$name group 모드 invalid 문구")
+            assertEquals(legacy, text(false), "$name legacy invalid 문구가 바뀌었다")
+        }
+        val rummyInvite = com.yehsung.aingcheck.core.stores.rummy.RummyNoticeText.Action.invite
+        assertEquals(DuelGroupText.inviteSameGroupOnly, com.yehsung.aingcheck.core.stores.rummy.RummyNoticeText.status(com.yehsung.aingcheck.core.wire.games.RummyRPCStatus.invalid, rummyInvite, groupMode = true))
+        assertEquals("초대할 수 없는 사람이에요", com.yehsung.aingcheck.core.stores.rummy.RummyNoticeText.status(com.yehsung.aingcheck.core.wire.games.RummyRPCStatus.invalid, rummyInvite))
+        val mahjongInvite = com.yehsung.aingcheck.core.stores.mahjong.MahjongNoticeText.Action.invite
+        assertEquals(DuelGroupText.inviteSameGroupOnly, com.yehsung.aingcheck.core.stores.mahjong.MahjongNoticeText.status(com.yehsung.aingcheck.core.stores.mahjong.MahjongRPCStatus.invalid, mahjongInvite, groupMode = true))
+        assertEquals("초대할 수 없는 사람이에요", com.yehsung.aingcheck.core.stores.mahjong.MahjongNoticeText.status(com.yehsung.aingcheck.core.stores.mahjong.MahjongRPCStatus.invalid, mahjongInvite))
+        // 다른 동작의 invalid 는 group 모드여도 지금 글자(만들기 = 판돈 · 들어가기 = 방).
+        assertEquals("고를 수 없는 판돈이에요", com.yehsung.aingcheck.core.stores.rummy.RummyNoticeText.status(com.yehsung.aingcheck.core.wire.games.RummyRPCStatus.invalid, com.yehsung.aingcheck.core.stores.rummy.RummyNoticeText.Action.create, groupMode = true))
+    }
+
+    /** 스토어가 신청 거절(invalid)을 받으면 그때 모드로 문구를 고른다(오목 — 다른 게임도 같은 `groupMode = isGroupMode` 한 줄). */
+    @Test
+    fun storeChallengeInvalidUsesTheModeAtThatMoment(): Unit = runTest {
+        for ((gates, expected) in listOf(
+            GroupGates.from("group", com.yehsung.aingcheck.core.wire.models.AppBootstrap.Features(stakeFree = true)) to DuelGroupText.challengeSameGroupOnly,
+            GroupGates.legacyFallback to "신청할 수 없는 상대예요",
+        )) {
+            val server = DuelStubServer(this).queue("gomoku_challenge", jsonReply("status" to "invalid", "server_now_ms" to 1_800_000_000_000.0))
+            val base = FakeDuelHost(server.service { contractClock }, HAND_ME, clockNow = { contractClock })
+            val store = GomokuStore(storeScope(), GatedHost(base, gates))
+            store.clock = { contractClock }
+            store.challenge("00000000-0000-4000-8000-0000000000b2")
+            advanceUntilIdle()
+            assertEquals(1, server.count("gomoku_challenge"), gates.mode)
+            assertEquals(expected, store.notice, "${gates.mode} 모드 신청 거절 문구")
+        }
     }
 
     /** 순위 범위: legacy 질의 = 지금 본문 글자 그대로, 범위는 값이 있을 때만 키(§13-6 G). */

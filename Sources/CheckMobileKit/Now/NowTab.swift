@@ -30,6 +30,10 @@ struct NowTab: View {
                                 .listRowSeparator(.hidden)
                         }
                     }
+                    if let groups = store.context.links.groups, groups.isVisible {
+                        // 1.0.20 B안 ①: 그룹 칩 줄(그룹 0개면 [개인][+ 그룹]). 켜는 날까지 숨김(`groups_ui`).
+                        Section { GroupChipBar(store: groups) }
+                    }
                     if store.showsUpdateNotice {
                         Section {
                             NowUpdateNoticeRow(store: store)
@@ -43,6 +47,16 @@ struct NowTab: View {
                         }
                     }
                     NowStatusSection(store: store, onEditGoal: { isGoalSheetPresented = true })
+                    if let groups = store.context.links.groups, groups.isVisible {
+                        // 1.0.20 B안 ①: 고른 그룹 카드 / 그룹이 없으면 '혼자서도 돼요'(보완 (2)).
+                        Section {
+                            if let card = groups.selectedCard {
+                                GroupNowCard(card: card)
+                            } else if !groups.hasGroups {
+                                GroupSoloCard()
+                            }
+                        }
+                    }
                     NowTodoSection(store: store)
                     NowWorkingSection(store: store)
                 }
@@ -101,7 +115,10 @@ struct NowTab: View {
 
     /// 펼친 큰 제목 부제 "9월 17일 목요일 · 아잉 데모팀".
     static func expandedSubtitle(store: NowStore) -> String {
-        NowText.expandedSubtitle(date: NowFormat.longDate(store.context.clock.now()), teamName: store.membership?.teamName)
+        // 1.0.20 B안: 그룹 칩 줄이 그룹 이름을 말하므로 부제는 날짜만(숨김이면 지금처럼 날짜 · 팀).
+        let showsGroups = store.context.links.groups?.isVisible ?? false
+        return NowText.expandedSubtitle(date: NowFormat.longDate(store.context.clock.now()),
+                                        teamName: showsGroups ? nil : store.membership?.teamName)
     }
 
     private func consumeRoute() {

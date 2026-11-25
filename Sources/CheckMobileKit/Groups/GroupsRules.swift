@@ -1,0 +1,53 @@
+import Foundation
+
+/// 그룹 화면의 순수 규칙(1.0.20 B안 보완 (5)(6)(7)). 맥 `swift test` 가 잰다.
+package enum GroupsRules {
+    /// 칩이 이보다 많으면 칩 줄 대신 '고른 그룹 이름 한 줄 + 펼침 메뉴'(보완 (6)). 한 사람 그룹 상한은 5(GR-01).
+    package static let chipMenuThreshold = 3
+
+    package static func usesMenu(chipCount: Int) -> Bool { chipCount > chipMenuThreshold }
+
+    /// 고른 그룹 id 를 정한다: 저장한 값이 목록에 있으면 그것, 없으면 처음 든 그룹(목록 첫 줄 — 서버가 처음 든 순서로 준다).
+    /// 그룹이 0개면 nil(= 개인).
+    package static func resolvedSelection(saved: String?, items: [GroupChipItem]) -> String? {
+        if let saved, items.contains(where: { $0.id == saved }) { return saved }
+        return items.first?.id
+    }
+
+    /// 메시지 탭·앱 아이콘 배지에 더할 대화방 안 읽음 — 알림을 끈 방은 뺀다(목록 줄 숫자는 그대로 보인다).
+    package static func chatBadge(_ items: [GroupChipItem]) -> Int {
+        items.reduce(0) { $0 + ($1.chatMuted ? 0 : max(0, $1.chatUnread)) }
+    }
+
+    /// 그룹 카드 둘째 줄: "6명 · 공개 · 그룹 평균 15시간 40분"(운영자 관리 그룹은 공개 칸 대신 '운영자 관리').
+    package static func cardSubtitle(_ card: GroupCardState) -> String {
+        var parts = [GroupsText.memberCount(card.memberCount)]
+        parts.append(card.adminManaged ? GroupsText.adminManaged
+                                       : (card.isPublic ? GroupsText.visibilityPublic : GroupsText.visibilityPrivate))
+        if let average = card.averageSeconds { parts.append(GroupsText.groupAverage(hoursMinutes(average))) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "15시간 40분" · "40분" · "0분".
+    package static func hoursMinutes(_ seconds: Int) -> String {
+        let minutes = max(0, seconds) / 60
+        let h = minutes / 60, m = minutes % 60
+        if h == 0 { return "\(m)분" }
+        return m == 0 ? "\(h)시간" : "\(h)시간 \(m)분"
+    }
+
+    /// 카드의 근무 중 줄: "3명 근무 중 · 다나 · 민준 · 나"(이름은 앞 셋까지).
+    package static func workingLine(_ card: GroupCardState) -> String {
+        guard !card.workingNames.isEmpty else { return GroupsText.nobodyWorking }
+        let head = GroupsText.workingCount(card.workingNames.count)
+        return ([head] + card.workingNames.prefix(3)).joined(separator: " · ")
+    }
+
+    package static func roleBadge(_ role: GroupCardState.Role) -> String? {
+        switch role {
+        case .owner: return GroupsText.roleOwner
+        case .deputy: return GroupsText.roleDeputy
+        case .member: return nil
+        }
+    }
+}

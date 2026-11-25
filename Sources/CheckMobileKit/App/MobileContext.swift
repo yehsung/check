@@ -142,12 +142,14 @@ package final class MobileStoreLinks {
     package weak var push: PushCoordinator?
     /// 확성기 배너(계약 docs/plan/megaphone-banner-contract.md — 폰). 메시지함 필터(`MessagesStore.visibleHistory`)·푸시·실시간이 이 하나를 본다.
     package weak var megaphoneBanner: MegaphoneBannerStore?
+    /// 내 그룹·고른 그룹(1.0.20). 메시지 배지에 대화방 안 읽음(알림 끈 방 제외)을 더한다 — 숨김이면 0.
+    package weak var groups: GroupsStore?
 
     package init() {}
 
     /// 탭 배지 합성(메시지 · 게임 · 나 = 받을 보상). 푸시 코디네이터의 앱 아이콘 배지는 메시지 + 게임만이다(`appBadgeTotal`).
     package var badges: MobileBadges {
-        MobileBadges(messages: messages?.badgeCount ?? 0, games: games?.badgeCount ?? 0,
+        MobileBadges(messages: (messages?.badgeCount ?? 0) + (groups?.chatBadge ?? 0), games: games?.badgeCount ?? 0,
                      missions: me?.missionClaimableCount ?? 0)
     }
 }

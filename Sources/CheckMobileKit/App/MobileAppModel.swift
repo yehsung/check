@@ -44,6 +44,8 @@ public final class MobileAppModel {
     package let appearance: MobileAppearanceStore
     /// 캐릭터 한 표(사람 아바타 = 사진 → 착용 캐릭터 → 이니셜). 탭 막대가 환경값으로 흘린다. 로그아웃하면 비운다.
     package let characters: AppUserCharacterStore
+    /// 내 그룹·고른 그룹·`groups_ui` 문(1.0.20 B안). 지금 탭·순위 탭·위젯이 함께 본다. 로그아웃 사슬에서 비운다.
+    package let groups: GroupsStore
 
     package private(set) var isSceneActive = false
     @ObservationIgnored private var started = false
@@ -273,6 +275,7 @@ public final class MobileAppModel {
         self.links = links
         self.appearance = appearance
         self.characters = characters
+        self.groups = GroupsStore(defaults: env.storage.defaults)
         self.megaphoneBanner = megaphoneBanner
         self.context = context
         self.push = PushCoordinator(context: context)
@@ -289,6 +292,10 @@ public final class MobileAppModel {
         links.games = games
         links.me = me
         links.megaphoneBanner = megaphoneBanner
+        links.groups = groups
+        #if DEBUG
+        if context.isDemo { MobileDemoGroups.apply(to: groups) }
+        #endif
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed
         // 배너 미룸(계약 — 폰 배너): 시트·대결 화면·미니게임 판. 바뀌는 순간은 배너 오버레이가 `syncMegaphoneBannerDeferral()` 로 알린다.
@@ -471,6 +478,8 @@ public final class MobileAppModel {
         characters.reset()
         // 확성기 배너 줄·필터 id·떠 있는 배너 — 남기면 다음 사람 화면에 앞 사람의 배너가 뜨고 그 id 로 메시지함을 거른다.
         megaphoneBanner.reset()
+        // 내 그룹·고른 그룹(저장한 id 포함) — 남기면 다음 사람의 지금 탭·위젯에 앞 사람의 그룹이 선다.
+        groups.reset()
     }
 
     private func activateStores() {

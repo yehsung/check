@@ -1,0 +1,110 @@
+import CheckCore
+import CheckMobileShared
+import Foundation
+import Testing
+@testable import CheckMobileKit
+
+/// 1.0.20 B안 — 지금 탭 그룹 칩·카드의 규칙과 '고른 그룹'(보완 (5)(6)(7)), 숨김 기본값(짝 게이트 2).
+@MainActor
+@Suite struct V1020GroupsNowTests {
+    private static func suite(_ label: String) -> UserDefaults {
+        let name = "v1020-groups-\(label)-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    private static let two = [
+        GroupChipItem(id: "a", name: "소마 15기", memberCount: 79, chatUnread: 12, chatMuted: true),
+        GroupChipItem(id: "b", name: "주말 스터디", memberCount: 6, chatUnread: 3),
+    ]
+
+    @Test("새 스토어는 숨김이다(켜는 날까지 지금 앱 그대로) · 배지에 아무것도 더하지 않는다")
+    func hiddenByDefault() {
+        let store = GroupsStore(defaults: Self.suite("hidden"))
+        #expect(!store.isVisible)
+        store.apply(items: Self.two, cards: [])
+        #expect(store.chatBadge == 0, "숨김인데 대화방 안 읽음이 배지에 섞였다")
+        store.setVisible(true)
+        #expect(store.chatBadge == 3, "알림 끈 방(12)을 빼고 3 이어야 한다")
+    }
+
+    @Test("고른 그룹: 처음엔 처음 든 그룹 · 고르면 저장 · 목록에서 사라지면 처음 든 그룹으로 · 없는 id 는 무시")
+    func selection() {
+        let defaults = Self.suite("select")
+        let store = GroupsStore(defaults: defaults)
+        store.apply(items: Self.two, cards: [])
+        #expect(store.selectedID == "a")
+        store.select("b")
+        #expect(store.selectedID == "b")
+        #expect(defaults.string(forKey: GroupsStore.selectedKey) == "b", "위젯이 읽을 고른 그룹을 저장하지 않았다")
+        store.select("zzz")
+        #expect(store.selectedID == "b")
+        // 앱을 다시 켠 것처럼 새 스토어 — 저장한 값을 지킨다.
+        let again = GroupsStore(defaults: defaults)
+        again.apply(items: Self.two, cards: [])
+        #expect(again.selectedID == "b")
+        // 그 그룹을 나갔다.
+        again.apply(items: [Self.two[0]], cards: [])
+        #expect(again.selectedID == "a")
+        again.apply(items: [], cards: [])
+        #expect(again.selectedID == nil, "그룹이 0개면 개인(nil)")
+        #expect(defaults.string(forKey: GroupsStore.selectedKey) == nil)
+    }
+
+    @Test("로그아웃 reset 은 목록·고른 그룹·저장한 id·문을 모두 비운다")
+    func resetClearsEverything() {
+        let defaults = Self.suite("reset")
+        let store = GroupsStore(defaults: defaults)
+        store.setVisible(true)
+        store.apply(items: Self.two, cards: [GroupCardState(groupID: "a", name: "소마 15기", memberCount: 79)])
+        store.reset()
+        #expect(!store.isVisible && store.items.isEmpty && store.cards.isEmpty && store.selectedID == nil)
+        #expect(defaults.string(forKey: GroupsStore.selectedKey) == nil)
+    }
+
+    @Test("칩이 셋을 넘으면 펼침 메뉴(보완 (6))")
+    func chipMenuThreshold() {
+        #expect(!GroupsRules.usesMenu(chipCount: 0))
+        #expect(!GroupsRules.usesMenu(chipCount: 3))
+        #expect(GroupsRules.usesMenu(chipCount: 4))
+        #expect(GroupsRules.usesMenu(chipCount: 5))
+    }
+
+    @Test("카드 글자: 둘째 줄 · 근무 중 줄 · 역할 배지 · 운영자 관리 그룹은 초대 단추가 없다")
+    func cardText() {
+        let owner = GroupCardState(groupID: "b", name: "주말 스터디", role: .owner, isPublic: true, memberCount: 6,
+                                   workingNames: ["다나", "민준", "나", "서연"], averageSeconds: 15 * 3600 + 40 * 60)
+        #expect(GroupsRules.cardSubtitle(owner) == "6명 · 공개 · 그룹 평균 15시간 40분")
+        #expect(GroupsRules.workingLine(owner) == "4명 근무 중 · 다나 · 민준 · 나")
+        #expect(GroupsRules.roleBadge(owner.role) == "그룹장")
+        #expect(owner.canInvite)
+        let soma = GroupCardState(groupID: "a", name: "소마 15기", adminManaged: true, memberCount: 79)
+        #expect(GroupsRules.cardSubtitle(soma) == "79명 · 운영자 관리")
+        #expect(GroupsRules.workingLine(soma) == "지금 근무 중인 사람이 없어요")
+        #expect(GroupsRules.roleBadge(soma.role) == nil)
+        #expect(!soma.canInvite)
+        #expect(GroupsRules.hoursMinutes(40 * 60) == "40분")
+        #expect(GroupsRules.hoursMinutes(7200) == "2시간")
+    }
+
+    @Test("앱 모델: 그룹 스토어를 links 에 걸고, 숨김이면 메시지 배지에 더하지 않는다")
+    func wiring() {
+        let label = "v1020-groups-\(UUID().uuidString.prefix(6))"
+        let model = MobileAppModel(environment: MobileEnvironment(
+            service: BaseStub.makeService(host: "\(label).invalid"),
+            vault: InMemoryTokenVault(),
+            storage: BaseStub.makeStorage(label),
+            appInfo: BaseStub.appInfo,
+            clock: BaseTestClock().clock,
+            installationID: "11111111-2222-4333-8444-66666666cccc",
+            realtimeTransport: BaseFakeTransport(),
+            runsTimers: false,
+            reloadWidgetTimelines: {}
+        ))
+        #expect(model.links.groups === model.groups)
+        #expect(!model.groups.isVisible)
+        model.groups.apply(items: Self.two, cards: [])
+        #expect(model.links.badges.messages == (model.messages.badgeCount))
+    }
+}

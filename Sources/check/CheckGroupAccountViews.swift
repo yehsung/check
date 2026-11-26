@@ -115,6 +115,28 @@ struct GroupSignUpInviteField: View {
     }
 }
 
+/// 별명 칸 아래 한 줄 — `check_display_name` 결과(쓸 수 있어요 · 이미 있는 별명이에요 · 쓸 수 없는 낱말 …). 결과가 없어도 높이를 지켜
+/// 입력 중 카드가 튀지 않는다(팀 코드 미리보기 자리 `TeamCodePreviewSlot` 과 같은 결). 함수가 없는 서버면 이 줄을 아예 세우지 않는다(부르는 쪽).
+struct DisplayNameCheckLineView: View {
+    let line: DisplayNameCheckLine?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let line {
+                Image(systemName: line.tone == .available ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(line.text)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(line?.tone == .available ? CheckTheme.working : CheckTheme.danger)
+        .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - 첫 로그인 한 번 묻기(팀 카드 자리)
 
 struct AccountQuestionCard: View {
@@ -179,14 +201,19 @@ private struct CompleteProfileQuestion: View {
     var body: some View {
         QuestionHeader(icon: "hand.wave.fill", title: GroupAccountCopy.profileTitle, lead: GroupAccountCopy.profileLead)
         PanelDivider()
-        GroupTextField(title: GroupAccountCopy.profileName, icon: "person.text.rectangle.fill", text: $state.profileName)
+        VStack(alignment: .leading, spacing: 4) {
+            GroupTextField(title: GroupAccountCopy.profileName, icon: "person.text.rectangle.fill", text: $state.profileName)
+                .onChange(of: state.profileName) { _, _ in store.displayNameFieldDidChange(.profile) }
+            if store.showsDisplayNameCheckSlot(.profile) {
+                DisplayNameCheckLineView(line: state.profileNameCheck)
+            }
+        }
         VStack(alignment: .leading, spacing: 6) {
             GroupCheckRow(title: GroupAccountCopy.age14, isOn: $state.profileAge14)
             GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.profileTermsAgreed, linksTerms: true)
         }
         QuestionMessage(text: state.profileMessage)
-        let ready = !state.profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && state.profileAge14 && state.profileTermsAgreed && !state.profileInFlight
+        let ready = store.canSubmitCompleteProfile
         AuthButton(title: state.profileInFlight ? "…" : GroupAccountCopy.profileSubmit, icon: "checkmark.circle.fill", prominent: true) {
             FeedbackReplySend.commitThenSend(slot: .authForm) {
                 Task { @MainActor in await store.submitCompleteProfile() }

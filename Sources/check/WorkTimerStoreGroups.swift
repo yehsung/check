@@ -501,12 +501,29 @@ extension WorkTimerStore {
         }
     }
 
+    /// 명단 줄 이름이 비었을 때의 글자 — 팀 카드의 빈 명단 자리표(`CheckMenuView` 명단)와 **같은 글자**다. 그룹 화면 문이 열리면 '그룹원',
+    /// 아니면 옛 길과 같은 '팀원'. 보드 줄을 명단으로 바꾸는 두 길(`applyGroupBoard` · work_tick_v2 조립)이 이 값을 넘긴다.
+    var rosterFallbackName: String {
+        showsGroupScreens ? GroupScreenCopy.personalMemberPlaceholder : TeamMemberStatus.boardFallbackName
+    }
+
     /// 보드 반영 — 명단(팀 카드 줄) · 원본 · 고른 그룹 칸(이름 · 목표 · 내 역할) · 인사/축하 감지.
+    ///
+    /// 이름 없는 줄의 대체 글자는 30초 박자 길(`WorkTickV2Assembler.teamMembers`)과 **같은 규칙**이다 — 남의 줄은 화면 자리표
+    /// (`rosterFallbackName`), 내 줄은 내 별명(`ownRowFallbackName`). 두 길이 같은 `teamMembers` 를 번갈아 쓰므로, 내 줄 대체가 다르면
+    /// 보드의 내 이름이 비어 있는 동안(별명 정하기 전 같은 틈) 명단의 내 줄이 박자마다 '그룹원' ↔ 별명으로 바뀐다.
     func applyGroupBoard(_ board: GroupBoard, generation: Int, goalWriteGeneration: Int) {
         guard generation == sessionGeneration else { return }
         lastTeamStatusAt = clock()
         let boardNow = board.now?.date
-        let members = (board.members ?? []).map { TeamMemberStatus(groupBoardMember: $0, boardNow: boardNow) }
+        let fallbackName = rosterFallbackName
+        let ownUserID = session?.userID
+        let members = (board.members ?? []).map { row in
+            TeamMemberStatus(
+                groupBoardMember: row, boardNow: boardNow,
+                fallbackName: row.userId == ownUserID ? ownRowFallbackName(userID: row.userId) : fallbackName
+            )
+        }
         if teamMembers != members { teamMembers = members }
         adoptGroupBoardSnapshot(board, goalWriteGeneration: goalWriteGeneration)
         detectTeamReactions()

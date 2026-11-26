@@ -721,7 +721,7 @@ struct GroupScreens2Tests {
                 && calls.last?.json["p_terms_version"] as? String == "2026-12-15")
     }
 
-    @Test("기존 사용자 한 번 확인 — 나이 미확인 · 약관 판이 다르면 묻고 confirm_age(p_terms_version) · 같으면 안 묻는다")
+    @Test("기존 사용자 한 번 확인 — 약관 판이 다르면 덮개로 묻고 confirm_age(p_terms_version) · 같으면 안 묻는다")
     func ageConfirmation() async {
         let host = "group2-age"
         let store = store2(host, bootstrap: G2.boot(me: #"{"age_confirmed":true,"terms_version":"2026-09-18"}"#,
@@ -730,11 +730,13 @@ struct GroupScreens2Tests {
         }
         defer { stop(store) }
         groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
-        #expect(store.pendingAccountQuestion == .confirmAge, "약관 판이 바뀌었는데 묻지 않는다")
+        // 나이 · 약관 확인은 팀 카드 칸이 아니라 팝오버 전체 덮개다(GroupConsentCoverTests — 세 기기 같은 규칙).
+        #expect(store.showsGroupConsentCover && store.pendingAccountQuestion == nil, "약관 판이 바뀌었는데 묻지 않는다")
         #expect(await store.submitAgeConfirmation() == false, "체크 없이 지났다")
-        store.groupAccount.ageConfirmChecked = true
+        store.groupAccount.ageConfirmAge14 = true
+        store.groupAccount.ageConfirmTerms = true
         #expect(await store.submitAgeConfirmation())
-        #expect(store.pendingAccountQuestion == nil)
+        #expect(!store.showsGroupConsentCover && store.pendingAccountQuestion == nil)
         let call = GroupStoreStubProtocol.calls(host: host).first { $0.rpc == "confirm_age" }
         #expect(call?.json["p_terms_version"] as? String == "2026-12-01")
 
@@ -742,7 +744,7 @@ struct GroupScreens2Tests {
                                                                  release: #"{"terms_version":"2026-12-01"}"#))
         defer { stop(same) }
         groupScreenSeed(same, mine: F.mineJSON([]))
-        #expect(same.pendingAccountQuestion == nil)
+        #expect(same.pendingAccountQuestion == nil && !same.showsGroupConsentCover)
     }
 
     @Test("AI 토큰 '모을까요' — 답하기 전엔 올리지 않는다 · 답은 set_token_collection(p_on) · 설정 스위치도 같은 길")

@@ -81,6 +81,10 @@ package struct TeamMemberStatus: Equatable, Identifiable {
     /// 요청은 늘지 않는다 — `fetchActiveSessions` 와 work_tick ④ 가 이미 `id` 를 select 해 놓고 버리고 있었다.
     /// 새 필드는 반드시 마지막에 둔다(위 `deviceClaims` 주석과 같은 이유 — 위치 인자 호환).
     package var openSession: OpenSessionFact? = nil
+    /// 그룹 현황의 **정지된 남**(보드 줄 `suspended` — G04b). 참이면 화면은 이름 · 캐릭터 · 배지 + '정지'만 그리고 근무 칸을 안 그린다.
+    /// 내 줄은 늘 거짓이다(정지된 내가 보는 내 줄은 그대로 — `TeamMemberStatus(groupBoardMember:…isMe:)`). 옛 길(legacy)은 늘 거짓.
+    /// 새 필드는 반드시 마지막에 둔다(위 `deviceClaims` 주석과 같은 이유 — 위치 인자 호환).
+    package var suspended: Bool = false
 
     /// 생존신호가 끊겼다고 보는 임계(초). 하트비트 주기(30초)의 3배라 한두 번 실패해도 오판하지 않는다.
     /// 상수로 뽑아 둔 이유: 흡수 세션 소유권 되찾기(WorkTimerStore.updateAdoptedPresenceTracking)가 같은

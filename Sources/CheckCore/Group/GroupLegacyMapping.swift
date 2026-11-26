@@ -20,9 +20,13 @@ extension TeamMemberStatus {
     /// - **이름이 없거나 비면 `fallbackName`**(빈 글자를 박으면 명단 줄 이름이 빈칸으로 그려진다 — 화면 `TeamMemberRow` 는 대체가 없다).
     /// - 서버가 주지 않는 칸(마지막 신호 · 공유 셀 · 기기 행 · 열린 행 신원)은 비운다. 빈 값은 '판정 불가'로 읽히는 칸들이다 —
     ///   맥의 내 상태 맞추기는 이 줄이 아니라 내 상태 응답(`work_tick_v2.me`)으로 한다.
-    package init(groupBoardMember member: GroupBoardMember, boardNow: Date?, fallbackName: String = TeamMemberStatus.boardFallbackName) {
+    /// - **정지된 남**(`suspended` · `isMe == false`)은 근무 칸을 없앤다(근무 안 함 · 0초 — 서버가 줘도 쓰지 않는다)고 `suspended` 를 켠다.
+    ///   정지된 내가 보는 내 줄(`isMe`)은 그대로다(계약 한 줄 · 세 기기 같은 규칙). 부르는 두 길이 내 줄인지를 넘긴다.
+    package init(groupBoardMember member: GroupBoardMember, boardNow: Date?, fallbackName: String = TeamMemberStatus.boardFallbackName,
+                 isMe: Bool = false) {
         let work = member.work
-        let visible = work?.isVisible == true
+        let suspendedOther = member.suspended && !isMe
+        let visible = work?.isVisible == true && !suspendedOther
         let working = visible && work?.isWorking == true
         let since = working ? work?.workingSince?.date : nil
         var today = visible ? max(0, work?.todaySeconds ?? 0) : 0
@@ -41,6 +45,7 @@ extension TeamMemberStatus {
             todayDurationSeconds: today,
             avatarURL: member.avatarUrl.flatMap(URL.init(string:))
         )
+        suspended = suspendedOther
     }
 
     /// 보드 줄의 쓸 수 있는 이름(공백만이면 nil). 내 줄 이름을 고르는 쪽(`WorkTickV2Assembler`)도 같은 판정을 쓴다.

@@ -18,10 +18,17 @@ import Observation
 //     ASWebAuthenticationSession 은 콜백 스킴을 스스로 가로채므로 Info.plist(CFBundleURLTypes) · entitlement 를 더하지 않는다.
 //  ③ 첫 로그인 한 번 묻기(팀 카드 자리 — 근무 단추는 막지 않는다):
 //     · 소셜 첫 로그인 · 별명 미정(`display_name_pending`) → 별명 · 만 14세 · 약관 → `complete_profile`(SF-13 · SF-09).
-//     · 기존 사용자 · 나이 미확인 또는 약관 판이 바뀜(`release.terms_version ≠ me.terms_version`, §13-7) → `confirm_age(p_terms_version)`.
 //     · AI 토큰 '모을까요'(`me.token_consent_needed`) → `set_token_collection(p_on)`. **답하기 전엔 토큰 숫자를 올리지 않는다**
 //       (group 모드에서는 서버도 버린다 — §1-8). 설정 '내 정보'에 끄기 스위치.
-//     셋 모두 그룹 화면 문(groups_ui)이 열렸을 때만 묻는다 — 켜는 날 전(legacy)엔 지금 화면 그대로다.
+//     둘 다 그룹 화면 문(groups_ui)이 열렸을 때만 묻는다 — 켜는 날 전(legacy)엔 지금 화면 그대로다.
+//  ⑤ 기존 사용자 나이 · 약관 한 번 확인(SF-09 · 명세 14-4 — 세 기기 같은 규칙, 판정 · 문구 정본은 CheckCore `GroupConsent`):
+//     · **그룹 모드에서만**(부트 mode='group') · 나이 미확인 또는 약관 판이 바뀜(`release.terms_version ≠ me.terms_version`, §13-7).
+//       legacy · 부트 없음 · 판 모름이면 띄우지 않는다(`GroupConsentRules.needsConfirm`).
+//     · 팝오버 **전체를 덮는 닫을 수 없는 화면**(`CheckGroupConsentCover` — 막기 문지기 `UpdateGatedMenuContent` 가 세운다). 팀 카드
+//       한 칸이 아니다 — 다른 화면으로 비켜 갈 길이 없어야 '다시 들어와도 막힘'이 지켜진다(대표 #d_OmMkwSxy2YaR).
+//     · 대결 판이 흐르면(확성기 배너 미룸과 같은 신호) 판이 끝난 뒤에 선다. 한번 선 화면은 판이 시작돼도 내리지 않는다.
+//     · [확인] = `confirm_age(p_terms_version)`. [만 14세가 안 됐어요] → '쓸 수 없어요' + [로그아웃] [계정 삭제] [돌아가기].
+//       로그아웃하면 상태를 지운다 — 다시 로그인하면 부트가 또 확인을 요구해 또 덮인다.
 //  ④ 별명 미리 확인(①의 그룹 이메일 가입 · ③의 별명 정하기 칸): 칸이 바뀌면 0.5초 쉬었다가 `check_display_name` 한 번 →
 //     '쓸 수 있어요 / 이미 있는 별명이에요 / 쓸 수 없는 낱말이 들어 있어요' 한 줄. '이미 있음'만 단추를 잠근다. 함수가 없으면(옛 서버)
 //     아무것도 안 보인다. legacy 가입 화면은 묻지 않는다(`appliesDisplayNameCheck`).
@@ -68,12 +75,17 @@ final class GroupAccountState {
     var profileMessage: String?
     var profileInFlight = false
 
-    /// 기존 사용자 한 번 확인.
-    var ageConfirmChecked = false
+    /// 기존 사용자 한 번 확인(덮개) — 체크 둘(아이폰과 같은 글 `GroupConsentText.ageCheck` · `termsCheck`).
+    var ageConfirmAge14 = false
+    var ageConfirmTerms = false
     var ageConfirmInFlight = false
     /// 이 실행에서 확인을 마쳤다(부트가 다시 와서 같은 값을 말해도 다시 묻지 않는다).
     var ageConfirmDone = false
     var ageConfirmMessage: String?
+    /// 덮개 단계 — 체크(`.ask`) · '만 14세가 안 됐어요' 안내(`.under14`). 단계 낱말은 공용 `GroupConsentState.Stage`.
+    var consentStage: GroupConsentState.Stage = .ask
+    /// 덮개가 지금 팝오버에 서 있다(덮개 뷰의 onAppear/onDisappear). 서 있으면 대결 판이 시작돼도 내리지 않는다.
+    var consentOnScreen = false
 
     /// AI 토큰 '모을까요' 답(nil = 아직). 답하면 부트가 다시 오기 전까지 이 값이 이긴다.
     var tokenConsentAnswer: Bool?
@@ -107,10 +119,13 @@ final class GroupAccountState {
         profileTermsAgreed = false
         profileMessage = nil
         profileInFlight = false
-        ageConfirmChecked = false
+        ageConfirmAge14 = false
+        ageConfirmTerms = false
         ageConfirmInFlight = false
         ageConfirmDone = false
         ageConfirmMessage = nil
+        consentStage = .ask
+        consentOnScreen = false
         tokenConsentAnswer = nil
         tokenConsentInFlight = false
         tokenConsentMessage = nil
@@ -221,9 +236,7 @@ enum GroupAccountCopy {
     static let profileName = "별명"
     static let profileSubmit = "시작하기"
 
-    static let ageTitle = "한 번만 확인할게요"
-    static let ageLead = "새 이용약관과 개인정보 처리방침이 적용돼요. 만 14세 이상만 쓸 수 있어요"
-    static let ageSubmit = "확인했어요"
+    // 나이 · 약관 확인 덮개의 글은 세 기기 공용 `GroupConsentText`(CheckCore)다 — 여기 따로 두지 않는다.
 
     static let consentTitle = "AI 토큰 숫자를 모을까요?"
     static let consentLead = "이 맥의 AI 도구가 쓴 토큰 숫자만 모아 순위와 기록에 써요. 대화 내용은 읽지도 올리지도 않아요"
@@ -329,21 +342,44 @@ extension WorkTimerStore {
         return !signUp || (groupAccount.signupAge14 && groupAccount.signupTermsAgreed)
     }
 
-    /// 팀 카드 자리에 띄울 한 번 묻기(우선순위: 별명 → 나이 · 약관 → 토큰). nil = 없음.
+    /// 팀 카드 자리에 띄울 한 번 묻기(우선순위: 별명 → 토큰). nil = 없음. 나이 · 약관 확인은 이 칸이 아니라 팝오버 전체 덮개다
+    /// (`showsGroupConsentCover`) — 덮개가 서 있는 동안 토큰 물음은 그 뒤에 기다린다.
     var pendingAccountQuestion: AccountQuestion? {
         guard asksAccountQuestions else { return nil }
-        if groupAccount.profileNeeded || appBootstrap?.me?.displayNamePending == true { return .completeProfile }
-        if needsAgeConfirmation { return .confirmAge }
+        if completeProfilePending { return .completeProfile }
         if tokenConsentPending { return .tokenConsent }
         return nil
     }
 
-    /// 기존 사용자 한 번 확인이 필요한가 — 나이 미확인이거나 동의한 약관 판이 지금 판과 다르다(§13-7). 부트가 없으면 거짓.
+    /// 소셜 첫 로그인 별명 정하기를 물을 차례인가(그 물음이 나이 · 약관까지 받는다 — 그동안 확인 덮개는 서지 않는다).
+    private var completeProfilePending: Bool {
+        asksAccountQuestions && (groupAccount.profileNeeded || appBootstrap?.me?.displayNamePending == true)
+    }
+
+    /// 기존 사용자 한 번 확인이 필요한가 — 판정은 세 기기 공용 `GroupConsentRules.needsConfirm`(그룹 모드에서만 · 나이 미확인이거나
+    /// 동의한 약관 판이 지금 판과 다름). legacy · 부트 없음 · 지금 판을 모름이면 거짓. 이 실행에서 이미 확인했으면 거짓.
     var needsAgeConfirmation: Bool {
-        guard !groupAccount.ageConfirmDone, let me = appBootstrap?.me else { return false }
-        if me.ageConfirmed == false { return true }
-        if let current = appBootstrap?.release?.termsVersion, me.termsVersion != current { return true }
-        return false
+        guard isSignedIn, !groupAccount.ageConfirmDone, let boot = appBootstrap, let me = boot.me else { return false }
+        return GroupConsentRules.needsConfirm(mode: boot.mode, ageConfirmed: me.ageConfirmed, myTerms: me.termsVersion,
+                                              currentTerms: boot.release?.termsVersion)
+    }
+
+    /// 확인 덮개가 기다리는가(별명 정하기가 먼저면 그쪽이 나이 · 약관까지 받는다).
+    var groupConsentPending: Bool { needsAgeConfirmation && !completeProfilePending }
+
+    /// 팝오버 전체를 확인 덮개로 덮는가(`UpdateGatedMenuContent`) — 공용 `GroupConsentRules.shouldPresent`.
+    ///  · 대결 판이 흐르는 신호 = 확성기 배너 미룸(`isMegaphoneBannerDeferred` — 1:1 대결 진행 단계 · 미니게임 판). 판이 끝나면 선다.
+    ///  · `matchScreenVisible` 은 거짓 — 맥의 대결 화면은 팝오버 밖 제 창이라 이 덮개가 가리지 않는다(판 신호만 본다).
+    ///  · 이미 서 있으면(`consentOnScreen`) 판이 시작돼도 내리지 않는다.
+    var showsGroupConsentCover: Bool {
+        GroupConsentRules.shouldPresent(pending: groupConsentPending, onScreen: groupAccount.consentOnScreen,
+                                        matchScreenVisible: false, liveMatch: isMegaphoneBannerDeferred)
+    }
+
+    /// [확인]을 누를 수 있나(체크 둘 · 보내는 중 아님 — 공용 규칙).
+    var canSubmitAgeConfirmation: Bool {
+        GroupConsentRules.canConfirm(age: groupAccount.ageConfirmAge14, terms: groupAccount.ageConfirmTerms,
+                                     isSubmitting: groupAccount.ageConfirmInFlight)
     }
 
     /// 한 번 묻기 카드를 세울 수 있는가 — 묻는 카드(`pendingAccountQuestion`)와 그 답을 기다리며 막는 문(`tokenConsentPending`)이
@@ -360,10 +396,9 @@ extension WorkTimerStore {
     var showsTokenCollectionSwitch: Bool { isSignedIn && showsGroupScreens && isGroupMode }
 }
 
-/// 팀 카드 자리의 한 번 묻기 종류.
+/// 팀 카드 자리의 한 번 묻기 종류(나이 · 약관 확인은 팝오버 전체 덮개 — `showsGroupConsentCover`).
 enum AccountQuestion: Equatable {
     case completeProfile
-    case confirmAge
     case tokenConsent
 }
 
@@ -620,11 +655,11 @@ extension WorkTimerStore {
         }
     }
 
-    /// [확인했어요] — 기존 사용자 한 번 확인(`confirm_age(p_terms_version)`).
+    /// 덮개의 [확인] — 기존 사용자 한 번 확인(`confirm_age(p_terms_version)`).
     @discardableResult
     func submitAgeConfirmation() async -> Bool {
         guard let session, !groupAccount.ageConfirmInFlight else { return false }
-        guard groupAccount.ageConfirmChecked else {
+        guard groupAccount.ageConfirmAge14, groupAccount.ageConfirmTerms else {
             groupAccount.ageConfirmMessage = GroupAccountCopy.needChecks
             return false
         }
@@ -642,6 +677,7 @@ extension WorkTimerStore {
             }
             // 함수가 없는 서버(nil)면 묻기를 접는다 — 확인 화면을 띄울 서버가 아니다.
             groupAccount.ageConfirmDone = true
+            groupAccount.consentStage = .ask
             if var boot = appBootstrap, var me = boot.me {
                 me.ageConfirmed = true
                 if let terms { me.termsVersion = terms }
@@ -652,9 +688,40 @@ extension WorkTimerStore {
         } catch {
             guard generation == sessionGeneration else { return false }
             if case .cancelled = classifyAuthError(error) { return false }
-            groupAccount.ageConfirmMessage = authMessage(for: error, fallback: "잠시 후 다시 해 주세요")
+            groupAccount.ageConfirmMessage = authMessage(for: error, fallback: GroupConsentText.failed)
             return false
         }
+    }
+
+    /// [만 14세가 안 됐어요] — 쓸 수 없다는 안내 단계로(대표 #d_OmMkwSxy2YaR). 보내는 중이면 무시한다.
+    func chooseConsentUnder14() {
+        guard !groupAccount.ageConfirmInFlight else { return }
+        groupAccount.ageConfirmMessage = nil
+        groupAccount.consentStage = .under14
+    }
+
+    /// [돌아가기] — 체크 단계로. 열어 둔 계정 삭제 화면이 있으면 닫는다(삭제 왕복 중이면 그대로 — `closeAccountDeletionSettings`).
+    func backFromConsentUnder14() {
+        if showsAccountDeletionInSettings {
+            closeAccountDeletionSettings()
+            if showsAccountDeletionInSettings { return }
+        }
+        groupAccount.consentStage = .ask
+    }
+
+    /// [계정 삭제] — 맥에 이미 있는 계정 삭제 화면(v0.3.51 `CheckAccountDeletionSettingsPage`)을 덮개 안에 그대로 세운다.
+    /// 지우면 그 흐름이 로그아웃까지 하고(덮개도 내려간다), [뒤로]면 안내 단계로 돌아온다.
+    func openConsentAccountDeletion() {
+        guard groupAccount.consentStage == .under14 else { return }
+        openAccountDeletionSettings()
+    }
+
+    /// [로그아웃] — 평소 로그아웃 그대로(계정은 남는다). 확인 상태는 로그아웃 정리(`resetForSignOut`)가 지운다 —
+    /// 다시 로그인하면 부트가 또 확인을 요구해 덮개가 다시 선다.
+    func signOutFromConsent() {
+        guard !isDeletingAccount else { return }
+        if showsAccountDeletionInSettings { closeAccountDeletionSettings() }
+        signOut()
     }
 
     /// AI 토큰 '모을까요' 답 · 설정 스위치(`set_token_collection(p_on)` — 끄면 서버가 올린 숫자를 지운다).

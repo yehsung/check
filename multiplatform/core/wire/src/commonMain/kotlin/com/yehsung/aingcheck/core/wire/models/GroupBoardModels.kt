@@ -1,4 +1,5 @@
 // 계약: server-contract.md §3-3 · §13-6 I·K·L (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-4 · §8
+// 계약: server-contract.md §13-7 (team_status_board.members[].suspended — 11-26 서버 안정화 더함, G04b)
 package com.yehsung.aingcheck.core.wire.models
 
 import com.yehsung.aingcheck.core.wire.json.SwiftDecodableSerializer
@@ -64,6 +65,12 @@ data class GroupBoardTeam(
 /**
  * 현황 한 사람 — person__card 여덟 키를 **펼쳐서** 싣고 role · work 를 더한 꼴(계약 §3-3 예 · §13-6 I). 보이기를 끈 사람 · 차단 사이 ·
  * 정지된 사람도 이름은 남는다(`work.visible=false` 또는 `work` 없음). 그룹 관리 명단(역할·내보내기·넘기기)도 이 줄을 쓴다(§13-6 K).
+ *
+ * 〔판 10 · WP-22〕 [suspended](§13-7 11-26 G04b — 모든 줄에 온다, 없으면 false). 그리기 규칙(아이폰 · 맥 · 안드로이드 같음):
+ * - `suspended && 내가 아님` → 이름 · 캐릭터 · 배지 + '이용 정지' 꼬리표만, 근무 칸 없음(근무 중/쉬는 중 · 시간 · 사진 · 상태메시지 · 집중 · 센터 없음).
+ * - `!suspended && work.visible == false` → 지금처럼 '근무 안 보이기'(고른 사람 · 차단 사이).
+ * - 정지된 내가 보는 내 줄 → 내 카드 · 근무 그대로.
+ * - `work == null` 로 가르지 않는다(서버는 늘 객체를 싣고, 안 보이면 안의 값이 null).
  */
 @Serializable(with = GroupBoardMember.Serializer::class)
 data class GroupBoardMember(
@@ -77,6 +84,8 @@ data class GroupBoardMember(
     val focusMode: Boolean? = null,
     val badge: String? = null,
     val work: MemberWork? = null,
+    /** 〔판 10 · WP-22〕 이용 정지된 사람(없으면 false — 디코드 기본값). 위 그리기 규칙을 따른다. */
+    val suspended: Boolean = false,
 ) {
     val id: String get() = userId
 
@@ -98,6 +107,7 @@ data class GroupBoardMember(
                 focusMode = card.focusMode,
                 badge = card.badge,
                 work = c.lossy("work", MemberWork.serializer()),
+                suspended = c.lossyBool("suspended") ?: false,
             )
         }
     }

@@ -1,9 +1,11 @@
 // 계약: server-contract.md §3-2 · §13-2 ◇38·◇39 · §13-6 B (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-3 · §8
+// 계약: server-contract.md §13-7 (team_preview team.id · team.is_member · team_rotate_code invite — 11-26 서버 안정화 더함, G04b) — WP-22 시험
 //   픽스처: 계약 §3-2 `team_mine` 한 줄 예 · checkcore 초안 ContractDecodeTests.swift(teamMineRow · chat 의 글자 커서 · requestBodies) — 전부 합성 JSON.
 package com.yehsung.aingcheck.core.wire.group
 
 import com.yehsung.aingcheck.core.wire.models.GroupCreateResponse
 import com.yehsung.aingcheck.core.wire.models.GroupDisbandResponse
+import com.yehsung.aingcheck.core.wire.models.GroupInvite
 import com.yehsung.aingcheck.core.wire.models.GroupJoinRequestList
 import com.yehsung.aingcheck.core.wire.models.GroupJoinResponse
 import com.yehsung.aingcheck.core.wire.models.GroupLeaveResponse
@@ -152,6 +154,52 @@ class GroupModelsDecodeTest {
         val off = decodeWire(GroupPreviewResponse.serializer(), """{"status":"not_enabled"}""")
         assertEquals(RPCStatus.notEnabled, RPCStatus.recognized(off.status, RPCStatusWords.teamPreview))
         assertNull(off.team)
+    }
+
+    // 〔WP-22〕 없으면: 로그인한 사람의 미리보기에 오는 team.id · team.is_member 를 버려 '이미 든 그룹이에요 [열기]'를 못 그리거나, anon 답(두 칸 없음)이
+    // 깨진다. 칸이 깨지면 그 칸만 null(미리보기는 그대로). id 글자는 받은 그대로 둔다(소문자 맞춤은 화면 규칙 몫).
+    @Test
+    fun teamPreviewSignedInIdAndIsMember() {
+        val member = decodeWire(
+            GroupPreviewResponse.serializer(),
+            """{"status":"ok","team":{"id":"6F1C2D3E-0000-4000-8000-00000000AB12","is_member":true,"name":"우리","name_hidden":false,"member_count":12,""" +
+                """"weekly_goal_hours":40,"join_policy":"approval","visibility":"private"}}""",
+        )
+        assertEquals("6F1C2D3E-0000-4000-8000-00000000AB12", member.team?.id)
+        assertEquals(true, member.team?.isMember)
+        assertEquals("우리", member.team?.name)
+        val outsider = decodeWire(GroupPreviewResponse.serializer(), """{"status":"ok","team":{"id":"t-9","is_member":false,"name":"밖"}}""")
+        assertEquals("t-9", outsider.team?.id)
+        assertEquals(false, outsider.team?.isMember)
+        val anon = decodeWire(GroupPreviewResponse.serializer(), """{"status":"ok","team":{"name":"랜딩","member_count":3}}""")
+        assertNull(anon.team?.id, "anon 에는 id 가 없다")
+        assertNull(anon.team?.isMember, "anon 에는 is_member 가 없다")
+        val broken = decodeWire(GroupPreviewResponse.serializer(), """{"status":"ok","team":{"id":42,"is_member":"yes","name":"깨짐"}}""")
+        assertNull(broken.team?.id, "깨진 칸은 그 칸만 null")
+        assertNull(broken.team?.isMember)
+        assertEquals("깨짐", broken.team?.name)
+    }
+
+    // 〔WP-22〕 없으면: 코드 바꾸기 답의 invite(team_mine.invite 와 같은 모양)를 버려 새 링크를 받으려고 team_mine 을 또 읽거나, 옛 서버 답(invite 없음)이 깨진다.
+    @Test
+    fun rotateCodeAnswerCarriesInvite() {
+        val link = "https://aing-check.vercel.app/g/NEWC0DE2"
+        val withInvite = decodeWire(
+            GroupRotateCodeResponse.serializer(),
+            """{"status":"ok","invite_code":"NEWC0DE2","invite":{"code":"NEWC0DE2","link":"$link","expires_at":"2026-12-08T00:00:00Z","max_uses":10,"uses":0}}""",
+        )
+        assertEquals(
+            GroupRotateCodeResponse("ok", "NEWC0DE2", GroupInvite(code = "NEWC0DE2", expiresAt = "2026-12-08T00:00:00Z", maxUses = 10, uses = 0, link = link)),
+            withInvite,
+        )
+        val unlimited = decodeWire(
+            GroupRotateCodeResponse.serializer(),
+            """{"status":"ok","invite_code":"Q2","invite":{"code":"Q2","link":null,"expires_at":null,"max_uses":null,"uses":0}}""",
+        )
+        assertEquals(GroupInvite(code = "Q2", uses = 0), unlimited.invite, "만료 · 횟수 없음 = null")
+        assertNull(decodeWire(GroupRotateCodeResponse.serializer(), """{"status":"ok","invite_code":"OLD1"}""").invite, "옛 서버 답 = invite 없음")
+        assertNull(decodeWire(GroupRotateCodeResponse.serializer(), """{"status":"ok","invite_code":"X","invite":"bad"}""").invite, "깨진 invite 는 그 칸만 null")
+        assertEquals(GroupRotateCodeResponse("forbidden"), decodeWire(GroupRotateCodeResponse.serializer(), """{"status":"forbidden"}"""))
     }
 
     // 없으면: 다음 쪽 커서가 글자인 서버(text 로 적힘)나 수인 서버 한쪽에서 '더 보기'가 끊긴다.

@@ -94,6 +94,7 @@ suspend fun SupabaseWorkService.fetchGroups(accessToken: String): GroupList? =
 /**
  * `team_preview(p_code)` — 초대 미리보기(**anon 가능** · 문지기 허용 경로). legacy 면 어떤 코드에도 `not_enabled`(◇39).
  * [accessToken] 은 로그인한 숨김 계정의 앱 안 미리보기(Phase B)에만 준다 — checkcore 서명(`previewGroup(code:)`)에 더한 기본값 인자.
+ * 〔판 10 · WP-22〕 토큰을 주면 답의 `team` 에 `id` · `is_member` 가 더 온다(§13-7 11-26) — anon(토큰 없음)에는 없다.
  * 코드는 지금 `lookup_team_by_code` 와 같은 정규화(대문자 · 공백·하이픈 제거)를 거친다(서버도 같은 규칙으로 다시 접는다).
  */
 suspend fun SupabaseWorkService.previewGroup(code: String, accessToken: String? = null): GroupPreviewResponse? =
@@ -192,7 +193,10 @@ suspend fun SupabaseWorkService.updateGroup(accessToken: String, teamID: String,
         accessToken, GroupUpdateResponse.serializer(),
     )
 
-/** `team_rotate_code(p_team_id, p_expires_at, p_max_uses)` — null 은 키를 빼서 '만료 없음 · 횟수 없음'. 시각은 초 단위 UTC ISO. */
+/**
+ * `team_rotate_code(p_team_id, p_expires_at, p_max_uses)` — null 은 키를 빼서 '만료 없음 · 횟수 없음'. 시각은 초 단위 UTC ISO.
+ * 〔판 10 · WP-22〕 답의 `invite`(team_mine.invite 와 같은 모양 — §13-7 11-26)로 새 코드 · 링크 · 만료 · 횟수를 바로 쓴다.
+ */
 suspend fun SupabaseWorkService.rotateInviteCode(
     accessToken: String,
     teamID: String,

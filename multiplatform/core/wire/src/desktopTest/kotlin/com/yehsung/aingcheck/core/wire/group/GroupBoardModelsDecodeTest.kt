@@ -1,4 +1,5 @@
 // 계약: server-contract.md §3-3 · §13-6 I·K·L (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-4 · §8
+// 계약: server-contract.md §13-7 (team_status_board.members[].suspended — 11-26 서버 안정화 더함, G04b) — WP-22 시험
 //   픽스처: 계약 §3-3 team_status_board 예 · checkcore 초안 ContractDecodeTests.swift(statusBoard · leagueAndPersonRank) · 서버 초안 G02 my_work_state — 전부 합성.
 package com.yehsung.aingcheck.core.wire.group
 
@@ -57,6 +58,28 @@ class GroupBoardModelsDecodeTest {
         assertNull(hiddenWork.isWorking)
         assertNull(members[2].work, "정지된 그룹원 = 이름만")
         assertEquals(GroupRole.member, GroupRole.resolve(members[2].role))
+        assertFalse(members.any { it.suspended }, "suspended 칸이 없는 옛 줄 = false")
+    }
+
+    // 〔WP-22〕 없으면: 정지된 그룹원을 가르는 suspended 를 버려 근무 칸을 그리거나, 칸 없는 줄(옛 서버) · 깨진 칸에서 줄이 통째 빠진다(없음 · 깨짐 = false).
+    // 정지된 줄도 work 는 객체로 온다(visible false · 값 null) — work == null 로 가르지 않는다.
+    @Test
+    fun statusBoardSuspendedFlag() {
+        val b = decodeWire(
+            GroupBoard.serializer(),
+            """{"status":"ok","members":[""" +
+                """{"user_id":"s1","display_name":"정지","avatar_url":null,"character":"fox","status_message":null,"role":"member","center":null,""" +
+                """"focus_mode":null,"badge":null,"suspended":true,"work":{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}},""" +
+                """{"user_id":"h1","display_name":"숨김","suspended":false,"work":{"visible":false,"is_working":null}},""" +
+                """{"user_id":"o1","display_name":"옛 줄","work":{"visible":true,"is_working":false}},""" +
+                """{"user_id":"x1","display_name":"깨진 칸","suspended":"yes","work":{"visible":true,"is_working":true}}]}""",
+        )
+        val members = assertNotNull(b.members)
+        assertEquals(listOf("s1", "h1", "o1", "x1"), members.map { it.id }, "줄은 하나도 빠지지 않는다")
+        assertEquals(listOf(true, false, false, false), members.map { it.suspended })
+        val suspendedWork = assertNotNull(members[0].work, "정지된 줄도 work 는 객체")
+        assertFalse(suspendedWork.isVisible)
+        assertEquals("fox", members[0].character, "이름 · 캐릭터는 남는다")
     }
 
     // 없으면: 줄 하나(user_id 없음)·칸 하나(형 틀림)·모르는 status 때문에 현황 전체가 실패한다.

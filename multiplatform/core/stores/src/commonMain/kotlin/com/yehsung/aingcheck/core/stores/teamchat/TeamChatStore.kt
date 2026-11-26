@@ -598,7 +598,7 @@ class TeamChatStore(
             markUnavailable()
             return
         }
-        val effect = TeamChatText.sendEffect(response.status, photo)
+        val effect = TeamChatText.sendEffect(response.status, photo, response.reason)
         when {
             effect.closesRoom -> roomDidCloseNotMember(teamID)
             effect.hidesEntries -> markUnavailable()

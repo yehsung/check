@@ -537,6 +537,40 @@ class TeamChatStoreTest {
         e.h.assertClean()
     }
 
+    // 없으면: 한 시간 60장에 걸려 올리기가 403 이고 RPC 가 invalid_photo + reason rate_limited(계약 §13-7 11-26 · G10)로 답해도 '다시 보내 주세요'가
+    // 떠 바로 다시 눌러 같은 거절을 받는다. 사유가 없는 옛 서버 답은 지금 그대로('다시 보내 주세요').
+    @Test
+    fun photoHourlyLimitSaysWaitNotRetry(): Unit = runTest {
+        val replies = ArrayDeque(listOf(
+            Reply.Json("""{"status":"invalid_photo","reason":"rate_limited","retry_after_seconds":1200}"""),
+            Reply.Json("""{"status":"invalid_photo"}"""),
+        ))
+        val e = make(route = { r ->
+            when {
+                r.path.startsWith("/storage/v1/object/team-chat-photos/") -> Reply.Json("""{"statusCode":"403","error":"Unauthorized","message":"new row violates row-level security policy"}""", 403)
+                r.rpcName == "team_chat_send_photo" -> replies.removeFirst()
+                r.rpcName == "team_chat_page" -> page(emptyList())
+                else -> null
+            }
+        })
+        e.store.photoEncoder = PhotoEncoding { EncodedPhoto(ByteArray(10), 10, 10) }
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.preparePhoto(byteArrayOf(1), TEAM_A)
+        advanceUntilIdle()
+        assertTrue(e.store.sendPhoto(TEAM_A))
+        advanceUntilIdle()
+        assertEquals(TeamChatText.photoRateLimited, e.store.notice)
+        assertEquals("사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요", e.store.notice)
+        val kept = assertNotNull(e.store.photoDraft(TEAM_A), "고른 사진은 남는다")
+        assertFalse(kept.uploaded)
+        assertTrue(e.store.sendPhoto(TEAM_A))
+        advanceUntilIdle()
+        assertEquals(TeamChatText.invalidPhoto, e.store.notice, "사유 없는 옛 서버 답은 지금 그대로")
+        assertEquals(2, e.count("team_chat_send_photo"))
+        e.h.assertClean()
+    }
+
     // 없으면: 서명 거절(들어오기 전 글 · 차단 사이)이 '다시' 단추로 그려져 누를 때마다 거절을 또 받는다 · 모양 틀린 경로로 서명을 구한다.
     @Test
     fun signRefusalBecomesPlaceholderWithoutRetries(): Unit = runTest {

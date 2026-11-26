@@ -18,7 +18,12 @@ import kotlinx.serialization.json.JsonPrimitive
 // 그룹 대화방. legacy 모드면 모든 함수가 not_enabled. 글 id 는 **bigint 정수**(Long — 1:1 메시지의 uuid 와 형이 다르다).
 // 본문 200자 · 1분 60통은 대화방만 따로 센다(flood) · 조용한 시간에는 보내기만 blackout · 읽음 표시 없음 · 들어온 뒤 글만 · 30일.
 
-/** `team_chat_send` · `team_chat_send_photo`. status: ok · not_member · too_long · not_text · forbidden_word · flood · blackout · suspended · not_enabled(+ invalid_photo). */
+/**
+ * `team_chat_send` · `team_chat_send_photo`. status: ok · not_member · too_long · not_text · forbidden_word · flood · blackout · suspended · not_enabled(+ invalid_photo).
+ * 〔WP-20 · G10〕 `invalid_photo` 에 `reason`(bad_path · bad_size · missing · rate_limited · used) · `rate_limited` 이면 `retry_after_seconds`(≥ 1)가
+ * 붙는다(계약 §13-7 11-26 · 서버 20261128101000). 11-27 전 서버는 두 칸이 없다 — 둘 다 느슨하게(없거나 꼴이 틀리면 null) 읽는다.
+ * Swift CheckCore `GroupChatSendResponse` 에는 아직 없다(g1 — 계약 골든 대조 밖).
+ */
 @Serializable(with = GroupChatSendResponse.Serializer::class)
 data class GroupChatSendResponse(
     val status: String? = null,
@@ -26,6 +31,10 @@ data class GroupChatSendResponse(
     val createdAt: String? = null,
     /** ISO 소수초 함정을 피하는 epoch 칸 — 계약에 없는 제안 칸(Q33). 있으면 이것을 정본으로. */
     val createdEpochMs: Long? = null,
+    /** `invalid_photo` 의 사유([GroupChatPhotoRejection]). null = 옛 서버 · 다른 상태값. */
+    val reason: String? = null,
+    /** `reason == rate_limited` 일 때 다시 올릴 수 있기까지 초. */
+    val retryAfterSeconds: Long? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<GroupChatSendResponse>("GroupChatSendResponse") {
         override fun deserialize(decoder: Decoder): GroupChatSendResponse {
@@ -35,9 +44,21 @@ data class GroupChatSendResponse(
                 messageId = c.lossyBigint("message_id"),
                 createdAt = c.lossyString("created_at"),
                 createdEpochMs = c.lossyBigint("created_epoch_ms"),
+                reason = c.lossyString("reason"),
+                retryAfterSeconds = c.lossyLong("retry_after_seconds"),
             )
         }
     }
+}
+
+/** `invalid_photo` 의 `reason` 낱말(계약 §13-7 11-26 · G10). 모르는 낱말은 사유 없음과 같이 다룬다. */
+object GroupChatPhotoRejection {
+    const val badPath = "bad_path"
+    const val badSize = "bad_size"
+    const val missing = "missing"
+    /** 그 그룹 내 폴더에 한 시간 60장(올리기 정책과 같은 셈) — 바로 다시 보내도 같은 거절이다. */
+    const val rateLimited = "rate_limited"
+    const val used = "used"
 }
 
 /** `team_chat_page(p_team_id, p_before, p_limit)`. status: ok · not_member. `next` 는 불투명(bigint 로 적혀 있지만 글자도 받는다). */
@@ -105,20 +126,32 @@ data class GroupChatPhoto(val path: String? = null, val width: Long? = null, val
     }
 }
 
-/** `team_chat_unread()` — 배지. 읽음 표시는 없고 안 읽은 수 커서만. */
+/**
+ * `team_chat_unread()` — 배지. 읽음 표시는 없고 안 읽은 수 커서만.
+ * 〔WP-20 · G10〕 봉투 `quiet_hours`(지금 내가 조용한 시간인가 — 맥 앱 안 말풍선용, 계약 §13-7 11-26). 안드로이드는 앱 안 대화방 알림이 없어(푸시는
+ * 서버가 거른다) 읽기만 한다. 11-27 전 서버는 키가 없다(null). Swift CheckCore 에는 아직 없다(g1).
+ */
 @Serializable(with = GroupChatUnreadList.Serializer::class)
-data class GroupChatUnreadList(val status: String? = null, val items: List<GroupChatUnreadItem>? = null) {
+data class GroupChatUnreadList(val status: String? = null, val items: List<GroupChatUnreadItem>? = null, val quietHours: Boolean? = null) {
     object Serializer : SwiftDecodableSerializer<GroupChatUnreadList>("GroupChatUnreadList") {
         override fun deserialize(decoder: Decoder): GroupChatUnreadList {
             val c = SwiftDecoding.keyed(decoder)
-            return GroupChatUnreadList(status = c.lossyString("status"), items = c.lossyRows("items", GroupChatUnreadItem.serializer()))
+            return GroupChatUnreadList(
+                status = c.lossyString("status"),
+                items = c.lossyRows("items", GroupChatUnreadItem.serializer()),
+                quietHours = c.lossyBool("quiet_hours"),
+            )
         }
     }
 }
 
-/** 그룹 하나의 배지 줄. [last] = 내가 볼 수 있는 마지막 글(§13-7 11-26 더함 — 메시지 탭 맨 위 대화방 줄의 미리보기). 없으면 null. */
+/**
+ * 그룹 하나의 배지 줄. [last] = 내가 볼 수 있는 마지막 글(§13-7 11-26 더함 — 메시지 탭 맨 위 대화방 줄의 미리보기). 없으면 null.
+ * 〔WP-20 · G10〕 [muted] = 서버가 센 `chat_muted ∨ notify_muted`(§5-2 3번과 같은 뜻). 안드로이드는 `team_mine` 의 prefs 로 같은 값을 이미 그려
+ * 읽기만 한다. 11-27 전 서버는 키가 없다(null).
+ */
 @Serializable(with = GroupChatUnreadItem.Serializer::class)
-data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null, val last: GroupChatLastMessage? = null) {
+data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null, val last: GroupChatLastMessage? = null, val muted: Boolean? = null) {
     object Serializer : SwiftDecodableSerializer<GroupChatUnreadItem>("GroupChatUnreadItem") {
         override fun deserialize(decoder: Decoder): GroupChatUnreadItem {
             val c = SwiftDecoding.keyed(decoder)
@@ -126,6 +159,7 @@ data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null, val
                 teamId = c.string("team_id"),
                 unread = c.lossyLong("unread"),
                 last = c.lossy("last", GroupChatLastMessage.serializer()),
+                muted = c.lossyBool("muted"),
             )
         }
     }
@@ -135,6 +169,8 @@ data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null, val
  * `team_chat_unread.items[].last` `{message_id, from_display_name, preview, created_at}`(§13-7). 들어오기 전 글 · 차단한 사람 글 · 가린 글은
  * 서버가 이미 뺐다. `preview` = 앞 40자(사진만이면 "사진"), 탈퇴한 사람 글은 `from_display_name` = "탈퇴한 사용자" — 클라는 글자를 짓지 않고
  * 그대로 그린다. `message_id`(bigint)가 없거나 깨지면 `last` 전체를 null 로 본다.
+ * 〔WP-20 · G10〕 `from_user_id`(uuid · 탈퇴면 null) · `mine`(내 글인가 — 다른 기기에서 쓴 내 글 포함). 안드로이드는 대화방 줄 미리보기를 서버 글
+ * 그대로 그리고 앱 안 새 글 알림이 없어(푸시는 서버가 보낸 사람에게 안 보낸다) 읽기만 한다. 11-27 전 서버는 키가 없다(null).
  */
 @Serializable(with = GroupChatLastMessage.Serializer::class)
 data class GroupChatLastMessage(
@@ -142,6 +178,8 @@ data class GroupChatLastMessage(
     val fromDisplayName: String? = null,
     val preview: String? = null,
     val createdAt: String? = null,
+    val fromUserId: String? = null,
+    val mine: Boolean? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<GroupChatLastMessage>("GroupChatLastMessage") {
         override fun deserialize(decoder: Decoder): GroupChatLastMessage {
@@ -151,6 +189,8 @@ data class GroupChatLastMessage(
                 fromDisplayName = c.lossyString("from_display_name"),
                 preview = c.lossyString("preview"),
                 createdAt = c.lossyString("created_at"),
+                fromUserId = c.lossyString("from_user_id"),
+                mine = c.lossyBool("mine"),
             )
         }
     }

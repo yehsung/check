@@ -2,7 +2,6 @@
 package com.yehsung.aingcheck.core.wire
 
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
-import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.core.wire.messages.MessagePageRow
 import com.yehsung.aingcheck.core.wire.models.MessageHistoryReadsRow
 import com.yehsung.aingcheck.core.wire.models.MessageHistoryRow
@@ -10,7 +9,6 @@ import com.yehsung.aingcheck.core.wire.models.MessageHistoryWithPokesRow
 import com.yehsung.aingcheck.core.wire.models.MessageUnreadSummaryResponse
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
 import com.yehsung.aingcheck.core.wire.models.PokeDirectoryRow
-import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenDumpDiff
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
@@ -37,14 +35,11 @@ class WireDecodeGoldenTest {
                 is SwiftDate -> GoldenDump.date(v.timeIntervalSince1970)
                 is SwiftURL -> JsonObject(mapOf("\$url" to JsonPrimitive(v.absoluteString)))
                 is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
-                is ClientReleaseResponse -> swiftShape(v)
                 is PhoneWorkResponse -> JsonObject((GoldenDump().dump(v) as JsonObject) - phoneWorkKotlinOnly)
                 // 〔판 10 · WP-11〕 1:1 메시지 줄 · 명부 줄의 새 칸(can_send · from_deleted · team_ids)은 이 골든을 뽑은 Swift 에 없다 — 그것만 뺀다.
                 is PokeDirectoryRow -> JsonObject((GoldenDump().dump(v) as JsonObject) - directoryKotlinOnly)
                 is MessageHistoryWithPokesRow, is MessageHistoryReadsRow, is MessageHistoryRow, is MessagePageRow, is MessageUnreadSummaryResponse.Peer ->
                     JsonObject((GoldenDump().dump(v) as JsonObject) - messageRowKotlinOnly)
-                // 〔판 10 · WP-18〕 알림 설정의 `team_chat` 칸(계약 §5-2 거르기 1 ◇ · checkcore §3-2 `PushPrefs.teamChat`)은 이 골든을 뽑은 Swift 에 없다.
-                is PushPrefs -> JsonObject((GoldenDump().dump(v) as JsonObject) - pushPrefsKotlinOnly)
                 else -> null
             }
         })
@@ -52,41 +47,27 @@ class WireDecodeGoldenTest {
         /**
          * 〔판 10 · WP-06〕 Swift `PhoneWorkResponse` 에 없는 Kotlin 칸(`resumed` — 계약 §3-3 `work_phone_start` 〔유지+〕 · §8 #3, 이 골든을 뽑은 Swift 에는 없다).
          * Swift 덤프와 맞출 때 **이것만** 뺀다. 디코드 자체는 `PhoneWorkResumedDecodeTest` 가 잰다.
+         * 〔WP-20〕 공용 층 07977584 의 폰 `PhoneWorkResponse` 에도 아직 없어 남긴다.
          */
         val phoneWorkKotlinOnly: Set<String> = setOf(PhoneWorkResponse::resumed.name)
 
         /**
          * 〔판 10 · WP-11〕 Swift `PokeDirectoryRow` 에 없는 Kotlin 칸(`team_ids` — 계약 §3-5 · G05 끝 칸). 디코드 자체는 `WP11MessageReachDecodeTest` 가 잰다.
-         * (checkcore §3-7 은 맥 공용 층에도 `teamIds` 를 더한다고 적었다 — Swift 골든을 다시 뽑는 날(WP-20) 이 줄을 걷는다.)
+         * 〔WP-20〕 공용 층 07977584 로 다시 뽑았지만 Swift `PokeDirectoryRow` 에 아직 `teamIds` 가 없어 남긴다(checkcore §3-7 은 더한다고 적었다 —
+         * 인계 golden-07977584-divergences.md).
          */
         val directoryKotlinOnly: Set<String> = setOf(PokeDirectoryRow::teamIds.name)
 
         /**
-         * 〔판 10 · WP-18〕 Swift `PushPrefs` 에 없는 Kotlin 칸(`team_chat` — CheckCore 공용 층 0b13c60f 에는 있다). Swift 골든을 다시 뽑는 날(WP-20) 이 줄을
-         * 걷는다. 디코드 · 보내기 바이트는 `AccountModelsDecodeTest.pushPrefsTeamChatMissingIsOnAndOmittedWhenUnknown` 이 잰다.
-         */
-        val pushPrefsKotlinOnly: Set<String> = setOf(PushPrefs::teamChat.name)
-
-        /**
          * 〔판 10 · WP-11〕 1:1 이력 · 지난 쪽 · 요약 줄의 `can_send` · `from_deleted`(계약 §13-7 · §3-5) · 〔WP-19〕 `peer_deleted`(§13-7 G05).
-         * 디코드는 `WP11MessageReachDecodeTest`.
+         * 디코드는 `WP11MessageReachDecodeTest`. 〔WP-20〕 공용 층 07977584 의 Swift 줄 타입에도 아직 없어 남긴다.
          */
         val messageRowKotlinOnly: Set<String> = setOf(
             MessageHistoryWithPokesRow::canSend.name, MessageHistoryWithPokesRow::fromDeleted.name, MessageHistoryWithPokesRow::peerDeleted.name,
         )
 
-        /**
-         * Swift `ClientReleaseResponse` 에 없는 Kotlin 칸(서버 20261101100000 이 더 주는 셋 — 모델 주석)과 판 10 계약 칸(contract · mode · gate ·
-         * features · social_login · server_bundle — CheckCore 초안 `ClientRelease` 에는 있지만 이 골든을 뽑은 Swift 에는 없다). Swift 덤프와 맞출 때 **이것만** 뺀다.
-         * 칸 이름은 속성 참조라 이름을 바꾸면 컴파일이 깨진다. 칸들의 디코드 자체는 `ClientReleaseResponseDecodeTest` · `AppBootstrapDecodeTest` 가 잰다.
-         */
-        val clientReleaseKotlinOnly: Set<String> = setOf(
-            ClientReleaseResponse::latestVersion.name, ClientReleaseResponse::downloadUrl.name, ClientReleaseResponse::updatedAt.name,
-            ClientReleaseResponse::contract.name, ClientReleaseResponse::mode.name, ClientReleaseResponse::gate.name,
-            ClientReleaseResponse::features.name, ClientReleaseResponse::socialLogin.name, ClientReleaseResponse::serverBundle.name,
-        )
-
-        fun swiftShape(v: ClientReleaseResponse): JsonElement = JsonObject((GoldenDump().dump(v) as JsonObject) - clientReleaseKotlinOnly)
+        // 〔판 10 · WP-20〕 `ClientReleaseResponse` 의 Kotlin 몫 칸 빼기(latest_version · download_url · updated_at · contract · mode · gate · features ·
+        // social_login · server_bundle)와 `PushPrefs.teamChat` 빼기는 걷었다 — 공용 층 07977584 의 Swift 가 같은 칸을 덤프에 싣는다(다시 뽑은 골든).
 
         /** 디코드 + 정규 덤프. 던지면 null(Swift `try?` 와 같은 자리). */
         fun dumpOrNull(type: String, element: JsonElement): JsonElement? {

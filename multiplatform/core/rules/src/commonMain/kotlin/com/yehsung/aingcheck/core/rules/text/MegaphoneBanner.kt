@@ -36,17 +36,20 @@ data class MegaphoneBanner(
     /** 내가 보낸 직후 띄우는 "이렇게 떴어요" 배너인가(답장 버튼이 없다). */
     val isOwn: Boolean = false,
     /**
-     * 〔판 10〕 조용한 확성기(inbox `quiet` = true — 그 그룹 알림을 껐다). **true 만 뜻이 있다**(null · false = 지금처럼 띄움). 칸을 null 로 두는 까닭:
-     * 옛 서버 · 푸시로 안 배너는 이 값을 모르고, 옛 Swift 기준선 덤프(골든)에 이 칸이 없다.
+     * 〔판 10〕 조용한 확성기(inbox `quiet` = true — 그 그룹 알림을 껐다). false = 지금처럼 띄움(옛 서버 · 푸시로 안 배너는 값을 몰라 false 로 선다).
+     * 〔WP-20〕 공용 층 07977584 의 Swift `MegaphoneBanner.quiet: Bool`(기본 false)과 같은 꼴이다 — 다시 뽑은 골든(wire/requests)이 이 칸을 싣는다.
      */
-    val quiet: Boolean? = null,
+    val quiet: Boolean = false,
 ) {
     /** 띄우지 않을 조용한 확성기인가. */
-    val isQuiet: Boolean get() = quiet == true
+    val isQuiet: Boolean get() = quiet
 
     val id: String get() = megaphoneID
 
-    /** 같은 확성기의 더 나은 정보(inbox 가 푸시 자리값을 맞출 때)를 얹는다. 새 쪽에 값이 있으면 새 쪽이 이긴다. [isOwn] 은 처음 값을 지킨다. */
+    /**
+     * 같은 확성기의 더 나은 정보(inbox 가 푸시 자리값을 맞출 때)를 얹는다. 새 쪽에 값이 있으면 새 쪽이 이긴다. [isOwn] 은 처음 값을 지킨다.
+     * [quiet] 는 어느 한쪽이라도 참이면 참이다(Swift `merged(with:)` 와 같다 — 푸시 자리값은 false 로 서고 inbox 가 맞출 때 참을 얹는다).
+     */
     fun merged(newer: MegaphoneBanner): MegaphoneBanner = MegaphoneBanner(
         messageID = newer.messageID ?: messageID,
         megaphoneID = megaphoneID,
@@ -56,7 +59,7 @@ data class MegaphoneBanner(
         body = newer.body.ifEmpty { body },
         createdAt = newer.createdAt,
         isOwn = isOwn,
-        quiet = newer.quiet ?: quiet,
+        quiet = quiet || newer.quiet,
     )
 
     companion object {
@@ -141,7 +144,7 @@ data class MegaphoneInboxItem(
             senderAvatarURL = senderAvatarUrl?.ifEmpty { null }?.let(SwiftURL::parse),
             body = text,
             createdAt = created,
-            quiet = if (quiet == true) true else null,
+            quiet = quiet ?: false,
         )
     }
 

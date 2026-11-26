@@ -54,6 +54,8 @@ object WireDecodeRegistry {
         "ReversiLobbyResponse" to ReversiLobbyResponse.serializer(),
         "ReversiActionResponse" to ReversiActionResponse.serializer(),
         "ReversiRankingResponse" to ReversiRankingResponse.serializer(),
+        // 〔판 10 · WP-20〕 1:1 대기방 목록(폰 데모 games/_games-gomoku-lobby/rpc.duel_rooms_list — 다시 뽑은 decode-demo-games 가 싣는다).
+        "DuelRoomsResponse" to com.yehsung.aingcheck.core.wire.rooms.DuelRoomsResponse.serializer(),
         "TetrisActionResponse" to TetrisActionResponse.serializer(),
         "TetrisLobbyResponse" to TetrisLobbyResponse.serializer(),
         "TetrisRankingResponse" to TetrisRankingResponse.serializer(),

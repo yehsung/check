@@ -170,11 +170,12 @@ class WP14MegaphoneRulesTest {
         val banners = MegaphoneInboxItem.banners(parseSwiftJson("[" + listOf(row("a", "true"), row("b", "false"), row("c", null), row("d", "\"x\"")).joinToString(",") + "]"))
         assertEquals(listOf("mega-a", "mega-b", "mega-c", "mega-d"), banners.map { it.megaphoneID }, "모양이 틀린 quiet 가 줄을 버렸다")
         assertEquals(listOf(true, false, false, false), banners.map { it.isQuiet })
-        // false · 없음 · 이상함은 모두 null(옛 기준선 덤프와 같은 모양).
-        assertEquals(listOf(true, null, null, null), banners.map { it.quiet })
-        // 같은 확성기를 푸시 자리값(quiet 모름) 위에 얹어도 조용함이 남는다.
-        val pushed = banners[0].copy(quiet = null)
+        // false · 없음 · 이상함은 모두 false(〔WP-20〕 공용 층 Swift `MegaphoneBanner.quiet: Bool` 과 같은 꼴 — 다시 뽑은 골든이 싣는다).
+        assertEquals(listOf(true, false, false, false), banners.map { it.quiet })
+        // 같은 확성기를 푸시 자리값(quiet 모름 = false) 위에 얹어도 조용함이 남는다 — 어느 쪽 차례로 얹어도(Swift `quiet || newer.quiet`).
+        val pushed = banners[0].copy(quiet = false)
         assertTrue(pushed.merged(banners[0]).isQuiet)
+        assertTrue(banners[0].merged(pushed).isQuiet, "푸시 자리값이 inbox 의 조용함을 지웠다")
         assertFalse(banners[1].merged(pushed.copy(megaphoneID = "mega-b")).isQuiet)
     }
 

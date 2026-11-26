@@ -130,7 +130,7 @@ object ServiceErrorClassifier {
 
     /**
      * 본문 `code` 를 **느슨하게** 읽는다 — 글자일 때만 그 값, 정수(GoTrue 는 `"code":400` 을 싣는다)·없음·JSON 아님은 null.
-     * [SupabaseErrorResponse] 에 엄한 String 칸으로 더하면 GoTrue 정수 code 에 디코드 전체가 깨져 갈래가 바뀐다(골든 classify 400·422 줄).
+     * ([SupabaseErrorResponse.code] 는 Swift 처럼 정수를 숫자 글자로 싣지만, 문지기 판정은 글자 code 만 본다 — 정수 code 는 어느 쪽이든 거절이 아니다.)
      */
     private fun bodyCode(body: ByteArray): String? =
         (bodyObject(body)?.get("code") as? JsonPrimitive)?.takeIf { it.isString }?.content

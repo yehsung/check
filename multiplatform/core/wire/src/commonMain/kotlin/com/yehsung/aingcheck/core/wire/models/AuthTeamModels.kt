@@ -549,15 +549,37 @@ data class WorkStatusDeviceRow(
     @SerialName("opened_session") val openedSession: Boolean? = null,
 )
 
-/** Swift `SupabaseErrorResponse`: Decodable. */
-@Serializable
+/**
+ * Swift `SupabaseErrorResponse`: Decodable. 〔판 10 · WP-20〕 공용 층 07977584 가 더한 `code`(PostgREST SQLSTATE · PGRSTxxx · `AING_UPDATE_REQUIRED`)를
+ * 같은 규칙으로 **느슨하게** 읽는다 — 글자면 그대로, 정수(GoTrue `{"code":400,…}`)면 숫자 글자, 그 밖은 null. 엄하게 받으면 GoTrue 본문의 디코드가
+ * 통째로 깨져 위 칸들(msg 등)까지 잃는다. 앞 다섯 칸은 지금처럼 엄하게(decodeIfPresent) 읽는다 — 디코드 성패가 한 글자도 갈리지 않게.
+ * 문지기 판정(ServiceErrorClassifier.isUpdateRequired)은 이 칸이 아니라 본문 원문의 글자 `code` 를 본다(정수 code 는 어느 쪽이든 거절이 아니다).
+ */
+@Serializable(with = SupabaseErrorResponse.Serializer::class)
 data class SupabaseErrorResponse(
-    @SerialName("message") val message: String? = null,
-    @SerialName("msg") val msg: String? = null,
-    @SerialName("error") val error: String? = null,
-    @SerialName("error_description") val errorDescription: String? = null,
-    @SerialName("error_code") val errorCode: String? = null,
-)
+    val message: String? = null,
+    val msg: String? = null,
+    val error: String? = null,
+    val errorDescription: String? = null,
+    val errorCode: String? = null,
+    val code: String? = null,
+) {
+    object Serializer : SwiftDecodableSerializer<SupabaseErrorResponse>("SupabaseErrorResponse") {
+        override fun deserialize(decoder: Decoder): SupabaseErrorResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return SupabaseErrorResponse(
+                message = c.stringIfPresent("message"),
+                msg = c.stringIfPresent("msg"),
+                error = c.stringIfPresent("error"),
+                errorDescription = c.stringIfPresent("error_description"),
+                errorCode = c.stringIfPresent("error_code"),
+                // Swift: `try? decodeIfPresent(String)` → 아니면 `try? decodeIfPresent(Int)` 를 숫자 글자로 → 아니면 nil.
+                code = com.yehsung.aingcheck.core.wire.json.swiftTry { c.stringIfPresent("code") }
+                    ?: com.yehsung.aingcheck.core.wire.json.swiftTry { c.longIfPresent("code") }?.toString(),
+            )
+        }
+    }
+}
 
 /**
  * Swift `AvatarUpdateRequest` — nil 이어도 **키를 싣는다**(`{"avatar_url": null}` = 사진 지우기). encodeIfPresent 가 아니다.

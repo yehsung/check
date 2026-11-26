@@ -39,7 +39,6 @@ import com.yehsung.aingcheck.core.wire.games.RummyFace
 import com.yehsung.aingcheck.core.wire.games.RummyLayout
 import com.yehsung.aingcheck.core.wire.games.RummyPoint
 import com.yehsung.aingcheck.core.wire.models.CharacterSyncFetchError
-import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
 import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
 import com.yehsung.aingcheck.core.wire.models.MessageHistoryEntry
@@ -99,6 +98,9 @@ import com.yehsung.aingcheck.core.stores.service.setOmokSkin
 
 private const val SEND_KEY = "ee000000-0000-4000-8000-0000000000e5"
 
+/** Swift `GoldenExportWireRequests.photoID` 와 같다(판 10 다시 뽑기의 사진 · 메시지 id — 서버 경로 모양은 소문자 uuid). */
+private const val PHOTO_ID = "dd000000-0000-4000-8000-0000000000d4"
+
 /** Swift `GoldenExportWireRequests.megaphoneBodies` 와 같은 본문(빈 · 상한+1 은 요청 없이 즉답, 나머지는 정규화한 글자로 RPC). */
 private val MEGAPHONE_BODIES = listOf(
     " \n\u200B ", "가".repeat(199), "가".repeat(198), "  오늘 3시\r\n라운지에서  간식 나눠요\u0007 ", "다들", "다들",
@@ -110,12 +112,13 @@ private val MEGAPHONE_BODIES = listOf(
  * 〔판 10 · WP-10〕 `team_league` 봉투 칸(checkcore-group-layer.md §3-4 — Swift `TeamLeaderboardEntry` 에 `isMine` · `rank` · `visibleMembers` ·
  * `avgSeconds` 를 더하는 판, `TeamLeaderboardPage` 의 봉투 주 · `min_visible`). 옛 길(team_weekly_leaderboard) 결과에서는 늘 null 이다.
  * 〔판 10 · WP-10 검토〕 봉투 줄의 `nameHidden`(서버 `name_hidden` — 가린 이름 판정의 정본). 옛 길 결과에서는 늘 null.
- * 〔판 10 · WP-14〕 확성기 칸(checkcore §3-7 — Swift `MegaphoneInboxItem.quiet` · `MegaphoneBanner.quiet` · 그룹 대기 칸): 배너 `quiet`(true 만 값 ·
- * 그 밖 null) · `MegaphoneInfoResponse` 의 `teamId` · `teamCooldownSeconds` · `teamCooldownRemainingSeconds`(group 모드 서버만). 옛 응답에서는 늘 null.
+ * 〔판 10 · WP-14〕 확성기 칸(checkcore §3-7 — 그룹 대기 칸): `MegaphoneInfoResponse` 의 `teamId` · `teamCooldownSeconds` · `teamCooldownRemainingSeconds`
+ * (group 모드 서버만). 옛 응답에서는 늘 null. 〔WP-20〕 배너 `quiet` 는 공용 층 07977584 의 Swift 가 싣는다(Bool, 기본 false) — Kotlin 도 같은 꼴로
+ * 맞추고 이 목록에서 뺐다.
  */
 private val AHEAD_OF_SWIFT_KEYS = setOf(
     "streakDays", "isMine", "rank", "visibleMembers", "avgSeconds", "envelopeWeekStart", "minVisible", "nameHidden",
-    "quiet", "teamId", "teamCooldownSeconds", "teamCooldownRemainingSeconds",
+    "teamId", "teamCooldownSeconds", "teamCooldownRemainingSeconds",
 )
 
 private fun withoutAheadOfSwiftKeys(got: JsonElement, want: JsonElement?): JsonElement = when (got) {
@@ -422,6 +425,18 @@ class WireRequestsGoldenTest {
         "fetchTokenUsageSettings#data" to { s -> s.fetchTokenUsageSettings(t, u) },
         "fetchTokenUsageSettings#none" to { s -> s.fetchTokenUsageSettings(t, u) },
         "fetchMyFocusMode#data" to { s -> s.fetchMyFocusMode(t, u) },
+        // 〔판 10 · WP-20〕 공용 층 07977584 로 다시 뽑은 골든: 폰 1.0.19 가 부르기 시작해 Swift 가 case 로 옮긴 여덟(판 9 에서 같은 이름으로 옮긴 함수).
+        "ensureRegionGift" to { s -> s.ensureRegionGift(t, 10) },
+        "ensureRegionGift#missing" to { s -> s.ensureRegionGift(t, 10) },
+        "uploadMessagePhoto" to { s -> s.uploadMessagePhoto(t, "$u/$PHOTO_ID.jpg", "JPEG-BYTES".encodeToByteArray()) },
+        "sendPhotoMessage" to { s ->
+            s.sendPhotoMessage(t, com.yehsung.aingcheck.core.wire.messages.SendPhotoMessageRequest(p, "$u/$PHOTO_ID.jpg", 1_600, 1_200, "주말 사진", PHOTO_ID))
+        },
+        "fetchMessagePhotoData" to { s -> s.fetchMessagePhotoData(t, "$p/$PHOTO_ID.jpg") },
+        "fetchMessagePage" to { s -> s.fetchMessagePage(t, p, u, null, com.yehsung.aingcheck.core.rules.text.MessageNoticeText.olderPageLimit) },
+        "uploadFeedbackShot" to { s -> s.uploadFeedbackShot(t, "$u/fb-1/1.jpg", "JPEG-BYTES".encodeToByteArray()) },
+        "attachFeedbackShot" to { s -> s.attachFeedbackShot(t, "fb-1", "$u/fb-1/1.jpg", 1_280, 720) },
+        "fetchFeedbackShots" to { s -> s.fetchFeedbackShots(t, listOf("FB-1", "fb-2")) },
         "setDisplayName#data" to { s -> s.setDisplayName(t, "새이름") },
         "fetchDisplayNameChangedAt#data" to { s -> s.fetchDisplayNameChangedAt(t, u) },
         "fetchEquippedCharacter#data" to { s -> s.fetchEquippedCharacter(t, u) },
@@ -556,15 +571,7 @@ class WireRequestsGoldenTest {
             is MessageHistoryEntry, is MessagePokeLogEntry, is MessageUnreadSummaryResponse.Peer ->
                 JsonObject((baseDumper.dump(v) as JsonObject) - messageRowKotlinOnly)
             is PokeDirectoryRow -> JsonObject((baseDumper.dump(v) as JsonObject) - directoryKotlinOnly)
-            // Swift 에 없는 Kotlin 칸(latest_version·download_url·updated_at — 모델 주석 · 판 10 계약 칸)만 빼고 Swift 덤프와 맞춘다(fetchClientRelease).
-            is ClientReleaseResponse -> JsonObject(
-                (GoldenDump().dump(v) as JsonObject) -
-                    setOf(
-                        ClientReleaseResponse::latestVersion.name, ClientReleaseResponse::downloadUrl.name, ClientReleaseResponse::updatedAt.name,
-                        ClientReleaseResponse::contract.name, ClientReleaseResponse::mode.name, ClientReleaseResponse::gate.name,
-                        ClientReleaseResponse::features.name, ClientReleaseResponse::socialLogin.name, ClientReleaseResponse::serverBundle.name,
-                    ),
-            )
+            // 〔판 10 · WP-20〕 ClientReleaseResponse 의 Kotlin 몫 칸 빼기는 걷었다 — 공용 층 07977584 의 Swift 가 같은 칸(판 10 계약 칸 포함)을 싣는다.
             else -> null
         }
     })

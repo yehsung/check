@@ -336,11 +336,15 @@ suspend fun SupabaseWorkService.workTick(accessToken: String, request: WorkTickR
     return decoded
 }
 
-/** 되돌리기(30분 재개 창). 사유 칸 없는 서버면 사유 리셋 없이 한 번 더. 상태 복구(working)는 그대로 낸다. 반환 = 행 id(소문자) 또는 null. */
+/**
+ * 되돌리기(30분 재개 창). 사유 칸 없는 서버면 사유 리셋 없이 한 번 더. 상태 복구(working)는 그대로 낸다. 반환 = 행 id(소문자) 또는 null.
+ * 〔판 10 · WP-20〕 PATCH 거르기는 `id` + `user_id`(내 행 — 팀 키를 보지 않는다): 공용 층 07977584 의 Swift `reopenSession`(맥 0.3.89)과 같다
+ * (다시 뽑은 골든 desktop-work/requests reopenSession#*). 상태 행 upsert 는 팀 키 그대로다.
+ */
 suspend fun SupabaseWorkService.reopenSession(accessToken: String, teamID: String, userID: String, sessionID: String): String? {
     suspend fun patch(resetAutoClose: Boolean): ByteArray = send(
         DesktopWorkPaths.workSessions, "PATCH",
-        listOf("team_id" to "eq.$teamID", "id" to "eq.$sessionID"),
+        listOf("id" to "eq.$sessionID", "user_id" to "eq.$userID"),
         encode(ReopenSessionBody.json(resetAutoClose)),
         accessToken, "return=representation",
     )

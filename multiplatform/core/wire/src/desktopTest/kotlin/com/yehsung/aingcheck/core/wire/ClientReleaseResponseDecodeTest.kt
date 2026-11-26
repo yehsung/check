@@ -1,10 +1,10 @@
-// 원본: 없음 — `client_release` 가 마이그레이션 20261101100000 부터 더 주는 세 칸(latest_version·download_url·updated_at)은 Swift 에 없다.
-//   Swift 골든을 지어내지 않고 옛 응답(다섯 칸)·새 응답(여덟 칸)을 합성 JSON 으로 잰다. 픽스처는 전부 합성이다.
+// 원본: 없음 — `client_release` 가 마이그레이션 20261101100000 부터 더 주는 세 칸(latest_version·download_url·updated_at)을 합성 JSON 으로 잰다.
+//   〔판 10 · WP-20〕 공용 층 07977584 의 Swift 도 이 칸들을 덤프에 싣는다 — 골든 대조(WireDecodeGoldenTest)는 이제 빼는 칸 없이 견준다.
+//   여기서는 서버 값이 든 응답(골든 픽스처에는 없는 모양)을 합성으로 잰다. 픽스처는 전부 합성이다.
 package com.yehsung.aingcheck.core.wire
 
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
-import com.yehsung.aingcheck.testkit.golden.GoldenCanonical
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -42,13 +42,5 @@ class ClientReleaseResponseDecodeTest {
         val nulls = decode("""{"status":"ok","platform":"android","min_build":1,"latest_build":1,"notes":null,"latest_version":null,"download_url":null,"updated_at":null}""")
         assertEquals(ClientReleaseResponse("ok", "android", 1, 1, null), nulls)
         assertEquals(ClientReleaseResponse(status = "unknown_platform"), decode("""{"status":"unknown_platform"}"""))
-    }
-
-    /** Swift 덤프와 맞추는 투영(골든 시험)은 **세 칸만** 뺀다 — 새 응답의 투영이 옛 응답의 덤프와 같다. */
-    @Test
-    fun swiftShapeDropsOnlyTheThreeKotlinOnlyFields() {
-        val shaped = WireDecodeGoldenTest.swiftShape(decode(new))
-        assertEquals(setOf("status", "platform", "minBuild", "latestBuild", "notes"), (shaped as kotlinx.serialization.json.JsonObject).keys)
-        assertEquals(GoldenCanonical.text(WireDecodeGoldenTest.swiftShape(decode(old))), GoldenCanonical.text(shaped))
     }
 }

@@ -4,7 +4,8 @@
 package com.yehsung.aingcheck.core.rules.text
 
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoText
-import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoRejection
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoRefusal
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoText
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
 
@@ -18,6 +19,11 @@ data class TeamChatSendEffect(
     val hidesEntries: Boolean = false,
     /** 사진 이름을 새로 지어야 한다(`invalid_photo` — 서버가 그 경로를 받지 않았다). */
     val renewsPhoto: Boolean = false,
+    /**
+     * 〔WP-20 다시 뽑기 3〕 사진 이름은 **그대로** 두고 다음 [보내기]가 같은 이름으로 다시 올린다(올렸다는 표시만 지운다) — 한 시간 한도 · 파일 없음 ·
+     * 올리기가 거절돼 올라간 적이 없을 때(맥 `handleGroupChatPhotoRefusal` · `sendGroupChatPhotoDraft` 와 같은 갈래).
+     */
+    val keepsPhotoName: Boolean = false,
 )
 
 object TeamChatText {
@@ -92,9 +98,16 @@ object TeamChatText {
 
     /**
      * 〔WP-20 · G10〕 `invalid_photo` + `reason: rate_limited`(그 그룹 내 폴더 한 시간 60장 — 바로 다시 보내도 같은 거절). '다시 보내 주세요'가
-     * 아니라 '잠시 뒤에'로 알린다. 글자는 맥 `GroupChatCopy.photoUploadRefused`(공용 층 0d56254d 그룹 대화방 사진 — 같은 경우의 문구) 그대로.
+     * 아니라 'N분 뒤에'로 알린다. 〔WP-20 다시 뽑기 3〕 글자는 세 기기 공용 `GroupChatPhotoText.rateLimited`(공용 층 6물결 cc60e5cf) 그대로 —
+     * 남은 초를 분으로 올리고(59초 → 1분), 남은 초가 없으면 60초(→ 1분)로 본다([GroupChatPhotoRefusal.of]).
      */
-    const val photoRateLimited = "사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요"
+    fun photoRateLimited(retryAfterSeconds: Long): String = GroupChatPhotoText.rateLimited(retryAfterSeconds)
+
+    /**
+     * 〔WP-20 다시 뽑기 3〕 올리기가 거절됐고(403 — 대개 한 시간 한도) RPC 가 다른 사유를 말하지 않았다(사유 없음 · `missing`) — 바로 다시 보내도 같은
+     * 거절이라 '잠시 뒤에'로 알리고 이름은 그대로 둔다. 글자는 맥 `GroupChatCopy.photoUploadRefused` 그대로(같은 경우의 문구).
+     */
+    const val photoUploadRefused = "사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요"
     val tooLong: String get() = MessageNoticeText.tooLong(MessageBody.maxLength)
     val notText: String get() = MessageNoticeText.notText
 
@@ -110,10 +123,19 @@ object TeamChatText {
     /**
      * 보내기 응답 status → 화면 효과. [photo] 면 `invalid_photo` 도 아는 낱말이다. ok 는 문구 없음. 모르는 낱말은 일반 실패로 접는다.
      * 어느 status 든 **서버가 답했다** — 부르는 쪽은 client_message_id 를 버린다(결과를 모르는 실패만 쥔다).
-     * 〔WP-20 · G10〕 [reason] = `invalid_photo` 의 사유(계약 §13-7 11-26). `rate_limited` 만 문구가 갈린다([photoRateLimited]) — 올라간 파일이 없어
-     * 새 이름이 필요 없다. 나머지 사유 · 사유 없음(11-27 전 서버)은 지금 그대로([invalidPhoto] + 새 이름).
+     * 〔WP-20 다시 뽑기 3〕 `invalid_photo` 는 [refusal](G10 사유 — 응답의 `photoRefusal`)과 [uploadRefused](이번 [보내기]의 올리기가 403 으로 거절됐다)로
+     * 가른다 — 맥 `sendGroupChatPhotoDraft` · `handleGroupChatPhotoRefusal`(6물결 cc60e5cf)과 같은 표:
+     *  · 한 시간 한도 → 'N분 뒤에'([photoRateLimited]) · 이름 그대로.
+     *  · 파일 없음 → 올리기가 거절된 뒤면 '잠시 뒤에'([photoUploadRefused]), 올렸는데 없으면 [invalidPhoto] — 둘 다 이름 그대로(같은 이름으로 다시 올린다).
+     *  · 경로 · 크기 · 이미 붙은 사진 · 모르는 사유 → [invalidPhoto] + 새 이름.
+     *  · 사유 없음(11-27 전 서버) → 올리기가 거절된 뒤면 '잠시 뒤에' · 이름 그대로, 아니면 [invalidPhoto] + 새 이름.
      */
-    fun sendEffect(status: String?, photo: Boolean = false, reason: String? = null): TeamChatSendEffect {
+    fun sendEffect(
+        status: String?,
+        photo: Boolean = false,
+        refusal: GroupChatPhotoRefusal? = null,
+        uploadRefused: Boolean = false,
+    ): TeamChatSendEffect {
         val words = if (photo) RPCStatusWords.teamChatSendPhoto else RPCStatusWords.teamChatSend
         return when (RPCStatus.recognized(status, words)) {
             RPCStatus.ok -> TeamChatSendEffect(notice = null)
@@ -125,11 +147,20 @@ object TeamChatText {
             RPCStatus.flood -> TeamChatSendEffect(notice = flood)
             RPCStatus.blackout -> TeamChatSendEffect(notice = blackout)
             RPCStatus.suspended -> TeamChatSendEffect(notice = suspended)
-            RPCStatus.invalidPhoto ->
-                if (reason == GroupChatPhotoRejection.rateLimited) TeamChatSendEffect(notice = photoRateLimited)
-                else TeamChatSendEffect(notice = invalidPhoto, renewsPhoto = true)
+            RPCStatus.invalidPhoto -> photoRefusalEffect(refusal, uploadRefused)
             else -> TeamChatSendEffect(notice = failed)
         }
+    }
+
+    private fun photoRefusalEffect(refusal: GroupChatPhotoRefusal?, uploadRefused: Boolean): TeamChatSendEffect = when (refusal) {
+        is GroupChatPhotoRefusal.RateLimited -> TeamChatSendEffect(notice = photoRateLimited(refusal.retryAfterSeconds), keepsPhotoName = true)
+        GroupChatPhotoRefusal.Missing ->
+            TeamChatSendEffect(notice = if (uploadRefused) photoUploadRefused else invalidPhoto, keepsPhotoName = true)
+        GroupChatPhotoRefusal.BadPath, GroupChatPhotoRefusal.BadSize, GroupChatPhotoRefusal.Used, is GroupChatPhotoRefusal.Other ->
+            TeamChatSendEffect(notice = invalidPhoto, renewsPhoto = true)
+        null ->
+            if (uploadRefused) TeamChatSendEffect(notice = photoUploadRefused, keepsPhotoName = true)
+            else TeamChatSendEffect(notice = invalidPhoto, renewsPhoto = true)
     }
 
     // ---------------------------------------------------------------- 신고(report_target 'team_chat')

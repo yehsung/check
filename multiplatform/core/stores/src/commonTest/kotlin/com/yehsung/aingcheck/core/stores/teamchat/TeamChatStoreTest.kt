@@ -538,7 +538,8 @@ class TeamChatStoreTest {
     }
 
     // 없으면: 한 시간 60장에 걸려 올리기가 403 이고 RPC 가 invalid_photo + reason rate_limited(계약 §13-7 11-26 · G10)로 답해도 '다시 보내 주세요'가
-    // 떠 바로 다시 눌러 같은 거절을 받는다. 사유가 없는 옛 서버 답은 지금 그대로('다시 보내 주세요').
+    // 떠 바로 다시 눌러 같은 거절을 받는다 · 세 기기 공용 'N분 뒤에'(맥 GroupChatPhotoText.rateLimited)와 글자가 갈린다.
+    // 〔WP-20 다시 뽑기 3〕 맥과 같은 표: 한도 · 올리기 거절 뒤 사유 없는 옛 서버 답은 둘 다 이름 그대로(올라간 적이 없다 — 같은 이름으로 다시 올린다).
     @Test
     fun photoHourlyLimitSaysWaitNotRetry(): Unit = runTest {
         val replies = ArrayDeque(listOf(
@@ -558,16 +559,80 @@ class TeamChatStoreTest {
         advanceUntilIdle()
         e.store.preparePhoto(byteArrayOf(1), TEAM_A)
         advanceUntilIdle()
+        val first = e.store.photoDraft(TEAM_A)!!.id
         assertTrue(e.store.sendPhoto(TEAM_A))
         advanceUntilIdle()
-        assertEquals(TeamChatText.photoRateLimited, e.store.notice)
-        assertEquals("사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요", e.store.notice)
+        assertEquals(TeamChatText.photoRateLimited(1200), e.store.notice)
+        assertEquals("한 시간에 보낼 수 있는 사진을 다 보냈어요 · 20분 뒤에 다시 보내 주세요", e.store.notice)
         val kept = assertNotNull(e.store.photoDraft(TEAM_A), "고른 사진은 남는다")
+        assertEquals(first, kept.id, "한도 — 이름 그대로(맥 markGroupChatPhotoDraft(uploaded: false))")
         assertFalse(kept.uploaded)
         assertTrue(e.store.sendPhoto(TEAM_A))
         advanceUntilIdle()
-        assertEquals(TeamChatText.invalidPhoto, e.store.notice, "사유 없는 옛 서버 답은 지금 그대로")
+        assertEquals(TeamChatText.photoUploadRefused, e.store.notice, "올리기 거절 + 사유 없는 옛 서버 답 — '잠시 뒤에'(맥 photoUploadRefused)")
+        assertEquals("사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요", e.store.notice)
+        assertEquals(first, e.store.photoDraft(TEAM_A)?.id, "올라간 적이 없다 — 이름 그대로")
+        val uploads = e.h.server.requests.filter { it.path.startsWith("/storage/v1/object/team-chat-photos/") }
+        assertEquals(listOf("/storage/v1/object/team-chat-photos/$TEAM_A/$me/$first.jpg"), uploads.map { it.path }.distinct(), "같은 이름으로 다시 올렸다")
+        assertEquals(2, uploads.size)
         assertEquals(2, e.count("team_chat_send_photo"))
+        e.h.assertClean()
+    }
+
+    // 없으면: 올린 뒤 서버가 '파일 없음'(missing)이라 해도 새 이름을 지어 같은 사진이 두 장 올라가거나, 이미 다른 글에 붙은 사진(used) · 경로 · 크기
+    // 거절에 같은 이름을 다시 써 같은 거절을 받는다. 〔WP-20 다시 뽑기 3〕 맥 handleGroupChatPhotoRefusal(공용 층 6물결) 표 그대로.
+    @Test
+    fun photoRefusalReasonDecidesSameOrNewName(): Unit = runTest {
+        val replies = ArrayDeque(listOf(
+            Reply.Json("""{"status":"invalid_photo","reason":"missing"}"""),
+            Reply.Json("""{"status":"invalid_photo","reason":"used"}"""),
+            Reply.Json("""{"status":"invalid_photo","reason":"bad_size"}"""),
+            Reply.Json("""{"status":"ok","message_id":5}"""),
+        ))
+        val e = make(route = { r ->
+            when {
+                r.path.startsWith("/storage/v1/object/team-chat-photos/") -> Reply.Json("{}")
+                r.rpcName == "team_chat_send_photo" -> replies.removeFirst()
+                r.rpcName == "team_chat_page" -> page(emptyList())
+                else -> null
+            }
+        })
+        e.store.photoEncoder = PhotoEncoding { EncodedPhoto(ByteArray(10), 10, 10) }
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.preparePhoto(byteArrayOf(1), TEAM_A)
+        advanceUntilIdle()
+        val first = e.store.photoDraft(TEAM_A)!!.id
+        fun uploadedPaths() = e.h.server.requests.filter { it.path.startsWith("/storage/v1/object/team-chat-photos/") }.map { it.path }
+
+        e.store.sendPhoto(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(TeamChatText.invalidPhoto, e.store.notice)
+        val afterMissing = e.store.photoDraft(TEAM_A)!!
+        assertEquals(first, afterMissing.id, "missing — 같은 이름으로 다시 올린다")
+        assertFalse(afterMissing.uploaded, "다음 [보내기]가 다시 올린다")
+
+        e.store.sendPhoto(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(List(2) { "/storage/v1/object/team-chat-photos/$TEAM_A/$me/$first.jpg" }, uploadedPaths(), "missing 뒤엔 같은 경로로 한 번 더 올렸다")
+        assertEquals(first, e.body(e.last("team_chat_send_photo"))["p_client_message_id"]!!.jsonPrimitive.content, "같은 키")
+        assertEquals(TeamChatText.invalidPhoto, e.store.notice)
+        val afterUsed = e.store.photoDraft(TEAM_A)!!
+        assertNotEquals(first, afterUsed.id, "used — 새 이름")
+        assertFalse(afterUsed.uploaded)
+
+        e.store.sendPhoto(TEAM_A)
+        advanceUntilIdle()
+        assertEquals("/storage/v1/object/team-chat-photos/$TEAM_A/$me/${afterUsed.id}.jpg", uploadedPaths().last())
+        val afterBadSize = e.store.photoDraft(TEAM_A)!!
+        assertNotEquals(afterUsed.id, afterBadSize.id, "bad_size — 새 이름")
+
+        e.store.sendPhoto(TEAM_A)
+        advanceUntilIdle()
+        assertEquals("/storage/v1/object/team-chat-photos/$TEAM_A/$me/${afterBadSize.id}.jpg", uploadedPaths().last())
+        assertNull(e.store.photoDraft(TEAM_A))
+        assertEquals(4, e.count("team_chat_send_photo"))
+        assertEquals(4, uploadedPaths().size)
         e.h.assertClean()
     }
 

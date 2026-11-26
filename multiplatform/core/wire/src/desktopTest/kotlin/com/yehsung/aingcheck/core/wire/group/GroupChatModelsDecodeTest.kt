@@ -6,7 +6,8 @@ import com.yehsung.aingcheck.core.wire.models.GroupChatLastMessage
 import com.yehsung.aingcheck.core.wire.models.GroupChatPage
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhoto
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoPath
-import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoRejection
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoRefusal
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoText
 import com.yehsung.aingcheck.core.wire.models.GroupChatSendResponse
 import com.yehsung.aingcheck.core.wire.models.GroupChatUnreadList
 import com.yehsung.aingcheck.core.wire.models.PersonCard
@@ -21,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GroupChatModelsDecodeTest {
     // 없으면: 글 id 가 2^53 을 넘는 bigint 에서 반올림되거나(Double 경유), 탈퇴한 사람 글(from null)이 사라진다. 커서 12 → 다음 p_before 12.
@@ -107,13 +109,16 @@ class GroupChatModelsDecodeTest {
     fun g10ChatFieldsAreLenient() {
         val limited = decodeWire(GroupChatSendResponse.serializer(), """{"status":"invalid_photo","reason":"rate_limited","retry_after_seconds":1800}""")
         assertEquals("invalid_photo", limited.status)
-        assertEquals(GroupChatPhotoRejection.rateLimited, limited.reason)
+        assertEquals("rate_limited", limited.reason)
         assertEquals(1800L, limited.retryAfterSeconds)
+        assertEquals(GroupChatPhotoRefusal.RateLimited(1800L), limited.photoRefusal)
         val used = decodeWire(GroupChatSendResponse.serializer(), """{"status":"invalid_photo","reason":"used"}""")
-        assertEquals(GroupChatPhotoRejection.used, used.reason)
+        assertEquals("used", used.reason)
         assertNull(used.retryAfterSeconds)
+        assertEquals(GroupChatPhotoRefusal.Used, used.photoRefusal)
         val old = decodeWire(GroupChatSendResponse.serializer(), """{"status":"invalid_photo"}""")
         assertNull(old.reason, "11-27 전 서버")
+        assertNull(old.photoRefusal, "사유 없음 = 갈래 없음(옛 서버)")
         val bent = decodeWire(GroupChatSendResponse.serializer(), """{"status":"invalid_photo","reason":7,"retry_after_seconds":"soon"}""")
         assertEquals("invalid_photo", bent.status, "꼴이 틀린 덧칸은 그 칸만 null")
         assertNull(bent.reason)
@@ -165,5 +170,39 @@ class GroupChatModelsDecodeTest {
         )
         assertEquals("team-chat-photos", GroupChatPhotoPath.bucket)
         assertEquals(5L * 1024 * 1024, GroupChatPhotoPath.maxBytes)
+    }
+
+    // 없으면: 사진 거절 사유 갈래가 맥(공용 층 6물결 `GroupChatPhotoRefusal`)과 갈려 같은 답에 한 기기는 새 이름 · 다른 기기는 같은 이름으로 다시 올리거나,
+    // 한도에 남은 초가 없을 때 '0분 뒤에' 같은 글이 나온다. 표는 Swift `init?(reason:retryAfterSeconds:)` 그대로.
+    @Test
+    fun photoRefusalMatchesSwiftTable() {
+        assertNull(GroupChatPhotoRefusal.of(null, 30))
+        assertNull(GroupChatPhotoRefusal.of("", 30), "빈 사유 = 사유 없음")
+        assertEquals(GroupChatPhotoRefusal.BadPath, GroupChatPhotoRefusal.of("bad_path", null))
+        assertEquals(GroupChatPhotoRefusal.BadSize, GroupChatPhotoRefusal.of("bad_size", null))
+        assertEquals(GroupChatPhotoRefusal.Missing, GroupChatPhotoRefusal.of("missing", 30))
+        assertEquals(GroupChatPhotoRefusal.Used, GroupChatPhotoRefusal.of("used", null))
+        assertEquals(GroupChatPhotoRefusal.Other("too_many"), GroupChatPhotoRefusal.of("too_many", null))
+        assertEquals(GroupChatPhotoRefusal.RateLimited(60), GroupChatPhotoRefusal.of("rate_limited", null), "남은 초가 없으면 60")
+        assertEquals(GroupChatPhotoRefusal.RateLimited(1), GroupChatPhotoRefusal.of("rate_limited", 0), "1 아래는 1")
+        assertEquals(GroupChatPhotoRefusal.RateLimited(1), GroupChatPhotoRefusal.of("rate_limited", -5))
+        assertEquals(GroupChatPhotoRefusal.RateLimited(1199), GroupChatPhotoRefusal.of("rate_limited", 1199))
+    }
+
+    // 없으면: 세 기기 공용 문구(맥 `GroupChatPhotoText.rateLimited`)와 글자 · 분 올림이 갈린다(59초 → 1분 · 61초 → 2분 · 없음 → 1분).
+    @Test
+    fun photoRateLimitedTextRoundsUpToMinutes() {
+        fun t(n: Long) = "한 시간에 보낼 수 있는 사진을 다 보냈어요 · ${n}분 뒤에 다시 보내 주세요"
+        assertEquals(t(1), GroupChatPhotoText.rateLimited(1))
+        assertEquals(t(1), GroupChatPhotoText.rateLimited(59))
+        assertEquals(t(1), GroupChatPhotoText.rateLimited(60))
+        assertEquals(t(2), GroupChatPhotoText.rateLimited(61))
+        assertEquals(t(20), GroupChatPhotoText.rateLimited(1200))
+        assertEquals(t(60), GroupChatPhotoText.rateLimited(3600))
+        assertEquals(t(1), GroupChatPhotoText.rateLimited(0), "0 · 음수는 1초로")
+        assertEquals(t(1), GroupChatPhotoText.rateLimited(-30))
+        val missing = assertNotNull(GroupChatPhotoRefusal.of("rate_limited", null) as? GroupChatPhotoRefusal.RateLimited)
+        assertEquals(t(1), GroupChatPhotoText.rateLimited(missing.retryAfterSeconds), "retry_after_seconds 없음 → 60초 → 1분")
+        assertTrue(GroupChatPhotoText.rateLimited(Long.MAX_VALUE).endsWith("분 뒤에 다시 보내 주세요"), "넘치지 않는다")
     }
 }

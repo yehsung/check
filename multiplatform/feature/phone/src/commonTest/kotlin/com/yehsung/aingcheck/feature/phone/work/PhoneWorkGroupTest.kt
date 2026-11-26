@@ -1,6 +1,6 @@
 // 계약: server-contract.md §3-3 work_phone_start(〔유지+〕 resumed · Phase A 에서 no_team 없앰) · work_phone_stop(p_session_id) · my_work_state · §8 #3 ·
 //       §13-2 ◇41 person_work · §13-6 A·L (g1) · WBS WP-06 시험 줄(PhoneWorkControllerTest group 몫 · 짝 게이트)
-// 〔판 10 · WP-06〕 폰 근무 group 모드: 개인도 시작(스토어 문 · 화면 문이 함께 연다) · resumed → '이어서 기록해요' + 경과는 옛 started_at 부터 ·
+// 〔판 10 · WP-06〕 폰 근무 group 모드: 개인도 시작(스토어 문 · 화면 문이 함께 연다) · resumed → '방금 끝낸 근무에 이어서 기록해요' + 경과는 옛 started_at 부터 ·
 // 종료 세션 id 는 my_work_state.open_session.id · no_team 디코드 남김 · features.person_work 참/거짓 모두 폰의 근무 쓰기 키는 같다(폰은 근무 표에 직접 쓰지 않는다 —
 // RPC 셋의 본문에 팀 키가 없다). legacy 는 판 9 그대로(팀 없으면 막음 — A-14). 끝 단언은 group 그물(h.assertClean — 요청마다 그때 서버 모드).
 package com.yehsung.aingcheck.feature.phone.work
@@ -147,7 +147,7 @@ class PhoneWorkGroupTest {
         h.app.work.clockIn()
         advanceUntilIdle()
         assertEquals(NowText.workResumed, h.app.now.workNotice)
-        assertEquals("이어서 기록해요", h.app.now.workNotice)
+        assertEquals("방금 끝낸 근무에 이어서 기록해요", h.app.now.workNotice)
         val card = assertNotNull(h.app.now.myCard(h.now()))
         assertEquals(SwiftISO8601.parse("2026-09-17T01:20:00Z"), card.sessionStartedAt, "경과는 옛 started_at 부터")
         val fetchedAt = assertNotNull(h.app.now.myWorkFetchedAt)

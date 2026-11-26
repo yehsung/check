@@ -30,6 +30,11 @@ enum AccountDeletionText {
     /// 1단계 버튼. 누르면 같은 자리가 [취소]+[영구 삭제]로 바뀐다(설정 창의 2단 확인 관례 — 사진 되돌리기·차단 해제).
     static let action = "계정 삭제"
     static let confirmQuestion = "정말 지울까요? 누르면 바로 지워지고 되돌릴 수 없어요."
+    /// 구글 · 애플로만 든 계정 — [영구 삭제]가 곧바로 지우지 않고 그 공급자 로그인 창을 연다(바로 위 본인 확인 줄과 어긋나지 않게).
+    static func confirmQuestion(social provider: SocialProvider?) -> String {
+        guard let provider else { return confirmQuestion }
+        return "정말 지울까요? \(AccountDeletionSocialText.providerName(provider))로 다시 로그인하면 바로 지워지고 되돌릴 수 없어요."
+    }
     static let confirm = "영구 삭제"
     static let cancel = "취소"
     static let inFlight = "지우는 중…"
@@ -255,12 +260,11 @@ extension WorkTimerStore {
             return false
         } catch {
             guard generation == sessionGeneration else { return false }
-            switch classifyAuthError(error) {
-            case .cancelled:
+            // 아이폰과 같은 글: 창을 닫았으면 '마치지 않아', 그 밖(창이 안 열림 · 교환 실패 · 망)은 '로그인을 마치지 못했어요'.
+            // 창이 안 열린 것(URLError.cannotOpenFile)을 망 문제로 보이지 않게 transient 도 같은 글로 접는다.
+            if case .cancelled = classifyAuthError(error) {
                 accountDeletionNotice = AccountDeletionSocialText.cancelled
-            case .transient:
-                accountDeletionNotice = AccountDeletionText.network
-            case .fatal:
+            } else {
                 accountDeletionNotice = AccountDeletionSocialText.reauthFailed(provider)
             }
             return false

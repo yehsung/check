@@ -135,7 +135,7 @@ struct CheckAccountDeletionSettingsPage: View {
     private func actionRow(deleting: Bool) -> some View {
         if store.isConfirmingAccountDeletion || deleting {
             VStack(alignment: .trailing, spacing: 8) {
-                Text(AccountDeletionText.confirmQuestion)
+                Text(AccountDeletionText.confirmQuestion(social: store.accountDeletionSocialProvider))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(CheckTheme.danger)
                     .fixedSize(horizontal: false, vertical: true)

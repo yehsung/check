@@ -133,6 +133,11 @@ struct MacSocialAccountDeletionTests {
         store.openAccountDeletionSettings()
         #expect(store.accountDeletionSocialProvider == .google)
         #expect(store.accountDeletionPassword.isEmpty && store.canDeleteAccount, "소셜 계정인데 비밀번호 없이 [영구 삭제]가 안 켜진다")
+        // 지운 뒤 잊는지 재려면 먼저 채워 둔다(비어 있는 값을 '비었다'고 재면 늘 초록).
+        store.email = "social@example.invalid"
+        store.displayName = "소셜사람"
+        store.defaults.set("social@example.invalid", forKey: WorkTimerStore.emailKey)
+        store.defaults.set("소셜사람", forKey: WorkTimerStore.displayNameKey)
 
         let ok = await store.deleteMyAccount()
         #expect(ok)
@@ -215,6 +220,21 @@ struct MacSocialAccountDeletionTests {
         #expect(store.accountDeletionNotice == AccountDeletionSocialText.reauthFailed(.google))
         #expect(MacSocialDeletionURLProtocol.requests(forHost: host).isEmpty)
         #expect(store.session != nil)
+
+        // 로그인 창이 안 열림(ASWebAuthenticationSession.start 실패 → URLError.cannotOpenFile) — 망 문제가 아니라 아이폰과 같은 '마치지 못했어요'.
+        presenter.reply = .failure(URLError(.cannotOpenFile))
+        store.accountDeletionNotice = nil
+        #expect(await store.deleteMyAccount() == false)
+        #expect(store.accountDeletionNotice == AccountDeletionSocialText.reauthFailed(.google))
+        #expect(store.accountDeletionNotice != AccountDeletionText.network)
+        #expect(MacSocialDeletionURLProtocol.requests(forHost: host).isEmpty)
+    }
+
+    @Test("확인 줄 — 소셜이면 '<공급자>로 다시 로그인하면 바로 지워지고' · 비밀번호 계정은 지금 글 그대로")
+    func confirmQuestionMatchesThePath() {
+        #expect(AccountDeletionText.confirmQuestion(social: nil) == "정말 지울까요? 누르면 바로 지워지고 되돌릴 수 없어요.")
+        #expect(AccountDeletionText.confirmQuestion(social: .google) == "정말 지울까요? 구글로 다시 로그인하면 바로 지워지고 되돌릴 수 없어요.")
+        #expect(AccountDeletionText.confirmQuestion(social: .apple) == "정말 지울까요? 애플로 다시 로그인하면 바로 지워지고 되돌릴 수 없어요.")
     }
 
     @Test("다른 사람 — 다시 로그인이 다른 계정이면 그 세션만 닫음(signOut) · 사진 · delete 0 · 아이폰 글 그대로")
@@ -317,6 +337,17 @@ struct MacSocialAccountDeletionTests {
         let bitmap = try #require(CheckRenderSettle.bitmap(view, scale: 2), "삭제 화면을 못 그렸다")
         let height = CGFloat(bitmap.pixelsHigh) / 2
         #expect(height > 200 && height <= CheckSettingsWindowController.defaultContentSize.height, "삭제 화면 높이가 이상하다: \(height)")
+        // 기준선: 같은 화면을 이메일 계정으로 그리면(비밀번호 칸) 다른 그림이어야 한다 — 소셜 갈래가 비밀번호 칸을 그대로 그리면 같아진다.
+        let emailStore = socialDeletionStore(host: "mac-del-social-render-email", accessToken: providerToken(["email"]))
+        emailStore.myCenterLoaded = true
+        emailStore.myCenter = CenterLabel.seoul
+        emailStore.openAccountDeletionSettings()
+        #expect(emailStore.accountDeletionSocialProvider == nil)
+        let emailView = CheckSettingsView(store: emailStore, launchAtLoginSeed: false, characterDefaults: characters)
+            .frame(width: CheckSettingsView.preferredWidth)
+            .fixedSize()
+        let emailBitmap = try #require(CheckRenderSettle.bitmap(emailView, scale: 2))
+        #expect(emailBitmap.tiffRepresentation != bitmap.tiffRepresentation, "소셜 계정 삭제 화면이 비밀번호 화면과 같은 그림이다")
         if let dir = ProcessInfo.processInfo.environment["CHECK_DELETE_RENDER_DIR"] {
             let outDir = URL(fileURLWithPath: dir, isDirectory: true)
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)

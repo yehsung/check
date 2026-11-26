@@ -10,6 +10,8 @@ import Foundation
 //  ② **계정 삭제**(두 판 모두 — 심사 지침 5.1.1(v): 앱에서 가입할 수 있으면 앱에서 지울 수도 있어야 한다).
 //     폰(`MobileSessionStore.deleteAccount`)과 같은 순서·같은 서버 함수다: 비밀번호로 재로그인 → 사진 → `delete_my_account` →
 //     로컬 정리. 재로그인이 실패하면 RPC 를 부르지 않는다(잠금 풀린 맥을 집은 사람이 로그인 상태만으로 계정을 못 지운다).
+//     〔그룹 개편 · 12-01〕 구글 · 애플로만 든 계정(비밀번호 없음)은 비밀번호 대신 **그 공급자로 다시 로그인**한다(아이폰 1.0.20
+//     095904ec 와 같은 규칙 — 판정은 CheckCore `AccountProviders`). 다시 확인 = 로그인과 같은 브라우저 PKCE 길, 뒤는 비밀번호 길과 한 벌.
 
 /// 계정 삭제 화면의 문구 한 벌. **순수 값이라 테스트가 글자 그대로 되묻는다** — 폰의 문장(`MeText`)과 같은 결이고,
 /// 다른 것은 "아이폰 앱도 같이 로그아웃돼요"(폰은 "맥 앱도") 한 줄뿐이다.
@@ -114,11 +116,39 @@ extension WorkTimerStore {
         if !accountDeletionPassword.isEmpty { accountDeletionPassword = "" }
         if isConfirmingAccountDeletion { isConfirmingAccountDeletion = false }
         if accountDeletionNotice != nil { accountDeletionNotice = nil }
+        if accountDeletionProviders != nil { accountDeletionProviders = nil }
     }
 
     /// [영구 삭제]를 누를 수 있는가(버튼 활성 전용 — 막는 일은 `deleteMyAccount` 가 한 번 더 한다).
+    /// 구글 · 애플로만 든 계정은 비밀번호가 없어 칸이 비어도 켜진다(누르면 그 공급자 로그인 창이 열린다).
     var canDeleteAccount: Bool {
-        session != nil && !accountDeletionPassword.isEmpty && !isDeletingAccount
+        guard session != nil, !isDeletingAccount else { return false }
+        return !accountDeletionPassword.isEmpty || accountDeletionSocialProvider != nil
+    }
+
+    /// 〔그룹 개편 · 12-01 · 계약 §3-1〕 비밀번호 대신 다시 로그인할 공급자. nil 이면 지금처럼 비밀번호 길(이메일 계정 · 모름).
+    /// 판정은 CheckCore `AccountProviders` 한 곳(아이폰 · 안드로이드 판 10 과 같은 규칙): 삭제 화면이 열릴 때 읽은 `my_account.providers`
+    /// (같은 계정일 때만) → 없으면 지금 토큰(JWT)의 `app_metadata.providers` → 그것도 모르면 nil.
+    var accountDeletionSocialProvider: SocialProvider? {
+        guard let session else { return nil }
+        let known = accountDeletionProviders.flatMap { $0.userID == session.userID ? $0.providers : nil }
+        return AccountProviders.socialReauthProvider(accountProviders: known, accessToken: session.accessToken)
+    }
+
+    /// 삭제 화면이 열릴 때 로그인 수단을 서버에서 읽는다(`my_account` — 화면의 `.task`). 함수가 없거나 실패하면 토큰 값 그대로다.
+    /// **토큰이 이미 'email' 을 말하면 묻지 않는다** — 이메일 계정은 비밀번호 길이 그대로라(맥은 이메일 신원을 떼는 길이 없다) 지금 사용자
+    /// 전부의 요청이 한 글자도 안 바뀐다. 늦은 답(로그아웃 · 계정 바뀜 · 화면 닫힘)은 버린다.
+    func loadAccountDeletionProviders() async {
+        guard let current = session, showsAccountDeletionInSettings else { return }
+        if AccountProviders.fromAccessToken(current.accessToken)?.contains("email") == true { return }
+        let generation = sessionGeneration
+        guard let account = try? await withSessionRetry({ activeSession in
+            try await service.fetchMyAccount(accessToken: activeSession.accessToken)
+        }) else { return }
+        guard generation == sessionGeneration, session?.userID == current.userID, showsAccountDeletionInSettings,
+              (account.status ?? .ok) == .ok, let providers = account.providers
+        else { return }
+        accountDeletionProviders = AccountDeletionProviders(userID: current.userID, providers: providers)
     }
 
     /// **계정을 영구 삭제한다**(심사 지침 5.1.1(v)). 성공하면 true — 로그인 화면으로 돌아가 있다.
@@ -132,6 +162,9 @@ extension WorkTimerStore {
     ///  4. 성공하면 로그아웃과 같은 로컬 정리 — 서버에 로그아웃을 알리지 않는다(세션이 cascade 로 이미 없다). 로그인 이메일·
     ///     표시 이름도 잊는다(지운 계정의 이메일이 로그인 칸에 남지 않게). 실패하면 로그인 상태를 **그대로** 두고 이유를 말한다.
     /// 재로그인이 만든 두 번째 서버 세션은 RPC 가 실패했을 때 닫는다(성공했으면 cascade 로 이미 없다).
+    ///
+    /// 〔그룹 개편 · 12-01〕 구글 · 애플로만 든 계정(`accountDeletionSocialProvider`)은 1 이 비밀번호 대신 그 공급자로 다시 로그인이다
+    /// (`deleteSocialAccount`). 2~4 는 같은 한 벌(`finishAccountDeletion`)이다.
     @discardableResult
     func deleteMyAccount() async -> Bool {
         guard let current = session else {
@@ -139,6 +172,9 @@ extension WorkTimerStore {
             return false
         }
         guard !isDeletingAccount else { return false }
+        if let provider = accountDeletionSocialProvider {
+            return await deleteSocialAccount(current: current, provider: provider)
+        }
         let password = accountDeletionPassword
         guard !password.isEmpty else {
             accountDeletionNotice = AccountDeletionText.passwordRequired
@@ -176,6 +212,71 @@ extension WorkTimerStore {
             return false
         }
 
+        return await finishAccountDeletion(reauth: reauth, generation: generation)
+    }
+
+    /// 〔그룹 개편 · 12-01 · 심사 지침 5.1.1(v) · 계약 §3-1〕 구글 · 애플로만 든 계정의 영구 삭제 — 비밀번호 대신 그 공급자로 다시 로그인.
+    /// 순서가 계약이다(아이폰 1.0.20 `deleteSocialAccount` 와 같다):
+    ///  1. 다시 확인 = 로그인(`beginSocialLogin`)과 **같은 브라우저 PKCE 길**: `socialAuthorizeURL` → 로그인 창(`groupAccount.presenter` —
+    ///     시험은 대역) → 콜백 code → `exchangePKCE`. 받은 세션은 **들이지 않는다**(삭제 단계만 그 새 토큰을 쓴다).
+    ///     창을 닫으면(취소) 아무것도 지우지 않는다 — 요청 0.
+    ///  2. **같은 사람인지** — 다른 구글 · 애플 계정이면 그 세션만 닫고(signOut) 멈춘다(지금 계정 · 그 계정 둘 다 지우지 않는다).
+    ///  3. 뒤는 비밀번호 길과 한 벌(`finishAccountDeletion`): 사진 → `delete_my_account`(새 토큰) → 로컬 정리.
+    ///
+    /// ★ 애플 연결 끊기(Edge `account-delete-apple`)는 **부르지 않는다.** 맥의 애플 로그인은 브라우저 PKCE 라 애플이 준
+    ///   `authorization_code` 를 GoTrue 가 콜백에서 먼저 써 버린다(안드로이드 판 10 과 같은 처지) — 우리 손에 남는 코드가 없고, 코드 없이
+    ///   빈 본문으로 부르지 않는다(아이폰 `MobileAccountDeletionSocial.swift` 머리말 그대로). 애플 연결 끊기는 최선 노력이고 삭제의 조건이
+    ///   아니다(계약 11-26 결정). 기기 안 애플 로그인으로 코드를 쥐는 아이폰만 철회한다.
+    private func deleteSocialAccount(current: SupabaseSession, provider: SocialProvider) async -> Bool {
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
+        accountDeletionNotice = nil
+        let generation = sessionGeneration
+        let verifier = PKCE.makeVerifier()
+
+        let reauth: SupabaseSession
+        do {
+            let url = try service.socialAuthorizeURL(provider: provider, redirectTo: SocialLoginConfig.redirectURL,
+                                                     codeChallenge: PKCE.challenge(for: verifier))
+            let presenter = groupAccount.presenter ?? {
+                let made = WebAuthSessionPresenter()
+                groupAccount.presenter = made
+                return made
+            }()
+            let callback = try await presenter.authenticate(url: url, callbackScheme: SocialLoginConfig.callbackScheme)
+            guard generation == sessionGeneration else { return false }
+            guard let code = Self.socialAuthCode(from: callback) else {
+                accountDeletionNotice = AccountDeletionSocialText.reauthFailed(provider)
+                return false
+            }
+            reauth = try await service.exchangePKCE(authCode: code, codeVerifier: verifier)
+        } catch is CancellationError {
+            if generation == sessionGeneration { accountDeletionNotice = AccountDeletionSocialText.cancelled }
+            return false
+        } catch {
+            guard generation == sessionGeneration else { return false }
+            switch classifyAuthError(error) {
+            case .cancelled:
+                accountDeletionNotice = AccountDeletionSocialText.cancelled
+            case .transient:
+                accountDeletionNotice = AccountDeletionText.network
+            case .fatal:
+                accountDeletionNotice = AccountDeletionSocialText.reauthFailed(provider)
+            }
+            return false
+        }
+        // 그 사이 로그아웃 · 계정 전환이 있었거나 다시 로그인이 다른 계정이면 **지우지 않는다** — 다시 로그인 세션만 닫는다.
+        guard generation == sessionGeneration, reauth.userID == current.userID else {
+            await service.signOut(accessToken: reauth.accessToken)
+            if generation == sessionGeneration { accountDeletionNotice = AccountDeletionSocialText.mismatch }
+            return false
+        }
+        return await finishAccountDeletion(reauth: reauth, generation: generation)
+    }
+
+    /// 다시 확인 뒤 단계 한 벌(비밀번호 · 구글 · 애플 공용 — 동작 · 요청 바이트는 v0.3.51 그대로): 사진 → `delete_my_account`(다시 확인으로
+    /// 받은 새 토큰) → 로컬 정리. 부르는 쪽이 `isDeletingAccount` 를 쥐고, 같은 사람인지는 이미 봤다.
+    private func finishAccountDeletion(reauth: SupabaseSession, generation: Int) async -> Bool {
         await service.deleteAvatarIfAny(accessToken: reauth.accessToken, userID: reauth.userID)
 
         do {
@@ -208,4 +309,10 @@ extension WorkTimerStore {
         syncMessage = Self.accountDeletedMessage
         return true
     }
+}
+
+/// 삭제 화면이 읽은 `my_account.providers` 와 그 계정 id(다른 계정의 값을 쓰지 않게 — 아이폰 `deletionProviders` 와 같은 쌍).
+struct AccountDeletionProviders: Equatable, Sendable {
+    let userID: String
+    let providers: [String]
 }

@@ -6,7 +6,8 @@ import SwiftUI
 /// 설정 '내 정보' 머리 줄의 [계정 삭제]가 여는 화면. 설정 본문과 **자리를 바꾼다**([차단한 사람]과 같은 규약 — 본문에 펼치면
 /// 이 창의 높이 계약이 흔들린다).
 ///
-/// 위에서 아래로: 뒤로 · 제목 → 무엇이 지워지는지 한 줄 + 목록 → 되돌릴 수 없음 → 제보는 익명으로 남는다 → 비밀번호 →
+/// 위에서 아래로: 뒤로 · 제목 → 무엇이 지워지는지 한 줄 + 목록 → 되돌릴 수 없음 → 제보는 익명으로 남는다 → 비밀번호(구글 · 애플로만
+/// 든 계정은 '그 공급자로 다시 로그인' 한 줄 — 그룹 개편 12-01) →
 /// 결과 한 줄 → [계정 삭제] → (누르면 같은 자리가) [취소] [영구 삭제]. 폰의 계정 삭제 시트(`MeAccountDeletionSheet`)와 같은 순서다.
 ///
 /// **2단 확인이다.** 비밀번호를 넣고 [계정 삭제]를 누르면 같은 줄이 확인 문장 + [취소]·[영구 삭제]로 바뀌고, **두 번째 누름만**
@@ -58,30 +59,35 @@ struct CheckAccountDeletionSettingsPage: View {
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 4) {
-                SecureField(AccountDeletionText.passwordPrompt, text: $store.accountDeletionPassword)
-                    .textFieldStyle(.plain)
-                    .font(.callout)
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(CheckTheme.panel)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .stroke(CheckTheme.border, lineWidth: 1)
-                            )
-                    )
-                    .disabled(deleting)
-                    // 비밀번호를 고치면 무장된 확인을 푼다 — 확인은 '이 비밀번호로 지운다'에 대한 것이다.
-                    .onChange(of: store.accountDeletionPassword) { _, _ in
-                        if store.isConfirmingAccountDeletion { store.isConfirmingAccountDeletion = false }
-                    }
-                    .accessibilityLabel(AccountDeletionText.passwordPrompt)
-                Text(AccountDeletionText.passwordHelp)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let provider = store.accountDeletionSocialProvider {
+                // 〔그룹 개편 · 12-01〕 구글 · 애플로만 든 계정 — 비밀번호가 없다. [영구 삭제]가 그 공급자 로그인 창을 연다.
+                socialReauthRow(provider)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    SecureField(AccountDeletionText.passwordPrompt, text: $store.accountDeletionPassword)
+                        .textFieldStyle(.plain)
+                        .font(.callout)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(CheckTheme.panel)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(CheckTheme.border, lineWidth: 1)
+                                )
+                        )
+                        .disabled(deleting)
+                        // 비밀번호를 고치면 무장된 확인을 푼다 — 확인은 '이 비밀번호로 지운다'에 대한 것이다.
+                        .onChange(of: store.accountDeletionPassword) { _, _ in
+                            if store.isConfirmingAccountDeletion { store.isConfirmingAccountDeletion = false }
+                        }
+                        .accessibilityLabel(AccountDeletionText.passwordPrompt)
+                    Text(AccountDeletionText.passwordHelp)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if let notice = store.accountDeletionNotice {
                 Text(notice)
@@ -92,6 +98,37 @@ struct CheckAccountDeletionSettingsPage: View {
             actionRow(deleting: deleting)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        // 로그인 수단(`my_account.providers`)을 읽어 본인 확인 길을 고른다 — 토큰이 이미 'email' 을 말하면 묻지 않는다(스토어).
+        .task { await store.loadAccountDeletionProviders() }
+    }
+
+    /// 〔그룹 개편 · 12-01〕 소셜 전용 계정의 본인 확인 한 줄(비밀번호 칸 자리 — 같은 높이 · 같은 테두리). 누르는 곳이 아니다
+    /// (삭제는 2단 확인의 [영구 삭제] 하나로만). 글은 아이폰 1.0.20 `deleteAccountSocialHelp` 그대로(`AccountDeletionSocialText`).
+    private func socialReauthRow(_ provider: SocialProvider) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "person.badge.key")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(CheckTheme.secondaryText)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            Text(AccountDeletionSocialText.reauthHelp(provider))
+                .font(.caption)
+                .foregroundStyle(CheckTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(CheckTheme.panel)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(CheckTheme.border, lineWidth: 1)
+                )
+        )
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder

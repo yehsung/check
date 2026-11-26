@@ -229,6 +229,176 @@ func 캐릭터표_마이그레이션은_기존_함수_표_권한에_손대지_�
             "마지막 정의(\(defining.last ?? ""))가 나를 뺀다")
 }
 
+// MARK: - ① 마지막 정의도 숨김 격리를 지난다(파일 이름을 박지 않는다)
+
+/// 모든 파일 중 `public.<name>` 의 마지막 정의(공백 접은 소문자 · 머리부터 본문 닫힘까지)와 그 파일 이름.
+private func aucLatestDefinition(_ name: String) throws -> (file: String, definition: String)? {
+    var latest: (String, String)?
+    for file in try aucMigrationFiles() {
+        let flatFile = aucSquash(aucStripLineComments(try String(contentsOf: file, encoding: .utf8))).lowercased()
+        if let found = aucFunctionDefinition(name, in: flatFile) { latest = (file.lastPathComponent, found) }
+    }
+    return latest
+}
+
+/// 정의(머리 + 본문)에서 달러 인용 사이 본문만.
+private func aucBody(_ definition: String) -> String {
+    guard let asRange = definition.range(of: " as $") else { return definition }
+    let afterAs = definition[asRange.upperBound...]
+    guard let tagEnd = afterAs.firstIndex(of: "$") else { return definition }
+    let tag = "$" + afterAs[afterAs.startIndex..<tagEnd] + "$"
+    let bodyStart = afterAs.index(after: tagEnd)
+    guard let close = afterAs[bodyStart...].range(of: tag, options: .backwards) else { return definition }
+    return afterAs[bodyStart..<close.lowerBound].trimmingCharacters(in: .whitespaces)
+}
+
+/// 괄호 · 작은따옴표 밖의 `separator` 로 자른다(`" and "` · `" or "`).
+private func aucSplitTopLevel(_ text: String, by separator: String) -> [String] {
+    var parts: [String] = []
+    var depth = 0
+    var quoted = false
+    var current = ""
+    var index = text.startIndex
+    while index < text.endIndex {
+        let character = text[index]
+        if character == "'" { quoted.toggle() }
+        if !quoted {
+            if character == "(" { depth += 1 }
+            if character == ")" { depth -= 1 }
+            if depth == 0, text[index...].hasPrefix(separator) {
+                parts.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+                index = text.index(index, offsetBy: separator.count)
+                continue
+            }
+        }
+        current.append(character)
+        index = text.index(after: index)
+    }
+    parts.append(current.trimmingCharacters(in: .whitespaces))
+    return parts
+}
+
+/// 바깥 괄호 한 겹을 벗긴다(전체를 감싼 괄호일 때만).
+private func aucUnwrap(_ text: String) -> String {
+    guard text.hasPrefix("("), text.hasSuffix(")") else { return text }
+    let inner = String(text.dropFirst().dropLast())
+    var depth = 0
+    for character in inner {
+        if character == "(" { depth += 1 }
+        if character == ")" { depth -= 1; if depth < 0 { return text } }
+    }
+    return depth == 0 ? inner : text
+}
+
+/// reach__peers 최종 정의가 **갈래마다**(`return query` 마다) 싣는 사람 칸에 same_visibility 를 거는가. 문제 목록(빈 배열 = 됨).
+private func aucPeersVisibilityProblems(_ definition: String) -> [String] {
+    let body = aucBody(definition)
+    let branches = body.contains("return query") ? Array(body.components(separatedBy: "return query").dropFirst()) : [body]
+    var problems: [String] = []
+    for (index, raw) in branches.enumerated() {
+        let branch = raw.trimmingCharacters(in: .whitespaces)
+        guard branch.hasPrefix("select ") else { problems.append("reach__peers \(index + 1)번째 갈래가 select 가 아니다"); continue }
+        let subject = branch.dropFirst("select ".count).prefix { $0 != "," }
+        if !branch.contains("and public.same_visibility(p_uid, \(subject))") {
+            problems.append("reach__peers \(index + 1)번째 갈래(\(subject))가 same_visibility 를 안 지난다")
+        }
+    }
+    if body.contains("app__mode(") && branches.count < 2 { problems.append("reach__peers 가 모드를 가르는데 갈래를 \(branches.count)개만 찾았다") }
+    return problems
+}
+
+/// rank__visible 최종 정의의 `return <식>;` 마다 남을 참으로 낼 수 있으면 숨김 격리를 지나는가. 문제 목록(빈 배열 = 됨).
+///   받는 꼴: `false` · 식에 same_visibility(보는 사람, 대상) · `if 대상 = 보는 사람 then return true` · 같은 갈래 안 앞쪽에
+///   `if not public.same_visibility(보는 사람, 대상) or … then return false;` 문지기(사이에 elsif · else 가 없고 조건에 and 가 없다).
+private func aucRankVisibilityProblems(_ definition: String) -> [String] {
+    let body = aucBody(definition)
+    let gate = "same_visibility(p_viewer, p_target)"
+    let guardHead = "if not public.\(gate)"
+    var problems: [String] = []
+    var searchStart = body.startIndex
+    var returns = 0
+    while let found = body.range(of: "return ", range: searchStart..<body.endIndex) {
+        searchStart = found.upperBound
+        let expression = body[found.upperBound...].prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces)
+        returns += 1
+        if expression == "false" || expression.contains(gate) { continue }
+        let before = body[body.startIndex..<found.lowerBound]
+        if expression == "true", before.hasSuffix("if p_target = p_viewer then ") || before.hasSuffix("if p_viewer = p_target then ") { continue }
+        if let guardRange = before.range(of: guardHead, options: .backwards) {
+            let guardText = body[guardRange.lowerBound...]
+            if let then = guardText.range(of: " then ") {
+                let condition = guardText[guardText.startIndex..<then.lowerBound]
+                let between = body[then.upperBound..<found.lowerBound]
+                if !condition.contains(" and ") && guardText[then.upperBound...].hasPrefix("return false;")
+                    && !between.contains(" elsif ") && !between.contains(" else ") {
+                    continue
+                }
+            }
+        }
+        problems.append("rank__visible 의 'return \(expression)' 이 숨김 격리(\(gate))를 안 지난다")
+    }
+    if returns == 0 { problems.append("rank__visible 에서 return 을 못 찾았다") }
+    return problems
+}
+
+/// 검토 11-26: 마지막 정의 검사가 가시성을 안 재면, 뒤 파일이 가시성 줄을 빼고 다시 정의해도(로그인한 누구나 숨김 계정 캐릭터를 받는다)
+/// 초록이다 — 그런데 이 표의 숨김 격리를 재는 곳은 Tests 전체에서 이 파일뿐이다. 그래서 **마지막 정의**(모든 파일 · 대소문자 무시)의
+/// where 에 숨김 격리 문 하나는 있어야 한다:
+///   ① `and public.same_visibility(auth.uid(), p.id)` 직접(20260920200000 판), 또는
+///   ② `and (<갈래> or …)` 이고 **갈래마다** 나(`p.id = auth.uid()`) · reach__peers 명단 · rank__visible(보는 사람, p.id, …) ·
+///      same_visibility 중 하나 — 그리고 reach__peers · rank__visible 의 최종 정의가 남을 내는 모든 갈래에서 same_visibility 를 지난다
+///      (G03 20261127100300 판 — 계약 §2-2 '남의 착용 캐릭터').
+/// 모르는 갈래(예: `or true`)가 하나라도 끼거나, 판정 함수의 한 갈래가 숨김 격리를 잃으면 빨갛다.
+@Test
+func 캐릭터표_마지막_정의도_숨김_격리를_지난다() throws {
+    let latest = try #require(try aucLatestDefinition("app_user_characters"), "app_user_characters 정의가 없다")
+    let body = aucBody(latest.definition)
+    let whereHead = "where auth.uid() is not null"
+    let whereRange = try #require(body.range(of: whereHead), "\(latest.file): 마지막 정의에 '\(whereHead)' 가 없다 — 로그인 없이도 돈다")
+    let tail = String(body[whereRange.upperBound...])
+    // 자르기가 앞뒤 공백을 걷으므로 맨 앞 `and` 를 다시 ' and ' 로 잡히게 공백 한 칸을 붙인다.
+    let conditions = aucSplitTopLevel(" " + aucSplitTopLevel(tail, by: " order by ")[0], by: " and ").filter { !$0.isEmpty }
+
+    let selfForms: Set<String> = ["p.id = auth.uid()", "auth.uid() = p.id"]
+    let directGate = "public.same_visibility(auth.uid(), p.id)"
+    let peersForm = #"^p\.id in \(select (\w+)\.user_id from public\.reach__peers\(auth\.uid\(\)\) \1\)$"#
+    let rankForm = #"^public\.rank__visible\(auth\.uid\(\), p\.id, '[a-z_]+'(, '[a-z_]+')?\)$"#
+    var needsPeers = false
+    var needsRank = false
+    var gatedCondition: String?
+    for condition in conditions {
+        let arms = aucSplitTopLevel(aucUnwrap(condition), by: " or ")
+        var usesPeers = false
+        var usesRank = false
+        let allGated = arms.allSatisfy { arm in
+            if selfForms.contains(arm) || arm == directGate { return true }
+            if arm.range(of: peersForm, options: .regularExpression) != nil { usesPeers = true; return true }
+            if arm.range(of: rankForm, options: .regularExpression) != nil { usesRank = true; return true }
+            return false
+        }
+        // 나만 싣는 조건은 숨김 격리 문이 아니다(그래도 새는 사람은 없지만 '남의 착용 캐릭터'가 사라진 것이라 따로 묻는다).
+        if allGated && !arms.allSatisfy(selfForms.contains) {
+            gatedCondition = condition
+            needsPeers = usesPeers
+            needsRank = usesRank
+            break
+        }
+    }
+    let gate = try #require(gatedCondition,
+                            "\(latest.file): app_user_characters 마지막 정의의 where 에 숨김 격리 문이 없다 — 로그인한 누구나 숨김(심사 · 시험) 계정의 캐릭터를 받는다. 조건: \(conditions)")
+    if needsPeers {
+        let peers = try #require(try aucLatestDefinition("reach__peers"), "\(latest.file): 가시성 문이 reach__peers 를 부르는데 그 정의가 없다")
+        let problems = aucPeersVisibilityProblems(peers.definition)
+        #expect(problems.isEmpty, "\(peers.file): \(problems) — app_user_characters 의 가시성 문(\(gate))이 숨김 계정을 싣는다")
+    }
+    if needsRank {
+        let rank = try #require(try aucLatestDefinition("rank__visible"), "\(latest.file): 가시성 문이 rank__visible 을 부르는데 그 정의가 없다")
+        let problems = aucRankVisibilityProblems(rank.definition)
+        #expect(problems.isEmpty, "\(rank.file): \(problems) — app_user_characters 의 가시성 문(\(gate))이 숨김 계정을 싣는다")
+    }
+}
+
 // MARK: - 프로브 규약
 
 @Test

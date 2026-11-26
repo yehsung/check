@@ -276,6 +276,32 @@ struct GroupChatPhotoTests {
             #expect(store.groupChat.photoDraft?.id == draft.id && store.groupChat.photoDraft?.uploaded == false, "고른 사진을 잃었다")
             #expect(store.showsGroupChatPhotoButton)
         }
+        // ①-2 올리기 403 → RPC 가 invalid_photo(파일 없음 — 대개 한 시간 올리기 한도) — '다시 보내 주세요'가 아니라 '잠시 뒤에' ·
+        //      이름은 그대로(검토 chat#6). 한도가 풀린 뒤 다시 [보내기]면 같은 이름으로 올린다.
+        do {
+            let host = "gcp-refused-limit"
+            let store = groupChatPhotoStore(host) { call, index in
+                if call.path.hasPrefix("/storage/v1/object/team-chat-photos/") {
+                    return index == 0
+                        ? Reply(status: 403, body: #"{"statusCode":"403","error":"Unauthorized","message":"new row violates row-level security policy"}"#)
+                        : P.uploaded
+                }
+                switch call.rpc {
+                case "team_chat_send_photo": return index == 0 ? Reply(body: #"{"status":"invalid_photo"}"#) : P.sent(211)
+                case "team_chat_page": return Reply(body: G2.page([]))
+                default: return nil
+                }
+            }
+            defer { groupScreenStopLoops(store) }
+            let draft = try P.draft()
+            store.groupChat.photoDraft = draft
+            #expect(await store.sendGroupChatPhotoDraft() == false)
+            #expect(store.groupChat.notice == GroupChatCopy.photoUploadRefused, "한도 거절에 '다시 보내 주세요'를 띄웠다")
+            #expect(store.groupChat.notice != MessagePhotoText.invalidPhotoNotice)
+            #expect(store.groupChat.photoDraft?.id == draft.id && store.groupChat.photoDraft?.uploaded == false, "고른 사진 · 이름을 잃었다")
+            #expect(await store.sendGroupChatPhotoDraft())
+            #expect(storageCalls(host).map(\.path) == [P.uploadPath(draft.id), P.uploadPath(draft.id)])
+        }
         // ② invalid_photo → 같은 사진 · 새 이름. 다시 [보내기]면 새 이름으로 올린다.
         do {
             let host = "gcp-invalid"
@@ -427,6 +453,11 @@ struct GroupChatPhotoRenderTests {
         let message = try #require(store.groupChat.messages.first { $0.messageId == 202 })
         store.openGroupChatPhotoViewer(message, photo: try #require(store.groupChatPhoto(for: message)))
         try shot("chat-photo-viewer", CheckMenuView(store: store, previewClipsOverflowList: true, previewPlainTextEditors: true))
+
+        // 올리기 한도 거절 — 작성기 아래 한 줄이 잘리지 않는다(글자 수 칸과 함께).
+        store.closeGroupChatPhotoViewer()
+        store.groupChat.notice = GroupChatCopy.photoUploadRefused
+        try shot("chat-photo-refused", panel(store))
 
         // 사진 문 닫힘(버킷 · 함수 없음) — [사진] 단추가 없고 쉬운 한 줄.
         store.closeGroupChatPhotoViewer()

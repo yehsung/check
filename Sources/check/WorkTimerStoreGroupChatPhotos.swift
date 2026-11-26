@@ -11,6 +11,8 @@ import Foundation
 //  · 같은 소문자 uuid 가 파일 이름과 `p_client_message_id` 를 **겸한다** — 답을 못 받은 실패는 같은 이름 · 같은 키로 한 번 더 보낸다
 //    (서버가 duplicate 로 한 글에 접는다). 올리기 409 는 우리 앞 시도가 올린 우리 파일이다(성공).
 //  · 올리기가 거절되면(403 — 그룹원 아님 · 한 시간 60장 · 정지 · 문 닫힘) 그 경로로 RPC 를 한 번 불러 **사유를 가른다**(1:1 과 같다).
+//    그 RPC 가 `invalid_photo` 면 파일이 없다는 뜻이다(그룹원 · 정지 · 조용한 시간은 RPC 가 제 사유로 답한다) — 남은 까닭은 대개
+//    한 시간 올리기 한도라 '다시 보내 주세요'가 아니라 '잠시 뒤에'로 알리고 이름도 그대로 둔다(검토 chat#6 — 바로 다시 보내도 같은 403).
 //  · `invalid_photo`(경로 · 크기 · 이미 다른 글에 붙은 사진)는 같은 사진을 **새 이름**으로 다시 올리게 둔다.
 //
 // 문(두 겹): [사진] 단추 · 붙여넣기 · 그림 받기 모두 `showsGroupChat`(groups_ui ∧ group ∧ team_chat ∧ 고른 그룹) 뒤다 — legacy(켜는 날 전)는
@@ -168,11 +170,12 @@ extension WorkTimerStore {
         groupChat.notice = nil
         defer { if sessionGen == sessionGeneration { groupChat.sending = false } }
 
+        var uploadRefused = false
         if !draft.uploaded {
             switch await uploadGroupChatPhotoForSend(draft: draft, teamID: teamID, userID: me, generation: sessionGen) {
             case .uploaded: markGroupChatPhotoDraft(draft, uploaded: true)
             // 거절 — 그 경로로 RPC 를 한 번 불러 사유를 가른다(그룹원 아님 · 정지 · 조용한 시간 · 파일 없음).
-            case .refused: break
+            case .refused: uploadRefused = true
             case .handled: return false
             }
         }
@@ -217,6 +220,10 @@ extension WorkTimerStore {
             if let caption, GroupChatRules.trimmed(groupChat.draft) == caption { groupChat.draft = "" }
             if groupChat.teamID == teamID { await loadGroupChat() }
             return true
+        case .invalidPhoto where uploadRefused, .invalid where uploadRefused:
+            // 올리기가 거절돼 파일이 없다(RPC 가 다른 사유를 말하지 않았다 — 대개 한 시간 올리기 한도). 바로 다시 보내도 같은 거절이라
+            // '잠시 뒤에'로 알린다. 이름은 그대로(올라간 적이 없다) · 사진은 남는다.
+            groupChat.notice = GroupChatCopy.photoUploadRefused
         case .invalidPhoto, .invalid:
             // 그 이름은 서버가 안 받는다 — 같은 사진을 **새 이름**으로 다시 올리게 둔다(사진은 남는다).
             renewGroupChatPhotoDraft(draft)

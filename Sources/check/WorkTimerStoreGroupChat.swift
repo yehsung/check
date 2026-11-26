@@ -199,6 +199,8 @@ enum GroupChatCopy {
     static let photoUnavailable = MessagePhotoText.unavailable
     /// 사진 보내기가 이 서버에 아직 없다(버킷 · 함수 없음).
     static let photoClosed = "사진 보내기는 아직 열리지 않았어요"
+    /// 올리기가 거절됐고 서버가 다른 사유를 말하지 않았다(대개 한 시간 올리기 한도) — 바로 다시 보내도 같다.
+    static let photoUploadRefused = "사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요"
     static let footnote = "들어온 뒤의 글만 보여요 · 30일이 지나면 지워져요"
     static let mutedNote = "이 방 알림을 꺼 두었어요"
 }

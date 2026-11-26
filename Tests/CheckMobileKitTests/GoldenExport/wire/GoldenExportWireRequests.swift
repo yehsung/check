@@ -720,8 +720,64 @@ struct GoldenExportWireRequests {
             WireCall(id: "reportTarget", responses: [WireRequestRecorder.pgrst202]) { s, t in
                 try await s.reportTarget(accessToken: t, kind: .teamChat, reason: "spam", ref: "123", teamID: Self.groupTeam)
             },
+            // ---- 판 10 다시 뽑기 3(WP-20 · 공용 층 09a81649 + 아이폰 e2d51ab4): 아이폰 1.0.20 이 더 부르기 시작해 'g1' 태그를 못 다는 열 —
+            //      별명 확인(anon · 로그인 둘) · 소셜 첫 로그인 · 내 계정 · 순위 스위치 · 소셜 로그인(주소 · PKCE · id_token) · 대화방 사진 셋.
+            //      RPC 넷 · 사진 보내기는 '함수 없음'(PGRST202 → nil)으로 요청 바이트만 잠근다. GoTrue 교환 둘은 RPC 가 아니라 토큰 응답으로
+            //      세션 디코드까지, 사진 올리기 · 받기는 1:1 사진 case 와 같은 꼴(경로 → 서명 → 바이트). 로그인 주소는 요청이 없다(결과 = 주소).
+            //      Kotlin 은 core/net 의 같은 이름으로 옮긴다(id_token 은 안드로이드에 길이 없어 — §13-6 M — 시험이 같은 바탕으로 바이트를 짓는다) ----
+            WireCall(id: "checkDisplayName", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.checkDisplayName(" 새봄 ") },
+            WireCall(id: "checkDisplayName(token)", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.checkDisplayName("새봄", accessToken: t)
+            },
+            WireCall(id: "completeProfile", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.completeProfile(accessToken: t, displayName: "새봄", ageConfirmed: true, termsVersion: "2026-12-01")
+            },
+            WireCall(id: "fetchMyAccount", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.fetchMyAccount(accessToken: t) },
+            WireCall(id: "setRankVisibility", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.setRankVisibility(accessToken: t, board: .minigame, scope: .global, on: false)
+            },
+            WireCall(id: "socialAuthorizeURL") { s, _ in
+                try s.socialAuthorizeURL(provider: .google, redirectTo: "aingcheck://auth/callback",
+                                         codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+            },
+            WireCall(id: "exchangePKCE", responses: [.json(Self.socialTokenReply)]) { s, _ in
+                try await s.exchangePKCE(authCode: "code-1", codeVerifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+            },
+            WireCall(id: "exchangeIDToken", responses: [.json(Self.socialTokenReply)]) { s, _ in
+                try await s.exchangeIDToken(provider: .apple, idToken: "id-token-1", nonce: "nonce-1")
+            },
+            WireCall(id: "uploadGroupChatPhoto") { s, t in
+                try await s.uploadGroupChatPhoto(accessToken: t, teamID: Self.groupTeam, userID: u, jpeg: Data("JPEG-BYTES".utf8), id: Self.photoID)
+            },
+            WireCall(id: "sendGroupChatPhoto", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.sendGroupChatPhoto(accessToken: t, teamID: Self.groupTeam, photoPath: "\(Self.groupTeam)/\(u)/\(Self.photoID).jpg",
+                                               width: 1_600, height: 1_200, body: nil, clientMessageID: Self.photoID)
+            },
+            WireCall(id: "sendGroupChatPhoto(body)", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.sendGroupChatPhoto(accessToken: t, teamID: Self.groupTeam, photoPath: "\(Self.groupTeam)/\(u)/\(Self.photoID).jpg",
+                                               width: 1_600, height: 1_200, body: "주말 사진", clientMessageID: Self.photoID)
+            },
+            WireCall(id: "fetchGroupChatPhotoData", responses: [
+                .json(#"{"signedURL":"/object/sign/team-chat-photos/\#(Self.groupTeam)/\#(p)/\#(Self.photoID).jpg?token=signed-token"}"#),
+                .json("JPEG-BYTES"),
+            ]) { s, t in
+                try await s.fetchGroupChatPhotoData(accessToken: t, path: "\(Self.groupTeam)/\(p)/\(Self.photoID).jpg")
+            },
+            // 아이폰 1.0.20 계정 삭제의 애플 연결 끊기(Edge `account-delete-apple` — CheckMobileKit `MobileAccountDeletionSocial.swift`). 태그를 못 다는
+            // 폰 메서드라 case 로 둔다: 지웠다는 표시(JSON 불 true)와 함수 없음(404 → 철회 못 함). 안드로이드는 애플 코드가 없어 평소엔 `{}` 를 싣는다.
+            WireCall(id: "revokeAppleBeforeDeletion", responses: [.json(#"{"status":"ok","apple_revoked":true,"deleted":true}"#)]) { s, t in
+                await s.revokeAppleBeforeDeletion(accessToken: t, authorizationCode: "apple-code-1", clientID: "golden.invalid.client")
+            },
+            WireCall(id: "revokeAppleBeforeDeletion#missing", responses: [
+                .json(#"{"code":"NOT_FOUND","message":"Requested function was not found"}"#, status: 404),
+            ]) { s, t in
+                await s.revokeAppleBeforeDeletion(accessToken: t, authorizationCode: "apple-code-1", clientID: "golden.invalid.client")
+            },
         ]
     }
+
+    /// 판 10 다시 뽑기 3 의 GoTrue 토큰 응답(PKCE · id_token 같은 봉투 — 로그인 응답과 같은 꼴).
+    static let socialTokenReply = #"{"access_token":"social-access","token_type":"bearer","expires_in":3600,"refresh_token":"social-refresh","user":{"id":"\#(WireGoldenValues.userID)","email":"a@b.invalid"}}"#
 
     /// 판 10 다시 뽑기 2 의 그룹 id(소문자 uuid — 서버 키 `p_team_id` 는 글자 그대로 싣는다).
     static let groupTeam = "ef000000-0000-4000-8000-0000000000ef"
@@ -913,17 +969,18 @@ struct GoldenExportWireRequests {
         // (core/net GroupLayerRpcRequestTest · AppBootstrapDecodeTest · SocialAuthRequestTest · core/session · core/stores 의 판 10 시험)이
         // 계약서로 잠근다 — 이 골든의 case 가 아니다. 폰 소스(아이폰 I3)가 부르기 시작하면 phoneCalledNames 가 빨갛게 잡는다(그때 case 로).
         // 〔WP-20 다시 뽑기 2〕 아이폰 1.0.20(0e30cf38)이 부르기 시작한 스물여덟은 이 목록에서 빼 case 로 옮겼다(calls 맨 뒤 '판 10 다시 뽑기 2').
-        "checkDisplayName": "g1", "completeProfile": "g1", "fetchMyAccount": "g1", "setFocusMode": "g1",
-        "setRankVisibility": "g1", "fetchAppNoticeFeed": "g1",
+        // 〔WP-20 다시 뽑기 3〕 아이폰 1.0.20(e2d51ab4)이 더 부르기 시작한 열(checkDisplayName · completeProfile · fetchMyAccount ·
+        // setRankVisibility · socialAuthorizeURL · exchangePKCE · exchangeIDToken · uploadGroupChatPhoto · sendGroupChatPhoto ·
+        // fetchGroupChatPhotoData)도 이 목록에서 빼 case 로 옮겼다(calls 맨 뒤 '판 10 다시 뽑기 3').
+        "setFocusMode": "g1", "fetchAppNoticeFeed": "g1",
         "loadBootstrap": "g1", "loadMyGroups": "g1",
         "createGroupOrTeam": "g1", "joinGroup": "g1",
         "loadInviteCode": "g1",
-        "fetchMyWorkState": "g1", "sendGroupChatPhoto": "g1",
-        "socialAuthorizeURL": "g1", "exchangePKCE": "g1", "exchangeIDToken": "g1", "hideGroupMegaphone": "g1",
+        "fetchMyWorkState": "g1",
+        "hideGroupMegaphone": "g1",
         // 공용 층 72fecd73 이 더한 판 10 몫(아이폰은 아직 안 부름 — Android 판 10 은 Kotlin 전용 시험이 잠금): 대결 묶음(게임 추가 84769fd8 —
-        // 빠른 문구 · 범위 순위 · 대결 순위 스위치, Kotlin core/wire DuelQuickPhrasesWire · DuelRankScopeWire) · 대화방 사진 올리기 · 받기(3물결 0d56254d).
+        // 빠른 문구 · 범위 순위 · 대결 순위 스위치, Kotlin core/wire DuelQuickPhrasesWire · DuelRankScopeWire).
         "duelQuickPhrases": "g1", "duelScopedRanking": "g1", "setDuelRankVisibility": "g1",
-        "uploadGroupChatPhoto": "g1", "fetchGroupChatPhotoData": "g1",
     ]
 
     /// 폰 소스(주석을 걷은 글자)에서 `.이름(` 으로 부르는 서비스 메서드 이름.

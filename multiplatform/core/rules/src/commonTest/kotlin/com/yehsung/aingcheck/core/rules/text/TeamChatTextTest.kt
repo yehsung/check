@@ -2,6 +2,7 @@
 // 〔판 10 · WP-12〕 대화방 보내기 상태값 → 문구 · 효과(방 닫기 · 숨김 · 사진 새 이름) · 미리보기 글자.
 package com.yehsung.aingcheck.core.rules.text
 
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoRefusal
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -44,20 +45,55 @@ class TeamChatTextTest {
     }
 
     // 없으면: 한 시간 60장 거절(invalid_photo + reason rate_limited — 계약 §13-7 11-26 · G10)이 '다시 보내 주세요'로 보여 바로 다시 눌러도
-    // 같은 거절을 받는다. 다른 사유 · 사유 없음(11-27 전 서버)은 지금 그대로. 글 보내기는 사유가 와도 invalid_photo 를 모른다.
+    // 같은 거절을 받거나, 세 기기 공용 문구(맥 `GroupChatPhotoText.rateLimited` — 'N분 뒤에')와 글자가 갈린다. 글 보내기는 사유가 와도
+    // invalid_photo 를 모른다. 〔WP-20 다시 뽑기 3〕 사유별 이름 처리는 맥 `handleGroupChatPhotoRefusal` 표 그대로.
     @Test
     fun photoRateLimitedReasonSaysWaitInsteadOfRetry() {
-        val limited = TeamChatText.sendEffect("invalid_photo", photo = true, reason = "rate_limited")
-        assertEquals("사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요", limited.notice)
-        assertEquals(TeamChatText.photoRateLimited, limited.notice)
-        assertFalse(limited.renewsPhoto, "올라간 파일이 없다 — 새 이름이 필요 없다")
-        for (reason in listOf(null, "bad_path", "bad_size", "missing", "used", "something_new")) {
-            val effect = TeamChatText.sendEffect("invalid_photo", photo = true, reason = reason)
-            assertEquals(TeamChatText.invalidPhoto, effect.notice, "reason=$reason")
-            assertTrue(effect.renewsPhoto, "reason=$reason")
+        val limited = TeamChatText.sendEffect("invalid_photo", photo = true, refusal = GroupChatPhotoRefusal.of("rate_limited", 1200))
+        assertEquals("한 시간에 보낼 수 있는 사진을 다 보냈어요 · 20분 뒤에 다시 보내 주세요", limited.notice)
+        assertEquals(TeamChatText.photoRateLimited(1200), limited.notice)
+        assertTrue(limited.keepsPhotoName, "올라간 파일이 없다 — 같은 이름으로 다시 올린다")
+        assertFalse(limited.renewsPhoto)
+        val noSeconds = TeamChatText.sendEffect("invalid_photo", photo = true, refusal = GroupChatPhotoRefusal.of("rate_limited", null))
+        assertEquals("한 시간에 보낼 수 있는 사진을 다 보냈어요 · 1분 뒤에 다시 보내 주세요", noSeconds.notice, "남은 초가 없으면 60초 → 1분")
+        assertEquals(MessageNoticeText.invalid, TeamChatText.sendEffect("invalid_photo", photo = false, refusal = GroupChatPhotoRefusal.of("rate_limited", 60)).notice)
+        assertEquals(
+            TeamChatText.flood,
+            TeamChatText.sendEffect("flood", photo = true, refusal = GroupChatPhotoRefusal.of("rate_limited", 60)).notice,
+            "사유는 invalid_photo 에만",
+        )
+    }
+
+    // 없으면: 사유마다 사진 이름 처리가 맥과 갈린다 — 서버가 '파일 없음'이라 했는데 새 이름을 지어 같은 사진이 두 장 올라가거나, 경로 · 크기 ·
+    // 이미 붙은 사진인데 같은 이름을 다시 써 같은 거절을 받는다. 올리기가 거절된 뒤(403)의 '파일 없음' · 사유 없음은 '잠시 뒤에'(맥 photoUploadRefused).
+    @Test
+    fun photoRefusalNamingMatchesMac() {
+        fun effect(reason: String?, uploadRefused: Boolean) =
+            TeamChatText.sendEffect("invalid_photo", photo = true, refusal = GroupChatPhotoRefusal.of(reason, null), uploadRefused = uploadRefused)
+        val missingAfterUpload = effect("missing", uploadRefused = false)
+        assertEquals(TeamChatText.invalidPhoto, missingAfterUpload.notice)
+        assertTrue(missingAfterUpload.keepsPhotoName, "올렸는데 없다 — 같은 이름으로 다시 올린다")
+        assertFalse(missingAfterUpload.renewsPhoto)
+        val missingAfterRefusal = effect("missing", uploadRefused = true)
+        assertEquals("사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요", missingAfterRefusal.notice)
+        assertEquals(TeamChatText.photoUploadRefused, missingAfterRefusal.notice)
+        assertTrue(missingAfterRefusal.keepsPhotoName)
+        for (reason in listOf("bad_path", "bad_size", "used", "something_new")) {
+            for (refused in listOf(false, true)) {
+                val e = effect(reason, refused)
+                assertEquals(TeamChatText.invalidPhoto, e.notice, "reason=$reason uploadRefused=$refused")
+                assertTrue(e.renewsPhoto, "새 이름: reason=$reason")
+                assertFalse(e.keepsPhotoName, "reason=$reason")
+            }
         }
-        assertEquals(MessageNoticeText.invalid, TeamChatText.sendEffect("invalid_photo", photo = false, reason = "rate_limited").notice)
-        assertEquals(TeamChatText.flood, TeamChatText.sendEffect("flood", photo = true, reason = "rate_limited").notice, "사유는 invalid_photo 에만")
+        val oldServer = effect(null, uploadRefused = false)
+        assertEquals(TeamChatText.invalidPhoto, oldServer.notice, "사유 없음(옛 서버) · 올렸다 — 새 이름")
+        assertTrue(oldServer.renewsPhoto)
+        val oldServerRefused = effect(null, uploadRefused = true)
+        assertEquals(TeamChatText.photoUploadRefused, oldServerRefused.notice, "사유 없음 · 올리기 거절 — '잠시 뒤에' · 이름 그대로")
+        assertTrue(oldServerRefused.keepsPhotoName)
+        assertFalse(oldServerRefused.renewsPhoto)
+        assertEquals(TeamChatText.invalidPhoto, effect("", uploadRefused = false).notice, "빈 사유 = 사유 없음")
     }
 
     // 없으면: 대화방 줄 미리보기가 빈칸이거나 클라가 이름을 지어낸다(탈퇴한 사람은 서버 글 '탈퇴한 사용자' 그대로).

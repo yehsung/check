@@ -45,6 +45,9 @@ package enum GroupWrite: Equatable, Sendable {
     case joinPublic(groupID: String)
     /// `team_chat_send` — `clientMessageID` 는 이 글 하나의 uuid(다시 보내도 같은 값 — 서버가 한 번만 넣는다).
     case chatSend(groupID: String, body: String, clientMessageID: String)
+    /// 사진 글: 버킷 `team-chat-photos` 에 올리고(`<그룹>/<나>/<photoID>.jpg`) `team_chat_send_photo`. `photoID` 가 파일 이름이자
+    /// `p_client_message_id` 다(다시 보내도 같은 값 — 올리기 409 는 우리 앞 시도, 서버는 같은 글로 접는다).
+    case chatSendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?)
     /// `team_chat_mark_read(p_team_id, p_up_to)`.
     case chatMarkRead(groupID: String, upTo: Int64)
     /// `team_create` — `requestID` 는 만들기 화면을 연 때의 uuid(두 번 눌러도 그룹은 하나 — 계약 l.407).
@@ -79,6 +82,8 @@ package enum GroupRefresh: Equatable, Sendable {
     case rankings
     /// 내 그룹 목록 · 대화방 안 읽음(당겨서 새로 고침).
     case groups
+    /// 순위 공개 스위치의 지금 값(`my_account.rank` — 설정 화면을 열 때 · 60초 하한).
+    case rankSwitches
 }
 
 /// 쓰기의 서버 답. `invite` 는 코드 바꾸기, `decision` 은 가입 요청 처리의 답이다.
@@ -117,8 +122,14 @@ package final class GroupsStore {
     /// 메시지 탭 맨 위 '그룹 대화방' 묶음(마지막 글 시각 순).
     package private(set) var chatRows: [GroupChatRowState] = []
     /// 열린(또는 데모로 채운) 방의 글. 넘김 뒤 `team_chat_page` 가 채운다.
-    package private(set) var roomMessages: [String: [GroupChatMessageState]] = [:]
+    package internal(set) var roomMessages: [String: [GroupChatMessageState]] = [:]
     @ObservationIgnored private var localMessageSerial: Int64 = -1
+
+    /// 서버 없이 세우는 내 글의 임시 id(음수 — 데모 사진 글).
+    func localMessageSerialForPhoto() -> Int64 {
+        defer { localMessageSerial -= 1 }
+        return localMessageSerial
+    }
     /// 보내는 중 · 실패한 내 글(임시 id) → 그 글의 uuid(다시 보내도 같은 값).
     @ObservationIgnored private var clientMessageIDs: [Int64: String] = [:]
     /// 그룹 라우트가 남긴 열 화면(`openRoute`). 그룹 화면 · 내 그룹 시트가 `consumeRoutePanel()` 로 꺼낸다.
@@ -145,8 +156,22 @@ package final class GroupsStore {
     @ObservationIgnored package var refreshCall: ((GroupRefresh) -> Void)?
     /// 앞 글이 더 있는 방(위로 올리면 더 읽는다).
     package private(set) var roomHasMore: Set<String> = []
+    // 대화방 사진(MS-02 · 명세 쓰기 칸 — `GroupChatPhotos.swift`).
+    /// 사진 그림 캐시(메모리만 · 경로가 열쇠 · 계정이 바뀌면 비움 — 1:1 사진과 같은 부품).
+    @ObservationIgnored package let photoImages = MessagesPhotoImageCache()
+    /// 그림 받기(`fetchGroupChatPhotoData`). nil = 데모(받지 않는다 — 자리표).
+    @ObservationIgnored package var photoFetch: (@MainActor (String) async throws -> Data)?
+    /// 이 기기 계정(사진 캐시 주인 · 올릴 경로의 둘째 폴더).
+    @ObservationIgnored package var photoOwner: String?
+    /// 고른 사진(미리 보기 · 보내기 전). 방마다 하나가 아니라 앱에 하나 — 방을 나가면 버린다.
+    package internal(set) var photoDraft: GroupChatPhotoDraft?
+    package internal(set) var photoPreparing = false
+    package internal(set) var isSendingPhoto = false
+    @ObservationIgnored var photoPrepareToken = 0
     /// 신고 함수가 있나(`report_target` — 없으면 깃발 · 신고 단추를 숨긴다, 명세 7-3).
     package var canReport = false
+    /// 그룹 대화방 문(`mode == group ∧ groups_ui ∧ team_chat` — 안드로이드 판 10 과 같은 판정). 열려야 나 탭 설정에 '그룹 대화방' 알림 줄이 선다.
+    package var teamChatOpen = false
 
     // 공개 그룹 찾기(명세 7-1).
     package private(set) var publicRows: [GroupPublicRowState] = []
@@ -171,8 +196,20 @@ package final class GroupsStore {
     /// 그룹 × 근무 — "그룹 id#몇 주 전" → 사람별 줄.
     package private(set) var personRanking: [String: [GroupPersonRankRowState]] = [:]
     package private(set) var personWeeksAgo = 0
-    /// '전체 순위 공개'를 켠 판(need_opt_in 이 아닌 판). 켜기는 넘김 뒤 set_rank_visibility(판, global, true).
-    package private(set) var globalOptIn: Set<GroupGlobalBoard> = []
+    // 순위 공개 스위치(명세 12-4 · RK-02 · 계약 §13-7 `my_account.rank` · `set_rank_visibility`) — `GroupsRankSwitches.swift`.
+    /// 전체 순위 문(`mode == group ∧ global_rank`). 닫히면 '전체 순위 공개' 줄 · 순위 탭 [켜기] 카드가 서지 않는다.
+    package var globalRankOpen = false
+    /// 스위치 여섯의 지금 값. nil = 아직 모름(줄은 끈 채 잠근다 — 지어내지 않는다).
+    package internal(set) var rankSwitches: RankVisibility?
+    /// 서버에 `my_account`(또는 그 `rank` 칸) · `set_rank_visibility` 가 없다 — 전체 · 대결 줄을 숨긴다.
+    package internal(set) var rankSwitchesUnavailable = false
+    package internal(set) var rankSwitchesLoadFailed = false
+    /// 저장 중인 칸("token.global" 꼴) — 그 스위치를 잠근다.
+    package internal(set) var savingRankSwitches: Set<String> = []
+    /// 저장 실패 한 줄(설정 화면 순위 공개 절 아래).
+    package var rankNotice: String?
+    /// 스위치 한 칸 저장 → 서버(`GroupsSync`). nil = 데모(로컬로만 바꾼다).
+    @ObservationIgnored package var rankCall: ((RankBoardKind, RankScope, Bool) async -> GroupRankSaveResult)?
 
     // 나이 · 약관 한 번 확인(SF-09 · `GroupConsent.swift`). nil = 띄울 것 없음.
     package internal(set) var consent: GroupConsentState?
@@ -424,12 +461,18 @@ package final class GroupsStore {
         chatRows = []
         roomMessages = [:]
         isVisible = false
+        teamChatOpen = false
         rankingsShowsAll = false
         leagueByWeek = [:]
         leagueWeeksAgo = 0
         personRanking = [:]
         personWeeksAgo = 0
-        globalOptIn = []
+        globalRankOpen = false
+        rankSwitches = nil
+        rankSwitchesUnavailable = false
+        rankSwitchesLoadFailed = false
+        savingRankSwitches = []
+        rankNotice = nil
         consent = nil
         consentOnScreen = false
         routePanel = nil
@@ -438,6 +481,12 @@ package final class GroupsStore {
         outgoingRequests = []
         roomHasMore = []
         clientMessageIDs = [:]
+        photoImages.wipe()
+        photoOwner = nil
+        photoDraft = nil
+        photoPreparing = false
+        isSendingPhoto = false
+        photoPrepareToken += 1
         publicRows = []
         publicQuery = ""
         publicNext = nil
@@ -475,11 +524,9 @@ package final class GroupsStore {
 
     /// 서버(또는 데모)에서 받은 순위. `league` 는 몇 주 전 → 줄, `people` 은 (그룹 id, 몇 주 전) → 줄.
     package func applyRankings(league: [Int: [GroupLeagueRowState]] = [:],
-                               people: [(groupID: String, weeksAgo: Int, rows: [GroupPersonRankRowState])] = [],
-                               globalOptIn: Set<GroupGlobalBoard>? = nil) {
+                               people: [(groupID: String, weeksAgo: Int, rows: [GroupPersonRankRowState])] = []) {
         for (weeks, rows) in league { leagueByWeek[weeks] = rows }
         for entry in people { personRanking[Self.personKey(entry.groupID, entry.weeksAgo)] = entry.rows }
-        if let globalOptIn { self.globalOptIn = globalOptIn }
     }
 
     /// 리그에 나가는 줄(1인당 평균 큰 순 · 같으면 이름순).
@@ -504,11 +551,6 @@ package final class GroupsStore {
     /// ‹ › — delta -1 = 한 주 앞으로(과거), +1 = 뒤로(이번 주 쪽). 이번 주 ~ 6주 전 밖으로는 안 간다.
     package func stepLeagueWeek(by delta: Int) { leagueWeeksAgo = Self.stepped(leagueWeeksAgo, by: delta) }
     package func stepPersonWeek(by delta: Int) { personWeeksAgo = Self.stepped(personWeeksAgo, by: delta) }
-
-    package func needsGlobalOptIn(_ board: GroupGlobalBoard) -> Bool { !globalOptIn.contains(board) }
-
-    /// need_opt_in 카드의 [켜기] — 확인 없이 켠다(명세 12-2 ◇). 서버(set_rank_visibility)는 넘김 뒤 잇는다.
-    package func optInGlobal(_ board: GroupGlobalBoard) { globalOptIn.insert(board) }
 
     private static func personKey(_ groupID: String, _ weeksAgo: Int) -> String { "\(groupID)#\(weeksAgo)" }
 

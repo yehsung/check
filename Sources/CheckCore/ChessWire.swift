@@ -58,6 +58,9 @@ package nonisolated enum ChessRPCStatus: String, Equatable, Hashable, Sendable, 
     case offerPending = "offer_pending"
     /// 무승부 응답인데 상대의 제안이 없다.
     case noOffer = "no_offer"
+    /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 · 대결 05e — 두 모드 다). 신청 · 수락(수락만 — 거절 · 취소는 열림) · 대기방이
+    /// 맨 앞에서 낸다. 문구는 대결 8종 공용 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
+    case suspended
     case unknown
 
     package init(from decoder: any Decoder) throws {

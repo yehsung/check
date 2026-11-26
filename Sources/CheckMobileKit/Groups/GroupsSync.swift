@@ -32,6 +32,9 @@ package final class GroupsSync {
     private var ownProfileReads = 0
     /// 남이 띄운 소속 읽기(로그인 직후 · 지금 탭 가입 뒤)의 답 — 문이 열려 있으면 비춘다.
     private var pendingList: GroupList?
+    /// 순위 공개 스위치를 마지막으로 읽은 때(60초 하한 — 맥 · 안드로이드와 같다).
+    private var rankSwitchesReadAt: Date?
+    package static let rankSwitchesMinInterval: TimeInterval = 60
 
     package init(groups: GroupsStore, context: MobileContext) {
         self.groups = groups
@@ -40,13 +43,25 @@ package final class GroupsSync {
         groups.readCall = { [weak self] read in await self?.read(read) ?? .failed }
         groups.refreshCall = { [weak self] refresh in self?.handle(refresh) }
         groups.consentConfirmCall = { [weak self] terms in await self?.confirmAge(terms) ?? false }
+        groups.photoFetch = { [weak self] path in
+            guard let self else { throw CancellationError() }
+            let generation = self.context.generation
+            let service = self.context.service
+            let data = try await self.context.withMobileSessionRetry { session in
+                try await service.fetchGroupChatPhotoData(accessToken: session.accessToken, path: path)
+            }
+            guard generation == self.context.generation else { throw CancellationError() }
+            return data
+        }
+        groups.rankCall = { [weak self] board, scope, on in await self?.saveRankSwitch(board, scope, on) ?? .failed }
         context.session.onBootstrap = { [weak self] boot in self?.apply(boot) }
         context.session.onGroupsLoaded = { [weak self] list in self?.receive(list) }
     }
 
     // MARK: - 사건
 
-    /// 로그인 뒤 · 앞으로 올 때. 5분 박자를 건다 — 그 순간의 부트는 세션 스토어가 이미 물었다(로그인 직후 · `appDidBecomeActive`).
+    /// 로그인 뒤 · 앞으로 올 때. 5분 박자를 건다 — 그 순간의 서버 문은 세션 스토어가 이미 물었다(로그인 직후 · `appDidBecomeActive`).
+    /// 박자마다 세션 스토어의 '서버 문 다시 확인'(client_release + app_bootstrap → 막기 판정 — 계약 §7-2 '5분마다')을 시킨다.
     package func activate() {
         bootstrapLoop?.cancel()
         bootstrapLoop = Task { [weak self] in
@@ -73,6 +88,7 @@ package final class GroupsSync {
         running = []
         again = []
         pendingList = nil
+        rankSwitchesReadAt = nil
     }
 
     /// 실시간 새 신호 셋(계약 판 1 §5-1). 페이로드는 쓰지 않는다 — 신호는 '다시 읽어라'의 초인종이다.
@@ -92,6 +108,10 @@ package final class GroupsSync {
         case .groups: coalesce("groups") { await $0.refreshGroups() }
         case .detail(let id): coalesce("detail:\(id)") { await $0.refreshDetail(id) }
         case .rankings: coalesce("rankings") { await $0.refreshRankings() }
+        case .rankSwitches:
+            if let at = rankSwitchesReadAt, !groups.rankSwitchesLoadFailed,
+               context.clock.now().timeIntervalSince(at) < Self.rankSwitchesMinInterval { return }
+            coalesce("rankSwitches") { await $0.refreshRankSwitches() }
         }
     }
 
@@ -113,10 +133,10 @@ package final class GroupsSync {
 
     // MARK: - 부트
 
-    /// 세션 스토어에 부트를 묻게 한다. 답은 `onBootstrap` → `apply(_:)` 로 이 함수가 돌아오기 전에 놓인다.
-    /// `joinsRunning` = 도는 읽기에 합류(5분 박자). `app_config` 신호는 false — 도는 읽기 뒤에 한 바퀴 더(바뀐 뒤의 값).
+    /// 세션 스토어에 서버 문(부트 · 판 정보)을 다시 묻게 한다. 부트 답은 `onBootstrap` → `apply(_:)` 로 이 함수가 돌아오기 전에 놓인다.
+    /// `joinsRunning` = 5분 박자(도는 부트 읽기에 합류). `app_config` 신호는 false — 도는 읽기 뒤에 한 바퀴 더(바뀐 뒤의 값).
     package func refreshBootstrap(joinsRunning: Bool = true) async {
-        _ = await context.session.refreshBootstrap(joinsRunning: joinsRunning)?.value
+        await context.session.recheckServerGate(joinsRunning ? .periodic : .appConfig)?.value
     }
 
     /// 부트 한 장을 화면에 놓는다(시험이 바로 부른다).
@@ -129,6 +149,11 @@ package final class GroupsSync {
         groups.applyLimits(teamsMax: boot.limits?.teamsMax, createAbility: GroupsServerMapping.createAbility(boot.me))
         // report_target 은 두 모드 다 있다(§13-6 A) — 다만 신고 단추가 서는 화면은 그룹 화면뿐이라 문을 따라간다.
         groups.canReport = gates.groupsUI
+        groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
+        groups.globalRankOpen = gates.isGroupMode && gates.globalRank
+        groups.photoOwner = context.session.userID
+        // 문이 막 열렸으면 순위 공개 스위치 값도 한 번(순위 탭 '켜면 보여요' 카드 · 설정 줄의 재료).
+        if gates.groupsUI, !wasVisible { coalesce("rankSwitches") { await $0.refreshRankSwitches() } }
         if gates.groupsUI {
             if !wasVisible, let list = context.session.groupList, list.mode?.isGroup == true {
                 // 문이 막 열렸고 로그인 직후 읽기가 이미 group 목록을 받아 두었다 — 다시 읽지 않고 그 목록을 비춘다.
@@ -227,7 +252,17 @@ package final class GroupsSync {
     package func applyDetail(_ groupID: String, board: GroupBoard?, ranking: PersonRankPage?, requests pending: [GroupJoinRequestState]?) {
         guard let summary = summaries.first(where: { $0.teamId == groupID }) else { return }
         let me = context.session.userID
-        if let board, board.status == nil || board.status == .ok { boards[groupID] = board }
+        if let board, board.status == nil || board.status == .ok {
+            boards[groupID] = board
+            // 〔WP-22〕 고른 그룹(없으면 첫 그룹)의 현황은 지금 탭 명단으로도 넘긴다 — 메시지 근무 판 · 위젯이 정지된 그룹원을 근무 중으로 세지 않게.
+            if groupID == (groups.selectedID ?? summaries.first?.teamId) {
+                let boardNow = board.now?.date
+                let statuses = (board.members ?? []).map { member in
+                    TeamMemberStatus(groupBoardMember: member, boardNow: boardNow, isMe: member.userId == me)
+                }
+                context.links.now?.adoptGroupBoard(groupID: groupID, members: statuses, at: context.clock.now())
+            }
+        }
         if let pending { requests[groupID] = pending }
         let current = boards[groupID]
         var card = GroupsServerMapping.card(summary, board: current, myUserID: me)
@@ -272,6 +307,36 @@ package final class GroupsSync {
         }
     }
 
+    // MARK: - 순위 공개 스위치
+
+    /// `my_account.rank` 를 읽는다. 함수(또는 rank 칸)가 없으면 '없음'(전체 · 대결 줄 숨김), 실패면 앞 값 유지 + 실패 깃발.
+    package func refreshRankSwitches() async {
+        let generation = context.generation
+        let fetched: MyAccount?? = await call { service, session in try await service.fetchMyAccount(accessToken: session.accessToken) }
+        guard generation == context.generation else { return }
+        switch fetched {
+        case .none:
+            groups.applyRankSwitches(nil, failed: true)
+        case .some(.none):
+            rankSwitchesReadAt = context.clock.now()
+            groups.applyRankSwitches(nil, unavailable: true)
+        case .some(.some(let account)):
+            rankSwitchesReadAt = context.clock.now()
+            groups.applyRankSwitches(account.rank, unavailable: account.rank == nil)
+        }
+    }
+
+    private func saveRankSwitch(_ board: RankBoardKind, _ scope: RankScope, _ on: Bool) async -> GroupRankSaveResult {
+        let saved: SetRankVisibilityResponse?? = await call { service, session in
+            try await service.setRankVisibility(accessToken: session.accessToken, board: board, scope: scope, on: on)
+        }
+        switch saved {
+        case .none: return .failed
+        case .some(.none): return .unavailable
+        case .some(.some(let response)): return response.status == .ok ? .saved(response.rank) : .failed
+        }
+    }
+
     // MARK: - 나이 · 약관 확인
 
     private func confirmAge(_ terms: String) async -> Bool {
@@ -284,7 +349,10 @@ package final class GroupsSync {
     package func write(_ write: GroupWrite) async -> GroupWriteResult {
         let result = await perform(write)
         switch (write, result) {
-        case (.chatSend, _), (.chatMarkRead, _), (.report, _), (.setSwitch, _):
+        case (.chatSend, _), (.chatSendPhoto, _), (.chatMarkRead, _), (.report, _), (.setSwitch, _):
+            break
+        case (.rotateCode, _):
+            // 〔서버 ②〕 답의 초대를 그대로 썼다(옛 서버면 `perform` 이 이미 한 번 다시 읽었다) — 또 읽으면 늦은 옛 값이 새 코드를 덮을 틈만 생긴다.
             break
         case (_, .ok), (_, .invite), (_, .join), (_, .create):
             // 그룹 사실이 바뀌는 쓰기 — 목록 · 현황을 서버 값으로 다시 맞춘다.
@@ -325,8 +393,10 @@ package final class GroupsSync {
         case .rotateCode(let groupID, let days, let maxUses):
             let expires = days.map { context.clock.now().addingTimeInterval(Double($0) * 86_400) }
             let response = await call { s, a in try await s.rotateInviteCode(accessToken: a.accessToken, teamID: groupID, expiresAt: expires, maxUses: maxUses) } ?? nil
-            guard response?.status == .ok else { return .failed }
-            // 링크는 서버 글자 그대로라(◇38) 새 코드의 링크를 team_mine 에서 다시 받는다.
+            guard let response, response.status == .ok else { return .failed }
+            // 〔72fecd73 · 서버 ②〕 답에 새 초대(`team_mine.invite` 와 같은 모양)가 실려 오면 그대로 쓴다 — 다시 읽기 없음.
+            if let invite = GroupsServerMapping.invite(response.invite) { return .invite(invite) }
+            // 옛 서버(초대 칸 없음): 링크는 서버 글자 그대로라(◇38) 새 코드의 링크를 team_mine 에서 다시 받는다.
             await refreshGroups()
             return groups.home(groupID)?.invite.map { .invite($0) } ?? .failed
 
@@ -395,9 +465,38 @@ package final class GroupsSync {
             guard let response, response.status == .ok, let id = response.messageId else { return .failed }
             let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
             return .chatSent(messageID: id, at: at)
+        case .chatSendPhoto(let groupID, let photoID, let jpeg, let width, let height, let caption):
+            return await sendPhoto(groupID: groupID, photoID: photoID, jpeg: jpeg, width: width, height: height, caption: caption)
         case .chatMarkRead(let groupID, let upTo):
             return GroupsServerMapping.plain(await callStatus { s, a in try await s.markGroupChatRead(accessToken: a.accessToken, teamID: groupID, upTo: upTo)?.status })
         }
+    }
+
+    /// 대화방 사진 한 장: 올리기(409 = 우리 앞 시도가 올린 우리 파일 — 성공) → `team_chat_send_photo`(같은 id). 사유는 가르지 않는다 —
+    /// 화면은 "사진을 보내지 못했어요" 한 줄(명세 쓰기 칸).
+    private func sendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?) async -> GroupWriteResult {
+        guard let me = context.session.userID else { return .failed }
+        let generation = context.generation
+        let service = context.service
+        do {
+            _ = try await context.withMobileSessionRetry { session in
+                try await service.uploadGroupChatPhoto(accessToken: session.accessToken, teamID: groupID, userID: me, jpeg: jpeg, id: photoID)
+            }
+        } catch PrivateStorageError.alreadyExists {
+            // 우리 앞 시도가 올렸다 — 그대로 글을 보낸다.
+        } catch {
+            return .failed
+        }
+        guard generation == context.generation else { return .failed }
+        let path = GroupChatPhotoPath.uploadPath(teamID: groupID, userID: me, id: photoID)
+        let response = await call { s, a in
+            try await s.sendGroupChatPhoto(accessToken: a.accessToken, teamID: groupID, photoPath: path, width: width, height: height,
+                                           body: caption, clientMessageID: photoID)
+        } ?? nil
+        // 같은 id 의 앞 시도가 이미 들어갔으면 서버는 duplicate 로 그 글을 돌려준다(공용 층 ②) — 들어간 것으로 친다.
+        guard let response, response.status == .ok || response.status?.rawValue == "duplicate", let id = response.messageId else { return .failed }
+        let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+        return .chatSent(messageID: id, at: at)
     }
 
     // MARK: - 읽기
@@ -414,13 +513,18 @@ package final class GroupsSync {
                                                next: GroupsServerMapping.cursorText(page.next)))
         case .preview(let code):
             let response = await call { s, a in try await s.previewGroup(code: code, accessToken: a.accessToken) } ?? nil
-            return .preview(GroupsServerMapping.preview(response, code: code, summaries: summaries))
+            let outcome = GroupsServerMapping.preview(response, code: code, summaries: summaries)
+            // 이미 든 그룹인데 내 목록에 아직 없으면(다른 기기에서 막 들었음) 한 번 다시 읽는다 — [열기] 가 빈 화면을 열지 않게.
+            if case .alreadyMember(let id) = outcome, !id.isEmpty, !summaries.contains(where: { $0.teamId.lowercased() == id }) {
+                await refreshGroups(joinsRunning: true)
+            }
+            return .preview(outcome)
         case .chatPage(let groupID, let before):
             let limit = 50
             let page = await call { s, a in try await s.fetchGroupChatPage(accessToken: a.accessToken, teamID: groupID, before: before, limit: limit) } ?? nil
             guard let page, page.status == nil || page.status == .ok else { return .failed }
             let me = context.session.userID
-            let items = (page.items ?? []).map { GroupsServerMapping.message($0, myUserID: me) }
+            let items = (page.items ?? []).map { GroupsServerMapping.message($0, myUserID: me, groupID: groupID) }
             return .chatPage(items, hasMore: page.next != nil || items.count >= limit)
         }
     }

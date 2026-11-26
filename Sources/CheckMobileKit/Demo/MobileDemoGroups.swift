@@ -23,6 +23,9 @@ enum MobileDemoGroups {
     static func apply(to store: GroupsStore, arguments: [String] = ProcessInfo.processInfo.arguments) {
         guard let scene = scene(arguments: arguments) else { return }
         store.setVisible(true)
+        store.teamChatOpen = true
+        // 대화방 사진: 보낸 내 사진은 캐시에서 그린다(데모는 받기가 없어 받은 사진은 자리표).
+        store.photoOwner = MobileDemo.userID
         // 공개 그룹 찾기 · 초대 링크 미리보기(명세 7 · 10) — 읽기는 고정 목록, 신고는 받기만 한다.
         store.canReport = true
         store.readCall = { read in
@@ -75,7 +78,7 @@ enum MobileDemoGroups {
                 "g-soma": [
                     GroupChatMessageState(id: 1, isMine: false, senderName: "다나", kind: .text("금요일 리허설은 3시예요! 3층 큰 방이에요"), sentAt: at(25)),
                     GroupChatMessageState(id: 2, isMine: false, senderName: "민준", kind: .text("넵 확인했어요 🙌"), sentAt: at(24)),
-                    GroupChatMessageState(id: 3, isMine: false, senderName: "하린", kind: .photo, sentAt: at(20)),
+                    GroupChatMessageState(id: 3, isMine: false, senderName: "하린", kind: .photo(nil, caption: nil), sentAt: at(20)),
                     GroupChatMessageState(id: 4, isMine: true, senderName: nil, kind: .text("저도 갈게요. 발표 자료는 미리 올려 둘게요"), sentAt: at(13)),
                     GroupChatMessageState(id: 5, isMine: false, senderName: nil, kind: .text("안녕하세요! 잘 부탁드려요"), sentAt: at(4)),
                     GroupChatMessageState(id: 6, isMine: false, senderName: "서연", kind: .hiddenByOperator, sentAt: at(3)),
@@ -133,9 +136,13 @@ enum MobileDemoGroups {
                         GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(27, 48), status: .working(seconds: hm(0, 50))),
                         GroupPersonRankRowState(id: MobileDemo.userID, name: "지우", seconds: hm(15, 40), isMe: true),
                     ]),
-                ],
-                globalOptIn: [.minigame]
+                ]
             )
+            // 순위 공개 스위치: 미니게임만 '전체 순위 공개'를 켜 둔 사람(순위 탭 [전체] × 토큰은 '켜면 보여요' 카드).
+            store.globalRankOpen = true
+            store.applyRankSwitches(RankVisibility(token: RankSwitchPair(group: true, global: false),
+                                                   minigame: RankSwitchPair(group: true, global: true),
+                                                   duel: RankSwitchPair(group: true, global: false)))
             // `-AingCheckDemoConsent ask|under14` — 나이 · 약관 한 번 확인 화면(캡처용). [확인]은 데모라 늘 성공.
             if let index = arguments.firstIndex(of: "-AingCheckDemoConsent"), arguments.indices.contains(index + 1) {
                 store.consentConfirmCall = { _ in true }

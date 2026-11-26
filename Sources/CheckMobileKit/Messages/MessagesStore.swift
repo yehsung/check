@@ -514,7 +514,19 @@ package final class MessagesStore {
     ///
     /// 대화 머리처럼 이름을 알 때만 판을 계산하는 자리(`MessagesConversationView` 의 `board`)에 기대지 않는다 — 이름을 모르는 대화에서도 잠금은 같아야 한다.
     package func focusBlock(for peerID: String) -> MessagesFocusBlock? {
-        MessagesFocusRules.block(myFocus: myFocusMode, peerFocused: isPeerFocused(peerID))
+        if let focus = MessagesFocusRules.block(myFocus: myFocusMode, peerFocused: isPeerFocused(peerID)) { return focus }
+        return readOnlyBlock(for: peerID)
+    }
+
+    /// 〔1.0.20 · 계약 §13-7 · 맥 `messagePeerReadOnlyBlock` 과 같은 규칙〕 이 상대와의 1:1 이 읽기만인가 — 이력에서 **서버가 칸을 실어 준
+    /// 가장 최근 줄**이 정한다. 칸이 없는 줄(옛 서버 · 방금 보낸 줄)은 건너뛰고, 그런 줄뿐이면 nil(보낼 수 있음 — legacy 화면 그대로).
+    /// 같은 문(입력칸 [보내기] · 이모티콘 · 사진 · 스토어 가드) · 같은 사유 줄을 쓰려고 집중 막힘과 한 함수로 돌려준다.
+    package func readOnlyBlock(for peerID: String) -> MessagesFocusBlock? {
+        guard !peerID.isEmpty,
+              let latest = history.last(where: { $0.peerUserID == peerID && ($0.canSend != nil || $0.peerDeleted != nil) })
+        else { return nil }
+        if latest.peerDeleted == true { return .peerDeleted }
+        return latest.canSend == false ? .readOnly : nil
     }
 
     /// 그 사람이 집중 중인가 — 사람 목록 둘(새 대화 시트 · 지금 탭 1분 주기)을 판(`presenceBoard`)과 **같은 겹치기**로 읽는다

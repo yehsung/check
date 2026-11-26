@@ -1,7 +1,8 @@
 #if os(iOS)
+import CheckCore
 import SwiftUI
 
-/// 기존 사용자 나이 · 약관 한 번 확인(SF-09 · 명세 14-4). 닫을 수 없는 전체 화면 — 규칙은 `GroupConsent.swift`.
+/// 기존 사용자 나이 · 약관 한 번 확인(SF-09 · 명세 14-4). 닫을 수 없는 전체 화면 — 규칙은 공용 층 `CheckCore/Group/GroupConsent.swift`.
 struct GroupConsentScreen: View {
     let groups: GroupsStore
     let me: MeStore

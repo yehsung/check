@@ -591,14 +591,14 @@ class TeamChatStore(
         return true
     }
 
-    /** 서버가 답했다(어떤 status 든) — id 를 버리고 효과를 옮긴다. null = 함수 없음(숨김). */
-    private fun settleSend(teamID: String, response: GroupChatSendResponse?, photo: Boolean) {
+    /** 서버가 답했다(어떤 status 든) — id 를 버리고 효과를 옮긴다. null = 함수 없음(숨김). [uploadRefused] = 이번 사진 올리기가 403 으로 거절됐다. */
+    private fun settleSend(teamID: String, response: GroupChatSendResponse?, photo: Boolean, uploadRefused: Boolean = false) {
         if (!photo) pendingSend = null
         if (response == null) {
             markUnavailable()
             return
         }
-        val effect = TeamChatText.sendEffect(response.status, photo, response.reason)
+        val effect = TeamChatText.sendEffect(response.status, photo, response.photoRefusal, uploadRefused)
         when {
             effect.closesRoom -> roomDidCloseNotMember(teamID)
             effect.hidesEntries -> markUnavailable()
@@ -674,6 +674,8 @@ class TeamChatStore(
         val service = context.service
         scope.launch {
             val path = TeamChatPhotoWire.uploadPath(teamID, owner, draft.id)
+            // 〔WP-20 다시 뽑기 3〕 올리기가 403 으로 거절됐나(맥 `uploadRefused`) — RPC 가 사유를 말하지 않거나 `missing` 이면 '잠시 뒤에' · 이름 그대로.
+            var uploadRefused = false
             try {
                 if (!draft.uploaded) {
                     val uploaded = try {
@@ -685,7 +687,7 @@ class TeamChatStore(
                         false // 거절 사유는 RPC 가 가른다(그룹 밖 · 정지 …).
                     }
                     if (!isCurrent(generation, reset)) return@launch
-                    if (uploaded) updatePhotoDraft(draft.id) { it.with(uploaded = true) }
+                    if (uploaded) updatePhotoDraft(draft.id) { it.with(uploaded = true) } else uploadRefused = true
                 }
                 val response = context.withSessionRetry { s ->
                     service.sendGroupChatPhoto(
@@ -698,11 +700,17 @@ class TeamChatStore(
                     // 내 사진은 받지 않는다 — 올린 바이트를 그 자리에 둔다.
                     putPhoto(path, draft.encoded.jpeg)
                     if (photoDraft?.id == draft.id) photoDraft = null
+                } else if (response != null &&
+                    TeamChatText.sendEffect(response.status, photo = true, refusal = response.photoRefusal, uploadRefused = uploadRefused).keepsPhotoName
+                ) {
+                    // 〔WP-20 다시 뽑기 3〕 한 시간 한도 · 파일 없음 · 올라간 적 없음 — 같은 이름으로 다시 올린다(맥 `markGroupChatPhotoDraft(uploaded: false)`).
+                    // 서버는 그 키로 글을 만들지 않았다(거절) — 같은 키를 다시 써도 중복에 먹히지 않는다.
+                    updatePhotoDraft(draft.id) { it.with(uploaded = false) }
                 } else {
                     // 서버가 답했다 — 이 id 는 다시 쓰지 않는다(다음 [보내기]는 새 이름으로 다시 올린다).
                     updatePhotoDraft(draft.id) { it.with(id = makeClientID(), uploaded = false) }
                 }
-                settleSend(teamID, response, photo = true)
+                settleSend(teamID, response, photo = true, uploadRefused = uploadRefused)
             } catch (e: Throwable) {
                 if (!isCurrent(generation, reset)) return@launch
                 isSending = false

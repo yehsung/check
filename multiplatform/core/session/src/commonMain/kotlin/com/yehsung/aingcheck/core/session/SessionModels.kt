@@ -177,6 +177,12 @@ sealed interface AccountDeletionFailure {
 
     /** 〔판 10 WP-16〕 재로그인이 지금 계정과 다른 사람이었다 — 그 세션만 닫았다(어느 계정도 지우지 않았다). */
     data object SocialAccountMismatch : AccountDeletionFailure
+
+    /**
+     * 〔WP-20 다시 뽑기 3 · 안전〕 비밀번호 재인증이 지금 계정과 다른 계정을 가리켰다(저장된 메일이 다른 계정 것) — 재인증 세션만 닫았다(어느 계정도
+     * 지우지 않았다). 맥 `AccountDeletionText.accountMismatch` 와 같은 자리.
+     */
+    data object AccountMismatch : AccountDeletionFailure
 }
 
 /** 〔판 10 WP-16〕 삭제 전 다시 확인할 길. */

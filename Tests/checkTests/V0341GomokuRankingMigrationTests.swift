@@ -366,6 +366,75 @@ private let t41IntendedGomokuRewrites: [String: (why: String, required: [String]
         ["select 1"],
         ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner", "d.platform = 'ios'"]
     ),
+    // ── 그룹 개편 G1(계약 판 1, 운영 11-26) — 대결 묶음(게임 추가 05a · 05e)과 G03(서버 안정화 reach). 아홉 다 **전적을 보고하지 않는다**
+    //    (판돈 목록 · 정산 · 신청/수락 앞문 · 상태/받은 신청 봉투 — 컷 술어 · 인라인 집계 0회, 체인 본문에서 실측) → 컷을 못 지운다.
+    //    required 는 덮어쓴 이유 한 줄 + 앞 정의가 지키던 것(수수료 · 멱등 · 지갑 잠금 · 체스 busy · 관전자 · 스킨)이다. 뜻 정리:
+    //    `.claude/restructure-1125/duel/notes/RESULT-mac-tests-g1-1126.md`.
+    // 05a 판돈 0(DU-04): group 모드에서만 0 = 판돈 없음을 앞에 더한다. legacy 는 [3,5,10] 그대로(바이트 비교로 확인).
+    "20261127100250_g1_05a_duel_stake0.sql:gomoku_stakes": (
+        "그룹 개편 05a — group 모드만 [0,3,5,10] · legacy 는 [3,5,10] 그대로",
+        ["if public.app__mode(auth.uid()) = 'group' then return array[0, 3, 5, 10];", "end if; return array[3, 5, 10];"],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner"]
+    ),
+    // 05a 정산: 판돈 0 판은 지갑 · 원장을 건너뛴다(`if v_stake > 0`). 그 안은 duel_fee 판(20261015120000) 글자 그대로 — 수수료 · 무승부 환불 · 잠금.
+    "20261127100250_g1_05a_duel_stake0.sql:gomoku__settle": (
+        "그룹 개편 05a — 판돈 0 판은 지갑 · 원장을 건너뜀, 판돈 있는 판은 수수료 판 그대로",
+        ["if v_stake > 0 then", "v_fee := public.duel_fee(v_stake);", "set ruby_balance = ruby_balance + 2 * v_stake - v_fee",
+         "where g.id = p_match_id and g.status = 'active'",
+         "pg_advisory_xact_lock(hashtext('ultra_wallet:' || least(v_black, v_white)::text))",
+         "'grant:gomoku:refund:' || p_match_id::text, v_stake, v_bal"],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner"]
+    ),
+    // 05a 수락: 판돈 0 이면 차감 · 잔액 확인을 건너뛴다(`if m.stake > 0`). 체스 busy 게이트 · 차단 · 숨김 격리는 체스 판 그대로.
+    "20261127100250_g1_05a_duel_stake0.sql:gomoku_respond": (
+        "그룹 개편 05a — 판돈 0 수락은 차감 · 잔액 확인을 건너뜀",
+        ["if m.stake > 0 then", "public.chess__busy(", "public.blocked_between(", "public.same_visibility("],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner"]
+    ),
+    // 05e 정지 앞문(§13-7): 부르는 사람이 정지면 로그인 확인 바로 뒤 {status:'suspended'} — 두 모드 다. 그 밖은 앞 판 그대로.
+    "20261127100254_g1_05e_duel_suspended_gate.sql:gomoku_challenge": (
+        "그룹 개편 05e — 정지된 사람의 신청은 맨 앞에서 suspended",
+        ["if public.is_suspended(uid) then return jsonb_build_object('status', 'suspended');",
+         "public.chess__busy(", "public.blocked_between(", "public.same_visibility("],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner"]
+    ),
+    // 05e 수락만 막는다(거절은 열어 둠 — 정지된 사람도 받은 신청을 치울 수 있게). 05a 의 판돈 0 갈래를 이어받는다.
+    "20261127100254_g1_05e_duel_suspended_gate.sql:gomoku_respond": (
+        "그룹 개편 05e — 정지된 사람의 수락만 suspended(거절은 그대로)",
+        ["if p_accept is true and public.is_suspended(uid) then return jsonb_build_object('status', 'suspended');",
+         "if m.stake > 0 then", "public.chess__busy("],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner"]
+    ),
+    // G03(서버 안정화): 신청 · 수락의 '보이는 사이 · 차단' 두 줄을 duel__reach 하나로(같은 그룹 · 대기방 길 — 05d 표시). 정지 앞문 · 판돈 0 · 체스 busy 는 이어받음.
+    "20261127100300_g1_03_reach.sql:gomoku_challenge": (
+        "그룹 개편 G03 — 신청 대상 판정 = duel__reach(같은 그룹 ∨ 대기방 길)",
+        ["or not public.duel__reach(uid, p_opponent)",
+         "if public.is_suspended(uid) then return jsonb_build_object('status', 'suspended');", "public.chess__busy("],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner",
+         "public.same_visibility(", "public.blocked_between("]
+    ),
+    "20261127100300_g1_03_reach.sql:gomoku_respond": (
+        "그룹 개편 G03 — 수락 판정 = duel__reach(신청한 사람, 나)",
+        ["if p_accept and not public.duel__reach(v_a, uid) then",
+         "if p_accept is true and public.is_suspended(uid) then return jsonb_build_object('status', 'suspended');",
+         "if m.stake > 0 then", "public.chess__busy("],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner",
+         "public.same_visibility(", "public.blocked_between("]
+    ),
+    // G03 사람 칸: 상대 사진 · 센터를 person__card(보는 사람, 상대, 'match') 로(보이기 규칙 한 곳). 스킨 · 관전자 · 연승 칸은 앞 판 그대로.
+    "20261127100300_g1_03_reach.sql:gomoku__state": (
+        "그룹 개편 G03 — 상태 봉투의 사람 칸을 person__card 로",
+        ["public.person__card(p_uid, p.id, 'match')", "public.omok__skin_of(m.black)",
+         "public.match__watchers('gomoku', p_match_id)", "'my_auto_streak'"],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "finished_at >=", "count(*) filter (where g.winner"]
+    ),
+    // G03 받은 신청: 사람 칸을 person__card(…, 'inbox') 로. 이 함수의 `finished_at >=` 는 원래부터 있던 '10분 안 끝난 판' 알림
+    // 한 줄이라(전적 컷이 아님 — 정본 20260916120000 부터 같은 글) forbidden 에서 그 토큰만 빼고 required 로 그 줄을 박아 둔다.
+    "20261127100300_g1_03_reach.sql:gomoku_inbox": (
+        "그룹 개편 G03 — 받은 신청 봉투의 사람 칸을 person__card 로",
+        ["public.person__card(uid, p.id, 'inbox')", "g.finished_at >= v_now - interval '10 minutes'"],
+        ["public.gomoku__record(", "public.gomoku_record_epoch()", "count(*) filter (where g.winner"]
+    ),
 ]
 
 @Test

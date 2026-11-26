@@ -27,6 +27,9 @@ object SfSymbols {
         "person.badge.minus" to AppIcon.PersonOffFill,
         "person.badge.shield.checkmark" to AppIcon.VerifiedUserFill,
         "person.crop.circle.badge.exclamationmark" to AppIcon.PersonOffFill, // 안드로이드 만 14세 미만 화면(AgeTermsConfirmScreen)이 이미 쓰던 대체 그림 그대로
+        // 〔WP-20 다시 뽑기 3〕 아이폰 e2d51ab4(CheckMobileKit/Me/MeAccountDeletionView — 소셜 계정 삭제의 본인 확인 줄)가 더한 기호 하나.
+        // 안드로이드 삭제 화면은 같은 줄을 안내 띠(InlineNotice)로 그린다 — 새 벡터 없이 본인 확인 열쇠 그림으로 잇는다.
+        "person.badge.key" to AppIcon.Key,
         "trophy" to AppIcon.TrophyFill,
         // 아잉 큐브(맥 판 화면 · 일일 미션 — main 0.3.69~0.3.71)가 더한 기호. 새 벡터 없이 가까운 기존 그림으로 잇는다(판 화면을 옮길 때 다시 본다).
         "arrow.down.app" to AppIcon.InstallDesktopFill,

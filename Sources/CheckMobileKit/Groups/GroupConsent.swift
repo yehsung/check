@@ -8,10 +8,9 @@ import Foundation
 //   ③ **대결 중이면 판이 끝난 뒤로 미룬다**(수 시계 · 침묵 판정이 걸린 판을 덮지 않는다 — 확성기 배너 · 생일 선물과 같은 대접).
 //   ④ 한번 화면에 서면 [확인] 전에는 닫히지 않는다(닫을 수 없는 전체 화면).
 // 값은 11-28 CheckCore 공용 층(app_bootstrap)을 합칠 때 `applyConsent` 로 들어온다. 그 전에는 데모만 채운다.
-//
-// 문구 · 판정 · 상태 세 타입(`GroupConsentText` · `GroupConsentRules` · `GroupConsentState`)은 CheckCore
-// `Sources/CheckCore/Group/GroupConsent.swift` 가 정본이다(글자 그대로 옮김 — 맥 통합 인계 HANDOFF-mac-int-1126 4물결).
-// 여기 사본은 지웠다(CheckCore 와 CheckMobileKit 를 같이 import 하는 시험에서 이름이 모호해진다). 상태를 쥐는 확장만 남긴다.
+
+// 문구 · 판정 · 화면 상태(`GroupConsentText` · `GroupConsentRules` · `GroupConsentState`)의 정본은 공용 층 `CheckCore/Group/GroupConsent.swift`
+// (11-28 넘김 72fecd73 — 아이폰 사본과 글자 같음). 여기에는 그룹 스토어에 꽂는 몫만 남는다.
 
 extension GroupsStore {
     /// app_bootstrap 을 읽은 뒤(또는 데모) 부른다. 확인이 필요 없으면 들고 있던 화면 상태를 지운다.

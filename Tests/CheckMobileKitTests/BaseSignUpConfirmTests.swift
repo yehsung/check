@@ -92,7 +92,7 @@ import Testing
         })
     }
 
-    func makeHarness(createTeam: Bool = false, responder: @escaping MobileStubURLProtocol.Responder) async -> Harness {
+    func makeHarness(responder: @escaping MobileStubURLProtocol.Responder) async -> Harness {
         let host = BaseStub.makeHost("signup-otp")
         MobileStubURLProtocol.register(host: host, responder: responder)
         let storage = BaseStub.makeStorage()
@@ -110,7 +110,7 @@ import Testing
         session.clientReleaseTimeoutSeconds = 0
         await session.launch()
         MobileStubURLProtocol.clearRequests(host: host)
-        let store = MobileSignUpStore(session: session, createTeam: createTeam)
+        let store = MobileSignUpStore(session: session)
         let gate = BaseGate()
         store.sleep = { _ in await gate.wait() }
         return Harness(host: host, storage: storage, vault: vault, clock: clock, service: service, session: session, store: store, sleepGate: gate)
@@ -121,7 +121,8 @@ import Testing
         h.store.displayName = "영식"
         h.store.email = "Member@Example.com"
         h.store.password = "team-password"
-        h.store.center = CenterLabel.seoul
+        h.store.ageConfirmed = true
+        h.store.termsAgreed = true
         h.store.teamCode = "AINGTEAM"
         await h.store.previewTeamCode().value
     }
@@ -203,31 +204,23 @@ import Testing
         #expect(MobileForbiddenCalls.violations(in: h.requests).isEmpty)
     }
 
-    @Test("설정을 켠 서버 · 팀 만들기 모드도 같은 마무리를 지난다 — verify 뒤에 create_team, join_team 은 0건")
-    func confirmationServerCreateModeCreatesTeamAfterVerify() async throws {
-        let h = await makeHarness(createTeam: true, responder: Self.server(signup: .json(Self.pendingUser)))
+    @Test("설정을 켠 서버 · 초대 코드 없이: verify 뒤 합류 없이 바로 로그인 상태(팀은 '지금' 탭 카드에서)")
+    func confirmationServerWithoutCodeSignsInAfterVerify() async throws {
+        let h = await makeHarness(responder: Self.server(signup: .json(Self.pendingUser)))
         defer { h.tearDown() }
         h.store.displayName = "창립자"
         h.store.email = "founder@example.com"
         h.store.password = "team-password"
-        h.store.center = CenterLabel.busan
-        h.store.createTeamName = "새로운 팀"
-        h.store.createTeamGoalHours = 50
+        h.store.ageConfirmed = true
+        h.store.termsAgreed = true
 
         await h.store.submit()?.value
         #expect(h.store.stage == .confirmCode)
-        await baseBarrier(h.service)
-        #expect(h.count(rpc: "create_team") == 0)
-
         await h.store.verifyCode("654321")
-        #expect(h.store.stage == .createdTeam(code: "X7K2M9Q4"))
-        #expect(h.count(rpc: "create_team") == 1)
-        #expect(h.count(rpc: "join_team") == 0)
-        #expect(h.session.phase == .signedOut, "참여코드 카드 단계 — [시작하기] 전")
-
-        await h.store.submit()?.value
         #expect(h.session.phase == .signedIn)
         #expect(h.session.session?.accessToken == Self.verifiedAccess)
+        await baseBarrier(h.service)
+        #expect(h.count(rpc: "join_team") == 0 && h.count(rpc: "create_team") == 0)
     }
 
     // MARK: - 코드 화면 안에서
@@ -326,7 +319,7 @@ import Testing
 
     // MARK: - 미확인 상태로 앱을 닫은 사람의 출구(이게 없으면 그 계정은 영영 못 쓴다)
 
-    @Test("이미 인증된 이메일로 가입: 200 + identities 빈 가짜 사용자를 '이미 가입된 이메일'로 판정한다(출구는 달지 않는다) · 출구를 직접 열면 재전송 → 코드 → 무소속 → 합류")
+    @Test("이미 인증된 이메일로 가입: 200 + identities 빈 가짜 사용자를 '이미 가입된 이메일'로 판정한다(출구는 달지 않는다) · 출구를 직접 열면 재전송 → 코드 → 로그인(코드 칸이 비었으면 합류 없음)")
     func alreadyRegisteredFakeUserOffersExit() async throws {
         let h = await makeHarness(responder: Self.server(signup: .json(Self.fakeUser)))
         defer { h.tearDown() }
@@ -351,21 +344,15 @@ import Testing
         #expect(h.store.resendSeconds == MobilePasswordResetStore.firstResendDelaySeconds)
         #expect(!h.store.offersConfirmationExit, "코드 화면 안에서는 출구를 또 달지 않는다")
 
-        // 코드가 통과하면 세션이 서고, 팀 칸이 비어 있으므로 무소속 화면에서 팀을 정한다(빈 코드로 join_team 을 부르지 않는다).
+        // 코드가 통과하면 세션이 서고, 코드 칸이 비었으므로 합류 없이 바로 로그인 상태(1.0.20 — 팀은 '지금' 탭 카드에서).
         h.store.teamCode = ""
         h.store.joinPreview = nil
         await h.store.verifyCode("123456")
-        #expect(h.store.stage == .teamless)
-        #expect(h.store.createdSession?.accessToken == Self.verifiedAccess)
-        #expect(h.session.phase == .signedOut)
-        #expect(h.count(rpc: "join_team") == 0, "빈 코드로 합류를 부르면 0행이 와 '다른 센터 팀' 이라고 거짓말한다")
-
-        // 같은 화면에서 코드를 치면 로그인과 같은 길로 들어간다.
-        h.store.teamCode = "AINGTEAM"
-        await h.store.previewTeamCode().value
-        await h.store.submit()?.value
         #expect(h.session.phase == .signedIn)
-        #expect(h.count(rpc: "join_team") == 1)
+        #expect(h.session.session?.accessToken == Self.verifiedAccess)
+        #expect(h.store.createdSession == nil)
+        await baseBarrier(h.service)
+        #expect(h.count(rpc: "join_team") == 0, "빈 코드로 합류를 부르지 않는다")
         #expect(MobileForbiddenCalls.violations(in: h.requests).isEmpty)
     }
 
@@ -450,7 +437,8 @@ import Testing
         store.displayName = "민트"
         store.email = MobileDemo.email
         store.password = "demo-password"
-        store.center = CenterLabel.seoul
+        store.ageConfirmed = true
+        store.termsAgreed = true
         store.teamCode = "AING7K2Q"
         await store.previewTeamCode().value
         #expect(store.joinPreview?.name == "아잉 데모팀")
@@ -496,7 +484,7 @@ import Testing
 
         // 스토어: 세션이 생긴 뒤의 마무리는 **한 함수**다(두 벌로 갈라지면 한쪽만 고쳐지는 날이 온다).
         let store = stripComments(try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSignUpStore.swift"))
-        #expect(store.components(separatedBy: "await performTeamStep(").count - 1 == 1, "팀 단계로 가는 길이 둘 이상이다")
+        #expect(store.components(separatedBy: "await joinWithInviteCode(").count - 1 == 1, "초대 합류로 가는 길이 둘 이상이다")
         #expect(store.components(separatedBy: "await continueAfterSession(").count - 1 == 2, "즉시 세션·코드 확인이 같은 마무리를 타지 않는다")
     }
 }

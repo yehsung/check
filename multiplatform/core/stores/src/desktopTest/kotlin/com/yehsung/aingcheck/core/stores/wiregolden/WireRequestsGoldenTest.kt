@@ -50,6 +50,8 @@ import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.core.wire.models.ContentReportResponse
 import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
 import com.yehsung.aingcheck.core.wire.models.AppBootstrapRequest
+import com.yehsung.aingcheck.core.wire.models.PKCEGrantResponse
+import com.yehsung.aingcheck.core.wire.SupabaseSession
 import com.yehsung.aingcheck.core.wire.models.GroupPatch
 import com.yehsung.aingcheck.core.wire.models.GroupPrefs
 import com.yehsung.aingcheck.core.wire.models.GroupRole
@@ -477,6 +479,38 @@ class WireRequestsGoldenTest {
         "fetchGroupChatUnread" to { s -> s.fetchGroupChatUnread(t) },
         "confirmAge" to { s -> s.confirmAge(t, "2026-12-01") },
         "reportTarget" to { s -> s.reportTarget(t, ReportTargetKind.teamChat, ref = "123", teamID = GROUP_TEAM, reason = "spam") },
+        // ---- 〔WP-20 다시 뽑기 3〕 아이폰 1.0.20(e2d51ab4)이 더 부르기 시작한 열(Swift 'g1' 태그 → case). RPC 넷 · 사진 보내기는 '함수 없음' → null,
+        //      GoTrue 교환 둘은 토큰 응답 → 세션, 사진 올리기 · 받기는 1:1 사진 case 와 같은 꼴, 로그인 주소는 요청 없음(결과 = 주소) ----
+        "checkDisplayName" to { s -> s.checkDisplayName(" 새봄 ") },
+        "checkDisplayName(token)" to { s -> s.checkDisplayName("새봄", t) },
+        "completeProfile" to { s -> s.completeProfile(t, "새봄", true, "2026-12-01") },
+        "fetchMyAccount" to { s -> s.fetchMyAccount(t) },
+        "setRankVisibility" to { s -> s.setRankVisibility(t, "minigame", "global", false) },
+        "socialAuthorizeURL" to { s ->
+            // 〔남은 갈림 · WP-16 검토에서 받아들임〕 Kotlin 은 redirect_to 값의 `:` · `/` 를 %3A · %2F 로 싸고(인계 android-social-login-handoff.md §2
+            // 글자 — SocialAuthRequestTest 가 그 바이트를 잠근다), CheckCore 는 URLComponents 라 싸지 않는다. GoTrue 는 질의를 풀어(Go url.Query)
+            // 같은 aingcheck://auth/callback 으로 허용 목록과 견준다 — 여기서는 그 두 글자만 풀어 나머지(경로 · 질의 이름 · 차례 · s256)를 대조한다.
+            val url = s.socialAuthorizeURL(SocialProvider.GOOGLE, SocialAuthPaths.androidRedirect, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+            SwiftURL.parse(url.replace("%3A", ":").replace("%2F", "/"))
+        },
+        "exchangePKCE" to { s -> s.exchangePKCE("code-1", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").session },
+        "exchangeIDToken" to { s ->
+            // 안드로이드에는 기기 안 id_token 로그인이 없다(§13-6 M — 구글 · 애플 모두 브라우저 PKCE). 앱 함수 없이, PKCE 교환과 같은 바탕
+            // (공개 `send` · [SocialAuthPaths.token] · 같은 토큰 응답 디코드)으로 아이폰 요청 바이트를 짓는다 — 이 길을 쓰게 되면 core/net 함수로 옮긴다.
+            val body = JsonObject(mapOf("provider" to JsonPrimitive("apple"), "id_token" to JsonPrimitive("id-token-1"), "nonce" to JsonPrimitive("nonce-1")))
+            val data = s.send(SocialAuthPaths.token, "POST", listOf("grant_type" to "id_token"), s.encode(body), accessToken = null, prefer = null)
+            val r = s.decode(PKCEGrantResponse.serializer(), data)
+            SupabaseSession(r.accessToken, r.refreshToken, r.user.id)
+        },
+        "uploadGroupChatPhoto" to { s -> s.uploadGroupChatPhoto(t, GROUP_TEAM, u, "JPEG-BYTES".encodeToByteArray(), PHOTO_ID) },
+        "sendGroupChatPhoto" to { s -> s.sendGroupChatPhoto(t, GROUP_TEAM, "$GROUP_TEAM/$u/$PHOTO_ID.jpg", 1_600, 1_200, null, PHOTO_ID) },
+        "sendGroupChatPhoto(body)" to { s -> s.sendGroupChatPhoto(t, GROUP_TEAM, "$GROUP_TEAM/$u/$PHOTO_ID.jpg", 1_600, 1_200, "주말 사진", PHOTO_ID) },
+        "fetchGroupChatPhotoData" to { s -> s.fetchGroupChatPhotoData(t, "$GROUP_TEAM/$p/$PHOTO_ID.jpg") },
+        // 아이폰 계정 삭제의 애플 연결 끊기 — 안드로이드 함수에 아이폰 자리(코드 · client id)를 넘겨 같은 바이트를 낸다(앱은 코드가 없어 `{}`).
+        // 결과 이름: 아이폰 MobileAppleRevokeResult 는 셋(deleted · revoked · notRevoked), Kotlin 은 404 를 NOT_DEPLOYED 로 따로 둔다 — 둘 다
+        // '철회 못 함 → delete_my_account 로 그대로'라 아이폰 이름으로 접어 대조한다.
+        "revokeAppleBeforeDeletion" to { s -> appleRevokeName(s.revokeAppleBeforeDeletion(t, "apple-code-1", "golden.invalid.client")) },
+        "revokeAppleBeforeDeletion#missing" to { s -> appleRevokeName(s.revokeAppleBeforeDeletion(t, "apple-code-1", "golden.invalid.client")) },
         "setDisplayName#data" to { s -> s.setDisplayName(t, "새이름") },
         "fetchDisplayNameChangedAt#data" to { s -> s.fetchDisplayNameChangedAt(t, u) },
         "fetchEquippedCharacter#data" to { s -> s.fetchEquippedCharacter(t, u) },
@@ -565,6 +599,13 @@ class WireRequestsGoldenTest {
             listOf(first, second, third)
         },
     )
+
+    /** Kotlin [AppleRevokeResult] → 아이폰 `MobileAppleRevokeResult` 갈래 이름(404 · 그 밖 실패 = notRevoked). */
+    private fun appleRevokeName(r: AppleRevokeResult): String = when (r) {
+        AppleRevokeResult.DELETED -> "deleted"
+        AppleRevokeResult.REVOKED -> "revoked"
+        AppleRevokeResult.NOT_DEPLOYED, AppleRevokeResult.NOT_REVOKED -> "notRevoked"
+    }
 
     /** 서비스 시계(Swift `WireClock`) — case 마다 [now] 로 되돌린다. */
     private var clockNow = now

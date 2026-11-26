@@ -18,6 +18,9 @@ private let dfMigration = "20261015120000_duel_fee.sql"
 /// v0.3.64(2026-10-22 사용자 결정 "멀티 미니게임 수수료 다시 제거해줘") — `duel_fee` 를 0 으로 다시 정의한 뒤 파일. 이 파일 뒤에
 /// `duel_fee` 를 정의하는 것은 이것 하나뿐이어야 하고, 정산 함수는 다시 정의하지 않는다(그대로 `2*판돈 − duel_fee` 를 준다).
 private let dfFeeOffMigration = "20261023132000_duel_fee_off.sql"
+/// 그룹 개편 05a(판돈 0 · DU-04, 운영 11-26) — 두 정산을 '판돈이 있을 때만 지갑 · 장부'로 감싼 뒤 파일. 이 파일 뒤에 정산을 다시 정의하는
+/// 것은 이것 하나뿐이어야 하고, 본문은 이 파일 본문 + 감싸기 두 자리여야 한다(②). 판돈 목록은 모드 갈래 — legacy 값이 3/5/10(①).
+private let dfStakeZeroMigration = "20261127100250_g1_05a_duel_stake0.sql"
 private let dfGomokuCanon = "20260916210000_gomoku_timeout_autoplace.sql"
 private let dfChessCanon = "20261005160000_chess_duel.sql"
 
@@ -98,6 +101,26 @@ private func dfBody(_ name: String, in raw: String) -> String? {
     return String(raw[open.upperBound..<close.lowerBound])
 }
 
+/// `dfBody` 와 같되 대소문자 · 달러 태그를 가리지 않는다 — 05a 는 운영 본문 덤프(`CREATE OR REPLACE FUNCTION … AS $function$`)라
+/// `dfBody`(소문자 머리 · `$fn$` 태그)가 못 뜬다. 소문자로 접은 원문에서 뜬다(호출부가 `dfSquash` 로 비교하므로 손실 없음).
+private func dfAnyBody(_ name: String, in raw: String) -> String? {
+    let text = raw.lowercased()
+    var last: Range<String.Index>?
+    var searchStart = text.startIndex
+    while let found = text.range(of: "function public.\(name)(", range: searchStart..<text.endIndex) {
+        let lineStart = text[text.startIndex..<found.lowerBound].lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
+        if dfStrip(String(text[lineStart..<found.lowerBound])).contains("create") { last = found }
+        searchStart = found.upperBound
+    }
+    guard let header = last, let asRange = text.range(of: "as $", range: header.upperBound..<text.endIndex) else { return nil }
+    let tagStart = text.index(before: asRange.upperBound)
+    guard let tagEnd = text[text.index(after: tagStart)...].firstIndex(of: "$") else { return nil }
+    let tag = String(text[tagStart...tagEnd])
+    let bodyStart = text.index(after: tagEnd)
+    guard let close = text.range(of: tag, range: bodyStart..<text.endIndex) else { return nil }
+    return String(text[bodyStart..<close.lowerBound])
+}
+
 /// 체인에서 `public.<name>(` 을 정의하는 파일들(적용 순).
 private func dfDefiningFiles(_ name: String) throws -> [String] {
     try dfNames().filter { file in
@@ -140,15 +163,27 @@ struct V0354DuelFeeMigrationTests {
         let fee: (Int) -> Int = { stake in (2 * stake * percent + half) / scale }
 
         // 판돈은 서버 상수의 가장 나중 정의에서 읽는다(손으로 적은 3/5/10 이 서버와 갈리면 이 표가 거짓이 된다).
+        // 05a 뒤로는 모드 갈래 모양(plpgsql · group 이면 [0, …] · 아니면 legacy 값)이다 — 그 legacy 값을 '가장 나중'으로 친다(모양을 못 읽고
+        // 건너뛰면 옛 파일 값이 '가장 나중'으로 남아 영원히 초록이다). 판돈 0 판은 지갑 · 장부를 아예 안 거치므로(②) 수수료 표 밖이다.
+        let ints: (String) -> [Int] = { $0.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) } }
         for name in ["gomoku_stakes", "chess_stakes"] {
             var latest: [Int]?
+            var latestGroup: [Int]?
+            var definitions = 0
             for file in try dfNames() {
                 let text = dfStrip(try dfRaw(file))
+                definitions += try dfMatches(#"create\s+(?:or\s+replace\s+)?function\s+public\."# + name + #"\s*\("#, in: text).count
                 for match in try dfMatches(#"function\s+public\."# + name + #"\s*\(\s*\)\s*returns\s+int\[\]\s+language\s+sql\s+immutable\s+as\s+\$[a-z_]*\$\s*select\s+array\[([0-9,\s]+)\]"#, in: text) {
-                    latest = match[1].split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                    latest = ints(match[1]); latestGroup = nil
+                }
+                for match in try dfMatches(#"function\s+public\."# + name + #"\s*\(\s*\)\s*returns\s+int(?:eger)?\[\]\s+language\s+plpgsql\b[^$]*?as\s+\$[a-z_]*\$\s*begin\s+if\s+public\.app__mode\(\s*auth\.uid\(\)\s*\)\s*=\s*'group'\s+then\s+return\s+array\[([0-9,\s]+)\]\s*;\s*end\s+if\s*;\s*return\s+array\[([0-9,\s]+)\]"#, in: text) {
+                    latest = ints(match[2]); latestGroup = ints(match[1])
                 }
             }
             #expect(latest == [3, 5, 10], "\(name) 의 가장 나중 정의가 \(String(describing: latest)) 다 — 수수료 표(사용자 확정)는 3/5/10 에 대한 것이다")
+            #expect(try dfDefiningFiles(name).last == dfStakeZeroMigration, "\(name) 의 가장 나중 정의 파일이 05a 가 아니다 — 위 모양 읽기가 낡았는지 봐라")
+            #expect(latestGroup == [0, 3, 5, 10], "\(name) 의 group 갈래가 \(String(describing: latestGroup)) 다 — 05a 는 0(판돈 없음) 하나만 앞에 더한다")
+            #expect(definitions >= 2, "\(name) 정의를 \(definitions)개만 셌다(기준선)")
         }
         let stakes = [3, 5, 10]
         #expect(stakes.map(fee) == [1, 1, 2], "수수료가 \(stakes.map(fee)) 다(사용자 확정 1/1/2)")
@@ -208,8 +243,24 @@ struct V0354DuelFeeMigrationTests {
             #expect(patches.filter { $0.fn == fn }.map(\.seq) == [1, 2, 3], "\(fn) 의 치환 번호가 1·2·3 이 아니다")
             #expect(mineBody == expected, "\(fn) 의 새 본문이 정본 + 치환과 다르다 — 치환 밖을 건드렸다")
             #expect(mineBody != canon, "기준선: 새 본문이 정본과 같다 — 이 파일은 아무것도 안 바꿨다")
-            // 이 파일이 그 함수의 체인 마지막 정의다(뒤에서 누가 옛 식으로 되돌리면 여기가 빨갛다).
-            #expect(try dfDefiningFiles(fn).last == dfMigration, "\(fn) 의 가장 나중 정의가 이 파일이 아니다 — 뒤 파일이 다시 정의했다")
+            // 이 파일 뒤에 그 함수를 다시 정의하는 것은 그룹 개편 05a(판돈 0) 하나뿐이고, 그 본문 = **이 파일 본문 + '판돈이 있을 때만' 감싸기
+            // 두 자리**다(주석 걷고 공백 · 대소문자 접어 대조 — 05a 는 운영 본문 덤프라 들여쓰기가 다르다). 뒤에서 누가 옛 식(2×판돈)으로
+            // 되돌리거나 수수료 · 환불 · 잠금 줄을 건드리면 여기가 빨갛다(전엔 '이 파일이 마지막 정의'로 같은 것을 쟀다).
+            let later = try dfDefiningFiles(fn).filter { (names.firstIndex(of: $0) ?? .max) > mine }
+            #expect(later == [dfStakeZeroMigration], "\(fn) 을 이 파일 뒤에서 다시 정의하는 파일이 \(later) 다(기대: 05a 하나)")
+            if later == [dfStakeZeroMigration] {
+                let ring = fn == "gomoku__settle" ? "public.gomoku_ring(" : "public.chess__ring("
+                let base = dfSquash(dfStrip(mineBody))
+                let wrapOpen = (old: "if v_winner is not null then", new: "if v_stake > 0 then if v_winner is not null then")
+                let wrapClose = (old: "end loop; end if; perform \(ring)", new: "end loop; end if; end if; perform \(ring)")
+                #expect(dfCount(wrapOpen.old, in: base) == 1 && dfCount(wrapClose.old, in: base) == 1,
+                        "\(fn): 감싸기 자리가 이 파일 본문에 한 번씩 있지 않다 — 05a 대조 기준이 낡았다")
+                let expectedLater = base.replacingOccurrences(of: wrapOpen.old, with: wrapOpen.new)
+                    .replacingOccurrences(of: wrapClose.old, with: wrapClose.new)
+                let laterBody = try #require(dfAnyBody(fn, in: try dfRaw(dfStakeZeroMigration)), "05a 에서 \(fn) 본문을 못 떴다")
+                #expect(dfSquash(dfStrip(laterBody)) == expectedLater, "\(fn): 05a 본문이 이 파일 본문 + 판돈 0 감싸기와 다르다 — 감싸기 밖을 건드렸다")
+                #expect(expectedLater != base, "기준선: 감싸기가 아무것도 안 바꿨다")
+            }
 
             // ③ §1 의 정본 md5 · §3 의 새 본문 md5 가 실제 본문의 md5 다(운영 대조 기준이 맞다).
             let pre = try dfBlock(raw, tag: "$pre$")

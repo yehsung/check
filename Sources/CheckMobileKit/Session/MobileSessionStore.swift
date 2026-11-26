@@ -68,6 +68,28 @@ package final class MobileSessionStore {
     package private(set) var pushPrefs: PushPrefs?
     /// 서버가 알려 준 최신 빌드(업데이트 안내 — 최소 빌드 이상이면 막지는 않는다).
     package private(set) var latestBuild: Int?
+    /// 〔1.0.20 · 명세 15 · 계약 §7-3 A〕 서버 문지기가 이 판을 거절해(426 · `AING_UPDATE_REQUIRED`) 막혔을 때 막기 화면 본문 —
+    /// 서버 문구 그대로(없으면 `UpdateGate.defaultMessage(.ios)`). 최소 빌드로 막혔거나 막히지 않았으면 nil(지금 글).
+    package private(set) var updateMessage: String?
+    /// 막기 화면의 [다시 확인]이 도는 중.
+    package private(set) var isRecheckingServerGate = false
+    /// 마지막 `client_release` 의 구글 · 애플 문(로그인 전 문 — 계약 §13-2 ◇42).
+    package private(set) var releaseSocialLogin = false
+    /// 데모 캡처용(`-AingCheckDemoSocial YES`) — 단추를 늘 세운다.
+    @ObservationIgnored package var debugSocialLogin = false
+    /// 데모 캡처용(`-AingCheckDemoAccountDeletion apple|google`) — 계정 삭제 시트의 본인 확인 길을 고정한다.
+    @ObservationIgnored package var debugAccountDeletionMethod: MobileAccountDeletionMethod?
+
+    /// 서버 모드(로그인 뒤 이 계정의 `app_bootstrap.mode`, 그 전엔 `client_release.mode`). 모르면 legacy(지금 화면 그대로가 안전한 쪽).
+    package var serverMode: ServerMode { bootstrap?.mode ?? lastRelease?.mode ?? .legacy }
+
+    /// 〔1.0.20 · 명세 14-1 · 계약 §13-5〕 구글 · 애플 단추를 세우는가. 로그인 뒤에는 이 계정의 `app_bootstrap.features`,
+    /// 그 전(또는 부트를 아직 못 받았으면)엔 `client_release.features`. 켜는 날부터 새 가입은 이 단추로만 받는다.
+    package var socialLoginOpen: Bool {
+        if debugSocialLogin { return true }
+        if let features = bootstrap?.features { return features.socialLogin ?? false }
+        return releaseSocialLogin
+    }
     /// 〔1.0.20 · 계약 판 1 §3-1 · §7-2〕 이 계정의 `app_bootstrap` 마지막 답(2xx — 상태값과 무관). nil = 아직 모름(함수 없는 서버 ·
     /// 실패 · 로그인 전) = legacy. 로그인 직후 · 앞으로 올 때 이 스토어가 묻고, 5분 박자 · `app_config` 신호는 그룹 연결(`GroupsSync`)이
     /// 이 스토어를 시켜 묻는다(묻는 곳이 하나라 로그인 때 두 번 나가지 않는다 — 안드로이드 `SessionStore` 와 같은 자리).
@@ -97,6 +119,9 @@ package final class MobileSessionStore {
     @ObservationIgnored package var onBootstrap: (@MainActor (AppBootstrap) -> Void)?
     /// 〔1.0.20〕 내 그룹 목록을 새로 적은 순간(로그인 직후 읽기 · 다시 읽기 모두). 그룹 연결이 (문이 열려 있으면) 화면 값으로 비춘다.
     @ObservationIgnored package var onGroupsLoaded: (@MainActor (GroupList) -> Void)?
+    /// 〔1.0.20〕 로그인 상태에서 막기 화면으로 갔다(로그아웃이 아니다 — 세션 · 키체인 · 푸시 토큰은 그대로). 앱 모델이 폴링 · 실시간을 멈춘다.
+    /// 풀리면 로그인 상태로 다시 들어가며 `onSignedIn` 이 울린다.
+    @ObservationIgnored package var onUpdateBlocked: (@MainActor () -> Void)?
 
     /// 1시간 스로틀(SPEC-ios §2).
     package nonisolated static let deviceRegistrationThrottleSeconds: TimeInterval = 3600
@@ -121,6 +146,14 @@ package final class MobileSessionStore {
     /// 위 두 일의 몇 번째 판인가 — 로그아웃 뒤 새 계정의 일을 앞 계정의 늦은 꼬리가 지우지 않게.
     @ObservationIgnored private var bootstrapSerial = 0
     @ObservationIgnored private var profileSerial = 0
+    /// 서버 문 다시 확인(client_release + app_bootstrap → 막기 판정) 한 벌. 시험이 기다린다.
+    @ObservationIgnored package private(set) var pendingServerGateCheck: Task<Void, Never>?
+    @ObservationIgnored private var gateQueued = false
+    @ObservationIgnored private var gateQueuedRelease = false
+    @ObservationIgnored private var gateQueuedMayUnblock = false
+    @ObservationIgnored private var gateSerial = 0
+    /// 마지막으로 받은 `client_release`(실행 · 다시 확인). 막기 판정의 재료.
+    @ObservationIgnored private var lastRelease: ClientReleaseResponse?
 
     package init(
         service: SupabaseWorkService,
@@ -158,12 +191,20 @@ package final class MobileSessionStore {
         settleSignOutCleanup()
         if let release {
             latestBuild = release.latestBuild
-            if release.status == "ok", let minBuild = release.minBuild, appInfo.build < minBuild {
-                phase = .needsUpdate(minBuild: minBuild)
-                return
-            }
+            lastRelease = release
+            releaseSocialLogin = release.socialLoginEnabled
         }
+        // 막기 판정은 세 기기 같은 순수 함수(`UpdateGate.decide` — 최소 빌드 · 426 걸쇠). 응답 없음 · 함수 없음은 막지 않는다.
+        if case .blocked(let block) = updateGateDecision() {
+            enterUpdateBlock(block)
+            return
+        }
+        await restoreAndEnter(startGeneration: startGeneration)
+    }
 
+    /// 실행의 뒤 절반: 키체인 복원 → 곧 만료면 갱신 → 로그인 상태. 실행이 막기에서 멈췄다가 [다시 확인]으로 풀릴 때도 여기서 잇는다
+    /// (막힌 실행은 키체인을 열지 않았다).
+    private func restoreAndEnter(startGeneration: Int) async {
         guard let restored = restoredSession() else {
             phase = .signedOut
             return
@@ -187,6 +228,11 @@ package final class MobileSessionStore {
             }
         }
         guard startGeneration == generation, session != nil else { return }
+        // 복원 · 갱신 사이에 어떤 요청이 문지기 거절을 받았으면(걸쇠) 로그인 상태로 들어가지 않고 막는다.
+        if case .blocked(let block) = updateGateDecision() {
+            enterUpdateBlock(block)
+            return
+        }
         enterSignedIn()
     }
 
@@ -311,6 +357,40 @@ package final class MobileSessionStore {
 
     /// 계정 삭제가 도는 중(재인증 → RPC → 로컬 정리). 화면은 이 동안 버튼을 잠근다.
     package private(set) var isDeletingAccount = false
+    /// 〔1.0.20〕 이 계정의 로그인 수단(`my_account.providers`) — 계정 id 와 같이 쥔다(다른 계정의 값을 쓰지 않게).
+    private var deletionProviders: (user: String, providers: [String])?
+
+    /// 〔1.0.20 · 계약 §3-1 · 안드로이드 판 10 WP-16 과 같은 규칙〕 다시 확인할 길. 정본은 삭제 화면이 열릴 때 읽은 `my_account.providers`,
+    /// 아직 안 읽었으면 지금 토큰(JWT)의 `app_metadata.providers`, 그것도 모르면 지금처럼 비밀번호. 'email' 이 없는 구글 · 애플만 계정이면
+    /// 그 공급자 재로그인(애플이 있으면 애플 — 삭제 때 애플 연결도 끊어야 한다).
+    package var accountDeletionMethod: MobileAccountDeletionMethod {
+        if let debug = debugAccountDeletionMethod { return debug }
+        guard let user = userID else { return .password }
+        let providers: [String]?
+        if let stored = deletionProviders, stored.user == user {
+            providers = stored.providers
+        } else {
+            providers = session.flatMap { MobileAccountProviders.fromAccessToken($0.accessToken) }
+        }
+        guard MobileAccountProviders.isSocialOnly(providers), let provider = MobileAccountProviders.reauthProvider(providers) else {
+            return .password
+        }
+        return .social(provider, revokesApple: providers?.contains(SocialProvider.apple.rawValue) == true)
+    }
+
+    /// 삭제 화면이 열릴 때 로그인 수단을 서버에서 읽는다(`my_account` — 함수가 없거나 실패하면 토큰 값 그대로). 늦은 답(로그아웃 · 계정 바뀜)은 버린다.
+    @discardableResult
+    package func loadAccountDeletionMethod() async -> MobileAccountDeletionMethod {
+        guard isSignedIn, let user = userID else { return .password }
+        let startGeneration = generation
+        let service = self.service
+        let account = try? await withMobileSessionRetry { current in
+            try await service.fetchMyAccount(accessToken: current.accessToken)
+        }
+        guard startGeneration == generation, userID == user else { return accountDeletionMethod }
+        if let providers = (account ?? nil)?.providers { deletionProviders = (user, providers) }
+        return accountDeletionMethod
+    }
 
     /// **계정을 영구 삭제한다**(앱스토어 5.1.1(v)). 순서가 계약이다:
     ///  1. 재인증 — 저장된 이메일 + 입력한 비밀번호로 `signIn` 한 번. 실패하면 **RPC 를 부르지 않는다**(틀린 비밀번호로 남의 폰에서
@@ -324,6 +404,8 @@ package final class MobileSessionStore {
     package func deleteAccount(password: String) async -> MobileAccountDeletionOutcome {
         guard isSignedIn else { return .failed(.notSignedIn) }
         guard !isDeletingAccount else { return .failed(.alreadyRunning) }
+        // 〔1.0.20〕 구글 · 애플로만 든 계정은 비밀번호가 없다 — 요청 없이 재로그인 길로(화면은 `deleteSocialAccount`).
+        if case .social = accountDeletionMethod { return .failed(.socialReauthRequired) }
         guard !password.isEmpty else { return .failed(.passwordRequired) }
         guard let email = profile?.email ?? storedEmail, !email.isEmpty else { return .failed(.emailUnknown) }
         isDeletingAccount = true
@@ -349,23 +431,77 @@ package final class MobileSessionStore {
             return .failed(.notSignedIn)
         }
 
+        return await finishAccountDeletion(reauth: reauth, startGeneration: startGeneration, appleAuthorizationCode: nil)
+    }
+
+    /// 〔1.0.20 · 앱스토어 5.1.1(v) · 계약 §3-1 `account-delete-apple`〕 구글 · 애플로만 든 계정의 영구 삭제. 순서가 계약이다:
+    ///  1. 재인증 = `reauthenticate`(그 공급자로 한 번 더 로그인 — 받은 세션은 들이지 않는다). 창을 닫으면 아무것도 지우지 않는다.
+    ///  2. **같은 사람인지** — 다른 구글 · 애플 계정이면 그 세션만 닫고 멈춘다(지금 계정 · 그 계정 둘 다 지우지 않는다).
+    ///  3. 뒤는 비밀번호 길과 한 벌(`finishAccountDeletion`): 사진 → 애플이면 애플 연결 끊기(기기 안 로그인이 준 코드) → `delete_my_account` → 로컬 정리.
+    package func deleteSocialAccount(reauthenticate: (SocialProvider) async -> MobileSocialReauthOutcome) async -> MobileAccountDeletionOutcome {
+        guard isSignedIn, let me = userID else { return .failed(.notSignedIn) }
+        guard !isDeletingAccount else { return .failed(.alreadyRunning) }
+        guard case .social(let provider, let revokesApple) = accountDeletionMethod else { return .failed(.passwordRequired) }
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
+        let startGeneration = generation
+
+        let reauth: SupabaseSession
+        let appleCode: String?
+        switch await reauthenticate(provider) {
+        case .reauthenticated(let signedIn, let code):
+            reauth = signedIn
+            appleCode = code
+        case .cancelled:
+            return .failed(.socialReauthCancelled)
+        case .failed(let message):
+            guard startGeneration == generation else { return .failed(.notSignedIn) }
+            return .failed(.reauthRejected(message))
+        }
+        guard startGeneration == generation else {
+            await service.signOut(accessToken: reauth.accessToken)
+            return .failed(.notSignedIn)
+        }
+        guard reauth.userID == me else {
+            // 다른 계정으로 들어왔다 — 그 세션만 닫는다.
+            await service.signOut(accessToken: reauth.accessToken)
+            return .failed(.socialAccountMismatch)
+        }
+        return await finishAccountDeletion(reauth: reauth, startGeneration: startGeneration,
+                                           appleAuthorizationCode: revokesApple ? appleCode : nil)
+    }
+
+    /// 재인증 뒤 단계 한 벌(비밀번호 · 구글 · 애플 공용): 사진 → (애플 코드가 있으면 애플 연결 끊기) → `delete_my_account`(재인증 토큰) → 로컬 정리.
+    /// 애플 연결 끊기는 **삭제의 조건이 아니다**(안드로이드 판 10 · 계약 11-26 결정과 같다 — 함수가 아직 없거나 애플이 잠시 안 되어도 앱 안 삭제는
+    /// 돼야 한다). 함수가 탈퇴까지 마쳤다고 하면(`deleted:true`) `delete_my_account` 를 다시 부르지 않는다 — 그래서 사진이 먼저다.
+    private func finishAccountDeletion(reauth: SupabaseSession, startGeneration: Int, appleAuthorizationCode: String?) async -> MobileAccountDeletionOutcome {
         // 아잉 큐브 판·방은 여기서 나가지 않는다 — 서버 `delete_my_account` 가 같은 트랜잭션에서 기권·방 정리를 한다(`rummy_leave` 를 먼저 보내면 삭제가 실패해도 기권이 안 되돌아간다).
 
         // 사진 먼저(실측 2026-09-18): 서버 함수는 Storage 표에 직접 못 써서 avatars/<uid>.jpg 를 남긴다. 실패는 무시한다 —
         // 사진 한 장 때문에 계정 삭제가 막히면 애플이 요구하는 '앱 안에서 계정 삭제'가 통째로 깨진다.
         await service.deleteAvatarIfAny(accessToken: reauth.accessToken, userID: reauth.userID)
 
-        do {
-            try await service.deleteMyAccount(accessToken: reauth.accessToken)
-        } catch {
-            await service.signOut(accessToken: reauth.accessToken)
-            guard startGeneration == generation else { return .failed(.notSignedIn) }
-            if MobileDeviceRPC.isMissingFunction(error) { return .failed(.serverNotReady) }
-            switch AuthErrorRules.classify(error) {
-            case .cancelled, .transient:
-                return .failed(.network)
-            case .fatal:
-                return .failed(.rejected)
+        // 애플 토큰 철회(앱스토어: 애플 로그인 계정을 지울 때 철회). 기기 안 로그인이 준 코드는 5분 · 한 번이라 지금 바로 쓴다.
+        var deletedByAppleFunction = false
+        if let code = appleAuthorizationCode, !code.isEmpty {
+            let revoke = await service.revokeAppleBeforeDeletion(accessToken: reauth.accessToken, authorizationCode: code,
+                                                                 clientID: MobileSocialSignInStore.appleClientID)
+            deletedByAppleFunction = revoke == .deleted
+        }
+
+        if !deletedByAppleFunction {
+            do {
+                try await service.deleteMyAccount(accessToken: reauth.accessToken)
+            } catch {
+                await service.signOut(accessToken: reauth.accessToken)
+                guard startGeneration == generation else { return .failed(.notSignedIn) }
+                if MobileDeviceRPC.isMissingFunction(error) { return .failed(.serverNotReady) }
+                switch AuthErrorRules.classify(error) {
+                case .cancelled, .transient:
+                    return .failed(.network)
+                case .fatal:
+                    return .failed(.rejected)
+                }
             }
         }
         // 미니게임 점수 인편은 로컬 정리가 일부러 남기는 값이다(같은 계정이 돌아오면 올린다). 지운 계정은 돌아오지 않는다.
@@ -406,6 +542,10 @@ package final class MobileSessionStore {
         let startGeneration = generation
         do {
             return try await operation(current)
+        } catch let refused as SupabaseWorkServiceError where refused.isUpdateRequired {
+            // 〔1.0.20〕 문지기가 이 판을 거절했다(426) — 로그아웃하지 않고 막기 화면으로(걸쇠는 서비스가 이미 세웠다).
+            didReceiveUpdateRequired()
+            throw refused
         } catch let originalError as SupabaseWorkServiceError where originalError == .sessionExpired {
             guard startGeneration == generation else { throw originalError }
             guard current.refreshToken != nil else {
@@ -423,7 +563,12 @@ package final class MobileSessionStore {
                 throw originalError
             }
             guard startGeneration == generation else { throw originalError }
-            return try await operation(refreshed)
+            do {
+                return try await operation(refreshed)
+            } catch let refused as SupabaseWorkServiceError where refused.isUpdateRequired {
+                didReceiveUpdateRequired()
+                throw refused
+            }
         }
     }
 
@@ -484,9 +629,10 @@ package final class MobileSessionStore {
     /// 〔1.0.20〕 서버 문을 다시 묻는다(계약 §7-2 '앞으로 올 때'). 실행 중(.launching)에는 묻지 않는다 — 실행이 로그인 상태로 들어가며 묻는다.
     package func appDidBecomeActive() {
         settleSignOutCleanup()
+        // 〔1.0.20 · 계약 §7-2〕 앞으로 올 때 서버 문을 다시 묻는다(client_release + 로그인 상태면 app_bootstrap) — 막혀 있으면 풀릴 수도 있다.
+        recheckServerGate(.foreground)
         guard isSignedIn else { return }
         requestDeviceRegistration(.foreground)
-        refreshBootstrap()
     }
 
     /// APNs 토큰(hex 소문자)이 새로 왔다(푸시 코디네이터가 부른다). 값이 바뀌었으면 즉시 등록한다.
@@ -810,8 +956,6 @@ package final class MobileSessionStore {
             try await service.fetchAppBootstrap(accessToken: session.accessToken, identity: identity)
         }
         guard startGeneration == generation, session?.userID == current.userID, let boot = fetched else { return nil }
-        // 허용 경로가 아닌 app_bootstrap 이 ok 로 왔다 — 서버가 더는 거절하지 않는다(공용 층 `loadBootstrap` 과 같은 규칙).
-        if boot.status == .ok { service.updateRequiredLatch.clear() }
         bootstrap = boot
         onBootstrap?(boot)
         return boot
@@ -819,6 +963,7 @@ package final class MobileSessionStore {
 
     /// 로그아웃 · 만료: 이 계정의 서버 문 · 그룹 목록을 잊고 도는 읽기를 놓는다(늦은 답은 세대 가드가 버린다 · 꼬리는 판 번호로 막는다).
     private func forgetAccountReads() {
+        deletionProviders = nil
         bootstrapSerial += 1
         profileSerial += 1
         pendingBootstrap = nil
@@ -827,13 +972,128 @@ package final class MobileSessionStore {
         profileQueued = false
         bootstrap = nil
         groupList = nil
+        gateSerial += 1
+        pendingServerGateCheck = nil
+        gateQueued = false
+        gateQueuedRelease = false
+        gateQueuedMayUnblock = false
+        isRecheckingServerGate = false
+    }
+
+    // MARK: - 서버 문 다시 확인 · 옛 판 막기(1.0.20 · 명세 15 · 계약 §7-2 · §7-3 A · 공용 층 `UpdateGate`)
+
+    /// 서버 문을 다시 묻는 까닭. 로그인 직후는 실행이 방금 client_release 를 거쳤으므로 app_bootstrap 만 묻는다.
+    package enum ServerGateRecheck: Sendable {
+        case signedIn, foreground, periodic, appConfig, updateRequired, manual
+    }
+
+    /// 서버 문을 다시 묻는다: `client_release`(anon — 로그인 직후는 빼고) + 세션이 있으면 `app_bootstrap` → 막기 판정.
+    /// 부르는 때(계약 §7-2): 로그인 직후 · 앞으로 올 때 · 앞에 있는 동안 5분마다(그룹 연결의 박자) · `app_config` 신호 · 426 직후 · 막기 화면 [다시 확인].
+    /// - 실행 중(.launching)에는 부르지 않는다 — 실행이 같은 일을 한다.
+    /// - 겹치면 하나로: 도는 중이면 뒤따르는 한 바퀴로 합친다.
+    /// - 426 직후 바퀴는 막기를 풀지도 걸쇠를 비우지도 않는다(app_bootstrap 만 통과하는 서버에서 막기 ↔ 풀기가 쉬지 않고 돌지 않게).
+    /// - 실패 · 함수 없음은 아무것도 바꾸지 않는다(모르면 막지 않는다 — 걸쇠가 서 있으면 그대로 막는다).
+    @discardableResult
+    package func recheckServerGate(_ reason: ServerGateRecheck) -> Task<Void, Never>? {
+        guard phase != .launching else { return nil }
+        let wantsRelease = reason != .signedIn
+        let mayUnblock = reason != .updateRequired
+        if reason == .manual { isRecheckingServerGate = true }
+        if let running = pendingServerGateCheck {
+            gateQueued = true
+            gateQueuedRelease = gateQueuedRelease || wantsRelease
+            gateQueuedMayUnblock = gateQueuedMayUnblock || mayUnblock
+            return running
+        }
+        // 첫 바퀴의 부트 읽기는 지금 띄운다(도는 것이 있으면 합류 — `pendingBootstrap` 이 이 순간 선다: 시험 · 세션 골든이 기다린다).
+        let firstBoot = session != nil ? refreshBootstrap(joinsRunning: reason != .appConfig) : nil
+        gateSerial += 1
+        let serial = gateSerial
+        let task = Task { [weak self] in
+            guard let self else { return }
+            var includeRelease = wantsRelease
+            var unblocks = mayUnblock
+            var boot = firstBoot
+            repeat {
+                self.gateQueued = false
+                self.gateQueuedRelease = false
+                self.gateQueuedMayUnblock = false
+                await self.serverGateRound(includeRelease: includeRelease, mayUnblock: unblocks, boot: boot)
+                includeRelease = self.gateQueuedRelease
+                unblocks = self.gateQueuedMayUnblock
+                boot = self.gateQueued && self.session != nil ? self.refreshBootstrap(joinsRunning: false) : nil
+            } while self.gateQueued && self.gateSerial == serial
+            if self.gateSerial == serial {
+                self.pendingServerGateCheck = nil
+                self.isRecheckingServerGate = false
+            }
+        }
+        pendingServerGateCheck = task
+        return task
+    }
+
+    private func serverGateRound(includeRelease: Bool, mayUnblock: Bool, boot: Task<AppBootstrap?, Never>?) async {
+        let startGeneration = generation
+        if includeRelease {
+            let release = try? await service.fetchClientRelease()
+            guard startGeneration == generation else { return }
+            if let release {
+                latestBuild = release.latestBuild
+                lastRelease = release
+                releaseSocialLogin = release.socialLoginEnabled
+            }
+        }
+        let answered = await boot?.value
+        guard startGeneration == generation else { return }
+        // 허용 경로가 아닌 app_bootstrap 이 ok 로 왔다 — 서버가 더는 거절하지 않는다(공용 층 `loadBootstrap` 과 같은 규칙). 426 직후 바퀴는 비우지 않는다.
+        if mayUnblock, answered?.status == .ok { service.updateRequiredLatch.clear() }
+        switch updateGateDecision() {
+        case .blocked(let block):
+            enterUpdateBlock(block)
+        case .open:
+            if mayUnblock, case .needsUpdate = phase { await leaveUpdateBlock(startGeneration: startGeneration) }
+        }
+    }
+
+    /// 막기 판정 한 번(세 기기 같은 순수 함수). 빌드를 모르면(0 이하) 판 비교로는 막지 않는다.
+    private func updateGateDecision() -> UpdateGateDecision {
+        UpdateGate.decide(myBuild: appInfo.build > 0 ? appInfo.build : nil, release: lastRelease, bootstrap: bootstrap,
+                          refusal: service.updateRequiredLatch.snapshot)
+    }
+
+    /// 426 을 받았다(`withMobileSessionRetry`). 곧바로 막고, 판 정보를 다시 읽는다(이 바퀴는 풀지 않는다). 이미 거절로 막혀 있으면 그대로.
+    private func didReceiveUpdateRequired() {
+        guard phase != .launching else { return }
+        if case .needsUpdate = phase, updateMessage != nil { return }
+        if case .blocked(let block) = updateGateDecision() { enterUpdateBlock(block) }
+        recheckServerGate(.updateRequired)
+    }
+
+    /// 막기로 간다 — **로그아웃이 아니다**(세션 · 키체인 · 푸시 토큰 · 폰 근무는 그대로). 로그인 상태에서 왔으면 앱 모델에 알린다.
+    private func enterUpdateBlock(_ block: UpdateBlock) {
+        let wasSignedIn = phase == .signedIn
+        updateMessage = block.reason == .serverRefused ? (block.serverMessage ?? UpdateGate.defaultMessage(for: .ios)) : nil
+        let next = MobileSessionPhase.needsUpdate(minBuild: block.minBuild ?? 0)
+        if phase != next { phase = next }
+        if wasSignedIn { onUpdateBlocked?() }
+    }
+
+    /// 다시 확인이 통과했다 — 세션이 있으면 그대로 로그인 상태로(앱 모델이 실시간 · 스토어를 다시 깨운다), 없으면(막힌 실행) 키체인 복원부터.
+    private func leaveUpdateBlock(startGeneration: Int) async {
+        updateMessage = nil
+        if session != nil {
+            enterSignedIn(checksServerGate: false)
+        } else {
+            phase = .launching
+            await restoreAndEnter(startGeneration: startGeneration)
+        }
     }
 
     // MARK: - 저장
 
     package var storedEmail: String? { storage.defaults.string(forKey: AingSharedKeys.email) }
 
-    private func enterSignedIn(registrationReason: DeviceRegistrationReason = .foreground) {
+    private func enterSignedIn(registrationReason: DeviceRegistrationReason = .foreground, checksServerGate: Bool = true) {
         guard let current = session else { return }
         if profile?.userID != current.userID {
             profile = MobileProfile(userID: current.userID, email: storedEmail)
@@ -846,7 +1106,7 @@ package final class MobileSessionStore {
         // 소속 읽기(team_mine → legacy 면 옛 길)와 〔1.0.20〕 이 계정의 서버 문(app_bootstrap)을 함께 띄운다(계약 §3-1 · §13-6).
         // client_release 는 실행이 방금 거쳤다. 앱 모델이 위 `onSignedIn` 에서 깨운 그룹 연결도 같은 읽기에 합류한다(두 번 나가지 않는다).
         startProfileRefresh(joinsRunning: true)
-        refreshBootstrap()
+        if checksServerGate { recheckServerGate(.signedIn) } else { refreshBootstrap() }
     }
 
     private func restoredSession() -> SupabaseSession? {
@@ -908,6 +1168,20 @@ package enum MobileAccountDeletionFailure: Equatable, Sendable {
     case serverNotReady
     /// 서버가 거절했다(그 밖의 4xx).
     case rejected
+    /// 〔1.0.20〕 구글 · 애플로만 든 계정에 비밀번호 길로 들어왔다(화면은 재로그인 길로). 요청은 나가지 않았다.
+    case socialReauthRequired
+    /// 〔1.0.20〕 재로그인 창을 닫았다(아무것도 지우지 않았다).
+    case socialReauthCancelled
+    /// 〔1.0.20〕 재로그인이 다른 사람이었다(그 세션만 닫았다).
+    case socialAccountMismatch
+}
+
+/// 〔1.0.20〕 계정 삭제 전 본인 확인 길.
+package enum MobileAccountDeletionMethod: Equatable, Sendable {
+    /// 비밀번호 다시 입력(이메일 계정 · 모를 때).
+    case password
+    /// 그 공급자로 다시 로그인(구글 · 애플로만 든 계정). `revokesApple` = 애플이 이어져 있어 삭제 때 애플 연결도 끊는다.
+    case social(SocialProvider, revokesApple: Bool)
 }
 
 /// 세션 화면 문구. 맥과 뜻이 같은 것은 코어 `AuthErrorRules` 의 문장을 그대로 쓴다.
@@ -924,6 +1198,8 @@ package enum MobileSessionText {
     package static let updateTitle = "새 버전이 필요해요"
     package static let updateBody = "이 버전은 더 이상 서버와 맞지 않아요. App Store 에서 최신 버전으로 업데이트해 주세요."
     package static let updateButton = "App Store 열기"
+    /// 막기 화면 작은 단추(명세 15 ◇ — 서버가 되돌렸을 때 다시 켜지 않고 풀려나는 길).
+    package static let updateRecheck = "다시 확인"
 
     /// 이 앱의 App Store 번호. **글자로 다시 적지 않는다** — 출처는 `CheckCore` 의 `CheckAppLinks` 한 곳이고
     /// 여기는 그 별명이다(맥 공지 카드·설정 QR 도 같은 곳을 쓴다). 두 곳에 적히면 스토어 주소 규칙이 바뀌는 날
@@ -945,4 +1221,12 @@ package enum MobileSessionText {
     ///   판매 지역이 175개라 `/kr/` 로 박으면 해외 사용자가 엉뚱한 지역 페이지를 본다.
     /// 주소도 `CheckAppLinks` 에서 온다(위 별명과 같은 이유). 위의 세 ★ 판단은 그 파일의 주석과 한 벌이다.
     package static let appStoreURL = CheckAppLinks.iosAppStore
+}
+
+extension SupabaseWorkServiceError {
+    /// 서버 문지기가 이 판을 거절했다(426 · `AING_UPDATE_REQUIRED`) — 세션 스토어가 막기 화면으로 간다(로그아웃하지 않음).
+    var isUpdateRequired: Bool {
+        if case .updateRequired = self { return true }
+        return false
+    }
 }

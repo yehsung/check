@@ -156,7 +156,7 @@ extension MessagesStore {
         reportNotice = nil
         let service = context.service
         do {
-            try await context.withMobileSessionRetry { session in
+            let response = try await context.withMobileSessionRetry { session in
                 try await service.reportContent(
                     accessToken: session.accessToken,
                     targetUserID: peerID,
@@ -168,6 +168,11 @@ extension MessagesStore {
             }
             guard generation == context.generation else { return false }
             isSendingReport = false
+            // 〔72fecd73〕 서버가 받지 않은 신고(하루 상한 · 대상 · 길이)를 '접수했어요'로 보이지 않는다 — 시트를 열어 둔 채 이유 한 줄.
+            if let refusal = BlockReportRules.reportRefusalNotice(response) {
+                reportNotice = refusal
+                return false
+            }
             if alsoBlock {
                 // 서버가 이미 차단했다 — 화면도 같은 순간에 걷어낸다(되돌릴 실패가 없다).
                 hiddenBlockedPeerIDs.insert(peerID)

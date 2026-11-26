@@ -246,6 +246,9 @@ struct V03xxAlkkagiMigrationContractTests {
         "ok", "not_signed_in", "unsupported_client", "invalid", "blackout", "target_focused", "target_outdated", "busy",
         "target_busy", "already_pending", "insufficient", "not_found", "not_pending", "expired", "not_active", "stale",
         "forbidden", "rate_limited",
+        // 그룹 개편 계약 판 1 §13-7 · 대결 05e(운영 11-26): 정지된 사람의 신청 · 수락. 알까기도 alk_reply 봉투가 아니라 정확히
+        // {"status":"suspended"} 한 칸이다(05e 머리말 ◇). 이 초안(v2)은 그 글자를 내지 않는다 — 아래 '초안 ⊆ SPEC' 은 그대로 선다.
+        "suspended",
     ]
 
     /// 없으면: 초안을 못 찾을 때 아래 시험이 전부 조용히 건너뛰어 "초록"으로 보인다 — REQUIRE 가 켜져 있으면 여기서 빨갛다.

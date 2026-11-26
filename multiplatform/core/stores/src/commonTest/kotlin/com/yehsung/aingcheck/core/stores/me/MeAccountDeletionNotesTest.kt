@@ -17,4 +17,23 @@ class MeAccountDeletionNotesTest {
         )
         assertEquals("구글·애플로 가입한 계정이에요 · 가입한 계정으로 다시 로그인하면 지워져요", MeText.deleteAccountFailure(AccountDeletionFailure.SocialReauthRequired))
     }
+
+    // 없으면: 소셜 삭제 문구가 공용 층 `AccountDeletionSocialText`(맥 · 아이폰 1.0.20 같은 글)와 갈리거나, 비밀번호 재인증이 다른 계정이었을 때
+    // 맥 `AccountDeletionText.accountMismatch` 와 다른 말(또는 소셜 전용 글 '구글·애플 계정으로 다시')을 한다.
+    @Test
+    fun deletionWordingMatchesSharedLayer(): Unit {
+        assertEquals("다시 로그인을 마치지 않아 계정을 지우지 않았어요", MeText.deleteAccountFailure(AccountDeletionFailure.SocialReauthCancelled))
+        assertEquals(
+            "가입한 계정과 다른 계정으로 로그인했어요 · 이 계정을 만든 구글·애플 계정으로 다시 시도해 주세요",
+            MeText.deleteAccountFailure(AccountDeletionFailure.SocialAccountMismatch),
+        )
+        assertEquals(
+            "[영구 삭제]를 누르면 애플 로그인 창이 열려요 · 가입한 애플 계정으로 다시 로그인하면 지워져요",
+            MeText.deleteAccountSocialHelp("애플"),
+        )
+        assertEquals(
+            "지금 로그인한 계정과 다른 계정이에요 — 로그아웃한 뒤 다시 시도해 주세요",
+            MeText.deleteAccountFailure(AccountDeletionFailure.AccountMismatch),
+        )
+    }
 }

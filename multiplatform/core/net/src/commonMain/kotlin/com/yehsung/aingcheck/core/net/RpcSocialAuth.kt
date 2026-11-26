@@ -120,9 +120,20 @@ enum class AppleRevokeResult {
  * Edge `account-delete-apple`(애플 가입자 삭제 직전 — 애플 토큰 철회). [accessToken] 은 **삭제 직전 다시 확인으로 받은 새 토큰**이다.
  * 안드로이드는 애플 `authorization_code` 가 없어 `{}` 만 싣는다(코드 · 토큰을 지어 싣지 않는다). HTTP 상태는 던지지 않고 [AppleRevokeResult] 로
  * 접는다 — 전송 실패만 던진다(부르는 쪽이 최선 노력으로 삼킨다).
+ * 〔WP-20 다시 뽑기 3〕 [authorizationCode] · [clientID] 는 아이폰 1.0.20 `revokeAppleBeforeDeletion(accessToken:authorizationCode:clientID:)` 의 자리다 —
+ * 둘 다 있을 때만 `{"authorization_code":…,"client_id":…}` 를 싣는다(아이폰과 같은 바이트 — 요청 골든이 잠근다). 앱은 넘기지 않는다(코드가 없다 — 기본 `{}`).
  */
-suspend fun SupabaseWorkService.revokeAppleBeforeDeletion(accessToken: String): AppleRevokeResult {
-    val response = rawRequest(SocialAuthPaths.accountDeleteApple, "POST", emptyList(), "{}".encodeToByteArray(), "application/json", accessToken, null, emptyMap())
+suspend fun SupabaseWorkService.revokeAppleBeforeDeletion(
+    accessToken: String,
+    authorizationCode: String? = null,
+    clientID: String? = null,
+): AppleRevokeResult {
+    val body = if (authorizationCode != null && clientID != null) {
+        encode(JsonObject(mapOf("authorization_code" to JsonPrimitive(authorizationCode), "client_id" to JsonPrimitive(clientID))))
+    } else {
+        "{}".encodeToByteArray()
+    }
+    val response = rawRequest(SocialAuthPaths.accountDeleteApple, "POST", emptyList(), body, "application/json", accessToken, null, emptyMap())
     return when (response.statusCode) {
         in 200..299 -> if (AppleRevokeBody.saysDeleted(response.body)) AppleRevokeResult.DELETED else AppleRevokeResult.REVOKED
         404 -> AppleRevokeResult.NOT_DEPLOYED

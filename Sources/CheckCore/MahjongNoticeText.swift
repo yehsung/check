@@ -98,6 +98,8 @@ package nonisolated enum MahjongNoticeText {
     ) -> String? {
         switch status {
         case .ok: return nil
+        // 내가 이용 정지(§13-7 · 대결 05e — 초대 · 만들기 · 자리 · 시작이 맨 앞에서 낸다). 대결 8종 공용 문구 한 곳.
+        case .suspended: return DuelGroupText.suspended
         case .busy: return "이미 다른 게임 중이에요"
         case .targetBusy: return "상대가 다른 게임 중이에요"
         case .targetOutdated: return "상대 앱이 \(gameName)을 아직 몰라요"

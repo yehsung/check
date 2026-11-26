@@ -8,13 +8,22 @@ import Foundation
 // 의 그룹 대화방 갈래). 스토어는 큐(`groupChat.bubbles`)를 세우고, 띄우는 쪽이 맨 앞부터 띄우고 뺀다(1:1 메시지 큐와 같은 권한 나눔).
 //
 // 언제 한 장인가(전부 이 파일의 판정):
-//  ① 실시간 `team_chat` 신호(페이로드는 믿지 않는다) → 묶어서 `team_chat_unread` 한 번 → **안 읽은 수가 늘어난 방**만.
+//  ① 실시간 `team_chat` 신호(페이로드는 믿지 않는다) → 묶어서 `team_chat_unread` 한 번 → **셈한 자리 뒤에 새 글이 있는 방**만.
+//     기준은 방마다 따로 둔다(`groupChat.bubbleBase` — 셈한 마지막 글 id · 그때의 안 읽은 수). 배지 숫자(`groupChat.unread`)를 기준으로
+//     쓰지 않는다(검토 chat#1 · #2): 배지는 보고 있는 방을 0 으로 접고, 보통 읽기(팝오버 열기 · 60초)도 옮긴다 — 그 숫자로 재면
+//     열어 둔 방이 '마지막 읽음 뒤 전체 수'로 부풀고, 보통 읽기가 먼저 담은 새 글은 신호 몫 읽기에서 '증가 없음'이 된다.
+//     · 새 글 = `last.message_id` 가 기준 id 보다 크다(안 읽은 수가 0 이면 다른 기기에서 다 읽었다 — 알리지 않는다).
+//     · 몇 개 = 안 읽은 수가 기준보다 늘었으면 그 차이. 안 늘었으면(폰에서 읽어 커서가 옮겨졌다 · 가린 글이 빠졌다) 몇 개인지
+//       모른다 — 마지막 글이 남의 글이면 1(수를 띄우지 않는다), 내 글이면 남의 새 글이 있다고 말할 수 없어 알리지 않는다.
+//     · 보통 읽기는 새 글을 보아도 기준을 옮기지 않는다(곧 올 신호 몫 읽기가 셈한다). 새 글이 없으면 숫자만 맞춘다(폰에서 읽음).
+//     · 이 맥에서 읽으면(방 첫 쪽 · 읽음 커서) 기준이 그 글 · 0 이 된다.
 //     안 읽은 수는 서버가 '내 커서 뒤의 남이 쓴 글'로 센다 — 내가 쓴 글(이 맥 · 다른 기기)은 늘리지 않는다.
 //  ② 끄는 조건: 그 방 알림 끄기(내 그룹 설정 `chat_muted`) · 그룹 알림 끄기(`notify_muted`, NT-02 — 대화방 알림도 함께 꺼진다) ·
 //     그 방이 지금 열려 있음(팝오버가 떠 있고 그 방 화면) · 문 닫힘(legacy · groups_ui · team_chat · not_enabled).
 //  ③ 같은 방에 연달아 온 글은 **한 장으로 묶는다**: 아직 안 뜬 그 방 말풍선이 있으면 수를 더하고, 막 띄운 방은 `roomQuiet` 동안
 //     다음 장을 미뤄 그 사이 글을 한 장에 담는다(79명 방에서 말풍선이 줄줄이 뜨지 않게).
-//  ④ 보낸 사람 이름은 서버의 `last.from_display_name` 이다. 마지막 글이 이 맥이 보낸 글이면(그 사이 남의 글이 있었다) 이름 없이 '새 글'.
+//  ④ 보낸 사람 이름은 서버의 `last.from_display_name` 이다. 마지막 글이 내 글이면(그 사이 남의 글이 있었다) 이름 없이 '새 글' —
+//     내 글은 이 맥이 보낸 글 id, 또는 보낸 사람 이름이 내 별명과 같은 글이다(다른 기기에서 쓴 내 글 — `last` 에 보낸 사람 id 가 없다).
 //  ⑤ 신선도는 1:1 메시지 말풍선과 같은 5분 — 기다리다 지나면 버린다(늦게 화면을 덮는 것보다 낫다). 대화방에는 글이 남는다.
 //
 // 팝오버를 열었든 닫았든 뜬다 — 1:1 새 글 말풍선 규칙과 같다(그쪽도 팝오버 상태를 보지 않고, 보고 있는 대화의 글만 거른다).
@@ -37,6 +46,13 @@ struct GroupChatBubble: Equatable, Sendable, Identifiable {
     var notBefore: Date
 }
 
+/// 방 하나의 말풍선 기준 — 셈한(알렸거나 알리지 않기로 한) 마지막 글과 그때의 안 읽은 수(①).
+struct GroupChatBubbleBase: Equatable, Sendable {
+    /// nil = 모른다(`team_mine.chat_unread` 숫자로만 세운 첫 기준 — 그때는 숫자가 늘어야만 새 글로 본다).
+    var lastMessageID: Int64?
+    var unread: Int
+}
+
 enum GroupChatBubbleRules {
     /// 말풍선 전달 창 — 1:1 메시지 말풍선과 같은 5분(`WorkTimerStore.messageDisplayFreshnessSeconds`).
     static let freshness: TimeInterval = WorkTimerStore.messageDisplayFreshnessSeconds
@@ -54,7 +70,7 @@ extension WorkTimerStore {
     func groupChatBubbleAllowed(teamID: String) -> Bool {
         guard showsGroupChat, myGroupIDs.contains(teamID) else { return false }
         if let prefs = groupPrefs(for: teamID), prefs.chatMuted == true || prefs.notifyMuted == true { return false }
-        if isMenuPresented, isGroupChatOpen, groupChat.teamID == teamID { return false }
+        if isViewingGroupChat(teamID: teamID) { return false }
         return true
     }
 
@@ -63,24 +79,63 @@ extension WorkTimerStore {
         myGroups.contains { groupChatBubbleAllowed(teamID: $0.teamId) }
     }
 
-    /// 안 읽은 수를 새로 받았다(실시간 신호가 부른 읽기만) — 늘어난 방마다 말풍선을 세우거나 묶는다(①~⑤).
-    /// `previous` 는 받기 **전** 숫자다(없으면 `team_mine.chat_unread`, 그것도 없으면 처음 본 방이라 기준만 세운다).
-    func noteGroupChatUnreadForBubbles(_ items: [GroupChatUnreadItem], previous: [String: Int], now: Date) {
+    /// 안 읽은 수를 새로 받았다(모든 읽기 — `fromSignal` 은 실시간 신호가 부른 읽기). 셈한 자리 뒤에 새 글이 있는 방마다
+    /// 말풍선을 세우거나 묶는다(①~⑤). 신호 몫이 아닌 읽기(팝오버 열기 · 60초)는 기준만 맞추고 새 글은 남겨 둔다(①).
+    func noteGroupChatUnreadForBubbles(_ items: [GroupChatUnreadItem], fromSignal: Bool, now: Date) {
         for item in items {
             let teamID = item.teamId
             let fresh = max(0, item.unread ?? 0)
-            guard let old = previous[teamID] ?? myGroups.first(where: { $0.teamId == teamID })?.chatUnread,
-                  fresh > old,
-                  let last = item.last, let lastID = last.messageId else { continue }
-            if let shown = groupChat.bubbledUpTo[teamID], lastID <= shown { continue }
-            groupChat.bubbledUpTo[teamID] = lastID
-            guard groupChatBubbleAllowed(teamID: teamID) else { continue }
+            let lastID = item.last?.messageId
+            // 처음 보는 방 — 신호 몫이면 `team_mine.chat_unread` 를 첫 기준으로(앱을 켠 뒤 첫 글도 알린다), 아니면 기준만 세운다.
+            let teamMineBase = myGroups.first { $0.teamId == teamID }?.chatUnread.map { GroupChatBubbleBase(lastMessageID: nil, unread: max(0, $0)) }
+            guard let base = groupChat.bubbleBase[teamID] ?? (fromSignal ? teamMineBase : nil) else {
+                groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: lastID, unread: fresh)
+                continue
+            }
+            // 셈한 자리 뒤에 새 글이 없다 — 숫자만 맞춘다(다른 기기에서 읽음 · 가린 글 · 차단으로 빠진 글).
+            guard let last = item.last, let lastID, base.lastMessageID.map({ lastID > $0 }) ?? true else {
+                groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: [base.lastMessageID, lastID].compactMap { $0 }.max(),
+                                                                   unread: fresh)
+                continue
+            }
+            // 새 글이 있다. 보통 읽기는 기준을 옮기지 않는다 — 곧 올 신호 몫 읽기가 셈한다(먼저 담으면 그 읽기가 '증가 없음'을 본다).
+            guard fromSignal else { continue }
+            groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: lastID, unread: fresh)
+            let mine = isMyGroupChatLast(last)
+            guard let added = Self.groupChatBubbleAdded(fresh: fresh, base: base, lastIsMine: mine),
+                  groupChatBubbleAllowed(teamID: teamID) else { continue }
             if let at = last.createdAt?.date, now.timeIntervalSince(at) > GroupChatBubbleRules.freshness { continue }
-            let sender = groupChat.sentMessageIDs.contains(lastID)
-                ? nil
-                : last.fromDisplayName.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
-            enqueueGroupChatBubble(teamID: teamID, sender: sender, added: fresh - old, lastID: lastID, now: now)
+            let sender = mine ? nil : last.fromDisplayName.flatMap { GroupChatRules.trimmed($0).isEmpty ? nil : $0 }
+            enqueueGroupChatBubble(teamID: teamID, sender: sender, added: added, lastID: lastID, now: now)
         }
+    }
+
+    /// 새 글이 있는 방의 '늘어난 글 수'(①). nil = 알릴 것이 없다.
+    nonisolated static func groupChatBubbleAdded(fresh: Int, base: GroupChatBubbleBase, lastIsMine: Bool) -> Int? {
+        // 다 읽었다(다른 기기) — 남은 새 글이 없다.
+        guard fresh > 0 else { return nil }
+        // 커서가 그대로면 늘어난 만큼이 새 글이다(커서가 다른 곳에서 함께 옮겨졌으면 덜 센다 — 부풀리지 않는다).
+        if fresh > base.unread { return fresh - base.unread }
+        // 숫자는 안 늘었는데 마지막 글이 바뀌었다(폰에서 읽어 커서가 옮겨졌다 · 가린 글이 빠졌다). 기준 글을 모르거나 마지막 글이
+        // 내 글이면 남의 새 글이 있다고 말할 수 없다. 남의 글이면 그 글은 셈한 자리 뒤 · 커서 뒤(안 읽은 수가 0 이 아니다)라 새 글이다 —
+        // 몇 개인지는 모르니 1(수를 띄우지 않는다).
+        guard base.lastMessageID != nil, !lastIsMine else { return nil }
+        return 1
+    }
+
+    /// 마지막 글이 내 글인가 — 이 맥이 보낸 글 id, 또는 보낸 사람 이름이 내 별명(다른 기기에서 쓴 내 글 — `last` 에 보낸 사람 id 가
+    /// 없어 이름으로 가른다. 서버에 칸을 더해 달라고 했다).
+    func isMyGroupChatLast(_ last: GroupChatLastMessage) -> Bool {
+        if let id = last.messageId, groupChat.sentMessageIDs.contains(id) { return true }
+        let me = GroupChatRules.trimmed(displayName)
+        guard !me.isEmpty, let name = last.fromDisplayName else { return false }
+        return GroupChatRules.trimmed(name) == me
+    }
+
+    /// 이 맥에서 그 방을 마지막 글까지 읽었다(방 첫 쪽 · 읽음 커서) — 말풍선 기준을 그 글 · 0 으로(그 뒤 글은 정확히 센다).
+    func noteGroupChatReadForBubbles(teamID: String, upTo newest: Int64) {
+        let known = groupChat.bubbleBase[teamID]?.lastMessageID ?? newest
+        groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: max(known, newest), unread: 0)
     }
 
     /// 큐에 넣는다 — 아직 안 뜬 같은 방 말풍선이 있으면 그 장에 묶는다(③).

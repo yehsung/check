@@ -82,9 +82,10 @@ struct GroupChatBubbleTests {
                 for _ in 0..<5 { store.handleTeamChatSignal() }
             }
             await settle(store)
-            // 직접 넣어도 문이 닫혀 있으면 세우지 않는다.
+            // 직접 넣어도 문이 닫혀 있으면 세우지 않는다(기준이 있어 문만 열리면 세울 자리다).
+            store.groupChat.bubbleBase[F.teamA] = GroupChatBubbleBase(lastMessageID: 1, unread: 0)
             store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: 3, last: 9))],
-                                                previous: [F.teamA: 0], now: Date())
+                                                fromSignal: true, now: Date())
             #expect(store.groupChat.bubbles.isEmpty && store.nextGroupChatBubble() == nil, "\(label): 문이 닫혔는데 말풍선을 세웠다")
             #expect(GroupStoreStubProtocol.calls(host: host).isEmpty,
                     "\(label): 요청을 냈다: \(GroupStoreStubProtocol.calls(host: host).map { "\($0.method) \($0.path)" })")
@@ -130,7 +131,7 @@ struct GroupChatBubbleTests {
 
         // 로그아웃 — 앞 계정의 말풍선을 다음 사람이 보지 않는다.
         store.groupChat.reset()
-        #expect(store.groupChat.bubbles.isEmpty && store.groupChat.bubbledUpTo.isEmpty)
+        #expect(store.groupChat.bubbles.isEmpty && store.groupChat.bubbleBase.isEmpty)
     }
 
     @Test("읽는 사이 온 신호는 끝난 뒤 한 번 더 읽어 그 글의 말풍선을 놓치지 않는다")
@@ -178,36 +179,134 @@ struct GroupChatBubbleTests {
         }
     }
 
-    @Test("끄기 — 내가 보낸 글은 안 읽은 수를 안 늘려 말풍선이 없다 · 마지막 글이 내 글이면 이름 없이 · 5분 지난 글은 없다")
+    @Test("끄기 — 내가 보낸 글은 안 읽은 수를 안 늘려 말풍선이 없다 · 마지막 글이 내 글이면(이 맥 · 다른 기기) 이름 없이 · 5분 지난 글은 없다")
     func ownAndStaleMessages() async {
         let host = "gcb-own"
         let store = bubbleStore(host)
         defer { groupScreenStopLoops(store) }
-        store.groupChat.unread[F.teamA] = 0
+        store.displayName = "예성"
+        func note(_ team: String = F.teamA, unread: Int, last: Int64?, from: String = "민지", at: Date = Date()) {
+            store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(team, unread: unread, last: last, from: from, at: at))],
+                                                fromSignal: true, now: Date())
+        }
+        store.groupChat.bubbleBase[F.teamA] = GroupChatBubbleBase(lastMessageID: 500, unread: 0)
         // 내 글만 — 서버는 남이 쓴 글만 센다(unread 0 그대로).
-        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: 0, last: 501, from: "예성"))],
-                                            previous: store.groupChat.unread, now: Date())
+        note(unread: 0, last: 501, from: "예성")
         #expect(store.groupChat.bubbles.isEmpty, "내가 보낸 글에 말풍선을 세웠다")
         // 남의 글 뒤에 내가 바로 쓴 경우 — 마지막 글은 내 글(이 맥이 보낸 id)이라 이름을 쓰지 않는다.
         store.groupChat.sentMessageIDs.insert(503)
-        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: 1, last: 503, from: "예성"))],
-                                            previous: [F.teamA: 0], now: Date())
+        note(unread: 1, last: 503, from: "예성")
         #expect(store.groupChat.bubbles.first?.senderName == nil && store.groupChat.bubbles.first?.count == 1)
         #expect(plain(CheckOverlayController.groupChatBubbleText(groupName: "아잉 스터디", senderName: nil, count: 1)) == "아잉 스터디 대화방: 새 글")
         // 같은 글은 두 번 알리지 않는다.
         store.groupChat.bubbles = []
-        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: 2, last: 503))],
-                                            previous: [F.teamA: 1], now: Date())
+        note(unread: 2, last: 503)
         #expect(store.groupChat.bubbles.isEmpty, "이미 알린 마지막 글로 또 세웠다")
+        // 다른 기기(폰)에서 쓴 내 글이 마지막 — 이 맥이 보낸 id 가 아니어도 내 별명이면 이름 없이(검토 chat#5).
+        note(unread: 3, last: 505, from: " 예성 ")
+        #expect(store.groupChat.bubbles.first?.senderName == nil && store.groupChat.bubbles.first?.count == 1,
+                "다른 기기에서 쓴 내 글에 내 이름을 붙였다: \(store.groupChat.bubbles)")
         // 5분 지난 글.
-        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self,
-                                                      GCB.item(F.teamA, unread: 3, last: 504, at: Date().addingTimeInterval(-600)))],
-                                            previous: [F.teamA: 2], now: Date())
+        store.groupChat.bubbles = []
+        note(unread: 4, last: 506, at: Date().addingTimeInterval(-600))
         #expect(store.groupChat.bubbles.isEmpty, "10분 전 글로 말풍선을 세웠다")
-        // 처음 보는 방(기준 없음)은 기준만 세운다.
-        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamB, unread: 4, last: 601))],
-                                            previous: [:], now: Date())
+        // 처음 보는 방(기준 없음 · team_mine 숫자도 없음)은 기준만 세운다.
+        note("00000000-0000-4000-8000-00000000dead", unread: 4, last: 601)
         #expect(store.groupChat.bubbles.isEmpty)
+    }
+
+    @Test("기준은 배지와 따로 — 방 화면을 연 채 팝오버만 닫아도 새 글 수가 부풀지 않는다 · 묶인 장도 실제 새 글 수(검토 chat#1)")
+    func openRoomBehindClosedPopoverCountsOnlyNewMessages() async {
+        let host = "gcb-open-closed"
+        let replies = GCBReplies([
+            GCB.unread([GCB.item(F.teamA, unread: 1, last: 101, from: "민지")]),
+            GCB.unread([GCB.item(F.teamA, unread: 2, last: 102, from: "준호")]),
+            GCB.unread([GCB.item(F.teamA, unread: 3, last: 103, from: "하늘")]),
+        ])
+        let store = bubbleStore(host) { call, index in
+            switch call.rpc {
+            case "team_chat_unread": return replies.reply(index)
+            case "team_chat_page": return Reply(body: G2.page([G2.message(100, from: F.minji, name: "민지", body: "안녕")]))
+            case "team_chat_mark_read": return Reply(body: #"{"status":"ok"}"#)
+            default: return nil
+            }
+        }
+        defer { groupScreenStopLoops(store) }
+        // A 방 화면을 연 채(서버 커서 m100) 팝오버만 닫는다 — 평소 쓰는 길.
+        store.isMenuPresented = true
+        store.isGroupPanelVisible = true
+        store.groupState.panelPage = .chat
+        store.groupChat.teamID = F.teamA
+        await store.loadGroupChat()
+        #expect(store.groupChat.bubbleBase[F.teamA] == GroupChatBubbleBase(lastMessageID: 100, unread: 0))
+        store.isMenuPresented = false
+        #expect(store.isGroupChatOpen && !store.isViewingGroupChat(teamID: F.teamA) && store.groupChatBubbleAllowed(teamID: F.teamA))
+
+        // m101(민지) → '민지 새 글' 한 장. 배지 숫자는 서버 그대로(보고 있지 않다).
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(store.groupChat.bubbles.map(\.count) == [1] && store.groupChat.bubbles.first?.senderName == "민지")
+        #expect(store.groupChat.unread[F.teamA] == 1, "보고 있지 않은 방의 배지를 0 으로 접었다")
+        // 띄운 뒤 m102 — 실제 새 글은 1개('새 글 2개'가 아니다).
+        let shown = try! #require(store.nextGroupChatBubble())
+        store.consumeGroupChatBubble(shown)
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(store.groupChat.bubbles.map(\.count) == [1], "열어 둔 방의 말풍선이 '마지막 읽음 뒤 전체 수'로 부풀었다: \(store.groupChat.bubbles)")
+        // 30초 안에 m103 — 묶인 장은 2(실제 새 글 m102 · m103), '5개'가 아니다.
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(store.groupChat.bubbles.map(\.count) == [2] && store.groupChat.bubbles.first?.senderName == "하늘",
+                "묶인 장의 수가 쌓였다: \(store.groupChat.bubbles)")
+    }
+
+    @Test("새 글은 글 id 로 가른다 — 폰에서 읽은 뒤 온 글 · 보통 읽기가 먼저 담은 글도 알린다 · 폰에서 쓴 내 글만이면 없다(검토 chat#2)")
+    func newMessagesAreJudgedByID() async {
+        let store = bubbleStore("gcb-by-id")
+        defer { groupScreenStopLoops(store) }
+        store.displayName = "예성"
+        func note(unread: Int, last: Int64?, from: String = "준호", signal: Bool = true) {
+            store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: unread, last: last, from: from))],
+                                                fromSignal: signal, now: Date())
+        }
+        // 맥 배지 5 · 다섯 번 알렸다(기준 m205 · 5).
+        store.groupChat.bubbleBase[F.teamA] = GroupChatBubbleBase(lastMessageID: 205, unread: 5)
+        // 폰에서 그 방을 읽었다(서버 0) — 새 글 없음, 숫자만 맞춘다.
+        note(unread: 0, last: 205, signal: false)
+        #expect(store.groupChat.bubbleBase[F.teamA] == GroupChatBubbleBase(lastMessageID: 205, unread: 0))
+        // 준호가 새 글 → 1 > 0 → 한 장('5 를 넘을 때까지 조용'이 아니다).
+        note(unread: 1, last: 206)
+        #expect(store.groupChat.bubbles.map(\.count) == [1] && store.groupChat.bubbles.first?.senderName == "준호")
+
+        // 기준을 모르는 사이 폰에서 읽고 새 글이 왔다(숫자가 안 늘었다) — 마지막이 남의 글이면 수 없이 한 장.
+        store.groupChat.bubbles = []
+        store.groupChat.bubbleBase[F.teamA] = GroupChatBubbleBase(lastMessageID: 206, unread: 4)
+        note(unread: 2, last: 208, from: "민지")
+        #expect(store.groupChat.bubbles.map(\.count) == [1] && store.groupChat.bubbles.first?.senderName == "민지")
+        // 숫자가 그대로인데 마지막이 폰에서 쓴 내 글 — 남의 새 글이 있다고 말할 수 없다.
+        store.groupChat.bubbles = []
+        note(unread: 2, last: 209, from: "예성")
+        #expect(store.groupChat.bubbles.isEmpty, "폰에서 쓴 내 글에 말풍선을 세웠다")
+
+        // 팝오버를 연 순간 보통 읽기가 새 글을 먼저 담았다 — 기준을 옮기지 않아 뒤따른 신호 몫 읽기가 알린다.
+        note(unread: 3, last: 210, from: "하늘", signal: false)
+        #expect(store.groupChat.bubbleBase[F.teamA] == GroupChatBubbleBase(lastMessageID: 209, unread: 2), "보통 읽기가 새 글을 담아 버렸다")
+        #expect(store.groupChat.bubbles.isEmpty, "보통 읽기가 말풍선을 세웠다")
+        note(unread: 3, last: 210, from: "하늘")
+        #expect(store.groupChat.bubbles.map(\.count) == [1] && store.groupChat.bubbles.first?.senderName == "하늘")
+
+        // 이 맥에서 읽으면 기준이 그 글 · 0 — 그 뒤 글은 정확히 센다.
+        store.groupChat.bubbles = []
+        store.noteGroupChatReadForBubbles(teamID: F.teamA, upTo: 212)
+        note(unread: 2, last: 214, from: "도윤")
+        #expect(store.groupChat.bubbles.map(\.count) == [2])
+    }
+
+    /// 순서대로 답하는 묶음(요청 번호가 넘치면 마지막 답).
+    private final class GCBReplies: @unchecked Sendable {
+        let replies: [Reply]
+        init(_ replies: [Reply]) { self.replies = replies }
+        func reply(_ index: Int) -> Reply { replies[min(index, replies.count - 1)] }
     }
 
     @Test("끄기 — 그 방이 열려 있으면 첫 쪽만 다시 읽고 말풍선이 없다 · 다른 그룹 방의 새 글은 한 장 · 기다리던 장은 방을 열면 버린다")

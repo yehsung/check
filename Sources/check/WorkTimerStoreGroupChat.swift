@@ -85,8 +85,9 @@ final class GroupChatState {
     var bubbles: [GroupChatBubble] = []
     /// 방마다 마지막으로 말풍선을 띄운 때(같은 방 말풍선 사이 간격).
     @ObservationIgnored var bubbleShownAt: [String: Date] = [:]
-    /// 방마다 말풍선으로 알린(또는 끈 방이라 건너뛴) 마지막 글 id — 같은 글을 두 번 알리지 않는다.
-    @ObservationIgnored var bubbledUpTo: [String: Int64] = [:]
+    /// 방마다 말풍선 기준(셈한 마지막 글 id · 그때의 안 읽은 수) — 배지 숫자(`unread`)와 따로 둔다. 같은 글을 두 번 알리지 않고,
+    /// 보고 있는 방을 0 으로 접는 배지 · 보통 읽기에 흔들리지 않는다(`WorkTimerStoreGroupChatBubbles` ①).
+    @ObservationIgnored var bubbleBase: [String: GroupChatBubbleBase] = [:]
     @ObservationIgnored var bubbleSerial = 0
 
     init() {}
@@ -130,7 +131,7 @@ final class GroupChatState {
         // 앞 계정의 새 글 말풍선을 다음 사람의 캐릭터가 말하지 않게(띄우는 쪽은 큐가 비면 스스로 멈춘다).
         if !bubbles.isEmpty { bubbles = [] }
         bubbleShownAt = [:]
-        bubbledUpTo = [:]
+        bubbleBase = [:]
     }
 }
 
@@ -221,6 +222,12 @@ extension WorkTimerStore {
     /// 지금 열린 방이 고른 그룹의 방인가(그룹 화면 `.chat` 쪽이 떠 있다).
     var isGroupChatOpen: Bool {
         isGroupPanelVisible && groupState.panelPage == .chat && groupChat.teamID != nil
+    }
+
+    /// 그 방을 **지금 보고 있는가** — 팝오버가 떠 있고 그 방 화면이다. 팝오버만 닫으면 방 화면(`isGroupChatOpen`)은 남지만 보고 있지
+    /// 않다(그동안 온 글은 커서를 안 옮긴다). 배지 0 접기와 말풍선 끄기가 같은 술어를 본다.
+    func isViewingGroupChat(teamID: String) -> Bool {
+        isMenuPresented && isGroupChatOpen && groupChat.teamID == teamID
     }
 
     /// 대화방 알림을 꺼 둔 그룹인가(방 머리에 한 줄 — 그룹 알림 끄기를 켜도 대화방 알림이 함께 꺼진다, MS-06).
@@ -328,6 +335,7 @@ extension WorkTimerStore {
     func markGroupChatReadIfNeeded() async {
         guard showsGroupChat, let teamID = groupChat.teamID, let newest = groupChat.messages.last?.messageId else { return }
         groupChat.unread[teamID] = 0
+        noteGroupChatReadForBubbles(teamID: teamID, upTo: newest)
         guard (groupChat.markedReadUpTo[teamID] ?? 0) < newest else { return }
         groupChat.markedReadUpTo[teamID] = newest
         _ = try? await withSessionRetry { activeSession in
@@ -432,14 +440,14 @@ extension WorkTimerStore {
             }
             guard (list.status ?? .ok) == .ok else { return }
             let items = list.items ?? []
-            if fromSignal {
-                noteGroupChatUnreadForBubbles(items, previous: groupChat.unread, now: Date())
-            }
+            // 말풍선 기준은 모든 읽기가 맞추고, 새 글 말풍선은 신호 몫 읽기만 세운다(배지 숫자와 따로 — Bubbles ①).
+            noteGroupChatUnreadForBubbles(items, fromSignal: fromSignal, now: Date())
             var unread: [String: Int] = [:]
             var last: [String: GroupChatLastMessage] = [:]
             for item in items {
-                // 열려 있는 방은 0 으로 둔다(보고 있는 사이 온 글은 방이 다시 읽으며 커서를 옮긴다).
-                unread[item.teamId] = (isGroupChatOpen && groupChat.teamID == item.teamId) ? 0 : max(0, item.unread ?? 0)
+                // 보고 있는 방은 0 으로 둔다(보고 있는 사이 온 글은 방이 다시 읽으며 커서를 옮긴다). 팝오버만 닫고 방 화면을 남겨 둔
+                // 동안은 보고 있지 않다 — 서버 숫자 그대로(그동안 커서가 안 옮겨진다).
+                unread[item.teamId] = isViewingGroupChat(teamID: item.teamId) ? 0 : max(0, item.unread ?? 0)
                 if let message = item.last { last[item.teamId] = message }
             }
             if groupChat.unread != unread { groupChat.unread = unread }

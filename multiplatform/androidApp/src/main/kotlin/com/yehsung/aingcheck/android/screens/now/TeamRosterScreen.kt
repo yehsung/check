@@ -6,6 +6,8 @@
 //
 // 〔판 10 · WP-06〕 group 모드: 머리 글자는 고른 그룹 이름, 재료는 그 그룹 `team_status_board`. 이 그룹에 근무를 보이지 않는 그룹원(보이기 끔 · 차단 사이 ·
 // 정지)은 이름 · 얼굴만 — 주간 시간 · 막대 · 경과 줄이 없다(A-13, NowTeamRosterRow.workVisible).
+// 〔판 10 · WP-22〕 정지된 다른 그룹원(board `suspended` — 계약 §13-7 11-26)은 이름 · 캐릭터 + '이용 정지' 꼬리표만, 근무 칸 없음(근무/쉬는 중 점 · 시간 · 막대 ·
+// 경과 · 상태메시지 · 사진 없음). 정지된 내 줄은 그대로. 판정은 [TeamRosterRowRules] 한 곳(값은 NowTeamRosterRow).
 package com.yehsung.aingcheck.android.screens.now
 
 import androidx.compose.foundation.background
@@ -54,6 +56,7 @@ import com.yehsung.aingcheck.core.stores.now.NowText
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupSuspendedTag
 import com.yehsung.aingcheck.ui.screens.session.kit.EmptyStateView
 import com.yehsung.aingcheck.ui.screens.session.kit.InlineNotice
 import com.yehsung.aingcheck.ui.screens.session.kit.LoadFailureRow
@@ -78,6 +81,22 @@ object TeamRosterTags {
 object TeamRosterLayout {
     /** 이 글꼴 배율부터 줄을 쌓는다(iOS `isAccessibilitySize` 자리 — 다른 화면의 쌓는 기준과 같은 값). */
     const val STACK_FONT_SCALE = 1.3f
+}
+
+/**
+ * 〔판 10 · WP-22〕 명단 한 줄에 무엇을 그릴까(그리기만 — 값은 [NowTeamRosterRow]). 근무 칸(주간 시간 · 경과/끊김 · 막대 · 근무 점)은 근무가 보이고
+ * 정지가 아닐 때만, '이용 정지' 꼬리표는 정지된 다른 그룹원에게만(내 줄은 늘 false). `work == null` 같은 짐작 없이 두 칸으로만 가른다.
+ */
+internal object TeamRosterRowRules {
+    fun showsWorkCell(row: NowTeamRosterRow): Boolean = row.workVisible && !row.suspended
+
+    fun showsSuspendedTag(row: NowTeamRosterRow): Boolean = row.suspended && !row.isMe
+
+    fun presence(row: NowTeamRosterRow): PresenceStatus = when {
+        !showsWorkCell(row) || !row.isWorking -> PresenceStatus.off
+        row.isStale -> PresenceStatus.pending
+        else -> PresenceStatus.working
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -197,13 +216,9 @@ private fun TeamRosterGroup(title: String, rows: List<NowTeamRosterRow>, now: Sw
  * 톡백은 줄을 한 덩이로 [NowTeamRosterRow.spokenSummary] 만 읽는다(testTag 는 지워지지 않게 clearAndSetSemantics 왼쪽에 둔다).
  */
 @Composable
-private fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate) {
+internal fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate) {
     val stacked = LocalDensity.current.fontScale >= TeamRosterLayout.STACK_FONT_SCALE
-    val presence = when {
-        !row.workVisible || !row.isWorking -> PresenceStatus.off
-        row.isStale -> PresenceStatus.pending
-        else -> PresenceStatus.working
-    }
+    val presence = TeamRosterRowRules.presence(row)
     val rowModifier = Modifier.fillMaxWidth()
         .testTag(TeamRosterTags.row(row.id))
         .clearAndSetSemantics { contentDescription = row.spokenSummary(now) }
@@ -213,6 +228,7 @@ private fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PersonAvatar(row.name, row.id, row.avatarURL?.absoluteString, 36.dp, status = presence)
                 PersonName(row.name, row.center, Modifier.weight(1f), isMe = row.isMe, stacked = true)
+                if (TeamRosterRowRules.showsSuspendedTag(row)) GroupSuspendedTag()
             }
             TeamRosterWeekText(row, wraps = true)
             TeamRosterDetails(row, now, statusLines = 3)
@@ -223,6 +239,7 @@ private fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PersonName(row.name, row.center, Modifier.weight(1f), isMe = row.isMe)
+                    if (TeamRosterRowRules.showsSuspendedTag(row)) GroupSuspendedTag()
                     TeamRosterWeekText(row, wraps = false)
                 }
                 TeamRosterDetails(row, now, statusLines = 1)
@@ -234,7 +251,7 @@ private fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate) {
 /** 오른쪽 "주 8시간 5분". 목표를 넘기면 초록. 보통 크기는 이름 옆에서 줄지 않고, 큰 글자는 제 줄이 있으니 꺾인다. 〔판 10〕 근무가 보이지 않는 줄은 없다. */
 @Composable
 private fun TeamRosterWeekText(row: NowTeamRosterRow, wraps: Boolean) {
-    if (!row.workVisible) return
+    if (!TeamRosterRowRules.showsWorkCell(row)) return
     val colors = AingTheme.colors
     Text(
         NowText.teamRosterWeek(row.weekSeconds),
@@ -249,9 +266,9 @@ private fun TeamRosterWeekText(row: NowTeamRosterRow, wraps: Boolean) {
 @Composable
 private fun TeamRosterDetails(row: NowTeamRosterRow, now: SwiftDate, statusLines: Int) {
     val colors = AingTheme.colors
+    // 〔판 10〕 이 그룹에 근무를 보이지 않는 사람 · 〔WP-22〕 정지된 다른 그룹원 — 이름 · 얼굴만(A-13 — 상태메시지도 규칙이 비운다).
+    if (!TeamRosterRowRules.showsWorkCell(row)) return
     row.statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = statusLines, overflow = TextOverflow.Ellipsis) }
-    // 〔판 10〕 이 그룹에 근무를 보이지 않는 사람 — 이름 · 얼굴만(A-13 — 상태메시지도 규칙이 비운다).
-    if (!row.workVisible) return
     val elapsed = row.elapsedSeconds
     if (row.isStale) {
         Text(NowText.staleLastSeen(row.lastSeenAt?.let { MobileRelativeTime.text(it, now) }), style = MaterialTheme.typography.bodySmall, color = colors.pending)

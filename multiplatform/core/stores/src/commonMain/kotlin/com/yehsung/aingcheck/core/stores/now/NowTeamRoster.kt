@@ -8,6 +8,8 @@
 //
 // 〔판 10 · WP-06〕 그룹 현황 줄(`team_status_board`): 센터 · 상태메시지는 서버가 실은 값만(사람 목록으로 메우지 않는다 — RG-01). 이 그룹에 근무를
 //   보이지 않는 사람(보이기 끔 · 차단 사이 · 정지 — `work.visible=false`)은 **이름 · 캐릭터만**: 시간 · 목표 막대 · 근무/쉬는 중 글자가 없다(A-13).
+// 〔판 10 · WP-22〕 정지된 다른 그룹원(board `suspended` — 계약 §13-7 11-26)도 근무 칸이 없고, 이름 옆에 '이용 정지' 꼬리표가 붙는다([NowTeamRosterRow.suspended]).
+//   정지된 내 줄은 그대로(내 카드 · 근무). 판정은 어댑터([NowBoardAdapter.isSuspendedOther])가 한 번 — 이 파일은 받은 값을 옮긴다.
 //
 // ★ 차단: **명단에서 빼지 않는다.** 차단 확인 시트가 "순위판·팀 현황의 이름은 그대로 남아요"라고 약속했고 맥 팀 카드도 빼지 않는다.
 //   대신 ① 그 사람이 쓴 문장(상태메시지)은 보이지 않는다 — 서버가 서로 차단한 사람을 사람 목록에서 빼므로 보통은 재료부터 없고, 방금 차단해 옛 목록을 쥔 창만
@@ -52,13 +54,17 @@ data class NowTeamRosterRow(
     val workVisible: Boolean = true,
     /** 〔판 10〕 그룹 현황이 실은 캐릭터(없으면 화면이 기본 얼굴). */
     val character: String? = null,
+    /** 〔판 10 · WP-22〕 정지된 다른 그룹원 — 이름 · 캐릭터 · 배지 + '이용 정지' 꼬리표만(근무 칸 없음, [workVisible] 도 false). 내 줄 · 옛 길은 늘 false. */
+    val suspended: Boolean = false,
 ) {
     /** 톡백 한 줄: "민트, 근무 중, 3시간 20분째, 이번 주 9시간 0분". 화면 글자와 같은 사실을 말한다(줄이 자식을 합치므로 이 문장이 전부다). */
     fun spokenSummary(now: SwiftDate): String {
         val parts = mutableListOf(name)
         if (isMe) parts += "나"
+        // 〔WP-22〕 정지된 그룹원은 이름 + '이용 정지'(화면 꼬리표와 같은 사실).
+        if (suspended) parts += NowText.teamRosterSuspended
         // 근무가 보이지 않는 그룹원은 이름만 말한다(쉬는 중이라고도 말하지 않는다 — 모르는 것을 지어내지 않게).
-        if (!workVisible) return parts.joinToString(", ")
+        if (!workVisible || suspended) return parts.joinToString(", ")
         val elapsed = elapsedSeconds
         when {
             isStale -> parts += NowText.staleLastSeen(lastSeenAt?.let { MobileRelativeTime.text(it, now) })
@@ -117,9 +123,12 @@ object NowTeamRosterRules {
         val goalSeconds = maxOf(1, goalHours) * 3600
         val rows = members.map { member ->
             val entry = directoryByID[member.id]
-            val isWorking = member.status == WorkStatus.working
+            // 〔WP-22〕 정지된 다른 그룹원은 근무 칸이 없다(어댑터가 이미 쉬는 중 · 안 보임으로 둔다 — 여기서도 근무 중으로 세지 않는다).
+            val suspended = member.suspended
+            val visible = member.workVisible && !suspended
+            val isWorking = !suspended && member.status == WorkStatus.working
             val isStale = isWorking && NowTimeMath.isStale(member, presenceAt)
-            val week = if (member.workVisible) NowTimeMath.weekSeconds(member, fetchedAt, now, presenceAt) else 0
+            val week = if (visible) NowTimeMath.weekSeconds(member, fetchedAt, now, presenceAt) else 0
             val board = member.isFromGroupBoard
             NowTeamRosterRow(
                 id = member.id,
@@ -132,12 +141,13 @@ object NowTeamRosterRules {
                 isStale = isStale,
                 elapsedSeconds = if (isWorking && member.currentSessionStartedAt != null) NowTimeMath.elapsedSeconds(member, now, presenceAt) else null,
                 lastSeenAt = if (isStale) member.lastSeenAt ?: member.updatedAt else null,
-                statusMessage = if (!member.workVisible || member.id in hiddenPeerIDs) null else StatusMessage.display(if (board) member.statusMessage else entry?.statusMessage),
+                statusMessage = if (!visible || member.id in hiddenPeerIDs) null else StatusMessage.display(if (board) member.statusMessage else entry?.statusMessage),
                 weekSeconds = week,
                 goalProgress = TeamWeeklyGoal(week.toLong(), goalSeconds.toLong()).progress,
-                isGoalMet = member.workVisible && week >= goalSeconds,
-                workVisible = member.workVisible,
+                isGoalMet = visible && week >= goalSeconds,
+                workVisible = visible,
                 character = member.character,
+                suspended = suspended,
             )
         }.sortedWith { l, r -> compare(l, r, collation) }
         return NowTeamRoster(working = rows.filter { it.isWorking }, resting = rows.filter { !it.isWorking })

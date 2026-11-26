@@ -781,7 +781,8 @@ class NowStore(
                             teamStatusFailedSinceFetch = true
                         }
                         RPCStatus.isOK(board.status) -> {
-                            teamMembers = NowBoardAdapter.members(board, fetchedAt)
+                            // 〔WP-22〕 정지된 다른 그룹원은 근무 칸 없이(내 줄은 그대로) — 근무 중 수 · 평균 · 메시지 근무 판정 · 위젯이 모두 이 값을 본다.
+                            teamMembers = NowBoardAdapter.members(board, fetchedAt, userID)
                             teamFetchedAt = fetchedAt
                             teamStatusFailedSinceFetch = false
                             boardTeam = board.team
@@ -1121,7 +1122,8 @@ class NowStore(
         if (!hasLoadedWorkingPeople) return teammates
         // 〔판 10〕 둘째 묶음에서 빼는 사람 = 첫 묶음 재료인 '이 그룹에 근무가 보이는' 그룹원. 이 그룹에 보이기를 끈 사람이 내 다른 그룹에는 근무를
         // 보이면(사람 목록 is_working — 서버가 그 그룹 기준으로 판정) '내 다른 그룹'에 선다(PR-05 — 끈 그룹의 현황에서만 빠짐). legacy 는 모두 보인다(판 9 그대로).
-        val teamIDs = teamMembers.filter { it.workVisible }.map { it.id }.toSet()
+        // 〔WP-22〕 정지된 그룹원도 뺀다 — 서버는 정지된 사람을 사람 목록에서 빼지만, 옛 목록이 남아 있어도 근무 중으로 그리지 않는다.
+        val teamIDs = teamMembers.filter { it.workVisible || it.suspended }.map { it.id }.toSet()
         val others = directory
             .filter { it.isWorking && it.userId != me && it.userId !in teamIDs }
             .map { row ->

@@ -120,6 +120,8 @@ object GroupManageTags {
     fun memberRow(id: String) = "group-member:$id"
     fun memberBadge(id: String) = "group-member-badge:$id"
     fun memberMenu(id: String) = "group-member-menu:$id"
+    /** 〔WP-22〕 정지된 다른 그룹원 줄의 '이용 정지' 꼬리표. */
+    fun memberSuspended(id: String) = "group-member-suspended:$id"
     fun memberAction(action: GroupMemberAction) = "group-member-action:${action.name}"
 }
 
@@ -191,6 +193,15 @@ fun GroupRoleBadge(role: String?, modifier: Modifier = Modifier, showMember: Boo
         else -> colors.label2
     }
     AingChipLabel(GroupManageText.roleLabel(role), tint, modifier = modifier)
+}
+
+/**
+ * 〔판 10 · WP-22〕 정지된 다른 그룹원 줄의 작은 꼬리표 '이용 정지'(board `suspended` — 계약 §13-7 11-26 · 아이폰 `GroupsText.suspendedMember`).
+ * 그룹원 화면 · 지금 탭 전체 명단이 같은 한 벌을 쓴다. 근무 칸은 부르는 화면이 그리지 않는다.
+ */
+@Composable
+fun GroupSuspendedTag(modifier: Modifier = Modifier) {
+    AingChipLabel(GroupManageText.suspendedMember, AingTheme.colors.label2, modifier = modifier)
 }
 
 /** 목록 행(제목 · 오른쪽 보조 글자 · ›). */

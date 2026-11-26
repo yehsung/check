@@ -1,5 +1,6 @@
 // 계약: server-contract.md §3-2 '역할별로 할 수 있는 것'(◇ — GR-07 · PR-04 · GR-10) · §1-2 이름 1~20자 · MV-02 ⑤(admin_managed) ·
 // §13-6 B · §13-7(invite_by_members) · checkcore-group-layer.md §3-3 '역할별 단추' (g1) · 화면 자리 layout-B.md(B안)
+// 계약: server-contract.md §13-7 (team_status_board.members[].suspended — 11-26 서버 안정화 더함 · 정지된 사람에게 team_transfer_owner = invalid)
 package com.yehsung.aingcheck.core.stores.groups
 
 import com.yehsung.aingcheck.core.rules.text.TextScalars
@@ -73,11 +74,16 @@ data class GroupPermissions(
 
     fun canTransferTo(isSelf: Boolean): Boolean = isOwner && !isSelf
 
-    /** 한 줄 메뉴(보일 것만, 이 순서). */
-    fun memberActions(targetRole: String?, isSelf: Boolean): List<GroupMemberAction> = buildList {
+    /**
+     * 한 줄 메뉴(보일 것만, 이 순서). 〔WP-22〕 [targetSuspended] = 정지된 다른 그룹원(board `suspended`) — 부그룹장 지정 · 그룹장 넘기기를 빼고
+     * (서버도 정지된 사람에게 넘기기는 `invalid` — §13-7 11-26) 해제 · 내보내기만 남는다(아이폰 `GroupsRules.memberActions` 와 같음).
+     */
+    fun memberActions(targetRole: String?, isSelf: Boolean, targetSuspended: Boolean = false): List<GroupMemberAction> = buildList {
         val target = GroupRole.resolve(targetRole)
-        if (canSetRole(targetRole, isSelf)) add(if (target == GroupRole.deputy) GroupMemberAction.RemoveDeputy else GroupMemberAction.MakeDeputy)
-        if (canTransferTo(isSelf)) add(GroupMemberAction.TransferOwner)
+        if (canSetRole(targetRole, isSelf)) {
+            if (target == GroupRole.deputy) add(GroupMemberAction.RemoveDeputy) else if (!targetSuspended) add(GroupMemberAction.MakeDeputy)
+        }
+        if (canTransferTo(isSelf) && !targetSuspended) add(GroupMemberAction.TransferOwner)
         if (canKick(targetRole, isSelf)) add(GroupMemberAction.Kick)
     }
 
@@ -129,7 +135,7 @@ object GroupRosterOrder {
     fun sorted(members: List<GroupBoardMember>): List<GroupBoardMember> =
         members.withIndex().sortedWith(compareBy({ rank(it.value.role) }, { it.index })).map { it.value }
 
-    /** 그룹장을 넘길 사람 후보(나를 뺀 모두 — 부그룹장 먼저). */
+    /** 그룹장을 넘길 사람 후보(나를 뺀 모두 — 부그룹장 먼저). 〔WP-22〕 정지된 사람은 뺀다(서버가 `invalid` 로 거절 — §13-7 11-26). */
     fun successors(members: List<GroupBoardMember>, myUserID: String?): List<GroupBoardMember> =
-        sorted(members).filter { it.userId != myUserID }
+        sorted(members).filter { it.userId != myUserID && !it.suspended }
 }

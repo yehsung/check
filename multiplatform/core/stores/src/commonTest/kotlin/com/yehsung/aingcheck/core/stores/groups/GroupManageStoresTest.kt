@@ -2,8 +2,8 @@
 // team_kick · team_leave · team_disband · team_set_my_prefs) · §3-3 team_status_board · §5-1 team · §13-6 A·B·K · §13-7 (g1) · WBS WP-08 시험
 // 〔판 10 · WP-08〕 그룹 관리 스토어: 역할 × 동작 표 · forbidden → team_mine 다시 · 그룹장 나가기 → 넘기기 흐름 · 혼자 남은 그룹장 해산 ·
 // 해산 · 내 설정 낙관/되돌림 · 요청 full/limit_teams 문구 · team 신호 → 화면 닫힘 + 한 줄 · legacy 호출 0.
-// 계약: server-contract.md §13-7 (team_rotate_code 답 invite — 11-26 서버 안정화 더함) — WP-22 시험: 코드 바꾸기는
-//   답의 invite 로 바로(team_mine 0회) · 옛 서버만 다시 읽기.
+// 계약: server-contract.md §13-7 (team_rotate_code 답 invite · team_status_board.members[].suspended — 11-26 서버 안정화 더함) — WP-22 시험: 코드 바꾸기는
+//   답의 invite 로 바로(team_mine 0회) · 옛 서버만 다시 읽기 · 정지된 그룹원 = 지정 · 넘기기 메뉴 없음 · 넘길 후보에서 빠짐.
 package com.yehsung.aingcheck.core.stores.groups
 
 import com.yehsung.aingcheck.core.session.app.ServerGate
@@ -319,6 +319,64 @@ class GroupManageStoresTest {
             assertEquals(GroupManageText.rotated, store.notice)
             h.assertGroupClean()
         }
+    }
+
+    // ================================================================ 〔WP-22〕 정지된 그룹원(board suspended)
+
+    /** 정지된 다른 그룹원: 부그룹장 지정 · 넘기기 메뉴 없음(서버도 넘기기 invalid) — 해제 · 내보내기는 남는다. 정지 아님은 지금 그대로. */
+    @Test
+    fun suspendedTargetMenusDropAppointAndTransfer() {
+        val owner = perms(GroupRole.owner)
+        assertEquals(
+            listOf(GroupMemberAction.MakeDeputy, GroupMemberAction.TransferOwner, GroupMemberAction.Kick),
+            owner.memberActions(GroupRole.member, isSelf = false),
+        )
+        assertEquals(listOf(GroupMemberAction.Kick), owner.memberActions(GroupRole.member, isSelf = false, targetSuspended = true))
+        assertEquals(
+            listOf(GroupMemberAction.RemoveDeputy, GroupMemberAction.Kick),
+            owner.memberActions(GroupRole.deputy, isSelf = false, targetSuspended = true),
+        )
+        assertEquals(listOf(GroupMemberAction.Kick), perms(GroupRole.deputy).memberActions(GroupRole.member, isSelf = false, targetSuspended = true))
+    }
+
+    private fun suspendedMember(id: String, name: String, role: String): String =
+        """{"user_id":"$id","display_name":"$name","avatar_url":"https://x/p.jpg","character":"aing","status_message":null,"role":"$role","center":null,""" +
+            """"focus_mode":null,"badge":null,"suspended":true,"work":{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}}"""
+
+    /** 그룹원 화면: 정지된 다른 사람만 꼬리표 · 메뉴가 준다. 정지된 내 줄은 꼬리표 없음. 그룹장 나가기 넘길 후보에서 정지된 사람은 빠진다. */
+    @Test
+    fun membersScreenAndSuccessorsSkipSuspended(): Unit = runTest {
+        val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner"))) }) { r ->
+            when (r.rpcName) {
+                "team_status_board" -> board(
+                    suspendedMember(me, "나", "owner"),
+                    member("u-2", "민트", "member"),
+                    suspendedMember("u-3", "달토끼", "deputy"),
+                    suspendedMember("u-4", "자두", "member"),
+                )
+                "team_leave" -> status("owner_must_transfer")
+                else -> null
+            }
+        }
+        val members = GroupMembersStore(groups, "g-1")
+        members.load()
+        advanceUntilIdle()
+        val byID = members.members.associateBy { it.userId }
+        assertFalse(members.isSuspendedOther(byID.getValue(me)), "정지된 내 줄은 꼬리표 없음")
+        assertFalse(members.isSuspendedOther(byID.getValue("u-2")))
+        assertTrue(members.isSuspendedOther(byID.getValue("u-3")))
+        assertEquals(listOf(GroupMemberAction.RemoveDeputy, GroupMemberAction.Kick), members.actionsFor(byID.getValue("u-3")))
+        assertEquals(listOf(GroupMemberAction.Kick), members.actionsFor(byID.getValue("u-4")))
+        assertEquals(listOf(GroupMemberAction.MakeDeputy, GroupMemberAction.TransferOwner, GroupMemberAction.Kick), members.actionsFor(byID.getValue("u-2")))
+        assertNull(members.perform(GroupMemberAction.TransferOwner, byID.getValue("u-4")), "메뉴에 없는 일은 부르지 않는다")
+
+        val settings = GroupSettingsStore(groups, "g-1")
+        settings.leave()
+        advanceUntilIdle()
+        val needs = assertIs<GroupLeaveState.NeedsTransfer>(settings.leaveState)
+        assertEquals(listOf("u-2"), needs.candidates.map { it.userId }, "정지된 사람은 넘길 후보가 아니다")
+        assertEquals(0, h.storeRequests.count { it.rpcName == "team_transfer_owner" })
+        h.assertGroupClean()
     }
 
     @Test

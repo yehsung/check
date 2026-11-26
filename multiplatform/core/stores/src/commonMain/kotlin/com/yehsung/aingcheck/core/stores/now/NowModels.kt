@@ -106,6 +106,8 @@ object NowText {
     const val teamRosterSeeAllInHeader = "우리 팀 전체 보기"
     const val teamRosterWorking = "근무 중"
     const val teamRosterResting = "쉬는 중"
+    /** 〔판 10 · WP-22〕 정지된 다른 그룹원 줄의 꼬리표(그룹 관리 명단과 같은 글자 — group 모드 현황에만 온다). */
+    const val teamRosterSuspended = com.yehsung.aingcheck.core.stores.groups.GroupManageText.suspendedMember
     /** 서버가 이름을 안 줬을 때(코어 `assembleTeamStatuses` 의 폴백과 같은 글자). */
     const val teamMemberFallbackName = "팀원"
     const val teamRosterEmpty = "아직 명단에 보일 팀원이 없어요"

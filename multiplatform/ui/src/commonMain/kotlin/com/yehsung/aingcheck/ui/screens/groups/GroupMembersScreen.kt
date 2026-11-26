@@ -1,5 +1,7 @@
 // 계약: server-contract.md §3-3 team_status_board.members[](평평 · role — §13-6 I·K: 보이기 끈 사람 · 정지된 사람도 이름은 명단에) ·
 // §3-2 team_set_role · team_transfer_owner · team_kick(부그룹장은 일반 그룹원만 ◇) · 역할표 · WBS WP-08 '그룹원' · 화면 자리 layout-B.md(멤버 목록 배지)
+// 계약: server-contract.md §13-7 (team_status_board.members[].suspended — 11-26 서버 안정화 더함) · 〔WP-22〕 정지된 다른 그룹원 = 이름 · 캐릭터 · 배지 +
+//       '이용 정지' 꼬리표(이 화면은 근무 칸이 원래 없다) · 그 줄 메뉴에 부그룹장 지정 · 넘기기 없음
 package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.foundation.background
@@ -161,11 +163,13 @@ private fun MemberRow(store: GroupMembersStore, m: GroupBoardMember, actions: Li
         minHeight = AingDimens.rowHeightTwoLine,
         onClick = if (actions.isNotEmpty() && !busy) openMenu else null,
     ) {
-        PersonAvatar(name, m.userId, m.avatarUrl, 40.dp, characterHint = m.character)
+        // 〔WP-22〕 정지된 다른 그룹원은 사진 없이 캐릭터만(서버도 null 로 보낸다 — 남은 값이 와도 그리지 않는다).
+        PersonAvatar(name, m.userId, if (store.isSuspendedOther(m)) null else m.avatarUrl, 40.dp, characterHint = m.character)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
             if (store.isMe(m)) Text("(${GroupManageText.me})", style = MaterialTheme.typography.bodySmall, color = colors.label2)
             GroupRoleBadge(m.role, Modifier.testTag(GroupManageTags.memberBadge(m.userId)))
+            if (store.isSuspendedOther(m)) GroupSuspendedTag(Modifier.testTag(GroupManageTags.memberSuspended(m.userId)))
         }
         when {
             busy -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

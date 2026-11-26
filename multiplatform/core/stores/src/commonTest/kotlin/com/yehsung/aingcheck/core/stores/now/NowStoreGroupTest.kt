@@ -2,6 +2,8 @@
 // 〔판 10 · WP-06〕 지금 탭 group 모드: 현황 매핑 · 보이기 끔 → 시간 없음 · 근무 중 아님 · stale → 마지막 확인 줄 없음 · 개인 카드 목표 없음 ·
 // 고르기 → 다른 board · not_member → team_mine · 목표 권한(그룹장·부그룹장 · 운영자 관리 아님) · forbidden → 실패 줄 + team_mine · 함수 없음은 접지 않는다 ·
 // 켜는 날(legacy → group) 비우고 다시 읽기. 모든 시험 끝은 group 그물(옛 팀 RPC 일곱 · 표 직접 GET · `team_id=eq.` GET 0회)을 지난다(h.assertClean).
+// 계약: server-contract.md §13-7 (team_status_board.members[].suspended — 11-26 서버 안정화 더함) — WP-22 시험: 정지된 다른 그룹원은 근무 중 목록 · 다른 그룹 묶음 ·
+//   메시지 근무 판정 · 그룹 평균 · 명단 근무 칸 어디에도 근무로 서지 않는다(서버 값이 잘못 와도) · 정지된 내 줄 · 내 카드는 그대로.
 package com.yehsung.aingcheck.core.stores.now
 
 import com.yehsung.aingcheck.core.session.ServerGateRecheckReason
@@ -193,6 +195,62 @@ class NowStoreGroupTest {
         assertEquals("숨김", hidden.spokenSummary(h.now()), "쉬는 중이라고도 말하지 않는다")
         assertTrue(store.workingPeople(h.now()).none { it.id == "u-hidden" })
         assertFalse("u-hidden" in store.visibleBoardMemberIDs)
+        h.assertClean()
+    }
+
+    /** 〔WP-22〕 board `suspended` 줄(정지된 내 줄 포함)을 만든다 — 나머지 칸은 [GroupNowServer.member] 그대로. */
+    private fun suspended(row: String): String = row.replace("\"work\":", "\"suspended\":true,\"work\":")
+
+    @Test
+    fun suspendedOthersAreNeverWorkingAnywhere(): Unit = runTest {
+        val rig = rig { s ->
+            s.boards["g-1"] = Reply.Json(
+                GroupNowServer.board(
+                    "g-1",
+                    listOf(
+                        // 정지된 나: 내 줄 · 내 카드 그대로.
+                        suspended(GroupNowServer.member(me, "나", GroupNowServer.working("2026-09-17T01:20:00Z", 13_500, 86_400), role = "owner")),
+                        GroupNowServer.member("u-mint", "민트", GroupNowServer.working("2026-09-17T00:55:00Z", 15_000, 50_000)),
+                        // 정지된 다른 사람 — 서버가 근무 칸을 잘못 실어 보내도(visible true · 근무 중 · 상태메시지 · 센터) 근무로 세지 않는다.
+                        suspended(GroupNowServer.member("u-coral", "코랄", GroupNowServer.working("2026-09-17T02:00:00Z", 9_000, 40_000), center = "busan", status = "회의 중")),
+                        GroupNowServer.member("u-hidden", "숨김", null),
+                    ),
+                ),
+            )
+        }
+        val (h, store) = rig.h to rig.store
+        val coral = store.teamMembers.single { it.id == "u-coral" }
+        assertTrue(coral.suspended)
+        assertFalse(coral.workVisible)
+        assertNull(coral.statusMessage)
+        assertNull(coral.center)
+        assertFalse(store.teamMembers.single { it.id == me }.suspended, "정지된 내 줄은 정지 표시가 아니다(내 카드 · 근무 그대로)")
+
+        val people = store.workingPeople(h.now())
+        assertEquals(listOf("u-mint"), people.filter { it.isTeammate }.map { it.id }, "근무 중 N명 · 위젯 재료에 정지된 사람이 없다")
+        assertTrue(people.none { it.id == "u-coral" }, "사람 목록이 근무 중이라 해도 '다른 그룹' 묶음에 서지 않는다")
+        assertEquals(setOf(me, "u-mint"), store.visibleBoardMemberIDs, "메시지 근무 판정 재료에서 빠진다")
+        assertEquals((86_400 + 50_000) / 2, store.groupAverageWeekSeconds, "그룹 평균에서 빠진다")
+
+        val roster = assertNotNull(store.teamRoster(h.now()))
+        val coralRow = (roster.working + roster.resting).single { it.id == "u-coral" }
+        assertTrue(coralRow.suspended)
+        assertFalse(coralRow.workVisible)
+        assertFalse(coralRow.isWorking)
+        assertEquals(0, coralRow.weekSeconds)
+        assertNull(coralRow.statusMessage)
+        assertNull(coralRow.center)
+        assertNull(coralRow.avatarURL)
+        assertEquals("aing", coralRow.character, "이름 · 캐릭터는 남는다")
+        assertEquals("코랄, 이용 정지", coralRow.spokenSummary(h.now()))
+        val hiddenRow = (roster.working + roster.resting).single { it.id == "u-hidden" }
+        assertFalse(hiddenRow.suspended, "근무 안 보이기는 정지가 아니다(지금 그대로)")
+        assertEquals("숨김", hiddenRow.spokenSummary(h.now()))
+        val myRow = roster.working.single { it.id == me }
+        assertFalse(myRow.suspended)
+        assertTrue(myRow.workVisible && myRow.isWorking)
+        assertTrue(myRow.spokenSummary(h.now()).startsWith("나, 나, 근무 중"), myRow.spokenSummary(h.now()))
+        assertTrue(assertNotNull(store.myCard(h.now())).isWorking, "내 카드는 my_work_state 그대로")
         h.assertClean()
     }
 

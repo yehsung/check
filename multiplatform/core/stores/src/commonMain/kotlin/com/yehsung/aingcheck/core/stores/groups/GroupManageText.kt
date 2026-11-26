@@ -20,6 +20,12 @@ object GroupManageText {
     const val member = "그룹원"
     const val me = "나"
     const val adminManagedBadge = "운영자 관리"
+
+    /**
+     * 〔판 10 · WP-22〕 정지된 다른 그룹원 줄의 꼬리표(board `suspended` — 계약 §13-7 11-26). 아이폰 `GroupsText.suspendedMember` 와 같은 글자.
+     * group 모드 현황에만 오는 칸이라 legacy(판 9 '팀' 화면)에는 나오지 않는다.
+     */
+    const val suspendedMember = "이용 정지"
     const val unnamed = "이름 없는 그룹"
 
     /** 역할 배지(모르는 역할 = 그룹원). */

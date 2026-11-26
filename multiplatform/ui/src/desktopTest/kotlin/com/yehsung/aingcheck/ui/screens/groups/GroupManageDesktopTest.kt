@@ -6,7 +6,8 @@
 //     그룹 설정(톱니) 그룹장 · 부그룹장 · 그룹원 · 운영자 관리(소마) + 그룹 상세(그룹장).
 //  ② 화면 의미: 역할 × 단추(보임/숨김) · 그룹장 나가기 → '먼저 그룹장을 넘겨 주세요' → 고르기 → 넘기고 나가기 · 내 설정 스위치 낙관 ·
 //     요청 줄 full 문구 · 초대 시트(서버 링크 그대로 공유) · team 신호 → 화면 닫힘 + 한 줄 · legacy 닫힘 + 호출 0.
-// 〔판 10 · WP-22〕 계약 §13-7(11-26 서버 안정화 더함): 초대 시트 — 코드 바꾸기 답의 invite 로 코드 · 횟수가 바뀌고 team_mine 은 다시 읽지 않는다.
+// 〔판 10 · WP-22〕 계약 §13-7(11-26 서버 안정화 더함): 그룹원 화면 — 정지된 다른 그룹원만 '이용 정지' 꼬리표(정지된 내 줄 · 근무 안 보이기 줄은 없음) ·
+//     초대 시트 — 코드 바꾸기 답의 invite 로 코드 · 횟수가 바뀌고 team_mine 은 다시 읽지 않는다.
 package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.runtime.Composable
@@ -511,7 +512,48 @@ class GroupManageDesktopTest {
         assertEquals(emptyList(), r.h.groupCalls())
     }
 
-    // ================================================================ 〔WP-22〕 코드 바꾸기 답
+    // ================================================================ 〔WP-22〕 정지된 그룹원 · 코드 바꾸기 답
+
+    private fun boardRow(id: String, name: String, role: String, suspended: Boolean?, visible: Boolean): String {
+        val flag = suspended?.let { ""","suspended":$it""" } ?: ""
+        val work = if (visible) """{"visible":true,"is_working":true,"working_since":"2026-12-01T01:00:00Z","today_seconds":3600,"week_seconds":7200,"stale":false}"""
+        else """{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}"""
+        return """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"aing","status_message":null,"role":"$role","center":null,""" +
+            """"focus_mode":null,"badge":null$flag,"work":$work}"""
+    }
+
+    /**
+     * 없으면: 정지된 그룹원이 여느 그룹원처럼 보이거나(꼬리표 없음), 정지된 내가 내 줄에 '이용 정지'를 보거나, 근무를 안 보이게 고른 사람이 정지로 잘못 보인다.
+     * 정지된 다른 그룹원만 꼬리표 · 그 줄 메뉴에는 넘기기가 없다(그룹장 시점).
+     */
+    @Test
+    fun membersScreenTagsOnlySuspendedOthers() = runTest {
+        val r = rig(Row(role = "owner")) { req ->
+            if (req.rpcName == "team_status_board") {
+                """{"status":"ok","team":{"team_id":"g-1","name":"새벽반","member_count":4,"my_role":"owner"},"members":[""" +
+                    boardRow(me, "나", "owner", suspended = true, visible = true) + "," +
+                    boardRow("u-2", "민트", "member", suspended = false, visible = true) + "," +
+                    boardRow("u-3", "달토끼", "member", suspended = true, visible = false) + "," +
+                    boardRow("u-4", "숨김", "member", suspended = null, visible = false) + "]}"
+            } else {
+                null
+            }
+        }
+        val members = GroupMembersStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupMembersScreen(members, onBack = {}, scrollable = false) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.memberRow("u-3")).assertExists()
+            onNodeWithTag(GroupManageTags.memberSuspended("u-3"), useUnmergedTree = true).assertExists()
+            for (id in listOf(me, "u-2", "u-4")) {
+                onNodeWithTag(GroupManageTags.memberRow(id)).assertExists()
+                onNodeWithTag(GroupManageTags.memberSuspended(id), useUnmergedTree = true).assertDoesNotExist()
+            }
+            assertEquals(1, onAllNodesWithText(GroupManageText.suspendedMember, useUnmergedTree = true).fetchSemanticsNodes().size, "꼬리표는 한 줄에만")
+        }
+        assertEquals(listOf(com.yehsung.aingcheck.core.stores.groups.GroupMemberAction.Kick), members.actionsFor(members.members.single { it.userId == "u-3" }))
+    }
 
     /** 없으면: 코드를 바꾼 뒤 시트가 옛 코드 · 횟수를 그대로 보이거나, 새 링크를 받으려 team_mine 을 또 읽는다(계약 §13-7 — 답에 invite). */
     @Test

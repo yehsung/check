@@ -28,16 +28,16 @@ extension SupabaseWorkService {
         accessToken: String,
         extraHeaders: [String: String] = [:]
     ) async throws -> Data {
-        guard let anonKey else {
+        guard anonKey != nil else {
             throw SupabaseWorkServiceError.missingAnonKey
         }
 
-        var request = URLRequest(url: try url(path: path, queryItems: queryItems))
-        request.httpMethod = method
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        var request = try authorizedRequest(
+            url: try url(path: path, queryItems: queryItems),
+            method: method,
+            accessToken: accessToken,
+            contentType: contentType
+        )
         for (name, value) in extraHeaders {
             request.setValue(value, forHTTPHeaderField: name)
         }
@@ -61,20 +61,18 @@ extension SupabaseWorkService {
         accessToken: String?,
         prefer: String?
     ) async throws -> Data {
-        guard let anonKey else {
+        guard anonKey != nil else {
             throw SupabaseWorkServiceError.missingAnonKey
         }
 
-        var request = URLRequest(url: try url(path: path, queryItems: queryItems))
-        request.httpMethod = method
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken ?? anonKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let prefer {
-            request.setValue(prefer, forHTTPHeaderField: "Prefer")
-        }
+        var request = try authorizedRequest(
+            url: try url(path: path, queryItems: queryItems),
+            method: method,
+            accessToken: accessToken,
+            contentType: body == nil ? nil : "application/json",
+            prefer: prefer
+        )
         if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try encoder.encode(body)
         }
 
@@ -88,7 +86,57 @@ extension SupabaseWorkService {
         return data
     }
 
+    /// 우리 서버로 가는 요청 한 장의 머리글을 **한 곳에서** 만든다(그룹 개편 설계 §2-1): apikey · Bearer · Accept ·
+    /// Content-Type · Prefer · `x-aing-client`. 새 몸통(직접 `URLRequest` 를 만드는 자리)을 만들지 말고 이것을 부른다 —
+    /// 켜는 날부터 문지기가 `x-aing-client` 없는 요청을 426 으로 막으므로, 한 자리라도 빠지면 그 기능만 조용히 죽는다
+    /// (소스 계약 시험 `GroupClientHeaderTests` 가 CheckCore 의 `URLRequest(` 를 센다).
+    ///
+    /// Bearer 는 토큰이 없으면 anon 키다(지금 `send` 규칙 그대로). `x-aing-client` 는 주소 호스트가 projectURL 과 같을 때만,
+    /// 정체(빌드)를 알 때만 싣는다. 세션 설정(`httpAdditionalHeaders`)에 넣지 않는 이유: 스텁 세션 시험이 빠짐을 못 잡는다.
+    package nonisolated func authorizedRequest(
+        url: URL,
+        method: String,
+        accessToken: String?,
+        accept: String = "application/json",
+        contentType: String? = nil,
+        prefer: String? = nil
+    ) throws -> URLRequest {
+        guard let anonKey else {
+            throw SupabaseWorkServiceError.missingAnonKey
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken ?? anonKey)", forHTTPHeaderField: "Authorization")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        if let prefer {
+            request.setValue(prefer, forHTTPHeaderField: "Prefer")
+        }
+        if let contentType {
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        }
+        attachClientIdentity(to: &request)
+        return request
+    }
+
+    /// `x-aing-client` 한 줄(같은 호스트 · 정체를 알 때만). `authorizedRequest` 가 부른다.
+    package nonisolated func attachClientIdentity(to request: inout URLRequest) {
+        guard let clientIdentity, let url = request.url,
+              AingClientIdentity.shouldAttach(to: url, projectURL: projectURL)
+        else { return }
+        request.setValue(clientIdentity.headerValue, forHTTPHeaderField: AingClientIdentity.headerName)
+    }
+
     package func serviceError(statusCode: Int, data: Data) -> SupabaseWorkServiceError {
+        // ★ 옛 판 막기(그룹 개편 §7 문지기) — 426 또는 본문 code `AING_UPDATE_REQUIRED` 는 **무엇보다 먼저** 가른다.
+        //   지금까지 이 응답은 아래 `.authMessage` 로 접혀 푸터에 문구만 떴다. 이제는 걸쇠를 세워 막기 화면이 뜨게 하고,
+        //   처분은 `.transient`(로그아웃하지 않음 — AuthErrorRules). 426 은 다른 갈래(23505·5xx·429·401)와 겹치지 않으므로
+        //   맨 앞에 둬도 기존 분류는 한 갈래도 바뀌지 않는다(그 갈래들의 입력은 426 도 아니고 이 code 도 없다).
+        if let refusal = UpdateRequiredRefusal.detect(statusCode: statusCode, data: data) {
+            updateRequiredLatch.trip(message: refusal.message)
+            return .updateRequired(message: refusal.message)
+        }
+
         // Postgres 유니크 위반 코드(23505)는 GoTrue 의 정수 code 와 타입이 섞여 안전하게 디코드할 수 없으므로
         // 원문 본문에서 직접 식별한다(제약명 또는 SQLSTATE). 디코드 성패와 무관하게 우선 판정한다.
         let rawBody = String(decoding: data, as: UTF8.self).lowercased()

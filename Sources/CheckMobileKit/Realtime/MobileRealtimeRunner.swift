@@ -62,6 +62,18 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored package weak var mahjong: MahjongStore?
     /// 확성기 배너 신호(`megaphone`)를 받을 스토어(앱 모델이 붙인다 — 오목·테트리스 칸과 같은 꼴).
     @ObservationIgnored package weak var megaphoneBanner: MegaphoneBannerStore?
+    /// 지난 확성기(폰 1.0.19) — 페이지가 열려 있을 때만 같은 'megaphone' 신호로 첫 쪽을 다시 읽는다(배너 스토어와 따로).
+    @ObservationIgnored package weak var megaphoneFeed: MegaphoneFeedStore?
+    /// 1:1 대기방(폰 1.0.19) — 여섯 게임 초인종이 오면 내 방이 열려 있을 때 바로 숨을 쉰다(방에 사람이 들어온 신호일 수 있다 · 1초에 한 번).
+    @ObservationIgnored package weak var duelRooms: DuelRoomStore?
+
+    /// 대기방이 숨을 쉴 게임 초인종인가(맥 `WorkTimerStore.isDuelRoomGameSignal` 과 같은 여섯).
+    package nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
+        switch effect {
+        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal: true
+        default: false
+        }
+    }
 
     /// 메시지 활동(`.drain`·`.catchUp`)·읽음 신호를 모으는 창(초). 테스트는 크게 두고 `flushCoalescedSignals()` 를 직접 부른다.
     /// 메시지 활동은 이 창의 **앞쪽**(조용하던 창의 첫 신호)을 곧바로 갚고 창 안의 나머지를 창 끝에 한 번 갚는다 —
@@ -202,6 +214,7 @@ package final class MobileRealtimeRunner {
 
     /// 배너 스토어가 `megaphone_inbox` 를 다시 읽는다(겹친 호출은 코어가 하나로 모은다). 새 항목이 있으면 배너가 뜨고 메시지함 필터 id 가 는다.
     private func requestMegaphoneRefresh() {
+        if let feed = megaphoneFeed, feed.isOpen { feed.refresh() }
         guard let banner = megaphoneBanner else { return }
         Task { @MainActor in await banner.refresh() }
     }
@@ -219,6 +232,7 @@ package final class MobileRealtimeRunner {
         for effect in effects {
             effectLog.append(effect)
             if effectLog.count > 50 { effectLog.removeFirst(effectLog.count - 50) }
+            if Self.isDuelRoomGameSignal(effect) { duelRooms?.handleGameSignal() }
             switch effect {
             case .alkkagiSignal:
                 // 1:1 알까기(맥 0.3.80 · 폰 1.0.18). 신청 · 수락 · 배치 · 쏘기 · 정산이 이 초인종으로 온다 — 직렬화된 재조회 한 번.
@@ -326,6 +340,10 @@ package final class MobileRealtimeRunner {
                 startTokenRefresh()
             case .sendHeartbeat:
                 transport?.sendHeartbeat()
+            case .teamChatSignal, .teamSignal, .appConfigSignal:
+                // 그룹 개편 새 신호 셋(계약 판 1 §5-1 — legacy 서버는 보내지 않는다). **빈 갈래다** — 아이폰 그룹 화면이 채운다
+                // (대화방 안 읽은 수 · `loadMyGroups` · `loadBootstrap`). `.drain` 으로 떨어뜨리지 않는 까닭은 위 체스 가지 ③과 같다.
+                break
             }
         }
     }

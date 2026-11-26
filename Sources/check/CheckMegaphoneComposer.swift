@@ -32,12 +32,18 @@ struct MegaphoneComposer: View {
             // 문을 누르면 입력칸이 화면에서 내려간다 — 조합 중인 한글 마지막 음절을 **먼저 확정**한다(두 버튼과 같은 문).
             // 안 그러면 [뒤로]로 돌아왔을 때 쓰던 글의 마지막 글자가 빠져 있다.
             HStack(spacing: 6) {
-                Text(MegaphoneText.explainer)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if store.showsMegaphoneGroupPicker {
+                    // 그룹 개편(MG-01): 보낼 그룹 칩(둘 이상일 때) — 설명 줄 자리를 쓴다(작성기 높이는 그대로).
+                    MegaphoneGroupChips(store: store)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text(store.megaphoneExplainerText)
+                        .font(.caption2)
+                        .foregroundStyle(store.megaphoneBlockedForPersonal ? CheckTheme.pending : CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if store.showsMegaphoneFeedEntry {
                     MegaphoneFeedEntryLink { FeedbackReplySend.commitThenSend(slot: .megaphone) { store.openMegaphoneFeed() } }
                 }
@@ -63,7 +69,7 @@ struct MegaphoneComposer: View {
 
     @ViewBuilder
     private func field(_ mega: MegaphoneStore) -> some View {
-        TextField(MegaphoneText.placeholder,
+        TextField(store.megaphonePlaceholderText,
                   text: Binding(get: { mega.draft }, set: { mega.setDraft($0) }),
                   axis: .vertical)
             .textFieldStyle(.plain)
@@ -91,7 +97,7 @@ struct MegaphoneComposer: View {
     private func bar(_ mega: MegaphoneStore) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(Self.barTitle(mega))
+                Text(Self.barTitle(mega, groupTitle: store.megaphoneGroupBarTitle))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
@@ -127,7 +133,8 @@ struct MegaphoneComposer: View {
                 if let price = mega.price {
                     RubyBalanceChip(balance: price)
                 }
-                BuyButton(title: mega.isSending ? "…" : MegaphoneText.sendButton, enabled: mega.canRequestSend) {
+                BuyButton(title: mega.isSending ? "…" : MegaphoneText.sendButton,
+                          enabled: mega.canRequestSend && !store.megaphoneBlockedForPersonal) {
                     FeedbackReplySend.commitThenSend(slot: .megaphone) { mega.requestSend() }
                 }
             }
@@ -149,8 +156,14 @@ struct MegaphoneComposer: View {
     /// 바 첫 줄(순수). 확인 단계면 질문, 아니면 무엇을 하는 버튼인지.
     @MainActor
     static func barTitle(_ mega: MegaphoneStore) -> String {
+        barTitle(mega, groupTitle: nil)
+    }
+
+    /// 그룹 개편(MG-01): group 모드면 "<그룹>에 보내기"(`groupTitle`), legacy 는 nil — 지금 글자 그대로.
+    @MainActor
+    static func barTitle(_ mega: MegaphoneStore, groupTitle: String?) -> String {
         if mega.isConfirming, let question = mega.confirmQuestion { return question }
-        return "모두에게 보내기"
+        return groupTitle ?? "모두에게 보내기"
     }
 
     /// 바 둘째 줄(순수). 결과 한 줄 > 확인 단계 경고 > 침묵(" ").
@@ -159,5 +172,44 @@ struct MegaphoneComposer: View {
         if let notice = mega.notice { return notice }
         if mega.isConfirming { return "보내면 되돌릴 수 없어요" }
         return " "
+    }
+}
+
+/// 확성기 보낼 그룹 칩(그룹 개편 MG-01 — 둘 이상일 때). 칩은 작은 모양(설명 줄 높이에 맞춤)이고 넘치면 가로로 민다.
+struct MegaphoneGroupChips: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            chips
+            ScrollView(.horizontal, showsIndicators: false) { chips }
+        }
+    }
+
+    private var chips: some View {
+        HStack(spacing: 4) {
+            ForEach(store.megaphoneGroupChoices) { group in
+                let isSelected = group.teamId == store.megaphone.selectedTeamID
+                Button {
+                    store.selectMegaphoneGroup(group.teamId)
+                } label: {
+                    Text(group.name ?? "그룹")
+                        .font(.caption2.weight(isSelected ? .bold : .semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: 96)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.secondaryText)
+                        .padding(.horizontal, 8)
+                        .frame(height: 18)
+                        .background(
+                            Capsule().fill(isSelected ? CheckTheme.accent.opacity(0.26) : Color.white.opacity(0.06))
+                                .overlay(Capsule().stroke(isSelected ? CheckTheme.accent.opacity(0.7) : CheckTheme.border, lineWidth: 1))
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(store.megaphone.isSending)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            }
+        }
     }
 }

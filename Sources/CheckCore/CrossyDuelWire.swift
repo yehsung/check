@@ -505,13 +505,8 @@ extension SupabaseWorkService {
     package func crossyDuelReport(
         accessToken: String, matchID: String, report: CrossyDuelReportBody
     ) async throws -> CrossyDuelActionResponse {
-        guard let anonKey else { throw SupabaseWorkServiceError.missingAnonKey }
-        var request = URLRequest(url: try url(path: "/rest/v1/rpc/\(CrossyDuelWire.RPC.report)", queryItems: []))
-        request.httpMethod = "POST"
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard anonKey != nil else { throw SupabaseWorkServiceError.missingAnonKey }
+        var request = try authorizedRequest(url: try url(path: "/rest/v1/rpc/\(CrossyDuelWire.RPC.report)", queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json")
         request.httpBody = try encoder.encode(CrossyDuelReportRequest(matchID: matchID, report: report))
         let (data, response) = try await session.data(for: request)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1

@@ -1,0 +1,241 @@
+import AppKit
+import CheckCore
+import SwiftUI
+
+// 그룹 개편 M4(맥 화면 2) — 가입 · 로그인 조각과 첫 로그인 한 번 묻기 카드. 판정 · 흐름 · 문구는 `WorkTimerStoreGroupAccount.swift`.
+//  · `SocialLoginButtons`   — 구글 · 애플로 계속하기(가입 쪽은 두 확인 칸을 체크해야 켜진다).
+//  · `GroupSignUpChecks`    — 만 14세 확인 · 약관 동의(두 낱말이 링크).
+//  · `GroupSignUpInviteField` — 그룹 모드 이메일 가입의 초대 코드(선택).
+//  · `AccountQuestionCard`  — 팀 카드 자리의 한 번 묻기(별명 · 나이/약관 · AI 토큰). 근무 단추(위 헤더 카드)는 그대로다.
+// 체크 칸은 순수 SwiftUI(단추 + 그림)라 ImageRenderer 로 그대로 그려진다.
+
+/// 체크 칸 한 줄. `linksTerms` 면 글자의 두 낱말이 이용약관 · 처리방침 링크다(`SignUpTermsText` 와 같은 주소).
+struct GroupCheckRow: View {
+    let title: String
+    @Binding var isOn: Bool
+    var linksTerms: Bool = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Button {
+                isOn.toggle()
+            } label: {
+                Image(systemName: isOn ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isOn ? CheckTheme.accent : CheckTheme.secondaryText)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : [.isButton])
+            if linksTerms {
+                Text(Self.termsAttributed(title))
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .tint(CheckTheme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .onTapGesture { isOn.toggle() }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    static func termsAttributed(_ title: String) -> AttributedString {
+        var text = AttributedString(title)
+        if let range = text.range(of: SignUpTermsText.termsLink) {
+            text[range].link = CheckAppLinks.termsOfService
+            text[range].underlineStyle = .single
+        }
+        if let range = text.range(of: SignUpTermsText.privacyLink) {
+            text[range].link = CheckAppLinks.privacyPolicy
+            text[range].underlineStyle = .single
+        }
+        return text
+    }
+}
+
+/// 가입 화면의 두 확인 칸(만 14세 · 약관).
+struct GroupSignUpChecks: View {
+    @Bindable var state: GroupAccountState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            GroupCheckRow(title: GroupAccountCopy.age14, isOn: $state.signupAge14)
+            GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.signupTermsAgreed, linksTerms: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 구글 · 애플 단추(둘 다 — AU-02). 브라우저 로그인 창은 누른 순간에만 뜬다.
+struct SocialLoginButtons: View {
+    let store: WorkTimerStore
+    let signUp: Bool
+
+    var body: some View {
+        let enabled = store.canStartSocial(signUp: signUp)
+        VStack(spacing: 8) {
+            button(.google, title: GroupAccountCopy.google, icon: "globe", enabled: enabled)
+            button(.apple, title: GroupAccountCopy.apple, icon: "apple.logo", enabled: enabled)
+            if let message = store.groupAccount.socialMessage {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.danger)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func button(_ provider: SocialProvider, title: String, icon: String, enabled: Bool) -> some View {
+        let busy = store.groupAccount.socialInFlight == provider
+        return AuthButton(title: busy ? "여는 중…" : title, icon: icon, prominent: provider == .google) {
+            Task { @MainActor in await store.beginSocialLogin(provider, signUp: signUp) }
+        }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+    }
+}
+
+/// 그룹 모드 이메일 가입의 초대 코드(선택) + 한 줄 안내.
+struct GroupSignUpInviteField: View {
+    @Bindable var state: GroupAccountState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            GroupTextField(title: GroupAccountCopy.inviteCodeOptional, icon: "key.fill", text: $state.signupInviteCode,
+                           enforcesASCII: true, allowsSpace: false)
+            Text(GroupAccountCopy.inviteCodeNote)
+                .font(.caption2)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+// MARK: - 첫 로그인 한 번 묻기(팀 카드 자리)
+
+struct AccountQuestionCard: View {
+    let store: WorkTimerStore
+    let question: AccountQuestion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch question {
+            case .completeProfile: CompleteProfileQuestion(store: store, state: store.groupAccount)
+            case .confirmAge: AgeConfirmQuestion(store: store, state: store.groupAccount)
+            case .tokenConsent: TokenConsentQuestion(store: store)
+            }
+        }
+        .padding(12)
+        .pagePanelStyle()
+    }
+}
+
+private struct QuestionHeader: View {
+    let icon: String
+    let title: String
+    let lead: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(CheckTheme.accent)
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 27)
+            Text(lead)
+                .font(.caption)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct QuestionMessage: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(CheckTheme.danger)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct CompleteProfileQuestion: View {
+    let store: WorkTimerStore
+    @Bindable var state: GroupAccountState
+
+    var body: some View {
+        QuestionHeader(icon: "hand.wave.fill", title: GroupAccountCopy.profileTitle, lead: GroupAccountCopy.profileLead)
+        PanelDivider()
+        GroupTextField(title: GroupAccountCopy.profileName, icon: "person.text.rectangle.fill", text: $state.profileName)
+        VStack(alignment: .leading, spacing: 6) {
+            GroupCheckRow(title: GroupAccountCopy.age14, isOn: $state.profileAge14)
+            GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.profileTermsAgreed, linksTerms: true)
+        }
+        QuestionMessage(text: state.profileMessage)
+        let ready = !state.profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && state.profileAge14 && state.profileTermsAgreed && !state.profileInFlight
+        AuthButton(title: state.profileInFlight ? "…" : GroupAccountCopy.profileSubmit, icon: "checkmark.circle.fill", prominent: true) {
+            FeedbackReplySend.commitThenSend(slot: .authForm) {
+                Task { @MainActor in await store.submitCompleteProfile() }
+            }
+        }
+        .disabled(!ready)
+        .opacity(ready ? 1 : 0.55)
+    }
+}
+
+private struct AgeConfirmQuestion: View {
+    let store: WorkTimerStore
+    @Bindable var state: GroupAccountState
+
+    var body: some View {
+        QuestionHeader(icon: "checkmark.shield.fill", title: GroupAccountCopy.ageTitle, lead: GroupAccountCopy.ageLead)
+        PanelDivider()
+        GroupCheckRow(title: "만 14세 이상이고, 새 이용약관과 개인정보 처리방침을 읽었어요", isOn: $state.ageConfirmChecked,
+                      linksTerms: true)
+        QuestionMessage(text: state.ageConfirmMessage)
+        let ready = state.ageConfirmChecked && !state.ageConfirmInFlight
+        AuthButton(title: state.ageConfirmInFlight ? "…" : GroupAccountCopy.ageSubmit, icon: "checkmark.circle.fill", prominent: true) {
+            Task { @MainActor in await store.submitAgeConfirmation() }
+        }
+        .disabled(!ready)
+        .opacity(ready ? 1 : 0.55)
+    }
+}
+
+private struct TokenConsentQuestion: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        let state = store.groupAccount
+        QuestionHeader(icon: "chart.bar.fill", title: GroupAccountCopy.consentTitle, lead: GroupAccountCopy.consentLead)
+        Text(GroupAccountCopy.consentSettingsDetail.replacingOccurrences(of: "끄면", with: "설정에서 언제든 끌 수 있고, 끄면"))
+            .font(.caption2)
+            .foregroundStyle(CheckTheme.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+        QuestionMessage(text: state.tokenConsentMessage)
+        HStack(spacing: 8) {
+            AuthButton(title: GroupAccountCopy.consentNo, icon: "xmark") {
+                Task { @MainActor in await store.setTokenCollection(false) }
+            }
+            .disabled(state.tokenConsentInFlight)
+            AuthButton(title: state.tokenConsentInFlight ? "…" : GroupAccountCopy.consentYes, icon: "checkmark", prominent: true) {
+                Task { @MainActor in await store.setTokenCollection(true) }
+            }
+            .disabled(state.tokenConsentInFlight)
+        }
+    }
+}

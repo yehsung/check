@@ -1,0 +1,1363 @@
+import CheckCore
+import SwiftUI
+
+// 그룹 개편 M4(맥 화면 1) — 팝오버 안 그룹 화면들. 판정 · 흐름 · 문구는 전부 `WorkTimerStoreGroupScreens.swift` 에 있고
+// 여기는 그리기만 한다. 넷:
+//  · `GroupSwitcherBar`  — 현황 패널 위 그룹 고르기 칩(처음 든 그룹 먼저, PR-03) + [그룹 찾기 · 만들기] + [그룹 설정].
+//  · `PersonalHomeCard`  — 그룹 없는 개인의 홈 카드(GR-02 · DV-04 · PR-03 개인 칸) + 기다리는 요청 + 찾기/코드/만들기 입구.
+//  · `GroupPanel`        — 하위 패널 한 장: 허브(내 그룹 · 기다리는 요청 · 찾기 | 코드 | 만들기) 또는 고른 그룹 설정.
+//  · 작은 조각들(칩 · 줄 · 스위치 줄 · 결과 줄).
+//
+// ★ 문: 이 파일의 뷰는 `store.showsGroupScreens`(features.groups_ui)가 참일 때만 서도록 부르는 쪽(CheckMenuView)이 가른다.
+// ★ 렌더: ImageRenderer 는 NSScrollView 안을 못 그린다 — 넘칠 수 있는 칸은 `GroupScrollArea`(넘치지 않으면 그냥 그림 ·
+//   미리보기는 잘라 그림 · 통째 미리보기)를 지난다. 스위치는 순수 SwiftUI(`CheckSettingsToggleStyle`), 메뉴(Menu)는 쓰지 않는다.
+
+// MARK: - 글자 칸(렌더 대역)
+
+private struct GroupPlainFieldPreviewKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// 스냅샷 전용: 그룹 화면의 글자 칸을 순수 SwiftUI 그림으로 바꿔 그린다(ImageRenderer 는 NSTextField 를 노란 상자로 그린다 —
+    /// `CheckMenuView.previewPlainTextEditors` 와 같은 사정). 앱은 언제나 false.
+    var groupPlainFieldPreview: Bool {
+        get { self[GroupPlainFieldPreviewKey.self] }
+        set { self[GroupPlainFieldPreviewKey.self] = newValue }
+    }
+}
+
+/// 그룹 화면의 글자 칸 — 앱은 `CredentialField` 그대로, 스냅샷은 같은 모양의 순수 그림.
+struct GroupTextField: View {
+    let title: String
+    let icon: String
+    @Binding var text: String
+    var enforcesASCII = false
+    var allowsSpace = true
+
+    @Environment(\.groupPlainFieldPreview) private var plainPreview
+
+    var body: some View {
+        if plainPreview {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 9) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12))
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .frame(width: 16)
+                    Text(text.isEmpty ? title : text)
+                        .foregroundStyle(text.isEmpty ? CheckTheme.secondaryText : CheckTheme.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(CheckTheme.fieldFill)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.border, lineWidth: 1))
+                )
+                // `CredentialField` 의 '영어 문자만' 안내 자리(ASCII 칸만 — 높이를 같게).
+                if enforcesASCII {
+                    Text(" ").font(.caption2.weight(.medium)).hidden()
+                }
+            }
+        } else {
+            CredentialField(title: title, icon: icon, text: $text, enforcesASCII: enforcesASCII, allowsSpace: allowsSpace)
+        }
+    }
+}
+
+// MARK: - 높이 예산
+
+enum GroupScreenBudget {
+    /// 그룹 고르기 줄 높이(칩 26pt) + 본문 열 간격 10pt. `CheckMenuView.listExtraChromeHeight` 가 이 값을 더해 팀 카드 행수를 줄인다.
+    static let switcherBarHeight: CGFloat = 26
+    static let switcherChromeHeight: CGFloat = switcherBarHeight + 10
+    /// 그룹 패널의 스크롤 칸 상한 — 팀 카드 최대 높이(머리 27 + 간격 · 선 25 + 6행 398 + 안쪽 여백 24 = 474)와 같은 카드가 되게
+    /// 398 에서 위쪽 크롬을 뺀다(팀 카드의 행수 양보보다 늘 같거나 많이 줄인다 — 창 700pt 상한).
+    static let scrollMaxHeight: CGFloat = 398
+    static let scrollMinHeight: CGFloat = 160
+    /// 결과 한 줄(두 줄까지 — caption 2줄 30 + 위아래 여백 16) + 패널 간격 12.
+    static let resultLineHeight: CGFloat = 58
+
+    static func scrollHeight(extraChromeHeight: CGFloat) -> CGFloat {
+        max(scrollMinHeight, scrollMaxHeight - max(0, extraChromeHeight))
+    }
+}
+
+// MARK: - 그룹 고르기 줄(PR-03)
+
+struct GroupSwitcherBar: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        HStack(spacing: 6) {
+            // 칩이 넘치면(긴 이름 · 다섯 그룹) 가로로 민다. 넘치지 않으면 스크롤 없이 그린다(렌더가 그대로 보인다).
+            ViewThatFits(in: .horizontal) {
+                chips
+                ScrollView(.horizontal, showsIndicators: false) { chips }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // 대화방(그룹 개편 M4 화면 2 — MS-05). 대화방 문이 열렸을 때만 선다(legacy · 옛 서버엔 없다).
+            if store.showsGroupChat {
+                GroupChatBarButton(store: store)
+            }
+            GroupBarIconButton(icon: "plus", help: "그룹 찾기 · 만들기") {
+                store.openGroupPanel(.hub(.find))
+            }
+            GroupBarIconButton(icon: "gearshape.fill", help: "그룹 설정",
+                               badge: store.selectedGroup.map { store.pendingRequestBadge(for: $0) } ?? 0) {
+                store.openGroupPanel(.settings)
+            }
+        }
+        .frame(height: GroupScreenBudget.switcherBarHeight)
+    }
+
+    private var chips: some View {
+        HStack(spacing: 6) {
+            ForEach(store.myGroups) { group in
+                GroupChip(
+                    name: group.name ?? "그룹",
+                    isSelected: group.teamId == store.selectedGroupID,
+                    badge: group.teamId == store.selectedGroupID ? 0 : store.pendingRequestBadge(for: group)
+                ) {
+                    Task { @MainActor in await store.selectGroup(group.teamId) }
+                }
+            }
+        }
+    }
+}
+
+struct GroupChip: View {
+    let name: String
+    let isSelected: Bool
+    var badge: Int = 0
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(name)
+                    .font(.caption.weight(isSelected ? .bold : .semibold))
+                    .lineLimit(1)
+                    .frame(maxWidth: 112)
+                    .fixedSize(horizontal: true, vertical: false)
+                if badge > 0 { GroupCountBadge(count: badge) }
+            }
+            .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.secondaryText)
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(
+                Capsule().fill(isSelected ? CheckTheme.accent.opacity(0.26) : Color.white.opacity(0.06))
+                    .overlay(Capsule().stroke(isSelected ? CheckTheme.accent.opacity(0.7) : CheckTheme.border, lineWidth: 1))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+struct GroupCountBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(count > 99 ? "99+" : "\(count)")
+            .font(.system(size: 9, weight: .heavy))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 15, minHeight: 15)
+            .background(Capsule().fill(CheckTheme.danger))
+            .fixedSize()
+    }
+}
+
+private struct GroupBarIconButton: View {
+    let icon: String
+    let help: String
+    var badge: Int = 0
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(hovering ? CheckTheme.primaryText : CheckTheme.secondaryText)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.white.opacity(hovering ? 0.14 : 0.06)))
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 { GroupCountBadge(count: badge).offset(x: 5, y: -4) }
+                }
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .checkTooltip(help)
+        .accessibilityLabel(help)
+    }
+}
+
+// MARK: - 개인 홈 카드(GR-02 · DV-04 · PR-03 개인)
+
+struct PersonalHomeCard: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(CheckTheme.accent)
+                Text(GroupScreenCopy.personalTitle)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 27)
+            Text(GroupScreenCopy.personalLead)
+                .font(.caption)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            let outgoing = store.outgoingJoinRequests
+            if !outgoing.isEmpty {
+                PanelDivider()
+                VStack(spacing: 8) {
+                    ForEach(outgoing) { request in
+                        OutgoingRequestRow(request: request, enabled: !store.groupState.actionInFlight) {
+                            guard let teamID = request.teamId else { return }
+                            Task { @MainActor in await store.submitCancelJoinRequest(teamID: teamID) }
+                        }
+                    }
+                }
+            }
+            PanelDivider()
+            HStack(spacing: 8) {
+                AuthButton(title: GroupHubMode.find.title, icon: "magnifyingglass") {
+                    store.openGroupPanel(.hub(.find))
+                }
+                AuthButton(title: GroupHubMode.code.title, icon: "key.fill") {
+                    store.openGroupPanel(.hub(.code))
+                }
+            }
+            if store.createGroupBlockedReason == nil {
+                AuthButton(title: "그룹 만들기", icon: "plus.circle.fill", prominent: true) {
+                    store.openGroupPanel(.hub(.create))
+                }
+            }
+            if let result = store.groupState.screenResult, !store.isGroupPanelVisible {
+                GroupResultLine(result: result)
+            }
+        }
+        .padding(12)
+        .pagePanelStyle()
+    }
+}
+
+struct OutgoingRequestRow: View {
+    let request: GroupOutgoingRequest
+    var enabled: Bool = true
+    let onCancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "hourglass")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(CheckTheme.pending)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(request.name ?? "그룹")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .lineLimit(1)
+                Text(GroupScreenCopy.waitingApproval)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.pending)
+            }
+            Spacer(minLength: 6)
+            GroupSmallButton(title: GroupScreenCopy.cancelRequest, enabled: enabled, action: onCancel)
+        }
+    }
+}
+
+// MARK: - 그룹 패널(허브 · 설정)
+
+struct GroupPanel: View {
+    let store: WorkTimerStore
+    var extraChromeHeight: CGFloat = 0
+    var clipsOverflowInsteadOfScroll: Bool = false
+    /// 스냅샷 전용: 스크롤 칸에 자르지 않고 내용을 통째로 그린다(대표에게 보일 화면 전체 그림). 앱은 언제나 false.
+    var showsFullContentForPreview: Bool = false
+    let onBack: () -> Void
+
+    /// 결과 줄이 먹는 높이(두 줄 최악값 + 간격) — 스크롤 칸 예산에서 뺀다.
+    private var resultLineHeight: CGFloat {
+        guard let result = store.groupState.screenResult, result.message?.isEmpty == false else { return 0 }
+        return GroupScreenBudget.resultLineHeight
+    }
+
+    private var title: String {
+        switch store.groupState.panelPage {
+        case .hub: return GroupScreenCopy.hubTitle
+        case .settings: return store.selectedGroup?.name ?? GroupScreenCopy.hubTitle
+        case .chat: return GroupChatCopy.title(store.selectedGroup?.name)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                IconButton(icon: "chevron.left", help: "뒤로", action: onBack)
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 6)
+                if case .settings = store.groupState.panelPage {
+                    GroupRoleChip(role: store.selectedGroupRole)
+                } else if case .chat = store.groupState.panelPage {
+                    if let count = store.selectedGroup?.memberCount {
+                        Text("\(count)명")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .monospacedDigit()
+                    }
+                } else {
+                    Text(GroupScreenCopy.groupCountLine(count: store.myGroups.count, max: store.groupsMax))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .monospacedDigit()
+                }
+            }
+            .frame(minHeight: 27)
+            PanelDivider()
+            // 마지막 쓰기의 결과 한 줄은 스크롤 **밖**(머리 아래)에 선다 — 긴 설정 화면 어디서 눌러도 보이게.
+            // 그 높이만큼 스크롤 칸을 줄인다(창 700pt 상한).
+            if let result = store.groupState.screenResult, result.message?.isEmpty == false {
+                GroupResultLine(result: result)
+            }
+            if case .chat = store.groupState.panelPage {
+                // 대화방은 바닥에 붙는 글 목록 + 고정 높이 작성기(WorkTimerStoreGroupChat · CheckGroupChatView).
+                GroupChatContent(store: store, extraChromeHeight: extraChromeHeight + resultLineHeight,
+                                 clips: clipsOverflowInsteadOfScroll, full: showsFullContentForPreview)
+            } else {
+                GroupScrollArea(
+                    maxHeight: GroupScreenBudget.scrollHeight(extraChromeHeight: extraChromeHeight + resultLineHeight),
+                    clips: clipsOverflowInsteadOfScroll,
+                    full: showsFullContentForPreview
+                ) {
+                    switch store.groupState.panelPage {
+                    case .hub(let mode): GroupHubContent(store: store, mode: mode)
+                    case .settings, .chat:
+                        // 설정을 보는 동안 그 그룹에서 빠졌다(내보내짐 · 해산 — 다음 현황 박자가 알아챔) → 고를 그룹이 없으면 찾기로.
+                        if store.selectedGroupID != nil {
+                            GroupSettingsContent(store: store)
+                        } else {
+                            GroupHubContent(store: store, mode: .find)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .pagePanelStyle()
+    }
+}
+
+/// 넘칠 수 있는 칸. 앱은 언제나 스크롤 하나(높이 = 내용 높이, 상한 `maxHeight`), 미리보기는 잘라서 · 통째 미리보기는 다.
+///
+/// ★ 앱 갈래를 `ViewThatFits { 내용; ScrollView { 내용 } }` 로 두지 마라 — 글자를 치는 동안 내용이 상한을 넘는 순간(찾기 결과가
+///   붙는 순간) 다른 갈래의 **다른 글자 칸**으로 바뀌어 입력 중이던 칸이 포커스를 잃는다. 스크롤 하나를 두고 높이만 내용에 맞춘다.
+struct GroupScrollArea<Content: View>: View {
+    let maxHeight: CGFloat
+    var clips: Bool = false
+    var full: Bool = false
+    @ViewBuilder let content: () -> Content
+
+    @State private var contentHeight: CGFloat = 0
+
+    var body: some View {
+        if full {
+            content().frame(maxWidth: .infinity, alignment: .top)
+        } else if clips {
+            content()
+                .frame(maxWidth: .infinity, alignment: .top)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: maxHeight, alignment: .top)
+                .clipped()
+        } else {
+            ScrollView(.vertical, showsIndicators: true) {
+                content()
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: GroupScrollContentHeightKey.self, value: proxy.size.height)
+                    })
+            }
+            .frame(height: contentHeight > 0 ? min(contentHeight, maxHeight) : maxHeight)
+            .onPreferenceChange(GroupScrollContentHeightKey.self) { contentHeight = $0 }
+        }
+    }
+}
+
+private struct GroupScrollContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+// MARK: 허브
+
+private struct GroupHubContent: View {
+    let store: WorkTimerStore
+    let mode: GroupHubMode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let code = store.createdTeamCode {
+                CreatedGroupCodeCard(code: code, link: store.selectedGroupInviteLink) { store.finishGroupResultCard() }
+            } else if let joinedID = store.groupState.joinedGroupID {
+                JoinedGroupCard(store: store, teamID: joinedID)
+            } else {
+                hub
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var hub: some View {
+        if !store.myGroups.isEmpty {
+            GroupSectionLabel(title: "내 그룹")
+            VStack(spacing: 6) {
+                ForEach(store.myGroups) { group in
+                    MyGroupRow(group: group, isSelected: group.teamId == store.selectedGroupID,
+                               badge: store.pendingRequestBadge(for: group)) {
+                        Task { @MainActor in await store.chooseGroupFromHub(group.teamId) }
+                    }
+                }
+            }
+        }
+        let outgoing = store.outgoingJoinRequests
+        if !outgoing.isEmpty {
+            GroupSectionLabel(title: GroupScreenCopy.waitingApproval)
+            VStack(spacing: 8) {
+                ForEach(outgoing) { request in
+                    OutgoingRequestRow(request: request, enabled: !store.groupState.actionInFlight) {
+                        guard let teamID = request.teamId else { return }
+                        Task { @MainActor in await store.submitCancelJoinRequest(teamID: teamID) }
+                    }
+                }
+            }
+        }
+        GroupHubModePicker(selected: mode) { store.switchGroupHubMode($0) }
+        switch mode {
+        case .find: GroupFindSection(store: store)
+        case .code: GroupCodeSection(store: store)
+        case .create: GroupCreateSection(store: store)
+        }
+    }
+}
+
+private struct MyGroupRow: View {
+    let group: GroupSummary
+    let isSelected: Bool
+    var badge: Int = 0
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isSelected ? CheckTheme.accent : CheckTheme.secondaryText)
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(group.name ?? "그룹")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                        .lineLimit(1)
+                    Text(GroupScreenCopy.summaryLine(group))
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                if badge > 0 { GroupCountBadge(count: badge) }
+                if isSelected {
+                    Text("보는 중")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(CheckTheme.accent)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(isSelected ? CheckTheme.accent.opacity(0.10) : Color.white.opacity(0.04))
+                    .overlay(RoundedRectangle(cornerRadius: 9)
+                        .stroke(isSelected ? CheckTheme.accent.opacity(0.35) : CheckTheme.border, lineWidth: 1))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 찾기 · 코드 · 만들기 갈래 고르기(순수 SwiftUI — 시스템 분할 컨트롤은 렌더가 노란 상자다).
+private struct GroupHubModePicker: View {
+    let selected: GroupHubMode
+    let onSelect: (GroupHubMode) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(GroupHubMode.allCases, id: \.self) { mode in
+                Button { onSelect(mode) } label: {
+                    Text(mode.title)
+                        .font(.caption.weight(mode == selected ? .bold : .semibold))
+                        .foregroundStyle(mode == selected ? CheckTheme.primaryText : CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 26)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(mode == selected ? CheckTheme.accent.opacity(0.26) : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(mode == selected ? [.isSelected] : [])
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 9)
+                .fill(CheckTheme.fieldFill)
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.border, lineWidth: 1))
+        )
+    }
+}
+
+private struct GroupFindSection: View {
+    @Bindable var state: GroupStoreState
+    let store: WorkTimerStore
+    @State private var debounceTask: Task<Void, Never>?
+
+    init(store: WorkTimerStore) {
+        self.store = store
+        self.state = store.groupState
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GroupTextField(title: "그룹 이름으로 찾기", icon: "magnifyingglass", text: $state.findDraft)
+                .onChange(of: state.findDraft) { _, _ in
+                    debounceTask?.cancel()
+                    debounceTask = Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(0.5))
+                        guard !Task.isCancelled else { return }
+                        await store.submitGroupFind()
+                    }
+                }
+                .onDisappear { debounceTask?.cancel() }
+            if let reason = store.joinGroupBlockedReason {
+                GroupInfoLine(text: reason)
+            }
+            if state.publicGroups.isEmpty {
+                Text(state.publicLoading || !state.publicLoaded ? GroupScreenCopy.findLoading : GroupScreenCopy.findEmpty)
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(state.publicGroups) { item in
+                        PublicGroupRow(
+                            item: item,
+                            state: rowState(for: item),
+                            enabled: !state.actionInFlight && store.joinGroupBlockedReason == nil,
+                            onReport: store.offersGroupNameReport(teamID: item.teamId)
+                                ? { store.sendGroupReport(.groupName(teamID: item.teamId), reason: $0) } : nil
+                        ) {
+                            Task { @MainActor in await store.submitGroupJoinPublic(item.teamId) }
+                        }
+                    }
+                }
+                if state.publicNext != nil {
+                    GroupSmallButton(title: "더 보기", enabled: !state.publicLoading) {
+                        Task { @MainActor in await store.loadPublicGroups(more: true) }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    private func rowState(for item: PublicGroupItem) -> PublicGroupRow.RowState {
+        if store.myGroupIDs.contains(item.teamId) { return .member }
+        if store.outgoingJoinRequests.contains(where: { $0.teamId == item.teamId }) { return .waiting }
+        return item.joinPolicy == .approval ? .request : .join
+    }
+}
+
+private struct PublicGroupRow: View {
+    enum RowState { case join, request, waiting, member }
+
+    let item: PublicGroupItem
+    let state: RowState
+    var enabled: Bool = true
+    /// 우클릭 [그룹 이름 신고하기 ▸ 사유](GR-09). nil 이면 메뉴가 없다(내 그룹 · 문이 닫힘 · 서버에 함수 없음).
+    var onReport: ((ContentReportReason) -> Void)? = nil
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "person.3.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(CheckTheme.accent)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name ?? "그룹")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .lineLimit(1)
+                Text(GroupScreenCopy.publicLine(item))
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            switch state {
+            case .join: GroupSmallButton(title: "들어가기", prominent: true, enabled: enabled, action: action)
+            case .request: GroupSmallButton(title: "요청하기", enabled: enabled, action: action)
+            case .waiting:
+                Text("기다리는 중").font(.caption2.weight(.semibold)).foregroundStyle(CheckTheme.pending)
+            case .member:
+                Text("든 그룹").font(.caption2.weight(.semibold)).foregroundStyle(CheckTheme.secondaryText)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 9)
+                .fill(Color.white.opacity(0.04))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.border, lineWidth: 1))
+        )
+        .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport))
+    }
+}
+
+/// 우클릭 신고 메뉴 — [제목 ▸ 사유 넷]. 사유를 고르는 그 순간이 보내기다(사유 없이 보내는 길이 없다). `onPick` 이 nil 이면 메뉴를 달지 않는다
+/// (빈 우클릭 메뉴를 세우지 않는다). 그림에는 아무것도 더하지 않는다 — 우클릭 메뉴는 자리를 차지하지 않는다.
+struct GroupReportContextMenu: ViewModifier {
+    let title: String
+    let onPick: ((ContentReportReason) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onPick {
+            content.contextMenu {
+                Menu(title) {
+                    ForEach(ContentReportReason.allCases) { reason in
+                        Button(reason.label) { onPick(reason) }
+                    }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// 신고 · 그룹에서 내리기 결과 한 줄 — 팝오버 아래쪽에 잠깐 떠 있다가 걷힌다(덧그림이라 창 높이 예산을 바꾸지 않는다).
+struct GroupReportToast: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        if let notice = store.groupReport.notice {
+            HStack(spacing: 7) {
+                Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(notice.text)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(notice.isError ? CheckTheme.danger : CheckTheme.working)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                Capsule().fill(CheckTheme.background)
+                    .overlay(Capsule().stroke(CheckTheme.border, lineWidth: 1))
+            )
+            .padding(.bottom, 18)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+private struct GroupCodeSection: View {
+    @Bindable var state: GroupStoreState
+    let store: WorkTimerStore
+    @State private var debounceTask: Task<Void, Never>?
+
+    init(store: WorkTimerStore) {
+        self.store = store
+        self.state = store.groupState
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(GroupScreenCopy.codeHint)
+                .font(.caption)
+                .foregroundStyle(CheckTheme.secondaryText)
+            GroupTextField(title: GroupScreenCopy.inviteCodeLabel, icon: "key.fill", text: $state.codeDraft,
+                           enforcesASCII: true, allowsSpace: false)
+                .onChange(of: state.codeDraft) { _, _ in
+                    debounceTask?.cancel()
+                    debounceTask = Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(0.5))
+                        guard !Task.isCancelled else { return }
+                        await store.previewInviteDraft()
+                    }
+                }
+                .onDisappear { debounceTask?.cancel() }
+            GroupInvitePreviewSlot(preview: state.invitePreview, message: state.invitePreviewMessage)
+            if let reason = store.joinGroupBlockedReason {
+                GroupInfoLine(text: reason)
+            }
+            AuthButton(
+                title: GroupScreenCopy.joinButtonTitle(needsApproval: state.invitePreview?.needsApproval == true),
+                icon: state.invitePreview?.needsApproval == true ? "paperplane.fill" : "person.badge.plus",
+                prominent: true
+            ) {
+                Task { @MainActor in await store.submitGroupJoinByCode() }
+            }
+            .disabled(GroupInviteInput.code(from: state.codeDraft).isEmpty || state.actionInFlight
+                      || store.joinGroupBlockedReason != nil)
+            .opacity(GroupInviteInput.code(from: state.codeDraft).isEmpty ? 0.55 : 1)
+        }
+    }
+}
+
+/// 코드 미리보기 한 줄(높이 고정 — 입력 중 카드가 튀지 않게, `TeamCodePreviewSlot` 과 같은 규약).
+struct GroupInvitePreviewSlot: View {
+    let preview: GroupInvitePreview?
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let preview, preview.canJoin {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(GroupScreenCopy.previewLine(preview))
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                if preview.needsApproval {
+                    Text("승인제")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(CheckTheme.pending)
+                }
+            } else if !message.isEmpty {
+                Image(systemName: message == "확인 중" ? "arrow.triangle.2.circlepath" : "exclamationmark.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(message)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(slotTint)
+        .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
+    }
+
+    private var slotTint: Color {
+        if let preview, preview.canJoin { return CheckTheme.working }
+        return message == "확인 중" ? CheckTheme.secondaryText : CheckTheme.danger
+    }
+}
+
+private struct GroupCreateSection: View {
+    @Bindable var state: GroupStoreState
+    let store: WorkTimerStore
+
+    init(store: WorkTimerStore) {
+        self.store = store
+        self.state = store.groupState
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let reason = store.createGroupBlockedReason {
+                GroupInfoLine(text: reason)
+            } else {
+                GroupTextField(title: "그룹 이름", icon: "person.3.fill", text: $state.createName)
+                WeeklyGoalStepper(hours: $state.createGoalHours)
+                Text("주간 목표는 그룹원 한 사람이 일주일에 채울 시간이에요")
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                GroupToggleRow(title: "공개 그룹", detail: "그룹 찾기에 보여요. 끄면 코드와 링크로만 들어와요",
+                               isOn: $state.createPublic)
+                GroupToggleRow(title: "승인 받고 들이기", detail: "들어오려는 사람을 그룹장과 부그룹장이 승인해요",
+                               isOn: $state.createNeedsApproval)
+                AuthButton(title: "그룹 만들기", icon: "flag.fill", prominent: true) {
+                    FeedbackReplySend.commitThenSend(slot: .authForm) {
+                        Task { @MainActor in await store.submitGroupCreate() }
+                    }
+                }
+                .disabled(state.createName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || state.actionInFlight)
+                .opacity(state.createName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1)
+            }
+        }
+    }
+}
+
+/// 만들었어요 카드 — 코드(크게) + 링크(있으면) + [복사] + [확인].
+private struct CreatedGroupCodeCard: View {
+    let code: String
+    let link: String?
+    let onConfirm: () -> Void
+
+    @State private var copied = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 4) {
+                Image(systemName: "party.popper.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(CheckTheme.working)
+                Text(GroupScreenCopy.createdTitle)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CheckTheme.primaryText)
+            }
+            Text(code)
+                .font(.system(size: 28, weight: .heavy, design: .monospaced))
+                .foregroundStyle(CheckTheme.primaryText)
+                .tracking(4)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(CheckTheme.fieldFill)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(CheckTheme.border, lineWidth: 1))
+                )
+            if let link {
+                Text(link)
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Text(GroupScreenCopy.createdCaption)
+                .font(.caption)
+                .foregroundStyle(CheckTheme.secondaryText)
+            HStack(spacing: 8) {
+                Button {
+                    CheckPasteboard.copy(link ?? code)
+                    copied = true
+                } label: {
+                    Label(copied ? "복사됨" : (link == nil ? "코드 복사" : "링크 복사"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.white.opacity(0.06))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.border, lineWidth: 1))
+                        )
+                }
+                .buttonStyle(.plain)
+                AuthButton(title: "확인", icon: "checkmark.circle.fill", prominent: true, action: onConfirm)
+            }
+        }
+    }
+}
+
+/// 들어왔어요 카드 + '이 그룹에 내 근무가 보여요 [끄기]'(PR-02 — 공개 그룹에 낯선 사람도 내 근무를 본다).
+private struct JoinedGroupCard: View {
+    let store: WorkTimerStore
+    let teamID: String
+
+    var body: some View {
+        let group = store.myGroups.first { $0.teamId == teamID }
+        let showsWork = GroupPrefField.showWork.isOn(group?.prefs)
+        VStack(spacing: 12) {
+            VStack(spacing: 4) {
+                Image(systemName: "hand.wave.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(CheckTheme.working)
+                Text(GroupScreenCopy.joinedTitle(group?.name))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                if let group {
+                    Text(GroupScreenCopy.summaryLine(group))
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                }
+            }
+            HStack(spacing: 8) {
+                Image(systemName: showsWork ? "eye.fill" : "eye.slash.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(showsWork ? CheckTheme.accent : CheckTheme.secondaryText)
+                Text(showsWork ? GroupScreenCopy.joinedVisibleLine : GroupScreenCopy.joinedHiddenLine)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(CheckTheme.primaryText)
+                Spacer(minLength: 6)
+                if showsWork {
+                    GroupSmallButton(title: "끄기", enabled: !store.groupState.actionInFlight) {
+                        Task { @MainActor in await store.hideMyWorkInJoinedGroup() }
+                    }
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(CheckTheme.accent.opacity(0.10))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.accent.opacity(0.35), lineWidth: 1))
+            )
+            AuthButton(title: "확인", icon: "checkmark.circle.fill", prominent: true) { store.finishGroupResultCard() }
+        }
+    }
+}
+
+// MARK: 설정(고른 그룹)
+
+private struct GroupSettingsContent: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            mySettings
+            inviteSection
+            if store.canManageSelectedGroupRequests { requestsSection }
+            if store.selectedGroup?.adminManaged == true, store.canEditSelectedGroupSettings {
+                GroupInfoLine(text: GroupScreenCopy.adminManaged)
+            } else if store.showsSelectedGroupAdminSection {
+                GroupAdminSection(store: store)
+            }
+            if store.canManageSelectedGroupRequests { rosterSection }
+            leaveSection
+        }
+    }
+
+    // 내 설정 넷(PR-02 · NT-01 · MS-06) — 대화방 칸은 대화방 문이 열렸을 때만.
+    private var mySettings: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GroupSectionLabel(title: "내 설정")
+            let prefs = store.selectedGroupID.flatMap { store.groupPrefs(for: $0) }
+            ForEach(store.shownGroupPrefFields, id: \.self) { field in
+                GroupToggleRow(
+                    title: field.title,
+                    detail: field.detail,
+                    isOn: Binding(
+                        get: { field.isOn(prefs) },
+                        set: { on in Task { @MainActor in await store.setSelectedGroupPref(field, on: on) } }
+                    )
+                )
+                .disabled(store.groupState.actionInFlight)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var inviteSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GroupSectionLabel(title: "초대")
+            if let code = store.selectedGroupInviteCode {
+                InviteCodeInlineRow(code: code, label: GroupScreenCopy.inviteCodeLabel)
+                if let link = store.selectedGroupInviteLink {
+                    HStack(spacing: 6) {
+                        Image(systemName: "link")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(CheckTheme.secondaryText)
+                        Text(link)
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        GroupCopyButton(text: link, title: "링크 복사")
+                    }
+                }
+                if store.canManageSelectedGroupRequests {
+                    if store.groupState.pendingConfirm == .rotateCode {
+                        GroupConfirmRow(store: store, confirm: .rotateCode, name: nil)
+                    } else {
+                        GroupSmallButton(title: "새 코드로 바꾸기", enabled: !store.groupState.actionInFlight) {
+                            store.groupState.pendingConfirm = .rotateCode
+                        }
+                    }
+                }
+            } else {
+                GroupInfoLine(text: GroupScreenCopy.codeOnlyForManagers)
+            }
+        }
+    }
+
+    private var requestsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let requests = store.selectedGroupID.flatMap { store.groupState.joinRequests[$0] } ?? []
+            GroupSectionLabel(title: requests.isEmpty ? "가입 요청" : "가입 요청 \(requests.count)")
+            if requests.isEmpty {
+                Text(GroupScreenCopy.noRequests)
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.secondaryText)
+            } else {
+                ForEach(requests) { request in
+                    HStack(spacing: 9) {
+                        CheckAvatarView(name: request.user?.displayName ?? "?", userID: request.user?.userId,
+                                        avatarURL: nil, size: 24, characterHint: request.user?.character)
+                        Text(request.user?.displayName ?? "알 수 없는 사람")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(CheckTheme.primaryText)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        GroupSmallButton(title: "거절", enabled: !store.groupState.actionInFlight) {
+                            Task { @MainActor in await store.submitDecideJoinRequest(requestID: request.requestId, approve: false) }
+                        }
+                        GroupSmallButton(title: "승인", prominent: true, enabled: !store.groupState.actionInFlight) {
+                            Task { @MainActor in await store.submitDecideJoinRequest(requestID: request.requestId, approve: true) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var rosterSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            let roster = store.groupManagementRoster
+            GroupSectionLabel(title: "그룹원 \(roster.count)")
+            ForEach(roster) { member in
+                GroupRosterRow(store: store, member: member)
+            }
+        }
+    }
+
+    private var leaveSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GroupSectionLabel(title: "나가기")
+            if store.selectedGroupRole == .owner {
+                Text(GroupScreenCopy.ownerLeaveNote)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if store.groupState.pendingConfirm == .leave {
+                GroupConfirmRow(store: store, confirm: .leave, name: nil)
+            } else {
+                GroupDangerButton(title: "그룹 나가기", icon: "rectangle.portrait.and.arrow.right",
+                                  enabled: !store.groupState.actionInFlight) {
+                    store.groupState.pendingConfirm = .leave
+                }
+            }
+            if store.canEditSelectedGroupSettings, store.selectedGroup?.adminManaged != true {
+                if store.groupState.pendingConfirm == .disband {
+                    GroupConfirmRow(store: store, confirm: .disband, name: nil)
+                } else {
+                    GroupDangerButton(title: "그룹 해산", icon: "trash", enabled: !store.groupState.actionInFlight) {
+                        store.groupState.pendingConfirm = .disband
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct GroupAdminSection: View {
+    @Bindable var state: GroupStoreState
+    let store: WorkTimerStore
+
+    init(store: WorkTimerStore) {
+        self.store = store
+        self.state = store.groupState
+    }
+
+    var body: some View {
+        let group = store.selectedGroup
+        VStack(alignment: .leading, spacing: 8) {
+            GroupSectionLabel(title: "그룹 관리")
+            HStack(spacing: 8) {
+                GroupTextField(title: "그룹 이름", icon: "pencil", text: $state.renameDraft)
+                let unchanged = state.renameDraft.trimmingCharacters(in: .whitespacesAndNewlines) == (group?.name ?? "")
+                GroupSmallButton(title: "바꾸기", prominent: true, enabled: !unchanged && !state.actionInFlight) {
+                    Task { @MainActor in await store.submitRenameSelectedGroup() }
+                }
+            }
+            GroupToggleRow(
+                title: "공개 그룹", detail: "그룹 찾기에 보여요. 끄면 코드와 링크로만 들어오고 리그에서도 빠져요",
+                isOn: Binding(get: { group?.visibility != .private },
+                              set: { on in Task { @MainActor in await store.setSelectedGroupPublic(on) } })
+            )
+            GroupToggleRow(
+                title: "승인 받고 들이기", detail: "들어오려는 사람을 그룹장과 부그룹장이 승인해요",
+                isOn: Binding(get: { group?.joinPolicy == .approval },
+                              set: { on in Task { @MainActor in await store.setSelectedGroupApproval(on) } })
+            )
+            GroupToggleRow(
+                title: "그룹원도 초대 코드 보기", detail: "켜면 그룹원 누구나 코드와 링크를 꺼내 초대해요",
+                isOn: Binding(get: { group?.inviteByMembers == true },
+                              set: { on in Task { @MainActor in await store.setSelectedGroupInviteByMembers(on) } })
+            )
+        }
+        .disabled(state.actionInFlight)
+    }
+}
+
+private struct GroupRosterRow: View {
+    let store: WorkTimerStore
+    let member: GroupBoardMember
+
+    var body: some View {
+        let actions = store.groupMemberActions(for: member)
+        let expanded = store.groupState.expandedMemberID == member.userId && !actions.isEmpty
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                if !actions.isEmpty { store.toggleGroupMemberRow(member.userId) }
+            } label: {
+                HStack(spacing: 9) {
+                    CheckAvatarView(name: member.displayName ?? "?", userID: member.userId,
+                                    avatarURL: member.avatarUrl.flatMap(URL.init(string:)), size: 24,
+                                    characterHint: member.character)
+                    Text(member.displayName ?? "알 수 없는 사람")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                        .lineLimit(1)
+                    if member.userId == store.session?.userID {
+                        Text("나").font(.caption2.weight(.bold)).foregroundStyle(CheckTheme.accent)
+                    }
+                    Spacer(minLength: 6)
+                    GroupRoleChip(role: member.role)
+                    if !actions.isEmpty {
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(CheckTheme.secondaryText)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if expanded {
+                if let confirm = store.groupState.pendingConfirm, confirm == .kick(userID: member.userId)
+                    || confirm == .transfer(userID: member.userId) {
+                    GroupConfirmRow(store: store, confirm: confirm, name: member.displayName)
+                } else {
+                    HStack(spacing: 6) {
+                        ForEach(actions, id: \.self) { action in
+                            GroupSmallButton(title: action.title, danger: action == .kick,
+                                             enabled: !store.groupState.actionInFlight) {
+                                Task { @MainActor in await store.performGroupMemberAction(action, userID: member.userId) }
+                            }
+                        }
+                    }
+                    .padding(.leading, 33)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// 한 번 더 묻는 줄 — 문장 + [취소] [확인].
+private struct GroupConfirmRow: View {
+    let store: WorkTimerStore
+    let confirm: GroupConfirm
+    let name: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(GroupScreenCopy.confirmTitle(confirm, name: name))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                GroupSmallButton(title: "취소", enabled: true) { store.cancelPendingGroupAction() }
+                GroupSmallButton(title: GroupScreenCopy.confirmButton(confirm), danger: confirm != .rotateCode,
+                                 prominent: confirm == .rotateCode, enabled: !store.groupState.actionInFlight) {
+                    Task { @MainActor in await store.confirmPendingGroupAction() }
+                }
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 9)
+                .fill(CheckTheme.danger.opacity(confirm == .rotateCode ? 0.0 : 0.08))
+                .overlay(RoundedRectangle(cornerRadius: 9)
+                    .stroke(confirm == .rotateCode ? CheckTheme.border : CheckTheme.danger.opacity(0.45), lineWidth: 1))
+        )
+    }
+}
+
+// MARK: - 작은 조각
+
+struct GroupSectionLabel: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(CheckTheme.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct GroupRoleChip: View {
+    let role: GroupRole?
+
+    var body: some View {
+        let tint: Color = role == .owner ? CheckTheme.pending : (role == .deputy ? CheckTheme.accent : CheckTheme.secondaryText)
+        Text(GroupScreenCopy.roleLabel(role))
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 7)
+            .frame(height: 18)
+            .background(Capsule().fill(tint.opacity(0.16)))
+            .fixedSize()
+    }
+}
+
+/// 설정 스위치 한 줄(제목 + 한 줄 설명 + 스위치) — 설정 창과 같은 그림(`CheckSettingsToggleStyle`), 팝오버 폭에 맞춘 글자.
+struct GroupToggleRow: View {
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .toggleStyle(CheckSettingsToggleStyle(reduceMotion: reduceMotion))
+    }
+}
+
+struct GroupSmallButton: View {
+    let title: String
+    var danger: Bool = false
+    var prominent: Bool = false
+    var enabled: Bool = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(foreground)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(Capsule().fill(background))
+                .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+
+    private var foreground: Color {
+        if prominent { return .white }
+        return danger ? CheckTheme.danger : CheckTheme.accent
+    }
+
+    private var background: Color {
+        if prominent { return CheckTheme.accent.opacity(0.85) }
+        return (danger ? CheckTheme.danger : CheckTheme.accent).opacity(0.16)
+    }
+}
+
+private struct GroupDangerButton: View {
+    let title: String
+    let icon: String
+    var enabled: Bool = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(CheckTheme.danger)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(CheckTheme.danger.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.danger.opacity(0.45), lineWidth: 1))
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+}
+
+private struct GroupCopyButton: View {
+    let text: String
+    let title: String
+    @State private var copied = false
+
+    var body: some View {
+        GroupSmallButton(title: copied ? "복사됨" : title) {
+            CheckPasteboard.copy(text)
+            copied = true
+        }
+    }
+}
+
+struct GroupInfoLine: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "info.circle.fill")
+                .font(.system(size: 10, weight: .semibold))
+            Text(text)
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(CheckTheme.secondaryText)
+    }
+}
+
+/// 마지막 그룹 쓰기의 결과 한 줄 — 승인 대기는 주황(기다림), 거절 · 실패는 빨강.
+struct GroupResultLine: View {
+    let result: GroupActionResult
+
+    var body: some View {
+        if let message = result.message, !message.isEmpty {
+            let waiting = result == .requested
+            HStack(spacing: 7) {
+                Image(systemName: waiting ? "hourglass" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(message)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(waiting ? CheckTheme.pending : CheckTheme.danger)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill((waiting ? CheckTheme.pending : CheckTheme.danger).opacity(0.12))
+            )
+        }
+    }
+}

@@ -73,16 +73,28 @@ package actor SupabaseWorkService {
     /// 프로덕션은 기본값(`Date()`)이고, 이 이음새가 없으면 만료 단언이 "상수를 읽는다"로 퇴화한다.
     package nonisolated let clock: @Sendable () -> Date
 
+    /// 모든 PostgREST 요청에 싣는 `x-aing-client: <platform>/<build>` 의 재료(그룹 개편 계약 §0-3). nil = 빌드를 모름
+    /// (개발 빌드·시험 호스트) → 머리글을 싣지 않는다. 기본값은 이 프로세스의 `Bundle.main` 이라 위젯 확장은 확장 자기 판을 싣는다.
+    /// 붙이는 곳은 `authorizedRequest`(SupabaseWorkHTTP.swift) 한 곳이다.
+    package nonisolated let clientIdentity: AingClientIdentity?
+
+    /// 어떤 요청이든 HTTP 426 · `AING_UPDATE_REQUIRED` 를 본 순간 서는 걸쇠(설계 §2-2). `serviceError` 와 맥 `work_tick` 직접 송신이
+    /// 세우고, 막기 판정(`UpdateGate.decide`)이 읽는다. 스토어마다 오류를 삼키는 곳이 많아 호출마다 잡는 대신 여기 한 곳에 남긴다.
+    /// 잠금으로 보호되는 Sendable 클래스라 메인 액터가 await 없이 읽는다(`workTickGate` 와 같은 결).
+    package nonisolated let updateRequiredLatch = UpdateRequiredLatch()
+
     package init(
         projectURL: URL = SupabaseConfig.projectURL,
         anonKey: String? = SupabaseConfig.anonKey(),
         session: URLSession = SupabaseWorkService.defaultSession,
-        clock: @escaping @Sendable () -> Date = { Date() }
+        clock: @escaping @Sendable () -> Date = { Date() },
+        clientIdentity: AingClientIdentity? = AingClientIdentity.current()
     ) {
         self.projectURL = projectURL
         self.anonKey = anonKey
         self.session = session
         self.clock = clock
+        self.clientIdentity = clientIdentity
         encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         decoder = JSONDecoder()
@@ -121,6 +133,11 @@ package actor SupabaseWorkService {
             accessToken: nil,
             prefer: nil
         )
+        return try signUpSession(from: data)
+    }
+
+    /// 가입 응답 → 세션. 이메일 가입 두 길(지금 `signUp(…center:)` · 판 1 `signUp(…termsVersion:)`, Group/AccountService)이 같이 쓴다.
+    package func signUpSession(from data: Data) throws -> SupabaseSession? {
         let response = try decoder.decode(SignUpResponse.self, from: data)
         guard let accessToken = response.accessToken else {
             // 세션 없음 = 확인 메일이 나갔다(가입 확인을 켠 서버). **그 nil 이 코드 화면의 신호다**(SupabaseWorkServiceSignUpOTP).
@@ -427,15 +444,9 @@ package actor SupabaseWorkService {
     /// `.authMessage("Object not found")` 로 접혀 **403·5xx 와 구분되지 않는다**. 이 함수의 존재 이유가 바로 그 구분이므로
     /// 접기 전에 상태코드를 본다.
     package func deleteAvatarFile(accessToken: String, userID: String) async -> AvatarFileDeletion {
-        guard let anonKey,
-              let requestURL = try? url(path: "/storage/v1/object/avatars/\(userID).jpg", queryItems: [])
+        guard let requestURL = try? url(path: "/storage/v1/object/avatars/\(userID).jpg", queryItems: []),
+              let request = try? authorizedRequest(url: requestURL, method: "DELETE", accessToken: accessToken)
         else { return .left }
-
-        var request = URLRequest(url: requestURL)
-        request.httpMethod = "DELETE"
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         guard let (data, response) = try? await session.data(for: request),
               let http = response as? HTTPURLResponse
@@ -739,14 +750,27 @@ package actor SupabaseWorkService {
     /// 호출한다 — 팀 무관 전체 사용자 행을 profiles 와 조인해 이름/아바타까지 담아 돌려주므로(행 자체 완결), 팀원 목록
     /// 결합이 필요 없다. 서버가 총합 내림차순으로 정렬해 주지만 신뢰하지 않고 클라가 다시 정렬한다.
     package func fetchTokenBoard(accessToken: String, month: String) async throws -> [TokenBoardRow] {
+        try await fetchTokenBoard(accessToken: accessToken, month: month, scope: nil, teamID: nil)
+    }
+
+    /// 범위가 붙은 토큰 순위(그룹 개편 계약 판 1 §3-10 · §13-6 H) — **배열 그대로**. scope · teamID 가 nil 이면 지금 바이트다.
+    package func fetchTokenBoard(accessToken: String, month: String, scope: RankScope?, teamID: String?) async throws -> [TokenBoardRow] {
         let data = try await send(
             path: "/rest/v1/rpc/token_usage_board",
             method: "POST",
-            body: TokenBoardRequest(pMonth: month),
+            body: TokenBoardRequest(pMonth: month, pScope: scope, pTeamId: teamID),
             accessToken: accessToken,
             prefer: nil
         )
         return try decoder.decode([TokenBoardRow].self, from: data)
+    }
+
+    /// 그룹/전체 탭 한 판(§13-6 H): 서버는 전체 범위인데 내 '전체 순위 공개'가 꺼져 있으면 빈 배열을 준다 — '켜면 보여요'는
+    /// 내 스위치(`my_account.rank.token.global`)로 세운다. `myGlobalSwitchOn` nil(모름 · 옛 서버)이면 띄우지 않는다.
+    package func fetchTokenBoard(accessToken: String, month: String, scope: RankScope?, teamID: String?,
+                                 myGlobalSwitchOn: Bool?) async throws -> ScopedBoard<TokenBoardRow> {
+        .resolved(rows: try await fetchTokenBoard(accessToken: accessToken, month: month, scope: scope, teamID: teamID),
+                  scope: scope, myGlobalSwitchOn: myGlobalSwitchOn)
     }
 
     // MARK: - 미니게임 순위 (v0.2.46)
@@ -790,10 +814,23 @@ package actor SupabaseWorkService {
     /// 오늘(day nil → 서버 KST 오늘) 또는 지정한 날의 게임별 순위. minigame_board(p_game, p_day) RPC(앱 사용자 전체 공개,
     /// 공개 꺼진 사람은 본인에게만 보인다). 행 자체 완결(이름/아바타 포함). 정렬은 호출부가 다시 한다.
     package func fetchMiniGameBoard(accessToken: String, kind: MiniGameKind, day: String? = nil) async throws -> [MiniGameBoardEntry] {
+        try await fetchMiniGameBoard(accessToken: accessToken, kind: kind, day: day, scope: nil, teamID: nil)
+    }
+
+    /// 그룹/전체 탭 한 판(그룹 개편 §3-10 · §13-6 H) — 토큰 순위와 같은 규칙.
+    package func fetchMiniGameBoard(accessToken: String, kind: MiniGameKind, day: String? = nil, scope: RankScope?, teamID: String?,
+                                    myGlobalSwitchOn: Bool?) async throws -> ScopedBoard<MiniGameBoardEntry> {
+        .resolved(rows: try await fetchMiniGameBoard(accessToken: accessToken, kind: kind, day: day, scope: scope, teamID: teamID),
+                  scope: scope, myGlobalSwitchOn: myGlobalSwitchOn)
+    }
+
+    /// 범위가 붙은 오늘(또는 그날) 순위 — 배열 그대로. scope · teamID 가 nil 이면 지금 바이트다.
+    package func fetchMiniGameBoard(accessToken: String, kind: MiniGameKind, day: String?, scope: RankScope?,
+                                    teamID: String?) async throws -> [MiniGameBoardEntry] {
         let data = try await send(
             path: "/rest/v1/rpc/minigame_board",
             method: "POST",
-            body: MiniGameBoardRequest(pGame: kind.rawValue, pDay: day),
+            body: MiniGameBoardRequest(pGame: kind.rawValue, pDay: day, pScope: scope, pTeamId: teamID),
             accessToken: accessToken,
             prefer: nil
         )
@@ -814,10 +851,17 @@ package actor SupabaseWorkService {
 
     /// 어제(KST) 1등과 상품 지급 여부. minigame_yesterday_winner(p_game) RPC — 어제 기록이 없으면 0행 → nil.
     package func fetchMiniGameYesterdayWinner(accessToken: String, kind: MiniGameKind) async throws -> MiniGameWinner? {
+        try await fetchMiniGameYesterdayWinner(accessToken: accessToken, kind: kind, scope: nil, teamID: nil)
+    }
+
+    /// 범위가 붙은 어제 1등(그룹 개편 §3-10). 범위 세부(전체 = '전체 순위를 켠 사람끼리', 대표 결정 ⚑1)는 서버 G05 몫이다.
+    /// scope · teamID 가 nil 이면 지금 바이트다.
+    package func fetchMiniGameYesterdayWinner(accessToken: String, kind: MiniGameKind, scope: RankScope?,
+                                              teamID: String?) async throws -> MiniGameWinner? {
         let data = try await send(
             path: "/rest/v1/rpc/minigame_yesterday_winner",
             method: "POST",
-            body: MiniGameWinnerRequest(pGame: kind.rawValue),
+            body: MiniGameWinnerRequest(pGame: kind.rawValue, pScope: scope, pTeamId: teamID),
             accessToken: accessToken,
             prefer: nil
         )
@@ -842,10 +886,23 @@ package actor SupabaseWorkService {
     /// - 원소 하나가 이상해도 배열 전체가 죽지 않는다 — user_id 나 best_score 가 없는 원소만 버린다(`MiniGameAllTimeBoardRow`).
     ///   배열이 아닌 본문은 던진다.
     package func fetchMiniGameAllTimeBoard(accessToken: String, kind: MiniGameKind) async throws -> [MiniGameAllTimeEntry] {
+        try await fetchMiniGameAllTimeBoard(accessToken: accessToken, kind: kind, scope: nil, teamID: nil)
+    }
+
+    /// 그룹/전체 탭 한 판(그룹 개편 §3-10 · §13-6 H) — 토큰 순위와 같은 규칙.
+    package func fetchMiniGameAllTimeBoard(accessToken: String, kind: MiniGameKind, scope: RankScope?, teamID: String?,
+                                           myGlobalSwitchOn: Bool?) async throws -> ScopedBoard<MiniGameAllTimeEntry> {
+        .resolved(rows: try await fetchMiniGameAllTimeBoard(accessToken: accessToken, kind: kind, scope: scope, teamID: teamID),
+                  scope: scope, myGlobalSwitchOn: myGlobalSwitchOn)
+    }
+
+    /// 범위가 붙은 역대 순위 — 배열 그대로. scope · teamID 가 nil 이면 지금 바이트다.
+    package func fetchMiniGameAllTimeBoard(accessToken: String, kind: MiniGameKind, scope: RankScope?,
+                                           teamID: String?) async throws -> [MiniGameAllTimeEntry] {
         let data = try await send(
             path: Self.miniGameAllTimeBoardPath,
             method: "POST",
-            body: MiniGameAllTimeBoardRequest(pGame: kind.rawValue),
+            body: MiniGameAllTimeBoardRequest(pGame: kind.rawValue, pScope: scope, pTeamId: teamID),
             accessToken: accessToken,
             prefer: nil
         )
@@ -1786,15 +1843,10 @@ extension SupabaseWorkService {
     private func gomokuRPC<Body: Encodable, Response: Decodable>(
         _ name: String, body: Body, accessToken: String, retriesDeadlockOnce: Bool = false
     ) async throws -> Response {
-        guard let anonKey else {
+        guard anonKey != nil else {
             throw SupabaseWorkServiceError.missingAnonKey
         }
-        var request = URLRequest(url: try url(path: "/rest/v1/rpc/\(name)", queryItems: []))
-        request.httpMethod = "POST"
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = try authorizedRequest(url: try url(path: "/rest/v1/rpc/\(name)", queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json")
         request.httpBody = try encoder.encode(body)
 
         var attempt = 0

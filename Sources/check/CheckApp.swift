@@ -45,7 +45,10 @@ struct CheckApp: App {
 
     /// 팝오버 본문. 두 판의 `MenuBarExtra` 가 같은 본문을 쓴다(판마다 한 벌씩 적으면 언젠가 갈린다).
     private var menuContent: some View {
-        CheckMenuView(store: appDelegate.store, updateCheck: appDelegate.updateCheck)
+        // 옛 판 막기(판 1 §7-2 — WorkTimerStoreBootstrap): 막혔으면 본문 대신 막기 화면 하나만(다른 화면으로 못 감).
+        UpdateGatedMenuContent(store: appDelegate.store) {
+            CheckMenuView(store: appDelegate.store, updateCheck: appDelegate.updateCheck)
+        }
             // ★ 폭을 여기서 씌우지 않는다(v0.2.48). 팝오버는 화면에 따라 자기 폭을 스스로 정한다 —
             // 메인(레일 있음) 414 / 로그인·무소속 340. 예전처럼 `.frame(width: 340)` 으로 감싸면
             // MenuBarExtra 창이 340 에 갇히고 414 짜리 내용이 가운데 정렬로 넘쳐 오른쪽 레일이
@@ -69,7 +72,8 @@ struct CheckApp: App {
         MenuBarStatusLabel(
             snapshot: appDelegate.store.snapshot,
             title: appDelegate.store.menuBarTitle,
-            updateAvailable: appDelegate.updateCheck.isUpdateAvailable,
+            // 막힌 동안(판 1 §7-2)에도 같은 점 — 팝오버를 안 여는 사람에게 '업데이트해야 써요'를 알릴 곳이 이 아이콘뿐이다.
+            updateAvailable: appDelegate.updateCheck.isUpdateAvailable || appDelegate.store.updateGate.isBlocked,
             hasUnreadMessages: appDelegate.store.hasUnreadMessages,
             hasGomokuInvite: !appDelegate.store.gomoku.pendingIncomingInvites.isEmpty,
             // v0.3.34: 운영자에게 미해결 신고가 있으면 같은 점. 건수는 서버가 운영자에게만 준다(판정은 여기서 하지 않는다).
@@ -311,6 +315,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 로 로그인 자동 실행은 이미 켜져 있으니, 부팅 후 아이콘을 안 누르는 사용자에게는 "앱은 떠 있는데 근무가
         // 하나도 기록되지 않는" 상태가 하루 종일 지속된다.
         store.activateStoredSessionOnLaunch()
+        // 판 1 부트 주기 · 옛 판 막기(계약 §7-2 — WorkTimerStoreBootstrap). 로그인 전에도 돈다(그땐 client_release('macos')).
+        // 실행 킥 **뒤**다 — 첫 조회가 킥의 토큰 돌리기를 기다린다. 물러남 · 양보 실행은 위에서 이미 돌아갔으니 여기 안 온다.
+        store.startClientGateCycle()
         // 케이크 아잉이 장식 원본(v0.3.66)을 시작 뒤 한가할 때 **메인 밖에서** 미리 굽는다. 처음 굽기는 무겁다(딸기 release ~78ms) —
         // 미리 안 구우면 케이크를 입은 사람의 첫 오버레이나, 케이크를 안 입은 사람이 울트라로 남의 케이크를 맞는 순간 메인이 그만큼 멎는다.
         // 조건 없이 누구에게나 한 번이다(`CakeAingFinish.prewarmDecorTemplates` 주석).

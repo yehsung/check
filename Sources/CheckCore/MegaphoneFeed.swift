@@ -108,19 +108,24 @@ package struct MegaphoneFeedItem: Equatable, Sendable, Identifiable {
 
 /// `megaphone_feed(p_before_us, p_limit)` 요청. **키 둘을 언제나 싣는다** — nil 은 키를 빼는 게 아니라 JSON null 이다
 /// (`ContentReportRequest` 와 같은 손 인코딩 — 합성 Encodable 은 nil 키를 빼고, 그러면 PostgREST 가 함수를 못 찾는다).
+///
+/// 셋째 `p_team_id`(그룹 개편 계약 판 1 §3-8)는 **값이 있을 때만** 싣는다(`encodeIfPresent`) — nil 이면 지금 바이트 그대로(§13-6 F).
 package struct MegaphoneFeedRequest: Encodable, Equatable, Sendable {
     package let pBeforeUs: Int64?
     package let pLimit: Int
+    package var pTeamId: String?
 
-    package init(pBeforeUs: Int64?, pLimit: Int = MegaphoneFeedRules.pageSize) {
+    package init(pBeforeUs: Int64?, pLimit: Int = MegaphoneFeedRules.pageSize, pTeamId: String? = nil) {
         self.pBeforeUs = pBeforeUs
         self.pLimit = pLimit
+        self.pTeamId = pTeamId
     }
 
     /// 키를 **이미 스네이크로** 적는다(인코더의 `.convertToSnakeCase` 는 대문자가 없는 문자열을 그대로 지난다).
     package enum CodingKeys: String, CodingKey {
         case pBeforeUs = "p_before_us"
         case pLimit = "p_limit"
+        case pTeamId = "p_team_id"
     }
 
     package func encode(to encoder: any Encoder) throws {
@@ -128,6 +133,8 @@ package struct MegaphoneFeedRequest: Encodable, Equatable, Sendable {
         // `encode` 다(encodeIfPresent 가 아니다) — 첫 쪽의 nil 은 null 로 실린다.
         try container.encode(pBeforeUs, forKey: .pBeforeUs)
         try container.encode(pLimit, forKey: .pLimit)
+        // 그룹 인자만 값이 있을 때 — 옛 서버에 셋째 키를 실으면 함수를 못 찾는다.
+        try container.encodeIfPresent(pTeamId, forKey: .pTeamId)
     }
 }
 
@@ -145,10 +152,12 @@ package struct MegaphoneFeedRow: Decodable, Equatable, Sendable {
     package var isMine: Bool?
     package var createdEpochMs: Int64?
     package var createdEpochUs: Int64?
+    /// 보낸 사람이 탈퇴했다(그룹 개편 계약 판 1 §3-8 — group 모드 지난 글). 옛 서버엔 없다. 이름은 서버가 '탈퇴한 사용자'로 준다.
+    package var fromDeleted: Bool?
 
     package init(megaphoneId: String? = nil, senderId: String? = nil, senderDisplayName: String? = nil,
                  senderAvatarUrl: String? = nil, body: String? = nil, recipients: Int? = nil, isMine: Bool? = nil,
-                 createdEpochMs: Int64? = nil, createdEpochUs: Int64? = nil) {
+                 createdEpochMs: Int64? = nil, createdEpochUs: Int64? = nil, fromDeleted: Bool? = nil) {
         self.megaphoneId = megaphoneId
         self.senderId = senderId
         self.senderDisplayName = senderDisplayName
@@ -158,6 +167,7 @@ package struct MegaphoneFeedRow: Decodable, Equatable, Sendable {
         self.isMine = isMine
         self.createdEpochMs = createdEpochMs
         self.createdEpochUs = createdEpochUs
+        self.fromDeleted = fromDeleted
     }
 
     /// 도메인으로. id · 커서(µs)가 없거나 보이는 본문이 없으면 nil(지어내지 않는다).
@@ -301,12 +311,13 @@ extension SupabaseWorkService {
     /// 지난 확성기 한 쪽. `beforeUs` 는 이미 보이는 가장 오래된 줄의 `created_epoch_us`(첫 쪽은 nil — null 로 실린다).
     /// `me` 는 지금 계정의 id(서버가 `is_mine` 을 안 실었을 때 내 글을 가르는 데만 쓴다).
     /// 함수가 없는 서버(PGRST202 · 404)는 던진다 — 스토어가 "문 닫힘"으로 접는다.
+    /// `teamID`(그룹 개편 — group 모드에서 그 그룹의 지난 30일만)는 값이 있을 때만 싣는다. nil 이면 지금 바이트 그대로다.
     package func fetchMegaphoneFeed(accessToken: String, beforeUs: Int64?, limit: Int = MegaphoneFeedRules.pageSize,
-                                    me: String?) async throws -> MegaphoneFeedPage {
+                                    me: String?, teamID: String? = nil) async throws -> MegaphoneFeedPage {
         let data = try await send(
             path: Self.megaphoneFeedPath,
             method: "POST",
-            body: MegaphoneFeedRequest(pBeforeUs: beforeUs, pLimit: limit),
+            body: MegaphoneFeedRequest(pBeforeUs: beforeUs, pLimit: limit, pTeamId: teamID),
             accessToken: accessToken,
             prefer: nil
         )
@@ -325,6 +336,21 @@ extension SupabaseWorkService {
             prefer: nil
         )
         return try decoder.decode(MegaphoneAdminHideResponse.self, from: data)
+    }
+
+    /// 그룹 확성기 [내리기](그룹 개편 계약 판 1 §3-8 `team_megaphone_hide(p_megaphone_id)`) — 그 그룹의 그룹장 · 부그룹장.
+    /// status: ok·forbidden. 없는 함수(옛 서버 · 묶음 전)는 nil → 단추를 숨긴다. 운영자 내리기(`megaphoneAdminHide`)와는 따로다.
+    package func hideGroupMegaphone(accessToken: String, megaphoneID: String) async throws -> RPCStatusResponse? {
+        try await optionalRPC("team_megaphone_hide", body: GroupMegaphoneHideRequest(pMegaphoneId: megaphoneID), accessToken: accessToken)
+    }
+}
+
+/// `team_megaphone_hide(p_megaphone_id)` 요청.
+package struct GroupMegaphoneHideRequest: Encodable, Equatable, Sendable {
+    package let pMegaphoneId: String
+
+    package init(pMegaphoneId: String) {
+        self.pMegaphoneId = pMegaphoneId
     }
 }
 
@@ -348,6 +374,9 @@ package final class MegaphoneFeedStore {
     @ObservationIgnored package private(set) weak var host: (any GomokuStoreHost)?
     /// 한 쪽 크기(시험이 줄인다).
     @ObservationIgnored package var pageSize = MegaphoneFeedRules.pageSize
+    /// 지난 글을 볼 그룹(그룹 개편 — group 모드 화면이 고른 값, MG-03 '그 그룹 사람만'). **nil 이면 지금 바이트**(legacy · 옛 서버).
+    /// 바뀌면 화면이 `refresh()` 를 다시 부른다(받아 둔 줄은 다른 그룹 것이라 첫 쪽부터).
+    package var selectedTeamID: String?
 
     /// 받은 줄(최신이 먼저 · 확성기 id 로 중복 없음). **화면은 이것을 그대로 그리지 않는다** — 차단으로 걷어낸 사람은 읽는 자리에서 뺀다.
     package private(set) var items: [MegaphoneFeedItem] = []
@@ -470,13 +499,15 @@ package final class MegaphoneFeedStore {
         let me = host.session?.userID
         let cursor = tail.createdEpochUs
         let tailID = tail.megaphoneID
+        let teamID = selectedTeamID
         isLoadingMore = true
         if loadMoreFailed { loadMoreFailed = false }
         return Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 let page = try await host.withSessionRetry { session in
-                    try await service.fetchMegaphoneFeed(accessToken: session.accessToken, beforeUs: cursor, limit: limit, me: me)
+                    try await service.fetchMegaphoneFeed(accessToken: session.accessToken, beforeUs: cursor, limit: limit, me: me,
+                                                         teamID: teamID)
                 }
                 guard host.sessionGeneration == sessionGeneration, generation == self.resetGeneration else { return }
                 self.isLoadingMore = false
@@ -558,9 +589,11 @@ package final class MegaphoneFeedStore {
         let service = host.service
         let limit = pageSize
         let me = host.session?.userID
+        let teamID = selectedTeamID
         do {
             let page = try await host.withSessionRetry { session in
-                try await service.fetchMegaphoneFeed(accessToken: session.accessToken, beforeUs: nil, limit: limit, me: me)
+                try await service.fetchMegaphoneFeed(accessToken: session.accessToken, beforeUs: nil, limit: limit, me: me,
+                                                     teamID: teamID)
             }
             guard host.sessionGeneration == sessionGeneration, generation == resetGeneration else { return }
             // 페이지 열기 뒤의 첫 쪽이면 갈아 끼운다(머리말 ⑥). 표시는 **반영하는 순간** 쓴다 — 실패하면 다음 첫 쪽이 갈아 끼운다.

@@ -264,7 +264,7 @@ private func waitUntilTrue(_ condition: () -> Bool) async -> Bool {
             projectURL: URL(string: "http://\(host)")!, anonKey: "anon-test-key", session: URLSession(configuration: .stubbed)
         )
         try await service.stopWork(
-            accessToken: "access-token", teamID: URLProtocolStub.stubTeamID, userID: URLProtocolStub.startConflictUserID,
+            accessToken: "access-token", keying: .team(URLProtocolStub.stubTeamID), userID: URLProtocolStub.startConflictUserID,
             startedAt: t0, endedAt: t0.addingTimeInterval(3_600), durationSeconds: 3_600,
             fallbackSessionID: URLProtocolStub.startConflictClosedSessionID
         )
@@ -284,7 +284,7 @@ private func waitUntilTrue(_ condition: () -> Bool) async -> Bool {
             projectURL: URL(string: "http://\(host)")!, anonKey: "anon-test-key", session: URLSession(configuration: .stubbed)
         )
         try await service.stopWork(
-            accessToken: "access-token", teamID: URLProtocolStub.stubTeamID, userID: URLProtocolStub.startConflictUserID,
+            accessToken: "access-token", keying: .team(URLProtocolStub.stubTeamID), userID: URLProtocolStub.startConflictUserID,
             startedAt: t0, endedAt: t0.addingTimeInterval(3_600), durationSeconds: 3_600,
             fallbackSessionID: URLProtocolStub.startConflictClosedSessionID
         )

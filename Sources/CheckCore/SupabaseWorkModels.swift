@@ -152,6 +152,10 @@ package struct TeamMemberStatus: Equatable, Identifiable {
 package enum PendingWorkOperation: Equatable {
     case start
     case stop(durationSeconds: Int)
+    /// 방금 닫은 내 세션을 다시 연다(0.3.89 — 종료 5분 안 다시 시작하면 그 근무를 이어 간다, 대표 11-25).
+    /// 언제나 그 세션의 `.stop` **뒤에** 큐에 선다 — 같은 직렬 큐라 오프라인에서도 순서가 지켜진다(닫기 → 다시 열기).
+    /// 서버로 나가는 것은 기존 자동 재개와 같은 `reopenSession` PATCH 하나다(새 서버 계약 없음).
+    case reopen
 }
 
 /// 수동 Codable(v0.2.36 — pendingItems 영속용). 합성에 맡기지 않는 이유: 합성 포맷은 케이스 구조가
@@ -171,6 +175,8 @@ extension PendingWorkOperation: Codable {
             self = .start
         case "stop":
             self = .stop(durationSeconds: try container.decode(Int.self, forKey: .durationSeconds))
+        case "reopen":
+            self = .reopen
         case let kind:
             throw DecodingError.dataCorruptedError(
                 forKey: .kind, in: container, debugDescription: "unknown operation kind: \(kind)"
@@ -186,6 +192,8 @@ extension PendingWorkOperation: Codable {
         case .stop(let durationSeconds):
             try container.encode("stop", forKey: .kind)
             try container.encode(durationSeconds, forKey: .durationSeconds)
+        case .reopen:
+            try container.encode("reopen", forKey: .kind)
         }
     }
 }
@@ -606,8 +614,11 @@ extension Array where Element == TokenBoardEntry {
 }
 
 /// token_usage_board(p_month) RPC 본문(snake_case 인코딩 → p_month). 앱이 계산한 KST 'YYYY-MM' 를 보낸다.
+/// 그룹 개편(계약 판 1 §3-10): `p_scope`·`p_team_id` 는 **값이 있을 때만** 실린다(합성 Encodable — nil 이면 지금 바이트, §13-6 F).
 package struct TokenBoardRequest: Encodable {
     package let pMonth: String
+    package var pScope: RankScope? = nil
+    package var pTeamId: String? = nil
 }
 
 /// 옛 표 token_usage_monthly upsert 본문(= v0.2.10 이 쓰던 그 모양, device_id 없음).
@@ -737,6 +748,10 @@ package enum SupabaseWorkServiceError: Error, Equatable {
     case samePasswordReuse
     case authMessage(String)
     case invalidResponse(Int)
+    /// 서버 문지기가 이 판을 거절했다 — HTTP 426 또는 본문 `code == "AING_UPDATE_REQUIRED"`(그룹 개편 계약 §7-3 A).
+    /// `message` 는 서버가 준 한국어 문구(없으면 nil → `UpdateGate.defaultMessage`). 처분은 **일시(transient)** 다 —
+    /// 로그아웃하지 않고, 걸쇠(`updateRequiredLatch`)가 막기 화면을 띄운다. 새 갈래는 맨 뒤에 둔다.
+    case updateRequired(message: String?)
 }
 
 package struct EmptyBody: Encodable {}
@@ -1123,6 +1138,31 @@ package struct SupabaseErrorResponse: Decodable {
     package let error: String?
     package let errorDescription: String?
     package let errorCode: String?
+    /// PostgREST `code`(SQLSTATE·PGRSTxxx·`AING_UPDATE_REQUIRED`). **느슨하게 받는다** — GoTrue 는 같은 키에 정수 상태
+    /// (`{"code":503,"msg":…}`)를 싣는다. 글자로 엄하게 받으면 그 본문의 디코드가 통째로 깨져 위 칸들(msg 등)까지 잃는다
+    /// (그래서 지금까지 이 칸이 없었다). 글자면 그대로, 정수면 숫자 글자로, 그 밖은 nil.
+    package let code: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case message, msg, error, errorDescription, errorCode, code
+    }
+
+    package init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // 위 다섯 칸은 합성 디코더와 **같은 엄격함**(decodeIfPresent)으로 읽는다 — 디코드 성패가 지금과 한 글자도 갈리지 않게.
+        message = try container.decodeIfPresent(String.self, forKey: .message)
+        msg = try container.decodeIfPresent(String.self, forKey: .msg)
+        error = try container.decodeIfPresent(String.self, forKey: .error)
+        errorDescription = try container.decodeIfPresent(String.self, forKey: .errorDescription)
+        errorCode = try container.decodeIfPresent(String.self, forKey: .errorCode)
+        if let text = try? container.decodeIfPresent(String.self, forKey: .code) {
+            code = text
+        } else if let number = try? container.decodeIfPresent(Int.self, forKey: .code) {
+            code = String(number)
+        } else {
+            code = nil
+        }
+    }
 }
 
 // MARK: - 콕찌르기 / 토큰 사용량 공개 설정 (계약 타입)
@@ -2833,14 +2873,19 @@ package struct MiniGameSubmitScoreResponse: Decodable, Equatable {
 
 /// minigame_board(p_game, p_day) RPC 본문. pDay 가 nil 이면 키를 생략해(encodeIfPresent) 서버가 KST 오늘을 쓴다;
 /// 'YYYY-MM-DD' 를 주면 그 날(어제 등)의 순위를 받는다.
+/// 그룹 개편(계약 판 1 §3-10): `p_scope`·`p_team_id` 도 값이 있을 때만(nil = 지금 바이트).
 package struct MiniGameBoardRequest: Encodable {
     package let pGame: String
     package var pDay: String? = nil
+    package var pScope: RankScope? = nil
+    package var pTeamId: String? = nil
 }
 
-/// minigame_yesterday_winner(p_game) RPC 본문.
+/// minigame_yesterday_winner(p_game) RPC 본문. 그룹 인자는 값이 있을 때만(범위 세부는 계약 G05 — §13-6 H).
 package struct MiniGameWinnerRequest: Encodable {
     package let pGame: String
+    package var pScope: RankScope? = nil
+    package var pTeamId: String? = nil
 }
 
 /// minigame_board RPC 응답 행(snake_case 디코드). 행 자체 완결(이름/아바타 포함) — 토큰 보드와 같은 설계.
@@ -2959,8 +3004,11 @@ package enum MiniGameBoardScope: String, CaseIterable, Identifiable, Equatable, 
 }
 
 /// `minigame_alltime_board(p_game)` RPC 본문. 인자는 이것 하나이고 서버에 DEFAULT 가 없다 — 키를 빼면 PGRST202 다.
+/// 그룹 개편(계약 판 1 §3-10): `p_scope`·`p_team_id` 는 값이 있을 때만(nil = 지금 바이트).
 package struct MiniGameAllTimeBoardRequest: Encodable {
     package let pGame: String
+    package var pScope: RankScope? = nil
+    package var pTeamId: String? = nil
 }
 
 /// `minigame_alltime_board` 응답 배열의 한 원소. **전부 옵셔널이고 칸마다 따로 읽는다** — 원소 하나가 이상해도(칸 없음·

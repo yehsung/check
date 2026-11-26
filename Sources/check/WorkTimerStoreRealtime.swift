@@ -328,6 +328,16 @@ extension WorkTimerStore {
                 startRealtimeTokenRefresh()
             case .sendHeartbeat:
                 realtime.transport?.sendHeartbeat()
+            case .teamChatSignal:
+                // 그룹 대화방(그룹 개편 M4 화면 2) — 방이 열려 있으면 첫 쪽, 아니면 안 읽은 수(WorkTimerStoreGroupChat).
+                handleTeamChatSignal()
+            case .teamSignal:
+                // 내 그룹 이름 · 목표 · 역할 · 구성이 바뀜(계약 §5-1) — 메타를 다시 읽는다(group 모드는 그룹 목록 확정 길).
+                Task { @MainActor [weak self] in await self?.refreshTeamMeta() }
+            case .appConfigSignal:
+                // 운영이 판 기준 · 모드를 바꿈(계약 §5-1 · §7-2) — 막기 판정 · 부트를 곧바로 다시 묻는다(WorkTimerStoreBootstrap).
+                handleAppConfigSignal()
+                // 새 신호 셋(계약 판 1 §5-1)은 legacy 서버가 보내지 않는다. take_pokes 로 보내지 않는다(조회 신호일 뿐 소비할 줄이 없다).
             }
         }
     }

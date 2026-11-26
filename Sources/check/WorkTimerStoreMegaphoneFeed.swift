@@ -54,6 +54,8 @@ extension WorkTimerStore {
     func openMegaphoneFeed() {
         guard isShopPanelVisible, megaphone.isComposerOpen, showsMegaphoneFeedEntry else { return }
         clearBlockReportNotice(on: .megaphoneFeed)
+        // 그룹 개편(MG-03): 지난 글은 작성기에서 고른 그룹 것(legacy 는 nil — 지금 바이트).
+        syncMegaphoneTeamForMode()
         megaphoneFeed.open()
     }
 
@@ -111,12 +113,15 @@ enum MegaphoneFeedRowAction: CaseIterable, Equatable, Sendable {
     case block
     /// 운영자 [내리기](모두의 지난 확성기에서 뺀다).
     case adminHide
+    /// 그룹장 · 부그룹장 [그룹에서 내리기](그룹 개편 SF-06 — `team_megaphone_hide`, 그 그룹의 지난 확성기에서 뺀다).
+    case groupHide
 
     var title: String {
         switch self {
         case .report: return BlockReportText.reportAction
         case .block: return BlockReportText.blockAction
         case .adminHide: return MegaphoneFeedText.adminHideAction
+        case .groupHide: return GroupReportCopy.megaphoneHideAction
         }
     }
 
@@ -124,7 +129,7 @@ enum MegaphoneFeedRowAction: CaseIterable, Equatable, Sendable {
         switch self {
         case .report: return "exclamationmark.bubble"
         case .block: return "nosign"
-        case .adminHide: return "eye.slash"
+        case .adminHide, .groupHide: return "eye.slash"
         }
     }
 }
@@ -134,11 +139,14 @@ enum MegaphoneFeedRowAction: CaseIterable, Equatable, Sendable {
 /// `report_content(p_message_id: null)`. 본문을 따로 실을 칸이 서버에 없으니 시트에도 본문을 싣지 않는다(운영자가 못 보는 것을
 /// 보낸 것처럼 보이지 않게). 운영자는 [내리기]로 글 자체를 내린다.
 enum MegaphoneFeedSafetyRule {
-    static func actions(for item: MegaphoneFeedItem, me: String?, isAdmin: Bool) -> [MegaphoneFeedRowAction] {
+    /// `canGroupHide` — 고른 그룹의 그룹장 · 부그룹장(그룹 화면 문이 열렸을 때만 참 — `offersGroupMegaphoneHide`). 내 글도 내릴 수 있다.
+    static func actions(for item: MegaphoneFeedItem, me: String?, isAdmin: Bool,
+                        canGroupHide: Bool = false) -> [MegaphoneFeedRowAction] {
         var actions: [MegaphoneFeedRowAction] = []
         if !isOwnPost(item, me: me), let sender = item.senderID, !sender.isEmpty {
             actions += [.report, .block]
         }
+        if canGroupHide { actions.append(.groupHide) }
         if isAdmin { actions.append(.adminHide) }
         return actions
     }

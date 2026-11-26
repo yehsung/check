@@ -148,6 +148,14 @@ package enum RealtimeLinkConstants {
     /// payload 는 믿지 않고 "배너 목록(`megaphone_inbox`)을 다시 받아라"로만 쓴다. **take_pokes 로 보내지 않는다** — 확성기 줄의
     /// 소비는 같은 묶음의 `ring` 이 맡는다(옛 맥·폰은 이 이름을 몰라 drain 한다 — 한 번 더 부를 뿐 소비할 것이 없다).
     package static let megaphoneBroadcastEvent = "megaphone"
+    /// 그룹 개편(계약 판 1 §5-1) — 새 채널 없이 같은 개인 채널에 이벤트 셋을 더한다. 페이로드(`id` 키 없음)는 Group/GroupSignals.swift.
+    /// 모두 **다시 읽으라는 초인종**이다(take_pokes 가 아니다). legacy 서버는 보내지 않는다 — 옛 앱은 이 이름을 몰라 drain 한다.
+    /// 대화방 새 글 `{v, team_id, message_id, at}` → 그 방이 열려 있으면 `team_chat_page`, 아니면 `team_chat_unread`.
+    package static let teamChatBroadcastEvent = "team_chat"
+    /// 들어옴 · 나감 · 내보냄 · 역할 · 요청 · 승인 · 거절 · 해산 · 설정 `{v, team_id, change, user_id?}` → `team_mine`(+ 보고 있는 현황).
+    package static let teamBroadcastEvent = "team"
+    /// 켜는 날 · 되돌리는 날 운영자 방송 `{v, mode, gate}` → `app_bootstrap` 을 다시 읽어 문 · 막기를 다시 판정.
+    package static let appConfigBroadcastEvent = "app_config"
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -247,6 +255,13 @@ package enum RealtimeEffect: Equatable, Sendable {
     /// 확성기 신호('megaphone')를 받았다 → 배너 목록 재조회 1회(겹치면 `MegaphoneBannerStore.refresh` 가 하나로 모은다).
     /// **take_pokes 가 아니다** — 확성기 줄의 소비는 같은 묶음의 `ring` 이 맡는다.
     case megaphoneSignal
+    /// 그룹 대화방 신호('team_chat', 그룹 개편 §5-1) → 대화방 다시 읽기(열린 방이면 그 쪽, 아니면 안 읽은 수). **take_pokes 가 아니다.**
+    /// 맥 · 폰 스토어 배선은 화면 몫이다 — 그때까지 두 소유자는 이 가지를 **비워 둔다**(drain 으로 안 떨어지게).
+    case teamChatSignal
+    /// 그룹 신호('team') → `team_mine` + 보고 있는 그룹 현황 다시 읽기. 비워 두는 까닭은 위와 같다.
+    case teamSignal
+    /// 운영 방송('app_config') → `app_bootstrap` 다시 읽기(모드 · 화면 문 · 막기). 비워 두는 까닭은 위와 같다.
+    case appConfigSignal
     case pushAccessToken(String)
     case scheduleTokenRefresh(at: Date)
     /// 강제 갱신(만료 토큰 조인 거절 직후). force=true 는 "예정보다 앞당겨서라도 지금".
@@ -542,6 +557,12 @@ package struct RealtimeLink: Equatable, Sendable {
             // 붙어 있어야 하는 소스 계약 V0327 · V0360). 이 줄이 없으면 확성기 신호가 아래 기본값으로 떨어져 배너는 안 뜨고
             // take_pokes 만 한 번 더 나간다.
             if event == RealtimeLinkConstants.megaphoneBroadcastEvent { return [.megaphoneSignal] }
+            // 그룹 개편 새 이름 셋(계약 판 1 §5-1)도 확성기 줄 바로 뒤 · 알까기 줄 앞에 선다 — 아래 게임 줄과 drain 기본값의 한 문장
+            // (V0327 · V0360 · V0369 · 리버시 · 마작 · 길건너 소스 계약)을 건드리지 않으려고. 이 줄이 없으면 대화방 글 · 그룹 변화 ·
+            // 켜는 날 방송이 아래 기본값으로 떨어져 신호마다 메시지 조회(맥은 take_pokes)가 한 번씩 더 나가고 정작 다시 읽지 않는다.
+            if event == RealtimeLinkConstants.teamChatBroadcastEvent { return [.teamChatSignal] }
+            if event == RealtimeLinkConstants.teamBroadcastEvent { return [.teamSignal] }
+            if event == RealtimeLinkConstants.appConfigBroadcastEvent { return [.appConfigSignal] }
             // 알까기도 알림을 받으면 권한을 검사하는 RPC로 현재 상태를 다시 읽는다.
             if event == RealtimeLinkConstants.alkkagiBroadcastEvent { return [.alkkagiSignal] }
             // 1:1 길건너도 같은 까닭으로 아잉 마작 줄 **앞**에 선다(라우팅 줄만 마작 앞 — CD/SPEC.md §9.5 #3, 마작 계약의

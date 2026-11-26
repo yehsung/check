@@ -230,6 +230,8 @@ fun MeStore.setRankSwitch(board: String, scope: String, on: Boolean) {
 
 suspend fun MeStore.signOut() {
     if (!context.sessionStore.isSignedIn || isSigningOut) return
+    // 〔권고안 ③〕 계정 삭제 다시 확인(구글 · 애플 창)이 떠 있으면 먼저 그만두게 한다 — 로그아웃은 늘 동작한다(그만둠 = 지우지 않음).
+    cancelAccountDeletionReauth()
     isSigningOut = true
     val generation = context.sessionStore.sessionGeneration
     context.meLinks.leaveLiveMatchBeforeSignOut()
@@ -244,10 +246,12 @@ suspend fun MeStore.signOut() {
 }
 
 /**
- * [영구 삭제] 를 누를 수 있는가 — 비밀번호를 쳤고(〔판 10 WP-16〕 구글·애플로만 든 계정은 비밀번호 없이 — 누르면 재로그인) · 도는 중이 아니고 · 로그인 상태.
+ * [영구 삭제] 를 누를 수 있는가 — 비밀번호를 쳤고(〔판 10 WP-16〕 구글·애플로만 든 계정은 비밀번호 없이 — 누르면 재로그인) · 도는 중이 아니고 · 로그인 상태 ·
+ * 〔11-27〕 다시 확인할 길을 읽는 중이 아니다([MeStore.accountDeletionMethodLoading] — 읽기 전에는 어느 길인지 모른다).
  */
 val MeStore.canDeleteAccount: Boolean
-    get() = (accountDeletionPassword.isNotEmpty() || accountDeletionIsSocial) && !isDeletingAccount && context.sessionStore.isSignedIn
+    get() = (accountDeletionPassword.isNotEmpty() || accountDeletionIsSocial) && !isDeletingAccount && !accountDeletionMethodLoading &&
+        context.sessionStore.isSignedIn
 
 /**
  * 영구 삭제. 재인증 → RPC → 로컬 정리는 전부 세션 스토어가 한다 — 나 탭은 문구와 깃발만. 성공하면 true, 실패하면 로그인 상태 그대로 + 이유 한 줄.

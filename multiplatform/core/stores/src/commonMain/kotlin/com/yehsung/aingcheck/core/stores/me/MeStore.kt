@@ -471,6 +471,23 @@ class MeStore(
     var accountDeletionMethod by mutableStateOf<AccountDeletionMethod>(AccountDeletionMethod.Password)
         internal set
 
+    /**
+     * 〔11-27 실기기 지적〕 삭제 화면이 다시 확인할 길을 읽는 중(`my_account`). 이 동안 화면은 비밀번호 칸도 소셜 줄도 없이 '불러오는 중'만 세우고
+     * [영구 삭제] 를 끈다 — 읽기 전 기본값(비밀번호)이 2초쯤 보였다가 구글 줄로 바뀌던 것을 막는다. 읽기가 실패하면 지금처럼(JWT → 비밀번호) 고른다.
+     */
+    var accountDeletionMethodLoading by mutableStateOf(false)
+        internal set
+
+    /**
+     * 〔권고안 ③ · 아이폰 `isReauthenticatingForDeletion`〕 구글 · 애플 다시 확인이 도는 중(잠금 확인 · 로그인 창 · 코드 교환 — 서버에 지우기를 아직 안 보냄).
+     * 이때는 삭제 화면 ✕ · 뒤로가 잠기지 않고 누르면 다시 확인을 그만두고 닫는다([cancelAccountDeletionReauth]).
+     */
+    var isReauthenticatingForDeletion by mutableStateOf(false)
+        internal set
+
+    /** 도는 다시 확인 그만두기(그 삭제를 띄운 쪽이 [deleteSocialAccount] 로 넘긴 것 — 소셜 로그인 스토어 `cancelReauth`). 다시 확인이 끝나면 비운다. */
+    internal var accountDeletionReauthCancel: (() -> Unit)? = null
+
     internal val serials = HashMap<String, Int>()
 
     /** 공개 설정 저장이 떠 있는 칸("token" · "minigame") — 늦게 온 GET 이 방금 바꾼 스위치를 되돌리지 않게. */
@@ -632,6 +649,11 @@ class MeStore(
         isDeletingAccount = false
         accountDeletionNotice = null
         accountDeletionMethod = AccountDeletionMethod.Password
+        accountDeletionMethodLoading = false
+        // 로그아웃 · 계정 바뀜 — 도는 다시 확인이 남아 있으면 그만두게 한다(소셜 로그인 스토어도 세대 바뀜으로 스스로 그만둔다).
+        accountDeletionReauthCancel?.invoke()
+        accountDeletionReauthCancel = null
+        isReauthenticatingForDeletion = false
         savingPrivacyKeys.clear()
     }
 

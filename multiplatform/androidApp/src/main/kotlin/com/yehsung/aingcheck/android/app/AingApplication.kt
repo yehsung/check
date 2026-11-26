@@ -1,4 +1,4 @@
-// 프로세스 시작점: 그릇 만들기 · 알림 채널 다섯 · 폰 앱 모델 시작(수명 · 푸시 다리 · 세션 복원) · Firebase 판정(release 조립 지점에서만 초기화).
+// 프로세스 시작점: 그릇 만들기 · 알림 채널(그룹 셋은 그룹 문이 열릴 때) · 폰 앱 모델 시작(수명 · 푸시 다리 · 세션 복원) · Firebase 판정(release 조립 지점에서만 초기화).
 // 네트워크·디스크 큰 일을 여기서 하지 않는다(위젯·FCM 콜드 스타트의 짧은 창).
 package com.yehsung.aingcheck.android.app
 
@@ -7,6 +7,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.yehsung.aingcheck.android.push.NotificationChannels
 import com.yehsung.aingcheck.android.push.PushBridge
 import com.yehsung.aingcheck.core.foundation.platform.LogLevel
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class AingApplication : Application() {
     lateinit var container: AppContainer
@@ -42,6 +44,10 @@ class AingApplication : Application() {
         c.pushSystem.onTokenFailure = phone.push::didFailToRegister
         phone.push.attach(c.pushSystem)
         PushBridge.start(c.mainScope, c.pushInbox, deliver = { content -> phone.push.didReceive(content) }, token = phone.push::didReceivePushToken)
+        // 〔다듬기 3 · DV-09〕 그룹 알림 채널 셋은 그룹 화면 문이 처음 열릴 때 만든다(시작할 때 만들면 legacy 시스템 설정에 '그룹'이 보인다).
+        c.mainScope.launch {
+            NotificationChannels.followGroupGate(phone.context.serverGate.stateFlow.map { it.groupsOpen }) { NotificationChannels.ensureGroup(this@AingApplication) }
+        }
         phone.start()
     }
 

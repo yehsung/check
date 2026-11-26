@@ -486,6 +486,12 @@ class NowStore(
      */
     val visibleBoardMemberIDs: Set<String> get() = teamMembers.filter { it.workVisible }.map { it.id }.toSet()
 
+    /**
+     * 〔WP-22 검토〕 받아 둔 현황의 **정지된 다른** 그룹원 id(board `suspended` — 계약 §13-7 11-26, 내 줄은 없다). 정지는 계정 전체라 다른 그룹에서도
+     * 근무가 보이지 않는다 — 메시지 근무 판정은 이 사람들의 명부 근무 값(낡은 목록)을 '근무 안 함'으로 덮는다([workingPeople] 둘째 묶음과 같은 판단).
+     */
+    val suspendedBoardMemberIDs: Set<String> get() = teamMembers.filter { it.suspended }.map { it.id }.toSet()
+
     /** 받아 둔 값이 지금 모드 · 고른 그룹 것이 아니다(다시 읽어야 한다). legacy 로 읽은 값을 legacy 에서 보면 늘 false. */
     private fun needsGroupReload(profile: SessionProfile?): Boolean {
         val group = isGroupMode

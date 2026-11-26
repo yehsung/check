@@ -622,10 +622,13 @@ class MessagesStore(
     fun presenceBoard(now: SwiftDate): MessagesPresenceBoard {
         val nowStore = nowStore
         val working = nowStore?.workingPeople(now) ?: emptyList()
-        // 〔판 10 · WP-11〕 우리 팀(고른 그룹) 판정은 **근무가 보이는** 그룹원만(WP-06 `visibleBoardMemberIDs`). 보이기를 끈 사람 · 차단 사이 · 정지는 빼서
+        // 〔판 10 · WP-11〕 우리 팀(고른 그룹) 판정은 **근무가 보이는** 그룹원만(WP-06 `visibleBoardMemberIDs`). 보이기를 끈 사람 · 차단 사이는 빼서
         //   명부의 근무 값을 '근무 안 함'으로 덮지 않게 한다(그 사람이 다른 그룹에서는 보일 수 있다 — 명부는 그 판정을 이미 지났다). legacy 현황은 모두 보인다.
-        val teamIDs: Set<String> = nowStore?.let { store -> if (store.hasLoadedTeam) store.visibleBoardMemberIDs else emptySet() }
-            ?: emptySet()
+        // 〔WP-22 검토〕 정지된 다른 그룹원(board `suspended`)은 다르다 — 정지는 계정 전체라 어느 그룹에서도 근무가 안 보인다. 낡은 명부가 '근무 중'이라 해도
+        //   덮어 '근무 안 함'으로 둔다(지금 탭 근무 중 목록 · 위젯과 같은 판단).
+        val teamIDs: Set<String> = nowStore?.let { store ->
+            if (store.hasLoadedTeam) store.visibleBoardMemberIDs + store.suspendedBoardMemberIDs else emptySet()
+        } ?: emptySet()
         return hidingBlocked(
             MessagesPresenceRules.board(
                 nowWorking = working.map { MessagesPresenceRules.Working(it.id, it.name, it.avatarURL, it.center, it.isStale) },

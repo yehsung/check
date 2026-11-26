@@ -658,4 +658,49 @@ class WP11MessagesReachTest {
         assertEquals(PresenceStatus.off, board.peers["u-rest"]?.status)
         h.assertClean()
     }
+
+    /**
+     * 〔WP-22 검토〕 정지된 다른 그룹원(board `suspended` — 계약 §13-7 11-26)은 '근무 안 보이기'와 다르다: 정지는 계정 전체라 어느 그룹에서도 근무가 안
+     * 보인다. 낡은 명부가 '근무 중'이라 해도 메시지 판에 근무 중으로 서지 않는다(지금 탭 근무 중 목록 · 위젯과 같은 판단).
+     * 기준선(다른 입력): 같은 판 · 같은 명부의 '근무 안 보이기' 그룹원은 명부 값 그대로 근무 중.
+     */
+    @Test
+    fun presenceBoardNeverShowsSuspendedBoardMembersWorking(): Unit = runTest {
+        val server = GroupNowServer()
+        val me = StoreHarness.ME
+        val banned = GroupNowServer.member("u-ban", "정지", null).replace("\"work\":", "\"suspended\":true,\"work\":")
+        server.boards["g-1"] = Reply.Json(
+            GroupNowServer.board(
+                "g-1",
+                listOf(
+                    GroupNowServer.member(me, "나", GroupNowServer.working("2026-09-17T01:20:00Z", 13_500, 86_400), role = "owner"),
+                    GroupNowServer.member("u-hide", "숨김", null),
+                    banned,
+                ),
+            ),
+        )
+        val directory = ReachServer.directory(
+            ReachServer.person("u-hide", "숨김", working = true, teamIds = listOf("g-1", "g-2")),
+            // 낡은 명부(서버는 정지된 사람을 목록에서 빼지만, 받아 둔 목록이 남아 있다).
+            ReachServer.person("u-ban", "정지", working = true, teamIds = listOf("g-1", "g-2")),
+        )
+        server.base.override("rpc.app_user_directory", Reply.Json(directory))
+        val h = StoreHarness(this) { server.route(it) }
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        val now = NowStore(h.context, h.storeScope, NowTodoStorage("/mem/wp11", InMemoryTodoFileSystem()), runsPeriodicRefresh = false, ManualScheduler())
+        val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
+        store.nowStore = now
+        now.appDidBecomeActive()
+        store.loadDirectory(force = true)
+        advanceUntilIdle()
+        assertTrue(now.hasLoadedTeam, "시험 조립: 고른 그룹 현황을 받아야 한다")
+        assertEquals(setOf("u-ban"), now.suspendedBoardMemberIDs, "내 줄은 정지 표시가 아니다")
+        val board = store.presenceBoard(h.now())
+        assertEquals(PresenceStatus.off, board.peers["u-ban"]?.status, "정지된 그룹원이 낡은 명부 값으로 근무 중이 됐다")
+        assertTrue(board.working.none { it.id == "u-ban" }, "정지된 그룹원이 '지금 근무 중' 줄에 섰다")
+        // 기준선: 근무 안 보이기(정지 아님)는 명부 값 그대로(다른 그룹에서는 보일 수 있다).
+        assertEquals(PresenceStatus.working, board.peers["u-hide"]?.status)
+        h.assertClean()
+    }
 }

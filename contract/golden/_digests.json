@@ -218,7 +218,7 @@
       "swiftSources": {
         "Sources/CheckCore/MilestoneTracker.swift": "1d1123bc6893b926ac9f120be56c66f9662fedf2745a2ccd711a8153640662e6",
         "Sources/check/CheckWorkNudge.swift": "3b0e7931f58481d5d22651f64fd6405821e963b896c8124c59f960d0c31e6a4b",
-        "Sources/check/WorkTimerStore.swift": "681d8f44f4cb167f86e0bc2034462e978002914d62d00583129174e5b9d46f7f"
+        "Sources/check/WorkTimerStore.swift": "612c424e200e2f54b16adbb818c582318105c76d2f6b4266ff6b42a64f39dcf3"
       }
     },
     "desktop-work-policy/laps": {
@@ -228,7 +228,7 @@
       },
       "swiftSources": {
         "Sources/CheckCore/MilestoneTracker.swift": "1d1123bc6893b926ac9f120be56c66f9662fedf2745a2ccd711a8153640662e6",
-        "Sources/check/WorkTimerStore.swift": "681d8f44f4cb167f86e0bc2034462e978002914d62d00583129174e5b9d46f7f"
+        "Sources/check/WorkTimerStore.swift": "612c424e200e2f54b16adbb818c582318105c76d2f6b4266ff6b42a64f39dcf3"
       }
     },
     "desktop-work-policy/nudge": {
@@ -247,7 +247,7 @@
       },
       "swiftSources": {
         "Sources/CheckCore/SupabaseWorkServiceMacOnly.swift": "ca02f7c47a57f4a47bfad34a71a16f29af7c550ae722cb12f8fbf1be462cb050",
-        "Sources/check/WorkTimerStore.swift": "681d8f44f4cb167f86e0bc2034462e978002914d62d00583129174e5b9d46f7f",
+        "Sources/check/WorkTimerStore.swift": "612c424e200e2f54b16adbb818c582318105c76d2f6b4266ff6b42a64f39dcf3",
         "Sources/check/WorkTimerStoreSync.swift": "c55117c22966cda9f7baa8d4bffd2cec256ff682b3473215f75151a1bd25958c"
       }
     },
@@ -257,7 +257,7 @@
         "Tests/checkTests/GoldenExport/desktop-work-state/GoldenExportDesktopWorkState.swift": "22266d91476312d5ef49d200175826bb492762cba1aa0ad71d230ce085740bc4"
       },
       "swiftSources": {
-        "Sources/check/WorkTimerStore.swift": "681d8f44f4cb167f86e0bc2034462e978002914d62d00583129174e5b9d46f7f",
+        "Sources/check/WorkTimerStore.swift": "612c424e200e2f54b16adbb818c582318105c76d2f6b4266ff6b42a64f39dcf3",
         "Sources/check/WorkTimerStoreSync.swift": "c55117c22966cda9f7baa8d4bffd2cec256ff682b3473215f75151a1bd25958c"
       }
     },
@@ -1201,9 +1201,9 @@
       }
     },
     "wire/requests": {
-      "file": "ac0f5447a3dea9b760d0708974dd82848f17b4b362da21c0536bb65140c27628",
+      "file": "cdbd3d941cb7e50731e439f4560ebe79ccfb9f6db810e4ecbdd1dab8c035ebd5",
       "generator": {
-        "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireRequests.swift": "3dc984a90dbf460d61de7b5a75c2b7454cff638e7c21a40c908f507f9b9eb3c9"
+        "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireRequests.swift": "f6bc6e9a72639ecf1fbf4627c0308faa14c4cad62b257182ab7c21dc00090132"
       },
       "swiftSources": {
         "Sources/CheckCore/Achievements.swift": "b3ee4a432d9ee49427d916d0c3b2315100736b22a8bbb8818ccba5ceb19847dc",
@@ -1214,6 +1214,8 @@
         "Sources/CheckCore/DuelRPC.swift": "5b08d977f734050607a8b3454d1500cb5108d2895ea60c652831fa4448e9d4ca",
         "Sources/CheckCore/FeedbackShotWire.swift": "843df1db8baaffac2d2c18dc1937c6a3f530ea2d6753c0066e941143839d2095",
         "Sources/CheckCore/Gacha.swift": "fb858bb45b7a9b77d10c183a5ecca62a6028f297fb2452df5b8fbba72dcf9e3e",
+        "Sources/CheckCore/Group/AccountDeletionReauth.swift": "2c7fbac0e50be1d752f6a9cf578ff7389c193c5553c73afbb0629cef71cc0dfd",
+        "Sources/CheckCore/Group/SocialAuth.swift": "986d530ec6edb21a0cff97370969793aacda7885ae144b7ddf48898e1bf0f800",
         "Sources/CheckCore/Megaphone.swift": "b736862bccef9515fcd44cfc11e107d154bf0f902d74d74fb3f345e4ac50a6aa",
         "Sources/CheckCore/MegaphoneBanner.swift": "7a5a8dfd3cf40ea6f0d9be23a4c515f00e7d78d3a0f3ad4511bbab52d98a5239",
         "Sources/CheckCore/MessageHistoryPaging.swift": "e051ab56617a1c9eea5ea51f6462e434b4bf436e947756caee0f6dfdde4cd3ca",

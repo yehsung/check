@@ -51,7 +51,10 @@ package enum PKCE {
 extension SupabaseWorkService {
     /// 브라우저로 열 GoTrue 로그인 주소(구글·애플 공용). 돌아오는 주소(`redirectTo`)는 서버 허용 목록에 있어야 한다
     /// (안드로이드 `aingcheck://auth/callback` — §13-6 M · 맥·아이폰은 각자 등록한 주소).
-    package nonisolated func socialAuthorizeURL(provider: SocialProvider, redirectTo: String, codeChallenge: String) throws -> URL {
+    /// `extraQueryItems` = 공급자에게 넘길 칸(GoTrue 가 자기 칸이 아닌 것을 그대로 넘긴다) — 계정 삭제 다시 확인의 구글
+    /// `prompt=select_account`(`AccountDeletionReauth.authorizeQueryItems`). 평소 로그인은 비어 있다(주소가 지금과 한 글자도 같다).
+    package nonisolated func socialAuthorizeURL(provider: SocialProvider, redirectTo: String, codeChallenge: String,
+                                                extraQueryItems: [URLQueryItem] = []) throws -> URL {
         // `url(path:queryItems:)` 은 액터 격리라 화면(메인 액터)에서 await 없이 부를 수 있게 같은 조립을 여기서 한다.
         var components = URLComponents(url: projectURL.appending(path: "/auth/v1/authorize"), resolvingAgainstBaseURL: false)
         components?.queryItems = [
@@ -59,7 +62,7 @@ extension SupabaseWorkService {
             URLQueryItem(name: "redirect_to", value: redirectTo),
             URLQueryItem(name: "code_challenge", value: codeChallenge),
             URLQueryItem(name: "code_challenge_method", value: "s256"),
-        ]
+        ] + extraQueryItems
         guard let url = components?.url else { throw URLError(.badURL) }
         return url
     }

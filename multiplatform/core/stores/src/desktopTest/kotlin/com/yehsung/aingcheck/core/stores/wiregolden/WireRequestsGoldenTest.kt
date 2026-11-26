@@ -509,6 +509,16 @@ class WireRequestsGoldenTest {
         // '철회 못 함 → delete_my_account 로 그대로'라 아이폰 이름으로 접어 대조한다.
         "revokeAppleBeforeDeletion" to { s -> appleRevokeName(s.revokeAppleBeforeDeletion(t, "apple-code-1", "golden.invalid.client")) },
         "revokeAppleBeforeDeletion#missing" to { s -> appleRevokeName(s.revokeAppleBeforeDeletion(t, "apple-code-1", "golden.invalid.client")) },
+        // ---- 〔골든 4부 · 공용 층 0312dba4 8물결〕 계정 삭제 '다시 확인'(계약 §13-7 G11 줄 · Swift `Group/AccountDeletionReauth.swift`) — 앱 함수 그대로:
+        //      discard_reauth_account = RpcSocialAuth `discardReauthAccount`(경로 · 본문 `{}` · 다시 확인 세션 토큰) · 세션 닫기 = 같은 앱 함수 둘을
+        //      세션 스토어 deleteSocialAccount 의 차례로 · 다시 확인 주소 = 세션 SocialSignInStore 와 같이 `SocialReauthURL.forProvider(socialAuthorizeURL(…))` ----
+        "discardReauthAccount" to { s -> reauthDiscardStatus(s, t) },
+        "discardReauthAccount#kept" to { s -> reauthDiscardStatus(s, t) },
+        "discardReauthAccount#missing" to { s -> reauthDiscardStatus(s, t) },
+        "closeDeletionReauth" to { s -> closeDeletionReauth(s, SupabaseSession(t, "reauth-refresh", p), u) },
+        "closeDeletionReauth(same)" to { s -> closeDeletionReauth(s, SupabaseSession(t, "reauth-refresh", u), u) },
+        "socialAuthorizeURL(reauth)" to { s -> reauthAuthorizeURL(s, SocialProvider.GOOGLE) },
+        "socialAuthorizeURL(reauth-apple)" to { s -> reauthAuthorizeURL(s, SocialProvider.APPLE) },
         "setDisplayName#data" to { s -> s.setDisplayName(t, "새이름") },
         "fetchDisplayNameChangedAt#data" to { s -> s.fetchDisplayNameChangedAt(t, u) },
         "fetchEquippedCharacter#data" to { s -> s.fetchEquippedCharacter(t, u) },
@@ -603,6 +613,59 @@ class WireRequestsGoldenTest {
         AppleRevokeResult.DELETED -> "deleted"
         AppleRevokeResult.REVOKED -> "revoked"
         AppleRevokeResult.NOT_DEPLOYED, AppleRevokeResult.NOT_REVOKED -> "notRevoked"
+    }
+
+    /**
+     * 〔골든 4부〕 Swift `discardReauthAccount(accessToken:)?.status` 와 같은 값 — Kotlin 앱 함수의 세 갈래를 status 글자로 접는다.
+     * Swift 는 함수 없음(PGRST202)을 nil 로 돌려주고(optionalRPC), Kotlin 은 던진다(세션 스토어가 FAILED 로 접는다 — 앱 길은 같다).
+     * 여기서는 **함수 없음만** null 로 접고 그 밖 실패는 그대로 던져 결과 대조에 남긴다. FAILED(2xx 의 unauthorized · 모르는 답)는 Swift 가 글자를
+     * 그대로 두므로 접지 않는다(어느 Swift 글자와도 같지 않은 표지 — 그런 case 가 생기면 빨갛다).
+     */
+    private suspend fun reauthDiscardStatus(s: SupabaseWorkService, accessToken: String): String? {
+        val r = try {
+            s.discardReauthAccount(accessToken)
+        } catch (e: SupabaseWorkServiceError) {
+            if (ServiceErrorClassifier.isMissingFunction(e)) return null
+            throw e
+        }
+        return when (r) {
+            ReauthDiscardResult.DISCARDED -> "discarded"
+            ReauthDiscardResult.KEPT -> "kept"
+            ReauthDiscardResult.FAILED -> "\$failed"
+        }
+    }
+
+    /**
+     * 〔골든 4부〕 Swift 공용 `closeDeletionReauth(_:accountUserID:)` 의 차례: 다른 사람이면 discard(던짐도 삼킨다 — 세션 스토어
+     * `discardReauthAccountBestEffort` 와 같다) → 답과 상관없이 그 세션만 `signOut`(`logout?scope=local`), 같은 사람이면 로그아웃만.
+     * 안드로이드 앱에서 이 차례는 SessionStore.deleteSocialAccount 한 곳(다른 사람 갈래)이고 AccountDeletionAndroidPathTest 가 잠근다 — 여기서는 같은
+     * 앱 함수 둘로 Swift 와 요청 바이트 · 차례를 대조한다. 같은 사람 갈래는 안드로이드가 이어서 지우므로(로그아웃만으로 끝나는 길은 세대가 바뀐 때뿐)
+     * 로그아웃 한 줄의 바이트만 대조하는 셈이다.
+     */
+    private suspend fun closeDeletionReauth(s: SupabaseWorkService, reauth: SupabaseSession, accountUserID: String): String? {
+        val answer = if (reauth.userID != accountUserID) {
+            try {
+                reauthDiscardStatus(s, reauth.accessToken)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        s.signOut(reauth.accessToken)
+        return answer
+    }
+
+    /**
+     * 〔골든 4부〕 다시 확인 로그인 주소 — 세션 SocialSignInStore.begin 과 같은 조립(평소 주소 → `SocialReauthURL.forProvider`). 구글은 끝에
+     * `prompt=select_account` 를 붙이고(Swift `extraQueryItems` 도 끝에 붙인다 — 차례가 같다), 애플은 그대로. 평소 주소 case 와 같은 남은 갈림
+     * (redirect_to 의 `:` · `/` 싸기)만 풀어 대조한다.
+     */
+    private fun reauthAuthorizeURL(s: SupabaseWorkService, provider: SocialProvider): SwiftURL? {
+        val authorize = s.socialAuthorizeURL(provider, SocialAuthPaths.androidRedirect, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+        return SwiftURL.parse(SocialReauthURL.forProvider(provider, authorize).replace("%3A", ":").replace("%2F", "/"))
     }
 
     /** 서비스 시계(Swift `WireClock`) — case 마다 [now] 로 되돌린다. */

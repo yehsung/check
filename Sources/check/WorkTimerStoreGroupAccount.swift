@@ -177,37 +177,66 @@ struct DisplayNameCheckLine: Equatable, Sendable {
 // MARK: - 브라우저 로그인 창
 
 /// 브라우저 로그인 한 번 — 주소를 열고 콜백 주소를 돌려준다(취소면 `CancellationError`). 맥은 ASWebAuthenticationSession.
+/// `ephemeral` = 저장된 로그인(쿠키)을 쓰지 않는 창 — **계정 삭제 다시 확인만** true(대표 #d_HTFKRoLs8AMI, `AccountDeletionReauth`).
+/// `cancel()` = 떠 있는 창을 닫고 기다리던 `authenticate` 를 `CancellationError` 로 끝낸다(창이 없으면 아무것도 안 한다) — 삭제 화면
+/// [뒤로] · 덮개 [로그아웃] · 시간 제한이 부른다(권고 ③).
 @MainActor
 protocol SocialAuthPresenting: AnyObject {
-    func authenticate(url: URL, callbackScheme: String) async throws -> URL
+    func authenticate(url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL
+    func cancel()
 }
 
 /// 시스템 로그인 시트(사용자가 단추를 누른 순간에만 만든다). 시트는 앱 창 밖의 시스템 화면이다.
+/// 기다림은 **한 번만** 끝난다(`finish`) — 시스템 완료 처리기 · `cancel()` · 시작 실패 가운데 먼저 온 것. `cancel()` 을 누른 뒤 시스템이
+/// 늦게 부르는 완료 처리기(또는 끝내 부르지 않는 경우)가 다음 로그인의 기다림을 건드리지 않게 회차(`attempt`)로 가린다.
 @MainActor
 final class WebAuthSessionPresenter: NSObject, SocialAuthPresenting, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
+    private var pending: CheckedContinuation<URL, Error>?
+    private var attempt = 0
 
-    func authenticate(url: URL, callbackScheme: String) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
+    func authenticate(url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL {
+        // 앞선 창이 아직 떠 있으면 닫는다(두 기다림이 한 창을 붙잡지 않게).
+        cancel()
+        attempt += 1
+        let mine = attempt
+        return try await withCheckedThrowingContinuation { continuation in
+            pending = continuation
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callback, error in
-                Task { @MainActor in self?.session = nil }
+                let result: Result<URL, Error>
                 if let callback {
-                    continuation.resume(returning: callback)
+                    result = .success(callback)
                 } else if let authError = error as? ASWebAuthenticationSessionError, authError.code == .canceledLogin {
-                    continuation.resume(throwing: CancellationError())
+                    result = .failure(CancellationError())
                 } else {
-                    continuation.resume(throwing: error ?? URLError(.cancelled))
+                    result = .failure(error ?? URLError(.cancelled))
                 }
+                Task { @MainActor in self?.finish(mine, result) }
             }
             session.presentationContextProvider = self
-            // 브라우저에 이미 로그인한 구글 · 애플 계정을 쓰게 한다(매번 비밀번호를 다시 치지 않게).
-            session.prefersEphemeralWebBrowserSession = false
+            // 평소 로그인: 브라우저에 이미 로그인한 구글 · 애플 계정을 쓰게 한다(매번 비밀번호를 다시 치지 않게).
+            // 계정 삭제 다시 확인: 저장된 로그인을 쓰지 않는다 — 잠금 풀린 맥을 집은 사람이 비밀번호 없이 지우지 못하게.
+            session.prefersEphemeralWebBrowserSession = ephemeral
             self.session = session
             if !session.start() {
-                self.session = nil
-                continuation.resume(throwing: URLError(.cannotOpenFile))
+                finish(mine, .failure(URLError(.cannotOpenFile)))
             }
         }
+    }
+
+    func cancel() {
+        guard pending != nil || session != nil else { return }
+        let open = session
+        finish(attempt, .failure(CancellationError()))
+        open?.cancel()
+    }
+
+    private func finish(_ id: Int, _ result: Result<URL, Error>) {
+        guard id == attempt else { return }
+        session = nil
+        guard let continuation = pending else { return }
+        pending = nil
+        continuation.resume(with: result)
     }
 
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -553,7 +582,8 @@ extension WorkTimerStore {
                 groupAccount.presenter = made
                 return made
             }()
-            let callback = try await presenter.authenticate(url: url, callbackScheme: SocialLoginConfig.callbackScheme)
+            let callback = try await presenter.authenticate(url: url, callbackScheme: SocialLoginConfig.callbackScheme,
+                                                            ephemeral: false)
             guard generation == sessionGeneration, !isSignedIn else { return false }
             guard let code = Self.socialAuthCode(from: callback) else {
                 groupAccount.socialMessage = GroupAccountCopy.socialNoCode
@@ -742,9 +772,12 @@ extension WorkTimerStore {
 
     /// [로그아웃] — 평소 로그아웃 그대로(계정은 남는다). 확인 상태는 로그아웃 정리(`resetForSignOut`)가 지운다 —
     /// 다시 로그인하면 부트가 또 확인을 요구해 덮개가 다시 선다.
+    /// 〔권고 ③〕 계정 삭제 다시 확인 창이 떠 있어도 늘 된다 — 그 창을 먼저 닫고(그만둠 = 지우지 않음) 로그아웃. 창이 닫힌 뒤
+    /// 사진 · RPC 가 도는 짧은 동안만 지금처럼 기다린다(지운 뒤엔 그 흐름이 로그아웃까지 한다).
     func signOutFromConsent() {
-        guard !isDeletingAccount else { return }
-        if showsAccountDeletionInSettings { closeAccountDeletionSettings() }
+        let cancelledReauth = cancelAccountDeletionReauth()
+        guard !isDeletingAccount || cancelledReauth else { return }
+        if showsAccountDeletionInSettings { dismissAccountDeletionPage() }
         signOut()
     }
 

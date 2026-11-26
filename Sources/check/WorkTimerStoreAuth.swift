@@ -1135,6 +1135,8 @@ extension WorkTimerStore {
     /// - Parameter notifyServer: 서버에 로그아웃을 알린다(기본). **계정 삭제** 뒤에만 false 다(v0.3.51) — 계정이 cascade 로
     ///   사라져 알릴 세션이 없고, 지운 계정의 토큰으로 한 번 더 왕복할 이유가 없다(`deleteMyAccount`).
     func signOut(notifyServer: Bool = true) {
+        // 계정 삭제 다시 확인 창이 떠 있으면 닫는다(권고 ③ — 로그아웃한 계정의 로그인 창이 남지 않게. 그 흐름은 세대가 바뀌어 아무것도 안 한다).
+        cancelAccountDeletionReauth()
         sessionGeneration += 1
 
         if notifyServer, let accessToken = session?.accessToken {

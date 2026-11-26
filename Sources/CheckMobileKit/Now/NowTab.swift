@@ -15,6 +15,8 @@ struct NowTab: View {
     @State private var showsMyGroups = false
     /// 1.0.20 — 그룹 카드 [초대]로 연 초대 시트의 그룹.
     @State private var inviteGroupID: String?
+    /// 〔1.0.20〕 group 모드 상태 카드 연필 — 고른 그룹의 목표 시트(그룹장 · 부그룹장, `team_update`).
+    @State private var goalGroupID: String?
     /// 1.0.20 — 새 그룹 만들기 시트(명세 6).
     @State private var showsCreate = false
     /// 1.0.20 — 초대 링크 미리보기 시트의 코드(명세 10).
@@ -56,7 +58,14 @@ struct NowTab: View {
                                 .cardListPlainRow(top: 0, bottom: 0)
                         }
                     }
-                    NowStatusSection(store: store, onEditGoal: { isGoalSheetPresented = true })
+                    NowStatusSection(store: store, onEditGoal: {
+                        // group 모드: 목표는 고른 그룹의 것이다(PR-04 — 그룹 설정과 같은 시트). legacy 는 지금 팀 목표 시트.
+                        if store.groupWording, let id = store.context.links.groups?.selectedID {
+                            goalGroupID = id
+                        } else {
+                            isGoalSheetPresented = true
+                        }
+                    })
                     if let groups = store.context.links.groups, groups.isVisible {
                         // 1.0.20 B안 ①: 고른 그룹 카드 / 그룹이 없으면 '혼자서도 돼요'(보완 (2)).
                         Section {
@@ -151,6 +160,11 @@ struct NowTab: View {
                         GroupLinkPreviewSheet(groups: groups, code: code, now: { store.context.clock.now() }, onOpenGroup: { id in
                             afterSheet = .home(id)
                         })
+                    }
+                }
+                .sheet(isPresented: Binding(get: { goalGroupID != nil }, set: { if !$0 { goalGroupID = nil } })) {
+                    if let groups = store.context.links.groups, let id = goalGroupID {
+                        GroupGoalSheet(groups: groups, groupID: id)
                     }
                 }
                 .sheet(isPresented: Binding(get: { inviteGroupID != nil }, set: { if !$0 { inviteGroupID = nil } })) {
@@ -419,8 +433,9 @@ struct NowStatusSection: View {
     @State private var isConfirmingStop = false
 
     var body: some View {
-        if store.hasNoTeam {
-            // 무소속: 맨 위 버튼은 꺼진 채 이유를 말한다(0.3.51) — 아래 합류 카드가 그 이유를 푸는 자리다.
+        if store.hasNoTeam, !store.isPersonalInGroupMode {
+            // 무소속(legacy): 맨 위 버튼은 꺼진 채 이유를 말한다(0.3.51) — 아래 합류 카드가 그 이유를 푸는 자리다.
+            // group 모드 개인은 여기로 오지 않는다 — 혼자 근무하고, 그룹 들기는 위 '혼자서도 돼요' 카드가 맡는다.
             if store.showsDisabledWorkControlForNoTeam {
                 Section {
                     NowWorkControlRow(store: store, onStop: {})
@@ -457,7 +472,8 @@ struct NowStatusSection: View {
     @ViewBuilder
     private func content(now: Date) -> some View {
         if let card = store.myCard(now: now) {
-            NowStatusCard(card: card, characterID: store.displayedCharacterID, streakDays: store.myStreakDays, onEditGoal: onEditGoal)
+            NowStatusCard(card: card, characterID: store.displayedCharacterID, streakDays: store.myStreakDays,
+                          onEditGoal: store.canEditGoalHere ? onEditGoal : nil)
         } else if store.teamLoadState == .failed {
             // 시도는 끝났는데 모른다(오프라인 · 5xx) — 도는 요청이 없는데 "불러오는 중"을 남기지 않는다.
             NowUnavailableRow(title: NowText.statusUnavailableTitle, isRetrying: store.isRefreshing) { store.refresh() }
@@ -491,7 +507,7 @@ struct NowWorkControlRow: View {
                 ) {
                     Task { await store.clockIn() }
                 }
-                .disabled(store.isWorkBusy || store.hasNoTeam)
+                .disabled(store.isWorkBusy || (store.hasNoTeam && !store.isPersonalInGroupMode))
             }
             ForEach(lines(working: working, origin: origin), id: \.self) { line in
                 Text(line)
@@ -509,7 +525,7 @@ struct NowWorkControlRow: View {
     }
 
     private func lines(working: Bool, origin: NowWorkOrigin) -> [String] {
-        if store.hasNoTeam { return [NowText.workNeedsTeam] }
+        if store.hasNoTeam, !store.isPersonalInGroupMode { return [NowText.workNeedsTeam] }
         guard working else { return [] }
         switch origin {
         case .phone: return [NowText.phoneWorkCaption(checkAfterSeconds: store.phoneSession?.checkAfterSeconds)]
@@ -540,7 +556,8 @@ struct NowStatusCard: View {
     let characterID: String?
     /// 연속 근무일. nil 이면 칩이 없다(서버가 안 알려 줌).
     let streakDays: Int?
-    let onEditGoal: () -> Void
+    /// 목표 연필(nil = 세우지 않음 — group 모드 일반 그룹원 · 개인). 〔1.0.20〕
+    let onEditGoal: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -597,7 +614,7 @@ struct NowStatusCard: View {
                 HStack(alignment: .center) {
                     portrait
                     Spacer(minLength: 8)
-                    editButton
+                    if onEditGoal != nil { editButton }
                 }
                 stateText
             }
@@ -606,7 +623,7 @@ struct NowStatusCard: View {
                 portrait
                 stateText
                 Spacer(minLength: 8)
-                editButton
+                if onEditGoal != nil { editButton }
             }
         }
     }
@@ -641,7 +658,7 @@ struct NowStatusCard: View {
     }
 
     private var editButton: some View {
-        Button(action: onEditGoal) {
+        Button(action: { onEditGoal?() }) {
             // 원 34pt(시안 `.b-ibtn`) · 누르는 칸 44pt.
             Image(systemName: "pencil")
                 .font(.subheadline.weight(.semibold))
@@ -658,18 +675,23 @@ struct NowStatusCard: View {
 
     private var meter: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    weekText
-                    Spacer(minLength: 8)
-                    percentText
+            if card.hasGoal {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        weekText
+                        Spacer(minLength: 8)
+                        percentText
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        weekText
+                        percentText
+                    }
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    weekText
-                    percentText
-                }
+                ProgressBar(card.progress, style: card.isGoalComplete ? .done : .accent)
+            } else {
+                // 〔1.0.20〕 group 모드 개인 — 목표가 없다(PR-04). 이번 주 누적만.
+                weekText
             }
-            ProgressBar(card.progress, style: card.isGoalComplete ? .done : .accent)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(card.weekLine))
@@ -679,7 +701,7 @@ struct NowStatusCard: View {
         let worked = Text(NowFormat.hoursMinutesText(card.weekSeconds))
             .fontWeight(.semibold)
             .foregroundStyle(MobileTheme.label)
-        return Text("\(NowText.weekPrefix) \(worked) \(NowText.goalSuffix(hours: card.goalHours))")
+        return Text(card.hasGoal ? "\(NowText.weekPrefix) \(worked) \(NowText.goalSuffix(hours: card.goalHours))" : "\(NowText.weekPrefix) \(worked)")
             .font(.subheadline)
             .monospacedDigit()
             .foregroundStyle(MobileTheme.label2)

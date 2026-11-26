@@ -175,6 +175,11 @@ package enum NowText {
 /// 내 열린 근무를 어디서 열었는가(서버 `work_phone_*` 응답의 origin). 팀 상태 GET 에는 이 칸이 없다 — 공유 select 에 칸을
 /// 더하면 칸이 없는 서버에서 맥·폰 공용 폴링이 400 이 된다(지도 phonework-ios-client). 그래서 폰 RPC 응답으로만 안다.
 package enum NowWorkOrigin: String, Equatable, Sendable {
+    /// `my_work_state.open_session.source`('mac'·'phone'·'windows') — 모르는 값은 `.unknown`(아래 주석과 같은 규칙).
+    package init(source: String?) {
+        self = source.flatMap { NowWorkOrigin(rawValue: $0) } ?? .unknown
+    }
+
     case phone
     case mac
     /// Windows 앱이 연 근무(서버 `phone_work__session_json` 이 `20261101120000` 부터 보낸다).
@@ -236,6 +241,8 @@ package struct NowMyCard: Equatable, Sendable {
     package var goalHours: Int
     /// 열린 근무를 어디서 열었는가(근무 중일 때만 뜻이 있다). 새 칸은 마지막 — 기본값이 있어 기존 호출부가 그대로 컴파일된다.
     package var origin: NowWorkOrigin = .unknown
+    /// 〔1.0.20〕 목표가 있는가 — group 모드 개인(든 그룹 없음)은 목표가 없다(PR-04). 없으면 주간 줄에 목표 · % · 막대를 두지 않는다.
+    package var hasGoal: Bool = true
 
     package var goalSeconds: Int { max(1, goalHours) * 3600 }
 
@@ -255,7 +262,8 @@ package struct NowMyCard: Equatable, Sendable {
 
     /// "이번 주 24.8시간 · 목표 40시간 · 62%"(SPEC-ios §3.2).
     package var weekLine: String {
-        "이번 주 \(NowFormat.hoursOneDecimal(weekSeconds))시간 · 목표 \(goalHours)시간 · \(percent)%"
+        guard hasGoal else { return "이번 주 \(NowFormat.hoursOneDecimal(weekSeconds))시간" }
+        return "이번 주 \(NowFormat.hoursOneDecimal(weekSeconds))시간 · 목표 \(goalHours)시간 · \(percent)%"
     }
 }
 

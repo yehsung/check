@@ -32,6 +32,9 @@ package final class NowStore {
     package private(set) var membership: NowMembership?
     /// 멤버십 조회가 "소속 없음"으로 확정됐다.
     package private(set) var hasNoTeam = false
+    /// 〔1.0.20 · 계약 §13-6 L〕 group 모드 개인(든 그룹 없음)의 내 근무 — `my_work_state`(두 모드 같은 모양). 팀 명단에 내 줄이 없다.
+    package internal(set) var personalWork: MyWorkState?
+    package internal(set) var personalWorkFetchedAt: Date?
     /// 방금 팀에 들어갔는데(합류·생성) 아직 소속을 못 읽었다. 그 한 왕복 동안은 무소속 카드도, 실패 줄도 아니고 **스피너**다 —
     /// 무소속 카드를 그대로 두면 방금 들어간 사람이 코드를 또 친다.
     package private(set) var isSettlingTeam = false
@@ -212,6 +215,8 @@ package final class NowStore {
         teamJoin.reset()
         groupBoardMembers = nil
         teamMembers = []
+        personalWork = nil
+        personalWorkFetchedAt = nil
         teamFetchedAt = nil
         teamStatusFailedSinceFetch = false
         hasFinishedRefreshAttempt = false
@@ -379,6 +384,19 @@ package final class NowStore {
             teamMembers = board.members
             teamFetchedAt = board.at
             teamStatusFailedSinceFetch = false
+        } else if hasNoTeam, groupWording {
+            // 〔1.0.20〕 group 모드 개인 — 내 근무는 `my_work_state`(팀 명단에 내 줄이 없다). 함수가 없는 서버면 nil(카드는 불러오는 중).
+            do {
+                let state = try await context.withMobileSessionRetry { session in
+                    try await service.fetchMyWorkState(accessToken: session.accessToken)
+                }
+                guard stillCurrent() else { return }
+                personalWork = state
+                personalWorkFetchedAt = context.clock.now()
+            } catch {
+                guard stillCurrent() else { return }
+                failures.append(error)
+            }
         } else if let teamID {
             let now = context.clock.now()
             do {
@@ -421,6 +439,22 @@ package final class NowStore {
 
     /// 옛 화면 글자를 모드에 맞춘다(`MobileGroupWording`).
     package func worded(_ text: String) -> String { MobileGroupWording.apply(text, groupWording: groupWording) }
+
+    /// 〔1.0.20 · GR-02 · 계약 §5 `work_phone_start` '팀 없이 시작'〕 group 모드에서 든 그룹이 없다 — 혼자 근무한다(꺼진 버튼 · 팀 합류 카드가 아니다).
+    package var isPersonalInGroupMode: Bool { groupWording && hasNoTeam }
+
+    /// group 모드에서 고른 그룹의 주간 목표(그룹 화면이 받은 값). legacy · 모름이면 nil(지금처럼 소속 목표).
+    package var selectedGroupGoalHours: Int? {
+        guard groupWording, let groups = context.links.groups, let id = groups.selectedID else { return nil }
+        return groups.home(id)?.weeklyGoalHours
+    }
+
+    /// 상태 카드의 목표 연필을 세우는가 — legacy 는 누구나(지금), group 모드는 고른 그룹의 그룹장 · 부그룹장만(PR-04), 개인은 목표가 없다.
+    package var canEditGoalHere: Bool {
+        guard groupWording else { return true }
+        guard !hasNoTeam, let groups = context.links.groups, let card = groups.selectedCard else { return false }
+        return GroupsRules.canManage(card)
+    }
 
     /// 팀 1인당 주간 목표 저장(1~168). 성공하면 true(시트를 닫는다), 실패하면 문구를 남기고 false(값을 둔 채 다시 시도).
     @discardableResult
@@ -496,7 +530,25 @@ package final class NowStore {
 
     /// 내 상태 카드(팀 상태를 한 번이라도 받았을 때만).
     package func myCard(now: Date) -> NowMyCard? {
+        if isPersonalInGroupMode {
+            // 개인: 서버 값(열린 몫 포함)에 받은 뒤 지난 시간을 더한다(끊긴 세션은 멈춘 값). 목표 없음.
+            guard let state = personalWork, let fetchedAt = personalWorkFetchedAt else { return nil }
+            let working = state.isWorking
+            let stale = working && state.stale == true
+            let elapsed = working && !stale ? max(0, Int(now.timeIntervalSince(fetchedAt))) : 0
+            return NowMyCard(
+                isWorking: working,
+                isStale: stale,
+                sessionStartedAt: working ? state.openSession?.startedAt?.date : nil,
+                todaySeconds: (state.todaySeconds ?? 0) + elapsed,
+                weekSeconds: (state.weekSeconds ?? 0) + elapsed,
+                goalHours: 0,
+                origin: working ? NowWorkOrigin(source: state.openSession?.source) : .unknown,
+                hasGoal: false
+            )
+        }
         guard let fetchedAt = teamFetchedAt, membership != nil else { return nil }
+        let goalHours = selectedGroupGoalHours ?? self.goalHours
         guard let me = myStatus else {
             // 한 번도 근무하지 않은 팀원은 work_statuses 행이 없다 — 0 으로 보인다(지어내지 않는다).
             return NowMyCard(isWorking: false, isStale: false, sessionStartedAt: nil, todaySeconds: 0, weekSeconds: 0, goalHours: goalHours)
@@ -834,7 +886,7 @@ package final class NowStore {
             if let characterID {
                 snapshot.characterID = characterID
             }
-            if let card {
+            if let card, card.hasGoal {
                 snapshot.me = WidgetSnapshot.Me(
                     working: card.isWorking,
                     // 신호가 끊긴 세션은 위젯이 스스로 세지 않게 시작 시각을 싣지 않는다(마지막 신호에서 멈춘 값만).

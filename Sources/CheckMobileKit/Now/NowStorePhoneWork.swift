@@ -23,16 +23,21 @@ extension NowStore {
 
     /// 버튼 줄을 그릴지(소속이 있고 팀 상태를 받았고 서버에 함수가 있다). 소속이 없으면 꺼진 버튼 + 이유를 따로 그린다.
     package var showsWorkControl: Bool {
-        phoneWorkAvailable && !hasNoTeam && !isSettlingTeam && membership != nil && hasLoadedTeam
+        // 〔1.0.20〕 group 모드 개인은 소속 없이도 버튼이 선다 — 내 근무를 받은 뒤에(`my_work_state`).
+        if isPersonalInGroupMode { return phoneWorkAvailable && personalWorkFetchedAt != nil }
+        return phoneWorkAvailable && !hasNoTeam && !isSettlingTeam && membership != nil && hasLoadedTeam
     }
 
     /// 무소속이라 버튼이 꺼진 자리를 그릴지(서버에 함수가 있을 때만 — 없으면 아예 안 보인다).
     package var showsDisabledWorkControlForNoTeam: Bool {
-        phoneWorkAvailable && hasNoTeam
+        phoneWorkAvailable && hasNoTeam && !isPersonalInGroupMode
     }
 
     /// 지금 근무 중인가(내 팀 상태 행 기준 — 카드와 같은 값).
-    package var isMyWorkOpen: Bool { myStatus?.status == .working }
+    package var isMyWorkOpen: Bool {
+        if isPersonalInGroupMode { return personalWork?.isWorking == true }
+        return myStatus?.status == .working
+    }
 
     /// 내 열린 근무의 출처. 폰 RPC 가 알려 준 세션이 팀 상태의 열린 행과 같을 때만 믿는다(다르면 그 사이 바뀌었다 — 모른다).
     /// 서버에 폰 근무 함수가 없으면 모든 근무는 맥이 연 것이다(옛 서버에는 폰 쓰기 경로가 없다).
@@ -48,6 +53,10 @@ extension NowStore {
 
     /// 지금 근무의 출처(버튼 아래 안내 · 종료 확인 문구).
     package var myWorkOrigin: NowWorkOrigin {
+        if isPersonalInGroupMode {
+            guard let state = personalWork, state.isWorking else { return .unknown }
+            return NowWorkOrigin(source: state.openSession?.source)
+        }
         guard let me = myStatus else { return .unknown }
         return workOrigin(of: me)
     }
@@ -61,7 +70,8 @@ extension NowStore {
     /// [근무 시작]. 서버가 세션을 연다(시각 = 서버 now). 이미 열린 근무가 있으면(맥 포함) 새로 열지 않는다.
     package func clockIn() async {
         guard context.session.isSignedIn, !isWorkBusy, phoneWorkAvailable else { return }
-        guard membership != nil, !hasNoTeam else {
+        // 〔1.0.20〕 group 모드 개인은 팀 없이 시작한다(서버 `work_phone_start` 가 받는다 — 계약 §5 '팀 없이 시작').
+        guard isPersonalInGroupMode || (membership != nil && !hasNoTeam) else {
             workNotice = NowText.workNeedsTeam
             return
         }
@@ -117,7 +127,7 @@ extension NowStore {
         defer { isWorkBusy = false }
         let generation = context.generation
         let service = context.service
-        let sessionID = (myStatus?.openSession?.id ?? myStatus?.activeSessionID ?? phoneSession?.id)?.lowercased()
+        let sessionID = (myStatus?.openSession?.id ?? myStatus?.activeSessionID ?? personalWork?.openSession?.id ?? phoneSession?.id)?.lowercased()
         let response: PhoneWorkResponse
         do {
             response = try await context.withMobileSessionRetry { session in

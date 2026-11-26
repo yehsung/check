@@ -22,6 +22,9 @@ import Observation
 //     · AI 토큰 '모을까요'(`me.token_consent_needed`) → `set_token_collection(p_on)`. **답하기 전엔 토큰 숫자를 올리지 않는다**
 //       (group 모드에서는 서버도 버린다 — §1-8). 설정 '내 정보'에 끄기 스위치.
 //     셋 모두 그룹 화면 문(groups_ui)이 열렸을 때만 묻는다 — 켜는 날 전(legacy)엔 지금 화면 그대로다.
+//  ④ 별명 미리 확인(①의 그룹 이메일 가입 · ③의 별명 정하기 칸): 칸이 바뀌면 0.5초 쉬었다가 `check_display_name` 한 번 →
+//     '쓸 수 있어요 / 이미 있는 별명이에요 / 쓸 수 없는 낱말이 들어 있어요' 한 줄. '이미 있음'만 단추를 잠근다. 함수가 없으면(옛 서버)
+//     아무것도 안 보인다. legacy 가입 화면은 묻지 않는다(`appliesDisplayNameCheck`).
 
 // MARK: - 상수
 
@@ -77,6 +80,15 @@ final class GroupAccountState {
     var tokenConsentInFlight = false
     var tokenConsentMessage: String?
 
+    /// 가입 전 별명 미리 확인(`check_display_name` — 계약 §3-1 · ◇31 허용 경로) 한 줄. 칸이 바뀌면 지우고, 쉬었다가 다시 채운다.
+    var signupNameCheck: DisplayNameCheckLine?
+    var profileNameCheck: DisplayNameCheckLine?
+    /// 이 서버에 `check_display_name` 이 없다(옛 서버) — 더 묻지 않고 줄 자리도 접는다. 로그인 전 판 정보가 바뀌면 다시 물어 본다.
+    var nameCheckUnavailable = false
+    /// 입력이 멎고 이만큼 쉰 뒤에 묻는다(글자마다 묻지 않게 — 서버도 0.2초 쉰다). 시험이 줄인다.
+    @ObservationIgnored var nameCheckDelay: Duration = .milliseconds(500)
+    @ObservationIgnored var nameCheckTasks: [DisplayNameCheckSlot: Task<Void, Never>] = [:]
+
     /// 브라우저 로그인 창 — 시험은 대역을 꽂는다(창을 띄우지 않는다).
     @ObservationIgnored var presenter: (any SocialAuthPresenting)?
 
@@ -102,7 +114,46 @@ final class GroupAccountState {
         tokenConsentAnswer = nil
         tokenConsentInFlight = false
         tokenConsentMessage = nil
+        for task in nameCheckTasks.values { task.cancel() }
+        nameCheckTasks = [:]
+        signupNameCheck = nil
+        profileNameCheck = nil
     }
+
+    func nameCheckLine(_ slot: DisplayNameCheckSlot) -> DisplayNameCheckLine? {
+        switch slot {
+        case .signUp: return signupNameCheck
+        case .profile: return profileNameCheck
+        }
+    }
+
+    func setNameCheckLine(_ line: DisplayNameCheckLine?, _ slot: DisplayNameCheckSlot) {
+        switch slot {
+        case .signUp: if signupNameCheck != line { signupNameCheck = line }
+        case .profile: if profileNameCheck != line { profileNameCheck = line }
+        }
+    }
+}
+
+// MARK: - 별명 미리 확인
+
+/// 별명 칸 둘 — 그룹 모드 이메일 가입(`store.displayName`) · 소셜 첫 로그인 별명 정하기(`groupAccount.profileName`).
+enum DisplayNameCheckSlot: Hashable, Sendable {
+    case signUp
+    case profile
+}
+
+/// 별명 칸 아래 한 줄(`check_display_name` 결과).
+struct DisplayNameCheckLine: Equatable, Sendable {
+    enum Tone: Equatable, Sendable {
+        case available
+        case problem
+    }
+
+    let text: String
+    let tone: Tone
+    /// 가입 단추를 잠그는가 — **이미 있는 별명만**. 다른 이유(금칙어 · 사칭 · 길이)는 알려만 주고, 가입 때 서버가 다시 본다.
+    let blocksSubmit: Bool
 }
 
 // MARK: - 브라우저 로그인 창
@@ -181,6 +232,34 @@ enum GroupAccountCopy {
     static let consentSettingsTitle = "AI 토큰 숫자 모으기"
     static let consentSettingsDetail = "끄면 토큰 숫자를 올리지 않고, 이미 올린 숫자도 지워요."
 
+    static let nameAvailable = "쓸 수 있어요"
+    static let nameTaken = "이미 있는 별명이에요"
+    static let nameForbiddenWord = "쓸 수 없는 낱말이 들어 있어요"
+    static let nameImpersonation = "운영자로 보일 수 있는 별명은 쓸 수 없어요"
+    static let nameInvalid = "별명을 확인해 주세요"
+    static func nameTooLong(_ max: Int?) -> String {
+        guard let max, max > 0 else { return "별명이 너무 길어요" }
+        return "별명은 \(max)자까지 쓸 수 있어요"
+    }
+
+    /// `check_display_name` 결과 → 별명 칸 아래 한 줄. nil = 아무것도 안 그린다(빈 칸 · 모르는 상태값).
+    static func nameCheckLine(_ response: DisplayNameCheckResponse) -> DisplayNameCheckLine? {
+        guard let status = response.status else { return nil }
+        switch status {
+        case .ok: return DisplayNameCheckLine(text: nameAvailable, tone: .available, blocksSubmit: false)
+        case .taken: return DisplayNameCheckLine(text: nameTaken, tone: .problem, blocksSubmit: true)
+        case .forbiddenWord: return DisplayNameCheckLine(text: nameForbiddenWord, tone: .problem, blocksSubmit: false)
+        case .impersonation: return DisplayNameCheckLine(text: nameImpersonation, tone: .problem, blocksSubmit: false)
+        case .invalid:
+            switch response.reason {
+            case "empty": return nil
+            case "too_long": return DisplayNameCheckLine(text: nameTooLong(response.maxLength), tone: .problem, blocksSubmit: false)
+            default: return DisplayNameCheckLine(text: nameInvalid, tone: .problem, blocksSubmit: false)
+            }
+        default: return nil
+        }
+    }
+
     static func profileStatus(_ status: RPCStatus) -> String {
         switch status {
         case .taken: return "이미 쓰는 별명이에요"
@@ -214,7 +293,34 @@ extension WorkTimerStore {
 
     /// 그룹 모드 이메일 가입 단추를 켤 수 있는가.
     var canSubmitGroupSignUp: Bool {
-        canSync && groupAccount.signupAge14 && groupAccount.signupTermsAgreed
+        canSync && groupAccount.signupAge14 && groupAccount.signupTermsAgreed && groupAccount.signupNameCheck?.blocksSubmit != true
+    }
+
+    /// 소셜 첫 로그인 별명 정하기의 [시작하기]를 켤 수 있는가(이미 있는 별명이면 잠금).
+    var canSubmitCompleteProfile: Bool {
+        let state = groupAccount
+        return !state.profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && state.profileAge14 && state.profileTermsAgreed && !state.profileInFlight
+            && state.profileNameCheck?.blocksSubmit != true
+    }
+
+    /// 이 칸에서 별명을 미리 확인하는가 — 그룹 모드 이메일 가입 화면 · 소셜 첫 로그인 별명 묻기일 때만.
+    /// **legacy 가입 화면(지금 화면)은 묻지 않는다**(요청 바이트 그대로 — LegacyBaselineTests).
+    func appliesDisplayNameCheck(_ slot: DisplayNameCheckSlot) -> Bool {
+        switch slot {
+        case .signUp: return loginUsesGroupSignup
+        case .profile: return pendingAccountQuestion == .completeProfile
+        }
+    }
+
+    /// 별명 칸 아래 한 줄 자리를 세우는가 — 문이 열렸고 이 서버에 함수가 있을(또는 아직 모를) 때. 함수가 없으면 자리도 없다.
+    func showsDisplayNameCheckSlot(_ slot: DisplayNameCheckSlot) -> Bool {
+        appliesDisplayNameCheck(slot) && !groupAccount.nameCheckUnavailable
+    }
+
+    func displayNameCheckFieldValue(_ slot: DisplayNameCheckSlot) -> String {
+        let raw = slot == .signUp ? displayName : groupAccount.profileName
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// 소셜 가입 단추를 켤 수 있는가(가입 쪽만 두 칸을 본다 — 로그인 쪽은 늘 켜짐).
@@ -272,7 +378,50 @@ extension WorkTimerStore {
     /// 가입 화면이 직접 읽으면 값이 와도 다시 그려지지 않는다 — 그래서 관찰되는 거울 한 칸을 둔다.
     /// 로그인 뒤엔 비춘 값을 쓰지 않는다(부트가 이긴다 — 판정 술어가 `!isSignedIn` 을 본다).
     func adoptPreLoginRelease(_ release: ClientRelease?) {
-        if groupAccount.preLoginRelease != release { groupAccount.preLoginRelease = release }
+        guard groupAccount.preLoginRelease != release else { return }
+        groupAccount.preLoginRelease = release
+        // 서버 판이 바뀌었다 — '별명 확인 함수 없음'은 그 판의 사실이었으니 다음 입력 때 다시 물어 본다.
+        groupAccount.nameCheckUnavailable = false
+    }
+
+    /// 별명 칸이 바뀌었다(`.onChange`) — 지난 줄을 지우고, 입력이 멎으면(0.5초) `check_display_name` 을 **한 번** 묻는다. 마지막 입력만 반영한다.
+    ///
+    ///  · 문(`appliesDisplayNameCheck`)이 닫혀 있으면 아무것도 안 낸다 — legacy 가입 화면은 지금 그대로.
+    ///  · 함수가 없으면(옛 서버, nil) 줄도 자리도 접고 다시 묻지 않는다. 연결 실패 · 서버 오류도 아무것도 안 그린다(가입 결과가 말한다).
+    ///  · 소셜 첫 로그인 칸은 로그인한 사람으로 묻는다 — 서버가 내 지금 별명을 '이미 있음'으로 치지 않게(가입 칸은 anon).
+    /// 반환 Task 는 시험이 끝을 기다리는 용도다.
+    @discardableResult
+    func displayNameFieldDidChange(_ slot: DisplayNameCheckSlot) -> Task<Void, Never>? {
+        let state = groupAccount
+        state.nameCheckTasks[slot]?.cancel()
+        state.nameCheckTasks[slot] = nil
+        state.setNameCheckLine(nil, slot)
+        guard appliesDisplayNameCheck(slot), !state.nameCheckUnavailable else { return nil }
+        let name = displayNameCheckFieldValue(slot)
+        guard !name.isEmpty else { return nil }
+        let token = slot == .profile ? session?.accessToken : nil
+        if slot == .profile, token == nil { return nil }
+        let delay = state.nameCheckDelay
+        let generation = sessionGeneration
+        let task = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            let response: DisplayNameCheckResponse?
+            do {
+                response = try await self.service.checkDisplayName(name, accessToken: token)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, generation == self.sessionGeneration, self.appliesDisplayNameCheck(slot),
+                  self.displayNameCheckFieldValue(slot) == name else { return }
+            guard let response else {
+                self.groupAccount.nameCheckUnavailable = true
+                return
+            }
+            self.groupAccount.setNameCheckLine(GroupAccountCopy.nameCheckLine(response), slot)
+        }
+        state.nameCheckTasks[slot] = task
+        return task
     }
 
     /// 세션이 막 생긴 새 길(그룹 가입 · 소셜)에서 부트가 아직 없으면 한 번 읽는다 — 가입 직후 초대 코드 들어가기가 group 길(`team_join`)을
@@ -296,6 +445,11 @@ extension WorkTimerStore {
         }
         guard groupAccount.signupAge14, groupAccount.signupTermsAgreed else {
             syncMessage = GroupAccountCopy.needChecks
+            return nil
+        }
+        // 미리 확인에서 이미 있는 별명이었다(줄은 칸이 바뀌면 지워지므로 지금 칸의 결과다) — 단추가 잠긴 것과 같은 판정(Enter 길도 이 문).
+        guard groupAccount.signupNameCheck?.blocksSubmit != true else {
+            syncMessage = GroupAccountCopy.nameTaken
             return nil
         }
         let code = groupAccount.signupInviteCode
@@ -416,6 +570,10 @@ extension WorkTimerStore {
         }
         guard groupAccount.profileAge14, groupAccount.profileTermsAgreed else {
             groupAccount.profileMessage = GroupAccountCopy.needChecks
+            return false
+        }
+        guard groupAccount.profileNameCheck?.blocksSubmit != true else {
+            groupAccount.profileMessage = GroupAccountCopy.nameTaken
             return false
         }
         groupAccount.profileInFlight = true

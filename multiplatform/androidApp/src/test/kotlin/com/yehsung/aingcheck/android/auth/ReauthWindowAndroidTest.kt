@@ -174,6 +174,9 @@ class ReauthWindowAndroidTest {
         assertEquals(DeviceLockRules.Route.BIOMETRIC_PROMPT, r.route(36, deviceSecure = true, biometricPromptUsable = true))
         assertEquals(DeviceLockRules.Route.KEYGUARD_INTENT, r.route(36, deviceSecure = true, biometricPromptUsable = false))
         for (sdk in 26..29) assertEquals("$sdk", DeviceLockRules.Route.KEYGUARD_INTENT, r.route(sdk, deviceSecure = true, biometricPromptUsable = true))
+        // 〔11-27 검토〕 사람이 그만둔 것(5 · 10 · 13)만 끝 — 잠김(7 · 9) · 하드웨어 없음(1 · 12) · 그 밖은 KeyguardManager 로 한 번 더(삭제 길이 막히지 않게).
+        for (code in listOf(5, 10, 13)) assertFalse("$code", r.biometricErrorFallsBackToKeyguard(code))
+        for (code in listOf(1, 2, 3, 4, 7, 8, 9, 11, 12, 14, 15)) assertTrue("$code", r.biometricErrorFallsBackToKeyguard(code))
     }
 
     // 잠금이 없는 기기 = 확인할 것이 없다 → 그대로 연다. 잠금이 있으면 확인 화면 결과(RESULT_OK)만 '확인' · 띄울 Activity 가 없으면 열지 않는다.

@@ -7,7 +7,9 @@
 //   - 그 밖(API 26~29 — 조합 BIOMETRIC_STRONG|DEVICE_CREDENTIAL 이 30 전에는 없다 · 위 조건이 하나라도 안 맞음) → `KeyguardManager.createConfirmDeviceCredentialIntent`
 //     (기기 잠금 확인 화면 — MainActivity 의 결과 받개로 RESULT_OK 를 본다). 이 화면은 앱이 닫을 수 없어 그만두면 늦은 답만 버린다.
 //   - 잠금이 아예 없는 기기(`KeyguardManager.isDeviceSecure` 거짓) → NO_SECURE_LOCK(일반 브라우저를 그대로 연다 — 확인할 것이 없다. 코어 SocialReauthWindow 머리말).
-//   - 확인 화면을 띄울 Activity 가 없음 · 시스템 서비스 없음 · 오류 · 취소 → DECLINED(열지 않는다 — 확인 못 하면 지우지 않는다).
+//   - 확인 화면을 띄울 Activity 가 없음 · 시스템 서비스 없음 · 사용자 취소 → DECLINED(열지 않는다 — 확인 못 하면 지우지 않는다).
+//   - 〔11-27 검토〕 BiometricPrompt 가 사람의 취소가 아닌 오류(하드웨어 없음 · 잠김 · 띄우기 실패 등)로 끝나면 KeyguardManager 확인 화면으로 한 번 넘어간다
+//     — 기기 탓에 늘 실패하는 BiometricPrompt 때문에 그 기기에서 계정을 영영 못 지우는 일이 없게(삭제 경로는 늘 열려 있어야 한다).
 package com.yehsung.aingcheck.android.auth
 
 import android.Manifest
@@ -42,6 +44,11 @@ object DeviceLockRules {
         /** KeyguardManager 기기 잠금 확인 화면(API 26~29 · BiometricPrompt 를 쓸 수 없을 때). */
         KEYGUARD_INTENT,
     }
+
+    /** BiometricPrompt 오류 중 '사람이 그만둠'(BIOMETRIC_ERROR_CANCELED 5 · USER_CANCELED 10 · NEGATIVE_BUTTON 13) — 이것만 DECLINED, 나머지는 KeyguardManager 로 넘어간다. */
+    private val userCancelErrors: Set<Int> = setOf(5, 10, 13)
+
+    fun biometricErrorFallsBackToKeyguard(errorCode: Int): Boolean = errorCode !in userCancelErrors
 
     /** `setAllowedAuthenticators`(BIOMETRIC_STRONG | DEVICE_CREDENTIAL 조합)가 생긴 판(Build.VERSION_CODES.R). */
     const val BIOMETRIC_PROMPT_MIN_SDK: Int = 30
@@ -103,22 +110,25 @@ class AndroidDeviceLock(
             DeviceLockRules.Route.NONE -> DeviceLockResult.NO_SECURE_LOCK
             DeviceLockRules.Route.BIOMETRIC_PROMPT -> {
                 val activity = host.activity ?: return@withContext DeviceLockResult.DECLINED
-                biometricPrompt(activity, provider)
+                biometricPrompt(activity, provider) ?: keyguardConfirm(keyguard, provider)
             }
-            DeviceLockRules.Route.KEYGUARD_INTENT -> {
-                @Suppress("DEPRECATION") // API 29 에서 권장 해제 — 26~28 에는 다른 길이 없고, 30+ 는 BiometricPrompt 를 못 쓸 때만 온다.
-                // null 은 플랫폼이 '잠금 없음'일 때만 준다 — 방금 잠금이 있다고 했으니 어긋남이다: 확인 못 했으면 열지 않는다.
-                val intent = keyguard.createConfirmDeviceCredentialIntent(SocialText.deviceLockTitle, SocialText.deviceLockDescription(provider))
-                    ?: return@withContext DeviceLockResult.DECLINED
-                val launch = host.credentialConfirmer ?: return@withContext DeviceLockResult.DECLINED
-                if (launch(intent)) DeviceLockResult.CONFIRMED else DeviceLockResult.DECLINED
-            }
+            DeviceLockRules.Route.KEYGUARD_INTENT -> keyguardConfirm(keyguard, provider)
         }
     }
 
+    private suspend fun keyguardConfirm(keyguard: KeyguardManager, provider: SocialProvider): DeviceLockResult {
+        @Suppress("DEPRECATION") // API 29 에서 권장 해제 — 26~28 에는 다른 길이 없고, 30+ 는 BiometricPrompt 를 못 쓸 때만 온다.
+        // null 은 플랫폼이 '잠금 없음'일 때만 준다 — 방금 잠금이 있다고 했으니 어긋남이다: 확인 못 했으면 열지 않는다.
+        val intent = keyguard.createConfirmDeviceCredentialIntent(SocialText.deviceLockTitle, SocialText.deviceLockDescription(provider))
+            ?: return DeviceLockResult.DECLINED
+        val launch = host.credentialConfirmer ?: return DeviceLockResult.DECLINED
+        return if (launch(intent)) DeviceLockResult.CONFIRMED else DeviceLockResult.DECLINED
+    }
 
+
+    /** CONFIRMED · DECLINED(사람이 그만둠), 또는 null = 사람 탓이 아닌 오류로 못 띄움/못 끝냄 → 부르는 쪽이 KeyguardManager 로 넘어간다. */
     @RequiresApi(30)
-    private suspend fun biometricPrompt(activity: Activity, provider: SocialProvider): DeviceLockResult =
+    private suspend fun biometricPrompt(activity: Activity, provider: SocialProvider): DeviceLockResult? =
         suspendCancellableCoroutine { cont ->
             val signal = CancellationSignal()
             val prompt = BiometricPrompt.Builder(activity)
@@ -131,16 +141,19 @@ class AndroidDeviceLock(
                     if (cont.isActive) cont.resume(DeviceLockResult.CONFIRMED)
                 }
 
-                // 취소 · 잠김(시도 초과) · 하드웨어 없음 · 그 밖 — 확인하지 못했다(열지 않는다). 한 번 틀린 지문(onAuthenticationFailed)은 창이 그대로 다시 받는다.
+                // 사람이 그만둠 → DECLINED(열지 않는다). 잠김(시도 초과) · 하드웨어 없음 · 그 밖 → null(KeyguardManager 로 한 번 더).
+                // 한 번 틀린 지문(onAuthenticationFailed)은 창이 그대로 다시 받는다.
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                    if (cont.isActive) cont.resume(DeviceLockResult.DECLINED)
+                    if (cont.isActive) {
+                        cont.resume(if (DeviceLockRules.biometricErrorFallsBackToKeyguard(errorCode)) null else DeviceLockResult.DECLINED)
+                    }
                 }
             }
             cont.invokeOnCancellation { signal.cancel() }
             try {
                 prompt.authenticate(signal, activity.mainExecutor, callback)
             } catch (_: RuntimeException) {
-                if (cont.isActive) cont.resume(DeviceLockResult.DECLINED)
+                if (cont.isActive) cont.resume(null)
             }
         }
 

@@ -66,15 +66,19 @@ private typealias G2 = GroupScreens2Fixture
 @MainActor
 private final class StubSocialPresenter: SocialAuthPresenting {
     var opened: [URL] = []
+    var ephemeral: [Bool] = []
     var reply: Result<URL, Error>
 
     init(reply: Result<URL, Error>) { self.reply = reply }
 
-    func authenticate(url: URL, callbackScheme: String) async throws -> URL {
+    func authenticate(url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL {
         opened.append(url)
+        self.ephemeral.append(ephemeral)
         #expect(callbackScheme == "aingcheck")
         return try reply.get()
     }
+
+    func cancel() {}
 }
 
 @Suite(.serialized)
@@ -669,6 +673,9 @@ struct GroupScreens2Tests {
             .map { ($0.name, $0.value ?? "") })
         #expect(opened.path == "/auth/v1/authorize" && query["provider"] == "google")
         #expect(query["redirect_to"] == SocialLoginConfig.redirectURL && query["code_challenge_method"] == "s256")
+        // 평소 로그인은 저장된 로그인을 쓰는 창 그대로 · 구글 계정 고르기 칸도 없다(대표 #d_HTFKRoLs8AMI — 삭제 확인 때만 바꾼다).
+        #expect(presenter.ephemeral == [false], "평소 로그인 창이 저장된 로그인을 안 쓰게 바뀌었다")
+        #expect(query["prompt"] == nil && query.count == 4, "평소 로그인 주소가 바뀌었다: \(query)")
         let exchange = try #require(GroupStoreStubProtocol.calls(host: host).first { $0.path == "/auth/v1/token" })
         #expect(exchange.url.query?.contains("grant_type=pkce") == true)
         #expect(exchange.json["auth_code"] as? String == "auth-code-1")

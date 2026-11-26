@@ -20,7 +20,9 @@ struct CheckAccountDeletionSettingsPage: View {
         let deleting = store.isDeletingAccount
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                IconButton(icon: "chevron.left", help: AccountDeletionText.back, enabled: !deleting) {
+                // 다시 확인 로그인 창이 떠 있는 동안에도 [뒤로]는 된다 — 그 창을 닫고 돌아간다(그만둠 = 지우지 않음, 권고 ③).
+                IconButton(icon: "chevron.left", help: AccountDeletionText.back,
+                           enabled: !deleting || store.accountDeletionReauthInFlight) {
                     store.closeAccountDeletionSettings()
                 }
                 Text(AccountDeletionText.title)
@@ -143,6 +145,8 @@ struct CheckAccountDeletionSettingsPage: View {
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
                     FeedbackSegmentChip(label: AccountDeletionText.cancel, tint: CheckTheme.accent, isSelected: false) {
+                        // 로그인 창이 떠 있으면 [취소]가 그 창을 닫는다(흐름이 '마치지 않아 지우지 않았어요'로 끝난다).
+                        if store.cancelAccountDeletionReauth() { return }
                         guard !deleting else { return }
                         store.isConfirmingAccountDeletion = false
                     }

@@ -111,10 +111,27 @@ extension WorkTimerStore {
 
     /// 설정 본문으로 돌아간다(설정 창이 열릴 때·닫힐 때도 부른다 — 다시 열면 본문부터, 비밀번호 칸은 비어 있다).
     /// 삭제 왕복이 도는 동안에는 닫지 않는다(닫힌 뒤 성공하면 사용자가 왜 로그인 화면인지 모른다).
+    /// 〔그룹 개편 · 권고 ③〕 단, 다시 확인 로그인 창이 떠 있는 동안이면 그 창을 닫고(그만둠 = 지우지 않음) 돌아간다.
     func closeAccountDeletionSettings() {
-        guard !isDeletingAccount else { return }
+        let cancelledReauth = cancelAccountDeletionReauth()
+        guard !isDeletingAccount || cancelledReauth else { return }
+        dismissAccountDeletionPage()
+    }
+
+    /// 화면만 내린다(잠금 판단은 부르는 쪽 — `closeAccountDeletionSettings` · `signOutFromConsent`).
+    func dismissAccountDeletionPage() {
         if showsAccountDeletionInSettings { showsAccountDeletionInSettings = false }
         resetAccountDeletionState()
+    }
+
+    /// 〔그룹 개편 · 12-01 · 권고 ③〕 떠 있는 다시 확인 로그인 창을 닫는다 — 기다리던 삭제 흐름은 '취소'로 끝나 아무것도 지우지 않는다.
+    /// 창이 없으면(다시 확인 전 · 이미 사진 · RPC 단계) 아무것도 안 하고 false. [뒤로] · 덮개 [로그아웃] · [취소] · 로그아웃 · 시간 제한이 부른다.
+    @discardableResult
+    func cancelAccountDeletionReauth() -> Bool {
+        guard accountDeletionReauthInFlight else { return false }
+        accountDeletionReauthInFlight = false
+        groupAccount.presenter?.cancel()
+        return true
     }
 
     private func resetAccountDeletionState() {
@@ -242,13 +259,30 @@ extension WorkTimerStore {
         let reauth: SupabaseSession
         do {
             let url = try service.socialAuthorizeURL(provider: provider, redirectTo: SocialLoginConfig.redirectURL,
-                                                     codeChallenge: PKCE.challenge(for: verifier))
+                                                     codeChallenge: PKCE.challenge(for: verifier),
+                                                     extraQueryItems: AccountDeletionReauth.authorizeQueryItems(provider))
             let presenter = groupAccount.presenter ?? {
                 let made = WebAuthSessionPresenter()
                 groupAccount.presenter = made
                 return made
             }()
-            let callback = try await presenter.authenticate(url: url, callbackScheme: SocialLoginConfig.callbackScheme)
+            // ① 저장된 로그인을 쓰지 않는 창(대표 #d_HTFKRoLs8AMI) · ③ 떠 있는 동안 [뒤로] · [로그아웃] · 시간 제한으로 닫힌다.
+            accountDeletionReauthInFlight = true
+            let timeout = accountDeletionReauthTimeout
+            let watchdog = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: timeout)
+                guard !Task.isCancelled else { return }
+                self?.cancelAccountDeletionReauth()
+            }
+            let callback: URL
+            do {
+                defer {
+                    watchdog.cancel()
+                    accountDeletionReauthInFlight = false
+                }
+                callback = try await presenter.authenticate(url: url, callbackScheme: SocialLoginConfig.callbackScheme,
+                                                            ephemeral: AccountDeletionReauth.prefersEphemeralBrowser)
+            }
             guard generation == sessionGeneration else { return false }
             guard let code = Self.socialAuthCode(from: callback) else {
                 accountDeletionNotice = AccountDeletionSocialText.reauthFailed(provider)
@@ -256,10 +290,13 @@ extension WorkTimerStore {
             }
             reauth = try await service.exchangePKCE(authCode: code, codeVerifier: verifier)
         } catch is CancellationError {
-            if generation == sessionGeneration { accountDeletionNotice = AccountDeletionSocialText.cancelled }
+            // [뒤로]로 화면을 떠났으면 남길 자리가 없다(다시 열면 깨끗하게 시작).
+            if generation == sessionGeneration, showsAccountDeletionInSettings {
+                accountDeletionNotice = AccountDeletionSocialText.cancelled
+            }
             return false
         } catch {
-            guard generation == sessionGeneration else { return false }
+            guard generation == sessionGeneration, showsAccountDeletionInSettings else { return false }
             // 아이폰과 같은 글: 창을 닫았으면 '마치지 않아', 그 밖(창이 안 열림 · 교환 실패 · 망)은 '로그인을 마치지 못했어요'.
             // 창이 안 열린 것(URLError.cannotOpenFile)을 망 문제로 보이지 않게 transient 도 같은 글로 접는다.
             if case .cancelled = classifyAuthError(error) {
@@ -270,9 +307,13 @@ extension WorkTimerStore {
             return false
         }
         // 그 사이 로그아웃 · 계정 전환이 있었거나 다시 로그인이 다른 계정이면 **지우지 않는다** — 다시 로그인 세션만 닫는다.
+        // 다른 사람이면 그 세션으로 먼저 `discard_reauth_account()`(G11 — 방금 생긴 빈 소셜 계정이면 서버가 지운다), 답과 상관없이
+        // 그 세션만 로그아웃(공용 `closeDeletionReauth` — 아이폰 · 안드로이드와 같은 순서). 같은 사람이면 로그아웃만.
         guard generation == sessionGeneration, reauth.userID == current.userID else {
-            await service.signOut(accessToken: reauth.accessToken)
-            if generation == sessionGeneration { accountDeletionNotice = AccountDeletionSocialText.mismatch }
+            await service.closeDeletionReauth(reauth, accountUserID: current.userID)
+            if generation == sessionGeneration, reauth.userID != current.userID {
+                accountDeletionNotice = AccountDeletionSocialText.mismatch
+            }
             return false
         }
         return await finishAccountDeletion(reauth: reauth, generation: generation)

@@ -179,6 +179,38 @@ struct GroupChatBubbleTests {
         }
     }
 
+    @Test("끄기 — 집중 모드면 닫힌 팝오버는 요청 0 · 열린 팝오버는 배지만 읽고 말풍선이 없다 · 기다리던 장도 버린다 · 끄면 그 뒤 글부터(MS-06 · SF-05)")
+    func focusModeKeepsBubblesQuiet() async {
+        let host = "gcb-focus"
+        let store = bubbleStore(host) { call, index in
+            guard call.rpc == "team_chat_unread" else { return nil }
+            return index == 0 ? GCB.unread([GCB.item(F.teamA, unread: 2, last: 402, from: "도윤")])
+                              : GCB.unread([GCB.item(F.teamA, unread: 3, last: 403, from: "민지")])
+        }
+        defer { groupScreenStopLoops(store) }
+        // 기다리던 장이 있는 채로 집중을 켠다 — 띄우지 않고 버린다.
+        store.enqueueGroupChatBubble(teamID: F.teamA, sender: "하늘", added: 1, lastID: 400, now: Date())
+        store.focusMode = true
+        #expect(!store.groupChatBubbleAllowed(teamID: F.teamA) && !store.wantsGroupChatBubbleFetch)
+        #expect(store.nextGroupChatBubble() == nil && store.groupChat.bubbles.isEmpty, "집중 중에 기다리던 말풍선을 띄웠다")
+        for _ in 0..<3 { store.handleTeamChatSignal() }
+        await settle(store)
+        #expect(unreadCalls(host) == 0, "집중 중인데 닫힌 팝오버에서 물었다")
+        #expect(store.groupChat.unreadDirty, "열 때 다시 읽을 표시를 안 했다")
+        // 열린 팝오버 — 배지는 읽고(안 읽은 수만 쌓인다) 말풍선은 없다. 그 글은 셈한 것으로 둔다.
+        store.isMenuPresented = true
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(unreadCalls(host) == 1 && store.groupChatUnread(for: F.teamA) == 2)
+        #expect(store.groupChat.bubbles.isEmpty, "집중 중에 말풍선을 세웠다")
+        // 집중을 끄면 그 뒤 새 글만 알린다(집중 동안의 글을 몰아서 말하지 않는다).
+        store.focusMode = false
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(store.groupChat.bubbles.map(\.count) == [1] && store.groupChat.bubbles.first?.senderName == "민지",
+                "집중을 끈 뒤 말풍선이 집중 동안의 글까지 셌다: \(store.groupChat.bubbles)")
+    }
+
     @Test("끄기 — 내가 보낸 글은 안 읽은 수를 안 늘려 말풍선이 없다 · 마지막 글이 내 글이면(이 맥 · 다른 기기) 이름 없이 · 5분 지난 글은 없다")
     func ownAndStaleMessages() async {
         let host = "gcb-own"

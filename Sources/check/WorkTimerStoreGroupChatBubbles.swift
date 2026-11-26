@@ -19,7 +19,10 @@ import Foundation
 //     · 이 맥에서 읽으면(방 첫 쪽 · 읽음 커서) 기준이 그 글 · 0 이 된다.
 //     안 읽은 수는 서버가 '내 커서 뒤의 남이 쓴 글'로 센다 — 내가 쓴 글(이 맥 · 다른 기기)은 늘리지 않는다.
 //  ② 끄는 조건: 그 방 알림 끄기(내 그룹 설정 `chat_muted`) · 그룹 알림 끄기(`notify_muted`, NT-02 — 대화방 알림도 함께 꺼진다) ·
-//     그 방이 지금 열려 있음(팝오버가 떠 있고 그 방 화면) · 문 닫힘(legacy · groups_ui · team_chat · not_enabled).
+//     **집중 모드**(SF-05 · MS-06 '집중 동안에는 대화방 알림을 보내지 않고 안 읽은 수만 쌓는다' — 서버 푸시 거르기 §5-2 3번과 같다.
+//     맥 말풍선은 그 푸시 자리다) · 그 방이 지금 열려 있음(팝오버가 떠 있고 그 방 화면) · 문 닫힘(legacy · groups_ui · team_chat · not_enabled).
+//     조용한 시간(RG-03)도 같은 결정이지만 맥은 지금 내가 조용한 시간인지 모른다(서버가 `team_chat` 신호를 그대로 보낸다) —
+//     서버에 그 칸을 더해 달라고 했다. 그때까지 조용한 시간에도 말풍선은 뜬다(1:1 · 찌르기는 서버가 아예 안 보내 뜨지 않는다).
 //  ③ 같은 방에 연달아 온 글은 **한 장으로 묶는다**: 아직 안 뜬 그 방 말풍선이 있으면 수를 더하고, 막 띄운 방은 `roomQuiet` 동안
 //     다음 장을 미뤄 그 사이 글을 한 장에 담는다(79명 방에서 말풍선이 줄줄이 뜨지 않게).
 //  ④ 보낸 사람 이름은 서버의 `last.from_display_name` 이다. 마지막 글이 내 글이면(그 사이 남의 글이 있었다) 이름 없이 '새 글' —
@@ -66,9 +69,10 @@ enum GroupChatBubbleRules {
 
 @MainActor
 extension WorkTimerStore {
-    /// 그 방의 새 글을 말풍선으로 알려도 되는가(②). 요청 문과 같은 술어(`showsGroupChat`) 위에 방 · 그룹 알림 끄기와 '지금 보고 있음'.
+    /// 그 방의 새 글을 말풍선으로 알려도 되는가(②). 요청 문과 같은 술어(`showsGroupChat`) 위에 집중 모드 · 방 · 그룹 알림 끄기와
+    /// '지금 보고 있음'. 집중을 켜면 모든 방이 거짓이라 닫힌 팝오버는 신호에 요청 0(표시만 해 두고 열 때 한 번)이다.
     func groupChatBubbleAllowed(teamID: String) -> Bool {
-        guard showsGroupChat, myGroupIDs.contains(teamID) else { return false }
+        guard showsGroupChat, !focusMode, myGroupIDs.contains(teamID) else { return false }
         if let prefs = groupPrefs(for: teamID), prefs.chatMuted == true || prefs.notifyMuted == true { return false }
         if isViewingGroupChat(teamID: teamID) { return false }
         return true

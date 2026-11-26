@@ -19,6 +19,8 @@ struct GroupDestinationView: View {
             GroupSettingsView(groups: groups, router: router, groupID: groupID, now: now)
         case .members(let groupID, let picksNewOwner):
             GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner)
+        case .find:
+            GroupFindView(groups: groups, router: router, now: now)
         }
     }
 }

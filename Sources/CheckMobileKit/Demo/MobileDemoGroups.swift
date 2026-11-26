@@ -23,6 +23,23 @@ enum MobileDemoGroups {
     static func apply(to store: GroupsStore, arguments: [String] = ProcessInfo.processInfo.arguments) {
         guard let scene = scene(arguments: arguments) else { return }
         store.setVisible(true)
+        // 공개 그룹 찾기 · 초대 링크 미리보기(명세 7 · 10) — 읽기는 고정 목록, 신고는 받기만 한다.
+        store.canReport = true
+        store.readCall = { read in
+            switch read {
+            case .publicList(let query, _):
+                let rows = query.isEmpty ? publicGroups : publicGroups.filter { $0.name.contains(query) }
+                return .publicPage(GroupPublicPage(rows: rows))
+            case .preview(let code):
+                switch code {
+                case "DAWN2026": return .preview(.found(publicGroups[0]))
+                case "ALGO2026": return .preview(.found(publicGroups[1]))
+                case "K7Q2M9XA": return .preview(.found(publicGroups[3]))
+                case "OLDCODE1": return .preview(.expired)
+                default: return .preview(.notFound)
+                }
+            }
+        }
         switch scene {
         case "solo":
             store.apply(items: [], cards: [])
@@ -133,6 +150,21 @@ enum MobileDemoGroups {
         }
     }
 
+    /// 공개 그룹 목록(데모). 주말 스터디는 내가 든 그룹이라 '내 그룹' 칩, 모각코는 보낸 요청이 있어 '승인 기다리는 중'.
+    static let publicGroups = [
+        GroupPublicRowState(id: "g-dawn", name: "새벽 커피단", memberCount: 12, weeklyGoalHours: 25),
+        GroupPublicRowState(id: "g-algo", name: "알고리즘 모각코", memberCount: 31, weeklyGoalHours: 30, needsApproval: true),
+        GroupPublicRowState(id: "g-library", name: "독서실 메이트", memberCount: 8, weeklyGoalHours: 20),
+        GroupPublicRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, weeklyGoalHours: 20, needsApproval: true),
+        GroupPublicRowState(id: "g-run", name: "아침 달리기 반", memberCount: 15, weeklyGoalHours: 10),
+    ]
+
+    /// `-AingCheckDemoGroupSheet create|mygroups` — 지금 탭이 뜨자마자 그 시트를 연다(캡처용).
+    static func openSheet(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupSheet"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
     /// `-AingCheckDemoQuietBanner YES` — 데모 확성기 배너를 미룬다(캡처용 — 배너는 저절로 닫히지 않는다).
     static func quietBanner(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
         guard let index = arguments.firstIndex(of: "-AingCheckDemoQuietBanner"), arguments.indices.contains(index + 1) else { return false }
@@ -145,6 +177,7 @@ enum MobileDemoGroups {
         switch arguments[index + 1].lowercased() {
         case "settings": return [.settings(groupID: groupID)]
         case "members": return [.settings(groupID: groupID), .members(groupID: groupID)]
+        case "find": return [.find]
         default: return []
         }
     }

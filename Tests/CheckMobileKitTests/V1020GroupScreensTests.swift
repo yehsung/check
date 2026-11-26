@@ -185,7 +185,7 @@ import Testing
     @Test("들어가기 · 요청 처리 문구(명세 9-2 · 9-3)")
     func outcomeTexts() {
         #expect(GroupsRules.joinText(.joined(groupID: "g", name: "주말 스터디"), teamsMax: 5) == "주말 스터디에 들어왔어요")
-        #expect(GroupsRules.joinText(.requested, teamsMax: 5) == "가입 요청을 보냈어요 · 결과는 알림으로 알려 드려요")
+        #expect(GroupsRules.joinText(.requested(requestID: "r"), teamsMax: 5) == "가입 요청을 보냈어요 · 결과는 알림으로 알려 드려요")
         #expect(GroupsRules.joinText(.limitTeams, teamsMax: 5) == "그룹은 5개까지 들 수 있어요 · 하나를 나가면 들어갈 수 있어요")
         #expect(GroupsRules.joinText(.expired, teamsMax: 5) == "만료된 코드예요 · 그룹장에게 새 코드를 받아 주세요")
         #expect(GroupsRules.decisionError(.ok) == nil)

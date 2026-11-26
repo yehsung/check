@@ -182,7 +182,8 @@ struct GroupBadgeIcon: View {
 /// 그룹이 0개일 때 그룹 카드 자리(보완 (2)): '혼자서도 돼요' · 코드 넣기 · 공개 그룹 찾기 · 새 그룹 만들기 · '근태 관리용이 아니에요'.
 struct GroupSoloCard: View {
     var onEnterCode: () -> Void = {}
-    var onFind: () -> Void = {}
+    /// nil 이면 '공개 그룹 찾기' 단추를 두지 않는다(목록 함수가 없음 — 명세 7-1).
+    var onFind: (() -> Void)?
     var onCreate: () -> Void = {}
 
     var body: some View {
@@ -193,7 +194,7 @@ struct GroupSoloCard: View {
             }
             VStack(spacing: 8) {
                 soloButton(GroupsText.enterCode, systemImage: "number", action: onEnterCode)
-                soloButton(GroupsText.findGroup, systemImage: "magnifyingglass", action: onFind)
+                if let onFind { soloButton(GroupsText.findGroup, systemImage: "magnifyingglass", action: onFind) }
                 soloButton(GroupsText.createGroup, systemImage: "plus", action: onCreate)
             }
             .padding(.top, 2)

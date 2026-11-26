@@ -296,4 +296,33 @@ package enum GroupsRules {
         case .failed: return GroupsText.retryLater
         }
     }
+
+    /// 만들기 실패 한 줄(명세 6 결과). 만들었으면 · 이유 카드로 가는 갈래(not_allowed · suspended)는 nil.
+    package static func createText(_ outcome: GroupCreateOutcome, teamsMax: Int) -> String? {
+        switch outcome {
+        case .created, .notAllowed, .suspended: return nil
+        case .limitTeams: return GroupsText.createLimitTeams(teamsMax)
+        case .limitCreated: return GroupsText.createLimitCreated
+        case .limitDaily: return GroupsText.createLimitDaily
+        case .nameInvalid: return GroupsText.nameInvalid
+        case .failed: return GroupsText.retryLater
+        }
+    }
+
+    /// 링크 미리보기 오류 한 줄(명세 10). 찾았거나 이미 든 그룹이면 nil(시트가 그 상태를 그린다).
+    package static func previewErrorText(_ outcome: GroupPreviewOutcome) -> String? {
+        switch outcome {
+        case .found, .alreadyMember: return nil
+        case .notFound: return GroupsText.previewNotFound
+        case .expired: return GroupsText.joinExpired
+        case .usedUp: return GroupsText.joinUsedUp
+        case .full: return GroupsText.joinFull
+        case .failed: return GroupsText.retryLater
+        }
+    }
+
+    /// 공개 목록 빈 글 — 검색어가 있으면 '찾는 그룹이 없어요…', 없으면 '아직 공개 그룹이 없어요'.
+    package static func publicEmptyText(query: String) -> String {
+        query.isEmpty ? GroupsText.findEmptyAll : GroupsText.findEmptySearch
+    }
 }

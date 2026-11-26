@@ -5,7 +5,7 @@ import UIKit
 // 초대 시트(그림 ⑥ · 명세 8) · 코드 바꾸기(8-2) · 가입 요청 목록(9-2) · 내 그룹 시트(그림 ② · 명세 5) · 이름 · 목표 시트(4-4).
 
 /// 시트 머리 — 제목 + ✕(모든 그룹 시트가 같은 모양).
-private struct GroupSheetChrome<Content: View>: View {
+struct GroupSheetChrome<Content: View>: View {
     let title: String
     var trailingTitle: String?
     @ViewBuilder let content: Content
@@ -93,6 +93,10 @@ struct GroupInviteSheet: View {
                 .padding(MobileTheme.cardPadding)
             }
             .onChange(of: invite.code) { copied = false }
+            if groups.justCreatedGroupID == groupID {
+                // 방금 만든 그룹(명세 6 결과 ◇ — MI-02 미션 보상 안내).
+                InlineNotice(text: GroupsText.createdReward, kind: .info)
+            }
             ShareLink(item: GroupsText.inviteShare(name: card.name, link: invite.link)) {
                 Label(GroupsText.sendInviteLink, systemImage: "square.and.arrow.up")
             }

@@ -10,4 +10,6 @@ package enum GroupDestination: Hashable, Sendable {
     case settings(groupID: String)
     /// 멤버 화면. `picksNewOwner` = '그룹장 넘기기'로 왔다(줄을 누르면 넘기기 확인).
     case members(groupID: String, picksNewOwner: Bool = false)
+    /// 공개 그룹 찾기(명세 7-1).
+    case find
 }

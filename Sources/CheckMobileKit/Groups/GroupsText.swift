@@ -221,6 +221,62 @@ package enum GroupsText {
     package static func joinLimitTeams(_ max: Int) -> String { "그룹은 \(max)개까지 들 수 있어요 · 하나를 나가면 들어갈 수 있어요" }
     package static let suspendedAction = "이용이 정지된 계정이라 할 수 없어요"
 
+    // 새 그룹 만들기(명세 6)
+    package static let createTitle = "새 그룹 만들기"
+    package static let namePlaceholder = "그룹 이름"
+    package static let publicOptionNote = "공개 목록·검색·리그에 나와요"
+    package static let privateOptionNote = "코드·링크로만 들어와요 · 리그에도 안 나가요"
+    package static let goalStepperNote = "나중에 그룹장·부그룹장이 바꿀 수 있어요"
+    package static let createNotes = [
+        "그룹은 근태 관리용이 아니에요 · 각자 그룹마다 내 근무 보이기를 끌 수 있어요",
+        "공개 그룹은 이름·인원·1인당 평균 근무 시간·근무 중 인원이 리그에서 모두에게 보일 수 있어요",
+    ]
+    package static let createButton = "만들기"
+    package static let cannotCreateTitle = "그룹을 만들 수 없는 계정이에요"
+    package static let cannotCreateSuspended = "이용이 정지된 계정이라 그룹을 만들 수 없어요"
+    package static func createdToast(_ name: String) -> String { "\(name)\(MeText.particle(name, withFinal: "을", withoutFinal: "를")) 만들었어요" }
+    package static let createdReward = "내가 만든 그룹에 2명이 모이면 루비 50, 5명이 모이면 루비 200"
+    package static func createLimitTeams(_ max: Int) -> String { "그룹은 \(max)개까지 들 수 있어요 · 하나를 나가면 만들 수 있어요" }
+    package static let createLimitCreated = "내가 만든 그룹은 5개까지 둘 수 있어요"
+    package static let createLimitDaily = "그룹은 하루 3개까지 만들 수 있어요 · 내일 다시 만들어 주세요"
+
+    // 공개 그룹 찾기 · 미리보기(명세 7)
+    package static let findTitle = "공개 그룹 찾기"
+    package static let searchPrompt = "그룹 이름 찾기"
+    package static let approvalChip = "승인제"
+    package static func publicLine(memberCount: Int, goalHours: Int?) -> String {
+        goalHours.map { "\(memberCount)명 · 1인당 주 \($0)시간" } ?? "\(memberCount)명"
+    }
+    package static let myGroupBadge = "내 그룹"
+    package static let findEmptySearch = "찾는 그룹이 없어요 · 초대 코드로 들어가거나 새로 만들어 보세요"
+    package static let findEmptyAll = "아직 공개 그룹이 없어요"
+    package static let findFailed = "공개 그룹을 불러오지 못했어요"
+    package static func findFull(_ max: Int) -> String { "그룹은 \(max)개까지 들 수 있어요" }
+    package static let previewNotice = "들어가면 이 그룹 사람이 내 근무 중 여부·시작 시각·오늘과 이번 주 시간을 봐요 · 그룹마다 끌 수 있어요"
+    package static let sendRequest = "가입 요청 보내기"
+    package static let reportGroup = "이 그룹 신고"
+    package static let inviteReceivedTitle = "그룹 초대"
+    package static let previewNotFound = "없는 초대 코드예요"
+    package static let open = "열기"
+
+    // 신고(명세 7-3)
+    package static let reportGroupTitle = "이 그룹을 신고할까요?"
+    package static let reportMessageTitle = "이 글을 신고할까요?"
+    package static func reportReason(_ reason: GroupReportReason) -> String {
+        switch reason {
+        case .abuse: return "욕설·혐오"
+        case .sexual: return "성적인 내용"
+        case .spam: return "광고·스팸"
+        case .impersonation: return "사칭"
+        case .other: return "그 밖"
+        }
+    }
+    package static let reportDetailPlaceholder = "직접 적기"
+    package static let reportDetailLimit = 200
+    package static let reportSend = "신고하기"
+    package static let reportDone = "신고를 받았어요 · 운영자가 확인해요"
+    package static let reportLimited = "오늘은 더 신고할 수 없어요"
+
     // 순위 탭(B안 ⑦ · 명세 12)
     package static let rankingsAllChip = "전체"
     /// 그룹 모드 세그먼트 첫 칸(켜는 날 전은 지금처럼 '팀 리그').

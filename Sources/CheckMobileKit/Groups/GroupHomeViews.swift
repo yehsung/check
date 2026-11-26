@@ -307,6 +307,7 @@ struct GroupSettingsView: View {
     @State private var showsName = false
     @State private var showsRotate = false
     @State private var showsInvite = false
+    @State private var showsReport = false
 
     var body: some View {
         Group {
@@ -323,6 +324,7 @@ struct GroupSettingsView: View {
         .sheet(isPresented: $showsName) { GroupNameSheet(groups: groups, groupID: groupID) }
         .sheet(isPresented: $showsRotate) { GroupRotateCodeSheet(groups: groups, groupID: groupID, now: now) }
         .sheet(isPresented: $showsInvite) { GroupInviteSheet(groups: groups, groupID: groupID, now: now) }
+        .sheet(isPresented: $showsReport) { GroupReportSheet(groups: groups, target: .group(groupID: groupID)) }
         .groupToast(groups)
     }
 
@@ -346,9 +348,15 @@ struct GroupSettingsView: View {
                     navRow(GroupsText.membersRow(card.memberCount, home.memberLimit)) {
                         router.push(GroupDestination.members(groupID: groupID), on: router.selectedTab)
                     }
-                    GroupRow(divider: .none) {
+                    GroupRow(divider: groups.canReport ? .inset(MobileTheme.cardPadding) : .none) {
                         Text(card.isPublic ? GroupsText.publicGroup : GroupsText.privateGroup).font(.body).foregroundStyle(MobileTheme.label)
                         Spacer(minLength: 0)
+                    }
+                    if groups.canReport {
+                        GroupRow(divider: .none) {
+                            Button(GroupsText.reportGroup) { showsReport = true }.font(.body).foregroundStyle(MobileTheme.danger)
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
 

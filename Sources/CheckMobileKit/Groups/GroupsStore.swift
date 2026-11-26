@@ -38,8 +38,28 @@ package enum GroupWrite: Equatable, Sendable {
     case setGoal(groupID: String, hours: Int)
     /// `team_update{visibility}`.
     case setVisibility(groupID: String, isPublic: Bool)
-    /// `team_join(code)` — 내 그룹 시트의 코드 칸.
+    /// `team_join(code)` — 내 그룹 시트의 코드 칸 · 링크 미리보기.
     case join(code: String)
+    /// `team_join_public` — 공개 목록 · 미리보기의 [들어가기] / [가입 요청 보내기].
+    case joinPublic(groupID: String)
+    /// `team_create` — `requestID` 는 만들기 화면을 연 때의 uuid(두 번 눌러도 그룹은 하나 — 계약 l.407).
+    case create(GroupCreateDraft, requestID: String)
+    /// `report_target`(서명은 Q8 미정 — 넘김 때 맞춘다).
+    case report(GroupReportTarget, GroupReportReason, detail: String?)
+}
+
+/// 읽기 한 건(공개 목록 · 링크 미리보기). 11-28 CheckCore 그룹 서비스를 합칠 때 `GroupsStore.readCall` 로 잇는다.
+package enum GroupRead: Equatable, Sendable {
+    /// `team_public_list(p_query, p_cursor)`.
+    case publicList(query: String, cursor: String?)
+    /// `team_preview(p_code)` — 로그인 전에도 된다(anon).
+    case preview(code: String)
+}
+
+package enum GroupReadResult: Equatable, Sendable {
+    case publicPage(GroupPublicPage)
+    case preview(GroupPreviewOutcome)
+    case failed
 }
 
 /// 쓰기의 서버 답. `invite` 는 코드 바꾸기, `decision` 은 가입 요청 처리의 답이다.
@@ -48,6 +68,9 @@ package enum GroupWriteResult: Equatable, Sendable {
     case invite(GroupInviteState)
     case decision(GroupRequestDecision)
     case join(GroupJoinOutcome)
+    case create(GroupCreateOutcome)
+    /// 신고 하루 상한(서버 10건)에 걸렸다.
+    case limited
     case failed
 }
 
@@ -91,6 +114,21 @@ package final class GroupsStore {
     /// 쓰기 → 서버. 11-28 CheckCore 그룹 서비스를 합칠 때 앱 모델이 잇는다. nil 이면 데모 — 서버 없이 바로 성공으로 본다
     /// (켜는 날 문 `groups_ui` 는 넘김 전엔 닫혀 있어 운영 앱이 이 갈래를 타지 않는다).
     @ObservationIgnored package var writeCall: ((GroupWrite) async -> GroupWriteResult)?
+    /// 읽기 → 서버(공개 목록 · 링크 미리보기). nil 이면 그 입구(공개 그룹 찾기 · 링크 미리보기)를 숨긴다 — 명세 7-1 '함수 없음'.
+    @ObservationIgnored package var readCall: ((GroupRead) async -> GroupReadResult)?
+    /// 신고 함수가 있나(`report_target` — 없으면 깃발 · 신고 단추를 숨긴다, 명세 7-3).
+    package var canReport = false
+
+    // 공개 그룹 찾기(명세 7-1).
+    package private(set) var publicRows: [GroupPublicRowState] = []
+    package private(set) var publicQuery = ""
+    package private(set) var publicNext: String?
+    package private(set) var publicLoading = false
+    package private(set) var publicFailed = false
+    /// 한 번이라도 목록을 받았나(빈 글 '아직 공개 그룹이 없어요'를 불러오는 중과 가르려고).
+    package private(set) var publicLoaded = false
+    /// 방금 만든 그룹(초대 시트 위 루비 안내 한 줄 — 명세 6 결과 ◇).
+    package private(set) var justCreatedGroupID: String?
 
     // 순위 탭(B안 ⑦ · 명세 12). 넘김 뒤 team_league · team_person_ranking · token_usage_board/minigame_*(p_scope) 가 채운다.
     /// 순위 탭에서 [전체]를 골랐는가. 순위 탭에서만 기억한다(지금 탭·위젯은 고른 그룹 그대로).
@@ -260,6 +298,13 @@ package final class GroupsStore {
         pendingSelectID = nil
         homes = [:]
         outgoingRequests = []
+        publicRows = []
+        publicQuery = ""
+        publicNext = nil
+        publicLoading = false
+        publicFailed = false
+        publicLoaded = false
+        justCreatedGroupID = nil
         teamsMax = 5
         createAbility = .allowed
         toast = nil
@@ -390,7 +435,7 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .failed: decision = .failed
+        case .invite, .join, .create, .limited, .failed: decision = .failed
         }
         if decision == .ok || decision == .notFound {
             removeRequest(groupID, requestID)
@@ -410,7 +455,9 @@ extension GroupsStore {
             toast = GroupsText.retryLater
             return
         }
+        let groupID = outgoingRequests.first { $0.id == requestID }?.groupID
         outgoingRequests.removeAll { $0.id == requestID }
+        if let index = publicRows.firstIndex(where: { $0.id == groupID }) { publicRows[index].pendingRequestID = nil }
         toast = GroupsText.requestCancelled
     }
 
@@ -539,7 +586,7 @@ extension GroupsStore {
         if let writeCall {
             if case .join(let value) = await writeCall(.join(code: code)) { outcome = value } else { outcome = .failed }
         } else {
-            outcome = .requested  // 데모 — 서버가 없으니 요청을 보낸 것으로만 보인다.
+            outcome = .requested(requestID: nil)  // 데모 — 서버가 없으니 요청을 보낸 것으로만 보인다.
         }
         toast = GroupsRules.joinText(outcome, teamsMax: teamsMax)
         switch outcome {
@@ -549,6 +596,155 @@ extension GroupsStore {
         default:
             return nil
         }
+    }
+
+    // MARK: 공개 그룹 찾기 · 들어가기 · 미리보기 · 만들기 · 신고(명세 6 · 7 · 10)
+
+    /// 공개 목록 입구(내 그룹 시트 · 혼자 카드의 '공개 그룹 찾기')를 세우나 — 읽기 함수가 없으면 숨긴다(명세 7-1).
+    package var canBrowsePublic: Bool { readCall != nil }
+
+    /// 검색 칸이 바뀌었거나 처음 열 때 — 첫 쪽부터 다시 받는다.
+    package func loadPublic(query raw: String) async {
+        let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        publicQuery = query
+        publicRows = []
+        publicNext = nil
+        await fetchPublic(query: query, cursor: nil)
+    }
+
+    /// 아래로 내리면 다음 쪽을 이어 받는다. 끝이거나 받는 중이면 하지 않는다.
+    package func loadMorePublic() async {
+        guard let cursor = publicNext, !publicLoading else { return }
+        await fetchPublic(query: publicQuery, cursor: cursor)
+    }
+
+    private func fetchPublic(query: String, cursor: String?) async {
+        guard let readCall else { return }
+        publicLoading = true
+        publicFailed = false
+        let result = await readCall(.publicList(query: query, cursor: cursor))
+        guard query == publicQuery else { return }  // 그 사이 검색어가 바뀌었다 — 늦게 온 답은 버린다(로딩은 새 요청이 쥔다)
+        publicLoading = false
+        guard case .publicPage(let page) = result else {
+            publicFailed = true
+            return
+        }
+        let seen = Set(publicRows.map(\.id))
+        publicRows += page.rows.filter { !seen.contains($0.id) }.map(markedPublic)
+        publicNext = page.next
+        publicLoaded = true
+    }
+
+    /// 서버 줄에 내 쪽 사실(든 그룹 · 보낸 요청)을 덧입힌다 — 서버가 모르거나 늦어도 '내 그룹'·'승인 기다리는 중'이 맞게.
+    private func markedPublic(_ row: GroupPublicRowState) -> GroupPublicRowState {
+        var row = row
+        if items.contains(where: { $0.id == row.id }) { row.isMember = true }
+        if row.pendingRequestID == nil, let request = outgoingRequests.first(where: { $0.groupID == row.id }) {
+            row.pendingRequestID = request.id
+        }
+        return row
+    }
+
+    /// 공개 목록 · 미리보기의 [들어가기] / [가입 요청 보내기]. 들어왔으면 그 그룹 id 를 돌려준다(부르는 쪽이 그룹 화면을 연다).
+    package func joinPublic(_ row: GroupPublicRowState, now: Date) async -> String? {
+        guard !row.isMember, row.pendingRequestID == nil else { return nil }
+        guard GroupsRules.canAddGroup(count: items.count, max: teamsMax) else {
+            toast = GroupsRules.joinText(.limitTeams, teamsMax: teamsMax)
+            return nil
+        }
+        let outcome: GroupJoinOutcome
+        if let writeCall {
+            if case .join(let value) = await writeCall(.joinPublic(groupID: row.id)) { outcome = value } else { outcome = .failed }
+        } else {
+            outcome = row.needsApproval ? .requested(requestID: "demo-\(row.id)") : .joined(groupID: row.id, name: row.name)
+        }
+        toast = GroupsRules.joinText(outcome, teamsMax: teamsMax)
+        switch outcome {
+        case .joined(let id, _), .alreadyMember(let id):
+            if let index = publicRows.firstIndex(where: { $0.id == row.id }) { publicRows[index].isMember = true }
+            selectOrRemember(id)
+            return id
+        case .requested(let requestID):
+            let id = requestID ?? "pending-\(row.id)"
+            if let index = publicRows.firstIndex(where: { $0.id == row.id }) { publicRows[index].pendingRequestID = id }
+            if !outgoingRequests.contains(where: { $0.groupID == row.id }) {
+                applyOutgoing(outgoingRequests + [GroupOutgoingRequestState(id: id, groupID: row.id, name: row.name, createdAt: now)])
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    /// 미리보기의 [요청 취소] — 그 그룹에 보낸 요청을 찾아 취소한다.
+    package func cancelRequest(toGroup groupID: String) async {
+        guard let request = outgoingRequests.first(where: { $0.groupID == groupID }) else { return }
+        await cancelOutgoing(request.id)
+    }
+
+    /// 초대 링크 미리보기(`team_preview`). 읽기 함수가 없으면 실패. 찾은 줄에는 내 쪽 사실을 덧입힌다.
+    package func preview(code raw: String) async -> GroupPreviewOutcome {
+        guard let code = GroupsRules.normalizedCode(raw), let readCall else { return .failed }
+        guard case .preview(let outcome) = await readCall(.preview(code: code)) else { return .failed }
+        if case .found(let row) = outcome {
+            if items.contains(where: { $0.id == row.id }) { return .alreadyMember(groupID: row.id) }
+            return .found(markedPublic(row))
+        }
+        return outcome
+    }
+
+    /// [만들기]. 만들면 목록에 바로 넣고(다음 목록 읽기가 서버 값으로 덮는다) 고른 뒤 그 id 를 돌려준다 — 부르는 쪽이 초대 시트를 연다.
+    package func create(_ draft: GroupCreateDraft, requestID: String, now: Date) async -> String? {
+        guard createAbility == .allowed else { return nil }
+        guard let name = GroupsRules.validGroupName(draft.name) else {
+            toast = GroupsText.nameInvalid
+            return nil
+        }
+        var sent = draft
+        sent.name = name
+        let outcome: GroupCreateOutcome
+        if let writeCall {
+            if case .create(let value) = await writeCall(.create(sent, requestID: requestID)) { outcome = value } else { outcome = .failed }
+        } else {
+            outcome = .created(groupID: "demo-\(requestID)", name: name, invite: Self.demoInvite(expiresInDays: 7, maxUses: nil, now: now))
+        }
+        switch outcome {
+        case .created(let id, let createdName, let invite):
+            if !items.contains(where: { $0.id == id }) {
+                items.append(GroupChipItem(id: id, name: createdName, memberCount: 1))
+                cards[id] = GroupCardState(groupID: id, name: createdName, role: .owner, isPublic: sent.isPublic, memberCount: 1)
+                homes[id] = GroupHomeState(groupID: id, weeklyGoalHours: sent.weeklyGoalHours, joinNeedsApproval: sent.needsApproval,
+                                           invite: invite)
+            }
+            setSelected(id)
+            justCreatedGroupID = id
+            toast = GroupsText.createdToast(createdName)
+            return id
+        case .notAllowed:
+            createAbility = .needsSocialAccount
+        case .suspended:
+            createAbility = .suspended
+        default:
+            toast = GroupsRules.createText(outcome, teamsMax: teamsMax)
+        }
+        return nil
+    }
+
+    /// 신고(명세 7-3). 보냈으면 true.
+    @discardableResult
+    package func report(_ target: GroupReportTarget, reason: GroupReportReason, detail raw: String?) async -> Bool {
+        guard canReport else { return false }
+        let detail = raw?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(GroupsText.reportDetailLimit).description
+        switch await perform(.report(target, reason, detail: (detail?.isEmpty ?? true) ? nil : detail)) {
+        case .ok:
+            toast = GroupsText.reportDone
+            return true
+        case .limited:
+            toast = GroupsText.reportLimited
+        default:
+            toast = GroupsText.retryLater
+        }
+        return false
     }
 
     // MARK: 안쪽

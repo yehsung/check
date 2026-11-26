@@ -361,8 +361,8 @@ package enum GroupMemberAction: Equatable, Sendable {
 package enum GroupJoinOutcome: Equatable, Sendable {
     /// 들어왔다(그 그룹을 고르고 그룹 화면을 연다).
     case joined(groupID: String, name: String)
-    /// 승인을 기다린다.
-    case requested
+    /// 승인을 기다린다(서버가 준 요청 id — [요청 취소]에 쓴다).
+    case requested(requestID: String?)
     /// 이미 든 그룹(그 그룹을 연다).
     case alreadyMember(groupID: String)
     case notFound
@@ -372,4 +372,97 @@ package enum GroupJoinOutcome: Equatable, Sendable {
     case limitTeams
     case suspended
     case failed
+}
+
+// MARK: - 만들기 · 공개 그룹 찾기 · 미리보기 · 신고(명세 6 · 7 · 10)
+
+/// 새 그룹 만들기 칸(명세 6). 목표 처음 값은 지금 팀 만들기와 같은 60.
+package struct GroupCreateDraft: Equatable, Sendable {
+    package var name: String
+    package var isPublic: Bool
+    package var needsApproval: Bool
+    package var weeklyGoalHours: Int
+
+    package init(name: String = "", isPublic: Bool = true, needsApproval: Bool = false, weeklyGoalHours: Int = 60) {
+        self.name = name
+        self.isPublic = isPublic
+        self.needsApproval = needsApproval
+        self.weeklyGoalHours = weeklyGoalHours
+    }
+}
+
+/// `team_create` 의 답(명세 6 결과).
+package enum GroupCreateOutcome: Equatable, Sendable {
+    case created(groupID: String, name: String, invite: GroupInviteState?)
+    case notAllowed
+    case limitTeams
+    case limitCreated
+    case limitDaily
+    case nameInvalid
+    case suspended
+    case failed
+}
+
+/// 공개 그룹 목록 한 줄 · 미리보기 머리(`team_public_list` 줄 · `team_preview` — 계약 l.405-406).
+package struct GroupPublicRowState: Equatable, Identifiable, Sendable {
+    package let id: String
+    package var name: String
+    package var memberCount: Int
+    package var weeklyGoalHours: Int?
+    package var isPublic: Bool
+    /// 승인제(join_policy = approval).
+    package var needsApproval: Bool
+    /// 이미 든 그룹 — '내 그룹' 칩(단추 없음).
+    package var isMember: Bool
+    /// 내가 보낸 요청이 승인을 기다린다(요청 id).
+    package var pendingRequestID: String?
+
+    package init(id: String, name: String, memberCount: Int, weeklyGoalHours: Int? = nil, isPublic: Bool = true,
+                 needsApproval: Bool = false, isMember: Bool = false, pendingRequestID: String? = nil) {
+        self.id = id
+        self.name = name
+        self.memberCount = memberCount
+        self.weeklyGoalHours = weeklyGoalHours
+        self.isPublic = isPublic
+        self.needsApproval = needsApproval
+        self.isMember = isMember
+        self.pendingRequestID = pendingRequestID
+    }
+}
+
+/// 공개 목록 한 쪽(`next` = 다음 쪽 커서, nil 이면 끝).
+package struct GroupPublicPage: Equatable, Sendable {
+    package var rows: [GroupPublicRowState]
+    package var next: String?
+
+    package init(rows: [GroupPublicRowState], next: String? = nil) {
+        self.rows = rows
+        self.next = next
+    }
+}
+
+/// 초대 링크 미리보기(`team_preview` — 명세 10).
+package enum GroupPreviewOutcome: Equatable, Sendable {
+    case found(GroupPublicRowState)
+    case notFound
+    case expired
+    case usedUp
+    case full
+    case alreadyMember(groupID: String)
+    case failed
+}
+
+/// 신고 대상(명세 7-3 — 그룹 이름 · 대화 글 공용).
+package enum GroupReportTarget: Equatable, Sendable {
+    case group(groupID: String)
+    case chatMessage(groupID: String, messageID: Int64)
+}
+
+/// 신고 이유(명세 7-3).
+package enum GroupReportReason: String, CaseIterable, Sendable {
+    case abuse
+    case sexual
+    case spam
+    case impersonation
+    case other
 }

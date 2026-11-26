@@ -33,6 +33,17 @@ if (releaseDuelsEnabled) {
         )
     }
 }
+// QA 시험 판 깃발(11-28 대표 #d_f2ORsvVLohMK — 켜는 날 전에 이 맥 에뮬레이터로 구글·애플 로그인을 미리 해 본다). **기본 꺼짐.**
+// debug·stub 은 언제나 false 다(아래 defaultConfig — QaBuildFlagTest 가 잰다). release 만 Gradle 속성 aingcheck.qa.forceSocial(true|false, 없으면 false)을
+// 읽어 BuildConfig.QA_FORCE_SOCIAL 에 싣는다. 켠 판은 로그인 화면이 서버 문(social_login)과 상관없이 구글·애플 단추를 그리고 '시험용' 표식을 단다
+// (SocialLoginDebugOverride — 바꾸는 것은 로그인 화면뿐). 겉으로도 다르게: versionName 꼬리 -qa · 빌드 도장 끝 ;qa=1.
+// 입구는 release-android.sh qa 하나다(운영 구성 + 그 자리에서 만든 버리는 키 · 보편 APK 만 · AAB·장부 없음).
+// **Play 에 오를 수 없다**: release-android.sh build(Play 판)는 산출물 dex 의 QA_FORCE_SOCIAL 이 false 인지 판정한다(dex.qaForceSocial).
+val qaForceSocial: Boolean = when (val v = providers.gradleProperty("aingcheck.qa.forceSocial").orNull?.trim()) {
+    null, "", "false" -> false
+    "true" -> true
+    else -> throw GradleException("aingcheck.qa.forceSocial 는 true 또는 false 다('$v')")
+}
 // 빌드 도장(기억 binary-verification-needs-build-time): release 의 BuildConfig.RELEASE_STAMP 에 빌드 시각·커밋·판 번호·판돈 깃발을 싣는다.
 // proguard-rules.pro 가 이 필드를 지키므로 산출물 dex 에 글자 그대로 남는다 — 출시 스크립트가 영수증과 대조한다.
 // 둘 다 없으면(게이트·CI 의 assembleRelease) 빈 글자다(빌드마다 다시 컴파일되지 않게). 하나만 있으면 멈춘다.
@@ -62,6 +73,7 @@ android {
             (((groovy.json.JsonSlurper().parse(rootDir.resolve("scripts/bake-aing/config.json")) as Map<*, *>)["bundles"] as Map<*, *>)["androidDefault"] as Map<*, *>)["budget"].toString(),
         )
         buildConfigField("boolean", "DUELS_ENABLED", "false")
+        buildConfigField("boolean", "QA_FORCE_SOCIAL", "false")
         buildConfigField("String", "RELEASE_STAMP", "\"\"")
     }
     signingConfigs {
@@ -85,9 +97,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("boolean", "DUELS_ENABLED", releaseDuelsEnabled.toString())
+            buildConfigField("boolean", "QA_FORCE_SOCIAL", qaForceSocial.toString())
+            // QA 시험 판은 badging 의 versionName 이 1.0.0-qa 처럼 보인다. 판 신원(BuildIdentity — 서버에 가는 K4)과 도장의 version 칸은 그대로다.
+            if (qaForceSocial) versionNameSuffix = "-qa"
             val stamp = if (releaseBuildTime == null) "" else
                 "aingcheck-release;build=${defaultConfig.versionCode};version=${defaultConfig.versionName};" +
-                    "time=$releaseBuildTime;sha=$releaseGitSha;duels=${if (releaseDuelsEnabled) 1 else 0}"
+                    "time=$releaseBuildTime;sha=$releaseGitSha;duels=${if (releaseDuelsEnabled) 1 else 0}" +
+                    (if (qaForceSocial) ";qa=1" else "")
             buildConfigField("String", "RELEASE_STAMP", "\"$stamp\"")
             signingConfigs.findByName("upload")?.let { signingConfig = it }
         }

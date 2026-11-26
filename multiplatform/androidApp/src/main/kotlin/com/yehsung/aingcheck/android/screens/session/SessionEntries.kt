@@ -11,6 +11,14 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,8 +30,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import com.yehsung.aingcheck.android.auth.SocialLoginDebugOverride
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.session.AuthRoute
@@ -39,6 +49,8 @@ import com.yehsung.aingcheck.ui.screens.session.SessionGraphemes
 import com.yehsung.aingcheck.ui.screens.session.SignUpScreen
 import com.yehsung.aingcheck.ui.screens.session.SocialSignInActions
 import com.yehsung.aingcheck.ui.screens.session.UpdateRequiredScreen
+import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingTheme
 
 /**
  * 로그인 아래 화면 경로를 글자로(프로세스 죽음 뒤에도 남게 — rememberSaveable). 이메일은 경로에 들어간다(그 화면의 입력값이다).
@@ -152,7 +164,8 @@ fun SignedOutEntry(
  * 로그인(Dest.Login). 아래 화면으로 가는 길 셋은 부르는 쪽이 정한다.
  * 〔판 10 WP-16〕 켜는 날부터(서버 문 `social_login`) 머리 아래에 구글·애플 단추([social] — 셸이 내린 소셜 로그인 스토어)를 두고 이메일 칸은 기존 계정
  * 로그인으로 남긴다. 화면이 사라지면(로그인됨) 소셜 한 줄을 지운다 — 기다리는 브라우저 로그인은 버리지 않는다(Activity 가 다시 서도 복귀를 받게).
- * [socialForced] 는 debug 변형의 시험 스위치(SocialLoginDebugOverride — release · stub 은 늘 false): 켜는 날 전에도 단추를 그린다.
+ * [socialForced] 는 debug 변형 · QA 시험 판의 시험 스위치(SocialLoginDebugOverride — stub · 보통 release 는 늘 false): 켜는 날 전에도 단추를 그린다.
+ * [qaBuild] 는 QA 시험 판(release-android.sh qa — 11-28 대표 #d_f2ORsvVLohMK)일 때만 true: 오른쪽 위에 '시험용' 표식을 단다. 그 밖은 지금 화면 그대로다.
  */
 @Composable
 fun LoginEntry(
@@ -164,10 +177,33 @@ fun LoginEntry(
     social: SocialSignInActions = rememberSocialSignInActions(),
     socialNotice: String? = rememberSocialSignInNotice(),
     socialForced: Boolean = SocialLoginDebugOverride.forced.collectAsState().value,
+    qaBuild: Boolean = SocialLoginDebugOverride.qaBuild(),
 ) {
     val store = LocalSocialSignIn.current
     DisposableEffect(store) { onDispose { store?.clearNotice() } }
-    LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier, social = social, socialNotice = socialNotice, socialForced = socialForced)
+    if (!qaBuild) {
+        LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, modifier, social = social, socialNotice = socialNotice, socialForced = socialForced)
+    } else {
+        Box(modifier.fillMaxSize()) {
+            LoginScreen(session, onSignUp, onPasswordReset, onConfirmExit, Modifier, social = social, socialNotice = socialNotice, socialForced = socialForced)
+            QaBuildMarker(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = AingDimens.space2, end = AingDimens.sideMargin))
+        }
+    }
+}
+
+/** QA 시험 판 표식 — 작은 '시험용' 꼬리표(로그인 화면 오른쪽 위). 운영 서버를 가리키는 판이라 Play 판과 한눈에 갈리게 한다. */
+@Composable
+internal fun QaBuildMarker(modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    Text(
+        SocialLoginDebugOverride.QA_MARKER_TEXT,
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.danger,
+        modifier = modifier
+            .testTag(SocialLoginDebugOverride.QA_MARKER_TAG)
+            .background(colors.dangerTint, RoundedCornerShape(percent = 50))
+            .padding(horizontal = AingDimens.space2, vertical = AingDimens.space1),
+    )
 }
 
 /**

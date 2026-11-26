@@ -1,5 +1,6 @@
 // 계약: server-contract.md §3-2(team_create · team_public_list · team_preview · team_join · team_join_public · team_request_cancel) · §1-1 상한 · §1-2 이름 ·
 //       §13-5(만들기 자격 — 중립 문구) · §13-2 ◇38(링크는 서버 값 그대로) · ◇39(이름 가림) · §13-7 · checkcore-group-layer.md §3-3 (g1) · WBS WP-07 · layout-B.md
+// 계약: server-contract.md §13-7 (team_preview team.is_member — 11-26 서버 안정화 더함) · 〔WP-22〕 '이미 든 그룹이에요 [열기]' = 아이폰 GroupsText.alreadyMember · open
 // 〔판 10 · WP-07〕 그룹 화면 ① 글자(목록 · 만들기 · 공개 찾기 · 코드로 들어가기). WP-03 의 [GroupsText] 옆에 둔다(그 파일은 소속 줄 몫).
 package com.yehsung.aingcheck.core.stores.groups
 
@@ -220,7 +221,11 @@ object GroupListText {
     fun limitTeams(max: Long): String = "그룹은 ${max}개까지 들 수 있어요"
     const val requested: String = "가입 요청을 보냈어요 · 받아 주면 알려 드려요"
     fun joined(name: String): String = "‘$name’ 그룹에 들어왔어요"
-    const val alreadyMember: String = "이미 든 그룹이에요 · 그 그룹을 보여 드려요"
+    /** 이미 든 그룹(`team_preview` ok + is_member · `team_join` already_member). 〔WP-22〕 아이폰 `GroupsText.alreadyMember` 와 같은 글자. */
+    const val alreadyMember: String = "이미 든 그룹이에요"
+
+    /** 〔WP-22〕 이미 든 그룹을 여는 단추(아이폰 `GroupsText.open`). */
+    const val open: String = "열기"
     const val joinSuspended: String = "이용이 정지돼 지금은 그룹에 들어갈 수 없어요"
     const val joinNotEnabled: String = "아직 그룹에 들어갈 수 없어요 · 곧 열려요"
     const val joinFailed: String = "들어가지 못했어요 · 잠시 뒤 다시 해 주세요"

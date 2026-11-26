@@ -2,9 +2,13 @@
 //       Phase B 부터 로그인 뒤 미리보기) · §13-6 A(legacy 동안 옛 길) · WBS WP-13 · A-30
 // 〔판 10 · WP-13〕 폰 앱 모델의 초대 링크 · 그룹 라우트: 로그아웃(실행 복원 · 로그인 화면)에도 링크를 쥐고 → 로그인 뒤 서버 문 재확인을 기다려 → 문이 열렸으면
 // 들어가기 시트, 닫혔으면 지금 탭(무소속 = 판 9 합류 카드에 코드 · 팀이 있으면 '곧 열려요' 한 줄). 그룹 라우트는 문이 닫혀 있으면 지금 탭으로 접는다.
+// 계약: server-contract.md §13-7 (team_preview team.id · team.is_member — 11-26 서버 안정화 더함) — WP-22: 링크로 연 시트도 같은 규칙(ok + is_member →
+//   '이미 든 그룹이에요 [열기]'를 서버 id 로 · 들어가기 0회).
 package com.yehsung.aingcheck.feature.phone.app
 
 import com.yehsung.aingcheck.core.session.SessionPhase
+import com.yehsung.aingcheck.core.stores.groups.GroupAlreadyMember
+import com.yehsung.aingcheck.core.stores.groups.GroupJoinStore
 import com.yehsung.aingcheck.core.stores.now.NowText
 import com.yehsung.aingcheck.feature.phone.PhoneHarness
 import com.yehsung.aingcheck.feature.phone.Reply
@@ -152,6 +156,35 @@ class PhoneInviteLinkTest {
         assertFalse(noChat.app.groups.chatOpen)
         noChat.app.openRoute(PhoneRouteTarget.TeamChat("t-1"))
         assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Group("t-1"))), noChat.app.router.drainRequests())
+    }
+
+    /**
+     * 〔WP-22〕 이미 든 그룹의 링크(만료된 코드여도 서버는 그룹원에게 ok + is_member): 링크가 여는 시트(조립은 이 코드로 [GroupJoinStore] 를 만든다 —
+     * androidApp GroupJoinEntry)가 들어가기 대신 '이미 든 그룹이에요 [열기]'를 서버 id 로 세운다. 이름 · 내 목록으로 짐작하지 않고, 들어가기는 0회.
+     */
+    @Test
+    fun signedInInviteToMyOwnGroupShowsAlreadyMember() = runTest {
+        val h = PhoneHarness(this)
+        h.serverMode = TestServerMode.group
+        h.route = { r ->
+            if (r.rpcName == "team_preview") {
+                Reply.Json("""{"status":"ok","team":{"id":"TEAM-1","is_member":true,"name":"아잉 데모팀","member_count":3,"weekly_goal_hours":40,"join_policy":"open","visibility":"public"}}""")
+            } else {
+                null
+            }
+        }
+        h.signIn()
+        assertTrue(h.app.handleOpenRoute(invite))
+        assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(invite)), h.app.router.drainRequests())
+        val sheet = GroupJoinStore(h.app.groups, invite.code)
+        sheet.appear()
+        advanceUntilIdle()
+        assertEquals(GroupAlreadyMember("team-1"), sheet.alreadyMember, "서버 id(소문자로)로 연다")
+        assertFalse(sheet.canJoin)
+        assertEquals(1, h.count("team_preview"))
+        assertEquals(0, h.count("team_join"))
+        assertEquals(0, h.count(ServerModeFixtures.TEAM_MINE), "내 목록이 이미 그 그룹을 안다 — 다시 읽지 않는다")
+        h.assertClean()
     }
 
     /** 로그인한 채 받은 링크(앱이 떠 있을 때 — 가장 흔한 길)는 바로 연다(쥐지 않는다). */

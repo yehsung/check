@@ -5,6 +5,8 @@
 //  ① 스냅숏(밝음 — W4c 하네스의 세 판정: 세 번 그려 같다 · 골든과 같다 · 한 군데 다른 기준선은 다르다). 골든: ui/snapshots/screens/groups/desktop/.
 //  ② 화면 의미: 목록 줄 누름 = 상세 · 동그라미 = 고르기 · 코드가 있어야 [들어가기] · 정지면 입구가 꺼짐 · 문 닫힘(legacy)은 안내만 하고 새 RPC 0회 ·
 //     못 만듦은 양식 없이 중립 한 줄 · 요청 보냄이면 [요청 거두기] · 들어옴이면 [그룹 보기] + 내 근무 줄.
+// 〔판 10 · WP-22〕 계약 §13-7(team_preview is_member — 11-26 서버 안정화 더함): 이미 든 그룹이면 들어가기 대신 '이미 든 그룹이에요 [열기]' — 서버 id 로
+//     그 그룹 · id 가 없으면 그룹 목록 · 승인제 줄 없음 · 기다리는 동안 [열기] 돌림표.
 package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.stores.groups.GroupAlreadyMember
 import com.yehsung.aingcheck.core.stores.groups.GroupCancelResult
 import com.yehsung.aingcheck.core.stores.groups.GroupCreateStore
 import com.yehsung.aingcheck.core.stores.groups.GroupDiscoverStore
@@ -400,6 +403,58 @@ class GroupScreensDesktopTest {
         onNodeWithTag(GroupTags.OPEN_GROUP).performClick()
         assertEquals(listOf("g-2"), opened)
     }
+
+    /** 〔WP-22〕 이미 든 그룹(미리보기 ok + is_member): [들어가기] 없음 · '이미 든 그룹이에요' · [열기] = 서버 id(없으면 그룹 목록) · 승인제 줄 없음. */
+    @Test
+    fun alreadyMemberSheetOpensByServerID(): Unit = runComposeUiTest {
+        val opened = mutableListOf<String>()
+        var lists = 0
+        val member = mutableStateOf(GroupJoinSheetRules.alreadyMember(GroupAlreadyMember("g-2"), pending = false))
+        setContent {
+            frame(JOIN_TALL_H) {
+                val code = remember { TextFieldState("ABCD1234") }
+                GroupJoinContent(
+                    open = true, suspended = false, code = code, isChecking = false,
+                    preview = GroupPreview(name = "아잉 개발", memberCount = 7, joinPolicy = "approval", id = "g-2", isMember = true),
+                    previewFailure = null, canJoin = false, isJoining = false, result = member.value, isCancelling = false, cancelNotice = null, showWork = null,
+                    onPreview = {}, onJoin = {}, onCancel = {}, onClose = {}, onOpenGroup = { opened += it }, onOpenGroups = { lists += 1 },
+                )
+            }()
+        }
+        waitForIdle()
+        onNodeWithTag(GroupTags.JOIN_SUBMIT).assertDoesNotExist()
+        onNodeWithText(GroupListText.alreadyMember).assertExists()
+        onNodeWithText("이미 든 그룹이에요").assertExists()
+        onNodeWithText(GroupListText.previewPolicy(GroupPreview(joinPolicy = "approval"))!!).assertDoesNotExist()
+        onNodeWithText(GroupListText.open).assertExists()
+        onNodeWithTag(GroupTags.OPEN_GROUP).assertIsEnabled().performClick()
+        assertEquals(listOf("g-2"), opened, "서버 id 로 그 그룹을 연다")
+        assertEquals(0, lists)
+
+        member.value = GroupJoinSheetRules.alreadyMember(GroupAlreadyMember("g-2"), pending = true)
+        waitForIdle()
+        onNodeWithTag(GroupTags.OPEN_GROUP).assertIsNotEnabled()
+
+        member.value = GroupJoinSheetRules.alreadyMember(GroupAlreadyMember(null), pending = false)
+        waitForIdle()
+        onNodeWithTag(GroupTags.OPEN_GROUP).performClick()
+        assertEquals(1, lists, "id 를 모르면 그룹 목록(짐작하지 않는다)")
+        assertEquals(listOf("g-2"), opened)
+    }
+
+    /** 〔WP-22〕 들어가기 결과 already_member 도 같은 글자 · [열기](들어옴은 [그룹 보기] 그대로). */
+    @Test
+    fun joinAlreadyMemberResultUsesOpenButton() {
+        val already = assertNotNullModel(GroupJoinSheetRules.result(GroupJoinOutcome.AlreadyMember("g-2"), GroupListText.alreadyMember))
+        assertTrue(already.alreadyMember)
+        assertEquals("g-2", already.openTeamID)
+        assertEquals(false, already.opensGroupList)
+        val joined = assertNotNullModel(GroupJoinSheetRules.result(GroupJoinOutcome.Joined("g-2"), GroupListText.joined("아잉 개발")))
+        assertEquals(false, joined.alreadyMember, "들어옴은 [그룹 보기] 그대로")
+        assertEquals(null, GroupJoinSheetRules.alreadyMember(null, pending = false))
+    }
+
+    private fun assertNotNullModel(model: GroupJoinResultModel?): GroupJoinResultModel = kotlin.test.assertNotNull(model)
 
     // ---------------------------------------------------------------- 조립
 

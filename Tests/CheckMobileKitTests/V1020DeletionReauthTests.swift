@@ -204,9 +204,15 @@ struct V1020DeletionReauthTests {
         let service = harness.model.context.service
         let plain = try service.socialAuthorizeURL(provider: .google, redirectTo: MobileSocialSignInStore.redirectURL, codeChallenge: "c")
         #expect(!(plain.query ?? "").contains("prompt="))
-        let reauthURL = try service.socialAuthorizeURL(provider: .google, redirectTo: MobileSocialSignInStore.redirectURL, codeChallenge: "c",
-                                                       extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google))
+        let reauthURL = AccountDeletionReauth.authorizeURL(plain, provider: .google)
         #expect(reauthURL.absoluteString == plain.absoluteString + "&prompt=select_account", "앞 칸은 평소 주소와 한 글자도 같아야 한다: \(reauthURL)")
+        // 0312dba4 의 extraQueryItems 길과 같은 바이트 · 이미 있으면 바꿔 끼워 두 번 붙지 않는다 · 애플은 그대로.
+        let viaExtra = try service.socialAuthorizeURL(provider: .google, redirectTo: MobileSocialSignInStore.redirectURL, codeChallenge: "c",
+                                                      extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google))
+        #expect(viaExtra == reauthURL)
+        let twice = AccountDeletionReauth.authorizeURL(reauthURL, provider: .google)
+        #expect((URLComponents(url: twice, resolvingAgainstBaseURL: false)?.queryItems ?? []).filter { $0.name == "prompt" }.count == 1)
+        #expect(AccountDeletionReauth.authorizeURL(plain, provider: .apple) == plain)
         #expect(AccountDeletionReauth.authorizeQueryItems(.apple).isEmpty && AccountDeletionReauth.prefersEphemeralBrowser)
 
         let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSocialViews.swift")
@@ -217,7 +223,14 @@ struct V1020DeletionReauthTests {
         let signInBody = store[signIn.upperBound..<reauth.lowerBound]
         #expect(signInBody.contains("ephemeral: false") && !signInBody.contains("ephemeral: true"), "평소 로그인이 바뀌었다")
         #expect(store[reauth.upperBound...].contains("ephemeral: AccountDeletionReauth.prefersEphemeralBrowser"))
-        #expect(store[reauth.upperBound...].contains("extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google)"))
+        #expect(store[reauth.upperBound...].contains("AccountDeletionReauth.authorizeURL(login, provider: .google)"))
+        // 9물결: 잠금 판정 · '다른 계정' 글자도 공용 층 한 곳.
+        #expect(MeText.deleteAccountMismatch == AccountDeletionCommonText.accountMismatch)
+        #expect(!AccountDeletionReauth.closeLocked(isDeleting: true, reauthenticating: true)
+                && AccountDeletionReauth.closeLocked(isDeleting: true, reauthenticating: false)
+                && !AccountDeletionReauth.closeLocked(isDeleting: false, reauthenticating: false))
+        let settings = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeStoreSettings.swift").filter { !$0.isWhitespace }
+        #expect(settings.contains("AccountDeletionReauth.closeLocked(isDeleting:isDeletingAccount,reauthenticating:isReauthenticatingForDeletion)"))
     }
 
     // MARK: 4. 언제든 그만두기

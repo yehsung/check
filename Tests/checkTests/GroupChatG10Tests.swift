@@ -151,6 +151,19 @@ struct GroupChatG10Tests {
         #expect(store.groupChat.bubbles.map(\.count) == [1] && store.groupChat.bubbles.first?.senderName == "준호")
     }
 
+    @Test("안 읽은 목록 — message_id 없는 last 는 '마지막 글 없음'(빠짐 · null) · 있으면 그대로 · 다른 칸은 그대로(안드로이드 판 10 과 같은 판정)")
+    func unreadLastNeedsMessageID() {
+        let kept = F.decode(GroupChatUnreadItem.self, #"{"team_id":"t1","unread":2,"last":{"message_id":7,"from_display_name":"민지","preview":"안녕"},"muted":true}"#)
+        #expect(kept.teamId == "t1" && kept.unread == 2 && kept.muted == true)
+        #expect(kept.last?.messageId == 7 && kept.last?.preview == "안녕")
+        let missing = F.decode(GroupChatUnreadItem.self, #"{"team_id":"t1","unread":2,"last":{"from_display_name":"민지","preview":"안녕"}}"#)
+        #expect(missing.last == nil && missing.unread == 2, "id 없는 last 를 남겼다")
+        let null = F.decode(GroupChatUnreadItem.self, #"{"team_id":"t1","unread":0,"last":{"message_id":null,"preview":"사진"}}"#)
+        #expect(null.last == nil)
+        let none = F.decode(GroupChatUnreadItem.self, #"{"team_id":"t1","last":null}"#)
+        #expect(none.last == nil && none.unread == nil && none.muted == nil)
+    }
+
     @Test("내 글 판정 — last.mine 이 정본(이름이 내 별명이어도 mine=false 면 남의 글 · 이름이 달라도 mine=true 면 내 글) · 칸이 없으면 옛 길")
     func serverMineWins() {
         let store = groupScreenStore("g10-mine", bootstrap: G2.boot())

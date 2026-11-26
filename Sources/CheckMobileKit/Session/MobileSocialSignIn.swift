@@ -227,9 +227,9 @@ package final class MobileSocialSignInStore {
             guard let web else { return .failed(MobileSocialText.reauthFailed(.google)) }
             let verifier = PKCE.makeVerifier()
             do {
-                let url = try service.socialAuthorizeURL(provider: .google, redirectTo: Self.redirectURL,
-                                                         codeChallenge: PKCE.challenge(for: verifier),
-                                                         extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google))
+                let login = try service.socialAuthorizeURL(provider: .google, redirectTo: Self.redirectURL,
+                                                           codeChallenge: PKCE.challenge(for: verifier))
+                let url = AccountDeletionReauth.authorizeURL(login, provider: .google)   // 공용 층 한 곳(9물결) — 같은 칸이면 바꿔 끼움
                 guard let callback = try await web.callback(for: url, callbackScheme: Self.callbackScheme,
                                                             ephemeral: AccountDeletionReauth.prefersEphemeralBrowser) else { return .cancelled }
                 guard reauthCancelledSerial != serial else { return .cancelled }

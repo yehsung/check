@@ -242,8 +242,11 @@ extension MeStore {
         return accountDeletionIsSocial || !accountDeletionPassword.isEmpty
     }
 
-    /// 시트 ✕ 를 잠글까 — 서버에 지우기를 보내는 몇 초만. 다시 확인 창이 떠 있는 동안은 풀어 둔다(누르면 `cancelAccountDeletionReauth`).
-    package var accountDeletionLocksClose: Bool { isDeletingAccount && !isReauthenticatingForDeletion }
+    /// 시트 ✕ 를 잠글까 — 서버에 지우기를 보내는 몇 초만. 다시 확인 창이 떠 있는 동안 · 창이 닫힌 뒤 코드를 바꾸는 동안은 풀어 둔다
+    /// (누르면 `cancelAccountDeletionReauth`). 판정은 공용 층 한 곳(`AccountDeletionReauth.closeLocked` — 9물결 956374f0).
+    package var accountDeletionLocksClose: Bool {
+        AccountDeletionReauth.closeLocked(isDeleting: isDeletingAccount, reauthenticating: isReauthenticatingForDeletion)
+    }
 
     /// 〔1.0.20 · 권고안 ③〕 다시 확인 창이 떠 있으면 닫는다 — 흐름은 '다시 로그인을 마치지 않아 지우지 않았어요'로 끝난다. 아니면 아무 일도 없다.
     package func cancelAccountDeletionReauth() {

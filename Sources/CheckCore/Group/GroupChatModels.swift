@@ -103,8 +103,28 @@ package struct GroupChatUnreadItem: Decodable, Equatable, Sendable {
     package var muted: Bool?
 }
 
+extension GroupChatUnreadItem {
+    private enum CodingKeys: String, CodingKey {
+        case teamId
+        case unread
+        case last
+        case muted
+    }
+
+    /// `last` 에 `message_id` 가 없으면(빠짐 · null) **마지막 글이 없는 것**으로 읽는다 — 계약 §13-7 의 last 는 글 한 줄이고 글은 id 로 가른다
+    /// (말풍선 · 미리보기가 id 없는 줄을 반쯤 쓰지 않게). 안드로이드 판 10 과 같은 판정(11-27 골든 3부 차이 ① 결정). 다른 칸은 지금과 같이 읽는다.
+    package init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        teamId = try c.decode(String.self, forKey: .teamId)
+        unread = try c.decodeIfPresent(Int.self, forKey: .unread)
+        last = try c.decodeIfPresent(GroupChatLastMessage.self, forKey: .last).flatMap { $0.messageId == nil ? nil : $0 }
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted)
+    }
+}
+
 /// `team_chat_unread.items[].last` `{message_id, from_display_name, preview, created_at}`(계약 §13-7). 목록 한 줄 미리보기용.
 package struct GroupChatLastMessage: Decodable, Equatable, Sendable {
+    /// 모양은 옵셔널로 둔다(따로 읽을 때 깨지지 않게). `team_chat_unread` 목록에서는 이 칸이 없는 last 를 버린다(`GroupChatUnreadItem`).
     package var messageId: Int64?
     /// 탈퇴한 사람 글은 서버가 "탈퇴한 사용자"로 준다.
     package var fromDisplayName: String?

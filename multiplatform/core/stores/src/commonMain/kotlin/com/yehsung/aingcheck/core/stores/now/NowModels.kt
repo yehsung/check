@@ -110,6 +110,17 @@ object NowText {
     const val teamMemberFallbackName = "팀원"
     const val teamRosterEmpty = "아직 명단에 보일 팀원이 없어요"
     const val teamRosterUnavailable = "팀 명단을 불러오지 못했어요"
+
+    // 〔판 10 · WP-19〕 글자 규칙(대표 DV-09): 그룹 화면 문이 열렸으면([group] = `ServerGateState.groupWording`) '그룹' 낱말, 닫힌 동안(legacy)은
+    // 위 판 9 글자 그대로. 맥(`groupWording`) · 아이폰 1.0.20 · 위젯('이 그룹 · 다른 그룹')과 같은 낱말.
+
+    /** 고른 그룹 묶음 · 명단 머리(그룹 이름을 모를 때의 자리 — 위젯 [이 그룹] 과 같은 말). */
+    const val thisGroup = "이 그룹"
+    fun ourLabel(group: Boolean): String = if (group) thisGroup else ourTeam
+    fun rosterSeeAllInHeader(group: Boolean): String = if (group) "$thisGroup 전체 보기" else teamRosterSeeAllInHeader
+    fun memberFallbackName(group: Boolean): String = if (group) "그룹원" else teamMemberFallbackName
+    fun rosterEmpty(group: Boolean): String = if (group) "아직 명단에 보일 그룹원이 없어요" else teamRosterEmpty
+    fun rosterUnavailable(group: Boolean): String = if (group) "그룹 명단을 불러오지 못했어요" else teamRosterUnavailable
     const val teamRosterNoTeamBody = "지금 탭에서 팀 코드로 합류하거나 새 팀을 만들 수 있어요"
     /** "아잉 데모팀 · 1인당 주 40시간". */
     fun teamRosterSummary(teamName: String?, goalHours: Int): String {
@@ -150,6 +161,9 @@ object NowText {
     const val stopFailed = "근무를 끝내지 못했어요. 잠시 후 다시 시도해 주세요"
     const val workUnavailable = "지금은 폰에서 근무를 시작할 수 없어요"
     const val workNeedsTeam = "팀에 들어가면 근무를 시작할 수 있어요"
+
+    /** 〔WP-19〕 서버가 '소속 없음'으로 근무 시작을 거절했다 — 그룹 화면 문이 열렸으면 '그룹' 낱말(DV-09), 아니면 판 9 글자. */
+    fun workNeeds(group: Boolean): String = if (group) "그룹에 들어가면 근무를 시작할 수 있어요" else workNeedsTeam
     fun phoneWorkCaption(checkAfterSeconds: Int?): String =
         "폰을 잠가도 근무는 이어져요 · ${NowFormat.hoursMinutesText(checkAfterSeconds ?: 9_000)} 동안 앱을 안 열면 확인 알림을 보내요"
     const val macWorkCaption = "맥에서 연 근무예요 · 여기서 끝낼 수도 있어요"

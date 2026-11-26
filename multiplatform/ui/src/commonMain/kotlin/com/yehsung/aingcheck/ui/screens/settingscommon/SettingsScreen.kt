@@ -47,6 +47,7 @@ import com.yehsung.aingcheck.core.stores.me.rankSwitches
 import com.yehsung.aingcheck.core.stores.me.setRankSwitch
 import com.yehsung.aingcheck.core.stores.me.showsDuelGroupSwitch
 import com.yehsung.aingcheck.core.stores.me.showsGlobalRankSwitches
+import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import com.yehsung.aingcheck.core.wire.models.RankBoardKind
 import com.yehsung.aingcheck.core.wire.models.RankScope
 import com.yehsung.aingcheck.core.stores.me.loadMyCenterIfNeeded
@@ -108,6 +109,13 @@ object SettingsRules {
 
     /** 계정 삭제 행을 누를 수 있는가 — 로그아웃·삭제가 도는 동안은 잠근다. */
     fun accountDeletionEnabled(isSigningOut: Boolean, isDeletingAccount: Boolean): Boolean = !isSigningOut && !isDeletingAccount
+
+    /**
+     * 〔판 10 · WP-19〕 소속 센터 줄을 세울까. 조립이 켰고([enabled] — Android 만) · 그룹 화면 문이 닫혔으면(legacy) 판 9 그대로 세운다.
+     * 문이 열리면 센터는 소마(운영자 관리 그룹 — `admin_managed`) 안에서만 쓰이므로(RG-01) 그런 그룹에 든 사람에게만 세운다.
+     */
+    fun showsCenterRow(enabled: Boolean, groupWording: Boolean, groups: List<GroupSummary>): Boolean =
+        enabled && (!groupWording || groups.any { it.adminManaged == true })
 }
 
 @Composable
@@ -126,6 +134,9 @@ fun SettingsScreen(
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    // 〔WP-19〕 그룹 화면 문 · 내 그룹(소속 센터 줄 · 그룹 절 글자) — 켜는 날 · 소속이 바뀌면 다시 그린다.
+    val gate by store.context.serverGate.stateFlow.collectAsState()
+    val profile by store.context.sessionStore.profileFlow.collectAsState()
     Column(
         modifier.background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
@@ -135,7 +146,7 @@ fun SettingsScreen(
         if (notifications != null) notifications()
         AppearanceSection(appearance)
         TeamSection(store, actions)
-        AccountSection(store, actions, showsCenterRow)
+        AccountSection(store, actions, SettingsRules.showsCenterRow(showsCenterRow, gate.groupWording, profile?.groups.orEmpty()))
         InsetGroup {
             GroupRow(divider = if (showsTermsRow) RowDivider.Card else RowDivider.None, onClick = { actions.openUrl(MeText.privacyPolicyURL) }, modifier = Modifier.testTag(SettingsTags.PRIVACY_POLICY)) {
                 ChevronRowContent(MeText.privacyPolicy, trailingIcon = AppIcon.NorthEast)

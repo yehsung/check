@@ -577,12 +577,15 @@ internal fun WorkingSection(store: NowStore, phoneWorkWired: Boolean, now: Swift
     // 머리의 사람 수는 "다른 팀" 줄(또는 "근무 중인 사람이 없어요")이 이미 말하고 있어 잃는 것이 없다.
     val showRoster: (() -> Unit)? = if (store.showsTeamRosterEntry) onOpenTeamRoster else null
     // 〔판 10〕 group: 첫 묶음 머리 = 고른 그룹 이름 · 둘째 = '내 다른 그룹'. legacy 는 '우리 팀' · '다른 팀'(판 9).
-    val ourLabel = if (store.isGroupMode) store.membership?.teamName ?: NowText.ourTeam else NowText.ourTeam
+    // 〔WP-19〕 이름을 모르는 그룹 묶음은 '이 그룹'(문이 열렸을 때 — DV-09).
+    val groupWording = store.groupsOpen
+    val ourLabel = if (store.isGroupMode) store.membership?.teamName ?: NowText.ourLabel(groupWording) else NowText.ourTeam
     val otherLabel = if (store.isGroupMode) NowText.otherGroups else NowText.otherTeams
     NowSectionHeader(
         title = NowText.workingTitle(null),
         trailing = if (state == NowLoadState.loaded) NowText.peopleCount(people.size) else null,
         onShowTeamRoster = if (teammates.isEmpty()) showRoster else null,
+        groupWording = groupWording,
     )
     Column(Modifier.padding(horizontal = AingDimens.sideMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (state != NowLoadState.loaded || people.isEmpty()) {
@@ -615,7 +618,7 @@ internal fun WorkingSection(store: NowStore, phoneWorkWired: Boolean, now: Swift
 /** 절 머리. [onShowTeamRoster] 가 있으면 오른쪽 글자 대신 [우리 팀 전체 보기] 링크를 둔다. 큰 글자에서 한 줄에 안 들어가면 링크가 아래 줄로 내려간다(제목이 꺾이지 않게). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NowSectionHeader(title: String, trailing: String?, onShowTeamRoster: (() -> Unit)?) {
+private fun NowSectionHeader(title: String, trailing: String?, onShowTeamRoster: (() -> Unit)?, groupWording: Boolean = false) {
     if (onShowTeamRoster == null) {
         SectionHeader(title, trailing)
     } else {
@@ -626,7 +629,7 @@ private fun NowSectionHeader(title: String, trailing: String?, onShowTeamRoster:
             itemVerticalAlignment = Alignment.Bottom,
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge, color = AingTheme.colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
-            NowTeamRosterLink(NowText.teamRosterSeeAllInHeader, onShowTeamRoster)
+            NowTeamRosterLink(NowText.rosterSeeAllInHeader(groupWording), onShowTeamRoster, groupWording)
         }
     }
 }
@@ -636,7 +639,7 @@ private fun NowSectionHeader(title: String, trailing: String?, onShowTeamRoster:
  * 큰 글자에서는 겹침을 풀어 준다 — 글자가 44 를 넘으면 위아래 줄과 겹친다. 톡백은 어느 자리에서든 "우리 팀 전체 보기"로 읽는다.
  */
 @Composable
-private fun NowTeamRosterLink(title: String, onClick: () -> Unit) {
+private fun NowTeamRosterLink(title: String, onClick: () -> Unit, groupWording: Boolean = false) {
     val colors = AingTheme.colors
     val overlap = if (LocalDensity.current.fontScale >= TeamRosterLayout.STACK_FONT_SCALE) 0.dp else 14.dp
     Row(
@@ -648,7 +651,7 @@ private fun NowTeamRosterLink(title: String, onClick: () -> Unit) {
                 layout(placeable.width, (placeable.height - inset * 2).coerceAtLeast(0)) { placeable.place(0, -inset) }
             }
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = NowText.teamRosterSeeAllInHeader }
+            .semantics { contentDescription = NowText.rosterSeeAllInHeader(groupWording) }
             .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -684,7 +687,7 @@ private fun WorkingGroup(
                     Text(label, style = headerStyle, color = colors.label2, modifier = Modifier.semantics { heading() })
                     Text(NowText.peopleCount(people.size), style = headerStyle, color = colors.label2)
                 }
-                NowTeamRosterLink(NowText.teamRosterSeeAll, onShowRoster)
+                NowTeamRosterLink(NowText.teamRosterSeeAll, onShowRoster, store.groupsOpen)
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {

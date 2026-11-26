@@ -52,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.yehsung.aingcheck.ui.components.LocalGroupWording
 import com.yehsung.aingcheck.ui.components.LocalModalPresence
 import com.yehsung.aingcheck.ui.components.ModalPresence
 import com.yehsung.aingcheck.feature.phone.app.syncMegaphoneBannerDeferral
@@ -179,7 +180,10 @@ private fun AssembledShell(
             if (request.accept) onAccept(request.route) else phone.handleOpenRoute(RouteTargets.target(request))
         }
     }
+    // 〔판 10 · WP-19〕 화면 글자 '팀' ↔ '그룹'(DV-09) — 스토어 없이 그리는 공용 조각(차단 확인 등)이 읽는다. 켜는 날 문이 바뀌면 다시 그린다.
+    val wordingGate by phone.session.serverGate.stateFlow.collectAsState()
     CompositionLocalProvider(
+        LocalGroupWording provides wordingGate.groupWording,
         LocalScreenArt provides app.screenArt,
         LocalAppUserCharacters provides phone.characters.directory,
         // W5-c 살아 있는 미리보기(고르기 머리 · 선물 받은 뒤 그림 — W4-c §5).

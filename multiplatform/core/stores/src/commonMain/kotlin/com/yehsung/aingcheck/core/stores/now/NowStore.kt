@@ -1160,6 +1160,7 @@ class NowStore(
             now = now,
             presenceAt = presenceJudgedAt(now),
             collation = NaturalKoNameCollation,
+            group = groupsOpen,
         )
     }
 

@@ -661,7 +661,7 @@ fun BoardBlockConfirmSheet(peerName: String, onConfirm: () -> Unit, onClose: () 
                     }
                 }
             }
-            Text(BlockReportText.blockConfirmScopeNote, style = BoardText.rowSubtitle(), color = colors.label2,
+            Text(BlockReportText.blockConfirmScopeNoteText(com.yehsung.aingcheck.ui.components.LocalGroupWording.current), style = BoardText.rowSubtitle(), color = colors.label2,
                 modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))
             Text(BlockReportText.blockConfirmUndoNote(LocalBlockReportPlatform.current), style = BoardText.rowSubtitle(), color = colors.label2,
                 modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))

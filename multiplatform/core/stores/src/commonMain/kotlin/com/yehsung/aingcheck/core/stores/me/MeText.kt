@@ -609,6 +609,10 @@ object MeText {
     const val profileTitle = "프로필"
     const val displayNameLabel = "별명"
     const val displayNameHelp = "팀 목록과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
+
+    /** 〔WP-19〕 그룹 화면 문이 열렸을 때 같은 줄(맥 `DisplayNameSettingsCopy.caption(groupWording:)` 과 같은 글자 — DV-09). */
+    const val displayNameHelpGroup = "그룹 현황과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
+    fun displayNameHelpText(group: Boolean): String = if (group) displayNameHelpGroup else displayNameHelp
     const val displayNameSave = "저장"
     const val displayNameEmpty = "별명을 입력해 주세요"
     const val displayNameTaken = DisplayNameText.taken

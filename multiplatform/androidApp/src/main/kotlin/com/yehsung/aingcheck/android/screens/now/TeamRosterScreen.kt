@@ -88,7 +88,8 @@ fun TeamRosterScreen(store: NowStore, onBack: () -> Unit, modifier: Modifier = M
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(colors.background).testTag(TeamRosterTags.SCREEN)) {
-        TeamRosterTopBar(onBack, if (store.isGroupMode) store.membership?.teamName ?: NowText.ourTeam else NowText.ourTeam)
+        // 〔WP-19〕 이름을 모르는 그룹은 '이 그룹'(문이 열렸을 때 — DV-09). legacy 는 판 9 '우리 팀'.
+        TeamRosterTopBar(onBack, if (store.isGroupMode) store.membership?.teamName ?: NowText.ourLabel(store.groupsOpen) else NowText.ourTeam)
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -136,7 +137,7 @@ private fun TeamRosterBody(store: NowStore, now: SwiftDate) {
         when (store.teamLoadState) {
             NowLoadState.loading -> TeamRosterCard(Modifier.padding(top = 8.dp)) { LoadingRow() }
             NowLoadState.failed -> TeamRosterCard(Modifier.padding(top = 8.dp)) {
-                LoadFailureRow(NowText.teamRosterUnavailable, store.isRefreshing, retry = { store.refresh() })
+                LoadFailureRow(NowText.rosterUnavailable(store.groupsOpen), store.isRefreshing, retry = { store.refresh() })
             }
             NowLoadState.loaded -> TeamRosterLoaded(store, now)
         }
@@ -157,7 +158,7 @@ private fun TeamRosterLoaded(store: NowStore, now: SwiftDate) {
     val roster = store.teamRoster(now) ?: NowTeamRoster(emptyList(), emptyList())
     if (roster.isEmpty) {
         TeamRosterCard(Modifier.padding(top = 24.dp)) {
-            Text(NowText.teamRosterEmpty, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+            Text(NowText.rosterEmpty(store.groupsOpen), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
         }
     } else {
         TeamRosterGroup(NowText.teamRosterWorking, roster.working, now)

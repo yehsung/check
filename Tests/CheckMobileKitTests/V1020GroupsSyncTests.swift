@@ -129,7 +129,7 @@ import Testing
         #expect(messages[0].isMine && messages[0].kind == .text("안녕"))
         #expect(messages[1].senderName == nil && !messages[1].isMine && messages[1].sentAt == Date(timeIntervalSince1970: 1_789_000_000))
         #expect(messages[2].kind == .hiddenByOperator, "운영자가 가린 글의 본문을 보였다")
-        #expect(messages[3].kind == .photo)
+        #expect(messages[3].kind == .photo(nil, caption: nil), "서버 모양이 아닌 사진 경로를 그리려 했다")
     }
 
     @Test("리그: 내 그룹 자물쇠(비공개 · 보이게 한 사람이 정족수 미만) · 남의 그룹은 자물쇠 없음")

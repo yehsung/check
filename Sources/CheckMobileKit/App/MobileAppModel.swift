@@ -48,6 +48,10 @@ public final class MobileAppModel {
     package let groups: GroupsStore
     /// 그룹 화면 ↔ 서버(부트 · 내 그룹 · 현황 · 대화방 · 쓰기 · 실시간 새 신호 셋). 데모면 nil — 데모는 화면 상태를 바로 넣는다.
     package let groupsSync: GroupsSync?
+    /// 구글 · 애플 로그인(1.0.20 · 명세 14-1). 브라우저 창(`web`)은 iOS 조립이 넣는다.
+    package let social: MobileSocialSignInStore
+    /// 소셜 첫 로그인 별명 정하기(명세 14-3) — 루트 화면이 탭 앞에 세운다.
+    package let profileCompletion: MobileProfileCompletionStore
 
     package private(set) var isSceneActive = false
     @ObservationIgnored private var started = false
@@ -287,6 +291,13 @@ public final class MobileAppModel {
         self.games = GamesStore(context: context)
         self.me = MeStore(context: context)
         self.groupsSync = context.isDemo ? nil : GroupsSync(groups: groups, context: context)
+        self.social = MobileSocialSignInStore(session: session)
+        self.profileCompletion = MobileProfileCompletionStore(session: session)
+        // 구글 · 애플로만 든 계정의 계정 삭제 — 다시 확인은 소셜 로그인 스토어가 한다(나 탭은 그 길만 쥔다).
+        let social = self.social
+        me.socialReauth = { [weak social] provider in
+            await social?.reauthenticate(provider) ?? .failed(MobileSocialText.reauthFailed(provider))
+        }
 
         links.push = push
         links.now = now
@@ -301,6 +312,19 @@ public final class MobileAppModel {
         }
         #if DEBUG
         if context.isDemo { MobileDemoGroups.apply(to: groups) }
+        // `-AingCheckDemoSocial YES` — 로그인 · 가입 화면에 구글 · 애플 단추를 세운다(캡처용).
+        if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoSocial") { session.debugSocialLogin = true }
+        // `-AingCheckDemoProfile YES` — 소셜 첫 로그인 별명 화면(캡처용).
+        if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoProfile") { profileCompletion.debugForceShow = true }
+        // `-AingCheckForceSocialLogin YES`(DEBUG · 실서버 판에서도) — 서버 문(`features.social_login`)이 닫혀 있어도 구글 · 애플 단추를 세운다.
+        // 켜는 날 전 실기기 시험(애플 로그인 → 계정 삭제 → 애플 연결 끊기) 전용. Release 판에는 이 줄이 없다.
+        if ProcessInfo.processInfo.arguments.contains("-AingCheckForceSocialLogin") { session.debugSocialLogin = true }
+        // `-AingCheckDemoAccountDeletion apple|google` — 설정 화면에서 계정 삭제 시트를 그 공급자 길로 연다(캡처용).
+        if context.isDemo, let flag = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoAccountDeletion"),
+           ProcessInfo.processInfo.arguments.indices.contains(flag + 1),
+           let provider = SocialProvider(rawValue: ProcessInfo.processInfo.arguments[flag + 1]) {
+            session.debugAccountDeletionMethod = .social(provider, revokesApple: provider == .apple)
+        }
         #endif
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed
@@ -335,6 +359,7 @@ public final class MobileAppModel {
 
         session.onSignedIn = { [weak self] in self?.sessionDidSignIn() }
         session.onSignedOut = { [weak self] in self?.sessionDidSignOut() }
+        session.onUpdateBlocked = { [weak self] in self?.sessionDidBlockForUpdate() }
         session.onAccessTokenChanged = { [weak realtime] token in realtime?.accessTokenDidChange(token) }
     }
 
@@ -492,6 +517,21 @@ public final class MobileAppModel {
         // 내 그룹·고른 그룹(저장한 id 포함) — 남기면 다음 사람의 지금 탭·위젯에 앞 사람의 그룹이 선다.
         groupsSync?.reset()
         groups.reset()
+        social.reset()
+        profileCompletion.reset()
+    }
+
+    /// 〔1.0.20 · 명세 15〕 로그인 상태에서 막기 화면으로 갔다 — 로그아웃이 아니라 스토어 값은 그대로 두고 폴링 · 실시간만 멈춘다.
+    /// 풀리면 세션 스토어가 로그인 상태로 다시 들어가며 `sessionDidSignIn` 이 실시간 · 스토어를 다시 깨운다.
+    private func sessionDidBlockForUpdate() {
+        realtime.sessionDidSignOut()
+        groupsSync?.deactivate()
+        now.appDidEnterBackground()
+        messages.appDidEnterBackground()
+        rankings.appDidEnterBackground()
+        games.appDidEnterBackground()
+        me.appDidEnterBackground()
+        push.appDidEnterBackground()
     }
 
     private func activateStores() {

@@ -46,6 +46,12 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
     /// 1.0.20 새 종류의 줄('그룹 대화방' 등)은 그룹 문과 함께 더한다 — 그 전까지 새 종류는 서버 기본(켜짐)이다.
     package static let configurable: [PushKind] = [.message, .gomokuInvite, .feedbackReply]
 
+    /// 나 탭 설정의 토글 줄. 그룹 대화방 문이 열렸으면 메시지 바로 아래 '그룹 대화방'(1.0.20 · 명세 MS-06 · 안드로이드 판 10 과 같은 자리).
+    /// 가입 요청 · 가입 결과 · 대결 신청 같은 나머지 새 종류는 앱 안 줄을 두지 않는다(서버는 없는 키를 켜짐으로 본다).
+    package static func settingsRows(teamChatOpen: Bool) -> [PushKind] {
+        teamChatOpen ? [.message, .teamChat, .gomokuInvite, .feedbackReply] : configurable
+    }
+
     /// 권한 설명 시트의 줄(지금 넷 그대로 — 새 종류 줄은 그룹 문과 함께 정한다. `allCases` 로 그리면 열네 줄이 된다).
     package static let primerKinds: [PushKind] = [.message, .gomokuInvite, .feedbackReply, .workCheck]
 
@@ -139,8 +145,10 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .feedbackReply: return prefs.feedbackReply
         // 끌 수 없다(서버가 키를 받지 않는다) — 늘 켜짐.
         case .workCheck: return true
-        // 1.0.20 새 종류 — 아직 기기 스위치가 없다(`configurable` 밖). 서버는 없는 키를 켜짐으로 본다.
-        case .teamChat, .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
+        // 그룹 대화방(1.0.20): 기기 설정 `push_prefs.team_chat` — 키가 없으면 켜짐(계약 §5-2 · 공용 층 `isTeamChatOn`).
+        case .teamChat: return prefs.isTeamChatOn
+        // 1.0.20 새 종류 — 기기 스위치가 없다(`settingsRows` 밖). 서버는 없는 키를 켜짐으로 본다.
+        case .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
              .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
             return true
         }
@@ -152,7 +160,8 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .message: next.message = enabled
         case .gomokuInvite: next.gomokuInvite = enabled
         case .feedbackReply: next.feedbackReply = enabled
-        case .workCheck, .teamChat, .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
+        case .teamChat: next.teamChat = enabled
+        case .workCheck, .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
              .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
             break
         }

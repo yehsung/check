@@ -1,3 +1,4 @@
+import CheckCore
 import Foundation
 
 /// 지금 탭 칩 한 개(1.0.20 B안). CheckCore 의 `GroupSummary`(11-28 넘김)와 이름이 겹치지 않게 화면 쪽 이름을 쓴다 —
@@ -84,7 +85,8 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
 
 /// 대화방 글 한 줄(B안 ⑤). 읽음 숫자는 없다(MS-04 — 읽음은 1:1 에만).
 package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
-    package enum Kind: Equatable, Sendable { case text(String), photo, hiddenByOperator }
+    /// 사진 글: 그릴 수 있는 사진(서버 모양 · 이 방 경로일 때만 — 아니면 nil 자리표) + 설명(있으면).
+    package enum Kind: Equatable, Sendable { case text(String), photo(MessagePhotoAttachment?, caption: String?), hiddenByOperator }
 
     package let id: Int64
     package var isMine: Bool

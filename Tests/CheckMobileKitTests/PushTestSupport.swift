@@ -125,6 +125,8 @@ final class PushHarness {
     let rpc = BaseLockedBox<[String: MobileStubResponse]>([:])
     /// 이 이름의 RPC 가 몇 번째 부름부터 이 응답을 쓸지(401 한 번 → 성공 재현).
     let firstCallOverride = BaseLockedBox<[String: MobileStubResponse]>([:])
+    /// RPC 밖 경로(앞부분이 맞으면) → 응답. 대화방 사진 올리기(`/storage/v1/object/team-chat-photos/`) 같은 곳.
+    let pathPrefixes = BaseLockedBox<[String: MobileStubResponse]>([:])
     private let callCounts = BaseLockedBox<[String: Int]>([:])
     let access: String
     let refreshed: String
@@ -142,6 +144,7 @@ final class PushHarness {
         }
         let rpcBox = rpc
         let overrideBox = firstCallOverride
+        let prefixBox = pathPrefixes
         let counts = callCounts
         let access = access
         let refreshed = refreshed
@@ -160,7 +163,9 @@ final class PushHarness {
                 return BaseStub.authResponse(access: access, refresh: "r1", userID: PushHarness.userID)
             case "/auth/v1/logout": return .json("{}")
             case "/rest/v1/memberships": return BaseStub.membershipOK
-            default: return .missingFunction(request.path)
+            default:
+                if let hit = prefixBox.get().first(where: { request.path.hasPrefix($0.key) }) { return hit.value }
+                return .missingFunction(request.path)
             }
         }
         let environment = MobileEnvironment(

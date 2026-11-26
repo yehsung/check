@@ -893,6 +893,19 @@ package enum MeText {
 
     package static let settingsTitle = "설정"
     package static let privacySection = "공개 설정"
+    // 〔1.0.20 · 명세 12-4 · RK-02〕 그룹 모드의 순위 공개 절 — 판마다 둘 + 대결 한 쌍(안드로이드 판 10 과 같은 글).
+    package static let rankSection = "순위 공개"
+    package static let rankTokenHeader = "AI 토큰"
+    package static let rankMiniGameHeader = "미니게임"
+    package static let rankDuelHeader = "1:1 대결"
+    package static let rankGroupTitle = "내 그룹 순위에 보이기"
+    package static let rankGlobalTitle = "전체 순위 공개"
+    package static let rankTokenGroupDetail = "끄면 내 그룹 사람들의 AI 토큰 순위에 내 사용량이 안 보여요."
+    package static let rankMiniGameGroupDetail = "끄면 내 그룹 사람들의 미니게임 순위에 내 기록이 안 보여요."
+    package static let rankDuelGroupDetail = "끄면 내 그룹 사람들의 대결 순위에 내 전적이 안 보여요."
+    package static let rankGlobalDetail = "켜면 전체 순위 공개를 켠 사람끼리 서로 보여요."
+    package static let rankMiniGameGlobalDetail = "켜면 전체 순위 공개를 켠 사람끼리 서로 보여요 · 미니게임 상금도 켠 사람끼리 겨뤄요."
+    package static let rankSwitchesLoadFailed = "전체 순위 공개 설정을 불러오지 못했어요"
     package static let tokenPublicTitle = "AI 토큰 사용량 공개"
     package static let tokenPublicDetail = "끄면 AI 토큰 순위판에서 내 사용량이 다른 사람에게 보이지 않아요."
     package static let miniGamePublicTitle = "미니게임 순위 공개"
@@ -915,8 +928,9 @@ package enum MeText {
         case .feedbackReply: return "보낸 제보에 답장이 오면 알려 줘요."
         // 토글 목록(`PushKind.configurable`)에는 없다 — 끌 수 없는 알림이다. 빠짐없는 switch 라 문장만 둔다.
         case .workCheck: return "폰으로 연 근무를 2시간 30분 넘게 확인하지 않으면 한 번 물어봐요."
-        // 1.0.20 새 종류 — 아직 토글 목록 밖(그룹 문과 함께 줄을 더한다). 빠짐없는 switch 라 문장만 둔다.
-        case .teamChat: return "그룹 대화방에 새 글이 오면 알려 줘요."
+        // 1.0.20 — 그룹 대화방 문이 열렸을 때만 토글 줄이 선다(`PushKind.settingsRows`). 안드로이드 판 10 과 같은 글.
+        case .teamChat: return "내 그룹 대화방에 새 글이 오면 알려 줘요."
+        // 1.0.20 새 종류 — 토글 목록 밖. 빠짐없는 switch 라 문장만 둔다.
         case .teamJoinRequest: return "누가 내 그룹에 들어오고 싶어 하면 알려 줘요."
         case .teamJoinResult: return "보낸 가입 요청이 처리되면 알려 줘요."
         case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite:
@@ -999,6 +1013,17 @@ package enum MeText {
     package static let deleteAccountPasswordHelp = "본인 확인을 위해 비밀번호를 다시 입력해 주세요."
     package static let deleteAccountConfirm = "영구 삭제"
     package static let deletingAccount = "지우는 중…"
+    /// 〔1.0.20〕 구글 · 애플로만 든 계정에 비밀번호 길로 들어왔을 때(안드로이드 판 10 과 같은 글).
+    package static let deleteAccountSocialReauth = "구글·애플로 가입한 계정이에요 · 가입한 계정으로 다시 로그인하면 지워져요"
+    /// 〔1.0.20〕 재로그인 창을 닫았다(아무것도 지우지 않았다).
+    package static let deleteAccountSocialCancelled = "다시 로그인을 마치지 않아 계정을 지우지 않았어요"
+    /// 〔1.0.20〕 재로그인이 다른 사람이었다(그 세션만 닫았다).
+    package static let deleteAccountSocialMismatch = "가입한 계정과 다른 계정으로 로그인했어요 · 이 계정을 만든 구글·애플 계정으로 다시 시도해 주세요"
+
+    /// 〔1.0.20〕 소셜 계정 삭제 화면의 본인 확인 줄(비밀번호 칸 자리 — 안드로이드 판 10 과 같은 글).
+    package static func deleteAccountSocialHelp(_ providerName: String) -> String {
+        "[영구 삭제]를 누르면 \(providerName) 로그인 창이 열려요 · 가입한 \(providerName) 계정으로 다시 로그인하면 지워져요"
+    }
 
     /// 실패 이유 → 문장(세션 스토어는 갈래만 돌려준다). 원인과 할 일을 말하고, 원문 서버 예외는 절대 싣지 않는다.
     package static func deleteAccountFailure(_ reason: MobileAccountDeletionFailure) -> String {
@@ -1013,6 +1038,9 @@ package enum MeText {
         // 앱이 서버 배포보다 먼저 나간 창 — "고장"이 아니라 "아직"이라고 말하고, 기다리는 것 말고 할 수 있는 일(제보)도 준다.
         case .serverNotReady: return "계정 삭제가 아직 서버에 준비되지 않았어요 — 잠시 뒤 다시 시도하거나 제보로 알려 주세요"
         case .rejected: return "계정을 지우지 못했어요 — 잠시 뒤 다시 시도해 주세요"
+        case .socialReauthRequired: return deleteAccountSocialReauth
+        case .socialReauthCancelled: return deleteAccountSocialCancelled
+        case .socialAccountMismatch: return deleteAccountSocialMismatch
         }
     }
 

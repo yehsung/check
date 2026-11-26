@@ -56,7 +56,11 @@ public struct MobileRootView: View {
         case .launching:
             MobileLaunchingView()
         case .needsUpdate(let minBuild):
-            MobileUpdateRequiredView(minBuild: minBuild, currentBuild: model.session.appInfo.build)
+            MobileUpdateRequiredView(minBuild: minBuild, currentBuild: model.session.appInfo.build,
+                                     serverMessage: model.session.updateMessage,
+                                     isRechecking: model.session.isRecheckingServerGate) {
+                model.session.recheckServerGate(.manual)
+            }
         case .signedOut:
             // w16: 데모 라우트 `signup` · `signup/create` · `reset` 은 로그인 아래 화면을 바로 연다(앱스토어 스크린샷). 실제 실행은 nil.
             MobileLoginView(session: model.session, initialRoute: MobileAuthRoute.demo(model.environment.demoRoute))

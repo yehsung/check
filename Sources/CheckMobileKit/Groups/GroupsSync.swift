@@ -50,7 +50,8 @@ package final class GroupsSync {
 
     // MARK: - 사건
 
-    /// 로그인 뒤 · 앞으로 올 때. 5분 박자를 건다 — 그 순간의 부트는 세션 스토어가 이미 물었다(로그인 직후 · `appDidBecomeActive`).
+    /// 로그인 뒤 · 앞으로 올 때. 5분 박자를 건다 — 그 순간의 서버 문은 세션 스토어가 이미 물었다(로그인 직후 · `appDidBecomeActive`).
+    /// 박자마다 세션 스토어의 '서버 문 다시 확인'(client_release + app_bootstrap → 막기 판정 — 계약 §7-2 '5분마다')을 시킨다.
     package func activate() {
         bootstrapLoop?.cancel()
         bootstrapLoop = Task { [weak self] in
@@ -122,10 +123,10 @@ package final class GroupsSync {
 
     // MARK: - 부트
 
-    /// 세션 스토어에 부트를 묻게 한다. 답은 `onBootstrap` → `apply(_:)` 로 이 함수가 돌아오기 전에 놓인다.
-    /// `joinsRunning` = 도는 읽기에 합류(5분 박자). `app_config` 신호는 false — 도는 읽기 뒤에 한 바퀴 더(바뀐 뒤의 값).
+    /// 세션 스토어에 서버 문(부트 · 판 정보)을 다시 묻게 한다. 부트 답은 `onBootstrap` → `apply(_:)` 로 이 함수가 돌아오기 전에 놓인다.
+    /// `joinsRunning` = 5분 박자(도는 부트 읽기에 합류). `app_config` 신호는 false — 도는 읽기 뒤에 한 바퀴 더(바뀐 뒤의 값).
     package func refreshBootstrap(joinsRunning: Bool = true) async {
-        _ = await context.session.refreshBootstrap(joinsRunning: joinsRunning)?.value
+        await context.session.recheckServerGate(joinsRunning ? .periodic : .appConfig)?.value
     }
 
     /// 부트 한 장을 화면에 놓는다(시험이 바로 부른다).

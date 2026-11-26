@@ -68,6 +68,11 @@ package final class MobileSessionStore {
     package private(set) var pushPrefs: PushPrefs?
     /// 서버가 알려 준 최신 빌드(업데이트 안내 — 최소 빌드 이상이면 막지는 않는다).
     package private(set) var latestBuild: Int?
+    /// 〔1.0.20 · 명세 15 · 계약 §7-3 A〕 서버 문지기가 이 판을 거절해(426 · `AING_UPDATE_REQUIRED`) 막혔을 때 막기 화면 본문 —
+    /// 서버 문구 그대로(없으면 `UpdateGate.defaultMessage(.ios)`). 최소 빌드로 막혔거나 막히지 않았으면 nil(지금 글).
+    package private(set) var updateMessage: String?
+    /// 막기 화면의 [다시 확인]이 도는 중.
+    package private(set) var isRecheckingServerGate = false
     /// 〔1.0.20 · 계약 판 1 §3-1 · §7-2〕 이 계정의 `app_bootstrap` 마지막 답(2xx — 상태값과 무관). nil = 아직 모름(함수 없는 서버 ·
     /// 실패 · 로그인 전) = legacy. 로그인 직후 · 앞으로 올 때 이 스토어가 묻고, 5분 박자 · `app_config` 신호는 그룹 연결(`GroupsSync`)이
     /// 이 스토어를 시켜 묻는다(묻는 곳이 하나라 로그인 때 두 번 나가지 않는다 — 안드로이드 `SessionStore` 와 같은 자리).
@@ -97,6 +102,9 @@ package final class MobileSessionStore {
     @ObservationIgnored package var onBootstrap: (@MainActor (AppBootstrap) -> Void)?
     /// 〔1.0.20〕 내 그룹 목록을 새로 적은 순간(로그인 직후 읽기 · 다시 읽기 모두). 그룹 연결이 (문이 열려 있으면) 화면 값으로 비춘다.
     @ObservationIgnored package var onGroupsLoaded: (@MainActor (GroupList) -> Void)?
+    /// 〔1.0.20〕 로그인 상태에서 막기 화면으로 갔다(로그아웃이 아니다 — 세션 · 키체인 · 푸시 토큰은 그대로). 앱 모델이 폴링 · 실시간을 멈춘다.
+    /// 풀리면 로그인 상태로 다시 들어가며 `onSignedIn` 이 울린다.
+    @ObservationIgnored package var onUpdateBlocked: (@MainActor () -> Void)?
 
     /// 1시간 스로틀(SPEC-ios §2).
     package nonisolated static let deviceRegistrationThrottleSeconds: TimeInterval = 3600
@@ -121,6 +129,14 @@ package final class MobileSessionStore {
     /// 위 두 일의 몇 번째 판인가 — 로그아웃 뒤 새 계정의 일을 앞 계정의 늦은 꼬리가 지우지 않게.
     @ObservationIgnored private var bootstrapSerial = 0
     @ObservationIgnored private var profileSerial = 0
+    /// 서버 문 다시 확인(client_release + app_bootstrap → 막기 판정) 한 벌. 시험이 기다린다.
+    @ObservationIgnored package private(set) var pendingServerGateCheck: Task<Void, Never>?
+    @ObservationIgnored private var gateQueued = false
+    @ObservationIgnored private var gateQueuedRelease = false
+    @ObservationIgnored private var gateQueuedMayUnblock = false
+    @ObservationIgnored private var gateSerial = 0
+    /// 마지막으로 받은 `client_release`(실행 · 다시 확인). 막기 판정의 재료.
+    @ObservationIgnored private var lastRelease: ClientReleaseResponse?
 
     package init(
         service: SupabaseWorkService,
@@ -158,12 +174,19 @@ package final class MobileSessionStore {
         settleSignOutCleanup()
         if let release {
             latestBuild = release.latestBuild
-            if release.status == "ok", let minBuild = release.minBuild, appInfo.build < minBuild {
-                phase = .needsUpdate(minBuild: minBuild)
-                return
-            }
+            lastRelease = release
         }
+        // 막기 판정은 세 기기 같은 순수 함수(`UpdateGate.decide` — 최소 빌드 · 426 걸쇠). 응답 없음 · 함수 없음은 막지 않는다.
+        if case .blocked(let block) = updateGateDecision() {
+            enterUpdateBlock(block)
+            return
+        }
+        await restoreAndEnter(startGeneration: startGeneration)
+    }
 
+    /// 실행의 뒤 절반: 키체인 복원 → 곧 만료면 갱신 → 로그인 상태. 실행이 막기에서 멈췄다가 [다시 확인]으로 풀릴 때도 여기서 잇는다
+    /// (막힌 실행은 키체인을 열지 않았다).
+    private func restoreAndEnter(startGeneration: Int) async {
         guard let restored = restoredSession() else {
             phase = .signedOut
             return
@@ -187,6 +210,11 @@ package final class MobileSessionStore {
             }
         }
         guard startGeneration == generation, session != nil else { return }
+        // 복원 · 갱신 사이에 어떤 요청이 문지기 거절을 받았으면(걸쇠) 로그인 상태로 들어가지 않고 막는다.
+        if case .blocked(let block) = updateGateDecision() {
+            enterUpdateBlock(block)
+            return
+        }
         enterSignedIn()
     }
 
@@ -406,6 +434,10 @@ package final class MobileSessionStore {
         let startGeneration = generation
         do {
             return try await operation(current)
+        } catch let refused as SupabaseWorkServiceError where refused.isUpdateRequired {
+            // 〔1.0.20〕 문지기가 이 판을 거절했다(426) — 로그아웃하지 않고 막기 화면으로(걸쇠는 서비스가 이미 세웠다).
+            didReceiveUpdateRequired()
+            throw refused
         } catch let originalError as SupabaseWorkServiceError where originalError == .sessionExpired {
             guard startGeneration == generation else { throw originalError }
             guard current.refreshToken != nil else {
@@ -423,7 +455,12 @@ package final class MobileSessionStore {
                 throw originalError
             }
             guard startGeneration == generation else { throw originalError }
-            return try await operation(refreshed)
+            do {
+                return try await operation(refreshed)
+            } catch let refused as SupabaseWorkServiceError where refused.isUpdateRequired {
+                didReceiveUpdateRequired()
+                throw refused
+            }
         }
     }
 
@@ -484,9 +521,10 @@ package final class MobileSessionStore {
     /// 〔1.0.20〕 서버 문을 다시 묻는다(계약 §7-2 '앞으로 올 때'). 실행 중(.launching)에는 묻지 않는다 — 실행이 로그인 상태로 들어가며 묻는다.
     package func appDidBecomeActive() {
         settleSignOutCleanup()
+        // 〔1.0.20 · 계약 §7-2〕 앞으로 올 때 서버 문을 다시 묻는다(client_release + 로그인 상태면 app_bootstrap) — 막혀 있으면 풀릴 수도 있다.
+        recheckServerGate(.foreground)
         guard isSignedIn else { return }
         requestDeviceRegistration(.foreground)
-        refreshBootstrap()
     }
 
     /// APNs 토큰(hex 소문자)이 새로 왔다(푸시 코디네이터가 부른다). 값이 바뀌었으면 즉시 등록한다.
@@ -810,8 +848,6 @@ package final class MobileSessionStore {
             try await service.fetchAppBootstrap(accessToken: session.accessToken, identity: identity)
         }
         guard startGeneration == generation, session?.userID == current.userID, let boot = fetched else { return nil }
-        // 허용 경로가 아닌 app_bootstrap 이 ok 로 왔다 — 서버가 더는 거절하지 않는다(공용 층 `loadBootstrap` 과 같은 규칙).
-        if boot.status == .ok { service.updateRequiredLatch.clear() }
         bootstrap = boot
         onBootstrap?(boot)
         return boot
@@ -827,13 +863,127 @@ package final class MobileSessionStore {
         profileQueued = false
         bootstrap = nil
         groupList = nil
+        gateSerial += 1
+        pendingServerGateCheck = nil
+        gateQueued = false
+        gateQueuedRelease = false
+        gateQueuedMayUnblock = false
+        isRecheckingServerGate = false
+    }
+
+    // MARK: - 서버 문 다시 확인 · 옛 판 막기(1.0.20 · 명세 15 · 계약 §7-2 · §7-3 A · 공용 층 `UpdateGate`)
+
+    /// 서버 문을 다시 묻는 까닭. 로그인 직후는 실행이 방금 client_release 를 거쳤으므로 app_bootstrap 만 묻는다.
+    package enum ServerGateRecheck: Sendable {
+        case signedIn, foreground, periodic, appConfig, updateRequired, manual
+    }
+
+    /// 서버 문을 다시 묻는다: `client_release`(anon — 로그인 직후는 빼고) + 세션이 있으면 `app_bootstrap` → 막기 판정.
+    /// 부르는 때(계약 §7-2): 로그인 직후 · 앞으로 올 때 · 앞에 있는 동안 5분마다(그룹 연결의 박자) · `app_config` 신호 · 426 직후 · 막기 화면 [다시 확인].
+    /// - 실행 중(.launching)에는 부르지 않는다 — 실행이 같은 일을 한다.
+    /// - 겹치면 하나로: 도는 중이면 뒤따르는 한 바퀴로 합친다.
+    /// - 426 직후 바퀴는 막기를 풀지도 걸쇠를 비우지도 않는다(app_bootstrap 만 통과하는 서버에서 막기 ↔ 풀기가 쉬지 않고 돌지 않게).
+    /// - 실패 · 함수 없음은 아무것도 바꾸지 않는다(모르면 막지 않는다 — 걸쇠가 서 있으면 그대로 막는다).
+    @discardableResult
+    package func recheckServerGate(_ reason: ServerGateRecheck) -> Task<Void, Never>? {
+        guard phase != .launching else { return nil }
+        let wantsRelease = reason != .signedIn
+        let mayUnblock = reason != .updateRequired
+        if reason == .manual { isRecheckingServerGate = true }
+        if let running = pendingServerGateCheck {
+            gateQueued = true
+            gateQueuedRelease = gateQueuedRelease || wantsRelease
+            gateQueuedMayUnblock = gateQueuedMayUnblock || mayUnblock
+            return running
+        }
+        // 첫 바퀴의 부트 읽기는 지금 띄운다(도는 것이 있으면 합류 — `pendingBootstrap` 이 이 순간 선다: 시험 · 세션 골든이 기다린다).
+        let firstBoot = session != nil ? refreshBootstrap(joinsRunning: reason != .appConfig) : nil
+        gateSerial += 1
+        let serial = gateSerial
+        let task = Task { [weak self] in
+            guard let self else { return }
+            var includeRelease = wantsRelease
+            var unblocks = mayUnblock
+            var boot = firstBoot
+            repeat {
+                self.gateQueued = false
+                self.gateQueuedRelease = false
+                self.gateQueuedMayUnblock = false
+                await self.serverGateRound(includeRelease: includeRelease, mayUnblock: unblocks, boot: boot)
+                includeRelease = self.gateQueuedRelease
+                unblocks = self.gateQueuedMayUnblock
+                boot = self.gateQueued && self.session != nil ? self.refreshBootstrap(joinsRunning: false) : nil
+            } while self.gateQueued && self.gateSerial == serial
+            if self.gateSerial == serial {
+                self.pendingServerGateCheck = nil
+                self.isRecheckingServerGate = false
+            }
+        }
+        pendingServerGateCheck = task
+        return task
+    }
+
+    private func serverGateRound(includeRelease: Bool, mayUnblock: Bool, boot: Task<AppBootstrap?, Never>?) async {
+        let startGeneration = generation
+        if includeRelease {
+            let release = try? await service.fetchClientRelease()
+            guard startGeneration == generation else { return }
+            if let release {
+                latestBuild = release.latestBuild
+                lastRelease = release
+            }
+        }
+        let answered = await boot?.value
+        guard startGeneration == generation else { return }
+        // 허용 경로가 아닌 app_bootstrap 이 ok 로 왔다 — 서버가 더는 거절하지 않는다(공용 층 `loadBootstrap` 과 같은 규칙). 426 직후 바퀴는 비우지 않는다.
+        if mayUnblock, answered?.status == .ok { service.updateRequiredLatch.clear() }
+        switch updateGateDecision() {
+        case .blocked(let block):
+            enterUpdateBlock(block)
+        case .open:
+            if mayUnblock, case .needsUpdate = phase { await leaveUpdateBlock(startGeneration: startGeneration) }
+        }
+    }
+
+    /// 막기 판정 한 번(세 기기 같은 순수 함수). 빌드를 모르면(0 이하) 판 비교로는 막지 않는다.
+    private func updateGateDecision() -> UpdateGateDecision {
+        UpdateGate.decide(myBuild: appInfo.build > 0 ? appInfo.build : nil, release: lastRelease, bootstrap: bootstrap,
+                          refusal: service.updateRequiredLatch.snapshot)
+    }
+
+    /// 426 을 받았다(`withMobileSessionRetry`). 곧바로 막고, 판 정보를 다시 읽는다(이 바퀴는 풀지 않는다). 이미 거절로 막혀 있으면 그대로.
+    private func didReceiveUpdateRequired() {
+        guard phase != .launching else { return }
+        if case .needsUpdate = phase, updateMessage != nil { return }
+        if case .blocked(let block) = updateGateDecision() { enterUpdateBlock(block) }
+        recheckServerGate(.updateRequired)
+    }
+
+    /// 막기로 간다 — **로그아웃이 아니다**(세션 · 키체인 · 푸시 토큰 · 폰 근무는 그대로). 로그인 상태에서 왔으면 앱 모델에 알린다.
+    private func enterUpdateBlock(_ block: UpdateBlock) {
+        let wasSignedIn = phase == .signedIn
+        updateMessage = block.reason == .serverRefused ? (block.serverMessage ?? UpdateGate.defaultMessage(for: .ios)) : nil
+        let next = MobileSessionPhase.needsUpdate(minBuild: block.minBuild ?? 0)
+        if phase != next { phase = next }
+        if wasSignedIn { onUpdateBlocked?() }
+    }
+
+    /// 다시 확인이 통과했다 — 세션이 있으면 그대로 로그인 상태로(앱 모델이 실시간 · 스토어를 다시 깨운다), 없으면(막힌 실행) 키체인 복원부터.
+    private func leaveUpdateBlock(startGeneration: Int) async {
+        updateMessage = nil
+        if session != nil {
+            enterSignedIn(checksServerGate: false)
+        } else {
+            phase = .launching
+            await restoreAndEnter(startGeneration: startGeneration)
+        }
     }
 
     // MARK: - 저장
 
     package var storedEmail: String? { storage.defaults.string(forKey: AingSharedKeys.email) }
 
-    private func enterSignedIn(registrationReason: DeviceRegistrationReason = .foreground) {
+    private func enterSignedIn(registrationReason: DeviceRegistrationReason = .foreground, checksServerGate: Bool = true) {
         guard let current = session else { return }
         if profile?.userID != current.userID {
             profile = MobileProfile(userID: current.userID, email: storedEmail)
@@ -846,7 +996,7 @@ package final class MobileSessionStore {
         // 소속 읽기(team_mine → legacy 면 옛 길)와 〔1.0.20〕 이 계정의 서버 문(app_bootstrap)을 함께 띄운다(계약 §3-1 · §13-6).
         // client_release 는 실행이 방금 거쳤다. 앱 모델이 위 `onSignedIn` 에서 깨운 그룹 연결도 같은 읽기에 합류한다(두 번 나가지 않는다).
         startProfileRefresh(joinsRunning: true)
-        refreshBootstrap()
+        if checksServerGate { recheckServerGate(.signedIn) } else { refreshBootstrap() }
     }
 
     private func restoredSession() -> SupabaseSession? {
@@ -924,6 +1074,8 @@ package enum MobileSessionText {
     package static let updateTitle = "새 버전이 필요해요"
     package static let updateBody = "이 버전은 더 이상 서버와 맞지 않아요. App Store 에서 최신 버전으로 업데이트해 주세요."
     package static let updateButton = "App Store 열기"
+    /// 막기 화면 작은 단추(명세 15 ◇ — 서버가 되돌렸을 때 다시 켜지 않고 풀려나는 길).
+    package static let updateRecheck = "다시 확인"
 
     /// 이 앱의 App Store 번호. **글자로 다시 적지 않는다** — 출처는 `CheckCore` 의 `CheckAppLinks` 한 곳이고
     /// 여기는 그 별명이다(맥 공지 카드·설정 QR 도 같은 곳을 쓴다). 두 곳에 적히면 스토어 주소 규칙이 바뀌는 날
@@ -945,4 +1097,12 @@ package enum MobileSessionText {
     ///   판매 지역이 175개라 `/kr/` 로 박으면 해외 사용자가 엉뚱한 지역 페이지를 본다.
     /// 주소도 `CheckAppLinks` 에서 온다(위 별명과 같은 이유). 위의 세 ★ 판단은 그 파일의 주석과 한 벌이다.
     package static let appStoreURL = CheckAppLinks.iosAppStore
+}
+
+extension SupabaseWorkServiceError {
+    /// 서버 문지기가 이 판을 거절했다(426 · `AING_UPDATE_REQUIRED`) — 세션 스토어가 막기 화면으로 간다(로그아웃하지 않음).
+    var isUpdateRequired: Bool {
+        if case .updateRequired = self { return true }
+        return false
+    }
 }

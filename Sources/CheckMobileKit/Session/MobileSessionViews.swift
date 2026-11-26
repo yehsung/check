@@ -163,6 +163,11 @@ struct MobileLoginView: View {
 struct MobileUpdateRequiredView: View {
     let minBuild: Int
     let currentBuild: Int
+    /// 〔1.0.20〕 서버 문지기가 거절했을 때(426)의 서버 문구 — 있으면 본문을 그대로 바꾼다(명세 15). nil 이면 지금 글.
+    var serverMessage: String? = nil
+    var isRechecking = false
+    /// [다시 확인] — 되돌리기로 풀렸을 때를 위해(명세 15 ◇). nil 이면 단추를 그리지 않는다.
+    var onRecheck: (() -> Void)? = nil
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -171,14 +176,18 @@ struct MobileUpdateRequiredView: View {
                 MobileBrandHeader(
                     mood: .off,
                     title: MobileSessionText.updateTitle,
-                    message: MobileSessionText.updateBody
+                    message: serverMessage ?? MobileSessionText.updateBody
                 )
                 InsetGroup {
-                    GroupRow(divider: .inset(MobileTheme.cardPadding)) {
+                    // 필요한 빌드를 알 때만(서버가 거절만 하고 최소 빌드를 안 줬으면 지금 빌드 한 줄).
+                    let knowsMinimum = minBuild > currentBuild
+                    GroupRow(divider: knowsMinimum ? .inset(MobileTheme.cardPadding) : .none) {
                         buildRow("지금 빌드", value: "\(currentBuild)")
                     }
-                    GroupRow(divider: .none) {
-                        buildRow("필요한 빌드", value: "\(minBuild) 이상")
+                    if knowsMinimum {
+                        GroupRow(divider: .none) {
+                            buildRow("필요한 빌드", value: "\(minBuild) 이상")
+                        }
                     }
                 }
                 .padding(.top, MobileTheme.space6)
@@ -186,6 +195,10 @@ struct MobileUpdateRequiredView: View {
                     openURL(MobileSessionText.appStoreURL)
                 }
                 .padding(.top, MobileTheme.space4)
+                if let onRecheck {
+                    AingButton(MobileSessionText.updateRecheck, kind: .plain, size: .md, isBusy: isRechecking, action: onRecheck)
+                        .padding(.top, MobileTheme.space2)
+                }
             }
         } footer: {
             EmptyView()

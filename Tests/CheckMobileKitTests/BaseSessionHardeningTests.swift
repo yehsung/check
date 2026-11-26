@@ -175,11 +175,12 @@ import Testing
         #expect(h.requests.last?.queryValue("scope") == "local")
         #expect(!relaunched.hasPendingSignOutCleanup)
 
-        // 갚은 뒤의 active 는 요청을 만들지 않는다.
+        // 갚은 뒤의 active 는 정리 요청을 만들지 않는다(1.0.20: 앞으로 올 때의 판 확인 client_release 한 번만 — 계약 §7-2).
         MobileStubURLProtocol.clearRequests(host: h.host)
         relaunched.appDidBecomeActive()
         await relaunched.pendingSignOutCleanup?.value
-        #expect(h.requests.isEmpty, "\(h.paths())")
+        await relaunched.pendingServerGateCheck?.value
+        #expect(h.paths() == ["rpc/client_release"], "\(h.paths())")
         #expect(MobileForbiddenCalls.violations(in: h.requests).isEmpty)
     }
 
@@ -207,7 +208,8 @@ import Testing
         MobileStubURLProtocol.clearRequests(host: h.host)
         session.appDidBecomeActive()
         await session.pendingSignOutCleanup?.value
-        #expect(h.requests.isEmpty)
+        await session.pendingServerGateCheck?.value
+        #expect(h.paths() == ["rpc/client_release"], "버린 빚을 다시 두드렸다(판 확인 말고는 요청이 없어야 한다): \(h.paths())")
     }
 
     @Test("빚이 남은 채 같은 계정으로 다시 로그인하면 새 세션의 기기 행을 지우지 않고 옛 세션만 logout?scope=local 한다")

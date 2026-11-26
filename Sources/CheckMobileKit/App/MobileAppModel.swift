@@ -335,6 +335,7 @@ public final class MobileAppModel {
 
         session.onSignedIn = { [weak self] in self?.sessionDidSignIn() }
         session.onSignedOut = { [weak self] in self?.sessionDidSignOut() }
+        session.onUpdateBlocked = { [weak self] in self?.sessionDidBlockForUpdate() }
         session.onAccessTokenChanged = { [weak realtime] token in realtime?.accessTokenDidChange(token) }
     }
 
@@ -492,6 +493,19 @@ public final class MobileAppModel {
         // 내 그룹·고른 그룹(저장한 id 포함) — 남기면 다음 사람의 지금 탭·위젯에 앞 사람의 그룹이 선다.
         groupsSync?.reset()
         groups.reset()
+    }
+
+    /// 〔1.0.20 · 명세 15〕 로그인 상태에서 막기 화면으로 갔다 — 로그아웃이 아니라 스토어 값은 그대로 두고 폴링 · 실시간만 멈춘다.
+    /// 풀리면 세션 스토어가 로그인 상태로 다시 들어가며 `sessionDidSignIn` 이 실시간 · 스토어를 다시 깨운다.
+    private func sessionDidBlockForUpdate() {
+        realtime.sessionDidSignOut()
+        groupsSync?.deactivate()
+        now.appDidEnterBackground()
+        messages.appDidEnterBackground()
+        rankings.appDidEnterBackground()
+        games.appDidEnterBackground()
+        me.appDidEnterBackground()
+        push.appDidEnterBackground()
     }
 
     private func activateStores() {

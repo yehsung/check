@@ -90,19 +90,51 @@ private func mgbAt(_ haystack: String, _ needle: String) -> String.Index? {
     haystack.range(of: needle)?.lowerBound
 }
 
-/// 한 파일에서 `create or replace function public.<이름>(` 의 **마지막** 정의(머리 + 본문). 없으면 nil.
-/// 달러 인용 태그는 파일마다 다르다(`$fn$` · `$send$`) — `as $태그$` 를 읽어 그 태그로 닫는다.
-private func mgbDefinition(_ name: String, in sql: String) -> (header: String, body: String)? {
-    let head = "create or replace function public.\(name)("
-    guard let start = sql.range(of: head, options: .backwards)?.lowerBound else { return nil }
+/// 정의 한 벌의 자리 — 머리 시작부터 닫는 달러 인용 태그 끝까지(`spanEnd`), 본문은 두 태그 사이.
+private func mgbDefinitionSpan(at start: String.Index, in sql: String) -> (header: String, body: String, spanEnd: String.Index)? {
     let rest = sql[start...]
-    guard let asRange = rest.range(of: "as $") else { return nil }
+    // 대소문자 무시: G1 판(20261127…)은 pg_get_functiondef 꼴 `CREATE OR REPLACE FUNCTION … AS $function$` 이다.
+    guard let asRange = rest.range(of: "as $", options: .caseInsensitive) else { return nil }
     let tagStart = rest.index(before: asRange.upperBound)
     guard let tagEnd = rest[rest.index(after: tagStart)...].firstIndex(of: "$") else { return nil }
     let tag = String(rest[tagStart...tagEnd])
     let bodyStart = rest.index(after: tagEnd)
     guard let close = rest.range(of: tag, range: bodyStart..<rest.endIndex) else { return nil }
-    return (String(rest[start..<asRange.lowerBound]), String(rest[bodyStart..<close.lowerBound]))
+    return (String(rest[start..<asRange.lowerBound]), String(rest[bodyStart..<close.lowerBound]), close.upperBound)
+}
+
+/// 한 파일에서 `create or replace function public.<이름>(` 의 **마지막** 정의(머리 + 본문). 없으면 nil.
+/// 달러 인용 태그는 파일마다 다르다(`$fn$` · `$send$` · `$function$`) — `as $태그$` 를 읽어 그 태그로 닫는다.
+/// ★ 대소문자 무시 — 소문자만 찾으면 G03 · G05 의 대문자 정의를 못 보고 '마지막 정의' 가 우연히 초록이다(11-26 서버 안정화 인계).
+private func mgbDefinition(_ name: String, in sql: String) -> (header: String, body: String)? {
+    let head = "create or replace function public.\(name)("
+    guard let start = sql.range(of: head, options: [.backwards, .caseInsensitive])?.lowerBound,
+          let def = mgbDefinitionSpan(at: start, in: sql) else { return nil }
+    return (def.header, def.body)
+}
+
+/// 한 파일에서 그 함수의 정의를 **모두** 걷어 낸 나머지(대소문자 무시). 자물쇠를 '함수 단위' 로 셀 때 쓴다.
+/// 닫는 태그를 못 찾은 정의는 걷지 않는다(그 글자가 남아 검사가 빨갛게 — 헛도는 쪽이 아니라 시끄러운 쪽으로 진다).
+private func mgbRemovingDefinitions(_ name: String, from sql: String) -> String {
+    let head = "create or replace function public.\(name)("
+    var out = ""
+    var cursor = sql.startIndex
+    while let found = sql.range(of: head, options: .caseInsensitive, range: cursor..<sql.endIndex) {
+        guard let def = mgbDefinitionSpan(at: found.lowerBound, in: sql) else { break }
+        out += sql[cursor..<found.lowerBound]
+        cursor = def.spanEnd
+    }
+    out += sql[cursor...]
+    return out
+}
+
+/// 체인 전체에서 그 함수의 마지막 정의(파일 이름을 박지 않는다 — 뒤 파일이 다시 정의하면 그 파일이 잡힌다).
+private func mgbLatestDefinition(_ name: String) throws -> (file: String, header: String, body: String)? {
+    var latest: (file: String, header: String, body: String)?
+    for file in try mgbChain() {
+        if let def = mgbDefinition(name, in: try mgbRaw(file)) { latest = (file, def.header, def.body) }
+    }
+    return latest
 }
 
 private func mgbMD5(_ text: String) -> String {
@@ -232,9 +264,25 @@ struct MegaphoneBannerMigrationTests {
 
     // MARK: ① 체인의 자리 · 마지막 정의 · 본문 = 정본 + 치환
 
-    @Test("이 파일이 운영 마지막(rummy_v2) 뒤이고, 세 함수의 마지막 정의 · 직전 정의는 정본 파일 · 새 셋은 이 파일이 처음 만든다")
+    /// 이 파일이 여섯 함수에 더한 것 — 뒤 파일(G1 판 20261127… 등)이 다시 정의해도 **마지막 정의**에 남아 있어야 하는 글(주석 걷고 공백 접음).
+    private static let carried: [String: [String]] = [
+        "send_megaphone": ["perform pg_advisory_xact_lock(hashtext('megaphone_global'));",
+                           "if v_gleft >= v_left then return jsonb_build_object('status', 'cooldown', 'scope', 'global',",
+                           "'megaphone', public.poke_topic(v_target), true);"],
+        "megaphone_info": ["'cooldown_remaining_seconds', greatest(v_remain, v_gleft),",
+                           "'global_cooldown_remaining_seconds', v_gleft,",
+                           "'cooldown_scope', case when v_remain > v_gleft then 'self' when v_gleft > 0 then 'global' end,"],
+        "push_on_message_insert": ["case when new.megaphone_id is not null then jsonb_build_object('megaphone_id', new.megaphone_id) else '{}'::jsonb end"],
+        "megaphone_global_cooldown_seconds": ["select 300"],
+        "megaphone_inbox": ["where m.to_user = auth.uid() and m.megaphone_id is not null and not public.blocked_between(auth.uid(), m.from_user) and m.created_at >= now() - make_interval(hours => least(greatest(coalesce(p_hours, 24), 1), 24))"],
+        "message_unread_summary_v2": ["and m.megaphone_id is null"],
+    ]
+
+    @Test("이 파일이 운영 마지막(rummy_v2) 뒤 · 직전 정의는 정본 파일 · 새 셋은 이 파일이 처음 만든다 · 마지막 정의(뒤 파일이어도)가 이 파일이 더한 것을 지닌다")
     func thisFileIsTheLatestDefinition() throws {
         // 없으면: 뒤 파일이 옛 본문(앱 전체 창 없는 send_megaphone)을 다시 깔아도 초록이다.
+        // 11-26: G05(20261127100500)가 send_megaphone · megaphone_info · megaphone_inbox · message_unread_summary_v2 를,
+        //   G07 이 push_on_message_insert 를 다시 정의한다(대문자 · 서명 넓힘). 파일 이름을 박지 않고 '마지막 정의가 이 파일의 글을 지니나' 로 잰다.
         let chain = try mgbChain()
         #expect(chain.count > 100, "마이그레이션을 \(chain.count)개밖에 못 읽었다 — 이 검사가 헛돈다")
         let mine = try #require(chain.firstIndex(of: mgbMigration), "\(mgbMigration) 이 체인에 없다")
@@ -242,15 +290,23 @@ struct MegaphoneBannerMigrationTests {
             let at = try #require(chain.firstIndex(of: source), "\(source) 가 체인에 없다")
             #expect(at < mine, Comment(rawValue: "\(source) 가 이 파일보다 뒤다"))
         }
+        #expect(Set(Self.carried.keys) == Set(mgbPatches.map(\.name) + mgbNewNames))
         for name in mgbPatches.map(\.name) + mgbNewNames {
             var last: String?
+            var lastBody = ""
             var beforeMine: String?
             for file in chain {
-                guard mgbDefinition(name, in: try mgbRaw(file)) != nil else { continue }
+                guard let def = mgbDefinition(name, in: try mgbRaw(file)) else { continue }
                 if file < mgbMigration { beforeMine = file }
                 last = file
+                lastBody = mgbFlat(mgbStrip(def.body))
             }
-            #expect(last == mgbMigration, Comment(rawValue: "\(name) 의 마지막 정의가 \(last ?? "없음") 다 — 뒤 파일이 덮었다면 이 시험의 치환표를 그 파일로 옮겨라"))
+            let lastFile = try #require(last, "\(name) 의 정의가 체인에 없다")
+            #expect(lastFile >= mgbMigration, Comment(rawValue: "\(name) 의 마지막 정의가 \(lastFile) 다 — 이 파일보다 앞이다"))
+            for token in Self.carried[name] ?? [] {
+                #expect(lastBody.contains(token),
+                        Comment(rawValue: "\(name) 의 마지막 정의(\(lastFile))에 이 파일이 더한 \"\(token.prefix(70))\" 가 없다 — 뒤 파일이 옛 본문을 깔았다"))
+            }
             if let canon = mgbPatches.first(where: { $0.name == name })?.canon {
                 #expect(beforeMine == canon, Comment(rawValue: "\(name) 의 직전 정의가 \(beforeMine ?? "없음") 다(기대 \(canon)) — 정본이 바뀌었다"))
             } else {
@@ -316,40 +372,76 @@ struct MegaphoneBannerMigrationTests {
     func sendMegaphoneOrder() throws {
         // 없으면: 앱 전체 창이 멱등키 앞이면 같은 요청 재시도가 자기가 연 창에 막혀 '실패' 로 보이고(돈은 이미 나갔다),
         //         차감 뒤면 막힌 사람의 루비가 나간다. 자물쇠가 확인 뒤면 동시에 온 두 사람이 둘 다 지난다.
-        let body = try mgbBody("send_megaphone")
-        let order = [
-            "perform pg_advisory_xact_lock(hashtext('ultra_wallet:' || uid::text));",
-            "select m.* into v_prev from public.megaphones m where m.sender = uid and m.request_id = v_req;",
-            "v_left := greatest(1, ceil(extract(epoch from (v_last + make_interval(secs => v_cool) - now())))::int);",
-            "if v_gleft >= v_left then",
-            "return jsonb_build_object('status', 'cooldown', 'scope', 'self',",
-            "perform pg_advisory_xact_lock(hashtext('megaphone_global'));",
-            "if v_glast is not null and v_glast + make_interval(secs => v_gcool) > now() then",
-            "from public.megaphone__recipients(uid) as r(id);",
-            "update public.profiles set ruby_balance = ruby_balance - v_price",
+        // 이 파일 본문과 체인의 마지막 정의(G05 20261127100500 이 다시 정의했으면 그 본문) 둘 다 잰다.
+        try Self.checkSendMegaphoneOrder(body: try mgbBody("send_megaphone"), file: mgbMigration)
+        let latest = try #require(try mgbLatestDefinition("send_megaphone"), "send_megaphone 의 정의가 체인에 없다")
+        if latest.file != mgbMigration {
+            try Self.checkSendMegaphoneOrder(body: mgbStrip(latest.body), file: latest.file)
+        }
+        // 비교 기준선: 정본에는 전역 자물쇠가 없다 — 이 순서는 이 파일이 만든 것이다.
+        let canon = mgbStrip(try #require(mgbDefinition("send_megaphone", in: try mgbRaw(mgbMegaphoneMigration))).body)
+        #expect(!canon.contains("megaphone_global"))
+        // 전역 · 그룹 확성기 자물쇠는 send_megaphone 만 쥔다(다른 함수가 쥐면 지갑 → 전역 순서가 깨져 교착이 생길 수 있다).
+        //   파일 이름이 아니라 **함수 단위**: 파일마다 send_megaphone 정의를 모두 걷어 낸 나머지(다른 함수 · do 블록)에 자물쇠가 없어야 한다.
+        //   대소문자 · 공백 무시(HASHTEXT( 'megaphone_global' ) 도 같은 자물쇠다).
+        let locks = [#"hashtext\s*\(\s*'megaphone_global'\s*\)"#, #"hashtext\s*\(\s*'megaphone_team:'"#]
+        var holders = 0
+        for file in try mgbChain() {
+            let sql = mgbStrip(try mgbRaw(file))
+            if sql.range(of: locks[0], options: [.regularExpression, .caseInsensitive]) != nil { holders += 1 }
+            let rest = mgbRemovingDefinitions("send_megaphone", from: sql)
+            for lock in locks {
+                #expect(rest.range(of: lock, options: [.regularExpression, .caseInsensitive]) == nil,
+                        Comment(rawValue: "\(file) 의 send_megaphone 밖(다른 함수 · do 블록)이 확성기 자물쇠 \(lock) 를 쥔다 — 잠금 순서를 다시 따져라"))
+            }
+        }
+        // 비교 기준선: 자물쇠 글자를 지닌 파일이 실제로 있다(이 파일 — 정규식이 헛돌면 위 검사도 헛돈다).
+        #expect(holders >= 1, "megaphone_global 자물쇠를 쥔 파일을 하나도 못 찾았다 — 정규식이 헛돈다")
+    }
+
+    /// 순서 한 벌. 이 파일(20261105120000) 판과 뒤 판(G1 — G05 가 group 갈래를 더한 꼴)은 두 토큰만 다르다:
+    ///   사람당 cooldown 답은 G1 에서 두 자리(legacy 사람당 · group 사람당 — group 줄은 `'cooldown_scope', 'self'` 가 붙음),
+    ///   받는 사람은 `megaphone__recipients(uid, v_team)`(group = 그 그룹원, legacy = v_team null 로 지금 그대로).
+    private static func checkSendMegaphoneOrder(body: String, file: String) throws {
+        let g1 = file > mgbMigration
+        let order: [(token: String, count: Int)] = [
+            ("perform pg_advisory_xact_lock(hashtext('ultra_wallet:' || uid::text));", 1),
+            ("select m.* into v_prev from public.megaphones m where m.sender = uid and m.request_id = v_req;", 1),
+            ("v_left := greatest(1, ceil(extract(epoch from (v_last + make_interval(secs => v_cool) - now())))::int);", 1),
+            ("if v_gleft >= v_left then", 1),
+            ("return jsonb_build_object('status', 'cooldown', 'scope', 'self',", g1 ? 2 : 1),
+            ("perform pg_advisory_xact_lock(hashtext('megaphone_global'));", 1),
+            ("if v_glast is not null and v_glast + make_interval(secs => v_gcool) > now() then", 1),
+            (g1 ? "from public.megaphone__recipients(uid, v_team) as r(id);" : "from public.megaphone__recipients(uid) as r(id);", 1),
+            ("update public.profiles set ruby_balance = ruby_balance - v_price", 1),
         ]
         var previous: String.Index?
-        for token in order {
-            #expect(mgbCount(body, token) == 1, Comment(rawValue: "send_megaphone 에 \"\(token)\" 이 \(mgbCount(body, token))번이다(기대 1)"))
+        for (token, count) in order {
+            #expect(mgbCount(body, token) == count, Comment(rawValue: "\(file) send_megaphone 에 \"\(token)\" 이 \(mgbCount(body, token))번이다(기대 \(count))"))
             guard let at = mgbAt(body, token) else { continue }
-            if let previous { #expect(previous < at, Comment(rawValue: "send_megaphone 에서 \"\(token)\" 이 앞 단계보다 앞이다")) }
+            if let previous { #expect(previous < at, Comment(rawValue: "\(file) send_megaphone 에서 \"\(token)\" 이 앞 단계보다 앞이다")) }
             previous = at
         }
         // 앱 전체 답은 두 자리 — 사람당 갈래 안(자물쇠 앞 · 깎지 않음)과 자물쇠 뒤. 차감 앞을 지키는 것은 자물쇠 뒤의 것이다.
         let globalReply = "return jsonb_build_object('status', 'cooldown', 'scope', 'global',"
-        #expect(mgbCount(body, globalReply) == 2, "앱 전체 답이 두 자리(사람당 갈래 · 자물쇠 뒤)가 아니다")
+        #expect(mgbCount(body, globalReply) == 2, Comment(rawValue: "\(file): 앱 전체 답이 두 자리(사람당 갈래 · 자물쇠 뒤)가 아니다"))
         let lockAt = try #require(mgbAt(body, "perform pg_advisory_xact_lock(hashtext('megaphone_global'));"))
         let lastGlobal = try #require(body.range(of: globalReply, options: .backwards)?.lowerBound)
         let chargeAt = try #require(mgbAt(body, "update public.profiles set ruby_balance = ruby_balance - v_price"))
-        #expect(lockAt < lastGlobal && lastGlobal < chargeAt, "자물쇠 뒤 앱 전체 창이 차감 앞에 없다")
-        // 비교 기준선: 정본에는 전역 자물쇠가 없다 — 이 순서는 이 파일이 만든 것이다.
-        let canon = mgbStrip(try #require(mgbDefinition("send_megaphone", in: try mgbRaw(mgbMegaphoneMigration))).body)
-        #expect(!canon.contains("megaphone_global"))
-        // 전역 자물쇠는 이 함수만 쥔다(다른 함수가 쥐면 지갑 → 전역 순서가 깨져 교착이 생길 수 있다).
-        for file in try mgbChain() where file != mgbMigration {
-            #expect(!mgbStrip(try mgbRaw(file)).contains("hashtext('megaphone_global')"),
-                    Comment(rawValue: "\(file) 이 megaphone_global 자물쇠를 쥔다 — 잠금 순서를 다시 따져라"))
-        }
+        #expect(lockAt < lastGlobal && lastGlobal < chargeAt, Comment(rawValue: "\(file): 자물쇠 뒤 앱 전체 창이 차감 앞에 없다"))
+        // 어떤 cooldown 답도 차감 뒤에 없다(막힌 사람의 루비가 나가지 않는다).
+        let lastCooldown = try #require(body.range(of: "'status', 'cooldown'", options: .backwards)?.lowerBound)
+        #expect(lastCooldown < chargeAt, Comment(rawValue: "\(file): cooldown 답이 차감 뒤에 있다"))
+        guard g1 else { return }
+        // G1 group 갈래: 지갑 → 멱등키 → 그룹 자물쇠 → 그룹 창(team 답) → 받는 사람 → 차감(서버 안정화 11-26 잠금 순서).
+        let idemAt = try #require(mgbAt(body, "select m.* into v_prev from public.megaphones m where m.sender = uid and m.request_id = v_req;"))
+        let teamLock = "perform pg_advisory_xact_lock(hashtext('megaphone_team:' || v_team::text));"
+        #expect(mgbCount(body, teamLock) == 1, Comment(rawValue: "\(file): 그룹 자물쇠가 한 자리가 아니다"))
+        let teamLockAt = try #require(mgbAt(body, teamLock))
+        let teamReplyAt = try #require(mgbAt(body, "return jsonb_build_object('status', 'cooldown', 'scope', 'team',"))
+        let recipientsAt = try #require(mgbAt(body, "from public.megaphone__recipients(uid, v_team) as r(id);"))
+        #expect(idemAt < teamLockAt && teamLockAt < teamReplyAt && teamReplyAt < recipientsAt,
+                Comment(rawValue: "\(file): group 갈래가 멱등키 → 그룹 자물쇠 → 그룹 창 → 받는 사람 순이 아니다"))
     }
 
     @Test("scope 두 갈래: 사람당은 self + 사람당 초, 앱 전체는 global + 앱 전체 초 · 앱 전체 창은 같은 쪽 계정만 · 상수는 함수로")

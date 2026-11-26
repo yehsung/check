@@ -90,9 +90,10 @@ private func towCount(_ haystack: String, _ needle: String) -> Int {
 /// 달러 인용 태그는 파일마다 다르다(`$fn$` · `$function$`) — `as $태그$` 를 읽어 그 태그로 닫는다.
 private func towDefinition(_ name: String, in sql: String) -> (header: String, body: String)? {
     let head = "create or replace function public.\(name)("
-    guard let start = sql.range(of: head, options: .backwards)?.lowerBound else { return nil }
+    // 대소문자 무시 — G1 판(20261127…)은 pg_get_functiondef 꼴 `CREATE OR REPLACE FUNCTION … AS $function$` 다(11-26 확성기 시험과 같은 틈).
+    guard let start = sql.range(of: head, options: [.backwards, .caseInsensitive])?.lowerBound else { return nil }
     let rest = sql[start...]
-    guard let asRange = rest.range(of: "as $") else { return nil }
+    guard let asRange = rest.range(of: "as $", options: .caseInsensitive) else { return nil }
     let tagStart = rest.index(before: asRange.upperBound)
     guard let tagEnd = rest[rest.index(after: tagStart)...].firstIndex(of: "$") else { return nil }
     let tag = String(rest[tagStart...tagEnd])
@@ -254,18 +255,32 @@ struct TetrisOneWriterMigrationTests {
         let names = towPatches.map(\.name) + ["tetris__session", "tetris__device", "tetris__claim"]
         for name in names {
             var last: String?
+            var lastBody = ""
             var beforeMine: String?
             for file in chain {
                 let sql = try towRaw(file)
-                guard towDefinition(name, in: sql) != nil else { continue }
+                guard let def = towDefinition(name, in: sql) else { continue }
                 if file < towMigration { beforeMine = file }
                 last = file
+                lastBody = def.body
             }
             // 프레임 초안(_tetris_frames.sql)은 보고 · 상태를 일부러 다시 쓴다. 그 파일이 체인에 있을 때만 기대가 그쪽이고,
             // 본문 = 이 파일 본문 + 치환표(쓰기 규칙이 그대로다)는 TetrisFramesMigrationTests 가 바이트로 잰다.
             let intended = ["tetris_report", "tetris__state"].contains(name)
                 ? chain.first { $0.hasSuffix(towFramesMigrationSuffix) } : nil
-            #expect(last == intended ?? towMigration, Comment(rawValue: "\(name) 의 마지막 정의가 \(last ?? "없음") 다 — 뒤 파일이 쓰기 규칙을 덮었다면 이 시험의 치환표를 그 파일로 옮겨라"))
+            // 11-26 G1 판(G03 20261127100300)이 tetris_challenge · tetris_respond 를 다시 정의한다(판정 함수 duel__reach 로 문을 옮김).
+            //   파일 이름을 박지 않는다 — 마지막 정의가 이 파일 뒤의 다른 파일이면, 그 본문이 이 파일의 치환(new 글, 바이트)을 모두 지녀야 한다.
+            if let last, let intended, last > intended {
+                // 프레임 판 뒤의 재정의(G03 tetris__state)는 TetrisFramesMigrationTests 가 '프레임 치환을 지니나' 로 잰다(프레임 판이 이 줄을 다시 썼다).
+                #expect(towDefinition(name, in: try towRaw(intended)) != nil, Comment(rawValue: "\(name) 을 프레임 판(\(intended))이 정의하지 않는다"))
+            } else if let last, last > towMigration, last != intended {
+                for patch in towPatches.first(where: { $0.name == name })?.patches ?? [] {
+                    #expect(lastBody.contains(patch.new), Comment(rawValue: "\(name) 의 마지막 정의(\(last))가 이 파일의 쓰기 규칙 치환을 잃었다: \(patch.new.prefix(80))"))
+                }
+                #expect(towPatches.contains { $0.name == name }, Comment(rawValue: "\(name)(도구)를 \(last) 가 다시 정의한다 — 쓰기 규칙을 다시 따져라"))
+            } else {
+                #expect(last == intended ?? towMigration, Comment(rawValue: "\(name) 의 마지막 정의가 \(last ?? "없음") 다 — 뒤 파일이 쓰기 규칙을 덮었다면 이 시험의 치환표를 그 파일로 옮겨라"))
+            }
             if let canon = towPatches.first(where: { $0.name == name })?.canon {
                 #expect(beforeMine == canon, Comment(rawValue: "\(name) 의 직전 정의가 \(beforeMine ?? "없음") 다(기대 \(canon)) — 정본이 바뀌었다"))
             } else {

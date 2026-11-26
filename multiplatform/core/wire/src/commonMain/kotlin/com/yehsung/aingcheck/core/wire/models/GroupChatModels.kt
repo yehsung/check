@@ -217,8 +217,8 @@ data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null, val
  * 그대로 그린다. `message_id`(bigint)가 없거나 깨지면 `last` 전체를 null 로 본다.
  * 〔WP-20 · G10〕 `from_user_id`(uuid · 탈퇴면 null) · `mine`(내 글인가 — 다른 기기에서 쓴 내 글 포함). 안드로이드는 대화방 줄 미리보기를 서버 글
  * 그대로 그리고 앱 안 새 글 알림이 없어(푸시는 서버가 보낸 사람에게 안 보낸다) 읽기만 한다. 11-27 전 서버는 키가 없다(null).
- * Swift CheckCore `GroupChatLastMessage.fromUserId` · `mine`(6물결)과 같은 이름 · 꼴. 남은 갈림 하나: Swift 는 `messageId` 가 옵셔널이라 id 가 없는
- * `last` 도 남기고, Kotlin 은 `last` 전체를 null 로 본다(위 — 미리보기 줄이 id 없이 그려지지 않게, 일부러 그대로 둠).
+ * Swift CheckCore `GroupChatLastMessage.fromUserId` · `mine`(6물결)과 같은 이름 · 꼴. id 없는 `last` 를 null 로 보는 판정도 공용 층 9물결(956374f0 —
+ * `GroupChatUnreadItem.init(from:)`)부터 Swift 와 같다(Swift 모양은 `messageId` 옵셔널 그대로, 목록에서 id 없는 last 를 버린다).
  */
 @Serializable(with = GroupChatLastMessage.Serializer::class)
 data class GroupChatLastMessage(

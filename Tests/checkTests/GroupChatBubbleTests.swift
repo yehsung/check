@@ -1,0 +1,332 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import check
+@testable import CheckCore
+
+// 그룹 대화방 새 글 말풍선 — 결정 MS-06 '맥은 말풍선' · NT-02 '그룹 알림 끄기'(계약 판 1 §3-6 · §5-1 · §13-7 `last`).
+//  · 문: legacy · 부트 없음 · groups_ui 거짓 · team_chat 거짓이면 신호가 와도 요청 0 · 말풍선 0.
+//  · 신호 → 묶어서 team_chat_unread 한 번 → 안 읽은 수가 늘어난 방만 한 장('<그룹> 대화방: <보낸 사람> 새 글').
+//    팝오버가 닫혀 있어도 뜬다(1:1 새 글 말풍선 규칙) — 알려도 되는 방이 없으면 닫힌 팝오버는 예전처럼 요청 0.
+//  · 끄기: 방 알림 끄기 · 그룹 알림 끄기 · 내가 보낸 글(안 읽은 수가 안 는다) · 그 방이 지금 열려 있음 · 5분 지남.
+//  · 같은 방에 연달아 온 글은 한 장으로 묶는다(아직 안 뜬 장에 더하기 · 막 띄운 방은 30초 뒤로).
+//  · 캐릭터 쪽은 1:1 메시지와 같은 채널 · 같은 양보 규칙(다른 말풍선이 떠 있으면 기다리고 큐를 건드리지 않는다).
+// 렌더(CHECK_GROUP_RENDER_DIR 가 있으면 ui3-chat-bubble*.png — 캐릭터 말풍선 캡슐만, 창은 안 띄운다).
+
+private typealias F = GroupScreensFixture
+private typealias G2 = GroupScreens2Fixture
+private typealias Reply = GroupStoreStubProtocol.Reply
+
+private enum GCB {
+    static func iso(_ date: Date) -> String { F.iso(date) }
+
+    static func item(_ team: String, unread: Int, last: Int64?, from: String = "민지", at: Date = Date()) -> String {
+        let lastJSON = last.map {
+            #"{"message_id":\#($0),"from_display_name":"\#(from)","preview":"안녕하세요","created_at":"\#(iso(at))"}"#
+        } ?? "null"
+        return #"{"team_id":"\#(team)","unread":\#(unread),"last":\#(lastJSON)}"#
+    }
+
+    static func unread(_ items: [String]) -> Reply { Reply(body: #"{"status":"ok","items":[\#(items.joined(separator: ","))]}"#) }
+
+    static func row(_ team: String, _ name: String, chatMuted: Bool = false, notifyMuted: Bool = false) -> String {
+        F.row(team, name, role: "member")
+            .replacingOccurrences(of: #""notify_muted":false"#, with: #""notify_muted":\#(notifyMuted)"#)
+            .replacingOccurrences(of: #""chat_muted":false"#, with: #""chat_muted":\#(chatMuted)"#)
+    }
+}
+
+/// 그룹 모드 스토어(팝오버 닫힘 · 대화방 화면 닫힘). 신호 묶기는 시험 박자로 줄인다.
+@MainActor
+private func bubbleStore(_ host: String, bootstrap: AppBootstrap? = G2.boot(), rows: [String]? = nil, function: String = #function,
+                         handler: @escaping GroupStoreStubProtocol.Handler = { _, _ in nil }) -> WorkTimerStore {
+    let store = groupScreenStore(host, bootstrap: bootstrap, function: function, handler: handler)
+    if bootstrap?.mode == .group {
+        groupScreenSeed(store, mine: F.mineJSON(rows ?? [GCB.row(F.teamA, "아잉 스터디")]))
+    } else {
+        store.currentTeamID = F.teamA
+    }
+    store.isMenuPresented = false
+    store.groupChat.signalCoalesceSeconds = 0.03
+    store.groupChat.closedSignalCoalesceSeconds = 0.05
+    return store
+}
+
+/// 붙는 빈칸(U+00A0)을 보통 빈칸으로 — 문구 비교용.
+private func plain(_ text: String) -> String { text.replacingOccurrences(of: "\u{00A0}", with: " ") }
+
+private func unreadCalls(_ host: String) -> Int { GroupStoreStubProtocol.rpcs(host: host).filter { $0 == "team_chat_unread" }.count }
+
+@MainActor
+private func settle(_ store: WorkTimerStore) async {
+    try? await Task.sleep(for: .milliseconds(120))
+    for _ in 0..<100 where store.groupChat.signalTask != nil || store.groupChat.unreadFetching {
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct GroupChatBubbleTests {
+    @Test("문이 닫혀 있으면(legacy · 부트 없음 · groups_ui 거짓 · team_chat 거짓) 신호가 와도 요청 0 · 말풍선 0")
+    func closedDoorsStaySilent() async {
+        for (label, bootstrap) in [("none", nil), ("legacy", G2.boot(mode: "legacy", groupsUI: false, teamChat: false)),
+                                   ("ui-off", G2.boot(groupsUI: false)), ("chat-off", G2.boot(teamChat: false))] as [(String, AppBootstrap?)] {
+            let host = "gcb-gate-\(label)"
+            let store = bubbleStore(host, bootstrap: bootstrap) { call, _ in
+                call.rpc == "team_chat_unread" ? GCB.unread([GCB.item(F.teamA, unread: 3, last: 9)]) : nil
+            }
+            defer { groupScreenStopLoops(store) }
+            for presented in [false, true] {
+                store.isMenuPresented = presented
+                for _ in 0..<5 { store.handleTeamChatSignal() }
+            }
+            await settle(store)
+            // 직접 넣어도 문이 닫혀 있으면 세우지 않는다.
+            store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: 3, last: 9))],
+                                                previous: [F.teamA: 0], now: Date())
+            #expect(store.groupChat.bubbles.isEmpty && store.nextGroupChatBubble() == nil, "\(label): 문이 닫혔는데 말풍선을 세웠다")
+            #expect(GroupStoreStubProtocol.calls(host: host).isEmpty,
+                    "\(label): 요청을 냈다: \(GroupStoreStubProtocol.calls(host: host).map { "\($0.method) \($0.path)" })")
+        }
+    }
+
+    @Test("팝오버가 닫혀 있어도 — 연달아 온 신호는 한 번 읽고, 안 읽은 수가 는 방만 '<그룹> 대화방: <보낸 사람> 새 글' 한 장")
+    func closedPopoverRaisesOneBubble() async {
+        let host = "gcb-closed"
+        let store = bubbleStore(host) { call, index in
+            guard call.rpc == "team_chat_unread" else { return nil }
+            return index == 0
+                ? GCB.unread([GCB.item(F.teamA, unread: 1, last: 301, from: "민지")])
+                : GCB.unread([GCB.item(F.teamA, unread: 3, last: 303, from: "준호")])
+        }
+        defer { groupScreenStopLoops(store) }
+        #expect(store.wantsGroupChatBubbleFetch)
+        for _ in 0..<5 { store.handleTeamChatSignal() }
+        await settle(store)
+        #expect(unreadCalls(host) == 1, "닫힌 팝오버에서 신호를 묶지 않았다: \(unreadCalls(host))")
+        #expect(store.groupChat.bubbles.count == 1)
+        let first = store.groupChat.bubbles.first
+        #expect(first?.teamID == F.teamA && first?.senderName == "민지" && first?.count == 1 && first?.groupName == "아잉 스터디")
+        #expect(plain(CheckOverlayController.groupChatBubbleText(groupName: "아잉 스터디", senderName: "민지", count: 1))
+                == "아잉 스터디 대화방: 민지 새 글")
+
+        // 아직 안 뜬 사이 같은 방에 두 글 더 — 한 장으로 묶는다(수가 늘고 마지막 보낸 사람으로).
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(unreadCalls(host) == 2)
+        #expect(store.groupChat.bubbles.count == 1, "같은 방 글이 두 장이 됐다")
+        #expect(store.groupChat.bubbles.first?.count == 3 && store.groupChat.bubbles.first?.lastMessageID == 303)
+        #expect(store.groupChat.unread[F.teamA] == 3, "말풍선을 세우느라 배지 숫자를 안 옮겼다")
+
+        // 띄운 뒤(캐릭터 쪽이 뺀다) 같은 방 새 글은 30초 뒤로 미뤄 그 사이 글을 다음 한 장에 담는다.
+        let now = Date()
+        let shown = try! #require(store.nextGroupChatBubble(now: now))
+        store.consumeGroupChatBubble(shown, now: now)
+        #expect(store.groupChat.bubbles.isEmpty)
+        store.enqueueGroupChatBubble(teamID: F.teamA, sender: "하늘", added: 1, lastID: 304, now: now.addingTimeInterval(1))
+        #expect(store.nextGroupChatBubble(now: now.addingTimeInterval(2)) == nil, "막 띄운 방의 다음 장이 바로 떴다")
+        #expect(store.nextGroupChatBubble(now: now.addingTimeInterval(GroupChatBubbleRules.roomQuiet + 1))?.lastMessageID == 304)
+
+        // 로그아웃 — 앞 계정의 말풍선을 다음 사람이 보지 않는다.
+        store.groupChat.reset()
+        #expect(store.groupChat.bubbles.isEmpty && store.groupChat.bubbledUpTo.isEmpty)
+    }
+
+    @Test("끄기 — 방 알림 끄기 · 그룹 알림 끄기(NT-02)면 닫힌 팝오버는 요청 0, 열린 팝오버는 배지만 읽고 말풍선은 없다")
+    func mutedRoomsStayQuiet() async {
+        for (label, row) in [("chat", GCB.row(F.teamA, "아잉 스터디", chatMuted: true)),
+                             ("group", GCB.row(F.teamA, "아잉 스터디", notifyMuted: true))] {
+            let host = "gcb-muted-\(label)"
+            let store = bubbleStore(host, rows: [row]) { call, _ in
+                call.rpc == "team_chat_unread" ? GCB.unread([GCB.item(F.teamA, unread: 2, last: 401)]) : nil
+            }
+            defer { groupScreenStopLoops(store) }
+            #expect(!store.groupChatBubbleAllowed(teamID: F.teamA) && !store.wantsGroupChatBubbleFetch, "\(label)")
+            for _ in 0..<3 { store.handleTeamChatSignal() }
+            await settle(store)
+            #expect(unreadCalls(host) == 0, "\(label): 알림을 끈 방인데 닫힌 팝오버에서 물었다")
+            #expect(store.groupChat.unreadDirty, "\(label): 열 때 다시 읽을 표시를 안 했다")
+
+            store.isMenuPresented = true
+            store.handleTeamChatSignal()
+            await settle(store)
+            #expect(unreadCalls(host) == 1, "\(label): 열린 팝오버의 배지를 안 읽었다")
+            #expect(store.groupChatUnread(for: F.teamA) == 2)
+            #expect(store.groupChat.bubbles.isEmpty, "\(label): 알림을 끈 방에 말풍선을 세웠다")
+        }
+    }
+
+    @Test("끄기 — 내가 보낸 글은 안 읽은 수를 안 늘려 말풍선이 없다 · 마지막 글이 내 글이면 이름 없이 · 5분 지난 글은 없다")
+    func ownAndStaleMessages() async {
+        let host = "gcb-own"
+        let store = bubbleStore(host)
+        defer { groupScreenStopLoops(store) }
+        store.groupChat.unread[F.teamA] = 0
+        // 내 글만 — 서버는 남이 쓴 글만 센다(unread 0 그대로).
+        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: 0, last: 501, from: "예성"))],
+                                            previous: store.groupChat.unread, now: Date())
+        #expect(store.groupChat.bubbles.isEmpty, "내가 보낸 글에 말풍선을 세웠다")
+        // 남의 글 뒤에 내가 바로 쓴 경우 — 마지막 글은 내 글(이 맥이 보낸 id)이라 이름을 쓰지 않는다.
+        store.groupChat.sentMessageIDs.insert(503)
+        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: 1, last: 503, from: "예성"))],
+                                            previous: [F.teamA: 0], now: Date())
+        #expect(store.groupChat.bubbles.first?.senderName == nil && store.groupChat.bubbles.first?.count == 1)
+        #expect(plain(CheckOverlayController.groupChatBubbleText(groupName: "아잉 스터디", senderName: nil, count: 1)) == "아잉 스터디 대화방: 새 글")
+        // 같은 글은 두 번 알리지 않는다.
+        store.groupChat.bubbles = []
+        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamA, unread: 2, last: 503))],
+                                            previous: [F.teamA: 1], now: Date())
+        #expect(store.groupChat.bubbles.isEmpty, "이미 알린 마지막 글로 또 세웠다")
+        // 5분 지난 글.
+        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self,
+                                                      GCB.item(F.teamA, unread: 3, last: 504, at: Date().addingTimeInterval(-600)))],
+                                            previous: [F.teamA: 2], now: Date())
+        #expect(store.groupChat.bubbles.isEmpty, "10분 전 글로 말풍선을 세웠다")
+        // 처음 보는 방(기준 없음)은 기준만 세운다.
+        store.noteGroupChatUnreadForBubbles([F.decode(GroupChatUnreadItem.self, GCB.item(F.teamB, unread: 4, last: 601))],
+                                            previous: [:], now: Date())
+        #expect(store.groupChat.bubbles.isEmpty)
+    }
+
+    @Test("끄기 — 그 방이 열려 있으면 첫 쪽만 다시 읽고 말풍선이 없다 · 다른 그룹 방의 새 글은 한 장 · 기다리던 장은 방을 열면 버린다")
+    func openRoomIsSilentOtherRoomIsNot() async {
+        let host = "gcb-open"
+        let store = bubbleStore(host, rows: [GCB.row(F.teamA, "아잉 스터디"), GCB.row(F.teamB, "소마 연수생")]) { call, _ in
+            switch call.rpc {
+            case "team_chat_page": return Reply(body: G2.page([G2.message(701, from: F.minji, name: "민지", body: "안녕")]))
+            case "team_chat_mark_read": return Reply(body: #"{"status":"ok"}"#)
+            case "team_chat_unread":
+                return GCB.unread([GCB.item(F.teamA, unread: 1, last: 701), GCB.item(F.teamB, unread: 2, last: 801, from: "도윤")])
+            default: return nil
+            }
+        }
+        defer { groupScreenStopLoops(store) }
+        store.isMenuPresented = true
+        store.isGroupPanelVisible = true
+        store.groupState.panelPage = .chat
+        store.groupChat.teamID = F.teamA
+        #expect(store.isGroupChatOpen && !store.groupChatBubbleAllowed(teamID: F.teamA) && store.groupChatBubbleAllowed(teamID: F.teamB))
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(GroupStoreStubProtocol.rpcs(host: host).contains("team_chat_page"), "열린 방을 다시 안 읽었다")
+        #expect(store.groupChat.bubbles.map(\.teamID) == [F.teamB], "열린 방에 말풍선을 세웠거나 다른 방을 놓쳤다: \(store.groupChat.bubbles)")
+        #expect(store.groupChat.bubbles.first?.groupName == "소마 연수생" && store.groupChat.bubbles.first?.count == 2)
+
+        // 기다리던 장의 방을 열면(또는 그 방 알림을 끄면) 띄우지 않고 버린다.
+        store.groupChat.teamID = F.teamB
+        #expect(store.nextGroupChatBubble() == nil && store.groupChat.bubbles.isEmpty)
+    }
+
+    @Test("한 그룹 · 열린 방이면 신호에 안 읽은 수를 따로 묻지 않는다(요청이 늘지 않는다)")
+    func singleOpenRoomAddsNoRequest() async {
+        let host = "gcb-single"
+        let store = bubbleStore(host) { call, _ in
+            switch call.rpc {
+            case "team_chat_page": return Reply(body: G2.page([]))
+            default: return nil
+            }
+        }
+        defer { groupScreenStopLoops(store) }
+        store.isMenuPresented = true
+        store.isGroupPanelVisible = true
+        store.groupState.panelPage = .chat
+        store.groupChat.teamID = F.teamA
+        for _ in 0..<3 { store.handleTeamChatSignal() }
+        await settle(store)
+        #expect(unreadCalls(host) == 0)
+        #expect(GroupStoreStubProtocol.rpcs(host: host).filter { $0 == "team_chat_page" }.count == 1)
+    }
+
+    // MARK: - 캐릭터 쪽
+
+    @Test("문구 — 두 줄 캡슐에 들어가는 꼴 · 긴 이름은 접고 · 여럿은 수로 · 메시지 도착 알림 꼴(누르면 메시지 창)과 겹치지 않는다")
+    func bubbleTextForms() {
+        let cases: [(String, String?, Int)] = [
+            ("아잉 스터디", "민지", 1), ("소마 연수생", "도윤", 1), ("아잉 스터디", nil, 1), ("아잉 스터디", "민지", 3),
+            ("아주아주아주긴그룹이름입니다", "아주아주긴별명이에요", 1), ("WWWWWWWWWWWWWWWW", "MMMMMMMMMMMM", 1), ("", "민지", 1),
+            ("아잉 스터디", "민지", 128),
+        ]
+        for (group, sender, count) in cases {
+            let text = CheckOverlayController.groupChatBubbleText(groupName: group, senderName: sender, count: count)
+            #expect(OverlayMessageBubble.fitsCapsule(text), "캡슐을 넘친다(꼬리가 잘린다): \(text)")
+            #expect(!OverlayMessageBubble.isArrival(text), "메시지 도착 알림 꼴이다 — 누르면 엉뚱하게 메시지 창이 열린다: \(text)")
+            #expect(text.contains("대화방"))
+            if count > 1 { #expect(plain(text).hasSuffix("새 글 \(count)개"), "\(text)") }
+            // '새 글'은 한 줄에 붙어 있다(줄이 '새 / 글'로 갈리지 않게).
+            #expect(text.contains("새\u{00A0}글"), "\(text)")
+        }
+        #expect(CheckOverlayController.groupChatBubbleText(groupName: "", senderName: "민지", count: 1).hasPrefix("그룹 대화방"))
+    }
+
+    @Test("캐릭터 쪽 — 다른 말풍선이 떠 있으면 기다리고 큐를 건드리지 않는다(1:1 메시지와 같은 양보 규칙)")
+    func overlayWaitsBehindAnotherBubble() async {
+        let store = bubbleStore("gcb-overlay")
+        defer { groupScreenStopLoops(store) }
+        let engine = ReactionEngine(clock: { Date(timeIntervalSince1970: 900_000) })
+        let controller = CheckOverlayController(
+            store: store, notificationCenter: NotificationCenter(), engine: engine,
+            defaults: CheckTestScratch.defaults("gcb-overlay"), workspaceNotifications: nil
+        )
+        defer {
+            store.groupChat.bubbles = []
+            controller.updateWorking(false)
+        }
+        engine.showBubble("다른 안내", seconds: 60)
+        store.enqueueGroupChatBubble(teamID: F.teamA, sender: "민지", added: 1, lastID: 901, now: Date())
+        #expect(controller.showNextGroupChatBubble() == false)
+        #expect(store.groupChat.bubbles.map(\.lastMessageID) == [901], "못 띄운 장을 큐에서 뺐다 — 그 글의 말풍선이 사라진다")
+        #expect(engine.greetingText == "다른 안내", "대화방 말풍선이 떠 있던 안내를 덮었다")
+        // 도착을 감지해 펌프가 돈다(큐가 비면 스스로 멈춘다).
+        for _ in 0..<50 where !controller.isDrainingGroupChatBubbles { await Task.yield() }
+        #expect(controller.isDrainingGroupChatBubbles, "큐 도착을 감지하지 못했다")
+        // 알림을 끈 방이 되면 띄우지 않고 버린다(스토어 한 곳의 판정).
+        store.applyGroupList(F.decode(GroupList.self, F.mineJSON([GCB.row(F.teamA, "아잉 스터디", chatMuted: true)])),
+                             goalWriteGeneration: store.teamGoalWriteGeneration)
+        engine.greetingText = nil
+        #expect(controller.showNextGroupChatBubble() == false)
+        #expect(store.groupChat.bubbles.isEmpty && engine.greetingText == nil)
+    }
+}
+
+// MARK: - 렌더
+
+private enum GCBRenderError: Error { case failed }
+
+@MainActor
+private func shot(_ name: String, _ view: some View) throws {
+    guard let bitmap = CheckRenderSettle.bitmap(view.fixedSize(), scale: 2) else { throw GCBRenderError.failed }
+    guard let dir = ProcessInfo.processInfo.environment["CHECK_GROUP_RENDER_DIR"] else { return }
+    let url = URL(fileURLWithPath: dir, isDirectory: true)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    guard let png = bitmap.representation(using: .png, properties: [:]) else { throw GCBRenderError.failed }
+    try png.write(to: url.appendingPathComponent("ui3-\(name).png"))
+}
+
+@MainActor
+private func bubbleCard(_ text: String) -> some View {
+    // 캐릭터 패널(140pt) 위의 말풍선 자리 — 바탕은 바탕화면처럼 어둡게.
+    CheckGreetingBubble(text: text)
+        .padding(.leading, 4)
+        .padding(.top, 8)
+        .frame(width: CheckOverlayController.panelSize.width, alignment: .topLeading)
+        .padding(.bottom, 12)
+        .background(Color(red: 0.32, green: 0.40, blue: 0.52))
+}
+
+@Suite(.serialized)
+@MainActor
+struct GroupChatBubbleRenderTests {
+    @Test("렌더 — 캐릭터 말풍선: 한 글 · 이름 없이(내 글이 마지막) · 묶인 글 · 긴 이름")
+    func renderBubbles() throws {
+        let forms: [(String, String, String?, Int)] = [
+            ("chat-bubble", "아잉 스터디", "민지", 1),
+            ("chat-bubble-mine-last", "아잉 스터디", nil, 1),
+            ("chat-bubble-many", "소마 연수생", "도윤", 7),
+            ("chat-bubble-long", "아주아주아주긴그룹이름입니다", "아주아주긴별명이에요", 1),
+        ]
+        for (name, group, sender, count) in forms {
+            try shot(name, bubbleCard(CheckOverlayController.groupChatBubbleText(groupName: group, senderName: sender, count: count)))
+        }
+    }
+}

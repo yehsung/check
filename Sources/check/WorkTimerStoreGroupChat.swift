@@ -59,6 +59,8 @@ final class GroupChatState {
     @ObservationIgnored var signalTask: Task<Void, Never>?
     /// 묶는 간격(시험이 줄인다). 방이 열려 있으면 `GroupChatRules.signalCoalesceOpenRoom`.
     @ObservationIgnored var signalCoalesceSeconds: TimeInterval = GroupChatRules.signalCoalesce
+    /// 팝오버가 닫혀 있을 때의 묶기(새 글 말풍선만 — 몇 초 늦어도 뜻이 같다). 시험이 줄인다.
+    @ObservationIgnored var closedSignalCoalesceSeconds: TimeInterval = GroupChatBubbleRules.closedSignalCoalesce
     /// 방마다 마지막으로 서버에 알린 읽은 자리(같은 값을 두 번 보내지 않는다).
     @ObservationIgnored var markedReadUpTo: [String: Int64] = [:]
     /// 안 읽은 수를 읽는 사이 신호가 또 왔다 — 끝나면 한 번 더 읽는다(그 글의 말풍선을 놓치지 않게).
@@ -77,6 +79,15 @@ final class GroupChatState {
     @ObservationIgnored var photoPrepareToken = 0
     /// 이 맥이 보낸 글 id — 새 글 말풍선이 '마지막 글이 내 글'을 가른다(그때는 보낸 사람 이름을 쓰지 않는다).
     @ObservationIgnored var sentMessageIDs: Set<Int64> = []
+
+    // ── 새 글 말풍선(결정 MS-06 '맥은 말풍선' · NT-02) — 흐름은 `WorkTimerStoreGroupChatBubbles.swift` ──
+    /// 띄울 말풍선(방마다 하나 — 같은 방에 연달아 온 글은 한 장으로 묶는다). 캐릭터 쪽(`CheckOverlayController`)이 맨 앞부터 띄우고 뺀다.
+    var bubbles: [GroupChatBubble] = []
+    /// 방마다 마지막으로 말풍선을 띄운 때(같은 방 말풍선 사이 간격).
+    @ObservationIgnored var bubbleShownAt: [String: Date] = [:]
+    /// 방마다 말풍선으로 알린(또는 끈 방이라 건너뛴) 마지막 글 id — 같은 글을 두 번 알리지 않는다.
+    @ObservationIgnored var bubbledUpTo: [String: Int64] = [:]
+    @ObservationIgnored var bubbleSerial = 0
 
     init() {}
 
@@ -116,6 +127,10 @@ final class GroupChatState {
         unreadTrailingSignal = false
         photoSendClosed = false
         sentMessageIDs = []
+        // 앞 계정의 새 글 말풍선을 다음 사람의 캐릭터가 말하지 않게(띄우는 쪽은 큐가 비면 스스로 멈춘다).
+        if !bubbles.isEmpty { bubbles = [] }
+        bubbleShownAt = [:]
+        bubbledUpTo = [:]
     }
 }
 
@@ -376,8 +391,14 @@ extension WorkTimerStore {
     }
 
     /// 안 읽은 수를 다시 읽는다(팝오버가 열려 있을 때 · 60초 하한, `force` 는 실시간 신호). 문이 닫혀 있으면 0건.
-    func refreshGroupChatUnreadIfDue(force: Bool = false, now: Date = Date()) async {
-        guard showsGroupChat, session != nil, !groupChat.unreadFetching else { return }
+    /// `fromSignal` 이면 받은 숫자로 새 글 말풍선을 세운다(MS-06 — `WorkTimerStoreGroupChatBubbles`). 읽는 중에 신호가 또 오면
+    /// 끝난 뒤 한 번 더 읽는다(그 글의 말풍선을 놓치지 않게).
+    func refreshGroupChatUnreadIfDue(force: Bool = false, fromSignal: Bool = false, now: Date = Date()) async {
+        guard showsGroupChat, session != nil else { return }
+        guard !groupChat.unreadFetching else {
+            if fromSignal { groupChat.unreadTrailingSignal = true }
+            return
+        }
         if !force {
             guard isMenuPresented else { return }
             // 닫힌 동안 신호가 왔으면(unreadDirty) 60초 하한을 기다리지 않는다 — 연 사람이 낡은 숫자를 보지 않게.
@@ -387,21 +408,25 @@ extension WorkTimerStore {
         groupChat.unreadDirty = false
         groupChat.unreadFetching = true
         groupChat.unreadFetchedAt = now
-        defer { groupChat.unreadFetching = false }
         let sessionGen = sessionGeneration
         do {
             let list = try await withSessionRetry { activeSession in
                 try await service.fetchGroupChatUnread(accessToken: activeSession.accessToken)
             }
+            groupChat.unreadFetching = false
             guard sessionGen == sessionGeneration else { return }
             guard let list, list.status != .notEnabled else {
                 groupChat.unavailable = true
                 return
             }
             guard (list.status ?? .ok) == .ok else { return }
+            let items = list.items ?? []
+            if fromSignal {
+                noteGroupChatUnreadForBubbles(items, previous: groupChat.unread, now: Date())
+            }
             var unread: [String: Int] = [:]
             var last: [String: GroupChatLastMessage] = [:]
-            for item in list.items ?? [] {
+            for item in items {
                 // 열려 있는 방은 0 으로 둔다(보고 있는 사이 온 글은 방이 다시 읽으며 커서를 옮긴다).
                 unread[item.teamId] = (isGroupChatOpen && groupChat.teamID == item.teamId) ? 0 : max(0, item.unread ?? 0)
                 if let message = item.last { last[item.teamId] = message }
@@ -409,38 +434,52 @@ extension WorkTimerStore {
             if groupChat.unread != unread { groupChat.unread = unread }
             if groupChat.last != last { groupChat.last = last }
         } catch {
-            return
+            groupChat.unreadFetching = false
+        }
+        if groupChat.unreadTrailingSignal, sessionGen == sessionGeneration {
+            groupChat.unreadTrailingSignal = false
+            await refreshGroupChatUnreadIfDue(force: true, fromSignal: true)
         }
     }
 
-    /// 실시간 `team_chat` 신호(§5-1). 방이 열려 있으면 첫 쪽을 다시 읽고(읽음 커서도 옮김), 아니면 안 읽은 수만.
-    /// 페이로드는 믿지 않는다(이름만 온다 — RealtimeLink 원칙). 문이 닫혀 있으면 아무것도 안 한다.
+    /// 실시간 `team_chat` 신호(§5-1). 방이 열려 있으면 첫 쪽을 다시 읽고(읽음 커서도 옮김), 아니면 안 읽은 수(+ 새 글 말풍선).
+    /// 페이로드는 믿지 않는다(이름만 온다 — RealtimeLink 원칙). 문이 닫혀 있으면 아무것도 안 한다(요청 0 · 말풍선 0).
     ///
     /// **신호마다 읽지 않는다**(검토 ui#7): 79명 방에 글 하나면 맥을 켠 그룹원 전원이 한 번씩, 연달아 쓰면 그 배수가 된다.
-    ///  · 팝오버가 닫혀 있으면 요청 0 — 안 읽은 수는 팝오버 안에서만 보인다. 표시만 해 두고(unreadDirty) 열 때 한 번 읽는다.
-    ///  · 열려 있으면 짧게 묶는다(방이 닫혀 있으면 3초, 열려 있으면 0.3초) — 그 안에 온 신호는 한 번의 읽기로 접는다.
-    /// 새 글 말풍선(MS-06 '맥은 말풍선')은 이 판에 없다 — 다음 판 몫으로 남긴다(보낸 사람 · 글을 믿을 수 있는 길로 읽어야 한다).
+    ///  · 짧게 묶는다(팝오버가 열려 있고 방이 닫혀 있으면 3초, 방이 열려 있으면 0.3초, 팝오버가 닫혀 있으면 5초) — 그 안에 온 신호는 한 번.
+    ///  · 팝오버가 닫혀 있으면 **말풍선을 띄울 수 있는 방이 있을 때만** 읽는다(MS-06 '맥은 말풍선' — 1:1 새 글 말풍선처럼 팝오버를
+    ///    안 열어도 뜬다). 모든 방(또는 그룹) 알림을 꺼 두었으면 요청 0 — 표시만 해 두고(unreadDirty) 열 때 한 번 읽는다.
     func handleTeamChatSignal() {
         guard showsGroupChat else { return }
-        guard isMenuPresented else {
+        guard isMenuPresented || wantsGroupChatBubbleFetch else {
             groupChat.unreadDirty = true
             return
         }
         guard groupChat.signalTask == nil else { return }
         let generation = sessionGeneration
-        let delay = isGroupChatOpen ? min(groupChat.signalCoalesceSeconds, GroupChatRules.signalCoalesceOpenRoom)
-                                    : groupChat.signalCoalesceSeconds
+        let delay: TimeInterval
+        if !isMenuPresented {
+            delay = groupChat.closedSignalCoalesceSeconds
+        } else if isGroupChatOpen {
+            delay = min(groupChat.signalCoalesceSeconds, GroupChatRules.signalCoalesceOpenRoom)
+        } else {
+            delay = groupChat.signalCoalesceSeconds
+        }
         groupChat.signalTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard let self, !Task.isCancelled else { return }
             self.groupChat.signalTask = nil
             guard generation == self.sessionGeneration, self.showsGroupChat else { return }
-            if !self.isMenuPresented {
-                self.groupChat.unreadDirty = true
-            } else if self.isGroupChatOpen {
+            if self.isMenuPresented, self.isGroupChatOpen {
                 await self.loadGroupChat()
+                // 다른 방의 말풍선 — 그룹이 둘 이상이고 다른 방 가운데 알려도 되는 곳이 있을 때만 안 읽은 수도 읽는다.
+                if self.myGroups.contains(where: { $0.teamId != self.groupChat.teamID && self.groupChatBubbleAllowed(teamID: $0.teamId) }) {
+                    await self.refreshGroupChatUnreadIfDue(force: true, fromSignal: true)
+                }
+            } else if self.isMenuPresented || self.wantsGroupChatBubbleFetch {
+                await self.refreshGroupChatUnreadIfDue(force: true, fromSignal: true)
             } else {
-                await self.refreshGroupChatUnreadIfDue(force: true)
+                self.groupChat.unreadDirty = true
             }
         }
     }

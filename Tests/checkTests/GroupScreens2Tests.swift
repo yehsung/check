@@ -213,7 +213,7 @@ struct GroupScreens2Tests {
         #expect(ids.count == 2 && ids[0] == ids[1], "재시도가 새 글 id 를 만들었다: \(ids)")
     }
 
-    @Test("대화방 실시간 신호 — 팝오버가 닫혀 있으면 요청 0(열 때 한 번) · 열려 있으면 연달아 온 신호를 한 번으로 묶는다(검토 ui#7)")
+    @Test("대화방 실시간 신호 — 알림을 끈 방이면 닫힌 팝오버는 요청 0(열 때 한 번) · 열려 있으면 연달아 온 신호를 한 번으로 묶는다(검토 ui#7)")
     func chatSignalsAreCoalesced() async {
         let host = "group2-chat-signal"
         let store = store2(host) { call, _ in
@@ -222,7 +222,9 @@ struct GroupScreens2Tests {
                 : nil
         }
         defer { stop(store) }
-        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
+        // 대화방 알림을 끈 방(MS-06 — 알릴 방이 있으면 닫힌 팝오버도 새 글 말풍선을 위해 묶어서 한 번 읽는다: GroupChatBubbleTests).
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")
+            .replacingOccurrences(of: #""chat_muted":false"#, with: #""chat_muted":true"#)]))
         store.groupChat.signalCoalesceSeconds = 0.05
         func unreadCalls() -> Int { GroupStoreStubProtocol.rpcs(host: host).filter { $0 == "team_chat_unread" }.count }
 

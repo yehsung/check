@@ -76,7 +76,25 @@ class WP11MessageReachNetTest {
         assertNull(loaded.messages.single().canSend, "칸 없음은 모름(null) — 보낼 수 있음으로 읽는 것은 스토어 몫")
         assertNull(loaded.messages.single().fromDeleted, "〔WP-20〕 Swift `MessageHistoryEntry` 와 같은 꼴 — 칸 없음은 null(= 탈퇴 아님)")
         assertNull(loaded.pokes.single().canSend)
-        assertEquals(false, loaded.pokes.single().fromDeleted)
+        assertNull(loaded.pokes.single().fromDeleted, "〔골든 3부〕 Swift `MessagePokeLogEntry.fromDeleted: Bool?`(0966faf9)와 같은 꼴 — 칸 없음은 null")
+        assertNull(loaded.pokes.single().peerDeleted, "〔골든 3부〕 같은 꼴(칸 없음 = null)")
+    }
+
+    /**
+     * 〔골든 3부〕 찌르기 줄도 세 칸을 행 그대로 옮긴다(Swift `pokeLogEntry(from:kind:)` 0966faf9 와 같다) — 값이 있으면 그 값, legacy 중립값 false 는 false.
+     * 기준선 = 위 시험의 칸 없는 찌르기 줄(null).
+     */
+    @Test
+    fun pokeRowsCarryTheThreeColumnsAsTheyCame(): Unit = runBlocking {
+        val svc = service(
+            "[" + listOf(
+                historyRow("k-1", mine = true, at = 100, kind = "poke", tail = ""","can_send":false,"from_deleted":false,"peer_deleted":true"""),
+                historyRow("k-2", mine = false, at = 101, kind = "ultra", tail = ""","can_send":true,"from_deleted":false,"peer_deleted":false"""),
+            ).joinToString(",") + "]",
+        )
+        val pokes = svc.fetchMessageHistoryWithPokes("tok", 24, 200).pokes.associateBy { it.id }
+        assertEquals(Triple(false, false, true), pokes.getValue("k-1").let { Triple(it.canSend, it.fromDeleted, it.peerDeleted) })
+        assertEquals(Triple(true, false, false), pokes.getValue("k-2").let { Triple(it.canSend, it.fromDeleted, it.peerDeleted) })
     }
 
     @Test

@@ -289,12 +289,16 @@ data class MessagePokeLogEntry(
     val isMine: Boolean,
     val kind: MessagePokeLogKind,
     val isUnread: Boolean? = null,
-    /** 〔판 10 · WP-11〕 서버 `can_send`(group 모드 줄만 — 칸 없음 = null). 찌르기 줄도 '가장 최근 줄'의 후보다. */
+    /**
+     * 〔판 10 · WP-11〕 서버 `can_send`(group 모드 줄만 — 칸 없음 = null). 찌르기 줄도 '가장 최근 줄'의 후보다.
+     * 〔골든 3부〕 아래 두 칸과 함께 Swift `MessagePokeLogEntry.canSend` · `fromDeleted` · `peerDeleted: Bool?`(공용 층 0966faf9)와 같은 이름 · 꼴이다
+     * — 칸 없음(옛 서버 · take_pokes 로 받아 바로 넣은 줄) = null. 판정은 `== true`.
+     */
     val canSend: Boolean? = null,
-    /** 〔판 10 · WP-11〕 이 찌르기를 보낸 사람이 탈퇴했다. */
-    val fromDeleted: Boolean = false,
+    /** 〔판 10 · WP-11〕 이 찌르기를 보낸 사람이 탈퇴했다(`from_deleted`). */
+    val fromDeleted: Boolean? = null,
     /** 〔판 10 · WP-19〕 이 줄의 상대가 탈퇴했다(`peer_deleted` — 내가 보낸 줄에도). */
-    val peerDeleted: Boolean = false,
+    val peerDeleted: Boolean? = null,
 )
 
 /**

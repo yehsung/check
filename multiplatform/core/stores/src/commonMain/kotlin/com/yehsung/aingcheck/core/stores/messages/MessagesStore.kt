@@ -730,7 +730,7 @@ class MessagesStore(
                 add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted == true, entry.wire.peerDeleted == true))
             }
             for (poke in visiblePokeLog) {
-                add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted, poke.peerDeleted))
+                add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted == true, poke.peerDeleted == true))
             }
             for ((peer, entries) in olderPages) {
                 for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted == true, entry.peerDeleted == true))

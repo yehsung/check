@@ -237,8 +237,8 @@ fun SupabaseWorkService.messageHistoryEntry(row: MessageHistoryReadsRow): Messag
         isUnread = if (isMine) null else row.unread,
         // 〔판 10 · WP-11〕 G05 두 칸을 그대로 옮긴다(판정은 스토어 — 가장 최근 줄의 can_send).
         canSend = row.canSend,
-        fromDeleted = row.fromDeleted == true,
-        peerDeleted = row.peerDeleted == true,
+        fromDeleted = row.fromDeleted,
+        peerDeleted = row.peerDeleted,
     )
 }
 

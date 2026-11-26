@@ -227,6 +227,11 @@ data class TakenPokeRow(
     @SerialName("kind") val kind: String? = null,
     @SerialName("body") val body: String? = null,
     @SerialName("from_character") val fromCharacter: String? = null,
+    /**
+     * 〔WP-20〕 그룹 알림 끄기(NT-02 · 계약 §3-7 `take_pokes` 〔유지+〕 · G05 `notify__quiet`) — Swift `TakenPokeRow.quiet`(공용 층 769d58ab)와 같은 칸.
+     * 옛 서버는 키가 없고 legacy 는 false. 읽기만 한다(폰은 `take_pokes` 를 부르지 않는다 — 계약 §9).
+     */
+    @SerialName("quiet") val quiet: Boolean? = null,
 )
 
 // ---------------------------------------------------------------- 메시지
@@ -330,10 +335,13 @@ data class MessageHistoryEntry(
      * 상대 줄 가운데 **가장 최근 줄**의 이 값이다(스토어 `MessagesReachRules`). 맨 끝에 둔다(기본값 — 기존 생성 호출부 그대로).
      */
     val canSend: Boolean? = null,
-    /** 〔판 10 · WP-11〕 이 줄을 보낸 사람이 탈퇴했다(`from_deleted` — MV-06). 상대가 탈퇴했다는 표시('탈퇴한 사용자' · 읽기만)의 재료. */
-    val fromDeleted: Boolean = false,
-    /** 〔판 10 · WP-19〕 이 줄의 상대가 탈퇴했다(`peer_deleted` — 내가 보낸 줄에도 붙는다). [fromDeleted] 와 함께 '탈퇴한 사용자' 판정 재료. */
-    val peerDeleted: Boolean = false,
+    /**
+     * 〔판 10 · WP-11〕 이 줄을 보낸 사람이 탈퇴했다(`from_deleted` — MV-06). 상대가 탈퇴했다는 표시('탈퇴한 사용자' · 읽기만)의 재료.
+     * 〔WP-20〕 Swift `MessageHistoryEntry.fromDeleted: Bool?` 와 같은 꼴 — 칸이 없으면 null(= 탈퇴 아님). 판정은 `== true`.
+     */
+    val fromDeleted: Boolean? = null,
+    /** 〔판 10 · WP-19〕 이 줄의 상대가 탈퇴했다(`peer_deleted` — 내가 보낸 줄에도 붙는다). [fromDeleted] 와 같은 꼴(null = 칸 없음). */
+    val peerDeleted: Boolean? = null,
 )
 
 /** Swift `MessagePhotoAttachment`(맥 0.3.86 메시지 사진 — 경로 · 픽셀 크기). Android 판 8 은 만들지 않는다(모양만). */

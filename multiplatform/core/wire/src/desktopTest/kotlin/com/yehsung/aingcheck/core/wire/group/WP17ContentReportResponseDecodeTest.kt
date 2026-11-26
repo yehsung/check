@@ -15,7 +15,8 @@ class WP17ContentReportResponseDecodeTest {
     fun serverBodiesDecode() {
         assertEquals(ContentReportResponse("ok", "8f0c", true, false), decode("""{"status":"ok","report_id":"8f0c","blocked":true,"message_attached":false}"""))
         assertEquals(ContentReportResponse("rate_limit"), decode("""{"status":"rate_limit","code":"REPORT_RATE_LIMIT","retry_after_seconds":86400}"""))
-        assertEquals(ContentReportResponse("too_long"), decode("""{"status":"too_long","max_length":200}"""))
+        // 〔WP-20 · D4〕 too_long 의 상한도 읽는다(Swift `ContentReportResponse.maxLength` 와 같은 칸).
+        assertEquals(ContentReportResponse("too_long", maxLength = 200), decode("""{"status":"too_long","max_length":200}"""))
     }
 
     @Test

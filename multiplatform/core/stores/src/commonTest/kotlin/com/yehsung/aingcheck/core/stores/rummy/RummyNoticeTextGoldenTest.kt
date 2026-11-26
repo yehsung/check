@@ -34,13 +34,9 @@ class RummyNoticeTextGoldenTest {
     @Test
     fun statusTableIsExact() {
         val cases = of("status")
-        // 〔판 10 · WP-05〕 `suspended`(정지 — 계약 §3-11 · §13-7 · SF-07)는 Swift 골든(맥 0.3.88 코어)보다 먼저 더했다 — 비교에서 빼고 따로 잰다.
-        // 〔WP-20〕 공용 층 07977584 로 다시 뽑았지만 Swift `RummyRPCStatus` 에 아직 `suspended` 가 없어(rummy/notice 그대로) 남긴다.
-        val v10Additions = setOf(RummyRPCStatus.suspended.rawValue)
-        assertEquals(RummyRPCStatus.entries.map { it.rawValue }.toSet() - v10Additions, cases.map { it.string("status") }.toSet(), "status 어휘가 갈렸다")
-        for (action in RummyNoticeText.Action.entries) {
-            assertEquals(com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended, RummyNoticeText.status(RummyRPCStatus.suspended, action), "suspended × ${action.rawValue}")
-        }
+        // 〔WP-20 · D1〕 `suspended`(정지 — 계약 §13-7 '정지된 사람의 대결 길')는 공용 층 72fecd73 의 Swift `RummyRPCStatus` 에 들어와 골든이 싣는다 —
+        // 따로 재던 제외를 걷었다(글자는 `DuelGroupText.suspended` 그대로 아래 표 대조가 잰다).
+        assertEquals(RummyRPCStatus.entries.map { it.rawValue }.toSet(), cases.map { it.string("status") }.toSet(), "status 어휘가 갈렸다")
         for (case in cases) {
             val status = RummyRPCStatus.entries.first { it.rawValue == case.string("status") }
             val texts = case["texts"]!!.jsonObject

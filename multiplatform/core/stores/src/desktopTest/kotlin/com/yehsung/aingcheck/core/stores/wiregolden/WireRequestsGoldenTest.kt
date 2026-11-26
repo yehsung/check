@@ -40,11 +40,6 @@ import com.yehsung.aingcheck.core.wire.games.RummyLayout
 import com.yehsung.aingcheck.core.wire.games.RummyPoint
 import com.yehsung.aingcheck.core.wire.models.CharacterSyncFetchError
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
-import com.yehsung.aingcheck.core.wire.models.PhoneWorkResponse
-import com.yehsung.aingcheck.core.wire.models.MessageHistoryEntry
-import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
-import com.yehsung.aingcheck.core.wire.models.MessageUnreadSummaryResponse
-import com.yehsung.aingcheck.core.wire.models.PokeDirectoryRow
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
 import kotlinx.serialization.SerializationException
@@ -52,6 +47,13 @@ import com.yehsung.aingcheck.core.wire.games.GomokuChatKind
 import com.yehsung.aingcheck.core.wire.games.TetrisReportRequest
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.core.wire.models.ContentReportResponse
+import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
+import com.yehsung.aingcheck.core.wire.models.AppBootstrapRequest
+import com.yehsung.aingcheck.core.wire.models.GroupPatch
+import com.yehsung.aingcheck.core.wire.models.GroupPrefs
+import com.yehsung.aingcheck.core.wire.models.GroupRole
+import com.yehsung.aingcheck.core.wire.models.ReportTargetKind
 import com.yehsung.aingcheck.core.wire.models.FeedbackKind
 import com.yehsung.aingcheck.core.wire.models.FeedbackStatus
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
@@ -98,6 +100,9 @@ import com.yehsung.aingcheck.core.stores.service.setOmokSkin
 
 private const val SEND_KEY = "ee000000-0000-4000-8000-0000000000e5"
 
+/** Swift `GoldenExportWireRequests.groupTeam` 과 같다(판 10 다시 뽑기 2 의 그룹 id — `p_team_id` 는 글자 그대로). */
+private const val GROUP_TEAM = "ef000000-0000-4000-8000-0000000000ef"
+
 /** Swift `GoldenExportWireRequests.photoID` 와 같다(판 10 다시 뽑기의 사진 · 메시지 id — 서버 경로 모양은 소문자 uuid). */
 private const val PHOTO_ID = "dd000000-0000-4000-8000-0000000000d4"
 
@@ -112,13 +117,12 @@ private val MEGAPHONE_BODIES = listOf(
  * 〔판 10 · WP-10〕 `team_league` 봉투 칸(checkcore-group-layer.md §3-4 — Swift `TeamLeaderboardEntry` 에 `isMine` · `rank` · `visibleMembers` ·
  * `avgSeconds` 를 더하는 판, `TeamLeaderboardPage` 의 봉투 주 · `min_visible`). 옛 길(team_weekly_leaderboard) 결과에서는 늘 null 이다.
  * 〔판 10 · WP-10 검토〕 봉투 줄의 `nameHidden`(서버 `name_hidden` — 가린 이름 판정의 정본). 옛 길 결과에서는 늘 null.
- * 〔판 10 · WP-14〕 확성기 칸(checkcore §3-7 — 그룹 대기 칸): `MegaphoneInfoResponse` 의 `teamId` · `teamCooldownSeconds` · `teamCooldownRemainingSeconds`
- * (group 모드 서버만). 옛 응답에서는 늘 null. 〔WP-20〕 배너 `quiet` 는 공용 층 07977584 의 Swift 가 싣는다(Bool, 기본 false) — Kotlin 도 같은 꼴로
- * 맞추고 이 목록에서 뺐다.
+ * 〔WP-20〕 배너 `quiet` 는 공용 층 07977584 의 Swift 가 싣는다(Bool, 기본 false) — Kotlin 도 같은 꼴로 맞추고 이 목록에서 뺐다.
+ * 〔WP-20 · D5〕 확성기 그룹 대기 칸(`MegaphoneInfoResponse` 의 `teamId` · `teamCooldownSeconds` · `teamCooldownRemainingSeconds`)은 공용 층 72fecd73 의
+ * Swift 가 같은 이름으로 싣는다 — 이 목록에서 뺐다.
  */
 private val AHEAD_OF_SWIFT_KEYS = setOf(
     "streakDays", "isMine", "rank", "visibleMembers", "avgSeconds", "envelopeWeekStart", "minVisible", "nameHidden",
-    "teamId", "teamCooldownSeconds", "teamCooldownRemainingSeconds",
 )
 
 private fun withoutAheadOfSwiftKeys(got: JsonElement, want: JsonElement?): JsonElement = when (got) {
@@ -301,8 +305,9 @@ class WireRequestsGoldenTest {
         "fetchBlocks" to { s -> s.fetchBlocks(t) },
         // 〔판 10 · WP-17〕 Kotlin 은 응답 status 를 읽어 돌려준다(Swift 는 아직 본문을 버린다 — 결과 "$void"). 이 골든은 **요청 바이트**를 재므로
         // 결과는 버려 Swift 와 같은 Void 로 견준다. status 읽기는 core/net WP17ReportContentStatusTest 가 잰다.
-        "reportContent" to { s -> s.reportContent(t, p, ContentReportReason.harassment, "욕설", "msg-1", true).let { } },
-        "reportContent#empty" to { s -> s.reportContent(t, p, ContentReportReason.spam, "", null, false).let { } },
+        // 〔WP-20 · D4〕 Swift `reportContent` 도 응답(`ContentReportResponse`)을 돌려준다(공용 층 49f678f6) — 결과 버리기를 걷었다.
+        "reportContent" to { s -> s.reportContent(t, p, ContentReportReason.harassment, "욕설", "msg-1", true) },
+        "reportContent#empty" to { s -> s.reportContent(t, p, ContentReportReason.spam, "", null, false) },
         // ---- 캐릭터 · 선물 · 뽑기 ----
         "fetchAppUserCharacters" to { s -> s.fetchAppUserCharacters(t) },
         "fetchCharacterGiftPending" to { s -> s.fetchCharacterGiftPending(t, 4) },
@@ -437,6 +442,41 @@ class WireRequestsGoldenTest {
         "uploadFeedbackShot" to { s -> s.uploadFeedbackShot(t, "$u/fb-1/1.jpg", "JPEG-BYTES".encodeToByteArray()) },
         "attachFeedbackShot" to { s -> s.attachFeedbackShot(t, "fb-1", "$u/fb-1/1.jpg", 1_280, 720) },
         "fetchFeedbackShots" to { s -> s.fetchFeedbackShots(t, listOf("FB-1", "fb-2")) },
+        // ---- 〔WP-20 다시 뽑기 2〕 아이폰 1.0.20 이 부르기 시작한 그룹 층 스물여덟(Swift 'g1' 태그 → case). 응답은 '함수 없음' → null.
+        //      합본 둘(joinGroupOrTeam · setWeeklyGoal)은 Kotlin 스토어가 모드를 가르므로 group 갈래의 같은 RPC 함수를 부르고 Swift 합본과 같은 값만 돌려준다 ----
+        "fetchAppBootstrap" to { s -> s.fetchAppBootstrap(t, AppBootstrapRequest("ios", 36, "1.0.20")) },
+        "fetchGroups" to { s -> s.fetchGroups(t) },
+        "previewGroup" to { s -> s.previewGroup("ABCD12", t) },
+        "fetchPublicGroups" to { s -> s.fetchPublicGroups(t, "소마", 20, JsonPrimitive(12)) },
+        "createGroup" to { s -> s.createGroup(t, "우리", 40, "private", "approval", rid.lowercase()) },
+        "joinGroupOrTeam" to { s -> s.joinGroup(t, "ABCD12")?.teamId },
+        "joinPublicGroup" to { s -> s.joinPublicGroup(t, GROUP_TEAM) },
+        "cancelJoinRequest" to { s -> s.cancelJoinRequest(t, GROUP_TEAM) },
+        "fetchJoinRequests" to { s -> s.fetchJoinRequests(t, GROUP_TEAM) },
+        "decideJoinRequest" to { s -> s.decideJoinRequest(t, rid.lowercase(), true) },
+        "leaveGroup" to { s -> s.leaveGroup(t, GROUP_TEAM) },
+        "kickMember" to { s -> s.kickMember(t, GROUP_TEAM, p) },
+        "setMemberRole" to { s -> s.setMemberRole(t, GROUP_TEAM, p, GroupRole.deputy) },
+        "transferOwnership" to { s -> s.transferOwnership(t, GROUP_TEAM, p) },
+        "disbandGroup" to { s -> s.disbandGroup(t, GROUP_TEAM) },
+        "updateGroup" to { s -> s.updateGroup(t, GROUP_TEAM, GroupPatch(name = "새 이름", visibility = "private", joinPolicy = "approval", inviteByMembers = true)) },
+        "setWeeklyGoal" to { s ->
+            // Swift 합본 `setWeeklyGoal(mode: .group)`: ok 면 응답 팀의 목표(없으면 보낸 값), 아니면 null.
+            s.updateGroup(t, GROUP_TEAM, GroupPatch(weeklyGoalHours = 40))?.let { r -> if (r.status == "ok") (r.team?.weeklyGoalHours ?: 40L) else null }
+        },
+        "rotateInviteCode" to { s -> s.rotateInviteCode(t, GROUP_TEAM, SwiftDate(1_796_083_200.0), 5) },
+        "setMyGroupPrefs" to { s -> s.setMyGroupPrefs(t, GROUP_TEAM, GroupPrefs(chatMuted = true)) },
+        "fetchGroupBoard" to { s -> s.fetchGroupBoard(t, GROUP_TEAM) },
+        "fetchLeague" to { s -> s.fetchLeague(t, 0) },
+        "fetchLeague#week" to { s -> s.fetchLeague(t, 2) },
+        "fetchPersonRanking" to { s -> s.fetchPersonRanking(t, GROUP_TEAM, 0) },
+        "fetchPersonRanking#week" to { s -> s.fetchPersonRanking(t, GROUP_TEAM, 2) },
+        "sendGroupChat" to { s -> s.sendGroupChat(t, GROUP_TEAM, "안녕", PHOTO_ID) },
+        "fetchGroupChatPage" to { s -> s.fetchGroupChatPage(t, GROUP_TEAM, 120, 30) },
+        "markGroupChatRead" to { s -> s.markGroupChatRead(t, GROUP_TEAM, 9_007_199_254_740_993L) },
+        "fetchGroupChatUnread" to { s -> s.fetchGroupChatUnread(t) },
+        "confirmAge" to { s -> s.confirmAge(t, "2026-12-01") },
+        "reportTarget" to { s -> s.reportTarget(t, ReportTargetKind.teamChat, ref = "123", teamID = GROUP_TEAM, reason = "spam") },
         "setDisplayName#data" to { s -> s.setDisplayName(t, "새이름") },
         "fetchDisplayNameChangedAt#data" to { s -> s.fetchDisplayNameChangedAt(t, u) },
         "fetchEquippedCharacter#data" to { s -> s.fetchEquippedCharacter(t, u) },
@@ -543,35 +583,41 @@ class WireRequestsGoldenTest {
     })
 
     /**
-     * 〔판 10 · WP-06〕 Swift 에 없는 Kotlin 칸 — 폰 근무 응답 `resumed`(계약 §8 #3) · 팀원 상태의 그룹 현황 칸(boardFetchedAt … — checkcore §3-4
-     * '새 칸 — 맨 뒤, 기본값 있음'). 이 골든을 뽑은 Swift 에는 없다. Swift 덤프와 맞출 때 **이것만** 뺀다(칸 이름은 속성 참조 — 이름을 바꾸면 컴파일이 깨진다).
-     * 〔판 10 · WP-22〕 `suspended`(정지된 다른 그룹원 — 계약 §13-7 11-26 board `suspended`)도 같은 '맨 뒤 · 기본값 false' 칸이다.
+     * 〔판 10 · WP-06〕 Swift 에 없는 Kotlin 칸 — 팀원 상태의 그룹 현황 칸(boardFetchedAt … — checkcore §3-4 '새 칸 — 맨 뒤, 기본값 있음').
+     * Swift `TeamMemberStatus` 는 이 칸들을 싣지 않는다(맥은 `TeamMemberStatus(groupBoardMember:)` 로 옮겨 담기만 — 갈림 D6). Swift 덤프와 맞출 때
+     * **이것만** 뺀다(칸 이름은 속성 참조 — 이름을 바꾸면 컴파일이 깨진다).
+     * 〔WP-20〕 공용 층 72fecd73 · 아이폰 0e30cf38 로 다시 뽑아 걷은 것: 폰 근무 `resumed`(D7) · 팀원 `suspended`(서버 ③) · 1:1 줄 `canSend` ·
+     * `fromDeleted` · `peerDeleted`(D3) · 명부 `teamIds`(D2) — Swift 가 같은 이름으로 싣는다.
      */
-    private val phoneWorkKotlinOnly: Set<String> = setOf(PhoneWorkResponse::resumed.name)
     private val teamMemberKotlinOnly: Set<String> = setOf(
         TeamMemberStatus::boardFetchedAt.name, TeamMemberStatus::serverStale.name, TeamMemberStatus::workVisible.name,
         TeamMemberStatus::role.name, TeamMemberStatus::character.name, TeamMemberStatus::statusMessage.name,
         TeamMemberStatus::center.name, TeamMemberStatus::focusMode.name, TeamMemberStatus::isOperator.name,
-        TeamMemberStatus::isFromGroupBoard.name, TeamMemberStatus::suspended.name,
+        TeamMemberStatus::isFromGroupBoard.name,
     )
 
     /**
-     * 〔판 10 · WP-11〕 Swift 에 없는 Kotlin 칸 — 1:1 이력 · 찌르기 · 요약 줄의 `can_send` · `from_deleted`(계약 §13-7 · §3-5) · 명부 줄의 `team_ids`.
-     * 이 골든을 뽑은 Swift 에는 없다. 디코드 · 옮김은 `WP11MessageReachDecodeTest` · `WP11MessageReachNetTest` 가 잰다.
+     * 〔WP-20 · D4〕 `report_content` 응답의 `messageAttached`(운영 `message_attached` — ok 일 때 신고에 글이 붙었나)는 Kotlin 만 읽는다.
+     * Swift `ContentReportResponse` 는 status · reportId · blocked · maxLength 넷이라 이것만 뺀다(Kotlin 은 maxLength 를 더해 맞췄다).
      */
-    private val messageRowKotlinOnly: Set<String> = setOf(MessageHistoryEntry::canSend.name, MessageHistoryEntry::fromDeleted.name, MessageHistoryEntry::peerDeleted.name)
-    private val directoryKotlinOnly: Set<String> = setOf(PokeDirectoryRow::teamIds.name)
+    private val contentReportKotlinOnly: Set<String> = setOf(ContentReportResponse::messageAttached.name)
+
+    /**
+     * 〔판 10 · WP-11 — 남김〕 찌르기 줄(`MessagePokeLogEntry`)의 `canSend` · `fromDeleted` · `peerDeleted` 는 Kotlin 만 싣는다 — Swift 는 행(`MessageHistoryWithPokesRow`)
+     * 에는 세 칸이 있지만 표시 줄 `MessagePokeLogEntry` 로 옮기지 않는다(맥 읽기만 판정은 메시지 줄만 봄). Kotlin 은 찌르기 줄도 '가장 최근 줄' 후보로 쓴다.
+     */
+    private val pokeEntryKotlinOnly: Set<String> = setOf(
+        MessagePokeLogEntry::canSend.name, MessagePokeLogEntry::fromDeleted.name, MessagePokeLogEntry::peerDeleted.name,
+    )
 
     private val dumper = GoldenDump(leaf = { v ->
         when (v) {
             is SwiftDate -> GoldenDump.date(v.timeIntervalSince1970)
             is SwiftURL -> JsonObject(mapOf("\$url" to JsonPrimitive(v.absoluteString)))
             is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
-            is PhoneWorkResponse -> JsonObject((baseDumper.dump(v) as JsonObject) - phoneWorkKotlinOnly)
             is TeamMemberStatus -> JsonObject((baseDumper.dump(v) as JsonObject) - teamMemberKotlinOnly)
-            is MessageHistoryEntry, is MessagePokeLogEntry, is MessageUnreadSummaryResponse.Peer ->
-                JsonObject((baseDumper.dump(v) as JsonObject) - messageRowKotlinOnly)
-            is PokeDirectoryRow -> JsonObject((baseDumper.dump(v) as JsonObject) - directoryKotlinOnly)
+            is ContentReportResponse -> JsonObject((baseDumper.dump(v) as JsonObject) - contentReportKotlinOnly)
+            is MessagePokeLogEntry -> JsonObject((baseDumper.dump(v) as JsonObject) - pokeEntryKotlinOnly)
             // 〔판 10 · WP-20〕 ClientReleaseResponse 의 Kotlin 몫 칸 빼기는 걷었다 — 공용 층 07977584 의 Swift 가 같은 칸(판 10 계약 칸 포함)을 싣는다.
             else -> null
         }

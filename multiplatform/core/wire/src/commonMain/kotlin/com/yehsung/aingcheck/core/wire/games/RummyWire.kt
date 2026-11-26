@@ -290,6 +290,10 @@ data class RummyLobbyUser(
     @SerialName("in_match") val inMatch: Boolean? = null,
     @SerialName("capable") val capable: Boolean? = null,
     @SerialName("focus_mode") val focusMode: Boolean? = null,
+    /** 〔판 10 · 대결 묶음〕 받기만: 나와 함께 든 그룹 id(`team_ids` — reach__peers · 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 null). Swift 같은 칸(84769fd8). */
+    @SerialName("team_ids") val teamIds: List<String>? = null,
+    /** 〔판 10 · 대결 묶음〕 받기만: `'operator'` = 운영자 계정(`person__card` — 흉내 낸 별명과 구별). 옛 서버 · legacy = null. */
+    @SerialName("badge") val badge: String? = null,
 )
 
 /** Swift `RummyLobbyMe`. */

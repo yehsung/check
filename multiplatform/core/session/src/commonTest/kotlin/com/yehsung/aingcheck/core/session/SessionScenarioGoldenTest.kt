@@ -1,4 +1,4 @@
-// 원본: Tests/CheckMobileKitTests/GoldenExport/session/GoldenExportSession.swift(G7 세션 시나리오 — 생성기) @ 1b8260d
+// 원본: Tests/CheckMobileKitTests/GoldenExport/session/GoldenExportSession.swift(G7 세션 시나리오 — 생성기) @ 1b8260d · 판 10 다시 뽑기(xplat/c-v10-golden2 — 아이폰 0e30cf38 · 공용 층 72fecd73)
 // G §2-3 W2-a ⑧: C-X9 가 정한 조건(본문 정규화 + 순서 없는 모음)으로 Swift 세션 스토어의 시나리오 여섯 판을 Kotlin 세션 스토어가 재생해
 // 같은 요청 모음 · 같은 끝 상태를 내는지 대조한다. 플랫폼 접기(spec.normalization)는 생성기와 같은 규칙이다.
 package com.yehsung.aingcheck.core.session
@@ -60,6 +60,8 @@ class SessionScenarioGoldenTest {
                         members.remove("p_platform")
                     }
                     if (r.rpcName == "client_release" && "p_platform" in members) members["p_platform"] = JsonPrimitive("<PLATFORM>")
+                    // 〔판 10 · D7〕 app_bootstrap 도 같은 접기(p_build 1 · p_version "0.1.0" 은 두 하네스가 같다 — SessionFixtures.androidInfo ≡ Swift BaseStub.appInfo).
+                    if (r.rpcName == "app_bootstrap" && "p_platform" in members) members["p_platform"] = JsonPrimitive("<PLATFORM>")
                     JsonObject(members)
                 }
                 else -> parsed
@@ -132,13 +134,9 @@ class SessionScenarioGoldenTest {
 
     private fun check(caseID: String, run: Run, end: JsonObject) {
         val expected = golden.case(caseID)
-        // 〔판 10〕 로그인 직후 `app_bootstrap`(서버 문 — 계약 §3-1)은 이 골든을 뽑은 Swift(1b8260d)에 없는 Kotlin 몫 요청이다 — 모음에서 뺀다.
-        // 나머지 요청 · 끝 상태는 그대로 대조한다(막기 판정 시나리오 launch-below-min-build 는 이 요청이 없다).
-        // 〔판 10 · WP-03〕 로그인 직후 소속 읽기의 `team_mine` 도 같은 몫이다(하네스 기본 = 함수 없음 → 옛 길 memberships 로 접혀 골든의 그 요청이 그대로 선다).
-        // 〔WP-20〕 공용 층 07977584 로 다시 뽑았지만 이 골든의 Swift(아이폰 MobileSessionStore)는 아직 두 요청을 부르지 않는다(아이폰 I3 는
-        // ios-1020-restructure 가지 — 이 넘김에 없음). 그래서 남긴다. 아이폰 I3 가 공용 층에 들어와 다시 뽑으면 이 두 이름을 걷는다.
-        val kotlinOnly = setOf("app_bootstrap", "team_mine")
-        val actualRequests = run.h.server.requests.filterNot { it.rpcName in kotlinOnly }.map { normalized(it, run) }
+        // 〔WP-20 · D7〕 로그인 직후 `app_bootstrap`(서버 문 — 계약 §3-1) · `team_mine`(소속 — §3-2)은 아이폰 ios-1020-restructure 0e30cf38 의
+        // MobileSessionStore 도 부른다 — 그 트리로 다시 뽑은 골든이 두 요청을 싣는다. 거르기 없이 모음 전체를 대조한다.
+        val actualRequests = run.h.server.requests.map { normalized(it, run) }
         assertEquals(
             sortedTexts(expected.array("requests")),
             sortedTexts(actualRequests),

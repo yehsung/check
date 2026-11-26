@@ -494,7 +494,8 @@ class ReversiWireContractTest {
         assertEquals(manifestKeys["peer"], ReversiPeerRow.serializer().fieldNames())
         assertEquals(manifestKeys["lobby"], ReversiLobbyResponse.serializer().fieldNames())
         assertEquals(manifestKeys["lobby_me"], ReversiLobbyMe.serializer().fieldNames())
-        assertEquals(manifestKeys["lobby_user"], ReversiLobbyUserRow.serializer().fieldNames())
+        // 〔판 10 · 대결 묶음〕 `team_ids` · `badge` 는 그룹 개편 서버(G 묶음)가 더하는 받기만 칸 — 0.3.74 서버 실출력 매니페스트에는 없다(Swift 같은 칸 84769fd8).
+        assertEquals(manifestKeys["lobby_user"], ReversiLobbyUserRow.serializer().fieldNames() - setOf("team_ids", "badge"))
         assertEquals(manifestKeys["lobby_match"], ReversiLobbyMatchRow.serializer().fieldNames())
         assertEquals(manifestKeys["move"]!! - "at_ms", setOf("seq", "color", "kind", "idx", "flipped", "auto"))
     }

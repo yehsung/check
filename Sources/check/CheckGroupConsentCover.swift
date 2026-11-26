@@ -11,29 +11,38 @@ import SwiftUI
 //  · 체크(`.ask`) — 체크 둘(만 14세 · 바뀐 약관 동의, 두 낱말이 링크) · 작은 글 · 실패 한 줄 · [확인] · [만 14세가 안 됐어요].
 //  · 안내(`.under14`) — '만 14세 미만은 아잉체크를 쓸 수 없어요' · [로그아웃] [계정 삭제] [돌아가기](대표 #d_OmMkwSxy2YaR).
 //    [계정 삭제]는 맥에 이미 있는 계정 삭제 화면(v0.3.51)을 이 덮개 안에 그대로 세운다. [뒤로]면 안내로 돌아온다.
+//  · 모든 단계 맨 아래 [앱 끄기] — 덮개가 팝오버 바닥(로그아웃 · 앱 종료)까지 가리는데 메뉴 막대 앱은 팝오버 말고 끌 곳이 없다.
+//    업데이트 막기 화면(`CheckUpdateRequiredView`)과 같은 글 · 같은 자리 · 같은 종료 문(`AppTerminationRequest`, 검토 consent#2).
+//    체크 단계에 [로그아웃]은 두지 않는다 — 아이폰 덮개와 같은 모양(로그아웃은 '만 14세가 안 됐어요' 안내 단계의 단추).
 // 창 없이 그릴 수 있다(ImageRenderer) — 렌더 시험이 두 단계를 그림으로 남긴다.
 
 struct CheckGroupConsentCover: View {
     let store: WorkTimerStore
     @Bindable var state: GroupAccountState
+    /// [앱 끄기] — 막기 화면과 같은 문(메인 큐 블록 밖에서 끝낸다 — 근무 중이면 퇴근 정리 포함). 시험은 대역을 넘긴다.
+    let onQuit: () -> Void
 
     /// 로그인 · 막기 화면과 같은 팝오버 폭.
     static let width: CGFloat = CheckMenuView.compactWindowWidth
 
-    init(store: WorkTimerStore) {
+    init(store: WorkTimerStore, onQuit: @escaping () -> Void = { AppTerminationRequest.terminate() }) {
         self.store = store
         self.state = store.groupAccount
+        self.onQuit = onQuit
     }
 
     var body: some View {
-        Group {
-            if state.consentStage == .under14 && store.showsAccountDeletionInSettings {
-                CheckAccountDeletionSettingsPage(store: store)
-            } else if state.consentStage == .under14 {
-                under14
-            } else {
-                ask
+        VStack(alignment: .leading, spacing: 12) {
+            Group {
+                if state.consentStage == .under14 && store.showsAccountDeletionInSettings {
+                    CheckAccountDeletionSettingsPage(store: store)
+                } else if state.consentStage == .under14 {
+                    under14
+                } else {
+                    ask
+                }
             }
+            quitRow
         }
         .padding(16)
         .frame(width: Self.width, alignment: .topLeading)
@@ -87,6 +96,17 @@ struct CheckGroupConsentCover: View {
                 ConsentPlainButton(title: GroupConsentText.under14) { store.chooseConsentUnder14() }
                     .disabled(state.ageConfirmInFlight)
             }
+        }
+    }
+
+    /// 막기 화면의 [앱 끄기]와 같은 글 · 같은 자리(오른쪽 아래 작은 글자 단추).
+    private var quitRow: some View {
+        HStack {
+            Spacer(minLength: 0)
+            Button(UpdateRequiredText.quit, action: onQuit)
+                .buttonStyle(.plain)
+                .font(.caption2)
+                .foregroundStyle(CheckTheme.secondaryText)
         }
     }
 

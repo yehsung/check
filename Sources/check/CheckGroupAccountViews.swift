@@ -208,9 +208,12 @@ private struct CompleteProfileQuestion: View {
                 DisplayNameCheckLineView(line: state.profileNameCheck)
             }
         }
-        VStack(alignment: .leading, spacing: 6) {
-            GroupCheckRow(title: GroupAccountCopy.age14, isOn: $state.profileAge14)
-            GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.profileTermsAgreed, linksTerms: true)
+        // 확인 덮개(또는 서버)가 만 14세 · 약관을 이미 받았으면 별명만 묻는다 — 같은 체크를 두 번 묻지 않는다(검토 consent#1).
+        if store.completeProfileAsksChecks {
+            VStack(alignment: .leading, spacing: 6) {
+                GroupCheckRow(title: GroupAccountCopy.age14, isOn: $state.profileAge14)
+                GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.profileTermsAgreed, linksTerms: true)
+            }
         }
         QuestionMessage(text: state.profileMessage)
         let ready = store.canSubmitCompleteProfile

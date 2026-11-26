@@ -107,12 +107,93 @@ struct GroupConsentCoverTests {
         #expect(!group.showsGroupConsentCover, "로그아웃 상태에서 덮개가 섰다")
     }
 
-    @Test("별명 정하기가 먼저면 덮개 대신 그 물음(나이 · 약관까지 받는다)")
-    func completeProfileComesFirst() {
-        let store = consentStore("consent-profile", bootstrap: groupBoot(me: #"{"display_name_pending":true,"age_confirmed":false}"#))
+    @Test("별명이 남아도 확인 덮개가 먼저(막기를 건너뛰지 않음) · 덮개가 받은 뒤 별명 카드는 별명만 · complete_profile 은 p_age_confirmed true")
+    func coverComesBeforeProfileQuestion() async {
+        let host = "consent-profile"
+        let store = consentStore(host, bootstrap: groupBoot(me: #"{"display_name_pending":true,"age_confirmed":false}"#)) { call, _ in
+            switch call.rpc {
+            case "confirm_age": return Reply(body: #"{"status":"ok"}"#)
+            case "complete_profile": return Reply(body: #"{"status":"ok","display_name":"아잉러"}"#)
+            default: return nil
+            }
+        }
         defer { stop(store) }
-        #expect(store.pendingAccountQuestion == .completeProfile)
-        #expect(!store.showsGroupConsentCover, "별명 정하기와 확인 덮개가 겹쳤다")
+        // 검토 consent#1 — 서버 임시 별명인 새 소셜 계정(나이 미확인)도 팝오버 전체가 덮인다(아이폰 applyConsent 와 같음).
+        #expect(store.groupConsentPending && store.showsGroupConsentCover, "별명이 남았다고 확인 덮개를 건너뛰었다")
+        #expect(store.pendingAccountQuestion == .completeProfile && store.completeProfileAsksChecks, "덮개 뒤 별명 카드가 사라졌다")
+        store.groupAccount.ageConfirmAge14 = true
+        store.groupAccount.ageConfirmTerms = true
+        #expect(await store.submitAgeConfirmation())
+        #expect(!store.showsGroupConsentCover)
+        // 덮개가 받았으니 별명 카드는 별명만(체크 둘을 또 묻지 않는다).
+        #expect(store.pendingAccountQuestion == .completeProfile, "별명이 남았는데 별명 정하기가 사라졌다")
+        #expect(!store.completeProfileAsksChecks, "덮개가 받은 체크를 별명 카드가 또 묻는다")
+        store.groupAccount.profileName = "아잉러"
+        #expect(store.canSubmitCompleteProfile, "체크 없이 [시작하기]가 잠겼다")
+        #expect(await store.submitCompleteProfile())
+        #expect(store.pendingAccountQuestion == nil && !store.showsGroupConsentCover)
+        let call = GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "complete_profile" }
+        #expect(call?.json["p_display_name"] as? String == "아잉러" && call?.json["p_age_confirmed"] as? Bool == true
+                && call?.json["p_terms_version"] as? String == "2026-12-01")
+    }
+
+    @Test("소셜 로그인 뒤 별명 정하기 — 로그인 쪽(체크 없음)도 덮개 · 가입 쪽 체크는 덮개로 이어짐 · 나이만 모자랐으면 확인 뒤 접힘 · legacy 는 카드가 체크까지")
+    func socialProfileAccountsGetCover() async {
+        func store(_ host: String, account: String, boot: AppBootstrap = groupBoot(me: #"{"display_name_pending":true,"age_confirmed":false}"#))
+            -> WorkTimerStore {
+            consentStore(host, bootstrap: boot, function: "socialProfileAccountsGetCover-\(host)") { call, _ in
+                switch call.rpc {
+                case "my_account": return Reply(body: account)
+                case "confirm_age": return Reply(body: #"{"status":"ok"}"#)
+                default: return nil
+                }
+            }
+        }
+        let pendingName = #"{"status":"ok","display_name":"아잉이-1a2b","display_name_pending":true,"age_confirmed":false}"#
+        // 로그인 쪽 Google/Apple(체크 칸 없음) — 별명 카드만 서고 앱이 열려 있던 길(검토 consent#1 시나리오).
+        let login = store("consent-social-login", account: pendingName)
+        defer { stop(login) }
+        await login.checkProfileAfterSocialLogin(carryChecks: false)
+        #expect(login.groupAccount.profileNeeded && login.groupAccount.profileNamePending)
+        #expect(login.showsGroupConsentCover, "로그인 쪽 소셜 새 계정이 막히지 않았다")
+        #expect(!login.canSubmitAgeConfirmation, "체크하지 않은 칸이 덮개에 켜져 있다")
+
+        // 가입 쪽(두 칸 체크) — 덮개에도 이어 받아 [확인] 한 번이면 된다.
+        let signUp = store("consent-social-signup", account: pendingName)
+        defer { stop(signUp) }
+        signUp.groupAccount.signupAge14 = true
+        signUp.groupAccount.signupTermsAgreed = true
+        await signUp.checkProfileAfterSocialLogin(carryChecks: true)
+        #expect(signUp.showsGroupConsentCover && signUp.canSubmitAgeConfirmation, "가입 쪽 두 칸을 덮개가 이어 받지 않았다")
+
+        // 별명은 있고 나이만 모자랐던 계정 — 덮개가 받으면 별명 정하기도 접힌다(같은 별명을 또 내라고 하지 않는다).
+        let ageOnly = store("consent-social-age-only", account: #"{"status":"ok","display_name":"민지","age_confirmed":false}"#,
+                            boot: groupBoot(me: #"{"age_confirmed":false}"#))
+        defer { stop(ageOnly) }
+        await ageOnly.checkProfileAfterSocialLogin(carryChecks: false)
+        #expect(ageOnly.groupAccount.profileNeeded && !ageOnly.groupAccount.profileNamePending && ageOnly.showsGroupConsentCover)
+        ageOnly.groupAccount.ageConfirmAge14 = true
+        ageOnly.groupAccount.ageConfirmTerms = true
+        #expect(await ageOnly.submitAgeConfirmation())
+        #expect(!ageOnly.groupAccount.profileNeeded && ageOnly.pendingAccountQuestion == nil, "나이만 모자랐는데 별명 정하기가 남았다")
+
+        // legacy — 덮개는 없고 별명 카드가 지금처럼 체크 둘까지 받는다.
+        let legacy = store("consent-social-legacy", account: pendingName,
+                           boot: groupBoot(mode: "legacy", me: #"{"display_name_pending":true,"age_confirmed":false}"#))
+        defer { stop(legacy) }
+        await legacy.checkProfileAfterSocialLogin(carryChecks: false)
+        #expect(!legacy.showsGroupConsentCover && legacy.pendingAccountQuestion == .completeProfile && legacy.completeProfileAsksChecks)
+        legacy.groupAccount.profileName = "아잉러"
+        #expect(!legacy.canSubmitCompleteProfile, "legacy 별명 카드가 체크 없이 열렸다")
+        // 서버가 지금 판으로 이미 받아 둔 계정이면(그룹 모드) 별명만 묻는다 · 판을 모르면 체크까지 묻는다.
+        let settled = store("consent-social-settled", account: pendingName,
+                            boot: groupBoot(me: #"{"display_name_pending":true,"age_confirmed":true,"terms_version":"2026-12-01"}"#))
+        defer { stop(settled) }
+        #expect(!settled.showsGroupConsentCover && settled.pendingAccountQuestion == .completeProfile && !settled.completeProfileAsksChecks)
+        let unknown = store("consent-social-unknown-terms", account: pendingName,
+                            boot: groupBoot(me: #"{"display_name_pending":true,"age_confirmed":true}"#, release: #"{"latest_build":200}"#))
+        defer { stop(unknown) }
+        #expect(unknown.completeProfileAsksChecks, "지금 판을 모르는데 체크 없이 p_age_confirmed 를 실으려 한다")
     }
 
     @Test("대결 판이 흐르면 미룸 → 끝나면 섬 · 한번 선 덮개는 판이 시작돼도 그대로")
@@ -207,6 +288,31 @@ struct GroupConsentCoverTests {
         #expect(!card.contains("confirmAge") && !card.contains("submitAgeConfirmation"), "팀 카드 칸에 나이 · 약관 확인이 남았다")
     }
 
+    @Test("덮개 [앱 끄기] — 막기 화면과 같은 글 · 같은 종료 문 · 단계 바깥(체크 · 안내 · 계정 삭제 모두 아래에)")
+    func coverHasQuit() throws {
+        // 검토 consent#2 — 덮개가 팝오버 바닥(로그아웃 · 앱 종료)까지 가린다. 메뉴 막대 앱은 팝오버 말고 끌 곳이 없다.
+        let source = try String(contentsOf: CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources/check/CheckGroupConsentCover.swift"),
+                                encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> String in
+                let s = String(line)
+                guard let range = s.range(of: "//") else { return s }
+                return String(s[..<range.lowerBound])
+            }
+            .joined(separator: "\n")
+        #expect(source.contains("Button(UpdateRequiredText.quit, action: onQuit)"), "덮개에 [앱 끄기]가 없다")
+        #expect(source.contains("onQuit: @escaping () -> Void = { AppTerminationRequest.terminate() }"), "막기 화면과 다른 종료 문")
+        // 단계 갈래(Group { … ask }) 바깥, 본문 맨 아래에 선다 — 어느 단계에서든 보인다.
+        let body = try #require(source.range(of: "var body: some View {"))
+        let stageEnd = try #require(source.range(of: "ask\n                }\n            }", range: body.upperBound..<source.endIndex),
+                                    "단계 갈래 모양을 못 찾았다")
+        // body 의 끝 = 첫 단계 뷰 선언 전. 그 사이(단계 갈래 뒤)에서 quitRow 를 써야 한다(선언만 있고 안 쓰면 빨강).
+        let bodyEnd = try #require(source.range(of: "private var ask: some View", range: body.upperBound..<source.endIndex))
+        let quitUse = source.range(of: "quitRow", range: stageEnd.upperBound..<bodyEnd.lowerBound)
+        #expect(quitUse != nil, "[앱 끄기]가 본문 단계 갈래 뒤(어느 단계에서든 보이는 자리)에 없다")
+        #expect(UpdateRequiredText.quit == "앱 끄기")
+    }
+
     // MARK: - B. 렌더(창 없이)
 
     @Test("렌더 — 체크 단계 · 만 14세 미만 단계(팝오버 폭 · 높이 예산)")
@@ -218,7 +324,7 @@ struct GroupConsentCoverTests {
         var heights: [String: CGFloat] = [:]
         for name in ["ask", "under14"] {
             if name == "under14" { store.chooseConsentUnder14() } else { store.groupAccount.ageConfirmAge14 = true }
-            let view = CheckGroupConsentCover(store: store).fixedSize(horizontal: false, vertical: true)
+            let view = CheckGroupConsentCover(store: store, onQuit: {}).fixedSize(horizontal: false, vertical: true)
             let bitmap = try #require(CheckRenderSettle.bitmap(view, scale: 2), "\(name) 를 못 그렸다")
             #expect(CGFloat(bitmap.pixelsWide) / 2 == CheckGroupConsentCover.width, "\(name) 폭이 팝오버 폭과 다르다")
             heights[name] = CGFloat(bitmap.pixelsHigh) / 2

@@ -69,6 +69,8 @@ final class GroupAccountState {
 
     /// 소셜 첫 로그인의 별명 정하기 단계를 그리는가.
     var profileNeeded = false
+    /// 그 단계를 세운 까닭에 별명(서버 임시 별명)이 들었다 — 거짓이면 나이 · 약관만 모자랐던 것이라 확인 덮개가 받으면 접는다.
+    var profileNamePending = false
     var profileName = ""
     var profileAge14 = false
     var profileTermsAgreed = false
@@ -114,6 +116,7 @@ final class GroupAccountState {
         socialInFlight = nil
         socialMessage = nil
         profileNeeded = false
+        profileNamePending = false
         profileName = ""
         profileAge14 = false
         profileTermsAgreed = false
@@ -313,8 +316,18 @@ extension WorkTimerStore {
     var canSubmitCompleteProfile: Bool {
         let state = groupAccount
         return !state.profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && state.profileAge14 && state.profileTermsAgreed && !state.profileInFlight
+            && (!completeProfileAsksChecks || (state.profileAge14 && state.profileTermsAgreed)) && !state.profileInFlight
             && state.profileNameCheck?.blocksSubmit != true
+    }
+
+    /// 별명 정하기가 만 14세 · 약관 체크 둘까지 받는가. 확인 덮개가 이 실행에서 이미 받았거나(`ageConfirmDone`) 서버가 지금 판으로
+    /// 받아 둔 계정이면(나이 확인 · 동의 판 == 지금 판) **별명만** 묻는다 — 덮개 다음에 같은 체크를 또 묻지 않게(검토 consent#1).
+    /// 지금 판을 모르면 묻는다(체크 없이 `p_age_confirmed: true` 를 싣지 않는다).
+    var completeProfileAsksChecks: Bool {
+        if groupAccount.ageConfirmDone { return false }
+        guard let me = appBootstrap?.me, me.ageConfirmed == true,
+              let current = appBootstrap?.release?.termsVersion, !current.isEmpty, me.termsVersion == current else { return true }
+        return false
     }
 
     /// 이 칸에서 별명을 미리 확인하는가 — 그룹 모드 이메일 가입 화면 · 소셜 첫 로그인 별명 묻기일 때만.
@@ -343,7 +356,7 @@ extension WorkTimerStore {
     }
 
     /// 팀 카드 자리에 띄울 한 번 묻기(우선순위: 별명 → 토큰). nil = 없음. 나이 · 약관 확인은 이 칸이 아니라 팝오버 전체 덮개다
-    /// (`showsGroupConsentCover`) — 덮개가 서 있는 동안 토큰 물음은 그 뒤에 기다린다.
+    /// (`showsGroupConsentCover`) — 덮개가 서 있는 동안 별명 · 토큰 물음은 그 뒤에 기다린다.
     var pendingAccountQuestion: AccountQuestion? {
         guard asksAccountQuestions else { return nil }
         if completeProfilePending { return .completeProfile }
@@ -351,7 +364,8 @@ extension WorkTimerStore {
         return nil
     }
 
-    /// 소셜 첫 로그인 별명 정하기를 물을 차례인가(그 물음이 나이 · 약관까지 받는다 — 그동안 확인 덮개는 서지 않는다).
+    /// 소셜 첫 로그인 별명 정하기를 물을 차례인가. 나이 · 약관 확인이 필요한 계정이면 **확인 덮개가 먼저 선다**(덮개가 팝오버를 가려
+    /// 이 카드는 그 뒤에 기다린다 — 별명이 남았다고 막기를 건너뛰지 않는다, 검토 consent#1). 덮개가 받은 뒤엔 별명만 묻는다.
     private var completeProfilePending: Bool {
         asksAccountQuestions && (groupAccount.profileNeeded || appBootstrap?.me?.displayNamePending == true)
     }
@@ -364,8 +378,9 @@ extension WorkTimerStore {
                                               currentTerms: boot.release?.termsVersion)
     }
 
-    /// 확인 덮개가 기다리는가(별명 정하기가 먼저면 그쪽이 나이 · 약관까지 받는다).
-    var groupConsentPending: Bool { needsAgeConfirmation && !completeProfilePending }
+    /// 확인 덮개가 기다리는가 — 별명 정하기가 남아도 예외 없이(아이폰 `applyConsent` 와 같다 · 브리프 #2 식 그대로).
+    /// 예외를 두면 서버 임시 별명인 새 소셜 계정이 막지 않는 팀 카드만 받고 앱을 계속 쓴다(만 14세 미만도 — 검토 consent#1).
+    var groupConsentPending: Bool { needsAgeConfirmation }
 
     /// 팝오버 전체를 확인 덮개로 덮는가(`UpdateGatedMenuContent`) — 공용 `GroupConsentRules.shouldPresent`.
     ///  · 대결 판이 흐르는 신호 = 확성기 배너 미룸(`isMegaphoneBannerDeferred` — 1:1 대결 진행 단계 · 미니게임 판). 판이 끝나면 선다.
@@ -586,10 +601,14 @@ extension WorkTimerStore {
         guard generation == sessionGeneration else { return }
         if account.displayNamePending == true || account.ageConfirmed == false {
             groupAccount.profileNeeded = true
+            groupAccount.profileNamePending = account.displayNamePending == true
             if account.displayNamePending != true, let name = account.displayName { groupAccount.profileName = name }
             if carryChecks {
                 groupAccount.profileAge14 = groupAccount.signupAge14
                 groupAccount.profileTermsAgreed = groupAccount.signupTermsAgreed
+                // 그룹 모드면 확인 덮개가 먼저 선다 — 가입 쪽에서 방금 체크한 두 칸을 덮개에도 이어 준다(별명 칸과 같은 대접).
+                groupAccount.ageConfirmAge14 = groupAccount.signupAge14
+                groupAccount.ageConfirmTerms = groupAccount.signupTermsAgreed
             }
         }
     }
@@ -603,7 +622,7 @@ extension WorkTimerStore {
             groupAccount.profileMessage = GroupAccountCopy.profileStatus(.invalid)
             return false
         }
-        guard groupAccount.profileAge14, groupAccount.profileTermsAgreed else {
+        guard !completeProfileAsksChecks || (groupAccount.profileAge14 && groupAccount.profileTermsAgreed) else {
             groupAccount.profileMessage = GroupAccountCopy.needChecks
             return false
         }
@@ -641,6 +660,7 @@ extension WorkTimerStore {
 
     private func finishProfileQuestion(name: String?) {
         groupAccount.profileNeeded = false
+        groupAccount.profileNamePending = false
         groupAccount.ageConfirmDone = true
         if var boot = appBootstrap, var me = boot.me {
             me.displayNamePending = false
@@ -683,6 +703,10 @@ extension WorkTimerStore {
                 if let terms { me.termsVersion = terms }
                 boot.me = me
                 appBootstrap = boot
+            }
+            // 별명 정하기가 나이 · 약관 때문에만 서 있었다면 이제 물을 것이 없다(별명이 남았으면 별명만 묻는다 — completeProfileAsksChecks).
+            if groupAccount.profileNeeded, !groupAccount.profileNamePending, appBootstrap?.me?.displayNamePending != true {
+                groupAccount.profileNeeded = false
             }
             return true
         } catch {

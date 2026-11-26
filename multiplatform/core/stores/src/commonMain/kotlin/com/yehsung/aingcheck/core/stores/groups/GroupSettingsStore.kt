@@ -1,6 +1,7 @@
 // 계약: server-contract.md §3-2 team_update(p_patch{name, visibility, join_policy, invite_by_members, weekly_goal_hours}) · team_rotate_code ·
 // team_leave(owner_must_transfer · §13-7 혼자 남은 그룹장 disbanded:true) · team_transfer_owner · team_disband{purge_at} · team_set_my_prefs ·
 // §3-3 team_status_board(넘길 사람 명단 — §13-6 K) · §1-1 team_disband_grace_days 7 · checkcore-group-layer.md §3-3 · §4-2 (g1)
+// 계약: server-contract.md §13-7 (team_rotate_code 답 invite · team_status_board.members[].suspended — 11-26 서버 안정화 더함)
 package com.yehsung.aingcheck.core.stores.groups
 
 import androidx.compose.runtime.getValue
@@ -54,7 +55,8 @@ sealed interface GroupLeaveState {
  * - **그룹 설정**(그룹장 · 부그룹장): `team_update` 한 키씩. 저장하는 동안과 그 뒤 `team_mine` 이 따라올 때까지 보이는 값은 덮개([pendingPatch]) —
  *   실패하면 덮개를 걷어 되돌린다. `forbidden` → team_mine 다시 + 한 줄(역할이 바뀌었을 수 있다).
  * - **내 설정**(누구나 — 나에게만 적용): `team_set_my_prefs` **낙관 반영, 실패 시 되돌림**. 저장 중인 칸은 다시 못 누른다.
- * - **초대**: 코드 · 링크는 `team_mine.invite` 그대로(링크는 서버 값 — ◇38). 코드 바꾸기(그룹장 · 부그룹장) 뒤에는 team_mine 을 다시 읽어 새 링크를 받는다.
+ * - **초대**: 코드 · 링크는 `team_mine.invite` 그대로(링크는 서버 값 — ◇38). 코드 바꾸기(그룹장 · 부그룹장) 뒤에는 〔WP-22〕 답의 `invite`(team_mine.invite 와
+ *   같은 모양)를 그 그룹 줄에 바로 적는다 — team_mine 을 다시 읽지 않는다. 답에 `invite` 가 없는 옛 서버만 team_mine 을 다시 읽어 새 링크를 받는다.
  * - **나가기**: `team_leave` → ok(혼자 남은 그룹장이면 `disbanded:true` — 해산으로 끝남) / `owner_must_transfer` → 넘길 사람 고르기 →
  *   `team_transfer_owner` → 다시 `team_leave`.
  * - **해산**(그룹장): `team_disband` → 바로 화면 · 리그에서 빠지고 7일 뒤 지워짐.
@@ -239,7 +241,10 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
 
     // ================================================================ 초대
 
-    /** 코드 바꾸기(그룹장 · 부그룹장). [expiresInDays] · [maxUses] null = 없음. 새 링크는 team_mine 을 다시 읽어 받는다. */
+    /**
+     * 코드 바꾸기(그룹장 · 부그룹장). [expiresInDays] · [maxUses] null = 없음. 〔WP-22〕 새 코드 · 링크 · 만료 · 횟수는 답의 `invite` 로 바로 적는다(team_mine
+     * 다시 읽기 0회). 답에 `invite`(코드 있는)가 없거나 내 목록에 그 그룹이 없으면(옛 서버 · 방어) 지금처럼 team_mine 을 다시 읽는다.
+     */
     fun rotateCode(expiresInDays: Int?, maxUses: Long?): Job? {
         if (isRotating || !isAvailable) return null
         if (isSuspended) {
@@ -251,10 +256,11 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
         val expiresAt = expiresInDays?.let { context.clock.now().addingTimeInterval(it * 86_400.0) }
         return writeScope.launch {
             val result = call { rotateInviteCode(it, teamID, expiresAt, maxUses) }
-            val status = (result as? GroupCall.Done)?.value?.status
-            when (status) {
+            val response = (result as? GroupCall.Done)?.value
+            when (response?.status) {
                 RPCStatus.ok -> {
-                    refreshGroups()?.join()
+                    val invite = response.invite?.takeIf { !it.code.isNullOrEmpty() }
+                    if (invite == null || !groups.applyRotatedInvite(teamID, invite)) refreshGroups()?.join()
                     say(GroupManageText.rotated, error = false)
                 }
                 RPCStatus.forbidden -> {

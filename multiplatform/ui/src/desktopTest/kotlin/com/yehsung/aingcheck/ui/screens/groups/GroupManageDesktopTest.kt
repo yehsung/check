@@ -6,6 +6,7 @@
 //     그룹 설정(톱니) 그룹장 · 부그룹장 · 그룹원 · 운영자 관리(소마) + 그룹 상세(그룹장).
 //  ② 화면 의미: 역할 × 단추(보임/숨김) · 그룹장 나가기 → '먼저 그룹장을 넘겨 주세요' → 고르기 → 넘기고 나가기 · 내 설정 스위치 낙관 ·
 //     요청 줄 full 문구 · 초대 시트(서버 링크 그대로 공유) · team 신호 → 화면 닫힘 + 한 줄 · legacy 닫힘 + 호출 0.
+// 〔판 10 · WP-22〕 계약 §13-7(11-26 서버 안정화 더함): 초대 시트 — 코드 바꾸기 답의 invite 로 코드 · 횟수가 바뀌고 team_mine 은 다시 읽지 않는다.
 package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.runtime.Composable
@@ -508,6 +509,32 @@ class GroupManageDesktopTest {
             onNodeWithTag(GroupManageTags.SHARE).assertDoesNotExist()
         }
         assertEquals(emptyList(), r.h.groupCalls())
+    }
+
+    // ================================================================ 〔WP-22〕 코드 바꾸기 답
+
+    /** 없으면: 코드를 바꾼 뒤 시트가 옛 코드 · 횟수를 그대로 보이거나, 새 링크를 받으려 team_mine 을 또 읽는다(계약 §13-7 — 답에 invite). */
+    @Test
+    fun inviteSheetShowsRotatedInviteWithoutTeamMine() = runTest {
+        val rotated = """{"code":"NEWC0DE2","expires_at":null,"max_uses":5,"uses":0,"link":"https://aing-check.vercel.app/g/NEWC0DE2"}"""
+        val r = rig(Row(role = "deputy")) { req ->
+            if (req.rpcName == "team_rotate_code") """{"status":"ok","invite_code":"NEWC0DE2","invite":$rotated}""" else null
+        }
+        val store = GroupSettingsStore(r.groups, "g-1")
+        val mines = r.h.requests.count { it.rpcName == "team_mine" }
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(store, GroupInvitePort.None, onClose = {}) }() }
+            waitForIdle()
+            onNodeWithText("10번 중 3번 썼어요").assertExists()
+            store.rotateCode(expiresInDays = null, maxUses = 5)
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText("NEWC0DE2", useUnmergedTree = true).assertExists()
+            onNodeWithText("5번 중 0번 썼어요").assertExists()
+            onNodeWithText("10번 중 3번 썼어요").assertDoesNotExist()
+        }
+        assertEquals(mines, r.h.requests.count { it.rpcName == "team_mine" }, "team_mine 다시 읽기 0회")
+        assertEquals(listOf("team_rotate_code"), r.h.groupCalls())
     }
 
     // ================================================================ ② team 신호 → 닫힘 · legacy

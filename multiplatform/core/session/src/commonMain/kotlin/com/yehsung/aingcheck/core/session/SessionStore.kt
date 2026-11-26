@@ -50,6 +50,7 @@ import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
 import com.yehsung.aingcheck.core.wire.models.AppBootstrapRequest
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
+import com.yehsung.aingcheck.core.wire.models.GroupInvite
 import com.yehsung.aingcheck.core.wire.models.GroupList
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import com.yehsung.aingcheck.core.wire.models.ServerMode
@@ -1039,6 +1040,24 @@ class SessionStore(
         prefs.putString(SessionPrefsKeys.selectedGroup(current.userID), teamID)
         if (base.selectedGroupID == teamID) return true
         val next = base.copy(selectedGroupID = teamID)
+        _profile.value = next
+        onProfileApplied?.invoke(next, null)
+        return true
+    }
+
+    /**
+     * 〔판 10 · WP-22〕 코드 바꾸기 답의 새 초대(`team_rotate_code.invite` — 계약 §13-7 11-26, team_mine.invite 와 같은 모양)를 내 목록의 그 그룹 줄에
+     * 적는다 — `team_mine` 을 다시 읽지 않는다. 초대 시트 · 나 탭 코드 칸 · 만든 뒤 공유 카드가 모두 이 한 값을 본다. 목록에 그 그룹이 없으면 false
+     * (아무것도 안 바꿈 — 부르는 쪽이 다시 읽기로 접는다). 이 앞에 떠난 소속 읽기는 늦게 와도 버린다(바꾸기 전 코드로 되돌리지 않게) — 뒤에 떠난 읽기는 그대로 이긴다.
+     */
+    fun applyGroupInvite(teamID: String, invite: GroupInvite): Boolean {
+        val current = _session.value ?: return false
+        val base = _profile.value?.takeIf { it.userID == current.userID } ?: return false
+        val index = base.groups.indexOfFirst { it.teamId == teamID }
+        if (index < 0) return false
+        val groups = base.groups.toMutableList().also { it[index] = it[index].copy(invite = invite) }
+        profileAppliedSerial = ++profileLoadSerial
+        val next = base.copy(groups = groups)
         _profile.value = next
         onProfileApplied?.invoke(next, null)
         return true

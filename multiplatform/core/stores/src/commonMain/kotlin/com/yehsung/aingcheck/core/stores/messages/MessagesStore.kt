@@ -723,17 +723,24 @@ class MessagesStore(
     /** 내가 정지됐다(서버 문 `me.suspended` — 두 모드, [com.yehsung.aingcheck.core.session.app.ServerGate.sendEntriesOpen] 의 짝). 보내기 입구를 끈다. */
     val isSendSuspended: Boolean get() = !context.serverGate.sendEntriesOpen
 
-    /** 읽기만 판정 재료(차단 관문을 지난 이력 · 찌르기 + 받아 둔 지난 쪽). */
+    /**
+     * 읽기만 판정 재료(차단 관문을 지난 이력 · 찌르기 + 받아 둔 지난 쪽). 〔골든 3부〕 `peer_deleted` 는 null 그대로 넘긴다(칸을 실은 줄 판정 — 맥과 같다).
+     * 찌르기 줄은 [MessagesReachRules.Row.isPoke] — 같은 시각이면 메시지 줄이 이긴다.
+     */
     private val reachRows: List<MessagesReachRules.Row>
         get() = buildList {
             for (entry in visibleHistory) {
-                add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted == true, entry.wire.peerDeleted == true))
+                add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted == true, entry.wire.peerDeleted))
             }
             for (poke in visiblePokeLog) {
-                add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted == true, poke.peerDeleted == true))
+                add(
+                    MessagesReachRules.Row(
+                        poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted == true, poke.peerDeleted, isPoke = true,
+                    ),
+                )
             }
             for ((peer, entries) in olderPages) {
-                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted == true, entry.peerDeleted == true))
+                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted == true, entry.peerDeleted))
             }
         }
 

@@ -110,7 +110,7 @@ struct GamesDuelRoomsSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(DuelRoomText.myRoomTitle).font(.subheadline.weight(.semibold))
-                    RubyIcon(size: 13)
+                    if room.stake > 0 { RubyIcon(size: 13) }  // 판돈 없는 방은 "판돈 없이" 글자만(DU-04)
                     Text(DuelRoomText.stakeLine(room.stake))
                         .font(.footnote.weight(.semibold))
                         .monospacedDigit()
@@ -153,8 +153,12 @@ struct GamesDuelRoomsSection: View {
                         let affordable = GamesDuelRoomsRules.affordable(stake: stake, balance: store.rubyBalance)
                         Button { store.selectedStake = stake } label: {
                             HStack(spacing: 3) {
-                                RubyIcon(size: 12)
-                                Text("\(stake)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                                if stake > 0 {
+                                    RubyIcon(size: 12)
+                                    Text("\(stake)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                                } else {
+                                    Text(DuelGroupText.stakeFree).font(.subheadline.weight(.semibold))  // 판돈 없는 판(DU-04)
+                                }
                             }
                             .padding(.horizontal, 12)
                             .frame(height: 34)
@@ -190,8 +194,8 @@ struct GamesDuelRoomsSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 HStack(spacing: 4) {
-                    RubyIcon(size: 12)
-                    Text("\(room.stake) · \(DuelRoomText.waiting(seconds: store.waitedSeconds(room)))")
+                    if room.stake > 0 { RubyIcon(size: 12) }
+                    Text("\(room.stake > 0 ? String(room.stake) : DuelGroupText.stakeFree) · \(DuelRoomText.waiting(seconds: store.waitedSeconds(room)))")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(MobileTheme.label2)

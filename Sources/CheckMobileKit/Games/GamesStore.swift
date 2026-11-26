@@ -1707,8 +1707,39 @@ package final class GamesStore {
             guard gomokuEntryBlock == nil else { return blockedGomokuRoute() }
             openGomoku(focusID: id)
             return .push(.gomoku)
+        case .duelInvite(let game, _):
+            return Self.duelInviteStep(game, blockedBy: duelEntryBlock(game))
         default:
             return nil
+        }
+    }
+
+    /// 대결 신청 · 방 초대 링크(1.0.20 푸시 — `<게임>/invite/<판>`) → 그 게임 입구. 받은 신청은 그 로비의 받은 칸이 보인다
+    /// (판 id 로 한 줄을 고르는 코어 문이 오목 밖에는 없다 — 화면이 나타나며 로비를 다시 읽는다).
+    /// 다른 판이 흐르고 있으면(입구 막힘) 열지 않고 게임 탭 첫 화면에 세운다 — 거기서 그 게임 카드가 까닭을 말한다(오목 링크와 같은 규칙).
+    package static func duelInviteStep(_ game: AingRoute.DuelGame, blockedBy block: GamesBusyGame?) -> GamesRouteStep {
+        guard block == nil else { return .popToRoot }
+        switch game {
+        case .chess: return .push(.chess)
+        case .tetris: return .push(.tetrisDuel)
+        case .reversi: return .push(.reversi)
+        case .crossy: return .push(.crossyDuel)
+        case .alkkagi: return .push(.alkkagi)
+        case .rummy: return .push(.rummy)
+        case .mahjong: return .push(.mahjong)
+        }
+    }
+
+    /// 그 게임 입구를 막는 다른 판(빠짐없는 switch — 게임이 늘면 여기가 컴파일 에러로 막는다).
+    package func duelEntryBlock(_ game: AingRoute.DuelGame) -> GamesBusyGame? {
+        switch game {
+        case .chess: return chessEntryBlock
+        case .tetris: return tetrisEntryBlock
+        case .reversi: return reversiEntryBlock
+        case .crossy: return crossyDuelEntryBlock
+        case .alkkagi: return alkkagiEntryBlock
+        case .rummy: return rummyEntryBlock
+        case .mahjong: return mahjongEntryBlock
         }
     }
 

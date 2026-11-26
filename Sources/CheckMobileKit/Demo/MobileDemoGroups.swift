@@ -1,0 +1,199 @@
+#if DEBUG
+import CheckCore
+import Foundation
+
+/// 그룹 화면 데모(DEBUG 전용 — Release 에서 컴파일되지 않는다). CheckCore 넘김(11-28) 전이라 서버 픽스처 대신 화면 상태를 바로 넣는다.
+///
+///     simctl launch <기기> com.yehsung.aingcheck -AingCheckDemo YES -AingCheckDemoRoute now -AingCheckDemoGroups two|five|solo
+///
+/// - two: 소마 15기(운영자 관리, 79명) · 주말 스터디(그룹장, 6명) — 주말 스터디를 고른 모습(그림 ①)
+/// - five: 그룹 다섯(칩 대신 펼침 메뉴 — 보완 (6))
+/// - solo: 그룹 0개(‘혼자서도 돼요’ 카드 — 보완 (2))
+/// two 에서 `-AingCheckDemoRankScope all` 이면 순위 탭이 [전체]로 열린다(그룹 리그 · 전체 순위 카드).
+/// 깃발이 없으면 아무것도 하지 않는다(= 숨김, 지금 앱 그대로).
+@MainActor
+enum MobileDemoGroups {
+    static let argument = "-AingCheckDemoGroups"
+
+    static func scene(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
+    static func apply(to store: GroupsStore, arguments: [String] = ProcessInfo.processInfo.arguments) {
+        guard let scene = scene(arguments: arguments) else { return }
+        store.setVisible(true)
+        // 공개 그룹 찾기 · 초대 링크 미리보기(명세 7 · 10) — 읽기는 고정 목록, 신고는 받기만 한다.
+        store.canReport = true
+        store.readCall = { read in
+            switch read {
+            case .publicList(let query, _):
+                let rows = query.isEmpty ? publicGroups : publicGroups.filter { $0.name.contains(query) }
+                return .publicPage(GroupPublicPage(rows: rows))
+            case .preview(let code):
+                switch code {
+                case "DAWN2026": return .preview(.found(publicGroups[0]))
+                case "ALGO2026": return .preview(.found(publicGroups[1]))
+                case "K7Q2M9XA": return .preview(.found(publicGroups[3]))
+                case "OLDCODE1": return .preview(.expired)
+                default: return .preview(.notFound)
+                }
+            case .chatPage:
+                return .failed  // 데모 대화방 글은 위 픽스처 그대로 둔다
+            }
+        }
+        switch scene {
+        case "solo":
+            store.apply(items: [], cards: [])
+        case "five":
+            let names = ["소마 15기", "주말 스터디", "새벽 커피단", "알고리즘 모각코", "독서실 메이트"]
+            let items = names.enumerated().map { GroupChipItem(id: "g\($0.offset)", name: $0.element, memberCount: [79, 6, 12, 31, 8][$0.offset]) }
+            store.apply(items: items, cards: items.map { GroupCardState(groupID: $0.id, name: $0.name, memberCount: $0.memberCount ?? 0) })
+            store.applyHomes(items.map { GroupHomeState(groupID: $0.id) })
+            store.select("g1")
+        default:
+            let items = [
+                GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79, chatUnread: 12, chatMuted: true),
+                GroupChipItem(id: "g-weekend", name: "주말 스터디", memberCount: 6, chatUnread: 3, pendingRequests: 2),
+            ]
+            let cards = [
+                GroupCardState(groupID: "g-soma", name: "소마 15기", isPublic: false, adminManaged: true, memberCount: 79,
+                               workingNames: ["다나", "하린", "민준"], averageSeconds: 22 * 3600 + 10 * 60, chatUnread: 12),
+                GroupCardState(groupID: "g-weekend", name: "주말 스터디", role: .owner, isPublic: true, memberCount: 6,
+                               workingNames: ["다나", "민준", "나"], averageSeconds: 15 * 3600 + 40 * 60, chatUnread: 3, pendingRequests: 2),
+            ]
+            store.apply(items: items, cards: cards)
+            store.select("g-weekend")
+            // 대화방(B안 ④⑤) — 데모 시계(2026-09-17 14:05 KST) 기준 시각.
+            let base = MobileClock.demoInstant
+            func at(_ minutesAgo: Double) -> Date { base.addingTimeInterval(-minutesAgo * 60) }
+            store.applyChat(rows: [
+                GroupChatRowState(id: "g-soma", name: "소마 15기", memberCount: 79, lastLine: "다나: 금요일 리허설은 3시예요!",
+                                  lastAt: at(3), unread: 12, muted: true),
+                GroupChatRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, lastLine: "민준: 사진", lastAt: at(9), unread: 3),
+            ], messages: [
+                "g-soma": [
+                    GroupChatMessageState(id: 1, isMine: false, senderName: "다나", kind: .text("금요일 리허설은 3시예요! 3층 큰 방이에요"), sentAt: at(25)),
+                    GroupChatMessageState(id: 2, isMine: false, senderName: "민준", kind: .text("넵 확인했어요 🙌"), sentAt: at(24)),
+                    GroupChatMessageState(id: 3, isMine: false, senderName: "하린", kind: .photo, sentAt: at(20)),
+                    GroupChatMessageState(id: 4, isMine: true, senderName: nil, kind: .text("저도 갈게요. 발표 자료는 미리 올려 둘게요"), sentAt: at(13)),
+                    GroupChatMessageState(id: 5, isMine: false, senderName: nil, kind: .text("안녕하세요! 잘 부탁드려요"), sentAt: at(4)),
+                    GroupChatMessageState(id: 6, isMine: false, senderName: "서연", kind: .hiddenByOperator, sentAt: at(3)),
+                ],
+            ])
+            // 그룹 화면 · 설정 · 초대 시트(그림 ③⑥) — 주말 스터디는 내가 그룹장(요청 둘), 소마는 운영자 관리(초대 없음).
+            store.applyHomes([
+                GroupHomeState(groupID: "g-weekend", weeklyGoalHours: 20, joinNeedsApproval: true,
+                               invite: GroupInviteState(code: "K7Q2M9XA", link: "https://aing-check.vercel.app/g/K7Q2M9XA",
+                                                        expiresAt: base.addingTimeInterval(7 * 86_400), maxUses: 20, usedCount: 3),
+                               requests: [
+                                   GroupJoinRequestState(id: "r-yuna", userID: "d-yuna", name: "유나", requestedAt: at(5)),
+                                   GroupJoinRequestState(id: "r-taeo", userID: "d-taeo", name: "태오", requestedAt: at(42)),
+                               ],
+                               members: [
+                                   GroupMemberState(id: MobileDemo.userID, name: "지우", role: .owner, isMe: true),
+                                   GroupMemberState(id: "d-minjun", name: "민준", role: .deputy),
+                                   GroupMemberState(id: "d-dana", name: "다나"),
+                                   GroupMemberState(id: "d-harin", name: "하린"),
+                                   GroupMemberState(id: "d-seoyeon", name: "서연"),
+                                   GroupMemberState(id: "d-doyun", name: "도윤"),
+                               ]),
+                GroupHomeState(groupID: "g-soma", memberLimit: nil, weeklyGoalHours: 30,
+                               prefs: GroupMyPrefs(showWork: true, notifyMuted: true),
+                               members: [
+                                   GroupMemberState(id: "d-dana", name: "다나", center: "서울"),
+                                   GroupMemberState(id: "d-harin", name: "하린", center: "부산"),
+                                   GroupMemberState(id: MobileDemo.userID, name: "지우", isMe: true, center: "서울"),
+                               ]),
+            ])
+            store.applyOutgoing([GroupOutgoingRequestState(id: "r-out-algo", groupID: "g-algo", name: "알고리즘 모각코", createdAt: at(60 * 20))])
+            // 순위 탭(B안 ⑦) — 그룹 리그 · 주말 스터디/소마 사람별 근무 · AI 토큰 '전체 순위 공개'는 아직 안 켬(카드), 미니게임은 켬.
+            func hm(_ h: Int, _ m: Int) -> Int { h * 3600 + m * 60 }
+            store.applyRankings(
+                league: [0: [
+                    GroupLeagueRowState(id: "g-dawn", name: "새벽 커피단", visibleMembers: 12, workingCount: 4, averageSeconds: hm(25, 7)),
+                    GroupLeagueRowState(id: "g-algo", name: "알고리즘 모각코", visibleMembers: 31, workingCount: 9, averageSeconds: hm(18, 25)),
+                    GroupLeagueRowState(id: "g-weekend", name: "주말 스터디", visibleMembers: 6, workingCount: 3, averageSeconds: hm(15, 40), isMine: true),
+                    GroupLeagueRowState(id: "g-library", name: "독서실 메이트", visibleMembers: 8, averageSeconds: hm(11, 30)),
+                    GroupLeagueRowState(id: "g-soma", name: "소마 15기", visibleMembers: 64, workingCount: 3, averageSeconds: hm(21, 10),
+                                        isMine: true, lock: .privateGroup),
+                ]],
+                people: [
+                    (groupID: "g-weekend", weeksAgo: 0, rows: [
+                        GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(26, 5), status: .working(seconds: hm(1, 20))),
+                        GroupPersonRankRowState(id: "d-minjun", name: "민준", seconds: hm(22, 40), role: .deputy, status: .working(seconds: hm(0, 35))),
+                        GroupPersonRankRowState(id: MobileDemo.userID, name: "지우", seconds: hm(15, 40), role: .owner, isMe: true,
+                                                status: .working(seconds: hm(0, 45))),
+                        GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(12, 10), status: .resting),
+                        GroupPersonRankRowState(id: "d-seoyeon", name: "서연", seconds: hm(8, 30), status: .focus),
+                        GroupPersonRankRowState(id: "d-doyun", name: "도윤", seconds: hm(4, 20), status: .disconnected),
+                    ]),
+                    (groupID: "g-soma", weeksAgo: 0, rows: [
+                        GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(31, 2), status: .working(seconds: hm(2, 5))),
+                        GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(27, 48), status: .working(seconds: hm(0, 50))),
+                        GroupPersonRankRowState(id: MobileDemo.userID, name: "지우", seconds: hm(15, 40), isMe: true),
+                    ]),
+                ],
+                globalOptIn: [.minigame]
+            )
+            // `-AingCheckDemoConsent ask|under14` — 나이 · 약관 한 번 확인 화면(캡처용). [확인]은 데모라 늘 성공.
+            if let index = arguments.firstIndex(of: "-AingCheckDemoConsent"), arguments.indices.contains(index + 1) {
+                store.consentConfirmCall = { _ in true }
+                store.applyConsent(mode: .group, ageConfirmed: false, myTerms: nil, currentTerms: "2026-12-01")
+                if arguments[index + 1].lowercased() == "under14" { store.chooseUnder14() }
+            }
+            // `-AingCheckDemoRankScope all` — 순위 탭을 [전체]로 연다(캡처용). 없으면 고른 그룹(처음 값).
+            if let index = arguments.firstIndex(of: "-AingCheckDemoRankScope"), arguments.indices.contains(index + 1),
+               arguments[index + 1].lowercased() == "all" {
+                store.selectRankingAll()
+            } else {
+                store.selectRankingGroup("g-weekend")
+            }
+        }
+    }
+
+    /// 공개 그룹 목록(데모). 주말 스터디는 내가 든 그룹이라 '내 그룹' 칩, 모각코는 보낸 요청이 있어 '승인 기다리는 중'.
+    static let publicGroups = [
+        GroupPublicRowState(id: "g-dawn", name: "새벽 커피단", memberCount: 12, weeklyGoalHours: 25),
+        GroupPublicRowState(id: "g-algo", name: "알고리즘 모각코", memberCount: 31, weeklyGoalHours: 30, needsApproval: true),
+        GroupPublicRowState(id: "g-library", name: "독서실 메이트", memberCount: 8, weeklyGoalHours: 20),
+        GroupPublicRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, weeklyGoalHours: 20, needsApproval: true),
+        GroupPublicRowState(id: "g-run", name: "아침 달리기 반", memberCount: 15, weeklyGoalHours: 10),
+    ]
+
+    /// `-AingCheckDemoGroupSheet create|mygroups` — 지금 탭이 뜨자마자 그 시트를 연다(캡처용).
+    static func openSheet(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupSheet"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
+    /// `-AingCheckDemoGroupPerson <사용자 id>` — 그룹 화면이 서면 그 사람의 사람 시트를 연다(캡처용).
+    static func openPerson(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoGroupPerson"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    /// `-AingCheckDemoQuietBanner YES` — 데모 확성기 배너를 미룬다(캡처용 — 배너는 저절로 닫히지 않는다).
+    static func quietBanner(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoQuietBanner"), arguments.indices.contains(index + 1) else { return false }
+        return arguments[index + 1].uppercased() == "YES"
+    }
+
+    /// `-AingCheckDemoGroupPush settings|members` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
+    static func extraDestinations(isDemo: Bool, groupID: String, arguments: [String] = ProcessInfo.processInfo.arguments) -> [GroupDestination] {
+        guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupPush"), arguments.indices.contains(index + 1) else { return [] }
+        switch arguments[index + 1].lowercased() {
+        case "settings": return [.settings(groupID: groupID)]
+        case "members": return [.settings(groupID: groupID), .members(groupID: groupID)]
+        case "find": return [.find]
+        default: return []
+        }
+    }
+
+    /// `-AingCheckDemoGroupChat <그룹 id>` — 메시지 탭이 뜨자마자 그 대화방을 연다(캡처용).
+    static func openRoom(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChat"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+}
+#endif

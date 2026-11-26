@@ -30,8 +30,8 @@ package enum TetrisPhoneText {
     package static let close = "닫기"
 
     /// 판돈 줄. 이기면 **순이익**(`DuelFee.winnerNet` — v0.3.64 부터 수수료 0 이라 +판돈) — 결과 카드의 루비 변화와 같은 숫자다.
-    package static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
-    package static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 신청하기" }
+    package static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }
+    package static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "판돈 없이 신청하기" : "\(stake) 걸고 신청하기" }
     package static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     package static let stakePromptCaption = "판돈을 고르세요"
 
@@ -196,15 +196,15 @@ package enum TetrisPhoneText {
     /// 고를 수 있는 판돈 셋(3 · 5 · 10). 집합의 주인은 서버(`stakes`)이고 앱 값과 갈리면 진실은 거절한 쪽에 있다.
     package static let stakes = TetrisDuelStake.allCases.map(\.rawValue)
     /// "이기면 +5" — 판돈 칸 아래 줄(꼬리 `stakeGainSuffix` 와 달리 앞 가운뎃점이 없다).
-    package static func stakeGain(_ stake: Int) -> String { "이기면 +\(DuelFee.winnerNet(stake: stake))" }
-    package static func stakeGainSuffix(_ stake: Int) -> String { " · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
-    package static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
+    package static func stakeGain(_ stake: Int) -> String { stake <= 0 ? "" : "이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeGainSuffix(_ stake: Int) -> String { stake <= 0 ? "" : " · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
     /// 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 앱의 다른 화면과 **같은 말**이다.
     package static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
     /// 판돈이 **언제** 빠지는지(주어가 '수락'이다) — 오목·체스와 같은 한 문장.
     package static let stakeCaption = GomokuPhoneText.stakeCaption
     package static let selected = "선택됨"
-    package static func stakeOptionAccessibility(_ stake: Int) -> String { "판돈 루비 \(stake)" }
+    package static func stakeOptionAccessibility(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 루비 \(stake)" }
 
     package static let myRubyTitle = "내 루비"
     /// 값을 아직 모르는 숫자 칸(루비 잔액 미러가 비었다).
@@ -290,6 +290,8 @@ package enum TetrisPhoneText {
     package static let confirmResign = "기권하기"
     package static let keepPlaying = "계속하기"
     package static let resignWarning = "기권하면 판돈을 잃어요"
+    /// 판돈 없는 판(0)은 잃을 판돈이 없다 — "기권하면 이번 판은 져요"(알까기 `AlkkagiNoticeText.resignWarning(stake:)` 와 같은 말).
+    package static func resignWarning(stake: Int) -> String { stake <= 0 ? AlkkagiNoticeText.resignHelp : resignWarning }
     package static let backToLobby = "로비로"
 
     package static let controlsTitle = "조작"

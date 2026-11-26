@@ -75,7 +75,7 @@ struct GamesRummyMatchInfo: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                RubyIcon(size: 14, scalesWithText: false)
+                if (match.stake ?? 0) > 0 { RubyIcon(size: 14, scalesWithText: false) }  // 판돈 없는 판은 "판돈 없이"만(DU-04)
                 Text(GamesRummyText.potLine(stake: match.stake, seats: match.seatCount))
                     .font(.caption.weight(.bold))
                     .monospacedDigit()

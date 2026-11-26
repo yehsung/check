@@ -70,10 +70,16 @@ import UserNotifications
         #expect(PushAction(actionIdentifier: "") == .open)
     }
 
-    @Test("카테고리 4종(서버 aps.category 글자 그대로): MESSAGE 액션 없음 · GOMOKU_INVITE 수락(앱 열기 · 잠금 해제)만 · FEEDBACK_REPLY · WORK_CHECK 액션 없음 — 앱을 열지 않는 액션 0")
+    @Test("카테고리 14종(서버 aps.category 글자 그대로): MESSAGE 액션 없음 · GOMOKU_INVITE 수락(앱 열기 · 잠금 해제)만 · 나머지 액션 없음 — 앱을 열지 않는 액션 0")
     func categories() throws {
         let byID = Dictionary(uniqueKeysWithValues: PushCategories.all.map { ($0.identifier, $0) })
-        #expect(Set(byID.keys) == ["MESSAGE", "GOMOKU_INVITE", "FEEDBACK_REPLY", "WORK_CHECK"])
+        #expect(Set(byID.keys) == ["MESSAGE", "GOMOKU_INVITE", "FEEDBACK_REPLY", "WORK_CHECK",
+                                   "TEAM_CHAT", "TEAM_JOIN_REQUEST", "TEAM_JOIN_RESULT", "CHESS_INVITE", "TETRIS_INVITE",
+                                   "REVERSI_INVITE", "CROSSY_DUEL_INVITE", "ALKKAGI_INVITE", "RUMMY_INVITE", "MAHJONG_INVITE"])
+        // 1.0.20 새 열 종류는 액션이 없다(대결 신청 [수락] 없음 — 안드로이드 A-17 과 같음).
+        for id in byID.keys where !["MESSAGE", "GOMOKU_INVITE", "FEEDBACK_REPLY", "WORK_CHECK"].contains(id) {
+            #expect(try #require(byID[id]).actions.isEmpty, "\(id)")
+        }
         #expect(Set(PushKind.allCases.map(\.categoryIdentifier)) == Set(byID.keys))
 
         #expect(try #require(byID["MESSAGE"]).actions.isEmpty)
@@ -134,6 +140,16 @@ extension PushHarness {
         case .gomokuInvite: return "GOMOKU_INVITE"
         case .feedbackReply: return "FEEDBACK_REPLY"
         case .workCheck: return "WORK_CHECK"
+        case .teamChat: return "TEAM_CHAT"
+        case .teamJoinRequest: return "TEAM_JOIN_REQUEST"
+        case .teamJoinResult: return "TEAM_JOIN_RESULT"
+        case .chessInvite: return "CHESS_INVITE"
+        case .tetrisInvite: return "TETRIS_INVITE"
+        case .reversiInvite: return "REVERSI_INVITE"
+        case .crossyDuelInvite: return "CROSSY_DUEL_INVITE"
+        case .alkkagiInvite: return "ALKKAGI_INVITE"
+        case .rummyInvite: return "RUMMY_INVITE"
+        case .mahjongInvite: return "MAHJONG_INVITE"
         }
     }
 }

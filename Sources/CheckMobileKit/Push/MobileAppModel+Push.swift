@@ -53,6 +53,9 @@ package enum PushDemo {
     package static let reportID = "d0000000-0000-4000-8000-00000000fb02"
     /// 지금 탭 데모의 열린 세션(`Demo/Fixtures/now/_now` 의 work_sessions 픽스처와 같은 id).
     package static let workSessionID = "d0000000-0000-4000-8000-00000000a001"
+    /// 데모 그룹(`MobileDemoGroups` two · five) — 대화방이 있는 그룹 · 내가 그룹장인 그룹.
+    package static let groupID = "g-soma"
+    package static let ownedGroupID = "g-weekend"
 
     package static func payloadJSON(_ kind: PushKind) -> Data {
         let text: String
@@ -65,6 +68,16 @@ package enum PushDemo {
             text = #"{"aps":{"alert":{"title":"제보에 답장이 왔어요","body":"알려 주셔서 고마워요! 원인을 찾았고 다음 버전에서 고칠게요."},"sound":"default","category":"FEEDBACK_REPLY"},"type":"feedback_reply","report_id":"\#(reportID)"}"#
         case .workCheck:
             text = #"{"aps":{"alert":{"title":"아직 근무 중이에요?","body":"10분 안에 앱을 열면 근무가 이어져요"},"sound":"default","category":"WORK_CHECK","thread-id":"work-check"},"type":"work_check","session_id":"\#(workSessionID)"}"#
+        // 1.0.20 — 그룹은 데모 그룹 픽스처(`MobileDemoGroups` 의 g-soma · g-weekend), 대결은 그 게임 로비가 선다(판 id 는 지어낸 값).
+        case .teamChat:
+            text = #"{"aps":{"alert":{"title":"소마 15기","body":"다나: 금요일 리허설은 3시예요!"},"sound":"default","category":"TEAM_CHAT","thread-id":"team_chat:\#(groupID)"},"type":"team_chat","team_id":"\#(groupID)","team_name":"소마 15기","message_id":"\#(messageID)","from_display_name":"다나","preview":"금요일 리허설은 3시예요!"}"#
+        case .teamJoinRequest:
+            text = #"{"aps":{"alert":{"title":"가입 요청","body":"유나님이 주말 스터디에 들어오고 싶어 해요"},"sound":"default","category":"TEAM_JOIN_REQUEST"},"type":"team_join_request","team_id":"\#(ownedGroupID)","team_name":"주말 스터디","request_id":"\#(matchID)","requester_display_name":"유나"}"#
+        case .teamJoinResult:
+            text = #"{"aps":{"alert":{"title":"가입 승인","body":"주말 스터디에 들어갔어요"},"sound":"default","category":"TEAM_JOIN_RESULT"},"type":"team_join_result","team_id":"\#(ownedGroupID)","team_name":"주말 스터디","approved":true}"#
+        case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
+            let game = kind.duelGame?.rawValue ?? ""
+            text = #"{"aps":{"alert":{"title":"대결 신청","body":"솜사탕님이 대결을 신청했어요 · 판돈 없이"},"sound":"default","category":"\#(kind.categoryIdentifier)","thread-id":"\#(game)"},"type":"\#(kind.rawValue)","game":"\#(game)","match_id":"\#(matchID)","from_display_name":"솜사탕","stake":0}"#
         }
         return Data(text.utf8)
     }

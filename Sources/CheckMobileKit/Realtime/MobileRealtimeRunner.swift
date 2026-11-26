@@ -66,6 +66,8 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored package weak var megaphoneFeed: MegaphoneFeedStore?
     /// 1:1 대기방(폰 1.0.19) — 여섯 게임 초인종이 오면 내 방이 열려 있을 때 바로 숨을 쉰다(방에 사람이 들어온 신호일 수 있다 · 1초에 한 번).
     @ObservationIgnored package weak var duelRooms: DuelRoomStore?
+    /// 1.0.20 그룹 개편 새 신호 셋(team_chat · team · app_config)을 받는 곳. 데모 · 시험이면 nil.
+    @ObservationIgnored package weak var groupsSync: GroupsSync?
 
     /// 대기방이 숨을 쉴 게임 초인종인가(맥 `WorkTimerStore.isDuelRoomGameSignal` 과 같은 여섯).
     package nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
@@ -340,10 +342,16 @@ package final class MobileRealtimeRunner {
                 startTokenRefresh()
             case .sendHeartbeat:
                 transport?.sendHeartbeat()
-            case .teamChatSignal, .teamSignal, .appConfigSignal:
-                // 그룹 개편 새 신호 셋(계약 판 1 §5-1 — legacy 서버는 보내지 않는다). **빈 갈래다** — 아이폰 그룹 화면이 채운다
-                // (대화방 안 읽은 수 · `loadMyGroups` · `loadBootstrap`). `.drain` 으로 떨어뜨리지 않는 까닭은 위 체스 가지 ③과 같다.
-                break
+            case .teamChatSignal:
+                // 그룹 개편 새 신호 셋(계약 판 1 §5-1 — legacy 서버는 보내지 않는다). `.drain` 으로 떨어뜨리지 않는 까닭은 위 체스 가지 ③과 같다.
+                // 대화방 새 글 → 안 읽은 수(+ 보고 있는 방이면 그 방 글) 다시 읽기.
+                groupsSync?.handle(.teamChat)
+            case .teamSignal:
+                // 그룹 사실이 바뀜(들어옴 · 나감 · 역할 · 설정) → 내 그룹 · 고른 그룹 현황 다시 읽기.
+                groupsSync?.handle(.team)
+            case .appConfigSignal:
+                // 운영 방송(켜기 · 되돌리기 · 막기) → app_bootstrap 다시 묻기.
+                groupsSync?.handle(.appConfig)
             }
         }
     }

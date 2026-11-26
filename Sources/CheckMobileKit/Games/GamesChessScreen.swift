@@ -596,11 +596,11 @@ private struct GamesChessStakeSheet: View {
                     Group {
                         if typeSize.isAccessibilitySize {
                             VStack(spacing: 10) {
-                                ForEach(ChessStake.allCases, id: \.rawValue) { stake in stakeOption(stake) }
+                                ForEach(store.chess.offeredStakes, id: \.rawValue) { stake in stakeOption(stake) }
                             }
                         } else {
                             HStack(spacing: 10) {
-                                ForEach(ChessStake.allCases, id: \.rawValue) { stake in stakeOption(stake) }
+                                ForEach(store.chess.offeredStakes, id: \.rawValue) { stake in stakeOption(stake) }
                             }
                         }
                     }
@@ -614,7 +614,7 @@ private struct GamesChessStakeSheet: View {
                             } else {
                                 Text(ChessPhoneText.unknownNumber).font(.footnote).foregroundStyle(MobileTheme.label2)
                             }
-                            if ChessStake.allCases.contains(where: { !GamesChessStakeSelection.affordable($0, balance: balance) }) {
+                            if store.chess.offeredStakes.contains(where: { !GamesChessStakeSelection.affordable($0, balance: balance) }) {
                                 Text(ChessPhoneText.bulletPrefix + ChessPhoneText.stakeShortfall)
                                     .font(.footnote)
                                     .foregroundStyle(MobileTheme.label2)
@@ -662,12 +662,19 @@ private struct GamesChessStakeSheet: View {
             }
         } label: {
             VStack(spacing: 2) {
-                RubyPrice(stake.rawValue, isShort: !affordable, gemSize: 20, style: .title3)
-                Text(ChessPhoneText.stakeGain(stake.rawValue))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(affordable ? MobileTheme.label2 : MobileTheme.label3Text)
-                    .fixedSize(horizontal: false, vertical: true)
+                if stake.isFree {
+                    // 판돈 없는 판(그룹 개편 DU-04): 루비 그림 없이 "판돈 없이" 한 낱말 · "이기면 +0" 줄 없음.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(MobileTheme.label)
+                } else {
+                    RubyPrice(stake.rawValue, isShort: !affordable, gemSize: 20, style: .title3)
+                    Text(ChessPhoneText.stakeGain(stake.rawValue))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(affordable ? MobileTheme.label2 : MobileTheme.label3Text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 72)

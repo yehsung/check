@@ -78,6 +78,8 @@ package struct GamesTetrisDuelChrome: Equatable, Sendable {
         package let rubyDeltaText: String
         package let tone: GamesTetrisDuelTone
         package let isDraw: Bool
+        /// 루비 칸을 그리나 — 판돈 없는 판(0)은 그리지 않는다('+0' 금지 · 사유 줄이 "판돈 없는 판이에요"를 말한다, 그룹 개편 DU-04).
+        package var showsRuby: Bool = true
     }
 
     /// 상대 보고가 이만큼 끊기면 "상대 연결 확인 중" 을 띄운다(서버 침묵 판정 15초의 1/3 — 1초 하트비트 서넛을
@@ -200,9 +202,9 @@ package struct GamesTetrisDuelChrome: Equatable, Sendable {
         case .draw?, nil: tone = .quiet
         }
         return Result(title: TetrisPhoneText.outcomeTitle(outcome),
-                      reason: TetrisDuelNoticeText.endReason(match.endReason, outcome: outcome),
+                      reason: TetrisDuelNoticeText.endReason(match.endReason, outcome: outcome, stake: match.stake),
                       rubyDelta: delta, rubyDeltaText: TetrisPhoneText.rubyDelta(delta),
-                      tone: tone, isDraw: outcome == .draw)
+                      tone: tone, isDraw: outcome == .draw, showsRuby: match.stake > 0)
     }
 
     /// 판 위 덮개가 설 자리인가 — 준비·카운트다운·탑아웃·결과. 판이 흐르는 동안에는 아무것도 덮지 않는다.
@@ -418,7 +420,7 @@ struct GamesTetrisDuelMatchView: View {
         .sheet(isPresented: $confirmsResign) {
             AingConfirmSheet(
                 title: TetrisPhoneText.resignConfirmTitle,
-                message: TetrisPhoneText.resignWarning,
+                message: TetrisPhoneText.resignWarning(stake: match.stake),
                 confirmTitle: TetrisPhoneText.confirmResign,
                 cancelTitle: TetrisPhoneText.keepPlaying,
                 onConfirm: {
@@ -437,14 +439,14 @@ struct GamesTetrisDuelMatchView: View {
         HStack(spacing: MobileTheme.space2) {
             chip(icon: nil, tint: MobileTheme.label) {
                 HStack(spacing: 3) {
-                    RubyIcon(size: 13)
+                    if chrome.stake > 0 { RubyIcon(size: 13) }  // 판돈 없는 판(0)은 "판돈 없이" 글자만(DU-04)
                     Text(chrome.stakeLine)
                         .monospacedDigit()
                         .lineLimit(1)
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(TetrisPhoneText.stakeTitle) \(chrome.stakeLine)")
+            .accessibilityLabel(chrome.stake > 0 ? "\(TetrisPhoneText.stakeTitle) \(chrome.stakeLine)" : chrome.stakeLine)
             // 내 판을 보고 있는 사람 수(0.3.65 — 명세 §3 '대국자 본인 화면: 판돈 칩 줄에 같이').
             // 0 이면 서지 않으므로 띠의 폭 예산(SE 에서 칩 넷)은 **관전자가 붙을 때만** 한 칸 늘어난다.
             GamesWatcherBadge(count: tetris.spectatorCount, font: .footnote.weight(.semibold))
@@ -464,7 +466,7 @@ struct GamesTetrisDuelMatchView: View {
                 //   접히는 것이 맞다(레벨은 판 안에도 "Lv N" 으로 있다).
                 .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(1)
-                .accessibilityHint(TetrisPhoneText.resignWarning)
+                .accessibilityHint(TetrisPhoneText.resignWarning(stake: chrome.stake))
             }
         }
         // 머리 띠는 판 예산을 깎는 자리라 큰 글자에서도 한 줄을 지킨다(값은 칩 안에서 줄어든다).
@@ -789,17 +791,19 @@ struct GamesTetrisDuelMatchView: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    HStack(spacing: 4) {
-                        RubyIcon(size: 20)
-                            .opacity(result.rubyDelta < 0 ? 0.5 : 1)
-                        Text(result.rubyDeltaText)
-                            .font(MobileTheme.number(.title3, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(result.rubyDelta > 0 ? MobileTheme.working
-                                             : (result.rubyDelta < 0 ? MobileTheme.danger : MobileTheme.label))
+                    if result.showsRuby {
+                        HStack(spacing: 4) {
+                            RubyIcon(size: 20)
+                                .opacity(result.rubyDelta < 0 ? 0.5 : 1)
+                            Text(result.rubyDeltaText)
+                                .font(MobileTheme.number(.title3, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(result.rubyDelta > 0 ? MobileTheme.working
+                                                 : (result.rubyDelta < 0 ? MobileTheme.danger : MobileTheme.label))
+                        }
+                        .fixedSize()
+                        .accessibilityElement(children: .combine)
                     }
-                    .fixedSize()
-                    .accessibilityElement(children: .combine)
                 }
                 AingButton(TetrisPhoneText.backToLobby, kind: .gray, size: .md, fillsWidth: true) {
                     tetris.backToLobby()

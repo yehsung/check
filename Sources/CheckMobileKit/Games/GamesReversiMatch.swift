@@ -154,7 +154,8 @@ package struct GamesReversiMatchChrome: Equatable, Sendable {
         // 환불 한 줄은 **무승부일 때만**이고 로봇 판에는 없다(걸린 루비가 없다 — 대신 기록이 안 남는다는 한 줄).
         let note: String? = {
             if isAI { return ReversiPhoneText.aiNoRecord }
-            if isDraw, match.stake > 0 { return ReversiPhoneText.drawRefund(stake: match.stake) }
+            // 판돈 없는 판(0)의 무승부는 "판돈 없는 판이에요"(`drawRefund` 가 0 을 가른다 · 그룹 개편 DU-04).
+            if isDraw { return ReversiPhoneText.drawRefund(stake: match.stake) }
             return nil
         }()
         let subject = isAI ? ReversiPhoneText.aiName : ReversiPhoneText.opponentFallbackName
@@ -164,7 +165,7 @@ package struct GamesReversiMatchChrome: Equatable, Sendable {
             reason: ReversiPhoneText.endReason(match.endReason, outcome: outcome, opponent: subject,
                                                lossStreak: max(1, match.autoAbandonStreak)),
             tint: tint, rubyDelta: delta, rubyDeltaText: ReversiPhoneText.rubyDelta(delta),
-            showsRubyDelta: !isAI, rubyNote: note, scoreLine: scoreLine(match),
+            showsRubyDelta: !isAI && match.stake > 0, rubyNote: note, scoreLine: scoreLine(match),
             opponentLine: isAI ? ReversiPhoneText.aiOpponentLine
                                : ReversiPhoneText.opponentLine(name.isEmpty ? ReversiPhoneText.opponentFallbackName : name),
             isDraw: isDraw)

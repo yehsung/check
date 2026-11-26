@@ -8,6 +8,7 @@ import Foundation
 //      서버가 '15분 안에 생긴 · 손대지 않은 소셜 계정'일 때만 지운다(진짜 계정을 앱 실수로 지우지 않게 서버가 한 번 더 본다).
 //      앱이 못 부르고 끝난 것은 서버가 7일 뒤 지운다(대표 #d_AA6lS3Yjfs7e — 앱 몫 없음).
 //   ③ 다시 확인은 언제든 그만둘 수 있다(그만둠 = 지우지 않음): [뒤로] · [로그아웃] 이 떠 있는 창을 닫고, 오래 떠 있으면 시간 제한으로 닫는다.
+//      창이 닫힌 뒤 코드를 바꾸는 동안에도 그만둘 수 있다 — 늦게 온 세션은 버리고 닫는다(`closeLocked` · 11-27 아이폰 · 안드로이드와 맞춤).
 // 맥이 먼저 쓰고, 아이폰 · 안드로이드는 이 판정 · 순서 · 값을 따른다(안드로이드는 같은 값을 Kotlin 으로).
 
 package enum AccountDeletionReauth {
@@ -27,11 +28,36 @@ package enum AccountDeletionReauth {
         }
     }
 
+    /// ① 다시 확인 주소 = 로그인 주소(`socialAuthorizeURL` 그대로) + `authorizeQueryItems`. 같은 이름 칸이 이미 있으면 **바꿔 끼운다**
+    /// (아이폰 `MobileSocialSignInStore.reauthAuthorizeURL` · 안드로이드 `SocialReauthURL.withSelectAccount` 와 같은 규칙 — 11-27 맞춤).
+    /// 애플은 덧붙일 칸이 없어 주소 그대로. 평소 로그인 주소는 이 함수를 지나지 않는다.
+    package static func authorizeURL(_ loginURL: URL, provider: SocialProvider) -> URL {
+        let extra = authorizeQueryItems(provider)
+        guard !extra.isEmpty, var components = URLComponents(url: loginURL, resolvingAgainstBaseURL: false) else { return loginURL }
+        let names = Set(extra.map(\.name))
+        components.queryItems = (components.queryItems ?? []).filter { !names.contains($0.name) } + extra
+        return components.url ?? loginURL
+    }
+
     /// ② 다시 확인 세션으로 `discard_reauth_account()` 를 부를까 — 지울 계정과 **다른 사람**일 때만(같은 사람이면 그 세션은 닫기만 한다 —
     /// 지울 계정 자신을 이 길로 지우지 않는다).
     package static func shouldDiscard(reauthUserID: String, accountUserID: String) -> Bool {
         reauthUserID != accountUserID
     }
+
+    /// ③ 삭제 화면의 [뒤로] · ✕ · 덮개 [로그아웃] 이 잠기는가 — **지우는 중이면서 다시 확인 중이 아닐 때만**(사진 · 서버 삭제가 도는 몇 초).
+    /// '다시 확인 중' = 로그인 창이 떠 있는 동안 + 창이 닫힌 뒤 서버와 코드를 바꾸는 동안(안드로이드 70801eef · 아이폰 514b5fc2 와 같은 규칙).
+    /// 그 사이 그만두면 늦게 온 세션은 쓰지 않고 `closeDeletionReauth` 로 닫는다.
+    package static func closeLocked(isDeleting: Bool, reauthenticating: Bool) -> Bool {
+        isDeleting && !reauthenticating
+    }
+}
+
+/// 계정 삭제 문구 가운데 비밀번호 길의 것(소셜 길은 `AccountDeletionSocialText`). 세 기기 같은 글자 — 아이폰 `MeText.deleteAccountMismatch` ·
+/// 안드로이드 `MeText.deleteAccountMismatch`(판 10 a2236909) 가 이 글자다.
+package enum AccountDeletionCommonText {
+    /// 비밀번호로 다시 로그인한 계정이 지금 계정과 다르다(그 세션만 닫았다 — 메일 로그인은 새 계정을 만들지 않아 정리 요청은 없다).
+    package static let accountMismatch = "지금 로그인한 계정과 다른 계정이에요 — 로그아웃한 뒤 다시 시도해 주세요"
 }
 
 /// `discard_reauth_account()` 답(계약 §13-7 G11): `{status:'discarded'}` · `{status:'kept', reason}` · `{status:'unauthorized'}`.
@@ -70,6 +96,7 @@ extension SupabaseWorkService {
     /// ② 지우지 않고 끝나는 다시 확인 세션을 닫는 한 벌(세 기기 같은 순서). 지울 계정과 다른 사람이면 먼저 `discard_reauth_account()`,
     /// 그다음 답과 상관없이 그 세션만 `logout?scope=local`(지금 기기의 원래 세션 · 다른 기기 세션은 그대로). 던지지 않는다.
     /// 돌려주는 값은 discard 답(부르지 않았거나 · 함수 없음 · 실패면 nil) — 앱은 이 값으로 길을 바꾸지 않는다.
+    /// 쓰는 자리 셋(세 기기 같음): 다른 사람으로 들어옴 · 그 사이 로그아웃 · 계정 바뀜 · **그만둔 뒤에 늦게 온 세션**(코드 교환 중 ③).
     @discardableResult
     package func closeDeletionReauth(_ reauth: SupabaseSession, accountUserID: String) async -> DiscardReauthAccountResponse? {
         var answer: DiscardReauthAccountResponse?

@@ -20,9 +20,10 @@ struct CheckAccountDeletionSettingsPage: View {
         let deleting = store.isDeletingAccount
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                // 다시 확인 로그인 창이 떠 있는 동안에도 [뒤로]는 된다 — 그 창을 닫고 돌아간다(그만둠 = 지우지 않음, 권고 ③).
+                // 다시 확인 중(로그인 창 · 코드 교환)에도 [뒤로]는 된다 — 그만두고 돌아간다(그만둠 = 지우지 않음, 권고 ③ · 세 기기 같은 규칙).
                 IconButton(icon: "chevron.left", help: AccountDeletionText.back,
-                           enabled: !deleting || store.accountDeletionReauthInFlight) {
+                           enabled: !AccountDeletionReauth.closeLocked(isDeleting: deleting,
+                                                                       reauthenticating: store.accountDeletionReauthInFlight)) {
                     store.closeAccountDeletionSettings()
                 }
                 Text(AccountDeletionText.title)

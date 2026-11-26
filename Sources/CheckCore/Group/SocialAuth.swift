@@ -51,8 +51,11 @@ package enum PKCE {
 extension SupabaseWorkService {
     /// 브라우저로 열 GoTrue 로그인 주소(구글·애플 공용). 돌아오는 주소(`redirectTo`)는 서버 허용 목록에 있어야 한다
     /// (안드로이드 `aingcheck://auth/callback` — §13-6 M · 맥·아이폰은 각자 등록한 주소).
-    /// `extraQueryItems` = 공급자에게 넘길 칸(GoTrue 가 자기 칸이 아닌 것을 그대로 넘긴다) — 계정 삭제 다시 확인의 구글
-    /// `prompt=select_account`(`AccountDeletionReauth.authorizeQueryItems`). 평소 로그인은 비어 있다(주소가 지금과 한 글자도 같다).
+    /// `extraQueryItems` = 공급자에게 넘길 칸(GoTrue 가 자기 칸이 아닌 것을 그대로 넘긴다). 평소 로그인은 비어 있다(주소가 지금과 한 글자도 같다).
+    /// 계정 삭제 다시 확인 주소는 **`AccountDeletionReauth.authorizeURL(_:provider:)`** 을 씌운다(같은 칸이 있으면 바꿔 끼움 — 아이폰 · 안드로이드와
+    /// 같은 규칙, 11-27). 이 인자는 0312dba4 를 받은 쪽을 위해 남겨 둔다(더하기만).
+    /// `redirect_to` 의 `:` · `/` 는 싸지 않는다(URLComponents 그대로 — 쿼리 값에 써도 되는 글자). 안드로이드는 싸서 보낸다 — GoTrue 가 둘 다 같은
+    /// 주소로 읽어 그대로 둔다(11-27 골든 3부 차이 ③ 결정: 바꾸지 않음 · 골든은 두 글자만 풀어 대조).
     package nonisolated func socialAuthorizeURL(provider: SocialProvider, redirectTo: String, codeChallenge: String,
                                                 extraQueryItems: [URLQueryItem] = []) throws -> URL {
         // `url(path:queryItems:)` 은 액터 격리라 화면(메인 액터)에서 await 없이 부를 수 있게 같은 조립을 여기서 한다.

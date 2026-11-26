@@ -154,17 +154,18 @@ if [[ -f "$app_bin" ]]; then
   feature_report="$(python3 - "$app_bin" <<'PY'
 import sys
 
-# 횟수 `None` = **아직 안 쟀다**(아카이브로 확정한다). 0 이면 막고, 수는 알리기만 한다. 1.0.20 여덟 줄은 빌드 36 아카이브로 재서 박는다.
+# 횟수 `None` = **아직 안 쟀다**(아카이브로 확정한다). 0 이면 막고, 수는 알리기만 한다. 1.0.20 여덟 줄은 11-27 빌드 36 아카이브로 재서 확정.
 want = [
     # 1.0.20 — 그룹 개편 판(팀 → 그룹 · 구글 · 애플 로그인). 폰에서 새로 쓴 글자(CheckMobileKit)만 골랐다 — 맥 · 코어 글자는 판을 증명하지 못한다.
-    ("그룹은 근태 관리용이 아니에요", None),                                      # 그룹 화면 문 안내(`GroupsText.notAttendance`)
-    ("이 방 알림을 껐어요 · 안 읽은 수만 쌓여요", None),                            # 그룹 대화방 알림 끄기(`GroupsText.roomMuted`)
-    ("그룹 사람 모두의 지난 확성기에서 사라져요", None),                            # 지난 확성기 내리기(`MessagesGroupMegaphoneText.hideConfirmBody`)
-    ("그룹 초대를 받았어요 · 로그인하거나 가입하면 이어서 볼 수 있어요", None),          # 로그인 전 초대 띠(`MobileInviteBannerText.generic`)
-    ("이메일 가입은 더 받지 않아요 · 구글이나 애플로 가입해 주세요", None),              # 켜는 날 뒤 소셜 가입 문(`MobileSignUpText.emailSignUpClosed`)
-    ("만 14세 이상만 가입할 수 있어요", None),                                     # 첫 소셜 로그인 별명 화면(`MobileProfileCompletionText.ageRequired`)
-    ("지금 로그인한 계정과 다른 계정이에요 — 로그아웃한 뒤 다시 시도해 주세요", None),    # 계정 삭제 다른 계정(`MeText.deleteAccountMismatch`)
-    ("그룹 현황과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요.", None),  # 그룹 모드 별명 설명(`MeText.displayNameHelpGroup`)
+    # 기대 횟수는 build 36 아카이브 실측(11-27 05:27 — '근태' 3회는 이 글자 하나 + 이 글자로 시작하는 GroupsText 긴 안내 둘(89 · 247줄), 나머지 1회).
+    ("그룹은 근태 관리용이 아니에요", 3),                                      # 그룹 화면 문 안내(`GroupsText.notAttendance`)
+    ("이 방 알림을 껐어요 · 안 읽은 수만 쌓여요", 1),                            # 그룹 대화방 알림 끄기(`GroupsText.roomMuted`)
+    ("그룹 사람 모두의 지난 확성기에서 사라져요", 1),                            # 지난 확성기 내리기(`MessagesGroupMegaphoneText.hideConfirmBody`)
+    ("그룹 초대를 받았어요 · 로그인하거나 가입하면 이어서 볼 수 있어요", 1),          # 로그인 전 초대 띠(`MobileInviteBannerText.generic`)
+    ("이메일 가입은 더 받지 않아요 · 구글이나 애플로 가입해 주세요", 1),              # 켜는 날 뒤 소셜 가입 문(`MobileSignUpText.emailSignUpClosed`)
+    ("만 14세 이상만 가입할 수 있어요", 1),                                     # 첫 소셜 로그인 별명 화면(`MobileProfileCompletionText.ageRequired`)
+    ("지금 로그인한 계정과 다른 계정이에요 — 로그아웃한 뒤 다시 시도해 주세요", 1),    # 계정 삭제 다른 계정(`MeText.deleteAccountMismatch`)
+    ("그룹 현황과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요.", 1),  # 그룹 모드 별명 설명(`MeText.displayNameHelpGroup`)
     # 1.0.19 — 앞 버전 것을 **한 줄만** 바닥으로 남긴다(기능이 통째로 빠진 바이너리를 막는 그물). build 35 아카이브 실측 1회.
     ("기다리는 방이 없어요 · 방을 만들어 두고 일하세요", 1),
 ]

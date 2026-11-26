@@ -4335,6 +4335,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험02",
@@ -4343,10 +4344,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000002"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험03",
@@ -4355,10 +4358,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000003"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험04",
@@ -4367,10 +4372,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000004"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험05",
@@ -4379,10 +4386,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000005"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험06",
@@ -4391,10 +4400,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000006"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험08",
@@ -4403,10 +4414,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000008"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험09",
@@ -4415,10 +4428,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000009"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험10",
@@ -4427,10 +4442,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000010"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험11",
@@ -4439,10 +4456,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000011"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험12",
@@ -4451,10 +4470,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000012"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "abto.app",
@@ -4463,10 +4484,12 @@
               "$uuid": "267a3495-643c-40cc-b1a7-14967166eae1"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "거부목록사용자",
@@ -4475,10 +4498,12 @@
               "$uuid": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "디시험07",
@@ -4487,10 +4512,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000007"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "씨앗다섯",
@@ -4499,10 +4526,12 @@
               "$uuid": "785b5732-75fe-4a71-931a-2e3f06e63505"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "코덱스토큰도둑예은",
@@ -4511,10 +4540,12 @@
               "$uuid": "3e240c02-8972-478e-a674-014f498a641b"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "코덱스토큰도둑지유",
@@ -4523,7 +4554,8 @@
               "$uuid": "544e3837-f01c-4560-b82f-4d44c269f044"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -5421,6 +5453,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험01",
@@ -5429,10 +5462,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000001"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험02",
@@ -5441,10 +5476,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000002"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험03",
@@ -5453,10 +5490,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000003"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험04",
@@ -5465,10 +5504,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000004"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험05",
@@ -5477,10 +5518,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000005"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험08",
@@ -5489,10 +5532,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000008"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험09",
@@ -5501,10 +5546,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000009"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험10",
@@ -5513,10 +5560,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000010"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험11",
@@ -5525,10 +5574,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000011"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "디시험12",
@@ -5537,10 +5588,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000012"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "abto.app",
@@ -5549,10 +5602,12 @@
               "$uuid": "267a3495-643c-40cc-b1a7-14967166eae1"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "거부목록사용자",
@@ -5561,10 +5616,12 @@
               "$uuid": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "디시험07",
@@ -5573,10 +5630,12 @@
               "$uuid": "d0000000-0000-4000-8000-000000000007"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "씨앗다섯",
@@ -5585,10 +5644,12 @@
               "$uuid": "785b5732-75fe-4a71-931a-2e3f06e63505"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "코덱스토큰도둑예은",
@@ -5597,10 +5658,12 @@
               "$uuid": "3e240c02-8972-478e-a674-014f498a641b"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": null,
             "displayName": "코덱스토큰도둑지유",
@@ -5609,7 +5672,8 @@
               "$uuid": "544e3837-f01c-4560-b82f-4d44c269f044"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },

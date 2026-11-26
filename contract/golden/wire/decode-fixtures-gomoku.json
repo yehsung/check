@@ -41,12 +41,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -2256,12 +2258,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -2734,12 +2738,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -2833,12 +2839,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -5083,12 +5091,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -5155,12 +5165,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -5238,12 +5250,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -5352,12 +5366,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -5424,12 +5440,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -5496,12 +5514,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -5579,12 +5599,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -5662,12 +5684,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -5734,12 +5758,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -5806,12 +5832,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -5889,12 +5917,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -5961,12 +5991,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -7161,12 +7193,14 @@
           {
             "challenger": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "aing",
               "displayName": "abto.app",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
             },
             "inviteExpiresMs": {
@@ -7179,12 +7213,14 @@
           {
             "challenger": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": null,
               "displayName": "여섯째",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "6a6a6a6a-0000-4000-8000-00000000000f"
             },
             "inviteExpiresMs": {
@@ -7213,12 +7249,14 @@
           "matchId": "1325a234-665a-487a-b3cb-a26ba3eb3da2",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "stake": 5
@@ -8513,22 +8551,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "fox",
               "displayName": "코덱스토큰도둑지유",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": null,
               "displayName": "거부목록사용자",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
             },
             "matchId": "8afbef7d-7d2e-40d0-b29c-288378a12189",
@@ -8560,52 +8602,62 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "fox",
             "displayName": "코덱스토큰도둑지유",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": null,
             "displayName": "여섯째",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "6a6a6a6a-0000-4000-8000-00000000000f"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "씨앗다섯",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "785b5732-75fe-4a71-931a-2e3f06e63505"
           }
         ]
@@ -9923,22 +9975,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "fox",
               "displayName": "코덱스토큰도둑지유",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": null,
               "displayName": "거부목록사용자",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
             },
             "matchId": "8afbef7d-7d2e-40d0-b29c-288378a12189",
@@ -9970,52 +10026,62 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "fox",
             "displayName": "코덱스토큰도둑지유",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": null,
             "displayName": "여섯째",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "6a6a6a6a-0000-4000-8000-00000000000f"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "씨앗다섯",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "785b5732-75fe-4a71-931a-2e3f06e63505"
           }
         ]
@@ -10063,22 +10129,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "fox",
               "displayName": "코덱스토큰도둑지유",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": null,
               "displayName": "거부목록사용자",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
             },
             "matchId": "8afbef7d-7d2e-40d0-b29c-288378a12189",
@@ -10110,52 +10180,62 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "fox",
             "displayName": "코덱스토큰도둑지유",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": null,
             "displayName": "여섯째",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "6a6a6a6a-0000-4000-8000-00000000000f"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "씨앗다섯",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "785b5732-75fe-4a71-931a-2e3f06e63505"
           }
         ]
@@ -10172,22 +10252,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "aing",
               "displayName": "abto.app",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
             },
             "b": {
               "avatarUrl": "https://example.invalid/avatar-b.png",
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "jellyfish",
               "displayName": "코덱스토큰도둑예은",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "3e240c02-8972-478e-a674-014f498a641b"
             },
             "matchId": "e9dad1f2-c34a-4837-8f70-83f2fc90e0ef",
@@ -10200,22 +10284,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "fox",
               "displayName": "코덱스토큰도둑지유",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": null,
               "displayName": "거부목록사용자",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
             },
             "matchId": "8afbef7d-7d2e-40d0-b29c-288378a12189",
@@ -10247,52 +10335,62 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "fox",
             "displayName": "코덱스토큰도둑지유",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": null,
             "displayName": "여섯째",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "6a6a6a6a-0000-4000-8000-00000000000f"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "씨앗다섯",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "785b5732-75fe-4a71-931a-2e3f06e63505"
           }
         ]
@@ -10370,22 +10468,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "aing",
               "displayName": "abto.app",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
             },
             "b": {
               "avatarUrl": "https://example.invalid/avatar-b.png",
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "jellyfish",
               "displayName": "코덱스토큰도둑예은",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "3e240c02-8972-478e-a674-014f498a641b"
             },
             "matchId": "8d07766a-8034-4d93-8d84-b5b34f130882",
@@ -10398,22 +10500,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "fox",
               "displayName": "코덱스토큰도둑지유",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": null,
               "displayName": "거부목록사용자",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
             },
             "matchId": "f7bc957b-b79c-4d8c-a344-47a39461bbf3",
@@ -10445,52 +10551,62 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "fox",
             "displayName": "코덱스토큰도둑지유",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": null,
             "displayName": "여섯째",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "6a6a6a6a-0000-4000-8000-00000000000f"
           }
         ]
@@ -10525,52 +10641,62 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "fox",
             "displayName": "코덱스토큰도둑지유",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": null,
             "displayName": "여섯째",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "6a6a6a6a-0000-4000-8000-00000000000f"
           }
         ]
@@ -10640,12 +10766,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -10754,12 +10882,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -10976,12 +11106,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -11106,12 +11238,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -11189,12 +11323,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -11303,12 +11439,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -11386,12 +11524,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -11477,12 +11617,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -11560,12 +11702,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -11651,12 +11795,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -11734,12 +11880,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 1,
@@ -11817,12 +11965,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -12953,12 +13103,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -13027,12 +13179,14 @@
           "myMuted": null,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -13335,12 +13489,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 2,
@@ -13807,12 +13963,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -13870,12 +14028,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -14028,12 +14188,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 1,
@@ -14156,12 +14318,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -14219,12 +14383,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -14282,12 +14448,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -14345,12 +14513,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -14408,12 +14578,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -14471,12 +14643,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -14534,12 +14708,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           "opponentAutoStreak": 0,
@@ -14650,12 +14826,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -14732,12 +14910,14 @@
           "myMuted": true,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -14832,12 +15012,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -14914,12 +15096,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -14994,12 +15178,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -15074,12 +15260,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -15170,12 +15358,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -15250,12 +15440,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -15313,12 +15505,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": "https://example.invalid/avatar-b.png",
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "jellyfish",
             "displayName": "코덱스토큰도둑예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           "opponentAutoStreak": 0,
@@ -15385,12 +15579,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "aing",
             "displayName": "abto.app",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           "opponentAutoStreak": 0,
@@ -15456,12 +15652,14 @@
         "blackAutoStreak": 0,
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "aing",
           "displayName": "abto.app",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
         },
         "match": {
@@ -15526,12 +15724,14 @@
         "whiteAutoStreak": 0,
         "whiteUser": {
           "avatarUrl": "https://example.invalid/avatar-b.png",
+          "badge": null,
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
           "displayName": "코덱스토큰도둑예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "3e240c02-8972-478e-a674-014f498a641b"
         }
       },
@@ -17023,12 +17223,14 @@
         "blackAutoStreak": 0,
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "aing",
           "displayName": "abto.app",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
         },
         "match": {
@@ -17068,12 +17270,14 @@
         "whiteAutoStreak": 0,
         "whiteUser": {
           "avatarUrl": "https://example.invalid/avatar-b.png",
+          "badge": null,
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
           "displayName": "코덱스토큰도둑예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "3e240c02-8972-478e-a674-014f498a641b"
         }
       },
@@ -17205,12 +17409,14 @@
         "blackAutoStreak": 0,
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "aing",
           "displayName": "abto.app",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
         },
         "match": {
@@ -17275,12 +17481,14 @@
         "whiteAutoStreak": 0,
         "whiteUser": {
           "avatarUrl": "https://example.invalid/avatar-b.png",
+          "badge": null,
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
           "displayName": "코덱스토큰도둑예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "3e240c02-8972-478e-a674-014f498a641b"
         }
       },
@@ -17294,12 +17502,14 @@
         "blackAutoStreak": 0,
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "aing",
           "displayName": "abto.app",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
         },
         "match": {
@@ -17356,12 +17566,14 @@
         "whiteAutoStreak": 0,
         "whiteUser": {
           "avatarUrl": "https://example.invalid/avatar-b.png",
+          "badge": null,
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
           "displayName": "코덱스토큰도둑예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "3e240c02-8972-478e-a674-014f498a641b"
         }
       },
@@ -17375,12 +17587,14 @@
         "blackAutoStreak": 0,
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "aing",
           "displayName": "abto.app",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
         },
         "match": {
@@ -17429,12 +17643,14 @@
         "whiteAutoStreak": 0,
         "whiteUser": {
           "avatarUrl": "https://example.invalid/avatar-b.png",
+          "badge": null,
           "capable": null,
           "center": "busan",
           "character": "jellyfish",
           "displayName": "코덱스토큰도둑예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "3e240c02-8972-478e-a674-014f498a641b"
         }
       },

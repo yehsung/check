@@ -1123,6 +1123,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "오늘은 회의 많은 날 🙏",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b1"
         },
         {
@@ -1133,6 +1134,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "부산에서 커피 한 잔 ☕️",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b2"
         },
         {
@@ -1143,6 +1145,7 @@
           "focusMode": true,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b5"
         },
         {
@@ -1153,6 +1156,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "4시 이후에 답장할게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b4"
         },
         {
@@ -1163,6 +1167,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b3"
         },
         {
@@ -1173,6 +1178,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b6"
         },
         {
@@ -1183,6 +1189,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "점심 먹고 올게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b9"
         },
         {
@@ -1193,6 +1200,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b7"
         }
       ],
@@ -1539,6 +1547,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "오늘은 회의 많은 날 🙏",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b1"
         },
         {
@@ -1549,6 +1558,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "부산에서 커피 한 잔 ☕️",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b2"
         },
         {
@@ -1559,6 +1569,7 @@
           "focusMode": true,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b5"
         },
         {
@@ -1569,6 +1580,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "4시 이후에 답장할게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b4"
         },
         {
@@ -1579,6 +1591,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b3"
         },
         {
@@ -1589,6 +1602,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b6"
         },
         {
@@ -1599,6 +1613,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "점심 먹고 올게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b9"
         },
         {
@@ -1609,6 +1624,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b7"
         }
       ],
@@ -1626,6 +1642,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "오늘은 회의 많은 날 🙏",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b1"
         },
         {
@@ -1636,6 +1653,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "부산에서 커피 한 잔 ☕️",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b2"
         },
         {
@@ -1646,6 +1664,7 @@
           "focusMode": true,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b5"
         },
         {
@@ -1656,6 +1675,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "4시 이후에 답장할게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b4"
         },
         {
@@ -1666,6 +1686,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b3"
         },
         {
@@ -1676,6 +1697,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b6"
         },
         {
@@ -1686,6 +1708,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "점심 먹고 올게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b9"
         },
         {
@@ -1696,6 +1719,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b7"
         }
       ],
@@ -1713,6 +1737,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "오늘은 회의 많은 날 🙏",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b1"
         },
         {
@@ -1723,6 +1748,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "부산에서 커피 한 잔 ☕️",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b2"
         },
         {
@@ -1733,6 +1759,7 @@
           "focusMode": true,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b5"
         },
         {
@@ -1743,6 +1770,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "4시 이후에 답장할게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b4"
         },
         {
@@ -1753,6 +1781,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b3"
         },
         {
@@ -1763,6 +1792,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b6"
         },
         {
@@ -1773,6 +1803,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "점심 먹고 올게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b9"
         },
         {
@@ -1783,6 +1814,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b7"
         }
       ],
@@ -1984,6 +2016,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "오늘은 회의 많은 날 🙏",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b1"
         },
         {
@@ -1994,6 +2027,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "부산에서 커피 한 잔 ☕️",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b2"
         },
         {
@@ -2004,6 +2038,7 @@
           "focusMode": true,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b5"
         },
         {
@@ -2014,6 +2049,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "4시 이후에 답장할게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b4"
         },
         {
@@ -2024,6 +2060,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b3"
         },
         {
@@ -2034,6 +2071,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b6"
         },
         {
@@ -2044,6 +2082,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "점심 먹고 올게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b9"
         },
         {
@@ -2054,6 +2093,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b7"
         }
       ],
@@ -2200,13 +2240,16 @@
         {
           "row": {
             "body": "어제 공유해 주신 시안 잘 봤어요! 2번이 제일 좋았어요. 색 대비만 조금 올리면 모바일에서도 잘 보일 것 같아요.",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789550400,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b1",
             "id": "d0000000-0000-4000-8000-00000000e001",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": null,
@@ -2217,13 +2260,16 @@
         {
           "row": {
             "body": "다행이에요. 대비 올린 버전으로 내일 다시 드릴게요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789550640,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-000000000001",
             "id": "d0000000-0000-4000-8000-00000000e002",
             "isMine": true,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": true,
@@ -2234,13 +2280,16 @@
         {
           "row": {
             "body": "퇴근 전에 PR 한 번만 봐 주세요 🙏",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789560120,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b3",
             "id": "d0000000-0000-4000-8000-00000000e003",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "민재",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b3",
             "readByPeer": null,
@@ -2251,13 +2300,16 @@
         {
           "row": {
             "body": "넵 내일 아침에 볼게요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789560300,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-000000000001",
             "id": "d0000000-0000-4000-8000-00000000e004",
             "isMine": true,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "민재",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b3",
             "readByPeer": true,
@@ -2268,13 +2320,16 @@
         {
           "row": {
             "body": null,
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789612740,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b1",
             "id": "d0000000-0000-4000-8000-00000000f001",
             "isMine": false,
             "kind": "poke",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": null,
@@ -2285,13 +2340,16 @@
         {
           "row": {
             "body": "오늘 점심 같이 드실래요?",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789612800,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b1",
             "id": "d0000000-0000-4000-8000-00000000e005",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": null,
@@ -2302,13 +2360,16 @@
         {
           "row": {
             "body": "좋아요! 12시에 1층에서 봬요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789612920,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-000000000001",
             "id": "d0000000-0000-4000-8000-00000000e006",
             "isMine": true,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": true,
@@ -2319,13 +2380,16 @@
         {
           "row": {
             "body": "회의실 3번 예약해 두었어요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789618320,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b4",
             "id": "d0000000-0000-4000-8000-00000000e007",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "도윤",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b4",
             "readByPeer": null,
@@ -2336,13 +2400,16 @@
         {
           "row": {
             "body": "리뷰 감사합니다. 말씀하신 부분 반영했어요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789619400,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b3",
             "id": "d0000000-0000-4000-8000-00000000e008",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "민재",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b3",
             "readByPeer": null,
@@ -2353,13 +2420,16 @@
         {
           "row": {
             "body": "확인했어요. 머지할게요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789619460,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-000000000001",
             "id": "d0000000-0000-4000-8000-00000000e009",
             "isMine": true,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "민재",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b3",
             "readByPeer": true,
@@ -2370,13 +2440,16 @@
         {
           "row": {
             "body": "오후에 디자인 리뷰 10분만 가능할까요?",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789620600,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b1",
             "id": "d0000000-0000-4000-8000-00000000e00a",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": null,
@@ -2387,13 +2460,16 @@
         {
           "row": {
             "body": "네 2시 반 어때요?",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789620720,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-000000000001",
             "id": "d0000000-0000-4000-8000-00000000e00b",
             "isMine": true,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": false,
@@ -2404,13 +2480,16 @@
         {
           "row": {
             "body": "회의실은 제가 잡을게요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789620740,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-000000000001",
             "id": "d0000000-0000-4000-8000-00000000e00c",
             "isMine": true,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": false,
@@ -2421,13 +2500,16 @@
         {
           "row": {
             "body": null,
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789620800,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-000000000001",
             "id": "d0000000-0000-4000-8000-00000000f002",
             "isMine": true,
             "kind": "ultra",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "한결",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
             "readByPeer": null,
@@ -2438,13 +2520,16 @@
         {
           "row": {
             "body": "이번 주 금요일 워크숍 장소 확정됐어요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789621080,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b2",
             "id": "d0000000-0000-4000-8000-00000000e00d",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "소라",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b2",
             "readByPeer": null,
@@ -2455,13 +2540,16 @@
         {
           "row": {
             "body": "공지 채널에도 올려 두었어요 📌",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789621110,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b2",
             "id": "d0000000-0000-4000-8000-00000000e00e",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "소라",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b2",
             "readByPeer": null,
@@ -2472,13 +2560,16 @@
         {
           "row": {
             "body": null,
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789621200,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b5",
             "id": "d0000000-0000-4000-8000-00000000f003",
             "isMine": false,
             "kind": "poke",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "하린",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b5",
             "readByPeer": null,
@@ -2489,13 +2580,16 @@
         {
           "row": {
             "body": null,
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789621380,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b5",
             "id": "d0000000-0000-4000-8000-00000000f004",
             "isMine": false,
             "kind": "ultra",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "하린",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b5",
             "readByPeer": null,
@@ -2506,13 +2600,16 @@
         {
           "row": {
             "body": "📢 오늘 저녁 7시에 오목 한 판 하실 분! 루비 걸고 붙어요",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1789621440,
+            "fromDeleted": null,
             "fromUser": "d0000000-0000-4000-8000-0000000000b8",
             "id": "d0000000-0000-4000-8000-00000000ee01",
             "isMine": false,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": "새봄",
             "peerUserId": "d0000000-0000-4000-8000-0000000000b8",
             "readByPeer": null,
@@ -3020,12 +3117,15 @@
       "dump": [
         {
           "body": "어제 공유해 주신 시안 잘 봤어요! 2번이 제일 좋았어요. 색 대비만 조금 올리면 모바일에서도 잘 보일 것 같아요.",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789550400,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b1",
           "id": "d0000000-0000-4000-8000-00000000e001",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "한결",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
           "readByPeer": null,
@@ -3034,12 +3134,15 @@
         },
         {
           "body": "다행이에요. 대비 올린 버전으로 내일 다시 드릴게요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789550640,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-000000000001",
           "id": "d0000000-0000-4000-8000-00000000e002",
           "isMine": true,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "한결",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
           "readByPeer": true,
@@ -3048,12 +3151,15 @@
         },
         {
           "body": "퇴근 전에 PR 한 번만 봐 주세요 🙏",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789560120,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b3",
           "id": "d0000000-0000-4000-8000-00000000e003",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "민재",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b3",
           "readByPeer": null,
@@ -3062,12 +3168,15 @@
         },
         {
           "body": "넵 내일 아침에 볼게요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789560300,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-000000000001",
           "id": "d0000000-0000-4000-8000-00000000e004",
           "isMine": true,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "민재",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b3",
           "readByPeer": true,
@@ -3076,12 +3185,15 @@
         },
         {
           "body": "오늘 점심 같이 드실래요?",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789612800,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b1",
           "id": "d0000000-0000-4000-8000-00000000e005",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "한결",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
           "readByPeer": null,
@@ -3090,12 +3202,15 @@
         },
         {
           "body": "좋아요! 12시에 1층에서 봬요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789612920,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-000000000001",
           "id": "d0000000-0000-4000-8000-00000000e006",
           "isMine": true,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "한결",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
           "readByPeer": true,
@@ -3104,12 +3219,15 @@
         },
         {
           "body": "회의실 3번 예약해 두었어요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789618320,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b4",
           "id": "d0000000-0000-4000-8000-00000000e007",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "도윤",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b4",
           "readByPeer": null,
@@ -3118,12 +3236,15 @@
         },
         {
           "body": "리뷰 감사합니다. 말씀하신 부분 반영했어요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789619400,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b3",
           "id": "d0000000-0000-4000-8000-00000000e008",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "민재",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b3",
           "readByPeer": null,
@@ -3132,12 +3253,15 @@
         },
         {
           "body": "확인했어요. 머지할게요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789619460,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-000000000001",
           "id": "d0000000-0000-4000-8000-00000000e009",
           "isMine": true,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "민재",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b3",
           "readByPeer": true,
@@ -3146,12 +3270,15 @@
         },
         {
           "body": "오후에 디자인 리뷰 10분만 가능할까요?",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789620600,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b1",
           "id": "d0000000-0000-4000-8000-00000000e00a",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "한결",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
           "readByPeer": null,
@@ -3160,12 +3287,15 @@
         },
         {
           "body": "네 2시 반 어때요?",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789620720,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-000000000001",
           "id": "d0000000-0000-4000-8000-00000000e00b",
           "isMine": true,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "한결",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
           "readByPeer": false,
@@ -3174,12 +3304,15 @@
         },
         {
           "body": "회의실은 제가 잡을게요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789620740,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-000000000001",
           "id": "d0000000-0000-4000-8000-00000000e00c",
           "isMine": true,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "한결",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b1",
           "readByPeer": false,
@@ -3188,12 +3321,15 @@
         },
         {
           "body": "이번 주 금요일 워크숍 장소 확정됐어요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789621080,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b2",
           "id": "d0000000-0000-4000-8000-00000000e00d",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "소라",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b2",
           "readByPeer": null,
@@ -3202,12 +3338,15 @@
         },
         {
           "body": "공지 채널에도 올려 두었어요 📌",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789621110,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b2",
           "id": "d0000000-0000-4000-8000-00000000e00e",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "소라",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b2",
           "readByPeer": null,
@@ -3216,12 +3355,15 @@
         },
         {
           "body": "📢 오늘 저녁 7시에 오목 한 판 하실 분! 루비 걸고 붙어요",
+          "canSend": null,
           "createdAt": null,
           "createdEpoch": 1789621440,
+          "fromDeleted": null,
           "fromUser": "d0000000-0000-4000-8000-0000000000b8",
           "id": "d0000000-0000-4000-8000-00000000ee01",
           "isMine": false,
           "peerAvatarUrl": null,
+          "peerDeleted": null,
           "peerDisplayName": "새봄",
           "peerUserId": "d0000000-0000-4000-8000-0000000000b8",
           "readByPeer": null,
@@ -3618,17 +3760,23 @@
       "dump": {
         "peers": [
           {
+            "canSend": null,
             "count": 2,
+            "fromDeleted": null,
             "lastEpochMs": {
               "$f64": "427a0adbb04f0000"
             },
+            "peerDeleted": null,
             "peerUserId": "d0000000-0000-4000-8000-0000000000b2"
           },
           {
+            "canSend": null,
             "count": 1,
+            "fromDeleted": null,
             "lastEpochMs": {
               "$f64": "427a0ad907280000"
             },
+            "peerDeleted": null,
             "peerUserId": "d0000000-0000-4000-8000-0000000000b4"
           }
         ],
@@ -3899,17 +4047,23 @@
       "dump": {
         "peers": [
           {
+            "canSend": null,
             "count": 2,
+            "fromDeleted": null,
             "lastEpochMs": {
               "$f64": "427a0adbb04f0000"
             },
+            "peerDeleted": null,
             "peerUserId": "d0000000-0000-4000-8000-0000000000b2"
           },
           {
+            "canSend": null,
             "count": 1,
+            "fromDeleted": null,
             "lastEpochMs": {
               "$f64": "427a0ad907280000"
             },
+            "peerDeleted": null,
             "peerUserId": "d0000000-0000-4000-8000-0000000000b4"
           }
         ],
@@ -4025,6 +4179,7 @@
           "focusMode": true,
           "isWorking": true,
           "statusMessage": "3시까지 집중할게요 🎧",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000102"
         },
         {
@@ -4035,6 +4190,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000103"
         },
         {
@@ -4045,6 +4201,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "점심 먹고 올게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000104"
         },
         {
@@ -4055,6 +4212,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "오늘은 재택 중이에요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000201"
         },
         {
@@ -4065,6 +4223,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000203"
         },
         {
@@ -4075,6 +4234,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000202"
         },
         {
@@ -4085,6 +4245,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000105"
         },
         {
@@ -4095,6 +4256,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "휴가 중 🌴",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000204"
         },
         {
@@ -4105,6 +4267,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000205"
         }
       ],
@@ -4918,6 +5081,7 @@
         "checkAt": null,
         "graceSeconds": null,
         "last": null,
+        "resumed": null,
         "serverNow": "2026-09-17T05:05:00.000Z",
         "session": null,
         "status": "not_working",
@@ -5893,6 +6057,7 @@
           "focusMode": true,
           "isWorking": true,
           "statusMessage": "3시까지 집중할게요 🎧",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000102"
         },
         {
@@ -5903,6 +6068,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000103"
         },
         {
@@ -5913,6 +6079,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "점심 먹고 올게요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000104"
         },
         {
@@ -5923,6 +6090,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": "오늘은 재택 중이에요",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000201"
         },
         {
@@ -5933,6 +6101,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000203"
         },
         {
@@ -5943,6 +6112,7 @@
           "focusMode": false,
           "isWorking": true,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000202"
         },
         {
@@ -5953,6 +6123,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000105"
         },
         {
@@ -5963,6 +6134,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": "휴가 중 🌴",
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000204"
         },
         {
@@ -5973,6 +6145,7 @@
           "focusMode": false,
           "isWorking": false,
           "statusMessage": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-000000000205"
         }
       ],
@@ -6110,6 +6283,7 @@
         "checkAt": null,
         "graceSeconds": null,
         "last": null,
+        "resumed": null,
         "serverNow": "2026-09-17T05:05:00.000Z",
         "session": {
           "endedAt": null,
@@ -6307,6 +6481,7 @@
         "checkAt": null,
         "graceSeconds": null,
         "last": null,
+        "resumed": null,
         "serverNow": "2026-09-17T05:05:00.000Z",
         "session": {
           "endedAt": "2026-09-17T05:05:00.000Z",
@@ -6364,6 +6539,7 @@
         "checkAt": "2026-09-17T07:35:00.000Z",
         "graceSeconds": 600,
         "last": null,
+        "resumed": null,
         "serverNow": "2026-09-17T05:05:00.000Z",
         "session": {
           "endedAt": null,

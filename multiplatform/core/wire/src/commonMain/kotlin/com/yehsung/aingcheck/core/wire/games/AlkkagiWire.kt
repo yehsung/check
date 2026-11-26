@@ -318,6 +318,10 @@ data class AlkkagiMatchWire(
 data class AlkkagiLobbyUserWire(
     val id: String, val displayName: String, val avatarURL: String?, val characterID: String?,
     val isWorking: Boolean, val inMatch: Boolean, val isCapable: Boolean, val isFocused: Boolean,
+    /** 〔판 10 · 대결 묶음〕 받기만: 나와 함께 든 그룹 id(`team_ids` — reach__peers). 깨지면 null(Swift `try?` 와 같다). */
+    val teamIds: List<String>? = null,
+    /** 〔판 10 · 대결 묶음〕 받기만: `'operator'` = 운영자 계정(`person__card`). 깨지면 null. */
+    val badge: String? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<AlkkagiLobbyUserWire>("AlkkagiLobbyUser") {
         override fun deserialize(decoder: Decoder): AlkkagiLobbyUserWire {
@@ -326,6 +330,8 @@ data class AlkkagiLobbyUserWire(
                 c.string("id"), c.string("display_name"), c.stringIfPresent("avatar_url"), c.stringIfPresent("character_id"),
                 c.boolIfPresent("is_working") ?: false, c.boolIfPresent("in_match") ?: false, c.boolIfPresent("capable") ?: false,
                 c.boolIfPresent("focus_mode") ?: false,
+                teamIds = c.lossy("team_ids", ListSerializer(String.serializer())),
+                badge = c.lossyString("badge"),
             )
         }
     }

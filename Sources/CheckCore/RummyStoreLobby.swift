@@ -78,6 +78,7 @@ extension RummyStore {
         if availability != .available { availability = .available }
         if lobbyLoadFailed { lobbyLoadFailed = false }
         rawLobby = response
+        duelGroup.noteServerStakes(response.stakes)
         publishLobby()
         applyRuby(response.me?.rubyBalance)
         if let stakes = response.stakes, let first = stakes.first, !stakes.contains(selectedStake) {
@@ -387,17 +388,28 @@ extension RummyStore {
     }
 
     package func loadRanking() async {
+        let generation = resetGeneration
+        await duelGroup.runRankLoads(isCurrent: { generation == resetGeneration }) { await loadRankingPass() }
+    }
+
+    private func loadRankingPass() async {
         guard rankingEnabled, host?.session != nil, !rankingInFlight else { return }
         rankingInFlight = true
         let generation = resetGeneration
         defer { if generation == resetGeneration { rankingInFlight = false } }
         lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.rummyRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let ticket = duelGroup.beginRankRequest()
+        guard let result = await perform({ try await $0.rummyRanking(query: ticket.query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
+        case .success(let scoped):
+            // 도는 사이 범위가 바뀌었거나 더 늦은 요청이 있으면 옛 줄이다 — 버린다(새 범위는 끝난 뒤 `runRankLoads` 가 한 번 더 읽는다).
+            guard duelGroup.admitsRank(ticket) else { return }
+            let response = scoped.base
             noteServerNow(response.serverNowMs)
             switch response.status {
             case .ok:
+                duelGroup.noteRankNeedOptIn(scoped.needOptIn)
                 if rankingLoadFailed { rankingLoadFailed = false }
                 if ranking != response { ranking = response }
             case .unsupportedClient: noteUpdateRequired()
@@ -433,7 +445,7 @@ extension RummyStore {
             noteUpdateRequired()
             return
         }
-        setNotice(RummyNoticeText.status(response.status, for: action))
+        setNotice(RummyNoticeText.status(response.status, for: action, groupMode: duelGroup.isGroupMode))
     }
 
     /// 받은 초대 카드 하나를 걷는다(원본과 거울 둘 다).

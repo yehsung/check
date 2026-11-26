@@ -465,7 +465,9 @@ struct GamesMahjongCreateRoomSheet: View {
                 VStack(alignment: .leading, spacing: MobileTheme.space4) {
                     choice(GamesMahjongText.stakeLabel) {
                         Picker(GamesMahjongText.stakeLabel, selection: Binding(get: { mahjong.selectedStake }, set: { mahjong.selectedStake = $0 })) {
-                            ForEach(MahjongStake.allCases, id: \.rawValue) { stake in Text("루비 \(stake.rawValue)").tag(stake) }
+                            ForEach(mahjong.offeredStakes, id: \.rawValue) { stake in
+                                Text(stake.isFree ? DuelGroupText.stakeFree : "루비 \(stake.rawValue)").tag(stake)  // 판돈 없는 판(DU-04)
+                            }
                         }
                         .pickerStyle(.segmented)
                     }

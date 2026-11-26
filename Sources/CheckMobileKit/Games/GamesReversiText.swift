@@ -156,9 +156,9 @@ package enum ReversiPhoneText {
     }
     package static func rubyDeltaAccessibility(_ text: String) -> String { "루비 \(text)" }
     /// 무승부 판의 루비 — 건 판돈이 그대로 돌아왔다.
-    package static func drawRefund(stake: Int) -> String { "판돈 \(stake) 루비를 돌려받았어요" }
+    package static func drawRefund(stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFreeMatch : "판돈 \(stake) 루비를 돌려받았어요" }
     /// " · 이기면 +5"(내비 부제 판돈 줄 꼬리 — 순이익).
-    package static func stakeGainSuffix(_ stake: Int) -> String { " · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeGainSuffix(_ stake: Int) -> String { stake <= 0 ? "" : " · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
 
     /// 판 전체 보이스오버 한 줄(돌 수 · 차례 · 둘 수 있는 칸 수).
     package static func boardAccessibility(counts: ReversiCounts, turn: ReversiColor?, legalCount: Int) -> String {
@@ -325,20 +325,20 @@ package enum ReversiPhoneText {
     // 판돈(★ 빠지는 순간은 **수락**이다 — 신청만으로는 0원도 안 움직인다).
     package static let stakeTitle = "판돈"
     /// "5 · 이기면 +5" — 꼬리 숫자는 **순이익**(`DuelFee.winnerNet` — 결과 카드의 루비 변화와 같은 숫자).
-    package static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }
     /// 판돈 칸 아래 줄 "이기면 +5"(꼬리 `stakeGainSuffix` 와 달리 앞 가운뎃점이 없다).
-    package static func stakeGain(_ stake: Int) -> String { "이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeGain(_ stake: Int) -> String { stake <= 0 ? "" : "이기면 +\(DuelFee.winnerNet(stake: stake))" }
     package static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     package static let stakePromptCaption = "판돈을 고르세요"
-    package static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
-    package static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    package static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
+    package static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "판돈 없이 도전하기" : "\(stake) 걸고 도전하기" }
     /// 루비가 모자라 못 고르는 판돈의 까닭 — 앱의 다른 화면과 **같은 말**(한 곳).
     package static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
     /// 판돈이 **언제** 빠지는지 — 오목·체스·테트리스와 같은 문장(주어가 '수락').
     package static let stakeCaption = GomokuPhoneText.stakeCaption
     /// 신청만 한 상태를 말하는 줄 — 체스와 같은 문장 한 곳("신청하면 빠져요" 는 거짓이다). 초는 로비 응답 값.
     package static func stakeNotHeldYet(ttlSeconds: Int) -> String { ChessPhoneText.stakeNotHeldYet(ttlSeconds: ttlSeconds) }
-    package static func stakeOptionAccessibility(_ stake: Int) -> String { "판돈 루비 \(stake)" }
+    package static func stakeOptionAccessibility(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 루비 \(stake)" }
 
     // 받은 신청 · 보낸 신청(60초 — 로비 응답 `invite_ttl_seconds`).
     package static let incomingTitle = "받은 신청"

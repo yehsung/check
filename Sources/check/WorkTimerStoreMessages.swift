@@ -188,8 +188,27 @@ extension WorkTimerStore {
     /// 지금 고른 상대에게 **집중 모드 때문에** 못 보내는 사유(nil = 집중은 막지 않는다 · 2026-11-03 대표 요청 5·6).
     /// `canSendMessageNow` · `canSendStickerNow` · `sendMessage` 본체 · [보내기]/이모티콘 툴팁 · 입력칸 위 안내줄이 전부 이것 하나를 본다 —
     /// 규칙은 `focusSendBlock(to:)`(찌르기와 같은 함수)이다.
+    ///
+    /// 그룹 개편(계약 판 1 §2-2 MS-03 · §13-7 맥 Q36): 집중이 막지 않아도 **지난 1:1 대화 읽기만**(`.readOnly` · `.peerDeleted`)이면
+    /// 같은 값으로 막는다 — 같은 문(입력칸 · [보내기] · 이모티콘 · 사진 · 본체 가드) · 같은 안내줄을 쓰게(`messageSendBlock(to:)`).
     var messageFocusBlock: FocusSendBlock? {
-        focusSendBlock(to: selectedMessagePeerID)
+        messageSendBlock(to: selectedMessagePeerID)
+    }
+
+    /// 메시지 쪽 막힘 한 곳: 집중(찌르기와 같은 `focusSendBlock`) → 탈퇴한 상대 → 읽기만. 찌르기는 이 함수를 부르지 않는다.
+    func messageSendBlock(to userID: String?) -> FocusSendBlock? {
+        if let focus = focusSendBlock(to: userID) { return focus }
+        return userID.flatMap(messagePeerReadOnlyBlock(_:))
+    }
+
+    /// 이 상대와의 1:1 이 읽기만인가(계약 §13-7) — 이력에서 **서버가 칸을 실어 준 가장 최근 줄**이 정한다(안드로이드 판 10 과 같은 규칙).
+    /// 칸이 없는 줄(옛 서버 · 방금 보낸 줄 · 소비한 줄)은 건너뛰고, 그런 줄뿐이면 nil(= 보낼 수 있음 — legacy 화면 그대로).
+    /// G05 뒤 legacy 는 can_send=true · peer_deleted=false 중립값이라 역시 nil 이다.
+    func messagePeerReadOnlyBlock(_ userID: String) -> FocusSendBlock? {
+        guard let latest = messageHistory.last(where: { $0.peerUserID == userID && ($0.canSend != nil || $0.peerDeleted != nil) })
+        else { return nil }
+        if latest.peerDeleted == true { return .peerDeleted }
+        return latest.canSend == false ? .readOnly : nil
     }
 
     /// 같은 세 곳에서 오는 아바타(없으면 nil — 그때는 이니셜 원이 그려진다).
@@ -656,7 +675,8 @@ extension WorkTimerStore {
         // 곧 도착하는데 여기서 다른 말을 쓰면 그 결과가 한 프레임 만에 덮인다.
         guard !isSendingMessage else { return }
         // 집중 선게이트(2026-11-03 — 위 주석). 왕복 가드 **뒤**다: 떠 있는 왕복의 결과 문구를 이 줄이 덮지 않게.
-        if let block = focusSendBlock(to: userID) {
+        // 지난 1:1 읽기만(§13-7 can_send · peer_deleted)도 같은 자리에서 막는다(`messageSendBlock`).
+        if let block = messageSendBlock(to: userID) {
             messageNotice = block.messageText
             return
         }
@@ -1282,7 +1302,8 @@ extension WorkTimerStore {
     ///
     /// 순서가 뜻이다:
     ///  1. 보이는 대화의 상대가 보낸 행을 **곧바로** 그 대화에 넣는다(`insertConsumedMessagesIntoVisibleConversation`) — 신선도와 무관.
-    ///  2. 말풍선 큐에는 예전 그대로 **신선한 것 중 이미 읽지 않은 것만** 올린다(5분 규칙 · 읽은 것 필터).
+    ///  2. 말풍선 큐에는 예전 그대로 **신선한 것 중 이미 읽지 않은 것만** 올린다(5분 규칙 · 읽은 것 필터). 그룹 알림을 끈 줄(`quiet`, NT-02)은
+    ///     말풍선에서만 빠진다(`bubbleEligibleMessageRows`) — 1 · 3 은 그 줄도 그대로 탄다(메시지함 · 안 읽은 점).
     ///     1 에서 **보고 있는 대화에 들어가 읽음으로 올라간 말**은 이 필터가 거른다 — 대화창에 방금 뜬 말을 캐릭터 머리 위로 한 번 더
     ///     띄우지 않는다(메신저가 열린 대화의 알림을 안 띄우는 것과 같다). 창 서버가 "안 떠 있다"고 하면 읽음이 안 올라가 말풍선은 그대로 뜬다.
     ///  3. 소비한 메시지 행이 **하나라도** 있으면 도착 새로고침 1회(요약 + 보이면 이력). 말풍선 큐가 비었어도 부른다 — 0.3.29 는 신선도가
@@ -1309,7 +1330,8 @@ extension WorkTimerStore {
         let consumed = Self.consumedMessageEntries(rows: rows, receiptsKnown: messageReadReceiptsAvailable)
         insertConsumedMessagesIntoVisibleConversation(consumed)
         appendToMessageBubbleQueue(
-            Self.freshReceivedMessages(rows: rows, now: now).filter { !isMessageAlreadyReadForBubble($0) }
+            Self.freshReceivedMessages(rows: Self.bubbleEligibleMessageRows(rows), now: now)
+                .filter { !isMessageAlreadyReadForBubble($0) }
         )
         guard !consumed.isEmpty else { return }
         refreshMessageHistoryOnArrival()

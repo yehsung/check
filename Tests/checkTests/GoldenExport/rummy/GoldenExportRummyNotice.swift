@@ -12,7 +12,10 @@ struct GoldenExportRummyNotice {
     private static let statuses: [RummyRPCStatus] = [
         .ok, .unauthorized, .unsupportedClient, .invalid, .busy, .alreadyInRoom, .insufficient, .notHost, .blackout, .targetFocused, .targetOutdated,
         .targetBusy, .roomFull, .tooManyInvites, .alreadyInvited, .roomClosed, .notInvited, .notEnoughPlayers, .seatsDropped, .notFound, .notYourTurn,
-        .stale, .malformed, .tooFast, .rejected, .notActive, .unknown,
+        .stale, .malformed, .tooFast, .rejected, .notActive,
+        // 〔판 10 · D1〕 정지(계약 §13-7 '정지된 사람의 대결 길' · 대결 05e) — 공용 층 72fecd73 이 더함. 안드로이드 RummyNoticeTextGoldenTest 의 제외를 걷는다.
+        .suspended,
+        .unknown,
     ]
     private static let actions: [RummyNoticeText.Action] = [.lobby, .create, .invite, .join, .decline, .leave, .start, .state, .draft, .play, .draw, .ranking]
 

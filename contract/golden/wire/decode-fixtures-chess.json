@@ -785,92 +785,110 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "ghost",
             "displayName": "체스가난뱅이",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "dd000000-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "체스관전자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "cc000000-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "squirrel",
             "displayName": "체스집중중",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ff000000-0000-4000-8000-0000000000f6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "abto.app",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": "jellyfish",
             "displayName": "체스구버전",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ee000000-0000-4000-8000-0000000000e5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑지유",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           }
         ]
@@ -1830,22 +1848,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "fox",
               "displayName": "체스예은",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "aa000000-0000-4000-8000-0000000000a1"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "shiba",
               "displayName": "체스지유",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "bb000000-0000-4000-8000-0000000000b2"
             },
             "matchId": "9a7156f6-f055-4590-ba98-f537ead0a600",
@@ -1878,92 +1900,110 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "ghost",
             "displayName": "체스가난뱅이",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "dd000000-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "체스관전자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "cc000000-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "squirrel",
             "displayName": "체스집중중",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ff000000-0000-4000-8000-0000000000f6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "abto.app",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": "jellyfish",
             "displayName": "체스구버전",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ee000000-0000-4000-8000-0000000000e5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑지유",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           }
         ]
@@ -2502,92 +2542,110 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "ghost",
             "displayName": "체스가난뱅이",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "dd000000-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "체스관전자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "cc000000-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "squirrel",
             "displayName": "체스집중중",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ff000000-0000-4000-8000-0000000000f6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "abto.app",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": "jellyfish",
             "displayName": "체스구버전",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ee000000-0000-4000-8000-0000000000e5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑지유",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           }
         ]
@@ -2646,92 +2704,110 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "ghost",
             "displayName": "체스가난뱅이",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "dd000000-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "체스관전자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "cc000000-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "squirrel",
             "displayName": "체스집중중",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ff000000-0000-4000-8000-0000000000f6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "abto.app",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": "jellyfish",
             "displayName": "체스구버전",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ee000000-0000-4000-8000-0000000000e5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑지유",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           }
         ]
@@ -2771,22 +2847,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "fox",
               "displayName": "체스예은",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "aa000000-0000-4000-8000-0000000000a1"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": null,
               "character": "shiba",
               "displayName": "체스지유",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "bb000000-0000-4000-8000-0000000000b2"
             },
             "matchId": "9a7156f6-f055-4590-ba98-f537ead0a600",
@@ -2819,92 +2899,110 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "ghost",
             "displayName": "체스가난뱅이",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "dd000000-0000-4000-8000-0000000000d4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": true,
             "isWorking": false,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "squirrel",
             "displayName": "체스집중중",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ff000000-0000-4000-8000-0000000000f6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "abto.app",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": null,
             "character": "jellyfish",
             "displayName": "체스구버전",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "ee000000-0000-4000-8000-0000000000e5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑지유",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           }
         ]
@@ -3022,12 +3120,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 115,
@@ -5907,12 +6007,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 125,
@@ -6015,12 +6117,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 100,
@@ -6116,12 +6220,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -6414,12 +6520,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 105,
@@ -6494,12 +6602,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -6586,12 +6696,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -6689,12 +6801,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 145,
@@ -6812,12 +6926,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -6904,12 +7020,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -7005,12 +7123,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 145,
@@ -7154,12 +7274,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -7327,12 +7449,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -7538,12 +7662,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -7718,12 +7844,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -8815,12 +8943,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -8962,12 +9092,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -9068,12 +9200,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -9303,12 +9437,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 115,
@@ -9450,12 +9586,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -9597,12 +9735,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -9699,12 +9839,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 105,
@@ -12560,12 +12702,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 140,
@@ -12662,12 +12806,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 145,
@@ -12929,12 +13075,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -12992,12 +13140,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -13155,12 +13305,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -13241,12 +13393,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -13372,12 +13526,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "shiba",
           "displayName": "체스지유",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "bb000000-0000-4000-8000-0000000000b2"
         },
         "inCheck": false,
@@ -13488,12 +13644,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "fox",
           "displayName": "체스예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "aa000000-0000-4000-8000-0000000000a1"
         }
       },
@@ -15193,12 +15351,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "shiba",
           "displayName": "체스지유",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "bb000000-0000-4000-8000-0000000000b2"
         },
         "inCheck": false,
@@ -15309,12 +15469,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "fox",
           "displayName": "체스예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "aa000000-0000-4000-8000-0000000000a1"
         }
       },
@@ -15326,12 +15488,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "shiba",
           "displayName": "체스지유",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "bb000000-0000-4000-8000-0000000000b2"
         },
         "inCheck": true,
@@ -15375,12 +15539,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "fox",
           "displayName": "체스예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "aa000000-0000-4000-8000-0000000000a1"
         }
       },
@@ -15392,12 +15558,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "shiba",
           "displayName": "체스지유",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "bb000000-0000-4000-8000-0000000000b2"
         },
         "inCheck": false,
@@ -15441,12 +15609,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "fox",
           "displayName": "체스예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "aa000000-0000-4000-8000-0000000000a1"
         }
       },
@@ -15458,12 +15628,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "shiba",
           "displayName": "체스지유",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "bb000000-0000-4000-8000-0000000000b2"
         },
         "inCheck": false,
@@ -15530,12 +15702,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "fox",
           "displayName": "체스예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "aa000000-0000-4000-8000-0000000000a1"
         }
       },
@@ -15547,12 +15721,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "shiba",
           "displayName": "체스지유",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "bb000000-0000-4000-8000-0000000000b2"
         },
         "inCheck": null,
@@ -15663,12 +15839,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "fox",
           "displayName": "체스예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "aa000000-0000-4000-8000-0000000000a1"
         }
       },
@@ -15845,62 +16023,74 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "체스관전자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "cc000000-0000-4000-8000-0000000000c3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "abto.app",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "267a3495-643c-40cc-b1a7-14967166eae1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "거부목록사용자",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑예은",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "3e240c02-8972-478e-a674-014f498a641b"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "seoul",
             "character": null,
             "displayName": "코덱스토큰도둑지유",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "544e3837-f01c-4560-b82f-4d44c269f044"
           }
         ]
@@ -15991,12 +16181,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -16083,12 +16275,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -16163,12 +16357,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -16239,12 +16435,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 105,
@@ -16323,12 +16521,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "체스지유",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "bb000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 95,
@@ -16386,12 +16586,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "fox",
             "displayName": "체스예은",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "aa000000-0000-4000-8000-0000000000a1"
           },
           "rubyBalance": 95,
@@ -16410,12 +16612,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "shiba",
           "displayName": "체스지유",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "bb000000-0000-4000-8000-0000000000b2"
         },
         "inCheck": false,
@@ -16459,12 +16663,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "fox",
           "displayName": "체스예은",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "aa000000-0000-4000-8000-0000000000a1"
         }
       },

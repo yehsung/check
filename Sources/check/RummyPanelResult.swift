@@ -121,11 +121,14 @@ private struct RummyResultRow: View {
             }
             .frame(width: 190, alignment: .leading)
             HStack(spacing: 5) {
-                RubyIcon(size: 16)
-                Text(RummyText.net(net))
-                    .font(.title3.weight(.heavy))
-                    .monospacedDigit()
-                    .foregroundStyle(net > 0 ? CheckTheme.working : (net < 0 ? CheckTheme.danger : CheckTheme.primaryText))
+                // 판돈 없는 판(0)은 루비 칸을 비운다('0' 금지 — 그룹 개편 DU-04). 칸 폭은 남겨 줄 맞춤을 지킨다.
+                if stake > 0 {
+                    RubyIcon(size: 16)
+                    Text(RummyText.net(net))
+                        .font(.title3.weight(.heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(net > 0 ? CheckTheme.working : (net < 0 ? CheckTheme.danger : CheckTheme.primaryText))
+                }
             }
             .frame(width: 96, alignment: .leading)
             VStack(alignment: .leading, spacing: 4) {

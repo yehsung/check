@@ -94,6 +94,9 @@ extension NowStore {
                 case .windows: workNotice = NowText.alreadyWorkingOnPC
                 case .phone, .unknown: workNotice = NowText.alreadyWorking
                 }
+            } else if response.resumed == true {
+                // 5분 안에 다시 눌러 서버가 방금 끝낸 근무를 다시 열었다(계약 §8 #3 — 맥 0.3.89 와 같은 한 줄).
+                workNotice = NowText.workResumed
             } else {
                 workNotice = NowText.workStarted
             }

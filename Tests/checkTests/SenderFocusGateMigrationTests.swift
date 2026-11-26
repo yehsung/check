@@ -111,6 +111,19 @@ private func sfgOccurrences(of needle: String, in haystack: String) -> Int {
     haystack.components(separatedBy: needle).count - 1
 }
 
+/// 신원/invalid 검사의 자리 표식(공백 걷음 · 소문자). 11-26 G1 판(G03 · G05)은 차단 · 같은 쪽 · 정지를 판정 함수 한 곳
+/// `reach__can(uid, p_to)` 로 옮겼다(계약 §2-1). 그 판이면 reach__can 의 **최종 정의**가 차단(blocked_between)과 숨김 격리
+/// (same_visibility)를 여전히 지나는지 함께 재고 그 호출을 자리 표식으로 쓴다. 아니면 옛 표식(blocked_between) 그대로.
+private func sfgIdentityGate(in body: String) throws -> String {
+    let viaReach = "notpublic.reach__can(uid,p_to)"
+    guard body.contains(viaReach) else { return "public.blocked_between(uid,p_to)" }
+    let reach = try sfgFinalDefinition(of: "reach__can")
+    let reachBody = sfgDespace(reach.body)
+    #expect(reachBody.contains("andnotpublic.blocked_between(p_a,p_b)") && reachBody.contains("andpublic.same_visibility(p_a,p_b)"),
+            "reach__can 최종 정의(\(reach.file))가 차단 · 숨김 격리를 지나지 않는다 — 신원/invalid 검사가 비었다")
+    return viaReach
+}
+
 /// 순서 사슬: 각 자리는 본문에 있어야 하고, 앞 자리의 **첫** 위치보다 뒤에서 처음 나와야 한다.
 private func sfgExpectOrder(_ chain: [String], in body: String, _ label: String) {
     var previous = body.startIndex
@@ -138,7 +151,7 @@ struct SenderFocusGateMigrationTests {
                 "send_message 최종 정의(\(message.file))에 보낸이 집중 조각이 정확히 한 번 있어야 한다")
         sfgExpectOrder([
             "m.client_message_id=p_client_message_id",
-            "public.blocked_between(uid,p_to)",
+            try sfgIdentityGate(in: messageBody),
             "public.poke_blackout_active()",
             sfgFragment,
             "public.normalize_message_body(p_body)",
@@ -154,7 +167,7 @@ struct SenderFocusGateMigrationTests {
         #expect(sfgOccurrences(of: sfgFragment, in: pokeBody) == 1,
                 "poke_user 최종 정의(\(poke.file))에 보낸이 집중 조각이 정확히 한 번 있어야 한다")
         sfgExpectOrder([
-            "public.blocked_between(uid,p_to)",
+            try sfgIdentityGate(in: pokeBody),
             "public.poke_blackout_active()",
             "jsonb_build_object('status','not_working')",
             sfgFragment,
@@ -171,7 +184,7 @@ struct SenderFocusGateMigrationTests {
         #expect(sfgOccurrences(of: sfgFragment, in: ultraBody) == 1,
                 "ultra_poke_user 최종 정의(\(ultra.file))에 보낸이 집중 조각이 정확히 한 번 있어야 한다")
         sfgExpectOrder([
-            "public.blocked_between(uid,p_to)",
+            try sfgIdentityGate(in: ultraBody),
             "public.poke_blackout_active()",
             "jsonb_build_object('status','not_working')",
             sfgFragment,

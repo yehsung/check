@@ -453,11 +453,12 @@ struct GamesGomokuResult: View {
                     portrait(me)
                     resultTexts
                     Spacer(minLength: 6)
-                    if chrome.showsStake { GamesRubyDelta(delta: delta) }
+                    if chrome.showsStake, match.stake > 0 { GamesRubyDelta(delta: delta) }  // 판돈 없는 판(0)은 루비 칸 없음(그룹 개편 DU-04)
                 }
                 // 큰 글자: 초상·루비 한 줄, 글은 그 아래 — 한 줄에 몰면 "이겼어요!" 가 글자마다 꺾였다(AX 스크린샷 실측).
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) { portrait(me); Spacer(minLength: 6); if chrome.showsStake { GamesRubyDelta(delta: delta) } }
+                    // 판돈 없는 판(0)은 루비 칸 없음(그룹 개편 DU-04)
+                    HStack(spacing: 14) { portrait(me); Spacer(minLength: 6); if chrome.showsStake, match.stake > 0 { GamesRubyDelta(delta: delta) } }
                     resultTexts
                 }
             }

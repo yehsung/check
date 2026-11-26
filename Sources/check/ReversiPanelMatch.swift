@@ -531,7 +531,7 @@ struct ReversiResultCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                if !match.isAI {
+                if !match.isAI, match.stake > 0 {  // 판돈 없는 판(0)은 루비 칸을 안 그린다(그룹 개편 DU-04)
                     HStack(spacing: 4) {
                         RubyIcon(size: 18)
                         Text(ReversiText.rubyLine(outcome: match.outcome, stake: match.stake))

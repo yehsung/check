@@ -390,6 +390,8 @@ final class WorkTimerStore {
             refreshMegaphoneBannerIfStale()
             // 지난 확성기 페이지(2026-11-11)를 연 채 닫았고 그동안 신호를 놓쳤으면 한 번 읽는다(놓친 신호가 없으면 0건).
             refreshMegaphoneFeedIfSignalMissed()
+            // 그룹 대화방(그룹 개편): 닫힌 동안 미뤄 둔 읽기를 열린 규칙으로 · 연 채 닫은 방이 낡았으면 그 방 첫 쪽(문이 닫혀 있으면 0건).
+            noteGroupChatMenuPresented()
             // 대화 패널이 떠 있는 채로 다시 열었으면 지금 보이는 대화를 읽음으로 올린다(들고 있는 이력 기준 — 새 이력이
             // 도착하면 그 응답 자리에서 한 번 더 판정한다).
             evaluateMessageReadMarking()

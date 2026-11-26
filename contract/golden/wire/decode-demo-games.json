@@ -10,22 +10,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": "seoul",
               "character": null,
               "displayName": "민트별",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b3"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": "seoul",
               "character": "fox",
               "displayName": "달토끼",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b6"
             },
             "matchId": "demo-chess-live",
@@ -58,72 +62,86 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
             "displayName": "구름빵",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
             "displayName": "초코칩",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "민트별",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
             "displayName": "호두과자",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
             "displayName": "보리차",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
             "displayName": "달토끼",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "ghost",
             "displayName": "솜사탕",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b7"
           }
         ]
@@ -1663,22 +1681,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": "seoul",
               "character": null,
               "displayName": "민트별",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b3"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": "seoul",
               "character": "fox",
               "displayName": "달토끼",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b6"
             },
             "matchId": "demo-chess-live",
@@ -1711,72 +1733,86 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
             "displayName": "구름빵",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
             "displayName": "초코칩",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "민트별",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
             "displayName": "호두과자",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
             "displayName": "보리차",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
             "displayName": "달토끼",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "ghost",
             "displayName": "솜사탕",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b7"
           }
         ]
@@ -6051,12 +6087,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "호두과자",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           "opponentAutoStreak": 0,
@@ -7804,72 +7842,86 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "구름빵",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": null,
             "displayName": "초코칩",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "민트별",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "호두과자",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": null,
             "displayName": "보리차",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "달토끼",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": null,
             "displayName": "솜사탕",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b7"
           }
         ]
@@ -8870,12 +8922,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "구름빵",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           "opponentAutoStreak": 0,
@@ -9096,6 +9150,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
@@ -9103,10 +9158,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "aing",
@@ -9114,10 +9171,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b9",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
@@ -9125,10 +9184,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
@@ -9136,10 +9197,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -9147,10 +9210,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
@@ -9158,10 +9223,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "robot",
@@ -9169,10 +9236,12 @@
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -9180,10 +9249,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
@@ -9191,7 +9262,8 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -11076,6 +11148,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
@@ -11083,10 +11156,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "aing",
@@ -11094,10 +11169,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b9",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
@@ -11105,10 +11182,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
@@ -11116,10 +11195,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -11127,10 +11208,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
@@ -11138,10 +11221,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "robot",
@@ -11149,10 +11234,12 @@
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -11160,10 +11247,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
@@ -11171,7 +11260,8 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -11539,6 +11629,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
@@ -11546,10 +11637,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "aing",
@@ -11557,10 +11650,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b9",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
@@ -11568,10 +11663,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
@@ -11579,10 +11676,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -11590,10 +11689,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
@@ -11601,10 +11702,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "robot",
@@ -11612,10 +11715,12 @@
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -11623,10 +11728,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
@@ -11634,7 +11741,8 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -11711,6 +11819,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
@@ -11718,10 +11827,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "aing",
@@ -11729,10 +11840,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b9",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
@@ -11740,10 +11853,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
@@ -11751,10 +11866,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -11762,10 +11879,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
@@ -11773,10 +11892,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "robot",
@@ -11784,10 +11905,12 @@
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -11795,10 +11918,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
@@ -11806,7 +11931,8 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -11903,6 +12029,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
@@ -11910,10 +12037,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "aing",
@@ -11921,10 +12050,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b9",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
@@ -11932,10 +12063,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
@@ -11943,10 +12076,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -11954,10 +12089,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
@@ -11965,10 +12102,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "robot",
@@ -11976,10 +12115,12 @@
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -11987,10 +12128,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
@@ -11998,7 +12141,8 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -12116,6 +12260,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
@@ -12123,10 +12268,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "aing",
@@ -12134,10 +12281,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b9",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
@@ -12145,10 +12294,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
@@ -12156,10 +12307,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -12167,10 +12320,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
@@ -12178,10 +12333,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "robot",
@@ -12189,10 +12346,12 @@
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -12200,10 +12359,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
@@ -12211,7 +12372,8 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -12288,6 +12450,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
@@ -12295,10 +12458,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "aing",
@@ -12306,10 +12471,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b9",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
@@ -12317,10 +12484,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
@@ -12328,10 +12497,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -12339,10 +12510,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
@@ -12350,10 +12523,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "robot",
@@ -12361,10 +12536,12 @@
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -12372,10 +12549,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
@@ -12383,7 +12562,8 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -12416,6 +12596,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -12424,10 +12605,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -12436,10 +12619,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -12448,10 +12633,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -12460,7 +12647,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -13421,6 +13609,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -13429,10 +13618,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -13441,10 +13632,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -13453,10 +13646,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -13465,10 +13660,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -13477,10 +13674,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -13489,10 +13688,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -13501,10 +13702,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -13513,7 +13716,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -13681,6 +13885,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -13689,10 +13894,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -13701,10 +13908,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -13713,10 +13922,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -13725,10 +13936,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -13737,10 +13950,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -13749,10 +13964,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -13761,10 +13978,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -13773,7 +13992,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -14965,6 +15185,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -14973,10 +15194,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -14985,10 +15208,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -14997,10 +15222,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -15009,10 +15236,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -15021,10 +15250,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -15033,10 +15264,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -15045,10 +15278,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -15057,7 +15292,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -15108,6 +15344,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -15116,10 +15353,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -15128,10 +15367,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -15140,10 +15381,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -15152,10 +15395,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -15164,10 +15409,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -15176,10 +15423,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -15188,10 +15437,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -15200,7 +15451,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -15235,6 +15487,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -15243,10 +15496,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -15255,10 +15510,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -15267,10 +15524,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -15279,10 +15538,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -15291,10 +15552,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -15303,10 +15566,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -15315,10 +15580,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -15327,7 +15594,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -15362,6 +15630,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -15370,10 +15639,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -15382,10 +15653,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -15394,10 +15667,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -15406,10 +15681,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -15418,10 +15695,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -15430,10 +15709,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -15442,10 +15723,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -15454,7 +15737,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -15489,6 +15773,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -15497,10 +15782,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -15509,10 +15796,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -15521,10 +15810,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -15533,10 +15824,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -15545,10 +15838,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -15557,10 +15852,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -15569,10 +15866,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -15581,7 +15880,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -15616,6 +15916,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -15624,10 +15925,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -15636,10 +15939,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -15648,10 +15953,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -15660,10 +15967,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -15672,10 +15981,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -15684,10 +15995,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -15696,10 +16009,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -15708,7 +16023,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -15743,6 +16059,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -15751,10 +16068,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -15763,10 +16082,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -15775,10 +16096,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -15787,10 +16110,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -15799,10 +16124,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -15811,10 +16138,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -15823,10 +16152,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -15835,7 +16166,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -15870,6 +16202,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -15878,10 +16211,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -15890,10 +16225,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -15902,10 +16239,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -15914,10 +16253,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -15926,10 +16267,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -15938,10 +16281,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -15950,10 +16295,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -15962,7 +16309,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -15997,6 +16345,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -16005,10 +16354,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -16017,10 +16368,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -16029,10 +16382,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -16041,10 +16396,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -16053,10 +16410,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -16065,10 +16424,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -16077,10 +16438,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -16089,7 +16452,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -16124,6 +16488,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -16132,10 +16497,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -16144,10 +16511,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -16156,10 +16525,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -16168,10 +16539,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -16180,10 +16553,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -16192,10 +16567,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -16204,10 +16581,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -16216,7 +16595,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -18744,6 +19124,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -18752,10 +19133,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -18764,10 +19147,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -18776,10 +19161,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -18788,10 +19175,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -18800,10 +19189,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -18812,10 +19203,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -18824,10 +19217,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -18836,7 +19231,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -18871,6 +19267,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -18879,10 +19276,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -18891,10 +19290,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -18903,10 +19304,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -18915,10 +19318,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -18927,10 +19332,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -18939,10 +19346,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -18951,10 +19360,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -18963,7 +19374,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -18998,6 +19410,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -19006,10 +19419,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -19018,10 +19433,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -19030,10 +19447,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -19042,10 +19461,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -19054,10 +19475,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -19066,10 +19489,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -19078,10 +19503,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -19090,7 +19517,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -19125,6 +19553,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -19133,10 +19562,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -19145,10 +19576,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -19157,10 +19590,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -19169,10 +19604,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -19181,10 +19618,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -19193,10 +19632,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -19205,10 +19646,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -19217,7 +19660,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -19252,6 +19696,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -19260,10 +19705,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -19272,10 +19719,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -19284,10 +19733,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -19296,10 +19747,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -19308,10 +19761,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -19320,10 +19775,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -19332,10 +19789,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -19344,7 +19803,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -19379,6 +19839,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -19387,10 +19848,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -19399,10 +19862,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -19411,10 +19876,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -19423,10 +19890,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -19435,10 +19904,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -19447,10 +19918,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -19459,10 +19932,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -19471,7 +19946,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -19506,6 +19982,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -19514,10 +19991,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -19526,10 +20005,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -19538,10 +20019,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -19550,10 +20033,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -19562,10 +20047,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -19574,10 +20061,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -19586,10 +20075,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -19598,7 +20089,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -20104,6 +20596,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -20112,10 +20605,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -20124,10 +20619,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -20136,10 +20633,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -20148,10 +20647,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -20160,10 +20661,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -20172,10 +20675,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -20184,10 +20689,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -20196,7 +20703,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -20231,6 +20739,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -20239,10 +20748,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -20251,10 +20762,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -20263,10 +20776,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -20275,10 +20790,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -20287,10 +20804,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -20299,10 +20818,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -20311,10 +20832,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -20323,7 +20846,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -20358,6 +20882,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -20366,10 +20891,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -20378,10 +20905,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -20390,10 +20919,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -20402,10 +20933,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -20414,10 +20947,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -20426,10 +20961,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -20438,10 +20975,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -20450,7 +20989,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -20485,6 +21025,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -20493,10 +21034,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -20505,10 +21048,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -20517,10 +21062,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -20529,10 +21076,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -20541,10 +21090,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -20553,10 +21104,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -20565,10 +21118,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -20577,7 +21132,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -20612,6 +21168,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -20620,10 +21177,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -20632,10 +21191,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -20644,10 +21205,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -20656,10 +21219,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -20668,10 +21233,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -20680,10 +21247,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -20692,10 +21261,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -20704,7 +21275,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -21460,6 +22032,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -21468,10 +22041,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -21480,10 +22055,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -21492,10 +22069,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -21504,10 +22083,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -21516,10 +22097,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -21528,10 +22111,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -21540,10 +22125,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -21552,7 +22139,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -22279,6 +22867,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -22287,10 +22876,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -22299,10 +22890,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -22311,10 +22904,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -22323,10 +22918,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -22335,10 +22932,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -22347,10 +22946,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -22359,10 +22960,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -22371,7 +22974,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -22547,6 +23151,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -22555,10 +23160,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -22567,10 +23174,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -22579,10 +23188,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -22591,10 +23202,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -22603,10 +23216,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -22615,10 +23230,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -22627,10 +23244,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -22639,7 +23258,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -22815,6 +23435,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -22823,10 +23444,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -22835,10 +23458,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -22847,10 +23472,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -22859,10 +23486,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -22871,10 +23500,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -22883,10 +23514,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -22895,10 +23528,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -22907,7 +23542,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -23002,83 +23638,99 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "squirrel",
             "displayName": "보리차",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "robot",
             "displayName": "모카빵",
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -24912,83 +25564,99 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "squirrel",
             "displayName": "보리차",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "robot",
             "displayName": "모카빵",
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -25067,83 +25735,99 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "squirrel",
             "displayName": "보리차",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "robot",
             "displayName": "모카빵",
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -25196,83 +25880,99 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "squirrel",
             "displayName": "보리차",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "robot",
             "displayName": "모카빵",
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -25325,83 +26025,99 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "squirrel",
             "displayName": "보리차",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "robot",
             "displayName": "모카빵",
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -25454,83 +26170,99 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "squirrel",
             "displayName": "보리차",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "robot",
             "displayName": "모카빵",
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -25583,83 +26315,99 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "squirrel",
             "displayName": "보리차",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "robot",
             "displayName": "모카빵",
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -25860,12 +26608,14 @@
         "blackAutoStreak": 0,
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "fox",
           "displayName": "달토끼",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b6"
         },
         "match": {
@@ -25978,12 +26728,14 @@
         "whiteAutoStreak": 1,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": null,
           "displayName": "민트별",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b3"
         }
       },
@@ -28063,22 +28815,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": "seoul",
               "character": null,
               "displayName": "민트별",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b3"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": null,
               "center": "seoul",
               "character": "fox",
               "displayName": "달토끼",
               "inMatch": null,
               "isWorking": null,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b6"
             },
             "matchId": "demo-chess-live",
@@ -28111,72 +28867,86 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
             "displayName": "구름빵",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
             "displayName": "초코칩",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "민트별",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
             "displayName": "호두과자",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
             "displayName": "보리차",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
             "displayName": "달토끼",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "ghost",
             "displayName": "솜사탕",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b7"
           }
         ]
@@ -28445,12 +29215,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "seoul",
             "character": "jellyfish",
             "displayName": "구름빵",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           "rubyBalance": 42,
@@ -31842,12 +32614,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "seoul",
             "character": null,
             "displayName": "민트별",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b3"
           },
           "rubyBalance": 42,
@@ -32145,12 +32919,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "busan",
             "character": "ghost",
             "displayName": "초코칩",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 37,
@@ -32332,12 +33108,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "busan",
             "character": "ghost",
             "displayName": "솜사탕",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b7"
           },
           "rubyBalance": 42,
@@ -32389,12 +33167,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "seoul",
             "character": "jellyfish",
             "displayName": "구름빵",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           "rubyBalance": 42,
@@ -32481,12 +33261,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "호두과자",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           "rubyBalance": 42,
@@ -32638,12 +33420,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "seoul",
             "character": "fox",
             "displayName": "달토끼",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b6"
           },
           "rubyBalance": 32,
@@ -32746,12 +33530,14 @@
           "myColor": "black",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "busan",
             "character": "ghost",
             "displayName": "솜사탕",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b7"
           },
           "rubyBalance": 47,
@@ -32910,12 +33696,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": null,
             "character": "shiba",
             "displayName": "호두과자",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           "rubyBalance": 42,
@@ -33095,12 +33883,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "busan",
             "character": "ghost",
             "displayName": "초코칩",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 55,
@@ -33258,12 +34048,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "busan",
             "character": "ghost",
             "displayName": "초코칩",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b2"
           },
           "rubyBalance": 55,
@@ -33355,12 +34147,14 @@
           "myColor": "white",
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": null,
             "center": "seoul",
             "character": "jellyfish",
             "displayName": "구름빵",
             "inMatch": null,
             "isWorking": null,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           "rubyBalance": 42,
@@ -33379,12 +34173,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "fox",
           "displayName": "달토끼",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b6"
         },
         "inCheck": false,
@@ -33583,12 +34379,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": null,
           "displayName": "민트별",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b3"
         }
       },
@@ -35363,12 +36161,14 @@
       "dump": {
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": "shiba",
           "displayName": "호두과자",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b4"
         },
         "inCheck": null,
@@ -35490,12 +36290,14 @@
         "watchers": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "jellyfish",
           "displayName": "구름빵",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b1"
         }
       },
@@ -35846,12 +36648,14 @@
           {
             "challenger": {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": "busan",
               "character": null,
               "displayName": "솜사탕",
               "inMatch": false,
               "isWorking": true,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inviteExpiresMs": {
@@ -36402,22 +37206,26 @@
           {
             "a": {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": "seoul",
               "character": null,
               "displayName": "민트별",
               "inMatch": true,
               "isWorking": true,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b3"
             },
             "b": {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": "seoul",
               "character": null,
               "displayName": "달토끼",
               "inMatch": true,
               "isWorking": true,
+              "teamIds": null,
               "userId": "d0000000-0000-4000-8000-0000000000b6"
             },
             "matchId": "d0000000-0000-4000-8000-00000000a0c1",
@@ -36449,72 +37257,86 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "구름빵",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b1"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": null,
             "displayName": "초코칩",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b2"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "민트별",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b3"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "호두과자",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": null,
             "displayName": "보리차",
             "inMatch": false,
             "isWorking": false,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b5"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
             "displayName": "달토끼",
             "inMatch": true,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b6"
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": null,
             "displayName": "솜사탕",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b7"
           }
         ]
@@ -38246,12 +39068,14 @@
           "myMuted": false,
           "opponent": {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": null,
             "displayName": "호두과자",
             "inMatch": false,
             "isWorking": true,
+            "teamIds": null,
             "userId": "d0000000-0000-4000-8000-0000000000b4"
           },
           "opponentAutoStreak": 0,
@@ -38274,12 +39098,14 @@
         "blackAutoStreak": 2,
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": "fox",
           "displayName": "달토끼",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b6"
         },
         "match": {
@@ -38456,12 +39282,14 @@
         "whiteAutoStreak": 0,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": "seoul",
           "character": null,
           "displayName": "민트별",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "d0000000-0000-4000-8000-0000000000b3"
         }
       },
@@ -39226,6 +40054,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "jellyfish",
@@ -39233,10 +40062,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "aing",
@@ -39244,10 +40075,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b9",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": "fox",
@@ -39255,10 +40088,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "seoul",
             "character": null,
@@ -39266,10 +40101,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -39277,10 +40114,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "shiba",
@@ -39288,10 +40127,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": null,
             "character": "robot",
@@ -39299,10 +40140,12 @@
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "center": "busan",
             "character": "ghost",
@@ -39310,10 +40153,12 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "center": "busan",
             "character": "squirrel",
@@ -39321,7 +40166,8 @@
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -47814,6 +48660,7 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
@@ -47822,10 +48669,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b1"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
@@ -47834,10 +48683,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b2"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
@@ -47846,10 +48697,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b3"
             },
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
@@ -47858,10 +48711,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b4"
             },
             "inMatch": true,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "squirrel",
             "displayName": "보리차",
@@ -47870,10 +48725,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b5"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
@@ -47882,10 +48739,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b6"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
@@ -47894,10 +48753,12 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b7"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "robot",
             "displayName": "모카빵",
@@ -47906,7 +48767,8 @@
               "$uuid": "d0000000-0000-4000-8000-0000000000b8"
             },
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },
@@ -52305,83 +53167,99 @@
         "users": [
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "jellyfish",
             "displayName": "구름빵",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b1",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "ghost",
             "displayName": "초코칩",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b2",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": null,
             "displayName": "민트별",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b3",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "shiba",
             "displayName": "호두과자",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b4",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "squirrel",
             "displayName": "보리차",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b5",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "fox",
             "displayName": "달토끼",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b6",
             "inMatch": true,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": false,
             "character": "ghost",
             "displayName": "솜사탕",
             "focusMode": false,
             "id": "d0000000-0000-4000-8000-0000000000b7",
             "inMatch": false,
-            "isWorking": true
+            "isWorking": true,
+            "teamIds": null
           },
           {
             "avatarUrl": null,
+            "badge": null,
             "capable": true,
             "character": "robot",
             "displayName": "모카빵",
             "focusMode": true,
             "id": "d0000000-0000-4000-8000-0000000000b8",
             "inMatch": false,
-            "isWorking": false
+            "isWorking": false,
+            "teamIds": null
           }
         ]
       },

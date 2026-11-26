@@ -68,6 +68,13 @@ package final class MobileSessionStore {
     package private(set) var pushPrefs: PushPrefs?
     /// 서버가 알려 준 최신 빌드(업데이트 안내 — 최소 빌드 이상이면 막지는 않는다).
     package private(set) var latestBuild: Int?
+    /// 〔1.0.20 · 계약 판 1 §3-1 · §7-2〕 이 계정의 `app_bootstrap` 마지막 답(2xx — 상태값과 무관). nil = 아직 모름(함수 없는 서버 ·
+    /// 실패 · 로그인 전) = legacy. 로그인 직후 · 앞으로 올 때 이 스토어가 묻고, 5분 박자 · `app_config` 신호는 그룹 연결(`GroupsSync`)이
+    /// 이 스토어를 시켜 묻는다(묻는 곳이 하나라 로그인 때 두 번 나가지 않는다 — 안드로이드 `SessionStore` 와 같은 자리).
+    package private(set) var bootstrap: AppBootstrap?
+    /// 〔1.0.20 · 계약 §3-2 · §13-6 B〕 내 그룹 목록(`team_mine` — legacy 에서도 같은 모양. 함수 없는 옛 서버면 memberships 한 줄을
+    /// 같은 모양으로). 마지막 성공값. 프로필의 팀 칸(`profile.team…`)은 이 목록의 첫 그룹(처음 든 그룹)에서 끌어낸다.
+    package private(set) var groupList: GroupList?
 
     @ObservationIgnored package let service: SupabaseWorkService
     @ObservationIgnored package let appInfo: MobileAppInfo
@@ -86,6 +93,10 @@ package final class MobileSessionStore {
     @ObservationIgnored package var onSignedOut: (@MainActor () -> Void)?
     /// 토큰이 갱신된 순간(어느 경로든). 실시간 러너가 채널에 새 토큰을 민다.
     @ObservationIgnored package var onAccessTokenChanged: (@MainActor (String) -> Void)?
+    /// 〔1.0.20〕 이 계정의 `app_bootstrap` 답을 적은 순간. 그룹 연결이 화면 문(groups_ui) · 나이 확인 · 상한을 놓는다.
+    @ObservationIgnored package var onBootstrap: (@MainActor (AppBootstrap) -> Void)?
+    /// 〔1.0.20〕 내 그룹 목록을 새로 적은 순간(로그인 직후 읽기 · 다시 읽기 모두). 그룹 연결이 (문이 열려 있으면) 화면 값으로 비춘다.
+    @ObservationIgnored package var onGroupsLoaded: (@MainActor (GroupList) -> Void)?
 
     /// 1시간 스로틀(SPEC-ios §2).
     package nonisolated static let deviceRegistrationThrottleSeconds: TimeInterval = 3600
@@ -102,6 +113,14 @@ package final class MobileSessionStore {
     @ObservationIgnored private var registrationQueued: DeviceRegistrationReason?
     @ObservationIgnored private var cleanupTask: Task<Void, Never>?
     @ObservationIgnored private var cleanupRerunRequested = false
+    /// 도는 서버 문 읽기 · 소속 읽기(시험 · 세션 골든이 기다린다). 로그아웃 · 만료 때 놓는다(늦은 답은 세대 가드가 버린다).
+    @ObservationIgnored package private(set) var pendingBootstrap: Task<AppBootstrap?, Never>?
+    @ObservationIgnored package private(set) var pendingProfileRefresh: Task<GroupList?, Never>?
+    @ObservationIgnored private var bootstrapQueued = false
+    @ObservationIgnored private var profileQueued = false
+    /// 위 두 일의 몇 번째 판인가 — 로그아웃 뒤 새 계정의 일을 앞 계정의 늦은 꼬리가 지우지 않게.
+    @ObservationIgnored private var bootstrapSerial = 0
+    @ObservationIgnored private var profileSerial = 0
 
     package init(
         service: SupabaseWorkService,
@@ -282,6 +301,7 @@ package final class MobileSessionStore {
         session = nil
         profile = nil
         pushPrefs = nil
+        forgetAccountReads()
         notice = nil
         phase = .signedOut
         onSignedOut?()
@@ -369,6 +389,7 @@ package final class MobileSessionStore {
         session = nil
         profile = nil
         pushPrefs = nil
+        forgetAccountReads()
         notice = message
         phase = .signedOut
         onSignedOut?()
@@ -459,11 +480,13 @@ package final class MobileSessionStore {
 
     // MARK: - 기기 등록
 
-    /// 포그라운드 진입. 못 한 로그아웃 정리가 있으면 갚고(로그인 여부와 무관), 로그인 상태면 1시간 스로틀로 register_device.
+    /// 포그라운드 진입. 못 한 로그아웃 정리가 있으면 갚고(로그인 여부와 무관), 로그인 상태면 1시간 스로틀로 register_device ·
+    /// 〔1.0.20〕 서버 문을 다시 묻는다(계약 §7-2 '앞으로 올 때'). 실행 중(.launching)에는 묻지 않는다 — 실행이 로그인 상태로 들어가며 묻는다.
     package func appDidBecomeActive() {
         settleSignOutCleanup()
         guard isSignedIn else { return }
         requestDeviceRegistration(.foreground)
+        refreshBootstrap()
     }
 
     /// APNs 토큰(hex 소문자)이 새로 왔다(푸시 코디네이터가 부른다). 값이 바뀌었으면 즉시 등록한다.
@@ -678,26 +701,132 @@ package final class MobileSessionStore {
         }
     }
 
-    // MARK: - 프로필
+    // MARK: - 프로필 · 서버 문(1.0.20)
 
-    /// 팀 소속을 읽어 프로필을 채운다(읽기만). 실패는 조용히 — 탭이 다시 부를 수 있다.
-    package func refreshProfile() async {
-        guard let current = session else { return }
-        let startGeneration = generation
-        do {
-            let membership = try await withMobileSessionRetry { [service] session in
-                try await service.fetchOwnMembership(accessToken: session.accessToken, userID: session.userID)
-            }
-            guard startGeneration == generation else { return }
-            var next = profile ?? MobileProfile(userID: current.userID, email: storedEmail)
-            next.teamID = membership?.teamID
-            next.teamName = membership?.teamName
-            next.teamGoalHours = membership?.goalHours
-            next.teamRole = membership?.role
-            profile = next
-        } catch {
-            // 조용히.
+    /// 내 소속을 읽어 프로필을 채운다(읽기만). 실패는 조용히 — 앞 값을 그대로 두고 nil.
+    ///
+    /// 〔1.0.20 · 계약 판 1 §3-2 · §13-6 A·B〕 `team_mine` 을 먼저 묻고(두 모드 같은 모양), **legacy 동안만** 함수 없음 · `not_enabled` 이면
+    /// 옛 길(memberships 끼워 읽기)로 한 번 접는다 — group 모드에서는 옛 길을 부르지 않는다(안드로이드 `SessionStore.loadMyGroups` 와 같은 규칙).
+    /// 겹치면: `joinsRunning` 이면 도는 읽기의 답을 같이 받고, 아니면(가입 · 나가기 뒤처럼 바뀐 값이 필요할 때) 도는 읽기 뒤에 한 번 더 읽는다.
+    @discardableResult
+    package func refreshProfile(joinsRunning: Bool = false) async -> GroupList? {
+        await startProfileRefresh(joinsRunning: joinsRunning)?.value
+    }
+
+    /// `refreshProfile` 의 동기 입구 — 도는 읽기에 합류했는지 새로 띄웠는지가 부르는 순간 정해진다(그룹 연결이 같은 읽기를 두 번 비추지 않게 센다).
+    @discardableResult
+    package func startProfileRefresh(joinsRunning: Bool = false) -> Task<GroupList?, Never>? {
+        guard session != nil else { return nil }
+        if let running = pendingProfileRefresh {
+            if !joinsRunning { profileQueued = true }
+            return running
         }
+        profileSerial += 1
+        let serial = profileSerial
+        let task = Task { [weak self] () -> GroupList? in
+            guard let self else { return nil }
+            var last: GroupList?
+            repeat {
+                self.profileQueued = false
+                if let list = await self.loadProfileOnce() { last = list }
+            } while self.profileQueued && self.profileSerial == serial
+            if self.profileSerial == serial { self.pendingProfileRefresh = nil }
+            return last
+        }
+        pendingProfileRefresh = task
+        return task
+    }
+
+    private func loadProfileOnce() async -> GroupList? {
+        guard let current = session else { return nil }
+        let startGeneration = generation
+        let list = try? await loadMyGroups()
+        guard startGeneration == generation, session?.userID == current.userID, let list else { return nil }
+        var next = profile ?? MobileProfile(userID: current.userID, email: storedEmail)
+        // 프로필 팀 칸 = 처음 든 그룹(legacy 면 지금 팀 하나). 빈 칸은 옛 길(`membership(from:)`)과 같은 기본값 — 판 9 와 갈리지 않게.
+        let first = list.groups.first
+        next.teamID = first?.teamId
+        next.teamName = first.map { $0.name ?? "팀" }
+        next.teamGoalHours = first.map { $0.weeklyGoalHours ?? TeamWeeklyGoal.defaultGoalHours }
+        next.teamRole = first.map { $0.role?.rawValue ?? "member" }
+        profile = next
+        groupList = list
+        onGroupsLoaded?(list)
+        return list
+    }
+
+    /// 합본 한 번: team_mine → (legacy 에서만) 옛 길. nil = 이번엔 모름.
+    private func loadMyGroups() async throws -> GroupList? {
+        let mine = try await withMobileSessionRetry { [service] session in
+            try await service.fetchGroups(accessToken: session.accessToken)
+        }
+        if let mine, mine.status?.isOK == true { return mine }
+        let isGroupMode = bootstrap?.resolvedMode.isGroup == true
+        guard !isGroupMode, mine == nil || mine?.status == .notEnabled else { return nil }
+        let membership = try await withMobileSessionRetry { [service] session in
+            try await service.fetchOwnMembership(accessToken: session.accessToken, userID: session.userID)
+        }
+        guard let membership else { return GroupList(status: .ok, mode: .legacy, teams: []) }
+        var row = GroupSummary(teamId: membership.teamID, name: membership.teamName, role: GroupRole(rawValue: membership.role),
+                               weeklyGoalHours: membership.goalHours)
+        row.memberCap = nil
+        return GroupList(status: .ok, mode: .legacy, teams: [row])
+    }
+
+    /// 이 계정의 서버 문(`app_bootstrap(p_platform, p_build, p_version)`)을 묻는다(계약 §3-1 · §7-2 — 로그인 직후 · 앞으로 올 때 · 5분 · `app_config`).
+    ///
+    /// - 판 번호는 **앱 정보**(`appInfo`)에서 싣는다 — 서비스의 `clientIdentity`(시험 실행이면 nil 이라 부르지 않는다)와 달리 늘 있다.
+    ///   그래서 시험 · 세션 골든에서도 같은 바이트가 나가고, 안드로이드 `SessionStore` 와 같은 요청이 된다.
+    /// - 겹치면: `joinsRunning`(로그인 · 앞으로 올 때 · 5분)이면 도는 바퀴에 합류, 아니면(`app_config` 신호 — 바뀐 뒤의 값이 필요) 도는 바퀴 뒤에 한 바퀴 더.
+    /// - 함수 없음(G01 전) · 실패는 아무것도 바꾸지 않는다(마지막 답 유지 — group→legacy 깜박임 없음). 늦은 답(로그아웃 · 계정 바뀜)은 버린다.
+    @discardableResult
+    package func refreshBootstrap(joinsRunning: Bool = true) -> Task<AppBootstrap?, Never>? {
+        guard session != nil else { return nil }
+        if let running = pendingBootstrap {
+            if !joinsRunning { bootstrapQueued = true }
+            return running
+        }
+        bootstrapSerial += 1
+        let serial = bootstrapSerial
+        let task = Task { [weak self] () -> AppBootstrap? in
+            guard let self else { return nil }
+            var last: AppBootstrap?
+            repeat {
+                self.bootstrapQueued = false
+                if let boot = await self.fetchBootstrapOnce() { last = boot }
+            } while self.bootstrapQueued && self.bootstrapSerial == serial
+            if self.bootstrapSerial == serial { self.pendingBootstrap = nil }
+            return last
+        }
+        pendingBootstrap = task
+        return task
+    }
+
+    private func fetchBootstrapOnce() async -> AppBootstrap? {
+        guard let current = session else { return nil }
+        let startGeneration = generation
+        let identity = AingClientIdentity(platform: .ios, build: appInfo.build, version: appInfo.version)
+        let fetched = try? await withMobileSessionRetry { [service] session in
+            try await service.fetchAppBootstrap(accessToken: session.accessToken, identity: identity)
+        }
+        guard startGeneration == generation, session?.userID == current.userID, let boot = fetched else { return nil }
+        // 허용 경로가 아닌 app_bootstrap 이 ok 로 왔다 — 서버가 더는 거절하지 않는다(공용 층 `loadBootstrap` 과 같은 규칙).
+        if boot.status == .ok { service.updateRequiredLatch.clear() }
+        bootstrap = boot
+        onBootstrap?(boot)
+        return boot
+    }
+
+    /// 로그아웃 · 만료: 이 계정의 서버 문 · 그룹 목록을 잊고 도는 읽기를 놓는다(늦은 답은 세대 가드가 버린다 · 꼬리는 판 번호로 막는다).
+    private func forgetAccountReads() {
+        bootstrapSerial += 1
+        profileSerial += 1
+        pendingBootstrap = nil
+        pendingProfileRefresh = nil
+        bootstrapQueued = false
+        profileQueued = false
+        bootstrap = nil
+        groupList = nil
     }
 
     // MARK: - 저장
@@ -714,7 +843,10 @@ package final class MobileSessionStore {
         phase = .signedIn
         onSignedIn?()
         requestDeviceRegistration(registrationReason)
-        Task { [weak self] in await self?.refreshProfile() }
+        // 소속 읽기(team_mine → legacy 면 옛 길)와 〔1.0.20〕 이 계정의 서버 문(app_bootstrap)을 함께 띄운다(계약 §3-1 · §13-6).
+        // client_release 는 실행이 방금 거쳤다. 앱 모델이 위 `onSignedIn` 에서 깨운 그룹 연결도 같은 읽기에 합류한다(두 번 나가지 않는다).
+        startProfileRefresh(joinsRunning: true)
+        refreshBootstrap()
     }
 
     private func restoredSession() -> SupabaseSession? {

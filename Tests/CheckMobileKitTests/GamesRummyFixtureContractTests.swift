@@ -148,7 +148,9 @@ import Testing
         model.rummy.pollStepSeconds = 3_600
         model.start()
         model.sceneDidBecomeActive()
-        _ = await baseWaitUntil { model.session.isSignedIn }
+        #expect(await baseWaitUntil { model.session.isSignedIn }, "\(route): 데모 계정 로그인이 안 끝났다")
+        // 깃발은 로그인 **뒤** 시작 라우트를 열 때 선다(`MobileAppModel.start` → `openDemoRouteIfNeeded`) — 결과를 기다린다.
+        #expect(await baseWaitUntil { model.games.pendingDemoRummyScreen }, "\(route): 앱 모델이 큐브 깃발을 안 세운다")
         #expect(model.games.consumePendingDemoRummyScreen(), "\(route): 게임 탭이 큐브를 안 쌓는다")
         model.games.rummyScreenDidAppear()
         return model
@@ -156,63 +158,70 @@ import Testing
 
     @Test("장면: 라우트마다 코어가 다른 단계를 세운다(기준선이 같은 입력이면 영원히 초록이다)")
     func scenesStandOnStubsAlone() async throws {
-        typealias S = MobileDemoRummyRoute.Scene
-        var seen: [String: RummyStore.Phase] = [:]
-        for (route, phase) in [("games/rummy/lobby", RummyStore.Phase.lobby), ("games/rummy/room", .room),
-                               ("games/rummy/match/my-turn", .playing), ("games/rummy/match/waiting", .playing),
-                               ("games/rummy/result", .finished)] {
-            let model = try await launch(route)
-            #expect(await baseWaitUntil { model.rummy.phase == phase }, "\(route): \(phase) 가 안 선다(지금 \(model.rummy.phase))")
-            #expect(model.rummy.availability == .available, "\(route): 픽스처가 빠져 서버 없음으로 접혔다")
-            seen[route] = model.rummy.phase
-            switch route {
-            case "games/rummy/match/my-turn":
-                #expect(model.rummy.isMyTurn)
-                #expect(model.rummy.editor?.rack.count == 15)
-                #expect(model.rummy.editor?.rackLayout.rowCount == 2)
-                #expect(model.rummy.isEngagedInCurrentMatch)
-                #expect(model.rummy.turnRemaining(at: model.rummy.clock()) == 42, "데모 시계로 남은 초가 고정이 아니다")
-            case "games/rummy/match/waiting":
-                #expect(!model.rummy.isMyTurn)
-                #expect(model.rummy.otherDraft?.count == 13)
-            case "games/rummy/room":
-                #expect(model.rummy.myRoom?.seats?.count == 4)
-                #expect(RummyExitPolicy.amHost(model.rummy))
-            default:
-                break
+        // 데모 호스트 · 저장소는 전역 하나다 — 다른 스위트의 데모 조립과 겹치면 로그인이 남의 장면 픽스처를 받아 끝나지 않는다(BaseDemoHostGate).
+        try await baseWithDemoHost {
+            typealias S = MobileDemoRummyRoute.Scene
+            var seen: [String: RummyStore.Phase] = [:]
+            for (route, phase) in [("games/rummy/lobby", RummyStore.Phase.lobby), ("games/rummy/room", .room),
+                                   ("games/rummy/match/my-turn", .playing), ("games/rummy/match/waiting", .playing),
+                                   ("games/rummy/result", .finished)] {
+                let model = try await launch(route)
+                #expect(await baseWaitUntil { model.rummy.phase == phase }, "\(route): \(phase) 가 안 선다(지금 \(model.rummy.phase))")
+                #expect(model.rummy.availability == .available, "\(route): 픽스처가 빠져 서버 없음으로 접혔다")
+                seen[route] = model.rummy.phase
+                switch route {
+                case "games/rummy/match/my-turn":
+                    #expect(model.rummy.isMyTurn)
+                    #expect(model.rummy.editor?.rack.count == 15)
+                    #expect(model.rummy.editor?.rackLayout.rowCount == 2)
+                    #expect(model.rummy.isEngagedInCurrentMatch)
+                    #expect(model.rummy.turnRemaining(at: model.rummy.clock()) == 42, "데모 시계로 남은 초가 고정이 아니다")
+                case "games/rummy/match/waiting":
+                    #expect(!model.rummy.isMyTurn)
+                    #expect(model.rummy.otherDraft?.count == 13)
+                case "games/rummy/room":
+                    #expect(model.rummy.myRoom?.seats?.count == 4)
+                    #expect(RummyExitPolicy.amHost(model.rummy))
+                default:
+                    break
+                }
+                await model.session.signOut()
             }
-            await model.session.signOut()
+            #expect(Set(seen.keys).count == 5)
         }
-        #expect(Set(seen.keys).count == 5)
     }
 
     @Test("빽빽한 판 · 받침대 3줄: 판 80장 이상 · 첫 등록 뒤 · 받침대 33장은 3줄이다 · 전체 타일이 두 벌을 넘지 않는다")
     func denseScenes() async throws {
-        typealias S = MobileDemoRummyRoute.Scene
-        let full = try state(S.fullID)
-        let onTable = (full.table ?? []).joined().count
-        #expect(onTable >= 80, "빽빽한 판이 아니다: \(onTable)")
-        #expect(full.myInitialDone == true)
-        let total = onTable + (full.seats ?? []).reduce(0) { $0 + ($1.rackCount ?? 0) } + (full.poolCount ?? 0)
-        #expect(total == 106, "판 + 받침대 + 더미 합이 타일 수가 아니다: \(total)")
-        var counts: [RummyFace: Int] = [:]
-        for face in (full.table ?? []).joined() + (full.myRack ?? []) { counts[face, default: 0] += 1 }
-        for (face, count) in counts { #expect(count <= 2, "\(face.text) 가 \(count)벌") }
+        // 데모 호스트 · 저장소는 전역 하나다 — 다른 스위트의 데모 조립과 겹치면 로그인이 남의 장면 픽스처를 받아 끝나지 않는다(BaseDemoHostGate).
+        try await baseWithDemoHost {
+            typealias S = MobileDemoRummyRoute.Scene
+            let full = try state(S.fullID)
+            let onTable = (full.table ?? []).joined().count
+            #expect(onTable >= 80, "빽빽한 판이 아니다: \(onTable)")
+            #expect(full.myInitialDone == true)
+            let total = onTable + (full.seats ?? []).reduce(0) { $0 + ($1.rackCount ?? 0) } + (full.poolCount ?? 0)
+            #expect(total == 106, "판 + 받침대 + 더미 합이 타일 수가 아니다: \(total)")
+            var counts: [RummyFace: Int] = [:]
+            for face in (full.table ?? []).joined() + (full.myRack ?? []) { counts[face, default: 0] += 1 }
+            for (face, count) in counts { #expect(count <= 2, "\(face.text) 가 \(count)벌") }
 
-        let fullModel = try await launch("games/rummy/match/full")
-        #expect(await baseWaitUntil { fullModel.rummy.editor != nil })
-        #expect(fullModel.rummy.editor?.melds.joined().count == onTable)
-        await fullModel.session.signOut()
+            let fullModel = try await launch("games/rummy/match/full")
+            #expect(await baseWaitUntil { fullModel.rummy.editor != nil })
+            #expect(fullModel.rummy.editor?.melds.joined().count == onTable)
+            await fullModel.session.signOut()
 
-        let many = try await launch("games/rummy/match/many")
-        #expect(await baseWaitUntil { many.rummy.editor != nil })
-        #expect(many.rummy.editor?.rack.count == 33)
-        #expect(many.rummy.editor?.rackLayout.rowCount == 3, "받침대 3줄 장면이 3줄이 아니다")
-        await many.session.signOut()
+            let many = try await launch("games/rummy/match/many")
+            #expect(await baseWaitUntil { many.rummy.editor != nil })
+            #expect(many.rummy.editor?.rack.count == 33)
+            #expect(many.rummy.editor?.rackLayout.rowCount == 3, "받침대 3줄 장면이 3줄이 아니다")
+            await many.session.signOut()
+        }
     }
 
     @Test("끌기 장면: 궤적이 실제 사건 길로 끌기 도중 상태를 세운다(자석 · 점선 · 거절 · 들어 올림 · 손잡이) · 놓지 않는다")
     func dragScenes() async throws {
+        // 데모 호스트 · 저장소는 전역 하나다 — 다른 스위트의 데모 조립과 겹치면 로그인이 남의 장면 픽스처를 받아 끝나지 않는다(BaseDemoHostGate).
         func model(_ route: String) async throws -> (app: MobileAppModel, input: GamesRummyMatchModel, before: RummyTurnEditor) {
             let app = try await launch(route)
             #expect(await baseWaitUntil { app.rummy.editor != nil }, "\(route)")
@@ -224,76 +233,81 @@ import Testing
             input.playDemo(try #require(app.games.demoRummyRoute?.demoTouch), context: context)
             return (app, input, editor)
         }
-        let dragging = try await model("games/rummy/match/dragging")
-        guard case .insert(0, _, _, true)? = dragging.input.boardPreview else {
-            Issue.record("끼울 자리 캐럿이 안 선다: \(String(describing: dragging.input.boardPreview))")
-            return
+        try await baseWithDemoHost {
+            let dragging = try await model("games/rummy/match/dragging")
+            guard case .insert(0, _, _, true)? = dragging.input.boardPreview else {
+                Issue.record("끼울 자리 캐럿이 안 선다: \(String(describing: dragging.input.boardPreview))")
+                return
+            }
+            #expect(dragging.app.rummy.editor == dragging.before, "장면이 놓아 버렸다")
+            await dragging.app.session.signOut()
+
+            let attach = try await model("games/rummy/match/attach")
+            guard case .attach(1, .right, _, _, true)? = attach.input.boardPreview else {
+                Issue.record("붙는 자석이 안 선다: \(String(describing: attach.input.boardPreview))")
+                return
+            }
+            await attach.app.session.signOut()
+
+            let placing = try await model("games/rummy/match/placing")
+            #expect(placing.input.drag?.tiles.map(\.face.text) == ["A10", "A11", "A12"])
+            guard case .ghost? = placing.input.boardPreview else {
+                Issue.record("새 묶음 점선이 안 선다")
+                return
+            }
+            await placing.app.session.signOut()
+
+            let refused = try await model("games/rummy/match/refused")
+            #expect(refused.input.hoverRefused && refused.input.drag?.surface == .board)
+            await refused.app.session.signOut()
+
+            let lifted = try await model("games/rummy/match/lifted")
+            #expect(lifted.input.lift?.ids.count == 3 && lifted.input.drag == nil && lifted.input.liftSerial == 1)
+            await lifted.app.session.signOut()
+
+            let handle = try await model("games/rummy/match/handle")
+            #expect(handle.input.movingSet == 0)
+            guard case .ghost? = handle.input.boardPreview else {
+                Issue.record("손잡이 점선이 안 선다")
+                return
+            }
+            await handle.app.session.signOut()
         }
-        #expect(dragging.app.rummy.editor == dragging.before, "장면이 놓아 버렸다")
-        await dragging.app.session.signOut()
-
-        let attach = try await model("games/rummy/match/attach")
-        guard case .attach(1, .right, _, _, true)? = attach.input.boardPreview else {
-            Issue.record("붙는 자석이 안 선다: \(String(describing: attach.input.boardPreview))")
-            return
-        }
-        await attach.app.session.signOut()
-
-        let placing = try await model("games/rummy/match/placing")
-        #expect(placing.input.drag?.tiles.map(\.face.text) == ["A10", "A11", "A12"])
-        guard case .ghost? = placing.input.boardPreview else {
-            Issue.record("새 묶음 점선이 안 선다")
-            return
-        }
-        await placing.app.session.signOut()
-
-        let refused = try await model("games/rummy/match/refused")
-        #expect(refused.input.hoverRefused && refused.input.drag?.surface == .board)
-        await refused.app.session.signOut()
-
-        let lifted = try await model("games/rummy/match/lifted")
-        #expect(lifted.input.lift?.ids.count == 3 && lifted.input.drag == nil && lifted.input.liftSerial == 1)
-        await lifted.app.session.signOut()
-
-        let handle = try await model("games/rummy/match/handle")
-        #expect(handle.input.movingSet == 0)
-        guard case .ghost? = handle.input.boardPreview else {
-            Issue.record("손잡이 점선이 안 선다")
-            return
-        }
-        await handle.app.session.signOut()
     }
 
     @Test("장면: edited 는 작업 판이 서고(첫 등록 33/30) · 놀던 기기 장면은 쓰기 0건 · 규칙은 시트를 연다 · 순위 탭은 표를 읽는다")
     func routeSpecificScenes() async throws {
-        let edited = try await launch("games/rummy/match/edited")
-        #expect(await baseWaitUntil { edited.rummy.editor != nil })
-        #expect(edited.rummy.editor?.isChanged == false)
-        let route = try #require(edited.games.demoRummyRoute)
-        route.applyEdit(to: edited.rummy)
-        #expect(edited.rummy.editor?.isChanged == true, "작업 판이 안 섰다")
-        #expect(edited.rummy.editor?.rack.count == 12)
-        #expect(edited.rummy.editor?.initialPoints == 33)
-        #expect(edited.rummy.editor?.canSubmit == true, "[완료]가 켜지는 장면이어야 한다")
-        let melds = edited.rummy.editor?.melds.count
-        route.applyEdit(to: edited.rummy)
-        #expect(edited.rummy.editor?.melds.count == melds, "다시 부르면 또 낸다")
-        await edited.session.signOut()
+        // 데모 호스트 · 저장소는 전역 하나다 — 다른 스위트의 데모 조립과 겹치면 로그인이 남의 장면 픽스처를 받아 끝나지 않는다(BaseDemoHostGate).
+        try await baseWithDemoHost {
+            let edited = try await launch("games/rummy/match/edited")
+            #expect(await baseWaitUntil { edited.rummy.editor != nil })
+            #expect(edited.rummy.editor?.isChanged == false)
+            let route = try #require(edited.games.demoRummyRoute)
+            route.applyEdit(to: edited.rummy)
+            #expect(edited.rummy.editor?.isChanged == true, "작업 판이 안 섰다")
+            #expect(edited.rummy.editor?.rack.count == 12)
+            #expect(edited.rummy.editor?.initialPoints == 33)
+            #expect(edited.rummy.editor?.canSubmit == true, "[완료]가 켜지는 장면이어야 한다")
+            let melds = edited.rummy.editor?.melds.count
+            route.applyEdit(to: edited.rummy)
+            #expect(edited.rummy.editor?.melds.count == melds, "다시 부르면 또 낸다")
+            await edited.session.signOut()
 
-        let elsewhere = try await launch("games/rummy/match/elsewhere")
-        #expect(await baseWaitUntil { elsewhere.rummy.phase == .playing })
-        #expect(!elsewhere.rummy.isEngagedInCurrentMatch, "놀던 기기 장면이 손댄 판이다")
-        #expect(!elsewhere.games.holdsRummyMatch)
-        #expect(GamesRummyExit.decision(elsewhere.rummy) == .close)
-        await elsewhere.session.signOut()
+            let elsewhere = try await launch("games/rummy/match/elsewhere")
+            #expect(await baseWaitUntil { elsewhere.rummy.phase == .playing })
+            #expect(!elsewhere.rummy.isEngagedInCurrentMatch, "놀던 기기 장면이 손댄 판이다")
+            #expect(!elsewhere.games.holdsRummyMatch)
+            #expect(GamesRummyExit.decision(elsewhere.rummy) == .close)
+            await elsewhere.session.signOut()
 
-        let rules = try await launch("games/rummy/rules")
-        #expect(rules.rummy.rulesShown)
-        await rules.session.signOut()
+            let rules = try await launch("games/rummy/rules")
+            #expect(rules.rummy.rulesShown)
+            await rules.session.signOut()
 
-        let ranking = try await launch("games/rummy/ranking")
-        #expect(await baseWaitUntil { ranking.rummy.ranking?.rows?.count == 5 }, "순위 탭이 영영 로딩 문구다")
-        #expect(ranking.games.demoRummyRoute?.lobbyTab == .ranking)
-        await ranking.session.signOut()
+            let ranking = try await launch("games/rummy/ranking")
+            #expect(await baseWaitUntil { ranking.rummy.ranking?.rows?.count == 5 }, "순위 탭이 영영 로딩 문구다")
+            #expect(ranking.games.demoRummyRoute?.lobbyTab == .ranking)
+            await ranking.session.signOut()
+        }
     }
 }

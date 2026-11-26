@@ -534,6 +534,11 @@ func 계정삭제는_진행_중_오목_판을_기권_정산한_뒤에_auth_users
 /// 둘 다 "작성자만 지우고 본문은 남긴다"(익명화)가 의도된 동작이고, 각 마이그레이션의 §0/§8 이 같은 예외를 카탈로그
 /// 단언에도 적어 둔다. 새 예외를 더하려면 그 파일 머리말에 이유를 적고 여기에도 적어라(셋째 큐브 · 넷째·다섯째 마작이 그렇게 들어왔다).
 private let deleteAccountSetNullExceptions: [(file: String, columnPrefix: String)] = [
+    // 일곱째 · 여덟째(11-26 G1 판 G02 20261127100200 — 운영 11-26 적용): 근무 세션 · 근무 상태의 팀 칸(work_sessions.team_id ·
+    // work_statuses.team_id). 팀이 사라져도 근무 행은 남기고 팀 칸만 비운다(G02 '근무를 사람 단위로' — team_id null 허용).
+    // set null 은 삭제를 막지 않고, 사람 칸 FK 는 이 검사가 따로 cascade 로 잰다. 그 파일 머리말 ① 과 사후 단언('teams FK 가 on delete set null')이 적는다.
+    ("20261127100200_g1_02_work_person.sql", "add constraint work_sessions_team_id_fkey foreign key (team_id) references public.teams(id)"),
+    ("20261127100200_g1_02_work_person.sql", "add constraint work_statuses_team_id_fkey foreign key (team_id) references public.teams(id)"),
     ("20260910120000_feedback_reports.sql", "user_id uuid references auth.users(id)"),
     ("20260918180000_blocks_and_reports.sql", "reporter uuid references auth.users(id)"),
     // 셋째(2026-11-03 아잉 큐브): 방장이 지워져도 **끝난 판의 결과·자리 행은 남긴다**(다른 사람의 전적·순위가 그 판을 센다).
@@ -552,6 +557,11 @@ private let deleteAccountSetNullExceptions: [(file: String, columnPrefix: String
     // 남고 joiner 만 비운다(판 자체는 그 게임 표와 delete_my_account 의 게임 조각이 맡는다). 방 행은 매분 훑기가 7일 뒤 지운다.
     // 그 파일은 운영 이력(md5 5e3e25d8)과 같아야 해서 머리말을 고치지 않고 이유를 여기 적는다.
     ("20261112120000_duel_rooms.sql", "joiner uuid references auth.users(id)"),
+    // 아홉째 · 열째(그룹 개편 G09 — 11-27 운영): 1:1 메시지 보낸 사람(messages.from_user)과 확성기 보낸 사람(megaphones.sender).
+    // 탈퇴해도 받은 사람 쪽 글은 '탈퇴한 사용자'로 남긴다(계약 §1-10 · §3-1 delete_my_account · 결정 MV-06 '받은 메시지 한 달' —
+    // 받은 확성기가 cascade 로 사라지지 않게, 검토 31번 '확성기만 예외' 안은 받지 않음). 사람 행이 아니라 글의 보낸 사람 칸만 비운다.
+    ("20261128100900_g1_09_switch_fns.sql", "foreign key (from_user) references auth.users(id)"),
+    ("20261128100900_g1_09_switch_fns.sql", "foreign key (sender) references auth.users(id)"),
 ]
 
 @Test
@@ -576,7 +586,7 @@ func 사용자_프로필_팀을_가리키는_FK_는_전부_cascade_이고_예외
             // "작성자만 지우고 본문은 남긴다"(익명화) — 두 마이그레이션의 §0/§8 이 그 예외를 카탈로그 단언의 예외 목록에도 적어 둔다.
             // 셋째 아잉 큐브 방장(rummy_matches.host)은 끝난 판의 결과·자리 행을 남기려고다(진행 중·모으는 방은 계정 삭제가 먼저 닫는다).
             // 넷째·다섯째 아잉 마작 방장·자리 사람(mahjong_matches.host · mahjong_seats.user_id)도 판·자리 행을 남기려고다(진행 중 판은
-            // 계정 삭제가 먼저 자리 비움으로 돌린다). 여섯째 1:1 대기방 참가자(duel_rooms.joiner)는 방 행을 남기려고다. 일곱째를 더하려면 그 파일 머리말에 이유를 적고 여기에도 적어라.
+            // 계정 삭제가 먼저 자리 비움으로 돌린다). 여섯째 1:1 대기방 참가자(duel_rooms.joiner)는 방 행을 남기려고다. 일곱째 · 여덟째(근무 팀 칸) · 아홉째 · 열째(G09 1:1 · 확성기 보낸 사람 — 받은 글을 남김)는 목록 주석에. 더하려면 그 파일 머리말에 이유를 적고 여기에도 적어라.
             if lowered.contains("on delete set null"),
                deleteAccountSetNullExceptions.contains(where: {
                    file.lastPathComponent == $0.file && squashWhitespace(lowered).hasPrefix($0.columnPrefix)

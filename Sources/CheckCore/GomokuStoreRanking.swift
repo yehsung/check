@@ -23,7 +23,13 @@ extension GomokuStore {
     // MARK: 조회
 
     /// 순위표 한 번. 도는 중이면 **합치지 않고 버린다**(60초 주기 목록이라 뒤따르는 한 번이 필요 없다 — 로비 목록과 같은 규약).
+    /// 단, 도는 사이 순위 범위(그룹 · 전체)를 바꾸면 끝난 뒤 새 범위로 한 번 더 읽는다(`DuelGroupState.runRankLoads`).
     package func loadRanking() async {
+        let generation = resetGeneration
+        await duelGroup.runRankLoads(isCurrent: { generation == resetGeneration }) { await loadRankingPass() }
+    }
+
+    private func loadRankingPass() async {
         guard spectatorFeaturesEnabled, host?.session != nil else { return }
         let runtime = watchRuntime
         guard !runtime.rankingInFlight else { return }
@@ -31,10 +37,15 @@ extension GomokuStore {
         let generation = resetGeneration
         defer { if generation == resetGeneration { runtime.rankingInFlight = false } }
         runtime.lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.gomokuRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let ticket = duelGroup.beginRankRequest()
+        guard let result = await perform({ try await $0.gomokuRanking(query: ticket.query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
-            applyRanking(response)
+        case .success(let scoped):
+            // 도는 사이 범위가 바뀌었거나 더 늦은 요청이 있으면 옛 줄이다 — 버린다(새 범위는 끝난 뒤 `runRankLoads` 가 한 번 더 읽는다).
+            guard duelGroup.admitsRank(ticket) else { return }
+            if scoped.base.status == .ok { duelGroup.noteRankNeedOptIn(scoped.needOptIn) }
+            applyRanking(scoped.base)
         case .failure(let error):
             if let known = error as? SupabaseWorkServiceError, known == .databaseSchemaMissing {
                 Self.logger.notice("ranking unavailable — function missing on server")

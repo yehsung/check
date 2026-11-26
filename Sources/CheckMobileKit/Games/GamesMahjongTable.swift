@@ -123,9 +123,11 @@ struct GamesMahjongTableView: View {
             HStack(spacing: 3) {
                 if mahjong.isPractice {
                     Text(GamesMahjongText.practiceTitle).foregroundStyle(MobileTheme.working)
-                } else {
+                } else if (match?.stake ?? 0) > 0 {
                     RubyIcon(size: 10)
                     Text("\(match?.stake ?? 0)").fontWeight(.bold)
+                } else {
+                    Text(DuelGroupText.stakeFree).fontWeight(.bold)  // 판돈 없는 판(DU-04)
                 }
                 Text("· " + GamesMahjongText.format(match?.formatKind) + (match?.extension == true ? " · 연장" : ""))
                     .foregroundStyle(GamesMahjongPalette.secondary)

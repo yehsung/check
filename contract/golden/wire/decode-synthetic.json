@@ -407,12 +407,14 @@
         "blackAutoStreak": null,
         "blackUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": null,
           "displayName": "가",
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "a"
         },
         "match": {
@@ -457,12 +459,14 @@
         "whiteAutoStreak": null,
         "whiteUser": {
           "avatarUrl": null,
+          "badge": null,
           "capable": null,
           "center": null,
           "character": null,
           "displayName": null,
           "inMatch": null,
           "isWorking": null,
+          "teamIds": null,
           "userId": "b"
         }
       },
@@ -4337,13 +4341,16 @@
         {
           "row": {
             "body": null,
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1790000001,
+            "fromDeleted": null,
             "fromUser": null,
             "id": "1",
             "isMine": null,
             "kind": "poke",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": null,
             "peerUserId": "p",
             "readByPeer": null,
@@ -4354,13 +4361,16 @@
         {
           "row": {
             "body": "hi",
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": 1790000001,
+            "fromDeleted": null,
             "fromUser": null,
             "id": "2",
             "isMine": null,
             "kind": "message",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": null,
             "peerUserId": null,
             "readByPeer": null,
@@ -4371,13 +4381,16 @@
         {
           "row": {
             "body": null,
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": -3,
+            "fromDeleted": null,
             "fromUser": null,
             "id": "3",
             "isMine": null,
             "kind": " ultra ",
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": null,
             "peerUserId": null,
             "readByPeer": null,
@@ -4391,13 +4404,16 @@
         {
           "row": {
             "body": null,
+            "canSend": null,
             "createdAt": null,
             "createdEpoch": null,
+            "fromDeleted": null,
             "fromUser": null,
             "id": null,
             "isMine": null,
             "kind": null,
             "peerAvatarUrl": null,
+            "peerDeleted": null,
             "peerDisplayName": null,
             "peerUserId": null,
             "readByPeer": null,
@@ -5172,6 +5188,7 @@
         "checkAt": null,
         "graceSeconds": null,
         "last": null,
+        "resumed": null,
         "serverNow": null,
         "session": null,
         "status": "ok",

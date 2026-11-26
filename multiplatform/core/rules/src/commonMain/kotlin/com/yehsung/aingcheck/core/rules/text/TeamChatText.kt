@@ -4,6 +4,7 @@
 package com.yehsung.aingcheck.core.rules.text
 
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoText
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoRejection
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
 
@@ -88,6 +89,12 @@ object TeamChatText {
     /** 정지 안내(WBS WP-12 — 정지 안내 · 제보 탭). 지금 탭 정지 띠(SuspendedBanner)와 같은 말: 보내기는 쉬고 제보는 연다. */
     const val suspended = "이용이 정지돼 지금은 대화방에 글을 보낼 수 없어요 · 제보는 지금도 보낼 수 있어요"
     val invalidPhoto: String get() = MessagePhotoText.invalidPhotoNotice
+
+    /**
+     * 〔WP-20 · G10〕 `invalid_photo` + `reason: rate_limited`(그 그룹 내 폴더 한 시간 60장 — 바로 다시 보내도 같은 거절). '다시 보내 주세요'가
+     * 아니라 '잠시 뒤에'로 알린다. 글자는 맥 `GroupChatCopy.photoUploadRefused`(공용 층 0d56254d 그룹 대화방 사진 — 같은 경우의 문구) 그대로.
+     */
+    const val photoRateLimited = "사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요"
     val tooLong: String get() = MessageNoticeText.tooLong(MessageBody.maxLength)
     val notText: String get() = MessageNoticeText.notText
 
@@ -103,8 +110,10 @@ object TeamChatText {
     /**
      * 보내기 응답 status → 화면 효과. [photo] 면 `invalid_photo` 도 아는 낱말이다. ok 는 문구 없음. 모르는 낱말은 일반 실패로 접는다.
      * 어느 status 든 **서버가 답했다** — 부르는 쪽은 client_message_id 를 버린다(결과를 모르는 실패만 쥔다).
+     * 〔WP-20 · G10〕 [reason] = `invalid_photo` 의 사유(계약 §13-7 11-26). `rate_limited` 만 문구가 갈린다([photoRateLimited]) — 올라간 파일이 없어
+     * 새 이름이 필요 없다. 나머지 사유 · 사유 없음(11-27 전 서버)은 지금 그대로([invalidPhoto] + 새 이름).
      */
-    fun sendEffect(status: String?, photo: Boolean = false): TeamChatSendEffect {
+    fun sendEffect(status: String?, photo: Boolean = false, reason: String? = null): TeamChatSendEffect {
         val words = if (photo) RPCStatusWords.teamChatSendPhoto else RPCStatusWords.teamChatSend
         return when (RPCStatus.recognized(status, words)) {
             RPCStatus.ok -> TeamChatSendEffect(notice = null)
@@ -116,7 +125,9 @@ object TeamChatText {
             RPCStatus.flood -> TeamChatSendEffect(notice = flood)
             RPCStatus.blackout -> TeamChatSendEffect(notice = blackout)
             RPCStatus.suspended -> TeamChatSendEffect(notice = suspended)
-            RPCStatus.invalidPhoto -> TeamChatSendEffect(notice = invalidPhoto, renewsPhoto = true)
+            RPCStatus.invalidPhoto ->
+                if (reason == GroupChatPhotoRejection.rateLimited) TeamChatSendEffect(notice = photoRateLimited)
+                else TeamChatSendEffect(notice = invalidPhoto, renewsPhoto = true)
             else -> TeamChatSendEffect(notice = failed)
         }
     }

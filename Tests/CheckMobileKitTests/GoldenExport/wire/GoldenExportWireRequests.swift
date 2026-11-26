@@ -650,8 +650,81 @@ struct GoldenExportWireRequests {
                 try await s.attachFeedbackShot(accessToken: t, reportID: "fb-1", path: "\(u)/fb-1/1.jpg", width: 1_280, height: 720)
             },
             WireCall(id: "fetchFeedbackShots", responses: [.json("[]")]) { s, t in try await s.fetchFeedbackShots(accessToken: t, reportIDs: ["FB-1", "fb-2"]) },
+            // ---- 판 10 다시 뽑기 2(WP-20 · 공용 층 72fecd73 + 아이폰 0e30cf38): 아이폰 1.0.20(I3 — CheckMobileKit)이 부르기 시작해 'g1' 태그를
+            //      못 다는 스물여덟. 요청 바이트(경로 · 머리글 · 본문)를 잠근다 — 응답은 '함수 없음'(PGRST202 → nil, 계약 §13-6 '얇은 함수')이라
+            //      결과는 null 로 같다. 합본 둘(joinGroupOrTeam · setWeeklyGoal)은 group 모드 갈래를 ok 응답으로 태우고 결과는 팀 id · 목표만.
+            //      Kotlin 은 core/net 의 같은 이름(판 10 WP-02)으로 옮긴다(합본은 Kotlin 스토어가 모드를 가르므로 group 갈래 함수를 부른다) ----
+            WireCall(id: "fetchAppBootstrap", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.fetchAppBootstrap(accessToken: t, identity: AingClientIdentity(platform: .ios, build: 36, version: "1.0.20"))
+            },
+            WireCall(id: "fetchGroups", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.fetchGroups(accessToken: t) },
+            WireCall(id: "previewGroup", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.previewGroup(code: "ABCD12", accessToken: t) },
+            WireCall(id: "fetchPublicGroups", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.fetchPublicGroups(accessToken: t, query: "소마", limit: 20, after: .number(12))
+            },
+            WireCall(id: "createGroup", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.createGroup(accessToken: t, name: "우리", weeklyGoalHours: 40, visibility: .private, joinPolicy: .approval,
+                                        requestID: rid.uuidString.lowercased())
+            },
+            WireCall(id: "joinGroupOrTeam", responses: [.json(#"{"status":"ok","team_id":"\#(Self.groupTeam)"}"#)]) { s, t in
+                try await s.joinGroupOrTeam(accessToken: t, code: "ABCD12", mode: .group).teamId
+            },
+            WireCall(id: "joinPublicGroup", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.joinPublicGroup(accessToken: t, teamID: Self.groupTeam) },
+            WireCall(id: "cancelJoinRequest", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.cancelJoinRequest(accessToken: t, teamID: Self.groupTeam) },
+            WireCall(id: "fetchJoinRequests", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.fetchJoinRequests(accessToken: t, teamID: Self.groupTeam) },
+            WireCall(id: "decideJoinRequest", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.decideJoinRequest(accessToken: t, requestID: rid.uuidString.lowercased(), approve: true)
+            },
+            WireCall(id: "leaveGroup", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.leaveGroup(accessToken: t, teamID: Self.groupTeam) },
+            WireCall(id: "kickMember", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.kickMember(accessToken: t, teamID: Self.groupTeam, userID: p) },
+            WireCall(id: "setMemberRole", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.setMemberRole(accessToken: t, teamID: Self.groupTeam, userID: p, role: .deputy)
+            },
+            WireCall(id: "transferOwnership", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.transferOwnership(accessToken: t, teamID: Self.groupTeam, userID: p)
+            },
+            WireCall(id: "disbandGroup", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.disbandGroup(accessToken: t, teamID: Self.groupTeam) },
+            WireCall(id: "updateGroup", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.updateGroup(accessToken: t, teamID: Self.groupTeam,
+                                        patch: GroupPatch(name: "새 이름", visibility: .private, joinPolicy: .approval, inviteByMembers: true))
+            },
+            WireCall(id: "setWeeklyGoal", responses: [.json(#"{"status":"ok","team":{"team_id":"\#(Self.groupTeam)","weekly_goal_hours":35}}"#)]) { s, t in
+                try await s.setWeeklyGoal(accessToken: t, teamID: Self.groupTeam, hours: 40, mode: .group)
+            },
+            WireCall(id: "rotateInviteCode", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.rotateInviteCode(accessToken: t, teamID: Self.groupTeam, expiresAt: Date(timeIntervalSince1970: 1_796_083_200), maxUses: 5)
+            },
+            WireCall(id: "setMyGroupPrefs", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.setMyGroupPrefs(accessToken: t, teamID: Self.groupTeam, patch: GroupPrefs(chatMuted: true))
+            },
+            WireCall(id: "fetchGroupBoard", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.fetchGroupBoard(accessToken: t, teamID: Self.groupTeam) },
+            WireCall(id: "fetchLeague", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.fetchLeague(accessToken: t, weekOffset: 0) },
+            WireCall(id: "fetchLeague#week", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.fetchLeague(accessToken: t, weekOffset: 2) },
+            WireCall(id: "fetchPersonRanking", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.fetchPersonRanking(accessToken: t, teamID: Self.groupTeam, weekOffset: 0)
+            },
+            WireCall(id: "fetchPersonRanking#week", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.fetchPersonRanking(accessToken: t, teamID: Self.groupTeam, weekOffset: 2)
+            },
+            WireCall(id: "sendGroupChat", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.sendGroupChat(accessToken: t, teamID: Self.groupTeam, body: "안녕", clientMessageID: Self.photoID)
+            },
+            WireCall(id: "fetchGroupChatPage", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.fetchGroupChatPage(accessToken: t, teamID: Self.groupTeam, before: 120, limit: 30)
+            },
+            WireCall(id: "markGroupChatRead", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.markGroupChatRead(accessToken: t, teamID: Self.groupTeam, upTo: 9_007_199_254_740_993)
+            },
+            WireCall(id: "fetchGroupChatUnread", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.fetchGroupChatUnread(accessToken: t) },
+            WireCall(id: "confirmAge", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.confirmAge(accessToken: t, termsVersion: "2026-12-01") },
+            WireCall(id: "reportTarget", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.reportTarget(accessToken: t, kind: .teamChat, reason: "spam", ref: "123", teamID: Self.groupTeam)
+            },
         ]
     }
+
+    /// 판 10 다시 뽑기 2 의 그룹 id(소문자 uuid — 서버 키 `p_team_id` 는 글자 그대로 싣는다).
+    static let groupTeam = "ef000000-0000-4000-8000-0000000000ef"
 
     /// 판 10 다시 뽑기의 사진 · 메시지 id(소문자 uuid — 서버 경로 모양 규칙 `MessagePhotoPath.isServerShaped`). 값은 requestID 의 소문자다.
     static let photoID = "dd000000-0000-4000-8000-0000000000d4"
@@ -839,16 +912,18 @@ struct GoldenExportWireRequests {
         // g1 = 판 10 그룹 개편 공용 층(07977584 — 계약 판 1 §3 · §13 · checkcore-group-layer.md). WBS WP-20 ①: 새 동작은 Kotlin 전용 시험
         // (core/net GroupLayerRpcRequestTest · AppBootstrapDecodeTest · SocialAuthRequestTest · core/session · core/stores 의 판 10 시험)이
         // 계약서로 잠근다 — 이 골든의 case 가 아니다. 폰 소스(아이폰 I3)가 부르기 시작하면 phoneCalledNames 가 빨갛게 잡는다(그때 case 로).
-        "checkDisplayName": "g1", "completeProfile": "g1", "confirmAge": "g1", "fetchMyAccount": "g1", "setFocusMode": "g1",
-        "setRankVisibility": "g1", "reportTarget": "g1", "fetchAppNoticeFeed": "g1",
-        "fetchAppBootstrap": "g1", "loadBootstrap": "g1", "fetchGroups": "g1", "loadMyGroups": "g1", "previewGroup": "g1",
-        "fetchPublicGroups": "g1", "createGroup": "g1", "createGroupOrTeam": "g1", "joinGroup": "g1", "joinGroupOrTeam": "g1",
-        "joinPublicGroup": "g1", "cancelJoinRequest": "g1", "fetchJoinRequests": "g1", "decideJoinRequest": "g1", "leaveGroup": "g1",
-        "kickMember": "g1", "setMemberRole": "g1", "transferOwnership": "g1", "disbandGroup": "g1", "updateGroup": "g1",
-        "setWeeklyGoal": "g1", "rotateInviteCode": "g1", "loadInviteCode": "g1", "setMyGroupPrefs": "g1", "fetchGroupBoard": "g1",
-        "fetchLeague": "g1", "fetchPersonRanking": "g1", "fetchMyWorkState": "g1", "sendGroupChat": "g1", "sendGroupChatPhoto": "g1",
-        "fetchGroupChatPage": "g1", "markGroupChatRead": "g1", "fetchGroupChatUnread": "g1",
+        // 〔WP-20 다시 뽑기 2〕 아이폰 1.0.20(0e30cf38)이 부르기 시작한 스물여덟은 이 목록에서 빼 case 로 옮겼다(calls 맨 뒤 '판 10 다시 뽑기 2').
+        "checkDisplayName": "g1", "completeProfile": "g1", "fetchMyAccount": "g1", "setFocusMode": "g1",
+        "setRankVisibility": "g1", "fetchAppNoticeFeed": "g1",
+        "loadBootstrap": "g1", "loadMyGroups": "g1",
+        "createGroupOrTeam": "g1", "joinGroup": "g1",
+        "loadInviteCode": "g1",
+        "fetchMyWorkState": "g1", "sendGroupChatPhoto": "g1",
         "socialAuthorizeURL": "g1", "exchangePKCE": "g1", "exchangeIDToken": "g1", "hideGroupMegaphone": "g1",
+        // 공용 층 72fecd73 이 더한 판 10 몫(아이폰은 아직 안 부름 — Android 판 10 은 Kotlin 전용 시험이 잠금): 대결 묶음(게임 추가 84769fd8 —
+        // 빠른 문구 · 범위 순위 · 대결 순위 스위치, Kotlin core/wire DuelQuickPhrasesWire · DuelRankScopeWire) · 대화방 사진 올리기 · 받기(3물결 0d56254d).
+        "duelQuickPhrases": "g1", "duelScopedRanking": "g1", "setDuelRankVisibility": "g1",
+        "uploadGroupChatPhoto": "g1", "fetchGroupChatPhotoData": "g1",
     ]
 
     /// 폰 소스(주석을 걷은 글자)에서 `.이름(` 으로 부르는 서비스 메서드 이름.

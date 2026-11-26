@@ -201,8 +201,8 @@ struct DuelRoomRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.host?.displayName ?? "사용자").font(.callout.weight(.semibold)).lineLimit(1)
                 HStack(spacing: 4) {
-                    RubyIcon(size: 11)
-                    Text("\(room.stake) · \(DuelRoomText.waiting(seconds: waited))")
+                    if room.stake > 0 { RubyIcon(size: 11) }
+                    Text("\(room.stake > 0 ? String(room.stake) : DuelGroupText.stakeFree) · \(DuelRoomText.waiting(seconds: waited))")
                         .font(.caption2).foregroundStyle(CheckTheme.secondaryText).monospacedDigit().lineLimit(1)
                 }
             }
@@ -227,7 +227,7 @@ struct DuelMyRoomCard: View {
             HStack(spacing: 8) {
                 Text(DuelRoomText.myRoomTitle).font(.headline)
                 HStack(spacing: 4) {
-                    RubyIcon(size: 12)
+                    if DuelGroupText.showsRuby(stake: room.stake) { RubyIcon(size: 12) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
                     Text(DuelRoomText.stakeLine(room.stake)).font(.caption.weight(.semibold)).monospacedDigit()
                 }
                 Spacer(minLength: 6)
@@ -272,8 +272,12 @@ struct DuelCreateRoomCard: View {
                     let affordable = (rubyBalance ?? Int.max) >= stake
                     Button { store.selectedStake = stake } label: {
                         HStack(spacing: 3) {
-                            RubyIcon(size: 10)
-                            Text("\(stake)").font(.callout.weight(.semibold)).monospacedDigit()
+                            if stake <= 0 {
+                                Text(DuelGroupText.stakeFree).font(.callout.weight(.semibold))  // 그룹 개편 DU-04
+                            } else {
+                                RubyIcon(size: 10)
+                                Text("\(stake)").font(.callout.weight(.semibold)).monospacedDigit()
+                            }
                         }
                         .padding(.horizontal, 10).frame(height: 28)
                         .foregroundStyle(affordable ? CheckTheme.primaryText : CheckTheme.secondaryText)

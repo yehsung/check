@@ -619,8 +619,9 @@ struct AlkkagiMatchSide<Players: View, Status: View>: View {
     }
 
     /// 확인 단계 경고 줄(판돈 판 "기권하면 판돈을 잃어요" · 옛 판 "기권하면 이번 판은 져요" — VC-17).
+    /// 판돈 없는 판(0)도 '이번 판은 져요'(잃을 판돈이 없다 — 그룹 개편 DU-04).
     static func resignWarning(stake: Int?) -> String {
-        stake == nil ? AlkkagiNoticeText.resignHelp : AlkkagiNoticeText.resignWarning
+        AlkkagiNoticeText.resignWarning(stake: stake)
     }
 
     private var actionRow: some View {
@@ -692,14 +693,14 @@ struct AlkkagiResultCard: View {
                     Text(AlkkagiText.outcomeTitle(outcome))
                         .font(.title3.weight(.bold))
                         .foregroundStyle(tint)
-                    Text(AlkkagiNoticeText.endReason(store.endReason, outcome: outcome))
+                    Text(AlkkagiNoticeText.endReason(store.endReason, outcome: outcome, stake: store.state?.stake))
                         .font(.caption)
                         .foregroundStyle(CheckTheme.secondaryText)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                if let delta = store.rubyDelta {
+                if let delta = store.rubyDelta, (store.state?.stake ?? 0) > 0 {  // 판돈 없는 판(0)은 루비 칸 없음(그룹 개편 DU-04)
                     HStack(spacing: 4) {
                         RubyIcon(size: 18)
                         Text(AlkkagiText.rubyLine(delta))
@@ -782,7 +783,7 @@ struct AlkkagiChatPanel: View {
                 }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 5) {
-                ForEach(GomokuQuickPhrase.allCases, id: \.rawValue) { phrase in
+                ForEach(model.quickChoices, id: \.id) { phrase in
                     Button { model.sendQuick(phrase) } label: {
                         Text(phrase.text).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                             .foregroundStyle(CheckTheme.primaryText).frame(maxWidth: .infinity).frame(height: 24)
@@ -818,6 +819,12 @@ struct AlkkagiChatPanel: View {
         }
     }
     private func send() { CheckEditorSend.commitThenSend { model.sendChat() } }
+}
+
+/// 알까기 채팅의 빠른 문구 한 칸(연습 놀이터도 같은 파일을 쓰므로 CheckCore 의 대결 타입 대신 이 작은 꼴).
+struct AlkkagiQuickChoice: Hashable {
+    let id: String
+    let text: String
 }
 
 @MainActor
@@ -1027,14 +1034,26 @@ final class AlkkagiLocalModel {
         appendMessage(chatDraft.trimmingCharacters(in: .whitespacesAndNewlines), sender: chatSender)
         chatDraft = ""
     }
-    func sendQuick(_ phrase: GomokuQuickPhrase) {
+    /// 빠른 문구 단추. 온라인 판은 스토어의 보내기 길(`sendQuickPhrase` — group 모드면 문구 id, legacy 면 글, 그룹 개편 DU-06).
+    func sendQuick(_ phrase: AlkkagiQuickChoice) {
         #if !ALKKAGI_PLAYGROUND
         if let onlineStore {
-            Task { [weak self] in await onlineStore.sendChat(body: phrase.text); self?.synchronizeOnline() }
+            let quick = DuelQuickPhrase(id: phrase.id, text: phrase.text)
+            Task { [weak self] in await onlineStore.sendQuickPhrase(quick); self?.synchronizeOnline() }
             return
         }
         #endif
         appendMessage(phrase.text, sender: chatSender)
+    }
+
+    /// 그릴 빠른 문구 — 온라인 판은 스토어가 든 목록(서버 정본 · 없으면 오목 여덟), 연습은 오목 여덟 문구.
+    var quickChoices: [AlkkagiQuickChoice] {
+        #if !ALKKAGI_PLAYGROUND
+        if let onlineStore {
+            return onlineStore.duelGroup.quickPhrases.map { AlkkagiQuickChoice(id: $0.id, text: $0.text) }
+        }
+        #endif
+        return GomokuQuickPhrase.allCases.map { AlkkagiQuickChoice(id: $0.rawValue, text: $0.text) }
     }
     func toggleChatMute() {
         #if !ALKKAGI_PLAYGROUND

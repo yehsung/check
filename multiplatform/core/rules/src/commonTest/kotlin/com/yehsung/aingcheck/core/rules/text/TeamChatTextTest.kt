@@ -43,6 +43,23 @@ class TeamChatTextTest {
         assertFalse(text.renewsPhoto)
     }
 
+    // 없으면: 한 시간 60장 거절(invalid_photo + reason rate_limited — 계약 §13-7 11-26 · G10)이 '다시 보내 주세요'로 보여 바로 다시 눌러도
+    // 같은 거절을 받는다. 다른 사유 · 사유 없음(11-27 전 서버)은 지금 그대로. 글 보내기는 사유가 와도 invalid_photo 를 모른다.
+    @Test
+    fun photoRateLimitedReasonSaysWaitInsteadOfRetry() {
+        val limited = TeamChatText.sendEffect("invalid_photo", photo = true, reason = "rate_limited")
+        assertEquals("사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요", limited.notice)
+        assertEquals(TeamChatText.photoRateLimited, limited.notice)
+        assertFalse(limited.renewsPhoto, "올라간 파일이 없다 — 새 이름이 필요 없다")
+        for (reason in listOf(null, "bad_path", "bad_size", "missing", "used", "something_new")) {
+            val effect = TeamChatText.sendEffect("invalid_photo", photo = true, reason = reason)
+            assertEquals(TeamChatText.invalidPhoto, effect.notice, "reason=$reason")
+            assertTrue(effect.renewsPhoto, "reason=$reason")
+        }
+        assertEquals(MessageNoticeText.invalid, TeamChatText.sendEffect("invalid_photo", photo = false, reason = "rate_limited").notice)
+        assertEquals(TeamChatText.flood, TeamChatText.sendEffect("flood", photo = true, reason = "rate_limited").notice, "사유는 invalid_photo 에만")
+    }
+
     // 없으면: 대화방 줄 미리보기가 빈칸이거나 클라가 이름을 지어낸다(탈퇴한 사람은 서버 글 '탈퇴한 사용자' 그대로).
     @Test
     fun previewUsesServerTextOnly() {

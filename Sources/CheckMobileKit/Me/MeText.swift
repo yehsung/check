@@ -915,6 +915,13 @@ package enum MeText {
         case .feedbackReply: return "보낸 제보에 답장이 오면 알려 줘요."
         // 토글 목록(`PushKind.configurable`)에는 없다 — 끌 수 없는 알림이다. 빠짐없는 switch 라 문장만 둔다.
         case .workCheck: return "폰으로 연 근무를 2시간 30분 넘게 확인하지 않으면 한 번 물어봐요."
+        // 1.0.20 새 종류 — 아직 토글 목록 밖(그룹 문과 함께 줄을 더한다). 빠짐없는 switch 라 문장만 둔다.
+        case .teamChat: return "그룹 대화방에 새 글이 오면 알려 줘요."
+        case .teamJoinRequest: return "누가 내 그룹에 들어오고 싶어 하면 알려 줘요."
+        case .teamJoinResult: return "보낸 가입 요청이 처리되면 알려 줘요."
+        case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite:
+            return "1:1 대결 신청이 오면 알려 줘요."
+        case .rummyInvite, .mahjongInvite: return "누가 방에 초대하면 알려 줘요."
         }
     }
     package static let pushPrefsUnknown = "알림 종류 설정을 아직 못 읽었어요 — 잠시 뒤 다시 열어 주세요"

@@ -188,6 +188,12 @@ package struct WorkTickV2Response: Decodable, Sendable {
         package var lastSeenAt: ServerInstant?
         package var openSession: MyOpenSession?
         package var devices: [Device]?
+        /// 계약 판 1 §13-7(G02b `20261127100650`) — `my_work_state` 와 같은 셈(today = 오늘 KST · week = 이번 주 월요일 KST부터,
+        /// **열린 세션은 지금까지 몫 포함**). 매 틱 실린다. 옛 서버는 없다(nil) — 그때 스토어는 지금처럼 `my_work_state` 를 따로 묻는다.
+        package var todaySeconds: Int?
+        package var weekSeconds: Int?
+        /// KST 월요일 'YYYY-MM-DD'.
+        package var weekStart: String?
     }
 
     package struct Device: Decodable, Sendable, Equatable {
@@ -244,20 +250,26 @@ package enum WorkTickV2Assembler {
         }
     }
 
+    /// `memberFallbackName` = 이름 없는 남의 줄 글자(스토어가 화면과 같은 글자를 넘긴다 — `TeamMemberStatus(groupBoardMember:)`).
+    /// 내 줄 이름은 보드 이름이 없으면 `ownFallback.name`(내 별명)이다.
     package static func teamMembers(
         _ response: WorkTickV2Response,
         userID: String,
         ownFallback: OwnRowFallback,
-        now: Date
+        now: Date,
+        memberFallbackName: String = TeamMemberStatus.boardFallbackName
     ) -> [TeamMemberStatus] {
         var members: [TeamMemberStatus] = []
         var ownBoardRow: TeamMemberStatus?
+        var ownBoardName: String?
         if let board = usableBoard(response) {
             let boardNow = board.now?.date ?? response.now?.date ?? now
             for row in board.members ?? [] {
-                let status = member(from: row, boardNow: boardNow)
+                let status = TeamMemberStatus(groupBoardMember: row, boardNow: boardNow, fallbackName: memberFallbackName,
+                                              isMe: row.userId == userID)
                 if row.userId == userID {
                     ownBoardRow = status
+                    ownBoardName = TeamMemberStatus.boardName(row.displayName)
                 } else {
                     members.append(status)
                 }
@@ -269,7 +281,7 @@ package enum WorkTickV2Assembler {
         }
         let own = TeamMemberStatus(
             id: userID,
-            name: ownBoardRow?.name ?? ownFallback.name,
+            name: ownBoardName ?? ownFallback.name,
             status: me.status == "working" ? .working : .offWork,
             updatedAt: nil,
             currentSessionStartedAt: open?.startedAt,
@@ -298,6 +310,28 @@ package enum WorkTickV2Assembler {
         usableBoard(response)?.members?.contains { $0.userId == userID } == true
     }
 
+    /// 틱 답의 `me` 세 칸(§13-7 G02b) → `my_work_state` 와 같은 모양(스토어가 같은 한 칸에 넣는다). 두 칸(today · week) 중 하나라도 없으면
+    /// nil(옛 서버 — 지금처럼 따로 묻는다). presence = 열린 세션이 있으면 'working'(my_work_state 와 같은 규칙), stale = 열린 세션의
+    /// 마지막 신호가 10분 넘게 없음(같은 규칙 — 기준 시각은 응답 `now`).
+    package static func myWorkState(from response: WorkTickV2Response) -> MyWorkState? {
+        guard let me = response.me, let today = me.todaySeconds, let week = me.weekSeconds else { return nil }
+        let open = me.openSession
+        var stale: Bool?
+        if open != nil {
+            if let last = me.lastSeenAt?.date, let reference = response.now?.date {
+                stale = reference.timeIntervalSince(last) > 600
+            } else {
+                stale = me.lastSeenAt == nil
+            }
+        } else {
+            stale = false
+        }
+        return MyWorkState(
+            status: .ok, serverNow: response.now, weekStart: me.weekStart, openSession: open,
+            todaySeconds: today, weekSeconds: week, presence: open != nil ? "working" : "off_work", stale: stale
+        )
+    }
+
     /// `my_work_state` → 오늘 · 이번 주 **닫힌 몫**. 서버 값은 `server_now` 까지 열린 세션 몫을 넣은 값이라(§13-6 L) board 줄과 같은
     /// 규약으로 뺀다. 상태가 ok 가 아니거나 칸이 비면 nil(모른다 — 0 으로 접지 않는다).
     package static func closedTotals(of state: MyWorkState, now: Date) -> (today: Int, week: Int)? {
@@ -307,44 +341,14 @@ package enum WorkTickV2Assembler {
         let reference = state.serverNow?.date ?? now
         let since = state.openSession?.startedAt?.date
         return (
-            today: closedPortion(total: today, openSince: since, windowStart: TeamWeeklyGoal.koreanDayStart(for: reference), now: reference),
-            week: closedPortion(total: week, openSince: since, windowStart: TeamWeeklyGoal.koreanWeekStart(for: reference), now: reference)
-        )
-    }
-
-    /// board 한 줄 → 지금 모델. 근무 칸이 안 보이면 비근무 · 0(지어내지 않는다).
-    package static func member(from row: GroupBoardMember, boardNow: Date) -> TeamMemberStatus {
-        let work = row.work
-        let visible = work?.isVisible == true
-        let working = visible && work?.isWorking == true
-        let since: Date? = working ? work?.workingSince?.date : nil
-        let today = visible
-            ? closedPortion(total: work?.todaySeconds ?? 0, openSince: since, windowStart: TeamWeeklyGoal.koreanDayStart(for: boardNow), now: boardNow)
-            : 0
-        let week = visible
-            ? closedPortion(total: work?.weekSeconds ?? 0, openSince: since, windowStart: TeamWeeklyGoal.koreanWeekStart(for: boardNow), now: boardNow)
-            : 0
-        return TeamMemberStatus(
-            id: row.userId,
-            name: row.displayName ?? "팀원",
-            status: working ? .working : .offWork,
-            updatedAt: nil,
-            currentSessionStartedAt: since,
-            weeklyDurationSeconds: week,
-            todayDurationSeconds: today,
-            avatarURL: row.avatarUrl.flatMap { URL(string: $0) }
+            today: TeamMemberStatus.boardClosedPortion(total: today, openSince: since, windowStart: TeamWeeklyGoal.koreanDayStart(for: reference), now: reference),
+            week: TeamMemberStatus.boardClosedPortion(total: week, openSince: since, windowStart: TeamWeeklyGoal.koreanWeekStart(for: reference), now: reference)
         )
     }
 
     private static func usableBoard(_ response: WorkTickV2Response) -> GroupBoard? {
         guard let board = response.board, board.status == nil || board.status == .ok else { return nil }
         return board
-    }
-
-    /// 열린 몫을 넣은 서버 합계 → 닫힌 몫. 열린 몫 = 그 창(오늘 · 이번 주) 안에서 열린 세션이 흐른 시간.
-    private static func closedPortion(total: Int, openSince: Date?, windowStart: Date, now: Date) -> Int {
-        let open = openSince.map { max(0, Int(now.timeIntervalSince(max($0, windowStart)))) } ?? 0
-        return max(0, total - open)
     }
 }
 

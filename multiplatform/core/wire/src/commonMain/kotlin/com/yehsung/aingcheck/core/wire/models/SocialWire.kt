@@ -62,6 +62,8 @@ data class ContentReportResponse(
     val reportId: String? = null,
     val blocked: Boolean? = null,
     val messageAttached: Boolean? = null,
+    /** 〔WP-20 · D4〕 `too_long` 일 때의 상한(운영 20260918180000 `max_length`) — Swift `ContentReportResponse.maxLength` 와 같은 칸(공용 층 49f678f6). */
+    val maxLength: Int? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<ContentReportResponse>("ContentReportResponse") {
         override fun deserialize(decoder: Decoder): ContentReportResponse {
@@ -71,6 +73,7 @@ data class ContentReportResponse(
                 reportId = c.lossyString("report_id"),
                 blocked = c.lossyBool("blocked"),
                 messageAttached = c.lossyBool("message_attached"),
+                maxLength = c.lossyInt("max_length"),
             )
         }
     }

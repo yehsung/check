@@ -727,13 +727,13 @@ class MessagesStore(
     private val reachRows: List<MessagesReachRules.Row>
         get() = buildList {
             for (entry in visibleHistory) {
-                add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted, entry.wire.peerDeleted))
+                add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted == true, entry.wire.peerDeleted == true))
             }
             for (poke in visiblePokeLog) {
                 add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted, poke.peerDeleted))
             }
             for ((peer, entries) in olderPages) {
-                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted, entry.peerDeleted))
+                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted == true, entry.peerDeleted == true))
             }
         }
 

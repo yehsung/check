@@ -62,11 +62,11 @@ enum TetrisDuelText {
 
     static let stakeTitle = "판돈"
     /// 판돈 줄. 이기면 **순이익**(판돈 − 수수료, `DuelFee.winnerNet`) — 결과 카드의 루비 변화와 같은 숫자다.
-    static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
-    static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
-    static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 신청하기" }
+    static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
+    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 신청하기" : "\(stake) 걸고 신청하기" }
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
     static let incomingTitle = "받은 신청"
@@ -723,8 +723,8 @@ private struct TetrisDuelLiveRow: View {
             Text(live.b.displayName).font(.caption2).lineLimit(1)
             Spacer(minLength: 4)
             HStack(spacing: 3) {
-                RubyIcon(size: 11)
-                Text("\(live.stake.rawValue)").monospacedDigit()
+                if DuelGroupText.showsRuby(stake: live.stake.rawValue) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                Text(DuelGroupText.stakeAmount(live.stake.rawValue)).monospacedDigit()
             }
             .font(.caption2.weight(.semibold))
             .foregroundStyle(CheckTheme.secondaryText)
@@ -854,8 +854,10 @@ private struct TetrisDuelTopBar: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
-                Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
-                RubyIcon(size: 15)
+                if DuelGroupText.showsRuby(stake: match.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                    Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
+                    RubyIcon(size: 15)
+                }
                 Text(TetrisDuelText.stakeLine(match.stake)).monospacedDigit().lineLimit(1)
             }
             .font(.callout.weight(.semibold))
@@ -1135,8 +1137,11 @@ struct TetrisDuelBoardView: View {
         case .finished:
             let outcome = store.match?.outcome
             MiniGameOverlayCard(title: TetrisDuelText.outcomeTitle(outcome),
-                                subtitle: TetrisDuelNoticeText.endReason(store.match?.endReason, outcome: outcome),
-                                action: TetrisDuelText.rubyDelta(store.match?.rubyDelta ?? 0) + " 루비",
+                                subtitle: TetrisDuelNoticeText.endReason(store.match?.endReason, outcome: outcome,
+                                                                         stake: store.match?.stake),
+                                action: (store.match?.stake ?? 1) > 0
+                                    ? TetrisDuelText.rubyDelta(store.match?.rubyDelta ?? 0) + " 루비"
+                                    : DuelGroupText.stakeFreeMatch,
                                 icon: TetrisDuelResultCard.icon(outcome),
                                 tint: TetrisDuelResultCard.tint(outcome))
         case .lobby:
@@ -1414,16 +1419,18 @@ struct TetrisDuelResultCard: View {
                     .font(.title3.weight(.bold))
                     .foregroundStyle(tint)
                 Spacer(minLength: 4)
-                HStack(spacing: 4) {
-                    RubyIcon(size: 18)
-                    Text(TetrisDuelText.rubyDelta(delta))
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(delta > 0 ? CheckTheme.working
-                                         : (delta < 0 ? CheckTheme.danger : CheckTheme.secondaryText))
+                if match.stake > 0 {  // 판돈 없는 판(0)은 루비 칸을 안 그린다(그룹 개편 DU-04)
+                    HStack(spacing: 4) {
+                        RubyIcon(size: 18)
+                        Text(TetrisDuelText.rubyDelta(delta))
+                            .font(.title3.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(delta > 0 ? CheckTheme.working
+                                             : (delta < 0 ? CheckTheme.danger : CheckTheme.secondaryText))
+                    }
                 }
             }
-            Text(TetrisDuelNoticeText.endReason(match.endReason, outcome: match.outcome))
+            Text(TetrisDuelNoticeText.endReason(match.endReason, outcome: match.outcome, stake: match.stake))
                 .font(.caption)
                 .foregroundStyle(CheckTheme.secondaryText)
                 .lineLimit(2)
@@ -1661,10 +1668,12 @@ private struct TetrisDuelSpectateInfo: View {
         VStack(alignment: .leading, spacing: TetrisDuelWindowLayout.spectateInfoSpacing) {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
-                    RubyIcon(size: 15)
+                    if DuelGroupText.showsRuby(stake: watch.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                        Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
+                        RubyIcon(size: 15)
+                    }
                     // ★ 관전 칩은 판돈 **숫자만** 말한다 — "이기면 +n" 은 대국자의 문장이다(관전자는 이겨도 얻는 것이 없다).
-                    Text(watch.stake.map(String.init) ?? "—").monospacedDigit().lineLimit(1)
+                    Text(watch.stake.map { $0 <= 0 ? DuelGroupText.stakeFree : String($0) } ?? "—").monospacedDigit().lineLimit(1)
                 }
                 .font(.callout.weight(.semibold))
                 .padding(.horizontal, 12)
@@ -1733,7 +1742,7 @@ private struct TetrisDuelStakePrompt: View {
                     .foregroundStyle(CheckTheme.secondaryText)
                     .frame(height: 20)
                 HStack(spacing: 10) {
-                    ForEach(TetrisDuelStake.allCases, id: \.rawValue) { stake in
+                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
                         TetrisDuelStakeButton(stake: stake, isSelected: chosen == stake,
                                               isEnabled: affordable(stake)) {
                             selection = (chosen == stake) ? nil : stake
@@ -1787,10 +1796,18 @@ private struct TetrisDuelStakeButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                RubyIcon(size: 18)
-                Text("\(stake.rawValue)")
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
+                if stake.isFree {
+                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.callout.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    RubyIcon(size: 18)
+                    Text("\(stake.rawValue)")
+                        .font(.callout.weight(.bold))
+                        .monospacedDigit()
+                }
             }
             .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
             .frame(maxWidth: .infinity)
@@ -1905,9 +1922,11 @@ struct TetrisDuelInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text(TetrisDuelText.stakeTitle)
-                        RubyIcon(size: 11)
-                        Text("\(invite.stake) · \(TetrisDuelText.inviteBannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(TetrisDuelText.stakeTitle)
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(TetrisDuelText.inviteBannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

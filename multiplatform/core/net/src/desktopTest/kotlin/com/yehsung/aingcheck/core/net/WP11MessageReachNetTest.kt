@@ -74,7 +74,7 @@ class WP11MessageReachNetTest {
         val svc = service("[" + historyRow("m-1", mine = false, at = 100, kind = "message") + "," + historyRow("k-1", mine = false, at = 101, kind = "poke") + "]")
         val loaded = svc.fetchMessageHistoryWithPokes("tok", 24, 200)
         assertNull(loaded.messages.single().canSend, "칸 없음은 모름(null) — 보낼 수 있음으로 읽는 것은 스토어 몫")
-        assertEquals(false, loaded.messages.single().fromDeleted)
+        assertNull(loaded.messages.single().fromDeleted, "〔WP-20〕 Swift `MessageHistoryEntry` 와 같은 꼴 — 칸 없음은 null(= 탈퇴 아님)")
         assertNull(loaded.pokes.single().canSend)
         assertEquals(false, loaded.pokes.single().fromDeleted)
     }
@@ -89,7 +89,7 @@ class WP11MessageReachNetTest {
         assertEquals(true, plain.fromDeleted)
         val legacy = service("[" + historyRow("m-1", mine = false, at = 100) + "]").fetchMessageHistory("tok", 24, 200).single()
         assertNull(legacy.canSend)
-        assertEquals(false, legacy.fromDeleted)
+        assertNull(legacy.fromDeleted, "칸 없음 = null(Swift 와 같은 꼴)")
     }
 
     @Test
@@ -105,6 +105,6 @@ class WP11MessageReachNetTest {
         assertEquals(true, deleted.fromDeleted)
         val legacy = page.entries.first { it.id == "g-1" }
         assertNull(legacy.canSend)
-        assertEquals(false, legacy.fromDeleted)
+        assertNull(legacy.fromDeleted, "칸 없음 = null(Swift 와 같은 꼴)")
     }
 }

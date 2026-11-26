@@ -316,7 +316,7 @@ extension WorkTimerStore {
         blockReportNotice = nil
         return Task { @MainActor in
             do {
-                try await withSessionRetry { activeSession in
+                let response = try await withSessionRetry { activeSession in
                     try await service.reportContent(
                         accessToken: activeSession.accessToken,
                         targetUserID: target.peerID,
@@ -328,6 +328,17 @@ extension WorkTimerStore {
                 }
                 guard generation == sessionGeneration else { return false }
                 isSendingReport = false
+                // 서버가 200 으로 거절했다(rate_limit · invalid … — 계약 §13-6 J). 접수 문구를 띄우지 않고, 차단도 안 됐으니 화면을 걷지 않는다.
+                // 실패와 같은 자리에 한 줄(시트가 그대로면 시트 안, 떠났으면 그 자리 결과 줄) — 쓴 글은 남긴다.
+                if let refusal = BlockReportRules.reportRefusalNotice(response) {
+                    if blockReportSheet(on: sheet.surface) == sheet {
+                        reportNotice = refusal
+                    } else {
+                        if blockReportSheet == sheet { blockReportSheet = nil }
+                        blockReportNotice = BlockReportNotice(text: refusal, isError: true, surface: sheet.surface)
+                    }
+                    return false
+                }
                 if blockReportSheet == sheet { blockReportSheet = nil }
                 reportDetailDraft = ""
                 reportReason = nil

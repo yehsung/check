@@ -42,9 +42,9 @@ package enum GamesRummyLobbyPlan {
     /// 판돈 표의 주인은 서버다. 로비를 받기 전에는 맥과 같은 기본값을 보인다.
     package static let defaultStakes = [3, 5, 10]
 
+    /// 서버 `stakes` 그대로(음수 버림) · 0('판돈 없이')은 맨 앞 · 못 받았으면 3·5·10(`DuelStakeInts.offered` — 맥 · 다른 대결과 같은 규칙).
     package static func stakes(_ lobby: RummyLobby?) -> [Int] {
-        guard let stakes = lobby?.stakes, !stakes.isEmpty else { return defaultStakes }
-        return stakes
+        DuelStakeInts.offered(serverStakes: lobby?.stakes)
     }
 
     /// 이 판돈을 걸 수 있는가. **잔액을 모르면(nil) 막지 않는다** — 서버가 거절하면 그때 안내한다.

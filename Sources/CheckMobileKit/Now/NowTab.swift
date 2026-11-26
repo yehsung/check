@@ -11,6 +11,16 @@ struct NowTab: View {
     @State private var isGoalSheetPresented = false
     /// 큰 제목이 접혔는가(부제를 날짜 · 팀 → 시계 · 퍼센트로 바꾼다).
     @State private var isTitleCollapsed = false
+    /// 1.0.20 — 내 그룹 시트([+ 그룹] 칩 · '혼자서도 돼요' 코드 넣기 · `teams` 라우트).
+    @State private var showsMyGroups = false
+    /// 1.0.20 — 그룹 카드 [초대]로 연 초대 시트의 그룹.
+    @State private var inviteGroupID: String?
+    /// 1.0.20 — 새 그룹 만들기 시트(명세 6).
+    @State private var showsCreate = false
+    /// 1.0.20 — 초대 링크 미리보기 시트의 코드(명세 10).
+    @State private var previewCode: String?
+    /// 시트가 다 닫힌 뒤 열 다음 화면(닫히는 중에 새 시트를 세우면 뜨지 않는다).
+    @State private var afterSheet: NowGroupNext?
 
     var body: some View {
         let router = store.context.router
@@ -30,6 +40,10 @@ struct NowTab: View {
                                 .listRowSeparator(.hidden)
                         }
                     }
+                    if let groups = store.context.links.groups, groups.isVisible {
+                        // 1.0.20 B안 ①: 그룹 칩 줄(그룹 0개면 [개인][+ 그룹]). 켜는 날까지 숨김(`groups_ui`).
+                        Section { GroupChipBar(store: groups, onAddGroup: { showsMyGroups = true }) }
+                    }
                     if store.showsUpdateNotice {
                         Section {
                             NowUpdateNoticeRow(store: store)
@@ -43,6 +57,27 @@ struct NowTab: View {
                         }
                     }
                     NowStatusSection(store: store, onEditGoal: { isGoalSheetPresented = true })
+                    if let groups = store.context.links.groups, groups.isVisible {
+                        // 1.0.20 B안 ①: 고른 그룹 카드 / 그룹이 없으면 '혼자서도 돼요'(보완 (2)).
+                        Section {
+                            if let card = groups.selectedCard {
+                                GroupNowCard(card: card, showsInvite: GroupsRules.showsInvite(card, groups.home(card.groupID)), onOpen: {
+                                    router.push(GroupDestination.home(groupID: card.groupID), on: .now)
+                                }, onChat: {
+                                    router.push(GroupDestination.chat(groupID: card.groupID), on: .now)
+                                }, onInvite: {
+                                    inviteGroupID = card.groupID
+                                }, onRanking: {
+                                    groups.selectRankingGroup(card.groupID)
+                                    router.selectTab(.rankings)
+                                })
+                            } else if !groups.hasGroups {
+                                GroupSoloCard(onEnterCode: { showsMyGroups = true },
+                                              onFind: groups.canBrowsePublic ? { router.push(GroupDestination.find, on: .now) } : nil,
+                                              onCreate: { showsCreate = true })
+                            }
+                        }
+                    }
                     NowTodoSection(store: store)
                     NowWorkingSection(store: store)
                 }
@@ -68,7 +103,17 @@ struct NowTab: View {
                     case .teamRoster: NowTeamRosterScreen(store: store)
                     }
                 }
-                .refreshable { await store.refreshNow() }
+                .navigationDestination(for: GroupDestination.self) { destination in
+                    // 1.0.20 B안: 그룹 카드 [대화방] → 대화방(지금 탭 스택에 쌓는다).
+                    if let groups = store.context.links.groups {
+                        GroupDestinationView(destination: destination, groups: groups, router: store.context.router, now: { store.context.clock.now() },
+                                             messages: store.context.links.messages)
+                    }
+                }
+                .refreshable {
+                    store.context.links.groups?.needs(.groups)
+                    await store.refreshNow()
+                }
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top > NowTab.collapseOffset
                 } action: { _, collapsed in
@@ -81,6 +126,39 @@ struct NowTab: View {
                 .sheet(isPresented: $isGoalSheetPresented) {
                     NowGoalSheet(store: store)
                 }
+                .sheet(isPresented: $showsMyGroups, onDismiss: runAfterSheet) {
+                    if let groups = store.context.links.groups {
+                        GroupMyGroupsSheet(groups: groups, onOpenGroup: { id in
+                            router.push(GroupDestination.home(groupID: id), on: .now)
+                        }, onFind: groups.canBrowsePublic ? {
+                            afterSheet = .find
+                            showsMyGroups = false
+                        } : nil, onCreate: {
+                            afterSheet = .create
+                            showsMyGroups = false
+                        })
+                    }
+                }
+                .sheet(isPresented: $showsCreate, onDismiss: runAfterSheet) {
+                    if let groups = store.context.links.groups {
+                        GroupCreateSheet(groups: groups, now: { store.context.clock.now() }, onCreated: { id in
+                            afterSheet = .invite(id)
+                        }, onEnterCode: { afterSheet = .myGroups }, onFind: { afterSheet = .find })
+                    }
+                }
+                .sheet(isPresented: Binding(get: { previewCode != nil }, set: { if !$0 { previewCode = nil } }), onDismiss: runAfterSheet) {
+                    if let groups = store.context.links.groups, let code = previewCode {
+                        GroupLinkPreviewSheet(groups: groups, code: code, now: { store.context.clock.now() }, onOpenGroup: { id in
+                            afterSheet = .home(id)
+                        })
+                    }
+                }
+                .sheet(isPresented: Binding(get: { inviteGroupID != nil }, set: { if !$0 { inviteGroupID = nil } })) {
+                    if let groups = store.context.links.groups, let id = inviteGroupID {
+                        GroupInviteSheet(groups: groups, groupID: id, now: { store.context.clock.now() })
+                    }
+                }
+                .groupToast(store.context.links.groups)
             }
         }
         .onAppear {
@@ -90,6 +168,13 @@ struct NowTab: View {
         .onChange(of: router.routeSerial) { consumeRoute() }
         #if DEBUG
         .task { await NowDemoStage.apply(store: store, openGoalSheet: { isGoalSheetPresented = true }) }
+        .task {
+            switch MobileDemoGroups.openSheet(isDemo: store.context.isDemo) {
+            case "create": showsCreate = true
+            case "mygroups": showsMyGroups = true
+            default: break
+            }
+        }
         #endif
     }
 
@@ -101,13 +186,61 @@ struct NowTab: View {
 
     /// 펼친 큰 제목 부제 "9월 17일 목요일 · 아잉 데모팀".
     static func expandedSubtitle(store: NowStore) -> String {
-        NowText.expandedSubtitle(date: NowFormat.longDate(store.context.clock.now()), teamName: store.membership?.teamName)
+        // 1.0.20 B안: 그룹 칩 줄이 그룹 이름을 말하므로 부제는 날짜만(숨김이면 지금처럼 날짜 · 팀).
+        let showsGroups = store.context.links.groups?.isVisible ?? false
+        return NowText.expandedSubtitle(date: NowFormat.longDate(store.context.clock.now()),
+                                        teamName: showsGroups ? nil : store.membership?.teamName)
+    }
+
+    /// 시트가 다 닫힌 뒤 다음 화면을 연다(내 그룹 → 찾기 · 만들기, 만들기 → 초대 시트, 링크 미리보기 → 그룹 화면).
+    private func runAfterSheet() {
+        guard let next = afterSheet else { return }
+        afterSheet = nil
+        let router = store.context.router
+        switch next {
+        case .find: router.push(GroupDestination.find, on: .now)
+        case .create: showsCreate = true
+        case .myGroups: showsMyGroups = true
+        case .invite(let id): inviteGroupID = id
+        case .home(let id): router.push(GroupDestination.home(groupID: id), on: .now)
+        }
     }
 
     private func consumeRoute() {
         // aingcheck://now(위젯 탭)는 탭 자체다 — 꺼내 비우기만 한다(라우터가 이미 탭을 고르고 쌓인 명단 화면도 비웠다).
-        _ = store.context.router.consumePendingRoute(for: .now)
+        // 1.0.20 그룹 라우트(내 그룹 · 그룹 · 가입 요청)는 그룹 스토어가 고른 그룹 · 열 화면으로 옮긴다. 초대 링크는 아직 꺼내 버린다.
+        guard let route = store.context.router.consumePendingRoute(for: .now) else { return }
+        if case .groupInvite(let code) = route, let groups = store.context.links.groups, groups.isVisible, groups.canBrowsePublic {
+            // 1.0.20 명세 10: 켠 뒤엔 미리보기 시트(저절로 들어가지 않는다). 켜기 전엔 지금처럼 꺼내 버린다.
+            previewCode = code
+            return
+        }
+        guard let groups = store.context.links.groups, groups.openRoute(route) else { return }
+        switch groups.consumeRoutePanel() {
+        case .myGroups:
+            showsMyGroups = true
+        case .home(let id):
+            store.context.router.push(GroupDestination.home(groupID: id), on: .now)
+            #if DEBUG
+            for extra in MobileDemoGroups.extraDestinations(isDemo: store.context.isDemo, groupID: id) {
+                store.context.router.push(extra, on: .now)
+            }
+            #endif
+        case .requests(let id):
+            store.context.router.push(GroupDestination.home(groupID: id, opensInvite: true), on: .now)
+        case nil:
+            break
+        }
     }
+}
+
+/// 지금 탭 그룹 시트가 닫힌 뒤 열 다음 화면(1.0.20).
+private enum NowGroupNext: Equatable {
+    case find
+    case create
+    case myGroups
+    case invite(String)
+    case home(String)
 }
 
 /// 내비 부제(iOS 26+): 펼침 = 날짜 · 팀, 접힘 = 오늘 누적 시계 · 이번 주 퍼센트(접힌 동안만 1초마다 다시 센다).

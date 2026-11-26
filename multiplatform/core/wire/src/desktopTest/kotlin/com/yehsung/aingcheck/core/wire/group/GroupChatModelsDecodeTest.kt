@@ -6,6 +6,7 @@ import com.yehsung.aingcheck.core.wire.models.GroupChatLastMessage
 import com.yehsung.aingcheck.core.wire.models.GroupChatPage
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhoto
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoPath
+import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoRejection
 import com.yehsung.aingcheck.core.wire.models.GroupChatSendResponse
 import com.yehsung.aingcheck.core.wire.models.GroupChatUnreadList
 import com.yehsung.aingcheck.core.wire.models.PersonCard
@@ -99,6 +100,43 @@ class GroupChatModelsDecodeTest {
         assertEquals(GroupChatLastMessage(77L, "탈퇴한 사용자", "안녕"), items[2].last)
         assertNull(items[3].last)
         assertNull(decodeWire(GroupChatUnreadList.serializer(), """{"status":"ok","items":[{"team_id":"t1","unread":3}]}""").items?.single()?.last, "옛 모양(last 없음)")
+    }
+
+    // 없으면: G10(계약 §13-7 11-26) 덧칸이 버려지거나, 11-27 전 서버(키 없음) · 꼴이 틀린 값이 줄 · 응답 전체를 깨뜨린다.
+    @Test
+    fun g10ChatFieldsAreLenient() {
+        val limited = decodeWire(GroupChatSendResponse.serializer(), """{"status":"invalid_photo","reason":"rate_limited","retry_after_seconds":1800}""")
+        assertEquals("invalid_photo", limited.status)
+        assertEquals(GroupChatPhotoRejection.rateLimited, limited.reason)
+        assertEquals(1800L, limited.retryAfterSeconds)
+        val used = decodeWire(GroupChatSendResponse.serializer(), """{"status":"invalid_photo","reason":"used"}""")
+        assertEquals(GroupChatPhotoRejection.used, used.reason)
+        assertNull(used.retryAfterSeconds)
+        val old = decodeWire(GroupChatSendResponse.serializer(), """{"status":"invalid_photo"}""")
+        assertNull(old.reason, "11-27 전 서버")
+        val bent = decodeWire(GroupChatSendResponse.serializer(), """{"status":"invalid_photo","reason":7,"retry_after_seconds":"soon"}""")
+        assertEquals("invalid_photo", bent.status, "꼴이 틀린 덧칸은 그 칸만 null")
+        assertNull(bent.reason)
+        assertNull(bent.retryAfterSeconds)
+
+        val unread = decodeWire(
+            GroupChatUnreadList.serializer(),
+            """{"status":"ok","quiet_hours":true,"items":[
+              {"team_id":"t1","unread":2,"muted":true,"last":{"message_id":9,"from_display_name":"나","preview":"안녕","from_user_id":"aa000000-0000-4000-8000-0000000000a1","mine":true}},
+              {"team_id":"t2","unread":1,"muted":"yes","last":{"message_id":10,"from_display_name":"탈퇴한 사용자","preview":"글","from_user_id":null,"mine":false}},
+              {"team_id":"t3","unread":0}]}""",
+        )
+        assertEquals(true, unread.quietHours)
+        val items = assertNotNull(unread.items)
+        assertEquals(listOf(true, null, null), items.map { it.muted }, "꼴이 틀린 muted 는 그 칸만 null")
+        assertEquals("aa000000-0000-4000-8000-0000000000a1", items[0].last?.fromUserId)
+        assertEquals(true, items[0].last?.mine)
+        assertNull(items[1].last?.fromUserId, "탈퇴한 사람 글")
+        assertEquals(false, items[1].last?.mine)
+        val before = decodeWire(GroupChatUnreadList.serializer(), """{"status":"ok","items":[{"team_id":"t1","unread":3,"last":{"message_id":1,"preview":"a"}}]}""")
+        assertNull(before.quietHours, "11-27 전 서버")
+        assertNull(before.items?.single()?.muted)
+        assertNull(before.items?.single()?.last?.mine)
     }
 
     // 없으면: 사진 글 본문의 `p_body` 가 Swift(checkcore §8 — 값이 있을 때만)와 다른 바이트로 나간다 · 글이 있을 때 키가 빠진다(§13-7 서명은 p_body 기본값 null).

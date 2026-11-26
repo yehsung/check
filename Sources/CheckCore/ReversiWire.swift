@@ -187,6 +187,10 @@ package nonisolated struct ReversiPeerRow: Decodable, Equatable, Sendable {
 /// 로비 `users[]` 한 줄. `capable` 이 nil 이면 **불가**로 읽는다(스토어) — 모르는 상대에게 신청해
 /// `target_outdated` 를 받는 것보다 낫다. `in_match` 는 서버 `lobby__others.busy`(= `game__busy_users`)다.
 package nonisolated struct ReversiLobbyUserRow: Decodable, Equatable, Sendable {
+    /// 그룹 개편(받기만): 나와 함께 든 그룹 id(`reach__peers` — 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 nil).
+    package var teamIds: [String]?
+    /// 그룹 개편(받기만): 'operator' = 운영자 계정(`person__card` — 흉내 낸 별명과 구별).
+    package var badge: String?
     package var id: String?
     package var displayName: String?
     package var avatarUrl: String?

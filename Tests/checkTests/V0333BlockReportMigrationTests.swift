@@ -139,6 +139,78 @@ private func functionBody(of function: String, in sql: String) -> String? {
     return String(after[bodyStart..<close.lowerBound])
 }
 
+/// 판정 함수 본문(공백 접은 소문자)을 **남을 참으로 낼 수 있는 갈래**로 나눈다 — 검토 11-26: 글자가 본문 어딘가에 하나 있다고
+/// 함수 전체를 쳐 주면, 한 갈래(reach__peers 의 legacy)에만 술어가 있고 다른 갈래(12-01 부터 실제로 도는 group)에서 빠져도 초록이다.
+///   · plpgsql 의 `return query` 마다 한 갈래.
+///   · sql 의 `select [coalesce(]case when … then <식> … else <식> end` 은 `then` · `else` 식마다 한 갈래.
+///     `then false` 와 '나 자신' 갈래(조건이 인자끼리 같음뿐이고 `then true`)는 남을 내지 않으니 뺀다.
+///   · 둘 다 아니면 본문 전체가 한 갈래다(reach__can · room__can 처럼 식 하나).
+private func predicateBranches(_ flat: String) -> [String] {
+    if flat.contains("return query") {
+        return flat.components(separatedBy: "return query").dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+    let trimmed = flat.trimmingCharacters(in: .whitespaces)
+    guard trimmed.hasPrefix("select coalesce(case when ") || trimmed.hasPrefix("select case when ") else { return [trimmed] }
+    var branches: [String] = []
+    let afterCase = trimmed[trimmed.range(of: "case when ")!.upperBound...]
+    let elseSplit = afterCase.components(separatedBy: " else ")
+    for arm in elseSplit[0].components(separatedBy: " when ") {
+        guard let then = arm.range(of: " then ") else { branches.append(arm); continue }
+        let condition = arm[arm.startIndex..<then.lowerBound].trimmingCharacters(in: .whitespaces)
+        let value = arm[then.upperBound...].trimmingCharacters(in: .whitespaces)
+        if value == "false" { continue }
+        let selfOnly = condition.range(of: #"^p_\w+ = p_\w+( or p_\w+ = p_\w+)*$"#, options: .regularExpression) != nil
+        if value == "true" && selfOnly { continue }
+        branches.append(value)
+    }
+    if elseSplit.count > 1 { branches.append(elseSplit.dropFirst().joined(separator: " else ")) }
+    return branches
+}
+
+/// 판정 함수 후보의 최종 정의(모든 파일 · 대소문자 무시)를 공백 접은 소문자로.
+private func predicateFinalBodies(_ candidates: [String]) throws -> [String: String] {
+    var bodies: [String: String] = [:]
+    for file in try migrationFiles() {
+        let sql = try String(contentsOf: file, encoding: .utf8)
+        for name in candidates {
+            if let body = functionBody(of: name, in: sql) { bodies[name] = squash(stripLineComments(body)).lowercased() }
+        }
+    }
+    return bodies
+}
+
+/// `tokens` 를 **갈래마다** 지니는 판정 함수 — 11-26 G1 판(G03)이 게이트를 옮긴 곳(계약 §2-1).
+/// 각 함수의 **최종 정의**(모든 파일 · 대소문자 무시)로 잰다: 갈래마다 술어를 직접 부르거나, 부르는 후보 판정 함수가 모두 그런 함수다
+/// (duel__reach = reach__can ∨ room__via → room__can · lobby__others → reach__peers). 최종 정의의 한 갈래라도 술어를 잃으면 묶음에서
+/// 빠져 그 함수를 부르는 재정의가 빨개진다.
+private func gatedPredicates(requiring tokens: [String]) throws -> Set<String> {
+    let candidates = ["reach__can", "reach__peers", "room__can", "room__via", "duel__reach", "lobby__others", "watch__can"]
+    let bodies = try predicateFinalBodies(candidates)
+    var gated = Set(bodies.filter { _, body in
+        let branches = predicateBranches(body)
+        return !branches.isEmpty && branches.allSatisfy { branch in tokens.allSatisfy { branch.contains($0) } }
+    }.keys)
+    var changed = true
+    while changed {
+        changed = false
+        for (name, body) in bodies where !gated.contains(name) {
+            let called = candidates.filter { $0 != name && body.contains("public.\($0)(") }
+            if !called.isEmpty && called.allSatisfy(gated.contains) { gated.insert(name); changed = true }
+        }
+    }
+    return gated
+}
+
+/// 차단(blocked_between) · 숨김 격리(same_visibility)를 둘 다 갈래마다 지나는 판정 함수.
+private func blockGatedPredicates() throws -> Set<String> {
+    try gatedPredicates(requiring: ["blocked_between(", "same_visibility("])
+}
+
+/// 숨김 격리(same_visibility)를 갈래마다 지나는 판정 함수(관전 문 watch__can 은 legacy 에서 차단을 안 거르므로 여기에만 든다).
+private func visibilityGatedPredicates() throws -> Set<String> {
+    try gatedPredicates(requiring: ["same_visibility("])
+}
+
 /// 이 파일보다 **앞** 번호의 마이그레이션 중 그 함수를 마지막으로 정의한 파일(= 정본).
 private func canonicalSource(of function: String) throws -> (file: URL, body: String) {
     var found: (URL, String)?
@@ -351,14 +423,41 @@ private let laterRedefinitionsAllowed: [String: [String]] = [
 func 이_파일이_고친_아홉_함수의_최종_정의다() throws {
     // 뒤 번호 파일이 다시 정의하면 차단 게이트가 조용히 사라진다(20260917140000 이 그렇게 검사를 지운 전례).
     var laterRedefinitions: [String] = []
+    var lostVisibility: [String] = []
+    var matchesWithoutVisibility: [String] = []
     var allowedSeen: Set<String> = []
+    let gated = try blockGatedPredicates()
+    let visibilityGated = try visibilityGatedPredicates()
+    // 이 파일이 숨김 격리(same_visibility)도 함께 지니게 한 함수 — 뒤 재정의도 그 사실을 지켜야 한다(message_history · 안 읽음 요약은 원래 차단만).
+    let (_, ownSQL) = try blockMigrationSQL()
+    let keepsVisibility = Set(gatedFunctions.filter { functionBody(of: $0, in: ownSQL).map { codeLines($0).joined(separator: "\n").contains("same_visibility(") } ?? false })
+    #expect(keepsVisibility.isSuperset(of: ["send_message", "app_user_directory", "gomoku_lobby", "poke_user"]),
+            "이 파일의 숨김 격리 함수 목록이 이상하다: \(keepsVisibility.sorted())")
     for file in try migrationFiles() where file.lastPathComponent > blockMigrationName {
         let sql = try String(contentsOf: file, encoding: .utf8)
         for function in gatedFunctions {
             guard let body = functionBody(of: function, in: sql) else { continue }
             let key = "\(file.lastPathComponent):\(function)"
+            let code = codeLines(body).joined(separator: "\n")
+            // 로비의 '지금 대결 중'(matches[]) 문은 사람 목록(users[])과 따로 숨김 격리를 지나야 한다 — 한 함수 안 두 문 중 users[] 쪽
+            // 판정 함수만 있어도 함수 전체를 쳐 주면, matches[] 의 숨김 격리가 빠져 숨김 계정끼리의 판이 실사용자에게 보여도 초록이다.
+            let flat = squash(stripLineComments(body)).lowercased()
+            if let into = flat.range(of: "into v_matches") {
+                let statement = flat[into.upperBound...].prefix { $0 != ";" }
+                if !statement.contains("same_visibility(") && !visibilityGated.contains(where: { statement.contains("public.\($0)(") }) {
+                    matchesWithoutVisibility.append(key)
+                }
+            }
             guard let required = laterRedefinitionsAllowed[key] else {
-                laterRedefinitions.append(key)
+                // 목록에 없는 재정의(11-26 G1 판 20261127… 등 — 파일 이름을 박지 않는다)는 허용 항목과 같은 무게로 잰다:
+                //   차단 — 본문이 blocked_between 을 직접 부르거나, 차단 · 숨김을 갈래마다 지나는 판정 함수(reach__can 등 — 최종 정의로 잼)를 부른다.
+                //   숨김 — 이 파일 판이 same_visibility 를 지녔으면, 직접 부르거나 숨김을 갈래마다 지나는 판정 함수(watch__can 포함)를 부른다.
+                let gate = code.contains("blocked_between") || gated.contains { code.contains("public.\($0)(") }
+                if !gate { laterRedefinitions.append(key) }
+                if keepsVisibility.contains(function)
+                    && !code.contains("same_visibility(") && !visibilityGated.contains(where: { code.contains("public.\($0)(") }) {
+                    lostVisibility.append(key)
+                }
                 continue
             }
             allowedSeen.insert(key)
@@ -369,7 +468,23 @@ func 이_파일이_고친_아홉_함수의_최종_정의다() throws {
         }
     }
     #expect(laterRedefinitions.isEmpty,
-            "이 파일 뒤에서 다시 정의된 함수가 있다: \(laterRedefinitions). 그 파일에도 차단 게이트를 넣고 이 테스트를 옮겨라.")
+            "이 파일 뒤에서 다시 정의하면서 차단 게이트(blocked_between · 판정 함수 \(gated.sorted()))를 잃은 함수가 있다: \(laterRedefinitions).")
+    #expect(lostVisibility.isEmpty,
+            "이 파일 뒤에서 다시 정의하면서 숨김 격리(same_visibility · 판정 함수 \(visibilityGated.sorted()))를 잃은 함수가 있다: \(lostVisibility).")
+    #expect(matchesWithoutVisibility.isEmpty,
+            "로비의 '지금 대결 중'(into v_matches) 문이 숨김 격리(same_visibility · 판정 함수 \(visibilityGated.sorted()))를 안 지난다 — 숨김 계정끼리의 판이 실사용자에게 보인다: \(matchesWithoutVisibility).")
+    // 비교 기준선: 판정 함수 묶음이 비면 위 검사는 blocked_between 글자만 본다 — G1 판(reach__can)이 있는 체인에서는 비면 안 된다.
+    let chain = try migrationFiles().map { try String(contentsOf: $0, encoding: .utf8) }
+    if chain.contains(where: { functionBody(of: "reach__can", in: $0) != nil }) {
+        #expect(gated.contains("reach__can"), "reach__can 이 체인에 있는데 차단 · 숨김 격리를 지나는 판정 함수로 안 잡힌다")
+    }
+    if chain.contains(where: { functionBody(of: "reach__peers", in: $0) != nil }) {
+        #expect(gated.contains("reach__peers"), "reach__peers 가 체인에 있는데 갈래마다 차단 · 숨김 격리를 지나는 판정 함수로 안 잡힌다")
+    }
+    if chain.contains(where: { functionBody(of: "watch__can", in: $0) != nil }) {
+        #expect(visibilityGated.contains("watch__can"), "watch__can 이 체인에 있는데 갈래마다 숨김 격리를 지나는 판정 함수로 안 잡힌다")
+        #expect(!gated.contains("watch__can"), "watch__can 이 legacy 에서도 차단을 거르는 것으로 잡힌다 — 갈래 나누기가 낡았다(계약 §2-1: legacy 관전은 차단을 안 거름)")
+    }
     // 허용 목록의 항목이 실제로 없으면 목록이 낡은 것이다(파일 이름을 바꾸고 목록을 안 고치면 검사가 공허하게 초록이 된다).
     #expect(allowedSeen == Set(laterRedefinitionsAllowed.keys), "허용 목록에 있는데 파일에 없는 재정의: \(Set(laterRedefinitionsAllowed.keys).subtracting(allowedSeen))")
 }
@@ -387,11 +502,39 @@ func 로비_도우미는_정본_술어로만_거른다() throws {
         if let body = functionBody(of: "lobby__others", in: sql) { last = (file.lastPathComponent, body) }
     }
     let found = try #require(last, "lobby__others 를 정의하는 파일이 없다 — 로비 4종이 이 도우미를 조인한다")
-    let code = codeLines(found.body).joined(separator: "\n")
-    #expect(code.contains("public.blocked_between(p_uid, p.id)"),
-            "\(found.file): 로비 도우미의 차단 판정이 blocked_between 을 지나지 않는다(차단은 양방향 — 한 함수만)")
-    #expect(code.contains("public.same_visibility(p_uid, p.id)"),
-            "\(found.file): 로비 도우미의 숨김 격리가 same_visibility 를 지나지 않는다")
+    var code = codeLines(found.body).joined(separator: "\n")
+    // 11-26 G1 판(G03 20261127100300)은 도우미가 사람 목록 판정 함수 reach__peers(p_uid) 하나를 지난다 — 그러면 정본 술어는
+    // reach__peers 의 **최종 정의**에서 **갈래마다** 잰다(검토 11-26: legacy 갈래는 `p.id`, group 갈래는 `o.user_id` 로 쓰므로 한 글자만
+    // 찾으면 12-01 부터 실제로 도는 group 갈래의 차단 · 숨김 줄을 전혀 안 잰다). 같은 직접 조회 금지도 그 본문에 건다.
+    if code.contains("public.reach__peers(p_uid)") && !code.contains("public.blocked_between(p_uid, p.id)") {
+        var peers: (file: String, body: String)?
+        for file in try migrationFiles() {
+            if let body = functionBody(of: "reach__peers", in: try String(contentsOf: file, encoding: .utf8)) { peers = (file.lastPathComponent, body) }
+        }
+        let delegate = try #require(peers, "\(found.file): 로비 도우미가 부르는 reach__peers 의 정의가 없다")
+        let flat = squash(stripLineComments(delegate.body)).lowercased()
+        let param = "p_uid"   // 인자 이름이 바뀌면 아래 단언이 빨개진다 — 그때 같이 고친다.
+        let branches = predicateBranches(flat)
+        #expect(branches.count >= 2 || !flat.contains("app__mode("),
+                "\(delegate.file): reach__peers 가 모드를 가르는데 갈래를 \(branches.count)개밖에 못 찾았다 — 갈래 나누기가 낡았다")
+        for (index, branch) in branches.enumerated() {
+            // 갈래가 싣는 사람 칸(select 의 첫 칸) — 그 칸에 대해 차단 · 숨김 · 정지를 본다.
+            let subject = try #require(branch.hasPrefix("select ") ? branch.dropFirst("select ".count).prefix { $0 != "," } : nil,
+                                       "\(delegate.file): reach__peers \(index + 1)번째 갈래가 select 로 시작하지 않는다: \(branch)")
+            #expect(branch.contains("not public.blocked_between(\(param), \(subject))"),
+                    "\(delegate.file): reach__peers \(index + 1)번째 갈래(\(subject))가 blocked_between 을 지나지 않는다 — 차단한 사람이 로비 · 사람 목록에 다시 보인다")
+            #expect(branch.contains("public.same_visibility(\(param), \(subject))"),
+                    "\(delegate.file): reach__peers \(index + 1)번째 갈래(\(subject))가 same_visibility 를 지나지 않는다 — 숨김 계정이 샌다")
+            #expect(branch.contains("not public.is_suspended(\(subject))"),
+                    "\(delegate.file): reach__peers \(index + 1)번째 갈래(\(subject))가 정지를 거르지 않는다(계약 §2-1)")
+        }
+        code += "\n" + codeLines(delegate.body).joined(separator: "\n")
+    } else {
+        #expect(code.contains("public.blocked_between(p_uid, p.id)"),
+                "\(found.file): 로비 도우미의 차단 판정이 blocked_between 을 지나지 않는다(차단은 양방향 — 한 함수만)")
+        #expect(code.contains("public.same_visibility(p_uid, p.id)"),
+                "\(found.file): 로비 도우미의 숨김 격리가 same_visibility 를 지나지 않는다")
+    }
     #expect(!code.contains("user_blocks"), "\(found.file): 로비 도우미가 user_blocks 를 직접 읽는다 — 판정은 blocked_between 한 함수만(②)")
     #expect(!code.contains("is_hidden"), "\(found.file): 로비 도우미가 숨김 식을 다시 적었다 — same_visibility 한 함수만")
 }

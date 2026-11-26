@@ -38,8 +38,11 @@ struct MeSettingsView: View {
                 pushSection
                 appearanceSection
                     .id("appearance")
-                teamSection
-                    .id("team")
+                if store.context.links.groups?.isVisible != true {
+                    // 1.0.20 명세 13: 그룹 모드에서는 '팀' 절을 뺀다(초대는 그룹 초대 시트에서 — DV-14).
+                    teamSection
+                        .id("team")
+                }
                 accountSection
                 policyRow
                 Text(store.versionLine)

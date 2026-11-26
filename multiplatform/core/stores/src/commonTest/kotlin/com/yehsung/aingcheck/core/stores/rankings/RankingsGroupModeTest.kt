@@ -91,7 +91,7 @@ class RankingsGroupModeTest {
         advanceUntilIdle()
         assertEquals(1, h.count("team_league"))
         assertEquals(0, h.count("team_weekly_leaderboard"), "group 은 옛 리그 함수를 부르지 않는다")
-        assertEquals(listOf("""{"p_week_offset":0}"""), h.bodies("team_league"))
+        assertEquals(listOf("{}"), h.bodies("team_league"), "〔WP-20 골든〕 이번 주(0)는 키를 뺀다 — 서버 기본값 0 · Swift 공용 층과 같은 바이트")
         val rows = store.leagueDisplay
         assertEquals(listOf("g-out", "team-2", "team-1"), rows.map { it.id }, "서버 순위 순 · 0 합계 바깥 줄 숨김 · 0 합계 내 줄 남김")
         assertEquals(listOf(1, 2, 3), rows.mapIndexed { i, e -> store.leagueDisplayRank(i, e) })
@@ -156,7 +156,7 @@ class RankingsGroupModeTest {
                 "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
                 "team_person_ranking" -> {
                     val b = r.bodyText
-                    if (b.contains("team-2") && b.contains("\"p_week_offset\":0")) {
+                    if (b.contains("team-2") && !b.contains("p_week_offset")) {
                         Reply.Json("""{"status":"ok","week_start":"2026-09-14","rows":[${person("u-b", "둘째", 3600, 2)},${person(StoreHarness.ME, "나", 7200, 1)}]}""")
                     } else {
                         Reply.Json("""{"status":"ok","week_start":"2026-09-14","rows":[]}""")
@@ -173,13 +173,13 @@ class RankingsGroupModeTest {
         assertTrue(store.showsGroupChips)
         assertFalse(store.groupChipsIncludeAll, "리그 사람별 칩에는 '모든 그룹'이 없다")
         advanceUntilIdle()
-        assertEquals(listOf("""{"p_team_id":"team-1","p_week_offset":0}"""), h.bodies("team_person_ranking"))
+        assertEquals(listOf("""{"p_team_id":"team-1"}"""), h.bodies("team_person_ranking"))
         assertEquals(RankingsText.peopleEmpty, store.people.emptyText(store.peopleGroup?.joinedAt), "rows:[] + 들어온 뒤 주 = 기록 없음")
 
         store.selectChip("team-2")
         assertEquals("team-2", h.session.profile?.selectedGroupID, "순위 칩이 지금 탭과 같은 고른 그룹을 바꾼다")
         advanceUntilIdle()
-        assertEquals("""{"p_team_id":"team-2","p_week_offset":0}""", h.bodies("team_person_ranking").last())
+        assertEquals("""{"p_team_id":"team-2"}""", h.bodies("team_person_ranking").last())
         assertEquals(listOf(StoreHarness.ME, "u-b"), store.people.ordered.map { it.person.userId }, "서버 순위 순")
         assertEquals(listOf(1, 2), store.people.ordered.mapIndexed { i, row -> store.people.displayRank(i, row) })
 

@@ -36,6 +36,9 @@ package struct GroupBoardMember: Decodable, Equatable, Sendable, Identifiable {
     package var focusMode: Bool?
     package var badge: String?
     package var work: MemberWork?
+    /// 정지된 그룹원(G04b — 모든 줄에 온다, 없으면 false). 정지 · 남이면 **이름 · 캐릭터 · 배지만**, 근무 칸 없음(사진 · 상태메시지 ·
+    /// 집중 · 센터는 서버가 null). 정지된 내가 보는 내 줄은 그대로다(정지 안내는 앱의 다른 자리 몫) — 그리는 규칙은 세 기기 같다.
+    package var suspended: Bool = false
 
     package var id: String { userId }
     package var card: PersonCard {
@@ -44,7 +47,8 @@ package struct GroupBoardMember: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// 근무 칸. `visible == false`(그 그룹에 보이기 끔·차단 사이)면 나머지는 null. 정지된 그룹원은 `work` 자체가 없다(이름만).
+/// 근무 칸. `visible == false`(그 그룹에 보이기 끔·차단 사이)면 나머지는 null. **`work` 는 늘 객체다** — `work == null` 로 가르지 않는다.
+/// 정지된 그룹원은 `GroupBoardMember.suspended` 로 가른다(G04b).
 /// 마지막 신호 시각은 주지 않는다 — `stale` 만(SF-03).
 package struct MemberWork: Decodable, Equatable, Sendable {
     package var visible: Bool?
@@ -56,6 +60,28 @@ package struct MemberWork: Decodable, Equatable, Sendable {
 
     /// 없거나 null 이면 '안 보임'으로 그린다(지어내지 않는다).
     package var isVisible: Bool { visible == true }
+}
+
+extension GroupBoardMember {
+    private enum CodingKeys: String, CodingKey {
+        case userId, displayName, avatarUrl, character, statusMessage, role, center, focusMode, badge, work, suspended
+    }
+
+    /// `suspended` 가 없는 옛 서버 · 옛 초안 응답도 읽는다(없으면 false). 나머지 칸은 합성 디코드와 같다.
+    package init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(String.self, forKey: .userId)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        character = try c.decodeIfPresent(String.self, forKey: .character)
+        statusMessage = try c.decodeIfPresent(String.self, forKey: .statusMessage)
+        role = try c.decodeIfPresent(GroupRole.self, forKey: .role)
+        center = try c.decodeIfPresent(String.self, forKey: .center)
+        focusMode = try c.decodeIfPresent(Bool.self, forKey: .focusMode)
+        badge = try c.decodeIfPresent(String.self, forKey: .badge)
+        work = try c.decodeIfPresent(MemberWork.self, forKey: .work)
+        suspended = try c.decodeIfPresent(Bool.self, forKey: .suspended) ?? false
+    }
 }
 
 // MARK: - team_league

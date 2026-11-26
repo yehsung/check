@@ -311,6 +311,25 @@ import Testing
         #expect(h.forbiddenViolations.isEmpty)
     }
 
+    @Test("시작이 방금 끝낸 근무를 이어 열면(resumed: true · status ok · 옛 세션) '이어서 기록해요' — 근무 중으로 선다(1.0.20 · 계약 §8 #3)")
+    func clockInResumed() async throws {
+        let h = NowHarness()
+        defer { h.tearDown() }
+        h.server.override("work_statuses", .json(NowHarness.idleStatuses))
+        h.server.override("rpc.work_phone_touch", .json(Self.notWorking))
+        await h.launch()
+        await activateAndTouch(h)
+
+        h.server.override("rpc.work_phone_start", .json(#"""
+        {"status":"ok","resumed":true,"session":{"id":"s8","started_at":"2026-09-17T04:10:00+00:00","ended_at":null,"origin":"phone"},
+         "server_now":"2026-09-17T05:05:00+00:00","check_after_seconds":9000,"grace_seconds":600}
+        """#))
+        await h.store.clockIn()
+        #expect(h.store.workNotice == NowText.workResumed)
+        #expect(h.store.phoneSession?.id == "s8", "이어 연 세션(같은 id)을 쥐지 않았다")
+        #expect(h.requests("rpc.work_phone_start").first?.bodyText == "{}", "이어 가기 판정은 서버 몫 — 본문은 그대로 {}")
+    }
+
     // MARK: - 응답 해석(순수)
 
     @Test("응답 해석: 모르는 status · 세션 없는 ok 는 실패 · 칸 하나의 모양이 틀려도 나머지는 산다")

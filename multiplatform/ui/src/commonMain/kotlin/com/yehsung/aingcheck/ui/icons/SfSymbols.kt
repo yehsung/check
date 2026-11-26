@@ -18,6 +18,16 @@ object SfSymbols {
         "eye.slash.fill" to AppIcon.VisibilityOff,
         "hand.wave.fill" to AppIcon.PanToolAltFill,
         "link" to AppIcon.IosShare,
+        // 〔WP-20 다시 뽑기 2〕 공용 층 72fecd73(맥 CheckGroupScreens) · 아이폰 0e30cf38(CheckMobileKit/Groups — 1.0.20 그룹 화면)이 더한 기호 여덟.
+        // 안드로이드 그룹 화면은 자기 그림을 쓴다 — 새 벡터 없이 가까운 기존 그림으로 잇는다(그 화면을 옮길 때 다시 본다).
+        "arrow.right.circle.fill" to AppIcon.ArrowForward,
+        "arrow.up.circle.fill" to AppIcon.ArrowCircleUp,
+        "crown" to AppIcon.CrownFill,
+        "ellipsis.circle" to AppIcon.MoreHoriz,
+        "person.badge.minus" to AppIcon.PersonOffFill,
+        "person.badge.shield.checkmark" to AppIcon.VerifiedUserFill,
+        "person.crop.circle.badge.exclamationmark" to AppIcon.PersonOffFill, // 안드로이드 만 14세 미만 화면(AgeTermsConfirmScreen)이 이미 쓰던 대체 그림 그대로
+        "trophy" to AppIcon.TrophyFill,
         // 아잉 큐브(맥 판 화면 · 일일 미션 — main 0.3.69~0.3.71)가 더한 기호. 새 벡터 없이 가까운 기존 그림으로 잇는다(판 화면을 옮길 때 다시 본다).
         "arrow.down.app" to AppIcon.InstallDesktopFill,
         "arrow.down.right.and.arrow.up.left" to AppIcon.Remove,

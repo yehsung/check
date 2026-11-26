@@ -141,6 +141,8 @@ package enum NowText {
         }
     }
     package static let workStarted = "근무를 시작했어요"
+    /// 시작이 방금 끝낸 근무를 이어 열었다(`work_phone_start` 의 `resumed` — 맥 `WorkTimerStore.quickResumeNotice` 와 같은 글).
+    package static let workResumed = "방금 끝낸 근무에 이어서 기록해요"
     package static let workStopped = "근무를 끝냈어요"
     package static let alreadyWorking = "이미 근무 중이에요"
     package static let alreadyWorkingOnMac = "이미 맥에서 근무 중이에요"

@@ -32,10 +32,10 @@ package enum AlkkagiPhoneText {
     package static let unavailable = AlkkagiNoticeText.unavailable
 
     package static let stakeTitle = "판돈"
-    package static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }
     package static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     package static let stakePromptCaption = "판돈을 고르세요"
-    package static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    package static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "판돈 없이 도전하기" : "\(stake) 걸고 도전하기" }
     package static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
     package static let incomingTitle = "받은 신청"
@@ -57,7 +57,7 @@ package enum AlkkagiPhoneText {
     }
     package static func liveDetail(_ match: AlkkagiLiveMatch) -> String {
         var parts: [String] = []
-        if let stake = match.stake { parts.append("\(stakeTitle) \(stake)") }
+        if let stake = match.stake { parts.append(DuelGroupText.stakeLabel(stake)) }  // 0 → "판돈 없이"(DU-04)
         parts.append("\(match.shotCount)수")
         if match.watchers > 0 { parts.append("\(match.watchers)명 관전") }
         return parts.joined(separator: " · ")
@@ -111,9 +111,8 @@ package enum AlkkagiPhoneText {
     package static let resign = AlkkagiNoticeText.resign
     package static let confirmResign = AlkkagiNoticeText.confirmResign
     package static let keepPlaying = AlkkagiNoticeText.keepPlaying
-    package static func resignWarning(stake: Int?) -> String {
-        stake == nil ? AlkkagiNoticeText.resignHelp : AlkkagiNoticeText.resignWarning
-    }
+    /// 판돈 판이면 '판돈을 잃어요', 옛 판(nil) · 판돈 없는 판(0)이면 '이번 판은 져요'(코어 한 줄).
+    package static func resignWarning(stake: Int?) -> String { AlkkagiNoticeText.resignWarning(stake: stake) }
     package static let backToLobby = "로비로"
     package static let leaveKeepsMatch = "화면을 나가도 대결은 계속돼요"
 

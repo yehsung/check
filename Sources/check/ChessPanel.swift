@@ -37,14 +37,14 @@ struct ChessPlayerFace: Equatable {
     static let fallbackCharacterID = "aing"
     static let fallback = ChessPlayerFace(name: "나", avatarURL: nil, characterID: fallbackCharacterID)
 
-    /// 로그인한 나. 이름·아바타는 팀 목록의 내 행에서, 캐릭터는 이 맥에서 고른 캐릭터에서 읽는다.
+    /// 로그인한 나. 이름·아바타는 스토어의 내 칸(`myPersonCard` — 그룹 없는 개인도 별명), 캐릭터는 이 맥에서 고른
+    /// 캐릭터(`characterDefaults`)에서 읽는다(`GomokuPlayerFace.me(from:)` 와 같은 길).
     @MainActor
     static func me(from store: WorkTimerStore) -> ChessPlayerFace {
-        let myID = store.session?.userID
-        let mine = store.teamMembers.first { $0.id == myID }
-        let character = CheckCharacter3DScene.selectedCharacter(defaults: .standard).id
-        return ChessPlayerFace(name: mine?.name ?? "나", avatarURL: mine?.avatarURL, characterID: character,
-                               center: CenterLabel.display(store.myCenter))
+        let card = store.myPersonCard
+        let character = CheckCharacter3DScene.selectedCharacter(defaults: store.characterDefaults).id
+        return ChessPlayerFace(name: card?.displayName ?? "나", avatarURL: card?.avatarUrl.flatMap(URL.init(string:)),
+                               characterID: character, center: CenterLabel.display(store.myCenter))
     }
 
     static func of(_ user: ChessUser) -> ChessPlayerFace {
@@ -108,12 +108,12 @@ enum ChessText {
     static let stakeTitle = "판돈"
     static let stakeUnknown = "—"
     /// 판돈 줄. 이기면 **순이익**(판돈 − 수수료, `DuelFee.winnerNet` — v0.3.54 · v0.3.64 부터 수수료 0) — 결과 카드의 루비 변화와 같은 숫자다.
-    static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
-    static func watchStakeLine(_ stake: Int) -> String { "\(stake)" }
+    static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
+    static func watchStakeLine(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stake)" }
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
-    static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
-    static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
+    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
     /// 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 앱의 다른 화면과 **같은 말**이다.
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
@@ -1809,8 +1809,10 @@ struct ChessStakeChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(ChessText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
-            RubyIcon(size: 16)
+            if DuelGroupText.showsRuby(stake: stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                Text(ChessText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
+                RubyIcon(size: 16)
+            }
             Text(Self.text(stake: stake, showsReward: showsReward))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -1981,7 +1983,7 @@ private struct ChessResultCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                if !isAI {
+                if !isAI, match.stake > 0 {  // 판돈 없는 판(0)은 루비 칸을 안 그린다('+0' 금지 — 그룹 개편 DU-04)
                     HStack(spacing: 4) {
                         RubyIcon(size: 18)
                         Text(delta >= 0 ? "+\(delta)" : "\(delta)")
@@ -2239,7 +2241,7 @@ private struct ChessStakePrompt: View {
                     .foregroundStyle(CheckTheme.secondaryText)
                     .frame(height: 20)
                 HStack(spacing: 10) {
-                    ForEach(ChessStake.allCases, id: \.rawValue) { stake in
+                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
                         ChessStakeButton(stake: stake, isSelected: chosen == stake,
                                          isEnabled: affordable(stake)) {
                             selection = (chosen == stake) ? nil : stake
@@ -2292,10 +2294,18 @@ private struct ChessStakeButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                RubyIcon(size: 18)
-                Text("\(stake.rawValue)")
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
+                if stake.isFree {
+                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.callout.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    RubyIcon(size: 18)
+                    Text("\(stake.rawValue)")
+                        .font(.callout.weight(.bold))
+                        .monospacedDigit()
+                }
             }
             .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
             .frame(maxWidth: .infinity)
@@ -2526,9 +2536,11 @@ struct ChessInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text(ChessText.stakeTitle)
-                        RubyIcon(size: 11)
-                        Text("\(invite.stake) · \(ChessText.inviteBannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(ChessText.stakeTitle)
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(ChessText.inviteBannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

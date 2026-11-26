@@ -26,10 +26,11 @@ package nonisolated enum CrossyDuelNoticeText {
     package static let otherDevice = "다른 기기에서 대결 중이에요"
 
     /// 신청 결과. 근무 조건은 없다 — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라.
-    package static func challenge(_ status: CrossyDuelRPCStatus, need: Int? = nil, have: Int? = nil) -> String {
+    package static func challenge(_ status: CrossyDuelRPCStatus, need: Int? = nil, have: Int? = nil,
+                                  groupMode: Bool = false) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return "신청할 수 없는 상대예요"
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요", groupMode: groupMode)
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .targetFocused: return "상대가 집중 모드라 신청할 수 없어요"
         case .targetOutdated: return targetOutdated
@@ -80,8 +81,10 @@ package nonisolated enum CrossyDuelNoticeText {
     /// 결과 카드의 사유 한 줄(**내 기준**, SPEC §9.4). 사유를 모르면 빈 문자열.
     /// - Parameters:
     ///   - meReady / opponentReady: 끝난 state 의 `me.ready`·`opponent.ready` — `no_show` 를 가른다(v1.1 CC-12).
+    ///   - stake: 그 판 판돈. 0(판돈 없는 판)이면 '판돈을 돌려받았어요' 대신 '판돈 없는 판이에요'(그룹 개편 DU-04).
     package static func endReason(
-        _ reason: CrossyDuelEndReason?, outcome: CrossyDuelOutcome?, meReady: Bool? = nil, opponentReady: Bool? = nil
+        _ reason: CrossyDuelEndReason?, outcome: CrossyDuelOutcome?, meReady: Bool? = nil, opponentReady: Bool? = nil,
+        stake: Int? = nil
     ) -> String {
         guard let reason else { return "" }
         switch reason {
@@ -107,14 +110,16 @@ package nonisolated enum CrossyDuelNoticeText {
             }
         case .noShow:
             switch (meReady ?? false, opponentReady ?? false) {
-            case (true, false): return "상대가 준비하지 않아 판돈을 돌려받았어요"
-            case (false, true): return "준비하지 않아 판이 열리지 않았어요 · 판돈은 돌려받았어요"
-            default: return "둘 다 준비하지 않아 판돈을 돌려받았어요"
+            case (true, false): return "상대가 준비하지 않아 " + DuelGroupText.refundLine(stake: stake)
+            case (false, true):
+                return "준비하지 않아 판이 열리지 않았어요 · "
+                    + DuelGroupText.refundLine(stake: stake, paid: "판돈은 돌려받았어요")
+            default: return "둘 다 준비하지 않아 " + DuelGroupText.refundLine(stake: stake)
             }
         case .abandoned:
             return outcome == .win ? "상대가 떠났어요" : "대결을 떠났어요"
         case .void:
-            return "판이 무효가 되어 판돈을 돌려받았어요"
+            return "판이 무효가 되어 " + DuelGroupText.refundLine(stake: stake)
         case .unknown:
             return ""
         }

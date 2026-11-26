@@ -2593,7 +2593,7 @@ private struct TeamPanel: View {
         let myUserID = store.session?.userID
         VStack(spacing: Self.rowSpacing) {
             if sortedMembers.isEmpty {
-                TeamMemberRow(name: store.showsGroupScreens ? GroupScreenCopy.personalMemberPlaceholder : "팀원",
+                TeamMemberRow(name: store.rosterFallbackName,
                               presence: .offWork, primaryDetail: store.syncMessage)
                     .frame(height: CheckTheme.memberRowHeight)
             } else {
@@ -2678,7 +2678,18 @@ private struct TeamMemberLiveRow: View {
 
     var body: some View {
         let now = store.displayNow
-        if store.groupRowOverlay(for: member.id)?.hidden == true {
+        if member.suspended {
+            // 정지된 그룹원(G04b — 보드 줄 `suspended`, 내 줄은 변환이 늘 거짓으로 둔다): 이름 · 캐릭터 · 배지 + '정지'만, 근무 칸 없음.
+            TeamMemberRow(
+                name: member.name,
+                userID: member.id,
+                avatarURL: member.avatarURL,
+                presence: .offWork,
+                primaryDetail: "",
+                isMe: false,
+                presenceLabelOverride: GroupScreenCopy.suspendedChip
+            )
+        } else if store.groupRowOverlay(for: member.id)?.hidden == true {
             // 이 그룹에 근무를 안 보이는 사람(PR-02 · 차단 사이 · 정지 — 계약 §13-6 K): 이름만 남기고 근무 칸은 지어내지 않는다.
             TeamMemberRow(
                 name: member.name,
@@ -6385,6 +6396,9 @@ private struct LoginPanel: View {
     // 렌더 스냅샷 전용: 비밀번호 필드의 안내 캡션을 켠 채로 그린다. 앱에서는 항상 false.
     private let previewWarning: Bool
     @FocusState private var focus: AuthFocusField?
+    // 렌더 스냅샷 전용(그룹 화면과 같은 스위치): 그룹 가입의 별명 칸을 글자 그림으로 그린다 — 미리 확인 줄과 칸의 별명을 함께 보이게.
+    // 앱은 언제나 false. legacy 가입 화면은 이 값을 읽지 않는다.
+    @Environment(\.groupPlainFieldPreview) private var groupPlainFieldPreview
 
     init(store: WorkTimerStore, initialMode: AuthMode = .signIn, previewWarning: Bool = false) {
         self.store = store
@@ -6547,15 +6561,23 @@ private struct LoginPanel: View {
     private var credentialFields: some View {
         VStack(spacing: 8) {
             if mode == .signUp {
-                CredentialField(
-                    title: "별명",
-                    icon: "person.text.rectangle.fill",
-                    text: $store.displayName,
-                    focus: $focus,
-                    fieldIdentifier: .displayName,
-                    submitLabel: .next,
-                    onSubmit: { advance(from: .displayName) }
-                )
+                // 그룹 모드 이메일 가입은 별명 칸 바로 아래에 미리 확인 한 줄을 둔다(`check_display_name` — 쉬었다가 한 번).
+                // legacy 가입 화면은 칸 하나 그대로다(줄 자리 없음 · 요청 없음 — 문은 스토어 `appliesDisplayNameCheck`).
+                // ★ 줄만 넣고 뺀다 — 칸을 감싼 틀은 그대로 둬야 '함수 없음' 답이 온 순간 치던 칸의 포커스 · 조합이 끊기지 않는다.
+                if store.loginUsesGroupSignup {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if groupPlainFieldPreview {
+                            GroupTextField(title: "별명", icon: "person.text.rectangle.fill", text: $store.displayName)
+                        } else {
+                            signUpNameField
+                        }
+                        if store.showsDisplayNameCheckSlot(.signUp) {
+                            DisplayNameCheckLineView(line: store.groupAccount.signupNameCheck)
+                        }
+                    }
+                } else {
+                    signUpNameField
+                }
             }
             CredentialField(
                 title: "이메일",
@@ -6613,6 +6635,23 @@ private struct LoginPanel: View {
                     )
                 }
             }
+        }
+    }
+
+    /// 가입 별명 칸. 그룹 모드 이메일 가입이면 바뀔 때마다 스토어가 쉬었다가 별명을 미리 확인한다(legacy 는 문이 닫혀 아무것도 안 낸다).
+    private var signUpNameField: some View {
+        CredentialField(
+            title: "별명",
+            icon: "person.text.rectangle.fill",
+            text: $store.displayName,
+            focus: $focus,
+            fieldIdentifier: .displayName,
+            submitLabel: .next,
+            onSubmit: { advance(from: .displayName) }
+        )
+        .onChange(of: store.displayName) { _, _ in
+            guard mode == .signUp, store.loginUsesGroupSignup else { return }
+            store.displayNameFieldDidChange(.signUp)
         }
     }
 

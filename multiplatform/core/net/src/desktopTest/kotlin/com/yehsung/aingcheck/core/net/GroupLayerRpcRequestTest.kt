@@ -90,7 +90,10 @@ class GroupLayerRpcRequestTest {
         Case("hideGroupMegaphone", "team_megaphone_hide", """{"p_megaphone_id":"m1"}""") { it.hideGroupMegaphone(TOKEN, "m1") },
         // §3-3 현황·리그·사람별 순위·내 근무
         Case("fetchGroupBoard", "team_status_board", """{"p_team_id":"t1"}""") { it.fetchGroupBoard(TOKEN, "t1") },
-        Case("fetchLeague", "team_league", """{"p_week_offset":0}""") { it.fetchLeague(TOKEN, 0) },
+        // 〔WP-20 골든〕 이번 주(0)는 키를 뺀다(서버 기본값 0 · Swift 공용 층과 같은 바이트 — wire/requests fetchLeague).
+        Case("fetchLeague 이번 주", "team_league", "{}") { it.fetchLeague(TOKEN, 0) },
+        Case("fetchLeague 지난 주", "team_league", """{"p_week_offset":2}""") { it.fetchLeague(TOKEN, 2) },
+        Case("fetchPersonRanking 이번 주", "team_person_ranking", """{"p_team_id":"t1"}""") { it.fetchPersonRanking(TOKEN, "t1", 0) },
         Case("fetchPersonRanking", "team_person_ranking", """{"p_team_id":"t1","p_week_offset":2}""") { it.fetchPersonRanking(TOKEN, "t1", 2) },
         Case("fetchMyWorkState", "my_work_state", "{}") { it.fetchMyWorkState(TOKEN) },
         // §3-6 대화방
@@ -148,7 +151,7 @@ class GroupLayerRpcRequestTest {
     // — report_target 은 값 있는 키만(§13-6 J), team_chat_send_photo 의 p_body 도 값 있을 때만(§13-7 · checkcore §8).
     @Test
     fun everyWrapperPostsTheContractPathAndExactBody() = runBlocking<Unit> {
-        assertEquals(46, cases.size, "경우 수")
+        assertEquals(48, cases.size, "경우 수(〔WP-20〕 리그 · 사람별 순위 이번 주 둘 더함)")
         for (case in cases) {
             val router = MockRouter().rpc(case.rpc, StubResponse.Json("""{"status":"ok"}"""))
             val result = case.call(service(router))

@@ -46,7 +46,11 @@ package nonisolated enum ReversiPhase: Equatable, Sendable { case lobby, playing
 package nonisolated enum ReversiAvailability: Equatable, Sendable { case available, updateRequired, serverMissing }
 
 /// 판돈(루비). 승자 2× · 수수료 0 · 무승부 각자 환불(DEC:19).
-package nonisolated enum ReversiStake: Int, CaseIterable, Sendable { case three = 3, five = 5, ten = 10 }
+/// 판돈(루비). **0 = 판돈 없이**(그룹 개편 DU-04 — 서버 stakes 에 0 이 있을 때만 고른다). `allCases` 는 늘 보이는 단추 3 · 5 · 10 뿐 — `DuelStakeChoice`.
+package nonisolated enum ReversiStake: Int, CaseIterable, Sendable, DuelStakeChoice {
+    case free = 0, three = 3, five = 5, ten = 10
+    package static let allCases: [Self] = [.three, .five, .ten]
+}
 
 /// AI 수 선택기. 판과 둘 색을 받아 한 칸(idx)을 돌려준다. nil = 둘 곳 없음 — 호출자가 무작위 대타를 둔다.
 /// 테스트가 결정적 가짜로 갈아 끼운다(오목 `GomokuAIMoveChooser` 꼴).
@@ -320,10 +324,11 @@ package nonisolated enum ReversiNoticeText {
     }
 
     /// 신청 결과. 서버는 근무 조건이 없다 — 클라가 근무를 보고 미리 막는 선게이트를 만들지 마라.
-    package static func challenge(_ status: ReversiRPCStatus, need: Int? = nil, have: Int? = nil) -> String {
+    package static func challenge(_ status: ReversiRPCStatus, need: Int? = nil, have: Int? = nil,
+                                  groupMode: Bool = false) -> String {
         switch status {
         case .ok: return "신청을 보냈어요"
-        case .invalid: return "신청할 수 없는 상대예요"
+        case .invalid: return DuelGroupText.challengeInvalid(legacy: "신청할 수 없는 상대예요", groupMode: groupMode)
         case .blackout: return "지금은 조용한 기간이라 신청할 수 없어요"
         case .targetFocused: return "상대가 집중 모드라 신청할 수 없어요"
         case .targetOutdated: return targetOutdated
@@ -450,6 +455,7 @@ package final class ReversiStore {
     /// 소유자가 자기 초기화를 끝낸 뒤 자신을 넘긴다.
     package func attach(host: any ReversiStoreHost) {
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
     }
 
     // MARK: 화면 상태 (칸은 전부 `package internal(set)`)
@@ -505,6 +511,8 @@ package final class ReversiStore {
     package internal(set) var isWindowVisible = false
 
     package var selectedStake: ReversiStake = .three
+    /// 그룹 개편 대결 몫(서버 판돈 목록 · 순위 범위 · '켜면 보여요' · 빠른 문구) — `DuelGroup.swift`.
+    package let duelGroup = DuelGroupState()
     package var isRulesVisible = false
     /// 차단 거울(맥 `blockHiddenPeerIDs` didSet 이 채운다). 소문자 uuid.
     package var hiddenPeerIDs: Set<String> = []
@@ -758,6 +766,7 @@ package final class ReversiStore {
             return
         }
         noteServerNow(response.serverNowMs)
+        duelGroup.noteServerStakes(response.stakes)
         if availability != .available { availability = .available }
         if let value = response.turnSeconds, value > 0 { turnSeconds = value }
         if let value = response.turnGraceSeconds, value >= 0 { graceMs = value * 1000 }
@@ -1076,7 +1085,8 @@ package final class ReversiStore {
                 noteUpdateRequired()
                 return
             }
-            setNotice(ReversiNoticeText.challenge(response.status, need: response.need, have: response.have))
+            setNotice(ReversiNoticeText.challenge(response.status, need: response.need, have: response.have,
+                                                  groupMode: duelGroup.isGroupMode))
             if response.status != .ok {
                 Self.logger.notice("challenge refused status=\(response.status.rawValue, privacy: .public)")
             }
@@ -1466,6 +1476,7 @@ package final class ReversiStore {
         stopPolling()
         discardAIGame()
         clearFlip()
+        duelGroup.reset()  // 그룹 개편 상태(범위 · 판돈 목록 · 문구 받음)도 앞 계정 것을 버린다
         expiryTask?.cancel()
         expiryTask = nil
         // 신호 재조회도 끊는다 — 앞 계정의 따라잡기가 다음 사람의 화면에 신청·판을 세우면 안 된다.

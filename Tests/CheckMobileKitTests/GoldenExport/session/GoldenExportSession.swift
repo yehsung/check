@@ -14,6 +14,11 @@ import Testing
 //   · 기기 등록 RPC: iOS `register_device`(본문의 p_platform 을 뺀다) ≡ Android `register_device_fcm`(K5) → 경로 `<device-registration>`.
 //     이 시나리오는 푸시 토큰이 없어 두 본문 모두 p_installation_id · p_app_build · p_app_version 셋이다(iOS 는 토큰이 없으면 환경도 뺀다).
 //   · client_release 본문의 p_platform → `<PLATFORM>`(iOS "ios" · Android "android" — C§3.2 C-2 주입).
+//   · 〔판 10 · D7〕 app_bootstrap 본문의 p_platform → `<PLATFORM>`(같은 규칙 — p_build · p_version 은 두 하네스 모두 1 · "0.1.0").
+//
+// 로그인 뒤 읽기 셋(기기 등록 · 소속 읽기 team_mine→memberships · 서버 문 app_bootstrap)은 동시에 떠난다. Kotlin 은 `advanceUntilIdle()` 로
+// 셋이 다 끝난 뒤 다음 동작을 하므로, 생성기도 `settleSignIn` 으로 셋의 Task 를 기다린 뒤 다음 동작을 한다(늦게 떠난 app_bootstrap 이
+// 401 갱신 뒤의 토큰을 싣거나 로그아웃 뒤에 떠나 모음이 흔들리지 않게).
 //   · 토큰 → 자리표시(<ANON> · <OLD> · <FRESH1> · <FRESH2>). 쿼리는 디코드한 [이름, 값] 쌍 순서대로.
 
 @MainActor
@@ -70,6 +75,9 @@ struct GoldenExportSession {
             if request.rpcName == "client_release", members["p_platform"] != nil {
                 members["p_platform"] = .string("<PLATFORM>")
             }
+            if request.rpcName == "app_bootstrap", members["p_platform"] != nil {
+                members["p_platform"] = .string("<PLATFORM>")
+            }
             body = .object(members)
         } else if !text.isEmpty {
             body = (try? GoldenJSON.parse(Data(text.utf8))) ?? .string(text)
@@ -118,8 +126,18 @@ struct GoldenExportSession {
 
     func finish(_ run: Run) async {
         await run.session.pendingDeviceRegistration?.value
+        await run.session.pendingProfileRefresh?.value
+        await run.session.pendingBootstrap?.value
         await run.session.pendingSignOutCleanup?.value
         await baseBarrier(run.service)
+    }
+
+    /// 로그인 뒤 동시에 떠나는 읽기 셋이 다 끝날 때까지(Kotlin `advanceUntilIdle()` 자리). 소속 읽기가 프로필 팀 칸을 채운 것도 본다.
+    func settleSignIn(_ run: Run) async {
+        await run.session.pendingDeviceRegistration?.value
+        await run.session.pendingProfileRefresh?.value
+        await run.session.pendingBootstrap?.value
+        _ = await baseWaitUntil { run.session.profile?.teamName == "테스트팀" }
     }
 
     // MARK: - 시나리오
@@ -153,8 +171,7 @@ struct GoldenExportSession {
         defer { BaseStub.tearDown(host: run.host, storage: run.storage) }
         seed(run, access: old, refresh: "refresh-old")
         await run.session.launch()
-        await run.session.pendingDeviceRegistration?.value
-        _ = await baseWaitUntil { run.session.profile?.teamName == "테스트팀" }
+        await settleSignIn(run)
         let code = try await run.session.withMobileSessionRetry { current in
             try await run.service.fetchMyInviteCode(accessToken: current.accessToken)
         }
@@ -202,8 +219,7 @@ struct GoldenExportSession {
         defer { BaseStub.tearDown(host: run.host, storage: run.storage) }
         seed(run, access: old, refresh: "refresh-old")
         await run.session.launch()
-        await run.session.pendingDeviceRegistration?.value
-        _ = await baseWaitUntil { run.session.profile?.teamName == "테스트팀" }
+        await settleSignIn(run)
         await finish(run)
         return ["id": "launch-refresh-transient", "requests": try requestMultiset(run), "end": endState(run)]
     }
@@ -228,8 +244,7 @@ struct GoldenExportSession {
         defer { BaseStub.tearDown(host: run.host, storage: run.storage) }
         seed(run, access: "access-0", refresh: "r0")
         await run.session.launch()
-        await run.session.pendingDeviceRegistration?.value
-        _ = await baseWaitUntil { run.session.profile?.teamName == "테스트팀" }
+        await settleSignIn(run)
         await run.session.signOut()
         await finish(run)
         return ["id": "signout-expired-access-ledger-refresh", "requests": try requestMultiset(run), "end": endState(run)]
@@ -252,8 +267,7 @@ struct GoldenExportSession {
         defer { BaseStub.tearDown(host: run.host, storage: run.storage) }
         seed(run, access: "access-0", refresh: "r0")
         await run.session.launch()
-        await run.session.pendingDeviceRegistration?.value
-        _ = await baseWaitUntil { run.session.profile?.teamName == "테스트팀" }
+        await settleSignIn(run)
         let outcome = await run.session.deleteAccount(password: "pw")
         await finish(run)
         return [
@@ -306,7 +320,7 @@ struct GoldenExportSession {
             spec: [
                 "shape": "case 하나 = 시나리오 한 판. requests = 받은 요청을 정규화해 정규 글자 순서로 정렬한 모음(순서 없는 비교 — C-X9). end = 끝 상태.",
                 "request": "method · path · query([이름, 값] 디코드 쌍, 순서대로) · authorization(토큰은 자리표시) · body(정규 JSON, 본문 없으면 null)",
-                "normalization": "iOS register_device(본문 p_platform 제거) ≡ Android register_device_fcm(K5) → path /rest/v1/rpc/<device-registration>. client_release 본문 p_platform → <PLATFORM>. 토큰 → <ANON> · <OLD>(만료 20초 전 JWT) · <FRESH1>(+3600) · <FRESH2>(+7200). 호스트 → golden.invalid",
+                "normalization": "iOS register_device(본문 p_platform 제거) ≡ Android register_device_fcm(K5) → path /rest/v1/rpc/<device-registration>. client_release · app_bootstrap 본문 p_platform → <PLATFORM>. 토큰 → <ANON> · <OLD>(만료 20초 전 JWT) · <FRESH1>(+3600) · <FRESH2>(+7200). 호스트 → golden.invalid",
                 "clock": "2026-09-17 14:05:00 KST(1789621500) 에 멈춘 시계 — 조정자 갱신 조건(만료 60초 전)만 시각을 본다",
                 "app": "build 1 · version 0.1.0 · 설치 id 11111111-2222-4333-8444-555555555555 · 푸시 토큰 없음 · client_release 상한 없음",
                 "end": "phase(launching|needsUpdate:N|signedOut|signedIn) · generation · access/refresh(금고, 자리표시) · email(저장된 이메일) · notice · teamName · ledger(정리 장부 줄 수) · refreshCalls(grant_type=refresh_token 수) + 시나리오별 칸",

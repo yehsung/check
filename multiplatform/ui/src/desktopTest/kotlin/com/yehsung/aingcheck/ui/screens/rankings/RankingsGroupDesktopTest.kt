@@ -18,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -176,6 +177,11 @@ class RankingsGroupDesktopTest {
         onNodeWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.group.rawValue).assertExists()
         onNodeWithTag(RankingsTags.LEAGUE_NOTE).assertExists()
         onNodeWithText(RankingsText.privateOursChip, useUnmergedTree = true).assertExists()
+        // 〔WP-19〕 그룹 화면 문이 열렸다 — '그룹 리그' · '그룹별' · 내 줄 칩 '내 그룹'(DV-09), '팀' 낱말은 없다.
+        onNodeWithText("그룹 리그").assertExists()
+        assertTrue(group.leagueTitle.startsWith("그룹별 "), group.leagueTitle)
+        onAllNodesWithText("팀 리그").assertCountEquals(0)
+        onAllNodesWithText(RankingsText.myTeamChip, useUnmergedTree = true).assertCountEquals(0)
         onNodeWithTag(RankingsTags.REPORT_PREFIX + "g-out", useUnmergedTree = true).assertExists()
         onAllNodesWithTag(RankingsTags.REPORT_PREFIX + "team-1", useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithTag(RankingsTags.REPORT_PREFIX + "team-2", useUnmergedTree = true).assertCountEquals(0)
@@ -196,7 +202,12 @@ class RankingsGroupDesktopTest {
     fun legacyLeagueHasNoGroupThings() = runComposeUiTest {
         val legacy = store(TestServerMode.legacy, { r -> if (r.rpcName == "team_league") RankingsLegacyScene.teamLeagueNotEnabled else null })
         setContent { scene(legacy)() }
-        onNodeWithText(RankingsText.segmentTitle(RankingsBoard.league)).assertExists()
+        // 〔WP-19〕 legacy 는 판 9 글자 그대로 — '팀 리그' · '팀별' · '우리 팀'(DV-09), '그룹' 낱말은 하나도 없다.
+        onNodeWithText("팀 리그").assertExists()
+        onNodeWithText(legacy.leagueTitle).assertExists()
+        assertTrue(legacy.leagueTitle.startsWith("팀별 "), legacy.leagueTitle)
+        onAllNodesWithText("그룹 리그").assertCountEquals(0)
+        onAllNodesWithText("내 그룹").assertCountEquals(0)
         onAllNodesWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.all.rawValue).assertCountEquals(0)
         onAllNodesWithTag(RankingsTags.LEAGUE_NOTE).assertCountEquals(0)
         onAllNodesWithTag(RankingsTags.OPT_IN_CARD).assertCountEquals(0)

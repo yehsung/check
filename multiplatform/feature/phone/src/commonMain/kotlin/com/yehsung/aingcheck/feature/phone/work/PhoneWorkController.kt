@@ -140,7 +140,8 @@ class PhoneWorkController(
                         else -> NowText.workStarted
                     }
                 }
-                PhoneWorkOutcome.NoTeam -> now.workNotice = NowText.workNeedsTeam
+                // 〔WP-19〕 그룹 화면 문이 열렸으면 '그룹' 낱말(DV-09 — group 인데 서버가 person_work 를 아직 안 켠 창).
+                PhoneWorkOutcome.NoTeam -> now.workNotice = NowText.workNeeds(now.groupsOpen)
                 else -> now.workNotice = NowText.startFailed
             }
             // Swift `defer { isWorkBusy = false }` 는 함수 끝에서 돈다 — 새로고침이 끝날 때까지 버튼이 잠겨 있다.

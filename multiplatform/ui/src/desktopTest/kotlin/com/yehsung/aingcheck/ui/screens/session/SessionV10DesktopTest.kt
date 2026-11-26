@@ -35,6 +35,7 @@ import com.yehsung.aingcheck.core.wire.models.Suspension
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.SuspendedBanner
 import com.yehsung.aingcheck.ui.components.SuspendedBannerTags
+import com.yehsung.aingcheck.ui.components.SuspendedBannerText
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenArt
 import com.yehsung.aingcheck.ui.screens.session.kit.ScreenArt
 import com.yehsung.aingcheck.ui.screens.session.kit.brandPortraitPath
@@ -137,12 +138,12 @@ class SessionV10DesktopTest {
         },
     )
 
-    /** 정지 띠(지금 · 나 탭 위). 기준선 = 끝나는 날이 없는 정지(언제까지 줄만 다르다 — 이유 두 글자 차이는 굵은 대조 칸보다 작다). */
+    /** 정지 띠(지금 · 나 탭 위 — 그룹 화면 문이 열린 group 글자). 기준선 = 끝나는 날이 없는 정지(언제까지 줄만 다르다 — 이유 두 글자 차이는 굵은 대조 칸보다 작다). */
     @Test
     fun suspendedBannerLight() = W4cDesktopSnapshots.check(
         "screens/session", "suspended-banner-light", W, BANNER_H,
-        frame(BANNER_H) { Box(Modifier.padding(16.dp)) { SuspendedBanner(Suspension("2026-12-03T05:00:00+00:00", "욕설")) } },
-        frame(BANNER_H) { Box(Modifier.padding(16.dp)) { SuspendedBanner(Suspension(null, "욕설")) } },
+        frame(BANNER_H) { Box(Modifier.padding(16.dp)) { SuspendedBanner(Suspension("2026-12-03T05:00:00+00:00", "욕설"), groupWording = true) } },
+        frame(BANNER_H) { Box(Modifier.padding(16.dp)) { SuspendedBanner(Suspension(null, "욕설"), groupWording = true) } },
     )
 
     // ---------------------------------------------------------------- ② 화면 문 의미
@@ -163,7 +164,9 @@ class SessionV10DesktopTest {
             onNodeWithText("소속 센터").assertDoesNotExist()
             onNodeWithText(SignUpText.switchToCreate).assertDoesNotExist()
             onNodeWithText("그룹을 만들려면", substring = true).assertDoesNotExist()
-            onNodeWithText(SignUpText.inviteCodeHelp).assertExists()
+            // 〔WP-19〕 legacy(켜기 전)는 판 9 낱말 '팀 코드'(DV-09).
+            onNodeWithText(SignUpText.inviteCodeHelpText(group = false)).assertExists()
+            onNodeWithText(SignUpText.inviteCodeHelp).assertDoesNotExist()
             onNodeWithTag(SessionTags.PRIMARY).performScrollTo().assertIsNotEnabled()
             onNodeWithTag(SignUpTags.AGE_CHECK).performClick()
             onNodeWithTag(SignUpTags.TERMS_CHECK).performClick()
@@ -236,6 +239,9 @@ class SessionV10DesktopTest {
         waitForIdle()
         onNodeWithTag(SuspendedBannerTags.BANNER, useUnmergedTree = true).assertExists()
         onNodeWithText("12월 3일 14:00까지 · 이유: 욕설", useUnmergedTree = true).assertExists()
+        // 〔WP-19〕 기본(legacy — 그룹 화면 문 닫힘)은 '그룹' 낱말 없이(DV-09).
+        onNodeWithText(SuspendedBannerText.scopeLegacy, useUnmergedTree = true).assertExists()
+        onNodeWithText(SuspendedBannerText.scope, useUnmergedTree = true).assertDoesNotExist()
     }
 
     // ---------------------------------------------------------------- ③ '만 14세가 안 됐어요'

@@ -723,18 +723,25 @@ class MessagesStore(
     /** 읽기만 판정 재료(차단 관문을 지난 이력 · 찌르기 + 받아 둔 지난 쪽). */
     private val reachRows: List<MessagesReachRules.Row>
         get() = buildList {
-            for (entry in visibleHistory) add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted))
-            for (poke in visiblePokeLog) add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted))
+            for (entry in visibleHistory) {
+                add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted, entry.wire.peerDeleted))
+            }
+            for (poke in visiblePokeLog) {
+                add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted, poke.peerDeleted))
+            }
             for ((peer, entries) in olderPages) {
-                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted))
+                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted, entry.peerDeleted))
             }
         }
 
-    /** 탈퇴한 상대(줄 하나라도 `from_deleted` · 요약 줄 `from_deleted`). 서버가 켜는 날 전에는 싣지 않아 legacy 서버에서는 언제나 비어 있다. */
+    /**
+     * 탈퇴한 상대(줄 하나라도 `from_deleted` · `peer_deleted` · 요약 줄의 같은 두 칸). legacy 서버는 싣지 않거나 표 반환 함수가 중립값(false)으로 싣는다 —
+     * 어느 쪽이든 legacy 에서는 언제나 비어 있다(〔WP-19〕 `peer_deleted` 는 내가 보낸 줄에도 붙어 상대가 보낸 줄이 없어도 안다 — 계약 §13-7).
+     */
     val deletedPeerIDs: Set<String>
         get() {
             val fromRows = MessagesReachRules.deletedPeers(reachRows)
-            val fromSummary = visibleSummary?.summary?.peers?.filter { it.fromDeleted }?.map { it.peerUserID }.orEmpty()
+            val fromSummary = visibleSummary?.summary?.peers?.filter { it.fromDeleted || it.peerDeleted }?.map { it.peerUserID }.orEmpty()
             return if (fromSummary.isEmpty()) fromRows else fromRows + fromSummary
         }
 
@@ -909,10 +916,17 @@ class MessagesStore(
     // ---------------------------------------------------------------- 〔판 10 · WP-17〕 폰 집중 켜고 끄기
 
     /**
-     * 폰이 집중을 켜고 끌 수 있나 — 폰 조립([focusSendGate] — Windows 동결 조립은 끔) · 로그인 · 서버에 함수가 없다고 듣지 않았다([focusToggleAvailable] ≠ false).
-     * 나 탭 설정 스위치 · 대화 [끄기] · 대화 목록 위 [끄기] 가 모두 이것 하나를 본다(짝 게이트 — 스토어 [setMyFocusMode] 도 같은 판정으로 막는다).
+     * 폰이 집중을 켜고 끌 수 있나 — 폰 조립([focusSendGate] — Windows 동결 조립은 끔) · 로그인 · 서버 묶음이 `set_focus_mode` 를 실었다
+     * ([focusFunctionBundled] — 〔WP-19〕 G06 부터) · 서버에 함수가 없다고 듣지 않았다([focusToggleAvailable] ≠ false).
+     * 나 탭 설정 스위치 · 지금 탭 [집중] · 대화 [끄기] · 대화 목록 위 [끄기] 가 모두 이것 하나를 본다(짝 게이트 — 스토어 [setMyFocusMode] 도 같은 판정으로 막는다).
      */
-    val canToggleFocusMode: Boolean get() = focusSendGate && isSignedIn && focusToggleAvailable != false
+    val canToggleFocusMode: Boolean get() = focusSendGate && isSignedIn && focusFunctionBundled && focusToggleAvailable != false
+
+    /**
+     * 〔판 10 · WP-19〕 `set_focus_mode` 는 서버 묶음 G06 부터 있다(계약 §10-2 · ◇41 `server_bundle`). 그 전 서버에 단추를 세우면 누를 때마다 PGRST202 를
+     * 한 번 맞고서야 숨는다 — 서버 문이 말하는 묶음 번호(로그인 뒤 `app_bootstrap` 이 이긴다)가 6 이상일 때만 세운다. 모르면(null — 옛 서버 · 아직 못 받음) 숨긴다.
+     */
+    val focusFunctionBundled: Boolean get() = (context.serverGate.state.serverBundle ?: 0) >= FOCUS_FUNCTION_BUNDLE
 
     /** 나 탭 → 설정 '집중 모드' 스위치를 세울까(= [canToggleFocusMode]). 값을 모르면([myFocusMode] null) 스위치는 끈 채 잠긴다 — 지어내지 않는다. */
     val showsFocusModeSwitch: Boolean get() = canToggleFocusMode
@@ -1842,6 +1856,9 @@ class MessagesStore(
     val pendingLocalPokeArrivalCount: Int get() = runtime.pokeLocalArrivalSerials.size
 
     companion object {
+        /** 〔WP-19〕 `set_focus_mode` 가 실린 서버 묶음(G06 — 계약 §10-2). */
+        const val FOCUS_FUNCTION_BUNDLE: Long = 6
+
         /**
          * 소비한 메시지 행 → 대화 한 줄(순수, Swift `consumedMessageEntries`). 옮김 규칙은 이력 행과 같다(본문 정규화 · 보이는 글자 없음 버림 ·
          * 빈 id · 보낸이 없음 버림 · 이름 폴백). 받은 말이므로 `isUnread` 는 서버가 읽음을 알면 true, 모르면 null(옛 서버 — 도장 규칙).

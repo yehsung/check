@@ -26,6 +26,10 @@ class SessionV10RulesTest {
         assertEquals(SuspendedBannerText.noEnd, SuspendedBannerText.detail(Suspension(null, null)))
         assertNull(SuspendedBannerText.detail(Suspension("엉뚱", "")))
         assertTrue(SuspendedBannerText.scope.contains("제보"), "제보는 연다는 말이 있어야 한다")
+        // 〔WP-19〕 legacy 줄은 '그룹' 낱말이 없고(DV-09) 제보는 그대로 말한다.
+        assertTrue(SuspendedBannerText.scope(group = false).contains("제보"))
+        assertFalse(SuspendedBannerText.scope(group = false).contains("그룹"))
+        assertEquals(SuspendedBannerText.scope, SuspendedBannerText.scope(group = true))
     }
 
     @Test

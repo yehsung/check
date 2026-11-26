@@ -67,8 +67,13 @@ class WireDecodeGoldenTest {
          */
         val pushPrefsKotlinOnly: Set<String> = setOf(PushPrefs::teamChat.name)
 
-        /** 〔판 10 · WP-11〕 1:1 이력 · 지난 쪽 · 요약 줄의 `can_send` · `from_deleted`(계약 §13-7 · §3-5). 디코드는 `WP11MessageReachDecodeTest`. */
-        val messageRowKotlinOnly: Set<String> = setOf(MessageHistoryWithPokesRow::canSend.name, MessageHistoryWithPokesRow::fromDeleted.name)
+        /**
+         * 〔판 10 · WP-11〕 1:1 이력 · 지난 쪽 · 요약 줄의 `can_send` · `from_deleted`(계약 §13-7 · §3-5) · 〔WP-19〕 `peer_deleted`(§13-7 G05).
+         * 디코드는 `WP11MessageReachDecodeTest`.
+         */
+        val messageRowKotlinOnly: Set<String> = setOf(
+            MessageHistoryWithPokesRow::canSend.name, MessageHistoryWithPokesRow::fromDeleted.name, MessageHistoryWithPokesRow::peerDeleted.name,
+        )
 
         /**
          * Swift `ClientReleaseResponse` 에 없는 Kotlin 칸(서버 20261101100000 이 더 주는 셋 — 모델 주석)과 판 10 계약 칸(contract · mode · gate ·

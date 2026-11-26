@@ -24,6 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,6 +124,8 @@ fun ProfileScreen(
 ) {
     val colors = AingTheme.colors
     val focus = LocalFocusManager.current
+    // 〔WP-19〕 별명 설명 줄의 낱말(그룹 화면 문 — DV-09).
+    val gate by store.context.serverGate.stateFlow.collectAsState()
     DisposableEffect(store) {
         store.profileDidAppear()
         onDispose { store.profileDidDisappear() }
@@ -168,7 +172,7 @@ fun ProfileScreen(
 
         AingCard {
             Text(MeText.displayNameLabel, style = MaterialTheme.typography.titleSmall, color = colors.label)
-            Text(MeText.displayNameHelp, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            Text(MeText.displayNameHelpText(gate.groupWording), style = MaterialTheme.typography.bodySmall, color = colors.label2)
             CountedTextField(
                 value = store.displayNameDraft,
                 onValueChange = { store.displayNameDraft = it },

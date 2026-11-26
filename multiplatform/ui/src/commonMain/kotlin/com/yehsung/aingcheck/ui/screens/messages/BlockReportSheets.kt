@@ -184,7 +184,7 @@ fun MessagesBlockConfirmSheet(peerName: String, onConfirm: () -> Unit, onClose: 
                     }
                 }
             }
-            Text(BlockReportText.blockConfirmScopeNote, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(BlockReportText.blockConfirmScopeNoteText(com.yehsung.aingcheck.ui.components.LocalGroupWording.current), style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = 4.dp))
             Text(BlockReportText.blockConfirmUndoNote(LocalBlockReportPlatform.current), style = MaterialTheme.typography.bodySmall, color = colors.label2,
                 modifier = Modifier.padding(horizontal = 4.dp))
             AingButton(

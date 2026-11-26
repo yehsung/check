@@ -238,6 +238,7 @@ fun SupabaseWorkService.messageHistoryEntry(row: MessageHistoryReadsRow): Messag
         // 〔판 10 · WP-11〕 G05 두 칸을 그대로 옮긴다(판정은 스토어 — 가장 최근 줄의 can_send).
         canSend = row.canSend,
         fromDeleted = row.fromDeleted == true,
+        peerDeleted = row.peerDeleted == true,
     )
 }
 
@@ -281,7 +282,7 @@ fun SupabaseWorkService.messageHistoryWithPokes(rows: List<MessageHistoryWithPok
                 id = row.id, fromUser = row.fromUser, toUser = row.toUser, body = row.body, createdAt = row.createdAt,
                 isMine = row.isMine, peerUserId = row.peerUserId, peerDisplayName = row.peerDisplayName,
                 peerAvatarUrl = row.peerAvatarUrl, createdEpoch = row.createdEpoch, readByPeer = row.readByPeer, unread = row.unread,
-                canSend = row.canSend, fromDeleted = row.fromDeleted,
+                canSend = row.canSend, fromDeleted = row.fromDeleted, peerDeleted = row.peerDeleted,
             )
             val entry = messageHistoryEntry(readsRow) ?: return@forEachIndexed
             messages += entry
@@ -312,7 +313,7 @@ private fun SupabaseWorkService.pokeLogEntry(row: MessageHistoryWithPokesRow, ki
     return MessagePokeLogEntry(
         id = id, peerUserID = peer, peerName = row.peerDisplayName?.ifEmpty { null } ?: "사용자", peerAvatarURL = SwiftURL.parse(row.peerAvatarUrl),
         createdAt = createdAt, isMine = isMine, kind = kind, isUnread = if (isMine) null else row.unread,
-        canSend = row.canSend, fromDeleted = row.fromDeleted == true,
+        canSend = row.canSend, fromDeleted = row.fromDeleted == true, peerDeleted = row.peerDeleted == true,
     )
 }
 

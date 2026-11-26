@@ -80,8 +80,11 @@ object DuelGroupText {
     /** 로비 신청 상대가 비었다: group 모드면 기다리는 방을 가리키는 한 줄, 아니면 그 게임의 지금 글. */
     fun lobbyEmpty(legacy: String, groupMode: Boolean): String = if (groupMode) lobbyGroupEmpty else legacy
 
-    /** 신고 하루 상한(서버 `rate_limit`). */
-    const val reportRateLimited: String = "오늘은 신고를 더 보낼 수 없어요 · 내일 다시 보내 주세요"
+    /**
+     * 신고 하루 상한(서버 `rate_limit` — group 길 `report_target`). 〔WP-19〕 다른 신고(메시지 · 그룹 이름 · 확성기)와 같은 한 줄(`BlockReportText`) —
+     * 같은 상한에 화면마다 다른 말을 하지 않는다. legacy 길(`report_content`)은 메시지 신고 판정을 그대로 탄다.
+     */
+    const val reportRateLimited: String = com.yehsung.aingcheck.core.rules.text.BlockReportText.reportRateLimited
 
     /** 판돈 짧은 이름: 0 → "판돈 없이", 그 밖 → "판돈 N". */
     fun stakeLabel(stake: Long): String = if (stake <= 0) stakeFree else "판돈 $stake"

@@ -8,6 +8,7 @@ package com.yehsung.aingcheck.core.stores.messages
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
 import com.yehsung.aingcheck.testkit.mock.PhoneForbiddenCalls
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,12 +31,13 @@ class WP17FocusModeTest {
         fun profileWrites(): List<RecordedRequest> = h.server.requests.filter { it.path == "/rest/v1/profiles" && it.method != "GET" }
     }
 
-    /** 내 집중 GET 과 set_focus_mode 의 응답(시험이 바꾼다). */
-    private class FocusReplies {
+    /** 내 집중 GET 과 set_focus_mode 의 응답(시험이 바꾼다). 〔WP-19〕 서버 문은 [bundle](기본 G06 — `set_focus_mode` 가 실린 묶음). */
+    private class FocusReplies(val mode: TestServerMode, var bundle: Int = ServerModeFixtures.FOCUS_BUNDLE) {
         var get: Reply = Reply.Json("""[{"focus_mode":false}]""")
         var getGate: CompletableDeferred<Unit>? = null
         val toggle = ArrayDeque<Reply>()
         fun route(r: RecordedRequest): Reply? = when {
+            r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> Reply.Json(ServerModeFixtures.withServerBundle(ServerModeFixtures.appBootstrap(mode), bundle))
             r.rpcName == "set_focus_mode" -> toggle.removeFirstOrNull() ?: Reply.Json("""{"status":"ok","focus_mode":false}""")
             r.method == "GET" && r.path == "/rest/v1/profiles" && r.query.any { it.first == "select" && it.second == "focus_mode" } ->
                 getGate?.let { Reply.Gate(it, get) } ?: get
@@ -43,9 +45,9 @@ class WP17FocusModeTest {
         }
     }
 
-    private suspend fun TestScope.rig(gate: Boolean = true, mode: TestServerMode = TestServerMode.legacy): Rig {
+    private suspend fun TestScope.rig(gate: Boolean = true, mode: TestServerMode = TestServerMode.legacy, bundle: Int = ServerModeFixtures.FOCUS_BUNDLE): Rig {
         val server = MessagesServer().apply { received("a1", peer, 0, unread = false) }
-        val focus = FocusReplies()
+        val focus = FocusReplies(mode, bundle)
         val h = StoreHarness(this) { r -> focus.route(r) ?: server.route(r) }
         h.serverMode = mode
         h.signIn()
@@ -168,6 +170,34 @@ class WP17FocusModeTest {
             assertTrue(r.store.showsFocusModeSwitch, "실패는 숨김이 아니다($reply)")
             r.store.focusSettingsDidDisappear()
             assertNull(r.store.focusModeNotice, "설정을 떠나면 실패 문구를 걷는다")
+        }
+    }
+
+    /**
+     * 〔판 10 · WP-19〕 `set_focus_mode` 는 서버 묶음 G06 부터다(계약 §10-2) — 서버 문의 `server_bundle` 이 6 미만이면(지금 운영 2) 설정 스위치 · 지금 탭 [집중] ·
+     * 대화 [끄기] · 목록 위 [끄기] 가 모두 숨고(한 판정 canToggleFocusMode) 부르지도 않는다. 사유 줄은 판 7 "맥에서 끄라" 문장. 두 모드 다. 기준선 = 6.
+     */
+    @Test
+    fun focusUiWaitsForServerBundle6(): Unit = runTest {
+        for (mode in listOf(TestServerMode.legacy, TestServerMode.group)) {
+            for (bundle in listOf(1, 2, 5)) {
+                val r = rig(mode = mode, bundle = bundle)
+                r.focus.get = Reply.Json("""[{"focus_mode":true}]""")
+                r.store.focusSettingsDidAppear()
+                advanceUntilIdle()
+                assertEquals(true, r.store.myFocusMode, "값은 읽는다(맥에서 켠 집중 — 보내기 잠금 재료)")
+                assertFalse(r.store.focusFunctionBundled, "$mode · 묶음 $bundle")
+                assertFalse(r.store.showsFocusModeSwitch, "G06 전인데 설정 스위치가 섰다($mode · $bundle)")
+                assertFalse(r.store.canToggleFocusMode)
+                assertFalse(r.store.showsFocusOffAction(peer), "G06 전인데 [끄기]가 섰다($mode · $bundle)")
+                assertEquals(MessageNoticeText.senderFocused, r.store.composerNotice(peer), "사유 줄은 판 7 '맥에서' 문장")
+                r.store.setMyFocusMode(false)
+                advanceUntilIdle()
+                assertEquals(0, r.toggles().size, "G06 전 서버에 set_focus_mode 를 불렀다($mode · $bundle)")
+            }
+            val ready = rig(mode = mode, bundle = ServerModeFixtures.FOCUS_BUNDLE)
+            assertTrue(ready.store.focusFunctionBundled)
+            assertTrue(ready.store.showsFocusModeSwitch, "G06 인데 스위치가 숨었다($mode)")
         }
     }
 

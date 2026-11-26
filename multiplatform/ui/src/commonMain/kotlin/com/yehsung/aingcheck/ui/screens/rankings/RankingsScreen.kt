@@ -158,7 +158,7 @@ fun RankingsScreen(
                     shape = SegmentedButtonDefaults.itemShape(index, boards.size),
                     modifier = Modifier.testTag(RankingsTags.SEGMENT_PREFIX + board.rawValue),
                     icon = {},
-                ) { Text(RankingsText.segmentTitle(board), maxLines = 1) }
+                ) { Text(RankingsText.segmentTitle(board, gate.groupWording), maxLines = 1) }
             }
         }
         Box(Modifier.testTag(RankingsTags.SECTION_PREFIX + store.board.rawValue)) {
@@ -236,7 +236,7 @@ internal const val DEFAULT_CHARACTER = "aing"
 
 /** 이름 + 센터 배지 + 칩. */
 @Composable
-internal fun NameLine(name: String, centerServerValue: String?, chips: List<RankingsChip>, modifier: Modifier = Modifier) {
+internal fun NameLine(name: String, centerServerValue: String?, chips: List<RankingsChip>, modifier: Modifier = Modifier, groupWording: Boolean = false) {
     val colors = AingTheme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(name, style = MaterialTheme.typography.titleSmall, color = colors.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
@@ -244,7 +244,7 @@ internal fun NameLine(name: String, centerServerValue: String?, chips: List<Rank
         chips.forEach { chip ->
             when (chip) {
                 RankingsChip.Me -> AingChipLabel(RankingsText.meChip, tint = colors.onAccentFill, background = colors.accentFill)
-                RankingsChip.MyTeam -> AingChipLabel(RankingsText.myTeamChip, tint = colors.accent)
+                RankingsChip.MyTeam -> AingChipLabel(RankingsText.myChip(groupWording), tint = colors.accent)
                 RankingsChip.PrivateUsage -> AingChipLabel(RankingsText.privateChip, tint = colors.label2, background = colors.fill)
                 RankingsChip.PrivateOurs -> AingChipLabel(RankingsText.privateOursChip, tint = colors.label2, background = colors.fill)
             }
@@ -342,7 +342,7 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
         }
         // 머리와 목록 사이 한 줄은 이번 주에도 늘 그린다(과거 주에만 생기면 ‹ 를 누를 때마다 목록이 튄다).
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 8.dp)) {
-            val note = RankingsText.leagueWeekNote(isPast, page.myTeamMissing)
+            val note = RankingsText.leagueWeekNote(isPast, page.myTeamMissing, store.groupsOpen)
             Text(note ?: "", style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.weight(1f))
             Text(RankingsText.leagueAverageHint, style = MaterialTheme.typography.bodySmall, color = colors.label2)
         }
@@ -355,15 +355,18 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
             InlineNotice(it, if (store.leagueNoticeIsError) NoticeKind.Warning else NoticeKind.Info, Modifier.padding(bottom = 8.dp))
         }
         if (entries.isEmpty()) {
-            EmptyCard(RankingsScreenRules.leagueEmpty(state, page.unfilteredCount.toInt(), isPast, store.league.isEmpty())) { scope.launch { store.loadLeague() } }
+            EmptyCard(RankingsScreenRules.leagueEmpty(state, page.unfilteredCount.toInt(), isPast, store.league.isEmpty(), store.groupsOpen)) { scope.launch { store.loadLeague() } }
         } else {
             if (state.hasFailed) InlineNotice(RankingsText.leagueFailedText(isPast), NoticeKind.Warning, Modifier.padding(bottom = 8.dp))
-            // 〔판 10〕 내 그룹 줄이 여럿이라 맨 위 · 맨 아래 줄도 강조될 수 있다 — 강조 바탕이 둥근 모서리 밖으로 새지 않게 자른다.
-            InsetGroup(Modifier.clip(RoundedCornerShape(AingDimens.groupRadius))) {
+            // 〔판 10〕 내 그룹 줄이 여럿이라 맨 위 · 맨 아래 줄도 강조될 수 있다 — 강조 바탕이 둥근 모서리 밖으로 새지 않게 자른다(group 만 —
+            // 〔WP-19〕 legacy 는 판 9 그림 그대로).
+            val groupWording = store.groupsOpen
+            InsetGroup(if (groupWording) Modifier.clip(RoundedCornerShape(AingDimens.groupRadius)) else Modifier) {
                 entries.forEachIndexed { index, entry ->
                     LeagueRow(
                         store.leagueDisplayRank(index, entry), entry, store.isMine(entry), store.isPrivateOurs(entry), index == entries.lastIndex, now,
                         onReport = if (store.canReport(entry)) ({ reporting = entry }) else null,
+                        groupWording = groupWording,
                     )
                 }
             }
@@ -407,19 +410,24 @@ private fun LeagueRow(
     isLast: Boolean,
     now: com.yehsung.aingcheck.core.wire.SwiftDate,
     onReport: (() -> Unit)? = null,
+    /** 〔WP-19〕 그룹 화면 문이 열렸다 — '내 그룹' 칩 · 센터 칩 없음(RG-01). 닫힌 동안(legacy)은 판 9 줄 그대로('우리 팀' · 센터 칩). */
+    groupWording: Boolean = false,
 ) {
     val colors = AingTheme.colors
     RankRow(
         rank, isMine = isMyTeam, isLast = isLast, faceBase = 36.dp,
-        description = RankingsText.leagueRowAccessibility(rank, entry, isMyTeam, now, privateOurs),
+        description = RankingsText.leagueRowAccessibility(rank, entry, isMyTeam, now, privateOurs, groupWording),
         actions = if (onReport != null) listOf(CustomAccessibilityAction(GroupListText.reportName) { onReport(); true }) else emptyList(),
         // 〔판 10 · 검토〕 운영자가 가린 바깥 그룹 이름(서버 null)은 빈 줄 대신 '이름을 가린 그룹'.
         face = { InitialAvatar(RankingsText.leagueName(entry), 36.dp) },
         content = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 〔판 10〕 센터 칩은 뺀다(리그에 센터 칸 없음 — RG-01).
-                    NameLine(RankingsText.leagueName(entry), null, RankingsScreenRules.leagueChips(isMyTeam, privateOurs), Modifier.weight(1f))
+                    // 〔판 10〕 group 은 센터 칩을 뺀다(리그에 센터 칸 없음 — RG-01). 〔WP-19〕 legacy 는 판 9 처럼 센터 칩을 그린다.
+                    NameLine(
+                        RankingsText.leagueName(entry), if (groupWording) null else entry.center, RankingsScreenRules.leagueChips(isMyTeam, privateOurs),
+                        Modifier.weight(1f), groupWording,
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(RankingsText.leagueValue(entry), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
                     if (onReport != null) {

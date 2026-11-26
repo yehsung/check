@@ -609,6 +609,10 @@ object MeText {
     const val profileTitle = "프로필"
     const val displayNameLabel = "별명"
     const val displayNameHelp = "팀 목록과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
+
+    /** 〔WP-19〕 그룹 화면 문이 열렸을 때 같은 줄(맥 `DisplayNameSettingsCopy.caption(groupWording:)` 과 같은 글자 — DV-09). */
+    const val displayNameHelpGroup = "그룹 현황과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
+    fun displayNameHelpText(group: Boolean): String = if (group) displayNameHelpGroup else displayNameHelp
     const val displayNameSave = "저장"
     const val displayNameEmpty = "별명을 입력해 주세요"
     const val displayNameTaken = DisplayNameText.taken
@@ -797,6 +801,12 @@ object MeText {
 
     /** 앱 표시 이름(Swift `CheckMobileIdentifiers.appDisplayName` — 홈 화면 이름과 같은 글자). */
     const val appDisplayName = "아잉체크"
+
+    // 〔판 10 · WP-19〕 그룹 화면 문이 열렸을 때의 같은 절(DV-09 — '팀' 낱말 없음). 코드 · 링크는 고른 그룹의 `team_mine.invite` 그대로(◇38 — 주소를 짓지
+    // 않는다), 공유 글은 초대 시트와 같은 한 벌(`GroupManageText.shareText`). 꺼낼 권한이 없으면 코드 칸은 '—'(초대 시트의 '그룹장·부그룹장만'과 짝).
+    const val groupSection = "그룹"
+    const val noGroup = "그룹 없음"
+    const val groupInviteCodeTitle = "초대 코드"
 
     fun inviteShareMessage(teamName: String?, code: String): String {
         val team = teamName?.let { "「$it」 " } ?: ""

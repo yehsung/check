@@ -101,6 +101,12 @@ data class ServerGateState(
     /** 그룹 화면(목록 · 전환 · 만들기 · 찾기 · 코드 · 설정 · 지금 탭 그룹 고르기 · 사람별 순위 · 링크 들어가기). */
     val groupsOpen: Boolean get() = gates.isGroupMode && gates.groupsUI
 
+    /**
+     * 〔판 10 · WP-19〕 화면 글자를 '그룹' 낱말로 읽을까(대표 DV-09 #d_rqHKpxTJvoil — 맥 `showsGroupScreens` · 아이폰 1.0.20 과 같은 규칙).
+     * 그룹 화면 문([groupsOpen])이 열렸을 때만 참 — 닫힌 동안(legacy)은 판 9 글자('팀')를 한 글자도 바꾸지 않는다. 위젯도 이 값을 따른다.
+     */
+    val groupWording: Boolean get() = groupsOpen
+
     /** 대화방(입구 · 안 읽은 수 · 대화방 푸시 토글). */
     val chatOpen: Boolean get() = groupsOpen && gates.teamChat
 
@@ -148,6 +154,9 @@ class ServerGate(private val prefs: KeyValueStore) {
 
     val mode: String get() = state.mode
     val groupsOpen: Boolean get() = state.groupsOpen
+
+    /** 〔WP-19〕 '그룹' 낱말(뜻은 [ServerGateState.groupWording]). */
+    val groupWording: Boolean get() = state.groupWording
     val chatOpen: Boolean get() = state.chatOpen
     val globalRankOpen: Boolean get() = state.globalRankOpen
     val stakeFreeOpen: Boolean get() = state.stakeFreeOpen

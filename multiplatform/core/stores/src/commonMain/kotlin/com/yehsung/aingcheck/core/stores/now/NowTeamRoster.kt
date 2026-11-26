@@ -84,10 +84,10 @@ data class NowTeamRoster(
 }
 
 object NowTeamRosterRules {
-    /** 표시 이름. 서버 이름이 비었거나 공백뿐이면 폴백 — 이니셜도 이름도 없는 빈 줄을 그리지 않는다. */
-    fun displayName(raw: String): String {
+    /** 표시 이름. 서버 이름이 비었거나 공백뿐이면 폴백 — 이니셜도 이름도 없는 빈 줄을 그리지 않는다. 〔WP-19〕 [group] 이면 '그룹원'(DV-09). */
+    fun displayName(raw: String, group: Boolean = false): String {
         val trimmed = raw.trim()
-        return trimmed.ifEmpty { NowText.teamMemberFallbackName }
+        return trimmed.ifEmpty { NowText.memberFallbackName(group) }
     }
 
     /**
@@ -109,6 +109,8 @@ object NowTeamRosterRules {
         now: SwiftDate,
         presenceAt: SwiftDate,
         collation: Collation,
+        /** 〔WP-19〕 그룹 화면 문이 열렸다(이름 없는 줄의 폴백 낱말). */
+        group: Boolean = false,
     ): NowTeamRoster {
         val directoryByID = LinkedHashMap<String, PokeDirectoryRow>()
         for (row in directory) if (row.userId !in directoryByID) directoryByID[row.userId] = row
@@ -121,7 +123,7 @@ object NowTeamRosterRules {
             val board = member.isFromGroupBoard
             NowTeamRosterRow(
                 id = member.id,
-                name = displayName(member.name),
+                name = displayName(member.name, group),
                 // board 줄의 사진은 서버가 정한 값만(null = 안 보여 줌 — person__card). 사람 목록으로 메우는 것은 옛 길뿐.
                 avatarURL = if (board) member.avatarURL else member.avatarURL ?: SwiftURL.parse(entry?.avatarUrl),
                 center = if (board) member.center else entry?.center,

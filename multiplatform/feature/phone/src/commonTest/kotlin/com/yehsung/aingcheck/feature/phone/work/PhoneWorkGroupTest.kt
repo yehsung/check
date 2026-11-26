@@ -186,7 +186,9 @@ class PhoneWorkGroupTest {
         h.app.work.clockIn()
         advanceUntilIdle()
         assertEquals(1, h.count("work_phone_start"))
-        assertEquals(NowText.workNeedsTeam, h.app.now.workNotice, "Phase A 전 서버의 no_team 은 그 뜻으로 말한다")
+        // 〔WP-19〕 그룹 화면 문이 열린 group 이라 '그룹' 낱말(DV-09) — 뜻은 같다(소속이 있어야 시작).
+        assertEquals("그룹에 들어가면 근무를 시작할 수 있어요", h.app.now.workNotice, "Phase A 전 서버의 no_team 은 그 뜻으로 말한다")
+        assertEquals(NowText.workNeeds(group = true), h.app.now.workNotice)
         h.assertClean()
     }
 

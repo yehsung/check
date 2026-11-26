@@ -24,6 +24,10 @@ object BlockReportText {
         BlockReportPlatform.mac -> listOf(blockedMessagesFact, "콕 찌르기·울트라를 서로 보낼 수 없어요", "콕 찌르기 목록과 오목 신청에서 서로 보이지 않아요")
     }
     const val blockConfirmScopeNote = "순위판·팀 현황의 이름은 그대로 남아요."
+
+    /** 〔WP-19〕 그룹 화면 문이 열렸을 때 같은 줄(맥 '그룹 현황' 낱말 — DV-09). legacy 는 위 판 9 글자. */
+    const val blockConfirmScopeNoteGroup = "순위판·그룹 현황의 이름은 그대로 남아요."
+    fun blockConfirmScopeNoteText(group: Boolean): String = if (group) blockConfirmScopeNoteGroup else blockConfirmScopeNote
     fun blockedListPath(platform: BlockReportPlatform): String = when (platform) {
         BlockReportPlatform.phone -> "나 → 설정 → 차단한 사람"
         BlockReportPlatform.mac -> "설정 → 차단한 사람"

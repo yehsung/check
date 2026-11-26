@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.stores.groups.GroupManageText
+import com.yehsung.aingcheck.core.stores.groups.GroupPermissions
 import com.yehsung.aingcheck.core.stores.me.CenterSettingsRowState
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.MeText
@@ -47,6 +49,7 @@ import com.yehsung.aingcheck.core.stores.me.rankSwitches
 import com.yehsung.aingcheck.core.stores.me.setRankSwitch
 import com.yehsung.aingcheck.core.stores.me.showsDuelGroupSwitch
 import com.yehsung.aingcheck.core.stores.me.showsGlobalRankSwitches
+import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import com.yehsung.aingcheck.core.wire.models.RankBoardKind
 import com.yehsung.aingcheck.core.wire.models.RankScope
 import com.yehsung.aingcheck.core.stores.me.loadMyCenterIfNeeded
@@ -89,6 +92,11 @@ object SettingsTags {
     /** 〔판 10 · WP-17〕 '집중 모드' 스위치. */
     const val FOCUS_MODE = "settings-focus-mode"
 
+    /** 〔WP-19〕 그룹 절(group) · 코드 칸 · [초대 링크 보내기]. */
+    const val GROUP_INVITE = "settings-group-invite"
+    const val GROUP_INVITE_CODE = "settings-group-invite-code"
+    const val GROUP_INVITE_SHARE = "settings-group-invite-share"
+
     /** 〔판 10〕 순위 공개 스위치(`settings-rank:token.global` 꼴). */
     fun rankSwitch(board: String, scope: String) = "settings-rank:$board.$scope"
     fun appearance(raw: String) = "settings-appearance:$raw"
@@ -108,7 +116,35 @@ object SettingsRules {
 
     /** 계정 삭제 행을 누를 수 있는가 — 로그아웃·삭제가 도는 동안은 잠근다. */
     fun accountDeletionEnabled(isSigningOut: Boolean, isDeletingAccount: Boolean): Boolean = !isSigningOut && !isDeletingAccount
+
+    /**
+     * 〔판 10 · WP-19〕 소속 센터 줄을 세울까. 조립이 켰고([enabled] — Android 만) · 그룹 화면 문이 닫혔으면(legacy) 판 9 그대로 세운다.
+     * 문이 열리면 센터는 소마(운영자 관리 그룹 — `admin_managed`) 안에서만 쓰이므로(RG-01) 그런 그룹에 든 사람에게만 세운다.
+     */
+    fun showsCenterRow(enabled: Boolean, groupWording: Boolean, groups: List<GroupSummary>): Boolean =
+        enabled && (!groupWording || groups.any { it.adminManaged == true })
+
+    /**
+     * 〔판 10 · WP-19〕 그룹 절 한 벌(그룹 화면 문이 열렸을 때). [group] = 고른 그룹(세션 프로필 `team_mine` 줄 — 바뀌면 바로 따라간다). 초대 시트와 같은
+     * 권한 판정(`GroupPermissions.canShareInvite` — 서버가 invite 를 준 사람 · 운영자 관리 그룹 아님 · 정지 아님)일 때만 코드와 [공유] — 아니면 코드 칸 '—'.
+     * 링크는 서버 값 그대로(◇38), 없으면 공유 글은 코드만 싣는다.
+     */
+    fun groupInvite(group: GroupSummary?, suspended: Boolean): GroupInviteRow {
+        val name = group?.let { GroupManageText.displayName(it.name) } ?: MeText.noGroup
+        val invite = group?.invite
+        val code = invite?.code?.takeIf { it.isNotEmpty() }
+        val shareable = group != null && invite != null && GroupPermissions.of(group, suspended).canShareInvite &&
+            (code != null || !invite.link.isNullOrEmpty())
+        return GroupInviteRow(
+            name = name,
+            codeText = if (shareable) code ?: "—" else "—",
+            shareText = if (shareable) GroupManageText.shareText(group?.name, invite?.link, code) else null,
+        )
+    }
 }
+
+/** 〔WP-19〕 설정 그룹 절의 값(이름 · 코드 칸 · 공유 글 — null 이면 [공유] 단추가 없다). */
+data class GroupInviteRow(val name: String, val codeText: String, val shareText: String?)
 
 @Composable
 fun SettingsScreen(
@@ -126,6 +162,9 @@ fun SettingsScreen(
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    // 〔WP-19〕 그룹 화면 문 · 내 그룹(소속 센터 줄 · 그룹 절 글자) — 켜는 날 · 소속이 바뀌면 다시 그린다.
+    val gate by store.context.serverGate.stateFlow.collectAsState()
+    val profile by store.context.sessionStore.profileFlow.collectAsState()
     Column(
         modifier.background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
@@ -135,7 +174,7 @@ fun SettingsScreen(
         if (notifications != null) notifications()
         AppearanceSection(appearance)
         TeamSection(store, actions)
-        AccountSection(store, actions, showsCenterRow)
+        AccountSection(store, actions, SettingsRules.showsCenterRow(showsCenterRow, gate.groupWording, profile?.groups.orEmpty()))
         InsetGroup {
             GroupRow(divider = if (showsTermsRow) RowDivider.Card else RowDivider.None, onClick = { actions.openUrl(MeText.privacyPolicyURL) }, modifier = Modifier.testTag(SettingsTags.PRIVACY_POLICY)) {
                 ChevronRowContent(MeText.privacyPolicy, trailingIcon = AppIcon.NorthEast)
@@ -313,6 +352,12 @@ private fun AppearanceSection(appearance: AppearanceStore) {
 
 @Composable
 private fun TeamSection(store: MeStore, actions: SettingsActions) {
+    // 〔판 10 · WP-19〕 그룹 화면 문이 열리면 그룹 절(고른 그룹의 서버 초대 링크) — 닫힌 동안(legacy)은 아래 판 9 팀 절 그대로.
+    val gate by store.context.serverGate.stateFlow.collectAsState()
+    if (gate.groupWording) {
+        GroupInviteSection(store, actions, gate.isSuspended)
+        return
+    }
     val colors = AingTheme.colors
     val code = store.inviteCode
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
@@ -337,6 +382,41 @@ private fun TeamSection(store: MeStore, actions: SettingsActions) {
                         AingIcon(AppIcon.IosShare, contentDescription = null, size = 18.dp)
                         Spacer(Modifier.width(6.dp))
                         Text(MeText.inviteCodeShare)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 〔판 10 · WP-19〕 그룹 절(group): 고른 그룹 이름 · 초대 코드(권한 없으면 '—') · [초대 링크 보내기](서버 링크 그대로). 절 모양은 판 9 팀 절과 같다. */
+@Composable
+private fun GroupInviteSection(store: MeStore, actions: SettingsActions, suspended: Boolean) {
+    val colors = AingTheme.colors
+    val profile by store.context.sessionStore.profileFlow.collectAsState()
+    val row = SettingsRules.groupInvite(profile?.selectedGroup, suspended)
+    Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2), modifier = Modifier.testTag(SettingsTags.GROUP_INVITE)) {
+        SectionTitle(MeText.groupSection)
+        InsetGroup {
+            GroupRow {
+                Text(row.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
+            }
+            GroupRow(divider = if (row.shareText != null) RowDivider.Card else RowDivider.None) {
+                Text(MeText.groupInviteCodeTitle, style = MaterialTheme.typography.bodyMedium, color = colors.label2, modifier = Modifier.weight(1f))
+                val known = row.codeText != "—"
+                Text(
+                    row.codeText,
+                    style = if (known) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium,
+                    color = if (known) colors.label else colors.label2,
+                    modifier = Modifier.testTag(SettingsTags.GROUP_INVITE_CODE),
+                )
+            }
+            row.shareText?.let { text ->
+                GroupRow(divider = RowDivider.None) {
+                    FilledTonalButton(onClick = { actions.share(text) }, modifier = Modifier.fillMaxWidth().testTag(SettingsTags.GROUP_INVITE_SHARE)) {
+                        AingIcon(AppIcon.IosShare, contentDescription = null, size = 18.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(GroupManageText.shareLink)
                     }
                 }
             }

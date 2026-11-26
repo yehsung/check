@@ -169,6 +169,8 @@ data class MessageHistoryReadsRow(
     @SerialName("can_send") val canSend: Boolean? = null,
     /** 〔판 10 · WP-11〕 `from_deleted`(보낸 사람 탈퇴 — MV-06). */
     @SerialName("from_deleted") val fromDeleted: Boolean? = null,
+    /** 〔판 10 · WP-19〕 `peer_deleted`(그 줄의 상대가 더는 계정이 없다 — 내가 보낸 줄에도 붙는다, 계약 §13-7 G05). legacy 표 반환 함수는 false 로 싣는다. */
+    @SerialName("peer_deleted") val peerDeleted: Boolean? = null,
 )
 
 /** mark_messages_read 본문 — `p_through` 가 null 이면 키째 뺀다(합성 인코더). */
@@ -202,6 +204,8 @@ data class MessageUnreadSummaryResponse(
         @SerialName("can_send") val canSend: Boolean? = null,
         /** 〔판 10 · WP-11〕 그 상대가 탈퇴했다(group 모드만). */
         @SerialName("from_deleted") val fromDeleted: Boolean? = null,
+        /** 〔판 10 · WP-19〕 `peer_deleted`(그 줄의 상대가 더는 계정이 없다 — 내가 보낸 줄에도 붙는다, 계약 §13-7 G05). legacy 표 반환 함수는 false 로 싣는다. */
+        @SerialName("peer_deleted") val peerDeleted: Boolean? = null,
     )
 
     /** ok 일 때만. 빈 id·0 이하 count 는 버리고, total 이 없으면 행 합. */
@@ -214,7 +218,7 @@ data class MessageUnreadSummaryResponse(
                 if (id.isNullOrEmpty() || count == null || count <= 0) return@mapNotNull null
                 MessageUnreadPeer(
                     peerUserID = id, count = count, lastMessageAt = peer.lastEpochMs?.let { SwiftDate(it / 1000) },
-                    canSend = peer.canSend, fromDeleted = peer.fromDeleted == true,
+                    canSend = peer.canSend, fromDeleted = peer.fromDeleted == true, peerDeleted = peer.peerDeleted == true,
                 )
             }
             return MessageUnreadSummary(total = maxOf(0L, total ?: rows.sumOf { it.count }), peers = rows)
@@ -240,6 +244,8 @@ data class MessageUnreadPeer(
     val lastMessageAt: SwiftDate?,
     val canSend: Boolean? = null,
     val fromDeleted: Boolean = false,
+    /** 〔판 10 · WP-19〕 그 상대가 탈퇴했다(`peer_deleted` — 요약 줄). */
+    val peerDeleted: Boolean = false,
 )
 
 // ---------------------------------------------------------------- 찌르기 기록(v0.3.65 — message_history_with_pokes · mark_conversation_read)
@@ -284,6 +290,8 @@ data class MessagePokeLogEntry(
     val canSend: Boolean? = null,
     /** 〔판 10 · WP-11〕 이 찌르기를 보낸 사람이 탈퇴했다. */
     val fromDeleted: Boolean = false,
+    /** 〔판 10 · WP-19〕 이 줄의 상대가 탈퇴했다(`peer_deleted` — 내가 보낸 줄에도). */
+    val peerDeleted: Boolean = false,
 )
 
 /**
@@ -308,6 +316,8 @@ data class MessageHistoryWithPokesRow(
     val canSend: Boolean? = null,
     /** 〔판 10 · WP-11〕 `from_deleted`(보낸 사람 탈퇴). */
     val fromDeleted: Boolean? = null,
+    /** 〔판 10 · WP-19〕 `peer_deleted`(그 줄의 상대가 더는 계정이 없다 — 내가 보낸 줄에도 붙는다, 계약 §13-7 G05). legacy 표 반환 함수는 false 로 싣는다. */
+    val peerDeleted: Boolean? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<MessageHistoryWithPokesRow>("MessageHistoryWithPokesRow") {
         override fun deserialize(decoder: Decoder): MessageHistoryWithPokesRow {
@@ -332,6 +342,7 @@ data class MessageHistoryWithPokesRow(
                 // 디코드 줄과 칸을 함께(INV-SupabaseWorkModels-27bf4155 와 같은 함정) — 칸마다 lossy.
                 canSend = c.lossyBool("can_send"),
                 fromDeleted = c.lossyBool("from_deleted"),
+                peerDeleted = c.lossyBool("peer_deleted"),
             )
         }
     }

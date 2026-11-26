@@ -65,9 +65,17 @@ object SignUpText {
     const val teamName: String = "팀 이름"
     const val weeklyGoal: String = "주간 목표"
 
-    /** 가입 화면의 초대 코드 칸(선택 — 비워도 가입된다, A-21). */
+    /** 가입 화면의 초대 코드 칸(선택 — 비워도 가입된다, A-21). 그룹 화면 문이 열렸을 때(group) 글자. */
     const val inviteCode: String = "초대 코드 (선택)"
     const val inviteCodeHelp: String = "초대 코드가 있으면 넣어 주세요 · 없어도 가입할 수 있어요"
+
+    /** 〔WP-19〕 같은 칸의 legacy 글자(DV-09 — 켜기 전은 판 9 낱말 '팀 코드'). */
+    const val teamCodeOptional: String = "팀 코드 (선택)"
+    const val teamCodeHelp: String = "팀 코드가 있으면 넣어 주세요 · 없어도 가입할 수 있어요"
+
+    /** 〔WP-19〕 [group] = `ServerGateState.groupWording`(로그인 전은 `client_release` 문). */
+    fun inviteCodeLabel(group: Boolean): String = if (group) inviteCode else teamCodeOptional
+    fun inviteCodeHelpText(group: Boolean): String = if (group) inviteCodeHelp else teamCodeHelp
 
     // ---------------------------------------------------------------- 가드 문구(입력 셋 → 별명 이유 → 만 14세 → 약관)
 

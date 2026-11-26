@@ -105,7 +105,7 @@ class PhoneInviteLinkTest {
         advanceUntilIdle()
         assertFalse(now.blocksWorkForNoTeam)
         assertEquals(NowText.inviteLinkSoon, now.inviteLinkNotice)
-        assertEquals("그룹 초대 링크는 곧 열려요", NowText.inviteLinkSoon)
+        assertEquals("초대 링크는 곧 열려요", NowText.inviteLinkSoon, "문이 닫힌 동안의 줄 — '그룹' 낱말 없음(DV-09)")
         // 무소속 → 카드가 코드를 들고 선다 → 한 줄 없음.
         memberships = "[]"
         now.refresh()

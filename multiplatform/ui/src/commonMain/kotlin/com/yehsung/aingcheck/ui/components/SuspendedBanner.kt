@@ -36,6 +36,11 @@ object SuspendedBannerText {
     /** 무엇이 쉬는지 — 개인 기능은 그대로, 그룹 · 보내기만 쉰다. 제보는 연다(WBS §1-2). */
     const val scope: String = "정지가 끝날 때까지 그룹 들어가기와 보내기를 쉬어요 · 제보는 지금도 보낼 수 있어요"
 
+    /** 〔WP-19〕 그룹 화면 문이 닫힌 동안(legacy — 그룹 입구가 없다)의 같은 줄. '그룹' 낱말을 쓰지 않는다(DV-09). */
+    const val scopeLegacy: String = "정지가 끝날 때까지 보내기를 쉬어요 · 제보는 지금도 보낼 수 있어요"
+
+    fun scope(group: Boolean): String = if (group) scope else scopeLegacy
+
     /** `until` 이 없을 때(무기한 — 제안 Q29). */
     const val noEnd: String = "끝나는 날이 정해지지 않았어요"
 
@@ -58,7 +63,7 @@ object SuspendedBannerText {
 
 /** 정지 안내 띠(위험 틴트 바탕 · 금지 기호 · 제목 · 언제까지/이유 · 쉬는 것). */
 @Composable
-fun SuspendedBanner(suspension: Suspension, modifier: Modifier = Modifier) {
+fun SuspendedBanner(suspension: Suspension, modifier: Modifier = Modifier, groupWording: Boolean = false) {
     val colors = AingTheme.colors
     Row(
         modifier
@@ -77,7 +82,7 @@ fun SuspendedBanner(suspension: Suspension, modifier: Modifier = Modifier) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label, modifier = Modifier.testTag(SuspendedBannerTags.DETAIL))
             }
             // 안드로이드는 어절 단위로 꺾는다(안내 줄과 같은 규칙 — 음절 사이에서 꺾이면 "제 / 보는"이 된다). 데스크톱은 손대지 않는다.
-            Text(SuspendedBannerText.scope, style = MaterialTheme.typography.bodySmall.noticeLineBreak(), color = colors.label2)
+            Text(SuspendedBannerText.scope(groupWording), style = MaterialTheme.typography.bodySmall.noticeLineBreak(), color = colors.label2)
         }
     }
 }

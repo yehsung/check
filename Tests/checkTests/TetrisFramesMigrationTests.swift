@@ -92,9 +92,10 @@ private func tfMD5(_ text: String) -> String {
 
 private func tfDefinition(_ name: String, in sql: String) -> (header: String, body: String)? {
     let head = "create or replace function public.\(name)("
-    guard let start = sql.range(of: head, options: .backwards)?.lowerBound else { return nil }
+    // 대소문자 무시 — G1 판(20261127…)은 pg_get_functiondef 꼴 `CREATE OR REPLACE FUNCTION … AS $function$` 다(11-26 확성기 시험과 같은 틈).
+    guard let start = sql.range(of: head, options: [.backwards, .caseInsensitive])?.lowerBound else { return nil }
     let rest = sql[start...]
-    guard let asRange = rest.range(of: "as $") else { return nil }
+    guard let asRange = rest.range(of: "as $", options: .caseInsensitive) else { return nil }
     let tagStart = rest.index(before: asRange.upperBound)
     guard let tagEnd = rest[rest.index(after: tagStart)...].firstIndex(of: "$") else { return nil }
     let tag = String(rest[tagStart...tagEnd])
@@ -168,10 +169,17 @@ struct TetrisFramesMigrationTests {
         #expect(mine.contains("is distinct from '\(tfMD5(due.body))'"), "tetris__due 핀이 정본 md5 가 아니다")
         #expect(tfFlat(try #require(tfDefinition("tetris_protocol", in: duel)).body) == "select 1", "프로토콜 정본이 1 이 아니다")
         let mineName = try #require(tfFileName())
+        // 11-26 G1 판(G03 20261127100300)이 tetris__state 를 대문자로 다시 정의한다(avatar_url 을 person__card 로 — 계약 §2-1).
+        //   파일 이름을 박지 않는다: 뒤 파일이 다시 정의하면 그 본문이 이 파일의 치환(new 글, 바이트)을 모두 지녀야 한다. 치환표가 없는 함수는 덮으면 안 된다.
         for file in tfChain() where file > mineName {
             let later = try tfRaw(file)
             for name in ["tetris_report", "tetris__state", "tetris_frame_allowed"] {
-                #expect(tfDefinition(name, in: later) == nil, Comment(rawValue: "\(file) 이 \(name) 을 덮는다 — 이 시험의 치환표를 그 파일로 옮겨라"))
+                guard let redefined = tfDefinition(name, in: later) else { continue }
+                let patches = tfPatches.first(where: { $0.name == name })?.patches ?? []
+                #expect(!patches.isEmpty, Comment(rawValue: "\(file) 이 \(name) 을 덮는다 — 이 시험의 치환표를 그 파일로 옮겨라"))
+                for patch in patches {
+                    #expect(redefined.body.contains(patch.new), Comment(rawValue: "\(file) 의 \(name) 이 이 파일의 치환을 잃었다: \(patch.new.prefix(80))"))
+                }
             }
         }
     }

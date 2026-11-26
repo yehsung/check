@@ -139,6 +139,30 @@ private func functionBody(of function: String, in sql: String) -> String? {
     return String(after[bodyStart..<close.lowerBound])
 }
 
+/// 차단(blocked_between) · 숨김 격리(same_visibility)를 지나는 판정 함수 — 11-26 G1 판(G03)이 게이트를 옮긴 곳(계약 §2-1).
+/// 각 함수의 **최종 정의**(모든 파일 · 대소문자 무시)로 잰다: 두 술어를 직접 부르거나, 부르는 후보 판정 함수가 모두 그런 함수다
+/// (duel__reach = reach__can ∨ room__via → room__can). 최종 정의가 술어를 잃으면 묶음에서 빠져 그 함수를 부르는 재정의가 빨개진다.
+private func blockGatedPredicates() throws -> Set<String> {
+    let candidates = ["reach__can", "reach__peers", "room__can", "room__via", "duel__reach", "lobby__others"]
+    var bodies: [String: String] = [:]
+    for file in try migrationFiles() {
+        let sql = try String(contentsOf: file, encoding: .utf8)
+        for name in candidates {
+            if let body = functionBody(of: name, in: sql) { bodies[name] = codeLines(body).joined(separator: "\n") }
+        }
+    }
+    var gated = Set(bodies.filter { $0.value.contains("blocked_between") && $0.value.contains("same_visibility(") }.keys)
+    var changed = true
+    while changed {
+        changed = false
+        for (name, body) in bodies where !gated.contains(name) {
+            let called = candidates.filter { $0 != name && body.contains("public.\($0)(") }
+            if !called.isEmpty && called.allSatisfy(gated.contains) { gated.insert(name); changed = true }
+        }
+    }
+    return gated
+}
+
 /// 이 파일보다 **앞** 번호의 마이그레이션 중 그 함수를 마지막으로 정의한 파일(= 정본).
 private func canonicalSource(of function: String) throws -> (file: URL, body: String) {
     var found: (URL, String)?
@@ -352,13 +376,18 @@ func 이_파일이_고친_아홉_함수의_최종_정의다() throws {
     // 뒤 번호 파일이 다시 정의하면 차단 게이트가 조용히 사라진다(20260917140000 이 그렇게 검사를 지운 전례).
     var laterRedefinitions: [String] = []
     var allowedSeen: Set<String> = []
+    let gated = try blockGatedPredicates()
     for file in try migrationFiles() where file.lastPathComponent > blockMigrationName {
         let sql = try String(contentsOf: file, encoding: .utf8)
         for function in gatedFunctions {
             guard let body = functionBody(of: function, in: sql) else { continue }
             let key = "\(file.lastPathComponent):\(function)"
             guard let required = laterRedefinitionsAllowed[key] else {
-                laterRedefinitions.append(key)
+                // 목록에 없는 재정의(11-26 G1 판 20261127… 등 — 파일 이름을 박지 않는다)는 차단 게이트를 **지니는지**로 잰다:
+                // 본문이 blocked_between 을 직접 부르거나, 차단 · 숨김 격리를 지나는 판정 함수(reach__can 등 — 그 함수의 최종 정의로 잼)를 부른다.
+                let code = codeLines(body).joined(separator: "\n")
+                let gate = code.contains("blocked_between") || gated.contains { code.contains("public.\($0)(") }
+                if !gate { laterRedefinitions.append(key) }
                 continue
             }
             allowedSeen.insert(key)
@@ -369,7 +398,11 @@ func 이_파일이_고친_아홉_함수의_최종_정의다() throws {
         }
     }
     #expect(laterRedefinitions.isEmpty,
-            "이 파일 뒤에서 다시 정의된 함수가 있다: \(laterRedefinitions). 그 파일에도 차단 게이트를 넣고 이 테스트를 옮겨라.")
+            "이 파일 뒤에서 다시 정의하면서 차단 게이트(blocked_between · 판정 함수 \(gated.sorted()))를 잃은 함수가 있다: \(laterRedefinitions).")
+    // 비교 기준선: 판정 함수 묶음이 비면 위 검사는 blocked_between 글자만 본다 — G1 판(reach__can)이 있는 체인에서는 비면 안 된다.
+    if try migrationFiles().contains(where: { functionBody(of: "reach__can", in: try String(contentsOf: $0, encoding: .utf8)) != nil }) {
+        #expect(gated.contains("reach__can"), "reach__can 이 체인에 있는데 차단 · 숨김 격리를 지나는 판정 함수로 안 잡힌다")
+    }
     // 허용 목록의 항목이 실제로 없으면 목록이 낡은 것이다(파일 이름을 바꾸고 목록을 안 고치면 검사가 공허하게 초록이 된다).
     #expect(allowedSeen == Set(laterRedefinitionsAllowed.keys), "허용 목록에 있는데 파일에 없는 재정의: \(Set(laterRedefinitionsAllowed.keys).subtracting(allowedSeen))")
 }
@@ -387,7 +420,17 @@ func 로비_도우미는_정본_술어로만_거른다() throws {
         if let body = functionBody(of: "lobby__others", in: sql) { last = (file.lastPathComponent, body) }
     }
     let found = try #require(last, "lobby__others 를 정의하는 파일이 없다 — 로비 4종이 이 도우미를 조인한다")
-    let code = codeLines(found.body).joined(separator: "\n")
+    var code = codeLines(found.body).joined(separator: "\n")
+    // 11-26 G1 판(G03 20261127100300)은 도우미가 사람 목록 판정 함수 reach__peers(p_uid) 하나를 지난다 — 그러면 정본 술어는
+    // reach__peers 의 **최종 정의**에서 잰다(같은 직접 조회 금지도 그 본문에 건다).
+    if code.contains("public.reach__peers(p_uid)") && !code.contains("public.blocked_between(p_uid, p.id)") {
+        var peers: (file: String, body: String)?
+        for file in try migrationFiles() {
+            if let body = functionBody(of: "reach__peers", in: try String(contentsOf: file, encoding: .utf8)) { peers = (file.lastPathComponent, body) }
+        }
+        let delegate = try #require(peers, "\(found.file): 로비 도우미가 부르는 reach__peers 의 정의가 없다")
+        code += "\n" + codeLines(delegate.body).joined(separator: "\n")
+    }
     #expect(code.contains("public.blocked_between(p_uid, p.id)"),
             "\(found.file): 로비 도우미의 차단 판정이 blocked_between 을 지나지 않는다(차단은 양방향 — 한 함수만)")
     #expect(code.contains("public.same_visibility(p_uid, p.id)"),

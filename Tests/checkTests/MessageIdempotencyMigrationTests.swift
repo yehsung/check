@@ -119,11 +119,25 @@ struct MessageIdempotencyMigrationTests {
             .filter { $0.pathExtension == "sql" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         var finalFile: String?
+        var finalDefinition: (arguments: String, body: String)?
         for file in files {
             let code = idemStripLineComments(try String(contentsOf: file, encoding: .utf8))
-            if idemSendMessageDefinition(in: code) != nil { finalFile = file.lastPathComponent }
+            if let found = idemSendMessageDefinition(in: code) { finalFile = file.lastPathComponent; finalDefinition = found }
         }
-        #expect(finalFile == idemFinalDefinitionName, "send_message 의 최종 정의가 \(finalFile ?? "없음") 이다 — 뒤 번호 파일이 멱등 키 · 보낸이 집중 차단을 되돌린다")
+        // 파일 이름을 박지 않는다(11-26 G1 판: G03 · G05 가 대문자로 다시 정의) — 최종 정의가 보낸이 집중 파일이거나 그 뒤이고,
+        // 멱등 키 계약(3인자 · 키 기본값 null · 보낸이로 묶인 키 조회 · on conflict do nothing)과 보낸이 집중 조각을 지니는지 잰다.
+        let last = try #require(finalDefinition, "send_message 의 최종 정의가 없다")
+        #expect((finalFile ?? "") >= idemFinalDefinitionName, "send_message 의 최종 정의가 \(finalFile ?? "없음") 이다 — 보낸이 집중 차단보다 앞이다")
+        let lastArguments = last.arguments.split(separator: ",")
+            .map { idemSquash(String($0)).lowercased().replacingOccurrences(of: "null::uuid", with: "null") }
+        #expect(lastArguments == ["p_to uuid", "p_body text", "p_client_message_id uuid default null"],
+                "send_message 최종 정의(\(finalFile ?? ""))의 인자가 멱등 키 계약과 다르다: \(lastArguments)")
+        let lastBody = idemSquash(last.body).lowercased()
+        for token in ["where m.from_user = uid and m.client_message_id = p_client_message_id",
+                      "on conflict (from_user, client_message_id) where client_message_id is not null do nothing",
+                      "if exists (select 1 from public.profiles where id = uid and focus_mode) then return jsonb_build_object('status','sender_focused');"] {
+            #expect(lastBody.contains(token), "send_message 최종 정의(\(finalFile ?? ""))에 '\(token)' 이 없다 — 뒤 번호 파일이 멱등 키 · 보낸이 집중 차단을 되돌린다")
+        }
 
         let code = idemStripLineComments(try idemMigrationRaw())
         let definition = try #require(idemSendMessageDefinition(in: code), "이 파일에 send_message create 헤더가 없다")

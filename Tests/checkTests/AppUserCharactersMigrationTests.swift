@@ -200,16 +200,33 @@ func 캐릭터표_마이그레이션은_기존_함수_표_권한에_손대지_�
                       "revoke select", "revoke update"] {
         #expect(!flat.contains(forbidden), "이 파일이 '\(forbidden)' 을 한다 — 새 함수 하나 말고는 아무것도 바꾸지 않는다")
     }
-    // 뒤 파일이 이 함수를 다시 정의하면(가시성·차단 규칙이 바뀔 수 있다) 이 계약을 그 파일에도 걸어야 한다.
+    // 뒤 파일이 이 함수를 다시 정의하면(가시성·차단 규칙이 바뀔 수 있다) 이 계약을 그 파일에도 건다 — 파일 이름을 박지 않고
+    // '모든 파일 중 마지막 정의'(대소문자 무시)에 대해 잰다. 11-26: G03(20261127100300)이 pg_get_functiondef 꼴 대문자로 다시 정의한다.
     var defining: [String] = []
+    var latest: String?
     for file in try aucMigrationFiles() {
-        let sql = aucStripLineComments(try String(contentsOf: file, encoding: .utf8)).lowercased()
-        if sql.contains("create or replace function public.app_user_characters(")
-            || sql.contains("create function public.app_user_characters(") {
+        let flatFile = aucSquash(aucStripLineComments(try String(contentsOf: file, encoding: .utf8))).lowercased()
+        if flatFile.contains("create or replace function public.app_user_characters(")
+            || flatFile.contains("create function public.app_user_characters(") {
             defining.append(file.lastPathComponent)
+            latest = aucFunctionDefinition("app_user_characters", in: flatFile)
         }
     }
-    #expect(defining == [aucMigrationName], "app_user_characters 를 정의하는 파일이 바뀌었다: \(defining)")
+    #expect(defining.first == aucMigrationName, "app_user_characters 를 처음 정의하는 파일이 바뀌었다: \(defining)")
+    let last = try #require(latest, "app_user_characters 의 마지막 정의를 못 읽었다: \(defining)")
+    // pg_get_functiondef 꼴(`SECURITY DEFINER` · `SET search_path TO 'public'`)과 손 글 꼴을 같은 글로 본다.
+    let normalized = last.replacingOccurrences(of: "set search_path to 'public'", with: "set search_path = public")
+    #expect(normalized.hasPrefix("create or replace function public.app_user_characters() returns table(user_id uuid, \"character\" text)"),
+            "마지막 정의(\(defining.last ?? ""))의 반환 칸이 바뀌었다 — 클라 디코더와 다시 맞춰라")
+    #expect(normalized.contains("security definer") && normalized.contains("set search_path = public") && normalized.contains(" stable "),
+            "마지막 정의(\(defining.last ?? ""))가 definer · search_path 고정 · stable 이 아니다")
+    #expect(normalized.contains("where auth.uid() is not null"), "마지막 정의(\(defining.last ?? ""))가 로그인 없이도 돈다")
+    #expect(normalized.contains("select p.id, p.character from public.profiles p") && !normalized.contains("coalesce(p.character"),
+            "마지막 정의(\(defining.last ?? ""))가 원문(null 포함)을 싣지 않는다")
+    #expect(!normalized.contains("blocked_between") && !normalized.contains("user_blocks"),
+            "마지막 정의(\(defining.last ?? ""))가 차단을 직접 거른다 — 차단당한 사람 화면에서 차단한 사람만 이니셜이 된다")
+    #expect(!normalized.contains("p.id <> auth.uid()") && !normalized.contains("p.id != auth.uid()"),
+            "마지막 정의(\(defining.last ?? ""))가 나를 뺀다")
 }
 
 // MARK: - 프로브 규약

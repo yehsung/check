@@ -534,6 +534,11 @@ func 계정삭제는_진행_중_오목_판을_기권_정산한_뒤에_auth_users
 /// 둘 다 "작성자만 지우고 본문은 남긴다"(익명화)가 의도된 동작이고, 각 마이그레이션의 §0/§8 이 같은 예외를 카탈로그
 /// 단언에도 적어 둔다. 새 예외를 더하려면 그 파일 머리말에 이유를 적고 여기에도 적어라(셋째 큐브 · 넷째·다섯째 마작이 그렇게 들어왔다).
 private let deleteAccountSetNullExceptions: [(file: String, columnPrefix: String)] = [
+    // 일곱째 · 여덟째(11-26 G1 판 G02 20261127100200 — 운영 11-26 적용): 근무 세션 · 근무 상태의 팀 칸(work_sessions.team_id ·
+    // work_statuses.team_id). 팀이 사라져도 근무 행은 남기고 팀 칸만 비운다(G02 '근무를 사람 단위로' — team_id null 허용).
+    // set null 은 삭제를 막지 않고, 사람 칸 FK 는 이 검사가 따로 cascade 로 잰다. 그 파일 머리말 ① 과 사후 단언('teams FK 가 on delete set null')이 적는다.
+    ("20261127100200_g1_02_work_person.sql", "add constraint work_sessions_team_id_fkey foreign key (team_id) references public.teams(id)"),
+    ("20261127100200_g1_02_work_person.sql", "add constraint work_statuses_team_id_fkey foreign key (team_id) references public.teams(id)"),
     ("20260910120000_feedback_reports.sql", "user_id uuid references auth.users(id)"),
     ("20260918180000_blocks_and_reports.sql", "reporter uuid references auth.users(id)"),
     // 셋째(2026-11-03 아잉 큐브): 방장이 지워져도 **끝난 판의 결과·자리 행은 남긴다**(다른 사람의 전적·순위가 그 판을 센다).

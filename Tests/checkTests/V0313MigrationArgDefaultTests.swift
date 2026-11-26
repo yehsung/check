@@ -175,7 +175,9 @@ func 앱이_생략하는_RPC_인자는_최종_마이그레이션에서_default_�
     // 오른쪽: 마이그레이션 최종 정의가 선언한 인자.
     let (file, sql) = try finalDefinition(of: "minigame_board")
     let declared = try declaredArguments(sql, function: "minigame_board")
-    #expect(declared.map(\.name) == ["p_game", "p_day"], "\(file.lastPathComponent): 인자 목록이 바뀌었다: \(declared.map(\.declaration))")
+    // 11-26 G1 판(G05 20261127100500)이 뒤에 p_scope · p_team_id(둘 다 DEFAULT NULL)를 더했다 — 앞 두 칸이 그대로인지만 박고,
+    // 더한 칸은 아래 '앱이 안 보내는 인자는 default' 가 잰다(앱은 여전히 p_game 하나만 보낸다).
+    #expect(Array(declared.map(\.name).prefix(2)) == ["p_game", "p_day"], "\(file.lastPathComponent): 인자 목록 앞 두 칸이 바뀌었다: \(declared.map(\.declaration))")
 
     // 차집합: 앱이 안 보내는 인자. 이것들이 default 를 잃는 순간 PostgREST 는 함수를 못 찾는다.
     let omitted = declared.filter { !sent.contains($0.name) }
@@ -201,8 +203,10 @@ func minigame_board_의_최종_정의는_default_를_되돌린_파일이다() th
     let (file, _) = try finalDefinition(of: "minigame_board")
     let why = "최종 정의가 바뀌었다: \(file.lastPathComponent). 새 파일이 minigame_board 를 다시 정의했다면 "
         + "그 파일도 p_day 의 default 를 갖고 있는지 위 테스트로 확인된다 — 이 줄만 새 이름으로 고쳐라."
-    // 2026-09-17 숨김 계정(20260917160000)이 순위 격리 조건을 넣으려 다시 정의했다 — p_day 의 DEFAULT NULL 은 ① 이 지킨다.
-    #expect(file.lastPathComponent == "20260917160000_hidden_accounts.sql", Comment(rawValue: why))
+    // 2026-09-17 숨김 계정(20260917160000)이 순위 격리 조건을 넣으려 다시 정의했고, 11-26 G1 판(G05)이 그룹 범위 인자를 더해 또 정의했다.
+    // 파일 이름을 박지 않는다 — 최종 정의는 숨김 계정 판이거나 그 뒤이고(사고 파일로 되돌아가지 않았다), p_day 의 DEFAULT NULL 은 ① 이 지킨다.
+    #expect(file.lastPathComponent >= "20260917160000_hidden_accounts.sql", Comment(rawValue: why))
+    #expect(file.lastPathComponent != "20260912143000_profile_center.sql", Comment(rawValue: why))
 
     // 사고를 낸 파일은 그대로 남아 있다(이미 적용된 마이그레이션이라 본문을 고치지 않는다).
     // 그 파일이 default 를 **안** 갖고 있다는 사실 자체가 '최종 정의로만 판정한다'는 이 파일의 전제다.

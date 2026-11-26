@@ -63,6 +63,11 @@ struct MobileLoginView: View {
     private var loginScreen: some View {
         MobileCenteredScreen {
             VStack(spacing: 0) {
+                // 〔1.0.20 · 명세 10〕 로그아웃 상태에서 초대 링크를 열었다 — 로그인 · 가입하면 그 초대로 이어진다.
+                if let invite = session.signedOutInvite {
+                    MobileInviteBanner(text: invite.bannerText)
+                        .padding(.bottom, MobileTheme.space4)
+                }
                 MobileBrandHeader(
                     mood: .working,
                     title: CheckMobileIdentifiers.appDisplayName,
@@ -409,6 +414,31 @@ struct MobileLaunchingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MobileTheme.background.ignoresSafeArea())
+    }
+}
+#endif
+
+#if os(iOS)
+/// 로그인 화면 위 초대 띠(명세 10). 누르는 곳은 없다 — 로그인 · 가입하면 앱이 그 초대 시트로 이어 간다.
+struct MobileInviteBanner: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "envelope.open")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(MobileTheme.accent)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(MobileTheme.label)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, MobileTheme.cardPadding)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous).fill(MobileTheme.accentTint))
+        .accessibilityElement(children: .combine)
     }
 }
 #endif

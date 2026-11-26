@@ -390,6 +390,9 @@ public final class MobileAppModel {
                 // 단, 그룹 초대 링크는 남긴다 — 링크를 받고 처음 앱을 연 사람이 가입·로그인한 뒤 그 그룹으로 이어 가야 한다(1.0.20 · DV-14).
                 if !Self.keepsWhileSignedOut(self.pendingLaunchRoute) {
                     self.pendingLaunchRoute = nil
+                } else if case .groupInvite(let code) = self.pendingLaunchRoute {
+                    // 로그인 화면 위 초대 띠 · 가입 화면 초대 코드 칸(명세 10).
+                    self.session.noteSignedOutInvite(code: code)
                 }
             }
             self.openDemoRouteIfNeeded()
@@ -439,6 +442,7 @@ public final class MobileAppModel {
         guard session.isSignedIn else {
             guard let route = AingRoute(url: url), Self.keepsWhileSignedOut(route) else { return false }
             pendingLaunchRoute = route
+            if case .groupInvite(let code) = route { session.noteSignedOutInvite(code: code) }
             return true
         }
         return router.open(url: url)
@@ -472,9 +476,13 @@ public final class MobileAppModel {
         if isSceneActive {
             activateStores()
         }
+        var inviteCode: String?
+        if case .groupInvite(let code) = pendingLaunchRoute { inviteCode = code }
+        // 로그인 화면 띠를 내린다. 가입하며 그 코드로 이미 들어갔으면 같은 초대 시트를 다시 띄우지 않는다(명세 10 — 결과는 가입 쪽이 말했다).
+        let joinedAtSignUp = session.takeSignedOutInvite(route: inviteCode)
         if let route = pendingLaunchRoute {
             pendingLaunchRoute = nil
-            router.open(route)
+            if !joinedAtSignUp { router.open(route) }
         }
     }
 

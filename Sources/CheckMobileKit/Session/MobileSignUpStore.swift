@@ -129,6 +129,8 @@ package final class MobileSignUpStore {
         self.teamForm = MobileTeamJoinForm(service: session.service)
         // 로그인 칸에 남아 있던 주소를 미리 채운다(가입하러 온 사람이 방금 로그인에 실패한 그 주소가 거의 항상 정답이다).
         if let stored = session.storedEmail { email = stored }
+        // 〔1.0.20 · 명세 10〕 로그아웃 상태에서 받은 초대 링크의 코드를 '초대 코드' 칸에 미리 채운다.
+        if let invite = session.signedOutInvite { teamForm.teamCode = invite.code }
     }
 
     // MARK: - 화면이 읽는 값
@@ -383,7 +385,10 @@ package final class MobileSignUpStore {
     private func joinWithInviteCode(_ code: String, accessToken: String) async -> InviteOutcome {
         do {
             let response = try await service.joinGroupOrTeam(accessToken: accessToken, code: code, mode: session.serverMode)
-            if response.status == .ok { return .joined }
+            if response.status == .ok {
+                session.noteInviteJoinedAtSignUp(code: code)
+                return .joined
+            }
             return .notJoined(response.status?.rawValue ?? "")
         } catch {
             return .failed

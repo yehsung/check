@@ -54,6 +54,12 @@ package enum DeviceRegistrationReason: Equatable, Sendable {
 @Observable
 package final class MobileSessionStore {
     package private(set) var phase: MobileSessionPhase = .launching
+    /// 〔1.0.20 · DV-14 · 명세 10〕 로그아웃 상태에서 받은 그룹 초대(링크를 보관한 앱 모델이 놓는다 — `noteSignedOutInvite`).
+    /// 로그인 화면 띠 · 가입 화면 초대 코드 칸이 읽는다. 로그인하면 앱 모델이 비운다.
+    package internal(set) var signedOutInvite: MobileSignedOutInvite?
+    /// 가입하며 이 초대 코드(다듬은 값)로 들어갔다 — 로그인 뒤 같은 초대 시트를 다시 띄우지 않는다(명세 10 '가입하며 코드를 넣음').
+    package internal(set) var inviteJoinedAtSignUp: String?
+    @ObservationIgnored var invitePreviewSerial = 0
     package private(set) var session: SupabaseSession?
     package private(set) var profile: MobileProfile?
     /// 로그아웃·치명 만료마다 +1. 늦게 도착한 응답을 버리는 기준.

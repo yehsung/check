@@ -312,13 +312,83 @@ struct MacSocialAccountDeletionTests {
         #expect(try read(#"{"status":"someday_new"}"#).status == "someday_new")
         #expect(try read(#"{"status":7,"reason":"activity"}"#) == DiscardReauthAccountResponse(status: nil, reason: "activity"))
 
-        // 평소 로그인 주소는 한 글자도 안 바뀐다(덧붙일 칸이 비면 지금과 같다).
+        // 평소 로그인 주소는 한 글자도 안 바뀐다 · 다시 확인 주소는 그 뒤에 prompt 한 칸(애플은 그대로).
         let service = SupabaseWorkService(projectURL: URL(string: "http://shared-reauth-url")!, anonKey: "anon-test-key")
         let plain = try service.socialAuthorizeURL(provider: .google, redirectTo: "aingcheck://auth/callback", codeChallenge: "abc")
-        let reauth = try service.socialAuthorizeURL(provider: .google, redirectTo: "aingcheck://auth/callback", codeChallenge: "abc",
-                                                    extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google))
-        #expect(!plain.absoluteString.contains("prompt"))
+        #expect(plain.absoluteString == "http://shared-reauth-url/auth/v1/authorize?provider=google&redirect_to=aingcheck://auth/callback"
+                + "&code_challenge=abc&code_challenge_method=s256", "평소 로그인 주소가 바뀌었다: \(plain)")
+        let reauth = AccountDeletionReauth.authorizeURL(plain, provider: .google)
         #expect(reauth.absoluteString == plain.absoluteString + "&prompt=select_account")
+        let apple = try service.socialAuthorizeURL(provider: .apple, redirectTo: "aingcheck://auth/callback", codeChallenge: "abc")
+        #expect(AccountDeletionReauth.authorizeURL(apple, provider: .apple) == apple, "애플 주소에 칸을 덧붙였다")
+        // 이미 prompt 가 있으면 바꿔 끼운다(아이폰 reauthAuthorizeURL · 안드로이드 withSelectAccount 와 같은 규칙) — 두 번 씌워도 한 칸.
+        let consent = URL(string: "http://h/auth/v1/authorize?provider=google&prompt=consent&code_challenge=abc")!
+        #expect(AccountDeletionReauth.authorizeURL(consent, provider: .google).absoluteString
+                == "http://h/auth/v1/authorize?provider=google&code_challenge=abc&prompt=select_account")
+        #expect(AccountDeletionReauth.authorizeURL(reauth, provider: .google) == reauth, "두 번 씌우자 prompt 가 둘이 됐다")
+
+        // ③ 잠금 규칙 — 지우는 중이면서 다시 확인(창 · 코드 교환) 중이 아닐 때만 잠긴다.
+        #expect(!AccountDeletionReauth.closeLocked(isDeleting: false, reauthenticating: false))
+        #expect(!AccountDeletionReauth.closeLocked(isDeleting: false, reauthenticating: true))
+        #expect(!AccountDeletionReauth.closeLocked(isDeleting: true, reauthenticating: true), "다시 확인 중인데 잠갔다")
+        #expect(AccountDeletionReauth.closeLocked(isDeleting: true, reauthenticating: false), "사진 · 서버 삭제 중인데 풀렸다")
+
+        // 비밀번호 길 '다른 계정' 글자 — 아이폰 · 안드로이드 MeText.deleteAccountMismatch 와 같은 글.
+        #expect(AccountDeletionCommonText.accountMismatch == "지금 로그인한 계정과 다른 계정이에요 — 로그아웃한 뒤 다시 시도해 주세요")
+        #expect(AccountDeletionText.accountMismatch == AccountDeletionCommonText.accountMismatch)
+    }
+
+    @Test("③ 코드를 바꾸는 중 [뒤로] — 그만두고 화면을 떠남 · 늦게 온 다른 사람 세션은 정리 → 로그아웃 · 삭제 0 · 로그인 유지")
+    func backDuringExchangeDiscardsLateSession() async {
+        let host = "mac-del-social-exchange-back"
+        let other = "99999999-0000-0000-0000-000000000009"
+        MacSocialDeletionURLProtocol.setReauthUser(other, forHost: host)
+        MacSocialDeletionURLProtocol.holdToken(forHost: host)
+        let store = socialDeletionStore(host: host, accessToken: providerToken(["google"]))
+        let presenter = DeleteSocialPresenter(reply: .success(URL(string: "aingcheck://auth/callback?code=late-code")!))
+        store.groupAccount.presenter = presenter
+        store.openAccountDeletionSettings()
+        store.isConfirmingAccountDeletion = true
+        let flow = Task { await store.deleteMyAccount() }
+        for _ in 0..<400 where MacSocialDeletionURLProtocol.heldTokenCount(forHost: host) == 0 {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(MacSocialDeletionURLProtocol.heldTokenCount(forHost: host) == 1, "코드 교환이 나가지 않았다")
+        #expect(store.isDeletingAccount && store.accountDeletionReauthInFlight, "창이 닫히자 다시 확인 중이 아니게 됐다")
+        #expect(!AccountDeletionReauth.closeLocked(isDeleting: store.isDeletingAccount, reauthenticating: store.accountDeletionReauthInFlight),
+                "코드를 바꾸는 중에 [뒤로]가 잠겼다")
+
+        store.closeAccountDeletionSettings()
+        #expect(!store.showsAccountDeletionInSettings, "코드를 바꾸는 중 [뒤로]가 화면을 떠나지 못했다")
+        #expect(MacSocialDeletionURLProtocol.releaseToken(forHost: host))
+        #expect(await flow.value == false)
+        #expect(!store.isDeletingAccount && !store.accountDeletionReauthInFlight)
+        #expect(store.session?.userID == me && store.accountDeletionNotice == nil)
+        let paths = MacSocialDeletionURLProtocol.requests(forHost: host).map(line)
+        #expect(paths == ["POST /auth/v1/token", "POST /rest/v1/rpc/discard_reauth_account", "POST /auth/v1/logout"],
+                "그만둔 뒤 늦게 온 세션을 정리하지 않았거나 삭제가 이어졌다: \(paths)")
+        #expect(MacSocialDeletionURLProtocol.requests(forHost: host).dropFirst()
+            .allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer \(freshAccess)" })
+    }
+
+    @Test("③ 코드를 바꾸는 중 [취소] — 늦게 온 같은 사람 세션은 로그아웃만 · '마치지 않아' · 화면 그대로 · 삭제 0")
+    func cancelChipDuringExchangeClosesSameSession() async {
+        let host = "mac-del-social-exchange-cancel"
+        MacSocialDeletionURLProtocol.holdToken(forHost: host)
+        let store = socialDeletionStore(host: host, accessToken: providerToken(["google"]))
+        store.groupAccount.presenter = DeleteSocialPresenter(reply: .success(URL(string: "aingcheck://auth/callback?code=late-same")!))
+        store.openAccountDeletionSettings()
+        let flow = Task { await store.deleteMyAccount() }
+        for _ in 0..<400 where MacSocialDeletionURLProtocol.heldTokenCount(forHost: host) == 0 {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(store.cancelAccountDeletionReauth(), "코드를 바꾸는 중에 [취소]가 듣지 않았다")
+        #expect(MacSocialDeletionURLProtocol.releaseToken(forHost: host))
+        #expect(await flow.value == false)
+        #expect(store.accountDeletionNotice == AccountDeletionSocialText.cancelled)
+        #expect(store.showsAccountDeletionInSettings && store.session?.userID == me && !store.isDeletingAccount)
+        let paths = MacSocialDeletionURLProtocol.requests(forHost: host).map(line)
+        #expect(paths == ["POST /auth/v1/token", "POST /auth/v1/logout"], "같은 사람인데 정리를 불렀거나 삭제가 이어졌다: \(paths)")
     }
 
     @Test("공용 closeDeletionReauth — 다른 사람이면 정리 → 로그아웃, 같은 사람이면 로그아웃만 · 망 실패여도 로그아웃 · 던지지 않음")
@@ -551,6 +621,9 @@ final class MacSocialDeletionURLProtocol: URLProtocol {
     private nonisolated(unsafe) static var reauthUsers: [String: String] = [:]
     private nonisolated(unsafe) static var accounts: [String: [String]] = [:]
     private nonisolated(unsafe) static var discards: [String: MacReauthDiscardMode] = [:]
+    /// 코드 교환(`/auth/v1/token`)을 붙잡아 둘 호스트와 붙잡힌 요청(③ 교환 중 그만두기 시험 — `releaseToken` 으로 답한다).
+    private nonisolated(unsafe) static var holdTokenHosts: Set<String> = []
+    private nonisolated(unsafe) static var heldTokens: [String: [MacSocialDeletionURLProtocol]] = [:]
     private static let lock = NSLock()
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -565,6 +638,11 @@ final class MacSocialDeletionURLProtocol: URLProtocol {
         let reauthUser = Self.reauthUsers[host] ?? me
         let providers = Self.accounts[host]
         let discard = Self.discards[host] ?? .discarded
+        if path == "/auth/v1/token", Self.holdTokenHosts.contains(host) {
+            Self.heldTokens[host, default: []].append(self)
+            Self.lock.unlock()
+            return
+        }
         Self.lock.unlock()
 
         let (status, text): (Int, String)
@@ -593,6 +671,10 @@ final class MacSocialDeletionURLProtocol: URLProtocol {
         default:
             (status, text) = path.hasPrefix("/storage/") ? (200, "{}") : (200, "[]")
         }
+        respond(status: status, text: text)
+    }
+
+    private func respond(status: Int, text: String) {
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
                                        headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -601,6 +683,28 @@ final class MacSocialDeletionURLProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+
+    static func holdToken(forHost host: String) {
+        lock.lock(); holdTokenHosts.insert(host); lock.unlock()
+    }
+
+    static func heldTokenCount(forHost host: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return heldTokens[host]?.count ?? 0
+    }
+
+    /// 붙잡힌 교환 하나에 답한다(그 호스트의 다시 확인 사람으로). 붙잡힌 것이 없으면 false.
+    static func releaseToken(forHost host: String) -> Bool {
+        lock.lock()
+        guard var held = heldTokens[host], !held.isEmpty else { lock.unlock(); return false }
+        let proto = held.removeFirst()
+        heldTokens[host] = held
+        let user = reauthUsers[host] ?? me
+        lock.unlock()
+        proto.respond(status: 200,
+                      text: #"{"access_token":"\#(freshAccess)","refresh_token":"fresh-refresh","user":{"id":"\#(user)"}}"#)
+        return true
+    }
 
     static func setReauthUser(_ userID: String, forHost host: String) {
         lock.lock(); reauthUsers[host] = userID; lock.unlock()

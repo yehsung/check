@@ -10035,6 +10035,508 @@
       "unordered": false
     },
     {
+      "id": "fetchMessageHistory#peerDeleted",
+      "requests": [
+        {
+          "body": {
+            "p_hours": 12,
+            "p_limit": 200
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/message_history",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "[{\"id\":\"d1\",\"body\":\"탈퇴 전 말\",\"created_at\":\"2026-09-17T05:00:00Z\",\"created_epoch\":1789621200,\"is_mine\":false,\"peer_user_id\":\"pd\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/old 1.jpg\",\"read_by_peer\":null,\"unread\":true,\"can_send\":false,\"from_deleted\":true,\"peer_deleted\":true},{\"id\":\"d2\",\"body\":\"내가 보낸 말\",\"created_epoch\":1789621190,\"is_mine\":true,\"peer_user_id\":\"pd\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/old 1.jpg\",\"read_by_peer\":false,\"unread\":null,\"can_send\":false,\"from_deleted\":false,\"peer_deleted\":true},{\"id\":\"z1\",\"body\":\"빈 이름\",\"created_epoch\":1789621180,\"is_mine\":false,\"peer_user_id\":\"pz\",\"peer_display_name\":\"\",\"peer_avatar_url\":\"https://golden.invalid/z.jpg\",\"peer_deleted\":true},{\"id\":\"f1\",\"body\":\"그대로\",\"created_epoch\":1789621170,\"is_mine\":false,\"peer_user_id\":\"pf\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/f 1.jpg\",\"unread\":true,\"can_send\":true,\"from_deleted\":false,\"peer_deleted\":false},{\"id\":\"a1\",\"body\":\"칸 없음\",\"created_epoch\":1789621160,\"is_mine\":true,\"peer_user_id\":\"pa\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/a 1.jpg\",\"read_by_peer\":true},{\"id\":\"e1\",\"body\":\"빈 이름\",\"created_epoch\":1789621150,\"is_mine\":false,\"peer_user_id\":\"pe\",\"peer_display_name\":\"\",\"peer_avatar_url\":\"\",\"unread\":false,\"can_send\":true,\"from_deleted\":false,\"peer_deleted\":false},{\"id\":\"n1\",\"body\":\"이름 없음\",\"created_epoch\":1789621140,\"is_mine\":false,\"peer_user_id\":\"pn\",\"peer_display_name\":null,\"peer_avatar_url\":null}]",
+          "status": 200
+        }
+      ],
+      "result": {
+        "ok": [
+          {
+            "body": "탈퇴 전 말",
+            "canSend": false,
+            "createdAt": {
+              "$date": "41daaadcf4000000"
+            },
+            "fromDeleted": true,
+            "id": "d1",
+            "isMine": false,
+            "isUnread": null,
+            "peerAvatarURL": null,
+            "peerDeleted": true,
+            "peerName": "탈퇴한 사용자",
+            "peerUserID": "pd",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "내가 보낸 말",
+            "canSend": false,
+            "createdAt": {
+              "$date": "41daaadcf1800000"
+            },
+            "fromDeleted": false,
+            "id": "d2",
+            "isMine": true,
+            "isUnread": null,
+            "peerAvatarURL": null,
+            "peerDeleted": true,
+            "peerName": "탈퇴한 사용자",
+            "peerUserID": "pd",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "빈 이름",
+            "canSend": null,
+            "createdAt": {
+              "$date": "41daaadcef000000"
+            },
+            "fromDeleted": null,
+            "id": "z1",
+            "isMine": false,
+            "isUnread": null,
+            "peerAvatarURL": null,
+            "peerDeleted": true,
+            "peerName": "탈퇴한 사용자",
+            "peerUserID": "pz",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "그대로",
+            "canSend": true,
+            "createdAt": {
+              "$date": "41daaadcec800000"
+            },
+            "fromDeleted": false,
+            "id": "f1",
+            "isMine": false,
+            "isUnread": null,
+            "peerAvatarURL": {
+              "$url": "https://golden.invalid/f%201.jpg"
+            },
+            "peerDeleted": false,
+            "peerName": "옛 별명",
+            "peerUserID": "pf",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "칸 없음",
+            "canSend": null,
+            "createdAt": {
+              "$date": "41daaadcea000000"
+            },
+            "fromDeleted": null,
+            "id": "a1",
+            "isMine": true,
+            "isUnread": null,
+            "peerAvatarURL": {
+              "$url": "https://golden.invalid/a%201.jpg"
+            },
+            "peerDeleted": null,
+            "peerName": "옛 별명",
+            "peerUserID": "pa",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "빈 이름",
+            "canSend": true,
+            "createdAt": {
+              "$date": "41daaadce7800000"
+            },
+            "fromDeleted": false,
+            "id": "e1",
+            "isMine": false,
+            "isUnread": null,
+            "peerAvatarURL": null,
+            "peerDeleted": false,
+            "peerName": "사용자",
+            "peerUserID": "pe",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "이름 없음",
+            "canSend": null,
+            "createdAt": {
+              "$date": "41daaadce5000000"
+            },
+            "fromDeleted": null,
+            "id": "n1",
+            "isMine": false,
+            "isUnread": null,
+            "peerAvatarURL": null,
+            "peerDeleted": null,
+            "peerName": "사용자",
+            "peerUserID": "pn",
+            "photo": null,
+            "readByPeer": null
+          }
+        ]
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchMessageHistoryWithReads#peerDeleted",
+      "requests": [
+        {
+          "body": {
+            "p_hours": 24,
+            "p_limit": 500
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/message_history_with_reads",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "[{\"id\":\"d1\",\"body\":\"탈퇴 전 말\",\"created_at\":\"2026-09-17T05:00:00Z\",\"created_epoch\":1789621200,\"is_mine\":false,\"peer_user_id\":\"pd\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/old 1.jpg\",\"read_by_peer\":null,\"unread\":true,\"can_send\":false,\"from_deleted\":true,\"peer_deleted\":true},{\"id\":\"d2\",\"body\":\"내가 보낸 말\",\"created_epoch\":1789621190,\"is_mine\":true,\"peer_user_id\":\"pd\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/old 1.jpg\",\"read_by_peer\":false,\"unread\":null,\"can_send\":false,\"from_deleted\":false,\"peer_deleted\":true},{\"id\":\"z1\",\"body\":\"빈 이름\",\"created_epoch\":1789621180,\"is_mine\":false,\"peer_user_id\":\"pz\",\"peer_display_name\":\"\",\"peer_avatar_url\":\"https://golden.invalid/z.jpg\",\"peer_deleted\":true},{\"id\":\"f1\",\"body\":\"그대로\",\"created_epoch\":1789621170,\"is_mine\":false,\"peer_user_id\":\"pf\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/f 1.jpg\",\"unread\":true,\"can_send\":true,\"from_deleted\":false,\"peer_deleted\":false},{\"id\":\"a1\",\"body\":\"칸 없음\",\"created_epoch\":1789621160,\"is_mine\":true,\"peer_user_id\":\"pa\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/a 1.jpg\",\"read_by_peer\":true},{\"id\":\"e1\",\"body\":\"빈 이름\",\"created_epoch\":1789621150,\"is_mine\":false,\"peer_user_id\":\"pe\",\"peer_display_name\":\"\",\"peer_avatar_url\":\"\",\"unread\":false,\"can_send\":true,\"from_deleted\":false,\"peer_deleted\":false},{\"id\":\"n1\",\"body\":\"이름 없음\",\"created_epoch\":1789621140,\"is_mine\":false,\"peer_user_id\":\"pn\",\"peer_display_name\":null,\"peer_avatar_url\":null}]",
+          "status": 200
+        }
+      ],
+      "result": {
+        "ok": [
+          {
+            "body": "탈퇴 전 말",
+            "canSend": false,
+            "createdAt": {
+              "$date": "41daaadcf4000000"
+            },
+            "fromDeleted": true,
+            "id": "d1",
+            "isMine": false,
+            "isUnread": true,
+            "peerAvatarURL": null,
+            "peerDeleted": true,
+            "peerName": "탈퇴한 사용자",
+            "peerUserID": "pd",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "내가 보낸 말",
+            "canSend": false,
+            "createdAt": {
+              "$date": "41daaadcf1800000"
+            },
+            "fromDeleted": false,
+            "id": "d2",
+            "isMine": true,
+            "isUnread": null,
+            "peerAvatarURL": null,
+            "peerDeleted": true,
+            "peerName": "탈퇴한 사용자",
+            "peerUserID": "pd",
+            "photo": null,
+            "readByPeer": false
+          },
+          {
+            "body": "빈 이름",
+            "canSend": null,
+            "createdAt": {
+              "$date": "41daaadcef000000"
+            },
+            "fromDeleted": null,
+            "id": "z1",
+            "isMine": false,
+            "isUnread": null,
+            "peerAvatarURL": null,
+            "peerDeleted": true,
+            "peerName": "탈퇴한 사용자",
+            "peerUserID": "pz",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "그대로",
+            "canSend": true,
+            "createdAt": {
+              "$date": "41daaadcec800000"
+            },
+            "fromDeleted": false,
+            "id": "f1",
+            "isMine": false,
+            "isUnread": true,
+            "peerAvatarURL": {
+              "$url": "https://golden.invalid/f%201.jpg"
+            },
+            "peerDeleted": false,
+            "peerName": "옛 별명",
+            "peerUserID": "pf",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "칸 없음",
+            "canSend": null,
+            "createdAt": {
+              "$date": "41daaadcea000000"
+            },
+            "fromDeleted": null,
+            "id": "a1",
+            "isMine": true,
+            "isUnread": null,
+            "peerAvatarURL": {
+              "$url": "https://golden.invalid/a%201.jpg"
+            },
+            "peerDeleted": null,
+            "peerName": "옛 별명",
+            "peerUserID": "pa",
+            "photo": null,
+            "readByPeer": true
+          },
+          {
+            "body": "빈 이름",
+            "canSend": true,
+            "createdAt": {
+              "$date": "41daaadce7800000"
+            },
+            "fromDeleted": false,
+            "id": "e1",
+            "isMine": false,
+            "isUnread": false,
+            "peerAvatarURL": null,
+            "peerDeleted": false,
+            "peerName": "사용자",
+            "peerUserID": "pe",
+            "photo": null,
+            "readByPeer": null
+          },
+          {
+            "body": "이름 없음",
+            "canSend": null,
+            "createdAt": {
+              "$date": "41daaadce5000000"
+            },
+            "fromDeleted": null,
+            "id": "n1",
+            "isMine": false,
+            "isUnread": null,
+            "peerAvatarURL": null,
+            "peerDeleted": null,
+            "peerName": "사용자",
+            "peerUserID": "pn",
+            "photo": null,
+            "readByPeer": null
+          }
+        ]
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchMessageHistoryWithPokes#peerDeleted",
+      "requests": [
+        {
+          "body": {
+            "p_hours": 24,
+            "p_limit": 500
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/message_history_with_pokes",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "[{\"id\":\"d1\",\"kind\":\"message\",\"body\":\"탈퇴 전 말\",\"created_at\":\"2026-09-17T05:00:00.000002+00:00\",\"created_epoch\":1789621200,\"is_mine\":false,\"peer_user_id\":\"pd\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/old 1.jpg\",\"unread\":true,\"can_send\":false,\"from_deleted\":true,\"peer_deleted\":true},{\"id\":\"kd\",\"kind\":\"poke\",\"created_at\":\"2026-09-17T05:00:00.000001+00:00\",\"created_epoch\":1789621200,\"is_mine\":false,\"peer_user_id\":\"pd\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/old 1.jpg\",\"unread\":true,\"can_send\":false,\"from_deleted\":true,\"peer_deleted\":true},{\"id\":\"kq\",\"kind\":\"ultra\",\"created_epoch\":1789621190,\"is_mine\":true,\"peer_user_id\":\"pq\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/q.jpg\",\"unread\":true,\"can_send\":false,\"from_deleted\":false,\"peer_deleted\":true},{\"id\":\"kz\",\"kind\":\"normal\",\"created_epoch\":1789621180,\"is_mine\":false,\"peer_user_id\":\"pz\",\"peer_display_name\":\"\",\"peer_avatar_url\":\"https://golden.invalid/z.jpg\",\"peer_deleted\":true},{\"id\":\"f1\",\"kind\":\"message\",\"body\":\"그대로\",\"created_epoch\":1789621170,\"is_mine\":false,\"peer_user_id\":\"pf\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/f 1.jpg\",\"unread\":true,\"can_send\":true,\"from_deleted\":false,\"peer_deleted\":false},{\"id\":\"kf\",\"kind\":\"poke\",\"created_epoch\":1789621165,\"is_mine\":false,\"peer_user_id\":\"pf\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/f 1.jpg\",\"unread\":false,\"can_send\":true,\"from_deleted\":false,\"peer_deleted\":false},{\"id\":\"ka\",\"kind\":\"poke\",\"created_epoch\":1789621160,\"is_mine\":true,\"peer_user_id\":\"pa\",\"peer_display_name\":\"옛 별명\",\"peer_avatar_url\":\"https://golden.invalid/a 1.jpg\"},{\"id\":\"ke\",\"kind\":\"poke\",\"created_epoch\":1789621150,\"is_mine\":false,\"peer_user_id\":\"pe\",\"peer_display_name\":\"\",\"peer_avatar_url\":\"\",\"unread\":true,\"can_send\":true,\"peer_deleted\":false},{\"id\":\"kn\",\"kind\":\"poke\",\"created_epoch\":1789621140,\"is_mine\":false,\"peer_user_id\":\"pn\"}]",
+          "status": 200
+        }
+      ],
+      "result": {
+        "ok": {
+          "chronology": {
+            "d1": 8,
+            "f1": 4,
+            "ka": 2,
+            "kd": 7,
+            "ke": 1,
+            "kf": 3,
+            "kn": 0,
+            "kq": 6,
+            "kz": 5
+          },
+          "messages": [
+            {
+              "body": "탈퇴 전 말",
+              "canSend": false,
+              "createdAt": {
+                "$date": "41daaadcf4000000"
+              },
+              "fromDeleted": true,
+              "id": "d1",
+              "isMine": false,
+              "isUnread": true,
+              "peerAvatarURL": null,
+              "peerDeleted": true,
+              "peerName": "탈퇴한 사용자",
+              "peerUserID": "pd",
+              "photo": null,
+              "readByPeer": null
+            },
+            {
+              "body": "그대로",
+              "canSend": true,
+              "createdAt": {
+                "$date": "41daaadcec800000"
+              },
+              "fromDeleted": false,
+              "id": "f1",
+              "isMine": false,
+              "isUnread": true,
+              "peerAvatarURL": {
+                "$url": "https://golden.invalid/f%201.jpg"
+              },
+              "peerDeleted": false,
+              "peerName": "옛 별명",
+              "peerUserID": "pf",
+              "photo": null,
+              "readByPeer": null
+            }
+          ],
+          "pokes": [
+            {
+              "canSend": false,
+              "createdAt": {
+                "$date": "41daaadcf4000000"
+              },
+              "fromDeleted": true,
+              "id": "kd",
+              "isMine": false,
+              "isUnread": true,
+              "kind": "poke",
+              "peerAvatarURL": null,
+              "peerDeleted": true,
+              "peerName": "탈퇴한 사용자",
+              "peerUserID": "pd"
+            },
+            {
+              "canSend": false,
+              "createdAt": {
+                "$date": "41daaadcf1800000"
+              },
+              "fromDeleted": false,
+              "id": "kq",
+              "isMine": true,
+              "isUnread": null,
+              "kind": "ultra",
+              "peerAvatarURL": null,
+              "peerDeleted": true,
+              "peerName": "탈퇴한 사용자",
+              "peerUserID": "pq"
+            },
+            {
+              "canSend": null,
+              "createdAt": {
+                "$date": "41daaadcef000000"
+              },
+              "fromDeleted": null,
+              "id": "kz",
+              "isMine": false,
+              "isUnread": null,
+              "kind": "poke",
+              "peerAvatarURL": null,
+              "peerDeleted": true,
+              "peerName": "탈퇴한 사용자",
+              "peerUserID": "pz"
+            },
+            {
+              "canSend": true,
+              "createdAt": {
+                "$date": "41daaadceb400000"
+              },
+              "fromDeleted": false,
+              "id": "kf",
+              "isMine": false,
+              "isUnread": false,
+              "kind": "poke",
+              "peerAvatarURL": {
+                "$url": "https://golden.invalid/f%201.jpg"
+              },
+              "peerDeleted": false,
+              "peerName": "옛 별명",
+              "peerUserID": "pf"
+            },
+            {
+              "canSend": null,
+              "createdAt": {
+                "$date": "41daaadcea000000"
+              },
+              "fromDeleted": null,
+              "id": "ka",
+              "isMine": true,
+              "isUnread": null,
+              "kind": "poke",
+              "peerAvatarURL": {
+                "$url": "https://golden.invalid/a%201.jpg"
+              },
+              "peerDeleted": null,
+              "peerName": "옛 별명",
+              "peerUserID": "pa"
+            },
+            {
+              "canSend": true,
+              "createdAt": {
+                "$date": "41daaadce7800000"
+              },
+              "fromDeleted": null,
+              "id": "ke",
+              "isMine": false,
+              "isUnread": true,
+              "kind": "poke",
+              "peerAvatarURL": null,
+              "peerDeleted": false,
+              "peerName": "사용자",
+              "peerUserID": "pe"
+            },
+            {
+              "canSend": null,
+              "createdAt": {
+                "$date": "41daaadce5000000"
+              },
+              "fromDeleted": null,
+              "id": "kn",
+              "isMine": false,
+              "isUnread": null,
+              "kind": "poke",
+              "peerAvatarURL": null,
+              "peerDeleted": null,
+              "peerName": "사용자",
+              "peerUserID": "pn"
+            }
+          ]
+        }
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
       "id": "appCurrentNotice#error",
       "requests": [
         {
@@ -16723,6 +17225,7 @@
     "Sources/CheckCore/FeedbackShotWire.swift",
     "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift",
     "Sources/CheckCore/Group/AccountDeletionReauth.swift",
-    "Sources/CheckCore/Group/SocialAuth.swift"
+    "Sources/CheckCore/Group/SocialAuth.swift",
+    "Sources/CheckCore/MessageRules.swift"
   ]
 }

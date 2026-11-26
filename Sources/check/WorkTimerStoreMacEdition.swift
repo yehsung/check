@@ -44,7 +44,8 @@ enum AccountDeletionText {
     static let passwordRequired = "비밀번호를 입력해 주세요"
     static let emailUnknown = "로그인 이메일을 알 수 없어요 — 로그아웃한 뒤 다시 로그인해서 시도해 주세요"
     static let wrongPassword = "비밀번호가 맞지 않아요"
-    static let accountMismatch = "지금 로그인한 계정과 다른 계정이에요 — 로그아웃한 뒤 다시 시도해 주세요"
+    /// 세 기기 같은 글자(공용 `AccountDeletionCommonText`).
+    static let accountMismatch = AccountDeletionCommonText.accountMismatch
     static let network = "연결을 확인한 뒤 다시 시도해 주세요"
     /// 앱이 서버 배포보다 먼저 나간 창 — "고장"이 아니라 "아직"이라고 말한다(폰과 같은 문장).
     static let serverNotReady = "계정 삭제가 아직 서버에 준비되지 않았어요 — 잠시 뒤 다시 시도하거나 제보로 알려 주세요"
@@ -114,7 +115,7 @@ extension WorkTimerStore {
     /// 〔그룹 개편 · 권고 ③〕 단, 다시 확인 로그인 창이 떠 있는 동안이면 그 창을 닫고(그만둠 = 지우지 않음) 돌아간다.
     func closeAccountDeletionSettings() {
         let cancelledReauth = cancelAccountDeletionReauth()
-        guard !isDeletingAccount || cancelledReauth else { return }
+        guard !AccountDeletionReauth.closeLocked(isDeleting: isDeletingAccount, reauthenticating: cancelledReauth) else { return }
         dismissAccountDeletionPage()
     }
 
@@ -124,12 +125,15 @@ extension WorkTimerStore {
         resetAccountDeletionState()
     }
 
-    /// 〔그룹 개편 · 12-01 · 권고 ③〕 떠 있는 다시 확인 로그인 창을 닫는다 — 기다리던 삭제 흐름은 '취소'로 끝나 아무것도 지우지 않는다.
-    /// 창이 없으면(다시 확인 전 · 이미 사진 · RPC 단계) 아무것도 안 하고 false. [뒤로] · 덮개 [로그아웃] · [취소] · 로그아웃 · 시간 제한이 부른다.
+    /// 〔그룹 개편 · 12-01 · 권고 ③〕 다시 확인을 그만둔다 — 기다리던 삭제 흐름은 '취소'로 끝나 아무것도 지우지 않는다.
+    /// 로그인 창이 떠 있으면 닫고, 창이 닫힌 뒤 코드를 바꾸는 중이면 '그만둠'만 적는다(늦게 온 세션은 흐름이 `closeDeletionReauth` 로 닫는다 —
+    /// 11-27 아이폰 514b5fc2 · 안드로이드 70801eef 와 같게). 다시 확인 중이 아니면(전 · 이미 사진 · RPC 단계) 아무것도 안 하고 false.
+    /// [뒤로] · 덮개 [로그아웃] · [취소] · 로그아웃 · 시간 제한이 부른다.
     @discardableResult
     func cancelAccountDeletionReauth() -> Bool {
         guard accountDeletionReauthInFlight else { return false }
         accountDeletionReauthInFlight = false
+        accountDeletionReauthCancelled = true
         groupAccount.presenter?.cancel()
         return true
     }
@@ -258,37 +262,44 @@ extension WorkTimerStore {
 
         let reauth: SupabaseSession
         do {
-            let url = try service.socialAuthorizeURL(provider: provider, redirectTo: SocialLoginConfig.redirectURL,
-                                                     codeChallenge: PKCE.challenge(for: verifier),
-                                                     extraQueryItems: AccountDeletionReauth.authorizeQueryItems(provider))
+            let loginURL = try service.socialAuthorizeURL(provider: provider, redirectTo: SocialLoginConfig.redirectURL,
+                                                          codeChallenge: PKCE.challenge(for: verifier))
+            let url = AccountDeletionReauth.authorizeURL(loginURL, provider: provider)
             let presenter = groupAccount.presenter ?? {
                 let made = WebAuthSessionPresenter()
                 groupAccount.presenter = made
                 return made
             }()
-            // ① 저장된 로그인을 쓰지 않는 창(대표 #d_HTFKRoLs8AMI) · ③ 떠 있는 동안 [뒤로] · [로그아웃] · 시간 제한으로 닫힌다.
+            // ① 저장된 로그인을 쓰지 않는 창(대표 #d_HTFKRoLs8AMI) · ③ 다시 확인 중(창이 떠 있는 동안 + 창이 닫힌 뒤 코드를 바꾸는 동안)엔
+            // [뒤로] · [로그아웃] · [취소] · 시간 제한으로 그만둔다(`AccountDeletionReauth.closeLocked` — 세 기기 같은 규칙).
             accountDeletionReauthInFlight = true
+            accountDeletionReauthCancelled = false
             let timeout = accountDeletionReauthTimeout
             let watchdog = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: timeout)
                 guard !Task.isCancelled else { return }
                 self?.cancelAccountDeletionReauth()
             }
-            let callback: URL
-            do {
-                defer {
-                    watchdog.cancel()
-                    accountDeletionReauthInFlight = false
-                }
-                callback = try await presenter.authenticate(url: url, callbackScheme: SocialLoginConfig.callbackScheme,
-                                                            ephemeral: AccountDeletionReauth.prefersEphemeralBrowser)
+            defer {
+                watchdog.cancel()
+                accountDeletionReauthInFlight = false
             }
+            let callback = try await presenter.authenticate(url: url, callbackScheme: SocialLoginConfig.callbackScheme,
+                                                            ephemeral: AccountDeletionReauth.prefersEphemeralBrowser)
             guard generation == sessionGeneration else { return false }
+            // 창이 답을 막 돌려준 순간에 그만뒀다 — 코드를 바꾸지 않는다(요청 0).
+            if accountDeletionReauthCancelled { throw CancellationError() }
             guard let code = Self.socialAuthCode(from: callback) else {
                 accountDeletionNotice = AccountDeletionSocialText.reauthFailed(provider)
                 return false
             }
-            reauth = try await service.exchangePKCE(authCode: code, codeVerifier: verifier)
+            let exchanged = try await service.exchangePKCE(authCode: code, codeVerifier: verifier)
+            // 코드를 바꾸는 사이 그만뒀다 — 늦게 온 세션은 쓰지 않고 닫는다(다른 사람이면 정리 → 로그아웃, 같은 사람이면 로그아웃만).
+            if accountDeletionReauthCancelled {
+                await service.closeDeletionReauth(exchanged, accountUserID: current.userID)
+                throw CancellationError()
+            }
+            reauth = exchanged
         } catch is CancellationError {
             // [뒤로]로 화면을 떠났으면 남길 자리가 없다(다시 열면 깨끗하게 시작).
             if generation == sessionGeneration, showsAccountDeletionInSettings {
@@ -299,7 +310,10 @@ extension WorkTimerStore {
             guard generation == sessionGeneration, showsAccountDeletionInSettings else { return false }
             // 아이폰과 같은 글: 창을 닫았으면 '마치지 않아', 그 밖(창이 안 열림 · 교환 실패 · 망)은 '로그인을 마치지 못했어요'.
             // 창이 안 열린 것(URLError.cannotOpenFile)을 망 문제로 보이지 않게 transient 도 같은 글로 접는다.
-            if case .cancelled = classifyAuthError(error) {
+            // 코드를 바꾸는 사이 그만뒀으면 교환이 어떻게 끝났든 '마치지 않아'(그만둔 사람에게 실패를 말하지 않는다).
+            if accountDeletionReauthCancelled {
+                accountDeletionNotice = AccountDeletionSocialText.cancelled
+            } else if case .cancelled = classifyAuthError(error) {
                 accountDeletionNotice = AccountDeletionSocialText.cancelled
             } else {
                 accountDeletionNotice = AccountDeletionSocialText.reauthFailed(provider)

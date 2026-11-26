@@ -39,7 +39,14 @@ import com.yehsung.aingcheck.core.wire.games.RummyFace
 import com.yehsung.aingcheck.core.wire.games.RummyLayout
 import com.yehsung.aingcheck.core.wire.games.RummyPoint
 import com.yehsung.aingcheck.core.wire.models.CharacterSyncFetchError
+import com.yehsung.aingcheck.core.wire.models.MessageHistoryEntry
+import com.yehsung.aingcheck.core.wire.models.MessageHistoryWithPokes
+import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
+import com.yehsung.aingcheck.core.stores.messages.MessageEntry
+import com.yehsung.aingcheck.core.stores.messages.MessagesReachRules
+import com.yehsung.aingcheck.core.stores.messages.MessagesReachText
+import com.yehsung.aingcheck.core.stores.messages.MessagesSendBlock
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
 import kotlinx.serialization.SerializationException
@@ -88,6 +95,7 @@ import java.util.Base64
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import com.yehsung.aingcheck.core.rules.achievements.OmokStoneSkin
@@ -538,6 +546,10 @@ class WireRequestsGoldenTest {
         "fetchMessageHistory#data" to { s -> s.fetchMessageHistory(t) },
         "fetchMessageHistoryWithReads#data" to { s -> s.fetchMessageHistoryWithReads(t, 24, 600) },
         "fetchMessageHistoryWithPokes#data" to { s -> s.fetchMessageHistoryWithPokes(t, 24, 500) },
+        // 〔9물결 · 골든 3부 ②〕 탈퇴한 상대 — Swift 는 전송 층에서 이름 · 사진을 바꾸고 Kotlin 은 스토어가 바꾼다(층 차이). 스토어 생산 함수로 같은 끝 결과를 잰다(storeNamed).
+        "fetchMessageHistory#peerDeleted" to { s -> storeNamed(s.fetchMessageHistory(t)) },
+        "fetchMessageHistoryWithReads#peerDeleted" to { s -> storeNamed(s.fetchMessageHistoryWithReads(t, 24, 600)) },
+        "fetchMessageHistoryWithPokes#peerDeleted" to { s -> storeNamed(s.fetchMessageHistoryWithPokes(t, 24, 500)) },
         "appCurrentNotice#error" to { s -> s.appCurrentNotice() },
         "submitFeedback#data" to { s -> s.submitFeedback(t, FeedbackKind.request, "기능 요청", "1.0.14", "17.6") },
         "fetchFeedbackList#data" to { s -> s.fetchFeedbackList(t, null, 50) },
@@ -668,6 +680,29 @@ class WireRequestsGoldenTest {
         return SwiftURL.parse(SocialReauthURL.forProvider(provider, authorize).replace("%3A", ":").replace("%2F", "/"))
     }
 
+    /**
+     * 〔9물결 · 골든 3부 ②〕 탈퇴한 상대(§13-7 `peer_deleted`)의 이름 · 사진. Swift 는 전송 층(`MessageNoticeText.peerName(_:peerDeleted:)` · 사진 nil)에서 바꾸고,
+     * Kotlin 은 전선(RpcExtras · RpcCore)이 서버 이름 그대로(빈 이름 → '사용자')를 두고 메시지 스토어가 화면에 낼 때 바꾼다 — 층 차이(받아들임, 생산 코드 그대로).
+     * 같은 끝 결과인지 재려고 **스토어가 쓰는 생산 함수 그대로** 건다: 탈퇴 판정 [MessagesReachRules.deletedPeers](스토어 `deletedPeerIDs` 의 줄 몫) →
+     * 메시지 줄 [MessagesReachRules.asDeleted](스토어 `conversationItems`) · 찌르기 줄 [MessagesReachRules.namingDeleted](대화 목록 `MessagesThreadListRules.rows`).
+     * 시험에 있는 것은 줄 → [MessagesReachRules.Row] 칸 옮기기([reachRows] — 스토어 `reachRows` 와 같은 칸)와 상대마다 고르기뿐이다.
+     */
+    private fun reachRows(messages: List<MessageHistoryEntry>, pokes: List<MessagePokeLogEntry>): List<MessagesReachRules.Row> =
+        messages.map { MessagesReachRules.Row(it.peerUserID, it.createdAt.timeIntervalSince1970, it.canSend, it.fromDeleted == true, it.peerDeleted) } +
+            pokes.map {
+                MessagesReachRules.Row(it.peerUserID, it.createdAt.timeIntervalSince1970, it.canSend, it.fromDeleted == true, it.peerDeleted, isPoke = true)
+            }
+
+    private fun storeNamed(
+        messages: List<MessageHistoryEntry>,
+        deleted: Set<String> = MessagesReachRules.deletedPeers(reachRows(messages, emptyList())),
+    ): List<MessageHistoryEntry> = messages.map { if (it.peerUserID in deleted) MessagesReachRules.asDeleted(MessageEntry(it)).wire else it }
+
+    private fun storeNamed(combined: MessageHistoryWithPokes): MessageHistoryWithPokes {
+        val deleted = MessagesReachRules.deletedPeers(reachRows(combined.messages, combined.pokes))
+        return combined.copy(messages = storeNamed(combined.messages, deleted), pokes = MessagesReachRules.namingDeleted(combined.pokes, deleted))
+    }
+
     /** 서비스 시계(Swift `WireClock`) — case 마다 [now] 로 되돌린다. */
     private var clockNow = now
 
@@ -772,6 +807,71 @@ class WireRequestsGoldenTest {
 
     private fun recordRequests(script: List<Pair<Int, String>>, call: suspend (SupabaseWorkService) -> Any?): List<JsonObject> =
         record(script, emptyList(), call).requests
+
+    /** [record] 와 같은 서비스(같은 대본 · 시계 · 글자 규칙)로 부른 **날 반환값**(덤프하지 않는다 — 스토어 판정 함수에 그대로 넘기려고). */
+    private fun <T> serviceValue(script: List<Pair<Int, String>>, call: suspend (SupabaseWorkService) -> T): T {
+        clockNow = now
+        val client = HttpClient(GoldenRecorder(script).engine) { SupabaseWorkService.clientConfig(this) }
+        val service = SupabaseWorkService(
+            projectURL = "https://golden.invalid", anonKey = ANON, client = client,
+            clock = { clockNow }, text = RulesWireTextRules, newUUIDString = { "ABCDEF12-3456-4789-8ABC-DEF012345678" },
+        )
+        return try {
+            runBlocking { call(service) }
+        } finally {
+            client.close()
+        }
+    }
+
+    /**
+     * 〔9물결 · 골든 3부 ②〕 탈퇴한 상대는 읽기만. Swift 는 이력 줄의 `peerDeleted`(위 결과 대조가 잠근 칸)를 스토어가 읽어(맥 `messagePeerReadOnlyBlock` —
+     * 칸을 실은 가장 최근 줄) `MessageNoticeText.deletedPeerNotice` 를 띄운다. Kotlin 은 같은 응답 → 앱 서비스 함수 → 스토어 판정 함수 그대로
+     * ([MessagesReachRules.deletedPeers] · [MessagesReachRules.latestCanSend] · [MessagesReachRules.canReach] · [MessagesReachRules.sendBlock])로 Swift 결과에서
+     * `peerDeleted == true` 인 상대가 **정확히** 막히고(두 모드), 그 한 줄 · 이름 · 읽기만 글이 Swift 글자(text/message-rules `notices`)와 같은지 잰다.
+     * 대조 상대(`peer_deleted:false` · 칸 없음 — 골든 입력은 `can_send` 가 true 이거나 칸이 없다)는 막히지 않는다(기준선이 다른 입력 — 두 무리 다 있어야 한다).
+     */
+    @Test
+    fun deletedPeerIsReadOnlyThroughStoreRules() {
+        val notices = Golden.load("text/message-rules").case("notices")
+        assertEquals(notices.string("deletedPeerName"), MessagesReachText.deletedUser, "탈퇴한 상대 이름")
+        assertEquals(notices.string("deletedPeerNotice"), MessagesSendBlock.deletedPeer.notice, "탈퇴한 상대 읽기만 한 줄")
+        assertEquals(notices.string("readOnlyNotice"), MessagesSendBlock.notSameGroup.notice, "같은 그룹 아님 읽기만 한 줄")
+        val golden = Golden.load("wire/requests")
+        val calls: Map<String, suspend (SupabaseWorkService) -> Pair<List<MessageHistoryEntry>, List<MessagePokeLogEntry>>> = linkedMapOf(
+            "fetchMessageHistory#peerDeleted" to { s -> s.fetchMessageHistory(t) to emptyList<MessagePokeLogEntry>() },
+            "fetchMessageHistoryWithReads#peerDeleted" to { s -> s.fetchMessageHistoryWithReads(t, 24, 600) to emptyList<MessagePokeLogEntry>() },
+            "fetchMessageHistoryWithPokes#peerDeleted" to { s -> s.fetchMessageHistoryWithPokes(t, 24, 500).let { it.messages to it.pokes } },
+        )
+        for ((id, call) in calls) {
+            val c = golden.case(id)
+            val ok = (c["result"] as JsonObject)["ok"]
+            val swiftRows = when (ok) {
+                is JsonArray -> ok
+                is JsonObject -> JsonArray(ok.array("messages") + ok.array("pokes"))
+                else -> fail("$id: Swift 결과가 목록이 아니다: $ok")
+            }.map { it as JsonObject }
+            val peers = swiftRows.map { it.string("peerUserID") }.toSet()
+            val swiftDeleted = swiftRows.filter { it["peerDeleted"] == JsonPrimitive(true) }.map { it.string("peerUserID") }.toSet()
+            assertTrue(swiftDeleted.isNotEmpty() && (peers - swiftDeleted).isNotEmpty(), "$id: 탈퇴 · 대조 상대가 둘 다 있어야 한다($swiftDeleted / $peers)")
+            val (messages, pokes) = serviceValue(c.array("responses").map { (it as JsonObject).int("status") to it.string("body") }, call)
+            val rows = reachRows(messages, pokes)
+            val deleted = MessagesReachRules.deletedPeers(rows)
+            assertEquals(swiftDeleted, deleted, "$id: 탈퇴한 상대 판정")
+            val latest = MessagesReachRules.latestCanSend(rows)
+            for (groupMode in listOf(true, false)) {
+                for (peer in peers) {
+                    val reachable = MessagesReachRules.canReach(groupMode, latest[peer], summaryCanSend = null, inDirectory = null)
+                    val block = MessagesReachRules.sendBlock(suspended = false, peerDeleted = peer in deleted, reachable = reachable)
+                    if (peer in swiftDeleted) {
+                        assertEquals(MessagesSendBlock.deletedPeer, block, "$id · $peer · group=$groupMode: 탈퇴한 상대인데 읽기만이 아니다")
+                        assertEquals(notices.string("deletedPeerNotice"), block?.notice, "$id · $peer: 읽기만 한 줄")
+                    } else {
+                        assertNull(block, "$id · $peer · group=$groupMode: 대조 상대가 막혔다")
+                    }
+                }
+            }
+        }
+    }
 
     @Test
     fun everyGoldenRequestIsPortedAndMatches() {

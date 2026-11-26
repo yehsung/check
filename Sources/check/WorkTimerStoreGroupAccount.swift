@@ -776,7 +776,7 @@ extension WorkTimerStore {
     /// 사진 · RPC 가 도는 짧은 동안만 지금처럼 기다린다(지운 뒤엔 그 흐름이 로그아웃까지 한다).
     func signOutFromConsent() {
         let cancelledReauth = cancelAccountDeletionReauth()
-        guard !isDeletingAccount || cancelledReauth else { return }
+        guard !AccountDeletionReauth.closeLocked(isDeleting: isDeletingAccount, reauthenticating: cancelledReauth) else { return }
         if showsAccountDeletionInSettings { dismissAccountDeletionPage() }
         signOut()
     }

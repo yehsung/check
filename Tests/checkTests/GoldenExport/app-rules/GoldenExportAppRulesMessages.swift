@@ -126,7 +126,10 @@ struct GoldenExportAppRulesMessages {
                       "targetNotWorking": .string(MessageNoticeText.targetNotWorking), "targetFocused": .string(MessageNoticeText.targetFocused),
                       "notText": .string(MessageNoticeText.notText), "blackout": .string(MessageNoticeText.blackout),
                       "invalid": .string(MessageNoticeText.invalid), "tooLongDefault": .string(MessageNoticeText.tooLong()),
-                      "tooLong40": .string(MessageNoticeText.tooLong(maxLength: 40)), "expiry": .string(MessageNoticeText.expiry)])
+                      "tooLong40": .string(MessageNoticeText.tooLong(maxLength: 40)), "expiry": .string(MessageNoticeText.expiry),
+                      // 판 10 골든 5부(9물결 ②): 읽기만 · 탈퇴한 상대 글자(§13-7). Kotlin 은 스토어 층(MessagesReachText · MessagesSendBlock)이 대조한다.
+                      "readOnlyNotice": .string(MessageNoticeText.readOnlyNotice), "deletedPeerName": .string(MessageNoticeText.deletedPeerName),
+                      "deletedPeerNotice": .string(MessageNoticeText.deletedPeerNotice)])
         var rng = MiniGameRandom(seed: 0x4D53_0001)
         for index in 0..<100 { cases.append(Self.makeScenario(&rng, index: index)) }
         // 날짜 구분선 · 시각(기기 시간대 — 다섯 곳, DST 경계 포함).

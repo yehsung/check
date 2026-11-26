@@ -214,7 +214,10 @@ import Testing
         #expect(newKinds.count == 10)
         for kind in newKinds {
             #expect(kind.isEnabled(in: prefs))
-            #expect(kind.setting(false, in: prefs) == prefs, "\(kind) 는 아직 바꿀 스위치가 없다")
+            // '그룹 대화방'만 기기 스위치가 있다(대화방 문이 열렸을 때 설정 줄 — V1020SettingsPushTests). 나머지는 아직 없다.
+            if kind != .teamChat {
+                #expect(kind.setting(false, in: prefs) == prefs, "\(kind) 는 아직 바꿀 스위치가 없다")
+            }
             #expect(kind.categoryIdentifier == kind.rawValue.uppercased(), "\(kind)")
             #expect(!kind.settingTitle.isEmpty && !kind.settingDetail.isEmpty && !MeText.pushDetail(kind).isEmpty)
         }

@@ -915,8 +915,9 @@ package enum MeText {
         case .feedbackReply: return "보낸 제보에 답장이 오면 알려 줘요."
         // 토글 목록(`PushKind.configurable`)에는 없다 — 끌 수 없는 알림이다. 빠짐없는 switch 라 문장만 둔다.
         case .workCheck: return "폰으로 연 근무를 2시간 30분 넘게 확인하지 않으면 한 번 물어봐요."
-        // 1.0.20 새 종류 — 아직 토글 목록 밖(그룹 문과 함께 줄을 더한다). 빠짐없는 switch 라 문장만 둔다.
-        case .teamChat: return "그룹 대화방에 새 글이 오면 알려 줘요."
+        // 1.0.20 — 그룹 대화방 문이 열렸을 때만 토글 줄이 선다(`PushKind.settingsRows`). 안드로이드 판 10 과 같은 글.
+        case .teamChat: return "내 그룹 대화방에 새 글이 오면 알려 줘요."
+        // 1.0.20 새 종류 — 토글 목록 밖. 빠짐없는 switch 라 문장만 둔다.
         case .teamJoinRequest: return "누가 내 그룹에 들어오고 싶어 하면 알려 줘요."
         case .teamJoinResult: return "보낸 가입 요청이 처리되면 알려 줘요."
         case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite:

@@ -147,6 +147,8 @@ package final class GroupsStore {
     package private(set) var roomHasMore: Set<String> = []
     /// 신고 함수가 있나(`report_target` — 없으면 깃발 · 신고 단추를 숨긴다, 명세 7-3).
     package var canReport = false
+    /// 그룹 대화방 문(`mode == group ∧ groups_ui ∧ team_chat` — 안드로이드 판 10 과 같은 판정). 열려야 나 탭 설정에 '그룹 대화방' 알림 줄이 선다.
+    package var teamChatOpen = false
 
     // 공개 그룹 찾기(명세 7-1).
     package private(set) var publicRows: [GroupPublicRowState] = []
@@ -424,6 +426,7 @@ package final class GroupsStore {
         chatRows = []
         roomMessages = [:]
         isVisible = false
+        teamChatOpen = false
         rankingsShowsAll = false
         leagueByWeek = [:]
         leagueWeeksAgo = 0

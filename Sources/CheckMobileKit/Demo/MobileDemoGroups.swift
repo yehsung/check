@@ -23,6 +23,7 @@ enum MobileDemoGroups {
     static func apply(to store: GroupsStore, arguments: [String] = ProcessInfo.processInfo.arguments) {
         guard let scene = scene(arguments: arguments) else { return }
         store.setVisible(true)
+        store.teamChatOpen = true
         // 공개 그룹 찾기 · 초대 링크 미리보기(명세 7 · 10) — 읽기는 고정 목록, 신고는 받기만 한다.
         store.canReport = true
         store.readCall = { read in

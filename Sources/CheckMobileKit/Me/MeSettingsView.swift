@@ -210,9 +210,10 @@ struct MeSettingsView: View {
                             }
                         }
                     }
-                    // 끌 수 있는 종류만(근무 확인은 끌 수 없다 — 서버가 키를 받지 않는다).
-                    ForEach(Array(PushKind.configurable.enumerated()), id: \.element) { index, kind in
-                        let isLast = index == PushKind.configurable.count - 1 && !(!push.knowsPrefs && authorization.allowsDelivery) && push.prefsNotice == nil
+                    // 끌 수 있는 종류만(근무 확인은 끌 수 없다 — 서버가 키를 받지 않는다). 그룹 대화방 문이 열렸으면 '그룹 대화방' 줄이 더 선다.
+                    let kinds = PushKind.settingsRows(teamChatOpen: store.context.links.groups?.teamChatOpen == true)
+                    ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
+                        let isLast = index == kinds.count - 1 && !(!push.knowsPrefs && authorization.allowsDelivery) && push.prefsNotice == nil
                         GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {
                             toggleRow(
                                 title: kind.settingTitle,

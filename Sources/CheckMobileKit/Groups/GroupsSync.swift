@@ -129,6 +129,7 @@ package final class GroupsSync {
         groups.applyLimits(teamsMax: boot.limits?.teamsMax, createAbility: GroupsServerMapping.createAbility(boot.me))
         // report_target 은 두 모드 다 있다(§13-6 A) — 다만 신고 단추가 서는 화면은 그룹 화면뿐이라 문을 따라간다.
         groups.canReport = gates.groupsUI
+        groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
         if gates.groupsUI {
             if !wasVisible, let list = context.session.groupList, list.mode?.isGroup == true {
                 // 문이 막 열렸고 로그인 직후 읽기가 이미 group 목록을 받아 두었다 — 다시 읽지 않고 그 목록을 비춘다.

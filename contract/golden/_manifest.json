@@ -1407,7 +1407,7 @@
       ]
     },
     {
-      "cases": 345,
+      "cases": 359,
       "equivalence": "bit",
       "generator": "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireRequests.swift",
       "golden": "wire/requests",

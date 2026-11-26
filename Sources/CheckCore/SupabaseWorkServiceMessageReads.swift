@@ -94,13 +94,16 @@ extension SupabaseWorkService {
         return MessageHistoryEntry(
             id: id,
             peerUserID: peer,
-            peerName: readsRow.peerDisplayName.flatMap { $0.isEmpty ? nil : $0 } ?? "사용자",
-            peerAvatarURL: readsRow.peerAvatarUrl.flatMap { URL(string: $0) },
+            peerName: MessageNoticeText.peerName(readsRow.peerDisplayName, peerDeleted: readsRow.peerDeleted),
+            peerAvatarURL: readsRow.peerDeleted == true ? nil : readsRow.peerAvatarUrl.flatMap { URL(string: $0) },
             body: body,
             createdAt: createdAt,
             isMine: isMine,
             readByPeer: isMine ? readsRow.readByPeer : nil,
-            isUnread: isMine ? nil : readsRow.unread
+            isUnread: isMine ? nil : readsRow.unread,
+            canSend: readsRow.canSend,
+            fromDeleted: readsRow.fromDeleted,
+            peerDeleted: readsRow.peerDeleted
         )
     }
 }
@@ -123,6 +126,10 @@ package struct MessageHistoryReadsRow: Decodable, Equatable, Sendable {
     package let readByPeer: Bool?
     /// 받은 행에만 값(내가 아직 안 읽었는가). 보낸 행은 null.
     package let unread: Bool?
+    /// 그룹 개편 계약 판 1 §13-7(맥 Q36) 끝 칸 셋 — `MessageHistoryRow` 와 같은 뜻. 옛 서버는 없다(nil).
+    package var canSend: Bool? = nil
+    package var fromDeleted: Bool? = nil
+    package var peerDeleted: Bool? = nil
 }
 
 /// `mark_messages_read(p_peer, p_through)` 요청. p_through 가 nil 이면 **키 자체를 싣지 않는다**(합성 인코더의
@@ -148,6 +155,10 @@ package struct MessageUnreadSummaryResponse: Decodable, Equatable, Sendable {
         package let count: Int?
         /// 정수로 오지만 JSON 숫자면 무엇이든 받는다(서버가 bigint 를 소수로 직렬화하는 날에도 디코드가 죽지 않게).
         package let lastEpochMs: Double?
+        /// 그룹 개편 계약 판 1 §13-7(맥 Q36) — 줄마다 `can_send` · `from_deleted` · `peer_deleted`(group 모드만 뜻이 있다, 옛 서버 nil).
+        package var canSend: Bool? = nil
+        package var fromDeleted: Bool? = nil
+        package var peerDeleted: Bool? = nil
     }
 
     package let status: String?

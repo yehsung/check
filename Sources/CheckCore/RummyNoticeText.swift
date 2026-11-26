@@ -97,6 +97,8 @@ package nonisolated enum RummyNoticeText {
             }
         // v2 반응 쿨다운 — 화면은 이 문구를 띄우지 않는다(조용히 버린다). 표를 빠짐없이 두려고만 있다.
         case .tooFast: return "조금 천천히 보내 주세요"
+        // 내가 이용 정지(§13-7 — 대결 길이 맨 앞에서 낸다). 대결 8종 공용 문구 한 곳.
+        case .suspended: return DuelGroupText.suspended
         case .ok, .rejected, .unknown: return tryAgain
         }
     }

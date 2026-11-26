@@ -851,7 +851,8 @@ extension WorkTimerStore {
         await updateGroupSettings(teamID: teamID, patch: GroupPatch(inviteByMembers: on))
     }
 
-    /// 초대 코드 바꾸기 · 기한 · 횟수(`team_rotate_code`, 그룹장 · 부그룹장). 새 코드는 다시 읽은 목록의 invite 에 있다.
+    /// 초대 코드 바꾸기 · 기한 · 횟수(`team_rotate_code`, 그룹장 · 부그룹장). 답에 `invite`(§13-7 — team_mine 과 같은 모양)가 있으면
+    /// 그 그룹 줄의 invite 만 바꾸고 목록을 다시 읽지 않는다. 없으면(옛 초안 서버) 지금처럼 다시 읽은 목록의 invite 를 쓴다.
     @discardableResult
     func rotateInviteCode(teamID: String, expiresAt: Date? = nil, maxUses: Int? = nil) async -> GroupActionResult {
         guard isGroupMode else { return unavailableResult }
@@ -863,9 +864,28 @@ extension WorkTimerStore {
             guard let response else { return unavailableResult }
             let status = response.status ?? .ok
             guard status == .ok else { return refused(status, .rotateCode) }
+            if let invite = response.invite, adoptRotatedInvite(invite, teamID: teamID) { return .done }
             await confirmGroupMembership()
             return .done
         }
+    }
+
+    /// 바꾼 초대를 지금 목록의 그 그룹 줄에 넣는다. 목록이 없거나 그 그룹이 없으면 false(호출부가 다시 읽는다).
+    /// 고른 그룹이면 화면이 읽는 거울 칸(`myTeamInviteCode` — '초대' 칸 · 팝오버 참여코드 줄)도 같은 규칙으로 맞춘다.
+    /// 옛 길(다시 읽기 → applyGroupList → mirrorSelectedGroup)은 이 칸도 고쳤다 — 건너뛰면 무효가 된 옛 코드가 새 링크 옆에 남는다.
+    /// 이름 · 목표 칸은 건드리지 않는다(목표 쓰기가 도는 중이면 줄의 옛 목표가 덮을 수 있다 — 코드 칸만).
+    func adoptRotatedInvite(_ invite: GroupInvite, teamID: String) -> Bool {
+        guard var list = groupState.list, var teams = list.teams,
+              let index = teams.firstIndex(where: { $0.teamId == teamID })
+        else { return false }
+        teams[index].invite = invite
+        list.teams = teams
+        groupState.list = list
+        if teamID == currentTeamID {
+            let code = invite.code.flatMap { $0.isEmpty ? nil : $0 }
+            if myTeamInviteCode != code { myTeamInviteCode = code }
+        }
+        return true
     }
 
     /// 그룹원 내보내기(`team_kick` — 그룹장, 부그룹장은 일반 그룹원만).

@@ -185,10 +185,12 @@ package struct GroupUpdateResponse: Decodable, Equatable, Sendable {
     package var team: GroupSummary?
 }
 
-/// `team_rotate_code`. status: ok·forbidden.
+/// `team_rotate_code` → `{status, invite_code, invite}`(계약 판 1 §13-7 — `invite` 는 `team_mine.invite` 와 같은 모양, G04 가 싣는다).
+/// status: ok·forbidden·suspended. `invite` 가 있으면 앱은 `team_mine` 을 다시 읽지 않고 그 값을 쓴다(옛 초안 서버는 없다 → 다시 읽기).
 package struct GroupRotateCodeResponse: Decodable, Equatable, Sendable {
     package var status: RPCStatus?
     package var inviteCode: String?
+    package var invite: GroupInvite?
 }
 
 /// `team_set_my_prefs`. status: ok·not_member.

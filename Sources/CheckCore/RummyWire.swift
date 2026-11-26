@@ -91,6 +91,9 @@ package enum RummyRPCStatus: String, Equatable, Hashable, Sendable, Codable {
     /// play 판정 거절(`reason` · `state`). 벌칙 없음.
     case rejected
     case notActive = "not_active"
+    /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 '정지된 사람의 대결 길' — 두 모드 다 · 대결 05e). 만들기 · 초대 · 자리 · 시작이
+    /// 맨 앞에서 낸다. 문구는 대결 8종이 함께 쓰는 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
+    case suspended
     case unknown
 
     package init(from decoder: any Decoder) throws {

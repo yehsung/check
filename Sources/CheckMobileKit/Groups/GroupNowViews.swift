@@ -94,6 +94,8 @@ struct GroupChip: View {
 /// 고른 그룹 카드(그림 ①): 그룹 그림 · 이름 · 역할 · 둘째 줄 · 근무 중 줄 · [대화방][초대][순위].
 struct GroupNowCard: View {
     let card: GroupCardState
+    /// [초대] 단추 — 서버가 초대 코드를 준 사람만(`GroupsRules.showsInvite`).
+    var showsInvite = true
     var onOpen: () -> Void = {}
     var onChat: () -> Void = {}
     var onInvite: () -> Void = {}
@@ -128,7 +130,7 @@ struct GroupNowCard: View {
 
             HStack(spacing: 8) {
                 GroupCardButton(title: GroupsText.chatButton, systemImage: "bubble.left", count: card.chatUnread, action: onChat)
-                if card.canInvite {
+                if card.canInvite && showsInvite {
                     GroupCardButton(title: GroupsText.inviteButton, systemImage: "person.badge.plus", count: card.pendingRequests, action: onInvite)
                 }
                 GroupCardButton(title: GroupsText.rankingButton, systemImage: "trophy", count: 0, action: onRanking)

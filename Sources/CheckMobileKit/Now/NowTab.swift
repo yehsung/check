@@ -11,6 +11,10 @@ struct NowTab: View {
     @State private var isGoalSheetPresented = false
     /// 큰 제목이 접혔는가(부제를 날짜 · 팀 → 시계 · 퍼센트로 바꾼다).
     @State private var isTitleCollapsed = false
+    /// 1.0.20 — 내 그룹 시트([+ 그룹] 칩 · '혼자서도 돼요' 코드 넣기 · `teams` 라우트).
+    @State private var showsMyGroups = false
+    /// 1.0.20 — 그룹 카드 [초대]로 연 초대 시트의 그룹.
+    @State private var inviteGroupID: String?
 
     var body: some View {
         let router = store.context.router
@@ -32,7 +36,7 @@ struct NowTab: View {
                     }
                     if let groups = store.context.links.groups, groups.isVisible {
                         // 1.0.20 B안 ①: 그룹 칩 줄(그룹 0개면 [개인][+ 그룹]). 켜는 날까지 숨김(`groups_ui`).
-                        Section { GroupChipBar(store: groups) }
+                        Section { GroupChipBar(store: groups, onAddGroup: { showsMyGroups = true }) }
                     }
                     if store.showsUpdateNotice {
                         Section {
@@ -51,11 +55,18 @@ struct NowTab: View {
                         // 1.0.20 B안 ①: 고른 그룹 카드 / 그룹이 없으면 '혼자서도 돼요'(보완 (2)).
                         Section {
                             if let card = groups.selectedCard {
-                                GroupNowCard(card: card, onChat: {
+                                GroupNowCard(card: card, showsInvite: GroupsRules.showsInvite(card, groups.home(card.groupID)), onOpen: {
+                                    router.push(GroupDestination.home(groupID: card.groupID), on: .now)
+                                }, onChat: {
                                     router.push(GroupDestination.chat(groupID: card.groupID), on: .now)
+                                }, onInvite: {
+                                    inviteGroupID = card.groupID
+                                }, onRanking: {
+                                    groups.selectRankingGroup(card.groupID)
+                                    router.selectTab(.rankings)
                                 })
                             } else if !groups.hasGroups {
-                                GroupSoloCard()
+                                GroupSoloCard(onEnterCode: { showsMyGroups = true })
                             }
                         }
                     }
@@ -103,6 +114,19 @@ struct NowTab: View {
                 .sheet(isPresented: $isGoalSheetPresented) {
                     NowGoalSheet(store: store)
                 }
+                .sheet(isPresented: $showsMyGroups) {
+                    if let groups = store.context.links.groups {
+                        GroupMyGroupsSheet(groups: groups, onOpenGroup: { id in
+                            router.push(GroupDestination.home(groupID: id), on: .now)
+                        })
+                    }
+                }
+                .sheet(isPresented: Binding(get: { inviteGroupID != nil }, set: { if !$0 { inviteGroupID = nil } })) {
+                    if let groups = store.context.links.groups, let id = inviteGroupID {
+                        GroupInviteSheet(groups: groups, groupID: id, now: { store.context.clock.now() })
+                    }
+                }
+                .groupToast(store.context.links.groups)
             }
         }
         .onAppear {
@@ -133,7 +157,22 @@ struct NowTab: View {
         // aingcheck://now(위젯 탭)는 탭 자체다 — 꺼내 비우기만 한다(라우터가 이미 탭을 고르고 쌓인 명단 화면도 비웠다).
         // 1.0.20 그룹 라우트(내 그룹 · 그룹 · 가입 요청)는 그룹 스토어가 고른 그룹 · 열 화면으로 옮긴다. 초대 링크는 아직 꺼내 버린다.
         guard let route = store.context.router.consumePendingRoute(for: .now) else { return }
-        store.context.links.groups?.openRoute(route)
+        guard let groups = store.context.links.groups, groups.openRoute(route) else { return }
+        switch groups.consumeRoutePanel() {
+        case .myGroups:
+            showsMyGroups = true
+        case .home(let id):
+            store.context.router.push(GroupDestination.home(groupID: id), on: .now)
+            #if DEBUG
+            for extra in MobileDemoGroups.extraDestinations(isDemo: store.context.isDemo, groupID: id) {
+                store.context.router.push(extra, on: .now)
+            }
+            #endif
+        case .requests(let id):
+            store.context.router.push(GroupDestination.home(groupID: id, opensInvite: true), on: .now)
+        case nil:
+            break
+        }
     }
 }
 

@@ -6,8 +6,49 @@ import Observation
 package enum GroupRoutePanel: Equatable, Sendable {
     /// 내 그룹 시트(가입 거절 푸시 · `teams`).
     case myGroups
+    /// 그 그룹 화면(가입 승인 푸시 · `team/<그룹>` — 칩이 그 그룹을 고르고 근무 보이기 띠를 보인다, 명세 9-1).
+    case home(groupID: String)
     /// 그 그룹 화면 › 초대 시트의 요청 목록(가입 요청 푸시 · `team/<그룹>/requests`).
     case requests(groupID: String)
+}
+
+/// 그룹 화면 쓰기 한 건(명세 3·4·8·9). 11-28 CheckCore 그룹 서비스를 합칠 때 앱 모델이 `GroupsStore.writeCall` 로 서버에 잇는다.
+package enum GroupWrite: Equatable, Sendable {
+    /// `team_set_my_prefs`(나에게만) 또는 `team_update`(그룹장 — join_policy · invite_by_members).
+    case setSwitch(groupID: String, GroupSwitch, Bool)
+    /// `team_request_decide`.
+    case decideRequest(groupID: String, requestID: String, approve: Bool)
+    /// `team_request_cancel`.
+    case cancelRequest(requestID: String)
+    /// `team_rotate_code` — nil = 만료 없음 / 횟수 제한 없음.
+    case rotateCode(groupID: String, expiresInDays: Int?, maxUses: Int?)
+    /// `team_leave`(혼자 남은 그룹장이면 서버가 해산한다 — Q21).
+    case leave(groupID: String)
+    /// `team_disband`.
+    case disband(groupID: String)
+    /// `team_set_role`.
+    case setDeputy(groupID: String, userID: String, Bool)
+    /// `team_transfer_owner`.
+    case transferOwner(groupID: String, userID: String)
+    /// `team_kick`.
+    case kick(groupID: String, userID: String)
+    /// `team_update{name}`.
+    case rename(groupID: String, name: String)
+    /// `team_update{weekly_goal_hours}`.
+    case setGoal(groupID: String, hours: Int)
+    /// `team_update{visibility}`.
+    case setVisibility(groupID: String, isPublic: Bool)
+    /// `team_join(code)` — 내 그룹 시트의 코드 칸.
+    case join(code: String)
+}
+
+/// 쓰기의 서버 답. `invite` 는 코드 바꾸기, `decision` 은 가입 요청 처리의 답이다.
+package enum GroupWriteResult: Equatable, Sendable {
+    case ok
+    case invite(GroupInviteState)
+    case decision(GroupRequestDecision)
+    case join(GroupJoinOutcome)
+    case failed
 }
 
 /// 지금 탭·순위 탭·위젯이 함께 쓰는 '내 그룹'과 '고른 그룹'(1.0.20 B안 보완 (5)). 짝 게이트 2(`groups_ui`)의 정본도 여기 하나다 —
@@ -36,6 +77,20 @@ package final class GroupsStore {
     package private(set) var routePanel: GroupRoutePanel?
     /// 라우트가 고르라고 했는데 아직 목록에 없는 그룹(방금 승인된 그룹 — 다음 `apply` 가 고른다).
     @ObservationIgnored private var pendingSelectID: String?
+
+    // 그룹 화면 · 설정 · 초대 · 내 그룹(명세 3·4·5·8·9). 넘김 뒤 team_mine · team_status_board · team_requests 가 채운다.
+    /// 그룹 id → 화면 상태(카드에 없는 것만).
+    package private(set) var homes: [String: GroupHomeState] = [:]
+    /// 내가 보내 승인을 기다리는 요청(`team_mine.requests_out`).
+    package private(set) var outgoingRequests: [GroupOutgoingRequestState] = []
+    /// 한 사람이 들 수 있는 그룹 수(`limits.teams_max` — GR-01).
+    package private(set) var teamsMax = 5
+    package private(set) var createAbility: GroupCreateAbility = .allowed
+    /// 그룹 화면들이 함께 띄우는 짧은 안내(나가기 · 저장 실패 · 승인 …). 띄운 쪽이 2초 뒤 지운다.
+    package var toast: String?
+    /// 쓰기 → 서버. 11-28 CheckCore 그룹 서비스를 합칠 때 앱 모델이 잇는다. nil 이면 데모 — 서버 없이 바로 성공으로 본다
+    /// (켜는 날 문 `groups_ui` 는 넘김 전엔 닫혀 있어 운영 앱이 이 갈래를 타지 않는다).
+    @ObservationIgnored package var writeCall: ((GroupWrite) async -> GroupWriteResult)?
 
     // 순위 탭(B안 ⑦ · 명세 12). 넘김 뒤 team_league · team_person_ranking · token_usage_board/minigame_*(p_scope) 가 채운다.
     /// 순위 탭에서 [전체]를 골랐는가. 순위 탭에서만 기억한다(지금 탭·위젯은 고른 그룹 그대로).
@@ -75,7 +130,10 @@ package final class GroupsStore {
     package var hasGroups: Bool { !items.isEmpty }
 
     /// 메시지 탭·앱 아이콘 배지에 더할 대화방 안 읽음(알림 끈 방 제외). 숨김이면 0.
-    package var chatBadge: Int { isVisible ? GroupsRules.chatBadge(items) : 0 }
+    package var chatBadge: Int { isVisible ? GroupsRules.chatBadge(items, notifyMuted: notifyMutedIDs) : 0 }
+
+    /// '이 그룹 알림 끄기'를 켠 그룹(대화방도 배지 합계에서 빠진다 — 보완 (7)).
+    package var notifyMutedIDs: Set<String> { Set(homes.values.filter(\.prefs.notifyMuted).map(\.groupID)) }
 
     /// 메시지 탭 부제에 더할 대화방 안 읽음(알림 끈 방 포함). 숨김이면 0.
     package var chatUnreadAll: Int { isVisible ? GroupsRules.chatUnreadAll(items) : 0 }
@@ -115,7 +173,7 @@ package final class GroupsStore {
             routePanel = .myGroups
         case .group(let id):
             selectOrRemember(id)
-            routePanel = nil
+            routePanel = .home(groupID: id)
         case .groupRequests(let id):
             selectOrRemember(id)
             routePanel = .requests(groupID: id)
@@ -200,6 +258,11 @@ package final class GroupsStore {
         consentOnScreen = false
         routePanel = nil
         pendingSelectID = nil
+        homes = [:]
+        outgoingRequests = []
+        teamsMax = 5
+        createAbility = .allowed
+        toast = nil
         defaults?.removeObject(forKey: Self.selectedKey)
         defaults?.removeObject(forKey: Self.rankingsAllKey)
     }
@@ -245,7 +308,12 @@ package final class GroupsStore {
     }
 
     package func personRows(_ groupID: String) -> [GroupPersonRankRowState] {
-        GroupsRules.sortedPeople(personRanking[Self.personKey(groupID, personWeeksAgo)] ?? [])
+        personRows(groupID, weeksAgo: personWeeksAgo)
+    }
+
+    /// 그룹 화면 '이번 주 순위'는 순위 탭의 주 넘기기와 상관없이 늘 이번 주다.
+    package func personRows(_ groupID: String, weeksAgo: Int) -> [GroupPersonRankRowState] {
+        GroupsRules.sortedPeople(personRanking[Self.personKey(groupID, weeksAgo)] ?? [])
     }
 
     /// ‹ › — delta -1 = 한 주 앞으로(과거), +1 = 뒤로(이번 주 쪽). 이번 주 ~ 6주 전 밖으로는 안 간다.
@@ -266,5 +334,293 @@ package final class GroupsStore {
     private func setSelected(_ id: String?) {
         selectedID = id
         if let id { defaults?.set(id, forKey: Self.selectedKey) } else { defaults?.removeObject(forKey: Self.selectedKey) }
+    }
+}
+
+// MARK: - 그룹 화면 · 설정 · 초대 · 내 그룹(명세 3·4·5·8·9)
+// 같은 파일에 둔다 — 목록(`items` · `cards`)은 이 파일 밖에서 못 바꾸게 `private(set)` 이다.
+
+extension GroupsStore {
+    package func home(_ groupID: String) -> GroupHomeState? { homes[groupID] }
+
+    /// 서버(또는 데모)에서 받은 그룹 화면 상태를 넣는다. 들지 않은 그룹의 것은 버린다.
+    package func applyHomes(_ list: [GroupHomeState]) {
+        for home in list where items.contains(where: { $0.id == home.groupID }) { homes[home.groupID] = home }
+    }
+
+    package func applyOutgoing(_ list: [GroupOutgoingRequestState]) {
+        outgoingRequests = list.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    package func applyLimits(teamsMax: Int? = nil, createAbility: GroupCreateAbility? = nil) {
+        if let teamsMax, teamsMax > 0 { self.teamsMax = teamsMax }
+        if let createAbility { self.createAbility = createAbility }
+    }
+
+    package func showToast(_ text: String) { toast = text }
+
+    /// 스위치 하나를 바로 저장한다. 먼저 바꿔 보이고, 서버가 실패하면 원래대로 돌리고 "저장하지 못했어요"(명세 4-1).
+    @discardableResult
+    package func setSwitch(_ groupID: String, _ which: GroupSwitch, _ value: Bool) async -> Bool {
+        guard let before = homes[groupID] else { return false }
+        if which.isGroupWide, let card = cards[groupID], !GroupsRules.isOwner(card) { return false }
+        homes[groupID] = Self.switched(before, which, value)
+        guard await perform(.setSwitch(groupID: groupID, which, value)) == .ok else {
+            if homes[groupID] != nil { homes[groupID] = Self.switched(homes[groupID]!, which, Self.value(before, which)) }
+            toast = GroupsText.saveFailed
+            return false
+        }
+        return true
+    }
+
+    /// 그룹 화면 [알림] 타일 — '이 그룹 알림 끄기'를 뒤집고 안내를 띄운다(NT-02).
+    package func toggleNotify(_ groupID: String) async {
+        guard let home = homes[groupID] else { return }
+        let muted = !home.prefs.notifyMuted
+        if await setSwitch(groupID, .notifyMuted, muted) {
+            toast = muted ? GroupsText.notifyMutedToast : GroupsText.notifyUnmutedToast
+        }
+    }
+
+    /// 가입 요청 [승인] / [거절](거절은 확인 없이 — 명세 9-2). 처리되면 줄이 사라진다. 이미 처리된 요청(not_found)도 줄을 지운다.
+    package func decideRequest(_ groupID: String, requestID: String, approve: Bool) async {
+        guard let request = homes[groupID]?.requests.first(where: { $0.id == requestID }) else { return }
+        let result = await perform(.decideRequest(groupID: groupID, requestID: requestID, approve: approve))
+        let decision: GroupRequestDecision
+        switch result {
+        case .ok: decision = .ok
+        case .decision(let value): decision = value
+        case .invite, .join, .failed: decision = .failed
+        }
+        if decision == .ok || decision == .notFound {
+            removeRequest(groupID, requestID)
+            if decision == .ok, approve {
+                bumpMemberCount(groupID, by: 1)
+                toast = GroupsText.approvedToast(request.name)
+                return
+            }
+        }
+        if let error = GroupsRules.decisionError(decision) { toast = error }
+    }
+
+    /// 내 그룹 시트 [요청 취소].
+    package func cancelOutgoing(_ requestID: String) async {
+        guard outgoingRequests.contains(where: { $0.id == requestID }) else { return }
+        guard await perform(.cancelRequest(requestID: requestID)) == .ok else {
+            toast = GroupsText.retryLater
+            return
+        }
+        outgoingRequests.removeAll { $0.id == requestID }
+        toast = GroupsText.requestCancelled
+    }
+
+    /// 코드 바꾸기 시트 [새 코드 만들기]. 서버가 준 새 코드로 시트의 코드와 줄을 바꾼다(명세 8-2).
+    @discardableResult
+    package func rotateCode(_ groupID: String, expiresInDays: Int?, maxUses: Int?, now: Date) async -> Bool {
+        guard let card = cards[groupID], GroupsRules.canManage(card), homes[groupID] != nil else { return false }
+        let result: GroupWriteResult
+        if let writeCall {
+            result = await writeCall(.rotateCode(groupID: groupID, expiresInDays: expiresInDays, maxUses: maxUses))
+        } else {
+            result = .invite(Self.demoInvite(expiresInDays: expiresInDays, maxUses: maxUses, now: now))
+        }
+        guard case .invite(let invite) = result else {
+            toast = GroupsText.retryLater
+            return false
+        }
+        homes[groupID]?.invite = invite
+        toast = GroupsText.rotatedToast
+        return true
+    }
+
+    /// 나가기(혼자 남은 그룹장이면 서버가 해산한다). 성공하면 목록에서 빼고 고른 그룹은 첫 줄로, 안내 "주말 스터디에서 나왔어요".
+    @discardableResult
+    package func leave(_ groupID: String) async -> Bool {
+        guard let card = cards[groupID] else { return false }
+        guard await perform(.leave(groupID: groupID)) == .ok else {
+            toast = GroupsText.retryLater
+            return false
+        }
+        removeGroup(groupID)
+        toast = GroupsText.leftToast(card.name)
+        return true
+    }
+
+    /// 해산(그룹장만).
+    @discardableResult
+    package func disband(_ groupID: String) async -> Bool {
+        guard let card = cards[groupID], GroupsRules.isOwner(card) else { return false }
+        guard await perform(.disband(groupID: groupID)) == .ok else {
+            toast = GroupsText.retryLater
+            return false
+        }
+        removeGroup(groupID)
+        toast = GroupsText.disbandedToast
+        return true
+    }
+
+    /// 멤버 ⋯ 메뉴의 관리 동작. 메뉴에 없는 동작(`GroupsRules.memberActions`)은 하지 않는다.
+    @discardableResult
+    package func memberAction(_ groupID: String, userID: String, _ action: GroupMemberAction) async -> Bool {
+        guard let card = cards[groupID], let target = homes[groupID]?.members.first(where: { $0.id == userID }),
+              GroupsRules.memberActions(viewer: card, target: target).contains(action) else { return false }
+        let write: GroupWrite
+        switch action {
+        case .makeDeputy: write = .setDeputy(groupID: groupID, userID: userID, true)
+        case .removeDeputy: write = .setDeputy(groupID: groupID, userID: userID, false)
+        case .transferOwner: write = .transferOwner(groupID: groupID, userID: userID)
+        case .kick: write = .kick(groupID: groupID, userID: userID)
+        }
+        guard await perform(write) == .ok else {
+            toast = GroupsText.retryLater
+            return false
+        }
+        switch action {
+        case .makeDeputy: setMemberRole(groupID, userID, .deputy)
+        case .removeDeputy: setMemberRole(groupID, userID, .member)
+        case .transferOwner:
+            setMemberRole(groupID, userID, .owner)
+            if let me = homes[groupID]?.members.first(where: \.isMe) { setMemberRole(groupID, me.id, .deputy) }
+            cards[groupID]?.role = .deputy
+        case .kick:
+            homes[groupID]?.members.removeAll { $0.id == userID }
+            bumpMemberCount(groupID, by: -1)
+        }
+        return true
+    }
+
+    /// 이름 시트 [저장]. 1~20자가 아니면 보내지 않고 안내(계약 ◇7).
+    @discardableResult
+    package func rename(_ groupID: String, to raw: String) async -> Bool {
+        guard let card = cards[groupID], GroupsRules.isOwner(card) else { return false }
+        guard let name = GroupsRules.validGroupName(raw) else {
+            toast = GroupsText.nameInvalid
+            return false
+        }
+        guard await perform(.rename(groupID: groupID, name: name)) == .ok else {
+            toast = GroupsText.retryLater
+            return false
+        }
+        cards[groupID]?.name = name
+        if let index = items.firstIndex(where: { $0.id == groupID }) { items[index].name = name }
+        if let index = chatRows.firstIndex(where: { $0.id == groupID }) { chatRows[index].name = name }
+        return true
+    }
+
+    /// 목표 시트 [저장](그룹장 · 부그룹장).
+    @discardableResult
+    package func setGoal(_ groupID: String, hours: Int) async -> Bool {
+        guard let card = cards[groupID], GroupsRules.canManage(card), hours > 0 else { return false }
+        guard await perform(.setGoal(groupID: groupID, hours: hours)) == .ok else {
+            toast = GroupsText.retryLater
+            return false
+        }
+        homes[groupID]?.weeklyGoalHours = hours
+        return true
+    }
+
+    /// 공개 / 비공개 확인 시트의 단추(그룹장만).
+    @discardableResult
+    package func setVisibility(_ groupID: String, isPublic: Bool) async -> Bool {
+        guard let card = cards[groupID], GroupsRules.isOwner(card), card.isPublic != isPublic else { return false }
+        guard await perform(.setVisibility(groupID: groupID, isPublic: isPublic)) == .ok else {
+            toast = GroupsText.retryLater
+            return false
+        }
+        cards[groupID]?.isPublic = isPublic
+        return true
+    }
+
+    /// 내 그룹 시트 [들어가기]. 안내를 띄우고, 들어왔거나 이미 든 그룹이면 그 그룹 id 를 돌려준다(부르는 쪽이 그룹 화면을 연다).
+    /// 들어온 그룹이 아직 목록에 없으면 다음 목록 읽기가 고른다(승인 푸시와 같은 길).
+    package func join(code raw: String) async -> String? {
+        guard let code = GroupsRules.normalizedCode(raw) else { return nil }
+        let outcome: GroupJoinOutcome
+        if let writeCall {
+            if case .join(let value) = await writeCall(.join(code: code)) { outcome = value } else { outcome = .failed }
+        } else {
+            outcome = .requested  // 데모 — 서버가 없으니 요청을 보낸 것으로만 보인다.
+        }
+        toast = GroupsRules.joinText(outcome, teamsMax: teamsMax)
+        switch outcome {
+        case .joined(let id, _), .alreadyMember(let id):
+            selectOrRemember(id)
+            return id
+        default:
+            return nil
+        }
+    }
+
+    // MARK: 안쪽
+
+    private func perform(_ write: GroupWrite) async -> GroupWriteResult {
+        guard let writeCall else { return .ok }
+        return await writeCall(write)
+    }
+
+    private func removeRequest(_ groupID: String, _ requestID: String) {
+        homes[groupID]?.requests.removeAll { $0.id == requestID }
+        let pending = homes[groupID]?.requests.count ?? 0
+        cards[groupID]?.pendingRequests = pending
+        if let index = items.firstIndex(where: { $0.id == groupID }) { items[index].pendingRequests = pending }
+    }
+
+    private func bumpMemberCount(_ groupID: String, by delta: Int) {
+        if let count = cards[groupID]?.memberCount { cards[groupID]?.memberCount = max(0, count + delta) }
+        if let index = items.firstIndex(where: { $0.id == groupID }), let count = items[index].memberCount {
+            items[index].memberCount = max(0, count + delta)
+        }
+        if let index = chatRows.firstIndex(where: { $0.id == groupID }) {
+            chatRows[index].memberCount = max(0, chatRows[index].memberCount + delta)
+        }
+    }
+
+    private func setMemberRole(_ groupID: String, _ userID: String, _ role: GroupCardState.Role) {
+        guard let index = homes[groupID]?.members.firstIndex(where: { $0.id == userID }) else { return }
+        homes[groupID]?.members[index].role = role
+    }
+
+    /// 나간 · 해산한 그룹을 화면에서 모두 뺀다(칩 · 카드 · 화면 상태 · 대화방 · 사람별 순위). 고른 그룹은 남은 첫 줄로.
+    private func removeGroup(_ groupID: String) {
+        items.removeAll { $0.id == groupID }
+        cards[groupID] = nil
+        homes[groupID] = nil
+        chatRows.removeAll { $0.id == groupID }
+        roomMessages[groupID] = nil
+        for key in personRanking.keys where key.hasPrefix(groupID + "#") { personRanking[key] = nil }
+        if selectedID == groupID || !items.contains(where: { $0.id == selectedID }) {
+            setSelected(GroupsRules.resolvedSelection(saved: nil, items: items))
+        }
+    }
+
+    private static func switched(_ home: GroupHomeState, _ which: GroupSwitch, _ value: Bool) -> GroupHomeState {
+        var home = home
+        switch which {
+        case .showWork: home.prefs.showWork = value
+        case .notifyMuted: home.prefs.notifyMuted = value
+        case .celebrate: home.prefs.celebrate = value
+        case .joinNeedsApproval: home.joinNeedsApproval = value
+        case .inviteByMembers: home.inviteByMembers = value
+        }
+        return home
+    }
+
+    private static func value(_ home: GroupHomeState, _ which: GroupSwitch) -> Bool {
+        switch which {
+        case .showWork: return home.prefs.showWork
+        case .notifyMuted: return home.prefs.notifyMuted
+        case .celebrate: return home.prefs.celebrate
+        case .joinNeedsApproval: return home.joinNeedsApproval
+        case .inviteByMembers: return home.inviteByMembers
+        }
+    }
+
+    /// 데모(서버 없음)의 새 코드 — 링크는 서버 글자 꼴(`https://aing-check.vercel.app/g/<코드>`)을 흉내만 낸다.
+    private static func demoInvite(expiresInDays: Int?, maxUses: Int?, now: Date) -> GroupInviteState {
+        let letters = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+        let code = String((0..<8).map { _ in letters.randomElement()! })
+        return GroupInviteState(code: code, link: "https://aing-check.vercel.app/g/\(code)",
+                                expiresAt: expiresInDays.map { now.addingTimeInterval(Double($0) * 86_400) },
+                                maxUses: maxUses, usedCount: 0)
     }
 }

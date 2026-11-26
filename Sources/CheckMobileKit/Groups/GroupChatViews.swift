@@ -13,6 +13,12 @@ struct GroupDestinationView: View {
         case .chat(let groupID):
             GroupChatRoomView(groups: groups, router: router, groupID: groupID, now: now)
                 .hidesTabBar(for: .conversation)
+        case .home(let groupID, let opensInvite):
+            GroupHomeView(groups: groups, router: router, groupID: groupID, opensInvite: opensInvite, now: now)
+        case .settings(let groupID):
+            GroupSettingsView(groups: groups, router: router, groupID: groupID, now: now)
+        case .members(let groupID, let picksNewOwner):
+            GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner)
         }
     }
 }
@@ -160,6 +166,17 @@ struct GroupChatRoomView: View {
                     Image(systemName: (row?.muted ?? false) ? "bell.slash" : "bell")
                 }
                 .accessibilityLabel((row?.muted ?? false) ? "이 방 알림 켜기" : "이 방 알림 끄기")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                // 대화방 ⋯ — '그룹 화면'(명세 3 들어오는 길 넷째).
+                Menu {
+                    Button(GroupsText.groupScreen, systemImage: "person.3") {
+                        router.push(GroupDestination.home(groupID: groupID), on: router.selectedTab)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("대화방 메뉴")
             }
         }
     }

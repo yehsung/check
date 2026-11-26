@@ -116,7 +116,7 @@ import Testing
 
         #expect(store.openRoute(.group(teamID: "g-b")))
         #expect(store.selectedID == "g-b")
-        #expect(store.consumeRoutePanel() == nil)
+        #expect(store.consumeRoutePanel() == .home(groupID: "g-b"), "승인 푸시 · team/<그룹> 은 그 그룹 화면을 연다(명세 9-1)")
 
         #expect(store.openRoute(.groupRequests(teamID: "g-a")))
         #expect(store.selectedID == "g-a")

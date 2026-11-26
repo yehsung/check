@@ -4,4 +4,10 @@ import Foundation
 package enum GroupDestination: Hashable, Sendable {
     /// 그룹 대화방(B안 ⑤).
     case chat(groupID: String)
+    /// 그룹 화면(그림 ③). `opensInvite` = 가입 요청 푸시로 왔다 — 화면이 서자마자 초대 시트(요청 목록)를 연다.
+    case home(groupID: String, opensInvite: Bool = false)
+    /// 톱니 — 그룹 설정(보완 1 — 모든 그룹원).
+    case settings(groupID: String)
+    /// 멤버 화면. `picksNewOwner` = '그룹장 넘기기'로 왔다(줄을 누르면 넘기기 확인).
+    case members(groupID: String, picksNewOwner: Bool = false)
 }

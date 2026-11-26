@@ -30,6 +30,7 @@ enum MobileDemoGroups {
             let names = ["소마 15기", "주말 스터디", "새벽 커피단", "알고리즘 모각코", "독서실 메이트"]
             let items = names.enumerated().map { GroupChipItem(id: "g\($0.offset)", name: $0.element, memberCount: [79, 6, 12, 31, 8][$0.offset]) }
             store.apply(items: items, cards: items.map { GroupCardState(groupID: $0.id, name: $0.name, memberCount: $0.memberCount ?? 0) })
+            store.applyHomes(items.map { GroupHomeState(groupID: $0.id) })
             store.select("g1")
         default:
             let items = [
@@ -37,7 +38,7 @@ enum MobileDemoGroups {
                 GroupChipItem(id: "g-weekend", name: "주말 스터디", memberCount: 6, chatUnread: 3, pendingRequests: 2),
             ]
             let cards = [
-                GroupCardState(groupID: "g-soma", name: "소마 15기", adminManaged: true, memberCount: 79,
+                GroupCardState(groupID: "g-soma", name: "소마 15기", isPublic: false, adminManaged: true, memberCount: 79,
                                workingNames: ["다나", "하린", "민준"], averageSeconds: 22 * 3600 + 10 * 60, chatUnread: 12),
                 GroupCardState(groupID: "g-weekend", name: "주말 스터디", role: .owner, isPublic: true, memberCount: 6,
                                workingNames: ["다나", "민준", "나"], averageSeconds: 15 * 3600 + 40 * 60, chatUnread: 3, pendingRequests: 2),
@@ -61,6 +62,32 @@ enum MobileDemoGroups {
                     GroupChatMessageState(id: 6, isMine: false, senderName: "서연", kind: .hiddenByOperator, sentAt: at(3)),
                 ],
             ])
+            // 그룹 화면 · 설정 · 초대 시트(그림 ③⑥) — 주말 스터디는 내가 그룹장(요청 둘), 소마는 운영자 관리(초대 없음).
+            store.applyHomes([
+                GroupHomeState(groupID: "g-weekend", weeklyGoalHours: 20, joinNeedsApproval: true,
+                               invite: GroupInviteState(code: "K7Q2M9XA", link: "https://aing-check.vercel.app/g/K7Q2M9XA",
+                                                        expiresAt: base.addingTimeInterval(7 * 86_400), maxUses: 20, usedCount: 3),
+                               requests: [
+                                   GroupJoinRequestState(id: "r-yuna", userID: "d-yuna", name: "유나", requestedAt: at(5)),
+                                   GroupJoinRequestState(id: "r-taeo", userID: "d-taeo", name: "태오", requestedAt: at(42)),
+                               ],
+                               members: [
+                                   GroupMemberState(id: MobileDemo.userID, name: "지우", role: .owner, isMe: true),
+                                   GroupMemberState(id: "d-minjun", name: "민준", role: .deputy),
+                                   GroupMemberState(id: "d-dana", name: "다나"),
+                                   GroupMemberState(id: "d-harin", name: "하린"),
+                                   GroupMemberState(id: "d-seoyeon", name: "서연"),
+                                   GroupMemberState(id: "d-doyun", name: "도윤"),
+                               ]),
+                GroupHomeState(groupID: "g-soma", memberLimit: nil, weeklyGoalHours: 30,
+                               prefs: GroupMyPrefs(showWork: true, notifyMuted: true),
+                               members: [
+                                   GroupMemberState(id: "d-dana", name: "다나", center: "서울"),
+                                   GroupMemberState(id: "d-harin", name: "하린", center: "부산"),
+                                   GroupMemberState(id: MobileDemo.userID, name: "지우", isMe: true, center: "서울"),
+                               ]),
+            ])
+            store.applyOutgoing([GroupOutgoingRequestState(id: "r-out-algo", groupID: "g-algo", name: "알고리즘 모각코", createdAt: at(60 * 20))])
             // 순위 탭(B안 ⑦) — 그룹 리그 · 주말 스터디/소마 사람별 근무 · AI 토큰 '전체 순위 공개'는 아직 안 켬(카드), 미니게임은 켬.
             func hm(_ h: Int, _ m: Int) -> Int { h * 3600 + m * 60 }
             store.applyRankings(
@@ -103,6 +130,22 @@ enum MobileDemoGroups {
             } else {
                 store.selectRankingGroup("g-weekend")
             }
+        }
+    }
+
+    /// `-AingCheckDemoQuietBanner YES` — 데모 확성기 배너를 미룬다(캡처용 — 배너는 저절로 닫히지 않는다).
+    static func quietBanner(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoQuietBanner"), arguments.indices.contains(index + 1) else { return false }
+        return arguments[index + 1].uppercased() == "YES"
+    }
+
+    /// `-AingCheckDemoGroupPush settings|members` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
+    static func extraDestinations(isDemo: Bool, groupID: String, arguments: [String] = ProcessInfo.processInfo.arguments) -> [GroupDestination] {
+        guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupPush"), arguments.indices.contains(index + 1) else { return [] }
+        switch arguments[index + 1].lowercased() {
+        case "settings": return [.settings(groupID: groupID)]
+        case "members": return [.settings(groupID: groupID), .members(groupID: groupID)]
+        default: return []
         }
     }
 

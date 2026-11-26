@@ -184,3 +184,192 @@ package struct GroupPersonRankRowState: Equatable, Identifiable, Sendable {
         self.status = status
     }
 }
+
+// MARK: - 그룹 화면 · 설정 · 초대 · 내 그룹(그림 ②③⑥ · 명세 3·4·5·8·9)
+
+/// 이 그룹에서 '나에게만 적용'되는 설정(`team_mine` 줄 `prefs` · 쓰기 `team_set_my_prefs` — 계약 l.420).
+package struct GroupMyPrefs: Equatable, Sendable {
+    /// 이 그룹에 내 근무 보이기(처음 켬 — PR-02).
+    package var showWork: Bool
+    /// 이 그룹 알림 끄기(소식은 그대로, 소리·알림만 끔 — NT-02). 켜면 대화방도 배지 합계에서 빠진다.
+    package var notifyMuted: Bool
+    /// 맥 출근 인사 · 목표 말풍선(처음 켬 — NT-01). 폰은 스위치만 둔다.
+    package var celebrate: Bool
+
+    package init(showWork: Bool = true, notifyMuted: Bool = false, celebrate: Bool = true) {
+        self.showWork = showWork
+        self.notifyMuted = notifyMuted
+        self.celebrate = celebrate
+    }
+}
+
+/// 그룹 설정 스위치 이름(나에게만 · 그룹장 칸 공용). 저장 실패면 원래대로 돌린다(명세 4-1).
+package enum GroupSwitch: String, CaseIterable, Sendable {
+    case showWork = "show_work"
+    case notifyMuted = "notify_muted"
+    case celebrate
+    /// 그룹장만 — '승인 받고 들이기'(`team_update{join_policy}`).
+    case joinNeedsApproval = "join_policy"
+    /// 그룹장만 — '그룹원도 초대하기'(`team_update{invite_by_members}`).
+    case inviteByMembers = "invite_by_members"
+
+    /// 그룹 전체 설정(그룹장만 바꾼다)인가. 아니면 나에게만 적용.
+    package var isGroupWide: Bool { self == .joinNeedsApproval || self == .inviteByMembers }
+}
+
+/// 초대 코드(`team_mine.invite` — 계약 l.419·l.442). 링크는 서버가 주는 글자 그대로 쓴다(◇38 — 앱이 주소를 짓지 않는다).
+package struct GroupInviteState: Equatable, Sendable {
+    package var code: String
+    package var link: String
+    /// nil = 만료 없음.
+    package var expiresAt: Date?
+    /// nil = 횟수 제한 없음.
+    package var maxUses: Int?
+    package var usedCount: Int
+
+    package init(code: String, link: String, expiresAt: Date? = nil, maxUses: Int? = nil, usedCount: Int = 0) {
+        self.code = code
+        self.link = link
+        self.expiresAt = expiresAt
+        self.maxUses = maxUses
+        self.usedCount = usedCount
+    }
+}
+
+/// 받은 가입 요청 한 줄(그룹장 · 부그룹장 — `team_requests`). 그룹 밖 사람이라 별명 · 캐릭터만 온다(SF-04).
+package struct GroupJoinRequestState: Equatable, Identifiable, Sendable {
+    /// 서버 `request_id`.
+    package let id: String
+    package var userID: String
+    package var name: String
+    package var requestedAt: Date
+
+    package init(id: String, userID: String, name: String, requestedAt: Date) {
+        self.id = id
+        self.userID = userID
+        self.name = name
+        self.requestedAt = requestedAt
+    }
+}
+
+/// 내가 보낸, 아직 승인을 기다리는 요청(`team_mine.requests_out` — 계약 판 1 §13).
+package struct GroupOutgoingRequestState: Equatable, Identifiable, Sendable {
+    package let id: String
+    package var groupID: String
+    package var name: String
+    package var createdAt: Date
+
+    package init(id: String, groupID: String, name: String, createdAt: Date) {
+        self.id = id
+        self.groupID = groupID
+        self.name = name
+        self.createdAt = createdAt
+    }
+}
+
+/// 멤버 한 사람(`team_status_board.members[]` — 계약 판 1 I). 정지된 사람은 이름만 보인다(계약 l.314).
+package struct GroupMemberState: Equatable, Identifiable, Sendable {
+    package let id: String
+    package var name: String
+    package var role: GroupCardState.Role
+    package var isMe: Bool
+    /// 센터 칩(서버가 줄 때만 — 소마 안에서만 준다, RG-01).
+    package var center: String?
+    package var isSuspended: Bool
+
+    package init(id: String, name: String, role: GroupCardState.Role = .member, isMe: Bool = false, center: String? = nil, isSuspended: Bool = false) {
+        self.id = id
+        self.name = name
+        self.role = role
+        self.isMe = isMe
+        self.center = center
+        self.isSuspended = isSuspended
+    }
+}
+
+/// 그룹 화면(그림 ③) · 톱니 설정 · 초대 시트가 함께 보는 한 그룹의 자세한 상태. 카드(`GroupCardState`)에 없는 것만 든다.
+/// 넘김 뒤 `team_mine` 줄 + `team_status_board` + `team_requests` 에서 만든다.
+package struct GroupHomeState: Equatable, Sendable {
+    package var groupID: String
+    /// 인원 상한(GR-06 — 50). nil = 서버가 주지 않음(운영자 관리 그룹 등) — 인원만 보인다.
+    package var memberLimit: Int?
+    /// 1인당 주 목표(시간). nil = 목표 없음.
+    package var weeklyGoalHours: Int?
+    package var prefs: GroupMyPrefs
+    package var joinNeedsApproval: Bool
+    package var inviteByMembers: Bool
+    /// nil = 초대 입구가 없다(소마 · 그룹원 초대를 막은 그룹의 그룹원).
+    package var invite: GroupInviteState?
+    package var requests: [GroupJoinRequestState]
+    package var members: [GroupMemberState]
+
+    package init(groupID: String, memberLimit: Int? = 50, weeklyGoalHours: Int? = nil, prefs: GroupMyPrefs = GroupMyPrefs(),
+                 joinNeedsApproval: Bool = false, inviteByMembers: Bool = false, invite: GroupInviteState? = nil,
+                 requests: [GroupJoinRequestState] = [], members: [GroupMemberState] = []) {
+        self.groupID = groupID
+        self.memberLimit = memberLimit
+        self.weeklyGoalHours = weeklyGoalHours
+        self.prefs = prefs
+        self.joinNeedsApproval = joinNeedsApproval
+        self.inviteByMembers = inviteByMembers
+        self.invite = invite
+        self.requests = requests
+        self.members = members
+    }
+
+    package var deputyNames: [String] { members.filter { $0.role == .deputy }.map(\.name) }
+}
+
+/// 새 그룹을 만들 수 있나(`my_account` — GR-04 · SF-10). 내 그룹 시트 '새 그룹 만들기' 부제를 가른다.
+package enum GroupCreateAbility: Equatable, Sendable {
+    case allowed
+    /// 이메일로 가입한 계정 — 구글 · 애플 계정만 만든다.
+    case needsSocialAccount
+    case suspended
+}
+
+/// 가입 요청 [승인]의 서버 답(`team_request_decide` — 명세 9-2).
+package enum GroupRequestDecision: Equatable, Sendable {
+    case ok
+    case full
+    case limitTeams
+    case notFound
+    case failed
+}
+
+/// 그룹 나가기 확인의 갈래(명세 4-3).
+package enum GroupLeaveConfirm: Equatable, Sendable {
+    /// 그룹원 · 부그룹장.
+    case member
+    /// 그룹장인데 다른 사람이 있다 — 확인 대신 '그룹장을 넘긴 뒤에' 안내 + [그룹장 넘기기].
+    case ownerMustTransfer
+    /// 그룹장 혼자 — 나가면 해산(7일 뒤 지움).
+    case ownerAlone
+    /// 운영자 관리 그룹(소마).
+    case adminManaged
+}
+
+/// 멤버 화면 ⋯ 메뉴의 관리 동작(명세 4-2). 메시지 · 차단 · 신고는 사람 시트 몫이라 여기 없다.
+package enum GroupMemberAction: Equatable, Sendable {
+    case makeDeputy
+    case removeDeputy
+    case transferOwner
+    case kick
+}
+
+/// 코드 · 공개 목록 · 링크로 들어가기의 서버 답(`team_join` · `team_join_public` — 명세 9-3).
+package enum GroupJoinOutcome: Equatable, Sendable {
+    /// 들어왔다(그 그룹을 고르고 그룹 화면을 연다).
+    case joined(groupID: String, name: String)
+    /// 승인을 기다린다.
+    case requested
+    /// 이미 든 그룹(그 그룹을 연다).
+    case alreadyMember(groupID: String)
+    case notFound
+    case expired
+    case usedUp
+    case full
+    case limitTeams
+    case suspended
+    case failed
+}

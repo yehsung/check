@@ -1,0 +1,596 @@
+#if os(iOS)
+import SwiftUI
+
+// 그룹 화면(그림 ③ · 명세 3) · 톱니 설정(보완 1 · 명세 4) · 멤버 화면(명세 4-2).
+// 들어오는 길: 지금 탭 그룹 카드 · 내 그룹 시트 줄 · 가입 요청/승인 푸시 · 대화방 ⋯ '그룹 화면'.
+// 화면은 `GroupsStore` 의 뷰 상태만 본다 — 쓰기는 스토어의 `writeCall`(11-28 CheckCore 그룹 서비스)로 간다.
+
+/// 그룹 화면들이 함께 쓰는 짧은 안내(`GroupsStore.toast`). 2초 뒤 스스로 지운다.
+struct GroupToastOverlay: ViewModifier {
+    let groups: GroupsStore
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if let text = groups.toast {
+                Text(text)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Capsule().fill(Color.black.opacity(0.8)))
+                    .padding(.horizontal, MobileTheme.sideMargin)
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
+                    .task(id: text) {
+                        try? await Task.sleep(for: .seconds(2.2))
+                        if groups.toast == text { withAnimation { groups.toast = nil } }
+                    }
+                    .accessibilityAddTraits(.isStaticText)
+            }
+        }
+        .animation(.snappy, value: groups.toast)
+    }
+}
+
+extension View {
+    func groupToast(_ groups: GroupsStore) -> some View { modifier(GroupToastOverlay(groups: groups)) }
+
+    /// 그룹 스토어가 없을 수도 있는 화면(지금 탭)용.
+    @ViewBuilder
+    func groupToast(_ groups: GroupsStore?) -> some View {
+        if let groups { modifier(GroupToastOverlay(groups: groups)) } else { self }
+    }
+}
+
+// MARK: - 그룹 화면
+
+struct GroupHomeView: View {
+    let groups: GroupsStore
+    let router: MobileRouter
+    let groupID: String
+    /// 가입 요청 푸시로 왔다 — 서자마자 초대 시트(요청 목록)를 연다(한 번만).
+    let opensInvite: Bool
+    /// 앱 시계(데모는 멈춘 시계 — 만료 · '5분 전'이 이것으로 센다).
+    let now: () -> Date
+
+    @State private var showsInvite = false
+    @State private var showsGoal = false
+    @State private var didAutoOpen = false
+    @State private var wasLoaded = false
+    private let metrics = RankingsScaledMetrics()
+
+    var body: some View {
+        let card = groups.cards[groupID]
+        Group {
+            if let card {
+                content(card, groups.home(groupID))
+            } else {
+                ScrollView { InsetGroup { LoadingRow().padding(.horizontal, MobileTheme.cardPadding) }.padding(MobileTheme.sideMargin) }
+            }
+        }
+        .background(MobileTheme.background.ignoresSafeArea())
+        .navigationTitle(card?.name ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if card != nil {
+                    Button {
+                        router.push(GroupDestination.settings(groupID: groupID), on: router.selectedTab)
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel(GroupsText.settingsTitle)
+                }
+            }
+        }
+        .sheet(isPresented: $showsInvite) { GroupInviteSheet(groups: groups, groupID: groupID, now: now) }
+        .sheet(isPresented: $showsGoal) { GroupGoalSheet(groups: groups, groupID: groupID) }
+        .onChange(of: card != nil, initial: true) { _, loaded in
+            if loaded {
+                wasLoaded = true
+                if opensInvite, !didAutoOpen, let card, GroupsRules.showsInvite(card, groups.home(groupID)) {
+                    didAutoOpen = true
+                    showsInvite = true
+                }
+            } else if wasLoaded {
+                // 나갔거나 해산됐거나 내보내졌다 — 화면을 닫는다(안내는 스토어가 띄운다).
+                router.popToRoot(router.selectedTab)
+            }
+        }
+        .groupToast(groups)
+    }
+
+    @ViewBuilder
+    private func content(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
+        let rows = groups.personRows(groupID, weeksAgo: 0)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let home { GroupShowWorkBand(isOn: home.prefs.showWork) { Task { await groups.setSwitch(groupID, .showWork, !home.prefs.showWork) } } }
+                infoCard(card, home)
+                tiles(card, home)
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionHeaderBar(GroupsText.weekRankingTitle, topPadding: 6) {
+                        let working = GroupsRules.workingCount(rows)
+                        if working > 0 {
+                            HStack(spacing: 5) {
+                                Circle().fill(MobileTheme.workingDot).frame(width: 7, height: 7)
+                                Text(GroupsText.workingCount(working)).font(.footnote).foregroundStyle(MobileTheme.label2)
+                            }
+                        }
+                    }
+                    ranking(rows, showWork: home?.prefs.showWork ?? true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(GroupsText.homeFooter, id: \.self) { line in
+                        Text(line).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+            }
+            .padding(.horizontal, MobileTheme.sideMargin)
+            .padding(.vertical, 12)
+        }
+    }
+
+    private func infoCard(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
+        InsetGroup {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    GroupBadgeIcon(name: card.name, size: 56)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(card.name).font(.title3.weight(.bold)).foregroundStyle(MobileTheme.label).lineLimit(2)
+                        HStack(spacing: 6) {
+                            GroupTagChip(text: card.adminManaged ? GroupsText.adminManaged
+                                                                 : (card.isPublic ? GroupsText.visibilityPublic : GroupsText.visibilityPrivate))
+                            GroupTagChip(text: GroupsRules.roleBadge(card.role) ?? GroupsText.roleMember, accent: card.role != .member)
+                        }
+                        if let home {
+                            Text(GroupsRules.infoLine(card, home)).font(.footnote).foregroundStyle(MobileTheme.label2).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                Rectangle().fill(MobileTheme.separator).frame(height: 0.5)
+                goalRow(card, home)
+            }
+            .padding(MobileTheme.cardPadding)
+        }
+    }
+
+    private func goalRow(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
+        let goal = home?.weeklyGoalHours
+        let percent = GroupsRules.goalPercent(averageSeconds: card.averageSeconds, goalHours: goal)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(goal.map { GroupsText.goalLine(hours: $0) } ?? GroupsText.noGoal)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(MobileTheme.label)
+                if GroupsRules.canManage(card), home != nil {
+                    Button { showsGoal = true } label: { Image(systemName: "pencil").font(.footnote.weight(.semibold)) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(MobileTheme.accent)
+                        .accessibilityLabel(GroupsText.goalSheetTitle)
+                }
+                Spacer(minLength: 0)
+                if let percent {
+                    Text(GroupsText.percent(percent)).font(MobileTheme.number(.subheadline, weight: .bold)).foregroundStyle(MobileTheme.accent)
+                }
+            }
+            if let average = card.averageSeconds {
+                Text(GroupsText.groupAverage(GroupsRules.hoursMinutes(average))).font(.footnote).foregroundStyle(MobileTheme.label2)
+            }
+            if let percent { ProgressBar(Double(percent) / 100, style: .accent, thin: true) }
+        }
+    }
+
+    private func tiles(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
+        HStack(spacing: 8) {
+            GroupHomeTile(title: GroupsText.tileChat, systemImage: "bubble.left.and.bubble.right", count: card.chatUnread) {
+                router.push(GroupDestination.chat(groupID: groupID), on: router.selectedTab)
+            }
+            if GroupsRules.showsInvite(card, home) {
+                GroupHomeTile(title: GroupsText.tileInvite, systemImage: "person.badge.plus",
+                              count: GroupsRules.canManage(card) ? card.pendingRequests : 0) { showsInvite = true }
+            }
+            if let home {
+                let muted = home.prefs.notifyMuted
+                GroupHomeTile(title: muted ? GroupsText.tileNotifyOff : GroupsText.tileNotifyOn,
+                              systemImage: muted ? "bell.slash" : "bell", count: 0, dimmed: muted) {
+                    Task { await groups.toggleNotify(groupID) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func ranking(_ rows: [GroupPersonRankRowState], showWork: Bool) -> some View {
+        if rows.isEmpty {
+            InsetGroup {
+                Text(GroupsText.personEmptyThisWeek).font(.subheadline).foregroundStyle(MobileTheme.label2)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(MobileTheme.cardPadding)
+            }
+        } else {
+            let top = rows.first(where: { showWork || !$0.isMe })?.seconds ?? 0
+            InsetGroup {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    if row.isMe && !showWork {
+                        // 근무 보이기를 끈 나 — 서버는 내 줄을 늘 주지만 숫자 대신 회색 한 줄(PR-02 ◇).
+                        GroupRow(divider: index == rows.count - 1 ? .none : .inset(MobileTheme.cardPadding)) {
+                            PersonAvatar(name: row.name, colorSeed: row.id, userID: row.id, size: 36)
+                            Text("\(GroupsText.meChip) · \(GroupsText.myRowHidden)").font(.subheadline).foregroundStyle(MobileTheme.label2)
+                            Spacer(minLength: 0)
+                        }
+                    } else {
+                        GroupPersonRankRow(rank: index + 1, row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 그룹 화면 맨 위 띠 — 이 그룹에 내 근무가 보이는가 + [끄기]/[켜기](PR-02).
+private struct GroupShowWorkBand: View {
+    let isOn: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: isOn ? "eye" : "eye.slash").font(.subheadline.weight(.semibold))
+                .foregroundStyle(isOn ? MobileTheme.accent : MobileTheme.label2)
+            Text(isOn ? GroupsText.showWorkOnBand : GroupsText.showWorkOffBand)
+                .font(.subheadline).foregroundStyle(MobileTheme.label)
+            Spacer(minLength: 0)
+            Button(isOn ? GroupsText.turnOff : GroupsText.turnOn, action: toggle)
+                .buttonStyle(AingButtonStyle(.tinted, size: .sm))
+        }
+        .padding(.horizontal, MobileTheme.cardPadding).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
+            .fill(isOn ? MobileTheme.accentTint : MobileTheme.fill))
+    }
+}
+
+/// 정보 카드의 작은 칩([공개] [그룹장] …).
+struct GroupTagChip: View {
+    let text: String
+    var accent = false
+
+    var body: some View {
+        Text(text).font(.caption2.weight(.semibold))
+            .foregroundStyle(accent ? MobileTheme.accent : MobileTheme.label2)
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .overlay(Capsule().strokeBorder(accent ? MobileTheme.accentLine : MobileTheme.separator, lineWidth: 1))
+    }
+}
+
+/// 타일 셋 [대화방 3] [초대 · 요청 2] [알림 켬].
+private struct GroupHomeTile: View {
+    let title: String
+    let systemImage: String
+    let count: Int
+    var dimmed = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: systemImage).font(.title3)
+                HStack(spacing: 4) {
+                    Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    if count > 0 {
+                        Text("\(count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+                            .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(MobileTheme.badge))
+                    }
+                }
+            }
+            .foregroundStyle(dimmed ? MobileTheme.label2 : MobileTheme.accent)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(count > 0 ? "\(title) \(count)" : title)
+    }
+}
+
+// MARK: - 그룹 설정(톱니)
+
+struct GroupSettingsView: View {
+    let groups: GroupsStore
+    let router: MobileRouter
+    let groupID: String
+    let now: () -> Date
+
+    @State private var showsLeave = false
+    @State private var showsDisband = false
+    @State private var showsVisibility = false
+    @State private var showsGoal = false
+    @State private var showsName = false
+    @State private var showsRotate = false
+    @State private var showsInvite = false
+
+    var body: some View {
+        Group {
+            if let card = groups.cards[groupID], let home = groups.home(groupID) {
+                content(card, home)
+            } else {
+                ScrollView { InsetGroup { LoadingRow().padding(.horizontal, MobileTheme.cardPadding) }.padding(MobileTheme.sideMargin) }
+            }
+        }
+        .background(MobileTheme.background.ignoresSafeArea())
+        .navigationTitle(GroupsText.settingsTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showsGoal) { GroupGoalSheet(groups: groups, groupID: groupID) }
+        .sheet(isPresented: $showsName) { GroupNameSheet(groups: groups, groupID: groupID) }
+        .sheet(isPresented: $showsRotate) { GroupRotateCodeSheet(groups: groups, groupID: groupID, now: now) }
+        .sheet(isPresented: $showsInvite) { GroupInviteSheet(groups: groups, groupID: groupID, now: now) }
+        .groupToast(groups)
+    }
+
+    private func content(_ card: GroupCardState, _ home: GroupHomeState) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeaderBar(GroupsText.sectionMine, topPadding: 8) { EmptyView() }
+                InsetGroup {
+                    switchRow(GroupsText.showWorkSwitch, GroupsText.showWorkDetail, isOn: home.prefs.showWork, .showWork)
+                    switchRow(GroupsText.notifySwitch, GroupsText.notifyDetail, isOn: home.prefs.notifyMuted, .notifyMuted)
+                    switchRow(GroupsText.celebrateSwitch, GroupsText.celebrateDetail, isOn: home.prefs.celebrate, .celebrate)
+                    GroupRow(divider: .none) {
+                        Button(GroupsText.leaveGroup, role: .destructive) { showsLeave = true }
+                            .font(.body).foregroundStyle(MobileTheme.danger)
+                        Spacer(minLength: 0)
+                    }
+                }
+
+                SectionHeaderBar(GroupsText.sectionInfo) { EmptyView() }
+                InsetGroup {
+                    navRow(GroupsText.membersRow(card.memberCount, home.memberLimit)) {
+                        router.push(GroupDestination.members(groupID: groupID), on: router.selectedTab)
+                    }
+                    GroupRow(divider: .none) {
+                        Text(card.isPublic ? GroupsText.publicGroup : GroupsText.privateGroup).font(.body).foregroundStyle(MobileTheme.label)
+                        Spacer(minLength: 0)
+                    }
+                }
+
+                if card.adminManaged {
+                    Text(GroupsText.adminManagedNote)
+                        .font(.footnote).foregroundStyle(MobileTheme.label2)
+                        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                        .padding(.top, 14)
+                } else if GroupsRules.canManage(card) {
+                    SectionHeaderBar(GroupsText.sectionManage) { EmptyView() }
+                    manageSection(card, home)
+                }
+            }
+            .padding(.horizontal, MobileTheme.sideMargin)
+            .padding(.bottom, 24)
+        }
+        .alert(leaveTitle(card), isPresented: $showsLeave) {
+            leaveActions(card)
+        } message: {
+            Text(leaveMessage(card))
+        }
+        .alert(GroupsText.disbandTitle(card.name), isPresented: $showsDisband) {
+            Button(GroupsText.disbandButton, role: .destructive) {
+                Task { if await groups.disband(groupID) { router.popToRoot(router.selectedTab) } }
+            }
+            Button(GroupsText.cancel, role: .cancel) {}
+        } message: {
+            Text(GroupsText.disbandBody)
+        }
+        .alert(card.isPublic ? GroupsText.makePrivateTitle : GroupsText.makePublicTitle, isPresented: $showsVisibility) {
+            Button(card.isPublic ? GroupsText.makePrivate : GroupsText.makePublic) {
+                Task { await groups.setVisibility(groupID, isPublic: !card.isPublic) }
+            }
+            Button(GroupsText.cancel, role: .cancel) {}
+        } message: {
+            Text(card.isPublic ? GroupsText.makePrivateBody : GroupsText.makePublicBody)
+        }
+    }
+
+    @ViewBuilder
+    private func manageSection(_ card: GroupCardState, _ home: GroupHomeState) -> some View {
+        let owner = GroupsRules.isOwner(card)
+        InsetGroup {
+            navRow(GroupsText.goalRow(hours: home.weeklyGoalHours)) { showsGoal = true }
+            if home.invite != nil {
+                navRow(GroupsText.inviteCodeRow, detail: home.invite.map { GroupsRules.inviteUsageLine($0, now: now()) }) { showsRotate = true }
+            }
+            navRow(GroupsText.requestsRow(home.requests.count), isLast: !owner) { showsInvite = true }
+            if owner {
+                navRow(GroupsText.groupNameRow, detail: card.name) { showsName = true }
+                navRow(GroupsText.visibilityRow, detail: card.isPublic ? GroupsText.visibilityPublic : GroupsText.visibilityPrivate) {
+                    showsVisibility = true
+                }
+                switchRow(GroupsText.approvalSwitch, GroupsText.approvalDetail, isOn: home.joinNeedsApproval, .joinNeedsApproval)
+                switchRow(GroupsText.inviteByMembersSwitch, nil, isOn: home.inviteByMembers, .inviteByMembers)
+                navRow(GroupsText.assignDeputy) { router.push(GroupDestination.members(groupID: groupID), on: router.selectedTab) }
+                navRow(GroupsText.transferOwner) {
+                    router.push(GroupDestination.members(groupID: groupID, picksNewOwner: true), on: router.selectedTab)
+                }
+                GroupRow(divider: .none) {
+                    Button(GroupsText.disband, role: .destructive) { showsDisband = true }
+                        .font(.body).foregroundStyle(MobileTheme.danger)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private func switchRow(_ title: String, _ detail: String?, isOn: Bool, _ which: GroupSwitch) -> some View {
+        GroupRow(minHeight: MobileTheme.rowHeightTwoLine) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body).foregroundStyle(MobileTheme.label).fixedSize(horizontal: false, vertical: true)
+                if let detail {
+                    Text(detail).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: MobileTheme.space2)
+            Toggle(title, isOn: Binding(get: { isOn }, set: { value in Task { await groups.setSwitch(groupID, which, value) } }))
+                .labelsHidden()
+                .tint(MobileTheme.accentFill)
+        }
+    }
+
+    private func navRow(_ title: String, detail: String? = nil, isLast: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding)) {
+                Text(title).font(.body).foregroundStyle(MobileTheme.label)
+                Spacer(minLength: MobileTheme.space2)
+                if let detail { Text(detail).font(.subheadline).foregroundStyle(MobileTheme.label2).lineLimit(1) }
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // 나가기 확인(명세 4-3) — 갈래 넷.
+    private func leaveTitle(_ card: GroupCardState) -> String {
+        switch GroupsRules.leaveConfirm(card) {
+        case .member, .adminManaged: return GroupsText.leaveTitle(card.name)
+        case .ownerMustTransfer: return GroupsText.ownerMustTransfer
+        case .ownerAlone: return GroupsText.ownerAloneTitle
+        }
+    }
+
+    private func leaveMessage(_ card: GroupCardState) -> String {
+        switch GroupsRules.leaveConfirm(card) {
+        case .member: return GroupsText.leaveBody
+        case .adminManaged: return GroupsText.adminLeaveBody
+        case .ownerMustTransfer: return ""
+        case .ownerAlone: return GroupsText.ownerAloneBody
+        }
+    }
+
+    @ViewBuilder
+    private func leaveActions(_ card: GroupCardState) -> some View {
+        switch GroupsRules.leaveConfirm(card) {
+        case .ownerMustTransfer:
+            Button(GroupsText.transferOwner) {
+                router.push(GroupDestination.members(groupID: groupID, picksNewOwner: true), on: router.selectedTab)
+            }
+        case .ownerAlone:
+            Button(GroupsText.ownerAloneButton, role: .destructive) { leave() }
+        case .member, .adminManaged:
+            Button(GroupsText.leaveButton, role: .destructive) { leave() }
+        }
+        Button(GroupsText.cancel, role: .cancel) {}
+    }
+
+    private func leave() {
+        Task { if await groups.leave(groupID) { router.popToRoot(router.selectedTab) } }
+    }
+}
+
+// MARK: - 멤버 화면
+
+struct GroupMembersView: View {
+    let groups: GroupsStore
+    let router: MobileRouter
+    let groupID: String
+    /// '그룹장 넘기기'로 왔다 — 줄을 누르면 넘기기 확인.
+    let picksNewOwner: Bool
+
+    @State private var pendingKick: GroupMemberState?
+    @State private var pendingTransfer: GroupMemberState?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let card = groups.cards[groupID]
+        let home = groups.home(groupID)
+        let members = GroupsRules.sortedMembers(home?.members ?? [])
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if picksNewOwner {
+                    Text(GroupsText.transferBody).font(.footnote).foregroundStyle(MobileTheme.label2)
+                        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                }
+                if let card, !members.isEmpty {
+                    InsetGroup {
+                        ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
+                            row(member, card: card, isLast: index == members.count - 1)
+                        }
+                    }
+                } else {
+                    InsetGroup { LoadingRow().padding(.horizontal, MobileTheme.cardPadding) }
+                }
+            }
+            .padding(.horizontal, MobileTheme.sideMargin)
+            .padding(.vertical, 12)
+        }
+        .background(MobileTheme.background.ignoresSafeArea())
+        .navigationTitle(GroupsText.membersTitle(card?.memberCount ?? members.count, home?.memberLimit))
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(pendingKick.map { GroupsText.kickTitle($0.name) } ?? "", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } })) {
+            Button(GroupsText.kick, role: .destructive) {
+                guard let member = pendingKick else { return }
+                Task { await groups.memberAction(groupID, userID: member.id, .kick) }
+            }
+            Button(GroupsText.cancel, role: .cancel) {}
+        } message: {
+            Text(pendingKick.map { GroupsText.kickBody($0.name) } ?? "")
+        }
+        .alert(pendingTransfer.map { GroupsText.transferTitle($0.name) } ?? "", isPresented: Binding(get: { pendingTransfer != nil }, set: { if !$0 { pendingTransfer = nil } })) {
+            Button(GroupsText.transferButton) {
+                guard let member = pendingTransfer else { return }
+                Task { if await groups.memberAction(groupID, userID: member.id, .transferOwner), picksNewOwner { dismiss() } }
+            }
+            Button(GroupsText.cancel, role: .cancel) {}
+        } message: {
+            Text(GroupsText.transferBody)
+        }
+        .groupToast(groups)
+    }
+
+    private func row(_ member: GroupMemberState, card: GroupCardState, isLast: Bool) -> some View {
+        let actions = GroupsRules.memberActions(viewer: card, target: member)
+        let picks = picksNewOwner && actions.contains(.transferOwner)
+        return GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding + 48), isHighlighted: member.isMe) {
+            PersonAvatar(name: member.name, colorSeed: member.id, userID: member.id, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                PersonName(member.name, center: member.center, isMe: member.isMe,
+                           chips: GroupsRules.roleBadge(member.role).map { [.accent($0)] } ?? [], onTint: member.isMe)
+                if member.isSuspended {
+                    Text(GroupsText.suspendedMember).font(.caption).foregroundStyle(MobileTheme.label2)
+                }
+            }
+            Spacer(minLength: 0)
+            if picks {
+                Button(GroupsText.transferButton) { pendingTransfer = member }
+                    .buttonStyle(AingButtonStyle(.tinted, size: .sm))
+            } else if !member.isMe {
+                Menu {
+                    Button(GroupsText.sendMessage, systemImage: "bubble.left") { router.open(.message(peerID: member.id)) }
+                    if !actions.isEmpty { Divider() }
+                    ForEach(actions, id: \.self) { action in
+                        menuButton(action, member)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label2)
+                        .frame(width: 32, height: 32).contentShape(Rectangle())
+                }
+                .accessibilityLabel("\(member.name) 메뉴")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func menuButton(_ action: GroupMemberAction, _ member: GroupMemberState) -> some View {
+        switch action {
+        case .makeDeputy:
+            Button(GroupsText.makeDeputy, systemImage: "person.badge.shield.checkmark") {
+                Task { await groups.memberAction(groupID, userID: member.id, .makeDeputy) }
+            }
+        case .removeDeputy:
+            Button(GroupsText.removeDeputy, systemImage: "person.badge.minus") {
+                Task { await groups.memberAction(groupID, userID: member.id, .removeDeputy) }
+            }
+        case .transferOwner:
+            Button(GroupsText.transferOwner, systemImage: "crown") { pendingTransfer = member }
+        case .kick:
+            Button(GroupsText.kick, systemImage: "person.fill.xmark", role: .destructive) { pendingKick = member }
+        }
+    }
+}
+#endif

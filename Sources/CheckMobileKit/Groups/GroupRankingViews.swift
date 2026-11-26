@@ -231,7 +231,7 @@ struct GroupPersonRankingSection: View {
     }
 }
 
-private struct GroupPersonRankRow: View {
+struct GroupPersonRankRow: View {
     let rank: Int
     let row: GroupPersonRankRowState
     let top: Int

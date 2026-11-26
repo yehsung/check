@@ -95,6 +95,8 @@ package enum GroupWriteResult: Equatable, Sendable {
     case create(GroupCreateOutcome)
     /// 대화방 글이 들어갔다(서버 글 id · 시각).
     case chatSent(messageID: Int64, at: Date?)
+    /// 대화방 사진을 서버가 받지 않았다(G10 `invalid_photo` 사유 · 올리기 거절) — 띄울 한 줄 · 같은 사진을 새 이름으로 다시 보낼지.
+    case photoRefused(notice: String, renewID: Bool)
     /// 신고 하루 상한(서버 10건 · rate_limit)에 걸렸다.
     case limited
     /// 서버가 `invalid` — 대상에 닿을 수 없다(그룹 밖 · 차단 · 정지 등, 계약 §1-4 '지금은 할 수 없어요').
@@ -634,7 +636,7 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .chatSent, .limited, .invalid, .failed: decision = .failed
+        case .invite, .join, .create, .chatSent, .photoRefused, .limited, .invalid, .failed: decision = .failed
         }
         if decision == .ok || decision == .notFound {
             removeRequest(groupID, requestID)

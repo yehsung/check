@@ -97,6 +97,9 @@ package nonisolated enum MahjongRPCStatus: String, Equatable, Hashable, Sendable
     case tooFast = "too_fast"
     /// 리치 중 버림이 `시작 + 멈춤` 전에 왔다(CS-08). 문구 없음 — 보조가 때를 맞춘다.
     case tooEarly = "too_early"
+    /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 · 대결 05e — 두 모드 다). 신청 · 수락(수락만 — 거절 · 취소는 열림) · 대기방이
+    /// 맨 앞에서 낸다. 문구는 대결 8종 공용 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
+    case suspended
     case unknown
 
     package init(from decoder: any Decoder) throws {

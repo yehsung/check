@@ -3613,6 +3613,9 @@ package nonisolated enum GomokuRPCStatus: String, Equatable, Hashable, Sendable,
     /// 1분 30건을 넘긴 대국 채팅. **케이스를 둔 이유는 접는 것이 보이게 하기 위해서다** —
     /// 문구 표가 `invalid` 와 **같은 한 줄**로 접는다(메시지와 같은 철학: 남은 초를 세면 그건 쿨타임이다).
     case flood
+    /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 · 대결 05e — 두 모드 다). 신청 · 수락(수락만 — 거절 · 취소는 열림) · 대기방이
+    /// 맨 앞에서 낸다. 문구는 대결 8종 공용 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
+    case suspended
     case unknown
 
     package init(from decoder: any Decoder) throws {

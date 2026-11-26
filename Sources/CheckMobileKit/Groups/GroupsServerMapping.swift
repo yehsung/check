@@ -33,11 +33,12 @@ package enum GroupsServerMapping {
     // MARK: 내 그룹(team_mine) · 현황(team_status_board)
 
     /// 칩 한 개. 대화방 안 읽은 수는 `team_chat_unread` 가 있으면 그것(더 새 값), 없으면 team_mine 줄의 값.
-    package static func chip(_ summary: GroupSummary, unread: Int?) -> GroupChipItem {
+    /// 방 종(알림 끔)은 `team_chat_unread` 줄의 `muted`(G10 — chat_muted ∨ notify_muted, 다른 기기에서 바꾼 것도 곧바로)가 있으면 그것, 없으면 team_mine 설정.
+    package static func chip(_ summary: GroupSummary, unread: Int?, muted: Bool? = nil) -> GroupChipItem {
         GroupChipItem(id: summary.teamId, name: summary.name ?? "", memberCount: summary.memberCount,
                       chatUnread: max(0, unread ?? summary.chatUnread ?? 0),
                       pendingRequests: max(0, summary.pendingRequests ?? 0),
-                      chatMuted: summary.prefs?.chatMuted == true)
+                      chatMuted: muted ?? (summary.prefs?.chatMuted == true))
     }
 
     /// 지금 탭 카드. 근무 중 이름은 근무를 보이게 한 사람만(서버가 그렇게 준다), 나는 '나'로 맨 뒤 — "3명 근무 중 · 다나 · 민준 · 나".
@@ -126,12 +127,14 @@ package enum GroupsServerMapping {
             let last = item?.last
             let line: String? = last.flatMap { last in
                 guard let preview = last.preview, !preview.isEmpty else { return nil }
+                // 〔G10〕 내 글이면 내 별명 대신 '나'(맥 · 안드로이드와 같은 미리보기).
+                if last.mine == true { return "\(GroupsText.meChip): \(preview)" }
                 return last.fromDisplayName.map { "\($0): \(preview)" } ?? preview
             }
             return GroupChatRowState(id: summary.teamId, name: summary.name ?? "", memberCount: summary.memberCount ?? 0,
                                      lastLine: line, lastAt: last?.createdAt?.date,
                                      unread: max(0, item?.unread ?? summary.chatUnread ?? 0),
-                                     muted: summary.prefs?.chatMuted == true)
+                                     muted: item?.muted ?? (summary.prefs?.chatMuted == true))
         }
     }
 

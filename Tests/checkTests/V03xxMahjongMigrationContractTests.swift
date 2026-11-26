@@ -21,6 +21,20 @@ private enum MMC {
 
     static var rulesPath: String { path("MAHJONG_RULES_SQL", "20261108220000_mahjong_rules.sql") }
     static var tablePath: String { path("MAHJONG_TABLE_SQL", "20261108221000_mahjong_table.sql") }
+    /// 그룹 개편 05e — 정지된 사람의 대결 길(마작 create · invite · join · start 를 다시 만든다).
+    static var suspendedGatePath: String { path("MAHJONG_SUSPENDED_GATE_SQL", "20261127100254_g1_05e_duel_suspended_gate.sql") }
+
+    /// `create or replace function public.mahjong_*(` 본문(달러 태그 안, 대소문자 무시) — 이름 → 본문. 같은 이름이 둘이면 뒤 것.
+    static func mahjongFunctionBodies(_ sql: String) -> [String: String] {
+        let pattern = #"create\s+or\s+replace\s+function\s+public\.(mahjong_[a-z_]+)\s*\(.*?\bas\s+\$([a-z_]*)\$(.*?)\$\2\$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return [:] }
+        var bodies: [String: String] = [:]
+        for match in regex.matches(in: sql, range: NSRange(sql.startIndex..., in: sql)) {
+            guard let name = Range(match.range(at: 1), in: sql), let body = Range(match.range(at: 3), in: sql) else { continue }
+            bodies[sql[name].lowercased()] = String(sql[body])
+        }
+        return bodies
+    }
     static var enabled: Bool {
         required || FileManager.default.fileExists(atPath: rulesPath) || FileManager.default.fileExists(atPath: tablePath)
     }
@@ -144,9 +158,20 @@ struct V03xxMahjongMigrationContractTests {
     @Test func theStatusVocabularyMatches() throws {
         let table = try MMC.read(MMC.tablePath)
         // 응답 봉투의 머리 칸만(`jsonb_build_object('status', '<값>'` — 사후 단언의 키 이름 배열 `'status', 'turn_seat'` 류는 status 가 아니다).
-        let sql = Set(MMC.matches(#"jsonb_build_object\(\s*'status',\s*'([a-z_]+)'"#, in: table).compactMap(\.first))
+        let pattern = #"jsonb_build_object\(\s*'status',\s*'([a-z_]+)'"#
+        let tableWords = Set(MMC.matches(pattern, in: table).compactMap(\.first))
+        // 그룹 개편 05e(계약 §13-7 · 운영 11-26)가 마작 함수 넷(create · invite · join · start)을 다시 만들며 'suspended' 를 더했다.
+        // 그 파일은 대결 여러 종을 함께 다시 만드므로 **마작 함수 본문 안에서만** 글자를 모은다(다른 게임 어휘가 섞이지 않게).
+        let gate = try MMC.read(MMC.suspendedGatePath)
+        let gateBodies = MMC.mahjongFunctionBodies(gate)
+        #expect(Set(gateBodies.keys) == ["mahjong_create", "mahjong_invite", "mahjong_join", "mahjong_start"],
+                "05e 가 다시 만든 마작 함수가 \(gateBodies.keys.sorted()) 다")
+        let gateWords = Set(gateBodies.values.flatMap { MMC.matches(pattern, in: $0).compactMap(\.first) })
+        #expect(gateWords.contains("suspended"), "기준선: 05e 마작 본문에서 suspended 를 못 읽었다 — 본문 뜨기가 공허하다")
+        let sql = tableWords.union(gateWords)
         let swift = Set(MahjongRPCStatus.allCases.filter { $0 != .unknown }.map(\.rawValue))
         #expect(sql == swift, "SQL 만: \(sql.subtracting(swift).sorted()) · Swift 만: \(swift.subtracting(sql).sorted())")
         #expect(sql.contains("too_early"))
+        #expect(gateWords.subtracting(tableWords) == ["suspended"], "05e 가 마작에 새로 낸 글자: \(gateWords.subtracting(tableWords).sorted())")
     }
 }

@@ -97,6 +97,13 @@ extension GroupsStore {
             if let at { sentAt = at }
         case .ok:
             id = localMessageSerialForPhoto()  // 데모(서버 없음)
+        case .photoRefused(let notice, let renewID):
+            // 서버가 사유를 말했다(G10) — 사진은 남긴다. 이름 문제면 같은 사진을 새 이름(새 id)으로 다시 보내게 둔다.
+            showToast(notice)
+            if renewID, photoDraft?.id == draft.id {
+                photoDraft = GroupChatPhotoDraft(id: MessagePhotoPath.newID(), groupID: draft.groupID, encoded: draft.encoded, preview: draft.preview)
+            }
+            return false
         default:
             showToast(GroupsText.photoSendFailed)
             return false

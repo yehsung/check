@@ -67,8 +67,10 @@ extension SupabaseWorkService {
     /// `team_preview(p_code)` anon(허용 경로). legacy 는 어떤 코드에도 not_enabled(◇39). 없음 → nil.
     /// `accessToken` 은 **앱 안(로그인 뒤) 미리보기**에만 싣는다 — 숨김 쪽 Phase B 는 숨김 계정의 앱 안 미리보기만 열리고
     /// 로그인 전 anon 은 일반 쪽이라 계속 not_enabled 다(◇39). 기본 nil = 지금 바이트(anon).
+    /// 코드는 **여기서도** 다듬는다(`normalizeInviteCode` — 대문자 · 공백 · 하이픈 뺌). 맥 화면은 이미 다듬어 부르지만(같은 함수라 두 번 해도
+    /// 같다), 공용 층을 부르는 기기가 어디서 불러도 같은 바이트가 나가게 — 옛 길(`lookupTeamByCode` · `joinTeam`)과 안드로이드 판 10 이 그렇다.
     package func previewGroup(code: String, accessToken: String? = nil) async throws -> GroupPreviewResponse? {
-        try await optionalRPC("team_preview", body: TeamCodeRequest(pCode: code), accessToken: accessToken)
+        try await optionalRPC("team_preview", body: TeamCodeRequest(pCode: Self.normalizeInviteCode(code)), accessToken: accessToken)
     }
 
     /// `team_public_list`. legacy = not_enabled. 없음 → nil(찾기 화면 숨김).
@@ -97,9 +99,9 @@ extension SupabaseWorkService {
         return GroupCreateResponse(status: .ok, teamId: team.teamID, inviteCode: team.inviteCode)
     }
 
-    /// `team_join(p_code)`. 없음 → nil.
+    /// `team_join(p_code)`. 없음 → nil. 코드는 `previewGroup` 과 같이 여기서도 다듬는다.
     package func joinGroup(accessToken: String, code: String) async throws -> GroupJoinResponse? {
-        try await optionalRPC("team_join", body: TeamCodeRequest(pCode: code), accessToken: accessToken)
+        try await optionalRPC("team_join", body: TeamCodeRequest(pCode: Self.normalizeInviteCode(code)), accessToken: accessToken)
     }
 
     /// 합본(코드로 들어가기): legacy 또는 함수 없음 → 지금 `joinTeam`(0행 = not_found 로 접음).

@@ -191,7 +191,11 @@ package enum AlkkagiRPCStatus: String, Codable, Equatable, Sendable {
     case targetBusy = "target_busy"
     case targetFocused = "target_focused"
     case targetOutdated = "target_outdated"
-    case rateLimited = "rate_limited", unknown
+    case rateLimited = "rate_limited"
+    /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 · 대결 05e — 두 모드 다). 신청 · 수락(수락만 — 거절 · 취소는 열림) · 대기방이
+    /// 맨 앞에서 낸다. 문구는 대결 8종 공용 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
+    case suspended
+    case unknown
 
     package init(from decoder: any Decoder) throws {
         self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown

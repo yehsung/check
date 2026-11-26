@@ -80,20 +80,20 @@ struct V1020SocialAccountDeletionTests {
 
     @Test("로그인 수단 판정: 'email' 없이 구글 · 애플만이면 재로그인(애플 우선) · email 이 있거나 모르면 비밀번호 · 토큰 app_metadata 읽기")
     func providerRules() {
-        #expect(MobileAccountProviders.isSocialOnly(["apple"]) && MobileAccountProviders.isSocialOnly(["google", "apple"]))
-        #expect(!MobileAccountProviders.isSocialOnly(["email", "apple"]) && !MobileAccountProviders.isSocialOnly(nil))
-        #expect(!MobileAccountProviders.isSocialOnly([]) && !MobileAccountProviders.isSocialOnly(["kakao"]))
-        #expect(MobileAccountProviders.reauthProvider(["google", "apple"]) == .apple)
-        #expect(MobileAccountProviders.reauthProvider(["google"]) == .google && MobileAccountProviders.reauthProvider(nil) == nil)
+        #expect(AccountProviders.isSocialOnly(["apple"]) && AccountProviders.isSocialOnly(["google", "apple"]))
+        #expect(!AccountProviders.isSocialOnly(["email", "apple"]) && !AccountProviders.isSocialOnly(nil))
+        #expect(!AccountProviders.isSocialOnly([]) && !AccountProviders.isSocialOnly(["kakao"]))
+        #expect(AccountProviders.reauthProvider(["google", "apple"]) == .apple)
+        #expect(AccountProviders.reauthProvider(["google"]) == .google && AccountProviders.reauthProvider(nil) == nil)
 
         func b64(_ text: String) -> String {
             Data(text.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: "=", with: "")
         }
         let token = b64(#"{"alg":"none"}"#) + "." + b64(#"{"sub":"x","app_metadata":{"provider":"google","providers":["google"]}}"#) + ".sig"
-        #expect(MobileAccountProviders.fromAccessToken(token) == ["google"])
-        #expect(MobileAccountProviders.fromAccessToken(BaseStub.jwt(exp: .now)) == nil, "app_metadata 가 없으면 모른다(nil)")
-        #expect(MobileAccountProviders.fromAccessToken("not-a-jwt") == nil)
+        #expect(AccountProviders.fromAccessToken(token) == ["google"])
+        #expect(AccountProviders.fromAccessToken(BaseStub.jwt(exp: .now)) == nil, "app_metadata 가 없으면 모른다(nil)")
+        #expect(AccountProviders.fromAccessToken("not-a-jwt") == nil)
 
         #expect(SupabaseWorkService.appleRevokeSaysDeleted(Data(#"{"status":"ok","apple_revoked":true,"deleted":true}"#.utf8)))
         #expect(!SupabaseWorkService.appleRevokeSaysDeleted(Data(#"{"status":"ok","deleted":"true"}"#.utf8)), "글자 'true' 는 지웠다는 표시가 아니다")

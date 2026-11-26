@@ -202,13 +202,23 @@ extension WorkTimerStore {
     }
 
     /// 이 상대와의 1:1 이 읽기만인가(계약 §13-7) — 이력에서 **서버가 칸을 실어 준 가장 최근 줄**이 정한다(안드로이드 판 10 과 같은 규칙).
+    /// 줄은 메시지와 **찌르기 둘 다**다(골든 2부 — 상대의 마지막 줄이 찌르기면 메시지 줄만 보던 판정이 그 줄을 놓쳤다).
     /// 칸이 없는 줄(옛 서버 · 방금 보낸 줄 · 소비한 줄)은 건너뛰고, 그런 줄뿐이면 nil(= 보낼 수 있음 — legacy 화면 그대로).
     /// G05 뒤 legacy 는 can_send=true · peer_deleted=false 중립값이라 역시 nil 이다.
     func messagePeerReadOnlyBlock(_ userID: String) -> FocusSendBlock? {
-        guard let latest = messageHistory.last(where: { $0.peerUserID == userID && ($0.canSend != nil || $0.peerDeleted != nil) })
-        else { return nil }
-        if latest.peerDeleted == true { return .peerDeleted }
-        return latest.canSend == false ? .readOnly : nil
+        let message = messageHistory.last(where: { $0.peerUserID == userID && ($0.canSend != nil || $0.peerDeleted != nil) })
+        let poke = messagePokeLog.last(where: { $0.peerUserID == userID && ($0.canSend != nil || $0.peerDeleted != nil) })
+        let flags: (canSend: Bool?, peerDeleted: Bool?)
+        switch (message, poke) {
+        case (nil, nil): return nil
+        case let (m?, nil): flags = (m.canSend, m.peerDeleted)
+        case let (nil, p?): flags = (p.canSend, p.peerDeleted)
+        case let (m?, p?):
+            // 같은 초면 메시지 쪽(한 응답 안의 값은 상대마다 같다 — 서버가 reach__can 을 한 번 센다).
+            flags = p.createdAt > m.createdAt ? (p.canSend, p.peerDeleted) : (m.canSend, m.peerDeleted)
+        }
+        if flags.peerDeleted == true { return .peerDeleted }
+        return flags.canSend == false ? .readOnly : nil
     }
 
     /// 같은 세 곳에서 오는 아바타(없으면 nil — 그때는 이니셜 원이 그려진다).

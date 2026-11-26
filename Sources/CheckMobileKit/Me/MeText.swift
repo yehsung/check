@@ -1016,13 +1016,13 @@ package enum MeText {
     /// 〔1.0.20〕 구글 · 애플로만 든 계정에 비밀번호 길로 들어왔을 때(안드로이드 판 10 과 같은 글).
     package static let deleteAccountSocialReauth = "구글·애플로 가입한 계정이에요 · 가입한 계정으로 다시 로그인하면 지워져요"
     /// 〔1.0.20〕 재로그인 창을 닫았다(아무것도 지우지 않았다).
-    package static let deleteAccountSocialCancelled = "다시 로그인을 마치지 않아 계정을 지우지 않았어요"
+    package static let deleteAccountSocialCancelled = AccountDeletionSocialText.cancelled
     /// 〔1.0.20〕 재로그인이 다른 사람이었다(그 세션만 닫았다).
-    package static let deleteAccountSocialMismatch = "가입한 계정과 다른 계정으로 로그인했어요 · 이 계정을 만든 구글·애플 계정으로 다시 시도해 주세요"
+    package static let deleteAccountSocialMismatch = AccountDeletionSocialText.mismatch
 
     /// 〔1.0.20〕 소셜 계정 삭제 화면의 본인 확인 줄(비밀번호 칸 자리 — 안드로이드 판 10 과 같은 글).
-    package static func deleteAccountSocialHelp(_ providerName: String) -> String {
-        "[영구 삭제]를 누르면 \(providerName) 로그인 창이 열려요 · 가입한 \(providerName) 계정으로 다시 로그인하면 지워져요"
+    package static func deleteAccountSocialHelp(_ provider: SocialProvider) -> String {
+        AccountDeletionSocialText.reauthHelp(provider)
     }
 
     /// 실패 이유 → 문장(세션 스토어는 갈래만 돌려준다). 원인과 할 일을 말하고, 원문 서버 예외는 절대 싣지 않는다.

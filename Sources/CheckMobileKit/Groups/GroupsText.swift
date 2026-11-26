@@ -55,6 +55,8 @@ package enum GroupsText {
     package static let sendFailed = "보내지 못했어요"
     /// 대화방 사진(명세 쓰기 칸 · MS-02).
     package static let photoSendFailed = "사진을 보내지 못했어요"
+    /// 올리기가 거절됐는데 서버가 다른 사유를 말하지 않았다(대개 한 시간 한도 — 맥 `photoUploadRefused` 와 같은 글자).
+    package static let photoUploadRefused = "사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요"
     package static let photoCaptionTooLong = "설명은 200자까지 보낼 수 있어요"
     /// 대화방 ⋯ 메뉴 — 그룹 화면으로.
     package static let groupScreen = "그룹 화면"

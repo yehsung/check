@@ -150,6 +150,8 @@ package nonisolated enum AlkkagiNoticeText {
 
     package static func common(_ status: AlkkagiRPCStatus) -> String {
         switch status {
+        // 내가 이용 정지(§13-7 · 대결 05e — 신청 · 수락 · 대기방이 맨 앞에서 낸다). 대결 8종 공용 문구 한 곳.
+        case .suspended: return DuelGroupText.suspended
         case .unsupportedClient: return updateMine
         case .notSignedIn: return signInAgain
         default: return tryAgain

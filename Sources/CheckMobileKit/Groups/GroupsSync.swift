@@ -221,7 +221,9 @@ package final class GroupsSync {
         let me = context.session.userID
         summaries = list.groups
         let unreadByID = Dictionary((unread?.items ?? []).map { ($0.teamId, $0.unread ?? 0) }, uniquingKeysWith: { first, _ in first })
-        let items = summaries.map { GroupsServerMapping.chip($0, unread: unreadByID[$0.teamId]) }
+        let mutedByID = Dictionary((unread?.items ?? []).compactMap { item in item.muted.map { (item.teamId, $0) } },
+                                   uniquingKeysWith: { first, _ in first })
+        let items = summaries.map { GroupsServerMapping.chip($0, unread: unreadByID[$0.teamId], muted: mutedByID[$0.teamId]) }
         var cards = summaries.map { GroupsServerMapping.card($0, board: boards[$0.teamId], myUserID: me) }
         for index in cards.indices { if let count = unreadByID[cards[index].groupID] { cards[index].chatUnread = max(0, count) } }
         groups.apply(items: items, cards: cards)
@@ -478,12 +480,16 @@ package final class GroupsSync {
         guard let me = context.session.userID else { return .failed }
         let generation = context.generation
         let service = context.service
+        var uploadRefused = false
         do {
             _ = try await context.withMobileSessionRetry { session in
                 try await service.uploadGroupChatPhoto(accessToken: session.accessToken, teamID: groupID, userID: me, jpeg: jpeg, id: photoID)
             }
         } catch PrivateStorageError.alreadyExists {
             // 우리 앞 시도가 올렸다 — 그대로 글을 보낸다.
+        } catch PrivateStorageError.forbidden {
+            // 올리기 거절(정책 403) — 같은 경로로 RPC 를 한 번 불러 사유를 본다(정지 · 그룹원 아님 · 한 시간 한도 — 맥과 같은 길).
+            uploadRefused = true
         } catch {
             return .failed
         }
@@ -493,10 +499,36 @@ package final class GroupsSync {
             try await s.sendGroupChatPhoto(accessToken: a.accessToken, teamID: groupID, photoPath: path, width: width, height: height,
                                            body: caption, clientMessageID: photoID)
         } ?? nil
+        guard let response else { return .failed }
+        if let refused = Self.photoRefusal(response, uploadRefused: uploadRefused) { return refused }
         // 같은 id 의 앞 시도가 이미 들어갔으면 서버는 duplicate 로 그 글을 돌려준다(공용 층 ②) — 들어간 것으로 친다.
-        guard let response, response.status == .ok || response.status?.rawValue == "duplicate", let id = response.messageId else { return .failed }
+        guard response.status == .ok || response.status?.rawValue == "duplicate", let id = response.messageId else { return .failed }
         let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
         return .chatSent(messageID: id, at: at)
+    }
+
+    /// 사진 거절 → 화면 한 줄(G10 · server-drafts/notes/g10-notes.md '앱이 쓰는 법' · 맥 `handleGroupChatPhotoRefusal` 과 같은 갈래).
+    ///  · 한 시간 한도 → "N분 뒤에 다시"(공용 `GroupChatPhotoText` — 세 기기 같은 글자) · 이름 그대로.
+    ///  · 파일 없음: 올리기가 거절된 뒤면 '잠시 뒤에', 올렸는데 없으면 같은 이름으로 다시.
+    ///  · 경로 · 크기 · 이미 붙은 사진 · 모르는 사유 → 같은 사진을 새 이름으로.
+    ///  · 사유 칸이 없는 옛 서버: 올리기가 거절됐으면 '잠시 뒤에', 아니면 새 이름으로.
+    /// 사진 거절이 아니면 nil(정지 · 그룹원 아님 · 켜기 전 등은 지금 글 갈래 그대로).
+    nonisolated static func photoRefusal(_ response: GroupChatSendResponse, uploadRefused: Bool) -> GroupWriteResult? {
+        guard response.status == .invalidPhoto || (response.status == .invalid && uploadRefused) else { return nil }
+        guard let refusal = response.photoRefusal else {
+            return uploadRefused ? .photoRefused(notice: GroupsText.photoUploadRefused, renewID: false)
+                                 : .photoRefused(notice: MessagePhotoText.invalidPhotoNotice, renewID: true)
+        }
+        switch refusal {
+        case .rateLimited(let seconds):
+            return .photoRefused(notice: GroupChatPhotoText.rateLimited(retryAfterSeconds: seconds), renewID: false)
+        case .missing where uploadRefused:
+            return .photoRefused(notice: GroupsText.photoUploadRefused, renewID: false)
+        case .missing:
+            return .photoRefused(notice: MessagePhotoText.invalidPhotoNotice, renewID: false)
+        case .badPath, .badSize, .used, .other:
+            return .photoRefused(notice: MessagePhotoText.invalidPhotoNotice, renewID: true)
+        }
     }
 
     // MARK: - 읽기

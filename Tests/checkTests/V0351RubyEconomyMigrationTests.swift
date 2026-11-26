@@ -147,6 +147,10 @@ private func reInts(_ text: String) -> [Int] {
 /// 값은 `returns int|int[] language sql immutable as $tag$ select <값> $tag$` 모양에서 읽는다(`<값>` = 정수 또는
 /// `array[…]`). 정의 머리는 있는데 그 모양이 아니어서 값을 못 읽으면 **조용히 건너뛰지 않고 던진다** — 건너뛰면
 /// "가장 나중" 이 옛 파일로 내려앉아 엉뚱하게 초록·빨강이 된다.
+///
+/// 그룹 개편 05a(20261127100250, 판돈 0 · DU-04)는 판돈 목록을 **모드 갈래** 모양으로 바꿨다 — `language plpgsql` ·
+/// `if public.app__mode(auth.uid()) = 'group' then return array[0, …]; end if; return array[…];`. 이 모양은 **legacy 값**
+/// (마지막 return — 옛 앱 · legacy 사용자가 받는 값)을 그 정의의 값으로 친다. group 값은 `reModeBranchedGroupValues` 가 따로 낸다.
 private func reConstantDefinitions(_ name: String) throws -> [(file: String, value: [Int])] {
     var found: [(file: String, value: [Int])] = []
     let header = #"create\s+(?:or\s+replace\s+)?function\s+public\."# + name + #"\s*\("#
@@ -156,11 +160,30 @@ private func reConstantDefinitions(_ name: String) throws -> [(file: String, val
         let headers = try reMatches(header, in: sql).count
         guard headers > 0 else { continue }
         let values = try reMatches(full, in: sql).map { reInts($0[2]) }
+            + reMatches(reModeBranchedPattern(name), in: sql).map { reInts($0[3]) }
         guard values.count == headers, values.allSatisfy({ !$0.isEmpty }) else {
             throw REError("\(file): public.\(name) 정의 머리는 \(headers)개인데 값을 읽은 것은 \(values.count)개다 — "
                 + "상수 헬퍼의 모양이 바뀌었다(이 파서를 고쳐라)")
         }
         found.append(contentsOf: values.map { (file, $0) })
+    }
+    return found
+}
+
+/// 05a 모드 갈래 상수의 모양(머리 · plpgsql · group 갈래 return · legacy return). 잡힘 [2] = group 값, [3] = legacy 값.
+private func reModeBranchedPattern(_ name: String) -> String {
+    #"create\s+(?:or\s+replace\s+)?function\s+public\."# + name
+        + #"\s*\(\s*\)\s*returns\s+int(?:eger)?\[\]\s+language\s+plpgsql\b[^$]*?as\s+\$([a-z_]*)\$\s*begin\s+"#
+        + #"if\s+public\.app__mode\(\s*auth\.uid\(\)\s*\)\s*=\s*'group'\s+then\s+return\s+(array\[[^\]]*\])\s*;\s*end\s+if\s*;\s*"#
+        + #"return\s+(array\[[^\]]*\])\s*;\s*end\s*;?\s*\$\1\$"#
+}
+
+/// 모드 갈래로 정의된 판돈 목록의 **group 값**을 적용 순서대로(파일 · 값). 모드 갈래가 아닌 정의는 빠진다.
+private func reModeBranchedGroupValues(_ name: String) throws -> [(file: String, value: [Int])] {
+    var found: [(file: String, value: [Int])] = []
+    for file in try reMigrationNames() {
+        let sql = reStripSQL(try reRaw(file))
+        found.append(contentsOf: try reMatches(reModeBranchedPattern(name), in: sql).map { (file, reInts($0[2])) })
     }
     return found
 }
@@ -503,9 +526,15 @@ struct V0351RubyEconomyMigrationTests {
             #expect(try reMatches(#"create\s+(?:or\s+replace\s+)?function\s+public\."# + name + #"\s*\("#, in: sql).isEmpty,
                     "이 파일이 public.\(name) 을 다시 정의한다 — 상수·가격표만 바꾸는 파일이다")
         }
-        // 판돈은 그대로 3/5/10 이다(가장 나중 정의 기준).
+        // 판돈은 그대로 3/5/10 이다(가장 나중 정의 기준 — 05a 뒤로는 legacy 갈래 값).
         #expect(try reConstantDefinitions("gomoku_stakes").last?.value == [3, 5, 10])
         #expect(try reConstantDefinitions("chess_stakes").last?.value == [3, 5, 10])
+        // 05a(그룹 개편 판돈 0 · DU-04): 가장 나중 정의가 모드 갈래면 group 값은 0 = 판돈 없음 하나만 앞에 더한 것이다.
+        for name in ["gomoku_stakes", "chess_stakes"] {
+            let last = try #require(try reConstantDefinitions(name).last)
+            guard let branched = try reModeBranchedGroupValues(name).last, branched.file == last.file else { continue }
+            #expect(branched.value == [0] + last.value, "\(name): group 값 \(branched.value) 이 legacy 값 앞에 0 하나만 더한 것이 아니다")
+        }
     }
 
     // MARK: ⑤ 파일 위생 — 순서 · 프로브 센티널 · 달러 태그 함정

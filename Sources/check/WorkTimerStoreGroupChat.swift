@@ -93,6 +93,11 @@ final class GroupChatState {
     /// 보고 있는 방을 0 으로 접는 배지 · 보통 읽기에 흔들리지 않는다(`WorkTimerStoreGroupChatBubbles` ①).
     @ObservationIgnored var bubbleBase: [String: GroupChatBubbleBase] = [:]
     @ObservationIgnored var bubbleSerial = 0
+    /// 지난 `team_chat_unread` 가 '지금 조용한 시간'이라고 했다(G10 `quiet_hours` — 옛 서버면 늘 거짓). 말풍선만 막는다(읽기는 막지 않는다 —
+    /// 막으면 조용한 시간이 끝난 것을 다음 읽기로 알 길이 없다).
+    @ObservationIgnored var serverQuietHours = false
+    /// 지난 `team_chat_unread` 가 알림을 껐다고 한 방(G10 줄 `muted` — 폰에서 끈 것도). 내 그룹 설정(`team_mine`)과 둘 중 하나면 끈 것이다.
+    @ObservationIgnored var serverMutedTeamIDs: Set<String> = []
 
     init() {}
 
@@ -137,6 +142,8 @@ final class GroupChatState {
         if !bubbles.isEmpty { bubbles = [] }
         bubbleShownAt = [:]
         bubbleBase = [:]
+        serverQuietHours = false
+        serverMutedTeamIDs = []
     }
 }
 
@@ -447,6 +454,9 @@ extension WorkTimerStore {
             }
             guard (list.status ?? .ok) == .ok else { return }
             let items = list.items ?? []
+            // 조용한 시간 · 방 알림 끔(G10) — 말풍선 판정이 읽기 전에 맞춘다(옛 서버는 칸이 없어 거짓 · 빈 집합 = 지금과 같음).
+            groupChat.serverQuietHours = list.quietHours ?? false
+            groupChat.serverMutedTeamIDs = Set(items.filter { $0.muted == true }.map(\.teamId))
             // 말풍선 기준은 모든 읽기가 맞추고, 새 글 말풍선은 신호 몫 읽기만 세운다(배지 숫자와 따로 — Bubbles ①).
             noteGroupChatUnreadForBubbles(items, fromSignal: fromSignal, now: Date())
             var unread: [String: Int] = [:]

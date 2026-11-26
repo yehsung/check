@@ -370,9 +370,9 @@ package final class MobileSessionStore {
         if let stored = deletionProviders, stored.user == user {
             providers = stored.providers
         } else {
-            providers = session.flatMap { MobileAccountProviders.fromAccessToken($0.accessToken) }
+            providers = session.flatMap { AccountProviders.fromAccessToken($0.accessToken) }
         }
-        guard MobileAccountProviders.isSocialOnly(providers), let provider = MobileAccountProviders.reauthProvider(providers) else {
+        guard AccountProviders.isSocialOnly(providers), let provider = AccountProviders.reauthProvider(providers) else {
             return .password
         }
         return .social(provider, revokesApple: providers?.contains(SocialProvider.apple.rawValue) == true)

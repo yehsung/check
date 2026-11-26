@@ -166,4 +166,39 @@ struct V1020CommonLayer72Tests {
         #expect(MessagesFocusBlock.peerDeleted.notice == MessageNoticeText.deletedPeerNotice)
         #expect(h.store.history.first { $0.id == "m3" }?.peerName == MessageNoticeText.deletedPeerName, "탈퇴한 상대 이름이 '탈퇴한 사용자'가 아니다")
     }
+
+    // MARK: 0966faf9 — 대화방 사진 거절 사유 · 내 글 미리보기 · 방 종
+
+    @Test("대화방 사진 거절(G10): 한도는 공용 'N분 뒤에' · 올리기 거절 뒤 파일 없음은 '잠시 뒤에' · 이름 문제는 새 이름 · 사유 없는 옛 서버 · 사진 거절이 아니면 nil")
+    func photoRefusalReasons() {
+        func reply(_ json: String) -> GroupChatSendResponse { Self.decode(GroupChatSendResponse.self, json) }
+        let limited = GroupsSync.photoRefusal(reply(#"{"status":"invalid_photo","reason":"rate_limited","retry_after_seconds":125}"#), uploadRefused: true)
+        #expect(limited == .photoRefused(notice: "한 시간에 보낼 수 있는 사진을 다 보냈어요 · 3분 뒤에 다시 보내 주세요", renewID: false))
+        #expect(GroupsSync.photoRefusal(reply(#"{"status":"invalid_photo","reason":"missing"}"#), uploadRefused: true)
+                == .photoRefused(notice: GroupsText.photoUploadRefused, renewID: false))
+        #expect(GroupsSync.photoRefusal(reply(#"{"status":"invalid_photo","reason":"missing"}"#), uploadRefused: false)
+                == .photoRefused(notice: MessagePhotoText.invalidPhotoNotice, renewID: false))
+        for reason in ["bad_path", "bad_size", "used", "something_new"] {
+            #expect(GroupsSync.photoRefusal(reply(#"{"status":"invalid_photo","reason":"\#(reason)"}"#), uploadRefused: false)
+                    == .photoRefused(notice: MessagePhotoText.invalidPhotoNotice, renewID: true), "\(reason)")
+        }
+        #expect(GroupsSync.photoRefusal(reply(#"{"status":"invalid_photo"}"#), uploadRefused: true)
+                == .photoRefused(notice: GroupsText.photoUploadRefused, renewID: false), "사유 칸 없는 옛 서버 · 올리기 거절")
+        #expect(GroupsSync.photoRefusal(reply(#"{"status":"invalid_photo"}"#), uploadRefused: false)
+                == .photoRefused(notice: MessagePhotoText.invalidPhotoNotice, renewID: true))
+        #expect(GroupsSync.photoRefusal(reply(#"{"status":"ok","message_id":3}"#), uploadRefused: false) == nil)
+        #expect(GroupsSync.photoRefusal(reply(#"{"status":"suspended"}"#), uploadRefused: true) == nil, "정지는 사진 거절이 아니다")
+    }
+
+    @Test("대화방 묶음 줄 · 칩: 내 글이면 '나: …' · 방 종은 안 읽은 목록의 muted 가 team_mine 설정보다 먼저(없으면 설정)")
+    func chatRowMineAndMuted() {
+        let list = Self.decode(GroupList.self, V1020GroupsSyncTests.teamMine)
+        let unread = Self.decode(GroupChatUnreadList.self, #"{"status":"ok","quiet_hours":false,"items":[{"team_id":"g-w","unread":2,"muted":false,"last":{"message_id":9,"from_display_name":"지우","from_user_id":"x","mine":true,"preview":"사진"}},{"team_id":"g-soma","unread":1,"muted":true}]}"#)
+        let rows = GroupsServerMapping.chatRows(unread, summaries: list.groups)
+        #expect(rows.first { $0.id == "g-w" }?.lastLine == "나: 사진", "내 글인데 별명을 붙였다")
+        #expect(rows.first { $0.id == "g-w" }?.muted == false, "서버 muted(false)가 team_mine 설정(chat_muted true)보다 먼저여야 한다")
+        #expect(rows.first { $0.id == "g-soma" }?.muted == true)
+        #expect(GroupsServerMapping.chip(list.groups[1], unread: 2, muted: false).chatMuted == false)
+        #expect(GroupsServerMapping.chip(list.groups[1], unread: 2).chatMuted == true, "칸이 없으면 team_mine 설정")
+    }
 }

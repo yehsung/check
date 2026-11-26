@@ -14,6 +14,8 @@ import Foundation
 //    그 RPC 가 `invalid_photo` 면 파일이 없다는 뜻이다(그룹원 · 정지 · 조용한 시간은 RPC 가 제 사유로 답한다) — 남은 까닭은 대개
 //    한 시간 올리기 한도라 '다시 보내 주세요'가 아니라 '잠시 뒤에'로 알리고 이름도 그대로 둔다(검토 chat#6 — 바로 다시 보내도 같은 403).
 //  · `invalid_photo`(경로 · 크기 · 이미 다른 글에 붙은 사진)는 같은 사진을 **새 이름**으로 다시 올리게 둔다.
+//  · 서버가 G10 이면 `invalid_photo` 에 `reason` 이 붙는다(계약 §13-7) — 한 시간 한도는 'N분 뒤에'(`retry_after_seconds`), 파일 없음은
+//    같은 이름으로 다시 올리기, 나머지는 새 이름(`handleGroupChatPhotoRefusal`). 칸이 없는 옛 서버는 위 두 줄 그대로.
 //
 // 문(두 겹): [사진] 단추 · 붙여넣기 · 그림 받기 모두 `showsGroupChat`(groups_ui ∧ group ∧ team_chat ∧ 고른 그룹) 뒤다 — legacy(켜는 날 전)는
 // 요청 0건이다. 사진 · 경로 · 글은 사람이 보낸 것이다 — 이 파일에 `print`/`Logger` 를 붙이지 마라. 화면을 찍지 않는다(사람이 고른 파일 · 붙여넣기만).
@@ -214,6 +216,11 @@ extension WorkTimerStore {
             return false
         }
         let status = response.status ?? .ok
+        if status == .invalidPhoto, let refusal = response.photoRefusal {
+            // 서버가 사유를 말했다(G10) — 사유마다 다르게. 사진은 남는다.
+            handleGroupChatPhotoRefusal(refusal, draft: draft, uploadRefused: uploadRefused)
+            return false
+        }
         switch status {
         case .ok:
             recordSentGroupChatPhoto(draft: draft, path: path, response: response, owner: me)
@@ -235,6 +242,26 @@ extension WorkTimerStore {
             groupChat.notice = GroupChatRules.sendMessage(status)
         }
         return false
+    }
+
+    /// `invalid_photo` 의 사유(G10 · 계약 §13-7)별 처리 — 서버 안정화 2 `g10-notes.md` '앱이 쓰는 법'과 같다.
+    ///  · 한 시간 올리기 한도 → 'N분 뒤에'(이름 그대로 · 다음 [보내기]가 다시 올린다).
+    ///  · 파일 없음 → 올리기가 거절된 뒤면 까닭을 모른다('잠시 뒤에' — 지금과 같다), 올렸는데 없으면 같은 이름으로 다시 올리게 둔다.
+    ///  · 경로 · 크기 · 이미 붙은 사진 · 모르는 사유 → 같은 사진을 **새 이름**으로.
+    private func handleGroupChatPhotoRefusal(_ refusal: GroupChatPhotoRefusal, draft: GroupChatPhotoDraft, uploadRefused: Bool) {
+        switch refusal {
+        case let .rateLimited(seconds):
+            markGroupChatPhotoDraft(draft, uploaded: false)
+            groupChat.notice = GroupChatPhotoText.rateLimited(retryAfterSeconds: seconds)
+        case .missing where uploadRefused:
+            groupChat.notice = GroupChatCopy.photoUploadRefused
+        case .missing:
+            markGroupChatPhotoDraft(draft, uploaded: false)
+            groupChat.notice = MessagePhotoText.invalidPhotoNotice
+        case .badPath, .badSize, .used, .other:
+            renewGroupChatPhotoDraft(draft)
+            groupChat.notice = MessagePhotoText.invalidPhotoNotice
+        }
     }
 
     private enum GroupChatPhotoUploadResult {

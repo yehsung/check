@@ -521,12 +521,25 @@ package final class MessagesStore {
     /// 〔1.0.20 · 계약 §13-7 · 맥 `messagePeerReadOnlyBlock` 과 같은 규칙〕 이 상대와의 1:1 이 읽기만인가 — 이력에서 **서버가 칸을 실어 준
     /// 가장 최근 줄**이 정한다. 칸이 없는 줄(옛 서버 · 방금 보낸 줄)은 건너뛰고, 그런 줄뿐이면 nil(보낼 수 있음 — legacy 화면 그대로).
     /// 같은 문(입력칸 [보내기] · 이모티콘 · 사진 · 스토어 가드) · 같은 사유 줄을 쓰려고 집중 막힘과 한 함수로 돌려준다.
+    /// 〔0966faf9〕 찌르기 기록 줄도 같이 본다 — 상대의 마지막 줄이 찌르기이거나 찌르기만 오간 대화에서 읽기만 · 탈퇴를 놓치지 않게
+    /// (맥 `messagePeerReadOnlyBlock` · 안드로이드 `MessagesReachRules.latestCanSend` 와 같은 규칙, 같은 시각이면 메시지 줄).
     package func readOnlyBlock(for peerID: String) -> MessagesFocusBlock? {
-        guard !peerID.isEmpty,
-              let latest = history.last(where: { $0.peerUserID == peerID && ($0.canSend != nil || $0.peerDeleted != nil) })
-        else { return nil }
-        if latest.peerDeleted == true { return .peerDeleted }
-        return latest.canSend == false ? .readOnly : nil
+        guard !peerID.isEmpty else { return nil }
+        let message = history.last(where: { $0.peerUserID == peerID && ($0.canSend != nil || $0.peerDeleted != nil) })
+        let poke = pokeLog
+            .filter { $0.peerUserID == peerID && ($0.canSend != nil || $0.peerDeleted != nil) }
+            .max(by: { $0.createdAt < $1.createdAt })
+        let canSend: Bool?
+        let peerDeleted: Bool?
+        if let poke, message.map({ poke.createdAt > $0.createdAt }) ?? true {
+            (canSend, peerDeleted) = (poke.canSend, poke.peerDeleted)
+        } else if let message {
+            (canSend, peerDeleted) = (message.canSend, message.peerDeleted)
+        } else {
+            return nil
+        }
+        if peerDeleted == true { return .peerDeleted }
+        return canSend == false ? .readOnly : nil
     }
 
     /// 그 사람이 집중 중인가 — 사람 목록 둘(새 대화 시트 · 지금 탭 1분 주기)을 판(`presenceBoard`)과 **같은 겹치기**로 읽는다

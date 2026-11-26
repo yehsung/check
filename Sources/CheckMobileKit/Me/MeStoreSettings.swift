@@ -232,7 +232,7 @@ extension MeStore {
     /// 소셜 갈래의 본인 확인 줄(비밀번호 칸 자리). 비밀번호 길이면 nil.
     package var accountDeletionSocialHelp: String? {
         guard accountDeletionIsSocial, case .social(let provider, _) = accountDeletionMethod else { return nil }
-        return MeText.deleteAccountSocialHelp(MobileSocialText.providerName(provider))
+        return MeText.deleteAccountSocialHelp(provider)
     }
 
     /// [영구 삭제] 를 누를 수 있는가 — (비밀번호 길이면) 비밀번호를 쳤고 · 도는 중이 아니고 · 로그인 상태. 화면은 이 값으로 버튼을 잠그고,

@@ -107,6 +107,9 @@ package enum DuelRoomStatus: String, Sendable {
     case ok, unauthorized, invalid, insufficient, busy, stale, focused, blackout
     case unsupportedClient = "unsupported_client", unsupportedGame = "unsupported_game", notFound = "not_found"
     case roomGone = "room_gone", ownRoom = "own_room", updateRequired = "update_required", hostBusy = "host_busy"
+    /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 · 대결 05e — 두 모드 다). 신청 · 수락(수락만 — 거절 · 취소는 열림) · 대기방이
+    /// 맨 앞에서 낸다. 문구는 대결 8종 공용 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
+    case suspended
     case unknown
 }
 
@@ -288,6 +291,8 @@ package enum DuelRoomText {
         case .updateRequired, .unsupportedGame, .unsupportedClient: "앱을 업데이트하면 방을 쓸 수 있어요"
         case .blackout: "지금은 대결 신청을 받지 않는 시간이에요"
         case .hostBusy: "방장이 다른 신청을 기다리는 중이에요 · 잠시 뒤에 다시"
+        // 내가 이용 정지(§13-7 · 05e — 방 열기 · 들어가기 맨 앞). 방장이 정지면 서버가 방을 닫고 room_gone 을 준다(위 줄).
+        case .suspended: DuelGroupText.suspended
         case .notFound, .stale: "방이 바뀌었어요 · 다시 불러올게요"
         case .invalid, .unauthorized, .unknown: "잠시 뒤에 다시 해 주세요"
         }

@@ -26,18 +26,10 @@ package enum MobileSocialText {
     package static let existingEmailHelp = "이메일로 가입한 계정은 로그인 화면에서 그대로 로그인해요"
     package static let backToLogin = "로그인으로 돌아가기"
 
-    /// 공급자 이름(안드로이드 `SocialText.providerName` 과 같은 글자).
-    package static func providerName(_ provider: SocialProvider) -> String {
-        switch provider {
-        case .google: return "구글"
-        case .apple: return "애플"
-        }
-    }
+    /// 공급자 이름 · 다시 확인 실패 한 줄 — 정본은 공용 층 `AccountDeletionSocialText`(세 기기 같은 글자).
+    package static func providerName(_ provider: SocialProvider) -> String { AccountDeletionSocialText.providerName(provider) }
 
-    /// 다시 확인을 마치지 못함(안드로이드 `SocialText.failed(provider)` 와 같은 글).
-    package static func reauthFailed(_ provider: SocialProvider) -> String {
-        "\(providerName(provider)) 로그인을 마치지 못했어요 · 다시 시도해 주세요"
-    }
+    package static func reauthFailed(_ provider: SocialProvider) -> String { AccountDeletionSocialText.reauthFailed(provider) }
 }
 
 /// 브라우저 로그인 창(구글). 실제는 `ASWebAuthenticationSession`, 시험은 가짜. nil = 사람이 닫았다(취소).

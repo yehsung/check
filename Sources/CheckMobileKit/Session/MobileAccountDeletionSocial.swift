@@ -9,32 +9,8 @@ import Foundation
 // 아이폰은 애플을 기기 안 로그인으로 하므로 다시 확인 때 애플이 준 `authorization_code` 를 그대로 가진다 — 안드로이드(브라우저 PKCE 라 코드를
 // GoTrue 가 먼저 써 버림)와 달리 **실제로 철회할 수 있다**. 그래서 코드가 있을 때만 함수를 부르고, 코드 없이 빈 본문으로 부르지 않는다.
 
-/// 로그인 수단 목록 읽기 · 판정(안드로이드 `SocialAccountProviders` 와 같은 규칙).
-package enum MobileAccountProviders {
-    /// access token(JWT)의 `app_metadata.providers` — 서명 검증 없이 **읽기만**. 정본은 `my_account.providers`, 이것은 그 전의 대비 값.
-    /// 못 읽으면 nil(모름 = 비밀번호 길).
-    package static func fromAccessToken(_ accessToken: String) -> [String]? {
-        let parts = accessToken.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count >= 2, let payload = JWTClaims.base64URLDecode(String(parts[1])),
-              let object = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any],
-              let meta = object["app_metadata"] as? [String: Any],
-              let list = meta["providers"] as? [Any]
-        else { return nil }
-        return list.compactMap { $0 as? String }
-    }
-
-    /// 비밀번호로 다시 확인할 수 없는 계정인가 — 목록을 알고 · 'email' 이 없고 · 구글이나 애플이 하나는 있다.
-    package static func isSocialOnly(_ providers: [String]?) -> Bool {
-        guard let providers else { return false }
-        return !providers.contains("email") && providers.contains { SocialProvider(rawValue: $0) != nil }
-    }
-
-    /// 다시 확인에 쓸 공급자 — 애플이 있으면 애플(삭제 때 애플 연결도 끊어야 한다), 없으면 구글.
-    package static func reauthProvider(_ providers: [String]?) -> SocialProvider? {
-        let known = (providers ?? []).compactMap(SocialProvider.init(rawValue:))
-        return known.contains(.apple) ? .apple : known.first
-    }
-}
+// 로그인 수단 판정(my_account.providers → JWT app_metadata.providers · email 없는 구글·애플만 · 애플 우선)의 정본은 공용 층
+// `CheckCore/Group/AccountProviders.swift`(`AccountProviders` — 0966faf9, 이 파일의 옛 `MobileAccountProviders` 와 규칙 · 글자 같음).
 
 /// `account-delete-apple` 한 번의 결과. **삭제를 막는 값은 없다** — `.deleted` 만 `delete_my_account` 를 건너뛴다.
 package enum MobileAppleRevokeResult: Equatable, Sendable {

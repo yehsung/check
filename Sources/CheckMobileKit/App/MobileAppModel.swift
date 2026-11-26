@@ -316,6 +316,9 @@ public final class MobileAppModel {
         if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoSocial") { session.debugSocialLogin = true }
         // `-AingCheckDemoProfile YES` — 소셜 첫 로그인 별명 화면(캡처용).
         if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoProfile") { profileCompletion.debugForceShow = true }
+        // `-AingCheckForceSocialLogin YES`(DEBUG · 실서버 판에서도) — 서버 문(`features.social_login`)이 닫혀 있어도 구글 · 애플 단추를 세운다.
+        // 켜는 날 전 실기기 시험(애플 로그인 → 계정 삭제 → 애플 연결 끊기) 전용. Release 판에는 이 줄이 없다.
+        if ProcessInfo.processInfo.arguments.contains("-AingCheckForceSocialLogin") { session.debugSocialLogin = true }
         // `-AingCheckDemoAccountDeletion apple|google` — 설정 화면에서 계정 삭제 시트를 그 공급자 길로 연다(캡처용).
         if context.isDemo, let flag = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoAccountDeletion"),
            ProcessInfo.processInfo.arguments.indices.contains(flag + 1),

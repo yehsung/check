@@ -110,7 +110,10 @@ struct NowTab: View {
                                              messages: store.context.links.messages)
                     }
                 }
-                .refreshable { await store.refreshNow() }
+                .refreshable {
+                    store.context.links.groups?.needs(.groups)
+                    await store.refreshNow()
+                }
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top > NowTab.collapseOffset
                 } action: { _, collapsed in

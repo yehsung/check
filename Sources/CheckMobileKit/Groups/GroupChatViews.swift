@@ -118,6 +118,11 @@ struct GroupChatRoomView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 10) {
+                        if groups.roomHasMore.contains(groupID) {
+                            Button(GroupsText.loadOlder) { Task { await groups.loadOlder(groupID) } }
+                                .font(.footnote.weight(.semibold))
+                                .padding(.top, 8)
+                        }
                         Text(GroupsText.noReadReceipts)
                             .font(.caption).foregroundStyle(MobileTheme.label2)
                             .padding(.horizontal, 10).padding(.vertical, 4)
@@ -127,8 +132,10 @@ struct GroupChatRoomView: View {
                             Text(GroupsText.roomEmpty).font(.subheadline).foregroundStyle(MobileTheme.label2).padding(.top, 40)
                         }
                         ForEach(messages) { message in
-                            GroupChatBubble(message: message, now: now())
-                                .id(message.id)
+                            GroupChatBubble(message: message, now: now()) {
+                                Task { await groups.resend(groupID, localID: message.id) }
+                            }
+                            .id(message.id)
                         }
                     }
                     .padding(.horizontal, MobileTheme.sideMargin)
@@ -141,6 +148,8 @@ struct GroupChatRoomView: View {
         }
         .background(MobileTheme.background)
         .onAppear { router.visibleGroupChatID = groupID }
+        // 방을 열면 최근 글을 서버에서 읽고 읽음으로 둔다(데모면 읽기 함수가 대화방 글을 주지 않아 픽스처 그대로).
+        .task(id: groupID) { await groups.loadRoom(groupID, markRead: true) }
         .onDisappear { if router.visibleGroupChatID == groupID { router.visibleGroupChatID = nil } }
         .overlay(alignment: .top) {
             if let toast {
@@ -194,7 +203,9 @@ struct GroupChatRoomView: View {
                 .padding(.horizontal, 14).padding(.vertical, 9)
                 .background(Capsule().fill(MobileTheme.fill))
             Button {
-                if groups.sendLocal(groupID, text: draft, now: now()) { draft = "" }
+                let text = draft
+                draft = ""
+                Task { if !(await groups.send(groupID, text: text, now: now())) { draft = text } }
             } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title2)
                     .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? MobileTheme.label3 : MobileTheme.accent)
@@ -218,6 +229,7 @@ struct GroupChatRoomView: View {
 private struct GroupChatBubble: View {
     let message: GroupChatMessageState
     let now: Date
+    var onResend: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 6) {
@@ -227,7 +239,17 @@ private struct GroupChatBubble: View {
                     Text(GroupsRules.senderLabel(message)).font(.caption).foregroundStyle(MobileTheme.label2)
                 }
                 HStack(alignment: .bottom, spacing: 4) {
-                    if message.isMine { stamp }
+                    if message.isMine {
+                        if message.sendFailed {
+                            Button(action: onResend) {
+                                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(MobileTheme.danger)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(GroupsText.sendFailed) · \(GroupsText.resend)")
+                        } else {
+                            stamp
+                        }
+                    }
                     content
                     if !message.isMine { stamp }
                 }

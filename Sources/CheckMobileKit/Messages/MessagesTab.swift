@@ -273,7 +273,10 @@ struct MessagesListView: View {
         .listSectionSpacing(0)
         .scrollContentBackground(.hidden)
         .background(MobileTheme.background.ignoresSafeArea())
-        .refreshable { await store.refreshNow() }
+        .refreshable {
+            store.context.links.groups?.needs(.groups)
+            await store.refreshNow()
+        }
         .onAppear { store.listDidAppear() }
         .onDisappear { store.listDidDisappear() }
     }

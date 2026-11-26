@@ -38,6 +38,8 @@ enum MobileDemoGroups {
                 case "OLDCODE1": return .preview(.expired)
                 default: return .preview(.notFound)
                 }
+            case .chatPage:
+                return .failed  // 데모 대화방 글은 위 픽스처 그대로 둔다
             }
         }
         switch scene {

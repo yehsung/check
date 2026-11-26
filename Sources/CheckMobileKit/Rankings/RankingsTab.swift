@@ -56,7 +56,10 @@ struct RankingsTab: View {
                     .padding(.horizontal, MobileTheme.sideMargin)
                     .padding(.bottom, MobileTheme.space6)
                 }
-                .refreshable { await store.refresh() }
+                .refreshable {
+                    store.context.links.groups?.needs(.rankings)
+                    await store.refresh()
+                }
                 .background(MobileTheme.background.ignoresSafeArea())
                 .navigationTitle(AingTab.rankings.title)
                 .onAppear { RankingsDemoHooks.scrollIfRequested(proxy) }

@@ -94,14 +94,17 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
     package var sentAt: Date
     /// 내가 보낸 글이 아직 서버에 안 닿았다(실패면 [다시 보내기]).
     package var isPending: Bool
+    /// 보내지 못했다 — 말풍선 옆 느낌표 · [다시 보내기].
+    package var sendFailed: Bool
 
-    package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false) {
+    package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false, sendFailed: Bool = false) {
         self.id = id
         self.isMine = isMine
         self.senderName = senderName
         self.kind = kind
         self.sentAt = sentAt
         self.isPending = isPending
+        self.sendFailed = sendFailed
     }
 }
 
@@ -212,6 +215,8 @@ package enum GroupSwitch: String, CaseIterable, Sendable {
     case joinNeedsApproval = "join_policy"
     /// 그룹장만 — '그룹원도 초대하기'(`team_update{invite_by_members}`).
     case inviteByMembers = "invite_by_members"
+    /// 대화방 머리 종 — '이 방 알림 끄기'(`team_set_my_prefs{chat_muted}`). 값은 대화방 줄(`GroupChatRowState.muted`)이 쥔다.
+    case chatMuted = "chat_muted"
 
     /// 그룹 전체 설정(그룹장만 바꾼다)인가. 아니면 나에게만 적용.
     package var isGroupWide: Bool { self == .joinNeedsApproval || self == .inviteByMembers }

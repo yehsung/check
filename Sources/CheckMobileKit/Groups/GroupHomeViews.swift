@@ -96,6 +96,7 @@ struct GroupHomeView: View {
             person = groups.personRows(groupID, weeksAgo: 0).first { $0.id == id && !$0.isMe }
         }
         #endif
+        .task(id: groupID) { groups.needs(.detail(groupID: groupID)) }
         .onChange(of: card != nil, initial: true) { _, loaded in
             if loaded {
                 wasLoaded = true
@@ -141,6 +142,7 @@ struct GroupHomeView: View {
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.vertical, 12)
         }
+        .refreshable { groups.needs(.detail(groupID: groupID)) }
     }
 
     private func infoCard(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {

@@ -27,6 +27,8 @@ import Testing
                 return pages[cursor].map { .publicPage($0) } ?? .failed
             case .preview:
                 return .preview(preview)
+            case .chatPage:
+                return .failed
             }
         }
 

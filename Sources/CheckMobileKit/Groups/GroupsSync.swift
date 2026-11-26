@@ -1,0 +1,390 @@
+import CheckCore
+import Foundation
+
+/// 아이폰 그룹 화면 ↔ 서버(공용 층 `SupabaseWorkService` 그룹 함수 — restructure/mac-int 07977584).
+///
+/// 하는 일(계약 판 1 §7-2 · 설계 정본 checkcore-group-layer.md):
+/// - **부트**: 로그인 뒤 · 앞으로 올 때 · 5분마다 · `app_config` 신호 때 `app_bootstrap` → 화면 문(`groupsUI` — 맥과 같은 판정) ·
+///   나이 · 약관 한 번 확인 · 그룹 상한 · 만들기 가능 · 신고 함수.
+/// - **내 그룹**: `team_mine` + `team_chat_unread` → 칩 · 카드 · 대화방 묶음 · 보낸 요청. 고른 그룹은 현황(`team_status_board`) ·
+///   이번 주 사람별 순위 · (관리자면) 가입 요청까지.
+/// - **쓰기 · 읽기**: 스토어의 `writeCall` · `readCall` 을 공용 층 함수로 잇는다(스토어 · 화면은 서버를 모른다).
+/// - **신호**: team_chat → 안 읽은 수(+ 열린 방 새로 읽기) · team → 내 그룹 · app_config → 부트.
+/// 데모에서는 만들지 않는다(데모는 `MobileDemoGroups` 가 화면 상태를 바로 넣는다).
+@MainActor
+package final class GroupsSync {
+    private let groups: GroupsStore
+    private let context: MobileContext
+    package private(set) var gates = GroupGates.legacy
+    /// 부트를 다시 묻는 간격(계약 §7-2 '5분마다').
+    package static let bootstrapInterval: Duration = .seconds(300)
+
+    private var bootstrapLoop: Task<Void, Never>?
+    private var summaries: [GroupSummary] = []
+    private var boards: [String: GroupBoard] = [:]
+    private var requests: [String: [GroupJoinRequestState]] = [:]
+    /// 겹치는 새로 읽기를 하나로 합친다(도는 중이면 끝난 뒤 한 번 더).
+    private var running: Set<String> = []
+    private var again: Set<String> = []
+
+    package init(groups: GroupsStore, context: MobileContext) {
+        self.groups = groups
+        self.context = context
+        groups.writeCall = { [weak self] write in await self?.write(write) ?? .failed }
+        groups.readCall = { [weak self] read in await self?.read(read) ?? .failed }
+        groups.refreshCall = { [weak self] refresh in self?.handle(refresh) }
+        groups.consentConfirmCall = { [weak self] terms in await self?.confirmAge(terms) ?? false }
+    }
+
+    // MARK: - 사건
+
+    /// 로그인 뒤 · 앞으로 올 때. 부트를 곧바로 한 번 묻고 5분 박자를 건다.
+    package func activate() {
+        bootstrapLoop?.cancel()
+        bootstrapLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshBootstrap()
+                try? await Task.sleep(for: Self.bootstrapInterval)
+            }
+        }
+    }
+
+    package func deactivate() {
+        bootstrapLoop?.cancel()
+        bootstrapLoop = nil
+    }
+
+    /// 로그아웃 — 박자를 끊고 앞 사람의 그룹 사실을 버린다(스토어는 앱 모델이 `reset()`).
+    package func reset() {
+        deactivate()
+        gates = .legacy
+        summaries = []
+        boards = [:]
+        requests = [:]
+        running = []
+        again = []
+    }
+
+    /// 실시간 새 신호 셋(계약 판 1 §5-1). 페이로드는 쓰지 않는다 — 신호는 '다시 읽어라'의 초인종이다.
+    package enum Signal: Sendable { case teamChat, team, appConfig }
+
+    package func handle(_ signal: Signal) {
+        switch signal {
+        case .appConfig: Task { await refreshBootstrap() }
+        case .team: coalesce("groups") { await $0.refreshGroups() }
+        case .teamChat: coalesce("chat") { await $0.refreshChat() }
+        }
+    }
+
+    private func handle(_ refresh: GroupRefresh) {
+        guard groups.isVisible else { return }
+        switch refresh {
+        case .groups: coalesce("groups") { await $0.refreshGroups() }
+        case .detail(let id): coalesce("detail:\(id)") { await $0.refreshDetail(id) }
+        case .rankings: coalesce("rankings") { await $0.refreshRankings() }
+        }
+    }
+
+    private func coalesce(_ key: String, _ work: @escaping @MainActor (GroupsSync) async -> Void) {
+        if running.contains(key) {
+            again.insert(key)
+            return
+        }
+        running.insert(key)
+        Task { [weak self] in
+            guard let self else { return }
+            repeat {
+                self.again.remove(key)
+                await work(self)
+            } while self.again.contains(key)
+            self.running.remove(key)
+        }
+    }
+
+    // MARK: - 부트
+
+    package func refreshBootstrap() async {
+        guard let boot = await call({ service, session in try await service.loadBootstrap(accessToken: session.accessToken) }) else { return }
+        apply(boot)
+    }
+
+    /// 부트 한 장을 화면에 놓는다(시험이 바로 부른다).
+    package func apply(_ boot: AppBootstrap) {
+        let wasVisible = groups.isVisible
+        gates = GroupGates(bootstrap: boot)
+        groups.setVisible(gates.groupsUI)
+        groups.applyConsent(mode: boot.resolvedMode, ageConfirmed: boot.me?.ageConfirmed, myTerms: boot.me?.termsVersion,
+                            currentTerms: boot.release?.termsVersion)
+        groups.applyLimits(teamsMax: boot.limits?.teamsMax, createAbility: GroupsServerMapping.createAbility(boot.me))
+        // report_target 은 두 모드 다 있다(§13-6 A) — 다만 신고 단추가 서는 화면은 그룹 화면뿐이라 문을 따라간다.
+        groups.canReport = gates.groupsUI
+        if gates.groupsUI {
+            coalesce("groups") { await $0.refreshGroups() }
+        } else if wasVisible {
+            // 켜기를 되돌렸다(switch_off) — 숨기고 고른 그룹 값은 버린다(명세 19-3).
+            groups.apply(items: [], cards: [])
+            summaries = []
+            boards = [:]
+        }
+    }
+
+    // MARK: - 내 그룹 · 현황 · 대화방 안 읽음
+
+    package func refreshGroups() async {
+        guard groups.isVisible, let userID = context.session.userID else { return }
+        guard let list = await call({ service, session in try await service.loadMyGroups(accessToken: session.accessToken, userID: userID) }) else { return }
+        let unread = await call { service, session in try await service.fetchGroupChatUnread(accessToken: session.accessToken) } ?? nil
+        applyGroups(list, unread: unread)
+        if let selected = groups.selectedID { await refreshDetail(selected) }
+    }
+
+    /// 목록 한 장을 화면에 놓는다(시험이 바로 부른다).
+    package func applyGroups(_ list: GroupList, unread: GroupChatUnreadList?) {
+        let me = context.session.userID
+        summaries = list.groups
+        let unreadByID = Dictionary((unread?.items ?? []).map { ($0.teamId, $0.unread ?? 0) }, uniquingKeysWith: { first, _ in first })
+        let items = summaries.map { GroupsServerMapping.chip($0, unread: unreadByID[$0.teamId]) }
+        var cards = summaries.map { GroupsServerMapping.card($0, board: boards[$0.teamId], myUserID: me) }
+        for index in cards.indices { if let count = unreadByID[cards[index].groupID] { cards[index].chatUnread = max(0, count) } }
+        groups.apply(items: items, cards: cards)
+        groups.applyHomes(summaries.map {
+            GroupsServerMapping.home($0, board: boards[$0.teamId], requests: requests[$0.teamId], previous: groups.home($0.teamId), myUserID: me)
+        })
+        groups.applyOutgoing(GroupsServerMapping.outgoing(list.outgoingRequests))
+        groups.applyChat(rows: GroupsServerMapping.chatRows(unread, summaries: summaries))
+    }
+
+    /// 한 그룹의 현황 · 이번 주 사람별 순위 · (관리자면) 가입 요청.
+    package func refreshDetail(_ groupID: String) async {
+        guard groups.isVisible, let summary = summaries.first(where: { $0.teamId == groupID }) else { return }
+        let board = await call { service, session in try await service.fetchGroupBoard(accessToken: session.accessToken, teamID: groupID) } ?? nil
+        let ranking = await call { service, session in
+            try await service.fetchPersonRanking(accessToken: session.accessToken, teamID: groupID, weekOffset: 0)
+        } ?? nil
+        let manages = GroupsServerMapping.role(summary.role) != .member && summary.adminManaged != true
+        var pending: [GroupJoinRequestState]?
+        if manages {
+            let list = await call { service, session in try await service.fetchJoinRequests(accessToken: session.accessToken, teamID: groupID) } ?? nil
+            pending = list.map { ($0.items ?? []).compactMap(GroupsServerMapping.request) }
+        }
+        applyDetail(groupID, board: board, ranking: ranking, requests: pending)
+    }
+
+    /// 현황 한 장을 화면에 놓는다(시험이 바로 부른다). 받은 것만 바꾼다.
+    package func applyDetail(_ groupID: String, board: GroupBoard?, ranking: PersonRankPage?, requests pending: [GroupJoinRequestState]?) {
+        guard let summary = summaries.first(where: { $0.teamId == groupID }) else { return }
+        let me = context.session.userID
+        if let board, board.status == nil || board.status == .ok { boards[groupID] = board }
+        if let pending { requests[groupID] = pending }
+        let current = boards[groupID]
+        var card = GroupsServerMapping.card(summary, board: current, myUserID: me)
+        if let old = groups.cards[groupID] { card.chatUnread = old.chatUnread }
+        if let pending { card.pendingRequests = pending.count }
+        let home = GroupsServerMapping.home(summary, board: current, requests: requests[groupID], previous: groups.home(groupID), myUserID: me)
+        groups.updateDetail(card: card, home: home)
+        if let ranking, ranking.status == nil || ranking.status == .ok {
+            let rows = GroupsServerMapping.personRows(ranking, board: current, myUserID: me, now: context.clock.now(), live: true)
+            groups.applyRankings(people: [(groupID: groupID, weeksAgo: 0, rows: rows)])
+        }
+    }
+
+    /// team_chat 신호 — 안 읽은 수를 다시 읽고, 보고 있는 방이면 그 방 글도.
+    package func refreshChat() async {
+        guard groups.isVisible else { return }
+        if let unread = await call({ service, session in try await service.fetchGroupChatUnread(accessToken: session.accessToken) }) ?? nil {
+            groups.applyChat(rows: GroupsServerMapping.chatRows(unread, summaries: summaries))
+            groups.applyUnread(Dictionary((unread.items ?? []).map { ($0.teamId, $0.unread ?? 0) }, uniquingKeysWith: { first, _ in first }))
+        }
+        if let open = context.router.visibleGroupChatID {
+            await groups.loadRoom(open, markRead: true)
+        }
+    }
+
+    // MARK: - 순위 탭
+
+    package func refreshRankings() async {
+        guard groups.isVisible else { return }
+        let weeks = groups.leagueWeeksAgo
+        if let league = await call({ service, session in try await service.fetchLeague(accessToken: session.accessToken, weekOffset: weeks) }) ?? nil {
+            groups.applyRankings(league: [weeks: GroupsServerMapping.league(league, summaries: summaries)])
+        }
+        guard let selected = groups.selectedID else { return }
+        let personWeeks = groups.personWeeksAgo
+        if let page = await call({ service, session in
+            try await service.fetchPersonRanking(accessToken: session.accessToken, teamID: selected, weekOffset: personWeeks)
+        }) ?? nil {
+            let rows = GroupsServerMapping.personRows(page, board: boards[selected], myUserID: context.session.userID,
+                                                      now: context.clock.now(), live: personWeeks == 0)
+            groups.applyRankings(people: [(groupID: selected, weeksAgo: personWeeks, rows: rows)])
+        }
+    }
+
+    // MARK: - 나이 · 약관 확인
+
+    private func confirmAge(_ terms: String) async -> Bool {
+        let response = await call { service, session in try await service.confirmAge(accessToken: session.accessToken, termsVersion: terms) } ?? nil
+        return response?.status == .ok
+    }
+
+    // MARK: - 쓰기
+
+    package func write(_ write: GroupWrite) async -> GroupWriteResult {
+        let result = await perform(write)
+        switch (write, result) {
+        case (.chatSend, _), (.chatMarkRead, _), (.report, _), (.setSwitch, _):
+            break
+        case (_, .ok), (_, .invite), (_, .join), (_, .create):
+            // 그룹 사실이 바뀌는 쓰기 — 목록 · 현황을 서버 값으로 다시 맞춘다.
+            coalesce("groups") { await $0.refreshGroups() }
+        default:
+            break
+        }
+        return result
+    }
+
+    private func perform(_ write: GroupWrite) async -> GroupWriteResult {
+        switch write {
+        case .setSwitch(let groupID, let which, let value):
+            if which.isGroupWide {
+                let patch = which == .joinNeedsApproval ? GroupPatch(joinPolicy: value ? .approval : .open) : GroupPatch(inviteByMembers: value)
+                return GroupsServerMapping.plain(await callStatus { s, a in try await s.updateGroup(accessToken: a.accessToken, teamID: groupID, patch: patch)?.status })
+            }
+            var prefs = GroupPrefs()
+            switch which {
+            case .showWork: prefs.showWork = value
+            case .notifyMuted: prefs.notifyMuted = value
+            case .celebrate: prefs.celebrate = value
+            case .chatMuted: prefs.chatMuted = value
+            case .joinNeedsApproval, .inviteByMembers: break
+            }
+            let sent = prefs
+            return GroupsServerMapping.plain(await callStatus { s, a in try await s.setMyGroupPrefs(accessToken: a.accessToken, teamID: groupID, patch: sent)?.status })
+
+        case .decideRequest(_, let requestID, let approve):
+            let response = await call { s, a in try await s.decideJoinRequest(accessToken: a.accessToken, requestID: requestID, approve: approve) } ?? nil
+            guard let response else { return .failed }
+            return .decision(GroupsServerMapping.decision(response.status))
+
+        case .cancelRequest(let requestID):
+            guard let teamID = groups.outgoingRequests.first(where: { $0.id == requestID })?.groupID else { return .failed }
+            return GroupsServerMapping.plain(await callStatus { s, a in try await s.cancelJoinRequest(accessToken: a.accessToken, teamID: teamID)?.status })
+
+        case .rotateCode(let groupID, let days, let maxUses):
+            let expires = days.map { context.clock.now().addingTimeInterval(Double($0) * 86_400) }
+            let response = await call { s, a in try await s.rotateInviteCode(accessToken: a.accessToken, teamID: groupID, expiresAt: expires, maxUses: maxUses) } ?? nil
+            guard response?.status == .ok else { return .failed }
+            // 링크는 서버 글자 그대로라(◇38) 새 코드의 링크를 team_mine 에서 다시 받는다.
+            await refreshGroups()
+            return groups.home(groupID)?.invite.map { .invite($0) } ?? .failed
+
+        case .leave(let groupID):
+            return GroupsServerMapping.plain(await callStatus { s, a in try await s.leaveGroup(accessToken: a.accessToken, teamID: groupID)?.status })
+        case .disband(let groupID):
+            return GroupsServerMapping.plain(await callStatus { s, a in try await s.disbandGroup(accessToken: a.accessToken, teamID: groupID)?.status })
+        case .setDeputy(let groupID, let userID, let on):
+            return GroupsServerMapping.plain(await callStatus { s, a in
+                try await s.setMemberRole(accessToken: a.accessToken, teamID: groupID, userID: userID, role: on ? .deputy : .member)?.status
+            })
+        case .transferOwner(let groupID, let userID):
+            return GroupsServerMapping.plain(await callStatus { s, a in try await s.transferOwnership(accessToken: a.accessToken, teamID: groupID, userID: userID)?.status })
+        case .kick(let groupID, let userID):
+            return GroupsServerMapping.plain(await callStatus { s, a in try await s.kickMember(accessToken: a.accessToken, teamID: groupID, userID: userID)?.status })
+        case .rename(let groupID, let name):
+            return GroupsServerMapping.plain(await callStatus { s, a in try await s.updateGroup(accessToken: a.accessToken, teamID: groupID, patch: GroupPatch(name: name))?.status })
+        case .setGoal(let groupID, let hours):
+            let mode = gates.mode
+            let set = await call { s, a in try await s.setWeeklyGoal(accessToken: a.accessToken, teamID: groupID, hours: hours, mode: mode) } ?? nil
+            return set == nil ? .failed : .ok
+        case .setVisibility(let groupID, let isPublic):
+            return GroupsServerMapping.plain(await callStatus { s, a in
+                try await s.updateGroup(accessToken: a.accessToken, teamID: groupID, patch: GroupPatch(visibility: isPublic ? .public : .private))?.status
+            })
+
+        case .join(let code):
+            let mode = gates.mode
+            let response = await call { s, a in try await s.joinGroupOrTeam(accessToken: a.accessToken, code: code, mode: mode) }
+            if response?.status == .ok { await refreshGroups() }
+            let name = response?.teamId.flatMap { id in summaries.first { $0.teamId == id }?.name }
+            return .join(GroupsServerMapping.joinOutcome(response, name: name))
+        case .joinPublic(let groupID):
+            let response = await call { s, a in try await s.joinPublicGroup(accessToken: a.accessToken, teamID: groupID) } ?? nil
+            if response?.status == .ok { await refreshGroups() }
+            return .join(GroupsServerMapping.joinOutcome(response, name: groups.publicRows.first { $0.id == groupID }?.name))
+        case .create(let draft, let requestID):
+            let response = await call { s, a in
+                try await s.createGroup(accessToken: a.accessToken, name: draft.name, weeklyGoalHours: draft.weeklyGoalHours,
+                                        visibility: draft.isPublic ? .public : .private, joinPolicy: draft.needsApproval ? .approval : .open,
+                                        requestID: requestID)
+            } ?? nil
+            var outcome = GroupsServerMapping.createOutcome(response, name: draft.name)
+            if case .created(let id, let name, _) = outcome {
+                await refreshGroups()
+                outcome = .created(groupID: id, name: name, invite: groups.home(id)?.invite)
+            }
+            return .create(outcome)
+
+        case .report(let target, let reason, let detail):
+            let response = await call { s, a in
+                switch target {
+                case .group(let groupID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .teamName, reason: reason.rawValue, teamID: groupID, detail: detail)
+                case .chatMessage(let groupID, let messageID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .teamChat, reason: reason.rawValue, ref: String(messageID),
+                                                    teamID: groupID, detail: detail)
+                case .profile(let userID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .profile, reason: reason.rawValue, targetUserID: userID, detail: detail)
+                }
+            } ?? nil
+            return GroupsServerMapping.plain(response?.status)
+
+        case .chatSend(let groupID, let body, let clientID):
+            let response = await call { s, a in try await s.sendGroupChat(accessToken: a.accessToken, teamID: groupID, body: body, clientMessageID: clientID) } ?? nil
+            guard let response, response.status == .ok, let id = response.messageId else { return .failed }
+            let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+            return .chatSent(messageID: id, at: at)
+        case .chatMarkRead(let groupID, let upTo):
+            return GroupsServerMapping.plain(await callStatus { s, a in try await s.markGroupChatRead(accessToken: a.accessToken, teamID: groupID, upTo: upTo)?.status })
+        }
+    }
+
+    // MARK: - 읽기
+
+    package func read(_ read: GroupRead) async -> GroupReadResult {
+        switch read {
+        case .publicList(let query, let cursor):
+            let page = await call { s, a in
+                try await s.fetchPublicGroups(accessToken: a.accessToken, query: query.isEmpty ? nil : query, limit: 30,
+                                              after: GroupsServerMapping.cursor(cursor))
+            } ?? nil
+            guard let page, page.status == nil || page.status == .ok else { return .failed }
+            return .publicPage(GroupPublicPage(rows: (page.items ?? []).map(GroupsServerMapping.publicRow),
+                                               next: GroupsServerMapping.cursorText(page.next)))
+        case .preview(let code):
+            let response = await call { s, a in try await s.previewGroup(code: code, accessToken: a.accessToken) } ?? nil
+            return .preview(GroupsServerMapping.preview(response, code: code, summaries: summaries))
+        case .chatPage(let groupID, let before):
+            let limit = 50
+            let page = await call { s, a in try await s.fetchGroupChatPage(accessToken: a.accessToken, teamID: groupID, before: before, limit: limit) } ?? nil
+            guard let page, page.status == nil || page.status == .ok else { return .failed }
+            let me = context.session.userID
+            let items = (page.items ?? []).map { GroupsServerMapping.message($0, myUserID: me) }
+            return .chatPage(items, hasMore: page.next != nil || items.count >= limit)
+        }
+    }
+
+    // MARK: - 안쪽
+
+    /// 답의 status 만 필요한 쓰기.
+    private func callStatus(_ operation: @escaping (SupabaseWorkService, SupabaseSession) async throws -> RPCStatus?) async -> RPCStatus? {
+        await call(operation) ?? nil
+    }
+
+    /// 401 → 갱신 → 재시도(`withMobileSessionRetry`). 실패 · 로그아웃 뒤 도착한 답은 nil.
+    private func call<T>(_ operation: @escaping (SupabaseWorkService, SupabaseSession) async throws -> T) async -> T? {
+        let generation = context.generation
+        let service = context.service
+        guard let value = try? await context.withMobileSessionRetry({ session in try await operation(service, session) }) else { return nil }
+        guard generation == context.generation else { return nil }
+        return value
+    }
+}

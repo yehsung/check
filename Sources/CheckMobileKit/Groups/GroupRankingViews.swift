@@ -75,6 +75,13 @@ struct GroupLeagueSection: View {
     private let metrics = RankingsScaledMetrics()
 
     var body: some View {
+        content
+            // 주를 넘기면(또는 처음 서면) 그 주 리그를 서버에 다시 부탁한다(데모면 버린다).
+            .task(id: groups.leagueWeeksAgo) { groups.needs(.rankings) }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         let entries = groups.leagueEntries
         let locked = groups.leagueLockedMine
         let weeksAgo = groups.leagueWeeksAgo
@@ -206,6 +213,12 @@ struct GroupPersonRankingSection: View {
     private let metrics = RankingsScaledMetrics()
 
     var body: some View {
+        content
+            .task(id: "\(groupID)#\(groups.personWeeksAgo)") { groups.needs(.rankings) }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         let rows = groups.personRows(groupID)
         let weeksAgo = groups.personWeeksAgo
         let top = rows.first?.seconds ?? 0

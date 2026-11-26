@@ -43,6 +43,10 @@ package enum GroupWrite: Equatable, Sendable {
     case join(code: String)
     /// `team_join_public` — 공개 목록 · 미리보기의 [들어가기] / [가입 요청 보내기].
     case joinPublic(groupID: String)
+    /// `team_chat_send` — `clientMessageID` 는 이 글 하나의 uuid(다시 보내도 같은 값 — 서버가 한 번만 넣는다).
+    case chatSend(groupID: String, body: String, clientMessageID: String)
+    /// `team_chat_mark_read(p_team_id, p_up_to)`.
+    case chatMarkRead(groupID: String, upTo: Int64)
     /// `team_create` — `requestID` 는 만들기 화면을 연 때의 uuid(두 번 눌러도 그룹은 하나 — 계약 l.407).
     case create(GroupCreateDraft, requestID: String)
     /// `report_target(p_kind, p_reason, p_target_user, p_ref, p_team_id, p_detail)`(계약 §13-6 J).
@@ -55,12 +59,26 @@ package enum GroupRead: Equatable, Sendable {
     case publicList(query: String, cursor: String?)
     /// `team_preview(p_code)` — 로그인 전에도 된다(anon).
     case preview(code: String)
+    /// `team_chat_page(p_team_id, p_before)` — 최근 쪽(before nil) 또는 그 글 앞.
+    case chatPage(groupID: String, before: Int64?)
 }
 
 package enum GroupReadResult: Equatable, Sendable {
     case publicPage(GroupPublicPage)
     case preview(GroupPreviewOutcome)
+    /// 오래된 → 새 순 글 · 더 앞 글이 있나.
+    case chatPage([GroupChatMessageState], hasMore: Bool)
     case failed
+}
+
+/// 화면이 서버에 '이것을 다시 읽어 달라'고 부탁하는 것(스토어 → `GroupsSync`). 데모에서는 아무도 받지 않는다.
+package enum GroupRefresh: Equatable, Sendable {
+    /// 그룹 화면 · 지금 탭 카드 — 현황(근무 중 · 평균 · 멤버) · 이번 주 사람별 순위 · (관리자면) 가입 요청.
+    case detail(groupID: String)
+    /// 순위 탭 — 그룹 리그(몇 주 전) · 고른 그룹 사람별 순위.
+    case rankings
+    /// 내 그룹 목록 · 대화방 안 읽음(당겨서 새로 고침).
+    case groups
 }
 
 /// 쓰기의 서버 답. `invite` 는 코드 바꾸기, `decision` 은 가입 요청 처리의 답이다.
@@ -70,6 +88,8 @@ package enum GroupWriteResult: Equatable, Sendable {
     case decision(GroupRequestDecision)
     case join(GroupJoinOutcome)
     case create(GroupCreateOutcome)
+    /// 대화방 글이 들어갔다(서버 글 id · 시각).
+    case chatSent(messageID: Int64, at: Date?)
     /// 신고 하루 상한(서버 10건 · rate_limit)에 걸렸다.
     case limited
     /// 서버가 `invalid` — 대상에 닿을 수 없다(그룹 밖 · 차단 · 정지 등, 계약 §1-4 '지금은 할 수 없어요').
@@ -99,6 +119,8 @@ package final class GroupsStore {
     /// 열린(또는 데모로 채운) 방의 글. 넘김 뒤 `team_chat_page` 가 채운다.
     package private(set) var roomMessages: [String: [GroupChatMessageState]] = [:]
     @ObservationIgnored private var localMessageSerial: Int64 = -1
+    /// 보내는 중 · 실패한 내 글(임시 id) → 그 글의 uuid(다시 보내도 같은 값).
+    @ObservationIgnored private var clientMessageIDs: [Int64: String] = [:]
     /// 그룹 라우트가 남긴 열 화면(`openRoute`). 그룹 화면 · 내 그룹 시트가 `consumeRoutePanel()` 로 꺼낸다.
     package private(set) var routePanel: GroupRoutePanel?
     /// 라우트가 고르라고 했는데 아직 목록에 없는 그룹(방금 승인된 그룹 — 다음 `apply` 가 고른다).
@@ -119,6 +141,10 @@ package final class GroupsStore {
     @ObservationIgnored package var writeCall: ((GroupWrite) async -> GroupWriteResult)?
     /// 읽기 → 서버(공개 목록 · 링크 미리보기). nil 이면 그 입구(공개 그룹 찾기 · 링크 미리보기)를 숨긴다 — 명세 7-1 '함수 없음'.
     @ObservationIgnored package var readCall: ((GroupRead) async -> GroupReadResult)?
+    /// 화면의 '다시 읽어 달라' 부탁(`GroupRefresh`)을 받는 곳 — `GroupsSync`. nil = 데모(부탁을 버린다).
+    @ObservationIgnored package var refreshCall: ((GroupRefresh) -> Void)?
+    /// 앞 글이 더 있는 방(위로 올리면 더 읽는다).
+    package private(set) var roomHasMore: Set<String> = []
     /// 신고 함수가 있나(`report_target` — 없으면 깃발 · 신고 단추를 숨긴다, 명세 7-3).
     package var canReport = false
 
@@ -198,6 +224,8 @@ package final class GroupsStore {
     package func apply(items: [GroupChipItem], cards: [GroupCardState]) {
         self.items = items
         self.cards = Dictionary(cards.map { ($0.groupID, $0) }, uniquingKeysWith: { _, new in new })
+        let ids = Set(items.map(\.id))
+        homes = homes.filter { ids.contains($0.key) }
         // 승인 푸시로 연 그룹이 이제 목록에 들어왔으면 그 그룹을 고른다(한 번만).
         let wanted = pendingSelectID.flatMap { id in items.contains(where: { $0.id == id }) ? id : nil }
         if wanted != nil { pendingSelectID = nil }
@@ -254,18 +282,121 @@ package final class GroupsStore {
         guard let index = chatRows.firstIndex(where: { $0.id == groupID }) else { return nil }
         chatRows[index].muted.toggle()
         syncMutedFromRows()
-        return chatRows[index].muted
+        let muted = chatRows[index].muted
+        if let writeCall {
+            Task { @MainActor [weak self] in
+                guard await writeCall(.setSwitch(groupID: groupID, .chatMuted, muted)) != .ok, let self,
+                      let i = self.chatRows.firstIndex(where: { $0.id == groupID }), self.chatRows[i].muted == muted else { return }
+                // 저장 실패 — 종을 원래대로(명세 4-1 저장 실패 규칙과 같다).
+                self.chatRows[i].muted = !muted
+                self.syncMutedFromRows()
+                self.toast = GroupsText.saveFailed
+            }
+        }
+        return muted
     }
 
     /// 쓰기 칸의 [보내기]. 앞뒤 공백을 걷고 비었거나 200자를 넘으면 보내지 않는다(false). 보낸 글은 '보내는 중'으로 먼저 선다.
     @discardableResult
     package func sendLocal(_ groupID: String, text raw: String, now: Date) -> Bool {
+        localSend(groupID, text: raw, now: now) != nil
+    }
+
+    /// '보내는 중' 줄을 세우고 그 줄의 임시 id(음수)를 돌려준다. 보낼 수 없는 글이면 nil.
+    private func localSend(_ groupID: String, text raw: String, now: Date) -> Int64? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= GroupsText.messageLimit, chatRow(groupID) != nil else { return false }
-        let message = GroupChatMessageState(id: localMessageSerial, isMine: true, senderName: nil, kind: .text(text), sentAt: now, isPending: true)
+        guard !text.isEmpty, text.count <= GroupsText.messageLimit, chatRow(groupID) != nil else { return nil }
+        let id = localMessageSerial
+        let message = GroupChatMessageState(id: id, isMine: true, senderName: nil, kind: .text(text), sentAt: now, isPending: true)
         localMessageSerial -= 1
         roomMessages[groupID, default: []].append(message)
+        clientMessageIDs[id] = UUID().uuidString.lowercased()
+        return id
+    }
+
+    /// 쓰기 칸 [보내기] — 줄을 먼저 세우고 서버에 보낸다. 들어가면 서버 id · 시각으로 바꾸고, 실패면 느낌표 · [다시 보내기].
+    @discardableResult
+    package func send(_ groupID: String, text raw: String, now: Date) async -> Bool {
+        guard let localID = localSend(groupID, text: raw, now: now) else { return false }
+        await deliver(groupID, localID: localID)
         return true
+    }
+
+    /// 실패한 글을 같은 uuid 로 다시 보낸다(서버가 한 번만 넣는다).
+    package func resend(_ groupID: String, localID: Int64) async {
+        guard let index = roomMessages[groupID]?.firstIndex(where: { $0.id == localID && $0.sendFailed }) else { return }
+        roomMessages[groupID]?[index].sendFailed = false
+        roomMessages[groupID]?[index].isPending = true
+        await deliver(groupID, localID: localID)
+    }
+
+    private func deliver(_ groupID: String, localID: Int64) async {
+        guard let message = roomMessages[groupID]?.first(where: { $0.id == localID }), case .text(let body) = message.kind else { return }
+        let clientID = clientMessageIDs[localID] ?? UUID().uuidString.lowercased()
+        clientMessageIDs[localID] = clientID
+        let result: GroupWriteResult = await writeCall?(.chatSend(groupID: groupID, body: body, clientMessageID: clientID)) ?? .ok
+        guard let index = roomMessages[groupID]?.firstIndex(where: { $0.id == localID }) else { return }
+        switch result {
+        case .chatSent(let serverID, let at):
+            var sent = message
+            sent.isPending = false
+            sent.sendFailed = false
+            if let at { sent.sentAt = at }
+            roomMessages[groupID]?[index] = GroupChatMessageState(id: serverID, isMine: true, senderName: nil, kind: sent.kind,
+                                                                 sentAt: sent.sentAt)
+            clientMessageIDs[localID] = nil
+            // 신호로 같은 글이 먼저 와 있었으면 하나만 남긴다.
+            if let list = roomMessages[groupID] {
+                var seen = Set<Int64>()
+                roomMessages[groupID] = list.filter { seen.insert($0.id).inserted }
+            }
+        case .ok:
+            roomMessages[groupID]?[index].isPending = false  // 데모(서버 없음)
+        default:
+            roomMessages[groupID]?[index].isPending = false
+            roomMessages[groupID]?[index].sendFailed = true
+        }
+    }
+
+    /// 서버에서 받은 대화방 글 한 쪽. `before == nil`(최근 쪽)이면 서버 글을 이것으로 바꾸고, 아직 안 닿은 내 글(음수 id)은 뒤에 남긴다.
+    /// 앞 쪽(위로 올려 더 읽기)이면 앞에 붙인다(겹친 id 는 버림).
+    package func applyRoomPage(_ groupID: String, messages: [GroupChatMessageState], hasMore: Bool, older: Bool) {
+        let current = roomMessages[groupID] ?? []
+        let incoming = messages.sorted { $0.id < $1.id }
+        if older {
+            let seen = Set(current.map(\.id))
+            roomMessages[groupID] = incoming.filter { !seen.contains($0.id) } + current
+        } else {
+            let pending = current.filter { $0.id < 0 }
+            roomMessages[groupID] = incoming + pending
+        }
+        if hasMore { roomHasMore.insert(groupID) } else { roomHasMore.remove(groupID) }
+    }
+
+    /// 방을 열었거나 새 글을 받았다 — 서버 글 가운데 가장 새 id 까지 읽음으로(안 읽은 수 0, 서버 `team_chat_mark_read`).
+    package func markRoomRead(_ groupID: String) {
+        guard let upTo = roomMessages[groupID]?.map(\.id).filter({ $0 > 0 }).max() else { return }
+        if let index = chatRows.firstIndex(where: { $0.id == groupID }) { chatRows[index].unread = 0 }
+        if let index = items.firstIndex(where: { $0.id == groupID }) { items[index].chatUnread = 0 }
+        cards[groupID]?.chatUnread = 0
+        guard let writeCall else { return }
+        Task { _ = await writeCall(.chatMarkRead(groupID: groupID, upTo: upTo)) }
+    }
+
+    /// 방을 열 때 · 신호가 왔을 때 최근 쪽을 읽고 읽음으로 둔다. 읽기 함수가 없으면(데모) 하지 않는다.
+    package func loadRoom(_ groupID: String, markRead: Bool) async {
+        guard let readCall else { return }
+        guard case .chatPage(let messages, let hasMore) = await readCall(.chatPage(groupID: groupID, before: nil)) else { return }
+        applyRoomPage(groupID, messages: messages, hasMore: hasMore, older: false)
+        if markRead { markRoomRead(groupID) }
+    }
+
+    /// 위로 올려 앞 글 더 읽기.
+    package func loadOlder(_ groupID: String) async {
+        guard let readCall, roomHasMore.contains(groupID),
+              let oldest = roomMessages[groupID]?.map(\.id).filter({ $0 > 0 }).min() else { return }
+        guard case .chatPage(let messages, let hasMore) = await readCall(.chatPage(groupID: groupID, before: oldest)) else { return }
+        applyRoomPage(groupID, messages: messages, hasMore: hasMore, older: true)
     }
 
     private func syncMutedFromRows() {
@@ -275,11 +406,15 @@ package final class GroupsStore {
         }
     }
 
-    /// 칩·펼침 메뉴에서 고름. 목록에 없는 id 는 무시한다.
+    /// 칩·펼침 메뉴에서 고름. 목록에 없는 id 는 무시한다. 고른 그룹의 현황을 서버에 다시 부탁한다(카드의 근무 중 · 평균).
     package func select(_ id: String) {
         guard items.contains(where: { $0.id == id }) else { return }
         setSelected(id)
+        refreshCall?(.detail(groupID: id))
     }
+
+    /// 화면이 '다시 읽어 달라'고 부탁한다(데모면 버린다).
+    package func needs(_ refresh: GroupRefresh) { refreshCall?(refresh) }
 
     /// 로그아웃 사슬(`MobileAppModel.sessionDidSignOut`). 다음 사람에게 앞 사람의 그룹·고른 그룹이 남지 않게 저장한 값도 지운다.
     package func reset() {
@@ -301,6 +436,8 @@ package final class GroupsStore {
         pendingSelectID = nil
         homes = [:]
         outgoingRequests = []
+        roomHasMore = []
+        clientMessageIDs = [:]
         publicRows = []
         publicQuery = ""
         publicNext = nil
@@ -396,6 +533,23 @@ extension GroupsStore {
         for home in list where items.contains(where: { $0.id == home.groupID }) { homes[home.groupID] = home }
     }
 
+    /// 한 그룹의 현황을 서버 값으로(카드 · 화면 상태). 들지 않은 그룹이면 버린다.
+    package func updateDetail(card: GroupCardState, home: GroupHomeState) {
+        guard items.contains(where: { $0.id == card.groupID }) else { return }
+        cards[card.groupID] = card
+        homes[card.groupID] = home
+        if let index = items.firstIndex(where: { $0.id == card.groupID }) {
+            items[index].memberCount = card.memberCount
+            items[index].pendingRequests = card.pendingRequests
+        }
+    }
+
+    /// 대화방 안 읽은 수만 새로(team_chat 신호). 칩 · 카드 숫자를 맞춘다.
+    package func applyUnread(_ unread: [String: Int]) {
+        for index in items.indices { if let count = unread[items[index].id] { items[index].chatUnread = max(0, count) } }
+        for (id, count) in unread { cards[id]?.chatUnread = max(0, count) }
+    }
+
     package func applyOutgoing(_ list: [GroupOutgoingRequestState]) {
         outgoingRequests = list.sorted { $0.createdAt > $1.createdAt }
     }
@@ -438,7 +592,7 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .limited, .invalid, .failed: decision = .failed
+        case .invite, .join, .create, .chatSent, .limited, .invalid, .failed: decision = .failed
         }
         if decision == .ok || decision == .notFound {
             removeRequest(groupID, requestID)
@@ -807,6 +961,7 @@ extension GroupsStore {
         case .celebrate: home.prefs.celebrate = value
         case .joinNeedsApproval: home.joinNeedsApproval = value
         case .inviteByMembers: home.inviteByMembers = value
+        case .chatMuted: break  // 방 종은 대화방 줄이 쥔다(`toggleRoomMute`)
         }
         return home
     }
@@ -818,6 +973,7 @@ extension GroupsStore {
         case .celebrate: return home.prefs.celebrate
         case .joinNeedsApproval: return home.joinNeedsApproval
         case .inviteByMembers: return home.inviteByMembers
+        case .chatMuted: return false
         }
     }
 

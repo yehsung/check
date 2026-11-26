@@ -46,6 +46,8 @@ public final class MobileAppModel {
     package let characters: AppUserCharacterStore
     /// 내 그룹·고른 그룹·`groups_ui` 문(1.0.20 B안). 지금 탭·순위 탭·위젯이 함께 본다. 로그아웃 사슬에서 비운다.
     package let groups: GroupsStore
+    /// 그룹 화면 ↔ 서버(부트 · 내 그룹 · 현황 · 대화방 · 쓰기 · 실시간 새 신호 셋). 데모면 nil — 데모는 화면 상태를 바로 넣는다.
+    package let groupsSync: GroupsSync?
 
     package private(set) var isSceneActive = false
     @ObservationIgnored private var started = false
@@ -284,6 +286,7 @@ public final class MobileAppModel {
         self.rankings = RankingsStore(context: context)
         self.games = GamesStore(context: context)
         self.me = MeStore(context: context)
+        self.groupsSync = context.isDemo ? nil : GroupsSync(groups: groups, context: context)
 
         links.push = push
         links.now = now
@@ -301,6 +304,10 @@ public final class MobileAppModel {
         #endif
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed
+        realtime.groupsSync = groupsSync
+        // 그룹 알림을 끈 그룹의 확성기는 배너로 띄우지 않고 본 것으로만 적는다(NT-02 "받기는 되고 소리·말풍선·푸시만 꺼짐" —
+        // 폰의 내려오는 배너는 맥 큰 배너와 같은 '말풍선'이다. 맥과 같은 술어. 받은 기록 · 지난 확성기 목록은 그대로).
+        megaphoneBanner.suppressesBanner = { $0.quiet }
         // 배너 미룸(계약 — 폰 배너): 시트·대결 화면·미니게임 판. 바뀌는 순간은 배너 오버레이가 `syncMegaphoneBannerDeferral()` 로 알린다.
         megaphoneBanner.isBannerDeferred = { [weak self] in self?.isMegaphoneBannerDeferred ?? false }
         // 필터가 켜지거나 꺼지면 메시지함이 요약 함수 짝을 다시 맞춘다 — refresh 가 실시간·푸시 어느 길로 왔든.
@@ -383,6 +390,7 @@ public final class MobileAppModel {
         guard isSceneActive else { return }
         isSceneActive = false
         realtime.appDidEnterBackground()
+        groupsSync?.deactivate()
         now.appDidEnterBackground()
         messages.appDidEnterBackground()
         rankings.appDidEnterBackground()
@@ -482,10 +490,12 @@ public final class MobileAppModel {
         // 확성기 배너 줄·필터 id·떠 있는 배너 — 남기면 다음 사람 화면에 앞 사람의 배너가 뜨고 그 id 로 메시지함을 거른다.
         megaphoneBanner.reset()
         // 내 그룹·고른 그룹(저장한 id 포함) — 남기면 다음 사람의 지금 탭·위젯에 앞 사람의 그룹이 선다.
+        groupsSync?.reset()
         groups.reset()
     }
 
     private func activateStores() {
+        groupsSync?.activate()
         now.appDidBecomeActive()
         messages.appDidBecomeActive()
         rankings.appDidBecomeActive()

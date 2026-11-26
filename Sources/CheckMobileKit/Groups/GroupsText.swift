@@ -51,6 +51,8 @@ package enum GroupsText {
     package static let photoLabel = "사진"
     package static let composerPlaceholder = "메시지 보내기"
     package static let resend = "다시 보내기"
+    package static let loadOlder = "앞 글 더 보기"
+    package static let sendFailed = "보내지 못했어요"
     /// 대화방 ⋯ 메뉴 — 그룹 화면으로.
     package static let groupScreen = "그룹 화면"
     /// 대화방 글 길이 상한(계약 §3-6 — 1:1 과 같다).

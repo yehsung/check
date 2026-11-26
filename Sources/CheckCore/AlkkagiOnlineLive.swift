@@ -56,6 +56,7 @@ extension AlkkagiOnlineStore {
     package func attach(host: any GomokuStoreHost) {
         reset()
         self.host = host
+        duelGroup.bind(host: host)  // 공용 층 모드 정본(GroupGates)을 읽는 길 — DuelGroup.swift
         service = AlkkagiLiveService(host: host, store: self)
     }
 }

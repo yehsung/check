@@ -630,7 +630,7 @@ func stakePromptDimsTheLobbyAndDrawsThreeStakeButtons() throws {
     let prompt = try #require(gpRegion(panel, from: "private struct GomokuStakePrompt: View {",
                                        to: "struct GomokuInviteBanner: View {"))
     #expect(prompt.components(separatedBy: "store.challenge(").count - 1 == 1, "신청이 나가는 자리가 하나가 아니다")
-    let stakeButtons = try #require(gpRegion(prompt, from: "GomokuStakeButton(", to: "if GomokuStake.allCases.contains"))
+    let stakeButtons = try #require(gpRegion(prompt, from: "GomokuStakeButton(", to: "if store.offeredStakes.contains"))
     #expect(!stakeButtons.contains("store.challenge("), "판돈 버튼이 아직 누르자마자 신청한다")
     #expect(stakeButtons.contains("GomokuStakeSelection.toggled("), "판돈 버튼이 고르기 규칙(한 번 더 누르면 해제)을 안 지난다")
     #expect(!prompt.contains("isSelected: store.selectedStake"), "판돈 창이 지난번 판돈으로 강조된 채 열린다")

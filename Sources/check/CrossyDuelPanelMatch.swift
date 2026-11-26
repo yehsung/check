@@ -599,7 +599,7 @@ private struct CrossyDuelMatchSide: View {
                 }
                 // 스페이스·↩ 로 눌리지 않는다 — 판 중 스페이스는 '앞으로'다(키 모니터가 삼키지만 한 번 더 막는다).
                 .focusable(false)
-                .checkTooltip(CrossyDuelText.resignWarning)
+                .checkTooltip(match.stake > 0 ? CrossyDuelText.resignWarning : CrossyDuelText.resignHelp)
                 TetrisDuelActionButton(title: CrossyDuelText.keepPlaying, tint: CheckTheme.offWork, style: .outline,
                                        height: CrossyDuelWindowLayout.actionRowHeight, fullWidth: true) {
                     confirmResign = false
@@ -758,7 +758,8 @@ struct CrossyDuelResultCard: View {
         let mine = CrossyDuelText.resultMyScore(finalMe: match.finalMyScore, local: store.duel?.game.score,
                                                 reason: match.endReason, outcome: match.outcome)
         let reason = CrossyDuelNoticeText.endReason(match.endReason, outcome: match.outcome,
-                                                    meReady: match.meReady, opponentReady: match.opponentReady)
+                                                    meReady: match.meReady, opponentReady: match.opponentReady,
+                                                    stake: match.stake)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: Self.icon(match.outcome))
@@ -781,15 +782,17 @@ struct CrossyDuelResultCard: View {
                     .font(.title3.weight(.heavy))
                     .monospacedDigit()
             }
-            HStack(spacing: 4) {
-                RubyIcon(size: 16)
-                Text(CrossyDuelText.rubyLine(delta))
-                    .font(delta == 0 ? .callout.weight(.semibold) : .title3.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(delta > 0 ? CheckTheme.working
-                                     : (delta < 0 ? CheckTheme.danger : CheckTheme.secondaryText))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+            if match.stake > 0 {  // 판돈 없는 판(0)은 루비 줄을 안 그린다 — 사유 줄이 '판돈 없는 판이에요'를 말한다(그룹 개편 DU-04)
+                HStack(spacing: 4) {
+                    RubyIcon(size: 16)
+                    Text(CrossyDuelText.rubyLine(delta))
+                        .font(delta == 0 ? .callout.weight(.semibold) : .title3.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(delta > 0 ? CheckTheme.working
+                                         : (delta < 0 ? CheckTheme.danger : CheckTheme.secondaryText))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

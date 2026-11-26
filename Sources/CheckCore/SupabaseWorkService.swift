@@ -1253,13 +1253,17 @@ package actor SupabaseWorkService {
                 id: historyRow.id,
                 peerUserID: peer,
                 // 별명이 없으면(탈퇴·익명화) 말풍선 주인을 "사용자"로 부른다 — 제보 목록과 같은 폴백.
-                peerName: historyRow.peerDisplayName.flatMap { $0.isEmpty ? nil : $0 } ?? "사용자",
-                peerAvatarURL: historyRow.peerAvatarUrl.flatMap { URL(string: $0) },
+                // 탈퇴한 상대(§13-7 peer_deleted)면 '탈퇴한 사용자' · 아바타 없음 — `MessageNoticeText.peerName` 한 곳.
+                peerName: MessageNoticeText.peerName(historyRow.peerDisplayName, peerDeleted: historyRow.peerDeleted),
+                peerAvatarURL: historyRow.peerDeleted == true ? nil : historyRow.peerAvatarUrl.flatMap { URL(string: $0) },
                 body: body,
                 createdAt: createdAt,
                 // **is_mine 은 서버가 판정한다.** 클라가 from_user == 내 id 로 다시 세면 세션 세대가 갈리는
                 // 창에서 남의 말이 내 말풍선으로 그려진다. 모르면 '받은 것'으로 본다(왼쪽 정렬이 안전한 쪽이다).
-                isMine: historyRow.isMine ?? false
+                isMine: historyRow.isMine ?? false,
+                canSend: historyRow.canSend,
+                fromDeleted: historyRow.fromDeleted,
+                peerDeleted: historyRow.peerDeleted
             )
         }
     }

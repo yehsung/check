@@ -221,6 +221,11 @@ struct UpdateGatedMenuContent<Content: View>: View {
         if let block = store.updateGate.block {
             CheckUpdateRequiredView(block: block)
                 .onAppear { store.requestClientGateRefresh(.foreground) }
+        } else if store.showsGroupConsentCover {
+            // 기존 사용자 나이 · 약관 한 번 확인(그룹 모드에서만 · 대결 판이 흐르면 끝난 뒤) — 팝오버 전체를 덮는 닫을 수 없는 화면.
+            // 막기와 같은 자리라 레일 · 패널 · 설정으로 비켜 가지 못한다(CheckGroupConsentCover.swift).
+            CheckGroupConsentCover(store: store)
+                .onAppear { store.requestClientGateRefresh(.foreground) }
         } else {
             content()
                 .onAppear { store.requestClientGateRefresh(.foreground) }

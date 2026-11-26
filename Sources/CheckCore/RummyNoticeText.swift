@@ -33,7 +33,7 @@ package nonisolated enum RummyNoticeText {
     package static func invitation(_ room: RummyRoom) -> String {
         let name = room.host?.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? "친구"
         guard let stake = room.stake else { return "\(name)님이 아잉 큐브에 초대했어요" }
-        return "\(name)님이 아잉 큐브에 초대했어요 · 판돈 \(stake)"
+        return "\(name)님이 아잉 큐브에 초대했어요 · \(DuelGroupText.stakeLabel(stake))"
     }
 
     /// 첫 등록 진행 표시("첫 등록 18/30점").
@@ -59,7 +59,7 @@ package nonisolated enum RummyNoticeText {
     }
 
     /// RPC 거절 한 줄(설계서 §4.3 상태 문구 + 동작별 보충). `ok` 는 부르지 않는다.
-    package static func status(_ status: RummyRPCStatus, for action: Action) -> String {
+    package static func status(_ status: RummyRPCStatus, for action: Action, groupMode: Bool = false) -> String {
         switch status {
         case .busy: return "이미 다른 게임 중이에요"
         case .targetBusy: return "상대가 다른 게임 중이에요"
@@ -91,12 +91,14 @@ package nonisolated enum RummyNoticeText {
         case .invalid:
             switch action {
             case .create: return "고를 수 없는 판돈이에요"
-            case .invite: return "초대할 수 없는 사람이에요"
+            case .invite: return DuelGroupText.inviteInvalid(legacy: "초대할 수 없는 사람이에요", groupMode: groupMode)
             case .join: return "참가할 수 없는 방이에요"
             default: return tryAgain
             }
         // v2 반응 쿨다운 — 화면은 이 문구를 띄우지 않는다(조용히 버린다). 표를 빠짐없이 두려고만 있다.
         case .tooFast: return "조금 천천히 보내 주세요"
+        // 내가 이용 정지(§13-7 — 대결 길이 맨 앞에서 낸다). 대결 8종 공용 문구 한 곳.
+        case .suspended: return DuelGroupText.suspended
         case .ok, .rejected, .unknown: return tryAgain
         }
     }

@@ -73,6 +73,11 @@ extension SupabaseWorkService {
     /// (`MessageReadMarkRequest` 주석), PostgREST 는 **본문의 키 집합으로 함수를 고르므로** 키가 빠지면
     /// 같은 이름의 다른 서명을 찾다가 PGRST202 로 떨어질 수 있다. 서버 기본값이 있는 인자라도 명시해 보내는 편이
     /// 한 가지 실패를 통째로 없앤다.
+    ///
+    /// **응답 status 를 돌려준다**(그룹 개편 계약 판 1 §13-6 J 신고 결과 표 — ok · rate_limit · invalid …). 서버는 거절도 HTTP 200 +
+    /// `{status:'rate_limit'}` 로 주므로 본문을 버리면 거절이 '접수했어요'로 보인다. 빈 본문 · 읽을 수 없는 본문(옛 서버 void)은
+    /// 지금처럼 접수로 본다(`status == nil`). 결과를 안 쓰는 호출부(아이폰)는 그대로 컴파일된다(`@discardableResult`).
+    @discardableResult
     package func reportContent(
         accessToken: String,
         targetUserID: String,
@@ -80,8 +85,8 @@ extension SupabaseWorkService {
         detail: String?,
         messageID: String?,
         alsoBlock: Bool
-    ) async throws {
-        try await sendNoBody(
+    ) async throws -> ContentReportResponse {
+        let data = try await send(
             path: Self.reportContentPath,
             method: "POST",
             body: ContentReportRequest(
@@ -95,6 +100,7 @@ extension SupabaseWorkService {
             accessToken: accessToken,
             prefer: nil
         )
+        return ContentReportResponse.lenient(data, decoder: decoder)
     }
 
     package nonisolated static let blockUserPath = "/rest/v1/rpc/block_user"
@@ -112,6 +118,38 @@ package struct BlockUserRequest: Encodable, Equatable, Sendable {
     package init(pUser: String) {
         self.pUser = pUser
     }
+}
+
+/// `report_content(...)` 응답 `{status, report_id, blocked, message_attached}` · invalid · invalid_reason · too_long(+max_length) ·
+/// rate_limit(+code, +retry_after_seconds) · unauthorized(mig:20260918180000 · 계약 §13-6 J). 칸은 전부 옵셔널.
+package struct ContentReportResponse: Decodable, Equatable, Sendable {
+    package var status: RPCStatus?
+    package var reportId: String?
+    package var blocked: Bool?
+    package var maxLength: Int?
+
+    package init(status: RPCStatus? = nil, reportId: String? = nil, blocked: Bool? = nil, maxLength: Int? = nil) {
+        self.status = status
+        self.reportId = reportId
+        self.blocked = blocked
+        self.maxLength = maxLength
+    }
+
+    /// 서버가 받았는가. status 가 없으면(옛 서버의 빈 본문) 지금처럼 받은 것으로 본다.
+    package var isAccepted: Bool { status == nil || status == .ok }
+
+    /// 본문 → 응답. 비었거나 읽을 수 없으면 빈 응답(= 접수 — 지금 동작 그대로).
+    package static func lenient(_ data: Data, decoder: JSONDecoder) -> ContentReportResponse {
+        guard !data.isEmpty, let response = try? decoder.decode(ContentReportResponse.self, from: data) else {
+            return ContentReportResponse()
+        }
+        return response
+    }
+}
+
+extension RPCStatus {
+    /// 신고 상한(같은 대상 24시간 `content_report_rate_limit()`) · `report_target` 하루 상한.
+    package static let rateLimit = Self(rawValue: "rate_limit")
 }
 
 /// `report_content(...)` 요청. **키를 빼지 않으려고** 인코딩을 손으로 적는다(위 `reportContent` 주석).

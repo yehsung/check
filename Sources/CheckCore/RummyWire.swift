@@ -91,6 +91,9 @@ package enum RummyRPCStatus: String, Equatable, Hashable, Sendable, Codable {
     /// play 판정 거절(`reason` · `state`). 벌칙 없음.
     case rejected
     case notActive = "not_active"
+    /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 '정지된 사람의 대결 길' — 두 모드 다 · 대결 05e). 만들기 · 초대 · 자리 · 시작이
+    /// 맨 앞에서 낸다. 문구는 대결 8종이 함께 쓰는 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
+    case suspended
     case unknown
 
     package init(from decoder: any Decoder) throws {
@@ -252,6 +255,10 @@ package struct RummyRoom: Codable, Equatable, Hashable, Sendable, Identifiable {
 
 /// 로비 `users[]` 한 줄. `capable` 이 nil 이면 **불가**로 읽는다(테트리스와 같다).
 package struct RummyLobbyUser: Codable, Equatable, Hashable, Sendable, Identifiable {
+    /// 그룹 개편(받기만): 나와 함께 든 그룹 id(`reach__peers` — 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 nil).
+    package var teamIds: [String]?
+    /// 그룹 개편(받기만): 'operator' = 운영자 계정(`person__card` — 흉내 낸 별명과 구별).
+    package var badge: String?
     package let id: UUID
     package var displayName: String?
     package var avatarUrl: String?

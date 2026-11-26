@@ -131,6 +131,10 @@ package enum BlockReportText {
     // 결과 문구
     package static func blockedNotice(_ name: String) -> String { "\(name) 님을 차단했어요" }
     package static let reportSentNotice = "신고를 접수했어요 · 24시간 안에 확인할게요"
+    /// 신고 상한에 걸렸다(`rate_limit`). 안드로이드 판 10 과 같은 글.
+    package static let reportRateLimited = "오늘은 더 신고할 수 없어요"
+    /// 서버가 대상을 받지 않았다(`invalid` — 이미 사라진 대상 · 닿을 수 없는 사람).
+    package static let reportInvalid = "지금은 신고할 수 없어요"
 
     /// 서버가 아직 이 기능을 모른다(앱이 db push 보다 먼저 나간 창). "고장"이 아니라 "아직"이라고 말하고,
     /// 기다리는 것 말고 할 수 있는 일(제보)도 준다 — 계정 삭제의 `serverNotReady` 와 같은 규약이다.
@@ -203,6 +207,18 @@ package enum BlockReportRules {
         case .block: return "차단하"
         case .unblock: return "차단을 풀"
         case .report: return "신고를 보내"
+        }
+    }
+
+    /// 신고 응답 → 거절 한 줄(접수면 nil). 상한 · 대상 · 길이는 제 문장, 그 밖의 거절(invalid_reason · unauthorized · 모르는 값)은
+    /// 서버 거절 문장(`notice(for: .rejected, …)`)으로 접는다.
+    package static func reportRefusalNotice(_ response: ContentReportResponse) -> String? {
+        guard !response.isAccepted, let status = response.status else { return nil }
+        switch status {
+        case .rateLimit: return BlockReportText.reportRateLimited
+        case .invalid: return BlockReportText.reportInvalid
+        case .tooLong: return BlockReportText.reportDetailOverflow(response.maxLength ?? ContentReportDetail.maxLength)
+        default: return notice(for: .rejected, action: .report)
         }
     }
 

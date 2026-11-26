@@ -46,16 +46,17 @@ struct GomokuPlayerFace: Equatable {
     static let fallbackCharacterID = "aing"
     static let fallback = GomokuPlayerFace(name: "나", avatarURL: nil, characterID: fallbackCharacterID)
 
-    /// 로그인한 나. 이름·아바타는 팀 목록의 내 행에서, 캐릭터는 이 맥에서 고른 캐릭터에서 읽는다.
+    /// 로그인한 나. 이름·아바타는 스토어의 내 칸(`myPersonCard` — 팀 명단의 내 줄 → 그룹 현황의 내 줄 → 로그인 별명),
+    /// 캐릭터는 이 맥에서 고른 캐릭터(`characterDefaults`, 앱에선 `.standard`)에서 읽는다. 명단만 보면 그룹 없는 개인은
+    /// 명단이 없어(GR-02) '나' · 사진 없음으로 떨어진다.
     @MainActor
     static func me(from store: WorkTimerStore) -> GomokuPlayerFace {
-        let myID = store.session?.userID
-        let mine = store.teamMembers.first { $0.id == myID }
-        let character = CheckCharacter3DScene.selectedCharacter(defaults: .standard).id
+        let card = store.myPersonCard
+        let character = CheckCharacter3DScene.selectedCharacter(defaults: store.characterDefaults).id
         // 내 센터는 오목 응답에 없다(로비 목록엔 내가 없고, 상태의 opponent 는 상대다) — 앱이 이미 아는 값을 쓴다.
         // `myCenter` 는 서버 어휘라 여기서 한 번 `CenterLabel` 을 지난다. 아직 못 받았으면 nil = 배지 없음.
-        return GomokuPlayerFace(name: mine?.name ?? "나", avatarURL: mine?.avatarURL, characterID: character,
-                                center: CenterLabel.display(store.myCenter))
+        return GomokuPlayerFace(name: card?.displayName ?? "나", avatarURL: card?.avatarUrl.flatMap(URL.init(string:)),
+                                characterID: character, center: CenterLabel.display(store.myCenter))
     }
 
     static func of(_ user: GomokuUser) -> GomokuPlayerFace {
@@ -103,9 +104,9 @@ enum GomokuText {
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
     /// 판돈을 고른 뒤 캡션 자리(v0.3.30) — 무엇을 걸었는지와 이기면 얼마인지를 대국 화면 판돈 줄과 **같은 말**로.
-    static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
+    static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
     /// 판돈을 고르면 [취소] 자리에 서는 버튼(v0.3.30). 누르기 전에 무엇을 거는지 한 번 더 읽히게 숫자를 싣는다.
-    static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
     static let challengeNowHelp = "고른 판돈으로 신청해요 (↩)"
     /// 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 `WorkTimerStore.shortfallNotice(need:have:)` 의
     /// 모르는 경우 문구와 **같은 말**이다(같은 사실이 화면마다 다른 말을 하면 그게 곧 다음 조사거리다).
@@ -167,10 +168,10 @@ enum GomokuText {
 
     /// 대국 화면 판돈 줄. 이기면 **순이익**(판돈 − 수수료, `DuelFee.winnerNet`) — 결과 카드의 루비 변화와 같은 숫자를 말한다.
     /// (v0.3.54~0.3.63 은 수수료를 뗀 +2/+4/+8 이었다. v0.3.64 에 수수료가 0 이 되어 다시 +판돈이다 — 식은 `DuelFee` 한 곳이다.)
-    static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
 
     /// 관전 화면 판돈 줄 — 걸린 루비만 말한다. "이기면 +N" 을 붙이면 주어가 없다: 관전자는 이겨도 한 푼도 얻지 못한다.
-    static func watchStakeLine(_ stake: Int) -> String { "\(stake)" }
+    static func watchStakeLine(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stake)" }
 
     /// 판돈을 아직 모른다(관전 첫 응답 전).
     static let stakeUnknown = "—"
@@ -1163,8 +1164,8 @@ private struct GomokuOutgoingLine: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Spacer(minLength: 4)
-            RubyIcon(size: 11)
-            Text("\(invite.stake)")
+            if DuelGroupText.showsRuby(stake: invite.stake) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+            Text(DuelGroupText.stakeAmount(invite.stake))
                 .font(.caption2.weight(.bold))
                 .monospacedDigit()
             GomokuCountdownText(expiresAt: invite.expiresAt, isLive: store.isWindowVisible)
@@ -1187,10 +1188,18 @@ private struct GomokuStakeButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                RubyIcon(size: 18)
-                Text("\(stake)")
-                    .font(.system(size: 18, weight: .bold))
-                    .monospacedDigit()
+                if stake <= 0 {
+                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.system(size: 16, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    RubyIcon(size: 18)
+                    Text("\(stake)")
+                        .font(.system(size: 18, weight: .bold))
+                        .monospacedDigit()
+                }
             }
             .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
             .frame(maxWidth: .infinity)
@@ -1209,7 +1218,7 @@ private struct GomokuStakeButton: View {
         .disabled(!isEnabled)
         // 못 고르는 판돈은 **마지막에 고른 값이어도** 흐리다 — 골라져 보이는데 안 눌리면 고장으로 읽힌다.
         .opacity(isEnabled ? 1 : 0.45)
-        .checkTooltip(isEnabled ? "판돈 \(stake)루비" : GomokuText.stakeShortfall)
+        .checkTooltip(isEnabled ? (stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stake)루비") : GomokuText.stakeShortfall)
     }
 }
 
@@ -1231,9 +1240,11 @@ private struct GomokuInviteCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                     HStack(spacing: 4) {
-                        Text("판돈")
-                        RubyIcon(size: 12)
-                        Text("\(invite.stake)").monospacedDigit()
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text("판돈")
+                            RubyIcon(size: 12)
+                        }
+                        Text(DuelGroupText.stakeAmount(invite.stake)).monospacedDigit()
                     }
                     .font(.caption)
                     .foregroundStyle(CheckTheme.secondaryText)
@@ -1920,7 +1931,8 @@ private struct GomokuResultCard: View {
                 }
                 Spacer(minLength: 8)
                 // AI 판은 루비가 걸리지 않는다(사용자 결정) — ±0 을 그리면 걸었다가 돌려받은 것처럼 읽힌다.
-                if !isAI {
+                // 판돈 없는 판(0, 그룹 개편 DU-04)도 같다.
+                if !isAI, match.stake > 0 {
                     HStack(spacing: 8) {
                         RubyIcon(size: 26)
                         Text(GomokuText.rubyDelta(delta))
@@ -2137,27 +2149,44 @@ private struct GomokuQuickPhraseGrid: View {
     static let gap: CGFloat = 5
 
     var body: some View {
+        let groupMode = store.duelGroup.isGroupMode
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: Self.columns),
                   spacing: Self.gap) {
-            ForEach(GomokuQuickPhrase.allCases, id: \.rawValue) { phrase in
-                Button {
-                    store.sendQuick(phrase)
-                } label: {
-                    Text(phrase.text)
-                        .font(.system(size: 11, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: Self.chipHeight)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.06)))
-                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-                        .contentShape(Rectangle())
+            if groupMode {
+                // 그룹 개편 DU-06: 서버 정본 문구(`duel_quick_phrases()` — 받기 전 · 함수 없음이면 여덟 문구 그대로). 코드 자리에 id.
+                ForEach(store.duelGroup.quickPhrases) { phrase in
+                    chip(phrase.text) { store.sendQuickPhrase(phrase) }
                 }
-                .buttonStyle(.plain)
-                .disabled(store.isSendingChat)
+            } else {
+                // legacy: 지금 그대로(앱의 여덟 코드).
+                ForEach(GomokuQuickPhrase.allCases, id: \.rawValue) { phrase in
+                    chip(phrase.text) { store.sendQuick(phrase) }
+                }
             }
         }
+        // group 모드에 들어서면 문구 목록을 한 번 받는다(세션마다 한 번 — 받았으면 스토어가 다시 안 부른다).
+        // id 는 Bool 하나라 그리기마다 바뀌지 않는다(.task·.id 고리 없음).
+        .task(id: groupMode) {
+            guard groupMode else { return }
+            await store.refreshQuickPhrases()
+        }
+    }
+
+    private func chip(_ text: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundStyle(CheckTheme.primaryText)
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.chipHeight)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(store.isSendingChat)
     }
 }
 
@@ -2212,35 +2241,47 @@ private struct GomokuChatComposer: View {
             if !store.opponentChatCapable {
                 statusLine(GomokuNoticeText.chatOpponentOutdated, tint: CheckTheme.secondaryText)
             }
-            // 입력 줄: 입력칸 | (상한 근처면) 글자 수 | [보내기] — **가로 한 줄**(v0.3.30). 줄 높이는 입력칸 높이 그대로라
-            // 글자 수가 떠도 카드가 자라지 않는다.
-            HStack(alignment: .center, spacing: 8) {
-                editor
-                if showsCounter {
-                    Text("\(length)/\(store.chatMaxLength)")
-                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(isOverflowing ? CheckTheme.danger : CheckTheme.secondaryText)
-                        .fixedSize()
+            // 그룹 개편 DU-06: group 모드는 빠른 문구만 — 입력 줄을 세우지 않고 안내 한 줄만 둔다(서버도 자유 본문을 거절한다).
+            // 입력칸이 없으니 ↩ · ⌘↩ 전송 길도 함께 사라진다. 쓰다 만 초안은 건드리지 않는다.
+            if store.duelGroup.isGroupMode {
+                if store.chatNotice != DuelGroupText.quickPhrasesOnly {
+                    statusLine(DuelGroupText.quickPhrasesOnly, tint: CheckTheme.secondaryText)
                 }
-                Button(action: send) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 10, weight: .bold))
-                        Text(GomokuText.chatSend)
-                            .font(.caption.weight(.bold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(width: Self.sendWidth, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(CheckTheme.accent.opacity(canSendNow ? 1 : 0.35)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // 막힌 버튼은 ⌘↩ 지름길도 받지 않는다 — 덮개 위의 ⌘↩ 가 이 버튼을 누르던 길이 여기서 닫힌다.
-                .disabled(!canSendNow)
-                .keyboardShortcut(.return, modifiers: .command)
-                .checkTooltip(GomokuText.chatSendHelp)
+            } else {
+                inputRow
             }
+        }
+    }
+
+    /// 입력 줄: 입력칸 | (상한 근처면) 글자 수 | [보내기] — **가로 한 줄**(v0.3.30). 줄 높이는 입력칸 높이 그대로라
+    /// 글자 수가 떠도 카드가 자라지 않는다. legacy 만(group 모드는 위에서 안내 한 줄).
+    private var inputRow: some View {
+        HStack(alignment: .center, spacing: 8) {
+            editor
+            if showsCounter {
+                Text("\(length)/\(store.chatMaxLength)")
+                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(isOverflowing ? CheckTheme.danger : CheckTheme.secondaryText)
+                    .fixedSize()
+            }
+            Button(action: send) {
+                HStack(spacing: 4) {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(GomokuText.chatSend)
+                        .font(.caption.weight(.bold))
+                }
+                .foregroundStyle(.white)
+                .frame(width: Self.sendWidth, height: 32)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(CheckTheme.accent.opacity(canSendNow ? 1 : 0.35)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // 막힌 버튼은 ⌘↩ 지름길도 받지 않는다 — 덮개 위의 ⌘↩ 가 이 버튼을 누르던 길이 여기서 닫힌다.
+            .disabled(!canSendNow)
+            .keyboardShortcut(.return, modifiers: .command)
+            .checkTooltip(GomokuText.chatSendHelp)
         }
     }
 
@@ -2440,8 +2481,8 @@ private struct GomokuLiveMatchCard: View {
                 }
             }
             HStack(spacing: 5) {
-                RubyIcon(size: 11)
-                Text("\(live.stake.rawValue)")
+                if DuelGroupText.showsRuby(stake: live.stake.rawValue) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                Text(DuelGroupText.stakeAmount(live.stake.rawValue))
                     .font(.caption2.weight(.bold))
                     .monospacedDigit()
                 Spacer(minLength: 4)
@@ -3038,9 +3079,11 @@ struct GomokuStakeChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(GomokuText.stakeTitle)
-                .foregroundStyle(CheckTheme.secondaryText)
-            RubyIcon(size: 16)
+            if DuelGroupText.showsRuby(stake: stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                Text(GomokuText.stakeTitle)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                RubyIcon(size: 16)
+            }
             Text(Self.text(stake: stake, showsReward: showsReward))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -3278,7 +3321,7 @@ private struct GomokuStakePrompt: View {
                     .font(.caption)
                     .foregroundStyle(selected == nil ? CheckTheme.secondaryText : CheckTheme.primaryText)
                 HStack(spacing: 8) {
-                    ForEach(GomokuStake.allCases, id: \.rawValue) { stake in
+                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
                         GomokuStakeButton(
                             stake: stake.rawValue,
                             isSelected: selected == stake,
@@ -3293,12 +3336,13 @@ private struct GomokuStakePrompt: View {
                 }
                 // 왜 못 누르는지를 **글자로도** 말한다 — 흐린 버튼만으로는 이유를 알 수 없고,
                 // 툴팁은 픽셀을 안 만들어 렌더 검증이 못 본다(이 파일 머리 주석의 규칙).
-                if GomokuStake.allCases.contains(where: { !affordable($0) }) {
+                if store.offeredStakes.contains(where: { !affordable($0) }) {
                     Text(GomokuText.stakeShortfall)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(CheckTheme.pending)
                 }
-                Text(GomokuText.stakeCaption)
+                // 판돈 없이를 골랐으면 '걸고 · 더 받아요'가 틀린 말이다(그룹 개편 DU-04).
+                Text(selected?.rawValue == 0 ? DuelGroupText.stakeFreeMatch + " · 루비가 오가지 않아요" : GomokuText.stakeCaption)
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -3339,7 +3383,7 @@ private struct GomokuStakePrompt: View {
                     HStack(spacing: 6) {
                         Image(systemName: "bolt.fill")
                             .font(.system(size: 12, weight: .bold))
-                        RubyIcon(size: 15)
+                        if DuelGroupText.showsRuby(stake: selected.rawValue) { RubyIcon(size: 15) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
                         Text(GomokuText.challengeWithStake(selected.rawValue))
                             .font(.callout.weight(.bold))
                             .monospacedDigit()
@@ -3439,9 +3483,11 @@ struct GomokuInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text("판돈")
-                        RubyIcon(size: 11)
-                        Text("\(invite.stake) · \(GomokuText.inviteBannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text("판돈")
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(GomokuText.inviteBannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

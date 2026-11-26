@@ -133,11 +133,16 @@ package struct MessagePageRow: Decodable, Equatable, Sendable {
     package var readByPeer: Bool?
     /// 받은 줄만: 내가 안 읽었나. **읽기만 하고 옮기지 않는다**(머리 ②).
     package var unreadForMe: Bool?
+    /// 그룹 개편 계약 판 1 §13-7(맥 Q36) 끝 칸 셋 — `MessageHistoryRow` 와 같은 뜻. 옛 서버는 없다(nil).
+    package var canSend: Bool?
+    package var fromDeleted: Bool?
+    package var peerDeleted: Bool?
 
     package init(
         id: String? = nil, fromUser: String? = nil, toUser: String? = nil, body: String? = nil, caption: String? = nil,
         photoPath: String? = nil, photoWidth: Int? = nil, photoHeight: Int? = nil, isMegaphone: Bool? = nil, isMine: Bool? = nil,
-        createdEpochMs: Int64? = nil, createdEpochUs: Int64? = nil, readByPeer: Bool? = nil, unreadForMe: Bool? = nil
+        createdEpochMs: Int64? = nil, createdEpochUs: Int64? = nil, readByPeer: Bool? = nil, unreadForMe: Bool? = nil,
+        canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil
     ) {
         self.id = id
         self.fromUser = fromUser
@@ -153,12 +158,16 @@ package struct MessagePageRow: Decodable, Equatable, Sendable {
         self.createdEpochUs = createdEpochUs
         self.readByPeer = readByPeer
         self.unreadForMe = unreadForMe
+        self.canSend = canSend
+        self.fromDeleted = fromDeleted
+        self.peerDeleted = peerDeleted
     }
 
     /// 카멜 이름만(원값 없음) — 서비스 디코더의 스네이크 변환이 `created_epoch_us` → `createdEpochUs` 로 맞춘다.
     private enum CodingKeys: String, CodingKey {
         case id, fromUser, toUser, body, caption, photoPath, photoWidth, photoHeight, isMegaphone, isMine
         case createdEpochMs, createdEpochUs, readByPeer, unreadForMe
+        case canSend, fromDeleted, peerDeleted
     }
 
     package init(from decoder: Decoder) throws {
@@ -185,6 +194,9 @@ package struct MessagePageRow: Decodable, Equatable, Sendable {
         createdEpochUs = exact(.createdEpochUs)
         readByPeer = flag(.readByPeer)
         unreadForMe = flag(.unreadForMe)
+        canSend = flag(.canSend)
+        fromDeleted = flag(.fromDeleted)
+        peerDeleted = flag(.peerDeleted)
     }
 
     /// 이 줄의 커서(µs · id 둘 다 있을 때만).
@@ -334,13 +346,16 @@ extension SupabaseWorkService {
         return MessageHistoryEntry(
             id: id,
             peerUserID: peer,
-            peerName: peerName.flatMap { $0.isEmpty ? nil : $0 } ?? "사용자",
-            peerAvatarURL: peerAvatarURL,
+            peerName: MessageNoticeText.peerName(peerName, peerDeleted: row.peerDeleted),
+            peerAvatarURL: row.peerDeleted == true ? nil : peerAvatarURL,
             body: body,
             createdAt: createdAt,
             isMine: isMine,
             readByPeer: isMine ? row.readByPeer : nil,
-            photo: photo
+            photo: photo,
+            canSend: row.canSend,
+            fromDeleted: row.fromDeleted,
+            peerDeleted: row.peerDeleted
         )
     }
 }
@@ -451,7 +466,11 @@ package enum MessageOlderHistoryRules {
             isMine: entry.isMine,
             readByPeer: entry.readByPeer,
             // 사진 칸은 그대로 싣는다(2026-11-11 — 지난 쪽에서도 사진을 그린다). 안 읽음 칸만 비운다.
-            photo: entry.photo
+            photo: entry.photo,
+            // 읽기만 · 탈퇴 칸(§13-7)도 그대로 — 지난 쪽으로 밀린 줄이 읽기만 판정을 잃지 않게.
+            canSend: entry.canSend,
+            fromDeleted: entry.fromDeleted,
+            peerDeleted: entry.peerDeleted
         )
     }
 }

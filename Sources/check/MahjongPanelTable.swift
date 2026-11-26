@@ -254,8 +254,8 @@ private struct MahjongInfoBox: View {
                 MahjongChip(text: MahjongText.practiceTitle, tint: CheckTheme.working)
             } else {
                 HStack(spacing: 3) {
-                    RubyIcon(size: 12)
-                    Text("\(match?.stake ?? 0)").font(.callout.weight(.bold))
+                    if DuelGroupText.showsRuby(stake: match?.stake ?? 0) { RubyIcon(size: 12) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                    Text(DuelGroupText.stakeAmount(match?.stake ?? 0)).font(.callout.weight(.bold))
                 }
             }
         }

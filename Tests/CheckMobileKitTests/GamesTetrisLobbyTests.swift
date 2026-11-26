@@ -268,6 +268,16 @@ import Testing
         await harness.signIn()
         harness.games.tetrisScreenDidAppear()
         #expect(await waits.wait { harness.count("tetris_ranking") >= 1 }, "화면이 떴는데 순위가 안 나갔다")
+        // 기준선은 **첫 화면 조회가 다 끝난 뒤**, 코어 폴링을 멈추고 잰다(결과 기준 기다림 — 11-26 모바일 개발 제보: 부하가 큰 전체
+        // 실행에서 세 번 연속 빨강). 이 시험이 세는 것은 화면 판정(탭 · 단계)이 내는 조회뿐이다. 폴링(로비 30초 · 순위 60초)은 코어
+        // 몫이라 따로 잰다 — 멈추지 않으면 아래에서 `lastRankingRequestAt` 을 지운 순간 폴링 한 걸음이 순위를 한 번 더 당기거나,
+        // 늦게 도착한 첫 화면 조회가 기준선 뒤에 얹혀 셈이 한 건 갈린다. 앱 동작은 바꾸지 않는다.
+        #expect(await waits.wait { !harness.tetris.rankingInFlight }, "첫 순위 조회가 끝나지 않았다")
+        harness.tetris.stopPolling()
+        await harness.barrier()
+        await baseYield(turns: 10)
+        #expect(await waits.wait { !harness.tetris.rankingInFlight }, "멈춘 뒤에도 순위 조회가 날고 있다")
+        await harness.barrier()
         let base = harness.count("tetris_ranking")
 
         // 상대 고르기 탭: 스로틀을 풀어도 **0건**이다(탭을 안 봤으니 당길 까닭이 없다).

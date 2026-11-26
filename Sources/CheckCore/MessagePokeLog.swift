@@ -89,11 +89,16 @@ package struct MessageHistoryWithPokesRow: Decodable, Equatable, Sendable {
     package var unread: Bool?
     /// 'message' | 'poke' | 'ultra'. 없으면 메시지로 읽는다.
     package var kind: String?
+    /// 그룹 개편 계약 판 1 §13-7(맥 Q36) — kind 뒤 끝 칸 셋. 옛 서버는 없다(nil).
+    package var canSend: Bool?
+    package var fromDeleted: Bool?
+    package var peerDeleted: Bool?
 
     package init(
         id: String? = nil, fromUser: String? = nil, toUser: String? = nil, body: String? = nil, createdAt: String? = nil,
         isMine: Bool? = nil, peerUserId: String? = nil, peerDisplayName: String? = nil, peerAvatarUrl: String? = nil,
-        createdEpoch: Int? = nil, readByPeer: Bool? = nil, unread: Bool? = nil, kind: String? = nil
+        createdEpoch: Int? = nil, readByPeer: Bool? = nil, unread: Bool? = nil, kind: String? = nil,
+        canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil
     ) {
         self.id = id
         self.fromUser = fromUser
@@ -108,11 +113,15 @@ package struct MessageHistoryWithPokesRow: Decodable, Equatable, Sendable {
         self.readByPeer = readByPeer
         self.unread = unread
         self.kind = kind
+        self.canSend = canSend
+        self.fromDeleted = fromDeleted
+        self.peerDeleted = peerDeleted
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, fromUser, toUser, body, createdAt, isMine, peerUserId, peerDisplayName, peerAvatarUrl
         case createdEpoch, readByPeer, unread, kind
+        case canSend, fromDeleted, peerDeleted
     }
 
     package init(from decoder: Decoder) throws {
@@ -139,6 +148,9 @@ package struct MessageHistoryWithPokesRow: Decodable, Equatable, Sendable {
         readByPeer = flag(.readByPeer)
         unread = flag(.unread)
         kind = text(.kind)
+        canSend = flag(.canSend)
+        fromDeleted = flag(.fromDeleted)
+        peerDeleted = flag(.peerDeleted)
     }
 }
 
@@ -238,7 +250,8 @@ extension SupabaseWorkService {
                 let readsRow = MessageHistoryReadsRow(
                     id: row.id, fromUser: row.fromUser, toUser: row.toUser, body: row.body, createdAt: row.createdAt,
                     isMine: row.isMine, peerUserId: row.peerUserId, peerDisplayName: row.peerDisplayName,
-                    peerAvatarUrl: row.peerAvatarUrl, createdEpoch: row.createdEpoch, readByPeer: row.readByPeer, unread: row.unread
+                    peerAvatarUrl: row.peerAvatarUrl, createdEpoch: row.createdEpoch, readByPeer: row.readByPeer, unread: row.unread,
+                    canSend: row.canSend, fromDeleted: row.fromDeleted, peerDeleted: row.peerDeleted
                 )
                 guard let entry = messageHistoryEntry(fromReadsRow: readsRow) else { continue }
                 messages.append(entry)

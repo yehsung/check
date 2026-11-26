@@ -25,12 +25,18 @@ struct V1020SocialAccountDeletionTests {
             if let failure { throw failure }
             return answer
         }
+        func cancel() {}
     }
 
     @MainActor
     final class FakeWeb: MobileWebAuthenticating {
         var answer: URL?
-        func callback(for url: URL, callbackScheme: String) async throws -> URL? { answer }
+        private(set) var opened: [(url: URL, ephemeral: Bool)] = []
+        func callback(for url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL? {
+            opened.append((url, ephemeral))
+            return answer
+        }
+        func cancel() {}
     }
 
     nonisolated static func myAccount(_ providers: [String]) -> MobileStubResponse {
@@ -200,7 +206,8 @@ struct V1020SocialAccountDeletionTests {
         #expect(await other.me.deleteAccount() == false)
         #expect(other.me.accountDeletionNotice == "가입한 계정과 다른 계정으로 로그인했어요 · 이 계정을 만든 구글·애플 계정으로 다시 시도해 주세요")
         await other.barrier()
-        #expect(paths(other) == ["/auth/v1/token", "/auth/v1/logout"], "다른 사람이면 그 세션만 닫는다: \(paths(other))")
+        #expect(paths(other) == ["/auth/v1/token", "rpc/discard_reauth_account", "/auth/v1/logout"],
+                "다른 사람이면 방금 생긴 빈 계정을 지워 달라 하고 그 세션만 닫는다(애플 연결 끊기 없음): \(paths(other))")
         let logout = try #require(other.requests.first { $0.path == "/auth/v1/logout" })
         #expect(BaseStub.bearer(logout) == "Bearer \(Self.freshAccess)" && logout.queryValue("scope") == "local", "닫는 것은 다시 확인 세션이지 앱 세션이 아니다")
         expectSignedIn(other)

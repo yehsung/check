@@ -33,9 +33,12 @@ package enum MobileSocialText {
 }
 
 /// 브라우저 로그인 창(구글). 실제는 `ASWebAuthenticationSession`, 시험은 가짜. nil = 사람이 닫았다(취소).
+/// `ephemeral` = 저장된 로그인(쿠키)을 쓰지 않는 창 — 계정 삭제 전 다시 확인에서만 켠다(대표 #d_HTFKRoLs8AMI). 평소 로그인은 끈다.
 @MainActor
 package protocol MobileWebAuthenticating: AnyObject {
-    func callback(for url: URL, callbackScheme: String) async throws -> URL?
+    func callback(for url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL?
+    /// 떠 있는 창을 닫는다(기다리던 쪽은 nil = 취소를 받는다). 떠 있지 않으면 아무 일도 없다.
+    func cancel()
 }
 
 /// 애플 기기 안 로그인 한 번이 준 값. `authorizationCode` 는 계정 삭제 때 애플 연결 끊기(`account-delete-apple`)에 쓴다(5분 · 한 번).
@@ -53,6 +56,8 @@ package struct MobileAppleCredential: Equatable, Sendable {
 @MainActor
 package protocol MobileAppleAuthorizing: AnyObject {
     func authorize(nonceSHA256: String) async throws -> MobileAppleCredential?
+    /// 떠 있는 시트를 닫는다(기다리던 쪽은 nil = 취소를 받는다). 떠 있지 않으면 아무 일도 없다.
+    func cancel()
 }
 
 /// 계정 삭제 전 다시 확인(구글 · 애플 재로그인)의 결과. 받은 세션은 **들이지 않는다** — 삭제 단계만 그 토큰을 쓴다.
@@ -96,6 +101,11 @@ package final class MobileSocialSignInStore {
     @ObservationIgnored package var apple: MobileAppleAuthorizing?
     /// 지금 띄운 애플 요청의 nonce(완료가 같은 값을 쓴다).
     @ObservationIgnored private var appleNonce: MobileAppleNonce?
+    /// 계정 삭제 전 다시 확인이 창을 띄워 둔 공급자(nil = 없음). `cancelReauth` 는 이때만 창을 닫는다(평소 로그인 창은 건드리지 않는다).
+    @ObservationIgnored package private(set) var reauthRunning: SocialProvider?
+    @ObservationIgnored private var reauthSerial = 0
+    /// 다시 확인 창을 이만큼 두면 저절로 닫는다(취소 — 지우지 않음). 권고안 '세 기기 공통 5분'. 시험은 짧게 바꾼다.
+    @ObservationIgnored package var reauthTimeout: Duration = .seconds(300)
 
     package init(session: MobileSessionStore) {
         self.session = session
@@ -145,7 +155,7 @@ package final class MobileSocialSignInStore {
         do {
             let url = try service.socialAuthorizeURL(provider: .google, redirectTo: Self.redirectURL,
                                                      codeChallenge: PKCE.challenge(for: verifier))
-            guard let callback = try await web.callback(for: url, callbackScheme: Self.callbackScheme) else { return }  // 취소
+            guard let callback = try await web.callback(for: url, callbackScheme: Self.callbackScheme, ephemeral: false) else { return }  // 취소
             guard let code = Self.authCode(from: callback) else {
                 notice = MobileSocialText.failed
                 return
@@ -161,9 +171,25 @@ package final class MobileSocialSignInStore {
 
     /// 그 공급자로 한 번 더 로그인해 **새 토큰**만 받는다(세션을 바꾸지 않는다 — 같은 사람인지는 세션 스토어가 본다).
     /// 애플은 기기 안 시트(nonce 해시 → id_token + 원문 nonce 교환)이고 받은 `authorizationCode` 를 함께 돌려준다(애플 연결 끊기용).
-    /// 구글은 로그인과 같은 브라우저 PKCE. 창을 닫으면 `.cancelled`. 토큰 · 코드는 로그에 남기지 않는다.
+    /// 구글은 로그인과 같은 브라우저 PKCE 이되 **저장된 로그인을 쓰지 않는 창**(`ephemeral`) + 계정 고르기(`prompt=select_account`) —
+    /// 대표 #d_HTFKRoLs8AMI "지울 때는 매번 새로 로그인하게 하기"(잠금 풀린 폰을 집은 사람이 저장된 구글 로그인만으로 못 지운다). 애플은 기기 안
+    /// 시트 그대로(시스템이 매번 Face ID · 기기 암호를 묻는다). 창을 닫거나 `cancelReauth`(삭제 시트 ✕ · 로그아웃) · 5분이 지나면 `.cancelled`.
+    /// 토큰 · 코드는 로그에 남기지 않는다.
     package func reauthenticate(_ provider: SocialProvider) async -> MobileSocialReauthOutcome {
         let service = session.service
+        reauthSerial &+= 1
+        let serial = reauthSerial
+        reauthRunning = provider
+        let timeout = reauthTimeout
+        let watchdog = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled, let self, self.reauthSerial == serial else { return }
+            self.cancelReauth()
+        }
+        defer {
+            watchdog.cancel()
+            if reauthSerial == serial { reauthRunning = nil }
+        }
         switch provider {
         case .apple:
             guard let apple else { return .failed(MobileSocialText.reauthFailed(.apple)) }
@@ -182,7 +208,8 @@ package final class MobileSocialSignInStore {
             do {
                 let url = try service.socialAuthorizeURL(provider: .google, redirectTo: Self.redirectURL,
                                                          codeChallenge: PKCE.challenge(for: verifier))
-                guard let callback = try await web.callback(for: url, callbackScheme: Self.callbackScheme) else { return .cancelled }
+                guard let callback = try await web.callback(for: Self.reauthAuthorizeURL(url), callbackScheme: Self.callbackScheme,
+                                                            ephemeral: true) else { return .cancelled }
                 guard let code = Self.authCode(from: callback) else { return .failed(MobileSocialText.reauthFailed(.google)) }
                 let signedIn = try await service.exchangePKCE(authCode: code, codeVerifier: verifier)
                 return .reauthenticated(signedIn, appleAuthorizationCode: nil)
@@ -190,6 +217,26 @@ package final class MobileSocialSignInStore {
                 return .failed(MobileSocialText.reauthFailed(.google))
             }
         }
+    }
+
+    /// 떠 있는 다시 확인 창을 닫는다(삭제 시트 ✕ · 로그아웃 · 5분). 기다리던 `reauthenticate` 는 `.cancelled` 로 끝난다 — 아무것도 지우지 않는다.
+    /// 다시 확인이 아닐 때(평소 로그인 창)는 아무 일도 하지 않는다.
+    package func cancelReauth() {
+        guard let provider = reauthRunning else { return }
+        switch provider {
+        case .apple: apple?.cancel()
+        case .google: web?.cancel()
+        }
+    }
+
+    /// 다시 확인 주소 = 로그인 주소 + `prompt=select_account`(GoTrue `/authorize` 가 모르는 칸을 구글에 넘긴다 — 계정 고르기 화면이 늘 떠서
+    /// 다른 ID 로 잘못 넘어가는 일도 준다 · 권고안 social-reauth-delete-limits.md ①). 평소 로그인 주소는 그대로다.
+    package nonisolated static func reauthAuthorizeURL(_ url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        var items = (components.queryItems ?? []).filter { $0.name != "prompt" }
+        items.append(URLQueryItem(name: "prompt", value: "select_account"))
+        components.queryItems = items
+        return components.url ?? url
     }
 
     /// 돌아온 주소에서 `code`(쿼리) — 오류(`error=…`)나 code 가 없으면 nil.
@@ -202,6 +249,8 @@ package final class MobileSocialSignInStore {
     }
 
     package func reset() {
+        // 로그아웃 · 만료(세대가 바뀜) — 떠 있던 계정 삭제 다시 확인 창도 닫는다(그 흐름은 `.cancelled` 로 끝나 지우지 않는다).
+        cancelReauth()
         working = nil
         notice = nil
         appleNonce = nil

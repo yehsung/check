@@ -6,7 +6,8 @@ import SwiftUI
 /// 위에서 아래로: 머리(✕ · 제목) → 무엇이 지워지는지 한 줄 + 목록 → 되돌릴 수 없음(경고 안내) → 제보는 익명으로 남는다는 한 줄 →
 /// 비밀번호 재입력(구글 · 애플로만 든 계정은 '그 공급자로 다시 로그인' 한 줄 — 1.0.20) → 실패 문구 → [영구 삭제](파괴적 색 · `role: .destructive`). **삭제를 부르는 곳은 이 파일뿐이고, 이 파일 안에서도
 /// 버튼 하나뿐이다**(소스 계약 — 키보드 제출 키는 삭제를 부르지 않는다). 설정 화면은 시트만 연다. 도는 중에는 ✕ 를 잠그고 쓸어내려
-/// 닫지 못하게 한다(닫힌 뒤 성공하면 사용자가 왜 로그인 화면인지 모른다).
+/// 닫지 못하게 한다(닫힌 뒤 성공하면 사용자가 왜 로그인 화면인지 모른다). 단 구글 · 애플 다시 확인 창이 떠 있는 동안(서버에 아직 아무것도
+/// 안 보냄)은 ✕ 를 풀어 두고, 누르면 그 창을 닫고 지우지 않는다(1.0.20 · 권고안 ③).
 ///
 /// 불투명 시트(`presentationBackground(surface)`)인 이유는 기권 확인(`AingConfirmSheet`)과 같다 — 알림창은 재질이 뒤 색을 빨아들여
 /// 빨간 글자의 대비가 무너지고 시스템 빨강은 토큰 밖이다. `.large` 하나인 이유: 키보드가 올라오면 중간 높이에서는 버튼이 가려진다.
@@ -21,7 +22,7 @@ struct MeAccountDeletionSheet: View {
         @Bindable var store = store
         VStack(spacing: 0) {
             SheetHeader(MeText.deleteAccountTitle, onClose: close)
-                .disabled(store.isDeletingAccount)
+                .disabled(store.accountDeletionLocksClose)
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                     Text(MeText.deleteAccountLede)
@@ -147,6 +148,12 @@ struct MeAccountDeletionSheet: View {
     }
 
     private func close() {
+        // 다시 확인 창이 떠 있는 동안의 ✕ = 그만두기(창을 닫고 지우지 않는다 · 권고안 ③). 서버에 보내는 중이면 잠근다.
+        if store.isReauthenticatingForDeletion {
+            store.cancelAccountDeletionReauth()
+            onClose()
+            return
+        }
         guard !store.isDeletingAccount else { return }
         onClose()
     }

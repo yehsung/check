@@ -298,6 +298,7 @@ public final class MobileAppModel {
         me.socialReauth = { [weak social] provider in
             await social?.reauthenticate(provider) ?? .failed(MobileSocialText.reauthFailed(provider))
         }
+        me.socialReauthCancel = { [weak social] in social?.cancelReauth() }
 
         links.push = push
         links.now = now

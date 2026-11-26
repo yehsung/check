@@ -315,6 +315,10 @@ package final class MeStore {
     package internal(set) var accountDeletionNotice: String?
     /// 〔1.0.20〕 구글 · 애플로만 든 계정의 다시 확인(앱 모델이 소셜 로그인 스토어의 `reauthenticate` 를 꽂는다). nil 이면 그 길이 없다.
     @ObservationIgnored package var socialReauth: ((SocialProvider) async -> MobileSocialReauthOutcome)?
+    /// 떠 있는 다시 확인 창 닫기(소셜 로그인 스토어의 `cancelReauth`).
+    @ObservationIgnored package var socialReauthCancel: (() -> Void)?
+    /// 〔1.0.20 · 권고안 ③〕 다시 확인 창이 떠 있는 동안(서버에 아직 아무것도 안 보냄). 이때는 시트 ✕ 가 잠기지 않고 누르면 창을 닫는다(취소 — 지우지 않음).
+    package internal(set) var isReauthenticatingForDeletion = false
 
     /// 루트 화면이 낡았다고 보는 초.
     package nonisolated static let staleSeconds: TimeInterval = 60

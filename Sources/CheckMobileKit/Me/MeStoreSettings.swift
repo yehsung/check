@@ -242,8 +242,19 @@ extension MeStore {
         return accountDeletionIsSocial || !accountDeletionPassword.isEmpty
     }
 
+    /// 시트 ✕ 를 잠글까 — 서버에 지우기를 보내는 몇 초만. 다시 확인 창이 떠 있는 동안은 풀어 둔다(누르면 `cancelAccountDeletionReauth`).
+    package var accountDeletionLocksClose: Bool { isDeletingAccount && !isReauthenticatingForDeletion }
+
+    /// 〔1.0.20 · 권고안 ③〕 다시 확인 창이 떠 있으면 닫는다 — 흐름은 '다시 로그인을 마치지 않아 지우지 않았어요'로 끝난다. 아니면 아무 일도 없다.
+    package func cancelAccountDeletionReauth() {
+        guard isReauthenticatingForDeletion else { return }
+        socialReauthCancel?()
+    }
+
     /// 시트가 열렸다 — 로그인 수단을 서버에서 다시 읽는다(`my_account.providers`). 그 전에는 토큰 값으로 이미 고른 길이 보인다.
+    /// 앞서 ✕ 로 다시 확인을 그만두고 닫았으면 그 '취소' 한 줄이 늦게 남을 수 있어 새로 열 때 비운다.
     package func accountDeletionDidAppear() async {
+        if !isDeletingAccount { accountDeletionNotice = nil }
         guard context.session.isSignedIn else { return }
         await context.session.loadAccountDeletionMethod()
     }
@@ -258,7 +269,12 @@ extension MeStore {
         if accountDeletionIsSocial, let reauth = socialReauth {
             isDeletingAccount = true
             accountDeletionNotice = nil
-            outcome = await context.session.deleteSocialAccount(reauthenticate: reauth)
+            outcome = await context.session.deleteSocialAccount { [weak self] provider in
+                // 창이 떠 있는 동안만 ✕ 를 풀어 둔다(취소 = 지우지 않음). 창이 닫히면 서버 단계(몇 초)는 지금처럼 잠근다.
+                self?.isReauthenticatingForDeletion = true
+                defer { self?.isReauthenticatingForDeletion = false }
+                return await reauth(provider)
+            }
         } else {
             let password = accountDeletionPassword
             guard !password.isEmpty else {

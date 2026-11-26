@@ -7,30 +7,48 @@ import UIKit
 // 구글 · 애플 로그인 화면 조각(1.0.20 · 명세 14-1 · 14-2 · 14-3). 논리는 `MobileSocialSignInStore` · `MobileProfileCompletionStore`.
 
 /// 브라우저 로그인 창(구글) — 시스템 `ASWebAuthenticationSession`. 앱 창 위에 시스템 시트로 뜬다(사람이 단추를 눌렀을 때만).
+/// `ephemeral` 이면 저장된 로그인(쿠키)을 쓰지 않는 창이다 — 계정 삭제 전 다시 확인에서만(대표 #d_HTFKRoLs8AMI). 평소 로그인은 끈다.
+/// `cancel()` 은 떠 있는 창을 닫고 기다리던 쪽을 nil(취소)로 끝낸다 — 시스템 완료 처리기가 늦게 와도 두 번 끝내지 않는다.
 @MainActor
 final class MobileWebAuthenticator: NSObject, MobileWebAuthenticating, ASWebAuthenticationPresentationContextProviding {
     private var current: ASWebAuthenticationSession?
+    private var continuation: CheckedContinuation<URL?, Error>?
 
-    func callback(for url: URL, callbackScheme: String) async throws -> URL? {
-        try await withCheckedThrowingContinuation { continuation in
+    func callback(for url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL? {
+        // 앞 창이 남아 있으면 '닫음'으로 끝낸다(기다리던 쪽이 영원히 매달리지 않게).
+        cancel()
+        return try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callback, error in
-                self?.current = nil
+                guard let self else { return }
                 if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-                    continuation.resume(returning: nil)
+                    self.finish(.success(nil))
                 } else if let error {
-                    continuation.resume(throwing: error)
+                    self.finish(.failure(error))
                 } else {
-                    continuation.resume(returning: callback)
+                    self.finish(.success(callback))
                 }
             }
             session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
+            session.prefersEphemeralWebBrowserSession = ephemeral
             current = session
             if !session.start() {
-                current = nil
-                continuation.resume(returning: nil)
+                finish(.success(nil))
             }
         }
+    }
+
+    func cancel() {
+        let session = current
+        finish(.success(nil))
+        session?.cancel()
+    }
+
+    private func finish(_ result: Result<URL?, Error>) {
+        current = nil
+        guard let continuation else { return }
+        self.continuation = nil
+        continuation.resume(with: result)
     }
 
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -62,6 +80,12 @@ final class MobileAppleAuthorizer: NSObject, MobileAppleAuthorizing, ASAuthoriza
             self.continuation = continuation
             controller.performRequests()
         }
+    }
+
+    func cancel() {
+        let controller = self.controller
+        finish(.success(nil))
+        controller?.cancel()
     }
 
     private func finish(_ result: Result<MobileAppleCredential?, Error>) {

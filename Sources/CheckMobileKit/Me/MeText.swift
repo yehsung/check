@@ -1019,6 +1019,9 @@ package enum MeText {
     package static let deleteAccountSocialCancelled = AccountDeletionSocialText.cancelled
     /// 〔1.0.20〕 재로그인이 다른 사람이었다(그 세션만 닫았다).
     package static let deleteAccountSocialMismatch = AccountDeletionSocialText.mismatch
+    /// 〔1.0.20 · 안전〕 비밀번호 재인증이 다른 계정이었다(재인증 세션만 닫았다). 맥 `AccountDeletionText.accountMismatch` · 안드로이드
+    /// `MeText.deleteAccountMismatch` 와 같은 글자(공용 층에 들어오면 그쪽을 따른다).
+    package static let deleteAccountMismatch = "지금 로그인한 계정과 다른 계정이에요 — 로그아웃한 뒤 다시 시도해 주세요"
 
     /// 〔1.0.20〕 소셜 계정 삭제 화면의 본인 확인 줄(비밀번호 칸 자리 — 안드로이드 판 10 과 같은 글).
     package static func deleteAccountSocialHelp(_ provider: SocialProvider) -> String {
@@ -1041,6 +1044,7 @@ package enum MeText {
         case .socialReauthRequired: return deleteAccountSocialReauth
         case .socialReauthCancelled: return deleteAccountSocialCancelled
         case .socialAccountMismatch: return deleteAccountSocialMismatch
+        case .accountMismatch: return deleteAccountMismatch
         }
     }
 

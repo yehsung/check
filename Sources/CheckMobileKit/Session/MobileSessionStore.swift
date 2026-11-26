@@ -402,7 +402,7 @@ package final class MobileSessionStore {
     /// 재인증이 만든 두 번째 서버 세션은 RPC 가 실패했을 때 `logout?scope=local` 로 닫는다(성공했으면 cascade 로 이미 없다).
     /// 결과 문구는 여기서 만들지 않는다 — 갈래(`MobileAccountDeletionFailure`)만 돌려주고 문장은 나 탭(`MeText`)이 고른다.
     package func deleteAccount(password: String) async -> MobileAccountDeletionOutcome {
-        guard isSignedIn else { return .failed(.notSignedIn) }
+        guard isSignedIn, let me = userID else { return .failed(.notSignedIn) }
         guard !isDeletingAccount else { return .failed(.alreadyRunning) }
         // 〔1.0.20〕 구글 · 애플로만 든 계정은 비밀번호가 없다 — 요청 없이 재로그인 길로(화면은 `deleteSocialAccount`).
         if case .social = accountDeletionMethod { return .failed(.socialReauthRequired) }
@@ -430,13 +430,20 @@ package final class MobileSessionStore {
             await service.signOut(accessToken: reauth.accessToken)
             return .failed(.notSignedIn)
         }
+        // 〔1.0.20 · 안전 — 맥 `deleteMyAccount` · 안드로이드 판 10 a2236909 와 같다〕 재인증이 **다른 계정**을 가리키면(로그인 칸 · 저장된 메일이
+        // 다른 계정 것) 지우지 않는다 — 그 토큰으로 사진 · `delete_my_account` 가 나가면 **그 계정**이 지워진다. 재인증 세션만 닫는다.
+        guard reauth.userID == me else {
+            await service.signOut(accessToken: reauth.accessToken)
+            return .failed(.accountMismatch)
+        }
 
         return await finishAccountDeletion(reauth: reauth, startGeneration: startGeneration, appleAuthorizationCode: nil)
     }
 
     /// 〔1.0.20 · 앱스토어 5.1.1(v) · 계약 §3-1 `account-delete-apple`〕 구글 · 애플로만 든 계정의 영구 삭제. 순서가 계약이다:
     ///  1. 재인증 = `reauthenticate`(그 공급자로 한 번 더 로그인 — 받은 세션은 들이지 않는다). 창을 닫으면 아무것도 지우지 않는다.
-    ///  2. **같은 사람인지** — 다른 구글 · 애플 계정이면 그 세션만 닫고 멈춘다(지금 계정 · 그 계정 둘 다 지우지 않는다).
+    ///  2. **같은 사람인지** — 다른 구글 · 애플 계정이면 그 세션만 닫고 멈춘다(지금 계정 · 그 계정 둘 다 지우지 않는다). 다시 확인이 방금 만든
+    ///     빈 계정이면 닫기 전에 `discard_reauth_account` 로 서버에 지워 달라 한다(서버 G11).
     ///  3. 뒤는 비밀번호 길과 한 벌(`finishAccountDeletion`): 사진 → 애플이면 애플 연결 끊기(기기 안 로그인이 준 코드) → `delete_my_account` → 로컬 정리.
     package func deleteSocialAccount(reauthenticate: (SocialProvider) async -> MobileSocialReauthOutcome) async -> MobileAccountDeletionOutcome {
         guard isSignedIn, let me = userID else { return .failed(.notSignedIn) }
@@ -458,14 +465,16 @@ package final class MobileSessionStore {
             guard startGeneration == generation else { return .failed(.notSignedIn) }
             return .failed(.reauthRejected(message))
         }
+        guard reauth.userID == me else {
+            // 다른 계정으로 들어왔다. 가입 안 된 ID 면 GoTrue 가 방금 빈 계정을 만들었다 — 그 세션 토큰으로 서버에 지워 달라 하고(서버 G11 ·
+            // 지울지는 서버가 다시 본다 · 대표 #d_AA6lS3Yjfs7e), 답과 상관없이 그 세션만 닫는다. 애플 연결 끊기는 부르지 않는다(다른 ID 의 코드다).
+            _ = await service.discardReauthAccount(accessToken: reauth.accessToken)
+            await service.signOut(accessToken: reauth.accessToken)
+            return startGeneration == generation ? .failed(.socialAccountMismatch) : .failed(.notSignedIn)
+        }
         guard startGeneration == generation else {
             await service.signOut(accessToken: reauth.accessToken)
             return .failed(.notSignedIn)
-        }
-        guard reauth.userID == me else {
-            // 다른 계정으로 들어왔다 — 그 세션만 닫는다.
-            await service.signOut(accessToken: reauth.accessToken)
-            return .failed(.socialAccountMismatch)
         }
         return await finishAccountDeletion(reauth: reauth, startGeneration: startGeneration,
                                            appleAuthorizationCode: revokesApple ? appleCode : nil)
@@ -1172,8 +1181,10 @@ package enum MobileAccountDeletionFailure: Equatable, Sendable {
     case socialReauthRequired
     /// 〔1.0.20〕 재로그인 창을 닫았다(아무것도 지우지 않았다).
     case socialReauthCancelled
-    /// 〔1.0.20〕 재로그인이 다른 사람이었다(그 세션만 닫았다).
+    /// 〔1.0.20〕 재로그인이 다른 사람이었다(그 세션만 닫았다 · 방금 생긴 빈 계정이면 서버에 지워 달라 했다).
     case socialAccountMismatch
+    /// 〔1.0.20〕 비밀번호 재인증이 지금 계정과 다른 계정이었다(재인증 세션만 닫았다 — 어느 계정도 지우지 않았다).
+    case accountMismatch
 }
 
 /// 〔1.0.20〕 계정 삭제 전 본인 확인 길.

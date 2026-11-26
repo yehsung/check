@@ -13,11 +13,14 @@ import Testing
         var answer: URL?
         var failure: Error?
         private(set) var opened: [URL] = []
-        func callback(for url: URL, callbackScheme: String) async throws -> URL? {
+        private(set) var ephemerals: [Bool] = []
+        func callback(for url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL? {
             opened.append(url)
+            ephemerals.append(ephemeral)
             if let failure { throw failure }
             return answer
         }
+        func cancel() {}
     }
 
     @MainActor

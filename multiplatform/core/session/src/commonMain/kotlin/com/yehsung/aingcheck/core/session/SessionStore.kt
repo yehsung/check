@@ -972,6 +972,15 @@ class SessionStore(
     private var profileAppliedSerial = 0
 
     /**
+     * 〔WP-22〕 코드 바꾸기 답으로 적은 초대([applyGroupInvite]). [serial] = 적을 때의 [profileLoadSerial] — 이 값 이하의 소속 읽기는 바꾸기 전에 떠났다.
+     * 그런 읽기가 늦게 오면 **버리지 않고**(그 사이 실시간 `team` · 다른 화면이 부른 읽기의 다른 변경을 잃지 않게) 이 그룹 줄의 초대만 이 값으로 둔다.
+     * 뒤에 떠난 읽기가 적히면 지운다(서버 값이 이긴다).
+     */
+    private class RotatedInvite(val userID: String, val teamID: String, val invite: GroupInvite, val serial: Int)
+
+    private var rotatedInvites: List<RotatedInvite> = emptyList()
+
+    /**
      * 〔판 10 · WP-03〕 내 소속을 읽어 프로필을 채운다(읽기만 — checkcore §4-2 `loadMyGroups` 합본).
      * `team_mine` 을 먼저 묻고(두 모드 같은 모양 — 계약 §13-6 A·B), **legacy 동안만** 함수 없음 · `not_enabled` 이면 옛 길(memberships 끼워 읽기)로
      * 한 번 접는다([MyGroupsRules]). group 모드에서는 옛 길을 부르지 않는다. 실패는 조용히 — 앞 값을 그대로 두고 [ProfileRefreshResult.Failed].
@@ -991,7 +1000,19 @@ class SessionStore(
         if (list == null) return ProfileRefreshResult.Failed
         if (serial < profileAppliedSerial) return ProfileRefreshResult.Skipped
         profileAppliedSerial = serial
-        return ProfileRefreshResult.Applied(applyGroups(current.userID, list))
+        return ProfileRefreshResult.Applied(applyGroups(current.userID, keepingRotatedInvites(current.userID, list, serial)))
+    }
+
+    /**
+     * 〔WP-22〕 코드 바꾸기 전에 떠난 읽기([serial] ≤ 적은 때)면 그 그룹 줄의 초대만 바꾼 값으로 둔다 — 나머지(이름 · 역할 · 인원 · 다른 그룹 ·
+     * 요청)는 그 읽기 그대로 받는다. 뒤에 떠난 읽기면 남은 덮개를 지운다(서버 값이 이긴다).
+     */
+    private fun keepingRotatedInvites(userID: String, list: GroupList, serial: Int): GroupList {
+        val live = rotatedInvites.filter { it.userID == userID && serial <= it.serial }
+        rotatedInvites = live
+        if (live.isEmpty()) return list
+        val teams = list.teams ?: return list
+        return list.copy(teams = teams.map { group -> live.lastOrNull { it.teamID == group.teamId }?.let { group.copy(invite = it.invite) } ?: group })
     }
 
     /** 합본 한 번: team_mine → (legacy 에서만) 옛 길. null = 이번엔 모름. */
@@ -1048,7 +1069,8 @@ class SessionStore(
     /**
      * 〔판 10 · WP-22〕 코드 바꾸기 답의 새 초대(`team_rotate_code.invite` — 계약 §13-7 11-26, team_mine.invite 와 같은 모양)를 내 목록의 그 그룹 줄에
      * 적는다 — `team_mine` 을 다시 읽지 않는다. 초대 시트 · 나 탭 코드 칸 · 만든 뒤 공유 카드가 모두 이 한 값을 본다. 목록에 그 그룹이 없으면 false
-     * (아무것도 안 바꿈 — 부르는 쪽이 다시 읽기로 접는다). 이 앞에 떠난 소속 읽기는 늦게 와도 버린다(바꾸기 전 코드로 되돌리지 않게) — 뒤에 떠난 읽기는 그대로 이긴다.
+     * (아무것도 안 바꿈 — 부르는 쪽이 다시 읽기로 접는다). 이 앞에 떠난 소속 읽기가 늦게 오면 그 읽기의 다른 변경은 받고 이 그룹 초대만 바꾼 값으로
+     * 둔다(바꾸기 전 코드로 되돌리지 않게 · 그 사이 온 다른 변경을 잃지 않게 — [keepingRotatedInvites]). 뒤에 떠난 읽기는 그대로 이긴다.
      */
     fun applyGroupInvite(teamID: String, invite: GroupInvite): Boolean {
         val current = _session.value ?: return false
@@ -1056,7 +1078,8 @@ class SessionStore(
         val index = base.groups.indexOfFirst { it.teamId == teamID }
         if (index < 0) return false
         val groups = base.groups.toMutableList().also { it[index] = it[index].copy(invite = invite) }
-        profileAppliedSerial = ++profileLoadSerial
+        rotatedInvites = rotatedInvites.filter { it.userID == current.userID && it.teamID != teamID } +
+            RotatedInvite(current.userID, teamID, invite, profileLoadSerial)
         val next = base.copy(groups = groups)
         _profile.value = next
         onProfileApplied?.invoke(next, null)

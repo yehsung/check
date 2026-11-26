@@ -269,7 +269,11 @@ class GroupManageStoresTest {
         h.assertGroupClean()
     }
 
-    /** 코드 바꾸기 앞에 떠난 team_mine 읽기가 늦게 와도 바꾼 코드를 옛 코드로 되돌리지 않는다(그 뒤 떠난 읽기는 그대로 이긴다). */
+    /**
+     * 코드 바꾸기 앞에 떠난 team_mine 읽기가 늦게 와도 바꾼 코드를 옛 코드로 되돌리지 않는다(그 뒤 떠난 읽기는 그대로 이긴다).
+     * 〔WP-22 검토〕 그 늦은 읽기를 통째로 버리지도 않는다 — 실시간 `team` 신호 · 다른 화면이 부른 읽기가 싣고 온 다른 변경(여기서는 그룹 이름 ·
+     * 새로 든 그룹)은 받고, 이 그룹의 초대만 바꾼 값으로 둔다.
+     */
     @Test
     fun rotatedInviteIsNotRevertedByAnOlderRead(): Unit = runTest {
         val gate = CompletableDeferred<Unit>()
@@ -279,7 +283,8 @@ class GroupManageStoresTest {
         val (h, groups) = make({
             when {
                 after -> mine(listOf(newRow))
-                slow -> Reply.Gate(gate, mine(listOf(row("g-1", "새벽반", role = "owner", invite = inviteJson))))
+                // 늦은 읽기: 옛 코드 + 그 사이 바뀐 이름 · 새로 든 그룹(실시간 team 신호가 부른 읽기라 치자).
+                slow -> Reply.Gate(gate, mine(listOf(row("g-1", "새벽반 2기", role = "owner", invite = inviteJson), row("g-2", "점심반"))))
                 else -> mine(listOf(row("g-1", "새벽반", role = "owner", invite = inviteJson)))
             }
         }) { r -> if (r.rpcName == "team_rotate_code") status("ok", ""","invite_code":"NEWC0DE2","invite":$rotatedInvite""") else null }
@@ -297,10 +302,14 @@ class GroupManageStoresTest {
         gate.complete(Unit)
         advanceUntilIdle()
         assertFalse(groups.isRefreshing)
-        assertEquals("NEWC0DE2", store.summary?.invite?.code, "앞서 떠난 읽기(옛 코드)는 버린다")
+        assertEquals("NEWC0DE2", store.summary?.invite?.code, "앞서 떠난 읽기의 옛 코드로 되돌리지 않는다")
+        assertEquals(0L, store.summary?.invite?.uses, "초대 칸은 통째로 바꾼 값(옛 읽기의 횟수 1 이 아니다)")
+        assertEquals("새벽반 2기", store.summary?.name, "앞서 떠난 읽기의 다른 변경(이름)은 받는다 — 통째로 버리지 않는다")
+        assertEquals(listOf("g-1", "g-2"), groups.groups.map { it.teamId }, "그 읽기가 실은 새 그룹도 받는다")
         after = true
         groups.refresh()?.join()
         assertEquals(1L, store.summary?.invite?.uses, "뒤에 떠난 읽기는 이긴다")
+        assertEquals("새벽반", store.summary?.name)
         h.assertGroupClean()
     }
 

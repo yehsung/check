@@ -73,6 +73,18 @@ package final class MobileSessionStore {
     package private(set) var updateMessage: String?
     /// 막기 화면의 [다시 확인]이 도는 중.
     package private(set) var isRecheckingServerGate = false
+    /// 마지막 `client_release` 의 구글 · 애플 문(로그인 전 문 — 계약 §13-2 ◇42).
+    package private(set) var releaseSocialLogin = false
+    /// 데모 캡처용(`-AingCheckDemoSocial YES`) — 단추를 늘 세운다.
+    @ObservationIgnored package var debugSocialLogin = false
+
+    /// 〔1.0.20 · 명세 14-1 · 계약 §13-5〕 구글 · 애플 단추를 세우는가. 로그인 뒤에는 이 계정의 `app_bootstrap.features`,
+    /// 그 전(또는 부트를 아직 못 받았으면)엔 `client_release.features`. 켜는 날부터 새 가입은 이 단추로만 받는다.
+    package var socialLoginOpen: Bool {
+        if debugSocialLogin { return true }
+        if let features = bootstrap?.features { return features.socialLogin ?? false }
+        return releaseSocialLogin
+    }
     /// 〔1.0.20 · 계약 판 1 §3-1 · §7-2〕 이 계정의 `app_bootstrap` 마지막 답(2xx — 상태값과 무관). nil = 아직 모름(함수 없는 서버 ·
     /// 실패 · 로그인 전) = legacy. 로그인 직후 · 앞으로 올 때 이 스토어가 묻고, 5분 박자 · `app_config` 신호는 그룹 연결(`GroupsSync`)이
     /// 이 스토어를 시켜 묻는다(묻는 곳이 하나라 로그인 때 두 번 나가지 않는다 — 안드로이드 `SessionStore` 와 같은 자리).
@@ -175,6 +187,7 @@ package final class MobileSessionStore {
         if let release {
             latestBuild = release.latestBuild
             lastRelease = release
+            releaseSocialLogin = release.socialLoginEnabled
         }
         // 막기 판정은 세 기기 같은 순수 함수(`UpdateGate.decide` — 최소 빌드 · 426 걸쇠). 응답 없음 · 함수 없음은 막지 않는다.
         if case .blocked(let block) = updateGateDecision() {
@@ -931,6 +944,7 @@ package final class MobileSessionStore {
             if let release {
                 latestBuild = release.latestBuild
                 lastRelease = release
+                releaseSocialLogin = release.socialLoginEnabled
             }
         }
         let answered = await boot?.value

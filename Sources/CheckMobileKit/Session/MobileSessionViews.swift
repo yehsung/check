@@ -10,6 +10,8 @@ import SwiftUI
 /// 예전엔 "가입은 맥 앱에서 해요 / 재설정은 맥 앱에서" 두 줄이었다 — 맥이 없는 사용자(앱스토어)가 생긴다(SPEC 작업 B).
 struct MobileLoginView: View {
     let session: MobileSessionStore
+    /// 구글 · 애플 로그인(1.0.20). 문(`session.socialLoginOpen`)이 열렸을 때만 단추가 선다.
+    var social: MobileSocialSignInStore? = nil
     /// 데모 라우트(`signup` · `reset`)로 바로 열 아래 화면. 실제 실행은 nil.
     var initialRoute: MobileAuthRoute? = nil
 
@@ -43,7 +45,12 @@ struct MobileLoginView: View {
     private func destination(_ route: MobileAuthRoute) -> some View {
         switch route {
         case .signUp(let createTeam):
-            MobileSignUpView(session: session, createTeam: createTeam)
+            if let social, session.socialLoginOpen {
+                // 켜는 날부터 새 가입은 구글 · 애플로만(계약 §13-5). 이메일은 기존 계정 로그인만 남는다.
+                MobileSocialSignUpView(social: social)
+            } else {
+                MobileSignUpView(session: session, createTeam: createTeam)
+            }
         case .signUpConfirm(let email):
             // 미확인 계정의 출구 — 가입 화면을 코드 단계로 연다(들어가면서 코드를 다시 보낸다).
             MobileSignUpView(session: session, confirmEmail: email)
@@ -61,6 +68,14 @@ struct MobileLoginView: View {
                     title: CheckMobileIdentifiers.appDisplayName,
                     message: "맥·PC의 aing-check 와 같은 계정으로 로그인해요"
                 )
+
+                if let social, session.socialLoginOpen {
+                    // 명세 14-1: [애플로 계속하기] · [구글로 계속하기] · "또는 이메일로" · 이메일 로그인.
+                    MobileSocialButtons(social: social)
+                        .padding(.top, MobileTheme.space6)
+                    MobileEmailDivider()
+                        .padding(.top, MobileTheme.space4)
+                }
 
                 InsetGroup {
                     GroupRow(divider: .inset(MobileTheme.cardPadding + iconWidth + MobileTheme.space3), minHeight: MobileLoginMetrics.rowHeight) {

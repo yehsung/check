@@ -25,6 +25,8 @@ public struct MobileRootView: View {
             .onAppear {
                 // 화면 모드는 앱 델리게이트가 창이 생기기 전에 걸었다 — 여기서 한 번 더(앱 타깃이 빠뜨려도 첫 화면에서 걸린다).
                 model.installAppearance()
+                // 구글 로그인 브라우저 창(시스템 시트 — 사람이 단추를 눌렀을 때만 뜬다).
+                if model.social.web == nil { model.social.web = MobileWebAuthenticator() }
                 model.start()
                 applyScenePhase(scenePhase)
             }
@@ -63,9 +65,14 @@ public struct MobileRootView: View {
             }
         case .signedOut:
             // w16: 데모 라우트 `signup` · `signup/create` · `reset` 은 로그인 아래 화면을 바로 연다(앱스토어 스크린샷). 실제 실행은 nil.
-            MobileLoginView(session: model.session, initialRoute: MobileAuthRoute.demo(model.environment.demoRoute))
+            MobileLoginView(session: model.session, social: model.social, initialRoute: MobileAuthRoute.demo(model.environment.demoRoute))
         case .signedIn:
-            MobileTabsView(model: model)
+            if model.profileCompletion.needsProfile {
+                // 소셜 첫 로그인 — 별명 · 나이 · 약관을 정하기 전엔 탭을 열지 않는다(명세 14-3).
+                MobileProfileCompletionView(store: model.profileCompletion)
+            } else {
+                MobileTabsView(model: model)
+            }
         }
     }
 

@@ -1,0 +1,230 @@
+#if os(iOS)
+import AuthenticationServices
+import CheckCore
+import SwiftUI
+import UIKit
+
+// 구글 · 애플 로그인 화면 조각(1.0.20 · 명세 14-1 · 14-2 · 14-3). 논리는 `MobileSocialSignInStore` · `MobileProfileCompletionStore`.
+
+/// 브라우저 로그인 창(구글) — 시스템 `ASWebAuthenticationSession`. 앱 창 위에 시스템 시트로 뜬다(사람이 단추를 눌렀을 때만).
+@MainActor
+final class MobileWebAuthenticator: NSObject, MobileWebAuthenticating, ASWebAuthenticationPresentationContextProviding {
+    private var current: ASWebAuthenticationSession?
+
+    func callback(for url: URL, callbackScheme: String) async throws -> URL? {
+        try await withCheckedThrowingContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callback, error in
+                self?.current = nil
+                if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+                    continuation.resume(returning: nil)
+                } else if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: callback)
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            current = session
+            if !session.start() {
+                current = nil
+                continuation.resume(returning: nil)
+            }
+        }
+    }
+
+    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first.map { UIWindow(windowScene: $0) } ?? ASPresentationAnchor()
+        }
+    }
+}
+
+/// [애플로 계속하기](시스템 단추) · [구글로 계속하기] · 실패 한 줄.
+struct MobileSocialButtons: View {
+    let social: MobileSocialSignInStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(spacing: MobileTheme.space2) {
+            SignInWithAppleButton(.continue) { request in
+                request.requestedScopes = []
+                request.nonce = social.beginApple()
+            } onCompletion: { result in
+                Task { @MainActor in
+                    switch result {
+                    case .success(let authorization):
+                        let credential = authorization.credential as? ASAuthorizationAppleIDCredential
+                        let token = credential?.identityToken.flatMap { String(data: $0, encoding: .utf8) }
+                        await social.finishApple(idToken: token, error: token == nil ? URLError(.badServerResponse) : nil)
+                    case .failure(let error):
+                        // 사람이 닫았으면 아무 일도 없다(명세 14-1 '취소하면 아무 일도 없습니다').
+                        let canceled = (error as? ASAuthorizationError)?.code == .canceled
+                        await social.finishApple(idToken: nil, error: canceled ? nil : error)
+                    }
+                }
+            }
+            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+            .frame(height: 50)
+            .clipShape(Capsule())
+            .disabled(social.isWorking)
+            .accessibilityLabel(Text(MobileSocialText.apple))
+
+            Button {
+                Task { await social.signInWithGoogle() }
+            } label: {
+                HStack(spacing: 10) {
+                    if social.working == .google {
+                        ProgressView()
+                    } else {
+                        Text("G").font(.system(size: 19, weight: .bold, design: .rounded)).foregroundStyle(MobileTheme.accent)
+                    }
+                    Text(MobileSocialText.google).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(Capsule().fill(MobileTheme.surface))
+                .overlay(Capsule().strokeBorder(MobileTheme.separator))
+            }
+            .buttonStyle(.plain)
+            .disabled(social.isWorking)
+
+            if let notice = social.notice {
+                InlineNotice(text: notice, kind: .error)
+            }
+        }
+    }
+}
+
+/// 가는 줄 "또는 이메일로".
+struct MobileEmailDivider: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(MobileTheme.separator).frame(height: 1)
+            Text(MobileSocialText.emailDivider).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize()
+            Rectangle().fill(MobileTheme.separator).frame(height: 1)
+        }
+    }
+}
+
+/// 켜는 날부터의 가입 화면(§13-5 — 새 가입은 구글 · 애플로만). 이메일은 '기존 계정 로그인'만 남는다.
+struct MobileSocialSignUpView: View {
+    let social: MobileSocialSignInStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        MobileCenteredScreen {
+            VStack(spacing: 0) {
+                MobileBrandHeader(mood: .working, title: MobileSocialText.signUpTitle, message: MobileSocialText.signUpLead)
+                MobileSocialButtons(social: social)
+                    .padding(.top, MobileTheme.space6)
+                Text(MobileSocialText.existingEmailHelp)
+                    .font(.footnote)
+                    .foregroundStyle(MobileTheme.label2)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, MobileTheme.space4)
+            }
+        } footer: {
+            AingButton(MobileSocialText.backToLogin, kind: .plain, size: .sm) { dismiss() }
+                .frame(maxWidth: .infinity)
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+/// 소셜 첫 로그인 — 별명 · 만 14세 · 약관(닫을 수 없음 · 그만두기는 로그아웃).
+struct MobileProfileCompletionView: View {
+    let store: MobileProfileCompletionStore
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        @Bindable var store = store
+        MobileCenteredScreen {
+            VStack(alignment: .leading, spacing: 0) {
+                MobileBrandHeader(mood: .working, title: MobileProfileCompletionText.title, message: MobileProfileCompletionText.body)
+                InsetGroup {
+                    GroupRow(divider: .none, minHeight: MobileLoginMetrics.rowHeight) {
+                        Image(systemName: "person.text.rectangle").foregroundStyle(MobileTheme.label2).accessibilityHidden(true)
+                        TextField(text: $store.displayName, prompt: Text(MobileProfileCompletionText.displayName).foregroundStyle(MobileTheme.label3Text)) {
+                            Text(MobileProfileCompletionText.displayName)
+                        }
+                        .textContentType(.nickname)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                    }
+                }
+                .padding(.top, MobileTheme.space6)
+                // 별명 칸 아래 한 줄(쓸 수 있어요 · 이유). 높이를 지켜 체크 칸이 흔들리지 않게.
+                Text(store.nameLine?.text ?? " ")
+                    .font(.footnote)
+                    .foregroundStyle(store.nameLine?.isError == true ? MobileTheme.danger : MobileTheme.label2)
+                    .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                    .padding(.top, 6)
+                InsetGroup {
+                    GroupRow(divider: .inset(MobileTheme.cardPadding)) {
+                        checkRow(MobileProfileCompletionText.ageCheck, isOn: $store.ageConfirmed)
+                    }
+                    GroupRow(divider: .none) {
+                        checkRow(MobileProfileCompletionText.termsCheck, isOn: $store.termsAgreed)
+                    }
+                }
+                .padding(.top, MobileTheme.space3)
+                HStack(spacing: 12) {
+                    Button(MobileSignUpText.termsLink) { openURL(MobileSignUpText.termsURL) }
+                    Button(MobileSignUpText.privacyLink) { openURL(MobileSignUpText.privacyURL) }
+                }
+                .font(.footnote)
+                .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                .padding(.top, 8)
+                if let notice = store.notice {
+                    InlineNotice(text: notice, kind: .error).padding(.top, MobileTheme.space3)
+                }
+                AingButton(MobileProfileCompletionText.start, kind: .filled, size: .lg, fillsWidth: true, isBusy: store.isSubmitting) {
+                    Task { await store.submit() }
+                }
+                .disabled(!store.canSubmit)
+                .padding(.top, MobileTheme.space4)
+            }
+        } footer: {
+            AingButton(MobileProfileCompletionText.signOut, kind: .plain, size: .sm) {
+                Task { await store.signOut() }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .task(id: store.displayName) {
+            // 입력이 멈춘 뒤 0.5초(맥과 같은 쉼) — 한 글자마다 서버를 두드리지 않는다.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            await store.checkDisplayName()
+        }
+    }
+
+    private func checkRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title).font(.body).foregroundStyle(MobileTheme.label)
+        }
+        .toggleStyle(MobileCheckToggleStyle())
+    }
+}
+
+/// 체크 칸(동그라미 체크) — 스위치가 아니라 '동의' 모양.
+struct MobileCheckToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(configuration.isOn ? MobileTheme.accent : MobileTheme.label3)
+                configuration.label
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+#endif

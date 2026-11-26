@@ -48,6 +48,10 @@ public final class MobileAppModel {
     package let groups: GroupsStore
     /// 그룹 화면 ↔ 서버(부트 · 내 그룹 · 현황 · 대화방 · 쓰기 · 실시간 새 신호 셋). 데모면 nil — 데모는 화면 상태를 바로 넣는다.
     package let groupsSync: GroupsSync?
+    /// 구글 · 애플 로그인(1.0.20 · 명세 14-1). 브라우저 창(`web`)은 iOS 조립이 넣는다.
+    package let social: MobileSocialSignInStore
+    /// 소셜 첫 로그인 별명 정하기(명세 14-3) — 루트 화면이 탭 앞에 세운다.
+    package let profileCompletion: MobileProfileCompletionStore
 
     package private(set) var isSceneActive = false
     @ObservationIgnored private var started = false
@@ -287,6 +291,8 @@ public final class MobileAppModel {
         self.games = GamesStore(context: context)
         self.me = MeStore(context: context)
         self.groupsSync = context.isDemo ? nil : GroupsSync(groups: groups, context: context)
+        self.social = MobileSocialSignInStore(session: session)
+        self.profileCompletion = MobileProfileCompletionStore(session: session)
 
         links.push = push
         links.now = now
@@ -301,6 +307,10 @@ public final class MobileAppModel {
         }
         #if DEBUG
         if context.isDemo { MobileDemoGroups.apply(to: groups) }
+        // `-AingCheckDemoSocial YES` — 로그인 · 가입 화면에 구글 · 애플 단추를 세운다(캡처용).
+        if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoSocial") { session.debugSocialLogin = true }
+        // `-AingCheckDemoProfile YES` — 소셜 첫 로그인 별명 화면(캡처용).
+        if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoProfile") { profileCompletion.debugForceShow = true }
         #endif
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed
@@ -493,6 +503,8 @@ public final class MobileAppModel {
         // 내 그룹·고른 그룹(저장한 id 포함) — 남기면 다음 사람의 지금 탭·위젯에 앞 사람의 그룹이 선다.
         groupsSync?.reset()
         groups.reset()
+        social.reset()
+        profileCompletion.reset()
     }
 
     /// 〔1.0.20 · 명세 15〕 로그인 상태에서 막기 화면으로 갔다 — 로그아웃이 아니라 스토어 값은 그대로 두고 폴링 · 실시간만 멈춘다.

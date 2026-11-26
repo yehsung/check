@@ -34,7 +34,8 @@ class RummyNoticeTextGoldenTest {
     @Test
     fun statusTableIsExact() {
         val cases = of("status")
-        // 〔판 10 · WP-05〕 `suspended`(정지 — 계약 §3-11 · SF-07)는 Swift 골든(맥 0.3.88 코어)보다 먼저 더했다 — 골든을 다시 뽑기 전까지 비교에서 빼고 따로 잰다.
+        // 〔판 10 · WP-05〕 `suspended`(정지 — 계약 §3-11 · §13-7 · SF-07)는 Swift 골든(맥 0.3.88 코어)보다 먼저 더했다 — 비교에서 빼고 따로 잰다.
+        // 〔WP-20〕 공용 층 07977584 로 다시 뽑았지만 Swift `RummyRPCStatus` 에 아직 `suspended` 가 없어(rummy/notice 그대로) 남긴다.
         val v10Additions = setOf(RummyRPCStatus.suspended.rawValue)
         assertEquals(RummyRPCStatus.entries.map { it.rawValue }.toSet() - v10Additions, cases.map { it.string("status") }.toSet(), "status 어휘가 갈렸다")
         for (action in RummyNoticeText.Action.entries) {

@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
  *
  * 〔판 10 · WP-06〕 group 모드(서버 문 — [NowStore.isGroupMode]): **그룹이 없는 개인도 근무를 연다**(GR-02 — 짝 게이트: 이 클래스의
  * [showsWorkControl] · [clockIn] 과 지금 탭 화면의 무소속 갈래 · 단추 enabled 가 같은 문을 연다). 내 근무 값은 `my_work_state`(그룹과 무관)에서 읽고,
- * 종료의 세션 id 도 거기서(`open_session.id`). 서버가 5분 안의 같은 세션을 되열면(`resumed:true` — 계약 §8 #3) '이어서 기록해요' 한 줄 — 경과는
+ * 종료의 세션 id 도 거기서(`open_session.id`). 서버가 5분 안의 같은 세션을 되열면(`resumed:true` — 계약 §8 #3) '방금 끝낸 근무에 이어서 기록해요' 한 줄 — 경과는
  * 옛 started_at 부터 흐른다(카드가 서버 값을 다시 읽는다). `no_team` 디코드는 남긴다(Phase A 전 서버). legacy 는 판 9 그대로(팀 없으면 단추 끔 — A-14).
  *
  * @param ruby 루비 미러(지갑 정산 결과 — 3시간 랩이 방금 지급됐을 수 있다. 오목·체스·테트리스·상점과 **한 칸**).

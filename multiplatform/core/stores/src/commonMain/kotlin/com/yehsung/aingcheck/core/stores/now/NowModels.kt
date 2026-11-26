@@ -176,8 +176,9 @@ object NowText {
 
     // ---------------------------------------------------------------- 〔판 10 · WP-06〕 그룹 모드(B안 — layout-B.md)
 
-    /** 5분 안에 다시 시작해 서버가 같은 세션을 되열었다(계약 §8 #3 · `resumed:true`) — 시간은 처음 시작부터 이어 센다. */
-    const val workResumed = "이어서 기록해요"
+    /** 5분 안에 다시 시작해 서버가 같은 세션을 되열었다(계약 §8 #3 · `resumed:true`) — 시간은 처음 시작부터 이어 센다.
+     *  글은 아이폰 `NowText.workResumed`(0e30cf38) · 맥 0.3.89 `quickResumeNotice` 와 같다. */
+    const val workResumed = "방금 끝낸 근무에 이어서 기록해요"
 
     /** 근무 중 목록 둘째 묶음 머리(내 다른 그룹 사람 — `app_user_directory`). 첫 묶음 머리는 고른 그룹 이름이다. */
     const val otherGroups = "내 다른 그룹"

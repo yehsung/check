@@ -872,11 +872,28 @@ extension WorkTimerStore {
         if !miniGameBoardLoading { miniGameBoardLoading = true }
         if miniGameBoardFailed { miniGameBoardFailed = false }
         defer { if kind == miniGameKind, miniGameBoardLoading { miniGameBoardLoading = false } }
+        // 그룹 개편(RK-01): group 모드는 [그룹 | 전체] 범위를 싣는다(legacy = nil — 지금 바이트). 개인의 [그룹] 판은 요청 없이 빈 판.
+        if showsRankScopePicker {
+            await loadRankVisibilityIfNeeded()
+            guard generation == sessionGeneration, kind == miniGameKind else { return }
+        }
+        let rankArgs = rankArguments
+        let rankKey = rankArgumentsKey
+        if rankScopeNeedsGroup {
+            if !miniGameBoard.isEmpty { miniGameBoard = [] }
+            if miniGameYesterdayWinner != nil { miniGameYesterdayWinner = nil }
+            if !miniGameBoardLoaded { miniGameBoardLoaded = true }
+            return
+        }
         do {
             let entries = try await withSessionRetry { activeSession in
-                try await service.fetchMiniGameBoard(accessToken: activeSession.accessToken, kind: kind, day: nil)
+                if let scope = rankArgs.scope {
+                    return try await service.fetchMiniGameBoard(accessToken: activeSession.accessToken, kind: kind, day: nil,
+                                                                scope: scope, teamID: rankArgs.teamID)
+                }
+                return try await service.fetchMiniGameBoard(accessToken: activeSession.accessToken, kind: kind, day: nil)
             }
-            guard generation == sessionGeneration, kind == miniGameKind else { return }
+            guard generation == sessionGeneration, kind == miniGameKind, rankKey == rankArgumentsKey else { return }
             let sorted = entries.sortedForMiniGameBoard()
             if miniGameBoard != sorted { miniGameBoard = sorted }
             if !miniGameBoardLoaded { miniGameBoardLoaded = true }
@@ -899,9 +916,13 @@ extension WorkTimerStore {
         }
         // 어제 1등(상품 표시). 실패해도 위 순위는 이미 반영됐다.
         let winner = try? await withSessionRetry { activeSession in
-            try await service.fetchMiniGameYesterdayWinner(accessToken: activeSession.accessToken, kind: kind)
+            if let scope = rankArgs.scope {
+                return try await service.fetchMiniGameYesterdayWinner(accessToken: activeSession.accessToken, kind: kind,
+                                                                      scope: scope, teamID: rankArgs.teamID)
+            }
+            return try await service.fetchMiniGameYesterdayWinner(accessToken: activeSession.accessToken, kind: kind)
         }
-        guard generation == sessionGeneration, kind == miniGameKind else { return }
+        guard generation == sessionGeneration, kind == miniGameKind, rankKey == rankArgumentsKey else { return }
         if let winner, miniGameYesterdayWinner != winner { miniGameYesterdayWinner = winner }
         if winner == nil, miniGameYesterdayWinner != nil { miniGameYesterdayWinner = nil }
     }
@@ -949,11 +970,22 @@ extension WorkTimerStore {
         if !miniGameAllTimeLoading { miniGameAllTimeLoading = true }
         if miniGameAllTimeFailed { miniGameAllTimeFailed = false }
         defer { if kind == miniGameKind, miniGameAllTimeLoading { miniGameAllTimeLoading = false } }
+        let rankArgs = rankArguments
+        let rankKey = rankArgumentsKey
+        if rankScopeNeedsGroup {
+            if !miniGameAllTimeBoard.isEmpty { miniGameAllTimeBoard = [] }
+            if !miniGameAllTimeLoaded { miniGameAllTimeLoaded = true }
+            return
+        }
         do {
             let entries = try await withSessionRetry { activeSession in
-                try await service.fetchMiniGameAllTimeBoard(accessToken: activeSession.accessToken, kind: kind)
+                if let scope = rankArgs.scope {
+                    return try await service.fetchMiniGameAllTimeBoard(accessToken: activeSession.accessToken, kind: kind,
+                                                                       scope: scope, teamID: rankArgs.teamID)
+                }
+                return try await service.fetchMiniGameAllTimeBoard(accessToken: activeSession.accessToken, kind: kind)
             }
-            guard generation == sessionGeneration, kind == miniGameKind else { return }
+            guard generation == sessionGeneration, kind == miniGameKind, rankKey == rankArgumentsKey else { return }
             // 뒤에 떠난 받기가 이미 반영됐으면 이 (옛) 응답은 버린다 — 새 표를 옛 표로 덮지 않는다.
             guard serial > miniGameAllTimeAppliedSerial else { return }
             miniGameAllTimeAppliedSerial = serial

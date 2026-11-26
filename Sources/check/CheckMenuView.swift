@@ -608,7 +608,7 @@ struct CheckMenuView: View {
             || store.isInsightsPanelVisible || store.isUltraPanelVisible
             || store.isMessagePanelVisible || store.isFeedbackPanelVisible
             || store.isCharacterPanelVisible || store.isShopPanelVisible
-            || store.isMissionPanelVisible
+            || store.isMissionPanelVisible || store.isGroupPanelVisible
     }
 
     /// 위 목록이 세는 **패널 깃발의 이름들**(테스트가 읽는 유일한 권위).
@@ -627,7 +627,9 @@ struct CheckMenuView: View {
         // 상점(v0.3.17). 진입점은 헤더의 루비 잔량 칩이지만, 팝오버 자리를 먹는 것은 같다.
         "isShopPanelVisible",
         // 미션(v0.3.56 — 레일 [미션]). 3시간 줄 · 이번 주 근무 줄 · 방금 받은 안내가 울트라 화면에서 이리로 왔다.
-        "isMissionPanelVisible"
+        "isMissionPanelVisible",
+        // 그룹 화면(그룹 개편 M4 — 찾기 · 코드 · 만들기 / 고른 그룹 설정). 문은 그룹 고르기 줄과 개인 홈 카드다.
+        "isGroupPanelVisible"
     ]
 
     /// 토큰 소모량 행은 홈(팀 목록) 화면의 구성요소다 — 하위 패널이 열리면 감춘다. 패널이 쓸 세로 공간을
@@ -662,8 +664,19 @@ struct CheckMenuView: View {
         // 안 세면 쓰는 사람의 창이 상한을 넘는다(토큰 행이 겪은 바로 그 회귀).
         // v0.3.46: 카드가 제공자 수만큼 자라므로 **그 수를 세서** 예산에 넣는다(한 줄 고정이 아니다).
         let aiLimitRow = showsAILimitRow ? Self.aiLimitCardHeight(providers: aiLimitProviderCount) : 0
-        let goalEditor = (store.isEditingWeeklyGoal || previewGoalEditing) ? Self.goalEditorHeight : 0
-        return topBannerHeight + tokenRow + aiLimitRow + goalEditor
+        // 편집 줄은 연필이 있을 때만 그려진다(HeaderGoalSection) — 예산도 같은 술어로(그룹원이 되면 줄 없이 높이만 남지 않게).
+        // legacy 는 연필이 늘 있어(canEditSelectedGroupGoal 참) 지금 식 그대로다.
+        let goalEditor = ((store.isEditingWeeklyGoal && store.canEditSelectedGroupGoal) || previewGoalEditing)
+            ? Self.goalEditorHeight : 0
+        // 그룹 고르기 줄(그룹 개편 M4 — 현황 패널 위, 홈에서만). 그릴 때만 센다(짝 게이트 — `showsGroupSwitcherRow`).
+        let groupBar = showsGroupSwitcherRow ? GroupScreenBudget.switcherChromeHeight : 0
+        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupBar
+    }
+
+    /// 그룹 고르기 줄을 홈에 세우는가 — 그룹 화면 문이 열렸고 고른 그룹이 있으며 하위 패널이 닫혀 있을 때(그 자리는 패널이 쓴다).
+    /// 켜는 날 전(legacy)에는 언제나 거짓이라 지금 화면 · 예산이 그대로다.
+    private var showsGroupSwitcherRow: Bool {
+        !isSubPanelOpen && store.showsGroupSwitcher
     }
 
     // 배너 표시용 버전 문자열("v" 접두 정규화). 실 감지가 없으면(미리보기) 폴백 버전으로 렌더한다.
@@ -720,6 +733,9 @@ struct CheckMenuView: View {
             // 툴팁 말풍선 레이어(v0.3.25) — 팝오버 루트. 창 전체를 덮는 가장 바깥 시각 체인 뒤라, 목록 ScrollView·카드 clipShape
             // 안의 버튼도 말풍선이 잘리지 않고 창 가장자리(오른쪽 레일·하단 푸터) 안으로 배치된다(CheckTooltip.swift).
             .checkTooltipLayer()
+            // 그룹 신고 · 그룹에서 내리기 결과 한 줄(그룹 개편 SF-06 · GR-09) — 덧그림이라 창 높이 예산을 바꾸지 않는다. 결과가 없으면 아무것도 안 그린다.
+            // 툴팁 레이어 뒤에 단다 — 레이어는 가장 바깥 시각 체인(배경 · 전경색) 바로 뒤여야 한다(V0325 계약).
+            .overlay(alignment: .bottom) { GroupReportToast(store: store) }
             // 사람 아바타의 캐릭터 한 표(2026-09-20) — 팝오버 루트 한 곳에서 건다. 이 아래 모든 사람 아바타가 사진 → 착용 캐릭터 →
             // 이니셜 순으로 그린다(CheckAvatarView.swift 머리 주석). 빠지면 컴파일·스토어 테스트는 초록인 채 전원 이니셜이다.
             .appUserAvatarCharacters(from: store)
@@ -933,6 +949,7 @@ struct CheckMenuView: View {
                             // 원본 leaderboard 는 스토어에 보존하고, 표시 시점에 0시간 타팀만 숨긴다(내 팀은 0이어도 유지).
                             entries: leagueDisplay.entries,
                             myTeamID: store.currentTeamID,
+                            myGroupIDs: store.leagueMyGroupIDs,
                             fallbackStatus: store.syncMessage,
                             unfilteredCount: leagueDisplay.unfilteredCount,
                             // 뒤로도 토글과 같은 닫기 경로를 타야 보던 주가 남지 않는다(다음에 열면 늘 이번 주).
@@ -959,7 +976,10 @@ struct CheckMenuView: View {
                             // 없다 — 자세한 근거는 `leagueClockNow` 주석.
                             now: { store.leagueClockNow },
                             extraChromeHeight: listExtraChromeHeight,
-                            clipsOverflowInsteadOfScroll: previewClipsOverflowList
+                            clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                            groupWording: store.showsGroupScreens,
+                            offersNameReport: { store.offersGroupNameReport(teamID: $0) },
+                            onReportName: { store.sendGroupReport(.groupName(teamID: $0), reason: $1) }
                         )
                     } else if store.isTokenBoardVisible {
                         // AI 토큰 순위 페이지(앱 사용자 전체 공개). 리그와 같은 뼈대(뒤로 + 제목 + 고정 행높이 리스트/스크롤).
@@ -980,8 +1000,10 @@ struct CheckMenuView: View {
                             isMyUsagePublic: store.tokenUsagePublic,
                             // 뒤로도 토글과 같은 닫기 경로를 타야 보던 과거 달이 남지 않는다(다음에 열면 늘 이번 달).
                             onBack: { store.closeTokenBoard() },
-                            extraChromeHeight: listExtraChromeHeight,
-                            clipsOverflowInsteadOfScroll: previewClipsOverflowList
+                            // 범위 줄(그룹 개편 RK-01)이 서면 그 높이만큼 행수를 줄인다(창 700pt 상한).
+                            extraChromeHeight: listExtraChromeHeight + (store.showsRankScopePicker ? RankScopeLayout.rowChrome : 0),
+                            clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                            rankScope: store.showsRankScopePicker ? RankScopeHeader(store: store, board: .token) : nil
                         )
                     } else if store.isPokePanelVisible {
                         // 콕찌르기 페이지(앱 사용자 전체 목록). 리그/토큰 보드와 같은 뼈대. store 값을 값+클로저로만 넘겨
@@ -1183,7 +1205,28 @@ struct CheckMenuView: View {
                             // 얻을 길이 안 보이는 황금 · 무지개 아잉이(그 캐릭터를 안 내는 뽑기 · 뽑기 없는 서버)는 카드째 뺀다 — 폰 고르기와 같은 규칙(v0.3.54 · v0.3.59).
                             isListed: { store.isCharacterListed($0) }
                         )
+                    } else if store.isGroupPanelVisible {
+                        // 그룹 화면(그룹 개편 M4). 여는 문(`openGroupPanel`)이 그룹 화면 문(groups_ui)을 보므로 켜는 날 전엔 서지 않는다.
+                        GroupPanel(
+                            store: store,
+                            extraChromeHeight: listExtraChromeHeight,
+                            clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                            onBack: { store.closeGroupPanel() }
+                        )
+                        .environment(\.groupPlainFieldPreview, previewPlainTextEditors)
+                    } else if let question = store.pendingAccountQuestion {
+                        // 첫 로그인 한 번 묻기(그룹 개편 화면 2 — 별명 · 만 14세/약관 · AI 토큰 '모을까요'). 팀 카드 자리를 빌린다 —
+                        // 근무 단추(위 헤더 카드)는 그대로다. 그룹 화면 문(groups_ui)이 닫혀 있으면 서지 않는다(legacy 그림 그대로).
+                        AccountQuestionCard(store: store, question: question)
+                    } else if store.showsPersonalHome {
+                        // 그룹 없는 개인(GR-02 · DV-04): 팀 카드 자리에 개인 카드 — '그룹에 들면 함께 보여요' + 찾기/코드/만들기 입구.
+                        // 근무 단추는 위 헤더 카드에 그대로 있다(막지 않는다).
+                        PersonalHomeCard(store: store)
                     } else {
+                        // 그룹 고르기 칩(PR-03 — 처음 든 그룹 먼저). 켜는 날 전엔 서지 않는다(`showsGroupSwitcherRow`).
+                        if showsGroupSwitcherRow {
+                            GroupSwitcherBar(store: store)
+                        }
                         // store 를 통째로 내려보내 초단위(displayNow) 의존을 잎 뷰로 격리한다 — TeamPanel 본체는
                         // displayNow 를 읽지 않으므로 매초 재정렬/재계산이 사라진다.
                         TeamPanel(
@@ -1342,8 +1385,9 @@ struct CheckMenuSideRail: View {
             .background(DailyMissionRolloverWake(store: store))
             CheckMenuRailButton(
                 icon: "chart.bar.xaxis",
-                label: "팀 현황",
-                help: "팀별 현황",
+                // 그룹 개편(DV-09): 그룹 화면 문이 열리면 '팀' → '그룹'(legacy 는 지금 글자 그대로).
+                label: store.showsGroupScreens ? "그룹 현황" : "팀 현황",
+                help: store.showsGroupScreens ? "그룹별 현황" : "팀별 현황",
                 isActive: store.isLeaderboardVisible
             ) {
                 store.toggleLeaderboard()
@@ -2063,11 +2107,38 @@ private struct HeaderGoalSection: View {
     }
 
     var body: some View {
+        if store.showsPersonalHome {
+            personalCaption
+        } else {
+            goalBody
+        }
+    }
+
+    /// 개인(그룹 없음 — 그룹 개편 PR-04): 목표 고리가 없다. 진행 바 · '/ N시간' · 퍼센트 · 연필 없이 '이번 주' 누적과 연속 칩만.
+    /// 높이는 목표 줄과 같게 둔다(바 5 + 간격 4 + 캡션 18) — 개인 ↔ 그룹을 오갈 때 헤더가 튀지 않게.
+    private var personalCaption: some View {
+        let worked = store.myLiveWeeklySeconds
+        return HStack(spacing: 4) {
+            Text("이번 주 \(MenuBarStatusFormatter.hoursMinutes(worked))")
+                .font(.caption2)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .lineLimit(1)
+                .layoutPriority(1)
+            HeaderStreakChip(store: store)
+            Spacer(minLength: 4)
+        }
+        .frame(height: 27, alignment: .bottom)
+    }
+
+    /// 연필을 보이는가. 켜는 날 전(legacy)은 지금처럼 늘(팀원 누구나), group 모드는 그룹장 · 부그룹장만(PR-04 — 스토어 판정 한 곳).
+    private var canEditGoal: Bool { store.canEditSelectedGroupGoal }
+
+    private var goalBody: some View {
         let worked = store.myLiveWeeklySeconds
         let goalSeconds = store.teamGoalSeconds
         let goal = TeamWeeklyGoal(workedSeconds: worked, goalSeconds: goalSeconds)
         // 편집 행은 캡션 아래로만 자란다(상단 앵커 원칙 — 위 콘텐츠를 밀지 않는다).
-        VStack(spacing: 8) {
+        return VStack(spacing: 8) {
             VStack(spacing: 4) {
                 // 슬림 진행 바(카드 폭 전체). 달성 시 working, 미달 시 accent 로 채운다(트랙은 기존 게이지 관례).
                 GeometryReader { proxy in
@@ -2111,12 +2182,16 @@ private struct HeaderGoalSection: View {
                     // 주간 목표는 팀원 누구나 바꿀 수 있다 — 캡션 % 옆 작은 연필로 편집 행을 연다.
                     // 표준 IconButton(27pt)은 caption2 행 높이를 홀로 키워 캡션 줄 간격이 어색해지므로,
                     // 캡션 높이에 맞춘 소형(18pt) 버튼을 쓴다.
-                    HeaderCaptionIconButton(icon: "pencil", help: "주간 목표 수정", isActive: isEditingGoal) {
-                        toggleEditing()
+                    if canEditGoal {
+                        HeaderCaptionIconButton(icon: "pencil", help: "주간 목표 수정", isActive: isEditingGoal) {
+                            toggleEditing()
+                        }
                     }
                 }
+                // 연필이 없는 줄(그룹원 — PR-04)도 연필 줄과 같은 높이(18pt)를 지킨다 — 그룹을 바꿀 때 헤더가 튀지 않게.
+                .frame(minHeight: canEditGoal ? nil : 18)
             }
-            if isEditingGoal {
+            if isEditingGoal, canEditGoal {
                 goalEditor
             }
         }
@@ -2411,8 +2486,14 @@ private struct TeamPanel: View {
     }
 
     // 참여코드를 보유(소속 팀원이면 로드됨)했을 때 키 버튼/인라인 행을 노출한다 — owner 뿐 아니라 팀원 누구나.
+    // 그룹 모드에서는 이 칸이 고른 그룹의 초대 코드 거울이다(꺼낼 수 있는 사람에게만 값이 온다 — 계약 §3-2).
     private var canRevealCode: Bool {
         store.myTeamInviteCode != nil
+    }
+
+    /// 코드 이름 — 지금은 "참여코드", 그룹 화면 문이 열리면 "초대 코드"(DV-09).
+    private var codeLabel: String {
+        store.showsGroupScreens ? GroupScreenCopy.inviteCodeLabel : "참여코드"
     }
 
     var body: some View {
@@ -2434,7 +2515,7 @@ private struct TeamPanel: View {
                 if canRevealCode {
                     IconButton(
                         icon: showsInviteCode ? "key.fill" : "key",
-                        help: showsInviteCode ? "참여코드 숨기기" : "참여코드 보기",
+                        help: showsInviteCode ? "\(codeLabel) 숨기기" : "\(codeLabel) 보기",
                         tint: showsInviteCode ? CheckTheme.accent : CheckTheme.secondaryText
                     ) {
                         showsInviteCode.toggle()
@@ -2451,7 +2532,7 @@ private struct TeamPanel: View {
             .frame(minHeight: 27)
             // 참여코드 인라인 행은 헤더 아래에만 나타나 상단 앵커 원칙(아래로만 성장)을 지킨다.
             if canRevealCode, showsInviteCode, let inviteCode = store.myTeamInviteCode {
-                InviteCodeInlineRow(code: inviteCode)
+                InviteCodeInlineRow(code: inviteCode, label: codeLabel)
             }
             // 내 진행률은 헤더(내 박스)로 옮겼고, 팀원 각자의 진행률 바는 각 팀원 행 밑에 붙는다 — 단독 게이지 없음.
             PanelDivider()
@@ -2512,7 +2593,8 @@ private struct TeamPanel: View {
         let myUserID = store.session?.userID
         VStack(spacing: Self.rowSpacing) {
             if sortedMembers.isEmpty {
-                TeamMemberRow(name: "팀원", presence: .offWork, primaryDetail: store.syncMessage)
+                TeamMemberRow(name: store.showsGroupScreens ? GroupScreenCopy.personalMemberPlaceholder : "팀원",
+                              presence: .offWork, primaryDetail: store.syncMessage)
                     .frame(height: CheckTheme.memberRowHeight)
             } else {
                 ForEach(sortedMembers) { member in
@@ -2561,8 +2643,9 @@ private struct TeamWorkingCountChip: View {
 
     var body: some View {
         let now = store.displayNow
-        // 라이브 근무(activeWorking)만 집계한다. 연결 끊김은 제외.
-        CountChip(count: store.teamMembers.filter { $0.presence(now: now) == .activeWorking }.count)
+        // 라이브 근무(activeWorking)만 집계한다. 연결 끊김은 제외. 그룹 모드는 보이기를 끈 사람 · 오래된 신호를 덧씌운 판정이다
+        // (`displayPresence` — 켜는 날 전에는 `presence(now:)` 그대로).
+        CountChip(count: store.teamMembers.filter { store.displayPresence(of: $0, now: now) == .activeWorking }.count)
     }
 }
 
@@ -2595,10 +2678,32 @@ private struct TeamMemberLiveRow: View {
 
     var body: some View {
         let now = store.displayNow
-        let presence = member.presence(now: now)
+        if store.groupRowOverlay(for: member.id)?.hidden == true {
+            // 이 그룹에 근무를 안 보이는 사람(PR-02 · 차단 사이 · 정지 — 계약 §13-6 K): 이름만 남기고 근무 칸은 지어내지 않는다.
+            TeamMemberRow(
+                name: member.name,
+                userID: member.id,
+                avatarURL: member.avatarURL,
+                presence: .offWork,
+                primaryDetail: GroupScreenCopy.hiddenWork,
+                isMe: isMe,
+                onPickAvatar: isMe ? onPickAvatar : nil,
+                presenceLabelOverride: GroupScreenCopy.hiddenChip
+            )
+        } else {
+            liveRow(now: now)
+        }
+    }
+
+    @ViewBuilder
+    private func liveRow(now: Date) -> some View {
+        // 그룹 모드는 보드 원본의 '오래된 신호'를 덧씌운다(`displayPresence` — 켜는 날 전에는 `presence(now:)` 그대로).
+        let presence = store.displayPresence(of: member, now: now)
+        let weekly = store.displayWeeklySeconds(of: member, now: now)
+        let groupStale = store.groupRowOverlay(for: member.id)?.stale == true
         // 이 팀원의 1인당 목표 진행 비율(0~1 클램프). 라이브 주간 누적/목표 — displayNow 파생이라 이 잎 뷰가 읽는다.
         let goalFraction = TeamWeeklyGoal(
-            workedSeconds: member.liveWeeklyDurationSeconds(now: now),
+            workedSeconds: weekly,
             goalSeconds: teamGoalSeconds
         ).progress
         TeamMemberRow(
@@ -2606,9 +2711,12 @@ private struct TeamMemberLiveRow: View {
             userID: member.id,
             avatarURL: member.avatarURL,
             presence: presence,
-            primaryDetail: Self.primaryDetail(member, presence: presence, now: now),
-            secondaryDetail: Self.secondaryDetail(member, presence: presence, now: now),
-            meetsWeeklyGoal: member.hasMetWeeklyGoal(goalSeconds: teamGoalSeconds, now: now),
+            primaryDetail: Self.primaryDetail(member, presence: presence, now: now, weeklySeconds: weekly),
+            // 그룹 보드의 오래된 신호는 시각을 안 준다(SF-03) — '마지막 확인 N분 전' 대신 시각 없는 한 줄.
+            secondaryDetail: groupStale ? GroupScreenCopy.staleSignal : Self.secondaryDetail(member, presence: presence, now: now),
+            meetsWeeklyGoal: groupStale
+                ? (teamGoalSeconds > 0 && weekly >= teamGoalSeconds)
+                : member.hasMetWeeklyGoal(goalSeconds: teamGoalSeconds, now: now),
             goalFraction: goalFraction,
             isMe: isMe,
             onPickAvatar: isMe ? onPickAvatar : nil
@@ -2634,8 +2742,11 @@ private struct TeamMemberLiveRow: View {
         member.liveWeeklyDurationSeconds(now: now)
     }
 
-    private static func primaryDetail(_ member: TeamMemberStatus, presence: MemberPresence, now: Date) -> String {
-        let weekly = "주 \(MenuBarStatusFormatter.hoursMinutes(displayWeeklySeconds(member, presence: presence, now: now)))"
+    /// `weeklySeconds`: 호출부가 이미 구한 주간 누적(그룹 보드의 오래된 신호는 보드 시각에 멈춘 값 — `store.displayWeeklySeconds`).
+    /// 켜는 날 전에는 `displayWeeklySeconds` 와 같은 값이다.
+    private static func primaryDetail(_ member: TeamMemberStatus, presence: MemberPresence, now: Date,
+                                      weeklySeconds: Int? = nil) -> String {
+        let weekly = "주 \(MenuBarStatusFormatter.hoursMinutes(weeklySeconds ?? displayWeeklySeconds(member, presence: presence, now: now)))"
         switch presence {
         case .offWork:
             return weekly
@@ -2733,6 +2844,8 @@ private struct LeaderboardPanel: View {
     let entries: [TeamLeaderboardEntry]
     // 우리 팀 id(칩 표시 판정용). 무소속이면 nil 이라 어떤 행에도 칩이 붙지 않는다.
     var myTeamID: String? = nil
+    // 그룹 개편(PR-03): 내가 든 다른 그룹 줄들(줄의 is_mine · 내 목록). legacy 는 빈 집합 — 칩은 지금처럼 myTeamID 하나뿐.
+    var myGroupIDs: Set<String> = []
     // 아직 로드 전/실패 시 빈 목록 자리에 표시할 안내 문구.
     let fallbackStatus: String
     // 필터 전(원본) 팀 수. >0 인데 표시 목록이 비면 '0시간 필터로 전부 숨겨진' 것이므로 중립 문구를 쓴다(아래).
@@ -2765,8 +2878,18 @@ private struct LeaderboardPanel: View {
     var extraChromeHeight: CGFloat = 0
     // 스냅샷 전용: 초과 리스트를 ScrollView 대신 클립으로 그린다(ImageRenderer 육안 확인용). 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    // 그룹 개편(DV-09): 그룹 화면 문이 열렸으면 화면 글자의 '팀'을 '그룹'으로 읽는다(legacy = false — 한 글자도 안 바뀐다).
+    var groupWording: Bool = false
+    // 그룹 개편(GR-09): 줄 우클릭 [그룹 이름 신고하기]. 판정 · 보내기는 스토어가 한다(legacy = 늘 거짓 — 메뉴 없음).
+    var offersNameReport: (String) -> Bool = { _ in false }
+    var onReportName: (String, ContentReportReason) -> Void = { _, _ in }
     // 재오픈 때 얼어 있던 시계를 되살리기 위한 재평가 트리거(body 첫 줄 주석 참고). 값은 안 쓴다.
     @Environment(\.controlActiveState) private var controlActiveState
+
+    /// 화면 글자의 '팀' → '그룹'(그룹 화면 문이 열렸을 때만 — DV-09).
+    private func word(_ text: String) -> String {
+        groupWording ? text.replacingOccurrences(of: "팀", with: "그룹") : text
+    }
 
     // 팀 행 고정 높이·간격. 팀원 행보다 높다(아바타 + 이름/시간 + 게이지 + 캡션 3단).
     private static let rowHeight: CGFloat = 58
@@ -2805,7 +2928,7 @@ private struct LeaderboardPanel: View {
         //   버튼 배선이 바뀌는 순간 조용히 같이 뒤집힌다. 주는 주 키로 판정한다.
         let isPastWeek = !TeamLeagueWeekNavigator.isCurrentWeek(weekKey, now: now)
         // 과거 주 머리글 아래 한 줄(이번 주는 nil).
-        let weekNote = LeagueWeekNote.text(isPastWeek: isPastWeek, myTeamMissing: myTeamMissing)
+        let weekNote = LeagueWeekNote.text(isPastWeek: isPastWeek, myTeamMissing: myTeamMissing).map(word)
         // ◂ 는 과거로(6주 전에서 비활성), ▸ 는 현재 쪽으로(이번 주면 비활성 — 미래는 볼 수 없다).
         let canStepBack = TeamLeagueWeekNavigator.canStepBack(from: weekKey, now: now)
         let canStepForward = TeamLeagueWeekNavigator.canStepForward(from: weekKey, now: now)
@@ -2823,7 +2946,7 @@ private struct LeaderboardPanel: View {
                         IconButton(icon: "arrowtriangle.left.fill", help: "이전 주", enabled: canStepBack) { onStepWeek(-1) }
                     }
                     // 이번 주에는 "팀별 이번 주" — 제목 문자열이 예전과 **한 글자도 다르지 않다**.
-                    Text("팀별 \(TeamLeagueWeekNavigator.displayTitle(weekKey, now: now))")
+                    Text("\(groupWording ? "그룹" : "팀")별 \(TeamLeagueWeekNavigator.displayTitle(weekKey, now: now))")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(CheckTheme.primaryText)
                         .lineLimit(1)
@@ -2885,13 +3008,13 @@ private struct LeaderboardPanel: View {
                 // 원본에 팀이 있었는데 표시 목록이 비면 필터로 전부 숨겨진 것 — 중립 문구. 원본도 비면 로드 전/실패로
                 // 보고 fallbackStatus(동기화 상태 문구)를 쓴다(결정적 판정은 LeaderboardEmptyMessage 로 격리).
                 HStack(spacing: 8) {
-                    Text(LeaderboardEmptyMessage.text(
+                    Text(word(LeaderboardEmptyMessage.text(
                         isPastWeek: isPastWeek,
                         unfilteredCount: unfilteredCount,
                         isLoading: isLoading,
                         hasFailed: hasFailed,
                         fallbackStatus: fallbackStatus
-                    ))
+                    )))
                         .font(.caption)
                         .foregroundStyle(CheckTheme.secondaryText)
                     Spacer(minLength: 4)
@@ -2909,6 +3032,9 @@ private struct LeaderboardPanel: View {
                         entry: entry,
                         center: entry.center,
                         isMyTeam: entry.id == myTeamID,
+                        isMyGroup: myGroupIDs.contains(entry.id),
+                        myChipText: groupWording ? "내 그룹" : "우리 팀",
+                        onReport: offersNameReport(entry.id) ? { onReportName(entry.id, $0) } : nil,
                         now: now
                     )
                         .frame(height: Self.rowHeight)
@@ -3017,6 +3143,8 @@ private struct TokenBoardPanel: View {
     var extraChromeHeight: CGFloat = 0
     // 스냅샷 전용: 초과 리스트를 ScrollView 대신 클립으로 그린다(ImageRenderer 육안 확인용). 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    // 그룹 개편(RK-01): [그룹 | 전체] 범위 줄. nil = 지금 화면(legacy · 문 닫힘 — 줄도 높이도 없다).
+    var rankScope: RankScopeHeader? = nil
 
     // 토큰 행은 프로필 카드(RoundedRectangle 테두리 + 내부 패딩 + 좌측 악센트 바)라 밋밋한 한 줄보다 높다.
     // 우측이 "이번 달 총량 + 오늘 +N" 2줄로 커져(카드당 한 줄 추가) 아바타(30pt) 위아래 여백과 함께 수납하도록 62pt로 둔다.
@@ -3058,6 +3186,9 @@ private struct TokenBoardPanel: View {
                 // 순위판을 볼 때마다 손 닿는 곳에 있을 이유가 없고, 같은 스위치가 두 군데 있으면 언젠가 어긋난다.
                 // Spacer 는 남긴다: 제목이 짧은 달에도 월 이동 버튼 묶음이 왼쪽에 붙어 있어야 한다.
                 Spacer(minLength: 2)
+            }
+            if let rankScope {
+                RankScopeRow(header: rankScope)
             }
             PanelDivider()
             entryList
@@ -3102,7 +3233,11 @@ private struct TokenBoardPanel: View {
     @ViewBuilder
     private var rows: some View {
         VStack(spacing: Self.rowSpacing) {
-            if sortedEntries.isEmpty {
+            if sortedEntries.isEmpty, let rankScope, let note = rankScope.emptyNote {
+                // 그룹 개편(RK-01 · §13-6 H): 개인의 [그룹] 판 · 스위치를 안 켠 [전체] 판은 '왜 비었는가'를 먼저 말한다.
+                RankScopeEmptyRow(header: rankScope, note: note)
+                    .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+            } else if sortedEntries.isEmpty {
                 // 로드 성공했는데 비면 '아직 아무도 안 올림'(이번 달)/'기록 없음'(과거 달), 진행중이면 "불러오는 중…",
                 // 실패면 실패 문구 + [다시 시도]. 결정적 판정은 TokenBoardEmptyMessage 로 격리한다.
                 HStack(spacing: 8) {
@@ -5064,21 +5199,24 @@ struct InsightsPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 // 목표 대비 진행 바 — 달성이면 working, 미달이면 accent(헤더 목표 바와 같은 관례).
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(CheckTheme.trackFill)
-                        Capsule()
-                            .fill(retro.metGoal ? CheckTheme.working : CheckTheme.accent)
-                            .frame(width: max(0, proxy.size.width * Self.progress(retro)))
+                // 목표가 없으면(그룹 개편 개인 — `insightsGoalSeconds` 0) 바 · 목표 줄을 그리지 않는다. legacy 는 늘 목표가 있다.
+                if retro.goalSeconds > 0 {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(CheckTheme.trackFill)
+                            Capsule()
+                                .fill(retro.metGoal ? CheckTheme.working : CheckTheme.accent)
+                                .frame(width: max(0, proxy.size.width * Self.progress(retro)))
+                        }
                     }
+                    .frame(height: 5)
+                    Text(Self.goalLine(retro))
+                        .font(.caption2)
+                        .foregroundStyle(retro.metGoal ? CheckTheme.working : CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                .frame(height: 5)
-                Text(Self.goalLine(retro))
-                    .font(.caption2)
-                    .foregroundStyle(retro.metGoal ? CheckTheme.working : CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
                 if let deltaLine = Self.deltaLine(retro) {
                     Text(deltaLine)
                         .font(.caption2)
@@ -6332,6 +6470,31 @@ private struct LoginPanel: View {
                 BrandHeader(subtitle: "팀 생성 완료")
                 PanelDivider()
                 CreatedTeamCodeCard(code: code) { store.dismissCreatedTeamCode() }
+            } else if store.loginUsesSocialOnly {
+                // 그룹 개편(§13-5 · AU-01 · AU-02): 서버가 소셜 가입을 연 판 — 새 가입은 구글 · 애플 단추만, 이메일은 기존 계정 로그인만.
+                BrandHeader(subtitle: mode == .signUp ? GroupAccountCopy.socialSignUpLead : "근무 타이머")
+                PanelDivider()
+                if mode == .signUp {
+                    GroupSignUpChecks(state: store.groupAccount)
+                    SocialLoginButtons(store: store, signUp: true)
+                    Text(GroupAccountCopy.emailOnlyForExisting)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    SocialLoginButtons(store: store, signUp: false)
+                    Text(GroupAccountCopy.emailSignInDivider)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .frame(maxWidth: .infinity)
+                    credentialFields
+                    primaryButton
+                        .disabled(!canSubmitPrimary)
+                }
+                AuthStatusLine(message: store.syncMessage)
+                    .opacity(store.syncMessage == "로그인 필요" ? 0 : 1)
+                    .accessibilityHidden(store.syncMessage == "로그인 필요")
+                switchLink
             } else {
                 BrandHeader(subtitle: subtitle)
                 PanelDivider()
@@ -6342,7 +6505,8 @@ private struct LoginPanel: View {
                     .disabled(!canSubmitPrimary)
                 // 약관 동의 한 줄(v0.3.51 — 심사 지침 1.2 · 5.1.1(i)). **계정이 실제로 만들어지는 가입 폼에만** 선다(폰과 같은 자리 —
                 // 가입 버튼 바로 아래). 두 낱말이 곧 링크다(`SignUpTermsNotice`).
-                if mode == .signUp {
+                // 그룹 모드 이메일 가입은 이 한 줄 대신 약관 동의 체크 칸을 든다(`GroupSignUpChecks`).
+                if mode == .signUp, !store.loginUsesGroupSignup {
                     SignUpTermsNotice()
                 }
                 // 상태 배너 슬롯은 항상 확보하고 메시지 유무는 opacity로만 토글한다 — 오류 배너 등장 시 창 튐 제거.
@@ -6364,6 +6528,8 @@ private struct LoginPanel: View {
         .panelStyle()
         .animation(.easeInOut(duration: 0.22), value: mode)
         .animation(.easeInOut(duration: 0.22), value: store.isCreateTeamMode)
+        // 로그인 전 판 정보(소셜 · 그룹 가입 문)는 이 화면이 묻지 않는다 — `client_release('macos')` 는 막기 갈래의 5분 박자 한 곳이
+        // 내고(합칠 때 `adoptPreLoginRelease` 로 넘긴다), 이 화면은 그 값만 읽는다. 같은 요청을 두 벌로 내지 않는다(검토 ui#2).
     }
 
     private var subtitle: String {
@@ -6371,6 +6537,7 @@ private struct LoginPanel: View {
         case .signIn:
             return "팀 근무 타이머"
         case .signUp:
+            if store.loginUsesGroupSignup { return "계정을 만들어요" }
             return store.isCreateTeamMode ? "새 팀을 만들어요" : "팀 코드로 합류해요"
         }
     }
@@ -6418,7 +6585,11 @@ private struct LoginPanel: View {
             if mode == .signIn {
                 PasswordResetEntryLink(email: store.email) { store.beginPasswordReset(email: $0) }
             }
-            if mode == .signUp {
+            if mode == .signUp, store.loginUsesGroupSignup {
+                // 그룹 개편(MV-03 · SF-09): 팀 코드 · 새 팀 · 센터 칸이 없다 — 초대 코드(선택) + 만 14세 · 약관 동의.
+                GroupSignUpInviteField(state: store.groupAccount)
+                GroupSignUpChecks(state: store.groupAccount)
+            } else if mode == .signUp {
                 // 자리는 **비밀번호 다음 · 팀 블록 바로 위**다(별명→이메일→비밀번호→센터→팀코드).
                 // 별명 바로 뒤에 두면 Enter 로 별명→이메일→비밀번호를 훑는 키보드 체인 한가운데에
                 // 키보드로 못 닿는 칸이 끼어든다(AuthFocusField 체인엔 센터가 없다) — 사용자는 타이핑을
@@ -6481,7 +6652,7 @@ private struct LoginPanel: View {
     private var canSubmitPrimary: Bool {
         switch mode {
         case .signIn: return store.canSync
-        case .signUp: return store.canSubmitSignUp
+        case .signUp: return store.loginUsesGroupSignup ? store.canSubmitGroupSignUp : store.canSubmitSignUp
         }
     }
 
@@ -6502,7 +6673,11 @@ private struct LoginPanel: View {
         case .signIn:
             store.signIn()
         case .signUp:
-            FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUp() }
+            if store.loginUsesGroupSignup {
+                FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUpGroupMode() }
+            } else {
+                FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUp() }
+            }
         }
     }
 
@@ -6520,7 +6695,11 @@ private struct LoginPanel: View {
                 store.signIn()
             }
         case .signUp:
-            if store.isCreateTeamMode {
+            if store.loginUsesGroupSignup {
+                AuthButton(title: "가입", icon: "person.badge.plus", prominent: true) {
+                    FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUpGroupMode() }
+                }
+            } else if store.isCreateTeamMode {
                 AuthButton(title: "팀 만들고 시작하기", icon: "flag.fill", prominent: true) {
                     FeedbackReplySend.commitThenSend(slot: .authForm) { store.signUp() }
                 }
@@ -6536,7 +6715,7 @@ private struct LoginPanel: View {
     @ViewBuilder
     private var links: some View {
         VStack(spacing: 8) {
-            if mode == .signUp {
+            if mode == .signUp, !store.loginUsesGroupSignup {
                 AuthLinkButton(
                     prompt: store.isCreateTeamMode ? "" : "팀 코드가 없나요?",
                     action: store.isCreateTeamMode ? "코드로 참여하기" : "새 팀 만들기"

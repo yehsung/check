@@ -141,6 +141,13 @@ private func tvMakeStore(host: String, teamID: String?, bootstrap: AppBootstrap?
     store.currentTeamID = teamID
     store.membershipConfirmed = true
     store.appBootstrap = bootstrap
+    // group 모드면 그룹 목록이 이미 확정된 사람으로 세운다(통합 — refreshTeamStatus 가 목록이 없으면 team_mine 부터 읽는다).
+    if store.groupGates.isGroupMode, let teamID {
+        let json = #"{"status":"ok","mode":"group","teams":[{"team_id":"\#(teamID)","name":"팀","role":"member"}],"requests_out":[]}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        store.groupState.list = try? decoder.decode(GroupList.self, from: Data(json.utf8))
+    }
     store.deviceID = tvDevice
     store.clock = { clock.now }
     service.workTickGate.jitter = { 1.0 }
@@ -447,7 +454,8 @@ struct GroupWorkTickV2Tests {
         #expect(await tvRunTick(teamStore) == .fallback)
         let teamSent = tvRequests(host: teamHost, since: mark)
         #expect(teamSent.filter { $0.path == tvV2Path }.count == 1, "\(teamSent.map { "\($0.method) \($0.path)" })")
-        #expect(teamSent.contains { $0.method == "GET" && $0.path == "/rest/v1/work_statuses" }, "지금 길로 펼치지 않았다")
+        // group 모드의 펼침 길은 고른 그룹 현황(team_status_board)이다(통합 — legacy 면 지금 GET 넷).
+        #expect(teamSent.contains { $0.method == "POST" && $0.path == "/rest/v1/rpc/team_status_board" }, "그룹 현황으로 펼치지 않았다")
 
         // 개인: 펼칠 지금 길이 없다 — v2 한 번 · 직전 내 줄 그대로.
         let personalHost = "tick-v2-transient-personal"
@@ -490,14 +498,29 @@ struct GroupWorkTickV2Tests {
         let heartbeat = firstSent.first { $0.path == "/rest/v1/work_statuses" && $0.method == "POST" }
         #expect(heartbeat?.queryValue("on_conflict") == "user_id")
         #expect(store.workTickV2Gate.snapshot.disabledReason == "404 함수 없음 PGRST202")
-        #expect(store.workTickRoute == .v1(teamID: tvTeam))
+        // group 모드는 옛 work_tick 으로 돌아가지 않는다(통합 — `legacyWorkTickTeamID`: 켜는 날 옛 함수는 실행권을 잃고, 보드가 없다).
+        // 그 실행 동안은 개별 요청(사람 키) + 고른 그룹 현황(team_status_board)이다.
+        #expect(store.workTickRoute == .none)
 
         clock.now = clock.now.addingTimeInterval(30)
         mark = tvMark(host)
         await tvRunTick(store)
         let second = tvRequests(host: host, since: mark)
-        #expect(second.map(\.path) == [tvV1Path], "v2 가 없으면 지금 work_tick 이어야 한다: \(second.map { "\($0.method) \($0.path)" })")
-        #expect(service.workTickGate.snapshot.successCount == 1)
+        #expect(!second.contains { $0.path == tvV1Path || $0.path == tvV2Path },
+                "v2 가 없는 group 모드가 30초 통합을 다시 냈다: \(second.map { "\($0.method) \($0.path)" })")
+        #expect(service.workTickGate.snapshot.successCount == 0)
+
+        // 기준선: 같은 서버 · legacy 모드(켜는 날 전)의 팀 있는 사람은 v2 를 쓰지 않고 지금 work_tick 이다.
+        let legacyHost = "tick-v2-missing-team-legacy"
+        GKRecordingURLProtocol.script(host: legacyHost, method: "POST", path: tvV1Path, body: tvV1JSON())
+        let (legacyStore, legacyService) = tvMakeStore(host: legacyHost, teamID: tvTeam, bootstrap: tvBoot(mode: .legacy, personWork: true), clock: clock)
+        defer { tvCancel(legacyStore) }
+        _ = tvBeginOwnedWork(legacyStore, at: tvT0)
+        #expect(legacyStore.workTickRoute == .v1(teamID: tvTeam))
+        mark = tvMark(legacyHost)
+        await tvRunTick(legacyStore)
+        #expect(tvRequests(host: legacyHost, since: mark).map(\.path) == [tvV1Path])
+        #expect(legacyService.workTickGate.snapshot.successCount == 1)
     }
 
     @Test func missingV2ForAPersonalUserKeepsWritingWithPersonKeys() async {

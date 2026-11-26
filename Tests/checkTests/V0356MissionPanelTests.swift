@@ -300,6 +300,9 @@ enum V0356Fixture {
         ("내 기록", \.isInsightsPanelVisible), ("울트라", \.isUltraPanelVisible), ("1:1 대화", \.isMessagePanelVisible),
         ("제보", \.isFeedbackPanelVisible), ("캐릭터", \.isCharacterPanelVisible), ("상점", \.isShopPanelVisible),
         ("미션", \.isMissionPanelVisible),
+        // 그룹 화면(그룹 개편 M4). 여는 문은 그룹 화면 문(groups_ui)이 열린 group 모드에서만 연다 — 이 스위트의 스토어(legacy)로는
+        // 안 열리므로 아래 `openers` 에는 넣지 않는다. 그 문의 양방향 배타는 GroupScreensTests.groupPanelIsExclusiveWithEveryDoor 가 잰다.
+        ("그룹", \.isGroupPanelVisible),
     ]
 
     /// 다른 하위 패널을 여는 문 전부(그 문이 세우는 깃발과 함께). 울트라는 두 길 — 홈 · **콕찌르기 배지**(되살림 함정).

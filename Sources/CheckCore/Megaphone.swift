@@ -370,6 +370,10 @@ package final class MegaphoneStore {
     /// 전송이 `sent`(중복 포함)로 끝났을 때 — 보낸 본문(정규화된 것)과 서버가 준 확성기 id. 소유자가 자기 배너를 한 번 띄운다
     /// (`MegaphoneBannerStore.presentOwn` — 서버 fan-out 에는 본인이 없다). 같은 id 는 배너 스토어의 본 것 기록이 두 번 안 띄운다.
     @ObservationIgnored package var onSent: (@MainActor (_ body: String, _ megaphoneID: String?) -> Void)?
+    /// 보낼 곳이 없어 막는 이유(nil = 막지 않음 — 지금 동작). 두 단계(`requestSend` · `confirmSend`)가 **같은 문**으로 읽는다 —
+    /// 단추만 잠그면 Return(onSubmit → requestSend) 길이 새고, 막기가 서버의 '받는 사람 0' 응답 모양에 기댄다.
+    /// 맥 그룹 모드의 개인(든 그룹 없음 — MG-01 '보낼 그룹이 없어 확성기를 못 씁니다')이 꽂는다.
+    @ObservationIgnored package var sendBlockedReason: @MainActor () -> String? = { nil }
 
     /// 확성기를 보낼 그룹(그룹 개편 — group 모드 화면이 고른 값). **nil 이면 지금 바이트**(legacy · 옛 서버 — 앱 사용자 모두).
     /// 정보(`megaphone_info`)와 보내기(`send_megaphone`)가 같은 값을 싣는다. 바뀌면 화면이 `loadInfo()` 를 다시 부른다.
@@ -472,6 +476,7 @@ package final class MegaphoneStore {
     /// 첫 단계 [보내기]. **요청을 내지 않는다** — 막을 것을 지금 시계로 보고, 통과하면 확인 단계로 간다.
     package func requestSend() {
         guard !isSending, host?.session != nil else { return }
+        if let reason = sendBlockedReason() { isConfirming = false; setNotice(reason, error: true); return }
         if serverUnavailable { setNotice(MegaphoneText.unavailable, error: true); return }
         switch MegaphoneBody.validate(draft, maxLength: maxLength) {
         case .empty: setNotice(MegaphoneText.empty, error: true); return
@@ -503,6 +508,11 @@ package final class MegaphoneStore {
     @discardableResult
     package func confirmSend() -> Bool {
         guard isConfirming, !isSending, let host, host.session != nil else { return false }
+        if let reason = sendBlockedReason() {
+            isConfirming = false
+            setNotice(reason, error: true)
+            return false
+        }
         guard case .ok(let body) = MegaphoneBody.validate(draft, maxLength: maxLength) else {
             isConfirming = false
             return false

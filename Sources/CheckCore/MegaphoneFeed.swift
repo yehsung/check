@@ -374,6 +374,9 @@ package final class MegaphoneFeedStore {
     @ObservationIgnored package private(set) weak var host: (any GomokuStoreHost)?
     /// 한 쪽 크기(시험이 줄인다).
     @ObservationIgnored package var pageSize = MegaphoneFeedRules.pageSize
+    /// 지난 글을 볼 그룹(그룹 개편 — group 모드 화면이 고른 값, MG-03 '그 그룹 사람만'). **nil 이면 지금 바이트**(legacy · 옛 서버).
+    /// 바뀌면 화면이 `refresh()` 를 다시 부른다(받아 둔 줄은 다른 그룹 것이라 첫 쪽부터).
+    package var selectedTeamID: String?
 
     /// 받은 줄(최신이 먼저 · 확성기 id 로 중복 없음). **화면은 이것을 그대로 그리지 않는다** — 차단으로 걷어낸 사람은 읽는 자리에서 뺀다.
     package private(set) var items: [MegaphoneFeedItem] = []
@@ -496,13 +499,15 @@ package final class MegaphoneFeedStore {
         let me = host.session?.userID
         let cursor = tail.createdEpochUs
         let tailID = tail.megaphoneID
+        let teamID = selectedTeamID
         isLoadingMore = true
         if loadMoreFailed { loadMoreFailed = false }
         return Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 let page = try await host.withSessionRetry { session in
-                    try await service.fetchMegaphoneFeed(accessToken: session.accessToken, beforeUs: cursor, limit: limit, me: me)
+                    try await service.fetchMegaphoneFeed(accessToken: session.accessToken, beforeUs: cursor, limit: limit, me: me,
+                                                         teamID: teamID)
                 }
                 guard host.sessionGeneration == sessionGeneration, generation == self.resetGeneration else { return }
                 self.isLoadingMore = false
@@ -584,9 +589,11 @@ package final class MegaphoneFeedStore {
         let service = host.service
         let limit = pageSize
         let me = host.session?.userID
+        let teamID = selectedTeamID
         do {
             let page = try await host.withSessionRetry { session in
-                try await service.fetchMegaphoneFeed(accessToken: session.accessToken, beforeUs: nil, limit: limit, me: me)
+                try await service.fetchMegaphoneFeed(accessToken: session.accessToken, beforeUs: nil, limit: limit, me: me,
+                                                     teamID: teamID)
             }
             guard host.sessionGeneration == sessionGeneration, generation == resetGeneration else { return }
             // 페이지 열기 뒤의 첫 쪽이면 갈아 끼운다(머리말 ⑥). 표시는 **반영하는 순간** 쓴다 — 실패하면 다음 첫 쪽이 갈아 끼운다.

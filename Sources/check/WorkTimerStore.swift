@@ -116,6 +116,16 @@ final class WorkTimerStore {
     var appBootstrap: AppBootstrap?
     /// 옛 판 막기 상태(판 1 §7-2 — 막기 화면 · 메뉴바 점이 읽는다). 채우는 곳 · 막힌 동안의 동작은 WorkTimerStoreBootstrap 머리말.
     @ObservationIgnored let updateGate = UpdateGateState()
+    /// 그룹 상태 한 벌(내 그룹 목록 · 현황 원본 · 공개 목록 · 요청 …, WorkTimerStoreGroups). 팀 칸(currentTeamID …)은 고른 그룹의 거울.
+    let groupState = GroupStoreState()
+    /// 그룹 대화방(그룹 개편 M4 화면 2 — WorkTimerStoreGroupChat). 상태는 따로 두어 스토어 본문에 칸을 흩지 않는다.
+    let groupChat = GroupChatState()
+    /// 순위 그룹/전체(그룹 개편 M4 화면 2 — WorkTimerStoreGroupRank). 범위 선택 · 내 순위 스위치.
+    let groupRank = GroupRankState()
+    /// 가입 · 로그인 · 첫 로그인 한 번 묻기(그룹 개편 M4 화면 2 — WorkTimerStoreGroupAccount).
+    let groupAccount = GroupAccountState()
+    /// 그룹 신고 · 그룹 확성기 내리기 결과(WorkTimerStoreGroupReports — SF-06 · GR-09).
+    let groupReport = GroupReportState()
     /// accumulatedSeconds 가 귀속하는 KST 하루의 시작 시각. 대입/가산 지점마다 그 시점의 dayStart 로 스탬프해,
     /// 자정을 넘겨 어제 누적이 오늘 표시를 부풀리거나 새 날 마일스톤을 오발화시키지 않게 한다.
     @ObservationIgnored var accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())
@@ -1368,6 +1378,12 @@ final class WorkTimerStore {
     /// 다른 하위 패널 **전부와 양방향 배타**다(울트라 패널과 같은 규약 — 여는 자리마다 `closeMissionPanel()` 을 부른다).
     var isMissionPanelVisible = false
 
+    // ── 그룹 화면(그룹 개편 M4) ──
+    /// 그룹 화면(그룹 찾기 · 코드로 들어가기 · 만들기 / 고른 그룹 설정)이 떠 있는가. 어느 쪽인지는 `groupState.panelPage`.
+    /// 그룹 화면 문(`showsGroupScreens` = `features.groups_ui`)이 닫혀 있으면 열리지 않는다(`openGroupPanel` — 켜는 날까지 숨김).
+    /// 다른 하위 패널 **전부와 양방향 배타**다(미션 화면과 같은 규약 — 여는 자리마다 `closeGroupPanel()` 을 부른다).
+    var isGroupPanelVisible = false
+
     /// 초인종 링의 현재 상태. **W1 은 이 값을 읽기만 하고, 쓰는 것은 agent-realtime(W2)이다.**
     /// 출시 기본값 `.idle(.disabled)` 이 곧 "리얼타임 없음"이고, 그 상태에서 폴링이 예전 그대로 돈다.
     var realtimeState: RealtimeState = .idle(.disabled)
@@ -2124,7 +2140,8 @@ final class WorkTimerStore {
         guard let userID = session?.userID,
               let mine = teamMembers.first(where: { $0.id == userID })
         else {
-            return todayDuration
+            // 그룹 개편(GR-02): 개인(그룹 없음)은 명단이 없다 — group 모드면 내 근무 응답(my_work_state)으로 센다.
+            return personalLiveWeeklySeconds(now: displayNow) ?? todayDuration
         }
         return mine.liveWeeklyDurationSeconds(now: displayNow)
     }
@@ -2145,8 +2162,10 @@ final class WorkTimerStore {
     }
 
     /// 로그인은 되어 있으나 소속 팀이 없는 상태. 무소속 계정에 팀 코드 입력 패널을 띄우는 판정에 쓴다.
+    /// 그룹 개편(GR-02): group 모드의 개인(그룹 없음)은 막지 않는다 — `allowsPersonalUse` 가 참이면 거짓이다(개인 = `isPersonal`).
+    /// 이 한 정의가 화면 분기(CheckMenuView.content)와 스토어 게이트(단축키 · 넛지 자동 시작)를 함께 연다(짝).
     var isTeamless: Bool {
-        isSignedIn && currentTeamID == nil
+        isSignedIn && currentTeamID == nil && !allowsPersonalUse
     }
 
     /// 내가 현재 팀의 owner 인지. owner 여야 팀 카드에서 참여코드 보기/복사를 노출한다.
@@ -2299,7 +2318,12 @@ final class WorkTimerStore {
         megaphoneFeed.attach(host: self)
         // 실시간 대결 · 미니게임 판 동안 배너를 미룬다(바뀔 때 알리는 쪽은 배너 창 컨트롤러 · 판 장부).
         megaphoneBanner.isBannerDeferred = { [weak self] in self?.isMegaphoneBannerDeferred ?? false }
+        // 그룹 알림을 끈 그룹의 확성기(inbox 줄 `quiet`, NT-02)는 큰 배너로 띄우지 않는다 — 받은 기록(지난 확성기)에만 남는다.
+        // 옛 서버 · legacy 는 칸이 없어 늘 거짓이다(지금 동작). 맥 배너에는 소리가 없어 끌 것이 배너뿐이다.
+        megaphoneBanner.suppressesBanner = { $0.quiet }
         // 보낸 사람 본인에게도 보낸 직후 자기 배너를 한 번(서버 fan-out 에는 본인이 없다 — 계약 C2).
+        // group 모드 개인(든 그룹 없음)은 보낼 곳이 없다 — 단추 · Return · 확인 단계가 같은 문을 본다(MG-01).
+        megaphone.sendBlockedReason = { [weak self] in self?.megaphoneSendBlockedReason }
         megaphone.onSent = { [weak self] body, megaphoneID in
             self?.presentOwnMegaphoneBanner(body: body, megaphoneID: megaphoneID)
         }
@@ -3018,6 +3042,7 @@ final class WorkTimerStore {
             closePokePanel()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             isInsightsPanelVisible = false
             // 앱을 켜 둔 채 주가 바뀐 경우(지난주를 보고 닫은 뒤 월요일 0시) 낡은 주가 그대로 그려지고 재조회마저
             // 그 주로 나가지 않도록, 여는 순간 이번 주로 맞춘다(토큰 순위판 syncTokenBoardMonthToCurrent 과 같은 근거).
@@ -3138,6 +3163,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         // 앱을 켜 둔 채 달이 바뀐 경우(6월에 보고 닫은 뒤 7월 1일) 지난달 캐시가 그대로 그려지고
         // 재조회마저 지난달로 나가지 않도록, 여는 순간 현재 달로 맞춘다.
@@ -3180,6 +3206,7 @@ final class WorkTimerStore {
             closeTokenBoard()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             isInsightsPanelVisible = false
             loadPokeDirectory()
             // 패널을 여는 순간 지갑을 한 번 맞춘다. 잔량 배지가 제목 행에 상시 떠 있으므로
@@ -3207,6 +3234,7 @@ final class WorkTimerStore {
         isLeaderboardVisible = false
         closeTokenBoard()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         syncUltraWallet(reason: .panelOpen)
     }
@@ -3267,6 +3295,7 @@ final class WorkTimerStore {
         // 콕찌르기를 **되살린다** — 미션과 콕찌르기가 함께 서고 화면은 콕찌르기가 이긴다(디스패치 순서). 건너가는 문은
         // 진입 맥락을 홈으로 접고 닫는다(되살림 · 목록 조회 둘 다 안 일어난다 — 다른 문들도 같은 함수를 쓴다).
         closeUltraPanelForAnotherScreen()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         isMissionPanelVisible = true
         // 이 sync 가 도전 미션(v0.3.58)도 함께 묻는다 — 미션 화면이 떠 있는 `.panelOpen` 이라서다(`achievementsReason(forWallet:)`).
@@ -3300,6 +3329,7 @@ final class WorkTimerStore {
             closePokePanel()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             // 근무 리듬은 열 때마다 이번 주부터 보여 준다(대표 결정: "매주 실시간 쌓이고 있는게 보이게끔").
             if rhythmWeekOffset != 0 { rhythmWeekOffset = 0 }
             // 배너 소비 판정은 evaluateRetroBanner 한 곳에만 둔다 — 예전엔 여기서 markRetroBannerSeen() 을
@@ -3355,6 +3385,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         loadShopState()
         // 오목알 스킨 상태(v0.3.81)도 상점 진입에 묻는다 — 가짐 · 낌 · 값은 다른 기기에서도 바뀐다.
@@ -3388,6 +3419,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         loadShopState()
     }

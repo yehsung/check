@@ -459,7 +459,21 @@ private func avFetches(_ host: String) -> Int {
         // `duelRooms` 필터가 방장 id 와 착용값을 되묻는다(방 id 로 대신 그리면 남의 캐릭터가 선다).
         // 지난 확성기 페이지(2026-11-11)가 한 자리를 더했다(줄마다 보낸 사람 얼굴 — CheckMegaphoneFeedPanel.swift). 61 + 1 — 아래
         // `megaphoneFeed` 필터가 보낸 사람 id · 사진을 되묻는다(서버 줄에 착용값이 없어 캐릭터는 팝오버 루트의 표가 정한다).
-        #expect(avatars.count == 62, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 그룹 화면(그룹 개편 M4 — CheckGroupScreens.swift)이 두 자리를 더했다(받은 가입 요청 줄 · 그룹원 관리 줄). 62 + 2 — 아래
+        // `groupScreens` 필터가 자리마다 그 사람 id 와 착용값을 되묻는다(요청 줄은 그룹 밖 사람이라 별명 · 캐릭터만 온다, 계약 §13-6 I).
+        // 그룹 대화방(그룹 개편 M4 화면 2 — CheckGroupChatView.swift)이 한 자리를 더했다(글 줄의 보낸 사람 얼굴). 64 + 1 — 아래
+        // `groupChat` 필터가 보낸 사람 id · 사진 · 착용값을 되묻는다(탈퇴한 사람 글은 from 이 null 이라 id 도 nil — 이니셜만).
+        #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }
+        #expect(groupChat.count == 1, "\(groupChat.map(\.text))")
+        #expect(groupChat.first.map { $0.text.contains("userID: message.from?.userId") && $0.text.contains("characterHint: message.from?.character") } == true,
+                "대화방 글 줄이 보낸 사람 id · 착용값을 안 넘긴다")
+        let groupScreens = avatars.filter { $0.file == "CheckGroupScreens.swift" }
+        #expect(groupScreens.count == 2, "\(groupScreens.map(\.text))")
+        #expect(groupScreens.contains { $0.text.contains("userID: request.user?.userId") && $0.text.contains("characterHint: request.user?.character") },
+                "가입 요청 줄이 그 사람 id · 착용값을 안 넘긴다")
+        #expect(groupScreens.contains { $0.text.contains("userID: member.userId") && $0.text.contains("characterHint: member.character") },
+                "그룹원 관리 줄이 그 사람 id · 착용값을 안 넘긴다")
         for call in avatars {
             #expect(call.text.contains("userID:"), "\(call.file): \(call.text) — 사용자 id 없이 그리면 그 자리만 이니셜로 남는다")
         }

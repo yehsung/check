@@ -7,15 +7,40 @@ extension WorkTimerStore {
         guard session != nil else {
             return
         }
+        // 그룹 개편: 막 group 으로 바뀌었으면(부트가 새로 옴) 목록부터 읽어 고른 그룹을 정한다(v2 의 board 도 고른 그룹으로 읽는다).
+        if groupGates.isGroupMode, groupState.list == nil {
+            await confirmGroupMembership()
+            guard session != nil else { return }
+        }
         // 그룹 개편 — 30초 틱이 v2 길이면(사람 키 문 · 그룹 모드나 개인) 현황 읽기도 v2(p_heartbeat=false) 한 건이다. 틱과 **같은 모양**의
         // 내 줄(열린 행 · 기기 주장 · 마지막 신호)을 쓰고 흡수도 같은 길로 돈다 — 여기만 다른 모양(개인은 [] · 팀은 GET 넷)을 쓰면
         // 대기열을 비운 끝 · 이름 바꾼 뒤마다 내 줄이 틱과 번갈아 바뀌어 '이번 주' 가 튀고 흡수가 찢어진 읽기처럼 돈다.
+        // group 모드의 board(근무 비공개 · 연결 끊김 · 역할 · 목표)는 같은 응답에서 `adoptGroupBoardSnapshot` 으로 받는다.
         let route = workTickRoute
         if Self.workTickEnabled, route.isV2 {
-            if await readTeamStatusViaWorkTick(route: route, skipAfterTransientFailure: true) != .notRead { return }
-            // 이번엔 v2 로 못 읽었다(정지 중 · 방금 일시 실패). 팀이 있으면 아래 지금 길로 펼친다(옛 폴백 그대로). 개인은 지금 길이
-            // 없다 — 마지막 내 줄 · 문구를 그대로 둔다(비우면 다음 틱과 [내 줄] ↔ [] 로 번갈아 흡수가 끊긴다).
-            guard currentTeamID != nil else { return }
+            if await readTeamStatusViaWorkTick(route: route, skipAfterTransientFailure: true) != .notRead {
+                if groupGates.isGroupMode { await refreshGroupChatUnreadIfDue() }
+                return
+            }
+            // 이번엔 v2 로 못 읽었다(정지 중 · 방금 일시 실패). 팀이 있으면 아래 길로 펼친다(group 모드는 team_status_board,
+            // legacy 는 옛 폴백 그대로). 개인은 펼칠 길이 없다 — 마지막 내 줄 · 문구를 그대로 둔다(비우면 다음 틱과 [내 줄] ↔ [] 로
+            // 번갈아 흡수가 끊긴다).
+            guard currentTeamID != nil else {
+                // group 모드 개인: 헤더 '이번 주' 는 my_work_state 로 계속 돈다(5분 하한 · 팝오버가 열려 있으면 매번).
+                if groupGates.isGroupMode { await refreshMyWorkStateIfDue() }
+                return
+            }
+        }
+        // 그룹 개편: group 모드(v2 가 아닌 길)는 고른 그룹 현황(team_status_board) · 개인은 내 근무(WorkTimerStoreGroups).
+        if groupGates.isGroupMode {
+            await refreshGroupStatus()
+            return
+        }
+        // group → legacy 로 되돌아갔다(되돌리기) — 그룹 목록을 접고 지금 길(첫 팀 하나)로 다시 확정한다.
+        if groupState.list != nil {
+            dropGroupListForLegacy()
+            await confirmMembership()
+            guard session != nil else { return }
         }
         guard let teamID = currentTeamID else {
             // 무소속: 팀 데이터를 비우고 팀 코드 참여 안내 문구만 남긴다. 내용이 같으면 재대입하지 않아
@@ -249,6 +274,11 @@ extension WorkTimerStore {
             if let meta = payload.meta {
                 applyTeamMeta(meta, goalWriteGeneration: goalWriteGeneration)
             }
+            // group 모드 v2: 고른 그룹 보드 원본 · 이름 · 목표 · 역할(명단은 위에서 me 로 내 줄까지 지었다 — 보드로 다시 짓지 않는다).
+            if let board = payload.board {
+                adoptGroupBoardSnapshot(board, goalWriteGeneration: goalWriteGeneration)
+                await refreshGroupChatUnreadIfDue()
+            }
             // away 조각이 아예 안 온 v2 응답(서버가 칸을 안 실음)은 '모른다'로 접지 않고 지금처럼 away_sync 를 따로 부른다 —
             // 접으면 정책이 비어 자리 비움 마감이 조용히 멈춘다.
             guard payload.awayIncluded else { return .fallback }
@@ -366,6 +396,7 @@ extension WorkTimerStore {
         if skipAfterTransientFailure, gate.snapshot.consecutiveTransientFailures > 0 { return .notRead }
         let generation = sessionGeneration
         let writeGeneration = workStateWriteGeneration
+        let goalWriteGeneration = teamGoalWriteGeneration
         let outcome = await performWorkTick(
             route: route, heartbeat: false, sessionID: nil, deviceID: nil,
             openedSession: false, lastInputAt: nil, includeMeta: false
@@ -377,6 +408,9 @@ extension WorkTimerStore {
             return .notRead
         case .success(let payload):
             await applyFetchedTeamStatuses(payload.members, generation: generation, writeGeneration: writeGeneration)
+            if let board = payload.board, generation == sessionGeneration {
+                adoptGroupBoardSnapshot(board, goalWriteGeneration: goalWriteGeneration)
+            }
             return .applied
         }
     }
@@ -412,7 +446,7 @@ extension WorkTimerStore {
            workTickV2Gate.snapshot.disabledReason == nil {
             return .v2(viewTeamID: currentTeamID)
         }
-        if let currentTeamID { return .v1(teamID: currentTeamID) }
+        if let teamID = legacyWorkTickTeamID { return .v1(teamID: teamID) }
         return .none
     }
 
@@ -461,6 +495,12 @@ extension WorkTimerStore {
                 try await service.fetchMyWorkState(accessToken: activeSession.accessToken)
             }
             fetched = state.flatMap { WorkTickV2Assembler.closedTotals(of: $0, now: clock()) }
+            // 그룹 화면(개인 헤더 '이번 주' — WorkTimerStoreGroups.refreshMyWorkStateIfDue)과 같은 칸에 둔다 — 개인의 my_work_state 를
+            // 두 곳이 따로 읽지 않게(그쪽은 이 시각으로 5분 하한을 센다).
+            if generation == sessionGeneration, session?.userID == userID {
+                groupState.myWorkStateFetchedAt = clock()
+                if groupState.myWorkState != state { groupState.myWorkState = state }
+            }
         } catch {
             if case .cancelled = classifyAuthError(error) { return reusable ? known(previous) : nil }
         }
@@ -482,6 +522,17 @@ extension WorkTimerStore {
         return "나"
     }
 
+    /// 옛 work_tick(p_team_id)으로 30초 통합을 낼 팀. **group 모드면 nil** — `workTickRoute` 가 v1 을 고르지 않아 박자 · 팝오버 즉시
+    /// 새로고침이 v2(사람 키 문이 열렸으면) 또는 `refreshTeamStatus` → 고른 그룹 현황(`team_status_board` → `groupState.board`)으로 간다.
+    ///
+    /// 옛 틱의 팀 조각은 옛 표(work_statuses · 세션 GET)로 짓는 명단이라 보드가 없다. 그 길로 가면 보드는 로그인 · 그룹 고르기 ·
+    /// 쓰기 직후에만 읽혀 그 값에 굳고, 보드에 기대는 것(근무 비공개 · '연결 끊김' · 역할 · 대화방 안 읽은 수 메우기)이 다 낡는다
+    /// (Phase B 숨김 계정 — 켜는 날 전이라 옛 work_tick 이 산다). 켜는 날 뒤엔 옛 work_tick 의 실행권이 거둬져(계약 §0-5 2번)
+    /// 어차피 403 → 이 실행 동안 기존 경로다 — 이 문은 그 전 창을 같은 길로 맞춘다.
+    var legacyWorkTickTeamID: String? {
+        groupGates.isGroupMode ? nil : currentTeamID
+    }
+
     /// work_tick 한 번의 결과. 성공이면 팀 조각을 `assembleTeamStatuses` 로 조립해 함께 돌려준다(4 GET 경로와 같은 함수).
     /// 성공한 틱 하나가 스토어에 넘기는 것(두 길 같은 모양).
     struct WorkTickPayload {
@@ -490,6 +541,8 @@ extension WorkTimerStore {
         /// 응답에 away 조각 자리가 있었는가. 옛 work_tick 은 늘 참(조각이 비면 '모른다'로 접는 지금 규약), v2 는 칸이 왔을 때만.
         let awayIncluded: Bool
         let meta: WorkTickResponse.Meta?
+        /// v2 의 고른 그룹 현황 원본(group 모드 · ok 일 때만). 옛 work_tick 은 nil — `adoptGroupBoardSnapshot` 이 받는다.
+        var board: GroupBoard? = nil
     }
 
     enum WorkTickCallOutcome {
@@ -585,7 +638,10 @@ extension WorkTimerStore {
                     )
                     members = WorkTickV2Assembler.teamMembers(response, userID: ownerUserID, ownFallback: fallback, now: wall)
                 }
-                payload = WorkTickPayload(members: members, away: response.away, awayIncluded: response.away != nil, meta: nil)
+                payload = WorkTickPayload(
+                    members: members, away: response.away, awayIncluded: response.away != nil, meta: nil,
+                    board: response.board.flatMap { $0.status == nil || $0.status == .ok ? $0 : nil }
+                )
             case .none:
                 // 부르는 쪽이 이미 걸렀다(통합 대상 아님) — 기존 경로로.
                 return .failed
@@ -642,6 +698,8 @@ extension WorkTimerStore {
     /// 발사 전 세대와 같을 때만(스냅백 방지), 정상 0행(무소속)은 여기서 처리하지 않는다. 참여코드는 `invite_code`
     /// 조각이 있을 때만 반영한다(0행 = nil 확정, 조각 자체가 없으면 기존 값 유지 — loadMyInviteCode 와 같다).
     func applyTeamMeta(_ meta: WorkTickResponse.Meta, goalWriteGeneration: Int) {
+        // group 모드의 팀 칸은 '고른 그룹'의 거울이다 — 옛 틱의 첫 멤버십 줄로 덮으면 고른 그룹이 첫 그룹으로 튄다.
+        guard !groupGates.isGroupMode else { return }
         guard let row = meta.memberships?.first else { return }
         let membership = service.membership(from: row)
         if currentTeamID != membership.teamID { currentTeamID = membership.teamID }
@@ -677,8 +735,11 @@ extension WorkTimerStore {
     func detectTeamReactions() {
         let now = Date()
         let names = greetingDetector.detect(members: teamMembers, selfID: session?.userID, now: now)
-        for name in names {
-            onReactionTrigger?(.greeting(name: name))
+        // 그룹마다 알림 끄기(NT-01) — 감지(시드)는 그대로 돌리고 말풍선만 건너뛴다. legacy 는 늘 띄운다.
+        if selectedGroupAllowsGreetings {
+            for name in names {
+                onReactionTrigger?(.greeting(name: name))
+            }
         }
 
         // 주간 목표는 팀 총합이 아니라 "각자 이번 주 이만큼"인 1인당 약속이다. 그래서 달성 판정도 리그와 같은
@@ -690,7 +751,9 @@ extension WorkTimerStore {
         ).isComplete
         defer { teamGoalComplete = complete }
         // 첫 관측(nil)은 전이로 치지 않는다. 미완료→완료 로 바뀌는 순간에만, 1일 1회 축하한다.
-        if teamGoalComplete == false, complete, milestoneTracker.fireIfNeeded(MilestoneTracker.teamGoalKey, now: now) {
+        // 그룹마다 축하 끄기(NT-01)는 하루치 장부를 쓰기 **전에** 거른다(끈 날 소비해 버리면 켠 뒤에도 그날은 안 뜬다).
+        if teamGoalComplete == false, complete, selectedGroupAllowsCelebration,
+           milestoneTracker.fireIfNeeded(MilestoneTracker.teamGoalKey, now: now) {
             // ★ `.milestone` 이 아니라 `.goalAchieved` 다. 실사용 신고("주간 목표 달성이 1시간 근무와
             //   똑같아 보인다")의 원인이 정확히 이 한 줄이었다 — 같은 폴짝, 같은 색종이, 말풍선 없음.
             //   **onRewardTrigger 가 아니라 기존 채널을 그대로 탄다**: 이 감지는 근무 여부와 무관한
@@ -774,8 +837,9 @@ extension WorkTimerStore {
         // 표시라 건드리지 않는다 — 연달아 ◂ 를 눌러도 "불러오는 중…"이 끊기지 않는다(토큰 순위판과 같은 규약).
         defer { if showsLoading, weekKey == leagueWeekKey, leagueLoading { leagueLoading = false } }
         do {
+            // legacy = 지금 team_weekly_leaderboard 그대로, group = team_league(WorkTimerStoreGroups — 같은 모양으로 접음).
             let page = try await withSessionRetry { activeSession in
-                try await service.fetchTeamLeaderboard(accessToken: activeSession.accessToken, weekOffset: weekOffset)
+                try await fetchLeaguePageForCurrentMode(accessToken: activeSession.accessToken, weekOffset: weekOffset)
             }
             guard generation == sessionGeneration else { return }
             let sorted = page.entries.sortedByAverageDescending()
@@ -863,11 +927,26 @@ extension WorkTimerStore {
         // 이 조회가 끝나면(성공·실패·취소 무관) 진행중 표시를 내린다. 단, 그 사이 달이 바뀌었으면 새 조회가
         // 이미 켜 둔 표시라 건드리지 않는다 — 연달아 ‹ 를 눌러도 "불러오는 중…"이 끊기지 않는다.
         defer { if month == tokenBoardMonth, tokenBoardLoading { tokenBoardLoading = false } }
+        // 그룹 개편(RK-01): group 모드는 [그룹 | 전체] 범위를 싣는다(legacy = nil — 지금 바이트). 개인의 [그룹] 판은 요청 없이 빈 판이다
+        // ('그룹에 들면 보여요' — WorkTimerStoreGroupRank). 내 '전체 순위 공개' 값은 판을 그리기 전에 한 번 묻는다(60초 하한 · legacy 0건).
+        if showsRankScopePicker {
+            await loadRankVisibilityIfNeeded()
+            guard month == tokenBoardMonth else { return }
+        }
+        let rankArgs = rankArguments
+        let rankKey = rankArgumentsKey
+        if rankScopeNeedsGroup {
+            if !tokenBoard.isEmpty { tokenBoard = [] }
+            if !tokenBoardLoaded { tokenBoardLoaded = true }
+            return
+        }
         do {
-            let rows = try await fetchTokenBoardCoalesced(month: month)
+            let rows = try await fetchTokenBoardCoalesced(month: month, scope: rankArgs.scope, teamID: rankArgs.teamID)
             guard generation == sessionGeneration else { return }
             // 응답이 오는 사이 ‹ › 로 달을 옮겼으면 이 응답은 낡은 달의 것이라 버린다(월 이동 스냅백 방지).
             guard month == tokenBoardMonth else { return }
+            // 응답이 오는 사이 범위 · 고른 그룹을 바꿨으면 버린다(앞 범위의 줄이 새 범위 밑에 서지 않게).
+            guard rankKey == rankArgumentsKey else { return }
             let entries = rows.toTokenBoardEntries().sortedByTotalDescending()
             if tokenBoard != entries { tokenBoard = entries }
             // 성공 로드 완료 표시(빈 목록이어도 '아직 아무도 안 올림'과 로드 전/실패를 구분하기 위함).
@@ -875,7 +954,8 @@ extension WorkTimerStore {
             if tokenBoardFailed { tokenBoardFailed = false }
             // 덤: 순위판을 연 사람은 왕복 한 번 없이 팝오버 행까지 최신화된다(같은 응답에 내 행이 들어 있다).
             // **이번 달을 보고 있을 때만** — ‹ 로 지난 달을 보는 중이면 그 행은 팝오버가 쓸 값이 아니다.
-            if month == TokenUsageMonthKey.current(), let myID = session?.userID {
+            // 범위가 붙은 판(group 모드)은 내 행이 빠질 수 있다(전체 판 · 스위치 끔) — 덤으로 쓰지 않는다(빈 값으로 밀지 않게).
+            if month == TokenUsageMonthKey.current(), rankArgs.scope == nil, let myID = session?.userID {
                 // 스탬프는 내 행을 못 찾았어도 찍는다 — 방금 이번 달 보드를 받아 왔다는 사실은 같고,
                 // 그래야 팝오버 경로가 같은 RPC 를 한 번 더 쏘지 않는다.
                 lastMyTokenRowFetchAt = Date()
@@ -909,9 +989,13 @@ extension WorkTimerStore {
     /// - 기다리던 쪽이 취소됐으면 응답이 와도 `CancellationError` 로 빠진다(원래의 '취소 → 조용히' 갈래 그대로).
     ///   공유 조회 자체는 끊지 않는다 — 같이 기다리는 다른 호출자의 응답까지 날리지 않으려는 것이다.
     /// - `joinInFlight == false` 는 붙지 않고 새로 쏜 뒤 자리를 넘겨받는다(업로드 직후 force — 떠 있던 조회엔 방금 값이 없다).
-    func fetchTokenBoardCoalesced(month: String, joinInFlight: Bool = true) async throws -> [TokenBoardRow] {
+    func fetchTokenBoardCoalesced(month: String, joinInFlight: Bool = true, scope: RankScope? = nil,
+                                  teamID: String? = nil) async throws -> [TokenBoardRow] {
         let generation = sessionGeneration
-        if joinInFlight, let inFlight = tokenBoardFetchInFlight, inFlight.month == month, inFlight.generation == generation {
+        // 범위(그룹 개편)도 열쇠다 — 그룹 판 조회에 전체 판 호출자가 붙지 않게. legacy 는 빈 열쇠(지금과 같다).
+        let scopeKey = scope.map { "\($0.rawValue)|\(teamID ?? "")" } ?? ""
+        if joinInFlight, let inFlight = tokenBoardFetchInFlight, inFlight.month == month, inFlight.generation == generation,
+           inFlight.scopeKey == scopeKey {
             let rows = try await inFlight.task.value
             try Task.checkCancellation()
             return rows
@@ -921,11 +1005,16 @@ extension WorkTimerStore {
             guard let self else { throw CancellationError() }
             defer { if self.tokenBoardFetchInFlight?.id == id { self.tokenBoardFetchInFlight = nil } }
             return try await self.withSessionRetry { activeSession in
-                try await self.service.fetchTokenBoard(accessToken: activeSession.accessToken, month: month)
+                if let scope {
+                    return try await self.service.fetchTokenBoard(accessToken: activeSession.accessToken, month: month,
+                                                                  scope: scope, teamID: teamID)
+                }
+                return try await self.service.fetchTokenBoard(accessToken: activeSession.accessToken, month: month)
             }
         }
         // 메인 액터 위라 위 Task 본문은 아래 await 전에는 시작하지 않는다 — 자리를 먼저 세워도 경합이 없다.
-        tokenBoardFetchInFlight = TokenBoardFetchInFlight(month: month, generation: generation, id: id, task: task)
+        tokenBoardFetchInFlight = TokenBoardFetchInFlight(month: month, generation: generation, id: id, task: task,
+                                                          scopeKey: scopeKey)
         let rows = try await task.value
         try Task.checkCancellation()
         return rows
@@ -1016,7 +1105,9 @@ extension WorkTimerStore {
         let usage = tokenUsage.currentMonthUsage
         // 맥 앱스토어 판(v0.3.51)은 프로브가 **없다**(`MacEdition.probesCodexAccount` — 로그인 셸·`codex app-server` 를 띄울 수 없다).
         // 부르지 않으므로 계정 상태도 nil 로 남아 서버에는 '모름'으로 간다('미로그인'으로 오보하지 않는다).
-        if session != nil, tokenUsageCollect, tokenUsageCollectLoaded, macEdition.probesCodexAccount, aiToolDataAllowed {
+        // 그룹 개편(AI-01): '모을까요'에 답하기 전(`tokenConsentPending`)에는 프로브도 업로드도 하지 않는다(legacy 는 늘 거짓).
+        if session != nil, tokenUsageCollect, tokenUsageCollectLoaded, macEdition.probesCodexAccount, aiToolDataAllowed,
+           !tokenConsentPending {
             let rolledOver = usage?.month != TokenUsageIncrementalScanner.kstMonthString(now)
             await codexAccount.refreshIfDue(now: now, force: rolledOver)
         }
@@ -1053,6 +1144,8 @@ extension WorkTimerStore {
         // 맥 앱스토어 판(v0.3.51)은 **AI 기록 읽기 동의**가 없으면 아무것도 올리지 않는다(`aiToolDataAllowed` — Developer ID 판은 늘 참).
         // 동의를 거둔 뒤에도 디스크에 남은 지난 스냅샷이 있을 수 있어, 스캔을 막는 것만으로는 부족하다 — 여기서도 막는다.
         guard tokenUsageCollect, aiToolDataAllowed else { return }
+        // 그룹 개편(AI-01): 첫 실행 '토큰 숫자를 모을까요'에 답하기 전에는 올리지 않는다(group 모드는 서버도 버린다 — 계약 §1-8).
+        guard !tokenConsentPending else { return }
         guard let usage else { return }
         let accountMonth = account?.monthTotal(usage.month) ?? 0
         // v0.3.12: 안티그래비티만 쓰는 사람도 올린다. `usage.total` 에는 안티그래비티가 들어가지 않으므로(업로드값의 뜻을
@@ -1187,7 +1280,7 @@ extension WorkTimerStore {
     func uploadTokenUsageDailyIfNeeded(
         usage: TokenUsageMonthly, account: CodexAccountUsage?, generation: Int, now: Date
     ) async {
-        guard session != nil, tokenUsageCollect, aiToolDataAllowed else { return }
+        guard session != nil, tokenUsageCollect, aiToolDataAllowed, !tokenConsentPending else { return }
         // 재기준: 날짜가 바뀌었으면 장부를 비운다. 여기서(전송 전) 날짜를 찍어 두는 것이 요건이다 — 실패해도 날짜가 남아야
         // 위 게이트의 dailyDue 가 내려가고, 남은 재시도는 tokenDailyRetryPending 이 맡는다(둘 다 열려 있으면 무한히 열린다).
         let today = TokenDailyGrid.dayString(now)
@@ -2864,4 +2957,6 @@ struct TokenBoardFetchInFlight {
     let generation: Int
     let id: UUID
     let task: Task<[TokenBoardRow], Error>
+    /// 순위 범위(그룹 개편 — "group|팀" · "global|"). legacy 는 빈 글자 — 지금과 같은 열쇠다.
+    var scopeKey: String = ""
 }

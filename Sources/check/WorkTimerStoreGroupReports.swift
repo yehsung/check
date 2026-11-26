@@ -1,0 +1,203 @@
+import CheckCore
+import Foundation
+import Observation
+
+// 그룹 개편 — 신고 · 그룹 확성기 내리기 입구(결정 SF-06 · GR-09, 계약 판 1 §3-6 · §3-8 · §3-11 · §13-6 J).
+//
+//  · 그룹 이름 신고(`report_target('team_name')`): 리그 줄 · 공개 그룹 목록 줄(내 그룹이 아닌 줄) 우클릭 → [그룹 이름 신고하기 ▸ 사유].
+//  · 대화방 글 신고(`report_target('team_chat')`): 남의 글 우클릭 → [이 글 신고하기 ▸ 사유] — 보낸 사람 · 글 id · 그룹을 싣는다.
+//  · 그룹 확성기 내리기(`team_megaphone_hide`): 지난 확성기 줄 ··· → [그룹에서 내리기] — 고른 그룹의 그룹장 · 부그룹장만.
+//
+// 신고 내용은 운영자만 본다(SF-06 — 그룹장에게 가지 않는다). 사유 없이는 보내지 않는다(메뉴가 사유를 고르는 자리다).
+// 함수가 없는 서버(`optionalRPC` 가 nil)면 이 실행 동안 그 입구를 숨긴다. 그룹 화면 문(groups_ui)이 닫혀 있으면 입구 자체가 없다 —
+// 켜는 날 전(legacy)엔 지금 화면 그대로다. 1:1 메시지 · 사람 신고는 지금 `report_content` 시트 그대로다(이 파일 밖).
+
+/// 그룹 신고 대상.
+enum GroupReportTarget: Equatable, Sendable {
+    /// 그룹 이름(리그 줄 · 공개 그룹 목록). 사람이 아니라 그룹이다 — `p_team_id` 만.
+    case groupName(teamID: String)
+    /// 그룹 대화방 글 한 건 — `p_target_user` 보낸 사람 · `p_ref` 글 id · `p_team_id` 그 방.
+    case chatMessage(teamID: String, messageID: Int64, senderID: String)
+
+    var kind: ReportTargetKind {
+        switch self {
+        case .groupName: return .teamName
+        case .chatMessage: return .teamChat
+        }
+    }
+}
+
+/// 신고 · 내리기 결과 한 줄(팝오버 아래쪽에 잠깐 — 자리를 차지하지 않는 덧그림).
+struct GroupReportNotice: Equatable, Sendable {
+    let text: String
+    let isError: Bool
+}
+
+enum GroupReportCopy {
+    static let groupNameAction = "그룹 이름 신고하기"
+    static let chatAction = "이 글 신고하기"
+    static let sent = "신고를 보냈어요 · 운영자가 확인해요"
+    static let failed = "신고를 못 보냈어요 · 잠시 후 다시 해 주세요"
+    static let tooMany = "오늘은 신고를 더 보낼 수 없어요"
+    static let suspended = "지금은 신고할 수 없어요"
+    static let unavailable = "아직 신고를 받을 수 없어요"
+    static let megaphoneHideAction = "그룹에서 내리기"
+    static let megaphoneHidden = "이 확성기를 그룹에서 내렸어요"
+    static let megaphoneHideForbidden = "그룹장 · 부그룹장만 내릴 수 있어요"
+    static let megaphoneHideFailed = "내리지 못했어요 · 잠시 후 다시 해 주세요"
+    static let megaphoneHideUnavailable = "아직 그룹에서 내릴 수 없어요"
+}
+
+/// 신고 · 내리기 상태 한 벌(계정의 것 — 로그아웃이 비운다).
+@MainActor
+@Observable
+final class GroupReportState {
+    /// 팝오버 아래 결과 한 줄.
+    var notice: GroupReportNotice?
+    /// 이 서버에 `report_target` 이 없다고 들었다 — 이 실행 동안 신고 입구를 숨긴다.
+    var reportUnavailable = false
+    /// 이 서버에 `team_megaphone_hide` 가 없다고 들었다 — 이 실행 동안 [그룹에서 내리기]를 숨긴다.
+    var megaphoneHideUnavailable = false
+    /// 보내는 중(겹쳐 누르면 하나만).
+    var sending = false
+    /// 내리는 중인 확성기 id.
+    var hidingMegaphoneID: String?
+    /// 결과 줄을 걷는 세대(새 결과가 앞 결과의 타이머에 걷히지 않게).
+    @ObservationIgnored var noticeGeneration = 0
+    /// 결과 줄을 몇 초 뒤 걷는가(시험이 줄인다).
+    @ObservationIgnored var noticeSeconds: TimeInterval = 4
+
+    init() {}
+
+    func reset() {
+        notice = nil
+        reportUnavailable = false
+        megaphoneHideUnavailable = false
+        sending = false
+        hidingMegaphoneID = nil
+        noticeGeneration += 1
+    }
+}
+
+extension WorkTimerStore {
+    // MARK: 입구 판정(화면이 묻는 것 — 문이 닫히면 늘 거짓)
+
+    /// 그룹 신고 입구를 세우는가(그룹 화면 문 · group 모드 · 서버에 함수가 있음 · 로그인).
+    var showsGroupReportEntries: Bool {
+        isSignedIn && showsGroupScreens && isGroupMode && !groupReport.reportUnavailable
+    }
+
+    /// 리그 · 공개 목록 줄에 [그룹 이름 신고하기]를 다는가 — 내가 든 그룹이 아닐 때만.
+    func offersGroupNameReport(teamID: String) -> Bool {
+        showsGroupReportEntries && !teamID.isEmpty && !isMyLeagueRow(teamID)
+    }
+
+    /// 대화방 글에 [이 글 신고하기]를 다는가 — 남의 글 · 보낸 사람을 알 때 · 가려지지 않은 글.
+    func offersGroupChatReport(_ message: GroupChatMessage) -> Bool {
+        guard showsGroupReportEntries, groupChat.teamID != nil, message.hidden != true,
+              let sender = message.from?.userId, !sender.isEmpty else { return false }
+        return !isMyGroupChatMessage(message)
+    }
+
+    /// 지난 확성기 줄에 [그룹에서 내리기]를 다는가 — 고른 그룹의 그룹장 · 부그룹장 · 그 그룹의 지난 글을 보고 있을 때.
+    var offersGroupMegaphoneHide: Bool {
+        megaphoneUsesGroups && !groupReport.megaphoneHideUnavailable
+            && megaphoneFeed.selectedTeamID != nil
+            && megaphoneFeed.selectedTeamID == megaphone.selectedTeamID
+            && megaphoneSelectedGroup?.role?.canManageRequests == true
+    }
+
+    // MARK: 신고
+
+    /// 사유를 고른 그 순간 보낸다(메뉴가 사유를 고르는 자리 — 사유 없이 보내는 길이 없다). 반환 Task 는 시험이 기다리는 손잡이다.
+    @discardableResult
+    func sendGroupReport(_ target: GroupReportTarget, reason: ContentReportReason) -> Task<Void, Never>? {
+        guard showsGroupReportEntries, session != nil, !groupReport.sending else { return nil }
+        let generation = sessionGeneration
+        groupReport.sending = true
+        return Task { @MainActor in
+            defer { if generation == sessionGeneration { groupReport.sending = false } }
+            do {
+                let response = try await withSessionRetry { activeSession in
+                    switch target {
+                    case .groupName(let teamID):
+                        return try await service.reportTarget(accessToken: activeSession.accessToken, kind: target.kind,
+                                                              reason: reason.rawValue, teamID: teamID)
+                    case .chatMessage(let teamID, let messageID, let senderID):
+                        return try await service.reportTarget(accessToken: activeSession.accessToken, kind: target.kind,
+                                                              reason: reason.rawValue, targetUserID: senderID,
+                                                              ref: String(messageID), teamID: teamID)
+                    }
+                }
+                guard generation == sessionGeneration else { return }
+                guard let response else {
+                    groupReport.reportUnavailable = true
+                    showGroupReportNotice(GroupReportCopy.unavailable, isError: true)
+                    return
+                }
+                switch response.status ?? .ok {
+                case .ok: showGroupReportNotice(GroupReportCopy.sent, isError: false)
+                case .limitDaily, .flood: showGroupReportNotice(GroupReportCopy.tooMany, isError: true)
+                case .suspended: showGroupReportNotice(GroupReportCopy.suspended, isError: true)
+                default: showGroupReportNotice(GroupReportCopy.failed, isError: true)
+                }
+            } catch {
+                guard generation == sessionGeneration else { return }
+                if case .cancelled = classifyAuthError(error) { return }
+                showGroupReportNotice(GroupReportCopy.failed, isError: true)
+            }
+        }
+    }
+
+    // MARK: 그룹 확성기 내리기
+
+    /// 지난 확성기 줄 [그룹에서 내리기]. 성공이면 그 줄을 목록에서 빼려고 첫 쪽을 다시 읽는다(서버가 내린 글을 빼고 준다).
+    @discardableResult
+    func hideGroupMegaphone(_ item: MegaphoneFeedItem) -> Task<Void, Never>? {
+        guard offersGroupMegaphoneHide, session != nil, groupReport.hidingMegaphoneID == nil else { return nil }
+        let generation = sessionGeneration
+        let megaphoneID = item.megaphoneID
+        groupReport.hidingMegaphoneID = megaphoneID
+        return Task { @MainActor in
+            defer { if generation == sessionGeneration { groupReport.hidingMegaphoneID = nil } }
+            do {
+                let response = try await withSessionRetry { activeSession in
+                    try await service.hideGroupMegaphone(accessToken: activeSession.accessToken, megaphoneID: megaphoneID)
+                }
+                guard generation == sessionGeneration else { return }
+                guard let response else {
+                    groupReport.megaphoneHideUnavailable = true
+                    showGroupReportNotice(GroupReportCopy.megaphoneHideUnavailable, isError: true)
+                    return
+                }
+                switch response.status ?? .ok {
+                case .ok, .notFound:
+                    showGroupReportNotice(GroupReportCopy.megaphoneHidden, isError: false)
+                    if isMegaphoneFeedShowing { megaphoneFeed.refresh() }
+                case .forbidden:
+                    showGroupReportNotice(GroupReportCopy.megaphoneHideForbidden, isError: true)
+                default:
+                    showGroupReportNotice(GroupReportCopy.megaphoneHideFailed, isError: true)
+                }
+            } catch {
+                guard generation == sessionGeneration else { return }
+                if case .cancelled = classifyAuthError(error) { return }
+                showGroupReportNotice(GroupReportCopy.megaphoneHideFailed, isError: true)
+            }
+        }
+    }
+
+    // MARK: 결과 줄
+
+    func showGroupReportNotice(_ text: String, isError: Bool) {
+        groupReport.notice = GroupReportNotice(text: text, isError: isError)
+        groupReport.noticeGeneration += 1
+        let token = groupReport.noticeGeneration
+        let seconds = groupReport.noticeSeconds
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let self, self.groupReport.noticeGeneration == token else { return }
+            self.groupReport.notice = nil
+        }
+    }
+}

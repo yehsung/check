@@ -9,7 +9,8 @@ package struct GroupList: Decodable, Equatable, Sendable {
     package var status: RPCStatus?
     package var mode: ServerMode?
     package var teams: [GroupSummary]?
-    /// 내가 낸 대기 중 가입 요청(계약 §13-7 — 앱을 다시 켜도 '승인 기다리는 중' · [요청 거두기]를 그린다). legacy 는 `[]`.
+    /// 내가 낸 **대기 중** 가입 요청(계약 판 1 §13-7 11-26 더함) — 앱을 다시 켜도 '승인 기다리는 중'·[요청 거두기]를 그린다.
+    /// legacy 는 `[]`, 옛 서버(칸 없음)는 nil.
     package var requestsOut: [GroupOutgoingRequest]?
 
     package init(status: RPCStatus? = .ok, mode: ServerMode? = .legacy, teams: [GroupSummary]? = [],
@@ -22,7 +23,8 @@ package struct GroupList: Decodable, Equatable, Sendable {
 
     /// 처음 든 그룹 먼저(서버 순서 그대로). 상한(5)을 가정하지 않는다 — 소마가 상한에 드는지 질문 Q25.
     package var groups: [GroupSummary] { teams ?? [] }
-    /// 승인 기다리는 내 요청(없으면 빈 목록).
+    package var outgoingRequests: [GroupOutgoingRequest] { requestsOut ?? [] }
+    /// 승인 기다리는 내 요청(없으면 빈 목록). `outgoingRequests` 와 같은 값(공용 층 07be68e9 이름).
     package var pendingOutgoing: [GroupOutgoingRequest] { requestsOut ?? [] }
 }
 
@@ -32,8 +34,13 @@ package struct GroupOutgoingRequest: Decodable, Equatable, Sendable, Identifiabl
     package var teamId: String?
     package var name: String?
     package var createdAt: ServerInstant?
-
     package var id: String { requestId }
+
+    package init(requestId: String, teamId: String? = nil, name: String? = nil) {
+        self.requestId = requestId
+        self.teamId = teamId
+        self.name = name
+    }
 }
 
 /// `team_mine` 한 줄.

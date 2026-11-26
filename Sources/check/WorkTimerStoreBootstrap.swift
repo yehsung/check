@@ -330,6 +330,9 @@ extension WorkTimerStore {
         do {
             let release = try await service.fetchClientRelease(for: .macos)
             if updateGate.clientRelease != release { updateGate.clientRelease = release }
+            // 로그인 화면(소셜 · 그룹 가입 문)이 읽는 관찰 칸에도 비춘다 — `updateGate` 는 @ObservationIgnored 라 화면이 직접 읽으면
+            // 다시 그려지지 않는다. 로그인 화면은 따로 요청하지 않는다(legacy 요청 바이트 그대로 — 이 주기 하나만 묻는다).
+            adoptPreLoginRelease(release)
         } catch {
             // 응답 없음 — 지난 값을 둔다.
         }

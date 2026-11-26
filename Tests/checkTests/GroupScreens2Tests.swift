@@ -31,7 +31,10 @@ enum GroupScreens2Fixture {
                         deleted: Bool = false, hidden: Bool = false, photo: Bool = false) -> String {
         let fromJSON = from.map { person($0, name) } ?? "null"
         let bodyJSON = body.map { "\"\($0)\"" } ?? "null"
-        let photoJSON = photo ? #"{"path":"a/b/c.jpg","width":800,"height":600}"# : "null"
+        // 사진은 서버 모양(<그룹>/<보낸 사람>/<uuid>.jpg) — 맥이 그 방 경로만 그린다(GroupChatPhotoTests).
+        let photoJSON = photo
+            ? #"{"path":"\#(F.teamA)/\#(from ?? F.haneul)/3b000000-0000-4000-8000-\#(String(format: "%012d", id)).jpg","width":800,"height":600}"#
+            : "null"
         return #"{"message_id":\#(id),"from":\#(fromJSON),"from_deleted":\#(deleted),"body":\#(bodyJSON),"photo":\#(photoJSON),"created_at":"\#(at)","hidden":\#(hidden)}"#
     }
 

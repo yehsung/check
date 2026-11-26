@@ -1,9 +1,13 @@
+import AppKit
 import CheckCore
 import SwiftUI
 
 // 그룹 개편 M4(맥 화면 2) — 그룹 대화방 쪽(그룹 화면 `.chat`). 판정 · 흐름 · 문구는 `WorkTimerStoreGroupChat.swift`, 여기는 그리기만.
 //  · 글 목록(오래된 것 위 · 새 것 아래, 바닥에 붙음) — 남의 글은 얼굴 · 이름 · 시각, 내 글은 오른쪽 말풍선. 읽음 표시는 없다(MS-06).
-//  · 작성기(200자 · 코드포인트) + [보내기] + 거절 한 줄. 높이는 고정이다 — 그룹 화면의 다른 쪽과 같은 예산(팝오버 700pt 상한).
+//  · 작성기(200자 · 코드포인트) + [사진] + [보내기] + 거절 한 줄. 높이는 고정이다 — 그룹 화면의 다른 쪽과 같은 예산(팝오버 700pt 상한).
+//  · 사진(MS-02): 1:1 메시지 사진의 조각을 그대로 쓴다 — 말풍선 크기(`MessagePhotoLayout`) · 그림 조각(`MessagePhotoSurface`) ·
+//    [사진] 단추 · 열기 창(`MessagePhotoPanels`) · 미리 보기 · 크게 보기 · 준비 중 덮개(글 목록 자리를 덮는다 — 패널 높이는 그대로).
+//    작성 칸은 1:1 과 같은 `CheckTextEditor`(⌘V 로 그림을 붙이면 사진 · ↩ 보내기 · ⇧↩ 줄바꿈 · 한글 조합 확정 문 하나)다.
 // ★ 렌더: ImageRenderer 는 NSScrollView 안을 못 그린다 — 미리보기는 바닥에 붙여 잘라 그리고(`clips`) · 통째 미리보기는 다 그린다(`full`).
 
 enum GroupChatLayout {
@@ -66,7 +70,26 @@ struct GroupChatContent: View {
     @ViewBuilder
     private func list(_ chat: GroupChatState) -> some View {
         let height = GroupChatLayout.listHeight(extraChromeHeight: extraChromeHeight)
-        if full {
+        let overlayShown = store.groupChatPhotoOverlayShown
+        listBody(chat, height: height, overlayShown: overlayShown)
+            // 덮개가 글 목록 자리를 쓰는 동안 밑의 글은 보이스오버에서 내려가고 그림에서도 가린다(덮개의 둥근 모서리 틈으로
+            // 밑의 사진이 비치지 않게). 목록은 내리지 않는다 — 덮개를 닫으면 보던 자리 그대로다.
+            .opacity(overlayShown ? 0 : 1)
+            .accessibilityHidden(overlayShown)
+            .overlay {
+                if overlayShown {
+                    GroupChatPhotoOverlay(store: store, availableHeight: height)
+                        .background(MessagePhotoOverlayBackground())
+                }
+            }
+    }
+
+    @ViewBuilder
+    private func listBody(_ chat: GroupChatState, height: CGFloat, overlayShown: Bool) -> some View {
+        if full && overlayShown {
+            // 통째 미리보기도 덮개는 앱과 같은 높이에 선다(글 길이만큼 늘이면 덮개 그림이 앱과 달라진다).
+            Color.clear.frame(height: height)
+        } else if full {
             messages(chat).frame(maxWidth: .infinity, alignment: .top)
         } else if clips {
             // 바닥에 붙여 잘라 그린다(앱 갈래의 `.defaultScrollAnchor(.bottom)` 과 같은 그림).
@@ -110,12 +133,16 @@ struct GroupChatContent: View {
             } else {
                 ForEach(Array(chat.messages.enumerated()), id: \.element.messageId) { index, message in
                     let previous = index > 0 ? chat.messages[index - 1] : nil
+                    let photo = store.groupChatPhoto(for: message)
                     GroupChatMessageRow(
                         message: message,
                         isMine: store.isMyGroupChatMessage(message),
                         senderName: store.groupChatSenderName(message),
                         showsSender: previous.map { !Self.sameSender($0, message) } ?? true,
-                        onReport: Self.reportAction(store: store, chat: chat, message: message)
+                        onReport: Self.reportAction(store: store, chat: chat, message: message),
+                        photo: photo,
+                        photoContext: photo == nil ? nil : store.groupChatPhotoContext,
+                        onOpenPhoto: photo.map { photo in { store.openGroupChatPhotoViewer(message, photo: photo) } }
                     )
                 }
             }
@@ -177,6 +204,12 @@ struct GroupChatMessageRow: View {
     var showsSender: Bool = true
     /// 우클릭 [이 글 신고하기 ▸ 사유]. nil 이면 메뉴가 없다(내 글 · 가린 글 · 문이 닫힘 · 서버에 함수 없음).
     var onReport: ((ContentReportReason) -> Void)? = nil
+    /// 그릴 수 있는 사진(서버 모양 · 이 방의 경로). 사진 칸이 있는데 nil 이면 '사진을 볼 수 없어요' 자리표.
+    var photo: MessagePhotoAttachment? = nil
+    /// 사진 그림 캐시 · 받기 문(1:1 과 같은 묶음).
+    var photoContext: MessagePhotoBubbleContext? = nil
+    /// 사진을 눌렀다(크게 보기 · 못 받은 사진은 다시 받기).
+    var onOpenPhoto: (() -> Void)? = nil
 
     private var clockText: String {
         guard let date = message.createdAt?.date else { return "" }
@@ -226,36 +259,55 @@ struct GroupChatMessageRow: View {
 
     @ViewBuilder
     private var bubble: some View {
-        Group {
-            if message.hidden == true {
+        if message.hidden == true {
+            textBubble {
                 Text(GroupChatCopy.hidden)
                     .italic()
                     .foregroundStyle(CheckTheme.secondaryText)
-            } else if message.photo != nil {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label(GroupChatCopy.photo, systemImage: "photo")
-                        .foregroundStyle(CheckTheme.secondaryText)
-                    if let body = message.body, !body.isEmpty {
-                        Text(body).foregroundStyle(isMine ? Color.white : CheckTheme.primaryText)
+            }
+        } else if message.photo != nil {
+            // 사진 먼저, 설명이 있으면 그 아래 글 말풍선(1:1 사진 줄과 같은 꼴 · 같은 크기 규칙).
+            VStack(alignment: isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
+                if let photo {
+                    Button { onOpenPhoto?() } label: {
+                        MessagePhotoSurface(path: photo.path, context: photoContext,
+                                            size: MessagePhotoLayout.bubbleSize(for: photo, isMine: isMine))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(MessagePhotoText.openLabel)
+                } else {
+                    textBubble {
+                        Label(GroupChatCopy.photoUnavailable, systemImage: "photo")
+                            .foregroundStyle(CheckTheme.secondaryText)
                     }
                 }
-            } else {
+                if let body = message.body, !body.isEmpty {
+                    textBubble { Text(body).foregroundStyle(isMine ? Color.white : CheckTheme.primaryText) }
+                }
+            }
+        } else {
+            textBubble {
                 Text(message.body ?? "")
                     .foregroundStyle(isMine ? Color.white : CheckTheme.primaryText)
             }
         }
-        .font(.caption)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isMine ? CheckTheme.accent.opacity(0.85) : Color.white.opacity(0.08))
-        )
+    }
+
+    private func textBubble(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .font(.caption)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isMine ? CheckTheme.accent.opacity(0.85) : Color.white.opacity(0.08))
+            )
     }
 }
 
-/// 작성기 — 글자 칸 + [보내기] + 아래 한 줄(거절 문구가 있으면 그것, 없으면 글자 수).
+/// 작성기 — 글자 칸 + [사진] + [보내기] + 아래 한 줄(거절 문구가 있으면 그것, 없으면 글자 수).
+/// 고른 사진의 미리 보기가 떠 있으면 [보내기] · ↩ 는 **사진**을 보낸다(입력칸의 글은 그 설명으로 같이 간다 — 미리 보기 안내 한 줄).
 struct GroupChatComposer: View {
     let store: WorkTimerStore
     @Environment(\.groupPlainFieldPreview) private var plainPreview
@@ -265,20 +317,20 @@ struct GroupChatComposer: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 8) {
                 field(chat)
-                Button {
-                    FeedbackReplySend.commitThenSend(slot: .authForm) {
-                        Task { @MainActor in await store.sendGroupChatDraft() }
-                    }
-                } label: {
+                // [사진] — 1:1 작성기와 같은 26pt 단추 · 같은 열기 창. 대화방 문 · 사진 문이 열렸을 때만 선다.
+                if store.showsGroupChatPhotoButton {
+                    MessagePhotoButton(enabled: store.canSendGroupChatPhotoNow, help: photoHelp, action: pickPhoto)
+                }
+                Button(action: send) {
                     Text(chat.sending ? "…" : GroupChatCopy.send)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
-                        .background(Capsule().fill(CheckTheme.accent.opacity(store.canSendGroupChat ? 0.9 : 0.35)))
+                        .background(Capsule().fill(CheckTheme.accent.opacity(canSendNow ? 0.9 : 0.35)))
                 }
                 .buttonStyle(.plain)
-                .disabled(!store.canSendGroupChat)
+                .disabled(!canSendNow)
             }
             .frame(height: GroupChatLayout.fieldHeight)
             HStack(spacing: 6) {
@@ -307,6 +359,40 @@ struct GroupChatComposer: View {
         .frame(height: GroupChatLayout.composerHeight)
     }
 
+    /// 지금 [보내기] · ↩ 가 무엇을 보내는가 — 미리 보기가 떠 있으면 사진, 아니면 글. 단추와 ↩ 가 같은 판정을 본다.
+    private var canSendNow: Bool {
+        store.selectedGroupChatPhotoDraft != nil ? store.canSendGroupChatPhotoNow : store.canSendGroupChat
+    }
+
+    /// 보내기 문 하나(단추 · ↩ · 미리 보기 [보내기]) — 한글 조합을 먼저 확정하고 스토어를 읽는다(1:1 `CheckEditorSend` 와 같은 문).
+    private func send() {
+        GroupChatComposer.send(store)
+    }
+
+    static func send(_ store: WorkTimerStore) {
+        CheckEditorSend.commitThenSend {
+            if store.selectedGroupChatPhotoDraft != nil {
+                Task { @MainActor in await store.sendGroupChatPhotoDraft() }
+            } else {
+                Task { @MainActor in await store.sendGroupChatDraft() }
+            }
+        }
+    }
+
+    /// [사진] — 열기 창에서 **사람이 고른 파일**만 받는다(화면을 찍지 않는다).
+    private func pickPhoto() {
+        guard store.canSendGroupChatPhotoNow else { return }
+        guard let url = MessagePhotoPanels.pickFile() else { return }
+        store.pickGroupChatPhoto(fileURL: url)
+    }
+
+    /// [사진] 단추 툴팁 — 못 누르는 사유를 쉬운 말로.
+    private var photoHelp: String {
+        if store.groupChat.sending { return "보내는 중이에요" }
+        if store.groupChat.photoPreparing { return MessagePhotoText.preparing }
+        return MessagePhotoText.buttonHelp
+    }
+
     @ViewBuilder
     private func field(_ chat: GroupChatState) -> some View {
         if plainPreview {
@@ -314,33 +400,97 @@ struct GroupChatComposer: View {
                 .font(.caption)
                 .foregroundStyle(chat.draft.isEmpty ? CheckTheme.secondaryText : CheckTheme.primaryText)
                 .lineLimit(2)
-                .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(.horizontal, CheckEditorMetrics.inset.width)
+                .padding(.vertical, CheckEditorMetrics.inset.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.fieldFill))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.border, lineWidth: 1))
         } else {
-            TextField(GroupChatCopy.placeholder,
-                      text: Binding(get: { chat.draft }, set: { chat.draft = $0; chat.notice = nil }),
-                      axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.caption)
-                .foregroundStyle(CheckTheme.primaryText)
-                .tint(CheckTheme.accent)
-                .lineLimit(1...2)
-                .disabled(chat.sending)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.fieldFill))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.border, lineWidth: 1))
-                .background(FeedbackReplyWindowAnchor(slot: .authForm).frame(width: 0, height: 0))
-                // Return = 보내기(한 줄 글이 대부분 — 줄바꿈은 ⌥Return).
-                .onSubmit {
-                    FeedbackReplySend.commitThenSend(slot: .authForm) {
-                        Task { @MainActor in await store.sendGroupChatDraft() }
-                    }
-                }
-                .accessibilityLabel(GroupChatCopy.placeholder)
+            GroupChatDraftEditor(
+                text: Binding(get: { chat.draft }, set: { chat.draft = $0; chat.notice = nil }),
+                canSendNow: { canSendNow },
+                onSend: send,
+                // ⌘V 로 그림 · 그림 파일을 붙이면 사진이 된다(1:1 과 같은 판정 — 글이 함께 실린 판은 글이다).
+                onPasteImage: { pasteboard in store.pasteGroupChatPhoto(from: pasteboard) }
+            )
         }
+    }
+}
+
+/// 대화방 작성 칸 — 1:1 메시지 칸과 같은 `CheckTextEditor`(한글 조합 · ↩ 보내기 · ⇧↩ 줄바꿈 · 붙여넣기 갈고리)에 대화방 안내 글을 얹는다.
+/// 자리(`CheckEditorSlot`)는 이 파일의 호출 자리 하나다 — 1:1 칸과 같은 NSTextView 를 나눠 쓰지 않는다.
+struct GroupChatDraftEditor: View {
+    @Binding var text: String
+    var canSendNow: () -> Bool
+    var onSend: () -> Void
+    var onPasteImage: ((NSPasteboard) -> Bool)?
+
+    /// 뷰에 그려진 글자가 비었는가(조합 중 글자도 '그려진 것') — 안내 글을 숨기는 판정의 재료(`CheckEditorPlaceholder`).
+    @State private var renderedEmpty: Bool?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(CheckTheme.fieldFill)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.border, lineWidth: 1))
+            if CheckEditorPlaceholder.isVisible(storeText: text, editorRenderedEmpty: renderedEmpty) {
+                Text(GroupChatCopy.placeholder)
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .lineLimit(1)
+                    .padding(.horizontal, CheckEditorMetrics.inset.width)
+                    .padding(.vertical, CheckEditorMetrics.inset.height)
+                    .allowsHitTesting(false)
+            }
+            CheckTextEditor(
+                text: $text,
+                sendsOnReturn: true,
+                focusesWhenShown: true,
+                canSendNow: canSendNow,
+                onSend: onSend,
+                onRenderedEmptyChange: { renderedEmpty = $0 },
+                onPasteImage: onPasteImage
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .accessibilityLabel(GroupChatCopy.placeholder)
+    }
+}
+
+/// 글 목록 자리 덮개 — 고른 사진 미리 보기 · 크게 보기 · 준비 중(1:1 대화의 덮개 셋을 그대로 쓴다).
+struct GroupChatPhotoOverlay: View {
+    let store: WorkTimerStore
+    let availableHeight: CGFloat
+
+    var body: some View {
+        if let draft = store.selectedGroupChatPhotoDraft {
+            MessagePhotoPreviewOverlay(
+                image: draft.preview.image,
+                pixelWidth: draft.encoded.pixelWidth,
+                pixelHeight: draft.encoded.pixelHeight,
+                availableHeight: availableHeight,
+                hasCaption: !GroupChatRules.trimmed(store.groupChat.draft).isEmpty,
+                canSend: store.canSendGroupChatPhotoNow,
+                isSending: store.groupChat.sending,
+                onSend: { GroupChatComposer.send(store) },
+                onCancel: { store.cancelGroupChatPhotoDraftFromPreview() }
+            )
+        } else if let viewer = store.selectedGroupChatPhotoViewer {
+            MessagePhotoViewerOverlay(
+                item: viewer,
+                context: store.groupChatPhotoContext,
+                availableHeight: availableHeight,
+                canSave: store.messagePhotoImage(for: viewer.photo.path) != nil,
+                onSave: { save(viewer.photo.path) },
+                onClose: { store.closeGroupChatPhotoViewer() }
+            )
+        } else if store.groupChat.photoPreparing {
+            MessagePhotoPreparingOverlay(availableHeight: availableHeight, onCancel: { store.cancelGroupChatPhotoDraft() })
+        }
+    }
+
+    private func save(_ path: String) {
+        guard let data = store.messagePhotoSaveData(path: path) else { return }
+        if !MessagePhotoPanels.save(data) { store.groupChat.notice = MessagePhotoText.viewerSaveFailed }
     }
 }

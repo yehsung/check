@@ -10,7 +10,9 @@ import Observation
 //  · 읽음 표시는 없다 — 안 읽은 수 커서(`team_chat_mark_read`)만 옮긴다. 1:1 의 '1' 같은 표시를 그리지 않는다.
 //  · 글 200자(코드포인트 — 확성기와 같은 눈금) · 1분 60통(`flood`) · 조용한 시간(`blackout`) · 기본 금칙어(`forbidden_word`)는 서버가 판정한다.
 //  · 그룹장도 글을 못 지운다(SF-06) — 이 화면에 지우기 단추가 없다. 운영자가 가린 글(`hidden`)은 본문을 그리지 않는다.
-//  · 사진: 이번 판에서는 **받은 사진을 '사진' 자리표로만** 그린다(올리기 · 크게 보기는 다음 판 — `uploadGroupChatPhoto` 가 공용 층에 아직 없다).
+//  · 사진(MS-02 '사진은 누구나'): 1:1 메시지 사진과 같은 꼴로 올리고(`uploadGroupChatPhoto` → `team_chat_send_photo`) 같은 그림 캐시 ·
+//    서명 주소로 본다 — `WorkTimerStoreGroupChatPhotos.swift`.
+//  · 새 글 말풍선(MS-06 '맥은 말풍선'): 실시간 신호 → 안 읽은 수가 늘면 캐릭터 말풍선 한 장 — `WorkTimerStoreGroupChatBubbles.swift`.
 //
 // 문(두 겹, memo: client-gates-come-in-pairs): 화면 문 `showsGroupChat`(groups_ui ∧ group 모드 ∧ features.team_chat ∧ 고른 그룹)과
 // 요청 문(같은 술어 — 문이 닫혀 있으면 이 파일의 어떤 함수도 서버를 부르지 않는다). legacy 서버는 네 함수 모두 not_enabled 다(§13-6 A) —
@@ -59,6 +61,22 @@ final class GroupChatState {
     @ObservationIgnored var signalCoalesceSeconds: TimeInterval = GroupChatRules.signalCoalesce
     /// 방마다 마지막으로 서버에 알린 읽은 자리(같은 값을 두 번 보내지 않는다).
     @ObservationIgnored var markedReadUpTo: [String: Int64] = [:]
+    /// 안 읽은 수를 읽는 사이 신호가 또 왔다 — 끝나면 한 번 더 읽는다(그 글의 말풍선을 놓치지 않게).
+    @ObservationIgnored var unreadTrailingSignal = false
+
+    // ── 사진(결정 MS-02 '사진은 누구나' · 계약 §13-7) — 흐름은 `WorkTimerStoreGroupChatPhotos.swift` ──
+    /// 고른 사진(미리 보기 덮개 · 보내기 전). 실패해도 남는다(다시 [보내기]). 방을 닫거나 바꾸면 내린다.
+    var photoDraft: GroupChatPhotoDraft?
+    /// 고른 사진을 줄이는 중(떼어 낸 작업).
+    var photoPreparing = false
+    /// 크게 보기(글 목록 자리 덮개). nil = 안 띄웠다.
+    var photoViewer: MessagePhotoViewerItem?
+    /// 이 실행 동안 사진 보내기가 닫혀 있음을 배웠다(버킷 · 함수가 없는 서버) — [사진] 단추를 숨긴다. 글은 그대로 보낸다.
+    var photoSendClosed = false
+    /// 사진 줄이기 작업의 순번(취소 · 다른 사진 고르기가 앞 작업의 결과를 버린다).
+    @ObservationIgnored var photoPrepareToken = 0
+    /// 이 맥이 보낸 글 id — 새 글 말풍선이 '마지막 글이 내 글'을 가른다(그때는 보낸 사람 이름을 쓰지 않는다).
+    @ObservationIgnored var sentMessageIDs: Set<Int64> = []
 
     init() {}
 
@@ -74,6 +92,10 @@ final class GroupChatState {
         notice = nil
         sending = false
         generation += 1
+        photoPrepareToken += 1
+        if photoDraft != nil { photoDraft = nil }
+        if photoPreparing { photoPreparing = false }
+        if photoViewer != nil { photoViewer = nil }
     }
 
     /// 로그아웃 — 계정의 것을 모두 지운다.
@@ -91,6 +113,9 @@ final class GroupChatState {
         signalTask?.cancel()
         signalTask = nil
         markedReadUpTo = [:]
+        unreadTrailingSignal = false
+        photoSendClosed = false
+        sentMessageIDs = []
     }
 }
 
@@ -149,8 +174,10 @@ enum GroupChatCopy {
     static let deletedSender = "탈퇴한 사용자"
     static let unknownSender = "그룹원"
     static let hidden = "운영자가 가린 글이에요"
-    /// 사진 글(받은 것) — 맥에서 사진 보기 · 올리기는 다음 판.
-    static let photo = "사진을 보냈어요 · 맥에서는 아직 볼 수 없어요"
+    /// 사진 칸이 있는데 그릴 수 없는 글(경로 모양이 다르다 — 다른 방 경로 · 새 확장자). 받기 실패와 같은 말을 쓴다.
+    static let photoUnavailable = MessagePhotoText.unavailable
+    /// 사진 보내기가 이 서버에 아직 없다(버킷 · 함수 없음).
+    static let photoClosed = "사진 보내기는 아직 열리지 않았어요"
     static let footnote = "들어온 뒤의 글만 보여요 · 30일이 지나면 지워져요"
     static let mutedNote = "이 방 알림을 꺼 두었어요"
 }
@@ -335,6 +362,7 @@ extension WorkTimerStore {
                 groupChat.notice = GroupChatRules.sendMessage(status)
                 return false
             }
+            if let id = response.messageId { groupChat.sentMessageIDs.insert(id) }
             if GroupChatRules.trimmed(groupChat.draft) == body { groupChat.draft = "" }
             if groupChat.teamID == teamID { await loadGroupChat() }
             return true

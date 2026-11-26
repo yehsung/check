@@ -451,7 +451,7 @@
         "Tests/CheckMobileKitTests/GoldenExport/messages/GoldenExportMessages.swift": "9d62e96a22367a44967721205ddbd596a352d466ac62d0ae671e68fa05f5206e"
       },
       "swiftSources": {
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/MessageRules.swift": "386b65a7fba6a5e44b0111c5f55b63720b23fd2aa38983cebce71d779c592edc",
         "Sources/CheckMobileKit/Messages/MessagesRules.swift": "c8f95276d03f648ca4054ff8b46c7de54fb88a0c05fcb1c3ba52a320e75afeb5"
       }
@@ -473,7 +473,7 @@
         "Tests/CheckMobileKitTests/GoldenExport/messages/GoldenExportMessages.swift": "9d62e96a22367a44967721205ddbd596a352d466ac62d0ae671e68fa05f5206e"
       },
       "swiftSources": {
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/MessageRules.swift": "386b65a7fba6a5e44b0111c5f55b63720b23fd2aa38983cebce71d779c592edc",
         "Sources/CheckMobileKit/Messages/MessagesRules.swift": "c8f95276d03f648ca4054ff8b46c7de54fb88a0c05fcb1c3ba52a320e75afeb5"
       }
@@ -789,7 +789,7 @@
       "swiftSources": {
         "Sources/CheckCore/AuthErrorRules.swift": "cfeba7466866c1d95bbcd47f9494f58d4d529b766901db84057e50e57b46bb1c",
         "Sources/CheckCore/BlockReportRules.swift": "3f20ea78e528eeb482f8c26be128d4793651d71b311066c022ab0caa47f79e96",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404"
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724"
       }
     },
     "text/graphemes": {
@@ -1015,10 +1015,10 @@
         "Sources/CheckCore/ChessWire.swift": "9e1ae337976a9a2cd34d9bb7e40492aa8cec4b4ca0c65eb00d44fb7bcc5bd383",
         "Sources/CheckCore/DuelRooms.swift": "0cff4f171fb2f0abcc9cf9a1279199c30f3e832490caf1c674de4ac2dc60dc4a",
         "Sources/CheckCore/Gacha.swift": "fb858bb45b7a9b77d10c183a5ecca62a6028f297fb2452df5b8fbba72dcf9e3e",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/StatusMessage.swift": "4c0e07ec3820382f3cbb470826043b92be5e1c851485227814e736a62dc8aeee",
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404",
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724",
         "Sources/CheckCore/SupabaseWorkServiceCharacter.swift": "438c63e9668428c3e86690723dc3185b6741155f4f5d44e728b3950254eea08c",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d",
         "Sources/CheckCore/TetrisWire.swift": "4208fc71b580f7e936ff4a32b1c1cf29acd531531256a573d514c398cbfc6c0a",
@@ -1040,10 +1040,10 @@
         "Sources/CheckCore/ChessWire.swift": "9e1ae337976a9a2cd34d9bb7e40492aa8cec4b4ca0c65eb00d44fb7bcc5bd383",
         "Sources/CheckCore/DuelRooms.swift": "0cff4f171fb2f0abcc9cf9a1279199c30f3e832490caf1c674de4ac2dc60dc4a",
         "Sources/CheckCore/Gacha.swift": "fb858bb45b7a9b77d10c183a5ecca62a6028f297fb2452df5b8fbba72dcf9e3e",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/StatusMessage.swift": "4c0e07ec3820382f3cbb470826043b92be5e1c851485227814e736a62dc8aeee",
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404",
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724",
         "Sources/CheckCore/SupabaseWorkServiceCharacter.swift": "438c63e9668428c3e86690723dc3185b6741155f4f5d44e728b3950254eea08c",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d",
         "Sources/CheckCore/TetrisWire.swift": "4208fc71b580f7e936ff4a32b1c1cf29acd531531256a573d514c398cbfc6c0a",
@@ -1065,10 +1065,10 @@
         "Sources/CheckCore/ChessWire.swift": "9e1ae337976a9a2cd34d9bb7e40492aa8cec4b4ca0c65eb00d44fb7bcc5bd383",
         "Sources/CheckCore/DuelRooms.swift": "0cff4f171fb2f0abcc9cf9a1279199c30f3e832490caf1c674de4ac2dc60dc4a",
         "Sources/CheckCore/Gacha.swift": "fb858bb45b7a9b77d10c183a5ecca62a6028f297fb2452df5b8fbba72dcf9e3e",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/StatusMessage.swift": "4c0e07ec3820382f3cbb470826043b92be5e1c851485227814e736a62dc8aeee",
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404",
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724",
         "Sources/CheckCore/SupabaseWorkServiceCharacter.swift": "438c63e9668428c3e86690723dc3185b6741155f4f5d44e728b3950254eea08c",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d",
         "Sources/CheckCore/TetrisWire.swift": "4208fc71b580f7e936ff4a32b1c1cf29acd531531256a573d514c398cbfc6c0a",
@@ -1090,10 +1090,10 @@
         "Sources/CheckCore/ChessWire.swift": "9e1ae337976a9a2cd34d9bb7e40492aa8cec4b4ca0c65eb00d44fb7bcc5bd383",
         "Sources/CheckCore/DuelRooms.swift": "0cff4f171fb2f0abcc9cf9a1279199c30f3e832490caf1c674de4ac2dc60dc4a",
         "Sources/CheckCore/Gacha.swift": "fb858bb45b7a9b77d10c183a5ecca62a6028f297fb2452df5b8fbba72dcf9e3e",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/StatusMessage.swift": "4c0e07ec3820382f3cbb470826043b92be5e1c851485227814e736a62dc8aeee",
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404",
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724",
         "Sources/CheckCore/SupabaseWorkServiceCharacter.swift": "438c63e9668428c3e86690723dc3185b6741155f4f5d44e728b3950254eea08c",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d",
         "Sources/CheckCore/TetrisWire.swift": "4208fc71b580f7e936ff4a32b1c1cf29acd531531256a573d514c398cbfc6c0a",
@@ -1115,10 +1115,10 @@
         "Sources/CheckCore/ChessWire.swift": "9e1ae337976a9a2cd34d9bb7e40492aa8cec4b4ca0c65eb00d44fb7bcc5bd383",
         "Sources/CheckCore/DuelRooms.swift": "0cff4f171fb2f0abcc9cf9a1279199c30f3e832490caf1c674de4ac2dc60dc4a",
         "Sources/CheckCore/Gacha.swift": "fb858bb45b7a9b77d10c183a5ecca62a6028f297fb2452df5b8fbba72dcf9e3e",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/StatusMessage.swift": "4c0e07ec3820382f3cbb470826043b92be5e1c851485227814e736a62dc8aeee",
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404",
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724",
         "Sources/CheckCore/SupabaseWorkServiceCharacter.swift": "438c63e9668428c3e86690723dc3185b6741155f4f5d44e728b3950254eea08c",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d",
         "Sources/CheckCore/TetrisWire.swift": "4208fc71b580f7e936ff4a32b1c1cf29acd531531256a573d514c398cbfc6c0a",
@@ -1140,10 +1140,10 @@
         "Sources/CheckCore/ChessWire.swift": "9e1ae337976a9a2cd34d9bb7e40492aa8cec4b4ca0c65eb00d44fb7bcc5bd383",
         "Sources/CheckCore/DuelRooms.swift": "0cff4f171fb2f0abcc9cf9a1279199c30f3e832490caf1c674de4ac2dc60dc4a",
         "Sources/CheckCore/Gacha.swift": "fb858bb45b7a9b77d10c183a5ecca62a6028f297fb2452df5b8fbba72dcf9e3e",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/StatusMessage.swift": "4c0e07ec3820382f3cbb470826043b92be5e1c851485227814e736a62dc8aeee",
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404",
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724",
         "Sources/CheckCore/SupabaseWorkServiceCharacter.swift": "438c63e9668428c3e86690723dc3185b6741155f4f5d44e728b3950254eea08c",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d",
         "Sources/CheckCore/TetrisWire.swift": "4208fc71b580f7e936ff4a32b1c1cf29acd531531256a573d514c398cbfc6c0a",
@@ -1177,10 +1177,10 @@
         "Sources/CheckCore/ChessWire.swift": "9e1ae337976a9a2cd34d9bb7e40492aa8cec4b4ca0c65eb00d44fb7bcc5bd383",
         "Sources/CheckCore/DuelRooms.swift": "0cff4f171fb2f0abcc9cf9a1279199c30f3e832490caf1c674de4ac2dc60dc4a",
         "Sources/CheckCore/Gacha.swift": "fb858bb45b7a9b77d10c183a5ecca62a6028f297fb2452df5b8fbba72dcf9e3e",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/StatusMessage.swift": "4c0e07ec3820382f3cbb470826043b92be5e1c851485227814e736a62dc8aeee",
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404",
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724",
         "Sources/CheckCore/SupabaseWorkServiceCharacter.swift": "438c63e9668428c3e86690723dc3185b6741155f4f5d44e728b3950254eea08c",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d",
         "Sources/CheckCore/TetrisWire.swift": "4208fc71b580f7e936ff4a32b1c1cf29acd531531256a573d514c398cbfc6c0a",
@@ -1201,7 +1201,7 @@
       }
     },
     "wire/requests": {
-      "file": "75cbc92a143cce0a7594d62fd173ac7654231f73aeeb679f8f05be40a0885931",
+      "file": "ac0f5447a3dea9b760d0708974dd82848f17b4b362da21c0536bb65140c27628",
       "generator": {
         "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireRequests.swift": "3dc984a90dbf460d61de7b5a75c2b7454cff638e7c21a40c908f507f9b9eb3c9"
       },
@@ -1218,7 +1218,7 @@
         "Sources/CheckCore/MegaphoneBanner.swift": "7a5a8dfd3cf40ea6f0d9be23a4c515f00e7d78d3a0f3ad4511bbab52d98a5239",
         "Sources/CheckCore/MessageHistoryPaging.swift": "e051ab56617a1c9eea5ea51f6462e434b4bf436e947756caee0f6dfdde4cd3ca",
         "Sources/CheckCore/MessagePhotoWire.swift": "90b53c1b2c168d6d5aeaa014e0ba612dcf40f5c003a2a2743b4c5eb1e3046834",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/RegionGift.swift": "63dacd581ca911a8df4f168e30ea46417d73095d9c1c1ca559e2a3298a63b5d3",
         "Sources/CheckCore/ReversiWire.swift": "55b085f14fd4f9e5b401916fb13fe8f74e88eb679afba163c9d492b8c2de5ec1",
         "Sources/CheckCore/RummyRules.swift": "665c1e95cd324bf14fa69f64862fc0b93b771b23b51dccb45ead6ce135c9bee6",
@@ -1229,7 +1229,7 @@
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
         "Sources/CheckCore/SupabaseWorkService.swift": "0b1f1c18824ba07de92dcf0cb0819397f82e3e9225652386a070ac3f794cd3a7",
         "Sources/CheckCore/SupabaseWorkServiceAILimits.swift": "eba8ed3bb06401cb4b17784a7a8c31f74d25900e573f77939a4d2b1de93f7423",
-        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "edd23d87283627c6ec698d440f95bda220c693afc921ee2232a99a18737f0404",
+        "Sources/CheckCore/SupabaseWorkServiceBlocks.swift": "ee3b5ca592fb03c58b5fef2d6237edbce9ef7ba98bd5f46fc0d1a3ef03ab1724",
         "Sources/CheckCore/SupabaseWorkServiceCharacter.swift": "438c63e9668428c3e86690723dc3185b6741155f4f5d44e728b3950254eea08c",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d",
         "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift": "a12806b09addcb54c08594c986c8c6e32eda3409a53d59901b58c351855b18f0",
@@ -1255,7 +1255,7 @@
         "Sources/CheckCore/AppUserCharacters.swift": "7049379d541d218946ddec1cbd10cf04eb2e6fd7b54588a3932eb3af3e8f7221",
         "Sources/CheckCore/CharacterGift.swift": "ca36da0377a5b907c9a13c82e95a8fc21814e36291af9fd56b1828bcec69f120",
         "Sources/CheckCore/CharacterKit/CharacterCatalog.swift": "ebb79c96069132fc6608e01ec759450f79e6e444f54da022acb539026bda23a9",
-        "Sources/CheckCore/MessagePokeLog.swift": "e1602142a1c80f29fb58c0d7bf5a464f08a430f678c5f2445e32169644e401e2",
+        "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
         "Sources/CheckCore/SupabaseWorkService.swift": "0b1f1c18824ba07de92dcf0cb0819397f82e3e9225652386a070ac3f794cd3a7",
         "Sources/CheckCore/TodoSync.swift": "2d0a35e10848caacf57f25331f02259deccf95f99517b57fab98c397d93cc3c1",

@@ -2597,6 +2597,7 @@
         "ok": {
           "blocked": null,
           "maxLength": null,
+          "messageAttached": null,
           "reportId": null,
           "status": null
         }
@@ -2631,6 +2632,7 @@
         "ok": {
           "blocked": null,
           "maxLength": null,
+          "messageAttached": null,
           "reportId": null,
           "status": null
         }
@@ -9980,9 +9982,11 @@
           ],
           "pokes": [
             {
+              "canSend": null,
               "createdAt": {
                 "$date": "41daaadcf4000000"
               },
+              "fromDeleted": null,
               "id": "k1",
               "isMine": false,
               "isUnread": true,
@@ -9990,30 +9994,37 @@
               "peerAvatarURL": {
                 "$url": "https://golden.invalid/p%201.jpg"
               },
+              "peerDeleted": null,
               "peerName": "친구",
               "peerUserID": "p1"
             },
             {
+              "canSend": null,
               "createdAt": {
                 "$date": "41daaadcdb000000"
               },
+              "fromDeleted": null,
               "id": "k2",
               "isMine": true,
               "isUnread": null,
               "kind": "ultra",
               "peerAvatarURL": null,
+              "peerDeleted": null,
               "peerName": "사용자",
               "peerUserID": "p1"
             },
             {
+              "canSend": null,
               "createdAt": {
                 "$date": "41daaadcf4000000"
               },
+              "fromDeleted": null,
               "id": "k3",
               "isMine": false,
               "isUnread": null,
               "kind": "poke",
               "peerAvatarURL": null,
+              "peerDeleted": null,
               "peerName": "사용자",
               "peerUserID": "p2"
             }

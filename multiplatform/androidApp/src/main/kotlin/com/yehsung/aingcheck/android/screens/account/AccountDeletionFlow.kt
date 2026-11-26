@@ -12,6 +12,8 @@
 // 실패한 삭제는 5 를 하지 않는다(로그인 상태 그대로 — 알림·토큰·위젯을 건드리면 살아 있는 계정의 알림이 끊긴다).
 // 〔판 10 WP-16〕 구글·애플로만 든 계정(삭제 화면이 연 때 읽은 `my_account.providers` 에 'email' 없음)은 1 이 비밀번호 대신 그 공급자 재로그인이다
 //   (소셜 로그인 스토어 reauthenticate — 브라우저) → 같은 사람 → 애플이면 `account-delete-apple` → 2~4 그대로(세션 스토어 deleteSocialAccount). 5 는 같다.
+//   〔11-27 · 대표 #d_HTFKRoLs8AMI · #d_AA6lS3Yjfs7e〕 다시 확인 창은 저장된 로그인을 쓰지 않는 창(Ephemeral Custom Tab) → 안 되면 기기 잠금 한 번 뒤
+//   일반 브라우저(AndroidSocialReauthWindow) · 다른 계정이면 그 세션으로 discard_reauth_account → 그 세션만 닫음 · 언제든 그만둠(cancelReauth).
 package com.yehsung.aingcheck.android.screens.account
 
 import android.content.Context
@@ -66,7 +68,8 @@ class AccountDeletionFlow(
     suspend fun run(): Boolean {
         val reauth = social
         val deleted = if (store.accountDeletionIsSocial && reauth != null) {
-            store.deleteSocialAccount(reauth::reauthenticate)
+            // 그만두기 길(삭제 화면 ✕ · 뒤로 · 로그아웃 → MeStore.cancelAccountDeletionReauth)도 같은 스토어로 잇는다.
+            store.deleteSocialAccount(reauth::reauthenticate, reauth::cancelReauth)
         } else {
             store.deleteAccount()
         }

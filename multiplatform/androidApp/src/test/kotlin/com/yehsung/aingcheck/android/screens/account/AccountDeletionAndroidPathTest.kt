@@ -23,8 +23,14 @@ import com.yehsung.aingcheck.core.stores.me.DrawableCharacterSource
 import com.yehsung.aingcheck.core.stores.me.MeContext
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.MeText
+import com.yehsung.aingcheck.core.stores.me.accountDeletionIsSocial
+import com.yehsung.aingcheck.core.stores.me.accountDeletionLocksClose
 import com.yehsung.aingcheck.core.stores.me.canDeleteAccount
+import com.yehsung.aingcheck.core.stores.me.cancelAccountDeletionReauth
 import com.yehsung.aingcheck.core.stores.me.loadAccountDeletionMethod
+import com.yehsung.aingcheck.core.stores.me.signOut
+import com.yehsung.aingcheck.ui.screens.settingscommon.AccountDeletionRules
+import kotlinx.coroutines.test.advanceTimeBy
 import com.yehsung.aingcheck.core.session.social.SocialBrowserLauncher
 import com.yehsung.aingcheck.core.session.social.SocialSignInStore
 import kotlinx.coroutines.async
@@ -40,6 +46,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -73,7 +80,21 @@ class AccountDeletionAndroidPathTest {
         override fun remove(key: String) { values.remove(key) }
     }
 
-    private inner class Harness(scope: TestScope, private val rpcStatus: Int = 200, private val providers: String = "[\"email\"]") {
+    private inner class Harness(
+        scope: TestScope,
+        private val rpcStatus: Int = 200,
+        private val providers: String = "[\"email\"]",
+        /** 〔11-27〕 구글·애플 다시 확인(PKCE 교환)이 돌려주는 계정(기본 = 지금 계정). */
+        private val reauthUser: String = me,
+        /** 〔서버 G11〕 discard_reauth_account 의 HTTP 상태 · 본문. */
+        private val discardStatus: Int = 200,
+        private val discardBody: String = """{"status":"discarded"}""",
+        /** my_account 답을 붙잡는 문(읽는 중 화면을 잰다). */
+        private val myAccountGate: CompletableDeferred<Unit>? = null,
+        private val myAccountStatus: Int = 200,
+        /** delete_my_account 답을 붙잡는 문(서버 단계의 잠금을 잰다). */
+        private val deleteGate: CompletableDeferred<Unit>? = null,
+    ) {
         val events = mutableListOf<String>()
         val prefs = Prefs()
         val vault = InMemoryTokenVault()
@@ -91,15 +112,21 @@ class AccountDeletionAndroidPathTest {
                         path == "/auth/v1/token" -> {
                             events += "reauth"
                             // 〔판 10 WP-16〕 구글·애플 재로그인(브라우저 PKCE 교환)도 같은 새 토큰을 준다.
-                            if (body.contains("\"$rightPassword\"") || body.contains("\"auth_code\"")) json("""{"access_token":"fresh-access","refresh_token":"fresh-refresh","user":{"id":"$me"}}""")
+                            if (body.contains("\"auth_code\"")) json("""{"access_token":"fresh-access","refresh_token":"fresh-refresh","user":{"id":"$reauthUser"}}""")
+                            else if (body.contains("\"$rightPassword\"")) json("""{"access_token":"fresh-access","refresh_token":"fresh-refresh","user":{"id":"$me"}}""")
                             else json("""{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}""", 400)
                         }
                         path.startsWith("/storage/v1/object/avatars/") && request.method.value == "DELETE" -> {
                             events += "avatar:$bearer"
                             json("{}")
                         }
+                        path == "/rest/v1/rpc/discard_reauth_account" -> {
+                            events += "discard:$bearer:$body:${request.headers["x-aing-client"] != null}"
+                            json(discardBody, discardStatus)
+                        }
                         path == "/rest/v1/rpc/delete_my_account" -> {
                             events += "rpc:delete_my_account:$bearer"
+                            deleteGate?.await()
                             if (rpcStatus == 200) json("null") else json("""{"code":"PGRST202","message":"x"}""", rpcStatus)
                         }
                         path == "/auth/v1/logout" -> {
@@ -107,7 +134,11 @@ class AccountDeletionAndroidPathTest {
                             json("{}", 204)
                         }
                         path == "/rest/v1/memberships" -> json("[]")
-                        path == "/rest/v1/rpc/my_account" -> json("""{"status":"ok","user_id":"$me","providers":$providers}""")
+                        path == "/rest/v1/rpc/my_account" -> {
+                            myAccountGate?.await()
+                            if (myAccountStatus == 200) json("""{"status":"ok","user_id":"$me","providers":$providers}""")
+                            else json("""{"message":"upstream"}""", myAccountStatus)
+                        }
                         path == "/functions/v1/account-delete-apple" -> {
                             events += "apple:$bearer"
                             // 서버 초안(edge/account-delete-apple)은 애플 authorization_code 가 없는 본문에 400 invalid — 안드로이드는 그 코드를 받을 수 없다.
@@ -125,6 +156,7 @@ class AccountDeletionAndroidPathTest {
             client = HttpClient(engine) { SupabaseWorkService.clientConfig(this) },
             clock = { SessionClock.demoInstant },
             text = RulesWireTextRules,
+            clientHeader = "android/1",
             newUUIDString = { "ABCDEF12-0000-4000-8000-000000000000" },
         )
         val session = SessionStore(
@@ -295,6 +327,173 @@ class AccountDeletionAndroidPathTest {
         assertEquals(SessionPhase.SignedIn, h.session.phase)
     }
 
+    /** 구글로만 든 계정 · 소셜 로그인 스토어(평소 창 — 다시 확인 창 갈래는 코어 SocialReauthWindowTest · ReauthWindowAndroidTest 가 잰다). */
+    private suspend fun TestScope.socialRig(h: Harness): SocialSignInStore {
+        h.signIn()
+        advanceUntilIdle()
+        val social = SocialSignInStore(h.session, SocialBrowserLauncher { true }, { size -> ByteArray(size) { 7 } })
+        h.store.loadAccountDeletionMethod()
+        h.events.clear()
+        return social
+    }
+
+    /**
+     * 〔서버 G11 · 대표 #d_AA6lS3Yjfs7e · 아이폰 31765aef〕 다른 구글 ID 로 다시 확인: 그 세션 토큰으로 discard_reauth_account({} · 판 머리글) → 답과 상관없이
+     * (지움 · 남김 · 404 · 503) 그 세션만 닫음 → '다른 계정' 한 줄 · 아무것도 안 지움 · Android 정리 0.
+     * 없으면: GoTrue 가 방금 만든 빈 계정이 남거나(7일 뒤 서버 청소까지) · 서버 답에 따라 세션이 안 닫히거나 · 다른 계정이 지워진다.
+     */
+    @Test
+    fun socialMismatchAsksTheServerToDiscardThenClosesOnlyThatSession() = runTest {
+        for ((status, body) in listOf(
+            200 to """{"status":"discarded"}""",
+            200 to """{"status":"kept","reason":"not_fresh"}""",
+            404 to """{"code":"PGRST202","message":"x"}""",
+            503 to """{"message":"upstream"}""",
+        )) {
+            val h = Harness(this, providers = "[\"google\"]", reauthUser = "fresh-empty-uid", discardStatus = status, discardBody = body)
+            val social = socialRig(h)
+            val run = async { AccountDeletionFlow(h.store, h.cleanup, social).run() }
+            runCurrent()
+            social.handleCallback("aingcheck://auth/callback?code=other")
+            assertFalse("$status", run.await())
+            advanceUntilIdle()
+            assertEquals("$status $body", listOf("reauth", "discard:fresh-access:{}:true", "logout:fresh-access"), h.events)
+            assertEquals(MeText.deleteAccountSocialMismatch, h.store.accountDeletionNotice)
+            assertEquals(SessionPhase.SignedIn, h.session.phase)
+            assertEquals("old-access", h.vault.read(SessionVaultKeys.accessToken))
+            assertFalse(h.store.isDeletingAccount)
+        }
+    }
+
+    /**
+     * 〔11-27 실기기 지적〕 삭제 화면이 다시 확인할 길(my_account)을 읽는 동안은 '불러오는 중' — 비밀번호 칸 기본값으로 시작하지 않고 [영구 삭제] 도 꺼진다.
+     * 읽기가 실패하면 지금처럼 JWT → 비밀번호로 고른다(이 시험의 토큰은 JWT 가 아니라 비밀번호).
+     * 없으면: 구글 계정에 비밀번호 칸이 2초쯤 보였다가 바뀐다 · 그 사이 [영구 삭제] 가 비밀번호 길로 나간다.
+     */
+    @Test
+    fun methodLoadingShowsNeitherPathUntilMyAccountAnswers() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = Harness(this, providers = "[\"google\"]", myAccountGate = gate)
+        h.signIn()
+        advanceUntilIdle()
+        h.store.accountDeletionPassword = "typed-early"
+        val load = async { h.store.loadAccountDeletionMethod() }
+        runCurrent()
+        assertTrue(h.store.accountDeletionMethodLoading)
+        assertFalse("읽는 중에 [영구 삭제] 가 켜졌다", h.store.canDeleteAccount)
+        gate.complete(Unit)
+        load.await()
+        assertFalse(h.store.accountDeletionMethodLoading)
+        assertTrue(h.store.accountDeletionIsSocial)
+        assertTrue(h.store.canDeleteAccount)
+
+        val failing = Harness(this, providers = "[\"google\"]", myAccountStatus = 500)
+        failing.signIn()
+        advanceUntilIdle()
+        failing.store.loadAccountDeletionMethod()
+        assertFalse(failing.store.accountDeletionMethodLoading)
+        assertEquals("실패면 지금처럼(JWT → 비밀번호)", com.yehsung.aingcheck.core.session.AccountDeletionMethod.Password, failing.store.accountDeletionMethod)
+    }
+
+    /**
+     * 〔권고안 ③ · 아이폰 closeWhileGoogleWindowCancels〕 로그인 창이 떠 있는 동안 ✕ · 뒤로는 잠기지 않고, 누르면 다시 확인을 그만두고 닫는다 —
+     * 요청 0 · '마치지 않아' · 깃발이 내려 다음 [영구 삭제] 가 다시 켜진다. 그 뒤 온 복귀는 버린다.
+     * 없으면: 브라우저가 떠 있는 동안 삭제 화면에 갇힌다(복귀 · 앞으로 오기 전까지 ✕ · 뒤로가 죽어 있다).
+     */
+    @Test
+    fun closeWhileTheLoginWindowIsOpenCancelsAndDeletesNothing() = runTest {
+        val h = Harness(this, providers = "[\"google\"]")
+        val social = socialRig(h)
+        val run = async { AccountDeletionFlow(h.store, h.cleanup, social).run() }
+        runCurrent()
+        assertTrue(h.store.isDeletingAccount)
+        assertTrue(h.store.isReauthenticatingForDeletion)
+        assertFalse("창이 떠 있는데 ✕ 가 잠겼다(서버엔 아직 아무것도 안 갔다)", h.store.accountDeletionLocksClose)
+        var closed = 0
+        assertTrue(AccountDeletionRules.close(h.store) { closed += 1 })
+        assertEquals(1, closed)
+        assertFalse(run.await())
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), h.events)
+        assertEquals(MeText.deleteAccountSocialCancelled, h.store.accountDeletionNotice)
+        assertFalse(h.store.isDeletingAccount)
+        assertFalse(h.store.isReauthenticatingForDeletion)
+        assertTrue(h.store.canDeleteAccount)
+        social.handleCallback("aingcheck://auth/callback?code=late")
+        advanceUntilIdle()
+        assertEquals("그만둔 뒤 온 복귀로 교환했다", emptyList<String>(), h.events)
+        // 다시 확인이 아닐 때 그만두기는 아무 일도 없다.
+        h.store.cancelAccountDeletionReauth()
+        assertEquals(SessionPhase.SignedIn, h.session.phase)
+    }
+
+    /** 서버 단계(사진 · delete_my_account — 몇 초)만 ✕ · 뒤로를 잠근다. 다시 확인이 끝나면 곧바로 잠금. */
+    @Test
+    fun onlyTheServerStepLocksClose() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = Harness(this, providers = "[\"google\"]", deleteGate = gate)
+        val social = socialRig(h)
+        val run = async { AccountDeletionFlow(h.store, h.cleanup, social).run() }
+        runCurrent()
+        social.handleCallback("aingcheck://auth/callback?code=same")
+        runCurrent()
+        assertTrue(h.events.contains("rpc:delete_my_account:fresh-access"))
+        assertFalse(h.store.isReauthenticatingForDeletion)
+        assertTrue(h.store.accountDeletionLocksClose)
+        var closed = 0
+        assertFalse(AccountDeletionRules.close(h.store) { closed += 1 })
+        assertEquals("서버에 지우는 중에 닫혔다", 0, closed)
+        gate.complete(Unit)
+        assertTrue(run.await())
+        assertEquals(SessionPhase.SignedOut, h.session.phase)
+    }
+
+    /** 로그아웃은 늘 동작한다 — 떠 있던 다시 확인을 먼저 그만두게 한다(지우지 않음). */
+    @Test
+    fun signOutWhileTheLoginWindowIsOpenCancelsFirst() = runTest {
+        val h = Harness(this, providers = "[\"google\"]")
+        val social = socialRig(h)
+        val run = async { AccountDeletionFlow(h.store, h.cleanup, social).run() }
+        runCurrent()
+        assertTrue(social.isReauthenticatingFlow.value)
+        h.store.signOut()
+        assertFalse(run.await())
+        advanceUntilIdle()
+        assertFalse(social.isReauthenticatingFlow.value)
+        assertEquals(SessionPhase.SignedOut, h.session.phase)
+        assertTrue(h.events.none { it.startsWith("rpc:delete_my_account") || it.startsWith("avatar:") || it.startsWith("android:") })
+        social.handleCallback("aingcheck://auth/callback?code=late")
+        advanceUntilIdle()
+        assertTrue("로그아웃 뒤 온 복귀로 교환했다", h.events.none { it == "reauth" })
+    }
+
+    /**
+     * 화면이 닫혀 삭제 작업이 거둬져도(✕ 뒤 화면 범위 취소) 깃발이 내린다 — 남으면 다음에 연 삭제 화면의 [영구 삭제] 가 영영 꺼진다.
+     * 5분이 지나면 다시 확인이 저절로 끝난다(시험은 짧게 — 기본값은 코어 시험이 잰다).
+     */
+    @Test
+    fun cancelledFlowAndTimeoutLeaveNoStuckFlags() = runTest {
+        val h = Harness(this, providers = "[\"google\"]")
+        val social = socialRig(h)
+        val run = async { AccountDeletionFlow(h.store, h.cleanup, social).run() }
+        runCurrent()
+        run.cancel()
+        advanceUntilIdle()
+        assertFalse(h.store.isDeletingAccount)
+        assertFalse(h.store.isReauthenticatingForDeletion)
+        assertFalse(h.session.isDeletingAccount)
+        assertFalse(social.isReauthenticatingFlow.value)
+        assertTrue(h.store.canDeleteAccount)
+
+        social.reauthTimeoutMillis = 5_000
+        val timed = async { AccountDeletionFlow(h.store, h.cleanup, social).run() }
+        runCurrent()
+        advanceTimeBy(6_000)
+        assertFalse(timed.await())
+        assertEquals(MeText.deleteAccountSocialCancelled, h.store.accountDeletionNotice)
+        assertEquals(emptyList<String>(), h.events)
+    }
+
     /**
      * 소스 계약: 삭제를 부르는 Android·공용 화면 파일은 AccountDeletionFlow 하나뿐 · 설정 화면은 삭제 화면을 열기만 · 삭제 화면의 키보드 완료 키는
      * 포커스만 내린다(키보드 닫기 습관 한 번에 계정이 지워지면 안 된다).
@@ -326,6 +525,23 @@ class AccountDeletionAndroidPathTest {
         val rpc = body.indexOf("service.deleteMyAccount(reauth.accessToken)")
         val cleanup = body.indexOf("endSession(cleanup = null)")
         assertTrue("순서: 재인증($reauth) → RPC($rpc) → 로컬 정리($cleanup)", reauth in 0 until rpc && rpc < cleanup)
+        // 〔11-27 · 권고안 ③〕 ✕ 는 서버 단계에서만 잠김 · 시스템 뒤로도 같은 판정(다시 확인이면 그만두고 닫기) · 그만두기 길을 흐름이 잇는다.
+        assertTrue("✕ 가 다시 확인 중에도 잠긴다", screen.contains("enabled = !store.accountDeletionLocksClose"))
+        assertTrue(screen.contains("onClick = { AccountDeletionRules.close(store, onClose) }"))
+        val account = "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/account"
+        val route = stripComments(File(mp, "$account/AccountDeletionRouteScreen.kt").readText())
+        assertTrue("뒤로가 다시 확인을 그만두지 않는다", route.contains("BackHandler(enabled = store.isDeletingAccount) { AccountDeletionRules.close(store, onClose) }"))
+        assertTrue("첫 그림이 비밀번호 칸이다", route.contains("methodLoading = !methodRequested || store.accountDeletionMethodLoading"))
+        val flowSrc = stripComments(File(mp, "$account/AccountDeletionFlow.kt").readText())
+        assertTrue(flowSrc.contains("store.deleteSocialAccount(reauth::reauthenticate, reauth::cancelReauth)"))
+        // 〔#d_HTFKRoLs8AMI〕 다시 확인만 저장된 로그인을 쓰지 않는 창 — 앱 조립이 꽂고, 평소 로그인(start)은 기본 브라우저 그대로.
+        val container = stripComments(File(mp, "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/app/AppContainer.kt").readText())
+        assertTrue("조립이 다시 확인 창을 꽂지 않는다", container.contains("reauthWindow = AndroidSocialReauthWindow(app, reauthHost)"))
+        val socialStore = stripComments(File(mp, "core/session/src/commonMain/kotlin/com/yehsung/aingcheck/core/session/social/SocialSignInStore.kt").readText())
+        val start = socialStore.substringAfter("fun start(provider: SocialProvider)").substringBefore("suspend fun reauthenticate(")
+        assertTrue("평소 로그인이 바뀌었다", start.contains("begin(provider, Purpose.SignIn, launcher::open)") && !start.contains("reauthWindow"))
+        val main = stripComments(File(mp, "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/shell/MainActivity.kt").readText())
+        assertTrue(main.contains("c.reauthHost.attach(this, deviceCredentialConfirmer)") && main.contains("container.reauthHost.detach(this)"))
         // 공개 원문(Swift) 도 같은 순서다 — 두 기계가 같은 계약을 쓴다.
         val swift = RepoFiles.readText("Sources/CheckMobileKit/Session/MobileSessionStore.swift")
         assertTrue(swift.contains("service.deleteMyAccount(accessToken: reauth.accessToken)"))

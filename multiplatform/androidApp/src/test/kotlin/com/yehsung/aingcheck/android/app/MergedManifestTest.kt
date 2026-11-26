@@ -60,6 +60,8 @@ class MergedManifestTest {
                 "com.google.android.c2dm.permission.RECEIVE",
                 "android.permission.RECEIVE_BOOT_COMPLETED",
                 "com.yehsung.aingcheck.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+                // 11-27 계정 삭제 다시 확인 전 기기 잠금 확인(BiometricPrompt · API 30+ — 대표 #d_HTFKRoLs8AMI).
+                "android.permission.USE_BIOMETRIC",
             ),
             permissions,
         )
@@ -200,6 +202,26 @@ class MergedManifestTest {
         assertEquals("매니페스트 꼭대기 <queries> 에 PROCESS_TEXT intent 가 하나가 아니다 — 고르기 메뉴에 [번역]이 안 뜬다", 1, processText.size)
         assertEquals(listOf("text/plain"), processText.single().children("data").mapNotNull { it.a("mimeType") })
         assertTrue("PROCESS_TEXT 말고 다른 앱 공개 범위를 열었다", top.all { q -> q.children("package").isEmpty() && q.children("provider").isEmpty() })
+    }
+
+    /**
+     * 〔11-27 · 대표 #d_HTFKRoLs8AMI〕 계정 삭제 다시 확인이 저장된 로그인을 쓰지 않는 Custom Tab(Chrome 136+)을 열 수 있는지 보려면(EphemeralCustomTabs.inventory)
+     * targetSdk 30+ 에서 브라우저가 보여야 한다 — 꼭대기 <queries> 에 https VIEW(BROWSABLE) · Custom Tabs 서비스 intent 둘. 패키지 이름 줄은 두지 않는다
+     * (위 processTextAppsAreVisibleToTheSelectionMenu 가 package · provider 줄 0 을 잰다).
+     * 없으면: Chrome 이 깔려 있어도 안 보여 늘 잠금 확인 → 일반 브라우저 길로만 간다(저장된 로그인을 쓰지 않는 창이 한 번도 안 열린다).
+     */
+    @Test
+    fun reauthBrowsersAreVisibleWithoutPackageNames() {
+        val intents = manifest.children("queries").filter { it.parentNode === manifest }.flatMap { it.children("intent") }
+        val view = intents.filter { i -> i.children("action").any { it.a("name") == "android.intent.action.VIEW" } }
+        assertEquals(1, view.size)
+        assertEquals(listOf("android.intent.category.BROWSABLE"), view.single().children("category").mapNotNull { it.a("name") })
+        assertEquals(listOf("https"), view.single().children("data").mapNotNull { it.a("scheme") })
+        assertEquals(
+            1,
+            intents.count { i -> i.children("action").any { it.a("name") == "android.support.customtabs.action.CustomTabsService" } },
+        )
+        assertEquals("앱 공개 범위 intent 는 PROCESS_TEXT · https VIEW · Custom Tabs 셋뿐", 3, intents.size)
     }
 
     private val widgetStrings: Map<String, String> by lazy {

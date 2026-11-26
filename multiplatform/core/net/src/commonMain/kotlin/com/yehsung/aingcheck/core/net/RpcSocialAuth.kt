@@ -40,6 +40,79 @@ object SocialAuthPaths {
 
     /** 안드로이드 복귀 주소(GoTrue 허용 목록에 **이 글자 그대로** — 인계 §3 · §13-6 M). 아이폰 구글도 같은 주소를 쓴다. */
     const val androidRedirect: String = "aingcheck://auth/callback"
+
+    /** 〔서버 G11 · 계약 §13-7 11-26 줄〕 계정 삭제 다시 확인이 다른 계정으로 들어왔을 때 그 새 세션 토큰으로 부르는 RPC(인자 없음 · authenticated). */
+    const val discardReauthAccount: String = "/rest/v1/rpc/discard_reauth_account"
+}
+
+/**
+ * 〔대표 #d_HTFKRoLs8AMI "지울 때는 매번 새로 로그인하게 하기" · 권고안 social-reauth-delete-limits.md ①〕 계정 삭제 다시 확인 주소.
+ * 구글은 로그인 주소 뒤에 `prompt=select_account` 를 붙인다(GoTrue `/authorize` 가 모르는 칸을 구글에 넘긴다 — 계정 고르기 화면이 늘 떠서 다른 ID 로
+ * 잘못 넘어가는 일도 준다). 이미 `prompt` 가 있으면 빼고 다시 붙인다(두 번 붙지 않는다 — 아이폰 `reauthAuthorizeURL` 과 같다). 애플은 주소를 바꾸지 않는다.
+ * 평소 로그인 주소([socialAuthorizeURL])는 그대로다 — 이 함수는 다시 확인만 부른다.
+ */
+object SocialReauthURL {
+    const val promptSelectAccount: String = "prompt=select_account"
+
+    fun forProvider(provider: SocialProvider, authorizeURL: String): String = when (provider) {
+        SocialProvider.GOOGLE -> withSelectAccount(authorizeURL)
+        SocialProvider.APPLE -> authorizeURL
+    }
+
+    /** 질의의 `prompt=…` 를 모두 빼고 끝에 `prompt=select_account` 하나를 붙인다(조각 `#…` 은 뒤에 그대로 둔다). */
+    fun withSelectAccount(url: String): String {
+        val hashAt = url.indexOf('#')
+        val beforeHash = if (hashAt >= 0) url.substring(0, hashAt) else url
+        val fragment = if (hashAt >= 0) url.substring(hashAt) else ""
+        val queryAt = beforeHash.indexOf('?')
+        val base = if (queryAt >= 0) beforeHash.substring(0, queryAt) else beforeHash
+        val kept = if (queryAt >= 0) {
+            beforeHash.substring(queryAt + 1).split('&').filter { it.isNotEmpty() && it.substringBefore('=') != "prompt" }
+        } else {
+            emptyList()
+        }
+        return base + "?" + (kept + promptSelectAccount).joinToString("&") + fragment
+    }
+}
+
+/** `discard_reauth_account` 한 번의 답(아이폰 `MobileReauthDiscardResult` 와 같은 세 갈래). **흐름을 바꾸는 값은 없다** — 기록 · 시험용. */
+enum class ReauthDiscardResult {
+    /** `{status:'discarded'}` — 다시 확인이 방금 만든 빈 계정을 서버가 지웠다. */
+    DISCARDED,
+
+    /** `{status:'kept', reason}` — 지우지 않았다(오래된 계정 · 메일이 붙음 · 가입을 마침 · 흔적 있음 · 사용자 없음). */
+    KEPT,
+
+    /** 그 밖(`unauthorized` · 모르는 답 · 404 함수 없음 · 망 실패 — 부르는 쪽이 접는다). */
+    FAILED,
+}
+
+/**
+ * `POST /rest/v1/rpc/discard_reauth_account` `{}`(서버 G11 — 운영 미적용 초안 `20261128101100_g1_11_discard_untouched_social.sql`).
+ * [accessToken] 은 **다시 확인이 다른 계정으로 들어온 그 새 세션의 토큰**이다(지금 앱 세션 토큰이면 내 계정이 대상이 된다). `/rest/v1/` 라 판 머리글
+ * (`x-aing-client`)은 서비스가 싣는다. 2xx 본문의 `status` 만 읽는다. HTTP · 전송 실패는 던진다(세션 스토어가 [ReauthDiscardResult.FAILED] 로 접는다).
+ * 지울지는 서버가 다시 본다(15분 안에 생김 ∧ 구글 · 애플뿐 ∧ 가입 단계 안 끝냄 ∧ 흔적 없음) — 앱 실수로 진짜 계정이 지워지지 않는다.
+ */
+suspend fun SupabaseWorkService.discardReauthAccount(accessToken: String): ReauthDiscardResult {
+    val data = send(SocialAuthPaths.discardReauthAccount, "POST", emptyList(), groupLayerEmptyBody(), accessToken, null)
+    return ReauthDiscardBody.result(data)
+}
+
+/** 답 본문 `{"status":"discarded"|"kept"|"unauthorized", …}` 읽기. */
+object ReauthDiscardBody {
+    fun result(body: ByteArray): ReauthDiscardResult {
+        val root = try {
+            Json.parseToJsonElement(body.decodeToString()) as? JsonObject
+        } catch (e: Exception) {
+            null
+        } ?: return ReauthDiscardResult.FAILED
+        val status = (root["status"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return when (status) {
+            "discarded" -> ReauthDiscardResult.DISCARDED
+            "kept" -> ReauthDiscardResult.KEPT
+            else -> ReauthDiscardResult.FAILED
+        }
+    }
 }
 
 /**

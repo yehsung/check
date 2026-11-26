@@ -14,6 +14,8 @@
 //   Activity.onConfigurationChanged 는 뷰 나무로 내려가기 **전**에 불려 거기서 고쳐도 덮인다. 답은 첫 호출부터 [barStyle] 하나를 쓰는 것이다 — 값을 잡지 않고 돌 때마다 묻는다.
 package com.yehsung.aingcheck.android.shell
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.Manifest
@@ -111,6 +113,8 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
             RummyOrientationDriver.install(screens.phone.games, lifecycleScope, ::applyRummyOrientation)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) c.pushSystem.permissionRequester = permissionRequester
         }
+        // 〔11-27 · 대표 #d_HTFKRoLs8AMI〕 계정 삭제 다시 확인의 Custom Tab · 기기 잠금 확인 화면을 이 Activity 에서 띄운다(AndroidSocialReauthWindow).
+        c.reauthHost.attach(this, deviceCredentialConfirmer)
         setContent {
             val phase by c.shellPhase.collectAsStateWithLifecycle()
             // 흐름 하나를 붙잡아 둔다 — 다시 그릴 때마다 새로 만들면 수집이 끊겼다 다시 붙으며 받은 요청을 흘릴 수 있다.
@@ -177,7 +181,33 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
         }
     }
 
+    /**
+     * 〔11-27〕 기기 잠금 확인 화면(KeyguardManager.createConfirmDeviceCredentialIntent — API 26~29 · BiometricPrompt 를 못 쓸 때)의 결과 받개.
+     * 등록은 STARTED 전(필드 초기화)이어야 한다. RESULT_OK 만 '확인'이다. 기다리던 쪽이 그만두면(다시 확인 취소 · 5분) 늦은 답은 버린다 — 이 화면은 앱이 닫지 못한다.
+     */
+    private var pendingDeviceCredential: CancellableContinuation<Boolean>? = null
+    private val deviceCredentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        pendingDeviceCredential?.takeIf { it.isActive }?.resume(result.resultCode == Activity.RESULT_OK)
+        pendingDeviceCredential = null
+    }
+    private val deviceCredentialConfirmer: suspend (Intent) -> Boolean = { intent ->
+        suspendCancellableCoroutine { cont ->
+            pendingDeviceCredential?.takeIf { it.isActive }?.resume(false)
+            pendingDeviceCredential = cont
+            cont.invokeOnCancellation { if (pendingDeviceCredential === cont) pendingDeviceCredential = null }
+            try {
+                deviceCredentialLauncher.launch(intent)
+            } catch (_: ActivityNotFoundException) {
+                if (pendingDeviceCredential === cont) pendingDeviceCredential = null
+                if (cont.isActive) cont.resume(false)
+            }
+        }
+    }
+
     override fun onDestroy() {
+        container.reauthHost.detach(this)
+        pendingDeviceCredential?.takeIf { it.isActive }?.resume(false)
+        pendingDeviceCredential = null
         releaseKeepScreenOn?.invoke()
         releaseKeepScreenOn = null
         if (container.pushSystem.permissionRequester === permissionRequester) container.pushSystem.permissionRequester = null

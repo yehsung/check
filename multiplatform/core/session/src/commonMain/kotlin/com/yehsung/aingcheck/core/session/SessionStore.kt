@@ -9,12 +9,14 @@ import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AppleRevokeResult
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.JWTClaims
+import com.yehsung.aingcheck.core.net.ReauthDiscardResult
 import com.yehsung.aingcheck.core.net.SocialAccountProviders
 import com.yehsung.aingcheck.core.net.SocialProvider
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.net.deleteAvatarIfAny
 import com.yehsung.aingcheck.core.net.deleteFolderAvatarIfAny
 import com.yehsung.aingcheck.core.net.deleteMyAccount
+import com.yehsung.aingcheck.core.net.discardReauthAccount
 import com.yehsung.aingcheck.core.net.fetchAppBootstrap
 import com.yehsung.aingcheck.core.net.fetchClientRelease
 import com.yehsung.aingcheck.core.net.fetchGroups
@@ -552,6 +554,9 @@ class SessionStore(
      * 〔판 10 WP-16〕 구글·애플로만 든 계정의 영구 삭제. 1 재인증 = [reauthenticate](그 공급자로 브라우저에서 다시 로그인 — 받은 세션은 들이지 않는다) →
      * **같은 사람인지**(아니면 그 세션만 닫고 멈춘다) → 사진 둘 → 애플이면 `account-delete-apple`(최선 노력 — 철회 못 해도 그대로) → `delete_my_account` →
      * 로컬 정리. 비밀번호 길과 뒤 단계는 한 벌([finishAccountDeletion])이다. 사용자가 브라우저를 닫으면 [AccountDeletionFailure.SocialReauthCancelled].
+     * 〔서버 G11 · 대표 #d_AA6lS3Yjfs7e · 아이폰 31765aef 와 같은 차례〕 다른 계정이면 **세대 검사보다 먼저** 그 새 세션 토큰으로 `discard_reauth_account` 를
+     * 불러(가입 안 된 ID 면 GoTrue 가 방금 빈 계정을 만들었다 — 지울지는 서버가 다시 본다) 답과 상관없이 그 세션만 `logout?scope=local` 로 닫는다.
+     * 애플 연결 끊기(`account-delete-apple`)는 같은 id 일 때만 [finishAccountDeletion] 에서 부른다(다른 ID 의 코드 · 토큰으로 철회하지 않게).
      */
     suspend fun deleteSocialAccount(reauthenticate: suspend (SocialProvider) -> SocialReauthOutcome): AccountDeletionOutcome {
         if (!isSignedIn) return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
@@ -567,14 +572,21 @@ class SessionStore(
                 SocialReauthOutcome.Cancelled -> return AccountDeletionOutcome.Failed(AccountDeletionFailure.SocialReauthCancelled)
                 is SocialReauthOutcome.Failed -> return AccountDeletionOutcome.Failed(AccountDeletionFailure.ReauthRejected(outcome.message))
             }
+            if (reauth.userID != me) {
+                // 다른 구글·애플 계정으로 들어왔다 — 지금 계정 · 그 계정 둘 다 지우지 않는다. 가입 안 된 ID 였으면 GoTrue 가 방금 빈 계정을 만들었다:
+                // 그 세션 토큰으로 서버에 지워 달라 하고(서버 G11 — 15분 안 · 구글·애플뿐 · 가입 안 끝냄 · 흔적 없음일 때만 지운다), 답과 상관없이
+                // 그 세션만 닫는다. 세대가 바뀌었어도(그 사이 로그아웃) 지워 달라기는 한다 — 아이폰과 같다.
+                discardReauthAccountBestEffort(reauth.accessToken)
+                service.signOut(reauth.accessToken)
+                return if (startGeneration == generation) {
+                    AccountDeletionOutcome.Failed(AccountDeletionFailure.SocialAccountMismatch)
+                } else {
+                    AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
+                }
+            }
             if (startGeneration != generation) {
                 service.signOut(reauth.accessToken)
                 return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
-            }
-            if (reauth.userID != me) {
-                // 다른 구글·애플 계정으로 들어왔다 — 그 세션만 닫는다(지금 계정 · 그 계정 둘 다 지우지 않는다).
-                service.signOut(reauth.accessToken)
-                return AccountDeletionOutcome.Failed(AccountDeletionFailure.SocialAccountMismatch)
             }
             return finishAccountDeletion(reauth, startGeneration, method.revokesApple)
         } finally {
@@ -614,6 +626,17 @@ class SessionStore(
         // 서버가 지웠다. 그 사이 세대가 바뀌었으면(실시간 갱신이 치명으로 끝나 이미 로그아웃) 로컬은 이미 비었다 — 다시 비우지 않는다.
         if (startGeneration == generation) endSession(cleanup = null)
         return AccountDeletionOutcome.Deleted
+    }
+
+    /**
+     * `discard_reauth_account` 한 번(서버 G11). 어떤 답이든(지움 · 남김 · unauthorized · 404 함수 없음 · 망 실패) 흐름은 같다 — 결과는 시험 · 기록용.
+     * 토큰은 로그에 남기지 않는다.
+     */
+    private suspend fun discardReauthAccountBestEffort(accessToken: String): ReauthDiscardResult = try {
+        service.discardReauthAccount(accessToken)
+    } catch (error: Throwable) {
+        rethrowIfOwnCancellation(error)
+        ReauthDiscardResult.FAILED
     }
 
     /** `account-delete-apple` 한 번(계약 §3-1 ◇ · ◇40). 전송 실패도 삼킨다 — 철회 못 함([AppleRevokeResult.NOT_REVOKED]) · 삭제는 계속. */

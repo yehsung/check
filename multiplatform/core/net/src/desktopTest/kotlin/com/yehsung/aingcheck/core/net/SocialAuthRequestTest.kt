@@ -144,6 +144,56 @@ class SocialAuthRequestTest {
         }
     }
 
+    // 〔대표 #d_HTFKRoLs8AMI · 아이폰 reauthAuthorizeURL〕 다시 확인 구글 주소에만 prompt=select_account(끝에 하나 · 이미 있으면 바꿔 끼움). 애플 · 평소 로그인은 그대로.
+    // 없으면: 다시 확인이 계정 고르기 없이 저장된 구글 계정으로 곧장 넘어가거나 · 평소 로그인까지 매번 계정 고르기가 뜨거나 · prompt 가 두 번 실린다.
+    @Test
+    fun reauthURLAddsSelectAccountForGoogleOnly() {
+        val s = service(MockRouter(), "https://golden.invalid")
+        val google = s.socialAuthorizeURL(SocialProvider.GOOGLE, SocialAuthPaths.androidRedirect, RFC_CHALLENGE)
+        val apple = s.socialAuthorizeURL(SocialProvider.APPLE, SocialAuthPaths.androidRedirect, RFC_CHALLENGE)
+        assertFalse(google.contains("prompt="), "평소 로그인 주소에 prompt 가 붙었다")
+        assertEquals("$google&prompt=select_account", SocialReauthURL.forProvider(SocialProvider.GOOGLE, google))
+        assertEquals(apple, SocialReauthURL.forProvider(SocialProvider.APPLE, apple), "애플 다시 확인 주소는 바꾸지 않는다")
+        val twice = SocialReauthURL.withSelectAccount(SocialReauthURL.withSelectAccount(google))
+        assertEquals(1, Regex("[?&]prompt=").findAll(twice).count())
+        assertEquals("https://x.invalid/a?b=1&c=2&prompt=select_account", SocialReauthURL.withSelectAccount("https://x.invalid/a?prompt=consent&b=1&c=2"))
+        assertEquals("https://x.invalid/a?prompt=select_account#f", SocialReauthURL.withSelectAccount("https://x.invalid/a#f"))
+        assertEquals("https://x.invalid/a?promptly=1&prompt=select_account", SocialReauthURL.withSelectAccount("https://x.invalid/a?promptly=1"), "이름이 prompt 로 시작하는 다른 칸은 그대로")
+    }
+
+    // 〔서버 G11 · 계약 §13-7 11-26 줄〕 discard_reauth_account: 다시 확인 세션 토큰 · 본문 {} · 판 머리글(/rest/v1 — 켜는 날 문지기) · 답 셋.
+    // 없으면: 지금 계정 토큰으로 나가 내 계정이 대상이 되거나 · 문지기가 머리글 없는 요청을 막거나 · 모르는 답을 '지웠다'로 읽는다.
+    @Test
+    fun discardReauthAccountPostsEmptyBodyWithTheFreshToken(): Unit = runBlocking {
+        val router = MockRouter().on(
+            HttpMethod.Post, SocialAuthPaths.discardReauthAccount,
+            StubResponse.Json("""{"status":"discarded"}"""),
+            StubResponse.Json("""{"status":"kept","reason":"not_fresh"}"""),
+            StubResponse.Json("""{"status":"unauthorized"}"""),
+            StubResponse.Json("""[]"""),
+            StubResponse.Json("""{"code":"PGRST202","message":"Could not find the function"}""", 404),
+            StubResponse.TransportFailure(),
+        )
+        val s = service(router)
+        assertEquals(
+            listOf(ReauthDiscardResult.DISCARDED, ReauthDiscardResult.KEPT, ReauthDiscardResult.FAILED, ReauthDiscardResult.FAILED),
+            (1..4).map { s.discardReauthAccount("fresh") },
+        )
+        assertFailsWith<SupabaseWorkServiceError> { s.discardReauthAccount("fresh") }
+        assertFailsWith<Exception> { s.discardReauthAccount("fresh") }
+        assertEquals(6, router.requests.size)
+        for (r in router.requests) {
+            assertEquals("POST /rest/v1/rpc/discard_reauth_account", r.key)
+            assertEquals("{}", r.bodyText)
+            assertEquals(listOf("Bearer fresh"), r.headers["Authorization"])
+            assertEquals(listOf(ANON), r.headers["apikey"])
+            assertEquals(listOf("android/10"), r.headers.entries.firstOrNull { it.key.equals(SupabaseWorkService.clientHeaderName, ignoreCase = true) }?.value)
+        }
+        assertEquals(ReauthDiscardResult.KEPT, ReauthDiscardBody.result("""{"status":"kept","reason":"activity"}""".encodeToByteArray()))
+        assertEquals(ReauthDiscardResult.FAILED, ReauthDiscardBody.result("""{"status":true}""".encodeToByteArray()), "글자가 아닌 status 는 모르는 답")
+        assertEquals(ReauthDiscardResult.FAILED, ReauthDiscardBody.result("not json".encodeToByteArray()))
+    }
+
     @OptIn(ExperimentalEncodingApi::class)
     private fun jwt(payload: String): String =
         "hdr." + Base64.Default.encode(payload.encodeToByteArray()).replace('+', '-').replace('/', '_').replace("=", "") + ".sig"

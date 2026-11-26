@@ -22,6 +22,11 @@ import com.yehsung.aingcheck.core.session.signup.SignUpStore
 import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.me.loadAccountDeletionMethod
 import com.yehsung.aingcheck.core.stores.me.canDeleteAccount
+import com.yehsung.aingcheck.core.stores.me.deleteSocialAccount
+import com.yehsung.aingcheck.core.session.social.SocialReauthOutcome
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.ui.components.CharacterMood
@@ -223,6 +228,64 @@ class SocialLoginDesktopTest {
             onNodeWithText(MeText.deleteAccountSocialHelp("구글"), substring = true).assertExists()
             onNodeWithTag(AccountDeletionTags.CONFIRM).assertIsEnabled()
         }
+    }
+
+    /**
+     * 〔11-27 실기기 지적〕 다시 확인할 길을 읽는 동안: 비밀번호 칸 · 소셜 줄 없이 '불러오는 중' 한 줄 · [영구 삭제] 꺼짐(비밀번호를 쳐 놓았어도).
+     * 기준선 = 같은 스토어를 읽기 끝으로 그리면 비밀번호 칸이 서고 [영구 삭제] 가 켜진다(시험이 화면을 통째로 막아 초록이 되지 않게).
+     */
+    @Test
+    fun accountDeletionWhileTheMethodLoadsShowsNeitherPath() = runTest {
+        val h = ScreenHarness(this, DemoFixtures(emptyList()))
+        h.signIn()
+        advanceUntilIdle()
+        val me = h.meStore()
+        me.accountDeletionPassword = "typed"
+        runComposeUiTest {
+            setContent { frame(DELETE_H) { AccountDeletionScreen(me, onDelete = {}, onClose = {}, methodLoading = true) }() }
+            waitForIdle()
+            onNodeWithTag(AccountDeletionTags.METHOD_LOADING).assertExists()
+            onNodeWithText(MeText.loading).assertExists()
+            onNodeWithTag(AccountDeletionTags.PASSWORD).assertDoesNotExist()
+            onNodeWithTag(AccountDeletionTags.SOCIAL_HELP).assertDoesNotExist()
+            onNodeWithTag(AccountDeletionTags.CONFIRM).assertIsNotEnabled()
+        }
+        // 화면이 닫히면 비밀번호를 비운다(accountDeletionDidDisappear) — 기준선은 다시 친다.
+        me.accountDeletionPassword = "typed"
+        runComposeUiTest {
+            setContent { frame(DELETE_H) { AccountDeletionScreen(me, onDelete = {}, onClose = {}, methodLoading = false) }() }
+            waitForIdle()
+            onNodeWithTag(AccountDeletionTags.METHOD_LOADING).assertDoesNotExist()
+            onNodeWithTag(AccountDeletionTags.PASSWORD).assertExists()
+            onNodeWithTag(AccountDeletionTags.CONFIRM).assertIsEnabled()
+        }
+    }
+
+    /** 〔권고안 ③〕 구글 다시 확인이 도는 동안 ✕ 는 켜져 있고, 누르면 다시 확인을 그만두게 한 뒤 닫는다(아이폰 31765aef 와 같다). */
+    @Test
+    fun accountDeletionCloseStaysEnabledWhileReauthenticating() = runTest {
+        val h = ScreenHarness(this, DemoFixtures(emptyList()))
+        h.override = { r -> if (r.rpcName == "my_account") """{"status":"ok","user_id":"${DemoFixtures.DEMO_USER}","providers":["google"]}""" else null }
+        h.signIn()
+        advanceUntilIdle()
+        val me = h.meStore()
+        me.loadAccountDeletionMethod()
+        val window = CompletableDeferred<SocialReauthOutcome>()
+        var cancels = 0
+        backgroundScope.launch { me.deleteSocialAccount({ window.await() }, { cancels += 1; window.complete(SocialReauthOutcome.Cancelled) }) }
+        runCurrent()
+        assertTrue(me.isDeletingAccount && me.isReauthenticatingForDeletion)
+        var closed = 0
+        runComposeUiTest {
+            setContent { frame(DELETE_H) { AccountDeletionScreen(me, onDelete = {}, onClose = { closed += 1 }) }() }
+            waitForIdle()
+            onNodeWithTag(AccountDeletionTags.CONFIRM).assertIsNotEnabled()
+            onNodeWithTag(AccountDeletionTags.CLOSE).assertIsEnabled().performClick()
+        }
+        assertEquals(1, cancels)
+        assertEquals(1, closed)
+        runCurrent()
+        assertTrue(!me.isDeletingAccount && !me.isReauthenticatingForDeletion)
     }
 
     companion object {

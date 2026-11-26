@@ -26,6 +26,7 @@ PERMS = [
     "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.POST_NOTIFICATIONS",
     "android.permission.VIBRATE", "android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED",
     "com.google.android.c2dm.permission.RECEIVE", "com.yehsung.aingcheck.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+    "android.permission.USE_BIOMETRIC",
 ]
 
 
@@ -836,7 +837,7 @@ def permissions_cases(ctx):
     ours = set(l.strip() for l in open(os.path.join(ctx.real_mp, "androidApp", "release", "permissions.txt"), encoding="utf-8")
                if l.strip() and not l.strip().startswith("#"))
     theirs = manifest_test_permissions(mt) if os.path.exists(mt) else None
-    ctx.case("C1 출시 권한 목록 = 병합 매니페스트 시험의 목록", theirs is not None and ours == theirs and len(ours) == 8,
+    ctx.case("C1 출시 권한 목록 = 병합 매니페스트 시험의 목록", theirs is not None and ours == theirs and len(ours) == 9,
              f"넘침={sorted(ours - (theirs or set()))} 모자람={sorted((theirs or set()) - ours)}")
     ctx.case("C2 대조기 기준선 — 하나 더한 목록은 다르다", theirs is not None and (ours | {"android.permission.CAMERA"}) != theirs, "")
 

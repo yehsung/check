@@ -65,7 +65,7 @@
 #   - 7차 웨이브는 W2-f · W3-a · W3-b · W4-a · W4-b · W4-c · W5-c · W6-a · W6-c 아홉 갈래가 함께 돈다(§8-18 8). --validate 가 열린 갈래끼리
 #     소유 겹침 0 을 잰다(겹치면 종료 1). 화면 갈래는 내비게이션 배선 없이 화면까지 — Android 조립(K11) 자리는 조정자 예약이다(위 reserved).
 #   - W5-c title 의 낡은 '결정 #2 대기'를 고쳤다(결정 #2 는 10-21 사용자 답으로 정해져 있다 — results/round6-w2.json intH).
-#   - 계약 골든 예산 12 MiB(golden-digest.py TOTAL_BUDGET · §8-18 6) · build-logic 시험 작업의 선언 입력 contract/golden(§8-18 9) ·
+#   - 계약 골든 예산 14 MiB(golden-digest.py TOTAL_BUDGET · §8-18 6 · 판 10 A-28) · build-logic 시험 작업의 선언 입력 contract/golden(§8-18 9) ·
 #     Gboard 한국어 AVD aingcheck-api36-ko 를 emu.sh 공용 AVD(SHARED_AVDS — 읽기 전용만)로(W3-a IME 재생 시험이 쓴다).
 #
 # 7차 병합(xplat/int-j, 2026-10-29, G §8-18 8)에서 정리한 것:

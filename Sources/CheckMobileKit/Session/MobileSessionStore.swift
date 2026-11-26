@@ -80,6 +80,9 @@ package final class MobileSessionStore {
     /// 데모 캡처용(`-AingCheckDemoAccountDeletion apple|google`) — 계정 삭제 시트의 본인 확인 길을 고정한다.
     @ObservationIgnored package var debugAccountDeletionMethod: MobileAccountDeletionMethod?
 
+    /// 서버 모드(로그인 뒤 이 계정의 `app_bootstrap.mode`, 그 전엔 `client_release.mode`). 모르면 legacy(지금 화면 그대로가 안전한 쪽).
+    package var serverMode: ServerMode { bootstrap?.mode ?? lastRelease?.mode ?? .legacy }
+
     /// 〔1.0.20 · 명세 14-1 · 계약 §13-5〕 구글 · 애플 단추를 세우는가. 로그인 뒤에는 이 계정의 `app_bootstrap.features`,
     /// 그 전(또는 부트를 아직 못 받았으면)엔 `client_release.features`. 켜는 날부터 새 가입은 이 단추로만 받는다.
     package var socialLoginOpen: Bool {

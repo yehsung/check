@@ -44,12 +44,12 @@ struct MobileLoginView: View {
     @ViewBuilder
     private func destination(_ route: MobileAuthRoute) -> some View {
         switch route {
-        case .signUp(let createTeam):
+        case .signUp:
             if let social, session.socialLoginOpen {
                 // 켜는 날부터 새 가입은 구글 · 애플로만(계약 §13-5). 이메일은 기존 계정 로그인만 남는다.
                 MobileSocialSignUpView(social: social)
             } else {
-                MobileSignUpView(session: session, createTeam: createTeam)
+                MobileSignUpView(session: session)
             }
         case .signUpConfirm(let email):
             // 미확인 계정의 출구 — 가입 화면을 코드 단계로 연다(들어가면서 코드를 다시 보낸다).

@@ -3,28 +3,28 @@ import CheckMobileShared
 import Foundation
 import Observation
 
-/// 폰 가입(w16 · SPEC 작업 B). **맥 가입 폼의 규칙을 그대로 옮겼다** — 원본은 `WorkTimerStore.signUp()` ·
-/// `WorkTimerStoreAuth.signUp/joinTeamAfterSignup/createTeamAfterSignup/performPreviewTeamCode` · `CheckMenuView.LoginPanel`.
-/// 새 규칙을 발명하지 않는다: 입력 셋 필수 → 모드별 팀 칸(코드는 **미리보기 확인 필수**, 만들기는 팀 이름 필수) → 소속 센터
-/// **기본 미선택** 필수, 순서까지 같다(같은 입력에 같은 문구가 나와야 두 앱이 갈리지 않는다).
+/// 폰 가입(w16 · SPEC 작업 B → **1.0.20 계정만 — 명세 MV-03 · 계약 §3-1 · 안드로이드 판 10 WP-04 와 같은 규칙**).
 ///
-/// 흐름: `/auth/v1/signup` → (코드) `join_team` / (만들기) `create_team` → 세션 스토어 `adoptSignedInSession` — 로그인 성공과
-/// **같은 길**이다(키체인 · 이메일 기억 · 기기 등록 · 소속 읽기 · 못 한 로그아웃 정리).
+/// 칸: 별명 · 이메일 · 비밀번호 + **[만 14세 이상이에요](필수)** + **[이용약관과 개인정보 처리방침에 동의해요](필수, 두 링크)** + 초대 코드(선택).
+/// 소속 센터 칸 · 팀 만들기↔코드 전환 · '다른 센터 팀이에요' · 팀 없음 · 팀 만들어짐 단계는 없앴다(RG-01 · MI-03 — 센터는 그룹 개편에서 사라지고,
+/// 서버 가입 트리거도 center 메타를 버린다 · G06). 팀이 없는 사람은 '지금' 탭 무소속 카드에서 든다(그 카드는 팀 칸 한 벌을 그대로 쓴다).
 ///
-/// 맥과 다른 한 곳 — **팀이 정해질 때까지 세션을 세션 스토어에 넘기지 않는다.** 맥은 계정을 만들자마자 로그인 상태가 되고 무소속
-/// 패널이 뜨는데, 폰의 '지금' 탭은 무소속이면 "팀에 속해 있지 않아요"만 보여 주고 합류 칸이 없다. 그래서 합류 0행(센터 게이트) ·
-/// 합류/생성 실패면 이 스토어가 세션을 쥔 채 `.teamless` 로 남아 같은 화면에서 코드를 다시 치거나 팀을 만들게 한다(= 맥 무소속 패널).
-/// 앱을 껐다 켜면 계정은 이미 있으므로 로그인으로 들어오면 된다.
+/// 흐름: `/auth/v1/signup {email, password, data:{display_name, age_14:true, terms_version}}`(center 없음) → 세션이 오면(또는 메일 코드 확인 뒤)
+/// 초대 코드가 있을 때만 합류 한 번(legacy `join_team` · group `team_join` — 서버 모드로 고른다) → **합류 결과와 무관하게** 세션 스토어
+/// `adoptSignedInSession`(로그인 성공과 같은 길). 초대 실패는 가입을 실패시키지 않는다(WBS A-21 — 계정은 이미 있다).
+/// 합류를 세션 넘기기 **앞에** 두는 까닭: 넘기는 순간 소속 읽기가 뜬다 — 그 읽기가 방금 든 팀을 보게.
 ///
-/// 버튼 비활성(`canSubmit`)과 제출 가드(`submit()` 의 nil)는 **둘 다** 둔다 — 맥과 같은 이유로, 키보드 제출 경로가 따로 있고
-/// 비활성만 두면 왜 막혔는지 말할 기회가 없다(`CheckMenuView.submitPrimary` 주석).
+/// **켜는 날부터 새 가입은 구글·애플로만**(계약 §13-5): 서버 문 `features.social_login` 이 열리면 로그인 화면이 소셜 가입 화면으로 보내고,
+/// 이 스토어도 이메일 가입을 가드에서 막는다(키보드 제출 길 포함). 메일 코드 확인 단계(옛 미확인 계정의 출구)는 그대로 산다.
+///
+/// 별명은 입력이 멈춘 뒤 `check_display_name`(anon)으로 미리 검사해 이유를 단추 **전에** 보인다(`nameLine`). 같은 이름이 거절됐으면 가드가 막는다
+/// (서버 가입 트리거는 거절된 이름이어도 임시 별명으로 계정을 만든다 — 그 사람이 모른 채 '아잉이-xxxx' 가 되지 않게). 검사가 안 되면(망 · 함수 없음) 막지 않는다.
+///
+/// 버튼 비활성(`canSubmit`)과 제출 가드(`submit()` 의 nil)는 **둘 다** 둔다 — 키보드 제출 경로가 따로 있고 비활성만 두면 왜 막혔는지 말할 기회가 없다.
 ///
 /// ## 가입 이메일 인증코드(w16 · SPEC-signup-otp 작업 P — 맥 `WorkTimerStoreSignUpOTP` 와 같은 규칙)
 ///
-/// **두 서버 모드를 다 견딘다.** 클라이언트는 서버 설정(`enable_confirmations`)을 켜기 전에 먼저 배포되므로 분기는 하나뿐이다:
-/// `signUp` 응답에 세션이 **있으면**(지금 서버) 예전과 한 글자도 다르지 않게 곧장 팀 합류/만들기로 가고, **없으면**(설정을 켠 뒤)
-/// 코드 화면으로 간다. 서버 상태를 따로 묻지 않는다 — `signUp` 이 주는 nil 이 유일한 신호다.
-///
+/// **두 서버 모드를 다 견딘다.** `signUp` 응답에 세션이 **있으면** 곧장 마무리로 가고, **없으면**(가입 확인을 켠 서버) 코드 화면으로 간다.
 /// 세션이 생긴 뒤의 마무리는 **어느 갈래든 같은 함수**(`continueAfterSession`)다. 두 벌로 갈라지면 한쪽만 고쳐지는 날이 온다.
 ///
 /// 실측한 서버 응답(2026-09-18 프로덕션에서 설정을 잠깐 켜고 직접 찍은 것)이 이 스토어의 갈래를 정한다:
@@ -38,36 +38,49 @@ import Observation
 @Observable
 package final class MobileSignUpStore {
     package enum Stage: Equatable, Sendable {
-        /// 계정 칸 + 팀 칸(맥 가입 폼).
+        /// 계정 칸(별명 · 이메일 · 비밀번호 · 초대 코드 · 체크 둘).
         case account
         /// 계정은 만들어졌는데 **아직 미확인**이다(가입 확인을 켠 서버 · 미확인 계정의 출구). 6자리 코드만 받는다.
         case confirmCode
-        /// 계정은 만들어졌는데 팀이 없다(합류 0행 = 센터 게이트 · 합류/생성 실패 · 출구로 들어와 팀 칸이 빈 경우).
-        /// 팀 칸만 남긴다(맥 무소속 패널과 같은 뜻).
-        case teamless
-        /// 팀을 만들었다 — 참여코드 카드(맥 `CreatedTeamCodeCard`). [시작하기]가 세션을 잇는다.
-        case createdTeam(code: String)
+    }
+
+    /// 별명 미리 검사 한 번의 결과. 이름은 검사한 글자(앞뒤 공백 뺌) — 칸이 바뀌면 그 결과는 안 보인다.
+    package enum NameCheck: Equatable, Sendable {
+        case checking(String)
+        case available(String)
+        case rejected(String, message: String)
+
+        var name: String {
+            switch self {
+            case .checking(let name), .available(let name), .rejected(let name, _): return name
+            }
+        }
+    }
+
+    /// 초대 코드 합류 한 번의 결과(가입 성패와 무관 — 시험 · 진단이 읽는다).
+    package enum InviteOutcome: Equatable, Sendable {
+        case joined
+        /// 서버가 받지 않았다(not_found · expired · used_up · full · requested 등 낱말 그대로).
+        case notJoined(String)
+        /// 망 · 401 · 5xx — 가입은 이어 간다.
+        case failed
     }
 
     package var displayName = ""
     package var email = ""
     package var password = ""
-    /// 소속 센터의 **서버값**(`CenterLabel.seoul`/`busan`). **nil = 미선택이 기본이다** — 맥 `signupCenter` 와 같은 이유:
-    /// 기본을 서울로 두면 부산 연수생이 아무것도 안 하고 서울로 잡히고, 본인은 고르지 않았다는 사실조차 모른다.
-    package var center: String?
-    /// 팀 칸 한 벌(코드 ↔ 만들기 · 미리보기 · 왕복). **'지금' 탭 무소속 카드와 같은 물건**이다(`MobileTeamJoinForm`) —
-    /// 아래 프로퍼티들은 그 값을 그대로 지나 보낸다(화면·테스트가 보는 이름은 한 글자도 바뀌지 않는다).
+    /// [만 14세 이상이에요] — 기본 꺼짐(사람이 직접 체크해야 한다 — SF-09).
+    package var ageConfirmed = false
+    /// [이용약관과 개인정보 처리방침에 동의해요] — 기본 꺼짐.
+    package var termsAgreed = false
+    /// 초대 코드 칸(선택 — 코드 입력만 쓴다). 미리보기 · 정규화 규칙은 '지금' 탭 무소속 카드와 같은 물건(`MobileTeamJoinForm`)이다.
     @ObservationIgnored package let teamForm: MobileTeamJoinForm
 
-    package var isCreateTeamMode: Bool {
-        get { teamForm.isCreateTeamMode }
-        set { teamForm.isCreateTeamMode = newValue }
-    }
     package var teamCode: String {
         get { teamForm.teamCode }
         set { teamForm.teamCode = newValue }
     }
-    /// 미리보기 결과(nil = 미확인/불일치). 코드 모드 가입은 이것이 있어야 시작된다.
+    /// 미리보기 결과(nil = 미확인/불일치). **가입을 막지 않는다** — 코드는 선택이고, 합류 실패도 가입을 막지 않는다.
     package var joinPreview: TeamJoinPreview? {
         get { teamForm.joinPreview }
         set { teamForm.joinPreview = newValue }
@@ -76,32 +89,30 @@ package final class MobileSignUpStore {
         get { teamForm.joinPreviewMessage }
         set { teamForm.joinPreviewMessage = newValue }
     }
-    package var createTeamName: String {
-        get { teamForm.createTeamName }
-        set { teamForm.createTeamName = newValue }
-    }
-    package var createTeamGoalHours: Int {
-        get { teamForm.createTeamGoalHours }
-        set { teamForm.createTeamGoalHours = newValue }
-    }
-    /// 화면 한 줄(거절 이유 · 실패 원인 · 코드 화면의 안내). 미리보기 문구는 `joinPreviewMessage` 로 따로 간다(코드 칸 바로 아래).
+    /// 화면 한 줄(거절 이유 · 실패 원인 · 코드 화면의 안내). 미리보기 문구는 `previewLine`, 별명 이유는 `nameLine` 으로 따로 간다.
     package private(set) var notice: String?
     package private(set) var isSubmitting = false
     /// 코드 재전송 왕복 중. 주 버튼(`isSubmitting`)과 나눠 둔다 — 재전송 때 주 버튼이 도는 것처럼 보이면 안 된다.
     package private(set) var isResending = false
     package private(set) var stage: Stage = .account
+    /// 별명 미리 검사 결과(nil = 아직 · 검사 못 함). 화면은 `nameLine` 을 그린다.
+    package private(set) var nameCheck: NameCheck?
     /// 코드를 보낸 **정규화된** 주소. verify 는 이 문자열을 그대로 써야 한다(서버가 아는 주소와 한 글자라도 다르면 403 이다).
     package private(set) var confirmSentEmail = ""
     /// >0 이면 재전송 잠금 + 남은 초 표시(재설정 화면과 같은 규칙).
     package private(set) var resendSeconds = 0
-    /// 계정을 만들어 받은 세션. 팀이 정해질 때까지 **여기서만** 쥔다(머리 주석). 테스트가 읽는다.
+    /// 계정을 만들어 받은 세션. 초대 합류를 마치고 세션 스토어로 넘길 때까지 **여기서만** 쥔다. 테스트가 읽는다.
     @ObservationIgnored package private(set) var createdSession: SupabaseSession?
+    /// 마지막 초대 합류의 결과(nil = 코드 없음 · 아직). 가입 성패와 무관하다.
+    @ObservationIgnored package private(set) var inviteOutcome: InviteOutcome?
     @ObservationIgnored private var createdEmail = ""
     /// 코드 화면의 왕복 세대(늦은 응답 버리기). 미리보기와 따로 센다.
     @ObservationIgnored private var confirmGeneration = 0
     /// 발송 차수 — 0 이면 다음 잠금은 5초, 그 뒤는 60초(재설정 `consumeResendCooldownSeconds` 와 같은 규칙).
     @ObservationIgnored private var confirmSendCount = 0
     @ObservationIgnored private var cooldownTask: Task<Void, Never>?
+    /// 별명 검사 재입력 경합(마지막 요청 우선).
+    @ObservationIgnored private var nameSerial = 0
     /// 쿨다운 1초 대기. 테스트가 바꿔 60초를 실제로 자지 않는다(재설정 스토어와 같은 주입점).
     @ObservationIgnored package var sleep: @Sendable (Int) async -> Void = { seconds in
         try? await Task.sleep(for: .seconds(seconds))
@@ -111,29 +122,53 @@ package final class MobileSignUpStore {
     @ObservationIgnored private let session: MobileSessionStore
     @ObservationIgnored private let clock: MobileClock
 
-    /// 맥 `createTeamGoalHours` 기본값 · `WeeklyGoalStepper` 범위와 같다(값의 주인은 팀 칸 한 벌).
-    package nonisolated static let defaultGoalHours = MobileTeamJoinForm.defaultGoalHours
-    package nonisolated static let goalHoursRange = MobileTeamJoinForm.goalHoursRange
-
-    package init(session: MobileSessionStore, createTeam: Bool = false) {
+    package init(session: MobileSessionStore) {
         self.session = session
         self.service = session.service
         self.clock = session.clock
-        self.teamForm = MobileTeamJoinForm(service: session.service, createTeam: createTeam)
+        self.teamForm = MobileTeamJoinForm(service: session.service)
         // 로그인 칸에 남아 있던 주소를 미리 채운다(가입하러 온 사람이 방금 로그인에 실패한 그 주소가 거의 항상 정답이다).
         if let stored = session.storedEmail { email = stored }
     }
 
     // MARK: - 화면이 읽는 값
 
-    /// 주 버튼을 **켜 둘** 수 있는가. 판정 자체는 `submit()` 의 가드에 있다(맥 `canSubmitSignUp`: 키 + 센터 선택).
+    /// 그룹 모드 서버인가(로그인 전 `client_release.mode` — 초대 코드 칸의 이름 · 합류 길이 갈린다).
+    package var isGroupMode: Bool { session.serverMode.isGroup }
+
+    /// 켜는 날부터(`features.social_login`) 이메일 새 가입은 받지 않는다(§13-5).
+    package var emailSignUpClosed: Bool { session.socialLoginOpen }
+
+    /// 가입 메타에 싣는 약관 판(로그인 전에는 게시한 판 — 맥 `GroupTermsVersion.fallback` 과 같다).
+    package var termsVersion: String {
+        session.bootstrap?.release?.termsVersion ?? MobileProfileCompletionText.fallbackTermsVersion
+    }
+
+    private var trimmedDisplayName: String { displayName.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// 지금 별명 칸 글자에 대한 거절(다른 글자에 대한 옛 결과는 무시).
+    private var currentNameRejection: String? {
+        if case .rejected(let name, let message)? = nameCheck, name == trimmedDisplayName { return message }
+        return nil
+    }
+
+    /// 별명 칸 아래 한 줄 — 지금 칸 글자에 대한 검사 결과만(칸을 고치면 앞 결과는 사라진다).
+    package var nameLine: (text: String, isError: Bool)? {
+        guard let check = nameCheck, check.name == trimmedDisplayName, !trimmedDisplayName.isEmpty else { return nil }
+        switch check {
+        case .checking: return (MobileDisplayNameText.checking, false)
+        case .available: return (MobileDisplayNameText.available, false)
+        case .rejected(_, let message): return (message, true)
+        }
+    }
+
+    /// 주 버튼을 **켜 둘** 수 있는가. 판정 자체는 `submit()` 의 가드에 있다(키보드 제출 길이 따로 있다).
     /// 코드 화면은 화면이 쥔 코드 6자리가 조건이라 여기서 못 판정한다 — `isPrimaryEnabled(code:)` 가 그 갈래를 덮는다.
     package var canSubmit: Bool {
         guard !isSubmitting, !isResending else { return false }
         switch stage {
-        case .account: return center != nil
+        case .account: return !emailSignUpClosed && ageConfirmed && termsAgreed && currentNameRejection == nil
         case .confirmCode: return false
-        case .teamless, .createdTeam: return true
         }
     }
 
@@ -147,20 +182,15 @@ package final class MobileSignUpStore {
 
     package var primaryTitle: String {
         switch stage {
-        case .createdTeam: return MobileSignUpText.start
-        case .account: return isCreateTeamMode ? MobileSignUpText.createAndStart : MobileSignUpText.signUp
+        case .account: return MobileSignUpText.signUp
         case .confirmCode: return MobileSignUpText.verifyCode
-        case .teamless: return isCreateTeamMode ? MobileSignUpText.createAndStart : MobileSignUpText.join
         }
     }
 
-    /// 머리 부제(맥 `LoginPanel.subtitle` · `TeamlessPanel` 의 BrandHeader 부제).
     package var headline: String {
         switch stage {
-        case .account: return isCreateTeamMode ? MobileSignUpText.subtitleCreate : MobileSignUpText.subtitleJoin
+        case .account: return MobileSignUpText.subtitleAccount
         case .confirmCode: return MobileSignUpText.subtitleConfirm
-        case .teamless: return isCreateTeamMode ? MobileSignUpText.subtitleCreate : MobileSignUpText.subtitleTeamless
-        case .createdTeam: return MobileSignUpText.createdTitle
         }
     }
 
@@ -169,6 +199,10 @@ package final class MobileSignUpStore {
         stage == .confirmCode ? MobileSignUpText.confirmTitle : MobileSignUpText.title
     }
 
+    /// 초대 코드 칸 이름 · 도움말(legacy = 팀 코드 · group = 초대 코드 — 안드로이드 판 10 과 같은 글).
+    package var inviteCodeLabel: String { isGroupMode ? MobileSignUpText.inviteCode : MobileSignUpText.teamCodeOptional }
+    package var inviteCodeHelp: String { isGroupMode ? MobileSignUpText.inviteCodeHelp : MobileSignUpText.teamCodeHelp }
+
     /// 안내 줄을 **빨갛게** 그릴 것인가. 실패가 **아닌** 문구를 열거해 그 밖을 전부 오류로 본다
     /// (낱말 추정이 아니라 — 재설정 스토어 `noticeIsError` 와 같은 방향).
     package var noticeIsError: Bool {
@@ -176,7 +210,6 @@ package final class MobileSignUpStore {
         if notice.hasPrefix(MobileSignUpText.rateLimitedPrefix) { return false }
         switch notice {
         case MobileSignUpText.confirmSent, MobileSignUpText.confirmResent,
-             MobileSignUpText.accountCreatedNotice,
              MobilePasswordResetText.alreadySent, MobilePasswordResetText.cooldown:
             return false
         default:
@@ -191,8 +224,6 @@ package final class MobileSignUpStore {
     /// (맥 `offersSignUpConfirmationExit` 와 같은 근거).
     /// ★ **"이미 가입된 이메일"에는 달지 않는다**(2026-09-18 배포 전 검토). 그 문구가 뜨는 계정은 인증을 마친 계정이라
     ///   재전송해도 메일이 나가지 않는다 — 화면만 "새 코드를 보냈어요"라고 말하고 사람은 오지 않을 메일을 기다린다.
-    ///   미확인 계정은 (가입 확인을 켠 서버에서) 재가입하면 메일이 다시 가고 코드 화면으로 이어지며, 로그인하면
-    ///   "이메일 확인 필요"가 떠서 그 문구가 출구를 단다. 맥도 같은 규칙이다(WorkTimerStore.offersSignUpConfirmationExit).
     package nonisolated static func offersConfirmationExit(for message: String) -> Bool {
         message == AuthErrorRules.message(for: SupabaseWorkServiceError.emailNotConfirmed, fallback: "")
     }
@@ -208,93 +239,112 @@ package final class MobileSignUpStore {
         resendSeconds > 0 ? "\(MobileSignUpText.resend) (\(resendSeconds)초)" : MobileSignUpText.resend
     }
 
-    /// 코드 칸 아래 한 줄: 안내/실패·확인 중(문구) · 찾은 팀 요약. 없으면 nil.
+    /// 초대 코드 칸 아래 한 줄: 안내/실패·확인 중(문구) · 찾은 팀 요약. 없으면 nil.
     /// **문구가 요약보다 먼저다** — 그 까닭은 `MobileTeamJoinForm.previewLine` 에 있다(w16 검증 결함).
     package var previewLine: (text: String, isSuccess: Bool)? { teamForm.previewLine }
 
-    // MARK: - 팀 코드 미리보기(맥 previewTeamCode/performPreviewTeamCode — 규칙은 `MobileTeamJoinForm`)
+    // MARK: - 초대 코드 미리보기(legacy 만 — 규칙은 `MobileTeamJoinForm`)
 
     /// 디바운스는 화면 몫이고 여기선 재입력 경합만 막는다(마지막 요청 우선). 테스트가 기다릴 수 있게 Task 를 돌려준다.
+    /// group 모드 서버에서는 옛 미리보기(`lookup_team_by_code`)를 부르지 않는다 — 그날부터 옛 함수는 거둬진다(계약 §7 C). 합류 결과로 본다.
     @discardableResult
-    package func previewTeamCode() -> Task<Void, Never> { teamForm.previewTeamCode() }
-
-    package func performPreviewTeamCode() async { await teamForm.performPreviewTeamCode() }
-
-    /// 코드 입력 ↔ 팀 만들기 전환. 이전 코드 미리보기 잔상을 지워 혼동을 막는다(맥 `toggleCreateTeamMode`).
-    package func toggleCreateTeamMode() {
-        teamForm.toggleCreateTeamMode()
-        notice = nil
+    package func previewTeamCode() -> Task<Void, Never> {
+        guard !isGroupMode else {
+            teamForm.cancelPendingPreview()
+            joinPreview = nil
+            joinPreviewMessage = ""
+            return Task {}
+        }
+        return teamForm.previewTeamCode()
     }
 
-    // MARK: - 제출(맥 signUp() 의 가드 순서 그대로)
+    package func performPreviewTeamCode() async {
+        guard !isGroupMode else { return }
+        await teamForm.performPreviewTeamCode()
+    }
 
-    /// 가드에 걸리면 **문구를 세우고 nil**(맥과 같은 계약 — 화면은 이 값을 보지 않고 부른다, 막는 일은 여기서만).
+    // MARK: - 별명 미리 검사(anon `check_display_name` — 소셜 첫 로그인 별명 화면과 같은 글자)
+
+    /// 디바운스는 화면 몫(입력 멈춤 뒤 0.5초). 결과: ok → 쓸 수 있음 · 이유 낱말 넷 → 거절(가드가 막는다) ·
+    /// 모르는 낱말 · 함수 없음 · 망 실패 → 아무 줄도 없음(가입 뒤 서버 결과로 본다).
+    package func checkDisplayName() async {
+        nameSerial += 1
+        let serial = nameSerial
+        let name = trimmedDisplayName
+        guard !name.isEmpty else {
+            nameCheck = nil
+            return
+        }
+        nameCheck = .checking(name)
+        let response = try? await service.checkDisplayName(name)
+        guard serial == nameSerial else { return }
+        guard let response = response ?? nil else {
+            nameCheck = nil
+            return
+        }
+        if response.status == .ok {
+            nameCheck = .available(name)
+        } else if let reason = MobileDisplayNameText.reason(response.status) {
+            nameCheck = .rejected(name, message: reason)
+        } else {
+            nameCheck = nil
+        }
+    }
+
+    // MARK: - 제출(가드: 길 → 입력 셋 → 별명 이유 → 만 14세 → 약관)
+
+    /// 가드에 걸리면 **문구를 세우고 nil**(화면은 이 값을 보지 않고 부른다 — 막는 일은 여기서만).
     @discardableResult
     package func submit() -> Task<Void, Never>? {
         guard !isSubmitting, !isResending else { return nil }
         switch stage {
         case .confirmCode:
             // 코드 화면의 주 버튼은 `verifyCode(_:)` 다(코드는 화면이 쥔다 — 스토어에 남기지 않는다, 재설정과 같다).
-            // 여기로 새는 길이 있으면 코드 없이 왕복하거나 팀 단계를 건너뛴다.
             return nil
-        case .createdTeam:
-            guard let created = createdSession else { return nil }
-            adopt(created, email: createdEmail)
-            return Task {}
         case .account:
+            // 켜는 날부터 새 가입은 구글·애플만 — 이메일 칸이 화면에 없어도 키보드 길로 새지 않게 여기서도 막는다(서버도 거절한다, §13-5).
+            if emailSignUpClosed {
+                notice = MobileSignUpText.emailSignUpClosed
+                return nil
+            }
             let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-            let trimmedDisplayName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmedEmail.isEmpty, !password.isEmpty, !trimmedDisplayName.isEmpty else {
+            let name = trimmedDisplayName
+            guard !trimmedEmail.isEmpty, !password.isEmpty, !name.isEmpty else {
                 notice = MobileSignUpText.missingFields
                 return nil
             }
-            guard teamFieldsAreReady() else { return nil }
-            // 센터 미선택은 여기서도 막는다. 버튼은 비활성이지만 **키보드 제출 경로가 따로 있고**,
-            // 그 길로 새면 서버가 center 없이 계정을 만들어 영영 미지정인 사람이 생긴다(맥 signUp() 주석).
-            guard let center else {
-                notice = MobileSignUpText.centerRequired
+            if let rejection = currentNameRejection {
+                notice = rejection
+                return nil
+            }
+            // 두 체크는 버튼을 끄지만 **키보드 제출 길이 따로 있다** — 그 길로 새면 나이·동의 기록 없는 계정이 생긴다.
+            guard ageConfirmed else {
+                notice = MobileSignUpText.ageRequired
+                return nil
+            }
+            guard termsAgreed else {
+                notice = MobileSignUpText.termsRequired
                 return nil
             }
             notice = nil
             isSubmitting = true
             let password = password
+            let terms = termsVersion
             return Task {
-                await self.performSignUp(email: trimmedEmail, password: password, displayName: trimmedDisplayName, center: center)
-            }
-        case .teamless:
-            guard teamFieldsAreReady() else { return nil }
-            guard let created = createdSession else {
-                // 있을 수 없는 상태(세션 없이 teamless) — 계정 칸으로 되돌린다.
-                stage = .account
-                return nil
-            }
-            notice = nil
-            isSubmitting = true
-            let email = createdEmail
-            return Task {
-                await self.performTeamStep(session: created, email: email)
-                self.isSubmitting = false
+                await self.performSignUp(email: trimmedEmail, password: password, displayName: name, termsVersion: terms)
             }
         }
     }
 
-    /// 코드 모드: 미리보기가 확인되어야(joinPreview != nil) 가입 가능. 만들기 모드: 팀 이름 필수. (맥 signUp())
-    private func teamFieldsAreReady() -> Bool {
-        guard let message = teamForm.guardMessage() else { return true }
-        notice = message
-        return false
-    }
-
-    private func performSignUp(email: String, password: String, displayName: String, center: String) async {
+    private func performSignUp(email: String, password: String, displayName: String, termsVersion: String) async {
         defer { isSubmitting = false }
         do {
-            let created = try await service.signUp(email: email, password: password, displayName: displayName, center: center)
+            let created = try await service.signUp(email: email, password: password, displayName: displayName, termsVersion: termsVersion)
             // 어느 갈래든 비밀번호는 비운다(맥과 같다) — 계정은 이미 만들어졌고, 화면에 남길 이유가 없다.
             self.password = ""
             guard let created else {
                 // ★ 세션 없이 200 = **가입 확인을 켠 서버**. 여기가 두 서버 모드의 유일한 갈림길이다(머리 주석).
                 //   첫 메일은 가입 요청 자체가 보냈으므로 여기서 다시 보내지 않는다 — 코드 화면만 연다.
-                //   (이미 인증된 계정의 가짜 사용자 200 은 코어가 `.emailAlreadyRegistered` 로 던져 아래 catch 로 간다.)
                 enterConfirmation(email: email, message: MobileSignUpText.confirmSent)
                 return
             }
@@ -305,7 +355,6 @@ package final class MobileSignUpStore {
                 return
             case .transient:
                 // 429 는 오류가 아니라 "몇 초 뒤 다시"다(실측: 짧은 간격 재시도 = over_email_send_rate_limit).
-                // 연결 안내로 뭉개면 사용자는 인터넷을 의심하며 같은 버튼을 더 빨리 눌러 대기를 늘린다.
                 if let seconds = MobilePasswordResetStore.rateLimitSeconds(for: error) {
                     notice = MobileSignUpText.rateLimited(seconds: seconds)
                     return
@@ -318,39 +367,26 @@ package final class MobileSignUpStore {
     }
 
     /// **세션이 생긴 시점의 유일한 마무리**(즉시 세션이 온 가입 · 코드 확인 뒤 — 두 갈래가 여기서 합류한다).
-    ///
-    /// 팀 칸이 준비돼 있으면 그대로 팀을 정하고, 비어 있으면(미확인 계정 출구로 들어와 가입 폼을 채운 적이 없는 사람)
-    /// 무소속 화면으로 남겨 같은 화면에서 코드를 치거나 팀을 만들게 한다 — 빈 코드로 join_team 을 부르면 0행이 돌아와
-    /// "다른 센터 팀이에요"라고 거짓말하게 된다.
+    /// 초대 코드가 있으면 합류를 **한 번** 해 보고, 결과와 무관하게 세션을 넘긴다(A-21 — 코드가 틀렸거나 서버가 막아도 계정은 이미 있다).
     private func continueAfterSession(_ created: SupabaseSession, email: String) async {
         createdSession = created
         createdEmail = email
-        guard teamFieldsArePrepared else {
-            stage = .teamless
-            notice = nil
-            return
+        inviteOutcome = nil
+        let code = SupabaseWorkService.normalizeInviteCode(teamCode)
+        if !code.isEmpty {
+            inviteOutcome = await joinWithInviteCode(code, accessToken: created.accessToken)
         }
-        await performTeamStep(session: created, email: email)
+        adopt(created, email: email)
     }
 
-    /// 팀 단계를 **왕복 없이** 시작할 수 있는가(문구를 세우지 않는 순수 판정 — 가드 문구는 `teamFieldsAreReady()` 몫).
-    private var teamFieldsArePrepared: Bool { teamForm.isPrepared }
-
-    /// 계정이 있는 상태에서 팀을 정한다(맥 `joinTeamAfterSignup` / `createTeamAfterSignup`). 실패는 `.teamless` 로 남긴다.
-    /// 왕복·문구는 팀 칸 한 벌(`MobileTeamJoinForm`)이 쥐고, 여기서는 **이 화면의 단계**만 정한다.
-    private func performTeamStep(session created: SupabaseSession, email: String) async {
-        switch await teamForm.performTeamStep(accessToken: created.accessToken) {
-        case .settled(.created(_, _, let inviteCode, _)):
-            notice = nil
-            stage = .createdTeam(code: inviteCode)
-        case .settled(.joined):
-            adopt(created, email: email)
-        case .settled(.blocked):
-            // 코드 칸 아래 줄은 폼이 이미 '다른 센터 팀이에요' 로 바꿔 놓았다 — 여기선 무소속으로 남겨 다시 치게 한다.
-            stage = .teamless
-        case .failed(let message):
-            stage = .teamless
-            notice = message
+    /// 초대 코드 합류 한 번(legacy `join_team` · group `team_join` — 공용 층 합본). 실패를 삼킨다(방금 받은 세션이라 갱신 재시도가 없다).
+    private func joinWithInviteCode(_ code: String, accessToken: String) async -> InviteOutcome {
+        do {
+            let response = try await service.joinGroupOrTeam(accessToken: accessToken, code: code, mode: session.serverMode)
+            if response.status == .ok { return .joined }
+            return .notJoined(response.status?.rawValue ?? "")
+        } catch {
+            return .failed
         }
     }
 
@@ -540,18 +576,28 @@ package final class MobileSignUpStore {
 /// 같은 입력에 두 앱이 다른 말을 하면 팀 안내 문서(docs/team-install.md)가 한쪽에서 틀린다.
 package enum MobileSignUpText {
     package static let title = "가입하기"
-    package static let subtitleJoin = "팀 코드로 합류해요"
-    package static let subtitleCreate = "새 팀을 만들어요"
-    package static let subtitleTeamless = "합류할 팀을 찾아요"
+    /// 〔1.0.20〕 계정만 만드는 가입(안드로이드 판 10 `SignUpText.subtitleAccount` 와 같은 글).
+    package static let subtitleAccount = "별명과 이메일로 계정을 만들어요"
     package static let confirmTitle = "이메일 인증"
     package static let subtitleConfirm = "메일로 받은 6자리 코드를 넣어 주세요"
-    package static let createdTitle = "팀이 만들어졌어요"
-    package static let createdBody = "팀원에게 이 코드를 전달하세요"
-    package static let accountCreatedNotice = "계정은 만들어졌어요 · 합류할 팀을 정해 주세요"
 
-    // 약관 동의 한 줄(앱스토어 심사 지침 1.2 — 사용자 생성 콘텐츠 앱은 약관에 동의를 받고, 그 약관에 무관용 규칙이 있어야 한다).
-    // 체크박스가 아니라 **버튼 아래 한 줄**인 이유: 가입 버튼을 누르는 것이 곧 동의라고 적는 방식(애플이 널리 받아들이는 형태)이고,
-    // 체크박스 하나가 더 늘면 가입 이탈만 는다. 두 링크는 실제로 열리는 페이지여야 한다(GitHub Pages — docs/terms.md · docs/privacy.md).
+    // 〔1.0.20 · MV-03〕 체크 둘(필수 · 기본 꺼짐) — 소셜 첫 로그인 별명 화면과 같은 글.
+    package static let ageCheck = MobileProfileCompletionText.ageCheck
+    package static let termsCheck = MobileProfileCompletionText.termsCheck
+    package static let ageRequired = MobileProfileCompletionText.ageRequired
+    package static let termsRequired = MobileProfileCompletionText.termsRequired
+    // 초대 코드 칸(선택). legacy = 팀 코드 · group = 초대 코드(안드로이드 판 10 과 같은 글).
+    package static let inviteCode = "초대 코드 (선택)"
+    package static let inviteCodeHelp = "초대 코드가 있으면 넣어 주세요 · 없어도 가입할 수 있어요"
+    package static let teamCodeOptional = "팀 코드 (선택)"
+    package static let teamCodeHelp = "팀 코드가 있으면 넣어 주세요 · 없어도 가입할 수 있어요"
+    /// 켜는 날부터 이메일 새 가입은 닫힌다(§13-5 — 안드로이드 판 10 과 같은 글).
+    package static let emailSignUpClosed = "이메일 가입은 더 받지 않아요 · 구글이나 애플로 가입해 주세요"
+
+    // 약관 동의(앱스토어 심사 지침 1.2 — 사용자 생성 콘텐츠 앱은 약관에 동의를 받고, 그 약관에 무관용 규칙이 있어야 한다).
+    // 1.0.20 부터 폰 가입 화면은 **체크 칸**(`termsCheck` — 그룹 개편 동의 판 기록 · MV-03)과 그 아래 두 링크를 쓴다. 아래 한 줄은
+    // 맥 legacy 가입 화면이 같은 뜻의 문장으로 참조하고 링크 둘의 값 시험이 잰다 — 폰 화면에서는 더 그리지 않는다.
+    // 두 링크는 실제로 열리는 페이지여야 한다(GitHub Pages — docs/terms.md · docs/privacy.md).
     package static let termsAgreement = "가입하면 이용약관과 개인정보 처리방침에 동의하는 것으로 봅니다"
     package static let termsLink = "이용약관"
     package static let privacyLink = "개인정보 처리방침"
@@ -576,11 +622,9 @@ package enum MobileSignUpText {
     }
 
     package static let signUp = "가입"
+    // 아래 팀 칸 글자는 '지금' 탭 무소속 카드(`NowTeamJoinCard`)가 쓴다 — 1.0.20 가입 화면은 팀을 만들지 않는다.
     package static let createAndStart = "팀 만들고 시작하기"
     package static let join = "참여하기"
-    package static let start = "시작하기"
-    package static let copy = "복사"
-    package static let copied = "복사됨"
     package static let noCodePrompt = "팀 코드가 없나요?"
     package static let switchToCreate = "새 팀 만들기"
     package static let switchToCode = "코드로 참여하기"
@@ -588,16 +632,14 @@ package enum MobileSignUpText {
     package static let displayName = "별명"
     package static let email = "이메일"
     package static let password = "비밀번호"
-    package static let centerLabel = "소속 센터"
     package static let teamCode = "팀 코드"
     package static let teamName = "팀 이름"
     package static let weeklyGoal = "주간 목표"
 
-    // 가드 문구(맥 `signUp()` 순서: 입력 셋 → 팀 칸 → 센터).
+    // 가드 문구(가입: 입력 셋 → 별명 이유 → 만 14세 → 약관 · 팀 칸 둘은 '지금' 탭 카드).
     package static let missingFields = "별명, 이메일, 비밀번호를 모두 입력해 주세요"
     package static let teamNameRequired = "팀 이름을 입력해 주세요"
     package static let codeUnverified = "팀 코드를 확인해 주세요"
-    package static let centerRequired = "소속 센터를 골라 주세요"
     // 미리보기(맥 performPreviewTeamCode).
     package static let previewChecking = "확인 중"
     package static let previewMiss = "코드를 확인해 주세요"

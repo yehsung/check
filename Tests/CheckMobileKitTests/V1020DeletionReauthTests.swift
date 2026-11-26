@@ -276,6 +276,83 @@ struct V1020DeletionReauthTests {
         #expect(harness.requests(rpc: "delete_my_account").isEmpty)
     }
 
+    @Test("코드 교환 중(창은 이미 닫힘)에 ✕ 로 그만두면 늦게 온 세션을 버린다: 구글 · 같은 계정 → 그 세션만 닫고 사진 · 삭제 없음 · 지금 계정 그대로")
+    func cancelDuringGoogleExchangeDropsLateSession() async throws {
+        let harness = await RankMeHarness(label: "del-google-exchange-cancel", responder: Self.responder(providers: ["google"]))
+        defer { harness.tearDown() }
+        let web = V1020SocialAccountDeletionTests.FakeWeb()
+        web.answer = URL(string: "aingcheck://auth/callback?code=late-google")
+        harness.model.social.web = web
+        await harness.me.accountDeletionDidAppear()
+        await harness.barrier()
+        MobileStubURLProtocol.clearRequests(host: harness.host)
+        let exchange = BaseHold.install(host: harness.host) { $0.path == "/auth/v1/token" && $0.queryValue("grant_type") == "pkce" }
+
+        let running = Task { await harness.me.deleteAccount() }
+        #expect(await exchange.waitHeld())
+        #expect(harness.me.isReauthenticatingForDeletion && !harness.me.accountDeletionLocksClose, "교환 중에도 ✕ 는 그만두기여야 한다")
+        harness.me.cancelAccountDeletionReauth()
+        #expect(await exchange.releaseAndWaitDelivered())
+        #expect(await running.value == false, "그만뒀는데 지웠다")
+        #expect(harness.me.accountDeletionNotice == "다시 로그인을 마치지 않아 계정을 지우지 않았어요")
+        await harness.barrier()
+        #expect(paths(harness) == ["/auth/v1/token", "/auth/v1/logout"], "늦게 온 세션만 닫아야 한다: \(paths(harness))")
+        let logout = try #require(harness.requests.first { $0.path == "/auth/v1/logout" })
+        #expect(BaseStub.bearer(logout) == "Bearer \(Self.freshAccess)" && logout.queryValue("scope") == "local")
+        #expect(harness.requests(rpc: "delete_my_account").isEmpty && harness.requests(rpc: "discard_reauth_account").isEmpty)
+        expectSignedIn(harness)
+    }
+
+    @Test("애플 교환 중 그만두기 + 다른 애플 ID 로 온 늦은 세션 → 빈 계정 지워 달라기 → 그 세션만 닫음 · 애플 연결 끊기 · 삭제 없음")
+    func cancelDuringAppleExchangeDiscardsOtherAccount() async throws {
+        let harness = await RankMeHarness(label: "del-apple-exchange-cancel",
+                                          responder: Self.responder(providers: ["apple"], reauthUser: "late-empty-uid", discard: .json(#"{"status":"discarded"}"#)))
+        defer { harness.tearDown() }
+        let apple = V1020SocialAccountDeletionTests.FakeApple()
+        apple.answer = MobileAppleCredential(idToken: "late-apple-id-token", authorizationCode: "late-code")
+        harness.model.social.apple = apple
+        await harness.me.accountDeletionDidAppear()
+        await harness.barrier()
+        MobileStubURLProtocol.clearRequests(host: harness.host)
+        let exchange = BaseHold.install(host: harness.host) { $0.path == "/auth/v1/token" && $0.queryValue("grant_type") == "id_token" }
+
+        let running = Task { await harness.me.deleteAccount() }
+        #expect(await exchange.waitHeld())
+        harness.me.cancelAccountDeletionReauth()
+        #expect(await exchange.releaseAndWaitDelivered())
+        #expect(await running.value == false)
+        #expect(harness.me.accountDeletionNotice == "다시 로그인을 마치지 않아 계정을 지우지 않았어요")
+        await harness.barrier()
+        #expect(paths(harness) == ["/auth/v1/token", "rpc/discard_reauth_account", "/auth/v1/logout"], "\(paths(harness))")
+        #expect(harness.requests.allSatisfy { $0.path != "/functions/v1/account-delete-apple" })
+        expectSignedIn(harness)
+    }
+
+    @Test("그만두기는 교환 전에도 본다: 창이 결과를 준 뒤 교환 전에 그만뒀으면 교환 요청조차 없다")
+    func cancelBeforeExchangeSendsNothing() async throws {
+        let harness = await RankMeHarness(label: "del-google-before-exchange", responder: Self.responder(providers: ["google"]))
+        defer { harness.tearDown() }
+        // 창이 결과를 돌려주기 직전에 그만두기가 들어온 경우(사람이 ✕ 를 누른 순간 창이 닫히며 콜백이 온 경합).
+        final class CancelThenAnswer: MobileWebAuthenticating {
+            weak var social: MobileSocialSignInStore?
+            func callback(for url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL? {
+                social?.cancelReauth()
+                return URL(string: "aingcheck://auth/callback?code=raced")
+            }
+            func cancel() {}
+        }
+        let web = CancelThenAnswer()
+        web.social = harness.model.social
+        harness.model.social.web = web
+        await harness.me.accountDeletionDidAppear()
+        await harness.barrier()
+        MobileStubURLProtocol.clearRequests(host: harness.host)
+        #expect(await harness.me.deleteAccount() == false)
+        await harness.barrier()
+        #expect(harness.requests.isEmpty, "그만둔 뒤 교환을 보냈다: \(paths(harness))")
+        expectSignedIn(harness)
+    }
+
     @Test("다시 확인 창은 시간이 지나면 저절로 닫힌다(권고 5분 · 시험은 짧게) — 그만둠과 같다")
     func reauthWindowTimesOut() async throws {
         let harness = await RankMeHarness(label: "del-google-timeout", responder: Self.responder(providers: ["google"]))

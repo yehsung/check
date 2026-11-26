@@ -78,6 +78,9 @@ package nonisolated enum ReversiRPCStatus: String, Equatable, Hashable, Sendable
     case illegal
     /// 착수 직전 서버 따라잡기가 **내 색**을 시간 초과로 대신 뒀다(`auto_placed_count`). 내 수는 쓰지 않았다.
     case autoPlaced = "auto_placed"
+    /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 · 대결 05e — 두 모드 다). 신청 · 수락(수락만 — 거절 · 취소는 열림) · 대기방이
+    /// 맨 앞에서 낸다. 문구는 대결 8종 공용 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
+    case suspended
     case unknown
 
     package init(from decoder: any Decoder) throws {

@@ -26,6 +26,8 @@ class SessionSocialDeletionTest {
 
     private class Server(var providers: String) {
         var apple: Reply = Reply.Json("""{"status":"ok"}""")
+        /** 비밀번호 재인증이 돌려주는 계정(기본 = 지금 계정). */
+        var passwordUser: String = "user-1"
         fun route(r: RecordedRequest): Reply? = when {
             r.rpcName == "client_release" -> releaseOK
             r.rpcName == "register_device_fcm" -> registerOK
@@ -36,7 +38,7 @@ class SessionSocialDeletionTest {
             r.method == "GET" && r.path == "/rest/v1/profiles" -> Reply.Json("""[{"avatar_url":"https://golden.invalid/storage/v1/object/public/avatars/user-1/0ld00000-0000-4000-8000-000000000000.jpg"}]""")
             r.rpcName == "delete_my_account" -> Reply.Json("null")
             r.path == "/auth/v1/logout" -> SessionFixtures.emptyObject
-            r.path == "/auth/v1/token" && r.queryValue("grant_type") == "password" -> SessionFixtures.auth("pw-access", "pw-refresh")
+            r.path == "/auth/v1/token" && r.queryValue("grant_type") == "password" -> SessionFixtures.auth("pw-access", "pw-refresh", passwordUser)
             else -> null
         }
     }
@@ -156,6 +158,29 @@ class SessionSocialDeletionTest {
         assertEquals("POST /auth/v1/token", after.first())
         assertEquals(listOf("POST /functions/v1/account-delete-apple", "POST rpc/delete_my_account"), after.takeLast(2), "사진 뒤 · RPC 앞에서 한 번")
         assertEquals(AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn), h.store.deleteSocialAccount(reauthAs("user-1")))
+        h.assertClean()
+    }
+
+    // 〔WP-20 다시 뽑기 3 · 안전〕 메일 + 구글이 이어진 계정(진짜 메일 계정)은 소셜 길로 가지 않는다(공용 층 `AccountProviders.isSocialOnly`), 그리고
+    // 비밀번호 재인증이 **다른 계정**을 가리키면(로그인 칸에 남은 다른 메일) 지우지 않는다 — 재인증 세션만 닫는다(맥 deleteMyAccount 와 같다).
+    // 없으면: 그 다른 계정의 새 토큰으로 사진 · delete_my_account 가 나가 **그 계정**이 지워진다(지금 로그인한 계정은 그대로).
+    @Test
+    fun passwordReauthForAnotherAccountDeletesNothing() = runTest {
+        val server = Server("""["email","google"]""").also { it.passwordUser = "user-2" }
+        val h = signedIn(server)
+        assertEquals(AccountDeletionMethod.Password, h.store.loadAccountDeletionMethod(), "메일 + 구글 = 비밀번호 길")
+        val before = h.server.requests.size
+        assertEquals(AccountDeletionOutcome.Failed(AccountDeletionFailure.AccountMismatch), h.store.deleteAccount("pw"))
+        advanceUntilIdle()
+        val after = h.server.requests.drop(before)
+        assertEquals(listOf("POST /auth/v1/token", "POST /auth/v1/logout"), keys(after), "사진 · RPC · 애플 끊기 없이 재인증 세션만 닫는다")
+        assertEquals("Bearer pw-access", after.last().authorization)
+        assertEquals(SessionPhase.SignedIn, h.store.phase, "지금 계정은 그대로")
+        // 기준선: 같은 계정이면 그대로 지운다(이 시험이 비밀번호 길 자체를 막아 초록이 되지 않게).
+        server.passwordUser = "user-1"
+        assertEquals(AccountDeletionOutcome.Deleted, h.store.deleteAccount("pw"))
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedOut, h.store.phase)
         h.assertClean()
     }
 

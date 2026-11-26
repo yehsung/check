@@ -509,6 +509,7 @@ class SessionStore(
         if (_isDeletingAccount.value) return AccountDeletionOutcome.Failed(AccountDeletionFailure.AlreadyRunning)
         if (accountDeletionMethod is AccountDeletionMethod.Social) return AccountDeletionOutcome.Failed(AccountDeletionFailure.SocialReauthRequired)
         if (password.isEmpty()) return AccountDeletionOutcome.Failed(AccountDeletionFailure.PasswordRequired)
+        val me = userID ?: return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
         val email = _profile.value?.email ?: storedEmail
         if (email.isNullOrEmpty()) return AccountDeletionOutcome.Failed(AccountDeletionFailure.EmailUnknown)
         _isDeletingAccount.value = true
@@ -533,6 +534,12 @@ class SessionStore(
                 // 그 사이 로그아웃·치명 만료 — 재인증 세션만 닫고 물러난다(계정은 그대로다).
                 service.signOut(reauth.accessToken)
                 return AccountDeletionOutcome.Failed(AccountDeletionFailure.NotSignedIn)
+            }
+            if (reauth.userID != me) {
+                // 〔WP-20 다시 뽑기 3 · 안전〕 재로그인이 **다른 계정**을 가리킨다(로그인 칸에 남은 앞 사람 메일 등) — 그 토큰으로 지우면 그 계정이
+                // 사라진다. 재로그인 세션만 닫고 멈춘다(맥 `deleteMyAccount` 의 `reauth.userID == current.userID` 와 같다 · 소셜 길은 이미 같다).
+                service.signOut(reauth.accessToken)
+                return AccountDeletionOutcome.Failed(AccountDeletionFailure.AccountMismatch)
             }
             val revokesApple = currentDeletionProviders()?.contains(SocialProvider.APPLE.rawValue) == true
             return finishAccountDeletion(reauth, startGeneration, revokesApple)

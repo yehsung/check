@@ -855,6 +855,9 @@ object MeText {
     /** 〔판 10 WP-16〕 재로그인이 다른 사람이었다(그 세션만 닫았다). */
     const val deleteAccountSocialMismatch = "가입한 계정과 다른 계정으로 로그인했어요 · 이 계정을 만든 구글·애플 계정으로 다시 시도해 주세요"
 
+    /** 〔WP-20 다시 뽑기 3 · 안전〕 비밀번호 재인증이 다른 계정이었다(재인증 세션만 닫았다). 맥 `AccountDeletionText.accountMismatch` 글자 그대로. */
+    const val deleteAccountMismatch = "지금 로그인한 계정과 다른 계정이에요 — 로그아웃한 뒤 다시 시도해 주세요"
+
     /** 〔판 10 WP-16〕 소셜 계정 삭제 화면의 본인 확인 줄(비밀번호 칸 자리). */
     fun deleteAccountSocialHelp(providerName: String): String =
         "[영구 삭제]를 누르면 $providerName 로그인 창이 열려요 · 가입한 $providerName 계정으로 다시 로그인하면 지워져요"
@@ -877,6 +880,7 @@ object MeText {
         AccountDeletionFailure.SocialReauthRequired -> deleteAccountSocialReauth
         AccountDeletionFailure.SocialReauthCancelled -> deleteAccountSocialCancelled
         AccountDeletionFailure.SocialAccountMismatch -> deleteAccountSocialMismatch
+        AccountDeletionFailure.AccountMismatch -> deleteAccountMismatch
     }
 
     /** 설정 맨 아래 한 줄: "아잉체크 Android 0.1.0 (1)"(Swift "아잉체크 iOS …" 자리 — 플랫폼 이름은 앱 정보에서). */

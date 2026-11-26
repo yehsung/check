@@ -106,6 +106,8 @@ enum WireDecodeRegistry {
             "ReversiLobbyResponse": one(ReversiLobbyResponse.self),
             "ReversiActionResponse": one(ReversiActionResponse.self),
             "ReversiRankingResponse": one(ReversiRankingResponse.self),
+            // 1:1 대기방(맥 0.3.83 · 폰 1.0.19 — 같은 코어 DuelRooms.swift) — 폰 데모 픽스처 games/_games-gomoku-lobby/rpc.duel_rooms_list 가 main 에 들어와 더한다.
+            "DuelRoomsResponse": one(DuelRoomsResponse.self),
         ]
     }()
 
@@ -269,6 +271,8 @@ enum WireDecodeRegistry {
         "rpc.reversi_respond": "ReversiActionResponse",
         "rpc.reversi_state": "ReversiActionResponse",
         "rpc.reversi_watch_live": "ReversiActionResponse",
+        // 1:1 대기방 목록(DuelRoomStore 의 `duel_rooms_list` — DuelRooms.swift 가 디코드하는 타입 그대로).
+        "rpc.duel_rooms_list": "DuelRoomsResponse",
     ]
 
     /// `rest.profiles.get@…` 는 select 칸으로 타입이 갈린다(같은 표, 다른 GET).
@@ -366,7 +370,7 @@ struct GoldenExportWireDecode {
         "Sources/CheckCore/SupabaseWorkServiceBlocks.swift", "Sources/CheckCore/SupabaseWorkServiceCharacter.swift",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift", "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
         "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift", "Sources/CheckMobileKit/Me/MeProfileService.swift",
-        "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+        "Sources/CheckMobileKit/Me/MeAILimitsService.swift", "Sources/CheckCore/DuelRooms.swift",
     ]
 
     static let spec: [String: GoldenJSON] = [
@@ -524,7 +528,7 @@ struct GoldenExportWireDecode {
                 #expect(known, "분류 안 된 데모 픽스처 \(rel)")
             }
         }
-        #expect(total == 285, "데모 픽스처 수가 바뀌었다(\(total)) — 배정표(285 — 판 8 기준선: 리버시 데모 21장 · 집중 GET 2장 · 그 밖 7장 더함)와 골든을 다시 본다")
+        #expect(total == 286, "데모 픽스처 수가 바뀌었다(\(total)) — 배정표(286 — 판 8 기준선 285: 리버시 데모 21장 · 집중 GET 2장 · 그 밖 7장 더함 · 판 10: 대기방 목록 1장)와 골든을 다시 본다")
         let fixtures = try fixtureFiles(["chess-rpc", "chess-rpc-clock10", "gomoku-rpc", "message-rpc", "todo-rpc", "rummy/server"])
         #expect(fixtures.count == 276, "시험 픽스처 수가 바뀌었다(\(fixtures.count))")
     }

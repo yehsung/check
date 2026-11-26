@@ -631,8 +631,29 @@ struct GoldenExportWireRequests {
             WireCall(id: "reversiWatchLive") { s, t in try await s.reversiWatchLive(accessToken: t, matchID: m, sinceSeq: 2) },
             WireCall(id: "fetchMyFocusMode") { s, t in try await s.fetchMyFocusMode(accessToken: t, userID: u) },
             WireCall(id: "fetchMyFocusMode#data", responses: [.json(#"[{"focus_mode":true}]"#)]) { s, t in try await s.fetchMyFocusMode(accessToken: t, userID: u) },
+            // ---- 판 10 다시 뽑기(WP-20 · 공용 층 07977584): 폰 1.0.19 가 부르기 시작해 'mac'·'admin' 태그를 못 다는 여덟(지역 선물 · 메시지 사진 ·
+            //      지난 쪽 · 제보 캡처). Kotlin 은 판 9 에서 같은 이름으로 옮겼다(core/net RpcExtras · RpcPrivateStorage · RpcMessagePage). 맨 뒤에 둔다 ----
+            WireCall(id: "ensureRegionGift", responses: [.json(#"{"status":"granted"}"#)]) { s, t in try await s.ensureRegionGift(accessToken: t, protocolVersion: 10) },
+            WireCall(id: "ensureRegionGift#missing", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.ensureRegionGift(accessToken: t, protocolVersion: 10) },
+            WireCall(id: "uploadMessagePhoto") { s, t in try await s.uploadMessagePhoto(accessToken: t, path: "\(u)/\(Self.photoID).jpg", data: Data("JPEG-BYTES".utf8)) },
+            WireCall(id: "sendPhotoMessage", responses: [.json(#"{"status":"ok","message_id":"m-1","created_at":"2026-11-01T00:00:00Z","photo_path":"\#(u)/\#(Self.photoID).jpg","photo_width":1600,"photo_height":1200}"#)]) { s, t in
+                try await s.sendPhotoMessage(accessToken: t, request: SendPhotoMessageRequest(
+                    to: p, path: "\(u)/\(Self.photoID).jpg", width: 1_600, height: 1_200, caption: "주말 사진", clientMessageID: Self.photoID))
+            },
+            WireCall(id: "fetchMessagePhotoData", responses: [.json(#"{"signedURL":"/object/sign/message-photos/\#(p)/\#(Self.photoID).jpg?token=signed-token"}"#), .json("JPEG-BYTES")]) { s, t in
+                try await s.fetchMessagePhotoData(accessToken: t, path: "\(p)/\(Self.photoID).jpg")
+            },
+            WireCall(id: "fetchMessagePage", responses: [.json("[]")]) { s, t in try await s.fetchMessagePage(accessToken: t, peer: p, me: u, before: nil) },
+            WireCall(id: "uploadFeedbackShot") { s, t in try await s.uploadFeedbackShot(accessToken: t, path: "\(u)/fb-1/1.jpg", jpeg: Data("JPEG-BYTES".utf8)) },
+            WireCall(id: "attachFeedbackShot", responses: [.json(#"{"status":"ok"}"#)]) { s, t in
+                try await s.attachFeedbackShot(accessToken: t, reportID: "fb-1", path: "\(u)/fb-1/1.jpg", width: 1_280, height: 720)
+            },
+            WireCall(id: "fetchFeedbackShots", responses: [.json("[]")]) { s, t in try await s.fetchFeedbackShots(accessToken: t, reportIDs: ["FB-1", "fb-2"]) },
         ]
     }
+
+    /// 판 10 다시 뽑기의 사진 · 메시지 id(소문자 uuid — 서버 경로 모양 규칙 `MessagePhotoPath.isServerShaped`). 값은 requestID 의 소문자다.
+    static let photoID = "dd000000-0000-4000-8000-0000000000d4"
 
     /// 아잉 뒤집기 서버 응답 픽스처(Tests/checkTests/Fixtures/reversi-rpc — 맥 main 0.3.74).
     static func reversiFixture(_ rel: String) -> MobileStubResponse {
@@ -796,17 +817,31 @@ struct GoldenExportWireRequests {
         "aiLimitPercent": "I", "aiLimitRow": "I", "aiLimitClearingRow": "I", "upsertAILimits": "I", "fetchAILimitDevices": "I",
         "upsertAILimitMainDeviceID": "I",
         "fetchReportAdminList": "admin", "updateReportAdmin": "admin", "fetchReportOpenCount": "admin", "item": "admin",
-        // 맥 0.3.79~0.3.86 전용(폰 1.0.18 · Android 판 8 범위 밖 — 폰 다음 판 후보): 다른 기기·서버 연결 · 지역 선물 · 메시지 사진 · 30일 쪽 넘김 ·
-        // 지난 확성기 · 제보 캡처 · 비공개 저장소. 폰 소스가 부르기 시작하면 phoneCalledNames 가 빨갛게 잡는다.
+        // 맥 0.3.79~0.3.86 전용(폰 1.0.18 · Android 판 8 범위 밖 — 폰 다음 판 후보): 다른 기기·서버 연결 · 지난 확성기 · 비공개 저장소.
+        // 폰 소스가 부르기 시작하면 phoneCalledNames 가 빨갛게 잡는다 — 폰 1.0.19 가 부르기 시작한 여덟(지역 선물 · 메시지 사진 · 30일 쪽 넘김 ·
+        // 제보 캡처)은 판 10 다시 뽑기(WP-20)에서 case 로 옮겼다(calls 맨 뒤). messagePage · messagePageEntry 는 fetchMessagePage 의 바탕이다.
         "createScannerLinkCode": "mac", "fetchScannerDevices": "mac", "revokeScannerDevice": "mac",
-        "ensureRegionGift": "mac",
-        "uploadMessagePhoto": "mac", "sendPhotoMessage": "mac", "fetchMessagePhotoData": "mac",
         "fetchReportAdminPhotoPaths": "admin", "reportAdminPhotoPaths": "admin",
-        "fetchMessagePage": "mac", "messagePage": "mac", "messagePageEntry": "mac",
+        "messagePage": "mac", "messagePageEntry": "mac",
         "fetchMegaphoneFeed": "mac", "megaphoneAdminHide": "admin",
-        "uploadFeedbackShot": "mac", "attachFeedbackShot": "mac", "fetchFeedbackShots": "admin", "downloadFeedbackShot": "admin",
+        "downloadFeedbackShot": "admin",
         "uploadPrivateObject": "mac", "downloadPrivateObject": "mac", "createSignedObjectURL": "mac", "downloadSignedObject": "mac",
         "downloadPrivateObjectViaSignedURL": "mac", "deletePrivateObject": "mac", "privateStorageError": "mac", "signedURL": "mac",
+        // 맥 전용 근무 · 토큰(그룹 개편 — 계약 §13-7 'work_tick_v2 는 맥만' · set_token_collection '맥만 부른다'): H 와 같은 갈래.
+        "makeWorkTickV2Request": "H", "workTickV2": "H", "setTokenCollection": "H",
+        // g1 = 판 10 그룹 개편 공용 층(07977584 — 계약 판 1 §3 · §13 · checkcore-group-layer.md). WBS WP-20 ①: 새 동작은 Kotlin 전용 시험
+        // (core/net GroupLayerRpcRequestTest · AppBootstrapDecodeTest · SocialAuthRequestTest · core/session · core/stores 의 판 10 시험)이
+        // 계약서로 잠근다 — 이 골든의 case 가 아니다. 폰 소스(아이폰 I3)가 부르기 시작하면 phoneCalledNames 가 빨갛게 잡는다(그때 case 로).
+        "checkDisplayName": "g1", "completeProfile": "g1", "confirmAge": "g1", "fetchMyAccount": "g1", "setFocusMode": "g1",
+        "setRankVisibility": "g1", "reportTarget": "g1", "fetchAppNoticeFeed": "g1",
+        "fetchAppBootstrap": "g1", "loadBootstrap": "g1", "fetchGroups": "g1", "loadMyGroups": "g1", "previewGroup": "g1",
+        "fetchPublicGroups": "g1", "createGroup": "g1", "createGroupOrTeam": "g1", "joinGroup": "g1", "joinGroupOrTeam": "g1",
+        "joinPublicGroup": "g1", "cancelJoinRequest": "g1", "fetchJoinRequests": "g1", "decideJoinRequest": "g1", "leaveGroup": "g1",
+        "kickMember": "g1", "setMemberRole": "g1", "transferOwnership": "g1", "disbandGroup": "g1", "updateGroup": "g1",
+        "setWeeklyGoal": "g1", "rotateInviteCode": "g1", "loadInviteCode": "g1", "setMyGroupPrefs": "g1", "fetchGroupBoard": "g1",
+        "fetchLeague": "g1", "fetchPersonRanking": "g1", "fetchMyWorkState": "g1", "sendGroupChat": "g1", "sendGroupChatPhoto": "g1",
+        "fetchGroupChatPage": "g1", "markGroupChatRead": "g1", "fetchGroupChatUnread": "g1",
+        "socialAuthorizeURL": "g1", "exchangePKCE": "g1", "exchangeIDToken": "g1", "hideGroupMegaphone": "g1",
     ]
 
     /// 폰 소스(주석을 걷은 글자)에서 `.이름(` 으로 부르는 서비스 메서드 이름.
@@ -831,6 +866,8 @@ struct GoldenExportWireRequests {
         "assembleTeamStatuses", "weekStart", "parseDate", "postgrestErrorCode", "normalizeInviteCode", "membership",
         "passwordRecoveryError", "retryAfterSeconds", "send", "sendNoBody", "sendData", "serviceError", "url", "duelRPC",
         "messageHistoryEntry", "messageHistoryWithPokes", "isMissingFunction",
+        // 그룹 개편 공용 층의 바탕(07977584): 머리글 붙이기 · 인증 요청 만들기 · 함수 없으면 nil 인 RPC 바탕 · 가입 응답 → 세션 디코드.
+        "authorizedRequest", "attachClientIdentity", "optionalRPC", "signUpSession",
     ]
 
     /// Swift 소스의 SupabaseWorkService 메서드 이름(액터 몸통 + `extension SupabaseWorkService {` 블록). (이름, 파일).
@@ -909,6 +946,8 @@ struct GoldenExportWireRequests {
                 "Sources/CheckMobileKit/Me/MeAILimitsService.swift", "Sources/CheckCore/SupabaseWorkServiceAILimits.swift",
                 "Sources/CheckCore/MegaphoneBanner.swift", "Sources/CheckCore/RummyWire.swift", "Sources/CheckCore/RummyRules.swift",
                 "Sources/CheckCore/RummyTableLayout.swift", "Sources/CheckCore/ReversiWire.swift",
+                "Sources/CheckCore/RegionGift.swift", "Sources/CheckCore/MessagePhotoWire.swift", "Sources/CheckCore/MessageHistoryPaging.swift", "Sources/CheckCore/FeedbackShotWire.swift",
+                "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift",
             ],
             spec: [
                 "values": .object([

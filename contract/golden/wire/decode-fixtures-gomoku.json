@@ -17507,6 +17507,7 @@
     "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
     "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
     "Sources/CheckMobileKit/Me/MeProfileService.swift",
-    "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+    "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+    "Sources/CheckCore/DuelRooms.swift"
   ]
 }

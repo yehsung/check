@@ -3747,6 +3747,1714 @@
     },
     {
       "dump": {
+        "doorOpen": true,
+        "gameRaw": null,
+        "have": null,
+        "matchID": null,
+        "myRoom": null,
+        "need": null,
+        "reason": null,
+        "room": null,
+        "rooms": [
+          {
+            "closeReason": null,
+            "createdMs": {
+              "$f64": "427a1c438d607000"
+            },
+            "expiresMs": {
+              "$f64": "427a1c4562207000"
+            },
+            "gameRaw": "gomoku",
+            "host": {
+              "avatarURL": null,
+              "character": "fox",
+              "displayName": "민수",
+              "userID": "b03bcc8f-508f-42f8-8b48-59fd9dd4c462"
+            },
+            "id": "5b0c2a8e-3f41-4c6e-9d27-8a1e4b6c2f01",
+            "matchID": null,
+            "seenMs": {
+              "$f64": "427a1c43aaac7000"
+            },
+            "stake": 5,
+            "status": "open"
+          },
+          {
+            "closeReason": null,
+            "createdMs": {
+              "$f64": "427a1c4326d67000"
+            },
+            "expiresMs": {
+              "$f64": "427a1c4562207000"
+            },
+            "gameRaw": "gomoku",
+            "host": {
+              "avatarURL": null,
+              "character": "aing_busan",
+              "displayName": "지은",
+              "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+            },
+            "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+            "matchID": null,
+            "seenMs": {
+              "$f64": "427a1c43aaac7000"
+            },
+            "stake": 10,
+            "status": "open"
+          }
+        ],
+        "rubyBalance": null,
+        "serverNowMs": {
+          "$f64": "427a1c43aaac8000"
+        },
+        "stakes": [
+          3,
+          5,
+          10
+        ],
+        "status": "ok"
+      },
+      "id": "Sources/CheckMobileKit/Demo/Fixtures/games/_games-gomoku-lobby/rpc.duel_rooms_list.json",
+      "type": "DuelRoomsResponse",
+      "variants": [
+        {
+          "op": "remove",
+          "path": "$.rooms",
+          "result": [
+            [
+              "$.rooms",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms",
+          "result": [
+            [
+              "$.rooms",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.rooms",
+          "result": [
+            [
+              "$.rooms",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "empty",
+          "path": "$.rooms",
+          "result": [
+            [
+              "$.rooms",
+              []
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0]",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0]",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].id",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].id",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].id",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "enum",
+          "path": "$.rooms[0].id",
+          "result": [
+            [
+              "$.rooms[0].id",
+              "zz_unknown_value"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].game",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].game",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].game",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "enum",
+          "path": "$.rooms[0].game",
+          "result": [
+            [
+              "$.rooms[0].gameRaw",
+              "zz_unknown_value"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].host",
+          "result": [
+            [
+              "$.rooms[0].host",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].host",
+          "result": [
+            [
+              "$.rooms[0].host",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0].host",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].host.user_id",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].host.user_id",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].host.user_id",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "enum",
+          "path": "$.rooms[0].host.user_id",
+          "result": [
+            [
+              "$.rooms[0].host.userID",
+              "zz_unknown_value"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].host.character",
+          "result": [
+            [
+              "$.rooms[0].host.character",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].host.character",
+          "result": [
+            [
+              "$.rooms[0].host.character",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].host.character",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "enum",
+          "path": "$.rooms[0].host.character",
+          "result": [
+            [
+              "$.rooms[0].host.character",
+              "zz_unknown_value"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].host.avatar_url",
+          "result": []
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0].host.avatar_url",
+          "result": [
+            [
+              "$.rooms[0].host.avatarURL",
+              "3"
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].host.avatar_url",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].host.display_name",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].host.display_name",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].host.display_name",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "enum",
+          "path": "$.rooms[0].host.display_name",
+          "result": [
+            [
+              "$.rooms[0].host.displayName",
+              "zz_unknown_value"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].stake",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].stake",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0].stake",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "float0",
+          "path": "$.rooms[0].stake",
+          "result": []
+        },
+        {
+          "op": "float5",
+          "path": "$.rooms[0].stake",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "big",
+          "path": "$.rooms[0].stake",
+          "result": [
+            [
+              "$.rooms[0].stake",
+              4294967296
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].status",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].status",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].status",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "enum",
+          "path": "$.rooms[0].status",
+          "result": [
+            [
+              "$.rooms[0].status",
+              "zz_unknown_value"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].seen_ms",
+          "result": [
+            [
+              "$.rooms[0].seenMs",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].seen_ms",
+          "result": [
+            [
+              "$.rooms[0].seenMs",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0].seen_ms",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "float0",
+          "path": "$.rooms[0].seen_ms",
+          "result": []
+        },
+        {
+          "op": "float5",
+          "path": "$.rooms[0].seen_ms",
+          "result": [
+            [
+              "$.rooms[0].seenMs.$f64",
+              "427a1c43aaac7800"
+            ]
+          ]
+        },
+        {
+          "op": "big",
+          "path": "$.rooms[0].seen_ms",
+          "result": [
+            [
+              "$.rooms[0].seenMs.$f64",
+              "41f0000000000000"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].match_id",
+          "result": []
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0].match_id",
+          "result": [
+            [
+              "$.rooms[0].matchID",
+              "3"
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].match_id",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].created_ms",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].created_ms",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0].created_ms",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "float0",
+          "path": "$.rooms[0].created_ms",
+          "result": []
+        },
+        {
+          "op": "float5",
+          "path": "$.rooms[0].created_ms",
+          "result": [
+            [
+              "$.rooms[0].createdMs.$f64",
+              "427a1c438d607800"
+            ]
+          ]
+        },
+        {
+          "op": "big",
+          "path": "$.rooms[0].created_ms",
+          "result": [
+            [
+              "$.rooms[0].createdMs.$f64",
+              "41f0000000000000"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].expires_ms",
+          "result": [
+            [
+              "$.rooms[0].expiresMs",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.rooms[0].expires_ms",
+          "result": [
+            [
+              "$.rooms[0].expiresMs",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0].expires_ms",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "float0",
+          "path": "$.rooms[0].expires_ms",
+          "result": []
+        },
+        {
+          "op": "float5",
+          "path": "$.rooms[0].expires_ms",
+          "result": [
+            [
+              "$.rooms[0].expiresMs.$f64",
+              "427a1c4562207800"
+            ]
+          ]
+        },
+        {
+          "op": "big",
+          "path": "$.rooms[0].expires_ms",
+          "result": [
+            [
+              "$.rooms[0].expiresMs.$f64",
+              "41f0000000000000"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.rooms[0].close_reason",
+          "result": []
+        },
+        {
+          "op": "str",
+          "path": "$.rooms[0].close_reason",
+          "result": [
+            [
+              "$.rooms[0].closeReason",
+              "3"
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.rooms[0].close_reason",
+          "result": [
+            [
+              "$.rooms",
+              [
+                {
+                  "closeReason": null,
+                  "createdMs": {
+                    "$f64": "427a1c4326d67000"
+                  },
+                  "expiresMs": {
+                    "$f64": "427a1c4562207000"
+                  },
+                  "gameRaw": "gomoku",
+                  "host": {
+                    "avatarURL": null,
+                    "character": "aing_busan",
+                    "displayName": "지은",
+                    "userID": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73"
+                  },
+                  "id": "7d4e6f10-2b3c-4a5d-8e9f-0a1b2c3d4e5f",
+                  "matchID": null,
+                  "seenMs": {
+                    "$f64": "427a1c43aaac7000"
+                  },
+                  "stake": 10,
+                  "status": "open"
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.stakes",
+          "result": [
+            [
+              "$.stakes",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.stakes",
+          "result": [
+            [
+              "$.stakes",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.stakes",
+          "result": [
+            [
+              "$.stakes",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "empty",
+          "path": "$.stakes",
+          "result": [
+            [
+              "$.stakes",
+              []
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.stakes[0]",
+          "result": [
+            [
+              "$.stakes",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.stakes[0]",
+          "result": [
+            [
+              "$.stakes",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "float0",
+          "path": "$.stakes[0]",
+          "result": []
+        },
+        {
+          "op": "float5",
+          "path": "$.stakes[0]",
+          "result": [
+            [
+              "$.stakes",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "big",
+          "path": "$.stakes[0]",
+          "result": [
+            [
+              "$.stakes[0]",
+              4294967296
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.status",
+          "result": [
+            [
+              "$.status",
+              "unknown"
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.status",
+          "result": [
+            [
+              "$.status",
+              "unknown"
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.status",
+          "result": [
+            [
+              "$.status",
+              "unknown"
+            ]
+          ]
+        },
+        {
+          "op": "enum",
+          "path": "$.status",
+          "result": [
+            [
+              "$.status",
+              "unknown"
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.my_room",
+          "result": []
+        },
+        {
+          "op": "str",
+          "path": "$.my_room",
+          "result": []
+        },
+        {
+          "op": "num",
+          "path": "$.my_room",
+          "result": []
+        },
+        {
+          "op": "remove",
+          "path": "$.protocol",
+          "result": []
+        },
+        {
+          "op": "null",
+          "path": "$.protocol",
+          "result": []
+        },
+        {
+          "op": "str",
+          "path": "$.protocol",
+          "result": []
+        },
+        {
+          "op": "float0",
+          "path": "$.protocol",
+          "result": []
+        },
+        {
+          "op": "float5",
+          "path": "$.protocol",
+          "result": []
+        },
+        {
+          "op": "big",
+          "path": "$.protocol",
+          "result": []
+        },
+        {
+          "op": "remove",
+          "path": "$.door_open",
+          "result": [
+            [
+              "$.doorOpen",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.door_open",
+          "result": [
+            [
+              "$.doorOpen",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.door_open",
+          "result": [
+            [
+              "$.doorOpen",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "num",
+          "path": "$.door_open",
+          "result": [
+            [
+              "$.doorOpen",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "$.server_now_ms",
+          "result": [
+            [
+              "$.serverNowMs",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "null",
+          "path": "$.server_now_ms",
+          "result": [
+            [
+              "$.serverNowMs",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "str",
+          "path": "$.server_now_ms",
+          "result": [
+            [
+              "$.serverNowMs",
+              null
+            ]
+          ]
+        },
+        {
+          "op": "float0",
+          "path": "$.server_now_ms",
+          "result": []
+        },
+        {
+          "op": "float5",
+          "path": "$.server_now_ms",
+          "result": [
+            [
+              "$.serverNowMs.$f64",
+              "427a1c43aaac8800"
+            ]
+          ]
+        },
+        {
+          "op": "big",
+          "path": "$.server_now_ms",
+          "result": [
+            [
+              "$.serverNowMs.$f64",
+              "41f0000000000000"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "dump": {
         "activeMatchId": null,
         "incoming": [],
         "lastFinished": {
@@ -54350,6 +56058,7 @@
     "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
     "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
     "Sources/CheckMobileKit/Me/MeProfileService.swift",
-    "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+    "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+    "Sources/CheckCore/DuelRooms.swift"
   ]
 }

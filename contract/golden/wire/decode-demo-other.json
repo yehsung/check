@@ -2,11 +2,20 @@
   "cases": [
     {
       "dump": {
+        "contract": null,
+        "downloadUrl": null,
+        "features": null,
+        "gate": null,
         "latestBuild": 99,
+        "latestVersion": null,
         "minBuild": 99,
+        "mode": null,
         "notes": "데모: 최소 빌드 99",
         "platform": "ios",
-        "status": "ok"
+        "serverBundle": null,
+        "socialLogin": null,
+        "status": "ok",
+        "updatedAt": null
       },
       "id": "Sources/CheckMobileKit/Demo/Fixtures/base/_update/rpc.client_release.json",
       "type": "ClientReleaseResponse",
@@ -693,11 +702,20 @@
     },
     {
       "dump": {
+        "contract": null,
+        "downloadUrl": null,
+        "features": null,
+        "gate": null,
         "latestBuild": 1,
+        "latestVersion": null,
         "minBuild": 1,
+        "mode": null,
         "notes": null,
         "platform": "ios",
-        "status": "ok"
+        "serverBundle": null,
+        "socialLogin": null,
+        "status": "ok",
+        "updatedAt": null
       },
       "id": "Sources/CheckMobileKit/Demo/Fixtures/base/rpc.client_release.json",
       "type": "ClientReleaseResponse",
@@ -720,7 +738,8 @@
         "pushPrefs": {
           "feedbackReply": true,
           "gomokuInvite": true,
-          "message": true
+          "message": true,
+          "teamChat": null
         },
         "status": "ok"
       },
@@ -889,7 +908,8 @@
         "pushPrefs": {
           "feedbackReply": true,
           "gomokuInvite": true,
-          "message": true
+          "message": true,
+          "teamChat": null
         },
         "status": "ok"
       },
@@ -9930,6 +9950,7 @@
     "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
     "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
     "Sources/CheckMobileKit/Me/MeProfileService.swift",
-    "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+    "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+    "Sources/CheckCore/DuelRooms.swift"
   ]
 }

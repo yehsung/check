@@ -9,6 +9,52 @@ package struct GroupChatSendResponse: Decodable, Equatable, Sendable {
     package var createdAt: ServerInstant?
     /// ISO 소수초 함정을 피하는 epoch 칸 — **계약에 없음**(질문 Q33 제안). 있으면 이것을 정본으로 쓴다.
     package var createdEpochMs: Int64?
+    /// `invalid_photo` 의 사유(G10 · 계약 §13-7) — bad_path · bad_size · missing · rate_limited · used. 옛 서버(G05)는 칸이 없다.
+    package var reason: String?
+    /// `rate_limited` 일 때 한도가 풀리는 데 남은 초(≥ 1).
+    package var retryAfterSeconds: Int?
+
+    /// 사진 거절 사유(칸이 없으면 nil — 옛 서버).
+    package var photoRefusal: GroupChatPhotoRefusal? {
+        GroupChatPhotoRefusal(reason: reason, retryAfterSeconds: retryAfterSeconds)
+    }
+}
+
+/// `invalid_photo` 의 사유(G10 · 계약 §13-7 · server-drafts/notes/g10-notes.md '앱이 쓰는 법'). 상태값은 그대로 `invalid_photo` 다.
+package enum GroupChatPhotoRefusal: Equatable, Sendable {
+    /// 경로 꼴 · 그룹 · 사람이 틀림 — 같은 사진을 새 이름으로.
+    case badPath
+    /// 가로세로가 틀림 — 같은 사진을 새 이름으로.
+    case badSize
+    /// 파일이 없다(한도는 아님) — 같은 이름으로 다시 올린다.
+    case missing
+    /// 그 그룹 · 내 폴더에 한 시간 올리기 한도(올리기 정책과 같은 셈) — 남은 초 뒤에.
+    case rateLimited(retryAfterSeconds: Int)
+    /// 다른 글에 이미 붙은 사진 — 새 이름으로.
+    case used
+    /// 이 판이 모르는 사유.
+    case other(String)
+
+    package init?(reason: String?, retryAfterSeconds: Int?) {
+        guard let reason, !reason.isEmpty else { return nil }
+        switch reason {
+        case "bad_path": self = .badPath
+        case "bad_size": self = .badSize
+        case "missing": self = .missing
+        case "rate_limited": self = .rateLimited(retryAfterSeconds: max(1, retryAfterSeconds ?? 60))
+        case "used": self = .used
+        default: self = .other(reason)
+        }
+    }
+}
+
+/// 대화방 사진 거절 문구(세 기기 같은 글자 — 맥이 먼저 둔다).
+package enum GroupChatPhotoText {
+    /// 한 시간 올리기 한도. 남은 시간은 분으로 올린다(59초 → 1분). 한도 수(60)는 서버가 바꿀 수 있어 글에 넣지 않는다.
+    package static func rateLimited(retryAfterSeconds: Int) -> String {
+        let minutes = max(1, (max(1, retryAfterSeconds) + 59) / 60)
+        return "한 시간에 보낼 수 있는 사진을 다 보냈어요 · \(minutes)분 뒤에 다시 보내 주세요"
+    }
 }
 
 /// `team_chat_page(p_team_id, p_before, p_limit)`. status: ok·not_member. 들어온 뒤 글만 · 30일 안 · 차단 사이 글 빠짐.
@@ -43,6 +89,9 @@ package struct GroupChatPhoto: Decodable, Equatable, Sendable {
 package struct GroupChatUnreadList: Decodable, Equatable, Sendable {
     package var status: RPCStatus?
     package var items: [GroupChatUnreadItem]?
+    /// 지금 내가 조용한 시간 창에 걸렸는가(G10 · 계약 §13-7 = `quiet_user_active(나)` — 센터 · 사람 · 그룹 창, 사람 단위).
+    /// 맥 말풍선은 참이면 띄우지 않는다. 옛 서버(G05)는 칸이 없다 → nil(모른다).
+    package var quietHours: Bool?
 }
 
 package struct GroupChatUnreadItem: Decodable, Equatable, Sendable {
@@ -50,6 +99,8 @@ package struct GroupChatUnreadItem: Decodable, Equatable, Sendable {
     package var unread: Int?
     /// 내가 볼 수 있는 마지막 글(계약 §13-7 — 들어오기 전 글 · 차단한 사람 글 · 가린 글 제외). 없으면 null.
     package var last: GroupChatLastMessage?
+    /// 이 방 알림을 껐는가(G10 = `chat_muted ∨ notify_muted` — 폰에서 바꾼 끔도 `team_mine` 을 다시 읽지 않고 안다). 옛 서버는 nil.
+    package var muted: Bool?
 }
 
 /// `team_chat_unread.items[].last` `{message_id, from_display_name, preview, created_at}`(계약 §13-7). 목록 한 줄 미리보기용.
@@ -60,6 +111,10 @@ package struct GroupChatLastMessage: Decodable, Equatable, Sendable {
     /// 앞 40자. 사진만 있으면 "사진".
     package var preview: String?
     package var createdAt: ServerInstant?
+    /// 보낸 사람 uuid(G10). 탈퇴했으면 null.
+    package var fromUserId: String?
+    /// 내 글인가(G10 — 다른 기기에서 쓴 내 글도). 옛 서버는 nil → 앱이 이 맥이 보낸 글 id · 별명으로 가른다.
+    package var mine: Bool?
 }
 
 // MARK: - 요청 본문

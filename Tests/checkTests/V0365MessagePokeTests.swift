@@ -1012,38 +1012,62 @@ private func v365MigrationsDirectory() throws -> URL {
     throw V365Error("supabase/migrations 를 못 찾았다(CHECK_MIGRATIONS_DIR 로 가리켜라)")
 }
 
-/// 번호는 push 때 다시 잡힐 수 있다 — 이름이 아니라 **내용**(새 조회 함수를 정의하는 가장 나중 파일)으로 찾는다.
-private func v365MigrationText() throws -> (name: String, sql: String) {
+/// 번호는 push 때 다시 잡힐 수 있다 — 이름이 아니라 **내용**(그 함수를 정의하는 가장 나중 파일)으로 찾는다.
+/// 그룹 개편 G1(11-26 운영)부터 조회 함수는 G03 · G05 가 다시 정의하고(대문자 `CREATE OR REPLACE FUNCTION` · 1:1 칸 셋을 끝에 더함),
+/// 읽음 함수는 10-23 파일에만 있다 — 함수마다 따로 마지막 정의를 찾는다(대소문자 무시). 돌려주는 `body` 는 그 정의 한 벌(다음 정의 전까지).
+private func v365LastDefinition(of function: String) throws -> (name: String, file: String, body: String) {
     let directory = try v365MigrationsDirectory()
     let names = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         .filter { $0.pathExtension == "sql" }.map(\.lastPathComponent).sorted()
+    let marker = "create or replace function public.\(function)("
     for name in names.reversed() {
         let sql = try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
-        if sql.lowercased().contains("create or replace function public.message_history_with_pokes(") { return (name, sql) }
+        guard let start = sql.range(of: marker, options: [.backwards, .caseInsensitive]) else { continue }
+        let rest = sql[start.lowerBound...]
+        let tail = rest.dropFirst(marker.count)
+        let end = tail.range(of: "create or replace function", options: .caseInsensitive)?.lowerBound ?? rest.endIndex
+        return (name, sql, String(rest[..<end]))
     }
-    throw V365Error("message_history_with_pokes 를 정의하는 마이그레이션이 없다(\(directory.path))")
+    throw V365Error("\(function) 를 정의하는 마이그레이션이 없다(\(directory.path))")
+}
+
+private func v365Flat(_ raw: String) -> String {
+    raw.lowercased().replacingOccurrences(of: "\n", with: " ")
+        .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
 }
 
 @Suite("V0365MessagePokeMigrationContract")
 struct V0365MessagePokeMigrationContractTests {
     @Test func 서버_정의와_클라_전선이_짝이다() throws {
-        let (name, raw) = try v365MigrationText()
-        let sql = raw.lowercased().replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        let history = try v365LastDefinition(of: "message_history_with_pokes")
+        let read = try v365LastDefinition(of: "mark_conversation_read")
+        let name = history.name
+        let sql = v365Flat(history.body)
+        let readSQL = v365Flat(read.body)
         // 경로 = 함수 이름.
         #expect(SupabaseWorkService.messageHistoryWithPokesPath == "/rest/v1/rpc/message_history_with_pokes")
         #expect(SupabaseWorkService.markConversationReadPath == "/rest/v1/rpc/mark_conversation_read")
         // 조회: 인자 둘(클라가 싣는 두 키) · 반환 12칸 + kind · 종류 글자 셋.
         #expect(sql.contains("function public.message_history_with_pokes(p_hours integer default 24, p_limit integer default 200)"), "\(name)")
-        #expect(sql.contains("read_by_peer boolean, unread boolean, kind text)"), "반환 끝 칸이 kind text 가 아니다(\(name))")
+        // 반환 끝: 0.3.65 판은 kind text 로 끝나고, G1(G05) 판은 그 뒤에 1:1 칸 셋(can_send · from_deleted · peer_deleted — group 모드만 값)이 붙는다.
+        // 셋이 붙은 판이면 클라 줄도 그 셋을 읽어야 한다(안 읽으면 group 모드 '읽기만' · 탈퇴 판정이 이 길에서 빠진다).
+        let legacyTail = sql.contains("read_by_peer boolean, unread boolean, kind text)")
+        let groupTail = sql.contains("read_by_peer boolean, unread boolean, kind text, can_send boolean, from_deleted boolean, peer_deleted boolean)")
+        #expect(legacyTail || groupTail, "반환 끝 칸이 kind text(+ 1:1 칸 셋)가 아니다(\(name))")
+        if groupTail {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            let row = try decoder.decode(MessageHistoryWithPokesRow.self, from: Data(#"{"id":"m1","from_user":"a","to_user":"b","body":"x","created_at":"2026-11-26T00:00:00Z","is_mine":true,"peer_user_id":"b","read_by_peer":false,"unread":false,"kind":"message","can_send":false,"from_deleted":false,"peer_deleted":true}"#.utf8))
+            #expect(row.canSend == false && row.peerDeleted == true && row.fromDeleted == false, "클라 줄이 G05 의 1:1 칸 셋을 못 읽는다")
+        }
         #expect(sql.contains("'message'::text as kind"), "메시지 행의 종류 글자가 'message' 가 아니다")
         #expect(sql.contains("then 'ultra' else 'poke' end"), "찌르기 행의 종류 글자가 'ultra'/'poke' 가 아니다")
         for word in ["message", "poke", "ultra"] {
             #expect(word == "message" || MessagePokeLogKind(serverKind: word) != nil, "클라가 '\(word)' 를 못 읽는다")
         }
         // 읽음: 세 인자 이름 = 클라 요청 키(스네이크 변환 뒤) · 모두 DEFAULT.
-        #expect(sql.contains("function public.mark_conversation_read(p_peer uuid default null, p_through_message uuid default null, p_through_poke uuid default null)"),
-                "mark_conversation_read 서명이 클라 키와 다르다(\(name))")
+        #expect(readSQL.contains("function public.mark_conversation_read(p_peer uuid default null, p_through_message uuid default null, p_through_poke uuid default null)"),
+                "mark_conversation_read 서명이 클라 키와 다르다(\(read.name))")
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let data = try encoder.encode(MessageConversationReadMarkRequest(pPeer: "a", pThroughMessage: "m", pThroughPoke: "p"))
@@ -1051,10 +1075,10 @@ struct V0365MessagePokeMigrationContractTests {
         #expect(keys == ["p_peer", "p_through_message", "p_through_poke"])
         // 응답 키 = 클라 디코드 칸.
         for key in ["'status', 'ok'", "'advanced'", "'unread'", "'poke_advanced'", "'poke_unread'"] {
-            #expect(sql.contains(key), "응답에 \(key) 가 없다")
+            #expect(readSQL.contains(key), "응답에 \(key) 가 없다(\(read.name))")
         }
         // 옛 함수는 그대로 산다(옛 맥 · 폰) — 이 파일이 옛 서명을 다시 만들지 않는다.
-        #expect(!sql.contains("function public.mark_messages_read(p_peer uuid, p_through uuid default null, p_through_poke"),
+        #expect(!v365Flat(read.file).contains("function public.mark_messages_read(p_peer uuid, p_through uuid default null, p_through_poke"),
                 "옛 mark_messages_read 의 서명을 넓혔다 — 클라는 새 함수를 부른다")
     }
 }

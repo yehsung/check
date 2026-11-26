@@ -288,12 +288,30 @@ struct XplatServerChainTests {
         if let over = last["app_current_notice"], over.file == overrides["app_current_notice"] {
             #expect(over.body.contains("'mac' = any (n.platforms)"), "덮어쓴 app_current_notice 가 맥 축 거르기를 잃었다")
         }
+        // 그룹 개편 G1(20261127… — 11-26 운영 G00~G06, 11-27 나머지)이 일부러 다시 정의한 함수 — 그 정의가 초안의 플랫폼 뜻을 지니는지 잰다.
+        //  · client_release: G00 이 계약 판 1 칸(contract · mode · gate · server_bundle · features)을 더했다 — M1 이 더한 칸
+        //    (latest_version · download_url · updated_at)과 표 조회(플랫폼 글자를 박지 않음 · 없으면 unknown_platform)는 그대로다.
+        //  · achievements__eval: G05 가 그룹 미션을 더했다 — phone_login 은 여전히 ios · android 기기 행을 센다(M2).
+        //  · achievement_defs: G05 가 그룹 제목을 더했다 — phone_login 설명은 M2 의 '아이폰·안드로이드' 그대로.
+        let g1Overrides: [String: [String]] = [
+            "client_release": ["'latest_version'", "'download_url'", "'updated_at'", "from public.client_platform_release r",
+                               "'unknown_platform'"],
+            "achievements__eval": ["cd.platform in ('ios', 'android')"],
+            "achievement_defs": ["폰 앱(아이폰·안드로이드)"],
+        ]
         for m in Xp.order {
             let fns = try #require(expect[m])
             if Xp.has(m) {
                 let file = try Xp.draftName(m)
                 for fn in fns {
                     if let allowed = overrides[fn], last[fn]?.file == allowed { continue }
+                    if let facts = g1Overrides[fn], let def = last[fn], def.file.hasPrefix("20261127") {
+                        for fact in facts {
+                            #expect(def.body.range(of: fact, options: .caseInsensitive) != nil,
+                                    "\(fn) 을 다시 정의한 G1 파일 \(def.file) 이 \(fact) 를 잃었다(초안 \(file) 의 플랫폼 뜻)")
+                        }
+                        continue
+                    }
                     #expect(last[fn]?.file == file, "\(fn) 의 마지막 정의가 \(last[fn]?.file ?? "없음") 이다(기대 \(file))")
                 }
             } else {

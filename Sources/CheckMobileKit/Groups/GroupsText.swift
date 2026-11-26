@@ -278,6 +278,8 @@ package enum GroupsText {
     // 신고(명세 7-3)
     package static let reportGroupTitle = "이 그룹을 신고할까요?"
     package static let reportMessageTitle = "이 글을 신고할까요?"
+    /// 대화방 남의 글 · 사진 길게 누르기(맥 `GroupReportCopy.chatAction` 과 같은 글자).
+    package static let reportMessageAction = "이 글 신고하기"
     /// 이유 글자는 1:1 신고 · 운영자 화면과 같은 `ContentReportReason.label`(스팸 · 욕설·괴롭힘 · 부적절한 내용 · 기타).
     package static func reportReason(_ reason: ContentReportReason) -> String { reason.label }
     package static func reportProfileTitle(_ name: String) -> String { "\(name)님을 신고할까요?" }

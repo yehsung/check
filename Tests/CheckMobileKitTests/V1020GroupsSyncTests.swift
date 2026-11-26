@@ -261,6 +261,32 @@ import Testing
         let report = try #require(Self.requests(harness, "report_target").last?.bodyText)
         #expect(report.contains("\"p_kind\":\"profile\"") && report.contains("\"p_target_user\":\"u-dana\"") && report.contains("\"p_reason\":\"harassment\""))
         #expect(!report.contains("p_team_id"), "사람 신고에 그룹을 실었다")
+
+        // 〔1.0.20 · 가이드라인 1.2〕 대화방 글 신고(길게 누르기 → [이 글 신고하기]): kind team_chat · p_ref 글 id · p_team_id 그 방.
+        #expect(await groups.report(.chatMessage(groupID: "g-w", messageID: 4242), reason: .inappropriate, detail: nil))
+        let chat = try #require(Self.requests(harness, "report_target").last?.bodyText)
+        #expect(chat.contains("\"p_kind\":\"team_chat\"") && chat.contains("\"p_ref\":\"4242\"") && chat.contains("\"p_team_id\":\"g-w\""), "\(chat)")
+    }
+
+    @Test("대화방 [이 글 신고하기]: 남의 · 서버에 닿은 글에만 — 내 글 · 보내는 중(임시 음수 id) · 운영자가 가린 글 · 신고 문 닫힘은 없음 · 뷰가 그 규칙과 신고 시트를 쓴다")
+    func chatReportEntry() throws {
+        let other = GroupChatMessageState(id: 7, isMine: false, senderName: "다나", kind: .text("안녕"), sentAt: Date())
+        #expect(GroupsRules.canReportMessage(other, canReport: true))
+        #expect(!GroupsRules.canReportMessage(other, canReport: false))
+        var mine = other; mine.isMine = true
+        #expect(!GroupsRules.canReportMessage(mine, canReport: true))
+        let pending = GroupChatMessageState(id: -3, isMine: false, senderName: "다나", kind: .text("x"), sentAt: Date(), isPending: true)
+        #expect(!GroupsRules.canReportMessage(pending, canReport: true))
+        var hidden = other; hidden.kind = .hiddenByOperator
+        #expect(!GroupsRules.canReportMessage(hidden, canReport: true))
+        var photo = other; photo.kind = .photo(nil, caption: nil)
+        #expect(GroupsRules.canReportMessage(photo, canReport: true), "받은 사진을 신고할 수 없다")
+        #expect(GroupsText.reportMessageAction == "이 글 신고하기")
+
+        let view = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift").filter { !$0.isWhitespace }
+        #expect(view.contains("onReport:GroupsRules.canReportMessage(message,canReport:groups.canReport)?{reportMessageID=message.id}:nil"))
+        #expect(view.contains("GroupReportSheet(groups:groups,target:.chatMessage(groupID:groupID,messageID:id))"))
+        #expect(view.components(separatedBy: "Button(GroupsText.reportMessageAction").count - 1 == 2, "글 · 사진 두 자리에 신고가 있어야 한다")
     }
 
     @Test("대화방: 열면 최근 쪽을 읽고 마지막 id 까지 읽음 · 보내면 서버 id 로 바뀜 · 실패면 느낌표 → 다시 보내기는 같은 uuid")

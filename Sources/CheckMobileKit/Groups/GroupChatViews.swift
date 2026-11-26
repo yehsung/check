@@ -119,6 +119,8 @@ struct GroupChatRoomView: View {
     @State private var pickedPhoto: PhotosPickerItem?
     /// 크게 보는 사진.
     @State private var viewing: MessagePhotoAttachment?
+    /// 〔1.0.20〕 신고할 글(길게 누르기 → [이 글 신고하기]).
+    @State private var reportMessageID: Int64?
 
     var body: some View {
         let row = groups.chatRow(groupID)
@@ -142,9 +144,10 @@ struct GroupChatRoomView: View {
                         }
                         ForEach(messages) { message in
                             GroupChatBubble(message: message, now: now(), photos: groups.photoContext,
-                                            onOpenPhoto: { viewing = $0 }) {
-                                Task { await groups.resend(groupID, localID: message.id) }
-                            }
+                                            onOpenPhoto: { viewing = $0 },
+                                            onResend: { Task { await groups.resend(groupID, localID: message.id) } },
+                                            onReport: GroupsRules.canReportMessage(message, canReport: groups.canReport)
+                                                ? { reportMessageID = message.id } : nil)
                             .id(message.id)
                         }
                     }
@@ -163,6 +166,11 @@ struct GroupChatRoomView: View {
         .onDisappear {
             if router.visibleGroupChatID == groupID { router.visibleGroupChatID = nil }
             if groups.photoDraft?.groupID == groupID { groups.cancelPhotoDraft() }
+        }
+        .sheet(isPresented: Binding(get: { reportMessageID != nil }, set: { if !$0 { reportMessageID = nil } })) {
+            if let id = reportMessageID {
+                GroupReportSheet(groups: groups, target: .chatMessage(groupID: groupID, messageID: id))
+            }
         }
         // 고른 사진 미리 보기(설명 = 쓰기 칸의 글) · 크게 보기.
         .sheet(item: Binding(get: { groups.photoDraft.flatMap { $0.groupID == groupID ? $0 : nil } },
@@ -282,6 +290,8 @@ private struct GroupChatBubble: View {
     var photos: MessagesPhotoBubbleContext?
     var onOpenPhoto: (MessagePhotoAttachment) -> Void = { _ in }
     var onResend: () -> Void = {}
+    /// 남의 글 길게 누르기 [이 글 신고하기](nil = 세우지 않음 — 내 글 · 보내는 중 · 가린 글 · 신고 문 닫힘).
+    var onReport: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 6) {
@@ -322,6 +332,9 @@ private struct GroupChatBubble: View {
                 .opacity(message.isPending ? 0.6 : 1)
                 .contextMenu {
                     Button("복사", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                    if let onReport {
+                        Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
+                    }
                 }
         case .photo(let attachment, let caption):
             VStack(alignment: message.isMine ? .trailing : .leading, spacing: 4) {
@@ -341,6 +354,12 @@ private struct GroupChatBubble: View {
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn))
+                }
+            }
+            // 받은 사진도 길게 눌러 신고(1:1 사진과 같은 자리 — 가이드라인 1.2).
+            .contextMenu {
+                if let onReport {
+                    Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
                 }
             }
         case .hiddenByOperator:

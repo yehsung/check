@@ -142,6 +142,14 @@ package enum GroupsRules {
     // MARK: 그룹 화면 · 설정 · 초대 · 내 그룹(명세 3·4·5·8·9)
 
     /// 그룹장 · 부그룹장(목표 연필 · 코드 바꾸기 · 가입 요청 · 지난 확성기). 운영자 관리 그룹은 관리 칸이 없다.
+    /// 〔1.0.20 · SF-06 · 가이드라인 1.2〕 대화방 글에 [이 글 신고하기]를 다는가 — 신고 문(그룹 화면) · 남의 글 · 서버에 닿은 글(임시 id 는 음수) ·
+    /// 운영자가 가린 글이 아님. 신고는 `report_target('team_chat', p_ref: 글 id, p_team_id)`.
+    package static func canReportMessage(_ message: GroupChatMessageState, canReport: Bool) -> Bool {
+        guard canReport, !message.isMine, !message.isPending, message.id > 0 else { return false }
+        if case .hiddenByOperator = message.kind { return false }
+        return true
+    }
+
     package static func canManage(_ card: GroupCardState) -> Bool {
         !card.adminManaged && card.role != .member
     }

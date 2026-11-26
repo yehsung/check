@@ -17,6 +17,18 @@ package enum MessageNoticeText {
     package static let historyLimit = 200
 
     package static let sent = "메시지를 보냈어요"
+    /// 지난 1:1 대화 읽기만(그룹 개편 계약 판 1 §2-2 MS-03 · 줄의 `can_send == false`). 안드로이드 판 10 과 같은 글.
+    package static let readOnlyNotice = "같은 그룹이 아니라서 새 메시지를 보낼 수 없어요 · 지난 대화는 읽을 수 있어요"
+    /// 상대가 탈퇴했다(줄의 `peer_deleted`). 이름 대신 이 글, 아바타 없음, 읽기만.
+    package static let deletedPeerName = "탈퇴한 사용자"
+    /// 탈퇴한 상대와의 대화 입력칸 위 한 줄. 안드로이드 판 10 과 같은 글(`MessagesReachText.deletedPeerLine`).
+    package static let deletedPeerNotice = "탈퇴한 사용자에게는 보낼 수 없어요 · 지난 대화는 읽을 수 있어요"
+
+    /// 서버 줄의 상대 이름(빈 글 = 없음). 탈퇴한 상대면 '탈퇴한 사용자', 이름이 없으면 '사용자'(지금 폴백 그대로).
+    package static func peerName(_ raw: String?, peerDeleted: Bool?) -> String {
+        if peerDeleted == true { return deletedPeerName }
+        return raw.flatMap { $0.isEmpty ? nil : $0 } ?? "사용자"
+    }
     package static let notWorking = "근무 중일 때만 메시지를 보낼 수 있어요"
     package static let targetNotWorking = "자리비움 상태에는 보낼 수 없어요"
     package static let targetFocused = "지금 집중 중이에요. 나중에 보내 주세요"

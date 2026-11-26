@@ -188,6 +188,12 @@ package struct WorkTickV2Response: Decodable, Sendable {
         package var lastSeenAt: ServerInstant?
         package var openSession: MyOpenSession?
         package var devices: [Device]?
+        /// 계약 판 1 §13-7(G02b `20261127100650`) — `my_work_state` 와 같은 셈(today = 오늘 KST · week = 이번 주 월요일 KST부터,
+        /// **열린 세션은 지금까지 몫 포함**). 매 틱 실린다. 옛 서버는 없다(nil) — 그때 스토어는 지금처럼 `my_work_state` 를 따로 묻는다.
+        package var todaySeconds: Int?
+        package var weekSeconds: Int?
+        /// KST 월요일 'YYYY-MM-DD'.
+        package var weekStart: String?
     }
 
     package struct Device: Decodable, Sendable, Equatable {
@@ -259,7 +265,8 @@ package enum WorkTickV2Assembler {
         if let board = usableBoard(response) {
             let boardNow = board.now?.date ?? response.now?.date ?? now
             for row in board.members ?? [] {
-                let status = TeamMemberStatus(groupBoardMember: row, boardNow: boardNow, fallbackName: memberFallbackName)
+                let status = TeamMemberStatus(groupBoardMember: row, boardNow: boardNow, fallbackName: memberFallbackName,
+                                              isMe: row.userId == userID)
                 if row.userId == userID {
                     ownBoardRow = status
                     ownBoardName = TeamMemberStatus.boardName(row.displayName)
@@ -301,6 +308,28 @@ package enum WorkTickV2Assembler {
     /// 응답의 board 에 내 줄이 있는가. 없으면(개인 · board 없음 · not_enabled) 스토어가 `OwnRowFallback` 재료를 마련한다.
     package static func boardHasRow(for userID: String, in response: WorkTickV2Response) -> Bool {
         usableBoard(response)?.members?.contains { $0.userId == userID } == true
+    }
+
+    /// 틱 답의 `me` 세 칸(§13-7 G02b) → `my_work_state` 와 같은 모양(스토어가 같은 한 칸에 넣는다). 두 칸(today · week) 중 하나라도 없으면
+    /// nil(옛 서버 — 지금처럼 따로 묻는다). presence = 열린 세션이 있으면 'working'(my_work_state 와 같은 규칙), stale = 열린 세션의
+    /// 마지막 신호가 10분 넘게 없음(같은 규칙 — 기준 시각은 응답 `now`).
+    package static func myWorkState(from response: WorkTickV2Response) -> MyWorkState? {
+        guard let me = response.me, let today = me.todaySeconds, let week = me.weekSeconds else { return nil }
+        let open = me.openSession
+        var stale: Bool?
+        if open != nil {
+            if let last = me.lastSeenAt?.date, let reference = response.now?.date {
+                stale = reference.timeIntervalSince(last) > 600
+            } else {
+                stale = me.lastSeenAt == nil
+            }
+        } else {
+            stale = false
+        }
+        return MyWorkState(
+            status: .ok, serverNow: response.now, weekStart: me.weekStart, openSession: open,
+            todaySeconds: today, weekSeconds: week, presence: open != nil ? "working" : "off_work", stale: stale
+        )
     }
 
     /// `my_work_state` → 오늘 · 이번 주 **닫힌 몫**. 서버 값은 `server_now` 까지 열린 세션 몫을 넣은 값이라(§13-6 L) board 줄과 같은

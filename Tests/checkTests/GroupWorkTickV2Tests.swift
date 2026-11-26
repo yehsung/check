@@ -639,3 +639,73 @@ struct GroupWorkTickV2Tests {
         #expect(row.currentSessionStartedAt == nil)
     }
 }
+
+// MARK: - 틱 답 me 의 오늘 · 이번 주(계약 판 1 §13-7 G02b — 칸이 있으면 my_work_state 를 따로 묻지 않는다)
+
+/// 개인 v2 응답 + `me` 세 칸(`my_work_state` 와 같은 셈 — 열린 몫 포함).
+private func tvV2PersonalSecondsJSON(now: Date, openSession: String?, today: Int, week: Int) -> String {
+    tvV2PersonalJSON(now: now, openSession: openSession).replacingOccurrences(
+        of: #""open_session":"#,
+        with: #""today_seconds":\#(today),"week_seconds":\#(week),"week_start":"2026-08-17","open_session":"#
+    )
+}
+
+extension GroupWorkTickV2Tests {
+    @Test func personalTickWithMeSecondsSkipsMyWorkStateAndFillsTheSameSlot() async throws {
+        let host = "tick-v2-personal-me-seconds"
+        let clock = TVClock(tvT0.addingTimeInterval(600))
+        let (store, _) = tvMakeStore(host: host, teamID: nil, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(store) }
+        store.displayName = "아잉"
+        let mine = tvBeginOwnedWork(store, at: tvT0)
+        store.accumulatedSeconds = 900
+        store.accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: clock.now)
+        // 서버: 오늘 900(이 맥) + 1200(폰) + 열린 600 · 이번 주는 거기에 지난 날 10시간(personalUserWithTheDoorOpen… 과 같은 숫자).
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path,
+                                      body: tvV2PersonalSecondsJSON(now: clock.now, openSession: mine, today: 2_700, week: 38_700))
+        // 따로 묻는 길이 남아 있으면 이 숫자가 이긴다 — 요청 0 과 함께 '틱 값을 썼다'를 값으로 가른다.
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvMyWorkStatePath,
+                                      body: tvMyWorkStateJSON(now: clock.now, openSession: mine, today: 99_000, week: 99_000))
+        let mark = tvMark(host)
+        await tvRunTick(store)
+        #expect(tvRequests(host: host, since: mark).map(\.path).filter { $0 != tvAwayPath } == [tvV2Path],
+                "틱 답에 오늘 · 이번 주가 있는데 my_work_state 를 또 물었다")
+        let me = try #require(store.teamMembers.first { $0.id == tvUser })
+        #expect(me.weeklyDurationSeconds == 38_100, "이번 주 = 틱 이번 주 − 열린 몫")
+        #expect(me.todayDurationSeconds == 2_100)
+        #expect(store.accumulatedSeconds == 2_100, "폰에서 한 오늘 근무가 맥 '오늘'에 안 잡혔다")
+        #expect(store.groupState.myWorkState?.weekSeconds == 38_700, "개인 헤더 '이번 주' 가 읽는 칸에 틱 값이 안 들어갔다")
+        #expect(store.groupState.myWorkState?.todaySeconds == 2_700)
+        #expect(store.groupState.myWorkState?.isWorking == true)
+        #expect(store.groupState.myWorkStateFetchedAt == clock.now)
+
+        // 폰에서 끝냈다 — 근무가 바뀌어도 틱이 새 숫자를 싣고 왔으면 따로 묻지 않는다.
+        clock.now = tvT0.addingTimeInterval(3_700)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path,
+                                      body: tvV2PersonalSecondsJSON(now: clock.now, openSession: nil, today: 900 + 3_650, week: 900 + 3_650 + 36_000))
+        let mark2 = tvMark(host)
+        await tvRunTick(store)
+        #expect(tvRequests(host: host, since: mark2).map(\.path).filter { $0 != tvAwayPath } == [tvV2Path])
+        #expect(store.startedAt == nil, "다른 기기에서 끝낸 근무가 맥에서 안 내려갔다")
+        #expect(store.accumulatedSeconds == 4_550, "끝난 근무 몫이 오늘에서 사라졌다")
+        #expect(store.myLiveWeeklySeconds == 40_550, "끝낸 뒤 이번 주가 틱 숫자를 안 따랐다")
+        #expect(store.groupState.myWorkState?.isWorking == false)
+    }
+
+    @Test func groupTickWithMeSecondsAlsoFillsTheSlotWithoutAskingMyWorkState() async throws {
+        let host = "tick-v2-group-me-seconds"
+        let clock = TVClock(tvT0.addingTimeInterval(600))
+        let (store, _) = tvMakeStore(host: host, teamID: tvTeam, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(store) }
+        let mine = tvBeginOwnedWork(store, at: tvT0)
+        let body = tvV2JSON(mySession: mine, boardNow: clock.now).replacingOccurrences(
+            of: #""open_session":"#, with: #""today_seconds":720,"week_seconds":3600,"week_start":"2026-08-10","open_session":"#)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path, body: body)
+        let mark = tvMark(host)
+        await tvRunTick(store)
+        #expect(tvRequests(host: host, since: mark).map(\.path) == [tvV2Path])
+        #expect(store.groupState.myWorkState?.weekSeconds == 3_600 && store.groupState.myWorkState?.todaySeconds == 720)
+        let me = try #require(store.teamMembers.first { $0.id == tvUser })
+        #expect(me.todayDurationSeconds == 120, "board 의 내 줄이 있으면 화면 값은 지금처럼 board 에서")
+    }
+}

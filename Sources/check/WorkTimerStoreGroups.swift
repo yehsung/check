@@ -128,7 +128,7 @@ final class GroupStoreState {
 }
 
 /// 초대 코드 미리보기(화면용). group 은 `team_preview`, legacy 는 지금 `lookup_team_by_code` 를 같은 모양으로 접는다.
-/// **그룹 id 가 없다**(계약 §3-2 — 들어가기는 코드로만).
+/// 들어가기는 코드로만 한다(계약 §3-2). 그룹 id 는 **이미 든 그룹을 열 때만** 쓴다(G04b — 로그인한 사람에게만 `id` · `is_member`).
 struct GroupInvitePreview: Equatable {
     /// 정규화한 코드(대문자 · 공백 · 하이픈 뺌).
     let code: String
@@ -138,9 +138,15 @@ struct GroupInvitePreview: Equatable {
     var weeklyGoalHours: Int?
     var joinPolicy: GroupJoinPolicy?
     var visibility: GroupVisibility?
+    /// `team.id`(로그인했을 때만). legacy 접기 · anon 은 nil.
+    var teamID: String? = nil
+    /// `team.is_member`(로그인했을 때만). 참이면 만료 · 가득이어도 ok 로 온다.
+    var isMember: Bool? = nil
 
-    /// 들어가기 단추를 열어도 되는가.
-    var canJoin: Bool { status == .ok }
+    /// 이미 든 그룹 — '이미 든 그룹이에요 [열기]'(그 id 로 연다). 이름으로 찾지 않는다(같은 이름의 그룹이 여럿일 수 있다).
+    var isAlreadyMember: Bool { status == .ok && isMember == true && teamID?.isEmpty == false }
+    /// 들어가기 단추를 열어도 되는가(이미 든 그룹이면 들어가기가 아니라 [열기]).
+    var canJoin: Bool { status == .ok && !isAlreadyMember }
     /// 승인을 받아야 들어가는 그룹인가(들어가기 = 요청 보내기).
     var needsApproval: Bool { joinPolicy == .approval }
 }
@@ -521,7 +527,8 @@ extension WorkTimerStore {
         let members = (board.members ?? []).map { row in
             TeamMemberStatus(
                 groupBoardMember: row, boardNow: boardNow,
-                fallbackName: row.userId == ownUserID ? ownRowFallbackName(userID: row.userId) : fallbackName
+                fallbackName: row.userId == ownUserID ? ownRowFallbackName(userID: row.userId) : fallbackName,
+                isMe: row.userId == ownUserID
             )
         }
         if teamMembers != members { teamMembers = members }
@@ -700,7 +707,8 @@ extension WorkTimerStore {
                 let team = response.team
                 preview = GroupInvitePreview(
                     code: normalized, status: response.status ?? .ok, name: team?.name, memberCount: team?.memberCount,
-                    weeklyGoalHours: team?.weeklyGoalHours, joinPolicy: team?.joinPolicy, visibility: team?.visibility
+                    weeklyGoalHours: team?.weeklyGoalHours, joinPolicy: team?.joinPolicy, visibility: team?.visibility,
+                    teamID: team?.id, isMember: team?.isMember
                 )
             } else if let legacy = try await service.lookupTeamByCode(code: normalized) {
                 preview = GroupInvitePreview(code: normalized, status: .ok, name: legacy.name, memberCount: legacy.memberCount,
@@ -710,7 +718,7 @@ extension WorkTimerStore {
             }
             guard generation == groupState.invitePreviewGeneration else { return }
             groupState.invitePreview = preview
-            groupState.invitePreviewMessage = preview.canJoin
+            groupState.invitePreviewMessage = preview.canJoin || preview.isAlreadyMember
                 ? "" : Self.groupStatusMessage(preview.status, action: .joinCode, teamsMax: groupsMax)
         } catch {
             guard generation == groupState.invitePreviewGeneration else { return }
@@ -782,6 +790,24 @@ extension WorkTimerStore {
         }
     }
 
+    /// 미리보기가 '이미 든 그룹'일 때의 [열기] — 그 그룹 id 로 고르고 그룹 화면을 닫는다(현황이 그 그룹으로). `team_join` 을 부르지 않는다.
+    /// 목록에 아직 없으면(다른 기기에서 막 들었다) 고른 그룹으로 적고 목록 · 현황을 다시 읽는다.
+    @discardableResult
+    func openAlreadyJoinedGroupFromPreview() async -> Bool {
+        guard isGroupMode, let preview = groupState.invitePreview, preview.isAlreadyMember, let teamID = preview.teamID else { return false }
+        if groupState.list?.groups.contains(where: { $0.teamId == teamID }) == true {
+            _ = await selectGroup(teamID)
+        } else {
+            persistSelectedGroupID(teamID)
+            await reloadAfterGroupWrite()
+        }
+        groupState.codeDraft = ""
+        groupState.invitePreview = nil
+        groupState.invitePreviewMessage = ""
+        closeGroupPanel()
+        return true
+    }
+
     /// 내 가입 요청 거두기(`team_request_cancel`).
     @discardableResult
     func cancelJoinRequest(teamID: String) async -> GroupActionResult {
@@ -851,7 +877,8 @@ extension WorkTimerStore {
         await updateGroupSettings(teamID: teamID, patch: GroupPatch(inviteByMembers: on))
     }
 
-    /// 초대 코드 바꾸기 · 기한 · 횟수(`team_rotate_code`, 그룹장 · 부그룹장). 새 코드는 다시 읽은 목록의 invite 에 있다.
+    /// 초대 코드 바꾸기 · 기한 · 횟수(`team_rotate_code`, 그룹장 · 부그룹장). 답에 `invite`(§13-7 — team_mine 과 같은 모양)가 있으면
+    /// 그 그룹 줄의 invite 만 바꾸고 목록을 다시 읽지 않는다. 없으면(옛 초안 서버) 지금처럼 다시 읽은 목록의 invite 를 쓴다.
     @discardableResult
     func rotateInviteCode(teamID: String, expiresAt: Date? = nil, maxUses: Int? = nil) async -> GroupActionResult {
         guard isGroupMode else { return unavailableResult }
@@ -863,9 +890,28 @@ extension WorkTimerStore {
             guard let response else { return unavailableResult }
             let status = response.status ?? .ok
             guard status == .ok else { return refused(status, .rotateCode) }
+            if let invite = response.invite, adoptRotatedInvite(invite, teamID: teamID) { return .done }
             await confirmGroupMembership()
             return .done
         }
+    }
+
+    /// 바꾼 초대를 지금 목록의 그 그룹 줄에 넣는다. 목록이 없거나 그 그룹이 없으면 false(호출부가 다시 읽는다).
+    /// 고른 그룹이면 화면이 읽는 거울 칸(`myTeamInviteCode` — '초대' 칸 · 팝오버 참여코드 줄)도 같은 규칙으로 맞춘다.
+    /// 옛 길(다시 읽기 → applyGroupList → mirrorSelectedGroup)은 이 칸도 고쳤다 — 건너뛰면 무효가 된 옛 코드가 새 링크 옆에 남는다.
+    /// 이름 · 목표 칸은 건드리지 않는다(목표 쓰기가 도는 중이면 줄의 옛 목표가 덮을 수 있다 — 코드 칸만).
+    func adoptRotatedInvite(_ invite: GroupInvite, teamID: String) -> Bool {
+        guard var list = groupState.list, var teams = list.teams,
+              let index = teams.firstIndex(where: { $0.teamId == teamID })
+        else { return false }
+        teams[index].invite = invite
+        list.teams = teams
+        groupState.list = list
+        if teamID == currentTeamID {
+            let code = invite.code.flatMap { $0.isEmpty ? nil : $0 }
+            if myTeamInviteCode != code { myTeamInviteCode = code }
+        }
+        return true
     }
 
     /// 그룹원 내보내기(`team_kick` — 그룹장, 부그룹장은 일반 그룹원만).

@@ -38,6 +38,9 @@ package final class NowStore {
     package private(set) var teamMembers: [TeamMemberStatus] = []
     /// 팀 상태를 받은 시각(nil = 아직 못 받음). 오늘·이번 주 경계 판정의 기준이고, 끊김 판정도 이 시각에 한다(`presenceJudgedAt`).
     package private(set) var teamFetchedAt: Date?
+    /// 〔1.0.20 · WP-22〕 그룹 모드에서 고른 그룹 현황(`team_status_board`)으로 받은 명단 — 그룹 연결(`GroupsSync`)이 꽂는다.
+    /// 있으면 새로고침이 옛 팀 상태 GET 대신 이것을 쓴다(정지된 다른 그룹원은 공용 층 변환이 근무 칸을 버린다 — 메시지 근무 판 · 위젯도 같은 재료).
+    @ObservationIgnored private var groupBoardMembers: (groupID: String, members: [TeamMemberStatus], at: Date)?
     /// 받아 둔 팀 상태 뒤로 팀 상태 요청이 실패했다(오프라인 · 5xx). 이때만 끊김을 화면 시각으로 판정한다.
     package private(set) var teamStatusFailedSinceFetch = false
     /// 이 세대에서 새로고침이 한 번이라도 끝났다(성공 · 실패 무관). 스피너를 영원히 남기지 않는 기준.
@@ -207,6 +210,7 @@ package final class NowStore {
         isSettlingTeam = false
         teamSettleSerial &+= 1
         teamJoin.reset()
+        groupBoardMembers = nil
         teamMembers = []
         teamFetchedAt = nil
         teamStatusFailedSinceFetch = false
@@ -370,7 +374,12 @@ package final class NowStore {
         }
 
         // ③ 우리 팀 상태(읽기 GET 넷 — 코어 서비스). 반영은 값으로만.
-        if let teamID {
+        //   그룹 모드에서 고른 그룹 현황을 이미 받았으면 그 명단을 쓴다(옛 표에는 정지 칸이 없어 정지된 그룹원이 근무 중으로 선다).
+        if context.session.serverMode.isGroup, let board = groupBoardMembers {
+            teamMembers = board.members
+            teamFetchedAt = board.at
+            teamStatusFailedSinceFetch = false
+        } else if let teamID {
             let now = context.clock.now()
             do {
                 let statuses = try await context.withMobileSessionRetry { session in
@@ -777,6 +786,16 @@ package final class NowStore {
 
     /// 받은 값으로 위젯 스냅샷을 고친다(같은 값이면 쓰기·새로고침 없음 — 쓰기 창구가 가른다). 아직 모르는 칸은 건드리지 않는다.
     /// 할 일 변경 · 목표 저장 · active 진입이 부른다 — 낡은 팀 상태로 새로고침 응답을 기다리는 중이면 미룬다(응답 끝에서 쓴다).
+    /// 〔1.0.20 · WP-22〕 그룹 연결이 고른 그룹의 현황을 받을 때마다 부른다(legacy 서버면 아무것도 안 한다 — 옛 GET 길 그대로).
+    package func adoptGroupBoard(groupID: String, members: [TeamMemberStatus], at: Date) {
+        guard context.session.isSignedIn, context.session.serverMode.isGroup else { return }
+        groupBoardMembers = (groupID, members, at)
+        teamMembers = members
+        teamFetchedAt = at
+        teamStatusFailedSinceFetch = false
+        writeWidgetSnapshot(deferWhileRefreshing: true)
+    }
+
     package func writeWidgetSnapshot() {
         writeWidgetSnapshot(deferWhileRefreshing: true)
     }

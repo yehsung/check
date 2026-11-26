@@ -15,8 +15,10 @@ package enum GroupsServerMapping {
     }
 
     /// 사람 줄 둘째 줄(그림 ③): 근무 중(끊김이면 '연결 끊김') · 집중 · 오늘 근무가 있으면 '쉬는 중' · 그 밖은 없음.
-    package static func status(_ member: GroupBoardMember?, now: Date) -> GroupPersonRankRowState.Status? {
+    /// 〔72fecd73 · 서버 ③〕 내가 아닌 정지된 그룹원은 둘째 줄이 없다(어디서도 근무 중으로 세지 않음 — `work == null` 로 가르지 않는다).
+    package static func status(_ member: GroupBoardMember?, now: Date, isMe: Bool = false) -> GroupPersonRankRowState.Status? {
         guard let member else { return nil }
+        if member.suspended && !isMe { return nil }
         let work = member.work
         if work?.isWorking == true {
             if work?.stale == true { return .disconnected }
@@ -41,7 +43,8 @@ package enum GroupsServerMapping {
     /// 지금 탭 카드. 근무 중 이름은 근무를 보이게 한 사람만(서버가 그렇게 준다), 나는 '나'로 맨 뒤 — "3명 근무 중 · 다나 · 민준 · 나".
     /// 그룹 평균 = 이번 주 합 ÷ 근무를 보이게 한 사람 수(§22 #1 — 보드 `team.week_seconds_total`). 보드가 없으면 모름(nil).
     package static func card(_ summary: GroupSummary, board: GroupBoard?, myUserID: String?) -> GroupCardState {
-        let members = board?.members ?? []
+        // 정지된 다른 그룹원은 근무 중 이름 · 평균의 나눔 수 어디에도 세지 않는다(서버 ③ — 정지된 내 줄은 그대로).
+        let members = (board?.members ?? []).filter { !$0.suspended || $0.userId == myUserID }
         let working = members.filter { $0.work?.isVisible == true && $0.work?.isWorking == true && $0.work?.stale != true }
         let others = working.filter { $0.userId != myUserID }.map { $0.displayName ?? "" }
         let mine = working.contains { $0.userId == myUserID } ? [GroupsText.meChip] : []
@@ -65,8 +68,9 @@ package enum GroupsServerMapping {
     }
 
     package static func member(_ member: GroupBoardMember, myUserID: String?) -> GroupMemberState {
-        GroupMemberState(id: member.userId, name: member.displayName ?? "", role: role(member.role),
-                         isMe: member.userId == myUserID, center: member.center)
+        let isMe = member.userId == myUserID
+        return GroupMemberState(id: member.userId, name: member.displayName ?? "", role: role(member.role),
+                                isMe: isMe, center: member.center, isSuspended: member.suspended && !isMe)
     }
 
     package static func request(_ request: GroupJoinRequest) -> GroupJoinRequestState? {
@@ -105,9 +109,10 @@ package enum GroupsServerMapping {
         let byID = Dictionary((board?.members ?? []).map { ($0.userId, $0) }, uniquingKeysWith: { first, _ in first })
         return (page?.rows ?? []).map { row in
             let member = byID[row.person.userId]
+            let isMe = row.person.userId == myUserID
             return GroupPersonRankRowState(id: row.person.userId, name: row.person.displayName ?? member?.displayName ?? "",
                                            seconds: max(0, row.weekSeconds ?? 0), role: role(member?.role),
-                                           isMe: row.person.userId == myUserID, status: live ? status(member, now: now) : nil)
+                                           isMe: isMe, status: live ? status(member, now: now, isMe: isMe) : nil)
         }
     }
 
@@ -202,8 +207,10 @@ package enum GroupsServerMapping {
         switch response.status?.rawValue {
         case "ok"?:
             guard let team = response.team else { return .failed }
-            if let mine = summaries.first(where: { $0.name == team.name && team.name != nil }) {
-                return .alreadyMember(groupID: mine.teamId)
+            // 〔72fecd73 · 서버 ①〕 이미 든 그룹은 서버가 `is_member` 와 그룹 id 를 준다 — id 로 연다(같은 이름의 다른 그룹을 열던
+            // 이름 찾기 길은 지웠다). id 가 없으면 추측하지 않는다(빈 id = 그룹 목록, 안드로이드와 같음).
+            if team.isMember == true {
+                return .alreadyMember(groupID: team.id?.lowercased() ?? "")
             }
             return .found(GroupPublicRowState(id: "code:\(code)", name: team.name ?? "", memberCount: team.memberCount ?? 0,
                                               weeklyGoalHours: team.weeklyGoalHours, isPublic: team.visibility != .private,
@@ -213,7 +220,7 @@ package enum GroupsServerMapping {
         case "used_up"?: return .usedUp
         case "full"?: return .full
         case "already_member"?:
-            return .alreadyMember(groupID: summaries.first(where: { $0.name == response.team?.name })?.teamId ?? "")
+            return .alreadyMember(groupID: response.team?.id?.lowercased() ?? "")
         default: return .failed
         }
     }

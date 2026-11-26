@@ -37,14 +37,14 @@ struct ChessPlayerFace: Equatable {
     static let fallbackCharacterID = "aing"
     static let fallback = ChessPlayerFace(name: "나", avatarURL: nil, characterID: fallbackCharacterID)
 
-    /// 로그인한 나. 이름·아바타는 팀 목록의 내 행에서, 캐릭터는 이 맥에서 고른 캐릭터에서 읽는다.
+    /// 로그인한 나. 이름·아바타는 스토어의 내 칸(`myPersonCard` — 그룹 없는 개인도 별명), 캐릭터는 이 맥에서 고른
+    /// 캐릭터(`characterDefaults`)에서 읽는다(`GomokuPlayerFace.me(from:)` 와 같은 길).
     @MainActor
     static func me(from store: WorkTimerStore) -> ChessPlayerFace {
-        let myID = store.session?.userID
-        let mine = store.teamMembers.first { $0.id == myID }
-        let character = CheckCharacter3DScene.selectedCharacter(defaults: .standard).id
-        return ChessPlayerFace(name: mine?.name ?? "나", avatarURL: mine?.avatarURL, characterID: character,
-                               center: CenterLabel.display(store.myCenter))
+        let card = store.myPersonCard
+        let character = CheckCharacter3DScene.selectedCharacter(defaults: store.characterDefaults).id
+        return ChessPlayerFace(name: card?.displayName ?? "나", avatarURL: card?.avatarUrl.flatMap(URL.init(string:)),
+                               characterID: character, center: CenterLabel.display(store.myCenter))
     }
 
     static func of(_ user: ChessUser) -> ChessPlayerFace {

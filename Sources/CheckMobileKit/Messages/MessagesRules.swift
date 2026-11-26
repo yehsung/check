@@ -1103,12 +1103,18 @@ package enum MessagesPresenceRules {
 package enum MessagesFocusBlock: Equatable, Sendable {
     case myself
     case peer
+    /// 〔1.0.20 · 계약 §2-2 MS-03 · §13-7〕 같은 그룹이 아니라 지난 1:1 대화는 읽기만(줄의 `can_send == false`).
+    case readOnly
+    /// 〔1.0.20〕 상대가 탈퇴했다(줄의 `peer_deleted`). 읽기만.
+    case peerDeleted
 
     /// 입력칸 위 사유 줄 · 이모티콘 시트 한 줄(`MessagesComposerRules.noticeLine`). `sendNotices` 에는 적지 않는다(`MessagesStore.sendDraft` 주석).
     package var notice: String {
         switch self {
         case .myself: MessageNoticeText.senderFocused
         case .peer: MessageNoticeText.targetFocused
+        case .readOnly: MessageNoticeText.readOnlyNotice
+        case .peerDeleted: MessageNoticeText.deletedPeerNotice
         }
     }
 }

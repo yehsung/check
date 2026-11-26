@@ -99,8 +99,10 @@ struct StabSettleIncrementalTests {
     func achievementInputsHaveSignals() throws {
         let eval = try #require(try siLastDefinition("achievements__eval"))
         // 흔적 없이도 되는 것: 상수 · 설정 함수, 집계표(pokes 의 같은 트랜잭션 트리거), 팀 숨김(관리자 — 15분 전수).
+        //  · app__mode: 그룹 개편 G05 가 부르는 설정 함수(app_config 의 모드 — 계약 §0-2). 켜는 날 모드가 바뀌어 team3 목표가 달라져도
+        //    15분 전수(settle__mode)가 덮는다 — 사람마다 흔적이 생기는 표가 아니다.
         let noSignalNeeded: Set<String> = ["achievement_defs", "achievement_minigame_games", "achievements__launch_at",
-                                           "achievement_poke_tally", "teams"]
+                                           "achievement_poke_tally", "teams", "app__mode"]
         let cands = siSquash(try #require(try siLastDefinition("achievements__settle_candidates")).body)
         for t in siPublicRefs(eval.body).subtracting(noSignalNeeded).sorted() {
             #expect(cands.contains("from public.\(t) "), "achievements__eval(\(eval.file))이 읽는 \(t) 의 흔적이 후보에 없다")

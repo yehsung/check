@@ -723,19 +723,27 @@ private struct GroupCodeSection: View {
                 }
                 .onDisappear { debounceTask?.cancel() }
             GroupInvitePreviewSlot(preview: state.invitePreview, message: state.invitePreviewMessage)
-            if let reason = store.joinGroupBlockedReason {
+            if let reason = store.joinGroupBlockedReason, state.invitePreview?.isAlreadyMember != true {
                 GroupInfoLine(text: reason)
             }
-            AuthButton(
-                title: GroupScreenCopy.joinButtonTitle(needsApproval: state.invitePreview?.needsApproval == true),
-                icon: state.invitePreview?.needsApproval == true ? "paperplane.fill" : "person.badge.plus",
-                prominent: true
-            ) {
-                Task { @MainActor in await store.submitGroupJoinByCode() }
+            if state.invitePreview?.isAlreadyMember == true {
+                // 이미 든 그룹(G04b `is_member`) — 들어가기 대신 그 그룹 id 로 연다(만료 · 가득이어도 ok 로 온다). 그룹 수 상한과 무관.
+                AuthButton(title: GroupScreenCopy.openJoinedGroup, icon: "arrow.right.circle.fill", prominent: true) {
+                    Task { @MainActor in await store.openAlreadyJoinedGroupFromPreview() }
+                }
+                .disabled(state.actionInFlight)
+            } else {
+                AuthButton(
+                    title: GroupScreenCopy.joinButtonTitle(needsApproval: state.invitePreview?.needsApproval == true),
+                    icon: state.invitePreview?.needsApproval == true ? "paperplane.fill" : "person.badge.plus",
+                    prominent: true
+                ) {
+                    Task { @MainActor in await store.submitGroupJoinByCode() }
+                }
+                .disabled(GroupInviteInput.code(from: state.codeDraft).isEmpty || state.actionInFlight
+                          || store.joinGroupBlockedReason != nil)
+                .opacity(GroupInviteInput.code(from: state.codeDraft).isEmpty ? 0.55 : 1)
             }
-            .disabled(GroupInviteInput.code(from: state.codeDraft).isEmpty || state.actionInFlight
-                      || store.joinGroupBlockedReason != nil)
-            .opacity(GroupInviteInput.code(from: state.codeDraft).isEmpty ? 0.55 : 1)
         }
     }
 }
@@ -747,7 +755,13 @@ struct GroupInvitePreviewSlot: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let preview, preview.canJoin {
+            if let preview, preview.isAlreadyMember {
+                Image(systemName: "person.crop.circle.badge.checkmark")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("\(GroupScreenCopy.alreadyMemberLine) · \(GroupScreenCopy.previewLine(preview))")
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+            } else if let preview, preview.canJoin {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 11, weight: .semibold))
                 Text(GroupScreenCopy.previewLine(preview))
@@ -772,7 +786,7 @@ struct GroupInvitePreviewSlot: View {
     }
 
     private var slotTint: Color {
-        if let preview, preview.canJoin { return CheckTheme.working }
+        if let preview, preview.canJoin || preview.isAlreadyMember { return CheckTheme.working }
         return message == "확인 중" ? CheckTheme.secondaryText : CheckTheme.danger
     }
 }

@@ -81,6 +81,10 @@ package struct TeamMemberStatus: Equatable, Identifiable {
     /// 요청은 늘지 않는다 — `fetchActiveSessions` 와 work_tick ④ 가 이미 `id` 를 select 해 놓고 버리고 있었다.
     /// 새 필드는 반드시 마지막에 둔다(위 `deviceClaims` 주석과 같은 이유 — 위치 인자 호환).
     package var openSession: OpenSessionFact? = nil
+    /// 그룹 현황의 **정지된 남**(보드 줄 `suspended` — G04b). 참이면 화면은 이름 · 캐릭터 · 배지 + '정지'만 그리고 근무 칸을 안 그린다.
+    /// 내 줄은 늘 거짓이다(정지된 내가 보는 내 줄은 그대로 — `TeamMemberStatus(groupBoardMember:…isMe:)`). 옛 길(legacy)은 늘 거짓.
+    /// 새 필드는 반드시 마지막에 둔다(위 `deviceClaims` 주석과 같은 이유 — 위치 인자 호환).
+    package var suspended: Bool = false
 
     /// 생존신호가 끊겼다고 보는 임계(초). 하트비트 주기(30초)의 3배라 한두 번 실패해도 오판하지 않는다.
     /// 상수로 뽑아 둔 이유: 흡수 세션 소유권 되찾기(WorkTimerStore.updateAdoptedPresenceTracking)가 같은
@@ -1203,6 +1207,9 @@ package struct PokeDirectoryRow: Decodable, Equatable {
     /// 없는 서버에서는 요청 5(상대 집중 '집중' 칩 · 상대 집중 잠금)가 **꺼진다**. 클라만으로는 못 켠다(팀 밖 사람의 profiles 는 RLS 로 안 보인다).
     /// 두 서버 모양의 실출력은 Tests/checkTests/Fixtures/directory-rpc 가 잰다.
     package let focusMode: Bool?
+    /// 이 사람과 **함께 든 그룹 id 들**(그룹 개편 계약 판 1 §3-5 `app_user_directory` 끝 칸 — group 모드에서 reach__peers 줄마다).
+    /// legacy · 옛 서버는 칸이 없다(nil = 모름 — 묶음 없이 지금 목록 그대로). 모양이 어긋나도 이 칸만 nil 로 접는다(줄은 살린다).
+    package let teamIds: [String]?
 
     /// 키는 `.convertFromSnakeCase` 가 이미 카멜로 바꾼 뒤에 매칭되므로 **카멜로 적는다**
     /// (`message_capable` → `messageCapable`). 스네이크로 적으면 어떤 키도 안 잡혀 전부 nil 이 된다.
@@ -1212,6 +1219,7 @@ package struct PokeDirectoryRow: Decodable, Equatable {
         case center
         case statusMessage
         case focusMode
+        case teamIds
     }
 
     package init(from decoder: Decoder) throws {
@@ -1225,6 +1233,7 @@ package struct PokeDirectoryRow: Decodable, Equatable {
         center = try container.decodeIfPresent(String.self, forKey: .center)
         statusMessage = try container.decodeIfPresent(String.self, forKey: .statusMessage)
         focusMode = try container.decodeIfPresent(Bool.self, forKey: .focusMode)
+        teamIds = (try? container.decodeIfPresent([String].self, forKey: .teamIds)) ?? nil
     }
 
     /// 테스트/변환 픽스처용 직접 생성자. 커스텀 init(from:) 을 만든 순간 멤버와이즈 init 이 사라지므로
@@ -1237,7 +1246,8 @@ package struct PokeDirectoryRow: Decodable, Equatable {
         canReceiveMessage: Bool? = nil,
         center: String? = nil,
         statusMessage: String? = nil,
-        focusMode: Bool? = nil
+        focusMode: Bool? = nil,
+        teamIds: [String]? = nil
     ) {
         self.userId = userId
         self.displayName = displayName
@@ -1247,6 +1257,7 @@ package struct PokeDirectoryRow: Decodable, Equatable {
         self.center = center
         self.statusMessage = statusMessage
         self.focusMode = focusMode
+        self.teamIds = teamIds
     }
 }
 
@@ -2362,6 +2373,13 @@ package struct MessageHistoryRow: Decodable, Equatable {
     package let peerAvatarUrl: String?
     /// 보낸 시각의 epoch 초. **이 값이 정본이다** — ISO 소수초 파싱 함정을 피하려고 서버가 함께 내려 준다.
     package let createdEpoch: Int?
+    /// 그룹 개편 계약 판 1 §3-5 · §13-7(맥 Q36) — 이 상대에게 **새 말을 보낼 수 있나**(reach__can). false 면 지난 대화 읽기만(MS-03).
+    /// 옛 서버는 칸이 없고(nil = 보낼 수 있음), G05 뒤 legacy 는 늘 true(표 모양 함수의 중립값 — §13-7 ⑦).
+    package var canSend: Bool? = nil
+    /// 보낸 사람이 탈퇴했다(from_user 대신). 켜는 날 뒤에만 참이 온다.
+    package var fromDeleted: Bool? = nil
+    /// 이 줄의 **상대**가 더는 계정이 없다(내가 보낸 줄에도 붙는다 — §13-7). 화면은 '탈퇴한 사용자' · 읽기만.
+    package var peerDeleted: Bool? = nil
 }
 
 /// 이력 한 건(표시용). 행 자체가 완결이다(상대 이름·아바타 포함) — 미니게임 보드·제보 목록과 같은 설계.
@@ -2389,9 +2407,16 @@ package struct MessageHistoryEntry: Identifiable, Equatable, Sendable {
     /// 맥 스토어가 표시할 때 따로 배운 사진을 얹는다). 사진이 있는 줄의 `body` 는 **설명**이고, 사진만 보낸 줄은 빈 글이다.
     /// 폰과 나눠 쓰는 모델이라 **맨 끝에 기본값 nil** 로 둔다(기존 호출부 · 폰 화면이 그대로 컴파일된다).
     package var photo: MessagePhotoAttachment? = nil
+    /// 그룹 개편 계약 판 1 §13-7(맥 Q36) — 서버 줄의 `can_send` · `from_deleted` · `peer_deleted` 그대로(group 모드만 뜻이 있다).
+    /// nil = 서버가 말하지 않았다(옛 서버 · 방금 보낸 줄 · 소비한 줄) = 보낼 수 있음. 판정은 맥 스토어 `isMessagePeerReadOnly` 한 곳.
+    /// 폰과 나눠 쓰는 모델이라 **맨 끝에 기본값 nil** 로 둔다(기존 호출부가 그대로 컴파일된다).
+    package var canSend: Bool? = nil
+    package var fromDeleted: Bool? = nil
+    package var peerDeleted: Bool? = nil
 
     /// B3: 모듈 밖(맥 타깃)에서 쓰는 memberwise init — 합성 init 은 internal 이라 명시했다(모양 동일).
-    package init(id: String, peerUserID: String, peerName: String, peerAvatarURL: URL?, body: String, createdAt: Date, isMine: Bool, readByPeer: Bool? = nil, isUnread: Bool? = nil, photo: MessagePhotoAttachment? = nil) {
+    package init(id: String, peerUserID: String, peerName: String, peerAvatarURL: URL?, body: String, createdAt: Date, isMine: Bool, readByPeer: Bool? = nil, isUnread: Bool? = nil, photo: MessagePhotoAttachment? = nil,
+                 canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil) {
         self.id = id
         self.peerUserID = peerUserID
         self.peerName = peerName
@@ -2402,6 +2427,9 @@ package struct MessageHistoryEntry: Identifiable, Equatable, Sendable {
         self.readByPeer = readByPeer
         self.isUnread = isUnread
         self.photo = photo
+        self.canSend = canSend
+        self.fromDeleted = fromDeleted
+        self.peerDeleted = peerDeleted
     }
 
     /// 글과 사진만 바꾼 사본(나머지 칸 — 읽음 · 안 읽음 · 시각 — 은 그대로). 맥이 24시간 머리 줄에 따로 배운 사진을 **그릴 때만** 얹는
@@ -2409,7 +2437,8 @@ package struct MessageHistoryEntry: Identifiable, Equatable, Sendable {
     package func replacingBody(_ body: String, photo: MessagePhotoAttachment?) -> MessageHistoryEntry {
         MessageHistoryEntry(
             id: id, peerUserID: peerUserID, peerName: peerName, peerAvatarURL: peerAvatarURL, body: body,
-            createdAt: createdAt, isMine: isMine, readByPeer: readByPeer, isUnread: isUnread, photo: photo
+            createdAt: createdAt, isMine: isMine, readByPeer: readByPeer, isUnread: isUnread, photo: photo,
+            canSend: canSend, fromDeleted: fromDeleted, peerDeleted: peerDeleted
         )
     }
 }

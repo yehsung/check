@@ -2678,7 +2678,18 @@ private struct TeamMemberLiveRow: View {
 
     var body: some View {
         let now = store.displayNow
-        if store.groupRowOverlay(for: member.id)?.hidden == true {
+        if member.suspended {
+            // 정지된 그룹원(G04b — 보드 줄 `suspended`, 내 줄은 변환이 늘 거짓으로 둔다): 이름 · 캐릭터 · 배지 + '정지'만, 근무 칸 없음.
+            TeamMemberRow(
+                name: member.name,
+                userID: member.id,
+                avatarURL: member.avatarURL,
+                presence: .offWork,
+                primaryDetail: "",
+                isMe: false,
+                presenceLabelOverride: GroupScreenCopy.suspendedChip
+            )
+        } else if store.groupRowOverlay(for: member.id)?.hidden == true {
             // 이 그룹에 근무를 안 보이는 사람(PR-02 · 차단 사이 · 정지 — 계약 §13-6 K): 이름만 남기고 근무 칸은 지어내지 않는다.
             TeamMemberRow(
                 name: member.name,

@@ -252,7 +252,17 @@ package final class GroupsSync {
     package func applyDetail(_ groupID: String, board: GroupBoard?, ranking: PersonRankPage?, requests pending: [GroupJoinRequestState]?) {
         guard let summary = summaries.first(where: { $0.teamId == groupID }) else { return }
         let me = context.session.userID
-        if let board, board.status == nil || board.status == .ok { boards[groupID] = board }
+        if let board, board.status == nil || board.status == .ok {
+            boards[groupID] = board
+            // 〔WP-22〕 고른 그룹(없으면 첫 그룹)의 현황은 지금 탭 명단으로도 넘긴다 — 메시지 근무 판 · 위젯이 정지된 그룹원을 근무 중으로 세지 않게.
+            if groupID == (groups.selectedID ?? summaries.first?.teamId) {
+                let boardNow = board.now?.date
+                let statuses = (board.members ?? []).map { member in
+                    TeamMemberStatus(groupBoardMember: member, boardNow: boardNow, isMe: member.userId == me)
+                }
+                context.links.now?.adoptGroupBoard(groupID: groupID, members: statuses, at: context.clock.now())
+            }
+        }
         if let pending { requests[groupID] = pending }
         let current = boards[groupID]
         var card = GroupsServerMapping.card(summary, board: current, myUserID: me)
@@ -341,6 +351,9 @@ package final class GroupsSync {
         switch (write, result) {
         case (.chatSend, _), (.chatSendPhoto, _), (.chatMarkRead, _), (.report, _), (.setSwitch, _):
             break
+        case (.rotateCode, _):
+            // 〔서버 ②〕 답의 초대를 그대로 썼다(옛 서버면 `perform` 이 이미 한 번 다시 읽었다) — 또 읽으면 늦은 옛 값이 새 코드를 덮을 틈만 생긴다.
+            break
         case (_, .ok), (_, .invite), (_, .join), (_, .create):
             // 그룹 사실이 바뀌는 쓰기 — 목록 · 현황을 서버 값으로 다시 맞춘다.
             coalesce("groups") { await $0.refreshGroups() }
@@ -380,8 +393,10 @@ package final class GroupsSync {
         case .rotateCode(let groupID, let days, let maxUses):
             let expires = days.map { context.clock.now().addingTimeInterval(Double($0) * 86_400) }
             let response = await call { s, a in try await s.rotateInviteCode(accessToken: a.accessToken, teamID: groupID, expiresAt: expires, maxUses: maxUses) } ?? nil
-            guard response?.status == .ok else { return .failed }
-            // 링크는 서버 글자 그대로라(◇38) 새 코드의 링크를 team_mine 에서 다시 받는다.
+            guard let response, response.status == .ok else { return .failed }
+            // 〔72fecd73 · 서버 ②〕 답에 새 초대(`team_mine.invite` 와 같은 모양)가 실려 오면 그대로 쓴다 — 다시 읽기 없음.
+            if let invite = GroupsServerMapping.invite(response.invite) { return .invite(invite) }
+            // 옛 서버(초대 칸 없음): 링크는 서버 글자 그대로라(◇38) 새 코드의 링크를 team_mine 에서 다시 받는다.
             await refreshGroups()
             return groups.home(groupID)?.invite.map { .invite($0) } ?? .failed
 
@@ -498,7 +513,12 @@ package final class GroupsSync {
                                                next: GroupsServerMapping.cursorText(page.next)))
         case .preview(let code):
             let response = await call { s, a in try await s.previewGroup(code: code, accessToken: a.accessToken) } ?? nil
-            return .preview(GroupsServerMapping.preview(response, code: code, summaries: summaries))
+            let outcome = GroupsServerMapping.preview(response, code: code, summaries: summaries)
+            // 이미 든 그룹인데 내 목록에 아직 없으면(다른 기기에서 막 들었음) 한 번 다시 읽는다 — [열기] 가 빈 화면을 열지 않게.
+            if case .alreadyMember(let id) = outcome, !id.isEmpty, !summaries.contains(where: { $0.teamId.lowercased() == id }) {
+                await refreshGroups(joinsRunning: true)
+            }
+            return .preview(outcome)
         case .chatPage(let groupID, let before):
             let limit = 50
             let page = await call { s, a in try await s.fetchGroupChatPage(accessToken: a.accessToken, teamID: groupID, before: before, limit: limit) } ?? nil

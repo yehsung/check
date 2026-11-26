@@ -136,6 +136,8 @@ enum GroupScreenCopy {
     static let personalMemberPlaceholder = "그룹원"
     static let hiddenWork = "근무 시간을 보이지 않아요"
     static let hiddenChip = "비공개"
+    /// 정지된 그룹원 줄의 상태 칩(G04b — 이름 · 캐릭터 · 배지만 남기고 근무 칸은 안 그린다).
+    static let suspendedChip = "정지"
     static let staleSignal = "신호가 끊긴 지 좀 됐어요"
     static let joinedVisibleLine = "이 그룹에 내 근무가 보여요"
     static let joinedHiddenLine = "이 그룹에는 내 근무를 안 보여요"
@@ -173,6 +175,10 @@ enum GroupScreenCopy {
     }
 
     /// 코드 미리보기 한 줄 — "그룹 아잉 · 3명 · 주 40시간".
+    /// 미리보기가 이미 든 그룹일 때(G04b `is_member`) — 들어가기 대신 [열기].
+    static let alreadyMemberLine = "이미 든 그룹이에요"
+    static let openJoinedGroup = "열기"
+
     static func previewLine(_ preview: GroupInvitePreview) -> String {
         var parts = ["그룹 \(preview.name ?? "이름 없음")"]
         if let count = preview.memberCount { parts.append("\(count)명") }
@@ -304,6 +310,7 @@ extension WorkTimerStore {
 
     /// 현황 줄의 표시 상태. 보이기를 끈 사람은 근무 안 함, 신호가 오래된 사람은 '연결 끊김'(시각은 안 준다 — SF-03, 숫자는 보드 시각에 멈춤).
     func displayPresence(of member: TeamMemberStatus, now: Date) -> MemberPresence {
+        if member.suspended { return .offWork }  // 정지된 남(내 줄은 늘 거짓) — 근무 중 수에서도 빠진다
         guard let overlay = groupRowOverlay(for: member.id) else { return member.presence(now: now) }
         if overlay.hidden { return .offWork }
         if overlay.stale, member.status == .working {

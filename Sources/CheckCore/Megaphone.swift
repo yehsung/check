@@ -63,13 +63,20 @@ package struct MegaphoneInfoResponse: Decodable, Equatable, Sendable {
     package var globalCooldownSeconds: Int?
     /// 앱 전체 대기의 남은 초. `cooldownRemainingSeconds` 는 이미 **사람당·전체 중 긴 쪽**이다(옛 앱이 그대로 맞는 시간을 말하게).
     package var globalCooldownRemainingSeconds: Int?
-    /// 지금 막는 쪽: `"self"`(사람당) · `"global"`(앱 전체) · nil(안 막힘 · 옛 서버).
+    /// 지금 막는 쪽: `"self"`(사람당) · `"global"`(앱 전체) · `"team"`(그 그룹 — group 모드) · nil(안 막힘 · 옛 서버).
     package var cooldownScope: String?
+    /// 그룹 개편 계약 판 1 §3-8 `megaphone_info(p_team_id)` — 물은 그룹(group 모드에서 `p_team_id` 를 실었을 때만). 옛 서버 · legacy 는 없다.
+    package var teamId: String?
+    /// 그 그룹의 확성기 간격(서버 `app_config.megaphone_team_cooldown_s`, 지금 300). group 모드만.
+    package var teamCooldownSeconds: Int?
+    /// 그 그룹 대기의 남은 초. `cooldownRemainingSeconds` 는 이미 **사람당 · 그룹 중 긴 쪽**이다(옛 칸만 읽어도 맞는 시간).
+    package var teamCooldownRemainingSeconds: Int?
 
     package init(status: String? = "ok", enabled: Bool? = true, price: Int? = nil, cooldownSeconds: Int? = nil,
                  cooldownRemainingSeconds: Int? = nil, recipients: Int? = nil, maxLength: Int? = nil,
                  rubyBalance: Int? = nil, globalCooldownSeconds: Int? = nil,
-                 globalCooldownRemainingSeconds: Int? = nil, cooldownScope: String? = nil) {
+                 globalCooldownRemainingSeconds: Int? = nil, cooldownScope: String? = nil,
+                 teamId: String? = nil, teamCooldownSeconds: Int? = nil, teamCooldownRemainingSeconds: Int? = nil) {
         self.status = status
         self.enabled = enabled
         self.price = price
@@ -81,6 +88,9 @@ package struct MegaphoneInfoResponse: Decodable, Equatable, Sendable {
         self.globalCooldownSeconds = globalCooldownSeconds
         self.globalCooldownRemainingSeconds = globalCooldownRemainingSeconds
         self.cooldownScope = cooldownScope
+        self.teamId = teamId
+        self.teamCooldownSeconds = teamCooldownSeconds
+        self.teamCooldownRemainingSeconds = teamCooldownRemainingSeconds
     }
 }
 

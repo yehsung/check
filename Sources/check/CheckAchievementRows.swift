@@ -116,6 +116,8 @@ enum DailyMissionCopy {
         // 일일 미션 열한째 줄(daily_crossy_duel) — 미니게임 창 사이드바의 [1:1 길건너] 문 · 폰 MeText 와 같은 기호(flag.checkered).
         // 키가 혼자 하기 `crossy` 가 아니라 `crossy_duel` 이라 위 `MiniGameKind` 줄에 걸리지 않는다(CD/SPEC.md §1 일일 미션 줄).
         case "crossy_duel": return CrossyDuelEntryIcon.resolved
+        // 일일 미션 daily_tug(서버 sort 130) — 미니게임 창 사이드바의 [아잉 줄다리기] 문과 같은 기호(한 출처 `TugEntryIcon`).
+        case "tug": return TugEntryIcon.resolved
         default: return AchievementCopy.fallbackIcon
         }
     }

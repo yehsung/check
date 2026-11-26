@@ -238,6 +238,9 @@ package final class MobileRealtimeRunner {
                 // 1:1 알까기(맥 0.3.80 · 폰 1.0.18). 신청 · 수락 · 배치 · 쏘기 · 정산이 이 초인종으로 온다 — 직렬화된 재조회 한 번.
                 // `.drain` 으로 떨어뜨리지 않는 까닭은 아래 아잉 뒤집기 가지와 같다(수마다 메시지 조회가 한 번씩 더 나간다).
                 alkkagi?.handleSignal()
+            case .tugSignal:
+                // 아잉 줄다리기(맥 먼저 — 폰은 11-29 제출 뒤 판을 잇는다). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
+                break
             case .connect(let linkToken):
                 performConnect(linkToken: linkToken)
             case .disconnect:

@@ -143,6 +143,9 @@ package enum RealtimeLinkConstants {
     /// 없으면 신청·수락·시작·정산 초인종이 '모르는 이름' 갈래로 떨어져 `take_pokes` 가 한 번씩 더 나가고 판 상태는 한 번도 당기지 않는다.
     package static let crossyDuelBroadcastEvent = "crossy_duel"
     package static let alkkagiBroadcastEvent = "alkkagi"
+    /// 아잉 줄다리기(내부 이름 tug) 신호 — 서버 초안 `tug__ring_flush` 의 `realtime.send(…, 'tug', poke_topic(…), true)` 와 같은 글자.
+    /// 없으면 신청 · 수락 · 시작 · 정산 초인종이 '모르는 이름' 갈래로 떨어져 `take_pokes` 가 한 번씩 더 나가고 판 상태는 한 번도 당기지 않는다.
+    package static let tugBroadcastEvent = "tug"
     /// 확성기 배너 신호의 브로드캐스트 이벤트 이름(2026-10-30). 서버 `send_megaphone` 이 받는 사람마다 `poke_ring` 다음에 보내는
     /// `realtime.send({v:1, m:<megaphone_id>}, 'megaphone', poke_topic(…), true)` 와 **문자 그대로 같다**.
     /// payload 는 믿지 않고 "배너 목록(`megaphone_inbox`)을 다시 받아라"로만 쓴다. **take_pokes 로 보내지 않는다** — 확성기 줄의
@@ -249,6 +252,8 @@ package enum RealtimeEffect: Equatable, Sendable {
     /// **take_pokes 가 아니다** — 아잉 마작과 같은 사정이다. 폰은 판을 잇기 전까지 이 가지를 **비워 둔다**(drain 으로 안 떨어지게).
     case crossyDuelSignal
     case alkkagiSignal
+    /// 아잉 줄다리기 신호('tug') → 줄다리기 상태 재조회 1회(직렬화는 `TugStore.handleSignal`). 폰은 판을 잇기 전까지 비워 둔다.
+    case tugSignal
     /// 읽음 신호('message_read')를 받았다 → 메시지 활동 새로고침(요약 + 대화 패널이 보이면 이력) 1회.
     /// **take_pokes 가 아니다**(v0.3.30) — 읽음은 소비할 행을 만들지 않는다.
     case messageReadSignal
@@ -565,6 +570,8 @@ package struct RealtimeLink: Equatable, Sendable {
             if event == RealtimeLinkConstants.appConfigBroadcastEvent { return [.appConfigSignal] }
             // 알까기도 알림을 받으면 권한을 검사하는 RPC로 현재 상태를 다시 읽는다.
             if event == RealtimeLinkConstants.alkkagiBroadcastEvent { return [.alkkagiSignal] }
+            // 아잉 줄다리기도 같은 까닭으로 받은 신호를 그 스토어의 재조회 한 번으로 보낸다(초인종마다 take_pokes 가 더 나가지 않게).
+            if event == RealtimeLinkConstants.tugBroadcastEvent { return [.tugSignal] }
             // 1:1 길건너도 같은 까닭으로 아잉 마작 줄 **앞**에 선다(라우팅 줄만 마작 앞 — CD/SPEC.md §9.5 #3, 마작 계약의
             // mahjong→reversi→rummy 연속 문장을 그대로 둔다). 이 줄이 없으면 신청·시작·정산 초인종이 아래 기본값으로 떨어져
             // take_pokes 가 한 번씩 더 나가고 소켓은 1:1 길건너 상태를 한 번도 당기지 않는다.

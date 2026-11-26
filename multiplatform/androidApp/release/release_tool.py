@@ -1,6 +1,8 @@
 # 원본: 없음 — Android 출시 도구(W6-a · G §2-3 W6-a 행 · §4-1 · E§9.3·9.7·9.9·§11 · A§6-1). 표준 라이브러리만 쓴다(python3 -I).
 #
 # multiplatform/scripts/release-android.sh 가 부르는 판정 몫이다. 셸은 도구(Gradle·aapt2·keytool·apksigner)를 돌리고,
+# 판은 셋이다: prod(Play 판 — build) · dryrun(.invalid · 버리는 키) · qa(11-28 QA 시험 판 — 운영 구성 · 버리는 키 · 보편 APK 만 · 장부 없음 ·
+# BuildConfig.QA_FORCE_SOCIAL=true · versionName 꼬리 -qa · 도장 끝 ;qa=1). Play 판의 dex 는 QA_FORCE_SOCIAL=false 여야 초록이다.
 # 이 파일은 (1) 입력 판정(preflight) (2) 비밀을 argv 에 싣지 않는 Gradle 실행(exec-gradle) (3) 산출물 판정(verify)
 # (4) 판 장부(ledger) (5) 서버 출시 채널 SQL 글자(publish-sql — 실행하지 않는다) (6) 자기 시험(self-test)을 한다.
 #
@@ -339,7 +341,7 @@ def cmd_preflight(a):
     sha = a.git_sha + ("-dirty" if a.git_dirty == "1" else "")
 
     values = {}
-    if a.mode == "prod":
+    if a.mode in ("prod", "qa"):
         if a.prod_config:
             props = read_properties(a.prod_config)
             unknown = sorted(k for k in props if not k.startswith("aingcheck.prod.") or k[len("aingcheck.prod."):] not in PROD_KEYS)
@@ -370,6 +372,9 @@ def cmd_preflight(a):
 
     if a.mode == "prod" and (a.key_place not in KEY_PLACES[:2] or a.password_source not in PASSWORD_SOURCES[:2]):
         raise Refuse("운영 판의 업로드 키 자리·비밀번호 출처가 없다(--key-place secrets-dir|other · --password-source keychain|env)")
+    # QA 시험 판은 업로드 키로 서명하지 않는다 — 그 자리에서 만든 버리는 키만(Play 가 받을 수 없는 서명 · 장부에 없는 인증서).
+    if a.mode == "qa" and (a.key_place != "throwaway" or a.password_source != "throwaway"):
+        raise Refuse("QA 시험 판은 그 자리에서 만든 버리는 키로만 서명한다(--key-place throwaway · --password-source throwaway)")
     warnings = []
     if a.mode == "prod" and a.key_place == "other":
         warnings.append("key-outside-secrets-dir: 업로드 키 파일이 ~/.aing-check-secrets/android/ 밖에 있다(G §2-3 W6-a 행)")
@@ -378,12 +383,15 @@ def cmd_preflight(a):
     for w in warnings:
         print(f"release-android: 경고 — {w}", file=sys.stderr)
     duels = 1 if a.duels == "on" else 0
-    stamp = f"aingcheck-release;build={vc};version={vn};time={a.build_time};sha={sha};duels={duels}"
+    qa = a.mode == "qa"
+    # QA 시험 판: 도장 끝 ;qa=1 · badging versionName 꼬리 -qa(build.gradle.kts 와 같은 글자 — 판 신원 BuildIdentity·도장의 version 칸은 그대로).
+    stamp = f"aingcheck-release;build={vc};version={vn};time={a.build_time};sha={sha};duels={duels}" + (";qa=1" if qa else "")
     plan = {
         "mode": a.mode, "package": PACKAGE, "versionCode": vc, "versionName": vn, "buildTime": a.build_time, "gitSha": sha,
         "duelsEnabled": duels == 1, "stamp": stamp, "uploadCertSha256": a.upload_cert_sha256, "targetSdk": TARGET_SDK, "minSdk": MIN_SDK,
-        "supabaseHost": (values["supabaseUrl"][len("https://"):] if a.mode == "prod" else "aingcheck.invalid"),
-        "firebase": a.mode == "prod",
+        "supabaseHost": (values["supabaseUrl"][len("https://"):] if a.mode in ("prod", "qa") else "aingcheck.invalid"),
+        "firebase": a.mode in ("prod", "qa"),
+        "qa": qa, "qaForceSocial": qa, "versionNameSuffix": "-qa" if qa else "",
         "duelsFromBuild": dfb,
         "inputs": {"keyPlace": a.key_place, "passwordSource": a.password_source},
         "warnings": warnings,
@@ -392,9 +400,11 @@ def cmd_preflight(a):
         "aingcheck.release.buildTime": a.build_time,
         "aingcheck.release.gitSha": sha,
         "aingcheck.release.duelsEnabled": "true" if duels else "false",
+        # 언제나 적는다(Play 판은 false) — 밖에서 새어 든 같은 이름은 exec-gradle 이 지우고, 산출물 dex 판정(dex.qaForceSocial)이 마지막 문이다.
+        "aingcheck.qa.forceSocial": "true" if qa else "false",
     }
     for k in PROD_KEYS:
-        if a.mode == "prod":
+        if a.mode in ("prod", "qa"):
             gradle_props["aingcheck.prod." + k] = values[k]
     # 계획의 비교값 중 비밀이 아닌 것만 계획에 남긴다. 값 파일은 0600 으로 만든다(umask 와 상관없이).
     fd = os.open(a.values_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -406,7 +416,8 @@ def cmd_preflight(a):
         json.dump({"gradleProperties": gradle_props, "expect": expect}, f)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(plan, f, ensure_ascii=False, indent=1)
-    print(f"release-android: 계획 mode={a.mode} versionCode={vc} versionName={vn} time={a.build_time} sha={sha} duels={a.duels}")
+    print(f"release-android: 계획 mode={a.mode} versionCode={vc} versionName={vn}{plan['versionNameSuffix']} time={a.build_time} sha={sha} duels={a.duels}"
+          f" qa={1 if qa else 0}")
     return 0
 
 
@@ -562,7 +573,8 @@ def cmd_verify(a):
     pkg = b["package"]
     check("badging.package", pkg.get("name") == PACKAGE, f"name={pkg.get('name')} 기대 {PACKAGE}")
     check("badging.versionCode", pkg.get("versionCode") == str(plan["versionCode"]), f"versionCode={pkg.get('versionCode')} 기대 {plan['versionCode']}")
-    check("badging.versionName", pkg.get("versionName") == plan["versionName"], f"versionName={pkg.get('versionName')} 기대 {plan['versionName']}")
+    want_vn = plan["versionName"] + plan.get("versionNameSuffix", "")
+    check("badging.versionName", pkg.get("versionName") == want_vn, f"versionName={pkg.get('versionName')} 기대 {want_vn}")
     check("badging.targetSdk", b.get("targetSdk") == TARGET_SDK, f"targetSdk={b.get('targetSdk')} 기대 {TARGET_SDK}")
     check("badging.minSdk", b.get("minSdk") == MIN_SDK, f"minSdk={b.get('minSdk')} 기대 {MIN_SDK}")
     allow = read_allowlist(a.permissions)
@@ -579,13 +591,19 @@ def cmd_verify(a):
     # ② dex 정적 값(R8 뒤 산출물 — AAB 가 있으면 AAB, 아니면 APK). 빌드 도장·판돈 깃발은 실제로 깔리는 보편 APK 의 dex 에서도 잰다.
     target = a.aab or a.apk
 
+    # QA 깃발 기대값: qa 판만 true. 계획에 칸이 없으면(옛 계획) false — **Play 판(prod)의 dex 는 언제나 false 여야 초록**이다(QA 판이 트랙에 오르지 않게).
+    want_qa = bool(plan.get("qaForceSocial", False)) and plan["mode"] == "qa"
+
     def stamp_checks(prefix, path):
         where, bc = find_static(path, BUILD_CONFIG)
         stamp = bc.get("RELEASE_STAMP", (None, None))[1] if bc else None
         duels = bc.get("DUELS_ENABLED", (None, None))[1] if bc else None
+        qa_flag = bc.get("QA_FORCE_SOCIAL", (None, None))[1] if bc else None
         check(prefix + "releaseStamp", stamp == plan["stamp"], f"{os.path.basename(path)}:{where}: RELEASE_STAMP={stamp!r} 기대 {plan['stamp']!r}")
         check(prefix + "duelsEnabled", bc is not None and "DUELS_ENABLED" in bc and duels is plan["duelsEnabled"],
               f"{os.path.basename(path)}: DUELS_ENABLED={duels} 기대 {plan['duelsEnabled']}")
+        check(prefix + "qaForceSocial", bc is not None and "QA_FORCE_SOCIAL" in bc and qa_flag is want_qa,
+              f"{os.path.basename(path)}: QA_FORCE_SOCIAL={qa_flag} 기대 {want_qa}" + ("" if want_qa else "(QA 시험 판 깃발이 켜진 dex 는 Play 판이 될 수 없다)"))
 
     stamp_checks("dex.", target)
     if a.aab:
@@ -597,7 +615,7 @@ def cmd_verify(a):
     _, pc = find_static(target, PROD_CONFIG)
     pc_vals = {k: v[1] for k, v in (pc or {}).items()}
     fb_fields = (("FIREBASE_APP_ID", "firebaseAppId"), ("FIREBASE_PROJECT_ID", "firebaseProjectId"), ("FIREBASE_SENDER_ID", "firebaseSenderId"))
-    if plan["mode"] == "prod":
+    if plan["mode"] in ("prod", "qa"):
         url_ok = pc_vals.get("SUPABASE_URL") == expect.get("supabaseUrl") and expect.get("supabaseUrl", "").startswith("https://")
         check("dex.prodConfig.url", url_ok, f"SUPABASE_URL 호스트={str(pc_vals.get('SUPABASE_URL'))[len('https://'):] or None} 기대 {plan['supabaseHost']}")
         ids_same = [k for k, e in fb_fields if pc_vals.get(k) == expect.get(e) and expect.get(e)]
@@ -623,7 +641,7 @@ def cmd_verify(a):
         check(f"{label}.forbiddenEntries", not s["forbiddenEntries"], f"금지 파일={s['forbiddenEntries'][:10]}")
         check(f"{label}.fixtures", not s["fixtures"], f"assets Fixtures={s['fixtures'][:10]}")
         check(f"{label}.showcaseStrings", not s["showcase"], f"dex 에 진열장 전용 문자열={s['showcase']}" if s["showcase"] else "진열장 전용 문자열 0")
-        if plan["mode"] == "prod":
+        if plan["mode"] in ("prod", "qa"):
             check(f"{label}.noInvalidHost", s["invalidHits"] == 0, f"dex 의 aingcheck.invalid={s['invalidHits']}(운영 판은 0)")
         else:
             check(f"{label}.invalidBaseline", s["invalidHits"] >= 1, f"dex 의 aingcheck.invalid={s['invalidHits']}(dryrun 기준선 ≥1)")
@@ -638,6 +656,10 @@ def cmd_verify(a):
         kept = sorted({l.split(" -> ")[0] for l in mapping_text.splitlines() if l and not l.startswith((" ", "#")) and l.startswith(SHOWCASE_PREFIXES)})
         check("r8.showcaseRemoved", not kept, f"진열장 클래스가 출시 판에 남았다={kept[:5]}" if kept else "진열장(AingGallery) 0 — R8 이 지웠다")
         check("r8.mapping", " -> " in mapping_text, f"mapping 줄={mapping_text.count(chr(10))}")
+
+    # QA 시험 판은 보편 APK 하나만 낸다(AAB 가 없으면 Play 에 올릴 것이 없다).
+    if plan["mode"] == "qa":
+        check("qa.apkOnly", not a.aab, "QA 시험 판 산출물 = 보편 APK 하나(AAB 없음)" if not a.aab else "QA 시험 판에 AAB 가 있다 — 올릴 것을 만들지 않는다")
 
     # ④ 서명
     want = plan["uploadCertSha256"]
@@ -779,7 +801,7 @@ def main(argv):
     p = argparse.ArgumentParser(prog="release_tool.py")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("preflight")
-    s.add_argument("--mode", choices=["prod", "dryrun"], required=True)
+    s.add_argument("--mode", choices=["prod", "dryrun", "qa"], required=True)
     s.add_argument("--version-properties", required=True)
     s.add_argument("--ledger", required=True)
     s.add_argument("--prod-config")

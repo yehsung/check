@@ -169,8 +169,8 @@ def good_prod_values():
             "firebaseProjectId": PROJECT_ID, "firebaseSenderId": SENDER_ID, "firebaseApiKey": API_KEY}
 
 
-def make_dex(ctx, name, duels, stamp, prod, leak=False, with_build_config=True, identity=(VC, VN), extra_string=None):
-    """javac + d8 로 진짜 dex 를 만든다(BuildConfig · ProdConfig · BuildIdentity · 선택 Leak · 선택 Showcase 문자열)."""
+def make_dex(ctx, name, duels, stamp, prod, leak=False, with_build_config=True, identity=(VC, VN), extra_string=None, qa=False):
+    """javac + d8 로 진짜 dex 를 만든다(BuildConfig · ProdConfig · BuildIdentity · 선택 Leak · 선택 Showcase 문자열). qa = BuildConfig.QA_FORCE_SOCIAL."""
     src = os.path.join(ctx.root, "java-" + name)
     out = os.path.join(ctx.root, "classes-" + name)
     dexdir = os.path.join(ctx.root, "dex-" + name)
@@ -183,6 +183,7 @@ def make_dex(ctx, name, duels, stamp, prod, leak=False, with_build_config=True, 
         files.append(("com/yehsung/aingcheck/android/BuildConfig.java",
                       "package com.yehsung.aingcheck.android;\npublic final class BuildConfig {\n"
                       f"  public static final boolean DUELS_ENABLED = {'true' if duels else 'false'};\n"
+                      f"  public static final boolean QA_FORCE_SOCIAL = {'true' if qa else 'false'};\n"
                       f"  public static final String RELEASE_STAMP = {q(stamp)};\n  private BuildConfig() {{}}\n}}\n"))
     pv = prod or {}
     fields = {"FIREBASE_API_KEY": pv.get("firebaseApiKey", ""), "FIREBASE_APP_ID": pv.get("firebaseAppId", ""),
@@ -405,6 +406,53 @@ def preflight_cases(ctx, keyA, keyB):
              f"plan={len(plan_text)}B")
     stamp = json.loads(plan_text)["stamp"] if plan_text else ""
     ctx.case("K2 빌드 도장 글자 모양", re.fullmatch(r"aingcheck-release;build=7;version=1\.2\.3;time=[0-9]{8}T[0-9]{6}Z;sha=[0-9a-f]{40};duels=0", stamp) is not None, stamp)
+    qa_cases(ctx, mp, good, keyA, keyB, expect)
+
+
+def qa_cases(ctx, mp, good, keyA, keyB, expect):
+    """11-28 QA 시험 판(release-android.sh qa): 운영 구성 + 버리는 키 + 보편 APK 만 + 장부 없음. 계획까지(Gradle 없음)."""
+    pathA, certA, pwA = keyA
+    pathB, certB, pwB = keyB
+    qenv = {"AINGCHECK_RELEASE_MP": mp, "AINGCHECK_UPLOAD_STORE_PASSWORD": "leftover", "AINGCHECK_UPLOAD_KEYSTORE": pathA}
+
+    def qa(*args, env=None):
+        e = dict(qenv)
+        if env:
+            e.update(env)
+        return ctx.bash("qa", *args, env={k: v for k, v in e.items() if v is not None})
+
+    expect("QA1 qa 계획(plan-only · 운영 구성 · 남은 업로드 키 환경 변수는 무시) → 통과", qa("--plan-only", "--prod-config", good), 0, "plan-only mode=qa")
+    expect("QA2 qa + 운영 구성 없음 → 거부", qa("--plan-only"), 2, "운영 구성이 없다")
+    expect("QA3 qa + --keystore → 거부", qa("--plan-only", "--prod-config", good, "--keystore", pathA), 2, "qa 는 업로드 키를 받지 않는다")
+    expect("QA4 qa + --keychain-item → 거부", qa("--plan-only", "--prod-config", good, "--keychain-item", "good", env={"FAKE_PW_GOOD": pwA}), 2,
+           "qa 는 업로드 키를 받지 않는다")
+    expect("QA5 qa + --new-upload-key → 거부", qa("--plan-only", "--prod-config", good, "--new-upload-key"), 2, "--new-upload-key 를 받지 않는다")
+    v = good_prod_values(); v["supabaseUrl"] = "https://aingcheck.invalid"
+    expect("QA6 qa 도 운영 값 판정(.invalid 주소 → 거부)", qa("--plan-only", "--prod-config", write_props(ctx, "qa-inv.properties", v)), 2, "시험 주소")
+    # 장부를 보지 않는다 — 같은 판 번호 · 다른 업로드 키가 장부에 있어도 계획은 선다(QA 판은 장부·Play 와 상관없다).
+    row = (str(VC), VN, TIME, SHA, "0", "0" * 64, certB)
+    expect("QA7 qa 는 장부를 보지 않는다(같은 versionCode · 다른 키)", qa("--plan-only", "--prod-config", good, env={"AINGCHECK_RELEASE_MP": make_repo(ctx, [row])}), 0,
+           "plan-only mode=qa")
+    out_qa = os.path.join(ctx.root, "plan-qa")
+    os.makedirs(out_qa)
+    qa("--plan-only", "--prod-config", good, "--out", out_qa)
+    text = open(os.path.join(out_qa, "plan.json"), encoding="utf-8").read() if os.path.exists(os.path.join(out_qa, "plan.json")) else ""
+    pq = json.loads(text) if text else {}
+    ctx.case("QA8 qa 계획: mode=qa · 도장 끝 ;qa=1 · 꼬리 -qa · 깃발 켬 · 버리는 키 · 운영 주소",
+             pq.get("mode") == "qa" and pq.get("qa") is True and pq.get("qaForceSocial") is True and pq.get("versionNameSuffix") == "-qa"
+             and str(pq.get("stamp", "")).endswith(";duels=0;qa=1") and pq.get("inputs") == {"keyPlace": "throwaway", "passwordSource": "throwaway"}
+             and pq.get("supabaseHost") == PROD_URL[len("https://"):] and pq.get("firebase") is True and pq.get("uploadCertSha256") != certA,
+             f"plan={ {k: pq.get(k) for k in ('mode', 'qa', 'qaForceSocial', 'versionNameSuffix', 'stamp', 'inputs', 'supabaseHost')} }")
+    vals = good_prod_values()
+    ctx.case("QA9 qa 계획 파일에 anon 키·Firebase API 키가 없다", text != "" and vals["supabaseAnonKey"] not in text and API_KEY not in text, f"plan={len(text)}B")
+    lin = {"PATH": ctx.linux_bin + os.pathsep + ctx.env.get("PATH", "")}
+    expect("QA10 Linux + qa build → 거부(맥에서만)", qa("--prod-config", good, env=lin), 2, "이 맥에서만 만든다")
+    expect("QA11 Linux + qa 계획(plan-only) → 통과", qa("--plan-only", "--prod-config", good, env=lin), 0, "plan-only mode=qa")
+    rc, out = ctx.tool_run("preflight", "--mode", "qa", "--version-properties", os.path.join(mp, "version.properties"), "--ledger", os.path.join(ctx.root, "none.tsv"),
+                           "--prod-config", good, "--build-time", TIME, "--git-sha", SHA, "--git-dirty", "0", "--upload-cert-sha256", certA,
+                           "--key-place", "secrets-dir", "--password-source", "keychain",
+                           "--out", os.path.join(ctx.root, "plan-qa-key.json"), "--values-out", os.path.join(ctx.root, "vals-qa-key.json"))
+    ctx.case("QA12 qa 계획을 업로드 키 자리로 만들면 거부(버리는 키만)", rc == 2 and "버리는 키로만" in out, f"rc={rc} {out.strip()[-160:]}")
 
 
 def exec_gradle_cases(ctx):
@@ -433,7 +481,18 @@ def exec_gradle_cases(ctx):
     dump_dry = os.path.join(ctx.root, "gradle-dump-dry.txt")
     ctx.tool_run("exec-gradle", "--values", dry_vals, "--", fake, ":androidApp:bundleRelease",
                  env={"DUMP": dump_dry, "ORG_GRADLE_PROJECT_aingcheck.prod.supabaseUrl": "https://stale.example",
-                      "ORG_GRADLE_PROJECT_aingcheck.prod.firebaseApiKey": "staleStaleStaleStale00"})
+                      "ORG_GRADLE_PROJECT_aingcheck.prod.firebaseApiKey": "staleStaleStaleStale00",
+                      "ORG_GRADLE_PROJECT_aingcheck.qa.forceSocial": "true"})
+    # QA 시험 판 값 파일: 운영 값 + 깃발 켬. 밖에서 새어 든 깃발 값(false)은 덮인다.
+    qa_vals = os.path.join(ctx.root, "values-exec-qa.json")
+    rcq, _ = ctx.tool_run("preflight", "--mode", "qa", "--version-properties", os.path.join(make_repo(ctx), "version.properties"),
+                          "--ledger", os.path.join(ctx.root, "none.tsv"), "--prod-config", write_props(ctx, "exec-qa.properties", good_prod_values()),
+                          "--build-time", TIME, "--git-sha", SHA, "--git-dirty", "0", "--upload-cert-sha256", "c" * 64,
+                          "--out", os.path.join(ctx.root, "plan-exec-qa.json"), "--values-out", qa_vals)
+    dump_qa = os.path.join(ctx.root, "gradle-dump-qa.txt")
+    ctx.tool_run("exec-gradle", "--values", qa_vals, "--", fake, ":androidApp:packageReleaseUniversalApk",
+                 env={"DUMP": dump_qa, "ORG_GRADLE_PROJECT_aingcheck.qa.forceSocial": "false"})
+    qa_text = open(dump_qa, encoding="utf-8").read() if os.path.exists(dump_qa) else ""
     dry_text = open(dump_dry, encoding="utf-8").read() if os.path.exists(dump_dry) else ""
     text = open(dump, encoding="utf-8").read() if os.path.exists(dump) else ""
     argv_line = next((l for l in text.splitlines() if l.startswith("ARGV:")), "")
@@ -445,6 +504,13 @@ def exec_gradle_cases(ctx):
     ctx.case("G4b dryrun 에는 새어 든 운영 속성이 닿지 않는다", rcd == 0 and "ORG_GRADLE_PROJECT_aingcheck.release.duelsEnabled=false" in dry_text
              and "aingcheck.prod." not in dry_text, dry_text[:200])
     ctx.case("G5 값 파일을 읽자마자 지운다", rc == 0 and not os.path.exists(vals_path), f"rc={rc} exists={os.path.exists(vals_path)}")
+    ctx.case("G6 운영 판(build)에는 QA 깃발 false 를 적어 보낸다", "ORG_GRADLE_PROJECT_aingcheck.qa.forceSocial=false" in text, text[:200])
+    ctx.case("G7 dryrun 에 새어 든 QA 깃발(true)을 false 로 덮는다", "ORG_GRADLE_PROJECT_aingcheck.qa.forceSocial=false" in dry_text
+             and "aingcheck.qa.forceSocial=true" not in dry_text, dry_text[:200])
+    anon_qa = good_prod_values()["supabaseAnonKey"]
+    ctx.case("G8 qa 판: 운영 값 + QA 깃발 true(새어 든 false 를 덮는다)", rcq == 0 and "ORG_GRADLE_PROJECT_aingcheck.qa.forceSocial=true" in qa_text
+             and "aingcheck.qa.forceSocial=false" not in qa_text and f"ORG_GRADLE_PROJECT_aingcheck.prod.supabaseAnonKey={anon_qa}" in qa_text
+             and "ARGV::androidApp:packageReleaseUniversalApk" in qa_text, qa_text[:200])
 
 
 def _rt():
@@ -469,8 +535,10 @@ def verify_cases(ctx, keyA, keyB):
         args = ["preflight", "--mode", mode, "--version-properties", os.path.join(repo_mp, "version.properties"), "--ledger", os.path.join(ctx.root, "none.tsv"),
                 "--duels", "on" if duels else "off", "--build-time", TIME, "--git-sha", SHA, "--git-dirty", "0", "--upload-cert-sha256", certA,
                 "--out", out, "--values-out", vals]
+        if mode in ("prod", "qa"):
+            args += ["--prod-config", write_props(ctx, f"v-{len(ctx.results)}.properties", prod)]
         if mode == "prod":
-            args += ["--prod-config", write_props(ctx, f"v-{len(ctx.results)}.properties", prod), "--key-place", "secrets-dir", "--password-source", "keychain"]
+            args += ["--key-place", "secrets-dir", "--password-source", "keychain"]
         rc, o = ctx.tool_run(*args)
         if rc != 0:
             raise RuntimeError("preflight: " + o)
@@ -549,6 +617,10 @@ def verify_cases(ctx, keyA, keyB):
             a = make_archive(ctx, f"b-{len(ctx.results)}.aab", dex if aab_dex == "same" else aab_dex, kind="aab", extra=aab_extra, mapping=mapping, sign_key=key)
             sha, jrc = signer(a)
             args += ["--aab", a, "--aab-cert-sha256", sha, "--aab-jarsigner-rc", jrc]
+        elif mapping:
+            # AAB 없는 판(QA 시험 판 — 보편 APK 만): R8 mapping 은 빌드 폴더의 mapping.txt(--mapping)에서 읽는다.
+            text = mapping if isinstance(mapping, str) else "com.yehsung.aingcheck.android.shell.MainActivity -> com.yehsung.aingcheck.android.shell.MainActivity:\n"
+            args += ["--mapping", _write(ctx, f"mapping-{len(ctx.results)}.txt", text)]
         rc, out = ctx.tool_run(*args)
         failed = sorted(set(re.findall(r"^release-android: FAIL (\S+)", out, re.M)))
         want_rc = 1 if want_fail else 0
@@ -564,7 +636,8 @@ def verify_cases(ctx, keyA, keyB):
     verify("R2 도장의 빌드 시각이 다름(낡은 산출물)", p_time, v_time, dex_prod, want_fail=stamp2)
     p_off, v_off, _ = plan("prod", True, duelsEnabled=False)
     verify("R3 판돈 깃발이 요청과 다름", p_off, v_off, dex_prod, want_fail=duels2)
-    verify("R4 BuildConfig 를 R8 이 지움(keep 빠짐)", plan_prod, vals_prod, dex_nobc, want_fail=stamp2 + duels2)
+    qa2 = ["dex.qaForceSocial", "dex.apk.qaForceSocial"]
+    verify("R4 BuildConfig 를 R8 이 지움(keep 빠짐)", plan_prod, vals_prod, dex_nobc, want_fail=stamp2 + duels2 + qa2)
     verify("R5 권한 넘침(CAMERA)", plan_prod, vals_prod, dex_prod, badging_text=badging(PERMS + ["android.permission.CAMERA"]), want_fail=["badging.permissions"])
     verify("R6 AD_ID 권한", plan_prod, vals_prod, dex_prod, badging_text=badging(PERMS + ["com.google.android.gms.permission.AD_ID"]), want_fail=["badging.noAdId", "badging.permissions"])
     verify("R7 권한 모자람(WAKE_LOCK)", plan_prod, vals_prod, dex_prod, badging_text=badging([p for p in PERMS if not p.endswith("WAKE_LOCK")]), want_fail=["badging.permissions"])
@@ -603,9 +676,11 @@ def verify_cases(ctx, keyA, keyB):
     verify("R32 BuildIdentity BUILD 가 다름", plan_prod, vals_prod, dex_ident, want_fail=["dex.buildIdentity"])
     verify("R33 badging 런처가 다름", plan_prod, vals_prod, dex_prod, badging_text=badging(launcher="com.yehsung.aingcheck.android.debug.ProbeActivity"), want_fail=["badging.launcher"])
     verify("R34 badging versionName 이 다름", plan_prod, vals_prod, dex_prod, badging_text=badging(vn="1.2.4"), want_fail=["badging.versionName"])
-    verify("R35 보편 APK 에 dex 가 없음", plan_prod, vals_prod, dex_prod, apk_dex=None, want_fail=["apk.dexPresent", "dex.apk.releaseStamp", "dex.apk.duelsEnabled"])
+    verify("R35 보편 APK 에 dex 가 없음", plan_prod, vals_prod, dex_prod, apk_dex=None,
+           want_fail=["apk.dexPresent", "dex.apk.releaseStamp", "dex.apk.duelsEnabled", "dex.apk.qaForceSocial"])
     verify("R36 AAB 에 dex 가 없음", plan_prod, vals_prod, dex_prod, aab_dex=None,
-           want_fail=["aab.dexPresent", "dex.releaseStamp", "dex.duelsEnabled", "dex.buildIdentity", "dex.prodConfig.url", "dex.prodConfig.firebase", "dex.prodConfig.anonKey"])
+           want_fail=["aab.dexPresent", "dex.releaseStamp", "dex.duelsEnabled", "dex.qaForceSocial", "dex.buildIdentity", "dex.prodConfig.url",
+                      "dex.prodConfig.firebase", "dex.prodConfig.anonKey"])
     verify("R37 dryrun dex 에 Firebase 값", plan_dry, vals_dry, dex_dry_fb, want_fail=["dex.prodConfig.firebase"])
     verify("R38 dryrun dex 에 anon 키", plan_dry, vals_dry, dex_dry_anon, want_fail=["dex.prodConfig.anonKey"])
     # 검증 지적: 실제로 깔리는 보편 APK 의 dex 도장·깃발도 계획과 대조한다.
@@ -619,6 +694,40 @@ def verify_cases(ctx, keyA, keyB):
     verify("R44 글꼴 예산 넘침", plan_prod, vals_prod, dex_prod, budget=budget_file("budget-font.properties", font=50), want_fail=["budget.fontBytes"])
     verify("R45 예산 파일 없음", plan_prod, vals_prod, dex_prod, budget=os.path.join(ctx.root, "no-budget.properties"), want_fail=["budget.file"])
     verify("R46 예산 파일 키 모자람", plan_prod, vals_prod, dex_prod, budget=budget_file("budget-drop.properties", drop="fontMaxBytes"), want_fail=["budget.file"])
+    # 11-28 QA 시험 판: Play 판(build)의 dex 는 QA 깃발이 꺼져 있어야 초록이다 — 켜진 판은 트랙에 오를 수 없다.
+    dex_prod_qa = make_dex(ctx, "prodqa", True, pp["stamp"], prod, qa=True)
+    verify("R48 운영 판 dex 에 QA 깃발(QA_FORCE_SOCIAL=true)", plan_prod, vals_prod, dex_prod_qa, want_fail=qa2)
+    verify("R48b 운영 판의 보편 APK 에만 QA 깃발(AAB 는 꺼짐)", plan_prod, vals_prod, dex_prod, apk_dex=dex_prod_qa, want_fail=["dex.apk.qaForceSocial"])
+    p_forged, v_forged, _ = plan("prod", True, qaForceSocial=True, versionNameSuffix="")
+    verify("R48c 운영 계획에 qaForceSocial=true 를 써 넣어도 Play 판은 false 를 요구", p_forged, v_forged, dex_prod_qa, want_fail=qa2)
+    dex_dry_qa = make_dex(ctx, "dryqa", False, pd["stamp"], None, qa=True)
+    verify("R48d dryrun dex 에 QA 깃발", plan_dry, vals_dry, dex_dry_qa, want_fail=qa2)
+    plan_qa, vals_qa, pqa = plan("qa", True)
+    qa_badging = badging(vn=VN + "-qa")
+    dex_qa = make_dex(ctx, "qa", True, pqa["stamp"], prod, qa=True)
+    verify("R49 QA 시험 판(보편 APK 만 · 깃발 켬 · -qa · 버리는 키 지문) → 초록", plan_qa, vals_qa, dex_qa, aab=False, badging_text=qa_badging)
+    verify("R50 QA 판 dex 의 깃발이 꺼짐", plan_qa, vals_qa, make_dex(ctx, "qaoff", True, pqa["stamp"], prod, qa=False), aab=False,
+           badging_text=qa_badging, want_fail=["dex.qaForceSocial"])
+    verify("R51 QA 판 badging versionName 에 -qa 꼬리가 없음", plan_qa, vals_qa, dex_qa, aab=False, badging_text=badging(), want_fail=["badging.versionName"])
+    verify("R52 QA 판에 AAB 가 있음", plan_qa, vals_qa, dex_qa, badging_text=qa_badging, want_fail=["qa.apkOnly"])
+    verify("R53 QA 판 dex 가 .invalid(운영 값이 안 실림)", plan_qa, vals_qa, make_dex(ctx, "qainv", True, pqa["stamp"], None, qa=True), aab=False,
+           badging_text=qa_badging, want_fail=["dex.prodConfig.url", "dex.prodConfig.firebase", "dex.prodConfig.anonKey", "apk.noInvalidHost"])
+    verify("R54 QA 판 dex 도장에 ;qa=1 이 없음(운영 도장)", plan_qa, vals_qa, make_dex(ctx, "qastamp", True, pp["stamp"], prod, qa=True), aab=False,
+           badging_text=qa_badging, want_fail=["dex.releaseStamp"])
+    verify("R55 운영 판 badging 에 -qa 꼬리", plan_prod, vals_prod, dex_prod, badging_text=qa_badging, want_fail=["badging.versionName"])
+    # QA 영수증: mode=qa · qa=true 로 표시되고, 장부 · 서버 채널은 받지 않는다.
+    rec_qa = os.path.join(ctx.root, "receipt-qa.json")
+    rcq, _ = ctx.tool_run("verify", "--plan", plan_qa, "--values-expect", vals_qa, "--badging", _write(ctx, "b-qa.txt", qa_badging), "--permissions", perms_file,
+                          "--apk", make_archive(ctx, "qa.apk", dex_qa, kind="apk"), "--mapping", _write(ctx, "qa-mapping.txt", "a.B -> a.B:\n"),
+                          "--apksigner-out", apks_ok, "--apksigner-rc", "0", "--native-rc", "0", "--budget", real_budget, "--out", rec_qa)
+    rq = _load_json(rec_qa)
+    ctx.case("L4 QA 영수증 = mode qa · qa=true · 초록 · AAB 칸 없음", rcq == 0 and rq.get("ok") is True and rq.get("mode") == "qa" and rq.get("qa") is True
+             and rq.get("qaForceSocial") is True and "aab" not in rq.get("artifacts", {}), f"rc={rcq} mode={rq.get('mode')} qa={rq.get('qa')} artifacts={list(rq.get('artifacts', {}))}")
+    led_qa = _write(ctx, "ledger-qa.tsv", "# 장부\n")
+    rcl, _ = ctx.tool_run("ledger-append", "--receipt", rec_qa, "--ledger", led_qa)
+    ctx.case("L5 QA 영수증은 장부에 못 적는다", rcl == 2 and not [l for l in open(led_qa, encoding="utf-8").read().splitlines() if l and not l.startswith("#")], f"rc={rcl}")
+    rcs, _ = ctx.bash("publish-sql", "--receipt", rec_qa, "--min-build", "1")
+    ctx.case("Q4 QA 영수증은 서버 채널 SQL 을 거부", rcs == 2, f"rc={rcs}")
     # 경고는 계획에서 영수증으로 그대로 간다(조정자가 영수증만 보고도 자리 이탈을 안다).
     rec_w = os.path.join(ctx.root, "receipt-warn.json")
     p_warn, v_warn, _ = plan("prod", True, warnings=["password-from-env: 시험"], inputs={"keyPlace": "secrets-dir", "passwordSource": "env"})
@@ -800,4 +909,4 @@ def run(script, tool):
 
 
 keyA_keytool = (None,)
-EXPECTED_MIN_CASES = 133
+EXPECTED_MIN_CASES = 164

@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity(), SystemBarIconHost {
         applySystemBars()
         super.onCreate(savedInstanceState)
         logIntent("onCreate", intent, restored = savedInstanceState != null)
-        // 〔WP-16 검토〕 켜는 날 전 소셜 단추 시험 스위치(debug 변형만 읽는다 — release · stub 은 무시).
+        // 〔WP-16 검토〕 켜는 날 전 소셜 단추 시험 스위치(debug 변형 · QA 시험 판만 읽는다 — stub · 보통 release 는 무시).
         SocialLoginDebugOverride.apply(intent)
         // 로그인 복귀는 복원된 Activity 여도 넘긴다(브라우저에 가 있는 사이 Activity 가 다시 섰을 때 — 스토어가 기다리는 로그인이 없으면 버린다).
         if (savedInstanceState == null) route(intent) else routeAuthCallback(intent)

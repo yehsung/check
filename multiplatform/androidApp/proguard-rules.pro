@@ -16,9 +16,11 @@
 # BuildConfig.RELEASE_STAMP(빌드 시각·커밋·판 번호·판돈 깃발) · BuildConfig.DUELS_ENABLED 를 dex 에 정적 값 그대로 남긴다.
 # 빼면(실측): R8 이 상수를 쓰는 자리에 접어 넣고 BuildConfig 클래스를 통째로 지워 verify 의 dex.releaseStamp · dex.duelsEnabled 가 빨갛다 —
 # 산출물이 "이번 빌드"인지, 판돈 깃발이 요청대로인지 dex 에서 못 읽는다.
+# BuildConfig.QA_FORCE_SOCIAL(QA 시험 판 깃발)도 같다 — Play 판(build)은 dex 에서 이 값이 false 인지 읽고, qa 판은 true 인지 읽는다.
 -keep class com.yehsung.aingcheck.android.BuildConfig {
     public static final java.lang.String RELEASE_STAMP;
     public static final boolean DUELS_ENABLED;
+    public static final boolean QA_FORCE_SOCIAL;
 }
 # 운영 구성(§8-5) 생성 상수. verify 가 운영 주소·Firebase 앱 id·판 번호가 실제로 실렸는지(운영 판), .invalid 가 실렸는지(dryrun) 읽는다.
 # 빼면(실측): 아직 쓰는 자리가 없는 SUPABASE_URL 등을 R8 이 지워 dex.prodConfig.* · *.invalidBaseline 이 빨갛다(아무 값도 잴 수 없다).

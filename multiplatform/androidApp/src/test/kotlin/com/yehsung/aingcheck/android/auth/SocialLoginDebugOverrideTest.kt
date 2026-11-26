@@ -1,15 +1,32 @@
 // 계약: server-contract.md §13-5 · ◇20 · ◇42 · WBS WP-16 (Kotlin 전용)
 // 〔판 10 WP-16 검토〕 켜는 날 전 구글·애플 단추 시험 스위치는 debug 변형에서만 산다 — release · stub 은 Intent 를 읽지도 않는다(release 화면 판정은
 //   서버 문 `social_login` 하나 그대로). debug 는 MainActivity 가 받은 extra 로 켜고 끈다. 값은 메모리에만.
+// 〔11-28 QA 시험 판 — 대표 #d_f2ORsvVLohMK〕 예외 하나: release + BuildConfig.QA_FORCE_SOCIAL(release-android.sh qa 만 켠다)은 켠 채로 뜨고 extra 도 받으며
+//   로그인 화면에 '시험용' 표식을 단다. 깃발이 꺼진 release(Play 판)는 위 그대로다.
 package com.yehsung.aingcheck.android.auth
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.core.app.ApplicationProvider
 import com.yehsung.aingcheck.android.app.AingApplication
 import com.yehsung.aingcheck.android.app.AppVariant
 import com.yehsung.aingcheck.android.app.AppVariantKind
+import com.yehsung.aingcheck.android.screens.session.LoginEntry
 import com.yehsung.aingcheck.android.shell.MainActivity
+import com.yehsung.aingcheck.ui.screens.session.SessionTags
+import com.yehsung.aingcheck.ui.screens.session.SocialSignInActions
+import com.yehsung.aingcheck.ui.screens.session.SocialTags
+import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
+import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenHarness
+import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,6 +94,85 @@ class SocialLoginDebugOverrideTest {
         SocialLoginDebugOverride.apply(null)
         SocialLoginDebugOverride.apply(forcing(false))
         assertFalse(SocialLoginDebugOverride.forced.value)
+    }
+
+    // 〔11-28 QA 시험 판〕 없으면: 보통 release(Play 판 — QA 깃발 꺼짐)가 extra 하나로, 또는 처음부터 켠 채로 켜는 날 전 소셜 단추를 꺼낸다.
+    @Test
+    fun releaseConfigDefaultIgnoresTheOverride() {
+        assertFalse(SocialLoginDebugOverride.qaBuild(AppVariantKind.RELEASE, qaForceSocial = false))
+        assertFalse(SocialLoginDebugOverride.honored(AppVariantKind.RELEASE, qaForceSocial = false))
+        assertFalse("보통 release 는 꺼진 채로 뜬다", SocialLoginDebugOverride.initiallyForced(AppVariantKind.RELEASE, qaForceSocial = false))
+        SocialLoginDebugOverride.resetForTest(AppVariantKind.RELEASE, qaForceSocial = false)
+        SocialLoginDebugOverride.apply(forcing(true), AppVariantKind.RELEASE, qaForceSocial = false)
+        assertFalse("보통 release 는 extra 를 읽지 않는다", SocialLoginDebugOverride.forced.value)
+        // 기본 인자(이 판의 BuildConfig.QA_FORCE_SOCIAL)도 같은 답 — 호스트 시험은 debug 라 깃발이 false 다(QaBuildFlagTest).
+        assertFalse(SocialLoginDebugOverride.honored(AppVariantKind.RELEASE))
+        assertFalse(SocialLoginDebugOverride.qaBuild())
+    }
+
+    // 없으면: QA 시험 판(release + aingcheck.qa.forceSocial=true)이 운영 서버의 닫힌 문 그대로 떠, 이 맥 에뮬레이터에서 구글·애플을 눌러 볼 길이 없다.
+    @Test
+    fun qaFlagMakesSocialVisibleOnReleaseOnly() {
+        assertTrue(SocialLoginDebugOverride.qaBuild(AppVariantKind.RELEASE, qaForceSocial = true))
+        assertFalse("debug 는 QA 판이 아니다(깃발은 release 몫)", SocialLoginDebugOverride.qaBuild(AppVariantKind.DEBUG, qaForceSocial = true))
+        assertFalse("stub 은 언제나 아니다", SocialLoginDebugOverride.qaBuild(AppVariantKind.STUB, qaForceSocial = true))
+        assertFalse(SocialLoginDebugOverride.honored(AppVariantKind.STUB, qaForceSocial = true))
+        assertTrue(SocialLoginDebugOverride.honored(AppVariantKind.RELEASE, qaForceSocial = true))
+        assertTrue("QA 판은 켠 채로 뜬다(adb 없이)", SocialLoginDebugOverride.initiallyForced(AppVariantKind.RELEASE, qaForceSocial = true))
+        SocialLoginDebugOverride.resetForTest(AppVariantKind.RELEASE, qaForceSocial = true)
+        assertTrue(SocialLoginDebugOverride.forced.value)
+        SocialLoginDebugOverride.apply(forcing(null), AppVariantKind.RELEASE, qaForceSocial = true)
+        assertTrue("extra 없는 Intent 는 그대로", SocialLoginDebugOverride.forced.value)
+        SocialLoginDebugOverride.apply(forcing(false), AppVariantKind.RELEASE, qaForceSocial = true)
+        assertFalse("QA 판도 extra 로 끌 수 있다(닫힌 문 화면 견주기)", SocialLoginDebugOverride.forced.value)
+        SocialLoginDebugOverride.apply(forcing(true), AppVariantKind.RELEASE, qaForceSocial = true)
+        assertTrue(SocialLoginDebugOverride.forced.value)
+    }
+
+    /**
+     * 부르는 자리(LoginEntry): QA 판은 문이 닫힌 서버에서도 구글·애플 단추와 '시험용' 표식을 그리고 이메일 로그인은 그대로다.
+     * 기준선(다른 입력): 보통 release 의 값(깃발 꺼짐 · 표식 없음)이면 같은 서버에서 단추 · 표식이 없다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun qaLoginEntryShowsSocialAndMarkerWhileTheGateIsClosed() {
+        val scope = TestScope()
+        val h = ScreenHarness(scope, DemoFixtures(emptyList()))
+        assertFalse("장면: 서버 문이 닫혀 있다", h.session.serverGate.stateFlow.value.socialLoginOpen)
+        SocialLoginDebugOverride.resetForTest(AppVariantKind.RELEASE, qaForceSocial = true)
+        val qa = mutableStateOf(true)
+        try {
+            runComposeUiTest {
+                setContent {
+                    AingTheme(dark = false) {
+                        LoginEntry(
+                            h.session, {}, {}, {},
+                            social = SocialSignInActions(google = {}, apple = {}),
+                            socialForced = SocialLoginDebugOverride.forced.collectAsState().value,
+                            qaBuild = qa.value,
+                        )
+                    }
+                }
+                waitForIdle()
+                onNodeWithTag(SocialTags.SLOT).assertExists()
+                onNodeWithTag(SocialTags.GOOGLE).assertExists()
+                onNodeWithTag(SocialTags.APPLE).assertExists()
+                onNodeWithTag(SocialLoginDebugOverride.QA_MARKER_TAG).assertExists()
+                onNodeWithText(SocialLoginDebugOverride.QA_MARKER_TEXT).assertExists()
+                onNodeWithTag(SessionTags.EMAIL).assertExists()
+                onNodeWithTag(SessionTags.SIGN_IN).assertExists()
+                runOnUiThread {
+                    SocialLoginDebugOverride.resetForTest(AppVariantKind.RELEASE, qaForceSocial = false)
+                    qa.value = false
+                }
+                waitForIdle()
+                onNodeWithTag(SocialTags.SLOT).assertDoesNotExist()
+                onNodeWithTag(SocialLoginDebugOverride.QA_MARKER_TAG).assertDoesNotExist()
+                onNodeWithTag(SessionTags.EMAIL).assertExists()
+            }
+        } finally {
+            scope.cancel()
+        }
     }
 
     // 없으면: 스위치가 있어도 Activity 가 extra 를 안 읽어 켤 길이 없다(adb am start --ez …).

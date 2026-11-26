@@ -11,6 +11,13 @@
 #       같은 길을 운영 값 없이(.invalid) · 그 자리에서 만든 버리는 키로. 장부에 적지 않는다. 출시 전 리허설·게이트 몫.
 #       Gradle 은 봉인 아래에서만 돈다: 맥은 스스로 sandbox-exec 를 건다. 다른 OS 는 바깥에서 건 봉인(AINGCHECK_NETWORK_SEALED=1)이
 #       없으면 거부한다(K12 — 봉인 밖 R8 빌드 금지. gate-full 은 Linux 에서 dryrun 을 'not-run(linux)'로 찍고 건너뛴다).
+#   release-android.sh qa --prod-config FILE [--google-services FILE] [--duels on|off] [--out DIR] [--allow-dirty] [--plan-only]
+#       QA 시험 판(11-28 대표 #d_f2ORsvVLohMK — 켜는 날 전 구글·애플 로그인을 이 맥 에뮬레이터에서 사람 동석으로 미리 해 본다).
+#       운영 구성(build 와 같은 여섯 값 판정) + 그 자리에서 만든 **버리는 키**(dryrun 처럼 — 업로드 키·키체인은 받지 않는다) +
+#       Gradle 속성 aingcheck.qa.forceSocial=true(BuildConfig.QA_FORCE_SOCIAL — 로그인 화면이 서버 문과 상관없이 구글·애플 단추 + '시험용' 표식).
+#       **보편 APK 하나만**(packageReleaseUniversalApk — AAB 는 내지 않고 빌드 폴더에도 남기지 않는다) · 장부에 적지 않는다 · 영수증 mode=qa.
+#       versionName 꼬리 -qa · 도장 끝 ;qa=1 을 dex·badging 에서 다시 잰다. Play 에 올릴 수 없다: 버리는 키 서명 · AAB 없음 ·
+#       build 의 판정이 dex 의 QA_FORCE_SOCIAL=false 를 요구한다(dex.qaForceSocial). ledger-append · publish-sql 은 qa 영수증을 거부한다.
 #   release-android.sh smoke --apk APK --port N [--avd aingcheck-api36] [--expect-firebase INITIALIZE|SKIP_NO_CONFIG]
 #                            [--version-code N] [--shot PNG]
 #       R8 판을 창 없는 봉인 에뮬레이터(emu.sh)에 깔고 띄워 죽지 않는지·조립 지점 로그를 잰다. 포트는 갈래 자리(기본값 없음).
@@ -41,7 +48,7 @@
 #
 # 판정(verify — 하나라도 빨가면 종료 1, 영수증에 근거): aapt2 dump badging(패키지·versionCode·versionName·targetSdk 36·minSdk 26·
 #   권한 = androidApp/release/permissions.txt 정확히·AD_ID 0·런처·아이콘) · dex(AAB 와 보편 APK 둘 다: RELEASE_STAMP = 이번 계획 ·
-#   DUELS_ENABLED = --duels · BuildIdentity = version.properties · ProdConfig = 운영 구성 — anon·Firebase API 키는 SHA-256 으로 대조,
+#   DUELS_ENABLED = --duels · QA_FORCE_SOCIAL = qa 판만 true(build·dryrun 은 false) · BuildIdentity = version.properties · ProdConfig = 운영 구성 — anon·Firebase API 키는 SHA-256 으로 대조,
 #   dryrun 은 .invalid·빈 값) · 내용물(비밀 표식 0 · google-services(json)·키 파일 0 · assets Fixtures 0 · 운영 판 dex 의 aingcheck.invalid 0 ·
 #   진열장 전용 문자열 0) · R8 mapping(진열장 AingGallery 클래스 0) · 서명(AAB jarsigner · APK apksigner 의 인증서 SHA-256 = 업로드 키) ·
 #   scripts/apk-native-check.sh(.so 허용 목록 · 16 KB) · 크기 예산(androidApp/release/budget.properties — AAB·보편 APK·글꼴 바이트).
@@ -89,7 +96,7 @@ aab_signer() {
 }
 
 cmd="${1:-}"
-[[ -n "$cmd" ]] || die "명령이 없다(build|dryrun|smoke|publish-sql|self-test)"
+[[ -n "$cmd" ]] || die "명령이 없다(build|dryrun|qa|smoke|publish-sql|self-test)"
 shift
 
 case "$cmd" in
@@ -104,7 +111,7 @@ case "$cmd" in
     aab_signer "$1"
     exit 0
     ;;
-  build|dryrun|smoke) ;;
+  build|dryrun|qa|smoke) ;;
   *) die "모르는 명령: $cmd" ;;
 esac
 
@@ -172,11 +179,11 @@ if [[ "$cmd" == smoke ]]; then
 fi
 
 # =====================================================================================================================
-# build · dryrun
+# build · dryrun · qa
 # =====================================================================================================================
-MODE=prod; [[ "$cmd" == dryrun ]] && MODE=dryrun
+MODE=prod; [[ "$cmd" == dryrun ]] && MODE=dryrun; [[ "$cmd" == qa ]] && MODE=qa
 PROD_CONFIG=""; GOOGLE_SERVICES=""; KEYSTORE=""; KEYCHAIN_ITEM=""
-KEY_ALIAS="${AINGCHECK_UPLOAD_KEY_ALIAS:-upload}"; DUELS=off; OUT=""; PLAN_ONLY=0
+KEY_ALIAS="${AINGCHECK_UPLOAD_KEY_ALIAS:-upload}"; DUELS=off; OUT=""; PLAN_ONLY=0; NEW_KEY=0
 pre_flags=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -188,17 +195,23 @@ while [[ $# -gt 0 ]]; do
     --duels) DUELS="${2:?}"; shift 2 ;;
     --out) OUT="${2:?}"; shift 2 ;;
     --allow-dirty) pre_flags+=(--allow-dirty); shift ;;
-    --new-upload-key) pre_flags+=(--new-upload-key); shift ;;
+    --new-upload-key) pre_flags+=(--new-upload-key); NEW_KEY=1; shift ;;
     --plan-only) PLAN_ONLY=1; shift ;;
     *) die "모르는 인자: $1" ;;
   esac
 done
 case "$DUELS" in on|off) ;; *) die "--duels 는 on 또는 off 다('$DUELS')" ;; esac
 # OS 가드는 계획 뒤(Gradle·서명 직전)에 있다 — 입력 판정·계획(--plan-only)은 어느 OS 에서나 돌아 자기 시험이 Linux CI 에서도 잰다.
-if [[ "$MODE" == prod ]]; then
+if [[ "$MODE" == prod || "$MODE" == qa ]]; then
   [[ -n "$PROD_CONFIG" || -n "$GOOGLE_SERVICES" ]] || die "운영 구성이 없다(--prod-config FILE) — 값 없이 만든 운영 판은 .invalid·FCM 없음으로 나간다"
   for f in "$PROD_CONFIG" "$GOOGLE_SERVICES"; do [[ -z "$f" || -f "$f" ]] || die "운영 구성 파일이 없다: $f"; done
-else
+fi
+if [[ "$MODE" == qa ]]; then
+  # QA 시험 판은 업로드 키로 서명하지 않는다(Play 가 받을 수 있는 서명을 만들지 않는다) — 그 자리에서 만든 버리는 키만.
+  [[ -z "$KEYCHAIN_ITEM" && -z "$KEYSTORE" ]] || die "qa 는 업로드 키를 받지 않는다(그 자리에서 만든 버리는 키로 서명한다 — Play 에 올릴 수 없는 판)"
+  [[ "$NEW_KEY" -eq 0 ]] || die "qa 는 --new-upload-key 를 받지 않는다(장부·업로드 키와 상관없는 판)"
+  unset AINGCHECK_UPLOAD_STORE_PASSWORD AINGCHECK_UPLOAD_KEY_PASSWORD AINGCHECK_UPLOAD_KEYSTORE 2>/dev/null || true
+elif [[ "$MODE" == dryrun ]]; then
   [[ -z "$PROD_CONFIG" && -z "$GOOGLE_SERVICES" ]] || die "dryrun 은 운영 구성을 받지 않는다"
   [[ -z "$KEYCHAIN_ITEM" && -z "$KEYSTORE" ]] || die "dryrun 은 업로드 키를 받지 않는다(그 자리에서 만든 버리는 키로 서명한다)"
   # 셸에 남은 업로드 키 환경 변수는 dryrun 이 쓰지 않는다(버리는 키로 덮는다).
@@ -214,13 +227,14 @@ cleanup() {
 trap cleanup EXIT
 
 # ---- 업로드 키(값은 환경 변수로만 — export 는 셸 내장이라 argv 에 실리지 않는다)
-if [[ "$MODE" == dryrun ]]; then
-  KEYSTORE="$work/dryrun-upload.p12"; KEY_ALIAS=upload
-  AINGCHECK_UPLOAD_STORE_PASSWORD="dryrun-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+if [[ "$MODE" == dryrun || "$MODE" == qa ]]; then
+  # dryrun · qa: 그 자리에서 만든 버리는 키(30일 · 이 작업 폴더에만). 비밀번호도 이번 실행의 환경 변수에만 산다.
+  KEYSTORE="$work/$MODE-upload.p12"; KEY_ALIAS=upload
+  AINGCHECK_UPLOAD_STORE_PASSWORD="$MODE-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
   export AINGCHECK_UPLOAD_STORE_PASSWORD
   keytool -J-Duser.language=en -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 -validity 30 \
-    -dname "CN=aingcheck dryrun throwaway" -storepass:env AINGCHECK_UPLOAD_STORE_PASSWORD -keypass:env AINGCHECK_UPLOAD_STORE_PASSWORD >/dev/null 2>&1 \
-    || fail "dryrun: 버리는 키를 못 만들었다"
+    -dname "CN=aingcheck $MODE throwaway" -storepass:env AINGCHECK_UPLOAD_STORE_PASSWORD -keypass:env AINGCHECK_UPLOAD_STORE_PASSWORD >/dev/null 2>&1 \
+    || fail "$MODE: 버리는 키를 못 만들었다"
   KEY_PLACE=throwaway; PW_SOURCE=throwaway
 else
   # G §2-3 W6-a 행의 자리가 기본: 키 ~/.aing-check-secrets/android/upload.p12 · 비밀번호 키체인 항목 aingcheck-android-upload.
@@ -278,8 +292,8 @@ fi
 # ---- OS 가드(Gradle·서명 직전). 운영 판은 맥에서만(E§11 — CI 에 서명 비밀을 두지 않는다).
 #      Gradle 은 봉인 아래에서만(K12): 맥은 아래에서 sandbox-exec 를 건다. 다른 OS 는 바깥 봉인(AINGCHECK_NETWORK_SEALED=1)이 있어야 한다.
 OS_NAME="$(uname -s)"
-if [[ "$MODE" == prod && "$OS_NAME" != Darwin ]]; then
-  die "운영 판은 이 맥에서만 만든다(E§11 — CI 에 서명 비밀을 두지 않는다). 이 OS($OS_NAME)에서는 --plan-only 까지만"
+if [[ "$MODE" != dryrun && "$OS_NAME" != Darwin ]]; then
+  die "운영 판(mode=$MODE — 운영 구성)은 이 맥에서만 만든다(E§11 — CI 에 서명 비밀을 두지 않는다). 이 OS($OS_NAME)에서는 --plan-only 까지만"
 fi
 if [[ "$OS_NAME" != Darwin && "${AINGCHECK_NETWORK_SEALED:-}" != "1" ]]; then
   die "봉인 밖에서 Gradle 을 돌리지 않는다(K12) — 이 OS($OS_NAME)에서는 바깥에서 망을 막고(unshare 등) AINGCHECK_NETWORK_SEALED=1 로 부른다"
@@ -296,8 +310,14 @@ AAB_SRC="$MP/androidApp/build/outputs/bundle/release/androidApp-release.aab"
 APK_SRC="$MP/androidApp/build/outputs/apk_from_bundle/release/androidApp-release-universal.apk"
 MAP_SRC="$MP/androidApp/build/outputs/mapping/release/mapping.txt"
 rm -f "$AAB_SRC" "$APK_SRC" "$MAP_SRC"
-gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon :androidApp:bundleRelease :androidApp:packageReleaseUniversalApk)
-log "Gradle: bundleRelease + packageReleaseUniversalApk (mode=$MODE duels=$DUELS) → $OUT/gradle.log"
+if [[ "$MODE" == qa ]]; then
+  # QA 시험 판: 보편 APK 만 부른다(AAB 는 산출물로 내지 않는다 — 아래에서 빌드 폴더의 중간 AAB 도 치운다).
+  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon :androidApp:packageReleaseUniversalApk)
+  log "Gradle: packageReleaseUniversalApk (mode=qa duels=$DUELS aingcheck.qa.forceSocial=true) → $OUT/gradle.log"
+else
+  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon :androidApp:bundleRelease :androidApp:packageReleaseUniversalApk)
+  log "Gradle: bundleRelease + packageReleaseUniversalApk (mode=$MODE duels=$DUELS) → $OUT/gradle.log"
+fi
 started=$(date +%s)
 set +e
 if [[ "$OS_NAME" == Darwin ]]; then
@@ -311,26 +331,37 @@ set -e
 rm -f "$VALUES"
 log "Gradle exit=$grc elapsed=$(( $(date +%s) - started ))s"
 if [[ $grc -ne 0 ]]; then tail -n 30 "$OUT/gradle.log" >&2; fail "Gradle 빌드가 실패했다(exit $grc)"; fi
-[[ -f "$AAB_SRC" && -f "$APK_SRC" ]] || fail "산출물이 없다(AAB·보편 APK)"
-
 BASE="aingcheck-android-$VC-$BUILD_TIME-$MODE"
-AAB="$OUT/$BASE.aab"; APK="$OUT/$BASE-universal.apk"
-cp "$AAB_SRC" "$AAB"; cp "$APK_SRC" "$APK"
+AAB=""; APK="$OUT/$BASE-universal.apk"
+if [[ "$MODE" == qa ]]; then
+  [[ -f "$APK_SRC" ]] || fail "산출물이 없다(보편 APK)"
+  # 보편 APK 를 만들며 생긴 중간 AAB 는 남기지 않는다(QA 깃발이 켜진 번들이 빌드 폴더에서 Play 로 새지 않게).
+  rm -f "$AAB_SRC"
+  cp "$APK_SRC" "$APK"
+else
+  [[ -f "$AAB_SRC" && -f "$APK_SRC" ]] || fail "산출물이 없다(AAB·보편 APK)"
+  AAB="$OUT/$BASE.aab"
+  cp "$AAB_SRC" "$AAB"; cp "$APK_SRC" "$APK"
+fi
 [[ -f "$MAP_SRC" ]] && cp "$MAP_SRC" "$OUT/mapping.txt"
 
 # ---- 도구 판정 → verify
 AAPT2="$(build_tool aapt2)" || fail "aapt2 가 없다($SDK/build-tools)"
 APKSIGNER="$(build_tool apksigner)" || fail "apksigner 가 없다($SDK/build-tools)"
 "$AAPT2" dump badging "$APK" > "$OUT/badging.txt" 2>&1 || fail "aapt2 dump badging 실패"
-read -r AAB_CERT AAB_JRC < <(aab_signer "$AAB")
+verify_aab=()
+if [[ -n "$AAB" ]]; then
+  read -r AAB_CERT AAB_JRC < <(aab_signer "$AAB")
+  verify_aab=(--aab "$AAB" --aab-cert-sha256 "$AAB_CERT" --aab-jarsigner-rc "$AAB_JRC")
+fi
 set +e
 "$APKSIGNER" verify --print-certs "$APK" > "$OUT/apksigner.txt" 2>&1; ARC=$?
 bash "$HERE/apk-native-check.sh" "$APK" > "$OUT/native.txt" 2>&1; NRC=$?
 set -e
 sed 's/^/  /' "$OUT/native.txt" | tail -n 4 >&2
 set +e
-tool verify --plan "$PLAN" --values-expect "$work/expect.json" --aab "$AAB" --apk "$APK" --badging "$OUT/badging.txt" \
-  --mapping "$OUT/mapping.txt" --permissions "$REL/permissions.txt" --aab-cert-sha256 "$AAB_CERT" --aab-jarsigner-rc "$AAB_JRC" \
+tool verify --plan "$PLAN" --values-expect "$work/expect.json" "${verify_aab[@]+"${verify_aab[@]}"}" --apk "$APK" --badging "$OUT/badging.txt" \
+  --mapping "$OUT/mapping.txt" --permissions "$REL/permissions.txt" \
   --apksigner-out "$OUT/apksigner.txt" --apksigner-rc "$ARC" --native-rc "$NRC" --budget "$REL/budget.properties" --out "$OUT/receipt.json"
 vrc=$?
 set -e
@@ -340,5 +371,10 @@ if [[ "$MODE" == prod ]]; then
   tool ledger-append --receipt "$OUT/receipt.json" --ledger "$REL/versions.tsv"
   log "다음(조정자): Play Console 비공개 테스트 트랙에 $AAB 를 올린다(관리형 게시). 판 장부 변경을 version.properties 다음 판과 함께 커밋한다."
   log "서버 채널(사용자 동석): $SELF publish-sql --receipt $OUT/receipt.json --min-build <N>"
+fi
+if [[ "$MODE" == qa ]]; then
+  log "QA 시험 판 — Play 에 올리지 않는다(버리는 키 서명 · AAB 없음 · 장부 없음). 에뮬레이터 설치는 사람 동석으로."
+  echo "release-android: qa ok versionCode=$VC duels=$DUELS apk=$APK receipt=$OUT/receipt.json"
+  exit 0
 fi
 echo "release-android: $MODE ok versionCode=$VC duels=$DUELS aab=$AAB apk=$APK receipt=$OUT/receipt.json"

@@ -9,7 +9,8 @@ import Testing
 // 본문 정규 JSON). Kotlin 은 같은 이름의 호출을 MockEngine 으로 녹음해 대조한다 — **레지스트리에 없는 이름은 "미이식"으로 빨강**.
 //
 // 빠짐 금지: `allServiceMethods()` 가 Swift 소스에서 SupabaseWorkService 의 메서드 이름을 긁어, 모든 이름이 case(접두가 같은 id)
-// · 갈래 밖 태그(H 맥 전용 · I AI 리밋 쓰기 · admin 운영자 — G §2-3 "H·I 몫은 태그로 뺀다") · 내부 도우미 중 하나임을 단언한다.
+// · 갈래 밖 태그(H 맥 전용 · I AI 리밋 쓰기 · admin 운영자 — G §2-3 "H·I 몫은 태그로 뺀다" · mac · g1 판 10 공용 층 — excludedMethods 머리 주석)
+// · 내부 도우미 중 하나임을 단언한다.
 // 새 RPC 가 생기면 이 시험이 먼저 빨갛다.
 
 /// 응답 대본(차례대로 쓰고, 끝나면 200 `{}`). 길(route)이 있으면 차례 대신 요청 모양으로 고른다(동시에 떠나는 요청).
@@ -808,6 +809,12 @@ struct GoldenExportWireRequests {
     /// 보류 §8-16), I = AI 리밋 쓰기·맥 고르개(데스크톱 토큰·리밋), admin = 운영자 신고 관리(C§9-7 기본 제외).
     /// 파일 단위로 빼면 그 파일의 **폰이 부르는 읽기**까지 빠진다(fetchAILimitMainDeviceID 가 그랬다) — 그래서 이름마다 적고,
     /// 폰 소스(CheckMobileKit · CheckMobileShared)가 부르는 이름은 태그할 수 없다(아래 단언).
+    /// mac = 맥 전용 기능(판 8 — 폰 다음 판 후보). g1 = 판 10 그룹 개편 공용 층(07977584). **g1 만 뜻이 다르다**: 다른 태그는
+    /// '폰·Android 가 안 쓰는 몫'이라는 주장이지만 g1 은 Android 판 10 이 **쓰는** 함수다 — WBS WP-20 ① 로 계약 골든 대신 Kotlin 전용
+    /// 시험(계약서 server-contract.md 를 보고 짠 것)이 잠근다. 아이폰이 아직 부르지 않아 아래 단언을 지나고, 부르기 시작하면 빨개져 case 로 옮긴다.
+    /// 빠짐 검사는 **이름 단위**다 — 기존 case 이름의 새 겹이름(overload)은 태그 없이 지난다. 07977584 의 판 10 겹이름 아홉
+    /// (fetchClientRelease(for:) · signUp(…termsVersion:) · CheckCore registerDevice(…platform:…) · fetchTokenBoard · fetchMiniGameBoard ·
+    /// fetchMiniGameAllTimeBoard 의 scope 겹이름 각 둘 · fetchMiniGameYesterdayWinner(…scope:…))도 g1 과 같은 몫이다(요청 대조 없음).
     static let excludedMethods: [String: String] = [
         "startWork": "H", "stopWork": "H", "heartbeat": "H", "upsertStatusDevice": "H", "reportDeviceInput": "H",
         "closeAbandonedSessions": "H", "awaySync": "H", "makeWorkTickRequest": "H", "workTick": "H", "reopenSession": "H",
@@ -923,7 +930,8 @@ struct GoldenExportWireRequests {
         #expect(missing.isEmpty, "요청 골든에 없는 서비스 메서드: \(missing)")
         let unknownTags = Set(Self.excludedMethods.keys).subtracting(methods.map(\.0))
         #expect(unknownTags.isEmpty, "서비스에 없는 태그 이름(오타·삭제): \(unknownTags.sorted())")
-        // 폰이 부르는 메서드는 태그로 뺄 수 없다 — 태그는 '폰·Android 가 안 쓰는 몫'이라는 주장이다.
+        // 폰이 부르는 메서드는 태그로 뺄 수 없다 — 태그는 '폰·Android 가 안 쓰는 몫'이라는 주장이다(g1 은 예외로 '아이폰이 아직 안 부르는
+        // 판 10 몫 — Android 는 Kotlin 전용 시험'이다 · excludedMethods 머리 주석).
         let phoneTagged = try Self.phoneCalledNames(Set(Self.excludedMethods.keys))
         #expect(phoneTagged.isEmpty, "폰 소스가 부르는데 갈래 밖으로 태그한 메서드: \(phoneTagged.sorted())")
         let caseIDs = Set(Self.calls.map(\.id))

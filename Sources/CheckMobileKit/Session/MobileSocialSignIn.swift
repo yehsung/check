@@ -2,6 +2,7 @@ import CheckCore
 import CryptoKit
 import Foundation
 import Observation
+import OSLog
 
 // 구글 · 애플 로그인(1.0.20 · 명세 14-1 · 14-2 · 계약 §13-5 · §13-6 M · 공용 층 `SocialAuth.swift`).
 //
@@ -129,7 +130,8 @@ package final class MobileSocialSignInStore {
         defer { if working == .apple { working = nil } }
         guard let nonce = appleNonce else { return }
         appleNonce = nil
-        if error != nil {
+        if let error {
+            Self.logFailure("apple-authorize", error)
             notice = MobileSocialText.failed
             return
         }
@@ -139,8 +141,20 @@ package final class MobileSocialSignInStore {
             let signedIn = try await service.exchangeIDToken(provider: .apple, idToken: idToken, nonce: nonce.raw)
             session.adoptSignedInSession(signedIn, email: "")
         } catch {
+            Self.logFailure("apple-exchange", error)
             notice = MobileSocialText.failed
         }
+    }
+
+    nonisolated static let logger = Logger(subsystem: "com.yehsung.aingcheck", category: "social")
+
+    /// 실패 한 줄의 원인(오류 갈래 · 번호와 그 밑 오류 갈래 · 번호만 — 토큰 · 코드 · 메일은 싣지 않는다). 실기기 시험에서 애플이 준 오류를 가리려고(11-27).
+    nonisolated static func logFailure(_ stage: String, _ error: Error) {
+        let ns = error as NSError
+        let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+        let underText = under.map { "\($0.domain)#\($0.code)" } ?? "-"
+        let service = (error as? SupabaseWorkServiceError).map { "\($0)" } ?? "-"
+        logger.error("social failed stage=\(stage, privacy: .public) error=\(ns.domain, privacy: .public)#\(ns.code, privacy: .public) under=\(underText, privacy: .public) service=\(service, privacy: .public)")
     }
 
     // MARK: 구글(브라우저 PKCE)
@@ -200,6 +214,7 @@ package final class MobileSocialSignInStore {
                 let signedIn = try await service.exchangeIDToken(provider: .apple, idToken: credential.idToken, nonce: nonce.raw)
                 return .reauthenticated(signedIn, appleAuthorizationCode: credential.authorizationCode)
             } catch {
+                Self.logFailure("apple-reauth", error)
                 return .failed(MobileSocialText.reauthFailed(.apple))
             }
         case .google:

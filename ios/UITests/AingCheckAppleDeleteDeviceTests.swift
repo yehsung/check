@@ -50,6 +50,40 @@ final class AingCheckAppleDeleteDeviceTests: XCTestCase {
         step("hide-my-email not found — person chooses")
     }
 
+    /// 애플 창의 [로그인]/[계속]을 눌러 Face ID 단계로 넘긴다(이미 이어진 애플 ID 면 '이메일 가리기' 없이 이름 + [로그인]만 보인다 — 11-26 23:21 녹화).
+    /// 시스템 쪽(springboard)에서 먼저 찾고, 앱 트리에 붙은 경우엔 'Apple로 로그인' 제목 아래의 **눌리는** [로그인]만 누른다(앱의 이메일 [로그인]은 시트에 가려 안 눌린다).
+    private func tapSheetContinue(_ app: XCUIApplication) {
+        // 11-27 01:17 기기 로그: 자동 누름 뒤에도 애플은 인증을 내줬다(원인은 시험판에 서버 설정 파일이 빠진 것 — 빌드 전에
+        // ios/scripts/sync-local-config.sh 필수). 기본은 시험이 누르고, AING_APPLE_AUTOTAP=0 이면 사람이 누른다.
+        guard ProcessInfo.processInfo.environment["AING_APPLE_AUTOTAP"] != "0" else {
+            step("sheet-continue left to person")
+            return
+        }
+        let labels = ["로그인", "계속", "Continue", "Sign In", "Sign in"]
+        for label in labels {
+            let button = springboard.buttons[label]
+            if button.exists && button.isHittable {
+                button.tap()
+                step("sheet-continue tapped (springboard \(label))")
+                return
+            }
+        }
+        let title = app.staticTexts["Apple로 로그인"]
+        if title.exists {
+            for label in labels {
+                let hits = app.buttons.matching(identifier: label).allElementsBoundByIndex
+                    .filter { $0.exists && $0.isHittable && $0.frame.minY > title.frame.maxY }
+                if let hit = hits.last {
+                    hit.tap()
+                    step("sheet-continue tapped (app \(label))")
+                    return
+                }
+            }
+        }
+        step("sheet-continue not found — person taps")
+        print("STEP-DUMP springboard\n\(springboard.debugDescription)")
+    }
+
     @MainActor
     func testAppleSignInThenDeleteAccount() throws {
         guard ProcessInfo.processInfo.environment["AING_APPLE_DELETE"] == "1" else {
@@ -76,10 +110,18 @@ final class AingCheckAppleDeleteDeviceTests: XCTestCase {
         step("apple-sheet-1 shown — waiting for Face ID")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         tryHideMyEmail()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        tapSheetContinue(app)
 
         let nicknameTitle = app.staticTexts["별명을 정해 주세요"]
-        guard let afterSignIn = waitAny([nicknameTitle, tabBar], timeout: 60 * 30) else {
+        // 앱의 실패 한 줄(애플이 오류를 주었거나 교환 실패) — 30분을 기다리지 않고 바로 멈춘다(원인은 앱 로그 'social failed').
+        let signInFailed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "로그인하지 못했어요")).firstMatch
+        guard let afterSignIn = waitAny([nicknameTitle, tabBar, signInFailed], timeout: 60 * 30) else {
             step("TIMEOUT sign-in"); XCTFail("30분 안에 애플 로그인이 끝나지 않았다"); return
+        }
+        if afterSignIn == signInFailed {
+            step("SIGNIN FAILED notice shown")
+            XCTFail("앱이 애플 로그인을 마치지 못했다(앱 로그 social failed 참고)"); return
         }
         step("signed-in")
 
@@ -133,6 +175,8 @@ final class AingCheckAppleDeleteDeviceTests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         confirm.tap()
         step("apple-sheet-2 shown — waiting for Face ID")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        tapSheetContinue(app)
 
         let loginAgain = app.buttons["애플로 계속하기"]
         let failureNotice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "지우지 않았어요", "지우지 못했어요")).firstMatch

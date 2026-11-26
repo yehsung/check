@@ -41,7 +41,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportRules
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.stores.games.DuelReportRoute
 import com.yehsung.aingcheck.core.stores.games.DuelReportTarget
 import com.yehsung.aingcheck.core.stores.games.submitDuelReport
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
@@ -57,6 +59,7 @@ import com.yehsung.aingcheck.ui.screens.messages.ReportBlockMenuButton
 import com.yehsung.aingcheck.ui.screens.messages.SuspendedReportPanel
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonSize
+import com.yehsung.aingcheck.ui.screens.groups.GroupReportDetailArea
 import com.yehsung.aingcheck.ui.screens.session.kit.AingTextInput
 import com.yehsung.aingcheck.ui.screens.session.kit.GroupRow
 import com.yehsung.aingcheck.ui.screens.session.kit.InlineNotice
@@ -169,7 +172,10 @@ fun DuelReportSheet(
     val scope = rememberCoroutineScope()
     DisposableEffect(store) { onDispose { store.reportSheetDidDisappear() } }
     val detailText = detail.text.toString()
-    val canSubmit = BlockReportRules.canSubmitReport(reason != null, detailText, store.isSendingReport)
+    // 〔다듬기 3〕 group 길(report_target)은 그룹 길 신고 한 벌 — 직접 적기는 '기타'일 때만(200자 · 넘치면 보내지 않음). legacy 는 판 9 그대로.
+    val groupPath = DuelReportRoute.usesReportTarget(store.context.serverGate.stateFlow.collectAsState().value.isGroupMode)
+    val canSubmit = if (groupPath) GroupReportRules.canSubmit(reason, detailText, store.isSendingReport)
+    else BlockReportRules.canSubmitReport(reason != null, detailText, store.isSendingReport)
 
     fun close() {
         if (!store.isSendingReport) onClose()
@@ -220,17 +226,21 @@ fun DuelReportSheet(
                     }
                 }
             }
-            Header(BlockReportText.reportDetailHeader)
-            AingTextInput(
-                detail, BlockReportText.reportDetailPlaceholder,
-                Modifier.fillMaxWidth().heightIn(min = 110.dp).background(colors.fill, RoundedCornerShape(AingDimens.innerRadius)).padding(12.dp),
-                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
-                enabled = !store.isSendingReport,
-            )
-            BlockReportRules.detailCounterText(detailText)?.let { counter ->
-                Text(counter, style = MaterialTheme.typography.labelMedium,
-                    color = if (BlockReportRules.isDetailOverflowing(detailText)) colors.danger else colors.label2,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            if (groupPath) {
+                GroupReportDetailArea(reason, detail, enabled = !store.isSendingReport)
+            } else {
+                Header(BlockReportText.reportDetailHeader)
+                AingTextInput(
+                    detail, BlockReportText.reportDetailPlaceholder,
+                    Modifier.fillMaxWidth().heightIn(min = 110.dp).background(colors.fill, RoundedCornerShape(AingDimens.innerRadius)).padding(12.dp),
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
+                    enabled = !store.isSendingReport,
+                )
+                BlockReportRules.detailCounterText(detailText)?.let { counter ->
+                    Text(counter, style = MaterialTheme.typography.labelMedium,
+                        color = if (BlockReportRules.isDetailOverflowing(detailText)) colors.danger else colors.label2,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                }
             }
             InsetGroup(Modifier.background(colors.background, RoundedCornerShape(AingDimens.groupRadius))) {
                 GroupRow(dividerInset = null, minHeight = AingDimens.rowHeightTwoLine) {

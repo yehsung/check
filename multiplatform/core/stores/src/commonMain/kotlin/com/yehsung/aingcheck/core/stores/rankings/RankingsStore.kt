@@ -21,6 +21,9 @@ import com.yehsung.aingcheck.core.rules.insights.TeamLeagueWeekNavigator
 import com.yehsung.aingcheck.core.rules.insights.TokenBoardMonthNavigator
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
+import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
@@ -550,35 +553,52 @@ class RankingsStore(
      */
     fun canReport(entry: TeamLeaderboardEntry): Boolean = groupsOpen && reportAvailable && !isMine(entry) && !entry.showsHiddenName
 
-    /** '그룹 이름 신고' — `report_target('team_name', p_reason, p_team_id)`(기본값 있는 칸은 값이 있을 때만). */
-    fun reportGroupName(teamID: String, reason: ContentReportReason): Job? {
-        if (!groupsOpen || !reportAvailable) return null
+    /**
+     * '그룹 이름 신고' — `report_target('team_name', p_reason, p_team_id[, p_detail])`(기본값 있는 칸은 값이 있을 때만). 보냈으면(ok) true — 시트는 그때만 닫는다.
+     * 〔다듬기 3〕 이유는 서버 넷 · '기타'면 직접 적기(200자 — 넘치면 보내지 않음, [GroupReportRules]) · 결과 문구는 [GroupReportText] 표 ·
+     * 정지된 계정은 보내지 않는다(시트는 제보 탭 안내). 왕복은 스토어 범위에서 돈다(시트가 닫혀도 결과 한 줄은 선다).
+     */
+    suspend fun reportGroupName(teamID: String, reason: ContentReportReason, detail: String = ""): Boolean {
+        if (!groupsOpen || !reportAvailable) return false
+        if (context.serverGate.isSuspended) {
+            leagueNotice = BlockReportText.reportSuspended
+            leagueNoticeIsError = true
+            return false
+        }
+        GroupReportRules.overflowNotice(reason, detail)?.let {
+            leagueNotice = it
+            leagueNoticeIsError = true
+            return false
+        }
         val generation = context.generation
-        val job = scope.launch {
+        val payload = GroupReportRules.detailPayload(reason, detail)
+        val job = scope.async {
             val message = try {
                 val response = context.withSessionRetry { s ->
-                    context.service.reportTarget(s.accessToken, kind = ReportTargetKind.teamName, teamID = teamID, reason = reason.rawValue)
+                    context.service.reportTarget(s.accessToken, kind = ReportTargetKind.teamName, teamID = teamID, reason = reason.rawValue, detail = payload)
                 }
-                if (generation != context.generation) return@launch
+                if (generation != context.generation) return@async false
                 if (response == null) {
                     reportAvailable = false
-                    GroupListText.reportFailed
+                    GroupReportText.retryLater
                 } else {
-                    GroupListText.reportResult(response.status)
+                    GroupReportText.result(response.status)
                 }
             } catch (error: Throwable) {
-                if (generation != context.generation) return@launch
+                if (generation != context.generation) return@async false
                 when (AuthErrorRules.classify(error)) {
-                    AuthErrorDisposition.cancelled -> return@launch
+                    AuthErrorDisposition.cancelled -> return@async false
                     AuthErrorDisposition.transient -> GroupListText.network
-                    AuthErrorDisposition.fatal -> GroupListText.reportFailed
+                    AuthErrorDisposition.fatal -> GroupReportText.retryLater
                 }
             }
+            val sent = message == GroupReportText.done
             leagueNotice = message
-            leagueNoticeIsError = message != GroupListText.reportDone
+            leagueNoticeIsError = !sent
+            sent
         }
         inflight += job
-        return job
+        return job.await()
     }
 
     fun dismissLeagueNotice() {

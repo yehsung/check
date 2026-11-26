@@ -29,15 +29,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,6 +58,8 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -67,8 +70,8 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
 import com.yehsung.aingcheck.core.stores.rankings.isPastWeek
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
-import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
+import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
 import com.yehsung.aingcheck.core.wire.CenterLabel
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
@@ -133,6 +136,8 @@ fun RankingsScreen(
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
     isPhone: Boolean = false,
+    /** 〔다듬기 3〕 사람별 순위 줄(내 줄 빼고)을 누르면 뜨는 사람 시트의 재료(폰 조립). null 이면 줄을 누를 수 없다(Windows · 스냅숏). */
+    person: RankingsPersonDeps? = null,
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
@@ -163,7 +168,7 @@ fun RankingsScreen(
         }
         Box(Modifier.testTag(RankingsTags.SECTION_PREFIX + store.board.rawValue)) {
             when (store.board) {
-                RankingsBoard.league -> if (store.showsPeople) PersonRankingSection(store, me, scope) else RankingsLeagueSection(store, scope)
+                RankingsBoard.league -> if (store.showsPeople) PersonRankingSection(store, me, scope, person) else RankingsLeagueSection(store, scope)
                 RankingsBoard.tokens -> RankingsTokenSection(store, me, scope)
                 RankingsBoard.minigame -> RankingsMiniGameSection(store, me, scope, isPhone)
             }
@@ -275,14 +280,24 @@ internal fun RankRow(
     description: String,
     /** 〔판 10〕 줄 안 단추(신고 깃발)를 화면 읽기에 열어 두는 자리 — 줄은 한 문장으로 읽히므로 단추는 사용자 지정 동작으로 건다. */
     actions: List<CustomAccessibilityAction> = emptyList(),
+    /** 〔다듬기 3〕 줄을 누르면(사람별 순위의 사람 시트). null 이면 누를 수 없는 줄 — 그림은 같다. */
+    onClick: (() -> Unit)? = null,
+    tag: String? = null,
 ) {
     val colors = AingTheme.colors
     val divider = if (isLast) RowDivider.None else RowDivider.Inset(AingDimens.cardPadding + 24.dp + 10.dp + faceBase + 10.dp)
+    val tap = onClick
+    val tapped = if (tap != null) Modifier.clickable(role = Role.Button, onClick = tap) else Modifier
     Box(
-        Modifier.fillMaxWidth().background(if (isMine) colors.accentTint else Color.Transparent).clearAndSetSemantics {
-            contentDescription = description
-            if (actions.isNotEmpty()) customActions = actions
-        },
+        Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .background(if (isMine) colors.accentTint else Color.Transparent).then(tapped).clearAndSetSemantics {
+                contentDescription = description
+                if (actions.isNotEmpty()) customActions = actions
+                if (tap != null) {
+                    role = Role.Button
+                    onClick(label = null) { tap(); true }
+                }
+            },
     ) {
         GroupRow(divider = divider, minHeight = minHeight, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = AingDimens.cardPadding, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -322,6 +337,7 @@ internal fun StepperArrow(icon: AppIcon, label: String, enabled: Boolean, action
 
 // ---------------------------------------------------------------- 팀 리그
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
     val colors = AingTheme.colors
@@ -331,6 +347,7 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
     val state = store.leagueState
     val isPast = store.isLeaguePastWeek
     var reporting by remember { mutableStateOf<TeamLeaderboardEntry?>(null) }
+    var reportSending by remember { mutableStateOf(false) }
     Column {
         SectionHeader(store.leagueTitle) {
             if (store.showsLeagueWeekNavigation) {
@@ -365,7 +382,10 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
                 entries.forEachIndexed { index, entry ->
                     LeagueRow(
                         store.leagueDisplayRank(index, entry), entry, store.isMine(entry), store.isPrivateOurs(entry), index == entries.lastIndex, now,
-                        onReport = if (store.canReport(entry)) ({ reporting = entry }) else null,
+                        onReport = if (store.canReport(entry)) ({
+                            store.dismissLeagueNotice()
+                            reporting = entry
+                        }) else null,
                         groupWording = groupWording,
                     )
                 }
@@ -373,32 +393,33 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
         }
     }
     reporting?.let { target ->
-        GroupNameReportDialog(RankingsText.leagueName(target), onDismiss = { reporting = null }) { reason ->
-            reporting = null
-            store.reportGroupName(target.id, reason)
+        // 〔다듬기 3〕 공개 찾기와 같은 그룹 이름 신고 시트(이유 넷 · '기타' 직접 적기 200자) — 보냈으면 닫히고 결과는 위 한 줄.
+        ModalPresenceMark()
+        ModalBottomSheet(
+            onDismissRequest = { if (!reportSending) reporting = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surface,
+        ) {
+            GroupReportSheet(
+                title = GroupListText.reportTitle,
+                isSending = reportSending,
+                notice = store.leagueNotice?.takeIf { store.leagueNoticeIsError },
+                quote = "‘${RankingsText.leagueName(target)}’",
+                lede = GroupListText.reportBody,
+                suspended = store.context.serverGate.isSuspended,
+                key = "team_name:${target.id}",
+                onSubmit = { reason, detail ->
+                    reportSending = true
+                    scope.launch {
+                        val sent = store.reportGroupName(target.id, reason, detail)
+                        reportSending = false
+                        if (sent) reporting = null
+                    }
+                },
+                onClose = { reporting = null },
+            )
         }
     }
-}
-
-/** 〔판 10〕 '그룹 이름 신고' 이유 고르기(공개 찾기와 같은 글 · 같은 이유 목록). */
-@Composable
-private fun GroupNameReportDialog(name: String, onDismiss: () -> Unit, onReport: (ContentReportReason) -> Unit) {
-    ModalPresenceMark()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(GroupListText.reportTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("‘$name’", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                Text(GroupListText.reportBody, style = MaterialTheme.typography.bodySmall)
-                for (reason in ContentReportReason.entries) {
-                    TextButton(onClick = { onReport(reason) }, modifier = Modifier.fillMaxWidth()) { Text(reason.label) }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(GroupListText.reportCancel) } },
-    )
 }
 
 @Composable

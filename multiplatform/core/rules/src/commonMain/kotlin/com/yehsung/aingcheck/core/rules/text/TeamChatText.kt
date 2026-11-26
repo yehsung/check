@@ -126,20 +126,14 @@ object TeamChatText {
     const val reportAction = "신고"
     const val blockAction = "차단"
     const val copyAction = "복사"
-    const val reportTitle = "이 글 신고하기"
+    /** 〔다듬기 3〕 시트 제목 · 결과 문구는 그룹 길 신고 한 벌([GroupReportText] — 아이폰 1.0.20 과 같은 글자). 대화방은 group 모드에만 있다. */
+    const val reportTitle = GroupReportText.messageTitle
     const val reportLede = "이 글을 신고해요. 운영자만 봅니다."
-    const val reportSent = BlockReportText.reportSentNotice
-    const val reportRateLimited = "오늘은 신고를 더 보낼 수 없어요. 내일 다시 시도해 주세요"
-    const val reportFailed = "신고를 보내지 못했어요. 잠시 후 다시 시도해 주세요"
+    const val reportSent = GroupReportText.done
+    const val reportRateLimited = GroupReportText.rateLimited
+    const val reportFailed = GroupReportText.retryLater
     fun blocked(name: String): String = BlockReportText.blockedNotice(name)
 
-    /** `report_target` 응답 status → 한 줄(ok 면 접수 문구). 상태값은 report_content 와 같음 + invalid. */
-    fun reportNotice(status: String?): String = when (status) {
-        RPCStatus.ok -> reportSent
-        RPCStatus.rateLimit -> reportRateLimited
-        RPCStatus.tooLong -> BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength)
-        RPCStatus.invalidReason -> BlockReportText.reportReasonRequired
-        RPCStatus.notEnabled -> notEnabled
-        else -> reportFailed
-    }
+    /** `report_target` 응답 status → 한 줄(ok 면 [reportSent]) — [GroupReportText.result] 표 그대로. */
+    fun reportNotice(status: String?): String = GroupReportText.result(status)
 }

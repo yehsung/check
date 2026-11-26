@@ -65,6 +65,7 @@ import com.yehsung.aingcheck.android.screens.messages.ReportSubject
 import com.yehsung.aingcheck.ui.screens.messages.LocalOpenFeedback
 import com.yehsung.aingcheck.core.stores.messages.ReportRoute
 import com.yehsung.aingcheck.ui.screens.messages.MessagesReportTarget
+import com.yehsung.aingcheck.ui.screens.rankings.RankingsPersonDeps
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsScreenRules
 import com.yehsung.aingcheck.ui.shop.MeCakeGiftReopenRow
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -169,7 +170,7 @@ fun TabsNavHost(
         } else {
             // 7차 조립(K11): 순위 · 게임 · 나 탭과 설명 시트를 화면 갈래 진입 함수로(assembly-all §1).
             val navigator = ShellNavigator(navController)
-            rankingsGraph(app)
+            rankingsGraph(app, openRoute)
             gamesGraph(app, navController, navigator, open, onTabBarHidden)
             meGraph(app, navController, open)
             dialog<Dest.NotificationPrimerSheet> {
@@ -327,7 +328,7 @@ private fun NavGraphBuilder.meGraph(open: (Any) -> Unit) =
 
 // ---------- 7차 조립(K11) — 순위(W3-b) · 게임(W4-a · W4-b) · 나(W3-b · W4-c · W5-c) ----------
 
-private fun NavGraphBuilder.rankingsGraph(app: AppScreens) =
+private fun NavGraphBuilder.rankingsGraph(app: AppScreens, openRoute: (AingRoute) -> Unit) =
     navigation<Dest.RankingsGraph>(startDestination = Dest.RankingsHome()) {
         shellScreen<Dest.RankingsHome> {
             val p = app.phone
@@ -339,7 +340,11 @@ private fun NavGraphBuilder.rankingsGraph(app: AppScreens) =
                 nowCard = p.now.myCard(p.environment.clock.now()),
                 snapshotMood = snapshot?.rankingsMood(),
             )
-            RankingsRouteScreen(store = p.rankings, boardArg = it.toRoute<Dest.RankingsHome>().board, me = me)
+            // 〔다듬기 3〕 사람별 순위 줄 → 사람 시트: [메시지 보내기]는 메시지 탭의 그 사람 대화로(셸 라우트 — 탭별 스택에 쌓는다).
+            val person = remember(p.messages) {
+                RankingsPersonDeps(p.messages) { peer -> AingRoute.safeId(peer)?.let { id -> openRoute(AingRoute.Message(id)) } }
+            }
+            RankingsRouteScreen(store = p.rankings, boardArg = it.toRoute<Dest.RankingsHome>().board, me = me, person = person)
         }
     }
 

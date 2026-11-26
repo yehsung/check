@@ -13,6 +13,8 @@ import com.yehsung.aingcheck.core.rules.text.BlockReportFailure
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.rules.text.ContentReportDetail
+import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.rules.text.ServiceErrorFacts
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
@@ -155,7 +157,10 @@ data class ReportRoute(val kind: String, val ref: String? = null, val teamID: St
     }
 }
 
-/** 〔판 10 · WP-17〕 신고 응답 status → 시트 한 줄(null = 보냈다). report_content · report_target 이 같은 낱말을 쓴다(§13-6 J — + invalid). */
+/**
+ * 〔판 10 · WP-17〕 신고 응답 status → 시트 한 줄(null = 보냈다). report_content · report_target 이 같은 낱말을 쓴다(§13-6 J — + invalid).
+ * 〔다듬기 3〕 이 표는 **report_content 길**(legacy · 1:1 사람 · 메시지 신고)만 쓴다 — report_target 길(group)의 문구는 [GroupReportText] 표다.
+ */
 object MessagesReportRules {
     /**
      * - `ok` · **status 를 못 읽음(null)** → 보냈다(2xx 본문 모양이 성공을 실패로 만들지 않는다 — 판 9 는 본문을 통째로 버렸다).
@@ -188,6 +193,8 @@ val MessagesStore.reportOpensFeedbackInstead: Boolean get() = isSendSuspended
  *  · 〔판 10 · WP-17〕 [route] 가 있고 group 모드면 `report_target`. 거기에는 차단 칸이 없어 '신고하면서 차단'은 **신고가 받아들여진 뒤** `block_user` 를
  *    따로 부른다(§13-7 '신고는 차단보다 먼저' — 차단한 뒤에는 profile 신고가 invalid). 함수가 없는 서버(PGRST202)면 `report_content` 로 한 번 접는다.
  *  · 〔판 10 · WP-17〕 응답 status 를 읽는다 — `rate_limit` · `invalid` 등은 거절이다(판 9 는 본문을 버려 '신고를 접수했어요'를 띄웠다). 거절이면 차단도 하지 않는다.
+ *  · 〔다듬기 3〕 report_target 길(group)은 그룹 길 신고 한 벌을 따른다: 직접 적기는 '기타'일 때만 싣고(200자 — 넘치면 보내지 않음) · 결과 문구는
+ *    [GroupReportText] 표(ok '신고를 받았어요 · 운영자가 확인해요' …). report_content 길(legacy · 1:1)의 문구는 판 9 그대로(Swift 골든).
  *  · 정지된 계정은 보내지 않는다(시트가 제보 탭 안내로 바뀐다 — [reportOpensFeedbackInstead]).
  */
 suspend fun MessagesStore.submitReport(
@@ -207,7 +214,14 @@ suspend fun MessagesStore.submitReport(
         reportNotice = BlockReportText.reportReasonRequired
         return false
     }
-    if (!ContentReportDetail.isWithinLimit(detail)) {
+    val groupPath = route != null && MessagesReportRules.usesReportTarget(isGroupMode, route)
+    // 〔다듬기 3〕 group 길은 '기타'일 때만 직접 적기를 잰다 · 싣는다(숨은 칸의 글은 보내지 않는다). legacy 길은 판 9 그대로.
+    if (groupPath) {
+        GroupReportRules.overflowNotice(reason, detail)?.let {
+            reportNotice = it
+            return false
+        }
+    } else if (!ContentReportDetail.isWithinLimit(detail)) {
         reportNotice = BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength)
         return false
     }
@@ -215,9 +229,9 @@ suspend fun MessagesStore.submitReport(
     isSendingReport = true
     reportNotice = null
     val service = context.service
-    val payload = ContentReportDetail.payload(detail)
+    val payload = if (groupPath) GroupReportRules.detailPayload(reason, detail) else ContentReportDetail.payload(detail)
     // ── report_target(group + 넓힌 대상) ──
-    if (route != null && MessagesReportRules.usesReportTarget(isGroupMode, route)) {
+    if (route != null && groupPath) {
         val response = try {
             context.withSessionRetry { session ->
                 service.reportTarget(
@@ -228,19 +242,19 @@ suspend fun MessagesStore.submitReport(
         } catch (error: Throwable) {
             if (generation != context.generation) return false
             isSendingReport = false
-            BlockReportRules.notice(blockFailure(error), BlockReportAction.report)?.let { reportNotice = it }
+            GroupReportText.failure(blockFailure(error))?.let { reportNotice = it }
             return false
         }
         if (generation != context.generation) return false
         if (response != null) {
             isSendingReport = false
-            MessagesReportRules.notice(response.status, carriesSubject = route.ref != null)?.let {
+            GroupReportText.refusal(response.status)?.let {
                 reportNotice = it
                 return false
             }
             // 신고가 받아들여진 뒤에만 차단한다(확인을 지난 시트의 '신고하면서 차단' — 낙관적으로 숨기고 block_user 를 띄운다).
             if (alsoBlock) blockPeer(peerID)
-            blockNotice = BlockReportText.reportSentNotice
+            blockNotice = GroupReportText.done
             blockNoticeIsError = false
             return true
         }
@@ -277,6 +291,60 @@ suspend fun MessagesStore.submitReport(
         BlockReportRules.notice(blockFailure(error), BlockReportAction.report)?.let { reportNotice = it }
         false
     }
+}
+
+/**
+ * 〔판 10 · 다듬기 3〕 사람 신고 — 그룹 화면 사람별 순위 줄(내 줄 빼고)의 사람 시트 [신고] · [신고하고 차단](아이폰 1.0.20 GroupPersonSheet).
+ * `report_target(p_kind='profile', p_reason, p_target_user, p_detail)` — **`p_ref` · `p_team_id` 는 싣지 않는다**(초안 profile 갈래가 쓰지 않는다).
+ *  · 이유는 서버 넷 · '기타'일 때만 직접 적기(200자 — 넘치면 보내지 않고 '자세한 내용은 200자까지예요', 자르지 않는다) · 빈 글은 null.
+ *  · [alsoBlock]([신고하고 차단]) 이면 **신고가 ok 로 돌아온 뒤에만** [blockPeer] 를 부른다(§13-7 '신고는 차단보다 먼저' — 차단한 뒤엔 그 사람에게 닿지 않아
+ *    신고가 invalid). 신고가 거절되거나 실패하면 차단하지 않는다.
+ *  · 결과 문구는 [GroupReportText] 표. 정지된 계정은 보내지 않는다(시트는 제보 탭 안내 — [reportOpensFeedbackInstead]).
+ *  · 함수가 없는 서버면 보내지 않고 '잠시 뒤 다시 시도해 주세요'(사람 시트는 group 모드 화면에만 선다 — 옛 길로 접지 않는다).
+ * 보냈으면 true — 시트는 그때만 닫는다.
+ */
+suspend fun MessagesStore.submitProfileReport(peerID: String, reason: ContentReportReason?, detail: String, alsoBlock: Boolean): Boolean {
+    if (!isSignedIn || peerID.isEmpty() || isSendingReport) return false
+    if (peerID.lowercase() == context.sessionStore.userID?.lowercase()) return false
+    if (reportOpensFeedbackInstead) {
+        reportNotice = BlockReportText.reportSuspended
+        return false
+    }
+    if (reason == null) {
+        reportNotice = BlockReportText.reportReasonRequired
+        return false
+    }
+    GroupReportRules.overflowNotice(reason, detail)?.let {
+        reportNotice = it
+        return false
+    }
+    val generation = context.generation
+    isSendingReport = true
+    reportNotice = null
+    val service = context.service
+    val payload = GroupReportRules.detailPayload(reason, detail)
+    val response = try {
+        context.withSessionRetry { session ->
+            service.reportTarget(session.accessToken, kind = ReportTargetKind.profile, targetUserID = peerID, reason = reason.rawValue, detail = payload)
+        }
+    } catch (error: Throwable) {
+        if (generation != context.generation) return false
+        isSendingReport = false
+        GroupReportText.failure(blockFailure(error))?.let { reportNotice = it }
+        return false
+    }
+    if (generation != context.generation) return false
+    isSendingReport = false
+    val refusal = if (response == null) GroupReportText.retryLater else GroupReportText.refusal(response.status)
+    if (refusal != null) {
+        reportNotice = refusal
+        return false
+    }
+    // 신고가 받아들여졌다 — 이제야 차단한다(낙관적으로 숨기고 block_user 를 띄운다 · 실패하면 숨김을 되돌리고 이유 한 줄).
+    if (alsoBlock) blockPeer(peerID)
+    blockNotice = GroupReportText.done
+    blockNoticeIsError = false
+    return true
 }
 
 /** 신고 시트가 닫혔다 — 실패 문구를 비운다. */

@@ -3,6 +3,7 @@
 // 〔판 10 · WP-07〕 그룹 화면 ① 글자(목록 · 만들기 · 공개 찾기 · 코드로 들어가기). WP-03 의 [GroupsText] 옆에 둔다(그 파일은 소속 줄 몫).
 package com.yehsung.aingcheck.core.stores.groups
 
+import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.wire.models.GroupJoinPolicy
 import com.yehsung.aingcheck.core.wire.models.GroupPreview
 import com.yehsung.aingcheck.core.wire.models.GroupRole
@@ -178,19 +179,16 @@ object GroupListText {
     const val waiting: String = "승인 기다리는 중"
 
     const val reportName: String = "그룹 이름 신고"
-    const val reportTitle: String = "이 그룹 이름을 신고할까요?"
+    /** 〔다듬기 3〕 제목 · 결과 문구는 그룹 길 신고 한 벌([GroupReportText] — 아이폰 1.0.20 과 같은 글자). */
+    const val reportTitle: String = GroupReportText.groupTitle
     const val reportBody: String = "운영자가 살펴보고 필요하면 이름을 가려요 · 이유를 골라 주세요"
     const val reportCancel: String = "그만두기"
-    const val reportDone: String = "신고했어요 · 운영자가 살펴볼게요"
-    const val reportRateLimited: String = "오늘은 더 신고할 수 없어요"
-    const val reportFailed: String = "신고하지 못했어요 · 잠시 뒤 다시 해 주세요"
+    const val reportDone: String = GroupReportText.done
+    const val reportRateLimited: String = GroupReportText.rateLimited
+    const val reportFailed: String = GroupReportText.retryLater
 
-    /** `report_target` 상태 → 한 줄(ok 는 [reportDone]). */
-    fun reportResult(status: String?): String = when (RPCStatus.recognized(status, RPCStatusWords.reportTarget)) {
-        RPCStatus.ok -> reportDone
-        RPCStatus.rateLimit -> reportRateLimited
-        else -> reportFailed
-    }
+    /** `report_target` 상태 → 한 줄(ok 는 [reportDone]) — [GroupReportText.result] 표 그대로. */
+    fun reportResult(status: String?): String = GroupReportText.result(status)
 
     // ---------------------------------------------------------------- 코드로 들어가기
 

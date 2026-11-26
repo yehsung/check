@@ -269,23 +269,55 @@ class GroupDiscoverStoreTest {
         store.appear()
         advanceUntilIdle()
         val target = store.items.single()
-        store.report(target, ContentReportReason.inappropriate)
+        // 〔다듬기 3〕 '기타'가 아니면 직접 적기는 싣지 않는다(키 셋 그대로).
+        assertTrue(store.report(target, ContentReportReason.inappropriate, "숨은 글"))
         advanceUntilIdle()
         val b = body(h.calls("report_target").single())
         assertEquals(setOf("p_kind", "p_reason", "p_team_id"), b.keys)
         assertEquals("team_name", b["p_kind"]!!.jsonPrimitive.content)
         assertEquals("inappropriate", b["p_reason"]!!.jsonPrimitive.content)
         assertEquals("p-1", b["p_team_id"]!!.jsonPrimitive.content)
-        assertEquals(GroupListText.reportDone, store.notice)
+        assertEquals("신고를 받았어요 · 운영자가 확인해요", store.notice)
         assertFalse(store.noticeIsError)
-        store.report(target, ContentReportReason.spam)
+        assertFalse(store.report(target, ContentReportReason.spam))
         advanceUntilIdle()
-        assertEquals(GroupListText.reportRateLimited, store.notice)
+        assertEquals("오늘은 더 신고할 수 없어요", store.notice)
         assertTrue(store.noticeIsError)
-        store.report(target, ContentReportReason.other)
+        assertFalse(store.report(target, ContentReportReason.other))
         advanceUntilIdle()
         assertFalse(store.reportAvailable, "함수 없는 서버 — 신고 단추를 숨긴다")
-        assertNull(store.report(target, ContentReportReason.other))
+        assertEquals("잠시 뒤 다시 시도해 주세요", store.notice)
+        assertFalse(store.report(target, ContentReportReason.other))
+        assertEquals(3, h.calls("report_target").size, "함수 없는 서버에 또 보냈다")
+        h.assertGroupClean()
+    }
+
+    /** 〔다듬기 3〕 '기타' 직접 적기: 실린다(앞뒤 공백 자름) · 200자를 넘기면 보내지 않고 '자세한 내용은 200자까지예요'(자르지 않는다) · invalid 는 '지금은 할 수 없어요'. */
+    @Test
+    fun reportOtherDetailIsCarriedAndOverflowIsNotSent(): Unit = runTest {
+        val reports = ArrayDeque(listOf(status("ok", ""","report_id":"rep-1""""), status("invalid")))
+        val (h, groups) = make(route = { r ->
+            when (r.rpcName) {
+                "team_public_list" -> page(listOf(item("p-1", "이상한 이름")))
+                "report_target" -> reports.removeFirst()
+                else -> null
+            }
+        })
+        val store = GroupDiscoverStore(groups)
+        store.appear()
+        advanceUntilIdle()
+        val target = store.items.single()
+        assertFalse(store.report(target, ContentReportReason.other, "가".repeat(201)))
+        assertEquals(0, h.calls("report_target").size, "200자를 넘긴 글을 보냈다")
+        assertEquals("자세한 내용은 200자까지예요", store.notice)
+        assertTrue(store.report(target, ContentReportReason.other, "  광고 이름이에요 "))
+        val b = body(h.calls("report_target").single())
+        assertEquals(setOf("p_kind", "p_reason", "p_team_id", "p_detail"), b.keys)
+        assertEquals("other", b["p_reason"]!!.jsonPrimitive.content)
+        assertEquals("광고 이름이에요", b["p_detail"]!!.jsonPrimitive.content)
+        assertFalse(store.report(target, ContentReportReason.other, ""))
+        assertFalse("p_detail" in body(h.calls("report_target").last()), "빈 직접 적기인데 키를 실었다")
+        assertEquals("지금은 할 수 없어요", store.notice)
         h.assertGroupClean()
     }
 

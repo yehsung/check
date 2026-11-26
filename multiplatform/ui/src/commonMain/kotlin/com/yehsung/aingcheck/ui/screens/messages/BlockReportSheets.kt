@@ -51,6 +51,8 @@ import com.yehsung.aingcheck.core.rules.text.AingStickerText
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdown
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.stores.messages.MessagesReportRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.ReportRoute
 import com.yehsung.aingcheck.core.stores.messages.reportOpensFeedbackInstead
@@ -62,6 +64,7 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonSize
+import com.yehsung.aingcheck.ui.screens.groups.GroupReportDetailArea
 import com.yehsung.aingcheck.ui.screens.session.kit.AingTextInput
 import com.yehsung.aingcheck.ui.screens.session.kit.GroupRow
 import com.yehsung.aingcheck.ui.screens.session.kit.InlineNotice
@@ -219,7 +222,12 @@ fun MessagesReportSheet(
     DisposableEffect(store) { onDispose { store.reportSheetDidDisappear() } }
 
     val detailText = detail.text.toString()
-    val canSubmit = BlockReportRules.canSubmitReport(reason != null, detailText, store.isSendingReport)
+    // 〔다듬기 3〕 group 길(넓힌 대상 → report_target)은 그룹 길 신고 한 벌 — 직접 적기는 '기타'일 때만(200자 · 넘치면 보내지 않음).
+    // legacy · 사람 · 메시지 신고(report_content)는 판 9 시트 그대로.
+    val gate = store.context.serverGate.stateFlow.collectAsState().value
+    val groupPath = MessagesReportRules.usesReportTarget(gate.isGroupMode, target.route)
+    val canSubmit = if (groupPath) GroupReportRules.canSubmit(reason, detailText, store.isSendingReport)
+    else BlockReportRules.canSubmitReport(reason != null, detailText, store.isSendingReport)
 
     fun close() {
         if (!store.isSendingReport) onClose()
@@ -241,8 +249,7 @@ fun MessagesReportSheet(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
         ) {
-            // 〔판 10 · WP-17〕 정지된 계정은 신고 대신 제보 탭(서버 문이 바뀌면 다시 그린다 — 서버 문은 StateFlow 다).
-            store.context.serverGate.stateFlow.collectAsState().value
+            // 〔판 10 · WP-17〕 정지된 계정은 신고 대신 제보 탭(서버 문이 바뀌면 다시 그린다 — 서버 문은 StateFlow 다 · 위 [gate]).
             if (store.reportOpensFeedbackInstead) {
                 SuspendedReportPanel(onClose)
                 return@Column
@@ -282,18 +289,22 @@ fun MessagesReportSheet(
                     }
                 }
             }
-            Header(BlockReportText.reportDetailHeader)
-            AingTextInput(
-                detail, BlockReportText.reportDetailPlaceholder,
-                Modifier.fillMaxWidth().heightIn(min = 110.dp).background(colors.fill, RoundedCornerShape(AingDimens.innerRadius)).padding(12.dp),
-                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
-                enabled = !store.isSendingReport,
-                tag = MessagesTags.REPORT_DETAIL,
-            )
-            BlockReportRules.detailCounterText(detailText)?.let { counter ->
-                Text(counter, style = MaterialTheme.typography.labelMedium,
-                    color = if (BlockReportRules.isDetailOverflowing(detailText)) colors.danger else colors.label2,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            if (groupPath) {
+                GroupReportDetailArea(reason, detail, enabled = !store.isSendingReport)
+            } else {
+                Header(BlockReportText.reportDetailHeader)
+                AingTextInput(
+                    detail, BlockReportText.reportDetailPlaceholder,
+                    Modifier.fillMaxWidth().heightIn(min = 110.dp).background(colors.fill, RoundedCornerShape(AingDimens.innerRadius)).padding(12.dp),
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
+                    enabled = !store.isSendingReport,
+                    tag = MessagesTags.REPORT_DETAIL,
+                )
+                BlockReportRules.detailCounterText(detailText)?.let { counter ->
+                    Text(counter, style = MaterialTheme.typography.labelMedium,
+                        color = if (BlockReportRules.isDetailOverflowing(detailText)) colors.danger else colors.label2,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                }
             }
             if (target.canBlock) {
                 InsetGroup(Modifier.background(colors.background, RoundedCornerShape(AingDimens.groupRadius))) {

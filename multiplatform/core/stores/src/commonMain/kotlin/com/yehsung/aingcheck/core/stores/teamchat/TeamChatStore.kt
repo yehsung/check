@@ -22,7 +22,8 @@ import com.yehsung.aingcheck.core.net.setMyGroupPrefs
 import com.yehsung.aingcheck.core.net.uploadGroupChatPhoto
 import com.yehsung.aingcheck.core.rules.text.BlockReportAction
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
-import com.yehsung.aingcheck.core.rules.text.ContentReportDetail
+import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
@@ -828,6 +829,7 @@ class TeamChatStore(
     /**
      * 글 하나 신고 — `report_target('team_chat', p_target_user = 보낸 사람, p_ref = message_id, p_team_id)`. 보냈으면 true(시트를 닫는다).
      * 함수가 없으면 [reportUnavailable] 로 [신고] 를 숨긴다.
+     * 〔다듬기 3〕 이유는 서버 넷 · '기타'일 때만 직접 적기를 싣는다(200자 — 넘치면 보내지 않음, [GroupReportRules]) · 결과 문구는 [GroupReportText] 표.
      */
     suspend fun report(teamID: String, message: TeamChatRowModel, reason: ContentReportReason?, detail: String): Boolean {
         if (!gateOpen || isReporting || message.isMine) return false
@@ -840,19 +842,20 @@ class TeamChatStore(
             setNotice(com.yehsung.aingcheck.core.rules.text.BlockReportText.reportReasonRequired, error = true)
             return false
         }
-        if (!ContentReportDetail.isWithinLimit(detail)) {
-            setNotice(com.yehsung.aingcheck.core.rules.text.BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength), error = true)
+        GroupReportRules.overflowNotice(reason, detail)?.let {
+            setNotice(it, error = true)
             return false
         }
         val generation = context.generation
         val reset = resetGeneration
         val service = context.service
+        val payload = GroupReportRules.detailPayload(reason, detail)
         isReporting = true
         return try {
             val response = context.withSessionRetry { s ->
                 service.reportTarget(
                     s.accessToken, kind = ReportTargetKind.teamChat, targetUserID = message.sender?.userId, ref = message.messageID.toString(),
-                    teamID = teamID, reason = reason.rawValue, detail = ContentReportDetail.payload(detail),
+                    teamID = teamID, reason = reason.rawValue, detail = payload,
                 )
             }
             if (!isCurrent(generation, reset)) return false
@@ -868,7 +871,7 @@ class TeamChatStore(
         } catch (e: Throwable) {
             if (!isCurrent(generation, reset)) return false
             isReporting = false
-            BlockReportRules.notice(BlockReportRules.classify(serviceErrorFacts(e)), BlockReportAction.report)?.let { setNotice(it, error = true) }
+            GroupReportText.failure(BlockReportRules.classify(serviceErrorFacts(e)))?.let { setNotice(it, error = true) }
             false
         }
     }

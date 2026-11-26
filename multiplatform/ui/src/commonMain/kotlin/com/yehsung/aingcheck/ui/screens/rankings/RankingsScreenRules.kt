@@ -34,9 +34,9 @@ object RankingsScreenRules {
     fun miniGameKinds(isPhone: Boolean = false): List<MiniGameKind> =
         if (isPhone) MiniGameKind.phoneCases else MiniGameKind.phoneCases - MiniGameKind.crossy
 
-    fun leagueEmpty(state: RankingsLoadState, unfilteredCount: Int, isPastWeek: Boolean, leagueIsEmpty: Boolean): RankingsEmptyCardState =
+    fun leagueEmpty(state: RankingsLoadState, unfilteredCount: Int, isPastWeek: Boolean, leagueIsEmpty: Boolean, group: Boolean = false): RankingsEmptyCardState =
         RankingsEmptyCardState(
-            text = RankingsText.leagueEmpty(state.hasLoaded, state.isLoading, state.hasFailed, unfilteredCount, isPastWeek),
+            text = RankingsText.leagueEmpty(state.hasLoaded, state.isLoading, state.hasFailed, unfilteredCount, isPastWeek, group),
             showsRetry = state.hasFailed && !state.isLoading && leagueIsEmpty,
             isLoading = state.isLoading && !state.hasLoaded,
         )
@@ -65,7 +65,7 @@ object RankingsScreenRules {
 
     /**
      * 〔판 10〕 리그 줄 칩 하나: 비공개 내 그룹이면 '우리만 봐요'(우리 그룹이라는 뜻을 품는다 — 칩 둘이면 그룹 이름이 한 글자로 접힌다), 그 밖의
-     * 내 그룹(여러 줄일 수 있다)은 '우리 그룹'. 소리 글은 둘 다 말한다(leagueRowAccessibility).
+     * 내 그룹(여러 줄일 수 있다)은 '내 그룹'(legacy 는 '우리 팀' — RankingsText.myChip). 소리 글은 둘 다 말한다(leagueRowAccessibility).
      */
     fun leagueChips(isMyTeam: Boolean, privateOurs: Boolean): List<RankingsChip> = when {
         privateOurs -> listOf(RankingsChip.PrivateOurs)

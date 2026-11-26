@@ -192,8 +192,8 @@ fun SignUpScreen(
                     }
                 }
                 ConsentGroup(age, { store.ageConfirmed.value = it }, terms, { store.termsAgreed.value = it }, Modifier.padding(top = AingDimens.space3))
-                TeamJoinFields(store.teamForm, ::submit, Modifier.padding(top = AingDimens.space3), codeLabel = SignUpText.inviteCode)
-                HelpText(SignUpText.inviteCodeHelp, Modifier.padding(top = AingDimens.space2))
+                TeamJoinFields(store.teamForm, ::submit, Modifier.padding(top = AingDimens.space3), codeLabel = SignUpText.inviteCodeLabel(gate.groupWording))
+                HelpText(SignUpText.inviteCodeHelpText(gate.groupWording), Modifier.padding(top = AingDimens.space2))
             }
         }
         notice?.let { InlineNotice(it, if (store.noticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.padding(top = AingDimens.space3)) }

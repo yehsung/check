@@ -103,7 +103,7 @@ class RankingsGroupModeTest {
         assertTrue(store.showsScopePicker)
         assertEquals(RankingsScope.all, store.currentScope, "리그는 처음에 전체(그룹 리그)")
         assertEquals(1, h.count("my_account"), "전체 순위 문이 열리면 내 스위치를 한 번 읽는다")
-        assertEquals("그룹 리그", RankingsText.segmentTitle(RankingsBoard.league))
+        assertEquals("그룹 리그", RankingsText.segmentTitle(RankingsBoard.league, group = store.groupsOpen))
         h.assertClean()
     }
 

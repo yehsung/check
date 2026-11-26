@@ -262,7 +262,7 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
         topBar = {
             if (showsSuspendedBanner && suspension != null) {
                 Box(Modifier.fillMaxWidth().background(AingTheme.colors.background).statusBarsPadding()) {
-                    SuspendedBanner(suspension, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2))
+                    SuspendedBanner(suspension, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2), groupWording = gate.groupWording)
                 }
             }
         },

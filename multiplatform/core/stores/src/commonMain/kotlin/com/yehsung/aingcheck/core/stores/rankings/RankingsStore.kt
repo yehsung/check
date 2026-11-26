@@ -664,7 +664,7 @@ class RankingsStore(
     /** 머리글·행·문구 함수가 **같은 '지금'** 을 본다. */
     val leagueNow: SwiftDate get() = context.clock.now()
 
-    val leagueTitle: String get() = RankingsText.leagueTitle(leagueWeekKey, leagueNow)
+    val leagueTitle: String get() = RankingsText.leagueTitle(leagueWeekKey, leagueNow, groupsOpen)
     val leagueWeekName: String get() = RankingsText.leagueWeekName(leagueWeekKey, leagueNow)
     val isLeaguePastWeek: Boolean get() = !TeamLeagueWeekNavigator.isCurrentWeek(leagueWeekKey, leagueNow.timeIntervalSince1970)
     val canStepLeagueWeekBack: Boolean get() = TeamLeagueWeekNavigator.canStepBack(leagueWeekKey, leagueNow.timeIntervalSince1970)

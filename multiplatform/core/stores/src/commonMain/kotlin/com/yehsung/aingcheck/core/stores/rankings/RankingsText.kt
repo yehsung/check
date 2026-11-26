@@ -79,8 +79,9 @@ object MobileLoadKnowledge {
 
 /** 순위 탭 문구와 순수 서식. 맥과 뜻이 같은 문장은 **맥 문장 그대로** 옮겼다. */
 object RankingsText {
-    fun segmentTitle(board: RankingsBoard): String = when (board) {
-        RankingsBoard.league -> "그룹 리그"
+    /** 〔판 10 · WP-19〕 [group] = 그룹 화면 문이 열렸다(`ServerGateState.groupWording` — DV-09). 닫힌 동안은 판 9 '팀 리그' 그대로. */
+    fun segmentTitle(board: RankingsBoard, group: Boolean = false): String = when (board) {
+        RankingsBoard.league -> if (group) "그룹 리그" else "팀 리그"
         RankingsBoard.tokens -> "AI 토큰"
         RankingsBoard.minigame -> "미니게임"
     }
@@ -95,14 +96,22 @@ object RankingsText {
     const val loading = "불러오는 중…"
     const val retry = MobileLoadText.retry
 
-    // ---------------------------------------------------------------- 그룹 리그(〔판 10 · WP-10〕 '팀' → '그룹' — 두 모드 모두, 가정 A-15)
+    // ---------------------------------------------------------------- 팀 리그 · 그룹 리그
+    // 〔판 10 · WP-19〕 글자 규칙(대표 DV-09 — 가정 A-15 를 버림): 그룹 화면 문이 닫힌 동안(legacy)은 판 9 글자('팀') 한 글자도 안 바뀌고,
+    // 열리면([group] = `ServerGateState.groupWording`) '그룹' 낱말. 맥(`groupWording`) · 아이폰 1.0.20 과 같다. 내 줄 칩은 '우리 팀' ↔ '내 그룹'.
 
-    fun leagueTitle(weekKey: String, now: SwiftDate): String = "그룹별 ${TeamLeagueWeekNavigator.displayTitle(weekKey, now.timeIntervalSince1970)}"
+    fun leagueTitle(weekKey: String, now: SwiftDate, group: Boolean = false): String =
+        "${if (group) "그룹" else "팀"}별 ${TeamLeagueWeekNavigator.displayTitle(weekKey, now.timeIntervalSince1970)}"
     fun leagueWeekName(weekKey: String, now: SwiftDate): String = TeamLeagueWeekNavigator.displayTitle(weekKey, now.timeIntervalSince1970)
     const val leagueCaption = "1인당 평균 근무시간 순이에요"
-    const val leagueFilteredOut = "아직 이번 주 근무한 그룹이 없어요"
+    const val leagueFilteredOut = "아직 이번 주 근무한 팀이 없어요"
+    const val leagueFilteredOutGroup = "아직 이번 주 근무한 그룹이 없어요"
     const val leagueFailed = "리그를 불러오지 못했어요"
-    const val myTeamChip = "우리 그룹"
+    const val myTeamChip = "우리 팀"
+
+    /** 〔WP-19〕 group 의 내 줄 칩(맥 `myChipText` · 아이폰 `GroupsText.myGroupChip` 과 같은 글자 — 여러 그룹이면 내 그룹 줄마다). */
+    const val myGroupChip = "내 그룹"
+    fun myChip(group: Boolean): String = if (group) myGroupChip else myTeamChip
 
     /** 〔판 10〕 비공개인 내 그룹 줄 칩(바깥에는 안 보이고 우리끼리만 본다 — B안 '비공개 내 그룹은 우리만 봐요'). */
     const val privateOursChip = "우리만 봐요"
@@ -175,28 +184,31 @@ object RankingsText {
     fun leaguePercent(entry: TeamLeaderboardEntry): Int = roundedHalfAwayFromZero(entry.goal.progress * 100).toInt()
 
     /** 빈 목록 문구(맥 `LeaderboardEmptyMessage.text` 와 같은 갈림 + 폰의 진행중·실패 구분). */
-    fun leagueEmpty(hasLoaded: Boolean, isLoading: Boolean, hasFailed: Boolean, unfilteredCount: Int, isPastWeek: Boolean = false): String {
+    fun leagueEmpty(hasLoaded: Boolean, isLoading: Boolean, hasFailed: Boolean, unfilteredCount: Int, isPastWeek: Boolean = false, group: Boolean = false): String {
         if (!isPastWeek) {
-            if (unfilteredCount > 0) return leagueFilteredOut
+            val filteredOut = if (group) leagueFilteredOutGroup else leagueFilteredOut
+            if (unfilteredCount > 0) return filteredOut
             if (hasFailed) return leagueFailed
             if (!hasLoaded || isLoading) return loading
-            return leagueFilteredOut
+            return filteredOut
         }
         if (isLoading) return loading
         if (hasFailed) return leaguePastFailed
         if (!hasLoaded) return loading
-        return leaguePastFilteredOut
+        return if (group) leaguePastFilteredOutGroup else leaguePastFilteredOut
     }
 
-    const val leaguePastFilteredOut = "그 주엔 근무한 그룹이 없었어요"
+    const val leaguePastFilteredOut = "그 주엔 근무한 팀이 없었어요"
+    const val leaguePastFilteredOutGroup = "그 주엔 근무한 그룹이 없었어요"
     const val leaguePastFailed = "순위를 불러오지 못했어요"
     fun leagueFailedText(isPastWeek: Boolean): String = if (isPastWeek) leaguePastFailed else leagueFailed
     const val leagueWeekBasis = "인원은 그 주 기준이에요"
-    const val leagueMyTeamMissing = "그 주엔 아직 우리 그룹이 없었어요"
+    const val leagueMyTeamMissing = "그 주엔 아직 우리 팀이 없었어요"
+    const val leagueMyGroupMissing = "그 주엔 아직 내 그룹이 없었어요"
 
-    fun leagueWeekNote(isPastWeek: Boolean, myTeamMissing: Boolean): String? {
+    fun leagueWeekNote(isPastWeek: Boolean, myTeamMissing: Boolean, group: Boolean = false): String? {
         if (!isPastWeek) return null
-        return if (myTeamMissing) leagueMyTeamMissing else leagueWeekBasis
+        return if (myTeamMissing) (if (group) leagueMyGroupMissing else leagueMyTeamMissing) else leagueWeekBasis
     }
 
     // ---------------------------------------------------------------- 〔판 10 · WP-10〕 범위 · 사람별 · 전체 순위 켜기
@@ -365,9 +377,16 @@ object RankingsText {
     }
 
     /** 행 보이스오버 한 줄. **주 이름은 넣지 않는다**(보조 줄이 한 번만 한다). */
-    fun leagueRowAccessibility(rank: Int, entry: TeamLeaderboardEntry, isMyTeam: Boolean, now: SwiftDate, privateOurs: Boolean = false): String {
+    fun leagueRowAccessibility(
+        rank: Int,
+        entry: TeamLeaderboardEntry,
+        isMyTeam: Boolean,
+        now: SwiftDate,
+        privateOurs: Boolean = false,
+        group: Boolean = false,
+    ): String {
         val parts = arrayListOf("${rank}위", leagueName(entry))
-        if (isMyTeam) parts += myTeamChip
+        if (isMyTeam) parts += myChip(group)
         if (privateOurs) parts += privateOursChip
         parts += leagueAverage(entry)
         parts += "목표 대비 ${leaguePercent(entry)}%"

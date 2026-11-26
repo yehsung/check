@@ -317,9 +317,10 @@ import Testing
             $0["team_mine"] = .json(Self.teamMine)
             $0["team_chat_unread"] = .json(Self.unread)
         }
+        let loginReads = Self.requests(harness, "team_mine").count
         sync.handle(.team)
         await baseYield(turns: 20)
-        #expect(Self.requests(harness, "team_mine").isEmpty, "문이 닫혀 있는데 그룹을 읽었다(legacy 서버에 헛조회)")
+        #expect(Self.requests(harness, "team_mine").count == loginReads, "문이 닫혀 있는데 그룹을 읽었다(legacy 서버에 헛조회)")
 
         sync.apply(Self.decode(AppBootstrap.self, Self.groupBoot))
         #expect(await baseWaitUntil { groups.items.count == 2 })

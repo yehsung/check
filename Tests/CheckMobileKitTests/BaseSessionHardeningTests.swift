@@ -108,6 +108,8 @@ import Testing
         let session = h.makeSession()
         await session.launch()
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         _ = await baseWaitUntil { session.profile?.teamName != nil }
         MobileStubURLProtocol.clearRequests(host: h.host)
 
@@ -143,6 +145,8 @@ import Testing
         let session = h.makeSession()
         await session.launch()
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         _ = await baseWaitUntil { session.profile?.teamName != nil }
 
         offline.mutate { $0 = true }
@@ -192,6 +196,8 @@ import Testing
         let session = h.makeSession()
         await session.launch()
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         expired.mutate { $0 = true }
         MobileStubURLProtocol.clearRequests(host: h.host)
 
@@ -218,6 +224,8 @@ import Testing
         let session = h.makeSession()
         await session.launch()
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         offline.mutate { $0 = true }
         await session.signOut()
         #expect(session.hasPendingSignOutCleanup)
@@ -228,6 +236,8 @@ import Testing
         #expect(session.phase == .signedIn)
         await session.pendingSignOutCleanup?.value
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         #expect(h.requests.filter { $0.rpcName == "unregister_device" }.isEmpty, "같은 계정의 새 기기 행을 지웠다: \(h.paths())")
         #expect(h.bearers { $0.path == "/auth/v1/logout" } == [old], "옛 세션만 끊는다")
         #expect(h.bearers { $0.rpcName == "register_device" } == [second])

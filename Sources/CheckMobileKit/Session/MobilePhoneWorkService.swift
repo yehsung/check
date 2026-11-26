@@ -45,6 +45,10 @@ package struct PhoneWorkResponse: Decodable, Equatable, Sendable {
     package let checkAfterSeconds: Int?
     package let graceSeconds: Int?
     package let wallet: PhoneWorkWallet?
+    /// 〔1.0.20 · 계약 판 1 §3-3 〔유지+〕 · §8 #3〕 시작이 **방금 끝낸 근무를 다시 열었다**(5분 안 · 같은 KST 날짜 · 그 기기가 연 세션 ·
+    /// 사용자 종료 — 판정은 서버가 혼자 한다). 그때 status 는 그대로 `ok` 이고 session 은 옛 세션(같은 id · 옛 started_at)이다 —
+    /// 새 status 를 만들지 않은 까닭은 옛 폰이 모르는 status 를 실패로 접기 때문. 옛 서버 · 새로 연 근무는 칸이 없거나 false.
+    package let resumed: Bool?
 
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -57,10 +61,11 @@ package struct PhoneWorkResponse: Decodable, Equatable, Sendable {
         checkAfterSeconds = try? c.decodeIfPresent(Int.self, forKey: .checkAfterSeconds)
         graceSeconds = try? c.decodeIfPresent(Int.self, forKey: .graceSeconds)
         wallet = try? c.decodeIfPresent(PhoneWorkWallet.self, forKey: .wallet)
+        resumed = try? c.decodeIfPresent(Bool.self, forKey: .resumed)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case status, session, last, serverNow, checkAt, checkAfterSeconds, graceSeconds, wallet
+        case status, session, last, serverNow, checkAt, checkAfterSeconds, graceSeconds, wallet, resumed
     }
 }
 

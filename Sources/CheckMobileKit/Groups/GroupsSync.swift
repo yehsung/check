@@ -4,10 +4,11 @@ import Foundation
 /// 아이폰 그룹 화면 ↔ 서버(공용 층 `SupabaseWorkService` 그룹 함수 — restructure/mac-int 07977584).
 ///
 /// 하는 일(계약 판 1 §7-2 · 설계 정본 checkcore-group-layer.md):
-/// - **부트**: 로그인 뒤 · 앞으로 올 때 · 5분마다 · `app_config` 신호 때 `app_bootstrap` → 화면 문(`groupsUI` — 맥과 같은 판정) ·
-///   나이 · 약관 한 번 확인 · 그룹 상한 · 만들기 가능 · 신고 함수.
-/// - **내 그룹**: `team_mine` + `team_chat_unread` → 칩 · 카드 · 대화방 묶음 · 보낸 요청. 고른 그룹은 현황(`team_status_board`) ·
-///   이번 주 사람별 순위 · (관리자면) 가입 요청까지.
+/// - **부트**: `app_bootstrap` 답 → 화면 문(`groupsUI` — 맥과 같은 판정) · 나이 · 약관 한 번 확인 · 그룹 상한 · 만들기 가능 · 신고 함수.
+///   묻는 곳은 세션 스토어 하나다(로그인 직후 · 앞으로 올 때는 세션 스토어가 스스로, 5분 박자 · `app_config` 신호는 여기서 시킨다).
+///   답은 `MobileSessionStore.onBootstrap` 으로 받는다.
+/// - **내 그룹**: `team_mine`(세션 스토어의 소속 읽기 — 프로필과 같은 한 번) + `team_chat_unread` → 칩 · 카드 · 대화방 묶음 · 보낸 요청.
+///   고른 그룹은 현황(`team_status_board`) · 이번 주 사람별 순위 · (관리자면) 가입 요청까지.
 /// - **쓰기 · 읽기**: 스토어의 `writeCall` · `readCall` 을 공용 층 함수로 잇는다(스토어 · 화면은 서버를 모른다).
 /// - **신호**: team_chat → 안 읽은 수(+ 열린 방 새로 읽기) · team → 내 그룹 · app_config → 부트.
 /// 데모에서는 만들지 않는다(데모는 `MobileDemoGroups` 가 화면 상태를 바로 넣는다).
@@ -26,6 +27,11 @@ package final class GroupsSync {
     /// 겹치는 새로 읽기를 하나로 합친다(도는 중이면 끝난 뒤 한 번 더).
     private var running: Set<String> = []
     private var again: Set<String> = []
+    /// 내가 세션 스토어에 시킨 소속 읽기 수 — 그 답은 시킨 자리가 비춘다(`onGroupsLoaded` 로 또 비추지 않게). 로그아웃에도 비우지 않는다
+    /// (도는 읽기가 끝나며 스스로 줄인다).
+    private var ownProfileReads = 0
+    /// 남이 띄운 소속 읽기(로그인 직후 · 지금 탭 가입 뒤)의 답 — 문이 열려 있으면 비춘다.
+    private var pendingList: GroupList?
 
     package init(groups: GroupsStore, context: MobileContext) {
         self.groups = groups
@@ -34,17 +40,20 @@ package final class GroupsSync {
         groups.readCall = { [weak self] read in await self?.read(read) ?? .failed }
         groups.refreshCall = { [weak self] refresh in self?.handle(refresh) }
         groups.consentConfirmCall = { [weak self] terms in await self?.confirmAge(terms) ?? false }
+        context.session.onBootstrap = { [weak self] boot in self?.apply(boot) }
+        context.session.onGroupsLoaded = { [weak self] list in self?.receive(list) }
     }
 
     // MARK: - 사건
 
-    /// 로그인 뒤 · 앞으로 올 때. 부트를 곧바로 한 번 묻고 5분 박자를 건다.
+    /// 로그인 뒤 · 앞으로 올 때. 5분 박자를 건다 — 그 순간의 부트는 세션 스토어가 이미 물었다(로그인 직후 · `appDidBecomeActive`).
     package func activate() {
         bootstrapLoop?.cancel()
         bootstrapLoop = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refreshBootstrap()
                 try? await Task.sleep(for: Self.bootstrapInterval)
+                guard !Task.isCancelled else { return }
+                await self?.refreshBootstrap()
             }
         }
     }
@@ -63,6 +72,7 @@ package final class GroupsSync {
         requests = [:]
         running = []
         again = []
+        pendingList = nil
     }
 
     /// 실시간 새 신호 셋(계약 판 1 §5-1). 페이로드는 쓰지 않는다 — 신호는 '다시 읽어라'의 초인종이다.
@@ -70,7 +80,7 @@ package final class GroupsSync {
 
     package func handle(_ signal: Signal) {
         switch signal {
-        case .appConfig: Task { await refreshBootstrap() }
+        case .appConfig: Task { await refreshBootstrap(joinsRunning: false) }
         case .team: coalesce("groups") { await $0.refreshGroups() }
         case .teamChat: coalesce("chat") { await $0.refreshChat() }
         }
@@ -103,9 +113,10 @@ package final class GroupsSync {
 
     // MARK: - 부트
 
-    package func refreshBootstrap() async {
-        guard let boot = await call({ service, session in try await service.loadBootstrap(accessToken: session.accessToken) }) else { return }
-        apply(boot)
+    /// 세션 스토어에 부트를 묻게 한다. 답은 `onBootstrap` → `apply(_:)` 로 이 함수가 돌아오기 전에 놓인다.
+    /// `joinsRunning` = 도는 읽기에 합류(5분 박자). `app_config` 신호는 false — 도는 읽기 뒤에 한 바퀴 더(바뀐 뒤의 값).
+    package func refreshBootstrap(joinsRunning: Bool = true) async {
+        _ = await context.session.refreshBootstrap(joinsRunning: joinsRunning)?.value
     }
 
     /// 부트 한 장을 화면에 놓는다(시험이 바로 부른다).
@@ -119,21 +130,63 @@ package final class GroupsSync {
         // report_target 은 두 모드 다 있다(§13-6 A) — 다만 신고 단추가 서는 화면은 그룹 화면뿐이라 문을 따라간다.
         groups.canReport = gates.groupsUI
         if gates.groupsUI {
-            coalesce("groups") { await $0.refreshGroups() }
+            if !wasVisible, let list = context.session.groupList, list.mode?.isGroup == true {
+                // 문이 막 열렸고 로그인 직후 읽기가 이미 group 목록을 받아 두었다 — 다시 읽지 않고 그 목록을 비춘다.
+                receive(list)
+            } else if !wasVisible {
+                // 문이 막 열렸다 — 로그인 직후 읽기가 아직 돌면 그 자리에서 합류한다(두 번 나가지 않게 · 합류는 이 순간 동기로 정해진다).
+                showWhenRead(context.session.startProfileRefresh(joinsRunning: true))
+            } else {
+                // 5분 박자 · 앞으로 올 때의 부트 — 목록을 새로 맞춘다(실시간이 끊겨 놓친 변화의 그물).
+                coalesce("groups") { await $0.refreshGroups(joinsRunning: true) }
+            }
         } else if wasVisible {
             // 켜기를 되돌렸다(switch_off) — 숨기고 고른 그룹 값은 버린다(명세 19-3).
             groups.apply(items: [], cards: [])
             summaries = []
             boards = [:]
+            pendingList = nil
         }
     }
 
     // MARK: - 내 그룹 · 현황 · 대화방 안 읽음
 
-    package func refreshGroups() async {
-        guard groups.isVisible, let userID = context.session.userID else { return }
-        guard let list = await call({ service, session in try await service.loadMyGroups(accessToken: session.accessToken, userID: userID) }) else { return }
+    /// 내 그룹을 다시 읽어 비춘다(이 함수가 돌아오면 목록 · 현황이 놓여 있다 — 쓰기 뒤 새 초대 링크 · 만든 그룹을 바로 읽는 자리가 기댄다).
+    /// 읽기는 세션 스토어의 소속 읽기다(`team_mine` → legacy 면 옛 길 — 프로필과 같은 한 번). `joinsRunning` = 도는 읽기에 합류.
+    package func refreshGroups(joinsRunning: Bool = false) async {
+        guard groups.isVisible else { return }
+        await showWhenRead(context.session.startProfileRefresh(joinsRunning: joinsRunning))?.value
+    }
+
+    /// 소속 읽기 한 판을 내 몫으로 세고(그 답을 `onGroupsLoaded` 로 또 비추지 않게 — 세기는 부르는 순간 동기로) 끝나면 비춘다.
+    @discardableResult
+    private func showWhenRead(_ read: Task<GroupList?, Never>?) -> Task<Void, Never>? {
+        guard let read else { return nil }
+        ownProfileReads += 1
+        return Task { [weak self] in
+            let list = await read.value
+            guard let self else { return }
+            self.ownProfileReads -= 1
+            if let list { await self.show(list) }
+        }
+    }
+
+    /// 남이 띄운 소속 읽기의 답(`onGroupsLoaded`). 문이 닫혀 있거나 내가 시킨 읽기면(시킨 자리가 비춘다) 그냥 둔다.
+    private func receive(_ list: GroupList) {
+        guard groups.isVisible, ownProfileReads == 0 else { return }
+        pendingList = list
+        coalesce("groups-show") { sync in
+            guard let list = sync.pendingList else { return }
+            sync.pendingList = nil
+            await sync.show(list)
+        }
+    }
+
+    /// 목록 한 장 + 대화방 안 읽음 → 화면, 고른 그룹이 있으면 그 현황까지.
+    private func show(_ list: GroupList) async {
+        let generation = context.generation
         let unread = await call { service, session in try await service.fetchGroupChatUnread(accessToken: session.accessToken) } ?? nil
+        guard generation == context.generation, groups.isVisible else { return }
         applyGroups(list, unread: unread)
         if let selected = groups.selectedID { await refreshDetail(selected) }
     }

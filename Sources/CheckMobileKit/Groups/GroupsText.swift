@@ -153,6 +153,7 @@ package enum GroupsText {
     package static let transferButton = "넘기기"
     package static let suspendedMember = "이용 정지"
     package static let sendMessage = "메시지 보내기"
+    package static let block = "차단"
 
     // 초대 시트(그림 ⑥ · 명세 8)
     package static func inviteTitle(_ name: String) -> String { "\(name)에 초대" }
@@ -209,6 +210,11 @@ package enum GroupsText {
     package static let createSuspended = "이용이 정지된 계정이에요"
     package static func groupsFull(_ max: Int) -> String { "그룹은 \(max)개까지 들 수 있어요 · 하나를 나가면 더할 수 있어요" }
     package static let close = "닫기"
+
+    // 나 탭(보완 4 · 명세 13)
+    package static let meNoGroups = "그룹 없음"
+    package static let meJoinPrompt = "그룹에 들어 보세요"
+    package static func meProfileGroup(_ name: String, others: Int) -> String { others > 0 ? "\(name) 외 \(others)" : name }
 
     // 들어가기 결과(명세 9-3)
     package static func joinedToast(_ name: String) -> String { "\(name)에 들어왔어요" }

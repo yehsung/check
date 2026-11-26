@@ -325,4 +325,18 @@ package enum GroupsRules {
     package static func publicEmptyText(query: String) -> String {
         query.isEmpty ? GroupsText.findEmptyAll : GroupsText.findEmptySearch
     }
+
+    // MARK: 나 탭(보완 4 · 명세 13)
+
+    /// 프로필 카드 소속 줄: 고른 그룹 이름(+ "외 n") · 그룹이 0개면 "그룹 없음".
+    package static func meProfileLine(items: [GroupChipItem], selectedID: String?) -> String {
+        guard let selected = items.first(where: { $0.id == selectedID }) ?? items.first else { return GroupsText.meNoGroups }
+        return GroupsText.meProfileGroup(selected.name, others: items.count - 1)
+    }
+
+    /// '내 그룹' 줄 오른쪽: "소마 15기 · 주말 스터디  2/5" · 0개면 "그룹에 들어 보세요".
+    package static func meRowDetail(items: [GroupChipItem], max: Int) -> String {
+        guard !items.isEmpty else { return GroupsText.meJoinPrompt }
+        return items.map(\.name).joined(separator: " · ") + "  " + "\(items.count)/\(max)"
+    }
 }

@@ -106,7 +106,8 @@ struct NowTab: View {
                 .navigationDestination(for: GroupDestination.self) { destination in
                     // 1.0.20 B안: 그룹 카드 [대화방] → 대화방(지금 탭 스택에 쌓는다).
                     if let groups = store.context.links.groups {
-                        GroupDestinationView(destination: destination, groups: groups, router: store.context.router, now: { store.context.clock.now() })
+                        GroupDestinationView(destination: destination, groups: groups, router: store.context.router, now: { store.context.clock.now() },
+                                             messages: store.context.links.messages)
                     }
                 }
                 .refreshable { await store.refreshNow() }

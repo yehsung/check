@@ -52,8 +52,11 @@ struct GroupHomeView: View {
     let opensInvite: Bool
     /// 앱 시계(데모는 멈춘 시계 — 만료 · '5분 전'이 이것으로 센다).
     let now: () -> Date
+    var messages: MessagesStore?
 
     @State private var showsInvite = false
+    /// 순위 줄을 눌러 연 사람 시트(내 줄은 열지 않는다).
+    @State private var person: GroupPersonRankRowState?
     @State private var showsGoal = false
     @State private var didAutoOpen = false
     @State private var wasLoaded = false
@@ -85,6 +88,7 @@ struct GroupHomeView: View {
         }
         .sheet(isPresented: $showsInvite) { GroupInviteSheet(groups: groups, groupID: groupID, now: now) }
         .sheet(isPresented: $showsGoal) { GroupGoalSheet(groups: groups, groupID: groupID) }
+        .sheet(item: $person) { row in GroupPersonSheet(name: row.name, userID: row.id, messages: messages, router: router) }
         .onChange(of: card != nil, initial: true) { _, loaded in
             if loaded {
                 wasLoaded = true
@@ -219,8 +223,14 @@ struct GroupHomeView: View {
                             Text("\(GroupsText.meChip) · \(GroupsText.myRowHidden)").font(.subheadline).foregroundStyle(MobileTheme.label2)
                             Spacer(minLength: 0)
                         }
-                    } else {
+                    } else if row.isMe {
                         GroupPersonRankRow(rank: index + 1, row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
+                    } else {
+                        Button { person = row } label: {
+                            GroupPersonRankRow(rank: index + 1, row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }

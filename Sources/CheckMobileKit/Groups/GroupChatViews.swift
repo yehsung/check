@@ -7,6 +7,8 @@ struct GroupDestinationView: View {
     let groups: GroupsStore
     let router: MobileRouter
     let now: () -> Date
+    /// 사람 시트의 차단(메시지 스토어가 차단 관계를 쥔다).
+    var messages: MessagesStore?
 
     var body: some View {
         switch destination {
@@ -14,7 +16,7 @@ struct GroupDestinationView: View {
             GroupChatRoomView(groups: groups, router: router, groupID: groupID, now: now)
                 .hidesTabBar(for: .conversation)
         case .home(let groupID, let opensInvite):
-            GroupHomeView(groups: groups, router: router, groupID: groupID, opensInvite: opensInvite, now: now)
+            GroupHomeView(groups: groups, router: router, groupID: groupID, opensInvite: opensInvite, now: now, messages: messages)
         case .settings(let groupID):
             GroupSettingsView(groups: groups, router: router, groupID: groupID, now: now)
         case .members(let groupID, let picksNewOwner):

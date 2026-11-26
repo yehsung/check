@@ -194,6 +194,17 @@ import Testing
         #expect(GroupsRules.decisionError(.notFound) == "이미 처리된 요청이에요")
     }
 
+    @Test("나 탭: 프로필 소속 줄은 고른 그룹(+ '외 n') · 0개면 '그룹 없음' · '내 그룹' 줄은 이름들과 'n/5' · 0개면 '그룹에 들어 보세요'")
+    func meTabLines() {
+        let items = [GroupChipItem(id: "a", name: "소마 15기"), GroupChipItem(id: "b", name: "주말 스터디")]
+        #expect(GroupsRules.meProfileLine(items: items, selectedID: "b") == "주말 스터디 외 1")
+        #expect(GroupsRules.meProfileLine(items: Array(items.prefix(1)), selectedID: "a") == "소마 15기")
+        #expect(GroupsRules.meProfileLine(items: items, selectedID: "gone") == "소마 15기 외 1", "고른 그룹이 없으면 첫 그룹")
+        #expect(GroupsRules.meProfileLine(items: [], selectedID: nil) == "그룹 없음")
+        #expect(GroupsRules.meRowDetail(items: items, max: 5) == "소마 15기 · 주말 스터디  2/5")
+        #expect(GroupsRules.meRowDetail(items: [], max: 5) == "그룹에 들어 보세요")
+    }
+
     // MARK: 스토어
 
     @Test("스위치: 먼저 바꿔 보이고 서버에 보낸다 · 실패하면 원래대로 + '저장하지 못했어요' · 그룹장 아닌 사람은 그룹 설정을 못 바꾼다")

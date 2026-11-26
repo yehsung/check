@@ -42,7 +42,7 @@ struct MessagesTab: View {
             .navigationDestination(for: GroupDestination.self) { destination in
                 // 1.0.20 B안 ⑤ 그룹 대화방. 그룹 스토어가 없으면(시험 조립) 빈 화면.
                 if let groups = store.context.links.groups {
-                    GroupDestinationView(destination: destination, groups: groups, router: store.context.router, now: { store.context.clock.now() })
+                    GroupDestinationView(destination: destination, groups: groups, router: store.context.router, now: { store.context.clock.now() }, messages: store)
                 }
             }
         }

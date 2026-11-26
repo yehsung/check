@@ -421,6 +421,7 @@ import Testing
         let callers = try IntegrationContractTests.files(containing: ["blockPeer("], under: "Sources/CheckMobileKit")
         #expect(callers == [
             "Sources/CheckMobileKit/Games/GamesGomokuChat.swift",
+            "Sources/CheckMobileKit/Groups/GroupPersonSheet.swift",
             "Sources/CheckMobileKit/Messages/MessagesBlockStore.swift",
             "Sources/CheckMobileKit/Messages/MessagesConversationView.swift",
             "Sources/CheckMobileKit/Messages/MessagesMegaphoneFeedView.swift",
@@ -429,6 +430,10 @@ import Testing
         #expect(feed.contains("MessagesBlockConfirmSheet(") && feed.components(separatedBy: "store.blockPeer(").count - 1 == 1,
                 "지난 확성기의 차단이 확인 시트 한 곳을 지나지 않는다")
         #expect(conversation.components(separatedBy: "store.blockPeer(").count - 1 == 1, "차단을 부르는 자리가 한 곳이 아니다")
+        // 1.0.20 그룹 화면 사람 시트 — 같은 확인 시트 한 곳을 지난다.
+        let person = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupPersonSheet.swift")
+        #expect(person.contains("MessagesBlockConfirmSheet(") && person.components(separatedBy: "blockPeer(").count - 1 == 1,
+                "그룹 사람 시트의 차단이 확인 시트 한 곳을 지나지 않는다")
 
         // 신고를 **보내는** 곳은 시트 하나다(입구가 늘어도 보내는 문은 하나여야 한다).
         let reporters = try IntegrationContractTests.files(containing: ["submitReport("], under: "Sources/CheckMobileKit")

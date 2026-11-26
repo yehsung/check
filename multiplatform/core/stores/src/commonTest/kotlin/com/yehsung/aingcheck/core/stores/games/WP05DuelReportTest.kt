@@ -113,7 +113,9 @@ class WP05DuelReportTest {
         val sent = store.submitDuelReport(DuelReportTarget.match(peer, "소라", match), ContentReportReason.spam, "", alsoBlock = true)
         advanceUntilIdle()
         assertFalse(sent)
-        assertEquals(DuelGroupText.reportRateLimited, store.reportNotice)
+        // 〔WP-19〕 다른 신고와 같은 한 줄(글자 리터럴 — 상수 거울로 초록이 되지 않게).
+        assertEquals("오늘은 더 신고할 수 없어요", store.reportNotice)
+        assertEquals(BlockReportText.reportRateLimited, store.reportNotice)
         assertEquals(0, h.count("block_user"), "거절된 신고인데 차단했다")
         assertFalse(store.isSendingReport)
     }
@@ -122,7 +124,7 @@ class WP05DuelReportTest {
     fun routeNoticesFoldUnknownWordsToGenericFailure() {
         assertNull(DuelReportRoute.notice("ok"))
         assertEquals(BlockReportText.reportReasonRequired, DuelReportRoute.notice("invalid_reason"))
-        assertEquals(DuelGroupText.reportRateLimited, DuelReportRoute.notice("rate_limit"))
+        assertEquals("오늘은 더 신고할 수 없어요", DuelReportRoute.notice("rate_limit"))
         val generic = DuelReportRoute.notice("brand_new_word")
         assertTrue(generic != null && generic.contains("신고를 보내지 못했어요"), "모르는 낱말을 일반 실패로 접지 않았다: $generic")
         assertEquals(generic, DuelReportRoute.notice(null))

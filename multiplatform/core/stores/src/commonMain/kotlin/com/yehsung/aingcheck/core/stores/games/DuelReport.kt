@@ -47,7 +47,7 @@ object DuelReportRoute {
         RPCStatus.ok -> null
         RPCStatus.invalidReason -> BlockReportText.reportReasonRequired
         RPCStatus.tooLong -> BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength)
-        RPCStatus.rateLimit -> DuelGroupText.reportRateLimited
+        RPCStatus.rateLimit -> BlockReportText.reportRateLimited
         RPCStatus.unauthorized -> BlockReportRules.notice(com.yehsung.aingcheck.core.rules.text.BlockReportFailure.rejected, BlockReportAction.report)
         else -> BlockReportRules.notice(com.yehsung.aingcheck.core.rules.text.BlockReportFailure.rejected, BlockReportAction.report)
     }

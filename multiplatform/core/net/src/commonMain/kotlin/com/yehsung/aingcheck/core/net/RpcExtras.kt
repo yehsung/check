@@ -313,7 +313,8 @@ private fun SupabaseWorkService.pokeLogEntry(row: MessageHistoryWithPokesRow, ki
     return MessagePokeLogEntry(
         id = id, peerUserID = peer, peerName = row.peerDisplayName?.ifEmpty { null } ?: "사용자", peerAvatarURL = SwiftURL.parse(row.peerAvatarUrl),
         createdAt = createdAt, isMine = isMine, kind = kind, isUnread = if (isMine) null else row.unread,
-        canSend = row.canSend, fromDeleted = row.fromDeleted == true, peerDeleted = row.peerDeleted == true,
+        // 〔골든 3부〕 세 칸을 행 그대로(칸 없음 = null) — Swift `pokeLogEntry(from:kind:)`(공용 층 0966faf9)와 같다.
+        canSend = row.canSend, fromDeleted = row.fromDeleted, peerDeleted = row.peerDeleted,
     )
 }
 

@@ -3,8 +3,9 @@
 //       checkcore-group-layer.md §3-7 · §5 · §8 · WBS WP-11 · 가정 A-12 · layout-B.md(메시지 탭) (g1)
 //
 // 〔판 10 · WP-11〕 1:1 메시지의 그룹 개편 규칙 — 순수 함수만(스토어 MessagesStore 가 재료를 넘기고, 화면은 스토어 값을 그린다).
-//  ① 읽기만: 상대 줄 가운데 **가장 최근 줄**의 `can_send`(칸 없으면 보낼 수 있음). group 모드에서 칸이 없고 사람 명부에 없으면 못 보냄(보조).
-//     legacy 는 판 9 그대로 — `can_send` 를 읽지 않는다(늘 보낼 수 있음).
+//  ① 읽기만: 상대의 메시지 · 찌르기 줄 가운데 **서버가 칸을 실어 준 가장 최근 줄**의 `can_send`(같은 시각이면 메시지 줄 — 맥
+//     `messagePeerReadOnlyBlock` 공용 층 0966faf9 와 같은 규칙). 그런 줄이 없거나 그 줄에 `can_send` 가 없으면 요약 줄 → group 모드에서 사람 명부에
+//     없으면 못 보냄(보조 — 안드로이드만). legacy 는 판 9 그대로 — `can_send` 를 읽지 않는다(늘 보낼 수 있음).
 //  ② 탈퇴한 사용자: 그 상대의 줄 하나라도 `from_deleted:true` 면 '탈퇴한 사용자' · 사진·캐릭터 없음 · 읽기만 · 차단 메뉴 없음(두 모드 — 서버가 켜는 날 전에는
 //     싣지 않으므로 legacy 서버에서는 판 9 와 같다).
 //  ③ 새 대화 시트(group): team_mine 순서로 그룹마다 절, 여러 그룹에 든 사람은 **처음 겹치는 그룹 절에만**(A-12). 절 안 순서 · 근무 칸 · 이름 찾기는 그대로.
@@ -68,20 +69,37 @@ data class MessagesDirectorySection(val teamID: String?, val name: String, val p
 }
 
 object MessagesReachRules {
-    /** 읽기만 판정 재료 한 줄(메시지 · 찌르기 · 지난 쪽 줄 모두). [at] 은 1970 기준 초. */
-    data class Row(val peerID: String, val at: Double, val canSend: Boolean?, val fromDeleted: Boolean, val peerDeleted: Boolean = false)
+    /**
+     * 읽기만 판정 재료 한 줄(메시지 · 찌르기 · 지난 쪽 줄 모두). [at] 은 1970 기준 초. [peerDeleted] null = 그 줄에 칸이 없다(〔골든 3부〕 맥처럼 '칸을 실은 줄'
+     * 판정에 쓴다). [isPoke] = 찌르기 줄(같은 시각이면 메시지 줄이 이긴다).
+     */
+    data class Row(
+        val peerID: String,
+        val at: Double,
+        val canSend: Boolean?,
+        val fromDeleted: Boolean,
+        val peerDeleted: Boolean? = null,
+        val isPoke: Boolean = false,
+    ) {
+        /** 서버가 칸을 실어 준 줄인가(맥 `messagePeerReadOnlyBlock` 과 같은 판정 — `can_send` 나 `peer_deleted` 가 있다). 방금 보낸 줄 · take_pokes 로 받아 바로 넣은 줄 · 옛 서버 줄은 아니다. */
+        val carriesFields: Boolean get() = canSend != null || peerDeleted != null
+    }
 
     /**
-     * 상대마다 **가장 최근 줄**의 `can_send`(키 = 줄이 있는 상대 · 값 null = 그 줄에 칸이 없음). 같은 시각이면 뒤에 온 줄이 이긴다(한 응답 안의 값은
-     * 상대마다 같다 — 서버가 `reach__can` 을 한 번 셈).
+     * 상대마다 **칸을 실은 가장 최근 줄**의 `can_send`(키 = 그런 줄이 있는 상대 · 값 null = 그 줄에 `can_send` 가 없음 — `peer_deleted` 만 실렸다).
+     * 칸이 없는 줄은 건너뛴다. 같은 시각이면 메시지 줄이 찌르기 줄을 이기고, 같은 종류끼리는 뒤에 온 줄이 이긴다(맥 `messagePeerReadOnlyBlock`
+     * — 공용 층 0966faf9: 메시지 · 찌르기 각각 `last(where:)` 를 구해 찌르기가 **더 나중**일 때만 찌르기). 한 응답 안의 값은 상대마다 같다 — 서버가
+     * `reach__can` 을 한 번 센다 — 그래서 갈림은 다른 응답(지난 쪽 · 받아 넣은 줄)이 섞일 때만 난다.
      */
     fun latestCanSend(rows: Iterable<Row>): Map<String, Boolean?> {
-        val at = HashMap<String, Double>()
+        val latest = HashMap<String, Row>()
         val value = LinkedHashMap<String, Boolean?>()
         for (row in rows) {
-            val seen = at[row.peerID]
-            if (seen == null || row.at >= seen) {
-                at[row.peerID] = row.at
+            if (!row.carriesFields) continue
+            val seen = latest[row.peerID]
+            val wins = seen == null || row.at > seen.at || (row.at == seen.at && (!row.isPoke || seen.isPoke))
+            if (wins) {
+                latest[row.peerID] = row
                 value[row.peerID] = row.canSend
             }
         }
@@ -91,8 +109,10 @@ object MessagesReachRules {
     /**
      * 줄 하나라도 `from_deleted`(그 상대가 보낸 줄에만 선다) 또는 `peer_deleted`(〔WP-19〕 그 줄의 상대가 탈퇴 — 내가 보낸 줄에도 선다, 계약 §13-7 G05)인
      * 상대. 두 칸 다 legacy 중립값은 false 라 판 9 판정이 흔들리지 않는다.
+     * 〔골든 3부〕 맥은 칸을 실은 가장 최근 줄의 `peer_deleted` 를 본다 — 탈퇴는 되돌릴 수 없고 서버가 그 상대의 줄마다 같은 값을 실으므로 결과가 같다.
+     * 여기서는 '하나라도'로 둔다(받은 때가 다른 응답 — 이력 · 지난 쪽 — 에 탈퇴 전 값이 섞여 있어도 탈퇴를 놓치지 않게).
      */
-    fun deletedPeers(rows: Iterable<Row>): Set<String> = rows.filter { it.fromDeleted || it.peerDeleted }.mapTo(LinkedHashSet()) { it.peerID }
+    fun deletedPeers(rows: Iterable<Row>): Set<String> = rows.filter { it.fromDeleted || it.peerDeleted == true }.mapTo(LinkedHashSet()) { it.peerID }
 
     /**
      * 탈퇴한 상대의 메시지 줄을 '탈퇴한 사용자' · 사진 없음으로 바꿔 쓴다. 줄마다 실린 서버 이름(탈퇴 뒤에는 폴백 '사용자')이 말풍선 소리 ·

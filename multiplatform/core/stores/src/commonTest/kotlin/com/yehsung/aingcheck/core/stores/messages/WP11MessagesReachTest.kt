@@ -295,6 +295,76 @@ class WP11MessagesReachTest {
         r.h.assertClean()
     }
 
+    /**
+     * 〔골든 3부〕 맥 `messagePeerReadOnlyBlock`(공용 층 0966faf9)과 같은 규칙 — 같은 시각이면 **메시지 줄**이 찌르기 줄을 이긴다(찌르기는 더 나중일 때만).
+     * 한 응답 안에서는 값이 상대마다 같지만(서버가 reach__can 을 한 번 센다), 규칙을 재려고 일부러 다르게 싣는다. 판 10 의 옛 규칙(뒤에 돈 줄 = 찌르기가 이김)이면
+     * A · C 가 뒤집힌다. 기준선 = B(찌르기가 1초 뒤 — 찌르기가 이김).
+     */
+    @Test
+    fun sameSecondMessageRowBeatsPokeRowLikeMac(): Unit = runTest {
+        val r = rig { s ->
+            s.rows += ReachServer.Row("a1", peerA, 200, mine = false, canSend = true)
+            s.rows += ReachServer.Row("ap", peerA, 200, mine = false, kind = "poke", canSend = false)
+            s.rows += ReachServer.Row("b1", peerB, 199, mine = false, canSend = true)
+            s.rows += ReachServer.Row("bp", peerB, 200, mine = false, kind = "poke", canSend = false)
+            s.rows += ReachServer.Row("c1", peerC, 200, mine = true, canSend = false)
+            s.rows += ReachServer.Row("cp", peerC, 200, mine = false, kind = "poke", canSend = true)
+        }
+        loadAll(r)
+        assertTrue(r.store.canReach(peerA), "같은 초 — 메시지 줄(can_send=true)")
+        assertFalse(r.store.canReach(peerB), "찌르기가 더 나중 — 찌르기 줄(can_send=false)")
+        assertFalse(r.store.canReach(peerC), "같은 초 — 메시지 줄(can_send=false)")
+        assertEquals(setOf(peerB, peerC), r.store.readOnlyPeerIDs)
+        r.h.assertClean()
+    }
+
+    /**
+     * 〔골든 3부〕 칸이 없는 줄(방금 보낸 줄 · take_pokes 로 받아 넣은 줄 · 옛 함수로 접힌 줄)은 '가장 최근 줄'이 되지 않는다 — 맥처럼 칸을 실은 앞 줄이 정한다.
+     * 칸을 실은 줄 = `can_send` **또는** `peer_deleted` 가 있다(맥과 같은 판정) — `peer_deleted` 만 실린 줄이 가장 최근이면 `can_send` 는 모름(→ 요약 · 명부).
+     * 명부에 셋 다 있어 옛 규칙(칸 없는 줄이 최근이면 명부로 떨어짐)이면 A 가 보낼 수 있음으로 나온다. 기준선 = B(최근 줄이 칸을 싣고 true).
+     */
+    @Test
+    fun rowsWithoutColumnsDoNotBecomeTheLatestRow(): Unit = runTest {
+        val r = rig { s ->
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = false, canSend = false)
+            s.rows += ReachServer.Row("a2", peerA, 200, mine = true)
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = false, canSend = false)
+            s.rows += ReachServer.Row("b2", peerB, 200, mine = true, canSend = true)
+            s.rows += ReachServer.Row("c1", peerC, 100, mine = false, canSend = false)
+            s.rows += ReachServer.Row("c2", peerC, 200, mine = true, kind = "poke", peerDeleted = false)
+            s.directory = ReachServer.directory(
+                ReachServer.person(peerA, "에이", teamIds = listOf("team-1")),
+                ReachServer.person(peerB, "비", teamIds = listOf("team-1")),
+                ReachServer.person(peerC, "씨", teamIds = listOf("team-1")),
+            )
+        }
+        loadAll(r)
+        assertFalse(r.store.canReach(peerA), "칸 없는 a2 를 건너뛰고 a1(can_send=false)")
+        assertTrue(r.store.canReach(peerB))
+        assertTrue(r.store.canReach(peerC), "peer_deleted 만 실린 c2 가 최근 줄 — can_send 모름 → 명부(있음)")
+        assertEquals(setOf(peerA), r.store.readOnlyPeerIDs)
+        assertEquals(MessagesSendBlock.notSameGroup, r.store.sendBlock(peerA))
+        r.h.assertClean()
+    }
+
+    /** 〔골든 3부〕 순수 규칙: 들어온 순서와 상관없이 같은 시각의 메시지 줄이 이기고, 칸 없는 줄은 키조차 세우지 않는다. */
+    @Test
+    fun latestCanSendRuleIsOrderFreeForMessageOverPoke() {
+        fun row(at: Double, canSend: Boolean?, poke: Boolean, peerDeleted: Boolean? = null) =
+            MessagesReachRules.Row(peerA, at, canSend, fromDeleted = false, peerDeleted = peerDeleted, isPoke = poke)
+        val message = row(10.0, canSend = true, poke = false)
+        val poke = row(10.0, canSend = false, poke = true)
+        assertEquals(mapOf<String, Boolean?>(peerA to true), MessagesReachRules.latestCanSend(listOf(message, poke)))
+        assertEquals(mapOf<String, Boolean?>(peerA to true), MessagesReachRules.latestCanSend(listOf(poke, message)))
+        assertEquals(mapOf<String, Boolean?>(peerA to false), MessagesReachRules.latestCanSend(listOf(message, row(11.0, false, poke = true))))
+        // 같은 종류끼리 같은 시각이면 뒤에 온 줄(맥 last(where:)).
+        assertEquals(mapOf<String, Boolean?>(peerA to false), MessagesReachRules.latestCanSend(listOf(message, row(10.0, false, poke = false))))
+        assertEquals(mapOf<String, Boolean?>(peerA to true), MessagesReachRules.latestCanSend(listOf(poke, row(10.0, true, poke = true))))
+        // 칸 없는 줄만 있으면 비어 있다 · peer_deleted 만 있으면 키는 서고 값은 null.
+        assertEquals(emptyMap(), MessagesReachRules.latestCanSend(listOf(row(12.0, null, poke = true))))
+        assertEquals(mapOf<String, Boolean?>(peerA to null), MessagesReachRules.latestCanSend(listOf(message, row(12.0, null, poke = true, peerDeleted = false))))
+    }
+
     @Test
     fun missingColumnInGroupModeFallsBackToTheDirectoryAndSummary(): Unit = runTest {
         val r = rig { s ->
@@ -470,6 +540,42 @@ class WP11MessagesReachTest {
         assertEquals(listOf("비"), bubbles(peerB).map { it.line.entry.peerName })
         assertTrue(pokeTexts(peerB).single().startsWith("비님이"), pokeTexts(peerB).single())
         assertTrue(rows.getValue(peerB).previewText.startsWith("비님이"), rows.getValue(peerB).previewText)
+        r.h.assertClean()
+    }
+
+    /**
+     * 〔골든 3부〕 맥 0966faf9 ①: 탈퇴한 상대의 **찌르기 줄**은 메시지 줄과 한 규칙 — '탈퇴한 사용자' · 사진 없음. `from_deleted` 없이 `peer_deleted` 만 실린 찌르기
+     * (받은 것 · 내가 보낸 것)도 같다 — 찌르기만 오간 대화가 그렇다. 서버 이름 · 사진 주소가 실려 와도 쓰지 않는다. 기준선 = 같은 모양 · peer_deleted=false 인 B.
+     */
+    @Test
+    fun peerDeletedPokeOnlyRowsAreNamedDeletedWithoutPhoto(): Unit = runTest {
+        val r = rig { s ->
+            s.rows += ReachServer.Row("ak", peerA, 150, mine = false, kind = "poke", canSend = false, name = "사용자", peerDeleted = true)
+            s.rows += ReachServer.Row("ck", peerC, 160, mine = true, kind = "ultra", canSend = false, name = "씨", peerDeleted = true)
+            s.rows += ReachServer.Row("bk", peerB, 150, mine = false, kind = "poke", canSend = true, name = "비", peerDeleted = false)
+        }
+        loadAll(r)
+        fun pokeTexts(peer: String) = r.store.conversationItems(peer).filterIsInstance<MessagesConversationItem.poke>().map { it.line.text }
+        val rows = r.store.threadItems(r.h.now()).associateBy { it.peerUserID }
+        assertEquals(setOf(peerA, peerC), r.store.deletedPeerIDs)
+        for (peer in listOf(peerA, peerC)) {
+            val row = rows.getValue(peer)
+            assertEquals("탈퇴한 사용자", row.peerName, peer)
+            assertNull(row.peerAvatarURL, peer)
+            assertTrue(row.isPeerDeleted && row.isReadOnly, peer)
+            assertEquals("탈퇴한 사용자", r.store.peerName(peer), peer)
+            assertNull(r.store.peerAvatarURL(peer), "실려 온 사진 주소를 쓰지 않는다 — $peer")
+            assertEquals(MessagesSendBlock.deletedPeer, r.store.sendBlock(peer), peer)
+            assertFalse(r.store.showsBlockAction(peer), peer)
+        }
+        assertTrue(pokeTexts(peerA).single().startsWith("탈퇴한 사용자님이"), pokeTexts(peerA).single())
+        assertTrue(rows.getValue(peerA).previewText.startsWith("탈퇴한 사용자님이"), rows.getValue(peerA).previewText)
+        // 기준선: 살아 있는 상대 — 서버 이름 · 사진 그대로.
+        val b = rows.getValue(peerB)
+        assertEquals("비", b.peerName)
+        assertEquals("https://x.invalid/$peerB.jpg", r.store.peerAvatarURL(peerB))
+        assertFalse(b.isPeerDeleted || b.isReadOnly)
+        assertTrue(pokeTexts(peerB).single().startsWith("비님이"), pokeTexts(peerB).single())
         r.h.assertClean()
     }
 

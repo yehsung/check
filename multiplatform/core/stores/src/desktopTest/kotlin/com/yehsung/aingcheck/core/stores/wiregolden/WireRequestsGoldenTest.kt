@@ -47,8 +47,6 @@ import com.yehsung.aingcheck.core.wire.games.GomokuChatKind
 import com.yehsung.aingcheck.core.wire.games.TetrisReportRequest
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
-import com.yehsung.aingcheck.core.wire.models.ContentReportResponse
-import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
 import com.yehsung.aingcheck.core.wire.models.AppBootstrapRequest
 import com.yehsung.aingcheck.core.wire.models.PKCEGrantResponse
 import com.yehsung.aingcheck.core.wire.SupabaseSession
@@ -629,6 +627,8 @@ class WireRequestsGoldenTest {
      * **이것만** 뺀다(칸 이름은 속성 참조 — 이름을 바꾸면 컴파일이 깨진다).
      * 〔WP-20〕 공용 층 72fecd73 · 아이폰 0e30cf38 로 다시 뽑아 걷은 것: 폰 근무 `resumed`(D7) · 팀원 `suspended`(서버 ③) · 1:1 줄 `canSend` ·
      * `fromDeleted` · `peerDeleted`(D3) · 명부 `teamIds`(D2) — Swift 가 같은 이름으로 싣는다.
+     * 〔골든 3부 — 남김〕 공용 층 0966faf9 에도 Swift `TeamMemberStatus` 는 이 칸들이 없다(맥은 그룹 현황 줄을 `TeamMemberStatus(groupBoardMember:)` 로
+     * 옮겨 담기만 하고 표시 칸은 따로 든다 — 갈림 D6 그대로).
      */
     private val teamMemberKotlinOnly: Set<String> = setOf(
         TeamMemberStatus::boardFetchedAt.name, TeamMemberStatus::serverStale.name, TeamMemberStatus::workVisible.name,
@@ -637,19 +637,8 @@ class WireRequestsGoldenTest {
         TeamMemberStatus::isFromGroupBoard.name,
     )
 
-    /**
-     * 〔WP-20 · D4〕 `report_content` 응답의 `messageAttached`(운영 `message_attached` — ok 일 때 신고에 글이 붙었나)는 Kotlin 만 읽는다.
-     * Swift `ContentReportResponse` 는 status · reportId · blocked · maxLength 넷이라 이것만 뺀다(Kotlin 은 maxLength 를 더해 맞췄다).
-     */
-    private val contentReportKotlinOnly: Set<String> = setOf(ContentReportResponse::messageAttached.name)
-
-    /**
-     * 〔판 10 · WP-11 — 남김〕 찌르기 줄(`MessagePokeLogEntry`)의 `canSend` · `fromDeleted` · `peerDeleted` 는 Kotlin 만 싣는다 — Swift 는 행(`MessageHistoryWithPokesRow`)
-     * 에는 세 칸이 있지만 표시 줄 `MessagePokeLogEntry` 로 옮기지 않는다(맥 읽기만 판정은 메시지 줄만 봄). Kotlin 은 찌르기 줄도 '가장 최근 줄' 후보로 쓴다.
-     */
-    private val pokeEntryKotlinOnly: Set<String> = setOf(
-        MessagePokeLogEntry::canSend.name, MessagePokeLogEntry::fromDeleted.name, MessagePokeLogEntry::peerDeleted.name,
-    )
+    // 〔골든 3부〕 신고 응답 `messageAttached` 빼기 · 찌르기 줄 `canSend` · `fromDeleted` · `peerDeleted` 빼기는 걷었다 — 공용 층 0966faf9 의 Swift
+    //   `ContentReportResponse.messageAttached` · `MessagePokeLogEntry` 세 칸(Bool?)이 같은 이름 · 꼴로 싣는다(Kotlin 찌르기 줄의 두 탈퇴 칸도 Boolean? 으로 맞췄다).
 
     private val dumper = GoldenDump(leaf = { v ->
         when (v) {
@@ -657,8 +646,6 @@ class WireRequestsGoldenTest {
             is SwiftURL -> JsonObject(mapOf("\$url" to JsonPrimitive(v.absoluteString)))
             is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
             is TeamMemberStatus -> JsonObject((baseDumper.dump(v) as JsonObject) - teamMemberKotlinOnly)
-            is ContentReportResponse -> JsonObject((baseDumper.dump(v) as JsonObject) - contentReportKotlinOnly)
-            is MessagePokeLogEntry -> JsonObject((baseDumper.dump(v) as JsonObject) - pokeEntryKotlinOnly)
             // 〔판 10 · WP-20〕 ClientReleaseResponse 의 Kotlin 몫 칸 빼기는 걷었다 — 공용 층 07977584 의 Swift 가 같은 칸(판 10 계약 칸 포함)을 싣는다.
             else -> null
         }

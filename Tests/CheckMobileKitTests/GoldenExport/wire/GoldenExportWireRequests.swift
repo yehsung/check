@@ -521,6 +521,17 @@ struct GoldenExportWireRequests {
             WireCall(id: "fetchMessageHistoryWithPokes#data", responses: [.json(Self.pokeLogRows)]) { s, t in
                 try await s.fetchMessageHistoryWithPokes(accessToken: t, hours: 24, limit: 500)
             },
+            // 〔9물결 · 골든 3부 ②〕 탈퇴한 상대(§13-7 `peer_deleted`) — 이력 세 길(스토어가 with_pokes → with_reads → message_history 로 접는다) 모두
+            //   '탈퇴한 사용자'(`MessageNoticeText.peerName(_:peerDeleted:)`) · 사진 nil · `peerDeleted` 그대로. 읽기만은 그 칸을 보는 스토어 판정이다.
+            WireCall(id: "fetchMessageHistory#peerDeleted", responses: [.json(Self.peerDeletedHistoryRows)]) { s, t in
+                try await s.fetchMessageHistory(accessToken: t)
+            },
+            WireCall(id: "fetchMessageHistoryWithReads#peerDeleted", responses: [.json(Self.peerDeletedHistoryRows)]) { s, t in
+                try await s.fetchMessageHistoryWithReads(accessToken: t, hours: 24, limit: 600)
+            },
+            WireCall(id: "fetchMessageHistoryWithPokes#peerDeleted", responses: [.json(Self.peerDeletedPokeLogRows)]) { s, t in
+                try await s.fetchMessageHistoryWithPokes(accessToken: t, hours: 24, limit: 500)
+            },
             WireCall(id: "appCurrentNotice#error", responses: [.json("", status: 500)]) { s, _ in try await s.appCurrentNotice() },
             WireCall(id: "submitFeedback#data", responses: [.json(#""fb-9""#)]) { s, t in
                 try await s.submitFeedback(accessToken: t, kind: .request, body: "기능 요청", appVersion: "1.0.14", osVersion: "17.6")
@@ -933,6 +944,16 @@ struct GoldenExportWireRequests {
     /// 찌르기를 끼운 행: 같은 초의 메시지·찌르기 순서(마이크로초) · epoch 만 있는 행 · 모르는 kind · 깨진 원소 · 중복 id.
     static let pokeLogRows = #"[{"id":"m1","kind":"message","body":"  안녕 ","created_at":"2026-09-17T05:00:00.000002+00:00","created_epoch":1789621200,"is_mine":true,"peer_user_id":"p1","peer_display_name":"","peer_avatar_url":"","read_by_peer":true,"unread":true},{"id":"k1","kind":"poke","created_at":"2026-09-17T05:00:00.000001+00:00","created_epoch":1789621200,"is_mine":false,"peer_user_id":"p1","peer_display_name":"친구","peer_avatar_url":"https://golden.invalid/p 1.jpg","unread":true},{"id":"k2","kind":" ultra ","created_epoch":1789621100,"is_mine":true,"peer_user_id":"p1","unread":true},{"id":"m2","body":"둘째","created_at":"2026-09-17T04:59:59Z","is_mine":false,"peer_user_id":"p2","unread":false},{"id":"x1","kind":"sticker","body":"?","created_epoch":1789621000,"peer_user_id":"p1"},{"id":"m3","kind":"message","body":" \n ","created_epoch":1789621000,"peer_user_id":"p1"},{"id":"k3","kind":"normal","created_at":"2026-09-17T05:00:00.000001+00:00","peer_user_id":"p2","is_mine":false},"broken",{"id":"m1","kind":"message","body":"중복","created_epoch":1789621300,"peer_user_id":"p1"},{"id":"k4","kind":"poke","peer_user_id":"p1"}]"#
 
+    /// 〔9물결 · 골든 3부 ②〕 탈퇴한 상대(계약 §13-7 `peer_deleted`) — 이력 행(message_history · _with_reads 같은 대본). 서버는 한 상대의 줄마다 같은 값을
+    /// 싣는다 — 상대 하나에 값을 섞지 않는다. pd 탈퇴(옛 별명 · 사진 있음 · 받은 줄과 내가 보낸 줄 둘 다) → '탈퇴한 사용자' · 사진 nil ·
+    /// pz 탈퇴 + 빈 이름(칸은 `peer_deleted` 하나뿐) → 같다 · 대조: pf `false`(이름 · 사진 그대로) · pa 칸 없음(그대로) · pe `false` + 빈 이름 → '사용자' ·
+    /// pn 칸 없음 + 이름 null → '사용자'.
+    static let peerDeletedHistoryRows = #"[{"id":"d1","body":"탈퇴 전 말","created_at":"2026-09-17T05:00:00Z","created_epoch":1789621200,"is_mine":false,"peer_user_id":"pd","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/old 1.jpg","read_by_peer":null,"unread":true,"can_send":false,"from_deleted":true,"peer_deleted":true},{"id":"d2","body":"내가 보낸 말","created_epoch":1789621190,"is_mine":true,"peer_user_id":"pd","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/old 1.jpg","read_by_peer":false,"unread":null,"can_send":false,"from_deleted":false,"peer_deleted":true},{"id":"z1","body":"빈 이름","created_epoch":1789621180,"is_mine":false,"peer_user_id":"pz","peer_display_name":"","peer_avatar_url":"https://golden.invalid/z.jpg","peer_deleted":true},{"id":"f1","body":"그대로","created_epoch":1789621170,"is_mine":false,"peer_user_id":"pf","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/f 1.jpg","unread":true,"can_send":true,"from_deleted":false,"peer_deleted":false},{"id":"a1","body":"칸 없음","created_epoch":1789621160,"is_mine":true,"peer_user_id":"pa","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/a 1.jpg","read_by_peer":true},{"id":"e1","body":"빈 이름","created_epoch":1789621150,"is_mine":false,"peer_user_id":"pe","peer_display_name":"","peer_avatar_url":"","unread":false,"can_send":true,"from_deleted":false,"peer_deleted":false},{"id":"n1","body":"이름 없음","created_epoch":1789621140,"is_mine":false,"peer_user_id":"pn","peer_display_name":null,"peer_avatar_url":null}]"#
+
+    /// 같은 일을 찌르기 낀 행으로: 메시지 줄(d1 탈퇴 · f1 `false`) + 찌르기 줄 — kd 탈퇴(메시지 줄과 같은 초 · 같은 상대) · kq 찌르기만 있는 탈퇴한 상대
+    /// (내가 보낸 ultra) · kz 탈퇴 + 빈 이름 · 대조: kf `false` · ka 칸 없음 · ke `false` + 빈 이름 → '사용자' · kn 칸 없음 + 이름 없음 → '사용자'.
+    static let peerDeletedPokeLogRows = #"[{"id":"d1","kind":"message","body":"탈퇴 전 말","created_at":"2026-09-17T05:00:00.000002+00:00","created_epoch":1789621200,"is_mine":false,"peer_user_id":"pd","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/old 1.jpg","unread":true,"can_send":false,"from_deleted":true,"peer_deleted":true},{"id":"kd","kind":"poke","created_at":"2026-09-17T05:00:00.000001+00:00","created_epoch":1789621200,"is_mine":false,"peer_user_id":"pd","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/old 1.jpg","unread":true,"can_send":false,"from_deleted":true,"peer_deleted":true},{"id":"kq","kind":"ultra","created_epoch":1789621190,"is_mine":true,"peer_user_id":"pq","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/q.jpg","unread":true,"can_send":false,"from_deleted":false,"peer_deleted":true},{"id":"kz","kind":"normal","created_epoch":1789621180,"is_mine":false,"peer_user_id":"pz","peer_display_name":"","peer_avatar_url":"https://golden.invalid/z.jpg","peer_deleted":true},{"id":"f1","kind":"message","body":"그대로","created_epoch":1789621170,"is_mine":false,"peer_user_id":"pf","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/f 1.jpg","unread":true,"can_send":true,"from_deleted":false,"peer_deleted":false},{"id":"kf","kind":"poke","created_epoch":1789621165,"is_mine":false,"peer_user_id":"pf","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/f 1.jpg","unread":false,"can_send":true,"from_deleted":false,"peer_deleted":false},{"id":"ka","kind":"poke","created_epoch":1789621160,"is_mine":true,"peer_user_id":"pa","peer_display_name":"옛 별명","peer_avatar_url":"https://golden.invalid/a 1.jpg"},{"id":"ke","kind":"poke","created_epoch":1789621150,"is_mine":false,"peer_user_id":"pe","peer_display_name":"","peer_avatar_url":"","unread":true,"can_send":true,"peer_deleted":false},{"id":"kn","kind":"poke","created_epoch":1789621140,"is_mine":false,"peer_user_id":"pn"}]"#
+
     /// 결과를 대조하지 않는 case(반환 타입이 다른 갈래의 규칙이다 — Kotlin 은 요청만 대조하고 결과는 그 갈래가 같은 골든 결과로 잰다).
     static let resultOtherLanes: [String: String] = [
         "setStatusMessage": "W1-c(StatusMessageSaveOutcome — rules/text)",
@@ -1121,6 +1142,8 @@ struct GoldenExportWireRequests {
                 "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift",
                 // 판 10 골든 4부: 다시 확인 case(discard · 세션 닫기 · 다시 확인 주소)의 값을 내는 공용 층 두 파일.
                 "Sources/CheckCore/Group/AccountDeletionReauth.swift", "Sources/CheckCore/Group/SocialAuth.swift",
+                // 판 10 골든 5부(9물결 ②): 이력 세 길의 이름 규칙(`MessageNoticeText.peerName(_:peerDeleted:)` · 탈퇴한 상대 글자).
+                "Sources/CheckCore/MessageRules.swift",
             ],
             spec: [
                 "values": .object([

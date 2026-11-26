@@ -426,6 +426,27 @@ private func panel(_ store: WorkTimerStore) -> some View {
 @Suite(.serialized)
 @MainActor
 struct GroupChatPhotoRenderTests {
+    @Test("사진 줄의 시각은 마지막 조각(설명 말풍선 · 없으면 사진) 옆 — 사진 폭 기둥 옆에 따로 서지 않는다(검토 chat#7)")
+    func photoRowTimeHugsLastPiece() throws {
+        let messages = try #require(F.decode(GroupChatPage.self, G2.page(P.roomItems)).items)
+        let mine = try #require(messages.first { $0.messageId == 203 })   // 세로 사진 + 짧은 설명 '저는 여기 있어요'
+        let photo = try #require(mine.photo?.attachment)
+        let photoWidth = MessagePhotoLayout.bubbleSize(for: photo, isMine: true).width
+        func width(_ message: GroupChatMessage) throws -> CGFloat {
+            let row = GroupChatMessageRow(message: message, isMine: true, senderName: "예성", photo: photo)
+            let bitmap = try #require(CheckRenderSettle.bitmap(row.fixedSize(), scale: 2))
+            return CGFloat(bitmap.pixelsWide) / 2
+        }
+        // 줄 = 여백(46) + 간격(5) + 사진 폭. 시각이 사진 기둥 옆에 따로 서면 시각 폭 + 간격만큼 넓어진다.
+        let captioned = try width(mine)
+        #expect(abs(captioned - (46 + 5 + photoWidth)) < 1, "짧은 설명인데 시각이 사진 옆에 따로 섰다: \(captioned)")
+        // 설명이 없는 사진도 시각은 사진 바로 옆(그때는 줄이 시각만큼 넓다 — 예전과 같은 자리).
+        var bare = mine
+        bare.body = nil
+        let timeWidth = try width(bare) - (46 + 5 + photoWidth)
+        #expect(timeWidth > 10 && timeWidth < 60, "설명 없는 사진 옆에 시각이 없다: \(timeWidth)")
+    }
+
     @Test("렌더 — 대화방 사진(받은 사진 · 보낸 사진 + 설명 · 볼 수 없는 사진) · 미리 보기 · 크게 보기 · 사진 문 닫힘 — 팝오버 700pt 안")
     func renderChatPhotos() throws {
         let store = groupChatPhotoStore("gcp-render")

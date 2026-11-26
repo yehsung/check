@@ -216,11 +216,15 @@ struct GroupChatMessageRow: View {
         return MessageThreadBuilder.clockText(date)
     }
 
+    /// 사진 줄인가(가린 글은 글 줄이다). 사진 줄은 시각을 바깥 줄이 아니라 **마지막 조각**(설명 말풍선, 없으면 사진) 옆에 붙인다 —
+    /// 사진 폭 기둥 옆에 두면 짧은 설명에서 시각이 말풍선과 멀리 떨어져 뜬다(검토 chat#7).
+    private var isPhotoRow: Bool { message.hidden != true && message.photo != nil }
+
     var body: some View {
         HStack(alignment: .bottom, spacing: 5) {
             if isMine {
                 Spacer(minLength: 46)
-                time
+                if !isPhotoRow { time }
                 bubble
             } else {
                 VStack {
@@ -242,7 +246,7 @@ struct GroupChatMessageRow: View {
                     }
                     bubble
                 }
-                time
+                if !isPhotoRow { time }
                 Spacer(minLength: 30)
             }
         }
@@ -266,23 +270,13 @@ struct GroupChatMessageRow: View {
                     .foregroundStyle(CheckTheme.secondaryText)
             }
         } else if message.photo != nil {
-            // 사진 먼저, 설명이 있으면 그 아래 글 말풍선(1:1 사진 줄과 같은 꼴 · 같은 크기 규칙).
+            // 사진 먼저, 설명이 있으면 그 아래 글 말풍선(1:1 사진 줄과 같은 꼴 · 같은 크기 규칙). 시각은 마지막 조각 옆(`isPhotoRow`).
             VStack(alignment: isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
-                if let photo {
-                    Button { onOpenPhoto?() } label: {
-                        MessagePhotoSurface(path: photo.path, context: photoContext,
-                                            size: MessagePhotoLayout.bubbleSize(for: photo, isMine: isMine))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(MessagePhotoText.openLabel)
-                } else {
-                    textBubble {
-                        Label(GroupChatCopy.photoUnavailable, systemImage: "photo")
-                            .foregroundStyle(CheckTheme.secondaryText)
-                    }
-                }
                 if let body = message.body, !body.isEmpty {
-                    textBubble { Text(body).foregroundStyle(isMine ? Color.white : CheckTheme.primaryText) }
+                    photoPiece
+                    timed(textBubble { Text(body).foregroundStyle(isMine ? Color.white : CheckTheme.primaryText) })
+                } else {
+                    timed(photoPiece)
                 }
             }
         } else {
@@ -290,6 +284,33 @@ struct GroupChatMessageRow: View {
                 Text(message.body ?? "")
                     .foregroundStyle(isMine ? Color.white : CheckTheme.primaryText)
             }
+        }
+    }
+
+    /// 사진 한 장(그릴 수 없으면 '사진을 볼 수 없어요' 자리표).
+    @ViewBuilder
+    private var photoPiece: some View {
+        if let photo {
+            Button { onOpenPhoto?() } label: {
+                MessagePhotoSurface(path: photo.path, context: photoContext,
+                                    size: MessagePhotoLayout.bubbleSize(for: photo, isMine: isMine))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(MessagePhotoText.openLabel)
+        } else {
+            textBubble {
+                Label(GroupChatCopy.photoUnavailable, systemImage: "photo")
+                    .foregroundStyle(CheckTheme.secondaryText)
+            }
+        }
+    }
+
+    /// 조각 하나 옆에 시각 — 글 줄과 같은 자리(내 글은 왼쪽 · 남의 글은 오른쪽, 바닥 맞춤).
+    private func timed(_ piece: some View) -> some View {
+        HStack(alignment: .bottom, spacing: 5) {
+            if isMine { time }
+            piece
+            if !isMine { time }
         }
     }
 

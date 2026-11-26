@@ -2,6 +2,8 @@
 // team_kick · team_leave · team_disband · team_set_my_prefs) · §3-3 team_status_board · §5-1 team · §13-6 A·B·K · §13-7 (g1) · WBS WP-08 시험
 // 〔판 10 · WP-08〕 그룹 관리 스토어: 역할 × 동작 표 · forbidden → team_mine 다시 · 그룹장 나가기 → 넘기기 흐름 · 혼자 남은 그룹장 해산 ·
 // 해산 · 내 설정 낙관/되돌림 · 요청 full/limit_teams 문구 · team 신호 → 화면 닫힘 + 한 줄 · legacy 호출 0.
+// 계약: server-contract.md §13-7 (team_rotate_code 답 invite · team_status_board.members[].suspended — 11-26 서버 안정화 더함) — WP-22 시험: 코드 바꾸기는
+//   답의 invite 로 바로(team_mine 0회) · 옛 서버만 다시 읽기 · 정지된 그룹원 = 지정 · 넘기기 메뉴 없음 · 넘길 후보에서 빠짐.
 package com.yehsung.aingcheck.core.stores.groups
 
 import com.yehsung.aingcheck.core.session.app.ServerGate
@@ -234,6 +236,155 @@ class GroupManageStoresTest {
         advanceUntilIdle()
         val body = h.bodyOf("team_rotate_code")
         assertTrue(body.contains("\"p_expires_at\":\"") && body.contains("\"p_max_uses\":10"), body)
+        h.assertGroupClean()
+    }
+
+    // ================================================================ 〔WP-22〕 코드 바꾸기 답의 invite
+
+    private val rotatedInvite =
+        """{"code":"NEWC0DE2","link":"https://aing-check.vercel.app/g/NEWC0DE2","expires_at":"2026-12-08T00:00:00Z","max_uses":10,"uses":0}"""
+
+    /** 답에 invite 가 있으면 초대 시트 값(코드 · 링크 · 만료 · 횟수)을 그 답으로 바로 바꾸고 team_mine 은 한 번도 읽지 않는다. 나 탭 코드 칸(세션 값)도 같은 값. */
+    @Test
+    fun rotateCodeWithInviteUpdatesSheetWithoutTeamMine(): Unit = runTest {
+        val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "deputy", invite = inviteJson))) }) { r ->
+            if (r.rpcName == "team_rotate_code") status("ok", ""","invite_code":"NEWC0DE2","invite":$rotatedInvite""") else null
+        }
+        val store = GroupSettingsStore(groups, "g-1")
+        assertEquals("ABCD2345", store.summary?.invite?.code)
+        val before = h.teamMines()
+        store.rotateCode(expiresInDays = 7, maxUses = 10)
+        advanceUntilIdle()
+        assertEquals(0, h.teamMines() - before, "invite 가 있으면 team_mine 을 다시 읽지 않는다(호출 0회)")
+        val invite = store.summary?.invite
+        assertEquals(
+            GroupInvite(code = "NEWC0DE2", expiresAt = "2026-12-08T00:00:00Z", maxUses = 10, uses = 0, link = "https://aing-check.vercel.app/g/NEWC0DE2"),
+            invite,
+            "초대 시트(코드 · 링크 · 만료 · 횟수)가 답의 값",
+        )
+        assertEquals("NEWC0DE2", h.context.sessionStore.profile?.selectedGroup?.invite?.code, "나 탭 코드 칸도 같은 세션 값을 본다")
+        assertEquals("NEWC0DE2", GroupSettingsStore(groups, "g-1").summary?.invite?.code, "다른 화면 스토어도 같은 값")
+        assertEquals(GroupManageText.rotated, store.notice)
+        assertFalse(store.isRotating)
+        h.assertGroupClean()
+    }
+
+    /**
+     * 코드 바꾸기 앞에 떠난 team_mine 읽기가 늦게 와도 바꾼 코드를 옛 코드로 되돌리지 않는다(그 뒤 떠난 읽기는 그대로 이긴다).
+     * 〔WP-22 검토〕 그 늦은 읽기를 통째로 버리지도 않는다 — 실시간 `team` 신호 · 다른 화면이 부른 읽기가 싣고 온 다른 변경(여기서는 그룹 이름 ·
+     * 새로 든 그룹)은 받고, 이 그룹의 초대만 바꾼 값으로 둔다.
+     */
+    @Test
+    fun rotatedInviteIsNotRevertedByAnOlderRead(): Unit = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var slow = false
+        var after = false
+        val newRow = row("g-1", "새벽반", role = "owner", invite = rotatedInvite.replace("\"uses\":0", "\"uses\":1"))
+        val (h, groups) = make({
+            when {
+                after -> mine(listOf(newRow))
+                // 늦은 읽기: 옛 코드 + 그 사이 바뀐 이름 · 새로 든 그룹(실시간 team 신호가 부른 읽기라 치자).
+                slow -> Reply.Gate(gate, mine(listOf(row("g-1", "새벽반 2기", role = "owner", invite = inviteJson), row("g-2", "점심반"))))
+                else -> mine(listOf(row("g-1", "새벽반", role = "owner", invite = inviteJson)))
+            }
+        }) { r -> if (r.rpcName == "team_rotate_code") status("ok", ""","invite_code":"NEWC0DE2","invite":$rotatedInvite""") else null }
+        val store = GroupSettingsStore(groups, "g-1")
+        slow = true
+        val reads = h.teamMines()
+        groups.refresh()
+        runCurrent()
+        assertEquals(reads + 1, h.teamMines(), "옛 코드를 실은 읽기가 떠나 서버에 걸려 있다")
+        assertTrue(groups.isRefreshing)
+        store.rotateCode(null, null)
+        runCurrent() // 가상 시간을 밀지 않는다 — 밀면 걸린 읽기가 요청 시간 초과로 먼저 끝난다.
+        assertEquals("NEWC0DE2", store.summary?.invite?.code)
+        assertTrue(groups.isRefreshing, "앞서 떠난 읽기는 아직 안 왔다")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(groups.isRefreshing)
+        assertEquals("NEWC0DE2", store.summary?.invite?.code, "앞서 떠난 읽기의 옛 코드로 되돌리지 않는다")
+        assertEquals(0L, store.summary?.invite?.uses, "초대 칸은 통째로 바꾼 값(옛 읽기의 횟수 1 이 아니다)")
+        assertEquals("새벽반 2기", store.summary?.name, "앞서 떠난 읽기의 다른 변경(이름)은 받는다 — 통째로 버리지 않는다")
+        assertEquals(listOf("g-1", "g-2"), groups.groups.map { it.teamId }, "그 읽기가 실은 새 그룹도 받는다")
+        after = true
+        groups.refresh()?.join()
+        assertEquals(1L, store.summary?.invite?.uses, "뒤에 떠난 읽기는 이긴다")
+        assertEquals("새벽반", store.summary?.name)
+        h.assertGroupClean()
+    }
+
+    /** 방어: 답의 invite 가 깨졌거나(코드 없음) 옛 서버(칸 없음)면 지금처럼 team_mine 을 한 번 다시 읽는다. */
+    @Test
+    fun rotateCodeWithoutUsableInviteRereads(): Unit = runTest {
+        for (extra in listOf(""","invite_code":"NEWC0DE2"""", ""","invite_code":"NEWC0DE2","invite":{"code":null,"link":null}""")) {
+            val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner", invite = inviteJson))) }) { r ->
+                if (r.rpcName == "team_rotate_code") status("ok", extra) else null
+            }
+            val store = GroupSettingsStore(groups, "g-1")
+            val before = h.teamMines()
+            store.rotateCode(null, null)
+            advanceUntilIdle()
+            assertEquals(before + 1, h.teamMines(), extra)
+            assertEquals(GroupManageText.rotated, store.notice)
+            h.assertGroupClean()
+        }
+    }
+
+    // ================================================================ 〔WP-22〕 정지된 그룹원(board suspended)
+
+    /** 정지된 다른 그룹원: 부그룹장 지정 · 넘기기 메뉴 없음(서버도 넘기기 invalid) — 해제 · 내보내기는 남는다. 정지 아님은 지금 그대로. */
+    @Test
+    fun suspendedTargetMenusDropAppointAndTransfer() {
+        val owner = perms(GroupRole.owner)
+        assertEquals(
+            listOf(GroupMemberAction.MakeDeputy, GroupMemberAction.TransferOwner, GroupMemberAction.Kick),
+            owner.memberActions(GroupRole.member, isSelf = false),
+        )
+        assertEquals(listOf(GroupMemberAction.Kick), owner.memberActions(GroupRole.member, isSelf = false, targetSuspended = true))
+        assertEquals(
+            listOf(GroupMemberAction.RemoveDeputy, GroupMemberAction.Kick),
+            owner.memberActions(GroupRole.deputy, isSelf = false, targetSuspended = true),
+        )
+        assertEquals(listOf(GroupMemberAction.Kick), perms(GroupRole.deputy).memberActions(GroupRole.member, isSelf = false, targetSuspended = true))
+    }
+
+    private fun suspendedMember(id: String, name: String, role: String): String =
+        """{"user_id":"$id","display_name":"$name","avatar_url":"https://x/p.jpg","character":"aing","status_message":null,"role":"$role","center":null,""" +
+            """"focus_mode":null,"badge":null,"suspended":true,"work":{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}}"""
+
+    /** 그룹원 화면: 정지된 다른 사람만 꼬리표 · 메뉴가 준다. 정지된 내 줄은 꼬리표 없음. 그룹장 나가기 넘길 후보에서 정지된 사람은 빠진다. */
+    @Test
+    fun membersScreenAndSuccessorsSkipSuspended(): Unit = runTest {
+        val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner"))) }) { r ->
+            when (r.rpcName) {
+                "team_status_board" -> board(
+                    suspendedMember(me, "나", "owner"),
+                    member("u-2", "민트", "member"),
+                    suspendedMember("u-3", "달토끼", "deputy"),
+                    suspendedMember("u-4", "자두", "member"),
+                )
+                "team_leave" -> status("owner_must_transfer")
+                else -> null
+            }
+        }
+        val members = GroupMembersStore(groups, "g-1")
+        members.load()
+        advanceUntilIdle()
+        val byID = members.members.associateBy { it.userId }
+        assertFalse(members.isSuspendedOther(byID.getValue(me)), "정지된 내 줄은 꼬리표 없음")
+        assertFalse(members.isSuspendedOther(byID.getValue("u-2")))
+        assertTrue(members.isSuspendedOther(byID.getValue("u-3")))
+        assertEquals(listOf(GroupMemberAction.RemoveDeputy, GroupMemberAction.Kick), members.actionsFor(byID.getValue("u-3")))
+        assertEquals(listOf(GroupMemberAction.Kick), members.actionsFor(byID.getValue("u-4")))
+        assertEquals(listOf(GroupMemberAction.MakeDeputy, GroupMemberAction.TransferOwner, GroupMemberAction.Kick), members.actionsFor(byID.getValue("u-2")))
+        assertNull(members.perform(GroupMemberAction.TransferOwner, byID.getValue("u-4")), "메뉴에 없는 일은 부르지 않는다")
+
+        val settings = GroupSettingsStore(groups, "g-1")
+        settings.leave()
+        advanceUntilIdle()
+        val needs = assertIs<GroupLeaveState.NeedsTransfer>(settings.leaveState)
+        assertEquals(listOf("u-2"), needs.candidates.map { it.userId }, "정지된 사람은 넘길 후보가 아니다")
+        assertEquals(0, h.storeRequests.count { it.rpcName == "team_transfer_owner" })
         h.assertGroupClean()
     }
 

@@ -238,7 +238,8 @@ internal fun NowGroupCard(
     val me = store.context.sessionStore.userID
     // 받아 둔 현황이 이 그룹 것일 때만 현황 숫자를 쓴다 — 칩을 막 바꾼 뒤 앞 그룹 판이 남아 있는 동안 새 이름 아래 앞 그룹 사람 · 인원을 그리지 않게.
     val boardIsThisGroup = store.boardGroupID == group.teamId
-    val working = if (boardIsThisGroup) store.teamMembers.filter { it.workVisible && it.status == WorkStatus.working } else emptyList()
+    // 〔WP-22〕 정지된 다른 그룹원은 근무 중으로 세지 않는다(어댑터가 이미 안 보임 · 쉬는 중으로 둔다 — 여기서도 한 번 더 거른다).
+    val working = if (boardIsThisGroup) store.teamMembers.filter { it.workVisible && !it.suspended && it.status == WorkStatus.working } else emptyList()
     val loaded = store.hasLoadedTeam && boardIsThisGroup
     val memberCount = store.boardTeam?.takeIf { boardIsThisGroup && it.teamId == group.teamId }?.memberCount ?: group.memberCount
     val average = if (boardIsThisGroup) store.groupAverageWeekSeconds else null

@@ -486,6 +486,12 @@ class NowStore(
      */
     val visibleBoardMemberIDs: Set<String> get() = teamMembers.filter { it.workVisible }.map { it.id }.toSet()
 
+    /**
+     * 〔WP-22 검토〕 받아 둔 현황의 **정지된 다른** 그룹원 id(board `suspended` — 계약 §13-7 11-26, 내 줄은 없다). 정지는 계정 전체라 다른 그룹에서도
+     * 근무가 보이지 않는다 — 메시지 근무 판정은 이 사람들의 명부 근무 값(낡은 목록)을 '근무 안 함'으로 덮는다([workingPeople] 둘째 묶음과 같은 판단).
+     */
+    val suspendedBoardMemberIDs: Set<String> get() = teamMembers.filter { it.suspended }.map { it.id }.toSet()
+
     /** 받아 둔 값이 지금 모드 · 고른 그룹 것이 아니다(다시 읽어야 한다). legacy 로 읽은 값을 legacy 에서 보면 늘 false. */
     private fun needsGroupReload(profile: SessionProfile?): Boolean {
         val group = isGroupMode
@@ -781,7 +787,8 @@ class NowStore(
                             teamStatusFailedSinceFetch = true
                         }
                         RPCStatus.isOK(board.status) -> {
-                            teamMembers = NowBoardAdapter.members(board, fetchedAt)
+                            // 〔WP-22〕 정지된 다른 그룹원은 근무 칸 없이(내 줄은 그대로) — 근무 중 수 · 평균 · 메시지 근무 판정 · 위젯이 모두 이 값을 본다.
+                            teamMembers = NowBoardAdapter.members(board, fetchedAt, userID)
                             teamFetchedAt = fetchedAt
                             teamStatusFailedSinceFetch = false
                             boardTeam = board.team
@@ -1121,7 +1128,8 @@ class NowStore(
         if (!hasLoadedWorkingPeople) return teammates
         // 〔판 10〕 둘째 묶음에서 빼는 사람 = 첫 묶음 재료인 '이 그룹에 근무가 보이는' 그룹원. 이 그룹에 보이기를 끈 사람이 내 다른 그룹에는 근무를
         // 보이면(사람 목록 is_working — 서버가 그 그룹 기준으로 판정) '내 다른 그룹'에 선다(PR-05 — 끈 그룹의 현황에서만 빠짐). legacy 는 모두 보인다(판 9 그대로).
-        val teamIDs = teamMembers.filter { it.workVisible }.map { it.id }.toSet()
+        // 〔WP-22〕 정지된 그룹원도 뺀다 — 서버는 정지된 사람을 사람 목록에서 빼지만, 옛 목록이 남아 있어도 근무 중으로 그리지 않는다.
+        val teamIDs = teamMembers.filter { it.workVisible || it.suspended }.map { it.id }.toSet()
         val others = directory
             .filter { it.isWorking && it.userId != me && it.userId !in teamIDs }
             .map { row ->

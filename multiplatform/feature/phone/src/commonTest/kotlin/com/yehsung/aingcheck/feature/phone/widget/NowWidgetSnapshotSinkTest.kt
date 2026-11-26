@@ -289,6 +289,34 @@ class NowWidgetSnapshotSinkTest {
         h.assertClean()
     }
 
+    /**
+     * 〔WP-22〕 정지된 다른 그룹원(board `suspended` — 계약 §13-7 11-26)은 위젯 근무 중 목록에 서지 않는다 — 서버가 근무 칸을 잘못 실어도, 사람 목록이
+     * 근무 중이라 해도(둘째 묶음). 기준선: 같은 판의 정지 아닌 그룹원은 선다.
+     */
+    @Test
+    fun groupModeLeavesSuspendedMembersOutOfTheWorkingList() = runTest {
+        val mint = "00000000-0000-4000-8000-0000000000a1"
+        val banned = "00000000-0000-4000-8000-0000000000a4"
+        val workJson = """{"visible":true,"is_working":true,"working_since":"2026-09-17T02:00:00Z","today_seconds":11100,"week_seconds":40000,"stale":false}"""
+        fun member(id: String, name: String, suspended: Boolean) =
+            """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"aing","status_message":null,"role":"member","center":null,""" +
+                """"focus_mode":false,"badge":null,"suspended":$suspended,"work":$workJson}"""
+        val board = """{"status":"ok","team":{"team_id":"team-1","name":"아잉 데모팀","weekly_goal_hours":40,"member_count":3,"my_role":"member"},"week_start":"2026-09-14",""" +
+            """"now":"2026-09-17T05:05:00Z","members":[""" + member(PhoneHarness.ME, "나", false) + "," + member(mint, "민트", false) + "," + member(banned, "정지", true) + "]}"
+        val server = PhoneGroupWorkServer().apply { hasGroup = true; working = true }
+        val h = groupRig(server) { r ->
+            when (r.rpcName) {
+                "team_status_board" -> Reply.Json(board)
+                "app_user_directory" -> Reply.Json("""[{"user_id":"$banned","display_name":"정지","is_working":true}]""")
+                else -> null
+            }
+        }
+        val s = snapshot(h)
+        assertEquals(WidgetSnapshot.Scope.group, s.scope)
+        assertEquals(listOf("민트"), s.working.map { it.name }, "정지된 그룹원은 어느 묶음에도 없다")
+        h.assertClean()
+    }
+
     /** 켜는 날(legacy → group): 판 9 소속 없음 표시가 남은 파일인데 내 근무를 아직 못 받았다 — '팀에 참여하면'을 남기지 않고 모름으로 내린다. */
     @Test
     fun groupModeDropsTheLegacyNoTeamMarkWhileMyWorkIsUnknown() = runTest {

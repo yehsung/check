@@ -1,5 +1,7 @@
 // 계약: server-contract.md §3-2 team_preview · team_join · team_request_cancel · §13-2 ◇39 · §13-7 (g1) · WBS WP-07 시험(미리보기 6 status · 들어가기 10 status ·
 //       입력 멈춤 · 그물: group 모의에서 join_team 0회 · legacy 새 RPC 0회) · 가정 A-27
+// 계약: server-contract.md §13-7 (team_preview team.id · team.is_member — 11-26 서버 안정화 더함) — WP-22 시험: ok + is_member → '이미 든 그룹이에요 [열기]'
+//       (서버 id · 만료 코드여도) · id 없음 → 그룹 목록 · 이름으로 짐작하지 않음 · 밖 · anon 모양은 그대로
 package com.yehsung.aingcheck.core.stores.groups
 
 import com.yehsung.aingcheck.core.stores.groups.GroupScreensTestKit.assertGroupClean
@@ -288,6 +290,122 @@ class GroupJoinStoreTest {
         assertNull(store.previewFailure)
         assertEquals(1, h.calls("team_preview").size)
         h.assertClean()
+    }
+
+    // ================================================================ 〔WP-22〕 이미 든 그룹(team_preview ok + is_member)
+
+    private val memberID = "6f1c2d3e-0000-4000-8000-00000000ab12"
+
+    private fun memberPreview(id: String?, isMember: Boolean? = true, name: String = "아잉 개발", policy: String = "approval"): Reply {
+        val idPart = id?.let { ""","id":"$it"""" } ?: ""
+        val memberPart = isMember?.let { ""","is_member":$it""" } ?: ""
+        return status(
+            "ok",
+            ""","team":{"name":"$name","member_count":7,"weekly_goal_hours":40,"join_policy":"$policy","visibility":"private"$idPart$memberPart}""",
+        )
+    }
+
+    /** ok + is_member → 들어가기 대신 [열기](서버 id — 대소문자를 소문자로) · team_join 0회 · 내 목록이 이미 알면 team_mine 다시 읽기 0회. */
+    @Test
+    fun okMemberPreviewShowsAlreadyMemberWithServerID(): Unit = runTest {
+        val (h, groups) = make(
+            teamMine = { mine(listOf(row("g-1", "그룹1"), row(memberID, "아잉 개발"))) },
+            route = { r -> if (r.rpcName == "team_preview") memberPreview(memberID.uppercase()) else null },
+        )
+        val mines = h.calls("team_mine").size
+        val store = GroupJoinStore(groups, initialCode = "ABCD1234")
+        store.appear()
+        advanceUntilIdle()
+        assertEquals(GroupAlreadyMember(memberID), store.alreadyMember, "서버 id 를 소문자로 — 이름으로 찾지 않는다")
+        assertNotNull(store.preview, "요약 줄은 그대로 보인다")
+        assertNull(store.previewFailure)
+        assertFalse(store.canJoin, "들어가기 단추를 끈다")
+        assertFalse(store.alreadyMemberPending)
+        assertNull(store.join(), "들어가기를 부르지 않는다")
+        advanceUntilIdle()
+        assertEquals(0, h.calls("team_join").size)
+        assertEquals(mines, h.calls("team_mine").size, "내 목록이 이미 그 그룹을 알면 다시 읽지 않는다")
+        assertEquals("이미 든 그룹이에요", GroupListText.alreadyMember, "아이폰 GroupsText.alreadyMember 와 같은 글자")
+        assertEquals("열기", GroupListText.open, "아이폰 GroupsText.open 과 같은 글자")
+        // 칸을 고치면 지운다.
+        store.codeChanged("")
+        advanceUntilIdle()
+        assertNull(store.alreadyMember)
+        h.assertGroupClean()
+    }
+
+    /**
+     * 만료(또는 횟수 다 씀 · 가득 · 운영자 관리) 코드라도 그룹원이면 서버는 ok + is_member 로 준다 → 만료 글이 아니라 [열기]. 내 목록이 아직 그 그룹을
+     * 모르면(다른 기기에서 막 들어옴) team_mine 을 한 번 다시 읽고, 그동안 [열기]가 기다린다.
+     */
+    @Test
+    fun expiredCodeButMemberOpensAndCatchesUpMyList(): Unit = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var caughtUp = false
+        val (h, groups) = make(
+            teamMine = {
+                if (!caughtUp) mine(listOf(row("g-1", "그룹1"))) else Reply.Gate(gate, mine(listOf(row("g-1", "그룹1"), row(memberID, "소마"))))
+            },
+            route = { r -> if (r.rpcName == "team_preview") memberPreview(memberID, name = "소마") else null },
+        )
+        caughtUp = true
+        val before = h.calls("team_mine").size
+        val store = GroupJoinStore(groups, initialCode = "SOMA2026")
+        store.appear()
+        runCurrent()
+        assertEquals(GroupAlreadyMember(memberID), store.alreadyMember)
+        assertNull(store.previewFailure, "만료 글이 아니다")
+        assertTrue(store.alreadyMemberPending, "내 목록을 다시 읽는 동안 [열기]가 기다린다")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(store.alreadyMemberPending)
+        assertTrue(groups.groups.any { it.teamId == memberID }, "그 그룹 화면이 '사라진 그룹'으로 닫히지 않게 내 목록이 따라왔다")
+        assertEquals(before + 1, h.calls("team_mine").size, "한 번만 다시 읽는다")
+        assertEquals(0, h.calls("team_join").size)
+        h.assertGroupClean()
+    }
+
+    /** is_member true 인데 id 가 없거나 비었다 → 짐작하지 않고 그룹 목록(teamID null) · team_mine 다시 읽기 없음. */
+    @Test
+    fun memberWithoutIDFallsBackToGroupList(): Unit = runTest {
+        for (id in listOf(null, "", "   ")) {
+            val (h, groups) = make(route = { r -> if (r.rpcName == "team_preview") memberPreview(id, name = "그룹1") else null })
+            val mines = h.calls("team_mine").size
+            val store = GroupJoinStore(groups, initialCode = "ABCD1234")
+            store.appear()
+            advanceUntilIdle()
+            assertEquals(GroupAlreadyMember(null), store.alreadyMember, "id=$id — 같은 이름(그룹1)이 내 목록에 있어도 짐작하지 않는다")
+            assertFalse(store.canJoin)
+            assertFalse(store.alreadyMemberPending)
+            assertEquals(mines, h.calls("team_mine").size)
+            h.assertGroupClean()
+        }
+    }
+
+    /** 그룹 밖(is_member false) · anon 모양(두 칸 없음)은 지금 그대로 — 내 목록에 같은 이름이 있어도 '이미 든 그룹'으로 짐작하지 않는다. */
+    @Test
+    fun outsiderAndAnonymousShapesKeepJoining(): Unit = runTest {
+        val replies = listOf(memberPreview("t-out", isMember = false, name = "그룹1"), memberPreview(null, isMember = null, name = "그룹1"))
+        for (reply in replies) {
+            val (h, groups) = make(route = { r -> if (r.rpcName == "team_preview") reply else null })
+            val store = GroupJoinStore(groups, initialCode = "ABCD1234")
+            store.appear()
+            advanceUntilIdle()
+            assertNull(store.alreadyMember, "$reply")
+            assertTrue(store.canJoin)
+            h.assertGroupClean()
+        }
+    }
+
+    /** 순수 규칙: ok 가 아니면(만료 등) is_member 가 실려도 '이미 든 그룹'이 아니다 · 답 없음 = null. */
+    @Test
+    fun alreadyMemberRuleNeedsOkAndTrue() {
+        fun preview(json: String) = com.yehsung.aingcheck.core.wire.json.SwiftJson.decode(com.yehsung.aingcheck.core.wire.models.GroupPreviewResponse.serializer(), json)
+        assertEquals(GroupAlreadyMember("ab"), GroupJoinRules.alreadyMember(preview("""{"status":"ok","team":{"id":" AB ","is_member":true}}""")))
+        assertNull(GroupJoinRules.alreadyMember(preview("""{"status":"expired","team":{"id":"ab","is_member":true}}""")))
+        assertNull(GroupJoinRules.alreadyMember(preview("""{"status":"ok","team":{"id":"ab","is_member":false}}""")))
+        assertNull(GroupJoinRules.alreadyMember(preview("""{"status":"ok"}""")))
+        assertNull(GroupJoinRules.alreadyMember(null))
     }
 
     @Test

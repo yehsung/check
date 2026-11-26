@@ -1,9 +1,13 @@
 // 계약: server-contract.md §3-3 team_status_board · my_work_state · §13-6 K·L (g1) · checkcore-group-layer.md §3-4(GroupBoardMember → TeamMemberStatus 변환표)
+// 계약: server-contract.md §13-7 (team_status_board.members[].suspended — 11-26 서버 안정화 더함, G04b)
 //
 // 〔판 10 · WP-06〕 그룹 모드 지금 탭의 재료를 지금 도메인 값으로 바꾸는 순수 함수(네트워크 없음 — NowStore 가 부른다).
 // ① 그룹 현황 한 판(`team_status_board`) → [TeamMemberStatus] 목록(옛 GET 넷 길과 같은 꼴 — 명단 · 근무 중 목록 · 위젯이 같은 계산을 쓴다).
 // ② 내 근무(`my_work_state` — 그룹과 무관) → 내 상태 카드 [NowMyCard].
 // 판정은 서버 한 곳(DV-02): null 칸 = 안 보여 줌. 보이기를 끈 사람 · 차단 사이 · 정지된 사람은 이름 · 캐릭터만 남고 근무 칸은 없다(A-13).
+// 〔WP-22〕 정지된 다른 사람(`suspended && 내가 아님`)은 서버 값과 상관없이 근무 칸을 버린다(보임 false · 쉬는 중 · 사진 · 상태메시지 · 집중 · 센터 없음) —
+//   어느 화면 · 수 세기(근무 중 N명 · 그룹 평균 · 메시지 근무 판정 · 위젯)도 근무 중으로 세지 않게. 정지된 나의 줄은 그대로(내 카드 · 근무).
+//   `work == null` 로 가르지 않는다 — 판정은 `suspended` 와 `work.visible` 두 칸.
 package com.yehsung.aingcheck.core.stores.now
 
 import com.yehsung.aingcheck.core.wire.SwiftDate
@@ -25,13 +29,19 @@ object NowBoardAdapter {
      * - 근무 중 = `work.visible ∧ work.is_working`. 시작 시각 = `working_since`(근무 중일 때만).
      * - 오늘 · 이번 주 = 서버 초(보일 때만, 아니면 0). 마지막 신호 시각은 싣지 않는다(SF-03) — 끊김은 `work.stale` 만.
      * - 이름이 비면 빈 글자(명단이 폴백 이름을 붙인다). 줄 순서는 서버 순서 그대로(정렬은 화면 규칙이 한다).
+     * - 〔WP-22〕 [me] = 내 user id(대소문자 무시). 정지된 다른 사람은 근무 칸 없이 [TeamMemberStatus.suspended] 로 — 위 머리글 규칙.
      */
-    fun members(board: GroupBoard, fetchedAt: SwiftDate): List<TeamMemberStatus> =
-        board.members.orEmpty().map { member(it, fetchedAt) }
+    fun members(board: GroupBoard, fetchedAt: SwiftDate, me: String? = null): List<TeamMemberStatus> =
+        board.members.orEmpty().map { member(it, fetchedAt, me) }
 
-    fun member(row: GroupBoardMember, fetchedAt: SwiftDate): TeamMemberStatus {
+    /** 〔WP-22〕 정지된 **다른** 사람의 줄인가(정지된 내 줄은 아니다 — 내 카드 · 근무 그대로). */
+    fun isSuspendedOther(row: GroupBoardMember, me: String?): Boolean =
+        row.suspended && (me == null || !row.userId.equals(me, ignoreCase = true))
+
+    fun member(row: GroupBoardMember, fetchedAt: SwiftDate, me: String? = null): TeamMemberStatus {
+        val suspended = isSuspendedOther(row, me)
         val work = row.work
-        val visible = work?.isVisible == true
+        val visible = !suspended && work?.isVisible == true
         val working = visible && work?.isWorking == true
         return TeamMemberStatus(
             id = row.userId,
@@ -41,17 +51,18 @@ object NowBoardAdapter {
             currentSessionStartedAt = if (working) parse(work?.workingSince) else null,
             weeklyDurationSeconds = if (visible) maxOf(0L, work?.weekSeconds ?: 0L) else 0L,
             todayDurationSeconds = if (visible) maxOf(0L, work?.todaySeconds ?: 0L) else 0L,
-            avatarURL = SwiftURL.parse(row.avatarUrl),
+            avatarURL = if (suspended) null else SwiftURL.parse(row.avatarUrl),
             lastSeenAt = null,
             boardFetchedAt = fetchedAt,
             serverStale = if (working) work?.stale == true else null,
             workVisible = visible,
             role = row.role,
             character = row.character,
-            statusMessage = row.statusMessage,
-            center = row.center,
-            focusMode = row.focusMode,
+            statusMessage = if (suspended) null else row.statusMessage,
+            center = if (suspended) null else row.center,
+            focusMode = if (suspended) null else row.focusMode,
             isOperator = row.badge == OPERATOR_BADGE,
+            suspended = suspended,
         )
     }
 

@@ -92,6 +92,11 @@ data class TeamMemberStatus(
     val focusMode: Boolean? = null,
     /** 운영자 계정(`badge == "operator"` — SF-13). */
     val isOperator: Boolean = false,
+    /**
+     * 〔판 10 · WP-22〕 이용 정지된 **다른** 그룹원(board `suspended` — 계약 §13-7 11-26). 내 줄은 정지여도 false(내 카드 · 근무 그대로). true 면
+     * [workVisible] 도 false 이고 근무 중으로 세지 않는다 — 명단은 이름 · 캐릭터 · 배지 + '이용 정지' 꼬리표만. 옛 길은 늘 false.
+     */
+    val suspended: Boolean = false,
 ) {
     /** 그룹 현황(`team_status_board`)에서 온 줄인가. */
     val isFromGroupBoard: Boolean get() = boardFetchedAt != null

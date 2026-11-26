@@ -545,13 +545,14 @@ class WireRequestsGoldenTest {
     /**
      * 〔판 10 · WP-06〕 Swift 에 없는 Kotlin 칸 — 폰 근무 응답 `resumed`(계약 §8 #3) · 팀원 상태의 그룹 현황 칸(boardFetchedAt … — checkcore §3-4
      * '새 칸 — 맨 뒤, 기본값 있음'). 이 골든을 뽑은 Swift 에는 없다. Swift 덤프와 맞출 때 **이것만** 뺀다(칸 이름은 속성 참조 — 이름을 바꾸면 컴파일이 깨진다).
+     * 〔판 10 · WP-22〕 `suspended`(정지된 다른 그룹원 — 계약 §13-7 11-26 board `suspended`)도 같은 '맨 뒤 · 기본값 false' 칸이다.
      */
     private val phoneWorkKotlinOnly: Set<String> = setOf(PhoneWorkResponse::resumed.name)
     private val teamMemberKotlinOnly: Set<String> = setOf(
         TeamMemberStatus::boardFetchedAt.name, TeamMemberStatus::serverStale.name, TeamMemberStatus::workVisible.name,
         TeamMemberStatus::role.name, TeamMemberStatus::character.name, TeamMemberStatus::statusMessage.name,
         TeamMemberStatus::center.name, TeamMemberStatus::focusMode.name, TeamMemberStatus::isOperator.name,
-        TeamMemberStatus::isFromGroupBoard.name,
+        TeamMemberStatus::isFromGroupBoard.name, TeamMemberStatus::suspended.name,
     )
 
     /**

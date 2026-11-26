@@ -1,5 +1,6 @@
 // 계약: server-contract.md §3-2(team_join · team_join_public · team_request_cancel · team_set_my_prefs) · §1-1 teams_per_user_max · §13-7(requested 에도 team_id ·
 //       requests_out) · checkcore-group-layer.md §3-3 · §4-2 (g1) · WBS WP-07 · 가정 A-27('이 그룹에 내 근무가 보여요 [끄기]'를 들어갈 때마다)
+// 계약: server-contract.md §13-7 (team_preview team.id · team.is_member — 11-26 서버 안정화 더함, G04b) · 〔WP-22〕 미리보기의 '이미 든 그룹'
 // 〔판 10 · WP-07〕 코드로 들어가기 · 공개 목록 들어가기 · 만들기가 함께 쓰는 조각: 들어가기 결과 접기 · 들어간 뒤 소속 다시 읽기와 고르기 ·
 //   내 요청 거두기 · '이 그룹에 내 근무가 보여요 [끄기]' 한 줄.
 package com.yehsung.aingcheck.core.stores.groups
@@ -11,8 +12,10 @@ import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.cancelJoinRequest
 import com.yehsung.aingcheck.core.net.setMyGroupPrefs
+import com.yehsung.aingcheck.core.rules.text.TextScalars
 import com.yehsung.aingcheck.core.wire.models.GroupJoinResponse
 import com.yehsung.aingcheck.core.wire.models.GroupPrefs
+import com.yehsung.aingcheck.core.wire.models.GroupPreviewResponse
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
 import kotlinx.coroutines.Job
@@ -52,8 +55,25 @@ sealed interface GroupJoinOutcome {
     data class Failed(val message: String) : GroupJoinOutcome
 }
 
+/**
+ * 〔판 10 · WP-22〕 미리보기가 '이미 든 그룹'이다(`team_preview` ok + `team.is_member == true` — 계약 §13-7 11-26). [teamID] = 서버 `team.id`
+ * (소문자로 맞춤) — [열기] 가 그 그룹 화면을 연다. 서버가 id 를 안 줬으면(빈 글자 포함) null = 그룹 목록을 연다(이름 · 내 목록으로 짐작하지 않는다).
+ */
+data class GroupAlreadyMember(val teamID: String?)
+
 /** 들어가기 응답 접기(순수 — 시험이 상태 10종을 잰다). */
 object GroupJoinRules {
+    /**
+     * 〔판 10 · WP-22〕 미리보기 답 → '이미 든 그룹'(아니면 null). 판정은 `status == ok && team.is_member == true` 하나 — 코드가 만료 · 횟수 다 씀 ·
+     * 가득 · 운영자 관리여도 서버가 그룹원에게는 ok + is_member 로 준다. anon 답(id · is_member 없음)은 늘 null(지금 그대로).
+     */
+    fun alreadyMember(response: GroupPreviewResponse?): GroupAlreadyMember? {
+        val team = response?.team ?: return null
+        if (!RPCStatus.isOK(response.status) || team.isMember != true) return null
+        val id = team.id?.let { TextScalars.trimmingWhitespacesAndNewlines(it).lowercase() }?.takeIf { it.isNotEmpty() }
+        return GroupAlreadyMember(id)
+    }
+
     /**
      * @param response null = 그 서버에 함수가 없다(얇은 래퍼 규칙) → '아직'.
      * @param fallbackTeamID 공개 목록 줄의 id(응답에 team_id 가 빠진 판을 견딘다). 코드 들어가기는 null.

@@ -1,4 +1,5 @@
 // 계약: server-contract.md §3-2(team_mine · team_create · team_public_list · team_preview · team_join) · checkcore-group-layer.md §4-2 (g1) · 화면 자리 layout-B.md(B안)
+// 계약: server-contract.md §13-7 (team_preview team.id · team.is_member — 11-26 서버 안정화 더함)
 // 〔판 10 · WP-07〕 그룹 목록 · 만들기 · 공개 찾기 · 코드로 들어가기 목적지의 몸통. 등록 자리(지금 탭 그래프)는 NavGraph 가 이 함수 한 줄로 쥔다(WP-03 뼈대).
 //   [GroupNavDeps.app] 이 없으면(셸 시험 — 스토어 없음) 자리표시를 그대로 그린다. 있으면 화면마다 스토어 하나(core/stores/groups — 양식이 짧게 산다)를
 //   만들고, 공유(ACTION_SEND) · 붙여넣기판 · 내비 이동만 여기서 잇는다. 판정은 스토어, 그리기는 ui/screens/groups.
@@ -113,8 +114,20 @@ private fun GroupFindEntry(groups: GroupsStore, deps: GroupNavDeps) {
     GroupDiscoverScreen(store, onBack = deps.back)
 }
 
+/**
+ * 코드로 들어가기 · 초대 링크(`/g/<code>` — RoutePlan 이 이 목적지로 연다)가 같은 시트다. 〔WP-22〕 이미 든 그룹이면 [열기] = 서버 id 의 그룹 상세,
+ * id 를 모르면 그룹 목록(짐작하지 않는다).
+ */
 @Composable
 private fun GroupJoinEntry(groups: GroupsStore, code: String?, deps: GroupNavDeps) {
     val store = remember(groups, code) { GroupJoinStore(groups, code) }
-    GroupJoinSheet(store, onClose = deps.back, onOpenGroup = { deps.replaceWithDetail(it) })
+    GroupJoinSheet(
+        store,
+        onClose = deps.back,
+        onOpenGroup = { deps.replaceWithDetail(it) },
+        onOpenGroups = {
+            deps.back()
+            deps.open(Dest.Groups)
+        },
+    )
 }

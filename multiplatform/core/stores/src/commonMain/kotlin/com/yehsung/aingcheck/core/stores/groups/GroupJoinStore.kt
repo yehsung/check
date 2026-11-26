@@ -1,7 +1,9 @@
 // 계약: server-contract.md §3-2 team_preview(p_code)(anon·auth · 문지기 허용 경로) · team_join(p_code) · team_request_cancel(p_team_id) · §13-2 ◇39(legacy =
 //       not_enabled · 운영자 관리 그룹 = expired · 가린 이름 = name:null + name_hidden:true) · §13-7(requested 에도 team_id) · checkcore-group-layer.md §3-3 ·
 //       §4-2 (g1) · WBS WP-07 '코드 들어가기 시트' · 가정 A-27
+// 계약: server-contract.md §13-7 (team_preview team.id · team.is_member — 11-26 서버 안정화 더함, G04b)
 // 〔판 10 · WP-07〕 코드로 들어가기: 코드 정규화 → 입력 멈춤 뒤 `team_preview` → 요약 → `team_join` → 상태 10종 문구 · requested 면 [요청 거두기].
+// 〔판 10 · WP-22〕 미리보기가 ok + is_member 면 들어가기 대신 '이미 든 그룹이에요 [열기]'(그 id 로 그룹 화면). 초대 링크(`/g/<code>`)도 이 스토어라 같은 규칙.
 package com.yehsung.aingcheck.core.stores.groups
 
 import androidx.compose.runtime.getValue
@@ -27,6 +29,9 @@ import kotlin.coroutines.cancellation.CancellationException
  *   Phase B 미리보기가 열리는 길 — ◇39. 켜는 날 뒤에는 anon 과 같은 답).
  * - 들어가기: 미리보기가 ok 일 때만. ok → 소속 다시 읽기 · 그 그룹 고르기 · '내 근무 보이기' 한 줄, already_member → 그 그룹으로 바꿈,
  *   requested → 안내 + [요청 거두기], 그 밖 → 까닭 한 줄.
+ * - 〔WP-22〕 이미 든 그룹: 미리보기가 `ok` + `team.is_member == true`(§13-7 11-26 — 만료 · 횟수 다 씀 · 가득 · 운영자 관리 코드여도)면 [alreadyMember] 를
+ *   세우고 들어가기를 끈다. [열기] 는 서버 `team.id` 로 그 그룹을 연다 — 이름이나 내 목록으로 짐작하지 않는다. id 가 없으면 그룹 목록. 내 목록이 아직
+ *   그 그룹을 모르면(다른 기기에서 막 들어옴) 소속을 한 번 다시 읽는다(그동안 [alreadyMemberPending] — 그룹 화면이 열리자마자 '사라진 그룹'으로 닫히지 않게).
  */
 class GroupJoinStore(val groups: GroupsStore, initialCode: String? = null, private val debounceMillis: Long = DEBOUNCE_MILLIS) {
     /** 칸 글(화면이 쓴다 — 정규화는 화면이 조합 중이 아닐 때 되쓴다). */
@@ -59,6 +64,10 @@ class GroupJoinStore(val groups: GroupsStore, initialCode: String? = null, priva
     var showWork: GroupShowWorkLine? by mutableStateOf(null)
         private set
 
+    /** 〔WP-22〕 미리보기가 '이미 든 그룹'(ok + is_member). 칸을 고치면 지운다. */
+    var alreadyMember: GroupAlreadyMember? by mutableStateOf(null)
+        private set
+
     private val context get() = groups.context
     private var previewGeneration = 0
     private var debounceJob: Job? = null
@@ -68,10 +77,17 @@ class GroupJoinStore(val groups: GroupsStore, initialCode: String? = null, priva
 
     val normalizedCode: String get() = normalizeInviteCode(code)
 
-    /** 들어가기 단추를 켤까(미리보기 ok · 결과가 들어옴 · 요청 보냄이 아님). */
+    /** 들어가기 단추를 켤까(미리보기 ok · 결과가 들어옴 · 요청 보냄이 아님 · 〔WP-22〕 이미 든 그룹이 아님). */
     val canJoin: Boolean
-        get() = groups.entriesOpen && preview != null && !isJoining && !isChecking &&
+        get() = groups.entriesOpen && preview != null && alreadyMember == null && !isJoining && !isChecking &&
             outcome !is GroupJoinOutcome.Joined && outcome !is GroupJoinOutcome.Requested
+
+    /** 〔WP-22〕 이미 든 그룹인데 내 목록이 아직 그 그룹을 몰라 소속을 다시 읽는 중([열기]가 잠깐 기다린다). */
+    val alreadyMemberPending: Boolean
+        get() {
+            val id = alreadyMember?.teamID ?: return false
+            return groups.isRefreshing && groups.groups.none { it.teamId.equals(id, ignoreCase = true) }
+        }
 
     val resultMessage: String? get() = outcome?.let { GroupJoinRules.message(it, previewName) }
 
@@ -131,14 +147,21 @@ class GroupJoinStore(val groups: GroupsStore, initialCode: String? = null, priva
                 preview = team
                 previewName = if (team.nameHidden == true) null else team.name
                 previewFailure = null
+                val member = GroupJoinRules.alreadyMember(response)
+                alreadyMember = member
+                // 내 목록이 아직 그 그룹을 모르면 한 번 다시 읽는다(그룹 화면이 '사라진 그룹'으로 바로 닫히지 않게). 짐작은 하지 않는다 — 여는 것은 서버 id.
+                val id = member?.teamID
+                if (id != null && groups.groups.none { it.teamId.equals(id, ignoreCase = true) }) groups.refresh()
             } else {
                 preview = null
+                alreadyMember = null
                 previewFailure = if (response == null) GroupListText.joinNotEnabled else GroupListText.previewFailure(response.status)
             }
         } catch (error: Throwable) {
             if (error is CancellationException) currentCoroutineContext().ensureActive()
             if (generation != previewGeneration || sessionGeneration != context.generation) return
             preview = null
+            alreadyMember = null
             previewFailure = groupFailureMessage(error, GroupListText.notFound)
         } finally {
             if (generation == previewGeneration) isChecking = false
@@ -212,6 +235,7 @@ class GroupJoinStore(val groups: GroupsStore, initialCode: String? = null, priva
 
     private fun clearResult() {
         preview = null
+        alreadyMember = null
         previewName = null
         previewFailure = null
         outcome = null

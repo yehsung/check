@@ -1,4 +1,5 @@
 // 계약: server-contract.md §3-2 · §13-2 ◇38·◇39 · §13-6 A·B · §13-7 (g1, 계약서로 먼저 짬 — Swift 골든이 생기면 대조) · checkcore-group-layer.md §3-3 · §8
+// 계약: server-contract.md §13-7 (team_preview team.id · team.is_member · team_rotate_code invite — 11-26 서버 안정화 더함, G04b)
 package com.yehsung.aingcheck.core.wire.models
 
 import com.yehsung.aingcheck.core.wire.json.SwiftDecodableSerializer
@@ -161,7 +162,7 @@ data class GroupPrefs(
     }
 }
 
-/** 초대(`team_mine.invite`). `link` = `https://aing-check.vercel.app/g/<code>`(◇38) — 클라는 주소를 짓지 않고 이 값을 그대로 쓴다. */
+/** 초대(`team_mine.invite` · 〔WP-22〕 `team_rotate_code.invite` 도 같은 모양). `link` = `https://aing-check.vercel.app/g/<code>`(◇38) — 클라는 주소를 짓지 않고 이 값을 그대로 쓴다. */
 @Serializable(with = GroupInvite.Serializer::class)
 data class GroupInvite(
     val code: String? = null,
@@ -187,8 +188,9 @@ data class GroupInvite(
 // ---------------------------------------------------------------- team_preview · team_public_list
 
 /**
- * `team_preview(p_code)`(anon·auth · 문지기 허용 경로). **team_id 가 없다.** legacy 에서는 어떤 코드에도 `not_enabled`(◇39).
+ * `team_preview(p_code)`(anon·auth · 문지기 허용 경로). legacy 에서는 어떤 코드에도 `not_enabled`(◇39).
  * status: ok · not_found · expired(소마 포함) · used_up · full · not_enabled.
+ * 〔판 10 · WP-22〕 로그인한 사람에게는 `team.id` · `team.is_member` 가 더 온다(§13-7 11-26). anon(랜딩 · 가입 화면)에는 없다.
  */
 @Serializable(with = GroupPreviewResponse.Serializer::class)
 data class GroupPreviewResponse(val status: String? = null, val team: GroupPreview? = null) {
@@ -210,6 +212,16 @@ data class GroupPreview(
     val visibility: String? = null,
     /** 계약 ◇39·서버 초안 G01b 의 칸 — checkcore 모델에는 없다(더하기만 함). */
     val nameHidden: Boolean? = null,
+    /**
+     * 〔판 10 · WP-22〕 그룹 id(uuid 글자 — §13-7 11-26 G04b). **로그인했을 때만** 온다(anon 은 null). 견줄 때는 대소문자를 가리지 않는다
+     * (화면이 소문자로 맞춰 쓴다).
+     */
+    val id: String? = null,
+    /**
+     * 〔판 10 · WP-22〕 내가 이미 든 그룹인가(§13-7 11-26 G04b — 로그인했을 때만, anon 은 null). 이미 든 그룹이면 코드가 만료 · 횟수 다 씀 · 가득 ·
+     * 운영자 관리여도 `status:"ok"` + `is_member:true` 로 온다 → 앱은 '이미 든 그룹이에요 [열기]'를 [id] 로 연다.
+     */
+    val isMember: Boolean? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<GroupPreview>("GroupPreview") {
         override fun deserialize(decoder: Decoder): GroupPreview {
@@ -221,6 +233,8 @@ data class GroupPreview(
                 joinPolicy = c.lossyString("join_policy"),
                 visibility = c.lossyString("visibility"),
                 nameHidden = c.lossyBool("name_hidden"),
+                id = c.lossyString("id"),
+                isMember = c.lossyBool("is_member"),
             )
         }
     }
@@ -376,13 +390,21 @@ data class GroupUpdateResponse(val status: String? = null, val team: GroupSummar
     }
 }
 
-/** `team_rotate_code`. status: ok · forbidden. */
+/**
+ * `team_rotate_code`. status: ok · forbidden · suspended. 답 = `{status, invite_code, invite}`(§13-7 11-26 — §2 표의 `{status, invite_code}` 는 옛 글).
+ * 〔판 10 · WP-22〕 [invite] 는 `team_mine.invite` 와 같은 모양(code · link · expires_at · max_uses · uses) — 바꾼 뒤 team_mine 을 다시 읽지 않아도 된다.
+ * 옛 서버(칸 없음)면 null.
+ */
 @Serializable(with = GroupRotateCodeResponse.Serializer::class)
-data class GroupRotateCodeResponse(val status: String? = null, val inviteCode: String? = null) {
+data class GroupRotateCodeResponse(val status: String? = null, val inviteCode: String? = null, val invite: GroupInvite? = null) {
     object Serializer : SwiftDecodableSerializer<GroupRotateCodeResponse>("GroupRotateCodeResponse") {
         override fun deserialize(decoder: Decoder): GroupRotateCodeResponse {
             val c = SwiftDecoding.keyed(decoder)
-            return GroupRotateCodeResponse(status = c.lossyString("status"), inviteCode = c.lossyString("invite_code"))
+            return GroupRotateCodeResponse(
+                status = c.lossyString("status"),
+                inviteCode = c.lossyString("invite_code"),
+                invite = c.lossy("invite", GroupInvite.serializer()),
+            )
         }
     }
 }

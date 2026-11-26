@@ -8,6 +8,7 @@ import com.yehsung.aingcheck.core.session.ProfileRefreshResult
 import com.yehsung.aingcheck.core.session.SessionProfile
 import com.yehsung.aingcheck.core.session.VanishedSelection
 import com.yehsung.aingcheck.core.session.context.SessionContext
+import com.yehsung.aingcheck.core.wire.models.GroupInvite
 import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import kotlinx.coroutines.CoroutineScope
@@ -122,6 +123,12 @@ class GroupsStore(val context: SessionContext, parentScope: CoroutineScope) {
 
     /** 그룹을 고른다(내 목록에 있는 그룹만). 값은 세션에 남고 고리로 비친다. */
     fun select(teamID: String): Boolean = context.sessionStore.selectGroup(teamID)
+
+    /**
+     * 〔판 10 · WP-22〕 코드 바꾸기 답의 새 초대를 그 그룹 줄에 적는다(team_mine 다시 읽기 없음 — 계약 §13-7 11-26). 값은 세션에 남고 고리로 비친다.
+     * 목록에 없는 그룹이면 false.
+     */
+    fun applyRotatedInvite(teamID: String, invite: GroupInvite): Boolean = context.sessionStore.applyGroupInvite(teamID, invite)
 
     fun dismissNotice() {
         notice = null

@@ -340,6 +340,10 @@ package final class MobileRealtimeRunner {
                 startTokenRefresh()
             case .sendHeartbeat:
                 transport?.sendHeartbeat()
+            case .teamChatSignal, .teamSignal, .appConfigSignal:
+                // 그룹 개편 새 신호 셋(계약 판 1 §5-1 — legacy 서버는 보내지 않는다). **빈 갈래다** — 아이폰 그룹 화면이 채운다
+                // (대화방 안 읽은 수 · `loadMyGroups` · `loadBootstrap`). `.drain` 으로 떨어뜨리지 않는 까닭은 위 체스 가지 ③과 같다.
+                break
             }
         }
     }

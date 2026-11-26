@@ -1483,7 +1483,7 @@ struct LiveE2ETests {
         // 좀비 부활 시도: 같은 계정 토큰으로 하트비트(status='working', active_session_id=닫힌 세션).
         // 열린 세션이 없으므로 before-trigger 가 off_work 로 강등해야 한다(하트비트 부활 좀비 차단).
         try await store.service.heartbeat(
-            accessToken: accessToken, teamID: teamID, userID: owner.userID, sessionID: sessionID
+            accessToken: accessToken, keying: .team(teamID), userID: owner.userID, sessionID: sessionID
         )
 
         // 트리거 검증: status 는 off_work 로 강등, active_session_id 는 null.

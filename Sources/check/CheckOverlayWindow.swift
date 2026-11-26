@@ -638,7 +638,8 @@ final class CheckOverlayController {
         renderSuspendObservers.forEach { $0.remove() }
     }
 
-    /// 넛지 자동 시작 자격: 로그인됨·팀 있음·비근무·억제 아님·설정 켜짐. (표시중 조건은 소멸 — 안내만 하고 바로 시작.)
+    /// 넛지 자동 시작 자격: 로그인됨·팀 있음(group 모드는 개인도 — `isTeamless` 가 판정)·비근무·억제 아님·설정 켜짐.
+    /// (표시중 조건은 소멸 — 안내만 하고 바로 시작.)
     ///
     /// 자동 시작은 기본으로 켜진 동작이고, v0.3.22 부터 설정의 '자동 근무 시작'으로 끌 수 있다(이 맥의 설정).
     /// 켜 둔 채 원치 않게 한 번 시작된 근무는 예전처럼 '근무 종료'로 되돌린다 — 그 종료가 억제를 세운다.
@@ -647,7 +648,8 @@ final class CheckOverlayController {
     /// 바뀌어 알린다 — 알림 채널은 사라지지 않는다.
     private var isNudgeEligible: Bool {
         store.isSignedIn
-            && store.currentTeamID != nil
+            // 팀 칸이 아니라 무소속 게이트로 본다 — 팝오버 근무 알약 · 단축키와 같은 판정(짝, GR-02 개인 근무).
+            && !store.isTeamless
             && store.snapshot.isWorking == false
             // 수동 [근무 종료] 억제 중엔 자동 시작하지 않는다(1시간+ 부재 후 재무장 — store 가 관리).
             && !store.autoStartSuppressed

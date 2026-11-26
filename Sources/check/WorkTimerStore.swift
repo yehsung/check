@@ -111,6 +111,21 @@ final class WorkTimerStore {
 
     var startedAt: Date?
     var accumulatedSeconds: Int = 0
+    /// 서버가 내려준 판 1 부트(`app_bootstrap` — 모드 · 화면 문 · 막기 기준). nil = 아직 모름/옛 서버 → 지금 화면(`GroupGates.legacy`).
+    /// 채우는 곳은 막기 · 부트 주기(WorkTimerStoreBootstrap)이고, 화면 · 근무 쓰기는 `groupGates` 로만 읽는다(그룹 개편 공용 층).
+    var appBootstrap: AppBootstrap?
+    /// 옛 판 막기 상태(판 1 §7-2 — 막기 화면 · 메뉴바 점이 읽는다). 채우는 곳 · 막힌 동안의 동작은 WorkTimerStoreBootstrap 머리말.
+    @ObservationIgnored let updateGate = UpdateGateState()
+    /// 그룹 상태 한 벌(내 그룹 목록 · 현황 원본 · 공개 목록 · 요청 …, WorkTimerStoreGroups). 팀 칸(currentTeamID …)은 고른 그룹의 거울.
+    let groupState = GroupStoreState()
+    /// 그룹 대화방(그룹 개편 M4 화면 2 — WorkTimerStoreGroupChat). 상태는 따로 두어 스토어 본문에 칸을 흩지 않는다.
+    let groupChat = GroupChatState()
+    /// 순위 그룹/전체(그룹 개편 M4 화면 2 — WorkTimerStoreGroupRank). 범위 선택 · 내 순위 스위치.
+    let groupRank = GroupRankState()
+    /// 가입 · 로그인 · 첫 로그인 한 번 묻기(그룹 개편 M4 화면 2 — WorkTimerStoreGroupAccount).
+    let groupAccount = GroupAccountState()
+    /// 그룹 신고 · 그룹 확성기 내리기 결과(WorkTimerStoreGroupReports — SF-06 · GR-09).
+    let groupReport = GroupReportState()
     /// accumulatedSeconds 가 귀속하는 KST 하루의 시작 시각. 대입/가산 지점마다 그 시점의 dayStart 로 스탬프해,
     /// 자정을 넘겨 어제 누적이 오늘 표시를 부풀리거나 새 날 마일스톤을 오발화시키지 않게 한다.
     @ObservationIgnored var accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())
@@ -1363,6 +1378,12 @@ final class WorkTimerStore {
     /// 다른 하위 패널 **전부와 양방향 배타**다(울트라 패널과 같은 규약 — 여는 자리마다 `closeMissionPanel()` 을 부른다).
     var isMissionPanelVisible = false
 
+    // ── 그룹 화면(그룹 개편 M4) ──
+    /// 그룹 화면(그룹 찾기 · 코드로 들어가기 · 만들기 / 고른 그룹 설정)이 떠 있는가. 어느 쪽인지는 `groupState.panelPage`.
+    /// 그룹 화면 문(`showsGroupScreens` = `features.groups_ui`)이 닫혀 있으면 열리지 않는다(`openGroupPanel` — 켜는 날까지 숨김).
+    /// 다른 하위 패널 **전부와 양방향 배타**다(미션 화면과 같은 규약 — 여는 자리마다 `closeGroupPanel()` 을 부른다).
+    var isGroupPanelVisible = false
+
     /// 초인종 링의 현재 상태. **W1 은 이 값을 읽기만 하고, 쓰는 것은 agent-realtime(W2)이다.**
     /// 출시 기본값 `.idle(.disabled)` 이 곧 "리얼타임 없음"이고, 그 상태에서 폴링이 예전 그대로 돈다.
     var realtimeState: RealtimeState = .idle(.disabled)
@@ -1420,6 +1441,8 @@ final class WorkTimerStore {
     @ObservationIgnored var megaphoneBannerLastRefreshAt: Date = .distantPast
     /// 배너 미룸의 마지막 값(바뀐 때만 `deferralChanged()` 를 부른다 — `megaphoneBannerDeferralMayHaveChanged`).
     @ObservationIgnored var megaphoneBannerLastDeferred = false
+    /// 맥 기기 등록 장부(그룹 개편 판 1 §3-1 'macos' — 실행 동안만). 배선은 `WorkTimerStoreDeviceRegistration.swift`.
+    @ObservationIgnored var macDeviceRegistration = MacDeviceRegistrationLedger()
 
     /// 미션 보상 연출 싱크. onReactionTrigger 와 **따로 둔 이유**: 그쪽은 `shouldBeVisible` 게이트를 지나므로
     /// 캐릭터를 숨긴 사용자에게는 아무것도 안 뜬다. 보상은 서버가 재화를 이미 올렸고 되돌릴 수 없으므로
@@ -2072,6 +2095,12 @@ final class WorkTimerStore {
     @ObservationIgnored var lastScavengeAt: Date = .distantPast
     /// 팀 메타(목표/이름/역할/참여코드) 마지막 재조회 시각. 팝오버 열 때 60초 스로틀 판정에 쓴다(관찰 대상 아님).
     @ObservationIgnored var lastTeamMetaRefreshAt: Date = .distantPast
+    /// work_tick_v2(그룹 개편 — 사람 키 30초 통합) 가용성. 옛 work_tick 게이트(`service.workTickGate`)와 **따로** 센다 — 켜는 날 옛 함수가
+    /// 실행권을 잃어 그쪽 게이트가 꺼져도 새 함수는 살아 있고, 새 함수가 없는 서버(G02 전)에서 꺼져도 옛 길은 그대로 돈다.
+    @ObservationIgnored let workTickV2Gate = WorkTickGate()
+    /// 개인(work_tick_v2 의 board 에 내 줄이 없음)의 오늘 · 이번 주 서버 값 — `my_work_state`(계약 §13-6 L). v2 `me` 에는 그 두 칸이
+    /// 없어 내 줄의 오늘 · 이번 주를 이것으로 채운다(`personalOwnTotals`). 관찰 대상 아님 — 결과는 `teamMembers` 로 나간다.
+    @ObservationIgnored var personalWorkStateCache: PersonalWorkStateCache?
     /// 팀 목표 변경 중복 호출 방지 플래그(관찰 대상 아님). 저장 버튼 연타/재진입을 막는다.
     @ObservationIgnored var isUpdatingTeamGoal = false
 
@@ -2111,7 +2140,8 @@ final class WorkTimerStore {
         guard let userID = session?.userID,
               let mine = teamMembers.first(where: { $0.id == userID })
         else {
-            return todayDuration
+            // 그룹 개편(GR-02): 개인(그룹 없음)은 명단이 없다 — group 모드면 내 근무 응답(my_work_state)으로 센다.
+            return personalLiveWeeklySeconds(now: displayNow) ?? todayDuration
         }
         return mine.liveWeeklyDurationSeconds(now: displayNow)
     }
@@ -2132,8 +2162,10 @@ final class WorkTimerStore {
     }
 
     /// 로그인은 되어 있으나 소속 팀이 없는 상태. 무소속 계정에 팀 코드 입력 패널을 띄우는 판정에 쓴다.
+    /// 그룹 개편(GR-02): group 모드의 개인(그룹 없음)은 막지 않는다 — `allowsPersonalUse` 가 참이면 거짓이다(개인 = `isPersonal`).
+    /// 이 한 정의가 화면 분기(CheckMenuView.content)와 스토어 게이트(단축키 · 넛지 자동 시작)를 함께 연다(짝).
     var isTeamless: Bool {
-        isSignedIn && currentTeamID == nil
+        isSignedIn && currentTeamID == nil && !allowsPersonalUse
     }
 
     /// 내가 현재 팀의 owner 인지. owner 여야 팀 카드에서 참여코드 보기/복사를 노출한다.
@@ -2286,7 +2318,12 @@ final class WorkTimerStore {
         megaphoneFeed.attach(host: self)
         // 실시간 대결 · 미니게임 판 동안 배너를 미룬다(바뀔 때 알리는 쪽은 배너 창 컨트롤러 · 판 장부).
         megaphoneBanner.isBannerDeferred = { [weak self] in self?.isMegaphoneBannerDeferred ?? false }
+        // 그룹 알림을 끈 그룹의 확성기(inbox 줄 `quiet`, NT-02)는 큰 배너로 띄우지 않는다 — 받은 기록(지난 확성기)에만 남는다.
+        // 옛 서버 · legacy 는 칸이 없어 늘 거짓이다(지금 동작). 맥 배너에는 소리가 없어 끌 것이 배너뿐이다.
+        megaphoneBanner.suppressesBanner = { $0.quiet }
         // 보낸 사람 본인에게도 보낸 직후 자기 배너를 한 번(서버 fan-out 에는 본인이 없다 — 계약 C2).
+        // group 모드 개인(든 그룹 없음)은 보낼 곳이 없다 — 단추 · Return · 확인 단계가 같은 문을 본다(MG-01).
+        megaphone.sendBlockedReason = { [weak self] in self?.megaphoneSendBlockedReason }
         megaphone.onSent = { [weak self] body, megaphoneID in
             self?.presentOwnMegaphoneBanner(body: body, megaphoneID: megaphoneID)
         }
@@ -2371,6 +2408,9 @@ final class WorkTimerStore {
         // 물러나는 중(마무리 동기화를 기다리는 동안)에도 열지 않는다 — 열면 곧 버려진다.
         guard !retiredForAppStoreEdition, !retiringForAppStoreEdition else { return }
         #endif
+        // 막힌 동안(판 1 §7-2 — 서버가 이 판을 거절 중)은 새 근무를 열지 않는다. 열면 대기열에만 쌓이고 서버엔 못 간다
+        // (단축키 · 넛지 · 5분 이어 가기 모두 이 문을 지난다). 이미 보낸 것은 그대로다 — WorkTimerStoreBootstrap 머리말.
+        guard !isBlockedForUpdate else { return }
         // 종료 5분 안 다시 시작이면 새 세션을 만들지 않고 방금 닫은 그 세션을 이어 간다(0.3.89 — WorkTimerStoreQuickResume).
         // **새 세션을 만들기 전**이어야 한다(순서가 뒤바뀌면 세션이 둘이 된다).
         if let anchor = quickResumeCandidate(now: now) {
@@ -3002,6 +3042,7 @@ final class WorkTimerStore {
             closePokePanel()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             isInsightsPanelVisible = false
             // 앱을 켜 둔 채 주가 바뀐 경우(지난주를 보고 닫은 뒤 월요일 0시) 낡은 주가 그대로 그려지고 재조회마저
             // 그 주로 나가지 않도록, 여는 순간 이번 주로 맞춘다(토큰 순위판 syncTokenBoardMonthToCurrent 과 같은 근거).
@@ -3122,6 +3163,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         // 앱을 켜 둔 채 달이 바뀐 경우(6월에 보고 닫은 뒤 7월 1일) 지난달 캐시가 그대로 그려지고
         // 재조회마저 지난달로 나가지 않도록, 여는 순간 현재 달로 맞춘다.
@@ -3164,6 +3206,7 @@ final class WorkTimerStore {
             closeTokenBoard()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             isInsightsPanelVisible = false
             loadPokeDirectory()
             // 패널을 여는 순간 지갑을 한 번 맞춘다. 잔량 배지가 제목 행에 상시 떠 있으므로
@@ -3191,6 +3234,7 @@ final class WorkTimerStore {
         isLeaderboardVisible = false
         closeTokenBoard()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         syncUltraWallet(reason: .panelOpen)
     }
@@ -3251,6 +3295,7 @@ final class WorkTimerStore {
         // 콕찌르기를 **되살린다** — 미션과 콕찌르기가 함께 서고 화면은 콕찌르기가 이긴다(디스패치 순서). 건너가는 문은
         // 진입 맥락을 홈으로 접고 닫는다(되살림 · 목록 조회 둘 다 안 일어난다 — 다른 문들도 같은 함수를 쓴다).
         closeUltraPanelForAnotherScreen()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         isMissionPanelVisible = true
         // 이 sync 가 도전 미션(v0.3.58)도 함께 묻는다 — 미션 화면이 떠 있는 `.panelOpen` 이라서다(`achievementsReason(forWallet:)`).
@@ -3284,6 +3329,7 @@ final class WorkTimerStore {
             closePokePanel()
             closeUltraPanelForAnotherScreen()
             closeMissionPanel()
+            closeGroupPanel()
             // 근무 리듬은 열 때마다 이번 주부터 보여 준다(대표 결정: "매주 실시간 쌓이고 있는게 보이게끔").
             if rhythmWeekOffset != 0 { rhythmWeekOffset = 0 }
             // 배너 소비 판정은 evaluateRetroBanner 한 곳에만 둔다 — 예전엔 여기서 markRetroBannerSeen() 을
@@ -3339,6 +3385,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         loadShopState()
         // 오목알 스킨 상태(v0.3.81)도 상점 진입에 묻는다 — 가짐 · 낌 · 값은 다른 기기에서도 바뀐다.
@@ -3372,6 +3419,7 @@ final class WorkTimerStore {
         closePokePanel()
         closeUltraPanelForAnotherScreen()
         closeMissionPanel()
+        closeGroupPanel()
         isInsightsPanelVisible = false
         loadShopState()
     }
@@ -3664,12 +3712,16 @@ final class WorkTimerStore {
     /// 팝오버를 한 번도 열지 않는 사용자에게는 refresh 루프가 유일한 회복 경로다.
     func confirmMembershipIfNeeded() async {
         guard session != nil, !membershipConfirmed else { return }
+        // 막힌 동안은 쉰다(문지기가 426 으로 막는다 — WorkTimerStoreBootstrap). 풀리면 다음 박자가 확정한다.
+        guard !isBlockedForUpdate else { return }
         await confirmMembership()
     }
 
     func startStatusRefreshLoop() {
         // 수신 찔림 폴링은 refresh 루프와 수명을 같이한다(로그인/활성화 지점에서 함께 시작, 자체 idempotent 가드).
         startPokePolling()
+        // 맥 기기 등록(그룹 개편 판 1 §3-1 'macos', 토큰 없음) — 같은 사람은 실행당 한 번, 빌드를 모르면 0건(WorkTimerStoreDeviceRegistration).
+        registerMacDeviceIfDue()
         // 초인종도 같은 자리에서 붙는다 — **로그인이 기준이다**(v0.3.30. v0.2.34 의 근무 게이트를 걷었다: 서버가
         // 메시지·오목 신청의 근무 조건을 풀어 근무하지 않는 사람에게도 신호가 온다). take_pokes 소비는 여전히
         // 근무 중 + 이 맥이 주인일 때만이다(realtimeMayConsumePokes).
@@ -3679,6 +3731,8 @@ final class WorkTimerStore {
         // 로그인·실행 직후 안 읽은 메시지 요약을 한 번 받는다(v0.3.30) — 근무 밖에서 쌓인 메시지가 팝오버를 열기 전에도
         // 메뉴바 점으로 뜨는 근거다. 겹치면 뒤따르는 한 번으로 합쳐진다(조인 직후 따라잡기와 몰려도 요청이 불어나지 않는다).
         requestMessageActivityRefresh()
+        // 로그인 · 실행 때 저장 세션이 살아난 자리 — 판 1 부트를 바로 묻는다(사람이 바뀌었거나 5분이 됐을 때만, WorkTimerStoreBootstrap).
+        requestClientGateRefresh(.signedIn)
         guard refreshTask == nil else { return }
         startRefreshLoopTask(runBodyFirst: false)
     }
@@ -3719,6 +3773,9 @@ final class WorkTimerStore {
                 // 잠에서 깬 반복이 취소된 루프의 것이면 본문을 쏘지 않는다 — 깨움 게이트가 루프를 내리는 순간 만료된
                 // 잠이 그대로 본문으로 이어지면 게이트가 막으려던 바로 그 폭주가 된다(M7).
                 if Task.isCancelled { return }
+                // 옛 판 막기(판 1 §7-2 · 설계 §2-2): 걸쇠를 이 박자에 읽고, 막힌 동안은 본문(대기열 · 하트비트 · 폴링)을 통째로
+                // 건너뛴다. 대기열은 버리지 않는다 — 풀리면(서버가 되돌림) 다음 박자가 그대로 내보낸다(WorkTimerStoreBootstrap).
+                if self?.holdRefreshLoopForUpdateBlock() == true { continue }
                 // 본문 맨 앞이어야 한다: performPendingOperation 은 teamID 가 없으면 throw 하므로,
                 // 팀 확정이 큐 드레인보다 앞서야 오프라인에서 쌓인 근무가 **같은 주기에** 재생된다.
                 await self?.confirmMembershipIfNeeded()

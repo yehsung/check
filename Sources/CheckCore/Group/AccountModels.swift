@@ -1,6 +1,7 @@
 import Foundation
 
-// 계약 §3-1 계정·가입 · §3-10 순위 스위치 · §3-11 신고 · §3-12 공지(설계 §3-2). 응답 칸은 전부 옵셔널.
+// 계약 §3-1 계정·가입 · §3-10 순위 스위치 · §3-11 신고 · §3-12 공지(설계 §3-2), 판 1 고정(§13-6 · §13-7)에 맞춤. 응답 칸은 전부 옵셔널.
+// 서비스 함수는 Group/AccountService.swift — 전부 `optionalRPC`(없는 함수 = nil).
 
 // MARK: - 가입 (GoTrue signup 메타)
 
@@ -71,8 +72,10 @@ package struct MyAccount: Decodable, Equatable, Sendable {
     package var canCreateTeam: Bool?
     package var suspended: Suspension?
     package var isAdmin: Bool?
-    /// 제안 칸(질문 Q19 · Q23) — 순위 스위치 여섯의 지금 값 · 내가 동의한 약관 판.
+    /// 순위 스위치 여섯의 지금 값(계약 §13-7 — `my_account.rank` · `set_rank_visibility` 응답과 같은 모양).
+    /// 전체 순위 '켜면 보여요'(`ScopedBoard.needOptIn`)는 이 값으로 판단한다(§13-6 H).
     package var rank: RankVisibility?
+    /// 내가 동의한 약관 판. 정본은 `app_bootstrap.me.terms_version`(§13-7)이고, 이 칸은 서버가 실어 주면 읽는 자리다.
     package var termsVersion: String?
 
     package var signedInWithApple: Bool { providers?.contains("apple") == true }
@@ -90,19 +93,41 @@ package struct OnOffRequest: Encodable, Sendable {
 
 // MARK: - 순위 스위치 · 범위
 
-/// 판마다 그룹·전체 한 쌍. 모양은 질문 Q19 의 제안(`{token:{group,global}, minigame:{…}, duel:{…}}`).
+/// 판마다 그룹·전체 한 쌍 — `{token:{group,global}, minigame:{…}, duel:{…}}`(모두 bool, 계약 §13-7).
+/// group = 옛 `token_usage_public` · `minigame_public` · `duel_rank_group` 와 같은 값.
 package struct RankVisibility: Codable, Equatable, Sendable {
     package var token: RankSwitchPair?
     package var minigame: RankSwitchPair?
     package var duel: RankSwitchPair?
+
+    package init(token: RankSwitchPair? = nil, minigame: RankSwitchPair? = nil, duel: RankSwitchPair? = nil) {
+        self.token = token
+        self.minigame = minigame
+        self.duel = duel
+    }
+
+    /// 그 판의 스위치 한 쌍(모르는 판 = nil).
+    package func pair(for board: RankBoardKind) -> RankSwitchPair? {
+        switch board {
+        case .token: token
+        case .minigame: minigame
+        case .duel: duel
+        default: nil
+        }
+    }
 }
 
 package struct RankSwitchPair: Codable, Equatable, Sendable {
     package var group: Bool?
     package var global: Bool?
+
+    package init(group: Bool? = nil, global: Bool? = nil) {
+        self.group = group
+        self.global = global
+    }
 }
 
-/// `set_rank_visibility(p_board, p_scope, p_on)`. status: ok·invalid. 반환 '…현재 값' 모양 미정(Q19) — `rank` 로 받아 본다.
+/// `set_rank_visibility(p_board, p_scope, p_on)` → `{status, rank}`(계약 §13-7). status: ok·invalid. legacy 에서도 ok(전체를 켜 둘 수 있으나 legacy 순위엔 효과 없음).
 package struct SetRankVisibilityResponse: Decodable, Equatable, Sendable {
     package var status: RPCStatus?
     package var rank: RankVisibility?
@@ -114,10 +139,11 @@ package struct SetRankVisibilityRequest: Encodable, Sendable {
     package let pOn: Bool
 }
 
-/// 범위가 붙은 순위 한 판. 지금 순위 함수는 **배열**을 돌려줘 `need_opt_in` 을 실을 곳이 없다(질문 Q6).
-/// 배열(지금 모양)과 봉투 `{status, items|rows, need_opt_in}`(바뀔 수 있는 모양)을 **둘 다** 읽어 이 값으로 접는다.
-/// 배열로 왔고 scope == global 인데 내 전체 스위치가 꺼져 있으면 호출부가 `needOptIn = true` 로 세운다(서버는 빈 목록을 줌).
-package struct ScopedBoard<Row: Decodable & Equatable & Sendable>: Equatable, Sendable {
+/// 범위가 붙은 순위 한 판(계약 §13-6 H). 배열로 돌려주는 옛 순위 함수(`token_usage_board` · `minigame_board` ·
+/// `minigame_alltime_board` · `minigame_yesterday_winner`)는 **반환 모양을 바꾸지 않는다** — group 모드에서 보는 사람이 그 판
+/// '전체 순위 공개'를 안 켰으면 scope global 은 빈 배열이 온다. 그래서 `needOptIn`('켜면 보여요')은 **클라가 자기 스위치로** 세운다
+/// (`my_account.rank.<판>.global`). 봉투 `{status, items|rows, need_opt_in}` 도 읽어 둔다(새 jsonb 순위 함수가 생겨도 같은 값으로 접힘).
+package struct ScopedBoard<Row> {
     package var rows: [Row]
     package var needOptIn: Bool
 
@@ -126,26 +152,37 @@ package struct ScopedBoard<Row: Decodable & Equatable & Sendable>: Equatable, Se
         self.needOptIn = needOptIn
     }
 
-    private struct Envelope: Decodable {
-        var status: RPCStatus?
-        var items: [Row]?
-        var rows: [Row]?
-        var needOptIn: Bool?
+    /// 배열로 받은 줄 + 내가 고른 범위 + 내 전체 스위치 → 한 판. 전체 범위인데 내 스위치가 꺼져 있으면(false — 모름 nil 은 아님)
+    /// '켜면 보여요'를 띄운다. 그룹 범위·범위 없음(옛 바이트)은 늘 false.
+    package static func resolved(rows: [Row], scope: RankScope?, myGlobalSwitchOn: Bool?) -> ScopedBoard<Row> {
+        ScopedBoard(rows: rows, needOptIn: scope == .global && myGlobalSwitchOn == false)
     }
+}
 
+extension ScopedBoard: Equatable where Row: Equatable {}
+extension ScopedBoard: Sendable where Row: Sendable {}
+
+extension ScopedBoard where Row: Decodable {
     /// 배열 → 봉투 순서로 읽는다. 둘 다 아니면 throw(실패로 그린다).
     package static func decode(from data: Data, decoder: JSONDecoder) throws -> ScopedBoard<Row> {
         if let rows = try? decoder.decode([Row].self, from: data) {
             return ScopedBoard(rows: rows, needOptIn: false)
         }
-        let envelope = try decoder.decode(Envelope.self, from: data)
+        let envelope = try decoder.decode(ScopedBoardEnvelope<Row>.self, from: data)
         return ScopedBoard(rows: envelope.items ?? envelope.rows ?? [], needOptIn: envelope.needOptIn ?? false)
     }
 }
 
+private struct ScopedBoardEnvelope<Row: Decodable>: Decodable {
+    var status: RPCStatus?
+    var items: [Row]?
+    var rows: [Row]?
+    var needOptIn: Bool?
+}
+
 // MARK: - 신고 · 공지
 
-/// `report_target(p_kind, …)` 의 kind. 서명이 그대로는 만들 수 없게 적혀 있다(질문 Q8) — 인자 순서는 고정 뒤 맞춘다.
+/// `report_target(p_kind, …)` 의 kind(계약 §3-11). 서명은 §13-6 J.
 package struct ReportTargetKind: ServerWord {
     package let rawValue: String
     package init(rawValue: String) { self.rawValue = rawValue }
@@ -156,23 +193,27 @@ package struct ReportTargetKind: ServerWord {
     package static let duelRoom = Self(rawValue: "duel_room")
 }
 
-/// 본문 키 이름(`p_kind`·`p_reason`·…)은 계약 서명 그대로. nil 칸은 키가 빠진다 = 서버 기본값.
+/// `report_target(p_kind text, p_reason text, p_target_user uuid default null, p_ref text default null,
+/// p_team_id uuid default null, p_detail text default null)`(계약 §13-6 J). 이름 붙은 인자라 키 순서는 상관없다.
+/// nil 칸은 키가 빠진다 = 서버 기본값(§13-6 F '새 키는 값이 있을 때만').
 package struct ReportTargetRequest: Encodable, Sendable {
     package let pKind: ReportTargetKind
+    package let pReason: String
     package var pTargetUser: String?
-    /// kind 별 뜻(team_chat = message_id 글자? duel_match = match_id?) — 질문 Q8.
+    /// kind 별 뜻·상한은 G05·G07 때 계약에 더해진다(§13-6 J) — 지금은 호출부가 정한 글자를 그대로 싣는다.
     package var pRef: String?
     package var pTeamId: String?
-    package let pReason: String
     package var pDetail: String?
 }
 
-/// status 는 `report_content` 와 같은 어휘로 봄(ok·invalid·invalid_reason·too_long·rate_limit·unauthorized) — 질문 Q8.
+/// `{status, report_id}`(§13-6 J). status 는 `report_content` 와 같은 어휘 + `invalid`.
 package struct ReportTargetResponse: Decodable, Equatable, Sendable {
     package var status: RPCStatus?
+    package var reportId: String?
 }
 
-/// `app_notice_feed(p_platform)`. **반환 모양 미정**(질문 Q32) — 옛 공지 카드 한 장의 `items` 배열로 본다.
+/// `app_notice_feed(p_platform)` → `{status, items:[{v, id, title, body, link_url, link_label, team_ids}]}`(계약 §13-7).
+/// 인자는 `macos`·`ios`·`android`(저장 값 `mac` 과는 서버가 짝을 맞춘다). legacy 에서도 ok.
 package struct AppNoticeFeed: Decodable, Equatable, Sendable {
     package var status: RPCStatus?
     package var items: [AppNoticeItem]?

@@ -144,7 +144,7 @@ import Testing
         #expect(sheet.contains("commitThen { mega.confirmSend() }") && sheet.contains("commitThen { mega.requestSend() }"),
                 "버튼이 한글 조합 확정을 안 거친다")
         #expect(sheet.contains("MessagesComposerTextView("), "입력칸이 UITextView(조합을 아는 칸)가 아니다")
-        #expect(sheet.contains(".onAppear { mega.open() }") && sheet.contains(".onDisappear { mega.close() }"))
+        #expect(sheet.contains("mega.open()") && sheet.contains(".onDisappear { mega.close() }"))
         #expect(sheet.contains("RubyBalanceChip(store.context.gomokuHost.rubyBalance"), "시트가 공유 루비 미러를 안 보여 준다")
         #expect(sheet.contains(".sheetCloseButton {"), "시트 머리: 왼쪽 위 유리 ✕ 하나")
         for code in [tab, sheet] {

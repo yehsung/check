@@ -113,6 +113,8 @@ package enum GroupsText {
     package static func goalRow(hours: Int?) -> String { hours.map { "주간 목표 1인당 주 \($0)시간" } ?? "주간 목표" }
     package static let inviteCodeRow = "초대 코드"
     package static func requestsRow(_ count: Int) -> String { count > 0 ? "가입 요청 \(count)" : "가입 요청" }
+    /// 그룹 설정 관리 칸(명세 4 표 · SF-06) — 이 그룹 지난 확성기로 간다.
+    package static let megaphoneHideRow = "지난 확성기 내리기"
     package static let groupNameRow = "그룹 이름"
     package static let visibilityRow = "공개 / 비공개"
     package static let approvalSwitch = "승인 받고 들이기"

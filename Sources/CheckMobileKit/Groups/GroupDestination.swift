@@ -12,4 +12,6 @@ package enum GroupDestination: Hashable, Sendable {
     case members(groupID: String, picksNewOwner: Bool = false)
     /// 공개 그룹 찾기(명세 7-1).
     case find
+    /// 이 그룹의 지난 확성기(명세 11-6 · SF-06) — 그룹장 · 부그룹장은 줄마다 [그룹에서 내리기]. 설정 '지난 확성기 내리기 ›'에서 온다.
+    case megaphoneFeed(groupID: String)
 }

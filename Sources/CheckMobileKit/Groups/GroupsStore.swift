@@ -174,6 +174,8 @@ package final class GroupsStore {
     package var canReport = false
     /// 그룹 대화방 문(`mode == group ∧ groups_ui ∧ team_chat` — 안드로이드 판 10 과 같은 판정). 열려야 나 탭 설정에 '그룹 대화방' 알림 줄이 선다.
     package var teamChatOpen = false
+    /// 확성기를 그룹 단위로 다루는가(group 모드 + 그룹 화면 문 — 맥 `megaphoneUsesGroups` 와 같은 술어). 메시지 탭 확성기 작성 · 지난 확성기가 읽는다.
+    package var megaphoneByGroup = false
 
     // 공개 그룹 찾기(명세 7-1).
     package private(set) var publicRows: [GroupPublicRowState] = []
@@ -464,6 +466,7 @@ package final class GroupsStore {
         roomMessages = [:]
         isVisible = false
         teamChatOpen = false
+        megaphoneByGroup = false
         rankingsShowsAll = false
         leagueByWeek = [:]
         leagueWeeksAgo = 0

@@ -423,7 +423,13 @@ struct GroupSettingsView: View {
             if home.invite != nil {
                 navRow(GroupsText.inviteCodeRow, detail: home.invite.map { GroupsRules.inviteUsageLine($0, now: now()) }) { showsRotate = true }
             }
-            navRow(GroupsText.requestsRow(home.requests.count), isLast: !owner) { showsInvite = true }
+            navRow(GroupsText.requestsRow(home.requests.count), isLast: !owner && !groups.megaphoneByGroup) { showsInvite = true }
+            // 명세 4 표(SF-06): 그룹장 · 부그룹장 — 이 그룹 지난 확성기로 가서 줄마다 [그룹에서 내리기].
+            if groups.megaphoneByGroup {
+                navRow(GroupsText.megaphoneHideRow, isLast: !owner) {
+                    router.push(GroupDestination.megaphoneFeed(groupID: groupID), on: router.selectedTab)
+                }
+            }
             if owner {
                 navRow(GroupsText.groupNameRow, detail: card.name) { showsName = true }
                 navRow(GroupsText.visibilityRow, detail: card.isPublic ? GroupsText.visibilityPublic : GroupsText.visibilityPrivate) {

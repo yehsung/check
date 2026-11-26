@@ -137,6 +137,10 @@ package final class MessagesStore {
     package internal(set) var isSendingReport = false
     /// 신고 시트 안 한 줄(실패 이유). 성공하면 시트가 닫히므로 남지 않는다.
     package internal(set) var reportNotice: String?
+    /// 〔1.0.20 · SF-06〕 그룹 확성기 [그룹에서 내리기]가 날아가는 줄(겹쳐 누르기 잠금).
+    package internal(set) var hidingGroupMegaphoneID: String?
+    /// 이 서버에 `team_megaphone_hide` 가 없다고 들었다 — 이 실행 동안 [그룹에서 내리기]를 숨긴다(맥과 같다).
+    package internal(set) var groupMegaphoneHideUnavailable = false
 
     // MARK: 화면 · 입력
 
@@ -209,6 +213,8 @@ package final class MessagesStore {
         registrations.append(context.onMessageRead { [weak self] in self?.realtimeMessageRead() })
         // 보낸 직후 내 화면에 "이렇게 떴어요" 배너 한 번(계약 C2 — 서버 fan-out 에 나는 없으니 중복이 아니다).
         megaphone.onSent = { [weak self] body, megaphoneID in self?.presentOwnMegaphone(body: body, megaphoneID: megaphoneID) }
+        // 〔1.0.20〕 group 모드에서 든 그룹이 없으면 보낼 곳이 없다 — 두 단계(보내기 · 확인)가 같은 문으로 막는다(맥 `megaphoneSendBlockedReason`).
+        megaphone.sendBlockedReason = { [weak self] in self?.megaphoneSendBlockedReason }
     }
 
     // MARK: - 자리 API
@@ -273,6 +279,8 @@ package final class MessagesStore {
         blockedListNotice = nil
         isSendingReport = false
         reportNotice = nil
+        hidingGroupMegaphoneID = nil
+        groupMegaphoneHideUnavailable = false
         isListVisible = false
         openConversationPeerID = nil
         drafts = [:]

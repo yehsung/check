@@ -150,6 +150,7 @@ package final class GroupsSync {
         // report_target 은 두 모드 다 있다(§13-6 A) — 다만 신고 단추가 서는 화면은 그룹 화면뿐이라 문을 따라간다.
         groups.canReport = gates.groupsUI
         groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
+        groups.megaphoneByGroup = gates.isGroupMode && gates.groupsUI
         groups.globalRankOpen = gates.isGroupMode && gates.globalRank
         groups.photoOwner = context.session.userID
         // 문이 막 열렸으면 순위 공개 스위치 값도 한 번(순위 탭 '켜면 보여요' 카드 · 설정 줄의 재료).

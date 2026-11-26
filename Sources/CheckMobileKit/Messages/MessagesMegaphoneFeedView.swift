@@ -13,6 +13,9 @@ import SwiftUI
 // 맥과 다른 것: 운영자 [내리기]는 폰에 없다(맥에서만 — 운영자는 맥을 쓴다).
 struct MessagesMegaphoneFeedView: View {
     let store: MessagesStore
+    /// 〔1.0.20〕 그룹 설정 '지난 확성기 내리기 ›'에서 왔다 — 그 그룹의 지난 글을 본다. nil = 작성 시트에서 고른 그룹(또는 legacy 전체).
+    var groupID: String? = nil
+    @State private var hideTarget: MegaphoneFeedItem?
 
     @State private var expandedIDs: Set<String> = []
     @State private var truncatedIDs: Set<String> = []
@@ -52,10 +55,22 @@ struct MessagesMegaphoneFeedView: View {
         .environment(\.defaultMinListRowHeight, 1)
         .scrollContentBackground(.hidden)
         .background(MobileTheme.background.ignoresSafeArea())
-        .navigationTitle(MegaphoneFeedText.title)
+        .navigationTitle(store.megaphoneFeedTitle)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await feed.refresh()?.value }
-        .onAppear { feed.open() }
+        .onAppear {
+            if let groupID { store.showMegaphoneFeed(for: groupID) }
+            feed.open()
+        }
+        .alert(MessagesGroupMegaphoneText.hideConfirmTitle, isPresented: Binding(get: { hideTarget != nil }, set: { if !$0 { hideTarget = nil } })) {
+            Button(MessagesGroupMegaphoneText.hideAction, role: .destructive) {
+                if let item = hideTarget { store.hideGroupMegaphone(item) }
+                hideTarget = nil
+            }
+            Button("취소", role: .cancel) { hideTarget = nil }
+        } message: {
+            Text(MessagesGroupMegaphoneText.hideConfirmBody)
+        }
         .onDisappear { feed.close() }
         .sheet(item: $reportTarget) { target in
             MessagesReportSheet(store: store, target: target, onSent: { _ in reportTarget = nil }, onClose: { reportTarget = nil })
@@ -138,13 +153,22 @@ struct MessagesMegaphoneFeedView: View {
                         .foregroundStyle(MobileTheme.label2)
                         .lineLimit(1)
                         .fixedSize()
-                    if let target {
+                    if target != nil || store.offersGroupMegaphoneHide {
                         Menu {
-                            Button(BlockReportText.reportAction) {
-                                reportTarget = MessagesReportTarget(peerID: target.peerID, peerName: target.peerName)
+                            if let target {
+                                Button(BlockReportText.reportAction) {
+                                    reportTarget = MessagesReportTarget(peerID: target.peerID, peerName: target.peerName)
+                                }
+                                Button(BlockReportText.blockAction, role: .destructive) {
+                                    blockTarget = MessagesFeedBlockTarget(peerID: target.peerID, peerName: target.peerName)
+                                }
                             }
-                            Button(BlockReportText.blockAction, role: .destructive) {
-                                blockTarget = MessagesFeedBlockTarget(peerID: target.peerID, peerName: target.peerName)
+                            // 〔1.0.20 · SF-06〕 그룹장 · 부그룹장 — 내 글도 내릴 수 있다. 확인 뒤 `team_megaphone_hide`.
+                            if store.offersGroupMegaphoneHide {
+                                Button(MessagesGroupMegaphoneText.hideAction, systemImage: "eye.slash", role: .destructive) {
+                                    hideTarget = item
+                                }
+                                .disabled(store.hidingGroupMegaphoneID != nil)
                             }
                         } label: {
                             Image(systemName: "ellipsis")
@@ -153,7 +177,7 @@ struct MessagesMegaphoneFeedView: View {
                                 .frame(width: 28, height: 22)
                                 .contentShape(Rectangle())
                         }
-                        .accessibilityLabel(Text("\(item.senderName) 신고 · 차단"))
+                        .accessibilityLabel(Text(target != nil ? "\(item.senderName) 신고 · 차단" : MessagesGroupMegaphoneText.hideAction))
                     }
                 }
                 Text(text)

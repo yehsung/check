@@ -25,6 +25,10 @@ struct GroupDestinationView: View {
             GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner)
         case .find:
             GroupFindView(groups: groups, router: router, now: now)
+        case .megaphoneFeed(let groupID):
+            if let messages {
+                MessagesMegaphoneFeedView(store: messages, groupID: groupID)
+            }
         }
     }
 }

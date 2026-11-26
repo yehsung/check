@@ -133,6 +133,27 @@ struct GroupChatBubbleTests {
         #expect(store.groupChat.bubbles.isEmpty && store.groupChat.bubbledUpTo.isEmpty)
     }
 
+    @Test("읽는 사이 온 신호는 끝난 뒤 한 번 더 읽어 그 글의 말풍선을 놓치지 않는다")
+    func signalDuringFetchIsNotLost() async {
+        let host = "gcb-trailing"
+        let store = bubbleStore(host) { call, index in
+            guard call.rpc == "team_chat_unread" else { return nil }
+            return index == 0 ? GCB.unread([GCB.item(F.teamA, unread: 0, last: nil)])
+                              : GCB.unread([GCB.item(F.teamA, unread: 1, last: 1001, from: "하늘")])
+        }
+        defer { groupScreenStopLoops(store) }
+        // 읽는 중에 온 신호(읽기가 날고 있다고 세운다) — 빚만 적고 돌아간다.
+        store.groupChat.unreadFetching = true
+        await store.refreshGroupChatUnreadIfDue(force: true, fromSignal: true)
+        #expect(unreadCalls(host) == 0 && store.groupChat.unreadTrailingSignal)
+        // 날던 읽기(여기서는 보통 읽기)가 끝나면 신호 몫으로 한 번 더.
+        store.groupChat.unreadFetching = false
+        await store.refreshGroupChatUnreadIfDue(force: true)
+        #expect(unreadCalls(host) == 2, "읽는 사이 온 신호를 버렸다: \(unreadCalls(host))")
+        #expect(!store.groupChat.unreadTrailingSignal)
+        #expect(store.groupChat.bubbles.first?.senderName == "하늘", "뒤따른 읽기가 말풍선을 세우지 않았다")
+    }
+
     @Test("끄기 — 방 알림 끄기 · 그룹 알림 끄기(NT-02)면 닫힌 팝오버는 요청 0, 열린 팝오버는 배지만 읽고 말풍선은 없다")
     func mutedRoomsStayQuiet() async {
         for (label, row) in [("chat", GCB.row(F.teamA, "아잉 스터디", chatMuted: true)),

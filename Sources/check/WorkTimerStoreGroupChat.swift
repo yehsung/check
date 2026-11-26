@@ -409,11 +409,22 @@ extension WorkTimerStore {
         groupChat.unreadFetching = true
         groupChat.unreadFetchedAt = now
         let sessionGen = sessionGeneration
+        await fetchGroupChatUnreadOnce(fromSignal: fromSignal, sessionGen: sessionGen)
+        groupChat.unreadFetching = false
+        // 읽는 사이 신호가 또 왔다 — 한 번 더(어느 갈래로 끝났든 — 빚을 남겨 두면 다음 보통 읽기 뒤에 엉뚱하게 갚는다).
+        if groupChat.unreadTrailingSignal {
+            groupChat.unreadTrailingSignal = false
+            guard sessionGen == sessionGeneration, showsGroupChat else { return }
+            await refreshGroupChatUnreadIfDue(force: true, fromSignal: true)
+        }
+    }
+
+    /// `team_chat_unread` 한 번 → 배지 · 마지막 글(+ `fromSignal` 이면 새 글 말풍선). 문 닫힘 · 세대 변경 · 실패는 조용히 끝낸다.
+    private func fetchGroupChatUnreadOnce(fromSignal: Bool, sessionGen: Int) async {
         do {
             let list = try await withSessionRetry { activeSession in
                 try await service.fetchGroupChatUnread(accessToken: activeSession.accessToken)
             }
-            groupChat.unreadFetching = false
             guard sessionGen == sessionGeneration else { return }
             guard let list, list.status != .notEnabled else {
                 groupChat.unavailable = true
@@ -434,11 +445,7 @@ extension WorkTimerStore {
             if groupChat.unread != unread { groupChat.unread = unread }
             if groupChat.last != last { groupChat.last = last }
         } catch {
-            groupChat.unreadFetching = false
-        }
-        if groupChat.unreadTrailingSignal, sessionGen == sessionGeneration {
-            groupChat.unreadTrailingSignal = false
-            await refreshGroupChatUnreadIfDue(force: true, fromSignal: true)
+            return
         }
     }
 

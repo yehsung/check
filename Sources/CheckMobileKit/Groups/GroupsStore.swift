@@ -1,3 +1,4 @@
+import CheckCore
 import CheckMobileShared
 import Foundation
 import Observation
@@ -44,8 +45,8 @@ package enum GroupWrite: Equatable, Sendable {
     case joinPublic(groupID: String)
     /// `team_create` — `requestID` 는 만들기 화면을 연 때의 uuid(두 번 눌러도 그룹은 하나 — 계약 l.407).
     case create(GroupCreateDraft, requestID: String)
-    /// `report_target`(서명은 Q8 미정 — 넘김 때 맞춘다).
-    case report(GroupReportTarget, GroupReportReason, detail: String?)
+    /// `report_target(p_kind, p_reason, p_target_user, p_ref, p_team_id, p_detail)`(계약 §13-6 J).
+    case report(GroupReportTarget, ContentReportReason, detail: String?)
 }
 
 /// 읽기 한 건(공개 목록 · 링크 미리보기). 11-28 CheckCore 그룹 서비스를 합칠 때 `GroupsStore.readCall` 로 잇는다.
@@ -69,8 +70,10 @@ package enum GroupWriteResult: Equatable, Sendable {
     case decision(GroupRequestDecision)
     case join(GroupJoinOutcome)
     case create(GroupCreateOutcome)
-    /// 신고 하루 상한(서버 10건)에 걸렸다.
+    /// 신고 하루 상한(서버 10건 · rate_limit)에 걸렸다.
     case limited
+    /// 서버가 `invalid` — 대상에 닿을 수 없다(그룹 밖 · 차단 · 정지 등, 계약 §1-4 '지금은 할 수 없어요').
+    case invalid
     case failed
 }
 
@@ -435,7 +438,7 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .limited, .failed: decision = .failed
+        case .invite, .join, .create, .limited, .invalid, .failed: decision = .failed
         }
         if decision == .ok || decision == .notFound {
             removeRequest(groupID, requestID)
@@ -730,17 +733,24 @@ extension GroupsStore {
         return nil
     }
 
-    /// 신고(명세 7-3). 보냈으면 true.
+    /// 신고(명세 7-3 · 계약 §3-11). 보냈으면 true — [신고하고 차단]은 이것이 true 일 때만 차단으로 넘어간다(신고 → 차단, §13-7 11-26).
+    /// 자세한 글은 1:1 신고와 같은 눈금(`ContentReportDetail` — 서버 char_length 200)으로 재고, 넘치면 보내지 않는다(잘라 보내지 않는다).
     @discardableResult
-    package func report(_ target: GroupReportTarget, reason: GroupReportReason, detail raw: String?) async -> Bool {
+    package func report(_ target: GroupReportTarget, reason: ContentReportReason, detail raw: String?) async -> Bool {
         guard canReport else { return false }
-        let detail = raw?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(GroupsText.reportDetailLimit).description
-        switch await perform(.report(target, reason, detail: (detail?.isEmpty ?? true) ? nil : detail)) {
+        let text = raw ?? ""
+        guard ContentReportDetail.isWithinLimit(text) else {
+            toast = GroupsText.reportDetailOverflow
+            return false
+        }
+        switch await perform(.report(target, reason, detail: ContentReportDetail.payload(text))) {
         case .ok:
             toast = GroupsText.reportDone
             return true
         case .limited:
             toast = GroupsText.reportLimited
+        case .invalid:
+            toast = GroupsText.invalidAction
         default:
             toast = GroupsText.retryLater
         }

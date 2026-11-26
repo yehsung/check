@@ -88,7 +88,14 @@ struct GroupHomeView: View {
         }
         .sheet(isPresented: $showsInvite) { GroupInviteSheet(groups: groups, groupID: groupID, now: now) }
         .sheet(isPresented: $showsGoal) { GroupGoalSheet(groups: groups, groupID: groupID) }
-        .sheet(item: $person) { row in GroupPersonSheet(name: row.name, userID: row.id, messages: messages, router: router) }
+        .sheet(item: $person) { row in GroupPersonSheet(groups: groups, name: row.name, userID: row.id, messages: messages, router: router) }
+        #if DEBUG
+        .task {
+            guard let id = MobileDemoGroups.openPerson() else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            person = groups.personRows(groupID, weeksAgo: 0).first { $0.id == id && !$0.isMe }
+        }
+        #endif
         .onChange(of: card != nil, initial: true) { _, loaded in
             if loaded {
                 wasLoaded = true

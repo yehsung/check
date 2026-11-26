@@ -1,3 +1,4 @@
+import CheckCore
 import Foundation
 
 /// 그룹 화면 문구(1.0.20 · 대표 B안 #d_JTKIs4okxaxt "탭 그대로, 지금 탭에서 그룹 고르기(보완 포함)").
@@ -268,17 +269,17 @@ package enum GroupsText {
     // 신고(명세 7-3)
     package static let reportGroupTitle = "이 그룹을 신고할까요?"
     package static let reportMessageTitle = "이 글을 신고할까요?"
-    package static func reportReason(_ reason: GroupReportReason) -> String {
-        switch reason {
-        case .abuse: return "욕설·혐오"
-        case .sexual: return "성적인 내용"
-        case .spam: return "광고·스팸"
-        case .impersonation: return "사칭"
-        case .other: return "그 밖"
-        }
-    }
+    /// 이유 글자는 1:1 신고 · 운영자 화면과 같은 `ContentReportReason.label`(스팸 · 욕설·괴롭힘 · 부적절한 내용 · 기타).
+    package static func reportReason(_ reason: ContentReportReason) -> String { reason.label }
+    package static func reportProfileTitle(_ name: String) -> String { "\(name)님을 신고할까요?" }
     package static let reportDetailPlaceholder = "직접 적기"
-    package static let reportDetailLimit = 200
+    package static let reportDetailLimit = ContentReportDetail.maxLength
+    package static let reportDetailOverflow = "자세한 내용은 \(ContentReportDetail.maxLength)자까지예요"
+    package static let reportAndBlock = "신고하고 차단"
+    /// [신고하고 차단] 시트의 설명 — 1:1 신고의 차단 설명과 같은 글자.
+    package static let reportAndBlockNote = "신고한 뒤 차단해요 · 차단하면 서로 메시지를 주고받을 수 없어요"
+    package static let report = "신고"
+    package static let invalidAction = "지금은 할 수 없어요"
     package static let reportSend = "신고하기"
     package static let reportDone = "신고를 받았어요 · 운영자가 확인해요"
     package static let reportLimited = "오늘은 더 신고할 수 없어요"

@@ -1,4 +1,5 @@
 #if os(iOS)
+import CheckCore
 import SwiftUI
 
 // 새 그룹 만들기(명세 6) · 공개 그룹 찾기(7-1) · 미리보기 시트(7-2 · 링크 미리보기 10) · 신고 시트(7-3).
@@ -431,28 +432,32 @@ struct GroupLinkPreviewSheet: View {
 
 // MARK: - 신고 시트
 
+/// 그룹 이름 · 대화 글 · 사람 신고(명세 7-3 · 계약 §3-11 `report_target`). 이유는 서버가 받는 넷(1:1 신고와 같은 글자),
+/// '기타'면 직접 적기(200자 — 서버 char_length 와 같은 눈금). `andBlock` 이면 단추가 [신고하고 차단]이고, 신고가 받아진 뒤에만
+/// `onSent` 가 불린다 — 부르는 쪽이 그때 차단한다(신고 → 차단 순서, §13-7 11-26: 차단한 뒤엔 신고가 invalid).
 struct GroupReportSheet: View {
     let groups: GroupsStore
     let target: GroupReportTarget
+    /// 사람 신고의 제목에 쓸 이름.
+    var personName: String?
+    var andBlock = false
+    var onSent: () -> Void = {}
 
-    @State private var reason: GroupReportReason?
+    @State private var reason: ContentReportReason?
     @State private var detail = ""
     @State private var isSending = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let title: String = {
-            if case .group = target { return GroupsText.reportGroupTitle }
-            return GroupsText.reportMessageTitle
-        }()
+        let overflow = !ContentReportDetail.isWithinLimit(detail)
         GroupSheetChrome(title: title) {
             VStack(alignment: .leading, spacing: 12) {
                 InsetGroup {
-                    ForEach(Array(GroupReportReason.allCases.enumerated()), id: \.element) { index, item in
+                    ForEach(Array(ContentReportReason.allCases.enumerated()), id: \.element) { index, item in
                         Button {
                             reason = item
                         } label: {
-                            GroupRow(divider: index == GroupReportReason.allCases.count - 1 ? .none : .inset(MobileTheme.cardPadding)) {
+                            GroupRow(divider: index == ContentReportReason.allCases.count - 1 ? .none : .inset(MobileTheme.cardPadding)) {
                                 Text(GroupsText.reportReason(item)).font(.body).foregroundStyle(MobileTheme.label)
                                 Spacer(minLength: 0)
                                 if reason == item { Image(systemName: "checkmark").foregroundStyle(MobileTheme.accent) }
@@ -467,26 +472,42 @@ struct GroupReportSheet: View {
                     InsetGroup {
                         GroupRow(divider: .none) {
                             TextField(GroupsText.reportDetailPlaceholder, text: $detail, axis: .vertical).lineLimit(2...5)
-                            Text("\(detail.count)/\(GroupsText.reportDetailLimit)").font(.caption.monospacedDigit())
-                                .foregroundStyle(detail.count > GroupsText.reportDetailLimit ? MobileTheme.danger : MobileTheme.label2)
+                            Text("\(ContentReportDetail.length(detail))/\(GroupsText.reportDetailLimit)").font(.caption.monospacedDigit())
+                                .foregroundStyle(overflow ? MobileTheme.danger : MobileTheme.label2)
                         }
                     }
                 }
-                Button(GroupsText.reportSend) {
+                if andBlock {
+                    Text(GroupsText.reportAndBlockNote).font(.footnote).foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                }
+                Button(andBlock ? GroupsText.reportAndBlock : GroupsText.reportSend) {
                     guard let reason else { return }
                     isSending = true
                     Task {
                         let sent = await groups.report(target, reason: reason, detail: reason == .other ? detail : nil)
                         isSending = false
-                        if sent { dismiss() }
+                        if sent {
+                            dismiss()
+                            onSent()
+                        }
                     }
                 }
                 .buttonStyle(AingButtonStyle(.destructive, size: .lg, fillsWidth: true))
-                .disabled(reason == nil || isSending || (reason == .other && detail.count > GroupsText.reportDetailLimit))
+                .disabled(reason == nil || isSending || (reason == .other && overflow))
             }
         }
         .presentationDetents([.medium, .large])
         .groupToast(groups)
+    }
+
+    private var title: String {
+        switch target {
+        case .group: return GroupsText.reportGroupTitle
+        case .chatMessage: return GroupsText.reportMessageTitle
+        case .profile: return GroupsText.reportProfileTitle(personName ?? "")
+        }
     }
 }
 #endif

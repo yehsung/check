@@ -194,24 +194,41 @@ import Testing
         #expect(server.writes.isEmpty, "이유 카드 상태에서 또 보냈다")
     }
 
-    @Test("신고: 이유 · (그 밖이면) 200자까지 적은 글을 보낸다 · 하루 상한 문구 · 신고 함수가 없으면 보내지 않는다")
+    @Test("신고: 서버가 받는 이유 넷(1:1 신고와 같은 글자) · 빈 글은 null · 200자(서버 눈금)를 넘으면 보내지 않는다 · 하루 상한 · 함수가 없으면 보내지 않는다")
     func reportGroup() async {
+        #expect(ContentReportReason.allCases.map(\.rawValue) == ["spam", "harassment", "inappropriate", "other"],
+                "report_target 이 받는 CHECK 넷과 다르면 서버가 invalid_reason 으로 거절한다")
+        #expect(ContentReportReason.allCases.map { GroupsText.reportReason($0) } == ["스팸", "욕설·괴롭힘", "부적절한 내용", "기타"])
         let server = Server()
         let store = Self.store(server)
         #expect(await store.report(.group(groupID: "g-dawn"), reason: .spam, detail: "  "))
         #expect(server.writes == [.report(.group(groupID: "g-dawn"), .spam, detail: nil)])
         #expect(store.toast == GroupsText.reportDone)
-        let long = String(repeating: "가", count: 250)
-        _ = await store.report(.group(groupID: "g-dawn"), reason: .other, detail: long)
-        if case .report(_, _, let detail)? = server.writes.last { #expect(detail?.count == 200) } else { Issue.record("신고를 보내지 않았다") }
+        #expect(await store.report(.group(groupID: "g-dawn"), reason: .other, detail: " 계속 광고 글을 올려요 "))
+        #expect(server.writes.last == .report(.group(groupID: "g-dawn"), .other, detail: "계속 광고 글을 올려요"))
+        server.writes = []
+        #expect(!(await store.report(.group(groupID: "g-dawn"), reason: .other, detail: String(repeating: "가", count: 201))))
+        #expect(server.writes.isEmpty, "200자를 넘는 글을 잘라 보냈다")
+        #expect(store.toast == "자세한 내용은 200자까지예요")
         server.write = .limited
-        #expect(!(await store.report(.group(groupID: "g-dawn"), reason: .abuse, detail: nil)))
+        #expect(!(await store.report(.group(groupID: "g-dawn"), reason: .harassment, detail: nil)))
         #expect(store.toast == GroupsText.reportLimited)
 
         store.canReport = false
         server.writes = []
-        #expect(!(await store.report(.group(groupID: "g-dawn"), reason: .abuse, detail: nil)))
+        #expect(!(await store.report(.group(groupID: "g-dawn"), reason: .harassment, detail: nil)))
         #expect(server.writes.isEmpty)
+    }
+
+    @Test("사람 신고: kind profile 로 그 사람을 보낸다 · 닿을 수 없는 사람(invalid)은 '지금은 할 수 없어요'이고 false — [신고하고 차단]은 이때 차단하지 않는다")
+    func reportProfile() async {
+        let server = Server()
+        let store = Self.store(server)
+        #expect(await store.report(.profile(userID: "u-dana"), reason: .harassment, detail: nil))
+        #expect(server.writes == [.report(.profile(userID: "u-dana"), .harassment, detail: nil)])
+        server.write = .invalid
+        #expect(!(await store.report(.profile(userID: "u-gone"), reason: .spam, detail: nil)), "받지 않은 신고를 보낸 것으로 쳤다 — 뒤따를 차단이 먼저 나간다")
+        #expect(store.toast == "지금은 할 수 없어요")
     }
 
     @Test("로그아웃이 공개 목록 · 방금 만든 그룹 표시를 지운다")

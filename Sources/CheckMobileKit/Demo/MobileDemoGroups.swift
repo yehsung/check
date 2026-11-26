@@ -165,6 +165,12 @@ enum MobileDemoGroups {
         return arguments[index + 1].lowercased()
     }
 
+    /// `-AingCheckDemoGroupPerson <사용자 id>` — 그룹 화면이 서면 그 사람의 사람 시트를 연다(캡처용).
+    static func openPerson(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoGroupPerson"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
     /// `-AingCheckDemoQuietBanner YES` — 데모 확성기 배너를 미룬다(캡처용 — 배너는 저절로 닫히지 않는다).
     static func quietBanner(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
         guard let index = arguments.firstIndex(of: "-AingCheckDemoQuietBanner"), arguments.indices.contains(index + 1) else { return false }

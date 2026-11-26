@@ -452,17 +452,13 @@ package enum GroupPreviewOutcome: Equatable, Sendable {
     case failed
 }
 
-/// 신고 대상(명세 7-3 — 그룹 이름 · 대화 글 공용).
+/// 신고 대상(명세 7-3 · 계약 §3-11 `report_target` kind): 그룹 이름(team_name) · 대화 글(team_chat) · 사람(profile).
 package enum GroupReportTarget: Equatable, Sendable {
     case group(groupID: String)
     case chatMessage(groupID: String, messageID: Int64)
+    /// 사람 신고 — 서버는 닿을 수 있는 사람만 받는다(아니면 invalid, §13-7 11-26). 차단보다 먼저 보낸다.
+    case profile(userID: String)
 }
 
-/// 신고 이유(명세 7-3).
-package enum GroupReportReason: String, CaseIterable, Sendable {
-    case abuse
-    case sexual
-    case spam
-    case impersonation
-    case other
-}
+/// 신고 이유는 CheckCore `ContentReportReason`(spam · harassment · inappropriate · other) 그대로 쓴다 — 서버 `report_target` 과
+/// `report_content` 가 같은 CHECK 넷만 받는다(다른 글자는 `invalid_reason`). 화면 글자도 1:1 신고 · 운영자 화면과 같다.

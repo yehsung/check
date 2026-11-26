@@ -244,20 +244,25 @@ package enum WorkTickV2Assembler {
         }
     }
 
+    /// `memberFallbackName` = 이름 없는 남의 줄 글자(스토어가 화면과 같은 글자를 넘긴다 — `TeamMemberStatus(groupBoardMember:)`).
+    /// 내 줄 이름은 보드 이름이 없으면 `ownFallback.name`(내 별명)이다.
     package static func teamMembers(
         _ response: WorkTickV2Response,
         userID: String,
         ownFallback: OwnRowFallback,
-        now: Date
+        now: Date,
+        memberFallbackName: String = TeamMemberStatus.boardFallbackName
     ) -> [TeamMemberStatus] {
         var members: [TeamMemberStatus] = []
         var ownBoardRow: TeamMemberStatus?
+        var ownBoardName: String?
         if let board = usableBoard(response) {
             let boardNow = board.now?.date ?? response.now?.date ?? now
             for row in board.members ?? [] {
-                let status = member(from: row, boardNow: boardNow)
+                let status = TeamMemberStatus(groupBoardMember: row, boardNow: boardNow, fallbackName: memberFallbackName)
                 if row.userId == userID {
                     ownBoardRow = status
+                    ownBoardName = TeamMemberStatus.boardName(row.displayName)
                 } else {
                     members.append(status)
                 }
@@ -269,7 +274,7 @@ package enum WorkTickV2Assembler {
         }
         let own = TeamMemberStatus(
             id: userID,
-            name: ownBoardRow?.name ?? ownFallback.name,
+            name: ownBoardName ?? ownFallback.name,
             status: me.status == "working" ? .working : .offWork,
             updatedAt: nil,
             currentSessionStartedAt: open?.startedAt,
@@ -307,44 +312,14 @@ package enum WorkTickV2Assembler {
         let reference = state.serverNow?.date ?? now
         let since = state.openSession?.startedAt?.date
         return (
-            today: closedPortion(total: today, openSince: since, windowStart: TeamWeeklyGoal.koreanDayStart(for: reference), now: reference),
-            week: closedPortion(total: week, openSince: since, windowStart: TeamWeeklyGoal.koreanWeekStart(for: reference), now: reference)
-        )
-    }
-
-    /// board 한 줄 → 지금 모델. 근무 칸이 안 보이면 비근무 · 0(지어내지 않는다).
-    package static func member(from row: GroupBoardMember, boardNow: Date) -> TeamMemberStatus {
-        let work = row.work
-        let visible = work?.isVisible == true
-        let working = visible && work?.isWorking == true
-        let since: Date? = working ? work?.workingSince?.date : nil
-        let today = visible
-            ? closedPortion(total: work?.todaySeconds ?? 0, openSince: since, windowStart: TeamWeeklyGoal.koreanDayStart(for: boardNow), now: boardNow)
-            : 0
-        let week = visible
-            ? closedPortion(total: work?.weekSeconds ?? 0, openSince: since, windowStart: TeamWeeklyGoal.koreanWeekStart(for: boardNow), now: boardNow)
-            : 0
-        return TeamMemberStatus(
-            id: row.userId,
-            name: row.displayName ?? "팀원",
-            status: working ? .working : .offWork,
-            updatedAt: nil,
-            currentSessionStartedAt: since,
-            weeklyDurationSeconds: week,
-            todayDurationSeconds: today,
-            avatarURL: row.avatarUrl.flatMap { URL(string: $0) }
+            today: TeamMemberStatus.boardClosedPortion(total: today, openSince: since, windowStart: TeamWeeklyGoal.koreanDayStart(for: reference), now: reference),
+            week: TeamMemberStatus.boardClosedPortion(total: week, openSince: since, windowStart: TeamWeeklyGoal.koreanWeekStart(for: reference), now: reference)
         )
     }
 
     private static func usableBoard(_ response: WorkTickV2Response) -> GroupBoard? {
         guard let board = response.board, board.status == nil || board.status == .ok else { return nil }
         return board
-    }
-
-    /// 열린 몫을 넣은 서버 합계 → 닫힌 몫. 열린 몫 = 그 창(오늘 · 이번 주) 안에서 열린 세션이 흐른 시간.
-    private static func closedPortion(total: Int, openSince: Date?, windowStart: Date, now: Date) -> Int {
-        let open = openSince.map { max(0, Int(now.timeIntervalSince(max($0, windowStart)))) } ?? 0
-        return max(0, total - open)
     }
 }
 

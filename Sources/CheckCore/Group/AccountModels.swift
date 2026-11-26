@@ -35,8 +35,11 @@ package struct SignUpWithTermsRequest: Encodable, Sendable {
 // MARK: - 별명·나이·약관·계정
 
 /// `check_display_name(p_name)`(anon·허용 경로). status: ok·taken·forbidden_word·impersonation·invalid. 디바운스 뒤 한 번.
+/// invalid 면 `reason`(empty · too_long) · `max_length`(12)가 붙는다(G06 `profile__name_check`). 없으면 nil.
 package struct DisplayNameCheckResponse: Decodable, Equatable, Sendable {
     package var status: RPCStatus?
+    package var reason: String?
+    package var maxLength: Int?
 }
 
 /// `complete_profile(p_display_name, p_age_confirmed, p_terms_version)`. status: ok·taken·forbidden_word·impersonation·invalid·age_required·terms_required.

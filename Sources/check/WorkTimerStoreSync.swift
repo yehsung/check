@@ -636,7 +636,8 @@ extension WorkTimerStore {
                         todaySeconds: totals?.today ?? ownTodayFallback,
                         weekSeconds: totals?.week ?? ownTodayFallback
                     )
-                    members = WorkTickV2Assembler.teamMembers(response, userID: ownerUserID, ownFallback: fallback, now: wall)
+                    members = WorkTickV2Assembler.teamMembers(response, userID: ownerUserID, ownFallback: fallback, now: wall,
+                                                              memberFallbackName: rosterFallbackName)
                 }
                 payload = WorkTickPayload(
                     members: members, away: response.away, awayIncluded: response.away != nil, meta: nil,

@@ -632,7 +632,8 @@ struct GroupWorkTickV2Tests {
 
     @Test func hiddenWorkIsNotInvented() {
         let hidden = GroupBoardMember(userId: tvMate, displayName: "가림", work: MemberWork(visible: false, isWorking: nil))
-        let row = WorkTickV2Assembler.member(from: hidden, boardNow: tvT0)
+        // 보드 줄 → 명단 변환은 두 길(work_tick_v2 조립 · team_status_board)이 한 함수를 쓴다(GroupLegacyMapping).
+        let row = TeamMemberStatus(groupBoardMember: hidden, boardNow: tvT0)
         #expect(row.status == .offWork)
         #expect(row.todayDurationSeconds == 0 && row.weeklyDurationSeconds == 0)
         #expect(row.currentSessionStartedAt == nil)

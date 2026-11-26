@@ -30,7 +30,13 @@ extension SupabaseWorkService {
     /// `check_display_name(p_name)` anon(문지기 허용 경로). status: ok·taken·forbidden_word·impersonation·invalid.
     /// 없으면 nil → 미리 거르지 않고 가입 결과로 본다.
     package func checkDisplayName(_ name: String) async throws -> DisplayNameCheckResponse? {
-        try await optionalRPC("check_display_name", body: DisplayNameRequest(pName: name), accessToken: nil)
+        try await checkDisplayName(name, accessToken: nil)
+    }
+
+    /// 같은 판정을 로그인한 사람으로(소셜 첫 로그인 별명 정하기) — 서버가 **내 지금 별명**을 taken 으로 치지 않고, 모드도 내 쪽으로 본다.
+    /// `accessToken` 이 nil 이면 위와 같은 anon 요청이다.
+    package func checkDisplayName(_ name: String, accessToken: String?) async throws -> DisplayNameCheckResponse? {
+        try await optionalRPC("check_display_name", body: DisplayNameRequest(pName: name), accessToken: accessToken)
     }
 
     /// `complete_profile(p_display_name, p_age_confirmed, p_terms_version)` — 소셜 첫 로그인의 별명·나이·약관 한 단계.

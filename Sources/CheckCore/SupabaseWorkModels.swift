@@ -1722,6 +1722,13 @@ package struct TakenPokeRow: Decodable, Equatable {
     /// nil 이거나 우리가 모르는 ID 면 기본 캐릭터(아잉)로 접는다 — 서버는 새 ID 를 접지 않고 그대로 싣기 때문에
     /// 허용 목록이 늘면 구버전 앱이 모르는 값을 받는다. **절대 throw 하지 마라.**
     package var fromCharacter: String?
+    /// 그룹 알림 끄기(NT-02 · 계약 §3-7 · G05 `notify__quiet`). 참이면 맥이 이 줄의 소리 · 말풍선 · 캐릭터 반응을 끈다 —
+    /// 받은 기록 · 메시지함에는 그대로 들어간다. 서버는 종류를 가리지 않고 싣는다(찌르기 · 울트라 · 메시지 · 확성기 줄).
+    /// **kind · body 와 같은 이유로 Optional 이고 var 다** — 옛 서버는 키가 없고 legacy 는 늘 false(§13 ⑦ 중립값)다. nil = 끄지 않음.
+    package var quiet: Bool?
+
+    /// 이 줄의 알림을 끄는가(없거나 이상하면 거짓 = 지금 동작).
+    package var isQuiet: Bool { quiet == true }
 }
 
 /// 오버레이로 전달되는 수신 찔림 한 건.
@@ -1737,16 +1744,19 @@ package struct ReceivedPoke: Equatable {
     /// 울트라 격발이 이 값으로 **찔린 사람 화면의 캐릭터를 5초간 갈아 끼운다** — 산 캐릭터가 남에게
     /// 보이는 유일한 자리다. 모르는 ID 는 표시하는 쪽에서 아잉으로 접는다.
     package let fromCharacterID: String?
+    /// 그룹 알림 끄기(NT-02 — `TakenPokeRow.quiet`). 참이면 캐릭터 반응으로 보내지 않는다(`WorkTimerStore.pokesForReaction`).
+    package let quiet: Bool
 
-    /// kind·body·fromCharacterID 기본값은 하위호환용이다 — 이 인자들을 모르는 기존 호출부가 그대로 컴파일된다.
+    /// kind·body·fromCharacterID·quiet 기본값은 하위호환용이다 — 이 인자들을 모르는 기존 호출부가 그대로 컴파일된다.
     package init(id: String, fromName: String, createdAt: Date, kind: PokeKind = .normal, body: String? = nil,
-         fromCharacterID: String? = nil) {
+         fromCharacterID: String? = nil, quiet: Bool = false) {
         self.id = id
         self.fromName = fromName
         self.createdAt = createdAt
         self.kind = kind
         self.body = body
         self.fromCharacterID = fromCharacterID
+        self.quiet = quiet
     }
 }
 

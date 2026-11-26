@@ -452,6 +452,28 @@ struct GroupStoreTests {
         #expect(store.groupState.invitePreview == nil)
     }
 
+    /// 골든 2부(안드로이드 72fecd73 · 맥 몫 4) — 공용 층 `previewGroup` · `joinGroup` 도 코드를 다듬어 싣는다(안드로이드 `normalizeInviteCode` ·
+    /// 옛 길 `lookupTeamByCode` · `joinTeam` 과 같은 바이트). 맥 화면은 이미 다듬어 부르므로 두 번 해도 같다.
+    @Test("group — 공용 층이 초대 코드를 다듬어 싣는다(미리보기 · 들어가기)")
+    func groupServiceNormalizesInviteCode() async throws {
+        let host = "group-store-normalize"
+        let store = makeGroupStore(host: host) { call, _ in
+            switch call.rpc {
+            case "team_preview": return .init(body: #"{"status":"not_found"}"#)
+            case "team_join": return .init(body: #"{"status":"not_found"}"#)
+            default: return nil
+            }
+        }
+        defer { stop(store) }
+        _ = try await store.service.previewGroup(code: " ab-cd 12\t34 ")
+        _ = try await store.service.joinGroup(accessToken: "access-token", code: "ab-cd-1234")
+        _ = try await store.service.joinGroupOrTeam(accessToken: "access-token", code: "abcd 1234", mode: .group)
+        let codes = GroupStoreStubProtocol.calls(host: host)
+            .filter { $0.rpc == "team_preview" || $0.rpc == "team_join" }
+            .map { $0.json["p_code"] as? String }
+        #expect(codes == ["ABCD1234", "ABCD1234", "ABCD1234"])
+    }
+
     @Test("group — 승인제는 .requested · requests_out 으로 기다리는 중 · 요청 거두기")
     func groupJoinRequestedThenCancel() async {
         let host = "group-store-requested"

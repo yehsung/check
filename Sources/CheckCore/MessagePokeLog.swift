@@ -54,10 +54,17 @@ package struct MessagePokeLogEntry: Identifiable, Equatable, Sendable {
     package let kind: MessagePokeLogKind
     /// **받은 찌르기에만** 값이 있다: 서버 기준 내가 아직 그 대화를 안 열어 봤으면 true. 보낸 것은 nil.
     package var isUnread: Bool?
+    /// 그룹 개편 계약 판 1 §13-7(맥 Q36) — 메시지 줄(`MessageHistoryEntry`)과 같은 세 칸. 찌르기 줄도 서버가 실어 준다(G05 · with_pokes
+    /// 는 kind 뒤). nil = 서버가 말하지 않았다(옛 서버 · take_pokes 로 받아 바로 넣은 줄). 읽기만 판정(맥 `messagePeerReadOnlyBlock`)은
+    /// 메시지 줄과 찌르기 줄을 **같이** 보고 가장 최근 줄을 따른다 — 상대의 마지막 줄이 찌르기여도 놓치지 않게(안드로이드 판 10 · 골든 2부).
+    package var canSend: Bool?
+    package var fromDeleted: Bool?
+    package var peerDeleted: Bool?
 
     package init(
         id: String, peerUserID: String, peerName: String, peerAvatarURL: URL? = nil,
-        createdAt: Date, isMine: Bool, kind: MessagePokeLogKind, isUnread: Bool? = nil
+        createdAt: Date, isMine: Bool, kind: MessagePokeLogKind, isUnread: Bool? = nil,
+        canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil
     ) {
         self.id = id
         self.peerUserID = peerUserID
@@ -67,6 +74,9 @@ package struct MessagePokeLogEntry: Identifiable, Equatable, Sendable {
         self.isMine = isMine
         self.kind = kind
         self.isUnread = isUnread
+        self.canSend = canSend
+        self.fromDeleted = fromDeleted
+        self.peerDeleted = peerDeleted
     }
 }
 
@@ -283,13 +293,17 @@ extension SupabaseWorkService {
         return MessagePokeLogEntry(
             id: id,
             peerUserID: peer,
-            peerName: row.peerDisplayName.flatMap { $0.isEmpty ? nil : $0 } ?? "사용자",
-            peerAvatarURL: row.peerAvatarUrl.flatMap { URL(string: $0) },
+            // 탈퇴한 상대는 메시지 줄과 같은 이름 · 사진 없음(`messageHistoryEntry(fromReadsRow:)` 와 한 규칙 — "○○님이 콕 찔렀어요" 주어).
+            peerName: MessageNoticeText.peerName(row.peerDisplayName, peerDeleted: row.peerDeleted),
+            peerAvatarURL: row.peerDeleted == true ? nil : row.peerAvatarUrl.flatMap { URL(string: $0) },
             createdAt: createdAt,
             isMine: isMine,
             kind: kind,
             // 받은 찌르기에만 싣는다(메시지의 `isUnread` 와 같은 규약 — 서버가 반대쪽에 값을 실어도 버린다).
-            isUnread: isMine ? nil : row.unread
+            isUnread: isMine ? nil : row.unread,
+            canSend: row.canSend,
+            fromDeleted: row.fromDeleted,
+            peerDeleted: row.peerDeleted
         )
     }
 

@@ -127,12 +127,31 @@ package struct ContentReportResponse: Decodable, Equatable, Sendable {
     package var reportId: String?
     package var blocked: Bool?
     package var maxLength: Int?
+    /// 메시지 신고에 그 메시지가 실제로 붙었나(운영 20261114101000 — 이미 지워졌거나 보관 기간이 지났으면 false). 화면은 아직 쓰지 않는다
+    /// (읽기만 — 안드로이드 판 10 `messageAttached` 와 같은 칸, 골든 2부).
+    package var messageAttached: Bool?
 
-    package init(status: RPCStatus? = nil, reportId: String? = nil, blocked: Bool? = nil, maxLength: Int? = nil) {
+    package init(status: RPCStatus? = nil, reportId: String? = nil, blocked: Bool? = nil, maxLength: Int? = nil,
+                 messageAttached: Bool? = nil) {
         self.status = status
         self.reportId = reportId
         self.blocked = blocked
         self.maxLength = maxLength
+        self.messageAttached = messageAttached
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case status, reportId, blocked, maxLength, messageAttached
+    }
+
+    /// 칸마다 따로 읽는다 — 칸 하나의 타입이 어긋나도(예: `"blocked":"yes"`) status 까지 버려 '접수'로 접히지 않게(안드로이드 lossy 와 같은 규칙).
+    package init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = (try? c.decodeIfPresent(RPCStatus.self, forKey: .status)) ?? nil
+        reportId = (try? c.decodeIfPresent(String.self, forKey: .reportId)) ?? nil
+        blocked = (try? c.decodeIfPresent(Bool.self, forKey: .blocked)) ?? nil
+        maxLength = (try? c.decodeIfPresent(Int.self, forKey: .maxLength)) ?? nil
+        messageAttached = (try? c.decodeIfPresent(Bool.self, forKey: .messageAttached)) ?? nil
     }
 
     /// 서버가 받았는가. status 가 없으면(옛 서버의 빈 본문) 지금처럼 받은 것으로 본다.

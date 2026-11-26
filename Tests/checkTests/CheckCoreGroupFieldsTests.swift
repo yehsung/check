@@ -191,6 +191,74 @@ private func gfService() -> SupabaseWorkService {
         #expect(store.focusSendBlock(to: gfPeer) == nil)
     }
 
+    /// 골든 2부(안드로이드 72fecd73 · 맥 몫 1) — 찌르기 줄도 행의 세 칸을 옮긴다. 탈퇴한 상대는 메시지 줄과 같은 이름 · 사진 없음.
+    @Test func 찌르기_줄도_세_칸을_옮기고_탈퇴한_상대는_메시지_줄과_같은_이름이다() async {
+        let service = gfService()
+        let loaded = await service.messageHistoryWithPokes(fromRows: [
+            MessageHistoryWithPokesRow(id: "k1", isMine: false, peerUserId: gfPeer, peerDisplayName: "소라",
+                                       peerAvatarUrl: "https://example.invalid/a.png", createdEpoch: 1_790_000_000, unread: true,
+                                       kind: "poke", canSend: false, fromDeleted: true, peerDeleted: true),
+            MessageHistoryWithPokesRow(id: "k2", isMine: true, peerUserId: gfOther, peerDisplayName: "바다",
+                                       peerAvatarUrl: "https://example.invalid/b.png", createdEpoch: 1_790_000_001, kind: "ultra"),
+        ])
+        #expect(loaded.pokes.map(\.id) == ["k1", "k2"])
+        let deleted = loaded.pokes[0]
+        #expect(deleted.canSend == false && deleted.fromDeleted == true && deleted.peerDeleted == true)
+        #expect(deleted.peerName == MessageNoticeText.deletedPeerName && deleted.peerAvatarURL == nil)
+        #expect(deleted.isUnread == true)
+        // 칸 없는 줄(옛 서버 · legacy) — 지금 옮김 그대로.
+        let plain = loaded.pokes[1]
+        #expect(plain.canSend == nil && plain.fromDeleted == nil && plain.peerDeleted == nil)
+        #expect(plain.peerName == "바다" && plain.peerAvatarURL != nil && plain.isUnread == nil)
+    }
+
+    /// 골든 2부 맥 몫 1 — 상대의 가장 최근 줄이 **찌르기**면 그 줄의 칸이 읽기만을 정한다(전에는 메시지 줄만 봐서 놓쳤다).
+    @Test(.gomokuDefaultsCleanup)
+    func 맥_대화는_가장_최근_줄이_찌르기여도_그_줄의_칸으로_읽기만을_정한다() async {
+        let (store, _) = makeMessageReadStore("gf-readonly-poke")
+        store.openMessagePanel(peer: gfPeer)
+        store.messageDraft = "합성 문장"
+        let t0 = MessageReadFixture.now
+        func message(_ id: String, at offset: TimeInterval, canSend: Bool?) -> MessageHistoryEntry {
+            MessageHistoryEntry(id: id, peerUserID: gfPeer, peerName: "소라", peerAvatarURL: nil, body: "합성",
+                                createdAt: t0.addingTimeInterval(offset), isMine: false, canSend: canSend)
+        }
+        func poke(_ id: String, peer: String = gfPeer, at offset: TimeInterval, canSend: Bool?, peerDeleted: Bool? = nil) -> MessagePokeLogEntry {
+            MessagePokeLogEntry(id: id, peerUserID: peer, peerName: "소라", createdAt: t0.addingTimeInterval(offset), isMine: false,
+                                kind: .poke, isUnread: false, canSend: canSend, peerDeleted: peerDeleted)
+        }
+
+        // 메시지 줄은 보낼 수 있음, 그 뒤 찌르기 줄이 false — 읽기만(바로잡기 전엔 nil 이었다).
+        store.messageHistory = [message("m1", at: -60, canSend: true)]
+        store.messagePokeLog = [poke("k1", at: -10, canSend: false)]
+        #expect(store.messageFocusBlock == .readOnly)
+        #expect(!store.canSendMessageNow && !store.canSendStickerNow)
+        #expect(MessageComposerView(store: store).sendHelp == MessageNoticeText.readOnlyNotice)
+
+        // 찌르기만 있는 대화(24시간 안에 메시지가 없다)도 같다.
+        store.messageHistory = []
+        #expect(store.messageFocusBlock == .readOnly)
+
+        // 메시지 줄이 더 최근이면 그 줄이 정한다.
+        store.messageHistory = [message("m2", at: -5, canSend: true)]
+        #expect(store.messageFocusBlock == nil && store.canSendMessageNow)
+
+        // 칸 없는 찌르기(take_pokes 로 바로 넣은 줄)는 판정을 덮지 않는다.
+        store.messageHistory = [message("m1", at: -60, canSend: false)]
+        store.messagePokeLog = [poke("k2", at: -5, canSend: nil)]
+        #expect(store.messageFocusBlock == .readOnly)
+
+        // 탈퇴한 상대를 찌르기 줄로 안다.
+        store.messageHistory = [message("m1", at: -60, canSend: true)]
+        store.messagePokeLog = [poke("k3", at: -5, canSend: false, peerDeleted: true)]
+        #expect(store.messageFocusBlock == .peerDeleted)
+        #expect(MessageComposerView(store: store).sendHelp == MessageNoticeText.deletedPeerNotice)
+
+        // 다른 사람의 찌르기 줄은 이 대화를 막지 않는다.
+        store.messagePokeLog = [poke("k4", peer: gfOther, at: -5, canSend: false)]
+        #expect(store.messageFocusBlock == nil && store.canSendMessageNow)
+    }
+
     /// 읽기만 · 탈퇴한 상대 한 줄은 안드로이드 판 10(`MessagesReachText.notSameGroupLine` · `deletedPeerLine`)과 같은 글.
     /// 골든을 다시 뽑을 때 두 플랫폼이 갈리지 않게 글자 그대로 고정한다.
     @Test func 읽기만_탈퇴_한_줄은_안드로이드_판10_과_같은_글() {
@@ -218,6 +286,15 @@ private func gfService() -> SupabaseWorkService {
         let unknown = ContentReportResponse.lenient(Data(#"{"status":"invalid_reason"}"#.utf8), decoder: decoder)
         #expect(BlockReportRules.reportRefusalNotice(unknown) == BlockReportRules.notice(for: .rejected, action: .report))
         #expect(BlockReportRules.reportRefusalNotice(ok) == nil)
+        // 골든 2부 맥 몫 2 — message_attached 를 읽는다(옛 응답은 nil). 칸 하나의 타입이 어긋나도 status 는 남는다.
+        let attached = ContentReportResponse.lenient(
+            Data(#"{"status":"ok","report_id":"r2","blocked":false,"message_attached":false}"#.utf8), decoder: decoder)
+        #expect(attached.messageAttached == false && attached.reportId == "r2" && attached.blocked == false)
+        #expect(ok.messageAttached == nil)
+        let odd = ContentReportResponse.lenient(
+            Data(#"{"status":"too_long","max_length":200,"blocked":"yes","message_attached":1}"#.utf8), decoder: decoder)
+        #expect(odd.status == .tooLong && odd.maxLength == 200 && odd.blocked == nil && odd.messageAttached == nil)
+        #expect(!odd.isAccepted, "칸 하나가 어긋났다고 거절이 접수로 접혔다")
     }
 
     @Test(.gomokuDefaultsCleanup)

@@ -773,6 +773,37 @@ struct GoldenExportWireRequests {
             ]) { s, t in
                 await s.revokeAppleBeforeDeletion(accessToken: t, authorizationCode: "apple-code-1", clientID: "golden.invalid.client")
             },
+            // ---- 판 10 골든 4부(공용 층 0312dba4 · 8물결 `Group/AccountDeletionReauth.swift`): 계정 삭제 '다시 확인'(계약 §13-7 G11 줄).
+            //      빠짐 단언이 짚은 둘(discardReauthAccount · closeDeletionReauth)을 태그 대신 case 로 — 세 기기가 같은 바이트 · 같은 차례를 내야 한다.
+            //      · discard_reauth_account: 인자 없음 · 본문 `{}` · 다시 확인 세션 토큰. 답 셋(지움 · 남김 · 함수 없음 PGRST202 → nil). 결과는 status 글자만
+            //        (앱은 어느 답이든 길을 바꾸지 않는다 — Kotlin 은 세 갈래 열거로 읽고 reason 은 읽지 않는다).
+            //      · closeDeletionReauth: 다른 사람이면 discard → 답과 상관없이 그 세션만 `logout?scope=local`, 같은 사람이면 로그아웃만(차례를 잠근다).
+            //      · 다시 확인 로그인 주소: 구글은 평소 주소 **끝에** `prompt=select_account`, 애플은 평소 주소 그대로(authorizeQueryItems) ----
+            WireCall(id: "discardReauthAccount", responses: [.json(#"{"status":"discarded"}"#)]) { s, t in
+                try await s.discardReauthAccount(accessToken: t)?.status
+            },
+            WireCall(id: "discardReauthAccount#kept", responses: [.json(#"{"status":"kept","reason":"not_fresh"}"#)]) { s, t in
+                try await s.discardReauthAccount(accessToken: t)?.status
+            },
+            WireCall(id: "discardReauthAccount#missing", responses: [WireRequestRecorder.pgrst202]) { s, t in
+                try await s.discardReauthAccount(accessToken: t)?.status
+            },
+            WireCall(id: "closeDeletionReauth", responses: [.json(#"{"status":"discarded"}"#), .json("{}")]) { s, t in
+                await s.closeDeletionReauth(SupabaseSession(accessToken: t, refreshToken: "reauth-refresh", userID: p), accountUserID: u)?.status
+            },
+            WireCall(id: "closeDeletionReauth(same)") { s, t in
+                await s.closeDeletionReauth(SupabaseSession(accessToken: t, refreshToken: "reauth-refresh", userID: u), accountUserID: u)?.status
+            },
+            WireCall(id: "socialAuthorizeURL(reauth)") { s, _ in
+                try s.socialAuthorizeURL(provider: .google, redirectTo: "aingcheck://auth/callback",
+                                         codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                                         extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google))
+            },
+            WireCall(id: "socialAuthorizeURL(reauth-apple)") { s, _ in
+                try s.socialAuthorizeURL(provider: .apple, redirectTo: "aingcheck://auth/callback",
+                                         codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                                         extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.apple))
+            },
         ]
     }
 
@@ -1088,6 +1119,8 @@ struct GoldenExportWireRequests {
                 "Sources/CheckCore/RummyTableLayout.swift", "Sources/CheckCore/ReversiWire.swift",
                 "Sources/CheckCore/RegionGift.swift", "Sources/CheckCore/MessagePhotoWire.swift", "Sources/CheckCore/MessageHistoryPaging.swift", "Sources/CheckCore/FeedbackShotWire.swift",
                 "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift",
+                // 판 10 골든 4부: 다시 확인 case(discard · 세션 닫기 · 다시 확인 주소)의 값을 내는 공용 층 두 파일.
+                "Sources/CheckCore/Group/AccountDeletionReauth.swift", "Sources/CheckCore/Group/SocialAuth.swift",
             ],
             spec: [
                 "values": .object([

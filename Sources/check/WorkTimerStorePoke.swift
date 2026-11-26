@@ -477,6 +477,8 @@ extension WorkTimerStore {
     /// 세션이 없으면 요청 0건으로 빠지고 루프는 다음 tick 을 계속 돈다(로그인 복구를 기다리는 것).
     func localExpiryTick() async {
         guard session != nil else { return }
+        // 막힌 동안(판 1 §7-2)은 찌르기 · 메시지 폴링을 쉰다 — 문지기가 426 으로 막는다(WorkTimerStoreBootstrap 머리말).
+        guard !isBlockedForUpdate else { return }
         // 표시를 기다리다 5분이 지난 메시지를 큐에서 버린다(요청 0건 — 순수 로컬 판정, 위 한 줄과 같은 이유).
         // **근무중 게이트 앞이 핵심이다**: 근무를 끝내 캐릭터가 사라진 뒤가 바로 큐가 가장 오래 밀리는 구간이라,
         // 게이트 뒤에 두면 정확히 필요한 때 안 돈다.

@@ -475,13 +475,8 @@ extension SupabaseWorkService {
     private func chessRPC<Body: Encodable, Response: Decodable>(
         _ name: String, body: Body, accessToken: String, retriesDeadlockOnce: Bool = false
     ) async throws -> Response {
-        guard let anonKey else { throw SupabaseWorkServiceError.missingAnonKey }
-        var request = URLRequest(url: try url(path: "/rest/v1/rpc/\(name)", queryItems: []))
-        request.httpMethod = "POST"
-        request.setValue(anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard anonKey != nil else { throw SupabaseWorkServiceError.missingAnonKey }
+        var request = try authorizedRequest(url: try url(path: "/rest/v1/rpc/\(name)", queryItems: []), method: "POST", accessToken: accessToken, contentType: "application/json")
         request.httpBody = try encoder.encode(body)
 
         var attempt = 0

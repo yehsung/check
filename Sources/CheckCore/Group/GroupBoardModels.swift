@@ -1,0 +1,151 @@
+import Foundation
+
+// 계약 §3-3 — 그룹 현황 · 리그 · 사람별 순위 · 내 근무(폰). 판정은 서버 한 곳(DV-02): null 칸 = 안 보여 줌.
+
+// MARK: - team_status_board
+
+/// `team_status_board(p_team_id)` 응답 = 맥 `work_tick_v2.board`. status: ok·not_member·not_enabled.
+package struct GroupBoard: Decodable, Equatable, Sendable {
+    package var status: RPCStatus?
+    package var team: GroupBoardTeam?
+    /// KST 월요일 'YYYY-MM-DD'.
+    package var weekStart: String?
+    package var now: ServerInstant?
+    package var members: [GroupBoardMember]?
+}
+
+package struct GroupBoardTeam: Decodable, Equatable, Sendable {
+    package let teamId: String
+    package var name: String?
+    package var weeklyGoalHours: Int?
+    package var memberCount: Int?
+    package var myRole: GroupRole?
+    /// 그룹 목표 고리의 '그룹 이번 주 합' — **계약에 없음**(질문 Q17 제안 칸). 없으면 화면이 보이는 줄의 합으로 대신하고 '보이는 사람 기준'이라 적는다.
+    package var weekSecondsTotal: Int?
+}
+
+/// 현황 한 사람 — person__card 칸을 **펼쳐서** 싣고 role·work 를 더한 꼴(계약 예 그대로).
+package struct GroupBoardMember: Decodable, Equatable, Sendable, Identifiable {
+    package let userId: String
+    package var displayName: String?
+    package var avatarUrl: String?
+    package var character: String?
+    package var statusMessage: String?
+    package var role: GroupRole?
+    package var center: String?
+    package var focusMode: Bool?
+    package var badge: String?
+    package var work: MemberWork?
+
+    package var id: String { userId }
+    package var card: PersonCard {
+        PersonCard(userId: userId, displayName: displayName, avatarUrl: avatarUrl, character: character,
+                   statusMessage: statusMessage, focusMode: focusMode, center: center, badge: badge)
+    }
+}
+
+/// 근무 칸. `visible == false`(그 그룹에 보이기 끔·차단 사이)면 나머지는 null. 정지된 그룹원은 `work` 자체가 없다(이름만).
+/// 마지막 신호 시각은 주지 않는다 — `stale` 만(SF-03).
+package struct MemberWork: Decodable, Equatable, Sendable {
+    package var visible: Bool?
+    package var isWorking: Bool?
+    package var workingSince: ServerInstant?
+    package var todaySeconds: Int?
+    package var weekSeconds: Int?
+    package var stale: Bool?
+
+    /// 없거나 null 이면 '안 보임'으로 그린다(지어내지 않는다).
+    package var isVisible: Bool { visible == true }
+}
+
+// MARK: - team_league
+
+/// `team_league(p_week_offset 0~6)`. status: ok·invalid. **센터 칸 없음.** legacy 모드면 지금 리그를 같은 칸으로(매핑 질문 Q18).
+package struct LeaguePage: Decodable, Equatable, Sendable {
+    package var status: RPCStatus?
+    package var weekStart: String?
+    /// 바깥 그룹이 리그에 뜨는 최소 '보이기 켠 사람' 수(3).
+    package var minVisible: Int?
+    package var rows: [LeagueRow]?
+}
+
+package struct LeagueRow: Decodable, Equatable, Sendable, Identifiable {
+    package let teamId: String
+    package var name: String?
+    package var visibleMembers: Int?
+    package var avgSeconds: Int?
+    package var totalSeconds: Int?
+    package var workingCount: Int?
+    package var weeklyGoalHours: Int?
+    /// 내 그룹마다 참(여러 줄일 수 있다). 클라가 '내 팀 하나'로 다시 가르지 않는다.
+    package var isMine: Bool?
+    package var rank: Int?
+    package var id: String { teamId }
+}
+
+// MARK: - team_person_ranking
+
+/// `team_person_ranking(p_team_id, p_week_offset 0~6)`. status: ok·not_member·invalid.
+/// **내가 들어온 주보다 앞선 주는 `rows: []`**(not_member 아님). `week_start` 는 계약에 없음(질문 Q16 제안 칸).
+package struct PersonRankPage: Decodable, Equatable, Sendable {
+    package var status: RPCStatus?
+    package var weekStart: String?
+    package var rows: [PersonRankRow]?
+}
+
+/// 줄 모양이 `{person:{…}, week_seconds, rank}`(중첩)인지 person__card 칸을 펼친 꼴인지 계약이 정하지 않았다(질문 Q16) —
+/// **둘 다 읽는다**: `person` 키가 있으면 그것, 없으면 줄 자체에서 PersonCard 를 읽는다.
+package struct PersonRankRow: Decodable, Equatable, Sendable, Identifiable {
+    package let person: PersonCard
+    package var weekSeconds: Int?
+    package var rank: Int?
+    package var id: String { person.userId }
+
+    private enum CodingKeys: String, CodingKey { case person, weekSeconds, rank }
+
+    package init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let nested = try c.decodeIfPresent(PersonCard.self, forKey: .person) {
+            person = nested
+        } else {
+            person = try PersonCard(from: decoder)
+        }
+        weekSeconds = try c.decodeIfPresent(Int.self, forKey: .weekSeconds)
+        rank = try c.decodeIfPresent(Int.self, forKey: .rank)
+    }
+}
+
+package struct TeamWeekRequest: Encodable, Sendable {
+    package let pTeamId: String
+    package var pWeekOffset: Int?
+}
+
+package struct WeekOffsetRequest: Encodable, Sendable {
+    package var pWeekOffset: Int?
+}
+
+// MARK: - my_work_state (폰 '지금'·'나' 탭 · 위젯 스냅숏)
+
+/// `my_work_state()`(계약 판 1 §13-6 L — 두 모드 같은 모양). 맥은 부르지 않는다(`work_tick_v2.me`).
+/// today·week 는 열린 세션 몫 포함. `stale` = 열린 세션의 마지막 신호가 10분 넘게 없음(서버 방치 마감 기준).
+package struct MyWorkState: Decodable, Equatable, Sendable {
+    package var status: RPCStatus?
+    package var serverNow: ServerInstant?
+    /// KST 월요일 'YYYY-MM-DD'.
+    package var weekStart: String?
+    package var openSession: MyOpenSession?
+    package var todaySeconds: Int?
+    package var weekSeconds: Int?
+    /// 'working'·'off_work'.
+    package var presence: String?
+    package var stale: Bool?
+
+    package var isWorking: Bool { presence == "working" }
+}
+
+package struct MyOpenSession: Decodable, Equatable, Sendable {
+    package let id: String
+    package var startedAt: ServerInstant?
+    /// 'mac'·'phone'·'windows'(§13-6 L).
+    package var source: String?
+}

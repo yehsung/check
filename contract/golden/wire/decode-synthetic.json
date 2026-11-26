@@ -4594,6 +4594,7 @@
     },
     {
       "dump": {
+        "code": "400",
         "error": null,
         "errorCode": "invalid_credentials",
         "errorDescription": null,
@@ -4607,17 +4608,32 @@
         {
           "op": "remove",
           "path": "$.code",
-          "result": []
+          "result": [
+            [
+              "$.code",
+              null
+            ]
+          ]
         },
         {
           "op": "null",
           "path": "$.code",
-          "result": []
+          "result": [
+            [
+              "$.code",
+              null
+            ]
+          ]
         },
         {
           "op": "str",
           "path": "$.code",
-          "result": []
+          "result": [
+            [
+              "$.code",
+              "3"
+            ]
+          ]
         },
         {
           "op": "float0",
@@ -4627,12 +4643,22 @@
         {
           "op": "float5",
           "path": "$.code",
-          "result": []
+          "result": [
+            [
+              "$.code",
+              null
+            ]
+          ]
         },
         {
           "op": "big",
           "path": "$.code",
-          "result": []
+          "result": [
+            [
+              "$.code",
+              "4294967296"
+            ]
+          ]
         },
         {
           "op": "remove",
@@ -4708,6 +4734,7 @@
     },
     {
       "dump": {
+        "code": "PGRST202",
         "error": null,
         "errorCode": null,
         "errorDescription": null,
@@ -4721,12 +4748,22 @@
         {
           "op": "num",
           "path": "$.code",
-          "result": []
+          "result": [
+            [
+              "$.code",
+              "3"
+            ]
+          ]
         },
         {
           "op": "enum",
           "path": "$.code",
-          "result": []
+          "result": [
+            [
+              "$.code",
+              "zz_unknown_value"
+            ]
+          ]
         },
         {
           "op": "remove",
@@ -5934,6 +5971,7 @@
     "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
     "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
     "Sources/CheckMobileKit/Me/MeProfileService.swift",
-    "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+    "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+    "Sources/CheckCore/DuelRooms.swift"
   ]
 }

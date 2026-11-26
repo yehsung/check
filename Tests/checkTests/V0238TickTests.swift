@@ -922,7 +922,8 @@ private struct StoreSnapshot: Equatable, CustomStringConvertible {
     }
 
     /// 조립 함수는 한 벌이다: 서비스에 정의 1 + fetchTeamStatuses 호출 1, 스토어(Sync)의 RPC 경로 호출 1.
-    /// 팀 상태 반영도 한 벌이다: applyFetchedTeamStatuses 를 refreshTeamStatus / workTickIfPossible / refreshTeamStatusOnDemand 가 부른다.
+    /// 팀 상태 반영도 한 벌이다: applyFetchedTeamStatuses 를 refreshTeamStatus(GET 넷) / workTickIfPossible / readTeamStatusViaWorkTick
+    /// (팝오버 즉시 새로고침 · refreshTeamStatus 의 v2 갈래가 같이 쓰는 p_heartbeat=false 읽기)이 부른다.
     @Test func assemblyAndApplyFunctionsAreSingleSourced() throws {
         let service = strippingComments(try CheckCoreSourceLayout.joinedSplitSource("SupabaseWorkService.swift"))
         #expect(service.components(separatedBy: "assembleTeamStatuses(").count - 1 == 2)

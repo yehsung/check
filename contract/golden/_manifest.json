@@ -452,7 +452,7 @@
       ]
     },
     {
-      "cases": 23,
+      "cases": 31,
       "equivalence": "bit",
       "generator": "Tests/checkTests/GoldenExport/app-rules/GoldenExportAppRulesCharacter.swift",
       "golden": "gift/catalog",
@@ -1193,7 +1193,7 @@
       ]
     },
     {
-      "cases": 130,
+      "cases": 152,
       "equivalence": "bit",
       "generator": "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireDecode.swift",
       "golden": "wire/decode-demo-games",
@@ -1215,11 +1215,12 @@
         "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
         "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
         "Sources/CheckMobileKit/Me/MeProfileService.swift",
-        "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+        "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+        "Sources/CheckCore/DuelRooms.swift"
       ]
     },
     {
-      "cases": 43,
+      "cases": 48,
       "equivalence": "bit",
       "generator": "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireDecode.swift",
       "golden": "wire/decode-demo-me",
@@ -1241,11 +1242,12 @@
         "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
         "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
         "Sources/CheckMobileKit/Me/MeProfileService.swift",
-        "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+        "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+        "Sources/CheckCore/DuelRooms.swift"
       ]
     },
     {
-      "cases": 59,
+      "cases": 63,
       "equivalence": "bit",
       "generator": "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireDecode.swift",
       "golden": "wire/decode-demo-other",
@@ -1267,7 +1269,8 @@
         "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
         "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
         "Sources/CheckMobileKit/Me/MeProfileService.swift",
-        "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+        "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+        "Sources/CheckCore/DuelRooms.swift"
       ]
     },
     {
@@ -1293,7 +1296,8 @@
         "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
         "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
         "Sources/CheckMobileKit/Me/MeProfileService.swift",
-        "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+        "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+        "Sources/CheckCore/DuelRooms.swift"
       ]
     },
     {
@@ -1319,7 +1323,8 @@
         "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
         "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
         "Sources/CheckMobileKit/Me/MeProfileService.swift",
-        "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+        "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+        "Sources/CheckCore/DuelRooms.swift"
       ]
     },
     {
@@ -1345,7 +1350,8 @@
         "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
         "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
         "Sources/CheckMobileKit/Me/MeProfileService.swift",
-        "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+        "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+        "Sources/CheckCore/DuelRooms.swift"
       ]
     },
     {
@@ -1385,7 +1391,8 @@
         "Sources/CheckMobileKit/Session/MobileDeviceService.swift",
         "Sources/CheckMobileKit/Session/MobilePhoneWorkService.swift",
         "Sources/CheckMobileKit/Me/MeProfileService.swift",
-        "Sources/CheckMobileKit/Me/MeAILimitsService.swift"
+        "Sources/CheckMobileKit/Me/MeAILimitsService.swift",
+        "Sources/CheckCore/DuelRooms.swift"
       ]
     },
     {
@@ -1400,7 +1407,7 @@
       ]
     },
     {
-      "cases": 277,
+      "cases": 315,
       "equivalence": "bit",
       "generator": "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireRequests.swift",
       "golden": "wire/requests",
@@ -1439,7 +1446,12 @@
         "Sources/CheckCore/RummyWire.swift",
         "Sources/CheckCore/RummyRules.swift",
         "Sources/CheckCore/RummyTableLayout.swift",
-        "Sources/CheckCore/ReversiWire.swift"
+        "Sources/CheckCore/ReversiWire.swift",
+        "Sources/CheckCore/RegionGift.swift",
+        "Sources/CheckCore/MessagePhotoWire.swift",
+        "Sources/CheckCore/MessageHistoryPaging.swift",
+        "Sources/CheckCore/FeedbackShotWire.swift",
+        "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift"
       ]
     },
     {

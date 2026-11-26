@@ -1,54 +1,20 @@
 import CheckCore
 import Foundation
 
-// 폰 전용 서버 호출(서버 계약 W1/SPEC.md §1.4). **폰만 부르는 RPC 라 코어가 아니라 여기 둔다** —
-// 맥 바이너리에 register_device 경로가 실릴 이유가 없다. 같은 패키지라 서비스의 package 헬퍼(send)를 그대로 쓴다.
+// 폰 전용 서버 호출(서버 계약 W1/SPEC.md §1.4). **폰만 부르는 RPC 라 코어가 아니라 여기 둔다**(알림 설정 저장 · 기기 해제).
+// 같은 패키지라 서비스의 package 헬퍼(send)를 그대로 쓴다. 기기 등록 몸통은 그룹 개편에서 맥도 부르게 되어 CheckCore 로 갔다.
 //
 // 응답 필드는 전부 옵셔널이다(앱이 먼저 나가고 db push 가 늦은 창 · 옛 서버). 함수가 없는 서버(404 PGRST202 →
 // `.databaseSchemaMissing`)는 호출부가 조용히 접는다 — `MobileDeviceRPC.isMissingFunction(_:)`.
 
-/// `client_release(p_platform)` 응답. anon 으로 부른다(로그인 전 확인).
-package struct ClientReleaseResponse: Decodable, Equatable, Sendable {
-    package let status: String?
-    package let platform: String?
-    package let minBuild: Int?
-    package let latestBuild: Int?
-    package let notes: String?
+// `client_release(p_platform)` 응답 타입과 요청 본문은 **CheckCore 로 옮겼다**(그룹 개편 공용 층 — `ClientRelease`,
+// 옛 이름 `ClientReleaseResponse` 는 typealias). 막기 판정도 세 기기 공용 `UpdateGate.decide` 다. 계약 판 1 이 더한 칸
+// (contract · mode · gate · server_bundle · features)은 그 타입에 있다.
 
-    package init(status: String?, platform: String?, minBuild: Int?, latestBuild: Int?, notes: String?) {
-        self.status = status
-        self.platform = platform
-        self.minBuild = minBuild
-        self.latestBuild = latestBuild
-        self.notes = notes
-    }
-}
-
-/// `register_device` · `set_push_prefs` 가 돌려주는 알림 종류별 켜짐. 모르는 키는 무시, 없는 키는 켜짐(서버 기본값).
-package struct PushPrefs: Codable, Equatable, Sendable {
-    package var message: Bool
-    package var gomokuInvite: Bool
-    package var feedbackReply: Bool
-
-    package init(message: Bool = true, gomokuInvite: Bool = true, feedbackReply: Bool = true) {
-        self.message = message
-        self.gomokuInvite = gomokuInvite
-        self.feedbackReply = feedbackReply
-    }
-
-    package init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        message = (try? c.decodeIfPresent(Bool.self, forKey: .message)) ?? true
-        gomokuInvite = (try? c.decodeIfPresent(Bool.self, forKey: .gomokuInvite)) ?? true
-        feedbackReply = (try? c.decodeIfPresent(Bool.self, forKey: .feedbackReply)) ?? true
-    }
-}
-
-package struct RegisterDeviceResponse: Decodable, Equatable, Sendable {
-    package let status: String?
-    package let deviceId: String?
-    package let pushPrefs: PushPrefs?
-}
+// `PushPrefs` · `RegisterDeviceResponse` · `RegisterDeviceRequest` 와 `registerDevice(…platform:…)` 도 **CheckCore 로 옮겼다**
+// (Group/DeviceService.swift — 계약 판 1 §9: 맥도 'macos' 로 등록한다). 아래 `registerDevice`(플랫폼 인자 없음)는 지금 호출 자리
+// (`MobileSessionStore`)를 위한 한 줄 전달이고 늘 'ios' 를 넘긴다 — 폰 시험은 맥에서 돌아 `ClientPlatform.current` 가 macos 라서다.
+// 알림 설정 저장(`set_push_prefs`)·해제(`unregister_device`)는 폰만 부르므로 여기 그대로 둔다.
 
 package struct UnregisterDeviceResponse: Decodable, Equatable, Sendable {
     package let status: String?
@@ -60,16 +26,6 @@ package struct SetPushPrefsResponse: Decodable, Equatable, Sendable {
     package let pushPrefs: PushPrefs?
 }
 
-/// register_device 본문. nil 인 칸은 키가 빠진다(합성 Encodable) → 서버 기본값 null — **토큰이 nil 이면 서버가 기존 토큰을 유지한다.**
-struct RegisterDeviceRequest: Encodable {
-    let pInstallationId: String
-    let pPlatform: String
-    let pAppBuild: Int
-    let pAppVersion: String?
-    let pApnsToken: String?
-    let pApnsEnv: String?
-}
-
 struct InstallationRequest: Encodable {
     let pInstallationId: String
 }
@@ -79,23 +35,14 @@ struct SetPushPrefsRequest: Encodable {
     let pPrefs: PushPrefs
 }
 
-struct ClientReleaseRequest: Encodable {
-    let pPlatform: String
-}
-
 package enum MobileDeviceRPC {
     /// 폰 플랫폼 이름(서버 check 제약 어휘와 같은 글자).
     package static let platform = "ios"
 
     /// 함수가 없는 서버(마이그레이션 미적용)인가. 그때는 조용히 옛 동작(등록 없음·업데이트 검사 없음)으로 접는다.
+    /// 규칙은 CheckCore `ServerCapability.isMissingFunction` 한 곳(세 기기 공용)에 있다 — 여기는 지금 호출 자리를 위한 한 줄 전달.
     package static func isMissingFunction(_ error: Error) -> Bool {
-        guard let serviceError = error as? SupabaseWorkServiceError else { return false }
-        switch serviceError {
-        case .databaseSchemaMissing, .invalidResponse(404):
-            return true
-        default:
-            return false
-        }
+        ServerCapability.isMissingFunction(error)
     }
 }
 
@@ -112,7 +59,7 @@ extension SupabaseWorkService {
         return try decoder.decode(ClientReleaseResponse.self, from: data)
     }
 
-    /// 기기 등록(설치마다 한 행 upsert). **profiles.app_build 를 쓰지 않는다** — 서버가 단언한다(계약 1.4).
+    /// 기기 등록 — 지금 호출 자리용 한 줄 전달(늘 'ios'). 몸통은 CheckCore `registerDevice(…platform:…)`(Group/DeviceService).
     package func registerDevice(
         accessToken: String,
         installationID: String,
@@ -121,22 +68,15 @@ extension SupabaseWorkService {
         apnsToken: String?,
         apnsEnvironment: String?
     ) async throws -> RegisterDeviceResponse {
-        let data = try await send(
-            path: "/rest/v1/rpc/register_device",
-            method: "POST",
-            body: RegisterDeviceRequest(
-                pInstallationId: installationID,
-                pPlatform: MobileDeviceRPC.platform,
-                pAppBuild: appBuild,
-                pAppVersion: appVersion,
-                // 토큰과 환경은 **함께** 싣거나 함께 뺀다(서버 제약: 둘 다 null 이거나 둘 다 값).
-                pApnsToken: apnsEnvironment == nil ? nil : apnsToken,
-                pApnsEnv: apnsToken == nil ? nil : apnsEnvironment
-            ),
+        try await registerDevice(
             accessToken: accessToken,
-            prefer: nil
+            installationID: installationID,
+            platform: .ios,
+            appBuild: appBuild,
+            appVersion: appVersion,
+            apnsToken: apnsToken,
+            apnsEnvironment: apnsEnvironment
         )
-        return try decoder.decode(RegisterDeviceResponse.self, from: data)
     }
 
     /// 이 설치의 기기 행 삭제(로그아웃 · 알림 끄기).

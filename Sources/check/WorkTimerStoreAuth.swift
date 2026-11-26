@@ -98,7 +98,8 @@ extension WorkTimerStore {
     /// 세션을 손에 넣은 직후의 **공통 마무리**. 비밀번호/OTP 등 세션을 얻는 경로가 늘어나도 로그인 이후의
     /// 일은 반드시 여기 한 곳을 지나게 한다 — 복제하면 언젠가 갈리고, 갈린 쪽은 "로그인은 됐는데 팀이 없다 /
     /// 하트비트가 안 돈다 / 회고가 안 뜬다"처럼 **화면상 정상으로 보이는** 결함으로만 드러난다.
-    func completeSignIn(_ signedInSession: SupabaseSession, email: String) async {
+    /// `email` 이 nil 이면(구글 · 애플 — 그룹 개편 WorkTimerStoreGroupAccount) 저장한 로그인 이메일을 건드리지 않는다.
+    func completeSignIn(_ signedInSession: SupabaseSession, email: String?) async {
         let generation = sessionGeneration
         session = signedInSession
         persistSession(signedInSession, email: email)
@@ -201,6 +202,17 @@ extension WorkTimerStore {
     private func joinTeamAfterSignup() async {
         let generation = sessionGeneration
         let code = signupTeamCode
+        // 그룹 개편: group 모드(숨김 쪽 Phase B · 켜는 날 뒤)는 초대 코드가 **선택**이다(MV-03) — 있으면 새 길(team_join, 승인제면
+        // 요청), 없으면 개인으로 끝난다. 옛 join_team 은 켜는 날 실행권이 회수된다.
+        if groupGates.isGroupMode {
+            if !SupabaseWorkService.normalizeInviteCode(code).isEmpty {
+                let result = await joinGroup(code: code)
+                guard generation == sessionGeneration else { return }
+                if !result.succeeded, let text = result.message, !text.isEmpty { joinPreviewMessage = text }
+            }
+            await confirmMembership()
+            return
+        }
         // 코드가 비어 있으면 합류 왕복을 내지 않는다. 가입 폼에서는 joinPreview 게이트가 있어 비지 않지만, 재시작 뒤
         // 코드 입력 출구(로그인 폼의 "이메일 확인 필요")로 들어온 사람은 팀 코드를 친 적이 없다 — 빈 코드로 join_team 을
         // 치면 서버 오류만 남기고 결과는 어차피 무소속이다. 곧장 무소속 확정으로 가면 무소속 패널이 그 사람을 받는다.
@@ -231,6 +243,16 @@ extension WorkTimerStore {
         let generation = sessionGeneration
         let name = createTeamName.trimmingCharacters(in: .whitespacesAndNewlines)
         let goal = createTeamGoalHours
+        // 그룹 개편: group 모드는 새 길(team_create — 자격 · 상한은 서버가 본다). 이름이 비면 개인으로 끝난다.
+        if groupGates.isGroupMode {
+            if !name.isEmpty {
+                let result = await createGroup(name: name, weeklyGoalHours: goal)
+                guard generation == sessionGeneration else { return }
+                if !result.succeeded, let text = result.message, !text.isEmpty { syncMessage = text }
+            }
+            await confirmMembership()
+            return
+        }
         // 팀 이름이 비면 만들기 왕복을 내지 않는다(joinTeamAfterSignup 의 빈 코드와 같은 자리 — 재시작 뒤 출구로 들어온 사람).
         guard !name.isEmpty else {
             await confirmMembership()
@@ -254,6 +276,11 @@ extension WorkTimerStore {
     /// 가입 직후에는 트리거 타이밍 때문에 빈 값이면 1초 간격으로 3회까지 재시도한다.
     func confirmMembership(allowRetryForFreshSignup: Bool = false) async {
         guard session != nil else { return }
+        // 그룹 개편: group 모드는 내 그룹 목록(team_mine) + 고른 그룹이 팀 칸을 채운다(WorkTimerStoreGroups). legacy 는 아래 그대로.
+        if groupGates.isGroupMode {
+            await confirmGroupMembership(allowRetryForFreshSignup: allowRetryForFreshSignup)
+            return
+        }
         let generation = sessionGeneration
         let attempts = allowRetryForFreshSignup ? 3 : 1
         for attempt in 0..<attempts {
@@ -892,8 +919,9 @@ extension WorkTimerStore {
         defer { isUpdatingTeamGoal = false }
         let generation = sessionGeneration
         do {
+            // legacy = 지금 set_team_weekly_goal 그대로, group = 고른 그룹의 team_update(그룹장 · 부그룹장 — PR-04).
             let newGoalHours = try await withSessionRetry { activeSession in
-                try await service.setTeamWeeklyGoal(accessToken: activeSession.accessToken, goalHours: hours)
+                try await setWeeklyGoalForCurrentMode(accessToken: activeSession.accessToken, hours: hours)
             }
             guard generation == sessionGeneration else { return false }
             teamGoalSeconds = newGoalHours * 3600
@@ -919,7 +947,8 @@ extension WorkTimerStore {
     /// 내 팝오버에 최대 1분 안에 반영되게 한다. 스로틀 시각은 관찰 대상이 아니라 무효화를 유발하지 않는다.
     /// 로그인·소속 상태에서만 동작하고, 무소속 확정은 여기서 하지 않는다(refreshTeamStatus 담당).
     func refreshTeamMetaIfStale(now: Date = Date()) {
-        guard session != nil, currentTeamID != nil else { return }
+        // group 모드는 개인(그룹 없음)도 돈다 — 승인된 요청 · 새로 든 그룹이 팝오버를 열면 1분 안에 보이게.
+        guard session != nil, currentTeamID != nil || groupGates.isGroupMode else { return }
         guard now.timeIntervalSince(lastTeamMetaRefreshAt) >= Self.teamMetaRefreshThrottleSeconds else { return }
         lastTeamMetaRefreshAt = now
         Task { @MainActor in await refreshTeamMeta() }
@@ -929,6 +958,11 @@ extension WorkTimerStore {
     /// 대입해 폴링이 숨은 잎 뷰를 헛무효화하지 않게 한다. 취소/네트워크 오류는 조용히 넘긴다(다음 기회 재시도).
     func refreshTeamMeta() async {
         guard session != nil else { return }
+        // 그룹 개편: group 모드는 목록을 통째로 다시 읽는다(나간 그룹 · 바뀐 역할 · 코드 · 요청 수 · 고른 그룹 유지).
+        if groupGates.isGroupMode {
+            await confirmGroupMembership()
+            return
+        }
         let generation = sessionGeneration
         // fetch 발사 전 목표 write 세대를 캡처한다(응답이 낡았는지 판정용).
         let goalWriteGen = teamGoalWriteGeneration
@@ -991,6 +1025,18 @@ extension WorkTimerStore {
         let normalized = SupabaseWorkService.normalizeInviteCode(code)
         guard !normalized.isEmpty else {
             joinPreviewMessage = "팀 코드를 확인해 주세요"
+            return
+        }
+        // 그룹 개편: group 모드는 새 길(team_join — 승인제면 요청). 결과 문구는 같은 칸(joinPreviewMessage)에 둔다.
+        if groupGates.isGroupMode {
+            let result = await joinGroup(code: code)
+            if result == .done {
+                signupTeamCode = ""
+                joinPreview = nil
+                joinPreviewMessage = ""
+            } else if let text = result.message, !text.isEmpty {
+                joinPreviewMessage = text
+            }
             return
         }
         let generation = sessionGeneration
@@ -1102,6 +1148,7 @@ extension WorkTimerStore {
         accumulatedSeconds = 0
         accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())
         teamMembers = []
+        personalWorkStateCache = nil
         currentTeamID = nil
         teamName = "팀"
         teamGoalSeconds = TeamWeeklyGoal.defaultGoalSeconds
@@ -1116,6 +1163,8 @@ extension WorkTimerStore {
         createTeamGoalHours = 60
         createdTeamCode = nil
         myTeamInviteCode = nil
+        // 그룹 목록 · 현황 원본 · 공개 목록 · 요청도 계정의 것이다(고른 그룹 영속값은 계정 키라 남긴다).
+        resetGroupState()
         // 가입 화면 센터 선택도 계정에 묶인 입력이다. 남기면 다음 사람이 가입 폼을 열었을 때 앞 사람이
         // 고른 칸이 이미 눌려 있어, 아무것도 안 고르고도 가입 버튼이 살아 있다(미선택 게이트가 무력화된다).
         signupCenter = nil

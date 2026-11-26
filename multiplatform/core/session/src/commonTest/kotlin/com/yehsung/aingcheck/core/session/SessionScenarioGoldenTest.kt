@@ -135,7 +135,8 @@ class SessionScenarioGoldenTest {
         // 〔판 10〕 로그인 직후 `app_bootstrap`(서버 문 — 계약 §3-1)은 이 골든을 뽑은 Swift(1b8260d)에 없는 Kotlin 몫 요청이다 — 모음에서 뺀다.
         // 나머지 요청 · 끝 상태는 그대로 대조한다(막기 판정 시나리오 launch-below-min-build 는 이 요청이 없다).
         // 〔판 10 · WP-03〕 로그인 직후 소속 읽기의 `team_mine` 도 같은 몫이다(하네스 기본 = 함수 없음 → 옛 길 memberships 로 접혀 골든의 그 요청이 그대로 선다).
-        // CheckCore M1 · 아이폰 I3 가 굳어 골든을 다시 뽑으면(WBS WP-20 ④) 이 두 이름을 걷는다.
+        // 〔WP-20〕 공용 층 07977584 로 다시 뽑았지만 이 골든의 Swift(아이폰 MobileSessionStore)는 아직 두 요청을 부르지 않는다(아이폰 I3 는
+        // ios-1020-restructure 가지 — 이 넘김에 없음). 그래서 남긴다. 아이폰 I3 가 공용 층에 들어와 다시 뽑으면 이 두 이름을 걷는다.
         val kotlinOnly = setOf("app_bootstrap", "team_mine")
         val actualRequests = run.h.server.requests.filterNot { it.rpcName in kotlinOnly }.map { normalized(it, run) }
         assertEquals(

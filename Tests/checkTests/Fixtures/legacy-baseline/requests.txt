@@ -1,0 +1,18 @@
+== none
+GET /rest/v1/memberships?select=team_id,role,teams(name,weekly_goal_hours)&user_id=eq.00000000-0000-0000-0000-0000000000aa&order=joined_at.asc,team_id.asc&limit=1 
+GET /rest/v1/work_sessions?select=id,user_id,started_at,ended_at,duration_seconds&team_id=eq.a0000000-0000-0000-0000-00000000000a&ended_at=is.null 
+GET /rest/v1/work_sessions?select=user_id,started_at,ended_at&team_id=eq.a0000000-0000-0000-0000-00000000000a&ended_at=not.is.null&ended_at=gte.<t> 
+GET /rest/v1/work_status_devices?select=user_id,device_id,session_id,last_seen_at,opened_session&team_id=eq.a0000000-0000-0000-0000-00000000000a 
+GET /rest/v1/work_statuses?select=user_id,status,updated_at,last_seen_at,active_session_id,profiles(display_name,avatar_url)&team_id=eq.a0000000-0000-0000-0000-00000000000a&order=updated_at.desc 
+POST /rest/v1/rpc/my_team_invite_code {}
+POST /rest/v1/rpc/work_tick {"p_device_id":null,"p_heartbeat":false,"p_include_meta":false,"p_last_input_at":null,"p_opened_session":false,"p_seen_at":"<t>","p_session_id":null,"p_since":"<t>","p_team_id":"a0000000-0000-0000-0000-00000000000a"}
+POST /rest/v1/rpc/work_tick {"p_device_id":null,"p_heartbeat":false,"p_include_meta":true,"p_last_input_at":null,"p_opened_session":false,"p_seen_at":"<t>","p_session_id":null,"p_since":"<t>","p_team_id":"a0000000-0000-0000-0000-00000000000a"}
+== legacy
+GET /rest/v1/memberships?select=team_id,role,teams(name,weekly_goal_hours)&user_id=eq.00000000-0000-0000-0000-0000000000aa&order=joined_at.asc,team_id.asc&limit=1 
+GET /rest/v1/work_sessions?select=id,user_id,started_at,ended_at,duration_seconds&team_id=eq.a0000000-0000-0000-0000-00000000000a&ended_at=is.null 
+GET /rest/v1/work_sessions?select=user_id,started_at,ended_at&team_id=eq.a0000000-0000-0000-0000-00000000000a&ended_at=not.is.null&ended_at=gte.<t> 
+GET /rest/v1/work_status_devices?select=user_id,device_id,session_id,last_seen_at,opened_session&team_id=eq.a0000000-0000-0000-0000-00000000000a 
+GET /rest/v1/work_statuses?select=user_id,status,updated_at,last_seen_at,active_session_id,profiles(display_name,avatar_url)&team_id=eq.a0000000-0000-0000-0000-00000000000a&order=updated_at.desc 
+POST /rest/v1/rpc/my_team_invite_code {}
+POST /rest/v1/rpc/work_tick {"p_device_id":null,"p_heartbeat":false,"p_include_meta":false,"p_last_input_at":null,"p_opened_session":false,"p_seen_at":"<t>","p_session_id":null,"p_since":"<t>","p_team_id":"a0000000-0000-0000-0000-00000000000a"}
+POST /rest/v1/rpc/work_tick {"p_device_id":null,"p_heartbeat":false,"p_include_meta":true,"p_last_input_at":null,"p_opened_session":false,"p_seen_at":"<t>","p_session_id":null,"p_since":"<t>","p_team_id":"a0000000-0000-0000-0000-00000000000a"}

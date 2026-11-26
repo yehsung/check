@@ -1402,6 +1402,22 @@ final class URLProtocolStub: URLProtocol {
     /// 응답은 `Prefer: return=representation` 의 모양 — 닫은 행들의 배열이다(0행이면 `[]`).
     private static func startConflictPatch(host: String, request: URLRequest, body: String) -> StubOutcome {
         let fields = startConflictObject(in: body)
+        // 다시 열기(0.3.89 — 5분 이어 가기 · 30분 자동 재개의 `reopenSession`): 본문에 `"ended_at": null` 이 **있다**.
+        // 실서버처럼 id 필터의 그 행만 되연다 — 이미 다른 열린 행이 있으면 부분 유니크 23505(409), 그 행이 없으면 0행(`[]`).
+        if fields["ended_at"] is NSNull {
+            let idFilter = startConflictIDFilter(in: request)
+            return withStartConflictRows(host: host) { rows -> StubOutcome in
+                guard let idFilter, let index = rows.firstIndex(where: { $0.id == idFilter }) else {
+                    return StubOutcome(statusCode: 200, data: Data("[]".utf8))
+                }
+                if !rows[index].isOpen, rows.contains(where: { $0.isOpen && $0.id != idFilter }) {
+                    return StubOutcome(statusCode: 409, data: Data(startConflictDuplicateBody.utf8))
+                }
+                rows[index].endedAt = nil
+                rows[index].durationSeconds = nil
+                return StubOutcome(statusCode: 200, data: Data(startConflictRowsJSON([rows[index]]).utf8))
+            }
+        }
         let endedAt = fields["ended_at"] as? String
         let duration = fields["duration_seconds"] as? Int
         let idFilter = startConflictIDFilter(in: request)
@@ -1423,8 +1439,35 @@ final class URLProtocolStub: URLProtocol {
     /// `openQuery` 관용구와 같다).
     private static func startConflictSelect(host: String, request: URLRequest) -> Data {
         let rows = startConflictRows(forHost: host)
+        // `fetchMyOverlappingSessions` 의 `or=(ended_at.is.null,ended_at.gte.<since>)` — 열린 행과 since 이후에 끝난 행만.
+        // 걸러 주지 않으면 since 앞에 끝난 옛 행까지 '겹치는 세션'으로 읽혀 그 조회를 쓰는 판정이 거짓 양성이 된다.
+        if let since = startConflictOverlapSince(in: request) {
+            let overlapping = rows.filter { row in
+                guard let ended = row.endedAt else { return true }
+                guard let endedDate = startConflictParseDate(ended) else { return true }
+                return endedDate >= since
+            }
+            return Data(startConflictRowsJSON(overlapping).utf8)
+        }
         let openOnly = request.url?.query?.contains("ended_at=is.null") == true
         return Data(startConflictRowsJSON(openOnly ? rows.filter { $0.isOpen } : rows).utf8)
+    }
+
+    private static func startConflictOverlapSince(in request: URLRequest) -> Date? {
+        guard let url = request.url,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let raw = items.first(where: { $0.name == "or" })?.value,
+              let range = raw.range(of: "ended_at.gte.")
+        else { return nil }
+        let tail = raw[range.upperBound...].trimmingCharacters(in: CharacterSet(charactersIn: ")"))
+        return startConflictParseDate(tail)
+    }
+
+    static func startConflictParseDate(_ text: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: text) { return date }
+        return ISO8601DateFormatter().date(from: text)
     }
 
     private static func startConflictRowsJSON(_ rows: [StartConflictRow]) -> String {

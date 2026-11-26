@@ -9,7 +9,8 @@ import Testing
 // 본문 정규 JSON). Kotlin 은 같은 이름의 호출을 MockEngine 으로 녹음해 대조한다 — **레지스트리에 없는 이름은 "미이식"으로 빨강**.
 //
 // 빠짐 금지: `allServiceMethods()` 가 Swift 소스에서 SupabaseWorkService 의 메서드 이름을 긁어, 모든 이름이 case(접두가 같은 id)
-// · 갈래 밖 태그(H 맥 전용 · I AI 리밋 쓰기 · admin 운영자 — G §2-3 "H·I 몫은 태그로 뺀다") · 내부 도우미 중 하나임을 단언한다.
+// · 갈래 밖 태그(H 맥 전용 · I AI 리밋 쓰기 · admin 운영자 — G §2-3 "H·I 몫은 태그로 뺀다" · mac · g1 판 10 공용 층 — excludedMethods 머리 주석)
+// · 내부 도우미 중 하나임을 단언한다.
 // 새 RPC 가 생기면 이 시험이 먼저 빨갛다.
 
 /// 응답 대본(차례대로 쓰고, 끝나면 200 `{}`). 길(route)이 있으면 차례 대신 요청 모양으로 고른다(동시에 떠나는 요청).
@@ -631,8 +632,29 @@ struct GoldenExportWireRequests {
             WireCall(id: "reversiWatchLive") { s, t in try await s.reversiWatchLive(accessToken: t, matchID: m, sinceSeq: 2) },
             WireCall(id: "fetchMyFocusMode") { s, t in try await s.fetchMyFocusMode(accessToken: t, userID: u) },
             WireCall(id: "fetchMyFocusMode#data", responses: [.json(#"[{"focus_mode":true}]"#)]) { s, t in try await s.fetchMyFocusMode(accessToken: t, userID: u) },
+            // ---- 판 10 다시 뽑기(WP-20 · 공용 층 07977584): 폰 1.0.19 가 부르기 시작해 'mac'·'admin' 태그를 못 다는 여덟(지역 선물 · 메시지 사진 ·
+            //      지난 쪽 · 제보 캡처). Kotlin 은 판 9 에서 같은 이름으로 옮겼다(core/net RpcExtras · RpcPrivateStorage · RpcMessagePage). 맨 뒤에 둔다 ----
+            WireCall(id: "ensureRegionGift", responses: [.json(#"{"status":"granted"}"#)]) { s, t in try await s.ensureRegionGift(accessToken: t, protocolVersion: 10) },
+            WireCall(id: "ensureRegionGift#missing", responses: [WireRequestRecorder.pgrst202]) { s, t in try await s.ensureRegionGift(accessToken: t, protocolVersion: 10) },
+            WireCall(id: "uploadMessagePhoto") { s, t in try await s.uploadMessagePhoto(accessToken: t, path: "\(u)/\(Self.photoID).jpg", data: Data("JPEG-BYTES".utf8)) },
+            WireCall(id: "sendPhotoMessage", responses: [.json(#"{"status":"ok","message_id":"m-1","created_at":"2026-11-01T00:00:00Z","photo_path":"\#(u)/\#(Self.photoID).jpg","photo_width":1600,"photo_height":1200}"#)]) { s, t in
+                try await s.sendPhotoMessage(accessToken: t, request: SendPhotoMessageRequest(
+                    to: p, path: "\(u)/\(Self.photoID).jpg", width: 1_600, height: 1_200, caption: "주말 사진", clientMessageID: Self.photoID))
+            },
+            WireCall(id: "fetchMessagePhotoData", responses: [.json(#"{"signedURL":"/object/sign/message-photos/\#(p)/\#(Self.photoID).jpg?token=signed-token"}"#), .json("JPEG-BYTES")]) { s, t in
+                try await s.fetchMessagePhotoData(accessToken: t, path: "\(p)/\(Self.photoID).jpg")
+            },
+            WireCall(id: "fetchMessagePage", responses: [.json("[]")]) { s, t in try await s.fetchMessagePage(accessToken: t, peer: p, me: u, before: nil) },
+            WireCall(id: "uploadFeedbackShot") { s, t in try await s.uploadFeedbackShot(accessToken: t, path: "\(u)/fb-1/1.jpg", jpeg: Data("JPEG-BYTES".utf8)) },
+            WireCall(id: "attachFeedbackShot", responses: [.json(#"{"status":"ok"}"#)]) { s, t in
+                try await s.attachFeedbackShot(accessToken: t, reportID: "fb-1", path: "\(u)/fb-1/1.jpg", width: 1_280, height: 720)
+            },
+            WireCall(id: "fetchFeedbackShots", responses: [.json("[]")]) { s, t in try await s.fetchFeedbackShots(accessToken: t, reportIDs: ["FB-1", "fb-2"]) },
         ]
     }
+
+    /// 판 10 다시 뽑기의 사진 · 메시지 id(소문자 uuid — 서버 경로 모양 규칙 `MessagePhotoPath.isServerShaped`). 값은 requestID 의 소문자다.
+    static let photoID = "dd000000-0000-4000-8000-0000000000d4"
 
     /// 아잉 뒤집기 서버 응답 픽스처(Tests/checkTests/Fixtures/reversi-rpc — 맥 main 0.3.74).
     static func reversiFixture(_ rel: String) -> MobileStubResponse {
@@ -787,6 +809,12 @@ struct GoldenExportWireRequests {
     /// 보류 §8-16), I = AI 리밋 쓰기·맥 고르개(데스크톱 토큰·리밋), admin = 운영자 신고 관리(C§9-7 기본 제외).
     /// 파일 단위로 빼면 그 파일의 **폰이 부르는 읽기**까지 빠진다(fetchAILimitMainDeviceID 가 그랬다) — 그래서 이름마다 적고,
     /// 폰 소스(CheckMobileKit · CheckMobileShared)가 부르는 이름은 태그할 수 없다(아래 단언).
+    /// mac = 맥 전용 기능(판 8 — 폰 다음 판 후보). g1 = 판 10 그룹 개편 공용 층(07977584). **g1 만 뜻이 다르다**: 다른 태그는
+    /// '폰·Android 가 안 쓰는 몫'이라는 주장이지만 g1 은 Android 판 10 이 **쓰는** 함수다 — WBS WP-20 ① 로 계약 골든 대신 Kotlin 전용
+    /// 시험(계약서 server-contract.md 를 보고 짠 것)이 잠근다. 아이폰이 아직 부르지 않아 아래 단언을 지나고, 부르기 시작하면 빨개져 case 로 옮긴다.
+    /// 빠짐 검사는 **이름 단위**다 — 기존 case 이름의 새 겹이름(overload)은 태그 없이 지난다. 07977584 의 판 10 겹이름 아홉
+    /// (fetchClientRelease(for:) · signUp(…termsVersion:) · CheckCore registerDevice(…platform:…) · fetchTokenBoard · fetchMiniGameBoard ·
+    /// fetchMiniGameAllTimeBoard 의 scope 겹이름 각 둘 · fetchMiniGameYesterdayWinner(…scope:…))도 g1 과 같은 몫이다(요청 대조 없음).
     static let excludedMethods: [String: String] = [
         "startWork": "H", "stopWork": "H", "heartbeat": "H", "upsertStatusDevice": "H", "reportDeviceInput": "H",
         "closeAbandonedSessions": "H", "awaySync": "H", "makeWorkTickRequest": "H", "workTick": "H", "reopenSession": "H",
@@ -796,17 +824,31 @@ struct GoldenExportWireRequests {
         "aiLimitPercent": "I", "aiLimitRow": "I", "aiLimitClearingRow": "I", "upsertAILimits": "I", "fetchAILimitDevices": "I",
         "upsertAILimitMainDeviceID": "I",
         "fetchReportAdminList": "admin", "updateReportAdmin": "admin", "fetchReportOpenCount": "admin", "item": "admin",
-        // 맥 0.3.79~0.3.86 전용(폰 1.0.18 · Android 판 8 범위 밖 — 폰 다음 판 후보): 다른 기기·서버 연결 · 지역 선물 · 메시지 사진 · 30일 쪽 넘김 ·
-        // 지난 확성기 · 제보 캡처 · 비공개 저장소. 폰 소스가 부르기 시작하면 phoneCalledNames 가 빨갛게 잡는다.
+        // 맥 0.3.79~0.3.86 전용(폰 1.0.18 · Android 판 8 범위 밖 — 폰 다음 판 후보): 다른 기기·서버 연결 · 지난 확성기 · 비공개 저장소.
+        // 폰 소스가 부르기 시작하면 phoneCalledNames 가 빨갛게 잡는다 — 폰 1.0.19 가 부르기 시작한 여덟(지역 선물 · 메시지 사진 · 30일 쪽 넘김 ·
+        // 제보 캡처)은 판 10 다시 뽑기(WP-20)에서 case 로 옮겼다(calls 맨 뒤). messagePage · messagePageEntry 는 fetchMessagePage 의 바탕이다.
         "createScannerLinkCode": "mac", "fetchScannerDevices": "mac", "revokeScannerDevice": "mac",
-        "ensureRegionGift": "mac",
-        "uploadMessagePhoto": "mac", "sendPhotoMessage": "mac", "fetchMessagePhotoData": "mac",
         "fetchReportAdminPhotoPaths": "admin", "reportAdminPhotoPaths": "admin",
-        "fetchMessagePage": "mac", "messagePage": "mac", "messagePageEntry": "mac",
+        "messagePage": "mac", "messagePageEntry": "mac",
         "fetchMegaphoneFeed": "mac", "megaphoneAdminHide": "admin",
-        "uploadFeedbackShot": "mac", "attachFeedbackShot": "mac", "fetchFeedbackShots": "admin", "downloadFeedbackShot": "admin",
+        "downloadFeedbackShot": "admin",
         "uploadPrivateObject": "mac", "downloadPrivateObject": "mac", "createSignedObjectURL": "mac", "downloadSignedObject": "mac",
         "downloadPrivateObjectViaSignedURL": "mac", "deletePrivateObject": "mac", "privateStorageError": "mac", "signedURL": "mac",
+        // 맥 전용 근무 · 토큰(그룹 개편 — 계약 §13-7 'work_tick_v2 는 맥만' · set_token_collection '맥만 부른다'): H 와 같은 갈래.
+        "makeWorkTickV2Request": "H", "workTickV2": "H", "setTokenCollection": "H",
+        // g1 = 판 10 그룹 개편 공용 층(07977584 — 계약 판 1 §3 · §13 · checkcore-group-layer.md). WBS WP-20 ①: 새 동작은 Kotlin 전용 시험
+        // (core/net GroupLayerRpcRequestTest · AppBootstrapDecodeTest · SocialAuthRequestTest · core/session · core/stores 의 판 10 시험)이
+        // 계약서로 잠근다 — 이 골든의 case 가 아니다. 폰 소스(아이폰 I3)가 부르기 시작하면 phoneCalledNames 가 빨갛게 잡는다(그때 case 로).
+        "checkDisplayName": "g1", "completeProfile": "g1", "confirmAge": "g1", "fetchMyAccount": "g1", "setFocusMode": "g1",
+        "setRankVisibility": "g1", "reportTarget": "g1", "fetchAppNoticeFeed": "g1",
+        "fetchAppBootstrap": "g1", "loadBootstrap": "g1", "fetchGroups": "g1", "loadMyGroups": "g1", "previewGroup": "g1",
+        "fetchPublicGroups": "g1", "createGroup": "g1", "createGroupOrTeam": "g1", "joinGroup": "g1", "joinGroupOrTeam": "g1",
+        "joinPublicGroup": "g1", "cancelJoinRequest": "g1", "fetchJoinRequests": "g1", "decideJoinRequest": "g1", "leaveGroup": "g1",
+        "kickMember": "g1", "setMemberRole": "g1", "transferOwnership": "g1", "disbandGroup": "g1", "updateGroup": "g1",
+        "setWeeklyGoal": "g1", "rotateInviteCode": "g1", "loadInviteCode": "g1", "setMyGroupPrefs": "g1", "fetchGroupBoard": "g1",
+        "fetchLeague": "g1", "fetchPersonRanking": "g1", "fetchMyWorkState": "g1", "sendGroupChat": "g1", "sendGroupChatPhoto": "g1",
+        "fetchGroupChatPage": "g1", "markGroupChatRead": "g1", "fetchGroupChatUnread": "g1",
+        "socialAuthorizeURL": "g1", "exchangePKCE": "g1", "exchangeIDToken": "g1", "hideGroupMegaphone": "g1",
     ]
 
     /// 폰 소스(주석을 걷은 글자)에서 `.이름(` 으로 부르는 서비스 메서드 이름.
@@ -831,6 +873,8 @@ struct GoldenExportWireRequests {
         "assembleTeamStatuses", "weekStart", "parseDate", "postgrestErrorCode", "normalizeInviteCode", "membership",
         "passwordRecoveryError", "retryAfterSeconds", "send", "sendNoBody", "sendData", "serviceError", "url", "duelRPC",
         "messageHistoryEntry", "messageHistoryWithPokes", "isMissingFunction",
+        // 그룹 개편 공용 층의 바탕(07977584): 머리글 붙이기 · 인증 요청 만들기 · 함수 없으면 nil 인 RPC 바탕 · 가입 응답 → 세션 디코드.
+        "authorizedRequest", "attachClientIdentity", "optionalRPC", "signUpSession",
     ]
 
     /// Swift 소스의 SupabaseWorkService 메서드 이름(액터 몸통 + `extension SupabaseWorkService {` 블록). (이름, 파일).
@@ -886,7 +930,8 @@ struct GoldenExportWireRequests {
         #expect(missing.isEmpty, "요청 골든에 없는 서비스 메서드: \(missing)")
         let unknownTags = Set(Self.excludedMethods.keys).subtracting(methods.map(\.0))
         #expect(unknownTags.isEmpty, "서비스에 없는 태그 이름(오타·삭제): \(unknownTags.sorted())")
-        // 폰이 부르는 메서드는 태그로 뺄 수 없다 — 태그는 '폰·Android 가 안 쓰는 몫'이라는 주장이다.
+        // 폰이 부르는 메서드는 태그로 뺄 수 없다 — 태그는 '폰·Android 가 안 쓰는 몫'이라는 주장이다(g1 은 예외로 '아이폰이 아직 안 부르는
+        // 판 10 몫 — Android 는 Kotlin 전용 시험'이다 · excludedMethods 머리 주석).
         let phoneTagged = try Self.phoneCalledNames(Set(Self.excludedMethods.keys))
         #expect(phoneTagged.isEmpty, "폰 소스가 부르는데 갈래 밖으로 태그한 메서드: \(phoneTagged.sorted())")
         let caseIDs = Set(Self.calls.map(\.id))
@@ -909,6 +954,8 @@ struct GoldenExportWireRequests {
                 "Sources/CheckMobileKit/Me/MeAILimitsService.swift", "Sources/CheckCore/SupabaseWorkServiceAILimits.swift",
                 "Sources/CheckCore/MegaphoneBanner.swift", "Sources/CheckCore/RummyWire.swift", "Sources/CheckCore/RummyRules.swift",
                 "Sources/CheckCore/RummyTableLayout.swift", "Sources/CheckCore/ReversiWire.swift",
+                "Sources/CheckCore/RegionGift.swift", "Sources/CheckCore/MessagePhotoWire.swift", "Sources/CheckCore/MessageHistoryPaging.swift", "Sources/CheckCore/FeedbackShotWire.swift",
+                "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift",
             ],
             spec: [
                 "values": .object([

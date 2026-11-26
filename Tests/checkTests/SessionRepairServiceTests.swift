@@ -120,7 +120,7 @@ final class SessionRepairURLProtocol: URLProtocol {
 
         let inserted = try await service.startWork(
             accessToken: "access-token",
-            teamID: SessionRepairURLProtocol.teamID,
+            keying: .team(SessionRepairURLProtocol.teamID),
             userID: SessionRepairURLProtocol.userID,
             sessionID: SessionRepairURLProtocol.sessionID,
             startedAt: Self.startedAt
@@ -157,7 +157,7 @@ final class SessionRepairURLProtocol: URLProtocol {
         // 던지지 않는다. 0행을 "내 세션이 아니다"로 읽으면 여기서 근무가 0초가 됐다.
         let inserted = try await service.startWork(
             accessToken: "access-token",
-            teamID: SessionRepairURLProtocol.teamID,
+            keying: .team(SessionRepairURLProtocol.teamID),
             userID: SessionRepairURLProtocol.userID,
             sessionID: SessionRepairURLProtocol.sessionID,
             startedAt: Self.startedAt
@@ -173,7 +173,7 @@ final class SessionRepairURLProtocol: URLProtocol {
         let hit = SessionRepairURLProtocol.service(host: "repair-reopen-row")
         let reopened = try await hit.reopenSession(
             accessToken: "access-token",
-            teamID: SessionRepairURLProtocol.teamID,
+            keying: .team(SessionRepairURLProtocol.teamID),
             userID: SessionRepairURLProtocol.userID,
             sessionID: SessionRepairURLProtocol.sessionID
         )
@@ -182,7 +182,7 @@ final class SessionRepairURLProtocol: URLProtocol {
         let miss = SessionRepairURLProtocol.service(host: "repair-reopen-none")
         let nothing = try await miss.reopenSession(
             accessToken: "access-token",
-            teamID: SessionRepairURLProtocol.teamID,
+            keying: .team(SessionRepairURLProtocol.teamID),
             userID: SessionRepairURLProtocol.userID,
             sessionID: SessionRepairURLProtocol.sessionID
         )
@@ -199,7 +199,7 @@ final class SessionRepairURLProtocol: URLProtocol {
         let quiet = "repair-stop-quiet"
         try await SessionRepairURLProtocol.service(host: quiet).stopWork(
             accessToken: "access-token",
-            teamID: SessionRepairURLProtocol.teamID,
+            keying: .team(SessionRepairURLProtocol.teamID),
             userID: SessionRepairURLProtocol.userID,
             startedAt: Self.startedAt,
             endedAt: Self.endedAt,
@@ -218,7 +218,7 @@ final class SessionRepairURLProtocol: URLProtocol {
         let loud = "repair-stop-loud"
         try await SessionRepairURLProtocol.service(host: loud).stopWork(
             accessToken: "access-token",
-            teamID: SessionRepairURLProtocol.teamID,
+            keying: .team(SessionRepairURLProtocol.teamID),
             userID: SessionRepairURLProtocol.userID,
             startedAt: Self.startedAt,
             endedAt: Self.endedAt,
@@ -259,7 +259,7 @@ final class SessionRepairURLProtocol: URLProtocol {
         let host = "repair-closed-insert"
         try await SessionRepairURLProtocol.service(host: host).insertClosedSession(
             accessToken: "access-token",
-            teamID: SessionRepairURLProtocol.teamID,
+            keying: .team(SessionRepairURLProtocol.teamID),
             userID: SessionRepairURLProtocol.userID,
             sessionID: SessionRepairURLProtocol.sessionID,
             startedAt: Self.startedAt,

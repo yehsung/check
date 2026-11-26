@@ -242,9 +242,12 @@ class MeHarness(
     val meRequests: List<RecordedRequest>
         get() = server.requests.filter { sessionRoute(it) == null }
 
-    /** 끝 단언 둘: 모르는 요청 0 · 폰 금지 호출 0. */
+    /**
+     * 끝 단언 둘: 모르는 요청 0 · 폰 금지 호출 0. 〔판 10 · WP-20〕 그물은 [serverMode] 를 따른다 — group 이면 group 그물(옛 팀 RPC 일곱 · 표 직접 GET ·
+     * `work_*` 의 `team_id=eq.` GET)까지 본다(legacy 는 판 9 그물 그대로).
+     */
     fun assertClean() {
         assertEquals(emptyList(), server.unrouted.map { it.key }, "경로 없는 요청")
-        assertEquals(emptyList(), PhoneForbiddenCalls.violations(server.requests), "폰 금지 호출")
+        assertEquals(emptyList(), PhoneForbiddenCalls.violations(server.requests, serverMode), "폰 금지 호출($serverMode 그물)")
     }
 }

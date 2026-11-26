@@ -24,6 +24,11 @@ package enum AuthErrorRules {
         if case SupabaseWorkServiceError.rateLimited = error {
             return .transient
         }
+        // 옛 판 막기(426 · AING_UPDATE_REQUIRED)는 세션 문제가 아니다 — fatal 이면 갱신 경로에서 로그아웃된다(계약 §7-3: 로그아웃하지 않는다).
+        // 막기는 걸쇠(`updateRequiredLatch`)가 맡는다. 처분 종류를 더하지 않는 이유: 처분 switch 가 여러 곳에 있다.
+        if case SupabaseWorkServiceError.updateRequired = error {
+            return .transient
+        }
         return .fatal
     }
 
@@ -72,6 +77,12 @@ package enum AuthErrorRules {
             return message
         case .invalidResponse:
             return fallback
+        case .updateRequired(let message):
+            // 서버 문구(기기별 한국어)를 그대로 — 없으면 이 기기의 기본 문구. 영어 원문을 띄우지 않는다.
+            if let message = message?.trimmingCharacters(in: .whitespacesAndNewlines), !message.isEmpty {
+                return message
+            }
+            return UpdateGate.defaultMessage(for: .current)
         }
     }
 }

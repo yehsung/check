@@ -11,6 +11,9 @@ import Testing
 //
 // 벽시계: 맥 원본은 `last_seen_at`·`updated_at`·`auto_closed_at` 을 `Date()` 로 찍는다(서비스 시계가 아니다) — 골든이 실행마다 바뀌지
 // 않게 이 세 키의 본문 값은 "<WALL>" 로 바꾼다(spec.wallClockKeys). Kotlin 은 주입 시계로 찍고 같은 자리에서 같은 표식으로 바꾼다.
+//
+// 그룹 개편(공용 층 07977584): 근무 쓰기가 `teamID:` 대신 `keying: WorkWriteKeying` 을 받는다. 이 골든은 지금 바이트(팀 키 —
+// 본문 `team_id` · on_conflict 에 team_id)를 잠그던 것이라 `.team(team)` 으로 부른다(뜻 그대로). 사람 키(`.person`)는 이 골든 밖.
 
 @Suite("GoldenExport W2-g1 데스크톱 근무 — 요청 골든")
 struct GoldenExportDesktopWorkRequests {
@@ -52,56 +55,56 @@ struct GoldenExportDesktopWorkRequests {
         return [
             // ---- 시작(★ 0행 = 이미 있다 · 23505 = sessionAlreadyOpen · 디코드 실패 nil — C#20·#36) ----
             WireCall(id: "startWork#rows", responses: [rowOpenUpper, ok]) { s, t in
-                try await s.startWork(accessToken: t, teamID: team, userID: u, sessionID: sid, startedAt: startedAt) },
+                try await s.startWork(accessToken: t, keying: .team(team), userID: u, sessionID: sid, startedAt: startedAt) },
             WireCall(id: "startWork#zeroRows", responses: [empty, ok]) { s, t in
-                try await s.startWork(accessToken: t, teamID: team, userID: u, sessionID: sid, startedAt: startedAt) },
+                try await s.startWork(accessToken: t, keying: .team(team), userID: u, sessionID: sid, startedAt: startedAt) },
             WireCall(id: "startWork#undecodable", responses: [.json("not json"), ok]) { s, t in
-                try await s.startWork(accessToken: t, teamID: team, userID: u, sessionID: sid, startedAt: startedAt) },
+                try await s.startWork(accessToken: t, keying: .team(team), userID: u, sessionID: sid, startedAt: startedAt) },
             WireCall(id: "startWork#23505", responses: [conflict]) { s, t in
-                try await s.startWork(accessToken: t, teamID: team, userID: u, sessionID: sid, startedAt: startedAt) },
+                try await s.startWork(accessToken: t, keying: .team(team), userID: u, sessionID: sid, startedAt: startedAt) },
             // ---- 종료(★ id 필터 · 0행 폴백 POST · abandoned 만 정정 · 다른 열린 행이 보이면 꼬리 생략 — C#21) ----
             WireCall(id: "stopWork#manual", responses: [rowClosed, ok]) { s, t in
-                try await s.stopWork(accessToken: t, teamID: team, userID: u, startedAt: startedAt, endedAt: endedAt,
+                try await s.stopWork(accessToken: t, keying: .team(team), userID: u, startedAt: startedAt, endedAt: endedAt,
                                      durationSeconds: 3540, fallbackSessionID: sid) },
             WireCall(id: "stopWork#autoReason", responses: [rowClosed, ok]) { s, t in
-                try await s.stopWork(accessToken: t, teamID: team, userID: u, startedAt: startedAt, endedAt: endedAt,
+                try await s.stopWork(accessToken: t, keying: .team(team), userID: u, startedAt: startedAt, endedAt: endedAt,
                                      durationSeconds: 3540, fallbackSessionID: sid, autoClosedReason: .away) },
             WireCall(id: "stopWork#reasonColumnMissing", responses: [schemaMissing, rowClosed, ok]) { s, t in
-                try await s.stopWork(accessToken: t, teamID: team, userID: u, startedAt: startedAt, endedAt: endedAt,
+                try await s.stopWork(accessToken: t, keying: .team(team), userID: u, startedAt: startedAt, endedAt: endedAt,
                                      durationSeconds: 3540, fallbackSessionID: sid, autoClosedReason: .longSession) },
             WireCall(id: "stopWork#zeroRowsFallback", responses: [empty, ok, empty, ok]) { s, t in
-                try await s.stopWork(accessToken: t, teamID: team, userID: u, startedAt: startedAt, endedAt: endedAt,
+                try await s.stopWork(accessToken: t, keying: .team(team), userID: u, startedAt: startedAt, endedAt: endedAt,
                                      durationSeconds: -5, fallbackSessionID: sid) },
             WireCall(id: "stopWork#zeroRowsSleepCorrect", responses: [empty, ok, empty, ok, empty, ok]) { s, t in
-                try await s.stopWork(accessToken: t, teamID: team, userID: u, startedAt: startedAt, endedAt: endedAt,
+                try await s.stopWork(accessToken: t, keying: .team(team), userID: u, startedAt: startedAt, endedAt: endedAt,
                                      durationSeconds: 3540, fallbackSessionID: sid, autoClosedReason: .sleep) },
             WireCall(id: "stopWork#zeroRowsOtherOpen", responses: [empty, ok, rowOther]) { s, t in
-                try await s.stopWork(accessToken: t, teamID: team, userID: u, startedAt: startedAt, endedAt: endedAt,
+                try await s.stopWork(accessToken: t, keying: .team(team), userID: u, startedAt: startedAt, endedAt: endedAt,
                                      durationSeconds: 3540, fallbackSessionID: sid) },
             WireCall(id: "stopWork#zeroRowsOpenLookupFails", responses: [empty, ok, .json(#"{"message":"boom"}"#, status: 500), ok]) { s, t in
-                try await s.stopWork(accessToken: t, teamID: team, userID: u, startedAt: startedAt, endedAt: endedAt,
+                try await s.stopWork(accessToken: t, keying: .team(team), userID: u, startedAt: startedAt, endedAt: endedAt,
                                      durationSeconds: 3540, fallbackSessionID: sid) },
             WireCall(id: "stopWork#noSharedStatus", responses: [empty, ok]) { s, t in
-                try await s.stopWork(accessToken: t, teamID: team, userID: u, startedAt: startedAt, endedAt: endedAt,
+                try await s.stopWork(accessToken: t, keying: .team(team), userID: u, startedAt: startedAt, endedAt: endedAt,
                                      durationSeconds: 3540, fallbackSessionID: sid, updateSharedStatus: false) },
             // ---- 하트비트 · 기기 행 ----
             WireCall(id: "heartbeat#input") { s, t in
-                try await s.heartbeat(accessToken: t, teamID: team, userID: u, sessionID: sid, lastInputAt: lastInput) },
+                try await s.heartbeat(accessToken: t, keying: .team(team), userID: u, sessionID: sid, lastInputAt: lastInput) },
             WireCall(id: "heartbeat#noInput") { s, t in
-                try await s.heartbeat(accessToken: t, teamID: team, userID: u, sessionID: sid) },
+                try await s.heartbeat(accessToken: t, keying: .team(team), userID: u, sessionID: sid) },
             WireCall(id: "heartbeat#inputColumnMissing", responses: [schemaMissing, ok]) { s, t in
-                try await s.heartbeat(accessToken: t, teamID: team, userID: u, sessionID: sid, lastInputAt: lastInput) },
+                try await s.heartbeat(accessToken: t, keying: .team(team), userID: u, sessionID: sid, lastInputAt: lastInput) },
             WireCall(id: "upsertStatusDevice#opened") { s, t in
-                try await s.upsertStatusDevice(accessToken: t, teamID: team, userID: u, deviceID: device, sessionID: sid,
+                try await s.upsertStatusDevice(accessToken: t, keying: .team(team), userID: u, deviceID: device, sessionID: sid,
                                                openedSession: true, lastInputAt: lastInput) },
             WireCall(id: "upsertStatusDevice#weak") { s, t in
-                try await s.upsertStatusDevice(accessToken: t, teamID: team, userID: u, deviceID: device, sessionID: sid,
+                try await s.upsertStatusDevice(accessToken: t, keying: .team(team), userID: u, deviceID: device, sessionID: sid,
                                                openedSession: false) },
             WireCall(id: "upsertStatusDevice#inputColumnMissing", responses: [bad400, ok]) { s, t in
-                try await s.upsertStatusDevice(accessToken: t, teamID: team, userID: u, deviceID: device, sessionID: sid,
+                try await s.upsertStatusDevice(accessToken: t, keying: .team(team), userID: u, deviceID: device, sessionID: sid,
                                                openedSession: true, lastInputAt: lastInput) },
             WireCall(id: "reportDeviceInput") { s, t in
-                try await s.reportDeviceInput(accessToken: t, teamID: team, userID: u, deviceID: device, lastInputAt: lastInput) },
+                try await s.reportDeviceInput(accessToken: t, keying: .team(team), userID: u, deviceID: device, lastInputAt: lastInput) },
             // ---- 스캐빈저 · 자리 비움 ----
             WireCall(id: "closeAbandonedSessions#int", responses: [.json(" 3\n")]) { s, t in try await s.closeAbandonedSessions(accessToken: t) },
             WireCall(id: "closeAbandonedSessions#empty", responses: [.json("")]) { s, t in try await s.closeAbandonedSessions(accessToken: t) },
@@ -140,17 +143,17 @@ struct GoldenExportDesktopWorkRequests {
             WireCall(id: "workTick#garbage", responses: [.json("<html>")]) { s, t in try await s.workTick(accessToken: t, request: await tick(s)) },
             // ---- 되돌리기 · 갇힌 근무 복구 ----
             WireCall(id: "reopenSession#rows", responses: [rowOpenUpper, ok]) { s, t in
-                try await s.reopenSession(accessToken: t, teamID: team, userID: u, sessionID: sid) },
+                try await s.reopenSession(accessToken: t, keying: .team(team), userID: u, sessionID: sid) },
             WireCall(id: "reopenSession#zero", responses: [empty, ok]) { s, t in
-                try await s.reopenSession(accessToken: t, teamID: team, userID: u, sessionID: sid) },
+                try await s.reopenSession(accessToken: t, keying: .team(team), userID: u, sessionID: sid) },
             WireCall(id: "reopenSession#reasonColumnMissing", responses: [schemaMissing, rowOpenUpper, ok]) { s, t in
-                try await s.reopenSession(accessToken: t, teamID: team, userID: u, sessionID: sid) },
+                try await s.reopenSession(accessToken: t, keying: .team(team), userID: u, sessionID: sid) },
             WireCall(id: "openSessionIDs", responses: [.json(#"[{"id":"AB000000-0000-4000-8000-0000000000F6","user_id":"u","started_at":"x"},{"id":null,"user_id":"u","started_at":"y"}]"#)]) { s, t in
                 try await s.openSessionIDs(accessToken: t, userID: u) },
             WireCall(id: "fetchMyOverlappingSessions", responses: [.json(#"[{"id":"CD000000-0000-4000-8000-0000000000C7","user_id":"u","started_at":"2026-09-17T05:00:00Z","ended_at":null},{"id":"x","user_id":"u","started_at":"2026-09-17T03:00:00Z","ended_at":"2026-09-17T04:30:00Z","duration_seconds":5400}]"#)]) { s, t in
                 try await s.fetchMyOverlappingSessions(accessToken: t, userID: u, since: startedAt) },
             WireCall(id: "insertClosedSession") { s, t in
-                try await s.insertClosedSession(accessToken: t, teamID: team, userID: u, sessionID: sid, startedAt: startedAt, endedAt: endedAt) },
+                try await s.insertClosedSession(accessToken: t, keying: .team(team), userID: u, sessionID: sid, startedAt: startedAt, endedAt: endedAt) },
         ]
     }
 

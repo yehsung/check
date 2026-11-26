@@ -81,6 +81,10 @@ struct GoldenExportDesktopWorkState {
             case .stop(let duration):
                 o["op"] = .string("stop")
                 o["duration"] = .int(duration)
+            case .reopen:
+                // 0.3.89 '5분 안 다시 시작'의 다시 열기 — 이 골든의 장면은 이 갈래를 만들지 않는다(나오면 이름 그대로 적힌다).
+                o["op"] = .string("reopen")
+                o["duration"] = .null
             }
             return .object(o)
         }

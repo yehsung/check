@@ -36,14 +36,14 @@ class SocialAuthRequestTest {
     // 없으면: 질의 차례 · s256 대소문자 · 복귀 주소 싸기가 CheckCore 와 달라도 초록이다(허용 목록 대조는 GoTrue 가 글자로 한다).
     @Test
     fun authorizeURLIsTheHandoffStringExactly() {
-        val s = service(MockRouter(), "https://xfnhfjvubetkdnfkfljg.supabase.co")
+        val s = service(MockRouter(), "https://golden.invalid")
         assertEquals(
-            "https://xfnhfjvubetkdnfkfljg.supabase.co/auth/v1/authorize?provider=google&redirect_to=aingcheck%3A%2F%2Fauth%2Fcallback" +
+            "https://golden.invalid/auth/v1/authorize?provider=google&redirect_to=aingcheck%3A%2F%2Fauth%2Fcallback" +
                 "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=s256",
             s.socialAuthorizeURL(SocialProvider.GOOGLE, SocialAuthPaths.androidRedirect, RFC_CHALLENGE),
         )
         assertEquals(
-            "https://xfnhfjvubetkdnfkfljg.supabase.co/auth/v1/authorize?provider=apple&redirect_to=aingcheck%3A%2F%2Fauth%2Fcallback" +
+            "https://golden.invalid/auth/v1/authorize?provider=apple&redirect_to=aingcheck%3A%2F%2Fauth%2Fcallback" +
                 "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=s256",
             s.socialAuthorizeURL(SocialProvider.APPLE, SocialAuthPaths.androidRedirect, RFC_CHALLENGE),
         )

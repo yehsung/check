@@ -7,6 +7,17 @@ package com.yehsung.aingcheck.ui.icons
 
 object SfSymbols {
     val toAppIcon: Map<String, AppIcon> = mapOf(
+        // 〔판 10 · WP-20〕 맥 그룹 개편 화면(공용 층 07977584 — Sources/check/CheckGroupAccountViews · CheckGroupScreens · CheckUpdateRequiredView)이
+        // 더한 기호 아홉. 안드로이드 그룹 화면은 자기 그림을 쓴다 — 새 벡터 없이 가까운 기존 그림으로 잇는다(그 화면을 옮길 때 다시 본다).
+        "apple.logo" to AppIcon.AccountCircle,
+        "globe" to AppIcon.AccountCircle,
+        "arrow.down.circle.fill" to AppIcon.ArrowCircleDown,
+        "chart.bar.fill" to AppIcon.BarChart,
+        "checkmark.square.fill" to AppIcon.CheckCircleFill,
+        "square" to AppIcon.Circle,
+        "eye.slash.fill" to AppIcon.VisibilityOff,
+        "hand.wave.fill" to AppIcon.PanToolAltFill,
+        "link" to AppIcon.IosShare,
         // 아잉 큐브(맥 판 화면 · 일일 미션 — main 0.3.69~0.3.71)가 더한 기호. 새 벡터 없이 가까운 기존 그림으로 잇는다(판 화면을 옮길 때 다시 본다).
         "arrow.down.app" to AppIcon.InstallDesktopFill,
         "arrow.down.right.and.arrow.up.left" to AppIcon.Remove,

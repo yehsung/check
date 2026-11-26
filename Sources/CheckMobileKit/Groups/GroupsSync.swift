@@ -43,6 +43,16 @@ package final class GroupsSync {
         groups.readCall = { [weak self] read in await self?.read(read) ?? .failed }
         groups.refreshCall = { [weak self] refresh in self?.handle(refresh) }
         groups.consentConfirmCall = { [weak self] terms in await self?.confirmAge(terms) ?? false }
+        groups.photoFetch = { [weak self] path in
+            guard let self else { throw CancellationError() }
+            let generation = self.context.generation
+            let service = self.context.service
+            let data = try await self.context.withMobileSessionRetry { session in
+                try await service.fetchGroupChatPhotoData(accessToken: session.accessToken, path: path)
+            }
+            guard generation == self.context.generation else { throw CancellationError() }
+            return data
+        }
         groups.rankCall = { [weak self] board, scope, on in await self?.saveRankSwitch(board, scope, on) ?? .failed }
         context.session.onBootstrap = { [weak self] boot in self?.apply(boot) }
         context.session.onGroupsLoaded = { [weak self] list in self?.receive(list) }
@@ -141,6 +151,7 @@ package final class GroupsSync {
         groups.canReport = gates.groupsUI
         groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
         groups.globalRankOpen = gates.isGroupMode && gates.globalRank
+        groups.photoOwner = context.session.userID
         // 문이 막 열렸으면 순위 공개 스위치 값도 한 번(순위 탭 '켜면 보여요' 카드 · 설정 줄의 재료).
         if gates.groupsUI, !wasVisible { coalesce("rankSwitches") { await $0.refreshRankSwitches() } }
         if gates.groupsUI {
@@ -328,7 +339,7 @@ package final class GroupsSync {
     package func write(_ write: GroupWrite) async -> GroupWriteResult {
         let result = await perform(write)
         switch (write, result) {
-        case (.chatSend, _), (.chatMarkRead, _), (.report, _), (.setSwitch, _):
+        case (.chatSend, _), (.chatSendPhoto, _), (.chatMarkRead, _), (.report, _), (.setSwitch, _):
             break
         case (_, .ok), (_, .invite), (_, .join), (_, .create):
             // 그룹 사실이 바뀌는 쓰기 — 목록 · 현황을 서버 값으로 다시 맞춘다.
@@ -439,9 +450,38 @@ package final class GroupsSync {
             guard let response, response.status == .ok, let id = response.messageId else { return .failed }
             let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
             return .chatSent(messageID: id, at: at)
+        case .chatSendPhoto(let groupID, let photoID, let jpeg, let width, let height, let caption):
+            return await sendPhoto(groupID: groupID, photoID: photoID, jpeg: jpeg, width: width, height: height, caption: caption)
         case .chatMarkRead(let groupID, let upTo):
             return GroupsServerMapping.plain(await callStatus { s, a in try await s.markGroupChatRead(accessToken: a.accessToken, teamID: groupID, upTo: upTo)?.status })
         }
+    }
+
+    /// 대화방 사진 한 장: 올리기(409 = 우리 앞 시도가 올린 우리 파일 — 성공) → `team_chat_send_photo`(같은 id). 사유는 가르지 않는다 —
+    /// 화면은 "사진을 보내지 못했어요" 한 줄(명세 쓰기 칸).
+    private func sendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?) async -> GroupWriteResult {
+        guard let me = context.session.userID else { return .failed }
+        let generation = context.generation
+        let service = context.service
+        do {
+            _ = try await context.withMobileSessionRetry { session in
+                try await service.uploadGroupChatPhoto(accessToken: session.accessToken, teamID: groupID, userID: me, jpeg: jpeg, id: photoID)
+            }
+        } catch PrivateStorageError.alreadyExists {
+            // 우리 앞 시도가 올렸다 — 그대로 글을 보낸다.
+        } catch {
+            return .failed
+        }
+        guard generation == context.generation else { return .failed }
+        let path = GroupChatPhotoPath.uploadPath(teamID: groupID, userID: me, id: photoID)
+        let response = await call { s, a in
+            try await s.sendGroupChatPhoto(accessToken: a.accessToken, teamID: groupID, photoPath: path, width: width, height: height,
+                                           body: caption, clientMessageID: photoID)
+        } ?? nil
+        // 같은 id 의 앞 시도가 이미 들어갔으면 서버는 duplicate 로 그 글을 돌려준다(공용 층 ②) — 들어간 것으로 친다.
+        guard let response, response.status == .ok || response.status?.rawValue == "duplicate", let id = response.messageId else { return .failed }
+        let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+        return .chatSent(messageID: id, at: at)
     }
 
     // MARK: - 읽기
@@ -464,7 +504,7 @@ package final class GroupsSync {
             let page = await call { s, a in try await s.fetchGroupChatPage(accessToken: a.accessToken, teamID: groupID, before: before, limit: limit) } ?? nil
             guard let page, page.status == nil || page.status == .ok else { return .failed }
             let me = context.session.userID
-            let items = (page.items ?? []).map { GroupsServerMapping.message($0, myUserID: me) }
+            let items = (page.items ?? []).map { GroupsServerMapping.message($0, myUserID: me, groupID: groupID) }
             return .chatPage(items, hasMore: page.next != nil || items.count >= limit)
         }
     }

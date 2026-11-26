@@ -130,12 +130,16 @@ package enum GroupsServerMapping {
         }
     }
 
-    package static func message(_ message: GroupChatMessage, myUserID: String?) -> GroupChatMessageState {
+    /// 대화방 글 한 줄. 사진은 서버 모양 경로이고 **이 방**(`groupID`) 경로일 때만 그린다 — 다른 방 경로를 가리키면 자리표(공용 층 ①).
+    package static func message(_ message: GroupChatMessage, myUserID: String?, groupID: String? = nil) -> GroupChatMessageState {
         let kind: GroupChatMessageState.Kind
         if message.hidden == true {
             kind = .hiddenByOperator
-        } else if message.photo != nil {
-            kind = .photo
+        } else if let photo = message.photo {
+            var attachment = photo.attachment
+            if let groupID, let path = attachment?.path, !GroupChatPhotoPath.belongs(path, toTeam: groupID) { attachment = nil }
+            let caption = message.body?.trimmingCharacters(in: .whitespacesAndNewlines)
+            kind = .photo(attachment, caption: (caption?.isEmpty ?? true) ? nil : caption)
         } else {
             kind = .text(message.body ?? "")
         }

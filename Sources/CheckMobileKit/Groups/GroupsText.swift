@@ -53,6 +53,9 @@ package enum GroupsText {
     package static let resend = "다시 보내기"
     package static let loadOlder = "앞 글 더 보기"
     package static let sendFailed = "보내지 못했어요"
+    /// 대화방 사진(명세 쓰기 칸 · MS-02).
+    package static let photoSendFailed = "사진을 보내지 못했어요"
+    package static let photoCaptionTooLong = "설명은 200자까지 보낼 수 있어요"
     /// 대화방 ⋯ 메뉴 — 그룹 화면으로.
     package static let groupScreen = "그룹 화면"
     /// 대화방 글 길이 상한(계약 §3-6 — 1:1 과 같다).

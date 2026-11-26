@@ -1,4 +1,6 @@
 #if os(iOS)
+import CheckCore
+import PhotosUI
 import SwiftUI
 
 /// 그룹 경로 원소 → 화면(지금·메시지 탭 스택이 같은 것을 등록한다).
@@ -110,6 +112,9 @@ struct GroupChatRoomView: View {
 
     @State private var draft = ""
     @State private var toast: String?
+    @State private var pickedPhoto: PhotosPickerItem?
+    /// 크게 보는 사진.
+    @State private var viewing: MessagePhotoAttachment?
 
     var body: some View {
         let row = groups.chatRow(groupID)
@@ -132,7 +137,8 @@ struct GroupChatRoomView: View {
                             Text(GroupsText.roomEmpty).font(.subheadline).foregroundStyle(MobileTheme.label2).padding(.top, 40)
                         }
                         ForEach(messages) { message in
-                            GroupChatBubble(message: message, now: now()) {
+                            GroupChatBubble(message: message, now: now(), photos: groups.photoContext,
+                                            onOpenPhoto: { viewing = $0 }) {
                                 Task { await groups.resend(groupID, localID: message.id) }
                             }
                             .id(message.id)
@@ -150,7 +156,25 @@ struct GroupChatRoomView: View {
         .onAppear { router.visibleGroupChatID = groupID }
         // 방을 열면 최근 글을 서버에서 읽고 읽음으로 둔다(데모면 읽기 함수가 대화방 글을 주지 않아 픽스처 그대로).
         .task(id: groupID) { await groups.loadRoom(groupID, markRead: true) }
-        .onDisappear { if router.visibleGroupChatID == groupID { router.visibleGroupChatID = nil } }
+        .onDisappear {
+            if router.visibleGroupChatID == groupID { router.visibleGroupChatID = nil }
+            if groups.photoDraft?.groupID == groupID { groups.cancelPhotoDraft() }
+        }
+        // 고른 사진 미리 보기(설명 = 쓰기 칸의 글) · 크게 보기.
+        .sheet(item: Binding(get: { groups.photoDraft.flatMap { $0.groupID == groupID ? $0 : nil } },
+                             set: { if $0 == nil { groups.cancelPhotoDraft() } })) { photo in
+            GroupChatPhotoPreviewSheet(groups: groups, photo: photo, caption: draft) {
+                Task {
+                    if await groups.sendPhotoDraft(groupID: groupID, caption: draft, now: now()) { draft = "" }
+                }
+            }
+        }
+        .fullScreenCover(item: $viewing) { photo in
+            if let context = groups.photoContext {
+                MessagesPhotoViewer(photo: photo, context: context) { viewing = nil }
+            }
+        }
+        .groupToast(groups)
         .overlay(alignment: .top) {
             if let toast {
                 Text(toast).font(.footnote.weight(.semibold)).foregroundStyle(.white)
@@ -196,8 +220,30 @@ struct GroupChatRoomView: View {
 
     private var composer: some View {
         HStack(spacing: 10) {
-            Image(systemName: "photo").font(.title3).foregroundStyle(MobileTheme.label2)
-                .accessibilityLabel(GroupsText.photoLabel)
+            // 사진(MS-02 '사진은 누구나'): 시스템 사진 고르기 → 줄인 뒤 미리 보기 시트(사진 권한을 묻지 않는다).
+            PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                Group {
+                    if groups.photoPreparing {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "photo").font(.title3).foregroundStyle(MobileTheme.accent)
+                    }
+                }
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(groups.isSendingPhoto)
+            .accessibilityLabel(Text(MessagePhotoText.buttonHelp))
+            .onChange(of: pickedPhoto) { _, item in
+                guard let item else { return }
+                Task { @MainActor in
+                    let data = try? await item.loadTransferable(type: Data.self)
+                    pickedPhoto = nil
+                    // 못 읽었으면(아이클라우드에서 못 받음 등) 빈 자료로 넘겨 '사진을 읽지 못했어요'를 세운다.
+                    groups.preparePhoto(data: data ?? Data(), groupID: groupID)
+                }
+            }
             TextField(GroupsText.composerPlaceholder, text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .padding(.horizontal, 14).padding(.vertical, 9)
@@ -229,6 +275,8 @@ struct GroupChatRoomView: View {
 private struct GroupChatBubble: View {
     let message: GroupChatMessageState
     let now: Date
+    var photos: MessagesPhotoBubbleContext?
+    var onOpenPhoto: (MessagePhotoAttachment) -> Void = { _ in }
     var onResend: () -> Void = {}
 
     var body: some View {
@@ -271,10 +319,26 @@ private struct GroupChatBubble: View {
                 .contextMenu {
                     Button("복사", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
                 }
-        case .photo:
-            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(MobileTheme.fill2)
-                .frame(width: 180, height: 130)
-                .overlay(Image(systemName: "photo").font(.title2).foregroundStyle(MobileTheme.label3))
+        case .photo(let attachment, let caption):
+            VStack(alignment: message.isMine ? .trailing : .leading, spacing: 4) {
+                if let attachment, let photos {
+                    // 1:1 사진과 같은 말풍선(받는 중 · 실패면 눌러 다시 · 누르면 크게).
+                    MessagesPhotoBubble(photo: attachment, context: photos) { onOpenPhoto(attachment) }
+                } else {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(MobileTheme.fill2)
+                        .frame(width: 180, height: 130)
+                        .overlay(Image(systemName: "photo").font(.title2).foregroundStyle(MobileTheme.label3))
+                        .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
+                }
+                if let caption {
+                    Text(caption)
+                        .font(.body)
+                        .foregroundStyle(message.isMine ? MobileTheme.onAccentFill : MobileTheme.label)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn))
+                }
+            }
         case .hiddenByOperator:
             Text(GroupsText.hiddenByOperator).font(.footnote.italic()).foregroundStyle(MobileTheme.label2)
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -284,6 +348,49 @@ private struct GroupChatBubble: View {
 
     private var stamp: some View {
         Text(GroupsRules.clockStamp(message.sentAt)).font(.caption2).foregroundStyle(MobileTheme.label3)
+    }
+}
+
+/// 고른 사진 미리 보기 — 그림 · (쓰기 칸에 글이 있으면) "입력칸의 글도 함께 보내요" + 그 글 · [보내기] · [취소]. 1:1 미리 보기와 같은 모양.
+private struct GroupChatPhotoPreviewSheet: View {
+    let groups: GroupsStore
+    let photo: GroupChatPhotoDraft
+    let caption: String
+    let onSend: () -> Void
+
+    var body: some View {
+        let text = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(spacing: 0) {
+            SheetHeader(MessagePhotoText.previewTitle, onClose: { groups.cancelPhotoDraft() })
+                .disabled(groups.isSendingPhoto)
+            ScrollView {
+                VStack(alignment: .leading, spacing: MobileTheme.space3) {
+                    Image(decorative: photo.preview.image, scale: 1)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: 360)
+                        .clipShape(RoundedRectangle(cornerRadius: MobileTheme.innerRadius, style: .continuous))
+                        .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
+                    if !text.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(MessagePhotoText.captionNote).font(.caption).foregroundStyle(MobileTheme.label2)
+                            Text(text).font(.subheadline).foregroundStyle(MobileTheme.label).lineLimit(4)
+                        }
+                    }
+                    AingButton(groups.isSendingPhoto ? MessagePhotoText.sending : MessagePhotoText.previewSend, kind: .filled,
+                               size: .lg, fillsWidth: true, isBusy: groups.isSendingPhoto, action: onSend)
+                    AingButton(MessagePhotoText.previewCancel, kind: .gray, size: .lg, fillsWidth: true) {
+                        groups.cancelPhotoDraft()
+                    }
+                    .disabled(groups.isSendingPhoto)
+                }
+                .padding(.horizontal, MobileTheme.sideMargin)
+                .padding(.vertical, MobileTheme.space3)
+            }
+        }
+        .background(MobileTheme.background.ignoresSafeArea())
+        .presentationDetents([.large])
+        .groupToast(groups)
     }
 }
 #endif

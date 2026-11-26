@@ -45,6 +45,9 @@ package enum GroupWrite: Equatable, Sendable {
     case joinPublic(groupID: String)
     /// `team_chat_send` — `clientMessageID` 는 이 글 하나의 uuid(다시 보내도 같은 값 — 서버가 한 번만 넣는다).
     case chatSend(groupID: String, body: String, clientMessageID: String)
+    /// 사진 글: 버킷 `team-chat-photos` 에 올리고(`<그룹>/<나>/<photoID>.jpg`) `team_chat_send_photo`. `photoID` 가 파일 이름이자
+    /// `p_client_message_id` 다(다시 보내도 같은 값 — 올리기 409 는 우리 앞 시도, 서버는 같은 글로 접는다).
+    case chatSendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?)
     /// `team_chat_mark_read(p_team_id, p_up_to)`.
     case chatMarkRead(groupID: String, upTo: Int64)
     /// `team_create` — `requestID` 는 만들기 화면을 연 때의 uuid(두 번 눌러도 그룹은 하나 — 계약 l.407).
@@ -119,8 +122,14 @@ package final class GroupsStore {
     /// 메시지 탭 맨 위 '그룹 대화방' 묶음(마지막 글 시각 순).
     package private(set) var chatRows: [GroupChatRowState] = []
     /// 열린(또는 데모로 채운) 방의 글. 넘김 뒤 `team_chat_page` 가 채운다.
-    package private(set) var roomMessages: [String: [GroupChatMessageState]] = [:]
+    package internal(set) var roomMessages: [String: [GroupChatMessageState]] = [:]
     @ObservationIgnored private var localMessageSerial: Int64 = -1
+
+    /// 서버 없이 세우는 내 글의 임시 id(음수 — 데모 사진 글).
+    func localMessageSerialForPhoto() -> Int64 {
+        defer { localMessageSerial -= 1 }
+        return localMessageSerial
+    }
     /// 보내는 중 · 실패한 내 글(임시 id) → 그 글의 uuid(다시 보내도 같은 값).
     @ObservationIgnored private var clientMessageIDs: [Int64: String] = [:]
     /// 그룹 라우트가 남긴 열 화면(`openRoute`). 그룹 화면 · 내 그룹 시트가 `consumeRoutePanel()` 로 꺼낸다.
@@ -147,6 +156,18 @@ package final class GroupsStore {
     @ObservationIgnored package var refreshCall: ((GroupRefresh) -> Void)?
     /// 앞 글이 더 있는 방(위로 올리면 더 읽는다).
     package private(set) var roomHasMore: Set<String> = []
+    // 대화방 사진(MS-02 · 명세 쓰기 칸 — `GroupChatPhotos.swift`).
+    /// 사진 그림 캐시(메모리만 · 경로가 열쇠 · 계정이 바뀌면 비움 — 1:1 사진과 같은 부품).
+    @ObservationIgnored package let photoImages = MessagesPhotoImageCache()
+    /// 그림 받기(`fetchGroupChatPhotoData`). nil = 데모(받지 않는다 — 자리표).
+    @ObservationIgnored package var photoFetch: (@MainActor (String) async throws -> Data)?
+    /// 이 기기 계정(사진 캐시 주인 · 올릴 경로의 둘째 폴더).
+    @ObservationIgnored package var photoOwner: String?
+    /// 고른 사진(미리 보기 · 보내기 전). 방마다 하나가 아니라 앱에 하나 — 방을 나가면 버린다.
+    package internal(set) var photoDraft: GroupChatPhotoDraft?
+    package internal(set) var photoPreparing = false
+    package internal(set) var isSendingPhoto = false
+    @ObservationIgnored var photoPrepareToken = 0
     /// 신고 함수가 있나(`report_target` — 없으면 깃발 · 신고 단추를 숨긴다, 명세 7-3).
     package var canReport = false
     /// 그룹 대화방 문(`mode == group ∧ groups_ui ∧ team_chat` — 안드로이드 판 10 과 같은 판정). 열려야 나 탭 설정에 '그룹 대화방' 알림 줄이 선다.
@@ -460,6 +481,12 @@ package final class GroupsStore {
         outgoingRequests = []
         roomHasMore = []
         clientMessageIDs = [:]
+        photoImages.wipe()
+        photoOwner = nil
+        photoDraft = nil
+        photoPreparing = false
+        isSendingPhoto = false
+        photoPrepareToken += 1
         publicRows = []
         publicQuery = ""
         publicNext = nil

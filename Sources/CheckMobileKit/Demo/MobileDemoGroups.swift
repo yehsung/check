@@ -24,6 +24,8 @@ enum MobileDemoGroups {
         guard let scene = scene(arguments: arguments) else { return }
         store.setVisible(true)
         store.teamChatOpen = true
+        // 대화방 사진: 보낸 내 사진은 캐시에서 그린다(데모는 받기가 없어 받은 사진은 자리표).
+        store.photoOwner = MobileDemo.userID
         // 공개 그룹 찾기 · 초대 링크 미리보기(명세 7 · 10) — 읽기는 고정 목록, 신고는 받기만 한다.
         store.canReport = true
         store.readCall = { read in
@@ -76,7 +78,7 @@ enum MobileDemoGroups {
                 "g-soma": [
                     GroupChatMessageState(id: 1, isMine: false, senderName: "다나", kind: .text("금요일 리허설은 3시예요! 3층 큰 방이에요"), sentAt: at(25)),
                     GroupChatMessageState(id: 2, isMine: false, senderName: "민준", kind: .text("넵 확인했어요 🙌"), sentAt: at(24)),
-                    GroupChatMessageState(id: 3, isMine: false, senderName: "하린", kind: .photo, sentAt: at(20)),
+                    GroupChatMessageState(id: 3, isMine: false, senderName: "하린", kind: .photo(nil, caption: nil), sentAt: at(20)),
                     GroupChatMessageState(id: 4, isMine: true, senderName: nil, kind: .text("저도 갈게요. 발표 자료는 미리 올려 둘게요"), sentAt: at(13)),
                     GroupChatMessageState(id: 5, isMine: false, senderName: nil, kind: .text("안녕하세요! 잘 부탁드려요"), sentAt: at(4)),
                     GroupChatMessageState(id: 6, isMine: false, senderName: "서연", kind: .hiddenByOperator, sentAt: at(3)),

@@ -2,6 +2,8 @@
   "cases": [
     {
       "blackout": "지금은 메시지를 주고받을 수 없어요",
+      "deletedPeerName": "탈퇴한 사용자",
+      "deletedPeerNotice": "탈퇴한 사용자에게는 보낼 수 없어요 · 지난 대화는 읽을 수 있어요",
       "expiry": "24시간이 지난 메시지는 사라져요",
       "historyHours": 24,
       "historyLimit": 200,
@@ -9,6 +11,7 @@
       "invalid": "지금은 메시지를 보낼 수 없어요. 잠시 후 다시 시도해 주세요",
       "notText": "보낼 수 없는 글자가 섞여 있어요",
       "notWorking": "근무 중일 때만 메시지를 보낼 수 있어요",
+      "readOnlyNotice": "같은 그룹이 아니라서 새 메시지를 보낼 수 없어요 · 지난 대화는 읽을 수 있어요",
       "sent": "메시지를 보냈어요",
       "targetFocused": "지금 집중 중이에요. 나중에 보내 주세요",
       "targetNotWorking": "자리비움 상태에는 보낼 수 없어요",

@@ -220,25 +220,56 @@ extension MeStore {
 
     // MARK: 계정 삭제 (앱스토어 5.1.1(v))
 
-    /// [영구 삭제] 를 누를 수 있는가 — 비밀번호를 쳤고 · 도는 중이 아니고 · 로그인 상태. 화면은 이 값으로 버튼을 잠그고,
-    /// `deleteAccount()` 는 같은 조건을 **다시** 본다(비활성만 두면 왜 막혔는지 말할 기회가 없다 — 맥 가입 폼과 같은 이유).
-    package var canDeleteAccount: Bool {
-        !accountDeletionPassword.isEmpty && !isDeletingAccount && context.session.isSignedIn
+    /// 〔1.0.20〕 본인 확인 길(세션 스토어가 고른다 — 비밀번호 · 구글 · 애플).
+    package var accountDeletionMethod: MobileAccountDeletionMethod { context.session.accountDeletionMethod }
+
+    /// 구글 · 애플로만 든 계정이라 비밀번호 대신 재로그인으로 지우는가(그 길이 꽂혀 있을 때만).
+    package var accountDeletionIsSocial: Bool {
+        guard socialReauth != nil, case .social = accountDeletionMethod else { return false }
+        return true
     }
 
-    /// 영구 삭제. 재인증 → RPC → 로컬 정리는 전부 세션 스토어(`MobileSessionStore.deleteAccount`)가 한다 — 나 탭은 문구와 깃발만.
-    /// 성공하면 true(세션이 세대를 올려 `reset()` 이 이미 돌았다 — 초안·깃발은 거기서 비워졌다). 실패하면 로그인 상태 그대로 + 이유 한 줄.
+    /// 소셜 갈래의 본인 확인 줄(비밀번호 칸 자리). 비밀번호 길이면 nil.
+    package var accountDeletionSocialHelp: String? {
+        guard accountDeletionIsSocial, case .social(let provider, _) = accountDeletionMethod else { return nil }
+        return MeText.deleteAccountSocialHelp(MobileSocialText.providerName(provider))
+    }
+
+    /// [영구 삭제] 를 누를 수 있는가 — (비밀번호 길이면) 비밀번호를 쳤고 · 도는 중이 아니고 · 로그인 상태. 화면은 이 값으로 버튼을 잠그고,
+    /// `deleteAccount()` 는 같은 조건을 **다시** 본다(비활성만 두면 왜 막혔는지 말할 기회가 없다 — 맥 가입 폼과 같은 이유).
+    package var canDeleteAccount: Bool {
+        guard !isDeletingAccount, context.session.isSignedIn else { return false }
+        return accountDeletionIsSocial || !accountDeletionPassword.isEmpty
+    }
+
+    /// 시트가 열렸다 — 로그인 수단을 서버에서 다시 읽는다(`my_account.providers`). 그 전에는 토큰 값으로 이미 고른 길이 보인다.
+    package func accountDeletionDidAppear() async {
+        guard context.session.isSignedIn else { return }
+        await context.session.loadAccountDeletionMethod()
+    }
+
+    /// 영구 삭제. 재인증 → RPC → 로컬 정리는 전부 세션 스토어(`MobileSessionStore.deleteAccount` · 구글 · 애플이면 `deleteSocialAccount`)가
+    /// 한다 — 나 탭은 문구와 깃발만. 성공하면 true(세션이 세대를 올려 `reset()` 이 이미 돌았다 — 초안·깃발은 거기서 비워졌다).
+    /// 실패하면 로그인 상태 그대로 + 이유 한 줄.
     @discardableResult
     package func deleteAccount() async -> Bool {
         guard context.session.isSignedIn, !isDeletingAccount else { return false }
-        let password = accountDeletionPassword
-        guard !password.isEmpty else {
-            accountDeletionNotice = MeText.deleteAccountFailure(.passwordRequired)
-            return false
+        let outcome: MobileAccountDeletionOutcome
+        if accountDeletionIsSocial, let reauth = socialReauth {
+            isDeletingAccount = true
+            accountDeletionNotice = nil
+            outcome = await context.session.deleteSocialAccount(reauthenticate: reauth)
+        } else {
+            let password = accountDeletionPassword
+            guard !password.isEmpty else {
+                accountDeletionNotice = MeText.deleteAccountFailure(.passwordRequired)
+                return false
+            }
+            isDeletingAccount = true
+            accountDeletionNotice = nil
+            outcome = await context.session.deleteAccount(password: password)
         }
-        isDeletingAccount = true
-        accountDeletionNotice = nil
-        switch await context.session.deleteAccount(password: password) {
+        switch outcome {
         case .deleted:
             return true
         case .failed(let reason):

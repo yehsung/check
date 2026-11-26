@@ -77,6 +77,8 @@ package final class MobileSessionStore {
     package private(set) var releaseSocialLogin = false
     /// 데모 캡처용(`-AingCheckDemoSocial YES`) — 단추를 늘 세운다.
     @ObservationIgnored package var debugSocialLogin = false
+    /// 데모 캡처용(`-AingCheckDemoAccountDeletion apple|google`) — 계정 삭제 시트의 본인 확인 길을 고정한다.
+    @ObservationIgnored package var debugAccountDeletionMethod: MobileAccountDeletionMethod?
 
     /// 〔1.0.20 · 명세 14-1 · 계약 §13-5〕 구글 · 애플 단추를 세우는가. 로그인 뒤에는 이 계정의 `app_bootstrap.features`,
     /// 그 전(또는 부트를 아직 못 받았으면)엔 `client_release.features`. 켜는 날부터 새 가입은 이 단추로만 받는다.
@@ -352,6 +354,40 @@ package final class MobileSessionStore {
 
     /// 계정 삭제가 도는 중(재인증 → RPC → 로컬 정리). 화면은 이 동안 버튼을 잠근다.
     package private(set) var isDeletingAccount = false
+    /// 〔1.0.20〕 이 계정의 로그인 수단(`my_account.providers`) — 계정 id 와 같이 쥔다(다른 계정의 값을 쓰지 않게).
+    private var deletionProviders: (user: String, providers: [String])?
+
+    /// 〔1.0.20 · 계약 §3-1 · 안드로이드 판 10 WP-16 과 같은 규칙〕 다시 확인할 길. 정본은 삭제 화면이 열릴 때 읽은 `my_account.providers`,
+    /// 아직 안 읽었으면 지금 토큰(JWT)의 `app_metadata.providers`, 그것도 모르면 지금처럼 비밀번호. 'email' 이 없는 구글 · 애플만 계정이면
+    /// 그 공급자 재로그인(애플이 있으면 애플 — 삭제 때 애플 연결도 끊어야 한다).
+    package var accountDeletionMethod: MobileAccountDeletionMethod {
+        if let debug = debugAccountDeletionMethod { return debug }
+        guard let user = userID else { return .password }
+        let providers: [String]?
+        if let stored = deletionProviders, stored.user == user {
+            providers = stored.providers
+        } else {
+            providers = session.flatMap { MobileAccountProviders.fromAccessToken($0.accessToken) }
+        }
+        guard MobileAccountProviders.isSocialOnly(providers), let provider = MobileAccountProviders.reauthProvider(providers) else {
+            return .password
+        }
+        return .social(provider, revokesApple: providers?.contains(SocialProvider.apple.rawValue) == true)
+    }
+
+    /// 삭제 화면이 열릴 때 로그인 수단을 서버에서 읽는다(`my_account` — 함수가 없거나 실패하면 토큰 값 그대로). 늦은 답(로그아웃 · 계정 바뀜)은 버린다.
+    @discardableResult
+    package func loadAccountDeletionMethod() async -> MobileAccountDeletionMethod {
+        guard isSignedIn, let user = userID else { return .password }
+        let startGeneration = generation
+        let service = self.service
+        let account = try? await withMobileSessionRetry { current in
+            try await service.fetchMyAccount(accessToken: current.accessToken)
+        }
+        guard startGeneration == generation, userID == user else { return accountDeletionMethod }
+        if let providers = (account ?? nil)?.providers { deletionProviders = (user, providers) }
+        return accountDeletionMethod
+    }
 
     /// **계정을 영구 삭제한다**(앱스토어 5.1.1(v)). 순서가 계약이다:
     ///  1. 재인증 — 저장된 이메일 + 입력한 비밀번호로 `signIn` 한 번. 실패하면 **RPC 를 부르지 않는다**(틀린 비밀번호로 남의 폰에서
@@ -365,6 +401,8 @@ package final class MobileSessionStore {
     package func deleteAccount(password: String) async -> MobileAccountDeletionOutcome {
         guard isSignedIn else { return .failed(.notSignedIn) }
         guard !isDeletingAccount else { return .failed(.alreadyRunning) }
+        // 〔1.0.20〕 구글 · 애플로만 든 계정은 비밀번호가 없다 — 요청 없이 재로그인 길로(화면은 `deleteSocialAccount`).
+        if case .social = accountDeletionMethod { return .failed(.socialReauthRequired) }
         guard !password.isEmpty else { return .failed(.passwordRequired) }
         guard let email = profile?.email ?? storedEmail, !email.isEmpty else { return .failed(.emailUnknown) }
         isDeletingAccount = true
@@ -390,23 +428,77 @@ package final class MobileSessionStore {
             return .failed(.notSignedIn)
         }
 
+        return await finishAccountDeletion(reauth: reauth, startGeneration: startGeneration, appleAuthorizationCode: nil)
+    }
+
+    /// 〔1.0.20 · 앱스토어 5.1.1(v) · 계약 §3-1 `account-delete-apple`〕 구글 · 애플로만 든 계정의 영구 삭제. 순서가 계약이다:
+    ///  1. 재인증 = `reauthenticate`(그 공급자로 한 번 더 로그인 — 받은 세션은 들이지 않는다). 창을 닫으면 아무것도 지우지 않는다.
+    ///  2. **같은 사람인지** — 다른 구글 · 애플 계정이면 그 세션만 닫고 멈춘다(지금 계정 · 그 계정 둘 다 지우지 않는다).
+    ///  3. 뒤는 비밀번호 길과 한 벌(`finishAccountDeletion`): 사진 → 애플이면 애플 연결 끊기(기기 안 로그인이 준 코드) → `delete_my_account` → 로컬 정리.
+    package func deleteSocialAccount(reauthenticate: (SocialProvider) async -> MobileSocialReauthOutcome) async -> MobileAccountDeletionOutcome {
+        guard isSignedIn, let me = userID else { return .failed(.notSignedIn) }
+        guard !isDeletingAccount else { return .failed(.alreadyRunning) }
+        guard case .social(let provider, let revokesApple) = accountDeletionMethod else { return .failed(.passwordRequired) }
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
+        let startGeneration = generation
+
+        let reauth: SupabaseSession
+        let appleCode: String?
+        switch await reauthenticate(provider) {
+        case .reauthenticated(let signedIn, let code):
+            reauth = signedIn
+            appleCode = code
+        case .cancelled:
+            return .failed(.socialReauthCancelled)
+        case .failed(let message):
+            guard startGeneration == generation else { return .failed(.notSignedIn) }
+            return .failed(.reauthRejected(message))
+        }
+        guard startGeneration == generation else {
+            await service.signOut(accessToken: reauth.accessToken)
+            return .failed(.notSignedIn)
+        }
+        guard reauth.userID == me else {
+            // 다른 계정으로 들어왔다 — 그 세션만 닫는다.
+            await service.signOut(accessToken: reauth.accessToken)
+            return .failed(.socialAccountMismatch)
+        }
+        return await finishAccountDeletion(reauth: reauth, startGeneration: startGeneration,
+                                           appleAuthorizationCode: revokesApple ? appleCode : nil)
+    }
+
+    /// 재인증 뒤 단계 한 벌(비밀번호 · 구글 · 애플 공용): 사진 → (애플 코드가 있으면 애플 연결 끊기) → `delete_my_account`(재인증 토큰) → 로컬 정리.
+    /// 애플 연결 끊기는 **삭제의 조건이 아니다**(안드로이드 판 10 · 계약 11-26 결정과 같다 — 함수가 아직 없거나 애플이 잠시 안 되어도 앱 안 삭제는
+    /// 돼야 한다). 함수가 탈퇴까지 마쳤다고 하면(`deleted:true`) `delete_my_account` 를 다시 부르지 않는다 — 그래서 사진이 먼저다.
+    private func finishAccountDeletion(reauth: SupabaseSession, startGeneration: Int, appleAuthorizationCode: String?) async -> MobileAccountDeletionOutcome {
         // 아잉 큐브 판·방은 여기서 나가지 않는다 — 서버 `delete_my_account` 가 같은 트랜잭션에서 기권·방 정리를 한다(`rummy_leave` 를 먼저 보내면 삭제가 실패해도 기권이 안 되돌아간다).
 
         // 사진 먼저(실측 2026-09-18): 서버 함수는 Storage 표에 직접 못 써서 avatars/<uid>.jpg 를 남긴다. 실패는 무시한다 —
         // 사진 한 장 때문에 계정 삭제가 막히면 애플이 요구하는 '앱 안에서 계정 삭제'가 통째로 깨진다.
         await service.deleteAvatarIfAny(accessToken: reauth.accessToken, userID: reauth.userID)
 
-        do {
-            try await service.deleteMyAccount(accessToken: reauth.accessToken)
-        } catch {
-            await service.signOut(accessToken: reauth.accessToken)
-            guard startGeneration == generation else { return .failed(.notSignedIn) }
-            if MobileDeviceRPC.isMissingFunction(error) { return .failed(.serverNotReady) }
-            switch AuthErrorRules.classify(error) {
-            case .cancelled, .transient:
-                return .failed(.network)
-            case .fatal:
-                return .failed(.rejected)
+        // 애플 토큰 철회(앱스토어: 애플 로그인 계정을 지울 때 철회). 기기 안 로그인이 준 코드는 5분 · 한 번이라 지금 바로 쓴다.
+        var deletedByAppleFunction = false
+        if let code = appleAuthorizationCode, !code.isEmpty {
+            let revoke = await service.revokeAppleBeforeDeletion(accessToken: reauth.accessToken, authorizationCode: code,
+                                                                 clientID: MobileSocialSignInStore.appleClientID)
+            deletedByAppleFunction = revoke == .deleted
+        }
+
+        if !deletedByAppleFunction {
+            do {
+                try await service.deleteMyAccount(accessToken: reauth.accessToken)
+            } catch {
+                await service.signOut(accessToken: reauth.accessToken)
+                guard startGeneration == generation else { return .failed(.notSignedIn) }
+                if MobileDeviceRPC.isMissingFunction(error) { return .failed(.serverNotReady) }
+                switch AuthErrorRules.classify(error) {
+                case .cancelled, .transient:
+                    return .failed(.network)
+                case .fatal:
+                    return .failed(.rejected)
+                }
             }
         }
         // 미니게임 점수 인편은 로컬 정리가 일부러 남기는 값이다(같은 계정이 돌아오면 올린다). 지운 계정은 돌아오지 않는다.
@@ -868,6 +960,7 @@ package final class MobileSessionStore {
 
     /// 로그아웃 · 만료: 이 계정의 서버 문 · 그룹 목록을 잊고 도는 읽기를 놓는다(늦은 답은 세대 가드가 버린다 · 꼬리는 판 번호로 막는다).
     private func forgetAccountReads() {
+        deletionProviders = nil
         bootstrapSerial += 1
         profileSerial += 1
         pendingBootstrap = nil
@@ -1072,6 +1165,20 @@ package enum MobileAccountDeletionFailure: Equatable, Sendable {
     case serverNotReady
     /// 서버가 거절했다(그 밖의 4xx).
     case rejected
+    /// 〔1.0.20〕 구글 · 애플로만 든 계정에 비밀번호 길로 들어왔다(화면은 재로그인 길로). 요청은 나가지 않았다.
+    case socialReauthRequired
+    /// 〔1.0.20〕 재로그인 창을 닫았다(아무것도 지우지 않았다).
+    case socialReauthCancelled
+    /// 〔1.0.20〕 재로그인이 다른 사람이었다(그 세션만 닫았다).
+    case socialAccountMismatch
+}
+
+/// 〔1.0.20〕 계정 삭제 전 본인 확인 길.
+package enum MobileAccountDeletionMethod: Equatable, Sendable {
+    /// 비밀번호 다시 입력(이메일 계정 · 모를 때).
+    case password
+    /// 그 공급자로 다시 로그인(구글 · 애플로만 든 계정). `revokesApple` = 애플이 이어져 있어 삭제 때 애플 연결도 끊는다.
+    case social(SocialProvider, revokesApple: Bool)
 }
 
 /// 세션 화면 문구. 맥과 뜻이 같은 것은 코어 `AuthErrorRules` 의 문장을 그대로 쓴다.

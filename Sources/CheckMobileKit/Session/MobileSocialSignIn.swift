@@ -25,12 +25,51 @@ package enum MobileSocialText {
     /// 안드로이드 판 10 `SignUpText.existingEmailHelp` 와 같은 글.
     package static let existingEmailHelp = "이메일로 가입한 계정은 로그인 화면에서 그대로 로그인해요"
     package static let backToLogin = "로그인으로 돌아가기"
+
+    /// 공급자 이름(안드로이드 `SocialText.providerName` 과 같은 글자).
+    package static func providerName(_ provider: SocialProvider) -> String {
+        switch provider {
+        case .google: return "구글"
+        case .apple: return "애플"
+        }
+    }
+
+    /// 다시 확인을 마치지 못함(안드로이드 `SocialText.failed(provider)` 와 같은 글).
+    package static func reauthFailed(_ provider: SocialProvider) -> String {
+        "\(providerName(provider)) 로그인을 마치지 못했어요 · 다시 시도해 주세요"
+    }
 }
 
 /// 브라우저 로그인 창(구글). 실제는 `ASWebAuthenticationSession`, 시험은 가짜. nil = 사람이 닫았다(취소).
 @MainActor
 package protocol MobileWebAuthenticating: AnyObject {
     func callback(for url: URL, callbackScheme: String) async throws -> URL?
+}
+
+/// 애플 기기 안 로그인 한 번이 준 값. `authorizationCode` 는 계정 삭제 때 애플 연결 끊기(`account-delete-apple`)에 쓴다(5분 · 한 번).
+package struct MobileAppleCredential: Equatable, Sendable {
+    package let idToken: String
+    package let authorizationCode: String?
+
+    package init(idToken: String, authorizationCode: String?) {
+        self.idToken = idToken
+        self.authorizationCode = authorizationCode
+    }
+}
+
+/// 애플 기기 안 로그인을 단추 없이 띄운다(계정 삭제 전 다시 확인). 실제는 `ASAuthorizationController`, 시험은 가짜. nil = 사람이 닫았다(취소).
+@MainActor
+package protocol MobileAppleAuthorizing: AnyObject {
+    func authorize(nonceSHA256: String) async throws -> MobileAppleCredential?
+}
+
+/// 계정 삭제 전 다시 확인(구글 · 애플 재로그인)의 결과. 받은 세션은 **들이지 않는다** — 삭제 단계만 그 토큰을 쓴다.
+package enum MobileSocialReauthOutcome {
+    case reauthenticated(SupabaseSession, appleAuthorizationCode: String?)
+    /// 창을 닫았다(아무것도 지우지 않는다).
+    case cancelled
+    /// 공급자 거절 · 교환 실패 — 한 줄.
+    case failed(String)
 }
 
 /// 애플 로그인 한 번의 nonce(원문 · SHA-256 16진). 원문은 서버로, 해시는 애플 요청으로 간다.
@@ -51,6 +90,8 @@ package final class MobileSocialSignInStore {
     /// 브라우저 로그인이 돌아올 주소(서버 허용 목록 · 안드로이드 · 맥과 같은 주소 — §13-6 M).
     package nonisolated static let redirectURL = "aingcheck://auth/callback"
     package nonisolated static let callbackScheme = "aingcheck"
+    /// 애플 연결 끊기에 실을 client_id — 기기 안 로그인의 코드는 앱 번들 id 로 발급된다(서버 `APPLE_CLIENT_IDS` 첫째와 같은 값).
+    package nonisolated static let appleClientID = "com.yehsung.aingcheck"
 
     /// 도는 로그인(단추를 잠근다).
     package private(set) var working: SocialProvider?
@@ -59,6 +100,8 @@ package final class MobileSocialSignInStore {
 
     @ObservationIgnored private let session: MobileSessionStore
     @ObservationIgnored package var web: MobileWebAuthenticating?
+    /// 계정 삭제 전 애플 다시 확인(단추 없이 띄우는 시스템 시트).
+    @ObservationIgnored package var apple: MobileAppleAuthorizing?
     /// 지금 띄운 애플 요청의 nonce(완료가 같은 값을 쓴다).
     @ObservationIgnored private var appleNonce: MobileAppleNonce?
 
@@ -119,6 +162,41 @@ package final class MobileSocialSignInStore {
             session.adoptSignedInSession(signedIn, email: "")
         } catch {
             notice = MobileSocialText.failed
+        }
+    }
+
+    // MARK: 계정 삭제 전 다시 확인(나 탭 → 계정 삭제 · 구글 · 애플로만 든 계정)
+
+    /// 그 공급자로 한 번 더 로그인해 **새 토큰**만 받는다(세션을 바꾸지 않는다 — 같은 사람인지는 세션 스토어가 본다).
+    /// 애플은 기기 안 시트(nonce 해시 → id_token + 원문 nonce 교환)이고 받은 `authorizationCode` 를 함께 돌려준다(애플 연결 끊기용).
+    /// 구글은 로그인과 같은 브라우저 PKCE. 창을 닫으면 `.cancelled`. 토큰 · 코드는 로그에 남기지 않는다.
+    package func reauthenticate(_ provider: SocialProvider) async -> MobileSocialReauthOutcome {
+        let service = session.service
+        switch provider {
+        case .apple:
+            guard let apple else { return .failed(MobileSocialText.reauthFailed(.apple)) }
+            let nonce = MobileAppleNonce.make()
+            do {
+                guard let credential = try await apple.authorize(nonceSHA256: nonce.sha256) else { return .cancelled }
+                guard !credential.idToken.isEmpty else { return .failed(MobileSocialText.reauthFailed(.apple)) }
+                let signedIn = try await service.exchangeIDToken(provider: .apple, idToken: credential.idToken, nonce: nonce.raw)
+                return .reauthenticated(signedIn, appleAuthorizationCode: credential.authorizationCode)
+            } catch {
+                return .failed(MobileSocialText.reauthFailed(.apple))
+            }
+        case .google:
+            guard let web else { return .failed(MobileSocialText.reauthFailed(.google)) }
+            let verifier = PKCE.makeVerifier()
+            do {
+                let url = try service.socialAuthorizeURL(provider: .google, redirectTo: Self.redirectURL,
+                                                         codeChallenge: PKCE.challenge(for: verifier))
+                guard let callback = try await web.callback(for: url, callbackScheme: Self.callbackScheme) else { return .cancelled }
+                guard let code = Self.authCode(from: callback) else { return .failed(MobileSocialText.reauthFailed(.google)) }
+                let signedIn = try await service.exchangePKCE(authCode: code, codeVerifier: verifier)
+                return .reauthenticated(signedIn, appleAuthorizationCode: nil)
+            } catch {
+                return .failed(MobileSocialText.reauthFailed(.google))
+            }
         }
     }
 

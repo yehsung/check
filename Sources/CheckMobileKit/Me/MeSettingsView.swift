@@ -88,6 +88,14 @@ struct MeSettingsView: View {
         .sheet(isPresented: $showsAccountDeletion) {
             MeAccountDeletionSheet(store: store) { showsAccountDeletion = false }
         }
+        #if DEBUG
+        .task {
+            // 데모 캡처(`-AingCheckDemoAccountDeletion apple|google`): 계정 삭제 시트를 바로 연다.
+            guard store.context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoAccountDeletion") else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            showsAccountDeletion = true
+        }
+        #endif
     }
 
     // MARK: 공개

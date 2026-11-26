@@ -27,6 +27,7 @@ public struct MobileRootView: View {
                 model.installAppearance()
                 // 구글 로그인 브라우저 창(시스템 시트 — 사람이 단추를 눌렀을 때만 뜬다).
                 if model.social.web == nil { model.social.web = MobileWebAuthenticator() }
+                if model.social.apple == nil { model.social.apple = MobileAppleAuthorizer() }
                 model.start()
                 applyScenePhase(scenePhase)
             }

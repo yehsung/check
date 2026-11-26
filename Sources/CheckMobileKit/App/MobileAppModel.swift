@@ -293,6 +293,11 @@ public final class MobileAppModel {
         self.groupsSync = context.isDemo ? nil : GroupsSync(groups: groups, context: context)
         self.social = MobileSocialSignInStore(session: session)
         self.profileCompletion = MobileProfileCompletionStore(session: session)
+        // 구글 · 애플로만 든 계정의 계정 삭제 — 다시 확인은 소셜 로그인 스토어가 한다(나 탭은 그 길만 쥔다).
+        let social = self.social
+        me.socialReauth = { [weak social] provider in
+            await social?.reauthenticate(provider) ?? .failed(MobileSocialText.reauthFailed(provider))
+        }
 
         links.push = push
         links.now = now
@@ -311,6 +316,12 @@ public final class MobileAppModel {
         if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoSocial") { session.debugSocialLogin = true }
         // `-AingCheckDemoProfile YES` — 소셜 첫 로그인 별명 화면(캡처용).
         if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoProfile") { profileCompletion.debugForceShow = true }
+        // `-AingCheckDemoAccountDeletion apple|google` — 설정 화면에서 계정 삭제 시트를 그 공급자 길로 연다(캡처용).
+        if context.isDemo, let flag = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoAccountDeletion"),
+           ProcessInfo.processInfo.arguments.indices.contains(flag + 1),
+           let provider = SocialProvider(rawValue: ProcessInfo.processInfo.arguments[flag + 1]) {
+            session.debugAccountDeletionMethod = .social(provider, revokesApple: provider == .apple)
+        }
         #endif
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed

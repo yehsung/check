@@ -41,6 +41,64 @@ final class MobileWebAuthenticator: NSObject, MobileWebAuthenticating, ASWebAuth
     }
 }
 
+/// 애플 기기 안 로그인을 단추 없이 띄운다(계정 삭제 전 다시 확인 — 사람이 [영구 삭제]를 눌렀을 때만). 시스템 시트가 앱 창 위에 뜬다.
+/// id_token 과 함께 `authorizationCode`(애플 연결 끊기용 · 5분 · 한 번)를 돌려준다. 사람이 닫으면 nil.
+@MainActor
+final class MobileAppleAuthorizer: NSObject, MobileAppleAuthorizing, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<MobileAppleCredential?, Error>?
+    private var controller: ASAuthorizationController?
+
+    func authorize(nonceSHA256: String) async throws -> MobileAppleCredential? {
+        // 앞 요청이 남아 있으면 '닫음'으로 끝낸다(기다리던 쪽이 영원히 매달리지 않게).
+        finish(.success(nil))
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = []
+        request.nonce = nonceSHA256
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        self.controller = controller
+        return try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            controller.performRequests()
+        }
+    }
+
+    private func finish(_ result: Result<MobileAppleCredential?, Error>) {
+        guard let continuation else { return }
+        self.continuation = nil
+        controller = nil
+        continuation.resume(with: result)
+    }
+
+    nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        let credential = authorization.credential as? ASAuthorizationAppleIDCredential
+        let idToken = credential?.identityToken.flatMap { String(data: $0, encoding: .utf8) }
+        let code = credential?.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+        MainActor.assumeIsolated {
+            if let idToken, !idToken.isEmpty {
+                finish(.success(MobileAppleCredential(idToken: idToken, authorizationCode: code)))
+            } else {
+                finish(.failure(URLError(.badServerResponse)))
+            }
+        }
+    }
+
+    nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        let canceled = (error as? ASAuthorizationError)?.code == .canceled
+        MainActor.assumeIsolated {
+            finish(canceled ? .success(nil) : .failure(error))
+        }
+    }
+
+    nonisolated func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first.map { UIWindow(windowScene: $0) } ?? ASPresentationAnchor()
+        }
+    }
+}
+
 /// [애플로 계속하기](시스템 단추) · [구글로 계속하기] · 실패 한 줄.
 struct MobileSocialButtons: View {
     let social: MobileSocialSignInStore

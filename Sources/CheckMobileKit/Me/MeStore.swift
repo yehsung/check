@@ -313,6 +313,8 @@ package final class MeStore {
     package internal(set) var isDeletingAccount = false
     /// 시트 안 한 줄(실패 이유 — 로그인 상태는 그대로다).
     package internal(set) var accountDeletionNotice: String?
+    /// 〔1.0.20〕 구글 · 애플로만 든 계정의 다시 확인(앱 모델이 소셜 로그인 스토어의 `reauthenticate` 를 꽂는다). nil 이면 그 길이 없다.
+    @ObservationIgnored package var socialReauth: ((SocialProvider) async -> MobileSocialReauthOutcome)?
 
     /// 루트 화면이 낡았다고 보는 초.
     package nonisolated static let staleSeconds: TimeInterval = 60

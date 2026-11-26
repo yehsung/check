@@ -251,6 +251,8 @@ final class CheckOverlayController {
     private var pokePeekTask: Task<Void, Never>?
     // 수신 메시지 큐를 한 건씩 흘리는 펌프. **큐가 비면 스스로 멈춘다**(nil 로 돌아온다) — 평시에는 없다.
     private var messageDrainTask: Task<Void, Never>?
+    // 그룹 대화방 새 글 말풍선 펌프(MS-06). 메시지 펌프와 같은 규약 — 큐(`store.groupChat.bubbles`)가 비면 스스로 멈춘다.
+    private var groupChatDrainTask: Task<Void, Never>?
     /// 받은 오목 대결 신청 말풍선 큐(v0.3.27). 메시지 큐와 **같은 규약**이다 — 못 띄우면 소비하지 않는다.
     private(set) var gomokuInviteQueue: [GomokuInvite] = []
     private var gomokuDrainTask: Task<Void, Never>?
@@ -601,6 +603,8 @@ final class CheckOverlayController {
         // 3글자 메시지는 **콜백이 아니라 큐**로 온다(스토어 receivedMessages). 도착만 여기서 감지하고
         // 표시 순서는 큐가 정한다 — 자세한 이유는 armMessageWatch 주석.
         armMessageWatch()
+        // 그룹 대화방 새 글 말풍선(MS-06)도 같은 수법 — 큐 도착만 감지하고 순서는 큐가 정한다.
+        armGroupChatBubbleWatch()
 
         // 넛지 스케줄러: 자격은 store 로 구성(로그인·팀·비근무·억제 아님·설정 켜짐), 발동은 자동 근무 시작(안내만)으로.
         // 공백 관측/생존 스탬프는 수동 종료 억제의 해제·영속 판정으로 잇는다(스케줄러는 store 를 모른다).
@@ -1466,6 +1470,86 @@ final class CheckOverlayController {
                 guard let self else { return }
                 self.drainMessagesIfNeeded()
                 self.armMessageWatch()   // 관찰은 1회성이라 매번 다시 건다(주인이 사라지면 여기서 스스로 풀린다).
+            }
+        }
+    }
+
+    // MARK: - 그룹 대화방 새 글 말풍선(그룹 개편 MS-06 '맥은 말풍선' — 메시지와 같은 채널 · 같은 양보 규칙)
+    //
+    // 새 말풍선 장치는 없다. 스토어가 세운 큐(`store.groupChat.bubbles` — 방마다 한 장, 같은 방에 연달아 온 글은 묶인다)의 맨 앞을
+    // 메시지와 **같은** 경로(`.poked` 리액션, 숨김이면 peek)에 태운다. 끄는 조건(방 · 그룹 알림 끄기 · 그 방이 열려 있음 · 문 닫힘)과
+    // 신선도(5분)는 스토어 한 곳(`nextGroupChatBubble`)이 판정한다 — 여기서 두 번째 판정을 만들지 않는다.
+    // 양보 순서는 `showCurrentMessageBubble` 과 같다(울트라 격발 · 떠 있는 말풍선 · 재생 중이면 기다린다 — 큐를 건드리지 않는다).
+    // 누르면 여는 자리는 아직 없다(배선은 다음 판) — 그래서 문구는 알림형(✉️ … 님 메시지 도착!) 꼴을 쓰지 않는다.
+
+    /// 대화방 말풍선 문구(순수 함수). 두 줄 캡슐에 들어가는 첫 꼴을 쓴다 — 그룹 이름 · 보낸 사람 이름은 메시지 말풍선과 같은
+    /// 폭 예산으로 자른다(`OverlayMessageBubble.clippedName`). 묶인 글이 둘 이상이면 이름 대신 수를 말한다.
+    /// 줄바꿈은 낱말 사이에서만 — '새 글 · N개'와 '<보낸 사람> 새 글'은 붙는 빈칸(U+00A0)으로 묶어 한 줄에 둔다("새 / 글 7개"로 갈리지 않게).
+    nonisolated static func groupChatBubbleText(groupName: String, senderName: String?, count: Int) -> String {
+        let glue = "\u{00A0}"
+        let newPost = "새\(glue)글"
+        let trimmedGroup = groupName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let group = OverlayMessageBubble.clippedName(trimmedGroup.isEmpty ? "그룹" : trimmedGroup)
+        var forms: [String] = []
+        if count > 1 {
+            forms.append("\(group) 대화방: \(newPost)\(glue)\(count)개")
+            forms.append("그룹 대화방: \(newPost)\(glue)\(count)개")
+        } else {
+            if let senderName, !senderName.isEmpty {
+                let sender = OverlayMessageBubble.clippedName(senderName)
+                forms.append("\(group) 대화방: \(sender)\(glue)\(newPost)")
+            }
+            forms.append("\(group) 대화방: \(newPost)")
+            forms.append("그룹 대화방: \(newPost)")
+        }
+        return forms.first(where: OverlayMessageBubble.fitsCapsule) ?? forms[forms.count - 1]
+    }
+
+    /// 큐 맨 앞 대화방 말풍선 1장을 띄우고 큐에서 뺀다(띄웠으면 true). **못 띄우면 큐를 건드리지 않는다**(늦게 뜨는 것은 손실이 아니다).
+    @discardableResult
+    func showNextGroupChatBubble(now: Date = Date()) -> Bool {
+        guard let bubble = store.nextGroupChatBubble(now: now) else { return false }
+        guard !isUltraActive, engine.greetingText == nil else { return false }
+        if case .playing = engine.state { return false }
+        let text = Self.groupChatBubbleText(groupName: bubble.groupName, senderName: bubble.senderName, count: bubble.count)
+        if shouldBeVisible && panel.isVisible {
+            guard engine.request(.poked(bubbleText: text)) else { return false }
+        } else {
+            // 캐릭터를 꺼 둔 사용자 · 비근무 구간도 1:1 메시지와 **똑같이** peek 로 전한다. 거부되면 큐를 건드리지 않는다.
+            guard beginPeek(.poked(bubbleText: text)) else { return false }
+        }
+        store.consumeGroupChatBubble(bubble, now: now)
+        return true
+    }
+
+    /// 대화방 말풍선 펌프를 (없으면) 가동한다. 멱등이다. 큐가 비면 스스로 끝난다(평시 남는 태스크 0).
+    /// 같은 방 간격(`notBefore`)을 기다리는 장이 있으면 tick 마다 다시 묻는다 — 5분이 지나면 스토어가 버려 큐가 빈다.
+    func drainGroupChatBubblesIfNeeded() {
+        guard groupChatDrainTask == nil, store.hasPendingGroupChatBubbles else { return }
+        let tick = messageBubbleSleep
+        groupChatDrainTask = Task { @MainActor [weak self] in
+            while true {
+                guard let self, !Task.isCancelled, self.store.hasPendingGroupChatBubbles else { break }
+                self.showNextGroupChatBubble()
+                await tick(Self.messageBubbleTickSeconds)
+            }
+            // 마지막 검사와 이 대입 사이에 await 이 없다 — "비었다고 본 뒤 새 장이 왔는데 펌프는 죽어 있다"가 생기지 않는다.
+            self?.groupChatDrainTask = nil
+        }
+    }
+
+    /// 헤드리스 검증 지점: 대화방 말풍선 펌프가 돌고 있는가.
+    var isDrainingGroupChatBubbles: Bool { groupChatDrainTask != nil }
+
+    /// 대화방 말풍선 큐를 뒤에서 관찰해 **도착만** 감지한다(`armMessageWatch` 와 같은 수법 · 같은 이유 — 숨긴 패널에서도 돈다).
+    private func armGroupChatBubbleWatch() {
+        withObservationTracking {
+            _ = store.groupChat.bubbles.count
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.drainGroupChatBubblesIfNeeded()
+                self.armGroupChatBubbleWatch()
             }
         }
     }

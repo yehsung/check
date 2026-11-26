@@ -54,11 +54,17 @@ class TeamChatTextTest {
         assertEquals("우리 대화방", TeamChatText.rowAccessibility("우리", 0, muted = false))
     }
 
+    // 〔다듬기 3〕 대화방 글 신고는 그룹 길 신고 표 그대로(아이폰 1.0.20) — 제목 '이 글을 신고할까요?' · 1:1 접수 문구('신고를 접수했어요 …')가 아니다.
     @Test
     fun reportStatuses() {
-        assertEquals(BlockReportText.reportSentNotice, TeamChatText.reportNotice("ok"))
-        assertEquals(TeamChatText.reportRateLimited, TeamChatText.reportNotice("rate_limit"))
-        assertEquals(TeamChatText.reportFailed, TeamChatText.reportNotice("invalid"))
-        assertEquals(TeamChatText.notEnabled, TeamChatText.reportNotice("not_enabled"))
+        assertEquals("이 글을 신고할까요?", TeamChatText.reportTitle)
+        assertEquals("신고를 받았어요 · 운영자가 확인해요", TeamChatText.reportNotice("ok"))
+        assertEquals("오늘은 더 신고할 수 없어요", TeamChatText.reportNotice("rate_limit"))
+        assertEquals("지금은 할 수 없어요", TeamChatText.reportNotice("invalid"))
+        for (other in listOf("invalid_reason", "too_long", "unauthorized", "not_enabled", "brand_new_word", null)) {
+            assertEquals("잠시 뒤 다시 시도해 주세요", TeamChatText.reportNotice(other), "$other")
+        }
+        // 기준선: 1:1 신고 접수 문구는 판 9 그대로 남아 있다(다른 글자).
+        assertEquals("신고를 접수했어요 · 24시간 안에 확인할게요", BlockReportText.reportSentNotice)
     }
 }

@@ -10,6 +10,9 @@ import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.net.fetchPublicGroups
 import com.yehsung.aingcheck.core.net.joinPublicGroup
 import com.yehsung.aingcheck.core.net.reportTarget
+import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.rules.text.TextScalars
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.core.wire.models.PublicGroupItem
@@ -17,6 +20,7 @@ import com.yehsung.aingcheck.core.wire.models.PublicGroupPage
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.ReportTargetKind
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -285,30 +289,45 @@ class GroupDiscoverStore(val groups: GroupsStore, private val debounceMillis: Lo
         }
     }
 
-    /** '그룹 이름 신고' — `report_target('team_name', p_reason, p_team_id)`. */
-    fun report(item: PublicGroupItem, reason: ContentReportReason): Job? {
-        if (!reportAvailable) return null
+    /**
+     * '그룹 이름 신고' — `report_target('team_name', p_reason, p_team_id[, p_detail])`. 보냈으면(ok) true — 시트는 그때만 닫는다.
+     * 〔다듬기 3〕 이유는 서버 넷 · '기타'면 직접 적기(200자 — 넘치면 보내지 않음, [GroupReportRules]) · 결과 문구는 [GroupReportText] 표.
+     * 왕복은 그룹 스토어 범위에서 돈다(시트가 닫혀도 결과 한 줄은 선다).
+     */
+    suspend fun report(item: PublicGroupItem, reason: ContentReportReason, detail: String = ""): Boolean {
+        if (!reportAvailable) return false
+        if (context.serverGate.isSuspended) {
+            setNotice(BlockReportText.reportSuspended, isError = true)
+            return false
+        }
+        GroupReportRules.overflowNotice(reason, detail)?.let {
+            setNotice(it, isError = true)
+            return false
+        }
         val service = context.service
         val generation = context.generation
-        return groups.scope.launch {
+        val payload = GroupReportRules.detailPayload(reason, detail)
+        return groups.scope.async {
             val message = try {
                 val response = context.withSessionRetry { s ->
-                    service.reportTarget(s.accessToken, kind = ReportTargetKind.teamName, teamID = item.teamId, reason = reason.rawValue)
+                    service.reportTarget(s.accessToken, kind = ReportTargetKind.teamName, teamID = item.teamId, reason = reason.rawValue, detail = payload)
                 }
-                if (generation != context.generation) return@launch
+                if (generation != context.generation) return@async false
                 if (response == null) {
                     reportAvailable = false
-                    GroupListText.reportFailed
+                    GroupReportText.retryLater
                 } else {
-                    GroupListText.reportResult(response.status)
+                    GroupReportText.result(response.status)
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) currentCoroutineContext().ensureActive()
-                groupFailureMessage(error, GroupListText.reportFailed) ?: return@launch
+                groupFailureMessage(error, GroupReportText.retryLater) ?: return@async false
             }
-            if (generation != context.generation) return@launch
-            setNotice(message, isError = message != GroupListText.reportDone)
-        }
+            if (generation != context.generation) return@async false
+            val sent = message == GroupReportText.done
+            setNotice(message, isError = !sent)
+            sent
+        }.await()
     }
 
     fun dismissNotice() {

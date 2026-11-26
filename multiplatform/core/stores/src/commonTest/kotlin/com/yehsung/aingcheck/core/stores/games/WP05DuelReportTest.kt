@@ -80,20 +80,37 @@ class WP05DuelReportTest {
         // report_target 에는 차단 칸이 없다 — '신고하면서 차단'은 차단 문을 따로 부른다.
         assertEquals(1, h.count("block_user"))
         assertTrue(store.isHiddenByBlock(peerLower))
-        assertEquals(BlockReportText.reportSentNotice, store.blockNotice)
+        // 〔다듬기 3〕 group 길(report_target)은 그룹 길 신고 표 — 1:1 접수 문구('신고를 접수했어요 …')가 아니다.
+        assertEquals("신고를 받았어요 · 운영자가 확인해요", store.blockNotice)
+        // 신고 → 차단 순서(§13-7).
+        assertEquals(listOf("report_target", "block_user"), h.storeRequests.mapNotNull { it.rpcName }.filter { it == "report_target" || it == "block_user" })
     }
 
     @Test
     fun groupRoomReportCarriesRoomKindAndDetail(): Unit = runTest {
         val (h, store) = make(TestServerMode.group)
-        val sent = store.submitDuelReport(DuelReportTarget.room(peer, "소라", "room-9"), ContentReportReason.spam, "방 이름이 이상해요", alsoBlock = false)
+        // 〔다듬기 3〕 직접 적기는 '기타'일 때만 싣는다(그룹 길 신고 한 벌).
+        val sent = store.submitDuelReport(DuelReportTarget.room(peer, "소라", "room-9"), ContentReportReason.other, "방 이름이 이상해요", alsoBlock = false)
         advanceUntilIdle()
         assertTrue(sent)
         val b = body(h, "report_target")
         assertEquals(ReportTargetKind.duelRoom, b["p_kind"]!!.jsonPrimitive.content)
         assertEquals("room-9", b["p_ref"]!!.jsonPrimitive.content)
+        assertEquals("other", b["p_reason"]!!.jsonPrimitive.content)
         assertEquals("방 이름이 이상해요", b["p_detail"]!!.jsonPrimitive.content)
         assertEquals(0, h.count("block_user"), "차단을 고르지 않았는데 차단했다")
+        // 기준선: '기타'가 아니면 같은 글이 있어도 p_detail 키가 없다.
+        val (h2, spam) = make(TestServerMode.group)
+        assertTrue(spam.submitDuelReport(DuelReportTarget.room(peer, "소라", "room-9"), ContentReportReason.spam, "방 이름이 이상해요", alsoBlock = false))
+        advanceUntilIdle()
+        assertFalse("p_detail" in body(h2, "report_target"), "'기타'가 아닌데 직접 적기를 실었다")
+        // 200자 넘침: 보내지 않는다(자르지 않는다).
+        val (h3, over) = make(TestServerMode.group)
+        assertFalse(over.submitDuelReport(DuelReportTarget.room(peer, "소라", "room-9"), ContentReportReason.other, "가".repeat(201), alsoBlock = true))
+        advanceUntilIdle()
+        assertEquals(0, h3.count("report_target"))
+        assertEquals(0, h3.count("block_user"))
+        assertEquals("자세한 내용은 200자까지예요", over.reportNotice)
     }
 
     @Test
@@ -120,14 +137,15 @@ class WP05DuelReportTest {
         assertFalse(store.isSendingReport)
     }
 
+    // 〔다듬기 3〕 group 길 결과 표(아이폰 1.0.20): rate_limit · invalid · 그 밖(invalid_reason · too_long · unauthorized · 모르는 낱말 · 본문 없음).
     @Test
     fun routeNoticesFoldUnknownWordsToGenericFailure() {
         assertNull(DuelReportRoute.notice("ok"))
-        assertEquals(BlockReportText.reportReasonRequired, DuelReportRoute.notice("invalid_reason"))
         assertEquals("오늘은 더 신고할 수 없어요", DuelReportRoute.notice("rate_limit"))
-        val generic = DuelReportRoute.notice("brand_new_word")
-        assertTrue(generic != null && generic.contains("신고를 보내지 못했어요"), "모르는 낱말을 일반 실패로 접지 않았다: $generic")
-        assertEquals(generic, DuelReportRoute.notice(null))
+        assertEquals("지금은 할 수 없어요", DuelReportRoute.notice("invalid"))
+        for (status in listOf("invalid_reason", "too_long", "unauthorized", "brand_new_word", null)) {
+            assertEquals("잠시 뒤 다시 시도해 주세요", DuelReportRoute.notice(status), "$status")
+        }
         assertTrue(DuelReportRoute.usesReportTarget(isGroupMode = true))
         assertFalse(DuelReportRoute.usesReportTarget(isGroupMode = false))
     }

@@ -282,11 +282,21 @@ class RankingsGroupModeTest {
         }
         store.tabDidAppear()
         advanceUntilIdle()
-        store.reportGroupName("g-out", ContentReportReason.inappropriate)
+        assertTrue(store.reportGroupName("g-out", ContentReportReason.inappropriate, "숨은 글"))
         advanceUntilIdle()
         assertEquals(listOf("""{"p_kind":"team_name","p_reason":"inappropriate","p_team_id":"g-out"}"""), h.bodies("report_target"))
-        assertEquals(GroupListText.reportDone, store.leagueNotice)
+        assertEquals("신고를 받았어요 · 운영자가 확인해요", store.leagueNotice)
         assertFalse(store.leagueNoticeIsError)
+        // 〔다듬기 3〕 '기타'면 직접 적기 · 200자 넘침은 보내지 않는다.
+        assertFalse(store.reportGroupName("g-out", ContentReportReason.other, "가".repeat(201)))
+        assertEquals(1, h.bodies("report_target").size)
+        assertEquals("자세한 내용은 200자까지예요", store.leagueNotice)
+        assertTrue(store.reportGroupName("g-out", ContentReportReason.other, "광고예요"))
+        val last = kotlinx.serialization.json.Json.parseToJsonElement(h.bodies("report_target").last()) as JsonObject
+        assertEquals(
+            mapOf("p_kind" to "team_name", "p_team_id" to "g-out", "p_reason" to "other", "p_detail" to "광고예요"),
+            last.mapValues { (it.value as kotlinx.serialization.json.JsonPrimitive).content },
+        )
         h.assertClean()
     }
 

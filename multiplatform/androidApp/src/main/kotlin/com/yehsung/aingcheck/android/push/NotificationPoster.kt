@@ -27,6 +27,8 @@ class NotificationPoster(
     fun post(spec: NotificationSpec): Boolean {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return false
+        // 〔다듬기 3〕 그룹 채널은 그룹 화면 문이 열릴 때 만든다 — 그 전에 그 푸시가 먼저 와도 채널을 만들고 게시한다(없는 채널이면 시스템이 버린다).
+        NotificationChannels.ensureFor(context, spec.channel)
         val proof = if (spec.actions.any { it.request.accept } || spec.tap.megaphone != null) acceptProof() else null
         val builder = NotificationCompat.Builder(context, spec.channel.id)
             // 앱 알림 아이콘 = 아잉이 실루엣(흰 단색 · 눈 구멍) + accent 색(알림 머리의 아이콘 · 앱 이름 색).

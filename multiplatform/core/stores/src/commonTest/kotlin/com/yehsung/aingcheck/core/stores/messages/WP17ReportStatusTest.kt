@@ -173,7 +173,9 @@ class WP17ReportStatusTest {
         val order = h.storeRequests.mapNotNull { it.rpcName }.filter { it == "report_target" || it == "block_user" }
         assertEquals(listOf("report_target", "block_user"), order)
         assertTrue(store.isHiddenByBlock(peer))
-        assertEquals(BlockReportText.reportSentNotice, store.blockNotice)
+        // 〔다듬기 3〕 report_target 길은 그룹 길 신고 표('신고를 받았어요 · 운영자가 확인해요') — 1:1 접수 문구가 아니다.
+        assertEquals("신고를 받았어요 · 운영자가 확인해요", store.blockNotice)
+        assertNotEquals(BlockReportText.reportSentNotice, store.blockNotice)
     }
 
     @Test
@@ -186,7 +188,36 @@ class WP17ReportStatusTest {
         assertNull(store.blockNotice)
         val (_, gone) = make(mode = TestServerMode.group, reportTarget = Reply.Json("""{"status":"invalid"}"""))
         assertFalse(gone.submitReport(peer, ContentReportReason.spam, "", null, alsoBlock = false, route = ReportRoute.duelMatch(match)))
-        assertEquals(BlockReportText.reportTargetGone, gone.reportNotice)
+        // 〔다듬기 3〕 그룹 길 invalid = '지금은 할 수 없어요'(아이폰 1.0.20 · read-spec §1-4) · 그 밖은 '잠시 뒤 다시 시도해 주세요'.
+        assertEquals("지금은 할 수 없어요", gone.reportNotice)
+        val (_, unknown) = make(mode = TestServerMode.group, reportTarget = Reply.Json("""{"status":"too_long"}"""))
+        assertFalse(unknown.submitReport(peer, ContentReportReason.spam, "", null, alsoBlock = false, route = ReportRoute.duelMatch(match)))
+        assertEquals("잠시 뒤 다시 시도해 주세요", unknown.reportNotice)
+    }
+
+    /** 〔다듬기 3〕 group 길은 '기타'일 때만 직접 적기를 싣고 · 넘치면 보내지 않는다. 기준선: legacy 길(report_content)은 판 9 처럼 어떤 이유든 싣는다. */
+    @Test
+    fun groupRouteCarriesDetailOnlyForOtherAndNeverTruncates(): Unit = runTest {
+        val (h, store) = make(mode = TestServerMode.group)
+        assertTrue(store.submitReport(peer, ContentReportReason.spam, "숨은 글", null, alsoBlock = false, route = ReportRoute.duelMatch(match)))
+        advanceUntilIdle()
+        assertFalse("p_detail" in body(h, "report_target"), "'기타'가 아닌데 직접 적기를 실었다")
+        val (h2, other) = make(mode = TestServerMode.group)
+        assertTrue(other.submitReport(peer, ContentReportReason.other, "  판에서 욕을 했어요 ", null, alsoBlock = false, route = ReportRoute.duelMatch(match)))
+        advanceUntilIdle()
+        assertEquals("판에서 욕을 했어요", body(h2, "report_target")["p_detail"]!!.jsonPrimitive.content)
+        val (h3, over) = make(mode = TestServerMode.group)
+        assertFalse(over.submitReport(peer, ContentReportReason.other, "가".repeat(201), null, alsoBlock = true, route = ReportRoute.duelMatch(match)))
+        advanceUntilIdle()
+        assertEquals(0, reports(h3).size, "200자를 넘긴 글을 보냈다(잘라서라도)")
+        assertEquals(0, h3.count("block_user"))
+        assertEquals("자세한 내용은 200자까지예요", over.reportNotice)
+        // 기준선: legacy 는 판 9 — 이유와 상관없이 상세를 싣는다(report_content).
+        val (legacy, plain) = make(mode = TestServerMode.legacy)
+        assertTrue(plain.submitReport(peer, ContentReportReason.spam, "상세", null, alsoBlock = false, route = ReportRoute.duelMatch(match)))
+        advanceUntilIdle()
+        assertEquals("상세", body(legacy, "report_content")["p_detail"]!!.jsonPrimitive.content)
+        assertEquals(BlockReportText.reportSentNotice, plain.blockNotice, "legacy 접수 문구가 바뀌었다(판 9)")
     }
 
     @Test

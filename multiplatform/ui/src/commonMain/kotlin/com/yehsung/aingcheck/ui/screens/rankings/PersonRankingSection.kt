@@ -4,6 +4,8 @@
 // 〔판 10 · WP-10〕 순위 탭 리그 판의 [내 그룹] — 고른 그룹 안 사람별 주간 근무 순위. 머리(그룹 이름 · 주 + 주 이동 ‹ ›) · 한 줄 안내(근태 관리 아님) ·
 // 줄(순위 원 · 얼굴 · 이름 · 시간). 빈 자리: 그룹 없음 · 들어오기 전 주 · 기록 없음 · 실패([다시 시도]). 판정은 스토어(PersonRankingState ·
 // RankingsScreenRules.peopleEmpty)에 있고 이 파일은 그리기만 한다.
+// 〔다듬기 3〕 줄(내 줄 빼고)을 누르면 사람 시트 — [메시지 보내기] · [신고] · [차단] · [신고하고 차단](아이폰 1.0.20). 신고는 report_target 'profile',
+// [신고하고 차단]은 신고가 ok 일 때만 차단(MessagesStore.submitProfileReport), [차단]은 1:1 차단 확인 시트를 지난다.
 package com.yehsung.aingcheck.ui.screens.rankings
 
 import androidx.compose.foundation.background
@@ -22,12 +24,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,10 +52,20 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.rules.text.GroupReportText
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
+import com.yehsung.aingcheck.core.stores.messages.blockPeer
+import com.yehsung.aingcheck.core.stores.messages.reportOpensFeedbackInstead
+import com.yehsung.aingcheck.core.stores.messages.reportSheetDidDisappear
+import com.yehsung.aingcheck.core.stores.messages.submitProfileReport
 import com.yehsung.aingcheck.core.stores.rankings.RankingsScope
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
 import com.yehsung.aingcheck.core.wire.models.PersonRankRow
+import com.yehsung.aingcheck.ui.components.ModalPresenceMark
+import com.yehsung.aingcheck.ui.screens.groups.GroupPersonSheet
+import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
+import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.settingscommon.InsetGroup
 import com.yehsung.aingcheck.ui.screens.settingscommon.InlineNotice
 import com.yehsung.aingcheck.ui.screens.settingscommon.NoticeKind
@@ -52,13 +74,29 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** 사람별 순위 판(리그 판 [내 그룹]). */
+/**
+ * 〔다듬기 3〕 사람 시트의 재료(폰 조립이 넣는다 — 아이폰 1.0.20 GroupPersonSheet). [messages] 는 차단 · 신고(report_target 'profile')의 문,
+ * [openConversation] 은 [메시지 보내기](그 사람과의 1:1 대화로 — 메시지 탭).
+ */
+class RankingsPersonDeps(val messages: MessagesStore, val openConversation: (String) -> Unit)
+
+object PersonSheetTags {
+    fun row(userID: String): String = "rankings-person:$userID"
+    const val NOTICE = "rankings-person-notice"
+}
+
+/** 사람 시트의 지금 장(사람 시트 → 신고 · 신고하고 차단 · 차단 확인). */
+private enum class PersonStep { Menu, Report, ReportAndBlock, Block }
+
+/** 사람별 순위 판(리그 판 [내 그룹]). [person] 이 있으면 내 줄이 아닌 줄을 눌러 사람 시트를 연다. */
 @Composable
-internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scope: CoroutineScope) {
+internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scope: CoroutineScope, person: RankingsPersonDeps? = null) {
     val colors = AingTheme.colors
     val people = store.people
     val group = store.peopleGroup
     val team = store.peopleTeamID
+    var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
     Column(Modifier.testTag(RankingsTags.PEOPLE)) {
         SectionHeader(RankingsText.peopleTitle(group?.name, people.weekKey, people.now)) {
             if (team != null) {
@@ -72,6 +110,7 @@ internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scop
             RankingsText.peopleNote, style = MaterialTheme.typography.bodySmall, color = colors.label2,
             modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 8.dp),
         )
+        notice?.let { InlineNotice(it, NoticeKind.Info, Modifier.padding(bottom = 8.dp).testTag(PersonSheetTags.NOTICE)) }
         val rows = if (team != null && people.teamID == team) people.ordered else emptyList()
         if (rows.isEmpty()) {
             EmptyCard(RankingsScreenRules.peopleEmpty(store)) { if (team != null) scope.launch { people.load(team) } }
@@ -81,17 +120,90 @@ internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scop
             InsetGroup(Modifier.clip(RoundedCornerShape(AingDimens.groupRadius))) {
                 rows.forEachIndexed { index, row ->
                     val isMe = RankingsScreenRules.isMe(row.person.userId, store.myUserID)
-                    PersonRow(people.displayRank(index, row), row, isMe, if (isMe) me else null, index == rows.lastIndex)
+                    // 〔다듬기 3〕 내 줄 · 그룹 문이 닫힌 동안은 누를 수 없다(사람 시트는 group 모드 화면에만).
+                    val opens = if (person != null && !isMe && store.groupsOpen && row.person.userId.isNotEmpty()) {
+                        { notice = null; picked = row.person.userId to personName(row) }
+                    } else null
+                    PersonRow(people.displayRank(index, row), row, isMe, if (isMe) me else null, index == rows.lastIndex, opens)
                 }
             }
         }
     }
+    val target = picked
+    if (person != null && target != null) {
+        PersonSheetHost(person, target.first, target.second, onDone = { line ->
+            picked = null
+            if (line != null) notice = line
+        })
+    }
 }
 
+/** 사람 시트 한 벌(아래 시트 하나 안에서 장을 바꾼다 — 사람 시트 · 신고 · 신고하고 차단 · 차단 확인). [onDone] 의 글은 화면에 세울 한 줄(없으면 null). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PersonRow(rank: Int, row: PersonRankRow, isMe: Boolean, me: RankingsMyFace?, isLast: Boolean) {
+private fun PersonSheetHost(deps: RankingsPersonDeps, userID: String, name: String, onDone: (String?) -> Unit) {
+    val messages = deps.messages
+    var step by remember(userID) { mutableStateOf(PersonStep.Menu) }
+    val scope = rememberCoroutineScope()
+    DisposableEffect(messages, userID) { onDispose { messages.reportSheetDidDisappear() } }
+    // 정지 판정은 서버 문 흐름이다 — 읽어 두어야 문이 바뀌면 시트가 다시 그려진다.
+    messages.context.serverGate.stateFlow.collectAsState().value
+    fun backToMenu() {
+        messages.reportSheetDidDisappear()
+        step = PersonStep.Menu
+    }
+    ModalPresenceMark()
+    ModalBottomSheet(
+        onDismissRequest = { if (!messages.isSendingReport) onDone(null) },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = AingTheme.colors.surface,
+    ) {
+        when (step) {
+            PersonStep.Menu -> GroupPersonSheet(
+                name = name,
+                onMessage = {
+                    onDone(null)
+                    deps.openConversation(userID)
+                },
+                onReport = { step = PersonStep.Report },
+                onBlock = { step = PersonStep.Block },
+                onReportAndBlock = { step = PersonStep.ReportAndBlock },
+                onClose = { onDone(null) },
+            )
+            PersonStep.Report, PersonStep.ReportAndBlock -> {
+                val andBlock = step == PersonStep.ReportAndBlock
+                GroupReportSheet(
+                    title = GroupReportText.profileTitle(name),
+                    isSending = messages.isSendingReport,
+                    notice = messages.reportNotice,
+                    andBlock = andBlock,
+                    suspended = messages.reportOpensFeedbackInstead,
+                    key = "profile:$userID:$andBlock",
+                    onSubmit = { reason, detail ->
+                        // 신고가 ok 로 돌아온 뒤에만 차단한다(스토어 한 곳 — submitProfileReport).
+                        scope.launch { if (messages.submitProfileReport(userID, reason, detail, alsoBlock = andBlock)) onDone(GroupReportText.done) }
+                    },
+                    onClose = ::backToMenu,
+                )
+            }
+            PersonStep.Block -> MessagesBlockConfirmSheet(
+                peerName = name,
+                onConfirm = {
+                    messages.blockPeer(userID)
+                    onDone(null)
+                },
+                onClose = ::backToMenu,
+            )
+        }
+    }
+}
+
+private fun personName(row: PersonRankRow): String = row.person.displayName?.takeIf { it.isNotEmpty() } ?: RankingsScreenText.unnamedPerson
+
+@Composable
+private fun PersonRow(rank: Int, row: PersonRankRow, isMe: Boolean, me: RankingsMyFace?, isLast: Boolean, onClick: (() -> Unit)? = null) {
     val colors = AingTheme.colors
-    val name = row.person.displayName?.takeIf { it.isNotEmpty() } ?: RankingsScreenText.unnamedPerson
+    val name = personName(row)
     val seconds = row.weekSeconds ?: 0
     RankRow(
         rank, isMine = isMe, isLast = isLast, faceBase = 30.dp, minHeight = 48.dp,
@@ -104,6 +216,8 @@ private fun PersonRow(rank: Int, row: PersonRankRow, isMe: Boolean, me: Rankings
                 Text(RankingsText.peopleValue(seconds), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
             }
         },
+        onClick = onClick,
+        tag = if (onClick != null) PersonSheetTags.row(row.person.userId) else null,
     )
 }
 

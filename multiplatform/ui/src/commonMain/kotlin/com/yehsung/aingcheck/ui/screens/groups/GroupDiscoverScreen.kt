@@ -1,6 +1,6 @@
 // 계약: server-contract.md §3-2 team_public_list · team_join_public · team_request_cancel · §3-11 report_target('team_name') · §13-7 (g1) ·
 //       WBS WP-07 '공개 찾기'(입력 멈춤 검색 · 쪽 넘김 · 줄마다 이름 · 인원 · 주 목표 · 승인제 배지 · [들어가기] · '그룹 이름 신고') · layout-B.md · 가정 A-27
-// 〔판 10 · WP-07〕 공개 그룹 찾기 화면. 판정 · 왕복은 [GroupDiscoverStore], 여기는 그리기와 신고 이유 고르기 대화상자만.
+// 〔판 10 · WP-07〕 공개 그룹 찾기 화면. 판정 · 왕복은 [GroupDiscoverStore], 여기는 그리기와 신고 시트([GroupReportSheet] — 다듬기 3)만.
 package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.foundation.background
@@ -16,16 +16,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.groups.GroupDiscoverStore
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.core.stores.groups.PublicGroupRowState
-import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.core.wire.models.GroupJoinPolicy
 import com.yehsung.aingcheck.core.wire.models.PublicGroupItem
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
@@ -62,6 +64,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.READABLE_WIDTH
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.launch
 
 /** 공개 목록 한 줄(그리기 값 — 순수). */
 data class DiscoverRowModel(
@@ -99,6 +102,7 @@ object GroupDiscoverRules {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupDiscoverScreen(store: GroupDiscoverStore, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val gate by store.groups.context.serverGate.stateFlow.collectAsState()
@@ -108,6 +112,8 @@ fun GroupDiscoverScreen(store: GroupDiscoverStore, onBack: () -> Unit, modifier:
     }
     val query = rememberStoreField(store.query) { store.queryChanged(it) }
     var reporting by rememberSaveable { mutableStateOf<String?>(null) }
+    var reportSending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val rows = store.items.map { GroupDiscoverRules.row(it, store.rowState(it), store.rowNotices[it.teamId], store.isCancelling(it.teamId)) }
     GroupDiscoverContent(
         query = query,
@@ -125,32 +131,42 @@ fun GroupDiscoverScreen(store: GroupDiscoverStore, onBack: () -> Unit, modifier:
         onBack = onBack,
         onJoin = { id -> store.items.firstOrNull { it.teamId == id }?.let { store.join(it) } },
         onCancel = { id -> store.items.firstOrNull { it.teamId == id }?.let { store.cancelRequest(it) } },
-        onReport = { reporting = it },
+        onReport = {
+            store.dismissNotice()
+            reporting = it
+        },
         onMore = { store.loadMore() },
         onRetry = { store.reload() },
         modifier = modifier,
     )
     val target = reporting?.let { id -> store.items.firstOrNull { it.teamId == id } }
     if (target != null) {
+        // 〔다듬기 3〕 이유 넷 + '기타' 직접 적기(200자) 시트 — 보냈으면(ok) 닫히고 결과 한 줄은 화면에 선다 · 거절이면 시트에 그 한 줄(아이폰 1.0.20).
         ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { reporting = null },
-            title = { Text(GroupListText.reportTitle) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("‘${GroupListText.name(target.name, target.nameHidden)}’", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                    Text(GroupListText.reportBody, style = MaterialTheme.typography.bodySmall)
-                    for (reason in ContentReportReason.entries) {
-                        TextButton(onClick = {
-                            reporting = null
-                            store.report(target, reason)
-                        }, modifier = Modifier.fillMaxWidth()) { Text(reason.label) }
+        ModalBottomSheet(
+            onDismissRequest = { if (!reportSending) reporting = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = AingTheme.colors.surface,
+        ) {
+            GroupReportSheet(
+                title = GroupListText.reportTitle,
+                isSending = reportSending,
+                notice = store.notice?.takeIf { store.noticeIsError },
+                quote = "‘${GroupListText.name(target.name, target.nameHidden)}’",
+                lede = GroupListText.reportBody,
+                suspended = gate.isSuspended,
+                key = "team_name:${target.teamId}",
+                onSubmit = { reason, detail ->
+                    reportSending = true
+                    scope.launch {
+                        val sent = store.report(target, reason, detail)
+                        reportSending = false
+                        if (sent) reporting = null
                     }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { reporting = null }) { Text(GroupListText.reportCancel) } },
-        )
+                },
+                onClose = { reporting = null },
+            )
+        }
     }
 }
 

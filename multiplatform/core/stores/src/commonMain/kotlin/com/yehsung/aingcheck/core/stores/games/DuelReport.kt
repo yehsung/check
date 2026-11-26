@@ -3,17 +3,15 @@
 package com.yehsung.aingcheck.core.stores.games
 
 import com.yehsung.aingcheck.core.net.reportTarget
-import com.yehsung.aingcheck.core.rules.text.BlockReportAction
-import com.yehsung.aingcheck.core.rules.text.BlockReportRules
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
-import com.yehsung.aingcheck.core.rules.text.ContentReportDetail
+import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.blockFailure
 import com.yehsung.aingcheck.core.stores.messages.blockPeer
 import com.yehsung.aingcheck.core.stores.messages.reportOpensFeedbackInstead
 import com.yehsung.aingcheck.core.stores.messages.submitReport
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
-import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.ReportTargetKind
 
 // 대결 화면의 [신고]·[차단] 입구(판 화면 · 끝난 판 · 기다리는 방 줄 — SF-11). 신고 시트 · 차단 확인은 메시지 탭과 같은 것을 쓰고,
@@ -42,15 +40,11 @@ object DuelReportRoute {
     /** group 모드면 `report_target`, 아니면 `report_content`(가정 A-25). */
     fun usesReportTarget(isGroupMode: Boolean): Boolean = isGroupMode
 
-    /** `report_target` 거절 → 시트에 세울 한 줄(null = 보냈다). 모르는 낱말은 일반 실패로 접는다. */
-    fun notice(status: String?): String? = when (RPCStatus.recognized(status, com.yehsung.aingcheck.core.wire.models.RPCStatusWords.reportTarget)) {
-        RPCStatus.ok -> null
-        RPCStatus.invalidReason -> BlockReportText.reportReasonRequired
-        RPCStatus.tooLong -> BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength)
-        RPCStatus.rateLimit -> BlockReportText.reportRateLimited
-        RPCStatus.unauthorized -> BlockReportRules.notice(com.yehsung.aingcheck.core.rules.text.BlockReportFailure.rejected, BlockReportAction.report)
-        else -> BlockReportRules.notice(com.yehsung.aingcheck.core.rules.text.BlockReportFailure.rejected, BlockReportAction.report)
-    }
+    /**
+     * `report_target` 거절 → 시트에 세울 한 줄(null = 보냈다). 〔다듬기 3〕 그룹 길 신고 한 벌([GroupReportText] 표): rate_limit '오늘은 더 신고할 수 없어요' ·
+     * invalid '지금은 할 수 없어요' · 그 밖(invalid_reason · too_long · unauthorized · 모르는 낱말 · 본문 없음) '잠시 뒤 다시 시도해 주세요'.
+     */
+    fun notice(status: String?): String? = GroupReportText.refusal(status)
 }
 
 /**
@@ -75,31 +69,33 @@ suspend fun MessagesStore.submitDuelReport(
         reportNotice = BlockReportText.reportReasonRequired
         return false
     }
-    if (!ContentReportDetail.isWithinLimit(detail)) {
-        reportNotice = BlockReportText.reportDetailOverflow(ContentReportDetail.maxLength)
+    // 〔다듬기 3〕 group 길은 '기타'일 때만 직접 적기를 잰다 · 싣는다(200자 — 넘치면 보내지 않고 자르지 않는다).
+    GroupReportRules.overflowNotice(reason, detail)?.let {
+        reportNotice = it
         return false
     }
     val generation = context.generation
     isSendingReport = true
     reportNotice = null
     val service = context.service
+    val payload = GroupReportRules.detailPayload(reason, detail)
     val response = try {
         context.withSessionRetry { session ->
             service.reportTarget(
                 session.accessToken, kind = target.kind, targetUserID = target.peerID, ref = target.ref,
-                reason = reason.rawValue, detail = ContentReportDetail.payload(detail),
+                reason = reason.rawValue, detail = payload,
             )
         }
     } catch (error: Throwable) {
         if (generation != context.generation) return false
         isSendingReport = false
-        BlockReportRules.notice(blockFailure(error), BlockReportAction.report)?.let { reportNotice = it }
+        GroupReportText.failure(blockFailure(error))?.let { reportNotice = it }
         return false
     }
     if (generation != context.generation) return false
     isSendingReport = false
-    // 함수가 없는 서버(group 인데 묶음이 덜 올라간 창) — 사람 신고로 한 번 접는다.
-    if (response == null) return submitReport(target.peerID, reason, detail, null, alsoBlock)
+    // 함수가 없는 서버(group 인데 묶음이 덜 올라간 창) — 사람 신고로 한 번 접는다(숨은 칸의 글은 싣지 않는다).
+    if (response == null) return submitReport(target.peerID, reason, payload ?: "", null, alsoBlock)
     val notice = DuelReportRoute.notice(response.status)
     if (notice != null) {
         reportNotice = notice
@@ -107,7 +103,7 @@ suspend fun MessagesStore.submitDuelReport(
     }
     // report_target 에는 차단 칸이 없다 — 확인을 지난 시트의 '신고하면서 차단'이므로 차단 문을 바로 부른다(낙관적으로 숨긴다).
     if (alsoBlock) blockPeer(target.peerID)
-    blockNotice = BlockReportText.reportSentNotice
+    blockNotice = GroupReportText.done
     blockNoticeIsError = false
     return true
 }

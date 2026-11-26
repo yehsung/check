@@ -5,13 +5,17 @@
 // 〔판 10 · WP-18〕 새 푸시 아홉(계약 §5-2 · G07 · 07a 초안 — kind 글자 = 채널 id): 그룹 대화방 · 그룹 가입 요청 · 그룹 가입 결과 · 대결 신청 여섯.
 // 중요도는 대화방 · 신청 HIGH, 결과 DEFAULT. 앱 안 토글은 대화방 하나(PushPrefs 에 `team_chat` 칸이 있는 것 — 설정 화면 종류 표가 정한다),
 // 나머지는 시스템 채널로만 끈다. `report_admin` 은 채널을 만들지 않는다(A-18 — 운영 화면이 없어 판정이 버린다).
-// 그룹 셋은 group 모드에서만 오지만 채널은 시작할 때 모두 만든다(멱등 — 켜는 날 앱을 다시 켜지 않아도 받는다).
+// 〔다듬기 3 · 대표 DV-09〕 그룹 셋('그룹 대화방' · '그룹 가입 요청' · '그룹 가입 결과')은 **그룹 화면 문이 열릴 때** 만든다 — 시작할 때 만들면 legacy(켜는 날 전)에도
+// 시스템 알림 설정에 '그룹' 글자가 보인다. 한 번 만들면 지우지 않는다(되돌리는 날에도 — 사용자가 바꾼 설정을 잃지 않게). 그 채널 푸시가 먼저 와도
+// 게시 직전에 만든다([NotificationChannels.ensureFor] — NotificationPoster). 대결 신청 여섯은 이름에 '그룹'이 없어 시작할 때 그대로 만든다.
 package com.yehsung.aingcheck.android.push
 
 import android.content.Context
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import com.yehsung.aingcheck.android.routing.AingDuelGame
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 /** 알림 중요도(android.app.NotificationManager.IMPORTANCE_* 와 같은 값 — 순수 시험이 Android 없이 닿게 숫자로 둔다). */
 enum class ChannelImportance(val value: Int) {
@@ -29,6 +33,8 @@ enum class AingChannel(
     val prefsKey: String?,
     /** 〔WP-18〕 대결 신청 채널이면 그 게임(받은 신청 라우트 `<게임>/invite/<id>`). */
     val duelGame: AingDuelGame? = null,
+    /** 〔다듬기 3〕 그룹 채널 — 시작할 때가 아니라 그룹 화면 문이 열릴 때(또는 그 푸시를 게시하기 직전에) 만든다(DV-09). */
+    val groupGated: Boolean = false,
 ) {
     MESSAGE("message", "메시지", "누가 나에게 메시지를 보내면", ChannelImportance.HIGH, "message"),
     GOMOKU_INVITE("gomoku_invite", "오목 신청", "누가 오목 대결을 신청하면", ChannelImportance.HIGH, "gomoku_invite"),
@@ -37,9 +43,9 @@ enum class AingChannel(
     WORK_CHECK("work_check", "근무 확인", "폰으로 연 근무를 오래 확인하지 않으면", ChannelImportance.HIGH, null),
 
     // ---- 〔판 10 · WP-18〕 그룹 셋(group 모드에서만 온다)
-    TEAM_CHAT("team_chat", "그룹 대화방", "내 그룹 대화방에 새 글이 오면", ChannelImportance.HIGH, "team_chat"),
-    TEAM_JOIN_REQUEST("team_join_request", "그룹 가입 요청", "내가 관리하는 그룹에 가입 요청이 오면", ChannelImportance.HIGH, "team_join_request"),
-    TEAM_JOIN_RESULT("team_join_result", "그룹 가입 결과", "보낸 가입 요청이 승인되거나 거절되면", ChannelImportance.DEFAULT, "team_join_result"),
+    TEAM_CHAT("team_chat", "그룹 대화방", "내 그룹 대화방에 새 글이 오면", ChannelImportance.HIGH, "team_chat", groupGated = true),
+    TEAM_JOIN_REQUEST("team_join_request", "그룹 가입 요청", "내가 관리하는 그룹에 가입 요청이 오면", ChannelImportance.HIGH, "team_join_request", groupGated = true),
+    TEAM_JOIN_RESULT("team_join_result", "그룹 가입 결과", "보낸 가입 요청이 승인되거나 거절되면", ChannelImportance.DEFAULT, "team_join_result", groupGated = true),
 
     // ---- 〔판 10 · WP-18〕 대결 신청 여섯(오목 · 체스는 위). 체스와 같이 누르기만 — [수락] 없음(A-17). [수락]은 오목 하나.
     TETRIS_INVITE("tetris_invite", "테트리스 신청", "누가 테트리스 대결을 신청하면", ChannelImportance.HIGH, "tetris_invite", AingDuelGame.TETRIS),
@@ -55,11 +61,39 @@ enum class AingChannel(
 }
 
 object NotificationChannels {
-    /** 채널을 모두 만든다(멱등 — 같은 id 로 다시 만들면 이름·설명만 갱신되고 사용자가 바꾼 중요도는 남는다). */
-    fun ensure(context: Context) {
+    /** 시작할 때 만드는 채널(판 9 다섯 + 대결 신청 여섯 — 이름에 '그룹'이 없다). */
+    val startChannels: List<AingChannel> = AingChannel.entries.filter { !it.groupGated }
+
+    /** 그룹 화면 문이 열릴 때 만드는 채널(그룹 대화방 · 가입 요청 · 가입 결과). */
+    val groupChannels: List<AingChannel> = AingChannel.entries.filter { it.groupGated }
+
+    /**
+     * 시작할 때 만드는 채널을 만든다(멱등 — 같은 id 로 다시 만들면 이름·설명만 갱신되고 사용자가 바꾼 중요도는 남는다).
+     * 〔다듬기 3〕 그룹 셋은 여기서 만들지 않는다([ensureGroup]) — legacy 시스템 설정에 '그룹' 글자가 보이지 않게(DV-09).
+     */
+    fun ensure(context: Context) = create(context, startChannels)
+
+    /** 〔다듬기 3〕 그룹 셋을 만든다(그룹 화면 문이 열렸다 — 멱등 · 지우지 않는다). */
+    fun ensureGroup(context: Context) = create(context, groupChannels)
+
+    /** 〔다듬기 3〕 게시 직전: 그 채널이 아직 없으면 만든다(그룹 문을 알기 전에 그룹 푸시가 먼저 와도 버려지지 않게). */
+    fun ensureFor(context: Context, channel: AingChannel) {
         val manager = NotificationManagerCompat.from(context)
-        manager.createNotificationChannelsCompat(
-            AingChannel.entries.map { channel ->
+        if (manager.getNotificationChannelCompat(channel.id) == null) create(context, listOf(channel))
+    }
+
+    /**
+     * 〔다듬기 3〕 그룹 화면 문([groupsOpen] — 서버 문 `groupsOpen`, 글자 문 DV-09 와 같은 값)이 처음 열리는 순간 [ensure] 를 한 번 부른다.
+     * 그 뒤로는 따라가지 않는다(만든 채널은 지우지 않으므로 닫혀도 할 일이 없다). 수집은 부르는 쪽 범위(앱 mainScope)가 쥔다.
+     */
+    suspend fun followGroupGate(groupsOpen: Flow<Boolean>, ensure: () -> Unit) {
+        groupsOpen.first { it }
+        ensure()
+    }
+
+    private fun create(context: Context, channels: List<AingChannel>) {
+        NotificationManagerCompat.from(context).createNotificationChannelsCompat(
+            channels.map { channel ->
                 NotificationChannelCompat.Builder(channel.id, channel.importance.value)
                     .setName(channel.title)
                     .setDescription(channel.description)

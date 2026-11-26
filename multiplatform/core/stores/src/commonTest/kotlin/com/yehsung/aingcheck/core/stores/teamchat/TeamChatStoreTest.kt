@@ -654,7 +654,15 @@ class TeamChatStoreTest {
             sorted(e.last("report_target").bodyText),
         )
         assertEquals(0, e.count("report_content"))
-        assertEquals(TeamChatText.reportSent, e.store.notice)
+        assertEquals("신고를 받았어요 · 운영자가 확인해요", e.store.notice)
+        // 〔다듬기 3〕 직접 적기는 '기타'일 때만 · 200자 넘침은 보내지 않는다.
+        assertTrue(e.store.report(TEAM_A, row, ContentReportReason.harassment, "숨은 글"))
+        assertFalse("p_detail" in e.last("report_target").bodyText, "'기타'가 아닌데 직접 적기를 실었다")
+        assertFalse(e.store.report(TEAM_A, row, ContentReportReason.other, "가".repeat(201)))
+        assertEquals(2, e.count("report_target"), "200자를 넘긴 글을 보냈다")
+        assertEquals("자세한 내용은 200자까지예요", e.store.notice)
+        assertTrue(e.store.report(TEAM_A, row, ContentReportReason.other, " 사진이 이상해요 "))
+        assertEquals("사진이 이상해요", kotlinx.serialization.json.Json.parseToJsonElement(e.last("report_target").bodyText).jsonObject["p_detail"]?.jsonPrimitive?.content)
         e.h.assertClean()
     }
 

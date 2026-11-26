@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -66,8 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.yehsung.aingcheck.core.rules.text.BlockReportRules
-import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
@@ -78,18 +75,17 @@ import com.yehsung.aingcheck.core.stores.teamchat.TeamChatRowModel
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoLayout
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoText
-import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.core.wire.models.MessagePhotoAttachment
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatTags
 import com.yehsung.aingcheck.ui.screens.messages.BindFieldToStore
 import com.yehsung.aingcheck.ui.screens.messages.ComposerInputRules
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoHooks
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoViewer
-import com.yehsung.aingcheck.ui.screens.messages.SuspendedReportPanel
 import com.yehsung.aingcheck.ui.screens.messages.rememberFieldStoreSync
 import com.yehsung.aingcheck.ui.screens.messages.rememberPhotoBitmap
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
@@ -629,56 +625,24 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
 
 private fun gateOf(store: TeamChatStore) = store.context.serverGate
 
-/** 글 신고 시트(report_target 'team_chat') — 1:1 신고와 같은 사유 넷 · 자세히(선택). */
+/**
+ * 글 신고 시트(report_target 'team_chat') — 〔다듬기 3〕 그룹 길 신고 한 벌([GroupReportSheet]): 제목 '이 글을 신고할까요?' · 이유 넷 ·
+ * '기타'면 직접 적기(200자 — 넘치면 보내지 않음). 정지된 계정은 제보 탭 안내.
+ */
 @Composable
 private fun TeamChatReportSheet(store: TeamChatStore, teamID: String, target: TeamChatRowModel, onDone: () -> Unit) {
-    val colors = AingTheme.colors
-    var reasonRaw by rememberSaveable(target.messageID) { mutableStateOf<String?>(null) }
-    val reason = reasonRaw?.let { raw -> ContentReportReason.entries.firstOrNull { it.rawValue == raw } }
-    val detail = rememberTextFieldState()
     val scope = rememberCoroutineScope()
-    val canSubmit = BlockReportRules.canSubmitReport(reason != null, detail.text.toString(), store.isReporting)
-    Column(Modifier.fillMaxWidth().background(colors.surface).testTag(TeamChatTags.REPORT_SHEET)) {
-        SheetHeader(TeamChatText.reportTitle, { if (!store.isReporting) onDone() }, enabled = !store.isReporting)
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
-        ) {
-            // 〔판 10 · WP-17〕 정지된 계정은 신고 대신 제보 탭(1:1 신고 시트와 같은 판 — 서버 문이 바뀌면 다시 그린다).
-            if (gateOf(store).stateFlow.collectAsState().value.isSuspended) {
-                SuspendedReportPanel(onDone)
-                return@Column
-            }
-            Text(TeamChatText.reportLede, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-            Text(BlockReportText.reportReasonHeader, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-            for (r in ContentReportReason.entries) {
-                val selected = r == reason
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.RadioButton) { reasonRaw = r.rawValue },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AingIcon(if (selected) AppIcon.CheckCircleFill else AppIcon.Circle, null, size = 20.dp, tint = if (selected) colors.accent else colors.label3)
-                    Text(r.label, style = MaterialTheme.typography.bodyLarge, color = colors.label)
-                }
-            }
-            Text(BlockReportText.reportDetailHeader, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-            Box(Modifier.fillMaxWidth().background(colors.background, RoundedCornerShape(10.dp)).padding(12.dp)) {
-                AingTextInput(state = detail, placeholder = BlockReportText.reportDetailPlaceholder,
-                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 2, maxHeightInLines = 5))
-            }
-            store.notice?.takeIf { store.noticeIsError }?.let { InlineNotice(it, NoticeKind.Warning) }
-            Text(BlockReportText.reviewPromise, style = MaterialTheme.typography.labelSmall, color = colors.label3)
-            AingButton(
-                if (store.isReporting) BlockReportText.reportSending else BlockReportText.reportSubmit,
-                {
-                    scope.launch { if (store.report(teamID, target, reason, detail.text.toString())) onDone() }
-                },
-                modifier = Modifier.testTag(TeamChatTags.REPORT_SUBMIT),
-                fillsWidth = true,
-                enabled = canSubmit,
-                isBusy = store.isReporting,
-            )
-        }
+    val suspended = gateOf(store).stateFlow.collectAsState().value.isSuspended
+    Box(Modifier.fillMaxWidth().testTag(TeamChatTags.REPORT_SHEET)) {
+        GroupReportSheet(
+            title = TeamChatText.reportTitle,
+            isSending = store.isReporting,
+            notice = store.notice?.takeIf { store.noticeIsError },
+            lede = TeamChatText.reportLede,
+            suspended = suspended,
+            key = "team_chat:$teamID:${target.messageID}",
+            onSubmit = { reason, detail -> scope.launch { if (store.report(teamID, target, reason, detail)) onDone() } },
+            onClose = { if (!store.isReporting) onDone() },
+        )
     }
 }

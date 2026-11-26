@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsBoardRestore
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsMyFace
+import com.yehsung.aingcheck.ui.screens.rankings.RankingsPersonDeps
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsScreen
 
 /**
@@ -27,7 +28,14 @@ import com.yehsung.aingcheck.ui.screens.rankings.RankingsScreen
  * @param me 내 행 얼굴(조립이 나 탭·지금 탭·위젯 스냅숏에서 만든다 — RankingsScreenRules.myFace).
  */
 @Composable
-fun RankingsRouteScreen(store: RankingsStore, boardArg: String, me: RankingsMyFace, modifier: Modifier = Modifier) {
+fun RankingsRouteScreen(
+    store: RankingsStore,
+    boardArg: String,
+    me: RankingsMyFace,
+    modifier: Modifier = Modifier,
+    /** 〔다듬기 3〕 사람별 순위 줄의 사람 시트(차단 · 신고 문 = 메시지 스토어 · [메시지 보내기] = 1:1 대화). */
+    person: RankingsPersonDeps? = null,
+) {
     val scope = rememberCoroutineScope()
     // 사용자가 고른 판(프로세스 죽음 뒤에도 남는다). null = 아직 안 골랐다 → 인자(딥링크)가 정한다.
     var saved by rememberSaveable { mutableStateOf<String?>(null) }
@@ -49,5 +57,6 @@ fun RankingsRouteScreen(store: RankingsStore, boardArg: String, me: RankingsMyFa
         },
         modifier = modifier,
         isPhone = true,
+        person = person,
     )
 }

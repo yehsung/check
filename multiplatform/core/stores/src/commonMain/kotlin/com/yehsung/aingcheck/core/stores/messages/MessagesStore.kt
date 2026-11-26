@@ -909,10 +909,17 @@ class MessagesStore(
     // ---------------------------------------------------------------- 〔판 10 · WP-17〕 폰 집중 켜고 끄기
 
     /**
-     * 폰이 집중을 켜고 끌 수 있나 — 폰 조립([focusSendGate] — Windows 동결 조립은 끔) · 로그인 · 서버에 함수가 없다고 듣지 않았다([focusToggleAvailable] ≠ false).
-     * 나 탭 설정 스위치 · 대화 [끄기] · 대화 목록 위 [끄기] 가 모두 이것 하나를 본다(짝 게이트 — 스토어 [setMyFocusMode] 도 같은 판정으로 막는다).
+     * 폰이 집중을 켜고 끌 수 있나 — 폰 조립([focusSendGate] — Windows 동결 조립은 끔) · 로그인 · 서버 묶음이 `set_focus_mode` 를 실었다
+     * ([focusFunctionBundled] — 〔WP-19〕 G06 부터) · 서버에 함수가 없다고 듣지 않았다([focusToggleAvailable] ≠ false).
+     * 나 탭 설정 스위치 · 지금 탭 [집중] · 대화 [끄기] · 대화 목록 위 [끄기] 가 모두 이것 하나를 본다(짝 게이트 — 스토어 [setMyFocusMode] 도 같은 판정으로 막는다).
      */
-    val canToggleFocusMode: Boolean get() = focusSendGate && isSignedIn && focusToggleAvailable != false
+    val canToggleFocusMode: Boolean get() = focusSendGate && isSignedIn && focusFunctionBundled && focusToggleAvailable != false
+
+    /**
+     * 〔판 10 · WP-19〕 `set_focus_mode` 는 서버 묶음 G06 부터 있다(계약 §10-2 · ◇41 `server_bundle`). 그 전 서버에 단추를 세우면 누를 때마다 PGRST202 를
+     * 한 번 맞고서야 숨는다 — 서버 문이 말하는 묶음 번호(로그인 뒤 `app_bootstrap` 이 이긴다)가 6 이상일 때만 세운다. 모르면(null — 옛 서버 · 아직 못 받음) 숨긴다.
+     */
+    val focusFunctionBundled: Boolean get() = (context.serverGate.state.serverBundle ?: 0) >= FOCUS_FUNCTION_BUNDLE
 
     /** 나 탭 → 설정 '집중 모드' 스위치를 세울까(= [canToggleFocusMode]). 값을 모르면([myFocusMode] null) 스위치는 끈 채 잠긴다 — 지어내지 않는다. */
     val showsFocusModeSwitch: Boolean get() = canToggleFocusMode
@@ -1842,6 +1849,9 @@ class MessagesStore(
     val pendingLocalPokeArrivalCount: Int get() = runtime.pokeLocalArrivalSerials.size
 
     companion object {
+        /** 〔WP-19〕 `set_focus_mode` 가 실린 서버 묶음(G06 — 계약 §10-2). */
+        const val FOCUS_FUNCTION_BUNDLE: Long = 6
+
         /**
          * 소비한 메시지 행 → 대화 한 줄(순수, Swift `consumedMessageEntries`). 옮김 규칙은 이력 행과 같다(본문 정규화 · 보이는 글자 없음 버림 ·
          * 빈 id · 보낸이 없음 버림 · 이름 폴백). 받은 말이므로 `isUnread` 는 서버가 읽음을 알면 true, 모르면 null(옛 서버 — 도장 규칙).

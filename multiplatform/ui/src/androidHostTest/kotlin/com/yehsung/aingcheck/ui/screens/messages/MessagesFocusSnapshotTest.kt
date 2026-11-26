@@ -52,6 +52,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.ScreenArt
 import com.yehsung.aingcheck.ui.screens.session.kit.ScreenFrame
 import com.yehsung.aingcheck.ui.screens.session.kit.ScreenHarness
 import com.yehsung.aingcheck.ui.screens.session.kit.ScreenSnapshots
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -79,7 +80,18 @@ class MessagesFocusSnapshotTest {
     private val hangyeol = "d0000000-0000-4000-8000-0000000000b1"
     private val sora = "d0000000-0000-4000-8000-0000000000b2"
     private val harin = "d0000000-0000-4000-8000-0000000000b5"
-    private val harness = ScreenHarness("messages", AndroidSnapshots.repoRoot).also { it.signIn() }
+    // 〔WP-19〕 폰 집중 단추는 `set_focus_mode` 가 실린 서버 묶음(G06)에서만 선다 — 로그인 때 받는 서버 문을 그 묶음으로.
+    private val harness = ScreenHarness("messages", AndroidSnapshots.repoRoot).also { h ->
+        h.override = { _, path, _ -> focusBundle(path) }
+        h.signIn()
+    }
+
+    private fun focusBundle(path: String): Pair<Int, String>? =
+        if (path == "/rest/v1/rpc/" + ServerModeFixtures.APP_BOOTSTRAP) {
+            200 to ServerModeFixtures.withServerBundle(ServerModeFixtures.appBootstrapLegacy, ServerModeFixtures.FOCUS_BUNDLE)
+        } else {
+            null
+        }
     private val art = ScreenArt.bundledOnly()
 
     /** 폰 조립과 같은 게이트 켠 스토어 · 기준선용 게이트 끈 스토어(Windows 조립). */
@@ -121,7 +133,7 @@ class MessagesFocusSnapshotTest {
                     404 to """{"code":"PGRST202","message":"Could not find the function public.set_focus_mode(p_on) in the schema cache"}"""
                 method == "GET" && path == "/rest/v1/profiles" && query.contains("select=focus_mode") ->
                     if (myFocus == null) null else 200 to """[{"focus_mode":$myFocus}]"""
-                else -> null
+                else -> focusBundle(path)
             }
         }
         harness.onStore {

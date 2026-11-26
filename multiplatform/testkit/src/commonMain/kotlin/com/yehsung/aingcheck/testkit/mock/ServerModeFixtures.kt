@@ -32,6 +32,12 @@ object ServerModeFixtures {
         TestServerMode.group -> appBootstrapGroup
     }
 
+    /** 〔WP-19〕 서버 묶음 표시(◇41 `server_bundle`)만 바꾼 본문 — G06 뒤 기능(`set_focus_mode` 등)을 legacy 에서 재는 시험. */
+    fun withServerBundle(body: String, bundle: Int): String = body.replace(Regex("\"server_bundle\":\\d+"), "\"server_bundle\":$bundle")
+
+    /** `set_focus_mode` 가 실린 묶음(G06 — 계약 §10-2). */
+    const val FOCUS_BUNDLE: Int = 6
+
     /** 하네스 기본 응답 한 줄: `app_bootstrap` 이면 그 모드의 본문, 아니면 null(다음 기본으로). */
     fun bootstrapBody(r: RecordedRequest, mode: TestServerMode = TestServerMode.legacy): String? =
         if (r.rpcName == APP_BOOTSTRAP) appBootstrap(mode) else null

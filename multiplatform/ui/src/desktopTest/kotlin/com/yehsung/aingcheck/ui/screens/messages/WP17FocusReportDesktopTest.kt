@@ -100,8 +100,9 @@ class WP17FocusReportDesktopTest {
                 r.rpcName == "mark_conversation_read" -> """{"status":"ok","advanced":true,"unread":0,"poke_advanced":true,"poke_unread":0}"""
                 r.rpcName == "message_page" -> "[]"
                 r.rpcName == "app_user_directory" -> "[]"
-                suspended && r.rpcName == ServerModeFixtures.APP_BOOTSTRAP ->
-                    ServerModeFixtures.appBootstrap(mode).replace("\"suspended\":null", "\"suspended\":{\"until\":null,\"reason\":\"욕설\"}")
+                // 〔WP-19〕 `set_focus_mode` 가 실린 서버 묶음(G06)이어야 폰 집중 단추가 선다.
+                r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> ServerModeFixtures.withServerBundle(ServerModeFixtures.appBootstrap(mode), ServerModeFixtures.FOCUS_BUNDLE)
+                    .let { if (suspended) it.replace("\"suspended\":null", "\"suspended\":{\"until\":null,\"reason\":\"욕설\"}") else it }
                 r.method == "GET" && r.path == "/rest/v1/profiles" && r.query.any { it.second == "focus_mode" } -> """[{"focus_mode":$myFocus}]"""
                 else -> null
             }

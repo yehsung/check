@@ -474,7 +474,8 @@ struct NowStatusSection: View {
         if let card = store.myCard(now: now) {
             NowStatusCard(card: card, characterID: store.displayedCharacterID, streakDays: store.myStreakDays,
                           onEditGoal: store.canEditGoalHere ? onEditGoal : nil)
-        } else if store.teamLoadState == .failed {
+        } else if store.teamLoadState == .failed || (store.isPersonalInGroupMode && store.personalWorkFetchedAt != nil) {
+            // 〔1.0.20〕 개인: 내 근무를 물었는데 서버가 모른다(함수 없음) — 도는 요청이 없는데 "불러오는 중"을 남기지 않는다.
             // 시도는 끝났는데 모른다(오프라인 · 5xx) — 도는 요청이 없는데 "불러오는 중"을 남기지 않는다.
             NowUnavailableRow(title: NowText.statusUnavailableTitle, isRetrying: store.isRefreshing) { store.refresh() }
         } else {

@@ -52,7 +52,7 @@ final class MobileAppleAuthorizer: NSObject, MobileAppleAuthorizing, ASAuthoriza
         // 앞 요청이 남아 있으면 '닫음'으로 끝낸다(기다리던 쪽이 영원히 매달리지 않게).
         finish(.success(nil))
         let request = ASAuthorizationAppleIDProvider().createRequest()
-        request.requestedScopes = []
+        request.requestedScopes = [.email]   // 로그인 단추와 같은 범위(위 주석)
         request.nonce = nonceSHA256
         let controller = ASAuthorizationController(authorizationRequests: [request])
         controller.delegate = self
@@ -107,7 +107,9 @@ struct MobileSocialButtons: View {
     var body: some View {
         VStack(spacing: MobileTheme.space2) {
             SignInWithAppleButton(.continue) { request in
-                request.requestedScopes = []
+                // 메일 범위는 꼭 묻는다 — 맥 · 안드로이드 브라우저 흐름(GoTrue 기본 'email name')과 같게. 사람은 애플 시트에서
+                // '이메일 가리기'를 고를 수 있다. 메일 없는 애플 토큰은 로그인 서버 · 가입 트리거가 받지 않을 수 있다.
+                request.requestedScopes = [.email]
                 request.nonce = social.beginApple()
             } onCompletion: { result in
                 Task { @MainActor in

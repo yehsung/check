@@ -280,6 +280,8 @@ struct V1020SocialAccountDeletionTests {
         let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSocialViews.swift")
         #expect(views.contains("ASAuthorizationController(authorizationRequests: [request])") && views.contains("request.nonce = nonceSHA256"))
         #expect(views.contains("authorizationCode"), "애플이 준 코드를 버린다(연결 끊기를 못 한다)")
+        #expect(views.components(separatedBy: "request.requestedScopes = [.email]").count - 1 == 2,
+                "애플 로그인 단추 · 삭제 전 다시 확인 둘 다 메일 범위를 묻지 않는다(브라우저 흐름과 갈리고, 메일 없는 토큰은 서버가 안 받을 수 있다)")
         let session = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSessionStore.swift")
         let social = try #require(session.range(of: "func deleteSocialAccount("))
         let body = session[social.upperBound...]

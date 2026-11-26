@@ -294,6 +294,7 @@ struct TugMatchView: View {
             Text(n > 0 ? "\(n)" : TugNoticeText.go)
                 .font(.system(size: 72, weight: .heavy, design: .rounded))
                 .shadow(radius: 8)
+                .offset(y: -40)   // 줄 · 리본 위에 겹치지 않게
         case .playing:
             if shot.waitingForResult {
                 banner(TugNoticeText.judging, sub: nil)

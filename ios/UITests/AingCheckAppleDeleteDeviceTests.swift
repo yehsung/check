@@ -97,48 +97,83 @@ final class AingCheckAppleDeleteDeviceTests: XCTestCase {
 
         let appleButton = app.buttons["애플로 계속하기"]
         let tabBar = app.tabBars.firstMatch
-        guard let first = waitAny([appleButton, tabBar], timeout: 30) else {
-            XCTFail("로그인 화면도 탭도 안 보인다"); return
+        let nicknameTitle = app.staticTexts["별명을 정해 주세요"]
+        guard let first = waitAny([nicknameTitle, appleButton, tabBar], timeout: 30) else {
+            XCTFail("로그인 화면도 탭도 별명 화면도 안 보인다"); return
         }
-        if first == tabBar {
+        // 별명 화면 = 방금 소셜로 만들고 가입 단계를 안 끝낸 계정(지난 시험이 만든 것 — 키체인 세션은 재설치에도 남는다). 거기서 이어 간다.
+        // 탭이 먼저 잡혀도 별명 화면이 늦게 뜰 수 있어 잠깐 더 본다. 가입을 마친 계정(탭만 보임)이면 진짜 계정일 수 있어 멈춘다.
+        let resumesPending = first == nicknameTitle || (first == tabBar && nicknameTitle.waitForExistence(timeout: 8))
+        if first == tabBar && !resumesPending {
             step("ABORT already-signed-in")
             XCTFail("이미 로그인된 계정이 있다 — 진짜 계정을 건드리지 않으려고 멈춘다"); return
         }
 
-        // ① 애플로 가입(사람: Face ID)
-        appleButton.tap()
-        step("apple-sheet-1 shown — waiting for Face ID")
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
-        tryHideMyEmail()
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        tapSheetContinue(app)
+        var afterSignIn: XCUIElement = nicknameTitle
+        if resumesPending {
+            step("resume pending social account (nickname screen)")
+        } else {
+            // ① 애플로 가입(사람: 암호 또는 Face ID)
+            appleButton.tap()
+            step("apple-sheet-1 shown — waiting for Face ID")
+            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            tryHideMyEmail()
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            tapSheetContinue(app)
 
-        let nicknameTitle = app.staticTexts["별명을 정해 주세요"]
-        // 앱의 실패 한 줄(애플이 오류를 주었거나 교환 실패) — 30분을 기다리지 않고 바로 멈춘다(원인은 앱 로그 'social failed').
-        let signInFailed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "로그인하지 못했어요")).firstMatch
-        guard let afterSignIn = waitAny([nicknameTitle, tabBar, signInFailed], timeout: 60 * 30) else {
-            step("TIMEOUT sign-in"); XCTFail("30분 안에 애플 로그인이 끝나지 않았다"); return
-        }
-        if afterSignIn == signInFailed {
-            step("SIGNIN FAILED notice shown")
-            XCTFail("앱이 애플 로그인을 마치지 못했다(앱 로그 social failed 참고)"); return
+            // 앱의 실패 한 줄(애플이 오류를 주었거나 교환 실패) — 30분을 기다리지 않고 바로 멈춘다(원인은 앱 로그 'social failed').
+            let signInFailed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "로그인하지 못했어요")).firstMatch
+            guard let landed = waitAny([nicknameTitle, tabBar, signInFailed], timeout: 60 * 30) else {
+                step("TIMEOUT sign-in"); XCTFail("30분 안에 애플 로그인이 끝나지 않았다"); return
+            }
+            if landed == signInFailed {
+                step("SIGNIN FAILED notice shown")
+                XCTFail("앱이 애플 로그인을 마치지 못했다(앱 로그 social failed 참고)"); return
+            }
+            afterSignIn = landed
         }
         step("signed-in")
 
+        // 알림 설명 시트('알림을 켜 둘까요?')가 별명 화면 위에 겹쳐 뜰 수 있다 — 보이면 '나중에'.
+        func dismissPushPrimer() {
+            let later = app.buttons["나중에"]
+            if later.waitForExistence(timeout: 3) && later.isHittable { later.tap(); step("push-primer later") }
+        }
+        // 탭 막대는 별명 화면 뒤에도 먼저 잡힌다(11-27 02:01) — 별명 화면이 늦게 떠도 놓치지 않게 잠깐 더 본다.
+        var needsProfile = afterSignIn == nicknameTitle
+        if !needsProfile { needsProfile = nicknameTitle.waitForExistence(timeout: 10) }
+        dismissPushPrimer()
+
         // ② 별명 · 만 14세 · 약관(처음 소셜 로그인일 때만)
-        if afterSignIn == nicknameTitle {
+        if needsProfile {
+            XCTAssertTrue(nicknameTitle.waitForExistence(timeout: 10))
             let field = app.textFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 10))
             field.tap()
             field.typeText("시험애플\(Int.random(in: 100...999))")
-            control(app, startingWith: "만 14세 이상이에요").tap()
-            control(app, startingWith: "이용약관과 개인정보 처리방침에 동의해요").tap()
-            control(app, startingWith: "시작하기").tap()
+            // 키보드가 올라오는 동안 누른 체크가 빗나간다(11-27 02:04 — 14세 줄만 안 켜짐). 자리 잡을 때까지 기다리고, 켜졌는지(선택 특성) 보며 누른다.
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            func ensureChecked(_ label: String) {
+                for _ in 0..<3 {
+                    let box = control(app, startingWith: label)
+                    if box.isSelected { step("checked: \(label)"); return }
+                    box.tap()
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                }
+                step("NOT checked: \(label)")
+            }
+            ensureChecked("만 14세 이상이에요")
+            ensureChecked("이용약관과 개인정보 처리방침에 동의해요")
+            let start = control(app, startingWith: "시작하기")
+            let enabledBy = Date().addingTimeInterval(10)
+            while !start.isEnabled && Date() < enabledBy { RunLoop.current.run(until: Date().addingTimeInterval(0.5)) }
+            XCTAssertTrue(start.isEnabled, "[시작하기]가 켜지지 않는다(별명 확인 · 체크 둘)")
+            start.tap()
             step("profile completed")
             XCTAssertTrue(tabBar.waitForExistence(timeout: 30), "별명 뒤 탭으로 가지 않았다")
         }
         // 알림 설명 시트가 뜨면 '나중에'.
-        if app.buttons["나중에"].waitForExistence(timeout: 6) { app.buttons["나중에"].tap() }
+        dismissPushPrimer()
 
         // ③ 나 → 설정 → 계정 삭제
         let meTab = app.tabBars.buttons["나"]

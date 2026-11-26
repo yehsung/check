@@ -38,13 +38,17 @@ enum RummyLobbyText {
 
     static func freeSeats(_ count: Int) -> String { "빈자리 \(count)" }
 
-    static func pot(stake: Int, players: Int) -> String { "\(stake) × \(players)명 = \(stake * players)" }
+    static func pot(stake: Int, players: Int) -> String {
+        stake <= 0 ? DuelGroupText.stakeFree : "\(stake) × \(players)명 = \(stake * players)"
+    }
 
     static func startWith(_ players: Int) -> String { "\(players)명으로 시작" }
 
     static func closesIn(_ seconds: Int) -> String { "\(RummyText.clock(seconds)) 뒤 닫혀요" }
 
-    static func stakeCaption(_ stake: Int) -> String { "판돈 \(stake) · 끝나면 등수대로 · 한 차례 60초" }
+    static func stakeCaption(_ stake: Int) -> String {
+        stake <= 0 ? "\(DuelGroupText.stakeFree) · 한 차례 60초" : "판돈 \(stake) · 끝나면 등수대로 · 한 차례 60초"
+    }
 }
 
 extension View {
@@ -482,7 +486,7 @@ private struct RummyTableCard: View {
             let stake = room.stake ?? 0
             VStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    RubyIcon(size: 16)
+                    if stake > 0 { RubyIcon(size: 16) }
                     Text(RummyLobbyText.pot(stake: stake, players: max(joinedCount, 1)))
                         .font(.title3.weight(.heavy))
                         .monospacedDigit()
@@ -496,15 +500,20 @@ private struct RummyTableCard: View {
                     .foregroundStyle(CheckTheme.secondaryText)
             }
         } else {
-            let stakes = scene.lobby?.stakes ?? [3, 5, 10]
+            let stakes = DuelStakeInts.offered(serverStakes: scene.lobby?.stakes)  // 0 = 판돈 없이(맨 앞, 그룹 개편 DU-04)
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     ForEach(stakes, id: \.self) { stake in
                         let isOn = stake == store.selectedStake
                         Button { store.selectedStake = stake } label: {
                             HStack(spacing: 5) {
-                                RubyIcon(size: 13)
-                                Text("\(stake)").font(.callout.weight(.heavy)).monospacedDigit()
+                                if stake <= 0 {
+                                    Text(DuelGroupText.stakeFree).font(.callout.weight(.heavy))
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                } else {
+                                    RubyIcon(size: 13)
+                                    Text("\(stake)").font(.callout.weight(.heavy)).monospacedDigit()
+                                }
                             }
                             .foregroundStyle(CheckTheme.primaryText)
                             .frame(width: 70, height: 34)

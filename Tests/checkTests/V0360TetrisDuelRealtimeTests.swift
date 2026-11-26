@@ -108,6 +108,8 @@ func theTetrisSignalRefetchesTetrisAndNeverConsumesPokes() async {
     func pokes() -> Int { GomokuStubProtocol.count(host: host, rpc: "take_pokes") }
     await trWait { lobby() >= 1 }
     #expect(lobby() == 1, "조인 따라잡기가 테트리스를 보지 않았다 — 끊겼던 사이의 신청을 영영 모른다")
+    // 스텁이 요청을 센 순간과 응답이 스토어에 앉는 순간 사이에 틈이 있다 — 부하가 큰 전체 실행에서 바로 재면 간헐 빨강(11-26).
+    await trWait { store.tetris.hasLoadedLobby }
     #expect(store.tetris.hasLoadedLobby, "로비 응답이 테트리스 스토어에 닿지 않았다")
     await trWait { store.tetris.syncTask == nil && store.realtime.catchUpTask == nil && store.drainInFlight == nil }
     let afterJoin = pokes()

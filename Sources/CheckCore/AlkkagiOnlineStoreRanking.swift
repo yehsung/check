@@ -74,15 +74,26 @@ package nonisolated struct AlkkagiRankingBoard: Equatable, Sendable {
 extension AlkkagiOnlineStore {
     /// 순위표 한 번. `rankingEnabled` 가 꺼져 있거나 서비스가 없으면(미리보기 · 렌더 시험) 아무것도 안 한다.
     /// RANKING 봉투에는 `protocol` 키가 없을 수 있어(§3.7) 로비 길(`perform`)의 protocol 문을 지나지 않는다 — status 만 본다.
+    /// 도는 사이 순위 범위를 바꾸면 끝난 뒤 새 범위로 한 번 더 읽는다(`DuelGroupState.runRankLoads`).
     package func refreshRanking() async {
+        let generation = resetGeneration
+        await duelGroup.runRankLoads(isCurrent: { generation == resetGeneration }) { await refreshRankingPass() }
+    }
+
+    private func refreshRankingPass() async {
         guard rankingEnabled, let service, !rankingInFlight else { return }
         rankingInFlight = true
         let generation = resetGeneration
         defer { if generation == resetGeneration { rankingInFlight = false } }
         lastRankingRequestAt = clock()
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문(`.ranking`) 그대로다.
+        let ticket = duelGroup.beginRankRequest()
         do {
-            let response = try await service.call(.ranking)
+            let response = try await service.call(ticket.query.isLegacy ? .ranking : .rankingIn(ticket.query))
             guard generation == resetGeneration, !Task.isCancelled else { return }
+            // 도는 사이 범위가 바뀌었거나 더 늦은 요청이 있으면 옛 줄이다 — 버린다(새 범위는 끝난 뒤 `runRankLoads` 가 한 번 더 읽는다).
+            guard duelGroup.admitsRank(ticket) else { return }
+            if response.status == .ok { duelGroup.noteRankNeedOptIn(response.needOptIn) }
             applyRanking(response)
         } catch let error as AlkkagiServiceError where error == .serverMissing {
             guard generation == resetGeneration else { return }

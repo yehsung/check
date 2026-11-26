@@ -720,7 +720,8 @@ extension MahjongStore {
                 noteUpdateRequired()
                 return
             }
-            setNotice(MahjongNoticeText.status(response.status, for: action, need: response.need, have: response.have))
+            setNotice(MahjongNoticeText.status(response.status, for: action, need: response.need, have: response.have,
+                                               groupMode: duelGroup.isGroupMode))
             if response.status == .notFound {
                 matchNotFound(matchID)
                 return

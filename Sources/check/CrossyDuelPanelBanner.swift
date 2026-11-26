@@ -37,13 +37,13 @@ enum CrossyDuelText {
 
     static let stakeTitle = "판돈"
     /// 판돈 줄. 이기면 **순이익**(`DuelFee.winnerNet`) — 결과 카드의 루비 변화와 같은 숫자다.
-    static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
     /// 판 화면 머리글 칩(시안 그대로 "판돈 5 · 이기면 +5").
-    static func stakeChip(_ stake: Int) -> String { "\(stakeTitle) \(stakeLine(stake))" }
+    static func stakeChip(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stakeTitle) \(stakeLine(stake))" }
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
-    static func stakePromptChosen(_ stake: Int) -> String { "\(stakeTitle) \(stakeLine(stake))" }
-    static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 신청하기" }
+    static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stakeTitle) \(stakeLine(stake))" }
+    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 신청하기" : "\(stake) 걸고 신청하기" }
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
     static let incomingTitle = "받은 신청"
@@ -94,11 +94,11 @@ enum CrossyDuelText {
     /// 받은 신청 말풍선(3단 줄임 — 체스·테트리스와 같은 접기 규칙): 이름 있는 꼴 → 짧은 꼴 → 이름 없는 꼴.
     static func inviteBubbleText(name: String?, stake: Int) -> String {
         let shortName = OverlayMessageBubble.clippedName(displayName(name))
-        let full = "\(shortName)님이 \(gameName) 대결을 신청했어요 · 루비 \(stake)"
+        let full = "\(shortName)님이 \(gameName) 대결을 신청했어요 · \(DuelGroupText.rubyStake(stake))"
         if OverlayMessageBubble.fitsCapsule(full) { return full }
-        let short = "\(shortName)님의 \(gameName) 신청 · 루비 \(stake)"
+        let short = "\(shortName)님의 \(gameName) 신청 · \(DuelGroupText.rubyStake(stake))"
         if OverlayMessageBubble.fitsCapsule(short) { return short }
-        return "\(gameName) 대결 신청 · 루비 \(stake)"
+        return "\(gameName) 대결 신청 · \(DuelGroupText.rubyStake(stake))"
     }
 
     /// 시작 알림(차례가 없는 게임이라 알림은 이 하나뿐이다).
@@ -231,9 +231,11 @@ struct CrossyDuelInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text(CrossyDuelText.stakeTitle)
-                        RubyIcon(size: 11)
-                        Text("\(invite.stake) · \(CrossyDuelText.inviteBannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(CrossyDuelText.stakeTitle)
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(CrossyDuelText.inviteBannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

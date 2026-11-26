@@ -85,7 +85,7 @@ enum RummyText {
         "판 수 \(games ?? 0) · 1등 \(wins ?? 0)"
     }
 
-    static func stake(_ stake: Int?) -> String { "판돈 \(stake ?? 0)" }
+    static func stake(_ stake: Int?) -> String { DuelGroupText.stakeLabel(stake ?? 0) }
 
     static func seats(_ joined: Int, max: Int) -> String { "\(joined)/\(max)명" }
 
@@ -148,7 +148,7 @@ enum RummyText {
     static let splitTable: [Int: [Int]] = [2: [2, 0], 3: [2, 1, 0], 4: [3, 1, 0, 0]]
 
     static func split(seatCount: Int?, stake: Int?) -> String {
-        guard let seatCount, let stake, let shares = splitTable[seatCount] else { return "" }
+        guard let seatCount, let stake, stake > 0, let shares = splitTable[seatCount] else { return "" }
         return shares.enumerated().filter { $0.element > 0 }
             .map { "\($0.offset + 1)등 \($0.element * stake)" }.joined(separator: " · ")
     }
@@ -453,7 +453,7 @@ private struct RummyHeader: View {
             Spacer(minLength: 12)
             if scene.phase == .playing || scene.phase == .finished, let match = scene.match {
                 HStack(spacing: 5) {
-                    RubyIcon(size: 13)
+                    if DuelGroupText.showsRuby(stake: match.stake) { RubyIcon(size: 13) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
                     Text(RummyText.stake(match.stake)).monospacedDigit()
                 }
                 .font(.caption.weight(.semibold))

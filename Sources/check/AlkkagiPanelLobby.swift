@@ -346,8 +346,8 @@ struct AlkkagiLiveRow: View {
             Spacer(minLength: 4)
             if let stake = live.stake {
                 HStack(spacing: 2) {
-                    RubyIcon(size: 11)
-                    Text("\(stake)").font(.caption2.weight(.bold)).monospacedDigit()
+                    if DuelGroupText.showsRuby(stake: stake) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                    Text(DuelGroupText.stakeAmount(stake)).font(.caption2.weight(.bold)).monospacedDigit()
                 }
                 .foregroundStyle(CheckTheme.secondaryText)
             }
@@ -424,7 +424,7 @@ struct AlkkagiInviteCard: View {
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     HStack(spacing: 3) {
-                        RubyIcon(size: 11)
+                        if DuelGroupText.showsRuby(stake: invite.stake) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
                         Text(AlkkagiText.stakeLine(invite.stake))
                             .monospacedDigit()
                     }
@@ -516,7 +516,7 @@ struct AlkkagiStakePrompt: View {
                     .foregroundStyle(CheckTheme.secondaryText)
                     .frame(height: 20)
                 HStack(spacing: 10) {
-                    ForEach(AlkkagiStake.allCases, id: \.rawValue) { stake in
+                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
                         stakeButton(stake)
                     }
                 }
@@ -561,14 +561,22 @@ struct AlkkagiStakePrompt: View {
             selection = stake
         } label: {
             VStack(spacing: 2) {
-                RubyIcon(size: 18)
-                Text("\(stake.rawValue)")
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
-                Text("이기면 +\(DuelFee.winnerNet(stake: stake.rawValue))")
-                    .font(.caption2)
-                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : CheckTheme.secondaryText)
-                    .monospacedDigit()
+                if stake.isFree {
+                    // 판돈 없는 판(그룹 개편 DU-04) — '0 · 이기면 +0' 대신 이름.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.callout.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    RubyIcon(size: 18)
+                    Text("\(stake.rawValue)")
+                        .font(.callout.weight(.bold))
+                        .monospacedDigit()
+                    Text("이기면 +\(DuelFee.winnerNet(stake: stake.rawValue))")
+                        .font(.caption2)
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : CheckTheme.secondaryText)
+                        .monospacedDigit()
+                }
             }
             .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
             .frame(maxWidth: .infinity)
@@ -585,7 +593,7 @@ struct AlkkagiStakePrompt: View {
         }
         .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.45)
-        .accessibilityLabel("판돈 루비 \(stake.rawValue)")
+        .accessibilityLabel(stake.isFree ? DuelGroupText.stakeFree : "판돈 루비 \(stake.rawValue)")
     }
 }
 

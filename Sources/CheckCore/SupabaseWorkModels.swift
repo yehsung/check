@@ -3696,6 +3696,10 @@ package struct GomokuUserRow: Decodable, Equatable, Sendable {
     package var isWorking: Bool?
     package var capable: Bool?
     package var inMatch: Bool?
+    /// 그룹 개편(받기만): 나와 함께 든 그룹 id(`reach__peers` — 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 nil).
+    package var teamIds: [String]?
+    /// 그룹 개편(받기만): 'operator' = 운영자 계정(공용 `PersonCard.badge` 와 같은 칸 · 같은 뜻 — 흉내 낸 별명과 구별). 옛 서버 · legacy = nil.
+    package var badge: String?
 }
 
 package struct GomokuLobbyMe: Decodable, Equatable, Sendable {

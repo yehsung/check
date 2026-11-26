@@ -178,8 +178,12 @@ private struct CrossyDuelHeader: View {
     /// 판 화면 판돈 칩(시안: 머리글 오른쪽 "판돈 5 · 이기면 +5", 순이익 숫자만 주황).
     private func stakeChip(_ stake: Int) -> some View {
         HStack(spacing: 4) {
-            Text("\(CrossyDuelText.stakeTitle) \(stake) · 이기면")
-            Text("+\(DuelFee.winnerNet(stake: stake))").foregroundStyle(CheckTheme.pending)
+            if stake <= 0 {
+                Text(DuelGroupText.stakeFree)  // 판돈 없는 판(그룹 개편 DU-04) — '판돈 0 · 이기면 +0' 금지
+            } else {
+                Text("\(CrossyDuelText.stakeTitle) \(stake) · 이기면")
+                Text("+\(DuelFee.winnerNet(stake: stake))").foregroundStyle(CheckTheme.pending)
+            }
         }
         .font(.callout.weight(.semibold))
         .monospacedDigit()

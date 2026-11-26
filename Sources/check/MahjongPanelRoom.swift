@@ -93,9 +93,11 @@ struct MahjongRoomCard: View {
             RummyTableStage(chairs: chairs, inviteHint: store.isHost) {
                 VStack(spacing: 4) {
                     HStack(spacing: 4) {
-                        Text(MahjongText.stakeLabel)
-                        RubyIcon(size: 13)
-                        Text("\(stake ?? 0)").fontWeight(.bold)
+                        if DuelGroupText.showsRuby(stake: stake ?? 0) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(MahjongText.stakeLabel)
+                            RubyIcon(size: 13)
+                        }
+                        Text(DuelGroupText.stakeAmount(stake ?? 0)).fontWeight(.bold)
                     }
                     .font(.callout)
                     Text(MahjongText.split(stake: stake ?? 0)).font(.caption2).foregroundStyle(Color.white.opacity(0.8))
@@ -180,7 +182,8 @@ struct MahjongCreateRoomSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(MahjongText.createTitle).font(.title3.weight(.bold))
             labeled(MahjongText.stakeLabel) {
-                MahjongChoiceRow(options: MahjongStake.allCases.map { ($0, "\($0.rawValue)") }, selected: store.selectedStake,
+                MahjongChoiceRow(options: store.offeredStakes.map { ($0, $0.isFree ? DuelGroupText.stakeFree : "\($0.rawValue)") },
+                                 selected: store.selectedStake,
                                  onSelect: { store.selectedStake = $0 })
             }
             labeled(MahjongText.formatLabel) {

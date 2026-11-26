@@ -48,11 +48,11 @@ enum ReversiText {
     static let stakeTitle = "판돈"
     static let stakeUnknown = "—"
     /// 판돈 줄. 이기면 **순이익**(`DuelFee.winnerNet` — 수수료 0) — 결과 카드의 루비 변화와 같은 숫자다.
-    static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
-    static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
-    static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
+    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
     static let incomingTitle = "받은 신청"
@@ -105,12 +105,12 @@ enum ReversiText {
     static func bubbleText(name: String, stake: Int) -> String {
         let shortName = OverlayMessageBubble.clippedName(name)
         if !shortName.isEmpty {
-            let full = "\(shortName)님이 \(gameName) 대결을 신청했어요 · 루비 \(stake)"
+            let full = "\(shortName)님이 \(gameName) 대결을 신청했어요 · \(DuelGroupText.rubyStake(stake))"
             if OverlayMessageBubble.fitsCapsule(full) { return full }
-            let short = "\(shortName)님의 \(gameName) 신청 · 루비 \(stake)"
+            let short = "\(shortName)님의 \(gameName) 신청 · \(DuelGroupText.rubyStake(stake))"
             if OverlayMessageBubble.fitsCapsule(short) { return short }
         }
-        return "\(gameName) 대결 신청 · 루비 \(stake)"
+        return "\(gameName) 대결 신청 · \(DuelGroupText.rubyStake(stake))"
     }
 
     /// 창이 안 보이는 사람에게 띄우는 차례 말풍선 문구(순수). 한 수 30초라 이 길이 없으면 자동 착수 3번으로 판돈을 잃는다.
@@ -316,9 +316,11 @@ struct ReversiInviteBanner: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     HStack(spacing: 3) {
-                        Text(ReversiText.stakeTitle)
-                        RubyIcon(size: 11)
-                        Text("\(invite.stake) · \(ReversiText.inviteBannerSubtitle)")
+                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
+                            Text(ReversiText.stakeTitle)
+                            RubyIcon(size: 11)
+                        }
+                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(ReversiText.inviteBannerSubtitle)")
                     }
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)

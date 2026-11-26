@@ -62,6 +62,11 @@ extension ReversiStore {
     /// 순위표 한 번(`rankingEnabled` 이 꺼져 있으면 나가지 않는다). 도는 중이면 **합치지 않고 버린다**
     /// (60초 주기 목록이라 뒤따르는 한 번이 필요 없다). 실패는 안내줄을 만들지 않는다 — 대국 안내를 가리지 않게.
     package func refreshRanking() async {
+        let generation = resetGeneration
+        await duelGroup.runRankLoads(isCurrent: { generation == resetGeneration }) { await refreshRankingPass() }
+    }
+
+    private func refreshRankingPass() async {
         guard rankingEnabled, host?.session != nil else { return }
         let runtime = watchRuntime
         guard !runtime.rankingInFlight else { return }
@@ -69,10 +74,15 @@ extension ReversiStore {
         let generation = resetGeneration
         defer { if generation == resetGeneration { runtime.rankingInFlight = false } }
         runtime.lastRankingRequestAt = clock()
-        guard let result = await perform({ try await $0.reversiRanking(accessToken: $1) }) else { return }
+        // 그룹 개편 순위 범위(§3-9) — legacy(기본)는 지금 본문 그대로다(`DuelRankScope.swift`).
+        let ticket = duelGroup.beginRankRequest()
+        guard let result = await perform({ try await $0.reversiRanking(query: ticket.query, accessToken: $1) }) else { return }
         switch result {
-        case .success(let response):
-            applyRanking(response)
+        case .success(let scoped):
+            // 도는 사이 범위가 바뀌었거나 더 늦은 요청이 있으면 옛 줄이다 — 버린다(새 범위는 끝난 뒤 `runRankLoads` 가 한 번 더 읽는다).
+            guard duelGroup.admitsRank(ticket) else { return }
+            if scoped.base.status == .ok { duelGroup.noteRankNeedOptIn(scoped.needOptIn) }
+            applyRanking(scoped.base)
         case .failure(let error):
             if isSchemaMissing(error) {
                 // 서버에 reversi_ranking 이 아직 없다. 60초 폴링은 그대로라 서버가 올라오면 저절로 회복한다.

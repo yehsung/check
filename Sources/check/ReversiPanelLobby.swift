@@ -478,7 +478,7 @@ struct ReversiStakePrompt: View {
                     .foregroundStyle(CheckTheme.secondaryText)
                     .frame(height: 20)
                 HStack(spacing: 10) {
-                    ForEach(ReversiStake.allCases, id: \.rawValue) { stake in
+                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
                         ReversiStakeButton(stake: stake, isSelected: chosen == stake, isEnabled: affordable(stake)) {
                             selection = (chosen == stake) ? nil : stake
                         }
@@ -529,10 +529,18 @@ struct ReversiStakeButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                RubyIcon(size: 18)
-                Text("\(stake.rawValue)")
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
+                if stake.isFree {
+                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.callout.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    RubyIcon(size: 18)
+                    Text("\(stake.rawValue)")
+                        .font(.callout.weight(.bold))
+                        .monospacedDigit()
+                }
             }
             .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
             .frame(maxWidth: .infinity)

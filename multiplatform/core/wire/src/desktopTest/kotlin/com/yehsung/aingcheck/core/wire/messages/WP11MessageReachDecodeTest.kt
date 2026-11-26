@@ -138,6 +138,42 @@ class WP11MessageReachDecodeTest {
         assertEquals(3L, group.total)
     }
 
+    // ---------------------------------------------------------------- 〔WP-19〕 peer_deleted(계약 §13-7 G05 — 그 줄의 상대가 탈퇴, 내가 보낸 줄에도)
+
+    @Test
+    fun everyOneToOneRowCarriesPeerDeletedLossily() {
+        val pokes = SwiftJson.decode(
+            ListSerializer(MessageHistoryWithPokesRow.serializer()),
+            "[{$pokesRowBase,\"peer_deleted\":true},{$pokesRowBase,\"peer_deleted\":false},{$pokesRowBase},{$pokesRowBase,\"peer_deleted\":\"yes\"}]",
+        )
+        assertEquals(listOf(true, false, null, null), pokes.map { it.peerDeleted }, "있음 · legacy 중립값 false · 칸 없음(판 9) · 깨짐(그 칸만 null)")
+        assertEquals("p-1", pokes[3].peerUserId, "깨진 칸이 줄을 죽이면 안 된다")
+        val reads = SwiftJson.decode(
+            ListSerializer(MessageHistoryReadsRow.serializer()),
+            """[{"id":"r-1","peer_user_id":"p-1","body":"a","created_epoch":1,"is_mine":true,"peer_deleted":true},{"id":"r-2","peer_user_id":"p-1","body":"a"}]""",
+        )
+        assertEquals(listOf(true, null), reads.map { it.peerDeleted })
+        val history = SwiftJson.decode(
+            ListSerializer(MessageHistoryRow.serializer()),
+            """[{"id":"h-1","peer_user_id":"p-1","body":"a","is_mine":true,"peer_deleted":true},{"id":"h-2","peer_user_id":"p-1","body":"a"}]""",
+        )
+        assertEquals(listOf(true, null), history.map { it.peerDeleted })
+        val page = SwiftJson.decode(
+            ListSerializer(MessagePageRow.serializer()),
+            """[{"id":"g-1","from_user":"me","to_user":null,"body":"x","is_mine":true,"created_epoch_us":"5","peer_deleted":true},""" +
+                """{"id":"g-2","from_user":"me","to_user":"p","body":"x","is_mine":true,"created_epoch_us":"4"}]""",
+        )
+        assertEquals(listOf(true, null), page.map { it.peerDeleted })
+        val summary = SwiftJson.decode(
+            MessageUnreadSummaryResponse.serializer(),
+            """{"status":"ok","total":2,"peers":[{"peer_user_id":"p-1","count":1,"last_epoch_ms":1000,"from_deleted":false,"peer_deleted":true},""" +
+                """{"peer_user_id":"p-2","count":1,"last_epoch_ms":2000}]}""",
+        ).summary!!
+        assertTrue(summary.peers[0].peerDeleted)
+        assertEquals(false, summary.peers[0].fromDeleted)
+        assertEquals(false, summary.peers[1].peerDeleted, "칸 없음 = 탈퇴 아님")
+    }
+
     // ---------------------------------------------------------------- send_message 새 상태값
 
     @Test

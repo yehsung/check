@@ -543,7 +543,7 @@ class WireRequestsGoldenTest {
      * 〔판 10 · WP-11〕 Swift 에 없는 Kotlin 칸 — 1:1 이력 · 찌르기 · 요약 줄의 `can_send` · `from_deleted`(계약 §13-7 · §3-5) · 명부 줄의 `team_ids`.
      * 이 골든을 뽑은 Swift 에는 없다. 디코드 · 옮김은 `WP11MessageReachDecodeTest` · `WP11MessageReachNetTest` 가 잰다.
      */
-    private val messageRowKotlinOnly: Set<String> = setOf(MessageHistoryEntry::canSend.name, MessageHistoryEntry::fromDeleted.name)
+    private val messageRowKotlinOnly: Set<String> = setOf(MessageHistoryEntry::canSend.name, MessageHistoryEntry::fromDeleted.name, MessageHistoryEntry::peerDeleted.name)
     private val directoryKotlinOnly: Set<String> = setOf(PokeDirectoryRow::teamIds.name)
 
     private val dumper = GoldenDump(leaf = { v ->

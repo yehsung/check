@@ -72,6 +72,8 @@ data class MessagePageRow(
     val canSend: Boolean? = null,
     /** 〔판 10 · WP-11〕 `from_deleted`(보낸 사람 탈퇴 — 그 줄의 from_user 는 null). */
     val fromDeleted: Boolean? = null,
+    /** 〔판 10 · WP-19〕 `peer_deleted`(그 줄의 상대가 더는 계정이 없다 — 내가 보낸 줄에도 붙는다, 계약 §13-7 G05). legacy 표 반환 함수는 false 로 싣는다. */
+    val peerDeleted: Boolean? = null,
 ) {
     /** 이 줄의 커서(µs · id 둘 다 있을 때만). */
     val cursor: MessagePageCursor?
@@ -104,6 +106,7 @@ data class MessagePageRow(
                 unreadForMe = c.lossyBool("unread_for_me"),
                 canSend = c.lossyBool("can_send"),
                 fromDeleted = c.lossyBool("from_deleted"),
+                peerDeleted = c.lossyBool("peer_deleted"),
             )
         }
     }

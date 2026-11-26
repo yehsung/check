@@ -723,18 +723,25 @@ class MessagesStore(
     /** 읽기만 판정 재료(차단 관문을 지난 이력 · 찌르기 + 받아 둔 지난 쪽). */
     private val reachRows: List<MessagesReachRules.Row>
         get() = buildList {
-            for (entry in visibleHistory) add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted))
-            for (poke in visiblePokeLog) add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted))
+            for (entry in visibleHistory) {
+                add(MessagesReachRules.Row(entry.peerUserID, entry.createdAt, entry.wire.canSend, entry.wire.fromDeleted, entry.wire.peerDeleted))
+            }
+            for (poke in visiblePokeLog) {
+                add(MessagesReachRules.Row(poke.peerUserID, poke.createdAt.timeIntervalSince1970, poke.canSend, poke.fromDeleted, poke.peerDeleted))
+            }
             for ((peer, entries) in olderPages) {
-                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted))
+                for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted, entry.peerDeleted))
             }
         }
 
-    /** 탈퇴한 상대(줄 하나라도 `from_deleted` · 요약 줄 `from_deleted`). 서버가 켜는 날 전에는 싣지 않아 legacy 서버에서는 언제나 비어 있다. */
+    /**
+     * 탈퇴한 상대(줄 하나라도 `from_deleted` · `peer_deleted` · 요약 줄의 같은 두 칸). legacy 서버는 싣지 않거나 표 반환 함수가 중립값(false)으로 싣는다 —
+     * 어느 쪽이든 legacy 에서는 언제나 비어 있다(〔WP-19〕 `peer_deleted` 는 내가 보낸 줄에도 붙어 상대가 보낸 줄이 없어도 안다 — 계약 §13-7).
+     */
     val deletedPeerIDs: Set<String>
         get() {
             val fromRows = MessagesReachRules.deletedPeers(reachRows)
-            val fromSummary = visibleSummary?.summary?.peers?.filter { it.fromDeleted }?.map { it.peerUserID }.orEmpty()
+            val fromSummary = visibleSummary?.summary?.peers?.filter { it.fromDeleted || it.peerDeleted }?.map { it.peerUserID }.orEmpty()
             return if (fromSummary.isEmpty()) fromRows else fromRows + fromSummary
         }
 

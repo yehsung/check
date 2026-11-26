@@ -37,6 +37,8 @@ class ReachServer {
     data class Row(
         val id: String, val peer: String, val at: Long, val mine: Boolean, val kind: String = "message",
         val canSend: Boolean? = null, val fromDeleted: Boolean? = null, val name: String? = "상대",
+        /** 〔WP-19〕 `peer_deleted`(G05 — 그 줄의 상대가 탈퇴, 내가 보낸 줄에도). null = 칸 없음. */
+        val peerDeleted: Boolean? = null,
     )
 
     val base: Long = 1_789_621_500 - 600
@@ -57,6 +59,7 @@ class ReachServer {
         val tail = buildString {
             r.canSend?.let { append(",\"can_send\":$it") }
             r.fromDeleted?.let { append(",\"from_deleted\":$it") }
+            r.peerDeleted?.let { append(",\"peer_deleted\":$it") }
         }
         return """{"id":"${r.id}","from_user":${q(from)},"to_user":${q(to)},"body":$body,"created_at":null,"is_mine":${r.mine},""" +
             """"peer_user_id":"${r.peer}","peer_display_name":${q(r.name)},"peer_avatar_url":${if (r.name == null) "null" else "\"https://x.invalid/${r.peer}.jpg\""},""" +
@@ -366,6 +369,76 @@ class WP11MessagesReachTest {
         assertTrue(r.store.showsBlockAction(peerB))
         assertFalse(r.store.threadItems(r.h.now()).first { it.peerUserID == peerB }.isPeerDeleted)
         r.h.assertClean()
+    }
+
+    /**
+     * 〔판 10 · WP-19〕 `peer_deleted`(계약 §13-7 G05 — 그 줄의 상대가 탈퇴, **내가 보낸 줄에도** 붙는다): 상대가 보낸 줄이 하나도 없어도(내 말만 오간 대화)
+     * '탈퇴한 사용자' · 읽기만 · 차단 없음. 요약 줄의 `peer_deleted` 도 같다. 기준선 = 같은 줄인데 peer_deleted=false 인 상대.
+     */
+    @Test
+    fun peerDeletedOnMyOwnRowsMarksTheDeletedUser(): Unit = runTest {
+        val r = rig { s ->
+            s.rows += ReachServer.Row("a1", peerA, 100, mine = true, canSend = false, fromDeleted = false, name = "사용자", peerDeleted = true)
+            s.rows += ReachServer.Row("b1", peerB, 100, mine = true, canSend = true, fromDeleted = false, name = "비", peerDeleted = false)
+            s.summary = """{"status":"ok","total":1,"peers":[{"peer_user_id":"$peerC","count":1,"last_epoch_ms":1000,"from_deleted":false,"peer_deleted":true}]}"""
+        }
+        loadAll(r)
+        assertEquals(setOf(peerA, peerC), r.store.deletedPeerIDs, "내가 보낸 줄 · 요약 줄의 peer_deleted 로 안다")
+        assertEquals("탈퇴한 사용자", r.store.peerName(peerA))
+        assertFalse(r.store.showsBlockAction(peerA))
+        assertEquals(MessagesSendBlock.deletedPeer, r.store.sendBlock(peerA))
+        assertTrue(r.store.threadItems(r.h.now()).first { it.peerUserID == peerA }.isPeerDeleted)
+        // 기준선: 같은 모양 줄 · peer_deleted=false.
+        assertEquals("비", r.store.peerName(peerB))
+        assertTrue(r.store.showsBlockAction(peerB))
+        assertNull(r.store.sendBlock(peerB))
+        r.h.assertClean()
+    }
+
+    /**
+     * 〔판 10 · WP-19〕 legacy 의 표 반환 함수는 새 칸을 **중립값**으로 싣는다(can_send true · from_deleted false · peer_deleted false · team_ids [] — 서버 안정화
+     * 11-26). 그 값이 판 9 판정을 흔들지 않는다: 칸이 없는 판 9 응답(기준선)과 보이는 값이 모두 같다 — 보내기 · 읽기만 · 탈퇴 · 차단 · 이름 · 새 대화 두 묶음.
+     */
+    @Test
+    fun legacyNeutralColumnsDoNotChangeVersionNineBehavior(): Unit = runTest {
+        data class Seen(
+            val reach: List<Boolean>, val blocks: List<MessagesSendBlock?>, val readOnly: Set<String>, val deleted: Set<String>,
+            val names: List<String?>, val blockActions: List<Boolean>, val sections: Any?, val directorySize: Int, val sent: Int,
+        )
+        suspend fun TestScope.observe(neutral: Boolean): Seen {
+            val r = rig(TestServerMode.legacy) { s ->
+                val cs = if (neutral) true else null
+                val fd = if (neutral) false else null
+                s.rows += ReachServer.Row("a1", peerA, 100, mine = false, canSend = cs, fromDeleted = fd, name = "에이", peerDeleted = fd)
+                s.rows += ReachServer.Row("a2", peerA, 200, mine = true, canSend = cs, fromDeleted = fd, name = "에이", peerDeleted = fd)
+                s.rows += ReachServer.Row("b1", peerB, 150, mine = false, kind = "poke", canSend = cs, fromDeleted = fd, name = "비", peerDeleted = fd)
+                s.directory = ReachServer.directory(
+                    ReachServer.person(peerA, "에이", teamIds = if (neutral) emptyList() else null),
+                    ReachServer.person(peerC, "씨", working = true, teamIds = if (neutral) emptyList() else null),
+                )
+                val tail = if (neutral) ""","can_send":true,"from_deleted":false,"peer_deleted":false""" else ""
+                s.summary = """{"status":"ok","total":1,"peers":[{"peer_user_id":"$peerC","count":1,"last_epoch_ms":1000$tail}]}"""
+            }
+            loadAll(r)
+            val peers = listOf(peerA, peerB, peerC)
+            r.store.setDraft("안녕", peerA)
+            assertTrue(r.store.sendDraft(peerA, isComposing = false))
+            advanceUntilIdle()
+            r.h.assertClean()
+            return Seen(
+                peers.map { r.store.canReach(it) }, peers.map { r.store.sendBlock(it) }, r.store.readOnlyPeerIDs, r.store.deletedPeerIDs,
+                peers.map { r.store.peerName(it) }, peers.map { r.store.showsBlockAction(it) },
+                r.store.directorySections(r.store.visibleDirectory("")), r.store.visibleDirectory("").size, r.sends(),
+            )
+        }
+        val pan9 = observe(neutral = false)
+        val neutral = observe(neutral = true)
+        assertEquals(pan9, neutral, "legacy 중립값이 판 9 판정을 바꿨다")
+        assertEquals(listOf(true, true, true), neutral.reach)
+        assertEquals(emptySet(), neutral.deleted)
+        assertEquals(emptySet(), neutral.readOnly)
+        assertNull(neutral.sections, "legacy 는 새 대화 두 묶음(그룹 절 없음)")
+        assertEquals(1, neutral.sent)
     }
 
     @Test

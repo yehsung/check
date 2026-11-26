@@ -304,6 +304,8 @@ data class MessageHistoryRow(
     @SerialName("can_send") val canSend: Boolean? = null,
     /** 〔판 10 · WP-11〕 이 줄을 보낸 사람이 탈퇴했다(계약 §3-5 · MV-06 — 켜는 날 전에는 내지 않음). */
     @SerialName("from_deleted") val fromDeleted: Boolean? = null,
+    /** 〔판 10 · WP-19〕 `peer_deleted`(그 줄의 상대가 더는 계정이 없다 — 내가 보낸 줄에도 붙는다, 계약 §13-7 G05). legacy 표 반환 함수는 false 로 싣는다. */
+    @SerialName("peer_deleted") val peerDeleted: Boolean? = null,
 )
 
 // INV-SupabaseWorkModels-3666309f 이식: body 는 사람이 쓴 문장 — 로그·진단 글자로 흘리지 않는다(이 모듈엔 로그가 없다).
@@ -330,6 +332,8 @@ data class MessageHistoryEntry(
     val canSend: Boolean? = null,
     /** 〔판 10 · WP-11〕 이 줄을 보낸 사람이 탈퇴했다(`from_deleted` — MV-06). 상대가 탈퇴했다는 표시('탈퇴한 사용자' · 읽기만)의 재료. */
     val fromDeleted: Boolean = false,
+    /** 〔판 10 · WP-19〕 이 줄의 상대가 탈퇴했다(`peer_deleted` — 내가 보낸 줄에도 붙는다). [fromDeleted] 와 함께 '탈퇴한 사용자' 판정 재료. */
+    val peerDeleted: Boolean = false,
 )
 
 /** Swift `MessagePhotoAttachment`(맥 0.3.86 메시지 사진 — 경로 · 픽셀 크기). Android 판 8 은 만들지 않는다(모양만). */

@@ -69,7 +69,7 @@ data class MessagesDirectorySection(val teamID: String?, val name: String, val p
 
 object MessagesReachRules {
     /** 읽기만 판정 재료 한 줄(메시지 · 찌르기 · 지난 쪽 줄 모두). [at] 은 1970 기준 초. */
-    data class Row(val peerID: String, val at: Double, val canSend: Boolean?, val fromDeleted: Boolean)
+    data class Row(val peerID: String, val at: Double, val canSend: Boolean?, val fromDeleted: Boolean, val peerDeleted: Boolean = false)
 
     /**
      * 상대마다 **가장 최근 줄**의 `can_send`(키 = 줄이 있는 상대 · 값 null = 그 줄에 칸이 없음). 같은 시각이면 뒤에 온 줄이 이긴다(한 응답 안의 값은
@@ -88,8 +88,11 @@ object MessagesReachRules {
         return value
     }
 
-    /** 줄 하나라도 `from_deleted` 인 상대(보낸 사람이 탈퇴 — 그 상대가 보낸 줄에만 선다). */
-    fun deletedPeers(rows: Iterable<Row>): Set<String> = rows.filter { it.fromDeleted }.mapTo(LinkedHashSet()) { it.peerID }
+    /**
+     * 줄 하나라도 `from_deleted`(그 상대가 보낸 줄에만 선다) 또는 `peer_deleted`(〔WP-19〕 그 줄의 상대가 탈퇴 — 내가 보낸 줄에도 선다, 계약 §13-7 G05)인
+     * 상대. 두 칸 다 legacy 중립값은 false 라 판 9 판정이 흔들리지 않는다.
+     */
+    fun deletedPeers(rows: Iterable<Row>): Set<String> = rows.filter { it.fromDeleted || it.peerDeleted }.mapTo(LinkedHashSet()) { it.peerID }
 
     /**
      * 탈퇴한 상대의 메시지 줄을 '탈퇴한 사용자' · 사진 없음으로 바꿔 쓴다. 줄마다 실린 서버 이름(탈퇴 뒤에는 폴백 '사용자')이 말풍선 소리 ·

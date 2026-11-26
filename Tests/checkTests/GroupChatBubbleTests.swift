@@ -49,7 +49,19 @@ private func bubbleStore(_ host: String, bootstrap: AppBootstrap? = G2.boot(), r
     store.isMenuPresented = false
     store.groupChat.signalCoalesceSeconds = 0.03
     store.groupChat.closedSignalCoalesceSeconds = 0.05
+    store.groupChat.closedFetchMinIntervalSeconds = 0.05
     return store
+}
+
+/// 주석을 걷고 공백을 한 칸으로(소스 계약 하우스 규칙).
+private func gcbSource(_ path: String) throws -> String {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> Substring in
+        guard let range = line.range(of: "//") else { return line }
+        return line[line.startIndex..<range.lowerBound]
+    }
+    return lines.joined(separator: " ").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
 }
 
 /// 붙는 빈칸(U+00A0)을 보통 빈칸으로 — 문구 비교용.
@@ -132,6 +144,115 @@ struct GroupChatBubbleTests {
         // 로그아웃 — 앞 계정의 말풍선을 다음 사람이 보지 않는다.
         store.groupChat.reset()
         #expect(store.groupChat.bubbles.isEmpty && store.groupChat.bubbleBase.isEmpty)
+    }
+
+    @Test("닫힌 팝오버의 읽기 간격 — 첫 신호는 묶기 뒤, 그 뒤로는 지난 읽기에서 최소 간격(30초)까지 기다린다(검토 chat#4)")
+    func closedPopoverDelayRule() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let rule = GroupChatBubbleRules.self
+        #expect(rule.closedFetchMinInterval == rule.roomQuiet && rule.closedFetchMinInterval == 30)
+        // 읽은 적이 없으면 묶기만.
+        #expect(rule.closedSignalDelay(coalesce: 5, minInterval: 30, lastFetchAt: nil, now: now) == 5)
+        // 방금 읽었으면 30초가 찰 때까지(신호가 여럿이어도 그 한 번으로 접힌다).
+        #expect(rule.closedSignalDelay(coalesce: 5, minInterval: 30, lastFetchAt: now.addingTimeInterval(-2), now: now) == 28)
+        // 오래전에 읽었으면 다시 묶기만.
+        #expect(rule.closedSignalDelay(coalesce: 5, minInterval: 30, lastFetchAt: now.addingTimeInterval(-60), now: now) == 5)
+        #expect(rule.closedSignalDelay(coalesce: 5, minInterval: 30, lastFetchAt: now.addingTimeInterval(-27), now: now) == 5)
+    }
+
+    @Test("닫힌 팝오버 — 읽은 뒤 온 신호는 최소 간격이 찰 때까지 미루고 그 사이 신호를 한 번에 접는다 · 팝오버를 열면 바로 다시 건다")
+    func closedPopoverThrottlesAndMenuOpenRedispatches() async {
+        let host = "gcb-throttle"
+        let store = bubbleStore(host) { call, index in
+            guard call.rpc == "team_chat_unread" else { return nil }
+            return GCB.unread([GCB.item(F.teamA, unread: index + 1, last: Int64(700 + index), from: "민지")])
+        }
+        defer { groupScreenStopLoops(store) }
+        store.groupChat.closedFetchMinIntervalSeconds = 0.6
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(unreadCalls(host) == 1)
+        // 바로 이어 온 신호 셋 — 최소 간격 안이라 미룬다(그 사이 요청 0).
+        for _ in 0..<3 { store.handleTeamChatSignal() }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(unreadCalls(host) == 1 && store.groupChat.signalTask != nil, "닫힌 팝오버가 최소 간격 안에 또 읽었다: \(unreadCalls(host))")
+        await settle(store)
+        #expect(unreadCalls(host) == 2, "미룬 신호를 읽지 않았거나 여러 번 읽었다: \(unreadCalls(host))")
+
+        // 긴 기다림(30초) 중에 팝오버를 열면 — 거두고 열린 팝오버의 짧은 묶기로 다시 건다.
+        store.groupChat.closedFetchMinIntervalSeconds = 30
+        store.handleTeamChatSignal()
+        #expect(store.groupChat.signalTask != nil)
+        store.isMenuPresented = true
+        store.noteGroupChatMenuPresented()
+        await settle(store)
+        #expect(unreadCalls(host) == 3, "팝오버를 열었는데 30초 기다림이 그대로다: \(unreadCalls(host))")
+        #expect(store.groupChat.signalTask == nil)
+    }
+
+    @Test("방 화면을 연 채 팝오버만 닫고 신호가 왔으면 — 열 때 그 방 첫 쪽을 다시 읽는다(말풍선의 글이 방에 있게) · 신호가 없었으면 0건 · 문이 닫혀 있으면 0건")
+    func reopeningStaleRoomReloadsIt() async throws {
+        let host = "gcb-stale-room"
+        let store = bubbleStore(host) { call, index in
+            switch call.rpc {
+            case "team_chat_page":
+                return Reply(body: G2.page(index == 0 ? [G2.message(800, from: F.minji, name: "민지", body: "안녕")]
+                                                      : [G2.message(800, from: F.minji, name: "민지", body: "안녕"),
+                                                         G2.message(801, from: F.junho, name: "준호", body: "점심 뭐 먹어요")]))
+            case "team_chat_mark_read": return Reply(body: #"{"status":"ok"}"#)
+            case "team_chat_unread": return GCB.unread([GCB.item(F.teamA, unread: 1, last: 801, from: "준호")])
+            default: return nil
+            }
+        }
+        defer { groupScreenStopLoops(store) }
+        func pages() -> Int { GroupStoreStubProtocol.rpcs(host: host).filter { $0 == "team_chat_page" }.count }
+        store.isMenuPresented = true
+        store.isGroupPanelVisible = true
+        store.groupState.panelPage = .chat
+        store.groupChat.teamID = F.teamA
+        await store.loadGroupChat()
+        #expect(pages() == 1)
+        // 신호 없이 닫았다 열면 0건.
+        store.isMenuPresented = false
+        store.isMenuPresented = true
+        store.noteGroupChatMenuPresented()
+        await settle(store)
+        #expect(pages() == 1, "신호가 없었는데 방을 다시 읽었다")
+        // 닫힌 동안 준호 글 → 말풍선(방 화면은 낡는다).
+        store.isMenuPresented = false
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(pages() == 1 && store.groupChat.bubbles.first?.senderName == "준호")
+        #expect(store.groupChat.roomStaleWhileClosed)
+        // 열면 그 방 첫 쪽 · 읽음 커서(801).
+        store.isMenuPresented = true
+        store.noteGroupChatMenuPresented()
+        for _ in 0..<100 where !store.groupChat.messages.contains(where: { $0.messageId == 801 }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(pages() == 2 && store.groupChat.messages.map(\.messageId) == [800, 801], "연 방에 닫힌 동안 온 글이 없다")
+        for _ in 0..<100 where !GroupStoreStubProtocol.calls(host: host).contains(where: { $0.rpc == "team_chat_mark_read" && $0.json["p_up_to"] as? Int == 801 }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(GroupStoreStubProtocol.calls(host: host).contains { $0.rpc == "team_chat_mark_read" && $0.json["p_up_to"] as? Int == 801 })
+        #expect(!store.groupChat.roomStaleWhileClosed && store.groupChat.unread[F.teamA] == 0)
+
+        // 팝오버 열기 자리에 이 한 줄이 있다(setMenuPresented 는 시험이 직접 부르면 다른 조회가 많이 나가 소스로 잰다).
+        let code = try gcbSource("Sources/check/WorkTimerStore.swift")
+        let open = try #require(code.range(of: "func setMenuPresented("))
+        let end = try #require(code.range(of: "var needsInsightsReload", range: open.upperBound..<code.endIndex))
+        #expect(code[open.upperBound..<end.lowerBound].contains("noteGroupChatMenuPresented()"), "팝오버를 열어도 대화방 신호를 다시 치지 않는다")
+
+        // 문이 닫혀 있으면(legacy) 요청 0.
+        let legacyHost = "gcb-stale-legacy"
+        let legacy = bubbleStore(legacyHost, bootstrap: G2.boot(mode: "legacy", groupsUI: false, teamChat: false))
+        defer { groupScreenStopLoops(legacy) }
+        legacy.groupChat.teamID = F.teamA
+        legacy.groupChat.roomStaleWhileClosed = true
+        legacy.isMenuPresented = true
+        legacy.noteGroupChatMenuPresented()
+        await settle(legacy)
+        #expect(GroupStoreStubProtocol.calls(host: legacyHost).isEmpty)
     }
 
     @Test("읽는 사이 온 신호는 끝난 뒤 한 번 더 읽어 그 글의 말풍선을 놓치지 않는다")

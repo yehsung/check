@@ -61,6 +61,10 @@ final class GroupChatState {
     @ObservationIgnored var signalCoalesceSeconds: TimeInterval = GroupChatRules.signalCoalesce
     /// 팝오버가 닫혀 있을 때의 묶기(새 글 말풍선만 — 몇 초 늦어도 뜻이 같다). 시험이 줄인다.
     @ObservationIgnored var closedSignalCoalesceSeconds: TimeInterval = GroupChatBubbleRules.closedSignalCoalesce
+    /// 팝오버가 닫혀 있을 때 읽기 사이 최소 간격(검토 chat#4 — 79명 방의 읽기 폭주를 막는다). 시험이 줄인다.
+    @ObservationIgnored var closedFetchMinIntervalSeconds: TimeInterval = GroupChatBubbleRules.closedFetchMinInterval
+    /// 팝오버가 닫힌 동안 신호가 왔다 — 방 화면을 연 채 닫았으면 그 방 첫 쪽이 낡았다(팝오버를 열 때 한 번 다시 읽는다).
+    @ObservationIgnored var roomStaleWhileClosed = false
     /// 방마다 마지막으로 서버에 알린 읽은 자리(같은 값을 두 번 보내지 않는다).
     @ObservationIgnored var markedReadUpTo: [String: Int64] = [:]
     /// 안 읽은 수를 읽는 사이 신호가 또 왔다 — 끝나면 한 번 더 읽는다(그 글의 말풍선을 놓치지 않게).
@@ -104,6 +108,7 @@ final class GroupChatState {
         notice = nil
         sending = false
         generation += 1
+        roomStaleWhileClosed = false
         photoPrepareToken += 1
         if photoDraft != nil { photoDraft = nil }
         if photoPreparing { photoPreparing = false }
@@ -463,9 +468,12 @@ extension WorkTimerStore {
     /// **신호마다 읽지 않는다**(검토 ui#7): 79명 방에 글 하나면 맥을 켠 그룹원 전원이 한 번씩, 연달아 쓰면 그 배수가 된다.
     ///  · 짧게 묶는다(팝오버가 열려 있고 방이 닫혀 있으면 3초, 방이 열려 있으면 0.3초, 팝오버가 닫혀 있으면 5초) — 그 안에 온 신호는 한 번.
     ///  · 팝오버가 닫혀 있으면 **말풍선을 띄울 수 있는 방이 있을 때만** 읽는다(MS-06 '맥은 말풍선' — 1:1 새 글 말풍선처럼 팝오버를
-    ///    안 열어도 뜬다). 모든 방(또는 그룹) 알림을 꺼 두었으면 요청 0 — 표시만 해 두고(unreadDirty) 열 때 한 번 읽는다.
+    ///    안 열어도 뜬다). 모든 방(또는 그룹) 알림을 꺼 두었거나 집중 모드면 요청 0 — 표시만 해 두고(unreadDirty) 열 때 한 번 읽는다.
+    ///  · 팝오버가 닫혀 있으면 지난 읽기에서 30초가 지나야 다시 읽는다(검토 chat#4 — 그 사이 신호는 그 한 번에 접힌다).
     func handleTeamChatSignal() {
         guard showsGroupChat else { return }
+        // 팝오버가 닫힌 동안의 신호 — 방 화면을 연 채 닫았으면 그 방 첫 쪽이 낡는다(닫힌 동안은 방을 다시 읽지 않는다).
+        if !isMenuPresented, groupChat.teamID != nil { groupChat.roomStaleWhileClosed = true }
         guard isMenuPresented || wantsGroupChatBubbleFetch else {
             groupChat.unreadDirty = true
             return
@@ -474,7 +482,10 @@ extension WorkTimerStore {
         let generation = sessionGeneration
         let delay: TimeInterval
         if !isMenuPresented {
-            delay = groupChat.closedSignalCoalesceSeconds
+            delay = GroupChatBubbleRules.closedSignalDelay(
+                coalesce: groupChat.closedSignalCoalesceSeconds, minInterval: groupChat.closedFetchMinIntervalSeconds,
+                lastFetchAt: groupChat.unreadFetchedAt, now: Date()
+            )
         } else if isGroupChatOpen {
             delay = min(groupChat.signalCoalesceSeconds, GroupChatRules.signalCoalesceOpenRoom)
         } else {
@@ -497,5 +508,25 @@ extension WorkTimerStore {
                 self.groupChat.unreadDirty = true
             }
         }
+    }
+
+    /// 팝오버를 열었다(`setMenuPresented(true)`) — 닫힌 동안의 신호를 열린 팝오버 규칙으로 다시 친다. 문이 닫혀 있으면 아무것도 안 한다
+    /// (legacy 요청 0).
+    ///  · 닫힌 팝오버의 긴 기다림(최대 30초)으로 미뤄 둔 읽기가 있으면 거두고 짧은 묶기로 다시 건다(연 사람이 낡은 배지를 보지 않게 —
+    ///    방 화면이 열려 있으면 그 방 첫 쪽, 아니면 안 읽은 수).
+    ///  · 방 화면을 연 채 닫았고 그동안 신호가 왔으면 그 방 첫 쪽을 다시 읽는다(말풍선을 보고 열었는데 방에 그 글이 없지 않게 —
+    ///    읽음 커서도 이때 옮긴다). 신호가 없었으면 0건.
+    func noteGroupChatMenuPresented() {
+        guard showsGroupChat else { return }
+        let stale = groupChat.roomStaleWhileClosed
+        groupChat.roomStaleWhileClosed = false
+        if let pending = groupChat.signalTask {
+            pending.cancel()
+            groupChat.signalTask = nil
+            handleTeamChatSignal()
+            return
+        }
+        guard stale, isGroupChatOpen else { return }
+        Task { @MainActor [weak self] in await self?.loadGroupChat() }
     }
 }

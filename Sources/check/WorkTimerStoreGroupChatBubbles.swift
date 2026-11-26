@@ -30,8 +30,12 @@ import Foundation
 //  ⑤ 신선도는 1:1 메시지 말풍선과 같은 5분 — 기다리다 지나면 버린다(늦게 화면을 덮는 것보다 낫다). 대화방에는 글이 남는다.
 //
 // 팝오버를 열었든 닫았든 뜬다 — 1:1 새 글 말풍선 규칙과 같다(그쪽도 팝오버 상태를 보지 않고, 보고 있는 대화의 글만 거른다).
-// 그래서 팝오버가 닫혀 있어도 말풍선을 띄울 수 있는 방이 하나라도 있으면 신호마다(묶어서) `team_chat_unread` 를 한 번 읽는다 —
-// 모든 방을 꺼 두었으면 예전처럼 요청 0(표시만 해 두고 팝오버를 열 때 한 번).
+// 그래서 팝오버가 닫혀 있어도 말풍선을 띄울 수 있는 방이 하나라도 있으면 신호를 묶어서 `team_chat_unread` 를 읽는다 —
+// 모든 방을 꺼 두었으면(집중 모드 포함) 예전처럼 요청 0(표시만 해 두고 팝오버를 열 때 한 번).
+// **닫힌 팝오버의 읽기는 30초에 한 번까지**(검토 chat#4): 79명 방이 5초에 한 글이면 맥을 켠 그룹원 전원이 5초마다 한 번씩 읽어
+// 서버(그룹마다 내 커서부터 세는 `team_chat_unread`)에 초당 16건쯤이 된다. 첫 신호는 5초 묶기 뒤 읽고, 그 뒤로는 지난 읽기에서
+// 30초(`closedFetchMinInterval` = 같은 방 말풍선 간격 `roomQuiet`)가 지나야 다시 읽는다 — 같은 방 말풍선은 어차피 30초에 한 장이라
+// 더 자주 읽어도 더 뜨지 않는다. 팝오버를 열면 기다리던 읽기를 열린 팝오버의 짧은 묶기로 다시 건다(`noteGroupChatMenuPresented`).
 
 /// 띄울 말풍선 한 장(방 하나).
 struct GroupChatBubble: Equatable, Sendable, Identifiable {
@@ -65,6 +69,14 @@ enum GroupChatBubbleRules {
     static let queueLimit = 10
     /// 팝오버가 닫혀 있을 때 신호 묶기(초) — 말풍선은 몇 초 늦어도 뜻이 같다. 열려 있으면 `GroupChatRules.signalCoalesce`.
     static let closedSignalCoalesce: TimeInterval = 5
+    /// 팝오버가 닫혀 있을 때 안 읽은 수 읽기 사이 최소 간격(초) — 같은 방 말풍선 간격과 같다(그보다 자주 읽어도 같은 방 말풍선은 더 뜨지 않는다).
+    static let closedFetchMinInterval: TimeInterval = roomQuiet
+
+    /// 팝오버가 닫혀 있을 때 신호 뒤 읽기까지 기다릴 시간 — 묶기와, 지난 읽기에서 최소 간격까지 남은 시간 가운데 긴 쪽.
+    static func closedSignalDelay(coalesce: TimeInterval, minInterval: TimeInterval, lastFetchAt: Date?, now: Date) -> TimeInterval {
+        guard let lastFetchAt else { return coalesce }
+        return max(coalesce, lastFetchAt.addingTimeInterval(minInterval).timeIntervalSince(now))
+    }
 }
 
 @MainActor

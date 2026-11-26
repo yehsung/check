@@ -1407,7 +1407,7 @@
       ]
     },
     {
-      "cases": 359,
+      "cases": 366,
       "equivalence": "bit",
       "generator": "Tests/CheckMobileKitTests/GoldenExport/wire/GoldenExportWireRequests.swift",
       "golden": "wire/requests",
@@ -1451,7 +1451,9 @@
         "Sources/CheckCore/MessagePhotoWire.swift",
         "Sources/CheckCore/MessageHistoryPaging.swift",
         "Sources/CheckCore/FeedbackShotWire.swift",
-        "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift"
+        "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift",
+        "Sources/CheckCore/Group/AccountDeletionReauth.swift",
+        "Sources/CheckCore/Group/SocialAuth.swift"
       ]
     },
     {

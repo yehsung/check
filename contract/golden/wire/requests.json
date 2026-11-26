@@ -16364,6 +16364,189 @@
       },
       "routes": [],
       "unordered": false
+    },
+    {
+      "id": "discardReauthAccount",
+      "requests": [
+        {
+          "body": {},
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/discard_reauth_account",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"status\":\"discarded\"}",
+          "status": 200
+        }
+      ],
+      "result": {
+        "ok": "discarded"
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "discardReauthAccount#kept",
+      "requests": [
+        {
+          "body": {},
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/discard_reauth_account",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"status\":\"kept\",\"reason\":\"not_fresh\"}",
+          "status": 200
+        }
+      ],
+      "result": {
+        "ok": "kept"
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "discardReauthAccount#missing",
+      "requests": [
+        {
+          "body": {},
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/discard_reauth_account",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "closeDeletionReauth",
+      "requests": [
+        {
+          "body": {},
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/discard_reauth_account",
+          "query": []
+        },
+        {
+          "body": null,
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>"
+          },
+          "method": "POST",
+          "path": "/auth/v1/logout",
+          "query": [
+            [
+              "scope",
+              "local"
+            ]
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"status\":\"discarded\"}",
+          "status": 200
+        },
+        {
+          "body": "{}",
+          "status": 200
+        }
+      ],
+      "result": {
+        "ok": "discarded"
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "closeDeletionReauth(same)",
+      "requests": [
+        {
+          "body": null,
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>"
+          },
+          "method": "POST",
+          "path": "/auth/v1/logout",
+          "query": [
+            [
+              "scope",
+              "local"
+            ]
+          ]
+        }
+      ],
+      "responses": [],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "socialAuthorizeURL(reauth)",
+      "requests": [],
+      "responses": [],
+      "result": {
+        "ok": {
+          "$url": "https://golden.invalid/auth/v1/authorize?provider=google&redirect_to=aingcheck://auth/callback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=s256&prompt=select_account"
+        }
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "socialAuthorizeURL(reauth-apple)",
+      "requests": [],
+      "responses": [],
+      "result": {
+        "ok": {
+          "$url": "https://golden.invalid/auth/v1/authorize?provider=apple&redirect_to=aingcheck://auth/callback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=s256"
+        }
+      },
+      "routes": [],
+      "unordered": false
     }
   ],
   "equivalence": "bit",
@@ -16538,6 +16721,8 @@
     "Sources/CheckCore/MessagePhotoWire.swift",
     "Sources/CheckCore/MessageHistoryPaging.swift",
     "Sources/CheckCore/FeedbackShotWire.swift",
-    "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift"
+    "Sources/CheckCore/SupabaseWorkServicePrivateStorage.swift",
+    "Sources/CheckCore/Group/AccountDeletionReauth.swift",
+    "Sources/CheckCore/Group/SocialAuth.swift"
   ]
 }

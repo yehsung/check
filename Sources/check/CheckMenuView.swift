@@ -733,12 +733,12 @@ struct CheckMenuView: View {
             // 툴팁 말풍선 레이어(v0.3.25) — 팝오버 루트. 창 전체를 덮는 가장 바깥 시각 체인 뒤라, 목록 ScrollView·카드 clipShape
             // 안의 버튼도 말풍선이 잘리지 않고 창 가장자리(오른쪽 레일·하단 푸터) 안으로 배치된다(CheckTooltip.swift).
             .checkTooltipLayer()
-            // 그룹 신고 · 그룹에서 내리기 결과 한 줄(그룹 개편 SF-06 · GR-09) — 덧그림이라 창 높이 예산을 바꾸지 않는다. 결과가 없으면 아무것도 안 그린다.
-            // 툴팁 레이어 뒤에 단다 — 레이어는 가장 바깥 시각 체인(배경 · 전경색) 바로 뒤여야 한다(V0325 계약).
-            .overlay(alignment: .bottom) { GroupReportToast(store: store) }
             // 사람 아바타의 캐릭터 한 표(2026-09-20) — 팝오버 루트 한 곳에서 건다. 이 아래 모든 사람 아바타가 사진 → 착용 캐릭터 →
             // 이니셜 순으로 그린다(CheckAvatarView.swift 머리 주석). 빠지면 컴파일·스토어 테스트는 초록인 채 전원 이니셜이다.
             .appUserAvatarCharacters(from: store)
+            // 그룹 신고 · 그룹에서 내리기 결과 한 줄(그룹 개편 SF-06 · GR-09) — 덧그림이라 창 높이 예산을 바꾸지 않는다. 결과가 없으면 아무것도 안 그린다.
+            // 툴팁 레이어 · 캐릭터 한 표 뒤에 단다 — 둘은 가장 바깥 시각 체인 바로 뒤에 붙어 있어야 한다(V0325 · V0335 계약).
+            .overlay(alignment: .bottom) { GroupReportToast(store: store) }
             // 팝오버 표시/숨김을 스토어에 알려 티커/폴링 게이팅을 켠다(창 노티 콜백과 수렴 — 멱등이라 중복 무해).
             .onAppear { store.setMenuPresented(true) }
             .onDisappear { store.setMenuPresented(false) }

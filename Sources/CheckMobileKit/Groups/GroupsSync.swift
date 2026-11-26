@@ -32,6 +32,9 @@ package final class GroupsSync {
     private var ownProfileReads = 0
     /// 남이 띄운 소속 읽기(로그인 직후 · 지금 탭 가입 뒤)의 답 — 문이 열려 있으면 비춘다.
     private var pendingList: GroupList?
+    /// 순위 공개 스위치를 마지막으로 읽은 때(60초 하한 — 맥 · 안드로이드와 같다).
+    private var rankSwitchesReadAt: Date?
+    package static let rankSwitchesMinInterval: TimeInterval = 60
 
     package init(groups: GroupsStore, context: MobileContext) {
         self.groups = groups
@@ -40,6 +43,7 @@ package final class GroupsSync {
         groups.readCall = { [weak self] read in await self?.read(read) ?? .failed }
         groups.refreshCall = { [weak self] refresh in self?.handle(refresh) }
         groups.consentConfirmCall = { [weak self] terms in await self?.confirmAge(terms) ?? false }
+        groups.rankCall = { [weak self] board, scope, on in await self?.saveRankSwitch(board, scope, on) ?? .failed }
         context.session.onBootstrap = { [weak self] boot in self?.apply(boot) }
         context.session.onGroupsLoaded = { [weak self] list in self?.receive(list) }
     }
@@ -73,6 +77,7 @@ package final class GroupsSync {
         running = []
         again = []
         pendingList = nil
+        rankSwitchesReadAt = nil
     }
 
     /// 실시간 새 신호 셋(계약 판 1 §5-1). 페이로드는 쓰지 않는다 — 신호는 '다시 읽어라'의 초인종이다.
@@ -92,6 +97,10 @@ package final class GroupsSync {
         case .groups: coalesce("groups") { await $0.refreshGroups() }
         case .detail(let id): coalesce("detail:\(id)") { await $0.refreshDetail(id) }
         case .rankings: coalesce("rankings") { await $0.refreshRankings() }
+        case .rankSwitches:
+            if let at = rankSwitchesReadAt, !groups.rankSwitchesLoadFailed,
+               context.clock.now().timeIntervalSince(at) < Self.rankSwitchesMinInterval { return }
+            coalesce("rankSwitches") { await $0.refreshRankSwitches() }
         }
     }
 
@@ -130,6 +139,9 @@ package final class GroupsSync {
         // report_target 은 두 모드 다 있다(§13-6 A) — 다만 신고 단추가 서는 화면은 그룹 화면뿐이라 문을 따라간다.
         groups.canReport = gates.groupsUI
         groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
+        groups.globalRankOpen = gates.isGroupMode && gates.globalRank
+        // 문이 막 열렸으면 순위 공개 스위치 값도 한 번(순위 탭 '켜면 보여요' 카드 · 설정 줄의 재료).
+        if gates.groupsUI, !wasVisible { coalesce("rankSwitches") { await $0.refreshRankSwitches() } }
         if gates.groupsUI {
             if !wasVisible, let list = context.session.groupList, list.mode?.isGroup == true {
                 // 문이 막 열렸고 로그인 직후 읽기가 이미 group 목록을 받아 두었다 — 다시 읽지 않고 그 목록을 비춘다.
@@ -270,6 +282,36 @@ package final class GroupsSync {
             let rows = GroupsServerMapping.personRows(page, board: boards[selected], myUserID: context.session.userID,
                                                       now: context.clock.now(), live: personWeeks == 0)
             groups.applyRankings(people: [(groupID: selected, weeksAgo: personWeeks, rows: rows)])
+        }
+    }
+
+    // MARK: - 순위 공개 스위치
+
+    /// `my_account.rank` 를 읽는다. 함수(또는 rank 칸)가 없으면 '없음'(전체 · 대결 줄 숨김), 실패면 앞 값 유지 + 실패 깃발.
+    package func refreshRankSwitches() async {
+        let generation = context.generation
+        let fetched: MyAccount?? = await call { service, session in try await service.fetchMyAccount(accessToken: session.accessToken) }
+        guard generation == context.generation else { return }
+        switch fetched {
+        case .none:
+            groups.applyRankSwitches(nil, failed: true)
+        case .some(.none):
+            rankSwitchesReadAt = context.clock.now()
+            groups.applyRankSwitches(nil, unavailable: true)
+        case .some(.some(let account)):
+            rankSwitchesReadAt = context.clock.now()
+            groups.applyRankSwitches(account.rank, unavailable: account.rank == nil)
+        }
+    }
+
+    private func saveRankSwitch(_ board: RankBoardKind, _ scope: RankScope, _ on: Bool) async -> GroupRankSaveResult {
+        let saved: SetRankVisibilityResponse?? = await call { service, session in
+            try await service.setRankVisibility(accessToken: session.accessToken, board: board, scope: scope, on: on)
+        }
+        switch saved {
+        case .none: return .failed
+        case .some(.none): return .unavailable
+        case .some(.some(let response)): return response.status == .ok ? .saved(response.rank) : .failed
         }
     }
 

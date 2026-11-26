@@ -134,9 +134,13 @@ enum MobileDemoGroups {
                         GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(27, 48), status: .working(seconds: hm(0, 50))),
                         GroupPersonRankRowState(id: MobileDemo.userID, name: "지우", seconds: hm(15, 40), isMe: true),
                     ]),
-                ],
-                globalOptIn: [.minigame]
+                ]
             )
+            // 순위 공개 스위치: 미니게임만 '전체 순위 공개'를 켜 둔 사람(순위 탭 [전체] × 토큰은 '켜면 보여요' 카드).
+            store.globalRankOpen = true
+            store.applyRankSwitches(RankVisibility(token: RankSwitchPair(group: true, global: false),
+                                                   minigame: RankSwitchPair(group: true, global: true),
+                                                   duel: RankSwitchPair(group: true, global: false)))
             // `-AingCheckDemoConsent ask|under14` — 나이 · 약관 한 번 확인 화면(캡처용). [확인]은 데모라 늘 성공.
             if let index = arguments.firstIndex(of: "-AingCheckDemoConsent"), arguments.indices.contains(index + 1) {
                 store.consentConfirmCall = { _ in true }

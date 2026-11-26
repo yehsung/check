@@ -33,7 +33,12 @@ struct MeSettingsView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.space2) {
-                privacySection
+                if let groups = store.context.links.groups, groups.isVisible {
+                    // 1.0.20 명세 12-4: 그룹 모드면 공개 설정 자리에 '순위 공개'(판마다 둘 + 대결 한 쌍). 닫히면 판 9 두 스위치 그대로.
+                    rankSection(groups)
+                } else {
+                    privacySection
+                }
                 safetySection
                 pushSection
                 appearanceSection
@@ -117,6 +122,97 @@ struct MeSettingsView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: 순위 공개(1.0.20 · 그룹 모드)
+
+    /// 판마다 '내 그룹 순위에 보이기' · '전체 순위 공개' + 대결 한 쌍. 토큰 · 미니게임 그룹 쪽은 지금 PATCH(값 승계), 나머지는
+    /// `set_rank_visibility`(그룹 스토어 한 곳). 값을 모르면 끈 채 잠근다.
+    private func rankSection(_ groups: GroupsStore) -> some View {
+        let showsGlobal = groups.showsGlobalRankSwitches
+        var failures: [String] = []
+        if store.privacyLoadFailed { failures.append(MeText.privacyLoadFailed) }
+        if groups.rankSwitchesLoadFailed, groups.rankSwitches == nil { failures.append(MeText.rankSwitchesLoadFailed) }
+        let notices = [store.settingsNotice, groups.rankNotice].compactMap { $0 }
+        return section(MeText.rankSection) {
+            rankBoard(groups, header: MeText.rankTokenHeader, board: .token, groupDetail: MeText.rankTokenGroupDetail,
+                      globalDetail: MeText.rankGlobalDetail, showsGroup: true, showsGlobal: showsGlobal)
+            rankBoard(groups, header: MeText.rankMiniGameHeader, board: .minigame, groupDetail: MeText.rankMiniGameGroupDetail,
+                      globalDetail: MeText.rankMiniGameGlobalDetail, showsGroup: true, showsGlobal: showsGlobal)
+            if groups.showsDuelGroupSwitch || showsGlobal {
+                rankBoard(groups, header: MeText.rankDuelHeader, board: .duel, groupDetail: MeText.rankDuelGroupDetail,
+                          globalDetail: MeText.rankGlobalDetail, showsGroup: groups.showsDuelGroupSwitch, showsGlobal: showsGlobal)
+            }
+            if !failures.isEmpty || !notices.isEmpty {
+                InsetGroup {
+                    ForEach(Array(failures.enumerated()), id: \.offset) { index, text in
+                        GroupRow(divider: index == failures.count - 1 && notices.isEmpty ? .none : .inset(MobileTheme.cardPadding)) {
+                            LoadFailureRow(text, isRetrying: store.isLoadingSettings) {
+                                store.retrySettings()
+                                groups.needs(.rankSwitches)
+                            }
+                        }
+                    }
+                    ForEach(Array(notices.enumerated()), id: \.offset) { index, text in
+                        GroupRow(divider: index == notices.count - 1 ? .none : .inset(MobileTheme.cardPadding)) {
+                            InlineNotice(text: text, kind: .error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rankBoard(_ groups: GroupsStore, header: String, board: RankBoardKind, groupDetail: String, globalDetail: String,
+                           showsGroup: Bool, showsGlobal: Bool) -> some View {
+        if showsGroup || showsGlobal {
+            Text(header)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(MobileTheme.label2)
+                .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+            InsetGroup {
+                if showsGroup {
+                    let value = rankGroupValue(groups, board)
+                    GroupRow(divider: showsGlobal ? .inset(MobileTheme.cardPadding) : .none, minHeight: MobileTheme.rowHeightTwoLine) {
+                        toggleRow(
+                            title: MeText.rankGroupTitle,
+                            detail: groupDetail,
+                            isOn: Binding(get: { value == true }, set: { on in setRankGroup(groups, board, on) }),
+                            enabled: value != nil && !groups.isSavingRankSwitch(board, .group)
+                        )
+                    }
+                }
+                if showsGlobal {
+                    let value = groups.rankSwitchValue(board, .global)
+                    GroupRow(divider: .none, minHeight: MobileTheme.rowHeightTwoLine) {
+                        toggleRow(
+                            title: MeText.rankGlobalTitle,
+                            detail: globalDetail,
+                            isOn: Binding(get: { value == true }, set: { on in Task { await groups.setRankSwitch(board, .global, on) } }),
+                            enabled: value != nil && !groups.isSavingRankSwitch(board, .global)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// '내 그룹 순위에 보이기' 값 — 토큰 · 미니게임은 지금 profiles 값(PATCH 와 같은 칸 · 값 승계), 대결은 `my_account.rank`.
+    private func rankGroupValue(_ groups: GroupsStore, _ board: RankBoardKind) -> Bool? {
+        switch board {
+        case .token: return store.tokenUsagePublicLoaded ? store.tokenUsagePublic : nil
+        case .minigame: return store.miniGamePublicLoaded ? store.miniGamePublic : nil
+        default: return groups.rankSwitchValue(board, .group)
+        }
+    }
+
+    private func setRankGroup(_ groups: GroupsStore, _ board: RankBoardKind, _ on: Bool) {
+        switch board {
+        case .token: store.setTokenUsagePublic(on)
+        case .minigame: store.setMiniGamePublic(on)
+        default: Task { await groups.setRankSwitch(board, .group, on) }
         }
     }
 

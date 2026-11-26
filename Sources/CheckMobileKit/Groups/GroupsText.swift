@@ -314,5 +314,8 @@ package enum GroupsText {
     package static let optInTitle = "전체 순위는 켠 사람끼리 봐요"
     package static let optInBody = "'전체 순위 공개'를 켜면 다른 그룹 사람과 함께 순위에 나와요. 다른 그룹 사람에게는 별명·캐릭터만 보여요."
     package static let optInButton = "켜기"
-    package static let optInSettingsHint = "나 → 설정 → 공개 설정에서도 바꿀 수 있어요"
+    /// 그룹 모드의 설정 절 이름은 '순위 공개'다(`MeText.rankSection`).
+    package static let optInSettingsHint = "나 → 설정 → 순위 공개에서도 바꿀 수 있어요"
+    /// 순위 공개 스위치 저장 실패(그 칸을 되돌린 뒤 — 안드로이드 판 10 과 같은 글).
+    package static let rankSaveFailed = "순위 공개 설정을 저장하지 못했어요 — 잠시 뒤 다시 시도해 주세요"
 }

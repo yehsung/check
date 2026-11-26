@@ -198,7 +198,7 @@ import Testing
     }
 
     @Test("그룹 리그: 1인당 평균 큰 순 · 자물쇠 줄은 목록 밖(내 그룹만) · 막대는 1등 대비 · 주는 이번 주~6주 전 · 사람별 순위는 그룹·주마다")
-    func leagueAndPeople() {
+    func leagueAndPeople() async {
         let store = GroupsStore(defaults: Self.suite("league"))
         store.applyRankings(
             league: [0: [
@@ -210,9 +210,10 @@ import Testing
             people: [(groupID: "b", weeksAgo: 0, rows: [
                 GroupPersonRankRowState(id: "u1", name: "가", seconds: 10),
                 GroupPersonRankRowState(id: "u2", name: "나", seconds: 30, isMe: true),
-            ])],
-            globalOptIn: [.minigame]
+            ])]
         )
+        store.globalRankOpen = true
+        store.applyRankSwitches(RankVisibility(token: RankSwitchPair(group: true, global: false), minigame: RankSwitchPair(group: true, global: true)))
         #expect(store.leagueEntries.map(\.id) == ["y", "x"], "자물쇠 줄이 리그 등수에 섞였다")
         #expect(store.leagueLockedMine.map(\.id) == ["a"], "남의 비공개 그룹이 흐린 줄로 섰다")
         #expect(GroupsRules.barFraction(655, top: 900) > 0.72 && GroupsRules.barFraction(655, top: 900) < 0.73)
@@ -228,13 +229,13 @@ import Testing
         for _ in 0..<10 { store.stepLeagueWeek(by: 1) }
         #expect(store.leagueWeeksAgo == 0, "이번 주보다 앞으로 갔다")
         #expect(store.needsGlobalOptIn(.tokens) && !store.needsGlobalOptIn(.minigame))
-        store.optInGlobal(.tokens)
+        #expect(await store.optInGlobal(.tokens), "데모(서버 없음)는 로컬로 켠다")
         #expect(!store.needsGlobalOptIn(.tokens))
         #expect(GroupsRules.weekName(weeksAgo: 0) == "이번 주" && GroupsRules.weekName(weeksAgo: 1) == "지난주" && GroupsRules.weekName(weeksAgo: 3) == "3주 전")
         #expect(GroupsRules.hoursMinutesPadded(25 * 3600 + 7 * 60) == "25시간 07분" && GroupsRules.hoursMinutesPadded(40 * 60) == "40분")
         #expect(GroupsRules.personStatusText(.working(seconds: 80 * 60)) == "지금 1시간 20분째")
         store.reset()
-        #expect(store.leagueEntries.isEmpty && store.personRanking.isEmpty && store.globalOptIn.isEmpty)
+        #expect(store.leagueEntries.isEmpty && store.personRanking.isEmpty && store.rankSwitches == nil && !store.globalRankOpen)
     }
 
     @Test("순위 탭 배선: 문이 열렸을 때만 칩·그룹 판 · 첫 칸 '근무' · 전체 × 토큰/미니게임은 안 켠 사람에게 카드 — 주석을 걷고 본다")

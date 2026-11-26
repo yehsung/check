@@ -40,13 +40,13 @@ struct RankingsTab: View {
                             }
                         case .tokens:
                             if let groups, groups.rankingScope == .all, groups.needsGlobalOptIn(.tokens) {
-                                GroupGlobalOptInCard { groups.optInGlobal(.tokens) }
+                                GroupGlobalOptInCard { Task { if await groups.optInGlobal(.tokens) { await store.refresh() } } }
                             } else {
                                 RankingsTokenSection(store: store)
                             }
                         case .minigame:
                             if let groups, groups.rankingScope == .all, groups.needsGlobalOptIn(.minigame) {
-                                GroupGlobalOptInCard { groups.optInGlobal(.minigame) }
+                                GroupGlobalOptInCard { Task { if await groups.optInGlobal(.minigame) { await store.refresh() } } }
                             } else {
                                 RankingsMiniGameSection(store: store)
                             }

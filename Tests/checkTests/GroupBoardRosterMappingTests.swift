@@ -10,6 +10,7 @@ import Testing
 // 기대값이 바뀐 곳(이유): 이름 없는 남의 줄 — 현황 길은 빈 글자, 박자 길은 '팀원'이었다. 화면(`TeamMemberRow`)은 이름 대체가 없어 빈 글자면
 // 빈칸으로 그렸다. 이제 두 길 다 **팀 카드의 빈 명단 자리표와 같은 글자**(`store.rosterFallbackName` — 그룹 화면 문이 열리면 '그룹원',
 // 아니면 옛 길과 같은 '팀원')다. 내 줄은 보드 이름이 없으면 내 별명(`OwnRowFallback.name`)이다(예전엔 '팀원'이 이겼다).
+// 현황 길의 내 줄도 같은 규칙(`store.ownRowFallbackName`)이다 — 예전엔 자리표('그룹원')라 박자마다 '그룹원' ↔ 별명으로 바뀌었다.
 
 private typealias F = GroupScreensFixture
 
@@ -60,31 +61,69 @@ struct GroupBoardRosterMappingTests {
         #expect(TeamMemberStatus(groupBoardMember: board.members![1], boardNow: nil).todayDurationSeconds == 3_600 + 900)
     }
 
-    @Test("두 길 같은 줄 — team_status_board(applyGroupBoard)와 work_tick_v2 조립이 남의 줄을 똑같이 짓는다 · 이름 대체 = 화면 자리표")
+    @Test("두 길 같은 줄 — team_status_board(applyGroupBoard)와 work_tick_v2 조립이 남의 줄 · 내 줄 이름을 똑같이 짓는다 · 이름 대체 = 화면 자리표 / 내 별명")
     func bothPathsAgree() {
         let store = groupScreenStore("roster-mapping-both", bootstrap: F.bootstrap())
         defer { groupScreenStopLoops(store) }
         groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
+        store.displayName = "예성"
         #expect(store.showsGroupScreens && store.rosterFallbackName == "그룹원")
         store.applyGroupBoard(F.decode(GroupBoard.self, RM.boardJSON()), generation: store.sessionGeneration,
                               goalWriteGeneration: store.teamGoalWriteGeneration)
         let viaBoard = store.teamMembers
 
+        // 박자 길의 내 줄 대체는 스토어가 넘기는 값 그대로(`WorkTimerStoreSync` 의 work_tick_v2 성공 길과 같은 호출).
         let response = F.decode(WorkTickV2Response.self, RM.tickJSON())
         let viaTick = WorkTickV2Assembler.teamMembers(
             response, userID: F.me,
-            ownFallback: WorkTickV2Assembler.OwnRowFallback(name: "예성", todaySeconds: 0, weekSeconds: 0),
+            ownFallback: WorkTickV2Assembler.OwnRowFallback(name: store.ownRowFallbackName(userID: F.me), todaySeconds: 0, weekSeconds: 0),
             now: RM.now, memberFallbackName: store.rosterFallbackName
         )
         let others = { (rows: [TeamMemberStatus]) in rows.filter { $0.id != F.me }.sorted { $0.id < $1.id } }
         #expect(others(viaBoard) == others(viaTick), "두 길이 남의 줄을 다르게 지었다")
         #expect(others(viaTick).map(\.name) == ["민지", "그룹원", "그룹원"])
 
-        // 내 줄: 보드 이름이 없으면 내 별명(현황 길은 보드 줄 그대로 — 그 길의 내 줄 이름은 자리표).
+        // 내 줄: 보드 이름이 없으면 두 길 다 내 별명 — 다르면 명단의 내 줄이 박자마다 '그룹원' ↔ '예성'으로 바뀐다.
         let ownTick = viaTick.first { $0.id == F.me }
+        let ownBoard = viaBoard.first { $0.id == F.me }
         #expect(ownTick?.name == "예성", "보드에 이름이 없는 내 줄이 자리표로 그려졌다")
+        #expect(ownBoard?.name == "예성", "현황 길이 이름 없는 내 줄을 자리표로 그렸다")
+        #expect(ownBoard?.name == ownTick?.name, "두 길이 내 줄 이름을 다르게 지었다")
         #expect(ownTick?.weeklyDurationSeconds == 7_200 && ownTick?.todayDurationSeconds == 600)
-        #expect(viaBoard.first { $0.id == F.me }?.weeklyDurationSeconds == 7_200)
+        #expect(ownBoard?.weeklyDurationSeconds == 7_200)
+    }
+
+    @Test("내 줄 이름 깜빡임 없음 — 보드의 내 이름이 비고 별명도 아직 없을 때 현황 → 박자 → 현황을 번갈아도 내 줄 이름이 그대로 · 보드 이름이 있으면 그 이름")
+    func ownRowNameStableAcrossPaths() {
+        let store = groupScreenStore("roster-mapping-own-stable", bootstrap: F.bootstrap())
+        defer { groupScreenStopLoops(store) }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
+        store.displayName = "  "
+        let board = F.decode(GroupBoard.self, RM.boardJSON())
+        let response = F.decode(WorkTickV2Response.self, RM.tickJSON())
+        func viaBoard() -> String? {
+            store.applyGroupBoard(board, generation: store.sessionGeneration, goalWriteGeneration: store.teamGoalWriteGeneration)
+            return store.teamMembers.first { $0.id == F.me }?.name
+        }
+        func viaTick() -> String? {
+            let rows = WorkTickV2Assembler.teamMembers(
+                response, userID: F.me,
+                ownFallback: WorkTickV2Assembler.OwnRowFallback(name: store.ownRowFallbackName(userID: F.me), todaySeconds: 0, weekSeconds: 0),
+                now: RM.now, memberFallbackName: store.rosterFallbackName
+            )
+            store.teamMembers = rows
+            return rows.first { $0.id == F.me }?.name
+        }
+        let names = [viaBoard(), viaTick(), viaBoard(), viaTick()]
+        #expect(names == ["나", "나", "나", "나"], "명단의 내 줄 이름이 길마다 바뀌었다: \(names)")
+        #expect(!names.contains("그룹원"), "내 줄이 남의 자리표로 그려졌다")
+
+        // 보드에 내 이름이 있으면 대체를 쓰지 않는다(두 길 같음).
+        store.displayName = "예성"
+        let named = F.decode(GroupBoard.self, RM.boardJSON().replacingOccurrences(
+            of: #""user_id":"\#(F.me)","display_name":null"#, with: #""user_id":"\#(F.me)","display_name":"보드 이름""#))
+        store.applyGroupBoard(named, generation: store.sessionGeneration, goalWriteGeneration: store.teamGoalWriteGeneration)
+        #expect(store.teamMembers.first { $0.id == F.me }?.name == "보드 이름")
     }
 
     @Test("그룹 화면 문이 닫혀 있으면(legacy · groups_ui 거짓) 자리표는 지금 글자 '팀원' — 빈 명단 줄과 같은 값")

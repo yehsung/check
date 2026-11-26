@@ -164,7 +164,7 @@ struct V1020DeletionReauthTests {
         }
     }
 
-    @Test("같은 ID 면 discard_reauth_account 를 부르지 않는다 · 답 읽기: discarded · kept 만 그 값, 그 밖은 failed")
+    @Test("같은 ID 면 discard_reauth_account 를 부르지 않는다 · 판정 · 답 읽기는 공용 층(AccountDeletionReauth · DiscardReauthAccountResponse)")
     func sameIDNeverDiscards() async throws {
         let harness = await RankMeHarness(label: "del-google-same", responder: Self.responder(providers: ["google"]))
         defer { harness.tearDown() }
@@ -175,10 +175,12 @@ struct V1020DeletionReauthTests {
         #expect(await harness.me.deleteAccount())
         #expect(harness.requests(rpc: "discard_reauth_account").isEmpty, "내 계정으로 다시 확인했는데 지워 달라 했다")
 
-        #expect(SupabaseWorkService.reauthDiscardResult(Data(#"{"status":"discarded"}"#.utf8)) == .discarded)
-        #expect(SupabaseWorkService.reauthDiscardResult(Data(#"{"status":"kept","reason":"activity"}"#.utf8)) == .kept)
-        #expect(SupabaseWorkService.reauthDiscardResult(Data(#"{"status":"unauthorized"}"#.utf8)) == .failed)
-        #expect(SupabaseWorkService.reauthDiscardResult(Data("[]".utf8)) == .failed)
+        #expect(!AccountDeletionReauth.shouldDiscard(reauthUserID: Self.me, accountUserID: Self.me))
+        #expect(AccountDeletionReauth.shouldDiscard(reauthUserID: "fresh-empty-uid", accountUserID: Self.me))
+        let decode = { (json: String) in try JSONDecoder().decode(DiscardReauthAccountResponse.self, from: Data(json.utf8)) }
+        #expect(try decode(#"{"status":"discarded"}"#).isDiscarded)
+        #expect(try decode(#"{"status":"kept","reason":"activity"}"#) == DiscardReauthAccountResponse(status: "kept", reason: "activity"))
+        #expect(try !decode(#"{"status":"unauthorized"}"#).isDiscarded && decode(#"{"status":7}"#).status == nil)
     }
 
     // MARK: 3. 새 로그인 창(대표 #d_HTFKRoLs8AMI)
@@ -198,12 +200,14 @@ struct V1020DeletionReauthTests {
         #expect(items.filter { $0.name == "prompt" }.map(\.value) == ["select_account"], "\(opened.url)")
         #expect(items.first { $0.name == "provider" }?.value == "google" && items.contains { $0.name == "code_challenge" })
 
-        // 평소 로그인 주소에는 prompt 가 없고 다시 확인 주소에만 붙는다(이미 있으면 바꿔 끼운다 — 두 번 붙지 않는다).
-        let plain = try harness.model.context.service.socialAuthorizeURL(provider: .google, redirectTo: MobileSocialSignInStore.redirectURL,
-                                                                          codeChallenge: "c")
+        // 평소 로그인 주소에는 prompt 가 없고 다시 확인 주소에만 붙는다 — 덧붙일 칸은 공용 층(구글만 · 애플 없음 · 창은 저장 안 함).
+        let service = harness.model.context.service
+        let plain = try service.socialAuthorizeURL(provider: .google, redirectTo: MobileSocialSignInStore.redirectURL, codeChallenge: "c")
         #expect(!(plain.query ?? "").contains("prompt="))
-        let twice = MobileSocialSignInStore.reauthAuthorizeURL(MobileSocialSignInStore.reauthAuthorizeURL(plain))
-        #expect((URLComponents(url: twice, resolvingAgainstBaseURL: false)?.queryItems ?? []).filter { $0.name == "prompt" }.count == 1)
+        let reauthURL = try service.socialAuthorizeURL(provider: .google, redirectTo: MobileSocialSignInStore.redirectURL, codeChallenge: "c",
+                                                       extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google))
+        #expect(reauthURL.absoluteString == plain.absoluteString + "&prompt=select_account", "앞 칸은 평소 주소와 한 글자도 같아야 한다: \(reauthURL)")
+        #expect(AccountDeletionReauth.authorizeQueryItems(.apple).isEmpty && AccountDeletionReauth.prefersEphemeralBrowser)
 
         let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSocialViews.swift")
         #expect(views.contains("session.prefersEphemeralWebBrowserSession = ephemeral"), "창이 받은 값을 쓰지 않는다")
@@ -212,7 +216,8 @@ struct V1020DeletionReauthTests {
         let reauth = try #require(store.range(of: "func reauthenticate("))
         let signInBody = store[signIn.upperBound..<reauth.lowerBound]
         #expect(signInBody.contains("ephemeral: false") && !signInBody.contains("ephemeral: true"), "평소 로그인이 바뀌었다")
-        #expect(store[reauth.upperBound...].contains("ephemeral: true"))
+        #expect(store[reauth.upperBound...].contains("ephemeral: AccountDeletionReauth.prefersEphemeralBrowser"))
+        #expect(store[reauth.upperBound...].contains("extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google)"))
     }
 
     // MARK: 4. 언제든 그만두기
@@ -303,6 +308,31 @@ struct V1020DeletionReauthTests {
         expectSignedIn(harness)
     }
 
+    @Test("교환 중 로그아웃 + 같은 사람의 늦은 세션: '다른 사람'은 지우려던 계정(시작할 때 id)으로 견준다 — 정리를 부르지 않고 그 세션만 닫음 · 삭제 없음")
+    func signOutDuringExchangeComparesWithStartAccount() async throws {
+        let harness = await RankMeHarness(label: "del-google-exchange-signout", responder: Self.responder(providers: ["google"]))
+        defer { harness.tearDown() }
+        let web = V1020SocialAccountDeletionTests.FakeWeb()
+        web.answer = URL(string: "aingcheck://auth/callback?code=late-same")
+        harness.model.social.web = web
+        await harness.me.accountDeletionDidAppear()
+        await harness.barrier()
+        MobileStubURLProtocol.clearRequests(host: harness.host)
+        let exchange = BaseHold.install(host: harness.host) { $0.path == "/auth/v1/token" && $0.queryValue("grant_type") == "pkce" }
+
+        let running = Task { await harness.me.deleteAccount() }
+        #expect(await exchange.waitHeld())
+        await harness.me.signOut()   // 로그아웃 → 소셜 스토어 reset → 그만두기. 이제 session.userID 는 nil.
+        #expect(await exchange.releaseAndWaitDelivered())
+        #expect(await running.value == false, "로그아웃했는데 지웠다")
+        await harness.barrier()
+        #expect(harness.requests(rpc: "discard_reauth_account").isEmpty, "같은 사람의 늦은 세션에 정리를 불렀다: \(paths(harness))")
+        #expect(harness.requests.contains { $0.path == "/auth/v1/logout" && BaseStub.bearer($0) == "Bearer \(Self.freshAccess)" },
+                "늦게 온 세션을 닫지 않았다: \(paths(harness))")
+        #expect(harness.requests(rpc: "delete_my_account").isEmpty)
+        #expect(!harness.model.session.isSignedIn)
+    }
+
     @Test("애플 교환 중 그만두기 + 다른 애플 ID 로 온 늦은 세션 → 빈 계정 지워 달라기 → 그 세션만 닫음 · 애플 연결 끊기 · 삭제 없음")
     func cancelDuringAppleExchangeDiscardsOtherAccount() async throws {
         let harness = await RankMeHarness(label: "del-apple-exchange-cancel",
@@ -357,7 +387,7 @@ struct V1020DeletionReauthTests {
     func reauthWindowTimesOut() async throws {
         let harness = await RankMeHarness(label: "del-google-timeout", responder: Self.responder(providers: ["google"]))
         defer { harness.tearDown() }
-        #expect(harness.model.social.reauthTimeout == .seconds(300), "권고안 5분")
+        #expect(harness.model.social.reauthTimeout == .seconds(300) && AccountDeletionReauth.timeoutSeconds == 300, "공용 값 5분")
         let web = HangingWeb()
         harness.model.social.web = web
         harness.model.social.reauthTimeout = .milliseconds(80)

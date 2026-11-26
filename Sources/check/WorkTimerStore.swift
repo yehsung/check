@@ -1219,6 +1219,11 @@ final class WorkTimerStore {
     /// 〔그룹 개편 · 12-01〕 삭제 화면이 열릴 때 읽은 이 계정의 로그인 수단(`my_account.providers`) — 계정 id 와 같이 쥔다
     /// (다른 계정의 값을 쓰지 않게). nil 이면 토큰 대비 값 → 그것도 모르면 비밀번호 길(`accountDeletionSocialProvider`).
     var accountDeletionProviders: AccountDeletionProviders?
+    /// 〔그룹 개편 · 12-01 · 권고 ③〕 계정 삭제 다시 확인 로그인 창이 떠 있다. 이 동안은 [뒤로] · 덮개 [로그아웃] · [취소]가 창을 닫고
+    /// 그만둔다(`cancelAccountDeletionReauth` — 그만둠 = 지우지 않음). 창이 닫힌 뒤 사진 · RPC 가 도는 짧은 동안은 지금처럼 잠긴다.
+    var accountDeletionReauthInFlight = false
+    /// 다시 확인 창을 이만큼 넘게 띄워 두면 닫고 '취소'로 끝낸다(`AccountDeletionReauth.timeoutSeconds` — 시험만 줄인다).
+    @ObservationIgnored var accountDeletionReauthTimeout: Duration = .seconds(AccountDeletionReauth.timeoutSeconds)
     /// 목록 조회 순번. **늦게 도착한 옛 응답이 새 응답을 덮지 않게** 한다(패널을 연 조회와 처리 성공 뒤 재조회가 겹치는 경우).
     /// 화면이 읽지 않으므로 관찰 대상이 아니다.
     @ObservationIgnored var reportAdminLoadSerial = 0

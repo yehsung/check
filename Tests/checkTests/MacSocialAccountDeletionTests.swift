@@ -9,6 +9,9 @@ import Testing
 //  · 공용 판정(CheckCore `AccountProviders`) — 아이폰 1.0.20 `MobileAccountProviders`(095904ec) · 안드로이드 판 10 과 같은 규칙 · 같은 시험.
 //  · 맥 스토어: 비밀번호 대신 로그인과 같은 브라우저 PKCE 로 다시 로그인 → 같은 사람 → 사진 → `delete_my_account`(새 토큰) → 로컬 정리.
 //    취소면 요청 0 · 다른 사람이면 그 세션만 닫음 · 애플이어도 `account-delete-apple` 은 부르지 않는다(맥은 코드를 GoTrue 가 먼저 쓴다).
+//  · 대표 결정 반영(11-26, 권고 notes/social-reauth-delete-limits.md): ① 다시 확인 창만 저장된 로그인을 안 씀(ephemeral) · 구글은
+//    prompt=select_account ② 다른 사람이면 그 세션으로 discard_reauth_account → 답과 상관없이 그 세션 로그아웃 ③ 창이 떠 있어도
+//    [뒤로] · 덮개 [로그아웃] · [취소] · 로그아웃 · 시간 제한이 창을 닫고 그만둔다(지우지 않음).
 //  · 이메일 계정의 비밀번호 길은 V0351MacAppStoreEditionTests 의 계정 삭제 시험이 그대로 지킨다(여기선 '안 바뀜'만 덧댄다).
 // 렌더(CHECK_DELETE_RENDER_DIR 가 있으면 wave5-delete-social.png — 창은 안 띄운다).
 
@@ -34,14 +37,34 @@ private func providerToken(_ providers: [String]) -> String {
 @MainActor
 private final class DeleteSocialPresenter: SocialAuthPresenting {
     var opened: [URL] = []
-    var reply: Result<URL, Error>
+    var ephemeral: [Bool] = []
+    var cancelCount = 0
+    /// nil = 창이 떠 있는 채로 기다린다(`cancel()` 로만 끝난다 — 진짜 시트처럼 `CancellationError`).
+    var reply: Result<URL, Error>?
+    private var waiting: CheckedContinuation<URL, Error>?
 
-    init(reply: Result<URL, Error>) { self.reply = reply }
+    init(reply: Result<URL, Error>?) { self.reply = reply }
 
-    func authenticate(url: URL, callbackScheme: String) async throws -> URL {
+    func authenticate(url: URL, callbackScheme: String, ephemeral: Bool) async throws -> URL {
         opened.append(url)
+        self.ephemeral.append(ephemeral)
         #expect(callbackScheme == "aingcheck")
-        return try reply.get()
+        if let reply { return try reply.get() }
+        return try await withCheckedThrowingContinuation { waiting = $0 }
+    }
+
+    func cancel() {
+        cancelCount += 1
+        waiting?.resume(throwing: CancellationError())
+        waiting = nil
+    }
+}
+
+/// 다시 확인 창이 뜰 때까지 기다린다(삭제 흐름은 따로 돈다).
+@MainActor
+private func waitForReauthWindow(_ store: WorkTimerStore, _ presenter: DeleteSocialPresenter) async {
+    for _ in 0..<400 where !(store.accountDeletionReauthInFlight && presenter.opened.count > 0) {
+        try? await Task.sleep(for: .milliseconds(5))
     }
 }
 
@@ -154,6 +177,10 @@ struct MacSocialAccountDeletionTests {
             .map { ($0.name, $0.value ?? "") })
         #expect(opened.path == "/auth/v1/authorize" && query["provider"] == "google")
         #expect(query["redirect_to"] == SocialLoginConfig.redirectURL && query["code_challenge_method"] == "s256")
+        // ① 대표 #d_HTFKRoLs8AMI — 저장된 로그인을 안 쓰는 창 · 구글은 계정 고르기 화면을 늘 띄운다.
+        #expect(presenter.ephemeral == [true], "삭제 다시 확인 창이 저장된 로그인을 쓴다")
+        #expect(query["prompt"] == "select_account", "구글 다시 확인에 prompt=select_account 가 없다: \(query)")
+        #expect(!store.accountDeletionReauthInFlight)
 
         let requests = MacSocialDeletionURLProtocol.requests(forHost: host)
         let paths = requests.map(line)
@@ -174,6 +201,7 @@ struct MacSocialAccountDeletionTests {
         #expect(token < avatar && avatar < rpc, "순서가 다시 확인 → 사진 → RPC 가 아니다: \(paths)")
         #expect(!paths.contains("POST /auth/v1/logout"), "지운 계정의 세션으로 로그아웃을 또 불렀다")
         #expect(!paths.contains { $0.hasSuffix(appleEdge) })
+        #expect(!paths.contains("POST /rest/v1/rpc/discard_reauth_account"), "같은 사람인데 빈 계정 정리를 불렀다")
     }
 
     @Test("애플 — 애플(구글 · 애플 둘이면 애플)로 다시 로그인 · account-delete-apple 요청 0 · delete_my_account 로 지움")
@@ -188,6 +216,9 @@ struct MacSocialAccountDeletionTests {
         #expect(store.session == nil)
         let opened = try #require(presenter.opened.first)
         #expect(URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "provider" }?.value == "apple")
+        // 애플 웹 로그인도 저장된 로그인을 안 쓰는 창 · prompt 칸은 없다(애플엔 그런 칸이 없다).
+        #expect(presenter.ephemeral == [true])
+        #expect(URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "prompt" } == false)
         let paths = MacSocialDeletionURLProtocol.requests(forHost: host).map(line)
         #expect(!paths.contains { $0.hasSuffix(appleEdge) }, "맥이 코드 없이 account-delete-apple 을 불렀다: \(paths)")
         #expect(paths.filter { $0 == "POST /rest/v1/rpc/delete_my_account" }.count == 1, "\(paths)")
@@ -237,20 +268,167 @@ struct MacSocialAccountDeletionTests {
         #expect(AccountDeletionText.confirmQuestion(social: .apple) == "정말 지울까요? 애플로 다시 로그인하면 바로 지워지고 되돌릴 수 없어요.")
     }
 
-    @Test("다른 사람 — 다시 로그인이 다른 계정이면 그 세션만 닫음(signOut) · 사진 · delete 0 · 아이폰 글 그대로")
-    func mismatchOnlySignsOutReauth() async {
-        let host = "mac-del-social-mismatch"
-        MacSocialDeletionURLProtocol.setReauthUser("99999999-0000-0000-0000-000000000009", forHost: host)
+    @Test("다른 사람 — 그 세션으로 discard_reauth_account → 답과 상관없이(지움 · 남김 · 함수 없음) 그 세션만 로그아웃 · 사진 · delete 0 · 아이폰 글 그대로")
+    func mismatchDiscardsThenSignsOutReauth() async throws {
+        for (mode, label) in [(MacReauthDiscardMode.discarded, "discarded"), (.kept, "kept"), (.missing, "missing")] {
+            let host = "mac-del-social-mismatch-\(label)"
+            MacSocialDeletionURLProtocol.setReauthUser("99999999-0000-0000-0000-000000000009", forHost: host)
+            MacSocialDeletionURLProtocol.setDiscard(mode, forHost: host)
+            let store = socialDeletionStore(host: host, accessToken: providerToken(["google"]))
+            store.groupAccount.presenter = DeleteSocialPresenter(reply: .success(URL(string: "aingcheck://auth/callback?code=c1")!))
+            store.openAccountDeletionSettings()
+            #expect(await store.deleteMyAccount() == false)
+            #expect(store.session?.userID == me, "[\(label)] 지금 계정 세션이 바뀌었다")
+            #expect(store.accountDeletionNotice == AccountDeletionSocialText.mismatch, "[\(label)]")
+            let requests = MacSocialDeletionURLProtocol.requests(forHost: host)
+            let paths = requests.map(line)
+            #expect(paths == ["POST /auth/v1/token", "POST /rest/v1/rpc/discard_reauth_account", "POST /auth/v1/logout"],
+                    "[\(label)] \(paths)")
+            #expect(requests.dropFirst().allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer \(freshAccess)" },
+                    "[\(label)] 정리 · 로그아웃이 다시 로그인 세션 토큰으로 가지 않았다")
+            let body = MacSocialDeletionURLProtocol.bodies(forHost: host)[1]
+            #expect((try? JSONSerialization.jsonObject(with: body) as? [String: Any])?.isEmpty == true, "[\(label)] 본문이 {} 가 아니다")
+            #expect(requests.last?.url?.query == "scope=local", "[\(label)] 로그아웃이 이 세션만(local)이 아니다")
+        }
+    }
+
+    @Test("공용 규칙 — 저장 안 하는 창 · 5분 · 구글만 prompt=select_account · 다른 사람일 때만 정리 · 답 읽기(모르는 값 · 깨진 칸)")
+    func sharedReauthRules() throws {
+        #expect(AccountDeletionReauth.prefersEphemeralBrowser)
+        #expect(AccountDeletionReauth.timeoutSeconds == 300)
+        #expect(AccountDeletionReauth.authorizeQueryItems(.google) == [URLQueryItem(name: "prompt", value: "select_account")])
+        #expect(AccountDeletionReauth.authorizeQueryItems(.apple).isEmpty)
+        #expect(AccountDeletionReauth.shouldDiscard(reauthUserID: "b", accountUserID: "a"))
+        #expect(!AccountDeletionReauth.shouldDiscard(reauthUserID: "a", accountUserID: "a"))
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func read(_ json: String) throws -> DiscardReauthAccountResponse {
+            try decoder.decode(DiscardReauthAccountResponse.self, from: Data(json.utf8))
+        }
+        #expect(try read(#"{"status":"discarded"}"#).isDiscarded)
+        #expect(try read(#"{"status":"kept","reason":"not_fresh"}"#) == DiscardReauthAccountResponse(status: "kept", reason: "not_fresh"))
+        #expect(try !read(#"{"status":"unauthorized"}"#).isDiscarded)
+        #expect(try read(#"{"status":"someday_new"}"#).status == "someday_new")
+        #expect(try read(#"{"status":7,"reason":"activity"}"#) == DiscardReauthAccountResponse(status: nil, reason: "activity"))
+
+        // 평소 로그인 주소는 한 글자도 안 바뀐다(덧붙일 칸이 비면 지금과 같다).
+        let service = SupabaseWorkService(projectURL: URL(string: "http://shared-reauth-url")!, anonKey: "anon-test-key")
+        let plain = try service.socialAuthorizeURL(provider: .google, redirectTo: "aingcheck://auth/callback", codeChallenge: "abc")
+        let reauth = try service.socialAuthorizeURL(provider: .google, redirectTo: "aingcheck://auth/callback", codeChallenge: "abc",
+                                                    extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google))
+        #expect(!plain.absoluteString.contains("prompt"))
+        #expect(reauth.absoluteString == plain.absoluteString + "&prompt=select_account")
+    }
+
+    @Test("공용 closeDeletionReauth — 다른 사람이면 정리 → 로그아웃, 같은 사람이면 로그아웃만 · 망 실패여도 로그아웃 · 던지지 않음")
+    func sharedCloseDeletionReauth() async {
+        let host = "mac-del-social-close"
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MacSocialDeletionURLProtocol.self]
+        let service = SupabaseWorkService(projectURL: URL(string: "http://\(host)")!, anonKey: "anon-test-key",
+                                          session: URLSession(configuration: configuration))
+        let other = SupabaseSession(accessToken: "other-access", refreshToken: "r", userID: "99999999-0000-0000-0000-000000000009")
+        let answer = await service.closeDeletionReauth(other, accountUserID: me)
+        #expect(answer?.isDiscarded == true)
+        #expect(MacSocialDeletionURLProtocol.requests(forHost: host).map(line)
+                == ["POST /rest/v1/rpc/discard_reauth_account", "POST /auth/v1/logout"])
+
+        let sameHost = "mac-del-social-close-same"
+        let sameService = SupabaseWorkService(projectURL: URL(string: "http://\(sameHost)")!, anonKey: "anon-test-key",
+                                              session: URLSession(configuration: configuration))
+        let same = SupabaseSession(accessToken: "same-access", refreshToken: "r", userID: me)
+        #expect(await sameService.closeDeletionReauth(same, accountUserID: me) == nil)
+        #expect(MacSocialDeletionURLProtocol.requests(forHost: sameHost).map(line) == ["POST /auth/v1/logout"],
+                "같은 사람인데 정리를 불렀다 — 지울 계정을 이 길로 지우면 안 된다")
+
+        let failHost = "mac-del-social-close-fail"
+        MacSocialDeletionURLProtocol.setDiscard(.serverError, forHost: failHost)
+        let failService = SupabaseWorkService(projectURL: URL(string: "http://\(failHost)")!, anonKey: "anon-test-key",
+                                              session: URLSession(configuration: configuration))
+        #expect(await failService.closeDeletionReauth(other, accountUserID: me) == nil)
+        #expect(MacSocialDeletionURLProtocol.requests(forHost: failHost).map(line)
+                == ["POST /rest/v1/rpc/discard_reauth_account", "POST /auth/v1/logout"], "정리가 실패하자 로그아웃을 건너뛰었다")
+    }
+
+    @Test("③ 창이 떠 있어도 [뒤로] — 창을 닫고 화면을 떠남 · 요청 0 · 로그인 유지 · 남은 글 없음")
+    func backClosesReauthWindow() async {
+        let host = "mac-del-social-back"
         let store = socialDeletionStore(host: host, accessToken: providerToken(["google"]))
-        store.groupAccount.presenter = DeleteSocialPresenter(reply: .success(URL(string: "aingcheck://auth/callback?code=c1")!))
+        let presenter = DeleteSocialPresenter(reply: nil)
+        store.groupAccount.presenter = presenter
         store.openAccountDeletionSettings()
+        store.isConfirmingAccountDeletion = true
+        let flow = Task { await store.deleteMyAccount() }
+        await waitForReauthWindow(store, presenter)
+        #expect(store.isDeletingAccount && store.accountDeletionReauthInFlight, "창이 떠 있지 않다")
+
+        store.closeAccountDeletionSettings()
+        #expect(presenter.cancelCount == 1, "[뒤로]가 로그인 창을 닫지 않았다")
+        #expect(!store.showsAccountDeletionInSettings, "창이 떠 있다고 [뒤로]가 잠겼다")
+        #expect(await flow.value == false)
+        #expect(!store.isDeletingAccount && !store.accountDeletionReauthInFlight)
+        #expect(store.accountDeletionNotice == nil, "떠난 화면에 글을 남겼다")
+        #expect(store.session?.userID == me)
+        #expect(MacSocialDeletionURLProtocol.requests(forHost: host).isEmpty, "그만뒀는데 요청이 나갔다")
+
+        // 창이 닫힌 뒤(사진 · RPC 단계)엔 [뒤로]가 지금처럼 잠긴다 — 창이 없으면 cancel 은 아무것도 안 한다.
+        #expect(store.cancelAccountDeletionReauth() == false)
+    }
+
+    @Test("③ 창이 떠 있어도 덮개 [로그아웃] — 창을 먼저 닫고 로그아웃 · 다시 확인 교환 · 정리 · 삭제 0")
+    func consentSignOutClosesReauthWindow() async {
+        let host = "mac-del-social-consent-out"
+        let store = socialDeletionStore(host: host, accessToken: providerToken(["google"]))
+        let presenter = DeleteSocialPresenter(reply: nil)
+        store.groupAccount.presenter = presenter
+        store.openAccountDeletionSettings()
+        let flow = Task { await store.deleteMyAccount() }
+        await waitForReauthWindow(store, presenter)
+
+        store.signOutFromConsent()
+        #expect(presenter.cancelCount == 1)
+        #expect(store.session == nil, "창이 떠 있다고 [로그아웃]이 잠겼다")
+        #expect(!store.showsAccountDeletionInSettings)
+        #expect(await flow.value == false)
+        #expect(!store.isDeletingAccount)
+        // 원래 세션의 로그아웃(평소 로그아웃 그대로)만 — 다시 확인 교환 · 정리 · 삭제는 없다.
+        for _ in 0..<200 where MacSocialDeletionURLProtocol.requests(forHost: host).isEmpty {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let paths = MacSocialDeletionURLProtocol.requests(forHost: host).map(line)
+        #expect(paths == ["POST /auth/v1/logout"], "\(paths)")
+    }
+
+    @Test("③ [취소] · 시간 제한 — 떠 있는 창을 닫고 '마치지 않아 지우지 않았어요' · 화면은 그대로 · 요청 0")
+    func cancelChipAndTimeoutCloseReauthWindow() async {
+        let host = "mac-del-social-cancel-chip"
+        let store = socialDeletionStore(host: host, accessToken: providerToken(["google"]))
+        let presenter = DeleteSocialPresenter(reply: nil)
+        store.groupAccount.presenter = presenter
+        store.openAccountDeletionSettings()
+        let flow = Task { await store.deleteMyAccount() }
+        await waitForReauthWindow(store, presenter)
+        #expect(store.cancelAccountDeletionReauth())
+        #expect(await flow.value == false)
+        #expect(store.accountDeletionNotice == AccountDeletionSocialText.cancelled)
+        #expect(store.showsAccountDeletionInSettings && store.session?.userID == me && !store.isDeletingAccount)
+
+        // 시간 제한(시험만 짧게) — 아무도 안 눌러도 창이 닫힌다.
+        store.accountDeletionNotice = nil
+        store.accountDeletionReauthTimeout = .milliseconds(60)
         #expect(await store.deleteMyAccount() == false)
-        #expect(store.session?.userID == me, "지금 계정 세션이 바뀌었다")
-        #expect(store.accountDeletionNotice == AccountDeletionSocialText.mismatch)
-        let requests = MacSocialDeletionURLProtocol.requests(forHost: host)
-        let paths = requests.map(line)
-        #expect(paths == ["POST /auth/v1/token", "POST /auth/v1/logout"], "\(paths)")
-        #expect(requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer \(freshAccess)", "닫은 세션이 다시 로그인 세션이 아니다")
+        #expect(presenter.cancelCount == 2, "시간 제한이 창을 닫지 않았다")
+        #expect(store.accountDeletionNotice == AccountDeletionSocialText.cancelled)
+        #expect(!store.accountDeletionReauthInFlight && !store.isDeletingAccount)
+        #expect(MacSocialDeletionURLProtocol.requests(forHost: host).isEmpty)
+
+        // 제때 끝난 다시 확인은 시간 제한이 건드리지 않는다(지킴이가 남아 다음 창을 닫지 않게).
+        presenter.reply = .failure(CancellationError())
+        store.accountDeletionReauthTimeout = .milliseconds(30)
+        #expect(await store.deleteMyAccount() == false)
+        try? await Task.sleep(for: .milliseconds(120))
+        #expect(presenter.cancelCount == 2, "끝난 다시 확인 뒤에 지킴이가 창 닫기를 또 불렀다")
     }
 
     @Test("화면이 열리면 my_account.providers 로 길을 고름 — 토큰이 모르면 묻고 · email 토큰이면 묻지 않음 · 정본이 이김 · 다른 계정 값은 안 씀")
@@ -359,11 +537,20 @@ struct MacSocialAccountDeletionTests {
 
 // MARK: - 스텁
 
+/// `discard_reauth_account` 의 답(G11): 지움 · 남김(not_fresh) · 함수 없음(G11 전 404) · 서버 오류.
+enum MacReauthDiscardMode: Sendable {
+    case discarded
+    case kept
+    case missing
+    case serverError
+}
+
 /// 계정 삭제 왕복(다시 확인 교환 · 사진 · RPC · 로그아웃)과 `my_account` 만 답한다. 호스트별 응답(병렬 안전).
 final class MacSocialDeletionURLProtocol: URLProtocol {
     private nonisolated(unsafe) static var recorded: [(host: String, request: URLRequest, body: Data)] = []
     private nonisolated(unsafe) static var reauthUsers: [String: String] = [:]
     private nonisolated(unsafe) static var accounts: [String: [String]] = [:]
+    private nonisolated(unsafe) static var discards: [String: MacReauthDiscardMode] = [:]
     private static let lock = NSLock()
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -377,6 +564,7 @@ final class MacSocialDeletionURLProtocol: URLProtocol {
         Self.recorded.append((host, request, body))
         let reauthUser = Self.reauthUsers[host] ?? me
         let providers = Self.accounts[host]
+        let discard = Self.discards[host] ?? .discarded
         Self.lock.unlock()
 
         let (status, text): (Int, String)
@@ -385,6 +573,14 @@ final class MacSocialDeletionURLProtocol: URLProtocol {
             (status, text) = (200, #"{"access_token":"\#(freshAccess)","refresh_token":"fresh-refresh","user":{"id":"\#(reauthUser)"}}"#)
         case "/rest/v1/rpc/delete_my_account":
             (status, text) = (204, "")
+        case "/rest/v1/rpc/discard_reauth_account":
+            switch discard {
+            case .discarded: (status, text) = (200, #"{"status":"discarded"}"#)
+            case .kept: (status, text) = (200, #"{"status":"kept","reason":"not_fresh"}"#)
+            case .missing:
+                (status, text) = (404, #"{"code":"PGRST202","message":"Could not find the function public.discard_reauth_account without parameters in the schema cache"}"#)
+            case .serverError: (status, text) = (500, #"{"message":"boom"}"#)
+            }
         case "/rest/v1/rpc/my_account":
             if let providers {
                 let list = providers.map { "\"\($0)\"" }.joined(separator: ",")
@@ -408,6 +604,10 @@ final class MacSocialDeletionURLProtocol: URLProtocol {
 
     static func setReauthUser(_ userID: String, forHost host: String) {
         lock.lock(); reauthUsers[host] = userID; lock.unlock()
+    }
+
+    static func setDiscard(_ mode: MacReauthDiscardMode, forHost host: String) {
+        lock.lock(); discards[host] = mode; lock.unlock()
     }
 
     static func setAccount(providers: [String], forHost host: String) {

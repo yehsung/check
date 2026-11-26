@@ -107,8 +107,8 @@ package final class MobileSocialSignInStore {
     @ObservationIgnored private var reauthSerial = 0
     /// 그만두기(`cancelReauth`)를 받은 다시 확인의 번호. 창이 이미 닫히고 서버와 코드를 바꾸는 중에 그만둬도, 늦게 온 세션을 버리고 `.cancelled` 로 끝낸다.
     @ObservationIgnored private var reauthCancelledSerial: Int?
-    /// 다시 확인 창을 이만큼 두면 저절로 닫는다(취소 — 지우지 않음). 권고안 '세 기기 공통 5분'. 시험은 짧게 바꾼다.
-    @ObservationIgnored package var reauthTimeout: Duration = .seconds(300)
+    /// 다시 확인 창을 이만큼 두면 저절로 닫는다(취소 — 지우지 않음). 공용 값 `AccountDeletionReauth.timeoutSeconds`(세 기기 5분). 시험은 짧게 바꾼다.
+    @ObservationIgnored package var reauthTimeout: Duration = .seconds(AccountDeletionReauth.timeoutSeconds)
 
     package init(session: MobileSessionStore) {
         self.session = session
@@ -193,6 +193,8 @@ package final class MobileSocialSignInStore {
     /// 토큰 · 코드는 로그에 남기지 않는다.
     package func reauthenticate(_ provider: SocialProvider) async -> MobileSocialReauthOutcome {
         let service = session.service
+        // 늦게 온 세션이 '다른 사람'인지는 **지우려던 계정**(시작할 때 id)으로 견준다 — 그 사이 로그아웃해도 같은 사람에게 정리를 부르지 않는다.
+        let accountUserID = session.userID
         reauthSerial &+= 1
         let serial = reauthSerial
         reauthRunning = provider
@@ -215,7 +217,7 @@ package final class MobileSocialSignInStore {
                 guard reauthCancelledSerial != serial else { return .cancelled }
                 guard !credential.idToken.isEmpty else { return .failed(MobileSocialText.reauthFailed(.apple)) }
                 let signedIn = try await service.exchangeIDToken(provider: .apple, idToken: credential.idToken, nonce: nonce.raw)
-                if reauthCancelledSerial == serial { return await discardLateReauth(signedIn) }
+                if reauthCancelledSerial == serial { return await discardLateReauth(signedIn, accountUserID: accountUserID) }
                 return .reauthenticated(signedIn, appleAuthorizationCode: credential.authorizationCode)
             } catch {
                 Self.logFailure("apple-reauth", error)
@@ -226,13 +228,14 @@ package final class MobileSocialSignInStore {
             let verifier = PKCE.makeVerifier()
             do {
                 let url = try service.socialAuthorizeURL(provider: .google, redirectTo: Self.redirectURL,
-                                                         codeChallenge: PKCE.challenge(for: verifier))
-                guard let callback = try await web.callback(for: Self.reauthAuthorizeURL(url), callbackScheme: Self.callbackScheme,
-                                                            ephemeral: true) else { return .cancelled }
+                                                         codeChallenge: PKCE.challenge(for: verifier),
+                                                         extraQueryItems: AccountDeletionReauth.authorizeQueryItems(.google))
+                guard let callback = try await web.callback(for: url, callbackScheme: Self.callbackScheme,
+                                                            ephemeral: AccountDeletionReauth.prefersEphemeralBrowser) else { return .cancelled }
                 guard reauthCancelledSerial != serial else { return .cancelled }
                 guard let code = Self.authCode(from: callback) else { return .failed(MobileSocialText.reauthFailed(.google)) }
                 let signedIn = try await service.exchangePKCE(authCode: code, codeVerifier: verifier)
-                if reauthCancelledSerial == serial { return await discardLateReauth(signedIn) }
+                if reauthCancelledSerial == serial { return await discardLateReauth(signedIn, accountUserID: accountUserID) }
                 return .reauthenticated(signedIn, appleAuthorizationCode: nil)
             } catch {
                 return .failed(MobileSocialText.reauthFailed(.google))
@@ -252,23 +255,17 @@ package final class MobileSocialSignInStore {
         }
     }
 
-    /// 그만둔 뒤에 도착한 다시 확인 세션은 들이지도 쓰지도 않는다: 다른 계정(방금 생긴 빈 계정일 수 있다)이면 서버에 지워 달라 하고(G11),
-    /// 그 세션만 `logout?scope=local` 로 닫은 뒤 `.cancelled`(삭제 단계로 가지 않는다).
-    private func discardLateReauth(_ late: SupabaseSession) async -> MobileSocialReauthOutcome {
+    /// 그만둔 뒤에 도착한 다시 확인 세션은 들이지도 쓰지도 않는다: 공용 층 `closeDeletionReauth` 한 벌 — 지우려던 계정과 다른 사람(방금 생긴
+    /// 빈 계정일 수 있다)이면 서버에 지워 달라 하고(G11), 답과 상관없이 그 세션만 `logout?scope=local` 로 닫은 뒤 `.cancelled`(삭제 단계로 가지 않는다).
+    private func discardLateReauth(_ late: SupabaseSession, accountUserID: String?) async -> MobileSocialReauthOutcome {
         let service = session.service
-        if late.userID != session.userID { _ = await service.discardReauthAccount(accessToken: late.accessToken) }
-        await service.signOut(accessToken: late.accessToken)
+        if let accountUserID {
+            await service.closeDeletionReauth(late, accountUserID: accountUserID)
+        } else {
+            // 시작할 때 이미 로그인이 아니었다(삭제 화면은 로그인 상태에서만 열리니 드물다) — 견줄 계정이 없으면 지워 달라 하지 않고 닫기만 한다.
+            await service.signOut(accessToken: late.accessToken)
+        }
         return .cancelled
-    }
-
-    /// 다시 확인 주소 = 로그인 주소 + `prompt=select_account`(GoTrue `/authorize` 가 모르는 칸을 구글에 넘긴다 — 계정 고르기 화면이 늘 떠서
-    /// 다른 ID 로 잘못 넘어가는 일도 준다 · 권고안 social-reauth-delete-limits.md ①). 평소 로그인 주소는 그대로다.
-    package nonisolated static func reauthAuthorizeURL(_ url: URL) -> URL {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
-        var items = (components.queryItems ?? []).filter { $0.name != "prompt" }
-        items.append(URLQueryItem(name: "prompt", value: "select_account"))
-        components.queryItems = items
-        return components.url ?? url
     }
 
     /// 돌아온 주소에서 `code`(쿼리) — 오류(`error=…`)나 code 가 없으면 nil.

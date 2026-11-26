@@ -473,9 +473,9 @@ package final class MobileSessionStore {
         }
         guard reauth.userID == me else {
             // 다른 계정으로 들어왔다. 가입 안 된 ID 면 GoTrue 가 방금 빈 계정을 만들었다 — 그 세션 토큰으로 서버에 지워 달라 하고(서버 G11 ·
-            // 지울지는 서버가 다시 본다 · 대표 #d_AA6lS3Yjfs7e), 답과 상관없이 그 세션만 닫는다. 애플 연결 끊기는 부르지 않는다(다른 ID 의 코드다).
-            _ = await service.discardReauthAccount(accessToken: reauth.accessToken)
-            await service.signOut(accessToken: reauth.accessToken)
+            // 지울지는 서버가 다시 본다 · 대표 #d_AA6lS3Yjfs7e), 답과 상관없이 그 세션만 닫는다 — 공용 층 `closeDeletionReauth` 한 벌(세 기기 같은 순서).
+            // 세대가 바뀌어도(그 사이 로그아웃) 정리는 하고, 안내 글은 세대가 같을 때만. 애플 연결 끊기는 부르지 않는다(다른 ID 의 코드다).
+            await service.closeDeletionReauth(reauth, accountUserID: me)
             return startGeneration == generation ? .failed(.socialAccountMismatch) : .failed(.notSignedIn)
         }
         guard startGeneration == generation else {

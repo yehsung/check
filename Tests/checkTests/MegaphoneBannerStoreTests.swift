@@ -109,9 +109,13 @@ private func mbMake(_ label: String, userID: String = mbMe, defaults: UserDefaul
 
 /// inbox 한 줄. `agoSeconds` 는 mbWall0 기준 몇 초 전에 보냈나.
 private func mbItem(_ messageID: String, _ megaphoneID: String, agoSeconds: Double, sender: String = mbOther,
-                    name: String = "보낸이", body: String = "모두 안녕") -> [String: Any] {
-    ["message_id": messageID, "megaphone_id": megaphoneID, "sender_id": sender, "sender_display_name": name,
-     "sender_avatar_url": NSNull(), "body": body, "created_epoch": mbWall0.timeIntervalSince1970 - agoSeconds]
+                    name: String = "보낸이", body: String = "모두 안녕", quiet: Bool? = nil) -> [String: Any] {
+    var item: [String: Any] = [
+        "message_id": messageID, "megaphone_id": megaphoneID, "sender_id": sender, "sender_display_name": name,
+        "sender_avatar_url": NSNull(), "body": body, "created_epoch": mbWall0.timeIntervalSince1970 - agoSeconds]
+    // 그룹 개편 판 1 §3-8 — 새 서버만 싣는다(nil = 옛 서버 줄, 키 없음).
+    if let quiet { item["quiet"] = quiet }
+    return item
 }
 
 private func mbJSON(_ object: Any) -> String {
@@ -180,6 +184,43 @@ struct MegaphoneBannerStoreTests {
         #expect(!rig.store.hides(messageID: "msg-1"))
         #expect(rig.store.current == nil && !rig.store.lastRefreshFailed)
         #expect(rig.store.unreadSummaryFunction == MegaphoneBannerStore.unreadSummaryV1)
+    }
+
+    // 없으면: 그룹 알림을 끈 그룹의 확성기(inbox quiet)가 큰 배너로 그대로 뜨는 결함(검토 ui#3)이 초록.
+    @Test("조용한 그룹(quiet) — 맥 술어를 꽂으면 큰 배너로 안 뜨고 본 것으로만 · 메시지함에서는 빠진다 · 술어가 없으면(폰) 지금처럼 뜬다")
+    func quietGroupMegaphoneSkipsBanner() async {
+        var quiet = mbItem("msg-q", "mega-q", agoSeconds: 20)
+        quiet["quiet"] = true
+        var loud = mbItem("msg-l", "mega-l", agoSeconds: 10)
+        loud["quiet"] = false
+        let reply = mbReply([quiet, loud])
+        let mac = mbMake("quiet-mac") { rpc, _, _ in rpc == "megaphone_inbox" ? reply : nil }
+        mac.store.suppressesBanner = { $0.quiet }
+        await mac.store.refresh()
+        #expect(mac.store.current?.megaphoneID == "mega-l", "조용하지 않은 그룹 것은 그대로 뜬다")
+        #expect(mac.store.queue.isEmpty, "조용한 그룹 것이 줄에 남았다")
+        #expect(mac.store.hasSeen(megaphoneID: "mega-q"), "본 것으로 적지 않으면 알림을 다시 켤 때 뒤늦게 뜬다")
+        #expect(mac.store.hides(messageID: "msg-q") && mac.store.hides(messageID: "msg-l"), "받은 기록은 메시지함 필터에 그대로")
+        mac.timeline.advance(MegaphoneBannerRules.displaySeconds + MegaphoneBannerRules.gap + 1)
+        #expect(mac.store.current == nil, "조용한 그룹 것이 다음 장으로 떴다")
+
+        // 술어를 안 꽂은 쪽(폰 · 기본값)은 지금 동작 그대로 — 둘 다 뜬다.
+        let phone = mbMake("quiet-phone") { rpc, _, _ in rpc == "megaphone_inbox" ? reply : nil }
+        await phone.store.refresh()
+        #expect(phone.store.current?.megaphoneID == "mega-q")
+        #expect(phone.store.queue.map(\.megaphoneID) == ["mega-l"])
+    }
+
+    @Test("조용함은 합칠 때 잃지 않는다 — 푸시 자리값(칸 모름)과 inbox 줄(quiet) 어느 쪽이 먼저여도 참")
+    func quietSurvivesMerge() async {
+        let earlier = MegaphoneBanner(messageID: nil, megaphoneID: "m", senderID: nil, senderName: "보낸이", senderAvatarURL: nil,
+                                      body: "안녕", createdAt: Date())
+        var later = earlier
+        later.messageID = "msg"
+        later.quiet = true
+        #expect(earlier.merged(with: later).quiet)
+        #expect(later.merged(with: earlier).quiet)
+        #expect(!earlier.merged(with: earlier).quiet)
     }
 
     // 없으면: 앱을 켜 둔 사이 한참 전에 온 확성기가 뒤늦게 화면을 덮는 결함(또는 경계 반대로 신선한 것을 버리는 결함)이 초록.
@@ -518,6 +559,59 @@ struct MegaphoneBannerStoreTests {
         rig.owner.switchAccount(to: mbOther)
         await rig.store.refresh()
         #expect(rig.store.current?.megaphoneID == "mega-1", "다음 계정은 앞 계정의 기록을 읽지 않는다")
+    }
+
+    // 없으면: 그룹 A 의 알림을 끈 사람에게 A 확성기가 와도(서버가 quiet:true) 맥 배너 창 · 폰 위 배너가 그대로 크게 뜨는 결함(NT-02 위반)이 초록.
+    // quiet 를 디코드해 배너 값에 싣기만 하고 아무도 안 읽던 판(그룹 개편 검토 11-26)이 이 시험에서 빨강이다.
+    @Test("그룹 알림 끔(quiet): 줄에 안 오른다 · 메시지함에서는 빠진다 · 본 것 기록 없음 · 기다리던 것도 빠진다 · 기준선: quiet 없음/false 는 뜬다")
+    func quietMegaphoneSkipsBanner() async {
+        // A. 먼저 온 것이 quiet — 건너뛰고 다음 것이 뜬다. 둘 다 메시지함에서는 빠진다(받은 기록 = 지난 확성기 목록).
+        let mixed = mbReply([mbItem("msg-q", "mega-q", agoSeconds: 30, quiet: true),
+                             mbItem("msg-n", "mega-n", agoSeconds: 20, quiet: false)])
+        let rig = mbMake("quiet") { rpc, _, _ in rpc == "megaphone_inbox" ? mixed : nil }
+        rig.store.suppressesBanner = { $0.quiet }   // 맥이 꽂는 술어(WorkTimerStore) — 폰은 안 꽂는다(아래 quietGroupMegaphoneSkipsBanner)
+        await rig.store.refresh()
+        #expect(rig.store.capability == .available)
+        #expect(rig.store.current?.megaphoneID == "mega-n", "quiet 줄이 먼저 왔는데 띄웠다")
+        #expect(rig.store.queue.isEmpty, "quiet 줄이 배너 줄에 올랐다")
+        #expect(rig.store.hides(messageID: "msg-q") && rig.store.hides(messageID: "msg-n"),
+                "quiet 라도 확성기 줄이다 — 메시지함 · 배지에서 빠져야 한다")
+        #expect(rig.store.hasSeen(megaphoneID: "mega-q"), "본 것으로 적지 않으면 알림을 다시 켤 때 뒤늦게 뜬다")
+        rig.timeline.advance(MegaphoneBannerRules.displaySeconds + MegaphoneBannerRules.gap)
+        #expect(rig.store.current == nil, "quiet 줄이 다음 장으로 떴다")
+
+        // 기준선: 같은 두 줄에 quiet 칸이 없으면(옛 서버 · legacy) 지금처럼 먼저 온 것부터 둘 다 뜬다.
+        let legacy = mbReply([mbItem("msg-q", "mega-q", agoSeconds: 30), mbItem("msg-n", "mega-n", agoSeconds: 20)])
+        let base = mbMake("quiet-base") { rpc, _, _ in rpc == "megaphone_inbox" ? legacy : nil }
+        await base.store.refresh()
+        #expect(base.store.current?.megaphoneID == "mega-q" && base.store.queue.map(\.megaphoneID) == ["mega-n"])
+
+        // B. 줄에서 기다리던 확성기의 그룹 알림을 그 사이 껐다 — 다음 inbox 가 quiet 로 말하면 줄에서 빠진다(떠 있는 장은 그대로).
+        let first = mbReply([mbItem("msg-a", "mega-a", agoSeconds: 40), mbItem("msg-b", "mega-b", agoSeconds: 30)])
+        let second = mbReply([mbItem("msg-a", "mega-a", agoSeconds: 40, quiet: false),
+                              mbItem("msg-b", "mega-b", agoSeconds: 30, quiet: true)])
+        let later = mbMake("quiet-later") { rpc, _, index in
+            guard rpc == "megaphone_inbox" else { return nil }
+            return index == 0 ? first : second
+        }
+        later.store.suppressesBanner = { $0.quiet }
+        await later.store.refresh()
+        #expect(later.store.current?.megaphoneID == "mega-a" && later.store.queue.map(\.megaphoneID) == ["mega-b"])
+        await later.store.refresh()
+        #expect(later.store.current?.megaphoneID == "mega-a", "떠 있는 장을 걷었다")
+        #expect(later.store.queue.isEmpty, "기다리던 확성기가 quiet 가 됐는데 줄에 남았다")
+        later.timeline.advance(MegaphoneBannerRules.displaySeconds + MegaphoneBannerRules.gap)
+        #expect(later.store.current == nil)
+        #expect(later.store.hides(messageID: "msg-b"))
+
+        // 합치기: 푸시 자리값(quiet 모름 = false)과 inbox(quiet) 는 어느 순서든 아는 쪽이 이긴다.
+        let pushed = MegaphoneBanner(messageID: nil, megaphoneID: "g", senderID: nil, senderName: "푸시", senderAvatarURL: nil,
+                                     body: "말", createdAt: mbWall0)
+        var inbox = pushed
+        inbox.messageID = "m"
+        inbox.quiet = true
+        #expect(pushed.merged(with: inbox).quiet && inbox.merged(with: pushed).quiet)
+        #expect(!pushed.merged(with: pushed).quiet, "기준선: 둘 다 모르면 false")
     }
 
     // 없으면: 서버가 sender 키를 from_user 로 내리거나 한 줄이 깨졌을 때 inbox 가 통째로 실패해 배너도 필터도 죽는 결함이 초록.

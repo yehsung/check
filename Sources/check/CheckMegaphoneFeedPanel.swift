@@ -136,10 +136,13 @@ struct CheckMegaphoneFeedPanel: View {
     private var header: some View {
         HStack(spacing: 8) {
             IconButton(icon: "chevron.left", help: "뒤로", action: onBack)
-            Text(MegaphoneFeedText.title)
+            // 그룹 개편(MG-03): group 모드는 그 그룹의 지난 글이다 — 제목 앞에 그룹 이름(legacy 는 지금 글자 그대로).
+            Text(store.megaphoneUsesGroups ? "\(store.megaphoneSelectedGroup?.name ?? "그룹") \(MegaphoneFeedText.title)"
+                                           : MegaphoneFeedText.title)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(MegaphoneFeedText.windowNote)
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)
@@ -219,8 +222,9 @@ struct CheckMegaphoneFeedPanel: View {
     private func row(_ item: MegaphoneFeedItem) -> some View {
         let expanded = expandedIDs.contains(item.id) || previewExpandedIDs.contains(item.id)
         let canExpand = Layout.needsMore(item.body, width: measuredBodyWidth ?? Layout.bodyWidth)
-        let actions = MegaphoneFeedSafetyRule.actions(for: item, me: store.session?.userID, isAdmin: store.canHideMegaphonePosts)
-        let hiding = store.megaphoneFeed.hidingID == item.id
+        let actions = MegaphoneFeedSafetyRule.actions(for: item, me: store.session?.userID, isAdmin: store.canHideMegaphonePosts,
+                                                      canGroupHide: store.offersGroupMegaphoneHide)
+        let hiding = store.megaphoneFeed.hidingID == item.id || store.groupReport.hidingMegaphoneID == item.id
         return HStack(alignment: .top, spacing: Layout.avatarGap) {
             // 사진 → 착용 캐릭터(팝오버 루트의 표) → 이니셜. 서버 줄에는 착용값이 없다.
             CheckAvatarView(name: item.senderName, userID: item.senderID, avatarURL: item.senderAvatarURL,
@@ -305,6 +309,8 @@ struct CheckMegaphoneFeedPanel: View {
                     }
                 case .adminHide:
                     store.hideMegaphonePost(item)
+                case .groupHide:
+                    store.hideGroupMegaphone(item)
                 }
             }
         } label: {
@@ -381,7 +387,8 @@ enum MegaphoneFeedRowPopup {
         let popup = NSMenu()
         popup.autoenablesItems = false
         for (index, item) in items.enumerated() {
-            if item == .adminHide, index > 0 { popup.addItem(.separator()) }
+            // 내리기 무리(그룹 · 운영자) 앞에 한 번만 가름줄.
+            if item == .adminHide || item == .groupHide, index > 0, items[index - 1] != .groupHide { popup.addItem(.separator()) }
             let entry = NSMenuItem(title: item.title, action: #selector(Target.choose(_:)), keyEquivalent: "")
             entry.target = target
             entry.tag = index

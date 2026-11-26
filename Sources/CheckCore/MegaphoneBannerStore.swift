@@ -16,6 +16,10 @@ import Observation
 //    `timerToken` 으로 버린다(취소 대신 세대).
 // ⑤ **본 것 기록**: 계정별 키로 최근 100개 `megaphoneID` 를 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다.
 //    (기기 사이에는 나누지 않는다 — 맥에서 본 것이 폰에 또 뜨는 것은 허용.) `reset()` 은 메모리 캐시만 비운다(기록은 계정 키에 남는다).
+// ⑥ **맥은 그룹 알림을 끈 확성기를 띄우지 않는다**(그룹 개편 계약 판 1 §3-8 '맥 큰 배너 · 소리를 이 칸으로 끈다' · NT-02 — inbox 줄의
+//    `quiet`). 맥이 `suppressesBanner = { $0.quiet }` 를 꽂고, 걸린 것은 줄에 안 올리고 **본 것으로 적는다**(알림을 다시 켰을 때
+//    뒤늦게 뜨지 않게). 술어를 안 꽂은 폰은 지금 동작 그대로(폰 몫 — 모바일 개발이 정한다). 받은 기록은 그대로다 — 메시지함 필터 id 는
+//    늘고(①, 메시지함 · 배지에서 빠짐) 지난 확성기 목록은 따로 읽는다. 옛 서버 · legacy 는 칸이 없어 false(= 지금 동작).
 
 /// 배너 타이머를 거는 곳. `after` 초 뒤 `fire` 를 메인 액터에서 부른다. 취소는 없다 — 스토어가 세대로 지난 것을 버린다.
 package typealias MegaphoneBannerSchedule = @MainActor (_ after: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void) -> Void
@@ -58,6 +62,11 @@ package final class MegaphoneBannerStore {
     /// 본문은 최대 198자라 읽어 주는 시간을 정해 둘 수 없고, "누르고 있으면 멈춤"은 보이스오버 사용자의 조작이 아니다 — 참이면 [닫기] 동작으로만
     /// 닫힌다(2026-10-31 모바일 세션 지적). 켬·끔이 바뀌면 소유자가 `autoDismissHoldChanged()` 를 부른다.
     @ObservationIgnored package var holdsAutoDismiss: () -> Bool = { false }
+    /// 이 배너를 크게 띄우지 않는가(그룹 개편 NT-02 — 그 확성기 그룹의 알림을 끈 사람). 참이면 줄에 넣지 않고 **본 것으로만 적는다**
+    /// (받은 기록은 지난 확성기 · 메시지함 필터 쪽에 그대로 — 나중에 알림을 다시 켜도 지난 것이 뒤늦게 튀어나오지 않게).
+    /// 기본은 아무것도 끄지 않는다(지금 동작). 맥은 inbox 줄의 `quiet` 를 꽂는다(계약 판 1 §3-8 '맥 큰 배너 · 소리를 이 칸으로 끈다').
+    /// 폰은 이 칸을 아직 꽂지 않는다(폰 갈래 몫 — 설계 표 '확성기 배너 | 소리 · 진동 끔').
+    @ObservationIgnored package var suppressesBanner: (MegaphoneBanner) -> Bool = { _ in false }
 
     // MARK: 상태(화면이 읽는다)
 
@@ -391,12 +400,23 @@ package final class MegaphoneBannerStore {
         }
         if let index = queue.firstIndex(where: { $0.megaphoneID == banner.megaphoneID }) {
             let merged = queue[index].merged(with: banner)
+            if !merged.isOwn, suppressesBanner(merged) {
+                // 줄에서 기다리던 것이 조용한 그룹 것으로 밝혀졌다(푸시 자리값 → inbox) — 띄우지 않고 본 것으로만.
+                queue.remove(at: index)
+                fromPushIDs.remove(banner.megaphoneID)
+                recordSeen(banner.megaphoneID)
+                return
+            }
             if merged != queue[index] { queue[index] = merged }
             if fromPush { fromPushIDs.insert(banner.megaphoneID) }
             return
         }
         guard !hasSeen(megaphoneID: banner.megaphoneID),
               MegaphoneBannerRules.isPresentable(createdAt: banner.createdAt, now: now, fromPush: fromPush) else { return }
+        if !banner.isOwn, suppressesBanner(banner) {
+            recordSeen(banner.megaphoneID)
+            return
+        }
         if fromPush { fromPushIDs.insert(banner.megaphoneID) }
         if atFront {
             queue.insert(banner, at: 0)

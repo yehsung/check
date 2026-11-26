@@ -26,6 +26,8 @@ extension WorkTimerStore {
         shopNotice = nil
         // 뽑기 패널(v0.3.54)과 같은 자리를 빌린다 — 둘은 서로 배타다.
         if isGachaPanelOpen { closeGachaPanel() }
+        // 그룹 개편(MG-01): 보낼 그룹을 먼저 맞춘다 — 여는 순간의 `megaphone_info` 가 그 그룹의 대기를 읽게(legacy 는 nil).
+        syncMegaphoneTeamForMode()
         megaphone.open()
         // 작성기는 언제나 작성 화면으로 열린다(지난 확성기 페이지가 남아 있으면 내린다). 그리고 닫혔던 '지난 확성기 ›' 문을
         // 다시 세운다(다음 자연스러운 진입 — 요청은 없다. 누르면 그때 묻는다).
@@ -38,6 +40,7 @@ extension WorkTimerStore {
     /// 잔량 미러는 건드리지 않는다 — 같이 나간 `shop_state` 가 말하고, 늦게 도착한 이 응답이 그 사이의 구매 결과를 옛 잔량으로
     /// 덮으면 안 된다(`MegaphoneStore.loadInfo(mirrorsRubyBalance:)`).
     func prefetchMegaphoneInfo() {
+        syncMegaphoneTeamForMode()
         megaphone.loadInfo(mirrorsRubyBalance: false)
     }
 }

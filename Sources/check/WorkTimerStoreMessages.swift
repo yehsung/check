@@ -1282,7 +1282,8 @@ extension WorkTimerStore {
     ///
     /// 순서가 뜻이다:
     ///  1. 보이는 대화의 상대가 보낸 행을 **곧바로** 그 대화에 넣는다(`insertConsumedMessagesIntoVisibleConversation`) — 신선도와 무관.
-    ///  2. 말풍선 큐에는 예전 그대로 **신선한 것 중 이미 읽지 않은 것만** 올린다(5분 규칙 · 읽은 것 필터).
+    ///  2. 말풍선 큐에는 예전 그대로 **신선한 것 중 이미 읽지 않은 것만** 올린다(5분 규칙 · 읽은 것 필터). 그룹 알림을 끈 줄(`quiet`, NT-02)은
+    ///     말풍선에서만 빠진다(`bubbleEligibleMessageRows`) — 1 · 3 은 그 줄도 그대로 탄다(메시지함 · 안 읽은 점).
     ///     1 에서 **보고 있는 대화에 들어가 읽음으로 올라간 말**은 이 필터가 거른다 — 대화창에 방금 뜬 말을 캐릭터 머리 위로 한 번 더
     ///     띄우지 않는다(메신저가 열린 대화의 알림을 안 띄우는 것과 같다). 창 서버가 "안 떠 있다"고 하면 읽음이 안 올라가 말풍선은 그대로 뜬다.
     ///  3. 소비한 메시지 행이 **하나라도** 있으면 도착 새로고침 1회(요약 + 보이면 이력). 말풍선 큐가 비었어도 부른다 — 0.3.29 는 신선도가
@@ -1309,7 +1310,8 @@ extension WorkTimerStore {
         let consumed = Self.consumedMessageEntries(rows: rows, receiptsKnown: messageReadReceiptsAvailable)
         insertConsumedMessagesIntoVisibleConversation(consumed)
         appendToMessageBubbleQueue(
-            Self.freshReceivedMessages(rows: rows, now: now).filter { !isMessageAlreadyReadForBubble($0) }
+            Self.freshReceivedMessages(rows: Self.bubbleEligibleMessageRows(rows), now: now)
+                .filter { !isMessageAlreadyReadForBubble($0) }
         )
         guard !consumed.isEmpty else { return }
         refreshMessageHistoryOnArrival()

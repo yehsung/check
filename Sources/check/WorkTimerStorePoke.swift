@@ -678,7 +678,8 @@ extension WorkTimerStore {
             // 성공으로 보고할 수도 없다 — 캐치업이 "따라잡았다"고 판단하면 새 계정의 미소비분을 놓친다.
             guard generation == sessionGeneration else { return .failed("세션 세대 변경") }
             let now = Date()
-            let batch = WorkTimerStore.freshReceivedPokes(rows: rows, now: now)
+            // NT-02: 그룹 알림을 끈 사람의 찌르기는 캐릭터 반응(움찔 · 말풍선 · 엿보기)에서 뺀다 — 받은 기록(아래)에는 그대로 들어간다.
+            let batch = WorkTimerStore.pokesForReaction(WorkTimerStore.freshReceivedPokes(rows: rows, now: now))
             if !batch.isEmpty {
                 onPokesReceived?(batch)
             }
@@ -768,8 +769,26 @@ extension WorkTimerStore {
             // 보낸 사람이 하루 몇 번뿐인 몫을 이미 태웠으므로 최소한 누가 찔렀는지는 전해야 한다.
             if kind == .ultra, age > ultraDisplayFreshnessSeconds { kind = .normal }
             return ReceivedPoke(id: row.id, fromName: row.fromDisplayName, createdAt: createdAt, kind: kind,
-                                fromCharacterID: row.fromCharacter)
+                                fromCharacterID: row.fromCharacter, quiet: row.isQuiet)
         }
+    }
+
+    /// 그룹 알림 끄기(NT-02 · 계약 §3-7 `take_pokes.quiet`) — 캐릭터 반응으로 보낼 찔림만 남긴다. 순수 함수라 시험으로 고정한다.
+    ///
+    ///  · quiet 일반 찌르기는 뺀다(맥에는 찌르기 소리가 없으므로 끄는 것은 움찔 · "콕 찔렀어요" 말풍선 · 숨김 중 엿보기 창).
+    ///    받은 기록(`insertConsumedPokesIntoLog`)과 안 읽음은 quiet 와 무관하게 전부 받는다 — '받기는 되고 알림만 꺼짐'(결정 NT-02).
+    ///  · **울트라 격발은 그대로 둔다.** 울트라는 PK-02 결정 '같은 그룹이면 그대로, 끄는 설정 없음(막으려면 집중 모드 · 차단)'이고,
+    ///    그룹 알림 끄기가 울트라 전체 화면까지 끈다는 결정은 없다. 늦어서 일반으로 강등된 울트라(`ultraDisplayFreshnessSeconds`)는
+    ///    일반 찌르기 반응이라 quiet 면 뺀다.
+    ///  · 옛 서버 · legacy 는 quiet 가 없거나 늘 거짓이라 지금과 같다.
+    nonisolated static func pokesForReaction(_ pokes: [ReceivedPoke]) -> [ReceivedPoke] {
+        pokes.filter { !$0.quiet || $0.kind == .ultra }
+    }
+
+    /// 그룹 알림 끄기(NT-02) — 말풍선 큐로 올릴 수 있는 메시지 행(quiet 는 뺀다). 대화 · 안 읽음 · 도착 새로고침은 이 거름과 무관하게
+    /// 소비한 행 전부로 한다(`acceptConsumedMessages`) — 메시지함에는 그대로 쌓이고 캐릭터 머리 위 말풍선만 안 뜬다.
+    nonisolated static func bubbleEligibleMessageRows(_ rows: [TakenPokeRow]) -> [TakenPokeRow] {
+        rows.filter { !$0.isQuiet }
     }
 
     // MARK: - 메시지 수신 (찔림과 같은 표·같은 RPC·같은 폴링)

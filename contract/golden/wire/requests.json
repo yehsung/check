@@ -2594,7 +2594,12 @@
       ],
       "responses": [],
       "result": {
-        "ok": "$void"
+        "ok": {
+          "blocked": null,
+          "maxLength": null,
+          "reportId": null,
+          "status": null
+        }
       },
       "routes": [],
       "unordered": false
@@ -2623,7 +2628,12 @@
       ],
       "responses": [],
       "result": {
-        "ok": "$void"
+        "ok": {
+          "blocked": null,
+          "maxLength": null,
+          "reportId": null,
+          "status": null
+        }
       },
       "routes": [],
       "unordered": false
@@ -3344,7 +3354,10 @@
           "price": null,
           "recipients": null,
           "rubyBalance": null,
-          "status": null
+          "status": null,
+          "teamCooldownRemainingSeconds": null,
+          "teamCooldownSeconds": null,
+          "teamId": null
         }
       },
       "routes": [],
@@ -3539,6 +3552,7 @@
           "checkAt": null,
           "graceSeconds": null,
           "last": null,
+          "resumed": null,
           "serverNow": null,
           "session": null,
           "status": null,
@@ -3573,6 +3587,7 @@
           "checkAt": null,
           "graceSeconds": null,
           "last": null,
+          "resumed": null,
           "serverNow": null,
           "session": null,
           "status": null,
@@ -3605,6 +3620,7 @@
           "checkAt": null,
           "graceSeconds": null,
           "last": null,
+          "resumed": null,
           "serverNow": null,
           "session": null,
           "status": null,
@@ -3637,6 +3653,7 @@
           "checkAt": null,
           "graceSeconds": null,
           "last": null,
+          "resumed": null,
           "serverNow": null,
           "session": null,
           "status": null,
@@ -5603,6 +5620,7 @@
           "users": [
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험01",
@@ -5611,10 +5629,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000001"
               },
               "inMatch": true,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험02",
@@ -5623,10 +5643,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000002"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험03",
@@ -5635,10 +5657,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000003"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험04",
@@ -5647,10 +5671,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000004"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험05",
@@ -5659,10 +5685,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000005"
               },
               "inMatch": true,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험08",
@@ -5671,10 +5699,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000008"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험09",
@@ -5683,10 +5713,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000009"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험10",
@@ -5695,10 +5727,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000010"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험11",
@@ -5707,10 +5741,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000011"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "character": null,
               "displayName": "디시험12",
@@ -5719,10 +5755,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000012"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "character": null,
               "displayName": "abto.app",
@@ -5731,10 +5769,12 @@
                 "$uuid": "267a3495-643c-40cc-b1a7-14967166eae1"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "character": null,
               "displayName": "거부목록사용자",
@@ -5743,10 +5783,12 @@
                 "$uuid": "f46dc1d0-4dff-416e-81f0-91d4fb413def"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "character": null,
               "displayName": "디시험07",
@@ -5755,10 +5797,12 @@
                 "$uuid": "d0000000-0000-4000-8000-000000000007"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "character": null,
               "displayName": "씨앗다섯",
@@ -5767,10 +5811,12 @@
                 "$uuid": "785b5732-75fe-4a71-931a-2e3f06e63505"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "character": null,
               "displayName": "코덱스토큰도둑예은",
@@ -5779,10 +5825,12 @@
                 "$uuid": "3e240c02-8972-478e-a674-014f498a641b"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "character": null,
               "displayName": "코덱스토큰도둑지유",
@@ -5791,7 +5839,8 @@
                 "$uuid": "544e3837-f01c-4560-b82f-4d44c269f044"
               },
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             }
           ]
         }
@@ -7419,17 +7468,23 @@
         "ok": {
           "peers": [
             {
+              "canSend": null,
               "count": 2,
+              "fromDeleted": null,
               "lastEpochMs": {
                 "$f64": "427a0adbb04f0000"
               },
+              "peerDeleted": null,
               "peerUserId": "d0000000-0000-4000-8000-0000000000b2"
             },
             {
+              "canSend": null,
               "count": 1,
+              "fromDeleted": null,
               "lastEpochMs": {
                 "$f64": "427a0ad907280000"
               },
+              "peerDeleted": null,
               "peerUserId": "d0000000-0000-4000-8000-0000000000b4"
             }
           ],
@@ -8442,6 +8497,7 @@
               }
             },
             "status": "working",
+            "suspended": false,
             "todayDurationSeconds": 1800,
             "updatedAt": {
               "$date": "41daaadcf407df3b"
@@ -8458,6 +8514,7 @@
             "name": "쉬는이",
             "openSession": null,
             "status": "offWork",
+            "suspended": false,
             "todayDurationSeconds": 3900,
             "updatedAt": {
               "$date": "41daaacee4000000"
@@ -8474,6 +8531,7 @@
             "name": "팀원",
             "openSession": null,
             "status": "offWork",
+            "suspended": false,
             "todayDurationSeconds": 0,
             "updatedAt": null,
             "weeklyDurationSeconds": 0
@@ -8638,6 +8696,7 @@
               }
             },
             "status": "working",
+            "suspended": false,
             "todayDurationSeconds": 1800,
             "updatedAt": {
               "$date": "41daaadcf407df3b"
@@ -8654,6 +8713,7 @@
             "name": "쉬는이",
             "openSession": null,
             "status": "offWork",
+            "suspended": false,
             "todayDurationSeconds": 3900,
             "updatedAt": {
               "$date": "41daaacee4000000"
@@ -8670,6 +8730,7 @@
             "name": "팀원",
             "openSession": null,
             "status": "offWork",
+            "suspended": false,
             "todayDurationSeconds": 0,
             "updatedAt": null,
             "weeklyDurationSeconds": 0
@@ -9689,13 +9750,16 @@
         "ok": [
           {
             "body": "안녕",
+            "canSend": null,
             "createdAt": {
               "$date": "41daaadcf4000000"
             },
+            "fromDeleted": null,
             "id": "m1",
             "isMine": true,
             "isUnread": null,
             "peerAvatarURL": null,
+            "peerDeleted": null,
             "peerName": "사용자",
             "peerUserID": "p1",
             "photo": null,
@@ -9703,15 +9767,18 @@
           },
           {
             "body": "둘째",
+            "canSend": null,
             "createdAt": {
               "$date": "41daaadcf3e00000"
             },
+            "fromDeleted": null,
             "id": "m2",
             "isMine": false,
             "isUnread": null,
             "peerAvatarURL": {
               "$url": "https://golden.invalid/p%202.jpg"
             },
+            "peerDeleted": null,
             "peerName": "친구",
             "peerUserID": "p2",
             "photo": null,
@@ -9719,13 +9786,16 @@
           },
           {
             "body": "옛 행",
+            "canSend": null,
             "createdAt": {
               "$date": "41daaad970000000"
             },
+            "fromDeleted": null,
             "id": "m6",
             "isMine": false,
             "isUnread": null,
             "peerAvatarURL": null,
+            "peerDeleted": null,
             "peerName": "사용자",
             "peerUserID": "p3",
             "photo": null,
@@ -9765,13 +9835,16 @@
         "ok": [
           {
             "body": "안녕",
+            "canSend": null,
             "createdAt": {
               "$date": "41daaadcf4000000"
             },
+            "fromDeleted": null,
             "id": "m1",
             "isMine": true,
             "isUnread": null,
             "peerAvatarURL": null,
+            "peerDeleted": null,
             "peerName": "사용자",
             "peerUserID": "p1",
             "photo": null,
@@ -9779,15 +9852,18 @@
           },
           {
             "body": "둘째",
+            "canSend": null,
             "createdAt": {
               "$date": "41daaadcf3e00000"
             },
+            "fromDeleted": null,
             "id": "m2",
             "isMine": false,
             "isUnread": false,
             "peerAvatarURL": {
               "$url": "https://golden.invalid/p%202.jpg"
             },
+            "peerDeleted": null,
             "peerName": "친구",
             "peerUserID": "p2",
             "photo": null,
@@ -9795,13 +9871,16 @@
           },
           {
             "body": "옛 행",
+            "canSend": null,
             "createdAt": {
               "$date": "41daaad970000000"
             },
+            "fromDeleted": null,
             "id": "m6",
             "isMine": false,
             "isUnread": null,
             "peerAvatarURL": null,
+            "peerDeleted": null,
             "peerName": "사용자",
             "peerUserID": "p3",
             "photo": null,
@@ -9849,13 +9928,16 @@
           "messages": [
             {
               "body": "안녕",
+              "canSend": null,
               "createdAt": {
                 "$date": "41daaadcf4000000"
               },
+              "fromDeleted": null,
               "id": "m1",
               "isMine": true,
               "isUnread": null,
               "peerAvatarURL": null,
+              "peerDeleted": null,
               "peerName": "사용자",
               "peerUserID": "p1",
               "photo": null,
@@ -9863,13 +9945,16 @@
             },
             {
               "body": "둘째",
+              "canSend": null,
               "createdAt": {
                 "$date": "41daaadcf3c00000"
               },
+              "fromDeleted": null,
               "id": "m2",
               "isMine": false,
               "isUnread": false,
               "peerAvatarURL": null,
+              "peerDeleted": null,
               "peerName": "사용자",
               "peerUserID": "p2",
               "photo": null,
@@ -9877,13 +9962,16 @@
             },
             {
               "body": "중복",
+              "canSend": null,
               "createdAt": {
                 "$date": "41daaadd0d000000"
               },
+              "fromDeleted": null,
               "id": "m1",
               "isMine": false,
               "isUnread": null,
               "peerAvatarURL": null,
+              "peerDeleted": null,
               "peerName": "사용자",
               "peerUserID": "p1",
               "photo": null,
@@ -10470,6 +10558,7 @@
           "checkAt": null,
           "graceSeconds": null,
           "last": null,
+          "resumed": null,
           "serverNow": "2026-09-17T05:05:00Z",
           "session": {
             "endedAt": null,
@@ -13554,7 +13643,10 @@
             "price": 50,
             "recipients": 12,
             "rubyBalance": null,
-            "status": "ok"
+            "status": "ok",
+            "teamCooldownRemainingSeconds": null,
+            "teamCooldownSeconds": null,
+            "teamId": null
           },
           {
             "cooldownRemainingSeconds": null,
@@ -13567,7 +13659,10 @@
             "price": null,
             "recipients": null,
             "rubyBalance": 3,
-            "status": "off"
+            "status": "off",
+            "teamCooldownRemainingSeconds": null,
+            "teamCooldownSeconds": null,
+            "teamId": null
           }
         ]
       },
@@ -13961,6 +14056,7 @@
           "users": [
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": null,
               "character": null,
@@ -13968,10 +14064,12 @@
               "focusMode": false,
               "id": "b0000000-0000-4000-8000-000000000001",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": null,
               "character": null,
@@ -13979,10 +14077,12 @@
               "focusMode": false,
               "id": "b0000000-0000-4000-8000-000000000003",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": null,
               "character": null,
@@ -13990,10 +14090,12 @@
               "focusMode": false,
               "id": "b0000000-0000-4000-8000-000000000004",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": null,
               "character": null,
@@ -14001,10 +14103,12 @@
               "focusMode": false,
               "id": "b0000000-0000-4000-8000-000000000005",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": null,
               "character": null,
@@ -14012,10 +14116,12 @@
               "focusMode": false,
               "id": "b0000000-0000-4000-8000-000000000006",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": null,
               "character": null,
@@ -14023,10 +14129,12 @@
               "focusMode": false,
               "id": "b0000000-0000-4000-8000-000000000007",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": true,
               "center": null,
               "character": null,
@@ -14034,10 +14142,12 @@
               "focusMode": false,
               "id": "b0000000-0000-4000-8000-000000000008",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "center": "seoul",
               "character": null,
@@ -14045,10 +14155,12 @@
               "focusMode": false,
               "id": "267a3495-643c-40cc-b1a7-14967166eae1",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "center": "seoul",
               "character": null,
@@ -14056,10 +14168,12 @@
               "focusMode": false,
               "id": "f46dc1d0-4dff-416e-81f0-91d4fb413def",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "center": "seoul",
               "character": null,
@@ -14067,10 +14181,12 @@
               "focusMode": false,
               "id": "785b5732-75fe-4a71-931a-2e3f06e63505",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "center": "seoul",
               "character": null,
@@ -14078,10 +14194,12 @@
               "focusMode": false,
               "id": "3e240c02-8972-478e-a674-014f498a641b",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             },
             {
               "avatarUrl": null,
+              "badge": null,
               "capable": false,
               "center": "seoul",
               "character": null,
@@ -14089,7 +14207,8 @@
               "focusMode": false,
               "id": "544e3837-f01c-4560-b82f-4d44c269f044",
               "inMatch": false,
-              "isWorking": false
+              "isWorking": false,
+              "teamIds": null
             }
           ]
         }
@@ -14851,6 +14970,938 @@
       },
       "routes": [],
       "unordered": false
+    },
+    {
+      "id": "fetchAppBootstrap",
+      "requests": [
+        {
+          "body": {
+            "p_build": 36,
+            "p_platform": "ios",
+            "p_version": "1.0.20"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/app_bootstrap",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchGroups",
+      "requests": [
+        {
+          "body": {},
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_mine",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "previewGroup",
+      "requests": [
+        {
+          "body": {
+            "p_code": "ABCD12"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_preview",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchPublicGroups",
+      "requests": [
+        {
+          "body": {
+            "p_after": 12,
+            "p_limit": 20,
+            "p_query": "소마"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_public_list",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "createGroup",
+      "requests": [
+        {
+          "body": {
+            "p_join_policy": "approval",
+            "p_name": "우리",
+            "p_request_id": "dd000000-0000-4000-8000-0000000000d4",
+            "p_visibility": "private",
+            "p_weekly_goal_hours": 40
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_create",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "joinGroupOrTeam",
+      "requests": [
+        {
+          "body": {
+            "p_code": "ABCD12"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_join",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"status\":\"ok\",\"team_id\":\"ef000000-0000-4000-8000-0000000000ef\"}",
+          "status": 200
+        }
+      ],
+      "result": {
+        "ok": "ef000000-0000-4000-8000-0000000000ef"
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "joinPublicGroup",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_join_public",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "cancelJoinRequest",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_request_cancel",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchJoinRequests",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_requests",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "decideJoinRequest",
+      "requests": [
+        {
+          "body": {
+            "p_approve": true,
+            "p_request_id": "dd000000-0000-4000-8000-0000000000d4"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_request_decide",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "leaveGroup",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_leave",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "kickMember",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef",
+            "p_user_id": "bb000000-0000-4000-8000-0000000000b2"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_kick",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "setMemberRole",
+      "requests": [
+        {
+          "body": {
+            "p_role": "deputy",
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef",
+            "p_user_id": "bb000000-0000-4000-8000-0000000000b2"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_set_role",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "transferOwnership",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef",
+            "p_user_id": "bb000000-0000-4000-8000-0000000000b2"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_transfer_owner",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "disbandGroup",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_disband",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "updateGroup",
+      "requests": [
+        {
+          "body": {
+            "p_patch": {
+              "invite_by_members": true,
+              "join_policy": "approval",
+              "name": "새 이름",
+              "visibility": "private"
+            },
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_update",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "setWeeklyGoal",
+      "requests": [
+        {
+          "body": {
+            "p_patch": {
+              "weekly_goal_hours": 40
+            },
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_update",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"status\":\"ok\",\"team\":{\"team_id\":\"ef000000-0000-4000-8000-0000000000ef\",\"weekly_goal_hours\":35}}",
+          "status": 200
+        }
+      ],
+      "result": {
+        "ok": 35
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "rotateInviteCode",
+      "requests": [
+        {
+          "body": {
+            "p_expires_at": "2026-12-01T00:00:00Z",
+            "p_max_uses": 5,
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_rotate_code",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "setMyGroupPrefs",
+      "requests": [
+        {
+          "body": {
+            "p_patch": {
+              "chat_muted": true
+            },
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_set_my_prefs",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchGroupBoard",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_status_board",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchLeague",
+      "requests": [
+        {
+          "body": {},
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_league",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchLeague#week",
+      "requests": [
+        {
+          "body": {
+            "p_week_offset": 2
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_league",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchPersonRanking",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_person_ranking",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchPersonRanking#week",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef",
+            "p_week_offset": 2
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_person_ranking",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "sendGroupChat",
+      "requests": [
+        {
+          "body": {
+            "p_body": "안녕",
+            "p_client_message_id": "dd000000-0000-4000-8000-0000000000d4",
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_chat_send",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchGroupChatPage",
+      "requests": [
+        {
+          "body": {
+            "p_before": 120,
+            "p_limit": 30,
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_chat_page",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "markGroupChatRead",
+      "requests": [
+        {
+          "body": {
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef",
+            "p_up_to": {
+              "$num": "9007199254740993"
+            }
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_chat_mark_read",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "fetchGroupChatUnread",
+      "requests": [
+        {
+          "body": {},
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/team_chat_unread",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "confirmAge",
+      "requests": [
+        {
+          "body": {
+            "p_terms_version": "2026-12-01"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/confirm_age",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
+    },
+    {
+      "id": "reportTarget",
+      "requests": [
+        {
+          "body": {
+            "p_kind": "team_chat",
+            "p_reason": "spam",
+            "p_ref": "123",
+            "p_team_id": "ef000000-0000-4000-8000-0000000000ef"
+          },
+          "headers": {
+            "accept": "application/json",
+            "apikey": "<ANON>",
+            "authorization": "Bearer <ACCESS>",
+            "content-type": "application/json"
+          },
+          "method": "POST",
+          "path": "/rest/v1/rpc/report_target",
+          "query": []
+        }
+      ],
+      "responses": [
+        {
+          "body": "{\"code\":\"PGRST202\",\"message\":\"Could not find the function public.x in the schema cache\"}",
+          "status": 404
+        }
+      ],
+      "result": {
+        "ok": null
+      },
+      "routes": [],
+      "unordered": false
     }
   ],
   "equivalence": "bit",
@@ -14866,40 +15917,29 @@
       "aiLimitRow": "I",
       "awaySync": "H",
       "buyUltra": "H",
-      "cancelJoinRequest": "g1",
       "checkDisplayName": "g1",
       "closeAbandonedSessions": "H",
       "completeProfile": "g1",
-      "confirmAge": "g1",
-      "createGroup": "g1",
       "createGroupOrTeam": "g1",
       "createScannerLinkCode": "mac",
       "createSignedObjectURL": "mac",
-      "decideJoinRequest": "g1",
       "deletePrivateObject": "mac",
-      "disbandGroup": "g1",
       "downloadFeedbackShot": "admin",
       "downloadPrivateObject": "mac",
       "downloadPrivateObjectViaSignedURL": "mac",
       "downloadSignedObject": "mac",
+      "duelQuickPhrases": "g1",
+      "duelScopedRanking": "g1",
       "exchangeIDToken": "g1",
       "exchangePKCE": "g1",
       "fetchAILimitDevices": "I",
-      "fetchAppBootstrap": "g1",
       "fetchAppNoticeFeed": "g1",
-      "fetchGroupBoard": "g1",
-      "fetchGroupChatPage": "g1",
-      "fetchGroupChatUnread": "g1",
-      "fetchGroups": "g1",
-      "fetchJoinRequests": "g1",
-      "fetchLeague": "g1",
+      "fetchGroupChatPhotoData": "g1",
       "fetchLegacyTokenUsageTotal": "H",
       "fetchMegaphoneFeed": "mac",
       "fetchMyAccount": "g1",
       "fetchMyOverlappingSessions": "H",
       "fetchMyWorkState": "g1",
-      "fetchPersonRanking": "g1",
-      "fetchPublicGroups": "g1",
       "fetchReportAdminList": "admin",
       "fetchReportAdminPhotoPaths": "admin",
       "fetchReportOpenCount": "admin",
@@ -14909,49 +15949,37 @@
       "insertClosedSession": "H",
       "item": "admin",
       "joinGroup": "g1",
-      "joinGroupOrTeam": "g1",
-      "joinPublicGroup": "g1",
-      "kickMember": "g1",
-      "leaveGroup": "g1",
       "loadBootstrap": "g1",
       "loadInviteCode": "g1",
       "loadMyGroups": "g1",
       "makeWorkTickRequest": "H",
       "makeWorkTickV2Request": "H",
-      "markGroupChatRead": "g1",
       "megaphoneAdminHide": "admin",
       "messagePage": "mac",
       "messagePageEntry": "mac",
-      "previewGroup": "g1",
       "privateStorageError": "mac",
       "reopenSession": "H",
       "reportAdminPhotoPaths": "admin",
       "reportDeviceInput": "H",
-      "reportTarget": "g1",
       "revokeScannerDevice": "mac",
-      "rotateInviteCode": "g1",
-      "sendGroupChat": "g1",
       "sendGroupChatPhoto": "g1",
       "sendPoke": "H",
       "sendTokenScanHeartbeat": "H",
       "sendUltraPoke": "H",
+      "setDuelRankVisibility": "g1",
       "setFocusMode": "g1",
-      "setMemberRole": "g1",
-      "setMyGroupPrefs": "g1",
       "setRankVisibility": "g1",
       "setTokenCollection": "H",
-      "setWeeklyGoal": "g1",
       "signedURL": "mac",
       "socialAuthorizeURL": "g1",
       "startWork": "H",
       "stopWork": "H",
       "syncUltraWallet": "H",
       "takePokes": "H",
-      "transferOwnership": "g1",
       "updateAppVersion": "H",
       "updateFocusMode": "H",
-      "updateGroup": "g1",
       "updateReportAdmin": "admin",
+      "uploadGroupChatPhoto": "g1",
       "uploadPrivateObject": "mac",
       "upsertAILimitMainDeviceID": "I",
       "upsertAILimits": "I",

@@ -836,6 +836,8 @@ extension GroupStoreTests {
         }
         defer { stop(store) }
         await store.confirmGroupMembership()
+        #expect(store.currentTeamID == G.teamA)
+        #expect(store.selectedGroupInviteCode == "OLDCODE1")
         let before = GroupStoreStubProtocol.watchedRPCs(host: host).count
         let result = await store.rotateInviteCode(teamID: G.teamA, maxUses: 5)
         #expect(result == .done)
@@ -845,6 +847,30 @@ extension GroupStoreTests {
         #expect(teams.first { $0.teamId == G.teamA }?.invite?.code == "NEWCODE1")
         #expect(teams.first { $0.teamId == G.teamA }?.invite?.maxUses == 5)
         #expect(teams.first { $0.teamId == G.teamB }?.invite?.code == "BCODE001", "다른 그룹 줄의 코드를 건드렸다")
+        // 화면('초대' 칸 · 팝오버 참여코드 줄)이 읽는 거울 칸도 새 코드 — 옛 코드(이미 무효)가 새 링크 옆에 남지 않게(검토 must).
+        #expect(store.selectedGroupInviteCode == "NEWCODE1", "고른 그룹의 초대 코드 칸이 옛 코드에 머물렀다")
+        #expect(store.myTeamInviteCode == "NEWCODE1")
+        #expect(store.selectedGroupInviteLink == "https://aing-check.vercel.app/g/NEWCODE1")
+    }
+
+    @Test("코드 바꾸기 — 고르지 않은 그룹의 코드를 바꾸면 고른 그룹의 초대 코드 칸은 그대로")
+    func rotateCodeOnAnotherGroupKeepsTheSelectedInviteCode() async {
+        let host = "group-store-rotate-other"
+        let store = makeGroupStore(host: host) { call, _ in
+            switch call.rpc {
+            case "team_mine":
+                return G.mine([G.row(G.teamA, "첫 그룹", role: "owner", code: "OLDCODE1"), G.row(G.teamB, "둘째", role: "owner", code: "BCODE001")])
+            case "team_rotate_code":
+                return G.ok(#""invite_code":"BNEWCODE","invite":{"code":"BNEWCODE","link":"https://aing-check.vercel.app/g/BNEWCODE","expires_at":null,"max_uses":null,"uses":0}"#)
+            default: return nil
+            }
+        }
+        defer { stop(store) }
+        await store.confirmGroupMembership()
+        #expect(store.currentTeamID == G.teamA)
+        #expect(await store.rotateInviteCode(teamID: G.teamB) == .done)
+        #expect(store.groupState.list?.teams?.first { $0.teamId == G.teamB }?.invite?.code == "BNEWCODE")
+        #expect(store.selectedGroupInviteCode == "OLDCODE1", "다른 그룹 코드를 바꿨는데 고른 그룹 코드 칸이 바뀌었다")
     }
 
     @Test("코드 바꾸기 — 답에 invite 가 없으면(옛 초안 서버) 지금처럼 team_mine 을 다시 읽는다")
@@ -862,5 +888,6 @@ extension GroupStoreTests {
         let before = GroupStoreStubProtocol.watchedRPCs(host: host).count
         #expect(await store.rotateInviteCode(teamID: G.teamA) == .done)
         #expect(Array(GroupStoreStubProtocol.watchedRPCs(host: host).dropFirst(before)) == ["team_rotate_code", "team_mine"])
+        #expect(store.selectedGroupInviteCode == "NEWCODE1")
     }
 }

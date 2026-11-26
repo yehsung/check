@@ -871,6 +871,9 @@ extension WorkTimerStore {
     }
 
     /// 바꾼 초대를 지금 목록의 그 그룹 줄에 넣는다. 목록이 없거나 그 그룹이 없으면 false(호출부가 다시 읽는다).
+    /// 고른 그룹이면 화면이 읽는 거울 칸(`myTeamInviteCode` — '초대' 칸 · 팝오버 참여코드 줄)도 같은 규칙으로 맞춘다.
+    /// 옛 길(다시 읽기 → applyGroupList → mirrorSelectedGroup)은 이 칸도 고쳤다 — 건너뛰면 무효가 된 옛 코드가 새 링크 옆에 남는다.
+    /// 이름 · 목표 칸은 건드리지 않는다(목표 쓰기가 도는 중이면 줄의 옛 목표가 덮을 수 있다 — 코드 칸만).
     func adoptRotatedInvite(_ invite: GroupInvite, teamID: String) -> Bool {
         guard var list = groupState.list, var teams = list.teams,
               let index = teams.firstIndex(where: { $0.teamId == teamID })
@@ -878,6 +881,10 @@ extension WorkTimerStore {
         teams[index].invite = invite
         list.teams = teams
         groupState.list = list
+        if teamID == currentTeamID {
+            let code = invite.code.flatMap { $0.isEmpty ? nil : $0 }
+            if myTeamInviteCode != code { myTeamInviteCode = code }
+        }
         return true
     }
 

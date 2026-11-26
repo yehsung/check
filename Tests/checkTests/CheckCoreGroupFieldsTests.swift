@@ -191,6 +191,14 @@ private func gfService() -> SupabaseWorkService {
         #expect(store.focusSendBlock(to: gfPeer) == nil)
     }
 
+    /// 읽기만 · 탈퇴한 상대 한 줄은 안드로이드 판 10(`MessagesReachText.notSameGroupLine` · `deletedPeerLine`)과 같은 글.
+    /// 골든을 다시 뽑을 때 두 플랫폼이 갈리지 않게 글자 그대로 고정한다.
+    @Test func 읽기만_탈퇴_한_줄은_안드로이드_판10_과_같은_글() {
+        #expect(MessageNoticeText.readOnlyNotice == "같은 그룹이 아니라서 새 메시지를 보낼 수 없어요 · 지난 대화는 읽을 수 있어요")
+        #expect(MessageNoticeText.deletedPeerNotice == "탈퇴한 사용자에게는 보낼 수 없어요 · 지난 대화는 읽을 수 있어요")
+        #expect(MessageNoticeText.deletedPeerName == "탈퇴한 사용자")
+    }
+
     // MARK: - D4 신고 응답 status
 
     @Test func 신고_응답은_status_를_읽고_빈_본문은_지금처럼_접수() {

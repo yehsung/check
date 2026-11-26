@@ -265,7 +265,8 @@ package enum WorkTickV2Assembler {
         if let board = usableBoard(response) {
             let boardNow = board.now?.date ?? response.now?.date ?? now
             for row in board.members ?? [] {
-                let status = TeamMemberStatus(groupBoardMember: row, boardNow: boardNow, fallbackName: memberFallbackName)
+                let status = TeamMemberStatus(groupBoardMember: row, boardNow: boardNow, fallbackName: memberFallbackName,
+                                              isMe: row.userId == userID)
                 if row.userId == userID {
                     ownBoardRow = status
                     ownBoardName = TeamMemberStatus.boardName(row.displayName)

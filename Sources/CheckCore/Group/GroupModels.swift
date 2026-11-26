@@ -107,11 +107,32 @@ package struct GroupPreviewResponse: Decodable, Equatable, Sendable {
 }
 
 package struct GroupPreview: Decodable, Equatable, Sendable {
+    /// 그룹 id — **로그인한 사람에게만** 온다(anon · 랜딩엔 없음, G04b · 계약 §13-7). 그룹 id 는 이 코드베이스 어디서나 글자다(`teamId`).
+    package var id: String?
     package var name: String?
     package var memberCount: Int?
     package var weeklyGoalHours: Int?
     package var joinPolicy: GroupJoinPolicy?
     package var visibility: GroupVisibility?
+    /// 이미 든 그룹인가 — 로그인한 사람에게만 온다(JSON `is_member`). 참이면 만료 · 횟수 다 씀 · 가득 · 운영자 관리여도
+    /// `status: ok` 로 온다 → 화면은 '이미 든 그룹이에요 [열기]'(`id` 로 연다 — 이름으로 찾지 않는다).
+    package var isMember: Bool?
+
+    // 디코더는 `.convertFromSnakeCase`(ServerTypes 머리말) — JSON `id` · `is_member` 가 아래 두 칸으로 온다.
+    private enum CodingKeys: String, CodingKey {
+        case id, name, memberCount, weeklyGoalHours, joinPolicy, visibility, isMember
+    }
+
+    package init(id: String? = nil, name: String? = nil, memberCount: Int? = nil, weeklyGoalHours: Int? = nil,
+                 joinPolicy: GroupJoinPolicy? = nil, visibility: GroupVisibility? = nil, isMember: Bool? = nil) {
+        self.id = id
+        self.name = name
+        self.memberCount = memberCount
+        self.weeklyGoalHours = weeklyGoalHours
+        self.joinPolicy = joinPolicy
+        self.visibility = visibility
+        self.isMember = isMember
+    }
 }
 
 /// `team_public_list(p_query, p_limit, p_after)`. status: ok·not_enabled.

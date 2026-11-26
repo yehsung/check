@@ -6,7 +6,8 @@ import SwiftUI
 //  · `SocialLoginButtons`   — 구글 · 애플로 계속하기(가입 쪽은 두 확인 칸을 체크해야 켜진다).
 //  · `GroupSignUpChecks`    — 만 14세 확인 · 약관 동의(두 낱말이 링크).
 //  · `GroupSignUpInviteField` — 그룹 모드 이메일 가입의 초대 코드(선택).
-//  · `AccountQuestionCard`  — 팀 카드 자리의 한 번 묻기(별명 · 나이/약관 · AI 토큰). 근무 단추(위 헤더 카드)는 그대로다.
+//  · `AccountQuestionCard`  — 팀 카드 자리의 한 번 묻기(별명 · AI 토큰). 근무 단추(위 헤더 카드)는 그대로다.
+//    나이 · 약관 확인은 팝오버 전체 덮개 `CheckGroupConsentCover`(CheckGroupConsentCover.swift)다.
 // 체크 칸은 순수 SwiftUI(단추 + 그림)라 ImageRenderer 로 그대로 그려진다.
 
 /// 체크 칸 한 줄. `linksTerms` 면 글자의 두 낱말이 이용약관 · 처리방침 링크다(`SignUpTermsText` 와 같은 주소).
@@ -147,7 +148,6 @@ struct AccountQuestionCard: View {
         VStack(alignment: .leading, spacing: 12) {
             switch question {
             case .completeProfile: CompleteProfileQuestion(store: store, state: store.groupAccount)
-            case .confirmAge: AgeConfirmQuestion(store: store, state: store.groupAccount)
             case .tokenConsent: TokenConsentQuestion(store: store)
             }
         }
@@ -208,9 +208,12 @@ private struct CompleteProfileQuestion: View {
                 DisplayNameCheckLineView(line: state.profileNameCheck)
             }
         }
-        VStack(alignment: .leading, spacing: 6) {
-            GroupCheckRow(title: GroupAccountCopy.age14, isOn: $state.profileAge14)
-            GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.profileTermsAgreed, linksTerms: true)
+        // 확인 덮개(또는 서버)가 만 14세 · 약관을 이미 받았으면 별명만 묻는다 — 같은 체크를 두 번 묻지 않는다(검토 consent#1).
+        if store.completeProfileAsksChecks {
+            VStack(alignment: .leading, spacing: 6) {
+                GroupCheckRow(title: GroupAccountCopy.age14, isOn: $state.profileAge14)
+                GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.profileTermsAgreed, linksTerms: true)
+            }
         }
         QuestionMessage(text: state.profileMessage)
         let ready = store.canSubmitCompleteProfile
@@ -218,25 +221,6 @@ private struct CompleteProfileQuestion: View {
             FeedbackReplySend.commitThenSend(slot: .authForm) {
                 Task { @MainActor in await store.submitCompleteProfile() }
             }
-        }
-        .disabled(!ready)
-        .opacity(ready ? 1 : 0.55)
-    }
-}
-
-private struct AgeConfirmQuestion: View {
-    let store: WorkTimerStore
-    @Bindable var state: GroupAccountState
-
-    var body: some View {
-        QuestionHeader(icon: "checkmark.shield.fill", title: GroupAccountCopy.ageTitle, lead: GroupAccountCopy.ageLead)
-        PanelDivider()
-        GroupCheckRow(title: "만 14세 이상이고, 새 이용약관과 개인정보 처리방침을 읽었어요", isOn: $state.ageConfirmChecked,
-                      linksTerms: true)
-        QuestionMessage(text: state.ageConfirmMessage)
-        let ready = state.ageConfirmChecked && !state.ageConfirmInFlight
-        AuthButton(title: state.ageConfirmInFlight ? "…" : GroupAccountCopy.ageSubmit, icon: "checkmark.circle.fill", prominent: true) {
-            Task { @MainActor in await store.submitAgeConfirmation() }
         }
         .disabled(!ready)
         .opacity(ready ? 1 : 0.55)

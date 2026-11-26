@@ -2593,7 +2593,7 @@ private struct TeamPanel: View {
         let myUserID = store.session?.userID
         VStack(spacing: Self.rowSpacing) {
             if sortedMembers.isEmpty {
-                TeamMemberRow(name: store.showsGroupScreens ? GroupScreenCopy.personalMemberPlaceholder : "팀원",
+                TeamMemberRow(name: store.rosterFallbackName,
                               presence: .offWork, primaryDetail: store.syncMessage)
                     .frame(height: CheckTheme.memberRowHeight)
             } else {

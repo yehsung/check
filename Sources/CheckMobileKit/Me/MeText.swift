@@ -771,6 +771,8 @@ package enum MeText {
     package static let displayNameLabel = "별명"
     /// 맥 설정 창 별명 설명과 같은 문장.
     package static let displayNameHelp = "팀 목록과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
+    /// 〔1.0.20〕 group 모드 — 맥 `DisplayNameSettingsCopy.caption(groupWording: true)` 와 같은 글자.
+    package static let displayNameHelpGroup = "그룹 현황과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요."
     package static let displayNameSave = "저장"
     package static let displayNameEmpty = "별명을 입력해 주세요"
     package static let displayNameTaken = "이미 쓰고 있는 별명이에요"

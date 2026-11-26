@@ -15,7 +15,7 @@ struct NowTeamRosterScreen: View {
         TimelineView(.everyMinute) { _ in
             list(now: store.context.clock.now())
         }
-        .navigationTitle(NowText.ourTeam)
+        .navigationTitle(store.worded(NowText.ourTeam))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -33,7 +33,7 @@ struct NowTeamRosterScreen: View {
                     Section { LoadingRow().cardSegmentRow(.single) }
                 case .failed:
                     Section {
-                        LoadFailureRow(NowText.teamRosterUnavailable, isRetrying: store.isRefreshing) { store.refresh() }
+                        LoadFailureRow(store.worded(NowText.teamRosterUnavailable), isRetrying: store.isRefreshing) { store.refresh() }
                             .cardSegmentRow(.single)
                     }
                 case .loaded:
@@ -70,7 +70,7 @@ struct NowTeamRosterScreen: View {
         let roster = store.teamRoster(now: now) ?? NowTeamRoster(working: [], resting: [])
         if roster.isEmpty {
             Section {
-                Text(NowText.teamRosterEmpty)
+                Text(store.worded(NowText.teamRosterEmpty))
                     .font(.subheadline)
                     .foregroundStyle(MobileTheme.label2)
                     .cardSegmentRow(.single)

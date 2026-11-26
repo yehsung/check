@@ -416,6 +416,12 @@ package final class NowStore {
 
     package var goalHours: Int { membership?.goalHours ?? TeamWeeklyGoal.defaultGoalHours }
 
+    /// 〔1.0.20〕 옛 화면 글자의 '팀'을 '그룹'으로 읽는가(그룹 화면 문 — group 모드). legacy 는 false(지금 글자).
+    package var groupWording: Bool { context.links.groups?.isVisible == true }
+
+    /// 옛 화면 글자를 모드에 맞춘다(`MobileGroupWording`).
+    package func worded(_ text: String) -> String { MobileGroupWording.apply(text, groupWording: groupWording) }
+
     /// 팀 1인당 주간 목표 저장(1~168). 성공하면 true(시트를 닫는다), 실패하면 문구를 남기고 false(값을 둔 채 다시 시도).
     @discardableResult
     package func saveGoal(hours: Int) async -> Bool {
@@ -822,7 +828,9 @@ package final class NowStore {
         // 근무 중인 사람 얼굴(위젯): 캐릭터 한 표에서 찾은 착용 캐릭터(모르면 nil → 이니셜). 위젯은 사진을 못 그리므로 사진을 올린 사람도
         // 앱의 '사진 실패' 폴백과 같은 캐릭터다(`characterID(for:)` = `avatar(...).afterPhotoFailure` 의 캐릭터).
         let characters = context.characters.directory
+        let groupWording = self.groupWording
         context.widgetSnapshots.update { snapshot in
+            snapshot.groupWording = groupWording ? true : nil
             if let characterID {
                 snapshot.characterID = characterID
             }

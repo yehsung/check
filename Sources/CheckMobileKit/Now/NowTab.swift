@@ -347,6 +347,8 @@ struct NowSectionHeader: View {
     let trailing: String?
     /// 값이 있으면 오른쪽 글자 대신 [우리 팀 전체 보기] 링크를 둔다(우리 팀 줄이 없는 자리 — `NowWorkingSection`).
     var onShowTeamRoster: (() -> Void)? = nil
+    /// 링크 글자(〔1.0.20〕 group 모드는 '우리 그룹 전체 보기' — 부르는 쪽이 `store.worded` 로 넘긴다).
+    var rosterLinkTitle: String = NowText.teamRosterSeeAllInHeader
 
     var body: some View {
         content
@@ -362,11 +364,11 @@ struct NowSectionHeader: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     titleText
                     Spacer(minLength: 8)
-                    NowTeamRosterLink(title: NowText.teamRosterSeeAllInHeader, action: onShowTeamRoster)
+                    NowTeamRosterLink(title: rosterLinkTitle, action: onShowTeamRoster)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     titleText
-                    NowTeamRosterLink(title: NowText.teamRosterSeeAllInHeader, action: onShowTeamRoster)
+                    NowTeamRosterLink(title: rosterLinkTitle, action: onShowTeamRoster)
                 }
             }
         } else {
@@ -405,7 +407,7 @@ struct NowTeamRosterLink: View {
         }
         .buttonStyle(.borderless)
         .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -14)
-        .accessibilityLabel(Text(NowText.teamRosterSeeAllInHeader))
+        .accessibilityLabel(Text(title))
     }
 }
 
@@ -740,7 +742,8 @@ struct NowWorkingSection: View {
         let header = NowSectionHeader(
             title: NowText.workingTitle(count: nil),
             trailing: state == .loaded ? NowText.peopleCount(people.count) : nil,
-            onShowTeamRoster: teammates.isEmpty ? showRoster : nil
+            onShowTeamRoster: teammates.isEmpty ? showRoster : nil,
+            rosterLinkTitle: store.worded(NowText.teamRosterSeeAllInHeader)
         )
         if state != .loaded || people.isEmpty {
             Section {
@@ -766,13 +769,13 @@ struct NowWorkingSection: View {
         } else if !teammates.isEmpty, !others.isEmpty {
             // 우리 팀 · 다른 팀은 그룹 두 장(시안 02 — 사이 12pt).
             Section {
-                NowWorkingGroup(store: store, label: NowText.ourTeam, people: teammates, focused: focused, anchorID: NowTab.workingSectionID, onShowRoster: showRoster)
+                NowWorkingGroup(store: store, label: store.worded(NowText.ourTeam), people: teammates, focused: focused, anchorID: NowTab.workingSectionID, onShowRoster: showRoster)
             } header: {
                 header
             }
             .listSectionSpacing(12)
             Section {
-                NowWorkingGroup(store: store, label: NowText.otherTeams, people: others, focused: focused, anchorID: nil)
+                NowWorkingGroup(store: store, label: store.worded(NowText.otherTeams), people: others, focused: focused, anchorID: nil)
             } footer: {
                 NowWorkingFooter(phoneWorkAvailable: store.phoneWorkAvailable)
             }
@@ -780,7 +783,7 @@ struct NowWorkingSection: View {
             Section {
                 NowWorkingGroup(
                     store: store,
-                    label: teammates.isEmpty ? NowText.otherTeams : NowText.ourTeam,
+                    label: store.worded(teammates.isEmpty ? NowText.otherTeams : NowText.ourTeam),
                     people: people,
                     focused: focused,
                     anchorID: NowTab.workingSectionID,

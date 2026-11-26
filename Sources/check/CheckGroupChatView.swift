@@ -453,7 +453,7 @@ struct GroupChatDraftEditor: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .accessibilityLabel(GroupChatCopy.placeholder)
+        // 묶음에 라벨을 달지 않는다 — 1:1 칸과 같다(바깥 라벨이 안의 글자 칸 요소를 덮으면 보이스오버가 칸에 못 들어간다).
     }
 }
 

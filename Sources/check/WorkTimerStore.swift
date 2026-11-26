@@ -1216,6 +1216,9 @@ final class WorkTimerStore {
     var isDeletingAccount = false
     /// 계정 삭제 화면의 결과 한 줄(실패 사유). 성공하면 로그인 화면으로 가므로 여기 남지 않는다.
     var accountDeletionNotice: String?
+    /// 〔그룹 개편 · 12-01〕 삭제 화면이 열릴 때 읽은 이 계정의 로그인 수단(`my_account.providers`) — 계정 id 와 같이 쥔다
+    /// (다른 계정의 값을 쓰지 않게). nil 이면 토큰 대비 값 → 그것도 모르면 비밀번호 길(`accountDeletionSocialProvider`).
+    var accountDeletionProviders: AccountDeletionProviders?
     /// 목록 조회 순번. **늦게 도착한 옛 응답이 새 응답을 덮지 않게** 한다(패널을 연 조회와 처리 성공 뒤 재조회가 겹치는 경우).
     /// 화면이 읽지 않으므로 관찰 대상이 아니다.
     @ObservationIgnored var reportAdminLoadSerial = 0

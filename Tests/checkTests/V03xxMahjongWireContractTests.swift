@@ -83,6 +83,8 @@ struct V03xxMahjongWireContractTests {
             "not_invited", "not_host", "not_enough_players", "seats_dropped", "insufficient", "not_found", "not_active",
             "outdated",
             "not_your_turn", "stale", "illegal", "window_closed", "too_fast", "too_early",
+            // 그룹 개편 계약 판 1 §13-7 · 대결 05e(운영 11-26): 부르는 사람이 정지면 초대 · 만들기 · 자리 · 시작이 맨 앞에서 낸다.
+            "suspended",
         ]
         let known = MahjongRPCStatus.allCases.filter { $0 != .unknown }.map(\.rawValue)
         #expect(Set(known) == Set(spec))

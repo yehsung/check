@@ -21,12 +21,15 @@ import Foundation
 //  ② 끄는 조건: 그 방 알림 끄기(내 그룹 설정 `chat_muted`) · 그룹 알림 끄기(`notify_muted`, NT-02 — 대화방 알림도 함께 꺼진다) ·
 //     **집중 모드**(SF-05 · MS-06 '집중 동안에는 대화방 알림을 보내지 않고 안 읽은 수만 쌓는다' — 서버 푸시 거르기 §5-2 3번과 같다.
 //     맥 말풍선은 그 푸시 자리다) · 그 방이 지금 열려 있음(팝오버가 떠 있고 그 방 화면) · 문 닫힘(legacy · groups_ui · team_chat · not_enabled).
-//     조용한 시간(RG-03)도 같은 결정이지만 맥은 지금 내가 조용한 시간인지 모른다(서버가 `team_chat` 신호를 그대로 보낸다) —
-//     서버에 그 칸을 더해 달라고 했다. 그때까지 조용한 시간에도 말풍선은 뜬다(1:1 · 찌르기는 서버가 아예 안 보내 뜨지 않는다).
+//     **조용한 시간**(RG-03)과 폰에서 끈 방 알림은 `team_chat_unread` 의 G10 칸으로 안다(봉투 `quiet_hours` · 줄 `muted` — 계약 §13-7).
+//     서버가 `team_chat` 신호를 그대로 보내므로 맥이 그 칸을 보고 말풍선만 막는다. 이 둘은 **읽기를 막지 않는다**(`wantsGroupChatBubbleFetch`
+//     는 보지 않는다) — 막으면 조용한 시간이 끝났다 · 폰에서 알림을 다시 켰다는 것을 다음 읽기로 알 길이 없다. 칸이 없는 옛 서버(G10 전)는
+//     거짓 · 빈 집합이라 지금과 같다(조용한 시간에도 뜬다).
 //  ③ 같은 방에 연달아 온 글은 **한 장으로 묶는다**: 아직 안 뜬 그 방 말풍선이 있으면 수를 더하고, 막 띄운 방은 `roomQuiet` 동안
 //     다음 장을 미뤄 그 사이 글을 한 장에 담는다(79명 방에서 말풍선이 줄줄이 뜨지 않게).
 //  ④ 보낸 사람 이름은 서버의 `last.from_display_name` 이다. 마지막 글이 내 글이면(그 사이 남의 글이 있었다) 이름 없이 '새 글' —
-//     내 글은 이 맥이 보낸 글 id, 또는 보낸 사람 이름이 내 별명과 같은 글이다(다른 기기에서 쓴 내 글 — `last` 에 보낸 사람 id 가 없다).
+//     내 글은 서버의 `last.mine`(G10 — 다른 기기에서 쓴 내 글도)이다. 칸이 없는 옛 서버면 이 맥이 보낸 글 id, 또는 보낸 사람 이름이
+//     내 별명과 같은 글로 가른다(임시 길 — G10 이 들어오면 쓰이지 않는다).
 //  ⑤ 신선도는 1:1 메시지 말풍선과 같은 5분 — 기다리다 지나면 버린다(늦게 화면을 덮는 것보다 낫다). 대화방에는 글이 남는다.
 //
 // 팝오버를 열었든 닫았든 뜬다 — 1:1 새 글 말풍선 규칙과 같다(그쪽도 팝오버 상태를 보지 않고, 보고 있는 대화의 글만 거른다).
@@ -90,7 +93,12 @@ extension WorkTimerStore {
         return true
     }
 
-    /// 말풍선을 띄울 수 있는 방이 하나라도 있는가 — 팝오버가 닫혀 있을 때 신호를 읽을 까닭.
+    /// 서버가 지난 읽기에서 이 방 말풍선을 막으라고 했다(G10 — 조용한 시간 · 폰에서 끈 방 알림). 말풍선을 세울 때와 띄울 때만 본다(②).
+    func groupChatBubbleServerSilenced(teamID: String) -> Bool {
+        groupChat.serverQuietHours || groupChat.serverMutedTeamIDs.contains(teamID)
+    }
+
+    /// 말풍선을 띄울 수 있는 방이 하나라도 있는가 — 팝오버가 닫혀 있을 때 신호를 읽을 까닭. 서버 칸(조용한 시간 · 방 끔)은 보지 않는다(②).
     var wantsGroupChatBubbleFetch: Bool {
         myGroups.contains { groupChatBubbleAllowed(teamID: $0.teamId) }
     }
@@ -119,7 +127,7 @@ extension WorkTimerStore {
             groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: lastID, unread: fresh)
             let mine = isMyGroupChatLast(last)
             guard let added = Self.groupChatBubbleAdded(fresh: fresh, base: base, lastIsMine: mine),
-                  groupChatBubbleAllowed(teamID: teamID) else { continue }
+                  groupChatBubbleAllowed(teamID: teamID), !groupChatBubbleServerSilenced(teamID: teamID) else { continue }
             if let at = last.createdAt?.date, now.timeIntervalSince(at) > GroupChatBubbleRules.freshness { continue }
             let sender = mine ? nil : last.fromDisplayName.flatMap { GroupChatRules.trimmed($0).isEmpty ? nil : $0 }
             enqueueGroupChatBubble(teamID: teamID, sender: sender, added: added, lastID: lastID, now: now)
@@ -139,9 +147,10 @@ extension WorkTimerStore {
         return 1
     }
 
-    /// 마지막 글이 내 글인가 — 이 맥이 보낸 글 id, 또는 보낸 사람 이름이 내 별명(다른 기기에서 쓴 내 글 — `last` 에 보낸 사람 id 가
-    /// 없어 이름으로 가른다. 서버에 칸을 더해 달라고 했다).
+    /// 마지막 글이 내 글인가 — 서버 `last.mine`(G10)이 정본이다. 칸이 없는 옛 서버만 이 맥이 보낸 글 id, 또는 보낸 사람 이름이
+    /// 내 별명인 글로 가른다(다른 기기에서 쓴 내 글 — 임시 길).
     func isMyGroupChatLast(_ last: GroupChatLastMessage) -> Bool {
+        if let mine = last.mine { return mine }
         if let id = last.messageId, groupChat.sentMessageIDs.contains(id) { return true }
         let me = GroupChatRules.trimmed(displayName)
         guard !me.isEmpty, let name = last.fromDisplayName else { return false }
@@ -176,10 +185,11 @@ extension WorkTimerStore {
         groupChat.bubbles = queue
     }
 
-    /// 지금 띄울 말풍선(없으면 nil). 기다리는 사이 끈 방 · 연 방 · 문 닫힘 · 5분 지난 것은 여기서 버린다(알리지 않는다).
+    /// 지금 띄울 말풍선(없으면 nil). 기다리는 사이 끈 방 · 연 방 · 문 닫힘 · 조용한 시간 · 5분 지난 것은 여기서 버린다(알리지 않는다).
     func nextGroupChatBubble(now: Date = Date()) -> GroupChatBubble? {
         let kept = groupChat.bubbles.filter {
             now.timeIntervalSince($0.arrivedAt) <= GroupChatBubbleRules.freshness && groupChatBubbleAllowed(teamID: $0.teamID)
+                && !groupChatBubbleServerSilenced(teamID: $0.teamID)
         }
         if kept != groupChat.bubbles { groupChat.bubbles = kept }
         return kept.first { $0.notBefore <= now }

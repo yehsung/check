@@ -819,3 +819,48 @@ struct GroupStoreTests {
         #expect(entry.center == nil)
     }
 }
+
+// MARK: - team_rotate_code 답의 invite(계약 판 1 §13-7 — team_mine 과 같은 모양)
+
+extension GroupStoreTests {
+    @Test("코드 바꾸기 — 답에 invite 가 있으면 team_mine 을 다시 읽지 않고 그 그룹 줄의 invite 를 바꾼다")
+    func rotateCodeAdoptsTheInviteWithoutRereadingTheList() async {
+        let host = "group-store-rotate-invite"
+        let store = makeGroupStore(host: host) { call, _ in
+            switch call.rpc {
+            case "team_mine": return G.mine([G.row(G.teamA, "첫 그룹", role: "owner", code: "OLDCODE1"), G.row(G.teamB, "둘째", code: "BCODE001")])
+            case "team_rotate_code":
+                return G.ok(#""invite_code":"NEWCODE1","invite":{"code":"NEWCODE1","link":"https://aing-check.vercel.app/g/NEWCODE1","expires_at":null,"max_uses":5,"uses":0}"#)
+            default: return nil
+            }
+        }
+        defer { stop(store) }
+        await store.confirmGroupMembership()
+        let before = GroupStoreStubProtocol.watchedRPCs(host: host).count
+        let result = await store.rotateInviteCode(teamID: G.teamA, maxUses: 5)
+        #expect(result == .done)
+        #expect(Array(GroupStoreStubProtocol.watchedRPCs(host: host).dropFirst(before)) == ["team_rotate_code"],
+                "invite 를 받았는데 team_mine 을 또 읽었다")
+        let teams = store.groupState.list?.teams ?? []
+        #expect(teams.first { $0.teamId == G.teamA }?.invite?.code == "NEWCODE1")
+        #expect(teams.first { $0.teamId == G.teamA }?.invite?.maxUses == 5)
+        #expect(teams.first { $0.teamId == G.teamB }?.invite?.code == "BCODE001", "다른 그룹 줄의 코드를 건드렸다")
+    }
+
+    @Test("코드 바꾸기 — 답에 invite 가 없으면(옛 초안 서버) 지금처럼 team_mine 을 다시 읽는다")
+    func rotateCodeWithoutInviteRereadsTheList() async {
+        let host = "group-store-rotate-legacy"
+        let store = makeGroupStore(host: host) { call, index in
+            switch call.rpc {
+            case "team_mine": return G.mine([G.row(G.teamA, "첫 그룹", role: "owner", code: index == 0 ? "OLDCODE1" : "NEWCODE1")])
+            case "team_rotate_code": return G.ok(#""invite_code":"NEWCODE1""#)
+            default: return nil
+            }
+        }
+        defer { stop(store) }
+        await store.confirmGroupMembership()
+        let before = GroupStoreStubProtocol.watchedRPCs(host: host).count
+        #expect(await store.rotateInviteCode(teamID: G.teamA) == .done)
+        #expect(Array(GroupStoreStubProtocol.watchedRPCs(host: host).dropFirst(before)) == ["team_rotate_code", "team_mine"])
+    }
+}

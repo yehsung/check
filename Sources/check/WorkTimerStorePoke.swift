@@ -1342,6 +1342,11 @@ extension WorkTimerStore {
 enum FocusSendBlock: Equatable, Sendable {
     case myself
     case peer
+    /// 지난 1:1 대화 읽기만(그룹 개편 계약 판 1 §2-2 MS-03 — 서버 줄의 `can_send == false`). **메시지 쪽에서만** 선다
+    /// (`messageSendBlock(to:)` — 찌르기 판정 `focusSendBlock(to:)` · `of` 는 이 값을 내지 않는다). 집중 사유를 막는 같은 문 · 같은 줄을 쓰려고 여기 둔다.
+    case readOnly
+    /// 상대가 탈퇴했다(서버 줄의 `peer_deleted`). 메시지 쪽에서만 선다.
+    case peerDeleted
 
     static func of(myFocus: Bool, peerFocused: Bool) -> FocusSendBlock? {
         if myFocus { return .myself }
@@ -1354,6 +1359,9 @@ enum FocusSendBlock: Equatable, Sendable {
         switch self {
         case .myself: WorkTimerStore.myFocusBlocksSendingNotice
         case .peer: WorkTimerStore.targetFocusedNotice
+        // 찌르기 판정은 아래 둘을 내지 않는다(위 주석) — 표를 빠짐없이 두려고만 메시지 문장을 그대로 든다.
+        case .readOnly: MessageNoticeText.readOnlyNotice
+        case .peerDeleted: MessageNoticeText.deletedPeerNotice
         }
     }
 
@@ -1362,6 +1370,8 @@ enum FocusSendBlock: Equatable, Sendable {
         switch self {
         case .myself: WorkTimerStore.myFocusBlocksSendingNotice
         case .peer: WorkTimerStore.messageTargetFocusedNotice
+        case .readOnly: MessageNoticeText.readOnlyNotice
+        case .peerDeleted: MessageNoticeText.deletedPeerNotice
         }
     }
 }

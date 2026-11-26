@@ -513,6 +513,16 @@ extension WorkTimerStore {
         return totals
     }
 
+    /// 틱 답에서 만든 `my_work_state`(§13-7 G02b)를 따로 읽은 것과 **같은 칸**(`groupState.myWorkState` · `myWorkStateFetchedAt`)에 넣는다 —
+    /// 개인 헤더 '이번 주'(`personalLiveWeeklySeconds`) · 5분 하한(`refreshMyWorkStateIfDue`)이 그대로 읽는다. 늦게 온 옛 계정의 답은 버린다.
+    /// 따로 읽던 캐시(`personalWorkStateCache`)는 비운다 — 틱이 칸을 다시 안 주는 날(되돌림) 낡은 닫힌 몫을 5분 동안 다시 쓰지 않게.
+    func adoptTickWorkState(_ state: MyWorkState, userID: String, generation: Int) {
+        guard generation == sessionGeneration, session?.userID == userID else { return }
+        groupState.myWorkStateFetchedAt = clock()
+        if groupState.myWorkState != state { groupState.myWorkState = state }
+        personalWorkStateCache = nil
+    }
+
     /// board 에 내 줄이 없을 때 내 줄의 이름 — 내 프로필 별명(별명 바꾸기가 고치는 값), 모르면 직전 내 줄 이름, 그것도 없으면 대결
     /// 얼굴(`mine?.name ?? "나"`)과 같은 "나". 빈 글자를 박으면 그 대체가 꺼진다.
     func ownRowFallbackName(userID: String) -> String {
@@ -624,11 +634,19 @@ extension WorkTimerStore {
                 if heartbeat, generation == sessionGeneration { lastHeartbeatSucceededAt = clock() }
                 var members: [TeamMemberStatus] = []
                 if let ownerUserID {
+                    // 틱 답의 me 에 오늘 · 이번 주가 실려 왔으면(§13-7 G02b) 그 값이 곧 my_work_state 다 — 같은 한 칸에 넣고
+                    // 이 박자의 my_work_state 따로 묻기(5분마다 · 근무가 바뀔 때)를 건너뛴다. 칸이 없으면(옛 서버) 아래 지금 길 그대로.
+                    let tickWorkState = WorkTickV2Assembler.myWorkState(from: response)
+                    if let tickWorkState { adoptTickWorkState(tickWorkState, userID: ownerUserID, generation: generation) }
                     // board 에 내 줄이 없으면(개인) 내 줄의 화면 값을 스토어가 아는 것으로 채운다 — 이름 = 내 별명, 오늘 · 이번 주 =
                     // my_work_state 닫힌 몫(필요할 때만 읽는다), 못 받았으면 로컬 오늘(이번 주도 그 하한). 0 · 빈 이름을 박지 않는다.
                     var totals: (today: Int, week: Int)?
                     if let me = response.me, !WorkTickV2Assembler.boardHasRow(for: ownerUserID, in: response) {
-                        totals = await personalOwnTotals(me: me, userID: ownerUserID, generation: generation)
+                        if let tickWorkState {
+                            totals = WorkTickV2Assembler.closedTotals(of: tickWorkState, now: wall)
+                        } else {
+                            totals = await personalOwnTotals(me: me, userID: ownerUserID, generation: generation)
+                        }
                     }
                     let fallback = WorkTickV2Assembler.OwnRowFallback(
                         name: ownRowFallbackName(userID: ownerUserID),

@@ -13,13 +13,10 @@ import Testing
 //
 // 골라 돌리는 필터:
 //   --filter 'checkTests\.(v0388VersionAndChangelog|v0388OverlaySpaceProbeShips|v0387VersionAndChangelog|v0387SantaShipsHidden)\('
-@Test("버전 0.3.88 / 141 · CHANGELOG 0.3.88 가 맨 위(한두 줄 · 배너 폭 안 · 내부 어휘 없음 · 산타는 안 적음)")
+@Test("CHANGELOG 0.3.88 (한두 줄 · 배너 폭 안 · 내부 어휘 없음 · 산타는 안 적음)")
 func v0388VersionAndChangelog() throws {
     let root = CheckCoreSourceLayout.repoRoot
-    let build = try String(contentsOf: root.appendingPathComponent("scripts/build-local.sh"), encoding: .utf8)
-    let squashed = build.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: " ", with: "")
-    #expect(squashed.contains("<key>CFBundleShortVersionString</key><string>0.3.88</string>"))
-    #expect(squashed.contains("<key>CFBundleVersion</key><string>141</string>"))
+    // 버전 고정과 맨 위 섹션 단언은 0.4.0 으로 옮겼다(V0400ReleaseTests). SkyLight 게이트(아래)는 그대로 둔다.
     let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
     let section = try #require(changelog.components(separatedBy: "\n## ").first { $0.hasPrefix("0.3.88\n") })
     let items = section.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }
@@ -37,8 +34,6 @@ func v0388VersionAndChangelog() throws {
     for secret in ["산타", "크리스마스", "선물"] {
         #expect(!section.contains(secret), "깜짝 선물(산타)을 업데이트 안내에 적었다('\(secret)')")
     }
-    #expect(changelog.range(of: "## 0.3.88")!.lowerBound < changelog.range(of: "## 0.3.87")!.lowerBound,
-            "0.3.88 가 맨 위 섹션이 아니다(릴리스 스크립트가 맨 위 버전을 쓴다)")
 }
 
 @Test("릴리스 게이트: 캐릭터 창 Space 감지 — 출시 맥에서 SkyLight 읽기 심볼이 풀리고 대표 맥 모양(2/12, 현재 빠짐)을 고장으로 읽는다")

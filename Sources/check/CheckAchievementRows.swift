@@ -261,6 +261,11 @@ struct MissionClaimContext {
     /// 캐릭터 보상은 그 요청이 안 준다) · 일일은 `daily_mission_claim(null)`. 떠 있음 · 실패는 위 집합을 같이 쓴다(스토어 자리 `*`).
     var claimAllAchievements: () -> Void = {}
     var claimAllDaily: () -> Void = {}
+    /// 이벤트 미션 받기(크리스마스 근무 미션 → 순록 아잉이 · `event_mission_claim`). 떠 있음 · 실패 안내는 따로 센다
+    /// (실패는 어휘마다 문장이 달라 키 → 문장이다 — `WorkTimerStore.eventMissionClaimFailures`).
+    var claimEvent: (String) -> Void = { _ in }
+    var eventInFlightKeys: Set<String> = []
+    var eventFailures: [String: String] = [:]
 
     func isInFlight(_ key: String) -> Bool {
         inFlightKeys.contains(key) || inFlightKeys.contains(WorkTimerStore.achievementClaimAllSlot)

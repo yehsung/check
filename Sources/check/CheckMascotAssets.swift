@@ -173,6 +173,8 @@ enum CheckMascotAssets {
             // 산타 아잉이: 초상 두 장 + 밝기 맵. 지역 두 센터까지 서고 산타도 서야 능력 번호 11 이 나간다(빠지면 10 에 머물고 서버가 산타 행 ·
             // 크리스마스 선물을 안 싣는다). 정의는 `SantaAingFinish.isDrawable` 한 곳.
             if CharacterCatalog.isSantaAing(id) { return SantaAingFinish.isDrawable(fileManager: fileManager) }
+            // 순록 아잉이: 초상 두 장 + 밝기 맵. 산타까지 서고 순록도 서야 능력 번호 12 가 나간다(빠지면 11 에 머물고 서버가 순록 행을 안 싣는다).
+            if CharacterCatalog.isReindeerAing(id) { return ReindeerAingFinish.isDrawable(fileManager: fileManager) }
             var required: [URL?] = id == CharacterCatalog.builtInAingID
                 ? [url(for: .neutral), url(for: .negative)]
                 : [catalog.portraitURL(for: id, mood: .neutral), catalog.portraitURL(for: id, mood: .negative)]

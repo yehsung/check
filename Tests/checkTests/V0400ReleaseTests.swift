@@ -15,13 +15,10 @@ import Testing
 //
 // 골라 돌리는 필터:
 //   --filter 'checkTests\.(v0400VersionAndChangelog|v0400GroupScreensWaitForServer|v0388VersionAndChangelog|v0387SantaShipsHidden)\('
-@Test("버전 0.4.0 / 142 · CHANGELOG 0.4.0 가 맨 위(서너 줄 · 배너 폭 안 · 내부 어휘 없음 · 산타는 안 적음)")
+@Test("CHANGELOG 0.4.0 (서너 줄 · 배너 폭 안 · 내부 어휘 없음 · 산타는 안 적음)")
 func v0400VersionAndChangelog() throws {
     let root = CheckCoreSourceLayout.repoRoot
-    let build = try String(contentsOf: root.appendingPathComponent("scripts/build-local.sh"), encoding: .utf8)
-    let squashed = build.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: " ", with: "")
-    #expect(squashed.contains("<key>CFBundleShortVersionString</key><string>0.4.0</string>"))
-    #expect(squashed.contains("<key>CFBundleVersion</key><string>142</string>"))
+    // 버전 고정과 맨 위 섹션 단언은 0.4.1 로 옮겼다(V0401ReleaseTests). 그룹 문 게이트(아래)는 그대로 둔다.
     let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
     let section = try #require(changelog.components(separatedBy: "\n## ").first { $0.hasPrefix("0.4.0\n") })
     let items = section.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }
@@ -44,8 +41,6 @@ func v0400VersionAndChangelog() throws {
     for secret in ["산타", "선물"] {
         #expect(!section.contains(secret), "깜짝 선물(산타)을 업데이트 안내에 적었다('\(secret)')")
     }
-    #expect(changelog.range(of: "## 0.4.0")!.lowerBound < changelog.range(of: "## 0.3.88")!.lowerBound,
-            "0.4.0 가 맨 위 섹션이 아니다(릴리스 스크립트가 맨 위 버전을 쓴다)")
 }
 
 @Test("릴리스 게이트: 켜는 날 전(서버 legacy · 답 없음)에는 그룹 화면 · 대화방 · 소셜 로그인 · 사람 키 근무가 모두 닫혀 있다")

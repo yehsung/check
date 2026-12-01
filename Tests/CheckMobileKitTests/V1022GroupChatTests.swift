@@ -22,62 +22,52 @@ struct V1022GroupChatTests {
     private static let base = Date(timeIntervalSince1970: 1_789_621_200)   // 분 경계(…:00)
     private static func at(_ seconds: Double) -> Date { base.addingTimeInterval(seconds) }
 
-    private static func theirs(_ id: Int64, _ sender: String?, _ seconds: Double) -> GroupChatMessageState {
-        GroupChatMessageState(id: id, isMine: false, senderName: sender, kind: .text("글 \(id)"), sentAt: at(seconds), senderID: sender.map { "u-\($0)" })
+    /// 공용 시험 표의 말 한 줄(보낸 사람 · 시각). `sender == "나"` 면 내 말, nil 이면 탈퇴, `pending` 이면 보내는 중인 내 말.
+    private static func row(_ sender: String?, _ clock: String?, pending: Bool = false) -> GroupChatMessageState {
+        let sentAt = clock.map { text -> Date in
+            let p = text.split(separator: ":").compactMap { Double($0) }
+            return Self.base.addingTimeInterval(p[0] * 3600 + p[1] * 60 + p[2])
+        } ?? Self.base
+        let mine = sender == "나"
+        return GroupChatMessageState(id: Int64.random(in: 1...Int64.max), isMine: mine, senderName: mine ? nil : sender,
+                                     kind: .text("x"), sentAt: sentAt, isPending: pending, senderID: mine ? nil : sender)
     }
 
-    private static func mine(_ id: Int64, _ seconds: Double, failed: Bool = false) -> GroupChatMessageState {
-        GroupChatMessageState(id: id, isMine: true, senderName: nil, kind: .text("내 글 \(id)"), sentAt: at(seconds), sendFailed: failed)
+    private static func marks(_ rows: [GroupChatMessageState]) -> (sender: String, time: String) {
+        let m = GroupsRules.chatMarks(rows)
+        return (m.map { $0.showsSender ? "T" : "F" }.joined(separator: " "), m.map { $0.showsTime ? "T" : "F" }.joined(separator: " "))
     }
 
-    private static func flags(_ lines: [GroupsRules.ChatLine]) -> (sender: [Bool], time: [Bool], starts: [Bool]) {
-        (lines.map(\.showsSender), lines.map(\.showsTime), lines.map(\.startsRun))
+    // MARK: - 묶음 규칙 — 공용 `GroupChatRuns`(맥 버그 개선 · HANDOFF-chat-avatars-1201 시험 표 그대로)
+
+    @Test("공용 시험 표 여섯 줄: 아이폰 화면 상태를 공용 규칙에 넣으면 맥과 같은 답", arguments: [
+        ([("a", "11:35:01"), ("a", "11:35:10"), ("a", "11:35:20"), ("a", "11:35:59")], "T F F F", "F F F T"),
+        ([("a", "10:00:10"), ("a", "10:00:59"), ("a", "10:01:00"), ("a", "10:03:00")], "T F F F", "F T T T"),
+        ([("A0", "09:00:00"), ("b1", "09:00:05"), ("a0", "09:00:06"), ("A0", "09:00:07")], "T T T F", "T T F T"),
+        ([(nil, "08:00:00"), (nil, "08:00:01"), ("a", "08:00:02")], "T T T", "T T T"),
+        ([("same", "07:00:00"), ("나", "07:00:01")], "T F", "T T"),
+    ] as [([(String?, String)], String, String)])
+    func sharedTable(_ input: [(String?, String)], _ sender: String, _ time: String) {
+        let got = Self.marks(input.map { Self.row($0.0, $0.1) })
+        #expect(got.sender == sender && got.time == time, "\(input) → \(got)")
     }
 
-    // MARK: - 묶음 규칙
-
-    @Test("같은 사람이 이어 말하면 사진 · 별명은 첫 말에만 · 같은 분이면 시각은 마지막 말에만")
-    func runShowsSenderOnceAndTimeLast() {
-        let lines = GroupsRules.chatLines([Self.theirs(1, "다나", 1), Self.theirs(2, "다나", 20), Self.theirs(3, "다나", 50)])
-        let f = Self.flags(lines)
-        #expect(f.sender == [true, false, false], "\(f.sender)")
-        #expect(f.time == [false, false, true], "\(f.time)")
-        #expect(f.starts == [true, false, false])
+    @Test("공용 표 넷째 줄: 내 말 · 내 말 · 보내는 중(시각 모름) · 남 — 보내는 중은 같은 분으로 잇지 않는다 · 보내지 못한 줄도 같다")
+    func pendingMineDoesNotJoinMinute() {
+        let got = Self.marks([Self.row("나", "12:00:01"), Self.row("나", "12:00:30"), Self.row("나", nil, pending: true), Self.row("x", "12:00:40")])
+        #expect(got.sender == "F F F T" && got.time == "F T T T", "\(got)")
+        var failed = Self.row("나", "12:00:40")
+        failed.sendFailed = true
+        let withFailed = Self.marks([Self.row("나", "12:00:30"), failed])
+        #expect(withFailed.time == "T T", "보내지 못한 줄이 앞 줄의 시각을 지웠다: \(withFailed)")
     }
 
-    @Test("같은 사람이라도 분이 넘어가면 시각은 그 분의 마지막마다 · 사진은 여전히 묶음 첫 말에만")
-    func minuteBoundarySplitsTimeNotSender() {
-        let lines = GroupsRules.chatLines([Self.theirs(1, "다나", 10), Self.theirs(2, "다나", 59), Self.theirs(3, "다나", 61), Self.theirs(4, "다나", 70)])
-        let f = Self.flags(lines)
-        #expect(f.sender == [true, false, false, false])
-        #expect(f.time == [false, true, false, true], "\(f.time)")
-    }
-
-    @Test("사이에 다른 사람 말이 끼면 묶음이 끊긴다 — 다시 말한 사람은 사진 · 별명이 다시 선다")
-    func otherSpeakerBreaksRun() {
-        let lines = GroupsRules.chatLines([Self.theirs(1, "다나", 1), Self.theirs(2, "민준", 2), Self.theirs(3, "다나", 3)])
-        let f = Self.flags(lines)
-        #expect(f.sender == [true, true, true])
-        #expect(f.time == [true, true, true])
-        #expect(f.starts == [true, true, true])
-    }
-
-    @Test("내 말은 사진 · 별명 없음 · 같은 분 묶음은 마지막에만 시각 · 내 말이 남의 묶음을 끊는다 · 보내지 못한 줄은 따로")
-    func mineHasNoSenderAndBreaksRuns() {
-        let lines = GroupsRules.chatLines([Self.theirs(1, "다나", 1), Self.mine(2, 2), Self.mine(3, 3), Self.theirs(4, "다나", 4),
-                                           Self.mine(5, 5), Self.mine(6, 6, failed: true)])
-        let f = Self.flags(lines)
-        #expect(f.sender == [true, false, false, true, false, false], "\(f.sender)")
-        #expect(f.time == [true, false, true, true, true, true], "\(f.time)")
-        #expect(f.starts == [true, true, false, true, true, true], "\(f.starts)")
-    }
-
-    @Test("탈퇴한 사람(id 없음)은 이어져도 묶지 않는다 — 두 사람이 한 사람처럼 붙지 않게")
-    func deletedSendersNeverJoin() {
-        let lines = GroupsRules.chatLines([Self.theirs(1, nil, 1), Self.theirs(2, nil, 2)])
-        #expect(Self.flags(lines).sender == [true, true])
-        #expect(Self.flags(lines).time == [true, true])
-        #expect(GroupsRules.chatLines([]).isEmpty)
+    @MainActor
+    @Test("아이폰 안에 묶음 규칙을 다시 만들지 않는다 — 화면은 공용 GroupChatRuns 를 부른다")
+    func usesSharedRuns() throws {
+        let rules = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupsRules.swift").filter { !$0.isWhitespace }
+        #expect(rules.contains("GroupChatRuns.marks(messages.map(chatRunInput))"))
+        #expect(!rules.contains("minute("), "아이폰 규칙 파일에 분 판정이 다시 생겼다")
     }
 
     // MARK: - 재료(서버 변경 없음)
@@ -168,7 +158,7 @@ struct V1022GroupChatTests {
         #expect(compact.contains("GroupChatStickerSheet{stickeringroups.sendSticker(groupID,sticker,now:now())}"),
                 "시트가 groups.sendSticker 한 문으로 보내지 않는다")
         #expect(compact.contains("case.text(lettext)whereAingStickerArt.drawable(for:text)!=nil"), "이모티콘 판정이 drawable 하나가 아니다")
-        #expect(compact.contains("letmessages=groups.roomMessages[groupID]??[]") && compact.contains("GroupsRules.chatLines(messages)"),
+        #expect(compact.contains("letmessages=groups.roomMessages[groupID]??[]") && compact.contains("GroupsRules.chatMarks(messages)"),
                 "대화방이 묶음 규칙을 쓰지 않는다")
         #expect(compact.contains("cachesPhoto:true"), "보내는 사람 사진이 캐시를 거치지 않는다")
     }

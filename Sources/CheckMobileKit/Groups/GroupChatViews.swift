@@ -148,8 +148,8 @@ struct GroupChatRoomView: View {
                         if messages.isEmpty {
                             Text(GroupsText.roomEmpty).font(.subheadline).foregroundStyle(MobileTheme.label2).padding(.top, 40)
                         }
-                        // 〔1.0.22〕 카톡처럼: 남의 말 묶음의 첫 말에만 사진 · 별명, 같은 분 묶음의 마지막 말에만 시각(`GroupsRules.chatLines`).
-                        let lines = GroupsRules.chatLines(messages)
+                        // 〔1.0.22〕 카톡처럼: 남의 말 묶음의 첫 말에만 사진 · 별명, 같은 분 묶음의 마지막 말에만 시각(공용 `GroupChatRuns` — 맥과 한 벌).
+                        let lines = GroupsRules.chatMarks(messages)
                         ForEach(Array(zip(messages, lines)), id: \.0.id) { message, line in
                             GroupChatBubble(message: message, line: line, now: now(), photos: groups.photoContext,
                                             onOpenPhoto: { viewing = $0 },
@@ -323,7 +323,7 @@ private struct GroupChatBubble: View {
     static let avatarSide: CGFloat = 36
 
     let message: GroupChatMessageState
-    let line: GroupsRules.ChatLine
+    let line: GroupChatRunMark
     let now: Date
     var photos: MessagesPhotoBubbleContext?
     var onOpenPhoto: (MessagePhotoAttachment) -> Void = { _ in }

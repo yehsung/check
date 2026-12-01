@@ -212,6 +212,12 @@ package struct NowPhoneSession: Equatable, Sendable {
 // MARK: - 팀 소속
 
 /// `fetchOwnMembership` 의 결과(주 팀 하나).
+/// 〔1.0.21〕 group 모드에서 내 그룹 목록 · 고른 그룹 현황을 이번에 못 받았다(읽기 실패 · 함수가 거절 상태로 답함).
+/// 지금 탭은 받아 둔 값을 두고 '불러오지 못했어요'(당겨서 다시)를 띄운다 — 옛 소속 읽기 실패와 같은 자리.
+package struct NowGroupListUnavailable: Error, Equatable, Sendable {
+    package init() {}
+}
+
 package struct NowMembership: Equatable, Sendable {
     package var teamID: String
     package var teamName: String

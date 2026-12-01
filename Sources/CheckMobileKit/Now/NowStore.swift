@@ -13,7 +13,8 @@ import Observation
 /// - `badgeCount` — 탭 배지 없음(0).
 ///
 /// 데이터(읽기 + 폰 근무 RPC 셋 — 폰 금지 호출 없음)
-/// - 내 상태·우리 팀: `fetchOwnMembership` + `fetchTeamStatuses`(GET 넷) 를 받아 **값으로만** 계산한다. 맥 스토어의 팀 상태 반영
+/// - 〔1.0.21〕 group 모드: 소속은 내 그룹(`team_mine` — 세션 스토어 목록), 현황은 고른 그룹의 `team_status_board`. 옛 소속 · 팀 읽기는 안 부른다.
+/// - 내 상태·우리 팀(legacy): `fetchOwnMembership` + `fetchTeamStatuses`(GET 넷) 를 받아 **값으로만** 계산한다. 맥 스토어의 팀 상태 반영
 ///   (세션 흡수 · 소유권 · 버려진 세션 마감)은 가져오지 않는다 — 그 경로가 근무 쓰기로 샌다(ios-inventory R2).
 /// - 근무 시작·종료·생존 신호(0.3.51): 서버 RPC `work_phone_start` · `work_phone_stop` · `work_phone_touch` 만 부른다
 ///   (`NowStorePhoneWork.swift`). 시각은 서버 now() — 맥의 세션 POST/PATCH · 상태 upsert · 하트비트는 폰에 없다.
@@ -326,36 +327,33 @@ package final class NowStore {
         }
 
         // ① 팀 소속(팀 id · 이름 · 1인당 목표)
+        //   〔1.0.21 · 대표 #d_5wgKMze9n56e〕 group 모드는 옛 소속 읽기(memberships + teams 끼우기)를 부르지 않는다 — 켠 뒤 teams 는
+        //   닫혀 있어 403 이 오고, 1.0.20 은 그때 소속을 잃어 근무 시작 · 종료 버튼이 사라졌다. 소속은 내 그룹(`team_mine`)에서 세운다.
         var teamID: String?
-        do {
-            let row = try await context.withMobileSessionRetry { session in
-                try await service.fetchOwnMembership(accessToken: session.accessToken, userID: session.userID)
+        let groupMode = context.session.serverMode.isGroup
+        if groupMode {
+            if let list = await groupMembershipList() {
+                guard stillCurrent() else { return }
+                teamID = adoptMembership(Self.membership(from: list, preferring: context.links.groups?.selectedID),
+                                         goalSerial: goalSerial, settleSerial: settleSerial)
+            } else {
+                guard stillCurrent() else { return }
+                failures.append(NowGroupListUnavailable())
+                teamID = membership?.teamID
             }
-            guard stillCurrent() else { return }
-            if let row {
-                var next = NowMembership(teamID: row.teamID, teamName: row.teamName, goalHours: row.goalHours, role: row.role)
-                // 이 조회가 떠난 뒤 목표를 저장했다 — 조회가 싣고 온 옛 목표로 되돌리지 않는다.
-                if goalSerial != goalWriteSerial, let current = membership, current.teamID == next.teamID {
-                    next.goalHours = current.goalHours
+        } else {
+            do {
+                let row = try await context.withMobileSessionRetry { session in
+                    try await service.fetchOwnMembership(accessToken: session.accessToken, userID: session.userID)
                 }
-                if membership != next { membership = next }
-                hasNoTeam = false
-                isSettlingTeam = false
-                teamID = row.teamID
-            } else if settleSerial == teamSettleSerial {
-                membership = nil
-                hasNoTeam = true
-                isSettlingTeam = false
-                teamMembers = []
-                teamFetchedAt = nil
-                teamStatusFailedSinceFetch = false
+                guard stillCurrent() else { return }
+                teamID = adoptMembership(row.map { NowMembership(teamID: $0.teamID, teamName: $0.teamName, goalHours: $0.goalHours, role: $0.role) },
+                                         goalSerial: goalSerial, settleSerial: settleSerial)
+            } catch {
+                guard stillCurrent() else { return }
+                failures.append(error)
+                teamID = membership?.teamID
             }
-            // 그 밖: 이 조회는 **합류가 끝나기 전에** 떠났다 — 싣고 온 "소속 없음"은 이미 지난 사실이라 되돌리지 않는다
-            // (합류가 건 새로고침이 곧 진짜 소속을 싣고 온다 — `adoptSettledTeam`).
-        } catch {
-            guard stillCurrent() else { return }
-            failures.append(error)
-            teamID = membership?.teamID
         }
 
         // ② 전체 디렉터리(다른 팀의 근무 여부 · 센터). 함수가 없는 서버면 조용히 빈 목록.
@@ -384,7 +382,31 @@ package final class NowStore {
             teamMembers = board.members
             teamFetchedAt = board.at
             teamStatusFailedSinceFetch = false
-        } else if hasNoTeam, groupWording {
+        } else if groupMode, !hasNoTeam, let teamID {
+            // 〔1.0.21〕 group 모드인데 그룹 연결이 아직 고른 그룹 현황을 꽂지 않았다 — 옛 팀 상태 GET 대신 그 그룹 현황(`team_status_board`)을
+            // 직접 한 번 읽는다(그룹 연결과 같은 변환). 그룹 연결이 현황을 꽂으면 다음부터는 그것을 쓴다(위 갈래).
+            let now = context.clock.now()
+            do {
+                let board = try await context.withMobileSessionRetry { session in
+                    try await service.fetchGroupBoard(accessToken: session.accessToken, teamID: teamID)
+                }
+                guard stillCurrent() else { return }
+                if let board, board.status == nil || board.status == .ok {
+                    let boardNow = board.now?.date
+                    teamMembers = (board.members ?? []).map { member in
+                        TeamMemberStatus(groupBoardMember: member, boardNow: boardNow, isMe: member.userId == userID)
+                    }
+                    teamFetchedAt = now
+                    teamStatusFailedSinceFetch = false
+                } else {
+                    failures.append(NowGroupListUnavailable())
+                }
+            } catch {
+                guard stillCurrent() else { return }
+                failures.append(error)
+                if AuthErrorRules.classify(error) != .cancelled { teamStatusFailedSinceFetch = true }
+            }
+        } else if hasNoTeam, groupWording || groupMode {
             // 〔1.0.20〕 group 모드 개인 — 내 근무는 `my_work_state`(팀 명단에 내 줄이 없다). 함수가 없는 서버면 nil(카드는 불러오는 중).
             do {
                 let state = try await context.withMobileSessionRetry { session in
@@ -422,6 +444,49 @@ package final class NowStore {
         if failures.isEmpty { touchWidgetSnapshot(at: finishedAt) }
     }
 
+    /// 소속 한 줄을 받아 놓는다(옛 길 · group 길 같은 규칙). 돌려준 값 = 이번 새로고침이 쓸 팀 id.
+    /// - 있으면: 이 조회가 떠난 뒤 목표를 저장했으면 싣고 온 옛 목표로 되돌리지 않는다.
+    /// - 없으면("소속 없음"): 이 조회가 **합류가 끝나기 전에** 떠났으면 지난 사실이라 되돌리지 않는다
+    ///   (합류가 건 새로고침이 곧 진짜 소속을 싣고 온다 — `adoptSettledTeam`).
+    private func adoptMembership(_ row: NowMembership?, goalSerial: Int, settleSerial: Int) -> String? {
+        if var next = row {
+            if goalSerial != goalWriteSerial, let current = membership, current.teamID == next.teamID {
+                next.goalHours = current.goalHours
+            }
+            if membership != next { membership = next }
+            hasNoTeam = false
+            isSettlingTeam = false
+            return next.teamID
+        }
+        if settleSerial == teamSettleSerial {
+            membership = nil
+            hasNoTeam = true
+            isSettlingTeam = false
+            teamMembers = []
+            teamFetchedAt = nil
+            teamStatusFailedSinceFetch = false
+        }
+        return nil
+    }
+
+    /// 〔1.0.21〕 group 모드 소속의 재료 — 세션 스토어가 받아 둔 내 그룹(`team_mine`, 그룹 연결 · 프로필과 같은 목록).
+    /// 아직 없거나 켜기 전(legacy)에 받은 목록이면 한 번 읽는다(도는 읽기에 합류 — 같은 읽기가 두 번 나가지 않는다).
+    /// 그 읽기는 group 모드에서 옛 길로 접지 않는다(`MobileSessionStore.loadMyGroups`). nil = 이번엔 모름(실패).
+    private func groupMembershipList() async -> GroupList? {
+        if let cached = context.session.groupList, cached.mode?.isGroup == true { return cached }
+        return await context.session.refreshProfile(joinsRunning: true)
+    }
+
+    /// 내 그룹 목록 → 지금 탭 소속. 고른 그룹(그룹 화면 칩)이 목록에 있으면 그것, 없으면 처음 든 그룹. 그룹이 없으면 nil(개인).
+    /// 빈 칸은 프로필 팀 칸과 같은 기본값(`MobileSessionStore.loadProfileOnce`).
+    package nonisolated static func membership(from list: GroupList, preferring selectedID: String?) -> NowMembership? {
+        let groups = list.groups
+        guard let group = groups.first(where: { $0.teamId == selectedID }) ?? groups.first else { return nil }
+        return NowMembership(teamID: group.teamId, teamName: group.name ?? "팀",
+                             goalHours: group.weeklyGoalHours ?? TeamWeeklyGoal.defaultGoalHours,
+                             role: group.role?.rawValue ?? "member")
+    }
+
     /// 실패 목록 → 한 줄 안내. 취소만 있으면 nil.
     package static func notice(for failures: [Error]) -> String? {
         let meaningful = failures.filter { AuthErrorRules.classify($0) != .cancelled }
@@ -441,7 +506,9 @@ package final class NowStore {
     package func worded(_ text: String) -> String { MobileGroupWording.apply(text, groupWording: groupWording) }
 
     /// 〔1.0.20 · GR-02 · 계약 §5 `work_phone_start` '팀 없이 시작'〕 group 모드에서 든 그룹이 없다 — 혼자 근무한다(꺼진 버튼 · 팀 합류 카드가 아니다).
-    package var isPersonalInGroupMode: Bool { groupWording && hasNoTeam }
+    /// 〔1.0.21〕 서버가 group 모드라고 이미 알면(부트 · 실행 때 `client_release`) 그룹 화면 문이 열리기 전에도 개인이다 — 그 사이
+    /// 옛 '팀에 들어가면' 꺼진 버튼을 세우지 않는다.
+    package var isPersonalInGroupMode: Bool { (groupWording || context.session.serverMode.isGroup) && hasNoTeam }
 
     /// group 모드에서 고른 그룹의 주간 목표(그룹 화면이 받은 값). legacy · 모름이면 nil(지금처럼 소속 목표).
     package var selectedGroupGoalHours: Int? {
@@ -465,6 +532,24 @@ package final class NowStore {
         defer { isSavingGoal = false }
         let generation = context.generation
         let service = context.service
+        // 〔1.0.21〕 group 모드는 옛 `set_team_weekly_goal`(켠 뒤 회수)이 아니라 그룹 목표 쓰기 — 그룹 화면 목표 시트와 한 길
+        // (`GroupsStore.setGoal` → `team_update`). 고른 그룹이 그 그룹이다(연필은 그 그룹의 그룹장 · 부그룹장에게만 선다).
+        if context.session.serverMode.isGroup {
+            guard let groups = context.links.groups, let groupID = groups.selectedID ?? membership?.teamID else { return false }
+            let saved = await groups.setGoal(groupID, hours: hours)
+            guard generation == context.generation else { return false }
+            guard saved else {
+                goalNotice = NowText.goalFailed
+                return false
+            }
+            goalWriteSerial += 1
+            if var next = membership, next.teamID == groupID {
+                next.goalHours = hours
+                membership = next
+            }
+            writeWidgetSnapshot()
+            return true
+        }
         do {
             let saved = try await context.withMobileSessionRetry { session in
                 try await service.setTeamWeeklyGoal(accessToken: session.accessToken, goalHours: hours)

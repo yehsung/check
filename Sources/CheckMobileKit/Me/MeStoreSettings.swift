@@ -71,17 +71,21 @@ extension MeStore {
             miniGamePublicLoadFailed = true
         }
 
-        let code = await attempt { session in
-            try await service.fetchMyInviteCode(accessToken: session.accessToken)
-        }
-        guard generation == context.generation, isCurrent("settings", serial) else { return }
-        switch code {
-        case .success(let value):
-            inviteCode = value
-            inviteCodeLoaded = true
-        case .failure(let error):
-            if AuthErrorRules.classify(error) == .cancelled { return }
-            inviteCodeLoadFailed = true
+        // 〔1.0.21 · 대표 #d_5wgKMze9n56e〕 group 모드는 옛 팀 초대 코드(`my_team_invite_code` — 켠 뒤 회수)를 묻지 않는다.
+        // 그때 설정의 '팀' 칸은 서지 않고(그룹 칸이 대신 — `MeSettingsView`), 초대는 그룹 화면의 초대 링크가 맡는다.
+        if !context.session.serverMode.isGroup {
+            let code = await attempt { session in
+                try await service.fetchMyInviteCode(accessToken: session.accessToken)
+            }
+            guard generation == context.generation, isCurrent("settings", serial) else { return }
+            switch code {
+            case .success(let value):
+                inviteCode = value
+                inviteCodeLoaded = true
+            case .failure(let error):
+                if AuthErrorRules.classify(error) == .cancelled { return }
+                inviteCodeLoadFailed = true
+            }
         }
 
         // 소속 센터 행. 나 탭 머리가 이미 받았으면 묻지 않는다(머리를 건너뛰고 설정만 열리는 길 · 머리의 센터 조회가 실패한 사람을 위한 자리다).

@@ -198,6 +198,9 @@ package enum MessagesSendRules {
         case .tooLong: return MessageNoticeText.tooLong(maxLength: maxLength)
         case .notText: return MessageNoticeText.notText
         case .blackout: return MessageNoticeText.blackout
+        // 그룹 개편 G05 의 두 거절(12-01 #d_cheSRWSmuVmk) — 예전엔 `.invalid` 로 접혀 "잠시 후 다시"를 말했다. 맥과 같은 글.
+        case .forbiddenWord: return MessageNoticeText.forbiddenWord
+        case .suspended: return MessageNoticeText.suspended
         case .flood, .invalid: return MessageNoticeText.invalid
         }
     }

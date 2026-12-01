@@ -208,7 +208,7 @@ struct MessagesListView: View {
                         Spacer(minLength: 0)
                         AingButton(MessagesListText.markAllRead, kind: .tinted, size: .sm) {
                             store.markAllConversationsRead()
-                            groups.markAllChatsReadLocal()
+                            groups.markAllChatsRead()
                         }
                     }
                     .cardListPlainRow(top: 0, bottom: 4)

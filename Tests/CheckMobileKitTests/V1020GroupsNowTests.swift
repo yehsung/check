@@ -173,7 +173,7 @@ import Testing
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesTab.swift").filter { !$0.isWhitespace }
         let subtitle = "MessagesListRules.subtitle(unreadCount:store.badgeCount+(store.context.links.groups?.chatUnreadAll??0))"
         #expect(tab.components(separatedBy: subtitle).count - 1 == 2, "부제 두 곳(iOS 26 머리 · 그 전 목록 첫 줄) 중 대화방을 안 세는 곳이 있다")
-        #expect(tab.contains("groups.markAllChatsReadLocal()"), "[모두 읽음]이 대화방을 안 비운다")
+        #expect(tab.contains("groups.markAllChatsRead()"), "[모두 읽음]이 대화방을 안 비운다(1.0.22 부터 서버까지)")
         #expect(tab.contains("GroupListHeader(title:GroupsText.directSectionTitle)"), "1:1 묶음 머리가 없다")
         #expect(tab.contains("$0.showsChatSection?$0:nil"), "묶음·머리·위 [모두 읽음]이 같은 조건을 안 본다")
     }

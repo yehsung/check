@@ -135,7 +135,8 @@ package enum GroupsServerMapping {
             return GroupChatRowState(id: summary.teamId, name: summary.name ?? "", memberCount: summary.memberCount ?? 0,
                                      lastLine: line, lastAt: last?.createdAt?.date,
                                      unread: max(0, item?.unread ?? summary.chatUnread ?? 0),
-                                     muted: item?.muted ?? (summary.prefs?.chatMuted == true))
+                                     muted: item?.muted ?? (summary.prefs?.chatMuted == true),
+                                     lastMessageID: last?.messageId)
         }
     }
 

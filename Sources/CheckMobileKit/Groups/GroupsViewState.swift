@@ -71,8 +71,11 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
     package var unread: Int
     /// 방 알림(chat_muted) 또는 그룹 알림(notify_muted)을 끔 — 빗금 종, 숫자는 회색, 배지 합계에서 뺌.
     package var muted: Bool
+    /// 〔1.0.22〕 이 방 마지막 글 id(`team_chat_unread.last.message_id`) — [모두 읽음]이 서버에 '여기까지 읽음'으로 보낸다.
+    package var lastMessageID: Int64?
 
-    package init(id: String, name: String, memberCount: Int, lastLine: String? = nil, lastAt: Date? = nil, unread: Int = 0, muted: Bool = false) {
+    package init(id: String, name: String, memberCount: Int, lastLine: String? = nil, lastAt: Date? = nil, unread: Int = 0, muted: Bool = false,
+                 lastMessageID: Int64? = nil) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -80,6 +83,7 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
         self.lastAt = lastAt
         self.unread = unread
         self.muted = muted
+        self.lastMessageID = lastMessageID
     }
 }
 

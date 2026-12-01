@@ -249,7 +249,37 @@ package final class GroupsStore {
     /// 메시지 탭에 '그룹 대화방' 묶음이 서는가(문이 열렸고 방이 하나라도 있다). 묶음·'1:1 대화' 머리·맨 위 [모두 읽음]이 같이 본다.
     package var showsChatSection: Bool { isVisible && !chatRows.isEmpty }
 
-    /// [모두 읽음]의 대화방 몫 — 모든 방의 안 읽은 수를 0 으로. 서버(`team_chat_mark_read` 방마다 마지막 글 id)는 넘김 뒤 잇는다.
+    /// 〔1.0.22〕 [모두 읽음]의 대화방 몫 — 화면 수를 곧바로 0 으로 두고, **안 읽은 방마다 서버에도** '마지막 글까지 읽음'을 보낸다
+    /// (`team_chat_mark_read` · 안드로이드 `TeamChatStore.markAllRoomsRead` 와 같은 규칙). 전에는 화면만 0 이라 다시 열면 안 읽은 수가 돌아왔다.
+    /// 마지막 글 id = 안 읽은 수 응답의 `last.message_id` 와 이 방에서 받아 둔 글 가운데 큰 쪽.
+    /// 한 방이라도 실패했거나 id 를 몰라 못 보냈으면 안 읽은 수를 서버에서 다시 읽는다(화면이 서버와 어긋난 채 남지 않게).
+    /// 서버 쪽이 끝나기를 기다릴 수 있게 그 일을 돌려준다(시험 · 부르는 쪽은 기다리지 않아도 된다).
+    @discardableResult
+    package func markAllChatsRead() -> Task<Void, Never>? {
+        var targets: [(groupID: String, upTo: Int64)] = []
+        var unknown = false
+        for row in chatRows where row.unread > 0 {
+            let loaded = roomMessages[row.id]?.map(\.id).filter { $0 > 0 }.max()
+            if let upTo = [row.lastMessageID, loaded].compactMap({ $0 }).max() {
+                targets.append((row.id, upTo))
+            } else {
+                unknown = true
+            }
+        }
+        markAllChatsReadLocal()
+        guard let writeCall, !targets.isEmpty || unknown else { return nil }
+        let refresh = refreshCall
+        return Task {
+            var failed = unknown
+            for target in targets {
+                let result = await writeCall(.chatMarkRead(groupID: target.groupID, upTo: target.upTo))
+                if result != .ok { failed = true }
+            }
+            if failed { refresh?(.groups) }
+        }
+    }
+
+    /// [모두 읽음]의 화면 몫 — 모든 방의 안 읽은 수를 0 으로(서버는 `markAllChatsRead` 가 보낸다).
     package func markAllChatsReadLocal() {
         for index in chatRows.indices { chatRows[index].unread = 0 }
         for index in items.indices { items[index].chatUnread = 0 }

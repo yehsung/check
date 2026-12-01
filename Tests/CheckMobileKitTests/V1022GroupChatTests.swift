@@ -163,6 +163,61 @@ struct V1022GroupChatTests {
         #expect(compact.contains("cachesPhoto:true"), "보내는 사람 사진이 캐시를 거치지 않는다")
     }
 
+    // MARK: - [모두 읽음] 대화방 몫(안드로이드와 맞춤 — 서버까지)
+
+    @MainActor
+    @Test("[모두 읽음]: 화면 수는 곧바로 0 · 안 읽은 방마다 서버에 마지막 글 id(응답 last 와 받아 둔 글 중 큰 쪽)까지 읽음 · 다 읽은 방은 안 보냄")
+    func markAllChatsReadSendsServer() async throws {
+        let store = GroupsStore()
+        store.apply(items: [GroupChipItem(id: "g-a", name: "가", chatUnread: 3), GroupChipItem(id: "g-b", name: "나", chatUnread: 0),
+                            GroupChipItem(id: "g-c", name: "다", chatUnread: 2)],
+                    cards: [GroupCardState(groupID: "g-a", name: "가", memberCount: 3, chatUnread: 3)])
+        store.applyChat(rows: [GroupChatRowState(id: "g-a", name: "가", memberCount: 3, unread: 3, lastMessageID: 40),
+                               GroupChatRowState(id: "g-b", name: "나", memberCount: 3, unread: 0, lastMessageID: 9),
+                               GroupChatRowState(id: "g-c", name: "다", memberCount: 3, unread: 2, lastMessageID: 70)],
+                        messages: ["g-c": [GroupChatMessageState(id: 75, isMine: false, senderName: "x", kind: .text("x"), sentAt: Self.at(1)),
+                                           GroupChatMessageState(id: -1, isMine: true, senderName: nil, kind: .text("y"), sentAt: Self.at(2), isPending: true)]])
+        let sent = BaseLockedBox<[String]>([])
+        let refreshes = BaseLockedBox<[GroupRefresh]>([])
+        store.writeCall = { write in
+            if case .chatMarkRead(let id, let upTo) = write { sent.mutate { $0.append("\(id):\(upTo)") } }
+            return .ok
+        }
+        store.refreshCall = { refresh in refreshes.mutate { $0.append(refresh) } }
+        let task = store.markAllChatsRead()
+        #expect(store.chatRows.allSatisfy { $0.unread == 0 } && store.items.allSatisfy { $0.chatUnread == 0 } && store.cards["g-a"]?.chatUnread == 0,
+                "화면 수가 곧바로 0 이 아니다")
+        await task?.value
+        #expect(sent.get() == ["g-a:40", "g-c:75"], "\(sent.get())")
+        #expect(refreshes.get().isEmpty, "다 받아졌는데 다시 읽었다")
+    }
+
+    @MainActor
+    @Test("[모두 읽음]: 한 방이라도 서버가 거절하거나 마지막 글 id 를 모르면 안 읽은 수를 서버에서 다시 읽는다 · 안 읽은 방이 없으면 서버에 아무것도 안 보낸다")
+    func markAllChatsReadRecoversOnFailure() async throws {
+        let store = GroupsStore()
+        store.applyChat(rows: [GroupChatRowState(id: "g-a", name: "가", memberCount: 3, unread: 1, lastMessageID: 5),
+                               GroupChatRowState(id: "g-b", name: "나", memberCount: 3, unread: 2)])
+        let calls = BaseLockedBox(0)
+        let refreshes = BaseLockedBox<[GroupRefresh]>([])
+        store.writeCall = { _ in calls.mutate { $0 += 1 }; return .failed }
+        store.refreshCall = { refresh in refreshes.mutate { $0.append(refresh) } }
+        await store.markAllChatsRead()?.value
+        #expect(calls.get() == 1 && refreshes.get() == [.groups], "실패 · id 모름을 되읽지 않았다: \(refreshes.get())")
+
+        let quiet = GroupsStore()
+        quiet.applyChat(rows: [GroupChatRowState(id: "g-a", name: "가", memberCount: 3, unread: 0, lastMessageID: 5)])
+        quiet.writeCall = { _ in calls.mutate { $0 += 1 }; return .ok }
+        #expect(quiet.markAllChatsRead() == nil && calls.get() == 1, "안 읽은 방이 없는데 서버에 보냈다")
+    }
+
+    @Test("방 목록 줄에 마지막 글 id 를 싣는다(안 읽은 수 응답 last.message_id)")
+    func chatRowCarriesLastMessageID() throws {
+        let summaries = [try Self.decode(GroupSummary.self, #"{"team_id":"g-a","name":"가","member_count":3}"#)]
+        let unread = try Self.decode(GroupChatUnreadList.self, #"{"status":"ok","items":[{"team_id":"g-a","unread":2,"last":{"message_id":88,"preview":"안녕","created_at":"2026-09-17T05:00:00Z"}}]}"#)
+        #expect(GroupsServerMapping.chatRows(unread, summaries: summaries).first?.lastMessageID == 88)
+    }
+
     // MARK: - 지금 탭 그룹 고르기 팝업(대표 #d_IfKcSmb5GTMo "아이폰·안드로이드도 맥처럼 바꾸기")
 
     @Test("팝업 줄: 내 그룹(서버 순서 그대로 · 지금 고른 그룹에 체크) → 맨 아래 '+ 그룹' · 그룹이 하나여도 같은 팝업 · 0개면 팝업 없음")

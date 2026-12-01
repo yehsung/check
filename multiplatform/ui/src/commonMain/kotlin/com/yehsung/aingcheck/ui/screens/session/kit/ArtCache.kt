@@ -116,12 +116,18 @@ class ScreenArt(photoLoader: AvatarPhotoLoader?) {
     /** 리소스 그림(초상 · 이모티콘 — 경로가 열쇠). */
     val bundled: ArtCache<ImageBitmap> = ArtCache(capacity = 48) { path -> CharacterArt.decode(path) }
 
-    /** 원격 사진(주소가 열쇠). */
-    val photos: ArtCache<ImageBitmap> = ArtCache(capacity = 64) { url -> photoLoader?.load(url) }
+    /**
+     * 원격 사진(주소가 열쇠). 상한은 그룹 대화방 한 방(정원 80명)의 얼굴이 다 들어가는 [PHOTO_CAPACITY] — 위아래로 스크롤해도 밀려난 얼굴을
+     * 다시 받지 않는다. 올리는 사진은 256px(맥 · 안드로이드 · 아이폰 같은 줄이기)이라 한 장 ≈ 256KB, 꽉 차도 ≈ 32MB 다.
+     */
+    val photos: ArtCache<ImageBitmap> = ArtCache(capacity = PHOTO_CAPACITY) { url -> photoLoader?.load(url) }
 
     val hasPhotoLoader: Boolean = photoLoader != null
 
     companion object {
+        /** 원격 사진 상한(그룹 정원 80명 + 1:1 · 순위 얼굴 여유). */
+        const val PHOTO_CAPACITY = 128
+
         fun bundledOnly(): ScreenArt = ScreenArt(null)
     }
 }

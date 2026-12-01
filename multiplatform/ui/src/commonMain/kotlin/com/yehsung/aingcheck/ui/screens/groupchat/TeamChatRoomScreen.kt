@@ -2,6 +2,10 @@
 //       §5-2 거르기 3(집중 · 조용한 시간 · 방 알림 끄기) (g1) · 화면 자리 layout-B.md(B안 — 방: 읽음 표시 없음 · 사진 · 길게 눌러 복사/신고 · 종 · ⋯)
 // 〔판 10 · WP-12〕 그룹 대화방 한 방. 판정은 스토어(TeamChatStore · TeamChatRules)가 하고 이 화면은 값을 그린다. 입력줄은 1:1 대화와 같은 판정
 // (ComposerInputRules — 한글 조합 · 200자 카운터는 자르지 않고 빨강)과 같은 칸 동기화(BindFieldToStore)를 쓴다. 신고 · 차단 시트도 1:1 의 낱말 그대로.
+// 〔다음 판 · 대표 12-01 "보내는 사람 프로필 사진도 좀 뜨게해줘 카톡방 참고해봐"〕 카톡 꼴 줄: 남의 말은 왼쪽 둥근 얼굴 + 오른쪽 위 별명 + 아래 말풍선,
+// 같은 사람이 이어 보낸 말은 얼굴 · 별명 없이 얼굴 자리만큼 들임, 시각은 같은 분 묶음의 마지막 말풍선 옆(남의 말은 오른쪽 · 내 말은 왼쪽 아래).
+// 묶음 판정은 코어 TeamChatRules.arrange 하나다. 얼굴은 공용 PersonAvatar(사진 → 착용 캐릭터 → 이니셜, 사진은 앱 한 벌 캐시 ScreenArt.photos) ·
+// 탈퇴한 사람은 1:1 과 같은 DeletedPersonAvatar. 얼굴을 눌러 여는 프로필 보기는 안드로이드에 없어 달지 않는다.
 package com.yehsung.aingcheck.ui.screens.groupchat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -56,7 +61,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -64,6 +68,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
@@ -83,6 +88,7 @@ import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatTags
 import com.yehsung.aingcheck.ui.screens.messages.BindFieldToStore
 import com.yehsung.aingcheck.ui.screens.messages.ComposerInputRules
+import com.yehsung.aingcheck.ui.screens.messages.DeletedPersonAvatar
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoHooks
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoViewer
@@ -112,6 +118,20 @@ object TeamChatRoomText {
     const val photoPreviewSend = MessagePhotoText.previewSend
     const val photoPreviewCancel = MessagePhotoText.previewCancel
     const val photoOnlyNote = "사진만 보내요"
+}
+
+/** 카톡 꼴 줄의 치수(아이폰 · 맥과 같은 모양 — 얼굴 지름 · 얼굴과 말풍선 사이 · 묶음이 바뀔 때 위 여백). */
+object TeamChatRowMetrics {
+    val avatar: Dp = 36.dp
+    val avatarGap: Dp = 8.dp
+    /** 이어진 말이 들이는 너비(얼굴 + 사이). */
+    val indent: Dp get() = avatar + avatarGap
+    /** 같은 묶음 안 줄 사이(목록 간격). */
+    val lineGap: Dp = 4.dp
+    /** 묶음이 바뀌는 줄 위에 더하는 여백. */
+    val runGap: Dp = 8.dp
+    /** 말풍선과 시각 사이. */
+    val timeGap: Dp = 4.dp
 }
 
 /**
@@ -300,7 +320,7 @@ private fun RoomList(
         state = listState,
         reverseLayout = true,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.lineGap),
     ) {
         items(rows.asReversed(), key = { it.messageID }) { row ->
             MessageRow(store, row, onOpenPhoto, onReport, onBlock)
@@ -380,58 +400,95 @@ private fun MessageRow(
     val canReport = row.canReport && !store.reportUnavailable
     val hasMenu = canCopy || canReport || row.canBlock
     Row(
-        Modifier.fillMaxWidth().testTag(TeamChatTags.bubble(row.messageID)),
+        Modifier
+            .fillMaxWidth()
+            .padding(top = if (row.startsRun) TeamChatRowMetrics.runGap else 0.dp)
+            .testTag(TeamChatTags.bubble(row.messageID)),
         horizontalArrangement = if (row.isMine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Top,
     ) {
         if (!row.isMine) {
-            SenderAvatar(row)
-            Spacer(Modifier.size(8.dp))
+            // 묶음 첫 말만 얼굴 — 이어진 말은 같은 너비를 비워 말풍선 줄을 맞춘다.
+            if (row.showsSender) SenderAvatar(row) else Spacer(Modifier.width(TeamChatRowMetrics.avatar))
+            Spacer(Modifier.width(TeamChatRowMetrics.avatarGap))
         }
-        Column(horizontalAlignment = if (row.isMine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (!row.isMine) {
-                Text(row.senderName, style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                // 이어진 말은 별명이 없다 — TalkBack 이 누구 말인지 잃지 않게 이름을 남긴다.
+                .then(if (!row.isMine && !row.showsSender) Modifier.semantics { contentDescription = row.senderName } else Modifier),
+            horizontalAlignment = if (row.isMine) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (row.showsSender) {
+                Text(
+                    row.senderName, style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 2.dp).testTag(TeamChatTags.sender(row.messageID)),
+                )
             }
-            Box {
-                val longPress: (() -> Unit)? = if (hasMenu) ({ menuOpen = true }) else null
-                when {
-                    row.photo != null -> PhotoBubble(store, row, row.photo!!, onOpenPhoto, longPress)
-                    row.photoUnshowable -> PhotoRefusedBox(row.messageID)
-                    else -> Unit
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.timeGap)) {
+                if (row.isMine) row.timeText?.let { TimeLabel(it, row.messageID) }
+                Column(
+                    Modifier.weight(1f, fill = false),
+                    horizontalAlignment = if (row.isMine) Alignment.End else Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Box {
+                        val longPress: (() -> Unit)? = if (hasMenu) ({ menuOpen = true }) else null
+                        when {
+                            row.photo != null -> PhotoBubble(store, row, row.photo!!, onOpenPhoto, longPress)
+                            row.photoUnshowable -> PhotoRefusedBox(row.messageID)
+                            else -> Unit
+                        }
+                        if (row.body != null && row.photo == null) TextBubble(row, longPress)
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (canCopy) DropdownMenuItem(text = { Text(TeamChatText.copyAction) }, onClick = {
+                                menuOpen = false
+                                row.body?.let { clipboard.setText(AnnotatedString(it)) }
+                            })
+                            if (canReport) DropdownMenuItem(text = { Text(TeamChatText.reportAction) }, onClick = {
+                                menuOpen = false
+                                onReport(row)
+                            })
+                            if (row.canBlock) DropdownMenuItem(text = { Text(TeamChatText.blockAction) }, onClick = {
+                                menuOpen = false
+                                onBlock(row)
+                            })
+                        }
+                    }
+                    // 사진에 함께 온 글(다른 기기가 설명을 붙였을 때)은 사진 밑에 따로.
+                    if (row.photo != null && row.body != null) TextBubble(row, null)
                 }
-                if (row.body != null && row.photo == null) TextBubble(row, longPress)
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (canCopy) DropdownMenuItem(text = { Text(TeamChatText.copyAction) }, onClick = {
-                        menuOpen = false
-                        row.body?.let { clipboard.setText(AnnotatedString(it)) }
-                    })
-                    if (canReport) DropdownMenuItem(text = { Text(TeamChatText.reportAction) }, onClick = {
-                        menuOpen = false
-                        onReport(row)
-                    })
-                    if (row.canBlock) DropdownMenuItem(text = { Text(TeamChatText.blockAction) }, onClick = {
-                        menuOpen = false
-                        onBlock(row)
-                    })
-                }
+                if (!row.isMine) row.timeText?.let { TimeLabel(it, row.messageID) }
             }
-            // 사진에 함께 온 글(다른 기기가 설명을 붙였을 때)은 사진 밑에 따로.
-            if (row.photo != null && row.body != null) TextBubble(row, null)
         }
     }
 }
 
-/** 보낸 사람 얼굴: 탈퇴면 기본 그림, 사진이 없으면 캐릭터 · 머리글자(PersonAvatar 규칙). */
+/** 말풍선 옆 시각("13:05") — 1:1 대화의 곁 글자와 같은 글꼴 · 색. 같은 분 묶음의 마지막 말풍선에만 선다. */
+@Composable
+private fun TimeLabel(text: String, messageID: Long) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+        color = AingTheme.colors.label2,
+        maxLines = 1,
+        modifier = Modifier.padding(bottom = 2.dp).testTag(TeamChatTags.time(messageID)),
+    )
+}
+
+/**
+ * 보낸 사람 얼굴(지름 [TeamChatRowMetrics.avatar]): 탈퇴면 1:1 과 같은 기본 그림([DeletedPersonAvatar]), 그 밖은 공용 [PersonAvatar]
+ * (올린 사진 → 착용 캐릭터 → 이니셜 — 앱의 다른 사람 줄과 같은 규칙 · 사진은 앱 한 벌 캐시라 80명 방을 스크롤해도 다시 받지 않는다).
+ */
 @Composable
 private fun SenderAvatar(row: TeamChatRowModel) {
-    val colors = AingTheme.colors
     val sender = row.sender
+    val tag = Modifier.testTag(TeamChatTags.avatar(row.messageID))
     if (sender == null) {
-        Box(Modifier.size(32.dp).background(colors.fill, CircleShape).clearAndSetSemantics { contentDescription = row.senderName }, contentAlignment = Alignment.Center) {
-            AingIcon(AppIcon.Person, null, size = 18.dp, tint = colors.label3)
-        }
+        DeletedPersonAvatar(TeamChatRowMetrics.avatar, tag)
     } else {
-        PersonAvatar(row.senderName, sender.userId, sender.avatarUrl, 32.dp, characterHint = sender.character)
+        PersonAvatar(row.senderName, sender.userId, sender.avatarUrl, TeamChatRowMetrics.avatar, modifier = tag, characterHint = sender.character)
     }
 }
 

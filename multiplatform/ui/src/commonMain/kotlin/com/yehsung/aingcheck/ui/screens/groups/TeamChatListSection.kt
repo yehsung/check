@@ -67,6 +67,12 @@ object TeamChatTags {
     fun entry(teamID: String) = "team-chat-entry:$teamID"
     fun bubble(messageID: Long) = "team-chat-bubble:$messageID"
     fun photo(messageID: Long) = "team-chat-photo:$messageID"
+    /** 보낸 사람 얼굴(남의 말 묶음 첫 말에만). */
+    fun avatar(messageID: Long) = "team-chat-avatar:$messageID"
+    /** 보낸 사람 별명(얼굴과 같은 줄에만). */
+    fun sender(messageID: Long) = "team-chat-sender:$messageID"
+    /** 말풍선 옆 시각(같은 분 묶음 끝에만). */
+    fun time(messageID: Long) = "team-chat-time:$messageID"
 }
 
 /**

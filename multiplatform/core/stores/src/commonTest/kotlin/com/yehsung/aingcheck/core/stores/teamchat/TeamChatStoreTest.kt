@@ -823,6 +823,32 @@ class TeamChatStoreTest {
         e.h.assertClean()
     }
 
+    // 〔다음 판 · 카톡 꼴〕 없으면: 화면이 묶음 규칙을 거치지 않은 줄을 받거나, 차단으로 사이 글이 빠져도 앞뒤 같은 사람 말이 따로 얼굴을 세운다.
+    @Test
+    fun rowsAreArrangedAfterHidingBlockedSender(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(listOf(msg(1), msg(2, from = THIRD), msg(3)))
+                "team_chat_mark_read" -> ok()
+                "team_chat_unread" -> Reply.Json("""{"status":"ok","items":[]}""")
+                "block_user" -> Reply.Json("", 204)
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val before = e.store.rows(TEAM_A)
+        assertEquals(listOf(true, true, true), before.map { it.showsSender })
+        assertEquals(listOf("09:00", "09:00", "09:00"), before.map { it.timeText }, "말한 사람이 바뀌면 같은 분이어도 시각을 찍는다")
+        assertTrue(e.store.block(TEAM_A, THIRD, "다라"))
+        for (rows in listOf(e.store.rows(TEAM_A), run { advanceUntilIdle(); e.store.rows(TEAM_A) })) {
+            assertEquals(listOf(1L, 3L), rows.map { it.messageID })
+            assertEquals(listOf(true, false), rows.map { it.showsSender }, "가운데 사람이 빠지면 앞뒤 같은 사람 말은 한 묶음")
+            assertEquals(listOf(null, "09:00"), rows.map { it.timeText })
+        }
+        e.h.assertClean()
+    }
+
     // ---------------------------------------------------------------- 그물 · 로그아웃
 
     // 없으면: 대화방 표를 직접 GET 해(정책 0 → 빈 배열 · 켜는 날 회수) 화면이 비거나 금지 호출 그물에 걸린다.

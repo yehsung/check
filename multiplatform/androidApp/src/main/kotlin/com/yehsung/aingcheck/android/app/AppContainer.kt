@@ -295,17 +295,41 @@ class AppContainer(
     }
 }
 
-/** 프로필 사진 GET → 비트맵(디코드는 기본 디스패처). 실패 · 비정상 응답은 null(iOS "사진을 못 읽으면 캐릭터"). */
+/**
+ * 프로필 사진 GET → 비트맵(디코드는 기본 디스패처). 실패 · 비정상 응답은 null(iOS "사진을 못 읽으면 캐릭터").
+ * 〔다음 판 · 그룹 대화방 얼굴〕 크게 올라간 옛 사진(줄이기 전 판)이 캐시 한 칸을 수 MB 씩 먹지 않게 긴 변을 [MAX_SIDE] 이하로 줄여 읽는다
+ * (2의 거듭제곱 표본 — 얼굴은 가장 커도 96dp 라 512px 면 넉넉하다). 256px 로 올린 사진은 그대로다.
+ */
 internal class AvatarPhotoHttp(private val client: HttpClient) {
     suspend fun load(url: String): ImageBitmap? = try {
         val response = client.get(url)
         if (!response.status.isSuccess()) null
         else {
             val bytes = response.readRawBytes()
-            withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+            withContext(Dispatchers.Default) { decodeBounded(bytes)?.asImageBitmap() }
         }
     } catch (error: Throwable) {
         if (error is kotlinx.coroutines.CancellationException) throw error
         null
+    }
+
+    companion object {
+        const val MAX_SIDE = 512
+
+        /** 긴 변이 [maxSide] 이하가 되는 가장 작은 2의 거듭제곱 표본(1 이면 원본 그대로). 표본 뒤 길이는 올림으로 잰다(1025 ÷ 2 = 513). */
+        fun sampleSize(width: Int, height: Int, maxSide: Int = MAX_SIDE): Int {
+            val side = maxOf(width, height)
+            var sample = 1
+            while ((side + sample - 1) / sample > maxSide) sample *= 2
+            return sample
+        }
+
+        fun decodeBounded(bytes: ByteArray): android.graphics.Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }
     }
 }

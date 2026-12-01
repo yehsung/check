@@ -277,12 +277,12 @@ class TeamChatStore(
     /** 메시지 탭 배지 몫(알림 끈 방 제외). 문이 닫혔으면 0. */
     val badgeCount: Int get() = TeamChatRules.badge(rooms)
 
-    /** 열린 방의 그릴 줄(방금 차단한 사람 글은 감춘다). */
+    /** 열린 방의 그릴 줄(방금 차단한 사람 글은 감춘다 · 감춘 뒤 카톡 꼴 묶음 — 얼굴 · 별명은 묶음 첫 말 · 시각은 같은 분 묶음 끝). */
     fun rows(teamID: String): List<TeamChatRowModel> {
         val rows = messages
         val hidden = hiddenSenders
         if (openTeamID != teamID || stateOwner != currentUser()) return emptyList()
-        return rows.filter { m -> m.from?.userId?.let { it.lowercase() !in hidden } ?: true }.map { TeamChatRules.row(it, me) }
+        return TeamChatRules.arrange(rows.filter { m -> m.from?.userId?.let { it.lowercase() !in hidden } ?: true }.map { TeamChatRules.row(it, me) })
     }
 
     fun draft(teamID: String): String = drafts[teamID] ?: ""

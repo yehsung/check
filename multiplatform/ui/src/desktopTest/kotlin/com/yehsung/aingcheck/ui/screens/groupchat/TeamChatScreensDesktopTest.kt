@@ -9,6 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -70,14 +73,14 @@ class TeamChatScreensDesktopTest {
 
     private class Rig(val h: ScreenHarness, val groups: GroupsStore, val store: TeamChatStore)
 
-    private fun TestScope.rig(override: (RecordedRequest, Boolean) -> String? = { _, _ -> null }, muted: () -> Boolean = { false }): Rig {
+    private fun TestScope.rig(override: (RecordedRequest, Boolean) -> String? = { _, _ -> null }, muted: () -> Boolean = { false }, pageBody: String = page): Rig {
         val h = ScreenHarness(this, DemoFixtures(DemoFixtures.me), scenario = "me")
         h.serverMode = TestServerMode.group
         h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"$me","bootstrap":${ServerModeFixtures.appBootstrapGroup}}""")
         h.override = { r ->
             when (r.rpcName) {
                 ServerModeFixtures.TEAM_MINE -> teamMine(muted())
-                "team_chat_page" -> page
+                "team_chat_page" -> pageBody
                 "team_chat_mark_read" -> """{"status":"ok"}"""
                 "team_chat_unread" -> """{"status":"ok","items":[{"team_id":"team-1","unread":4,"last":{"message_id":3,"from_display_name":"가나","preview":"사진"}}]}"""
                 else -> override(r, muted())
@@ -113,6 +116,54 @@ class TeamChatScreensDesktopTest {
             // 오류 띠가 아니라 자리다 — 사진 서명 요청도 없다(모양 틀림).
             assertEquals(0, r.h.requests.count { it.path.contains("team-chat-photos") })
             assertEquals(1, r.h.requests.count { it.rpcName == "team_chat_mark_read" })
+        }
+    }
+
+    private fun card(id: String, name: String, character: String) =
+        """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"$character","status_message":null,"focus_mode":null,"center":null,"badge":null}"""
+
+    private fun line(id: Long, from: String, body: String, at: String) =
+        """{"message_id":$id,"from":$from,"from_deleted":false,"body":"$body","photo":null,"created_at":"2026-12-01T00:$at""" + """Z","hidden":false}"""
+
+    /** 카톡 꼴 장면: 가나 둘(같은 분) · 다라 하나 · 나 둘(같은 분) · 다시 가나. */
+    private val kakaoPage: String by lazy {
+        val ga = card(other, "가나", "fox")
+        val da = card("33333333-3333-4333-8333-333333333333", "다라", "aing")
+        val mine = card(me, "나", "aing")
+        """{"status":"ok","items":[""" + listOf(
+            line(1, ga, "첫 말", "05:01"), line(2, ga, "둘째 말", "05:20"), line(3, da, "다른 사람", "05:30"),
+            line(4, mine, "내 첫 말", "06:00"), line(5, mine, "내 둘째 말", "06:10"), line(6, ga, "다시 가나", "07:00"),
+        ).joinToString(",") + """],"next":null}"""
+    }
+
+    // 〔다음 판 · 대표 12-01 "보내는 사람 프로필 사진도 좀 뜨게해줘 카톡방 참고해봐"〕 없으면: 이어 보낸 말마다 얼굴 · 별명이 서거나(지금 아이폰 꼴),
+    // 이어진 말이 얼굴 자리만큼 들지 않아 줄이 어긋나거나, 같은 분 묶음의 말마다 시각이 찍히거나, 내 말에 얼굴이 선다.
+    @Test
+    fun kakaoRowsShowFaceOnceIndentContinuationAndTimeAtMinuteEnd() = runTest {
+        val r = rig(pageBody = kakaoPage)
+        advanceUntilIdle()
+        runComposeUiTest {
+            show { TeamChatRoomScreen(r.store, "team-1", onBack = {}) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            fun has(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            assertEquals(listOf(true, false, true, false, false, true), (1L..6L).map { has(TeamChatTags.avatar(it)) }, "얼굴은 남의 말 묶음 첫 말에만")
+            assertEquals(listOf(true, false, true, false, false, true), (1L..6L).map { has(TeamChatTags.sender(it)) }, "별명도 얼굴과 같은 줄에만")
+            assertEquals(listOf(false, true, true, false, true, true), (1L..6L).map { has(TeamChatTags.time(it)) }, "시각은 같은 분 묶음 끝에만")
+            val first = onNodeWithText("첫 말", useUnmergedTree = true).getBoundsInRoot()
+            val second = onNodeWithText("둘째 말", useUnmergedTree = true).getBoundsInRoot()
+            assertEquals(first.left, second.left, "이어진 말은 얼굴 자리만큼 들여 첫 말과 줄을 맞춘다")
+            val face = onNodeWithTag(TeamChatTags.avatar(1), useUnmergedTree = true).getBoundsInRoot()
+            assertTrue(face.right < first.left, "얼굴은 말풍선 왼쪽")
+            val name = onNodeWithTag(TeamChatTags.sender(1), useUnmergedTree = true).getBoundsInRoot()
+            assertTrue(name.left >= face.right && name.bottom <= first.top, "별명은 얼굴 오른쪽 위 · 말풍선 위")
+            val mineA = onNodeWithText("내 첫 말", useUnmergedTree = true).getBoundsInRoot()
+            val mineB = onNodeWithText("내 둘째 말", useUnmergedTree = true).getBoundsInRoot()
+            val mineTime = onNodeWithTag(TeamChatTags.time(5), useUnmergedTree = true).getBoundsInRoot()
+            assertTrue(mineTime.right <= mineB.left && mineA.left > first.left, "내 말은 오른쪽 · 시각은 말풍선 왼쪽")
+            val time2 = onNodeWithTag(TeamChatTags.time(2), useUnmergedTree = true).getBoundsInRoot()
+            assertTrue(time2.left >= second.right, "남의 말 시각은 말풍선 오른쪽")
+            assertEquals(2, onAllNodesWithText("09:05", useUnmergedTree = true).fetchSemanticsNodes().size, "가나 묶음 끝 · 다라(말한 사람이 바뀜)")
         }
     }
 

@@ -105,9 +105,11 @@ private func marRows(read: Bool) -> [[String: Any]] {
 
         let root = CheckCoreSourceLayout.repoRoot
         let menu = try String(contentsOf: root.appendingPathComponent("Sources/check/CheckMenuView.swift"), encoding: .utf8)
-        #expect(menu.contains("onMarkAllRead: { store.markAllConversationsRead() },"), "패널에 [모두 읽음] 이 안 이어졌다")
-        #expect(menu.contains("if !unreadMessagePeerIDs.isEmpty || !unreadPokePeerIDs.isEmpty {\n                    PokeMarkAllReadButton(action: onMarkAllRead)"),
-                "[모두 읽음] 이 안 읽은 대화가 있을 때만 서지 않는다")
+        // 0.4.2(12-01): 그룹 대화방도 같은 단추가 읽음으로 둔다(콕 찌르기 목록 맨 위 대화방 묶음 — 아이폰 메시지 탭 [모두 읽음]과 같은 범위).
+        #expect(menu.contains("onMarkAllRead: {\n                                store.markAllConversationsRead()\n                                store.markAllGroupChatRoomsRead()\n                            },"),
+                "패널에 [모두 읽음] 이 안 이어졌다(1:1 · 찌르기 · 대화방)")
+        #expect(menu.contains("if !unreadMessagePeerIDs.isEmpty || !unreadPokePeerIDs.isEmpty || groupRooms.contains(where: { $0.unread > 0 }) {\n                    PokeMarkAllReadButton(action: onMarkAllRead)"),
+                "[모두 읽음] 이 안 읽은 대화(1:1 · 찌르기 · 대화방)가 있을 때만 서지 않는다")
     }
 }
 

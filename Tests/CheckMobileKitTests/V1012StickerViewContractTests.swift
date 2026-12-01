@@ -97,14 +97,14 @@ import Testing
                 "명시적으로 닫는 손잡이가 없다 — 맥에서 탈출구가 0 이 된 적이 있다")
 
         // 이모티콘 길(버튼 · 시트 · 칸) 어디에도 초안이 없다 — 맥 결함 "이모티콘을 보내면 쓰던 글이 사라진다".
-        for marker in ["private func stickerButton(", "private struct MessagesStickerSheet", "private struct MessagesStickerCell"] {
+        for marker in ["private func stickerButton(", "private struct MessagesStickerSheet", "struct MessagesStickerCell"] {   // 칸은 1.0.22 부터 그룹 대화방 시트도 쓴다(private 뗌)
             let scope = try Self.block(of: marker, in: code)
             #expect(!scope.contains("setDraft("), "\(marker) 가 초안을 쓴다")
             #expect(!scope.contains("drafts"), "\(marker) 가 초안 저장소를 본다")
             #expect(!scope.contains(".draft("), "\(marker) 가 초안을 읽는다")
         }
 
-        let cell = try Self.block(of: "private struct MessagesStickerCell", in: code)
+        let cell = try Self.block(of: "struct MessagesStickerCell", in: code)
         #expect(cell.contains("Text(sticker.label)"), "그림이 없는 칸이 빈 칸이 된다 — 고를 수가 없다")
         #expect(cell.contains("AingStickerText.accessibilityLabel(sticker)"), "칸에 보이스오버 문구가 없다")
     }

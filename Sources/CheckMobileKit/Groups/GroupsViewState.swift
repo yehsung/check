@@ -98,8 +98,15 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
     package var isPending: Bool
     /// 보내지 못했다 — 말풍선 옆 느낌표 · [다시 보내기].
     package var sendFailed: Bool
+    /// 〔1.0.22 · 보내는 사람 사진〕 보낸 사람 id(`from.user_id`). nil = 탈퇴 · 모름 — 묶음에 잇지 않고 기본 그림이다.
+    package var senderID: String?
+    /// 보낸 사람 프로필 사진(`from.avatar_url`, http(s) 만). nil 이면 그 사람의 캐릭터 → 이니셜(다른 화면과 같은 규칙).
+    package var senderAvatarURL: URL?
+    /// 보낸 사람 착용 캐릭터(`from.character` — 캐릭터 표가 이 사람을 모를 때만 쓰는 힌트).
+    package var senderCharacter: String?
 
-    package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false, sendFailed: Bool = false) {
+    package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false, sendFailed: Bool = false,
+                 senderID: String? = nil, senderAvatarURL: URL? = nil, senderCharacter: String? = nil) {
         self.id = id
         self.isMine = isMine
         self.senderName = senderName
@@ -107,6 +114,9 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
         self.sentAt = sentAt
         self.isPending = isPending
         self.sendFailed = sendFailed
+        self.senderID = senderID
+        self.senderAvatarURL = senderAvatarURL
+        self.senderCharacter = senderCharacter
     }
 }
 

@@ -126,7 +126,8 @@ package enum GroupsServerMapping {
             let item = byID[summary.teamId]
             let last = item?.last
             let line: String? = last.flatMap { last in
-                guard let preview = last.preview, !preview.isEmpty else { return nil }
+                // 〔1.0.22〕 이모티콘 글은 날것 토큰이 아니라 '아잉이 기쁨'(1:1 미리보기 · 서버 푸시와 같은 글자).
+                guard let preview = last.preview.map({ AingStickerText.preview(for: $0) }), !preview.isEmpty else { return nil }
                 // 〔G10〕 내 글이면 내 별명 대신 '나'(맥 · 안드로이드와 같은 미리보기).
                 if last.mine == true { return "\(GroupsText.meChip): \(preview)" }
                 return last.fromDisplayName.map { "\($0): \(preview)" } ?? preview
@@ -155,9 +156,22 @@ package enum GroupsServerMapping {
             ?? message.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
             ?? .distantPast
         let isMine = message.from?.userId != nil && message.from?.userId == myUserID
+        // 〔1.0.22〕 보내는 사람 사진 · 묶음 재료 — 이미 받는 `from`(person__card) 그대로. 탈퇴면 셋 다 비운다(기본 그림 · 묶지 않음).
+        let sender = message.fromDeleted == true ? nil : message.from
         return GroupChatMessageState(id: message.messageId, isMine: isMine,
-                                     senderName: message.fromDeleted == true ? nil : message.from?.displayName,
-                                     kind: kind, sentAt: sentAt)
+                                     senderName: sender?.displayName,
+                                     kind: kind, sentAt: sentAt,
+                                     senderID: sender?.userId,
+                                     senderAvatarURL: avatarURL(sender?.avatarUrl),
+                                     senderCharacter: sender?.character)
+    }
+
+    /// 프로필 사진 주소 — http(s) 만(빈 글 · 다른 꼴은 사진 없음 = 기본 그림).
+    package static func avatarURL(_ raw: String?) -> URL? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http"
+        else { return nil }
+        return url
     }
 
     // MARK: 순위 탭 — 그룹 리그

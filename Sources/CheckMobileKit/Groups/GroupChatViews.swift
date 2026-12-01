@@ -15,7 +15,7 @@ struct GroupDestinationView: View {
     var body: some View {
         switch destination {
         case .chat(let groupID):
-            GroupChatRoomView(groups: groups, router: router, groupID: groupID, now: now)
+            GroupChatRoomView(groups: groups, router: router, groupID: groupID, now: now, messageStore: messages)
                 .hidesTabBar(for: .conversation)
         case .home(let groupID, let opensInvite):
             GroupHomeView(groups: groups, router: router, groupID: groupID, opensInvite: opensInvite, now: now, messages: messages)
@@ -113,9 +113,15 @@ struct GroupChatRoomView: View {
     let router: MobileRouter
     let groupID: String
     let now: () -> Date
+    /// 사람 시트의 [메시지 보내기] · 차단(메시지 스토어가 차단 관계를 쥔다 — 그룹 화면 사람 시트와 같은 것).
+    var messageStore: MessagesStore?
 
     @State private var draft = ""
     @State private var toast: String?
+    /// 〔1.0.22〕 아잉이 이모티콘 시트(1:1 과 같은 여섯 칸).
+    @State private var stickerSheetShown = false
+    /// 〔1.0.22〕 보내는 사람 사진을 눌렀다 → 그룹 화면과 같은 사람 시트.
+    @State private var person: GroupChatPerson?
     @State private var pickedPhoto: PhotosPickerItem?
     /// 크게 보는 사진.
     @State private var viewing: MessagePhotoAttachment?
@@ -128,7 +134,7 @@ struct GroupChatRoomView: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 0) {
                         if groups.roomHasMore.contains(groupID) {
                             Button(GroupsText.loadOlder) { Task { await groups.loadOlder(groupID) } }
                                 .font(.footnote.weight(.semibold))
@@ -142,12 +148,18 @@ struct GroupChatRoomView: View {
                         if messages.isEmpty {
                             Text(GroupsText.roomEmpty).font(.subheadline).foregroundStyle(MobileTheme.label2).padding(.top, 40)
                         }
-                        ForEach(messages) { message in
-                            GroupChatBubble(message: message, now: now(), photos: groups.photoContext,
+                        // 〔1.0.22〕 카톡처럼: 남의 말 묶음의 첫 말에만 사진 · 별명, 같은 분 묶음의 마지막 말에만 시각(`GroupsRules.chatLines`).
+                        let lines = GroupsRules.chatLines(messages)
+                        ForEach(Array(zip(messages, lines)), id: \.0.id) { message, line in
+                            GroupChatBubble(message: message, line: line, now: now(), photos: groups.photoContext,
                                             onOpenPhoto: { viewing = $0 },
                                             onResend: { Task { await groups.resend(groupID, localID: message.id) } },
                                             onReport: GroupsRules.canReportMessage(message, canReport: groups.canReport)
-                                                ? { reportMessageID = message.id } : nil)
+                                                ? { reportMessageID = message.id } : nil,
+                                            onOpenSender: message.senderID.map { id in
+                                                { person = GroupChatPerson(id: id, name: GroupsRules.senderLabel(message)) }
+                                            })
+                            .padding(.top, line.startsRun ? 12 : 3)
                             .id(message.id)
                         }
                     }
@@ -166,6 +178,13 @@ struct GroupChatRoomView: View {
         .onDisappear {
             if router.visibleGroupChatID == groupID { router.visibleGroupChatID = nil }
             if groups.photoDraft?.groupID == groupID { groups.cancelPhotoDraft() }
+        }
+        .sheet(item: $person) { row in
+            GroupPersonSheet(groups: groups, name: row.name, userID: row.id, messages: messageStore, router: router)
+        }
+        .sheet(isPresented: $stickerSheetShown) {
+            // 이모티콘은 글 한 통(`[아잉:기쁨]`)으로 나간다 — 1:1 과 같은 전선, 서버는 손대지 않는다. 쓰던 글(초안)은 건드리지 않는다.
+            GroupChatStickerSheet { sticker in groups.sendSticker(groupID, sticker, now: now()) }
         }
         .sheet(isPresented: Binding(get: { reportMessageID != nil }, set: { if !$0 { reportMessageID = nil } })) {
             if let id = reportMessageID {
@@ -256,6 +275,21 @@ struct GroupChatRoomView: View {
                     groups.preparePhoto(data: data ?? Data(), groupID: groupID)
                 }
             }
+            // 〔1.0.22 · 대표 #d_BsLT4asPOLPq〕 아잉이 이모티콘 — 1:1 과 같은 단추 그림(못 찾으면 SF 얼굴).
+            Button { stickerSheetShown = true } label: {
+                Group {
+                    if let art = AingStickerArt.image(.joy) {
+                        art.resizable().interpolation(.high).scaledToFit()
+                    } else {
+                        Image(systemName: "face.smiling").font(.title3).foregroundStyle(MobileTheme.label2)
+                    }
+                }
+                .frame(width: 28, height: 28)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(AingStickerText.buttonLabel))
             TextField(GroupsText.composerPlaceholder, text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .padding(.horizontal, 14).padding(.vertical, 9)
@@ -285,44 +319,93 @@ struct GroupChatRoomView: View {
 }
 
 private struct GroupChatBubble: View {
+    /// 보내는 사람 사진 한 변(pt). 이어진 말은 이만큼 들여 줄을 맞춘다 — 글자 크기를 따라 키우지 않는다(들여쓰기와 어긋나지 않게).
+    static let avatarSide: CGFloat = 36
+
     let message: GroupChatMessageState
+    let line: GroupsRules.ChatLine
     let now: Date
     var photos: MessagesPhotoBubbleContext?
     var onOpenPhoto: (MessagePhotoAttachment) -> Void = { _ in }
     var onResend: () -> Void = {}
     /// 남의 글 길게 누르기 [이 글 신고하기](nil = 세우지 않음 — 내 글 · 보내는 중 · 가린 글 · 신고 문 닫힘).
     var onReport: (() -> Void)? = nil
+    /// 사진을 누르면 사람 시트(nil = 탈퇴 · 모름 — 누를 수 없음).
+    var onOpenSender: (() -> Void)? = nil
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            if message.isMine { Spacer(minLength: 48) }
-            VStack(alignment: message.isMine ? .trailing : .leading, spacing: 3) {
-                if !message.isMine {
-                    Text(GroupsRules.senderLabel(message)).font(.caption).foregroundStyle(MobileTheme.label2)
+        if message.isMine { mine } else { theirs }
+    }
+
+    /// 내 말: 오른쪽 · 사진 없음(지금처럼). 시각은 같은 분 묶음의 마지막에만, 실패면 느낌표가 그 자리.
+    private var mine: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            Spacer(minLength: 48)
+            if message.sendFailed {
+                Button(action: onResend) {
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(MobileTheme.danger)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(GroupsText.sendFailed) · \(GroupsText.resend)")
+            } else if line.showsTime {
+                stamp
+            }
+            content
+        }
+    }
+
+    /// 남의 말: 왼쪽 둥근 사진 · 그 오른쪽 위 별명 · 아래 말풍선(카톡 단체방 모양). 이어진 말은 사진 자리만큼 들인다.
+    private var theirs: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if line.showsSender {
+                senderAvatar
+            } else {
+                Color.clear.frame(width: Self.avatarSide, height: 1)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                if line.showsSender {
+                    Text(GroupsRules.senderLabel(message)).font(.caption).foregroundStyle(MobileTheme.label2).lineLimit(1)
                 }
                 HStack(alignment: .bottom, spacing: 4) {
-                    if message.isMine {
-                        if message.sendFailed {
-                            Button(action: onResend) {
-                                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(MobileTheme.danger)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(GroupsText.sendFailed) · \(GroupsText.resend)")
-                        } else {
-                            stamp
-                        }
-                    }
                     content
-                    if !message.isMine { stamp }
+                    if line.showsTime { stamp }
                 }
             }
-            if !message.isMine { Spacer(minLength: 48) }
+            Spacer(minLength: 48)
+        }
+    }
+
+    /// 사진 → 착용 캐릭터 → 이니셜(순위 · 멤버 목록과 같은 `PersonAvatar` 규칙). 탈퇴한 사람은 id 가 없어 이니셜이다.
+    @ViewBuilder private var senderAvatar: some View {
+        let face = PersonAvatar(name: GroupsRules.senderLabel(message), colorSeed: message.senderID,
+                                url: message.senderAvatarURL, userID: message.senderID, size: Self.avatarSide,
+                                scalesWithText: false, characterHint: message.senderCharacter, cachesPhoto: true)
+        if let onOpenSender {
+            Button(action: onOpenSender) { face }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("\(GroupsRules.senderLabel(message)) 프로필"))
+        } else {
+            face
         }
     }
 
     @ViewBuilder private var content: some View {
         switch message.kind {
-        case .text(let text):
+        case .text(let text) where AingStickerArt.drawable(for: text) != nil:
+            // 〔1.0.22〕 아잉이 이모티콘 — 1:1 과 같은 큰 그림(판정은 `AingStickerArt.drawable` 하나). 길게 누르면 [복사](토큰) · [신고].
+            if let drawn = AingStickerArt.drawable(for: text) {
+                MessagesStickerBubble(art: drawn.art, isPending: message.isPending)
+                    .contentShape(.contextMenuPreview, Rectangle())
+                    .contextMenu {
+                        Button("복사", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                        if let onReport {
+                            Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
+                        }
+                    }
+            }
+        case .text(let raw):
+            // 그림을 못 읽은 이모티콘은 날것 토큰이 아니라 '아잉이 기쁨'(1:1 과 같은 폴백). 평범한 글은 그대로다.
+            let text = AingStickerText.preview(for: raw)
             Text(text)
                 .font(.body)
                 .foregroundStyle(message.isMine ? MobileTheme.onAccentFill : MobileTheme.label)
@@ -331,7 +414,7 @@ private struct GroupChatBubble: View {
                     .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn))
                 .opacity(message.isPending ? 0.6 : 1)
                 .contextMenu {
-                    Button("복사", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                    Button("복사", systemImage: "doc.on.doc") { UIPasteboard.general.string = raw }
                     if let onReport {
                         Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
                     }
@@ -371,6 +454,46 @@ private struct GroupChatBubble: View {
 
     private var stamp: some View {
         Text(GroupsRules.clockStamp(message.sentAt)).font(.caption2).foregroundStyle(MobileTheme.label3)
+    }
+}
+
+/// 대화방에서 사진을 누른 사람(사람 시트 열쇠).
+struct GroupChatPerson: Identifiable, Equatable {
+    let id: String
+    let name: String
+}
+
+/// 〔1.0.22 · 대표 #d_BsLT4asPOLPq "아이폰부터 먼저 넣기"〕 그룹 대화방 아잉이 이모티콘 시트 — 1:1 시트와 같은 여섯 칸(`MessagesStickerCell`).
+/// 고르면 글 한 통으로 바로 나가고 닫힌다. 못 보내면(방을 아직 모름) 열어 둔 채 한 줄. 쓰기 칸 초안은 건드리지 않는다.
+private struct GroupChatStickerSheet: View {
+    let onPick: (AingSticker) -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var notice: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(AingStickerText.gridTitle, onClose: { dismiss() })
+            ScrollView {
+                VStack(alignment: .leading, spacing: MobileTheme.space3) {
+                    if let notice { InlineNotice(text: notice, kind: .warning) }
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: MessagesStickerCell.side), spacing: MobileTheme.space3)],
+                        spacing: MobileTheme.space3
+                    ) {
+                        ForEach(AingSticker.allCases, id: \.self) { sticker in
+                            MessagesStickerCell(sticker: sticker) {
+                                if onPick(sticker) { dismiss() } else { notice = GroupsText.retryLater }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, MobileTheme.sideMargin)
+                .padding(.bottom, MobileTheme.space6)
+            }
+        }
+        .background(MobileTheme.background.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 

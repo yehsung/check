@@ -363,6 +363,16 @@ package final class GroupsStore {
         return true
     }
 
+    /// 〔1.0.22 · 대표 #d_BsLT4asPOLPq〕 아잉이 이모티콘 한 통 — 본문은 토큰 글자(`[아잉:기쁨]`, 1:1 과 같은 전선 · 서버 그대로).
+    /// '보내는 중' 줄을 **바로** 세우고(시트가 곧장 닫히게) 서버 왕복은 뒤에서 한다. 실패면 글과 같은 느낌표 · [다시 보내기].
+    /// 쓰기 칸 초안은 읽지도 쓰지도 않는다(맥에서 났던 '이모티콘을 보내면 쓰던 글이 사라짐'을 막는 1:1 규칙과 같음).
+    @discardableResult
+    package func sendSticker(_ groupID: String, _ sticker: AingSticker, now: Date) -> Bool {
+        guard let localID = localSend(groupID, text: sticker.token, now: now) else { return false }
+        Task { await deliver(groupID, localID: localID) }
+        return true
+    }
+
     /// 실패한 글을 같은 uuid 로 다시 보낸다(서버가 한 번만 넣는다).
     package func resend(_ groupID: String, localID: Int64) async {
         guard let index = roomMessages[groupID]?.firstIndex(where: { $0.id == localID && $0.sendFailed }) else { return }

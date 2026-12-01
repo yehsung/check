@@ -286,7 +286,7 @@ import Testing
         let view = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift").filter { !$0.isWhitespace }
         #expect(view.contains("onReport:GroupsRules.canReportMessage(message,canReport:groups.canReport)?{reportMessageID=message.id}:nil"))
         #expect(view.contains("GroupReportSheet(groups:groups,target:.chatMessage(groupID:groupID,messageID:id))"))
-        #expect(view.components(separatedBy: "Button(GroupsText.reportMessageAction").count - 1 == 2, "글 · 사진 두 자리에 신고가 있어야 한다")
+        #expect(view.components(separatedBy: "Button(GroupsText.reportMessageAction").count - 1 == 3, "글 · 이모티콘(1.0.22) · 사진 세 자리에 신고가 있어야 한다")
     }
 
     @Test("대화방: 열면 최근 쪽을 읽고 마지막 id 까지 읽음 · 보내면 서버 id 로 바뀜 · 실패면 느낌표 → 다시 보내기는 같은 uuid")

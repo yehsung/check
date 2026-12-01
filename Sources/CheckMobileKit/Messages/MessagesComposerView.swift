@@ -276,7 +276,7 @@ private struct MessagesStickerSheet: View {
 
 /// 그리드 한 칸. 그림을 못 읽으면 **이름 글자**로 접는다(빈 칸 금지 — 아무것도 없는 여섯 칸이면 고를 수가 없다).
 /// 라벨은 **버튼이 든다**: 그래서 그림은 꾸밈용(`AingStickerArt.image`)이다 — 둘 다 문구를 들면 같은 말을 두 번 읽는다.
-private struct MessagesStickerCell: View {
+struct MessagesStickerCell: View {
     /// 칸 한 변(pt). 그리드의 `.adaptive(minimum:)` 과 **같은 값**이라 칸이 정사각에 가깝게 선다.
     static let side: CGFloat = 88
 

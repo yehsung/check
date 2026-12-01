@@ -80,6 +80,51 @@ package enum GroupsRules {
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
+    // MARK: 대화방 줄 묶기(1.0.22 · 대표 "보내는 사람 프로필 사진도 … 카톡방 참고" — 맥 · 안드로이드와 같은 규칙)
+
+    /// 대화방 한 줄을 어떻게 그릴지.
+    /// - `showsSender`: 남의 말이 **이어진 묶음의 첫 말**이다 — 왼쪽 둥근 사진 + 그 오른쪽 위 별명. 아니면 사진 자리만큼 들여 줄을 맞춘다.
+    ///   내 말은 늘 거짓(오른쪽 · 사진 없음).
+    /// - `showsTime`: 같은 사람이 **같은 분 안에** 이어 보낸 묶음의 마지막 말이다(시각은 거기만).
+    /// - `startsRun`: 앞 줄과 다른 사람(또는 첫 줄) — 줄 사이를 조금 더 띄운다.
+    package struct ChatLine: Equatable, Sendable {
+        package var showsSender: Bool
+        package var showsTime: Bool
+        package var startsRun: Bool
+    }
+
+    /// 묶음 판정의 사람 열쇠: 내 말은 '나', 남의 말은 보낸 사람 id. 탈퇴 · 모름(id 없음)은 nil — 앞뒤와 **묶지 않는다**
+    /// (탈퇴한 두 사람이 한 사람처럼 붙지 않게).
+    private static func runKey(_ message: GroupChatMessageState) -> String? {
+        if message.isMine { return "\u{0}me" }
+        return message.senderID
+    }
+
+    /// 같은 묶음인가: 같은 사람 열쇠(nil 은 늘 다름) · 보내지 못한 줄은 따로(느낌표가 시각 자리를 쓴다).
+    private static func sameRun(_ a: GroupChatMessageState, _ b: GroupChatMessageState) -> Bool {
+        guard let key = runKey(a), key == runKey(b) else { return false }
+        return a.sendFailed == b.sendFailed
+    }
+
+    /// 분 바구니 — 같은 분(KST 시각 글자 "13:40" 과 같은 경계)이면 같은 값.
+    private static func minute(_ date: Date) -> Int64 {
+        Int64((date.timeIntervalSince1970 / 60).rounded(.down))
+    }
+
+    /// 글 목록(위 → 아래) → 줄마다 그리기 판정. 사이에 다른 사람 말이 끼면 묶음이 끊긴다.
+    package static func chatLines(_ messages: [GroupChatMessageState]) -> [ChatLine] {
+        messages.indices.map { index in
+            let message = messages[index]
+            let previous = index > 0 ? messages[index - 1] : nil
+            let next = index + 1 < messages.count ? messages[index + 1] : nil
+            let joinsPrevious = previous.map { sameRun($0, message) } ?? false
+            let joinsNextInMinute = next.map { sameRun(message, $0) && minute(message.sentAt) == minute($0.sentAt) } ?? false
+            return ChatLine(showsSender: !message.isMine && !joinsPrevious,
+                            showsTime: !joinsNextInMinute,
+                            startsRun: !joinsPrevious)
+        }
+    }
+
     // MARK: 순위 탭(B안 ⑦ · 명세 12)
 
     /// 순위 줄 오른쪽 숫자: "25시간 07분"(시간이 있으면 분은 두 자리 — 그림 ⑦) · "40분" · "0분".

@@ -75,13 +75,24 @@ enum MobileDemoGroups {
                                   lastAt: at(3), unread: 12, muted: true),
                 GroupChatRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, lastLine: "민준: 사진", lastAt: at(9), unread: 3),
             ], messages: [
+                // 〔1.0.22〕 보내는 사람 사진(카톡 단체방 모양) · 묶음(같은 사람 이어 말하기 · 같은 분이면 시각은 마지막에만) · 아잉이 이모티콘.
+                // 데모는 사진 주소를 싣지 않는다(받기가 없다) — 얼굴은 착용 캐릭터 · 탈퇴한 사람은 이니셜(다른 화면과 같은 기본 그림).
                 "g-soma": [
-                    GroupChatMessageState(id: 1, isMine: false, senderName: "다나", kind: .text("금요일 리허설은 3시예요! 3층 큰 방이에요"), sentAt: at(25)),
-                    GroupChatMessageState(id: 2, isMine: false, senderName: "민준", kind: .text("넵 확인했어요 🙌"), sentAt: at(24)),
-                    GroupChatMessageState(id: 3, isMine: false, senderName: "하린", kind: .photo(nil, caption: nil), sentAt: at(20)),
-                    GroupChatMessageState(id: 4, isMine: true, senderName: nil, kind: .text("저도 갈게요. 발표 자료는 미리 올려 둘게요"), sentAt: at(13)),
-                    GroupChatMessageState(id: 5, isMine: false, senderName: nil, kind: .text("안녕하세요! 잘 부탁드려요"), sentAt: at(4)),
-                    GroupChatMessageState(id: 6, isMine: false, senderName: "서연", kind: .hiddenByOperator, sentAt: at(3)),
+                    GroupChatMessageState(id: 1, isMine: false, senderName: "다나", kind: .text("금요일 리허설은 3시예요!"), sentAt: at(25),
+                                          senderID: "d-dana", senderCharacter: "aing_rainbow"),
+                    GroupChatMessageState(id: 2, isMine: false, senderName: "다나", kind: .text("3층 큰 방이에요"), sentAt: at(25),
+                                          senderID: "d-dana", senderCharacter: "aing_rainbow"),
+                    GroupChatMessageState(id: 3, isMine: false, senderName: "민준", kind: .text("넵 확인했어요 🙌"), sentAt: at(24),
+                                          senderID: "d-minjun", senderCharacter: "shiba"),
+                    GroupChatMessageState(id: 4, isMine: false, senderName: "민준", kind: .text(AingSticker.joy.token), sentAt: at(24),
+                                          senderID: "d-minjun", senderCharacter: "shiba"),
+                    GroupChatMessageState(id: 5, isMine: false, senderName: "하린", kind: .photo(nil, caption: nil), sentAt: at(20),
+                                          senderID: "d-harin", senderCharacter: "aing_cake_strawberry"),
+                    GroupChatMessageState(id: 6, isMine: true, senderName: nil, kind: .text("저도 갈게요. 발표 자료는 미리 올려 둘게요"), sentAt: at(13)),
+                    GroupChatMessageState(id: 7, isMine: true, senderName: nil, kind: .text("끝나고 같이 저녁 먹어요"), sentAt: at(13)),
+                    GroupChatMessageState(id: 8, isMine: false, senderName: nil, kind: .text("안녕하세요! 잘 부탁드려요"), sentAt: at(4)),
+                    GroupChatMessageState(id: 9, isMine: false, senderName: "서연", kind: .hiddenByOperator, sentAt: at(3),
+                                          senderID: "d-seoyeon"),
                 ],
             ])
             // 그룹 화면 · 설정 · 초대 시트(그림 ③⑥) — 주말 스터디는 내가 그룹장(요청 둘), 소마는 운영자 관리(초대 없음).

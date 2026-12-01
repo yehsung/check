@@ -627,7 +627,7 @@ private struct MessagesBubbleText: View {
 /// ★ 여기에 `.accessibilityLabel` 을 붙이지 않는다. 보이스오버 문구는 **그림 안에 구워져 있고**
 ///   (`AingStickerArt.labeledImage`), 꾸밈용 그림에 건 라벨은 AX 요소가 없어 **버려진다**(2026-10-21 실측).
 ///   이 줄을 읽는 것은 바깥 행의 줄 라벨(`accessibilityText`)이다.
-private struct MessagesStickerBubble: View {
+struct MessagesStickerBubble: View {
     /// 그림 한 변(pt). 맥(`MessagePanelLayout.stickerSide`)과 **같은 120** — 두 화면의 그림 크기 인상을 맞춘다.
     /// Dynamic Type 을 따라 키우지 않는다: 그림은 글자가 아니고, 큰 글자에서 화면 폭을 통째로 먹는다.
     static let side: CGFloat = 120

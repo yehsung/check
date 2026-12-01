@@ -100,11 +100,13 @@ object TeamChatText {
 
     // ---------------------------------------------------------------- 보내기 상태값(§3-6 + invalid_photo)
 
-    const val forbiddenWord = "쓸 수 없는 말이 들어 있어요"
-    const val flood = "잠시 뒤에 다시 보내 주세요"
+    // 〔다음 판 · 대표 #d_F8gVAH3dMZEJ〕 금칙어 · 정지 · 너무 빨리는 맥 그룹 대화방(`WorkTimerStoreGroupChat` · CheckCore 19d489cf)과 같은 글이다.
+    //   금칙어 · 정지는 1:1 과 한 글([MessageNoticeText]) — 세 기기 · 두 길이 갈라지지 않게 상수를 가리킨다.
+    const val forbiddenWord = MessageNoticeText.forbiddenWord
+    const val flood = "너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요"
     val blackout: String get() = MessageNoticeText.blackout
-    /** 정지 안내(WBS WP-12 — 정지 안내 · 제보 탭). 지금 탭 정지 띠(SuspendedBanner)와 같은 말: 보내기는 쉬고 제보는 연다. */
-    const val suspended = "이용이 정지돼 지금은 대화방에 글을 보낼 수 없어요 · 제보는 지금도 보낼 수 있어요"
+    /** 정지 안내(서버 `suspended` · 보내기 입구가 닫힌 쓰기 칸 위 한 줄). 〔다음 판 · 대표 #d_F8gVAH3dMZEJ〕 맥 · 아이폰과 같은 글(1:1 과 한 글). */
+    const val suspended = MessageNoticeText.suspended
     val invalidPhoto: String get() = MessagePhotoText.invalidPhotoNotice
 
     /**

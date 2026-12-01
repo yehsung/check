@@ -14,10 +14,10 @@ class TeamChatTextTest {
     @Test
     fun sendStatusesMapToTheirSentences() {
         val cases = listOf(
-            "forbidden_word" to "쓸 수 없는 말이 들어 있어요",
-            "flood" to "잠시 뒤에 다시 보내 주세요",
+            "forbidden_word" to "쓸 수 없는 낱말이 들어 있어요",
+            "flood" to "너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요",
             "blackout" to MessageNoticeText.blackout,
-            "suspended" to "이용이 정지돼 지금은 대화방에 글을 보낼 수 없어요 · 제보는 지금도 보낼 수 있어요",
+            "suspended" to "이용이 잠시 멈춘 계정이에요",
             "too_long" to MessageNoticeText.tooLong(200),
             "not_text" to MessageNoticeText.notText,
             "not_member" to TeamChatText.closedNotMember,
@@ -31,6 +31,20 @@ class TeamChatTextTest {
         assertTrue(TeamChatText.sendEffect("not_enabled").hidesEntries)
         assertFalse(TeamChatText.sendEffect("flood").closesRoom)
         assertEquals(MessageNoticeText.invalid, TeamChatText.sendEffect(null).notice, "상태값 없음 = 일반 실패")
+    }
+
+    // 〔다음 판 · 대표 #d_F8gVAH3dMZEJ "글 맞추기"〕 없으면: 서버가 금칙어 · 정지 · 너무 빨리로 거절할 때 안드로이드 글이 맥 · 아이폰(CheckCore 19d489cf ·
+    // 맥 WorkTimerStoreGroupChat)과 갈리거나, 같은 거절을 1:1 · 대화방 · 확성기가 서로 다른 글로 말한다. 글자는 맥 · 아이폰 원문 그대로.
+    @Test
+    fun refusalWordingMatchesMacAndIphoneAcrossSendPaths() {
+        assertEquals("쓸 수 없는 낱말이 들어 있어요", MessageNoticeText.forbiddenWord)
+        assertEquals("이용이 잠시 멈춘 계정이에요", MessageNoticeText.suspended)
+        assertEquals(MessageNoticeText.forbiddenWord, TeamChatText.sendEffect("forbidden_word").notice, "대화방 금칙어 = 1:1 글")
+        assertEquals(MessageNoticeText.forbiddenWord, TeamChatText.sendEffect("forbidden_word", photo = true).notice, "대화방 사진도 같은 글")
+        assertEquals(MessageNoticeText.suspended, TeamChatText.sendEffect("suspended").notice, "대화방 정지 = 1:1 글")
+        assertEquals(MessageNoticeText.suspended, TeamChatText.suspended, "입구가 닫힌 쓰기 칸 위 줄도 같은 글")
+        assertEquals("너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요", TeamChatText.sendEffect("flood").notice)
+        assertEquals(MessageNoticeText.forbiddenWord, MegaphoneText.forbiddenWord, "확성기 금칙어 = 1:1 글")
     }
 
     // 없으면: 글 보내기가 사진 전용 상태값(invalid_photo)을 아는 척하거나, 사진 보내기가 그 값에 새 이름을 짓지 않는다.

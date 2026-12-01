@@ -245,8 +245,8 @@ class TeamChatStoreTest {
         e.store.open(TEAM_A)
         advanceUntilIdle()
         val expected = mapOf(
-            "forbidden_word" to "쓸 수 없는 말이 들어 있어요",
-            "flood" to "잠시 뒤에 다시 보내 주세요",
+            "forbidden_word" to "쓸 수 없는 낱말이 들어 있어요",
+            "flood" to "너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요",
             "blackout" to MessageNoticeText.blackout,
             "suspended" to TeamChatText.suspended,
             "too_long" to MessageNoticeText.tooLong(200),

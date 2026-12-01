@@ -44,10 +44,17 @@ object MessageNoticeText {
     val expiry: String get() = "${historyHours}시간이 지난 메시지는 사라져요"
 
     // ── 〔판 10 · WP-11〕 그룹 개편의 새 보내기 상태값(계약 §3-5 · §2-1 SF-07 · SF-08 · SF-01) ──
-    /** 내가 정지된 계정이다(`suspended` — 두 모드). 보내기 전에 막을 때(입력줄 사유 줄)와 서버가 거절할 때 **같은 문장**이다. */
-    const val suspended = "계정이 정지돼 지금은 메시지를 보낼 수 없어요"
-    /** 금칙어(`forbidden_word` — group 모드). 초안은 입력칸에 남는다. */
-    const val forbiddenWord = "보낼 수 없는 낱말이 있어요. 고쳐서 보내 주세요"
+    /**
+     * 내가 정지된 계정이다(`suspended` — 두 모드). 보내기 전에 막을 때(입력줄 사유 줄)와 서버가 거절할 때 **같은 문장**이다.
+     * 〔다음 판 · 대표 #d_F8gVAH3dMZEJ〕 세 기기 공용 글(맥 · 아이폰 CheckCore `MessageNoticeText.suspended` — 버그 개선 19d489cf) 그대로.
+     * 1:1 · 그룹 대화방([TeamChatText.suspended])이 이 한 글을 쓴다.
+     */
+    const val suspended = "이용이 잠시 멈춘 계정이에요"
+    /**
+     * 금칙어(`forbidden_word` — group 모드). 초안은 입력칸에 남는다. 〔다음 판 · 대표 #d_F8gVAH3dMZEJ〕 세 기기 공용 글(CheckCore 19d489cf) 그대로.
+     * 1:1 · 그룹 대화방([TeamChatText.forbiddenWord]) · 확성기([MegaphoneText.forbiddenWord])가 이 한 글을 쓴다.
+     */
+    const val forbiddenWord = "쓸 수 없는 낱말이 들어 있어요"
     /** group 모드의 `invalid` 인데 그 상대가 읽기만(can_send=false)이다 — 그룹 밖은 '없는 사람'으로 답한다(SF-01). */
     const val notSameGroup = "같은 그룹이 아니라서 보낼 수 없어요"
 

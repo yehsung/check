@@ -35,6 +35,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.yehsung.aingcheck.ui.screens.groups.GroupListHeader
+import com.yehsung.aingcheck.core.rules.text.TeamChatText
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -112,6 +115,11 @@ fun MessagesListScreen(
     modifier: Modifier = Modifier,
     /** 〔판 10 · WP-12〕 목록 맨 위(제목 바로 밑) 절 — 조립이 '그룹 대화방' 절(TeamChatListSection)을 넣는다. 없으면 판 9 그림 그대로. */
     topSection: (@Composable () -> Unit)? = null,
+    /**
+     * 〔다음 판 · 아이폰 HANDOFF-group-chat-placement-1201〕 대화방 스토어 — 대화방 묶음이 서면(방 하나 이상) [모두 읽음]이 묶음 **위**로 올라가 1:1 과
+     * 대화방을 함께 읽음으로 두고, 1:1 묶음에 '1:1 대화' 머리가 붙는다 · 부제의 안 읽은 수에 대화방 몫(알림 끈 방 포함)을 더한다. 없으면 판 10 그대로.
+     */
+    groupChat: TeamChatStore? = null,
 ) {
     val colors = AingTheme.colors
     DisposableEffect(store) {
@@ -124,18 +132,39 @@ fun MessagesListScreen(
     // 집중 중인 상대는 **한 번** 받아 줄마다 묻는다 — 출처는 [보내기] 잠금과 같은 MessagesStore.focusedPeerIDs 하나다(차단 거르기도 거기서).
     val focused = store.focusedPeerIDs
     val scope = rememberCoroutineScope()
+    val groupRooms = groupChat?.rooms.orEmpty()
+    val groupSectionShows = topSection != null && groupRooms.isNotEmpty()
+    val roomsUnread = groupRooms.sumOf { maxOf(0L, it.unread) }
+    val markAll = {
+        store.markAllConversationsRead()
+        groupChat?.markAllRoomsRead()
+        Unit
+    }
 
     Box(modifier.fillMaxSize().background(colors.background).testTag(MessagesTags.LIST_SCREEN), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth()) {
             item("title") {
                 ListTitleBar(
-                    subtitle = MessagesListRules.subtitle(store.badgeCount),
+                    subtitle = MessagesListRules.subtitle(store.badgeCount + roomsUnread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
                     onMegaphone = onMegaphone,
                     onNewConversation = onNewConversation,
                     megaphoneOff = rememberMegaphoneEntryBlock(store),
                 )
             }
+            // 〔다음 판〕 대화방 묶음이 서면 [모두 읽음]은 묶음 위 — 1:1 과 대화방을 함께 읽음으로(아이폰 1.0.20 B안 ④ · 명세 11-1).
+            if (groupSectionShows && (store.sortUnreadPeerIDs.isNotEmpty() || roomsUnread > 0)) {
+                item("mark-all-read-top") { MarkAllReadRow(markAll) }
+            }
             topSection?.let { section -> item("team-chat") { section() } } // 〔WP-12〕 그룹 대화방 절(B안 — 메시지 탭 맨 위)
+            if (groupSectionShows) {
+                item("direct-header") {
+                    GroupListHeader(
+                        TeamChatText.directSectionTitle,
+                        modifier = Modifier.padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, top = 14.dp, bottom = 6.dp)
+                            .testTag(MessagesTags.DIRECT_HEADER),
+                    )
+                }
+            }
             // 내가 집중 중이면 목록 위 한 줄 — 입력줄 사유 · 서버 거절과 같은 문장("맥에서 집중을 끄면 보낼 수 있어요"). 맥에서 끈 값을 받으면
             // 스스로 사라진다(목록이 설 때 · 앞으로 올 때 · 켜짐일 때 60초 틱이 내 집중을 다시 묻는다 — MessagesStore.myFocusMode).
             // 〔판 10 · WP-17〕 이 폰에서 끌 수 있으면(set_focus_mode 가 있는 서버) 입력줄과 같은 '집중을 끄면 보낼 수 있어요 [끄기]' 줄이다.
@@ -176,15 +205,9 @@ fun MessagesListScreen(
                 }
             } else {
                 // 판 8 [모두 읽음](폰 1.0.18 · 맥 0.3.81 — 대표 결정 11-10) — 안 읽은 대화(메시지 ∪ 찌르기)가 있을 때만. 목록 머리 오른쪽 작은 단추.
-                if (store.sortUnreadPeerIDs.isNotEmpty()) {
-                    item("mark-all-read") {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin).padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
-                            AingButton(
-                                MessagesListText.markAllRead, onClick = { store.markAllConversationsRead() },
-                                modifier = Modifier.testTag(MessagesTags.MARK_ALL_READ), kind = AingButtonKind.Tinted, size = AingButtonSize.Sm,
-                            )
-                        }
-                    }
+                // 〔다음 판〕 대화방 묶음이 서면 위(묶음 위)로 올라갔다 — 여기엔 두지 않는다.
+                if (!groupSectionShows && store.sortUnreadPeerIDs.isNotEmpty()) {
+                    item("mark-all-read") { MarkAllReadRow(markAll) }
                 }
                 itemsIndexed(rows, key = { _, row -> "row-${row.id}" }) { index, row ->
                     ThreadRowCard(row, presence.peers[row.peerUserID], row.peerUserID in focused, index, rows.size) { onOpen(row.peerUserID) }
@@ -287,6 +310,17 @@ private val THREAD_AVATAR = 48.dp
  * 목록 한 줄(시안 B `.b-thread-row`). 값은 전부 MessagesThreadItem 이 미리 정한다 — 이 뷰는 조건을 세지 않는다.
  * [isFocused] = 상대가 집중 중(`MessagesStore.focusedPeerIDs`) — 이름 뒤 '집중' 칩 · TalkBack 한 마디. 줄은 그대로 눌려 대화가 열린다(대표 답 "대화는 열고 보내기만 막기").
  */
+/** [모두 읽음] 줄 — 목록 머리 오른쪽 작은 단추(판 8). 대화방 묶음이 서면 묶음 위에 선다. */
+@Composable
+private fun MarkAllReadRow(onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin).padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+        AingButton(
+            MessagesListText.markAllRead, onClick = onClick,
+            modifier = Modifier.testTag(MessagesTags.MARK_ALL_READ), kind = AingButtonKind.Tinted, size = AingButtonSize.Sm,
+        )
+    }
+}
+
 @Composable
 fun MessagesThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, isFocused: Boolean, onClick: () -> Unit) {
     val colors = AingTheme.colors

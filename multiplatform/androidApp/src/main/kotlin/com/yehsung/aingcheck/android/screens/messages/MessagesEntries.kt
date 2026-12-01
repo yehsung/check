@@ -100,6 +100,7 @@ fun MessagesListEntry(store: MessagesStore, open: (Any) -> Unit, modifier: Modif
         onMegaphone = { open(Dest.MegaphoneSheet) },
         modifier = modifier,
         topSection = teamChat?.let { chat -> { TeamChatListSection(chat, onOpen = { teamId -> open(Dest.TeamChat(teamId)) }) } },
+        groupChat = teamChat,
     )
 }
 

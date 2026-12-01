@@ -273,8 +273,9 @@ class TeamChatStore(
                     name = g.name?.takeIf { it.isNotEmpty() } ?: TeamChatText.unnamedGroup,
                     unread = unreadCount(g.teamId),
                     muted = isEffectivelyMuted(g.teamId),
-                    preview = TeamChatText.preview(last?.fromDisplayName, last?.preview),
+                    preview = TeamChatText.preview(last?.fromDisplayName, last?.preview, mine = last?.mine == true),
                     timeText = last?.createdAt?.let(SwiftISO8601::parse)?.let { MessagesListRules.timeText(it, now) },
+                    memberCount = g.memberCount,
                 )
             }
         }
@@ -537,6 +538,31 @@ class TeamChatStore(
         val upTo = TeamChatRules.maxID(messages) ?: return
         if (upTo <= (lastMarked[teamID] ?: Long.MIN_VALUE)) return
         lastMarked[teamID] = upTo
+        sendMarkRead(teamID, upTo)
+    }
+
+    /**
+     * 〔다음 판 · 아이폰 HANDOFF-group-chat-placement-1201 [모두 읽음]〕 메시지 탭 [모두 읽음]의 대화방 몫 — 안 읽은 글이 있는 방마다 그 방 마지막 글
+     * (`team_chat_unread.last.message_id`)까지 읽음 커서를 옮긴다(`team_chat_mark_read` · 앞으로만 · 방 하나에 한 번). 화면 수는 곧바로 0 이고, 서버가
+     * 거절하거나 끊기면 커서를 되돌리고 안 읽은 수를 다시 묻는다(사라진 수가 돌아온다). 마지막 글을 모르는 방은 건너뛴다. 부른 방 수를 돌려준다.
+     */
+    fun markAllRoomsRead(): Int {
+        if (!gateOpen) return 0
+        var count = 0
+        for (room in rooms) {
+            if (room.unread <= 0) continue
+            val upTo = ownedUnread[room.teamID]?.last?.messageId ?: continue
+            if (upTo <= (lastMarked[room.teamID] ?: Long.MIN_VALUE)) continue
+            lastMarked[room.teamID] = upTo
+            unreadItems[room.teamID]?.let { item -> unreadItems = unreadItems + (room.teamID to item.copy(unread = 0)) }
+            sendMarkRead(room.teamID, upTo, refreshOnFailure = true)
+            count += 1
+        }
+        return count
+    }
+
+    /** `team_chat_mark_read` 한 번(커서는 부른 쪽이 [lastMarked] 에 이미 적었다). [refreshOnFailure] = 실패하면 안 읽은 수를 다시 묻는다([모두 읽음]). */
+    private fun sendMarkRead(teamID: String, upTo: Long, refreshOnFailure: Boolean = false) {
         val generation = context.generation
         val reset = resetGeneration
         val service = context.service
@@ -546,12 +572,14 @@ class TeamChatStore(
                 if (!isCurrent(generation, reset)) return@launch
                 if (response != null && RPCStatus.isOK(response.status)) {
                     unreadItems[teamID]?.let { item -> unreadItems = unreadItems + (teamID to item.copy(unread = 0)) }
-                } else if (lastMarked[teamID] == upTo) {
-                    lastMarked.remove(teamID)
+                } else {
+                    if (lastMarked[teamID] == upTo) lastMarked.remove(teamID)
+                    if (refreshOnFailure) refreshUnread()
                 }
             } catch (e: Throwable) {
                 if (!isCurrent(generation, reset)) return@launch
                 if (lastMarked[teamID] == upTo) lastMarked.remove(teamID)
+                if (refreshOnFailure) refreshUnread()
             }
         }
     }

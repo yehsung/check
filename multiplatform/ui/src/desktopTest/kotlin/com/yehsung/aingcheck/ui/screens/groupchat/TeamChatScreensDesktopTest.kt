@@ -21,6 +21,10 @@ import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.session.app.ServerGate
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
+import com.yehsung.aingcheck.ui.screens.messages.MessagesTags
+import com.yehsung.aingcheck.ui.screens.messages.MessagesListScreen
+import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenTestCollation
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
@@ -230,6 +234,40 @@ class TeamChatScreensDesktopTest {
             onNodeWithTag(TeamChatTags.roomTime("team-1"), useUnmergedTree = true).assertExists()
             onNodeWithText("13:58", useUnmergedTree = true).assertExists() // 데모 시계 2026-09-17 14:05 KST — 오늘이면 시:분
         }
+    }
+
+    // 〔다음 판 · 아이폰 HANDOFF-group-chat-placement-1201〕 없으면: 대화방 묶음이 서도 [모두 읽음]이 1:1 목록 아래에 남아 대화방을 못 읽음으로 두거나 ·
+    // '1:1 대화' 머리가 없거나 · 줄에 인원 · '나: …' · 묶음 머리 'N개'가 아이폰과 다르다.
+    @Test
+    fun messagesListPutsMarkAllOnTopAndReadsRoomsToo() = runTest {
+        val r = rig(
+            unreadBody = """{"status":"ok","items":[{"team_id":"team-1","unread":2,"last":{"message_id":9,"from_display_name":"나","preview":"안녕","created_at":"2026-09-17T04:58:00Z","mine":true}}]}""",
+        )
+        val messages = MessagesStore(r.h.context, r.h.storeScope, ScreenTestCollation, newLocalID = { "local-1" }, focusSendGate = true)
+        advanceUntilIdle()
+        runComposeUiTest {
+            show {
+                MessagesListScreen(
+                    messages, onOpen = {}, onNewConversation = {}, onMegaphone = {},
+                    topSection = { TeamChatListSection(r.store, onOpen = {}) }, groupChat = r.store,
+                )
+            }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText("나: 안녕", useUnmergedTree = true).assertExists()
+            onNodeWithText("3명", useUnmergedTree = true).assertExists() // team_mine member_count
+            onNodeWithText("1개", useUnmergedTree = true).assertExists()
+            onNodeWithTag(MessagesTags.DIRECT_HEADER).assertExists()
+            val mark = onNodeWithTag(MessagesTags.MARK_ALL_READ).getBoundsInRoot()
+            val section = onNodeWithTag(TeamChatTags.SECTION).getBoundsInRoot()
+            val direct = onNodeWithTag(MessagesTags.DIRECT_HEADER).getBoundsInRoot()
+            assertTrue(mark.bottom <= section.top && section.bottom <= direct.top, "[모두 읽음] → 대화방 묶음 → '1:1 대화'")
+            onNodeWithTag(MessagesTags.MARK_ALL_READ).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+        }
+        assertTrue(r.h.requests.any { it.rpcName == "team_chat_mark_read" && it.bodyText.contains("\"p_up_to\":9") }, "대화방도 마지막 글까지 읽음")
+        assertEquals(0L, r.store.rooms.single().unread)
     }
 
     // 없으면: ⋯ 의 '이 방 알림 끄기'가 서버 값을 안 바꾸거나 · 끈 뒤 머리에 끔 표시가 서지 않는다.

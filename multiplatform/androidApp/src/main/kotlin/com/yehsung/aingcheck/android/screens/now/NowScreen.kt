@@ -14,7 +14,7 @@
 // 근무 중 줄(우리 팀 · 다른 팀)의 이름 뒤 '집중' 칩. 출처는 NowStore.focusedPeerIDs(= 메시지 스토어 집합 그대로 — 폰 조립이 잇는다) 하나다.
 //
 // 〔판 10 · WP-06〕 B안(layout-B.md): 그룹 화면 문이 열리면 제목 아래 칩 줄(그룹 고르기 — 순위 탭과 함께) · 내 카드 아래 고른 그룹 카드(또는 개인 안내
-// 카드 — NowGroupPicker.kt). group 모드의 내 카드는 `my_work_state`(개인은 목표 없는 카드), 무소속 합류 카드는 legacy 에서만 — group 은 개인도 근무를
+// 카드 — NowGroupPicker.kt · 〔다음 판〕 칩 줄 대신 카드 이름 팝업). group 모드의 내 카드는 `my_work_state`(개인은 목표 없는 카드), 무소속 합류 카드는 legacy 에서만 — group 은 개인도 근무를
 // 연다(짝 게이트: PhoneWorkController.showsWorkControl · clockIn 과 이 화면의 갈래 · 단추 enabled). 문이 닫혀 있으면 판 9 모습 그대로다.
 package com.yehsung.aingcheck.android.screens.now
 
@@ -209,11 +209,8 @@ fun NowScreen(
                 Text(NowText.expandedSubtitle(NowFormat.longDate(now), subtitleTeam), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
             }
             if (groupsOpen) {
-                NowGroupChips(
-                    store, profile?.groups.orEmpty(), profile?.selectedGroupID, gate.chatOpen, groupNav, Modifier.padding(top = 4.dp, bottom = 4.dp),
-                    entriesOpen = gate.groupEntriesOpen, teamChat = teamChat,
-                )
-                // 〔판 10〕 그룹 한 줄 알림(나가게 됐어요 · 나왔어요 · 해산했어요 — WP-03 · WP-08 이 GroupsStore.postNotice 로 남긴다). 칩 아래(B안 공지 자리).
+                // 〔다음 판 · 대표 #d_IfKcSmb5GTMo〕 맨 위 그룹 칩 줄은 없다 — 그룹은 아래 그룹 카드의 이름(▾) 팝업으로 고른다.
+                // 〔판 10〕 그룹 한 줄 알림(나가게 됐어요 · 나왔어요 · 해산했어요 — WP-03 · WP-08 이 GroupsStore.postNotice 로 남긴다). 제목 아래(B안 공지 자리).
                 groups?.let { NowGroupNoticeRow(it, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
             }
             // 〔판 10 · WP-17〕 운영자 공지 한 장(두 모드 · 칩 아래 — A-09). 그룹 대상 공지는 내 그룹을 안 뒤에만(소속 고리를 구독해 다시 판정).
@@ -231,7 +228,10 @@ fun NowScreen(
                 val cardModifier = Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)
                 // 〔판 10〕 정지(WP-04)면 [초대] · 개인 카드 단추를 숨긴다 — 그룹 현황 · 대화방 읽기는 그대로(보내기는 방이 끈다).
                 if (selected != null) {
-                    NowGroupCard(store, selected, groupNav, cardModifier, teamChat = teamChat, entriesOpen = gate.groupEntriesOpen, suspended = gate.isSuspended)
+                    NowGroupCard(
+                        store, selected, groupNav, cardModifier, teamChat = teamChat, entriesOpen = gate.groupEntriesOpen, suspended = gate.isSuspended,
+                        groups = profile?.groups.orEmpty(),
+                    )
                 } else {
                     NowPersonalGuideCard(groupNav, cardModifier, entriesOpen = gate.groupEntriesOpen)
                 }

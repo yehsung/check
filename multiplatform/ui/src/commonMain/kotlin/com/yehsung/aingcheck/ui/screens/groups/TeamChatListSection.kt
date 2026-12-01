@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.ui.screens.session.kit.initialOf
+import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatRoomRow
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
@@ -96,12 +98,8 @@ fun TeamChatListSection(store: TeamChatStore, onOpen: (String) -> Unit, modifier
         modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 6.dp).testTag(TeamChatTags.SECTION),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            TeamChatText.sectionTitle,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.label2,
-            modifier = Modifier.padding(start = 4.dp).semantics { heading() },
-        )
+        // 〔다음 판 · 아이폰 그림 ④〕 묶음 머리 '그룹 대화방' · 오른쪽 'N개'(아래 1:1 묶음 머리 '1:1 대화'와 같은 모양 — [GroupListHeader]).
+        GroupListHeader(TeamChatText.sectionTitle, TeamChatText.sectionCount(rooms.size), Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))
         AingCard(padding = 0.dp) {
             rooms.forEachIndexed { index, room ->
                 if (index > 0) HorizontalDivider(color = colors.separator, thickness = AingDimens.hairline, modifier = Modifier.padding(start = 64.dp))
@@ -130,10 +128,8 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 네모 그림(그룹) — 1:1 줄의 둥근 얼굴과 갈린다.
-        Box(Modifier.size(40.dp).background(colors.fill, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-            AingIcon(AppIcon.GroupsFill, null, size = 22.dp, tint = colors.accent)
-        }
+        // 네모 그림(그룹) — 1:1 줄의 둥근 얼굴과 갈린다. 〔다음 판 · 아이폰 GroupBadgeIcon〕 파란 둥근 네모 44dp 안 그룹 이름 첫 글자.
+        GroupBadgeIcon(room.name, 44.dp)
         // 〔다음 판 · 대표 "단체방도 콕/메세지 창으로 위치하게"〕 1:1 대화 줄과 같은 짜임 — 윗줄 이름(+종 꺼짐) · 오른쪽 끝 마지막 글 시각,
         // 아랫줄 마지막 말(이모티콘은 '아잉이 기쁨') · 오른쪽 끝 안 읽은 수.
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -147,6 +143,7 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    room.memberCount?.let { Text(TeamChatText.memberCount(it), style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1) }
                     if (room.muted) AingIcon(AppIcon.NotificationsOff, null, size = 14.dp, tint = colors.label3)
                 }
                 room.timeText?.let {
@@ -168,6 +165,38 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
                 if (room.unread > 0) UnreadBadge(room.unread, room.muted, Modifier.testTag(TeamChatTags.badge(room.teamID)))
             }
         }
+    }
+}
+
+/**
+ * 메시지 탭 묶음 머리 — '그룹 대화방 N개' 와 '1:1 대화' 가 같은 모양(아이폰 `GroupListHeader` — 굵은 큰 글 · 오른쪽 작은 회색 글).
+ * 메시지 목록([com.yehsung.aingcheck.ui.screens.messages.MessagesListScreen])이 1:1 묶음 머리로도 쓴다.
+ */
+@Composable
+fun GroupListHeader(title: String, trailing: String? = null, modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Text(
+            title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.label,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        trailing?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.label2, maxLines = 1) }
+    }
+}
+
+/** 그룹 그림(아이폰 `GroupBadgeIcon`) — 파란 둥근 네모(모서리 = 변의 28%) 안 그룹 이름 첫 글자(흰 굵은 글 · 변의 42%). TalkBack 은 줄 글이 말한다. */
+@Composable
+fun GroupBadgeIcon(name: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    Box(
+        modifier.size(size).background(colors.accentFill, RoundedCornerShape(size * 0.28f)).clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            initialOf(name),
+            style = androidx.compose.ui.text.TextStyle(fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold),
+            color = colors.onAccentFill, maxLines = 1,
+        )
     }
 }
 

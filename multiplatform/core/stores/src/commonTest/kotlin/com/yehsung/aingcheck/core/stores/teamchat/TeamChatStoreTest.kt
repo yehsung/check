@@ -908,6 +908,46 @@ class TeamChatStoreTest {
         assertEquals("어제", e.store.rooms.single().timeText, "1:1 목록과 같은 글꼴(오늘 시:분 · 어제 · 날짜)")
     }
 
+    // 〔다음 판 · 아이폰 [모두 읽음]〕 없으면: 메시지 탭 [모두 읽음]이 대화방을 못 읽음으로 두거나 · 안 읽은 게 없는 방까지 부르거나 · 같은 커서를 두 번 보내거나 ·
+    // 서버가 거절해도 0 으로 남아 안 읽은 글이 사라진다. 내 글 미리보기는 '나: …' · 줄에 인원.
+    @Test
+    fun markAllRoomsReadMovesUnreadRoomsToTheirLastMessage(): Unit = runTest {
+        var unread = """{"status":"ok","items":[{"team_id":"$TEAM_A","unread":2,"last":{"message_id":9,"from_display_name":"가나","preview":"안녕","mine":true}},""" +
+            """{"team_id":"$TEAM_B","unread":0,"last":{"message_id":4,"from_display_name":"다라","preview":"끝"}}]}"""
+        var markReply: Reply = ok()
+        val e = make(teamMine = { mine(group(TEAM_A, "우리 팀"), group(TEAM_B, "둘째")) }, route = { r ->
+            when (r.rpcName) {
+                "team_chat_unread" -> Reply.Json(unread)
+                "team_chat_mark_read" -> markReply
+                else -> null
+            }
+        })
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        assertEquals("나: 안녕", e.store.rooms[0].preview)
+        assertEquals(3L, e.store.rooms[0].memberCount)
+        assertEquals(1, e.store.markAllRoomsRead())
+        assertEquals(listOf(0L, 0L), e.store.rooms.map { it.unread }, "곧바로 0")
+        advanceUntilIdle()
+        assertEquals(1, e.count("team_chat_mark_read"), "안 읽은 게 없는 방은 부르지 않는다")
+        val body = e.body(e.last("team_chat_mark_read"))
+        assertEquals(TEAM_A, body["p_team_id"]!!.jsonPrimitive.content)
+        assertEquals("9", body["p_up_to"]!!.jsonPrimitive.content, "그 방 마지막 글까지")
+        assertEquals(0, e.store.markAllRoomsRead(), "같은 커서를 두 번 보내지 않는다")
+        // 새 글 하나 · 서버가 거절 → 커서를 되돌리고 안 읽은 수를 다시 묻는다(1 이 돌아온다).
+        unread = """{"status":"ok","items":[{"team_id":"$TEAM_A","unread":1,"last":{"message_id":10,"from_display_name":"가나","preview":"또"}}]}"""
+        markReply = Reply.serverDown
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        val unreadCalls = e.count("team_chat_unread")
+        assertEquals(1, e.store.markAllRoomsRead())
+        assertEquals(0L, e.store.rooms[0].unread)
+        advanceUntilIdle()
+        assertEquals(unreadCalls + 1, e.count("team_chat_unread"), "실패하면 다시 센다")
+        assertEquals(1L, e.store.rooms[0].unread)
+        assertEquals("가나: 또", e.store.rooms[0].preview)
+    }
+
     // ---------------------------------------------------------------- 그물 · 로그아웃
 
     // 없으면: 대화방 표를 직접 GET 해(정책 0 → 빈 배열 · 켜는 날 회수) 화면이 비거나 금지 호출 그물에 걸린다.

@@ -1,7 +1,8 @@
 // 화면 자리: layout-B.md(B안) ① 지금 탭 · 계약 server-contract.md §3-2 team_mine · §3-3 team_status_board · my_work_state (g1) · WBS WP-06 시험 줄(UI 스냅숏 · 짝 게이트)
 // 〔판 10 · WP-06〕 지금 탭 group 모드 화면 — 의미 트리로 잰다(픽셀 골든은 켜는 날 전 화면이 그대로라 기존 골든이 판 9 모습을 지킨다):
-//  · 그룹 카드: 칩 줄(그룹이 있으면 그룹 칩 · '개인' 칩 없음 · [+ 그룹]) · 이름 · 배지 · [대화방 n][초대][순위] · 톱니 · 카드/단추가 등록된 목적지를 연다.
-//  · 개인 카드: [개인][+ 그룹] · 안내 카드 [만들기][찾기][코드] · 목표 없는 내 카드(연필 · % 없음) · 근무 단추가 켜져 있다(짝 게이트 — 실제 PhoneWorkController).
+//  · 그룹 카드: 〔다음 판 · 대표 #d_IfKcSmb5GTMo〕 맨 위 칩 줄 없음 — 카드 첫 줄 이름(▾) 팝업(내 그룹 · 고른 그룹 체크 · '+ 그룹')으로 고른다 ·
+//    이름 · 배지 · [대화방 n][초대][순위] · 톱니 · 카드/단추가 등록된 목적지를 연다.
+//  · 개인 카드: 칩 · 팝업 없음 · 안내 카드 [만들기][찾기][코드] · 목표 없는 내 카드(연필 · % 없음) · 근무 단추가 켜져 있다(짝 게이트 — 실제 PhoneWorkController).
 //  · 그룹장 연필 있음 / 그룹원 · 운영자 관리 그룹 연필 없음 · 운영자 관리 그룹은 [초대] 없음.
 //  · legacy(문 닫힘): 칩 · 카드가 없다(판 9 모습).
 // 〔합친 뒤〕 [초대] → WP-08 초대 시트(역할표 그대로 — invite_by_members 그룹원도) · [대화방 n] = WP-12 입구 단추(대화방 스토어의 안 읽은 수 — 칩과 같은 값) ·
@@ -84,6 +85,22 @@ import java.io.File
 import java.nio.file.Files
 import java.util.Base64
 import java.util.concurrent.Executors
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.test.espresso.Espresso
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -263,11 +280,24 @@ class NowGroupScreenTest {
         load()
         assertTrue(store.groupsOpen)
         show {
-            onNodeWithTag(NowGroupTags.CHIPS).assertExists()
-            onNodeWithTag(NowGroupTags.PERSONAL_CHIP).assertDoesNotExist() // 그룹이 있으면 '개인' 칩 뺌
-            onNodeWithTag(NowGroupTags.chip("g-1")).assertIsSelected()
-            onNodeWithTag(NowGroupTags.chip("g-2")).assertIsNotSelected()
-            onNodeWithTag(NowGroupTags.ADD_CHIP).assertExists()
+            onNodeWithTag(OLD_CHIPS).assertDoesNotExist() // 〔다음 판〕 맨 위 칩 줄 없음
+            onNodeWithTag(NowGroupTags.PICKER).assert(hasContentDescription("주말 스터디")).assert(hasClickLabel(NowText.pickerHint))
+            onNodeWithTag(NowGroupTags.PICKER_MENU).assertDoesNotExist() // 누르기 전엔 팝업 없음
+            onNodeWithTag(NowGroupTags.PICKER).performClick()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.pickerItem("g-1")).assertIsSelected()
+            onNodeWithTag(NowGroupTags.pickerItem("g-2")).assertIsNotSelected()
+            onNodeWithTag(NowGroupTags.PICKER_ADD).assertExists()
+            assertEquals(
+                "팝업 차례 = team_mine 순서 → '+ 그룹'(아이폰 pickerEntries)",
+                listOf(NowGroupTags.pickerItem("g-1"), NowGroupTags.pickerItem("g-2"), NowGroupTags.PICKER_ADD),
+                onAllNodes(hasTestTagStartingWith("now-group-picker-")).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+                    .filter { it != NowGroupTags.PICKER_MENU },
+            )
+            onNodeWithText("소마 15기 12").assertDoesNotExist() // 팝업 줄은 이름만(인원 · 안 읽은 수 없음)
+            Espresso.pressBack()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.PICKER_MENU).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertExists()
             onNodeWithText("그룹장").assertExists()
             onNodeWithText("1명 근무 중 · 다나").assertExists() // 보이는 근무 중 그룹원
@@ -285,17 +315,28 @@ class NowGroupScreenTest {
             onNodeWithTag(NowGroupTags.GROUP_INVITE).performClick()
             onNodeWithTag(NowGroupTags.GROUP_RANKING).performClick()
             onNodeWithTag(NowGroupTags.GROUP_SETTINGS).performClick()
-            onNodeWithTag(NowGroupTags.ADD_CHIP).performClick()
+            onNodeWithTag(NowGroupTags.PICKER).performClick()
             waitForIdle()
+            onNodeWithTag(NowGroupTags.PICKER_ADD).performClick()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.PICKER_MENU).assertDoesNotExist() // 고르면 닫힌다
             // [초대] = 그 그룹의 초대 시트(공유 시트는 시트 안 [초대 링크 보내기] — 서버 링크 그대로, ◇38).
             assertEquals(listOf("chat:g-1", "invite:g-1", "rankings", "settings:g-1", "groups"), opened)
 
-            // 칩으로 소마 15기(운영자 관리 · 그룹원)를 고른다 → 연필 없음 · [초대] 없음 · 배지 '운영자 관리'.
-            onNodeWithTag(NowGroupTags.chip("g-2")).performClick()
+            // 이름 팝업으로 소마 15기(운영자 관리 · 그룹원)를 고른다 → 카드 이름이 바뀜 · 연필 없음 · [초대] 없음 · 배지 '운영자 관리'.
+            onNodeWithTag(NowGroupTags.PICKER).performClick()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.pickerItem("g-2")).performClick()
             waitForIdle()
             runBlocking(dispatcher) { withTimeout(10_000) { while (store.membership?.teamID != "g-2" || store.isRefreshing) delay(10) } }
             waitForIdle()
-            onNodeWithTag(NowGroupTags.chip("g-2")).assertIsSelected()
+            onNodeWithTag(NowGroupTags.PICKER).assert(hasContentDescription("소마 15기"))
+            onNodeWithTag(NowGroupTags.PICKER).performClick()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.pickerItem("g-2")).assertIsSelected()
+            onNodeWithTag(NowGroupTags.pickerItem("g-1")).assertIsNotSelected()
+            Espresso.pressBack()
+            waitForIdle()
             onNodeWithText("운영자 관리").assertExists()
             onNodeWithTag(NowGroupTags.GROUP_INVITE).assertDoesNotExist()
             onNodeWithTag(NowTags.EDIT_GOAL).assertDoesNotExist()
@@ -310,11 +351,13 @@ class NowGroupScreenTest {
         load()
         show {
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertExists()
-            onNodeWithTag(NowGroupTags.chip("g-1")).assertIsSelected() // 그룹 하나도 칩으로 선다(B안 '[그룹A n] [+ 그룹]')
-            onNodeWithTag(NowGroupTags.PERSONAL_CHIP).assertDoesNotExist()
-            onNodeWithTag(NowGroupTags.ADD_CHIP).assertExists()
             onNodeWithTag(NowTags.EDIT_GOAL).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.GROUP_INVITE).assertDoesNotExist() // 그룹원 · 코드 없음
+            // 그룹이 하나여도 같은 팝업(그 그룹 체크 + '+ 그룹' — 아이폰 · 맥과 같음).
+            onNodeWithTag(NowGroupTags.PICKER).performClick()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.pickerItem("g-1")).assertIsSelected()
+            onNodeWithTag(NowGroupTags.PICKER_ADD).assertExists()
         }
     }
 
@@ -354,7 +397,6 @@ class NowGroupScreenTest {
             runBlocking(dispatcher) { withTimeout(10_000) { teamChat.refreshUnread()?.join() } }
             waitForIdle()
             onNodeWithTag(TeamChatTags.entry("g-1")).assert(hasContentDescription(TeamChatText.rowAccessibility("주말 스터디", 7, false)))
-            onNodeWithTag(NowGroupTags.chip("g-1")).assert(hasContentDescription(NowText.groupChipSpoken("주말 스터디", 7)))
             onNodeWithTag(NowGroupTags.GROUP_INVITE).performClick()
             onNodeWithTag(TeamChatTags.entry("g-1")).performClick()
             waitForIdle()
@@ -418,9 +460,6 @@ class NowGroupScreenTest {
         assertTrue(session.serverGate.isSuspended)
         assertFalse("정지면 목표 연필 없음(관리 입구)", store.canEditGoal)
         show {
-            onNodeWithTag(NowGroupTags.CHIPS).assertExists()
-            onNodeWithTag(NowGroupTags.chip("g-1")).assertIsSelected() // 그룹 고르기 · 현황 읽기는 그대로
-            onNodeWithTag(NowGroupTags.ADD_CHIP).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertExists()
             onNodeWithText("1명 근무 중 · 다나").assertExists()
             onNodeWithTag(NowGroupTags.GROUP_INVITE).assertDoesNotExist()
@@ -428,6 +467,11 @@ class NowGroupScreenTest {
             onNodeWithTag(TeamChatTags.entry("g-1")).assertExists() // 대화방 읽기는 연다 — 보내기는 방이 끈다(WP-12)
             onNodeWithTag(NowGroupTags.GROUP_RANKING).assertExists()
             onNodeWithTag(NowGroupTags.GROUP_SETTINGS).assertExists() // 나에게만 적용 · 나가기(WP-08 이 관리 몫을 숨긴다)
+            // 그룹 고르기 · 현황 읽기는 그대로 — 팝업에 '+ 그룹'만 없다.
+            onNodeWithTag(NowGroupTags.PICKER).performClick()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.pickerItem("g-1")).assertIsSelected()
+            onNodeWithTag(NowGroupTags.PICKER_ADD).assertDoesNotExist()
         }
     }
 
@@ -439,8 +483,8 @@ class NowGroupScreenTest {
         teams = emptyList()
         load()
         show {
-            onNodeWithTag(NowGroupTags.PERSONAL_CHIP).assertIsSelected()
-            onNodeWithTag(NowGroupTags.ADD_CHIP).assertDoesNotExist()
+            onNodeWithTag(OLD_CHIPS).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.PICKER).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.PERSONAL_CARD).assertExists()
             onNodeWithTag(NowGroupTags.PERSONAL_CREATE).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.PERSONAL_FIND).assertDoesNotExist()
@@ -459,8 +503,8 @@ class NowGroupScreenTest {
         assertTrue(store.isPersonal)
         assertTrue("짝 게이트(스토어): 개인도 근무 단추", controller.showsWorkControl)
         show {
-            onNodeWithTag(NowGroupTags.PERSONAL_CHIP).assertIsSelected()
-            onNodeWithTag(NowGroupTags.ADD_CHIP).assertExists()
+            onNodeWithTag(OLD_CHIPS).assertDoesNotExist() // 〔다음 판〕 그룹 0 — 칩 · 팝업 없이 '혼자서도 돼요' 카드가 만들기 · 찾기 · 코드를 든다
+            onNodeWithTag(NowGroupTags.PICKER).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.PERSONAL_CARD).assertExists()
             onNodeWithText(NowText.personalGuideTitle).assertExists()
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertDoesNotExist()
@@ -485,7 +529,7 @@ class NowGroupScreenTest {
         groups.postNotice(GroupManageText.leftNotice("점심반")) // legacy 에서는 그룹이 보이지 않는다 — 한 줄도 서지 않는다
         show {
             onNodeWithTag(NowGroupTags.NOTICE).assertDoesNotExist()
-            onNodeWithTag(NowGroupTags.CHIPS).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.PICKER).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.PERSONAL_CARD).assertDoesNotExist()
             onNodeWithTag(NowTags.EDIT_GOAL).assertExists() // 판 9 — 팀원 누구나 연필
@@ -493,7 +537,49 @@ class NowGroupScreenTest {
         }
     }
 
+    /**
+     * 증거(대표 #d_IfKcSmb5GTMo 전후 화면) — AINGCHECK_EVIDENCE_DIR 이 있을 때만 PNG 를 쓴다(없으면 그려 보기만 · 판정 없음).
+     * 이름표 AINGCHECK_EVIDENCE_LABEL(before · after). 그룹 이름 고르기 단추가 있으면 눌러 팝업도 따로 찍고 단추 자리(dp)를 적는다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun evidenceNowGroupHeader() {
+        teams = listOf(
+            group("g-1", "주말 스터디", role = "owner", unread = 3, inviteCode = "ABCD2345"),
+            group("g-2", "소마 15기", role = "member", adminManaged = true, unread = 12),
+        )
+        load()
+        val dir = System.getenv("AINGCHECK_EVIDENCE_DIR")?.let(::File)
+        val label = System.getenv("AINGCHECK_EVIDENCE_LABEL") ?: "shot"
+        runComposeUiTest {
+            setContent { AingTheme(dark = false) { Box(Modifier.size(360.dp, 800.dp).testTag("evidence-root")) { nowScreen() } } }
+            waitForIdle()
+            fun save(node: SemanticsNodeInteraction, name: String) {
+                val d = dir ?: return
+                d.mkdirs()
+                val bitmap = node.captureToImage().asAndroidBitmap()
+                File(d, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            save(onNodeWithTag("evidence-root"), "now-group-$label.png")
+            if (onAllNodesWithTag(NowGroupTags.PICKER).fetchSemanticsNodes().isNotEmpty()) {
+                val b = onNodeWithTag(NowGroupTags.PICKER).getBoundsInRoot()
+                onNodeWithTag(NowGroupTags.PICKER).performClick()
+                waitForIdle()
+                save(onNodeWithTag(NowGroupTags.PICKER_MENU), "now-group-$label-menu.png")
+                dir?.let { File(it, "now-group-$label-anchor.txt").writeText("${b.left.value} ${b.top.value} ${b.right.value} ${b.bottom.value}") }
+            }
+        }
+    }
+
+    private fun hasClickLabel(label: String) =
+        SemanticsMatcher("click label $label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
+
+    private fun hasTestTagStartingWith(prefix: String) =
+        SemanticsMatcher("testTag starts with $prefix") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true }
+
     private companion object {
+        /** 판 10 칩 줄 표식(지운 것 — 다시 서지 않는지 잰다). */
+        const val OLD_CHIPS = "now-group-chips"
         const val MISSING = ServerModeFixtures.teamMineMissingBody
         val SUSPENDED_BOOTSTRAP: String = ServerModeFixtures.appBootstrapGroup
             .replace("\"suspended\":null", "\"suspended\":{\"until\":\"2026-12-08T00:00:00+00:00\",\"reason\":\"spam\"}")

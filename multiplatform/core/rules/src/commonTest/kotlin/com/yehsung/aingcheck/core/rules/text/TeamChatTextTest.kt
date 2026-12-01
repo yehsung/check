@@ -116,6 +116,16 @@ class TeamChatTextTest {
         assertEquals("가: [아잉:없는것]", TeamChatText.preview("가", "[아잉:없는것]"))
     }
 
+    // 〔다음 판 · 아이폰 대화방 줄〕 없으면: 내 글 미리보기가 내 별명으로 보이거나(아이폰 · 맥은 '나: …') · 빈 방 글이 아이폰과 다르다.
+    @Test
+    fun previewUsesMeForMyOwnLastMessage() {
+        assertEquals("나: 안녕", TeamChatText.preview("새벽", "안녕", mine = true))
+        assertEquals("나: 아잉이 기쁨", TeamChatText.preview("새벽", "[아잉:기쁨]", mine = true))
+        assertEquals("아직 글이 없어요 · 첫 인사를 남겨 보세요", TeamChatText.preview("새벽", null, mine = true))
+        assertEquals("2개", TeamChatText.sectionCount(2))
+        assertEquals("80명", TeamChatText.memberCount(80))
+    }
+
     // 〔다듬기 3〕 대화방 글 신고는 그룹 길 신고 표 그대로(아이폰 1.0.20) — 제목 '이 글을 신고할까요?' · 1:1 접수 문구('신고를 접수했어요 …')가 아니다.
     @Test
     fun reportStatuses() {

@@ -32,7 +32,15 @@ object TeamChatText {
     const val sectionTitle = "그룹 대화방"
     const val entryButton = "대화방"
     const val mutedMarker = "알림 끔"
-    const val emptyPreview = "아직 글이 없어요"
+    /** 〔다음 판 · 아이폰 HANDOFF-group-chat-placement-1201〕 글이 없는 방 줄(아이폰 `GroupsText.roomEmpty` 와 같은 글). */
+    const val emptyPreview = "아직 글이 없어요 · 첫 인사를 남겨 보세요"
+    /** 메시지 탭 묶음 머리 — '그룹 대화방 N개' 아래 '1:1 대화'(아이폰 그림 ④). */
+    const val directSectionTitle = "1:1 대화"
+    fun sectionCount(count: Int): String = "${count}개"
+    /** 방 줄 이름 뒤 인원('6명'). */
+    fun memberCount(count: Long): String = "${count}명"
+    /** 내 글 미리보기 머리('나: …' — 서버 `last.mine`). */
+    const val mePrefix = "나"
     const val unnamedGroup = "이름 없는 그룹"
 
     /** 대화방 줄 TalkBack 한 문장(이름 · 안 읽은 수 · 알림 끔). */
@@ -44,9 +52,11 @@ object TeamChatText {
     }
 
     /** 줄 꼬리 미리보기: 서버가 지은 글(`last` — 탈퇴한 사람은 서버가 '탈퇴한 사용자'로 준다)을 그대로 — 클라는 글자를 짓지 않는다. */
-    fun preview(fromDisplayName: String?, preview: String?): String {
+    fun preview(fromDisplayName: String?, preview: String?, mine: Boolean = false): String {
         // 〔다음 판 · 아잉이 이모티콘〕 서버 미리보기는 본문 앞 40자 날것이다 — 토큰이면 1:1 목록처럼 "아잉이 기쁨"(그 밖의 글은 원문 그대로).
         val body = preview?.takeIf { it.isNotEmpty() }?.let(AingStickerText::preview) ?: return emptyPreview
+        // 〔다음 판 · G10 last.mine〕 내 글이면 내 별명 대신 '나'(아이폰 · 맥과 같은 미리보기).
+        if (mine) return "$mePrefix: $body"
         val name = fromDisplayName?.takeIf { it.isNotEmpty() } ?: return body
         return "$name: $body"
     }

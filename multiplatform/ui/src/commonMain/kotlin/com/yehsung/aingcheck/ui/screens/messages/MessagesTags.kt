@@ -28,6 +28,8 @@ object MessagesTags {
     const val COUNTER = "composer-counter"
     const val SEND_NOTICE = "composer-send-notice"
     const val STICKER_BUTTON = "composer-sticker"
+    /** 〔다음 판〕 대화방 묶음 아래 1:1 묶음 머리('1:1 대화'). */
+    const val DIRECT_HEADER = "messages-direct-header"
     fun stickerCell(raw: String): String = "sticker-cell-$raw"
     const val STICKER_SHEET = "sticker-sheet"
 

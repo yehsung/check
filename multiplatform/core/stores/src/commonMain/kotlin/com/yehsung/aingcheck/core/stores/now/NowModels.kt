@@ -204,6 +204,8 @@ object NowText {
     const val personalChip = "개인"
     const val addGroupChip = "그룹"
     const val addGroupChipLabel = "그룹 더하기"
+    /** 〔다음 판〕 카드 그룹 이름(▾) 단추의 누르기 설명(TalkBack — 아이폰 `GroupsText.pickerHint`). */
+    const val pickerHint = "그룹 바꾸기"
 
     /** 칩 톡백 "소마 15기, 안 읽은 대화 12개". */
     fun groupChipSpoken(name: String, unread: Long): String = if (unread > 0) "$name, 안 읽은 대화 ${unread}개" else name

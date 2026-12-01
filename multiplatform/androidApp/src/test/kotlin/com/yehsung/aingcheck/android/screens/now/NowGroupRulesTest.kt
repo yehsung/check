@@ -4,6 +4,7 @@
 // [+ 그룹] 은 정지면 없음(WP-04 groupEntriesOpen).
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.core.stores.now.NowText
 import com.yehsung.aingcheck.core.wire.models.GroupInvite
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import org.junit.Test
@@ -14,13 +15,19 @@ import kotlin.test.assertTrue
 class NowGroupRulesTest {
     private val link = "https://aing-check.vercel.app/g/ABCD2345"
 
+    // 〔다음 판 · 대표 #d_IfKcSmb5GTMo〕 없으면: 팝업 줄 차례가 아이폰 · 맥과 다르거나(team_mine 순서 → '+ 그룹') · 고른 그룹 체크가 틀리거나 ·
+    // 그룹 하나일 때 팝업이 없거나 · 그룹 0 인데 빈 팝업이 선다.
     @Test
-    fun chipsShowForAnyGroupAndPersonalOnlyWithoutGroups() {
-        val one = listOf(GroupSummary("g-1", name = "주말 스터디"))
-        assertTrue(NowGroupRules.showsGroupChips(one))
-        assertFalse(NowGroupRules.showsPersonalChip(one))
-        assertFalse(NowGroupRules.showsGroupChips(emptyList()))
-        assertTrue(NowGroupRules.showsPersonalChip(emptyList()))
+    fun pickerEntriesFollowTeamMineOrderThenAddGroup() {
+        val a = GroupSummary("g-a", name = "주말 스터디")
+        val b = GroupSummary("g-b", name = "")
+        assertEquals(
+            listOf(NowGroupPickerEntry.Group("g-a", "주말 스터디", true), NowGroupPickerEntry.Group("g-b", NowText.unnamedGroup, false), NowGroupPickerEntry.AddGroup),
+            NowGroupRules.pickerEntries(listOf(a, b), "g-a", entriesOpen = true),
+        )
+        assertEquals(listOf(NowGroupPickerEntry.Group("g-a", "주말 스터디", true), NowGroupPickerEntry.AddGroup), NowGroupRules.pickerEntries(listOf(a), "g-a", true), "하나여도 같은 팝업")
+        assertEquals(emptyList(), NowGroupRules.pickerEntries(emptyList(), null, true), "0개면 팝업 없음")
+        assertEquals(listOf(false, false), NowGroupRules.pickerEntries(listOf(a, b), null, true).filterIsInstance<NowGroupPickerEntry.Group>().map { it.isSelected }, "고른 것 없음")
     }
 
     @Test
@@ -44,15 +51,13 @@ class NowGroupRulesTest {
     }
 
     @Test
-    fun addChipHidesWhenEntriesAreClosed() {
-        assertTrue(NowGroupRules.showsAddChip(entriesOpen = true))
-        assertFalse(NowGroupRules.showsAddChip(entriesOpen = false), "정지면 [+ 그룹] 없음")
-    }
-
-    @Test
-    fun unreadWithoutChatStoreFallsBackToTeamMine() {
-        val group = GroupSummary("g-1", chatUnread = 3)
-        assertEquals(3L, NowGroupRules.unread(group, chatOpen = true, teamChat = null))
-        assertEquals(0L, NowGroupRules.unread(group, chatOpen = false, teamChat = null), "대화방 문이 닫히면 0")
+    fun addGroupHidesWhenEntriesAreClosed() {
+        assertTrue(NowGroupRules.showsAddGroup(entriesOpen = true))
+        assertFalse(NowGroupRules.showsAddGroup(entriesOpen = false), "정지면 [+ 그룹] 없음")
+        assertEquals(
+            listOf(NowGroupPickerEntry.Group("g-a", "주말 스터디", true)),
+            NowGroupRules.pickerEntries(listOf(GroupSummary("g-a", name = "주말 스터디")), "g-a", entriesOpen = false),
+            "정지면 팝업에 '+ 그룹' 없음(그룹 고르기는 그대로)",
+        )
     }
 }

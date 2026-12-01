@@ -1,14 +1,13 @@
 // 화면 자리: layout-B.md(B안 — 대표 #d_JTKIs4okxaxt "탭 그대로, 지금 탭에서 그룹 고르기(보완 포함)") ① 지금 탭 · 계약 server-contract.md §3-2 team_mine · §3-3 team_status_board (g1)
 //
-// 〔판 10 · WP-06〕 지금 탭 머리의 그룹 몫 — 칩 줄(그룹 고르기) · 고른 그룹 카드 · 개인 안내 카드. 그룹 화면 문(`mode == group ∧ features.groups_ui`)이 닫혀
+// 〔판 10 · WP-06〕 지금 탭 머리의 그룹 몫 — 고른 그룹 카드 · 개인 안내 카드. 〔다음 판 · 대표 #d_IfKcSmb5GTMo〕 맨 위 칩 줄은 없앴다 — 그룹은 카드 첫 줄
+// 이름(▾)을 눌러 뜨는 팝업으로 고른다(아이폰 HANDOFF-group-picker-1201.md · 맥과 같은 모양). 그룹 화면 문(`mode == group ∧ features.groups_ui`)이 닫혀
 // 있으면 이 파일의 무엇도 그리지 않는다(켜는 날 전 = 판 9 모습 그대로). 칩 고르기는 순위 탭과 함께 움직인다(값의 주인은 세션 — NowStore.selectGroup).
 // 그룹 화면 몸통(목록 · 상세 · 설정 · 초대 · 대화방)은 다른 WP 의 목적지다 — 여기서는 등록된 목적지로 여는 입구만 둔다([NowGroupNav]).
 package com.yehsung.aingcheck.android.screens.now
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +16,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,11 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -85,10 +88,11 @@ class NowGroupNav(
 
 /** 그룹 몫 시험 표식. */
 object NowGroupTags {
-    const val CHIPS = "now-group-chips"
-    const val PERSONAL_CHIP = "now-group-chip-personal"
-    const val ADD_CHIP = "now-group-chip-add"
-    fun chip(teamId: String): String = "now-group-chip-$teamId"
+    /** 〔다음 판 · 대표 #d_IfKcSmb5GTMo〕 카드 첫 줄 그룹 이름(▾) 단추 · 그 팝업 · 팝업 줄 · 맨 아래 '+ 그룹'. */
+    const val PICKER = "now-group-picker"
+    const val PICKER_MENU = "now-group-picker-menu"
+    const val PICKER_ADD = "now-group-picker-add"
+    fun pickerItem(teamId: String): String = "now-group-picker-item-$teamId"
     const val GROUP_CARD = "now-group-card"
     const val GROUP_INVITE = "now-group-invite"
     const val GROUP_RANKING = "now-group-ranking"
@@ -104,19 +108,29 @@ object NowGroupTags {
     const val NOTICE_DISMISS = "now-group-notice-dismiss"
 }
 
-/** 칩 · 카드 판정(순수 — 시험이 잰다). */
+/** 그룹 이름 팝업 한 줄(아이폰 `GroupsRules.GroupPickerEntry` 의 짝 — 구분선은 '+ 그룹' 앞에 화면이 긋는다). */
+sealed interface NowGroupPickerEntry {
+    /** 내 그룹 하나 — 이름만(인원 · 안 읽은 수 없음) · 지금 고른 그룹이면 체크. */
+    data class Group(val teamId: String, val name: String, val isSelected: Boolean) : NowGroupPickerEntry
+    /** 맨 아래 '+ 그룹'(내 그룹 화면 — 코드 넣기 · 공개 그룹 찾기 · 새 그룹 만들기 · 보낸 가입 요청). */
+    data object AddGroup : NowGroupPickerEntry
+}
+
+/** 팝업 · 카드 판정(순수 — 시험이 잰다). */
 object NowGroupRules {
     /**
-     * 그룹 칩을 세울까 — 그룹이 하나라도 있으면(B안 칩 줄 '[개인]? [그룹A n] [그룹B n] [+ 그룹]' — '그룹이 있으면 개인 칩 뺌'). WBS §6 A-05 의
-     * '2개 이상' 가정은 B안(11-26 덧붙임 — §6 가정보다 앞섬)이 대신한다: 그룹 하나도 칩(이름 · 안 읽은 수)으로 선다.
+     * 〔다음 판 · 대표 #d_IfKcSmb5GTMo "아이폰·안드로이드도 맥처럼 바꾸기"〕 지금 탭 맨 위 칩 줄은 없다 — 그룹은 카드 첫 줄 이름(▾)을 눌러 뜨는 팝업으로 고른다.
+     * 줄 차례(아이폰 `pickerEntries` 그대로): 내 그룹 전부(서버 `team_mine` 순서 · 이름만 · 고른 그룹 체크) → '+ 그룹'. 그룹이 하나여도 같은 팝업,
+     * 0개면 팝업이 없다(그 자리에 개인 안내 카드). 〔안드로이드만〕 정지면([entriesOpen] 거짓 — `groupEntriesOpen`, WP-04) '+ 그룹'을 뺀다
+     * (판 10 칩 줄의 [+ 그룹] 규칙 그대로 — 그룹 고르기 · 현황 읽기는 된다).
      */
-    fun showsGroupChips(groups: List<GroupSummary>): Boolean = groups.isNotEmpty()
+    fun pickerEntries(groups: List<GroupSummary>, selectedID: String?, entriesOpen: Boolean): List<NowGroupPickerEntry> {
+        if (groups.isEmpty()) return emptyList()
+        val rows = groups.map { g -> NowGroupPickerEntry.Group(g.teamId, displayName(g), g.teamId == selectedID) }
+        return if (showsAddGroup(entriesOpen)) rows + NowGroupPickerEntry.AddGroup else rows
+    }
 
-    /** '개인' 칩 — 그룹이 없을 때만(그룹이 있으면 뺀다 — B안 보완). */
-    fun showsPersonalChip(groups: List<GroupSummary>): Boolean = groups.isEmpty()
-
-    /** 칩 · 카드의 안 읽은 수(대화방 문이 열렸을 때만 — 닫혀 있으면 0). */
-    fun unread(group: GroupSummary, chatOpen: Boolean): Long = if (chatOpen) maxOf(0L, group.chatUnread ?: 0L) else 0L
+    fun displayName(group: GroupSummary): String = group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup
 
     /** 역할 배지 글자(운영자 관리 그룹이 먼저 — 그 그룹에는 그룹장 표시가 없다). 그룹원은 배지 없음. */
     fun badge(group: GroupSummary): String? = when {
@@ -134,18 +148,8 @@ object NowGroupRules {
     fun showsInvite(group: GroupSummary, entriesOpen: Boolean, suspended: Boolean): Boolean =
         entriesOpen && GroupPermissions.of(group, suspended).canShareInvite
 
-    /** [+ 그룹] 칩 — 그룹 입구(내 그룹 · 더하기)는 정지면 숨긴다(WP-04 `groupEntriesOpen` — 칩으로 그룹 고르기 · 현황 읽기는 그대로). */
-    fun showsAddChip(entriesOpen: Boolean): Boolean = entriesOpen
-
-    /**
-     * 칩의 안 읽은 수 — 대화방 스토어가 있으면 그 방 줄의 수(`team_chat_unread` 가 더 새면 그것, 아니면 `team_mine.chat_unread` · 열린 방 0 —
-     * 카드 [대화방 n](TeamChatEntryButton)과 같은 수), 방 줄이 없으면(스토어 없음 · 서버가 대화방을 못 줌) [unread]. 대화방 문이 닫혀 있으면 0.
-     * 방 줄(`rooms`)로 읽는다 — 그 길이 `team_chat_unread` 값을 늘 읽어 화면이 새 수에 다시 그려진다.
-     */
-    fun unread(group: GroupSummary, chatOpen: Boolean, teamChat: TeamChatStore?): Long {
-        if (!chatOpen) return 0L
-        return teamChat?.rooms?.firstOrNull { it.teamID == group.teamId }?.unread ?: unread(group, chatOpen)
-    }
+    /** 팝업 맨 아래 '+ 그룹' — 그룹 입구(내 그룹 · 더하기)는 정지면 숨긴다(WP-04 `groupEntriesOpen`). */
+    fun showsAddGroup(entriesOpen: Boolean): Boolean = entriesOpen
 
     fun visibilityText(group: GroupSummary): String? = when (group.visibility) {
         GroupVisibility.public -> NowText.visibilityPublic
@@ -155,65 +159,68 @@ object NowGroupRules {
 }
 
 /**
- * 제목 아래 칩 줄: [개인]? [그룹A n] [그룹B n] [+ 그룹]. 가로로 넘치면 밀어서 본다. [groups] · [selectedID] · [chatOpen] · [entriesOpen] 은 화면이 구독한
- * 값을 받는다(세션 프로필 · 서버 문은 Flow 라 이 함수가 스토어에서 직접 읽으면 고르기가 바뀌어도 다시 그려지지 않는다). 〔판 10〕 정지면
- * [+ 그룹] 칩이 없다([entriesOpen] = `groupEntriesOpen`) · 안 읽은 수는 [teamChat] 이 있으면 카드 [대화방 n]과 같은 값.
+ * 카드 첫 줄의 그룹 이름(▾) — 누르면 내 그룹 팝업이 메뉴처럼 아래로 뜬다(대표 "밑에 소마 라고 나와있는 부분이 그냥 그룹 선택창이 되게끔. 저거 클릭하면
+ * 그룹들 종류 뜨는 게 약간 팝업처럼 쫘르륵 뜨게끔"). 팝업이 비면(그룹 0 — 이 카드가 서지 않는다) 이름만. TalkBack: 이름 · 누르기 설명 '그룹 바꾸기'.
+ * 고른 그룹 체크는 줄 오른쪽(이름 줄이 가지런하게 — 아이폰은 iOS 메뉴가 앞에 둔다).
  */
 @Composable
-internal fun NowGroupChips(
-    store: NowStore,
-    groups: List<GroupSummary>,
-    selectedID: String?,
-    chatOpen: Boolean,
-    nav: NowGroupNav,
+private fun NowGroupNamePicker(
+    name: String,
+    entries: List<NowGroupPickerEntry>,
+    onSelect: (String) -> Unit,
+    onAddGroup: () -> Unit,
     modifier: Modifier = Modifier,
-    entriesOpen: Boolean = true,
-    teamChat: TeamChatStore? = null,
 ) {
-    val selected = selectedID
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).testTag(NowGroupTags.CHIPS),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (NowGroupRules.showsPersonalChip(groups)) {
-            NowChip(NowText.personalChip, spoken = NowText.personalChip, selected = true, count = 0, tap = {}, tag = NowGroupTags.PERSONAL_CHIP)
+    val colors = AingTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val title: @Composable (Modifier) -> Unit = { m ->
+        Text(name, style = MaterialTheme.typography.titleMedium, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = m)
+    }
+    if (entries.isEmpty()) {
+        title(modifier.semantics { heading() })
+        return
+    }
+    Box(modifier) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.DropdownList, onClickLabel = NowText.pickerHint) { open = true }
+                .semantics { contentDescription = name }
+                .testTag(NowGroupTags.PICKER)
+                .heightIn(min = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            title(Modifier.weight(1f, fill = false))
+            AingIcon(sf("chevron.down", AppIcon.ExpandMore), null, size = 20.dp, tint = colors.label2)
         }
-        if (NowGroupRules.showsGroupChips(groups)) {
-            for (group in groups) {
-                val name = group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup
-                val unread = NowGroupRules.unread(group, chatOpen, teamChat)
-                NowChip(
-                    name, spoken = NowText.groupChipSpoken(name, unread), selected = group.teamId == selected, count = unread,
-                    tap = { store.selectGroup(group.teamId) }, tag = NowGroupTags.chip(group.teamId),
-                )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.testTag(NowGroupTags.PICKER_MENU)) {
+            for (entry in entries) {
+                when (entry) {
+                    is NowGroupPickerEntry.Group -> DropdownMenuItem(
+                        text = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = {
+                            open = false
+                            onSelect(entry.teamId)
+                        },
+                        trailingIcon = if (entry.isSelected) ({ AingIcon(sf("checkmark", AppIcon.Check), null, size = 18.dp, tint = colors.accent) }) else null,
+                        modifier = Modifier.testTag(NowGroupTags.pickerItem(entry.teamId)).semantics { selected = entry.isSelected },
+                    )
+                    NowGroupPickerEntry.AddGroup -> {
+                        HorizontalDivider(color = colors.separator, thickness = AingDimens.hairline)
+                        DropdownMenuItem(
+                            text = { Text(NowText.addGroupChip) },
+                            onClick = {
+                                open = false
+                                onAddGroup()
+                            },
+                            leadingIcon = { AingIcon(sf("plus", AppIcon.Add), null, size = 18.dp, tint = colors.label) },
+                            modifier = Modifier.testTag(NowGroupTags.PICKER_ADD).semantics { contentDescription = NowText.addGroupChipLabel },
+                        )
+                    }
+                }
             }
         }
-        if (NowGroupRules.showsAddChip(entriesOpen)) {
-            NowChip(NowText.addGroupChip, spoken = NowText.addGroupChipLabel, selected = false, count = 0, tap = nav.openGroups,
-                tag = NowGroupTags.ADD_CHIP, leading = AppIcon.Add)
-        }
-    }
-}
-
-@Composable
-private fun NowChip(text: String, spoken: String, selected: Boolean, count: Long, tap: () -> Unit, tag: String, leading: AppIcon? = null) {
-    val colors = AingTheme.colors
-    val shape = CircleShape
-    val base = Modifier.heightIn(min = 36.dp).testTag(tag)
-        .clickable(role = Role.Tab, onClick = tap)
-        .clearAndSetSemantics {
-            contentDescription = spoken
-            this.selected = selected
-            role = Role.Tab
-            onClick(label = null) { tap(); true }
-        }
-    val styled = if (selected) base.background(colors.accentFill, shape) else base.background(colors.surface, shape).border(1.dp, colors.separator, shape)
-    Row(styled.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        val ink = if (selected) colors.onAccentFill else colors.label
-        if (leading != null) AingIcon(sf("plus", leading), null, size = 14.dp, tint = ink)
-        Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1)
-        if (count > 0) Text("$count", style = MaterialTheme.typography.labelMedium, color = if (selected) colors.onAccentFill else colors.label2, maxLines = 1)
     }
 }
 
@@ -232,9 +239,11 @@ internal fun NowGroupCard(
     teamChat: TeamChatStore? = null,
     entriesOpen: Boolean = true,
     suspended: Boolean = false,
+    groups: List<GroupSummary> = listOf(group),
 ) {
     val colors = AingTheme.colors
-    val name = group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup
+    val name = NowGroupRules.displayName(group)
+    val picker = NowGroupRules.pickerEntries(groups, group.teamId, entriesOpen)
     val me = store.context.sessionStore.userID
     // 받아 둔 현황이 이 그룹 것일 때만 현황 숫자를 쓴다 — 칩을 막 바꾼 뒤 앞 그룹 판이 남아 있는 동안 새 이름 아래 앞 그룹 사람 · 인원을 그리지 않게.
     val boardIsThisGroup = store.boardGroupID == group.teamId
@@ -254,8 +263,8 @@ internal fun NowGroupCard(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(name, style = MaterialTheme.typography.titleMedium, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+                    // 〔다음 판〕 이름(▾)만 팝업 — 카드의 나머지(둘째 줄 · 빈 곳)를 누르면 지금처럼 그룹 화면이다.
+                    NowGroupNamePicker(name, picker, onSelect = { store.selectGroup(it) }, onAddGroup = nav.openGroups, Modifier.weight(1f, fill = false))
                     NowGroupRules.badge(group)?.let { badge ->
                         Text(badge, style = MaterialTheme.typography.labelMedium, color = colors.accent, maxLines = 1,
                             modifier = Modifier.background(colors.fill, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp))

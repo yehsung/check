@@ -60,6 +60,8 @@ data class TeamChatRoomRow(
     val preview: String,
     /** 마지막 글 시각(1:1 목록 줄과 같은 글꼴 — 오늘 "13:58" · 어제 "어제" · 그 전 "9월 8일"). 마지막 글이 없으면 null. */
     val timeText: String? = null,
+    /** 그룹 인원(team_mine `member_count` — 줄 이름 뒤 'N명'). 모르면 null. */
+    val memberCount: Long? = null,
 )
 
 object TeamChatRules {

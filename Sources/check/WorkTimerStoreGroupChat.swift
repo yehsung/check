@@ -81,6 +81,12 @@ final class GroupChatState {
     var photoSendClosed = false
     /// 사진 줄이기 작업의 순번(취소 · 다른 사진 고르기가 앞 작업의 결과를 버린다).
     @ObservationIgnored var photoPrepareToken = 0
+    // ── 아잉이 이모티콘(12-01 대표 #d_BsLT4asPOLPq "그리고 나머지도 빨리 다 넣어") — 흐름은 `WorkTimerStoreGroupChatStickers.swift` ──
+    /// 이모티콘 여섯 칸이 글 목록 자리에 펼쳐져 있는가(1:1 과 같은 그리드). 방을 닫거나 바꾸면 접는다.
+    var stickerGridOpen = false
+    /// 콕 찌르기 목록의 '그룹 대화방' 줄로 연 방인가(12-01) — [뒤로]가 그 목록으로 돌아간다(`backFromGroupPanel`). 그룹 화면을 닫으면 내린다.
+    @ObservationIgnored var returnsToPoke = false
+
     /// 이 맥이 보낸 글 id — 새 글 말풍선이 '마지막 글이 내 글'을 가른다(그때는 보낸 사람 이름을 쓰지 않는다).
     @ObservationIgnored var sentMessageIDs: Set<Int64> = []
 
@@ -118,6 +124,7 @@ final class GroupChatState {
         if photoDraft != nil { photoDraft = nil }
         if photoPreparing { photoPreparing = false }
         if photoViewer != nil { photoViewer = nil }
+        if stickerGridOpen { stickerGridOpen = false }
     }
 
     /// 로그아웃 — 계정의 것을 모두 지운다.
@@ -144,6 +151,7 @@ final class GroupChatState {
         bubbleBase = [:]
         serverQuietHours = false
         serverMutedTeamIDs = []
+        returnsToPoke = false
     }
 }
 
@@ -365,13 +373,21 @@ extension WorkTimerStore {
     /// [보내기]. 같은 글을 다시 보내면(실패 뒤 재시도) 같은 글 id 를 싣는다 — 서버가 두 번 올리지 않는다.
     @discardableResult
     func sendGroupChatDraft() async -> Bool {
-        guard showsGroupChat, let teamID = currentTeamID, !groupChat.sending else { return false }
+        guard showsGroupChat, currentTeamID != nil, !groupChat.sending else { return false }
         let body = GroupChatRules.trimmed(groupChat.draft)
         guard !body.isEmpty else { return false }
         guard GroupChatRules.length(body) <= GroupChatRules.maxLength else {
             groupChat.notice = GroupChatRules.sendMessage(.tooLong)
             return false
         }
+        return await sendGroupChatBody(body, clearsDraft: true)
+    }
+
+    /// 글 한 개를 보내는 문 하나(작성 칸의 글 · 아잉이 이모티콘 토큰). `clearsDraft` 면 보낸 뒤 작성 칸이 아직 그 글일 때 비운다
+    /// (이모티콘은 작성 칸을 건드리지 않는다 — 쓰던 글이 그대로 남는다).
+    @discardableResult
+    func sendGroupChatBody(_ body: String, clearsDraft: Bool) async -> Bool {
+        guard showsGroupChat, let teamID = currentTeamID, !groupChat.sending, !body.isEmpty else { return false }
         let clientID: String
         if groupChat.pendingBody == body, let pending = groupChat.pendingClientMessageID {
             clientID = pending
@@ -405,7 +421,7 @@ extension WorkTimerStore {
                 return false
             }
             if let id = response.messageId { groupChat.sentMessageIDs.insert(id) }
-            if GroupChatRules.trimmed(groupChat.draft) == body { groupChat.draft = "" }
+            if clearsDraft, GroupChatRules.trimmed(groupChat.draft) == body { groupChat.draft = "" }
             if groupChat.teamID == teamID { await loadGroupChat() }
             return true
         } catch {

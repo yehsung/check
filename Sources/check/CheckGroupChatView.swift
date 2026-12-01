@@ -70,16 +70,30 @@ struct GroupChatContent: View {
     @ViewBuilder
     private func list(_ chat: GroupChatState) -> some View {
         let height = GroupChatLayout.listHeight(extraChromeHeight: extraChromeHeight)
-        let overlayShown = store.groupChatPhotoOverlayShown
+        let photoOverlayShown = store.groupChatPhotoOverlayShown
+        let stickerGridShown = store.groupChatStickerGridShown
+        let overlayShown = photoOverlayShown || stickerGridShown
         listBody(chat, height: height, overlayShown: overlayShown)
             // 덮개가 글 목록 자리를 쓰는 동안 밑의 글은 보이스오버에서 내려가고 그림에서도 가린다(덮개의 둥근 모서리 틈으로
             // 밑의 사진이 비치지 않게). 목록은 내리지 않는다 — 덮개를 닫으면 보던 자리 그대로다.
             .opacity(overlayShown ? 0 : 1)
             .accessibilityHidden(overlayShown)
             .overlay {
-                if overlayShown {
+                if photoOverlayShown {
                     GroupChatPhotoOverlay(store: store, availableHeight: height)
                         .background(MessagePhotoOverlayBackground())
+                } else if stickerGridShown {
+                    // 아잉이 이모티콘 여섯 칸(12-01) — 1:1 과 같은 그리드 · 같은 판정(칸도 단추와 같은 '보낼 수 있는가'를 본다).
+                    AingStickerGridView(
+                        availableHeight: height,
+                        canSend: store.canSendGroupChatStickerNow,
+                        onPick: { store.pickGroupChatSticker($0) },
+                        onClose: { store.groupChat.stickerGridOpen = false }
+                    )
+                    .background(
+                        RoundedRectangle(cornerRadius: MessagePanelLayout.corner, style: .continuous)
+                            .fill(CheckTheme.background)
+                    )
                 }
             }
     }
@@ -207,6 +221,8 @@ enum GroupChatRowLayout {
     /// 같은 사람 묶음 안의 말풍선 사이 · 묶음 사이.
     static let inRunGap: CGFloat = 3
     static let runGap: CGFloat = 10
+    /// 아잉이 이모티콘 그림 한 변(말풍선 없이 그림만 — 1:1 보다 조금 작게: 대화방 줄은 사진 자리만큼 좁다).
+    static let stickerSide: CGFloat = 100
 }
 
 /// 글 한 줄.
@@ -307,14 +323,22 @@ struct GroupChatMessageRow: View {
             VStack(alignment: isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
                 if let body = message.body, !body.isEmpty {
                     photoPiece
-                    timed(textBubble { Text(body).foregroundStyle(isMine ? Color.white : CheckTheme.primaryText) })
+                    timed(textBubble { Text(AingStickerText.preview(for: body)).foregroundStyle(isMine ? Color.white : CheckTheme.primaryText) })
                 } else {
                     timed(photoPiece)
                 }
             }
+        } else if let drawn = AingStickerArt.drawable(for: message.body ?? "") {
+            // 아잉이 이모티콘(12-01) — 1:1 처럼 말풍선 없이 그림만 크게. 그림을 못 읽는 배포본이면 아래 글 갈래('아잉이 기쁨')로 간다.
+            drawn.art
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: GroupChatRowLayout.stickerSide, height: GroupChatRowLayout.stickerSide)
         } else {
             textBubble {
-                Text(message.body ?? "")
+                // 이모티콘 토큰인데 그림을 못 읽으면 날것(`[아잉:기쁨]`) 대신 이름으로 — 평범한 글은 한 글자도 안 바뀐다.
+                Text(AingStickerText.preview(for: message.body ?? ""))
                     .foregroundStyle(isMine ? Color.white : CheckTheme.primaryText)
             }
         }
@@ -374,6 +398,10 @@ struct GroupChatComposer: View {
                 // [사진] — 1:1 작성기와 같은 26pt 단추 · 같은 열기 창. 대화방 문 · 사진 문이 열렸을 때만 선다.
                 if store.showsGroupChatPhotoButton {
                     MessagePhotoButton(enabled: store.canSendGroupChatPhotoNow, help: photoHelp, action: pickPhoto)
+                }
+                // [이모티콘](12-01) — 1:1 작성기의 아잉이 단추와 같은 모양. 누르면 글 목록 자리에 여섯 칸.
+                if store.showsGroupChatStickerButton {
+                    GroupChatStickerButton(store: store)
                 }
                 Button(action: send) {
                     Text(chat.sending ? "…" : GroupChatCopy.send)
@@ -436,6 +464,8 @@ struct GroupChatComposer: View {
     /// [사진] — 열기 창에서 **사람이 고른 파일**만 받는다(화면을 찍지 않는다).
     private func pickPhoto() {
         guard store.canSendGroupChatPhotoNow else { return }
+        // 이모티콘 칸은 접는다(1:1 과 같다 — 사진 덮개와 같은 자리를 쓴다).
+        store.groupChat.stickerGridOpen = false
         guard let url = MessagePhotoPanels.pickFile() else { return }
         store.pickGroupChatPhoto(fileURL: url)
     }
@@ -468,6 +498,40 @@ struct GroupChatComposer: View {
                 onPasteImage: { pasteboard in store.pasteGroupChatPhoto(from: pasteboard) }
             )
         }
+    }
+}
+
+/// 작성기 [이모티콘] 단추(12-01) — 1:1 작성기의 아잉이 단추와 같은 26pt 모양 · 같은 규칙: 펼친 동안에는 언제나 눌린다(= 닫기),
+/// 접힌 동안에는 보낼 수 있을 때만 눌린다. 툴팁 · 보이스오버 문구는 1:1 과 같은 한 벌(`AingStickerText`).
+struct GroupChatStickerButton: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        let shown = store.groupChatStickerGridShown
+        let enabled = store.groupChatStickerCanToggle
+        Button {
+            store.toggleGroupChatStickerGrid()
+        } label: {
+            Image(systemName: "face.smiling")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(shown ? CheckTheme.accent : CheckTheme.secondaryText)
+                .frame(width: 26, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.white.opacity(shown ? 0.12 : 0.06))
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .accessibilityLabel(shown ? AingStickerText.closeGridLabel : AingStickerText.buttonLabel)
+        .checkTooltip(help(shown: shown))
+    }
+
+    private func help(shown: Bool) -> String {
+        if shown { return AingStickerText.closeGridLabel }
+        if store.groupChat.sending { return "보내는 중이에요" }
+        return AingStickerText.buttonLabel
     }
 }
 

@@ -1,0 +1,179 @@
+import CheckCore
+import SwiftUI
+
+// 콕 찌르기 목록 맨 위 '그룹 대화방' 묶음(12-01 대표 "그리고 단체방도 콕/메세지 창으로 위치하게 해야되는거 아니야? 지금 위치 이상해.").
+// 판정 · 문구 · 순서는 `WorkTimerStoreGroupChatRooms.swift`, 여기는 그리기만. 아이폰 메시지 탭 맨 위 묶음(B안 ④)과 같은 줄 구성이다.
+//  · 높이는 고정 셈(`height(rowCount:)`)이다 — 콕 찌르기 목록이 그만큼 사람 줄 예산을 양보한다(팝오버 700pt 상한).
+//  · 방이 `maxVisibleRows` 보다 많으면 묶음 안에서 스크롤(스냅샷은 잘라 그린다 — ImageRenderer 는 스크롤 안을 못 그린다).
+
+enum GroupChatRoomsLayout {
+    static let headerHeight: CGFloat = 14
+    static let headerGap: CGFloat = 6
+    static let rowHeight: CGFloat = 40
+    static let rowSpacing: CGFloat = 4
+    static let maxVisibleRows = 3
+    static let badgeSize: CGFloat = 28
+
+    /// 묶음 전체 높이(머리 + 보이는 줄). 줄이 없으면 0(묶음을 세우지 않는다).
+    static func height(rowCount: Int) -> CGFloat {
+        guard rowCount > 0 else { return 0 }
+        return headerHeight + headerGap + listHeight(rowCount: rowCount)
+    }
+
+    static func listHeight(rowCount: Int) -> CGFloat {
+        let shown = min(max(0, rowCount), maxVisibleRows)
+        guard shown > 0 else { return 0 }
+        return CGFloat(shown) * rowHeight + CGFloat(shown - 1) * rowSpacing
+    }
+
+    /// "방금 / N분 전 / N시간 전 / N일 전"(콕 찌르기 받은 메시지 줄과 같은 눈금 + 하루 넘으면 일).
+    static func ageText(_ date: Date, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
+        if seconds < 86_400 { return PokeMessageReceiptStrip.ageText(receivedAt: date, now: now) }
+        return "\(seconds / 86_400)일 전"
+    }
+}
+
+/// 묶음 — 머리('그룹 대화방 · N개') + 줄들.
+struct GroupChatRoomsSection: View {
+    let rows: [GroupChatRoomRow]
+    /// 지금 시각 읽기(시각 글자) — 이 묶음의 잎만 부른다(패널 body 가 초당 돌지 않게).
+    let clock: () -> Date
+    let onOpen: (String) -> Void
+    /// 스냅샷 전용: 넘치는 줄을 스크롤 대신 잘라 그린다.
+    var clipsOverflow: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: GroupChatRoomsLayout.headerGap) {
+            HStack(spacing: 6) {
+                Text(GroupChatRoomText.sectionTitle)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(CheckTheme.secondaryText)
+                Text(GroupChatRoomText.sectionCount(rows.count))
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText.opacity(0.8))
+                Spacer(minLength: 0)
+            }
+            .frame(height: GroupChatRoomsLayout.headerHeight)
+            list
+        }
+        .frame(height: GroupChatRoomsLayout.height(rowCount: rows.count), alignment: .top)
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        let height = GroupChatRoomsLayout.listHeight(rowCount: rows.count)
+        if rows.count <= GroupChatRoomsLayout.maxVisibleRows {
+            lines
+        } else if clipsOverflow {
+            lines.frame(height: height, alignment: .top).clipped()
+        } else {
+            ScrollView(.vertical, showsIndicators: true) { lines }
+                .frame(height: height)
+        }
+    }
+
+    private var lines: some View {
+        MenuClockLeaf(read: clock) { now in
+            VStack(spacing: GroupChatRoomsLayout.rowSpacing) {
+                ForEach(rows) { row in
+                    GroupChatRoomLine(row: row, now: now, onOpen: { onOpen(row.teamID) })
+                }
+            }
+        }
+    }
+}
+
+/// 줄 하나 — 그룹 그림 · 이름 · 인원 · (빗금 종) / 마지막 글 · 시각 · 안 읽은 수(알림 끈 방은 회색).
+struct GroupChatRoomLine: View {
+    let row: GroupChatRoomRow
+    let now: Date
+    let onOpen: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 8) {
+                GroupRoomBadge(name: row.name, size: GroupChatRoomsLayout.badgeSize)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(row.name)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(CheckTheme.primaryText)
+                            .lineLimit(1)
+                        Text(GroupChatRoomText.memberCount(row.memberCount))
+                            .font(.caption2)
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .monospacedDigit()
+                            .fixedSize()
+                        if row.muted {
+                            Image(systemName: "bell.slash.fill")
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(CheckTheme.secondaryText.opacity(0.8))
+                                .accessibilityLabel(GroupChatRoomText.mutedLabel)
+                        }
+                    }
+                    Text(row.lastLine ?? GroupChatRoomText.empty)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 3) {
+                    if let at = row.lastAt {
+                        Text(GroupChatRoomsLayout.ageText(at, now: now))
+                            .font(.system(size: 9).monospacedDigit())
+                            .foregroundStyle(CheckTheme.secondaryText.opacity(0.85))
+                            .fixedSize()
+                    }
+                    if row.unread > 0 {
+                        Text(row.unread > 99 ? "99+" : "\(row.unread)")
+                            .font(.system(size: 9, weight: .heavy))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 15, minHeight: 15)
+                            .background(Capsule().fill(row.muted ? CheckTheme.secondaryText.opacity(0.6) : CheckTheme.danger))
+                            .fixedSize()
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: GroupChatRoomsLayout.rowHeight)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.white.opacity(hovering ? 0.09 : 0.05))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .checkTooltip(GroupChatRoomText.openHelp(row.name))
+        .accessibilityLabel(accessibility)
+    }
+
+    private var accessibility: String {
+        var parts = [GroupChatRoomText.openHelp(row.name), GroupChatRoomText.memberCount(row.memberCount)]
+        if row.unread > 0 { parts.append("안 읽은 글 \(row.unread)개") }
+        if row.muted { parts.append(GroupChatRoomText.mutedLabel) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// 그룹 그림 — 이름 첫 글자를 얹은 둥근 네모(아이폰 `GroupBadgeIcon` 과 같은 모양).
+struct GroupRoomBadge: View {
+    let name: String
+    var size: CGFloat = 28
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(CheckTheme.accent.opacity(0.9))
+            .frame(width: size, height: size)
+            .overlay(
+                Text(String(name.prefix(1)))
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(.white)
+            )
+            .accessibilityHidden(true)
+    }
+}

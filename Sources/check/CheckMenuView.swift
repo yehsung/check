@@ -1076,6 +1076,8 @@ struct CheckMenuView: View {
                             presenceFilter: store.pokePresenceFilter,
                             onSelectPresenceFilter: { store.selectPokePresenceFilter($0) },
                             // 이름 찾기 칸의 처음 글자. 앱은 늘 빈 칸으로 연다(패널을 닫으면 검색어도 사라진다).
+                            groupRooms: store.groupChatRoomRows,
+                            onOpenGroupRoom: { teamID in Task { @MainActor in await store.openGroupChatFromPoke(teamID: teamID) } },
                             searchDraft: previewPokeSearchQuery ?? ""
                         )
                     } else if store.isUltraPanelVisible {
@@ -1217,7 +1219,8 @@ struct CheckMenuView: View {
                             store: store,
                             extraChromeHeight: listExtraChromeHeight,
                             clipsOverflowInsteadOfScroll: previewClipsOverflowList,
-                            onBack: { store.closeGroupPanel() }
+                            // 콕 찌르기 목록에서 연 대화방이면 [뒤로]가 그 목록으로(12-01) — 아니면 지금처럼 홈.
+                            onBack: { store.backFromGroupPanel() }
                         )
                         .environment(\.groupPlainFieldPreview, previewPlainTextEditors)
                     } else if let question = store.pendingAccountQuestion {
@@ -4171,6 +4174,9 @@ private struct PokePanel: View {
     // 렌더 시험이 칸마다 그릴 수 있게. 시계를 안 읽는 값이라 잎으로 가둘 이유가 없다. 기본값(전체)이면 거르는 것이 없다.
     var presenceFilter: PokePresenceFilter = .all
     var onSelectPresenceFilter: (PokePresenceFilter) -> Void = { _ in }
+    // 맨 위 '그룹 대화방' 묶음(12-01 대표 "단체방도 콕/메세지 창으로 위치하게"). 비면 묶음을 세우지 않는다(켜는 날 전 · 개인 · legacy 그대로).
+    var groupRooms: [GroupChatRoomRow] = []
+    var onOpenGroupRoom: (String) -> Void = { _ in }
 
     // 이름 찾기(2026-11-10 제보 "콕 찌르기에서 검색기능있으면 좋겠어요"). 패널이 내려가면 함께 사라진다 — 다시 열면 빈 칸.
     // ★ `private` 을 붙이지 마라: 이 둘이 private 이면 멤버와이즈 init 이 private 이 되어 CheckMenuView 가 이 패널을 못 만든다.
@@ -4206,8 +4212,13 @@ private struct PokePanel: View {
             maxVisibleRows: Self.maxVisibleRows,
             rowHeight: Self.rowHeight,
             rowSpacing: Self.rowSpacing,
-            extraChromeHeight: extraChromeHeight + receiptStripHeight + searchRowHeight
+            extraChromeHeight: extraChromeHeight + receiptStripHeight + searchRowHeight + groupRoomsHeight
         )
+    }
+
+    /// '그룹 대화방' 묶음이 먹는 높이(묶음 + 바깥 VStack 간격 12). 받은 메시지 줄과 같은 이유로 사람 줄 예산에서 뺀다.
+    private var groupRoomsHeight: CGFloat {
+        groupRooms.isEmpty ? 0 : GroupChatRoomsLayout.height(rowCount: groupRooms.count) + 12
     }
 
     /// 이름 찾기 칸이 먹는 높이(칸 + 바깥 VStack 간격 12). 목록이 비면 칸을 세우지 않으므로 0 이다.
@@ -4270,6 +4281,11 @@ private struct PokePanel: View {
                 }
             }
             PanelDivider()
+            // 그룹 대화방(12-01) — 맨 위 고정 묶음. 1:1 대화를 여는 이 목록에서 단체방에도 들어간다(아이폰 메시지 탭 맨 위 묶음과 같은 줄).
+            if !groupRooms.isEmpty {
+                GroupChatRoomsSection(rows: groupRooms, clock: clock, onOpen: onOpenGroupRoom,
+                                      clipsOverflow: clipsOverflowInsteadOfScroll)
+            }
             // 최근 받은 메시지 1건. 목록 위·안내줄 위다 — 남이 나에게 한 말이 내가 하려던 일보다 먼저 눈에 든다.
             // "방금/N분 전"은 시계를 읽는다 — 잎으로 가둬 매초 다시 그리는 것이 이 한 줄이 되게 한다.
             if let latestMessage {

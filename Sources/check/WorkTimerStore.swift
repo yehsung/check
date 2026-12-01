@@ -3230,6 +3230,8 @@ final class WorkTimerStore {
             closeGroupPanel()
             isInsightsPanelVisible = false
             loadPokeDirectory()
+            // 맨 위 '그룹 대화방' 묶음의 마지막 글 · 안 읽은 수(12-01) — 60초 하한이라 자주 열어도 한 번이다. 문이 닫혀 있으면 0건.
+            Task { @MainActor in await refreshGroupChatUnreadIfDue() }
             // 패널을 여는 순간 지갑을 한 번 맞춘다. 잔량 배지가 제목 행에 상시 떠 있으므로
             // 낡은 숫자를 그리면 그게 곧 거짓말이다(미션 적립도 이 호출 안에서 일어난다).
             syncUltraWallet(reason: .panelOpen)

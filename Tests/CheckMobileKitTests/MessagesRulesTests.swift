@@ -124,6 +124,18 @@ import Testing
         #expect(MessageNoticeText.expiry == "24시간이 지난 메시지는 사라져요")
     }
 
+    @Test("그룹 개편 G05 의 두 거절(금칙어 · 보낸 사람 정지)은 '잠시 후 다시'가 아니라 그 까닭을 말한다 — 12-01 #d_cheSRWSmuVmk")
+    func groupModeRefusalNotices() {
+        let forbidden = MessageSendOutcome(response: PokeSendResponse(status: "forbidden_word"))
+        let suspended = MessageSendOutcome(response: PokeSendResponse(status: "suspended"))
+        #expect(forbidden == .forbiddenWord && suspended == .suspended)
+        #expect(MessagesSendRules.notice(for: forbidden, maxLength: nil) == "쓸 수 없는 낱말이 들어 있어요")
+        #expect(MessagesSendRules.notice(for: suspended, maxLength: nil) == "이용이 잠시 멈춘 계정이에요")
+        // 대조: 모르는 말 · 닿을 수 없음은 예전 그대로 일반 안내(받는 사람 정지 · 차단은 서버가 invalid 로 접어 알리지 않는다).
+        #expect(MessagesSendRules.notice(for: .invalid, maxLength: nil) == MessageNoticeText.invalid)
+        #expect(MessagesSendRules.notice(for: forbidden, maxLength: nil) != MessageNoticeText.invalid)
+    }
+
     // MARK: 입력칸
 
     @Test("카운터는 코드포인트 180부터 · 200 초과는 넘침 · 조합 중 [보내기]는 확정 먼저")

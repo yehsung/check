@@ -187,10 +187,10 @@ enum GroupChatRules {
         case .notMember: return "이 그룹 사람만 쓸 수 있어요"
         case .tooLong: return "\(maxLength)자까지 쓸 수 있어요"
         case .notText: return "보낼 글을 써 주세요"
-        case .forbiddenWord: return "쓸 수 없는 낱말이 들어 있어요"
+        case .forbiddenWord: return MessageNoticeText.forbiddenWord   // 1:1 과 같은 글(한 곳)
         case .flood: return "너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요"
         case .blackout: return "지금은 조용한 시간이라 보낼 수 없어요"
-        case .suspended: return "이용이 잠시 멈춘 계정이에요"
+        case .suspended: return MessageNoticeText.suspended
         case .notEnabled: return WorkTimerStore.groupUnavailableMessage
         default: return "보내지 못했어요. 잠시 후 다시 해 주세요"
         }

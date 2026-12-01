@@ -15,13 +15,10 @@ import Testing
 //
 // 골라 돌리는 필터:
 //   --filter 'checkTests\.(v0400VersionAndChangelog|v0400GroupScreensWaitForServer|v0388VersionAndChangelog|v0387SantaShipsHidden)\('
-@Test("버전 0.4.0 / 142 · CHANGELOG 0.4.0 가 맨 위(서너 줄 · 배너 폭 안 · 내부 어휘 없음 · 산타는 안 적음)")
+// 0.4.2 부터 버전 고정은 V0402ReleaseTests 가 든다(관행 — 이 파일은 0.4.0 섹션의 글만 지킨다).
+@Test("CHANGELOG 0.4.0 섹션(서너 줄 · 배너 폭 안 · 내부 어휘 없음 · 산타는 안 적음)")
 func v0400VersionAndChangelog() throws {
     let root = CheckCoreSourceLayout.repoRoot
-    let build = try String(contentsOf: root.appendingPathComponent("scripts/build-local.sh"), encoding: .utf8)
-    let squashed = build.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: " ", with: "")
-    #expect(squashed.contains("<key>CFBundleShortVersionString</key><string>0.4.0</string>"))
-    #expect(squashed.contains("<key>CFBundleVersion</key><string>142</string>"))
     let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
     let section = try #require(changelog.components(separatedBy: "\n## ").first { $0.hasPrefix("0.4.0\n") })
     let items = section.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }

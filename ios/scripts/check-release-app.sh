@@ -69,7 +69,9 @@ done
 #
 # ── 5. 기능 문구 (1.0.22 — 그룹 고르기 팝업 힌트 · 1.0.20 줄 그대로: 그룹 · 대화방 · 그룹 확성기 · 초대 띠 · 소셜 가입 문 · 만 14세 · 삭제 다른 계정 · 그룹 별명 · 1.0.19 바닥 한 줄) ───
 #
-# ★ **1.0.22(build 38) 새 글자는 하나뿐이다** — "그룹 바꾸기"(16B · `GroupsText.pickerHint` · 지금 탭 그룹 카드 이름 단추의 보이스오버 힌트).
+# ★ **1.0.22(build 39) 새 글자는 셋이다** — "그룹 바꾸기"(16B · `GroupsText.pickerHint` · 지금 탭 그룹 카드 이름 단추의 보이스오버 힌트),
+#   1:1 보내기 거절 까닭 둘(코어 `MessageNoticeText.forbiddenWord` · `.suspended` — 버그 개선 19d489cf, 대표 #d_cheSRWSmuVmk).
+#   build 38 은 첫 줄만 있었다(꺼짐 고침 · 거절 까닭을 담아 39 로 다시 올림). 꺼짐 고침(a98cd718 · 방향 전환 실패 콜백 @Sendable)은 글자가 없다 — `V1021OrientationIsolationTests`.
 #   1.0.21 소스(22c8a0f3)에 0회이고 다른 리터럴 안에 없다. 나머지 1.0.22 손질은 글자가 아니라 흐름 · 그림이라 시험이 잰다:
 #   · 대화방 보내는 사람 사진 · 묶음(공용 `GroupChatRuns`) · 사진 캐시 · 아잉이 이모티콘(1:1 과 같은 글자) — `V1022GroupChatTests`.
 #   · 지금 탭 칩 줄 없앰 · 이름 팝업(`GroupsRules.pickerEntries`) · [모두 읽음] 그룹 대화방 서버 읽음 — `V1022GroupChatTests`.
@@ -166,6 +168,9 @@ import sys
 want = [
     # 1.0.22 — 지금 탭 그룹 카드 이름(▾) 팝업의 보이스오버 힌트(`GroupsText.pickerHint`). 16B 라 작은 문자열 접기(15B 이하)를 넘는다. build 38 아카이브 실측 1회(12-01 18:5x).
     ("그룹 바꾸기", 1),
+    # 1.0.22(build 39) — 1:1 보내기 거절 까닭(코어 `MessageNoticeText`). 폰 바이너리에는 `MessagesSendRules.notice` 가 처음 싣는다. 기대는 build 39 아카이브로 잰다.
+    ("쓸 수 없는 낱말이 들어 있어요", None),
+    ("이용이 잠시 멈춘 계정이에요", None),
     # 1.0.20 — 그룹 개편 판(팀 → 그룹 · 구글 · 애플 로그인). 폰에서 새로 쓴 글자(CheckMobileKit)만 골랐다 — 맥 · 코어 글자는 판을 증명하지 못한다.
     # 기대 횟수는 build 36 아카이브 실측(11-27 05:27 — '근태' 3회는 이 글자 하나 + 이 글자로 시작하는 GroupsText 긴 안내 둘(89 · 247줄), 나머지 1회).
     ("그룹은 근태 관리용이 아니에요", 3),                                      # 그룹 화면 문 안내(`GroupsText.notAttendance`)

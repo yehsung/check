@@ -84,6 +84,9 @@ suspend fun MeStore.loadSettings() {
             },
         )
 
+        // 〔다음 판 · 대표 #d_mUEj7m41SJlX〕 도는 서버 문 재확인이 있으면 끝난 뒤 길을 고른다(낡은 legacy 저장본으로 회수된 옛 함수를 부르지 않게 — 지금 탭과 같은 경합).
+        context.sessionStore.pendingServerGateCheck?.join()
+        if (generation != context.generation || !isCurrent("settings", serial)) return
         // 〔판 10〕 group 이면 옛 함수(my_team_invite_code — S7 회수)를 부르지 않고 고른 그룹의 초대 코드(team_mine)를 쓴다.
         if (context.serverGate.state.isGroupMode) {
             inviteCode = context.sessionStore.profile?.selectedGroup?.invite?.code

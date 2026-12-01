@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.yehsung.aingcheck.android.shell.SystemBarIconHost
 import com.yehsung.aingcheck.core.stores.me.MeStore
+import com.yehsung.aingcheck.core.stores.me.dismissCakeGiftSheet
 import com.yehsung.aingcheck.ui.gacha.MeGachaMachineScreen
 import com.yehsung.aingcheck.ui.gacha.MeGachaOddsSheetContent
 import com.yehsung.aingcheck.ui.gacha.machine.GachaMachineHapticEvent
@@ -96,9 +97,15 @@ fun CharacterPickerRoute(store: MeStore, onBack: () -> Unit, onOpenShop: () -> U
     MeCharacterPickerScreen(store, onBack = onBack, onOpenShop = onOpenShop, onOpenMachine = onOpenMachine)
 }
 
-/** 생일 선물 고르기 창 — 탭 막대 위(어느 탭에 있든 뜬다). 스토어의 cakeGiftSheet 가 서면 연다. */
+/**
+ * 생일 선물 고르기 창 — 탭 막대 위(어느 탭에 있든 뜬다). 스토어의 cakeGiftSheet 가 서면 연다.
+ * 〔다음 판 · 대표 #d_QR1TSc3nIagn〕 창이 떠 있는 동안 시스템 뒤로 = **창만 닫기**(받는 중이면 아무것도 안 함 — 닫기 단추가 꺼진 것과 같다).
+ * 창(대화상자)이 뒤로를 받지 못하고 액티비티로 온 경우에도 여기서 먹는다 — 판 10 심사 계정(11-28)에서 창 대신 앱이 나갔다(탭 첫 화면이라
+ * 내비게이션이 뺄 것이 없어 액티비티가 끝났다). 셸에서 탭 그래프보다 뒤에 서므로 이 처리기가 먼저 받는다(GiftSheetBackRouteTest).
+ */
 @Composable
 fun CakeGiftSheetRoute(store: MeStore) {
+    BackHandler(enabled = store.cakeGiftSheet != null) { store.dismissCakeGiftSheet() }
     MeCakeGiftSheetHost(store)
 }
 

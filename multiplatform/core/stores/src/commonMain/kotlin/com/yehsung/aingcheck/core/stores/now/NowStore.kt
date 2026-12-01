@@ -41,6 +41,7 @@ import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
 import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 import com.yehsung.aingcheck.core.wire.models.WorkStatus
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -613,6 +614,11 @@ class NowStore(
     }
 
     private suspend fun performRefresh() {
+        // 〔다음 판 · 대표 #d_mUEj7m41SJlX〕 서버 문 재확인이 돌고 있으면 끝난 뒤에 길을 고른다. 로그인 · 앞으로 올 때 새로고침이 재확인보다 먼저 떠서
+        // 낡은 저장본(legacy — 저장본이 없으면 legacy)으로 옛 소속 읽기(memberships ⋈ teams)를 타, 켠 뒤 서버가 거절하고 '불러오지 못했어요'가
+        // 잠깐 서던 경합(12-01 07:41 거절). 로그인 고리는 스토어를 먼저 깨우고 재확인을 뒤에 띄우므로 한 번 양보한 뒤 묻는다(초대 링크와 같은 갈고리).
+        yield()
+        context.sessionStore.pendingServerGateCheck?.join()
         val userID = context.sessionStore.userID
         if (!context.sessionStore.isSignedIn || userID == null) return
         val group = isGroupMode

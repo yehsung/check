@@ -14,6 +14,8 @@ import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -204,6 +206,69 @@ class PhoneServerGateTest {
         assertEquals(SessionPhase.SignedIn, h.app.session.phase)
         assertEquals(connects + 1, transport.calls.count { it == "connect" }, "풀리면 소켓을 다시 붙인다")
         assertEquals(generation, h.app.session.generation)
+    }
+
+    /**
+     * 〔다음 판 · 대표 #d_mUEj7m41SJlX〕 켜는 날 경합: 켜기 전(legacy) 저장본을 쥔 기기가 켠 뒤 앞으로 오면, 지금 탭 새로고침이 서버 문 재확인보다 먼저 떠
+     * 옛 소속 읽기(memberships ⋈ teams)를 타서 서버가 거절했다(12-01 07:41). 재확인 답을 붙잡아 둔 채 앞으로 와도 group 그물(옛 표 · 옛 함수)에
+     * 걸리는 요청이 0 이고, 답이 오면 group 길로 읽는다. 기준선: 재확인을 기다리지 않으면 `/rest/v1/memberships` 가 group 서버로 나간다.
+     */
+    @Test
+    fun foregroundRefreshWaitsForTheGateRecheckAfterTheSwitch() = runTest {
+        val h = PhoneHarness(this) { quiet(it) }
+        h.signIn()
+        h.app.sceneDidBecomeActive()
+        settleActive()
+        assertEquals("legacy", h.app.session.serverGate.mode, "켜기 전 저장본")
+        h.app.sceneDidEnterBackground()
+        settleActive()
+        // 켰다 — 서버는 group. 재확인 답(app_bootstrap)은 붙잡아 둔다(늦게 오는 답).
+        h.serverMode = TestServerMode.group
+        val held = CompletableDeferred<Unit>()
+        h.route = { r ->
+            if (r.rpcName == ServerModeFixtures.APP_BOOTSTRAP) Reply.Gate(held, Reply.Json(ServerModeFixtures.appBootstrap(TestServerMode.group))) else quiet(r)
+        }
+        h.markRequests()
+        h.app.sceneDidBecomeActive()
+        settleActive()
+        assertEquals(emptyList(), h.forbiddenCalls(), "재확인 전 옛 길 0")
+        assertEquals(0, h.appRequests.count { it.path == "/rest/v1/memberships" }, "옛 소속 읽기 0")
+        held.complete(Unit)
+        settleActive()
+        assertEquals("group", h.app.session.serverGate.mode)
+        assertTrue(h.app.now.isGroupMode)
+        assertEquals(0, h.appRequests.count { it.path == "/rest/v1/memberships" }, "답이 온 뒤에도 group 길")
+        h.assertClean()
+    }
+
+    /**
+     * 〔다음 판 · 대표 #d_mUEj7m41SJlX〕 저장본이 없는 로그인(새 설치 · 다시 로그인): 로그인 고리가 스토어를 먼저 깨우고 재확인을 뒤에 띄운다 — 그 틈에
+     * 지금 탭이 모르는 모드(= legacy)로 옛 길을 타지 않는다.
+     */
+    @Test
+    fun signInWithoutSavedGateWaitsForTheRecheck() = runTest {
+        val h = PhoneHarness(this) { quiet(it) }
+        h.app.start()
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedOut, h.app.session.phase)
+        h.app.sceneDidBecomeActive()
+        settleActive()
+        h.serverMode = TestServerMode.group
+        val held = CompletableDeferred<Unit>()
+        h.route = { r ->
+            if (r.rpcName == ServerModeFixtures.APP_BOOTSTRAP) Reply.Gate(held, Reply.Json(ServerModeFixtures.appBootstrap(TestServerMode.group))) else quiet(r)
+        }
+        h.tokenReply = Reply.Json("""{"access_token":"${h.jwt(PhoneHarness.ME, "form")}","refresh_token":"r1","user":{"id":"${PhoneHarness.ME}"}}""")
+        h.app.session.signIn("me@example.invalid", "pw")
+        settleActive()
+        assertEquals(SessionPhase.SignedIn, h.app.session.phase)
+        assertEquals(emptyList(), h.forbiddenCalls(), "재확인 전 옛 길 0")
+        assertEquals(0, h.server.requests.count { it.path == "/rest/v1/memberships" })
+        held.complete(Unit)
+        settleActive()
+        assertEquals("group", h.app.session.serverGate.mode)
+        assertEquals(0, h.server.requests.count { it.path == "/rest/v1/memberships" })
+        h.assertClean()
     }
 
     /** 숨김 쪽(Phase B)처럼 계정이 group 이면 서버 문이 열리고, 하네스 기본(legacy)이면 닫힌다 — 같은 조립. */

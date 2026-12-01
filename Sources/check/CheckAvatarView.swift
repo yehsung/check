@@ -420,18 +420,41 @@ final class AvatarImageCache: @unchecked Sendable {
         return image
     }
 
+    /// 지금 받고 있는 주소 → 그 받기(같은 주소를 여러 줄이 동시에 물어도 한 번만 받는다).
+    private let inFlightLock = NSLock()
+    private var inFlight: [URL: Task<NSImage?, Never>] = [:]
+
     /// 캐시 → file URL 동기 로드 → http(s) 비동기 로드 순으로 이미지를 얻는다. 실패 시 nil.
+    ///
+    /// 같은 주소의 받기는 **하나만** 띄운다(12-01 그룹 대화방 — 80명 방에서 처음 열 때 같은 사람 사진을 여러 줄이 한꺼번에 물으면
+    /// 줄 수만큼 내려받던 것을 한 번으로). 받기는 부른 뷰와 떨어져 돌아 줄이 화면 밖으로 나가 취소돼도 끝까지 받아 캐시에 넣는다.
+    /// 실패하면 기억하지 않는다 — 다음에 물으면 다시 받는다.
     func image(for url: URL) async -> NSImage? {
         if let image = synchronousImage(for: url) {
             return image
         }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = NSImage(data: data) else {
-            return nil
+        let task: Task<NSImage?, Never> = inFlightLock.withLock {
+            if let running = inFlight[url] { return running }
+            let started = Task<NSImage?, Never> { [cache] in
+                guard let (data, _) = try? await URLSession.shared.data(from: url),
+                      let image = NSImage(data: data) else {
+                    return nil
+                }
+                cache.setObject(image, forKey: url as NSURL)
+                return image
+            }
+            inFlight[url] = started
+            return started
         }
-        cache.setObject(image, forKey: url as NSURL)
+        let image = await task.value
+        inFlightLock.withLock {
+            if inFlight[url] == task { inFlight[url] = nil }
+        }
         return image
     }
+
+    /// 지금 받고 있는 주소 수(시험용).
+    var inFlightCount: Int { inFlightLock.withLock { inFlight.count } }
 }
 
 // MARK: - Editable avatar (own row)

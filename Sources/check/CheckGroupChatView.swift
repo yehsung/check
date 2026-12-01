@@ -131,19 +131,25 @@ struct GroupChatContent: View {
             if chat.messages.isEmpty {
                 emptyState(chat)
             } else {
-                ForEach(Array(chat.messages.enumerated()), id: \.element.messageId) { index, message in
-                    let previous = index > 0 ? chat.messages[index - 1] : nil
-                    let photo = store.groupChatPhoto(for: message)
-                    GroupChatMessageRow(
-                        message: message,
-                        isMine: store.isMyGroupChatMessage(message),
-                        senderName: store.groupChatSenderName(message),
-                        showsSender: previous.map { !Self.sameSender($0, message) } ?? true,
-                        onReport: Self.reportAction(store: store, chat: chat, message: message),
-                        photo: photo,
-                        photoContext: photo == nil ? nil : store.groupChatPhotoContext,
-                        onOpenPhoto: photo.map { photo in { store.openGroupChatPhotoViewer(message, photo: photo) } }
-                    )
+                // 사진 · 별명 · 시각을 어느 말풍선에 붙일지는 공용 규칙 한 벌(`GroupChatRuns` — 아이폰과 같다). 묶음 안은 좁게, 묶음 사이는 넓게.
+                let marks = store.groupChatRunMarks(chat.messages)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(chat.messages.enumerated()), id: \.element.messageId) { index, message in
+                        let mark = marks[index]
+                        let photo = store.groupChatPhoto(for: message)
+                        GroupChatMessageRow(
+                            message: message,
+                            isMine: store.isMyGroupChatMessage(message),
+                            senderName: store.groupChatSenderName(message),
+                            showsSender: mark.showsSender,
+                            showsTime: mark.showsTime,
+                            onReport: Self.reportAction(store: store, chat: chat, message: message),
+                            photo: photo,
+                            photoContext: photo == nil ? nil : store.groupChatPhotoContext,
+                            onOpenPhoto: photo.map { photo in { store.openGroupChatPhotoViewer(message, photo: photo) } }
+                        )
+                        .padding(.top, index == 0 ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
+                    }
                 }
             }
             Text(GroupChatCopy.footnote)
@@ -188,12 +194,19 @@ struct GroupChatContent: View {
         }
     }
 
-    /// 앞 글과 같은 사람이면 얼굴 · 이름을 다시 그리지 않는다(탈퇴한 사람 글은 언제나 따로).
-    static func sameSender(_ lhs: GroupChatMessage, _ rhs: GroupChatMessage) -> Bool {
-        guard lhs.fromDeleted != true, rhs.fromDeleted != true,
-              let a = lhs.from?.userId, let b = rhs.from?.userId else { return false }
-        return a.lowercased() == b.lowercased()
-    }
+}
+
+/// 대화방 글 줄의 치수(12-01 카톡처럼 — 대표 "채팅칠때 보내는 사람 프로필 사진도 좀 뜨게해줘 카톡방 참고해봐").
+enum GroupChatRowLayout {
+    /// 남의 말 왼쪽 둥근 사진. 이어 쓴 말은 이만큼 들여 줄을 맞춘다.
+    static let avatarSize: CGFloat = 30
+    /// 사진과 별명 · 말풍선 사이.
+    static let avatarGap: CGFloat = 7
+    /// 별명과 첫 말풍선 사이.
+    static let nameGap: CGFloat = 3
+    /// 같은 사람 묶음 안의 말풍선 사이 · 묶음 사이.
+    static let inRunGap: CGFloat = 3
+    static let runGap: CGFloat = 10
 }
 
 /// 글 한 줄.
@@ -201,7 +214,10 @@ struct GroupChatMessageRow: View {
     let message: GroupChatMessage
     let isMine: Bool
     let senderName: String
+    /// 사진 · 별명(남의 말 묶음의 첫 말만 — `GroupChatRuns`). 거짓이면 사진 자리만큼 들인다.
     var showsSender: Bool = true
+    /// 시각(같은 사람 · 같은 분 묶음의 마지막 말만 — `GroupChatRuns`). 거짓이면 시각 자리를 비운다.
+    var showsTime: Bool = true
     /// 우클릭 [이 글 신고하기 ▸ 사유]. nil 이면 메뉴가 없다(내 글 · 가린 글 · 문이 닫힘 · 서버에 함수 없음).
     var onReport: ((ContentReportReason) -> Void)? = nil
     /// 그릴 수 있는 사진(서버 모양 · 이 방의 경로). 사진 칸이 있는데 nil 이면 '사진을 볼 수 없어요' 자리표.
@@ -221,44 +237,61 @@ struct GroupChatMessageRow: View {
     private var isPhotoRow: Bool { message.hidden != true && message.photo != nil }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 5) {
+        Group {
             if isMine {
-                Spacer(minLength: 46)
-                if !isPhotoRow { time }
-                bubble
-            } else {
-                VStack {
-                    if showsSender {
-                        CheckAvatarView(name: senderName, userID: message.from?.userId,
-                                        avatarURL: message.from?.avatarUrl.flatMap(URL.init(string:)), size: 22,
-                                        characterHint: message.from?.character)
-                    } else {
-                        Color.clear.frame(width: 22, height: 1)
-                    }
-                }
-                .frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    if showsSender {
-                        Text(senderName)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(message.fromDeleted == true ? CheckTheme.secondaryText.opacity(0.7) : CheckTheme.secondaryText)
-                            .lineLimit(1)
-                    }
+                HStack(alignment: .bottom, spacing: 5) {
+                    Spacer(minLength: 46)
+                    if !isPhotoRow { time }
                     bubble
                 }
-                if !isPhotoRow { time }
-                Spacer(minLength: 30)
+            } else {
+                // 카톡처럼: 왼쪽 위에 둥근 사진, 사진 오른쪽 위에 별명, 그 아래 말풍선(시각은 말풍선 오른쪽 바닥).
+                // 이어 쓴 말은 사진 자리만큼 들여 첫 말풍선과 줄을 맞춘다.
+                HStack(alignment: .top, spacing: GroupChatRowLayout.avatarGap) {
+                    if showsSender {
+                        avatar
+                    } else {
+                        Color.clear.frame(width: GroupChatRowLayout.avatarSize, height: 1)
+                    }
+                    VStack(alignment: .leading, spacing: GroupChatRowLayout.nameGap) {
+                        if showsSender {
+                            Text(senderName)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(message.fromDeleted == true ? CheckTheme.secondaryText.opacity(0.7) : CheckTheme.secondaryText)
+                                .lineLimit(1)
+                        }
+                        HStack(alignment: .bottom, spacing: 5) {
+                            bubble
+                            if !isPhotoRow { time }
+                        }
+                    }
+                    Spacer(minLength: 30)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .modifier(GroupReportContextMenu(title: GroupReportCopy.chatAction, onPick: onReport))
     }
 
+    /// 보낸 사람 얼굴 — 앱의 다른 사람 얼굴과 같은 규칙 한 벌(`CheckAvatarView`: 올린 사진 → 착용 캐릭터 → 이니셜).
+    /// 탈퇴한 사람은 `from` 이 비어 '탈퇴한 사용자' 이니셜 원이다(1:1 · 확성기와 같은 그림). 사진은 `AvatarImageCache` 가 주소별로
+    /// 한 번만 받는다. 맥에는 따로 여는 프로필 화면이 없어 눌러도 아무 일도 없다(12-01 지시 — 없으면 이번엔 하지 않음).
+    private var avatar: some View {
+        CheckAvatarView(name: senderName, userID: message.from?.userId,
+                        avatarURL: message.from?.avatarUrl.flatMap(URL.init(string:)), size: GroupChatRowLayout.avatarSize,
+                        characterHint: message.from?.character)
+            .accessibilityHidden(true)
+    }
+
+    /// 시각 — 묶음의 마지막 말이 아니면(`showsTime` 거짓) 그리지 않는다.
+    @ViewBuilder
     private var time: some View {
-        Text(clockText)
-            .font(.system(size: 9).monospacedDigit())
-            .foregroundStyle(CheckTheme.secondaryText.opacity(0.8))
-            .fixedSize()
+        if showsTime {
+            Text(clockText)
+                .font(.system(size: 9).monospacedDigit())
+                .foregroundStyle(CheckTheme.secondaryText.opacity(0.8))
+                .fixedSize()
+        }
     }
 
     @ViewBuilder

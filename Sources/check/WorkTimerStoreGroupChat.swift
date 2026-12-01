@@ -256,6 +256,11 @@ extension WorkTimerStore {
         return message.from?.displayName ?? GroupChatCopy.unknownSender
     }
 
+    /// 글마다 사진 · 별명 · 시각을 붙일지(공용 `GroupChatRuns` — 아이폰과 같은 규칙). 내 글 판정은 `isMyGroupChatMessage` 와 같은 id 를 본다.
+    func groupChatRunMarks(_ messages: [GroupChatMessage]) -> [GroupChatRunMark] {
+        GroupChatRuns.marks(messages, myUserID: session?.userID)
+    }
+
     func isMyGroupChatMessage(_ message: GroupChatMessage) -> Bool {
         guard let me = session?.userID, let from = message.from?.userId else { return false }
         return from.lowercased() == me.lowercased()

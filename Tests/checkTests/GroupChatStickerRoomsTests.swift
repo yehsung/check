@@ -133,7 +133,7 @@ struct GroupChatStickerTests {
 @Suite("그룹 대화방 — 콕 찌르기 목록 맨 위 묶음", .serialized)
 @MainActor
 struct GroupChatRoomsTests {
-    @Test("줄: 마지막 글 '이름: 미리보기' · 내 글은 '나:' · 이모티콘은 '아잉이 기쁨' · 새 글 먼저 · 글 없는 방은 뒤 · 알림 끈 방")
+    @Test("줄: 마지막 글 '이름: 미리보기' · 내 글은 '나:' · 이모티콘은 '아잉이 기쁨' · 순서는 서버 그룹 순서 그대로 · 알림 끈 방")
     func rows() {
         let store = chatStore("group-chat-rooms-rows")
         defer { groupScreenStopLoops(store) }
@@ -147,12 +147,51 @@ struct GroupChatRoomsTests {
         store.groupChat.unread[F.teamA] = 3
         store.groupChat.unread[F.teamB] = 12
         let rows = store.groupChatRoomRows
-        #expect(rows.map(\.teamID) == [F.teamB, F.teamA, F.teamC])
-        #expect(rows.map(\.lastLine) == ["나: 점심 뭐 먹지", "민지: 아잉이 기쁨", nil])
-        #expect(rows.map(\.unread) == [12, 3, 0])
-        #expect(rows.map(\.muted) == [true, false, false])
-        #expect(rows.map(\.memberCount) == [80, 5, 6])
+        // 최근 글순으로 다시 세우지 않는다(아이폰 인계 '정렬' — B 의 글이 더 최근이어도 A 가 먼저).
+        #expect(rows.map(\.teamID) == [F.teamA, F.teamB, F.teamC])
+        #expect(rows.map(\.lastLine) == ["민지: 아잉이 기쁨", "나: 점심 뭐 먹지", nil])
+        #expect(rows.map(\.unread) == [3, 12, 0])
+        #expect(rows.map(\.muted) == [false, true, false])
+        #expect(rows.map(\.memberCount) == [5, 80, 6])
         #expect(store.showsGroupChatRooms)
+        // 레일 점: 알림 켠 방(A)에 안 읽은 글이 있다. A 를 0 으로 두면 알림 끈 방(B)의 12 는 세지 않는다.
+        #expect(store.hasUnreadGroupChatRooms)
+        store.groupChat.unread[F.teamA] = 0
+        #expect(!store.hasUnreadGroupChatRooms)
+    }
+
+    @Test("[모두 읽음]의 대화방 몫 — 안 읽은 방마다 마지막 글까지 읽음 커서(team_chat_mark_read) · 마지막 글을 모르는 방은 그대로")
+    func markAllRooms() async throws {
+        let host = "group-chat-rooms-mark-all"
+        let store = chatStore(host) { call, _ in
+            call.rpc == "team_chat_mark_read" ? Reply(body: #"{"status":"ok"}"#) : nil
+        }
+        defer { groupScreenStopLoops(store) }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "owner"),
+                                                 F.row(F.teamB, "소마 연수생", role: "member", count: 80),
+                                                 F.row(F.teamC, "주말 모각코", role: "member", count: 6)]))
+        store.groupChat.last[F.teamA] = last(21, from: "민지", preview: "안녕", at: "2026-12-01T07:00:00+00:00")
+        store.groupChat.last[F.teamB] = last(22, from: "준호", preview: "[아잉:졸림]", at: "2026-12-01T07:01:00+00:00")
+        store.groupChat.unread[F.teamA] = 2
+        store.groupChat.unread[F.teamB] = 5
+        store.groupChat.unread[F.teamC] = 1   // 마지막 글을 아직 못 받았다
+        store.markAllGroupChatRoomsRead()
+        #expect(store.groupChatUnread(for: F.teamA) == 0 && store.groupChatUnread(for: F.teamB) == 0)
+        #expect(store.groupChatUnread(for: F.teamC) == 1)
+        for _ in 0..<60 where GroupStoreStubProtocol.rpcs(host: host).filter({ $0 == "team_chat_mark_read" }).count < 2 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let marks = GroupStoreStubProtocol.calls(host: host).filter { $0.rpc == "team_chat_mark_read" }
+        let pairs = Set(marks.compactMap { call -> String? in
+            guard let team = call.json["p_team_id"] as? String, let upTo = call.json["p_up_to"] as? NSNumber else { return nil }
+            return "\(team)@\(upTo.int64Value)"
+        })
+        #expect(pairs == ["\(F.teamA)@21", "\(F.teamB)@22"], "\(pairs)")
+        // 같은 자리는 두 번 보내지 않는다.
+        store.groupChat.unread[F.teamA] = 1
+        store.markAllGroupChatRoomsRead()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        #expect(GroupStoreStubProtocol.rpcs(host: host).filter { $0 == "team_chat_mark_read" }.count == 2)
     }
 
     @Test("줄을 누르면 그 그룹을 고르고 대화방 · [뒤로]는 콕 찌르기 목록 — 그룹 화면의 [대화방] 단추로 연 방의 [뒤로]는 지금처럼 홈")

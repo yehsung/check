@@ -221,8 +221,8 @@ enum GroupChatRowLayout {
     /// 같은 사람 묶음 안의 말풍선 사이 · 묶음 사이.
     static let inRunGap: CGFloat = 3
     static let runGap: CGFloat = 10
-    /// 아잉이 이모티콘 그림 한 변(말풍선 없이 그림만 — 1:1 보다 조금 작게: 대화방 줄은 사진 자리만큼 좁다).
-    static let stickerSide: CGFloat = 100
+    /// 아잉이 이모티콘 그림 한 변(말풍선 없이 그림만) — 맥 1:1(`MessagePanelLayout.stickerSide`) · 아이폰 · 안드로이드와 같은 120.
+    static let stickerSide: CGFloat = MessagePanelLayout.stickerSide
 }
 
 /// 글 한 줄.

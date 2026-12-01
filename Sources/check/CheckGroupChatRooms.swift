@@ -45,14 +45,15 @@ struct GroupChatRoomsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: GroupChatRoomsLayout.headerGap) {
+            // 머리 — 왼쪽 '그룹 대화방' · 오른쪽 'N개'(아이폰 메시지 탭 묶음 머리와 같은 배치).
             HStack(spacing: 6) {
                 Text(GroupChatRoomText.sectionTitle)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(CheckTheme.secondaryText)
+                    .foregroundStyle(CheckTheme.primaryText)
+                Spacer(minLength: 0)
                 Text(GroupChatRoomText.sectionCount(rows.count))
                     .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText.opacity(0.8))
-                Spacer(minLength: 0)
+                    .foregroundStyle(CheckTheme.secondaryText)
             }
             .frame(height: GroupChatRoomsLayout.headerHeight)
             list

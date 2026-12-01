@@ -5,8 +5,9 @@ import Foundation
 //
 // 아이폰 1.0.20 메시지 탭 B안 ④(#d_JTKIs4okxaxt)와 같은 줄을 맥 콕 찌르기 목록 위에 세운다 — 1:1 대화를 여는 그 목록에서 단체방에도 들어간다.
 //  · 줄: 그룹 그림(이름 첫 글자 둥근 네모) · 이름 · 인원 · (알림 끈 방은 빗금 종) · 마지막 글('이름: 미리보기', 내 글은 '나: …',
-//    이모티콘은 '아잉이 기쁨') · 시각 · 안 읽은 수(알림 끈 방은 회색). 순서는 마지막 글 시각이 새것 먼저, 글 없는 방은 뒤(이름 순) —
-//    아이폰 `GroupsRules.sortedChatRows` · `GroupsServerMapping.chatRows` 와 같은 규칙.
+//    이모티콘은 '아잉이 기쁨') · 시각 · 안 읽은 수(알림 끈 방은 회색). 순서는 서버 `team_mine` 의 그룹 순서 그대로다(최근 글순으로
+//    다시 세우지 않는다 — 아이폰 인계 HANDOFF-group-chat-placement-1201.md '정렬'. 바꾸려면 세 기기를 같이).
+//  · [모두 읽음]은 1:1 · 찌르기와 함께 대화방도 읽음으로 둔다 · 레일 [콕 / 메시지] 점은 알림 켠 방의 안 읽은 글도 센다(아이폰 탭 배지와 같은 뜻).
 //  · 누르면 그 그룹을 고르고(홈 카드도 그 그룹이 된다 — 맥 대화방은 고른 그룹의 방이다) 대화방을 연다. [뒤로]는 콕 찌르기 목록으로 돌아온다
 //    (1:1 대화의 `messagePanelOrigin == .poke` 와 같은 규약).
 //  · 데이터는 이미 받는 것만 쓴다: 내 그룹 목록(`team_mine`) + `team_chat_unread`(마지막 글 · 안 읽은 수 · muted). 서버 변경 없음.
@@ -45,17 +46,6 @@ enum GroupChatRoomRules {
         return last.fromDisplayName.map { "\($0): \(preview)" } ?? preview
     }
 
-    /// 마지막 글 시각이 새것 먼저 · 글 없는 방은 뒤 · 같으면 이름 순(아이폰과 같다).
-    static func sorted(_ rows: [GroupChatRoomRow]) -> [GroupChatRoomRow] {
-        rows.sorted { a, b in
-            switch (a.lastAt, b.lastAt) {
-            case let (x?, y?) where x != y: return x > y
-            case (.some, nil): return true
-            case (nil, .some): return false
-            default: return a.name < b.name
-            }
-        }
-    }
 }
 
 extension WorkTimerStore {
@@ -64,10 +54,10 @@ extension WorkTimerStore {
         showsGroupChat && !myGroups.isEmpty
     }
 
-    /// 묶음 줄들(정렬까지). 문이 닫혀 있으면 빈 목록.
+    /// 묶음 줄들(서버 `team_mine` 순서 그대로). 문이 닫혀 있으면 빈 목록.
     var groupChatRoomRows: [GroupChatRoomRow] {
         guard showsGroupChatRooms else { return [] }
-        let rows = myGroups.map { group -> GroupChatRoomRow in
+        return myGroups.map { group -> GroupChatRoomRow in
             let last = groupChat.last[group.teamId]
             let prefs = groupPrefs(for: group.teamId)
             let muted = prefs?.chatMuted == true || prefs?.notifyMuted == true || groupChat.serverMutedTeamIDs.contains(group.teamId)
@@ -81,7 +71,32 @@ extension WorkTimerStore {
                 muted: muted
             )
         }
-        return GroupChatRoomRules.sorted(rows)
+    }
+
+    /// 알림을 켠 방에 안 읽은 글이 있는가 — 레일 [콕 / 메시지] 점(1:1 안 읽음과 함께). 알림 끈 방은 세지 않는다.
+    var hasUnreadGroupChatRooms: Bool {
+        groupChatRoomRows.contains { $0.unread > 0 && !$0.muted }
+    }
+
+    /// [모두 읽음]의 대화방 몫 — 안 읽은 글이 있고 마지막 글 id 를 아는 방마다 읽음 커서를 그 글까지 옮긴다(방 첫 쪽을 읽은 것과 같은 일).
+    /// 마지막 글을 아직 못 받은 방(`team_chat_unread` 전)은 건드리지 않는다. 같은 자리는 두 번 보내지 않는다.
+    func markAllGroupChatRoomsRead() {
+        guard showsGroupChatRooms else { return }
+        for group in myGroups {
+            let teamID = group.teamId
+            guard groupChatUnread(for: teamID) > 0, let newest = groupChat.last[teamID]?.messageId else { continue }
+            groupChat.unread[teamID] = 0
+            noteGroupChatReadForBubbles(teamID: teamID, upTo: newest)
+            guard (groupChat.markedReadUpTo[teamID] ?? 0) < newest else { continue }
+            groupChat.markedReadUpTo[teamID] = newest
+            let sessionGen = sessionGeneration
+            Task { @MainActor in
+                guard sessionGen == sessionGeneration else { return }
+                _ = try? await withSessionRetry { activeSession in
+                    try await service.markGroupChatRead(accessToken: activeSession.accessToken, teamID: teamID, upTo: newest)
+                }
+            }
+        }
     }
 
     /// 묶음 줄을 눌렀다 — 그 그룹을 고르고 대화방을 연다. [뒤로]는 콕 찌르기 목록으로(`backFromGroupPanel`).

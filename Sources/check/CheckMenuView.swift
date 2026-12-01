@@ -59,6 +59,8 @@ struct CheckMenuView: View {
     var previewAlkkagiInvite: AlkkagiInvite? = nil
     /// 스냅샷 전용(2026-11-10): 콕 찌르기 검색 칸에 이 글자를 넣은 채 그린다. 앱에서는 언제나 nil(빈 칸으로 열린다).
     var previewPokeSearchQuery: String? = nil
+    // 스냅샷 전용: 팀 카드의 그룹 고르기 목록(이름 ▾)이 펼쳐진 상태로 그린다(클릭을 대신). 앱은 false.
+    var previewGroupPickerOpen: Bool = false
 
     // 실제 감지(updateCheck)든 미리보기 플래그든 하나라도 켜지면 최상단 배너 후보가 된다.
     private var showsUpdateBanner: Bool {
@@ -668,15 +670,10 @@ struct CheckMenuView: View {
         // legacy 는 연필이 늘 있어(canEditSelectedGroupGoal 참) 지금 식 그대로다.
         let goalEditor = ((store.isEditingWeeklyGoal && store.canEditSelectedGroupGoal) || previewGoalEditing)
             ? Self.goalEditorHeight : 0
-        // 그룹 고르기 줄(그룹 개편 M4 — 현황 패널 위, 홈에서만). 그릴 때만 센다(짝 게이트 — `showsGroupSwitcherRow`).
-        let groupBar = showsGroupSwitcherRow ? GroupScreenBudget.switcherChromeHeight : 0
-        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupBar
-    }
-
-    /// 그룹 고르기 줄을 홈에 세우는가 — 그룹 화면 문이 열렸고 고른 그룹이 있으며 하위 패널이 닫혀 있을 때(그 자리는 패널이 쓴다).
-    /// 켜는 날 전(legacy)에는 언제나 거짓이라 지금 화면 · 예산이 그대로다.
-    private var showsGroupSwitcherRow: Bool {
-        !isSubPanelOpen && store.showsGroupSwitcher
+        // 그룹 고르기 줄(칩 줄)은 12-01 에 없앴다 — 팀 카드 첫 줄 이름 ▾ 목록이 대신한다(`GroupNamePickerButton`). 그려지는 것은 없지만
+        // 그룹 모드 홈의 팀원 목록 상한은 그때와 같게 둔다(`GroupScreenBudget.homeListReserve`) — 창이 그 줄만큼 짧아진다.
+        let groupHomeReserve = (!isSubPanelOpen && store.showsGroupSwitcher) ? GroupScreenBudget.homeListReserve : 0
+        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupHomeReserve
     }
 
     // 배너 표시용 버전 문자열("v" 접두 정규화). 실 감지가 없으면(미리보기) 폴백 버전으로 렌더한다.
@@ -1061,7 +1058,11 @@ struct CheckMenuView: View {
                             // 메뉴바 빨간 점은 이 값을 읽지 않는다(메시지만 — `hasUnreadMessages`).
                             unreadPokePeerIDs: store.unreadPokePeerIDs,
                             // [모두 읽음] — 이력을 한 번 새로 받고 안 읽은 대화마다 읽음 경계를 올린다(`markAllConversationsRead`).
-                            onMarkAllRead: { store.markAllConversationsRead() },
+                            // 대화방 몫(12-01)도 함께 — 안 읽은 글이 있는 방마다 읽음 커서를 마지막 글까지.
+                            onMarkAllRead: {
+                                store.markAllConversationsRead()
+                                store.markAllGroupChatRoomsRead()
+                            },
                             messageNotice: store.messageNotice,
                             // 큐의 맨 앞 = 아직 사용자에게 보여 주지 않은 가장 오래된 1건.
                             // ⚠︎ 말풍선(오버레이 담당)이 consumeCurrentMessage 로 큐를 밀면 이 자리도 함께 비워진다.
@@ -1232,17 +1233,15 @@ struct CheckMenuView: View {
                         // 근무 단추는 위 헤더 카드에 그대로 있다(막지 않는다).
                         PersonalHomeCard(store: store)
                     } else {
-                        // 그룹 고르기 칩(PR-03 — 처음 든 그룹 먼저). 켜는 날 전엔 서지 않는다(`showsGroupSwitcherRow`).
-                        if showsGroupSwitcherRow {
-                            GroupSwitcherBar(store: store)
-                        }
+                        // 그룹 고르기는 팀 카드 첫 줄의 이름 ▾ 목록이다(12-01 — 칩 줄을 없앴다). 켜는 날 전엔 ▾ 가 없다(`showsGroupSwitcher`).
                         // store 를 통째로 내려보내 초단위(displayNow) 의존을 잎 뷰로 격리한다 — TeamPanel 본체는
                         // displayNow 를 읽지 않으므로 매초 재정렬/재계산이 사라진다.
                         TeamPanel(
                             store: store,
                             previewCodeRevealed: previewOwnerCodeRevealed,
                             extraChromeHeight: listExtraChromeHeight,
-                            clipsOverflowInsteadOfScroll: previewClipsOverflowList
+                            clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                            previewGroupPickerOpen: previewGroupPickerOpen
                         )
                     }
                     // 푸터는 **본문 열 바닥에 선다**(v0.3.56). 레일이 [미션] 칸으로 여덟 칸이 되면서 레일만으로 432pt 라
@@ -2480,19 +2479,26 @@ private struct TeamPanel: View {
 
     // 키 버튼으로 토글하는 참여코드 인라인 노출 상태. 스냅샷은 previewCodeRevealed 로 시드된다.
     @State private var showsInviteCode: Bool
+    // 그룹 고르기 목록(이름 ▾ — 12-01)이 펼쳐져 있는가. 스냅샷은 previewGroupPickerOpen 으로 시드된다.
+    @State private var groupPickerOpen: Bool
 
     init(
         store: WorkTimerStore,
         previewCodeRevealed: Bool = false,
         extraChromeHeight: CGFloat = 0,
-        clipsOverflowInsteadOfScroll: Bool = false
+        clipsOverflowInsteadOfScroll: Bool = false,
+        previewGroupPickerOpen: Bool = false
     ) {
         self.store = store
         self.previewCodeRevealed = previewCodeRevealed
         self.extraChromeHeight = extraChromeHeight
         self.clipsOverflowInsteadOfScroll = clipsOverflowInsteadOfScroll
         _showsInviteCode = State(initialValue: previewCodeRevealed)
+        _groupPickerOpen = State(initialValue: previewGroupPickerOpen)
     }
+
+    /// 그룹 모드 홈이면 이름이 그룹 고르기 단추(▾)이고 첫 줄 오른쪽에 [대화방] · [설정]이 선다(12-01). legacy 는 지금 그대로.
+    private var showsGroupPicker: Bool { store.showsGroupSwitcher }
 
     // 참여코드를 보유(소속 팀원이면 로드됨)했을 때 키 버튼/인라인 행을 노출한다 — owner 뿐 아니라 팀원 누구나.
     // 그룹 모드에서는 이 칸이 고른 그룹의 초대 코드 거울이다(꺼낼 수 있는 사람에게만 값이 온다 — 계약 §3-2).
@@ -2512,12 +2518,17 @@ private struct TeamPanel: View {
             // v0.2.11 정정: 장식용 person.2.fill 아이콘(25pt)을 걷어내고 개인용 '내 기록' 버튼은 헤더 카드(내 근무 박스)로
             // 옮겨, 팀 이름이 v0.2.10 보다 넓은 폭을 되찾았다. 남는 버튼은 전부 팀/전체 화면 전환용이다.
             HStack(spacing: 8) {
-                Text(store.teamName)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(1)
-                    // 그래도 긴 이름(공백 포함 8자 이상)은 잘리기 전에 먼저 줄여 본다 — 말줄임보다 식별이 우선.
-                    .minimumScaleFactor(0.75)
+                if showsGroupPicker {
+                    // 그룹 이름 = 그룹 고르기(12-01 대표 "밑에 소마 라고 나와있는 부분이 그냥 그룹 선택창이 되게끔"). 누르면 아래로 목록.
+                    GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen)
+                } else {
+                    Text(store.teamName)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                        .lineLimit(1)
+                        // 그래도 긴 이름(공백 포함 8자 이상)은 잘리기 전에 먼저 줄여 본다 — 말줄임보다 식별이 우선.
+                        .minimumScaleFactor(0.75)
+                }
                 Spacer(minLength: 6)
                 // "N명 근무중" 카운트는 presence(now:) 파생이라 잎 뷰로 격리(본체가 매초 무효화되지 않게).
                 TeamWorkingCountChip(store: store)
@@ -2529,6 +2540,10 @@ private struct TeamPanel: View {
                     ) {
                         showsInviteCode.toggle()
                     }
+                }
+                // 지난 그룹 칩 줄 오른쪽 [대화방] · [설정](12-01 — 칩 줄을 없애며 여기로). [+] 는 이름 ▾ 목록 맨 아래 '+ 그룹'.
+                if showsGroupPicker {
+                    GroupCardHeaderButtons(store: store)
                 }
                 // 2026-09-10 — [콕찌르기]·[팀별 현황]은 오른쪽 세로 레일로 옮겼다(둘 다 화면 이동).
                 // **참여코드 키만 남는다**: 그건 이 카드가 말하는 팀의 코드를 여는 맥락 버튼이라,
@@ -2548,6 +2563,30 @@ private struct TeamPanel: View {
             memberList
         }
         .padding(12)
+        // 그룹 고르기 목록(12-01) — 카드 위에 겹쳐 이름 바로 아래로 펼친다(창을 새로 띄우지 않는다). 목록 밖 어디를 눌러도 접힌다
+        // (투명 덮개가 카드 전체를 받는다 — 이름 ▾ 를 다시 눌러도 덮개가 받아 접힌다). 카드 높이 · 창 높이는 그대로다.
+        .overlay(alignment: .topLeading) {
+            if showsGroupPicker, groupPickerOpen {
+                ZStack(alignment: .topLeading) {
+                    Color.black.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .onTapGesture { groupPickerOpen = false }
+                    GroupPickerList(
+                        entries: store.groupPickerEntries,
+                        onPick: { teamID in
+                            groupPickerOpen = false
+                            Task { @MainActor in await store.pickGroupFromPicker(teamID) }
+                        },
+                        onAdd: {
+                            groupPickerOpen = false
+                            store.openGroupHubFromPicker()
+                        }
+                    )
+                    .padding(.top, GroupPickerLayout.topOffset)
+                    .padding(.leading, 8)
+                }
+            }
+        }
         // 팀 카드 높이는 콘텐츠(멤버 리스트 포함)에 맞춘다 — 팝오버를 키우는 채우기는 없다. 다만 레일이 창 높이를 정하는
         // 짧은 화면(0~1인 팀)에서는 남는 자리를 **바탕만** 받아 푸터 바로 위까지 닿는다(v0.3.56 — `pagePanelStyle` 주석).
         .pagePanelStyle()
@@ -4266,7 +4305,8 @@ private struct PokePanel: View {
                 )
                 // 안 읽은 대화가 있으면 안내 글자 자리에 [모두 읽음](2026-11-10 대표 결정 — 찌르기까지 한 번에). **같은 자리 · 더 좁다**
                 // (`PokeTitleRowWidthBudget.markAllReadWidth` ≤ 가장 긴 안내 글자) — 머리 줄 폭 · 패널 높이가 그대로다.
-                if !unreadMessagePeerIDs.isEmpty || !unreadPokePeerIDs.isEmpty {
+                // 대화방(12-01)에 안 읽은 글이 있어도 선다 — 1:1 · 찌르기 · 대화방을 한 번에(아이폰 메시지 탭 [모두 읽음]과 같은 범위).
+                if !unreadMessagePeerIDs.isEmpty || !unreadPokePeerIDs.isEmpty || groupRooms.contains(where: { $0.unread > 0 }) {
                     PokeMarkAllReadButton(action: onMarkAllRead)
                 } else {
                     // 발견성 문구는 그대로 산다. 0일 때만 "상점에서 사기"로 갈아 끼워 **획득 경로**를 말한다.
@@ -6271,7 +6311,8 @@ private struct PokeEntryIconButton: View {
         // 안 읽은 메시지(v0.3.30). 메시지를 여는 문이 이 칸 → 목록 행 말풍선이라, 점이 목록 행에만 있으면 팝오버를 열어도
         // 이 칸을 누르기 전에는 아무 말이 없다. 시계를 읽는 값이 아니지만 **여기(잎)에서 읽는다** — 레일 본체가 읽으면
         // 메시지가 올 때마다 레일 여섯 칸이 통째로 다시 그려진다(값이 바뀌는 칸은 이 하나뿐이다).
-        let unread = store.hasUnreadMessages
+        // 12-01: 알림을 켠 그룹 대화방의 안 읽은 글도 센다 — 대화방 입구가 이 칸(콕 찌르기 목록 맨 위 묶음)으로 왔다.
+        let unread = store.hasUnreadMessages || store.hasUnreadGroupChatRooms
         CheckMenuRailButton(
             icon: "hand.point.right.fill",
             // 2026-09-17 사용자: "콕찌르기 버튼 이름을 콕 / 메시지로 — 메시지 기능 있다는 게 하나도 안 드러난다".

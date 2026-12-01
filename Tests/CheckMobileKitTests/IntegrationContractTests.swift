@@ -109,6 +109,8 @@ import Testing
         "games/gomoku/lobby", "games/gomoku/match", "me", "me/shop", "me/feedback", "me/settings", "login", "update",
         // 그룹 대화방(1.0.22 — 보내는 사람 사진 · 묶음 · 이모티콘 캡처, `-AingCheckDemoGroups two`): 장면은 확성기 배너만 끈다(화면을 가리지 않게).
         "team/g-soma/chat",
+        // 지금 탭 그룹 고르기 캡처(1.0.22 · 대표 #d_IfKcSmb5GTMo): 라우트는 `now` 와 같게 열리고(끝 `/` 는 버려진다) 장면 `_now-` 만 확성기 배너를 끈다.
+        "now/",
         // 체스(0.3.50 — 화면보다 **데모 데이터를 먼저** 둔 순서다): 로비·순위는 장면 없는 바깥 층이 답하고, 변형 셋만
         // 장면이다. 대국·관전 변형은 장면이 아니라 **바늘**(본문의 `p_match_id`)로 갈린다 —
         // `games/chess/match/demo-chess-flagdraw` 처럼 라우트 꼬리가 그대로 match id 다(`GamesChessFixtureContractTests`).

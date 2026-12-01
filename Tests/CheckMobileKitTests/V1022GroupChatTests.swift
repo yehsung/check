@@ -163,6 +163,37 @@ struct V1022GroupChatTests {
         #expect(compact.contains("cachesPhoto:true"), "보내는 사람 사진이 캐시를 거치지 않는다")
     }
 
+    // MARK: - 지금 탭 그룹 고르기 팝업(대표 #d_IfKcSmb5GTMo "아이폰·안드로이드도 맥처럼 바꾸기")
+
+    @Test("팝업 줄: 내 그룹(서버 순서 그대로 · 지금 고른 그룹에 체크) → 맨 아래 '+ 그룹' · 그룹이 하나여도 같은 팝업 · 0개면 팝업 없음")
+    func pickerEntries() {
+        let items = [GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79), GroupChipItem(id: "g-w", name: "주말 스터디", memberCount: 6)]
+        #expect(GroupsRules.pickerEntries(items: items, selectedID: "g-w") == [
+            .group(id: "g-soma", name: "소마 15기", isSelected: false),
+            .group(id: "g-w", name: "주말 스터디", isSelected: true),
+            .addGroup,
+        ])
+        #expect(GroupsRules.pickerEntries(items: [items[0]], selectedID: "g-soma") == [.group(id: "g-soma", name: "소마 15기", isSelected: true), .addGroup],
+                "그룹이 하나면 팝업이 달라졌다")
+        #expect(GroupsRules.pickerEntries(items: [], selectedID: nil).isEmpty)
+        #expect(GroupsRules.pickerEntries(items: items, selectedID: nil).filter { if case .group(_, _, true) = $0 { return true } else { return false } }.isEmpty)
+    }
+
+    @MainActor
+    @Test("지금 탭: 맨 위 칩 줄이 없다 · 그룹 카드 이름이 팝업(고르기 = groups.select · '+ 그룹' = 내 그룹 시트) · 그룹 0개는 '혼자서도 돼요' 카드 그대로")
+    func nowTabUsesCardPicker() throws {
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift").filter { !$0.isWhitespace }
+        #expect(!tab.contains("GroupChipBar"), "지금 탭에 칩 줄이 남았다")
+        #expect(tab.contains("picker:GroupsRules.pickerEntries(items:groups.items,selectedID:groups.selectedID)"))
+        #expect(tab.contains("onSelect:{groups.select($0)}") && tab.contains("onAddGroup:{showsMyGroups=true}"))
+        #expect(tab.contains("GroupSoloCard(onEnterCode:"), "그룹 0개 카드가 빠졌다")
+        let card = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupNowViews.swift").filter { !$0.isWhitespace }
+        #expect(!card.contains("structGroupChipBar"), "옛 칩 줄이 남았다")
+        #expect(card.contains("Menu{") && card.contains("Button(GroupsText.addGroupChip,systemImage:\"plus\",action:onAddGroup)"))
+        #expect(card.contains("Button{onSelect(id)}"))
+        #expect(card.contains("structGroupChip:View"), "순위 탭 칩(같은 모양)이 사라졌다")
+    }
+
     // MARK: - 사진 캐시
 
     private static func pngData(side: Int = 400) throws -> Data {

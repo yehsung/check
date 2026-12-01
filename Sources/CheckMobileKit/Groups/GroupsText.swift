@@ -10,6 +10,8 @@ package enum GroupsText {
     /// 칩이 넘칠 때(GroupsRules.chipMenuThreshold 초과) 펼침 메뉴 머리. 예: "내 그룹 5개".
     package static func menuTitle(count: Int) -> String { "내 그룹 \(count)개" }
     package static let manageGroups = "내 그룹 관리"
+    /// 〔1.0.22〕 카드 그룹 이름(▾) — 보이스오버 힌트(누르면 내 그룹 팝업).
+    package static let pickerHint = "그룹 바꾸기"
 
     // 그룹 카드(지금 탭)
     package static let roleOwner = "그룹장"

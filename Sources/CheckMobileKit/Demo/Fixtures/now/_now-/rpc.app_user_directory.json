@@ -1,0 +1,92 @@
+[
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000102",
+    "display_name": "민트",
+    "avatar_url": null,
+    "is_working": true,
+    "message_capable": true,
+    "center": "seoul",
+    "status_message": "3시까지 집중할게요 🎧",
+    "focus_mode": true
+  },
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000103",
+    "display_name": "라임",
+    "avatar_url": null,
+    "is_working": true,
+    "message_capable": true,
+    "center": "seoul",
+    "status_message": null,
+    "focus_mode": false
+  },
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000104",
+    "display_name": "보리",
+    "avatar_url": null,
+    "is_working": true,
+    "message_capable": true,
+    "center": "busan",
+    "status_message": "점심 먹고 올게요",
+    "focus_mode": false
+  },
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000201",
+    "display_name": "코랄",
+    "avatar_url": null,
+    "is_working": true,
+    "message_capable": true,
+    "center": "busan",
+    "status_message": "오늘은 재택 중이에요",
+    "focus_mode": false
+  },
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000203",
+    "display_name": "모래",
+    "avatar_url": null,
+    "is_working": true,
+    "message_capable": true,
+    "center": "seoul",
+    "status_message": null,
+    "focus_mode": false
+  },
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000202",
+    "display_name": "하늘",
+    "avatar_url": null,
+    "is_working": true,
+    "message_capable": true,
+    "center": null,
+    "status_message": null,
+    "focus_mode": false
+  },
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000105",
+    "display_name": "자두",
+    "avatar_url": null,
+    "is_working": false,
+    "message_capable": true,
+    "center": "seoul",
+    "status_message": null,
+    "focus_mode": false
+  },
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000204",
+    "display_name": "구름",
+    "avatar_url": null,
+    "is_working": false,
+    "message_capable": true,
+    "center": "seoul",
+    "status_message": "휴가 중 🌴",
+    "focus_mode": false
+  },
+  {
+    "user_id": "d0000000-0000-4000-8000-000000000205",
+    "display_name": "바다",
+    "avatar_url": null,
+    "is_working": false,
+    "message_capable": true,
+    "center": "busan",
+    "status_message": null,
+    "focus_mode": false
+  }
+]

@@ -42,10 +42,7 @@ struct NowTab: View {
                                 .listRowSeparator(.hidden)
                         }
                     }
-                    if let groups = store.context.links.groups, groups.isVisible {
-                        // 1.0.20 B안 ①: 그룹 칩 줄(그룹 0개면 [개인][+ 그룹]). 켜는 날까지 숨김(`groups_ui`).
-                        Section { GroupChipBar(store: groups, onAddGroup: { showsMyGroups = true }) }
-                    }
+                    // 〔1.0.22 · 대표 #d_IfKcSmb5GTMo〕 맨 위 그룹 칩 줄은 없다 — 그룹은 아래 그룹 카드의 이름(▾)을 눌러 고른다(맥과 같은 모양).
                     if store.showsUpdateNotice {
                         Section {
                             NowUpdateNoticeRow(store: store)
@@ -70,7 +67,12 @@ struct NowTab: View {
                         // 1.0.20 B안 ①: 고른 그룹 카드 / 그룹이 없으면 '혼자서도 돼요'(보완 (2)).
                         Section {
                             if let card = groups.selectedCard {
-                                GroupNowCard(card: card, showsInvite: GroupsRules.showsInvite(card, groups.home(card.groupID)), onOpen: {
+                                GroupNowCard(card: card,
+                                             picker: GroupsRules.pickerEntries(items: groups.items, selectedID: groups.selectedID),
+                                             showsInvite: GroupsRules.showsInvite(card, groups.home(card.groupID)),
+                                             onSelect: { groups.select($0) },
+                                             onAddGroup: { showsMyGroups = true },
+                                             onOpen: {
                                     router.push(GroupDestination.home(groupID: card.groupID), on: .now)
                                 }, onChat: {
                                     router.push(GroupDestination.chat(groupID: card.groupID), on: .now)

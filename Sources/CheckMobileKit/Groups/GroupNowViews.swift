@@ -1,64 +1,6 @@
 #if os(iOS)
 import SwiftUI
 
-/// 지금 탭 제목 아래 그룹 칩 줄(1.0.20 B안 그림 ①). 그룹이 많으면(보완 (6)) 고른 그룹 이름 한 줄 + 펼침 메뉴.
-/// 그룹이 0개면 [개인][+ 그룹] — 그룹이 있을 때는 '개인' 칩이 없다(보완 (5)).
-struct GroupChipBar: View {
-    let store: GroupsStore
-    var onAddGroup: () -> Void = {}
-
-    var body: some View {
-        Group {
-            if GroupsRules.usesMenu(chipCount: store.items.count) {
-                menu
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        if store.items.isEmpty {
-                            GroupChip(title: GroupsText.personalChip, count: nil, isSelected: true) {}
-                        }
-                        ForEach(store.items) { item in
-                            GroupChip(title: item.name, count: item.memberCount, isSelected: item.id == store.selectedID) {
-                                store.select(item.id)
-                            }
-                        }
-                        GroupChip(title: GroupsText.addGroupChip, count: nil, isSelected: false, isAccent: true, action: onAddGroup)
-                    }
-                    .padding(.horizontal, MobileTheme.sideMargin)
-                }
-            }
-        }
-        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-    }
-
-    private var menu: some View {
-        Menu {
-            ForEach(store.items) { item in
-                Button {
-                    store.select(item.id)
-                } label: {
-                    if item.id == store.selectedID { Label(item.name, systemImage: "checkmark") } else { Text(item.name) }
-                }
-            }
-            Divider()
-            Button(GroupsText.manageGroups, systemImage: "person.2", action: onAddGroup)
-        } label: {
-            HStack(spacing: 6) {
-                Text(store.selectedCard?.name ?? GroupsText.menuTitle(count: store.items.count))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(MobileTheme.label)
-                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(MobileTheme.label2)
-                Text(GroupsText.menuTitle(count: store.items.count)).font(.caption).foregroundStyle(MobileTheme.label2)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Capsule().fill(MobileTheme.fill))
-        }
-        .padding(.horizontal, MobileTheme.sideMargin)
-    }
-}
-
 /// 그룹 칩 한 개 — 지금 탭과 순위 탭이 같은 모양을 쓴다(명세 12-1 '지금 탭과 같은 칩 모양').
 struct GroupChip: View {
     let title: String
@@ -91,11 +33,17 @@ struct GroupChip: View {
     }
 }
 
-/// 고른 그룹 카드(그림 ①): 그룹 그림 · 이름 · 역할 · 둘째 줄 · 근무 중 줄 · [대화방][초대][순위].
+/// 고른 그룹 카드(그림 ①): 그룹 그림 · 이름(▾ 팝업) · 역할 · 둘째 줄 · 근무 중 줄 · [대화방][초대][순위].
+/// 〔1.0.22 · 대표 #d_IfKcSmb5GTMo〕 맨 위 칩 줄을 없애고 **그룹 이름을 누르면 내 그룹 팝업**(맥과 같은 모양 — "밑에 소마 라고 나와있는 부분이
+/// 그냥 그룹 선택창이 되게끔"). 팝업: 내 그룹(체크 = 지금) → 구분선 → '+ 그룹'. 그림 · 둘째 줄 · › 는 그대로 그룹 화면으로 간다.
 struct GroupNowCard: View {
     let card: GroupCardState
+    /// 팝업 줄(`GroupsRules.pickerEntries`).
+    var picker: [GroupsRules.GroupPickerEntry] = []
     /// [초대] 단추 — 서버가 초대 코드를 준 사람만(`GroupsRules.showsInvite`).
     var showsInvite = true
+    var onSelect: (String) -> Void = { _ in }
+    var onAddGroup: () -> Void = {}
     var onOpen: () -> Void = {}
     var onChat: () -> Void = {}
     var onInvite: () -> Void = {}
@@ -103,25 +51,33 @@ struct GroupNowCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button(action: onOpen) {
-                HStack(spacing: 12) {
-                    GroupBadgeIcon(name: card.name)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(card.name).font(.headline).foregroundStyle(MobileTheme.label).lineLimit(1)
-                            if let badge = GroupsRules.roleBadge(card.role) {
-                                Text(badge).font(.caption2.weight(.semibold)).foregroundStyle(MobileTheme.accent)
-                                    .padding(.horizontal, 6).padding(.vertical, 1)
-                                    .overlay(Capsule().strokeBorder(MobileTheme.accentLine, lineWidth: 1))
-                            }
+            // 이름 줄만 팝업이다(단추 안에 메뉴를 넣지 않는다 — 누르는 자리가 겹친다). 나머지 머리는 그룹 화면으로.
+            HStack(spacing: 12) {
+                Button(action: onOpen) { GroupBadgeIcon(name: card.name) }
+                    .buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        namePicker
+                        if let badge = GroupsRules.roleBadge(card.role) {
+                            Text(badge).font(.caption2.weight(.semibold)).foregroundStyle(MobileTheme.accent)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .overlay(Capsule().strokeBorder(MobileTheme.accentLine, lineWidth: 1))
                         }
+                    }
+                    Button(action: onOpen) {
                         Text(GroupsRules.cardSubtitle(card)).font(.footnote).foregroundStyle(MobileTheme.label2).lineLimit(1)
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                    .buttonStyle(.plain)
                 }
+                Spacer(minLength: 0)
+                Button(action: onOpen) {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(GroupsText.groupScreen))
             }
-            .buttonStyle(.plain)
 
             HStack(spacing: 6) {
                 Circle().fill(card.workingNames.isEmpty ? MobileTheme.offWorkDot : MobileTheme.workingDot).frame(width: 8, height: 8)
@@ -137,6 +93,37 @@ struct GroupNowCard: View {
             }
         }
         .cardSegmentRow(.single, padding: EdgeInsets(top: 14, leading: MobileTheme.cardPadding, bottom: 14, trailing: MobileTheme.cardPadding))
+    }
+
+    /// 그룹 이름 + ▾ — 누르면 내 그룹 팝업(메뉴처럼 아래로). 팝업이 비면(그룹 0개 · 시험 견본) 이름만.
+    @ViewBuilder private var namePicker: some View {
+        let label = HStack(spacing: 4) {
+            Text(card.name).font(.headline).foregroundStyle(MobileTheme.label).lineLimit(1)
+            if !picker.isEmpty {
+                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(MobileTheme.label2)
+            }
+        }
+        if picker.isEmpty {
+            label
+        } else {
+            Menu {
+                ForEach(Array(picker.enumerated()), id: \.offset) { _, entry in
+                    switch entry {
+                    case .group(let id, let name, let isSelected):
+                        Button { onSelect(id) } label: {
+                            if isSelected { Label(name, systemImage: "checkmark") } else { Text(name) }
+                        }
+                    case .addGroup:
+                        Divider()
+                        Button(GroupsText.addGroupChip, systemImage: "plus", action: onAddGroup)
+                    }
+                }
+            } label: {
+                label.contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(card.name))
+            .accessibilityHint(Text(GroupsText.pickerHint))
+        }
     }
 }
 

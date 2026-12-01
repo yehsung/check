@@ -81,6 +81,23 @@ package enum GroupsRules {
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
+    // MARK: 지금 탭 그룹 고르기 팝업(1.0.22 · 대표 #d_IfKcSmb5GTMo "아이폰·안드로이드도 맥처럼 바꾸기")
+
+    /// 그룹 카드 이름(▾)을 누르면 뜨는 팝업의 한 줄.
+    package enum GroupPickerEntry: Equatable, Sendable {
+        /// 내 그룹 하나(이름 · 지금 고른 그룹이면 체크).
+        case group(id: String, name: String, isSelected: Bool)
+        /// 맨 아래 '+ 그룹'(만들기 · 코드 넣기 · 찾기 — 내 그룹 시트).
+        case addGroup
+    }
+
+    /// 팝업 줄들: 내 그룹(서버 `team_mine` 순서 그대로) → '+ 그룹'. 그룹이 하나여도 같은 팝업이다(맥 · 안드로이드 같은 순서).
+    /// 그룹이 0개면 팝업이 없다 — 카드 대신 '혼자서도 돼요' 카드가 코드 넣기 · 찾기 · 만들기를 든다.
+    package static func pickerEntries(items: [GroupChipItem], selectedID: String?) -> [GroupPickerEntry] {
+        guard !items.isEmpty else { return [] }
+        return items.map { .group(id: $0.id, name: $0.name, isSelected: $0.id == selectedID) } + [.addGroup]
+    }
+
     // MARK: 대화방 줄 묶기(1.0.22 · 대표 "보내는 사람 프로필 사진도 … 카톡방 참고")
 
     /// 화면 상태 → 공용 묶음 재료. **규칙은 CheckCore `GroupChatRuns` 한 벌**(맥 · 아이폰 같이 씀 · 주인 버그 개선 — 바꾸려면 그쪽에).

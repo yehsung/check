@@ -131,14 +131,17 @@ struct GroupChatContent: View {
             if chat.messages.isEmpty {
                 emptyState(chat)
             } else {
-                ForEach(Array(chat.messages.enumerated()), id: \.element.messageId) { index, message in
-                    let previous = index > 0 ? chat.messages[index - 1] : nil
+                // 행 재료는 여기서 한 번에 **값으로** 만든다(12-01 0.4.0 강제 종료). 행 클로저가 살아 있는 `chat.messages`
+                // (@Observable 클래스)를 `index - 1` 로 읽으면, 방을 닫는 갱신(‹ 뒤로 · 다른 패널 · 그룹 바꾸기 — `closeRoom()` 이
+                // `messages = []`)에서 SwiftUI 가 앞 그림의 옛 index 로 자식을 한 번 더 갱신하다 범위 밖 접근으로 죽는다.
+                ForEach(Self.listRows(chat.messages), id: \.message.messageId) { row in
+                    let message = row.message
                     let photo = store.groupChatPhoto(for: message)
                     GroupChatMessageRow(
                         message: message,
                         isMine: store.isMyGroupChatMessage(message),
                         senderName: store.groupChatSenderName(message),
-                        showsSender: previous.map { !Self.sameSender($0, message) } ?? true,
+                        showsSender: row.showsSender,
                         onReport: Self.reportAction(store: store, chat: chat, message: message),
                         photo: photo,
                         photoContext: photo == nil ? nil : store.groupChatPhotoContext,
@@ -193,6 +196,20 @@ struct GroupChatContent: View {
         guard lhs.fromDeleted != true, rhs.fromDeleted != true,
               let a = lhs.from?.userId, let b = rhs.from?.userId else { return false }
         return a.lowercased() == b.lowercased()
+    }
+
+    /// 글 목록 한 줄의 재료(값). 앞 글과 같은 사람이면 이름을 다시 쓰지 않는다.
+    struct ListRow {
+        let message: GroupChatMessage
+        let showsSender: Bool
+    }
+
+    /// 한 번 읽은 글 배열로 줄 재료를 만든다 — 행 클로저가 살아 있는 배열을 index 로 읽지 않게(12-01 강제 종료).
+    static func listRows(_ messages: [GroupChatMessage]) -> [ListRow] {
+        messages.indices.map { index in
+            ListRow(message: messages[index],
+                    showsSender: index == 0 || !sameSender(messages[index - 1], messages[index]))
+        }
     }
 }
 

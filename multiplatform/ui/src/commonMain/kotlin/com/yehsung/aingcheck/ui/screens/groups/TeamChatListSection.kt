@@ -73,6 +73,13 @@ object TeamChatTags {
     fun sender(messageID: Long) = "team-chat-sender:$messageID"
     /** 말풍선 옆 시각(같은 분 묶음 끝에만). */
     fun time(messageID: Long) = "team-chat-time:$messageID"
+    /** 〔다음 판〕 아잉이 이모티콘 — 입력줄 단추 · 고르는 시트 · 칸 · 그림 말풍선. */
+    const val STICKER_BUTTON = "team-chat-sticker-button"
+    const val STICKER_SHEET = "team-chat-sticker-sheet"
+    fun stickerCell(raw: String) = "team-chat-sticker-cell-$raw"
+    fun sticker(messageID: Long) = "team-chat-sticker:$messageID"
+    /** 방 줄 오른쪽 위 마지막 글 시각. */
+    fun roomTime(teamID: String) = "team-chat-room-time:$teamID"
 }
 
 /**
@@ -127,21 +134,40 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
         Box(Modifier.size(40.dp).background(colors.fill, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
             AingIcon(AppIcon.GroupsFill, null, size = 22.dp, tint = colors.accent)
         }
+        // 〔다음 판 · 대표 "단체방도 콕/메세지 창으로 위치하게"〕 1:1 대화 줄과 같은 짜임 — 윗줄 이름(+종 꺼짐) · 오른쪽 끝 마지막 글 시각,
+        // 아랫줄 마지막 말(이모티콘은 '아잉이 기쁨') · 오른쪽 끝 안 읽은 수.
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    room.name,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (room.muted) AingIcon(AppIcon.NotificationsOff, null, size = 14.dp, tint = colors.label3)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        room.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (room.muted) AingIcon(AppIcon.NotificationsOff, null, size = 14.dp, tint = colors.label3)
+                }
+                room.timeText?.let {
+                    val unread = room.unread > 0 && !room.muted
+                    Text(
+                        it,
+                        style = if (unread) MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodySmall,
+                        color = if (unread) colors.accent else colors.label2,
+                        maxLines = 1,
+                        modifier = Modifier.testTag(TeamChatTags.roomTime(room.teamID)),
+                    )
+                }
             }
-            Text(room.preview, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    room.preview, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (room.unread > 0) UnreadBadge(room.unread, room.muted, Modifier.testTag(TeamChatTags.badge(room.teamID)))
+            }
         }
-        if (room.unread > 0) UnreadBadge(room.unread, room.muted, Modifier.testTag(TeamChatTags.badge(room.teamID)))
     }
 }
 

@@ -6,6 +6,9 @@
 // 같은 사람이 이어 보낸 말은 얼굴 · 별명 없이 얼굴 자리만큼 들임, 시각은 같은 분 묶음의 마지막 말풍선 옆(남의 말은 오른쪽 · 내 말은 왼쪽 아래).
 // 묶음 판정은 코어 TeamChatRules.arrange 하나다. 얼굴은 공용 PersonAvatar(사진 → 착용 캐릭터 → 이니셜, 사진은 앱 한 벌 캐시 ScreenArt.photos) ·
 // 탈퇴한 사람은 1:1 과 같은 DeletedPersonAvatar. 얼굴을 눌러 여는 프로필 보기는 안드로이드에 없어 달지 않는다.
+// 〔다음 판 · 대표 #d_BsLT4asPOLPq "나머지도 빨리 다 넣어"〕 아잉이 이모티콘: 입력줄 단추(1:1 단추 그대로) → 여섯 칸 시트 → 본문 = 토큰 글자로
+// team_chat_send(입력칸 초안은 안 건드림). 본문이 토큰과 통째로 같으면 120dp 그림(배경 없음 — 1:1 과 같은 판정 StickerArt.drawable), 그림을 못 읽으면
+// '아잉이 기쁨' 글자 말풍선. 이모티콘 말풍선도 묶음 · 시각 규칙을 그대로 탄다.
 package com.yehsung.aingcheck.ui.screens.groupchat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -16,6 +19,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,6 +75,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.rules.text.AingSticker
+import com.yehsung.aingcheck.core.rules.text.AingStickerArtNames
+import com.yehsung.aingcheck.core.rules.text.AingStickerText
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
@@ -93,6 +101,8 @@ import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoHooks
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoViewer
 import com.yehsung.aingcheck.ui.screens.messages.rememberFieldStoreSync
+import com.yehsung.aingcheck.ui.screens.messages.StickerButton
+import com.yehsung.aingcheck.ui.screens.messages.StickerCell
 import com.yehsung.aingcheck.ui.screens.messages.rememberPhotoBitmap
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
@@ -102,6 +112,9 @@ import com.yehsung.aingcheck.ui.screens.session.kit.NoticeKind
 import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
 import com.yehsung.aingcheck.ui.screens.session.kit.READABLE_WIDTH
 import com.yehsung.aingcheck.ui.screens.session.kit.SheetHeader
+import com.yehsung.aingcheck.ui.screens.session.kit.StickerArt
+import com.yehsung.aingcheck.ui.screens.session.kit.StickerArtState
+import com.yehsung.aingcheck.ui.screens.session.kit.rememberStickerArt
 import com.yehsung.aingcheck.ui.screens.session.kit.hairlineBorder
 import com.yehsung.aingcheck.ui.screens.session.kit.isComposing
 import com.yehsung.aingcheck.ui.theme.AingDimens
@@ -132,6 +145,8 @@ object TeamChatRowMetrics {
     val runGap: Dp = 8.dp
     /** 말풍선과 시각 사이. */
     val timeGap: Dp = 4.dp
+    /** 이모티콘 그림 한 변(1:1 대화 · 맥과 같은 120 — 글자 크기를 따라 키우지 않는다). */
+    val sticker: Dp = 120.dp
 }
 
 /**
@@ -151,6 +166,7 @@ fun TeamChatRoomScreen(store: TeamChatStore, teamID: String, onBack: () -> Unit,
     var reportTarget by remember(teamID) { mutableStateOf<TeamChatRowModel?>(null) }
     var blockTarget by remember(teamID) { mutableStateOf<TeamChatRowModel?>(null) }
     var viewer by remember(teamID) { mutableStateOf<MessagePhotoAttachment?>(null) }
+    var stickerSheet by remember(teamID) { mutableStateOf(false) }
     val photoHooks = remember(store) {
         MessagesPhotoHooks(
             image = { store.photoImage(it) },
@@ -181,7 +197,7 @@ fun TeamChatRoomScreen(store: TeamChatStore, teamID: String, onBack: () -> Unit,
             )
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.widthIn(max = READABLE_WIDTH)) { RoomComposer(store, teamID, onPickPhoto) }
+            Box(Modifier.widthIn(max = READABLE_WIDTH)) { RoomComposer(store, teamID, onPickPhoto, onSticker = { stickerSheet = true }) }
         }
     }
 
@@ -247,7 +263,49 @@ fun TeamChatRoomScreen(store: TeamChatStore, teamID: String, onBack: () -> Unit,
             }
         }
     }
+    if (stickerSheet) {
+        ModalPresenceMark()
+        ModalBottomSheet(
+            onDismissRequest = { stickerSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.background,
+        ) {
+            TeamChatStickerSheet(store, teamID, onClose = { stickerSheet = false })
+        }
+    }
     viewer?.let { photo -> MessagesPhotoViewer(photo, photoHooks) { viewer = null } }
+}
+
+/**
+ * 그룹 대화방 아잉이 이모티콘 시트 — 1:1 시트([com.yehsung.aingcheck.ui.screens.messages.MessagesStickerSheet])와 같은 여섯 칸 · 같은 차례 · 같은 칸
+ * ([StickerCell]). 보내는 문은 [TeamChatStore.sendSticker] 하나(입력칸 초안을 건드리지 않는다). 못 보내면(보내는 중) 조용히 닫지 않고 까닭 한 줄.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TeamChatStickerSheet(store: TeamChatStore, teamID: String, onClose: () -> Unit) {
+    val colors = AingTheme.colors
+    var notice by remember(teamID) { mutableStateOf<String?>(null) }
+    val art = rememberStickerArt()
+    Column(Modifier.fillMaxWidth().background(colors.background).testTag(TeamChatTags.STICKER_SHEET)) {
+        SheetHeader(AingStickerText.gridTitle, onClose, closeLabel = AingStickerText.closeGridLabel)
+        Column(Modifier.padding(horizontal = AingDimens.sideMargin).padding(bottom = AingDimens.space6), verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
+            notice?.let { InlineNotice(it, NoticeKind.Warning) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalArrangement = Arrangement.spacedBy(AingDimens.space3), maxItemsInEachRow = 3) {
+                for (sticker in AingSticker.entries) {
+                    Box(Modifier.weight(1f).testTag(TeamChatTags.stickerCell(sticker.rawValue))) {
+                        StickerCell(sticker, art, Modifier.fillMaxWidth()) {
+                            if (store.sendSticker(sticker, teamID)) {
+                                notice = null
+                                onClose()
+                            } else {
+                                notice = AingStickerText.sendingNowNotice
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -311,6 +369,7 @@ private fun RoomList(
 ) {
     val colors = AingTheme.colors
     val rows = store.rows(teamID)
+    val stickerArt = rememberStickerArt()
     val listState = rememberLazyListState()
     // 새 글이 아래에 붙으면 바닥으로(바닥 근처에 있을 때만 — 위 글을 읽는 중이면 끌어내리지 않는다).
     val newest = rows.lastOrNull()?.messageID
@@ -323,7 +382,7 @@ private fun RoomList(
         verticalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.lineGap),
     ) {
         items(rows.asReversed(), key = { it.messageID }) { row ->
-            MessageRow(store, row, onOpenPhoto, onReport, onBlock)
+            MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock)
         }
         if (store.roomLoaded && rows.isEmpty()) {
             item("empty") {
@@ -389,6 +448,7 @@ private fun RoomInfo(store: TeamChatStore, teamID: String) {
 private fun MessageRow(
     store: TeamChatStore,
     row: TeamChatRowModel,
+    stickerArt: StickerArtState,
     onOpenPhoto: (MessagePhotoAttachment) -> Unit,
     onReport: (TeamChatRowModel) -> Unit,
     onBlock: (TeamChatRowModel) -> Unit,
@@ -440,7 +500,10 @@ private fun MessageRow(
                             row.photoUnshowable -> PhotoRefusedBox(row.messageID)
                             else -> Unit
                         }
-                        if (row.body != null && row.photo == null) TextBubble(row, longPress)
+                        if (row.body != null && row.photo == null) {
+                            // 가린 글은 토큰이어도 그림으로 그리지 않는다(본문 자리가 이미 '운영자가 가린 글이에요').
+                            if (!row.isHidden && AingSticker.parse(row.body!!) != null) StickerBubble(row, stickerArt, longPress) else TextBubble(row, longPress)
+                        }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             if (canCopy) DropdownMenuItem(text = { Text(TeamChatText.copyAction) }, onClick = {
                                 menuOpen = false
@@ -492,9 +555,32 @@ private fun SenderAvatar(row: TeamChatRowModel) {
     }
 }
 
+/**
+ * 이모티콘 말풍선 — 1:1 과 같은 판정([StickerArt.drawable] 하나): 그림이 있으면 배경 없는 120dp 그림, 아직 읽는 중이면 같은 크기의 빈 자리(높이가 튀지 않게),
+ * 그림이 없으면 날것 토큰이 아니라 '아잉이 기쁨' 글자 말풍선. 길게 누르기는 글 말풍선과 같은 메뉴([복사](토큰) · [신고] · [차단]).
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TextBubble(row: TeamChatRowModel, onLongPress: (() -> Unit)?) {
+private fun StickerBubble(row: TeamChatRowModel, art: StickerArtState, onLongPress: (() -> Unit)?) {
+    val body = row.body.orEmpty()
+    val drawn = StickerArt.drawable(body, art)
+    when {
+        drawn != null -> Image(
+            drawn.second,
+            contentDescription = AingStickerText.accessibilityLabel(drawn.first),
+            modifier = Modifier
+                .size(TeamChatRowMetrics.sticker)
+                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                .testTag(TeamChatTags.sticker(row.messageID)),
+        )
+        StickerArt.isPendingArt(body, art) -> Spacer(Modifier.size(TeamChatRowMetrics.sticker))
+        else -> TextBubble(row, onLongPress, text = AingStickerArtNames.fallbackText(body))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TextBubble(row: TeamChatRowModel, onLongPress: (() -> Unit)?, text: String = row.body.orEmpty()) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(16.dp)
     val fill = if (row.isMine) colors.accentFill else colors.surface
@@ -508,7 +594,7 @@ private fun TextBubble(row: TeamChatRowModel, onLongPress: (() -> Unit)?) {
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
-            row.body.orEmpty(),
+            text,
             style = MaterialTheme.typography.bodyMedium.copy(fontStyle = if (row.isHidden) FontStyle.Italic else FontStyle.Normal),
             color = if (row.isHidden) colors.label2 else ink,
         )
@@ -576,7 +662,7 @@ private fun PhotoRefusedBox(messageID: Long) {
 
 /** 입력줄 — 1:1 과 같은 판정(조합 중 확정 뒤 보내기 · 180자부터 카운터 · 200자 넘으면 빨강, 자르지 않음). */
 @Composable
-private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() -> Unit)?) {
+private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() -> Unit)?, onSticker: (() -> Unit)? = null) {
     val colors = AingTheme.colors
     val state = rememberSaveable(teamID, saver = androidx.compose.foundation.text.input.TextFieldState.Saver) {
         androidx.compose.foundation.text.input.TextFieldState(store.draft(teamID))
@@ -629,6 +715,8 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
                 modifier = Modifier.padding(end = 8.dp).testTag(TeamChatTags.COUNTER))
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // 〔다음 판〕 아잉이 이모티콘 단추(1:1 입력줄과 같은 단추 · 같은 자리 — 사진 단추 앞). 막혔으면 흐리게 꺼진다.
+            if (onSticker != null) StickerButton(onSticker, enabled = !blocked, tag = TeamChatTags.STICKER_BUTTON)
             if (onPickPhoto != null && store.showsPhotoButton) {
                 val enabled = store.canPickPhoto(teamID)
                 Box(

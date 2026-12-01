@@ -134,9 +134,9 @@ fun MessagesStickerSheet(store: MessagesStore, peerID: String, onClose: () -> Un
     }
 }
 
-/** 그리드 한 칸. 그림을 못 읽으면 **이름 글자**로 접는다(빈 칸 금지). 라벨은 칸(단추)이 든다 — 그림은 꾸밈용. */
+/** 그리드 한 칸. 그림을 못 읽으면 **이름 글자**로 접는다(빈 칸 금지). 라벨은 칸(단추)이 든다 — 그림은 꾸밈용. 〔다음 판〕 그룹 대화방 시트도 쓴다. */
 @Composable
-private fun StickerCell(sticker: AingSticker, art: StickerArtState, modifier: Modifier, onClick: () -> Unit) {
+internal fun StickerCell(sticker: AingSticker, art: StickerArtState, modifier: Modifier, onClick: () -> Unit) {
     val colors = AingTheme.colors
     val image = (art as? StickerArtState.Ready)?.art?.get(sticker)
     Box(

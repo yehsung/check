@@ -45,7 +45,8 @@ object TeamChatText {
 
     /** 줄 꼬리 미리보기: 서버가 지은 글(`last` — 탈퇴한 사람은 서버가 '탈퇴한 사용자'로 준다)을 그대로 — 클라는 글자를 짓지 않는다. */
     fun preview(fromDisplayName: String?, preview: String?): String {
-        val body = preview?.takeIf { it.isNotEmpty() } ?: return emptyPreview
+        // 〔다음 판 · 아잉이 이모티콘〕 서버 미리보기는 본문 앞 40자 날것이다 — 토큰이면 1:1 목록처럼 "아잉이 기쁨"(그 밖의 글은 원문 그대로).
+        val body = preview?.takeIf { it.isNotEmpty() }?.let(AingStickerText::preview) ?: return emptyPreview
         val name = fromDisplayName?.takeIf { it.isNotEmpty() } ?: return body
         return "$name: $body"
     }

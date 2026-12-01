@@ -201,7 +201,7 @@ private fun isSendableField(text: String): Boolean =
  * 그림은 아잉이 기쁨이고 못 읽으면 얼굴 기호다(빈 자리를 만들지 않는다).
  */
 @Composable
-private fun StickerButton(onClick: () -> Unit, enabled: Boolean = true) {
+internal fun StickerButton(onClick: () -> Unit, enabled: Boolean = true, tag: String = MessagesTags.STICKER_BUTTON) {
     val colors = AingTheme.colors
     val state = rememberStickerArt()
     val metrics = MessagesComposerRules.sendButtonMetrics(MessagesComposerRules.minimumTouchTarget)
@@ -212,7 +212,7 @@ private fun StickerButton(onClick: () -> Unit, enabled: Boolean = true) {
             .alpha(if (enabled) 1f else 0.35f)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = AingStickerText.buttonLabel }
-            .testTag(MessagesTags.STICKER_BUTTON),
+            .testTag(tag), // 〔다음 판〕 그룹 대화방도 이 단추를 쓴다(표식만 바꿔 넘긴다)
         contentAlignment = Alignment.Center,
     ) {
         val art = (state as? StickerArtState.Ready)?.art?.get(AingSticker.joy)

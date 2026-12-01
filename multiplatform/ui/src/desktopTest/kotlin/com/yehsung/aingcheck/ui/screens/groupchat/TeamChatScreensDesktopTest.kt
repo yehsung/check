@@ -73,7 +73,15 @@ class TeamChatScreensDesktopTest {
 
     private class Rig(val h: ScreenHarness, val groups: GroupsStore, val store: TeamChatStore)
 
-    private fun TestScope.rig(override: (RecordedRequest, Boolean) -> String? = { _, _ -> null }, muted: () -> Boolean = { false }, pageBody: String = page): Rig {
+    private val defaultUnread =
+        """{"status":"ok","items":[{"team_id":"team-1","unread":4,"last":{"message_id":3,"from_display_name":"가나","preview":"사진"}}]}"""
+
+    private fun TestScope.rig(
+        override: (RecordedRequest, Boolean) -> String? = { _, _ -> null },
+        muted: () -> Boolean = { false },
+        pageBody: String = page,
+        unreadBody: String = defaultUnread,
+    ): Rig {
         val h = ScreenHarness(this, DemoFixtures(DemoFixtures.me), scenario = "me")
         h.serverMode = TestServerMode.group
         h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"$me","bootstrap":${ServerModeFixtures.appBootstrapGroup}}""")
@@ -82,7 +90,7 @@ class TeamChatScreensDesktopTest {
                 ServerModeFixtures.TEAM_MINE -> teamMine(muted())
                 "team_chat_page" -> pageBody
                 "team_chat_mark_read" -> """{"status":"ok"}"""
-                "team_chat_unread" -> """{"status":"ok","items":[{"team_id":"team-1","unread":4,"last":{"message_id":3,"from_display_name":"가나","preview":"사진"}}]}"""
+                "team_chat_unread" -> unreadBody
                 else -> override(r, muted())
             }
         }
@@ -164,6 +172,63 @@ class TeamChatScreensDesktopTest {
             val time2 = onNodeWithTag(TeamChatTags.time(2), useUnmergedTree = true).getBoundsInRoot()
             assertTrue(time2.left >= second.right, "남의 말 시각은 말풍선 오른쪽")
             assertEquals(2, onAllNodesWithText("09:05", useUnmergedTree = true).fetchSemanticsNodes().size, "가나 묶음 끝 · 다라(말한 사람이 바뀜)")
+        }
+    }
+
+    /** 이모티콘 장면: 가나 기쁨 · 가나 없는 토큰(글자) — 같은 분 · 나 하트. */
+    private val stickerPage: String by lazy {
+        val ga = card(other, "가나", "fox")
+        val mine = card(me, "나", "aing")
+        """{"status":"ok","items":[""" + listOf(
+            line(1, ga, "[아잉:기쁨]", "05:01"), line(2, ga, "[아잉:없는것]", "05:10"), line(3, mine, "[아잉:하트]", "06:00"),
+        ).joinToString(",") + """],"next":null}"""
+    }
+
+    // 〔다음 판 · 아잉이 이모티콘 #d_BsLT4asPOLPq〕 없으면: 대화방에서 이모티콘이 '[아잉:기쁨]' 글자로 보이거나 · 없는 토큰까지 그림 자리가 되거나 ·
+    // 이모티콘 말풍선이 묶음 · 시각 규칙에서 빠지거나 · 입력줄 단추 → 시트 → 칸이 토큰을 안 보내거나 쓰던 초안을 지운다.
+    @Test
+    fun stickerBubblesDrawArtAndSheetSendsTokenKeepingDraft() = runTest {
+        val r = rig(pageBody = stickerPage, override = { req, _ -> if (req.rpcName == "team_chat_send") """{"status":"ok","message_id":9}""" else null })
+        advanceUntilIdle()
+        r.store.setDraft("쓰던 글", "team-1")
+        runComposeUiTest {
+            show { TeamChatRoomScreen(r.store, "team-1", onBack = {}) }
+            testScheduler.advanceUntilIdle()
+            fun has(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            waitUntil(timeoutMillis = 10_000) { has(TeamChatTags.sticker(1)) && has(TeamChatTags.sticker(3)) }
+            onNodeWithText("[아잉:기쁨]", useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithText("[아잉:하트]", useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithText("[아잉:없는것]", useUnmergedTree = true).assertExists() // 통째로 같은 토큰만 그림
+            assertEquals(listOf(false, true, true), (1L..3L).map { has(TeamChatTags.time(it)) }, "이모티콘도 같은 분 묶음 끝에만 시각")
+            assertEquals(listOf(true, false, false), (1L..3L).map { has(TeamChatTags.avatar(it)) })
+            onNodeWithTag(TeamChatTags.STICKER_BUTTON).performClick()
+            waitForIdle()
+            onNodeWithTag(TeamChatTags.STICKER_SHEET).assertExists()
+            onNodeWithTag(TeamChatTags.stickerCell("joy")).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(TeamChatTags.STICKER_SHEET).assertDoesNotExist()
+        }
+        val sent = r.h.requests.filter { it.rpcName == "team_chat_send" }
+        assertEquals(1, sent.size)
+        assertTrue(sent.single().bodyText.contains("\"p_body\":\"[아잉:기쁨]\""), sent.single().bodyText)
+        assertEquals("쓰던 글", r.store.draft("team-1"), "이모티콘은 입력칸 초안을 건드리지 않는다")
+    }
+
+    // 〔다음 판 · 대표 "단체방도 콕/메세지 창으로 위치하게"〕 없으면: 메시지 탭 대화방 줄에 마지막 글 시각이 없거나 · 이모티콘 미리보기가 날것 토큰이다.
+    @Test
+    fun listRowShowsLastTimeAndStickerPreview() = runTest {
+        val r = rig(
+            unreadBody = """{"status":"ok","items":[{"team_id":"team-1","unread":2,"last":{"message_id":9,"from_display_name":"가나","preview":"[아잉:하트]","created_at":"2026-09-17T04:58:00Z"}}]}""",
+        )
+        advanceUntilIdle()
+        runComposeUiTest {
+            show { TeamChatListSection(r.store, onOpen = {}) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText("가나: 아잉이 하트", useUnmergedTree = true).assertExists()
+            onNodeWithTag(TeamChatTags.roomTime("team-1"), useUnmergedTree = true).assertExists()
+            onNodeWithText("13:58", useUnmergedTree = true).assertExists() // 데모 시계 2026-09-17 14:05 KST — 오늘이면 시:분
         }
     }
 

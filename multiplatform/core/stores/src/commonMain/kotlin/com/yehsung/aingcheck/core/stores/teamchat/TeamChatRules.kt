@@ -35,13 +35,15 @@ data class TeamChatRowModel(
     val canReport: Boolean,
     /** 길게 누르기 [차단](남의 글 · 보낸 사람이 남아 있을 때). */
     val canBlock: Boolean,
-    /** 묶음 열쇠 — 보낸 사람 id(소문자). 탈퇴로 id 까지 빠진 줄은 null = 앞뒤와 묶지 않는다(다른 두 사람을 한 사람으로 묶지 않게). */
+    /** 묶음 열쇠 — 보낸 사람 id(앞뒤 공백 걷고 소문자). 탈퇴한 사람(from_deleted · from 없음)은 null = 앞뒤와 묶지 않는다(맥 · 아이폰 규칙 ④). */
     val senderKey: String? = null,
-    /** 보낸 시각(1970 기준 초) — created_epoch_ms 가 먼저, 없으면 created_at. 모르면 null(시각을 찍지 않는다). */
+    /** 보낸 시각(1970 기준 초) — created_at 이 먼저(화면이 그리는 칸), 없으면 created_epoch_ms. 모르면 null. */
     val sentAt: Double? = null,
     /** 같은 사람 묶음의 첫 말(앞 줄이 없거나 다른 사람). [TeamChatRules.arrange] 가 채운다. */
     val startsRun: Boolean = true,
-    /** 말풍선 옆 시각("13:05" — KST 24시간제). 같은 사람 · 같은 분으로 이어진 묶음의 **마지막 말풍선에만** 있다(나머지는 null). */
+    /** 시각 자리를 갖는가 — 같은 사람 · 같은 분으로 이어진 말의 마지막(맥 `GroupChatRunMark.showsTime` 과 같은 값 · 시각을 몰라도 참일 수 있다). */
+    val showsTime: Boolean = true,
+    /** 말풍선 옆 시각("13:05" — KST 24시간제). [showsTime] 이고 시각을 알 때만 있다(나머지는 null). */
     val timeText: String? = null,
 ) {
     /** 얼굴 · 별명을 세우는 줄 — 남의 말 묶음의 첫 말에만(내 말은 언제나 없음). 이어진 말은 얼굴 자리만큼 들여 줄을 맞춘다. */
@@ -56,6 +58,8 @@ data class TeamChatRoomRow(
     /** 방 알림 끔(`chat_muted`) 또는 그룹 알림 끔(`notify_muted`) — 회색 배지 · 탭 배지에서 뺌. */
     val muted: Boolean,
     val preview: String,
+    /** 마지막 글 시각(1:1 목록 줄과 같은 글꼴 — 오늘 "13:58" · 어제 "어제" · 그 전 "9월 8일"). 마지막 글이 없으면 null. */
+    val timeText: String? = null,
 )
 
 object TeamChatRules {
@@ -107,14 +111,20 @@ object TeamChatRules {
             createdAt = message.createdAt,
             canReport = !isMine && !hidden,
             canBlock = !isMine && !deleted,
-            senderKey = sender?.userId?.lowercase()?.takeIf { it.isNotEmpty() },
+            senderKey = if (deleted) null else normalizedID(sender?.userId),
             sentAt = sentAt(message),
         )
     }
 
-    /** 보낸 시각(초). created_epoch_ms(정수 ms)가 먼저 — 없으면 created_at 글자(Supabase timestamptz)를 읽는다. */
+    /**
+     * 보낸 시각(초). 맥 `GroupChatRuns.sentAt` 과 같은 차례 — 화면이 '시:분'으로 그리는 칸(created_at)을 먼저 보고(그린 시각과 묶음 경계가 어긋나지 않게),
+     * 그 칸이 없거나 못 읽을 때만 created_epoch_ms.
+     */
     fun sentAt(message: GroupChatMessage): Double? =
-        message.createdEpochMs?.let { it / 1000.0 } ?: message.createdAt?.let { SwiftISO8601.parse(it)?.timeIntervalSince1970 }
+        message.createdAt?.let { SwiftISO8601.parse(it)?.timeIntervalSince1970 } ?: message.createdEpochMs?.let { it / 1000.0 }
+
+    /** id 비교 꼴(앞뒤 공백 · 줄바꿈 걷고 소문자 · 비면 null) — 맥 `GroupChatRuns.normalized`. */
+    fun normalizedID(id: String?): String? = id?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 
     /**
      * 카톡 꼴 묶음(대표 12-01 "채팅칠때 보내는 사람 프로필 사진도 좀 뜨게해줘 카톡방 참고해봐" — 아이폰 · 맥과 같은 규칙):
@@ -122,8 +132,9 @@ object TeamChatRules {
      *   내 말끼리도 한 묶음이다(얼굴은 없지만 묶음 사이 여백을 같은 규칙으로 준다).
      * - 시각은 같은 사람 · **같은 분**으로 이어진 말의 마지막 말풍선에만. 분이 바뀌면 그 앞 말에도 시각이 선다(얼굴은 그대로 첫 말에만).
      *   같은 분 = 1970 기준 초를 60 으로 나눈 몫이 같다(날짜가 달라도 '13:05' 끼리 묶이지 않게 — KST 는 정시 차라 분 경계가 같다).
-     * - 보낸 사람 id 를 모르는 줄(탈퇴로 빠짐)은 앞뒤와 묶지 않는다. 시각을 모르는 줄은 시각을 찍지 않고, 앞 말의 분 묶음도 끊는다.
+     * - 탈퇴한 사람(id 를 모름)의 줄은 앞뒤와 묶지 않는다. 시각을 모르는 줄은 같은 분으로 잇지 않는다(늘 제 시각 자리 — 그릴 글자는 없다).
      * - 방금 차단한 사람 글은 이 함수 **앞에서** 걸러진다 — 그 사이에 있던 같은 사람 말은 다시 한 묶음이 된다.
+     * 정본은 맥 · 아이폰 공용 `Sources/CheckCore/Group/GroupChatRuns.swift`(규칙 넷) — 그 파일의 시험 표를 TeamChatArrangeTest 가 그대로 잰다.
      * [rows] 는 화면 순서(오래된 → 최근).
      */
     fun arrange(rows: List<TeamChatRowModel>, zone: TimeZone = MessagesTime.kst): List<TeamChatRowModel> =
@@ -134,6 +145,7 @@ object TeamChatRules {
             val continuesInMinute = next != null && sameSpeaker(row, next) && at != null && next.sentAt?.let { minute(it) == minute(at) } == true
             row.copy(
                 startsRun = previous == null || !sameSpeaker(previous, row),
+                showsTime = !continuesInMinute,
                 timeText = if (at != null && !continuesInMinute) MessageThreadBuilder.clockText(at, zone) else null,
             )
         }

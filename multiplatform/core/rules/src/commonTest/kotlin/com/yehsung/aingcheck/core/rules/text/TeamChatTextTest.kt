@@ -107,6 +107,15 @@ class TeamChatTextTest {
         assertEquals("우리 대화방", TeamChatText.rowAccessibility("우리", 0, muted = false))
     }
 
+    // 〔다음 판 · 아잉이 이모티콘〕 없으면: 메시지 탭 대화방 줄 미리보기가 '[아잉:기쁨]' 날것 토큰으로 보이거나, 토큰이 섞인 평범한 글까지 바뀐다.
+    @Test
+    fun previewFoldsStickerTokenOnly() {
+        assertEquals("가: 아잉이 기쁨", TeamChatText.preview("가", "[아잉:기쁨]"))
+        assertEquals("아잉이 놀람", TeamChatText.preview(null, "[아잉:놀람]"))
+        assertEquals("가: [아잉:기쁨] 좋아요", TeamChatText.preview("가", "[아잉:기쁨] 좋아요"), "토큰과 통째로 같을 때만")
+        assertEquals("가: [아잉:없는것]", TeamChatText.preview("가", "[아잉:없는것]"))
+    }
+
     // 〔다듬기 3〕 대화방 글 신고는 그룹 길 신고 표 그대로(아이폰 1.0.20) — 제목 '이 글을 신고할까요?' · 1:1 접수 문구('신고를 접수했어요 …')가 아니다.
     @Test
     fun reportStatuses() {

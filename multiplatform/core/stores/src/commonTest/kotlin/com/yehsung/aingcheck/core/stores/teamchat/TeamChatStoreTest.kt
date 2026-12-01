@@ -4,6 +4,7 @@
 // 실시간 1초 합치기 · 방 알림 끄기 · 신고 · 차단 · 직접 GET 0 · 로그아웃 비움.
 package com.yehsung.aingcheck.core.stores.teamchat
 
+import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.session.app.ServerGate
@@ -847,6 +848,64 @@ class TeamChatStoreTest {
             assertEquals(listOf(null, "09:00"), rows.map { it.timeText })
         }
         e.h.assertClean()
+    }
+
+    // 〔다음 판 · 아잉이 이모티콘 #d_BsLT4asPOLPq〕 없으면: 이모티콘이 1:1 과 다른 글자로 나가거나 · 쓰던 초안이 지워지거나 · 보내는 중에 두 번 나가거나 ·
+    // 결과를 모르는 실패 뒤 새 id 로 다시 보내 두 통이 된다.
+    @Test
+    fun stickerSendsTokenKeepsDraftAndReusesAmbiguousID(): Unit = runTest {
+        val replies = ArrayDeque(listOf(Reply.Offline, Reply.Json("""{"status":"ok","message_id":2}""")))
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_send" -> replies.removeFirst()
+                "team_chat_page" -> page(listOf(msg(1)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        assertFalse(e.store.sendSticker(AingSticker.joy, TEAM_A), "방이 안 열렸으면 보내지 않는다")
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.setDraft("쓰던 글", TEAM_A)
+        assertTrue(e.store.canSendSticker(TEAM_A))
+        assertTrue(e.store.sendSticker(AingSticker.joy, TEAM_A))
+        assertFalse(e.store.canSendSticker(TEAM_A), "보내는 중")
+        assertFalse(e.store.sendSticker(AingSticker.heart, TEAM_A), "보내는 중엔 요청 없이 거짓")
+        advanceUntilIdle()
+        assertEquals(TeamChatText.connection, e.store.notice)
+        assertTrue(e.store.sendSticker(AingSticker.joy, TEAM_A))
+        advanceUntilIdle()
+        val sends = e.h.server.requests.filter { it.rpcName == "team_chat_send" }.map { e.body(it) }
+        assertEquals(listOf("[아잉:기쁨]", "[아잉:기쁨]"), sends.map { it["p_body"]!!.jsonPrimitive.content }, "1:1 과 같은 토큰 글자")
+        assertEquals(1, sends.map { it["p_client_message_id"]!!.jsonPrimitive.content }.toSet().size, "결과 모를 실패 뒤 같은 이모티콘 = 같은 id")
+        assertEquals("쓰던 글", e.store.draft(TEAM_A), "입력칸 초안은 그대로")
+        assertEquals(0, e.store.sentCount, "글 입력칸 비우기 신호를 건드리지 않는다")
+        assertNull(e.store.pendingSend)
+        assertNull(e.store.notice)
+        e.h.assertClean()
+    }
+
+    // 〔다음 판 · 메시지 목록 대화방 줄〕 없으면: 대화방 줄에 마지막 글 시각이 없거나(1:1 줄과 다름) · 이모티콘 미리보기가 '[아잉:하트]' 날것으로 보인다.
+    @Test
+    fun roomRowShowsLastTimeAndStickerPreview(): Unit = runTest {
+        var lastAt = "2026-09-17T04:58:00Z" // 데모 시계 2026-09-17 14:05 KST 의 같은 날 13:58
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_unread" -> Reply.Json(
+                    """{"status":"ok","items":[{"team_id":"$TEAM_A","unread":2,"last":{"message_id":9,"from_display_name":"가나","preview":"[아잉:하트]","created_at":"$lastAt"}}]}""",
+                )
+                else -> null
+            }
+        })
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        val row = e.store.rooms.single()
+        assertEquals("가나: 아잉이 하트", row.preview)
+        assertEquals("13:58", row.timeText)
+        lastAt = "2026-09-16T04:58:00Z"
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        assertEquals("어제", e.store.rooms.single().timeText, "1:1 목록과 같은 글꼴(오늘 시:분 · 어제 · 날짜)")
     }
 
     // ---------------------------------------------------------------- 그물 · 로그아웃

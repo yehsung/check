@@ -26,6 +26,9 @@ import com.yehsung.aingcheck.core.rules.text.GroupReportRules
 import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
+import com.yehsung.aingcheck.core.rules.text.AingSticker
+import com.yehsung.aingcheck.core.stores.messages.MessagesListRules
+import com.yehsung.aingcheck.core.wire.SwiftISO8601
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
@@ -262,6 +265,7 @@ class TeamChatStore(
         get() {
             if (!entriesVisible) return emptyList()
             val unread = ownedUnread
+            val now = context.clock.now()
             return groupsStore.groups.map { g ->
                 val last = unread[g.teamId]?.last
                 TeamChatRoomRow(
@@ -270,6 +274,7 @@ class TeamChatStore(
                     unread = unreadCount(g.teamId),
                     muted = isEffectivelyMuted(g.teamId),
                     preview = TeamChatText.preview(last?.fromDisplayName, last?.preview),
+                    timeText = last?.createdAt?.let(SwiftISO8601::parse)?.let { MessagesListRules.timeText(it, now) },
                 )
             }
         }
@@ -564,6 +569,35 @@ class TeamChatStore(
                 return false
             }
         }
+        launchSend(teamID, value) {
+            if (MessageBody.sanitized(draft(teamID)) == value) drafts = drafts + (teamID to "")
+            lastSentBody = value
+            sentCount += 1
+        }
+        return true
+    }
+
+    // ---------------------------------------------------------------- 보내기(아잉이 이모티콘)
+
+    /**
+     * 지금 아잉이 이모티콘을 보낼 수 있는가(〔다음 판 · 대표 #d_BsLT4asPOLPq〕). 입력칸 글은 보지 않는다 — [send] 첫 줄의 조건 그대로
+     * (문 · 서버 · 보내는 중 · 이 방이 열림). 막힌 까닭(정지 · 문 닫힘)은 입력줄 한 줄이 이미 말한다.
+     */
+    fun canSendSticker(teamID: String): Boolean = sendOpen && !isSending && openTeamID == teamID
+
+    /**
+     * 이모티콘 한 장 — 1:1 과 같은 전선(본문 = 토큰 글자 `[아잉:기쁨]`, 서버 `team_chat_send` 가 1:1 과 같은 검사로 받는다 · 새 칸 없음).
+     * **입력칸 초안을 읽지도 쓰지도 않는다**(1:1 INV-MessagesComposerView-7534e297 — 쓰던 글이 사라지지 않게). 멱등 키는 글과 같은 [pendingSend]
+     * (결과를 모르는 실패 뒤 같은 방 · 같은 이모티콘이면 쥔 id 를 다시 쓴다). 못 보내는 상태면 요청 없이 false.
+     */
+    fun sendSticker(sticker: AingSticker, teamID: String): Boolean {
+        if (!canSendSticker(teamID)) return false
+        launchSend(teamID, sticker.token) {}
+        return true
+    }
+
+    /** 글 · 이모티콘의 공통 몸통 — 같은 방 · 같은 본문이면 쥔 id 를 다시 쓴다 · ok 뒤 [onOK](글만 초안을 비운다) · 실패는 [sendDidFail]. */
+    private fun launchSend(teamID: String, value: String, onOK: () -> Unit) {
         val id = pendingSend?.takeIf { it.teamID == teamID && it.body == value }?.clientMessageID ?: makeClientID()
         pendingSend = TeamChatPendingSend(teamID, value, id)
         isSending = true
@@ -577,18 +611,13 @@ class TeamChatStore(
                 if (!isCurrent(generation, reset)) return@launch
                 isSending = false
                 settleSend(teamID, response, photo = false)
-                if (response != null && RPCStatus.isOK(response.status)) {
-                    if (MessageBody.sanitized(draft(teamID)) == value) drafts = drafts + (teamID to "")
-                    lastSentBody = value
-                    sentCount += 1
-                }
+                if (response != null && RPCStatus.isOK(response.status)) onOK()
             } catch (e: Throwable) {
                 if (!isCurrent(generation, reset)) return@launch
                 isSending = false
                 sendDidFail(e, keepsID = { /* 글은 id 를 쥔 채 그대로 — 다음 [보내기]가 같은 id */ }, dropsID = { pendingSend = null })
             }
         }
-        return true
     }
 
     /** 서버가 답했다(어떤 status 든) — id 를 버리고 효과를 옮긴다. null = 함수 없음(숨김). [uploadRefused] = 이번 사진 올리기가 403 으로 거절됐다. */

@@ -145,11 +145,14 @@ struct GroupChatContent: View {
             if chat.messages.isEmpty {
                 emptyState(chat)
             } else {
-                // 사진 · 별명 · 시각을 어느 말풍선에 붙일지는 공용 규칙 한 벌(`GroupChatRuns` — 아이폰과 같다). 묶음 안은 좁게, 묶음 사이는 넓게.
-                let marks = store.groupChatRunMarks(chat.messages)
+                // 행 재료는 여기서 한 번에 **값으로** 만든다 — 사진 · 별명 · 시각 판정(공용 `GroupChatRuns` — 아이폰과 같다)까지 줄마다 실어서.
+                // 행 클로저가 살아 있는 `chat.messages`(@Observable 클래스)나 바깥 배열을 index 로 읽지 않는다(12-01 0.4.0 강제 종료 —
+                // 방을 닫는 갱신에서 `closeRoom()` 이 `messages = []` 로 비우면 SwiftUI 가 앞 그림의 옛 index 로 자식을 한 번 더 갱신하다
+                // 범위 밖 접근으로 죽었다. 고침 fix/mac-crash-1201 4304ff5d). 묶음 안은 좁게, 묶음 사이는 넓게.
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(chat.messages.enumerated()), id: \.element.messageId) { index, message in
-                        let mark = marks[index]
+                    ForEach(Self.listRows(chat.messages, marks: store.groupChatRunMarks(chat.messages)), id: \.message.messageId) { row in
+                        let message = row.message
+                        let mark = row.mark
                         let photo = store.groupChatPhoto(for: message)
                         GroupChatMessageRow(
                             message: message,
@@ -162,7 +165,7 @@ struct GroupChatContent: View {
                             photoContext: photo == nil ? nil : store.groupChatPhotoContext,
                             onOpenPhoto: photo.map { photo in { store.openGroupChatPhotoViewer(message, photo: photo) } }
                         )
-                        .padding(.top, index == 0 ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
+                        .padding(.top, row.isFirst ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
                     }
                 }
             }
@@ -208,6 +211,20 @@ struct GroupChatContent: View {
         }
     }
 
+    /// 글 목록 한 줄의 재료(값) — 글 · 판정 · 맨 첫 줄인가.
+    struct ListRow {
+        let message: GroupChatMessage
+        let mark: GroupChatRunMark
+        let isFirst: Bool
+    }
+
+    /// 한 번 읽은 글 배열과 그 배열로 만든 판정으로 줄 재료를 만든다 — 행 클로저가 살아 있는 배열을 index 로 읽지 않게(12-01 강제 종료).
+    /// 두 배열은 같은 평가에서 같은 글로 만든 것이라 길이가 같다(아니면 짧은 쪽까지만 — 범위 밖 접근을 만들지 않는다).
+    static func listRows(_ messages: [GroupChatMessage], marks: [GroupChatRunMark]) -> [ListRow] {
+        zip(messages, marks).enumerated().map { index, pair in
+            ListRow(message: pair.0, mark: pair.1, isFirst: index == 0)
+        }
+    }
 }
 
 /// 대화방 글 줄의 치수(12-01 카톡처럼 — 대표 "채팅칠때 보내는 사람 프로필 사진도 좀 뜨게해줘 카톡방 참고해봐").

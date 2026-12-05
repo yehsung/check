@@ -1,5 +1,5 @@
 {
-  "exportTests": 118,
+  "exportTests": 123,
   "generatedBy": "scripts/golden-export.sh 가 영수증으로 조립한다 — 손으로 고치지 않는다",
   "goldens": [
     {
@@ -476,6 +476,74 @@
         "Sources/CheckCore/CharacterGift.swift",
         "Sources/CheckCore/ShopProtocol.swift",
         "Sources/CheckCore/CharacterKit/CharacterCatalog.swift"
+      ]
+    },
+    {
+      "cases": 7,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift",
+      "golden": "hill/duel-game",
+      "path": "contract/golden/hill/duel-game.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/HillFixed.swift",
+        "Sources/CheckCore/HillTerrain.swift",
+        "Sources/CheckCore/HillCar.swift",
+        "Sources/CheckCore/HillGame.swift"
+      ]
+    },
+    {
+      "cases": 5,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift",
+      "golden": "hill/game",
+      "path": "contract/golden/hill/game.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/HillFixed.swift",
+        "Sources/CheckCore/HillTerrain.swift",
+        "Sources/CheckCore/HillCar.swift",
+        "Sources/CheckCore/HillGame.swift"
+      ]
+    },
+    {
+      "cases": 8,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift",
+      "golden": "hill/rules",
+      "path": "contract/golden/hill/rules.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/HillFixed.swift",
+        "Sources/CheckCore/HillTerrain.swift",
+        "Sources/CheckCore/HillCar.swift",
+        "Sources/CheckCore/HillGame.swift"
+      ]
+    },
+    {
+      "cases": 18,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift",
+      "golden": "hill/scripted",
+      "path": "contract/golden/hill/scripted.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/HillFixed.swift",
+        "Sources/CheckCore/HillTerrain.swift",
+        "Sources/CheckCore/HillCar.swift",
+        "Sources/CheckCore/HillGame.swift"
+      ]
+    },
+    {
+      "cases": 7,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift",
+      "golden": "hill/terrain",
+      "path": "contract/golden/hill/terrain.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/HillFixed.swift",
+        "Sources/CheckCore/HillTerrain.swift"
       ]
     },
     {

@@ -2770,7 +2770,7 @@ private struct TeamMemberLiveRow: View {
                 presenceLabelOverride: GroupScreenCopy.suspendedChip,
                 onOpenProfile: onOpenProfile
             )
-        } else if store.groupRowOverlay(for: member.id)?.hidden == true {
+        } else if store.groupRowOverlay(for: member.id, now: now)?.hidden == true {
             // 이 그룹에 근무를 안 보이는 사람(PR-02 · 차단 사이 · 정지 — 계약 §13-6 K): 이름만 남기고 근무 칸은 지어내지 않는다.
             TeamMemberRow(
                 name: member.name,
@@ -2793,7 +2793,7 @@ private struct TeamMemberLiveRow: View {
         // 그룹 모드는 보드 원본의 '오래된 신호'를 덧씌운다(`displayPresence` — 켜는 날 전에는 `presence(now:)` 그대로).
         let presence = store.displayPresence(of: member, now: now)
         let weekly = store.displayWeeklySeconds(of: member, now: now)
-        let groupStale = store.groupRowOverlay(for: member.id)?.stale == true
+        let groupStale = store.groupRowOverlay(for: member.id, now: now)?.stale == true
         // 이 팀원의 1인당 목표 진행 비율(0~1 클램프). 라이브 주간 누적/목표 — displayNow 파생이라 이 잎 뷰가 읽는다.
         let goalFraction = TeamWeeklyGoal(
             workedSeconds: weekly,

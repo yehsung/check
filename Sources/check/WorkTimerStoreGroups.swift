@@ -401,6 +401,7 @@ extension WorkTimerStore {
             // 다른 그룹(또는 개인)으로 바뀌면 앞 그룹 명단 · 원본 · 축하 기준을 지운다 — 새 이름 밑에 앞 그룹 사람이 남지 않게.
             if !teamMembers.isEmpty { teamMembers = [] }
             if groupState.board != nil { groupState.board = nil }
+            groupBoardReceivedAt = nil
             teamGoalComplete = nil
             // 앞 그룹에서 열어 둔 목표 편집을 내린다 — 남기면 스테퍼가 앞 그룹 값을 든 채 [목표 저장]이 새 그룹 목표를 덮는다(검토 ui#9).
             if isEditingWeeklyGoal { isEditingWeeklyGoal = false }
@@ -434,6 +435,7 @@ extension WorkTimerStore {
     func dropGroupListForLegacy() {
         groupState.list = nil
         groupState.board = nil
+        groupBoardReceivedAt = nil
         groupState.myWorkState = nil
         groupState.myWorkStateFetchedAt = nil
         groupState.joinRequests = [:]
@@ -442,6 +444,7 @@ extension WorkTimerStore {
     /// 로그아웃이 부른다(signOut). 고른 그룹 영속값은 계정 키라 남긴다(같은 사람이 다시 들어오면 그 그룹부터).
     func resetGroupState() {
         groupState.reset()
+        groupBoardReceivedAt = nil
         groupChat.reset()
         groupRank.reset()
         groupAccount.resetForSignOut()
@@ -471,6 +474,7 @@ extension WorkTimerStore {
             // 개인: 명단 없음이 정상이다(GR-02). 지금 판의 '팀 코드로 참여' 문구를 남기지 않는다.
             if !teamMembers.isEmpty { teamMembers = [] }
             if groupState.board != nil { groupState.board = nil }
+            groupBoardReceivedAt = nil
             if syncMessage == legacyTeamlessMessage { syncMessage = "동기화됨" }
             await refreshMyWorkStateIfDue()
             return
@@ -544,6 +548,8 @@ extension WorkTimerStore {
         guard isGroupMode, board.status == nil || board.status == .ok,
               let teamID = currentTeamID, (board.team?.teamId ?? teamID) == teamID else { return }
         if groupState.board != board { groupState.board = board }
+        // 받아들인 시각 — 값이 같아도 찍는다(새로 받았다는 사실이 중요하다 — 덧붙임 M-1).
+        groupBoardReceivedAt = clock()
         if let team = board.team {
             if let name = team.name, teamName != name { teamName = name }
             if let role = team.myRole?.rawValue, teamRole != role { teamRole = role }

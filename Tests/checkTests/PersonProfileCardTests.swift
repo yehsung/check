@@ -44,12 +44,26 @@ private enum PP {
         ])
     }
 
-    /// 기본 가짜 서버 — 목록 · 보드(그룹별) · 순위(그룹별) · 신고. `report` 로 신고 답을 바꾼다.
+    /// 시험 도중 바꾸는 가짜 서버 스위치 — 실패시킬 RPC(500) · 목록 본문 바꾸기. 스텁 처리기가 다른 스레드에서 읽어 자물쇠를 건다.
+    final class Faults: @unchecked Sendable {
+        private let lock = NSLock()
+        private var failing: Set<String> = []
+        private var directoryOverride: String?
+
+        func fail(_ rpcs: String...) { lock.withLock { failing.formUnion(rpcs) } }
+        func heal(_ rpcs: String...) { lock.withLock { failing.subtract(rpcs) } }
+        func setDirectory(_ body: String) { lock.withLock { directoryOverride = body } }
+        func isFailing(_ rpc: String) -> Bool { lock.withLock { failing.contains(rpc) } }
+        var directory: String? { lock.withLock { directoryOverride } }
+    }
+
+    /// 기본 가짜 서버 — 목록 · 보드(그룹별) · 순위(그룹별) · 신고 · 차단/해제. `report` 로 신고 답을, `faults` 로 실패를 바꾼다.
     static func handler(directory: String, report: String = #"{"status":"ok","report_id":"r1"}"#,
-                        blocks: String = "[]") -> GroupStoreStubProtocol.Handler {
+                        blocks: String = "[]", faults: Faults? = nil) -> GroupStoreStubProtocol.Handler {
         { call, _ in
+            if let faults, faults.isFailing(call.rpc) { return Reply(status: 500, body: #"{"message":"boom"}"#) }
             switch call.rpc {
-            case "app_user_directory": return Reply(body: directory)
+            case "app_user_directory": return Reply(body: faults?.directory ?? directory)
             case "team_status_board":
                 return (call.json["p_team_id"] as? String) == F.teamB
                     ? Reply(body: teamBBoard()) : Reply(body: F.studyBoard(now: now, myRole: "owner"))
@@ -59,6 +73,10 @@ private enum PP {
                     : Reply(body: ranking([(F.minji, "민지", 108_000, 1), (F.me, "예성", 61_200, 2), (F.seoyeon, "하은", 52_000, 3)]))
             case "report_target": return Reply(body: report)
             case "list_blocks": return Reply(body: blocks)
+            case "block_user", "unblock_user": return Reply(status: 204, body: "")
+            // 그룹 대화방(대화방 얼굴에서 연 카드 — 덧붙임 T-4). 없으면 '대화방 없음'으로 그룹 화면이 닫힌다.
+            case "team_chat_page": return Reply(body: #"{"status":"ok","items":[],"next":null}"#)
+            case "team_chat_mark_read": return Reply(body: #"{"status":"ok"}"#)
             // 팝업 그림의 `.task`(세션 살리기)가 목록을 다시 받는다 — 없으면 고른 그룹이 비어 카드가 '모름'으로 바뀐다.
             case "team_mine": return Reply(body: mine)
             default: return nil
@@ -75,9 +93,9 @@ private enum PP {
 
 @MainActor private func profileStore(_ host: String, directory: String = PP.standardDirectory,
                                      report: String = #"{"status":"ok","report_id":"r1"}"#, blocks: String = "[]",
-                                     function: String = #function) -> WorkTimerStore {
+                                     faults: PP.Faults? = nil, function: String = #function) -> WorkTimerStore {
     let store = groupScreenStore(host, bootstrap: F.bootstrap(teamChat: true), function: function,
-                                 handler: PP.handler(directory: directory, report: report, blocks: blocks))
+                                 handler: PP.handler(directory: directory, report: report, blocks: blocks, faults: faults))
     groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
     return store
 }
@@ -98,7 +116,7 @@ private enum PP {
     guard store.openPersonProfile(userID: id, at: anchor, seed: seed) else { return false }
     return await settle {
         guard let profile = store.personProfile else { return false }
-        return profile.directoryFresh && (profile.rankingRequested == nil || profile.rankingLoaded)
+        return profile.directoryOutcome != .loading && (profile.rankingRequested == nil || profile.rankingLoaded)
             && (profile.basisBoardRequested == nil || profile.basisBoard != nil || profile.basisBoardFailed)
     }
 }
@@ -120,17 +138,55 @@ struct PersonProfileRulesTests {
         #expect(PersonProfileRules.shape(facts { $0.onBasisBoard = true; $0.suspended = true }) == .suspended)
         #expect(PersonProfileRules.shape(facts { $0.onBasisBoard = true; $0.readOnlyPeer = true }) == .peer, "보드에 있으면 보드가 이긴다")
         #expect(PersonProfileRules.shape(facts { $0.readOnlyPeer = true }) == .notPeer)
-        // '모름' 갈래 — 목록 전 · 그룹 모드 아님 · team_ids 없음은 '같은 그룹 아님'으로 접지 않는다.
-        #expect(PersonProfileRules.shape(facts { $0.groupMode = true }) == .unknown)
-        #expect(PersonProfileRules.shape(facts { $0.directoryFresh = true }) == .unknown, "legacy(그룹 모드 아님)")
-        #expect(PersonProfileRules.shape(facts { $0.directoryFresh = true; $0.groupMode = true; $0.inDirectory = true }) == .unknown)
-        #expect(PersonProfileRules.shape(facts { $0.directoryFresh = true; $0.groupMode = true }) == .notPeer)
-        #expect(PersonProfileRules.shape(facts {
-            $0.directoryFresh = true; $0.groupMode = true; $0.inDirectory = true; $0.sharesGroupInDirectory = false
-        }) == .notPeer)
-        #expect(PersonProfileRules.shape(facts {
-            $0.directoryFresh = true; $0.groupMode = true; $0.inDirectory = true; $0.sharesGroupInDirectory = true
-        }) == .peer)
+        // '모름' 갈래 — 목록 받는 중 · 실패 · 그룹 모드 아님은 '같은 그룹 아님'으로 접지 않는다(덧붙임 M-4).
+        #expect(PersonProfileRules.shape(facts { $0.groupMode = true }) == .unknown, "받는 중 · 실패")
+        #expect(PersonProfileRules.shape(facts { $0.groupMode = true; $0.inDirectory = true }) == .unknown, "실패한 받기의 옛 목록")
+        #expect(PersonProfileRules.shape(facts { $0.directoryOK = true }) == .unknown, "legacy(그룹 모드 아님)")
+        // 성공한 목록에 있으면 같은 그룹이다(그룹 모드의 목록은 같은 그룹만 준다 — 덧붙임 M-7). 없으면 아님.
+        #expect(PersonProfileRules.shape(facts { $0.directoryOK = true; $0.groupMode = true; $0.inDirectory = true }) == .peer)
+        #expect(PersonProfileRules.shape(facts { $0.directoryOK = true; $0.groupMode = true }) == .notPeer)
+    }
+
+    @Test("메시지 단추 · 상태 메시지 · 근무 칸 자리 · 1분 안 글(덧붙임 M-3 · M-5 · M-6 · M-7)")
+    func addendumRules() {
+        let header = PersonProfileAnchor.messageHeader(peerID: "x")
+        #expect(PersonProfileRules.showsMessage(.notPeer, anchor: header), "1:1 머리에서 연 '같은 그룹 아님'은 메시지 단추(카드만 닫힘)")
+        #expect(!PersonProfileRules.showsMessage(.notPeer, anchor: .screen(.poke)))
+        #expect(PersonProfileRules.showsMessage(.peer, anchor: .screen(.home)) && PersonProfileRules.showsMessage(.unknown, anchor: .screen(.poke)))
+        for shape in [PersonProfileShape.me, .blocked, .suspended] {
+            #expect(!PersonProfileRules.showsMessage(shape, anchor: header))
+        }
+        // 상태 메시지: 근무를 숨긴 남은 받은 목록에 있을 때만.
+        #expect(!PersonProfileRules.showsStatusMessage(isMe: false, workHidden: true, inFreshDirectory: false))
+        #expect(PersonProfileRules.showsStatusMessage(isMe: false, workHidden: true, inFreshDirectory: true))
+        #expect(PersonProfileRules.showsStatusMessage(isMe: false, workHidden: false, inFreshDirectory: false))
+        #expect(PersonProfileRules.showsStatusMessage(isMe: true, workHidden: true, inFreshDirectory: false))
+        // 근무 칸 자리 — 기준선(.shown)과 한 칸씩만 다르게.
+        func state(_ shape: PersonProfileShape = .peer, group: Bool = true, available: Bool = true, hidden: Bool = false,
+                   basisKnown: Bool = true, basisFailed: Bool = false,
+                   directory: PersonProfileDirectoryOutcome = .ok, refreshing: Bool = false) -> PersonProfileWorkState {
+            PersonProfileRules.workState(shape: shape, groupMode: group, workAvailable: available, workHidden: hidden,
+                                         basisKnown: basisKnown, basisFailed: basisFailed, directory: directory,
+                                         refreshing: refreshing)
+        }
+        #expect(state() == .shown)
+        #expect(state(refreshing: true) == .loading, "열 때 낡은 보드를 새로 받는 중인데 값을 보였다(세 기기 표준)")
+        #expect(state(hidden: true, refreshing: true) == .loading)
+        #expect(state(.notPeer, refreshing: true) == .hidden)
+        #expect(state(available: false) == .loading, "기준 보드가 아직 없다")
+        #expect(state(available: false, hidden: true) == .hidden, "근무 숨김")
+        #expect(state(available: false, basisFailed: true) == .failed)
+        #expect(state(available: false, basisKnown: false, directory: .loading) == .loading)
+        #expect(state(available: false, basisKnown: false, directory: .failed) == .failed)
+        #expect(state(available: false, basisKnown: false) == .hidden, "목록이 왔는데 겹치는 그룹을 모른다")
+        #expect(state(.unknown, available: false, directory: .loading) == .loading)
+        #expect(state(.unknown, available: false, directory: .failed) == .failed)
+        #expect(state(.unknown, group: false, available: false, directory: .failed) == .hidden, "legacy")
+        #expect(state(.notPeer, available: false) == .hidden && state(.blocked) == .hidden)
+        // 1분 안 글 — 59초 '방금 시작했어요' · 60초 '1분째'. 타일의 0분은 그대로.
+        #expect(PersonProfileCopy.working(59) == "근무 중 · 방금 시작했어요")
+        #expect(PersonProfileCopy.working(60) == "근무 중 · 1분째")
+        #expect(PersonProfileRules.hoursMinutes(59) == "0분")
     }
 
     @Test("시간 글 — 폰 GroupsRules.hoursMinutes 와 같은 글")
@@ -245,7 +301,7 @@ struct PersonProfileStoreTests {
         let card = try #require(store.personProfileCard)
         #expect(card.shape == .peer && card.name == "민지" && card.role == .deputy)
         #expect(card.center == CenterLabel.display("seoul") && card.statusMessage == "오늘은 디자인 마감")
-        #expect(card.showsWork && card.showsMessage && card.basisCaption == "아잉 스터디 기준")
+        #expect(card.workState == .shown && !card.showsRetryRow && card.showsMessage && card.basisCaption == "아잉 스터디 기준")
         #expect(card.rank == PersonProfileRank(rank: 1, of: 3))
         #expect(card.sharedGroupNames == ["아잉 스터디"])
         #expect(card.menu == [.report, .reportAndBlock, .block])
@@ -268,7 +324,7 @@ struct PersonProfileStoreTests {
         let store = profileStore("profile-hidden-stale")
         defer { stop(store) }
         #expect(await open(store, F.haneul, at: .screen(.home)))
-        #expect(store.personProfileCard?.showsWork == false, "근무 비공개 줄의 근무 칸을 지어냈다")
+        #expect(store.personProfileCard?.workState == .hidden, "근무 비공개 줄의 근무 칸을 지어냈다")
         #expect(store.personProfileWork(now: PP.now) == nil)
         #expect(await open(store, F.junho, at: .screen(.home)))
         let stale = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(600)))
@@ -301,25 +357,325 @@ struct PersonProfileStoreTests {
         #expect(ranks.count == 1 && ranks.first?.json["p_team_id"] as? String == F.teamB)
     }
 
-    @Test("같은 그룹 아님 · 모름 · 차단한 사람")
+    @Test("다른 그룹 기준 — 열려 있는 동안 60초마다 다시 받고, 다시 받기가 실패하면 저절로 거듭 부르지 않고 [다시 시도]만 · 90초 뒤 '연결 끊김'에서 멈춘다(덧붙임 M-2 · 세 기기 표준)")
+    func otherGroupBasisRefreshes() async throws {
+        let host = "profile-other-refresh"
+        let faults = PP.Faults()
+        let store = profileStore(host, faults: faults)
+        defer { stop(store) }
+        var clockNow = PP.now
+        store.clock = { clockNow }
+        store.togglePokePanel()
+        #expect(await open(store, PP.seojun, at: .screen(.poke), seed: PersonProfileSeed(name: "서준")))
+        #expect(store.personProfile?.basisBoardReceivedAt == PP.now)
+        func boardCalls() -> Int { GroupStoreStubProtocol.calls(host: host).filter { $0.rpc == "team_status_board" }.count }
+        // 받은 직후 박자는 건너뛴다(5초 여유 — 30초 루프에서 실제 간격 60초 안팎).
+        clockNow = PP.now.addingTimeInterval(54)
+        store.refreshPersonProfileBasisIfDue()
+        #expect(boardCalls() == 1, "60초 박자 전에 다시 받았다")
+        clockNow = PP.now.addingTimeInterval(61)
+        store.refreshPersonProfileBasisIfDue()
+        #expect(await settle { boardCalls() == 2 && store.personProfile?.basisBoardLoading == false })
+        let second = try #require(store.personProfile?.basisBoardReceivedAt)
+        #expect(second == PP.now.addingTimeInterval(61))
+        #expect(store.personProfileCard?.showsRetryRow == false)
+        // 다시 받기가 실패한다 — 받은 값은 그대로 두고 타일 아래 실패 줄 + [다시 시도].
+        faults.fail("team_status_board")
+        clockNow = second.addingTimeInterval(61)
+        store.refreshPersonProfileBasisIfDue()
+        #expect(await settle { boardCalls() == 3 && store.personProfile?.basisBoardLoading == false })
+        #expect(store.personProfile?.basisBoard != nil && store.personProfile?.basisBoardFailed == false)
+        var card = try #require(store.personProfileCard)
+        #expect(card.workState == .shown && card.showsRetryRow, "다시 받기 실패에 실패 줄이 없다")
+        // 실패 뒤에는 30초 루프가 몇 번을 돌아도 저절로 다시 부르지 않는다(안드로이드의 실패 고리 — 세 기기 표준).
+        // (요청은 Task 로 나가 가짜 서버에 늦게 닿는다 — '받는 중' 깃발을 바로 보고, 잠깐 기다린 뒤 센다.)
+        for extra in [30.0, 61, 200, 900] {
+            clockNow = second.addingTimeInterval(61 + extra)
+            store.refreshPersonProfileBasisIfDue()
+            #expect(store.personProfile?.basisBoardLoading == false, "\(extra)초: 실패 뒤 [다시 시도] 없이 다시 불렀다")
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(boardCalls() == 3, "실패 뒤 [다시 시도] 없이 다시 불렀다")
+        let fresh = try #require(store.personProfileWork(now: second.addingTimeInterval(90)))
+        #expect(fresh.line == .working(seconds: Int(second.addingTimeInterval(90).timeIntervalSince(PP.now.addingTimeInterval(-1_800)))))
+        let aged = try #require(store.personProfileWork(now: second.addingTimeInterval(91)))
+        let later = try #require(store.personProfileWork(now: second.addingTimeInterval(600)))
+        #expect(aged.line == .stale && later.line == .stale)
+        #expect(aged.todaySeconds == later.todaySeconds && aged.weekSeconds == later.weekSeconds, "끊긴 줄의 오늘 · 이번 주가 계속 자랐다")
+        #expect(aged.todaySeconds == 5_400, "보드 시각(서버 now)에 멈춘다: 닫힌 3600 + 열린 1800")
+        // [다시 시도] — 값은 그대로 둔 채 한 번 부르고, 성공하면 실패 줄이 걷히고 다시 근무 중.
+        faults.heal("team_status_board")
+        clockNow = second.addingTimeInterval(700)
+        store.retryPersonProfile()
+        #expect(store.personProfileCard?.workState == .shown, "다시 시도하는 동안 값을 걷었다(깜박임)")
+        #expect(await settle { boardCalls() == 4 && store.personProfile?.basisBoardReceivedAt == second.addingTimeInterval(700) })
+        card = try #require(store.personProfileCard)
+        #expect(!card.showsRetryRow)
+        let back = try #require(store.personProfileWork(now: second.addingTimeInterval(710)))
+        #expect(back.line != .stale)
+        // 성공했으니 60초 박자가 다시 돈다.
+        clockNow = second.addingTimeInterval(700 + 61)
+        store.refreshPersonProfileBasisIfDue()
+        #expect(await settle { boardCalls() == 5 })
+    }
+
+    @Test("홈 줄 — 받기가 실패해 보드가 90초 넘게 묵으면 남의 근무 중 줄은 '연결 끊김'(근무 중 수에서 빠짐 · 오늘 · 이번 주 멈춤) · 내 줄은 그대로 · 카드와 같은 판정(결재 #d_BkiIxCt8zPeQ)")
+    func homeRowsShareStaleJudgement() async throws {
+        let host = "profile-home-stale"
+        let faults = PP.Faults()
+        let store = profileStore(host, faults: faults)
+        defer { stop(store) }
+        var clockNow = PP.now
+        store.clock = { clockNow }
+        groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
+        #expect(store.groupBoardReceivedAt == PP.now)
+        // 끊김 흉내: 30초 박자의 받기가 실패한다 — 보드는 그대로(받은 시각도 그대로).
+        faults.fail("work_tick_v2", "team_status_board")
+        clockNow = PP.now.addingTimeInterval(60)
+        await store.refreshTeamStatus()
+        #expect(store.groupBoardReceivedAt == PP.now, "실패한 받기가 받은 시각을 찍었다")
+        let minji = try #require(store.teamMembers.first { $0.id == F.minji })
+        let me = try #require(store.teamMembers.first { $0.id == F.me })
+        func working(_ at: TimeInterval) -> [String] {
+            store.teamMembers.filter { store.displayPresence(of: $0, now: PP.now.addingTimeInterval(at)) == .activeWorking }.map(\.id).sorted()
+        }
+        // 90초까지는 지금처럼(준호는 서버가 준 stale 이라 처음부터 빠진다).
+        #expect(working(90) == [F.me, F.minji].sorted())
+        #expect(store.groupRowOverlay(for: F.minji, now: PP.now.addingTimeInterval(90))?.stale == false)
+        // 91초 — 민지는 '연결 끊김'(홈 줄의 '신호가 끊긴 지 좀 됐어요' · 근무 중 수에서 빠짐). 내 줄은 내 시계라 그대로.
+        #expect(working(91) == [F.me], "받기가 실패하는 동안 근무를 끝냈을 수 있는 사람을 '근무 중'으로 셌다")
+        #expect(store.groupRowOverlay(for: F.minji, now: PP.now.addingTimeInterval(91))?.stale == true)
+        #expect(store.groupRowOverlay(for: F.me, now: PP.now.addingTimeInterval(91))?.stale == false)
+        if case .staleWorking(let frozen) = store.displayPresence(of: minji, now: PP.now.addingTimeInterval(600)) {
+            #expect(frozen == 7_300, "끊긴 줄의 '현재' 시간이 보드 시각에 멈추지 않았다")
+        } else {
+            Issue.record("600초 뒤 민지가 끊김이 아니다")
+        }
+        #expect(store.displayTodaySeconds(of: minji, now: PP.now.addingTimeInterval(91)) == 9_000)
+        #expect(store.displayTodaySeconds(of: minji, now: PP.now.addingTimeInterval(600)) == 9_000, "끊긴 동안 오늘 시간이 부풀었다")
+        #expect(store.displayWeeklySeconds(of: minji, now: PP.now.addingTimeInterval(600)) == 108_000, "끊긴 동안 이번 주가 부풀었다")
+        #expect(store.displayPresence(of: me, now: PP.now.addingTimeInterval(600)) == .activeWorking)
+        // 카드와 홈 줄이 같은 사람에 대해 같은 말을 한다(같은 시각마다 줄 · 오늘 · 이번 주).
+        clockNow = PP.now
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(.home)))
+        for at in [30.0, 90, 91, 600] {
+            let now = PP.now.addingTimeInterval(at)
+            let card = try #require(store.personProfileWork(now: now))
+            let homeStale: Bool = { if case .staleWorking = store.displayPresence(of: minji, now: now) { return true } else { return false } }()
+            #expect((card.line == .stale) == homeStale, "\(at)초: 카드와 홈 줄의 끊김이 다르다")
+            #expect(card.todaySeconds == store.displayTodaySeconds(of: minji, now: now), "\(at)초: 오늘이 다르다")
+            #expect(card.weekSeconds == store.displayWeeklySeconds(of: minji, now: now), "\(at)초: 이번 주가 다르다")
+        }
+        store.closePersonProfile()
+        // 받기가 다시 성공하면 새 시각으로 근무 중.
+        faults.heal("work_tick_v2", "team_status_board")
+        clockNow = PP.now.addingTimeInterval(600)
+        await store.refreshTeamStatus()
+        #expect(store.groupBoardReceivedAt == PP.now.addingTimeInterval(600))
+        #expect(working(620).contains(F.minji))
+    }
+
+    @Test("고른 그룹 기준 카드 — 열 때 보드가 60초보다 오래됐으면 새로 받을 때까지 '불러오는 중' · 실패면 홈 줄과 같은 값 + [다시 시도](저절로 안 부름) · 다시 시도는 값을 두고(세 기기 표준)")
+    func currentBoardOldOnOpenLoads() async throws {
+        let host = "profile-current-old"
+        let faults = PP.Faults()
+        let store = profileStore(host, faults: faults)
+        defer { stop(store) }
+        var clockNow = PP.now
+        store.clock = { clockNow }
+        groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
+        func fetches() -> Int {
+            GroupStoreStubProtocol.calls(host: host).filter { $0.rpc == "team_status_board" || $0.rpc == "work_tick_v2" }.count
+        }
+        // 60초 안의 보드 — 새로 받지 않고 바로 값.
+        clockNow = PP.now.addingTimeInterval(59)
+        let before = fetches()
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(.home)))
+        #expect(store.personProfileCard?.workState == .shown)
+        #expect(fetches() == before)
+        store.closePersonProfile()
+        // 120초 묵은 보드 — 여는 순간 '불러오는 중', 받으면 값.
+        clockNow = PP.now.addingTimeInterval(120)
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(.home)))
+        #expect(store.personProfileCard?.workState == .loading, "낡은 근무 시간을 먼저 보였다")
+        #expect(await settle { store.personProfile?.currentBoardRefreshing == false })
+        #expect(store.groupBoardReceivedAt == PP.now.addingTimeInterval(120))
+        var card = try #require(store.personProfileCard)
+        #expect(card.workState == .shown && !card.showsRetryRow)
+        store.closePersonProfile()
+        // 받기가 실패하는 동안 300초 묵은 보드로 연다 — 받는 동안 '불러오는 중', 실패하면 홈 줄과 같은 값('연결 끊김') + 실패 줄.
+        faults.fail("work_tick_v2", "team_status_board")
+        clockNow = PP.now.addingTimeInterval(420)
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(.home)))
+        #expect(store.personProfileCard?.workState == .loading)
+        #expect(await settle { store.personProfile?.currentBoardRefreshing == false })
+        card = try #require(store.personProfileCard)
+        #expect(card.workState == .shown && card.showsRetryRow, "실패했는데 [다시 시도]가 없다")
+        let work = try #require(store.personProfileWork(now: clockNow))
+        let minji = try #require(store.teamMembers.first { $0.id == F.minji })
+        #expect(work.line == .stale && store.groupRowOverlay(for: F.minji, now: clockNow)?.stale == true, "카드와 홈 줄이 다르다")
+        #expect(work.todaySeconds == store.displayTodaySeconds(of: minji, now: clockNow))
+        // 저절로 거듭 부르지 않는다 — 카드가 열려 있는 채 시간이 흘러도 카드 몫의 요청은 없다.
+        let afterFail = fetches()
+        clockNow = PP.now.addingTimeInterval(900)
+        store.refreshPersonProfileBasisIfDue()
+        _ = store.personProfileCard
+        _ = store.personProfileWork(now: clockNow)
+        store.loadPersonProfileBasis()
+        #expect(store.personProfile?.currentBoardRefreshing == false)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(fetches() == afterFail, "실패 뒤 카드가 저절로 다시 불렀다")
+        // [다시 시도] — 값을 걷지 않고(깜박임 없음) 한 번 부른다. 성공하면 실패 줄이 걷히고 근무 중.
+        faults.heal("work_tick_v2", "team_status_board")
+        store.retryPersonProfile()
+        #expect(store.personProfileCard?.workState == .shown, "다시 시도가 값을 걷었다")
+        #expect(await settle { store.personProfile?.currentBoardRefreshing == false && store.personProfile?.currentBoardFailedAt == nil
+            && store.groupBoardReceivedAt == PP.now.addingTimeInterval(900) })
+        card = try #require(store.personProfileCard)
+        #expect(!card.showsRetryRow)
+        #expect(try #require(store.personProfileWork(now: clockNow)).line != .stale)
+        // 내 카드는 내 시계 — 오래된 보드여도 '불러오는 중'으로 막지 않는다.
+        store.closePersonProfile()
+        clockNow = PP.now.addingTimeInterval(2_000)
+        #expect(store.openPersonProfile(userID: F.me, at: .screen(.home)))
+        #expect(store.personProfileCard?.workState == .shown)
+    }
+
+    @Test("고른 그룹 보드 — 받은 지 90초가 넘으면 남의 근무 중 줄은 '연결 끊김'(오늘 · 이번 주 멈춤) · 내 줄은 그대로 · 새 보드면 다시 근무 중(덧붙임 M-1)")
+    func currentBoardAgesIntoStale() async throws {
+        let store = profileStore("profile-current-stale")
+        defer { stop(store) }
+        var clockNow = PP.now
+        store.clock = { clockNow }
+        groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
+        #expect(store.groupBoardReceivedAt == PP.now, "보드를 받아들인 시각을 안 찍었다")
+        #expect(await open(store, F.minji, at: .screen(.home)))
+        let fresh = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(90)))
+        #expect(fresh.line == .working(seconds: 7_390))
+        let aged = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(91)))
+        let later = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(600)))
+        #expect(aged.line == .stale && later.line == .stale)
+        #expect(aged.todaySeconds == 9_000 && later.todaySeconds == 9_000, "받기가 실패하는 동안 오늘 값이 부풀었다")
+        #expect(aged.weekSeconds == later.weekSeconds && aged.weekSeconds == 108_000)
+        // 내 줄은 내 시계 — 끊김으로 보지 않는다.
+        #expect(store.openPersonProfile(userID: F.me, at: .screen(.home)))
+        let me = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(600)))
+        #expect(me.line != .stale)
+        // 새 보드가 오면 다시 근무 중.
+        #expect(await open(store, F.minji, at: .screen(.home)))
+        clockNow = PP.now.addingTimeInterval(600)
+        groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now.addingTimeInterval(600), myRole: "owner"))
+        let renewed = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(620)))
+        #expect(renewed.line == .working(seconds: 7_320))
+        // 보드를 비우면 받은 시각도 지운다(그룹 → legacy).
+        store.dropGroupListForLegacy()
+        #expect(store.groupBoardReceivedAt == nil)
+    }
+
+    @Test("받는 중 · 받기 실패 · [다시 시도] — 다른 그룹 보드와 순위(덧붙임 M-3)")
+    func loadingFailedRetry() async throws {
+        let host = "profile-retry"
+        let faults = PP.Faults()
+        faults.fail("team_status_board")
+        let store = profileStore(host, faults: faults)
+        defer { stop(store) }
+        store.togglePokePanel()
+        #expect(store.openPersonProfile(userID: PP.seojun, at: .screen(.poke), seed: PersonProfileSeed(name: "서준")))
+        #expect(store.personProfileCard?.workState == .loading, "받는 중인데 '불러오는 중'이 아니다")
+        #expect(await settle { store.personProfile?.basisBoardFailed == true })
+        // 고른 그룹이 아닌 그룹(코테 모임) 보드가 실패했다 — 근무 숨김과 갈라 실패 줄을 세운다.
+        #expect(store.personProfileCard?.workState == .failed)
+        faults.heal("team_status_board")
+        store.retryPersonProfile()
+        #expect(await settle { store.personProfileCard?.workState == .shown })
+        #expect(GroupStoreStubProtocol.calls(host: host).filter { $0.rpc == "team_status_board" }.count == 2)
+
+        // 순위만 실패 — 근무 칸은 보이고 그 아래 실패 줄. 다시 시도하면 순위가 선다.
+        faults.fail("team_person_ranking")
+        #expect(await open(store, F.minji, at: .screen(.poke)))
+        var card = try #require(store.personProfileCard)
+        #expect(card.workState == .shown && card.showsRetryRow && card.rank == nil)
+        faults.heal("team_person_ranking")
+        store.retryPersonProfile()
+        #expect(await settle { store.personProfile?.rankingLoaded == true && store.personProfile?.rankingFailed == false })
+        card = try #require(store.personProfileCard)
+        #expect(!card.showsRetryRow && card.rank == PersonProfileRank(rank: 1, of: 3))
+    }
+
+    @Test("목록 받기 실패 — '같은 그룹 아님'으로 판정하지 않고 실패 줄 · 다시 시도해 성공하면 같은 그룹(덧붙임 M-4)")
+    func directoryFailureIsNotNotPeer() async throws {
+        let host = "profile-directory-fail"
+        let faults = PP.Faults()
+        faults.fail("app_user_directory")
+        let store = profileStore(host, faults: faults)
+        defer { stop(store) }
+        store.openMessagePanel(peer: PP.stranger)
+        #expect(await open(store, PP.stranger, at: .messageHeader(peerID: PP.stranger)))
+        var card = try #require(store.personProfileCard)
+        #expect(store.personProfile?.directoryOutcome == .failed)
+        #expect(card.shape == .unknown && card.workState == .failed, "목록을 못 받았는데 '같은 그룹 아님'으로 접었다")
+        #expect(card.menu.contains(.report) && card.showsMessage)
+        faults.heal("app_user_directory")
+        faults.setDirectory(PP.directory([PP.dirRow(PP.stranger, "소라", working: true, teams: [F.teamB])]))
+        store.retryPersonProfile()
+        #expect(await settle { store.personProfile?.directoryOutcome == .ok })
+        card = try #require(store.personProfileCard)
+        #expect(card.shape == .peer)
+    }
+
+    @Test("근무 숨김 사람의 상태 메시지 — 이 카드가 받은 목록에 있을 때만(덧붙임 M-5)")
+    func hiddenStatusNeedsDirectory() async throws {
+        let hiddenWithStatus = F.boardJSON(F.teamA, name: "아잉 스터디", goal: 40, myRole: "owner", now: PP.now, members: [
+            F.boardMember(F.me, "예성", role: "owner"),
+            F.boardMember(F.haneul, "하늘", role: "member", visible: false)
+                .replacingOccurrences(of: #""status_message":null"#, with: #""status_message":"X""#),
+        ])
+        let faults = PP.Faults()
+        faults.fail("app_user_directory")
+        let store = profileStore("profile-hidden-status", faults: faults)
+        defer { stop(store) }
+        groupScreenSeed(store, mine: PP.mine, board: hiddenWithStatus)
+        #expect(store.openPersonProfile(userID: F.haneul, at: .screen(.home)))
+        #expect(store.personProfileCard?.statusMessage == nil, "목록 받기 전에 숨긴 사람의 상태 메시지를 보였다")
+        #expect(await settle { store.personProfile?.directoryOutcome == .failed })
+        #expect(store.personProfileCard?.statusMessage == nil, "받기 실패인데 보였다")
+        faults.heal("app_user_directory")
+        #expect(await open(store, F.haneul, at: .screen(.home)))
+        #expect(store.personProfileCard?.statusMessage == nil, "목록에 없는(나를 차단했을 수 있는) 사람의 상태 메시지를 보였다")
+        faults.setDirectory(PP.directory([PP.dirRow(F.haneul, "하늘", teams: [F.teamA])]))
+        #expect(await open(store, F.haneul, at: .screen(.home)))
+        #expect(store.personProfileCard?.statusMessage == "X")
+        #expect(store.personProfileCard?.workState == .hidden)
+    }
+
+    @Test("같은 그룹 아님(성공한 목록에 없음 · 메시지 단추는 1:1 머리만) · 목록에 있으면 같은 그룹 · 차단한 사람")
     func notPeerUnknownBlocked() async throws {
         let directory = PP.directory([
             PP.dirRow(F.minji, "민지", teams: [F.teamA]),
-            PP.dirRow(PP.stranger, "낯선이", teams: ["f0000000-0000-0000-0000-00000000000f"]),
             PP.dirRow(PP.seojun, "서준", teams: nil),
         ])
         let store = profileStore("profile-shapes", directory: directory,
                                  blocks: #"[{"user_id":"\#(F.minji)","display_name":"민지"}]"#)
         defer { stop(store) }
-        store.togglePokePanel()
-        #expect(await open(store, PP.stranger, at: .screen(.poke)))
+        // 성공한 목록에 없는 사람을 1:1 머리에서 연다 — 같은 그룹 아님 · ⋯ 는 [차단]만 · 메시지 단추는 있다(카드만 닫힘).
+        store.openMessagePanel(peer: PP.stranger)
+        #expect(await open(store, PP.stranger, at: .messageHeader(peerID: PP.stranger)))
         var card = try #require(store.personProfileCard)
-        #expect(card.shape == .notPeer && card.menu == [.block] && !card.showsMessage && card.poke == .hidden && !card.showsWork)
+        #expect(card.shape == .notPeer && card.menu == [.block] && card.showsMessage && card.poke == .hidden && card.workState == .hidden)
         #expect(card.sharedGroupNames.isEmpty)
+        store.personProfileSendMessage()
+        #expect(store.personProfile == nil && store.isMessagePanelVisible && store.selectedMessagePeerID == PP.stranger)
+        store.closeMessagePanel()
+        // 콕 목록 자리에서 연 같은 사람은 메시지 단추가 없다.
+        if !store.isPokePanelVisible { store.togglePokePanel() }
+        #expect(await open(store, PP.stranger, at: .screen(.poke)))
+        card = try #require(store.personProfileCard)
+        #expect(card.shape == .notPeer && !card.showsMessage)
+        // team_ids 를 모르는(옛 서버) 사람도 성공한 목록에 있으면 같은 그룹이다(덧붙임 M-7).
         #expect(await open(store, PP.seojun, at: .screen(.poke)))
         card = try #require(store.personProfileCard)
-        #expect(card.shape == .unknown && card.showsMessage && !card.showsWork && card.sharedGroupNames.isEmpty,
-                "team_ids 를 모르는 사람을 '같은 그룹 아님'으로 접었다")
+        #expect(card.shape == .peer && card.showsMessage && card.sharedGroupNames.isEmpty,
+                "목록에 있는 사람을 '같은 그룹 아님' · '모름'으로 접었다")
         #expect(await open(store, F.minji, at: .screen(.poke)))
         _ = await settle { store.blocksLoaded }
         card = try #require(store.personProfileCard)
@@ -447,6 +803,134 @@ struct PersonProfileStoreTests {
         _ = await store.sendProfileReport(reason: .spam, thenBlock: true)?.value
         #expect(store.blockReportSheet(on: .profile) != nil, "신고가 ok 인데 차단 확인이 안 섰다")
         #expect(store.personProfile != nil)
+        // 확인 → 차단: 카드는 '차단한 사람' · 패널(홈) 그대로 · ⋯ = [차단 해제].
+        store.confirmBlockFromSheet()
+        #expect(await settle { store.blockingPeerID == nil })
+        var card = try #require(store.personProfileCard)
+        #expect(card.shape == .blocked && card.menu == [.unblock] && card.notice == nil)
+        #expect(!store.isPokePanelVisible && !store.isMessagePanelVisible)
+        #expect(GroupStoreStubProtocol.calls(host: host).contains { $0.rpc == "block_user" && $0.json["p_user"] as? String == F.minji })
+        // 차단 해제 ok → '차단한 사람'이 풀린다.
+        store.personProfileAskUnblock()
+        store.personProfileConfirmUnblock()
+        #expect(await settle { !store.unblockingUserIDs.contains(F.minji) })
+        card = try #require(store.personProfileCard)
+        #expect(card.shape != .blocked && card.notice == nil)
+    }
+
+    @Test("차단 · 차단 해제 실패 — 차단 500 이면 사람이 되살아나고 그 카드에 빨간 줄 · 해제 500 이면 빨간 줄 · 차단 그대로(덧붙임 T-2)")
+    func blockAndUnblockFailures() async throws {
+        let faults = PP.Faults()
+        faults.fail("block_user", "unblock_user")
+        let store = profileStore("profile-block-fail", blocks: #"[{"user_id":"\#(F.junho)","display_name":"준호"}]"#, faults: faults)
+        defer { stop(store) }
+        #expect(await open(store, F.minji, at: .screen(.home)))
+        store.personProfileBlock()
+        store.confirmBlockFromSheet()
+        #expect(await settle { store.blockingPeerID == nil })
+        var card = try #require(store.personProfileCard)
+        #expect(!store.blockHiddenPeerIDs.contains(F.minji) && card.shape == .peer, "차단이 실패했는데 사람을 걷은 채다")
+        #expect(card.notice?.isError == true, "차단 실패 줄이 카드에 안 섰다")
+        #expect(await open(store, F.junho, at: .screen(.home)))
+        _ = await settle { store.blocksLoaded }
+        #expect(store.personProfileCard?.shape == .blocked)
+        store.personProfileAskUnblock()
+        store.personProfileConfirmUnblock()
+        #expect(await settle { !store.unblockingUserIDs.contains(F.junho) })
+        card = try #require(store.personProfileCard)
+        #expect(card.shape == .blocked && card.notice?.isError == true, "해제 실패인데 빨간 줄이 없거나 차단이 풀렸다")
+    }
+
+    @Test("다른 차단이 날아가는 중에 [차단하기] — 시트를 그대로 두고 '잠시 후 다시 해 주세요' 줄(덧붙임 2절 끝)")
+    func blockWhileAnotherBlockIsFlying() async throws {
+        let host = "profile-block-busy"
+        let store = profileStore(host)
+        defer { stop(store) }
+        #expect(await open(store, F.minji, at: .screen(.home)))
+        store.personProfileBlock()
+        #expect(store.blockReportSheet(on: .profile) != nil)
+        store.blockingPeerID = F.junho   // 다른 사람 차단이 도는 중
+        store.confirmBlockFromSheet()
+        #expect(store.blockReportSheet(on: .profile) != nil, "시트를 지우고 말없이 끝났다")
+        #expect(store.blockReportNotice == BlockReportNotice(text: BlockFlowCopy.busy, isError: true, surface: .profile))
+        #expect(!GroupStoreStubProtocol.calls(host: host).contains { $0.rpc == "block_user" })
+        store.blockingPeerID = nil
+    }
+
+    @Test("[신고하고 차단] 도중 팝업을 닫거나 레일을 누르면 — 차단은 하지 않고 '신고만 됐다' 빨간 알림(닫혔으면 다시 열 때)(덧붙임 M-8)")
+    func reportThenBlockInterrupted() async throws {
+        let host = "profile-report-interrupted"
+        let store = profileStore(host)
+        defer { stop(store) }
+        store.groupReport.noticeSeconds = 60
+        // 팝업을 닫는다.
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(.home)))
+        let first = store.sendProfileReport(reason: .spam, thenBlock: true)
+        store.setMenuPresented(false)
+        #expect(await first?.value == true)
+        #expect(store.groupReport.heldNotice == GroupReportNotice(text: GroupReportCopy.reportedNotBlocked, isError: true))
+        #expect(store.blockReportSheet(on: .profile) == nil && store.blockReportSheet(on: .message) == nil)
+        store.setMenuPresented(true)
+        #expect(store.groupReport.notice == GroupReportNotice(text: GroupReportCopy.reportedNotBlocked, isError: true))
+        #expect(store.groupReport.heldNotice == nil)
+        // 레일로 다른 화면 — 팝업은 열린 채.
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(.home)))
+        let second = store.sendProfileReport(reason: .spam, thenBlock: true)
+        store.togglePokePanel()
+        store.reconcilePersonProfileWithScreen()
+        #expect(await second?.value == true)
+        #expect(store.groupReport.notice == GroupReportNotice(text: GroupReportCopy.reportedNotBlocked, isError: true))
+        #expect(store.blockReportSheet(on: .profile) == nil)
+        #expect(!GroupStoreStubProtocol.calls(host: host).contains { $0.rpc == "block_user" }, "확인 없이 차단했다")
+    }
+
+    @Test("카드를 닫은 뒤 늦게 실패한 차단 — 다음 사람 카드에 빨간 줄을 남기지 않고 팝업 아래로(덧붙임 M-9)")
+    func lateBlockFailureDoesNotLeak() async throws {
+        let faults = PP.Faults()
+        faults.fail("block_user")
+        let store = profileStore("profile-late-block", faults: faults)
+        defer { stop(store) }
+        store.groupReport.noticeSeconds = 60
+        #expect(await open(store, F.minji, at: .screen(.home)))
+        store.personProfileBlock()
+        store.confirmBlockFromSheet()
+        store.closePersonProfile()
+        #expect(store.openPersonProfile(userID: F.junho, at: .screen(.home)))
+        #expect(await settle { store.blockingPeerID == nil })
+        #expect(store.personProfileCard?.notice == nil, "앞 사람 차단 실패 줄이 다음 카드에 떴다")
+        #expect(store.groupReport.notice?.isError == true)
+        // 닫힌 동안 세워진 `.profile` 줄도 새 카드가 걷는다.
+        store.closePersonProfile()
+        store.blockReportNotice = BlockReportNotice(text: "남은 줄", isError: true, surface: .profile)
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(.home)))
+        #expect(store.personProfileCard?.notice == nil)
+    }
+
+    @Test("대화방 얼굴에서 연 카드 → [메시지 보내기] → [뒤로] — 대화방 · 콕 목록에서 연 방 표시가 되살아난다 · 그 사이 그룹이 바뀌면 홈(덧붙임 T-4)")
+    func chatOriginBack() async throws {
+        let store = profileStore("profile-chat-back")
+        defer { stop(store) }
+        await store.openGroupChatFromPoke(teamID: F.teamA)
+        #expect(store.isGroupPanelVisible && store.groupState.panelPage == .chat && store.groupChat.returnsToPoke)
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(store.personProfileCurrentGroupReturn)))
+        store.personProfileSendMessage()
+        #expect(store.isMessagePanelVisible && !store.isGroupPanelVisible)
+        store.backFromMessagePanel()
+        #expect(store.isGroupPanelVisible && store.groupState.panelPage == .chat && store.groupChat.returnsToPoke == true)
+        // 그 사이 고른 그룹이 바뀌면 홈에 선다(되돌려 고르지 않는다).
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(store.personProfileCurrentGroupReturn)))
+        store.personProfileSendMessage()
+        store.currentTeamID = F.teamB
+        store.backFromMessagePanel()
+        #expect(!store.isGroupPanelVisible && !store.isMessagePanelVisible && store.currentTeamID == F.teamB)
+        store.currentTeamID = F.teamA
+        // 대화에서 그 사람을 차단하면(다른 길) 그룹 화면이 되살아나지 않는다.
+        await store.openGroupChatFromPoke(teamID: F.teamA)
+        #expect(store.openPersonProfile(userID: F.minji, at: .screen(store.personProfileCurrentGroupReturn)))
+        store.personProfileSendMessage()
+        store.openBlockConfirm(BlockReportTarget(peerID: F.minji, peerName: "민지"), surface: .message)
+        store.confirmBlockFromSheet()
+        #expect(!store.isGroupPanelVisible && !store.isMessagePanelVisible)
     }
 
     @Test("신고 한도 — rate_limit 은 '오늘은 더' 문구 · 차단 확인으로 넘어가지 않는다 · 1:1 머리 카드의 차단은 대화 자리로")
@@ -491,18 +975,25 @@ struct PersonProfileRenderTests {
         diffSummary(a, b) == nil
     }
 
-    /// 다르면 '크기' 또는 '다른 픽셀 수 · 상자'를 말한다.
-    private func diffSummary(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> String? {
+    /// 다르면 '크기' 또는 '다른 픽셀 수 · 상자 · 가장 큰 채널 차'를 말한다. `tolerance`: 채널당 이만큼까지는 같은 것으로 본다(0 = 바이트 동치).
+    private func diffSummary(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, tolerance: Int = 0) -> String? {
         guard a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh else {
             return "크기 \(a.pixelsWide)x\(a.pixelsHigh) ≠ \(b.pixelsWide)x\(b.pixelsHigh)"
         }
-        var count = 0, minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
+        var count = 0, minX = Int.max, minY = Int.max, maxX = -1, maxY = -1, maxDelta = 0
+        var pa = [Int](repeating: 0, count: 8), pb = [Int](repeating: 0, count: 8)
         for y in 0..<a.pixelsHigh {
-            for x in 0..<a.pixelsWide where a.colorAt(x: x, y: y) != b.colorAt(x: x, y: y) {
+            for x in 0..<a.pixelsWide {
+                a.getPixel(&pa, atX: x, y: y)
+                b.getPixel(&pb, atX: x, y: y)
+                var delta = 0
+                for c in 0..<min(a.samplesPerPixel, 8) { delta = max(delta, abs(pa[c] - pb[c])) }
+                guard delta > tolerance else { continue }
+                maxDelta = max(maxDelta, delta)
                 count += 1; minX = min(minX, x); minY = min(minY, y); maxX = max(maxX, x); maxY = max(maxY, y)
             }
         }
-        return count == 0 ? nil : "\(count)px (\(minX),\(minY))-(\(maxX),\(maxY))"
+        return count == 0 ? nil : "\(count)px (\(minX),\(minY))-(\(maxX),\(maxY)) 최대 차 \(maxDelta)"
     }
 
     private func bitmap(_ view: some View) throws -> NSBitmapImageRep {
@@ -533,21 +1024,31 @@ struct PersonProfileRenderTests {
 
     @Test("팀원 줄 · 콕 목록 줄 — 누르는 자리를 단추로 감싸도 1px 도 안 바뀐다")
     func entryRowsArePixelIdentical() throws {
-        let plain = TeamMemberRow(name: "민지", userID: F.minji, presence: .activeWorking, primaryDetail: "2시간 3분 · 이번 주 30시간",
+        // 이 시험만 쓰는 id — 앞 시험의 가짜 스토어가 남긴 캐릭터 받기가 두 그림 사이에 끼어들어 얼굴이 바뀌지 않게
+        // (묶어 돌릴 때만 갈리던 까닭, 12-05).
+        let rowUserID = "00000000-0000-0000-0000-0000000000e1"
+        let plain = TeamMemberRow(name: "민지", userID: rowUserID, presence: .activeWorking, primaryDetail: "2시간 3분 · 이번 주 30시간",
                                   secondaryDetail: nil, meetsWeeklyGoal: true, goalFraction: 0.62)
         var tappable = plain
         tappable.onOpenProfile = {}
+        // 채널당 2 까지는 같은 그림으로 본다 — 묶어 돌릴 때 ImageRenderer 가 서로 다른 두 뷰 나무를 굳힌 뒤에도 Δ≤2 디더링이 남는 일이 있다
+        // (눈으로 같은 그림, 12-05 실측 · 메모 imagerenderer-first-two-renders-differ). 자리가 1pt 라도 밀리면 이 허용을 넘는다(아래 대조군).
+        let tolerance = 2
         let plainA = try bitmap(row(plain)), plainB = try bitmap(row(tappable))
-        #expect(diffSummary(plainA, plainB) == nil)
+        let plainDiff = diffSummary(plainA, plainB, tolerance: tolerance)
+        #expect(plainDiff == nil, "\(plainDiff ?? "")")
+        // 대조군 — 1pt 밀린 줄은 허용을 넘어 '다름'으로 잡혀야 한다(같은 입력이면 영원히 초록인 비교를 막는다).
+        #expect(diffSummary(plainA, try bitmap(row(plain.padding(.leading, 1).frame(width: 292, alignment: .leading))), tolerance: tolerance) != nil,
+                "1pt 밀린 줄을 못 잡는 비교다")
         try save("row-plain", plainA)
         try save("row-tappable", plainB)
-        let hidden = TeamMemberRow(name: "하늘", userID: F.haneul, presence: .offWork, primaryDetail: GroupScreenCopy.hiddenWork,
+        let hidden = TeamMemberRow(name: "하늘", userID: "00000000-0000-0000-0000-0000000000e2", presence: .offWork, primaryDetail: GroupScreenCopy.hiddenWork,
                                    presenceLabelOverride: GroupScreenCopy.hiddenChip)
         var hiddenTappable = hidden
         hiddenTappable.onOpenProfile = {}
-        #expect(diffSummary(try bitmap(row(hidden)), try bitmap(row(hiddenTappable))) == nil)
+        #expect(diffSummary(try bitmap(row(hidden)), try bitmap(row(hiddenTappable)), tolerance: tolerance) == nil)
 
-        let entry = PokeDirectoryEntry(userID: F.minji, name: "민지", avatarURL: nil, isWorking: true, canReceiveMessage: true,
+        let entry = PokeDirectoryEntry(userID: rowUserID, name: "민지", avatarURL: nil, isWorking: true, canReceiveMessage: true,
                                        center: "서울", statusMessage: "오늘은 디자인 마감", isFocused: false)
         func pokeRow(_ open: (() -> Void)?) -> some View {
             var view = PokeDirectoryRowView(entry: entry, cooldownRemaining: { 0 }, canPoke: true, ultraBalance: 3,
@@ -555,7 +1056,7 @@ struct PersonProfileRenderTests {
             view.onOpenProfile = open
             return view.frame(width: 292, height: PokeDirectoryRowView.rowHeight(for: entry)).background(CheckTheme.panel)
         }
-        #expect(diffSummary(try bitmap(pokeRow(nil)), try bitmap(pokeRow({}))) == nil)
+        #expect(diffSummary(try bitmap(pokeRow(nil)), try bitmap(pokeRow({})), tolerance: tolerance) == nil)
     }
 
     @Test("카드 — 팝업 높이를 안 바꾼다 · 카드는 380 안 · 막은 본문 열만(레일은 그대로)")
@@ -586,11 +1087,56 @@ struct PersonProfileRenderTests {
         #expect(darker, "본문 열 위에 막이 없다")
         #expect(store.personProfile != nil)
 
-        // 카드 한 장의 높이 — 예산 380 안.
+        // 카드 한 장의 **자연 높이**(상한을 풀고 잰다 — 상한 안에서 재면 넘쳐도 잘려서 늘 초록이다, 덧붙임 T-1) — 예산 380 안.
         let card = try #require(store.personProfileCard)
-        let cardHeight = try pixelHeight(PersonProfileCardView(store: store, card: card, clipsInsteadOfScrolling: true)
+        let cardHeight = try pixelHeight(PersonProfileCardView(store: store, card: card, cap: 10_000, clipsInsteadOfScrolling: true)
             .appUserAvatarCharacters(from: store))
         #expect(cardHeight <= PersonProfileLayout.maxCardHeight, "카드 \(cardHeight)pt")
+        // 가장 나쁜 경우(덧붙임 T-1): 두 줄 상태 메시지 + 칩 넷 + '<그룹> 기준' 줄 + 두 줄 알림.
+        let worst = PersonProfileCardModel(
+            userID: card.userID, anchor: card.anchor, name: "아주아주긴이름을가진사람입니다아주아주긴이름", avatarURL: nil,
+            characterHint: card.characterHint, shape: .peer, role: .deputy, center: "서울", isFocused: true,
+            statusMessage: "오늘은 디자인 마감이라 메시지 답이 늦어요. 급한 일은 전화 주세요. 내일 오전엔 회의가 있어요.",
+            workState: .shown, showsRetryRow: false, basisCaption: PersonProfileCopy.basis("아주 긴 이름의 스터디 그룹"),
+            rank: card.rank, rankLoading: false,
+            sharedGroupNames: ["아주 긴 이름의 스터디 그룹", "코테 모임", "새벽 러너스", "주말 개발 모임"],
+            poke: .ready, showsMessage: true, menu: card.menu,
+            notice: ("콕 찌르기를 보내지 못했어요 · 잠시 후 다시 해 주세요. 계속 안 되면 앱을 다시 켜 주세요", true),
+            confirmingUnblock: false, unblocking: false, isSending: false
+        )
+        let worstView = PersonProfileCardView(store: store, card: worst, cap: 10_000, clipsInsteadOfScrolling: true)
+            .appUserAvatarCharacters(from: store)
+        let worstHeight = try pixelHeight(worstView)
+        try save("worst-case-natural", try bitmap(worstView))
+        #expect(worstHeight <= PersonProfileLayout.maxCardHeight, "가장 나쁜 경우 카드 \(worstHeight)pt — 380 을 넘으면 스크롤로 밀린다")
+        // 여기에 순위 실패 줄까지 겹치면 380 을 넘는다 — 그때는 카드가 늘지 않고 안쪽이 스크롤된다(상한 틀 · ViewThatFits).
+        let failing = PersonProfileCardModel(
+            userID: worst.userID, anchor: worst.anchor, name: worst.name, avatarURL: nil, characterHint: worst.characterHint,
+            shape: .peer, role: worst.role, center: worst.center, isFocused: true, statusMessage: worst.statusMessage,
+            workState: .shown, showsRetryRow: true, basisCaption: worst.basisCaption, rank: worst.rank, rankLoading: false,
+            sharedGroupNames: worst.sharedGroupNames, poke: .ready, showsMessage: true, menu: worst.menu, notice: worst.notice,
+            confirmingUnblock: false, unblocking: false, isSending: false
+        )
+        let cappedHeight = try pixelHeight(PersonProfileCardView(store: store, card: failing, clipsInsteadOfScrolling: true)
+            .appUserAvatarCharacters(from: store))
+        #expect(cappedHeight <= PersonProfileLayout.maxCardHeight, "넘치는 카드가 상한을 넘어 늘었다(\(cappedHeight)pt)")
+        // 검토용 그림 — 근무 칸 '불러오는 중' · 받기 실패 · 값 + 실패 줄(덧붙임 M-3 · 세 기기 표준).
+        func variant(_ state: PersonProfileWorkState, retry: Bool) -> PersonProfileCardModel {
+            PersonProfileCardModel(
+                userID: card.userID, anchor: card.anchor, name: card.name, avatarURL: nil, characterHint: card.characterHint,
+                shape: card.shape, role: card.role, center: card.center, isFocused: card.isFocused, statusMessage: card.statusMessage,
+                workState: state, showsRetryRow: retry, basisCaption: state == .shown ? card.basisCaption : nil, rank: card.rank,
+                rankLoading: false, sharedGroupNames: card.sharedGroupNames, poke: card.poke, showsMessage: card.showsMessage,
+                menu: card.menu, notice: nil, confirmingUnblock: false, unblocking: false, isSending: false
+            )
+        }
+        for (name, model) in [("work-loading", variant(.loading, retry: false)), ("work-failed", variant(.failed, retry: false)),
+                              ("work-retry-row", variant(.shown, retry: true))] {
+            let view = PersonProfileCardView(store: store, card: model, cap: 10_000, clipsInsteadOfScrolling: true)
+                .appUserAvatarCharacters(from: store)
+            try save(name, try bitmap(view))
+            #expect(try pixelHeight(view) <= PersonProfileLayout.maxCardHeight, "\(name) — 자연 높이")
+        }
 
         // 차단 확인 시트도 카드 자리에서 잘리지 않는다.
         store.personProfileBlock()
@@ -620,9 +1166,9 @@ struct PersonProfileRenderTests {
             #expect(await open(store, id, at: anchor))
             let card = try #require(store.personProfileCard)
             store.displayNow = PP.now.addingTimeInterval(600)
-            let view = PersonProfileCardView(store: store, card: card, clipsInsteadOfScrolling: true)
+            let view = PersonProfileCardView(store: store, card: card, cap: 10_000, clipsInsteadOfScrolling: true)
                 .appUserAvatarCharacters(from: store)
-            #expect(try pixelHeight(view) <= PersonProfileLayout.maxCardHeight, "\(name)")
+            #expect(try pixelHeight(view) <= PersonProfileLayout.maxCardHeight, "\(name) — 자연 높이")
             try save(name, try settled(CheckMenuView(store: store, previewClipsOverflowList: true, previewPlainTextEditors: true)))
         }
     }
@@ -656,6 +1202,15 @@ struct PersonProfileSourceContractTests {
         #expect(!store.contains("/rest/v1/"), "새 서버 경로")
         let rules = try Self.source("PersonProfileRules.swift")
         #expect(!rules.contains("WorkTimerStore"), "규칙 파일이 스토어를 안다")
+    }
+
+    @Test("화면 열쇠가 바뀌면 카드를 걷는 배선 — 팝업 루트의 .onChange(of: personProfileScreenKey) 가 reconcile 을 부른다(덧붙임 T-3)")
+    func screenKeyWiring() throws {
+        let menu = try Self.source("CheckMenuView.swift")
+        let pattern = #"\.onChange\(of:\s*store\.personProfileScreenKey\)\s*\{[^}]*store\.reconcilePersonProfileWithScreen\(\)"#
+        #expect(menu.range(of: pattern, options: .regularExpression) != nil, "화면 열쇠 배선이 빠졌다")
+        let loop = try Self.source("WorkTimerStore.swift")
+        #expect(loop.contains("refreshPersonProfileBasisIfDue()"), "다른 그룹 보드 다시 받기가 30초 루프에 없다")
     }
 
     @Test("대화 [뒤로]만 backFromMessagePanel — 다른 길은 closeMessagePanel 그대로")

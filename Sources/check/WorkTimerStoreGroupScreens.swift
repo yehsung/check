@@ -301,17 +301,29 @@ extension WorkTimerStore {
     // MARK: 현황 줄 덧씌우기(§13-6 K)
 
     /// 현황 한 줄의 보이기 · 오래된 신호. 그룹 화면 문이 열려 있고 그 사람의 보드 원본이 있을 때만(legacy = nil → 지금 판정 그대로).
-    func groupRowOverlay(for userID: String) -> (hidden: Bool, stale: Bool)? {
+    /// 오래된 신호 = 서버가 받은 순간 준 `work.stale` **또는** 받은 지 90초가 넘은 보드의 남의 근무 중 줄(`groupBoardOverdue`).
+    /// 홈 줄 · 근무 중 수 · 사람 프로필 카드가 모두 이 한 판정을 쓴다 — 같은 사람이 홈과 카드에서 다른 말을 하지 않게
+    /// (12-05 결재 #d_BkiIxCt8zPeQ '홈 줄도 함께', 덧붙임 M-1). 내 줄은 내 시계라 빼고 그대로 센다.
+    func groupRowOverlay(for userID: String, now: Date) -> (hidden: Bool, stale: Bool)? {
         guard showsGroupScreens, let member = groupBoardMember(userID) else { return nil }
         let work = member.work
         let visible = work?.isVisible == true
-        return (!visible, visible && work?.isWorking == true && work?.stale == true)
+        let overdue = userID != session?.userID && groupBoardOverdue(now: now)
+        return (!visible, visible && work?.isWorking == true && (work?.stale == true || overdue))
+    }
+
+    /// 고른 그룹 보드를 받은 지 90초(`TeamMemberStatus.stalePresenceSeconds`)가 넘었는가. 받기가 성공하는 동안은 30초 박자라 넘지 않는다 —
+    /// 받기가 잇달아 실패하거나(망 끊김 · 과부하 쉬기) 잠에서 깬 뒤 첫 받기 전에만 참이다. 그동안 남의 근무 중 줄은 '연결 끊김'으로 멈춘다
+    /// (서버 stale 은 받은 순간의 값이라, 받기가 실패하는 동안 근무를 끝낸 사람이 '근무 중'으로 남고 오늘 시간이 부풀었다).
+    func groupBoardOverdue(now: Date) -> Bool {
+        guard let at = groupBoardReceivedAt else { return false }
+        return now.timeIntervalSince(at) > TeamMemberStatus.stalePresenceSeconds
     }
 
     /// 현황 줄의 표시 상태. 보이기를 끈 사람은 근무 안 함, 신호가 오래된 사람은 '연결 끊김'(시각은 안 준다 — SF-03, 숫자는 보드 시각에 멈춤).
     func displayPresence(of member: TeamMemberStatus, now: Date) -> MemberPresence {
         if member.suspended { return .offWork }  // 정지된 남(내 줄은 늘 거짓) — 근무 중 수에서도 빠진다
-        guard let overlay = groupRowOverlay(for: member.id) else { return member.presence(now: now) }
+        guard let overlay = groupRowOverlay(for: member.id, now: now) else { return member.presence(now: now) }
         if overlay.hidden { return .offWork }
         if overlay.stale, member.status == .working {
             return .staleWorking(frozenDurationSeconds: groupStaleFrozenSeconds(member, now: now))
@@ -321,7 +333,7 @@ extension WorkTimerStore {
 
     /// 오래된 신호 줄의 주간 누적(보드 시각에 멈춤). 아니면 지금 공식 그대로.
     func displayWeeklySeconds(of member: TeamMemberStatus, now: Date) -> Int {
-        guard let overlay = groupRowOverlay(for: member.id), overlay.stale, member.status == .working,
+        guard let overlay = groupRowOverlay(for: member.id, now: now), overlay.stale, member.status == .working,
               let since = member.currentSessionStartedAt
         else { return member.liveWeeklyDurationSeconds(now: now) }
         let frozenAt = min(now, groupState.board?.now?.date ?? now)
@@ -337,7 +349,7 @@ extension WorkTimerStore {
         let working = member.status == .working
         let openSince = working ? member.currentSessionStartedAt : nil
         let boardNow = groupState.board?.now?.date
-        if let overlay = groupRowOverlay(for: member.id) {
+        if let overlay = groupRowOverlay(for: member.id, now: now) {
             let frozen = overlay.stale && working ? min(now, boardNow ?? now) : nil
             return PersonProfileRules.todaySeconds(closedToday: member.todayDurationSeconds, fetchedAt: boardNow ?? lastTeamStatusAt,
                                                    openSince: openSince, openEnd: frozen, now: now)

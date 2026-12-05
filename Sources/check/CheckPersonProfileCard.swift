@@ -156,8 +156,18 @@ struct PersonProfileCardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.fieldFill))
             }
-            if card.showsWork {
+            switch card.workState {
+            case .shown:
                 PersonProfileWorkSection(store: store, card: card)
+                if card.showsRetryRow { PersonProfileLoadFailedRow(store: store) }
+            case .loading:
+                Text(PersonProfileCopy.loading)
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.secondaryText)
+            case .failed:
+                PersonProfileLoadFailedRow(store: store)
+            case .hidden:
+                EmptyView()
             }
             if !card.sharedGroupNames.isEmpty {
                 PersonProfileSharedGroups(names: card.sharedGroupNames)
@@ -279,6 +289,33 @@ struct PersonProfileCardView: View {
         case .block: store.personProfileBlock()
         case .unblock: store.personProfileAskUnblock()
         }
+    }
+}
+
+/// 받기 실패 한 줄 + [다시 시도](두 폰과 같은 글 — 덧붙임 M-3). 단추는 `Button(.plain)` — 키 창이 아닌 팝업의 첫 클릭도 먹는다.
+private struct PersonProfileLoadFailedRow: View {
+    let store: WorkTimerStore
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(PersonProfileCopy.loadFailed)
+                .font(.caption)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button {
+                store.retryPersonProfile()
+            } label: {
+                Text(PersonProfileCopy.retry)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CheckTheme.accent)
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 

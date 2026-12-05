@@ -306,6 +306,8 @@ final class WorkTimerStore {
         if presented {
             // 닫힌 동안 얼어 있던 팝오버 시계를 여는 순간 되맞춘다(티커는 닫힌 팝오버에 이 값을 쓰지 않는다 — M1).
             displayNow = clock()
+            // 닫힌 동안 끝난 [신고하고 차단]의 '신고만 됐다' 알림을 이제 띄운다(4초 타이머가 닫힌 동안 흘러가지 않게 — 덧붙임 M-8).
+            showHeldGroupReportNotice()
             // 감속(60초) 중이던 티커를 1초 주기로 되돌린다 — 안 그러면 최대 60초 동안 초침이 멈춘 팝오버가 보인다.
             restoreTickerCadenceIfSlowed()
             stopTimerIfIdle()
@@ -1699,6 +1701,10 @@ final class WorkTimerStore {
     var personProfile: PersonProfileState?
     /// 카드를 여는 순번(늦게 온 보드 · 순위 · 목록 응답이 다음 카드에 붙지 않게).
     @ObservationIgnored var personProfileSerial = 0
+    /// 고른 그룹 보드를 마지막으로 받아들인 시각(`clock()` — `adoptGroupBoardSnapshot`). 보드를 비우면 함께 비운다. 받은 지 90초가 넘은
+    /// 보드의 남의 근무 중 줄을 '연결 끊김'으로 멈추는 데 쓴다 — 홈 줄 · 근무 중 수 · 사람 프로필 카드가 같이(`groupBoardOverdue(now:)`,
+    /// 덧붙임 M-1 · 결재 #d_BkiIxCt8zPeQ).
+    @ObservationIgnored var groupBoardReceivedAt: Date?
     /// 목록(`app_user_directory`)의 `team_ids` — 사람 → 함께 든 그룹(nil = 모름). CheckCore 의 `PokeDirectoryEntry` 에 칸을 더하면
     /// 폰이 같이 쓰는 모델이 바뀌므로 맥 스토어에만 둔다(인계 2-2). `performLoadPokeDirectory` 가 채운다.
     var pokeDirectoryTeamIDs: [String: [String]?] = [:]
@@ -3831,6 +3837,8 @@ final class WorkTimerStore {
                 await self?.refreshLeaderboardIfVisible()
                 await self?.refreshTokenBoardIfVisible()
                 await self?.refreshPokeDirectoryIfVisible()
+                // 다른 그룹 기준 사람 프로필 카드가 열려 있으면 그 보드를 60초마다 다시 받는다(덧붙임 M-2).
+                self?.refreshPersonProfileBasisIfDue()
                 // 내 월간 토큰 사용량을 변경 게이트+60초 스로틀로 서버에 올린다(팀원 보드 최신화). 대부분 게이트에서 즉시 반환.
                 // 팝오버가 **열려 있으면** 스캔의 소유자는 뷰 루프(CheckMenuView 의 runRefreshLoop)이므로 여기서는
                 // 업로드만 한다. **닫혀 있으면** 그 뷰 루프가 없어 스캔 자체가 돌지 않는다 — 메뉴바를 안 여는 사람은
@@ -4451,6 +4459,7 @@ extension WorkTimerStore {
         // 사람 프로필 카드(2026-12-05)도 계정의 것이다 — 다른 그룹 보드 · 순위 · 목록의 함께 든 그룹까지 걷는다(인계 6-10).
         personProfile = nil
         pokeDirectoryTeamIDs = [:]
+        groupBoardReceivedAt = nil
         messageHistory = []
         messageHistoryLoaded = false
         messageHistoryLoading = false

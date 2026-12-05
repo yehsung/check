@@ -153,7 +153,7 @@ struct GroupScreensTests {
             #expect(!store.isGroupPanelVisible, "\(label): 문이 닫혔는데 그룹 화면이 열렸다")
             let member = TeamMemberStatus(id: F.junho, name: "준호", status: .working, updatedAt: nil,
                                           currentSessionStartedAt: Date().addingTimeInterval(-60), weeklyDurationSeconds: 0)
-            #expect(store.groupRowOverlay(for: F.junho) == nil)
+            #expect(store.groupRowOverlay(for: F.junho, now: store.clock()) == nil)
             #expect(store.displayPresence(of: member, now: Date()) == member.presence(now: Date()))
             // 팀이 없어도 legacy 는 개인 홈이 아니다(지금처럼 합류 패널).
             store.currentTeamID = nil
@@ -309,11 +309,13 @@ struct GroupScreensTests {
         let store = screenStore("group-screens-overlay")
         defer { stopLoops(store) }
         seed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "owner")]), board: F.studyBoard(now: now, myRole: "owner"))
-        let later = now.addingTimeInterval(600)
+        // 받은 지 90초 안(60초 뒤) — 그 너머는 받기가 실패하는 동안이라 남의 근무 중 줄도 '연결 끊김'이다(12-05 결재 #d_BkiIxCt8zPeQ,
+        // `PersonProfileCardTests.homeRowsShareStaleJudgement`). 여기서는 보드가 준 덧씌우기(숨김 · 서버 stale)만 잰다.
+        let later = now.addingTimeInterval(60)
         let byID = Dictionary(uniqueKeysWithValues: store.teamMembers.map { ($0.id, $0) })
-        #expect(store.groupRowOverlay(for: F.haneul)! == (hidden: true, stale: false))
+        #expect(store.groupRowOverlay(for: F.haneul, now: store.clock())! == (hidden: true, stale: false))
         #expect(store.displayPresence(of: byID[F.haneul]!, now: later) == .offWork)
-        #expect(store.groupRowOverlay(for: F.junho)! == (hidden: false, stale: true))
+        #expect(store.groupRowOverlay(for: F.junho, now: store.clock())! == (hidden: false, stale: true))
         #expect(store.displayPresence(of: byID[F.junho]!, now: later) == .staleWorking(frozenDurationSeconds: 5_400),
                 "오래된 신호의 지금 근무가 보드 시각에 멈추지 않았다")
         #expect(store.displayWeeklySeconds(of: byID[F.junho]!, now: later) == store.displayWeeklySeconds(of: byID[F.junho]!, now: now),

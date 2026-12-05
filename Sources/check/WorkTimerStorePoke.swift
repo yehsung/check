@@ -132,14 +132,16 @@ extension WorkTimerStore {
     /// app_user_directory RPC 로 앱 사용자 전체(본인 제외)를 받아 근무중 먼저·이름순으로 반영한다.
     /// 서버 정렬은 신뢰하지 않고 클라가 다시 정렬한다. 성공하면 pokeDirectoryLoaded 를 세워 '아직 아무도 없음'과
     /// 로드 전/실패를 구분한다. 아울러 만료된 쿨타임 엔트리를 정리한다(딕셔너리 무한 성장 방지). 실패는 조용히.
-    func performLoadPokeDirectory() async {
-        guard session != nil else { return }
+    /// 반환값 = 이 받기가 성공했는가(사람 프로필 카드가 '같은 그룹 아님'을 성공했을 때만 말한다 — 덧붙임 M-4).
+    @discardableResult
+    func performLoadPokeDirectory() async -> Bool {
+        guard session != nil else { return false }
         let generation = sessionGeneration
         do {
             let rows = try await withSessionRetry { activeSession in
                 try await service.fetchPokeDirectory(accessToken: activeSession.accessToken)
             }
-            guard generation == sessionGeneration else { return }
+            guard generation == sessionGeneration else { return false }
             // 저장 순서는 근무중 → 이름이다(맥 명부는 isWorking 과 함께 온다). 안 읽음 무리는 **화면이** body 마다 입힌다
             // (`PokePanelOrder`) — 안 읽음은 이력 박자마다 바뀌는데, 그때마다 저장 순서를 다시 세우지 않는다.
             let entries = rows.toPokeDirectoryEntries().sortedForPokeDisplay(unreadPeerIDs: [], workKnown: true)
@@ -151,9 +153,10 @@ extension WorkTimerStore {
             // 지난 쿨타임 엔트리 정리(만료분 제거). displayNow 가 아니라 지금 시각 기준으로 판정한다.
             let now = Date()
             pokeCooldownUntil = pokeCooldownUntil.filter { $0.value > now }
+            return true
         } catch {
             // 취소는 조용히. 그 외 실패도 문구를 흔들지 않고 다음 주기/재오픈에서 재시도한다.
-            if case .cancelled = classifyAuthError(error) { return }
+            return false
         }
     }
 

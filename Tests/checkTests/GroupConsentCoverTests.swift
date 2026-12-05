@@ -421,7 +421,7 @@ struct GroupConsentCoverTests {
         let me = try! #require(byID[F.me])
         #expect(!me.suspended && me.status == .working && me.weeklyDurationSeconds > 0, "정지된 내 줄이 바뀌었다")
         let haneul = try! #require(byID[F.haneul])
-        #expect(!haneul.suspended && store.groupRowOverlay(for: F.haneul)?.hidden == true, "비공개 줄 판정이 바뀌었다")
+        #expect(!haneul.suspended && store.groupRowOverlay(for: F.haneul, now: store.clock())?.hidden == true, "비공개 줄 판정이 바뀌었다")
         #expect(byID[F.junho]?.suspended == false && byID[F.junho]?.status == .working)
         // 30초 박자 길(work_tick_v2 조립)도 같은 변환을 지난다 — 남의 정지 줄은 근무 칸이 없다.
         let row = TeamMemberStatus(groupBoardMember: decoded.members![1], boardNow: now)

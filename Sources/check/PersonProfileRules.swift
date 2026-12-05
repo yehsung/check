@@ -92,6 +92,25 @@ enum PersonProfilePokeState: Equatable, Sendable {
     case ready
 }
 
+/// 이 카드가 연 순간 부른 사람 목록(`app_user_directory`) 받기의 결과(덧붙임 M-4). 앞서 실패한 적이 있어도 이 카드의 받기만 센다.
+enum PersonProfileDirectoryOutcome: Equatable, Sendable {
+    case loading
+    case ok
+    case failed
+}
+
+/// 근무 칸(근무 줄 · 타일 셋) 자리에 무엇을 그리는가(덧붙임 M-3 — 받는 중 · 실패를 '근무 숨김'과 갈라 그린다).
+enum PersonProfileWorkState: Equatable, Sendable {
+    /// 받았고 근무가 보인다.
+    case shown
+    /// 그리지 않는다(근무 숨김 · 근무 칸이 없는 모양 · 기준 그룹을 모름).
+    case hidden
+    /// 기준 보드(또는 같은 그룹 판정에 쓸 목록)가 아직 없다 — '불러오는 중…' 한 줄.
+    case loading
+    /// 이 카드가 부른 받기가 실패했다 — '프로필을 불러오지 못했어요' + [다시 시도].
+    case failed
+}
+
 /// 이번 주 순위 타일 값.
 struct PersonProfileRank: Equatable, Sendable {
     let rank: Int
@@ -131,6 +150,11 @@ enum PersonProfileCopy {
     static let rankUnknown = "—"
     static let sharedGroups = "같이 있는 그룹"
     static let loading = "불러오는 중…"
+    /// 받기 실패 줄 · 단추(두 폰과 같은 글 — 덧붙임 M-3).
+    static let loadFailed = "프로필을 불러오지 못했어요"
+    static let retry = "다시 시도"
+    /// 근무 시작 1분 안(두 폰과 같은 글 — 덧붙임 M-6). 타일의 '0분'은 그대로 둔다.
+    static let justStarted = "근무 중 · 방금 시작했어요"
     static let pokeCooldown = "잠시 후 다시 찌를 수 있어요"
     static let report = "신고"
     static let reportAndBlock = "신고하고 차단"
@@ -139,7 +163,9 @@ enum PersonProfileCopy {
     static let cancel = "취소"
     static let more = BlockReportText.menuAccessibilityLabel
 
-    static func working(_ seconds: Int) -> String { "근무 중 · \(PersonProfileRules.hoursMinutes(seconds))째" }
+    static func working(_ seconds: Int) -> String {
+        seconds < 60 ? justStarted : "근무 중 · \(PersonProfileRules.hoursMinutes(seconds))째"
+    }
     static func rankValue(_ rank: Int) -> String { "\(rank)위" }
     static func rankOf(_ count: Int) -> String { "\(count)명 중" }
     static func basis(_ groupName: String) -> String { "\(groupName) 기준" }
@@ -162,14 +188,12 @@ enum PersonProfileRules {
         var suspended = false
         /// 1:1 서버 칸이 '보낼 수 없음'(`can_send == false`)이라 말한다. 보드에 있으면 보드가 이긴다.
         var readOnlyPeer = false
-        /// 카드를 연 뒤 목록(`app_user_directory`)을 새로 받았다(성공 · 실패 모두).
-        var directoryFresh = false
+        /// 이 카드가 연 순간 부른 목록(`app_user_directory`) 받기가 **성공**했다(실패 · 받는 중이면 거짓 — 덧붙임 M-4).
+        var directoryOK = false
         /// 그룹 모드다(legacy 는 `team_ids` 를 빈 배열로 준다 — 모름).
         var groupMode = false
-        /// 새로 받은 목록에 그 사람이 있다(목록 = 같은 그룹 ∧ 차단 아님 ∧ 받는 사람 정지 아님).
+        /// 새로 받은 목록에 그 사람이 있다(그룹 모드의 목록 = 나와 같은 그룹 ∧ 차단 아님 ∧ 받는 사람 정지 아님 — `reach__peers`).
         var inDirectory = false
-        /// 목록의 `team_ids` 와 내 그룹이 겹치는가. nil = 그 칸을 모른다(옛 서버).
-        var sharesGroupInDirectory: Bool? = nil
     }
 
     static func shape(_ facts: Facts) -> PersonProfileShape {
@@ -177,10 +201,10 @@ enum PersonProfileRules {
         if facts.isBlocked { return .blocked }
         if facts.onBasisBoard { return facts.suspended ? .suspended : .peer }
         if facts.readOnlyPeer { return .notPeer }
-        guard facts.directoryFresh, facts.groupMode else { return .unknown }
-        guard facts.inDirectory else { return .notPeer }
-        guard let shares = facts.sharesGroupInDirectory else { return .unknown }
-        return shares ? .peer : .notPeer
+        // 목록 받기가 **성공**했을 때만 '아님'을 말한다 — 받는 중 · 실패면 모름(덧붙임 M-4).
+        guard facts.directoryOK, facts.groupMode else { return .unknown }
+        // 그룹 모드의 목록은 같은 그룹 사람만 준다 — 목록에 있으면 같은 그룹이다(내 그룹 목록이 낡아 겹침이 비어도 — 덧붙임 M-7).
+        return facts.inDirectory ? .peer : .notPeer
     }
 
     /// 근무 줄 · 타일 셋을 그리는 모양인가(근무 숨김 · 보드 값 없음은 부르는 쪽이 따로 본다).
@@ -188,9 +212,55 @@ enum PersonProfileRules {
         shape == .me || shape == .peer
     }
 
-    /// [메시지 보내기]를 그리는가. 같은 그룹이 아닌 사람 · 차단 · 정지는 서버가 보내기를 막는다.
-    static func showsMessage(_ shape: PersonProfileShape) -> Bool {
-        shape == .peer || shape == .unknown
+    /// [메시지 보내기]를 그리는가. 차단 · 정지는 서버가 보내기를 막는다. 같은 그룹이 아닌 사람은 1:1 머리에서 연 카드에만 둔다
+    /// (이미 그 대화라 누르면 카드만 닫힌다 — 두 폰 규칙 3, 덧붙임 M-7).
+    static func showsMessage(_ shape: PersonProfileShape, anchor: PersonProfileAnchor) -> Bool {
+        switch shape {
+        case .peer, .unknown: return true
+        case .notPeer:
+            if case .messageHeader = anchor { return true }
+            return false
+        case .me, .blocked, .suspended: return false
+        }
+    }
+
+    /// 상태 메시지를 보이는가(두 폰 규칙 2, 덧붙임 M-5). 근무를 숨긴 남은 **이 카드가 받은 목록에 있을 때만** 보인다 —
+    /// 보드는 차단을 보지 않고 상태 메시지를 싣는다(나를 차단한 사람의 글이 처음 보이게 된다). 목록은 차단 사이를 양쪽에서 뺀다.
+    static func showsStatusMessage(isMe: Bool, workHidden: Bool, inFreshDirectory: Bool) -> Bool {
+        isMe || !workHidden || inFreshDirectory
+    }
+
+    /// 근무 칸 자리(덧붙임 M-3). `workAvailable` = 근무 값의 원천이 섰다. `basisKnown` = 기준 그룹을 안다.
+    /// `basisFailed` = 이 카드가 부른 다른 그룹 보드 받기가 실패했고 받은 보드가 없다.
+    /// `refreshing`: 카드를 열 때 기준 보드가 60초보다 오래돼 새로 받는 중이다 — 받기가 끝날 때까지 낡은 값을 한 번도 보이지 않는다
+    /// (세 기기 표준 · 12-05 밤 — 안드로이드 2차 검토). 열려 있는 동안의 다시 받기는 이 깃발을 세우지 않는다(값을 그대로 둬 깜박이지 않게).
+    static func workState(shape: PersonProfileShape, groupMode: Bool, workAvailable: Bool, workHidden: Bool,
+                          basisKnown: Bool, basisFailed: Bool, directory: PersonProfileDirectoryOutcome,
+                          refreshing: Bool = false) -> PersonProfileWorkState {
+        switch shape {
+        case .me, .peer:
+            if refreshing { return .loading }
+            if workAvailable { return .shown }
+            if workHidden { return .hidden }
+            if basisFailed { return .failed }
+            if !basisKnown {
+                switch directory {
+                case .loading: return groupMode ? .loading : .hidden
+                case .failed: return .failed
+                case .ok: return .hidden
+                }
+            }
+            return .loading
+        case .unknown:
+            guard groupMode else { return .hidden }
+            switch directory {
+            case .loading: return .loading
+            case .failed: return .failed
+            case .ok: return .hidden
+            }
+        case .blocked, .suspended, .notPeer:
+            return .hidden
+        }
     }
 
     // MARK: 같이 있는 그룹 · 기준 그룹(인계 2-1 · 2-2)
@@ -280,10 +350,11 @@ enum PersonProfileRules {
 
     /// 콕 단추. 사유는 콕 목록 행과 **같은 함수**(`PokeDirectoryRowView.pokeBlockedReason`)다 — 화면과 스토어가 같은 사유를 말한다.
     @MainActor
-    static func pokeState(_ shape: PersonProfileShape, directoryFresh: Bool, entry: PokeDirectoryEntry?,
+    static func pokeState(_ shape: PersonProfileShape, directory: PersonProfileDirectoryOutcome, entry: PokeDirectoryEntry?,
                           canPoke: Bool, isMyselfFocused: Bool) -> PersonProfilePokeState {
         guard shape == .peer || shape == .unknown else { return .hidden }
-        guard directoryFresh else { return .loading }
+        // 받는 중이면 낡은 근무 · 집중 값으로 잠그거나 열지 않는다. 실패면 앞 목록 값으로 그린다(콕은 서버가 최종 판정한다).
+        guard directory != .loading else { return .loading }
         guard let entry else { return .hidden }
         if let reason = PokeDirectoryRowView.pokeBlockedReason(canPoke: canPoke, isMyselfFocused: isMyselfFocused, entry: entry) {
             return .blocked(reason)

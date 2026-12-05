@@ -236,6 +236,12 @@ extension WorkTimerStore {
     /// 시트가 차단 확인이 아니면 아무 일도 안 한다(메뉴에서 곧장 여기로 오는 길을 타입이 아니라 값으로도 막는다).
     func confirmBlockFromSheet() {
         guard let sheet = blockReportSheet, sheet.kind == .blockConfirm else { return }
+        // 다른 차단이 날아가는 중이면 시트를 지우지 않고 그 자리에 '잠시 후 다시' 줄을 세운다 — 지우고 말없이 끝나면 차단한 줄 안다
+        // (덧붙임 2절 끝 — 원래부터 있던 동작). 줄은 시트를 닫은 뒤 그 자리 결과 줄로 보이고, 다시 누르면 `blockPeer` 가 걷는다.
+        guard blockingPeerID == nil else {
+            blockReportNotice = BlockReportNotice(text: BlockFlowCopy.busy, isError: true, surface: sheet.surface)
+            return
+        }
         blockReportSheet = nil
         blockPeer(sheet.target, surface: sheet.surface)
     }
@@ -266,7 +272,13 @@ extension WorkTimerStore {
                 // 되돌리기: 걷어낸 사람이 그대로 돌아온다(목록·점·오목 로비 — 전부 읽는 자리에서만 걸렀으므로).
                 blockHiddenPeerIDs.remove(peerID)
                 if let text = BlockReportRules.notice(for: BlockReportRules.classify(error), action: .block) {
-                    blockReportNotice = BlockReportNotice(text: text, isError: true, surface: surface)
+                    if surface == .profile, visiblePersonProfile?.userID != peerID {
+                        // 카드가 닫힌(또는 다른 사람 카드로 바뀐) 뒤 늦게 실패했다 — 카드 자리 줄은 다음 사람 카드에 뜨므로 팝업 아래로 보낸다
+                        // (덧붙임 M-9).
+                        showGroupReportNoticeWhenSeen(text, isError: true)
+                    } else {
+                        blockReportNotice = BlockReportNotice(text: text, isError: true, surface: surface)
+                    }
                 }
             }
         }
@@ -479,4 +491,10 @@ extension WorkTimerStore {
         blockedListNotice = nil
         showsBlockedPeopleInSettings = false
     }
+}
+
+/// 차단 흐름의 맥 전용 글.
+enum BlockFlowCopy {
+    /// 다른 차단이 아직 날아가는 중에 [차단하기]를 눌렀다.
+    static let busy = "잠시 후 다시 해 주세요"
 }

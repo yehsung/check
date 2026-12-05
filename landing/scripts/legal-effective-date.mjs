@@ -6,7 +6,7 @@
 //
 // 게시는 main 푸시(GitHub Pages) — 결재 뒤에. 고친 뒤 실제 페이지에서 '시행일' 줄을 확인한다.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { parseIsoDate, shiftEffectiveDate } from '../lib/legal-date.ts';
+import { parseIsoDate, previousVersionFile, shiftEffectiveDate } from '../lib/legal-date.ts';
 
 const args = process.argv.slice(2);
 const dry = args.includes('--dry-run');
@@ -16,8 +16,13 @@ if (!next) {
   process.exit(2);
 }
 const DOCS = new URL('../../docs/', import.meta.url);
-const PATHS = { privacy: 'privacy.md', terms: 'terms.md', privacyOld: 'privacy-2026-11-11.md', termsOld: 'terms-2026-09-18.md' };
-const files = Object.fromEntries(Object.entries(PATHS).map(([k, f]) => [k, readFileSync(new URL(f, DOCS), 'utf8')]));
+const read = (f) => readFileSync(new URL(f, DOCS), 'utf8');
+const PATHS = { privacy: 'privacy.md', terms: 'terms.md', privacyOld: previousVersionFile(read('privacy.md')), termsOld: previousVersionFile(read('terms.md')) };
+if (!PATHS.privacyOld || !PATHS.termsOld) {
+  console.error('시행일 줄에서 보관한 앞 판 파일을 찾지 못했어요');
+  process.exit(1);
+}
+const files = Object.fromEntries(Object.entries(PATHS).map(([k, f]) => [k, read(f)]));
 const r = shiftEffectiveDate(files, next);
 if (!r.ok) {
   console.error(`고치지 않았어요: ${r.reason}`);

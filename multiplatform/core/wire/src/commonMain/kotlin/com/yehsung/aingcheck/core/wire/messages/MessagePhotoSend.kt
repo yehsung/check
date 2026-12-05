@@ -30,6 +30,15 @@ object MessagePhotoText {
     const val loadingLabel = "사진을 불러오는 중"
     const val unavailable = "사진을 볼 수 없어요"
     const val viewerClose = "닫기"
+    /** 〔판 13 · B03〕 크게 보기 [저장](폰은 바로 사진첩에 — 맥은 '저장…' 창). 실패 글은 맥과 같다. */
+    const val viewerSave = "저장"
+    const val viewerSaved = "사진을 저장했어요"
+    const val viewerSaveFailed = "사진을 저장하지 못했어요"
+    /** 〔판 13 · B03〕 두 손가락으로 키우기 — TalkBack 동작 · 상태 글. */
+    const val viewerZoomIn = "확대"
+    const val viewerZoomReset = "원래 크기로"
+    const val viewerZoomNormal = "원래 크기"
+    fun viewerZoomState(scale: Float): String = if (scale <= 1.01f) viewerZoomNormal else "${(kotlin.math.round(scale * 10f) / 10f).toString().removeSuffix(".0")}배 확대"
     const val openLabel = "사진 크게 보기"
     const val photoAccessibility = "사진"
     const val reportPhotoTitle = "신고할 사진"

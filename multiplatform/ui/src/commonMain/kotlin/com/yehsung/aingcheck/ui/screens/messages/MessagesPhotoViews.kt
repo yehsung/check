@@ -1,10 +1,29 @@
 // 원본: Sources/CheckMobileKit/Messages/MessagesConversationView.swift @ 5b6ab3ac(폰 1.0.19 — MessagesPhotoBubble · MessagesPhotoViewer · MessagesPhotoPreviewSheet)
 //
 // 판 9 1:1 메시지 사진의 화면 셋. 그림은 스토어 캐시의 JPEG 바이트를 그릴 때 푼다(디스크에 남기지 않는다 · 로그 금지).
-// 크게 보기에 저장 버튼은 없다(사진 보관함 권한을 묻지 않는다 — 아이폰과 같다). 받은 사진만 길게 눌러 [신고].
+// 크게 보기: 판 13(B03)부터 두 손가락 확대 · [저장](권한 창 없는 기기에서만 — MessagesPhotoSave). 받은 사진만 길게 눌러 [신고].
 package com.yehsung.aingcheck.ui.screens.messages
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -125,17 +144,43 @@ internal fun MessagesPhotoBubble(photo: MessagePhotoAttachment, hooks: MessagesP
     }
 }
 
-/** 크게 보기 — 검은 바탕 · 화면에 맞춘 그림 · [닫기]. 저장 버튼은 없다(사진 보관함 쓰기 권한을 묻지 않는다). */
+/**
+ * 〔판 13 · B03〕 크게 보기 위 단추(닫기 · 저장 · 결과 한 줄) 바탕 — 어두운 반투명. 예전 흰 18% 는 검은 바탕 위에서만 보였고, 키운 사진이
+ * 단추 뒤를 덮으면(흰 캡처 · 문서 사진) 흰 글자 · 흰 X 가 사진에 묻혔다(에뮬레이터 확대 그림 12-06).
+ */
+private val VIEWER_CHROME = Color.Black.copy(alpha = 0.55f)
+
+/**
+ * 크게 보기 — 검은 바탕 · 화면에 맞춘 그림 · [닫기] · [저장].
+ * 〔판 13 · B03〕 두 손가락으로 키우고(1~5배) 키운 채 끌어 옮긴다 · 두 번 누르면 2.5배 ↔ 원래 크기. 그림 밖으로 밀려나지 않게 가둔다.
+ * [저장]은 기기에 권한 창 없는 저장 길이 있을 때만([rememberPhotoSaver] — 안드로이드 10 이상) 선다. 결과는 아래 한 줄로 잠깐 알린다.
+ * TalkBack: 그림에 상태('원래 크기' · 'N배 확대')와 동작 [확대] · [원래 크기로].
+ */
 @Composable
-internal fun MessagesPhotoViewer(photo: MessagePhotoAttachment, hooks: MessagesPhotoHooks, onClose: () -> Unit) {
+fun MessagesPhotoViewer(
+    photo: MessagePhotoAttachment,
+    hooks: MessagesPhotoHooks,
+    saver: PhotoSaver? = rememberPhotoSaver(),
+    onClose: () -> Unit,
+) {
     LaunchedEffect(photo.path) { hooks.request(photo.path) }
-    val bitmap = rememberPhotoBitmap(hooks.image(photo.path))
+    val bytes = hooks.image(photo.path)
+    val bitmap = rememberPhotoBitmap(bytes)
     val state = hooks.state(photo.path)
+    val scope = rememberCoroutineScope()
+    var notice by remember(photo.path) { mutableStateOf<String?>(null) }
+    var saving by remember(photo.path) { mutableStateOf(false) }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(2_500)
+            notice = null
+        }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black).testTag(MessagesTags.PHOTO_VIEWER)) {
             Box(Modifier.fillMaxSize().semantics { contentDescription = MessagePhotoText.photoAccessibility }, contentAlignment = Alignment.Center) {
                 when {
-                    bitmap != null -> Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    bitmap != null -> ZoomableImage(bitmap, photo.path)
                     state == MessagesPhotoLoadState.failed -> Text(MessagePhotoText.unavailable, color = Color.White)
                     else -> CircularProgressIndicator(color = Color.White)
                 }
@@ -144,15 +189,101 @@ internal fun MessagesPhotoViewer(photo: MessagePhotoAttachment, hooks: MessagesP
                 Modifier
                     .padding(start = AingDimens.sideMargin, top = 8.dp)
                     .size(44.dp)
-                    .background(Color.White.copy(alpha = 0.18f), CircleShape)
+                    .background(VIEWER_CHROME, CircleShape)
                     .clickable(role = Role.Button, onClick = onClose)
                     .semantics { contentDescription = MessagePhotoText.viewerClose }
                     .testTag(MessagesTags.PHOTO_VIEWER_CLOSE),
                 contentAlignment = Alignment.Center,
             ) { AingIcon(sf("xmark", AppIcon.Close), null, size = 18.dp, tint = Color.White) }
+            if (saver != null && bytes != null && bitmap != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = AingDimens.sideMargin, top = 8.dp)
+                        .heightIn(min = 44.dp)
+                        .background(VIEWER_CHROME, CircleShape)
+                        .clickable(enabled = !saving, role = Role.Button) {
+                            if (saving) return@clickable
+                            saving = true
+                            scope.launch {
+                                val ok = runCatching { saver.save(bytes) }.getOrDefault(false)
+                                saving = false
+                                notice = if (ok) MessagePhotoText.viewerSaved else MessagePhotoText.viewerSaveFailed
+                            }
+                        }
+                        .padding(horizontal = 16.dp)
+                        .testTag(MessagesTags.PHOTO_VIEWER_SAVE),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (saving) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Text(MessagePhotoText.viewerSave, color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            notice?.let { text ->
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 32.dp)
+                        .background(VIEWER_CHROME, CircleShape)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag(MessagesTags.PHOTO_VIEWER_NOTICE),
+                ) { Text(text, color = Color.White, style = MaterialTheme.typography.bodyMedium) }
+            }
         }
     }
 }
+
+/** 크게 보기 그림 — 두 손가락 확대(1~5배) · 키운 채 끌기 · 두 번 눌러 2.5배 ↔ 원래 크기. 옮김은 그림이 틀 밖으로 비지 않게 가둔다. */
+@Composable
+private fun ZoomableImage(bitmap: ImageBitmap, key: String) {
+    var scale by remember(key) { mutableFloatStateOf(1f) }
+    var offset by remember(key) { mutableStateOf(Offset.Zero) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    fun clamp(o: Offset, s: Float): Offset {
+        val maxX = box.width * (s - 1f) / 2f
+        val maxY = box.height * (s - 1f) / 2f
+        return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+    }
+    fun zoomTo(target: Float) {
+        scale = target.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        offset = clamp(offset, scale)
+    }
+    Image(
+        bitmap, contentDescription = null, contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { box = it }
+            .pointerInput(key) {
+                detectTapGestures(onDoubleTap = { if (scale > 1.01f) { scale = 1f; offset = Offset.Zero } else zoomTo(DOUBLE_TAP_ZOOM) })
+            }
+            .pointerInput(key) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val next = (scale * zoom).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                    scale = next
+                    offset = if (next <= 1.01f) Offset.Zero else clamp(offset + pan, next)
+                }
+            }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = offset.x
+                translationY = offset.y
+            }
+            .semantics {
+                stateDescription = MessagePhotoText.viewerZoomState(scale)
+                customActions = listOf(
+                    CustomAccessibilityAction(MessagePhotoText.viewerZoomIn) { zoomTo(scale * 1.5f); true },
+                    CustomAccessibilityAction(MessagePhotoText.viewerZoomReset) { scale = 1f; offset = Offset.Zero; true },
+                )
+            }
+            .testTag(MessagesTags.PHOTO_VIEWER_IMAGE),
+    )
+}
+
+private const val MIN_ZOOM = 1f
+private const val MAX_ZOOM = 5f
+private const val DOUBLE_TAP_ZOOM = 2.5f
 
 /** 고른 사진 미리 보기 — 그림 · (입력칸에 글이 있으면) "입력칸의 글도 함께 보내요" + 그 글 · [보내기] · [취소]. */
 @Composable

@@ -172,7 +172,8 @@ package struct HillGame: Equatable, Sendable {
         }
     }
 
-    /// 화면이 쓸 사건. `seq` 는 판 안에서 1부터 늘고(새 판에 다시 1), 화면은 본 마지막 seq 다음 것만 꺼낸다(`events(after:)`).
+    /// 화면이 쓸 사건. `seq` 는 1부터 늘기만 하고 [다시] · 코스 바꾸기에도 이어진다(`restart`). 화면은 본 마지막 seq 다음 것만
+    /// 꺼낸다(`events(after:)`) — 새 판이라고 들고 있던 seq 를 되돌릴 필요가 없다.
     package struct Event: Equatable, Sendable {
         package enum Kind: Equatable, Sendable {
             /// 커피 주움(컵 번호) — "커피 가득!" 팝 · 폰 `.light` 햅틱.
@@ -294,7 +295,7 @@ package struct HillGame: Equatable, Sendable {
     package private(set) var crashCount: Int
     /// 최근 사건(최대 `eventKeep` 개). 지난 것은 `events(after:)` 로 꺼낸다.
     package private(set) var recentEvents: [Event]
-    /// 이 판에서 낸 사건 수(= 마지막 seq).
+    /// 지금까지 낸 사건 수(= 마지막 seq). [다시] · 코스 바꾸기에도 이어진다.
     package private(set) var eventCount: Int
     /// 직전 걸음의 그리기 한 장(보간 시작점). 순간이동(다시 출발) 걸음 뒤에는 지금 장과 같다.
     package private(set) var previousPose: Pose
@@ -431,17 +432,20 @@ package struct HillGame: Equatable, Sendable {
     /// 오늘 코스로 바꾼다 — **시작 전에만** 듣는다(출발하는 순간의 날짜가 그 판의 코스다, §2.6). 판 중 · 결과에선 무시.
     package mutating func setCourseSeed(_ newSeed: UInt64) {
         guard phase == .ready, newSeed != seed else { return }
-        self = HillGame(seed: newSeed, mode: mode)
+        restart(seed: newSeed)
     }
 
-    /// 누르고 있는 입력(맥 →·D / ←·A, 폰 페달). 시작 전이면 어느 쪽이든 누르는 순간 출발한다(그 다음 걸음이 걸음 1).
-    /// 끝 연출 · 결과에선 저장만 하지 않는다(죽는 순간 누르고 있던 손가락이 다음 판에 남지 않게).
+    /// 누르고 있는 입력(맥 →·D / ←·A, 폰 페달).
+    /// - 혼자 판: 시작 전이면 어느 쪽이든 누르는 순간 출발한다(그 다음 걸음이 걸음 1, §2.1).
+    /// - 1:1: 시작 전에는 **저장만** 한다 — 출발은 서버 `start_at` 에 화면이 부르는 `action()` 뿐이다(§9.1). 3-2-1 동안 누르고
+    ///   있던 손은 첫 걸음부터 듣는다(먼저 누른 사람이 먼저 떠나 3분 시계 · 거리가 앞서지 않게).
+    /// 끝 연출 · 결과에선 저장하지 않는다(죽는 순간 누르고 있던 손가락이 다음 판에 남지 않게).
     package mutating func setControls(gas: Bool, brake: Bool) {
         switch phase {
         case .ready:
             gasHeld = gas
             brakeHeld = brake
-            if gas || brake { phase = .running }
+            if (gas || brake) && !mode.isDuel { phase = .running }
         case .running:
             gasHeld = gas
             brakeHeld = brake
@@ -457,17 +461,30 @@ package struct HillGame: Equatable, Sendable {
         brakeHeld = false
     }
 
-    /// 클릭 · [시작] · [다시]. 시작 전이면 출발, 결과면 같은 코스로 시작 전 화면(혼자 판만 — 1:1 은 다시 안 연다).
+    /// 클릭 · [시작] · [다시] · 1:1 `start_at`. 시작 전이면 출발, 결과면 같은 코스로 시작 전 화면(혼자 판만 — 1:1 은 다시 안 연다).
     package mutating func action() {
         switch phase {
         case .ready:
             phase = .running
         case .result:
             guard !mode.isDuel else { return }
-            self = HillGame(seed: seed, mode: mode)
+            restart(seed: seed)
         case .running, .over:
             return
         }
+    }
+
+    /// 같은 판 종류로 시작 전 새 판. 사건 번호(`eventCount`)는 **이어 간다** — 화면이 들고 있는 마지막 seq 로 새 판 사건도
+    /// 그대로 꺼낸다(새 판에 1로 돌아가면 [다시] 뒤 "커피 가득!" · "앗!" 이 옛 seq 에 가려 안 보인다). 시작 전 누름(1:1 3-2-1)도 둔다.
+    /// 안드로이드도 같게: 다시 만들 때 eventCount · 누름 둘만 옮긴다.
+    private mutating func restart(seed newSeed: UInt64) {
+        let carriedEvents = eventCount
+        let carriedGas = gasHeld
+        let carriedBrake = brakeHeld
+        self = HillGame(seed: newSeed, mode: mode)
+        eventCount = carriedEvents
+        gasHeld = carriedGas
+        brakeHeld = carriedBrake
     }
 
     /// 허브가 판을 끊을 때(창 닫힘 · 게임 전환 · [그만두기] · 정지 상한). 진행 중이면 **그때까지 거리로 결과 확정**(끝 연출 없이).

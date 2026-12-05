@@ -48,10 +48,12 @@ package struct GroupCardState: Equatable, Sendable {
     package var pendingRequests: Int
     /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
     package var photoURL: URL?
+    /// 〔1.0.24 · F25〕 운영자가 이 그룹 이름을 가렸다 — 그룹 화면 · 설정에 한 줄 안내.
+    package var nameHidden: Bool
 
     package init(groupID: String, name: String, role: Role = .member, isPublic: Bool = true, adminManaged: Bool = false,
                  memberCount: Int, workingNames: [String] = [], averageSeconds: Int? = nil, chatUnread: Int = 0, pendingRequests: Int = 0,
-                 photoURL: URL? = nil) {
+                 photoURL: URL? = nil, nameHidden: Bool = false) {
         self.groupID = groupID
         self.name = name
         self.role = role
@@ -63,6 +65,7 @@ package struct GroupCardState: Equatable, Sendable {
         self.chatUnread = chatUnread
         self.pendingRequests = pendingRequests
         self.photoURL = photoURL
+        self.nameHidden = nameHidden
     }
 
     package var canInvite: Bool { !adminManaged }

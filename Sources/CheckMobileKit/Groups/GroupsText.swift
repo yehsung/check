@@ -113,6 +113,9 @@ package enum GroupsText {
     package static let publicGroup = "공개 그룹"
     package static let privateGroup = "비공개 그룹"
     package static let adminManagedNote = "운영자가 관리하는 그룹이에요 · 설정은 운영자가 바꿔요"
+    /// 〔1.0.24 · F25〕 운영자가 이름을 가린 그룹 — 그룹 화면 · 설정 한 줄. 이름을 바꿔도 풀리지 않아서(서버 `team_update` 는
+    /// `name_hidden_at` 을 두고 바꾼다) '바꾸면 다시 보여요'라고 하지 않는다.
+    package static let nameHiddenNote = "운영자가 이 그룹 이름을 가렸어요 · 그룹 밖에서는 이름이 보이지 않아요"
     package static func goalRow(hours: Int?) -> String { hours.map { "주간 목표 1인당 주 \($0)시간" } ?? "주간 목표" }
     package static let inviteCodeRow = "초대 코드"
     package static func requestsRow(_ count: Int) -> String { count > 0 ? "가입 요청 \(count)" : "가입 요청" }

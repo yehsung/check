@@ -66,7 +66,8 @@ package enum GroupsServerMapping {
                               averageSeconds: average,
                               chatUnread: max(0, summary.chatUnread ?? 0),
                               pendingRequests: max(0, summary.pendingRequests ?? 0),
-                              photoURL: photoURL(summary.photoPath, projectURL))
+                              photoURL: photoURL(summary.photoPath, projectURL),
+                              nameHidden: summary.nameHidden == true)
     }
 
     /// 초대 코드 — 코드와 링크(서버 글자 그대로, ◇38)가 다 있어야 입구가 선다.

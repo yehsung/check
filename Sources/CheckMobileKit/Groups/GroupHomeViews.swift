@@ -174,6 +174,9 @@ struct GroupHomeView: View {
                     }
                     Spacer(minLength: 0)
                 }
+                if card.nameHidden {
+                    GroupNameHiddenNote()
+                }
                 Rectangle().fill(MobileTheme.separator).frame(height: 0.5)
                 goalRow(card, home)
             }
@@ -398,6 +401,11 @@ struct GroupSettingsView: View {
                     }
                 }
 
+                if card.nameHidden {
+                    GroupNameHiddenNote()
+                        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                        .padding(.top, 14)
+                }
                 if card.adminManaged {
                     Text(GroupsText.adminManagedNote)
                         .font(.footnote).foregroundStyle(MobileTheme.label2)
@@ -682,6 +690,19 @@ private struct GroupDetailLoadingView: View {
             }
             .padding(MobileTheme.sideMargin)
         }
+    }
+}
+
+/// 〔1.0.24 · F25 · 대표 #d_omVfQ263wPhw〕 운영자가 이름을 가린 그룹의 한 줄 안내(그룹 화면 · 설정).
+private struct GroupNameHiddenNote: View {
+    var body: some View {
+        Label {
+            Text(GroupsText.nameHiddenNote).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "eye.slash").accessibilityHidden(true)
+        }
+        .font(.footnote)
+        .foregroundStyle(MobileTheme.label2)
     }
 }
 

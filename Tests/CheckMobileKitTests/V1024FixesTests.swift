@@ -200,3 +200,26 @@ extension V1024FixesTests {
         #expect(!BlockReportText.blockConfirmScopeNote.contains("팀") && !AingWidgetText.workingGalleryDescription.contains("팀"))
     }
 }
+
+extension V1024FixesTests {
+    // MARK: F25 — 운영자가 이름을 가린 그룹에 한 줄 안내 (결재 #d_omVfQ263wPhw)
+
+    @Test("F25: team_mine 의 name_hidden 을 읽어 카드에 싣는다 · 없거나 false 면 꺼짐")
+    func f25NameHiddenDecoded() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let hidden = try decoder.decode(GroupSummary.self, from: Data(#"{"team_id":"g-1","name":"주말 스터디","role":"owner","name_hidden":true}"#.utf8))
+        #expect(hidden.nameHidden == true)
+        #expect(GroupsServerMapping.card(hidden, board: nil, myUserID: "me").nameHidden, "가린 이름 깃발을 카드에 싣지 않았다")
+        let plain = try decoder.decode(GroupSummary.self, from: Data(#"{"team_id":"g-2","name":"평범","role":"member"}"#.utf8))
+        #expect(!GroupsServerMapping.card(plain, board: nil, myUserID: "me").nameHidden)
+        #expect(!GroupsText.nameHiddenNote.contains("바꾸면"), "이름을 바꿔도 풀리지 않는다 — 바꾸면 보인다고 하지 않는다")
+    }
+
+    @Test("F25 배선: 그룹 화면 · 설정 둘 다 가린 이름 한 줄 — 주석을 걷고 본다")
+    func f25Wiring() throws {
+        let home = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupHomeViews.swift").filter { !$0.isWhitespace }
+        #expect(home.components(separatedBy: "ifcard.nameHidden{GroupNameHiddenNote()").count - 1 == 2, "그룹 화면 · 설정 중 안내가 빠진 곳이 있다")
+        #expect(home.contains("Text(GroupsText.nameHiddenNote)"))
+    }
+}

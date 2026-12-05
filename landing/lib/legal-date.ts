@@ -4,7 +4,8 @@
 //     시행일을 그날로 **미루는** 고침만 한다(미루는 것은 이용자에게 불리하지 않아 새 공지 기간이 필요 없다).
 //     앞당기기는 새 공지 기간이 필요하므로 이 도구는 거부한다.
 // 바꾸는 곳: docs/privacy.md · docs/terms.md 의 '시행일' 줄과 '앞 판이 적용되는 마지막 날', 개정 이력 첫 줄 날짜,
-//            보관한 앞 판(privacy-2026-11-11.md · terms-2026-09-18.md) 머리의 '○일까지 적용 / ○일부터 새 판'.
+//            보관한 바로 앞 판(시행일 줄이 가리키는 privacy-YYYY-MM-DD.md · terms-YYYY-MM-DD.md) 머리의 '○일까지 적용 / ○일부터 새 판'.
+// 새 판을 낼 때마다 이 도구를 고치지 않도록, 앞 판 파일 이름은 previousVersionFile 로 읽고 개정 이력은 날짜 칸만 맞춘다.
 
 export interface YMD {
   readonly y: number;
@@ -30,6 +31,12 @@ export const ko = (x: YMD) => `${x.y}년 ${x.m}월 ${x.d}일`;
 export const iso = (x: YMD) => `${x.y}-${String(x.m).padStart(2, '0')}-${String(x.d).padStart(2, '0')}`;
 const cmp = (a: YMD, b: YMD) => (a.y - b.y) * 10000 + (a.m - b.m) * 100 + (a.d - b.d);
 
+/** 새 판의 시행일 줄이 가리키는 보관한 앞 판 파일 이름(예: privacy-2026-12-01.md). 없으면 null. */
+export function previousVersionFile(doc: string): string | null {
+  const m = /\*\*시행일: [^*]+\*\* · [^\n]*?\]\(((?:privacy|terms)-\d{4}-\d{2}-\d{2})\)이 적용됩니다\./.exec(doc);
+  return m ? `${m[1]}.md` : null;
+}
+
 /** 새 판(privacy.md)에서 지금 시행일을 읽는다. */
 export function currentEffective(privacy: string): YMD | null {
   const m = /\*\*시행일: (\d{4})년 (\d{1,2})월 (\d{1,2})일\*\*/.exec(privacy);
@@ -49,7 +56,7 @@ export function shiftEffectiveDate(files: Record<'privacy' | 'terms' | 'privacyO
   const curPrev = dayBefore(cur), nextPrev = dayBefore(next);
   const pairs: [string, string][] = [
     [`**시행일: ${ko(cur)}** · ${ko(curPrev)}까지는`, `**시행일: ${ko(next)}** · ${ko(nextPrev)}까지는`],
-    [`| ${iso(cur)} | 팀 → 그룹`, `| ${iso(next)} | 팀 → 그룹`],
+    [`| ${iso(cur)} | `, `| ${iso(next)} | `],
   ];
   const oldPairs: [string, string][] = [[`이 판은 ${ko(curPrev)}까지 적용됩니다. ${ko(cur)}부터는`, `이 판은 ${ko(nextPrev)}까지 적용됩니다. ${ko(next)}부터는`]];
   const out: Record<string, string> = {};

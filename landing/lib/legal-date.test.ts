@@ -3,10 +3,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { currentEffective, dayBefore, parseIsoDate, shiftEffectiveDate } from './legal-date.ts';
+import { currentEffective, dayBefore, parseIsoDate, previousVersionFile, shiftEffectiveDate } from './legal-date.ts';
 
 const doc = (f: string) => readFileSync(new URL(`../../docs/${f}`, import.meta.url), 'utf8');
-const FILES = { privacy: doc('privacy.md'), terms: doc('terms.md'), privacyOld: doc('privacy-2026-11-11.md'), termsOld: doc('terms-2026-09-18.md') };
+const PRIVACY = doc('privacy.md');
+const TERMS = doc('terms.md');
+const FILES = { privacy: PRIVACY, terms: TERMS, privacyOld: doc(previousVersionFile(PRIVACY)!), termsOld: doc(previousVersionFile(TERMS)!) };
+
+test('시행일 줄이 가리키는 앞 판 파일이 있다(처리방침·약관 각각)', () => {
+  assert.match(previousVersionFile(PRIVACY) ?? '', /^privacy-\d{4}-\d{2}-\d{2}\.md$/);
+  assert.match(previousVersionFile(TERMS) ?? '', /^terms-\d{4}-\d{2}-\d{2}\.md$/);
+  assert.equal(previousVersionFile('시행일 줄 없음'), null);
+});
 
 test('날짜: 형식·없는 날 거부, 전날 계산(달·해 넘김)', () => {
   assert.equal(parseIsoDate('2026-02-30'), null);
@@ -28,7 +36,7 @@ test('미루기: 네 문서의 시행일·앞 판 마지막 날·개정 이력 �
   const nextPrev = dayBefore(next);
   for (const k of ['privacy', 'terms'] as const) {
     assert.ok(r.files[k].includes(`**시행일: ${next.y}년 ${next.m}월 ${next.d}일** · ${nextPrev.y}년 ${nextPrev.m}월 ${nextPrev.d}일까지는`), k);
-    assert.ok(r.files[k].includes(`| ${next.y}-${String(next.m).padStart(2, '0')}-${String(next.d).padStart(2, '0')} | 팀 → 그룹`), `${k} 개정 이력`);
+    assert.ok(r.files[k].includes(`| ${next.y}-${String(next.m).padStart(2, '0')}-${String(next.d).padStart(2, '0')} | `), `${k} 개정 이력`);
   }
   for (const k of ['privacyOld', 'termsOld'] as const) assert.ok(r.files[k].includes(`${next.y}년 ${next.m}월 ${next.d}일부터는`), k);
 });

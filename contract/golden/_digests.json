@@ -403,9 +403,9 @@
       }
     },
     "hill/duel-game": {
-      "file": "c232d697eb1547f9f5882f81b3bd293434565f3ebe843573d9965744412d33d0",
+      "file": "51bca47cf78dc5857a8672a38fd91381ad450760fc46bf4254b79f819c492a56",
       "generator": {
-        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "c26b29c804c00515c2a9c13777bbcb41d51c1490e2afd49b17e9533699f49b4c"
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "45188ab3b044a452f9c87bd615ad6d026492f5ca700321b16e5ed8779f70c74f"
       },
       "swiftSources": {
         "Sources/CheckCore/HillCar.swift": "2d3db90c14bd5d3f42276f8ffb399da39eee77125f1ddf5b09e8563af0114aef",
@@ -415,9 +415,9 @@
       }
     },
     "hill/game": {
-      "file": "fee332ac4af0f56f6e98ac877b45e468db2ac28bd5a0ec3632ddb1d77dcac098",
+      "file": "d7638a2d522cbb0a3ea5e64fa6e98e28fd0b3d6b0638a5107c0b0b737e23ce1a",
       "generator": {
-        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "c26b29c804c00515c2a9c13777bbcb41d51c1490e2afd49b17e9533699f49b4c"
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "45188ab3b044a452f9c87bd615ad6d026492f5ca700321b16e5ed8779f70c74f"
       },
       "swiftSources": {
         "Sources/CheckCore/HillCar.swift": "2d3db90c14bd5d3f42276f8ffb399da39eee77125f1ddf5b09e8563af0114aef",
@@ -429,7 +429,7 @@
     "hill/rules": {
       "file": "84e31a36d4a49c3ed26a70014bbdff6ef497dc40aba8e6322bc9ac872eea33e7",
       "generator": {
-        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "c26b29c804c00515c2a9c13777bbcb41d51c1490e2afd49b17e9533699f49b4c"
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "45188ab3b044a452f9c87bd615ad6d026492f5ca700321b16e5ed8779f70c74f"
       },
       "swiftSources": {
         "Sources/CheckCore/HillCar.swift": "2d3db90c14bd5d3f42276f8ffb399da39eee77125f1ddf5b09e8563af0114aef",
@@ -441,7 +441,7 @@
     "hill/scripted": {
       "file": "dbe2fefc3de58b3b45ae6ebddb929e17c028e90915346a52d6c6ff30dccb3de0",
       "generator": {
-        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "c26b29c804c00515c2a9c13777bbcb41d51c1490e2afd49b17e9533699f49b4c"
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "45188ab3b044a452f9c87bd615ad6d026492f5ca700321b16e5ed8779f70c74f"
       },
       "swiftSources": {
         "Sources/CheckCore/HillCar.swift": "2d3db90c14bd5d3f42276f8ffb399da39eee77125f1ddf5b09e8563af0114aef",
@@ -453,7 +453,7 @@
     "hill/terrain": {
       "file": "69274656a70187592228270793075ea0aa83e62ecc55f8b624bc15c45fce178b",
       "generator": {
-        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "c26b29c804c00515c2a9c13777bbcb41d51c1490e2afd49b17e9533699f49b4c"
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift": "45188ab3b044a452f9c87bd615ad6d026492f5ca700321b16e5ed8779f70c74f"
       },
       "swiftSources": {
         "Sources/CheckCore/HillFixed.swift": "817837f50f5e74de63ce47ea37f592ea3b47806bca1e0893ad6fcec5508607a1",

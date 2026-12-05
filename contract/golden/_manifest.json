@@ -479,7 +479,7 @@
       ]
     },
     {
-      "cases": 7,
+      "cases": 8,
       "equivalence": "bit",
       "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift",
       "golden": "hill/duel-game",
@@ -493,7 +493,7 @@
       ]
     },
     {
-      "cases": 5,
+      "cases": 6,
       "equivalence": "bit",
       "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportHill.swift",
       "golden": "hill/game",

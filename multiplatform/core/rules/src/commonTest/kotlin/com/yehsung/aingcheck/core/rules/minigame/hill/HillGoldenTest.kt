@@ -18,7 +18,9 @@ import kotlin.test.assertTrue
  * 아잉 언덕 드라이브 — Kotlin 엔진이 Swift 와 **비트로** 같다(설계서 §3.10 다섯 묶음 + 게임 층 혼자 · 1:1):
  * 상수 · 사분면 표 · 방향 · 정수 연산 · 해시 · 커피 · 하루 코스 · 걸음 단위 · 지형(씨앗 넷 · 음수 마디 · 가장 가까운 점) ·
  * 결정성 대본(120걸음마다 차 18칸) · 로봇 테이프 · 무작위 입력 대본 16(음수 x · 10 km 너머 · 넘어진 뒤 구르기) ·
- * 정수 운전 판 · 무작위 판 · 흐름(누적기 · 보간 장 · [다시] · 코스 바꾸기 · 그만두기) · 1:1(넘어짐 → 다시 출발 · 결승 · 연료 끝 · 3분).
+ * 정수 운전 판 · 무작위 판 · 코스 끝(지나친 컵 28 놓침) · 흐름(누적기 · 보간 장 · [다시] · 코스 바꾸기 · 그만두기) ·
+ * 1:1(넘어짐 → 다시 출발 · 결승 · 연료 끝 · 3분 · 넘어짐 멈춤 중 3분) · 걸음마다 화면 · 방송 파생 값(hud — 연료 천분율 · 다음 커피 ·
+ * duelStatus · 남은 걸음 · 다시 설 x).
  *
  * 입력을 만드는 규칙은 골든 spec 글자를 보고 여기서 다시 만든다(Swift 생성기와 같은 정의). 대조는 Swift 가 낸 값과 Kotlin 이 돈
  * 값 — 같은 입력이면 영원히 초록인 비교가 아니다(엔진 상수 하나를 바꾸면 빨갛다는 것을 손으로 확인했다).
@@ -374,7 +376,16 @@ class HillGoldenTest {
         val marks = ArrayList<ULong>()
         val events = ArrayList<String>()
         var steps = 0
+        /** 걸음마다 [hudFields] 를 접은 FNV. */
+        val hud = Fnv1a64()
     }
+
+    /** 화면 · 1:1 방송(`st`) 이 읽는 파생 값 12칸(Swift GoldenExportHill.hudFields 와 같은 차례) — 판 지문에 없는 것만. */
+    private fun hudFields(g: HillGame): List<Long> = listOf(
+        g.distanceMeters.toLong(), g.fuel.toLong(), g.fuelPermille.toLong(), bit(g.isFuelLow), (g.metersToNextCoffee ?: -1).toLong(),
+        g.duelStatus.rawValue.toLong(), (g.duelTicksLeft ?: -1).toLong(), bit(g.isPlaying), bit(g.isGameOver), g.respawnX,
+        g.crashCount.toLong(), g.stage.rawValue.toLong(),
+    )
 
     private fun drain(run: Run, last: Int): Int {
         var seq = last
@@ -397,6 +408,7 @@ class HillGoldenTest {
             run.game.step()
             run.steps += 1
             last = drain(run, last)
+            for (x in hudFields(run.game)) run.hud.add(x)
             if (run.game.phase == HillGame.Phase.Running && run.game.tick % every == 0) run.marks += fnv(run.game.fingerprintFields)
         }
         return run
@@ -412,6 +424,7 @@ class HillGoldenTest {
             run.game.step()
             run.steps += 1
             last = drain(run, last)
+            for (x in hudFields(run.game)) run.hud.add(x)
             if (run.steps % 1_000 == 0) run.marks += fnv(run.game.fingerprintFields)
         }
         return run
@@ -433,6 +446,8 @@ class HillGoldenTest {
         f.check(id, c.int("crashCount") == run.game.crashCount && c.int("stage") == run.game.stage.rawValue) {
             "넘어진 수 ${run.game.crashCount} · 단계 ${run.game.stage}"
         }
+        f.check(id, longs(c.string("hudFinal")) == hudFields(run.game)) { "끝 hud ${firstDiff(longs(c.string("hudFinal")), hudFields(run.game))}" }
+        f.check(id, c.hex64("hud") == run.hud.value) { "걸음마다 hud 접기 Kotlin ${Golden.hex64Text(run.hud.value)}" }
     }
 
     // MARK: 흐름
@@ -470,6 +485,7 @@ class HillGoldenTest {
     private fun checkFlow(f: GoldenFailures, c: JsonObject, start: HillGame) {
         val game = start
         val total = Fnv1a64()
+        val hud = Fnv1a64()
         val phases = StringBuilder()
         val marks = ArrayList<ULong>()
         val events = ArrayList<String>()
@@ -483,6 +499,7 @@ class HillGoldenTest {
             }
             phases.append(game.phase.code)
             for (x in flowFields(game)) total.add(x)
+            for (x in hudFields(game)) hud.add(x)
             if ((n + 1) % 10 == 0) marks += total.value
         }
         val wantPhases = c.string("phases")
@@ -498,6 +515,8 @@ class HillGoldenTest {
         f.check("flow", c.hex64("total") == total.value) { "누적 해시 Kotlin ${Golden.hex64Text(total.value)}" }
         f.check("flow", c.string("events").split(' ').filter { it.isNotEmpty() } == events) { "흐름 사건 Kotlin $events" }
         f.check("flow", longs(c.string("final")) == flowFields(game)) { "끝 흐름 칸 ${firstDiff(longs(c.string("final")), flowFields(game))}" }
+        f.check("flow", longs(c.string("hudFinal")) == hudFields(game)) { "끝 hud ${firstDiff(longs(c.string("hudFinal")), hudFields(game))}" }
+        f.check("flow", c.hex64("hud") == hud.value) { "연산마다 hud 접기 Kotlin ${Golden.hex64Text(hud.value)}" }
     }
 
     @Test
@@ -511,10 +530,20 @@ class HillGoldenTest {
             val c = golden.case("random-$i")
             checkGame(f, "random-$i", c, runTape(HillGame(c.hex64("seed")), c.hex64("key"), c.int("style"), c.int("maxSteps")))
         }
+        // 코스 끝: 9,990 m 에 세워 가속만 — 놓침 28 · 다음 커피 없음 · 코스 끝(end:2).
+        val ce = golden.case("course-end")
+        val far = HillGame(ce.hex64("seed"))
+        far.startForTesting(HillCar.startX + ce.int("placeMeters").toLong() * HillFixed.one)
+        val courseEnd = runPolicy(far, ce.int("limit"), ce.int("every")) { Pair(true, false) }
+        checkGame(f, "course-end", ce, courseEnd)
         val flow = golden.case("flow")
         checkFlow(f, flow, HillGame(flow.hex64("seed")))
         f.assertNone()
         assertTrue(policy.game.score > 1_000 && policy.events.isNotEmpty(), "정수 운전 판이 공허하다(${policy.game.score} m)")
+        assertTrue(
+            courseEnd.game.endReason == HillGame.EndReason.courseEnd && courseEnd.events.count { ":missed:" in it } == HillGame.coffeeMeters.size,
+            "코스 끝 판이 놓침 · 코스 끝을 덮지 못했다(${courseEnd.game.endReason})",
+        )
     }
 
     @Test
@@ -526,6 +555,12 @@ class HillGoldenTest {
         assertEquals(HillGame.Mode.duelStandard, duel)
         val gas = runPolicy(HillGame(g.hex64("seed"), duel), g.int("limit") + 1_000, g.int("every")) { Pair(true, false) }
         checkGame(f, "gas-only", g, gas)
+        // 넘어짐 멈춤 중 3분 끝(한도 = 가속만 판 첫 넘어짐 + 100 — Swift 가 정해 골든에 적었다).
+        val tu = golden.case("gas-only-timeup")
+        val cut = runPolicy(HillGame(tu.hex64("seed"), HillGame.Mode.Duel(tu.int("goal"), tu.int("limit"))), tu.int("limit") + 1_000, tu.int("every")) {
+            Pair(true, false)
+        }
+        checkGame(f, "gas-only-timeup", tu, cut)
         var n = 0
         while (true) {
             val id = "random-$n"
@@ -541,5 +576,9 @@ class HillGoldenTest {
         f.assertNone()
         assertEquals(5, n, "1:1 무작위 판 수")
         assertTrue(gas.game.crashCount > 0 && gas.game.endReason == HillGame.EndReason.goal, "가속만 1:1 이 넘어져 다시 서고 결승해야 한다")
+        assertTrue(
+            cut.game.endReason == HillGame.EndReason.timeUp && cut.game.duelStatus == HillGame.DuelStatus.respawning,
+            "넘어짐 멈춤 중 3분 끝이 아니다(${cut.game.endReason} · ${cut.game.duelStatus})",
+        )
     }
 }

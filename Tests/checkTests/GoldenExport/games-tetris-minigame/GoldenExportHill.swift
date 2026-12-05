@@ -457,7 +457,19 @@ struct GoldenExportHill {
         var marks: [UInt64] = []
         var events: [String] = []
         var steps = 0
+        /// 걸음마다 화면 · 1:1 방송이 읽는 파생 값(`hudFields`)을 접은 FNV.
+        var hud = GoldenFNV1a64()
     }
+
+    /// 화면(연료 막대 · 다음 커피 · 남은 시간) 과 1:1 방송(`st`) 이 읽는 파생 값 — 판 지문에 없는 것만. 걸음마다 접는다.
+    static func hudFields(_ g: HillGame) -> [Int64] {
+        [Int64(g.distanceMeters), Int64(g.fuel), Int64(g.fuelPermille), g.isFuelLow ? 1 : 0, Int64(g.metersToNextCoffee ?? -1),
+         Int64(g.duelStatus.rawValue), Int64(g.duelTicksLeft ?? -1), g.isPlaying ? 1 : 0, g.isGameOver ? 1 : 0, g.respawnX,
+         Int64(g.crashCount), Int64(g.stage.rawValue)]
+    }
+
+    static let hudSpec: GoldenJSON =
+        "hud 칸 = distanceMeters fuel fuelPermille isFuelLow(1/0) metersToNextCoffee(없으면 −1) duelStatus(0 달림 1 다시 출발 기다림 2 커피 끝 3 결승) duelTicksLeft(혼자 판 −1) isPlaying(1/0) isGameOver(1/0) respawnX crashCount stage — 12칸. 판 돌리기는 걸음마다(사건 꺼낸 뒤), 흐름은 연산마다 이 칸을 FNV 하나에 접어 hud 에 · 끝 판의 칸은 hudFinal 에"
 
     /// 판 하나를 결과(또는 걸음 한도)까지: action() 뒤, 달리는 동안만 규칙이 입력을 정한다 · 매 걸음 사건을 꺼낸다.
     static func runPolicy(_ start: HillGame, limit: Int, every: Int, policy: (HillCar) -> (gas: Bool, brake: Bool)) -> GameRun {
@@ -472,6 +484,7 @@ struct GoldenExportHill {
             run.game.step()
             run.steps += 1
             for e in run.game.events(after: lastSeq) { run.events.append(Self.eventText(e)); lastSeq = e.seq }
+            for f in Self.hudFields(run.game) { run.hud.add(UInt64(bitPattern: f)) }
             if run.game.phase == .running && run.game.tick % every == 0 { run.marks.append(Self.fnv(run.game.fingerprintFields)) }
         }
         return run
@@ -488,6 +501,7 @@ struct GoldenExportHill {
             run.game.step()
             run.steps += 1
             for e in run.game.events(after: lastSeq) { run.events.append(Self.eventText(e)); lastSeq = e.seq }
+            for f in Self.hudFields(run.game) { run.hud.add(UInt64(bitPattern: f)) }
             if run.steps % 1_000 == 0 { run.marks.append(Self.fnv(run.game.fingerprintFields)) }
         }
         return run
@@ -499,6 +513,7 @@ struct GoldenExportHill {
             "events": .string(run.events.joined(separator: " ")), "final": Self.line(run.game.fingerprintFields),
             "score": .int(run.game.score), "endReason": .int(run.game.endReason?.rawValue ?? -1),
             "crashCount": .int(run.game.crashCount), "stage": .int(run.game.stage.rawValue),
+            "hud": .hex64(run.hud.value), "hudFinal": Self.line(Self.hudFields(run.game)),
         ]
         fields.merge(extra) { $1 }
         return .object(fields)
@@ -543,6 +558,7 @@ struct GoldenExportHill {
     static func runFlow(_ start: HillGame, ops: [String]) -> GoldenJSON {
         var game = start
         var total = GoldenFNV1a64()
+        var hud = GoldenFNV1a64()
         var phases = ""
         var marks: [UInt64] = []
         var events: [String] = []
@@ -552,11 +568,13 @@ struct GoldenExportHill {
             for e in game.events(after: lastSeq) { events.append(Self.eventText(e)); lastSeq = e.seq }
             phases += String(game.phase.code)
             for f in Self.flowFields(game) { total.add(UInt64(bitPattern: f)) }
+            for f in Self.hudFields(game) { hud.add(UInt64(bitPattern: f)) }
             if (n + 1) % 10 == 0 { marks.append(total.value) }
         }
         return [
             "ops": .string(ops.joined(separator: " ")), "phases": .string(phases), "marks": Self.hexLine(marks),
             "total": .hex64(total.value), "events": .string(events.joined(separator: " ")), "final": Self.line(Self.flowFields(game)),
+            "hud": .hex64(hud.value), "hudFinal": Self.line(Self.hudFields(game)),
         ]
     }
 
@@ -586,6 +604,17 @@ struct GoldenExportHill {
         }
         #expect(reasons.isSuperset(of: [HillGame.EndReason.crashed.rawValue, HillGame.EndReason.outOfCoffee.rawValue]))
 
+        // 코스 끝: 9,990 m 에 세워(시험용 startForTesting — 출발 x 그대로라 거리가 바로 9,990) 가속만. 지나친 컵 28개는 걸음마다
+        // 하나씩 '놓침'(missed) 사건 · 다음 커피 없음(−1) · 10,000 m 에서 코스 끝(end:2) 120걸음 연출 · 점수 상한.
+        var far = HillGame(seed: 20_261_206)
+        far.startForTesting(placingCarAt: HillCar.startX + 9_990 * HillFixed.one)
+        let courseEnd = Self.runPolicy(far, limit: 2_000, every: 60) { _ in (true, false) }
+        let missed = courseEnd.events.filter { $0.contains(":missed:") }.count
+        #expect(courseEnd.game.endReason == .courseEnd && courseEnd.game.score == HillGame.maxScore
+                    && missed == HillGame.coffeeMeters.count && courseEnd.game.metersToNextCoffee == nil,
+                "코스 끝 판이 놓침 28 · 코스 끝을 덮지 못했다(\(courseEnd.game.endReason.map { "\($0)" } ?? "nil") · 놓침 \(missed))")
+        cases.append(Self.gameCase("course-end", courseEnd, extra: ["placeMeters": 9_990, "limit": 2_000, "every": 60]))
+
         // 흐름: 시작 전 누적기 0 · 같은 씨앗 바꾸기 무시 · 뗀 채 누름 무시 · 누르면 출발 · 프레임 상한 · 판 중 코스 바꾸기 무시 ·
         // 그만두기 확정 · [다시](사건 번호 이어 감) · 다시 달려 넘어짐 끝 · 결과에서 누름 무시.
         var ops = ["f16666667", "s20261207", "s20261207", "g00", "f8333333", "t", "g10"]
@@ -613,8 +642,10 @@ struct GoldenExportHill {
                 "events": Self.eventSpec,
                 "policy": "HillGame(씨앗 20261206, 혼자). action() 뒤 phase != result 이고 tick < limit 인 동안: running 이면 정수 운전 규칙으로 setControls → step() → 사건 꺼내기 → running 이고 tick % every == 0 이면 marks 에 FNV(판 지문). 규칙: a 를 [−2^23, 2^23) 로, deg = 2^24/360; 공중이면 a > 10deg 브레이크 · a < −10deg 가속 · 아니면 뗌; 땅이면 a > 25deg 브레이크 · a > 15deg 뗌 · 아니면 가속",
                 "random-n": "HillGame(씨앗, 혼자). action() 뒤 입력 열(key, style, maxSteps)의 코드마다: phase == result 면 멈춤, setControls(code&1, code&2) → step() → 사건 꺼내기, 1,000걸음마다 marks 에 FNV(판 지문). steps = 돈 걸음 수",
+                "course-end": "HillGame(씨앗 20261206, 혼자) 를 startForTesting(placingCarAt: startX + placeMeters·2^24)(출발 x · 거리 0 은 그대로라 거리가 바로 placeMeters) 한 뒤 policy 와 같은 돌리기(limit · every)에 규칙 = 언제나 가속",
                 "random": Self.randomTapeSpec,
                 "flow": Self.flowSpec,
+                "hud": Self.hudSpec,
                 "final": "끝 판 지문 34칸 · score · endReason(없으면 −1) · crashCount · stage",
             ],
             cases: cases
@@ -635,6 +666,17 @@ struct GoldenExportHill {
         let gas = Self.runPolicy(HillGame(seed: 20_261_206, mode: .duelStandard), limit: 21_600 + 1_000, every: 600) { _ in (true, false) }
         #expect(gas.game.endReason == .goal && gas.game.crashCount > 0, "가속만 1:1 이 넘어져 다시 서고 결승해야 한다")
         cases.append(Self.gameCase("gas-only", gas, extra: ["goal": 1_000, "limit": 21_600, "every": 600]))
+
+        // 넘어짐 멈춤 중 3분 끝: 가속만 판의 첫 넘어짐 걸음 + 100 을 한도로 — 다시 서기 전에 시간이 다 된다(end:4 · 다시 출발 없음 ·
+        // 끝난 뒤에도 duelStatus = 다시 출발 기다림).
+        let firstCrash = gas.events.first { $0.hasSuffix(":crash:0") }.flatMap { Int($0.split(separator: "@")[1].split(separator: ":")[0]) } ?? 0
+        let cutLimit = firstCrash + 100
+        let cut = Self.runPolicy(HillGame(seed: 20_261_206, mode: .duel(goalMeters: 1_000, limitTicks: cutLimit)),
+                                 limit: cutLimit + 1_000, every: 600) { _ in (true, false) }
+        #expect(firstCrash > 0 && cut.game.endReason == .timeUp && cut.game.crashCount == 1 && cut.game.respawnTicksLeft > 0
+                    && cut.game.duelStatus == .respawning && !cut.events.contains { $0.hasSuffix(":respawn:0") },
+                "넘어짐 멈춤 중 3분 끝을 덮지 못했다(첫 넘어짐 \(firstCrash))")
+        cases.append(Self.gameCase("gas-only-timeup", cut, extra: ["goal": 1_000, "limit": .int(cutLimit), "every": 600]))
 
         var reasons = Set<Int>()
         var respawns = 0
@@ -675,6 +717,8 @@ struct GoldenExportHill {
                 "events": Self.eventSpec,
                 "mode": "HillGame(씨앗, .duel(goalMeters: goal, limitTicks: limit)) — 표준은 1,000 m · 21,600걸음",
                 "gas-only": "씨앗 20261206 표준 1:1. 'hill/game' policy 와 같은 돌리기(limit 22,600, every 600)에 규칙 = 언제나 가속",
+                "gas-only-timeup": "씨앗 20261206 .duel(goalMeters: 1,000, limitTicks: limit) — limit = gas-only 첫 넘어짐 걸음 + 100. 돌리기는 gas-only 와 같고(돌리기 한도 limit + 1,000) 넘어짐 멈춤 중에 3분 끝이 난다",
+                "hud": Self.hudSpec,
                 "random-n": "'hill/game' random-n 과 같은 돌리기를 1:1 판으로",
                 "random": Self.randomTapeSpec,
                 "flow": Self.flowSpec,

@@ -91,6 +91,8 @@ package enum GroupsText {
         "근무를 보이게 한 사람만 순위에 나와요",
     ]
     package static let homeLoadFailed = "그룹을 불러오지 못했어요"
+    /// 〔1.0.24 · F07〕 대화방 첫 쪽을 못 받았다(예전엔 '아직 글이 없어요'가 떴다).
+    package static let roomLoadFailed = "대화를 불러오지 못했어요"
     package static func leftToast(_ name: String) -> String { "\(name)에서 나왔어요" }
     package static let disbandedToast = "해산한 그룹이에요"
     package static let saveFailed = "저장하지 못했어요 · 잠시 뒤 다시 시도해 주세요"

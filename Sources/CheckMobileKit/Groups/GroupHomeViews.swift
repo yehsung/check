@@ -60,6 +60,8 @@ struct GroupHomeView: View {
     @State private var showsGoal = false
     @State private var didAutoOpen = false
     @State private var wasLoaded = false
+    /// 〔1.0.24 · F07〕 연 시각 — 그 뒤의 현황 받기 실패만 실패 줄로 보인다.
+    @State private var openedAt: Date?
     private let metrics = RankingsScaledMetrics()
 
     var body: some View {
@@ -68,9 +70,10 @@ struct GroupHomeView: View {
             if let card {
                 content(card, groups.home(groupID))
             } else {
-                ScrollView { InsetGroup { LoadingRow().padding(.horizontal, MobileTheme.cardPadding) }.padding(MobileTheme.sideMargin) }
+                GroupDetailLoadingView(groups: groups, groupID: groupID, openedAt: openedAt)
             }
         }
+        .onAppear { if openedAt == nil { openedAt = now() } }
         .background(MobileTheme.background.ignoresSafeArea())
         .navigationTitle(card?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -340,15 +343,18 @@ struct GroupSettingsView: View {
     @State private var showsRotate = false
     @State private var showsInvite = false
     @State private var showsReport = false
+    /// 〔1.0.24 · F07〕 연 시각(그룹 화면과 같은 규칙).
+    @State private var openedAt: Date?
 
     var body: some View {
         Group {
             if let card = groups.cards[groupID], let home = groups.home(groupID) {
                 content(card, home)
             } else {
-                ScrollView { InsetGroup { LoadingRow().padding(.horizontal, MobileTheme.cardPadding) }.padding(MobileTheme.sideMargin) }
+                GroupDetailLoadingView(groups: groups, groupID: groupID, openedAt: openedAt)
             }
         }
+        .onAppear { if openedAt == nil { openedAt = now() } }
         .background(MobileTheme.background.ignoresSafeArea())
         .navigationTitle(GroupsText.settingsTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -653,4 +659,30 @@ struct GroupMembersView: View {
         }
     }
 }
+
+/// 〔1.0.24 · F07〕 그룹 화면 · 그룹 설정이 아직 현황을 못 받았을 때 — 받는 중이면 '불러오는 중…', 연 뒤 받기가 실패했으면
+/// '그룹을 불러오지 못했어요' + [다시 시도](현황을 다시 부탁한다). 예전엔 실패해도 도는 표시만 남았다.
+private struct GroupDetailLoadingView: View {
+    let groups: GroupsStore
+    let groupID: String
+    let openedAt: Date?
+
+    var body: some View {
+        let failed = openedAt.map {
+            GroupsRules.detailLoadFailed(fetching: groups.boardFetching.contains(groupID), failedAt: groups.boardFailedAt[groupID], openedAt: $0)
+        } ?? false
+        ScrollView {
+            InsetGroup {
+                if failed {
+                    LoadFailureRow(GroupsText.homeLoadFailed) { groups.needs(.detail(groupID: groupID)) }
+                        .padding(.horizontal, MobileTheme.cardPadding)
+                } else {
+                    LoadingRow().padding(.horizontal, MobileTheme.cardPadding)
+                }
+            }
+            .padding(MobileTheme.sideMargin)
+        }
+    }
+}
+
 #endif

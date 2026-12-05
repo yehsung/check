@@ -8,6 +8,13 @@ package enum GroupsRules {
 
     package static func usesMenu(chipCount: Int) -> Bool { chipCount > chipMenuThreshold }
 
+    /// 〔1.0.24 · F07〕 그룹 화면 · 그룹 설정이 아직 그룹 현황(카드)을 못 받았을 때: 받는 중이면 도는 표시, 화면을 연 뒤 받기가 실패했고
+    /// 다시 받는 중이 아니면 실패 줄 + [다시 시도]. 연 시각보다 앞선 실패는 세지 않는다(열 때 다시 부르므로 — 사람 프로필과 같은 규칙).
+    package static func detailLoadFailed(fetching: Bool, failedAt: Date?, openedAt: Date) -> Bool {
+        guard !fetching, let failedAt else { return false }
+        return failedAt >= openedAt
+    }
+
     /// 고른 그룹 id 를 정한다: 저장한 값이 목록에 있으면 그것, 없으면 처음 든 그룹(목록 첫 줄 — 서버가 처음 든 순서로 준다).
     /// 그룹이 0개면 nil(= 개인).
     package static func resolvedSelection(saved: String?, items: [GroupChipItem]) -> String? {

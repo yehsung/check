@@ -66,6 +66,11 @@ package enum GroupRead: Equatable, Sendable {
     case chatPage(groupID: String, before: Int64?)
 }
 
+/// 〔1.0.24 · F07〕 글이 없는 대화방 가운데 줄(`GroupsStore.roomFirstState`).
+package enum GroupRoomFirstState: Equatable, Sendable {
+    case loading, failed, empty, shown
+}
+
 package enum GroupReadResult: Equatable, Sendable {
     case publicPage(GroupPublicPage)
     case preview(GroupPreviewOutcome)
@@ -175,6 +180,9 @@ package final class GroupsStore {
     package private(set) var roomOlderLoading: Set<String> = []
     /// 앞 글 받기가 실패한 방 — 저절로 다시 부르지 않는다(맨 위 [다시 시도]를 사람이 누를 때만).
     package private(set) var roomOlderFailed: Set<String> = []
+    /// 〔1.0.24 · F07〕 첫 쪽(최근 글)을 아직 한 번도 못 받았는데 받기가 실패한 방 — '아직 글이 없어요' 대신 실패 줄 + [다시 시도].
+    /// 한 번이라도 받은 방은 넣지 않는다(받아 둔 글을 그대로 보인다).
+    package private(set) var roomFirstFailed: Set<String> = []
     // 대화방 사진(MS-02 · 명세 쓰기 칸 — `GroupChatPhotos.swift`).
     /// 사진 그림 캐시(메모리만 · 경로가 열쇠 · 계정이 바뀌면 비움 — 1:1 사진과 같은 부품).
     @ObservationIgnored package let photoImages = MessagesPhotoImageCache()
@@ -508,9 +516,23 @@ package final class GroupsStore {
     /// 방을 열 때 · 신호가 왔을 때 최근 쪽을 읽고 읽음으로 둔다. 읽기 함수가 없으면(데모) 하지 않는다.
     package func loadRoom(_ groupID: String, markRead: Bool) async {
         guard let readCall else { return }
-        guard case .chatPage(let messages, let hasMore) = await readCall(.chatPage(groupID: groupID, before: nil)) else { return }
+        roomFirstFailed.remove(groupID)
+        guard case .chatPage(let messages, let hasMore) = await readCall(.chatPage(groupID: groupID, before: nil)) else {
+            // 〔1.0.24 · F07〕 아직 한 번도 못 받은 방만 실패로 적는다 — 받아 둔 글이 있으면 그대로 둔다(신호 · 푸시로 다시 읽다 실패한 경우).
+            if roomMessages[groupID] == nil { roomFirstFailed.insert(groupID) }
+            return
+        }
         applyRoomPage(groupID, messages: messages, hasMore: hasMore, older: false)
         if markRead { markRoomRead(groupID) }
+    }
+
+    /// 〔1.0.24 · F07〕 글이 없을 때 방 가운데에 무엇을 세우나 — 받는 중(처음) · 실패([다시 시도]) · 정말 빈 방('아직 글이 없어요').
+    /// 글이 하나라도 있으면(보내는 중인 내 글 포함) `.shown`. 읽기 함수가 없으면(데모) 받는 중으로 남지 않게 빈 방으로 본다.
+    package func roomFirstState(_ groupID: String) -> GroupRoomFirstState {
+        if let list = roomMessages[groupID], !list.isEmpty { return .shown }
+        if roomFirstFailed.contains(groupID) { return .failed }
+        if readCall != nil, roomMessages[groupID] == nil { return .loading }
+        return .empty
     }
 
     /// 위로 올려 앞 글 더 읽기(저절로 · [다시 시도] 공통). 한 방에 한 번만 날아간다 — 받는 중이면 아무것도 안 한다.
@@ -556,6 +578,7 @@ package final class GroupsStore {
         roomMessages = [:]
         roomOlderLoading = []
         roomOlderFailed = []
+        roomFirstFailed = []
         isVisible = false
         teamChatOpen = false
         megaphoneByGroup = false
@@ -1126,6 +1149,7 @@ extension GroupsStore {
         boardFetching.remove(groupID)
         chatRows.removeAll { $0.id == groupID }
         roomMessages[groupID] = nil
+        roomFirstFailed.remove(groupID)
         for key in personRanking.keys where key.hasPrefix(groupID + "#") { personRanking[key] = nil }
         if selectedID == groupID || !items.contains(where: { $0.id == selectedID }) {
             setSelected(GroupsRules.resolvedSelection(saved: nil, items: items))

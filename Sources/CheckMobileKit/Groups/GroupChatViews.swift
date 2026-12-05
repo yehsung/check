@@ -156,8 +156,17 @@ struct GroupChatRoomView: View {
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(Capsule().fill(MobileTheme.fill))
                             .padding(.top, 8)
-                        if messages.isEmpty {
+                        // 〔1.0.24 · F07〕 첫 쪽을 못 받았으면 '아직 글이 없어요'가 아니라 실패 줄 + [다시 시도](받는 중이면 도는 표시).
+                        switch groups.roomFirstState(groupID) {
+                        case .loading:
+                            LoadingRow().padding(.top, 40)
+                        case .failed:
+                            LoadFailureRow(GroupsText.roomLoadFailed) { Task { await groups.loadRoom(groupID, markRead: true) } }
+                                .padding(.horizontal, MobileTheme.sideMargin).padding(.top, 40)
+                        case .empty:
                             Text(GroupsText.roomEmpty).font(.subheadline).foregroundStyle(MobileTheme.label2).padding(.top, 40)
+                        case .shown:
+                            EmptyView()
                         }
                         // 〔1.0.22〕 카톡처럼: 남의 말 묶음의 첫 말에만 사진 · 별명, 같은 분 묶음의 마지막 말에만 시각(공용 `GroupChatRuns` — 맥과 한 벌).
                         let lines = GroupsRules.chatMarks(messages)

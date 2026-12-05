@@ -75,6 +75,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -228,9 +230,12 @@ fun TeamChatRoomScreen(
         )
     }
 
+    // 〔판 13 · #d_CJxxRfAyalfw〕 굵게 · 제목은 서버 스위치가 켜졌을 때만(이번 실행에 받은 app_bootstrap). 값이 바뀌면 다음 그리기부터 따른다.
+    val formatOn by remember(store) { store.formatOnFlow }.collectAsState(initial = store.formatOn)
     Column(modifier.fillMaxSize().background(colors.background).imePadding().testTag(TeamChatTags.ROOM_SCREEN)) {
         RoomTopBar(store, teamID, onBack)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            CompositionLocalProvider(LocalGroupChatFormat provides formatOn) {
             RoomList(
                 store = store,
                 teamID = teamID,
@@ -240,6 +245,7 @@ fun TeamChatRoomScreen(
                 modifier = Modifier.widthIn(max = READABLE_WIDTH),
                 onOpenProfile = openProfile,
             )
+            }
         }
         profileNotice?.let { line ->
             Box(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 4.dp), contentAlignment = Alignment.Center) {
@@ -734,7 +740,9 @@ private fun SelectableTextBubble(row: TeamChatRowModel, onReport: (() -> Unit)?,
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val open: (String) -> Unit = { address -> ChatBubbleMarkdown.follow(address) { runCatching { uriHandler.openUri(it) } } }
-    val links = remember(body) { ChatBubbleMarkdown.linkActions(AingStickerText.preview(body)) }
+    // 〔판 13 · #d_CJxxRfAyalfw〕 굵게 · 제목은 서버 스위치가 켜졌을 때만 — 꺼지면 '링크만'(기호는 글자 그대로 · 링크 · 고르기 · 복사는 같다).
+    val format = LocalGroupChatFormat.current
+    val links = remember(body, format) { ChatBubbleMarkdown.linkActions(AingStickerText.preview(body), styles = format) }
     val actions = buildList {
         add(CustomAccessibilityAction(TeamChatText.copyAction) { clipboard.setText(AnnotatedString(body)); true })
         for (link in links) add(CustomAccessibilityAction(link.title) { open(link.address); true })
@@ -758,10 +766,16 @@ private fun SelectableTextBubble(row: TeamChatRowModel, onReport: (() -> Unit)?,
                 .testTag(TeamChatTags.text(row.messageID))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            ChatFormattedText(body, row.isMine, style, hit)
+            ChatFormattedText(body, row.isMine, style, hit, styles = format)
         }
     }
 }
+
+/**
+ * 〔판 13 · 대표 #d_CJxxRfAyalfw "세 기기 새 판이 다 나온 날 한꺼번에 켜기" · 계약 MARKDOWN-SWITCH〕 그룹 글 말풍선에 굵게 · 제목을 그릴까.
+ * 방 화면이 서버 스위치(`TeamChatStore.formatOnFlow`)로 채운다. 기본은 꺼짐(값을 모르면 글자 그대로).
+ */
+internal val LocalGroupChatFormat = compositionLocalOf { false }
 
 /** 그룹 글 말풍선 글꼴 표 — 본문은 예전 그룹 말풍선의 bodyMedium(1:1 은 titleSmall), 제목 단계는 1:1 과 같다. */
 @Composable

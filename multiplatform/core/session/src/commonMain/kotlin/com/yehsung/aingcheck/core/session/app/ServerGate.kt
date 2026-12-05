@@ -139,6 +139,18 @@ data class ServerGateState(
 
     /** 막기 판정 ④에 넣을 값(이번 실행에 받은 것만). */
     val freshBootstrap: AppBootstrap? get() = if (bootstrapIsFresh) bootstrap else null
+
+    /**
+     * 〔판 13 · 대표 #d_CJxxRfAyalfw "세 기기 새 판이 다 나온 날 한꺼번에 켜기" · 계약 MARKDOWN-SWITCH §2〕 그룹 대화방 말풍선에 굵게 · 제목을 그릴까.
+     * **이번 실행에 받은 이 계정의 app_bootstrap**([freshBootstrap])이 group 모드이고 `features.chat_group_format` 이 참일 때만. 지난 실행 저장본 ·
+     * client_release · 못 받음 · 키 없음 · boolean 아님은 모두 꺼짐. 뒤 읽기가 실패하면 상태를 바꾸지 않으므로 앞서 받은 값이 남는다(§2-2).
+     * 글 고르기 · 복사 · 링크 · 1:1 서식은 이 값을 보지 않는다.
+     */
+    val chatGroupFormatOn: Boolean get() {
+        val boot = freshBootstrap ?: return false
+        if (accountID == null) return false
+        return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.chatGroupFormat == true
+    }
 }
 
 /**

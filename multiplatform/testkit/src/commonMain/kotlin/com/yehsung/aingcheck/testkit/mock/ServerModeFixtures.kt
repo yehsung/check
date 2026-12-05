@@ -35,6 +35,12 @@ object ServerModeFixtures {
     /** 〔WP-19〕 서버 묶음 표시(◇41 `server_bundle`)만 바꾼 본문 — G06 뒤 기능(`set_focus_mode` 등)을 legacy 에서 재는 시험. */
     fun withServerBundle(body: String, bundle: Int): String = body.replace(Regex("\"server_bundle\":\\d+"), "\"server_bundle\":$bundle")
 
+    /**
+     * 〔판 13 · 계약 MARKDOWN-SWITCH〕 `features.chat_group_format` 칸을 더한 본문(그룹 대화방 굵게 · 제목 스위치). [value] 는 JSON 값 글자 그대로
+     * (`true` · `false` · `"true"` · `null`) — 이상한 값이 꺼짐으로 읽히는지 재려고 글자로 받는다.
+     */
+    fun withChatGroupFormat(body: String, value: String): String = body.replace("\"features\":{", "\"features\":{\"chat_group_format\":$value,")
+
     /** `set_focus_mode` 가 실린 묶음(G06 — 계약 §10-2). */
     const val FOCUS_BUNDLE: Int = 6
 

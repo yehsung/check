@@ -40,10 +40,13 @@ object ChatMarkdownPieces {
     fun headingStep(kind: ChatMarkdownLineKind): Int =
         if (kind is ChatMarkdownLineKind.heading) kind.level.coerceIn(1, 3) else 0
 
-    /** 본문 → 그릴 조각들. **이모티콘 폴백은 부르는 쪽이 먼저 거친다**([AingStickerText.preview] → 여기). */
-    fun pieces(body: String): List<ChatMarkdownPiece> {
+    /**
+     * 본문 → 그릴 조각들. **이모티콘 폴백은 부르는 쪽이 먼저 거친다**([AingStickerText.preview] → 여기).
+     * [styles] = false 면 '링크만' 모드(굵게 · 제목은 글자 그대로 — [ChatMarkdown.line]).
+     */
+    fun pieces(body: String, styles: Boolean = true): List<ChatMarkdownPiece> {
         val out = ArrayList<ChatMarkdownPiece>()
-        for ((index, line) in ChatMarkdown.parse(body).withIndex()) {
+        for ((index, line) in ChatMarkdown.parse(body, styles).withIndex()) {
             if (index > 0) out += ChatMarkdownPiece(ChatMarkdownPiece.Kind.lineBreak, "\n", ChatMarkdownLineKind.paragraph, false, null)
             val isHeading = line.kind is ChatMarkdownLineKind.heading
             val disclosures = ChatMarkdown.linkDisclosures(line)

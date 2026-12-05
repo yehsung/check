@@ -154,8 +154,8 @@ object ChatBubbleMarkdown {
     data class LinkAction(val address: String, val title: String)
 
     /** 말풍선 글의 링크들 → TalkBack 동작(보이는 차례 · 같은 이름 · 같은 주소는 한 번). 이름 = "링크 열기: " + 링크 글 + 꼬리표(아이폰 linkActions 그대로). */
-    fun linkActions(shown: String): List<LinkAction> {
-        val pieces = ChatMarkdownPieces.pieces(shown)
+    fun linkActions(shown: String, styles: Boolean = true): List<LinkAction> {
+        val pieces = ChatMarkdownPieces.pieces(shown, styles)
         val out = ArrayList<LinkAction>()
         var index = 0
         while (index < pieces.size) {

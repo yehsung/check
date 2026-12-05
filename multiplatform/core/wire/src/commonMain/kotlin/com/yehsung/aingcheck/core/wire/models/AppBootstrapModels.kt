@@ -86,6 +86,11 @@ data class AppBootstrap(
         val stakeFree: Boolean? = null,
         val personWork: Boolean? = null,
         val avatarFolder: Boolean? = null,
+        /**
+         * 〔판 13 · #d_CJxxRfAyalfw〕 그룹 대화방 굵게 · 제목 스위치(`chat_group_format` — 계약 MARKDOWN-SWITCH). 참일 때만 그린다. 판정은
+         * [ServerGateState.chatGroupFormatOn](이번 실행에 받은 app_bootstrap 만 · 저장본 · client_release 는 보지 않는다).
+         */
+        val chatGroupFormat: Boolean? = null,
     ) {
         fun toJson(): JsonObject = jsonObjectOfPresent(
             "groups_ui" to groupsUi?.let(::JsonPrimitive),
@@ -95,6 +100,7 @@ data class AppBootstrap(
             "stake_free" to stakeFree?.let(::JsonPrimitive),
             "person_work" to personWork?.let(::JsonPrimitive),
             "avatar_folder" to avatarFolder?.let(::JsonPrimitive),
+            "chat_group_format" to chatGroupFormat?.let(::JsonPrimitive),
         )
 
         object Serializer : KSerializer<Features> {
@@ -109,6 +115,7 @@ data class AppBootstrap(
                     stakeFree = c.lossyBool("stake_free"),
                     personWork = c.lossyBool("person_work"),
                     avatarFolder = c.lossyBool("avatar_folder"),
+                    chatGroupFormat = c.lossyBool("chat_group_format"),
                 )
             }
             override fun serialize(encoder: Encoder, value: Features) {

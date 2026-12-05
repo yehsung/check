@@ -67,25 +67,29 @@ object ChatMarkdown {
      * 본문 → 줄들. 줄바꿈은 Swift `Character.isNewline` 전부로 자른다(`"\r\n"` 은 한 글자 · `\u000B` `\u000C` `\u0085` ` ` ` ` 도 줄바꿈).
      * 빈 말풍선은 생기지 않는다: 공백 아닌 글자가 있는 줄은 해석 글자도 비지 않는다.
      */
-    fun parse(body: String): List<ChatMarkdownLine> {
+    fun parse(body: String, styles: Boolean = true): List<ChatMarkdownLine> {
         val clusters = Graphemes.clusters(body)
         val out = ArrayList<ChatMarkdownLine>()
         var start = 0
         for (index in clusters.indices) {
             if (SwiftChar.isNewline(clusters[index])) {
-                out += line(clusters.subList(start, index))
+                out += line(clusters.subList(start, index), styles)
                 start = index + 1
             }
         }
-        out += line(clusters.subList(start, clusters.size))
+        out += line(clusters.subList(start, clusters.size), styles)
         return out
     }
 
-    /** 한 줄. 줄 머리 `#` 은 **뒤에 공백이 있어야** 제목이다(규약 ④ — `#해시태그`). */
-    internal fun line(chars: List<String>): ChatMarkdownLine {
+    /**
+     * 한 줄. 줄 머리 `#` 은 **뒤에 공백이 있어야** 제목이다(규약 ④ — `#해시태그`).
+     * 〔판 13 · '링크만' 모드 — [styles] = false〕 굵게(`**`) · 제목(`#`)을 읽지 않고 글자 그대로 둔다. 링크(맨 주소 · `[글](주소)`)는 그대로 링크다.
+     * 그룹 대화방이 서버 스위치 `chat_group_format` 꺼짐일 때 쓴다(계약 MARKDOWN-SWITCH §2-4 · 맥 · 아이폰 CheckCore 와 같은 모드).
+     */
+    internal fun line(chars: List<String>, styles: Boolean = true): ChatMarkdownLine {
         if (chars.all(SwiftChar::whiteSpace)) return ChatMarkdownLine(ChatMarkdownLineKind.blank)
-        val parser = ChatInlineParser(chars)
-        val hashes = chars.takeWhile { it == "#" }.size
+        val parser = ChatInlineParser(chars, styles)
+        val hashes = if (styles) chars.takeWhile { it == "#" }.size else 0
         if (hashes in 1..6) {
             val start = contentStart(chars, hashes)
             if (start != null) return ChatMarkdownLine(ChatMarkdownLineKind.heading(hashes), parser.spans(start, chars.size))
@@ -238,7 +242,7 @@ internal object SwiftChar {
  * 한 줄 안의 꾸밈(Swift `ChatInlineParser`). 글자 배열 위를 왼쪽부터 한 번 훑고, 여는 기호를 만나면 **같은 줄 안에서** 닫는 짝을 찾는다.
  * 짝이 없으면 그 기호는 글자다(규약 ①). 우선순위: 링크 → 맨 주소 → 굵게(주소 안의 `*` 를 굵게 짝으로 쓰지 않는다).
  */
-internal class ChatInlineParser(private val chars: List<String>) {
+internal class ChatInlineParser(private val chars: List<String>, private val styles: Boolean = true) {
 
     fun spans(start: Int, end: Int, isBold: Boolean = false, link: ChatLink? = null, allowsLinks: Boolean = true): List<ChatMarkdownSpan> {
         val out = ArrayList<ChatMarkdownSpan>()
@@ -284,7 +288,7 @@ internal class ChatInlineParser(private val chars: List<String>) {
                 }
             }
 
-            if (char == "*") {
+            if (styles && char == "*") {
                 val close = boldClose(index, end, allowsLinks)
                 if (close != null) {
                     flush()

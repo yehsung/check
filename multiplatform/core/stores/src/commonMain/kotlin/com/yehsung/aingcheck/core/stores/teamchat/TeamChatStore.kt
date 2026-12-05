@@ -57,6 +57,9 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.Flow
 
 /** 결과를 모르는 실패로 쥔 글 하나(같은 방 · 같은 본문을 다시 보내면 같은 id — 앞 것이 실은 저장됐으면 서버가 한 통으로 남긴다). */
 data class TeamChatPendingSend(val teamID: String, val body: String, val clientMessageID: String)
@@ -237,6 +240,13 @@ class TeamChatStore(
 
     /** 서버 문(호출해도 되는가). legacy · team_chat 꺼짐이면 false — 호출 0. */
     val gateOpen: Boolean get() = context.serverGate.chatOpen && isSignedIn
+
+    /**
+     * 〔판 13 · #d_CJxxRfAyalfw〕 그룹 말풍선에 굵게 · 제목을 그릴까(서버 스위치 `chat_group_format` — 뜻은 [ServerGateState.chatGroupFormatOn]).
+     * 화면은 [formatOnFlow] 를 모아 값이 바뀌면 다음 그리기부터 따른다(계약 §2-5).
+     */
+    val formatOn: Boolean get() = context.serverGate.state.chatGroupFormatOn
+    val formatOnFlow: Flow<Boolean> get() = context.serverGate.stateFlow.map { it.chatGroupFormatOn }.distinctUntilChanged()
 
     /** 입구(메시지 탭 맨 위 절 · 그룹 카드 [대화방])를 그릴까. 개인(그룹 0)은 절이 없다. */
     val entriesVisible: Boolean get() = gateOpen && !serverUnavailable && groupsStore.groups.isNotEmpty()

@@ -102,7 +102,8 @@ class TeamChatBubbleSelectionDeviceTest {
         // ① 링크 글자를 누르면 연다 · 링크 밖 글자는 아무 일 없다.
         val (inner, layout) = textOf(1, "회의")
         val text = layout.layoutInput.text.text
-        assertEquals("굵게 기호가 글자로 남았다", "회의 자료는 https://docs.example/a 에 있어요", text)
+        // 서버 스위치 chat_group_format 키 없음(하네스 기본) = 꺼짐 — 굵게 기호는 글자 그대로, 링크는 링크(#d_CJxxRfAyalfw · 켬은 GroupChatFormatSwitchDeviceTest).
+        assertEquals("꺼짐인데 굵게를 그렸다", "**회의** 자료는 https://docs.example/a 에 있어요", text)
         inner.performTouchInput { click(layout.getBoundingBox(text.indexOf("docs") + 1).center) }
         settle()
         assertEquals(listOf("https://docs.example/a"), uri.opened)

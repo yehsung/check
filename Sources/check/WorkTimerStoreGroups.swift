@@ -142,6 +142,8 @@ struct GroupInvitePreview: Equatable {
     var teamID: String? = nil
     /// `team.is_member`(로그인했을 때만). 참이면 만료 · 가득이어도 ok 로 온다.
     var isMember: Bool? = nil
+    /// 그룹 사진 주소(`team.photo_path` — 비공개 그룹 포함, 결재 #d_WJ3xvgGlgEdG). legacy · 꼴 틀림이면 nil(첫 글자 네모).
+    var photoURL: URL? = nil
 
     /// 이미 든 그룹 — '이미 든 그룹이에요 [열기]'(그 id 로 연다). 이름으로 찾지 않는다(같은 이름의 그룹이 여럿일 수 있다).
     var isAlreadyMember: Bool { status == .ok && isMember == true && teamID?.isEmpty == false }
@@ -401,6 +403,7 @@ extension WorkTimerStore {
             // 다른 그룹(또는 개인)으로 바뀌면 앞 그룹 명단 · 원본 · 축하 기준을 지운다 — 새 이름 밑에 앞 그룹 사람이 남지 않게.
             if !teamMembers.isEmpty { teamMembers = [] }
             if groupState.board != nil { groupState.board = nil }
+            groupBoardReceivedAt = nil
             teamGoalComplete = nil
             // 앞 그룹에서 열어 둔 목표 편집을 내린다 — 남기면 스테퍼가 앞 그룹 값을 든 채 [목표 저장]이 새 그룹 목표를 덮는다(검토 ui#9).
             if isEditingWeeklyGoal { isEditingWeeklyGoal = false }
@@ -434,6 +437,7 @@ extension WorkTimerStore {
     func dropGroupListForLegacy() {
         groupState.list = nil
         groupState.board = nil
+        groupBoardReceivedAt = nil
         groupState.myWorkState = nil
         groupState.myWorkStateFetchedAt = nil
         groupState.joinRequests = [:]
@@ -442,6 +446,7 @@ extension WorkTimerStore {
     /// 로그아웃이 부른다(signOut). 고른 그룹 영속값은 계정 키라 남긴다(같은 사람이 다시 들어오면 그 그룹부터).
     func resetGroupState() {
         groupState.reset()
+        groupBoardReceivedAt = nil
         groupChat.reset()
         groupRank.reset()
         groupAccount.resetForSignOut()
@@ -471,6 +476,7 @@ extension WorkTimerStore {
             // 개인: 명단 없음이 정상이다(GR-02). 지금 판의 '팀 코드로 참여' 문구를 남기지 않는다.
             if !teamMembers.isEmpty { teamMembers = [] }
             if groupState.board != nil { groupState.board = nil }
+            groupBoardReceivedAt = nil
             if syncMessage == legacyTeamlessMessage { syncMessage = "동기화됨" }
             await refreshMyWorkStateIfDue()
             return
@@ -544,6 +550,8 @@ extension WorkTimerStore {
         guard isGroupMode, board.status == nil || board.status == .ok,
               let teamID = currentTeamID, (board.team?.teamId ?? teamID) == teamID else { return }
         if groupState.board != board { groupState.board = board }
+        // 받아들인 시각 — 값이 같아도 찍는다(새로 받았다는 사실이 중요하다 — 덧붙임 M-1).
+        groupBoardReceivedAt = clock()
         if let team = board.team {
             if let name = team.name, teamName != name { teamName = name }
             if let role = team.myRole?.rawValue, teamRole != role { teamRole = role }
@@ -708,7 +716,7 @@ extension WorkTimerStore {
                 preview = GroupInvitePreview(
                     code: normalized, status: response.status ?? .ok, name: team?.name, memberCount: team?.memberCount,
                     weeklyGoalHours: team?.weeklyGoalHours, joinPolicy: team?.joinPolicy, visibility: team?.visibility,
-                    teamID: team?.id, isMember: team?.isMember
+                    teamID: team?.id, isMember: team?.isMember, photoURL: GroupPhoto.url(path: team?.photoPath)
                 )
             } else if let legacy = try await service.lookupTeamByCode(code: normalized) {
                 preview = GroupInvitePreview(code: normalized, status: .ok, name: legacy.name, memberCount: legacy.memberCount,

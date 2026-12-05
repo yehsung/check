@@ -96,7 +96,8 @@ struct GroupChatRoomLine: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 8) {
-                GroupRoomBadge(name: row.name, size: GroupChatRoomsLayout.badgeSize)
+                // 그룹 표지(사진 → 첫 글자 네모). 옆에 이름 글자가 보이고 줄 말을 손으로 달았으므로 표지는 숨김.
+                GroupPhotoBadge(name: row.name, url: row.photoURL, size: GroupChatRoomsLayout.badgeSize, decorative: true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(row.name)

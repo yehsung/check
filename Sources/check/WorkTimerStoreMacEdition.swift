@@ -337,6 +337,10 @@ extension WorkTimerStore {
     /// 받은 새 토큰) → 로컬 정리. 부르는 쪽이 `isDeletingAccount` 를 쥐고, 같은 사람인지는 이미 봤다.
     private func finishAccountDeletion(reauth: SupabaseSession, generation: Int) async -> Bool {
         await service.deleteAvatarIfAny(accessToken: reauth.accessToken, userID: reauth.userID)
+        // 새 경로 사진(<uid>/…)도 먼저 지운다 — 서버 함수의 폴더 지우기는 운영 Storage 가 막아 하루 뒤 청소로 미뤄진다(아이폰과 같은 순서).
+        if groupGates.avatarFolder {
+            await service.deleteFolderAvatarIfAny(accessToken: reauth.accessToken, userID: reauth.userID)
+        }
 
         do {
             try await service.deleteMyAccount(accessToken: reauth.accessToken)

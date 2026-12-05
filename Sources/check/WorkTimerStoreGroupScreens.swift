@@ -12,7 +12,7 @@ import Foundation
 // MARK: - 화면 갈래
 
 /// 그룹 화면의 쪽. 설정은 언제나 **고른 그룹**의 것이다(다른 그룹 설정은 그 그룹을 고른 뒤 — 명단 · 역할이 고른 그룹 것뿐이라서).
-enum GroupPanelPage: Equatable {
+enum GroupPanelPage: Equatable, Sendable {
     /// 내 그룹 · 기다리는 요청 · (찾기 | 코드 | 만들기).
     case hub(GroupHubMode)
     /// 고른 그룹 설정(내 설정 · 초대 · 받은 요청 · 관리 · 그룹원 · 나가기).
@@ -301,17 +301,69 @@ extension WorkTimerStore {
     // MARK: 현황 줄 덧씌우기(§13-6 K)
 
     /// 현황 한 줄의 보이기 · 오래된 신호. 그룹 화면 문이 열려 있고 그 사람의 보드 원본이 있을 때만(legacy = nil → 지금 판정 그대로).
-    func groupRowOverlay(for userID: String) -> (hidden: Bool, stale: Bool)? {
+    /// 오래된 신호 = 서버가 받은 순간 준 `work.stale` **또는** 받기가 끊긴 보드의 남의 근무 중 줄(`groupBoardOverdue`).
+    /// 홈 줄 · 근무 중 수 · 사람 프로필 카드가 모두 이 한 판정을 쓴다 — 같은 사람이 홈과 카드에서 다른 말을 하지 않게
+    /// (12-05 결재 #d_BkiIxCt8zPeQ '홈 줄도 함께', 덧붙임 M-1). 내 줄은 내 시계라 빼고 그대로 센다.
+    func groupRowOverlay(for userID: String, now: Date) -> (hidden: Bool, stale: Bool)? {
         guard showsGroupScreens, let member = groupBoardMember(userID) else { return nil }
         let work = member.work
         let visible = work?.isVisible == true
-        return (!visible, visible && work?.isWorking == true && work?.stale == true)
+        let overdue = userID != session?.userID && groupBoardOverdue(now: now)
+        return (!visible, visible && work?.isWorking == true && (work?.stale == true || overdue))
+    }
+
+    /// 그 사람이 고른 그룹 보드에서 근무를 숨겼는가 — `groupRowOverlay(for:now:).hidden` 과 같은 값이되 **시계를 읽지 않는다**.
+    /// 사람 프로필 카드 몸통이 이것을 쓴다(시각을 넘기면 관찰되는 `displayNow` 를 읽게 돼 카드 전체가 매초 다시 그려진다 — 인계 6-7,
+    /// 12-06 검토 S-1).
+    func groupRowHidden(for userID: String) -> Bool {
+        guard showsGroupScreens, let member = groupBoardMember(userID) else { return false }
+        return member.work?.isVisible != true
+    }
+
+    /// 고른 그룹 보드의 받기가 끊겼는가 — 남의 근무 중 줄을 '연결 끊김'으로 멈출 때. 받은 지 90초(`TeamMemberStatus.stalePresenceSeconds`)가
+    /// 넘었고, 그 뒤 받기 시도가 새 보드 없이 끝났거나(`groupBoardMissedAt` — 망 끊김 · 실패 · 과부하 쉬기) 받은 지 근무 밖 박자 상한
+    /// (`groupBoardQuietCeilingSeconds`)마저 넘었을 때(잠에서 깬 뒤 첫 받기 전)만 참이다.
+    /// 근무 밖에 팝업이 닫혀 있으면 받기는 약 300초마다라, 받기가 잘 되는 동안에도 보드가 90초를 넘긴다 — '받은 지 90초' 하나로 보면
+    /// 팝업을 열 때마다 근무 중인 동료가 잠깐 '연결 끊김'으로 깜박였다(12-06 검토 H-1). 아이폰 · 안드로이드의 '받기가 실패했을 때'와 같은 뜻이다.
+    func groupBoardOverdue(now: Date) -> Bool {
+        guard let at = groupBoardReceivedAt else { return false }
+        let age = now.timeIntervalSince(at)
+        guard age > TeamMemberStatus.stalePresenceSeconds else { return false }
+        return groupBoardMissedAt != nil || age > Self.groupBoardQuietCeilingSeconds
+    }
+
+    /// 근무 밖 박자 상한(초) — 30초 루프의 느린 주기(슬라이스 10개, 슬라이스마다 잠 여유 1/6)에 받기 왕복 여유 두 슬라이스를 더한 410초.
+    /// 이보다 오래 받기 시도조차 없었으면 루프가 멈춰 있었다(맥이 잠들었다) — 첫 받기가 닿기 전까지 '연결 끊김'으로 본다.
+    static let groupBoardQuietCeilingSeconds: TimeInterval =
+        WorkTimerStore.heartbeatIntervalSeconds * 10 * 7 / 6 + WorkTimerStore.heartbeatIntervalSeconds * 2
+
+    /// 고른 그룹 보드 받기 시도 하나의 시작 — 그룹 · 세션 세대 · 받은 차례를 쥔다(개인이면 nil).
+    struct GroupBoardAttempt {
+        let teamID: String
+        let generation: Int
+        let serial: Int
+    }
+
+    func beginGroupBoardAttempt() -> GroupBoardAttempt? {
+        guard let teamID = currentTeamID else { return nil }
+        return GroupBoardAttempt(teamID: teamID, generation: sessionGeneration, serial: groupBoardReceiptSerial)
+    }
+
+    /// 받기 시도 하나의 끝 — 같은 사람 · 같은 그룹인데 그 사이 보드를 받지 못했으면(실패 · 과부하 쉬기 · 백오프 · 426) '받기 끊김'을 적는다.
+    /// 30초 박자(`workTickIfPossible`) · 팝업 즉시 새로고침(`refreshTeamStatusOnDemand`) · 지금 길(`refreshTeamStatus`)이 `defer` 로 부른다.
+    /// **취소는 끊김이 아니다**(팝업을 열자마자 닫으면 `.task` 가 취소된다 — 그걸 적으면 다시 열 때 동료가 '연결 끊김'으로 깜박인다, 12-06 2차 검토 권장-1).
+    /// `defer` 는 같은 작업 안에서 돌아 `Task.isCancelled` 가 그 시도의 취소를 안다.
+    func endGroupBoardAttempt(_ attempt: GroupBoardAttempt?) {
+        guard !Task.isCancelled,
+              let attempt, attempt.generation == sessionGeneration, attempt.teamID == currentTeamID,
+              attempt.serial == groupBoardReceiptSerial, groupBoardReceivedAt != nil else { return }
+        groupBoardMissedAt = clock()
     }
 
     /// 현황 줄의 표시 상태. 보이기를 끈 사람은 근무 안 함, 신호가 오래된 사람은 '연결 끊김'(시각은 안 준다 — SF-03, 숫자는 보드 시각에 멈춤).
     func displayPresence(of member: TeamMemberStatus, now: Date) -> MemberPresence {
         if member.suspended { return .offWork }  // 정지된 남(내 줄은 늘 거짓) — 근무 중 수에서도 빠진다
-        guard let overlay = groupRowOverlay(for: member.id) else { return member.presence(now: now) }
+        guard let overlay = groupRowOverlay(for: member.id, now: now) else { return member.presence(now: now) }
         if overlay.hidden { return .offWork }
         if overlay.stale, member.status == .working {
             return .staleWorking(frozenDurationSeconds: groupStaleFrozenSeconds(member, now: now))
@@ -321,12 +373,32 @@ extension WorkTimerStore {
 
     /// 오래된 신호 줄의 주간 누적(보드 시각에 멈춤). 아니면 지금 공식 그대로.
     func displayWeeklySeconds(of member: TeamMemberStatus, now: Date) -> Int {
-        guard let overlay = groupRowOverlay(for: member.id), overlay.stale, member.status == .working,
+        guard let overlay = groupRowOverlay(for: member.id, now: now), overlay.stale, member.status == .working,
               let since = member.currentSessionStartedAt
         else { return member.liveWeeklyDurationSeconds(now: now) }
         let frozenAt = min(now, groupState.board?.now?.date ?? now)
         let weekOpen = max(0, Int(frozenAt.timeIntervalSince(max(since, TeamWeeklyGoal.koreanWeekStart(for: frozenAt)))))
         return member.weeklyDurationSeconds + weekOpen
+    }
+
+    /// 오늘(KST) 근무 초 — 사람 프로필 카드의 '오늘' 타일(2026-12-05, 인계 2-4). 코어 `liveTodayDurationSeconds` 를 쓰지 않는다:
+    /// 자정을 넘긴 세션을 시작부터 통째로 더하고, 보드 줄은 `updatedAt` 이 비어 '연결 끊김'에서도 멈추지 않는다.
+    /// 닫힌 몫은 보드를 받은 시각이 오늘일 때만 쓰고, 열린 몫은 오늘 0시부터 센다. 오래된 신호면 보드 시각에 멈춘다.
+    /// 폰 `NowTimeMath.todaySeconds` 와 같은 식이다(`PersonProfileRules.todaySeconds`).
+    func displayTodaySeconds(of member: TeamMemberStatus, now: Date) -> Int {
+        let working = member.status == .working
+        let openSince = working ? member.currentSessionStartedAt : nil
+        let boardNow = groupState.board?.now?.date
+        if let overlay = groupRowOverlay(for: member.id, now: now) {
+            let frozen = overlay.stale && working ? min(now, boardNow ?? now) : nil
+            return PersonProfileRules.todaySeconds(closedToday: member.todayDurationSeconds, fetchedAt: boardNow ?? lastTeamStatusAt,
+                                                   openSince: openSince, openEnd: frozen, now: now)
+        }
+        // 그룹 화면 문이 닫힌 옛 길(legacy): 끊긴 신호의 끝은 마지막 신호 시각이다(지금 `presence(now:)` 판정 그대로).
+        var frozen: Date?
+        if case .staleWorking = member.presence(now: now) { frozen = member.updatedAt }
+        return PersonProfileRules.todaySeconds(closedToday: member.todayDurationSeconds, fetchedAt: lastTeamStatusAt,
+                                               openSince: openSince, openEnd: frozen, now: now)
     }
 
     private func groupStaleFrozenSeconds(_ member: TeamMemberStatus, now: Date) -> Int {

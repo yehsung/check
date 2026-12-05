@@ -441,7 +441,7 @@ private func avFetches(_ host: String) -> Int {
         return out.sorted { $0.file < $1.file }
     }
 
-    @Test func 모든_사람_아바타_호출부가_사용자_id를_넘긴다_nil은_팀_리그_줄뿐() throws {
+    @Test func 모든_사람_아바타_호출부가_사용자_id를_넘긴다() throws {
         let avatars = try Self.calls(of: "CheckAvatarView")
         // 19 호출부 + EditableAvatarView 안의 1(0.3.41 에 오목 순위 행이 하나 늘었다).
         // 0.3.44: 체스 창이 다섯 자리를 더했다(로비 상대 줄 · 받은/보낸 신청 · 순위 행 · 지금 대결 중). 줄면 호출부가
@@ -465,7 +465,14 @@ private func avFetches(_ host: String) -> Int {
         // `groupScreens` 필터가 자리마다 그 사람 id 와 착용값을 되묻는다(요청 줄은 그룹 밖 사람이라 별명 · 캐릭터만 온다, 계약 §13-6 I).
         // 그룹 대화방(그룹 개편 M4 화면 2 — CheckGroupChatView.swift)이 한 자리를 더했다(글 줄의 보낸 사람 얼굴). 64 + 1 — 아래
         // `groupChat` 필터가 보낸 사람 id · 사진 · 착용값을 되묻는다(탈퇴한 사람 글은 from 이 null 이라 id 도 nil — 이니셜만).
+        // 사람 프로필 카드(2026-12-05 — CheckPersonProfileCard.swift)가 한 자리를 더했다(카드 머리 얼굴). 65 + 1 — 아래
+        // `profileCard` 필터가 그 사람 id · 착용값을 되묻는다.
+        // 0.4.3 그룹 사진 보기(2026-12-06): 팀 리그 줄이 사람 얼굴(CheckAvatarView, userID: nil)에서 그룹 표지(`GroupPhotoBadge`)로 옮겼다. 66 − 1.
         #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
+        #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
+        #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,
+                "프로필 카드가 그 사람 id · 착용값을 안 넘긴다")
         let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }
         #expect(groupChat.count == 1, "\(groupChat.map(\.text))")
         #expect(groupChat.first.map { $0.text.contains("userID: message.from?.userId") && $0.text.contains("characterHint: message.from?.character") } == true,
@@ -480,9 +487,7 @@ private func avFetches(_ host: String) -> Int {
             #expect(call.text.contains("userID:"), "\(call.file): \(call.text) — 사용자 id 없이 그리면 그 자리만 이니셜로 남는다")
         }
         let nils = avatars.filter { $0.text.contains("userID: nil") }
-        #expect(nils.map(\.file) == ["CheckComponents.swift"], "사람 자리에 userID: nil 이 있다: \(nils.map(\.text))")
-        #expect(nils.first?.text == "CheckAvatarView(name: entry.name, userID: nil, size: 30, center: center)",
-                "nil 은 팀 리그 줄(사진도 캐릭터도 없는 팀)만")
+        #expect(nils.isEmpty, "사람 자리에 userID: nil 이 있다: \(nils.map(\.text))")
 
         // 자리마다 **그 사람의** id 다(엉뚱한 칸을 넘기면 남의 캐릭터가 선다).
         let expected: [(String, String)] = [
@@ -605,12 +610,11 @@ private func avFetches(_ host: String) -> Int {
 
     /// 사진 → 캐릭터 순서는 **사진을 넘겨야** 선다. 사진을 빠뜨린 사람 자리는 사진을 올린 사람도 그 자리에서만 캐릭터(대개 아잉)로
     /// 세운다 — 이니셜 시절엔 '정보 없음'으로 읽혔지만 이제는 **틀린 얼굴**이다(2026-09-20 검증: 콕 찌르기 '최근 받은 메시지' 줄).
-    /// 사진 칸이 없는 자리는 사람이 아닌 팀 리그 줄뿐이다.
-    @Test func 사람_아바타_호출부는_전부_사진도_넘긴다_빠진_곳은_팀_리그_줄뿐() throws {
+    /// 사진 칸이 없던 유일한 자리(사람이 아닌 팀 리그 줄)는 0.4.3 부터 그룹 표지(`GroupPhotoBadge`)다 — 이제 빠진 곳이 없다.
+    @Test func 사람_아바타_호출부는_전부_사진도_넘긴다() throws {
         let avatars = try Self.calls(of: "CheckAvatarView")
         let withoutPhoto = avatars.filter { !$0.text.contains("avatarURL:") }
-        #expect(withoutPhoto.map(\.text) == ["CheckAvatarView(name: entry.name, userID: nil, size: 30, center: center)"],
-                "사진을 안 넘기는 사람 자리: \(withoutPhoto.map { "\($0.file): \($0.text)" })")
+        #expect(withoutPhoto.isEmpty, "사진을 안 넘기는 사람 자리: \(withoutPhoto.map { "\($0.file): \($0.text)" })")
         // 받은 메시지 줄의 사진은 **그 메시지를 보낸 사람의** 사진이다(take_pokes 행의 from_avatar_url 을 나른 칸).
         let strip = avatars.filter { $0.file == "CheckMenuView.swift" && $0.text.contains("message.") }
         #expect(strip.map(\.text) == ["CheckAvatarView(name: message.fromName, userID: message.fromUserID, avatarURL: message.fromAvatarURL, size: 22)"],

@@ -104,6 +104,8 @@ enum GroupScreenBudget {
 struct GroupNamePickerButton: View {
     let name: String
     @Binding var isOpen: Bool
+    /// 고른 그룹의 사진 주소(0.4.3 그룹 사진 보기 — 이름 앞 표지). nil 이면 첫 글자 네모. 맨 끝 인자다.
+    var photoURL: URL? = nil
 
     @State private var hovering = false
 
@@ -111,7 +113,10 @@ struct GroupNamePickerButton: View {
         Button {
             isOpen.toggle()
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: TeamHeaderWidthBudget.groupBadgeSpacing) {
+                // 표지도 단추 안(눌러도 목록이 열린다). 줄 말은 아래 `.accessibilityLabel(name)` 그대로 — 표지는 숨김.
+                // 크기는 폭 예산 상수 하나로 읽는다(14pt 로 줄일 때 한 곳만 — CONTRACT §8-3 ⑩).
+                GroupPhotoBadge(name: name, url: photoURL, size: TeamHeaderWidthBudget.groupBadgeWidth, decorative: true)
                 Text(name)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(CheckTheme.primaryText)
@@ -160,11 +165,15 @@ struct GroupPickerList: View {
                     badge: entry.pendingRequests,
                     action: { onPick(entry.teamID) }
                 ) {
-                    Text(entry.name)
-                        .font(.caption.weight(entry.isSelected ? .bold : .semibold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    // 그룹 표지(사진 → 첫 글자 네모) + 이름. 줄이 단추이고 옆에 이름 글자가 보여 표지는 숨김.
+                    HStack(spacing: 6) {
+                        GroupPhotoBadge(name: entry.name, url: entry.photoURL, size: 18, decorative: true)
+                        Text(entry.name)
+                            .font(.caption.weight(entry.isSelected ? .bold : .semibold))
+                            .foregroundStyle(CheckTheme.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
                 .accessibilityAddTraits(entry.isSelected ? [.isSelected] : [])
             }
@@ -377,10 +386,9 @@ struct OutgoingRequestRow: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: "hourglass")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(CheckTheme.pending)
-                .frame(width: 18)
+            // 그룹 표지(흐리게 — 기다림은 아래 '승인 기다리는 중'이 말한다). 옆에 이름 글자가 보여 숨김.
+            GroupPhotoBadge(name: request.name ?? "그룹", url: GroupPhoto.url(path: request.photoPath), size: 28, decorative: true)
+                .opacity(0.55)
             VStack(alignment: .leading, spacing: 2) {
                 Text(request.name ?? "그룹")
                     .font(.subheadline.weight(.semibold))
@@ -424,6 +432,12 @@ struct GroupPanel: View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
                 IconButton(icon: "chevron.left", help: "뒤로", action: onBack)
+                // 설정 · 대화방 머리는 그 그룹의 표지(사진 → 첫 글자 네모)를 이름 앞에 둔다. 허브는 제목이 '그룹'이라 넣지 않는다.
+                // 옆 제목 글자가 그룹 이름이라 표지는 숨김(CONTRACT §8-5 ④).
+                if case .hub = store.groupState.panelPage {} else {
+                    GroupPhotoBadge(name: store.selectedGroup?.name ?? "그룹", url: GroupPhoto.url(path: store.selectedGroup?.photoPath),
+                                    size: 20, decorative: true)
+                }
                 Text(title)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(CheckTheme.primaryText)
@@ -582,10 +596,8 @@ private struct MyGroupRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isSelected ? CheckTheme.accent : CheckTheme.secondaryText)
-                    .frame(width: 18)
+                // 그룹 표지(사진 → 첫 글자 네모). 고른 그룹 표시는 '보는 중' 글자와 배경이 맡는다. 줄이 단추 · 옆에 이름 글자라 숨김.
+                GroupPhotoBadge(name: group.name ?? "그룹", url: GroupPhoto.url(path: group.photoPath), size: 28, decorative: true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(group.name ?? "그룹")
                         .font(.subheadline.weight(.semibold))
@@ -691,7 +703,8 @@ private struct GroupFindSection: View {
                             state: rowState(for: item),
                             enabled: !state.actionInFlight && store.joinGroupBlockedReason == nil,
                             onReport: store.offersGroupNameReport(teamID: item.teamId)
-                                ? { store.sendGroupReport(.groupName(teamID: item.teamId), reason: $0) } : nil
+                                ? { store.sendGroupReport(.groupName(teamID: item.teamId), reason: $0) } : nil,
+                            photoURL: GroupPhoto.url(path: item.photoPath)
                         ) {
                             Task { @MainActor in await store.submitGroupJoinPublic(item.teamId) }
                         }
@@ -722,14 +735,14 @@ private struct PublicGroupRow: View {
     var enabled: Bool = true
     /// 우클릭 [그룹 이름 신고하기 ▸ 사유](GR-09). nil 이면 메뉴가 없다(내 그룹 · 문이 닫힘 · 서버에 함수 없음).
     var onReport: ((ContentReportReason) -> Void)? = nil
+    /// 그룹 사진 주소(`team_public_list.photo_path` — 0.4.3 그룹 사진 보기). nil 이면 첫 글자 네모(이름 가린 줄은 빈 네모).
+    var photoURL: URL? = nil
     let action: () -> Void
 
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: "person.3.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(CheckTheme.accent)
-                .frame(width: 20)
+            // 그룹 표지. 이름 가린 줄도 숨김(CONTRACT §8-7-4 — 사진 신고는 0.4.4 의 우클릭이 맡는다).
+            GroupPhotoBadge(name: item.name ?? "", url: photoURL, size: 28, decorative: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name ?? "그룹")
                     .font(.subheadline.weight(.semibold))
@@ -870,14 +883,13 @@ struct GroupInvitePreviewSlot: View {
     var body: some View {
         HStack(spacing: 6) {
             if let preview, preview.isAlreadyMember {
-                Image(systemName: "person.crop.circle.badge.checkmark")
-                    .font(.system(size: 11, weight: .semibold))
+                // 그룹 표지(옆 글에 "그룹 <이름>"이 보여 숨김).
+                GroupPhotoBadge(name: preview.name ?? "그룹", url: preview.photoURL, size: 18, decorative: true)
                 Text("\(GroupScreenCopy.alreadyMemberLine) · \(GroupScreenCopy.previewLine(preview))")
                     .font(.caption.weight(.medium))
                     .lineLimit(1)
             } else if let preview, preview.canJoin {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                GroupPhotoBadge(name: preview.name ?? "그룹", url: preview.photoURL, size: 18, decorative: true)
                 Text(GroupScreenCopy.previewLine(preview))
                     .font(.caption.weight(.medium))
                     .lineLimit(1)
@@ -1014,9 +1026,8 @@ private struct JoinedGroupCard: View {
         let showsWork = GroupPrefField.showWork.isOn(group?.prefs)
         VStack(spacing: 12) {
             VStack(spacing: 4) {
-                Image(systemName: "hand.wave.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(CheckTheme.working)
+                // 카드 머리 = 들어온 그룹의 표지(바로 아래 제목에 이름이 보여 숨김). 제목 문장 안에는 넣지 않는다(CONTRACT §8-3 ③).
+                GroupPhotoBadge(name: group?.name ?? "그룹", url: GroupPhoto.url(path: group?.photoPath), size: 44, decorative: true)
                 Text(GroupScreenCopy.joinedTitle(group?.name))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(CheckTheme.primaryText)
@@ -1245,31 +1256,48 @@ private struct GroupRosterRow: View {
         let actions = store.groupMemberActions(for: member)
         let expanded = store.groupState.expandedMemberID == member.userId && !actions.isEmpty
         VStack(alignment: .leading, spacing: 6) {
-            Button {
-                if !actions.isEmpty { store.toggleGroupMemberRow(member.userId) }
-            } label: {
-                HStack(spacing: 9) {
-                    CheckAvatarView(name: member.displayName ?? "?", userID: member.userId,
-                                    avatarURL: member.avatarUrl.flatMap(URL.init(string:)), size: 24,
-                                    characterHint: member.character)
-                    Text(member.displayName ?? "알 수 없는 사람")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                    if member.userId == store.session?.userID {
-                        Text("나").font(.caption2.weight(.bold)).foregroundStyle(CheckTheme.accent)
+            // 왼쪽(얼굴 · 이름 · '나' · 역할)은 사람 프로필 카드 열기, 오른쪽 chevron 은 따로 둔 관리 단추 펼치기(2026-12-05 인계 3-2 —
+            // 단추 안에 단추를 넣지 않는다). 펼친 줄은 그대로다.
+            HStack(spacing: 9) {
+                Button {
+                    store.openPersonProfile(
+                        userID: member.userId, at: .screen(store.personProfileCurrentGroupReturn),
+                        seed: PersonProfileSeed(name: member.displayName, avatarURL: member.avatarUrl.flatMap(URL.init(string:)),
+                                                character: member.character)
+                    )
+                } label: {
+                    HStack(spacing: 9) {
+                        CheckAvatarView(name: member.displayName ?? "?", userID: member.userId,
+                                        avatarURL: member.avatarUrl.flatMap(URL.init(string:)), size: 24,
+                                        characterHint: member.character)
+                        Text(member.displayName ?? "알 수 없는 사람")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(CheckTheme.primaryText)
+                            .lineLimit(1)
+                        if member.userId == store.session?.userID {
+                            Text("나").font(.caption2.weight(.bold)).foregroundStyle(CheckTheme.accent)
+                        }
+                        Spacer(minLength: 6)
+                        GroupRoleChip(role: member.role)
                     }
-                    Spacer(minLength: 6)
-                    GroupRoleChip(role: member.role)
-                    if !actions.isEmpty {
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(PersonProfileCopy.openProfile(member.displayName ?? "알 수 없는 사람"))
+                if !actions.isEmpty {
+                    Button {
+                        store.toggleGroupMemberRow(member.userId)
+                    } label: {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(CheckTheme.secondaryText)
+                            .frame(width: 16, height: 24)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(expanded ? "관리 단추 접기" : "관리 단추 펼치기")
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             if expanded {
                 if let confirm = store.groupState.pendingConfirm, confirm == .kick(userID: member.userId)
                     || confirm == .transfer(userID: member.userId) {

@@ -79,7 +79,7 @@ struct GroupPickerTests {
         #expect(!menu.contains("GroupSwitcherBar"))
         #expect(!menu.contains("switcherChromeHeight"))
         #expect(!screens.contains("struct GroupSwitcherBar"))
-        #expect(menu.contains("GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen)"))
+        #expect(menu.contains("GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen, photoURL: GroupPhoto.url(path: store.selectedGroup?.photoPath))"))
         #expect(menu.contains("GroupCardHeaderButtons(store: store)"))
     }
 }

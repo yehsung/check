@@ -91,7 +91,11 @@ object StubPeople {
  * 상태 있는 스텁 서버. 데모 시각(2026-09-17 14:05 KST) 하루 안의 대화: 한결 셋(받은 둘 · 보낸 하나) + 찌르기 하나, 소라 하나.
  * `send_message` 를 받으면 그 글을 다음 이력에 싣는다.
  */
-class DeviceStubServer(private val now: SwiftDate) {
+class DeviceStubServer(
+    private val now: SwiftDate,
+    /** 〔프로필 12-05〕 먼저 답할 요청(그룹 모드 시험이 덧붙인다 — null 이면 아래 표로). 기본 없음 = 지금 그대로. */
+    private val extra: ((StubCall) -> Pair<Int, String>?)? = null,
+) {
     val calls = CopyOnWriteArrayList<StubCall>()
     private val sent = CopyOnWriteArrayList<Pair<String, String>>() // (상대, 본문)
 
@@ -126,7 +130,7 @@ class DeviceStubServer(private val now: SwiftDate) {
     }
 
     /** (상태, 본문). 모르는 요청은 404 PGRST202 — 스토어가 옛 서버처럼 조용히 접어야 한다. */
-    fun respond(call: StubCall): Pair<Int, String> = when {
+    fun respond(call: StubCall): Pair<Int, String> = extra?.invoke(call) ?: when {
         call.path == "/auth/v1/token" -> 200 to """{"access_token":"${jwt(StubPeople.ME)}","refresh_token":"r1","user":{"id":"${StubPeople.ME}"}}"""
         call.path == "/rest/v1/memberships" -> 200 to """[{"team_id":"d0000000-0000-4000-8000-000000007ea1","role":"member","teams":{"name":"아잉 데모팀","weekly_goal_hours":40}}]"""
         call.rpc == "client_release" -> 200 to """{"status":"ok","platform":"android","min_build":1,"latest_build":1}"""

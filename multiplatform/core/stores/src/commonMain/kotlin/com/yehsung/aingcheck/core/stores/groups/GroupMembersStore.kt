@@ -30,6 +30,13 @@ class GroupMembersStore(groups: GroupsStore, teamID: String) : GroupScopedStore(
     var loadState: GroupLoadState by mutableStateOf(GroupLoadState.Idle)
         private set
 
+    /**
+     * 〔다음 판 · 프로필 12-05〕 명단을 이 기기가 받은 시각(`load()` 가 `ok` 로 끝난 순간의 시계 값). 프로필 시트가 board 줄을 지금 탭 어댑터
+     * (`NowBoardAdapter.member(row, fetchedAt, me)`)에 넣을 때 `fetchedAt` 으로 쓴다 — 지금 탭의 `teamFetchedAt` 과 같은 뜻이다.
+     */
+    var loadedAt: com.yehsung.aingcheck.core.wire.SwiftDate? by mutableStateOf(null)
+        private set
+
     /** 일 하는 중인 사람 id. */
     var busyUserIDs: Set<String> by mutableStateOf(emptySet())
         private set
@@ -70,6 +77,7 @@ class GroupMembersStore(groups: GroupsStore, teamID: String) : GroupScopedStore(
             when (board?.status) {
                 RPCStatus.ok -> {
                     members = GroupRosterOrder.sorted(board.members.orEmpty())
+                    loadedAt = context.clock.now()
                     loadState = GroupLoadState.Loaded
                 }
                 RPCStatus.notMember -> {

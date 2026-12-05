@@ -3,6 +3,7 @@
 // ShellTabBarRules 의 [Dest.TeamChat] 줄(1:1 대화와 같다). 앱 모델이 없는 셸 시험(GroupNavDeps.app == null)은 자리표시 그대로.
 package com.yehsung.aingcheck.android.screens.groupchat
 
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,7 +29,7 @@ internal fun NavGraphBuilder.teamChatEntries(deps: GroupNavDeps) {
     shellScreen<Dest.TeamChat> { entry ->
         val teamId = entry.toRoute<Dest.TeamChat>().teamId
         val store = deps.app?.phone?.teamChat
-        if (store == null) PlaceholderScreen("그룹 대화방", OWNER, detail = teamId) else TeamChatRoomEntry(store, teamId, deps.back)
+        if (store == null) PlaceholderScreen("그룹 대화방", OWNER, detail = teamId) else TeamChatRoomEntry(store, teamId, deps.back, deps.profile)
     }
 }
 
@@ -37,7 +38,7 @@ internal fun NavGraphBuilder.teamChatEntries(deps: GroupNavDeps) {
  * 5MB 상한은 스토어). 못 읽었으면 빈 자료로 넘겨 '사진을 읽지 못했어요'를 세운다.
  */
 @Composable
-fun TeamChatRoomEntry(store: TeamChatStore, teamId: String, back: () -> Unit) {
+fun TeamChatRoomEntry(store: TeamChatStore, teamId: String, back: () -> Unit, profile: PersonProfileDeps? = null) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -49,7 +50,7 @@ fun TeamChatRoomEntry(store: TeamChatStore, teamId: String, back: () -> Unit) {
             store.preparePhoto(data ?: ByteArray(0), teamId)
         }
     }
-    TeamChatRoomScreen(store, teamId, onBack = back, onPickPhoto = {
+    TeamChatRoomScreen(store, teamId, onBack = back, profile = profile, onPickPhoto = {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     })
 }

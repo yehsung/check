@@ -5,6 +5,10 @@
 package com.yehsung.aingcheck.core.stores.messages
 
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileActions
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
@@ -154,5 +158,72 @@ class GroupProfileReportTest {
         assertFalse(me.submitProfileReport(myID.uppercase(), ContentReportReason.spam, "", alsoBlock = true))
         advanceUntilIdle()
         assertEquals(emptyList(), order(h2))
+    }
+
+    // ---------------------------------------------------------------- 〔다음 판 · 프로필 12-05〕 프로필 시트(PersonProfileActions)
+
+    // 없으면: 프로필 시트가 다른 길로 신고해 순서(신고 ok 뒤 차단)가 어긋나거나, 연 자리마다 다른 알림(인계 §4 표)이 틀린다.
+    @Test
+    fun profileSheetUsesTheSameReportPath(): Unit = runTest {
+        val (h, store) = make()
+        val members = PersonProfileActions.report(store, null, PersonProfileOrigin.Members, "g-1", peer, "구름", ContentReportReason.spam, "", andBlock = true)
+        advanceUntilIdle()
+        assertEquals(PersonProfileActions.Close("신고를 받았어요 · 운영자가 확인해요"), members, "그룹원 · 지금 · 명단 · 순위는 연 화면에 한 줄")
+        assertEquals(listOf("report_target", "block_user"), order(h))
+        assertTrue(store.isHiddenByBlock(peer))
+
+        // 1:1 머리: 한 줄 없이(대화 화면이 이미 그린다) · 차단이면 목록으로 나간다 · 신고만이면 머문다.
+        val (_, dm) = make()
+        assertEquals(PersonProfileActions.Close(null, leave = true),
+            PersonProfileActions.report(dm, null, PersonProfileOrigin.Conversation, null, peer, "구름", ContentReportReason.spam, "", andBlock = true))
+        val (_, dmOnly) = make()
+        assertEquals(PersonProfileActions.Close(null, leave = false),
+            PersonProfileActions.report(dmOnly, null, PersonProfileOrigin.Conversation, null, peer, "구름", ContentReportReason.spam, "", andBlock = false))
+
+        // 거절된 신고: 시트에 남고(null) 차단하지 않는다.
+        val (h3, refused) = make(reportTarget = Reply.Json("""{"status":"rate_limit","code":"REPORT_RATE_LIMIT"}"""))
+        assertNull(PersonProfileActions.report(refused, null, PersonProfileOrigin.Members, "g-1", peer, "구름", ContentReportReason.spam, "", andBlock = true))
+        advanceUntilIdle()
+        assertEquals(listOf("report_target"), order(h3))
+        assertFalse(refused.isHiddenByBlock(peer))
+
+        // 차단만(확인 시트 뒤): 그룹원 길은 한 줄 없음 · 1:1 머리는 목록으로.
+        val (h4, blockOnly) = make()
+        assertEquals(PersonProfileActions.Close(null), PersonProfileActions.block(blockOnly, null, PersonProfileOrigin.Roster, "g-1", peer, "구름"))
+        advanceUntilIdle()
+        assertEquals(listOf("block_user"), order(h4))
+        val (_, dmBlock) = make()
+        assertEquals(PersonProfileActions.Close(null, leave = true), PersonProfileActions.block(dmBlock, null, PersonProfileOrigin.Conversation, null, peer, "구름"))
+    }
+
+    // 없으면: 대화방에서 [신고하고 차단]이 신고 결과를 기다리지 않고 방 차단을 보내거나(서버가 신고를 버린다), 거절된 신고 뒤에도 방에서 그 사람을 걷는다.
+    @Test
+    fun roomProfileReportBlocksThroughTheRoomOnlyAfterOk(): Unit = runTest {
+        for (ok in listOf(true, false)) {
+            val (h, store) = make(reportTarget = Reply.Json(if (ok) """{"status":"ok","report_id":"r-9"}""" else """{"status":"invalid"}"""))
+            advanceUntilIdle()
+            val groups = GroupsStore(h.context, h.storeScope)
+            val room = TeamChatStore(h.context, groups, h.storeScope)
+            assertTrue(room.gateOpen, "시험 조립: 대화방 문이 열려 있어야 한다")
+            val close = PersonProfileActions.report(store, room, PersonProfileOrigin.TeamChat, "g-1", peer, "구름", ContentReportReason.spam, "", andBlock = true)
+            advanceUntilIdle()
+            if (ok) {
+                assertEquals(PersonProfileActions.Close(null), close, "방 차단은 방 알림 한 줄만(시트 쪽 한 줄 없음)")
+                assertEquals(listOf("report_target", "block_user"), order(h))
+                assertEquals("구름 님을 차단했어요", room.notice, "방 알림 한 줄")
+            } else {
+                assertNull(close)
+                assertEquals(listOf("report_target"), order(h), "거절된 신고 뒤에 방 차단을 보냈다")
+                assertNull(room.notice)
+            }
+        }
+        // 신고만(차단 없음)은 방에서도 '신고를 받았어요' 한 줄.
+        val (h, store) = make()
+        advanceUntilIdle()
+        val room = TeamChatStore(h.context, GroupsStore(h.context, h.storeScope), h.storeScope)
+        assertEquals(PersonProfileActions.Close("신고를 받았어요 · 운영자가 확인해요"),
+            PersonProfileActions.report(store, room, PersonProfileOrigin.TeamChat, "g-1", peer, "구름", ContentReportReason.spam, "", andBlock = false))
+        advanceUntilIdle()
+        assertEquals(listOf("report_target"), order(h))
     }
 }

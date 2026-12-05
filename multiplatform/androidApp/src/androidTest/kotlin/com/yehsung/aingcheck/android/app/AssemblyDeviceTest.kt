@@ -29,6 +29,7 @@ import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.RouteRequest
 import com.yehsung.aingcheck.android.screens.account.DefaultAndroidAccountCleanup
 import com.yehsung.aingcheck.android.screens.messages.DeviceStubServer
+import com.yehsung.aingcheck.android.screens.messages.StubCall
 import com.yehsung.aingcheck.android.screens.messages.StubPeople
 import com.yehsung.aingcheck.android.screens.now.NowTags
 import com.yehsung.aingcheck.android.shell.AingShell
@@ -81,10 +82,10 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /** 조립 앱 한 벌(스텁 서버 · 폰 앱 모델 · 화면 의존). 깃발은 [duelsEnabled] 하나로만 바꾼다. */
-class AssembledStubApp(filesDir: File, duelsEnabled: Boolean) {
+class AssembledStubApp(filesDir: File, duelsEnabled: Boolean, extra: ((StubCall) -> Pair<Int, String>?)? = null) {
     val clock = SessionClock.fixed(SessionClock.demoInstant)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    val server = DeviceStubServer(clock.now())
+    val server = DeviceStubServer(clock.now(), extra)
     private val prefs = object : KeyValueStore {
         val values = HashMap<String, Any>()
         override fun getString(key: String) = values[key] as? String

@@ -26,6 +26,11 @@ data class MeStageSpec(
     val characterId: String,
     val mood: CharacterMood?,
     val artSize: Dp = CharacterStageMetrics.artSize,
+    /**
+     * 〔다음 판 · 프로필 12-05〕 발밑 빛을 그릴까. 기본은 켬(나 탭 · 캐릭터 고르기 · Windows · 기존 스냅숏 그대로). 사람 프로필은 근무 중 · 끊김에만 빛을
+     * 켜고 쉬는 중 · 숨김 · 정지 · 차단 · 같은 그룹 아님은 끈다(아이폰 프로필 무대와 같다 — 인계 1-2 #2).
+     */
+    val floor: Boolean = true,
 ) {
     /** 칸 폭 = 그림 + 6(iOS `frame(width: artSize + 6)`). */
     val slotWidth: Dp get() = artSize + 6.dp
@@ -41,6 +46,6 @@ object MeStageDefaults {
     /** 정지 무대(초상). 그림은 [LocalScreenArt] 창구에서 받는다(시험은 저장소 원본을 동기로 넘긴다). */
     val Static: MeStageContent = { spec, modifier ->
         val art = LocalScreenArt.current.stage(spec.characterId, spec.mood, spec.artSize)
-        CharacterStage(art = art, mood = spec.mood, modifier = modifier, artSize = spec.artSize)
+        CharacterStage(art = art, mood = spec.mood, modifier = modifier, artSize = spec.artSize, floor = spec.floor)
     }
 }

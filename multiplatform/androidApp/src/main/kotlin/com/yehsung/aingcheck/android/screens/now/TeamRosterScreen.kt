@@ -2,7 +2,8 @@
 //
 // 우리 팀 전체 명단(지금 탭 [전체 보기] → push). 값과 정렬은 core 쪽 [NowTeamRosterRules] 다 — 이 화면은 그리기만 한다. 정본은 iOS 다(양쪽 폰이 같아야 한다).
 // 값은 지금 탭이 받아 둔 것을 읽는다. 이 화면 때문에 도는 주기 조회는 없다 — 1분마다 다시 그리는 것은 폰이 세는 시간뿐이고, 서버는 기존 60초 주기와 당겨서 새로고침만 부른다.
-// 읽기 전용이다 — 맥 팀 카드처럼 말 거는 입구가 없다(차단한 사람의 얼굴을 눌러 대화가 열리는 길도 그래서 없다).
+// 〔다음 판 · 프로필 12-05〕 줄을 누르면 그 사람 프로필 시트만 열린다(폰 조립이 [profile] 을 넣고 그룹 문이 열렸을 때 — 내 줄도). 대화는 프로필의
+// [메시지 보내기]를 거쳐서만 열리고, 내가 차단한 사람은 프로필에서 '차단한 사람' 모양(메시지 단추 없음)으로 걸러진다. 이 화면에 말 거는 단추는 없다.
 //
 // 〔판 10 · WP-06〕 group 모드: 머리 글자는 고른 그룹 이름, 재료는 그 그룹 `team_status_board`. 이 그룹에 근무를 보이지 않는 그룹원(보이기 끔 · 차단 사이 ·
 // 정지)은 이름 · 얼굴만 — 주간 시간 · 막대 · 경과 줄이 없다(A-13, NowTeamRosterRow.workVisible).
@@ -10,6 +11,17 @@
 // 경과 · 상태메시지 · 사진 없음). 정지된 내 줄은 그대로. 판정은 [TeamRosterRowRules] 한 곳(값은 NowTeamRosterRow).
 package com.yehsung.aingcheck.android.screens.now
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileText
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileTags
+import com.yehsung.aingcheck.ui.screens.profile.canOpen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,11 +113,21 @@ internal object TeamRosterRowRules {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TeamRosterScreen(store: NowStore, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun TeamRosterScreen(store: NowStore, onBack: () -> Unit, modifier: Modifier = Modifier, profile: PersonProfileDeps? = null) {
     val colors = AingTheme.colors
     val now = rememberNow(store.context.clock, everySeconds = 60)
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+    var profileFor by remember { mutableStateOf<PersonProfileRequest?>(null) }
+    var profileNotice by remember { mutableStateOf<String?>(null) }
+    val open: ((NowTeamRosterRow) -> Unit)? = if (profile != null && store.groupsOpen) {
+        { row ->
+            if (profile.canOpen(row.id, store.groupsOpen)) {
+                profileNotice = null
+                profileFor = PersonProfileRequest(row.id, row.name, PersonProfileOrigin.Roster, store.boardGroupID, avatarURL = row.avatarURL?.absoluteString)
+            }
+        }
+    } else null
     Column(modifier.fillMaxSize().background(colors.background).testTag(TeamRosterTags.SCREEN)) {
         // 〔WP-19〕 이름을 모르는 그룹은 '이 그룹'(문이 열렸을 때 — DV-09). legacy 는 판 9 '우리 팀'.
         TeamRosterTopBar(onBack, if (store.isGroupMode) store.membership?.teamName ?: NowText.ourLabel(store.groupsOpen) else NowText.ourTeam)
@@ -122,10 +144,20 @@ fun TeamRosterScreen(store: NowStore, onBack: () -> Unit, modifier: Modifier = M
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 // 내용이 짧아도(빈 화면 · 실패) 화면 전체에서 당겨지게 스크롤 칸이 높이를 다 쓴다.
                 Column(Modifier.widthIn(max = READABLE_WIDTH).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8)) {
-                    TeamRosterBody(store, now)
+                    profileNotice?.let {
+                        InlineNotice(it, NoticeKind.Info, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp).testTag(PersonProfileTags.NOTICE))
+                    }
+                    TeamRosterBody(store, now, open)
                 }
             }
         }
+    }
+    val request = profileFor
+    if (profile != null && request != null) {
+        PersonProfileHost(profile, request, onDone = { line ->
+            profileFor = null
+            if (line != null) profileNotice = line
+        })
     }
 }
 
@@ -149,7 +181,7 @@ private fun TeamRosterTopBar(onBack: () -> Unit, title: String = NowText.ourTeam
 }
 
 @Composable
-private fun TeamRosterBody(store: NowStore, now: SwiftDate) {
+private fun TeamRosterBody(store: NowStore, now: SwiftDate, onOpen: ((NowTeamRosterRow) -> Unit)? = null) {
     if (store.hasNoTeam) {
         EmptyStateView(sf("person.2", AppIcon.Group), NowText.noTeamTitle, NowText.teamRosterNoTeamBody, modifier = Modifier.padding(horizontal = AingDimens.sideMargin))
     } else {
@@ -158,13 +190,13 @@ private fun TeamRosterBody(store: NowStore, now: SwiftDate) {
             NowLoadState.failed -> TeamRosterCard(Modifier.padding(top = 8.dp)) {
                 LoadFailureRow(NowText.rosterUnavailable(store.groupsOpen), store.isRefreshing, retry = { store.refresh() })
             }
-            NowLoadState.loaded -> TeamRosterLoaded(store, now)
+            NowLoadState.loaded -> TeamRosterLoaded(store, now, onOpen)
         }
     }
 }
 
 @Composable
-private fun TeamRosterLoaded(store: NowStore, now: SwiftDate) {
+private fun TeamRosterLoaded(store: NowStore, now: SwiftDate, onOpen: ((NowTeamRosterRow) -> Unit)? = null) {
     val colors = AingTheme.colors
     // 받아 둔 명단 위로 새로고침이 실패했다 — 값은 두고, 낡았을 수 있다는 것만 말한다(지금 탭과 같은 띠).
     store.notice?.let { InlineNotice(it, NoticeKind.Warning, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
@@ -180,8 +212,8 @@ private fun TeamRosterLoaded(store: NowStore, now: SwiftDate) {
             Text(NowText.rosterEmpty(store.groupsOpen), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
         }
     } else {
-        TeamRosterGroup(NowText.teamRosterWorking, roster.working, now)
-        TeamRosterGroup(NowText.teamRosterResting, roster.resting, now)
+        TeamRosterGroup(NowText.teamRosterWorking, roster.working, now, onOpen)
+        TeamRosterGroup(NowText.teamRosterResting, roster.resting, now, onOpen)
     }
 }
 
@@ -196,14 +228,14 @@ private fun TeamRosterCard(modifier: Modifier = Modifier, content: @Composable (
 
 /** 한 묶음(절 머리 "근무 중 · 4명" + 카드 한 장). 비었으면 머리도 없다. */
 @Composable
-private fun TeamRosterGroup(title: String, rows: List<NowTeamRosterRow>, now: SwiftDate) {
+private fun TeamRosterGroup(title: String, rows: List<NowTeamRosterRow>, now: SwiftDate, onOpen: ((NowTeamRosterRow) -> Unit)? = null) {
     if (rows.isEmpty()) return
     val colors = AingTheme.colors
     SectionHeader(title, NowText.peopleCount(rows.size))
     Column(Modifier.padding(horizontal = AingDimens.sideMargin).fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius))) {
         rows.forEachIndexed { index, row ->
             key(row.id) {
-                TeamRosterRow(row, now)
+                TeamRosterRow(row, now, onOpen?.let { { it(row) } })
                 if (index < rows.size - 1) HorizontalDivider(Modifier.padding(start = 64.dp), thickness = AingDimens.hairline, color = colors.separator)
             }
         }
@@ -214,14 +246,22 @@ private fun TeamRosterGroup(title: String, rows: List<NowTeamRosterRow>, now: Sw
  * 명단 한 줄: 얼굴(근무 초록 · 끊김 앰버 · 쉬면 점 없음) · 이름 뒤 센터 · '나' · 오른쪽 주간 누적 / 상태메시지 · 경과(또는 끊김) / 목표 막대.
  * 큰 글자에서는 얼굴 옆 좁은 칸에 두면 "주 13시간 10분"이 줄을 민다 — 첫 줄은 얼굴 · 이름, 나머지는 아랫줄에 카드 폭 전부를 쓴다.
  * 톡백은 줄을 한 덩이로 [NowTeamRosterRow.spokenSummary] 만 읽는다(testTag 는 지워지지 않게 clearAndSetSemantics 왼쪽에 둔다).
+ * 〔프로필 12-05〕 [onOpen] 이 있으면 누름 의미(버튼 · '프로필 보기')를 **블록 안에** 넣는다 — 블록 밖 clickable 의 의미는 지워져 톡백이 누르지 못한다.
  */
 @Composable
-internal fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate) {
+internal fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate, onOpen: (() -> Unit)? = null) {
     val stacked = LocalDensity.current.fontScale >= TeamRosterLayout.STACK_FONT_SCALE
     val presence = TeamRosterRowRules.presence(row)
     val rowModifier = Modifier.fillMaxWidth()
         .testTag(TeamRosterTags.row(row.id))
-        .clearAndSetSemantics { contentDescription = row.spokenSummary(now) }
+        .clearAndSetSemantics {
+            contentDescription = row.spokenSummary(now)
+            if (onOpen != null) {
+                role = Role.Button
+                onClick(label = PersonProfileText.openHint) { onOpen(); true }
+            }
+        }
+        .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
         .padding(horizontal = 16.dp, vertical = 10.dp)
     if (stacked) {
         Column(rowModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {

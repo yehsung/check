@@ -1,0 +1,165 @@
+// 〔다음 판 · 프로필 12-05〕 프로필 시트 몸통 스냅숏(Roborazzi 판정 — ScreenSnapshots). 골든: ui/snapshots/screens/profile/android/.
+// 장면 일곱(근무 중 · 쉬는 중 · 끊김 · 근무 숨김 · 정지 · 차단 · 나) × 밝음 · 어두움 + 근무 중 큰 글자(1.3). 무대는 정지 초상(MeStageDefaults.Static).
+// 모델은 판정 한 곳(PersonProfileRules.model)에서 만든다 — 시트가 판정을 그대로 그리는지 본다. 음성 기준선은 한 칸만 다른 입력(이번 주 시간 · 이름 한 글자).
+package com.yehsung.aingcheck.ui.screens.profile
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.yehsung.aingcheck.core.session.app.SessionClock
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileBlocks
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileContext
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileInput
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileLoad
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileModel
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileMyGroup
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileRules
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileShape
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileWork
+import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.core.wire.models.PersonCard
+import com.yehsung.aingcheck.core.wire.models.PersonRankRow
+import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
+import com.yehsung.aingcheck.core.wire.models.WorkStatus
+import com.yehsung.aingcheck.ui.screens.me.MeStageDefaults
+import com.yehsung.aingcheck.ui.screens.session.kit.ScreenArt
+import com.yehsung.aingcheck.ui.screens.session.kit.ScreenFrame
+import com.yehsung.aingcheck.ui.screens.session.kit.ScreenSnapshots
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w360dp-h800dp-xhdpi")
+class PersonProfileSnapshotTest {
+    private val art = ScreenArt.bundledOnly()
+    private val now = SessionClock.demoInstant
+    private fun ago(seconds: Int): SwiftDate = now.addingTimeInterval(-seconds.toDouble())
+
+    private fun member(
+        id: String = "u-2",
+        name: String = "민지",
+        working: Boolean = true,
+        seenAgo: Int = 10,
+        week: Long = 13 * 3_600L + 20 * 60L,
+        visible: Boolean = true,
+        suspended: Boolean = false,
+        role: String? = "deputy",
+    ) = TeamMemberStatus(
+        id = id, name = name, status = if (working) WorkStatus.working else WorkStatus.offWork,
+        updatedAt = ago(seenAgo), currentSessionStartedAt = if (working) ago(2 * 3_600 + 13 * 60) else null,
+        weeklyDurationSeconds = week, todayDurationSeconds = 3 * 3_600L, lastSeenAt = ago(seenAgo),
+        workVisible = visible && !suspended, role = role, character = "fox", statusMessage = "오늘은 발표 준비 중이에요",
+        center = "seoul", suspended = suspended,
+    )
+
+    private val groups = listOf(
+        PersonProfileMyGroup("g-a", "새벽반", weeklyGoalHours = 40),
+        PersonProfileMyGroup("g-b", "독서 모임"),
+        PersonProfileMyGroup("g-c", "러닝 크루"),
+    )
+
+    private fun model(
+        userID: String = "u-2",
+        member: TeamMemberStatus? = member(),
+        blocked: Boolean = false,
+    ): PersonProfileModel = PersonProfileRules.model(
+        PersonProfileInput(
+            userID = userID, myUserID = "me", origin = PersonProfileOrigin.Members, gateOpen = true, deleted = false,
+            fallbackName = "민지", context = PersonProfileContext.Group("g-a"),
+            boardLoad = PersonProfileLoad.Loaded, member = member, fetchedAt = now, presenceAt = now,
+            blocks = PersonProfileBlocks(true, false, false, if (blocked) setOf(userID) else emptySet(), emptySet()),
+            rankLoad = PersonProfileLoad.Loaded,
+            rankRows = listOf("u-1", "u-2", "me", "u-4", "u-5").mapIndexed { i, id -> PersonRankRow(PersonCard(userId = id), 0, (i + 1).toLong()) },
+            goalHours = 40, myGroups = groups, directoryTeamIDs = setOf("g-a", "g-c"), inDirectory = true, now = now,
+        ),
+    )
+
+    private fun scene(dark: Boolean, model: PersonProfileModel, userID: String = "u-2", fontScale: Float? = null): @Composable () -> Unit = {
+        ScreenSnapshots.Frame(dark, art, null) {
+            val body: @Composable () -> Unit = { PersonProfileContent(model, userID, MeStageDefaults.Static, fillsHeight = true) }
+            if (fontScale == null) {
+                body()
+            } else {
+                val d = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) { body() }
+            }
+        }
+    }
+
+    /** 밝음 · 어두움을 둘 다 잰다(기록 실행은 판마다 실패로 끝나므로 둘 다 돈 뒤 첫 실패를 던진다 — 어두움이 기록되지 않는 일이 없게). */
+    private fun check(name: String, model: PersonProfileModel, other: PersonProfileModel, userID: String = "u-2", fontScale: Float? = null) {
+        val failures = mutableListOf<Throwable>()
+        for (dark in listOf(false, true)) {
+            if (fontScale != null && dark) continue
+            val suffix = if (dark) "dark" else "light"
+            runCatching {
+                ScreenSnapshots.check(
+                    "screens/profile", "profile-$name-$suffix", ScreenFrame.Phone, art,
+                    scene(dark, model, userID, fontScale), scene(dark, other, userID, fontScale),
+                )
+            }.exceptionOrNull()?.let { failures += it }
+        }
+        failures.firstOrNull()?.let { throw it }
+    }
+
+    @Test
+    fun working() {
+        val m = model()
+        assertEquals(PersonProfileWork.Working, m.work)
+        check("working", m, model(member = member(week = 12 * 3_600L)))
+    }
+
+    @Test
+    fun workingLargeText() {
+        check("working-large", model(), model(member = member(week = 12 * 3_600L)), fontScale = 1.3f)
+    }
+
+    @Test
+    fun resting() {
+        val m = model(member = member(working = false))
+        assertEquals(PersonProfileWork.Resting, m.work)
+        check("resting", m, model(member = member(working = false, week = 12 * 3_600L)))
+    }
+
+    @Test
+    fun stale() {
+        val m = model(member = member(seenAgo = 600))
+        assertEquals(PersonProfileWork.Stale, m.work)
+        check("stale", m, model(member = member(seenAgo = 600, week = 12 * 3_600L)))
+    }
+
+    @Test
+    fun hidden() {
+        val m = model(member = member(visible = false))
+        assertEquals(PersonProfileWork.Hidden, m.work)
+        check("hidden", m, model(member = member(visible = false, name = "민주")))
+    }
+
+    @Test
+    fun suspended() {
+        val m = model(member = member(suspended = true))
+        assertEquals(PersonProfileShape.Suspended, m.shape)
+        check("suspended", m, model(member = member(suspended = true, name = "민주")))
+    }
+
+    @Test
+    fun blocked() {
+        val m = model(blocked = true)
+        assertEquals(PersonProfileShape.Blocked, m.shape)
+        check("blocked", m, model(blocked = true, member = member(name = "민주")))
+    }
+
+    @Test
+    fun me() {
+        val m = model(userID = "me", member = member(id = "me", name = "새벽"))
+        assertEquals(PersonProfileShape.Me, m.shape)
+        check("me", m, model(userID = "me", member = member(id = "me", name = "새벽", week = 12 * 3_600L)), userID = "me")
+    }
+}

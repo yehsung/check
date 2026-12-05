@@ -66,6 +66,7 @@ import com.yehsung.aingcheck.ui.screens.messages.LocalOpenFeedback
 import com.yehsung.aingcheck.core.stores.messages.ReportRoute
 import com.yehsung.aingcheck.ui.screens.messages.MessagesReportTarget
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsPersonDeps
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsScreenRules
 import com.yehsung.aingcheck.ui.shop.MeCakeGiftReopenRow
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -150,6 +151,27 @@ fun TabsNavHost(
     // 〔판 10 · WP-10〕 게임 탭 대결 순위 [전체 | 내 그룹] 의 재료(순위 스위치 한 벌 — 순위 탭 스토어 것). 없으면(자리표시 조립) 칸을 그리지 않는다.
     // 〔판 10 · WP-17〕 정지된 계정의 신고 시트 [제보하기] → 나 탭 제보(LocalOpenFeedback — 세 신고 시트가 읽는다).
     val openFeedback: () -> Unit = { openRoute(AingRoute.Feedback(null)) }
+    // 〔다음 판 · 프로필 12-05〕 프로필 시트 재료 한 벌(이동 람다는 navController 가 있는 여기서 한 번 만든다 — 인계 3절 '배선').
+    // [메시지 보내기]는 다른 탭(지금 · 명단 · 그룹원 · 순위)에서 메시지 탭을 뿌리부터, 메시지 탭 안 대화방은 [chatNav] 가 그 위에 쌓기로 바꾼다.
+    // [내 프로필 고치기]는 나 탭 '프로필' 화면(나 탭 '내 그룹' 줄과 같은 탭 옮겨 쌓기 · 폰 라우터 고른 탭도 함께).
+    val profile: PersonProfileDeps? = remember(app, navController) {
+        app?.let { a ->
+            val p = a.phone
+            PersonProfileDeps(
+                messages = p.messages,
+                groups = a.groups,
+                openConversation = { peer -> AingRoute.safeId(peer)?.let { id -> openRoute(AingRoute.Message(id)) } },
+                openMyProfile = {
+                    ShellNavigator(navController).openInTab(AingTab.ME, Dest.Profile)
+                    p.tabDidChange(RouteTargets.tab(AingTab.ME))
+                },
+                stage = { spec, m -> AingStage(spec.characterId, spec.mood, m, artSize = spec.artSize, floor = spec.floor) },
+                now = p.now,
+                rankings = p.rankings,
+                teamChat = p.teamChat,
+            )
+        }
+    }
     CompositionLocalProvider(
         LocalShellBars provides shellBars, LocalDuelRankScope provides app?.let { it.phone.rankings.switches }, LocalOpenFeedback provides openFeedback,
     ) {
@@ -158,9 +180,9 @@ fun TabsNavHost(
         // [전체 보기]: 빠르게 두 번 눌러도 명단은 한 장만 쌓인다 — 두 장이면 뒤로를 두 번 눌러야 한다(Swift `NowStore.openTeamRoster`).
         val openFromNow: (Any) -> Unit = { d -> if (d is Dest.TeamRoster) navController.navigate(d) { launchSingleTop = true } else open(d) }
         // 〔판 10 · WP-03〕 그룹 목적지는 지금 탭(목록 · 상세 · 관리)과 메시지 탭(대화방) 그래프 안에 둔다 — B안 입구 자리.
-        val groupNav = GroupNavDeps(app, if (w3a == null) open else openFromNow, back)
+        val groupNav = GroupNavDeps(app, if (w3a == null) open else openFromNow, back, profile)
         if (w3a == null) nowGraph(open, groupNav) else nowGraph(w3a, openFromNow, back, openRoute, groupNav)
-        val chatNav = GroupNavDeps(app, open, back)
+        val chatNav = GroupNavDeps(app, open, back, profile?.withConversation { peer -> AingRoute.safeId(peer)?.let { id -> open(Dest.Conversation(id)) } })
         if (w3a == null) messagesGraph(open, chatNav) else messagesGraph(w3a, open, back, toMessagesList, chatNav)
         if (app == null) {
             rankingsGraph()
@@ -170,7 +192,7 @@ fun TabsNavHost(
         } else {
             // 7차 조립(K11): 순위 · 게임 · 나 탭과 설명 시트를 화면 갈래 진입 함수로(assembly-all §1).
             val navigator = ShellNavigator(navController)
-            rankingsGraph(app, openRoute)
+            rankingsGraph(app, openRoute, profile)
             gamesGraph(app, navController, navigator, open, onTabBarHidden)
             meGraph(app, navController, open)
             dialog<Dest.NotificationPrimerSheet> {
@@ -250,11 +272,12 @@ private fun NavGraphBuilder.nowGraph(
             NowHomeEntry(
                 screens.now, screens.nowWork, screens.characterID(), open, openRoute, groups = groups.app?.groups, teamChat = groups.app?.phone?.teamChat,
                 focus = screens.messages, // 〔WP-17 검토〕 제목 오른쪽 위 [집중](layout-B)
+                personProfile = groups.profile, // 〔프로필 12-05〕 근무 중 같은 그룹 줄 → 프로필
             )
         }
         dialog<Dest.TeamGoalSheet> { TeamGoalSheetEntry(screens.now, back) }
         dialog<Dest.TeamJoinSheet> { TeamJoinSheetEntry(screens.now, back) }
-        shellScreen<Dest.TeamRoster> { TeamRosterEntry(screens.now, back) }
+        shellScreen<Dest.TeamRoster> { TeamRosterEntry(screens.now, back, groups.profile) }
         groupListEntries(groups) // 〔WP-03〕 WP-07 몫
         groupManageEntries(groups) // 〔WP-03〕 WP-08 몫
     }
@@ -262,7 +285,7 @@ private fun NavGraphBuilder.nowGraph(
 private fun NavGraphBuilder.messagesGraph(screens: W3aScreenDeps, open: (Any) -> Unit, back: () -> Unit, toList: () -> Unit, groups: GroupNavDeps) =
     navigation<Dest.MessagesGraph>(startDestination = Dest.MessagesList) {
         shellScreen<Dest.MessagesList> { MessagesListEntry(screens.messages, open, teamChat = groups.app?.phone?.teamChat) } // 〔WP-12〕 맨 위 대화방 절
-        shellScreen<Dest.Conversation> { ConversationEntry(screens.messages, it.toRoute<Dest.Conversation>().peerId, back, toList) }
+        shellScreen<Dest.Conversation> { ConversationEntry(screens.messages, it.toRoute<Dest.Conversation>().peerId, back, toList, profile = groups.profile) }
         dialog<Dest.NewConversationSheet> { NewConversationSheetEntry(screens.messages, open, back) }
         dialog<Dest.MegaphoneSheet> { MegaphoneSheetEntry(screens.messages, screens.rubyBalance(), back) }
         dialog<Dest.ReportSheet> {
@@ -286,8 +309,11 @@ private fun NavGraphBuilder.messagesGraph(open: (Any) -> Unit, groups: GroupNavD
 
 // ---------- 〔판 10 · WP-03〕 그룹 목적지 뼈대 — 등록 자리만 여기, 몸통은 WP 별 파일(GroupListEntries · GroupManageEntries · TeamChatEntries) ----------
 
-/** 그룹 화면 진입 함수가 받는 것. [app] 이 null 이면 셸 시험(자리표시만 — 스토어 없음). */
-class GroupNavDeps(val app: AppScreens?, val open: (Any) -> Unit, val back: () -> Unit)
+/**
+ * 그룹 화면 진입 함수가 받는 것. [app] 이 null 이면 셸 시험(자리표시만 — 스토어 없음).
+ * 〔프로필 12-05〕 [profile] = 사람을 누르면 뜨는 프로필 시트 재료(그래프마다 [메시지 보내기] 길이 다르다 — TabsNavHost 가 만든다). null 이면 누름 없음.
+ */
+class GroupNavDeps(val app: AppScreens?, val open: (Any) -> Unit, val back: () -> Unit, val profile: PersonProfileDeps? = null)
 
 // ---------- 〔WP-03〕 그룹 목적지 뼈대 끝 ----------
 
@@ -328,7 +354,7 @@ private fun NavGraphBuilder.meGraph(open: (Any) -> Unit) =
 
 // ---------- 7차 조립(K11) — 순위(W3-b) · 게임(W4-a · W4-b) · 나(W3-b · W4-c · W5-c) ----------
 
-private fun NavGraphBuilder.rankingsGraph(app: AppScreens, openRoute: (AingRoute) -> Unit) =
+private fun NavGraphBuilder.rankingsGraph(app: AppScreens, openRoute: (AingRoute) -> Unit, profile: PersonProfileDeps? = null) =
     navigation<Dest.RankingsGraph>(startDestination = Dest.RankingsHome()) {
         shellScreen<Dest.RankingsHome> {
             val p = app.phone
@@ -341,8 +367,9 @@ private fun NavGraphBuilder.rankingsGraph(app: AppScreens, openRoute: (AingRoute
                 snapshotMood = snapshot?.rankingsMood(),
             )
             // 〔다듬기 3〕 사람별 순위 줄 → 사람 시트: [메시지 보내기]는 메시지 탭의 그 사람 대화로(셸 라우트 — 탭별 스택에 쌓는다).
-            val person = remember(p.messages) {
-                RankingsPersonDeps(p.messages) { peer -> AingRoute.safeId(peer)?.let { id -> openRoute(AingRoute.Message(id)) } }
+            // 〔프로필 12-05〕 프로필 재료가 있으면 옛 사람 시트 대신 프로필 시트(내 줄도 열린다).
+            val person = remember(p.messages, profile) {
+                RankingsPersonDeps(p.messages, profile) { peer -> AingRoute.safeId(peer)?.let { id -> openRoute(AingRoute.Message(id)) } }
             }
             RankingsRouteScreen(store = p.rankings, boardArg = it.toRoute<Dest.RankingsHome>().board, me = me, person = person)
         }

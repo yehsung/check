@@ -13,11 +13,21 @@
 // 집중(판 7 · 대표 답 #d_6A32rmcoJZZd "말 걸 수 있는 줄 전부" — iOS 1.0.17 1776440d NowWorkingSection · NowWorkingGroup · NowWorkingRow 의 짝):
 // 근무 중 줄(우리 팀 · 다른 팀)의 이름 뒤 '집중' 칩. 출처는 NowStore.focusedPeerIDs(= 메시지 스토어 집합 그대로 — 폰 조립이 잇는다) 하나다.
 //
+// 〔다음 판 · 프로필 12-05〕 근무 중 **같은 그룹 줄**(isTeammate)을 누르면 프로필 시트(폰 조립이 [personProfile] 을 넣고 그룹 문이 열렸을 때만).
+// 다른 그룹 줄은 지금처럼 말풍선만. 누르는 줄은 한 덩이로 읽힌다(명단 줄 · 아이폰 Button 줄과 같다). 시트가 돌려준 한 줄은 근무 중 절 위에 선다.
+//
 // 〔판 10 · WP-06〕 B안(layout-B.md): 그룹 화면 문이 열리면 제목 아래 칩 줄(그룹 고르기 — 순위 탭과 함께) · 내 카드 아래 고른 그룹 카드(또는 개인 안내
 // 카드 — NowGroupPicker.kt · 〔다음 판〕 칩 줄 대신 카드 이름 팝업). group 모드의 내 카드는 `my_work_state`(개인은 목표 없는 카드), 무소속 합류 카드는 legacy 에서만 — group 은 개인도 근무를
 // 연다(짝 게이트: PhoneWorkController.showsWorkControl · clockIn 과 이 화면의 갈래 · 단추 enabled). 문이 닫혀 있으면 판 9 모습 그대로다.
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileTags
+import com.yehsung.aingcheck.ui.screens.profile.canOpen
+import com.yehsung.aingcheck.ui.screens.profile.opensProfile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -185,9 +196,12 @@ fun NowScreen(
     groups: GroupsStore? = null,
     teamChat: TeamChatStore? = null,
     focus: MessagesStore? = null,
+    personProfile: PersonProfileDeps? = null,
 ) {
     val colors = AingTheme.colors
     LaunchedEffect(store) { store.tabDidAppear() }
+    var profileFor by remember { mutableStateOf<PersonProfileRequest?>(null) }
+    var profileNotice by remember { mutableStateOf<String?>(null) }
     // 최신 빌드는 실행 때 한 번 오는 Flow 값이라 구독해 둔다 — 그 한 번에 이 줄이 다시 판정된다.
     val latestBuild by store.context.sessionStore.latestBuildFlow.collectAsState()
     // 〔판 10〕 서버 문(켜는 날 · 되돌리는 날에 바뀐다)과 내 소속(칩 · 카드)을 구독한다 — 바뀌면 이 화면이 다시 판정된다.
@@ -237,9 +251,25 @@ fun NowScreen(
                 }
             }
             NowTodoSection(store)
-            WorkingSection(store, work != null, now, onTalk, onOpenTeamRoster)
+            profileNotice?.let { InlineNotice(it, NoticeKind.Info, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp).testTag(PersonProfileTags.NOTICE)) }
+            val openProfile: ((NowWorkingPerson) -> Unit)? = if (personProfile != null && groupsOpen) {
+                { person ->
+                    profileNotice = null
+                    profileFor = PersonProfileRequest(
+                        person.id, person.name, PersonProfileOrigin.NowWorking, store.boardGroupID, avatarURL = person.avatarURL?.absoluteString,
+                    )
+                }
+            } else null
+            WorkingSection(store, work != null, now, onTalk, onOpenTeamRoster, onOpenProfile = openProfile, canOpen = { personProfile.canOpen(it, groupsOpen) })
         }
         NowUndoToast(store, Modifier.align(Alignment.BottomCenter))
+    }
+    val request = profileFor
+    if (personProfile != null && request != null) {
+        PersonProfileHost(personProfile, request, onDone = { line ->
+            profileFor = null
+            if (line != null) profileNotice = line
+        })
     }
 }
 
@@ -564,7 +594,19 @@ internal fun ProgressBar(fraction: Double, fill: androidx.compose.ui.graphics.Co
 
 // internal: 지금 탭 시험이 근무 중 절만 따로 찍는다(화면 한 장 높이 아래에 있어 NowScreen 골든에는 안 잡힌다).
 @Composable
-internal fun WorkingSection(store: NowStore, phoneWorkWired: Boolean, now: SwiftDate, onTalk: (String) -> Unit, onOpenTeamRoster: () -> Unit) {
+internal fun WorkingSection(
+    store: NowStore,
+    phoneWorkWired: Boolean,
+    now: SwiftDate,
+    onTalk: (String) -> Unit,
+    onOpenTeamRoster: () -> Unit,
+    onOpenProfile: ((NowWorkingPerson) -> Unit)? = null,
+    canOpen: (String) -> Boolean = { false },
+) {
+    // 〔프로필 12-05〕 같은 그룹 줄만 프로필을 연다(다른 그룹 줄은 말풍선만).
+    val rowProfile: ((NowWorkingPerson) -> (() -> Unit)?) = { person ->
+        if (onOpenProfile != null && person.isTeammate && canOpen(person.id)) ({ onOpenProfile(person) }) else null
+    }
     val colors = AingTheme.colors
     val people = store.workingPeople(now)
     // 집중 중인 사람은 **한 번** 받아 줄마다 묻는다 — 출처는 메시지 스토어 한 곳(NowStore.focusedPeerIDs → MessagesStore.focusedPeerIDs —
@@ -598,13 +640,14 @@ internal fun WorkingSection(store: NowStore, phoneWorkWired: Boolean, now: Swift
                 }
             }
         } else if (teammates.isNotEmpty() && others.isNotEmpty()) {
-            WorkingGroup(ourLabel, teammates, focused, now, store, onTalk, onShowRoster = showRoster)
-            WorkingGroup(otherLabel, others, focused, now, store, onTalk)
+            WorkingGroup(ourLabel, teammates, focused, now, store, onTalk, onShowRoster = showRoster, rowProfile = rowProfile)
+            WorkingGroup(otherLabel, others, focused, now, store, onTalk, rowProfile = rowProfile)
         } else {
             // 다른 팀 묶음에는 [전체 보기]를 붙이지 않는다 — 우리 팀 명단으로 가는 입구다.
             WorkingGroup(
                 if (teammates.isEmpty()) otherLabel else ourLabel, people, focused, now, store, onTalk,
                 onShowRoster = if (teammates.isEmpty()) null else showRoster,
+                rowProfile = rowProfile,
             )
         }
         // 폰 근무 문이 이어졌고 서버에 함수가 있을 때만 "이 탭 맨 위 버튼으로" 를 말한다.
@@ -672,6 +715,7 @@ private fun WorkingGroup(
     store: NowStore,
     onTalk: (String) -> Unit,
     onShowRoster: (() -> Unit)? = null,
+    rowProfile: (NowWorkingPerson) -> (() -> Unit)? = { null },
 ) {
     val colors = AingTheme.colors
     val headerStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
@@ -696,7 +740,7 @@ private fun WorkingGroup(
             }
         }
         people.forEachIndexed { index, person ->
-            WorkingRow(person, person.id in focused, now) { onTalk(person.id) }
+            WorkingRow(person, person.id in focused, now, onOpenProfile = rowProfile(person)) { onTalk(person.id) }
             if (index < people.size - 1) HorizontalDivider(Modifier.padding(start = 64.dp), thickness = AingDimens.hairline, color = colors.separator)
         }
         Spacer(Modifier.height(6.dp))
@@ -721,10 +765,15 @@ object NowWorkingRowLayout {
  * 한 줄에 얼굴 · 이름 · 배지 · 칩 · 경과를 두면 큰 글자에서 이름이 말줄임표만 남는다(판 7 큰 글꼴 골든 실측 — iOS 는 AX5 에서 이름이 꺾였다).
  */
 @Composable
-private fun WorkingRow(person: NowWorkingPerson, isFocused: Boolean, now: SwiftDate, onTalk: () -> Unit) {
+private fun WorkingRow(person: NowWorkingPerson, isFocused: Boolean, now: SwiftDate, onOpenProfile: (() -> Unit)? = null, onTalk: () -> Unit) {
     val colors = AingTheme.colors
     val stacked = LocalDensity.current.fontScale >= NowWorkingRowLayout.STACK_FONT_SCALE
-    val rowModifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp).testTag(NowTags.workingRow(person.id))
+    // 〔프로필 12-05〕 testTag 는 clickable 보다 앞(누름 의미가 줄 노드에 붙는다). 누름이 없으면 예전 그대로.
+    val rowModifier = if (onOpenProfile == null) {
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp).testTag(NowTags.workingRow(person.id))
+    } else {
+        Modifier.fillMaxWidth().testTag(NowTags.workingRow(person.id)).opensProfile(onOpenProfile).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp)
+    }
     val avatar: @Composable () -> Unit = {
         PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, 36.dp, status = if (person.isStale) PresenceStatus.pending else PresenceStatus.working)
     }

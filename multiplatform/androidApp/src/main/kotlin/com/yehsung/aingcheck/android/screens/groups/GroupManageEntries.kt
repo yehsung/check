@@ -117,7 +117,7 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
         val teamId = entry.toRoute<Dest.GroupMembers>().teamId
         val store = rememberGroupStore(groups, teamId, ::GroupMembersStore)
         GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
-        GroupMembersScreen(store, onBack = deps.back)
+        GroupMembersScreen(store, onBack = deps.back, profile = deps.profile) // 〔프로필 12-05〕 줄 → 프로필 · ⋯ → 관리 메뉴
     }
     dialog<GroupManageDest.Invite> { entry ->
         val teamId = entry.toRoute<GroupManageDest.Invite>().teamId

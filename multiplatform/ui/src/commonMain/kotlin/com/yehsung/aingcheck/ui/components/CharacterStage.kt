@@ -89,6 +89,8 @@ fun CharacterStage(
     mood: CharacterMood?,
     modifier: Modifier = Modifier,
     artSize: Dp = CharacterStageMetrics.artSize,
+    /** 발밑 빛(타원)을 그릴까. 거짓이면 그림과 그림자만(사람 프로필의 쉬는 중 · 숨김 — [com.yehsung.aingcheck.ui.screens.me.MeStageSpec.floor]). */
+    floor: Boolean = true,
 ) {
     val colors = AingTheme.colors
     val tint = stageFloorTint(mood, colors)
@@ -103,7 +105,7 @@ fun CharacterStage(
         val fh = m.floorHeight.toPx()
         val floorCenter = Offset(size.width / 2f, size.height - fh / 2f)
         val radius = m.FLOOR_RADIUS * density
-        scale(scaleX = 1f, scaleY = fh / fw, pivot = floorCenter) {
+        if (floor) scale(scaleX = 1f, scaleY = fh / fw, pivot = floorCenter) {
             drawOval(
                 brush = Brush.radialGradient(
                     0f to tint.copy(alpha = 0.45f),

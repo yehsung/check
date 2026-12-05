@@ -3,6 +3,7 @@
 // 지금 탭 진입 함수(조립 K11 이 NavGraph 의 자리표시 줄을 이것으로 바꾼다 — assembly.md). aingcheck://now(위젯 탭)는 탭 자체라 쌓는 화면이 없다.
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -47,6 +48,7 @@ fun NowHomeEntry(
     groups: GroupsStore? = null,
     teamChat: TeamChatStore? = null,
     focus: MessagesStore? = null,
+    personProfile: PersonProfileDeps? = null,
 ) {
     val context = LocalContext.current
     NowScreen(
@@ -71,6 +73,7 @@ fun NowHomeEntry(
         groups = groups,
         teamChat = teamChat,
         focus = focus,
+        personProfile = personProfile,
         // 업데이트 필요 화면과 같은 목적지(AppLinks — https 라 스토어 앱이 없어도 브라우저가 연다).
         onOpenUpdate = {
             AppLinks.updateDestination(ClientPlatform.ANDROID)?.let { url ->
@@ -103,8 +106,8 @@ fun TeamJoinSheetEntry(store: NowStore, dismiss: () -> Unit) {
     }
 }
 
-/** 우리 팀 전체 명단(Dest.TeamRoster). */
+/** 우리 팀 전체 명단(Dest.TeamRoster). 〔프로필 12-05〕 [profile] 이 있으면 줄을 누르면 프로필 시트. */
 @Composable
-fun TeamRosterEntry(store: NowStore, onBack: () -> Unit) {
-    TeamRosterScreen(store, onBack)
+fun TeamRosterEntry(store: NowStore, onBack: () -> Unit, profile: PersonProfileDeps? = null) {
+    TeamRosterScreen(store, onBack, profile = profile)
 }

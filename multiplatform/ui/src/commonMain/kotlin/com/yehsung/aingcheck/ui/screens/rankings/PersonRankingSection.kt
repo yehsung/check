@@ -63,6 +63,11 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
 import com.yehsung.aingcheck.core.wire.models.PersonRankRow
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
+import com.yehsung.aingcheck.ui.screens.profile.canOpen
 import com.yehsung.aingcheck.ui.screens.groups.GroupPersonSheet
 import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
@@ -77,8 +82,9 @@ import kotlinx.coroutines.launch
 /**
  * 〔다듬기 3〕 사람 시트의 재료(폰 조립이 넣는다 — 아이폰 1.0.20 GroupPersonSheet). [messages] 는 차단 · 신고(report_target 'profile')의 문,
  * [openConversation] 은 [메시지 보내기](그 사람과의 1:1 대화로 — 메시지 탭).
+ * 〔다음 판 · 프로필 12-05〕 [profile] 이 있으면 줄을 누르면 옛 사람 시트 대신 프로필 시트가 열리고 **내 줄도 열린다**([내 프로필 고치기]).
  */
-class RankingsPersonDeps(val messages: MessagesStore, val openConversation: (String) -> Unit)
+class RankingsPersonDeps(val messages: MessagesStore, val profile: PersonProfileDeps? = null, val openConversation: (String) -> Unit)
 
 object PersonSheetTags {
     fun row(userID: String): String = "rankings-person:$userID"
@@ -96,6 +102,8 @@ internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scop
     val group = store.peopleGroup
     val team = store.peopleTeamID
     var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var profilePicked by remember { mutableStateOf<PersonProfileRequest?>(null) }
+    val profile = person?.profile
     var notice by remember { mutableStateOf<String?>(null) }
     Column(Modifier.testTag(RankingsTags.PEOPLE)) {
         SectionHeader(RankingsText.peopleTitle(group?.name, people.weekKey, people.now)) {
@@ -121,13 +129,33 @@ internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scop
                 rows.forEachIndexed { index, row ->
                     val isMe = RankingsScreenRules.isMe(row.person.userId, store.myUserID)
                     // 〔다듬기 3〕 내 줄 · 그룹 문이 닫힌 동안은 누를 수 없다(사람 시트는 group 모드 화면에만).
-                    val opens = if (person != null && !isMe && store.groupsOpen && row.person.userId.isNotEmpty()) {
-                        { notice = null; picked = row.person.userId to personName(row) }
-                    } else null
+                    // 〔프로필 12-05〕 프로필 재료가 있으면 내 줄까지 프로필로 연다(문이 닫혔으면 그대로 못 누름).
+                    val opens = when {
+                        profile != null -> if (team != null && profile.canOpen(row.person.userId, store.groupsOpen)) {
+                            {
+                                notice = null
+                                profilePicked = PersonProfileRequest(
+                                    row.person.userId, personName(row), PersonProfileOrigin.Rankings, team,
+                                    avatarURL = row.person.avatarUrl, character = row.person.character,
+                                )
+                            }
+                        } else null
+                        person != null && !isMe && store.groupsOpen && row.person.userId.isNotEmpty() -> {
+                            { notice = null; picked = row.person.userId to personName(row) }
+                        }
+                        else -> null
+                    }
                     PersonRow(people.displayRank(index, row), row, isMe, if (isMe) me else null, index == rows.lastIndex, opens)
                 }
             }
         }
+    }
+    val profileTarget = profilePicked
+    if (profile != null && profileTarget != null) {
+        PersonProfileHost(profile, profileTarget, onDone = { line ->
+            profilePicked = null
+            if (line != null) notice = line
+        })
     }
     val target = picked
     if (person != null && target != null) {

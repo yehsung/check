@@ -14,6 +14,16 @@
 // ([복사] · [모두 선택] · [번역] + [이 메시지 신고하기])가 뜬다(ChatBubbleSelection.kt). 이모티콘 말풍선 · 꺼진 조립(Windows)은 예전 길게 누르기 메뉴 그대로다.
 package com.yehsung.aingcheck.ui.screens.messages
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileText
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
+import com.yehsung.aingcheck.ui.screens.profile.canOpen
 import com.yehsung.aingcheck.core.stores.messages.cancelPhotoDraftFromPreview
 import com.yehsung.aingcheck.core.stores.messages.photoDraft
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoText
@@ -163,6 +173,11 @@ fun ConversationScreen(
     composerState: TextFieldState? = null,
     /** 시스템 사진 고르기를 여는 곳(판 9 — Android 껍데기가 넣는다 · Windows v1 은 null → [사진] 버튼 없음). */
     onPickPhoto: (() -> Unit)? = null,
+    /**
+     * 〔프로필 12-05〕 머리 얼굴 · 이름표를 누르면 뜨는 프로필 시트의 재료(폰 조립만 — Windows 는 null → 누름 없음). 그룹 문이 닫혔거나 탈퇴한 상대 ·
+     * 이름을 모르는 머리(얼굴 대신 일반 인물 기호)는 누를 수 없다. 시트의 [메시지 보내기]는 시트만 닫는다(이미 이 대화다).
+     */
+    profile: PersonProfileDeps? = null,
 ) {
     val colors = AingTheme.colors
     val token = rememberSaveable(peerID) { Uuid.random().toString() }
@@ -173,6 +188,7 @@ fun ConversationScreen(
     var showsBlock by rememberSaveable(peerID) { mutableStateOf(false) }
     var reportTarget by remember(peerID) { mutableStateOf<MessagesReportTarget?>(null) }
     var showsStickers by rememberSaveable(peerID) { mutableStateOf(false) }
+    var showsProfile by remember(peerID) { mutableStateOf(false) }
     // 채팅 서식(판 7 — 제목·굵게·링크)은 폰 조립만 켠다(MessagesStore.chatMarkdown). 꺼져 있으면(Windows) 말풍선 · 메뉴 · TalkBack 이 예전 글자 그대로다.
     val formatting = store.chatMarkdown
 
@@ -188,6 +204,9 @@ fun ConversationScreen(
     val peerDisplayName = store.peerName(peerID) ?: MessagesConversationHeader.fallbackTitle
     // 〔판 10 · WP-11〕 탈퇴한 상대: 이름은 '탈퇴한 사용자'(store.peerName) · 얼굴은 일반 기호 · ⋯ 에 [차단] 없음 · 신고 시트에 '차단도 하기' 없음.
     val canBlock = store.showsBlockAction(peerID)
+    val profileGate by store.context.serverGate.stateFlow.collectAsState()
+    val openProfile: (() -> Unit)? =
+        if (header.avatarName != null && profile.canOpen(peerID, profileGate.groupsOpen)) ({ showsProfile = true }) else null
     val stickerArt = rememberStickerArt()
     val scope = rememberCoroutineScope()
     // 메시지 사진(판 9): 크게 보는 사진 · 말풍선이 그림을 받는 묶음.
@@ -207,8 +226,9 @@ fun ConversationScreen(
             onReport = { reportTarget = MessagesReportTarget(peerID, peerDisplayName, canBlock = canBlock) },
             onBlock = if (canBlock) ({ showsBlock = true }) else null,
             peerDeleted = !canBlock,
+            onOpenProfile = openProfile,
         )
-        Nameplate(header, presence, statusMessage, peerFocused)
+        Nameplate(header, presence, statusMessage, peerFocused, onOpenProfile = openProfile)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             ConversationList(
                 items = items,
@@ -241,6 +261,15 @@ fun ConversationScreen(
         }
     }
 
+    if (profile != null && showsProfile) {
+        // 시트는 목록 밖(화면 맨 위)에서 띄운다 — 목록 키 · 스크롤(지난 대화 저절로 불러오기)을 건드리지 않는다.
+        PersonProfileHost(
+            profile,
+            PersonProfileRequest(peerID, peerDisplayName, PersonProfileOrigin.Conversation, groupID = null, avatarURL = store.peerAvatarURL(peerID)),
+            onDone = { showsProfile = false },
+            onLeave = onLeave,
+        )
+    }
     if (showsBlock) {
         ModalPresenceMark()
         ModalBottomSheet(onDismissRequest = { showsBlock = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -304,6 +333,7 @@ private fun ConversationTopBar(
     onReport: () -> Unit,
     onBlock: (() -> Unit)?,
     peerDeleted: Boolean = false,
+    onOpenProfile: (() -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
@@ -314,7 +344,20 @@ private fun ConversationTopBar(
                 .testTag(MessagesTags.BACK),
             contentAlignment = Alignment.Center,
         ) { AingIcon(sf("chevron.left", AppIcon.ChevronLeft), null, size = 26.dp, tint = colors.label) }
-        Box(Modifier.align(Alignment.Center).clearAndSetSemantics { }) {
+        // 〔프로필 12-05〕 얼굴을 누르면 프로필(누름은 의미 블록 안에 — 블록 밖 clickable 은 TalkBack 이 누르지 못한다).
+        val faceOpen = if (peerDeleted) null else onOpenProfile
+        Box(
+            Modifier.align(Alignment.Center)
+                .testTag(MessagesTags.HEADER_AVATAR)
+                .clearAndSetSemantics {
+                    if (faceOpen != null) {
+                        contentDescription = header.title
+                        role = Role.Button
+                        onClick(label = PersonProfileText.openHint) { faceOpen(); true }
+                    }
+                }
+                .then(if (faceOpen != null) Modifier.clickable(onClick = faceOpen) else Modifier),
+        ) {
             val name = header.avatarName
             if (peerDeleted) {
                 DeletedPersonAvatar(40.dp)
@@ -351,7 +394,13 @@ internal fun NameplateTitle(title: String, isFocused: Boolean) {
  * 칩은 이름 줄 안에 서고 이름표 높이를 늘리지 않는다 — 폭은 이름이 양보한다(꼬리 줄임).
  */
 @Composable
-private fun Nameplate(header: MessagesConversationHeader, presence: MessagesPeerPresence?, statusMessage: String?, isFocused: Boolean) {
+private fun Nameplate(
+    header: MessagesConversationHeader,
+    presence: MessagesPeerPresence?,
+    statusMessage: String?,
+    isFocused: Boolean,
+    onOpenProfile: (() -> Unit)? = null,
+) {
     val colors = AingTheme.colors
     val line = MessagesPresenceRules.headerLine(presence)
     val label = listOfNotNull(
@@ -360,9 +409,21 @@ private fun Nameplate(header: MessagesConversationHeader, presence: MessagesPeer
     Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
         Column(
             Modifier
+                .testTag(MessagesTags.NAMEPLATE)
+                // 누를 수 있을 때만 깎는다(물결이 둥근 칸 안에) — 누를 수 없는 이름표는 지금 픽셀 그대로.
+                .then(if (onOpenProfile != null) Modifier.clip(RoundedCornerShape(16.dp)) else Modifier)
                 .background(colors.glass, RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 4.dp)
-                .clearAndSetSemantics { contentDescription = label; heading() },
+                .clearAndSetSemantics {
+                    contentDescription = label
+                    heading()
+                    // 〔프로필 12-05〕 이름표를 누르면 프로필(누름은 의미 블록 안에).
+                    if (onOpenProfile != null) {
+                        role = Role.Button
+                        onClick(label = PersonProfileText.openHint) { onOpenProfile(); true }
+                    }
+                }
+                .then(if (onOpenProfile != null) Modifier.clickable(onClick = onOpenProfile) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {

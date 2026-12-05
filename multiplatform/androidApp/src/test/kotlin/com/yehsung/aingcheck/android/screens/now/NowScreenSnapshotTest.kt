@@ -936,6 +936,47 @@ class NowScreenSnapshotTest {
         }
     }
 
+    /**
+     * 〔다음 판 · 프로필 12-05〕 부르는 자리: 근무 중 목록에서 우리 그룹 줄(라임 · 민트)만 누르면 프로필을 연다 — 다른 그룹 줄(하늘 · 코랄)은
+     * 프로필을 열지 않는다(그 사람의 그룹 맥락이 없다 · 말풍선 단추만). 기준선: 재료 없음(Windows · 그룹 문 닫힘)은 우리 그룹 줄도 누름 의미가 없다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun teammateWorkingRowsOpenProfileOthersDoNot() {
+        loadFocus()
+        val click = SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+        val noClick = SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick)
+        val opened = mutableListOf<String>()
+        for (withProfile in listOf(true, false)) {
+            runComposeUiTest {
+                setContent {
+                    focusSource = focusOn
+                    Frame(false) {
+                        Column(Modifier.fillMaxSize().background(AingTheme.colors.background)) {
+                            WorkingSection(
+                                store, phoneWorkWired = true, now = clock.now(), onTalk = {}, onOpenTeamRoster = {},
+                                onOpenProfile = if (withProfile) ({ p -> opened += p.id }) else null, canOpen = { true },
+                            )
+                        }
+                    }
+                }
+                waitForIdle()
+                for (id in listOf(PLAIN_TEAMMATE, FOCUS_TEAMMATE)) {
+                    onNode(hasTestTag(NowTags.workingRow(id))).assert(if (withProfile) click else noClick)
+                }
+                for (id in listOf(PLAIN_OTHER, FOCUS_OTHER)) {
+                    onNode(hasTestTag(NowTags.workingRow(id))).assert(noClick)
+                }
+                if (withProfile) {
+                    onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE))).performClick()
+                    onNode(hasTestTag(NowTags.workingRow(PLAIN_OTHER))).performClick()
+                    waitForIdle()
+                }
+            }
+        }
+        assertEquals(listOf(PLAIN_TEAMMATE), opened)
+    }
+
     private companion object {
         const val TAG = "aingcheck-now"
         const val ROSTER_OFF_MATE = "d0000000-0000-4000-8000-000000000103"

@@ -107,6 +107,8 @@ fun AingStage(
     assets: StageAssets = StageAssets.of(LocalContext.current),
     clock: StageClock = StageClock.System,
     handle: StageHandle? = null,
+    /** 발밑 빛을 그릴까(사람 프로필의 쉬는 중 · 숨김은 끈다 — `MeStageSpec.floor`). 기본 켬. */
+    floor: Boolean = true,
 ) {
     val library by produceState<BakeLibrary?>(null, assets) {
         value = withContext(Dispatchers.IO) { assets.libraryOrNull() }
@@ -131,7 +133,7 @@ fun AingStage(
     Box(modifier.size(artSize + 6.dp, artSize + 12.dp).testTag(STAGE_TAG)) {
         // 바탕 = ui 무대 그대로(발밑 빛). 살아 있는 아잉이가 준비되기 전 · 초상 모드에서는 초상까지 그린다.
         val art = if (ready == null) rememberStageArt(characterId, (mood ?: CharacterMood.Plain).expression, artSize.value) else null
-        CharacterStage(art = art, mood = mood, artSize = artSize)
+        CharacterStage(art = art, mood = mood, artSize = artSize, floor = floor)
         val lib = library
         if (ready != null && lib != null) {
             StageLive(lib, ready, characterId, artSize, revealKey, onTap, clock, handle)

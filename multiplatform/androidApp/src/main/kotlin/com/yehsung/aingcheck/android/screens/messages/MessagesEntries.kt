@@ -109,7 +109,14 @@ fun MessagesListEntry(store: MessagesStore, open: (Any) -> Unit, modifier: Modif
  * 신고·차단 시트는 이 화면이 직접 띄운다(ModalBottomSheet — 세 입구 중 ①②).
  */
 @Composable
-fun ConversationEntry(store: MessagesStore, peerId: String, back: () -> Unit, leaveToList: () -> Unit, modifier: Modifier = Modifier) {
+fun ConversationEntry(
+    store: MessagesStore,
+    peerId: String,
+    back: () -> Unit,
+    leaveToList: () -> Unit,
+    modifier: Modifier = Modifier,
+    profile: com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps? = null,
+) {
     // 메시지 사진(판 9 · 아이폰 1.0.19 PhotosPicker 의 짝): 시스템 사진 고르기(PickVisualMedia — 권한 창 없음)로 한 장. 원본은 메인 밖에서 읽어
     // 스토어에 넘긴다(줄이기 · 미리 보기는 스토어 · 대화 화면). 못 읽었으면 빈 자료로 넘겨 '사진을 읽지 못했어요'를 세운다(조용히 끝내지 않는다).
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -125,7 +132,7 @@ fun ConversationEntry(store: MessagesStore, peerId: String, back: () -> Unit, le
             store.preparePhoto(data ?: ByteArray(0), peerId)
         }
     }
-    ConversationScreen(store, peerId, onBack = back, onLeave = leaveToList, modifier = modifier, onPickPhoto = {
+    ConversationScreen(store, peerId, onBack = back, onLeave = leaveToList, modifier = modifier, profile = profile, onPickPhoto = {
         picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
     })
 }

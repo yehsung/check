@@ -5,12 +5,20 @@
 // 〔다음 판 · 대표 12-01 "보내는 사람 프로필 사진도 좀 뜨게해줘 카톡방 참고해봐"〕 카톡 꼴 줄: 남의 말은 왼쪽 둥근 얼굴 + 오른쪽 위 별명 + 아래 말풍선,
 // 같은 사람이 이어 보낸 말은 얼굴 · 별명 없이 얼굴 자리만큼 들임, 시각은 같은 분 묶음의 마지막 말풍선 옆(남의 말은 오른쪽 · 내 말은 왼쪽 아래).
 // 묶음 판정은 코어 TeamChatRules.arrange 하나다. 얼굴은 공용 PersonAvatar(사진 → 착용 캐릭터 → 이니셜, 사진은 앱 한 벌 캐시 ScreenArt.photos) ·
-// 탈퇴한 사람은 1:1 과 같은 DeletedPersonAvatar. 얼굴을 눌러 여는 프로필 보기는 안드로이드에 없어 달지 않는다.
+// 탈퇴한 사람은 1:1 과 같은 DeletedPersonAvatar. 〔프로필 12-05〕 얼굴 · 별명을 누르면 그 사람 프로필 시트(폰 조립이 [profile] 을 넣을 때만 —
+// 탈퇴한 사람은 누를 수 없다 · 그룹을 나간 사람의 옛 말은 겹치는 다른 그룹 또는 '같은 그룹 아님' 모양으로 열린다).
 // 〔다음 판 · 대표 #d_BsLT4asPOLPq "나머지도 빨리 다 넣어"〕 아잉이 이모티콘: 입력줄 단추(1:1 단추 그대로) → 여섯 칸 시트 → 본문 = 토큰 글자로
 // team_chat_send(입력칸 초안은 안 건드림). 본문이 토큰과 통째로 같으면 120dp 그림(배경 없음 — 1:1 과 같은 판정 StickerArt.drawable), 그림을 못 읽으면
 // '아잉이 기쁨' 글자 말풍선. 이모티콘 말풍선도 묶음 · 시각 규칙을 그대로 탄다.
 package com.yehsung.aingcheck.ui.screens.groupchat
 
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileTags
+import com.yehsung.aingcheck.ui.screens.profile.canOpen
+import com.yehsung.aingcheck.ui.screens.profile.opensProfile
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -158,7 +166,14 @@ object TeamChatRowMetrics {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TeamChatRoomScreen(store: TeamChatStore, teamID: String, onBack: () -> Unit, modifier: Modifier = Modifier, onPickPhoto: (() -> Unit)? = null) {
+fun TeamChatRoomScreen(
+    store: TeamChatStore,
+    teamID: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPickPhoto: (() -> Unit)? = null,
+    profile: PersonProfileDeps? = null,
+) {
     val colors = AingTheme.colors
     DisposableEffect(store, teamID) {
         store.open(teamID)
@@ -170,6 +185,21 @@ fun TeamChatRoomScreen(store: TeamChatStore, teamID: String, onBack: () -> Unit,
     var blockTarget by remember(teamID) { mutableStateOf<TeamChatRowModel?>(null) }
     var viewer by remember(teamID) { mutableStateOf<MessagePhotoAttachment?>(null) }
     var stickerSheet by remember(teamID) { mutableStateOf(false) }
+    // 〔프로필 12-05〕 얼굴 · 별명으로 연 프로필과 그 시트가 돌려준 한 줄(신고를 받았어요 — 차단은 방 알림이 말한다).
+    var profileFor by remember(teamID) { mutableStateOf<PersonProfileRequest?>(null) }
+    var profileNotice by remember(teamID) { mutableStateOf<String?>(null) }
+    val profileGate by store.context.serverGate.stateFlow.collectAsState()
+    val openProfile: ((TeamChatRowModel) -> Unit)? = if (profile != null && profileGate.groupsOpen) {
+        { row ->
+            val sender = row.sender
+            if (sender != null && profile.canOpen(sender.userId, profileGate.groupsOpen)) {
+                profileNotice = null
+                profileFor = PersonProfileRequest(
+                    sender.userId, row.senderName, PersonProfileOrigin.TeamChat, teamID, avatarURL = sender.avatarUrl, character = sender.character,
+                )
+            }
+        }
+    } else null
     val photoHooks = remember(store) {
         MessagesPhotoHooks(
             image = { store.photoImage(it) },
@@ -197,7 +227,13 @@ fun TeamChatRoomScreen(store: TeamChatStore, teamID: String, onBack: () -> Unit,
                 onReport = { reportTarget = it },
                 onBlock = { blockTarget = it },
                 modifier = Modifier.widthIn(max = READABLE_WIDTH),
+                onOpenProfile = openProfile,
             )
+        }
+        profileNotice?.let { line ->
+            Box(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                InlineNotice(line, NoticeKind.Info, Modifier.widthIn(max = READABLE_WIDTH).testTag(PersonProfileTags.NOTICE))
+            }
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.widthIn(max = READABLE_WIDTH)) { RoomComposer(store, teamID, onPickPhoto, onSticker = { stickerSheet = true }) }
@@ -277,7 +313,19 @@ fun TeamChatRoomScreen(store: TeamChatStore, teamID: String, onBack: () -> Unit,
         }
     }
     viewer?.let { photo -> MessagesPhotoViewer(photo, photoHooks) { viewer = null } }
+    // 시트는 목록 밖에서 띄운다 — 목록의 키 · 스크롤 상태(지난 대화 저절로 불러오기)를 건드리지 않는다.
+    val request = profileFor
+    if (profile != null && request != null) {
+        PersonProfileHost(profile.copyForRoom(store), request, onDone = { line ->
+            profileFor = null
+            if (line != null) profileNotice = line
+        })
+    }
 }
+
+/** 방에서 연 프로필은 방의 차단 길(TeamChatStore.block)을 쓴다. */
+private fun PersonProfileDeps.copyForRoom(store: TeamChatStore): PersonProfileDeps =
+    if (teamChat === store) this else PersonProfileDeps(messages, groups, openConversation, openMyProfile, stage, now, rankings, store)
 
 /**
  * 그룹 대화방 아잉이 이모티콘 시트 — 1:1 시트([com.yehsung.aingcheck.ui.screens.messages.MessagesStickerSheet])와 같은 여섯 칸 · 같은 차례 · 같은 칸
@@ -369,6 +417,7 @@ private fun RoomList(
     onReport: (TeamChatRowModel) -> Unit,
     onBlock: (TeamChatRowModel) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenProfile: ((TeamChatRowModel) -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     val rows = store.rows(teamID)
@@ -400,7 +449,7 @@ private fun RoomList(
         verticalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.lineGap),
     ) {
         items(rows.asReversed(), key = { it.messageID }) { row ->
-            MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock)
+            MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile)
         }
         // 〔다음 판 12-05〕 글 아닌 줄(빈 방 · 불러오는 중 · 위 끝 줄 · 방 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
         //   붙잡는다. 방이 불러오는 동안 맨 아래 보이는 줄이 '방 안내'였다가 첫 쪽이 오면, 목록이 그 안내를 붙잡아 맨 위로 뛰고(그 순간 '위 끝 근처'라
@@ -456,9 +505,12 @@ private fun MessageRow(
     onOpenPhoto: (MessagePhotoAttachment) -> Unit,
     onReport: (TeamChatRowModel) -> Unit,
     onBlock: (TeamChatRowModel) -> Unit,
+    onOpenProfile: ((TeamChatRowModel) -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     var menuOpen by remember(row.messageID) { mutableStateOf(false) }
+    // 〔프로필 12-05〕 얼굴 · 별명 누르기(탈퇴한 사람은 없음).
+    val openProfile: (() -> Unit)? = if (onOpenProfile != null && row.sender != null) ({ onOpenProfile(row) }) else null
     val clipboard = LocalClipboardManager.current
     val canCopy = !row.isHidden && row.body != null
     val canReport = row.canReport && !store.reportUnavailable
@@ -473,7 +525,7 @@ private fun MessageRow(
     ) {
         if (!row.isMine) {
             // 묶음 첫 말만 얼굴 — 이어진 말은 같은 너비를 비워 말풍선 줄을 맞춘다.
-            if (row.showsSender) SenderAvatar(row) else Spacer(Modifier.width(TeamChatRowMetrics.avatar))
+            if (row.showsSender) SenderAvatar(row, openProfile) else Spacer(Modifier.width(TeamChatRowMetrics.avatar))
             Spacer(Modifier.width(TeamChatRowMetrics.avatarGap))
         }
         Column(
@@ -487,7 +539,7 @@ private fun MessageRow(
             if (row.showsSender) {
                 Text(
                     row.senderName, style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 2.dp).testTag(TeamChatTags.sender(row.messageID)),
+                    modifier = Modifier.padding(bottom = 2.dp).testTag(TeamChatTags.sender(row.messageID)).opensProfile(openProfile),
                 )
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.timeGap)) {
@@ -549,9 +601,9 @@ private fun TimeLabel(text: String, messageID: Long) {
  * (올린 사진 → 착용 캐릭터 → 이니셜 — 앱의 다른 사람 줄과 같은 규칙 · 사진은 앱 한 벌 캐시라 80명 방을 스크롤해도 다시 받지 않는다).
  */
 @Composable
-private fun SenderAvatar(row: TeamChatRowModel) {
+private fun SenderAvatar(row: TeamChatRowModel, onOpen: (() -> Unit)? = null) {
     val sender = row.sender
-    val tag = Modifier.testTag(TeamChatTags.avatar(row.messageID))
+    val tag = Modifier.testTag(TeamChatTags.avatar(row.messageID)).then(if (sender == null) Modifier else Modifier.opensProfile(onOpen))
     if (sender == null) {
         DeletedPersonAvatar(TeamChatRowMetrics.avatar, tag)
     } else {

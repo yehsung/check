@@ -2,6 +2,9 @@
 package com.yehsung.aingcheck.ui.screens.messages
 
 object MessagesTags {
+    /** 〔프로필 12-05〕 1:1 머리 얼굴 · 이름표(누르면 프로필 — 폰만). */
+    const val HEADER_AVATAR = "messages-header-avatar"
+    const val NAMEPLATE = "messages-nameplate"
     const val LIST_SCREEN = "messages-list"
     const val MARK_ALL_READ = "messages-mark-all-read"
     const val LIST_SUBTITLE = "messages-list-subtitle"

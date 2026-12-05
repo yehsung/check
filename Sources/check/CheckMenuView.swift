@@ -1304,6 +1304,14 @@ struct CheckMenuView: View {
                                 extraChromeHeight: listExtraChromeHeight,
                                 onBack: { store.closeMegaphoneFeed() }
                             )
+                        } else if store.isRubyLedgerShowing {
+                            // 루비 내역(0.4.4)도 상점 **안의 보기**다 — 문은 상점 머리의 '내역 ›', [뒤로]는 상점 첫 화면.
+                            CheckRubyLedgerPanel(
+                                store: store,
+                                clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                                extraChromeHeight: listExtraChromeHeight,
+                                onBack: { store.closeRubyLedger() }
+                            )
                         } else {
                             // 상점(v0.3.17). 들어오는 문은 헤더의 루비 잔량 칩 하나뿐이라 [뒤로]가 돌아갈
                             // 곳은 언제나 홈이다(캐릭터 패널과 같은 규약 — origin 을 물을 이유가 없다).

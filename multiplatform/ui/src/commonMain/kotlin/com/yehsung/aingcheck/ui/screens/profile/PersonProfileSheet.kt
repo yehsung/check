@@ -53,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -130,6 +131,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.FocusChip
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalAppUserCharacters
 import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
 import com.yehsung.aingcheck.ui.screens.session.kit.StatusDot
+import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenTicking
 import com.yehsung.aingcheck.ui.screens.session.kit.rememberNow
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.screens.settingscommon.AingChipLabel
@@ -139,6 +141,7 @@ import com.yehsung.aingcheck.ui.screens.settingscommon.LoadingRow
 import com.yehsung.aingcheck.ui.screens.settingscommon.NoticeKind
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
@@ -211,6 +214,12 @@ object PersonProfileLayout {
 
     /** 그룹원 화면이 든 명단이 이보다 오래됐으면 시트가 열릴 때 · 열려 있는 동안 다시 받는다(지금 탭의 60초 갱신과 같은 간격 — 검토 A-1). */
     const val BOARD_MAX_AGE_SECONDS: Double = 60.0
+
+    /** 열려 있는 동안 다시 받기를 따져 보는 틱 간격(재검토 R-1 — 다시 그리기와 상관없이 1분에 한 번만). */
+    const val BOARD_REFRESH_PERIOD_MS: Long = 60_000L
+
+    /** 1분 틱 비교 여유(재검토 R-1 — 열 때 받은 직후의 첫 틱이 '60초 미만'으로 건너뛰어 2분마다가 되지 않게). */
+    const val BOARD_REFRESH_SLACK_SECONDS: Double = 5.0
 }
 
 /** 시트 안의 걸음(프로필 → 신고 · 신고하고 차단 · 차단 확인). */
@@ -253,7 +262,8 @@ fun PersonProfileHost(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = largeText || shortWindow)
     // 신고 · 신고하고 차단 · 차단 확인 걸음은 반 높이를 물려받지 않는다 — 확인 단추가 화면 밖으로 밀렸다(검토 A-2 · 360×800).
     // 내용이 화면 반보다 작으면 반 높이 자리가 없어 아무 일도 없다. 레이아웃이 새 걸음의 높이를 잰 뒤에 펼친다(한 프레임 기다림).
-    LaunchedEffect(step) {
+    // 창 높이가 560dp 를 넘나들면(접는 폰) 시트 상태가 새로 만들어진다 — 그때도 다시 펼치게 상태도 열쇠로 둔다(재검토 작은 것).
+    LaunchedEffect(step, sheetState) {
         if (step != ProfileStep.Profile) {
             withFrameNanos { }
             sheetState.expand()
@@ -442,7 +452,26 @@ private fun rememberPersonProfileModel(deps: PersonProfileDeps, request: PersonP
         job?.join()
         refreshingOld = false
     }
-    LaunchedEffect(store, now) { store?.takeIf { it.isOlderThan(now, PersonProfileLayout.BOARD_MAX_AGE_SECONDS) }?.load() }
+    // 〔재검토 R-1 · 세 기기 표준〕 주기 다시 받기는 이 시트의 1분 틱 번호에만 건다 — `now` 는 다시 그릴 때마다 새 시각이라 열쇠로 두면 받기 상태가
+    // 바뀔 때마다(받는 중 ↔ 실패) 다시 돌아 서버를 쉬지 않고 불렀다. 그리고 **이미 받은 명단에만** 한다: 한 번도 못 받았거나 받기에 실패한
+    // 명단(실패 모양 · 받은 뒤 실패해 끊김을 지금으로 재는 중)은 자동으로 다시 부르지 않고 [다시 시도]를 기다린다. 여유 5초 — 열 때 받은 직후
+    // 첫 틱이 '60초 미만'으로 건너뛰어 2분마다가 되지 않게. 열 때(틱 0)는 위 효과가 맡는다.
+    var refreshTick by remember(store) { mutableIntStateOf(0) }
+    if (LocalScreenTicking.current) {
+        LaunchedEffect(store) {
+            while (true) {
+                delay(PersonProfileLayout.BOARD_REFRESH_PERIOD_MS)
+                refreshTick += 1
+            }
+        }
+    }
+    LaunchedEffect(store, refreshTick) {
+        if (refreshTick == 0) return@LaunchedEffect
+        store?.takeIf {
+            it.loadState == GroupLoadState.Loaded && !it.failedSinceLoad &&
+                it.isOlderThan(context.clock.now(), PersonProfileLayout.BOARD_MAX_AGE_SECONDS - PersonProfileLayout.BOARD_REFRESH_SLACK_SECONDS)
+        }?.load()
+    }
     val retry: () -> Unit = {
         messages.loadBlocks(force = true)
         when {
@@ -749,14 +778,23 @@ private fun WorkLine(line: String, work: PersonProfileWork?) {
     }
 }
 
-/** 세 칸(순위를 모르면 두 칸 — 폭을 반씩). 큰 글자면 세로로 쌓고 칸 안에서 이름은 왼쪽 · 값은 오른쪽. */
+/**
+ * 세 칸(순위를 모르면 두 칸 — 폭을 반씩). 큰 글자면 세로로 쌓고 칸 안에서 이름은 왼쪽 · 값은 오른쪽.
+ * 〔재검토 R-2〕 쌓을지는 글자 크기([fontStacked])만이 아니라 **값이 칸에 실제로 드는지**로도 정한다 — 한 줄 값이 넘치면(360dp 폭 · 글자 1.1~1.29,
+ * 320dp 폭, 한 주 100시간 넘김 등) 끝 '분'이 잘렸다. 한 번 넘치면 이 창 폭 · 글자 크기 동안 쌓아 둔다(쌓으면 칸이 넓어져 다시 넘치지 않으니 오가지 않는다).
+ * 고유 높이를 재는 `IntrinsicSize.Min` 줄이라 `BoxWithConstraints`(SubcomposeLayout)로 재지 않고 값 Text 의 그린 결과로 안다.
+ */
 @Composable
-private fun Tiles(tiles: PersonProfileTiles, groupName: String?, stacked: Boolean) {
+private fun Tiles(tiles: PersonProfileTiles, groupName: String?, fontStacked: Boolean) {
+    val windowWidth = LocalWindowInfo.current.containerSize.width
+    var overflowed by remember(windowWidth, LocalDensity.current.fontScale) { mutableStateOf(false) }
+    val stacked = fontStacked || overflowed
+    val onOverflow: (() -> Unit)? = if (stacked) null else ({ overflowed = true })
     val today: @Composable (Modifier) -> Unit = { m ->
-        Tile(PersonProfileText.today, NowTextFormat.duration(tiles.todaySeconds), PersonProfileText.todayAccessibility(tiles.todaySeconds), stacked, m.testTag(PersonProfileTags.TILE_TODAY))
+        Tile(PersonProfileText.today, NowTextFormat.duration(tiles.todaySeconds), PersonProfileText.todayAccessibility(tiles.todaySeconds), stacked, m.testTag(PersonProfileTags.TILE_TODAY), onOverflow = onOverflow)
     }
     val week: @Composable (Modifier) -> Unit = { m ->
-        Tile(PersonProfileText.week, NowTextFormat.duration(tiles.weekSeconds), PersonProfileText.weekAccessibility(tiles.weekSeconds), stacked, m.testTag(PersonProfileTags.TILE_WEEK)) {
+        Tile(PersonProfileText.week, NowTextFormat.duration(tiles.weekSeconds), PersonProfileText.weekAccessibility(tiles.weekSeconds), stacked, m.testTag(PersonProfileTags.TILE_WEEK), onOverflow = onOverflow) {
             tiles.goalProgress?.let { progress ->
                 GoalBar(progress, if (tiles.goalReached) AingTheme.colors.workingDot else AingTheme.colors.accent)
             }
@@ -769,7 +807,7 @@ private fun Tiles(tiles: PersonProfileTiles, groupName: String?, stacked: Boolea
                 is PersonProfileRankTile.Shown -> Tile(
                     PersonProfileText.rank, PersonProfileText.rankValue(r.rank),
                     PersonProfileText.rankAccessibility(groupName, r.rank, r.count), stacked, m.testTag(PersonProfileTags.TILE_RANK),
-                    sub = PersonProfileText.rankOf(r.count),
+                    sub = PersonProfileText.rankOf(r.count), onOverflow = onOverflow,
                 )
             }
         }
@@ -799,6 +837,7 @@ private fun Tile(
     stacked: Boolean,
     modifier: Modifier,
     sub: String? = null,
+    onOverflow: (() -> Unit)? = null,
     extra: (@Composable () -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
@@ -814,25 +853,29 @@ private fun Tile(
             }
         } else {
             Text(title, style = MaterialTheme.typography.labelMedium, color = colors.label2)
-            TileValue(value, sub)
+            TileValue(value, sub, onOverflow = onOverflow)
         }
         extra?.invoke()
     }
 }
 
 /**
- * 값(labelLarge 15 SemiBold · 고정폭 숫자) + 작은 글자. 값은 한 줄이다 — 360dp 폭 세 칸에서도 '99시간 59분'이 든다(검토 B-2, 인계 1-2 #6 titleMedium 을 바꿈).
+ * 값(labelLarge 15 SemiBold · 고정폭 숫자) + 작은 글자. 값은 한 줄이다(검토 B-2, 인계 1-2 #6 titleMedium 을 바꿈). 칸에 다 들지 않으면 [onOverflow] 로
+ * 알려 세 칸을 세로로 쌓게 한다(재검토 R-2 — 360dp · 글자 1.0 에서는 '15시간 33분'이 들지만 1.15 · 320dp 폭에서는 넘쳤다).
  * 큰 글자로 세로로 쌓을 때는 칸 오른쪽 끝에 붙인다([alignEnd] — 검토 D).
  */
 @Composable
-private fun TileValue(value: String?, sub: String?, alignEnd: Boolean = false) {
+private fun TileValue(value: String?, sub: String?, alignEnd: Boolean = false, onOverflow: (() -> Unit)? = null) {
     val colors = AingTheme.colors
     if (value == null) {
         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
         return
     }
     Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
-        Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = colors.label, maxLines = 1, softWrap = false)
+        Text(
+            value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = colors.label, maxLines = 1, softWrap = false,
+            onTextLayout = { layout -> if (layout.hasVisualOverflow) onOverflow?.invoke() },
+        )
         sub?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.label2) }
     }
 }

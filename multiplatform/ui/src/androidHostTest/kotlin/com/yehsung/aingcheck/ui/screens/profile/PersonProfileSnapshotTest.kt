@@ -1,12 +1,22 @@
 // 〔다음 판 · 프로필 12-05〕 프로필 시트 몸통 스냅숏(Roborazzi 판정 — ScreenSnapshots). 골든: ui/snapshots/screens/profile/android/.
-// 장면 일곱(근무 중 · 쉬는 중 · 끊김 · 근무 숨김 · 정지 · 차단 · 나) × 밝음 · 어두움 + 근무 중 큰 글자(1.3). 무대는 정지 초상(MeStageDefaults.Static).
+// 장면 일곱(근무 중 · 쉬는 중 · 끊김 · 근무 숨김 · 정지 · 차단 · 나) × 밝음 · 어두움 + 근무 중 큰 글자(1.3) · 중간 글자(1.15) · 좁은 폭(320dp). 무대는 정지 초상(MeStageDefaults.Static).
 // 모델은 판정 한 곳(PersonProfileRules.model)에서 만든다 — 시트가 판정을 그대로 그리는지 본다. 음성 기준선은 한 칸만 다른 입력(이번 주 시간 · 이름 한 글자).
 package com.yehsung.aingcheck.ui.screens.profile
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileBlocks
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileContext
@@ -81,9 +91,16 @@ class PersonProfileSnapshotTest {
         ),
     )
 
-    private fun scene(dark: Boolean, model: PersonProfileModel, userID: String = "u-2", fontScale: Float? = null): @Composable () -> Unit = {
+    private fun scene(dark: Boolean, model: PersonProfileModel, userID: String = "u-2", fontScale: Float? = null, width: Dp? = null): @Composable () -> Unit = {
         ScreenSnapshots.Frame(dark, art, null) {
-            val body: @Composable () -> Unit = { PersonProfileContent(model, userID, MeStageDefaults.Static, fillsHeight = true) }
+            val body: @Composable () -> Unit = {
+                if (width == null) {
+                    PersonProfileContent(model, userID, MeStageDefaults.Static, fillsHeight = true)
+                } else {
+                    // 좁은 폰(폭만 줄인다 — 틀은 360dp 그대로, 오른쪽은 빈 바탕).
+                    Box(Modifier.width(width).fillMaxHeight()) { PersonProfileContent(model, userID, MeStageDefaults.Static, fillsHeight = true) }
+                }
+            }
             if (fontScale == null) {
                 body()
             } else {
@@ -94,15 +111,15 @@ class PersonProfileSnapshotTest {
     }
 
     /** 밝음 · 어두움을 둘 다 잰다(기록 실행은 판마다 실패로 끝나므로 둘 다 돈 뒤 첫 실패를 던진다 — 어두움이 기록되지 않는 일이 없게). */
-    private fun check(name: String, model: PersonProfileModel, other: PersonProfileModel, userID: String = "u-2", fontScale: Float? = null) {
+    private fun check(name: String, model: PersonProfileModel, other: PersonProfileModel, userID: String = "u-2", fontScale: Float? = null, width: Dp? = null) {
         val failures = mutableListOf<Throwable>()
         for (dark in listOf(false, true)) {
-            if (fontScale != null && dark) continue
+            if ((fontScale != null || width != null) && dark) continue
             val suffix = if (dark) "dark" else "light"
             runCatching {
                 ScreenSnapshots.check(
                     "screens/profile", "profile-$name-$suffix", ScreenFrame.Phone, art,
-                    scene(dark, model, userID, fontScale), scene(dark, other, userID, fontScale),
+                    scene(dark, model, userID, fontScale, width), scene(dark, other, userID, fontScale, width),
                 )
             }.exceptionOrNull()?.let { failures += it }
         }
@@ -120,6 +137,48 @@ class PersonProfileSnapshotTest {
     @Test
     fun workingLargeText() {
         check("working-large", model(), model(member = member(week = 12 * 3_600L)), fontScale = 1.3f)
+    }
+
+    /** 〔재검토 R-2〕 이번 주 '15시간 33분' — 360dp · 글자 1.0 에서 한 줄에 겨우 드는 값(검토가 잰 80dp / 칸 안 88dp). */
+    private val wideWeek = 15 * 3_600L + 33 * 60L
+
+    /** 〔재검토 R-2〕 중간 글자(1.15 — 픽셀 '크게' · 삼성 한두 단계) · 360dp: 값이 한 줄에 안 들면 세 칸을 세로로 쌓아 '분'까지 보인다. */
+    @Test
+    fun workingMidText() {
+        check("working-mid-text", model(member = member(week = wideWeek)), model(member = member(week = 39 * 3_600L)), fontScale = 1.15f)
+    }
+
+    /** 〔재검토 R-2〕 좁은 폭(320dp · 글자 1.0 — '화면 크게 보기'로 창이 좁아진 폰). */
+    @Test
+    fun workingNarrow() {
+        check("working-narrow-320", model(member = member(week = wideWeek)), model(member = member(week = 39 * 3_600L)), width = 320.dp)
+    }
+
+    /**
+     * 〔재검토 R-2〕 세 칸은 값이 칸에 들면 가로 한 줄, 안 들면 세로로 쌓는다(글자 크기 1.3 이 아니어도). 진짜 안드로이드 글자 재기(Robolectric NATIVE)로
+     * 칸의 자리를 잰다 — 쌓이지 않았는데 값이 넘치면 끝 '분'이 잘린 채 그려졌다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun tilesStackOnlyWhenAValueDoesNotFit() {
+        data class Case(val label: String, val width: Dp, val fontScale: Float, val week: Long, val stacks: Boolean)
+        val cases = listOf(
+            Case("360dp · 글자 1.0 (기준선 — 든다)", 360.dp, 1f, wideWeek, false),
+            Case("360dp · 글자 1.15", 360.dp, 1.15f, wideWeek, true),
+            Case("360dp · 글자 1.2", 360.dp, 1.2f, wideWeek, true),
+            Case("320dp · 글자 1.0", 320.dp, 1f, wideWeek, true),
+            Case("360dp · 글자 1.0 · 한 주 123시간", 360.dp, 1f, 123 * 3_600L + 45 * 60L, true),
+        )
+        for (c in cases) {
+            runComposeUiTest {
+                setContent { scene(false, model(member = member(week = c.week)), fontScale = c.fontScale, width = c.width)() }
+                waitForIdle()
+                val today = onNodeWithTag(PersonProfileTags.TILE_TODAY).getBoundsInRoot()
+                val week = onNodeWithTag(PersonProfileTags.TILE_WEEK).getBoundsInRoot()
+                val stacked = week.top >= today.bottom
+                assertEquals("${c.label}: 세 칸이 ${if (c.stacks) "쌓이지 않아 값이 잘린다" else "들어가는데도 쌓였다"}", c.stacks, stacked)
+            }
+        }
     }
 
     @Test

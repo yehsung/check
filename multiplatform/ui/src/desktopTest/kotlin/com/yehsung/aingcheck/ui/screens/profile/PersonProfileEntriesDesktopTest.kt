@@ -520,6 +520,98 @@ class PersonProfileEntriesDesktopTest {
         }
     }
 
+    /**
+     * 다시 그릴 때마다 시계가 몇 ms 씩 나아가게 가라앉힌다(운영 시계는 밀리초라 다시 그릴 때마다 '지금'이 다르다). 시험 시계는 보통 멈춰 있어
+     * '지금'을 열쇠로 건 효과가 거듭 도는 것을 못 잡았다(재검토 R-1).
+     */
+    private fun androidx.compose.ui.test.ComposeUiTest.settleDrifting(scope: TestScope) {
+        repeat(10) {
+            scope.testScheduler.advanceTimeBy(7)
+            scope.testScheduler.advanceUntilIdle()
+            waitForIdle()
+        }
+    }
+
+    // 없으면: 근무 정보(그룹 현황)를 받지 못하면 프로필을 연 동안 서버를 쉬지 않고 다시 부르고 '불러오는 중' ↔ '불러오지 못했어요'가 깜박인다
+    // (재검토 R-1 · 세 기기 표준 — 실패하면 자동으로 다시 부르지 않고 [다시 시도]를 눌러야만 다시 받는다).
+    // ① 1:1 머리(시트가 만든 명단 — 한 번도 못 받음) ② 그룹원 화면 명단을 30분 켜 둔 뒤 열어 다시 받기가 실패(받은 뒤 실패) — 1분 틱이 지나도 그대로.
+    // 기준선 ③ 갓 받은 명단으로 열고 1분 틱이 지나면 한 번 다시 받는다(주기 다시 받기는 살아 있다).
+    @Test
+    fun boardFailureWaitsForRetryInsteadOfRefetching() = runTest {
+        /**
+         * 1분 틱이 한 번 지난다(화면 시계 60초). 서버 시계는 58초만 — 받은 직후 첫 틱에서 명단 나이가 60초에 못 미쳐도(받는 데 걸린 시간만큼)
+         * 그 틱에 다시 받아야 한다(여유 5초 — 아니면 2분마다가 된다).
+         */
+        fun androidx.compose.ui.test.ComposeUiTest.minutePasses() {
+            this@runTest.testScheduler.advanceTimeBy(58_000L)
+            mainClock.advanceTimeBy(60_000L)
+            settleDrifting(this@runTest)
+        }
+        for (case in listOf("header", "members", "healthy")) {
+            val r = rig()
+            var broken = case == "header"
+            r.h.override = { req ->
+                if (req.rpcName == "app_user_directory") "[" + directoryRow("u-2", "민트", listOf("g-1")) + "]" else dmRoutes(req)
+            }
+            r.h.overrideStatus = { req -> if (req.rpcName == "team_status_board" && broken) 500 else null }
+            fun boards() = r.h.requests.count { it.rpcName == "team_status_board" }
+            r.messages.appDidBecomeActive()
+            advanceUntilIdle()
+            runComposeUiTest {
+                if (case == "header") {
+                    setContent {
+                        frame {
+                            com.yehsung.aingcheck.ui.screens.messages.ConversationScreen(
+                                r.messages, "u-2", onBack = {}, composerState = androidx.compose.foundation.text.input.rememberTextFieldState(),
+                                onLeave = {}, profile = r.deps,
+                            )
+                        }()
+                    }
+                    settle(this@runTest)
+                    onNodeWithTag(MessagesTags.NAMEPLATE, useUnmergedTree = true).performClick()
+                } else {
+                    val members = GroupMembersStore(r.groups, "g-1")
+                    setContent { frame { GroupMembersScreen(members, onBack = {}, scrollable = false, profile = r.deps) }() }
+                    settle(this@runTest)
+                    assertEquals(1, boards(), "시험 조립: 그룹원 화면이 들어올 때 한 번 받는다")
+                    if (case == "members") {
+                        this@runTest.testScheduler.advanceTimeBy(30 * 60_000L)
+                        broken = true
+                    }
+                    onNodeWithTag(GroupManageTags.memberRow("u-2")).performClick()
+                }
+                settleDrifting(this@runTest)
+                onNodeWithTag(PersonProfileTags.SHEET).assertExists()
+                val opened = if (case == "members") 2 else 1
+                assertEquals(opened, boards(), "$case: 받기에 실패한 뒤 저절로 다시 불렀다(실패하면 [다시 시도]를 기다려야 한다)")
+                if (case == "header") {
+                    // 1분 틱이 몇 번 지나도 한 번도 못 받은 명단은 저절로 부르지 않는다.
+                    repeat(2) { minutePasses() }
+                    assertEquals(opened, boards(), "한 번도 못 받은 명단을 1분 틱에 저절로 다시 불렀다")
+                    onNodeWithTag(PersonProfileTags.RETRY).assertExists()
+                    onAllNodesWithTag(PersonProfileTags.TILES).assertCountEquals(0)
+                    // [다시 시도]를 눌러야만 다시 받는다.
+                    broken = false
+                    onNodeWithText("다시 시도").performClick()
+                    settleDrifting(this@runTest)
+                    assertEquals(opened + 1, boards(), "다시 시도는 한 번 다시 받는다")
+                    onAllNodesWithTag(PersonProfileTags.RETRY).assertCountEquals(0)
+                    onNodeWithTag(PersonProfileTags.TILES).assertExists()
+                } else if (case == "members") {
+                    // 받은 뒤 실패: 앞 값을 두고(끊김은 지금 시각으로 잰다) 1분 틱이 몇 번 지나도 거듭 부르지 않는다.
+                    repeat(3) { minutePasses() }
+                    onNodeWithTag(PersonProfileTags.WORK).assertTextContains("연결 끊김")
+                    assertEquals(opened, boards(), "받은 뒤 실패한 명단을 1분 틱마다 저절로 다시 불렀다")
+                } else {
+                    minutePasses()
+                    assertEquals(opened + 1, boards(), "갓 받은 명단은 1분 틱이 지나면 한 번 다시 받아야 한다")
+                    minutePasses()
+                    assertEquals(opened + 2, boards(), "다음 1분 틱에도 한 번 더(2분마다가 아니라)")
+                }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- 〔검토 C-4〕 차단 해제
 
     // 없으면: 차단한 사람의 ⋯ 에 [차단 해제]가 없거나, 풀어도 '차단한 사람' 꼬리표가 남고 [메시지 보내기]가 생기지 않거나, 실패가 말없이 지나간다.

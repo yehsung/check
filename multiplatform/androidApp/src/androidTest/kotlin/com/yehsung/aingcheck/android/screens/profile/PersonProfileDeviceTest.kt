@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -257,6 +258,26 @@ class PersonProfileDeviceTest {
         val half = instrumentation.targetContext.resources.configuration.screenHeightDp / 2f
         println("AINGCHECK-PROFILE large-text sheet top=${top}dp half=${half}dp")
         assertTrue("큰 글자는 처음부터 펼친 높이여야 한다(위끝 ${top}dp · 화면 반 ${half}dp)", top < half * 0.9f)
+    }
+
+    /**
+     * 〔재검토 R-2〕 기기 글자 크기(설정 font_scale — 호스트가 단계별로 바꿔 돌린다)에서 시트를 끝까지 올려 세 칸을 찍는다. 값이 한 칸에 안 들면
+     * 세로로 쌓여 '분'까지 보여야 한다(가로 한 줄로 남아 잘리는지는 그림으로 본다 · 판정은 PersonProfileSnapshotTest.tilesStackOnlyWhenAValueDoesNotFit).
+     */
+    @Test
+    fun tilesAtDeviceFontScale() {
+        signIn()
+        openMembers()
+        openProfileOf(StubPeople.HANGYEOL)
+        compose.onNodeWithTag(PersonProfileTags.SHEET).performTouchInput { swipeUp(startY = top + 40f, endY = top - height) }
+        settle()
+        waitFor(PersonProfileTags.TILES)
+        assertVisibleOnScreen(PersonProfileTags.TILE_WEEK)
+        val today = compose.onNodeWithTag(PersonProfileTags.TILE_TODAY).fetchSemanticsNode().boundsInWindow
+        val week = compose.onNodeWithTag(PersonProfileTags.TILE_WEEK).fetchSemanticsNode().boundsInWindow
+        val scale = instrumentation.targetContext.resources.configuration.fontScale
+        println("AINGCHECK-PROFILE tiles fontScale=$scale stacked=${week.top >= today.bottom} today=${today.width}px ${screenTag()}")
+        shot("profile-tiles-font" + "%.2f".format(java.util.Locale.ROOT, scale).replace(".", ""))
     }
 
     @Test

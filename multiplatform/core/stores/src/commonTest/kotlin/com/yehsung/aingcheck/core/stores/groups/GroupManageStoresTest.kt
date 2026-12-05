@@ -352,7 +352,6 @@ class GroupManageStoresTest {
         """{"user_id":"$id","display_name":"$name","avatar_url":"https://x/p.jpg","character":"aing","status_message":null,"role":"$role","center":null,""" +
             """"focus_mode":null,"badge":null,"suspended":true,"work":{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}}"""
 
-    /** 그룹원 화면: 정지된 다른 사람만 꼬리표 · 메뉴가 준다. 정지된 내 줄은 꼬리표 없음. 그룹장 나가기 넘길 후보에서 정지된 사람은 빠진다. */
     /**
      * 〔프로필 검토 12-05 A-1〕 명단을 받은 뒤 다시 받기에 실패하면 앞 명단은 그대로 두고 [GroupMembersStore.failedSinceLoad] 를 켠다 —
      * 끊김 판정 시각이 받은 시각이 아니라 지금이 된다(지금 탭 presenceJudgedAt 과 같은 뜻). 다시 성공하면 끈다. 오래됨 판정은 받은 시각에서 잰다.
@@ -394,6 +393,7 @@ class GroupManageStoresTest {
         assertEquals(3, h.storeRequests.count { it.rpcName == "team_status_board" })
     }
 
+    /** 그룹원 화면: 정지된 다른 사람만 꼬리표 · 메뉴가 준다. 정지된 내 줄은 꼬리표 없음. 그룹장 나가기 넘길 후보에서 정지된 사람은 빠진다. */
     @Test
     fun membersScreenAndSuccessorsSkipSuspended(): Unit = runTest {
         val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner"))) }) { r ->

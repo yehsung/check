@@ -13,13 +13,10 @@ import Testing
 //
 // 골라 돌리는 필터:
 //   --filter 'checkTests\.(v0402VersionAndChangelog|v0400VersionAndChangelog|v0387SantaShipsHidden)\('
-@Test("버전 0.4.2 / 144 · CHANGELOG 0.4.2 가 맨 위(서너 줄 · 배너 폭 안 · 내부 어휘 없음 · 산타는 안 적음)")
+// 0.4.3 부터 버전 고정 · 맨 위 단언은 V0403ReleaseTests 가 든다(관행 — 이 파일은 0.4.2 섹션의 글만 지킨다).
+@Test("CHANGELOG 0.4.2 섹션(서너 줄 · 배너 폭 안 · 내부 어휘 없음 · 산타는 안 적음)")
 func v0402VersionAndChangelog() throws {
     let root = CheckCoreSourceLayout.repoRoot
-    let build = try String(contentsOf: root.appendingPathComponent("scripts/build-local.sh"), encoding: .utf8)
-    let squashed = build.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: " ", with: "")
-    #expect(squashed.contains("<key>CFBundleShortVersionString</key><string>0.4.2</string>"))
-    #expect(squashed.contains("<key>CFBundleVersion</key><string>144</string>"))
     let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
     let section = try #require(changelog.components(separatedBy: "\n## ").first { $0.hasPrefix("0.4.2\n") })
     let items = section.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }
@@ -40,7 +37,4 @@ func v0402VersionAndChangelog() throws {
     for secret in ["산타", "선물"] {
         #expect(!section.contains(secret), "깜짝 선물(산타)을 업데이트 안내에 적었다('\(secret)')")
     }
-    // 맨 위 섹션이어야 한다(릴리스 스크립트가 맨 위 버전을 쓴다) — 0.4.1 섹션이 합쳐져도 그보다 위.
-    let top = try #require(changelog.range(of: "\n## ")).upperBound
-    #expect(changelog[top...].hasPrefix("0.4.2\n"), "0.4.2 가 맨 위 섹션이 아니다")
 }

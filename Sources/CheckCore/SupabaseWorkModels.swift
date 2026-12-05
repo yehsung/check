@@ -249,6 +249,8 @@ package struct TeamLeaderboardEntry: Identifiable, Equatable {
     /// 이 칸을 모르는 구버전 RPC 는 nil — **이번 주에 한해** workingCount 로 대신할 수 있다(과거 주는 대신하지 마라,
     /// 구버전 서버는 과거 주 자체를 못 준다).
     package var participantCount: Int? = nil
+    /// 그룹 사진 경로(계약 group-photo-1206 — `team_league.rows[].photo_path`). 맨 끝 기본값 nil — 옛 memberwise 부르기가 그대로 컴파일된다.
+    package var photoPath: String? = nil
 
     /// 이 행이 말하는 주가 **이미 지난 주인가** — 화면·문구 함수·접근성 라벨이 공유하는 **단 하나의** 과거 판정이다(v0.3.37).
     ///

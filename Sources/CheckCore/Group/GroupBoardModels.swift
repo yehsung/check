@@ -106,6 +106,10 @@ package struct LeagueRow: Decodable, Equatable, Sendable, Identifiable {
     /// 내 그룹마다 참(여러 줄일 수 있다). 클라가 '내 팀 하나'로 다시 가르지 않는다.
     package var isMine: Bool?
     package var rank: Int?
+    /// 그룹 사진 경로(계약 group-photo-1206 §2-4 · `team_league.rows[].photo_path`).
+    package var photoPath: String?
+    /// 운영자가 이름을 가린 바깥 그룹(서버 `name_hidden` — 이름은 null 로 온다). 리그 신고 판정에 쓴다.
+    package var nameHidden: Bool?
     package var id: String { teamId }
 }
 

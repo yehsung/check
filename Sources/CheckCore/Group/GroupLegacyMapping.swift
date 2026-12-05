@@ -75,7 +75,8 @@ extension TeamLeaderboardEntry {
             memberCount: max(0, row.visibleMembers ?? 0),
             center: nil,
             weekStart: weekStart,
-            participantCount: row.visibleMembers
+            participantCount: row.visibleMembers,
+            photoPath: row.photoPath
         )
     }
 }

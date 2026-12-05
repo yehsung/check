@@ -5,7 +5,7 @@
 // 프로세스가 그 자리에서 죽는다(파이썬은 무한 정수라 못 잡는다).
 //
 // 골든(안드로이드 Kotlin 이 비트로 맞춰 볼 재료): `CHECK_HILL_GOLDEN_DIR` 가 있으면 `goldenDocumentsFitTheBudget` 가 그 폴더에
-// JSON 일곱 장을 쓴다. 없으면 만들어 크기 · 모양만 잰다(아무 데도 안 쓴다).
+// JSON 여덟 장을 쓴다. 없으면 만들어 크기 · 모양만 잰다(아무 데도 안 쓴다).
 import CryptoKit
 import Foundation
 import Testing
@@ -385,6 +385,7 @@ struct HillEngineTests {
     func duelRespawnsAndFinishes() {
         var game = HillGame(seed: 20_261_206, mode: .duelStandard)
         game.setControls(gas: true, brake: false)
+        game.action()   // 1:1 은 서버 start_at 에 action() 으로만 출발한다(누름은 저장만).
         var lastSeq = 0
         var events: [HillGame.Event] = []
         var checkedRespawn = false
@@ -433,6 +434,7 @@ struct HillEngineTests {
     func duelEndsOnTimeAndFuel() {
         var timed = HillGame(seed: 20_261_206, mode: .duel(goalMeters: 1_000, limitTicks: 600))
         timed.setControls(gas: true, brake: false)
+        timed.action()
         while timed.phase == .running { timed.step() }
         #expect(timed.endReason == .timeUp && timed.tick == 600)
         #expect(timed.score == timed.distanceMeters && timed.score > 0)
@@ -507,6 +509,247 @@ struct HillEngineTests {
         #expect(HillGame.Pose.angleDelta(from: 0, to: HillFixed.quarter) == HillFixed.quarter)
     }
 
+    @Test("1:1 출발은 action() 뿐: 3-2-1 동안 누른 가속은 저장만 · 첫 걸음부터 듣는다(혼자 판은 누르면 출발)")
+    func duelStartsOnlyAtStartAt() {
+        var duel = HillGame(seed: 20_261_206, mode: .duelStandard)
+        duel.setControls(gas: true, brake: false)
+        #expect(duel.phase == .ready, "1:1 이 누름으로 출발했다 — start_at 전에 먼저 떠난다")
+        #expect(duel.gasHeld, "3-2-1 동안 누른 손이 사라졌다")
+        duel.step()
+        #expect(duel.tick == 0 && duel.car.tick == 0, "시작 전에 물리가 돈다")
+        duel.setCourseSeed(20_261_207)
+        #expect(duel.seed == 20_261_207 && duel.gasHeld, "코스를 받아도 누른 손은 남는다")
+        duel.action()
+        #expect(duel.phase == .running)
+        duel.step()
+        #expect(duel.tick == 1 && duel.car.rear.psi > 0 && duel.car.front.psi > 0, "첫 걸음에 가속이 안 들었다")
+        // 기준선: 혼자 판은 같은 누름으로 바로 출발한다.
+        var solo = HillGame(seed: 20_261_206)
+        solo.setControls(gas: true, brake: false)
+        #expect(solo.phase == .running)
+    }
+
+    @Test("사건 번호는 [다시] · 코스 바꾸기에도 이어진다: 든 seq 그대로 새 판 사건이 보인다")
+    func eventSequenceSurvivesRestart() {
+        var game = HillGame(seed: 20_261_206)
+        game.setControls(gas: true, brake: false)
+        while game.phase != .result { game.step() }
+        let lastSeq = game.events(after: 0).last?.seq ?? 0
+        #expect(lastSeq > 0 && lastSeq == game.eventCount)
+        game.action()
+        #expect(game.phase == .ready && game.eventCount == lastSeq, "[다시] 에서 사건 번호가 0 으로 돌아갔다")
+        game.setCourseSeed(20_261_201)
+        #expect(game.eventCount == lastSeq, "코스 바꾸기에서 사건 번호가 0 으로 돌아갔다")
+        game.setControls(gas: true, brake: false)
+        while game.phase == .running { game.step() }
+        let secondRound = game.events(after: lastSeq)
+        #expect(secondRound.contains { $0.kind == .crash } && secondRound.last?.kind == .ended(.crashed),
+                "둘째 판 사건이 옛 seq 에 가려 안 보인다")
+        #expect(zip(secondRound, secondRound.dropFirst()).allSatisfy { $0.seq + 1 == $1.seq })
+        #expect(secondRound.first?.seq == lastSeq + 1)
+    }
+
+    // MARK: 무작위 입력 대본(검토 갈래) — 시제품 · 게임 층 참조 구현과 비트 대조
+
+    // 기대값은 `python3 -I -B scratch-review-LWKI/randdiff.py proto` 가 시제품 `hillsim.Car`(차) · `gameref.Game`(판) 으로 낸 값이다.
+    // 입력은 SplitMix64 섞기 한 줄로 만든다: r_k = mix64(열쇠 + 0x9E3779B97F4A7C15 · (k + 1)), 길이 = 1 + r % 최대 길이,
+    // 고르기 = (r >> 32) % 100 을 꼴마다 경계 셋과 견준다(0 뗌 · 1 가속 · 2 브레이크 · 3 둘 다). 안드로이드도 같은 줄로 만든다.
+
+    struct RandomScript {
+        let seed: UInt64
+        let startX: Int64
+        let style: Int
+        let steps: Int
+        let refill: Int
+        let distM: Int
+        let firstCrash: Int
+        let every1000: [String]
+        let final: String
+    }
+
+    struct RandomGame {
+        let seed: UInt64
+        let goal: Int
+        let limit: Int
+        let style: Int
+        let key: UInt64
+        let maxSteps: Int
+        let steps: Int
+        let score: Int
+        let endReason: String
+        let events: Int
+        let every1000: [String]
+        let final: String
+    }
+
+    /// 꼴: (한 덩이 최대 길이, 고르기 경계 셋) — 섞음 · 가속 위주 · 뒤로 위주 · 1~6걸음마다 바꿈.
+    static let randomStyles: [(maxLen: UInt64, b0: UInt64, b1: UInt64, b2: UInt64)] = [
+        (120, 20, 65, 90), (200, 10, 90, 100), (200, 10, 25, 95), (6, 25, 50, 75),
+    ]
+    static let randomScriptKey: UInt64 = 0xC0FFEE
+
+    static func randomTape(key: UInt64, style: Int, steps: Int) -> [Int] {
+        let s = randomStyles[style]
+        var out: [Int] = []
+        out.reserveCapacity(steps + 200)
+        var k: UInt64 = 0
+        while out.count < steps {
+            let r = HillFixed.mix64(key &+ 0x9E37_79B9_7F4A_7C15 &* (k + 1))
+            k += 1
+            let pick = (r >> 32) % 100
+            let code = pick < s.b0 ? 0 : (pick < s.b1 ? 1 : (pick < s.b2 ? 2 : 3))
+            out += Array(repeating: code, count: Int(1 + r % s.maxLen))
+        }
+        return Array(out.prefix(steps))
+    }
+
+    /// 차 18칸 + 걸음 · 닿은 바퀴 수 · 공중 · 넘어짐(시제품 `fields` 와 같은 차례).
+    static func randomFields(_ car: HillCar) -> [Int64] {
+        car.fingerprintFields + [Int64(car.tick), Int64(car.contacts), car.airborne ? 1 : 0, car.crashed ? 1 : 0]
+    }
+
+    struct RandomRun {
+        var every1000: [String] = []
+        var final = ""
+        var distM = 0
+        var firstCrash = 0
+        var minX: Int64 = .max
+        var maxX: Int64 = .min
+        var codes = [0, 0, 0, 0]
+    }
+
+    /// 넘어져도 멈추지 않고 끝까지 돈다(뒤집혀 구르는 물리 · 차체 탐침까지 대조). 연료는 `refill` 걸음마다 가득(0 이면 안 채움).
+    static func runRandomScript(index: Int, _ script: RandomScript) -> RandomRun {
+        let terrain = HillTerrain(seed: script.seed)
+        var car = HillCar(terrain: terrain, startX: script.startX)
+        var run = RandomRun()
+        for code in randomTape(key: randomScriptKey + UInt64(index), style: script.style, steps: script.steps) {
+            run.codes[code] += 1
+            car.step(gas: code & 1 != 0, brake: code & 2 != 0, terrain: terrain)
+            if script.refill > 0 && car.tick % script.refill == 0 { car.fuel = HillCar.fuelFull }
+            if car.crashed && run.firstCrash == 0 { run.firstCrash = car.tick }
+            run.minX = min(run.minX, car.cx)
+            run.maxX = max(run.maxX, car.cx)
+            if car.tick % 1_000 == 0 { run.every1000.append(hash16(randomFields(car))) }
+        }
+        run.final = hash16(randomFields(car))
+        run.distM = car.distanceMeters
+        return run
+    }
+
+    static func runRandomGame(_ spec: RandomGame) -> (game: HillGame, every1000: [String], steps: Int) {
+        let mode: HillGame.Mode = spec.goal == 0 ? .solo : .duel(goalMeters: spec.goal, limitTicks: spec.limit)
+        var game = HillGame(seed: spec.seed, mode: mode)
+        game.action()
+        var marks: [String] = []
+        var steps = 0
+        for code in randomTape(key: spec.key, style: spec.style, steps: spec.maxSteps) {
+            if game.phase == .result { break }
+            game.setControls(gas: code & 1 != 0, brake: code & 2 != 0)
+            game.step()
+            steps += 1
+            if steps % 1_000 == 0 { marks.append(hash16(game.fingerprintFields)) }
+        }
+        return (game, marks, steps)
+    }
+
+    static let randomScripts: [RandomScript] = [
+        RandomScript(seed: 0, startX: 67108864, style: 0, steps: 4000, refill: 0, distM: 146, firstCrash: 0,
+                     every1000: ["1ea8c1be001f321a", "9c1e0d9b848be671", "8126fa3904b41ee7", "c03e9f5eb733292b"], final: "c03e9f5eb733292b"),
+        RandomScript(seed: 1, startX: 67108864, style: 1, steps: 4000, refill: 0, distM: 415, firstCrash: 0,
+                     every1000: ["82788849dc0abe09", "30cd2151b658874b", "e612e7e0d2901f43", "8eb4234f718bfe67"], final: "8eb4234f718bfe67"),
+        RandomScript(seed: 42, startX: 67108864, style: 3, steps: 4000, refill: 0, distM: 25, firstCrash: 0,
+                     every1000: ["55ddb44654b5b2ab", "6927ece024086957", "65bc0dd778580f77", "2ec1d3bad601109b"], final: "2ec1d3bad601109b"),
+        RandomScript(seed: 20261206, startX: 67108864, style: 0, steps: 4000, refill: 2000, distM: 342, firstCrash: 0,
+                     every1000: ["b5e9ea08df7e20a7", "1d017a4bf8f2c7d8", "873add851528ac35", "3fd0ebae34b1934f"], final: "3fd0ebae34b1934f"),
+        RandomScript(seed: 20261231, startX: 67108864, style: 1, steps: 6000, refill: 2000, distM: 607, firstCrash: 0,
+                     every1000: ["25d46d7e0106a140", "add9e75d286ee53b", "3fd1feae35060583", "3381debebc541b9a", "8f305f32f7a4ab30", "baf741749fab4000"], final: "baf741749fab4000"),
+        RandomScript(seed: 0xFFFFFFFFFFFFFFFF, startX: 67108864, style: 0, steps: 4000, refill: 0, distM: 106, firstCrash: 1391,
+                     every1000: ["d303f91c69945e2b", "3daa1c2b753c4db8", "8f27521956f0f147", "5026ceff572efd58"], final: "5026ceff572efd58"),
+        RandomScript(seed: 0x8000000000000005, startX: 67108864, style: 1, steps: 4000, refill: 2000, distM: 398, firstCrash: 0,
+                     every1000: ["7bef4ee9589cacc6", "e3af705277ee955e", "e3df85b3d99c0377", "3c5f287448d0ccb1"], final: "3c5f287448d0ccb1"),
+        RandomScript(seed: 0x123456789ABCDEF, startX: 67108864, style: 2, steps: 4000, refill: 0, distM: 0, firstCrash: 0,
+                     every1000: ["793d1b35140fa632", "a1400103229a443a", "7371969eec2866a7", "8091e34baf079984"], final: "8091e34baf079984"),
+        RandomScript(seed: 7, startX: -503316480, style: 2, steps: 3000, refill: 0, distM: 23, firstCrash: 0,
+                     every1000: ["4aa09f19cdc5f3bb", "41930555aac480c4", "fb4b10348f17ee4d"], final: "fb4b10348f17ee4d"),
+        RandomScript(seed: 20261206, startX: -5033165, style: 3, steps: 3000, refill: 0, distM: 24, firstCrash: 0,
+                     every1000: ["7c4adbbb08635999", "1318d84398d8f0f0", "9a8ed3f2b5f4839b"], final: "9a8ed3f2b5f4839b"),
+        RandomScript(seed: 20261206, startX: 166933299200, style: 1, steps: 3000, refill: 0, distM: 38, firstCrash: 1037,
+                     every1000: ["8c23c0693ffede88", "4041e220c5b13867", "8928c1cfbe6a1d85"], final: "8928c1cfbe6a1d85"),
+        RandomScript(seed: 0x8000000000000005, startX: 167763783737, style: 0, steps: 3000, refill: 0, distM: 90, firstCrash: 1785,
+                     every1000: ["062f01ea5a73ce03", "497d3910347e8985", "fe03f8827b046e06"], final: "fe03f8827b046e06"),
+        RandomScript(seed: 20261212, startX: 33554432000, style: 0, steps: 4000, refill: 2000, distM: 0, firstCrash: 1214,
+                     every1000: ["d25dab58cf130f44", "2accce1258c9a16c", "b00d858182d93213", "8fbb100cf91e858c"], final: "8fbb100cf91e858c"),
+        RandomScript(seed: 20261201, startX: 58720256000, style: 1, steps: 4000, refill: 2000, distM: 44, firstCrash: 874,
+                     every1000: ["a26a6b39759096ba", "83b2853647b2a74c", "ee31ceab61347550", "0ce21ff0b1e80fd8"], final: "0ce21ff0b1e80fd8"),
+        RandomScript(seed: 99, startX: 224311378, style: 3, steps: 3000, refill: 0, distM: 9, firstCrash: 0,
+                     every1000: ["eb951c77135fb7ac", "ca8bf825132c48a6", "c89651ef61ac8e64"], final: "c89651ef61ac8e64"),
+        RandomScript(seed: 20261206, startX: 83888143597, style: 2, steps: 3000, refill: 0, distM: 23, firstCrash: 1724,
+                     every1000: ["a727201e566bcb9d", "03533621c2ef6858", "741f9a2a62740297"], final: "741f9a2a62740297"),
+    ]
+    static let randomGames: [RandomGame] = [
+        RandomGame(seed: 20261206, goal: 0, limit: 0, style: 1, key: 0xBEEF, maxSteps: 40000, steps: 4429, score: 433, endReason: "crashed", events: 5,
+                   every1000: ["bc53ba5b80351829", "a3c497fe383e48ea", "5c6b7ad2f3a690e4", "8574a423aa2e7404"],
+                   final: "574ad8292f2ffde0"),
+        RandomGame(seed: 0x8000000000000005, goal: 0, limit: 0, style: 1, key: 0xBEF0, maxSteps: 40000, steps: 5410, score: 527, endReason: "crashed", events: 7,
+                   every1000: ["4581c199c5c5acf2", "723f47187f249cd5", "5cfcc51b722132fb", "33ed32f71a7a075b", "6a0c3575b55f7599"],
+                   final: "07d49b614560ed20"),
+        RandomGame(seed: 1, goal: 0, limit: 0, style: 2, key: 0xBEF1, maxSteps: 40000, steps: 4619, score: 0, endReason: "outOfCoffee", events: 3,
+                   every1000: ["8072463d67568c86", "5fdb2f4ce9cd6e0d", "0adcd48da7338b74", "ce8fed9d73bdfbd5"],
+                   final: "062f63bacb3f3f32"),
+        RandomGame(seed: 20261231, goal: 1000, limit: 21600, style: 1, key: 0xBEF2, maxSteps: 23000, steps: 9555, score: 1000, endReason: "goal", events: 25,
+                   every1000: ["bd2ee302c9e98227", "538697bb3ca1de39", "ebd78951f593f9d0", "c46df0101db6984e", "4bee6eb4e1696eb9", "3c50a5b14e7299b2", "b4bd732ad9323b26", "5a7571537320428d", "300ece5fe4ae9024"],
+                   final: "fa1d62446c3b217f"),
+        RandomGame(seed: 42, goal: 1000, limit: 6000, style: 0, key: 0xBEF3, maxSteps: 8000, steps: 3660, score: 82, endReason: "outOfCoffee", events: 1,
+                   every1000: ["38536a30b0a48824", "d1303b271d30fa14", "e4106d1375d56754"],
+                   final: "c8c9f6b3f4eac178"),
+        RandomGame(seed: 20261210, goal: 1000, limit: 21600, style: 1, key: 0xBF5E, maxSteps: 23000, steps: 13962, score: 1000, endReason: "goal", events: 34,
+                   every1000: ["034b1a39c98fb5f4", "a85151c844529b60", "cc426051ab64be1f", "45a31aaa4da7916a", "313e6abf32fe807f", "1b532f88a65e93b2", "0bf5d54a7a47a595", "3ba745c9ba1601d0", "79a4f8360bb8024c", "565766a5ec6d045f", "a993c7057d465d4a", "f1f8a4a711eb16d4", "70d2a0a939002f2c"],
+                   final: "c745f29aee22ac9c"),
+        RandomGame(seed: 20261201, goal: 1000, limit: 21600, style: 1, key: 0xBF55, maxSteps: 23000, steps: 10807, score: 666, endReason: "outOfCoffee", events: 23,
+                   every1000: ["6d39938e26d334a7", "2528a880f610e6f4", "9ff175b3239c937f", "784754cc08e61251", "23e4f12737b84ce2", "214845d48d72b5c7", "1448341c43b51965", "636c8484822f5595", "262fe14a81eeeed8", "c189f60515cc56e0"],
+                   final: "654764b63202b1ff"),
+    ]
+
+    @Test("무작위 입력 대본 16개(씨앗 열둘 · 누름 꼴 넷 · 음수 x · 10 km 너머 · 가파른 3.5 km): 시제품과 1,000걸음마다 비트까지 같다")
+    func randomScriptsMatchThePrototype() {
+        var finals: Set<String> = []
+        var runs: [RandomRun] = []
+        for (i, script) in Self.randomScripts.enumerated() {
+            let run = Self.runRandomScript(index: i, script)
+            runs.append(run)
+            #expect(run.every1000 == script.every1000, "대본 \(i)(씨앗 \(script.seed)) 이 시제품과 갈렸다")
+            #expect(run.final == script.final, "대본 \(i) 끝 해시")
+            #expect(run.distM == script.distM && run.firstCrash == script.firstCrash, "대본 \(i) 거리 \(run.distM) · 첫 넘어짐 \(run.firstCrash)")
+            finals.insert(run.final)
+        }
+        // 기준선: 대본마다 끝이 달라야 비교가 공허하지 않다 · 입력 꼴이 실제로 섞인다.
+        #expect(finals.count == Self.randomScripts.count, "대본 끝 해시가 겹친다 — 입력이 지형 · 차에 안 닿는다")
+        // 입력 열 자체도 파이썬과 같다(뗌 · 가속 · 브레이크 · 둘 다 걸음 수) — 섞음 꼴엔 넷이 다 나오고, 뒤로 위주 꼴은 브레이크가 많다.
+        #expect(runs[0].codes == [644, 1_488, 1_277, 591], "섞음 꼴 입력 열이 파이썬과 다르다: \(runs[0].codes)")
+        #expect(runs[7].codes == [731, 662, 2_445, 162], "뒤로 위주 꼴 입력 열이 파이썬과 다르다: \(runs[7].codes)")
+        // 덮은 자리(결과로 잰다): 음수 x 깊이 · 0 m 를 넘나듦 · 10 km 너머 · 넘어진 뒤 1,000걸음 넘게 구름.
+        #expect(runs[7].minX < -80 * HillFixed.one && runs[8].minX < -40 * HillFixed.one, "음수 x 를 못 덮었다")
+        #expect(runs[9].minX < 0 && runs[9].maxX > 20 * HillFixed.one, "0 m 를 넘나들지 않았다")
+        #expect(runs[11].maxX > (10_000 + 80) * HillFixed.one, "10 km 를 넘지 않았다")
+        #expect(Self.randomScripts.filter { $0.firstCrash > 0 && $0.steps - $0.firstCrash > 1_000 }.count >= 5)
+    }
+
+    @Test("무작위 입력 판 7개(혼자 셋 · 1:1 넷 — 넘어짐 · 다시 출발 · 결승 · 연료 끝): 게임 층 참조 구현과 1,000걸음마다 같다")
+    func randomGamesMatchTheReference() {
+        var respawns = 0
+        for spec in Self.randomGames {
+            let run = Self.runRandomGame(spec)
+            #expect(run.every1000 == spec.every1000, "판(씨앗 \(spec.seed)) 이 참조 구현과 갈렸다")
+            #expect(Self.hash16(run.game.fingerprintFields) == spec.final && run.steps == spec.steps, "씨앗 \(spec.seed) 끝")
+            #expect(run.game.score == spec.score && run.game.eventCount == spec.events, "씨앗 \(spec.seed) 점수 \(run.game.score)")
+            #expect(run.game.endReason.flatMap { Self.reasonNames[$0] } == spec.endReason, "씨앗 \(spec.seed) 끝 까닭")
+            #expect(run.game.phase == .result)
+            respawns += run.game.crashCount
+        }
+        #expect(respawns == 11, "1:1 다시 출발을 덮지 못했다")
+    }
+
     // MARK: 소스 계약
 
     static let engineFiles = ["HillFixed.swift", "HillTerrain.swift", "HillCar.swift", "HillGame.swift"]
@@ -557,9 +800,17 @@ struct HillEngineTests {
         transcendentalCall().numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code))
     }
 
-    @Test("엔진 소스 계약: 네 파일 모두 — 부동소수 · 벽시계 · 프레임 상수 · 흐림 · 초월함수 없음, 감기 산술은 해시에만")
+    /// `[Int64: Int]` · `[String: [Int]]` 꼴 사전 타입 글자 수(배열 첨자 · 삼항 · 인자 이름은 소문자라 안 걸린다).
+    static func collectionTypeLiterals(in code: String) -> Int {
+        let pattern = try! NSRegularExpression(pattern: #"\[\s*[A-Z][A-Za-z0-9_.]*\??\s*:\s*[\[A-Z]"#)
+        return pattern.numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code))
+    }
+
+    @Test("엔진 소스 계약: 네 파일 모두 — 부동소수 · 벽시계 · 프레임 상수 · 흐림 · 초월함수 · 사전 순회 · 무작위 없음, 감기 산술은 해시에만")
     func engineSourcesStayIntegerAndClockFree() throws {
         // 기준선: 금지 이름 검사가 실제로 잡는다(못 잡는 검사는 늘 초록이다).
+        #expect(Self.collectionTypeLiterals(in: "var seen: [Int64: Int] = [:]; let m: [String: [Int]]") == 2)
+        #expect(Self.collectionTypeLiterals(in: "quarterTable[j + 1]; x[a ? b : c]; rndSigned(seed: seed)") == 0)
         #expect(Self.transcendentalCalls(in: "let r = sqrt(x) + sin (a)") == 2)
         #expect(Self.transcendentalCalls(in: "lane.log(under: x); func cos(_ a: Int)") == 0)
         var wrapLines: [String] = []
@@ -573,6 +824,12 @@ struct HillEngineTests {
                         "\(name) 에 `\(forbidden)` — 엔진은 정수 · 걸음 누적기뿐이다(세 기기 비트 일치 · 프레임 상한은 MiniGameFrameRate 한 곳)")
             }
             #expect(Self.transcendentalCalls(in: code) == 0, "\(name) 이 초월함수 이름을 부른다 — 안드로이드 minigame 자물쇠가 빨개진다")
+            // 순서 · 값이 실행마다 바뀌는 것(해시 씨앗을 섞는 사전 · 집합 순회, 무작위, 식별자, 기기 시계 · 시간대)도 엔진엔 없다.
+            for unstable in ["Dictionary", "Set<", "Set(", ".random", "SystemRandomNumberGenerator", "hashValue", "Hasher", "UUID",
+                             "ProcessInfo", "Calendar.current", "TimeZone.current", "Locale"] {
+                #expect(!code.contains(unstable), "\(name) 에 `\(unstable)` — 기기 · 실행마다 순서나 값이 달라질 수 있다")
+            }
+            #expect(Self.collectionTypeLiterals(in: code) == 0, "\(name) 에 사전 · 집합 꼴 `[키: 값]` 이 있다 — 순회 차례가 실행마다 다르다")
             for line in code.split(separator: "\n") where line.contains("&*") || line.contains("&+") || line.contains("&-") {
                 wrapLines.append("\(name): \(line.trimmingCharacters(in: .whitespaces))")
             }
@@ -756,14 +1013,51 @@ struct HillEngineTests {
             "golden": .string("hill/duel"), "mode": .string("duel goal 1000 m, limit 21600 steps"), "policy": .string("gas only"),
         ])
 
+        // ⑧ 무작위 입력(검토 갈래): 차 16 대본은 시제품 `hillsim.Car`, 판 7개는 게임 층 참조 구현과 같은 값이다(시험이 고정값으로 잰다).
+        // 안드로이드는 `draw` 줄로 같은 입력 열을 만들어 1,000걸음마다 해시를 맞춘다 — 음수 x · 10 km 너머 · 뒤집혀 구르기까지.
+        let scriptRows: [JSONValue] = randomScripts.enumerated().map { i, script in
+            let run = runRandomScript(index: i, script)
+            return .object([
+                "seed": .string(String(script.seed)), "startX": .int(script.startX), "style": .int(Int64(script.style)),
+                "steps": .int(Int64(script.steps)), "refill": .int(Int64(script.refill)),
+                "every1000": .array(run.every1000.map { .string($0) }), "final": .string(run.final),
+                "distM": .int(Int64(run.distM)), "firstCrash": .int(Int64(run.firstCrash)),
+            ])
+        }
+        let gameRows: [JSONValue] = randomGames.map { spec in
+            let run = runRandomGame(spec)
+            return .object([
+                "seed": .string(String(spec.seed)), "key": .int(Int64(spec.key)), "goal": .int(Int64(spec.goal)),
+                "limit": .int(Int64(spec.limit)), "style": .int(Int64(spec.style)), "maxSteps": .int(Int64(spec.maxSteps)),
+                "steps": .int(Int64(run.steps)), "every1000": .array(run.every1000.map { .string($0) }),
+                "final": .string(hash16(run.game.fingerprintFields)), "score": .int(Int64(run.game.score)),
+                "endReason": .string(run.game.endReason.flatMap { reasonNames[$0] } ?? "none"), "events": .int(Int64(run.game.eventCount)),
+            ])
+        }
+        var styleRows: [String: JSONValue] = [:]
+        for (i, st) in randomStyles.enumerated() {
+            styleRows[String(i)] = .array([.int(Int64(st.maxLen)), ints([Int64(st.b0), Int64(st.b1), Int64(st.b2)])])
+        }
+        docs["hill-random.json"] = .object([
+            "golden": .string("hill/random"), "scriptKey": .int(Int64(randomScriptKey)),
+            "draw": .string("r_k = mix64(scriptKey + index + 0x9E3779B97F4A7C15 * (k + 1)) mod 2^64; length = 1 + r % maxLen; pick = (r >> 32) % 100"),
+            "styles": .object(styleRows),
+            "codes": .string("0 none, 1 gas, 2 brake, 3 both (pick < b0 -> 0, < b1 -> 1, < b2 -> 2, else 3)"),
+            "refillRule": .string("after each step: if refill > 0 and tick % refill == 0 then fuel = 3600"),
+            "fields": .string("car18,tick,contacts,airborne,crashed"), "scripts": .array(scriptRows),
+            "games": .array(gameRows),
+            "gameFields": .string("car18,phase,overLeft,tick,score,nextCoffee,emptyTicks,stillTicks,wob,wobV,camX,camY,zoom,respawnLeft,rearSpin,frontSpin,eventCount"),
+            "gameRule": .string("start, then each loop i: step with tape[i] (input ignored outside running); stop at result or maxSteps"),
+        ])
+
         return docs.mapValues { $0.text + "\n" }
     }
 
-    @Test("골든 일곱 장: 합 50 KB 안 · JSON 으로 읽힌다 · CHECK_HILL_GOLDEN_DIR 이면 그 폴더에 쓴다")
+    @Test("골든 여덟 장: 합 50 KB 안 · JSON 으로 읽힌다 · CHECK_HILL_GOLDEN_DIR 이면 그 폴더에 쓴다")
     func goldenDocumentsFitTheBudget() throws {
         let docs = Self.goldenDocuments()
-        #expect(docs.keys.sorted() == ["duel-hill.json", "hill-coffee.json", "hill-game.json", "hill-qt.json", "hill-scripted.json",
-                                       "hill-tape.json", "hill-terrain.json"])
+        #expect(docs.keys.sorted() == ["duel-hill.json", "hill-coffee.json", "hill-game.json", "hill-qt.json", "hill-random.json",
+                                       "hill-scripted.json", "hill-tape.json", "hill-terrain.json"])
         let total = docs.values.reduce(0) { $0 + $1.utf8.count }
         #expect(total < 50 * 1_024, "골든 합 \(total) 바이트 — 예산 50 KB")
         for (name, text) in docs {

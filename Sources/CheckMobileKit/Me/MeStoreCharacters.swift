@@ -154,8 +154,21 @@ extension MeStore {
 
     /// 미션 보상으로만 얻는 캐릭터인가(개발에 찌든 아잉이 — 누적 근무 100시간, 맥 0.3.81 · 폰 1.0.18). 서버는 이 행을 `gacha_only` 로 싣지만
     /// 뽑기에서도 교환에서도 안 나온다 — 잠긴 칸 "미션 보상"(맥 `.missionLocked` 와 같은 글자 · `DevAingMission`).
+    /// 〔1.0.24 A01〕 순록 아잉이(크리스마스 근무 미션 보상)도 이 판정에 든다 — 서버는 판매를 막으려 `gacha_only` 로 싣지만 뽑기 · 교환에 없다.
+    /// 잠긴 칸 글자는 캐릭터마다(`missionLockedCaption` · `missionLockedHint`).
     package func isMissionLocked(_ id: String) -> Bool {
-        CharacterCatalog.isDevAing(id)
+        CharacterCatalog.isMissionRewardBuiltIn(id)
+    }
+
+    /// 미션 보상 잠긴 칸의 아래 줄 — 개발 '미션 보상' · 순록 '크리스마스 이벤트'.
+    package func missionLockedCaption(_ id: String) -> String {
+        CharacterCatalog.missionRewardLockedCaption(id)
+    }
+
+    /// 미션 보상 잠긴 칸의 얻는 길 — 개발 '누적 근무 100시간…' · 순록은 날짜로 갈린다(기간 중 '12/14~12/25 근무 20시간이면 받아요' ·
+    /// 끝난 뒤 '2026 크리스마스 이벤트 보상이에요'). 개발 글자를 순록 칸에 쓰면 거짓이다.
+    package func missionLockedHint(_ id: String) -> String {
+        CharacterCatalog.missionRewardLockedHint(id, now: context.clock.now())
     }
 
     /// 조각 교환으로만 얻는 캐릭터인가(흑우 아잉이 — 맥 0.3.78 · 폰 1.0.18). 뽑기 전용 줄에 서되 얻는 길은 "조각 교환 전용".
@@ -235,7 +248,7 @@ extension MeStore {
         // 미션 보상(개발에 찌든 아잉이)도 사는 줄 · 뽑는 줄이 아니다 — 선물 칸과 같은 막대(이름 + 얻는 길 · 사기 단추 없음).
         if isMissionLocked(id) {
             shopSelection = nil
-            shopNotice = DevAingMission.lockedHint
+            shopNotice = missionLockedHint(id)
             shopGiftHintID = id
             return
         }
@@ -336,7 +349,7 @@ extension MeStore {
             // 선물 전용(케이크 · 이슬)에게는 둘 다 거짓이다 — 그 선물 종류의 잠긴 칸 안내 그대로.
             let name = MeCharacterCards.displayName(for: id)
             if isMissionLocked(id) {
-                characterNotice = DevAingMission.lockedHint
+                characterNotice = missionLockedHint(id)
             } else if isGiftOnly(id) {
                 characterNotice = giftCopy(for: id).lockedHint
             } else {

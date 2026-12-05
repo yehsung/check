@@ -31,6 +31,8 @@ package enum MeCharacterTileStatus: Equatable, Sendable {
     case shardOnly(shardCost: Int?)
     /// 미션 보상으로만 얻는다(개발에 찌든 아잉이 — 폰 1.0.18) — 잠긴 칸 "미션 보상"(맥 `.missionLocked` 와 같은 글자).
     case missionLocked
+    /// 〔1.0.24 A01〕 기간 이벤트 미션 보상(순록 아잉이) — 잠긴 칸 "크리스마스 이벤트" · 얻는 길은 날짜로 갈린다(`hint`).
+    case eventLocked(hint: String)
     case unknownPrice
     case busy
     case none
@@ -61,6 +63,7 @@ package enum MeCharacterTileStatus: Equatable, Sendable {
         case .giftOnly(let kind): return .locked(kind.copy.lockedCaption)
         case .shardOnly(let shardCost): return .acquire(GachaText.shardOnlyPrice(shardCost: shardCost))
         case .missionLocked: return .locked(DevAingMission.lockedCaption)
+        case .eventLocked: return .locked(ReindeerAingEvent.lockedCaption)
         case .unknownPrice: return .text("—", emphasized: false)
         case .busy: return .spinner
         case .none: return .text(" ", emphasized: false)
@@ -222,7 +225,7 @@ struct MeShopView: View {
         } else if owned {
             status = .owned
         } else if store.isMissionLocked(id) {
-            status = .missionLocked
+            status = CharacterCatalog.isEventRewardBuiltIn(id) ? .eventLocked(hint: store.missionLockedHint(id)) : .missionLocked
         } else if store.isGiftOnly(id) {
             // 선물 전용(케이크 · 이슬 아잉이) — 잠긴 칸. 장식값(2000 · 2002)도 사기 단추도 없다. 누르면 아래 막대가 얻는 길을 말한다.
             status = .giftOnly(store.giftKind(of: id))
@@ -493,7 +496,7 @@ struct MeCharacterPickerView: View {
         } else if store.isOwned(id) {
             status = .owned
         } else if store.isMissionLocked(id) {
-            status = .missionLocked
+            status = CharacterCatalog.isEventRewardBuiltIn(id) ? .eventLocked(hint: store.missionLockedHint(id)) : .missionLocked
         } else if store.isGiftOnly(id) {
             // 고르기에는 가진 사람에게만 서므로(`pickerIDs`) 거의 닿지 않는다 — 착용값이 소유보다 먼저 도착한 창의 안전망.
             status = .giftOnly(store.giftKind(of: id))
@@ -508,7 +511,7 @@ struct MeCharacterPickerView: View {
         }
         let lockedLabel: String
         if store.isMissionLocked(id) {
-            lockedLabel = "\(name), 잠김 — \(DevAingMission.lockedHint)"
+            lockedLabel = "\(name), 잠김 — \(store.missionLockedHint(id))"
         } else if store.isGiftOnly(id) {
             lockedLabel = "\(name), 잠김 — \(store.giftCopy(for: id).lockedCaption)"
         } else if store.isGachaOnly(id) {
@@ -585,6 +588,7 @@ struct MeCharacterTile: View {
         case .giftOnly(let kind): return "\(name), \(kind.copy.lockedCaption)"
         case .shardOnly(let shardCost): return "\(name), \(MeText.shardOnlyAcquirePhrase(shardCost: shardCost))"
         case .missionLocked: return "\(name), \(DevAingMission.lockedCaption) — \(DevAingMission.lockedHint)"
+        case .eventLocked(let hint): return "\(name), \(ReindeerAingEvent.lockedCaption) — \(hint)"
         case .unknownPrice: return "\(name), 가격 모름"
         case .busy: return "\(name), \(MeText.loading)"
         case .none: return name

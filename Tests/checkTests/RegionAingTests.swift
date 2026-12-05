@@ -30,9 +30,9 @@ import Testing
 
     @Test("카탈로그: 부산 갈매기 · 서울의 밤 아잉이는 내장 열한째 · 열두째(맨 끝) · 마감 .busan · .seoul · 선물 전용(지역) · 희귀 · 뽑기 · 조각 · 미션 아님")
     func catalog() {
-        // 산타 아잉이(크리스마스 선물)가 열셋째로 뒤에 붙었다 — 두 지역 아잉이의 자리(열한째 · 열두째)는 그대로다.
+        // 산타 아잉이(크리스마스 선물)가 열셋째 · 순록 아잉이(근무 미션 보상)가 열넷째로 뒤에 붙었다 — 두 지역 아잉이의 자리(열한째 · 열두째)는 그대로다.
         #expect(Array(CharacterCatalog.builtIns.map(\.id)[10...11]) == ["aing_busan", "aing_seoul"])
-        #expect(CharacterCatalog.builtIns.count == 13)
+        #expect(CharacterCatalog.builtIns.count == 14)
         #expect(CharacterCatalog.builtInSeoulAing.displayName == "서울의 밤 아잉이")
         #expect(CharacterManifest.Finish(characterID: "aing_seoul") == .seoul)
         #expect(!CharacterManifest.Finish.seoul.isRare && !CharacterManifest.Finish.seoul.isCake)

@@ -75,6 +75,10 @@ extension CharacterCatalog {
         if CharacterCatalog.isSantaAing(id) {
             return entry(id: id) == nil ? nil : SantaAingFinish.portraitURL(for: mood)
         }
+        // 순록 아잉이도 같은 자리(번들 루트 `aing_reindeer-*.png` — 3D 렌더에서 구운 초상).
+        if CharacterCatalog.isReindeerAing(id) {
+            return entry(id: id) == nil ? nil : ReindeerAingFinish.portraitURL(for: mood)
+        }
         guard let entry = entry(id: id), let directory = entry.directory,
               let portrait = entry.manifest.portrait else { return nil }
         let file = mood == .neutral ? portrait.neutral : portrait.negative

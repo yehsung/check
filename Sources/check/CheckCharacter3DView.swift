@@ -160,6 +160,10 @@ enum CheckCharacter3DScene {
         // 둥근 팔 장식(`check.santaDecor`) + 표식. 내려 세우지 않는다(털 방울이 빼빼로 막대 끝보다 낮다 — 울트라만 엔진이 내려 세운다,
         // `SantaAingFinish` 머리말 ★ 프레이밍).
         case .santa: SantaAingFinish.apply(to: character)
+        // 순록 아잉이(크리스마스 근무 미션 보상): 무지개와 같은 디퓨즈 합성 + 순록 몸 셰이더(코 모양 `ReindeerAingArt.noseStyle`) + 뿔 · 귀 · 코 ·
+        // (방울) · 발굽 · 꼬리 장식(`check.reindeerDecor`) + 표식 + 프레이밍 내림(`ReindeerAingFinish.framingDrop` — 뿔이 부유 꼭대기에서 안 잘리게,
+        // 울트라는 엔진이 더 내려 세운다 · `ReindeerAingFinish` 머리말 ★ 프레이밍).
+        case .reindeer: ReindeerAingFinish.apply(to: character)
         }
     }
 
@@ -1511,9 +1515,19 @@ struct CheckOverlayCharacterView: View {
     /// 빈 자리로 내린다(상자 아래 끝 + 여유 · 패널 안 — `V0377PeperoMac3DTests.timerSitsBelowThePeperoBox` 가 앱 씬과 라벨 크기로 잰다).
     static let peperoTimerVerticalFraction: CGFloat = 0.75
 
-    /// 착용 캐릭터별 근무 시간 라벨 세로 위치(body 가 이 함수 하나로 고른다).
-    static func timerVerticalFraction(characterID: String) -> CGFloat {
-        CharacterCatalog.isPeperoAing(characterID) ? peperoTimerVerticalFraction : timerVerticalFraction
+    /// 순록 아잉이 — 코 모양이 목 띠 · 금방울을 다는 R1B(`ReindeerNoseStyle.hasCollarBells`)일 때의 근무 시간 라벨 자리. R1B 는 빨간색을 목 띠와
+    /// 방울로 내는 안이라 0.49 면 캡슐(~19pt = 0.112 · 검정 45%)이 목 띠 전부와 방울 윗부분을 근무 내내 덮는다(빼빼로 상자 로고와 같은 결함).
+    /// 앱 구도 280×340 실측(쉼 · 부유 꼭대기 합): 목 띠 빨강 0.426–0.524 · 금방울 0.418–0.571 · 발굽 0.647–0.709 · 몸 아래 끝 0.712.
+    /// 방울과 발굽 사이 배 털(0.076)은 라벨보다 낮아 거기 두면 발굽을 덮는다 — 빼빼로처럼 몸 아래 빈 자리로 내린다(몸 아래 끝 + 여유 · 패널 안 —
+    /// `ReindeerTimerPlacementTests.timerSitsBelowTheCollarBells` 가 앱 씬과 라벨 크기로 잰다). 띠 · 방울이 없는 R1 · R1P · R1N 은 0.49 그대로다.
+    static let reindeerBellsTimerVerticalFraction: CGFloat = 0.785
+
+    /// 착용 캐릭터별 근무 시간 라벨 세로 위치(body 가 이 함수 하나로 고른다). `reindeerNose` 는 시험 이음새 — 앱은 상수(`ReindeerAingArt.noseStyle`)다.
+    static func timerVerticalFraction(characterID: String,
+                                      reindeerNose: ReindeerNoseStyle = ReindeerAingArt.noseStyle) -> CGFloat {
+        if CharacterCatalog.isPeperoAing(characterID) { return peperoTimerVerticalFraction }
+        if CharacterCatalog.isReindeerAing(characterID), reindeerNose.hasCollarBells { return reindeerBellsTimerVerticalFraction }
+        return timerVerticalFraction
     }
 
     /// 울트라 격발 시 캐릭터가 설 정사각형 한 변의 비율(뷰 짧은 변 기준).

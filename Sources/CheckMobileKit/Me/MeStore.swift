@@ -237,6 +237,14 @@ package final class MeStore {
     /// 받기 연출이 설 때마다 오른다 — 화면이 이 값으로 성공 햅틱을 내고, 같은 줄을 또 받아도 연출을 처음부터 다시 튼다.
     package internal(set) var missionClaimBurstSerial = 0
 
+    // MARK: 기간 이벤트 미션 (1.0.24 A01 — 크리스마스 근무 미션 → 순록 아잉이 · MeStoreEventMissions.swift)
+    /// 떠 있는 이벤트 받기(키) — 같은 줄을 두 번 받지 않게. 누적 · 일일과 따로 센다.
+    package internal(set) var eventMissionClaimsInFlight: Set<String> = []
+    /// 이벤트 받기 실패 · 거절 안내(키 → 그 줄 부제 자리의 글).
+    package internal(set) var eventMissionClaimFailures: [String: String] = [:]
+    /// 이벤트 묶음 아래 한 줄 — 받았어요(캐릭터 이름) · 응답 뒤 그 줄이 사라진 거절(받기 마감 뒤 등).
+    package internal(set) var eventMissionNotice: String?
+
     // MARK: 프로필 편집
     package var displayNameDraft = ""
     /// 편집 화면이 떠 있는가(머리가 늦게 오면 그때 입력을 채운다).
@@ -461,6 +469,10 @@ package final class MeStore {
         achievementsRefetchAfterGame = false
         missionClaimBursts = [:]
         missionClaimBurstSerial = 0
+        // 이벤트 받기도 계정에 묶인다(앞 사람의 떠 있는 받기 · 실패 · 받았어요 글이 다음 사람 화면에 남지 않게).
+        eventMissionClaimsInFlight.removeAll()
+        eventMissionClaimFailures = [:]
+        eventMissionNotice = nil
         displayNameDraft = ""
         isProfileVisible = false
         displayNameNotice = nil

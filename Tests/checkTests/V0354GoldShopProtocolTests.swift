@@ -144,7 +144,9 @@ struct V0354GoldShopProtocolTests {
         let region = RegionAingCoreTests.macRegionArtInSourceTree
         // 산타 아잉이 그림까지 실리면 11 이다(누적 — 기준선은 SantaAingCoreTests.macSantaArtInSourceTree).
         let santa = SantaAingCoreTests.macSantaArtInSourceTree
-        let expected = robot ? (gold ? (rainbow ? (cakes ? (isul ? (pepero ? (hwoo ? (ruby ? (dev ? (region ? (santa ? ShopWire.santaProtocol : ShopWire.regionProtocol) : ShopWire.devProtocol) : ShopWire.rubyProtocol) : ShopWire.hwooProtocol) : ShopWire.peperoProtocol) : ShopWire.isulProtocol)
+        // 순록 아잉이 그림까지 실리면 12 다(누적 — 기준선은 ReindeerAingCoreTests.macReindeerArtInSourceTree).
+        let reindeer = ReindeerAingCoreTests.macReindeerArtInSourceTree
+        let expected = robot ? (gold ? (rainbow ? (cakes ? (isul ? (pepero ? (hwoo ? (ruby ? (dev ? (region ? (santa ? (reindeer ? ShopWire.reindeerProtocol : ShopWire.santaProtocol) : ShopWire.regionProtocol) : ShopWire.devProtocol) : ShopWire.rubyProtocol) : ShopWire.hwooProtocol) : ShopWire.peperoProtocol) : ShopWire.isulProtocol)
                                                                   : ShopWire.cakeProtocol)
                                                          : ShopWire.rainbowProtocol)
                                                 : ShopWire.goldProtocol)

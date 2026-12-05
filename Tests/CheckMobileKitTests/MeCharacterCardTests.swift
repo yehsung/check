@@ -107,7 +107,9 @@ struct MeCharacterCardTests {
                         CharacterCatalog.builtInPeperoAing, CharacterCatalog.builtInHwooAing, CharacterCatalog.builtInRubyAing,
                         CharacterCatalog.builtInDevAing,
                         // 폰 1.0.19: 지역 아잉이 둘(부산 · 서울 — 우리 센터 선물) · 산타 아잉이(크리스마스 선물) — 코어 내장 순서 그대로.
-                        CharacterCatalog.builtInBusanAing, CharacterCatalog.builtInSeoulAing, CharacterCatalog.builtInSantaAing] {
+                        CharacterCatalog.builtInBusanAing, CharacterCatalog.builtInSeoulAing, CharacterCatalog.builtInSantaAing,
+                        // 폰 1.0.24: 순록 아잉이(크리스마스 근무 미션 보상 — 맥 0.4.0 · 안드로이드 판 13) — 코어 내장 순서 그대로.
+                        CharacterCatalog.builtInReindeerAing] {
             result.append(try builtInSource(id: builtIn.id, displayName: builtIn.displayName))
         }
         let charactersDir = repoRoot.appendingPathComponent("Sources/check/Characters")
@@ -156,7 +158,7 @@ struct MeCharacterCardTests {
     @Test("원천: 내장 캐릭터 카드는 폰이 싣는 초상에서 굽는다 — 이슬 대체 그림으로 바꿔 끼운 판에서 다시 구워도 상표 그림이 카드로 돌아오지 않는다(검토 지적)")
     func builtInCardsBakeFromPhonePortraits() throws {
         let sources = try Self.sources()
-        // 폰 1.0.19 부터 내장 열 전부가 폰 카드다(지역 아잉이 둘 · 산타 포함).
+        // 폰 1.0.19 부터 내장 열 전부가 폰 카드다(지역 아잉이 둘 · 산타 포함 · 1.0.24 순록 포함).
         let builtIns = [CharacterCatalog.builtInAingID] + CharacterCatalog.builtIns.map(\.id).filter { $0 != CharacterCatalog.builtInAingID }
         for id in builtIns {
             let source = try #require(sources.first { $0.id == id }, "\(id) 카드 원천이 없다")
@@ -211,10 +213,10 @@ struct MeCharacterCardTests {
         // 이슬 아잉이(맥 0.3.74 먼저 → 폰 1.0.17 — 코어 내장 여섯째): 카드가 박혔으므로 접히지 않는다. 1.0.16 은 이 값을 몰라 아잉으로 접었다.
         // 폰 1.0.18: 빼빼로(일곱째) · 흑우(여덟째) · 루비(아홉째) · 개발에 찌든 아잉이(열째)도 카드가 박혔다 — 내장 열이 코어 순서로 먼저 서고,
         // 착용값이 아잉으로 접히지 않는다(1.0.17 은 넷을 몰라 아잉으로 접었다).
-        // 폰 1.0.19: 지역 아잉이 둘(열하나째 · 열둘째) · 산타(열셋째)도 카드가 박혔다 — 내장 열셋이 코어 순서로 먼저 선다.
-        #expect(Array(MeCharacterCards.knownIDs.prefix(13)) == CharacterCatalog.builtIns.map(\.id))
+        // 폰 1.0.19: 지역 아잉이 둘(열하나째 · 열둘째) · 산타(열셋째)도 카드가 박혔다. 폰 1.0.24: 순록(열넷째)도 — 내장 열넷이 코어 순서로 먼저 선다.
+        #expect(Array(MeCharacterCards.knownIDs.prefix(14)) == CharacterCatalog.builtIns.map(\.id))
         for (id, name) in [(CharacterCatalog.busanAingID, "부산 갈매기 아잉이"), (CharacterCatalog.seoulAingID, "서울의 밤 아잉이"),
-                           (CharacterCatalog.santaAingID, "산타 아잉이")] {
+                           (CharacterCatalog.santaAingID, "산타 아잉이"), (CharacterCatalog.reindeerAingID, CharacterCatalog.builtInReindeerAing.displayName)] {
             #expect(MeCharacterCards.equippedID(fromServer: id) == id, "\(id) 착용값이 아잉으로 접혔다")
             #expect(MeCharacterCards.displayName(for: id) == name)
         }

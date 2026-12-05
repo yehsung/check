@@ -48,6 +48,9 @@ extension CharacterManifest {
         /// 합성 + 산타 몸 셰이더(빨간 몸 · 흰 수염 · 살구빛 얼굴 · 털 챙 · 허리띠 · 털 단) + 털 방울 · 콧수염 · 코 · 장화 · 둥근 팔 장식.
         /// **희귀가 아니다**(`isRare` 거짓).
         case santa
+        /// 순록 아잉이(크리스마스 근무 미션 보상 · 시안 R1) — 아잉 메시(몸매 · 지느러미 팔 그대로) + 무지개와 같은 디퓨즈 합성 + 순록 몸 셰이더
+        /// (밤색 털 · 등 짙게 · 배 털 · 주둥이 — 코 모양에 따라 목 띠 · 코 불빛) + 뿔 · 귀 · 코 · (방울) · 발굽 · 꼬리 장식. **희귀가 아니다**.
+        case reindeer
     }
 
     /// 이 캐릭터의 마감. **id 에서 파생한다**(매니페스트 파일에 칸을 더하지 않는다 — 금·무지개·케이크는 코드에 박힌 내장 항목뿐이다).
@@ -82,6 +85,8 @@ extension CharacterManifest.Finish {
             self = .seoul
         } else if CharacterCatalog.isSantaAing(characterID) {
             self = .santa
+        } else if CharacterCatalog.isReindeerAing(characterID) {
+            self = .reindeer
         } else {
             self = .standard
         }
@@ -93,7 +98,7 @@ extension CharacterManifest.Finish {
     package var isRare: Bool {
         switch self {
         case .gold, .rainbow: return true
-        case .standard, .cakeStrawberry, .cakeChoco, .isul, .pepero, .hwoo, .ruby, .dev, .busan, .seoul, .santa: return false
+        case .standard, .cakeStrawberry, .cakeChoco, .isul, .pepero, .hwoo, .ruby, .dev, .busan, .seoul, .santa, .reindeer: return false
         }
     }
 
@@ -101,7 +106,7 @@ extension CharacterManifest.Finish {
     package var isCake: Bool {
         switch self {
         case .cakeStrawberry, .cakeChoco: return true
-        case .standard, .gold, .rainbow, .isul, .pepero, .hwoo, .ruby, .dev, .busan, .seoul, .santa: return false
+        case .standard, .gold, .rainbow, .isul, .pepero, .hwoo, .ruby, .dev, .busan, .seoul, .santa, .reindeer: return false
         }
     }
 }

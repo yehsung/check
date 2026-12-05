@@ -43,6 +43,8 @@ class MessagesServer {
     var listBlocksReply: Reply = Reply.Json("[]")
     var reportReply: Reply = Reply.Json("{}")
     var historyGate: CompletableDeferred<Unit>? = null
+    /** 〔다음 판 12-05〕 `message_threads` 응답(null = 하네스 기본 빈 목록). */
+    var threads: Reply? = null
 
     /** 요약 조회를 붙잡는 문(늦은 옛 요약 재현). 요청이 **들어온 순간**의 [summary] 를 싣고 기다린다. */
     var summaryGate: CompletableDeferred<Unit>? = null
@@ -93,6 +95,7 @@ class MessagesServer {
         return when (rpc) {
             "message_history_with_pokes" -> historyGate?.let { Reply.Gate(it, Reply.Json(withPokes())) } ?: Reply.Json(withPokes())
             "message_history_with_reads", "message_history" -> Reply.Json(withoutKind())
+            "message_threads" -> threads
             "message_unread_summary" -> summaryGate?.let { Reply.Gate(it, Reply.Json(summary)) } ?: Reply.Json(summary)
             "mark_conversation_read" -> {
                 val peer = field(r, "p_peer")!!

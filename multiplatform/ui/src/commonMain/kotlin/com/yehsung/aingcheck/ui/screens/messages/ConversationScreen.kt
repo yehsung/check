@@ -22,7 +22,7 @@ import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
 import com.yehsung.aingcheck.core.stores.messages.loadOlderMessages
 import com.yehsung.aingcheck.core.stores.messages.olderRowState
 import com.yehsung.aingcheck.core.stores.messages.expiryNotice
-import com.yehsung.aingcheck.core.stores.messages.MessagesOlderScrollAnchor
+import com.yehsung.aingcheck.core.stores.messages.MessagesOlderAutoLoad
 import com.yehsung.aingcheck.core.stores.messages.MessagesOlderRowState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -215,18 +215,18 @@ fun ConversationScreen(
                 stickerArt = stickerArt,
                 blockNotice = store.blockNotice,
                 blockNoticeIsError = store.blockNoticeIsError,
-                empty = if (items.isEmpty()) MessagesConversationRules.emptyState(store.historyLoaded, store.historyFailed) else null,
+                // 〔다음 판 12-05〕 열 때 받는 최근 한 쪽이 오는 동안은 '불러오는 중'(30일 줄에서 연 대화가 '아직 주고받은 메시지가 없어요'로 깜빡이지 않게).
+                empty = if (items.isEmpty()) MessagesConversationRules.emptyState(store.historyLoaded, store.historyFailed, olderLoading = store.olderLoading) else null,
                 onRetry = { scope.launch { store.retryConversation(peerID) } },
                 onReportMessage = { entry ->
                     reportTarget = MessagesReportTarget(peerID, if (canBlock) entry.peerName else peerDisplayName, entry.id, entry.body, canBlock = canBlock)
                 },
                 formatting = formatting,
                 modifier = Modifier.widthIn(max = READABLE_WIDTH),
-                // 이전 대화 더 보기(판 9 · 아이폰 1.0.19 — 메시지 30일 보관). 서버를 부르는 자리는 이 줄 하나다.
+                // 지난 대화(메시지 30일 보관). 〔다음 판 12-05〕 단추 없이 위 끝에 가까워지면 저절로 부른다(실패만 눌러서 다시).
                 expiryText = store.expiryNotice,
                 olderRow = store.olderRowState(peerID),
                 onOlder = { store.loadOlderMessages(peerID) },
-                olderAnchor = store.olderScrollAnchor,
                 photoHooks = photoHooks,
             )
         }
@@ -400,16 +400,23 @@ private fun ConversationList(
     expiryText: String = MessageNoticeText.expiry,
     olderRow: MessagesOlderRowState? = null,
     onOlder: () -> Unit = {},
-    olderAnchor: MessagesOlderScrollAnchor? = null,
     photoHooks: MessagesPhotoHooks? = null,
 ) {
     val colors = AingTheme.colors
     val listState = rememberLazyListState()
-    // 지난 쪽을 붙인 직후 — 붙이기 전 맨 위 말을 다시 위에 맞춘다(읽던 자리를 지킨다). 뒤집힌 목록이라 줄 번호는 끝에서 센다.
-    LaunchedEffect(olderAnchor?.serial) {
-        val anchor = olderAnchor ?: return@LaunchedEffect
-        val index = items.asReversed().indexOfFirst { it.id == anchor.messageID }
-        if (index >= 0) listState.scrollToItem(index)
+    // 〔다음 판 12-05 · 대표 "위로 올려볼려하면 그때 또 과거 대화수 몇개까지만 추가로딩"〕 위 끝에 가까워지면 그 위 한 쪽을 저절로 부른다.
+    //   뒤집힌 목록이라 지난 쪽은 목록 끝(화면 위)에 붙는다 — 보이는 줄의 번호 · 자리가 그대로라 읽던 자리가 튀지 않는다(예전 '붙인 뒤 제자리 맞추기'
+    //   스크롤은 걷었다: 단추를 눌러 맨 위에 있던 때의 것이고, 저절로 받을 때 돌리면 오히려 자리가 뛴다).
+    //   그려진 목록만 지켜본다(MessagesOlderAutoLoad.nearTopKey) — 위 끝 근처에 새로 들어오거나, 쪽이 붙었는데 아직 위 끝 근처면 그때의
+    //   autoLoads(쉬는 중 · 더 있음)를 읽고 부른다. 받는 중 · 끝 · 실패 · 함수 없음이면 부르지 않는다.
+    val autoLoads by androidx.compose.runtime.rememberUpdatedState(olderRow?.autoLoads == true)
+    val rowCount by androidx.compose.runtime.rememberUpdatedState(items.size)
+    val loadOlder by androidx.compose.runtime.rememberUpdatedState(onOlder)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            MessagesOlderAutoLoad.nearTopKey(info.totalItemsCount, info.visibleItemsInfo.lastOrNull()?.index)
+        }.collect { if (MessagesOlderAutoLoad.shouldLoad(it, autoLoads, rowCount)) loadOlder() }
     }
     val follow = remember { MessagesScrollFollow() }
     var showsNewButton by remember { mutableStateOf(false) }
@@ -452,19 +459,21 @@ private fun ConversationList(
                     is MessagesConversationItem.pending -> PendingBubbleRow(item.item, stickerArt, formatting)
                 }
             }
+            // 〔다음 판 12-05〕 말 아닌 줄(빈 대화 · 차단 안내 · 위 끝 줄 · 보관 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
+            //   붙잡아, 첫 쪽이 도착할 때 맨 위로 뛰고 그 순간 '위 끝 근처'로 둘째 쪽을 부를 수 있다(그룹 방에서 에뮬레이터로 잡음). 키 없는 줄은 번호로만 남는다.
             if (empty != null) {
-                item("empty") {
+                item {
                     EmptyStateView(sf(empty.symbol, AppIcon.Forum), empty.title, empty.hint,
                         if (empty.showsRetry) MobileLoadText.retry else null, if (empty.showsRetry) onRetry else null, Modifier.padding(top = 40.dp))
                 }
             }
             if (blockNotice != null) {
-                item("block-notice") { InlineNotice(blockNotice, if (blockNoticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.padding(bottom = 4.dp)) }
+                item { InlineNotice(blockNotice, if (blockNoticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.padding(bottom = 4.dp)) }
             }
             if (olderRow != null) {
-                item("older") { MessagesOlderRow(olderRow, onOlder, Modifier.padding(bottom = 4.dp)) }
+                item { MessagesOlderRow(olderRow, onOlder, Modifier.padding(bottom = 4.dp)) }
             }
-            item("expiry") { ExpiryNote(Modifier.padding(top = 8.dp, bottom = 2.dp), centered = true, text = expiryText) }
+            item { ExpiryNote(Modifier.padding(top = 8.dp, bottom = 2.dp), centered = true, text = expiryText) }
         }
         if (showsNewButton) {
             Box(
@@ -801,10 +810,17 @@ private fun PendingBubbleRow(item: MessagesPendingOutgoing, stickerArt: StickerA
 @Composable
 fun rememberComposerState(initial: String = ""): TextFieldState = rememberTextFieldState(initial)
 
-/** 대화 맨 위 '이전 대화 더 보기' 줄(판 9 · 아이폰 1.0.19 MessagesOlderRow). 받는 중은 돌고 · 실패는 다시 누를 수 있고 · 끝이면 회색 글만. */
+/**
+ * 대화 맨 위 줄(판 9 · 아이폰 1.0.19 MessagesOlderRow). 〔다음 판 12-05〕 **단추가 아니다** — 더 있으면 빈 자리만(위 끝 근처에서 저절로 불러
+ * 곧 '불러오는 중'으로 바뀐다), 받는 중은 돌고 글 · 실패만 눌러 다시 · 끝이면 회색 글만.
+ */
 @Composable
 fun MessagesOlderRow(state: MessagesOlderRowState, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
+    if (state == MessagesOlderRowState.button) {
+        Box(modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(MessagesTags.OLDER_ROW))
+        return
+    }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier.heightIn(min = 32.dp)

@@ -64,6 +64,7 @@ import com.yehsung.aingcheck.core.stores.messages.MessagesThreadItem
 import com.yehsung.aingcheck.core.stores.messages.MessagesThreadListRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesWorkingPerson
 import com.yehsung.aingcheck.core.stores.messages.MobileLoadText
+import com.yehsung.aingcheck.core.stores.messages.listExpiryNotice
 import com.yehsung.aingcheck.core.stores.messages.megaphoneEntryBlock
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
@@ -99,7 +100,9 @@ object MessagesListText {
     const val historyFailedNotice = "새 메시지를 불러오지 못했어요. 당겨서 다시 시도해 주세요"
     const val loadFailedTitle = "메시지를 불러오지 못했어요"
     const val emptyTitle = "아직 주고받은 메시지가 없어요"
-    val emptyMessage: String get() = "${MessageNoticeText.expiry}. 새 대화로 먼저 말을 걸어 보세요"
+    val emptyMessage: String get() = emptyMessage(MessageNoticeText.expiry)
+    /** 〔다음 판 12-05〕 보관 안내를 받아 빈 목록 문장을 만든다(30일 목록을 받은 뒤에는 "30일이 지난…"). */
+    fun emptyMessage(expiry: String): String = "$expiry. 새 대화로 먼저 말을 걸어 보세요"
 }
 
 /**
@@ -196,7 +199,7 @@ fun MessagesListScreen(
                                 )
                                 !store.historyLoaded -> LoadingRow()
                                 else -> EmptyStateView(
-                                    sf("bubble.left.and.bubble.right", AppIcon.Forum), MessagesListText.emptyTitle, MessagesListText.emptyMessage,
+                                    sf("bubble.left.and.bubble.right", AppIcon.Forum), MessagesListText.emptyTitle, MessagesListText.emptyMessage(store.listExpiryNotice),
                                     MessagesListText.newConversation, onNewConversation,
                                 )
                             }
@@ -213,7 +216,8 @@ fun MessagesListScreen(
                     ThreadRowCard(row, presence.peers[row.peerUserID], row.peerUserID in focused, index, rows.size) { onOpen(row.peerUserID) }
                 }
                 item("expiry") {
-                    ExpiryNote(Modifier.padding(horizontal = AingDimens.titleMargin).padding(top = 8.dp, bottom = 4.dp))
+                    // 〔다음 판 12-05〕 30일 목록을 받은 뒤에는 "30일이 지난 메시지는 사라져요"(목록이 정말 30일을 보인다). 모르면 예전 24시간 문장.
+                    ExpiryNote(Modifier.padding(horizontal = AingDimens.titleMargin).padding(top = 8.dp, bottom = 4.dp), text = store.listExpiryNotice)
                 }
             }
             if (presence.isKnown) {

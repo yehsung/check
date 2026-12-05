@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.fetchMessageHistory
 import com.yehsung.aingcheck.core.net.fetchMessageHistoryWithPokes
 import com.yehsung.aingcheck.core.net.fetchMessageHistoryWithReads
+import com.yehsung.aingcheck.core.net.fetchMessageThreads
 import com.yehsung.aingcheck.core.net.fetchMessageUnreadSummary
 import com.yehsung.aingcheck.core.net.fetchMyFocusMode
 import com.yehsung.aingcheck.core.net.fetchPokeDirectory
@@ -18,6 +19,7 @@ import com.yehsung.aingcheck.core.net.markMessagesRead
 import com.yehsung.aingcheck.core.net.sendMessage
 import com.yehsung.aingcheck.core.net.setFocusMode
 import com.yehsung.aingcheck.core.rules.text.AingSticker
+import com.yehsung.aingcheck.core.rules.text.MegaphoneBanner
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
 import com.yehsung.aingcheck.core.rules.text.MessageHistoryLoad
@@ -35,6 +37,7 @@ import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftURL
+import com.yehsung.aingcheck.core.wire.messages.MessageThreadSummary
 import com.yehsung.aingcheck.core.wire.models.BlockedUser
 import com.yehsung.aingcheck.core.wire.models.MessageHistoryEntry
 import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
@@ -237,6 +240,18 @@ class MessagesStore(
     /** 날아가던 응답을 버리는 순번(비우기 · 상대 바꾸기 · 로그아웃이 올린다). */
     internal var olderRequestToken = 0
 
+    // ---------------------------------------------------------------- 대화 목록 30일(다음 판 12-05 — 대표 "24시간 지난 대화방은 표시를 안해버리는데 이것도 해결해줘")
+
+    /**
+     * 상대마다 마지막 말 한 줄(30일 안 — `message_threads`). **목록 줄의 재료일 뿐**이다: 24시간 머리 · 찌르기에 없는 상대만 줄이 되고([archivedOnlyThreads]),
+     * 점 · 개수 · 탭 배지 · 읽음 처리는 예전처럼 24시간 머리가 정한다(맥 0.3.86 "안 읽음은 24시간 그대로"와 같다).
+     */
+    var archivedThreads: List<MessageThreadSummary> by mutableStateOf(emptyList())
+        private set
+    /** `message_threads` 를 쓸 수 있나: null 모름 · false 함수 없는 서버(로그아웃까지 다시 묻지 않는다) · true 한 번 이상 받음. */
+    var archivedThreadsAvailable: Boolean? by mutableStateOf(null)
+        private set
+
     /** 사람 찾기 거르기 칸(판 9 · 아이폰 1.0.19 — [MessagesPresenceFilter]). 앱이 켜져 있는 동안 남고 로그아웃하면 전체. */
     var directoryPresenceFilter: MessagesPresenceFilter by mutableStateOf(MessagesPresenceFilter.all)
         private set
@@ -385,6 +400,10 @@ class MessagesStore(
     // ---------------------------------------------------------------- 조절 값(시험이 바꾼다)
 
     var listRefreshThrottleSeconds: Double = 15.0
+
+    /** 〔다음 판 12-05〕 대화 목록 30일([performLoadArchivedThreads])을 다시 묻는 최소 간격(초). 24시간 머리보다 느리게 바뀐다. */
+
+    var archivedRefreshThrottleSeconds: Double = 60.0
     var directoryRefreshThrottleSeconds: Double = 60.0
 
     /** 읽음 처리 성공 뒤 요약을 다시 받기 전에 기다리는 창(초) — 그 안에 `message_read` 메아리가 오면 그 새로고침이 이 몫을 맡는다. */
@@ -475,6 +494,8 @@ class MessagesStore(
         directoryPresenceFilter = MessagesPresenceFilter.all
         clearOlderMessages()
         olderAvailable = null
+        archivedThreads = emptyList()
+        archivedThreadsAvailable = null
         resetPhotoState()
         hiddenBlockedPeerIDs = emptySet()
         blockedPeople = emptyList()
@@ -559,6 +580,33 @@ class MessagesStore(
     val threads: List<MessageThread<MessageEntry>>
         get() = MessageThreadBuilder.threads(visibleHistory, historySnapshot?.serverOrder)
 
+    /**
+     * 〔다음 판 12-05〕 목록에 **더할** 30일 줄 — 24시간 머리 · 찌르기에 이미 있는 상대(머리가 이긴다) · 차단해 숨긴 상대 · 확성기로 보이는 마지막 말은 뺀다.
+     * 확성기: 배너 필터가 켜졌을 때 그 id 를 확성기로 알거나, 받은 말인데 본문이 `📢` 로 시작하면(지난 확성기는 inbox 24시간 밖이라 id 로는 모른다) 뺀다 —
+     * 머리 쪽 [visibleHistory] 와 같은 자리에서 같은 쪽으로 판정한다(필터가 꺼진 서버면 머리도 확성기 줄을 그대로 보인다).
+     */
+    val archivedOnlyThreads: List<MessageThreadSummary>
+        get() {
+            val rows = archivedThreads
+            if (rows.isEmpty()) return emptyList()
+            val known = HashSet<String>()
+            for (thread in threads) known += thread.peerUserID
+            for (poke in visiblePokeLog) known += poke.peerUserID
+            val hidden = hiddenBlockedPeerIDs
+            val megaphone = megaphoneFilter
+            // 받은 확성기가 마지막 글이면 그 상대 줄은 세우지 않는다 — 서버 `message_threads` 는 **내가 보낸** 확성기만 거르고 받은 확성기는
+            //   마지막 글로 센다(확성기 칸도 없다). 배너 필터가 없을 때(서버가 배너를 모름)도 `📢` 접두로 거른다 — 아이폰 1.0.23 과 같은 규칙
+            //   (총괄 12-05 · HANDOFF-ios-1023-threads-30d). 서버가 `megaphone_id is null` 로 거르게 되면 이 거름은 할 일이 없어진다.
+            return rows.filter { row ->
+                row.peerUserID !in known && row.peerUserID !in hidden &&
+                    megaphone?.hides(row.lastMessageID) != true &&
+                    !(!row.lastIsMine && MegaphoneBanner.hasMegaphonePrefix(row.lastBody))
+            }
+        }
+
+    /** 30일 줄 한 사람(차단 · 확성기 거르기 전 — 이름 · 사진 · 지난 쪽 자동 받기의 재료). */
+    private fun archivedThread(peerID: String): MessageThreadSummary? = archivedThreads.firstOrNull { it.peerUserID == peerID }
+
     /** **안 읽은 메시지가 있는 상대**(줄 점 · 개수 배지 · 탭 배지의 재료). 찌르기는 여기 들어오지 않는다(정렬용은 [sortUnreadPeerIDs]). */
     val unreadPeerIDs: Set<String>
         get() = MessageUnreadRules.unreadPeerIDs(
@@ -609,6 +657,8 @@ class MessagesStore(
             // 〔판 10 · WP-11〕 읽기만 칩 · 탈퇴한 사용자(이름 · 사진). legacy 서버에서는 둘 다 비어 판 9 그대로다.
             readOnlyPeerIDs = readOnlyPeerIDs,
             deletedPeerIDs = deletedPeerIDs,
+            // 〔다음 판 12-05〕 24시간이 지난 대화(30일 안)도 줄이 선다 — 읽은 줄로(점 · 개수 없음).
+            archived = archivedOnlyThreads,
         )
     }
 
@@ -661,6 +711,8 @@ class MessagesStore(
         if (isPeerDeleted(peerID)) return MessagesReachText.deletedUser
         thread(peerID)?.let { return it.peerName }
         visiblePokeLog.lastOrNull { it.peerUserID == peerID }?.let { return it.peerName }
+        // 〔다음 판 12-05〕 30일 줄(24시간 머리에 말이 없는 대화) — 명부에 없는 상대(다른 그룹 · 읽기만)도 이름을 안다.
+        archivedThread(peerID)?.let { return it.peerName }
         return directory.firstOrNull { it.userID == peerID }?.name
     }
 
@@ -675,6 +727,7 @@ class MessagesStore(
         if (isPeerDeleted(peerID)) return null
         thread(peerID)?.peerAvatarURL?.let { return it }
         visiblePokeLog.lastOrNull { it.peerUserID == peerID }?.peerAvatarURL?.let { return it.absoluteString }
+        archivedThread(peerID)?.peerAvatarURL?.let { return it }
         return directory.firstOrNull { it.userID == peerID }?.avatarURL?.absoluteString
     }
 
@@ -741,6 +794,10 @@ class MessagesStore(
             }
             for ((peer, entries) in olderPages) {
                 for (entry in entries) add(MessagesReachRules.Row(peer, entry.createdAt.timeIntervalSince1970, entry.canSend, entry.fromDeleted == true, entry.peerDeleted))
+            }
+            // 〔다음 판 12-05〕 30일 줄의 마지막 말(머리에 같은 상대가 있으면 머리 줄이 더 새것이거나 같은 말이다 — 가장 최근 줄이 이긴다).
+            for (row in archivedThreads) {
+                add(MessagesReachRules.Row(row.peerUserID, row.lastAt.timeIntervalSince1970, row.canSend, row.fromDeleted == true, row.peerDeleted))
             }
         }
 
@@ -1055,6 +1112,7 @@ class MessagesStore(
         blockNoticeIsError = false
         if (!isSignedIn) return
         runtime.lastListRefreshAt = context.clock.now()
+        runtime.archivedForce = true
         requestActivityRefresh(includeHistory = true)?.join()
     }
 
@@ -1086,6 +1144,12 @@ class MessagesStore(
         legacyReadStamps = legacyReadStamps + (peerID to context.clock.now().timeIntervalSince1970)
         evaluateReadMarking()
         requestActivityRefresh(includeHistory = true)
+        // 〔다음 판 12-05 · 대표 "지난 대화 더보기 버튼을 없애고 자동으로 최근 일정 대화 수 까지만 처음 불러오고"〕 대화를 열면 최근 한 쪽
+        //   ([MessageNoticeText.olderPageLimit] = 50)을 먼저 받는다 — 30일 줄에서 연 대화(24시간 머리에 말이 없다)도 빈 채로 서지 않는다.
+        //   그 위는 화면이 위 끝에 가까워질 때 저절로 잇는다([MessagesOlderAutoLoad]). 이미 받은 쪽이 있거나 끝이면 다시 묻지 않는다.
+        //   〔아이폰 1.0.23 0ab82e31 과 맞춤〕 24시간 머리에 이 상대 말이 이미 한 쪽(50) 이상이면 열 때는 부르지 않는다.
+        val alreadyPaged = !olderPages[peerID].isNullOrEmpty() || olderHasMore[peerID] != null
+        if (MessagesOlderAutoLoad.loadsFirstPageOnOpen(thread(peerID)?.messages?.size ?: 0, alreadyPaged)) loadOlderMessages(peerID)
         // 내 집중도 이때 묻는다([myFocusMode] ①) — 폰은 집중을 스스로 바꾸지 않으니 맥이 바꾼 값을 여기서 따라간다.
         refreshMyFocusMode()
         // 〔판 10 · WP-11〕 group 모드는 칸 없는 줄의 읽기만 보조 판정(명부에 없으면 못 보냄)에 명부가 필요하다 — 이름을 알아도 받는다.
@@ -1341,6 +1405,7 @@ class MessagesStore(
                     coroutineScope {
                         launch { performLoadSummary() }
                         launch { performLoadHistory() }
+                        launch { performLoadArchivedThreads() }
                     }
                 } else {
                     performLoadSummary()
@@ -1420,6 +1485,41 @@ class MessagesStore(
                 owner.historyInFlight -= 1
                 if (owner.historyInFlight == 0 && historyLoading) historyLoading = false
             }
+        }
+    }
+
+    /**
+     * 〔다음 판 12-05〕 대화 목록 30일 한 번(`message_threads`). 이력과 나란히 돌되 [archivedRefreshThrottleSeconds] 안에는 다시 묻지 않는다(당겨서 새로고침은
+     * 스로틀 없음). 함수가 없는 서버(404/PGRST202)면 줄을 비우고 로그아웃까지 묻지 않는다. 그 밖의 실패는 지난 줄을 그대로 둔다(줄이 깜빡이지 않게 —
+     * 다음 새로고침이 다시 묻는다). 실패를 화면에 따로 알리지 않는다(24시간 머리의 실패 안내가 이미 있다).
+     */
+    suspend fun performLoadArchivedThreads() {
+        if (!isSignedIn || archivedThreadsAvailable == false) return
+        val owner = runtime
+        val now = context.clock.now()
+        val force = owner.archivedForce
+        if (owner.archivedInFlight) return
+        if (!force && archivedThreadsAvailable == true && now.timeIntervalSince(owner.lastArchivedLoadAt) < archivedRefreshThrottleSeconds) return
+        owner.archivedForce = false
+        owner.archivedInFlight = true
+        owner.lastArchivedLoadAt = now
+        val generation = context.generation
+        try {
+            val rows = context.withSessionRetry { session -> context.service.fetchMessageThreads(session.accessToken) }
+            if (generation != context.generation) return
+            if (archivedThreads != rows) archivedThreads = rows
+            if (archivedThreadsAvailable != true) archivedThreadsAvailable = true
+        } catch (error: Throwable) {
+            if (generation != context.generation) return
+            if (AuthErrorRules.classify(error) == AuthErrorDisposition.cancelled) return
+            if (error is SupabaseWorkServiceError && isMissingFunction(error)) {
+                archivedThreadsAvailable = false
+                if (archivedThreads.isNotEmpty()) archivedThreads = emptyList()
+            } else {
+                owner.lastArchivedLoadAt = MessagesThreadListRules.distantPast
+            }
+        } finally {
+            owner.archivedInFlight = false
         }
     }
 
@@ -1924,6 +2024,11 @@ private class MessagesRuntime {
     var activeBypassStaleSerial: Int? = null
     var lastListRefreshAt: SwiftDate = MessagesThreadListRules.distantPast
     var lastDirectoryLoadAt: SwiftDate = MessagesThreadListRules.distantPast
+
+    /** 〔다음 판 12-05〕 대화 목록 30일: 마지막으로 띄운 순간 · 날아가는 중 · 다음 한 번은 스로틀 없이(당겨서 새로고침). */
+    var lastArchivedLoadAt: SwiftDate = MessagesThreadListRules.distantPast
+    var archivedInFlight = false
+    var archivedForce = false
 
     /** 〔판 10 · WP-11〕 받아 둔 메시지 명부를 받을 때의 모드(true = group · null = 아직 안 받음). [MessagesStore.directoryIsCurrentMode] 의 재료. */
     var directoryGroupMode: Boolean? = null

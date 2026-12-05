@@ -87,9 +87,8 @@ object TeamChatText {
     const val photoOnlyAccessibility = "사진"
 
     const val loadFailed = "대화를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"
-    const val olderButton = "이전 글 더 보기"
-    const val olderLoading = "이전 글을 불러오는 중…"
-    const val olderFailed = "이전 글을 못 불러왔어요 · 다시 시도"
+    // 〔다음 판 12-05〕 "이전 글 더 보기" 단추는 걷었다 — 위 끝 근처에서 저절로 부른다(TeamChatRoomScreen · MessagesOlderAutoLoad).
+    //   받는 중 · 실패 · 끝 글은 1:1 과 같은 `MessageNoticeText.older*`(아이폰 1.0.23 과 같은 부품 · 같은 글)다.
     const val emptyRoom = "아직 글이 없어요. 먼저 인사해 보세요"
 
     /** 방이 닫혔다(그룹에서 나감 · 내보내짐 · 해산). */

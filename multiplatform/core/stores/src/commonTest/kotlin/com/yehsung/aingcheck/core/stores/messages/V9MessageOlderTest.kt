@@ -36,15 +36,12 @@ class V9MessageOlderTest {
         val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
         store.listDidAppear()
         advanceUntilIdle()
-        store.conversationDidAppear(peer, "t1")
-        advanceUntilIdle()
-        assertEquals(0, h.count("message_page"), "대화를 열기만 했는데 지난 쪽을 불렀다")
-        assertEquals(MessagesOlderRowState.button, store.olderRowState(peer))
         assertEquals(MessageNoticeText.expiry, store.expiryNotice, "성공 전에는 24시간 문장")
         val unreadBefore = store.badgeCount
-
-        store.loadOlderMessages(peer)
+        // 〔다음 판 12-05 · 대표 "지난 대화 더보기 버튼을 없애고 자동으로 최근 일정 대화 수 까지만 처음 불러오고"〕 열면 최근 한 쪽(50)을 저절로 받는다.
+        store.conversationDidAppear(peer, "t1")
         advanceUntilIdle()
+        assertEquals(1, h.count("message_page"), "대화를 열었는데 최근 한 쪽을 안 받았다(또는 두 번 받았다)")
         val body = h.storeRequests.first { it.rpcName == "message_page" }.bodyText
         assertTrue(body.contains("\"p_peer\":\"$peer\"") && body.contains("\"p_before_us\":null") && body.contains("\"p_limit\":50"), body)
         assertEquals(listOf("old-1", "old-2", "head-1"), store.conversationMessages(peer).map { it.id })
@@ -52,6 +49,9 @@ class V9MessageOlderTest {
         assertEquals(MessageNoticeText.storeExpiry, store.expiryNotice)
         assertEquals(MessagesOlderRowState.end, store.olderRowState(peer), "상한(50)보다 적게 왔으면 끝이다")
         assertTrue(store.conversationItems(peer).any { it.id == "old-1" }, "대화 줄이 지난 쪽을 안 잇는다")
+        store.loadOlderMessages(peer)
+        advanceUntilIdle()
+        assertEquals(1, h.count("message_page"), "끝에 닿았는데 또 불렀다")
 
         store.conversationDidDisappear("t1")
         assertTrue(store.olderPages.isEmpty() && store.olderHasMore.isEmpty(), "대화를 닫았는데 지난 쪽이 남았다")
@@ -66,16 +66,19 @@ class V9MessageOlderTest {
         val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
         store.conversationDidAppear(peer, "t1")
         advanceUntilIdle()
-        store.loadOlderMessages(peer)
-        advanceUntilIdle()
+        assertEquals(1, h.count("message_page"))
         assertEquals(false, store.olderAvailable)
         assertNull(store.olderRowState(peer))
         assertFalse(store.olderFailed, "함수 없음을 [다시 시도]로 그렸다")
+        store.loadOlderMessages(peer)
+        advanceUntilIdle()
+        assertEquals(1, h.count("message_page"), "없는 함수를 같은 대화 안에서 또 불렀다")
         store.conversationDidDisappear("t1")
-        val calls = h.count("message_page")
+        // 다시 열면 모름으로 되돌려 한 번만 다시 묻는다(그 사이 서버가 배포됐을 수 있다 — 판 9 ③).
         store.conversationDidAppear(peer, "t2")
-        assertEquals(MessagesOlderRowState.button, store.olderRowState(peer))
-        assertEquals(calls, h.count("message_page"), "다시 세우며 요청을 냈다")
+        advanceUntilIdle()
+        assertEquals(2, h.count("message_page"), "다시 열 때 한 번만 묻지 않았다")
+        assertNull(store.olderRowState(peer))
     }
 
     @Test

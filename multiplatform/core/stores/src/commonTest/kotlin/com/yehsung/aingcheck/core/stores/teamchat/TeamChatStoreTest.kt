@@ -4,6 +4,7 @@
 // 실시간 1초 합치기 · 방 알림 끄기 · 신고 · 차단 · 직접 GET 0 · 로그아웃 비움.
 package com.yehsung.aingcheck.core.stores.teamchat
 
+import com.yehsung.aingcheck.core.stores.messages.MessagesOlderRowState
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
@@ -187,6 +188,58 @@ class TeamChatStoreTest {
         assertNull(e.store.nextBefore, "next null = 더 이전 글 없음")
         assertNull(e.store.loadOlder(TEAM_A), "커서가 없으면 부르지 않는다")
         e.h.assertClean()
+    }
+
+    // 〔다음 판 12-05 · 대표 "지난 대화 더보기 버튼을 없애고 … 위로 올려볼려하면 그때 또 과거 대화수 몇개까지만 추가로딩"〕 단추가 없어 화면이 위 끝 근처를
+    //   지날 때마다 부른다. 없으면: 받는 중에 같은 쪽을 겹쳐 부르거나 · 실패를 저절로 되풀이하거나 · 끝에서 또 부른다. 쪽 크기는 서버 기본(50 — p_limit 키 없음).
+    @Test
+    fun repeatedScrollTriggersLoadEachOlderPageOnce(): Unit = runTest {
+        val olderGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var olderReply: () -> Reply = { Reply.Gate(olderGate, page(listOf(msg(4), msg(3)), next = 3)) }
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> if (r.bodyText.contains("p_before")) olderReply() else page(listOf(msg(7), msg(6), msg(5)), next = 5)
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        assertNull(e.store.olderRowState, "방을 읽기 전인데 맨 위 줄이 섰다")
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        // 〔아이폰 1.0.23 과 맞춤〕 맨 위 줄 상태 — 쉬는 중(저절로 부른다) → 받는 중 → 실패(누를 때만) → 끝.
+        assertEquals(MessagesOlderRowState.button, e.store.olderRowState)
+        assertNotNull(e.store.loadOlder(TEAM_A))
+        assertEquals(MessagesOlderRowState.loading, e.store.olderRowState)
+        assertFalse(e.store.olderRowState!!.autoLoads, "받는 중인데 저절로 부를 수 있다고 한다")
+        repeat(3) { assertNull(e.store.loadOlder(TEAM_A), "받는 중에 겹쳐 불렀다") }
+        runCurrent()
+        assertEquals(1, e.h.server.requests.count { it.rpcName == "team_chat_page" && it.bodyText.contains("p_before") })
+        assertFalse(e.body(e.last("team_chat_page")).containsKey("p_limit"), "쪽 크기를 앱이 정했다(서버 기본 50 이어야 한다)")
+        olderGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(3L, 4L, 5L, 6L, 7L), e.store.messages.map { it.messageId })
+        assertEquals(3L, e.store.nextBefore)
+
+        // 실패 — 저절로 되풀이하지 않는다(화면은 olderFailed 면 부르지 않고 '다시 시도' 줄만 둔다). 눌러서 다시는 된다.
+        olderReply = { Reply.Json("""{"message":"boom"}""", 500) }
+        e.store.loadOlder(TEAM_A)
+        advanceUntilIdle()
+        assertTrue(e.store.olderFailed)
+        assertEquals(MessagesOlderRowState.failed, e.store.olderRowState)
+        assertFalse(e.store.olderRowState!!.autoLoads, "실패를 저절로 되풀이한다")
+        assertEquals("이전 대화를 못 불러왔어요 · 다시 시도", e.store.olderRowState!!.title, "1:1 · 아이폰과 다른 실패 글")
+        olderReply = { page(listOf(msg(2), msg(1)), next = null) }
+        assertNotNull(e.store.loadOlder(TEAM_A), "다시 시도가 막혔다")
+        advanceUntilIdle()
+        assertFalse(e.store.olderFailed)
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L), e.store.messages.map { it.messageId })
+        assertNull(e.store.nextBefore)
+        assertEquals(MessagesOlderRowState.end, e.store.olderRowState)
+        assertEquals("더 이전 대화가 없어요", e.store.olderRowState!!.title)
+        val calls = e.h.server.requests.count { it.rpcName == "team_chat_page" }
+        assertNull(e.store.loadOlder(TEAM_A), "끝인데 또 불렀다")
+        advanceUntilIdle()
+        assertEquals(calls, e.h.server.requests.count { it.rpcName == "team_chat_page" })
     }
 
     // 없으면: 읽음 커서가 첫 줄 id 로 가거나(안 읽은 수가 남음) · 같은 값으로 거듭 나간다.

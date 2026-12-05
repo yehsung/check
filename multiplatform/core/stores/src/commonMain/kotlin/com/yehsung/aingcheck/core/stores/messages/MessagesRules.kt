@@ -21,6 +21,7 @@ import com.yehsung.aingcheck.core.wire.CenterLabel
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftURL
+import com.yehsung.aingcheck.core.wire.messages.MessageThreadSummary
 import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
 import com.yehsung.aingcheck.core.wire.models.MessageSendOutcome
 import com.yehsung.aingcheck.core.wire.models.MessageUnreadSummary
@@ -453,11 +454,17 @@ object MessagesThreadListRules {
         readOnlyPeerIDs: Set<String> = emptySet(),
         /** 〔판 10 · WP-11〕 탈퇴한 상대 — 이름 '탈퇴한 사용자' · 사진 없음(찌르기만 있는 줄도 같다). */
         deletedPeerIDs: Set<String> = emptySet(),
+        /**
+         * 〔다음 판 12-05〕 24시간 머리 · 찌르기에 없는 상대의 30일 줄(마지막 말 한 줄 — 부르는 쪽이 머리 · 찌르기 · 차단 · 확성기를 이미 걸렀다).
+         * 말풍선 없는 줄로 서고(그 대화는 열 때 지난 쪽을 받는다), 안 읽음 재료가 아니다(점 · 개수 없음 — 무리는 '다 읽음'). 기본 빈 목록 = 판 11 그대로.
+         */
+        archived: List<MessageThreadSummary> = emptyList(),
     ): List<MessagesThreadItem> {
         val unread = MessagesSortRules.combinedUnreadPeerIDs(messageUnreadPeerIDs, pokeUnreadPeerIDs)
         // 〔판 10 · WP-11〕 탈퇴한 상대의 찌르기 줄도 '탈퇴한 사용자'(미리 보기 "○○님이 콕 찔렀어요" · 찌르기만 있는 줄의 이름 · 사진).
         val namedPokes = MessagesReachRules.namingDeleted(pokes, deletedPeerIDs)
-        val decorated = items(threads, namedPokes, chronology, zone, chatMarkdown).map { item ->
+        val drafted = items(threads, namedPokes, chronology, zone, chatMarkdown) + archivedItems(threads, namedPokes, archived, chatMarkdown)
+        val decorated = drafted.map { item ->
             val peer = item.peerUserID
             val isUnread = peer in unread
             val deleted = peer in deletedPeerIDs
@@ -473,6 +480,26 @@ object MessagesThreadListRules {
             )
         }
         return MessagesSortRules.sortedThreads(decorated)
+    }
+
+    /** 〔다음 판 12-05〕 30일 줄 → 목록 줄 재료. 머리 · 찌르기에 이미 선 상대는 한 번 더 거른다(같은 사람이 두 줄로 서지 않게 — 머리가 이긴다). */
+    internal fun archivedItems(
+        threads: List<MessageThread<MessageEntry>>,
+        pokes: List<MessagePokeLogEntry>,
+        archived: List<MessageThreadSummary>,
+        chatMarkdown: Boolean = false,
+    ): List<MessagesThreadItem> {
+        if (archived.isEmpty()) return emptyList()
+        val known = HashSet<String>()
+        for (thread in threads) known += thread.peerUserID
+        for (poke in pokes) known += poke.peerUserID
+        val out = ArrayList<MessagesThreadItem>()
+        for (row in archived) {
+            if (!known.add(row.peerUserID)) continue
+            val thread = MessageThread<MessageEntry>(row.peerUserID, row.peerName, row.peerAvatarURL, emptyList())
+            out += draft(thread, emptyList(), row.lastAt, MessagesListRules.preview(row.lastBody, chatMarkdown), row.lastIsMine)
+        }
+        return out
     }
 
     /** 코어 대화 + 찌르기 기록 → 목록 줄 재료(표시값·정렬 전). 들어온 찌르기 배열의 순서를 믿지 않는다(`MessagePokeLogRules.sorted`). */
@@ -807,11 +834,12 @@ object MessagesConversationRules {
     }
 
     /** 빈 자리 문구(맥 `MessagePanelEmptyMessage` 와 같은 갈래·같은 문장). */
-    fun emptyState(loaded: Boolean, failed: Boolean): MessagesEmptyState {
+    /** 〔다음 판 12-05〕 [olderLoading] — 열 때 받는 최근 한 쪽이 오는 중이면 '불러오는 중'(빈 대화 문장을 먼저 보이지 않는다). */
+    fun emptyState(loaded: Boolean, failed: Boolean, olderLoading: Boolean = false): MessagesEmptyState {
         if (failed && !loaded) {
             return MessagesEmptyState("exclamationmark.triangle", "대화를 불러오지 못했어요", MobileLoadText.checkConnection, showsRetry = true)
         }
-        if (!loaded) return MessagesEmptyState("hourglass", "불러오는 중…", null, showsRetry = false)
+        if (!loaded || olderLoading) return MessagesEmptyState("hourglass", "불러오는 중…", null, showsRetry = false)
         return MessagesEmptyState("bubble.left.and.bubble.right", "아직 주고받은 메시지가 없어요", "아래에 먼저 한마디 남겨 보세요", showsRetry = false)
     }
 

@@ -52,6 +52,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,7 @@ import com.yehsung.aingcheck.core.stores.messages.MessagesPhotoLoadState
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatPhotoState
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatRowModel
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
+import com.yehsung.aingcheck.core.stores.messages.MessagesOlderAutoLoad
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoLayout
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoText
 import com.yehsung.aingcheck.core.wire.models.MessagePhotoAttachment
@@ -99,6 +101,7 @@ import com.yehsung.aingcheck.ui.screens.messages.ComposerInputRules
 import com.yehsung.aingcheck.ui.screens.messages.DeletedPersonAvatar
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoHooks
+import com.yehsung.aingcheck.ui.screens.messages.MessagesOlderRow
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoViewer
 import com.yehsung.aingcheck.ui.screens.messages.rememberFieldStoreSync
 import com.yehsung.aingcheck.ui.screens.messages.StickerButton
@@ -374,6 +377,21 @@ private fun RoomList(
     // 새 글이 아래에 붙으면 바닥으로(바닥 근처에 있을 때만 — 위 글을 읽는 중이면 끌어내리지 않는다).
     val newest = rows.lastOrNull()?.messageID
     LaunchedEffect(newest) { if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
+    // 〔다음 판 12-05 · 대표 "지난 대화 더보기 버튼을 없애고 … 위로 올려볼려하면 그때 또 과거 대화수 몇개까지만 추가로딩"〕 위 끝에 가까워지면 그 위 한 쪽
+    //   (서버 기본 50줄)을 저절로 부른다 — 1:1 과 같은 규칙(MessagesOlderAutoLoad). 뒤집힌 목록이라 지난 쪽은 화면 위에 붙어 읽던 자리가 튀지 않는다.
+    //   1:1 과 같이 그려진 목록만 지켜본다(MessagesOlderAutoLoad.nearTopKey) — 위 끝 근처에 새로 들어오거나, 쪽이 붙었는데 아직 위 끝 근처면
+    //   그때 스토어를 읽고 부른다. 받는 중 · 실패(눌러서 다시) · 끝(nextBefore 없음)이면 부르지 않는다.
+    //   '부를 수 있음'과 '줄 수'는 같은 순간 스토어에서 함께 읽는다 — 줄 수만 지난 그림 값(0)이면 첫 쪽이 막 온 순간 '옛 그림 두 줄 ≥ 0 줄'로 섞여
+    //   열자마자 둘째 쪽을 불렀다(에뮬레이터 여섯 번 중 한 번 · 12-05).
+    LaunchedEffect(listState, store, teamID) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            MessagesOlderAutoLoad.nearTopKey(info.totalItemsCount, info.visibleItemsInfo.lastOrNull()?.index)
+        }.collect {
+            val autoLoads = store.olderRowState?.autoLoads == true
+            if (MessagesOlderAutoLoad.shouldLoad(it, autoLoads, store.rows(teamID).size)) store.loadOlder(teamID)
+        }
+    }
     LazyColumn(
         modifier.fillMaxSize(),
         state = listState,
@@ -384,14 +402,17 @@ private fun RoomList(
         items(rows.asReversed(), key = { it.messageID }) { row ->
             MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock)
         }
+        // 〔다음 판 12-05〕 글 아닌 줄(빈 방 · 불러오는 중 · 위 끝 줄 · 방 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
+        //   붙잡는다. 방이 불러오는 동안 맨 아래 보이는 줄이 '방 안내'였다가 첫 쪽이 오면, 목록이 그 안내를 붙잡아 맨 위로 뛰고(그 순간 '위 끝 근처'라
+        //   둘째 쪽을 불렀다 — 에뮬레이터 다섯 번 중 한 번) 곧 바닥으로 돌아왔다. 키 없는 줄은 번호로만 남아 바닥 자리를 지킨다.
         if (store.roomLoaded && rows.isEmpty()) {
-            item("empty") {
+            item {
                 Text(TeamChatText.emptyRoom, style = MaterialTheme.typography.bodyMedium, color = colors.label2,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp).testTag(TeamChatTags.EMPTY))
             }
         }
         if (!store.roomLoaded) {
-            item("loading") {
+            item {
                 if (!store.gateOpen) {
                     // 〔검토〕 문이 닫힌 채 방에 남았다(되돌리기 방송 · 오래된 뒤로 쌓기) — 스토어가 부르지 않으니 도는 표시 대신 한 줄.
                     InlineNotice(TeamChatText.notEnabled, NoticeKind.Info)
@@ -406,29 +427,12 @@ private fun RoomList(
                 }
             }
         }
-        if (store.roomLoaded && store.nextBefore != null) {
-            item("older") { OlderRow(store, teamID) }
+        // 〔아이폰 1.0.23 0ab82e31 과 맞춤〕 맨 위 줄은 1:1 과 같은 부품 · 같은 글 — 실패면 [다시 시도](누를 때만), 끝이면 '더 이전 대화가 없어요'.
+        val older = store.olderRowState
+        if (older != null && rows.isNotEmpty()) {
+            item { Box(Modifier.testTag(TeamChatTags.OLDER)) { MessagesOlderRow(older, onTap = { store.loadOlder(teamID) }, Modifier.padding(vertical = 4.dp)) } }
         }
-        item("info") { RoomInfo(store, teamID) }
-    }
-}
-
-/** 위 끝 — 보이면 이전 쪽을 부른다(실패면 눌러 다시). */
-@Composable
-private fun OlderRow(store: TeamChatStore, teamID: String) {
-    val colors = AingTheme.colors
-    LaunchedEffect(store.nextBefore) { if (!store.olderFailed) store.loadOlder(teamID) }
-    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(TeamChatTags.OLDER), contentAlignment = Alignment.Center) {
-        when {
-            store.isLoadingOlder -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                Text(TeamChatText.olderLoading, style = MaterialTheme.typography.labelSmall, color = colors.label2)
-            }
-            store.olderFailed -> Text(TeamChatText.olderFailed, style = MaterialTheme.typography.labelSmall, color = colors.accent,
-                modifier = Modifier.clickable(role = Role.Button) { store.loadOlder(teamID) })
-            else -> Text(TeamChatText.olderButton, style = MaterialTheme.typography.labelSmall, color = colors.accent,
-                modifier = Modifier.clickable(role = Role.Button) { store.loadOlder(teamID) })
-        }
+        item { RoomInfo(store, teamID) }
     }
 }
 

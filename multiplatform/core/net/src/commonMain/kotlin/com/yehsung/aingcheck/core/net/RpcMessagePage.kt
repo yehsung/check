@@ -116,3 +116,51 @@ fun SupabaseWorkService.messagePageEntry(
         peerDeleted = row.peerDeleted,
     )
 }
+
+/** `message_threads` 경로(대화 목록 30일 — 다음 판 12-05). */
+const val MESSAGE_THREADS_PATH = "/rest/v1/rpc/message_threads"
+
+/**
+ * 상대마다 마지막 말 한 줄(30일 안 · 차단 사이 뺌 — 서버가 거른다). 함수가 없는 서버(404/PGRST202)는 그대로 던진다 — 접을지는 스토어가 정한다.
+ * 배열이 아닌 답은 디코드 오류로 던진다. 원소 하나가 깨져도 그 원소만 버린다.
+ */
+suspend fun SupabaseWorkService.fetchMessageThreads(
+    accessToken: String,
+    limit: Int = com.yehsung.aingcheck.core.wire.messages.MessageThreadsRequest.defaultLimit,
+): List<com.yehsung.aingcheck.core.wire.messages.MessageThreadSummary> {
+    val request = com.yehsung.aingcheck.core.wire.messages.MessageThreadsRequest(minOf(300, maxOf(1, limit)))
+    val data = send(MESSAGE_THREADS_PATH, "POST", emptyList(), encode(com.yehsung.aingcheck.core.wire.messages.MessageThreadsRequest.serializer(), request), accessToken, null)
+    return messageThreads(data.decodeToString())
+}
+
+/** 응답 글자 → 목록 줄 재료. 버리는 줄: 상대 없음 · 마지막 말 id 없음 · 시각 없음. 같은 상대가 두 번 오면 처음 것(서버는 최근순). */
+fun SupabaseWorkService.messageThreads(json: String): List<com.yehsung.aingcheck.core.wire.messages.MessageThreadSummary> {
+    val array = SwiftJson.parse(json) as? JsonArray
+        ?: throw SwiftDecodingException(SwiftDecodingErrorKind.typeMismatch, "$", "message_threads 응답이 배열이 아니다")
+    val seen = HashSet<String>()
+    return array.mapNotNull { element ->
+        val row = swiftTry { SwiftJson.decode(com.yehsung.aingcheck.core.wire.messages.MessageThreadRow.serializer(), element) } ?: return@mapNotNull null
+        val peer = row.peerUserId?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val id = row.lastMessageId?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val ms = row.lastEpochMs ?: return@mapNotNull null
+        if (!seen.add(peer.lowercase())) return@mapNotNull null
+        val sanitized = text.sanitized(row.lastBody ?: "")
+        val body = when {
+            text.hasVisibleContent(sanitized) -> sanitized
+            row.lastHasPhoto == true -> MessagePhotoWire.photoFallbackBody
+            else -> ""
+        }
+        com.yehsung.aingcheck.core.wire.messages.MessageThreadSummary(
+            peerUserID = peer,
+            peerName = row.peerDisplayName?.ifEmpty { null } ?: "사용자",
+            peerAvatarURL = SwiftURL.parse(row.peerAvatarUrl)?.absoluteString,
+            lastMessageID = id,
+            lastBody = body,
+            lastIsMine = row.lastIsMine ?: false,
+            lastAt = SwiftDate.fromEpochMillis(ms),
+            canSend = row.canSend,
+            fromDeleted = row.fromDeleted,
+            peerDeleted = row.peerDeleted,
+        )
+    }
+}

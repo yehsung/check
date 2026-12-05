@@ -34,6 +34,7 @@ import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.me.EncodedPhoto
 import com.yehsung.aingcheck.core.stores.me.PhotoEncoding
+import com.yehsung.aingcheck.core.stores.messages.MessagesOlderRowState
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.serviceErrorFacts
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
@@ -142,6 +143,20 @@ class TeamChatStore(
         private set
     var olderFailed: Boolean by mutableStateOf(false)
         private set
+
+    /**
+     * 〔다음 판 12-05 · 아이폰 1.0.23 0ab82e31 과 맞춤〕 방 맨 위 줄 — 1:1 과 같은 부품 · 같은 글(`MessagesOlderRow`). null = 아직 방을 못 읽음.
+     * 쉬는 중(`button`)은 아무 글도 안 그리고 위로 올리면 저절로 부른다 · 받는 중 '이전 대화를 불러오는 중…' · 실패 '이전 대화를 못 불러왔어요 · 다시 시도'
+     * (사람이 누를 때만 다시 — 저절로 되풀이하지 않는다) · 끝(30일 끝 · 들어온 때) '더 이전 대화가 없어요'.
+     */
+    val olderRowState: MessagesOlderRowState?
+        get() = when {
+            !roomLoaded -> null
+            isLoadingOlder -> MessagesOlderRowState.loading
+            olderFailed -> MessagesOlderRowState.failed
+            nextBefore != null -> MessagesOlderRowState.button
+            else -> MessagesOlderRowState.end
+        }
 
     /** 방이 닫혔다(`not_member`) — 그 방 id. 화면은 이 값이 제 방이면 뒤로 간다. */
     var closedTeamID: String? by mutableStateOf(null)

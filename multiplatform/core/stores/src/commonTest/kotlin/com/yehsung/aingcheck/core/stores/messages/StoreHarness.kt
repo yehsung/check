@@ -253,6 +253,10 @@ class StoreHarness(
         // 〔판 10〕 서버 문(로그인 직후 · 앞으로 올 때 — SessionStore.recheckServerGate).
         r.rpcName == ServerModeFixtures.APP_BOOTSTRAP -> Reply.Json(ServerModeFixtures.appBootstrap(serverMode))
         r.rpcName == "register_device_fcm" -> Reply.Json("""{"status":"ok","device_id":"dev-1"}""")
+        // 〔다음 판 12-05〕 대화 목록 30일(`message_threads`) — 메시지 목록 · 대화가 서면 이력과 나란히 묻는다. 기본은 빈 목록(24시간 머리만 — 판 11 그대로).
+        r.rpcName == "message_threads" -> Reply.Json("[]")
+        // 〔다음 판 12-05〕 대화를 열면 최근 한 쪽(`message_page`)을 저절로 받는다. 기본은 빈 쪽(지난 말 없음 = 끝).
+        r.rpcName == "message_page" -> Reply.Json("[]")
         r.path == "/rest/v1/memberships" -> Reply.Json(MEMBERSHIP)
         // 〔판 10 · WP-03〕 내 소속(로그인 직후 · 그룹 스토어 다시 읽기) — legacy 기본은 함수 없음(옛 길 memberships 로 접힌다).
         r.rpcName == ServerModeFixtures.TEAM_MINE -> ServerModeFixtures.teamMineDefault(r, serverMode)?.let { (status, body) -> Reply.Json(body, status) }

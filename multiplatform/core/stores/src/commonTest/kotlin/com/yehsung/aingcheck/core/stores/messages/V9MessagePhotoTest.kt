@@ -96,9 +96,11 @@ class V9MessagePhotoTest {
         advanceUntilIdle()
         assertTrue(store.photoMetaIdle)
         assertEquals(true, store.photoMetaAvailable)
-        val body = h.storeRequests.first { it.rpcName == "message_page" }.bodyText
-        assertTrue(body.contains("\"p_limit\":30") && body.contains("\"p_before_us\":null"), body)
-        assertEquals(1, h.count("message_page"), "대화를 열 때 한 번이어야 한다(머리 변화가 또 묻는다)")
+        // 〔다음 판 12-05〕 열면 지난 대화 첫 쪽(p_limit 50)도 저절로 받는다 — 같은 함수라 사진 칸 조회(p_limit 30)만 골라 센다.
+        val metaAsks = h.storeRequests.filter { it.rpcName == "message_page" && it.bodyText.contains("\"p_limit\":30") }
+        assertTrue(metaAsks.first().bodyText.contains("\"p_before_us\":null"), metaAsks.first().bodyText)
+        assertEquals(1, metaAsks.size, "대화를 열 때 한 번이어야 한다(머리 변화가 또 묻는다)")
+        assertEquals(1, h.storeRequests.count { it.rpcName == "message_page" && it.bodyText.contains("\"p_limit\":50") }, "기준선: 지난 대화 첫 쪽은 따로 한 번")
         val shown = store.conversationMessages(peer).first { it.id == "ph-1" }
         assertEquals(800L, shown.wire.photo?.width)
         assertEquals("바다", shown.wire.body)
@@ -117,7 +119,9 @@ class V9MessagePhotoTest {
         val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
         store.conversationDidAppear(peer, "t1")
         advanceUntilIdle()
-        assertEquals(0, h.count("message_page"), "줄이기가 없는 조립(Windows v1)이 사진 칸을 물었다")
+        // 〔다음 판 12-05〕 지난 대화 첫 쪽(p_limit 50)은 조립과 상관없이 받는다 — 사진 칸 조회(p_limit 30)만 없어야 한다.
+        assertEquals(0, h.storeRequests.count { it.rpcName == "message_page" && it.bodyText.contains("\"p_limit\":30") }, "줄이기가 없는 조립(Windows v1)이 사진 칸을 물었다")
+        assertEquals(1, h.storeRequests.count { it.rpcName == "message_page" && it.bodyText.contains("\"p_limit\":50") }, "기준선: 지난 대화 첫 쪽은 받는다")
         assertFalse(store.showsPhotoButton(peer))
         h.assertClean()
     }

@@ -20,3 +20,6 @@ fun GachaOddsSheetPlaceholder() = PlaceholderScreen("확률 보기", OWNER, deta
 
 @Composable
 fun GachaMachinePlaceholder() = PlaceholderScreen("뽑기 기계", OWNER)
+
+@Composable
+fun RubyLedgerPlaceholder() = PlaceholderScreen("루비 내역", OWNER, detail = "ruby_ledger_page — 판 13 · A02")

@@ -52,6 +52,7 @@ import com.yehsung.aingcheck.android.screens.shop.GachaMachineRoute
 import com.yehsung.aingcheck.android.screens.shop.GachaOddsRoute
 import com.yehsung.aingcheck.android.screens.shop.MissionsRoute
 import com.yehsung.aingcheck.android.screens.shop.ShopRoute
+import com.yehsung.aingcheck.android.screens.shop.RubyLedgerRoute
 import com.yehsung.aingcheck.android.screens.stage.AingStage
 import com.yehsung.aingcheck.core.rules.rummy.RummySeatFace
 import com.yehsung.aingcheck.core.stores.messages.blockPeer
@@ -133,6 +134,7 @@ import com.yehsung.aingcheck.android.screens.settings.SettingsPlaceholder
 import com.yehsung.aingcheck.android.screens.shop.GachaMachinePlaceholder
 import com.yehsung.aingcheck.android.screens.shop.GachaOddsSheetPlaceholder
 import com.yehsung.aingcheck.android.screens.shop.ShopPlaceholder
+import com.yehsung.aingcheck.android.screens.shop.RubyLedgerPlaceholder
 
 /** 로그인 뒤 탭 다섯(시작 = 지금). [screens] 가 있으면 W3-a 화면(지금 · 메시지)을, 없으면 자리표시를 그린다. */
 @Composable
@@ -341,6 +343,7 @@ private fun NavGraphBuilder.meGraph(open: (Any) -> Unit) =
     navigation<Dest.MeGraph>(startDestination = Dest.MeHome) {
         shellScreen<Dest.MeHome> { MeHomePlaceholder(open) }
         shellScreen<Dest.Shop> { ShopPlaceholder(open) }
+        shellScreen<Dest.RubyLedger> { RubyLedgerPlaceholder() }
         dialog<Dest.GachaOddsSheet> { GachaOddsSheetPlaceholder() }
         shellScreen<Dest.GachaMachine> { GachaMachinePlaceholder() }
         shellScreen<Dest.CharacterPicker> { CharacterPickerPlaceholder() }
@@ -488,7 +491,8 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 groups = app.groups, // 〔WP-03〕 '내 그룹' 줄
             )
         }
-        shellScreen<Dest.Shop> { ShopRoute(p.me, onBack = back, onOpenMachine = { open(Dest.GachaMachine) }) }
+        shellScreen<Dest.Shop> { ShopRoute(p.me, onBack = back, onOpenMachine = { open(Dest.GachaMachine) }, onOpenLedger = { open(Dest.RubyLedger) }) }
+        shellScreen<Dest.RubyLedger> { RubyLedgerRoute(p.me, back) }
         dialog<Dest.GachaOddsSheet>(dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { GachaOddsRoute(p.me, back) }
         shellScreen<Dest.GachaMachine> { GachaMachineRoute(p.me, back) }
         shellScreen<Dest.CharacterPicker> {

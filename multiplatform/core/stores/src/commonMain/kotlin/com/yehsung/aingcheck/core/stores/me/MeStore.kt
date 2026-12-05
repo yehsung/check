@@ -73,6 +73,9 @@ class MeStore(
     /** AI 구독 리밋(v0.3.45 — 토큰 축과 다른 새 축). 자기 상태·자기 가드를 가진 작은 스토어다(한 recordsState 를 공유하지 않는다). */
     val aiLimits: AILimitsStore = AILimitsStore(context, parentScope) { this }
 
+    /** 〔판 13 · A02〕 본인 루비 내역(상점 막대의 루비 · '루비 내역 ›' 줄이 연다). 자기 상태 · 자기 가드를 가진 작은 스토어. */
+    val rubyLedger: RubyLedgerStore = RubyLedgerStore(context, scope)
+
     var isTabVisible by mutableStateOf(false)
         private set
 
@@ -534,6 +537,7 @@ class MeStore(
         work.cancelChildren()
         for (key in serials.keys.toList()) serials[key] = (serials[key] ?: 0) + 1
         aiLimits.reset()
+        rubyLedger.reset()
         displayName = null
         avatarURL = null
         centerServerValue = null

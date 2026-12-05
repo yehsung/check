@@ -90,6 +90,8 @@ object Dest {
     @Serializable data object MeGraph
     @Serializable data object MeHome
     @Serializable data object Shop
+    /** 〔판 13 · A02〕 본인 루비 내역(상점에서 연다). */
+    @Serializable data object RubyLedger
     @Serializable data object GachaOddsSheet
     @Serializable data object GachaMachine
     @Serializable data object CharacterPicker

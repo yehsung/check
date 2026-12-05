@@ -97,7 +97,10 @@ enum class RubyChipStyle(val gem: Dp, val height: Dp, val fontSize: Float, val w
     Toolbar(22.dp, 44.dp, 16f, FontWeight.SemiBold, 10.dp, 14.dp),
 }
 
-/** 루비 잔량 칩. null 은 "–"(모른다 — 0 으로 지어내지 않는다). [onClick] 이 있으면 누름 영역 44 이상. */
+/**
+ * 루비 잔량 칩. null 은 "–"(모른다 — 0 으로 지어내지 않는다). [onClick] 이 있으면 누름 영역 44 이상.
+ * [onClickLabel] 은 TalkBack 이 '두 번 눌러 …' 로 읽는 누름 뜻(판 13 · A02 상점 칩 = '루비 내역 보기').
+ */
 @Composable
 fun RubyBalanceChip(
     count: Long?,
@@ -105,6 +108,7 @@ fun RubyBalanceChip(
     modifier: Modifier = Modifier,
     style: RubyChipStyle = RubyChipStyle.Small,
     onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
 ) {
     val colors = AingTheme.colors
     val shape = CircleShape
@@ -114,7 +118,7 @@ fun RubyBalanceChip(
         RubyChipStyle.Glass, RubyChipStyle.Toolbar ->
             Modifier.background(colors.glass, shape).border(0.5.dp, colors.glassLine, shape)
     }
-    val clickable = if (onClick != null) Modifier.heightIn(min = AingDimens.minimumTarget).clickable(onClick = onClick) else Modifier
+    val clickable = if (onClick != null) Modifier.heightIn(min = AingDimens.minimumTarget).clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier
     Box(modifier.then(clickable), contentAlignment = Alignment.Center) {
         Row(
             Modifier

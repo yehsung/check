@@ -55,6 +55,7 @@ import com.yehsung.aingcheck.core.stores.me.MeCharacterName
 import com.yehsung.aingcheck.core.stores.me.MeCharacterTileStatus
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.MeText
+import com.yehsung.aingcheck.core.stores.me.RubyLedgerText
 import com.yehsung.aingcheck.core.stores.me.canConfirmPurchase
 import com.yehsung.aingcheck.core.stores.me.charactersDidAppear
 import com.yehsung.aingcheck.core.stores.me.confirmPurchase
@@ -100,6 +101,7 @@ object ShopTags {
  * @param onBack 뒤로(null 이면 막대에 뒤로 단추가 없다).
  * @param onOpenMachine 캡슐 뽑기 기계를 연다(전체 화면).
  * @param onOpenOdds 확률 표를 연다. null 이면 이 화면이 시트를 띄운다.
+ * @param onOpenLedger 〔판 13 · A02〕 루비 내역을 연다(막대의 루비 · 맨 위 '루비 내역 ›' 줄). null 이면 둘 다 없다(Windows 동결 조립).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,6 +111,7 @@ fun MeShopScreen(
     onOpenMachine: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenOdds: (() -> Unit)? = null,
+    onOpenLedger: (() -> Unit)? = null,
 ) {
     val c = AingTheme.colors
     var confirming by remember { mutableStateOf(false) }
@@ -125,7 +128,12 @@ fun MeShopScreen(
             TopAppBar(
                 title = { Text(MeText.shopTitle, style = MeType.headline, color = c.label) },
                 navigationIcon = { if (onBack != null) BackButton(onBack) },
-                actions = { RubyBalanceChip(store.rubyBalance, rememberRuby(22f), Modifier.padding(end = AingDimens.space2), style = RubyChipStyle.Toolbar) },
+                actions = {
+                    RubyBalanceChip(
+                        store.rubyBalance, rememberRuby(22f), Modifier.padding(end = AingDimens.space2).testTag(RubyLedgerTags.SHOP_CHIP),
+                        style = RubyChipStyle.Toolbar, onClick = onOpenLedger, onClickLabel = onOpenLedger?.let { RubyLedgerText.open },
+                    )
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
             )
         },
@@ -138,6 +146,7 @@ fun MeShopScreen(
             onOpenExchange = { showsExchange = true },
             onRetry = { scope.launch { store.loadShop() } },
             contentPadding = inner,
+            onOpenLedger = onOpenLedger,
         )
     }
     if (showsOdds) MeGachaOddsSheetHost(store) { showsOdds = false }
@@ -167,6 +176,7 @@ fun MeShopContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     scrolls: Boolean = true,
+    onOpenLedger: (() -> Unit)? = null,
 ) {
     val c = AingTheme.colors
     Column(
@@ -178,6 +188,7 @@ fun MeShopContent(
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
         Text(MeText.shopLede, style = MeType.footnote, color = c.label2, modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))
+        if (onOpenLedger != null) RubyLedgerEntryRow(onOpenLedger)
         if (store.shopState.hasFailed && !store.shopState.hasLoaded) {
             MeCard { MeLoadFailureRow(MeText.shopFailed, isRetrying = store.shopState.isLoading, retry = onRetry) }
         }

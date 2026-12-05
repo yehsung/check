@@ -37,11 +37,23 @@ import com.yehsung.aingcheck.ui.missions.MeMissionsScreen
 import com.yehsung.aingcheck.ui.shop.MeCakeGiftSheetHost
 import com.yehsung.aingcheck.ui.shop.MeCharacterPickerScreen
 import com.yehsung.aingcheck.ui.shop.MeShopScreen
+import com.yehsung.aingcheck.ui.shop.RubyLedgerScreen
 
-/** 상점(Dest.Shop). [onOpenOdds] 를 넘기면 확률 표를 목적지 대화상자(Dest.GachaOddsSheet)로 연다 — null 이면 화면 안 시트. */
+/**
+ * 상점(Dest.Shop). [onOpenOdds] 를 넘기면 확률 표를 목적지 대화상자(Dest.GachaOddsSheet)로 연다 — null 이면 화면 안 시트.
+ * [onOpenLedger] 〔판 13 · A02〕 루비 내역(Dest.RubyLedger) — 막대의 루비 · 맨 위 '루비 내역 ›' 줄.
+ */
 @Composable
-fun ShopRoute(store: MeStore, onBack: () -> Unit, onOpenMachine: () -> Unit, onOpenOdds: (() -> Unit)? = null) {
-    MeShopScreen(store, onBack = onBack, onOpenMachine = onOpenMachine, onOpenOdds = onOpenOdds)
+fun ShopRoute(store: MeStore, onBack: () -> Unit, onOpenMachine: () -> Unit, onOpenOdds: (() -> Unit)? = null, onOpenLedger: (() -> Unit)? = null) {
+    MeShopScreen(store, onBack = onBack, onOpenMachine = onOpenMachine, onOpenOdds = onOpenOdds, onOpenLedger = onOpenLedger)
+}
+
+/** 〔판 13 · A02〕 루비 내역(Dest.RubyLedger). 날짜 머리('오늘' · '어제')는 세션 시계로 센다. */
+@Composable
+fun RubyLedgerRoute(store: MeStore, onBack: () -> Unit) {
+    RubyLedgerScreen(
+        store.rubyLedger, onBack = onBack, nowEpochSeconds = { store.context.clock.now().timeIntervalSince1970 }, knownBalance = store.rubyBalance,
+    )
 }
 
 /** 확률 표(Dest.GachaOddsSheet — 대화상자 목적지). 서버 순서 그대로. */

@@ -51,11 +51,11 @@ struct MeRecordsCard: View {
                 HStack(alignment: .center, spacing: MobileTheme.space2) {
                     titleText
                     Spacer(minLength: MobileTheme.space1)
-                    if let retro { chip(retro) }
+                    if let retro, MeText.retroShowsGoal(retro) { chip(retro) }
                 }
                 VStack(alignment: .leading, spacing: MobileTheme.space1) {
                     titleText
-                    if let retro { chip(retro) }
+                    if let retro, MeText.retroShowsGoal(retro) { chip(retro) }
                 }
             }
             if let retro {

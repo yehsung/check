@@ -204,7 +204,8 @@ import Testing
         #expect(!views.contains("AingWidgetColors.pending") && !views.contains("AingWidgetColors.working"))
         #expect(views.contains("containerBackground(for: .widget)") && views.contains("AingWidgetColors.background"))
         // 큰 글자(위젯 상한 xxLarge)에서 잘리지 않게: 한 줄이 안 들어가면 덜 중요한 조각을 빼는 갈래가 있다 — 이번 주 줄 · 근무 중 S 아래 줄 · M 사람 칸.
-        #expect(views.components(separatedBy: "ViewThatFits(in: .horizontal)").count == 4, "말줄임 대신 조각을 빼는 갈래가 셋이어야 한다")
+        // 〔1.0.24 · F10〕 이번 주 줄은 목표 있음 · 없음(그룹 없이 혼자 근무) 두 벌이라 넷.
+        #expect(views.components(separatedBy: "ViewThatFits(in: .horizontal)").count == 5, "말줄임 대신 조각을 빼는 갈래가 넷이어야 한다")
         for hint in ["signedOutWorkingHint", "signedOutTodoHint"] {
             #expect(views.contains("AingWidgetText.\(hint)"), "로그아웃 칸이 위젯 종류를 말하지 않는다(\(hint))")
         }

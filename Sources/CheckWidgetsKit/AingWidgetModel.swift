@@ -251,6 +251,8 @@ package struct AingWidgetMe: Equatable, Sendable {
     package let todaySeconds: Int
     package let weekSeconds: Int
     package let goalHours: Int
+    /// 〔1.0.24 · F10〕 목표가 있나 — 그룹 없는 개인(`noGoal`)은 없다: 퍼센트 · 막대 없이 "이번 주 24.8시간"만.
+    package let hasGoal: Bool
     /// 스냅샷이 칸 시각보다 몇 초 낡았나(0 이상).
     package let ageSeconds: TimeInterval
 
@@ -280,6 +282,7 @@ package struct AingWidgetMe: Equatable, Sendable {
         isWorking = me.working
         isTicking = ticking
         goalHours = max(0, me.goalHours)
+        hasGoal = me.noGoal != true
     }
 
     package var goalSeconds: Int { max(1, goalHours) * 3600 }
@@ -293,7 +296,9 @@ package struct AingWidgetMe: Equatable, Sendable {
     }
 
     /// "24.8/40시간"
-    package var weekCaption: String { "\(AingWidgetFormat.hoursOneDecimal(weekSeconds))/\(goalHours)시간" }
+    package var weekCaption: String {
+        hasGoal ? "\(AingWidgetFormat.hoursOneDecimal(weekSeconds))/\(goalHours)시간" : "\(AingWidgetFormat.hoursOneDecimal(weekSeconds))시간"
+    }
 
     package var mood: AingWidgetMood { AingWidgetMood(status) }
 
@@ -328,7 +333,8 @@ package enum AingWidgetMyTodayState: Equatable, Sendable {
             self = .noData
             return
         }
-        if me.goalHours <= 0 {
+        // 〔1.0.24 · F10〕 목표 0 이어도 `noGoal`(그룹 없이 혼자 근무)이면 '소속 없음'이 아니다 — 오늘 · 이번 주를 그린다.
+        if me.goalHours <= 0, me.noGoal != true {
             self = .noTeam
             return
         }

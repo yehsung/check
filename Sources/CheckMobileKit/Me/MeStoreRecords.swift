@@ -28,7 +28,9 @@ extension MeStore {
             guard generation == context.generation, isCurrent("records", serial) else { return }
         }
         let teamID = context.session.profile?.teamID
-        let goalSeconds = (context.session.profile?.teamGoalHours ?? TeamWeeklyGoal.defaultGoalHours) * 3600
+        // 〔1.0.24 · F42〕 그룹 없는 개인은 목표 없음(0) — 기본 60시간을 지어내지 않는다. 그룹이 여럿이면 고른 그룹 목표.
+        let goalSeconds = Self.recordsGoalSeconds(personal: isPersonalRecords, selectedGroupHours: selectedGroupGoalHours,
+                                                  profileHours: context.session.profile?.teamGoalHours)
         do {
             let rows = try await context.withMobileSessionRetry { session in
                 // 주별 근무 리듬(폰 1.0.18)이 서비스 첫 주까지 넘겨보므로 세션만 그날부터 받는다(토큰 일별은 아래에서 since 그대로 — 맥과 같다).
@@ -208,9 +210,33 @@ extension MeStore {
     /// 화면에 그릴 회고 — 목표선은 **지금** 팀 목표를 따른다(맥 `reconcileInsightsGoal`: 목표가 계산 뒤에 확정·변경돼도 회고가 옛 목표에 굳지 않게).
     package var retroForDisplay: WeeklyRetro? {
         guard let retro else { return nil }
-        guard let hours = context.session.profile?.teamGoalHours else { return retro }
-        let goalSeconds = hours * 3600
+        let personal = isPersonalRecords
+        let selected = selectedGroupGoalHours
+        let profileHours = context.session.profile?.teamGoalHours
+        // 아직 아무 목표도 모르면(소속을 못 읽음) 계산 때 값 그대로.
+        guard personal || selected != nil || profileHours != nil else { return retro }
+        let goalSeconds = Self.recordsGoalSeconds(personal: personal, selectedGroupHours: selected, profileHours: profileHours)
         return retro.goalSeconds == goalSeconds ? retro : retro.withGoal(goalSeconds)
+    }
+
+    /// 〔1.0.24 · F42〕 group 모드에서 내 그룹 목록을 받았고 든 그룹이 없다(개인) — 기록에 목표가 없다
+    /// (맥 `insightsGoalSeconds` · 안드로이드 `isPersonalRecords` · 지금 탭 개인 카드와 같은 뜻). legacy 무소속은 지금처럼 기본 60시간.
+    package var isPersonalRecords: Bool {
+        guard context.links.groups?.isVisible == true || context.session.serverMode.isGroup,
+              let list = context.session.groupList else { return false }
+        return list.groups.isEmpty
+    }
+
+    /// 〔1.0.24 · F42〕 group 모드에서 고른 그룹의 주간 목표(그룹 화면이 받은 값) — 지금 탭 카드와 같은 목표. 모르면 nil.
+    package var selectedGroupGoalHours: Int? {
+        guard let groups = context.links.groups, groups.isVisible, let id = groups.selectedID else { return nil }
+        return groups.home(id)?.weeklyGoalHours
+    }
+
+    /// 〔1.0.24 · F42〕 회고 목표(초): 개인 0(목표 없음) → 고른 그룹 → 처음 든 그룹(프로필) → 기본 60시간.
+    package static func recordsGoalSeconds(personal: Bool, selectedGroupHours: Int?, profileHours: Int?) -> Int {
+        guard !personal else { return 0 }
+        return (selectedGroupHours ?? profileHours ?? TeamWeeklyGoal.defaultGoalHours) * 3600
     }
 
     /// 본문 대신 보일 자리 문구(nil 이면 본문).

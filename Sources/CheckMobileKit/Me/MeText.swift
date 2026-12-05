@@ -286,6 +286,9 @@ package enum MeText {
         [retroDeltaLine(retro), "세션 \(retro.sessionCount)회"].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// 〔1.0.24 · F42〕 회고에 목표 칩을 세우나 — 목표가 없으면(그룹 없는 개인 = 0) 세우지 않는다(맥 · 안드로이드와 같다).
+    package static func retroShowsGoal(_ retro: WeeklyRetro) -> Bool { retro.goalSeconds > 0 }
+
     /// 회고 칩: 달성이면 "목표 달성"(초록), 아니면 "목표의 85%"(회색 — 초록은 달성에만).
     package static func retroChip(_ retro: WeeklyRetro) -> String {
         retro.metGoal ? metGoalChip : "목표의 \(shortfallPercent(workedSeconds: retro.totalSeconds, goalSeconds: retro.goalSeconds))%"

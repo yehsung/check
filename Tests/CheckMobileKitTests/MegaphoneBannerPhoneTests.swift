@@ -394,7 +394,8 @@ import Testing
     func adapterPassesAlert() throws {
         let adapter = try IntegrationContractTests.code("Sources/CheckMobileKit/Push/PushNotificationCenterAdapter.swift")
         #expect(adapter.components(separatedBy: "PushAlert(title: content.title, body: content.body)").count - 1 == 2)
-        #expect(adapter.contains("presentation(for: payload, alert: PushAlert(title: content.title, body: content.body))"))
+        // 〔12-06〕 완료 처리기 판으로 바뀌며 표시 판정은 뽑아 둔 `alert` 를 메인 액터에서 넘긴다(`PushCompletionRelay`).
+        #expect(adapter.contains("self?.presentation(for: payload, alert: alert)"))
         #expect(adapter.contains("model.push.handleResponse(payload, action: action, alert: alert)"))
         #expect(adapter.contains("model?.push.presentation(for: payload, alert: alert)"))
     }

@@ -1166,9 +1166,9 @@ private struct TetrisDuelOpponentColumn: View {
         let board = match.opponentBoard
         VStack(spacing: TetrisDuelWindowLayout.playerCardSpacing) {
             HStack(spacing: 8) {
-                CheckAvatarView(name: match.opponent.displayName, userID: match.opponent.id,
-                                avatarURL: match.opponent.avatarURL.flatMap(URL.init(string:)), size: 30,
-                                characterHint: match.opponent.characterID)
+                // 대국 중 판 옆 선수 = 무대 → 초상(내 카드 · 관전 카드와 같은 꼴, 12-06 결재 #d_ZyQZSTg31DEm). 사진은 로비 줄의 것.
+                CharacterPortrait(characterID: match.opponent.characterID ?? ChessPlayerFace.fallbackCharacterID)
+                    .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(match.opponent.displayName)
                         .font(.callout.weight(.bold))
@@ -1582,9 +1582,8 @@ private struct TetrisDuelSpectateSide: View {
 
     private var nameCard: some View {
         HStack(spacing: 8) {
-            // 관전 카드의 얼굴은 **초상**이다(체스 `ChessWatchPlayerCard` · 오목 `GomokuSpectateFaceCard` 와 같다).
-            // 사진 아바타(`CheckAvatarView`)는 로비 줄의 것이다 — 관전 카드에서 두 벌을 섞으면 같은 사람이
-            // 화면마다 다른 얼굴로 보인다.
+            // 대국 중 · 관전 중 판 옆 얼굴은 모두 **초상**이다(내 카드 · 상대 열 · 관전 카드 — 12-06 결재 #d_ZyQZSTg31DEm,
+            // 체스 `ChessWatchPlayerCard` · 오목 `GomokuSpectateFaceCard` 와 같다). 사진 아바타(`CheckAvatarView`)는 로비 줄의 것이다.
             CharacterPortrait(characterID: user?.characterID ?? ChessPlayerFace.fallbackCharacterID)
                 .frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 1) {

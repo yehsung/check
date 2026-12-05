@@ -113,8 +113,11 @@ extension WorkTimerStore {
     // MARK: 본인 배너 · 로그아웃
 
     /// 보낸 직후 자기 배너를 한 번(전송 응답의 본문으로 — "이렇게 떴어요"). 이름은 지금 화면의 내 이름이다.
+    /// 얼굴은 남의 배너와 같은 줄 얼굴 — 내가 올린 사진이 있으면 사진(12-06 결재 #d_ZyQZSTg31DEm, 나도 예외 없음).
+    /// 서버 fan-out 에 나는 없어 refresh 로 채워지지 않으니 여기서 내 칸(`myPersonCard`)의 사진을 넘긴다.
     func presentOwnMegaphoneBanner(body: String, megaphoneID: String?) {
-        megaphoneBanner.presentOwn(body: body, senderName: displayName, megaphoneID: megaphoneID)
+        megaphoneBanner.presentOwn(body: body, senderName: displayName,
+                                   senderAvatarURL: myPersonCard?.avatarUrl.flatMap(URL.init(string:)), megaphoneID: megaphoneID)
     }
 
     /// 로그아웃 · 계정 전환. 큐 · 필터 id · 판정 기록 · 스로틀을 비운다(본 것 기록은 계정 키에 남는다 — 코어 머리말 ⑤).

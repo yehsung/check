@@ -202,7 +202,7 @@ struct MahjongTableView: View {
     private var overlays: some View {
         let felt = MahjongMatchLayout.felt
         if match?.matchStatus == .finished {
-            MahjongMatchResultCard(store: store, payload: payload, onToLobby: onToLobby, onRematch: onRematch)
+            MahjongMatchResultCard(store: store, payload: payload, onToLobby: onToLobby, onRematch: onRematch, me: me)
                 .frame(width: 640, height: 440)
                 .offset(x: felt.midX - 320, y: felt.midY - 220)
         } else if match?.phase == "hand_end", let result = payload.lastHand {
@@ -339,9 +339,10 @@ struct MahjongSeatCard: View {
     }
 
     private func avatar(_ size: CGFloat) -> some View {
-        CheckAvatarView(name: name, userID: seat.user?.userId,
-                        avatarURL: (me?.avatarURL) ?? seat.user?.avatarUrl.flatMap(URL.init(string:)), size: size,
-                        characterHint: me?.characterID ?? seat.user?.character)
+        // 탁자 위 선수 = 무대 → 사진 없이 캐릭터(12-06 결재 #d_ZyQZSTg31DEm). 내 자리는 이 맥에서 고른 캐릭터(팝업 머리와 같은 출처),
+        // 연습 봇은 착용값 robot 그대로. 결과 줄(MahjongPanelResult)은 줄 얼굴이라 사진 그대로.
+        CheckStageFaceView(name: name, userID: seat.user?.userId, size: size,
+                           characterHint: seat.user?.character, characterID: me?.characterID)
     }
 
     @ViewBuilder

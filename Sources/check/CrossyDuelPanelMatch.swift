@@ -20,7 +20,7 @@ import CheckCore
 /// 얼굴 점 중심 x = 트랙 시작 + 트랙 길이 × 점수/목표(0…1 로 자름). 점수 0 의 점이 띠 밖으로 나가지 않게 트랙 시작을
 /// 점 반지름만큼 안으로 들였다. 오른쪽 끝에서 왼쪽으로: 남은 시간 · 점수 두 줄 · 깃발.
 enum CrossyDuelRaceTrackLayout {
-    /// 얼굴(아바타) 지름 · 테두리(SPEC §9.2 — 26pt + 2pt).
+    /// 캐릭터 얼굴 지름 · 테두리(SPEC §9.2 — 26pt + 2pt). 사진 안 씀 — 경주 띠는 무대(12-06 결재 #d_ZyQZSTg31DEm).
     static let faceDiameter: CGFloat = 26
     static let ringWidth: CGFloat = 2
     static var dotDiameter: CGFloat { faceDiameter + ringWidth * 2 }
@@ -215,16 +215,14 @@ struct CrossyDuelRaceBand: View {
 
     private var myDot: some View {
         CrossyDuelFaceDot(ring: CheckTheme.accent) {
-            CheckAvatarView(name: me.name, userID: myUserID, avatarURL: me.avatarURL,
-                            size: L.faceDiameter, characterHint: me.characterID)
+            CheckStageFaceView(name: me.name, userID: myUserID, size: L.faceDiameter, characterID: me.characterID)
         }
     }
 
     private var opponentDot: some View {
         CrossyDuelFaceDot(ring: CheckTheme.pending) {
-            CheckAvatarView(name: opponent.displayName, userID: opponent.id,
-                            avatarURL: opponent.avatarURL.flatMap(URL.init(string:)),
-                            size: L.faceDiameter, characterHint: opponent.characterID)
+            CheckStageFaceView(name: opponent.displayName, userID: opponent.id, size: L.faceDiameter,
+                               characterHint: opponent.characterID)
         }
     }
 
@@ -245,7 +243,7 @@ struct CrossyDuelRaceBand: View {
     }
 }
 
-/// 얼굴 점 하나 — 지름 26 아바타 + 2pt 테두리(SPEC §9.2).
+/// 얼굴 점 하나 — 지름 26 캐릭터 얼굴 + 2pt 테두리(SPEC §9.2).
 struct CrossyDuelFaceDot<Face: View>: View {
     let ring: Color
     @ViewBuilder let face: Face
@@ -631,9 +629,9 @@ private struct CrossyDuelOpponentCard: View {
                 .font(.caption)
                 .foregroundStyle(CheckTheme.secondaryText)
             HStack(spacing: 12) {
-                CheckAvatarView(name: match.opponent.displayName, userID: match.opponent.id,
-                                avatarURL: match.opponent.avatarURL.flatMap(URL.init(string:)), size: 40,
-                                characterHint: match.opponent.characterID)
+                // 대국 중 판 옆 선수 카드 = 무대 → 캐릭터(테트리스 상대 열과 같은 자리 · 띠와 같은 원 모양).
+                CheckStageFaceView(name: match.opponent.displayName, userID: match.opponent.id, size: 40,
+                                   characterHint: match.opponent.characterID)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(match.opponent.displayName)
                         .font(.headline)

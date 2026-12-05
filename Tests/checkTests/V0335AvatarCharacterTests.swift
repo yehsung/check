@@ -468,7 +468,11 @@ private func avFetches(_ host: String) -> Int {
         // 사람 프로필 카드(2026-12-05 — CheckPersonProfileCard.swift)가 한 자리를 더했다(카드 머리 얼굴). 65 + 1 — 아래
         // `profileCard` 필터가 그 사람 id · 착용값을 되묻는다.
         // 0.4.3 그룹 사진 보기(2026-12-06): 팀 리그 줄이 사람 얼굴(CheckAvatarView, userID: nil)에서 그룹 표지(`GroupPhotoBadge`)로 옮겼다. 66 − 1.
-        #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 0.4.4 얼굴 규칙(2026-12-06 결재 #d_ZyQZSTg31DEm "목록·대화는 누구든 사진, 크게 보이는 무대는 캐릭터"): 판 위 자리 여섯
+        // (테트리스 상대 열 · 큐브/마작 자리 카드 · 길건너 띠 나/상대 · 대국 중 상대 카드)을 무대 부품으로 옮겼다. 65 − 6 = 59.
+        // 위 '결과 카드 상대'는 실제로 대국 중 상대 카드였다. 무대 부품 호출은 `FaceRuleStageTests` 가 따로 센다(게임을 더하는 팀과
+        // 이 숫자가 병합 때 부딪히지 않게 — 게임 창이 로비 줄을 더하면 이 숫자만 올린다).
+        #expect(avatars.count == 59, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,
@@ -520,10 +524,11 @@ private func avFetches(_ host: String) -> Int {
         // 순위 행 — 6 만 올리면 순위 행이 착용 캐릭터를 버리고 이니셜만 그려도 초록이라 필터로 되묻는다.
         #expect(gomoku.filter { $0.text.contains("userID: entry.user.id") && $0.text.contains("characterHint: entry.user.characterID") }.count == 1)
 
-        // 아잉 큐브 일곱 자리: 사람 행 · 순위 행 · 탁자 의자 · 초대/공개 방 카드 방장 · 그 카드의 앉은 사람 · 결과 줄 · 판 자리.
+        // 아잉 큐브 여섯 자리: 사람 행 · 순위 행 · 탁자 의자 · 초대/공개 방 카드 방장 · 그 카드의 앉은 사람 · 결과 줄.
+        // (판 자리는 0.4.4 얼굴 규칙으로 무대 부품 — `FaceRuleStageTests`.)
         // 38 만 올리면 한 자리가 남의 id 나 착용값 없이 그려도 초록이라, 자리마다 **그 사람의** id·착용값을 되묻는다.
         let rummy = avatars.filter { $0.file.hasPrefix("Rummy") }
-        #expect(rummy.count == 7, "\(rummy.map(\.text))")
+        #expect(rummy.count == 6, "\(rummy.map(\.text))")
         for call in rummy {
             #expect(call.text.contains("characterHint:"), "아잉 큐브 \(call.text) 가 행의 착용값을 버린다")
         }
@@ -562,30 +567,26 @@ private func avFetches(_ host: String) -> Int {
                     "ReversiPanelLobby.swift 에 \(id) · \(hint) 짝이 없다")
         }
 
-        // 아잉 마작 다섯 자리: 로비 사람 줄 · 순위 행 · 초대/공개 방 카드 방장 · 탁자 자리(나 = 내 얼굴) · 판 결과 줄. 49 만 올리면 한
+        // 아잉 마작 네 자리: 로비 사람 줄 · 순위 행 · 초대/공개 방 카드 방장 · 판 결과 줄(탁자 자리는 0.4.4 무대 부품). 49 만 올리면 한
         // 자리가 남의 id 나 착용값 없이 그려도 초록이라, 자리마다 **그 사람의** id·착용값을 되묻는다.
         let mahjong = avatars.filter { $0.file.hasPrefix("Mahjong") }
-        #expect(mahjong.count == 5, "\(mahjong.map(\.text))")
+        #expect(mahjong.count == 4, "\(mahjong.map(\.text))")
         let mahjongIDs: [(String, String, String)] = [
             ("MahjongPanelLobby.swift", "userID: user.id.uuidString.lowercased()", "characterHint: user.character"),
             ("MahjongPanelLobby.swift", "userID: row.userId,", "characterHint: row.character"),
             ("MahjongPanelLobby.swift", "userID: room.host?.id,", "characterHint: room.host?.character"),
-            ("MahjongPanelTable.swift", "userID: seat.user?.userId,", "characterHint: me?.characterID ?? seat.user?.character"),
             ("MahjongPanelResult.swift", "userID: seat.user?.userId,", "characterHint: seat.user?.character"),
         ]
         for (file, id, hint) in mahjongIDs {
             #expect(mahjong.contains { $0.file == file && $0.text.contains(id) && $0.text.contains(hint) }, "\(file) 에 \(id) · \(hint) 짝이 없다")
         }
-        // 1:1 길건너 여섯 자리 — 자리마다 그 사람 id 와 착용값(내 점은 내 얼굴 값)을 함께 넘긴다.
+        // 1:1 길건너 세 자리(로비) — 자리마다 그 사람 id 와 착용값을 함께 넘긴다. 경주 띠 둘 · 대국 중 상대 카드는 0.4.4 무대 부품.
         let crossyDuel = avatars.filter { $0.file.hasPrefix("CrossyDuel") }
-        #expect(crossyDuel.count == 6, "\(crossyDuel.map(\.text))")
+        #expect(crossyDuel.count == 3, "\(crossyDuel.map(\.text))")
         let crossyDuelIDs: [(String, String, String)] = [
             ("CrossyDuelPanelLobby.swift", "userID: user.id,", "characterHint: user.characterID"),
             ("CrossyDuelPanelLobby.swift", "userID: entry.user.id,", "characterHint: entry.user.characterID"),
             ("CrossyDuelPanelLobby.swift", "userID: invite.peer.id,", "characterHint: invite.peer.characterID"),
-            ("CrossyDuelPanelMatch.swift", "userID: myUserID,", "characterHint: me.characterID"),
-            ("CrossyDuelPanelMatch.swift", "userID: opponent.id,", "characterHint: opponent.characterID"),
-            ("CrossyDuelPanelMatch.swift", "userID: match.opponent.id,", "characterHint: match.opponent.characterID"),
         ]
         for (file, id, hint) in crossyDuelIDs {
             #expect(crossyDuel.contains { $0.file == file && $0.text.contains(id) && $0.text.contains(hint) }, "\(file) 에 \(id) · \(hint) 짝이 없다")

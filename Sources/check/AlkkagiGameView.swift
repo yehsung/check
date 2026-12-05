@@ -274,10 +274,17 @@ struct AlkkagiGameView: View {
         .frame(height: BoardGameLayout.playerCardHeight)
     }
 
+    /// 판 옆 카드의 캐릭터 id(순수 — 시험이 값으로 잰다). 온라인이면 null 을 아잉으로 접는다, 로컬이면 착용값이 있을 때만.
+    static func portraitCharacterID(_ profile: AlkkagiPlayerProfile, isOnline: Bool) -> String? {
+        profile.characterID ?? (isOnline ? ReversiPlayerFace.fallbackCharacterID : nil)
+    }
+
     @ViewBuilder
     private func playerPortrait(_ profile: AlkkagiPlayerProfile) -> some View {
 #if !ALKKAGI_PLAYGROUND
-        if let characterID = profile.characterID {
+        // 온라인 판 옆 선수 = 무대 → 캐릭터. 착용값 null 은 '안 고름' = 아잉(오목 · 체스 · 뒤집기 판 카드 · 알까기 관전 카드와 같다 —
+        // 12-06 결재 #d_ZyQZSTg31DEm). 로컬 두 사람 판(이름만 '플레이어 1/2')은 사람 기호 그대로.
+        if let characterID = Self.portraitCharacterID(profile, isOnline: isOnline) {
             CharacterPortrait(characterID: characterID)
         } else {
             Image(systemName: "person.crop.circle").resizable().scaledToFit().foregroundStyle(CheckTheme.secondaryText)

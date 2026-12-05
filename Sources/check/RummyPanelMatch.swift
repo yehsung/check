@@ -954,9 +954,9 @@ private struct RummySeatCard: View {
                 RummyTurnRing(remaining: scene.turnRemaining(store), total: turnTotal, fixedNow: scene.fixedNow,
                               diameter: size + 10)
             }
-            CheckAvatarView(name: seat.displayName ?? "?", userID: seat.userId.uuidString.lowercased(),
-                            avatarURL: seat.avatarUrl.flatMap(URL.init(string:)), size: size,
-                            characterHint: seat.character)
+            // 탁자 위 선수 = 무대 → 사진 없이 캐릭터(12-06 결재 #d_ZyQZSTg31DEm). 결과 줄(RummyPanelResult)은 줄 얼굴이라 사진 그대로.
+            CheckStageFaceView(name: seat.displayName ?? "?", userID: seat.userId.uuidString.lowercased(), size: size,
+                               characterHint: seat.character)
         }
         .frame(width: size + 10, height: size + 10)
     }

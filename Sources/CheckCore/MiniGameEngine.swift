@@ -14,6 +14,9 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
     /// v0.3.67 "길건너 아잉이". 테트리스와 같은 이유로 **맨 뒤**다(설계서 §1 — `allCases` 맨 뒤).
     /// 폰은 1.0.15 에 열렸다(`phoneCases`).
     case crossy = "crossy"
+    /// 2026-12-06 "아잉 언덕 드라이브"(대표 #d_BUsrA9tavC4Q — 시안·추천 그대로). 앞의 넷과 같은 이유로 **맨 뒤**다.
+    /// 맥 먼저 — 폰은 `phoneCases` 에 아직 없다(폰 판이 페달·딥링크와 같이 연다).
+    case hill = "hill"
 
     package var id: String { rawValue }
 
@@ -24,7 +27,45 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .flappy: "플래피 아잉"
         case .tetris: "테트리스"
         case .crossy: "길건너 아잉이"
+        case .hill: "아잉 언덕 드라이브"
         }
+    }
+
+    /// 사이드바 두 칸 격자(82pt 칸 · 10.5pt 한 줄)에 들어가는 **짧은 이름**(2026-12-06 — 혼자 하기 다섯째부터 격자).
+    ///
+    /// 앞 넷은 `title` 과 같은 글자다(이미 82pt 에 들어간다). 언덕만 "아잉 " 을 떼었다 — 10.5pt 로 "아잉 언덕 드라이브"는
+    /// 82pt 칸(안쪽 여백 빼고 74pt)을 넘는다. 머리글·순위표·카드는 여전히 `title` 이다.
+    package var shortTitle: String {
+        switch self {
+        case .timingBar: "타이밍 바"
+        case .flappy: "플래피 아잉"
+        case .tetris: "테트리스"
+        case .crossy: "길건너 아잉이"
+        case .hill: "언덕 드라이브"
+        }
+    }
+
+    /// 점수를 화면 글자로(최고 줄 · 순위 행 · 어제 1등 · 결과 카드). **단위가 게임마다 다르다**(2026-12-06).
+    ///
+    /// 앞 넷은 지금 글자 **그대로**다 — "1985점"(천 단위 쉼표 없음, 붙여 씀). 언덕만 거리라 "1,985 m"
+    /// (천 단위 쉼표 · 한 칸 띄움 · 소문자 m)다. 쉼표는 지역 설정을 타지 않게 손으로 찍는다(시험 기계·사용자 기계가
+    /// 같은 글자를 내야 한다 — `NumberFormatter` 는 지역에 따라 마침표·빈칸을 낸다).
+    package func scoreText(_ score: Int) -> String {
+        switch self {
+        case .timingBar, .flappy, .tetris, .crossy: String(score) + "점"
+        case .hill: Self.groupedThousands(score) + " m"
+        }
+    }
+
+    /// 천 단위 쉼표(지역 무관). 음수는 앞에 '-' 를 붙인다(점수에는 안 나오지만 함수가 총함수가 되게).
+    package static func groupedThousands(_ value: Int) -> String {
+        let digits = String(value.magnitude)
+        var out = ""
+        for (i, ch) in digits.enumerated() {
+            if i > 0, (digits.count - i) % 3 == 0 { out.append(",") }
+            out.append(ch)
+        }
+        return value < 0 ? "-" + out : out
     }
 
     /// 종류 칩·시작 카드에 붙는 SF Symbol(셋 다 macOS 14 에 있다).
@@ -43,6 +84,11 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         // 이름이라 이 앱의 바닥(macOS 14)에서 실재한다 — 시험이 `NSImage(systemSymbolName:)` 로 확인한다.
         // 일일 미션 줄 아이콘도 이 값이다(`DailyMissionCopy.icon(game:)` · 폰 `MeText.dailyMissionIcon`).
         case .crossy: "figure.walk"
+        // 언덕 드라이브가 `car.side.fill` 인 이유: 옆에서 본 차 한 대가 "차를 몰아 언덕을 넘는다"를 말하고, 다른
+        // 넷(메트로놈 · 새 · 2×2 격자 · 걷는 사람)·같이 하기 문 기호(격자·체스판·깃발 등)와 실루엣이 겹치지 않는다.
+        // CoreGlyphs `name_availability.plist` 도입 2022.1 = macOS 13.0 · iOS 16.1 — 이 앱의 바닥(macOS 14 · iOS 18)에서
+        // 실재한다(시험이 `NSImage(systemSymbolName:)` 로 되묻는다).
+        case .hill: "car.side.fill"
         }
     }
 
@@ -60,6 +106,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .tetris: 100_000_000
         // 서버 `minigame_score_cap('crossy')` 와 같은 값(설계서 §1). 엔진은 `CrossyGame.maxScore` 로 이 값을 그대로 읽는다.
         case .crossy: 5000
+        // 서버 `minigame_score_cap('hill')` 와 같은 값(설계서 §6.1). 엔진은 `HillGame.maxScore` 로 이 값을 그대로 읽는다.
+        case .hill: 10000
         }
     }
 
@@ -82,6 +130,9 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .timingBar, .flappy: 20 * 60
         case .tetris: 12 * 60
         case .crossy: 2 * 60
+        // 언덕 드라이브: 길건너와 같은 줄(설계서 §6.1). 판 상한은 엔진이 10분(`HillGame` 시간 상한)으로 자르지만
+        // 정지·3-2-1 이 끼면 벽시계로는 더 길다 — 길건너처럼 판 시작에 새 토큰 + 20분째 갈아 끼우기로 TTL 30분을 지킨다.
+        case .hill: 2 * 60
         }
     }
 
@@ -97,7 +148,7 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
     package var roundTokenMidRunRefreshSeconds: TimeInterval? {
         switch self {
         case .timingBar, .flappy, .tetris: nil
-        case .crossy: 20 * 60
+        case .crossy, .hill: 20 * 60
         }
     }
 
@@ -108,6 +159,7 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .flappy: "눌러서 점프 · 기둥 사이를 지나갈수록 +1"
         case .tetris: "줄을 채워 지워 · 쌓여서 꼭대기에 닿으면 끝"
         case .crossy: "한 칸씩 뛰어 앞으로 · 차 · 강 · 기차를 피해"
+        case .hill: "가속·브레이크로 언덕을 넘어 · 머리가 땅에 닿거나 커피가 떨어지면 끝"
         }
     }
 
@@ -122,6 +174,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .tetris: "← → 이동 · ↑ 회전 · ↓ 소프트드롭 · 스페이스 하드드롭 · C 홀드"
         // 방향키와 WASD 를 같이 받는다(자리로 — 한글 입력기에서도 같다). 클릭·스페이스는 앞으로 한 칸이다.
         case .crossy: "↑↓←→ · WASD 로 뛰기 · 클릭·스페이스 앞으로"
+        // 누르고 있는 동안만 밟는다(떼면 놓음). 스페이스·클릭은 시작·[다시]만 한다.
+        case .hill: "→ · D 가속 · ← · A 브레이크"
         }
     }
 
@@ -180,6 +234,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         switch self {
         case .timingBar, .flappy: false
         case .tetris, .crossy: true
+        // 언덕은 폰에서 **페달 두 개**(누르고 있기)다 — 캔버스 끌기가 아니다(설계서 §5.3).
+        case .hill: false
         }
     }
 }
@@ -423,6 +479,16 @@ package struct MiniGameInput: Equatable, Sendable {
         return Array(recentHops.suffix(min(missed, recentHops.count)))
     }
 
+    // ── 언덕 드라이브(2026-12-06)만 읽는 칸들 ──────────────────────────────────────────────
+    // 같은 원칙으로 **더하는 방향으로만** 넓혔다. 가속·브레이크는 **누르고 있는 동안**이 뜻이다(엔진 `setControls`).
+    // 뗄 때 false 로 되돌리는 것은 화면의 몫이다 — 정지 · 창 키 잃음 · 그만두기 · ESC · 뷰 사라짐 · 결과, 어느 출구에서든
+    // 둘 다 놓는다(안 그러면 다음 판이 혼자 달린다).
+
+    /// 가속(→ · D)을 누르고 있는가.
+    package var gasHeld: Bool = false
+    /// 브레이크·뒤로(← · A)를 누르고 있는가.
+    package var brakeHeld: Bool = false
+
     /// B3: 모듈 밖(맥 타깃)에서 쓰는 memberwise init — 합성 init 은 internal 이라 명시했다(모양 동일).
     /// 새 인자는 전부 기본값이라 `MiniGameInput()` · `MiniGameInput(actionCount:)` 호출이 그대로 산다.
     package init(
@@ -432,7 +498,9 @@ package struct MiniGameInput: Equatable, Sendable {
         softDropHeld: Bool = false,
         rotateClockwiseCount: Int = 0,
         rotateCounterClockwiseCount: Int = 0,
-        holdCount: Int = 0
+        holdCount: Int = 0,
+        gasHeld: Bool = false,
+        brakeHeld: Bool = false
     ) {
         self.actionCount = actionCount
         self.moveLeftHeld = moveLeftHeld
@@ -441,6 +509,8 @@ package struct MiniGameInput: Equatable, Sendable {
         self.rotateClockwiseCount = rotateClockwiseCount
         self.rotateCounterClockwiseCount = rotateCounterClockwiseCount
         self.holdCount = holdCount
+        self.gasHeld = gasHeld
+        self.brakeHeld = brakeHeld
     }
 }
 

@@ -18,6 +18,9 @@ package enum GamesMiniGamePausePolicy {
         switch kind {
         case .tetris, .crossy: return true
         case .timingBar, .flappy: return false
+        // 언덕 드라이브(2026-12-06)는 아직 폰에 없다(`MiniGameKind.phoneCases` 밖) — 폰 `endRound()` 도 버림 갈래다.
+        // 폰판을 만들 때 맥처럼 "간 거리가 남는다"(참)로 같이 바꿔라.
+        case .hill: return false
         }
     }
 

@@ -291,6 +291,9 @@ struct GamesMiniGameScreen: View {
             // 저더가 안 생긴다. `MiniGameFrameRate` 머리 주석의 그 실측이다).
             GamesCrossyCanvas(game: controller.crossy, bestScore: hub.best(for: kind), reduceMotion: reduceMotion,
                               framesPerSecond: MiniGameFrameRate.targetFPS(forRefreshRate: refreshHz))
+        case .hill:
+            // 아잉 언덕 드라이브(2026-12-06)는 폰에 아직 없다 — `phoneCases` 가 거르므로 이 화면이 hill 로 열리지 않는다.
+            EmptyView()
         }
     }
 
@@ -312,6 +315,8 @@ struct GamesMiniGameScreen: View {
             // 점수는 도달한 줄이다(플래피와 같은 모양 — 결과 카드에서도 그 점수를 말한다).
             if controller.crossy.phase == .result { return "\(controller.crossy.score)점" }
             return controller.isPlaying ? "\(controller.crossy.score)점" : GamesMiniGameText.startAction
+        case .hill:
+            return GamesMiniGameText.startAction   // 폰에 없음(위 canvasContent 주석)
         }
     }
 

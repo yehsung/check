@@ -141,12 +141,26 @@ struct V1017PrivacyPolicyFactsTests {
         #expect(ruby.contains("대국에서 이기거나"), "루비 줄의 '늘어난다'에 대국이 없다: \(ruby)")
     }
 
-    @Test("⑤ 미니게임 항목이 코드의 미니게임 전부(MiniGameKind.allCases)를 이름으로 적는다")
+    @Test("⑤ 미니게임 항목이 코드의 미니게임 전부(MiniGameKind.allCases)를 덮는다 — 옛 판은 이름으로, 옛 판 뒤에 온 게임은 새 판이 이름 없이")
     func miniGameItemNamesEveryKind() throws {
         let lines = try Self.privacyLines()
         let mini = try Self.line(lines, prefix: "- 미니게임 일별 최고기록")
-        for kind in MiniGameKind.allCases {
+        // 언덕 드라이브(2026-12-06)는 옛 판(11-30까지 시행 · 보관 주소)이 끝난 **뒤에** 생긴 게임이다. 보관된 옛 판의 글자를
+        // 고쳐 이름을 넣으면 그 기간에 없던 게임을 적는 거짓 기록이 된다 — 그래서 옛 판에는 넣지 않고, 지금 시행 중인 새 판
+        // (`docs/privacy.md`)이 게임 이름을 나열하지 않는 일반 문장("게임 종류")으로 덮는지를 잰다. 옛 판 넷은 그대로 이름으로 잰다.
+        let laterKinds: Set<MiniGameKind> = [.hill]
+        for kind in MiniGameKind.allCases where !laterKinds.contains(kind) {
             #expect(mini.contains(kind.title), "미니게임 항목에 '\(kind.title)' 이 없다")
+        }
+        let current = try String(contentsOf: Self.root.appendingPathComponent("docs/privacy.md"), encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let currentMini = try Self.line(current, prefix: "- **미니게임 일별 최고기록**")
+        #expect(currentMini.contains("게임 종류"), "새 판 미니게임 항목이 '게임 종류' 를 안 적는다 — 새 게임이 덮이지 않는다")
+        for kind in MiniGameKind.allCases {
+            // 새 판이 이름을 나열하기 시작했다면 일반 문장이 아니다 — 그때는 새 게임 이름도 거기 있어야 한다.
+            if MiniGameKind.allCases.contains(where: { currentMini.contains($0.title) }) {
+                #expect(currentMini.contains(kind.title), "새 판 미니게임 항목이 이름을 나열하는데 '\(kind.title)' 이 빠졌다")
+            }
         }
     }
 

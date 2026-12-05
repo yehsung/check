@@ -495,6 +495,10 @@ package final class MobileSessionStore {
         // 사진 먼저(실측 2026-09-18): 서버 함수는 Storage 표에 직접 못 써서 avatars/<uid>.jpg 를 남긴다. 실패는 무시한다 —
         // 사진 한 장 때문에 계정 삭제가 막히면 애플이 요구하는 '앱 안에서 계정 삭제'가 통째로 깨진다.
         await service.deleteAvatarIfAny(accessToken: reauth.accessToken, userID: reauth.userID)
+        // 〔1.0.23〕 새 경로 서버면 내 폴더의 지금 사진도(서버 함수의 폴더 지우기는 운영 Storage 가 SQL 삭제를 막아 하루 뒤 청소로 미뤄진다).
+        if GroupGates(bootstrap: bootstrap).avatarFolder {
+            await service.deleteFolderAvatarIfAny(accessToken: reauth.accessToken, userID: reauth.userID)
+        }
 
         // 애플 토큰 철회(앱스토어: 애플 로그인 계정을 지울 때 철회). 기기 안 로그인이 준 코드는 5분 · 한 번이라 지금 바로 쓴다.
         var deletedByAppleFunction = false

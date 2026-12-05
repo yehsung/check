@@ -170,9 +170,16 @@ extension MeStore {
             return
         }
         let service = context.service
+        // 〔1.0.23 · #d_G2p8Dz9grPbf〕 서버 문 `features.avatar_folder` 가 열렸으면 새 경로(`avatars/<uid 소문자>/<무작위>.jpg`) — 12-01 켜는 날부터
+        // 옛 `<uid>.jpg` 쓰기 정책이 없어 옛 길은 막힌다. legacy 서버에서만 새 경로 403 을 옛 길로 한 번 접는다(안드로이드 판 10 과 같다).
+        let gates = GroupGates(bootstrap: context.session.bootstrap)
         do {
             let url = try await context.withMobileSessionRetry { session in
-                try await service.uploadAvatar(accessToken: session.accessToken, userID: session.userID, imageData: jpeg)
+                if gates.avatarFolder {
+                    return try await service.uploadFolderAvatar(accessToken: session.accessToken, userID: session.userID, imageData: jpeg,
+                                                                legacyFallbackOn403: !gates.isGroupMode)
+                }
+                return try await service.uploadAvatar(accessToken: session.accessToken, userID: session.userID, imageData: jpeg)
             }
             guard generation == context.generation else { return }
             // 떠 있던 머리 GET 은 업로드 전 사진 URL(캐시버스터 없음)이다 — 도착해도 덮지 않게(rankme-verify R5).
@@ -207,9 +214,12 @@ extension MeStore {
         let generation = context.generation
         defer { if generation == context.generation { isRemovingAvatar = false } }
         let service = context.service
+        // 새 경로 서버면 지금 사진(내 폴더 파일)을 지운다 — 옛 길은 `<uid>.jpg` 만 지워 폴더 파일이 공개 주소로 남는다.
+        let folder = GroupGates(bootstrap: context.session.bootstrap).avatarFolder
         do {
             let outcome = try await context.withMobileSessionRetry { session in
-                try await service.removeAvatar(accessToken: session.accessToken, userID: session.userID)
+                folder ? try await service.removeFolderAvatar(accessToken: session.accessToken, userID: session.userID)
+                       : try await service.removeAvatar(accessToken: session.accessToken, userID: session.userID)
             }
             guard generation == context.generation else { return }
             // 떠 있던 머리 GET 은 지우기 전 사진 URL 이다 — 도착해도 덮지 않게(올리기와 같은 표).

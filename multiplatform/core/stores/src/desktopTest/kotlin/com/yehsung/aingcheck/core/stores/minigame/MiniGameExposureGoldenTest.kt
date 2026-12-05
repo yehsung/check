@@ -124,6 +124,16 @@ class MiniGameExposureGoldenTest {
         val withoutTetris = MiniGameExposure.evidenceGoldens - MiniGameKind.tetris
         assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.crossy, MiniGameKind.hill), MiniGameExposure.visibleKinds(withoutTetris),
             "증거가 없는 게임은 보이지 않는다")
+        // 언덕도 같은 깃발 규칙이다(꺼짐 ↔ 켜짐을 같은 함수로): 증거를 빼면 폰 목록에서 빠지고, 데스크톱은 증거가 있어도 없어도 빠져 있다.
+        val withoutHill = MiniGameExposure.evidenceGoldens - MiniGameKind.hill
+        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), MiniGameExposure.visibleKinds(withoutHill),
+            "언덕 증거가 없는데 폰에 보인다")
+        assertTrue(MiniGameKind.hill in MiniGameExposure.visibleKinds(MiniGameExposure.evidenceGoldens), "기준선: 증거가 있으면 폰에 보인다")
+        assertEquals(MiniGameExposure.desktopVisibleKinds(MiniGameExposure.evidenceGoldens), MiniGameExposure.desktopVisibleKinds(withoutHill),
+            "데스크톱은 언덕 증거와 상관없이 같은 목록(동결)")
+        val halfHill = MiniGameExposure.evidenceGoldens + (MiniGameKind.hill to listOf("hill/rules", "hill/terrain", "hill/scripted", "hill/game", "hill/ghost"))
+        assertTrue(problems(halfHill, listed, consumed).any { "hill/ghost" in it }, "언덕 증거에 없는 골든을 끼워도 못 잡았다")
+        assertTrue(consumed.containsAll(MiniGameExposure.evidenceGoldens.getValue(MiniGameKind.hill)), "언덕 증거 골든을 대조하는 켜진 시험이 없다")
         val ghost = MiniGameExposure.evidenceGoldens + (MiniGameKind.flappy to listOf("flappy/rules", "flappy/ghost"))
         val found = problems(ghost, listed, consumed)
         assertTrue(found.any { "flappy/ghost" in it && "_manifest" in it }, "목록에 없는 증거를 못 잡았다: $found")

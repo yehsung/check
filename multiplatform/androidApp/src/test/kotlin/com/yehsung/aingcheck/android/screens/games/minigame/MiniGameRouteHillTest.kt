@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
@@ -64,6 +65,10 @@ class MiniGameRouteHillTest {
         SemanticsProperties.StateDescription in node.config && node.config[SemanticsProperties.StateDescription] == GamesMiniGameText.hillPedalPressedValue
     }
     private val notPressed = SemanticsMatcher("stateDescription 없음") { node -> SemanticsProperties.StateDescription !in node.config }
+    private val dead = SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled)
+    private val alive = SemanticsMatcher.keyNotDefined(SemanticsProperties.Disabled)
+    private fun canvasValue(): String =
+        compose.onNodeWithTag(MiniGameScreenTags.CANVAS).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
 
     private fun open(rig: GamesAndroidRig, scene: Scene): GamesPlayController {
         rig.signIn()
@@ -154,12 +159,20 @@ class MiniGameRouteHillTest {
             compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(center) }
             frame(rig)
             assertTrue("전제: 밟는 중", c.hill.gasHeld)
+            compose.onNodeWithTag(HillPedalTags.GAS).assert(alive)
+            assertTrue("기준선: 달리는 중 값은 미터 · 커피 · 단계", "커피" in canvasValue())
             rig.store.miniGames.togglePause()
             frame(rig)
+            compose.onNodeWithTag(HillPedalTags.BRAKE).assert(dead) // 얼어 있는 동안도 죽어 있다
             compose.onNodeWithTag(MiniGameScreenTags.QUIT).performSemanticsAction(SemanticsActions.OnClick)
             frame(rig)
             assertEquals("[그만두기] 는 그 거리로 확정", HillGame.Phase.Result, c.hill.phase)
             assertFalse(c.hill.gasHeld || c.hill.brakeHeld)
+            // 결과에서 죽은 페달은 보조 기술에도 '사용 중지'다 · 캔버스 값은 거리 글자 하나("N m" — 커피 · 단계를 안 읽는다, 아이폰과 같다).
+            compose.onNodeWithTag(HillPedalTags.GAS).assert(dead)
+            compose.onNodeWithTag(HillPedalTags.BRAKE).assert(dead)
+            assertEquals(MiniGameKind.hill.scoreText(c.hill.score), canvasValue())
+            assertTrue(canvasValue(), canvasValue().endsWith(" m") && "커피" !in canvasValue())
             compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
             compose.onNodeWithTag(HillPedalTags.BRAKE).performTouchInput { down(center) }
             frame(rig)
@@ -187,5 +200,49 @@ class MiniGameRouteHillTest {
         shown = false
         compose.waitForIdle()
         assertFalse("페달 줄이 사라졌는데 가속이 밟힌 채다", c.hill.gasHeld)
+    }
+
+    /**
+     * 두 손가락(설계서 §5.3 — 가속 + 브레이크 동시 = 중립): 접촉 둘이 각자 자기 페달에만 묶인다. 브레이크 손가락을 떼도 가속은 그대로 ·
+     * 가속 손가락이 페달 밖으로 미끄러져도 뗄 때까지 밟힌다 · 마지막에 떼면 둘 다 놓였다.
+     */
+    @Test
+    fun twoFingersHoldBothPedalsIndependently() {
+        GamesAndroidRig().use { rig ->
+            val c = open(rig, Scene())
+            compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(0, center) }
+            frame(rig)
+            compose.onNodeWithTag(HillPedalTags.BRAKE).performTouchInput { down(1, center) }
+            frame(rig)
+            assertTrue("두 손가락인데 가속이 빠졌다", c.hill.gasHeld)
+            assertTrue("두 손가락인데 브레이크가 빠졌다", c.hill.brakeHeld)
+            compose.onNodeWithTag(HillPedalTags.GAS).assert(pressed)
+            compose.onNodeWithTag(HillPedalTags.BRAKE).assert(pressed)
+
+            compose.onNodeWithTag(HillPedalTags.BRAKE).performTouchInput { up(1) }
+            frame(rig)
+            assertFalse("브레이크 손가락을 뗐는데 브레이크가 밟힌 채다", c.hill.brakeHeld)
+            assertTrue("브레이크 손가락을 뗐더니 가속까지 놓였다", c.hill.gasHeld)
+            compose.onNodeWithTag(HillPedalTags.BRAKE).assert(notPressed)
+            compose.onNodeWithTag(HillPedalTags.GAS).assert(pressed)
+
+            compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { moveTo(0, androidx.compose.ui.geometry.Offset(-width * 0.5f, centerY)) }
+            frame(rig)
+            assertTrue("페달 밖으로 미끄러졌더니 가속이 풀렸다(손가락은 아직 닿아 있다)", c.hill.gasHeld)
+            assertFalse("가속 손가락이 브레이크 위로 갔다고 브레이크가 밟혔다", c.hill.brakeHeld)
+            compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up(0) }
+            frame(rig)
+            assertFalse(c.hill.gasHeld || c.hill.brakeHeld)
+        }
+    }
+
+    /** 머리 줄 코스 칩: 판의 씨앗(시계 = 서울 날짜)에서 "9월 17일 코스". 같은 날짜가 엔진 씨앗에도 들어가 있다(보이는 코스 = 달리는 코스). */
+    @Test
+    fun theHeaderShowsTodaysCourseChip() {
+        GamesAndroidRig().use { rig ->
+            val c = open(rig, Scene())
+            assertEquals("시험 시계(2026-09-17 14:05 서울)의 오늘 코스", 20_260_917uL, c.hill.seed)
+            compose.onNodeWithTag(MiniGameScreenTags.HILL_COURSE).assertTextEquals("9월 17일 코스")
+        }
     }
 }

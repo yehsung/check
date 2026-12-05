@@ -213,8 +213,12 @@ object GamesMiniGameText {
 
     // MARK: 아잉 언덕 드라이브(2026-12-06 — 맥 MiniGameHill.swift · 설계서 §2·§4·§5.3 글자 그대로. 폰 조작은 페달 둘)
 
-    /** 시작 카드 조작 줄(폰 — 아이폰과 같은 글자). 페달은 **누르고 있는 동안**만 밟는다 · 브레이크는 멈춘 뒤 뒤로 간다(설계서 §2.2). */
-    const val hillPedalHint: String = "아래 페달을 누르고 있기 · 브레이크는 멈춘 뒤 뒤로"
+    /**
+     * 시작 카드 조작 줄(폰 — 아이폰 `GamesText.howToPlay(.hill)` 와 같은 글자, ios-hill 8ccdf0f7). 페달은 **누르고 있는 동안**만 밟는다.
+     * 한 줄이다 — 예전 "… · 브레이크는 멈춘 뒤 뒤로"는 카드 폭에서 "뒤 뒤로"만 홀로 꺾여 부제가 다섯 줄이 됐다(에뮬레이터 시작 화면 실측).
+     * '멈춘 뒤엔 뒤로'는 브레이크 페달의 작은 글자([hillBrakePedalCaption])가 늘 말한다.
+     */
+    const val hillPedalHint: String = "아래 페달을 누르고 있기"
 
     /**
      * 시작 카드 행동 줄(폰 — 아이폰 `hillStartAction` 과 같은 글자). 출발은 **둘 다**다 — 캔버스 탭(엔진 `action()`)과 페달(엔진 `setControls`,
@@ -228,6 +232,15 @@ object GamesMiniGameText {
         val month = (v / 100L) % 100L
         val day = v % 100L
         return "오늘의 코스 · ${month}월 ${day}일"
+    }
+
+    /**
+     * 머리 줄 칩 "12월 6일 코스"(설계서 §5.3 머리 줄 '최고 · 오늘 N위 · 오늘의 코스' · 시안 `mock/phone.png` · 아이폰 `hillCourseChip`).
+     * 판의 씨앗에서 읽는다(시계를 읽지 않는다 — 출발 순간 구동기가 씨앗을 오늘로 맞추면 칩도 같이 바뀐다).
+     */
+    fun hillCourseChip(courseSeed: ULong): String {
+        val v = courseSeed.toLong()
+        return "${(v / 100L) % 100L}월 ${v % 100L}일 코스"
     }
 
     /** 페달 글자 — 둥근 단추 + 겹화살표(원작식 금속 페달 그림 금지, 설계서 §4). */
@@ -298,7 +311,7 @@ object GamesMiniGameText {
         // 길건너는 테트리스와 달리 쓸기·탭이 곧 게임이고 겨냥할 작은 과녁이 없다 — 방향 액션을 따로 내지 않고 라벨이 조작 둘을 그대로 말한다.
         MiniGameKind.crossy -> "${kind.title} 게임 화면 — 탭해서 앞으로 · 쓸어서 그 방향으로"
         // 언덕은 캔버스가 조작이 아니다 — 아래 페달 둘이 진짜 단추다(시작 카드는 눌러도 출발).
-        MiniGameKind.hill -> "${kind.title} 게임 화면 — 아래 페달로 가속 · 브레이크"
+        MiniGameKind.hill -> "${kind.title} 게임 화면 — 조작은 아래 페달"
     }
 
     // MARK: 테트리스 조작(폰에서 처음 쓰는 줄)

@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -128,6 +130,8 @@ object MiniGameScreenTags {
     const val PAUSE: String = "minigame.pause"
     const val RESUME: String = "minigame.pause.resume"
     const val QUIT: String = "minigame.pause.quit"
+    /** 언덕 머리 줄 "12월 6일 코스" 칩. */
+    const val HILL_COURSE: String = "minigame.hill.course"
 }
 
 /**
@@ -219,31 +223,105 @@ private fun MiniGameHeader(store: GamesStore, kind: MiniGameKind) {
     val board = hub.boards[kind] ?: GamesMiniGameBoard()
     val rank = hub.myRank(kind)
     val rankLine = GamesMiniGameText.rankLine(rank, board.knowsPlayerCount)
+    // 오늘 순위 한 줄. 순위표를 모르면(불러오는 중·실패) 그리지 않는다 — 실패는 아래 순위 카드가 말한다.
+    val rankPart: @Composable () -> Unit = {
+        if (rank != null) {
+            Row(
+                Modifier.semantics(mergeDescendants = true) { contentDescription = rankLine ?: "오늘 ${rank}위" },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("오늘", style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                RankBadge(rank)
+            }
+        } else if (rankLine != null) {
+            Text(rankLine, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM), color = colors.label2)
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // 트로피는 금(순위 메달 색) — 앰버는 연결 끊김·대기 전용이다.
-            AingIcon(AppIcon.TrophyFill, contentDescription = null, size = 18.dp, tint = colors.gold)
-            Spacer(Modifier.width(6.dp))
-            Text(GamesMiniGameText.bestLine(best, kind), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label)
-            Spacer(Modifier.weight(1f))
-            // 오늘 순위 한 줄. 순위표를 모르면(불러오는 중·실패) 그리지 않는다 — 실패는 아래 순위 카드가 말한다.
-            if (rank != null) {
-                Row(
-                    Modifier.semantics(mergeDescendants = true) { contentDescription = rankLine ?: "오늘 ${rank}위" },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("오늘", style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-                    RankBadge(rank)
-                }
-            } else if (rankLine != null) {
-                Text(rankLine, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM), color = colors.label2)
+        if (kind == MiniGameKind.hill) {
+            // 언덕은 머리 줄에 코스 칩이 더 선다 — 큰 글자 · 좁은 폭에서 순위를 짓누르지 않게, 한 줄에 안 들어가면 순위를 아랫줄로 내린다
+            // (아이폰 `ViewThatFits` 와 같은 두 모양).
+            MiniGameHeaderLine(
+                left = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AingIcon(AppIcon.TrophyFill, contentDescription = null, size = 18.dp, tint = colors.gold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(GamesMiniGameText.bestLine(best, kind), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label)
+                        HillCourseChip(store)
+                    }
+                },
+                right = rankPart,
+            )
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // 트로피는 금(순위 메달 색) — 앰버는 연결 끊김·대기 전용이다.
+                AingIcon(AppIcon.TrophyFill, contentDescription = null, size = 18.dp, tint = colors.gold)
+                Spacer(Modifier.width(6.dp))
+                Text(GamesMiniGameText.bestLine(best, kind), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label)
+                Spacer(Modifier.weight(1f))
+                rankPart()
             }
         }
         // 제출 실패·판 끝남은 조용히 삼키지 않는다(삼키면 "잘 놀았는데 순위표에 없다"가 된다).
         val notice = hub.submitNotice
         if (notice != null) Text(notice, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.danger)
     }
+}
+
+/**
+ * 머리 줄 두 모양(아이폰 `ViewThatFits(in: .horizontal)`): [left] 와 [right] 가 사이 6 을 두고 한 줄에 들어가면 왼쪽 · 오른쪽 끝에 세로 가운데로(`Row` 의 CenterVertically 와 같은 반올림 — 한 줄 모양은 다른 게임 머리 줄과 픽셀이 같다),
+ * 안 들어가면 [right] 를 [left] 아래 4 에 왼쪽 맞춤으로 내린다. 어느 쪽도 폭을 넘겨 재지 않는다(넘치는 글자는 각자 줄을 바꾼다).
+ */
+@Composable
+internal fun MiniGameHeaderLine(left: @Composable () -> Unit, right: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Layout(contents = listOf(left, right), modifier = modifier.fillMaxWidth()) { (l, r), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val lp = l.map { it.measure(loose) }
+        val rp = r.map { it.measure(loose) }
+        val lw = lp.maxOfOrNull { it.width } ?: 0
+        val lh = lp.maxOfOrNull { it.height } ?: 0
+        val rw = rp.maxOfOrNull { it.width } ?: 0
+        val rh = rp.maxOfOrNull { it.height } ?: 0
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else lw + rw
+        val gap = 6.dp.roundToPx()
+        val oneLine = rp.isEmpty() || lw + gap + rw <= width
+        if (oneLine) {
+            val h = maxOf(lh, rh)
+            layout(width, h) {
+                lp.forEach { it.placeRelative(0, Alignment.CenterVertically.align(it.height, h)) }
+                rp.forEach { it.placeRelative(width - it.width, Alignment.CenterVertically.align(it.height, h)) }
+            }
+        } else {
+            val top = lh + 4.dp.roundToPx()
+            layout(width, top + rh) {
+                lp.forEach { it.placeRelative(0, 0) }
+                rp.forEach { it.placeRelative(0, top) }
+            }
+        }
+    }
+}
+
+/**
+ * 언덕만: 머리 줄 "12월 6일 코스" 칩(설계서 §5.3 머리 줄 · 시안 `mock/phone.png` `.pcourse` · 아이폰 `courseChip`). 하루 한 코스라 오늘이 어느 길인지
+ * 말한다. 글자는 **판의 씨앗**에서 읽는다(출발 순간 구동기가 씨앗을 오늘로 맞추면 칩도 같이 바뀐다). 판은 프레임마다 새 값이라
+ * 씨앗만 [derivedStateOf] 로 걸러 머리 줄이 프레임마다 다시 그려지지 않게 한다.
+ */
+@Composable
+private fun HillCourseChip(store: GamesStore) {
+    val hub = store.miniGames
+    val seed by remember(hub) { derivedStateOf { hub.controller?.takeIf { it.kind == MiniGameKind.hill }?.hill?.seed } }
+    val value = seed ?: return
+    val colors = AingTheme.colors
+    Spacer(Modifier.width(8.dp))
+    Text(
+        GamesMiniGameText.hillCourseChip(value),
+        Modifier.testTag(MiniGameScreenTags.HILL_COURSE).clip(RoundedCornerShape(9.dp)).background(colors.fill).padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TNUM),
+        color = colors.label2,
+        maxLines = 1,
+        softWrap = false,
+    )
 }
 
 // MARK: 판(UI 루프) + 정지
@@ -515,11 +593,16 @@ internal fun accessibilityValue(controller: GamesPlayController, isPhone: Boolea
     MiniGameKind.crossy ->
         if (controller.crossy.phase == CrossyGame.Phase.Result || controller.isPlaying) "${controller.crossy.score}점"
         else if (isPhone) GamesMiniGameText.startAction else GamesMiniGameText.crossyStartAction
-    // 언덕: "533 미터, 커피 64%, 언덕"(설계서 §5.3). 시작 전이면 출발 안내.
+    // 언덕: "533 미터, 커피 64%, 언덕"(설계서 §5.3). 시작 전이면 출발 안내, 결과면 거리 글자 하나(아이폰 accessibilityValue 와 같다 —
+    // 끝난 판의 커피 · 단계는 읽을 까닭이 없다. 다른 넷의 결과 값 "N점" 과 같은 모양).
     MiniGameKind.hill -> {
         val game = controller.hill
-        if (game.phase == HillGame.Phase.Ready) GamesMiniGameText.hillStartAction
-        else GamesMiniGameText.hillValue(game.score, game.fuelPermille / 10, HillDrawing.stageName(game.stage))
+        when (game.phase) {
+            HillGame.Phase.Ready -> GamesMiniGameText.hillStartAction
+            HillGame.Phase.Result -> MiniGameKind.hill.scoreText(game.score)
+            HillGame.Phase.Running, is HillGame.Phase.Over ->
+                GamesMiniGameText.hillValue(game.score, game.fuelPermille / 10, HillDrawing.stageName(game.stage))
+        }
     }
 }
 

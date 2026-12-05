@@ -177,6 +177,43 @@ class HillPlayControllerTest {
     }
 
     /**
+     * 프레임 → 정수 걸음(구동기 `tick` 을 지나며 잰다): 벽시계 1초는 주사율과 상관없이 **120걸음**(60Hz 60장 = 120Hz 120장),
+     * 반 초는 60걸음 · 멈췄다 돌아온 첫 프레임(3초 차)은 상한 4걸음 · 뒤로 간 시계는 0걸음. 페달은 안 밟는다(탭 출발 — 차는 서 있다).
+     */
+    @Test
+    fun framesBecomeWholeStepsWhateverTheRefreshRate() {
+        fun started(): GamesPlayController {
+            val c = GamesPlayController(MiniGameKind.hill, 20_261_206u)
+            c.tap()
+            assertEquals(HillGame.Phase.Running, c.hill.phase)
+            c.tick(at(0.0)) // 기준만 잡는다
+            return c
+        }
+        fun steps(hz: Int, frames: Int): Int {
+            val c = started()
+            var t = 0.0
+            repeat(frames) {
+                t += 1.0 / hz
+                c.tick(at(t))
+            }
+            return c.hill.tick
+        }
+        assertEquals(120, steps(hz = 60, frames = 60), "60Hz 1초")
+        assertEquals(120, steps(hz = 120, frames = 120), "120Hz 1초 — 주사율이 빠르기를 바꿨다")
+        assertEquals(60, steps(hz = 60, frames = 30), "기준선: 반 초는 60걸음")
+
+        val gap = started()
+        gap.tick(at(3.0))
+        assertEquals(4, gap.hill.tick, "3초 멈춘 뒤 첫 프레임이 한 프레임 상한(4걸음)을 넘었다")
+
+        val back = started()
+        back.tick(at(1.0 / 60))
+        assertEquals(2, back.hill.tick)
+        back.tick(at(-5.0))
+        assertEquals(2, back.hill.tick, "뒤로 간 시계가 걸음을 냈다")
+    }
+
+    /**
      * 시작 카드 글자(폰 — 아이폰과 한 벌): 규칙 줄은 코어 한 벌 · 조작 줄에 "누르고 있기"(페달은 탭이 아니다) · 행동 줄은 탭과 페달 둘 다.
      * 기준선: 다른 게임의 조작 줄엔 "누르고 있기"가 없다.
      */
@@ -186,7 +223,12 @@ class HillPlayControllerTest {
         assertTrue(howTo.startsWith(MiniGameKind.hill.howToPlay + "\n"), howTo)
         assertTrue("누르고 있기" in howTo, howTo)
         assertFalse("누르고 있기" in GamesMiniGameText.howToPlay(MiniGameKind.crossy))
+        // 조작 줄은 아이폰과 글자까지 같다(ios-hill 8ccdf0f7) — 예전 "… · 브레이크는 멈춘 뒤 뒤로"는 카드 폭에서 "뒤로"만 홀로 꺾였다.
+        assertEquals("아래 페달을 누르고 있기", howTo.substringAfter("\n"))
         assertTrue("탭" in GamesMiniGameText.hillStartAction && "페달" in GamesMiniGameText.hillStartAction)
+        // 머리 줄 코스 칩(설계서 §5.3): 씨앗 yyyymmdd 의 월 · 일. 기준선: 다른 날 씨앗은 다른 글자.
+        assertEquals("12월 6일 코스", GamesMiniGameText.hillCourseChip(20_261_206u))
+        assertEquals("1월 1일 코스", GamesMiniGameText.hillCourseChip(20_270_101u))
         // 실제로 탭이 출발시킨다(행동 줄이 거짓말이 아니다).
         val r = rig()
         r.c.tap()

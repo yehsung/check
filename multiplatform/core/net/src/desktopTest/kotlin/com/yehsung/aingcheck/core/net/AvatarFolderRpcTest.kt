@@ -146,20 +146,26 @@ class AvatarFolderRpcTest {
         assertEquals(listOf("POST $NEW_OBJECT"), serverDown.keys, "403 이 아니면 옛 길로 가지 않는다")
     }
 
-    private fun removalRoutes(current: Pair<Int, String>, folder: Pair<Int, String> = 200 to "{}", legacy: Pair<Int, String> = 200 to "{}") = mapOf(
-        "GET /rest/v1/profiles" to current,
-        "DELETE $OLD_OBJECT" to folder,
-        "DELETE $LEGACY_OBJECT" to legacy,
-        "PATCH /rest/v1/profiles" to (204 to ""),
-    )
+    private fun removalRoutes(
+        current: Pair<Int, String>,
+        folder: Pair<Int, String> = 200 to "{}",
+        legacy: Pair<Int, String> = 200 to "{}",
+        legacyPublic: Pair<Int, String>? = 404 to "",
+    ) = buildMap {
+        put("GET /rest/v1/profiles", current)
+        put("DELETE $OLD_OBJECT", folder)
+        put("DELETE $LEGACY_OBJECT", legacy)
+        put("PATCH /rest/v1/profiles", 204 to "")
+        if (legacyPublic != null) put("HEAD $LEGACY_PUBLIC", legacyPublic)
+    }
 
     // 없으면: 되돌리기가 옛 `<uid>.jpg` 만 지워 폴더의 얼굴이 공개 주소로 남는데 "되돌렸어요"라고 말한다.
     @Test
     fun removalDeletesTheCurrentFolderFileAndJudgesByIt(): Unit = runBlocking {
         val ok = Server(removalRoutes(currentAvatar("$PUBLIC/$OLD_PATH")))
         assertEquals(AvatarRemovalOutcome.removed, service(ok).removeFolderAvatar(TOKEN, ME))
-        assertEquals(listOf("GET /rest/v1/profiles", "DELETE $OLD_OBJECT", "DELETE $LEGACY_OBJECT", "PATCH /rest/v1/profiles"), ok.keys)
-        assertEquals("""{"avatar_url":null}""", ok.seen.last().body, "키를 빼지 않고 null")
+        assertEquals(listOf("GET /rest/v1/profiles", "DELETE $OLD_OBJECT", "DELETE $LEGACY_OBJECT", "PATCH /rest/v1/profiles", "HEAD $LEGACY_PUBLIC"), ok.keys)
+        assertEquals("""{"avatar_url":null}""", ok.seen.single { it.method == "PATCH" }.body, "키를 빼지 않고 null")
 
         val folderLeft = Server(removalRoutes(currentAvatar("$PUBLIC/$OLD_PATH"), folder = 500 to """{"message":"boom"}"""))
         assertEquals(AvatarRemovalOutcome.tableClearedFileLeft, service(folderLeft).removeFolderAvatar(TOKEN, ME))
@@ -186,13 +192,43 @@ class AvatarFolderRpcTest {
         for (current in listOf("$PUBLIC/$ME.jpg?v=1-AB", null, "$PUBLIC/$other/$OLD_FILE.jpg")) {
             val gone = Server(removalRoutes(currentAvatar(current)))
             assertEquals(AvatarRemovalOutcome.removed, service(gone).removeFolderAvatar(TOKEN, ME), "$current")
-            assertEquals(listOf("GET /rest/v1/profiles", "DELETE $LEGACY_OBJECT", "PATCH /rest/v1/profiles"), gone.keys, "$current")
+            assertEquals(listOf("GET /rest/v1/profiles", "DELETE $LEGACY_OBJECT", "PATCH /rest/v1/profiles", "HEAD $LEGACY_PUBLIC"), gone.keys, "$current")
             val left = Server(removalRoutes(currentAvatar(current), legacy = 500 to """{"message":"boom"}"""))
             assertEquals(AvatarRemovalOutcome.tableClearedFileLeft, service(left).removeFolderAvatar(TOKEN, ME), "$current")
         }
         val unknown = Server(removalRoutes(500 to """{"message":"boom"}"""))
         assertFailsWith<Exception> { service(unknown).removeFolderAvatar(TOKEN, ME) }
         assertEquals(listOf("GET /rest/v1/profiles"), unknown.keys, "모르면 지우지도 비우지도 않는다(실패 문구)")
+    }
+
+    // 〔판 13 · 아이폰 1.0.23 과 맞춤〕 없으면: 12-01 전 옛 경로 사진(`<uid>.jpg`)은 켜는 날부터 앱이 지울 수도 볼 수도 없어 Storage 가 not_found 로
+    // 답하는데, 그것을 '없다'로 읽어 "되돌렸어요"라고 말한다 — 파일은 공개 주소에 그대로 남는다(거짓 성공). 공개 주소 HEAD 로 한 번 더 본다.
+    @Test
+    fun legacyNotFoundIsCheckedAgainstThePublicAddress(): Unit = runBlocking {
+        val notFound = 400 to """{"statusCode":"404","error":"not_found","message":"Object not found"}"""
+        for (current in listOf("$PUBLIC/$ME.jpg?v=1-AB", "$PUBLIC/$OLD_PATH")) {
+            // 정책이 못 보게 해서 not_found 지만 공개 주소엔 있다 — 남았다.
+            val stillPublic = Server(removalRoutes(currentAvatar(current), legacy = notFound, legacyPublic = 200 to ""))
+            assertEquals(AvatarRemovalOutcome.tableClearedFileLeft, service(stillPublic).removeFolderAvatar(TOKEN, ME), "$current")
+            assertEquals(1, stillPublic.seen.count { it.method == "PATCH" }, "표는 비운다(사진은 기본 캐릭터로)")
+            val head = stillPublic.seen.single { it.method == "HEAD" }
+            assertEquals("Bearer anon", head.header("Authorization"), "공개 주소 확인에 로그인 토큰을 싣지 않는다")
+            assertEquals(emptyList(), stillPublic.unrouted)
+        }
+        // 공개 주소에도 없다(404 · 빈 400 · not_found 본문) — 정말 지워졌다.
+        for (gone in listOf(404 to "", 400 to "", 400 to """{"statusCode":"404","error":"not_found"}""")) {
+            val s = Server(removalRoutes(currentAvatar("$PUBLIC/$ME.jpg?v=1"), legacy = notFound, legacyPublic = gone))
+            assertEquals(AvatarRemovalOutcome.removed, service(s).removeFolderAvatar(TOKEN, ME), "$gone")
+        }
+        // 확인이 안 되면(그 밖 상태 · 길 없음) 남았다고 본다 — 모를 때는 지웠다고 말하지 않는다.
+        for (unknown in listOf<Pair<Int, String>?>(500 to """{"message":"boom"}""", 403 to "", null)) {
+            val s = Server(removalRoutes(currentAvatar("$PUBLIC/$ME.jpg?v=1"), legacy = notFound, legacyPublic = unknown))
+            assertEquals(AvatarRemovalOutcome.tableClearedFileLeft, service(s).removeFolderAvatar(TOKEN, ME), "$unknown")
+        }
+        // DELETE 가 이미 '남았다'면 HEAD 를 부르지 않는다(답이 같다).
+        val deleteLeft = Server(removalRoutes(currentAvatar("$PUBLIC/$ME.jpg?v=1"), legacy = 500 to """{"message":"boom"}"""))
+        assertEquals(AvatarRemovalOutcome.tableClearedFileLeft, service(deleteLeft).removeFolderAvatar(TOKEN, ME))
+        assertEquals(0, deleteLeft.seen.count { it.method == "HEAD" })
     }
 
     // 없으면: 탈퇴 뒤에도 폴더의 얼굴이 청소(매일)까지 공개 주소로 보인다 · 이 단계의 실패가 계정 삭제를 막는다 · 폴더 밖을 지운다.
@@ -227,5 +263,6 @@ class AvatarFolderRpcTest {
         const val NEW_OBJECT = "/storage/v1/object/avatars/$ME/$FILE.jpg"
         const val OLD_OBJECT = "/storage/v1/object/avatars/$OLD_PATH"
         const val LEGACY_OBJECT = "/storage/v1/object/avatars/$ME.jpg"
+        const val LEGACY_PUBLIC = "/storage/v1/object/public/avatars/$ME.jpg"
     }
 }

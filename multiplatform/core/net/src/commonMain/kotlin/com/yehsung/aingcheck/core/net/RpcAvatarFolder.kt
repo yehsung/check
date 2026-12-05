@@ -67,7 +67,32 @@ suspend fun SupabaseWorkService.removeFolderAvatar(accessToken: String, userID: 
     val legacyFile = deleteAvatarFile(accessToken, userID)
     sendNoBody("/rest/v1/profiles", "PATCH", listOf("id" to "eq.$userID"), encode(AvatarUpdateRequest.serializer(), AvatarUpdateRequest(null)), accessToken, "return=minimal")
     val allGone = legacyFile == AvatarFileDeletion.gone && (folderFile == null || folderFile == AvatarFileDeletion.gone)
-    return if (allGone) AvatarRemovalOutcome.removed else AvatarRemovalOutcome.tableClearedFileLeft
+    if (!allGone) return AvatarRemovalOutcome.tableClearedFileLeft
+    // 〔판 13 · 아이폰 1.0.23 과 맞춤〕 옛 `<uid>.jpg` 의 '없다'는 공개 주소로 한 번 더 확인한다. 켜는 날(12-01)부터 앱에는 그 파일을 읽거나
+    // 지울 정책이 없어 Storage 가 not_found 로 답하지만(정책이 못 보게 해서) 파일은 공개 버킷에 그대로 남는다 — 전에는 이 not_found 를 '없다'로
+    // 읽어 "되돌렸어요"라고 말했다(거짓 성공 · 서버 안정화 12-06). 남았으면 남았다고 말한다(다시 눌러도 같은 답).
+    return if (legacyFileStillPublic(userID)) AvatarRemovalOutcome.tableClearedFileLeft else AvatarRemovalOutcome.removed
+}
+
+/**
+ * 옛 `<uid>.jpg` 가 공개 주소로 아직 보이는가(`HEAD /storage/v1/object/public/avatars/<uid>.jpg` · 토큰 없이 — 공개 버킷은 정책 없이 내준다).
+ * 2xx = 남았다. 404 · 400(빈 본문 · not_found · `"statusCode":"404"`) = 없다. 확인이 안 되면(전송 실패 · 그 밖 상태) 남았다고 본다 — 모를 때는
+ * 사용자에게 덜 위험한 쪽([deleteAvatarFile] 과 같은 원칙). 아이폰 `legacyFileStillPublic`(1.0.23 AvatarFolder.swift)과 같은 판정.
+ */
+internal suspend fun SupabaseWorkService.legacyFileStillPublic(userID: String): Boolean {
+    if (anonKey == null) return true
+    val r = try {
+        rawRequest("/storage/v1/object/public/${AvatarPath.bucket}/$userID.jpg", "HEAD", emptyList(), null, "application/json", null, null, mapOf("Accept" to "*/*"))
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        return true
+    }
+    if (r.statusCode in 200..299) return true
+    if (r.statusCode == 404) return false
+    val body = r.body.decodeToString()
+    if (r.statusCode == 400 && (body.isEmpty() || body.contains("not_found") || body.contains("\"statusCode\":\"404\""))) return false
+    return true
 }
 
 /**

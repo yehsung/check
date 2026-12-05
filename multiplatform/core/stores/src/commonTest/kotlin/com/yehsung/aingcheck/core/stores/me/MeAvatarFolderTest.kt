@@ -29,9 +29,17 @@ class MeAvatarFolderTest {
 
     private fun keys(h: MeHarness): List<String> = h.meRequests.map { "${it.method} ${it.path}" }
 
-    private fun TestScope.harness(mode: TestServerMode, upload: MeReply = MeReply.Json("{}"), current: String? = "$public/$oldFile"): MeHarness {
+    private fun TestScope.harness(
+        mode: TestServerMode,
+        upload: MeReply = MeReply.Json("{}"),
+        current: String? = "$public/$oldFile",
+        legacyDelete: MeReply = MeReply.Json("{}"),
+        legacyPublic: MeReply = MeReply.Json("", 404),
+    ): MeHarness {
         val h = MeHarness(this) { r ->
             when {
+                r.method == "DELETE" && r.path == "/storage/v1/object/avatars/user-1.jpg" -> legacyDelete
+                r.method == "HEAD" && r.path == "/storage/v1/object/public/avatars/user-1.jpg" -> legacyPublic
                 r.method == "POST" && r.path.startsWith("/storage/v1/object/avatars/") ->
                     if (r.path == "/storage/v1/object/avatars/user-1.jpg") MeReply.Json("{}") else upload
                 r.method == "GET" && r.path == "/rest/v1/profiles" ->
@@ -108,12 +116,39 @@ class MeAvatarFolderTest {
         h.store.avatarURL = SwiftURL.parse("$public/$oldFile")
         assertTrue(h.store.performAvatarRemoval())
         assertEquals(
-            listOf("GET /rest/v1/profiles", "DELETE /storage/v1/object/avatars/$oldFile", "DELETE /storage/v1/object/avatars/user-1.jpg", "PATCH /rest/v1/profiles"),
+            listOf(
+                "GET /rest/v1/profiles", "DELETE /storage/v1/object/avatars/$oldFile", "DELETE /storage/v1/object/avatars/user-1.jpg", "PATCH /rest/v1/profiles",
+                "HEAD /storage/v1/object/public/avatars/user-1.jpg",
+            ),
             keys(h),
         )
-        assertEquals("""{"avatar_url":null}""", h.meRequests.last().bodyText)
+        assertEquals("""{"avatar_url":null}""", h.meRequests.single { it.method == "PATCH" }.bodyText)
         assertNull(h.store.avatarURL)
         assertEquals(AvatarRemovalText.successMessage, h.store.avatarRemovalNotice)
         h.assertClean()
+    }
+
+    // 〔판 13 · 아이폰 1.0.23 과 맞춤〕 없으면: 12-01 전에 올린 옛 경로 사진을 '사진 지우기' 하면 앱은 그 파일을 지울 수 없어(정책 없음 → not_found)
+    // 공개 주소에 그대로 남는데 "되돌렸어요"라고 말한다. 공개 주소에 남았으면 '사진 파일이 아직 남아 있어요'(아이폰과 같은 문장)다.
+    @Test
+    fun legacyPhotoStillPublicSaysTheFileIsLeft() = runTest {
+        val notFound = MeReply.Json("""{"statusCode":"404","error":"not_found","message":"Object not found"}""", 400)
+        val h = harness(TestServerMode.group, current = "$public/user-1.jpg?v=1", legacyDelete = notFound, legacyPublic = MeReply.Json("", 200))
+        advanceUntilIdle()
+        h.store.avatarURL = SwiftURL.parse("$public/user-1.jpg?v=1")
+        assertFalse(h.store.performAvatarRemoval())
+        assertEquals(1, h.meRequests.count { it.method == "PATCH" }, "표는 비운다(화면은 기본 캐릭터로)")
+        assertNull(h.store.avatarURL)
+        assertEquals("사진 파일이 아직 남아 있어요. 잠시 후 다시 시도해 주세요", h.store.avatarRemovalNotice)
+        assertEquals(AvatarRemovalNoticeTone.warning, h.store.avatarRemovalNoticeTone)
+        h.assertClean()
+
+        // 공개 주소에도 없으면 그대로 "되돌렸어요".
+        val gone = harness(TestServerMode.group, current = "$public/user-1.jpg?v=1", legacyDelete = notFound)
+        advanceUntilIdle()
+        gone.store.avatarURL = SwiftURL.parse("$public/user-1.jpg?v=1")
+        assertTrue(gone.store.performAvatarRemoval())
+        assertEquals(AvatarRemovalText.successMessage, gone.store.avatarRemovalNotice)
+        gone.assertClean()
     }
 }

@@ -109,8 +109,10 @@ struct V04xxHillDriveMacTests {
         #expect(MiniGameKind.hill.roundTokenReuseSeconds == 2 * 60)
         #expect(MiniGameKind.hill.roundTokenMidRunRefreshSeconds == 20.0 * 60)
         #expect(MiniGameKind.macCases.contains(.hill))
-        #expect(!MiniGameKind.phoneCases.contains(.hill) && !MiniGameKind.hill.isPhoneSupported,
-                "폰 판은 아직 없다 — 폰 목록에 들어가면 조작 없는 화면이 열린다")
+        // 폰 판(페달 줄 · 딥링크)은 가지 ios-hill-1206 이 같이 열었다 — 목록에 들어가는 날 조작 없는 화면이 열리지 않게
+        // 그 가지가 페달 · 그림 · 딥링크를 한 번에 넣었다(`V1024HillPhoneTests`).
+        #expect(MiniGameKind.phoneCases.last == .hill && MiniGameKind.hill.isPhoneSupported,
+                "폰 목록 맨 끝에 언덕이 없다")
         #expect(!MiniGameKind.hill.usesCanvasDragTracker, "언덕은 끌기를 안 쓴다 — 클릭이 시작으로 안 간다")
         for key in ["→", "D", "←", "A", "가속", "브레이크"] {
             #expect(MiniGameKind.hill.controlHint.contains(key), "조작 안내에 \(key) 가 없다")

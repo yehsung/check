@@ -1586,6 +1586,9 @@ package final class GamesStore {
         // (쌓여서 탑아웃한다)는 방치해도 엔진이 판을 끝내므로 안전하다. 새 게임을 더할 때 이 성질을 확인할 것.
         //   · 길건너(폰 1.0.15): **확인했다 — 안전하다.** 가만히 두면 `CrossyGame.idleLimit` 9초에 "놓쳤어요"로 끝난다
         //     (카메라가 혼자 앞으로 가서 아잉이를 화면 아래로 밀어낸다). 그래서 타이밍 바 쪽이 아니라 이쪽이다.
+        //   · 언덕 드라이브(폰 1.0.24 후보): **확인했다 — 안전하다.** 커피는 페달과 무관하게 걸음마다 줄어(30초) 바닥나고, 서 있으면
+        //     0.75초 뒤 "커피가 떨어졌어요"로 끝난다(`HillCar.step` 의 연료 · `HillGame.stillTicksToEnd`). 페달 없이 둔 판이 40초 안에
+        //     끝나는 것을 `V1024HillPhoneTests.idleRoundEndsByItself` 가 잰다.
         if let controller = miniGames.controller, controller.isPlaying, !controller.isFrozen, controller.kind != .timingBar { return true }
         // 체스: 오목과 **같은 규칙**이다. 1:1 판은 서버 시계가 흐르므로 어느 화면에 있든 켜고(10분 시계에
         // 자동잠금이 닿으면 한 수도 못 두고 시간패한다), 로봇 판은 체스 화면이 보일 때만 켠다
@@ -1697,6 +1700,7 @@ package final class GamesStore {
             case .flappy: kind = .flappy
             case .tetris: kind = .tetris
             case .crossy: kind = .crossy
+            case .hill: kind = .hill
             }
             return .push(.miniGame(kind))
         case .gomokuLobby, .gomokuMatch(matchID: nil):

@@ -184,7 +184,8 @@ func platformCaseListsAreSplit() {
     // 2026-09-23 노출 플립으로 폰도 셋이 됐고, 폰 1.0.15 에서 길건너까지 넷이 됐다(그 사이 0.3.67~0.3.68 동안
     // 넷째는 맥에만 있었다). **지금 둘이 같다고 해서 합치지 마라** — 이 목록이 갈려 있는 것 자체가 장치다:
     // 다섯째 게임도 맥에 먼저 들어오고 폰 조작이 붙을 때까지 여기서 막힌다.
-    #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy])
+    // 다섯째(언덕 드라이브)가 정확히 그 길을 밟았다: 맥 0.4.x 먼저 → 폰 1.0.24 후보(가지 ios-hill-1206)에서 페달과 같이 열림.
+    #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy, .hill])
     #expect(Set(MiniGameKind.phoneCases).isSubset(of: Set(MiniGameKind.allCases)))
     // 딥링크(`AingRoute.MiniGame`)를 같이 넓혔는지는 **여기서 못 잰다** — `checkTests` 는 `check`·`CheckCore` 만
     // 의존하고 `AingRoute` 는 `CheckMobileShared` 에 있다(Package.swift). 그 짝은 폰 타깃이 잰다:

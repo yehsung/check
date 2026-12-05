@@ -633,7 +633,7 @@ package final class GroupsStore {
         return .group(id)
     }
 
-    /// 〔1.0.24 · F03 · 대표 #d_Sn1V8U4nVb3F〕 토큰 · 미니게임 순위(순위 탭 · 게임 탭)가 싣는 범위 — 칩이 [전체]면 전체,
+    /// 〔1.0.24 · F03 · 대표 #d_KHHsREmO0EVL 추천 11가지 · 판 나누기 #d_yqxZzEGZ7LPn〕 토큰 · 미니게임 순위(순위 탭 · 게임 탭)가 싣는 범위 — 칩이 [전체]면 전체,
     /// 그룹이면 그 그룹(맥 `rankArguments`). 그룹 화면이 안 보이면(legacy) 범위를 싣지 않는다(지금 바이트).
     /// 예전엔 늘 범위 없이 불러 [전체]를 골라도 · 그룹을 골라도 '내 그룹 전부를 합친' 순위가 나왔다.
     package var rankArguments: GroupRankArguments {

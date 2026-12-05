@@ -225,7 +225,7 @@ extension V1024FixesTests {
 }
 
 extension V1024FixesTests {
-    // MARK: F03 — 토큰 · 미니게임 순위가 고른 그룹 · [전체]를 따른다 (결재 #d_Sn1V8U4nVb3F)
+    // MARK: F03 — 토큰 · 미니게임 순위가 고른 그룹 · [전체]를 따른다 (결재 #d_KHHsREmO0EVL 추천 11가지)
 
     private static func rankLaunched(_ label: String) async -> PushHarness {
         let harness = PushHarness(label: label)

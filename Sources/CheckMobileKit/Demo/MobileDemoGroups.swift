@@ -20,8 +20,23 @@ enum MobileDemoGroups {
         return arguments[index + 1].lowercased()
     }
 
+    /// 〔그룹 사진 1.0.23〕 `-AingCheckDemoGroupPhotos YES` 일 때만 그룹 사진 주소(앱 번들 그림의 file 주소 — 데모는 받기가 없다).
+    /// 깃발이 없으면 빈 표 = 모든 표지가 첫 글자 네모(지금 앱 그대로 — 옛 캡처 · UI 시험 보호). 독서실 메이트 · 아침 달리기 반은 일부러 사진 없음.
+    static func groupPhotos(arguments: [String] = ProcessInfo.processInfo.arguments) -> [String: URL] {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoGroupPhotos"), arguments.indices.contains(index + 1),
+              arguments[index + 1].uppercased() == "YES" else { return [:] }
+        let art = ["g-soma": "ruby-96", "g-weekend": "rummy-table", "g-dawn": "stage-fox-neutral", "g-algo": "stage-robot-neutral"]
+        return art.compactMapValues { MobileArtNames.url($0) }
+    }
+
     static func apply(to store: GroupsStore, arguments: [String] = ProcessInfo.processInfo.arguments) {
         guard let scene = scene(arguments: arguments) else { return }
+        let photos = groupPhotos(arguments: arguments)
+        let publicGroups = Self.publicGroups.map { row in
+            var row = row
+            row.photoURL = photos[row.id]
+            return row
+        }
         store.setVisible(true)
         store.teamChatOpen = true
         // 대화방 사진: 보낸 내 사진은 캐시에서 그린다(데모는 받기가 없어 받은 사진은 자리표).
@@ -39,6 +54,10 @@ enum MobileDemoGroups {
                 case "ALGO2026": return .preview(.found(publicGroups[1]))
                 case "K7Q2M9XA": return .preview(.found(publicGroups[3]))
                 case "OLDCODE1": return .preview(.expired)
+                // 사진 깃발일 때만: 소마 깃발이 꺼진 뒤의 초대 미리보기(계약 §8-4 — 비공개 · 사진).
+                case "SOMA2026" where !photos.isEmpty:
+                    return .preview(.found(GroupPublicRowState(id: "code:SOMA2026", name: "소마 15기", memberCount: 79, weeklyGoalHours: 30,
+                                                               isPublic: false, photoURL: photos["g-soma"])))
                 default: return .preview(.notFound)
                 }
             case .chatPage:
@@ -56,14 +75,16 @@ enum MobileDemoGroups {
             store.select("g1")
         default:
             let items = [
-                GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79, chatUnread: 12, chatMuted: true),
-                GroupChipItem(id: "g-weekend", name: "주말 스터디", memberCount: 6, chatUnread: 3, pendingRequests: 2),
+                GroupChipItem(id: "g-soma", name: "소마 15기", memberCount: 79, chatUnread: 12, chatMuted: true, photoURL: photos["g-soma"]),
+                GroupChipItem(id: "g-weekend", name: "주말 스터디", memberCount: 6, chatUnread: 3, pendingRequests: 2, photoURL: photos["g-weekend"]),
             ]
             let cards = [
                 GroupCardState(groupID: "g-soma", name: "소마 15기", isPublic: false, adminManaged: true, memberCount: 79,
-                               workingNames: ["다나", "하린", "민준"], averageSeconds: 22 * 3600 + 10 * 60, chatUnread: 12),
+                               workingNames: ["다나", "하린", "민준"], averageSeconds: 22 * 3600 + 10 * 60, chatUnread: 12,
+                               photoURL: photos["g-soma"]),
                 GroupCardState(groupID: "g-weekend", name: "주말 스터디", role: .owner, isPublic: true, memberCount: 6,
-                               workingNames: ["다나", "민준", "나"], averageSeconds: 15 * 3600 + 40 * 60, chatUnread: 3, pendingRequests: 2),
+                               workingNames: ["다나", "민준", "나"], averageSeconds: 15 * 3600 + 40 * 60, chatUnread: 3, pendingRequests: 2,
+                               photoURL: photos["g-weekend"]),
             ]
             store.apply(items: items, cards: cards)
             store.select("g-weekend")
@@ -72,8 +93,9 @@ enum MobileDemoGroups {
             func at(_ minutesAgo: Double) -> Date { base.addingTimeInterval(-minutesAgo * 60) }
             store.applyChat(rows: [
                 GroupChatRowState(id: "g-soma", name: "소마 15기", memberCount: 79, lastLine: "다나: 금요일 리허설은 3시예요!",
-                                  lastAt: at(3), unread: 12, muted: true),
-                GroupChatRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, lastLine: "민준: 사진", lastAt: at(9), unread: 3),
+                                  lastAt: at(3), unread: 12, muted: true, photoURL: photos["g-soma"]),
+                GroupChatRowState(id: "g-weekend", name: "주말 스터디", memberCount: 6, lastLine: "민준: 사진", lastAt: at(9), unread: 3,
+                                  photoURL: photos["g-weekend"]),
             ], messages: [
                 // 〔1.0.22〕 보내는 사람 사진(카톡 단체방 모양) · 묶음(같은 사람 이어 말하기 · 같은 분이면 시각은 마지막에만) · 아잉이 이모티콘.
                 // 데모는 사진 주소를 싣지 않는다(받기가 없다) — 얼굴은 착용 캐릭터 · 탈퇴한 사람은 이니셜(다른 화면과 같은 기본 그림).
@@ -122,17 +144,21 @@ enum MobileDemoGroups {
                                    GroupMemberState(id: "d-suspended", name: "보람", isSuspended: true),
                                ]),
             ])
-            store.applyOutgoing([GroupOutgoingRequestState(id: "r-out-algo", groupID: "g-algo", name: "알고리즘 모각코", createdAt: at(60 * 20))])
+            store.applyOutgoing([GroupOutgoingRequestState(id: "r-out-algo", groupID: "g-algo", name: "알고리즘 모각코", createdAt: at(60 * 20),
+                                                           photoURL: photos["g-algo"])])
             // 순위 탭(B안 ⑦) — 그룹 리그 · 주말 스터디/소마 사람별 근무 · AI 토큰 '전체 순위 공개'는 아직 안 켬(카드), 미니게임은 켬.
             func hm(_ h: Int, _ m: Int) -> Int { h * 3600 + m * 60 }
             store.applyRankings(
                 league: [0: [
-                    GroupLeagueRowState(id: "g-dawn", name: "새벽 커피단", visibleMembers: 12, workingCount: 4, averageSeconds: hm(25, 7)),
-                    GroupLeagueRowState(id: "g-algo", name: "알고리즘 모각코", visibleMembers: 31, workingCount: 9, averageSeconds: hm(18, 25)),
-                    GroupLeagueRowState(id: "g-weekend", name: "주말 스터디", visibleMembers: 6, workingCount: 3, averageSeconds: hm(15, 40), isMine: true),
+                    GroupLeagueRowState(id: "g-dawn", name: "새벽 커피단", visibleMembers: 12, workingCount: 4, averageSeconds: hm(25, 7),
+                                        photoURL: photos["g-dawn"]),
+                    GroupLeagueRowState(id: "g-algo", name: "알고리즘 모각코", visibleMembers: 31, workingCount: 9, averageSeconds: hm(18, 25),
+                                        photoURL: photos["g-algo"]),
+                    GroupLeagueRowState(id: "g-weekend", name: "주말 스터디", visibleMembers: 6, workingCount: 3, averageSeconds: hm(15, 40), isMine: true,
+                                        photoURL: photos["g-weekend"]),
                     GroupLeagueRowState(id: "g-library", name: "독서실 메이트", visibleMembers: 8, averageSeconds: hm(11, 30)),
                     GroupLeagueRowState(id: "g-soma", name: "소마 15기", visibleMembers: 64, workingCount: 3, averageSeconds: hm(21, 10),
-                                        isMine: true, lock: .privateGroup),
+                                        isMine: true, lock: .privateGroup, photoURL: photos["g-soma"]),
                 ]],
                 people: [
                     (groupID: "g-weekend", weeksAgo: 0, rows: [

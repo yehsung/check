@@ -999,7 +999,8 @@ extension GroupsStore {
             let id = requestID ?? "pending-\(row.id)"
             if let index = publicRows.firstIndex(where: { $0.id == row.id }) { publicRows[index].pendingRequestID = id }
             if !outgoingRequests.contains(where: { $0.groupID == row.id }) {
-                applyOutgoing(outgoingRequests + [GroupOutgoingRequestState(id: id, groupID: row.id, name: row.name, createdAt: now)])
+                applyOutgoing(outgoingRequests + [GroupOutgoingRequestState(id: id, groupID: row.id, name: row.name, createdAt: now,
+                                                                            photoURL: row.photoURL)])
             }
             return nil
         default:

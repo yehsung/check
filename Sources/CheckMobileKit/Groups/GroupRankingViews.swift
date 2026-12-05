@@ -73,11 +73,16 @@ struct GroupLeagueSection: View {
     /// 내 그룹 줄을 누르면 칩이 그 그룹으로, 세그먼트는 [근무](명세 12-3 ◇).
     let onOpenMine: (String) -> Void
     private let metrics = RankingsScaledMetrics()
+    /// 〔그룹 사진 1.0.23 · 계약 §3〕 길게 눌러 [이 그룹 신고]를 고른 남의 그룹. 받으면 시트가 닫히고 토스트는 순위 탭(`.groupToast`)에 뜬다.
+    @State private var reportGroupID: String?
 
     var body: some View {
         content
             // 주를 넘기면(또는 처음 서면) 그 주 리그를 서버에 다시 부탁한다(데모면 버린다).
             .task(id: groups.leagueWeeksAgo) { groups.needs(.rankings) }
+            .sheet(isPresented: Binding(get: { reportGroupID != nil }, set: { if !$0 { reportGroupID = nil } })) {
+                if let id = reportGroupID { GroupReportSheet(groups: groups, target: .group(groupID: id)) }
+            }
     }
 
     @ViewBuilder
@@ -99,6 +104,13 @@ struct GroupLeagueSection: View {
                         let line = GroupLeagueRow(rank: index + 1, row: row, top: top, isLast: index == entries.count - 1, metrics: metrics)
                         if row.isMine {
                             Button { onOpenMine(row.id) } label: { line }.buttonStyle(.plain)
+                        } else if GroupsRules.canReportLeagueRow(row, canReport: groups.canReport) {
+                            // 남의 줄: 길게 누르기 → [이 그룹 신고]. 줄이 한 요소(.ignore)라 VoiceOver 는 같은 이름의 동작으로 닿는다.
+                            line
+                                .contextMenu {
+                                    Button(GroupsText.reportGroup, role: .destructive) { reportGroupID = row.id }
+                                }
+                                .accessibilityAction(named: Text(GroupsText.reportGroup)) { reportGroupID = row.id }
                         } else {
                             line
                         }
@@ -130,7 +142,7 @@ private struct GroupLeagueRow: View {
     var body: some View {
         RankingsGroupRow(isMine: row.isMine, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (12, 13)) {
             RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: 36)) {
-                GroupBadgeIcon(name: row.name, size: 36)
+                GroupBadgeIcon(name: row.name, url: row.photoURL, size: 36).accessibilityHidden(true)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {
@@ -164,7 +176,7 @@ private struct GroupLeagueLockedRow: View {
                     .foregroundStyle(MobileTheme.label3)
                     .frame(width: metrics.rankSide, height: metrics.rankSide)
                     .padding(.top, metrics.badgeTopOffset(faceBase: 36))
-                GroupBadgeIcon(name: row.name, size: 36)
+                GroupBadgeIcon(name: row.name, url: row.photoURL, size: 36).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     RankingsTitleLine {
                         PersonName(row.name, chips: [.accent(GroupsText.myGroupChip)])

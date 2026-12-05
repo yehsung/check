@@ -182,6 +182,13 @@ package enum GroupsRules {
         return true
     }
 
+    /// 〔그룹 사진 1.0.23 · 계약 group-photo-1206 §3〕 리그 줄 길게 누르기 [이 그룹 신고]를 다는가 — 신고 문이 열렸고 · 남의 그룹이고 ·
+    /// 운영자가 이름을 가리지 않은 줄(가린 줄은 이름이 null 이라 이름 신고가 뜻이 없다 — 1.0.24 에서 사진이 보이면 [그룹 사진]만, B1-6).
+    /// 안드로이드 `RankingsStore.canReport` 와 같은 판정. 보내기는 지금 길 그대로 `report_target(team_name, p_team_id)`.
+    package static func canReportLeagueRow(_ row: GroupLeagueRowState, canReport: Bool) -> Bool {
+        canReport && !row.isMine && !row.nameHidden
+    }
+
     package static func canManage(_ card: GroupCardState) -> Bool {
         !card.adminManaged && card.role != .member
     }

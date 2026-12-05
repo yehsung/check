@@ -14,11 +14,21 @@ package struct MobileSignedOutInvite: Equatable, Sendable {
     package var groupName: String?
     /// 미리보기가 말한 문제(없는 코드 · 만료 · 횟수 다 씀 · 가득) — 띠가 이 글로 바뀐다.
     package var problem: String?
+    /// 〔그룹 사진 1.0.23 · 계약 group-photo-1206 §8-3-6〕 미리보기가 준 그룹 사진 주소(anon · 비공개 포함). 꼴이 틀리거나 없으면 nil.
+    package var photoURL: URL?
 
-    package init(code: String, groupName: String? = nil, problem: String? = nil) {
+    package init(code: String, groupName: String? = nil, problem: String? = nil, photoURL: URL? = nil) {
         self.code = code
         self.groupName = groupName
         self.problem = problem
+        self.photoURL = photoURL
+    }
+
+    /// 띠에 그룹 표지를 세울 이름 — 문제가 없고 · 이름을 알고 · **사진이 있을 때만**(계약 §8-3-6). 그 밖(문제 · 이름 모름 · 사진 없음)은 nil =
+    /// 지금 봉투 그대로. 사진 주소가 있으면 받는 중 · 받기 실패에도 봉투로 되돌리지 않고 표지 부품이 첫 글자 네모를 그린다(§8-5-5).
+    package var badgeName: String? {
+        guard problem == nil, let groupName, !groupName.isEmpty, photoURL != nil else { return nil }
+        return groupName
     }
 
     /// 띠 글자.
@@ -29,10 +39,13 @@ package struct MobileSignedOutInvite: Equatable, Sendable {
     }
 
     /// 미리보기 답 → 띠 재료(이름 · 문제). 모르는 답 · 켜는 날 전(not_enabled)은 이름 없는 띠.
-    package static func resolved(code: String, response: GroupPreviewResponse?) -> MobileSignedOutInvite {
+    /// `projectURL` 이 nil 이면 사진 주소를 만들지 않는다(봉투 그대로).
+    package static func resolved(code: String, response: GroupPreviewResponse?, projectURL: URL? = nil) -> MobileSignedOutInvite {
         guard let response else { return MobileSignedOutInvite(code: code) }
         switch response.status ?? .ok {
-        case .ok: return MobileSignedOutInvite(code: code, groupName: response.team?.name)
+        case .ok:
+            let photoURL = projectURL.flatMap { GroupPhoto.url(path: response.team?.photoPath, projectURL: $0) }
+            return MobileSignedOutInvite(code: code, groupName: response.team?.name, photoURL: photoURL)
         case .notFound: return MobileSignedOutInvite(code: code, problem: GroupsText.previewNotFound)
         case .expired: return MobileSignedOutInvite(code: code, problem: GroupsText.joinExpired)
         case .usedUp: return MobileSignedOutInvite(code: code, problem: GroupsText.joinUsedUp)
@@ -63,7 +76,7 @@ extension MobileSessionStore {
         return Task { @MainActor [weak self] in
             let response = try? await service.previewGroup(code: code)
             guard let self, self.invitePreviewSerial == serial, !self.isSignedIn, self.signedOutInvite?.code == code else { return }
-            self.signedOutInvite = MobileSignedOutInvite.resolved(code: code, response: response ?? nil)
+            self.signedOutInvite = MobileSignedOutInvite.resolved(code: code, response: response ?? nil, projectURL: service.projectURL)
         }
     }
 

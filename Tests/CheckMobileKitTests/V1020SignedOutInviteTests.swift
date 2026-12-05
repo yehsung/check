@@ -114,7 +114,7 @@ struct V1020SignedOutInviteTests {
     @Test("소스 계약: 로그인 화면 맨 위 띠 · 가입 스토어 미리 채움 · 합류 성공 표시 · 앱 모델 세 자리")
     func wiring() throws {
         let login = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSessionViews.swift").filter { !$0.isWhitespace }
-        #expect(login.contains("ifletinvite=session.signedOutInvite{MobileInviteBanner(text:invite.bannerText)"))
+        #expect(login.contains("ifletinvite=session.signedOutInvite{MobileInviteBanner(text:invite.bannerText,badgeName:invite.badgeName,photoURL:invite.photoURL)"))
         let signUp = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSignUpStore.swift").filter { !$0.isWhitespace }
         #expect(signUp.contains("ifletinvite=session.signedOutInvite{teamForm.teamCode=invite.code}"))
         #expect(signUp.contains("session.noteInviteJoinedAtSignUp(code:code)"))

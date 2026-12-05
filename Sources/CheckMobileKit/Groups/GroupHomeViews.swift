@@ -157,7 +157,7 @@ struct GroupHomeView: View {
         InsetGroup {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    GroupBadgeIcon(name: card.name, size: 56)
+                    GroupBadgeIcon(name: card.name, url: card.photoURL, size: 56).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(card.name).font(.title3.weight(.bold)).foregroundStyle(MobileTheme.label).lineLimit(2)
                         HStack(spacing: 6) {

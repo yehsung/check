@@ -224,22 +224,28 @@ package final class GroupsSync {
         if let selected = groups.selectedID { await refreshDetail(selected) }
     }
 
+    /// 그룹 사진 공개 주소의 머리(계약 group-photo-1206 §2-1) — 서비스가 붙은 프로젝트(데모는 데모 주소).
+    private var projectURL: URL { context.service.projectURL }
+
     /// 목록 한 장을 화면에 놓는다(시험이 바로 부른다).
     package func applyGroups(_ list: GroupList, unread: GroupChatUnreadList?) {
         let me = context.session.userID
+        let projectURL = self.projectURL
         summaries = list.groups
         let unreadByID = Dictionary((unread?.items ?? []).map { ($0.teamId, $0.unread ?? 0) }, uniquingKeysWith: { first, _ in first })
         let mutedByID = Dictionary((unread?.items ?? []).compactMap { item in item.muted.map { (item.teamId, $0) } },
                                    uniquingKeysWith: { first, _ in first })
-        let items = summaries.map { GroupsServerMapping.chip($0, unread: unreadByID[$0.teamId], muted: mutedByID[$0.teamId]) }
-        var cards = summaries.map { GroupsServerMapping.card($0, board: boards[$0.teamId], myUserID: me) }
+        let items = summaries.map {
+            GroupsServerMapping.chip($0, unread: unreadByID[$0.teamId], muted: mutedByID[$0.teamId], projectURL: projectURL)
+        }
+        var cards = summaries.map { GroupsServerMapping.card($0, board: boards[$0.teamId], myUserID: me, projectURL: projectURL) }
         for index in cards.indices { if let count = unreadByID[cards[index].groupID] { cards[index].chatUnread = max(0, count) } }
         groups.apply(items: items, cards: cards)
         groups.applyHomes(summaries.map {
             GroupsServerMapping.home($0, board: boards[$0.teamId], requests: requests[$0.teamId], previous: groups.home($0.teamId), myUserID: me)
         })
-        groups.applyOutgoing(GroupsServerMapping.outgoing(list.outgoingRequests))
-        groups.applyChat(rows: GroupsServerMapping.chatRows(unread, summaries: summaries))
+        groups.applyOutgoing(GroupsServerMapping.outgoing(list.outgoingRequests, projectURL: projectURL))
+        groups.applyChat(rows: GroupsServerMapping.chatRows(unread, summaries: summaries, projectURL: projectURL))
     }
 
     /// 한 그룹의 현황 · 이번 주 사람별 순위 · (관리자면) 가입 요청.
@@ -281,7 +287,7 @@ package final class GroupsSync {
         }
         if let pending { requests[groupID] = pending }
         let current = boards[groupID]
-        var card = GroupsServerMapping.card(summary, board: current, myUserID: me)
+        var card = GroupsServerMapping.card(summary, board: current, myUserID: me, projectURL: projectURL)
         if let old = groups.cards[groupID] { card.chatUnread = old.chatUnread }
         if let pending { card.pendingRequests = pending.count }
         let home = GroupsServerMapping.home(summary, board: current, requests: requests[groupID], previous: groups.home(groupID), myUserID: me)
@@ -296,7 +302,7 @@ package final class GroupsSync {
     package func refreshChat() async {
         guard groups.isVisible else { return }
         if let unread = await call({ service, session in try await service.fetchGroupChatUnread(accessToken: session.accessToken) }) ?? nil {
-            groups.applyChat(rows: GroupsServerMapping.chatRows(unread, summaries: summaries))
+            groups.applyChat(rows: GroupsServerMapping.chatRows(unread, summaries: summaries, projectURL: projectURL))
             groups.applyUnread(Dictionary((unread.items ?? []).map { ($0.teamId, $0.unread ?? 0) }, uniquingKeysWith: { first, _ in first }))
         }
         if let open = context.router.visibleGroupChatID {
@@ -310,7 +316,7 @@ package final class GroupsSync {
         guard groups.isVisible else { return }
         let weeks = groups.leagueWeeksAgo
         if let league = await call({ service, session in try await service.fetchLeague(accessToken: session.accessToken, weekOffset: weeks) }) ?? nil {
-            groups.applyRankings(league: [weeks: GroupsServerMapping.league(league, summaries: summaries)])
+            groups.applyRankings(league: [weeks: GroupsServerMapping.league(league, summaries: summaries, projectURL: projectURL)])
         }
         guard let selected = groups.selectedID else { return }
         let personWeeks = groups.personWeeksAgo
@@ -555,11 +561,12 @@ package final class GroupsSync {
                                               after: GroupsServerMapping.cursor(cursor))
             } ?? nil
             guard let page, page.status == nil || page.status == .ok else { return .failed }
-            return .publicPage(GroupPublicPage(rows: (page.items ?? []).map(GroupsServerMapping.publicRow),
+            let projectURL = self.projectURL
+            return .publicPage(GroupPublicPage(rows: (page.items ?? []).map { GroupsServerMapping.publicRow($0, projectURL: projectURL) },
                                                next: GroupsServerMapping.cursorText(page.next)))
         case .preview(let code):
             let response = await call { s, a in try await s.previewGroup(code: code, accessToken: a.accessToken) } ?? nil
-            let outcome = GroupsServerMapping.preview(response, code: code, summaries: summaries)
+            let outcome = GroupsServerMapping.preview(response, code: code, summaries: summaries, projectURL: projectURL)
             // 이미 든 그룹인데 내 목록에 아직 없으면(다른 기기에서 막 들었음) 한 번 다시 읽는다 — [열기] 가 빈 화면을 열지 않게.
             if case .alreadyMember(let id) = outcome, !id.isEmpty, !summaries.contains(where: { $0.teamId.lowercased() == id }) {
                 await refreshGroups(joinsRunning: true)

@@ -78,7 +78,7 @@ private struct GroupChatRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            GroupBadgeIcon(name: row.name, size: 44)
+            GroupBadgeIcon(name: row.name, url: row.photoURL, size: 44).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(row.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)
@@ -272,7 +272,7 @@ struct GroupChatRoomView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
-                    GroupBadgeIcon(name: row?.name ?? "", size: 28)
+                    GroupBadgeIcon(name: row?.name ?? "", url: row?.photoURL, size: 28).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(row?.name ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
                         Text(GroupsText.roomSubtitle(memberCount: row?.memberCount ?? 0)).font(.caption2).foregroundStyle(MobileTheme.label2)

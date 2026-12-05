@@ -272,6 +272,8 @@ package enum GroupsText {
     package static let previewNotice = "들어가면 이 그룹 사람이 내 근무 중 여부·시작 시각·오늘과 이번 주 시간을 봐요 · 그룹마다 끌 수 있어요"
     package static let sendRequest = "가입 요청 보내기"
     package static let reportGroup = "이 그룹 신고"
+    /// 그룹 표지 사진의 읽는 말(계약 group-photo-1206 §8-2-3). 이름 글자가 곁에 보이는 자리에서는 표지를 숨겨 읽히지 않는다(§8-5-4).
+    package static func photoBadgeLabel(_ name: String) -> String { "\(name) 그룹 사진" }
     package static let inviteReceivedTitle = "그룹 초대"
     package static let previewNotFound = "없는 초대 코드예요"
     package static let open = "열기"

@@ -34,16 +34,22 @@ package enum GroupsServerMapping {
 
     /// 칩 한 개. 대화방 안 읽은 수는 `team_chat_unread` 가 있으면 그것(더 새 값), 없으면 team_mine 줄의 값.
     /// 방 종(알림 끔)은 `team_chat_unread` 줄의 `muted`(G10 — chat_muted ∨ notify_muted, 다른 기기에서 바꾼 것도 곧바로)가 있으면 그것, 없으면 team_mine 설정.
-    package static func chip(_ summary: GroupSummary, unread: Int?, muted: Bool? = nil) -> GroupChipItem {
+    package static func chip(_ summary: GroupSummary, unread: Int?, muted: Bool? = nil, projectURL: URL? = nil) -> GroupChipItem {
         GroupChipItem(id: summary.teamId, name: summary.name ?? "", memberCount: summary.memberCount,
                       chatUnread: max(0, unread ?? summary.chatUnread ?? 0),
                       pendingRequests: max(0, summary.pendingRequests ?? 0),
-                      chatMuted: muted ?? (summary.prefs?.chatMuted == true))
+                      chatMuted: muted ?? (summary.prefs?.chatMuted == true),
+                      photoURL: photoURL(summary.photoPath, projectURL))
+    }
+
+    /// 그룹 사진 공개 주소(계약 group-photo-1206 §2-1) — 프로젝트 주소를 모르거나(nil) 경로 꼴이 틀리면 nil(첫 글자 네모).
+    package static func photoURL(_ path: String?, _ projectURL: URL?) -> URL? {
+        projectURL.flatMap { GroupPhoto.url(path: path, projectURL: $0) }
     }
 
     /// 지금 탭 카드. 근무 중 이름은 근무를 보이게 한 사람만(서버가 그렇게 준다), 나는 '나'로 맨 뒤 — "3명 근무 중 · 다나 · 민준 · 나".
     /// 그룹 평균 = 이번 주 합 ÷ 근무를 보이게 한 사람 수(§22 #1 — 보드 `team.week_seconds_total`). 보드가 없으면 모름(nil).
-    package static func card(_ summary: GroupSummary, board: GroupBoard?, myUserID: String?) -> GroupCardState {
+    package static func card(_ summary: GroupSummary, board: GroupBoard?, myUserID: String?, projectURL: URL? = nil) -> GroupCardState {
         // 정지된 다른 그룹원은 근무 중 이름 · 평균의 나눔 수 어디에도 세지 않는다(서버 ③ — 정지된 내 줄은 그대로).
         let members = (board?.members ?? []).filter { !$0.suspended || $0.userId == myUserID }
         let working = members.filter { $0.work?.isVisible == true && $0.work?.isWorking == true && $0.work?.stale != true }
@@ -59,7 +65,8 @@ package enum GroupsServerMapping {
                               workingNames: others + mine,
                               averageSeconds: average,
                               chatUnread: max(0, summary.chatUnread ?? 0),
-                              pendingRequests: max(0, summary.pendingRequests ?? 0))
+                              pendingRequests: max(0, summary.pendingRequests ?? 0),
+                              photoURL: photoURL(summary.photoPath, projectURL))
     }
 
     /// 초대 코드 — 코드와 링크(서버 글자 그대로, ◇38)가 다 있어야 입구가 선다.
@@ -97,11 +104,12 @@ package enum GroupsServerMapping {
                               members: members)
     }
 
-    package static func outgoing(_ requests: [GroupOutgoingRequest]) -> [GroupOutgoingRequestState] {
+    package static func outgoing(_ requests: [GroupOutgoingRequest], projectURL: URL? = nil) -> [GroupOutgoingRequestState] {
         requests.compactMap { request in
             guard let teamID = request.teamId else { return nil }
             return GroupOutgoingRequestState(id: request.requestId, groupID: teamID, name: request.name ?? "",
-                                             createdAt: request.createdAt?.date ?? .distantPast)
+                                             createdAt: request.createdAt?.date ?? .distantPast,
+                                             photoURL: photoURL(request.photoPath, projectURL))
         }
     }
 
@@ -120,7 +128,7 @@ package enum GroupsServerMapping {
     // MARK: 대화방
 
     /// 대화방 묶음 줄. 이름 · 인원은 내 그룹 줄에서, 마지막 글 · 안 읽은 수는 `team_chat_unread` 에서.
-    package static func chatRows(_ unread: GroupChatUnreadList?, summaries: [GroupSummary]) -> [GroupChatRowState] {
+    package static func chatRows(_ unread: GroupChatUnreadList?, summaries: [GroupSummary], projectURL: URL? = nil) -> [GroupChatRowState] {
         let byID = Dictionary((unread?.items ?? []).map { ($0.teamId, $0) }, uniquingKeysWith: { first, _ in first })
         return summaries.map { summary in
             let item = byID[summary.teamId]
@@ -136,7 +144,8 @@ package enum GroupsServerMapping {
                                      lastLine: line, lastAt: last?.createdAt?.date,
                                      unread: max(0, item?.unread ?? summary.chatUnread ?? 0),
                                      muted: item?.muted ?? (summary.prefs?.chatMuted == true),
-                                     lastMessageID: last?.messageId)
+                                     lastMessageID: last?.messageId,
+                                     photoURL: photoURL(summary.photoPath, projectURL))
         }
     }
 
@@ -178,7 +187,8 @@ package enum GroupsServerMapping {
     // MARK: 순위 탭 — 그룹 리그
 
     /// 리그 줄. 내 그룹이 리그에 안 나가는 까닭(비공개 · 근무를 보이는 사람이 적음)은 자물쇠로(RK-05 · RK-06).
-    package static func league(_ page: LeaguePage?, summaries: [GroupSummary]) -> [GroupLeagueRowState] {
+    /// 사진: 줄의 `photo_path`, 없으면 내 그룹은 `team_mine` 값으로 메운다. 이름 가림(`name_hidden`)은 남의 줄에만 둔다.
+    package static func league(_ page: LeaguePage?, summaries: [GroupSummary], projectURL: URL? = nil) -> [GroupLeagueRowState] {
         let mine = Dictionary(summaries.map { ($0.teamId, $0) }, uniquingKeysWith: { first, _ in first })
         let minVisible = page?.minVisible ?? 3
         return (page?.rows ?? []).map { row in
@@ -193,15 +203,18 @@ package enum GroupsServerMapping {
             }
             return GroupLeagueRowState(id: row.teamId, name: row.name ?? mine[row.teamId]?.name ?? "",
                                        visibleMembers: row.visibleMembers ?? 0, workingCount: row.workingCount ?? 0,
-                                       averageSeconds: row.avgSeconds ?? 0, isMine: isMine, lock: lock)
+                                       averageSeconds: row.avgSeconds ?? 0, isMine: isMine, lock: lock,
+                                       photoURL: photoURL(row.photoPath ?? mine[row.teamId]?.photoPath, projectURL),
+                                       nameHidden: row.nameHidden == true && !isMine)
         }
     }
 
     // MARK: 공개 목록 · 미리보기
 
-    package static func publicRow(_ item: PublicGroupItem) -> GroupPublicRowState {
+    package static func publicRow(_ item: PublicGroupItem, projectURL: URL? = nil) -> GroupPublicRowState {
         GroupPublicRowState(id: item.teamId, name: item.name ?? "", memberCount: item.memberCount ?? 0,
-                            weeklyGoalHours: item.weeklyGoalHours, isPublic: true, needsApproval: item.joinPolicy == .approval)
+                            weeklyGoalHours: item.weeklyGoalHours, isPublic: true, needsApproval: item.joinPolicy == .approval,
+                            photoURL: photoURL(item.photoPath, projectURL))
     }
 
     /// 커서는 화면 쪽에서 글자 하나로 든다(숫자 커서는 숫자 글자로).
@@ -220,7 +233,8 @@ package enum GroupsServerMapping {
     }
 
     /// 링크 미리보기(`team_preview`). 미리보기에는 그룹 id 가 없다 — 들어가기는 코드로 하므로 줄 id 는 코드로 둔다.
-    package static func preview(_ response: GroupPreviewResponse?, code: String, summaries: [GroupSummary]) -> GroupPreviewOutcome {
+    package static func preview(_ response: GroupPreviewResponse?, code: String, summaries: [GroupSummary],
+                                projectURL: URL? = nil) -> GroupPreviewOutcome {
         guard let response else { return .failed }
         switch response.status?.rawValue {
         case "ok"?:
@@ -232,7 +246,8 @@ package enum GroupsServerMapping {
             }
             return .found(GroupPublicRowState(id: "code:\(code)", name: team.name ?? "", memberCount: team.memberCount ?? 0,
                                               weeklyGoalHours: team.weeklyGoalHours, isPublic: team.visibility != .private,
-                                              needsApproval: team.joinPolicy == .approval))
+                                              needsApproval: team.joinPolicy == .approval,
+                                              photoURL: photoURL(team.photoPath, projectURL)))
         case "not_found"?: return .notFound
         case "expired"?: return .expired
         case "used_up"?: return .usedUp

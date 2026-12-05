@@ -53,7 +53,7 @@ struct GroupNowCard: View {
         VStack(alignment: .leading, spacing: 12) {
             // 이름 줄만 팝업이다(단추 안에 메뉴를 넣지 않는다 — 누르는 자리가 겹친다). 나머지 머리는 그룹 화면으로.
             HStack(spacing: 12) {
-                Button(action: onOpen) { GroupBadgeIcon(name: card.name) }
+                Button(action: onOpen) { GroupBadgeIcon(name: card.name, url: card.photoURL).accessibilityHidden(true) }
                     .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
@@ -153,16 +153,63 @@ private struct GroupCardButton: View {
 }
 
 /// 그룹은 둥근 네모(사람은 동그라미 — B안 그림 규칙). 이름 첫 글자.
+/// 그룹 표지 — 그룹 사진이 있으면 사진(둥근 네모 · 1px 안쪽 선), 없거나 받는 중 · 못 받으면 첫 글자 네모(계약 group-photo-1206 §1).
+/// 크기와 모양이 같아 사진이 도착해도 줄이 흔들리지 않는다. ★ 여기에 `@State` 칸을 두지 않는다 — private 저장 칸이 있으면
+/// 합성 init 이 private 이 되어 다른 파일에서 못 부른다(받은 그림 상태는 `GroupBadgePhoto` 에 둔다).
+/// 읽는 말: 첫 글자 갈래는 숨김. 사진 갈래만 "<이름> 그룹 사진" — 그러나 이름 글자가 곁에 보이는 자리(1.0.23 열한 자리 모두)는
+/// **부르는 자리에서** `.accessibilityHidden(true)` 를 붙여 이름이 두 번 읽히지 않게 한다(계약 §8-3-5 · §8-5-4).
 struct GroupBadgeIcon: View {
     let name: String
+    var url: URL? = nil
     var size: CGFloat = 44
 
     var body: some View {
+        if let url {
+            GroupBadgePhoto(name: name, url: url, size: size) { letterSquare }
+        } else {
+            letterSquare
+        }
+    }
+
+    private var letterSquare: some View {
         RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
             .fill(MobileTheme.accentFill)
             .frame(width: size, height: size)
             .overlay(Text(String(name.prefix(1))).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(MobileTheme.onAccentFill))
             .accessibilityHidden(true)
+    }
+}
+
+/// 그룹 사진 갈래 — `MobileCachedAvatarPhoto` 와 같은 꼴이되 캐시는 `groupPhotos`(216px), 선은 사진에만.
+private struct GroupBadgePhoto<Fallback: View>: View {
+    let name: String
+    let url: URL
+    let size: CGFloat
+    @ViewBuilder let fallback: () -> Fallback
+    /// 받은 그림(주소와 함께 — 같은 줄이 다른 그룹으로 다시 쓰일 때 앞 그림이 남지 않게).
+    @State private var loaded: (url: URL, image: CGImage)?
+
+    var body: some View {
+        Group {
+            if let image = (loaded?.url == url ? loaded?.image : nil) ?? MobileAvatarPhotoCache.groupPhotos.cached(url) {
+                let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Color.black.opacity(0.10), lineWidth: 1))
+                    .accessibilityElement()
+                    .accessibilityLabel(GroupsText.photoBadgeLabel(name))
+                    .accessibilityAddTraits(.isImage)
+            } else {
+                fallback()
+            }
+        }
+        .task(id: url) {
+            guard MobileAvatarPhotoCache.groupPhotos.cached(url) == nil else { return }
+            if let image = await MobileAvatarPhotoCache.groupPhotos.load(url) { loaded = (url, image) }
+        }
     }
 }
 

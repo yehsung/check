@@ -65,7 +65,7 @@ struct MobileLoginView: View {
             VStack(spacing: 0) {
                 // 〔1.0.20 · 명세 10〕 로그아웃 상태에서 초대 링크를 열었다 — 로그인 · 가입하면 그 초대로 이어진다.
                 if let invite = session.signedOutInvite {
-                    MobileInviteBanner(text: invite.bannerText)
+                    MobileInviteBanner(text: invite.bannerText, badgeName: invite.badgeName, photoURL: invite.photoURL)
                         .padding(.bottom, MobileTheme.space4)
                 }
                 MobileBrandHeader(
@@ -422,13 +422,22 @@ struct MobileLaunchingView: View {
 /// 로그인 화면 위 초대 띠(명세 10). 누르는 곳은 없다 — 로그인 · 가입하면 앱이 그 초대 시트로 이어 간다.
 struct MobileInviteBanner: View {
     let text: String
+    /// 〔그룹 사진 1.0.23 · 계약 §8-3-6〕 사진이 있는 띠만 값이 있다(`MobileSignedOutInvite.badgeName`) — 그때 봉투 자리에 그룹 표지.
+    var badgeName: String? = nil
+    var photoURL: URL? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "envelope.open")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MobileTheme.accent)
-                .accessibilityHidden(true)
+        // 표지 갈래는 가운데 정렬 — 기준선 정렬이면 글자 없는 28pt 네모의 바닥이 첫 줄 기준선에 붙어 위로 솟는다.
+        HStack(alignment: badgeName == nil ? .firstTextBaseline : .center, spacing: 8) {
+            if let badgeName {
+                // 띠는 .combine 이고 글자에 이미 이름이 있다 — 표지는 숨긴다(계약 §8-3-5).
+                GroupBadgeIcon(name: badgeName, url: photoURL, size: 28).accessibilityHidden(true)
+            } else {
+                Image(systemName: "envelope.open")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(MobileTheme.accent)
+                    .accessibilityHidden(true)
+            }
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(MobileTheme.label)

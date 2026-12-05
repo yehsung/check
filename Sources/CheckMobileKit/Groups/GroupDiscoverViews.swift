@@ -261,7 +261,7 @@ private struct GroupPublicRow: View {
         GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding + 52)) {
             Button(action: onOpen) {
                 HStack(spacing: MobileTheme.space3) {
-                    GroupBadgeIcon(name: row.name, size: 40)
+                    GroupBadgeIcon(name: row.name, url: row.photoURL, size: 40).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(row.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)
@@ -319,7 +319,7 @@ struct GroupPublicPreviewSheet: View {
         GroupSheetChrome(title: code == nil ? GroupsText.findTitle : GroupsText.inviteReceivedTitle) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(spacing: 8) {
-                    GroupBadgeIcon(name: current.name, size: 72)
+                    GroupBadgeIcon(name: current.name, url: current.photoURL, size: 72).accessibilityHidden(true)
                     Text(current.name).font(.title2.weight(.bold)).foregroundStyle(MobileTheme.label).multilineTextAlignment(.center)
                     HStack(spacing: 6) {
                         GroupTagChip(text: current.isPublic ? GroupsText.visibilityPublic : GroupsText.visibilityPrivate)

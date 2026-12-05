@@ -14,14 +14,18 @@ package struct GroupChipItem: Equatable, Identifiable, Sendable {
     package var pendingRequests: Int
     /// 방 알림을 껐거나(`prefs.chat_muted`) 그룹 알림을 껐다(`prefs.notify_muted`) — 탭·앱 배지 합계에서 뺀다(보완 (7)).
     package var chatMuted: Bool
+    /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
+    package var photoURL: URL?
 
-    package init(id: String, name: String, memberCount: Int? = nil, chatUnread: Int = 0, pendingRequests: Int = 0, chatMuted: Bool = false) {
+    package init(id: String, name: String, memberCount: Int? = nil, chatUnread: Int = 0, pendingRequests: Int = 0, chatMuted: Bool = false,
+                 photoURL: URL? = nil) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
         self.chatUnread = chatUnread
         self.pendingRequests = pendingRequests
         self.chatMuted = chatMuted
+        self.photoURL = photoURL
     }
 }
 
@@ -42,9 +46,12 @@ package struct GroupCardState: Equatable, Sendable {
     package var averageSeconds: Int?
     package var chatUnread: Int
     package var pendingRequests: Int
+    /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
+    package var photoURL: URL?
 
     package init(groupID: String, name: String, role: Role = .member, isPublic: Bool = true, adminManaged: Bool = false,
-                 memberCount: Int, workingNames: [String] = [], averageSeconds: Int? = nil, chatUnread: Int = 0, pendingRequests: Int = 0) {
+                 memberCount: Int, workingNames: [String] = [], averageSeconds: Int? = nil, chatUnread: Int = 0, pendingRequests: Int = 0,
+                 photoURL: URL? = nil) {
         self.groupID = groupID
         self.name = name
         self.role = role
@@ -55,6 +62,7 @@ package struct GroupCardState: Equatable, Sendable {
         self.averageSeconds = averageSeconds
         self.chatUnread = chatUnread
         self.pendingRequests = pendingRequests
+        self.photoURL = photoURL
     }
 
     package var canInvite: Bool { !adminManaged }
@@ -73,9 +81,11 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
     package var muted: Bool
     /// 〔1.0.22〕 이 방 마지막 글 id(`team_chat_unread.last.message_id`) — [모두 읽음]이 서버에 '여기까지 읽음'으로 보낸다.
     package var lastMessageID: Int64?
+    /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
+    package var photoURL: URL?
 
     package init(id: String, name: String, memberCount: Int, lastLine: String? = nil, lastAt: Date? = nil, unread: Int = 0, muted: Bool = false,
-                 lastMessageID: Int64? = nil) {
+                 lastMessageID: Int64? = nil, photoURL: URL? = nil) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -84,6 +94,7 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
         self.unread = unread
         self.muted = muted
         self.lastMessageID = lastMessageID
+        self.photoURL = photoURL
     }
 }
 
@@ -163,9 +174,13 @@ package struct GroupLeagueRowState: Equatable, Identifiable, Sendable {
     package var isMine: Bool
     /// nil = 리그에 나가는 줄.
     package var lock: Lock?
+    /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
+    package var photoURL: URL?
+    /// 운영자가 이름을 가린 남의 그룹(서버 `name_hidden`) — 1.0.23 에선 신고 입구가 없다(`GroupsRules.canReportLeagueRow`).
+    package var nameHidden: Bool
 
     package init(id: String, name: String, visibleMembers: Int, workingCount: Int = 0, averageSeconds: Int,
-                 isMine: Bool = false, lock: Lock? = nil) {
+                 isMine: Bool = false, lock: Lock? = nil, photoURL: URL? = nil, nameHidden: Bool = false) {
         self.id = id
         self.name = name
         self.visibleMembers = visibleMembers
@@ -173,6 +188,8 @@ package struct GroupLeagueRowState: Equatable, Identifiable, Sendable {
         self.averageSeconds = averageSeconds
         self.isMine = isMine
         self.lock = lock
+        self.photoURL = photoURL
+        self.nameHidden = nameHidden
     }
 }
 
@@ -286,12 +303,15 @@ package struct GroupOutgoingRequestState: Equatable, Identifiable, Sendable {
     package var groupID: String
     package var name: String
     package var createdAt: Date
+    /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
+    package var photoURL: URL?
 
-    package init(id: String, groupID: String, name: String, createdAt: Date) {
+    package init(id: String, groupID: String, name: String, createdAt: Date, photoURL: URL? = nil) {
         self.id = id
         self.groupID = groupID
         self.name = name
         self.createdAt = createdAt
+        self.photoURL = photoURL
     }
 }
 
@@ -444,9 +464,11 @@ package struct GroupPublicRowState: Equatable, Identifiable, Sendable {
     package var isMember: Bool
     /// 내가 보낸 요청이 승인을 기다린다(요청 id).
     package var pendingRequestID: String?
+    /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
+    package var photoURL: URL?
 
     package init(id: String, name: String, memberCount: Int, weeklyGoalHours: Int? = nil, isPublic: Bool = true,
-                 needsApproval: Bool = false, isMember: Bool = false, pendingRequestID: String? = nil) {
+                 needsApproval: Bool = false, isMember: Bool = false, pendingRequestID: String? = nil, photoURL: URL? = nil) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -455,6 +477,7 @@ package struct GroupPublicRowState: Equatable, Identifiable, Sendable {
         self.needsApproval = needsApproval
         self.isMember = isMember
         self.pendingRequestID = pendingRequestID
+        self.photoURL = photoURL
     }
 }
 

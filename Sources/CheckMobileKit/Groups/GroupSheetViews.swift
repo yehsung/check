@@ -296,7 +296,7 @@ struct GroupMyGroupsSheet: View {
                         }
                         ForEach(Array(groups.outgoingRequests.enumerated()), id: \.element.id) { index, request in
                             GroupRow(divider: index == groups.outgoingRequests.count - 1 ? .none : .inset(MobileTheme.cardPadding + 52)) {
-                                GroupBadgeIcon(name: request.name, size: 40).opacity(0.55)
+                                GroupBadgeIcon(name: request.name, url: request.photoURL, size: 40).opacity(0.55).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(request.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)
                                     Text(GroupsText.waitingApproval).font(.footnote).foregroundStyle(MobileTheme.label2)
@@ -327,7 +327,7 @@ struct GroupMyGroupsSheet: View {
             onOpenGroup(item.id)
         } label: {
             GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding + 52)) {
-                GroupBadgeIcon(name: item.name, size: 40)
+                GroupBadgeIcon(name: item.name, url: item.photoURL, size: 40).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(item.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)

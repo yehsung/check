@@ -17,6 +17,9 @@ import UIKit
 final class MobileAvatarPhotoCache {
     // 그림은 CGImage 로 든다 — 캐시 판정(받기 · 묶기 · 실패 뒤 쉬기)을 맥 시험(swift test)에서도 재기 위해서다. 뷰만 iOS 다.
     static let shared = MobileAvatarPhotoCache()
+    /// 그룹 사진(계약 group-photo-1206 §3) — 가장 큰 자리 72pt × 3배 = 216px 한 장을 36~72pt 자리가 같이 쓴다.
+    /// 칸 수 120 은 추측 값(216² × 4B ≈ 182KB × 120 ≈ 22MB 상한 — 메모리가 모자라면 NSCache 가 비운다).
+    static let groupPhotos = MobileAvatarPhotoCache(countLimit: 120, pixelSize: 216)
 
     /// 줄여 푸는 한 변(px) — 대화방 아바타 36pt × 3배 + 여유. 큰 글자에서도 흐려지지 않는다.
     nonisolated static let maxPixelSize = 160
@@ -28,12 +31,16 @@ final class MobileAvatarPhotoCache {
     private var failedAt: [URL: Date] = [:]
     private let session: URLSession
     private let clock: () -> Date
+    /// 줄여 푸는 한 변(px). 사람 사진은 `maxPixelSize`(160), 그룹 사진은 216.
+    let pixelSize: Int
     /// 시험이 센다: 실제로 내보낸 요청 수.
     private(set) var fetchCount = 0
 
-    init(session: URLSession = .shared, countLimit: Int = 400, clock: @escaping () -> Date = { Date() }) {
+    init(session: URLSession = .shared, countLimit: Int = 400, pixelSize: Int = MobileAvatarPhotoCache.maxPixelSize,
+         clock: @escaping () -> Date = { Date() }) {
         self.session = session
         self.clock = clock
+        self.pixelSize = pixelSize
         images.countLimit = countLimit
     }
 
@@ -49,10 +56,11 @@ final class MobileAvatarPhotoCache {
         if let running = inFlight[url] { return await running.value }
         fetchCount += 1
         let session = self.session
+        let pixelSize = self.pixelSize
         let task = Task<CGImage?, Never> {
             guard let (data, response) = try? await session.data(from: url) else { return nil }
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
-            return await Task.detached(priority: .utility) { Self.decode(data) }.value
+            return await Task.detached(priority: .utility) { Self.decode(data, maxPixelSize: pixelSize) }.value
         }
         inFlight[url] = task
         let image = await task.value
@@ -68,6 +76,11 @@ final class MobileAvatarPhotoCache {
 
     /// 줄여 풀기(메인 밖). 못 풀면 nil.
     nonisolated static func decode(_ data: Data) -> CGImage? {
+        decode(data, maxPixelSize: maxPixelSize)
+    }
+
+    /// 줄여 풀기 — 긴 변을 `maxPixelSize` 로(메인 밖). 못 풀면 nil.
+    nonisolated static func decode(_ data: Data, maxPixelSize: Int) -> CGImage? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, options) else { return nil }
         let thumb = [

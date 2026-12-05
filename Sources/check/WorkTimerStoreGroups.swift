@@ -142,6 +142,8 @@ struct GroupInvitePreview: Equatable {
     var teamID: String? = nil
     /// `team.is_member`(로그인했을 때만). 참이면 만료 · 가득이어도 ok 로 온다.
     var isMember: Bool? = nil
+    /// 그룹 사진 주소(`team.photo_path` — 비공개 그룹 포함, 결재 #d_WJ3xvgGlgEdG). legacy · 꼴 틀림이면 nil(첫 글자 네모).
+    var photoURL: URL? = nil
 
     /// 이미 든 그룹 — '이미 든 그룹이에요 [열기]'(그 id 로 연다). 이름으로 찾지 않는다(같은 이름의 그룹이 여럿일 수 있다).
     var isAlreadyMember: Bool { status == .ok && isMember == true && teamID?.isEmpty == false }
@@ -714,7 +716,7 @@ extension WorkTimerStore {
                 preview = GroupInvitePreview(
                     code: normalized, status: response.status ?? .ok, name: team?.name, memberCount: team?.memberCount,
                     weeklyGoalHours: team?.weeklyGoalHours, joinPolicy: team?.joinPolicy, visibility: team?.visibility,
-                    teamID: team?.id, isMember: team?.isMember
+                    teamID: team?.id, isMember: team?.isMember, photoURL: GroupPhoto.url(path: team?.photoPath)
                 )
             } else if let legacy = try await service.lookupTeamByCode(code: normalized) {
                 preview = GroupInvitePreview(code: normalized, status: .ok, name: legacy.name, memberCount: legacy.memberCount,

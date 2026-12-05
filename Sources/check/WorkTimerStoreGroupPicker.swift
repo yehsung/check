@@ -18,6 +18,8 @@ struct GroupPickerEntry: Equatable, Identifiable, Sendable {
     var isSelected: Bool
     /// 기다리는 가입 요청 수(그룹장 · 부그룹장 — 지난 칩 줄의 배지를 그대로 옮겼다. 아이폰 목록에는 없다).
     var pendingRequests: Int
+    /// 그룹 사진 주소(`team_mine.photo_path`, 꼴이 틀리면 nil — 0.4.3 그룹 사진 보기). nil 이면 첫 글자 네모.
+    var photoURL: URL? = nil
 
     var id: String { teamID }
 }
@@ -40,7 +42,8 @@ extension WorkTimerStore {
                 teamID: group.teamId,
                 name: group.name ?? "그룹",
                 isSelected: group.teamId == selectedGroupID,
-                pendingRequests: group.teamId == selectedGroupID ? 0 : pendingRequestBadge(for: group)
+                pendingRequests: group.teamId == selectedGroupID ? 0 : pendingRequestBadge(for: group),
+                photoURL: GroupPhoto.url(path: group.photoPath)
             )
         }
     }

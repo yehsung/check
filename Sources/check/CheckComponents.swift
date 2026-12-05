@@ -420,6 +420,9 @@ struct LeaderboardRow: View {
     /// 리그 시계(`store.leagueClockNow` — 닫혀도 마지막 실제 시각이고, 주 판정을 접는 `menuClockNow` 의
     /// distantPast 가 아니다)를 그대로 내려 준다. 머리글·화살표·행이 **같은 한 값**을 쓴다.
     var now: Date = Date()
+    /// 그룹 사진 주소(`team_league.rows[].photo_path` → `GroupPhoto.url(path:)` — 0.4.3 그룹 사진 보기). nil 이면 첫 글자 네모.
+    /// **맨 끝 인자다** — `V0313CenterTests` 가 부르는 글자의 앞머리를 못 박는다.
+    var photoURL: URL? = nil
 
     // 1인당 평균 대비 목표 진행률 게이지(entry.goal 이 평균 기준으로 계산됨).
     private var goal: TeamWeeklyGoal {
@@ -469,9 +472,12 @@ struct LeaderboardRow: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            // 팀명 해시색 이니셜 아바타(팀원 행 아바타와 같은 톤). 순위 배지 대신 담백한 표식.
-            // 팀은 사람이 아니다 — 착용 캐릭터가 없으므로 id 없이(이니셜) 그린다.
-            CheckAvatarView(name: entry.name, userID: nil, size: 30, center: center)
+            // 그룹 표지(사진 → 첫 글자 둥근 네모 — CONTRACT §1 · §8-2 ④: 리그 줄 표지도 원에서 둥근 네모로, 세 기기 같게).
+            // 이름 가린 줄(name "")도 숨김(§8-7-4). 센터 배지는 사람 얼굴과 같은 자리에 overlay 로 — 폭 비용 0.
+            GroupPhotoBadge(name: entry.name, url: photoURL, size: 30, decorative: true)
+                .overlay(alignment: .bottomTrailing) {
+                    if let center { CenterCornerBadge(label: center, avatarSize: 30) }
+                }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(entry.name)

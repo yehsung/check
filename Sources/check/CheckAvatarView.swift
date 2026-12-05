@@ -76,8 +76,8 @@ private struct AppUserAvatarCharactersScope<Content: View>: View {
 struct CheckAvatarView: View {
     let name: String
     /// 이 사람의 사용자 id — 캐릭터 한 표에서 착용 캐릭터를 찾는 열쇠. **기본값이 없다**: 빠뜨린 호출부는 컴파일이 막는다
-    /// (기본값을 두면 그 자리만 조용히 이니셜로 남는다). 사람이 아닌 자리(팀 리그 줄)와 id 를 모르는 자리만 nil 을 **명시**한다 —
-    /// 어느 자리가 nil 인지는 `V0335AvatarCharacterTests` 의 소스 계약이 센다.
+    /// (기본값을 두면 그 자리만 조용히 이니셜로 남는다). id 를 모르는 자리만 nil 을 **명시**한다 —
+    /// 어느 자리가 nil 인지는 `V0335AvatarCharacterTests` 의 소스 계약이 센다(팀 리그 줄은 0.4.3 부터 그룹 표지 `GroupPhotoBadge`).
     let userID: String?
     var avatarURL: URL? = nil
     var size: CGFloat = 26
@@ -455,6 +455,11 @@ final class AvatarImageCache: @unchecked Sendable {
 
     /// 지금 받고 있는 주소 수(시험용).
     var inFlightCount: Int { inFlightLock.withLock { inFlight.count } }
+
+    /// 이미 손에 든 그림을 그 주소로 넣는다 — 렌더 시험이 운영 주소(https)를 받지 않고 '사진 있음' 그림을 그릴 때 쓴다(메모 render-tests-hit-production).
+    func insert(_ image: NSImage, for url: URL) {
+        cache.setObject(image, forKey: url as NSURL)
+    }
 }
 
 // MARK: - Editable avatar (own row)

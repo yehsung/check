@@ -22,6 +22,8 @@ struct GroupChatRoomRow: Equatable, Identifiable, Sendable {
     var lastAt: Date?
     var unread: Int
     var muted: Bool
+    /// 그룹 사진 주소(`team_mine.photo_path` → `GroupPhoto.url(path:)`, 꼴이 틀리면 nil — 0.4.3 그룹 사진 보기). nil 이면 첫 글자 네모.
+    var photoURL: URL? = nil
 
     var id: String { teamID }
 }
@@ -68,7 +70,8 @@ extension WorkTimerStore {
                 lastLine: GroupChatRoomRules.lastLine(last, isMine: last.map(isMyGroupChatLast) ?? false),
                 lastAt: last?.createdAt?.date,
                 unread: groupChatUnread(for: group.teamId),
-                muted: muted
+                muted: muted,
+                photoURL: GroupPhoto.url(path: group.photoPath)
             )
         }
     }

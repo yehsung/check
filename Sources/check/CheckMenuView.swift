@@ -2415,6 +2415,10 @@ enum ListRowBudget {
 ///   · 버튼 3개(2026-09-09까지): 292 − 88 − 81 − 32 − 6 = 85pt → 85/(13×0.75) = 8자
 ///   · 버튼 1개(지금):          292 − 88 − 27 − 16 − 6 = 155pt → 155/(13×0.75) = 15자
 /// 8자 → 15자. "아잉체크 개발팀"(8자)이 축소 없이도 넉넉히 들어간다.
+///
+/// **2026-12-06 그룹 모드(0.4.3 그룹 사진 보기 — CONTRACT §8-2 ② · §8-3 ⑩)**: 이름 ▾ 단추 안 이름 앞에 그룹 표지(16pt + 간격 4)가 선다.
+///   · 키 + [대화방] + [설정] ≈ 버튼 3개 → 85pt, 표지 20pt 를 빼면 65pt → 65/(13×0.75) = 6자(14pt 표지면 67pt — 역시 6자. 추측 셈 — 지금 모형 그대로).
+///   · 모형에 ▾(9pt 글자 + 간격 4 + 안쪽 여백 5)가 없어 실제 이름 몫은 약 17pt 적다 — 긴 이름은 목록(▾)에서 전체가 보인다.
 enum TeamHeaderWidthBudget {
     /// 본문 열 316 - 팀 카드 panelStyle padding 12*2. (316 은 예전 팝오버 340 − 바깥 padding 12×2 와
     /// 같은 값이다 — 창은 414 로 넓어졌지만 **본문 열은 1pt 도 안 넓혔다**. CheckMenuView.contentColumnWidth 참고.)
@@ -2430,18 +2434,23 @@ enum TeamHeaderWidthBudget {
     static let koreanGlyphWidth: CGFloat = 13
     /// minimumScaleFactor — 잘리기 전에 이 배율까지 줄여 본다.
     static let minimumScaleFactor: CGFloat = 0.75
+    /// 그룹 모드 이름 ▾ 단추 안 그룹 표지 한 변(16 · 줄이면 14 — CONTRACT §8-3 ⑩ 두 값 밖으로 가지 않는다)과 표지 · 이름 사이 간격.
+    /// 표지 뷰(`GroupNamePickerButton`)가 이 상수를 그대로 읽는다 — 14 로 바꿀 때 이 한 값만 고친다.
+    static let groupBadgeWidth: CGFloat = 16
+    static let groupBadgeSpacing: CGFloat = 4
 
-    /// 아이콘 버튼 N개일 때 팀 이름에 남는 폭(pt).
-    static func nameWidth(iconButtonCount: Int) -> CGFloat {
+    /// 아이콘 버튼 N개일 때 팀 이름에 남는 폭(pt). `groupBadge` 면 이름 앞 그룹 표지 몫을 뺀다.
+    static func nameWidth(iconButtonCount: Int, groupBadge: Bool = false) -> CGFloat {
         let buttons = CGFloat(iconButtonCount) * iconButtonWidth
         // 간격 개수 = [이름][Spacer][칩][버튼…] 사이의 틈 = 버튼 수 + 1.
         let gaps = CGFloat(iconButtonCount + 1) * spacing
-        return contentWidth - countChipWidth - buttons - gaps - spacerMinWidth
+        let badge = groupBadge ? groupBadgeWidth + groupBadgeSpacing : 0
+        return contentWidth - countChipWidth - buttons - gaps - spacerMinWidth - badge
     }
 
     /// 그 폭에 말줄임 없이 들어가는 한글 글자 수(최소 축소 배율 반영).
-    static func fittingKoreanGlyphs(iconButtonCount: Int) -> Int {
-        let width = nameWidth(iconButtonCount: iconButtonCount)
+    static func fittingKoreanGlyphs(iconButtonCount: Int, groupBadge: Bool = false) -> Int {
+        let width = nameWidth(iconButtonCount: iconButtonCount, groupBadge: groupBadge)
         guard width > 0 else { return 0 }
         return Int(width / (koreanGlyphWidth * minimumScaleFactor))
     }
@@ -2543,7 +2552,8 @@ private struct TeamPanel: View {
             HStack(spacing: 8) {
                 if showsGroupPicker {
                     // 그룹 이름 = 그룹 고르기(12-01 대표 "밑에 소마 라고 나와있는 부분이 그냥 그룹 선택창이 되게끔"). 누르면 아래로 목록.
-                    GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen)
+                    // 이름 앞에 고른 그룹의 표지(0.4.3 그룹 사진 보기 — 폭은 TeamHeaderWidthBudget.groupBadgeWidth 만큼 이름에서 뺀다).
+                    GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen, photoURL: GroupPhoto.url(path: store.selectedGroup?.photoPath))
                 } else {
                     Text(store.teamName)
                         .font(.subheadline.weight(.bold))
@@ -3129,7 +3139,7 @@ private struct LeaderboardPanel: View {
                         isMyGroup: myGroupIDs.contains(entry.id),
                         myChipText: groupWording ? "내 그룹" : "우리 팀",
                         onReport: offersNameReport(entry.id) ? { onReportName(entry.id, $0) } : nil,
-                        now: now
+                        now: now, photoURL: GroupPhoto.url(path: entry.photoPath)
                     )
                         .frame(height: Self.rowHeight)
                 }

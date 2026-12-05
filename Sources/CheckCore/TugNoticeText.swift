@@ -95,7 +95,7 @@ package nonisolated enum TugNoticeText {
         switch status {
         case .ok, .stale, .unknown: return nil
         case .notSignedIn: return "로그인이 필요해요"
-        case .suspended: return "계정이 이용 정지 중이라 대결을 할 수 없어요"
+        case .suspended: return DuelGroupText.suspended
         case .unsupportedClient: return updateRequired
         case .invalid: return "신청할 수 없는 상대예요"
         case .blackout: return "지금은 신청을 보낼 수 없는 시간이에요"

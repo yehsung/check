@@ -27,6 +27,8 @@ public final class MobileAppModel {
     package let crossyDuel: CrossyDuelStore
     package let alkkagi: AlkkagiOnlineStore
     package let mahjong: MahjongStore
+    package let yut: YutStore
+    package let tug: TugStore
     @ObservationIgnored package let links: MobileStoreLinks
     @ObservationIgnored package let context: MobileContext
     package let push: PushCoordinator
@@ -213,6 +215,19 @@ public final class MobileAppModel {
         GamesMahjongPhoneAids.seedIfNeeded(mahjong, defaults: env.storage.defaults)
         mahjong.rankingEnabled = true
         realtime.mahjong = mahjong
+        // 아잉 윷놀이(1:1 — 대표 #d_Z2rb2dQABrTX) · 아잉 줄다리기(1:1 — 대표 #d_xuZ8pQuBpRUh). 맥과 같은 서버 · 같은 코어 스토어다.
+        // 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
+        let yut = YutStore()
+        yut.attach(host: host)
+        yut.clock = { clock.now() }
+        realtime.yut = yut
+        let tug = TugStore()
+        tug.attach(host: host)
+        tug.clock = { clock.now() }
+        // 줄다리기 판 방송 소켓은 앱의 실시간 연결이 진짜일 때만 연다(시험 · 데모 · 실시간 끔은 폴링만 — 맥 기본값과 같은 스위치).
+        let liveFrames = env.realtimeTransport is LiveRealtimeTransport
+        tug.makeFrameChannel = { liveFrames ? LiveTugFrameChannel() : nil }
+        realtime.tug = tug
         let links = MobileStoreLinks()
         // 본 것 기록(계정별 최근 100개)은 앱 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다(코어 머리말 ⑤).
         let megaphoneBanner = MegaphoneBannerStore(host: host, defaults: env.storage.defaults, clock: { clock.now() })
@@ -255,6 +270,8 @@ public final class MobileAppModel {
             crossyDuel: crossyDuel,
             alkkagi: alkkagi,
             mahjong: mahjong,
+            yut: yut,
+            tug: tug,
             gomokuHost: host,
             storage: env.storage,
             appInfo: env.appInfo,
@@ -278,6 +295,8 @@ public final class MobileAppModel {
         self.crossyDuel = crossyDuel
         self.alkkagi = alkkagi
         self.mahjong = mahjong
+        self.yut = yut
+        self.tug = tug
         self.links = links
         self.appearance = appearance
         self.characters = characters
@@ -357,6 +376,9 @@ public final class MobileAppModel {
         alkkagi.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "alkkagi") }
         // 아잉 마작 — 서버 `daily_mahjong` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "mahjong")` 과 같다). 연습판은 코어가 부르지 않는다.
         mahjong.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "mahjong") }
+        // 아잉 윷놀이 · 줄다리기 — 서버 `daily_yut` · `daily_tug` 의 game 값(맥 `refreshAchievementsAfterGameResult(game:)` 과 같다). 연습판은 코어가 부르지 않는다.
+        yut.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "yut") }
+        tug.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "tug") }
 
         session.onSignedIn = { [weak self] in self?.sessionDidSignIn() }
         session.onSignedOut = { [weak self] in self?.sessionDidSignOut() }
@@ -509,6 +531,9 @@ public final class MobileAppModel {
         alkkagi.reset()
         // 아잉 마작도 같은 사슬이다(앞 사람의 방 · 판 · 초대 · 연습판이 다음 사람 화면에 남지 않게). 장부 · 보조 설정은 사용자별 · 기기 값이라 둔다.
         mahjong.reset()
+        // 아잉 윷놀이 · 줄다리기도 같은 사슬이다(앞 사람의 방 · 판 · 초대 · 연습판이 다음 사람 화면에 남지 않게).
+        yut.reset()
+        tug.reset()
         // 1:1 대기방도 같은 사슬이다(앞 사람의 방 · 숨 · 목록이 다음 사람 화면에 남지 않게). 서비스 배선은 그대로 둔다.
         context.duelRooms.reset()
         gomokuHost.rubyBalance = nil

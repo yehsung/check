@@ -124,7 +124,10 @@ struct V1018MahjongPhoneTests {
         let runner = try code("Sources/CheckMobileKit/Realtime/MobileRealtimeRunner.swift")
         #expect(runner.contains("case.mahjongSignal:mahjong?.handleSignal()") && runner.contains("mahjong?.realtimeDidJoin()"))
         let games = try code("Sources/CheckMobileKit/Games/GamesStore.swift")
-        #expect(games.components(separatedBy: "returnhasLiveMahjongSeat?.mahjong:nil").count - 1 == 7, "일곱 입구 중 마작을 안 막는 곳이 있다")
+        // 아잉 윷놀이 · 줄다리기 입구 둘이 더해져 아홉이다(마작 줄이 마지막이 아니게 되어 if 꼴로 섰다).
+        let mahjongIf = games.components(separatedBy: "ifhasLiveMahjongSeat{return.mahjong}").count - 1
+        let mahjongReturn = games.components(separatedBy: "returnhasLiveMahjongSeat?.mahjong:nil").count - 1
+        #expect(mahjongIf + mahjongReturn == 9, "아홉 입구 중 마작을 안 막는 곳이 있다(\(mahjongIf) + \(mahjongReturn))")
         #expect(games.contains("+context.mahjong.visibleInvites.count"), "탭 배지가 마작 초대를 안 센다")
         #expect(games.contains("context.mahjong.presentWindow={[weakself]inself?.presentMahjongScreen()}"))
         #expect(games.contains("ifmahjongWantsLandscape{return.landscape}"), "마작 판이 가로로 안 돈다")

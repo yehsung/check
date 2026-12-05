@@ -40,6 +40,10 @@ struct GamesTab: View {
                         .padding(.top, 12)
                     mahjongCard
                         .padding(.top, 12)
+                    yutCard
+                        .padding(.top, 12)
+                    tugCard
+                        .padding(.top, 12)
                     todayRanks
                     liveMatches
                 }
@@ -65,6 +69,9 @@ struct GamesTab: View {
                 await store.rummy.refreshLobby()
                 // 아잉 뒤집기도 같다 — 받은 신청·보낸 신청·진행 판 id·전적이 전부 로비 응답이다(허브 조회는 30초 스로틀이라 당긴 것에 답하지 않는다).
                 await store.reversi.refreshLobby()
+                // 아잉 윷놀이 · 줄다리기도 받은 초대 · 신청이 로비 응답이다.
+                await store.yut.refreshAll()
+                await store.tug.refreshLobby()
             }
             .navigationDestination(for: GamesDestination.self) { destination in
                 switch destination {
@@ -103,6 +110,11 @@ struct GamesTab: View {
                 case .mahjong:
                     // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `mahjongScreenDidDisappear()` 가 돈다).
                     GamesMahjongScreen(store: store)
+                case .yut:
+                    // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `yutScreenDidDisappear()` 가 돈다).
+                    GamesYutScreen(store: store)
+                case .tug:
+                    GamesTugScreen(store: store)
                 }
             }
         }
@@ -496,6 +508,20 @@ struct GamesTab: View {
                  incoming: store.mahjong.visibleInvites.count, incomingTitle: GamesMahjongText.invitesTitle,
                  blockedBy: store.mahjongEntryBlock, blocked: .mahjong, openHint: GamesMahjongPhoneText.cardOpenHint,
                  destination: .mahjong)
+    }
+
+    private var yutCard: some View {
+        duelCard(symbol: GamesYutPhoneText.entrySymbol, title: GamesYutPhoneText.title, subtitle: GamesYutPhoneText.cardSubtitle,
+                 incoming: store.yut.visibleInvites.count, incomingTitle: YutNoticeText.invitesTitle,
+                 blockedBy: store.yutEntryBlock, blocked: .yut, openHint: GamesYutPhoneText.cardOpenHint,
+                 destination: .yut)
+    }
+
+    private var tugCard: some View {
+        duelCard(symbol: GamesTugPhoneText.entrySymbol, title: GamesTugPhoneText.title, subtitle: GamesTugPhoneText.cardSubtitle,
+                 incoming: store.tug.visibleInvites.count, incomingTitle: TugNoticeText.incomingHeading,
+                 blockedBy: store.tugEntryBlock, blocked: .tug, openHint: GamesTugPhoneText.cardOpenHint,
+                 destination: .tug)
     }
 
     /// 아이콘 · 제목 · 부제 · 받은 신청 칩 · 꺾쇠 한 줄 카드(길건너 · 알까기가 같은 꼴). 막히면 흐리게 + 언제 풀리는지 힌트.

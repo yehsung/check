@@ -60,6 +60,9 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored package weak var alkkagi: AlkkagiOnlineStore?
     /// 아잉 마작 신호를 받을 스토어(앱 모델이 붙인다 — 폰 1.0.18).
     @ObservationIgnored package weak var mahjong: MahjongStore?
+    /// 아잉 윷놀이 · 줄다리기 신호를 받을 스토어(앱 모델이 붙인다).
+    @ObservationIgnored package weak var yut: YutStore?
+    @ObservationIgnored package weak var tug: TugStore?
     /// 확성기 배너 신호(`megaphone`)를 받을 스토어(앱 모델이 붙인다 — 오목·테트리스 칸과 같은 꼴).
     @ObservationIgnored package weak var megaphoneBanner: MegaphoneBannerStore?
     /// 지난 확성기(폰 1.0.19) — 페이지가 열려 있을 때만 같은 'megaphone' 신호로 첫 쪽을 다시 읽는다(배너 스토어와 따로).
@@ -241,11 +244,12 @@ package final class MobileRealtimeRunner {
                 // `.drain` 으로 떨어뜨리지 않는 까닭은 아래 아잉 뒤집기 가지와 같다(수마다 메시지 조회가 한 번씩 더 나간다).
                 alkkagi?.handleSignal()
             case .yutSignal:
-                // 아잉 윷놀이(맥 먼저 — 폰은 판을 잇기 전). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
-                break
+                // 아잉 윷놀이. 초대 · 방 · 시작 · 던짐 · 말 옮김이 이 초인종으로 온다 — 코어가 합쳐 한 번 더 읽는다.
+                // `.drain` 으로 떨어뜨리지 않는 까닭은 위 가지들과 같다(같은 계정 맥의 수마다 메시지 조회가 한 번씩 더 나간다).
+                yut?.handleSignal()
             case .tugSignal:
-                // 아잉 줄다리기(맥 먼저 — 폰은 11-29 제출 뒤 판을 잇는다). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
-                break
+                // 아잉 줄다리기. 신청 · 수락 · 준비 · 판 끝이 이 초인종으로 온다(판 중 박자는 방송 소켓 · 보고 응답이 나른다).
+                tug?.handleSignal()
             case .connect(let linkToken):
                 performConnect(linkToken: linkToken)
             case .disconnect:
@@ -278,6 +282,9 @@ package final class MobileRealtimeRunner {
                 alkkagi?.realtimeDidJoin()
                 // 아잉 마작도 같은 자리다(초대 · 방 · 시작 · 차례 · 울기 창이 이 초인종으로 온다 — 울기 창은 짧다).
                 mahjong?.realtimeDidJoin()
+                // 아잉 윷놀이 · 줄다리기도 같은 자리다(초대 · 방 · 시작 · 결정 15초 / 신청 · 준비 · 20초 판이 이 초인종으로 온다).
+                yut?.realtimeDidJoin()
+                tug?.realtimeDidJoin()
             case .drain:
                 // ★ take_pokes 가 아니다(R3). 새 메시지가 있다는 신호일 뿐 — 요약·이력 조회로 갚는다.
                 requestMessageActivity(now: now)

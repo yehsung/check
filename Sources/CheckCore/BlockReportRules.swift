@@ -59,8 +59,9 @@ package enum BlockReportText {
         }
     }
 
-    /// 순위판·팀 현황은 그대로다 — 숨기지 않고 밝힌다(팀 통계라 빈칸이 생기면 다른 사실이 틀어진다).
-    package static let blockConfirmScopeNote = "순위판·팀 현황의 이름은 그대로 남아요."
+    /// 순위판·그룹 현황은 그대로다 — 숨기지 않고 밝힌다(그룹 통계라 빈칸이 생기면 다른 사실이 틀어진다).
+    /// 〔1.0.24 · F13 · 대표 #d_LcRB4xuxzOji〕 그룹 개편 뒤 남은 '팀' 문구 → '그룹'(맥 · 아이폰 한 벌).
+    package static let blockConfirmScopeNote = "순위판·그룹 현황의 이름은 그대로 남아요."
 
     /// 차단을 푸는 자리(길 안내). 폰은 [나] 탭 안의 설정, 맥은 메뉴바의 설정 창이다.
     package static func blockedListPath(_ platform: BlockReportPlatform) -> String {

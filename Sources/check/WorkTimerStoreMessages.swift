@@ -95,6 +95,10 @@ extension WorkTimerStore {
     nonisolated static let messageBlackoutNotice = MessageNoticeText.blackout
     /// 우리가 모르는 실패. **`flood` 도 여기로 접힌다**(위 머리 주석 ③) — 숫자도 카운트다운도 없는 한 문장이다.
     nonisolated static let messageInvalidNotice = MessageNoticeText.invalid
+    /// 금칙어 거절(`forbidden_word` — 그룹 개편 G05, group 모드). 그룹 대화방과 같은 글. 글은 입력칸에 남는다.
+    nonisolated static let messageForbiddenWordNotice = MessageNoticeText.forbiddenWord
+    /// 보낸 사람 정지(`suspended` — 그룹 개편 G05). 그룹 대화방과 같은 글.
+    nonisolated static let messageSuspendedNotice = MessageNoticeText.suspended
 
     /// 길이 초과 안내. 숫자는 **서버가 알려 준 값이 있으면 그것**을, 없으면 클라 상수를 쓴다 —
     /// 둘이 갈리는 날 사용자가 보는 숫자는 실제로 거절한 쪽의 것이어야 한다.
@@ -789,6 +793,11 @@ extension WorkTimerStore {
             messageNotice = Self.messageNotTextNotice
         case .blackout:
             messageNotice = Self.messageBlackoutNotice
+        case .forbiddenWord:
+            // 12-01 대표 캡처(#d_cheSRWSmuVmk): 예전엔 `.invalid` 로 접혀 "잠시 후 다시 시도해 주세요"가 떴다 — 기다려도 안 풀린다.
+            messageNotice = Self.messageForbiddenWordNotice
+        case .suspended:
+            messageNotice = Self.messageSuspendedNotice
         case .flood, .invalid:
             // ★ flood 를 여기 접어 두는 것이 계약이다(머리 주석 ③). 남은 초를 세거나 버튼을 잠그면
             //   그건 이름만 다른 쿨타임이고, 사장님이 없애라고 한 바로 그것이다.

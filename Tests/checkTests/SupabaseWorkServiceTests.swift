@@ -2338,6 +2338,9 @@ func sendMessageClassifiesEveryServerStatus() async throws {
         ("msg-status-nottext", #"{"status":"not_text","max_length":200}"#, .notText),
         ("msg-status-toolong", #"{"status":"too_long","max_length":200}"#, .tooLong),
         ("msg-status-flood", #"{"status":"flood","code":"MESSAGE_FLOOD","retry_after_seconds":60}"#, .flood),
+        // 그룹 개편 G05(20261127100500)의 두 거절 — 접으면 기다려도 안 풀리는 거절에 "잠시 후 다시"를 말한다(12-01 #d_cheSRWSmuVmk).
+        ("msg-status-forbidden", #"{"status":"forbidden_word"}"#, .forbiddenWord),
+        ("msg-status-suspended", #"{"status":"suspended"}"#, .suspended),
         // 서버가 나중에 status 를 하나 더 늘려도 옛 앱은 크래시하지 않고 안전한 문구로 수렴해야 한다.
         ("msg-status-future", #"{"status":"뭔가새로운것"}"#, .invalid)
     ]

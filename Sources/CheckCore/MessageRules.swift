@@ -37,6 +37,11 @@ package enum MessageNoticeText {
     package static let notText = "보낼 수 없는 글자가 섞여 있어요"
     package static let blackout = "지금은 메시지를 주고받을 수 없어요"
     package static let invalid = "지금은 메시지를 보낼 수 없어요. 잠시 후 다시 시도해 주세요"
+    /// 서버가 금칙어로 거절했다(`forbidden_word`). 맥 그룹 대화방(`GroupChatRules.sendMessage`)과 같은 글 — 기다려도 풀리지 않으니
+    /// '잠시 후'를 말하지 않는다. 글은 입력칸에 남는다(고쳐서 다시 보내게).
+    package static let forbiddenWord = "쓸 수 없는 낱말이 들어 있어요"
+    /// 보낸 사람 계정이 정지됐다(`suspended`). 맥 그룹 대화방과 같은 글.
+    package static let suspended = "이용이 잠시 멈춘 계정이에요"
 
     /// 길이 초과 안내. 서버가 알려 준 상한이 있으면 그것, 없으면 클라 상수.
     package static func tooLong(maxLength: Int? = nil) -> String {

@@ -2289,8 +2289,9 @@ package enum MessageBody {
 
 /// 메시지 전송 결과의 도메인 표현(스토어/UI 공유). 미지 status 가 .invalid 로 접히는 규약은 PokeSendOutcome 과 같다.
 ///
-/// **서버 status 는 정확히 열이다**(20260910 계약 + 2026-11-03): ok · invalid · blackout · not_working · not_text ·
-/// too_long · target_not_working · target_focused · flood · sender_focused(보낸이 집중 — 서버 차단 20261108121000 · 11-03 운영 적용).
+/// **서버 status 는 정확히 열둘이다**(20260910 계약 + 2026-11-03 + 그룹 개편 G05 20261127100500): ok · invalid · blackout · not_working ·
+/// not_text · too_long · target_not_working · target_focused · flood · sender_focused(보낸이 집중 — 서버 차단 20261108121000 · 11-03 운영 적용) ·
+/// forbidden_word(group 모드 금칙어) · suspended(보낸 사람 정지).
 ///
 /// ★ **`cooldown` 과 `target_outdated` 는 여기 없다 — 둘 다 죽은 가지다.**
 ///   · 쿨타임은 폐지됐다(찌르기에만 남았다). 케이스를 되살리면 화면에 카운트다운이 돌아오고,
@@ -2325,6 +2326,11 @@ package enum MessageSendOutcome: Equatable {
     case flood
     /// **보낸 사람**이 집중 모드다(2026-11-03 서버 차단). 서버가 쓰기 전에 거절한다. 0.3.73 이하는 `.invalid` 로 접힌다(감수한 결정).
     case senderFocused
+    /// 글에 금칙어가 들었다(그룹 개편 G05 — group 모드에서만 온다). **`.invalid` 로 접으면 안 되는 이유**: 접힌 문구는
+    /// "잠시 후 다시 시도해 주세요"라 기다려도 풀리지 않는 거절을 기다리라고 말한다(12-01 대표 캡처 · #d_cheSRWSmuVmk).
+    case forbiddenWord
+    /// **보낸 사람** 계정이 정지됐다(그룹 개편 G05). 받는 사람 정지는 서버가 `invalid` 로 접는다(알리지 않는다) — 이것은 내 사정이다.
+    case suspended
 
     package init(response: PokeSendResponse) {
         switch response.status {
@@ -2337,6 +2343,8 @@ package enum MessageSendOutcome: Equatable {
         case "target_focused":      self = .targetFocused
         case "flood":               self = .flood
         case "sender_focused":      self = .senderFocused
+        case "forbidden_word":      self = .forbiddenWord
+        case "suspended":           self = .suspended
         default:                    self = .invalid
         }
     }

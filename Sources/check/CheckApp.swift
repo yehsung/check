@@ -97,7 +97,11 @@ struct CheckApp: App {
             // 때만 돈다). 만료·차단은 스토어가 걷어 이 값을 내린다(라벨은 시계를 안 읽는다).
             hasCrossyDuelInvite: appDelegate.store.crossyDuel.visibleIncoming != nil,
             // 받은 **1:1 알까기** 신청도 같은 점(길건너와 같은 사정). 만료·차단·내 판은 스토어가 걷어 이 값을 내린다(라벨은 시계를 안 읽는다).
-            hasAlkkagiInvite: appDelegate.store.alkkagi.visibleIncoming != nil
+            hasAlkkagiInvite: appDelegate.store.alkkagi.visibleIncoming != nil,
+            // 받은 **아잉 윷놀이** 초대도 같은 점(마작과 같은 사정). 만료 · 내가 앉은 방은 스토어가 걷어 이 값을 내린다.
+            hasYutInvite: appDelegate.store.yut.hasIncomingInvite,
+            // 받은 **아잉 줄다리기** 신청도 같은 점(길건너 · 알까기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
+            hasTugInvite: appDelegate.store.tug.hasIncomingInvite
         )
     }
 }
@@ -230,6 +234,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wireCrossyDuel()
         // 1:1 알까기(외부 기여 PR #9) — 길건너와 **같은 순서 제약**이다(초대 말풍선 · 창 · 계정 전환 정리).
         wireAlkkagi()
+        // 아잉 윷놀이 — 창 · 닫기 복귀 · 계정 전환 정리(초대 말풍선은 다음 몫).
+        wireYut()
+        // 아잉 줄다리기 — 창 · 닫기 복귀 · 계정 전환 정리(신청 말풍선은 다음 몫).
+        wireTug()
         // 확성기 배너(2026-10-30) — 받은 확성기를 화면 위 배너로. **오버레이 컨트롤러를 만든 뒤에** 잇는다: 배너는 캐릭터 패널 한 칸 위에
         // 서고, 대결 미룸(위 세 판의 단계)이 이미 배선돼 있어야 첫 확성기가 제자리에 뜬다.
         wireMegaphoneBanner()
@@ -781,6 +789,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
             CheckAlkkagiWindowController.shared.close()
             self?.overlayController?.clearAlkkagiInvites()
+        }.start()
+    }
+
+    /// 아잉 윷놀이의 문들을 잇는다(실행당 1회 — 마작 꼴). 스토어 쪽 문이 옵셔널이라 **전부 빠져도 조용히 초록이다** — 그래서 소스 계약
+    /// 시험(V03xxYutWiringTests)이 줄마다 되묻는다.
+    ///   ① 창 `configure(store:)` · ② `presentWindow` · ③ `dismissWindow` — 창을 띄우고 닫는 유일한 문.
+    ///   ④ 창의 onClosed — 사람이 닫으면 미니게임 창으로 돌아온다(미니게임 창에서 들어온 창만).
+    ///   ⑤ `onInviteArrived` — **창 밖에서 초대를 아는 길**(캐릭터 말풍선). 폴링은 창이 보일 때만 돌아서 창을 안 연 사람에게는
+    ///      이 말풍선 · 팝오버 배너 · 메뉴바 점이 초대(방 TTL 10분)를 아는 세 표면이다.
+    ///   ⑥ `onOpenYut` — 그 말풍선을 눌렀을 때 윷놀이 창(로비의 받은 초대 줄이 그 방을 보인다).
+    ///   ⑦ 계정 감시자 — 로그아웃 · 계정 전환에 창을 닫고 말풍선 큐를 비운다.
+    /// `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
+    private func wireYut() {
+        let yut = store.yut
+        CheckYutWindowController.shared.configure(store: yut)
+        yut.presentWindow = { CheckYutWindowController.shared.show() }
+        yut.dismissWindow = { CheckYutWindowController.shared.close() }
+        CheckYutWindowController.shared.onClosed = { [weak self] byUser in
+            self?.store.duelWindowDidClose(.yut, byUser: byUser)
+        }
+        yut.onInviteArrived = { [weak self] room in
+            self?.overlayController?.enqueueYutInvite(room)
+        }
+        yut.onAttention = { [weak self] attention in self?.overlayController?.enqueueYutAttention(attention) }
+        overlayController?.onOpenYut = { [weak self] _ in
+            self?.store.yut.openWindow()
+        }
+        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
+            CheckYutWindowController.shared.close()
+            self?.overlayController?.clearYutInvites()
+        }.start()
+    }
+    /// 아잉 줄다리기의 문들을 잇는다(실행당 1회 — 윷 · 알까기 꼴). 스토어 쪽 문이 옵셔널이라 **전부 빠져도 조용히 초록이다** — 그래서 소스 계약
+    /// 시험(V03xxTugWiringTests)이 줄마다 되묻는다.
+    ///   ① 창 `configure(store:)` · ② `presentWindow` · ③ `dismissWindow` — 창을 띄우고 닫는 유일한 문.
+    ///   ④ 창의 onClosed — 사람이 닫으면 미니게임 창으로 돌아온다(미니게임 창에서 들어온 창만).
+    ///   ⑤ `onInviteArrived` — **창 밖에서 신청을 아는 길**(캐릭터 말풍선). 폴링은 창이 보일 때만 돌아서 창을 안 연 사람에게는
+    ///      이 말풍선 · 팝오버 배너 · 메뉴바 점이 신청(1분)를 아는 세 표면이다.
+    ///   ⑥ `onOpenTug` — 그 말풍선을 눌렀을 때 줄다리기 창(로비의 받은 신청 줄에서 수락 · 거절).
+    ///   ⑦ 계정 감시자 — 로그아웃 · 계정 전환에 창을 닫고 말풍선 큐를 비운다.
+    /// `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
+    private func wireTug() {
+        let tug = store.tug
+        CheckTugWindowController.shared.configure(store: tug)
+        tug.presentWindow = { CheckTugWindowController.shared.show() }
+        tug.dismissWindow = { CheckTugWindowController.shared.close() }
+        CheckTugWindowController.shared.onClosed = { [weak self] byUser in
+            self?.store.duelWindowDidClose(.tug, byUser: byUser)
+        }
+        tug.onInviteArrived = { [weak self] invite in
+            self?.overlayController?.enqueueTugInvite(invite)
+        }
+        // 판이 섰다(내가 보낸 신청을 상대가 수락 · 앱을 다시 켜 진행 중 판을 찾음) — 창을 띄운다. 준비 보고는 창이 보일 때만 나가므로
+        // 창이 안 뜨면 판이 서지 않고 30초 뒤 무효(no_show · 루비 환불)가 된다.
+        tug.onMatchStarted = { [weak tug] _ in tug?.openWindow() }
+        overlayController?.onOpenTug = { [weak self] _ in
+            self?.store.tug.openWindow()
+        }
+        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
+            CheckTugWindowController.shared.close()
+            self?.overlayController?.clearTugInvites()
         }.start()
     }
 

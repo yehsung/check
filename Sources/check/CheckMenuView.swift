@@ -57,8 +57,14 @@ struct CheckMenuView: View {
     var previewFullMissionList: Bool = false
     /// 스냅샷 전용: 받은 1:1 알까기 신청 배너를 강제로 그린다. 앱에서는 store.alkkagi.visibleIncoming 만 읽는다.
     var previewAlkkagiInvite: AlkkagiInvite? = nil
+    /// 스냅샷 전용: 받은 아잉 윷놀이 초대 배너를 강제로 그린다. 앱에서는 store.yut.visibleInvites 만 읽는다.
+    var previewYutInvite: YutRoom? = nil
+    /// 스냅샷 전용: 받은 아잉 줄다리기 신청 배너를 강제로 그린다. 앱에서는 store.tug.visibleInvites 만 읽는다.
+    var previewTugInvite: TugInviteRow? = nil
     /// 스냅샷 전용(2026-11-10): 콕 찌르기 검색 칸에 이 글자를 넣은 채 그린다. 앱에서는 언제나 nil(빈 칸으로 열린다).
     var previewPokeSearchQuery: String? = nil
+    // 스냅샷 전용: 팀 카드의 그룹 고르기 목록(이름 ▾)이 펼쳐진 상태로 그린다(클릭을 대신). 앱은 false.
+    var previewGroupPickerOpen: Bool = false
 
     // 실제 감지(updateCheck)든 미리보기 플래그든 하나라도 켜지면 최상단 배너 후보가 된다.
     private var showsUpdateBanner: Bool {
@@ -108,6 +114,10 @@ struct CheckMenuView: View {
         case crossyDuelInvite
         /// 받은 알까기 신청. 기존 신청 배너 순서를 유지하고 길건너 바로 뒤에 둔다.
         case alkkagiInvite
+        /// 받은 **아잉 윷놀이** 초대. 방 TTL 이 10분이라 알까기(60초 신청) 뒤다(밀려도 초대는 서버에 남아 윷놀이 창 로비에서 다시 보인다).
+        case yutInvite
+        /// 받은 **아잉 줄다리기** 신청(1분). 알까기 뒤다(밀려도 신청은 서버에 남아 줄다리기 창 로비에서 다시 보인다).
+        case tugInvite
         /// 지난주 회고 안내(주 1회).
         case retro
         /// 내 제보에 답장이 왔다는 안내(v0.3.14). 회고보다 덜 급한 이유는 회고가 '이번 주에 딱 하루'
@@ -155,6 +165,10 @@ struct CheckMenuView: View {
     static let crossyDuelInviteBannerHeight: CGFloat = 92
     /// 받은 알까기 신청 배너. 기존 대결 배너와 같은 두 줄과 28pt 버튼 행을 쓴다.
     static let alkkagiInviteBannerHeight: CGFloat = 92
+    /// 받은 아잉 윷놀이 초대 배너. `YutInviteBanner` 는 마작 배너를 베낀 **같은 모양**이라 높이도 같다.
+    static let yutInviteBannerHeight: CGFloat = 92
+    /// 받은 아잉 줄다리기 신청 배너. `TugInviteBanner` 는 다른 대결 배너와 **같은 모양**이라 높이도 같다.
+    static let tugInviteBannerHeight: CGFloat = 92
     /// 토큰 소모량 행 높이(pt, spacing 포함).
     static let tokenUsageRowHeight: CGFloat = 53
     /// AI 리밋 카드 높이(pt, spacing 포함 — v0.3.46). **제공자 수에 따라 자란다**: 별도 창을 접고 카드를
@@ -521,6 +535,88 @@ struct CheckMenuView: View {
         }
     }
 
+    /// 팝오버에 띄울 받은 **아잉 윷놀이** 초대(없으면 nil). 마작과 같은 규약: 스토어가 만료 · 내가 앉은 방을 걷은 목록만 읽는다.
+    private var yutBannerInvite: YutRoom? {
+        previewYutInvite ?? store.yut.visibleInvites.first
+    }
+
+    /// 배너 [참가]: 서버 참가 → 윷놀이 창 → 팝오버 닫기(창 먼저, 팝오버 나중 — 다른 게임과 같은 순서). 결과와 상관없이 창을 연다
+    /// (실패 까닭은 창 안내 줄이 말한다). 겹친 누름은 배너가 `isWorking` 으로 막는다.
+    private func joinYutInvite(_ room: YutRoom) {
+        let yut = store.yut
+        Task { @MainActor in
+            await yut.join(roomID: room.id)
+            yut.openWindow()
+            WindowTopAnchor.dismissMenuPopover()
+        }
+    }
+
+    /// 팝오버에 띄울 받은 **아잉 줄다리기** 신청(없으면 nil). 스토어가 만료 · 차단 · 내 판을 걷은 목록만 읽는다.
+    private var tugBannerInvite: TugInviteRow? {
+        previewTugInvite ?? store.tug.visibleInvites.first
+    }
+
+    /// 배너 [참가]: 서버 참가 → 줄다리기 창 → 팝오버 닫기(창 먼저, 팝오버 나중 — 다른 게임과 같은 순서). 결과와 상관없이 창을 연다
+    /// (실패 까닭은 창 안내 줄이 말한다). 겹친 누름은 배너가 `isWorking` 으로 막는다.
+    private func joinTugInvite(_ room: TugInviteRow) {
+        let tug = store.tug
+        Task { @MainActor in
+            await tug.respond(matchID: room.matchId, accept: true)
+            tug.openWindow()
+            WindowTopAnchor.dismissMenuPopover()
+        }
+    }
+
+    private func declineYutInvite(_ room: YutRoom) {
+        let yut = store.yut
+        Task { @MainActor in
+            await yut.decline(roomID: room.id)
+        }
+    }
+
+    private func openYutInvite(_ room: YutRoom) {
+        store.yut.openWindow()
+        WindowTopAnchor.dismissMenuPopover()
+    }
+
+    private func declineTugInvite(_ room: TugInviteRow) {
+        let tug = store.tug
+        Task { @MainActor in
+            await tug.respond(matchID: room.matchId, accept: false)
+        }
+    }
+
+    private func openTugInvite(_ room: TugInviteRow) {
+        store.tug.openWindow()
+        WindowTopAnchor.dismissMenuPopover()
+    }
+
+    @ViewBuilder
+    private var yutInviteBanner: some View {
+        if topBanner == .yutInvite, let room = yutBannerInvite {
+            YutInviteBanner(
+                room: room,
+                isBusy: store.yut.isWorking,
+                onJoin: { joinYutInvite(room) },
+                onDecline: { declineYutInvite(room) },
+                onOpen: { openYutInvite(room) }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var tugInviteBanner: some View {
+        if topBanner == .tugInvite, let room = tugBannerInvite {
+            TugInviteBanner(
+                room: room,
+                isBusy: store.tug.isWorking,
+                onJoin: { joinTugInvite(room) },
+                onDecline: { declineTugInvite(room) },
+                onOpen: { openTugInvite(room) }
+            )
+        }
+    }
+
     /// 받은 오목 신청 배너(v0.3.30 — 헤더 카드 아래 · 무소속 화면 맨 위). 그릴지는 `topBanner` 하나가 정한다 —
     /// 배너는 **한 번에 하나**라는 창 높이 예산(`TopBanner` 주석)은 자리가 옮겨 가도 그대로다.
     /// 남은 초는 배너 안의 **잎**(`GomokuInviteBannerCountdown`)만 읽는다 — 이 프로퍼티가 시계를 읽으면 팝오버 전체가 매초 돈다.
@@ -547,6 +643,8 @@ struct CheckMenuView: View {
         if store.isSignedIn, showsMahjongAwayBanner { return .mahjongAway }
         if store.isSignedIn, crossyDuelBannerInvite != nil { return .crossyDuelInvite }
         if store.isSignedIn, alkkagiBannerInvite != nil { return .alkkagiInvite }
+        if store.isSignedIn, yutBannerInvite != nil { return .yutInvite }
+        if store.isSignedIn, tugBannerInvite != nil { return .tugInvite }
         if store.isSignedIn, store.showsRetroBanner { return .retro }
         // 답장은 새 버전 안내보다 급하다(내가 쓴 글에 온 답이라 사람이 기다리고 있다).
         // 판정은 스토어가 끝내 둔 것을 읽기만 한다 — 위 경고 그대로, 여기서 시각을 비교하지 않는다.
@@ -572,6 +670,8 @@ struct CheckMenuView: View {
         case .mahjongAway: return Self.mahjongAwayBannerHeight
         case .crossyDuelInvite: return Self.crossyDuelInviteBannerHeight
         case .alkkagiInvite: return Self.alkkagiInviteBannerHeight
+        case .yutInvite: return Self.yutInviteBannerHeight
+        case .tugInvite: return Self.tugInviteBannerHeight
         case .retro: return Self.inlineBannerHeight
         // 회고와 같은 InlineActionBanner 한 줄이라 높이도 같다(배너는 동시에 하나뿐이므로 더하지 않는다).
         case .feedbackReply: return Self.inlineBannerHeight
@@ -668,15 +768,10 @@ struct CheckMenuView: View {
         // legacy 는 연필이 늘 있어(canEditSelectedGroupGoal 참) 지금 식 그대로다.
         let goalEditor = ((store.isEditingWeeklyGoal && store.canEditSelectedGroupGoal) || previewGoalEditing)
             ? Self.goalEditorHeight : 0
-        // 그룹 고르기 줄(그룹 개편 M4 — 현황 패널 위, 홈에서만). 그릴 때만 센다(짝 게이트 — `showsGroupSwitcherRow`).
-        let groupBar = showsGroupSwitcherRow ? GroupScreenBudget.switcherChromeHeight : 0
-        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupBar
-    }
-
-    /// 그룹 고르기 줄을 홈에 세우는가 — 그룹 화면 문이 열렸고 고른 그룹이 있으며 하위 패널이 닫혀 있을 때(그 자리는 패널이 쓴다).
-    /// 켜는 날 전(legacy)에는 언제나 거짓이라 지금 화면 · 예산이 그대로다.
-    private var showsGroupSwitcherRow: Bool {
-        !isSubPanelOpen && store.showsGroupSwitcher
+        // 그룹 고르기 줄(칩 줄)은 12-01 에 없앴다 — 팀 카드 첫 줄 이름 ▾ 목록이 대신한다(`GroupNamePickerButton`). 그려지는 것은 없지만
+        // 그룹 모드 홈의 팀원 목록 상한은 그때와 같게 둔다(`GroupScreenBudget.homeListReserve`) — 창이 그 줄만큼 짧아진다.
+        let groupHomeReserve = (!isSubPanelOpen && store.showsGroupSwitcher) ? GroupScreenBudget.homeListReserve : 0
+        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupHomeReserve
     }
 
     // 배너 표시용 버전 문자열("v" 접두 정규화). 실 감지가 없으면(미리보기) 폴백 버전으로 렌더한다.
@@ -847,6 +942,8 @@ struct CheckMenuView: View {
                     mahjongAwayBanner
                     crossyDuelInviteBanner
                     alkkagiInviteBanner
+                    yutInviteBanner
+                    tugInviteBanner
                     TeamlessPanel(store: store)
                     FooterBar(store: store)
                 }
@@ -885,6 +982,10 @@ struct CheckMenuView: View {
                     // 받은 1:1 길건너 신청도 **같은 자리**(테트리스와 같은 사정 — 창을 여는 길이 미니게임 창 사이드바 하나뿐이다).
                     crossyDuelInviteBanner
                     alkkagiInviteBanner
+                    // 받은 아잉 윷놀이 초대도 **같은 자리**(마작과 같은 사정 — 창을 여는 길이 사이드바 · 이 배너 · 말풍선뿐이다).
+                    yutInviteBanner
+                    // 받은 아잉 줄다리기 신청도 **같은 자리**(길건너와 같은 사정 — 창을 여는 길이 사이드바 · 이 배너 · 말풍선뿐이다).
+                    tugInviteBanner
                     // v0.2.47 — 자리 비움 [되돌리기] 배너는 없앴다. 최근 30분 안에 자동 마감된 내 세션은
                     // 사용자가 버튼을 누를 필요 없이 복귀가 감지되는 순간 스스로 재개된다
                     // (WorkTimerStore.canResumeRecentlyClosedSession → CheckOverlayController.nudgeAutoStart).
@@ -1061,7 +1162,11 @@ struct CheckMenuView: View {
                             // 메뉴바 빨간 점은 이 값을 읽지 않는다(메시지만 — `hasUnreadMessages`).
                             unreadPokePeerIDs: store.unreadPokePeerIDs,
                             // [모두 읽음] — 이력을 한 번 새로 받고 안 읽은 대화마다 읽음 경계를 올린다(`markAllConversationsRead`).
-                            onMarkAllRead: { store.markAllConversationsRead() },
+                            // 대화방 몫(12-01)도 함께 — 안 읽은 글이 있는 방마다 읽음 커서를 마지막 글까지.
+                            onMarkAllRead: {
+                                store.markAllConversationsRead()
+                                store.markAllGroupChatRoomsRead()
+                            },
                             messageNotice: store.messageNotice,
                             // 큐의 맨 앞 = 아직 사용자에게 보여 주지 않은 가장 오래된 1건.
                             // ⚠︎ 말풍선(오버레이 담당)이 consumeCurrentMessage 로 큐를 밀면 이 자리도 함께 비워진다.
@@ -1076,6 +1181,8 @@ struct CheckMenuView: View {
                             presenceFilter: store.pokePresenceFilter,
                             onSelectPresenceFilter: { store.selectPokePresenceFilter($0) },
                             // 이름 찾기 칸의 처음 글자. 앱은 늘 빈 칸으로 연다(패널을 닫으면 검색어도 사라진다).
+                            groupRooms: store.groupChatRoomRows,
+                            onOpenGroupRoom: { teamID in Task { @MainActor in await store.openGroupChatFromPoke(teamID: teamID) } },
                             searchDraft: previewPokeSearchQuery ?? ""
                         )
                     } else if store.isUltraPanelVisible {
@@ -1094,6 +1201,8 @@ struct CheckMenuView: View {
                         // 목록 패널이라 다른 목록과 **같은 창 높이 예산**을 받는다(배너 · 목표 편집이 얹히면 줄이 스크롤로 밀린다).
                         MissionPanel(
                             missions: store.missions,
+                            // 크리스마스 이벤트 묶음(맨 위 — 응답의 `event_missions`, 기간 밖 · 옛 서버면 []).
+                            eventMissions: store.eventMissionRows,
                             // 일일 미션 6줄(v0.3.64 — 응답의 `daily`, 하루가 끝났으면 새 날의 모양). nil 이면 6줄만 감춘다(3시간 줄은 남는다).
                             dailyMissions: store.dailyMissionRows,
                             weeklyWork: store.weeklyWork,
@@ -1124,7 +1233,11 @@ struct CheckMenuView: View {
                                 claimCharacter: { store.claimCharacterMission(key: $0) },
                                 // 묶음 머리 [모두 받기](제보 11-17) — 키 없는 받기 = 그 묶음의 받을 것 전부(누적은 루비 미션만).
                                 claimAllAchievements: { store.claimAchievement(key: nil) },
-                                claimAllDaily: { store.claimDailyMission(key: nil) }
+                                claimAllDaily: { store.claimDailyMission(key: nil) },
+                                // 이벤트 미션 받기(크리스마스 근무 미션 → 순록 아잉이 · `event_mission_claim`). 떠 있음 · 실패 안내는 따로 센다.
+                                claimEvent: { store.claimEventMission(key: $0) },
+                                eventInFlightKeys: store.eventMissionClaimsInFlight,
+                                eventFailures: store.eventMissionClaimFailures
                             ),
                             // 미션 화면이 떠 있으니 이 sync 가 도전 미션도 다시 묻는다(`achievementsReason(forWallet:)`).
                             onRetry: { store.syncUltraWallet(reason: .panelOpen) },
@@ -1211,7 +1324,8 @@ struct CheckMenuView: View {
                             store: store,
                             extraChromeHeight: listExtraChromeHeight,
                             clipsOverflowInsteadOfScroll: previewClipsOverflowList,
-                            onBack: { store.closeGroupPanel() }
+                            // 콕 찌르기 목록에서 연 대화방이면 [뒤로]가 그 목록으로(12-01) — 아니면 지금처럼 홈.
+                            onBack: { store.backFromGroupPanel() }
                         )
                         .environment(\.groupPlainFieldPreview, previewPlainTextEditors)
                     } else if let question = store.pendingAccountQuestion {
@@ -1223,17 +1337,15 @@ struct CheckMenuView: View {
                         // 근무 단추는 위 헤더 카드에 그대로 있다(막지 않는다).
                         PersonalHomeCard(store: store)
                     } else {
-                        // 그룹 고르기 칩(PR-03 — 처음 든 그룹 먼저). 켜는 날 전엔 서지 않는다(`showsGroupSwitcherRow`).
-                        if showsGroupSwitcherRow {
-                            GroupSwitcherBar(store: store)
-                        }
+                        // 그룹 고르기는 팀 카드 첫 줄의 이름 ▾ 목록이다(12-01 — 칩 줄을 없앴다). 켜는 날 전엔 ▾ 가 없다(`showsGroupSwitcher`).
                         // store 를 통째로 내려보내 초단위(displayNow) 의존을 잎 뷰로 격리한다 — TeamPanel 본체는
                         // displayNow 를 읽지 않으므로 매초 재정렬/재계산이 사라진다.
                         TeamPanel(
                             store: store,
                             previewCodeRevealed: previewOwnerCodeRevealed,
                             extraChromeHeight: listExtraChromeHeight,
-                            clipsOverflowInsteadOfScroll: previewClipsOverflowList
+                            clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                            previewGroupPickerOpen: previewGroupPickerOpen
                         )
                     }
                     // 푸터는 **본문 열 바닥에 선다**(v0.3.56). 레일이 [미션] 칸으로 여덟 칸이 되면서 레일만으로 432pt 라
@@ -1629,13 +1741,22 @@ struct MenuBarStatusLabel: View {
     /// 소스 계약 시험(V03xxAlkkagiWiringTests)이 함께 잰다.
     var hasAlkkagiInvite: Bool = false
 
+    /// 받은 **아잉 윷놀이** 초대가 있다. 같은 사정이고 같은 이유로 **맨 뒤에 선언**한다 — 짝(앱 인자 · 이 칸 · `dotReasons`)을
+    /// 소스 계약 시험(V03xxYutWiringTests)이 함께 잰다.
+    var hasYutInvite: Bool = false
+    /// 받은 **아잉 줄다리기** 신청이 있다. 같은 사정이고 같은 이유로 **맨 뒤에 선언**한다 — 짝(앱 인자 · 이 칸 · `dotReasons`)을
+    /// 소스 계약 시험(V03xxTugWiringTests)이 함께 잰다.
+    var hasTugInvite: Bool = false
+
     /// 점을 켜는 사유들(순수 값). 비어 있으면 점이 없다.
     var dotReasons: MenuBarDotReasons {
         MenuBarDotReasons(
             unreadMessages: hasUnreadMessages, gomokuInvite: hasGomokuInvite, updateAvailable: updateAvailable,
             openReports: hasOpenReports, chessInvite: hasChessInvite, tetrisInvite: hasTetrisInvite,
             rummyInvite: hasRummyInvite, reversiInvite: hasReversiInvite, mahjongInvite: hasMahjongInvite,
-            mahjongAway: hasMahjongAway, crossyDuelInvite: hasCrossyDuelInvite, alkkagiInvite: hasAlkkagiInvite
+            mahjongAway: hasMahjongAway, crossyDuelInvite: hasCrossyDuelInvite, alkkagiInvite: hasAlkkagiInvite,
+            yutInvite: hasYutInvite,
+            tugInvite: hasTugInvite
         )
     }
 
@@ -1778,6 +1899,10 @@ struct MenuBarDotReasons: Equatable, Sendable {
     var crossyDuelInvite: Bool = false
     /// 받은 1:1 알까기 신청이 있다. 같은 이유로 **맨 뒤에 선언**한다(기존 멤버와이즈 호출 보호).
     var alkkagiInvite: Bool = false
+    /// 받은 아잉 윷놀이 초대가 있다. 같은 이유로 **맨 뒤에 선언**한다(기존 멤버와이즈 호출 보호).
+    var yutInvite: Bool = false
+    /// 받은 아잉 줄다리기 신청이 있다. 같은 이유로 **맨 뒤에 선언**한다(기존 멤버와이즈 호출 보호).
+    var tugInvite: Bool = false
 
     static let unreadMessagesText = "새 메시지"
     static let gomokuInviteText = "오목 신청"
@@ -1789,11 +1914,15 @@ struct MenuBarDotReasons: Equatable, Sendable {
     static let mahjongAwayText = MahjongInviteText.awayDotReason
     static let crossyDuelInviteText = CrossyDuelText.dotReason
     static let alkkagiInviteText = AlkkagiText.dotReason
+    static let yutInviteText = YutInviteText.dotReason
+    static let tugInviteText = TugInviteText.dotReason
     static let openReportsText = "처리할 신고"
 
     var isEmpty: Bool {
         !unreadMessages && !gomokuInvite && !chessInvite && !tetrisInvite && !rummyInvite && !reversiInvite && !updateAvailable
             && !openReports && !mahjongInvite && !mahjongAway && !crossyDuelInvite && !alkkagiInvite
+            && !yutInvite
+            && !tugInvite
     }
 
     /// 켜진 사유들의 문구(순서 고정). 하나도 없으면 nil — 점이 없으니 설명할 것도 없다.
@@ -1816,6 +1945,10 @@ struct MenuBarDotReasons: Equatable, Sendable {
         if crossyDuelInvite { parts.append(Self.crossyDuelInviteText) }
         // 1:1 알까기 신청은 길건너 뒤다(팝오버 배너 · 사이드바와 같은 순서).
         if alkkagiInvite { parts.append(Self.alkkagiInviteText) }
+        // 아잉 윷놀이 초대(방 TTL 10분)는 알까기 뒤다(팝오버 배너 · 사이드바와 같은 순서).
+        if yutInvite { parts.append(Self.yutInviteText) }
+        // 아잉 줄다리기 신청(1분)는 알까기 뒤다(팝오버 배너 · 사이드바와 같은 순서).
+        if tugInvite { parts.append(Self.tugInviteText) }
         // 신고는 업데이트보다 급하다(24시간 약속) — 사람이 기다리는 두 사유 다음, 앱 업데이트 앞.
         if openReports { parts.append(Self.openReportsText) }
         if updateAvailable { parts.append(MenuBarStatusLabel.updateDotAccessibilityDescription) }
@@ -2471,19 +2604,26 @@ private struct TeamPanel: View {
 
     // 키 버튼으로 토글하는 참여코드 인라인 노출 상태. 스냅샷은 previewCodeRevealed 로 시드된다.
     @State private var showsInviteCode: Bool
+    // 그룹 고르기 목록(이름 ▾ — 12-01)이 펼쳐져 있는가. 스냅샷은 previewGroupPickerOpen 으로 시드된다.
+    @State private var groupPickerOpen: Bool
 
     init(
         store: WorkTimerStore,
         previewCodeRevealed: Bool = false,
         extraChromeHeight: CGFloat = 0,
-        clipsOverflowInsteadOfScroll: Bool = false
+        clipsOverflowInsteadOfScroll: Bool = false,
+        previewGroupPickerOpen: Bool = false
     ) {
         self.store = store
         self.previewCodeRevealed = previewCodeRevealed
         self.extraChromeHeight = extraChromeHeight
         self.clipsOverflowInsteadOfScroll = clipsOverflowInsteadOfScroll
         _showsInviteCode = State(initialValue: previewCodeRevealed)
+        _groupPickerOpen = State(initialValue: previewGroupPickerOpen)
     }
+
+    /// 그룹 모드 홈이면 이름이 그룹 고르기 단추(▾)이고 첫 줄 오른쪽에 [대화방] · [설정]이 선다(12-01). legacy 는 지금 그대로.
+    private var showsGroupPicker: Bool { store.showsGroupSwitcher }
 
     // 참여코드를 보유(소속 팀원이면 로드됨)했을 때 키 버튼/인라인 행을 노출한다 — owner 뿐 아니라 팀원 누구나.
     // 그룹 모드에서는 이 칸이 고른 그룹의 초대 코드 거울이다(꺼낼 수 있는 사람에게만 값이 온다 — 계약 §3-2).
@@ -2503,12 +2643,17 @@ private struct TeamPanel: View {
             // v0.2.11 정정: 장식용 person.2.fill 아이콘(25pt)을 걷어내고 개인용 '내 기록' 버튼은 헤더 카드(내 근무 박스)로
             // 옮겨, 팀 이름이 v0.2.10 보다 넓은 폭을 되찾았다. 남는 버튼은 전부 팀/전체 화면 전환용이다.
             HStack(spacing: 8) {
-                Text(store.teamName)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(1)
-                    // 그래도 긴 이름(공백 포함 8자 이상)은 잘리기 전에 먼저 줄여 본다 — 말줄임보다 식별이 우선.
-                    .minimumScaleFactor(0.75)
+                if showsGroupPicker {
+                    // 그룹 이름 = 그룹 고르기(12-01 대표 "밑에 소마 라고 나와있는 부분이 그냥 그룹 선택창이 되게끔"). 누르면 아래로 목록.
+                    GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen)
+                } else {
+                    Text(store.teamName)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                        .lineLimit(1)
+                        // 그래도 긴 이름(공백 포함 8자 이상)은 잘리기 전에 먼저 줄여 본다 — 말줄임보다 식별이 우선.
+                        .minimumScaleFactor(0.75)
+                }
                 Spacer(minLength: 6)
                 // "N명 근무중" 카운트는 presence(now:) 파생이라 잎 뷰로 격리(본체가 매초 무효화되지 않게).
                 TeamWorkingCountChip(store: store)
@@ -2520,6 +2665,10 @@ private struct TeamPanel: View {
                     ) {
                         showsInviteCode.toggle()
                     }
+                }
+                // 지난 그룹 칩 줄 오른쪽 [대화방] · [설정](12-01 — 칩 줄을 없애며 여기로). [+] 는 이름 ▾ 목록 맨 아래 '+ 그룹'.
+                if showsGroupPicker {
+                    GroupCardHeaderButtons(store: store)
                 }
                 // 2026-09-10 — [콕찌르기]·[팀별 현황]은 오른쪽 세로 레일로 옮겼다(둘 다 화면 이동).
                 // **참여코드 키만 남는다**: 그건 이 카드가 말하는 팀의 코드를 여는 맥락 버튼이라,
@@ -2539,6 +2688,30 @@ private struct TeamPanel: View {
             memberList
         }
         .padding(12)
+        // 그룹 고르기 목록(12-01) — 카드 위에 겹쳐 이름 바로 아래로 펼친다(창을 새로 띄우지 않는다). 목록 밖 어디를 눌러도 접힌다
+        // (투명 덮개가 카드 전체를 받는다 — 이름 ▾ 를 다시 눌러도 덮개가 받아 접힌다). 카드 높이 · 창 높이는 그대로다.
+        .overlay(alignment: .topLeading) {
+            if showsGroupPicker, groupPickerOpen {
+                ZStack(alignment: .topLeading) {
+                    Color.black.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .onTapGesture { groupPickerOpen = false }
+                    GroupPickerList(
+                        entries: store.groupPickerEntries,
+                        onPick: { teamID in
+                            groupPickerOpen = false
+                            Task { @MainActor in await store.pickGroupFromPicker(teamID) }
+                        },
+                        onAdd: {
+                            groupPickerOpen = false
+                            store.openGroupHubFromPicker()
+                        }
+                    )
+                    .padding(.top, GroupPickerLayout.topOffset)
+                    .padding(.leading, 8)
+                }
+            }
+        }
         // 팀 카드 높이는 콘텐츠(멤버 리스트 포함)에 맞춘다 — 팝오버를 키우는 채우기는 없다. 다만 레일이 창 높이를 정하는
         // 짧은 화면(0~1인 팀)에서는 남는 자리를 **바탕만** 받아 푸터 바로 위까지 닿는다(v0.3.56 — `pagePanelStyle` 주석).
         .pagePanelStyle()
@@ -4165,6 +4338,9 @@ private struct PokePanel: View {
     // 렌더 시험이 칸마다 그릴 수 있게. 시계를 안 읽는 값이라 잎으로 가둘 이유가 없다. 기본값(전체)이면 거르는 것이 없다.
     var presenceFilter: PokePresenceFilter = .all
     var onSelectPresenceFilter: (PokePresenceFilter) -> Void = { _ in }
+    // 맨 위 '그룹 대화방' 묶음(12-01 대표 "단체방도 콕/메세지 창으로 위치하게"). 비면 묶음을 세우지 않는다(켜는 날 전 · 개인 · legacy 그대로).
+    var groupRooms: [GroupChatRoomRow] = []
+    var onOpenGroupRoom: (String) -> Void = { _ in }
 
     // 이름 찾기(2026-11-10 제보 "콕 찌르기에서 검색기능있으면 좋겠어요"). 패널이 내려가면 함께 사라진다 — 다시 열면 빈 칸.
     // ★ `private` 을 붙이지 마라: 이 둘이 private 이면 멤버와이즈 init 이 private 이 되어 CheckMenuView 가 이 패널을 못 만든다.
@@ -4200,8 +4376,13 @@ private struct PokePanel: View {
             maxVisibleRows: Self.maxVisibleRows,
             rowHeight: Self.rowHeight,
             rowSpacing: Self.rowSpacing,
-            extraChromeHeight: extraChromeHeight + receiptStripHeight + searchRowHeight
+            extraChromeHeight: extraChromeHeight + receiptStripHeight + searchRowHeight + groupRoomsHeight
         )
+    }
+
+    /// '그룹 대화방' 묶음이 먹는 높이(묶음 + 바깥 VStack 간격 12). 받은 메시지 줄과 같은 이유로 사람 줄 예산에서 뺀다.
+    private var groupRoomsHeight: CGFloat {
+        groupRooms.isEmpty ? 0 : GroupChatRoomsLayout.height(rowCount: groupRooms.count) + 12
     }
 
     /// 이름 찾기 칸이 먹는 높이(칸 + 바깥 VStack 간격 12). 목록이 비면 칸을 세우지 않으므로 0 이다.
@@ -4249,7 +4430,8 @@ private struct PokePanel: View {
                 )
                 // 안 읽은 대화가 있으면 안내 글자 자리에 [모두 읽음](2026-11-10 대표 결정 — 찌르기까지 한 번에). **같은 자리 · 더 좁다**
                 // (`PokeTitleRowWidthBudget.markAllReadWidth` ≤ 가장 긴 안내 글자) — 머리 줄 폭 · 패널 높이가 그대로다.
-                if !unreadMessagePeerIDs.isEmpty || !unreadPokePeerIDs.isEmpty {
+                // 대화방(12-01)에 안 읽은 글이 있어도 선다 — 1:1 · 찌르기 · 대화방을 한 번에(아이폰 메시지 탭 [모두 읽음]과 같은 범위).
+                if !unreadMessagePeerIDs.isEmpty || !unreadPokePeerIDs.isEmpty || groupRooms.contains(where: { $0.unread > 0 }) {
                     PokeMarkAllReadButton(action: onMarkAllRead)
                 } else {
                     // 발견성 문구는 그대로 산다. 0일 때만 "상점에서 사기"로 갈아 끼워 **획득 경로**를 말한다.
@@ -4264,6 +4446,11 @@ private struct PokePanel: View {
                 }
             }
             PanelDivider()
+            // 그룹 대화방(12-01) — 맨 위 고정 묶음. 1:1 대화를 여는 이 목록에서 단체방에도 들어간다(아이폰 메시지 탭 맨 위 묶음과 같은 줄).
+            if !groupRooms.isEmpty {
+                GroupChatRoomsSection(rows: groupRooms, clock: clock, onOpen: onOpenGroupRoom,
+                                      clipsOverflow: clipsOverflowInsteadOfScroll)
+            }
             // 최근 받은 메시지 1건. 목록 위·안내줄 위다 — 남이 나에게 한 말이 내가 하려던 일보다 먼저 눈에 든다.
             // "방금/N분 전"은 시계를 읽는다 — 잎으로 가둬 매초 다시 그리는 것이 이 한 줄이 되게 한다.
             if let latestMessage {
@@ -5793,6 +5980,8 @@ enum MissionPanelCopy {
 ///   스크롤 창 높이(`capHeight`)는 그대로다 — 묶음 머리는 **스크롤 내용**의 높이에만 더해진다(`contentHeight`). 창이 안 자란다.
 private struct MissionPanel: View {
     let missions: [MissionProgress]
+    /// 크리스마스 이벤트 줄(서버 `event_missions` — 기간 12-14 ~ 받기 마감 01-01 KST 동안만). 비면 묶음째 안 그린다(간격도 없다).
+    var eventMissions: [EventMission] = []
     /// 일일 미션 줄(v0.3.64 — 서버 `daily`, 하루가 끝난 응답이면 새 날의 모양). **nil = 감춘다**(옛 서버 · 404 · 해석 실패 · 아직 모름).
     var dailyMissions: [DailyMissionStatus.Mission]? = nil
     /// 이번 주 누적 근무 보상(v0.3.55). nil 이거나 줄을 그릴 만큼 모르면(`gauge == nil`) 줄을 **안 그린다** — 함수가 없는
@@ -5879,12 +6068,14 @@ private struct MissionPanel: View {
 
     /// 스크롤 **내용**의 높이(v0.3.64 — 세 묶음). 그리기와 같은 셈이다: 일일 머리 + 일일 줄(3시간 · 그 밖의 미션 줄 · 서버 일일 줄) +
     /// 안내줄 + 주간 묶음(머리 + 줄) + 누적 절. 창 높이를 정하는 것은 이 값이 아니라 `capHeight`(예전 줄 상한)다 — 넘치면 스크롤이다.
+    /// 크리스마스 이벤트 묶음(맨 위)도 센다 — 묶음 + 뒤 간격(`EventMissionSectionLayout`). 줄이 없으면 0.
     static func contentHeight(missionRowCount: Int, dailyRowCount: Int, hasNotice: Bool, hasWeekly: Bool,
-                              achievementSection: AchievementSectionState) -> CGFloat {
+                              achievementSection: AchievementSectionState, eventRowCount: Int = 0) -> CGFloat {
         let groupHeader = MissionGroupLayout.headerHeight + rowSpacing
         let dailyRows = max(1, missionRowCount) + dailyRowCount
         let weekly = hasWeekly ? rowSpacing + groupHeader + rowHeight : 0
-        return groupHeader + listContentHeight(rowCount: dailyRows) + (hasNotice ? noticeStripHeight : 0)
+        return EventMissionSectionLayout.height(rowCount: eventRowCount)
+            + groupHeader + listContentHeight(rowCount: dailyRows) + (hasNotice ? noticeStripHeight : 0)
             + weekly + AchievementSectionLayout.height(achievementSection)
     }
 
@@ -5897,8 +6088,12 @@ private struct MissionPanel: View {
         // 묶음 머리 · 일일 줄 · 주간 줄 · 누적 절도 같은 셈에 든다 — 빼고 세면 스크롤로 넘어가야 할 높이를 펼쳐 창이 자란다.
         let contentHeight = Self.contentHeight(missionRowCount: missions.count, dailyRowCount: daily.count,
                                                hasNotice: noticeHeight > 0, hasWeekly: weeklyRow != nil,
-                                               achievementSection: achievementSection)
+                                               achievementSection: achievementSection, eventRowCount: eventMissions.count)
         let rows = VStack(spacing: Self.rowSpacing) {
+            // ── 크리스마스 이벤트(맨 위) — 서버가 항목을 줄 때만(기간 밖 · 옛 서버면 묶음째 없다 · 간격도 없다) ──
+            if !eventMissions.isEmpty {
+                EventMissionSectionView(rows: eventMissions)
+            }
             // ── 일일 미션(v0.3.64) — 머리 · 3시간 줄 · 안내줄 · 서버 일일 줄 ──
             MissionGroupHeader(title: DailyMissionCopy.sectionTitle, note: DailyMissionCopy.resetNote,
                                pendingCount: dailyClaimableCount,
@@ -6241,7 +6436,8 @@ private struct PokeEntryIconButton: View {
         // 안 읽은 메시지(v0.3.30). 메시지를 여는 문이 이 칸 → 목록 행 말풍선이라, 점이 목록 행에만 있으면 팝오버를 열어도
         // 이 칸을 누르기 전에는 아무 말이 없다. 시계를 읽는 값이 아니지만 **여기(잎)에서 읽는다** — 레일 본체가 읽으면
         // 메시지가 올 때마다 레일 여섯 칸이 통째로 다시 그려진다(값이 바뀌는 칸은 이 하나뿐이다).
-        let unread = store.hasUnreadMessages
+        // 12-01: 알림을 켠 그룹 대화방의 안 읽은 글도 센다 — 대화방 입구가 이 칸(콕 찌르기 목록 맨 위 묶음)으로 왔다.
+        let unread = store.hasUnreadMessages || store.hasUnreadGroupChatRooms
         CheckMenuRailButton(
             icon: "hand.point.right.fill",
             // 2026-09-17 사용자: "콕찌르기 버튼 이름을 콕 / 메시지로 — 메시지 기능 있다는 게 하나도 안 드러난다".

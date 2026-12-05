@@ -31,6 +31,9 @@ private enum RSB {
     static var viewportBottom: CGFloat { duelRowsTop + layout.sidebarDuelViewportHeight }
     /// 끝까지 내렸을 때의 스크롤 거리 = 줄 + 꼬리 − 칸.
     static var maxScroll: CGFloat { layout.sidebarDuelRowsHeight + layout.sidebarDuelFadeHeight - layout.sidebarDuelViewportHeight }
+    /// 아홉째(아잉 윷놀이) · 열째 문(아잉 줄다리기)이 붙은 뒤로 끝까지 내리면 다섯째 문이 칸 위로 넘어간다 — 다섯째를 흐림 위에 온전히 세우는
+    /// 자리는 끝에서 두 줄 덜 내린 곳(여덟 문일 때의 끝)이다.
+    static var fifthDoorScroll: CGFloat { maxScroll - 2 * (layout.sidebarRowHeight + layout.sidebarRowSpacing) }
     /// 다섯째(아잉 뒤집기) 문 신청이 오면 굴러가는 거리 — 그 줄 바닥이 칸 바닥에 닿을 만큼만(`scrollTo(door, anchor: nil)`, 마지막 문이 아니다).
     static var reversiRevealScroll: CGFloat {
         5 * layout.sidebarRowHeight + 4 * layout.sidebarRowSpacing - layout.sidebarDuelViewportHeight
@@ -225,14 +228,14 @@ struct V03xxReversiSidebarTests {
         #expect(RSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(RSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 알까기는 맨 아래 여덟째다. 기존 문 순서는 그대로다.
-        #expect(RSB.layout.sidebarDuelRows == 8)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
+        #expect(RSB.layout.sidebarDuelRows == 10)
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug])
 
         let inner = RSB.windowHeight - RSB.layout.contentPadding * 2
         #expect(inner == 442 && RSB.layout.sidebarInnerHeight == inner)
         // 같이 하기 칸 = 남은 자리(202), 줄 여덟(364)은 그보다 길어 칸 안에서 스크롤된다.
         #expect(RSB.layout.sidebarDuelViewportHeight == 202)
-        #expect(RSB.layout.sidebarDuelRowsHeight == 364)
+        #expect(RSB.layout.sidebarDuelRowsHeight == 456)
         #expect(RSB.layout.sidebarDuelScrolls)
         #expect(RSB.layout.sidebarContentHeight == inner, "사이드바 합 \(RSB.layout.sidebarContentHeight) 이 안쪽 높이와 다르다")
         #expect(RSB.viewportBottom == RSB.innerBottom)
@@ -241,8 +244,8 @@ struct V03xxReversiSidebarTests {
         let fifthRowTop = RSB.duelRowsTop + 4 * (RSB.layout.sidebarRowHeight + RSB.layout.sidebarRowSpacing)
         #expect(fifthRowTop < RSB.viewportBottom && fifthRowTop + RSB.layout.sidebarRowHeight > RSB.viewportBottom)
         // 끝까지 내리면 마지막(여덟째) 문 전체가 흐림 위에 선다. 다섯째는 그보다 138 위다.
-        #expect(RSB.maxScroll == 178)
-        let lastRowTop = fifthRowTop + 3 * (RSB.layout.sidebarRowHeight + RSB.layout.sidebarRowSpacing)
+        #expect(RSB.maxScroll == 270 && RSB.fifthDoorScroll == 178)
+        let lastRowTop = fifthRowTop + 5 * (RSB.layout.sidebarRowHeight + RSB.layout.sidebarRowSpacing)
         #expect(lastRowTop - RSB.maxScroll + RSB.layout.sidebarRowHeight == RSB.viewportBottom - RSB.layout.sidebarDuelFadeHeight)
         // 아잉 뒤집기 신청이면 그 줄만 칸 바닥까지 최소로 굴린다(마지막 문이 아니라 꼬리까지 내리지 않는다).
         #expect(RSB.reversiRevealScroll == 24)
@@ -303,19 +306,19 @@ struct V03xxReversiSidebarTests {
         #expect(rsbInk(top, in: strip, rsbGreen).count == 0, "실제 칸이 창 바닥 아래로 넘쳐 그린다")
 
         // 끝까지 내린다 → 다섯째 문이 흐림 위에 온전히, 첫째 문은 칸 위로 사라진다(정말 굴렀다는 증거 — 기준선).
-        rsbScroll(scrollView, to: RSB.maxScroll)
+        rsbScroll(scrollView, to: RSB.fifthDoorScroll)
         rsbSpin(0.15)
-        #expect(abs(rsbScrolled(scrollView) - RSB.maxScroll) < 0.5, "끝까지 내렸는데 \(rsbScrolled(scrollView)) 만 굴렀다")
+        #expect(abs(rsbScrolled(scrollView) - RSB.fifthDoorScroll) < 0.5, "내렸는데 \(rsbScrolled(scrollView)) 만 굴렀다")
         let bottom = try rsbHostBitmap(host)
         rsbSave(bottom, "minigame-sidebar-duel-scroll-live-bottom")
-        let fifth = rsbInk(bottom, in: RSB.duelTile(4, scrolled: RSB.maxScroll), rsbGreen)
+        let fifth = rsbInk(bottom, in: RSB.duelTile(4, scrolled: RSB.fifthDoorScroll), rsbGreen)
         print("[사이드바] 끝까지 내린 다섯째 타일 초록 \(fifth.count)px · 상자 \(fifth.box)")
         #expect(fifth.count > 20, "끝까지 내려도 다섯째 문(아잉 뒤집기)이 안 보인다")
         #expect(fifth.box.maxY <= RSB.viewportBottom - RSB.layout.sidebarDuelFadeHeight, "다섯째 문이 흐림 밑에 깔린다")
-        let firstGone = rsbInk(bottom, in: RSB.duelTile(0, scrolled: RSB.maxScroll), rsbGreen).count
+        let firstGone = rsbInk(bottom, in: RSB.duelTile(0, scrolled: RSB.fifthDoorScroll), rsbGreen).count
         #expect(firstGone == 0, "끝까지 내렸는데 첫째 문 자리(칸 위)에 초록이 \(firstGone)px — 칸이 위를 자르지 않는다")
         // 같은 자리(끝까지 내렸을 때 다섯째 타일이 서는 곳)가 맨 위 그림에서는 다른 것(큐브 문 아래쪽 · 줄 사이)을 그린다.
-        let spot = RSB.duelTile(4, scrolled: RSB.maxScroll)
+        let spot = RSB.duelTile(4, scrolled: RSB.fifthDoorScroll)
         let changed = rsbMaxDifference(top, spot, bottom, spot)
         print("[사이드바] 다섯째 자리 맨 위 ↔ 끝 그림 최대 차 \(changed)")
         #expect(changed > 60, "맨 위 그림과 끝 그림의 다섯째 자리가 갈리지 않는다 — 스크롤이 그림을 안 바꾼다(최대 차 \(changed))")
@@ -384,6 +387,8 @@ struct V03xxReversiSidebarTests {
             case .reversi: invites.reversi = true
             case .mahjong: invites.mahjong = true
             case .crossyDuel: invites.crossyDuel = true
+            case .yut: invites.yut = true
+            case .tug: invites.tug = true
             case .alkkagi:
                 #expect(!invites[door])
                 #expect(MiniGameDuelInvites.scrollTarget(from: none, to: invites) == nil)
@@ -408,11 +413,13 @@ struct V03xxReversiSidebarTests {
             "MiniGameReversiEntryButton(hasInvite: invites.reversi) { onReversi() } ",
             "MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() } ",
             "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() } ",
-            "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } }",
+            "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } ",
+            "MiniGameYutEntryButton(hasInvite: invites.yut) { onYut() } ",
+            "MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() } }",
         ].joined()
         #expect(panel.contains(order), "기존 같이 하기 문 뒤에 알까기가 마지막으로 서지 않았다")
         // 줄 순서와 저절로 굴리기의 자리표 순서가 같은 목록이다(선언은 합칠 때 다른 파일로 옮겨 가므로 글자가 아니라 값으로 잰다).
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi],
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug],
                 "문 목록 순서가 줄 순서와 다르다")
 
         let alone = CGRect(x: 6, y: (RSB.layout.sidebarRowHeight - RSB.layout.sidebarIconSize) / 2,
@@ -435,7 +442,7 @@ struct V03xxReversiSidebarTests {
         let (window, host) = rsbMount(RSB.sidebar(clips: false), width: RSB.layout.sidebarWidth, height: RSB.windowHeight)
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(rsbFirstSubview(of: host, NSScrollView.self))
-        rsbScroll(scrollView, to: RSB.maxScroll)
+        rsbScroll(scrollView, to: RSB.fifthDoorScroll)
         rsbSpin(0.15)
         let bottom = try rsbHostBitmap(host)
         func hostDoor(_ door: some View) throws -> NSBitmapImageRep {
@@ -445,7 +452,7 @@ struct V03xxReversiSidebarTests {
         }
         let reversi = try hostDoor(MiniGameReversiEntryButton {})
         let rummy = try hostDoor(MiniGameRummyEntryButton {})
-        let fifth = RSB.duelTile(4, scrolled: RSB.maxScroll)
+        let fifth = RSB.duelTile(4, scrolled: RSB.fifthDoorScroll)
         let same = rsbMaxDifference(bottom, fifth, reversi, alone)
         print("[사이드바] 다섯째 자리 ↔ 아잉 뒤집기 문 단독: 최대 차 \(same)")
         #expect(same <= 40, "다섯째 자리에 아잉 뒤집기 문이 아닌 것이 그려졌다(최대 차 \(same))")

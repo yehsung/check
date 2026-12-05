@@ -64,9 +64,12 @@ test('②-1 고지 문장 — 지워지는 것(앱 MeText.deleteAccountItems · 
   const also = listBlock('ALSO');
   assert.ok(also.includes('진행 중이던 오목·체스·테트리스·아잉 뒤집기·1:1 길건너·1:1 알까기 대국은 지우기 전에 내가 진 것으로 끝내요'), '1:1 대국 정산(폰 1.0.18 — 1:1 길건너 · 1:1 알까기 포함)');
   assert.ok(also.includes('진행 중이던 아잉 큐브 판은 내가 기권한 것으로 끝내고'), '아잉 큐브 기권 정리(delete_my_account 의 rummy 절)');
-  assert.ok(also.includes('나 혼자 남아 있던 팀은 함께 지워져요'), '혼자 남은 팀');
+  assert.ok(also.includes('내가 그룹장인 그룹은 부그룹장이나 다른 사람에게 그룹장이 넘어가요'), '그룹장 자동 승계(GR-11)');
+  assert.ok(also.includes('나 혼자뿐인 그룹은 함께 지워져요'), '혼자뿐인 그룹');
   assert.ok(also.includes('차단 기록은 내가 한 것도, 남이 나를 차단한 것도 함께 지워져요'), '차단 기록');
-  assert.ok(also.includes('다른 사람이 받은 메시지 중 내가 보낸 것도 함께 지워져요'), '보낸 메시지');
+  // 보낸 메시지는 지워지지 않고 받은 사람 쪽에 '탈퇴한 사용자'로 한 달(MV-06) — '남는 것'에 밝힌다.
+  assert.ok(listBlock('KEPT').includes("'탈퇴한 사용자'로 바뀌어 한 달 동안 남았다가 지워져요"), '탈퇴자 메시지 한 달');
+  assert.equal(also.includes('내가 보낸 것도 함께 지워져요'), false, '옛 문장(보낸 메시지 함께 삭제) 없음');
   // 남는 것(MeText.deleteAccountFeedbackNote 의 웹 판 — 신고도 같은 set null).
   assert.ok(listBlock('KEPT').includes('보낸 제보와 신고는 작성자 없이 내용만 남아요'), '제보·신고는 익명으로 남음');
   // 되돌릴 수 없음 — 체크박스 문구(흐름 섬)와 따로, 페이지 머리 문단에도(설정이 없어 폼이 안 뜰 때도 보이게).
@@ -91,32 +94,35 @@ function privacyBlock(start: string): string {
   return rest.slice(0, end < 0 ? undefined : end).join('\n');
 }
 
-test('②-3 대국 게임 이름 — 처리방침과 이 페이지가 같은 게임을 말한다(지워지는 것 · 진행 중 판 정리)', () => {
+test('②-3 대국 게임 이름 — 처리방침과 이 페이지가 같은 갈래로 말한다(지워지는 것 · 진행 중 판 정리)', () => {
   const deleted = listBlock('DELETED');
   const also = listBlock('ALSO');
-  const policyDeleted = privacyBlock('지워지는 것:');
-  const policyAlso = privacyBlock('같이 처리되는 것:');
+  // 2026-12-01 판 처리방침은 계정 삭제 절을 굵은 머리(**지워지는 것** · **같이 처리되는 것**)로 쓰고, 1:1 판은 '1:1 대결'로 묶어 말한다.
+  const policyDeleted = privacyBlock('**지워지는 것**');
+  const policyAlso = privacyBlock('**같이 처리되는 것**');
   for (const g of [...DUEL_GAMES, ...GROUP_GAMES]) {
     assert.ok(deleted.includes(g), `페이지 지워지는 것에 '${g}'`);
     assert.ok(also.includes(g), `페이지 같이 처리되는 것에 '${g}'`);
-    assert.ok(policyDeleted.includes(g), `처리방침 지워지는 것에 '${g}'`);
-    assert.ok(policyAlso.includes(g), `처리방침 같이 처리되는 것에 '${g}'`);
   }
+  assert.ok(policyDeleted.includes('대결 기록'), '처리방침 지워지는 것에 대결 기록');
+  for (const g of GROUP_GAMES) assert.ok(policyAlso.includes(g), `처리방침 같이 처리되는 것에 '${g}'`);
   // 1:1 은 '진 것으로', 아잉 큐브는 '기권' — 두 문서가 같은 갈래로 말한다.
   const duelLine = also.split('\n').find((l) => l.includes('내가 진 것으로')) ?? '';
   for (const g of DUEL_GAMES) assert.ok(duelLine.includes(g), `페이지 1:1 정산 줄에 '${g}'`);
   assert.ok(also.split('\n').some((l) => l.includes('아잉 큐브') && l.includes('기권')), '페이지 아잉 큐브 기권 줄');
   const policyDuel = policyAlso.split('\n').find((l) => l.includes('내가 진 것으로')) ?? '';
-  for (const g of DUEL_GAMES) assert.ok(policyDuel.includes(g), `처리방침 1:1 정산 줄에 '${g}'`);
+  assert.ok(policyDuel.includes('1:1 대결'), '처리방침 1:1 정산 줄');
   assert.ok(policyAlso.split('\n').some((l) => l.includes('아잉 큐브') && l.includes('기권')), '처리방침 아잉 큐브 기권 줄');
   // 아잉 마작(폰 1.0.18)은 '자리 비움'으로 남은 셋이 끝까지 둔다 — 두 문서가 같은 갈래로 말한다.
   assert.ok(also.split('\n').some((l) => l.includes('아잉 마작') && l.includes('자리 비움')), '페이지 아잉 마작 자리 비움 줄');
   assert.ok(policyAlso.split('\n').some((l) => l.includes('아잉 마작') && l.includes('자리 비움')), '처리방침 아잉 마작 자리 비움 줄');
+  // 탈퇴자 메시지 한 달(MV-06)은 두 문서 모두에.
+  assert.ok(policyAlso.includes('한 달 동안 남긴 뒤'), '처리방침 탈퇴자 메시지 한 달');
   // 아잉 큐브의 남는 것(같은 판 다른 사람 기록 · 진행 기록)은 페이지 '남는 것'에도 있다.
   assert.ok(listBlock('KEPT').includes('아잉 큐브'), '페이지 남는 것에 아잉 큐브');
 });
 
-/** 처리방침(docs/privacy.md)에 서버 백업 줄이 있나 — 사용자 결정(2026-10-28)으로 두 곳 모두 백업 이야기를 싣지 않는다. */
+/** 처리방침에 서버 백업 줄(또는 자리표시 〈…〉)이 있는지 — 사용자 결정(2026-10-28)으로 백업 문장은 싣지 않는다. */
 function privacyMentionsBackup(): boolean {
   const policy = readFileSync(new URL('../../docs/privacy.md', import.meta.url), 'utf8');
   return policy.split('\n').some((l) => l.startsWith('**서버 백업**') || l.includes('〈'));

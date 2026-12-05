@@ -624,16 +624,20 @@ final class ReactionEngine {
         if RegionAingFinish.isSeoul(character) { return CharacterCatalog.seoulAingID }
         // 산타 아잉이도 같은 메시(팔 접기는 셰이더가 한다)라 자기 표식(`SantaAingFinish.markerName`)으로 가른다.
         if SantaAingFinish.isSanta(character) { return CharacterCatalog.santaAingID }
+        // 순록 아잉이도 같은 메시라 자기 표식(`ReindeerAingFinish.markerName`)으로 가른다.
+        if ReindeerAingFinish.isReindeer(character) { return CharacterCatalog.reindeerAingID }
         return CharacterCatalog.builtInAingID
     }
 
     /// 울트라 격발 자세 — 지금 서 있는 캐릭터로 고른다(격발은 발신자 캐릭터로 갈아입은 **뒤** 요청되므로 그 캐릭터의 자세다).
-    /// 빼빼로 · 산타만 따로다(`ReactionActions.UltraRagePose.pepero` 주석 — 상자 밑 몸 · 막대 잘림 · `.santa` 주석 — 스트레치에서 털 방울 잘림).
+    /// 빼빼로 · 산타 · 순록만 따로다(`ReactionActions.UltraRagePose.pepero` 주석 — 상자 밑 몸 · 막대 잘림 · `.santa` · `.reindeer` 주석 — 스트레치에서
+    /// 털 방울 · 뿔 잘림).
     /// 재생(`perform`)과 재-attach 되재생(`reactionAction(for:)`)이 둘 다 여기서 읽는다.
     var ultraRagePose: ReactionActions.UltraRagePose {
         switch currentCharacterID {
         case CharacterCatalog.peperoAingID: .pepero
         case CharacterCatalog.santaAingID: .santa
+        case CharacterCatalog.reindeerAingID: .reindeer
         default: .standard
         }
     }
@@ -1720,7 +1724,7 @@ enum ReactionActions {
     /// 스케일 진동을 키운다. moveBy 쌍이 정확히 상쇄되므로 드리프트가 0 이다(poked 와 같은 규약) —
     /// 안 그러면 5초 뒤 원래 자리로 못 돌아와 작은 패널로 복귀했을 때 캐릭터가 창 밖으로 나가 있다.
     /// 총 0.36 + 4.16 + 0.48 = 5.00s, scale·euler·position 모두 identity 로 끝난다.
-    /// 자세(`pose`)는 캐릭터마다 엔진이 고른다(`ReactionEngine.ultraRagePose`) — 기본은 `.standard`, 빼빼로는 `.pepero`, 산타는 `.santa`.
+    /// 자세(`pose`)는 캐릭터마다 엔진이 고른다(`ReactionEngine.ultraRagePose`) — 기본은 `.standard`, 빼빼로는 `.pepero`, 산타는 `.santa`, 순록은 `.reindeer`.
     static func ultraPoked(extent: CGFloat, pose: UltraRagePose = .standard) -> SCNAction {
         let identity = SCNVector3(1, 1, 1)
         let jitter = extent * 0.06
@@ -1794,6 +1798,11 @@ enum ReactionActions {
         /// 내려 세운다(빼빼로와 같은 내려 세우기) — 실측(앱 씬, 280×340 · 945²): 위 여백 스트레치 0.024 · plus 0.206 · minus 0.162,
         /// 아래 여백 ≥ 0.17(`SantaAingMac3DTests.framingKeepsThePompomInside` — 0.08 이면 스트레치 0.012 로 모자랐다).
         static let santa = UltraRagePose(tiltX: 12, rollZ: 34, lift: 0.6, drop: 0.10)
+        /// 순록 아잉이. 뿔 끝(≈ 1.13)이 산타 털 방울(≈ 1.08)보다 높이 솟아, 쉼 자세를 `ReindeerAingFinish.framingDrop`(0.05) 내려 세운 뒤에도 기본 자세면
+        /// rage 양 끝 위 여백이 0.009–0.016 · 임팩트 스트레치는 0.000(뿔이 잘림)이었다. 기울기 · 흔들림은 기본 그대로 두고 연출 내내 extent × 0.14
+        /// 내려 세운다(산타와 같은 내려 세우기 — 쉼 자세를 내리기 전 0.10 은 스트레치 0.000, 내린 뒤 0.12 는 0.018 로 모자랐다). 실측(앱 씬, 280×340 · 945²): 위 여백 스트레치
+        /// 0.032 · plus 0.103 · minus 0.100, 아래 여백 ≥ 0.150(`ReindeerAingMac3DTests.framingKeepsTheAntlersInside`).
+        static let reindeer = UltraRagePose(tiltX: 12, rollZ: 34, lift: 0.6, drop: 0.14)
     }
 
     /// 발광 한쪽 끝(sign > 0 = plus · 아니면 minus)에서 wrapper 가 서는 자세 — `ultraPoked` 의 rage 가 실제로 지나는 값이다

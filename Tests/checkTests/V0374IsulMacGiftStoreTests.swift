@@ -157,6 +157,7 @@ private func isDrawable(_ protocolVersion: Int) -> [String] {
     let base = WorkTimerStore.bundledDrawableCharacterIDs.filter {
         !ShopWire.isulCharacterIDs.contains($0) && !ShopWire.peperoCharacterIDs.contains($0) && !ShopWire.hwooCharacterIDs.contains($0) && !ShopWire.rubyCharacterIDs.contains($0)
             && !ShopWire.devCharacterIDs.contains($0) && !ShopWire.regionCharacterIDs.contains($0) && !ShopWire.santaCharacterIDs.contains($0)
+            && !ShopWire.reindeerCharacterIDs.contains($0)
     }
     return (protocolVersion >= ShopWire.isulProtocol ? base + ShopWire.isulCharacterIDs : base)
         + (protocolVersion >= ShopWire.peperoProtocol ? ShopWire.peperoCharacterIDs : [])
@@ -165,6 +166,7 @@ private func isDrawable(_ protocolVersion: Int) -> [String] {
         + (protocolVersion >= ShopWire.devProtocol ? ShopWire.devCharacterIDs : [])
         + (protocolVersion >= ShopWire.regionProtocol ? ShopWire.regionCharacterIDs : [])
         + (protocolVersion >= ShopWire.santaProtocol ? ShopWire.santaCharacterIDs : [])
+        + (protocolVersion >= ShopWire.reindeerProtocol ? ShopWire.reindeerCharacterIDs : [])
 }
 
 /// 로그인 + 팀 확정 상태의 스토어(서버 = 스텁 호스트 · 능력 번호 주입).

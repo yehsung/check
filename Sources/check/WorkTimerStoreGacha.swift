@@ -122,9 +122,9 @@ extension WorkTimerStore {
             shopNotice = gift.copy.lockedHint
             return
         }
-        // 미션 보상(개발에 찌든 아잉이 — v0.3.81): 상점을 열고 얻는 길(도전 미션 '누적 근무 100시간')을 말한다.
+        // 미션 보상(개발에 찌든 아잉이 — v0.3.81 · 순록 아잉이 — 크리스마스 근무 미션): 상점을 열고 얻는 길을 말한다(글자는 캐릭터마다).
         if CharacterCatalog.isMissionRewardBuiltIn(id) {
-            shopNotice = DevAingMission.lockedHint
+            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
             return
         }
         guard CharacterCatalog.isGachaOnlyBuiltIn(id) else { return }
@@ -217,7 +217,8 @@ extension WorkTimerStore {
         }
         // 루비 아잉이(v0.3.78 상점 루비 1000)도 **서버가 루비를 말할 때만**(상점 목록) 또는 가졌거나 입었을 때 선다 — 내장 캐릭터라 번들에 늘 있어,
         // 이 문이 없으면 루비 행을 모르는 서버(마이그레이션 전 · 능력 번호 8 미만으로 읽은 목록)에서 살 수 없는 잠긴 카드가 선다.
-        if CharacterCatalog.isRubyAing(id) || CharacterCatalog.isDevAing(id) {
+        // 미션 보상(개발 아잉이 · 순록 아잉이 — 이벤트 보상)도 같다: 서버가 그 행을 싣기 전(마이그레이션 전 · 번호 미달)엔 얻을 길 없는 잠긴 카드가 안 선다.
+        if CharacterCatalog.isRubyAing(id) || CharacterCatalog.isMissionRewardBuiltIn(id) {
             return owned.contains(id) || id == wearing || rows.contains { $0.id == id }
         }
         guard isGachaOnly(id, rows: rows) else { return true }

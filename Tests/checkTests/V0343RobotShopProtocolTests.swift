@@ -384,8 +384,11 @@ struct V0343RobotShopProtocolTests {
         // 산타 아잉이(초상 두 장 + 무지개 밝기 맵)까지 실린 빌드는 누적으로 11 이다.
         let santaDrawable = fullDrawable.contains(CharacterCatalog.santaAingID)
         #expect(santaDrawable == SantaAingCoreTests.macSantaArtInSourceTree, "산타 아잉이 그림 판정이 소스 트리와 갈렸다")
+        // 순록 아잉이(초상 두 장 + 무지개 밝기 맵)까지 실린 빌드는 누적으로 12 다.
+        let reindeerDrawable = fullDrawable.contains(CharacterCatalog.reindeerAingID)
+        #expect(reindeerDrawable == ReindeerAingCoreTests.macReindeerArtInSourceTree, "순록 아잉이 그림 판정이 소스 트리와 갈렸다")
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: fullDrawable)
-                == (goldDrawable ? (rainbowDrawable ? (cakesDrawable ? (isulDrawable ? (peperoDrawable ? (hwooDrawable ? (rubyDrawable ? (devDrawable ? (regionDrawable ? (santaDrawable ? ShopWire.santaProtocol : ShopWire.regionProtocol) : ShopWire.devProtocol) : ShopWire.rubyProtocol) : ShopWire.hwooProtocol) : ShopWire.peperoProtocol)
+                == (goldDrawable ? (rainbowDrawable ? (cakesDrawable ? (isulDrawable ? (peperoDrawable ? (hwooDrawable ? (rubyDrawable ? (devDrawable ? (regionDrawable ? (santaDrawable ? (reindeerDrawable ? ShopWire.reindeerProtocol : ShopWire.santaProtocol) : ShopWire.regionProtocol) : ShopWire.devProtocol) : ShopWire.rubyProtocol) : ShopWire.hwooProtocol) : ShopWire.peperoProtocol)
                                                                                                       : ShopWire.isulProtocol)
                                                                                      : ShopWire.cakeProtocol)
                                                                      : ShopWire.rainbowProtocol)

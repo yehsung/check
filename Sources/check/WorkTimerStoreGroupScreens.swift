@@ -345,6 +345,8 @@ extension WorkTimerStore {
         guard showsGroupScreens, isSignedIn else { return }
         if case .settings = page, currentTeamID == nil { return }
         if case .chat = page, !showsGroupChat { return }
+        // 콕 찌르기 목록에서 연 방이라는 표시는 그 길(`openGroupChatFromPoke`)이 이 뒤에 다시 세운다 — 다른 문으로 열면 [뒤로]는 홈이다.
+        groupChat.returnsToPoke = false
         closeMessagePanel()
         closeFeedbackPanel()
         closeCharacterPanel()
@@ -367,6 +369,7 @@ extension WorkTimerStore {
     func closeGroupPanel() {
         guard isGroupPanelVisible else { return }
         isGroupPanelVisible = false
+        groupChat.returnsToPoke = false
         // 만들었어요 카드를 [확인] 없이 [뒤로]로 닫았어도 다음에 열 때 그 카드가 다시 서지 않게(코드는 설정 화면에 있다).
         if createdTeamCode != nil { dismissCreatedTeamCode() }
         groupState.resetScreen(keepDrafts: false)

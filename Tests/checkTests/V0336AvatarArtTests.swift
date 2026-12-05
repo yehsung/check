@@ -86,6 +86,9 @@ struct V0336PortraitBoxTests {
         // 산타 아잉이: 같은 3D 정면 렌더 초상(아잉 초상 몸 상자에 맞춤) — 정수리 털 방울 · 장화까지 알파 상자(`tight`). 세로가 길어(165×173)
         // 가로 상한에 안 걸린다.
         ("aing_santa", CGSize(width: 165, height: 173)),
+        // 순록 아잉이: 같은 3D 정면 렌더 초상 — 뿔이 높아 폭 맞춤(아잉 초상 몸 상자)이면 캔버스 위로 나가 바닥을 고정한 채 0.902 배로 줄였다
+        // (생성기 `fit`). 뿔 · 발굽까지 알파 상자(`tight`) 150×171 — 세로가 길어 가로 상한에 안 걸린다.
+        ("aing_reindeer", CGSize(width: 150, height: 171)),
     ]
 
     @Test func 높이를_지름에_맞추고_폭은_원본_비대로_따라간다() {
@@ -335,7 +338,8 @@ struct V0336FaceScaleTests {
         let busan = RegionAingCoreTests.macBusanPortraitsInSourceTree ? 1 : 0
         let seoul = RegionAingCoreTests.macSeoulPortraitsInSourceTree ? 1 : 0
         let santa = SantaAingCoreTests.macSantaPortraitsInSourceTree ? 1 : 0
-        #expect(widths.count == 9 + cakes + isul + pepero + hwoo + ruby + dev + busan + seoul + santa, "\(widths.count) 종만 쟀다")
+        let reindeer = ReindeerAingCoreTests.macReindeerPortraitsInSourceTree ? 1 : 0
+        #expect(widths.count == 9 + cakes + isul + pepero + hwoo + ruby + dev + busan + seoul + santa + reindeer, "\(widths.count) 종만 쟀다")
         let values = widths.map(\.1)
         let lo = try #require(values.min()), hi = try #require(values.max())
         #expect(hi / lo < 1.30, "얼굴 폭이 \(hi / lo) 배 갈렸다 — \(widths)")
@@ -452,7 +456,10 @@ struct V0336AvatarRenderTests {
             // 그만큼 한 행 남짓 아래에 선다(실측 2026-11-04 64pt @2x: 0.0547). 얼굴 크기는 V0377PeperoMac3DTests 가 이슬 · 케이크와 맞댄다.
             // 0.062 가 옛 규칙 띠(0.047~0.086) 안이라 못 잡을까(검토 low) — 뮤테이션으로 쟀다(2026-11-04): 빼빼로를 `.bodyFramed` 로 되돌리면
             // 이 줄(topGap)이 빨갛고 같은 묶음 다섯 단언 · V0377 눈금도 같이 빨갛다(9건). 더 조이면 실측 0.0547 과 여유가 없어 그대로 둔다.
-            let topLimit = CharacterCatalog.isPeperoAing(id) ? 0.062 : 0.043
+            // 순록 아잉이도 같은 사정이다: 뿔 둘이 머리 위 양옆으로 솟아 알파 상자 꼭대기가 뿔 끝이고, 가운데 띠의 첫 잉크(머리 · 뿔 뿌리)는 그만큼
+            // 아래에 선다(실측 2026-11-23 64pt @2x: 0.109). 뿔은 순록의 실루엣이라 아바타에서도 자르지 않는다 — 얼굴 크기 띠(1.3배)는
+            // V0336FaceScaleTests 가 그대로 잰다.
+            let topLimit = CharacterCatalog.isPeperoAing(id) ? 0.062 : CharacterCatalog.isReindeerAing(id) ? 0.12 : 0.043
             #expect(ink.topGap < topLimit, "\(id) 머리 위가 \(ink.topGap) 비었다 — 그림이 아래로 내려갔다(옛 규칙은 0.047~0.086)")
             // 케이크 아잉이(v0.3.66)는 금 · 무지개와 **같은 자르기 눈금**(몸 + 둘레 8%)인데 그 8% 를 채울 후광이 없다 — 금 · 무지개는 그 띠를
             // 빛이 채워 0.90 을 넘는다. 얼굴 크기를 아잉 변형과 같게 둔 것은 조정자 결정이라(키우면 장식이 더 잘리고 얼굴만 커진다)

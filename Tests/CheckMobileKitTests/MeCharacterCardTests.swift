@@ -156,8 +156,9 @@ struct MeCharacterCardTests {
     @Test("원천: 내장 캐릭터 카드는 폰이 싣는 초상에서 굽는다 — 이슬 대체 그림으로 바꿔 끼운 판에서 다시 구워도 상표 그림이 카드로 돌아오지 않는다(검토 지적)")
     func builtInCardsBakeFromPhonePortraits() throws {
         let sources = try Self.sources()
-        // 폰 1.0.19 부터 내장 열 전부가 폰 카드다(지역 아잉이 둘 · 산타 포함).
-        let builtIns = [CharacterCatalog.builtInAingID] + CharacterCatalog.builtIns.map(\.id).filter { $0 != CharacterCatalog.builtInAingID }
+        // 폰 1.0.19 부터 내장 열 전부가 폰 카드다(지역 아잉이 둘 · 산타 포함). 순록 아잉이(맥 먼저 — 12-14 근무 미션)만 폰 카드가 아직 없다.
+        let builtIns = [CharacterCatalog.builtInAingID] + CharacterCatalog.builtIns.map(\.id)
+            .filter { $0 != CharacterCatalog.builtInAingID && $0 != CharacterCatalog.reindeerAingID }
         for id in builtIns {
             let source = try #require(sources.first { $0.id == id }, "\(id) 카드 원천이 없다")
             let phone = try Self.builtInPortraitURL(id)
@@ -212,7 +213,8 @@ struct MeCharacterCardTests {
         // 폰 1.0.18: 빼빼로(일곱째) · 흑우(여덟째) · 루비(아홉째) · 개발에 찌든 아잉이(열째)도 카드가 박혔다 — 내장 열이 코어 순서로 먼저 서고,
         // 착용값이 아잉으로 접히지 않는다(1.0.17 은 넷을 몰라 아잉으로 접었다).
         // 폰 1.0.19: 지역 아잉이 둘(열하나째 · 열둘째) · 산타(열셋째)도 카드가 박혔다 — 내장 열셋이 코어 순서로 먼저 선다.
-        #expect(Array(MeCharacterCards.knownIDs.prefix(13)) == CharacterCatalog.builtIns.map(\.id))
+        // 순록(맥 먼저)은 폰 카드가 없어 빼고 잰다.
+        #expect(Array(MeCharacterCards.knownIDs.prefix(13)) == CharacterCatalog.builtIns.map(\.id).filter { $0 != CharacterCatalog.reindeerAingID })
         for (id, name) in [(CharacterCatalog.busanAingID, "부산 갈매기 아잉이"), (CharacterCatalog.seoulAingID, "서울의 밤 아잉이"),
                            (CharacterCatalog.santaAingID, "산타 아잉이")] {
             #expect(MeCharacterCards.equippedID(fromServer: id) == id, "\(id) 착용값이 아잉으로 접혔다")

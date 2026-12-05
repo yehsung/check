@@ -64,8 +64,8 @@ export const phoneShell = (screenW: number) => ({
   h: Math.round((screenW * PHONE.ratio + 2 * PHONE.bezel * screenW) * 10) / 10,
 });
 
-// 장면 1 — 타이머: 메뉴바 라벨(463×132 → 140) 바로 아래로 떨어진 팝오버(828×1306 → 372, .45×).
-const POP_H = fit(372, 828, 1306); // 587
+// 장면 1 — 타이머: 메뉴바 라벨(463×132 → 140) 바로 아래로 떨어진 팝오버(828×1242 → 372, .45× — 12-01 그룹 화면으로 다시 찍음).
+const POP_H = fit(372, 828, 1242); // 558
 const S1: Composition = {
   w: 372,
   h: 40 + 14 + POP_H,
@@ -76,12 +76,12 @@ const S1: Composition = {
 };
 
 // 장면 2 — AI 사용량(v3.1 §9.1): AI 리밋 카드(1020×417 → 440 — 주인공, 1440×900 무대에서 배율 1 = 440 css · 1280×800 에서 400) 왼쪽 ·
-// 이번 달 토큰 순위(828×1364 → 280, .34×) 오른쪽.
+// 이번 달 토큰 순위(828×1296 → 280, .34× — 12-01 그룹 화면) 오른쪽.
 // 카드는 토큰판 세로 가운데. league(팀별 이번 주)는 이 장면에서 뺐다. 폰: 카드(폭 맞춤) → 토큰판.
 const LIMITS_W = 440;
 const LIMITS_H = fit(LIMITS_W, 1020, 417); // 180
 const TOKEN_W = 280;
-const TOKEN_H = fit(TOKEN_W, 828, 1364); // 461
+const TOKEN_H = fit(TOKEN_W, 828, 1296); // 438
 const S2: Composition = {
   w: LIMITS_W + 24 + TOKEN_W, // 744
   h: TOKEN_H,

@@ -116,6 +116,10 @@ enum DailyMissionCopy {
         // 일일 미션 열한째 줄(daily_crossy_duel) — 미니게임 창 사이드바의 [1:1 길건너] 문 · 폰 MeText 와 같은 기호(flag.checkered).
         // 키가 혼자 하기 `crossy` 가 아니라 `crossy_duel` 이라 위 `MiniGameKind` 줄에 걸리지 않는다(CD/SPEC.md §1 일일 미션 줄).
         case "crossy_duel": return CrossyDuelEntryIcon.resolved
+        // 일일 미션 열셋째 줄(daily_yut) — 미니게임 창 사이드바의 [아잉 윷놀이] 문과 같은 기호(한 출처 `YutEntryIcon`).
+        case "yut": return YutEntryIcon.resolved
+        // 일일 미션 daily_tug(서버 sort 130) — 미니게임 창 사이드바의 [아잉 줄다리기] 문과 같은 기호(한 출처 `TugEntryIcon`).
+        case "tug": return TugEntryIcon.resolved
         default: return AchievementCopy.fallbackIcon
         }
     }
@@ -261,6 +265,11 @@ struct MissionClaimContext {
     /// 캐릭터 보상은 그 요청이 안 준다) · 일일은 `daily_mission_claim(null)`. 떠 있음 · 실패는 위 집합을 같이 쓴다(스토어 자리 `*`).
     var claimAllAchievements: () -> Void = {}
     var claimAllDaily: () -> Void = {}
+    /// 이벤트 미션 받기(크리스마스 근무 미션 → 순록 아잉이 · `event_mission_claim`). 떠 있음 · 실패 안내는 따로 센다
+    /// (실패는 어휘마다 문장이 달라 키 → 문장이다 — `WorkTimerStore.eventMissionClaimFailures`).
+    var claimEvent: (String) -> Void = { _ in }
+    var eventInFlightKeys: Set<String> = []
+    var eventFailures: [String: String] = [:]
 
     func isInFlight(_ key: String) -> Bool {
         inFlightKeys.contains(key) || inFlightKeys.contains(WorkTimerStore.achievementClaimAllSlot)

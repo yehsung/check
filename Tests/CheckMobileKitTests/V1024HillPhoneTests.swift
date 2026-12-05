@@ -121,19 +121,25 @@ struct V1024HillPhoneTests {
         controller.setPauseState(.none)
         #expect(!controller.hill.gasHeld && !controller.hill.brakeHeld, "풀자마자 눌린 채로 돌아왔다")
 
-        // 결과로 잰다: 놓인 차는 2초 동안 앞으로 거의 안 간다 · 다시 밟은 차는 간다(같은 판 · 같은 시간 — 기준이 다른 짝).
+        // 결과로 잰다 — **구동기의 길**(`tick` · `setHillPedal`)로만(검토 12-06: 엔진 사본을 직접 밟던 비교는 페달 길을 안 지났다).
+        // ① 풀린 뒤 2초: 손가락은 아직 페달 위라고 치고 아무 신호도 안 보낸다 → 차는 놓인 채로 간다(거의 안 간다).
+        // ② 손을 뗐다가 다시 밟고 같은 2초 → 차가 간다. 같은 판 · 같은 시간 · 다른 입력(기준이 다른 짝).
         now = now.addingTimeInterval(1)
         controller.tick(at: now)
-        let before = controller.hill.car.maxX
-        var coasting = controller.hill
-        for _ in 0..<240 { coasting.step() }
-        var driven = controller.hill
-        driven.setControls(gas: true, brake: false)
-        for _ in 0..<240 { driven.step() }
-        #expect(driven.car.maxX - before > coasting.car.maxX - before + HillFixed.one,
-                "다시 밟은 판이 놓은 판보다 1 m 이상 더 가야 한다 — 페달이 차에 안 닿는다")
+        let beforeCoast = controller.hill.car.maxX
         now = gamesDrive(controller, from: now, frames: 120)
+        let coasted = controller.hill.car.maxX - beforeCoast
         #expect(!controller.hill.gasHeld, "손 뗀 차가 혼자 가속을 받는다")
+        controller.setHillPedal(.gas, pressed: false)
+        controller.setHillPedal(.brake, pressed: false)
+        controller.setHillPedal(.gas, pressed: true)
+        #expect(controller.hill.gasHeld, "다시 밟은 가속이 엔진에 안 닿았다")
+        let beforeDrive = controller.hill.car.maxX
+        now = gamesDrive(controller, from: now, frames: 120)
+        let driven = controller.hill.car.maxX - beforeDrive
+        #expect(controller.hill.phase == .running, "전제: 2초 밟는 동안 끝나지 않았다")
+        #expect(driven > coasted + HillFixed.one,
+                "다시 밟은 2초(\(driven))가 놓인 2초(\(coasted))보다 1 m 이상 더 가야 한다 — 페달 길이 차에 안 닿는다")
     }
 
     @Test("결과 진입: 넘어지는 걸음에 엔진이 둘 다 놓고, 결과 화면의 페달은 저장되지 않는다(다음 판에 남지 않는다)")
@@ -514,6 +520,26 @@ struct V1024HillPhoneRenderTests {
             #expect(litGas > 1_500, "\(suffix): 누른 가속 페달에 초록 테두리가 없다(\(litGas))")
             #expect(idleGas < 50, "\(suffix): 안 누른 페달이 초록이다(\(idleGas))")
             #expect(litBrake < 50, "\(suffix): 안 누른 브레이크까지 밝다(\(litBrake))")
+
+            // ①-2 배치는 시안(mock/phone.png): 두 페달 모두 **단추가 왼쪽**(안쪽 여백 14 · 지름 38). 같은 크기의 오른쪽 끝 자리는
+            //     비어 있다 — 가속 단추를 바깥(오른쪽)으로 뒤집으면 왼쪽 0 · 오른쪽 수백이 되어 갈린다(기준이 다른 짝).
+            let knobStroke = scheme == .dark ? Self.mint : HillPhonePixel(r: 0x2F, g: 0xA8, b: 0x70)
+            func knobSlots(_ pedal: CGRect) -> (left: CGRect, right: CGRect) {
+                (CGRect(x: pedal.minX + 14, y: pedal.midY - 19, width: 38, height: 40),
+                 CGRect(x: pedal.maxX - 14 - 38, y: pedal.midY - 19, width: 38, height: 40))
+            }
+            let gasSlots = knobSlots(HillPhoneRender.gasRect)
+            let gasLeft = HillPhoneRender.count(lit, in: gasSlots.left, target: knobStroke, tolerance: 24)
+            let gasRight = HillPhoneRender.count(lit, in: gasSlots.right, target: knobStroke, tolerance: 24)
+            #expect(gasLeft > 300, "\(suffix): 누른 가속 단추가 왼쪽 자리에 없다(\(gasLeft))")
+            #expect(gasRight < 30, "\(suffix): 가속 페달 오른쪽 끝에 단추가 있다(\(gasRight)) — 시안은 단추가 왼쪽")
+            if scheme == .light {
+                let idleStroke = HillPhonePixel(r: 0x8E, g: 0x8E, b: 0x98)
+                let brakeSlots = knobSlots(HillPhoneRender.brakeRect)
+                let brakeLeft = HillPhoneRender.count(lit, in: brakeSlots.left, target: idleStroke, tolerance: 20)
+                let brakeRight = HillPhoneRender.count(lit, in: brakeSlots.right, target: idleStroke, tolerance: 20)
+                #expect(brakeLeft > 300 && brakeRight < 30, "\(suffix): 브레이크 단추 자리(왼쪽 \(brakeLeft) · 오른쪽 \(brakeRight))")
+            }
 
             // ② 둘레: 라이트 = 흰 판, 다크 = #2C2C2E(브레이크 페달 안쪽 빈 자리 — 글자 · 단추 밖).
             let probe = CGPoint(x: HillPhoneRender.brakeRect.maxX - 14, y: HillPhoneRender.brakeRect.minY + 10)

@@ -194,8 +194,10 @@ struct GamesHillPedalButton: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-        HStack(spacing: 10) {
-            if pedal == .brake { knob }
+        // 배치는 시안(`mock/phone.png` · hill-mock.html `.pedal` — 대표 #d_BUsrA9tavC4Q "시안대로")을 따른다: 두 페달 모두
+        // **단추가 왼쪽**, 글자는 그 오른쪽에 왼쪽 맞춤(간격 8 · 안쪽 여백 14). 가속 단추를 바깥(오른쪽)으로 뒤집지 않는다.
+        HStack(spacing: 8) {
+            knob
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.headline.weight(.bold))
@@ -208,10 +210,10 @@ struct GamesHillPedalButton: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            if pedal == .gas { knob }
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(shape.fill(panel))
         .overlay(shape.strokeBorder(isLit ? Self.litBorder : idleBorder, lineWidth: isLit ? 3 : 1))
         .contentShape(shape)
@@ -249,19 +251,48 @@ struct GamesHillPedalButton: View {
         colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.10)
     }
 
-    /// 밝힌 글자 — 라이트는 진한 초록(흰 판 위 대비), 다크는 근무 초록 그대로.
+    /// 밝힌 글자 — 라이트는 시안의 진한 초록 `#147A4A`(흰 판 위 대비), 다크는 근무 초록 그대로.
     private var litText: Color {
-        colorScheme == .dark ? CheckTheme.working : Color(.sRGB, red: 0.10, green: 0.50, blue: 0.32, opacity: 1)
+        colorScheme == .dark ? CheckTheme.working : Self.hex(0x147A4A)
     }
 
-    /// 둥근 단추 + 겹화살표(« · »). 금속 페달 그림이 아니다.
+    /// 단추 선 · 화살표 색(시안: 라이트 눌림 `#2FA870` · 쉼 `#8E8E98`). 다크는 눌림 근무 초록 · 쉼 흰 45%.
+    private var knobStroke: Color {
+        switch (isLit, colorScheme == .dark) {
+        case (true, true): CheckTheme.working
+        case (true, false): Self.hex(0x2FA870)
+        case (false, true): Color.white.opacity(0.45)
+        case (false, false): Self.hex(0x8E8E98)
+        }
+    }
+
+    /// 단추 안 바탕(시안: 라이트 눌림 `#D9F7E9` · 쉼 `#F2F2F7`). 다크는 눌림 근무 초록 18% · 쉼 흰 6%.
+    private var knobFill: Color {
+        switch (isLit, colorScheme == .dark) {
+        case (true, true): CheckTheme.working.opacity(0.18)
+        case (true, false): Self.hex(0xD9F7E9)
+        case (false, true): Color.white.opacity(0.06)
+        case (false, false): Self.hex(0xF2F2F7)
+        }
+    }
+
+    private static func hex(_ value: UInt32) -> Color {
+        Color(.sRGB, red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
+              blue: Double(value & 0xFF) / 255, opacity: 1)
+    }
+
+    /// 둥근 단추 + 겹화살표(« · »). 금속 페달 그림이 아니다. 크기는 시안 그대로 38(원 34 · 선 2.2), 밟으면 살짝 눌린다
+    /// (시안 `.pedal.on .pic` — 0.94배 · 아래로 2).
     private var knob: some View {
-        let tint = isLit ? (colorScheme == .dark ? CheckTheme.working : litText) : Color.secondary
-        return Image(systemName: pedal == .gas ? "chevron.right.2" : "chevron.left.2")
-            .font(.system(size: 20, weight: .bold))
-            .foregroundStyle(tint)
-            .frame(width: 46, height: 46)
-            .background(Circle().strokeBorder(tint, lineWidth: 2.5))
+        Image(systemName: pedal == .gas ? "chevron.right.2" : "chevron.left.2")
+            .font(.system(size: 15, weight: .heavy))
+            .foregroundStyle(knobStroke)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(knobFill))
+            .overlay(Circle().strokeBorder(knobStroke, lineWidth: 2.2))
+            .frame(width: 38, height: 38)
+            .scaleEffect(isLit ? 0.94 : 1)
+            .offset(y: isLit ? 2 : 0)
             .accessibilityHidden(true)
     }
 }

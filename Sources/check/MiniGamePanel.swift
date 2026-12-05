@@ -341,6 +341,17 @@ enum MiniGameSpaceKey {
         }
     }
 
+    /// 수식키 변화(`.flagsChanged`)가 **페달 둘을 놓게 하는가**(2026-12-06 검토 — 순수 판정).
+    ///
+    /// ⌘(· ⌃ · ⌥)가 눌린 동안 뗀 키의 keyUp 은 사라질 수 있다(테트리스가 8초 그물 `TetrisKeyWatchdog` 을 둔 그 출구).
+    /// 언덕은 그 그물을 못 쓴다 — 가속을 1분 넘게 밟는 것이 정상 플레이라 "오래 눌렸다"로는 굳음을 못 가린다. 그래서
+    /// 수식키가 **눌리는 순간** 페달을 놓는다: → 를 밟은 채 ⌘ 를 누르고 → 를 뗀 뒤 ⌘ 를 떼면, 그 사이 뗌이 사라져도
+    /// 가속이 밟힌 채 남지 않는다(손 뗀 차가 혼자 달리는 굳음). 대가는 "⌘ 를 눌렀다 떼면 다시 밟아야 한다" 하나다 —
+    /// 수식키가 붙은 페달 키는 애초에 게임 키가 아니다(`hasModifier`, ⌘W 보호). ⇧ · fn · Caps Lock 은 놓지 않는다.
+    static func modifierCancelsPedals(_ flags: NSEvent.ModifierFlags) -> Bool {
+        !flags.intersection([.command, .control, .option]).isEmpty
+    }
+
     /// 방향·회전·홀드를 **게임이 받는가**. 스페이스(`yieldsToOtherWindow`)와 정확히 반대 방향의 게이트다.
     ///
     /// v0.3.62 에 **ESC 도 이 판정을 쓴다**(`installSpaceKey` 의 onEscape). 키 상실이 판을 끝내는 대신
@@ -406,7 +417,20 @@ enum MiniGameSpaceKey {
         armedHop = onHop
         armedPedal = onPedal
         // `.keyUp` 이 있어야 눌림이 안 굳는다. 스페이스·ESC 는 여전히 keyDown 만 본다(아래 `!isUp` 가드).
-        token = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+        // `.flagsChanged` 는 언덕 페달만 쓴다(2026-12-06 — `modifierCancelsPedals`). 삼키지 않고 늘 그대로 흘린다.
+        token = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { event in
+            // ── 수식키(언덕 페달 놓기) ─────────────────────────────────────────────────────────
+            // ★ 맨 앞이어야 한다 — 아래 `event.isARepeat` 은 키 사건(keyDown · keyUp)에서만 뜻이 있고 수식키 사건에서
+            //   읽으면 예외로 앱이 죽는다. 놓기는 멱등이라 언덕이 아닌 판에서도 아무 일이 없다(화면의 `guard next != input`).
+            if event.type == .flagsChanged {
+                if modifierCancelsPedals(event.modifierFlags) {
+                    MainActor.assumeIsolated {
+                        onPedal(PedalStroke(pedal: .gas, isDown: false))
+                        onPedal(PedalStroke(pedal: .brake, isDown: false))
+                    }
+                }
+                return event
+            }
             let isUp = event.type == .keyUp
             let keyCode = event.keyCode
             let isEscape = keyCode == escapeKeyCode
@@ -615,6 +639,8 @@ enum MiniGameSpaceKey {
 ///  ② 누름은 얼어 있으면 안 센다(정지 중 스크림 뒤에서 판이 움직이면 정지가 아니다).
 ///  ③ 정지에 들어가면 눌림을 비운다 — 재개 뒤 계속 누르고 있어도 안 움직인다(3초 카운트다운의 취지와 맞다).
 ///  ④ ⌘ 를 누르는 순간 사라지는 keyUp 은 여기서 못 막는다 — 잎 뷰의 8초 그물(`TetrisKeyWatchdog`)이 맡는다.
+///     언덕 페달은 그 그물을 못 쓴다(가속을 오래 밟는 것이 정상이다) — 모니터가 수식키가 눌리는 순간 페달을 놓는다
+///     (`MiniGameSpaceKey.modifierCancelsPedals`).
 enum MiniGameKeyLatch {
     /// 한 번의 사건을 반영한다.
     static func apply(_ stroke: MiniGameSpaceKey.Stroke, to input: inout MiniGameInput, isFrozen: Bool) {
@@ -870,8 +896,18 @@ struct CheckMiniGameWindowView: View {
             // 다른 창을 클릭하면 아예 끝나버려요"(0.3.61 · build 114). 자동 재개는 하지 않는다: 창이 키를
             // 되찾은 순간에 사람이 화면을 보고 있다는 보장이 없다. [이어하기] 로 3-2-1 뒤 이어서 한다.
             //
+            // ★ 눌림은 판이 안 도는 화면(시작 카드 · 결과)에서도 **먼저** 비운다(2026-12-06 언덕 드라이브 검토). 키를 잃은
+            //   동안의 뗌은 남의 앱으로 가서 이 로컬 모니터가 못 본다. 언덕 페달은 시작 카드에서 밟아 출발해야 해서 판이 안
+            //   도는 결과 화면에서도 누름을 받는다(`wantsPedals`) — 그래서 "결과 화면에서 → 를 누른 채 마우스로 남의 창을 누름
+            //   → 거기서 뗌 → 돌아와 [다시] → ← 를 눌렀다 뗌" 이면 허브에 남은 가속이 엔진에 들어가 손 뗀 차가 혼자 달렸다
+            //   (⌘Tab 은 ⌘ 를 누르는 순간 `modifierCancelsPedals` 가 먼저 놓는다 — 마우스 · 다른 앱이 키를 가져가는 길이 남는다). 해제는 멱등이라
+            //   도는 판이 아래에서 한 번 더 놓아도 같다. 이 줄은 정지 상태 · 정지 감시를 건드리지 않는다(아래 가드의 뜻 그대로).
+            //   눌린 것이 없으면 @State 를 건드리지 않는다(`handleStroke` 와 같은 이유 — 창이 통째로 다시 그려지지 않게).
+            var released = input
+            MiniGameKeyLatch.releaseAll(&released)
+            if released != input { input = released }
             // 할지 말지와 어디로 갈지는 순수 값이 정한다(`PauseState.resigningKey`) — 판이 안 도는 중이거나
-            // 이미 `.paused` 면 nil 이고, 여기서 **아무것도 하지 않는다**(특히 정지 감시를 다시 걸지 않는다).
+            // 이미 `.paused` 면 nil 이고, 여기서 **더 하는 일이 없다**(특히 정지 감시를 다시 걸지 않는다).
             guard let next = pauseState.resigningKey(isPlaying: isPlaying) else { return }
             // 순서는 `togglePause` 와 **정확히 같다**: 카운트다운 Task 를 거두고 → 눌린 키를 놓고 → 상태를
             // 옮기고 → 정지 감시를 건다. 해제가 빠지면 "← 를 누른 채 다른 창을 클릭 → 손을 뗌 → 이어하기" 에서

@@ -153,7 +153,7 @@ struct GamesTugInviteCard: View {
             && (store.rubyBalance.map { $0 >= invite.stake } ?? true)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: MobileTheme.space3) {
-                PersonAvatar(name: name, colorSeed: invite.from?.id ?? invite.matchId, url: nil, userID: invite.from?.id, size: 44,
+                PersonAvatar(name: name, colorSeed: invite.from?.id ?? invite.matchId, url: tug.photoURL(invite.from), userID: invite.from?.id, size: 44,
                              characterHint: invite.from?.character)
                 VStack(alignment: .leading, spacing: 1) {
                     PersonName(GamesTugPhoneText.incomingFrom(name))
@@ -191,7 +191,7 @@ struct GamesTugOutgoingRow: View {
         let tug = store.tug
         let name = TugNoticeText.displayName(invite.to?.displayName)
         GroupRow(divider: .none, minHeight: 56) {
-            PersonAvatar(name: name, colorSeed: invite.to?.id ?? invite.matchId, url: nil, userID: invite.to?.id, size: 36,
+            PersonAvatar(name: name, colorSeed: invite.to?.id ?? invite.matchId, url: tug.photoURL(invite.to), userID: invite.to?.id, size: 36,
                          characterHint: invite.to?.character)
             VStack(alignment: .leading, spacing: 1) {
                 Text(TugNoticeText.waitingFor(name))

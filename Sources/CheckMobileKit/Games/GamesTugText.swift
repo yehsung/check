@@ -52,3 +52,13 @@ package enum GamesTugPhoneText {
         return "0:" + String(format: "%02d", max(0, seconds))
     }
 }
+
+extension TugStore {
+    /// 신청 줄 얼굴의 사진 — 12-06 얼굴 규칙(대표 #d_ZyQZSTg31DEm): 목록 · 초대 줄은 사진 먼저.
+    /// 서버 신청 줄(from · to)에는 사진 칸이 없어서, 같은 로비 응답의 사람 목록(users — person__card 'lobby' 가 공개 범위를 이미 걸렀다)에서
+    /// id 로 찾는다. 가벼운 로비 조회는 앞 목록을 이어 쥔다(refreshLobby). 목록에 없으면 nil → 착용 캐릭터 얼굴. 안드로이드 TugStore.photoURL 과 같다.
+    package func photoURL(_ peer: TugPeerRow?) -> URL? {
+        guard let id = peer?.id.lowercased(), !id.isEmpty else { return nil }
+        return lobby?.users?.first { $0.id.lowercased() == id }?.avatarUrl.flatMap(URL.init(string:))
+    }
+}

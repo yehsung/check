@@ -110,6 +110,28 @@ struct GamesYutTugPhoneTests {
         await harness.tearDown()
     }
 
+    @Test("얼굴 규칙(12-06 #d_ZyQZSTg31DEm): 줄다리기 받은 · 보낸 신청 줄은 사진 먼저 — 서버 신청 줄엔 사진 칸이 없어 같은 로비 사람 목록에서 id 로 찾는다")
+    @MainActor
+    func tugInvitePhotoFromLobbyUsers() async throws {
+        let harness = GamesHarness(label: "tug-invite-photo")
+        let tug = harness.model.tug
+        let peer = TugPeerRow(id: "00000000-0000-4000-8000-00000000000A", displayName: "가", character: "aing")
+        let stranger = TugPeerRow(id: "00000000-0000-4000-8000-00000000000B", displayName: "나", character: "aing")
+        #expect(tug.photoURL(peer) == nil, "기준선: 로비가 없으면 사진도 없다")
+        tug.lobby = TugLobbyResponse(status: .ok, users: [
+            TugUserRow(id: "00000000-0000-4000-8000-00000000000a", displayName: "가", avatarUrl: "https://example.invalid/a.png", character: "aing"),
+            TugUserRow(id: "00000000-0000-4000-8000-00000000000c", displayName: "다", avatarUrl: nil, character: "aing")])
+        #expect(tug.photoURL(peer) == URL(string: "https://example.invalid/a.png"), "id 대소문자가 달라도 같은 사람의 사진을 찾는다")
+        #expect(tug.photoURL(stranger) == nil, "목록에 없는 사람에게 사진을 지어낸다")
+        #expect(tug.photoURL(TugPeerRow(id: "00000000-0000-4000-8000-00000000000C")) == nil, "사진 없는 사람에게 사진을 지어낸다")
+        #expect(tug.photoURL(nil) == nil)
+        let screen = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTugScreen.swift").filter { !$0.isWhitespace }
+        #expect(!screen.contains("url:nil"), "줄다리기 화면에 사진을 버리는 얼굴이 남았다")
+        #expect(screen.contains("url:tug.photoURL(invite.from)") && screen.contains("url:tug.photoURL(invite.to)"), "신청 줄 둘이 사진을 찾지 않는다")
+        tug.lobby = nil
+        await harness.tearDown()
+    }
+
     @Test("배지: 받은 윷놀이 초대를 게임 탭 배지에 센다(차단한 방장의 초대는 빼고)")
     @MainActor
     func badgeCountsInvites() async throws {

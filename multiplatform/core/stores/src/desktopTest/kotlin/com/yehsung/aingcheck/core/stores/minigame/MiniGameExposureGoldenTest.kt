@@ -33,6 +33,7 @@ class MiniGameExposureGoldenTest {
         MiniGameKind.flappy to "flappy",
         MiniGameKind.tetris to "tetris",
         MiniGameKind.crossy to "crossy",
+        MiniGameKind.hill to "hill",
     )
 
     private fun manifestNames(): Set<String> =
@@ -69,8 +70,20 @@ class MiniGameExposureGoldenTest {
         val consumed = consumedNames()
         val problems = problems(MiniGameExposure.evidenceGoldens, listed, consumed)
         assertEquals(emptyList(), problems, problems.joinToString("\n"))
-        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), MiniGameExposure.visible,
+        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy, MiniGameKind.hill), MiniGameExposure.visible,
             "이 빌드에 보이는 게임 — 폰 노출 규칙 ∩ 증거")
+    }
+
+    /**
+     * Windows v1 동결: 언덕 드라이브는 폰에만 보이고 데스크톱 목록에서는 빠진다(설계서 §6.4). 증거가 있어도 빠지는지(같은 증거 표에서 폰 ↔ 데스크톱이
+     * 갈리는지)와, 동결 밖 게임은 폰과 같은지를 함께 잰다 — 빼는 줄을 지우면 데스크톱 목록에 hill 이 끼어 빨강이다.
+     */
+    @Test
+    fun windowsFreezeKeepsHillOffTheDesktop() {
+        assertTrue(MiniGameKind.hill in MiniGameExposure.visible, "폰에는 보여야 한다")
+        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), MiniGameExposure.desktopVisible,
+            "데스크톱 목록 — 폰 목록에서 동결 게임만 뺀다")
+        assertEquals(MiniGameExposure.visible - MiniGameExposure.desktopFrozenOut, MiniGameExposure.desktopVisible)
     }
 
     /**
@@ -96,6 +109,7 @@ class MiniGameExposureGoldenTest {
                 MiniGameKind.flappy to listOf("flappy/rules", "flappy/scripted"),
                 MiniGameKind.tetris to listOf("tetris/rules", "tetris/scripted", "tetris/bags", "tetris/garbage-holes", "tetris/fixtures"),
                 MiniGameKind.crossy to listOf("crossy/rules", "crossy/lanes", "crossy/scripted"),
+                MiniGameKind.hill to listOf("hill/rules", "hill/terrain", "hill/scripted", "hill/game"),
             ),
             MiniGameExposure.evidenceGoldens,
             "증거 목록 글자 표",
@@ -108,7 +122,7 @@ class MiniGameExposureGoldenTest {
         val listed = manifestNames()
         val consumed = consumedNames()
         val withoutTetris = MiniGameExposure.evidenceGoldens - MiniGameKind.tetris
-        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.crossy), MiniGameExposure.visibleKinds(withoutTetris),
+        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.crossy, MiniGameKind.hill), MiniGameExposure.visibleKinds(withoutTetris),
             "증거가 없는 게임은 보이지 않는다")
         val ghost = MiniGameExposure.evidenceGoldens + (MiniGameKind.flappy to listOf("flappy/rules", "flappy/ghost"))
         val found = problems(ghost, listed, consumed)

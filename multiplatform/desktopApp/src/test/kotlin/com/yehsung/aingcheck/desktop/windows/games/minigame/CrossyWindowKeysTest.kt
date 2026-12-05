@@ -137,6 +137,8 @@ class CrossyWindowKeysTest {
     fun desktopExposureKeepsTheSameFour() {
         assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), DesktopMiniGameExposure.visible)
         assertEquals(DesktopMiniGameExposure.visible, MiniGameExposure.desktopVisible, "허브 목록과 창 목록이 갈렸다 — 빈 판이 선다")
-        assertEquals(MiniGameExposure.visible, DesktopMiniGameExposure.visible)
+        // 폰 목록에서 동결 게임(언덕 드라이브)만 빠진다 — 폰엔 있고 창엔 없다.
+        assertTrue(MiniGameKind.hill in MiniGameExposure.visible, "폰 목록에 언덕이 없다 — 아래 단언이 헛돈다")
+        assertEquals(MiniGameExposure.visible - MiniGameExposure.desktopFrozenOut, DesktopMiniGameExposure.visible)
     }
 }

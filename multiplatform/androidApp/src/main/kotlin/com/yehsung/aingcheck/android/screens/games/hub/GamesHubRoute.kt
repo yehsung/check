@@ -48,6 +48,7 @@ object GamesRoutes {
         MiniGameKind.flappy -> AingMiniGame.FLAPPY.raw
         MiniGameKind.tetris -> AingMiniGame.TETRIS.raw
         MiniGameKind.crossy -> AingMiniGame.CROSSY.raw
+        MiniGameKind.hill -> AingMiniGame.HILL.raw
     }
 
     /** 라우트 글자 → 미니게임 종류(모르면 null). AingMiniGame 를 빠짐없이 가른다. */
@@ -56,6 +57,7 @@ object GamesRoutes {
         AingMiniGame.FLAPPY -> MiniGameKind.flappy
         AingMiniGame.TETRIS -> MiniGameKind.tetris
         AingMiniGame.CROSSY -> MiniGameKind.crossy
+        AingMiniGame.HILL -> MiniGameKind.hill
         null -> null
     }
 }

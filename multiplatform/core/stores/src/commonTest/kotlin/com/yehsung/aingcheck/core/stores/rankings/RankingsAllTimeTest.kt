@@ -430,10 +430,12 @@ class RankingsAllTimeTest {
     @Test
     fun rowAccessibilityReadsTheDateOnAllTimeOnly() {
         val entry = MiniGameBoardEntry("u", "구름빵", null, 40, null, 0, "서울")
-        val today = RankingsText.miniGameRowAccessibility(1, entry, true)
-        assertEquals("1위, 구름빵, 서울센터, ${RankingsText.score(40)}, ${RankingsText.meChip}", today)
-        val allTime = RankingsText.miniGameRowAccessibility(1, entry, true, dayCaption = "9/13")
-        assertEquals("1위, 구름빵, 서울센터, ${RankingsText.score(40)}, 9/13 기록, ${RankingsText.meChip}", allTime)
+        val today = RankingsText.miniGameRowAccessibility(1, entry, true, MiniGameKind.flappy)
+        assertEquals("1위, 구름빵, 서울센터, 40점, ${RankingsText.meChip}", today)
+        val allTime = RankingsText.miniGameRowAccessibility(1, entry, true, MiniGameKind.flappy, dayCaption = "9/13")
+        assertEquals("1위, 구름빵, 서울센터, 40점, 9/13 기록, ${RankingsText.meChip}", allTime)
+        // 언덕 드라이브 판은 거리 단위로 읽는다(같은 40 이 "40 m").
+        assertEquals("1위, 구름빵, 서울센터, 40 m, 9/13 기록, ${RankingsText.meChip}", RankingsText.miniGameRowAccessibility(1, entry, true, MiniGameKind.hill, dayCaption = "9/13"))
     }
 
     @Test

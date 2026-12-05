@@ -203,7 +203,7 @@ private fun MiniGameTiles(store: GamesStore, art: MiniGameArt, onOpen: (GamesDes
 private fun MiniGameTile(store: GamesStore, kind: MiniGameKind, art: MiniGameArt, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
     val hub = store.miniGames
     val colors = AingTheme.colors
-    val line = GamesText.todayLine(hub.myTodayBest(kind), hub.myRank(kind), hub.boards[kind] ?: GamesMiniGameBoard())
+    val line = GamesText.todayLine(hub.myTodayBest(kind), hub.myRank(kind), hub.boards[kind] ?: GamesMiniGameBoard(), kind)
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Column(
         modifier.clip(shape).background(colors.surface, shape)
@@ -443,7 +443,7 @@ private fun TodayRanks(store: GamesStore, art: MiniGameArt, onOpen: (GamesDestin
                 GamesGameIconSquare(kind, art)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(kind.title, style = rowTitleStyle(), color = colors.label)
-                    Text(GamesText.hubRankSubtitle(board), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
+                    Text(GamesText.hubRankSubtitle(board, kind), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
                 }
                 if (rank != null) Box(Modifier.semantics { contentDescription = "내 순위 ${rank}위" }) { RankBadge(rank) }
             }

@@ -453,6 +453,9 @@ class PhoneAppModelTest {
         // 길건너 링크도 다른 게임으로 접히지 않고 그 화면을 쌓는다(오배달 금지 — iOS theDeepLinkIsWidenedTogether).
         app.openRoute(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.crossy)))
         assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.crossy)))), app.router.drainRequests())
+        // 언덕 드라이브 링크(2026-12-06)도 같다 — 폰 목록에 든 다섯째 게임.
+        app.openRoute(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.hill)))
+        assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.hill)))), app.router.drainRequests())
         // 제보 링크: 나 탭을 뿌리로 열고 제보 화면을 쌓으며 그 제보에 초점.
         app.openRoute(PhoneRouteTarget.Me(MeRoute.Feedback("r-1")))
         assertEquals(

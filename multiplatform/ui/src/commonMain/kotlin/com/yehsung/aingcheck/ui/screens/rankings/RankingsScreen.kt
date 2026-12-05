@@ -590,14 +590,14 @@ private fun RankingsMiniGameSection(store: RankingsStore, me: RankingsMyFace, sc
             return@Column
         }
         val winner = store.miniGameWinner
-        if (winner != null) ChampionRow(winner, store.yesterdayChampionTitle, Modifier.padding(bottom = 12.dp))
+        if (winner != null) ChampionRow(winner, store.yesterdayChampionTitle, store.miniGameKind, Modifier.padding(bottom = 12.dp))
         if (entries.isEmpty()) {
             EmptyCard(RankingsScreenRules.miniGameEmpty(state)) { scope.launch { store.loadMiniGame() } }
         } else {
             InsetGroup {
                 entries.forEachIndexed { index, entry ->
                     val isMe = RankingsScreenRules.isMe(entry.userID, store.myUserID)
-                    MiniGameRow(index + 1, entry, isMe, if (isMe) me else null, index == entries.lastIndex)
+                    MiniGameRow(index + 1, entry, isMe, if (isMe) me else null, index == entries.lastIndex, store.miniGameKind)
                 }
             }
         }
@@ -625,7 +625,7 @@ private fun RankingsMiniGameAllTime(store: RankingsStore, me: RankingsMyFace, sc
         InsetGroup {
             entries.forEachIndexed { index, entry ->
                 val isMe = RankingsScreenRules.isMe(entry.userID, store.myUserID)
-                MiniGameRow(index + 1, entry.rankRowEntry, isMe, if (isMe) me else null, index == entries.lastIndex, entry.dayCaption)
+                MiniGameRow(index + 1, entry.rankRowEntry, isMe, if (isMe) me else null, index == entries.lastIndex, store.miniGameKind, entry.dayCaption)
             }
         }
     }
@@ -670,14 +670,14 @@ private fun GameMenu(selected: MiniGameKind, kinds: List<MiniGameKind>, select: 
 
 /** 어제 1등 한 줄(왕관 원 + "어제 1등" / 이름·배지 · 점수 + 획득 칩). */
 @Composable
-private fun ChampionRow(winner: MiniGameWinner, title: String, modifier: Modifier = Modifier) {
+private fun ChampionRow(winner: MiniGameWinner, title: String, kind: MiniGameKind, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
     val award = RankingsScreenRules.championAward(winner.awarded)
     val description = buildList {
         add(title)
         add(winner.name)
         CenterLabel.display(RankingsScreenRules.centerServerValue(winner.center))?.let { add(it) }
-        add(RankingsText.score(winner.score))
+        add(RankingsText.score(winner.score, kind))
         if (award != null) add("루비 ${award}개 받음")
     }.joinToString(", ")
     InsetGroup(modifier.clearAndSetSemantics { contentDescription = description }) {
@@ -690,7 +690,7 @@ private fun ChampionRow(winner: MiniGameWinner, title: String, modifier: Modifie
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(winner.name, style = MaterialTheme.typography.titleSmall, color = colors.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                     CenterBadge(RankingsScreenRules.centerServerValue(winner.center))
-                    Text(RankingsText.score(winner.score), style = MaterialTheme.typography.labelLarge, color = colors.label2, maxLines = 1)
+                    Text(RankingsText.score(winner.score, kind), style = MaterialTheme.typography.labelLarge, color = colors.label2, maxLines = 1)
                 }
             }
             if (award != null) AingChipLabel("+$award ${RankingsScreenText.awardedSuffix}", tint = colors.working)
@@ -701,11 +701,11 @@ private fun ChampionRow(winner: MiniGameWinner, title: String, modifier: Modifie
 private val RankingsScreenText.awardedSuffix: String get() = "받음"
 
 @Composable
-private fun MiniGameRow(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, me: RankingsMyFace?, isLast: Boolean, dateCaption: String? = null) {
+private fun MiniGameRow(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, me: RankingsMyFace?, isLast: Boolean, kind: MiniGameKind, dateCaption: String? = null) {
     val colors = AingTheme.colors
     RankRow(
         rank, isMine = isMe, isLast = isLast, faceBase = 30.dp, minHeight = 48.dp,
-        description = RankingsText.miniGameRowAccessibility(rank, entry, isMe, dateCaption),
+        description = RankingsText.miniGameRowAccessibility(rank, entry, isMe, kind, dateCaption),
         face = { RowFace(entry.name, entry.userID, entry.avatarURL?.absoluteString, 30.dp, me) },
         content = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -716,7 +716,7 @@ private fun MiniGameRow(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, me:
                     Text(dateCaption, style = MaterialTheme.typography.labelSmall, color = colors.label3Text, maxLines = 1)
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(RankingsText.score(entry.bestScore), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
+                Text(RankingsText.score(entry.bestScore, kind), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1)
             }
         },
     )

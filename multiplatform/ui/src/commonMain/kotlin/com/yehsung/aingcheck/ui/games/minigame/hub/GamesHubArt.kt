@@ -40,6 +40,8 @@ import com.yehsung.aingcheck.core.rules.tetris.TetrisPalette
 import com.yehsung.aingcheck.ui.games.minigame.FlappyAingImage
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameArt
 import com.yehsung.aingcheck.ui.games.minigame.crossy.CrossyTileArt
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillTileArt
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillTileColors
 import com.yehsung.aingcheck.ui.games.tetris.TetrisDuelPalette
 import com.yehsung.aingcheck.ui.games.tetris.TetrisPaletteColors
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -67,6 +69,8 @@ fun MiniGameTileArt(kind: MiniGameKind, art: MiniGameArt, modifier: Modifier = M
             MiniGameKind.tetris -> Canvas(Modifier.fillMaxSize()) { drawTetrisTile(this) }
             // 길건너 아잉이(v0.3.67): 그림은 ui crossy/ 한 벌(공용 패치 16).
             MiniGameKind.crossy -> CrossyTileArt(art, Modifier.fillMaxSize())
+            // 아잉 언덕 드라이브(2026-12-06): 그림은 ui hill/ 한 벌(판과 같은 차 · 땅).
+            MiniGameKind.hill -> HillTileArt(art, Modifier.fillMaxSize())
         }
     }
 }
@@ -157,6 +161,7 @@ fun GamesGameIconSquare(kind: MiniGameKind, art: MiniGameArt, modifier: Modifier
         MiniGameKind.flappy -> listOf(gamesHex(0x1F4A63), gamesHex(0x3C8A6C))
         MiniGameKind.tetris -> listOf(gamesHex(0x24204E), gamesHex(0x3A2A5E))
         MiniGameKind.crossy -> listOf(gamesHex(0x2E5A2A), gamesHex(0x4F8A3C))
+        MiniGameKind.hill -> HillTileColors
     }
     Box(
         modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(colors)).clearAndSetSemantics { },
@@ -171,6 +176,7 @@ fun GamesGameIconSquare(kind: MiniGameKind, art: MiniGameArt, modifier: Modifier
                 Box(Modifier.offset(y = 2.dp).size(10.dp).background(TetrisPaletteColors.color(TetrisGame.Piece.o), RoundedCornerShape(1.5.dp)))
             }
             MiniGameKind.crossy -> AingIcon(AppIcon.DirectionsWalk, contentDescription = null, size = 16.dp, tint = Color.White)
+            MiniGameKind.hill -> AingIcon(AppIcon.DirectionsCarFill, contentDescription = null, size = 16.dp, tint = Color.White)
         }
     }
 }

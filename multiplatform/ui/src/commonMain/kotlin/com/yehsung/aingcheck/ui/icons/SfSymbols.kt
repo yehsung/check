@@ -88,6 +88,8 @@ object SfSymbols {
         "calendar" to AppIcon.CalendarToday,
         "calendar.badge.clock" to AppIcon.CalendarClock,
         "camera.fill" to AppIcon.PhotoCameraFill,
+        // 2026-12-06 아잉 언덕 드라이브(MiniGameKind.hill.symbol · 일일 미션 줄 아이콘) — 옆에서 본 차.
+        "car.side.fill" to AppIcon.DirectionsCarFill,
         "chart.bar.xaxis" to AppIcon.BarChart,
         "chart.xyaxis.line" to AppIcon.ShowChart,
         "checkerboard.rectangle" to AppIcon.Chess,

@@ -3,6 +3,7 @@
 //       Sources/CheckMobileKit/Components/MobileComponentRules.swift:1-33(MobileLoadKnowledge) @ 1b8260d
 package com.yehsung.aingcheck.core.stores.rankings
 
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.core.rules.format.MenuBarStatusFormatter
 import com.yehsung.aingcheck.core.rules.format.TokenNumberFormatter
@@ -348,8 +349,8 @@ object RankingsText {
         return "오늘 ${players}명 참여 · ${prizeQuorum}명부터 지급"
     }
 
-    /** "953점" — 자리수 구분 없이(만점 "1,000점" 방지). */
-    fun score(value: Long): String = "${value}점"
+    /** "953점" — 자리수 구분 없이(만점 "1,000점" 방지). 언덕 드라이브만 거리 "1,985 m"(`MiniGameKind.scoreText` 한 벌). */
+    fun score(value: Long, kind: MiniGameKind): String = kind.scoreText(value)
 
     fun miniGameEmptyText(hasLoaded: Boolean, hasFailed: Boolean): String {
         if (hasFailed && !hasLoaded) return miniGameFailed
@@ -357,10 +358,10 @@ object RankingsText {
         return miniGameEmpty
     }
 
-    fun miniGameRowAccessibility(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, dayCaption: String? = null): String {
+    fun miniGameRowAccessibility(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, kind: MiniGameKind, dayCaption: String? = null): String {
         val parts = arrayListOf("${rank}위", entry.name)
         entry.center?.let { parts += "${it}센터" }
-        parts += score(entry.bestScore)
+        parts += score(entry.bestScore, kind)
         dayCaption?.let { parts += "$it 기록" }
         if (isMe) parts += meChip
         return parts.joinToString(", ")

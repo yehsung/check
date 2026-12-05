@@ -20,6 +20,9 @@ enum class MiniGameKind(val rawValue: String) {
 
     /** v0.3.67 "길건너 아잉이". 테트리스와 같은 이유로 맨 뒤다. */
     crossy("crossy"),
+
+    /** 2026-12-06 "아잉 언덕 드라이브"(대표 #d_BUsrA9tavC4Q). 앞의 넷과 같은 이유로 맨 뒤다. 엔진은 `minigame.hill.HillGame`. */
+    hill("hill"),
     ;
 
     val id: String get() = rawValue
@@ -31,6 +34,7 @@ enum class MiniGameKind(val rawValue: String) {
             flappy -> "플래피 아잉"
             tetris -> "테트리스"
             crossy -> "길건너 아잉이"
+            hill -> "아잉 언덕 드라이브"
         }
 
     /** 종류 칩·시작 카드의 SF Symbol 이름(Material Symbols 대응은 ui 의 SfSymbols 표가 한다). */
@@ -40,6 +44,8 @@ enum class MiniGameKind(val rawValue: String) {
             flappy -> "bird.fill"
             tetris -> "square.grid.2x2.fill"
             crossy -> "figure.walk"
+            // 옆에서 본 차 한 대(맥과 한 벌 — 일일 미션 줄 아이콘도 이 값). Material 대응은 ui SfSymbols 표.
+            hill -> "car.side.fill"
         }
 
     /**
@@ -55,6 +61,8 @@ enum class MiniGameKind(val rawValue: String) {
             flappy -> 999
             tetris -> 100_000_000
             crossy -> 5000
+            // 서버 `minigame_score_cap('hill')` · 엔진 `HillGame.maxScore` 와 같은 값.
+            hill -> 10000
         }
 
     /**
@@ -68,13 +76,15 @@ enum class MiniGameKind(val rawValue: String) {
             timingBar, flappy -> 20.0 * 60
             tetris -> 12.0 * 60
             crossy -> 2.0 * 60
+            // 길건너와 같은 줄(끝이 정해지지 않은 판 — 판 시작에 새 토큰 + 20분째 갈아 끼우기로 TTL 30분을 지킨다).
+            hill -> 2.0 * 60
         }
 
     /** 판이 도는 도중에 토큰을 갈아 끼우는 나이(초). null 이면 갈아 끼우지 않는다(길건너만 20분). */
     val roundTokenMidRunRefreshSeconds: Double?
         get() = when (this) {
             timingBar, flappy, tetris -> null
-            crossy -> 20.0 * 60
+            crossy, hill -> 20.0 * 60
         }
 
     /** 한 줄 규칙 설명(시작 오버레이). */
@@ -84,6 +94,7 @@ enum class MiniGameKind(val rawValue: String) {
             flappy -> "눌러서 점프 · 기둥 사이를 지나갈수록 +1"
             tetris -> "줄을 채워 지워 · 쌓여서 꼭대기에 닿으면 끝"
             crossy -> "한 칸씩 뛰어 앞으로 · 차 · 강 · 기차를 피해"
+            hill -> "가속·브레이크로 언덕을 넘어 · 머리가 땅에 닿거나 커피가 떨어지면 끝"
         }
 
     /** 조작 안내(하단 스트립·시작 카드). **게임별이다** — 앞 두 게임만 [Companion.controlHint] 를 쓴다. */
@@ -92,10 +103,24 @@ enum class MiniGameKind(val rawValue: String) {
             timingBar, flappy -> Companion.controlHint
             tetris -> "← → 이동 · ↑ 회전 · ↓ 소프트드롭 · 스페이스 하드드롭 · C 홀드"
             crossy -> "↑↓←→ · WASD 로 뛰기 · 클릭·스페이스 앞으로"
+            // 맥 키 글자(골든이 Swift 값과 잰다). 폰 화면은 페달 글자를 따로 쓴다(GamesText).
+            hill -> "→ · D 가속 · ← · A 브레이크"
         }
 
     /** 폰에서 보이는 게임인가 — [phoneCases] 의 한 줄 판정. */
     val isPhoneSupported: Boolean get() = this in phoneCases
+
+    /**
+     * 점수를 화면 글자로(최고 줄 · 순위 행 · 어제 1등 · 결과 카드) — **단위가 게임마다 다르다**(Swift `scoreText(_:)`, 2026-12-06).
+     * 앞 넷은 지금 글자 그대로 "1985점"(쉼표 없음, 붙여 씀). 언덕만 거리라 "1,985 m"(천 단위 쉼표 · 한 칸 · 소문자 m).
+     * 골든 `framerate/engine` kinds 표의 `scoreTexts` 가 Swift 글자와 잰다.
+     */
+    fun scoreText(score: Long): String = when (this) {
+        timingBar, flappy, tetris, crossy -> score.toString() + "점"
+        hill -> groupedThousands(score) + " m"
+    }
+
+    fun scoreText(score: Int): String = scoreText(score.toLong())
 
     /**
      * 폰 캔버스에서 **끌기 트래커**로 입력을 받는가(= 누르는 순간의 '한 번의 행동' 래치로는 표현이 안 되는 게임 — Swift `usesCanvasDragTracker`).
@@ -108,6 +133,8 @@ enum class MiniGameKind(val rawValue: String) {
         get() = when (this) {
             timingBar, flappy -> false
             tetris, crossy -> true
+            // 언덕은 폰에서 **페달 두 개**(누르고 있기)다 — 캔버스 끌기가 아니다(설계서 §5.3).
+            hill -> false
         }
 
     companion object {
@@ -128,9 +155,25 @@ enum class MiniGameKind(val rawValue: String) {
          * INV-MiniGameEngine-e50f8752 이식: 플립은 한 줄이 아니다. 여기에 종류를 더하기 전에 ① 서버 마이그레이션이 실서버에 있고
          * ② 딥링크(`AingRoute.MiniGame`)를 같이 넓히고 ③ 폰 화면·조작이 붙어 있어야 한다. 길건너는 ① 맥 0.3.67·iOS 1.0.15 가 이미 그 서버로 올리고 있고
          * ② `AingMiniGame.CROSSY` ③ `GamesCrossyGesture` · 구동기 `usesCanvasDragTracker` 갈래 · 2.5D `CrossyCanvas` 로 이 판에 같이 냈다.
+         * 언덕 드라이브(2026-12-06, 가지 xplat/c-hilldrive)는 ② `AingMiniGame.HILL` ③ 페달 둘(`HillPedals`) · `HillCanvas` 를 같이 냈다.
+         * **①(서버 `hill` 운영 적용)은 출시 담당이 출시 전에 확인한다** — 운영 `minigame_start_round('hill')` → ok.
          * 모르는 값을 접지 않으려고 [entries] 는 그대로 둔다(저장값 복원·서버 응답 매핑은 전부를 안다).
          */
-        val phoneCases: List<MiniGameKind> = listOf(timingBar, flappy, tetris, crossy)
+        val phoneCases: List<MiniGameKind> = listOf(timingBar, flappy, tetris, crossy, hill)
+
+        /**
+         * 천 단위 쉼표(지역 무관 — Swift `groupedThousands`). 음수는 앞에 '-'. 쉼표는 손으로 찍는다(지역 설정이 마침표·빈칸을 내지 않게).
+         */
+        fun groupedThousands(value: Long): String {
+            // Long.MIN_VALUE 도 총함수가 되게 부호 없는 글자로 센다(점수엔 안 나온다).
+            val digits = if (value < 0) (0uL - value.toULong()).toString() else value.toString()
+            val out = StringBuilder()
+            for ((i, ch) in digits.withIndex()) {
+                if (i > 0 && (digits.length - i) % 3 == 0) out.append(',')
+                out.append(ch)
+            }
+            return if (value < 0) "-$out" else out.toString()
+        }
 
         /** 서버·저장값 rawValue → 종류. 모르면 null(조용히 기본값으로 접지 않는다). */
         fun fromRawValue(raw: String): MiniGameKind? = entries.firstOrNull { it.rawValue == raw }
@@ -223,6 +266,13 @@ data class MiniGameInput(
     val hopCount: Int = 0,
     /** 최근 뛰기 키들 — 누른 순서, 길이는 [recentHopLimit] 까지(오래된 것부터 버린다). */
     val recentHops: List<CrossyGame.Direction> = emptyList(),
+    /**
+     * 언덕 드라이브(2026-12-06): 가속 페달을 **누르고 있는가**. 뗄 때 false 로 되돌리는 것은 화면의 몫이다 — 손 뗌 · 취소 · 정지 ·
+     * 앱 내림 · 결과, 어느 출구에서든 둘 다 놓는다(안 그러면 다음 판이 혼자 달린다). 맨 뒤에 더해 앞 인자 순서는 그대로다.
+     */
+    val gasHeld: Boolean = false,
+    /** 언덕 드라이브: 브레이크·뒤로 페달을 누르고 있는가. */
+    val brakeHeld: Boolean = false,
 ) {
     /** 뛰기 한 번을 적은 새 값. */
     fun recordHop(direction: CrossyGame.Direction): MiniGameInput {

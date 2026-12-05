@@ -3,6 +3,7 @@
 //       (MobileLoadKnowledge 판정 — 표로 잰다) @ 1b8260d
 package com.yehsung.aingcheck.core.stores.games
 
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.stores.games.MobileLoadKnowledge.Placeholder
 import com.yehsung.aingcheck.core.stores.minigame.GamesMiniGameBoard
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
@@ -37,11 +38,14 @@ class GamesTextTest {
     /** 허브 카드: 순위표를 못 불러왔으면 '오늘 기록 없음' 대신 실패 · 모르면 불러오는 중 · 알고 없으면 기록 없음 · 내 줄을 알면 실패여도 그대로. */
     @Test
     fun theHubCardSaysFailureNotEmpty() {
-        assertEquals(GamesText.recordLoadFailed, GamesText.todayLine(null, null, GamesMiniGameBoard(failed = true)))
-        assertEquals(GamesMiniGameText.loadingCaption, GamesText.todayLine(null, null, GamesMiniGameBoard()))
-        assertEquals(GamesMiniGameText.noRankToday, GamesText.todayLine(null, null, GamesMiniGameBoard(loaded = true)))
-        assertEquals("오늘 최고 12점 · 2위", GamesText.todayLine(12, 2, GamesMiniGameBoard(loaded = true, failed = true)), "내 줄을 알면 실패여도 그대로")
-        assertEquals("오늘 최고 1000점", GamesText.todayLine(1000, null, GamesMiniGameBoard(loaded = true)), "자리수 구분 없이 · 순위 밖이면 최고만")
+        assertEquals(GamesText.recordLoadFailed, GamesText.todayLine(null, null, GamesMiniGameBoard(failed = true), MiniGameKind.flappy))
+        assertEquals(GamesMiniGameText.loadingCaption, GamesText.todayLine(null, null, GamesMiniGameBoard(), MiniGameKind.flappy))
+        assertEquals(GamesMiniGameText.noRankToday, GamesText.todayLine(null, null, GamesMiniGameBoard(loaded = true), MiniGameKind.flappy))
+        assertEquals("오늘 최고 12점 · 2위", GamesText.todayLine(12, 2, GamesMiniGameBoard(loaded = true, failed = true), MiniGameKind.flappy), "내 줄을 알면 실패여도 그대로")
+        assertEquals("오늘 최고 1000점", GamesText.todayLine(1000, null, GamesMiniGameBoard(loaded = true), MiniGameKind.flappy), "자리수 구분 없이 · 순위 밖이면 최고만")
+        // 언덕 드라이브는 단위가 m 이고 세 자리마다 쉼표다(맥 scoreText — 같은 1985 가 게임마다 다른 글자).
+        assertEquals("오늘 최고 1,985 m · 3위", GamesText.todayLine(1985, 3, GamesMiniGameBoard(loaded = true), MiniGameKind.hill))
+        assertEquals("오늘 최고 1985점 · 3위", GamesText.todayLine(1985, 3, GamesMiniGameBoard(loaded = true), MiniGameKind.crossy))
         assertNull(GamesMiniGameText.rankLine(null, knowsBoard = false))
         assertEquals(GamesMiniGameText.noRankToday, GamesMiniGameText.rankLine(null, knowsBoard = true))
         assertEquals("오늘 3위", GamesMiniGameText.rankLine(3, knowsBoard = false))
@@ -67,9 +71,9 @@ class GamesTextTest {
     /** '오늘 내 순위' 부제: 1등 · 참여 수 — 모르면 불러오는 중 · 실패 · 빈 순위는 아무도 안 했다. */
     @Test
     fun theHubRankSubtitleNamesTheLeader() {
-        assertEquals(GamesMiniGameText.loadingCaption, GamesText.hubRankSubtitle(GamesMiniGameBoard()))
-        assertEquals(GamesMiniGameText.failedCaption, GamesText.hubRankSubtitle(GamesMiniGameBoard(failed = true)))
-        assertEquals("오늘은 아직 아무도 안 했어요", GamesText.hubRankSubtitle(GamesMiniGameBoard(loaded = true)))
+        assertEquals(GamesMiniGameText.loadingCaption, GamesText.hubRankSubtitle(GamesMiniGameBoard(), MiniGameKind.flappy))
+        assertEquals(GamesMiniGameText.failedCaption, GamesText.hubRankSubtitle(GamesMiniGameBoard(failed = true), MiniGameKind.flappy))
+        assertEquals("오늘은 아직 아무도 안 했어요", GamesText.hubRankSubtitle(GamesMiniGameBoard(loaded = true), MiniGameKind.flappy))
         val board = GamesMiniGameBoard(
             entries = listOf(
                 MiniGameBoardEntry("a", "민트별", null, 962, null, 3),
@@ -77,7 +81,8 @@ class GamesTextTest {
             ),
             loaded = true,
         )
-        assertEquals("1위 민트별 962점 · 2명 참여", GamesText.hubRankSubtitle(board))
-        assertEquals("1위 민트별 962점 · 2명 참여", GamesText.hubRankSubtitle(board.copy(failed = true)), "줄이 있으면 실패여도 줄")
+        assertEquals("1위 민트별 962점 · 2명 참여", GamesText.hubRankSubtitle(board, MiniGameKind.flappy))
+        assertEquals("1위 민트별 962점 · 2명 참여", GamesText.hubRankSubtitle(board.copy(failed = true), MiniGameKind.flappy), "줄이 있으면 실패여도 줄")
+        assertEquals("1위 민트별 962 m · 2명 참여", GamesText.hubRankSubtitle(board, MiniGameKind.hill), "언덕은 거리 단위")
     }
 }

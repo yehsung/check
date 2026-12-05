@@ -98,6 +98,11 @@ class RouteTargetsTest {
         val crossy = AingRoute.parse("aingcheck://games/crossy")
         assertEquals(AingRoute.MiniGame(AingMiniGame.CROSSY), crossy)
         assertEquals(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.crossy)), RouteTargets.target(crossy!!))
+        // 언덕 드라이브(2026-12-06)도 같은 자리 — `games/hill` ↔ 엔진 hill 왕복.
+        val hill = AingRoute.parse("aingcheck://games/hill")
+        assertEquals(AingRoute.MiniGame(AingMiniGame.HILL), hill)
+        assertEquals(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.hill)), RouteTargets.target(hill!!))
+        assertEquals(hill, RouteTargets.route(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.hill))))
         // 솔로 테트리스 링크(`games/tetris`)는 엔진의 솔로 테트리스다 — 1:1 대결로 가로채지 않는다(INV-MobileAppModel-14155396).
         assertEquals(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.tetris)), RouteTargets.target(AingRoute.parse("aingcheck://games/tetris")!!))
     }

@@ -327,7 +327,10 @@ enum class AingMiniGame(val raw: String) {
     TIMING("timing"),
     FLAPPY("flappy"),
     TETRIS("tetris"),
-    CROSSY("crossy");
+    CROSSY("crossy"),
+
+    /** 아잉 언덕 드라이브(2026-12-06) — `aingcheck://games/hill`. 서버 rawValue 와 같은 글자. */
+    HILL("hill");
 
     companion object {
         fun fromRaw(raw: String): AingMiniGame? = entries.firstOrNull { it.raw == raw.lowercase() }

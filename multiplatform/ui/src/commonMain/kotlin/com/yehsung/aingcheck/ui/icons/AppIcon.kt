@@ -57,6 +57,7 @@ import com.yehsung.aingcheck.ui.resources.ms_dark_mode_fill
 import com.yehsung.aingcheck.ui.resources.ms_delete
 import com.yehsung.aingcheck.ui.resources.ms_desktop_windows
 import com.yehsung.aingcheck.ui.resources.ms_diamond_fill
+import com.yehsung.aingcheck.ui.resources.ms_directions_car_fill
 import com.yehsung.aingcheck.ui.resources.ms_directions_run_fill
 import com.yehsung.aingcheck.ui.resources.ms_directions_walk
 import com.yehsung.aingcheck.ui.resources.ms_drafts_fill
@@ -237,6 +238,7 @@ enum class AppIcon(val materialName: String, val filled: Boolean) {
     Delete("delete", false),
     DesktopWindows("desktop_windows", false),
     DiamondFill("diamond", true),
+    DirectionsCarFill("directions_car", true),
     DirectionsRunFill("directions_run", true),
     DirectionsWalk("directions_walk", false),
     DraftsFill("drafts", true),
@@ -437,6 +439,7 @@ enum class AppIcon(val materialName: String, val filled: Boolean) {
             Delete -> Res.drawable.ms_delete
             DesktopWindows -> Res.drawable.ms_desktop_windows
             DiamondFill -> Res.drawable.ms_diamond_fill
+            DirectionsCarFill -> Res.drawable.ms_directions_car_fill
             DirectionsRunFill -> Res.drawable.ms_directions_run_fill
             DirectionsWalk -> Res.drawable.ms_directions_walk
             DraftsFill -> Res.drawable.ms_drafts_fill

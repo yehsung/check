@@ -96,6 +96,12 @@ class MiniGamePhonePauseTest {
                 assertTrue(c.score >= 1, "전제: 점수가 올라 있다")
             }
             MiniGameKind.flappy, MiniGameKind.timingBar -> drive(c, 0.0, 6)
+            // 언덕: 가속을 2초 밟아 간 거리가 있는 판으로 만든다(페달은 밟은 채 둔다 — 출구가 놓는지는 각 시험이 본다).
+            MiniGameKind.hill -> {
+                c.setHillPedals(gas = true, brake = false)
+                drive(c, 0.0, 120)
+                assertTrue(c.score >= 1, "전제: 간 거리가 있다")
+            }
         }
         assertTrue(c.isPlaying, "전제: 판이 돈다")
         return r to c
@@ -172,6 +178,7 @@ class MiniGamePhonePauseTest {
             val flappy = c.flappy
             val tetris = c.tetris
             val crossy = c.crossy
+            val hill = c.hill
             val serial = c.tapSerial
             c.tap()
             c.rotate(clockwise = true)
@@ -183,12 +190,14 @@ class MiniGamePhonePauseTest {
             c.hop(CrossyGame.Direction.forward)
             c.setLeftHeld(true)
             c.setSoftDropHeld(true)
+            c.setHillPedals(gas = true, brake = true)
             c.canvasDragChanged(MiniGamePoint(0.0, 0.0), MiniGameSize(200.0, 0.0), at(1.0))
             assertFalse(c.canvasDragEnded(MiniGameSize(0.0, 0.0), at(1.0)), "$kind: 정지 중 끌기가 탭으로 먹었다")
             assertEquals(timing, c.timing, "$kind")
             assertEquals(flappy, c.flappy, "$kind")
             assertEquals(tetris, c.tetris, "$kind")
             assertEquals(crossy, c.crossy, "$kind")
+            assertEquals(hill, c.hill, "$kind: 정지 중 페달이 엔진에 닿았다")
             assertEquals(serial, c.tapSerial, "$kind: 정지 중 햅틱이 울린다")
         }
     }
@@ -201,18 +210,18 @@ class MiniGamePhonePauseTest {
             c.tap()
             var t = drive(c, 0.0, 6)
             c.applyPauseState(MiniGamePauseState.Paused)
-            val frozen = listOf(c.timing, c.flappy, c.tetris, c.crossy)
+            val frozen = listOf(c.timing, c.flappy, c.tetris, c.crossy, c.hill)
             // 언 뒤 프레임이 **둘 이상** 온다 — 하나면 기준만 잡고 끝나서 가드가 없어도 판이 안 움직인다(iOS 뮤테이션 실측 45ceda2d).
             t = drive(c, t + 120, 30)
             c.applyPauseState(MiniGamePauseState.Resuming(1))
             t = drive(c, t + 1, 30)
-            assertEquals(frozen, listOf(c.timing, c.flappy, c.tetris, c.crossy), "$kind: 얼어 있는 판이 움직였다")
+            assertEquals(frozen, listOf(c.timing, c.flappy, c.tetris, c.crossy, c.hill), "$kind: 얼어 있는 판이 움직였다")
             c.applyPauseState(MiniGamePauseState.None)
             t += 120
             c.tick(at(t)) // 풀린 첫 프레임: 그 사이 120초는 dt 가 아니다.
-            assertEquals(frozen, listOf(c.timing, c.flappy, c.tetris, c.crossy), "$kind: 멈춘 시간을 물려받았다")
+            assertEquals(frozen, listOf(c.timing, c.flappy, c.tetris, c.crossy, c.hill), "$kind: 멈춘 시간을 물려받았다")
             c.tick(at(t + 1.0 / 60))
-            assertNotEquals(frozen, listOf(c.timing, c.flappy, c.tetris, c.crossy), "$kind: 풀렸는데 판이 안 돈다")
+            assertNotEquals(frozen, listOf(c.timing, c.flappy, c.tetris, c.crossy, c.hill), "$kind: 풀렸는데 판이 안 돈다")
         }
     }
 

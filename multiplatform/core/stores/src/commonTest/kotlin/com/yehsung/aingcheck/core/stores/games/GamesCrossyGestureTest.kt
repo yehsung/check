@@ -43,10 +43,15 @@ class GamesCrossyGestureTest {
 
     @Test
     fun crossyIsVisibleOnThePhone() {
-        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), MiniGameKind.phoneCases, "폰 목록 순서는 entries 그대로다")
+        assertEquals(
+            listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy, MiniGameKind.hill), MiniGameKind.phoneCases,
+            "폰 목록 순서는 entries 그대로다(언덕 2026-12-06 이 끝에)",
+        )
         assertTrue(MiniGameKind.crossy.isPhoneSupported)
         assertTrue(MiniGameKind.crossy in MiniGameExposure.visible, "증거 골든이 있는데 폰 노출에서 빠졌다")
-        assertEquals(MiniGameExposure.visible, MiniGameExposure.desktopVisible, "폰에 열린 뒤로 두 목록은 같다")
+        assertTrue(MiniGameKind.crossy in MiniGameExposure.desktopVisible, "길건너는 Windows 에도 그대로 남는다")
+        // 폰에 열린 뒤로 두 목록은 Windows v1 동결 몫(언덕)만 다르다.
+        assertEquals(MiniGameExposure.visible - MiniGameExposure.desktopFrozenOut, MiniGameExposure.desktopVisible)
     }
 
     @Test

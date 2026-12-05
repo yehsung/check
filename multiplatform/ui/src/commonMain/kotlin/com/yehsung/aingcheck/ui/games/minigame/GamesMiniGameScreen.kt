@@ -77,6 +77,7 @@ import com.yehsung.aingcheck.core.rules.minigame.MiniGameSize
 import com.yehsung.aingcheck.core.rules.minigame.TimingBarGame
 import com.yehsung.aingcheck.core.rules.minigame.FlappyGame
 import com.yehsung.aingcheck.core.rules.minigame.crossy.CrossyGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.ui.games.minigame.crossy.CrossyCanvas
 import com.yehsung.aingcheck.core.rules.tetris.TetrisGame
 import com.yehsung.aingcheck.core.rules.tetris.TetrisLayout
@@ -89,6 +90,9 @@ import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
 import com.yehsung.aingcheck.core.stores.games.MobileLoadKnowledge
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillCanvas
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillDrawing
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedals
 import com.yehsung.aingcheck.ui.games.minigame.kit.ChampionRow
 import com.yehsung.aingcheck.ui.games.minigame.kit.GamesBoardScopePicker
 import com.yehsung.aingcheck.ui.games.minigame.kit.GamesHeaderBar
@@ -186,8 +190,10 @@ fun GamesMiniGameScreen(
                     val surface = Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat())
                     if (isPhone) MiniGamePhonePlaySurface(store, controller, refreshHz, art, reduceMotion, surface)
                     else MiniGamePlaySurface(store, controller, refreshHz, art, windowFocused, reduceMotion, surface, pauseToggleSerial, onFrozenChanged, isPhone)
-                    // 테트리스만 버튼 줄이 붙는다 — 끌기로 표현할 수 없는 셋(홀드 · 반시계 회전 · 즉시 내리기)이다.
+                    // 테트리스는 버튼 줄이 붙는다 — 끌기로 표현할 수 없는 셋(홀드 · 반시계 회전 · 즉시 내리기)이다.
                     if (kind == MiniGameKind.tetris) TetrisControls(controller, width, frozen = controller.isFrozen)
+                    // 언덕 드라이브는 같은 자리에 페달 둘(설계서 §5.3 — 누르고 있기. 얼림 · 결과에선 죽는다).
+                    if (kind == MiniGameKind.hill) HillPedals(controller, width, frozen = controller.isFrozen)
                 } else {
                     Box(
                         Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat())
@@ -218,7 +224,7 @@ private fun MiniGameHeader(store: GamesStore, kind: MiniGameKind) {
             // 트로피는 금(순위 메달 색) — 앰버는 연결 끊김·대기 전용이다.
             AingIcon(AppIcon.TrophyFill, contentDescription = null, size = 18.dp, tint = colors.gold)
             Spacer(Modifier.width(6.dp))
-            Text(GamesMiniGameText.bestLine(best), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label)
+            Text(GamesMiniGameText.bestLine(best, kind), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label)
             Spacer(Modifier.weight(1f))
             // 오늘 순위 한 줄. 순위표를 모르면(불러오는 중·실패) 그리지 않는다 — 실패는 아래 순위 카드가 말한다.
             if (rank != null) {
@@ -403,6 +409,12 @@ fun GamesMiniGameCanvasHost(
             MiniGameKind.tetris -> GamesTetrisCanvas(controller.tetris, bestScore, reduceMotion, Modifier.fillMaxSize())
             // 길건너 아잉이(v0.3.67): 그림은 ui crossy/ 한 벌(맥·iOS 의 3D 대신 Windows 와 같은 2.5D), 마스코트는 플래피와 같은 그림 경로(art).
             MiniGameKind.crossy -> CrossyCanvas(controller.crossy, bestScore, reduceMotion, art, Modifier.fillMaxSize(), touchControls = isPhone)
+            // 아잉 언덕 드라이브(2026-12-06): 그림은 ui hill/ 한 벌(맥 HillDrawing 그대로 — 2D Canvas). "새 기록!"은 판을 시작할 때의 최고와 잰다
+            // (끝난 판이 올라가면 허브 최고가 그 점수로 바뀐다 — 지금 최고와 재면 늘 "최고 N"). 판마다 [roundSerial] 이 열쇠다.
+            MiniGameKind.hill -> {
+                val bestAtStart = remember(controller, controller.roundSerial) { bestScore }
+                HillCanvas(controller.hill, bestScore, bestAtStart, controller.hillCoffeePop, reduceMotion, art, Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -503,6 +515,12 @@ internal fun accessibilityValue(controller: GamesPlayController, isPhone: Boolea
     MiniGameKind.crossy ->
         if (controller.crossy.phase == CrossyGame.Phase.Result || controller.isPlaying) "${controller.crossy.score}점"
         else if (isPhone) GamesMiniGameText.startAction else GamesMiniGameText.crossyStartAction
+    // 언덕: "533 미터, 커피 64%, 언덕"(설계서 §5.3). 시작 전이면 출발 안내.
+    MiniGameKind.hill -> {
+        val game = controller.hill
+        if (game.phase == HillGame.Phase.Ready) GamesMiniGameText.hillStartAction
+        else GamesMiniGameText.hillValue(game.score, game.fuelPermille / 10, HillDrawing.stageName(game.stage))
+    }
 }
 
 /** 햅틱 네 채널(serial 이 오를 때만 — 처음 값은 기준이다). */
@@ -659,12 +677,12 @@ private fun MiniGameRankings(store: GamesStore, kind: MiniGameKind, myUserID: St
     // 어제 1등은 **자기 그룹**(순위 탭과 같은 꼴) — '오늘 순위' 첫 행처럼 읽히지 않게 떼어 둔다.
     if (!showsAllTime) state.yesterdayWinner?.let { winner ->
         ChampionRow(
-            GamesMiniGameText.yesterdayChampion, winner.name, winner.center, GamesMiniGameText.score(winner.score),
+            GamesMiniGameText.yesterdayChampion, winner.name, winner.center, GamesMiniGameText.score(winner.score, kind),
             if (winner.awarded) GamesMiniGameText.rubyPrizes[0] else null, Modifier.padding(bottom = 12.dp),
         )
     }
     if (showsAllTime) {
-        InsetGroup { MiniGameAllTimeRows(store, myUserID) }
+        InsetGroup { MiniGameAllTimeRows(store, kind, myUserID) }
         Column(
             Modifier.padding(start = AingDimens.titleMargin - AingDimens.sideMargin, top = AingDimens.space2),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -689,7 +707,7 @@ private fun MiniGameRankings(store: GamesStore, kind: MiniGameKind, myUserID: St
             }
         } else {
             state.entries.forEachIndexed { index, entry ->
-                MiniGameRankRow(index + 1, entry, entry.userID == myUserID, index == state.entries.size - 1)
+                MiniGameRankRow(index + 1, entry, entry.userID == myUserID, index == state.entries.size - 1, kind)
             }
         }
     }
@@ -707,7 +725,7 @@ private fun MiniGameRankings(store: GamesStore, kind: MiniGameKind, myUserID: St
 
 /** [역대] 줄. 빈 자리의 문구와 [다시 시도] 여부는 허브의 판정 하나에서 온다(`allTimeEmptyText` · `allTimeShowsRetry`). */
 @Composable
-private fun MiniGameAllTimeRows(store: GamesStore, myUserID: String?) {
+private fun MiniGameAllTimeRows(store: GamesStore, kind: MiniGameKind, myUserID: String?) {
     val hub = store.miniGames
     val entries = hub.allTimeBoard
     if (entries.isEmpty()) {
@@ -720,7 +738,7 @@ private fun MiniGameAllTimeRows(store: GamesStore, myUserID: String?) {
         }
     } else {
         entries.forEachIndexed { index, entry ->
-            MiniGameRankRow(index + 1, entry.rankRowEntry, entry.userID == myUserID, index == entries.size - 1, entry.dayCaption)
+            MiniGameRankRow(index + 1, entry.rankRowEntry, entry.userID == myUserID, index == entries.size - 1, kind, entry.dayCaption)
         }
     }
 }
@@ -730,7 +748,7 @@ private fun MiniGameAllTimeRows(store: GamesStore, myUserID: String?) {
  * @param dateCaption [역대] 줄의 작은 날짜("9/13" — 그 점수를 처음 낸 날). 점수 **앞**이고 한 단 흐리다. [오늘] 판은 null.
  */
 @Composable
-private fun MiniGameRankRow(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, isLast: Boolean, dateCaption: String? = null) {
+private fun MiniGameRankRow(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, isLast: Boolean, kind: MiniGameKind, dateCaption: String? = null) {
     val colors = AingTheme.colors
     GroupRow(
         dividerInset = if (isLast) null else AingDimens.cardPadding + 24.dp + AingDimens.space3 + 30.dp + AingDimens.space3,
@@ -743,6 +761,6 @@ private fun MiniGameRankRow(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean,
         PersonAvatar(entry.name, entry.userID, 30.dp, url = entry.avatarURL?.absoluteString)
         PersonName(entry.name, Modifier.weight(1f), center = entry.center, isMe = isMe)
         if (dateCaption != null) Text(dateCaption, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TNUM), color = colors.label3Text, maxLines = 1)
-        Text(GamesMiniGameText.score(entry.bestScore), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), color = colors.label)
+        Text(GamesMiniGameText.score(entry.bestScore, kind), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), color = colors.label)
     }
 }

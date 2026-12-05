@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.rules.tetris.TetrisGame
 import com.yehsung.aingcheck.core.session.app.AppConfig
 import com.yehsung.aingcheck.core.stores.chess.ChessRecord
@@ -118,6 +119,39 @@ class GamesSnapshotAndroidTest {
             GamesMiniGameScreen(store, MiniGameKind.tetris, 60, art, null, Modifier.size(PHONE_W.dp, PHONE_H.dp), reduceMotion = true, isPhone = true)
         }
     }
+
+    /**
+     * 언덕 드라이브 폰(2026-12-06): 가속 3초 달린 판을 [일시정지] — 캔버스(달리는 장면) · 정지 카드 · 흐린 페달 줄 · 순위가 한 장에 든다.
+     * 언 판이라 프레임 루프가 안 돌아 세 번 그려도 같다. 기준선 = 같은 판의 3-2-1(카드 자리 한 군데).
+     */
+    private fun hillPausedScene(countdown: Boolean): @Composable () -> Unit = {
+        val store = remember {
+            val scope = TestScope()
+            val h = UiGamesHarness(scope, AppConfig()) { r -> UiFixtures.miniGameRoute(r) { 1 } }
+            runBlocking { h.signIn() }
+            GamesStore(h.context).also { s ->
+                s.miniGames.phonePauseRules = true
+                s.miniGames.pauseSleep = { awaitCancellation() }
+                s.miniGames.openScreen(MiniGameKind.hill)
+                scope.testScheduler.advanceUntilIdle()
+                val c = requireNotNull(s.miniGames.controller)
+                c.hillCourseSeed = { 20_261_206uL }
+                val game = HillGame(20_261_206uL).also { g ->
+                    g.setControls(gas = true, brake = false)
+                    repeat(180) { g.advance(HillGame.units(16_666_667L)) }
+                }
+                c.replaceForTesting(hill = game)
+                s.miniGames.togglePause()
+                if (countdown) s.miniGames.togglePause()
+                scope.testScheduler.runCurrent()
+            }
+        }
+        AingTheme(dark = false) {
+            GamesMiniGameScreen(store, MiniGameKind.hill, 60, art, null, Modifier.size(PHONE_W.dp, PHONE_H.dp), reduceMotion = true, isPhone = true)
+        }
+    }
+
+    @Test fun phonePausedHillLight() = check("games/minigame", "phone-paused-hill-light", hillPausedScene(countdown = false), hillPausedScene(countdown = true))
 
     @Test fun phonePausedTetrisLight() = check("games/minigame", "phone-paused-tetris-light", phonePausedScene(countdown = false), phonePausedScene(countdown = true))
 

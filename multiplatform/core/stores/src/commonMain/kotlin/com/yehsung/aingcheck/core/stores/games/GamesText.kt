@@ -27,7 +27,7 @@ object GamesText {
      * 내 줄이 없을 때 "오늘 기록 없음"은 **순위표를 알 때만**이다(`board.knowsPlayerCount`). 불러오지 못했으면 실패 문구,
      * 아직 모르면 불러오는 중 — 오프라인에서 "오늘 기록 없음"이라 말하던 결함(통합 검증 E-games).
      */
-    fun todayLine(best: Long?, rank: Int?, board: GamesMiniGameBoard): String {
+    fun todayLine(best: Long?, rank: Int?, board: GamesMiniGameBoard, kind: MiniGameKind): String {
         if (best == null) {
             return when (board.placeholder) {
                 MobileLoadKnowledge.Placeholder.rows, MobileLoadKnowledge.Placeholder.empty -> GamesMiniGameText.noRankToday
@@ -35,9 +35,9 @@ object GamesText {
                 MobileLoadKnowledge.Placeholder.loading -> GamesMiniGameText.loadingCaption
             }
         }
-        // 자리수 구분("1,000")을 붙이지 않는다(맥 게임 표기와 같다).
-        if (rank != null) return "오늘 최고 " + best.toString() + "점 · " + rank.toString() + "위"
-        return "오늘 최고 " + best.toString() + "점"
+        // 점수 글자는 게임 단위를 따른다(`MiniGameKind.scoreText` — 앞 넷은 자리수 구분 없는 "1000점", 언덕만 "1,985 m").
+        if (rank != null) return "오늘 최고 " + kind.scoreText(best) + " · " + rank.toString() + "위"
+        return "오늘 최고 " + kind.scoreText(best)
     }
 
     /** 허브 카드: 오늘 순위표를 불러오지 못했다(폰). */
@@ -80,11 +80,11 @@ object GamesText {
     fun incomingChip(count: Int): String = "받은 신청 ${count}건"
 
     /** "오늘 내 순위" 행 부제 — 1등 한 줄과 참여 수("1위 민트별 962점 · 8명 참여"). 순위표를 모르면 불러오는 중·실패를 말한다. */
-    fun hubRankSubtitle(board: GamesMiniGameBoard): String = when (board.placeholder) {
+    fun hubRankSubtitle(board: GamesMiniGameBoard, kind: MiniGameKind): String = when (board.placeholder) {
         MobileLoadKnowledge.Placeholder.rows -> {
             val leader = board.entries.firstOrNull()
             if (leader == null) GamesMiniGameText.noRankToday
-            else "1위 " + leader.name + " " + GamesMiniGameText.score(leader.bestScore) + " · ${board.entries.size}명 참여"
+            else "1위 " + leader.name + " " + GamesMiniGameText.score(leader.bestScore, kind) + " · ${board.entries.size}명 참여"
         }
         MobileLoadKnowledge.Placeholder.empty -> "오늘은 아직 아무도 안 했어요"
         MobileLoadKnowledge.Placeholder.failed -> GamesMiniGameText.failedCaption
@@ -171,6 +171,8 @@ object GamesMiniGameText {
         MiniGameKind.timingBar, MiniGameKind.flappy -> "지금 그만두면 이번 판 점수는 기록되지 않아요"
         MiniGameKind.tetris -> "지금 그만두면 지금까지 쌓은 점수가 기록돼요"
         MiniGameKind.crossy -> "지금 그만두면 지금까지 간 줄 수가 점수로 기록돼요"
+        // 맥 정지 카드와 같은 글자(MiniGamePanel · iOS GamesText 의 hill 갈래).
+        MiniGameKind.hill -> "지금 그만두면 지금까지 간 거리가 점수로 기록돼요"
     }
 
     /** 5분 상한으로 판이 끝났다(테트리스·길건너). 그 점수가 토큰을 들고 인편에 올랐을 때만 세운다 — 토큰을 기다리거나 토큰이 죽은 판에 이 말을 쓰면 안 올라간 점수를 올렸다고 하는 거짓말이 된다. */
@@ -182,7 +184,7 @@ object GamesMiniGameText {
      */
     fun endedInBackground(kind: MiniGameKind): String = when (kind) {
         MiniGameKind.timingBar, MiniGameKind.flappy -> "앱을 나가서 이번 판은 기록하지 않았어요"
-        MiniGameKind.tetris, MiniGameKind.crossy -> "앱을 나가서 이번 판을 여기까지 기록했어요"
+        MiniGameKind.tetris, MiniGameKind.crossy, MiniGameKind.hill -> "앱을 나가서 이번 판을 여기까지 기록했어요"
     }
 
     /** 공개를 끈 사람(맥 설정 문구 "끄면 내 최고기록이 순위표에 안 보이고 올라가지도 않아요." 와 같은 뜻). */
@@ -204,7 +206,51 @@ object GamesMiniGameText {
         // 길건너도 두 줄이다. 조작 줄에 **"쓸어서"와 "탭하면 앞으로"가 둘 다 있어야 한다** — 폰은 조작이 둘로 갈리고 그 사실을 말하는 자리가 시작 카드뿐이라,
         // 하나만 적으면 쓸기를 모르는 사람은 뒤·좌·우로 갈 길을 영영 못 찾는다. 데스크톱 카드는 [MiniGameKind.howToPlay](규칙 줄)만 쓴다(키보드 조작은 행동 문구가 말한다).
         MiniGameKind.crossy -> kind.howToPlay + "\n쓸어서 그 방향으로 한 칸 · 탭하면 앞으로 한 칸"
+        // 언덕 드라이브도 두 줄이다. 규칙 줄은 코어 한 벌, 조작 줄은 폰 페달(아이폰 GamesText.howToPlay 와 같은 글자 — 폰 두 기기 짝).
+        // **"누르고 있기"가 반드시 들어가야 한다** — 페달은 탭이 아니라 누르는 동안만 듣고, 그 사실을 말하는 자리가 시작 카드뿐이다.
+        MiniGameKind.hill -> kind.howToPlay + "\n" + hillPedalHint
     }
+
+    // MARK: 아잉 언덕 드라이브(2026-12-06 — 맥 MiniGameHill.swift · 설계서 §2·§4·§5.3 글자 그대로. 폰 조작은 페달 둘)
+
+    /** 시작 카드 조작 줄(폰 — 아이폰과 같은 글자). 페달은 **누르고 있는 동안**만 밟는다 · 브레이크는 멈춘 뒤 뒤로 간다(설계서 §2.2). */
+    const val hillPedalHint: String = "아래 페달을 누르고 있기 · 브레이크는 멈춘 뒤 뒤로"
+
+    /**
+     * 시작 카드 행동 줄(폰 — 아이폰 `hillStartAction` 과 같은 글자). 출발은 **둘 다**다 — 캔버스 탭(엔진 `action()`)과 페달(엔진 `setControls`,
+     * 설계서 §2.1). 맥은 "가속(→ · D)을 누르면 출발"(키).
+     */
+    const val hillStartAction: String = "탭하거나 페달을 밟으면 출발"
+
+    /** 시작 카드 부제 "오늘의 코스 · 12월 6일"(맥과 같은 글자 — 씨앗 yyyymmdd 에서 월·일). */
+    fun hillCourseLine(courseSeed: ULong): String {
+        val v = courseSeed.toLong()
+        val month = (v / 100L) % 100L
+        val day = v % 100L
+        return "오늘의 코스 · ${month}월 ${day}일"
+    }
+
+    /** 페달 글자 — 둥근 단추 + 겹화살표(원작식 금속 페달 그림 금지, 설계서 §4). */
+    const val hillBrakePedal: String = "◀ 브레이크"
+    const val hillGasPedal: String = "가속 ▶"
+
+    /** 페달 둘째 줄(시안 `mock/phone.png` — 브레이크는 멈춘 뒤 계속 누르면 천천히 뒤로 간다 §2.2, 가속은 누르고 있는 동안만). */
+    const val hillBrakePedalCaption: String = "멈춘 뒤엔 뒤로"
+    const val hillGasPedalCaption: String = "누르고 있기"
+
+    /** 페달을 누르고 있는 동안의 보이스오버 값. */
+    const val hillPedalPressedValue: String = "밟는 중"
+
+    /** 페달 보이스오버(설계서 §5.3). */
+    const val hillGasPedalAccessibility: String = "가속, 누르고 있기"
+    const val hillBrakePedalAccessibility: String = "브레이크"
+
+    /** 결과 카드 가운데 줄 — 신기록이면 "새 기록!", 아니면 "최고 2,410 m"(맥 HillDrawing.resultSubtitle — 판 시작 때의 최고와 잰다). */
+    fun hillResultSubtitle(score: Int, bestAtStart: Long): String =
+        if (score.toLong() > bestAtStart) "새 기록!" else "최고 " + MiniGameKind.hill.scoreText(maxOf(bestAtStart, score.toLong()))
+
+    /** 캔버스 보이스오버 값 "533 미터, 커피 64%, 언덕"(설계서 §5.3). */
+    fun hillValue(meters: Int, fuelPercent: Int, stage: String): String = "$meters 미터, 커피 $fuelPercent%, $stage"
 
     // MARK: 길건너 아잉이(결과 줄은 맥·폰 한 벌, 행동 문구 둘은 데스크톱 — 맥 CrossyHUD, MiniGameCrossy.swift:131-195. 폰 카드는 [startAction]·[againAction])
 
@@ -224,8 +270,8 @@ object GamesMiniGameText {
         return (reason?.let { "$it · " } ?: "") + "최고 " + best.toString()
     }
 
-    /** 머리 줄 "최고 N점"(맥 하단 스트립과 같은 표기 — 자리수 구분 없음). */
-    fun bestLine(best: Long): String = "최고 " + best.toString() + "점"
+    /** 머리 줄 "최고 N점"(맥 하단 스트립과 같은 표기 — 앞 넷은 자리수 구분 없음, 언덕만 "최고 1,985 m" — `MiniGameKind.scoreText`). */
+    fun bestLine(best: Long, kind: MiniGameKind): String = "최고 " + kind.scoreText(best)
 
     /**
      * 머리 줄 "오늘 N위". 순위표 밖이면 "오늘 기록 없음" — **순위표를 알 때만**. 모르면(불러오는 중·실패) null 이고 머리 줄에서 뺀다.
@@ -242,8 +288,8 @@ object GamesMiniGameText {
         else -> "오늘 ${players}명 참여 · ${prizeQuorum}명부터 지급"
     }
 
-    /** 순위 행 점수(자리수 구분 없음). */
-    fun score(value: Long): String = value.toString() + "점"
+    /** 순위 행 점수 — 게임 단위(앞 넷 "962점" 자리수 구분 없음, 언덕 "1,985 m"). */
+    fun score(value: Long, kind: MiniGameKind): String = kind.scoreText(value)
 
     /** 캔버스 보이스오버. 테트리스만 조작이 다르다(탭 = 시계 회전 · 이동은 액션 · 나머지는 진짜 버튼). */
     fun canvasAccessibility(kind: MiniGameKind): String = when (kind) {
@@ -251,6 +297,8 @@ object GamesMiniGameText {
         MiniGameKind.tetris -> "${kind.title} 게임 화면 — 탭해서 회전 · 이동은 액션으로"
         // 길건너는 테트리스와 달리 쓸기·탭이 곧 게임이고 겨냥할 작은 과녁이 없다 — 방향 액션을 따로 내지 않고 라벨이 조작 둘을 그대로 말한다.
         MiniGameKind.crossy -> "${kind.title} 게임 화면 — 탭해서 앞으로 · 쓸어서 그 방향으로"
+        // 언덕은 캔버스가 조작이 아니다 — 아래 페달 둘이 진짜 단추다(시작 카드는 눌러도 출발).
+        MiniGameKind.hill -> "${kind.title} 게임 화면 — 아래 페달로 가속 · 브레이크"
     }
 
     // MARK: 테트리스 조작(폰에서 처음 쓰는 줄)

@@ -30,9 +30,12 @@ object RankingsScreenRules {
     /** 세그먼트 순서(팀 리그 · AI 토큰 · 미니게임) — 열거 순서 그대로. */
     val boards: List<RankingsBoard> = RankingsBoard.entries
 
-    /** 미니게임 메뉴에 보일 종류. 폰은 폰 목록 그대로, Windows 플라이아웃(기본값)은 길건너를 더하지 않는다(Windows v1 동결 — 안드로이드 경로만 켠다). */
+    /**
+     * 미니게임 메뉴에 보일 종류. 폰은 폰 목록 그대로, Windows 플라이아웃(기본값)은 길건너 · 언덕 드라이브를 더하지 않는다(Windows v1 동결 — 안드로이드 경로만 켠다.
+     * 언덕은 2026-12-06 폰 페달 판만 만들었다 — `MiniGameExposure.desktopFrozenOut`).
+     */
     fun miniGameKinds(isPhone: Boolean = false): List<MiniGameKind> =
-        if (isPhone) MiniGameKind.phoneCases else MiniGameKind.phoneCases - MiniGameKind.crossy
+        if (isPhone) MiniGameKind.phoneCases else MiniGameKind.phoneCases - MiniGameKind.crossy - MiniGameKind.hill
 
     fun leagueEmpty(state: RankingsLoadState, unfilteredCount: Int, isPastWeek: Boolean, leagueIsEmpty: Boolean, group: Boolean = false): RankingsEmptyCardState =
         RankingsEmptyCardState(

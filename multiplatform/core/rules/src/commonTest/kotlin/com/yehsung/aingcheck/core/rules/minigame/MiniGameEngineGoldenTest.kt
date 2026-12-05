@@ -8,6 +8,7 @@ import com.yehsung.aingcheck.testkit.golden.array
 import com.yehsung.aingcheck.testkit.golden.int
 import com.yehsung.aingcheck.testkit.golden.string
 import com.yehsung.aingcheck.testkit.golden.stringValue
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -46,6 +47,11 @@ class MiniGameEngineGoldenTest {
 
     private fun boolOf(e: JsonElement?): Boolean = (e as JsonPrimitive).boolean
 
+    private companion object {
+        /** Swift `GoldenExportMiniGames.scoreTextSamples` 와 같은 일곱(골든 spec 글자에 적혀 있다). */
+        val SCORE_TEXT_SAMPLES: List<Int> = listOf(0, 7, 999, 1000, 1985, 10000, 1234567)
+    }
+
     @Test
     fun kindTableMatchesSwift() {
         val golden = Golden.load("framerate/engine")
@@ -72,11 +78,14 @@ class MiniGameEngineGoldenTest {
             check("howToPlay", kind.howToPlay == row.string("howToPlay"))
             check("controlHint", kind.controlHint == row.string("controlHint"))
             check("isPhoneSupported", kind.isPhoneSupported == boolOf(row["isPhoneSupported"]))
+            // 점수 글자(언덕 "1,985 m" · 앞 넷 "1985점") — Swift scoreText 표본과 글자까지(표본은 골든 spec 에 적힌 일곱).
+            check("scoreTexts", SCORE_TEXT_SAMPLES.joinToString("|") { kind.scoreText(it) } == row.string("scoreTexts"))
             check("fromRawValue", MiniGameKind.fromRawValue(kind.rawValue) == kind)
         }
         // INV-MiniGameEngine-6af97b9b: 테트리스 종류 상한 = 엔진 상한(글자 하나까지). 골든이 둘을 Swift 값으로 묶고 여기서 Kotlin 둘을 묶는다.
         f.check("kinds", MiniGameKind.tetris.maxScore == TetrisGame.maxScore) { "MiniGameKind.tetris.maxScore ≠ TetrisGame.maxScore" }
         f.check("kinds", MiniGameKind.crossy.maxScore == CrossyGame.maxScore && MiniGameKind.flappy.maxScore == FlappyGame.maxScore) { "종류 상한 ≠ 엔진 상한" }
+        f.check("kinds", MiniGameKind.hill.maxScore == HillGame.maxScore) { "MiniGameKind.hill.maxScore ≠ HillGame.maxScore" }
         f.check("kinds", MiniGameKind.fromRawValue("chess") == null) { "모르는 종류를 접었다" }
 
         val canvas = golden.case("canvas")

@@ -1988,8 +1988,9 @@ extension WorkTimerStore {
         guard session != nil else { return }
         let generation = sessionGeneration
         do {
+            // 서버 문(avatar_folder)이 열렸으면 새 경로 — 12-01 켜는 날부터 옛 <uid>.jpg 올리기는 막혔다(WorkTimerStoreAvatarFolder).
             _ = try await withSessionRetry { activeSession in
-                try await service.uploadAvatar(
+                try await uploadAvatarForServer(
                     accessToken: activeSession.accessToken,
                     userID: activeSession.userID,
                     imageData: imageData
@@ -2037,8 +2038,9 @@ extension WorkTimerStore {
         defer { isRemovingAvatar = false }
         let generation = sessionGeneration
         do {
+            // 서버 문이 열렸으면 새 길 — 옛 자리 파일이 공개 주소에 남았으면 '되돌렸어요'가 아니라 '파일이 남았다'(아이폰과 같은 판정).
             let outcome = try await withSessionRetry { activeSession in
-                try await service.removeAvatar(
+                try await removeAvatarForServer(
                     accessToken: activeSession.accessToken,
                     userID: activeSession.userID
                 )

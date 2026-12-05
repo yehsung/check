@@ -1169,6 +1169,7 @@ private struct TetrisDuelOpponentColumn: View {
                 // 대국 중 판 옆 선수 = 무대 → 초상(내 카드 · 관전 카드와 같은 꼴, 12-06 결재 #d_ZyQZSTg31DEm). 사진은 로비 줄의 것.
                 CharacterPortrait(characterID: match.opponent.characterID ?? ChessPlayerFace.fallbackCharacterID)
                     .frame(width: 30, height: 30)
+                    .stageFaceSpoken(.opponent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(match.opponent.displayName)
                         .font(.callout.weight(.bold))
@@ -1586,6 +1587,7 @@ private struct TetrisDuelSpectateSide: View {
             // 체스 `ChessWatchPlayerCard` · 오목 `GomokuSpectateFaceCard` 와 같다). 사진 아바타(`CheckAvatarView`)는 로비 줄의 것이다.
             CharacterPortrait(characterID: user?.characterID ?? ChessPlayerFace.fallbackCharacterID)
                 .frame(width: 34, height: 34)
+                .stageFaceSpoken(.player)
             VStack(alignment: .leading, spacing: 1) {
                 Text(user?.displayName ?? "—")
                     .font(.callout.weight(.bold))

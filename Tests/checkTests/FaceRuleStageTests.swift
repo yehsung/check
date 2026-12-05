@@ -91,7 +91,32 @@ struct FaceRuleStageSourceTests {
         let banner = try #require(sources["WorkTimerStoreMegaphoneBanner.swift"])
         #expect(banner.contains("senderAvatarURL: myPersonCard?.avatarUrl.flatMap(URL.init(string:))"))
         let alkkagi = try #require(sources["AlkkagiGameView.swift"])
-        #expect(alkkagi.contains("if let characterID = Self.portraitCharacterID(profile, isOnline: isOnline) {"))
+        #expect(alkkagi.contains("CharacterPortrait(characterID: Self.portraitCharacterID(profile)) .stageFaceSpoken(role)"))
+        #expect(alkkagi.contains("playerPortrait(profile, role: isMe ? .mine : .opponent)"))
+        #expect(!alkkagi.contains("person.crop.circle\").resizable().scaledToFit().foregroundStyle(CheckTheme.secondaryText) } #else"),
+                "알까기 판 카드가 빈 착용값에 사람 기호를 그린다")
+    }
+
+    @Test("판 위 얼굴의 읽는 말 자리 — 탁자 · 띠 · 상대 열 · 관전 카드가 내 · 상대 · 선수를 가른다, 마작 탈퇴 자리는 이니셜")
+    func stageFaceWordsWired() throws {
+        let sources = try FR.sources()
+        let wiring: [(String, [String])] = [
+            ("MahjongPanelTable.swift", ["role: isMine ? .mine : .opponent, departed: seat.deleted == true"]),
+            ("RummyPanelMatch.swift", ["characterID: style == .mine ? myCharacterID : nil, role: style == .mine ? .mine : .opponent",
+                                       "seat: mine, style: .mine, myCharacterID: me.characterID)"]),
+            ("CrossyDuelPanelMatch.swift", ["characterID: me.characterID, role: .mine", "characterHint: opponent.characterID, role: .opponent",
+                                            "characterHint: match.opponent.characterID, role: .opponent"]),
+            ("TetrisDuelPanel.swift", [".frame(width: 30, height: 30) .stageFaceSpoken(.opponent)", ".frame(width: 34, height: 34) .stageFaceSpoken(.player)"]),
+            ("AlkkagiPanelWatch.swift", [".stageFaceSpoken(.player)"]),
+        ]
+        for (file, needles) in wiring {
+            let code = try #require(sources[file], "\(file) 없음")
+            for needle in needles {
+                #expect(code.contains(needle), "\(file): '\(needle)' 가 없다")
+            }
+        }
+        let avatar = try #require(sources["CheckAvatarView.swift"])
+        #expect(avatar.contains("if departed { AppUserAvatarStill(avatar: .initials, name: name, size: size) }"), "탈퇴 자리 갈래가 없다")
     }
 }
 
@@ -117,13 +142,19 @@ struct FaceRuleStageRuleTests {
         #expect(pick(FR.stranger, table: FR.emptyTable) == "aing")
     }
 
-    @Test("알까기 판 옆 카드: 온라인 null = 아잉 · 로컬 두 사람 판은 착용값이 있을 때만")
+    @Test("알까기 판 옆 카드: 착용값이 비면 온라인 · 로컬 모두 아잉(사람 기호 아님 — 안드로이드 · 아이폰과 같다)")
     @MainActor
     func alkkagiNullIsAing() {
-        #expect(AlkkagiGameView.portraitCharacterID(AlkkagiPlayerProfile(name: "민수"), isOnline: true) == "aing")
-        #expect(AlkkagiGameView.portraitCharacterID(AlkkagiPlayerProfile(name: "민수", characterID: "fox"), isOnline: true) == "fox")
-        #expect(AlkkagiGameView.portraitCharacterID(AlkkagiPlayerProfile(name: "플레이어 1"), isOnline: false) == nil)
-        #expect(AlkkagiGameView.portraitCharacterID(AlkkagiPlayerProfile(name: "플레이어 1", characterID: "fox"), isOnline: false) == "fox")
+        #expect(AlkkagiGameView.portraitCharacterID(AlkkagiPlayerProfile(name: "민수")) == "aing")
+        #expect(AlkkagiGameView.portraitCharacterID(AlkkagiPlayerProfile(name: "민수", characterID: "fox")) == "fox")
+        #expect(AlkkagiGameView.portraitCharacterID(AlkkagiPlayerProfile(name: "플레이어 1")) == "aing")
+    }
+
+    @Test("판 위 캐릭터의 읽는 말 — 내 · 상대 · 선수 캐릭터(세 기기 같은 세 낱말 · 누구든 '내 캐릭터'가 아니다)")
+    func stageFaceWords() {
+        #expect(StageFaceRole.mine.spoken == "내 캐릭터")
+        #expect(StageFaceRole.opponent.spoken == "상대 캐릭터")
+        #expect(StageFaceRole.player.spoken == "선수 캐릭터")
     }
 
     @Test("마작 결과 줄: 내 줄은 내 사진 → 자리 줄 사진, 남의 줄(봇)은 자리 줄 그대로")
@@ -203,14 +234,25 @@ struct FaceRuleStageRenderTests {
 
     @Test("무대 얼굴: 모르는 사람은 아잉(이니셜이 아니다) · 아는 사람은 그 캐릭터")
     func unknownIsAingOnStage() throws {
-        let stranger = try R.bitmap(CheckStageFaceView(name: "민수", userID: FR.stranger, size: 26).environment(\.appUserCharacters, FR.table))
-        let aing = try R.bitmap(CheckStageFaceView(name: "민수", userID: FR.plain, size: 26).environment(\.appUserCharacters, FR.table))
+        let stranger = try R.bitmap(CheckStageFaceView(name: "민수", userID: FR.stranger, size: 26, role: .opponent).environment(\.appUserCharacters, FR.table))
+        let aing = try R.bitmap(CheckStageFaceView(name: "민수", userID: FR.plain, size: 26, role: .opponent).environment(\.appUserCharacters, FR.table))
         let initials = try R.bitmap(CheckAvatarView(name: "민수", userID: FR.stranger, size: 26).environment(\.appUserCharacters, FR.table))
-        let fox = try R.bitmap(CheckStageFaceView(name: "민수", userID: FR.fox, size: 26).environment(\.appUserCharacters, FR.table))
+        let fox = try R.bitmap(CheckStageFaceView(name: "민수", userID: FR.fox, size: 26, role: .opponent).environment(\.appUserCharacters, FR.table))
         #expect(R.meanDifference(stranger, aing) < 3, "모르는 사람이 아잉으로 안 섰다")
         #expect(R.meanDifference(stranger, initials) > 20, "무대에 이니셜이 섰다(기준선: 줄 얼굴은 이니셜)")
         #expect(R.share(aing, where: R.isLavender) > 0.2)
         #expect(R.share(fox, where: R.isOrange) > 0.2, "아는 사람의 캐릭터를 안 그린다")
+    }
+
+    @Test("마작 탈퇴 자리(J3): 아잉으로 접지 않고 지금 모양(이니셜) 그대로 — 아는 착용값이 남아 있어도")
+    func departedSeatKeepsInitials() throws {
+        let departed = try R.bitmap(CheckStageFaceView(name: "탈퇴", userID: nil, size: 26, characterHint: "fox", role: .opponent,
+                                                       departed: true).environment(\.appUserCharacters, FR.table))
+        let initials = try R.bitmap(CheckAvatarView(name: "탈퇴", userID: nil, size: 26).environment(\.appUserCharacters, FR.table))
+        let aing = try R.bitmap(CheckStageFaceView(name: "탈퇴", userID: nil, size: 26, role: .opponent).environment(\.appUserCharacters, FR.table))
+        #expect(R.meanDifference(departed, initials) < 3, "탈퇴 자리가 옛 이니셜 모양이 아니다")
+        #expect(R.meanDifference(departed, aing) > 20, "탈퇴 자리에 아잉이 섰다(기준선: 같은 자리 departed 없음 = 아잉)")
+        #expect(R.share(departed, where: R.isOrange) < 0.02, "탈퇴 자리가 남은 착용값(여우)을 그렸다")
     }
 
     /// 경주 띠(620pt · @2x)의 얼굴 칸 하나를 자른다 — 점 가운데 = 트랙 위 점수 자리, 띠 높이 44 의 가운데.

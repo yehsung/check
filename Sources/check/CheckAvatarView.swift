@@ -136,13 +136,23 @@ struct CheckStageFaceView: View {
     var characterHint: String? = nil
     /// '나' 자리만 — 이 맥에서 고른 캐릭터 id(`ChessPlayerFace.characterID`). 표보다 앞선다.
     var characterID: String? = nil
+    /// 화면 읽기 낱말(내 · 상대 · 선수 캐릭터 — 세 기기 같은 낱말). 부르는 자리가 꼭 정한다.
+    let role: StageFaceRole
+    /// 탈퇴한 사람 자리(마작 `seat.deleted`) — 캐릭터가 없으니 아잉을 세우지 않고 지금 모양(이니셜 '탈' · 흐림은 자리 카드가)
+    /// 그대로 둔다(판정 J3). 읽는 말은 자리 카드의 '탈퇴' 글이 한다 — 여기서는 캐릭터 낱말을 붙이지 않는다.
+    var departed: Bool = false
 
     @Environment(\.appUserCharacters) private var characters
 
     var body: some View {
-        let id = Self.stageCharacterID(characters: characters, userID: userID,
-                                       characterHint: characterHint, characterID: characterID)
-        AppUserAvatarStill(avatar: .character(id), name: name, size: size)
+        if departed {
+            AppUserAvatarStill(avatar: .initials, name: name, size: size)
+        } else {
+            let id = Self.stageCharacterID(characters: characters, userID: userID,
+                                           characterHint: characterHint, characterID: characterID)
+            AppUserAvatarStill(avatar: .character(id), name: name, size: size)
+                .stageFaceSpoken(role)
+        }
     }
 
     /// 그릴 캐릭터 id(순수 — 시험이 값으로 잰다). 늘 이 빌드가 초상을 그릴 수 있는 id 거나 아잉이다.
@@ -154,6 +164,28 @@ struct CheckStageFaceView: View {
             return id
         }
         return ChessPlayerFace.fallbackCharacterID
+    }
+}
+
+/// 판 위 캐릭터 얼굴의 화면 읽기 낱말(12-06 안드로이드 판 13 검토 — 세 기기 같은 세 낱말). 누구 얼굴이든 '내 캐릭터'로 읽히지 않게
+/// 부르는 자리가 정한다: 내 자리 · 상대 · 관전하는 두 선수.
+enum StageFaceRole: Equatable {
+    case mine, opponent, player
+
+    var spoken: String {
+        switch self {
+        case .mine: "내 캐릭터"
+        case .opponent: "상대 캐릭터"
+        case .player: "선수 캐릭터"
+        }
+    }
+}
+
+extension View {
+    /// 판 위 캐릭터 얼굴(무대 부품 · 초상)을 한 덩이로 묶어 낱말 하나로 읽힌다. 그림 자체는 장식이라 따로 읽지 않는다.
+    func stageFaceSpoken(_ role: StageFaceRole) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(role.spoken)
     }
 }
 

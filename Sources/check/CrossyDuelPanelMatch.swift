@@ -215,14 +215,14 @@ struct CrossyDuelRaceBand: View {
 
     private var myDot: some View {
         CrossyDuelFaceDot(ring: CheckTheme.accent) {
-            CheckStageFaceView(name: me.name, userID: myUserID, size: L.faceDiameter, characterID: me.characterID)
+            CheckStageFaceView(name: me.name, userID: myUserID, size: L.faceDiameter, characterID: me.characterID, role: .mine)
         }
     }
 
     private var opponentDot: some View {
         CrossyDuelFaceDot(ring: CheckTheme.pending) {
             CheckStageFaceView(name: opponent.displayName, userID: opponent.id, size: L.faceDiameter,
-                               characterHint: opponent.characterID)
+                               characterHint: opponent.characterID, role: .opponent)
         }
     }
 
@@ -631,7 +631,7 @@ private struct CrossyDuelOpponentCard: View {
             HStack(spacing: 12) {
                 // 대국 중 판 옆 선수 카드 = 무대 → 캐릭터(테트리스 상대 열과 같은 자리 · 띠와 같은 원 모양).
                 CheckStageFaceView(name: match.opponent.displayName, userID: match.opponent.id, size: 40,
-                                   characterHint: match.opponent.characterID)
+                                   characterHint: match.opponent.characterID, role: .opponent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(match.opponent.displayName)
                         .font(.headline)

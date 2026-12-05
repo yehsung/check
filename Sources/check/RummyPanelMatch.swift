@@ -491,7 +491,7 @@ struct RummyMatchView: View {
                     .position(x: L.table.midX, y: L.table.midY)
             }
             if let mine = scene.mySeat {
-                RummySeatCard(store: store, scene: scene, match: match, seat: mine, style: .mine)
+                RummySeatCard(store: store, scene: scene, match: match, seat: mine, style: .mine, myCharacterID: me.characterID)
                     .frame(width: L.mySeat.width, height: L.mySeat.height)
                     .rummyReactionAnchor(seatNo: mine.seatNo, edge: .top)
                     .offset(x: L.mySeat.minX, y: L.mySeat.minY)
@@ -925,6 +925,8 @@ private struct RummySeatCard: View {
     let match: RummyMatchState
     let seat: RummyMatchSeat
     let style: Style
+    /// 내 자리만 — 이 맥에서 고른 캐릭터 id(팝업 머리와 같은 출처). 표보다 앞선다(마작 · 길건너 '나'와 같다 — 세 기기 같은 순서).
+    var myCharacterID: String? = nil
 
     private var isTurn: Bool { seat.seatNo == match.turnSeatNo && seat.state == .playing && match.status == .active }
     private var forfeited: Bool { seat.state == .forfeit }
@@ -956,7 +958,8 @@ private struct RummySeatCard: View {
             }
             // 탁자 위 선수 = 무대 → 사진 없이 캐릭터(12-06 결재 #d_ZyQZSTg31DEm). 결과 줄(RummyPanelResult)은 줄 얼굴이라 사진 그대로.
             CheckStageFaceView(name: seat.displayName ?? "?", userID: seat.userId.uuidString.lowercased(), size: size,
-                               characterHint: seat.character)
+                               characterHint: seat.character, characterID: style == .mine ? myCharacterID : nil,
+                               role: style == .mine ? .mine : .opponent)
         }
         .frame(width: size + 10, height: size + 10)
     }

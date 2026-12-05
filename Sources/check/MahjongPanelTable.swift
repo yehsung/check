@@ -341,8 +341,10 @@ struct MahjongSeatCard: View {
     private func avatar(_ size: CGFloat) -> some View {
         // 탁자 위 선수 = 무대 → 사진 없이 캐릭터(12-06 결재 #d_ZyQZSTg31DEm). 내 자리는 이 맥에서 고른 캐릭터(팝업 머리와 같은 출처),
         // 연습 봇은 착용값 robot 그대로. 결과 줄(MahjongPanelResult)은 줄 얼굴이라 사진 그대로.
+        // 탈퇴 자리(`seat.deleted`)는 아잉으로 접지 않고 지금 모양(이니셜 '탈' · 카드 흐림) 그대로(판정 J3).
         CheckStageFaceView(name: name, userID: seat.user?.userId, size: size,
-                           characterHint: seat.user?.character, characterID: me?.characterID)
+                           characterHint: seat.user?.character, characterID: me?.characterID,
+                           role: isMine ? .mine : .opponent, departed: seat.deleted == true)
     }
 
     @ViewBuilder

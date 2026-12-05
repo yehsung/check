@@ -154,36 +154,20 @@ struct MessagesConversationView: View {
                     withTransaction(transaction) { proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom) }
                 }
             }
-            .onChange(of: items.last?.id) { _, _ in
+            .onChange(of: items.last?.id) { oldLast, _ in
                 // 찌르기 줄도 "마지막 줄"이다 — 내가 맥에서 찌른 줄이 들어오면 바닥을 따라간다(`MessagesConversationItem.isMine`).
-                let isMine = items.last?.isMine ?? false
-                if follow.lastItemChanged(isMine: isMine) {
+                // 〔1.0.24〕 직전 마지막 줄 뒤에 붙은 줄을 다 본다 — 하나라도 내 것이면 맨 밑 · 남의 글 수는 단추의 N.
+                let arrival = MessagesScrollFollow.arrival(items, after: oldLast)
+                if follow.lastItemChanged(isMine: arrival.anyMine, arrived: arrival.count) {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom) }
                 }
             }
             .overlay(alignment: .bottom) {
                 if follow.showsNewMessageButton || demoForcesNewMessageButton {
-                    Button {
+                    ChatNewMessagesButton(count: follow.unseenCount) {
                         follow.jumpedToBottom()
                         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom) }
-                    } label: {
-                        Text(MessagesScrollFollow.newMessageButtonTitle)
-                            .font(.footnote.weight(.bold))
-                            .lineLimit(1)
-                            .fixedSize()
-                            // 떠 있는 작은 버튼이다 — 가장 큰 글자에서 캡슐이 화면 폭을 채우며 말풍선을 덮었다(AX3 실측).
-                            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                            .foregroundStyle(MobileTheme.accent)
-                            .padding(.horizontal, 16)
-                            // 누르는 자리 44pt 이상(예전 세로 여백 8 로는 31.7pt).
-                            .frame(minHeight: CGFloat(MessagesScrollFollow.newMessageButtonMinHeight))
-                            // 유리 알약 — 채운 파랑은 이 화면의 보내기 하나뿐이다. 파랑 말풍선 위에 떠도 테두리·그림자로 경계가 보인다.
-                            .background(GlassBackground(shape: Capsule()))
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("새 메시지로 이동"))
-                    .padding(.bottom, 8)
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {

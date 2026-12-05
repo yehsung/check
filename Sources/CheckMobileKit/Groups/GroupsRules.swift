@@ -189,6 +189,26 @@ package enum GroupsRules {
         return true
     }
 
+    /// 〔1.0.24 · '새 글 N개 ↓' · 안드로이드 판 13 85ba2c81 과 같은 규칙〕 그룹 대화방 끝이 바뀌었을 때 무엇이 새로 붙었나.
+    /// 그룹은 줄 자리가 아니라 **본 가장 큰 서버 글 id**(`seenMaxID`)로 판단한다 — 차단으로 맨 아래 글이 걸러지거나(작아짐) 되살아나도(같음) 새 글이 아니다.
+    ///  · `jumps`: 처음 연 방(본 것 없음) · 받은 줄이 통째로 바뀜(첫 서버 글 id > 본 가장 큰 id — 틈) → 맨 밑에서 다시 선다.
+    ///  · `arrival.count`: 본 것보다 큰 id 의 **남의** 글 수. `anyMine`: 그 가운데 내 글이 있거나, 끝 줄이 바뀌었고 그 줄이 내가 보내는 중인 글.
+    ///  · 새로 둘 넘게 한꺼번에 와도 판단은 같다(안드로이드 옛 판정 '줄 번호 ≤ 1' 이 맨 밑에서 못 따라가던 자리 — 시험이 잰다).
+    package static func chatArrival(_ messages: [GroupChatMessageState], seenMaxID: Int64?, lastChanged: Bool) -> GroupChatArrival {
+        let serverMax = messages.lazy.filter { $0.id > 0 }.map(\.id).max()
+        let nextSeen = [seenMaxID, serverMax].compactMap { $0 }.max()
+        guard let seen = seenMaxID else {
+            return GroupChatArrival(jumps: true, arrival: MessagesArrival(count: 0, anyMine: false), seenMaxID: nextSeen)
+        }
+        if let firstServer = messages.first(where: { $0.id > 0 }), firstServer.id > seen {
+            return GroupChatArrival(jumps: true, arrival: MessagesArrival(count: 0, anyMine: false), seenMaxID: nextSeen)
+        }
+        let fresh = messages.filter { $0.id > seen }
+        let sendingNow = lastChanged && messages.last.map { $0.isMine && $0.isPending } == true
+        let arrival = MessagesArrival(count: fresh.filter { !$0.isMine }.count, anyMine: sendingNow || fresh.contains { $0.isMine })
+        return GroupChatArrival(jumps: false, arrival: arrival, seenMaxID: nextSeen)
+    }
+
     /// 〔1.0.24 · 안드로이드 판 13 ead00a34 와 같은 자리〕 말풍선 편집 메뉴에 [차단]을 다는가 — 남의 글 · 보낸 사람을 안다(탈퇴 아님) ·
     /// 가린 글 아님(가린 글은 기울인 안내 그대로) · 차단할 문(메시지 스토어)이 있다 · 이미 차단해 숨긴 사람이 아니다. 보내는 중은 내 글뿐이라 따로 보지 않는다.
     package static func canBlockSender(_ message: GroupChatMessageState, blockAvailable: Bool, alreadyBlocked: Set<String>) -> Bool {

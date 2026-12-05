@@ -530,3 +530,24 @@ package enum GroupReportTarget: Equatable, Sendable {
 
 /// 신고 이유는 CheckCore `ContentReportReason`(spam · harassment · inappropriate · other) 그대로 쓴다 — 서버 `report_target` 과
 /// `report_content` 가 같은 CHECK 넷만 받는다(다른 글자는 `invalid_reason`). 화면 글자도 1:1 신고 · 운영자 화면과 같다.
+
+/// 〔1.0.24〕 그룹 대화방 끝이 바뀐 결과(`GroupsRules.chatArrival`).
+package struct GroupChatArrival: Equatable, Sendable {
+    /// 맨 밑에서 다시 선다(처음 연 방 · 틈).
+    package var jumps: Bool
+    package var arrival: MessagesArrival
+    /// 다음에 쥘 '본 가장 큰 서버 글 id'(작아지지 않는다).
+    package var seenMaxID: Int64?
+}
+
+/// 〔1.0.24〕 그룹 대화방 끝을 재는 열쇠 — 끝 줄 id(보내는 중 포함)와 가장 큰 서버 글 id. 둘 중 하나만 바뀌어도 본다
+/// (보내는 중인 내 글이 끝에 있는 동안 남의 글이 그 앞에 붙으면 끝 줄 id 는 그대로다).
+package struct GroupChatTail: Equatable, Sendable {
+    package var lastID: Int64?
+    package var maxServerID: Int64?
+
+    package init(_ messages: [GroupChatMessageState]) {
+        lastID = messages.last?.id
+        maxServerID = messages.lazy.filter { $0.id > 0 }.map(\.id).max()
+    }
+}

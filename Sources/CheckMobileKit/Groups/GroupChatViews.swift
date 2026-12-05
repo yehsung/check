@@ -139,6 +139,9 @@ struct GroupChatRoomView: View {
     @State private var pinnedID: Int64?
     @State private var lastTopDistance: Double = .infinity
     @State private var lastContainerHeight: Double = 0
+    /// 〔1.0.24 · '새 글 N개 ↓'〕 바닥 따라가기(1:1 과 같은 규칙) · 본 가장 큰 서버 글 id(`GroupsRules.chatArrival`).
+    @State private var follow = MessagesScrollFollow()
+    @State private var seenMaxID: Int64?
 
     // 말풍선 길게 누르기 · 얼굴 누르기의 문(한 식에 다 넣으면 iOS 컴파일러가 타입을 못 잰다 — 1.0.24 시뮬레이터 빌드 실측).
     private func reportAction(_ message: GroupChatMessageState) -> (() -> Void)? {
@@ -231,10 +234,22 @@ struct GroupChatRoomView: View {
                 }
                 .onScrollGeometryChange(for: GroupChatScrollMeasure.self) { geometry in
                     GroupChatScrollMeasure(distanceToTop: geometry.contentOffset.y + geometry.contentInsets.top,
-                                           containerHeight: geometry.containerSize.height)
-                } action: { _, new in
+                                           containerHeight: geometry.containerSize.height,
+                                           contentHeight: geometry.contentSize.height,
+                                           distanceToBottom: geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY,
+                                           bottomInset: geometry.contentInsets.bottom)
+                } action: { old, new in
                     lastTopDistance = new.distanceToTop
                     lastContainerHeight = new.containerHeight
+                    // 〔1.0.24〕 1:1 과 같은 바닥 판정 — 키보드 · 쓰기 칸으로 틀이 줄어든 것은 '올림'이 아니다(바닥에서 보던 사람은 바닥에 둔다).
+                    let viewportChanged = abs(old.containerHeight - new.containerHeight) > 0.5 || abs(old.bottomInset - new.bottomInset) > 0.5
+                    follow.measured(contentHeight: new.contentHeight, distanceToBottom: new.distanceToBottom, viewportChanged: viewportChanged)
+                    if viewportChanged, follow.isNearBottom, let last = messages.last {
+                        Task { @MainActor in
+                            await Task.yield()
+                            proxy.scrollTo(last.id, anchor: .bottom)
+                        }
+                    }
                 }
                 // 〔1.0.23 ③〕 앞 글이 위에 붙었다 — 부를 때 화면 맨 위에 있던 글을 다시 맨 위에 둔다(1:1 과 같은 방법 · 같은 까닭).
                 .onChange(of: messages.first?.id) { _, _ in
@@ -244,9 +259,32 @@ struct GroupChatRoomView: View {
                     transaction.disablesAnimations = true
                     withTransaction(transaction) { proxy.scrollTo(pinned, anchor: .top) }
                 }
-                .onAppear { if let last = messages.last { proxy.scrollTo(last.id, anchor: .bottom) } }
-                // 〔1.0.23〕 맨 아래 글이 바뀔 때만 따라 내려간다 — 예전엔 글 **수**가 바뀌면 내려가서, 앞 글이 위에 붙으면 맨 아래로 튀었다.
-                .onChange(of: messages.last?.id) { if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
+                .onAppear {
+                    seenMaxID = GroupChatTail(messages).maxServerID
+                    if let last = messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+                // 〔1.0.24 · 대표 12-06 "단톡 읽다가 새 글 올라올때 맨밑으로 스크롤 강제로 안 내려가게"〕 끝이 바뀌면(1.0.23 부터 끝 글만 본다)
+                // 맨 밑에서 보던 중이거나 내 글이 섞였으면 따라 내려가고, 올려 읽는 중이면 자리를 지키고 '새 글 N개 ↓' 만 띄운다.
+                .onChange(of: GroupChatTail(messages)) { old, new in
+                    let result = GroupsRules.chatArrival(messages, seenMaxID: seenMaxID, lastChanged: old.lastID != new.lastID)
+                    seenMaxID = result.seenMaxID
+                    guard let last = messages.last else { return }
+                    if result.jumps {
+                        follow.jumpedToBottom()
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    } else if result.arrival.count > 0 || result.arrival.anyMine,
+                              follow.lastItemChanged(isMine: result.arrival.anyMine, arrived: result.arrival.count) {
+                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) }
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if follow.showsNewMessageButton {
+                        ChatNewMessagesButton(count: follow.unseenCount) {
+                            follow.jumpedToBottom()
+                            if let last = messages.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
+                        }
+                    }
+                }
             }
             composer
         }
@@ -648,5 +686,9 @@ private struct GroupChatPhotoPreviewSheet: View {
 private struct GroupChatScrollMeasure: Equatable {
     var distanceToTop: Double
     var containerHeight: Double
+    /// 〔1.0.24〕 바닥 따라가기 재료(1:1 `ScrollMeasure` 와 같은 값).
+    var contentHeight: Double
+    var distanceToBottom: Double
+    var bottomInset: Double
 }
 #endif

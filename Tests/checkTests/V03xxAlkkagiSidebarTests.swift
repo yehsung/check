@@ -119,10 +119,10 @@ struct V03xxAlkkagiSidebarTests {
     /// 이 맥에 없는 기호면 문이 빈 칸으로 그려진다(없는 SF Symbol 은 경고 없이 빈 칸).
     @Test
     func theEighthDoorIsTheOneAlkkagiDoorWithAResolvedIcon() throws {
-        // 아홉째 문(아잉 줄다리기)이 뒤에 붙었다 — 알까기는 여덟째 그대로다.
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .tug])
-        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 9)
-        #expect(ASB.layout.sidebarDuelRows == 9 && ASB.layout.sidebarDuelRowsHeight == 410 && ASB.maxScroll == 224)
+        // 아홉째 문(아잉 윷놀이) · 열째 문(아잉 줄다리기)이 뒤에 붙었다 — 알까기는 여덟째 그대로다.
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug])
+        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 10)
+        #expect(ASB.layout.sidebarDuelRows == 10 && ASB.layout.sidebarDuelRowsHeight == 456 && ASB.maxScroll == 270)
         #expect(MiniGameAlkkagiEntryButton.title == AlkkagiText.gameName && MiniGameAlkkagiEntryButton.title == "1:1 알까기")
         #expect(MiniGameAlkkagiEntryButton.help == AlkkagiText.sidebarHelp)
         // 아이콘: 한 출처 · 이 맥에서 실제로 풀린다 · 뒤집기 기호와 겹치지 않는다(DF#3).
@@ -160,7 +160,7 @@ struct V03xxAlkkagiSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(asbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (410 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 아홉 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (456 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 열 + 꼬리가 아니다")
         #expect(asbScrolled(scrollView) < 0.5, "신청이 없는데 처음부터 굴러가 있다")
         #expect(ASB.duelTile(7).minY >= ASB.viewportBottom, "여덟째 문이 맨 위에서 이미 칸 안에 있다 — 스크롤할 까닭이 없다")
         func deliver(_ invites: MiniGameDuelInvites) {

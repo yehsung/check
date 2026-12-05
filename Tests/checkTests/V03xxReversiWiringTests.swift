@@ -316,7 +316,7 @@ struct V03xxReversiWiringTests {
     @Test
     func theAppWiresEveryReversiDoor() throws {
         let app = try rwtMac("CheckApp.swift")
-        #expect(app.contains("wireRummy() wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireTug() wireMegaphoneBanner()"),
+        #expect(app.contains("wireRummy() wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireYut() wireTug() wireMegaphoneBanner()"),
                 "실행 시 wireReversi() 를 큐브 뒤·확성기 앞에 부르지 않는다(사이에 아잉 마작 · 1:1 길건너)")
         let body = try #require(rwtBetween(app, "private func wireReversi() {", "private func wireMahjong() {"))
         let doors: String = [
@@ -538,7 +538,7 @@ struct V03xxReversiWiringTests {
     func theMiniGameWindowOpensTheReversiWindow() throws {
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains("check.reversi.window"))
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckReversiWindowController.frameAutosaveName))
-        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 12, "아잉 줄다리기 창까지 열둘")
+        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 13, "아잉 윷놀이 · 아잉 줄다리기 창까지 열셋")
 
         #expect(MiniGameReversiEntryButton.title == "아잉 뒤집기")
         #expect(MiniGameReversiEntryButton.help == "리버시 규칙 1:1 대결 창을 열어요")

@@ -229,6 +229,12 @@ extension WorkTimerStore {
         closeMiniGamePanel()
     }
 
+    /// 미니게임 창 사이드바의 **아잉 윷놀이** 문. 위와 같은 규약이다 — 윷놀이 창을 **먼저** 띄우고 이 창은 나중에 내린다.
+    func openYutFromMiniGame() {
+        noteMiniGameDuelReturn(.yut)
+        yut.openWindow()
+        closeMiniGamePanel()
+    }
     /// 미니게임 창 사이드바의 **아잉 줄다리기** 문. 위와 같은 규약이다 — 줄다리기 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     func openTugFromMiniGame() {
         noteMiniGameDuelReturn(.tug)
@@ -1053,5 +1059,5 @@ extension WorkTimerStore {
 /// 사이드바 같이 하기 칸(`MiniGamePanel`)도 이 목록을 쓴다 — 선언 순서가 곧 같이 하기 줄 순서이자 저절로 굴리기 자리표 순서다.
 /// 새 문은 **맨 뒤**에 붙인다(아잉 뒤집기는 큐브 뒤 · 마작 가지는 reversi 뒤에 mahjong — MJ/SPEC.md §5.8 · 1:1 길건너는 mahjong 뒤 — CD/SPEC.md §9.5 #19).
 enum MiniGameDuelDoor: Equatable, Sendable, CaseIterable {
-    case gomoku, chess, tetris, rummy, reversi, mahjong, crossyDuel, alkkagi, tug
+    case gomoku, chess, tetris, rummy, reversi, mahjong, crossyDuel, alkkagi, yut, tug
 }

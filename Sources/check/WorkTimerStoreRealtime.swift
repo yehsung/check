@@ -218,6 +218,11 @@ extension WorkTimerStore {
         if case .didWake = event, !realtime.transportAvailable {
             alkkagi.systemDidWake()
         }
+        // 아잉 윷놀이도 같은 게이트다 — 별도 블록(기존 블록에 끼우면 이웃 깨어남 글자 계약이 빨개진다). 방은 10분 TTL 이고
+        // 판은 결정마다 15초라 뚜껑을 닫아 둔 사이 초대가 오고 차례가 넘어가 있을 수 있다.
+        if case .didWake = event, !realtime.transportAvailable {
+            yut.systemDidWake()
+        }
         // 아잉 줄다리기도 같은 게이트다 — 별도 블록(기존 블록에 끼우면 이웃 깨어남 글자 계약이 빨개진다). 신청은 1분이고
         // 판은 20초라 뚜껑을 닫아 둔 사이 신청이 오고 판이 시작돼 있을 수 있다.
         if case .didWake = event, !realtime.transportAvailable {
@@ -278,6 +283,8 @@ extension WorkTimerStore {
                 // 1:1 길건너도 같다 — 소켓이 끊긴 사이 온 신청과 시작·정산을 이 한 번이 따라잡는다.
                 crossyDuel.realtimeDidJoin()
                 alkkagi.realtimeDidJoin()
+                // 아잉 윷놀이도 같다 — 소켓이 끊긴 사이 온 초대(방 TTL 10분)와 넘어간 차례(결정 15초)를 이 한 번이 따라잡는다.
+                yut.realtimeDidJoin()
                 // 아잉 줄다리기도 같다 — 소켓이 끊긴 사이 온 신청(1분)와 시작된 판(20초)를 이 한 번이 따라잡는다.
                 tug.realtimeDidJoin()
             case .drain:
@@ -321,6 +328,9 @@ extension WorkTimerStore {
                 crossyDuel.handleSignal()
             case .alkkagiSignal:
                 alkkagi.handleSignal()
+            case .yutSignal:
+                // 아잉 윷놀이 신호도 조회뿐이다(소비 아님) — 두 맥이 모두 받아도 누구의 것을 훔치지 않아 게이트가 없다.
+                yut.handleSignal()
             case .tugSignal:
                 // 아잉 줄다리기 신호도 조회뿐이다(소비 아님) — 두 맥이 모두 받아도 누구의 것을 훔치지 않아 게이트가 없다.
                 tug.handleSignal()

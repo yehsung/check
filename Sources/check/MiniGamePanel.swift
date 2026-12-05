@@ -480,6 +480,7 @@ enum MiniGameSpaceKey {
          // 키를 먼저 삼킨다(CD/SPEC.md §9.5 #17).
          CheckCrossyDuelWindowController.frameAutosaveName,
          CheckAlkkagiWindowController.frameAutosaveName,
+         CheckYutWindowController.frameAutosaveName,
          CheckTugWindowController.frameAutosaveName]
     }
 
@@ -818,6 +819,7 @@ struct CheckMiniGameWindowView: View {
             onMahjong: { store.openMahjongFromMiniGame() },
             onCrossyDuel: { store.openCrossyDuelFromMiniGame() },
             onAlkkagi: { store.openAlkkagiFromMiniGame() },
+            onYut: { store.openYutFromMiniGame() },
             onTug: { store.openTugFromMiniGame() },
             clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
         )
@@ -1554,11 +1556,12 @@ struct MiniGameDuelInvites: Equatable {
     var mahjong = false
     var crossyDuel = false
     var alkkagi = false
+    var yut = false
     var tug = false
 
     /// 새 문의 칸은 **맨 뒤**에 기본값과 함께 붙인다 — 기존 호출(`MiniGameDuelInvites(tetris: true)` 등)이 한 글자도 안 바뀐다.
     init(gomoku: Bool = false, chess: Bool = false, tetris: Bool = false, rummy: Bool = false, reversi: Bool = false,
-         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, tug: Bool = false) {
+         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false) {
         self.gomoku = gomoku
         self.chess = chess
         self.tetris = tetris
@@ -1567,6 +1570,7 @@ struct MiniGameDuelInvites: Equatable {
         self.mahjong = mahjong
         self.crossyDuel = crossyDuel
         self.alkkagi = alkkagi
+        self.yut = yut
         self.tug = tug
     }
 
@@ -1581,6 +1585,7 @@ struct MiniGameDuelInvites: Equatable {
             mahjong: store.mahjong.hasIncomingInvite,
             crossyDuel: store.crossyDuel.visibleIncoming != nil,
             alkkagi: store.alkkagi.visibleIncoming != nil,
+            yut: store.yut.hasIncomingInvite,
             tug: store.tug.hasIncomingInvite
         )
     }
@@ -1597,6 +1602,7 @@ extension MiniGameDuelInvites {
         case .mahjong: mahjong
         case .crossyDuel: crossyDuel
         case .alkkagi: alkkagi
+        case .yut: yut
         case .tug: tug
         }
     }
@@ -1722,6 +1728,8 @@ struct MiniGameSidebar: View {
     let onCrossyDuel: () -> Void
     /// 1:1 알까기 문(여덟째).
     let onAlkkagi: () -> Void
+    /// 아잉 윷놀이 문(아홉째). 시험의 옛 호출(여덟 문)이 그대로 서게 기본값을 둔다 — 앱은 늘 넘긴다.
+    var onYut: () -> Void = {}
     /// 아잉 줄다리기 문(열째). 시험의 옛 호출(여덟 문)이 그대로 서게 기본값을 둔다 — 앱은 늘 넘긴다.
     var onTug: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
@@ -1756,6 +1764,7 @@ struct MiniGameSidebar: View {
                     MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }
                     MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }
                     MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
+                    MiniGameYutEntryButton(hasInvite: invites.yut) { onYut() }
                     MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() }
                 }
             }

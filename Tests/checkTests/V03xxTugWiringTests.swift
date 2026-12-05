@@ -221,8 +221,8 @@ struct V03xxTugWiringTests {
         store.blockHiddenPeerIDs = []
         #expect(store.tug.hiddenPeerIDs.isEmpty)
         let owner = try twMac("WorkTimerStore.swift")
-        #expect(owner.contains("if alkkagi.hiddenPeerIDs != blockHiddenPeerIDs { alkkagi.hiddenPeerIDs = blockHiddenPeerIDs } "
-                                + "let tugHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })"), "차단 거울이 알까기 뒤가 아니다")
+        #expect(owner.contains("if yut.hiddenPeerIDs != yutHidden { yut.hiddenPeerIDs = yutHidden } "
+                                + "let tugHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })"), "차단 거울이 윷놀이 뒤가 아니다")
         #expect(owner.contains("tug.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: \"tug\") }"),
                 "판 끝남이 일일 미션(daily_tug)을 안 당긴다")
         #expect(twCount("tug.reset()", in: owner) == 2, "로그아웃 · 계정 전환 두 길에서 줄다리기를 안 내린다")
@@ -244,11 +244,11 @@ struct V03xxTugWiringTests {
     @Test
     func joinWakeAndPopoverOpenEachCatchUpTheTugLobby() async throws {
         let realtime = try twMac("WorkTimerStoreRealtime.swift")
-        #expect(realtime.contains("alkkagi.realtimeDidJoin() tug.realtimeDidJoin()"), "조인 따라잡기가 줄다리기를 모른다")
-        #expect(realtime.contains("if case .didWake = event, !realtime.transportAvailable { alkkagi.systemDidWake() } "
+        #expect(realtime.contains("yut.realtimeDidJoin() tug.realtimeDidJoin()"), "조인 따라잡기가 줄다리기를 모른다")
+        #expect(realtime.contains("if case .didWake = event, !realtime.transportAvailable { yut.systemDidWake() } "
                                     + "if case .didWake = event, !realtime.transportAvailable { tug.systemDidWake() }"))
         let owner = try twMac("WorkTimerStore.swift")
-        #expect(owner.contains("alkkagi.refreshLobbyIfStale() tug.refreshLobbyIfStale()"), "팝오버 열기가 줄다리기 로비를 안 본다")
+        #expect(owner.contains("yut.refreshLobbyIfStale() tug.refreshLobbyIfStale()"), "팝오버 열기가 줄다리기 로비를 안 본다")
 
         let (store, host) = twStubbedTug("catchup", body: twLobbyBody)
         func calls() -> Int { GomokuStubProtocol.count(host: host, rpc: "tug_lobby") }
@@ -278,11 +278,11 @@ struct V03xxTugWiringTests {
     @Test
     func theMenuBarDotLightsForATugInvite() throws {
         let app = try twMac("CheckApp.swift")
-        #expect(app.contains("hasAlkkagiInvite: appDelegate.store.alkkagi.visibleIncoming != nil, "
+        #expect(app.contains("hasYutInvite: appDelegate.store.yut.hasIncomingInvite, "
                                 + "hasTugInvite: appDelegate.store.tug.hasIncomingInvite"))
         let menu = try twMac("CheckMenuView.swift")
         #expect(menu.contains("var hasTugInvite: Bool = false"))
-        #expect(menu.contains("alkkagiInvite: hasAlkkagiInvite, tugInvite: hasTugInvite"))
+        #expect(menu.contains("alkkagiInvite: hasAlkkagiInvite, yutInvite: hasYutInvite, tugInvite: hasTugInvite"))
 
         let store = twStore("v03xx-tug-wiring-dot")
         let off = WorkStatusSnapshot(status: .offWork, elapsedSeconds: 0)
@@ -309,13 +309,13 @@ struct V03xxTugWiringTests {
     @Test
     func thePopoverShowsTheTugInviteBannerInBothSpots() throws {
         let menu = try twMac("CheckMenuView.swift")
-        #expect(menu.contains("if store.isSignedIn, alkkagiBannerInvite != nil { return .alkkagiInvite } "
+        #expect(menu.contains("if store.isSignedIn, yutBannerInvite != nil { return .yutInvite } "
                                 + "if store.isSignedIn, tugBannerInvite != nil { return .tugInvite }"))
-        #expect(menu.contains("case alkkagiInvite case tugInvite"))
+        #expect(menu.contains("case yutInvite case tugInvite"))
         #expect(menu.contains("case .tugInvite: return Self.tugInviteBannerHeight"))
         #expect(CheckMenuView.tugInviteBannerHeight == 92)
         #expect(menu.contains("previewTugInvite ?? store.tug.visibleInvites.first"))
-        #expect(twCount("alkkagiInviteBanner tugInviteBanner", in: menu) == 2, "두 자리 모두 알까기 배너 뒤가 아니다")
+        #expect(twCount("yutInviteBanner tugInviteBanner", in: menu) == 2, "두 자리 모두 윷놀이 배너 뒤가 아니다")
         let join = try #require(twBetween(menu, "private func joinTugInvite(_ room: TugInviteRow) {", "private func declineTugInvite("))
         #expect(join.contains("await tug.respond(matchID: room.matchId, accept: true) tug.openWindow() WindowTopAnchor.dismissMenuPopover()"),
                 "[수락] 뒤 창을 먼저 열고 팝오버를 나중에 닫지 않는다")
@@ -342,7 +342,7 @@ struct V03xxTugWiringTests {
         let raw = try CheckCoreSourceLayout.joinedSplitSource("CheckOverlayWindow.swift")
         #expect(raw.contains("// MARK: - 아잉 줄다리기 말풍선"))
         let overlay = twCollapsed(V0317ShopTests.stripped(raw))
-        #expect(overlay.contains("if let rect = alkkagiInviteBubbleScreenRect(), rect.contains(screenPoint) { return true } "
+        #expect(overlay.contains("if let rect = yutInviteBubbleScreenRect(), rect.contains(screenPoint) { return true } "
                                     + "if let rect = tugInviteBubbleScreenRect(), rect.contains(screenPoint) { return true }"))
         #expect(overlay.contains("if let rect = tugInviteBubbleScreenRect(), rect.contains(location), "
                                     + "let matchID = tugBubbleMatchID() { onOpenTug?(matchID) return }"))
@@ -392,7 +392,7 @@ struct V03xxTugWiringTests {
     @Test
     func theAppWiresEveryTugDoor() throws {
         let app = try twMac("CheckApp.swift")
-        #expect(app.contains("wireAlkkagi() wireTug() wireMegaphoneBanner()"), "wireTug() 이 알까기 뒤 · 확성기 앞이 아니다")
+        #expect(app.contains("wireAlkkagi() wireYut() wireTug() wireMegaphoneBanner()"), "wireTug() 이 윷놀이 뒤 · 확성기 앞이 아니다")
         let body = try #require(twBetween(app, "private func wireTug() {", "static func closeRummyWindow() {"))
         for line in [
             "tug.presentWindow = { CheckTugWindowController.shared.show() }",
@@ -410,7 +410,7 @@ struct V03xxTugWiringTests {
     /// 없으면: 미니게임 창 사이드바에 문이 없어 창을 여는 길이 배너 · 말풍선뿐이고, 미니게임 키 모니터가 줄다리기 창의 스페이스를 먼저 삼킨다.
     @Test
     func theSidebarHasTheTenthDoorAndTheWindowIsRegistered() throws {
-        #expect(MiniGameDuelDoor.allCases.last == .tug && MiniGameDuelDoor.allCases.count == 9)
+        #expect(MiniGameDuelDoor.allCases.last == .tug && MiniGameDuelDoor.allCases.count == 10)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckTugWindowController.frameAutosaveName))
         #expect(CheckTugWindowController.frameAutosaveName == "check.tug.window")
         #expect(MiniGameTugEntryButton.title == "아잉 줄다리기" && MiniGameTugEntryButton.help == TugNoticeText.sidebarHelp)
@@ -443,7 +443,7 @@ struct V03xxTugWiringTests {
     @Test
     func theMegaphoneBannerWaitsForATugGame() throws {
         let src = try twMac("WorkTimerStoreMegaphoneBanner.swift")
-        #expect(src.contains("alkkagiLive: alkkagi.defersMegaphoneBanner) || tug.defersMegaphoneBanner"))
+        #expect(src.contains("alkkagiLive: alkkagi.defersMegaphoneBanner) || yut.defersMegaphoneBanner || tug.defersMegaphoneBanner"))
         let store = twStore("v03xx-tug-wiring-megaphone")
         var up: TimeInterval = 0
         store.tug.uptime = { up }

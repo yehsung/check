@@ -1,0 +1,193 @@
+{
+    "state": {
+        "id": "68aa9811-6a3d-423f-a7c8-98b4f521133a",
+        "seq": 3,
+        "host": {
+            "badge": null,
+            "center": "seoul",
+            "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "character": null,
+            "avatar_url": null,
+            "focus_mode": false,
+            "display_name": "abto.app",
+            "status_message": null
+        },
+        "legal": [
+            {
+                "to": 5,
+                "from": -1,
+                "group": [
+                    0
+                ],
+                "piece": 0,
+                "result": 5,
+                "stacks": [
+                ],
+                "to_prev": -1,
+                "captures": [
+                ]
+            },
+            {
+                "to": 3,
+                "from": -1,
+                "group": [
+                    0
+                ],
+                "piece": 0,
+                "result": 3,
+                "stacks": [
+                ],
+                "to_prev": -1,
+                "captures": [
+                ]
+            }
+        ],
+        "phase": "move",
+        "seats": [
+            {
+                "away": false,
+                "side": 0,
+                "user": {
+                    "badge": null,
+                    "center": "seoul",
+                    "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+                    "character": null,
+                    "avatar_url": null,
+                    "focus_mode": false,
+                    "display_name": "abto.app",
+                    "status_message": null
+                },
+                "seat_no": 0,
+                "is_winner": false,
+                "final_rank": null,
+                "away_reason": null,
+                "timeout_streak": 0
+            },
+            {
+                "away": false,
+                "side": 1,
+                "user": {
+                    "badge": null,
+                    "center": "seoul",
+                    "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+                    "character": null,
+                    "avatar_url": null,
+                    "focus_mode": false,
+                    "display_name": "코덱스토큰도둑예은",
+                    "status_message": null
+                },
+                "seat_no": 1,
+                "is_winner": false,
+                "final_rank": null,
+                "away_reason": null,
+                "timeout_streak": 0
+            }
+        ],
+        "sides": 2,
+        "teams": false,
+        "events": [
+            {
+                "pub": {
+                    "sides": 2,
+                    "players": 2,
+                    "team_play": false
+                },
+                "seq": 1,
+                "kind": "start",
+                "at_ms": 1795627294436,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 15,
+                    "result": 5
+                },
+                "seq": 2,
+                "kind": "throw",
+                "at_ms": 1795627294438,
+                "seat_no": 0
+            },
+            {
+                "pub": {
+                    "auto": false,
+                    "roll": 10,
+                    "result": 3
+                },
+                "seq": 3,
+                "kind": "throw",
+                "at_ms": 1795627294439,
+                "seat_no": 0
+            }
+        ],
+        "pieces": [
+            [
+                {
+                    "pos": -1,
+                    "prev": -1
+                },
+                {
+                    "pos": -1,
+                    "prev": -1
+                },
+                {
+                    "pos": -1,
+                    "prev": -1
+                },
+                {
+                    "pos": -1,
+                    "prev": -1
+                }
+            ],
+            [
+                {
+                    "pos": -1,
+                    "prev": -1
+                },
+                {
+                    "pos": -1,
+                    "prev": -1
+                },
+                {
+                    "pos": -1,
+                    "prev": -1
+                },
+                {
+                    "pos": -1,
+                    "prev": -1
+                }
+            ]
+        ],
+        "status": "active",
+        "members": [
+        ],
+        "my_seat": 0,
+        "my_side": 0,
+        "pending": [
+            5,
+            3
+        ],
+        "players": 2,
+        "due_at_ms": 1795627310239,
+        "is_public": false,
+        "reactions": [
+        ],
+        "seats_max": 2,
+        "team_play": false,
+        "turn_seat": 0,
+        "end_reason": null,
+        "last_throw": 3,
+        "turn_index": 0,
+        "decision_ms": 15000,
+        "throws_left": 0,
+        "winner_side": null,
+        "created_at_ms": 1795627294419,
+        "expires_at_ms": 1795627894415,
+        "started_at_ms": 1795627294435,
+        "finished_at_ms": null,
+        "pieces_per_side": 4,
+        "decision_started_at_ms": 1795627294439
+    },
+    "result": 3,
+    "status": "ok"
+}

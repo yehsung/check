@@ -1,0 +1,84 @@
+{
+    "state": {
+        "id": "68aa9811-6a3d-423f-a7c8-98b4f521133a",
+        "seq": 0,
+        "host": {
+            "badge": null,
+            "center": "seoul",
+            "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+            "character": null,
+            "avatar_url": null,
+            "focus_mode": false,
+            "display_name": "abto.app",
+            "status_message": null
+        },
+        "legal": [
+        ],
+        "phase": null,
+        "seats": [
+        ],
+        "sides": null,
+        "teams": false,
+        "events": [
+        ],
+        "pieces": [
+        ],
+        "status": "forming",
+        "members": [
+            {
+                "user": {
+                    "badge": null,
+                    "center": "seoul",
+                    "user_id": "267a3495-643c-40cc-b1a7-14967166eae1",
+                    "character": null,
+                    "avatar_url": null,
+                    "focus_mode": false,
+                    "display_name": "abto.app",
+                    "status_message": null
+                },
+                "state": "joined",
+                "is_host": true
+            },
+            {
+                "user": {
+                    "badge": null,
+                    "center": "seoul",
+                    "user_id": "3e240c02-8972-478e-a674-014f498a641b",
+                    "character": null,
+                    "avatar_url": null,
+                    "focus_mode": false,
+                    "display_name": "코덱스토큰도둑예은",
+                    "status_message": null
+                },
+                "state": "invited",
+                "is_host": false
+            }
+        ],
+        "my_seat": null,
+        "my_side": null,
+        "pending": [
+        ],
+        "players": null,
+        "due_at_ms": null,
+        "is_public": false,
+        "reactions": [
+        ],
+        "seats_max": 2,
+        "team_play": false,
+        "turn_seat": null,
+        "end_reason": null,
+        "last_throw": null,
+        "turn_index": 0,
+        "decision_ms": 15000,
+        "throws_left": 0,
+        "winner_side": null,
+        "created_at_ms": 1795627294419,
+        "expires_at_ms": 1795627894415,
+        "started_at_ms": null,
+        "finished_at_ms": null,
+        "pieces_per_side": 4,
+        "decision_started_at_ms": null
+    },
+    "status": "ok",
+    "server_now_ms": 1795627294433
+}

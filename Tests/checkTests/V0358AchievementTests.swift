@@ -1088,9 +1088,9 @@ private func v0358Calls(_ host: String, _ rpc: String = "achievements_status") -
         // 아잉 마작 판 끝남이 여섯째다(일일 미션 키 `daily_mahjong` — MJ/SPEC.md §4.6 #12).
         // 1:1 길건너 판 끝남이 일곱째다(일일 미션 키 `daily_crossy_duel` — CD/SPEC.md §9.5 #12).
         // 1:1 알까기 판 끝남이 여덟째다(외부 기여 PR #9 · alkkagi/v2 에서 일일 미션 키 `daily_alkkagi` — 서버 sort 110).
-        // 아잉 줄다리기 판 끝남이 아홉째다(일일 미션 키 `daily_tug` — 서버 sort 130).
-        #expect(count("refreshAchievementsAfterGameResult(game:") == 11,
-                "게임 결과 박자를 부르는 자리가 정의 1 + 미니게임 제출 1 + 판 끝남 9(오목·체스·테트리스·아잉 큐브·아잉 뒤집기·아잉 마작·1:1 길건너·1:1 알까기·아잉 줄다리기) 가 아니다")
+        // 아잉 윷놀이 판 끝남이 아홉째(일일 미션 키 `daily_yut`), 아잉 줄다리기 판 끝남이 열째다(`daily_tug` — 서버 sort 130).
+        #expect(count("refreshAchievementsAfterGameResult(game:") == 12,
+                "게임 결과 박자를 부르는 자리가 정의 1 + 미니게임 제출 1 + 판 끝남 10(오목·체스·테트리스·아잉 큐브·아잉 뒤집기·아잉 마작·1:1 길건너·1:1 알까기·아잉 윷놀이·아잉 줄다리기) 가 아니다")
         #expect(count("crossyDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: \"crossy_duel\") }") == 1,
                 "1:1 길건너 판 끝남 자리가 다른 1:1 게임과 같은 모양(약한 self · 게임 이름 crossy_duel)이 아니다")
         // 게임 이름이 일일 미션 키의 꼬리다 — 혼자 하기 `crossy` 와 갈린다(서버 `daily_crossy_duel`).

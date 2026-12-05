@@ -74,11 +74,13 @@ fun GroupRow(
     minHeight: Dp = AingDimens.rowHeight,
     padding: PaddingValues = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 10.dp),
     onClick: (() -> Unit)? = null,
+    /** 화면 읽기의 누름 이름(예: '프로필 보기'). null 이면 지금처럼 이름 없음. */
+    onClickLabel: String? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = AingTheme.colors
     Column(modifier.fillMaxWidth()) {
-        val click = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
+        val click = if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier
         Row(
             Modifier.fillMaxWidth().then(click).heightIn(min = minHeight).padding(padding),
             verticalAlignment = Alignment.CenterVertically,

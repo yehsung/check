@@ -226,4 +226,32 @@ class GroupProfileReportTest {
         advanceUntilIdle()
         assertEquals(listOf("report_target"), order(h))
     }
+
+    /**
+     * 〔검토 C-4 · D〕 대화방에서 연 프로필의 [차단]만: 방 차단 길(block_user 한 번 · 방 알림 '○○ 님을 차단했어요' · 시트 쪽 한 줄 없음).
+     * 방 차단이 서지 못하면(다른 차단이 도는 중) 1:1 차단 길로 넘긴다 — 말없이 아무것도 안 하고 닫히지 않는다.
+     */
+    @Test
+    fun roomProfileBlockGoesThroughTheRoomAndFallsBackWhenBusy(): Unit = runTest {
+        val (h, store) = make()
+        advanceUntilIdle()
+        val room = TeamChatStore(h.context, GroupsStore(h.context, h.storeScope), h.storeScope)
+        assertTrue(room.gateOpen, "시험 조립: 대화방 문이 열려 있어야 한다")
+        val close = PersonProfileActions.block(store, room, PersonProfileOrigin.TeamChat, "g-1", peer, "구름")
+        advanceUntilIdle()
+        assertEquals(PersonProfileActions.Close(null), close)
+        assertEquals(listOf("block_user"), order(h))
+        assertEquals("구름 님을 차단했어요", room.notice, "방 알림 한 줄")
+
+        // 다른 차단이 도는 중이라 방 차단이 서지 못하는 순간 → 1:1 차단으로 넘겨 이 사람도 막는다.
+        val (h2, store2) = make()
+        advanceUntilIdle()
+        val room2 = TeamChatStore(h2.context, GroupsStore(h2.context, h2.storeScope), h2.storeScope)
+        assertTrue(room2.block("g-1", "peer-busy", "바쁨"), "시험 조립: 앞 차단이 돌고 있어야 한다")
+        assertEquals(PersonProfileActions.Close(null), PersonProfileActions.block(store2, room2, PersonProfileOrigin.TeamChat, "g-1", peer, "구름"))
+        advanceUntilIdle()
+        val blocks = h2.storeRequests.filter { it.rpcName == "block_user" }
+        assertEquals(2, blocks.size, "앞 차단 + 넘긴 1:1 차단")
+        assertTrue(blocks.any { it.bodyText.contains(peer) }, "넘긴 차단이 이 사람을 막는다")
+    }
 }

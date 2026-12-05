@@ -113,7 +113,8 @@ class PersonProfileSnapshotTest {
     fun working() {
         val m = model()
         assertEquals(PersonProfileWork.Working, m.work)
-        check("working", m, model(member = member(week = 12 * 3_600L)))
+        // 기준선은 이번 주 시간 하나만 — 값 글자가 작아져(labelLarge) 12시간은 어두움 굵은 대조에 못 미쳐 39시간(막대 길이도 크게 다르다).
+        check("working", m, model(member = member(week = 39 * 3_600L)))
     }
 
     @Test
@@ -160,6 +161,24 @@ class PersonProfileSnapshotTest {
     fun me() {
         val m = model(userID = "me", member = member(id = "me", name = "새벽"))
         assertEquals(PersonProfileShape.Me, m.shape)
-        check("me", m, model(userID = "me", member = member(id = "me", name = "새벽", week = 12 * 3_600L)), userID = "me")
+        check("me", m, model(userID = "me", member = member(id = "me", name = "새벽", week = 39 * 3_600L)), userID = "me")
+    }
+
+    /** 〔검토 B-1〕 같은 그룹 아님 · 캐릭터 모름(1:1 머리) — 무대를 접고 얼굴(이니셜) · 이름 · ⋯[차단]만. 기준선 = 이름 한 글자만 다른 같은 장면. */
+    private fun outside(name: String): PersonProfileModel = PersonProfileRules.model(
+        PersonProfileInput(
+            userID = "u-9", myUserID = "me", origin = PersonProfileOrigin.Conversation, gateOpen = true, deleted = false,
+            fallbackName = name, context = PersonProfileContext.Outside, boardLoad = PersonProfileLoad.Loaded, member = null,
+            blocks = PersonProfileBlocks(true, false, false, emptySet(), emptySet()), myGroups = groups, directoryTeamIDs = emptySet(),
+            inDirectory = true, now = now,
+        ),
+    )
+
+    @Test
+    fun outsideUnknownCharacter() {
+        val m = outside("하늘")
+        assertEquals(PersonProfileShape.Outside, m.shape)
+        assertEquals(null, m.characterID)
+        check("outside-unknown", m, outside("하은"), userID = "u-9")
     }
 }

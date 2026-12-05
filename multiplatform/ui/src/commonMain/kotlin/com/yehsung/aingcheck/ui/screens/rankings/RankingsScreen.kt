@@ -283,11 +283,13 @@ internal fun RankRow(
     /** 〔다듬기 3〕 줄을 누르면(사람별 순위의 사람 시트). null 이면 누를 수 없는 줄 — 그림은 같다. */
     onClick: (() -> Unit)? = null,
     tag: String? = null,
+    /** 화면 읽기의 누름 이름(프로필 시트를 여는 줄은 '프로필 보기'). null 이면 지금처럼. */
+    onClickLabel: String? = null,
 ) {
     val colors = AingTheme.colors
     val divider = if (isLast) RowDivider.None else RowDivider.Inset(AingDimens.cardPadding + 24.dp + 10.dp + faceBase + 10.dp)
     val tap = onClick
-    val tapped = if (tap != null) Modifier.clickable(role = Role.Button, onClick = tap) else Modifier
+    val tapped = if (tap != null) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = tap) else Modifier
     Box(
         Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .background(if (isMine) colors.accentTint else Color.Transparent).then(tapped).clearAndSetSemantics {
@@ -295,7 +297,7 @@ internal fun RankRow(
                 if (actions.isNotEmpty()) customActions = actions
                 if (tap != null) {
                     role = Role.Button
-                    onClick(label = null) { tap(); true }
+                    onClick(label = onClickLabel) { tap(); true }
                 }
             },
     ) {

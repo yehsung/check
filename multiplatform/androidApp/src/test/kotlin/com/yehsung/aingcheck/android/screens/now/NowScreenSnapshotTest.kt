@@ -14,6 +14,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.core.wire.json.SwiftJson
+import com.yehsung.aingcheck.core.wire.models.AppBootstrap
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -967,6 +972,11 @@ class NowScreenSnapshotTest {
                 for (id in listOf(PLAIN_OTHER, FOCUS_OTHER)) {
                     onNode(hasTestTag(NowTags.workingRow(id))).assert(noClick)
                 }
+                // 〔검토 C-5〕 누를 수 있게 된 줄(자식 말을 한 덩이로 합친다)에서도 집중 칩이 "집중 중"으로 읽힌다 — 누름 줄의 병합 트리로 잰다.
+                if (withProfile) {
+                    onNode(hasTestTag(NowTags.workingRow(FOCUS_TEAMMATE)) and hasContentDescription(MessagesFocusText.accessibility)).assertExists()
+                    onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE)) and hasContentDescription(MessagesFocusText.accessibility)).assertDoesNotExist()
+                }
                 if (withProfile) {
                     onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE))).performClick()
                     onNode(hasTestTag(NowTags.workingRow(PLAIN_OTHER))).performClick()
@@ -975,6 +985,50 @@ class NowScreenSnapshotTest {
             }
         }
         assertEquals(listOf(PLAIN_TEAMMATE), opened)
+    }
+
+    /**
+     * 〔검토 C-5 · B-7〕 재료(프로필 deps)는 그대로 두고 서버 문(app_bootstrap mode)만 group ↔ legacy 로 바꾼다 — 명단 줄 · 근무 중 우리 그룹 줄의
+     * 누름 의미가 문을 따라 다시 그려져야 한다(값으로만 읽으면 문이 바뀌어도 줄이 그대로 남는다). 기준선 = 같은 장면의 다른 문.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun profileEntriesFollowTheServerGate() {
+        loadFocus()
+        val deps = PersonProfileDeps(focusOn, GroupsStore(context, scope), openConversation = {}, openMyProfile = {})
+        val click = SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+        val noClick = SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick)
+        fun gate(group: Boolean) = context.serverGate.applyBootstrap(
+            demoUser, SwiftJson.decode(AppBootstrap.serializer(), if (group) ServerModeFixtures.appBootstrapGroup else ServerModeFixtures.appBootstrapLegacy),
+        )
+        val mate = requireNotNull(store.teamRoster(clock.now())).working.first { !it.isMe }.id
+        gate(false)
+        runComposeUiTest {
+            setContent { Frame(false) { TeamRosterScreen(store, onBack = {}, profile = deps) } }
+            waitForIdle()
+            onNodeWithTag(TeamRosterTags.row(mate)).assert(noClick)
+            gate(true)
+            waitForIdle()
+            onNodeWithTag(TeamRosterTags.row(mate)).assert(click)
+            gate(false)
+            waitForIdle()
+            onNodeWithTag(TeamRosterTags.row(mate)).assert(noClick)
+        }
+        gate(false)
+        runComposeUiTest {
+            setContent {
+                focusSource = focusOn
+                Frame(false) { NowScreen(store, phoneWork, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}, focus = focusOn, personProfile = deps) }
+            }
+            waitForIdle()
+            onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE))).assert(noClick)
+            gate(true)
+            waitForIdle()
+            onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE))).assert(click)
+            gate(false)
+            waitForIdle()
+            onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE))).assert(noClick)
+        }
     }
 
     private companion object {

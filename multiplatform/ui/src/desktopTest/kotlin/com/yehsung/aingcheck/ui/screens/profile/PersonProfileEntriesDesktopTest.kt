@@ -302,6 +302,26 @@ class PersonProfileEntriesDesktopTest {
         }
     }
 
+    // 〔검토 C-5〕 재료는 그대로 두고 서버 문만 닫는다(되돌리는 날) — 대화방 얼굴 · 별명의 누름이 문을 따라 사라져야 한다. 기준선 = 같은 방의 열린 문.
+    @Test
+    fun roomFaceAndNameFollowTheServerGate() = runTest {
+        val r = rig()
+        r.h.override = ::chatRoutes
+        val room = com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore(r.h.context, r.groups, r.h.storeScope)
+        advanceUntilIdle()
+        check(room.gateOpen) { "시험 조립: 대화방 문" }
+        runComposeUiTest {
+            setContent { frame { com.yehsung.aingcheck.ui.screens.groupchat.TeamChatRoomScreen(room, "g-1", onBack = {}, profile = r.deps) }() }
+            settle(this@runTest)
+            assertTrue(onClickOf(onAllNodesWithTag(TeamChatTags.avatar(2), useUnmergedTree = true).fetchSemanticsNodes()), "열린 문: 얼굴 누름")
+            assertTrue(onClickOf(onAllNodesWithTag(TeamChatTags.sender(2), useUnmergedTree = true).fetchSemanticsNodes()), "열린 문: 별명 누름")
+            r.h.session.serverGate.applyBootstrap(me, SwiftJson.decode(AppBootstrap.serializer(), """{"mode":"legacy"}"""))
+            settle(this@runTest)
+            assertEquals(false, onClickOf(onAllNodesWithTag(TeamChatTags.avatar(2), useUnmergedTree = true).fetchSemanticsNodes()), "닫힌 문: 얼굴 누름이 남았다")
+            assertEquals(false, onClickOf(onAllNodesWithTag(TeamChatTags.sender(2), useUnmergedTree = true).fetchSemanticsNodes()), "닫힌 문: 별명 누름이 남았다")
+        }
+    }
+
     private val dmHistory =
         """[{"id":"m-1","from_user":"u-2","to_user":"$me","body":"회의 자료 보셨어요?","created_at":null,"is_mine":false,""" +
             """"peer_user_id":"u-2","peer_display_name":"민트","peer_avatar_url":null,"created_epoch":1789617900,"read_by_peer":null,"unread":false,"kind":"message"}]"""
@@ -352,6 +372,194 @@ class PersonProfileEntriesDesktopTest {
             }
             assertEquals(emptyList(), r.opened, "1:1 머리에서는 대화를 새로 열지 않는다")
             assertEquals(emptyList(), left)
+        }
+    }
+
+    // ---------------------------------------------------------------- 〔검토 A-1〕 오래 켜 둔 그룹원 화면
+
+    private fun restingRow(id: String, name: String, role: String): String =
+        """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"fox","status_message":"발표 준비 중","role":"$role","center":null,""" +
+            """"focus_mode":false,"badge":null,"work":{"visible":true,"is_working":false,"working_since":null,"today_seconds":3600,"week_seconds":7200,"stale":false}}"""
+
+    // 없으면: 그룹원 화면을 30분 켜 둔 뒤 누르면, 그 사이 근무를 끝낸 사람이 '근무 중'으로 뜨고 오늘 값이 30분 부풀어 보인다(받은 명단을 그대로 늘린다).
+    // ① 다시 받기 성공 → 서버가 지금 준 '쉬는 중' ② 다시 받기 실패 → 끊김을 지금 시각으로 재 '연결 끊김' · 오늘은 서버 값에서 멈춤. 기준선 = 갓 받은 명단(다시 받지 않음).
+    @Test
+    fun staleMembersBoardIsRefetchedWhenTheProfileOpens() = runTest {
+        for (case in listOf("fresh", "ok", "fail")) {
+            val r = rig()
+            var ended = false
+            r.h.override = { req ->
+                if (req.rpcName == "team_status_board" && ended) {
+                    """{"status":"ok","team":{"team_id":"g-1","name":"새벽반","member_count":3,"my_role":"owner"},"members":[""" +
+                        boardRow(me, "나", "owner") + "," + restingRow("u-2", "민트", "member") + "," + boardRow("u-3", "달토끼", "deputy") + "]}"
+                } else routes(req)
+            }
+            if (case == "fail") r.h.overrideStatus = { req -> if (req.rpcName == "team_status_board" && ended) 500 else null }
+            val members = GroupMembersStore(r.groups, "g-1")
+            runComposeUiTest {
+                setContent { frame { GroupMembersScreen(members, onBack = {}, scrollable = false, profile = r.deps) }() }
+                settle(this@runTest)
+                assertEquals(1, r.h.requests.count { it.rpcName == "team_status_board" }, "시험 조립: 화면이 들어올 때 한 번 받는다")
+                if (case != "fresh") {
+                    // 30분 동안 켜 둔다. 그 사이 민트가 근무를 끝냈다(서버 사실).
+                    this@runTest.testScheduler.advanceTimeBy(30 * 60_000L)
+                    ended = true
+                }
+                onNodeWithTag(GroupManageTags.memberRow("u-2")).performClick()
+                settle(this@runTest)
+                onNodeWithTag(PersonProfileTags.SHEET).assertExists()
+                val work = onNodeWithTag(PersonProfileTags.WORK)
+                val today = onNodeWithTag(PersonProfileTags.TILE_TODAY)
+                val spoken = androidx.compose.ui.semantics.SemanticsProperties.ContentDescription
+                when (case) {
+                    "fresh" -> {
+                        assertEquals(1, r.h.requests.count { it.rpcName == "team_status_board" }, "갓 받은 명단은 다시 받지 않는다")
+                        work.assertTextContains("근무 중", substring = true)
+                    }
+                    "ok" -> {
+                        assertEquals(2, r.h.requests.count { it.rpcName == "team_status_board" }, "오래된 명단은 시트가 열릴 때 다시 받는다")
+                        work.assertTextContains("쉬는 중")
+                        today.assert(SemanticsMatcher.expectValue(spoken, listOf("오늘 근무 1시간 0분")))
+                    }
+                    "fail" -> {
+                        assertEquals(2, r.h.requests.count { it.rpcName == "team_status_board" }, "오래된 명단은 시트가 열릴 때 다시 받는다")
+                        work.assertTextContains("연결 끊김")
+                        // 끊기면 서버 값에서 멈춘다(30분을 더하지 않는다).
+                        today.assert(SemanticsMatcher.expectValue(spoken, listOf("오늘 근무 1시간 0분")))
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 〔검토 C-2 · B-1 · B-6〕 1:1 머리의 보통 · 같은 그룹 아님 · 받기 실패
+
+    private fun directoryRow(id: String, name: String, teams: List<String>): String =
+        """{"user_id":"$id","display_name":"$name","avatar_url":null,"is_working":true,"message_capable":true,"center":null,"status_message":null,""" +
+            """"focus_mode":false,"team_ids":[${teams.joinToString(",") { "\"$it\"" }}]}"""
+
+    // 없으면: 1:1 머리에서 연 같은 그룹 사람이 '같은 그룹 아님'(이름만)으로 그려지거나, 모르는 사람의 무대에 아잉을 지어 그린다.
+    @Test
+    fun conversationHeaderSameGroupShowsBoardAndOutsideShowsNameOnly() = runTest {
+        for (same in listOf(true, false)) {
+            val r = rig()
+            r.h.override = { req ->
+                if (req.rpcName == "app_user_directory") "[" + directoryRow("u-2", "민트", if (same) listOf("g-1") else emptyList()) + "]" else dmRoutes(req)
+            }
+            r.messages.appDidBecomeActive()
+            advanceUntilIdle()
+            runComposeUiTest {
+                setContent {
+                    frame {
+                        com.yehsung.aingcheck.ui.screens.messages.ConversationScreen(
+                            r.messages, "u-2", onBack = {}, composerState = androidx.compose.foundation.text.input.rememberTextFieldState(),
+                            onLeave = {}, profile = r.deps,
+                        )
+                    }()
+                }
+                settle(this@runTest)
+                onNodeWithTag(MessagesTags.NAMEPLATE, useUnmergedTree = true).performClick()
+                settle(this@runTest)
+                onNodeWithTag(PersonProfileTags.SHEET).assertExists()
+                if (same) {
+                    onNodeWithTag(PersonProfileTags.TILES).assertExists()
+                    onNodeWithTag(PersonProfileTags.WORK).assertExists()
+                    onNodeWithTag(PersonProfileTags.STAGE).assertExists()
+                    onNodeWithTag(PersonProfileTags.group("g-1"), useUnmergedTree = true).assertExists()
+                    onNodeWithTag(PersonProfileTags.MENU).performClick()
+                    waitForIdle()
+                    onNodeWithTag(PersonProfileTags.menuItem(PersonProfileMenuItem.Report)).assertExists()
+                } else {
+                    onAllNodesWithTag(PersonProfileTags.TILES).assertCountEquals(0)
+                    onAllNodesWithTag(PersonProfileTags.WORK).assertCountEquals(0)
+                    // 캐릭터를 모르는 사람(1:1 머리 · 같은 그룹 아님)은 무대를 접는다 — 44dp 얼굴(이니셜)과 같은 판정.
+                    onAllNodesWithTag(PersonProfileTags.STAGE).assertCountEquals(0)
+                    onNodeWithTag(PersonProfileTags.MENU).performClick()
+                    waitForIdle()
+                    onAllNodesWithTag(PersonProfileTags.menuItem(PersonProfileMenuItem.Report)).assertCountEquals(0)
+                    onNodeWithTag(PersonProfileTags.menuItem(PersonProfileMenuItem.Block)).assertExists()
+                }
+            }
+            assertEquals(if (same) 1 else 0, r.h.requests.count { it.rpcName == "team_status_board" }, "같은 그룹이면 그 그룹 현황을 한 번 받는다")
+        }
+    }
+
+    // 없으면: 1:1 머리에서 디렉터리를 못 받으면 같은 그룹 사람이 '모르는 사람'처럼 보이고 신고도 못 하며, 다시 시도할 길도 없다.
+    @Test
+    fun conversationHeaderDirectoryFailureShowsRetryNotOutside() = runTest {
+        val r = rig()
+        var broken = true
+        r.h.override = { req ->
+            if (req.rpcName == "app_user_directory") "[" + directoryRow("u-2", "민트", listOf("g-1")) + "]" else dmRoutes(req)
+        }
+        r.h.overrideStatus = { req -> if (req.rpcName == "app_user_directory" && broken) 500 else null }
+        r.messages.appDidBecomeActive()
+        advanceUntilIdle()
+        runComposeUiTest {
+            setContent {
+                frame {
+                    com.yehsung.aingcheck.ui.screens.messages.ConversationScreen(
+                        r.messages, "u-2", onBack = {}, composerState = androidx.compose.foundation.text.input.rememberTextFieldState(),
+                        onLeave = {}, profile = r.deps,
+                    )
+                }()
+            }
+            settle(this@runTest)
+            onNodeWithTag(MessagesTags.NAMEPLATE, useUnmergedTree = true).performClick()
+            settle(this@runTest)
+            onNodeWithTag(PersonProfileTags.SHEET).assertExists()
+            onNodeWithTag(PersonProfileTags.RETRY).assertExists()
+            onAllNodesWithTag(PersonProfileTags.TILES).assertCountEquals(0)
+            val before = r.h.requests.count { it.rpcName == "app_user_directory" }
+            broken = false
+            onNodeWithText("다시 시도").performClick()
+            settle(this@runTest)
+            assertEquals(before + 1, r.h.requests.count { it.rpcName == "app_user_directory" }, "다시 시도는 디렉터리를 다시 받는다")
+            onAllNodesWithTag(PersonProfileTags.RETRY).assertCountEquals(0)
+            onNodeWithTag(PersonProfileTags.TILES).assertExists()
+        }
+    }
+
+    // ---------------------------------------------------------------- 〔검토 C-4〕 차단 해제
+
+    // 없으면: 차단한 사람의 ⋯ 에 [차단 해제]가 없거나, 풀어도 '차단한 사람' 꼬리표가 남고 [메시지 보내기]가 생기지 않거나, 실패가 말없이 지나간다.
+    @Test
+    fun unblockFromProfileClearsTagOrShowsNotice() = runTest {
+        for (ok in listOf(true, false)) {
+            val r = rig()
+            r.h.override = { req ->
+                when (req.rpcName) {
+                    "list_blocks" -> """[{"user_id":"u-2","display_name":"민트","avatar_url":null}]"""
+                    "unblock_user" -> if (ok) "null" else """{"message":"boom"}"""
+                    else -> routes(req)
+                }
+            }
+            if (!ok) r.h.overrideStatus = { req -> if (req.rpcName == "unblock_user") 500 else null }
+            val members = GroupMembersStore(r.groups, "g-1")
+            runComposeUiTest {
+                setContent { frame { GroupMembersScreen(members, onBack = {}, scrollable = false, profile = r.deps) }() }
+                settle(this@runTest)
+                onNodeWithTag(GroupManageTags.memberRow("u-2")).performClick()
+                settle(this@runTest)
+                onNodeWithTag(PersonProfileTags.TAG_BLOCKED, useUnmergedTree = true).assertExists()
+                onAllNodesWithTag(PersonProfileTags.MESSAGE).assertCountEquals(0)
+                onNodeWithTag(PersonProfileTags.MENU).performClick()
+                waitForIdle()
+                onAllNodesWithTag(PersonProfileTags.menuItem(PersonProfileMenuItem.Block)).assertCountEquals(0)
+                onNodeWithTag(PersonProfileTags.menuItem(PersonProfileMenuItem.Unblock)).performClick()
+                waitForIdle()
+                onNodeWithTag(PersonProfileTags.UNBLOCK_CONFIRM).performClick()
+                settle(this@runTest)
+                if (ok) {
+                    onAllNodesWithTag(PersonProfileTags.TAG_BLOCKED, useUnmergedTree = true).assertCountEquals(0)
+                    onNodeWithTag(PersonProfileTags.MESSAGE).assertIsEnabled()
+                    onAllNodesWithTag(PersonProfileTags.NOTICE).assertCountEquals(0)
+                } else {
+                    onNodeWithTag(PersonProfileTags.NOTICE).assertExists()
+                    onNodeWithTag(PersonProfileTags.TAG_BLOCKED, useUnmergedTree = true).assertExists()
+                }
+            }
+            assertEquals(1, r.h.requests.count { it.rpcName == "unblock_user" }, "차단 해제는 한 번 보낸다($ok)")
         }
     }
 

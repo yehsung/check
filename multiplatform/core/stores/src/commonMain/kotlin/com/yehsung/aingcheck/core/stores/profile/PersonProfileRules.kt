@@ -48,8 +48,13 @@ sealed interface PersonProfileContext {
     data class Group(val teamID: String) : PersonProfileContext
     /** 아직 고르지 못했다(디렉터리를 받는 중) — board 받는 중과 같이 판정을 미룬다. */
     data object Pending : PersonProfileContext
-    /** 나와 겹치는 그룹이 없다 — '같은 그룹 아님'. */
+    /** 나와 겹치는 그룹이 없다 — '같은 그룹 아님'(디렉터리를 **받은 뒤** 겹침이 없을 때만). */
     data object Outside : PersonProfileContext
+    /**
+     * 〔검토 B-6 · 아이폰 덧붙임 8〕 이 시트가 부른 디렉터리 받기가 실패해 고를 수 없다 — '같은 그룹 아님'으로 접지 않고 받기 실패 모양
+     * ('프로필을 불러오지 못했어요' + 다시 시도)으로 그린다. 같은 그룹 사람이 잠깐의 끊김 때문에 모르는 사람처럼 보이고 신고도 못 하는 일을 막는다.
+     */
+    data object Failed : PersonProfileContext
 }
 
 /** 차단 목록 재료(`list_blocks` + 이번 실행에서 막 차단한 사람). id 는 비교할 때 소문자로 접는다. */
@@ -212,7 +217,7 @@ object PersonProfileRules {
      * 맥락 그룹 고르기(인계 §2 '그룹 맥락' · 아이폰 2-2 (b)). [opened] = 연 자리의 그룹(1:1 머리는 null). [absent] = board 를 받았는데 이 사람이 없던 그룹.
      * - 연 그룹이 있고 [absent] 가 아니면 그 그룹.
      * - 아니면 다시 고른다: ① 지금 탭 board(고른 그룹)에 이 사람이 있으면 그 그룹 ② 디렉터리 겹침 중 고른 그룹 ③ 내 그룹 순서로 겹치는 첫 그룹.
-     *   디렉터리를 아직 못 받았으면 [PersonProfileContext.Pending](받기에 실패했으면 지어내지 않고 [PersonProfileContext.Outside]).
+     *   디렉터리를 아직 못 받았으면 [PersonProfileContext.Pending](이 시트가 부른 받기가 실패했으면 [PersonProfileContext.Failed] — 지어내지 않는다).
      */
     fun context(
         opened: String?,
@@ -231,7 +236,7 @@ object PersonProfileRules {
             mine.firstOrNull { sameID(it, nowBoardGroupID) }?.let { return PersonProfileContext.Group(it) }
         }
         val directory = directoryTeamIDs?.map { it.lowercase() }?.toSet()
-            ?: return if (directoryFailed) PersonProfileContext.Outside else PersonProfileContext.Pending
+            ?: return if (directoryFailed) PersonProfileContext.Failed else PersonProfileContext.Pending
         val overlap = mine.filter { it.lowercase() in directory }
         val pick = overlap.firstOrNull { sameID(it, selectedGroupID) } ?: overlap.firstOrNull()
         return pick?.let { PersonProfileContext.Group(it) } ?: PersonProfileContext.Outside
@@ -291,6 +296,7 @@ object PersonProfileRules {
         val load = when (context) {
             is PersonProfileContext.Group -> input.boardLoad
             PersonProfileContext.Pending -> PersonProfileLoad.Loading
+            PersonProfileContext.Failed -> PersonProfileLoad.Failed
             PersonProfileContext.Outside -> PersonProfileLoad.Loaded
         }
         // 받았는데 그 사람이 없는 순간(다시 고르기 직전)은 받는 중과 같다 — 시트가 맥락을 다시 고른다.
@@ -340,7 +346,8 @@ object PersonProfileRules {
         val name = member?.name?.takeIf { it.isNotEmpty() } ?: input.fallbackName
         val avatar = when (shape) {
             PersonProfileShape.Me, PersonProfileShape.Normal -> member?.avatarURL?.absoluteString
-            PersonProfileShape.Loading, PersonProfileShape.Failed -> input.fallbackAvatarURL
+            // 내가 차단한 사람은 받는 중 · 실패에서도 사진을 보이지 않는다(차단 모양과 같게 — 검토 D).
+            PersonProfileShape.Loading, PersonProfileShape.Failed -> if (blocked == true) null else input.fallbackAvatarURL
             PersonProfileShape.Suspended, PersonProfileShape.Blocked, PersonProfileShape.Outside -> null
         }
         // 근무 숨김이면 '보이기 끔'만 상태메시지를 보인다 — 서로 차단한 사이는 사람 목록(디렉터리)에서 빠지므로 디렉터리에 있을 때만(인계 §6-1).
@@ -367,14 +374,17 @@ object PersonProfileRules {
             PersonProfileShape.Me -> emptyList()
             PersonProfileShape.Loading -> normalMenu
             PersonProfileShape.Failed -> if (blocked == true) listOf(PersonProfileMenuItem.Unblock) else normalMenu
-            PersonProfileShape.Suspended, PersonProfileShape.Outside -> listOf(PersonProfileMenuItem.Block)
+            // 정지됐고 내가 이미 차단한 사람은 [차단 해제]만(꺼진 [차단]만 남지 않게 — 검토 D).
+            PersonProfileShape.Suspended, PersonProfileShape.Outside ->
+                if (blocked == true) listOf(PersonProfileMenuItem.Unblock) else listOf(PersonProfileMenuItem.Block)
             PersonProfileShape.Blocked -> listOf(PersonProfileMenuItem.Unblock)
             PersonProfileShape.Normal -> normalMenu
         }
         val menuEnabled = when (shape) {
             PersonProfileShape.Me, PersonProfileShape.Loading -> false
             PersonProfileShape.Blocked -> !input.unblocking
-            PersonProfileShape.Failed -> if (blocked == true) !input.unblocking else blocked == false
+            PersonProfileShape.Failed, PersonProfileShape.Suspended, PersonProfileShape.Outside ->
+                if (blocked == true) !input.unblocking else blocked == false
             else -> blocked == false
         }
 

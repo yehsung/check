@@ -37,6 +37,26 @@ class GroupMembersStore(groups: GroupsStore, teamID: String) : GroupScopedStore(
     var loadedAt: com.yehsung.aingcheck.core.wire.SwiftDate? by mutableStateOf(null)
         private set
 
+    /**
+     * 〔프로필 검토 12-05 A-1〕 명단을 받은 뒤 다시 받기에 실패했다(받는 동안 앞 명단은 그대로 둔다). 켜져 있으면 [presenceJudgedAt] 이 받은 시각이 아니라
+     * 지금 시각으로 끊김을 잰다 — 지금 탭 `NowStore.teamStatusFailedSinceFetch` 와 같은 뜻(90초 뒤 '연결 끊김'이 되고 값이 더 자라지 않는다).
+     */
+    var failedSinceLoad: Boolean by mutableStateOf(false)
+        private set
+
+    /** 끊김 판정 시각(지금 탭 `NowStore.presenceJudgedAt` 과 같은 규칙): 받지 못했거나 받은 뒤 실패했으면 지금, 아니면 받은 시각. */
+    fun presenceJudgedAt(now: com.yehsung.aingcheck.core.wire.SwiftDate): com.yehsung.aingcheck.core.wire.SwiftDate {
+        val at = loadedAt
+        if (at == null || failedSinceLoad) return now
+        return minOf(now, at)
+    }
+
+    /** 명단이 [maxAge] 초보다 오래됐나(받은 적이 없어도 참). 프로필 시트가 열릴 때 · 열려 있는 동안 다시 받을지 가른다. */
+    fun isOlderThan(now: com.yehsung.aingcheck.core.wire.SwiftDate, maxAge: Double): Boolean {
+        val at = loadedAt ?: return true
+        return now.timeIntervalSince(at) >= maxAge
+    }
+
     /** 일 하는 중인 사람 id. */
     var busyUserIDs: Set<String> by mutableStateOf(emptySet())
         private set
@@ -78,6 +98,7 @@ class GroupMembersStore(groups: GroupsStore, teamID: String) : GroupScopedStore(
                 RPCStatus.ok -> {
                     members = GroupRosterOrder.sorted(board.members.orEmpty())
                     loadedAt = context.clock.now()
+                    failedSinceLoad = false
                     loadState = GroupLoadState.Loaded
                 }
                 RPCStatus.notMember -> {
@@ -85,7 +106,9 @@ class GroupMembersStore(groups: GroupsStore, teamID: String) : GroupScopedStore(
                     loadState = GroupLoadState.Failed
                     refreshGroups()
                 }
-                else -> if (result !is GroupCall.Stale && result !is GroupCall.Closed && loadState != GroupLoadState.Loaded) loadState = GroupLoadState.Failed
+                else -> if (result !is GroupCall.Stale && result !is GroupCall.Closed) {
+                    if (loadState == GroupLoadState.Loaded) failedSinceLoad = true else loadState = GroupLoadState.Failed
+                }
             }
         }
         loadJob = job

@@ -31,7 +31,8 @@ object PersonProfileActions {
     ): Close? {
         if (andBlock && origin == PersonProfileOrigin.TeamChat && teamChat != null && roomID != null) {
             if (!messages.submitProfileReport(userID, reason, detail, alsoBlock = false)) return null
-            teamChat.block(roomID, userID, name)
+            // 방 차단이 서지 못하면(다른 차단이 도는 중 · 문이 닫힘) 1:1 차단 길로 넘긴다 — 신고만 되고 말없이 닫히지 않게(검토 D).
+            if (!teamChat.block(roomID, userID, name)) messages.blockPeer(userID)
             return Close(null)
         }
         if (!messages.submitProfileReport(userID, reason, detail, alsoBlock = andBlock)) return null
@@ -41,7 +42,7 @@ object PersonProfileActions {
     /** 차단(확인 시트를 지난 뒤). 성공 알림은 없다(다시 열면 '차단한 사람' 모양) — 대화방은 방 알림, 1:1 머리는 목록으로. */
     fun block(messages: MessagesStore, teamChat: TeamChatStore?, origin: PersonProfileOrigin, roomID: String?, userID: String, name: String): Close {
         if (origin == PersonProfileOrigin.TeamChat && teamChat != null && roomID != null) {
-            teamChat.block(roomID, userID, name)
+            if (!teamChat.block(roomID, userID, name)) messages.blockPeer(userID)
             return Close(null)
         }
         messages.blockPeer(userID)

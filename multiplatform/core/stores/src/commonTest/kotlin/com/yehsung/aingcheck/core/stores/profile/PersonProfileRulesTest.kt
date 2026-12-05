@@ -5,7 +5,12 @@ package com.yehsung.aingcheck.core.stores.profile
 import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftURL
+import com.yehsung.aingcheck.core.stores.now.NowBoardAdapter
+import com.yehsung.aingcheck.core.wire.SwiftISO8601
+import com.yehsung.aingcheck.core.wire.models.GroupBoardMember
+import com.yehsung.aingcheck.core.wire.models.MemberWork
 import com.yehsung.aingcheck.core.wire.models.PersonCard
+import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 import com.yehsung.aingcheck.core.wire.models.PersonRankRow
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
 import com.yehsung.aingcheck.core.wire.models.WorkStatus
@@ -69,12 +74,15 @@ class PersonProfileRulesTest {
         directory: Set<String>? = setOf("G-A", "g-c"),
         inDirectory: Boolean? = true,
         focusedElsewhere: Boolean = false,
+        fetchedAt: SwiftDate = now,
+        presenceAt: SwiftDate? = now,
+        at: SwiftDate = now,
     ) = PersonProfileInput(
         userID = userID, myUserID = myUserID, origin = origin, gateOpen = gateOpen, deleted = deleted,
         fallbackName = "연 자리 이름", fallbackAvatarURL = "https://example.invalid/fallback.png", fallbackCharacter = "dog",
-        context = context, boardLoad = boardLoad, member = member, fetchedAt = now, presenceAt = now,
+        context = context, boardLoad = boardLoad, member = member, fetchedAt = fetchedAt, presenceAt = presenceAt,
         blocks = blocks, unblocking = unblocking, rankLoad = rankLoad, rankRows = rankRows, goalHours = goalHours,
-        myGroups = myGroups, directoryTeamIDs = directory, inDirectory = inDirectory, focusedElsewhere = focusedElsewhere, now = now,
+        myGroups = myGroups, directoryTeamIDs = directory, inDirectory = inDirectory, focusedElsewhere = focusedElsewhere, now = at,
     )
 
     private fun rankRow(id: String, rank: Long?) = PersonRankRow(PersonCard(userId = id, displayName = id), weekSeconds = 0, rank = rank)
@@ -117,7 +125,16 @@ class PersonProfileRulesTest {
     fun contextWaitsForDirectoryAndNeverInventsOnFailure() {
         val ids = groups.map { it.teamID }
         assertEquals(PersonProfileContext.Pending, PersonProfileRules.context(null, emptySet(), "g-a", ids, null, directoryFailed = false))
-        assertEquals(PersonProfileContext.Outside, PersonProfileRules.context(null, emptySet(), "g-a", ids, null, directoryFailed = true))
+        // 〔검토 B-6〕 이 시트가 부른 디렉터리 받기가 실패하면 '같은 그룹 아님'으로 접지 않고 받기 실패 모양이다.
+        assertEquals(PersonProfileContext.Failed, PersonProfileRules.context(null, emptySet(), "g-a", ids, null, directoryFailed = true))
+        val failed = PersonProfileRules.model(input(origin = PersonProfileOrigin.Conversation, context = PersonProfileContext.Failed, member = null))
+        assertEquals(PersonProfileShape.Failed, failed.shape)
+        assertTrue(failed.retryLine, "다시 시도 줄이 선다")
+        assertEquals(normalMenu, failed.menu, "신고 · 차단은 그대로 열려 있다(모르는 사람처럼 막지 않는다)")
+        assertEquals(PersonProfileMainButton.CloseOnly, failed.mainButton)
+        val outside = PersonProfileRules.model(input(origin = PersonProfileOrigin.Conversation, context = PersonProfileContext.Outside, member = null))
+        assertEquals(PersonProfileShape.Outside, outside.shape, "기준선: 받은 뒤 겹침이 없을 때만 같은 그룹 아님")
+        assertFalse(outside.retryLine)
     }
 
     @Test
@@ -377,5 +394,150 @@ class PersonProfileRulesTest {
         assertTrue(PersonProfileRules.model(input(member = member(focus = true))).focused)
         assertTrue(PersonProfileRules.model(input(focusedElsewhere = true)).focused)
         assertFalse(PersonProfileRules.model(input(member = member(suspended = true), focusedElsewhere = true)).focused, "정지 모양에는 집중 칩이 없다")
+    }
+
+    // ---------------------------------------------------------------- 〔검토 C-1〕 실제 board 줄(NowBoardAdapter) 로 근무 줄 · 오늘 · 이번 주
+
+    /** 그룹 현황(team_status_board) 한 줄을 지금 탭 어댑터로 바꾼 것 — 시트가 실제로 넣는 모양(boardFetchedAt 이 있는 길). */
+    private fun boardRow(
+        fetchedAt: SwiftDate = now,
+        working: Boolean = true,
+        visible: Boolean? = true,
+        today: Long = 3_000,
+        week: Long = 9_000,
+        stale: Boolean? = false,
+        sinceAgo: Int = 3_600,
+        withWork: Boolean = true,
+        id: String = "u-2",
+    ): TeamMemberStatus = NowBoardAdapter.member(
+        GroupBoardMember(
+            userId = id, displayName = "민지", role = "member", character = "cat", statusMessage = "오늘도 화이팅",
+            work = if (withWork) {
+                MemberWork(
+                    visible = visible, isWorking = working, workingSince = SwiftISO8601.format(fetchedAt.addingTimeInterval(-sinceAgo.toDouble())),
+                    todaySeconds = today, weekSeconds = week, stale = stale,
+                )
+            } else null,
+        ),
+        fetchedAt, "me",
+    )
+
+    private fun board(member: TeamMemberStatus, fetchedAt: SwiftDate, presenceAt: SwiftDate?, at: SwiftDate, userID: String = "u-2") =
+        PersonProfileRules.model(input(userID = userID, member = member, fetchedAt = fetchedAt, presenceAt = presenceAt, at = at))
+
+    @Test
+    fun boardWorkingRowGrowsOnlyByTimeSinceFetch() {
+        val fetched = now
+        val base = board(boardRow(fetched), fetched, fetched, fetched)
+        assertEquals(PersonProfileWork.Working, base.work)
+        assertEquals(3_000, base.tiles!!.todaySeconds)
+        assertEquals(9_000, base.tiles!!.weekSeconds)
+        assertEquals("근무 중 · 1시간째", base.workLine)
+        // (a) 받은 뒤 600초 — 받은 시각으로 끊김을 재면(앞 받기가 성공) 아직 살아 있고 정확히 600초씩만 더한다.
+        val later = board(boardRow(fetched), fetched, fetched, fetched.addingTimeInterval(600.0))
+        assertEquals(PersonProfileWork.Working, later.work)
+        assertEquals(3_600, later.tiles!!.todaySeconds)
+        assertEquals(9_600, later.tiles!!.weekSeconds)
+        assertEquals("근무 중 · 1시간 10분째", later.workLine)
+    }
+
+    @Test
+    fun boardServerStaleShowsConnectionLostAndStopsGrowing() {
+        val fetched = now
+        // (b) 서버 stale → '연결 끊김', 600초 뒤에도 서버 값 그대로.
+        val m = board(boardRow(fetched, stale = true), fetched, fetched, fetched.addingTimeInterval(600.0))
+        assertEquals(PersonProfileWork.Stale, m.work)
+        assertEquals("연결 끊김", m.workLine)
+        assertEquals(3_000, m.tiles!!.todaySeconds)
+        assertEquals(9_000, m.tiles!!.weekSeconds)
+        val fresh = board(boardRow(fetched, stale = false), fetched, fetched, fetched.addingTimeInterval(600.0))
+        assertEquals(3_600, fresh.tiles!!.todaySeconds, "기준선: stale 하나만 다르면 자란다")
+    }
+
+    @Test
+    fun boardRestingRowKeepsServerValues() {
+        val fetched = now
+        // (c) 쉬는 중 → 서버 값 그대로(600초 뒤에도).
+        val m = board(boardRow(fetched, working = false), fetched, fetched, fetched.addingTimeInterval(600.0))
+        assertEquals(PersonProfileWork.Resting, m.work)
+        assertEquals("쉬는 중", m.workLine)
+        assertEquals(3_000, m.tiles!!.todaySeconds)
+        assertEquals(9_000, m.tiles!!.weekSeconds)
+    }
+
+    @Test
+    fun boardFetchedBeforeMidnightCountsOnlyAfterMidnightAsToday() {
+        // (d) KST 23:55 에 받고 다음 날 00:05 에 본다 → 어제 서버 초는 오늘에 넣지 않고 자정 뒤 300초만.
+        val dayStart = TeamWeeklyGoal.koreanDayStart(now)
+        val fetched = dayStart.addingTimeInterval(-300.0)
+        val at = dayStart.addingTimeInterval(300.0)
+        val m = board(boardRow(fetched), fetched, fetched, at)
+        assertEquals(PersonProfileWork.Working, m.work)
+        assertEquals(300, m.tiles!!.todaySeconds)
+        val sameDay = board(boardRow(fetched), fetched, fetched, fetched.addingTimeInterval(240.0))
+        assertEquals(3_240, sameDay.tiles!!.todaySeconds, "기준선: 자정을 넘지 않으면 서버 초 + 흐른 시간")
+    }
+
+    @Test
+    fun boardRefreshFailureJudgesPresenceAtNow() {
+        val fetched = now
+        val at = fetched.addingTimeInterval(120.0)
+        // (e) 다시 받기가 실패해 끊김을 지금 시각으로 재면(presenceAt = now) 120초 뒤 끊김 — 값이 더 자라지 않는다.
+        val failed = board(boardRow(fetched), fetched, at, at)
+        assertEquals(PersonProfileWork.Stale, failed.work)
+        assertEquals("연결 끊김", failed.workLine)
+        assertEquals(3_000, failed.tiles!!.todaySeconds)
+        val ok = board(boardRow(fetched), fetched, fetched, at)
+        assertEquals(PersonProfileWork.Working, ok.work, "기준선: 받은 시각으로 재면 아직 살아 있다")
+        assertEquals(3_120, ok.tiles!!.todaySeconds)
+    }
+
+    @Test
+    fun boardHiddenWorkFromMissingOrInvisibleWork() {
+        val fetched = now
+        // (f) work 가 없는 줄과 visible=false 줄은 따로 — 둘 다 근무 숨김(근무 줄 · 세 칸 없음).
+        val noWork = board(boardRow(fetched, withWork = false), fetched, fetched, fetched)
+        assertEquals(PersonProfileWork.Hidden, noWork.work)
+        assertNull(noWork.workLine)
+        assertNull(noWork.tiles)
+        val invisible = board(boardRow(fetched, visible = false), fetched, fetched, fetched)
+        assertEquals(PersonProfileWork.Hidden, invisible.work)
+        assertNull(invisible.workLine)
+        assertNull(invisible.tiles)
+        assertEquals(PersonProfileWork.Working, board(boardRow(fetched, visible = true), fetched, fetched, fetched).work, "기준선: 보이면 근무 중")
+    }
+
+    @Test
+    fun boardMyRestingRowIsMeShapeWithEditOnly() {
+        val fetched = now
+        // (g) 내 줄이 쉬는 중 → 나 모양 · '쉬는 중' · [내 프로필 고치기]만(⋯ 없음).
+        val m = board(boardRow(fetched, working = false, id = "me"), fetched, fetched, fetched, userID = "me")
+        assertEquals(PersonProfileShape.Me, m.shape)
+        assertEquals("쉬는 중", m.workLine)
+        assertEquals(PersonProfileMainButton.EditProfile, m.mainButton)
+        assertTrue(m.menu.isEmpty())
+    }
+
+    // ---------------------------------------------------------------- 〔검토 D〕 정지 + 이미 차단 · 받는 중의 차단한 사람
+
+    @Test
+    fun suspendedAndAlreadyBlockedOffersUnblockOnly() {
+        val blocked = PersonProfileBlocks(loaded = true, loading = false, failed = false, blockedIDs = setOf("u-2"), hiddenIDs = emptySet())
+        val m = PersonProfileRules.model(input(member = member(suspended = true), blocks = blocked))
+        assertEquals(PersonProfileShape.Suspended, m.shape)
+        assertEquals(listOf(PersonProfileMenuItem.Unblock), m.menu)
+        assertTrue(m.menuEnabled)
+        assertFalse(PersonProfileRules.model(input(member = member(suspended = true), blocks = blocked, unblocking = true)).menuEnabled, "푸는 중엔 꺼진다")
+        val notBlocked = PersonProfileRules.model(input(member = member(suspended = true)))
+        assertEquals(listOf(PersonProfileMenuItem.Block), notBlocked.menu, "기준선: 차단하지 않았으면 [차단]")
+        assertTrue(notBlocked.menuEnabled)
+    }
+
+    @Test
+    fun loadingOrFailedShapeHidesPhotoOfBlockedPerson() {
+        val blocked = PersonProfileBlocks(loaded = true, loading = false, failed = false, blockedIDs = setOf("u-2"), hiddenIDs = emptySet())
+        assertNull(PersonProfileRules.model(input(boardLoad = PersonProfileLoad.Loading, blocks = blocked)).avatarURL)
+        assertNull(PersonProfileRules.model(input(boardLoad = PersonProfileLoad.Failed, blocks = blocked)).avatarURL)
+        assertEquals("https://example.invalid/fallback.png", PersonProfileRules.model(input(boardLoad = PersonProfileLoad.Loading)).avatarURL, "기준선: 차단하지 않았으면 연 자리 사진")
     }
 }

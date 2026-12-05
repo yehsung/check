@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +121,9 @@ fun TeamRosterScreen(store: NowStore, onBack: () -> Unit, modifier: Modifier = M
     var refreshing by remember { mutableStateOf(false) }
     var profileFor by remember { mutableStateOf<PersonProfileRequest?>(null) }
     var profileNotice by remember { mutableStateOf<String?>(null) }
-    val open: ((NowTeamRosterRow) -> Unit)? = if (profile != null && store.groupsOpen) {
+    // 게이트를 값으로만 읽으면 바뀌어도 줄의 누름 의미가 다시 그려지지 않는다 — stateFlow 를 모은다(인계 §3 · 검토 B-7).
+    val gate by store.context.serverGate.stateFlow.collectAsState()
+    val open: ((NowTeamRosterRow) -> Unit)? = if (profile != null && gate.groupsOpen) {
         { row ->
             if (profile.canOpen(row.id, store.groupsOpen)) {
                 profileNotice = null

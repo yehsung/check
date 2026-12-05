@@ -64,6 +64,7 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsText
 import com.yehsung.aingcheck.core.wire.models.PersonRankRow
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileText
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
@@ -145,7 +146,10 @@ internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scop
                         }
                         else -> null
                     }
-                    PersonRow(people.displayRank(index, row), row, isMe, if (isMe) me else null, index == rows.lastIndex, opens)
+                    PersonRow(
+                        people.displayRank(index, row), row, isMe, if (isMe) me else null, index == rows.lastIndex, opens,
+                        opensProfile = profile != null && opens != null,
+                    )
                 }
             }
         }
@@ -229,7 +233,7 @@ private fun PersonSheetHost(deps: RankingsPersonDeps, userID: String, name: Stri
 private fun personName(row: PersonRankRow): String = row.person.displayName?.takeIf { it.isNotEmpty() } ?: RankingsScreenText.unnamedPerson
 
 @Composable
-private fun PersonRow(rank: Int, row: PersonRankRow, isMe: Boolean, me: RankingsMyFace?, isLast: Boolean, onClick: (() -> Unit)? = null) {
+private fun PersonRow(rank: Int, row: PersonRankRow, isMe: Boolean, me: RankingsMyFace?, isLast: Boolean, onClick: (() -> Unit)? = null, opensProfile: Boolean = false) {
     val colors = AingTheme.colors
     val name = personName(row)
     val seconds = row.weekSeconds ?: 0
@@ -246,6 +250,8 @@ private fun PersonRow(rank: Int, row: PersonRankRow, isMe: Boolean, me: Rankings
         },
         onClick = onClick,
         tag = if (onClick != null) PersonSheetTags.row(row.person.userId) else null,
+        // 프로필 시트를 여는 줄은 나머지 입구처럼 '프로필 보기'(검토 D).
+        onClickLabel = if (opensProfile) PersonProfileText.openHint else null,
     )
 }
 

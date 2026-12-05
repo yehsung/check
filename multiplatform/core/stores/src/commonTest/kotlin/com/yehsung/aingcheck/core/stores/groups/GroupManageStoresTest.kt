@@ -353,6 +353,47 @@ class GroupManageStoresTest {
             """"focus_mode":null,"badge":null,"suspended":true,"work":{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}}"""
 
     /** 그룹원 화면: 정지된 다른 사람만 꼬리표 · 메뉴가 준다. 정지된 내 줄은 꼬리표 없음. 그룹장 나가기 넘길 후보에서 정지된 사람은 빠진다. */
+    /**
+     * 〔프로필 검토 12-05 A-1〕 명단을 받은 뒤 다시 받기에 실패하면 앞 명단은 그대로 두고 [GroupMembersStore.failedSinceLoad] 를 켠다 —
+     * 끊김 판정 시각이 받은 시각이 아니라 지금이 된다(지금 탭 presenceJudgedAt 과 같은 뜻). 다시 성공하면 끈다. 오래됨 판정은 받은 시각에서 잰다.
+     */
+    @Test
+    fun membersBoardFailureAfterLoadJudgesPresenceAtNow(): Unit = runTest {
+        var fail = false
+        val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner"))) }) { r ->
+            when (r.rpcName) {
+                "team_status_board" -> if (fail) Reply.Offline else board(member(me, "나", "owner"), member("u-2", "민트", "member"))
+                else -> null
+            }
+        }
+        val members = GroupMembersStore(groups, "g-1")
+        assertTrue(members.isOlderThan(h.now(), 60.0), "받은 적이 없으면 오래된 것")
+        members.load()
+        advanceUntilIdle()
+        val loadedAt = members.loadedAt!!
+        assertEquals(GroupLoadState.Loaded, members.loadState)
+        assertFalse(members.failedSinceLoad)
+        assertFalse(members.isOlderThan(loadedAt.addingTimeInterval(59.0), 60.0))
+        assertTrue(members.isOlderThan(loadedAt.addingTimeInterval(60.0), 60.0))
+        val later = loadedAt.addingTimeInterval(1_800.0)
+        assertEquals(loadedAt, members.presenceJudgedAt(later), "기준선: 받은 뒤 실패가 없으면 받은 시각으로 잰다")
+
+        fail = true
+        members.load()
+        advanceUntilIdle()
+        assertEquals(GroupLoadState.Loaded, members.loadState, "실패해도 앞 명단을 그대로 둔다(깜박이지 않게)")
+        assertEquals(2, members.members.size)
+        assertTrue(members.failedSinceLoad)
+        assertEquals(later, members.presenceJudgedAt(later), "받은 뒤 실패면 지금 시각으로 잰다")
+        assertEquals(loadedAt, members.loadedAt, "받은 시각은 실패로 바뀌지 않는다")
+
+        fail = false
+        members.load()
+        advanceUntilIdle()
+        assertFalse(members.failedSinceLoad, "다시 받으면 끈다")
+        assertEquals(3, h.storeRequests.count { it.rpcName == "team_status_board" })
+    }
+
     @Test
     fun membersScreenAndSuccessorsSkipSuspended(): Unit = runTest {
         val (h, groups) = make({ mine(listOf(row("g-1", "새벽반", role = "owner"))) }) { r ->

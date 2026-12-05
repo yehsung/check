@@ -45,6 +45,7 @@ import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.core.stores.profile.PersonProfileText
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
@@ -210,6 +211,8 @@ private fun MemberRow(
         divider = if (isLast) RowDivider.None else RowDivider.Inset(68.dp),
         minHeight = AingDimens.rowHeightTwoLine,
         onClick = openProfile ?: if (actions.isNotEmpty() && !busy) openMenu else null,
+        // 프로필을 여는 줄은 나머지 입구처럼 '프로필 보기'(검토 D).
+        onClickLabel = if (openProfile != null) PersonProfileText.openHint else null,
     ) {
         // 〔WP-22〕 정지된 다른 그룹원은 사진 없이 캐릭터만(서버도 null 로 보낸다 — 남은 값이 와도 그리지 않는다).
         PersonAvatar(name, m.userId, if (store.isSuspendedOther(m)) null else m.avatarUrl, 40.dp, characterHint = m.character)

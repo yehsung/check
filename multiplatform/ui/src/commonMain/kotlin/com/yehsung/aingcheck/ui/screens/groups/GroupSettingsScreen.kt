@@ -85,6 +85,9 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
         Column(Modifier.fillMaxWidth().then(scroll).then(GroupBodyPadding), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
             SectionTitle(GroupManageText.myPrefsTitle)
             GroupMyPrefsSection(store, chatOpen = gate.chatOpen, onLeave = { confirmingLeave = true })
+            if (summary.nameHidden == true) {
+                InlineNotice(GroupManageText.nameHiddenNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.NAME_HIDDEN_NOTE))
+            }
             if (summary.adminManaged == true) {
                 InlineNotice(GroupManageText.adminManagedNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.ADMIN_NOTE))
             } else if (gate.isSuspended && GroupRole.resolve(summary.role) != GroupRole.member) {

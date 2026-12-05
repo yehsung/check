@@ -20,7 +20,7 @@ enum class AingWidgetKind(
 ) {
     WorkingNow(
         "AingWorkingNow", "com.yehsung.aingcheck.android.widget.WorkingNowWidgetReceiver", "aing_widget_working_now",
-        "지금 근무 중", "지금 근무 중인 사람을 우리 팀부터 보여 줘요.",
+        "지금 근무 중", "지금 근무 중인 사람을 우리 그룹부터 보여 줘요.",
     ),
     MyToday(
         "AingMyToday", "com.yehsung.aingcheck.android.widget.MyTodayWidgetReceiver", "aing_widget_my_today",

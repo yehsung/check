@@ -70,13 +70,15 @@ class GroupManageDesktopTest {
         val goal: Int = 40,
         val approval: Boolean = adminManaged,
         val name: String = if (adminManaged) "소마" else "새벽반",
+        val nameHidden: Boolean? = null,
     ) {
         fun json(inviteJson: String): String =
             """{"team_id":"g-1","name":"$name","role":"$role","visibility":"${if (adminManaged) "private" else "public"}",""" +
                 """"join_policy":"${if (approval) "approval" else "open"}","admin_managed":$adminManaged,"member_count":$memberCount,""" +
                 """"member_cap":${if (adminManaged) 200 else 50},"weekly_goal_hours":$goal,"joined_at":"2026-12-01T03:00:00+00:00",""" +
                 """"prefs":{"show_work":$showWork,"notify_muted":false,"chat_muted":false,"celebrate":true},""" +
-                """"invite":${if (invite && !adminManaged) inviteJson else "null"},"pending_requests":$pending,"chat_unread":4,"invite_by_members":false}"""
+                """"invite":${if (invite && !adminManaged) inviteJson else "null"},"pending_requests":$pending,"chat_unread":4,"invite_by_members":false""" +
+                (nameHidden?.let { ""","name_hidden":$it""" } ?: "") + "}"
     }
 
     private fun mine(vararg rows: String): String = """{"status":"ok","mode":"group","teams":[${rows.joinToString(",")}],"requests_out":[]}"""
@@ -222,6 +224,37 @@ class GroupManageDesktopTest {
             for (tag in case.hidden) assertTrue(tag !in seen, "${case.row}: $tag 는 숨어야 한다")
             assertTrue(chat in seen, "[대화방 n] 단추(team_chat 문 열림 — WP-12 입구)")
             assertTrue(T.GEAR in seen, "톱니는 모든 그룹원에게")
+        }
+    }
+
+    /**
+     * 〔판 13 · F25 · 대표 #d_omVfQ263wPhw〕 운영자가 이름을 가린 그룹: 상세 · 설정 두 화면에 한 줄(아이폰 1.0.24 와 같은 글). 그룹장 · 그룹원 모두.
+     * 기준선: 가리지 않은 그룹(false) · 칸 없는 옛 서버(null)에는 없다.
+     */
+    @Test
+    fun nameHiddenGroupSaysSoOnInfoAndSettings() = runTest {
+        val note = "운영자가 이 그룹 이름을 가렸어요 · 그룹 밖에서는 이름이 보이지 않아요"
+        for ((row, expect) in listOf(
+            Row(role = "owner", nameHidden = true) to 2, Row(role = "member", nameHidden = true) to 2,
+            Row(role = "owner", nameHidden = false) to 0, Row(role = "owner") to 0,
+        )) {
+            val store = GroupSettingsStore(rig(row).groups, "g-1")
+            var seen = 0
+            for (screen in listOf<@Composable () -> Unit>(
+                { GroupInfoScreen(store, GroupInfoActions({}, {}, {}, {}, {}), scrollable = false) },
+                { GroupSettingsScreen(store, noSettings, scrollable = false) },
+            )) {
+                runComposeUiTest {
+                    setContent { frame(TALL_H) { screen() }() }
+                    waitForIdle()
+                    val nodes = onAllNodesWithTag(GroupManageTags.NAME_HIDDEN_NOTE, useUnmergedTree = true).fetchSemanticsNodes()
+                    if (nodes.isNotEmpty()) {
+                        seen++
+                        assertTrue(onAllNodesWithText(note, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "${row}: 글이 다르다")
+                    }
+                }
+            }
+            assertEquals(expect, seen, "$row")
         }
     }
 

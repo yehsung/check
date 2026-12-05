@@ -50,6 +50,17 @@ class GroupModelsDecodeTest {
          {"team_id":"t2","role":"vice_captain","invite":{"code":"ABCD","expires_at":null,"max_uses":null,"uses":0,"link":"https://example.invalid/g/ABCD"}}]}
     """.trimIndent()
 
+    // 〔판 13 · F25〕 없으면: 서버가 그룹원에게 켜 주는 name_hidden 을 버려 그룹장이 왜 바깥에서 이름이 안 보이는지 모른다.
+    @Test
+    fun nameHiddenReadsTrueFalseMissingAndWrongShape() {
+        fun row(extra: String) = decodeWire(GroupList.serializer(), """{"status":"ok","mode":"group","teams":[{"team_id":"t1","name":"우리"$extra}]}""").groups.single()
+        assertEquals(true, row(""","name_hidden":true""").nameHidden)
+        assertEquals("우리", row(""","name_hidden":true""").name, "그룹원에게는 이름이 그대로 온다")
+        assertEquals(false, row(""","name_hidden":false""").nameHidden)
+        assertNull(row("").nameHidden)
+        assertNull(row(""","name_hidden":"yes"""").nameHidden)
+    }
+
     // 〔판 13 · 소마 인계 A4 · CONTRACT §8-6〕 없으면: 소마 깃발을 끈 뒤 소마를 가를 칸이 없다(설정 '소속 센터' 줄이 사라진다).
     @Test
     fun isSomaReadsTrueFalseMissingAndWrongShape() {

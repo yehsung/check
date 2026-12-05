@@ -62,6 +62,11 @@ object GroupManageText {
     const val inviteByMembersOff = "그룹장·부그룹장만"
 
     const val adminManagedNote = "운영자가 관리하는 그룹이에요 · 설정은 운영자만 바꿀 수 있어요"
+    /**
+     * 〔판 13 · F25 · 대표 #d_omVfQ263wPhw〕 운영자가 이름을 가린 그룹 — 그룹 상세 · 설정 한 줄(아이폰 1.0.24 GroupsText.nameHiddenNote 와 같은 글).
+     * 이름을 바꿔도 가림은 안 풀린다(서버 `team_update` 는 name_hidden_at 을 두고 이름만 바꾼다) — '바꾸면 다시 보여요'라고 하지 않는다.
+     */
+    const val nameHiddenNote = "운영자가 이 그룹 이름을 가렸어요 · 그룹 밖에서는 이름이 보이지 않아요"
 
     const val rowInvite = "초대하기"
     const val rowRequests = "가입 요청"

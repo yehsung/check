@@ -102,6 +102,11 @@ data class GroupSummary(
      * 이 칸으로만 가른다 — `admin_managed` 로 가르지 않는다(대표 "소마 그룹도 최대한 다른 그룹과 똑같이 하되 구분은 해놔야돼"). 없는 서버면 null.
      */
     val isSoma: Boolean? = null,
+    /**
+     * 〔판 13 · F25 · 대표 #d_omVfQ263wPhw〕 운영자가 이 그룹 이름을 가렸나(서버 `team__mine_row` — 그룹원에게는 이름을 그대로 주고 이 칸만 켠다).
+     * 바깥(목록 · 리그)에서는 이름이 null 이다. 아이폰 1.0.24 CheckCore GroupSummary.nameHidden 과 같은 칸. 없는 서버면 null.
+     */
+    val nameHidden: Boolean? = null,
 ) {
     val id: String get() = teamId
 
@@ -128,6 +133,7 @@ data class GroupSummary(
                 chatUnread = c.lossyLong("chat_unread"),
                 inviteByMembers = c.lossyBool("invite_by_members"),
                 isSoma = c.lossyBool("is_soma"),
+                nameHidden = c.lossyBool("name_hidden"),
             )
         }
     }

@@ -58,6 +58,7 @@ object GroupManageTags {
     const val ROLE_BADGE = "group-role-badge"
     const val ADMIN_BADGE = "group-admin-badge"
     const val ADMIN_NOTE = "group-admin-note"
+    const val NAME_HIDDEN_NOTE = "group-name-hidden-note"
     const val SUSPENDED_NOTE = "group-suspended-note"
     const val SHOW_WORK_LINE = "group-show-work-line"
     const val SHOW_WORK_LINE_BUTTON = "group-show-work-line-button"

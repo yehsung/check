@@ -99,6 +99,9 @@ fun GroupInfoScreen(store: GroupSettingsStore, actions: GroupInfoActions, modifi
                     if (store.inviteByMembers) GroupManageText.inviteByMembersOn else GroupManageText.inviteByMembersOff,
                 )
             }
+            if (summary.nameHidden == true) {
+                InlineNotice(GroupManageText.nameHiddenNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.NAME_HIDDEN_NOTE))
+            }
             if (summary.adminManaged == true) {
                 InlineNotice(GroupManageText.adminManagedNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.ADMIN_NOTE))
             }

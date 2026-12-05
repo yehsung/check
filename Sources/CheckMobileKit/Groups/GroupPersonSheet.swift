@@ -38,6 +38,7 @@ struct GroupPersonSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.appUserCharacters) private var characters
+    @Environment(\.scenePhase) private var scenePhase
 
     /// 무대 캐릭터 크기 — 나 탭 무대(`MeStageCard.artSize`)와 같다.
     private static let artSize: CGFloat = 132
@@ -64,8 +65,13 @@ struct GroupPersonSheet: View {
             if openedAt == nil { openedAt = now() }
             if typeSize.isAccessibilitySize { detent = .large }
         }
+        // 시트를 연 채 폰을 잠갔다가 돌아오면 다시 연 것으로 본다 — 60초 넘은 보드는 '불러오는 중'으로(부푼 근무 값을 그리지 않게 · 프로필 검토 R-4).
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { openedAt = now() }
+        }
+        #if DEBUG
         .task {
-            // 캡처용 데모 걸음(`-AingCheckDemoProfileStep`) — 시트가 다 올라온 뒤 연다(시트 위 시트).
+            // 캡처용 데모 걸음(`-AingCheckDemoProfileStep`) — 시트가 다 올라온 뒤 연다(시트 위 시트). 데모는 DEBUG 에만 있다(검토 꼭-1).
             guard let step = MobileDemoGroups.profileStep() else { return }
             try? await Task.sleep(for: .milliseconds(900))
             switch step {
@@ -75,11 +81,13 @@ struct GroupPersonSheet: View {
             default: break
             }
         }
+        #endif
         // 차단 여부(`list_blocks`) — 이미 받았으면 부르지 않는다. 받기 전 · 실패면 '모름'이라 [메시지 보내기]가 잠긴다.
         .task { messages?.loadBlocks() }
         .sheet(isPresented: $confirmsBlock) {
             MessagesBlockConfirmSheet(
                 peerName: key.fallbackName,
+                startsLarge: true,
                 onConfirm: {
                     confirmsBlock = false
                     block()
@@ -103,7 +111,7 @@ struct GroupPersonSheet: View {
         }
         .sheet(item: $reportMode) { mode in
             GroupReportSheet(groups: groups, target: .profile(userID: key.userID), personName: key.fallbackName,
-                             andBlock: mode == .reportAndBlock, onSent: {
+                             andBlock: mode == .reportAndBlock, startsLarge: true, onSent: {
                                  if mode == .reportAndBlock { block() } else { reported() }
                              })
         }

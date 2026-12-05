@@ -170,9 +170,16 @@ final class AingCheckPersonProfileTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(button.frame.minY, window.minY, file: file, line: line)
     }
 
-    func testReportAndBlockStepsFitOnScreen() {
+    /// 작은 화면(SE · 높이 667pt) 시험만 — 큰 폰에서는 건너뛴다(큰 폰 초록이 SE 를 잰 것처럼 보이지 않게 · 프로필 검토 R-5).
+    private func requireSmallScreen(_ app: XCUIApplication) throws {
+        let height = app.windows.firstMatch.frame.height
+        try XCTSkipIf(height > 667, "작은 화면(높이 667pt) 시험인데 이 기기 창 높이는 \(height)")
+    }
+
+    func testReportAndBlockStepsFitOnScreen() throws {
         let app = launch(route: "team/g-weekend", ["-AingCheckDemoGroupPerson", "d-dana"])
         XCTAssertTrue(app.buttons["더 보기"].waitForExistence(timeout: 20), "프로필이 안 떴다")
+        try requireSmallScreen(app)
         snap(app, "16-작은화면-프로필-반쯤")
 
         app.buttons["더 보기"].tap()
@@ -199,11 +206,12 @@ final class AingCheckPersonProfileTests: XCTestCase {
     }
 
     /// 작은 화면에서 글자를 한두 단계(중간 크기까지) 키워도 세 칸 값의 '분'이 잘리지 않는다 — 캡처로 본다(잘림은 접근성 라벨로 안 보인다).
-    func testTilesFitAtLargerTextOnSmallScreen() {
+    func testTilesFitAtLargerTextOnSmallScreen() throws {
         for (size, name) in [("UICTContentSizeCategoryXL", "20-큰글자-XL"), ("UICTContentSizeCategoryXXL", "21-큰글자-XXL"),
                              ("UICTContentSizeCategoryXXXL", "22-큰글자-XXXL")] {
             let app = launch(route: "team/g-soma", ["-AingCheckDemoGroupPerson", "d-dana", "-UIPreferredContentSizeCategoryName", size])
             XCTAssertTrue(app.buttons["메시지 보내기"].waitForExistence(timeout: 20), "\(name): 프로필이 안 떴다")
+            try requireSmallScreen(app)
             XCTAssertTrue(element(app, "label BEGINSWITH %@", "이번 주 근무").exists, "\(name): 이번 주 칸이 없다")
             snap(app, name)
             app.terminate()

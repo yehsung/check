@@ -375,6 +375,11 @@ package enum GroupProfileRules {
         if let id = mine.first(where: { input.rows[$0] != nil }) { return .found(id) }
         let directory = Set(input.directoryTeamIDs ?? [])
         if let id = mine.first(where: { directory.contains($0) && !input.loadedBoards.contains($0) }) { return .loading(id) }
+        // 〔검토 꼭-2〕 그 사람이 없다고 본 보드(입구 그룹 · 디렉터리가 겹친다는 내 그룹)가 열 때 60초보다 낡았으면 한 번 다시 받는다 —
+        // 그 사이 새로 들어온 그룹원을 '같은 그룹 아님'으로 굳히지 않는다. 받으면(받은 시각 > 연 시각) 낡음에서 빠져 고리가 없고,
+        // 그래도 없으면 그때 '같은 그룹 아님'. 실패면 [다시 시도](저절로 거듭 부르지 않는다).
+        let askers = ([first].compactMap { $0 } + mine.filter { directory.contains($0) }).filter { mine.contains($0) }
+        if let id = askers.first(where: { input.staleAtOpenBoards.contains($0) }) { return .loading(id) }
         return input.directoryLoad == .loaded ? .outside : .undecided
     }
 
@@ -464,7 +469,8 @@ package enum GroupProfileRules {
             state.mutedChip = GroupsText.suspendedMember
             state.needsDetail = nil
             state.needsDirectory = false
-            state.actions = GroupProfileActions(block: input.canBlock)
+            // 내가 이미 차단한 사람이 정지됐으면 ⋯ = [차단 해제] — 프로필에서 풀 길을 남긴다(안드로이드와 같다 · 프로필 검토 R-3).
+            state.actions = input.blockedByMe == true ? GroupProfileActions(unblock: input.canBlock) : GroupProfileActions(block: input.canBlock)
             return state
         }
         if input.blockedByMe == true {

@@ -446,7 +446,19 @@ struct GroupReportSheet: View {
     @State private var reason: ContentReportReason?
     @State private var detail = ""
     @State private var isSending = false
+    /// 처음 높이. 프로필에서 열 때는 꽉 — 작은 폰(SE) 반쯤 높이에선 [신고하고 차단] 아래가 잘린다(프로필 검토 1차).
+    @State private var detent: PresentationDetent
     @Environment(\.dismiss) private var dismiss
+
+    init(groups: GroupsStore, target: GroupReportTarget, personName: String? = nil, andBlock: Bool = false, startsLarge: Bool = false,
+         onSent: @escaping () -> Void = {}) {
+        self.groups = groups
+        self.target = target
+        self.personName = personName
+        self.andBlock = andBlock
+        self.onSent = onSent
+        _detent = State(initialValue: startsLarge ? .large : .medium)
+    }
 
     var body: some View {
         let overflow = !ContentReportDetail.isWithinLimit(detail)
@@ -498,12 +510,16 @@ struct GroupReportSheet: View {
                 .disabled(reason == nil || isSending || (reason == .other && overflow))
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
+        // 보내는 중엔 끌어 내려 닫지 못한다 — 실패 문구가 아래 화면에 가려지지 않게(사진 미리 보기와 같은 규약, 프로필 검토 R-2).
+        .interactiveDismissDisabled(isSending)
         .groupToast(groups)
+        #if DEBUG
         .onAppear {
-            // 캡처용(`-AingCheckDemoReportReason other`) — '기타' 입력칸까지 연 모양을 본다.
+            // 캡처용(`-AingCheckDemoReportReason other`) — '기타' 입력칸까지 연 모양을 본다. 데모는 DEBUG 에만 있다(검토 꼭-1).
             if MobileDemoGroups.reportReason() == "other" { reason = .other }
         }
+        #endif
     }
 
     private var title: String {

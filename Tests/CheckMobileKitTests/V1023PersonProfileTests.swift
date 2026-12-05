@@ -676,7 +676,7 @@ struct V1023PersonProfileTests {
         #expect(chat.contains("GroupMembersView(groups:groups,router:router,groupID:groupID,picksNewOwner:picksNewOwner,now:now,messages:messages)"))
         let conversation = try code("Messages/MessagesConversationView.swift")
         #expect(conversation.components(separatedBy: ".profileTap(profileOpener(header))").count - 1 == 2, "1:1 머리 얼굴 · 이름표가 둘 다 입구가 아니다")
-        #expect(conversation.contains("guardheader.avatarName!=nil,store.context.links.groups?.isVisible==trueelse{returnnil}"))
+        #expect(conversation.contains("guardheader.avatarName!=nil,store.context.links.groups?.isVisible==true,store.readOnlyBlock(for:peerID)!=.peerDeletedelse{returnnil}"))
         #expect(conversation.contains("if blockedFromProfile{dismiss()}".filter { !$0.isWhitespace }))
     }
 }

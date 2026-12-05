@@ -167,9 +167,9 @@ import sys
 # 횟수 `None` = **아직 안 쟀다**(아카이브로 확정한다). 0 이면 막고, 수는 알리기만 한다. 1.0.20 여덟 줄은 11-27 빌드 36 아카이브로 재서 확정.
 want = [
     # 1.0.23 — 사람 프로필(대표 #d_8dQ72Rrka7eq "대결 신청은 빼고 시안대로"). 둘 다 16B 를 넘는다. 횟수는 1.0.23 아카이브로 재서 박는다.
-    ("같이 있는 그룹", None),                                                 # 프로필 같이 있는 그룹 줄(`GroupsText.profileSharedGroups`)
-    ("내 프로필 고치기", None),                                               # 내 줄 프로필 아래 단추(`GroupsText.profileEditMine`)
-    ("/storage/v1/object/public/team-photos/", None),                        # 그룹 사진 공개 주소 머리(`GroupPhoto.publicPathPrefix` — 1.0.23 보기)
+    ("같이 있는 그룹", 1),                                                 # 프로필 같이 있는 그룹 줄(`GroupsText.profileSharedGroups`)
+    ("내 프로필 고치기", 1),                                               # 내 줄 프로필 아래 단추(`GroupsText.profileEditMine`)
+    ("/storage/v1/object/public/team-photos/", 1),                        # 그룹 사진 공개 주소 머리(`GroupPhoto.publicPathPrefix` — 1.0.23 보기)
     # 1.0.22 — 지금 탭 그룹 카드 이름(▾) 팝업의 보이스오버 힌트(`GroupsText.pickerHint`). 16B 라 작은 문자열 접기(15B 이하)를 넘는다. build 38 아카이브 실측 1회(12-01 18:5x).
     ("그룹 바꾸기", 1),
     # 1.0.22(build 39) — 1:1 보내기 거절 까닭(코어 `MessageNoticeText`). 폰 바이너리에는 `MessagesSendRules.notice` 가 처음 싣는다. build 39 아카이브 실측 각 1회(12-02 04:3x).

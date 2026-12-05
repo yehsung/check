@@ -293,7 +293,9 @@ struct MessagesConversationView: View {
     /// 〔1.0.23〕 머리 얼굴 · 이름표 → 사람 프로필(연 그룹 = 고른 그룹이 겹치면 그것, 아니면 겹치는 첫 그룹 — 없으면 '같은 그룹 아님').
     /// 그룹 화면 문이 닫혔거나 이름을 모르면 nil — 지금 모습 그대로 눌리지 않는다.
     private func profileOpener(_ header: MessagesConversationHeader) -> (() -> Void)? {
-        guard header.avatarName != nil, store.context.links.groups?.isVisible == true else { return nil }
+        // 탈퇴한 상대는 프로필을 열지 않는다(맥 · 안드로이드와 같다 — 프로필 검토 R-1).
+        guard header.avatarName != nil, store.context.links.groups?.isVisible == true,
+              store.readOnlyBlock(for: peerID) != .peerDeleted else { return nil }
         let name = store.peerName(for: peerID) ?? header.title
         return { profile = PersonProfileKey(userID: peerID, fallbackName: name, groupID: nil, origin: .conversation) }
     }

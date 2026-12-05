@@ -881,6 +881,15 @@ enum HillDrawing {
     /// 다음 커피 알약 글자("169 m").
     static func nextCoffeeText(_ meters: Int) -> String { MiniGameKind.hill.scoreText(meters) }
 
+    /// 다음 커피 알약을 그리는가 — 달리는 중 · 끝 연출에만(2026-12-06 검토). 시작 카드는 알약 자리(논리 y 100~120 오른쪽)의
+    /// 왼쪽 절반을 반투명으로 덮어 "150 m" 가 "1 0 m" 처럼 잘려 비쳤고(렌더 start.png · window.png), 결과 카드 위에선 뜻이 없다.
+    static func showsNextCoffee(_ phase: HillGame.Phase) -> Bool {
+        switch phase {
+        case .running, .over: true
+        case .ready, .result: false
+        }
+    }
+
     static func drawHUD(_ c: inout GraphicsContext, palette: HillPalette, game: HillGame, reduceMotion: Bool) {
         // 커피 막대 판(118×24).
         let plate = Path(roundedRect: CGRect(x: 10, y: 10, width: 118, height: 24), cornerRadius: 12)
@@ -918,7 +927,7 @@ enum HillDrawing {
         c.stroke(chip, with: .color(palette.glow.color(0.45)), lineWidth: 1)
         c.draw(chipText, at: CGPoint(x: 282 - chipW / 2, y: 49), anchor: .center)
         // 다음 커피(오른쪽 가운데 · 논리 y 100~120 — 거리 묶음과 떨어뜨림, §4).
-        if let next = game.metersToNextCoffee, game.phase != .result {
+        if let next = game.metersToNextCoffee, showsNextCoffee(game.phase) {
             let label = c.resolve(Text(nextCoffeeText(next)).font(.system(size: 10.5, weight: .heavy, design: .rounded))
                 .foregroundStyle(.white))
             let w = 22 + label.measure(in: CGSize(width: 200, height: 30)).width + 17

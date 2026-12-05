@@ -131,6 +131,7 @@ struct V04xxHillDriveMacTests {
         }
     }
 
+    @MainActor   // `MiniGameRankRow.scoreLabel` 은 뷰의 정적 함수라 메인 액터다(없으면 Swift 6 모드에서 오류가 될 경고).
     @Test("scoreText: 언덕은 '1,985 m'(천 단위 쉼표 · 로캘 무관) · 앞 넷은 지금 글자 그대로 'N점'(쉼표 없음)")
     func scoreText() {
         #expect(MiniGameKind.hill.scoreText(1_985) == "1,985 m")
@@ -260,6 +261,60 @@ struct V04xxHillDriveMacTests {
         #expect(!panel.contains("Text(\"새\")"), "'새' 딱지를 달았다 — 대표 지시로 뺀다")
     }
 
+    // MARK: B' 굳는 길 두 개(2026-12-06 검토)
+
+    @Test("수식키가 눌리는 순간 페달을 놓는다: ⌘ · ⌃ · ⌥ 는 놓고 ⇧ · fn · Caps Lock · 뗌(빈 깃발)은 안 놓는다")
+    func modifierPressReleasesPedals() {
+        typealias Key = MiniGameSpaceKey
+        #expect(Key.modifierCancelsPedals([.command]), "⌘ 를 눌러도 페달이 안 놓인다 — ⌘ 동안 뗀 → 의 keyUp 이 사라지면 가속이 굳는다")
+        #expect(Key.modifierCancelsPedals([.control]))
+        #expect(Key.modifierCancelsPedals([.option]))
+        #expect(Key.modifierCancelsPedals([.command, .shift]))
+        // 게임 키로 받는 수식(⇧)과 화살표가 늘 달고 오는 깃발(fn · 숫자판)은 페달을 놓지 않는다 — 놓으면 달리다 멈춘다.
+        #expect(!Key.modifierCancelsPedals([]), "수식키를 **뗄 때**(빈 깃발)도 놓는다 — 다시 밟은 페달이 ⌘ 를 뗄 때 풀린다")
+        #expect(!Key.modifierCancelsPedals([.shift]))
+        #expect(!Key.modifierCancelsPedals([.function, .numericPad]))
+        #expect(!Key.modifierCancelsPedals([.capsLock]))
+    }
+
+    @Test("모니터 소스 계약: 수식키 사건 가지는 맨 앞(isARepeat 보다 앞) · 페달 둘을 놓고 · 삼키지 않는다")
+    func monitorReleasesPedalsOnModifier() throws {
+        let panel = hdStrip(try hdSource("MiniGamePanel.swift"))
+        let installStart = try #require(panel.range(of: "static func install(shouldConsume:"))
+        let installEnd = try #require(panel.range(of: "static func remove()", range: installStart.upperBound..<panel.endIndex))
+        let install = String(panel[installStart.lowerBound..<installEnd.lowerBound])
+        #expect(install.contains("matching: [.keyDown, .keyUp, .flagsChanged]"), "모니터가 수식키 사건을 안 받는다")
+        let branchAt = try #require(install.range(of: "if event.type == .flagsChanged {"), "수식키 가지가 없다")
+        let repeatAt = try #require(install.range(of: "event.isARepeat"))
+        #expect(branchAt.lowerBound < repeatAt.lowerBound, "수식키 사건에서 isARepeat 를 읽는다 — 키 사건이 아니라 예외로 앱이 죽는다")
+        let branch = try #require(hdBlock(after: "if event.type == .flagsChanged", in: install))
+        #expect(branch.contains("modifierCancelsPedals(event.modifierFlags)"))
+        #expect(branch.contains("onPedal(PedalStroke(pedal: .gas, isDown: false))")
+                && branch.contains("onPedal(PedalStroke(pedal: .brake, isDown: false))"), "수식키가 페달 둘을 다 놓지 않는다")
+        #expect(branch.contains("return event") && !branch.contains("return nil"), "수식키 사건을 삼킨다 — ⌘ 단축키가 죽는다")
+        #expect(!branch.contains("onPedal(PedalStroke(pedal: .gas, isDown: true))"), "수식키가 페달을 밟는다")
+    }
+
+    @Test("출구 ⑩ 키 상실: 판이 안 도는 화면(시작 · 결과)에서도 눌림을 먼저 비운다 — 가드 앞 · 바뀐 것이 있을 때만 @State 를 쓴다")
+    func resignKeyReleasesEvenWhenNotPlaying() throws {
+        let panel = hdStrip(try hdSource("MiniGamePanel.swift"))
+        let block = try #require(hdBlock(after: ".onChange(of: store.miniGamePauseRequestToken)", in: panel))
+        let release = try #require(block.range(of: "MiniGameKeyLatch.releaseAll(&released)"),
+                                   "키 상실 수신처가 판이 안 도는 화면의 눌림을 안 비운다 — 결과 화면에서 밟은 채 마우스로 남의 창을 누르면 페달이 남는다")
+        let guardLine = try #require(block.range(of: "guard let next = pauseState.resigningKey(isPlaying: isPlaying) else { return }"))
+        #expect(release.lowerBound < guardLine.lowerBound, "해제가 가드 뒤다 — 판이 안 돌면 가드가 먼저 돌아가 눌림이 남는다")
+        #expect(block.contains("if released != input { input = released }"), "바뀐 게 없어도 @State 를 건드린다")
+        // 기존 순서(카운트다운 거두기 → 해제 → 상태 → 감시)는 V0362 가 그대로 잰다 — 도는 판의 해제도 그대로 있다.
+        #expect(block.contains("MiniGameKeyLatch.releaseAll(&input)"))
+        // 그 순수 규칙: 결과 화면에서 밟아 둔 가속(허브 래치)은 해제 한 줄로 사라진다.
+        var input = MiniGameInput()
+        MiniGameKeyLatch.apply(MiniGameSpaceKey.PedalStroke(pedal: .gas, isDown: true), to: &input, isFrozen: false)
+        #expect(input.gasHeld, "전제: 결과 화면(얼지 않음)에서 밟은 가속이 래치에 남는다")
+        var released = input
+        MiniGameKeyLatch.releaseAll(&released)
+        #expect(released != input && !released.gasHeld)
+    }
+
     // MARK: C 잎 뷰 계약
 
     @Test("잎 뷰 소스 계약: 프레임 상한은 주사율에서 · 정지 · 결과에서 멈춤 · 결과 한 번 기록 · 점수 알림 · 정수 걸음 · 서울 날짜 씨앗 · 금지 글자 없음")
@@ -288,6 +343,8 @@ struct V04xxHillDriveMacTests {
         // 새 판이 서면 지난 판의 "커피 가득!" 을 버린다(걸음 수가 판마다 0 부터라 같은 걸음에서 다시 뜬다).
         let playing = try #require(hdBlock(after: ".onChange(of: game.isPlaying)", in: leaf))
         #expect(playing.contains("coffeePop = nil"), "새 판에 지난 판의 커피 팝이 남는다")
+        let hud = try #require(hdBlock(after: "static func drawHUD(", in: leaf))
+        #expect(hud.contains("showsNextCoffee(game.phase)"), "다음 커피 알약이 단계 판정을 안 쓴다 — 시작 카드 밑으로 비친다")
         for banned in ["1.0 / 60.0", "1/60", "Timer", "CACurrentMediaTime", "repeatForever", ".blur(", "addFilter", "drawLayer",
                        "MiniGameKind.controlHint"] {
             #expect(!leaf.contains(banned), "잎 뷰에 '\(banned)' 이 있다")
@@ -295,6 +352,7 @@ struct V04xxHillDriveMacTests {
         #expect(!leaf.contains("\"새\""), "'새' 딱지를 달았다")
     }
 
+    @MainActor   // `HillOverlay` · `HillDrawing` 의 정적 함수를 부른다(뷰 쪽이라 메인 액터).
     @Test("잎 뷰 글자: 오늘의 코스(서울 날짜) · 결과 부제(새 기록!/최고 N m) · 단계 칩 · 끝 말풍선 · 커피 경고 깜박임 2Hz")
     func leafCopy() {
         #expect(HillOverlay.courseCaption(for: hdSeoulDate(2026, 12, 6)) == "오늘의 코스 · 12월 6일")
@@ -306,6 +364,10 @@ struct V04xxHillDriveMacTests {
         #expect(HillOverlay.resultSubtitle(score: 2_410, best: 2_410) == "최고 2,410 m", "같은 거리는 새 기록이 아니다")
         #expect(HillDrawing.stageName(.flat) == "평지" && HillDrawing.stageName(.hills) == "언덕" && HillDrawing.stageName(.steep) == "가파른 언덕")
         #expect(HillDrawing.nextCoffeeText(169) == "169 m")
+        // 다음 커피 알약은 달리는 중 · 끝 연출에만 — 시작 카드가 알약 왼쪽을 덮어 "150 m" 가 잘려 비쳤다(2026-12-06 검토).
+        #expect(!HillDrawing.showsNextCoffee(.ready), "시작 카드 밑으로 알약이 비친다")
+        #expect(HillDrawing.showsNextCoffee(.running) && HillDrawing.showsNextCoffee(.over(ticksLeft: 10)))
+        #expect(!HillDrawing.showsNextCoffee(.result))
         // 2Hz: 30걸음(0.25초) 켜짐 · 30걸음 꺼짐. 동작 줄이기면 깜박이지 않는다.
         #expect(HillDrawing.fuelBlinkVisible(tick: 0, reduceMotion: false))
         #expect(!HillDrawing.fuelBlinkVisible(tick: 30, reduceMotion: false))
@@ -620,6 +682,32 @@ struct V04xxHillDriveRenderTests {
         let c = try hdCanvasBitmap(later, best: 0, name: "same-c")
         let moved = try #require(CheckRenderDiff(try hdCGImage(a), try hdCGImage(c)))
         #expect(moved.looksDifferent, "0.5초 뒤 판이 같은 그림이다 — 그림이 판을 안 따라간다: \(moved)")
+    }
+
+    @Test("순위 행: 종류가 그림의 점수 글자까지 간다('m' 과 '점' 이 다른 그림) · 만점 '10,000 m' 가 점수 칸(66pt)에 줄지 않고 든다")
+    func rankRowDrawsTheUnit() throws {
+        defer { MiniGameSpaceKey.remove() }
+        let entry = MiniGameBoardEntry(userID: "u1", name: "지윤", avatarURL: nil, bestScore: 2_871,
+                                       bestAt: Date(timeIntervalSince1970: 1_788_800_000), plays: 3)
+        func row(_ kind: MiniGameKind?) throws -> CGImage {
+            let view = MiniGameRankRow(rank: 1, entry: entry, kind: kind)
+                .frame(width: 314, height: MiniGameWindowLayout.rowHeight)
+                .background(CheckTheme.background)
+            let image = try #require(CheckRenderSettle.nsImage(view, scale: 2))
+            return try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        }
+        let hill = try row(.hill)
+        let hillAgain = try row(.hill)
+        let old = try row(nil)
+        // 기준선부터: 같은 행은 같은 그림이다(아래 '다르다' 가 렌더 흔들림이 아니라 글자 차이임을 보증한다).
+        #expect(try #require(CheckRenderDiff(hill, hillAgain)).looksSame)
+        #expect(try #require(CheckRenderDiff(hill, old)).looksDifferent, "종류를 넘겨도 순위 행 점수 글자가 그대로다('2871점')")
+        // 만점 글자의 자연 폭이 점수 칸 안이다(`minimumScaleFactor` 가 조용히 줄이는 것은 그림으로 못 본다).
+        let label = Text(MiniGameRankRow.scoreLabel(10_000, kind: .hill)).font(.caption.weight(.bold)).monospacedDigit().fixedSize()
+        let renderer = ImageRenderer(content: label)
+        renderer.scale = 2
+        let width = try #require(renderer.nsImage).size.width
+        #expect(width <= MiniGameRankRow.scoreWidth, "'10,000 m' 이 \(width)pt 라 \(MiniGameRankRow.scoreWidth)pt 칸에서 줄어든다")
     }
 
     @Test("창 전체: 언덕을 고른 미니게임 창 — 사이드바 격자 · 머리 줄 'm' · 순위 'm' · 어제 1등 'm'")

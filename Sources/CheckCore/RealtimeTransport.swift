@@ -229,6 +229,10 @@ package enum RealtimeFrame {
 @MainActor
 package final class LiveRealtimeTransport: NSObject, RealtimeTransport {
     package var onEvent: ((RealtimeTransportEvent) -> Void)?
+    /// 〔1.0.24 · B43〕 `team` 신호의 본문(change · team_id · user_id)을 따로 넘긴다. `onEvent` 의 `.broadcast(event:)` 는 이름만 넘기는
+    /// 계약 그대로라 내보냄 · 해산을 못 가른다 — 그 한 줄을 띄우려는 쪽(아이폰)만 이것을 단다. nil 이면 아무 일도 없다(맥 지금 그대로).
+    /// `onEvent` **보다 먼저** 부른다: 그 신호로 도는 다시 읽기가 어떤 변화였는지 이미 알고 있게.
+    package var onTeamChange: ((TeamChangeSignal) -> Void)?
 
     private let session: URLSession
     private var task: URLSessionWebSocketTask?
@@ -339,6 +343,11 @@ package final class LiveRealtimeTransport: NSObject, RealtimeTransport {
                     if let text, let channel = self.channel,
                        let event = RealtimeFrame.decode(text: text, channel: channel, joinRef: self.joinRef) {
                         if case .heartbeatAck = event { self.pendingHeartbeat = false }
+                        if case .broadcast(let name) = event, name == RealtimeLinkConstants.teamBroadcastEvent,
+                           let onTeamChange = self.onTeamChange,
+                           let signal = TeamChangeSignal.decode(frame: text, channel: channel) {
+                            onTeamChange(signal)
+                        }
                         self.emit(event, generation: generation)
                     }
                     self.receive(generation: generation)

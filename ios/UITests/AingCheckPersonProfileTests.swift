@@ -195,8 +195,13 @@ final class AingCheckPersonProfileTests: XCTestCase {
         XCTAssertTrue(send.isEnabled, "사유를 골랐는데 단추가 잠겨 있다")
         snap(app, "18-작은화면-기타-입력칸")
 
-        // 신고 시트를 내리고 [차단] 확인.
-        app.swipeDown(velocity: .fast)
+        // 신고 시트를 머리 ✕(닫기)로 닫고 [차단] 확인 — 시트가 꽉 높이로 시작하므로 끌어 내리기 한 번은 반쯤에서 멈출 수 있다(프로필 재검토 12-06).
+        // 프로필 시트에는 ✕ 가 없다 — 보이는 '닫기' 가운데 맨 아래(위에 쌓인 신고 시트) 것을 누른다.
+        let close = app.buttons.matching(NSPredicate(format: "label == %@", "닫기")).allElementsBoundByIndex
+            .filter { $0.exists && $0.isHittable }
+            .max { $0.frame.minY < $1.frame.minY }
+        XCTAssertNotNil(close, "신고 시트 ✕(닫기)가 없다")
+        close?.tap()
         XCTAssertTrue(app.staticTexts["다나님을 신고할까요?"].waitForNonExistence(timeout: 10), "신고 시트가 안 닫혔다")
         XCTAssertTrue(app.buttons["더 보기"].waitForExistence(timeout: 10), "신고 시트를 닫았는데 프로필도 닫혔다")
         app.buttons["더 보기"].tap()

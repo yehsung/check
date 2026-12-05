@@ -157,5 +157,7 @@ struct V1023ProfileReviewFixTests {
 
         let ui = try IntegrationContractTests.code("ios/UITests/AingCheckPersonProfileTests.swift").filter { !$0.isWhitespace }
         #expect(ui.components(separatedBy: "tryrequireSmallScreen(app)").count - 1 == 2, "작은 화면 UI 시험이 기기 크기를 보지 않는다")
+        #expect(ui.contains("XCTAssertNotNil(close,\"신고시트✕(닫기)가없다\")close?.tap()XCTAssertTrue(app.staticTexts[\"다나님을신고할까요?\"].waitForNonExistence"),
+                "작은 화면 UI 시험이 꽉 높이 신고 시트를 끌어 내리기로 닫는다 — 반쯤에서 멈출 수 있다")
     }
 }

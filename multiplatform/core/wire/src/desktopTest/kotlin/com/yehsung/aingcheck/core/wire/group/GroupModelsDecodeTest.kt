@@ -50,6 +50,17 @@ class GroupModelsDecodeTest {
          {"team_id":"t2","role":"vice_captain","invite":{"code":"ABCD","expires_at":null,"max_uses":null,"uses":0,"link":"https://example.invalid/g/ABCD"}}]}
     """.trimIndent()
 
+    // 〔판 13 · 소마 인계 A4 · CONTRACT §8-6〕 없으면: 소마 깃발을 끈 뒤 소마를 가를 칸이 없다(설정 '소속 센터' 줄이 사라진다).
+    @Test
+    fun isSomaReadsTrueFalseMissingAndWrongShape() {
+        fun row(extra: String) = decodeWire(GroupList.serializer(), """{"status":"ok","mode":"group","teams":[{"team_id":"t1"$extra}]}""").groups.single().isSoma
+        assertEquals(true, row(""","is_soma":true"""))
+        assertEquals(false, row(""","is_soma":false"""))
+        assertNull(row(""))
+        assertNull(row(""","is_soma":"yes""""))
+        assertNull(row(""","is_soma":null"""))
+    }
+
     // 없으면: 계약 예 그대로의 team_mine 이 디코드되지 않거나 칸이 엇갈려(avatar_url↔avatarURL 같은 이름 함정) 그룹 목록이 빈다.
     @Test
     fun teamMineContractExample() {

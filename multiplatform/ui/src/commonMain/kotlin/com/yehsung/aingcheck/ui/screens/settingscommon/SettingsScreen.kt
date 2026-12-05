@@ -118,11 +118,13 @@ object SettingsRules {
     fun accountDeletionEnabled(isSigningOut: Boolean, isDeletingAccount: Boolean): Boolean = !isSigningOut && !isDeletingAccount
 
     /**
-     * 〔판 10 · WP-19〕 소속 센터 줄을 세울까. 조립이 켰고([enabled] — Android 만) · 그룹 화면 문이 닫혔으면(legacy) 판 9 그대로 세운다.
-     * 문이 열리면 센터는 소마(운영자 관리 그룹 — `admin_managed`) 안에서만 쓰이므로(RG-01) 그런 그룹에 든 사람에게만 세운다.
+     * 〔판 10 · WP-19 → 판 13 소마 인계 A2〕 소속 센터 줄을 세울까. 조립이 켰고([enabled] — Android 만) · 그룹 화면 문이 닫혔으면(legacy) 판 9 그대로 세운다.
+     * 문이 열리면 센터는 소마 그룹(서버 `app_config.soma_team_id` — 배지도 서버가 같은 기준으로 싣는다) 안에서만 쓰이므로(RG-01) 소마에 든 사람에게만 세운다.
+     * 판정은 `team_mine.is_soma`(12-06 소마 깃발 `admin_managed` 를 끈 뒤에도 소마를 구분한다 — 대표 #E66514DA "구분은 해놔야돼").
+     * `is_soma` 칸이 없는 옛 서버면 옛 깃발(`admin_managed`)로 접는다.
      */
     fun showsCenterRow(enabled: Boolean, groupWording: Boolean, groups: List<GroupSummary>): Boolean =
-        enabled && (!groupWording || groups.any { it.adminManaged == true })
+        enabled && (!groupWording || groups.any { it.isSoma ?: (it.adminManaged == true) })
 
     /**
      * 〔판 10 · WP-19〕 그룹 절 한 벌(그룹 화면 문이 열렸을 때). [group] = 고른 그룹(세션 프로필 `team_mine` 줄 — 바뀌면 바로 따라간다). 초대 시트와 같은

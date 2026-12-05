@@ -97,6 +97,11 @@ data class GroupSummary(
     val chatUnread: Long? = null,
     /** 그룹원도 초대 코드를 꺼낼 수 있나(§13-7 11-26 더함 — 그룹원 누구나 이 값을 본다). 설정 화면 스위치의 지금 값. */
     val inviteByMembers: Boolean? = null,
+    /**
+     * 〔판 13 · 소마 인계 A1 · CONTRACT §8-6〕 이 그룹이 소마인가(`is_soma` = 서버 `app_config.soma_team_id` 와 같은가). 소마 전용 기능('소속 센터' 줄)은
+     * 이 칸으로만 가른다 — `admin_managed` 로 가르지 않는다(대표 "소마 그룹도 최대한 다른 그룹과 똑같이 하되 구분은 해놔야돼"). 없는 서버면 null.
+     */
+    val isSoma: Boolean? = null,
 ) {
     val id: String get() = teamId
 
@@ -122,6 +127,7 @@ data class GroupSummary(
                 pendingRequests = c.lossyLong("pending_requests"),
                 chatUnread = c.lossyLong("chat_unread"),
                 inviteByMembers = c.lossyBool("invite_by_members"),
+                isSoma = c.lossyBool("is_soma"),
             )
         }
     }

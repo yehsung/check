@@ -1,8 +1,9 @@
 // 〔판 10 · WP-19〕 나 → 설정의 그룹 절(그룹 화면 문이 열렸을 때 — DV-09) · 소속 센터 줄(소마 밖은 숨김, RG-01).
 //  ① 그룹장(서버가 invite 를 줌): 고른 그룹의 서버 코드 · [초대 링크 보내기] — 공유 글의 링크는 서버 값 그대로(◇38, 주소를 짓지 않는다).
 //  ② 권한 없는 그룹원(invite 없음): 코드 칸 '—' · 공유 단추 없음(초대 시트의 '그룹장·부그룹장만'과 짝).
-//  ③ legacy: 판 9 팀 절 그대로('팀' · '팀 코드') — 그룹 절 없음.  ④ 센터 줄: legacy 는 판 9 그대로, group 은 운영자 관리 그룹(소마)에 든 사람만.
-// 기준선은 언제나 다른 입력(같은 화면 · 역할 / 모드 / admin_managed 만 다름).
+//  ③ legacy: 판 9 팀 절 그대로('팀' · '팀 코드') — 그룹 절 없음.  ④ 센터 줄: legacy 는 판 9 그대로, group 은 소마(`is_soma` — 판 13 소마 인계 A3)에 든 사람만.
+//     `is_soma` 칸이 없는 옛 서버면 옛 깃발 `admin_managed` 로 접는다.
+// 기준선은 언제나 다른 입력(같은 화면 · 역할 / 모드 / is_soma · admin_managed 만 다름).
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
 import androidx.compose.foundation.layout.size
@@ -50,8 +51,8 @@ class WP19SettingsGroupDesktopTest {
     private val notifications = FixedNotificationSettings(NotificationPermission.Granted, PushPrefs(message = true, gomokuInvite = true, feedbackReply = true), emptySet())
     private val link = "https://aing-check.vercel.app/g/AB12CD34"
 
-    private fun teamMine(role: String, invite: String?, adminManaged: Boolean = false) = """{"status":"ok","mode":"group","requests_out":[],"teams":[
-        {"team_id":"team-1","name":"아잉 데모팀","role":"$role","visibility":"public","join_policy":"open","admin_managed":$adminManaged,"member_count":3,
+    private fun teamMine(role: String, invite: String?, adminManaged: Boolean = false, isSoma: Boolean? = null) = """{"status":"ok","mode":"group","requests_out":[],"teams":[
+        {"team_id":"team-1","name":"아잉 데모팀","role":"$role","visibility":"public","join_policy":"open","admin_managed":$adminManaged,${if (isSoma == null) "" else "\"is_soma\":$isSoma,"}"member_count":3,
          "weekly_goal_hours":40,"joined_at":"2026-09-01T00:00:00+00:00","prefs":{"show_work":true},"invite":${invite ?: "null"}}]}"""
 
     private val ownerInvite = """{"code":"AB12CD34","expires_at":null,"max_uses":null,"uses":2,"link":"$link"}"""
@@ -126,20 +127,23 @@ class WP19SettingsGroupDesktopTest {
         onAllNodesWithText(MeText.groupInviteCodeTitle).assertCountEquals(0)
     }
 
+    // 없으면(판 10~12 — admin_managed 로 판정): 12-06 소마 깃발을 끈 뒤 소마 그룹원 모두의 '소속 센터' 줄이 사라진다(대표 "구분은 해놔야돼").
     @Test
-    fun centerRowStandsOnlyForAdminManagedGroupsInGroupMode() = runComposeUiTest {
-        val outside = settings(TestServerMode.group, teamMine("member", null, adminManaged = false))
-        val soma = settings(TestServerMode.group, teamMine("member", null, adminManaged = true))
-        val legacy = settings(TestServerMode.legacy)
-        val which = androidx.compose.runtime.mutableStateOf(outside)
+    fun centerRowStandsOnlyForSomaInGroupMode() = runComposeUiTest {
+        val cases = listOf(
+            Triple("is_soma 참 · 깃발 꺼짐(12-06 뒤 소마)", settings(TestServerMode.group, teamMine("member", null, adminManaged = false, isSoma = true)), true),
+            Triple("is_soma 거짓 · 깃발 꺼짐(다른 그룹)", settings(TestServerMode.group, teamMine("member", null, adminManaged = false, isSoma = false)), false),
+            Triple("is_soma 칸 없음 · 깃발 켬(옛 서버로 접기)", settings(TestServerMode.group, teamMine("member", null, adminManaged = true)), true),
+            Triple("is_soma 거짓 · 깃발 켬(소마 아닌 운영자 관리)", settings(TestServerMode.group, teamMine("member", null, adminManaged = true, isSoma = false)), false),
+            Triple("legacy(판 9 그대로)", settings(TestServerMode.legacy), true),
+        )
+        val which = androidx.compose.runtime.mutableStateOf(cases.first().second)
         setContent { ScreenScene(false, art, Modifier.size(380.dp, 2400.dp)) { SettingsScene(which.value, AingAppearanceMode.Light, notifications, it, androidRows = true) } }
-        onAllNodesWithTag(SettingsTags.CENTER_ROW).assertCountEquals(0)
-        which.value = soma
-        waitForIdle()
-        onNodeWithTag(SettingsTags.CENTER_ROW).assertExists()
-        which.value = legacy
-        waitForIdle()
-        onNodeWithTag(SettingsTags.CENTER_ROW).assertExists()
+        for ((name, store, shows) in cases) {
+            which.value = store
+            waitForIdle()
+            assertEquals(if (shows) 1 else 0, onAllNodesWithTag(SettingsTags.CENTER_ROW).fetchSemanticsNodes().size, "$name: 센터 줄이 ${if (shows) "없다" else "섰다"}")
+        }
     }
 
     @Test

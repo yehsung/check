@@ -27,10 +27,23 @@ test('게시한 새 판에서 지금 시행일을 읽는다', () => {
   assert.ok(currentEffective(FILES.privacy), '처리방침 시행일 줄');
 });
 
+// 미루기·거부 시험은 견본 문서로 한다 — 게시한 판은 '올리고 즉시 적용'(12-06 두 판)처럼 이미 시행 중일 수 있어 미룰 것이 없다.
+const sample = (kind: 'privacy' | 'terms') =>
+  `**시행일: 2030년 1월 10일** · 2030년 1월 9일까지는 [앞 판(2030년 1월 1일 판)](${kind}-2030-01-01)이 적용됩니다.\n\n| 2030-01-10 | 새 것 |\n| [2030-01-01](${kind}-2030-01-01) | 옛 것 |\n`;
+const sampleOld = (kind: 'privacy' | 'terms') =>
+  `> **지난 판입니다.** 이 판은 2030년 1월 9일까지 적용됩니다. 2030년 1월 10일부터는 [새 판](${kind})이 적용됩니다.\n`;
+const SAMPLE = { privacy: sample('privacy'), terms: sample('terms'), privacyOld: sampleOld('privacy'), termsOld: sampleOld('terms') };
+
+test('같은 날 둘째 판: 시행일 줄의 마지막 링크(바로 앞 판)를 앞 판 파일로 읽는다', () => {
+  const line = '**시행일: 2026년 12월 6일** · 2026년 12월 5일까지는 [앞 판(2026년 12월 1일 판)](privacy-2026-12-01)이, 12월 6일 이 판을 올리기 전까지는 [2026년 12월 6일 첫 판](privacy-2026-12-06)이 적용됩니다.';
+  assert.equal(previousVersionFile(line), 'privacy-2026-12-06.md');
+  assert.deepEqual(currentEffective(line), { y: 2026, m: 12, d: 6 });
+});
+
 test('미루기: 네 문서의 시행일·앞 판 마지막 날·개정 이력 날짜가 함께 바뀐다', () => {
-  const cur = currentEffective(FILES.privacy)!;
+  const cur = currentEffective(SAMPLE.privacy)!;
   const next = { y: cur.y, m: cur.m, d: cur.d + 2 };
-  const r = shiftEffectiveDate(FILES, next);
+  const r = shiftEffectiveDate(SAMPLE, next);
   assert.ok(r.ok, r.ok ? '' : r.reason);
   if (!r.ok) return;
   const nextPrev = dayBefore(next);
@@ -42,7 +55,7 @@ test('미루기: 네 문서의 시행일·앞 판 마지막 날·개정 이력 �
 });
 
 test('앞당기기·같은 날은 거부한다(새 공지 기간이 필요)', () => {
-  const cur = currentEffective(FILES.privacy)!;
-  assert.equal(shiftEffectiveDate(FILES, cur).ok, false);
-  assert.equal(shiftEffectiveDate(FILES, dayBefore(cur)).ok, false);
+  const cur = currentEffective(SAMPLE.privacy)!;
+  assert.equal(shiftEffectiveDate(SAMPLE, cur).ok, false);
+  assert.equal(shiftEffectiveDate(SAMPLE, dayBefore(cur)).ok, false);
 });

@@ -117,7 +117,7 @@ import Testing
 
     @Test("차단: 명단에 이름과 주간은 남고(확인 시트의 약속) · 그 사람이 쓴 상태메시지만 사라진다")
     func blockedKeepsNameDropsStatus() throws {
-        #expect(BlockReportText.blockConfirmScopeNote.contains("팀 현황의 이름은 그대로"), "이 약속이 바뀌면 명단 규칙도 다시 봐라")
+        #expect(BlockReportText.blockConfirmScopeNote.contains("그룹 현황의 이름은 그대로"), "이 약속이 바뀌면 명단 규칙도 다시 봐라")
         let result = roster(
             [member("blocked", "자두", week: 3_600), member("other", "민트", week: 3_600)],
             directory: [try directoryRow("blocked", status: "차단한 사람의 문장"), try directoryRow("other", status: "다른 사람의 문장")],

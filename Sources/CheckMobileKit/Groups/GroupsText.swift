@@ -293,7 +293,8 @@ package enum GroupsText {
     package static let reportDetailOverflow = "자세한 내용은 \(ContentReportDetail.maxLength)자까지예요"
     package static let reportAndBlock = "신고하고 차단"
     /// [신고하고 차단] 시트의 설명 — 1:1 신고의 차단 설명과 같은 글자.
-    package static let reportAndBlockNote = "신고한 뒤 차단해요 · 차단하면 서로 메시지를 주고받을 수 없어요"
+    /// 차단 사실 문장은 코어 한 곳에서만(`BlockReportText.reportAlsoBlockDetail` — 맥 시험 '폰과 맥이 같은 문구 원천을 읽는다').
+    package static let reportAndBlockNote = "신고한 뒤 차단해요 · " + BlockReportText.reportAlsoBlockDetail
     package static let report = "신고"
     package static let invalidAction = "지금은 할 수 없어요"
     package static let reportSend = "신고하기"

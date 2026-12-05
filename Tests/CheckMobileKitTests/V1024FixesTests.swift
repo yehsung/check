@@ -189,3 +189,14 @@ extension V1024FixesTests {
         #expect(view.contains("}else{ViewThatFits(in:.horizontal){weekPlainRow(AingWidgetText.weekLine(me.weekCaption))weekPlainRow(me.weekCaption)}}"))
     }
 }
+
+extension V1024FixesTests {
+    // MARK: F13 — 그룹 개편 뒤 남은 '팀' 문구 (결재 #d_LcRB4xuxzOji)
+
+    @Test("F13: 차단 확인 창 · 위젯 고르기 설명에 '팀'이 남지 않는다")
+    func f13NoTeamWording() {
+        #expect(BlockReportText.blockConfirmScopeNote == "순위판·그룹 현황의 이름은 그대로 남아요.")
+        #expect(AingWidgetText.workingGalleryDescription == "지금 근무 중인 사람을 우리 그룹부터 보여 줘요.")
+        #expect(!BlockReportText.blockConfirmScopeNote.contains("팀") && !AingWidgetText.workingGalleryDescription.contains("팀"))
+    }
+}

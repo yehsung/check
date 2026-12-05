@@ -76,7 +76,8 @@ package enum AingWidgetText {
 
     // 위젯 갤러리
     package static let workingGalleryName = "지금 근무 중"
-    package static let workingGalleryDescription = "지금 근무 중인 사람을 우리 팀부터 보여 줘요."
+    /// 〔1.0.24 · F13〕 위젯 고르기 설명 — 그룹 개편 뒤 '팀' → '그룹'(안드로이드 aing_widget_strings 와 같은 말).
+    package static let workingGalleryDescription = "지금 근무 중인 사람을 우리 그룹부터 보여 줘요."
     package static let myTodayGalleryName = "내 오늘"
     package static let myTodayGalleryDescription = "내 캐릭터와 오늘 누적, 이번 주 목표를 보여 줘요."
     package static let todoGalleryName = "오늘 할 일"

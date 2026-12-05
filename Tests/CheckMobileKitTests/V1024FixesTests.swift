@@ -89,3 +89,16 @@ struct V1024FixesTests {
         #expect(!home.contains("}else{ScrollView{InsetGroup{LoadingRow()"), "도는 표시만 남는 예전 갈래가 남았다")
     }
 }
+
+extension V1024FixesTests {
+    // MARK: F09 — 구글 로그인 창 완료 처리기가 메인 밖에서 와도 꺼지지 않게 (결재 #d_0hQrVzU9RDoa)
+
+    @Test("F09 배선: 로그인 창 완료 처리기는 @Sendable 이고 결과만 들고 메인으로 넘어가 끝낸다 — 주석을 걷고 본다")
+    func f09WebAuthCompletionIsSendable() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSocialViews.swift").filter { !$0.isWhitespace }
+        #expect(code.contains("ASWebAuthenticationSession(url:url,callbackURLScheme:callbackScheme){@Sendable[weakself]callback,errorin"),
+                "완료 처리기가 @Sendable 이 아니다 — @MainActor 클래스 안이라 메인 격리로 추론돼 메인 밖 호출에서 꺼진다")
+        #expect(code.contains("Task{@MainActor[weakself]inself?.finish(result)}"), "메인으로 넘어가 끝내지 않는다")
+        #expect(!code.contains("guardletselfelse{return}ifleterror=erroras?ASWebAuthenticationSessionError"), "예전 처리기 몸통이 남았다")
+    }
+}

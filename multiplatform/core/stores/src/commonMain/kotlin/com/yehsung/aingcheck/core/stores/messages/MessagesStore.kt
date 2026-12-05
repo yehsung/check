@@ -117,8 +117,16 @@ class MessagesStore(
      * 서식 기호를 벗긴다([com.yehsung.aingcheck.core.rules.text.ChatMarkdown.plainPreview]).
      */
     val chatMarkdown: Boolean = false,
+    /**
+     * 〔판 13 · A05〕 1:1 대화마다 알림 끄기(대화 화면 위 종)를 켤까. **폰 조립(PhoneAppModel)만 켠다** — Windows v1 동결 조립은 꺼진 채
+     * `message_mutes_mine` 을 묻지 않고 종도 없다([mutes]).
+     */
+    perPeerMuteGate: Boolean = false,
 ) {
     val scope: CoroutineScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
+
+    /** 〔판 13 · A05〕 1:1 대화마다 알림 끄기 — 대화 화면이 설 때 한 번 읽고, 종이 바꾼다. */
+    val mutes: MessageMuteStore = MessageMuteStore(context, scope, enabled = perPeerMuteGate)
 
     /** 확성기(📢 1.0.7) 작성 스토어 — 맥과 같은 코어 스토어. 화면은 메시지 탭 위 📢 버튼의 시트. */
     val megaphone: MegaphoneStore = MegaphoneStore(megaphoneHost, scope, clock = { context.clock.now() })
@@ -525,6 +533,8 @@ class MessagesStore(
         // 확성기 글·요청 id·정보도 계정에 묶인다 — 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         megaphoneFeed.reset()
+        // 〔판 13 · A05〕 끈 상대도 계정의 값이다.
+        mutes.reset()
         router?.visibleConversationPeerID = null
     }
 
@@ -1152,6 +1162,8 @@ class MessagesStore(
         if (MessagesOlderAutoLoad.loadsFirstPageOnOpen(thread(peerID)?.messages?.size ?: 0, alreadyPaged)) loadOlderMessages(peerID)
         // 내 집중도 이때 묻는다([myFocusMode] ①) — 폰은 집중을 스스로 바꾸지 않으니 맥이 바꾼 값을 여기서 따라간다.
         refreshMyFocusMode()
+        // 〔판 13 · A05〕 끈 상대 목록(종 상태 · 함수 유무)도 이때 한 번 — 다른 기기에서 바꾼 값을 따라간다(게이트가 꺼진 조립은 요청 없음).
+        mutes.refresh()
         // 〔판 10 · WP-11〕 group 모드는 칸 없는 줄의 읽기만 보조 판정(명부에 없으면 못 보냄)에 명부가 필요하다 — 이름을 알아도 받는다.
         //   모드가 바뀐 뒤 받아 둔 명부(다른 모드의 것)도 다시 받는다.
         if ((!directoryLoaded || !directoryIsCurrentMode) && (thread(peerID) == null || isGroupMode)) loadDirectory()
@@ -1165,6 +1177,7 @@ class MessagesStore(
         if (current == null) {
             clearOlderMessages()
             clearPhotoConversation()
+            mutes.conversationDidDisappear()
         }
         syncRouterVisibility()
     }

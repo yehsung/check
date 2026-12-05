@@ -28,6 +28,8 @@ import com.yehsung.aingcheck.core.stores.messages.cancelPhotoDraftFromPreview
 import com.yehsung.aingcheck.core.stores.messages.photoDraft
 import com.yehsung.aingcheck.core.wire.messages.MessagePhotoText
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
 import com.yehsung.aingcheck.core.stores.messages.loadOlderMessages
 import com.yehsung.aingcheck.core.stores.messages.olderRowState
@@ -114,6 +116,8 @@ import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPiece
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPieces
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.stores.messages.MessageEntry
+import com.yehsung.aingcheck.core.stores.messages.MessageMuteNotice
+import com.yehsung.aingcheck.core.stores.messages.MessageMuteText
 import com.yehsung.aingcheck.core.stores.messages.MessagesBubbleLine
 import com.yehsung.aingcheck.core.stores.messages.MessagesConversationHeader
 import com.yehsung.aingcheck.core.stores.messages.MessagesConversationItem
@@ -226,8 +230,16 @@ fun ConversationScreen(
             onBlock = if (canBlock) ({ showsBlock = true }) else null,
             peerDeleted = !canBlock,
             onOpenProfile = openProfile,
+            // 〔판 13 · A05〕 종 — 서버에 함수가 있다고 들었을 때만(MessageMuteStore.showsBell). 탈퇴한 상대는 없다.
+            muteBell = if (canBlock && store.mutes.showsBell(peerID)) {
+                val muted = store.mutes.isMuted(peerID)
+                MuteBell(muted = muted, saving = store.mutes.isSaving(peerID)) { store.mutes.setMuted(peerID, !muted) }
+            } else {
+                null
+            },
         )
         Nameplate(header, presence, statusMessage, peerFocused, onOpenProfile = openProfile)
+        store.mutes.notice?.takeIf { it.peerID == peerID }?.let { notice -> MuteNoticeLine(notice, onShown = { store.mutes.dismissNotice(notice) }) }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             ConversationList(
                 items = items,
@@ -333,6 +345,7 @@ private fun ConversationTopBar(
     onBlock: (() -> Unit)?,
     peerDeleted: Boolean = false,
     onOpenProfile: (() -> Unit)? = null,
+    muteBell: MuteBell? = null,
 ) {
     val colors = AingTheme.colors
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
@@ -366,9 +379,58 @@ private fun ConversationTopBar(
                 AingIcon(sf(MessagesConversationHeader.unknownAvatarSymbol, AppIcon.AccountCircle), null, size = 36.dp, tint = colors.label2)
             }
         }
-        ReportBlockMenuButton(onReport, onBlock, Modifier.align(Alignment.CenterEnd))
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            muteBell?.let { MuteBellButton(it) }
+            ReportBlockMenuButton(onReport, onBlock)
+        }
     }
 }
+
+/** 〔판 13 · A05〕 1:1 대화 알림 끄기 종의 상태(누르면 [onToggle] — 반대 값으로). */
+internal class MuteBell(val muted: Boolean, val saving: Boolean, val onToggle: () -> Unit)
+
+/** 종 단추 — 켜짐은 종, 꺼짐은 빗금 종. 왕복이 날아가는 동안 잠긴다. TalkBack: '이 대화 알림 끄기/켜기' · 상태 '알림 켜짐/꺼짐'. */
+@Composable
+private fun MuteBellButton(bell: MuteBell) {
+    val colors = AingTheme.colors
+    Box(
+        Modifier.size(AingDimens.minimumTarget)
+            .clip(CircleShape)
+            .clickable(enabled = !bell.saving, role = Role.Button, onClick = bell.onToggle)
+            .semantics {
+                contentDescription = if (bell.muted) MessageMuteText.unmuteAction else MessageMuteText.muteAction
+                stateDescription = if (bell.muted) MessageMuteText.mutedState else MessageMuteText.unmutedState
+            }
+            .testTag(MessagesTags.MUTE_BELL),
+        contentAlignment = Alignment.Center,
+    ) {
+        AingIcon(
+            if (bell.muted) AppIcon.NotificationsOff else AppIcon.Notifications, null, size = 22.dp,
+            tint = if (bell.muted) colors.label3 else colors.label,
+        )
+    }
+}
+
+/** 종을 누른 뒤 한 줄(2.5초 뒤 걷힌다 · TalkBack 이 읽는다). 실패는 빨간 글. */
+@Composable
+private fun MuteNoticeLine(notice: MessageMuteNotice, onShown: () -> Unit) {
+    val colors = AingTheme.colors
+    LaunchedEffect(notice) {
+        kotlinx.coroutines.delay(MUTE_NOTICE_MILLIS)
+        onShown()
+    }
+    Text(
+        notice.text,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (notice.isError) colors.danger else colors.label2,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag(MessagesTags.MUTE_NOTICE),
+    )
+}
+
+private const val MUTE_NOTICE_MILLIS = 2_500L
 
 /**
  * 이름표의 이름 줄. 집중이 아니면 판 7 전 그림 **그대로**다(한 줄 · 넘치면 잘림) — Windows 플라이아웃도 같은 화면을 쓰는데 게이트가 꺼져 칩이 서지 않으므로,

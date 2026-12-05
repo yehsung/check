@@ -25,6 +25,9 @@ object MessagesTags {
     fun bubble(messageID: String): String = "bubble-$messageID"
     fun pending(localID: String): String = "pending-$localID"
     const val NEW_MESSAGE_BUTTON = "conversation-new-message"
+    /** 〔판 13 · A05〕 1:1 대화 알림 끄기 종(머리 오른쪽 ⋯ 앞) · 누른 뒤 한 줄. */
+    const val MUTE_BELL = "conversation-mute-bell"
+    const val MUTE_NOTICE = "conversation-mute-notice"
 
     const val COMPOSER_FIELD = "composer-field"
     const val SEND = "composer-send"

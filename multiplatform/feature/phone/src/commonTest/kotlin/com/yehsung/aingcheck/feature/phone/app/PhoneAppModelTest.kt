@@ -105,6 +105,7 @@ class PhoneAppModelTest {
         }
         assertTrue(h.app.messages.focusSendGate, "폰 조립이 집중 게이트를 안 켰다")
         assertTrue(h.app.messages.chatMarkdown, "폰 조립이 채팅 서식을 안 켰다(판 7 — 말풍선이 기호째 보인다)")
+        assertTrue(h.app.messages.mutes.enabled, "폰 조립이 1:1 알림 끄기를 안 켰다(판 13 · A05 — 대화 머리에 종이 서지 않는다)")
         h.signIn()
         h.app.messages.appDidBecomeActive()
         h.app.messages.conversationDidAppear("p-1", "t1")

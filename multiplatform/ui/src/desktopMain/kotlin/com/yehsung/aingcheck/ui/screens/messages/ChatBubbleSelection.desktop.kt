@@ -10,4 +10,9 @@ import androidx.compose.ui.platform.ClipboardManager
 internal actual fun chatSelectClipboard(real: Clipboard, writer: ClipboardManager, text: () -> String?): Clipboard =
     ChatSelectClipboard(real, writer, text)
 
-internal actual fun Modifier.chatBubbleSelectionMenu(onReport: (() -> Unit)?): Modifier = this
+internal actual fun Modifier.chatBubbleSelectionMenu(
+    onReport: (() -> Unit)?,
+    onBlock: (() -> Unit)?,
+    reportLabel: String,
+    blockLabel: String,
+): Modifier = this

@@ -4,7 +4,7 @@
 // 짝이므로(초점이 남으면 안드로이드가 다시 올린다) 여기서는 초점으로 잰다 — 진짜 키보드는 기기 시험(ChatKeyboardDismissDeviceTest)이 본다.
 //  ① 목록을 아래로 끌면 초점이 풀린다 · 위로 끌면 그대로
 //  ② 목록 빈 곳을 짧게 누르면 풀린다 · 말풍선을 누르면 그대로(말풍선이 누름을 받는다)
-//  ③ 대화방 말풍선을 길게 누르면 메뉴가 그대로 선다
+//  (대화방 말풍선 길게 누르기 = 글 고르기 — 판 13 말풍선 교체 · TeamChatBubbleSelectableDesktopTest 가 잰다)
 package com.yehsung.aingcheck.ui.screens.messages
 
 import androidx.compose.foundation.background
@@ -21,7 +21,6 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -154,7 +153,8 @@ class ChatKeyboardDismissDesktopTest {
         val mine = card(me, "나")
         """{"status":"ok","items":[""" +
             """{"message_id":1,"from":$ga,"from_deleted":false,"body":"첫 말","photo":null,"created_at":"2026-12-01T00:05:01Z","hidden":false},""" +
-            """{"message_id":2,"from":$mine,"from_deleted":false,"body":"내 말","photo":null,"created_at":"2026-12-01T00:06:00Z","hidden":false}""" +
+            """{"message_id":2,"from":$mine,"from_deleted":false,"body":"내 말","photo":null,"created_at":"2026-12-01T00:06:00Z","hidden":false},""" +
+            """{"message_id":3,"from":$ga,"from_deleted":false,"body":"가린 말","photo":null,"created_at":"2026-12-01T00:07:00Z","hidden":true}""" +
             """],"next":null}"""
     }
 
@@ -181,7 +181,7 @@ class ChatKeyboardDismissDesktopTest {
         return store
     }
 
-    // 없으면: 대화방도 1:1 과 같다 — 끌거나 빈 곳을 눌러도 키보드가 남는다. 말풍선 길게 누르기(복사 · 신고 메뉴)는 손짓을 달아도 그대로여야 한다.
+    // 없으면: 대화방도 1:1 과 같다 — 끌거나 빈 곳을 눌러도 키보드가 남는다. 말풍선 누름(고르기 칸 · 링크)은 손짓을 달아도 그대로여야 한다.
     @Test
     fun roomDragDownAndEmptyTapDismissButBubblesKeepTheirPresses() = runTest {
         val store = room()
@@ -206,14 +206,12 @@ class ChatKeyboardDismissDesktopTest {
             waitForIdle()
             onNodeWithTag(field).assertIsNotFocused()
 
+            // 말풍선이 누름을 받으면 그대로. 글 말풍선(판 13 고르기 칸)은 데스크톱 시험 누름을 마우스처럼 받아 고르기 칸이 초점을 가져간다 — 손가락 누름은
+            // 기기 시험(ChatKeyboardDismissDeviceTest)이 본다. 여기서는 스스로 누름을 받는 가린 글 말풍선(예전 길게 누르기 칸)으로 잰다.
             focus(field)
-            onNodeWithText("첫 말", useUnmergedTree = true).performClick()
+            onNodeWithText(TeamChatText.hiddenBody, useUnmergedTree = true).performClick()
             waitForIdle()
             onNodeWithTag(field).assertIsFocused()
-
-            onNodeWithText("첫 말", useUnmergedTree = true).performTouchInput { longClick() }
-            waitForIdle()
-            onNodeWithText(TeamChatText.reportAction).assertExists()
         }
     }
 

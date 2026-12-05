@@ -696,7 +696,7 @@ private fun BubbleRow(
  *  · 길게 누름: 이모티콘 말풍선이면 메뉴([onStickerMenu]). 글 말풍선이면 글자 위는 고르기 칸이 스스로 받고, 여백 띠면 가장 가까운 낱말을 고른다(④).
  */
 @Composable
-private fun FormattedBubbleTouch(
+internal fun FormattedBubbleTouch(
     touchKey: Any,
     onStickerMenu: (() -> Unit)?,
     onOpen: ((String) -> Unit)?,
@@ -774,18 +774,8 @@ private fun BubbleContent(
                 .padding(start = 13.dp, end = 13.dp, top = 8.dp, bottom = 9.dp),
         ) {
             if (formatting) {
-                // 판 7: 제목 · 굵게 · 링크(+ 호스트 꼬리표). 이모티콘 폴백을 먼저 지나고(맥 · 아이폰과 같은 순서) 서식은 그 뒤다.
-                // 본문 스타일 · 어절 줄바꿈은 아래 예전 갈래와 같다 — 기호 없는 메시지는 꾸밈 없는 글로 같은 글자를 그린다.
-                val style = rememberChatBubbleStyle()
-                val bubbleColors = chatBubbleColors(isMine)
-                val shown = AingStickerText.preview(body)
-                val pieces = remember(shown) { ChatMarkdownPieces.pieces(shown) }
-                // 조각 표식(ChatBubbleSelection.PIECE_TAG)은 그림을 바꾸지 않는다 — 고른 글에서 그린 글 구간을 되찾는 데만 쓴다(복사 ②).
-                val annotated = remember(pieces, bubbleColors, style) {
-                    ChatBubbleSelection.marked(ChatBubbleMarkdown.annotated(pieces, bubbleColors, style), pieces)
-                }
-                SideEffect { hit?.text = annotated }
-                SelectableBubbleText(annotated, pieces, style.textStyle(pieces), bubbleColors.text, isMine, hit)
+                // 판 7: 제목 · 굵게 · 링크(+ 호스트 꼬리표). 본문 스타일 · 어절 줄바꿈은 아래 예전 갈래와 같다. 그리는 한 벌은 그룹 대화방과 같은 ChatFormattedText(판 13).
+                ChatFormattedText(body, isMine, rememberChatBubbleStyle(), hit)
             } else {
                 Text(
                     AingStickerText.preview(body),
@@ -805,7 +795,7 @@ private fun BubbleContent(
  * 글자 · 글꼴 · 줄바꿈은 판 7 전 Text 그대로다(SelectionContainer 는 배치를 바꾸지 않는다 — 기존 말풍선 스냅숏이 그대로 초록).
  */
 @Composable
-private fun SelectableBubbleText(
+internal fun SelectableBubbleText(
     annotated: AnnotatedString,
     pieces: List<ChatMarkdownPiece>,
     style: TextStyle,

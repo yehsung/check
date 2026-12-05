@@ -31,9 +31,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownCopy
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPiece
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPieces
+import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.ui.theme.AingColors
 
 /** 말풍선 고르기 규칙(①~⑤). 화면 없이 잰다 — 부르는 자리는 ConversationScreen 의 BubbleContent · 손짓 상자다. */
@@ -43,6 +45,13 @@ object ChatBubbleSelection {
 
     private object ReportMenuKey {
         override fun toString(): String = "ChatBubbleSelection.ReportKey"
+    }
+
+    /** [차단] 항목의 열쇠(그룹 대화방의 남의 글 — 메뉴 끝, [신고] 뒤). 판 13. */
+    val BlockKey: Any = BlockMenuKey
+
+    private object BlockMenuKey {
+        override fun toString(): String = "ChatBubbleSelection.BlockKey"
     }
 
     /** 조각 표식 — 고른 글(그린 글의 부분 AnnotatedString)에서 그린 글 구간을 되찾는다. 값은 조각 차례(ChatMarkdownPieces.pieces 의 자리). */
@@ -62,11 +71,11 @@ object ChatBubbleSelection {
     }
 
     /**
-     * ① 메뉴에 남기는가: [복사] · [모두 선택] · [번역] · [신고]. 그 밖(공유 · 웹 검색 · 똑똑한 선택 동작 · 잘라내기 · 붙여넣기 · 자동 채움)은 거른다.
+     * ① 메뉴에 남기는가: [복사] · [모두 선택] · [번역] · [신고] · [차단](그룹 대화방 · 판 13). 그 밖(공유 · 웹 검색 · 똑똑한 선택 동작 · 잘라내기 · 붙여넣기 · 자동 채움)은 거른다.
      * 구분선은 Compose 가 무리 사이에 스스로 두고 거름에 넘기지 않는다(2026-11-04 Robolectric 실측 — [복사] [모두 선택] | [번역] | [신고]).
      */
     fun keeps(key: Any, label: String?): Boolean =
-        key == TextContextMenuKeys.CopyKey || key == TextContextMenuKeys.SelectAllKey || key == ReportKey || isTranslate(label)
+        key == TextContextMenuKeys.CopyKey || key == TextContextMenuKeys.SelectAllKey || key == ReportKey || key == BlockKey || isTranslate(label)
 
     /** 그린 글([text] — ChatBubbleMarkdown.annotated(pieces, …))에 조각 표식을 단다. 그림은 바뀌지 않는다(글자 주석일 뿐이다). */
     fun marked(text: AnnotatedString, pieces: List<ChatMarkdownPiece>): AnnotatedString = buildAnnotatedString {
@@ -231,6 +240,13 @@ internal expect fun chatSelectClipboard(real: Clipboard, writer: ClipboardManage
 
 /**
  * ① 고르기 메뉴의 거름 + 받은 말풍선의 [이 메시지 신고하기]([onReport] 가 있을 때 — 내 말풍선 · 보내는 중 말풍선은 null). 고르기 칸의 **조상**에 단다.
+ * 〔판 13 · 그룹 대화방〕 [onBlock] 이 있으면 끝에 [차단]도 단다(그룹 글 말풍선 — 예전 길게 누르기 메뉴의 [신고] · [차단]을 도구 막대로 옮겼다).
+ * 이름은 부르는 쪽이 준다(1:1 '이 메시지 신고하기' · 그룹 '신고' · '차단' — 각 화면의 예전 메뉴 글 그대로).
  * 항목 이름을 읽는 법 · 항목을 짓는 함수가 플랫폼마다 달라 몫을 나눈다.
  */
-internal expect fun Modifier.chatBubbleSelectionMenu(onReport: (() -> Unit)?): Modifier
+internal expect fun Modifier.chatBubbleSelectionMenu(
+    onReport: (() -> Unit)?,
+    onBlock: (() -> Unit)? = null,
+    reportLabel: String = BlockReportText.reportMessageAction,
+    blockLabel: String = TeamChatText.blockAction,
+): Modifier

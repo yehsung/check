@@ -13,6 +13,10 @@
 package com.yehsung.aingcheck.ui.screens.groupchat
 
 import com.yehsung.aingcheck.ui.screens.messages.rememberChatKeyboardDismiss
+import com.yehsung.aingcheck.ui.screens.messages.ChatBubbleMarkdown
+import com.yehsung.aingcheck.ui.screens.messages.ChatFormattedText
+import com.yehsung.aingcheck.ui.screens.messages.FormattedBubbleTouch
+import com.yehsung.aingcheck.ui.screens.messages.chatBubbleSelectionMenu
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
@@ -74,9 +78,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -517,6 +525,9 @@ private fun MessageRow(
     val canCopy = !row.isHidden && row.body != null
     val canReport = row.canReport && !store.reportUnavailable
     val hasMenu = canCopy || canReport || row.canBlock
+    // 〔판 13〕 글 말풍선의 도구 막대 끝 항목(남의 글만 — 내 글은 [복사] · [모두 선택]뿐).
+    val reportAction: (() -> Unit)? = if (canReport) ({ onReport(row) }) else null
+    val blockAction: (() -> Unit)? = if (row.canBlock) ({ onBlock(row) }) else null
     Row(
         Modifier
             .fillMaxWidth()
@@ -559,8 +570,12 @@ private fun MessageRow(
                             else -> Unit
                         }
                         if (row.body != null && row.photo == null) {
-                            // 가린 글은 토큰이어도 그림으로 그리지 않는다(본문 자리가 이미 '운영자가 가린 글이에요').
-                            if (!row.isHidden && AingSticker.parse(row.body!!) != null) StickerBubble(row, stickerArt, longPress) else TextBubble(row, longPress)
+                            when {
+                                // 가린 글은 토큰이어도 그림으로 그리지 않는다(본문 자리가 이미 '운영자가 가린 글이에요') — 예전 메뉴([차단]만) 그대로.
+                                row.isHidden -> TextBubble(row, longPress)
+                                AingSticker.parse(row.body!!) != null -> StickerBubble(row, stickerArt, longPress)
+                                else -> SelectableTextBubble(row, reportAction, blockAction)
+                            }
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             if (canCopy) DropdownMenuItem(text = { Text(TeamChatText.copyAction) }, onClick = {
@@ -577,8 +592,10 @@ private fun MessageRow(
                             })
                         }
                     }
-                    // 사진에 함께 온 글(다른 기기가 설명을 붙였을 때)은 사진 밑에 따로.
-                    if (row.photo != null && row.body != null) TextBubble(row, null)
+                    // 사진에 함께 온 글(다른 기기가 설명을 붙였을 때)은 사진 밑에 따로 — 판 13 부터 글 말풍선과 같은 고르기 칸(예전엔 길게 누르기가 없었다).
+                    if (row.photo != null && row.body != null) {
+                        if (row.isHidden) TextBubble(row, null) else SelectableTextBubble(row, reportAction, blockAction)
+                    }
                 }
                 if (!row.isMine) row.timeText?.let { TimeLabel(it, row.messageID) }
             }
@@ -655,6 +672,67 @@ private fun TextBubble(row: TeamChatRowModel, onLongPress: (() -> Unit)?, text: 
             text,
             style = MaterialTheme.typography.bodyMedium.copy(fontStyle = if (row.isHidden) FontStyle.Italic else FontStyle.Normal),
             color = if (row.isHidden) colors.label2 else ink,
+        )
+    }
+}
+
+/**
+ * 〔판 13 · 대화방 손보기 1·2·3 — 1:1 과 같은 부품〕 글 말풍선 = 고르기 칸(ChatFormattedText · FormattedBubbleTouch — 1:1 판 7 과 한 벌).
+ *  · 길게 누르면 낱말을 고르고 손잡이로 넓힌다. 시스템 도구 막대: [복사](고른 글 · 서식 없이 · 링크는 실제 주소째) · [모두 선택] · [번역](기기가 내놓으면)
+ *    + 남의 글이면 [신고] · [차단](예전 길게 누르기 메뉴의 두 항목 — 고른 구간을 먼저 지우고 연다).
+ *  · http/https 주소와 `[글](주소)` 는 밑줄 링크 — 한 번 누르면 기본 브라우저로 연다(여는 문은 ChatBubbleMarkdown.follow 하나 · 고르는 중이면 안 연다).
+ *    javascript: · intent: · 우리 앱 주소 같은 것은 글자로 남는다(코어 ChatMarkdown — 1:1 과 같은 규칙). 미리보기는 만들지 않는다.
+ *  · 제목(# ) · 굵게(**)도 1:1 처럼 그린다(세 기기 같은 판에 함께 켠다 — 인계 '공통으로 지킬 것').
+ *  · 바탕 상자(색 · 가는 테두리 · 12/8 여백 · 260dp)와 글꼴(bodyMedium)은 예전 그룹 말풍선 그대로다.
+ *  · TalkBack: 말풍선 하나를 한 덩이로 읽고 동작 [복사](원문) · 링크마다 '링크 열기: …' · [신고] · [차단]을 단다(예전 길게 누르기 메뉴를 대신한다).
+ */
+@Composable
+private fun SelectableTextBubble(row: TeamChatRowModel, onReport: (() -> Unit)?, onBlock: (() -> Unit)?) {
+    val colors = AingTheme.colors
+    val shape = RoundedCornerShape(16.dp)
+    val body = row.body.orEmpty()
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    val open: (String) -> Unit = { address -> ChatBubbleMarkdown.follow(address) { runCatching { uriHandler.openUri(it) } } }
+    val links = remember(body) { ChatBubbleMarkdown.linkActions(AingStickerText.preview(body)) }
+    val actions = buildList {
+        add(CustomAccessibilityAction(TeamChatText.copyAction) { clipboard.setText(AnnotatedString(body)); true })
+        for (link in links) add(CustomAccessibilityAction(link.title) { open(link.address); true })
+        if (onReport != null) add(CustomAccessibilityAction(TeamChatText.reportAction) { onReport(); true })
+        if (onBlock != null) add(CustomAccessibilityAction(TeamChatText.blockAction) { onBlock(); true })
+    }
+    val style = rememberGroupBubbleStyle()
+    FormattedBubbleTouch(body, onStickerMenu = null, onOpen = open) { hit ->
+        Box(
+            Modifier
+                .widthIn(max = 260.dp)
+                .background(if (row.isMine) colors.accentFill else colors.surface, shape)
+                .then(if (row.isMine) Modifier else Modifier.hairlineBorder(colors.separator, 16.dp, AingDimens.hairline))
+                .chatBubbleSelectionMenu(
+                    onReport = onReport?.let { report -> { hit.selection?.clear(); report() } },
+                    onBlock = onBlock?.let { block -> { hit.selection?.clear(); block() } },
+                    reportLabel = TeamChatText.reportAction,
+                    blockLabel = TeamChatText.blockAction,
+                )
+                .semantics(mergeDescendants = true) { customActions = actions }
+                .testTag(TeamChatTags.text(row.messageID))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            ChatFormattedText(body, row.isMine, style, hit)
+        }
+    }
+}
+
+/** 그룹 글 말풍선 글꼴 표 — 본문은 예전 그룹 말풍선의 bodyMedium(1:1 은 titleSmall), 제목 단계는 1:1 과 같다. */
+@Composable
+private fun rememberGroupBubbleStyle(): ChatBubbleMarkdown.Style {
+    val typography = MaterialTheme.typography
+    val density = LocalDensity.current
+    return remember(typography, density) {
+        ChatBubbleMarkdown.style(
+            body = typography.bodyMedium.copy(fontStyle = FontStyle.Normal),
+            headingStyles = listOf(typography.headlineSmall, typography.titleLarge, typography.titleMedium),
+            density = density,
         )
     }
 }

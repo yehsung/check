@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.AndroidClipboard
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.NativeClipboard
-import com.yehsung.aingcheck.core.rules.text.BlockReportText
 
 /**
  * 도구 막대는 메뉴를 띄우기 전에 붙여넣기판의 기기 참조(`getNativeClipboardManager`)를 묻는다 — `AndroidClipboard` 가 아니면 IllegalArgumentException.
@@ -42,13 +41,26 @@ internal actual fun chatSelectClipboard(real: Clipboard, writer: ClipboardManage
  */
 internal fun chatBubbleMenuLabel(component: TextContextMenuComponent): String? = (component as? TextContextMenuItem)?.label
 
-internal actual fun Modifier.chatBubbleSelectionMenu(onReport: (() -> Unit)?): Modifier {
+internal actual fun Modifier.chatBubbleSelectionMenu(
+    onReport: (() -> Unit)?,
+    onBlock: (() -> Unit)?,
+    reportLabel: String,
+    blockLabel: String,
+): Modifier {
     val filtered = filterTextContextMenuComponents { ChatBubbleSelection.keeps(it.key, chatBubbleMenuLabel(it)) }
-    if (onReport == null) return filtered
+    if (onReport == null && onBlock == null) return filtered
     return filtered.appendTextContextMenuComponents {
-        item(key = ChatBubbleSelection.ReportKey, label = BlockReportText.reportMessageAction) {
-            close()
-            onReport()
+        if (onReport != null) {
+            item(key = ChatBubbleSelection.ReportKey, label = reportLabel) {
+                close()
+                onReport()
+            }
+        }
+        if (onBlock != null) {
+            item(key = ChatBubbleSelection.BlockKey, label = blockLabel) {
+                close()
+                onBlock()
+            }
         }
     }
 }

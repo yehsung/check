@@ -9,7 +9,7 @@
 package com.yehsung.aingcheck.android.screens.messages
 
 import android.graphics.Bitmap
-import android.view.KeyEvent
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -25,7 +25,6 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -79,7 +78,8 @@ class ChatKeyboardDismissDeviceTest {
         h.override = { r -> conversationReply(r) }
         instrumentation.runOnMainSync { h.signIn(ME) }
         pump(scope)
-        val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" })
+        // 폰 조립(PhoneAppModel)처럼 서식 켠 스토어 — 글 말풍선이 고르기 칸이다(판 7). 손가락 한 번 누름이 고르기 칸에서 키보드를 내리지 않는지 본다.
+        val store = MessagesStore(h.context, h.storeScope, NaturalKoNameCollation, newLocalID = { "local-1" }, chatMarkdown = true)
         instrumentation.runOnMainSync { store.appDidBecomeActive() }
         pump(scope)
         show { ConversationScreen(store, MINT, onBack = {}, composerState = rememberTextFieldState()) }
@@ -160,14 +160,18 @@ class ChatKeyboardDismissDeviceTest {
         waitKeyboard(false, "내 말풍선 옆 빈 곳을 눌렀는데 키보드가 남았다")
         shot("keyboard-group-2-after-empty-tap")
 
-        // ③ 길게 누르면 메뉴가 그대로(키보드가 올라와 있을 때도)
+        // ③ 길게 누르면 글 고르기 + 시스템 도구 막대([복사] · … · [신고] · [차단] — 판 13 말풍선 교체)가 그대로(키보드가 올라와 있을 때도)
         raiseKeyboard(TeamChatTags.COMPOSER_FIELD)
         compose.onNodeWithText("그룹 글 100", useUnmergedTree = true).performTouchInput { longClick(durationMillis = 1_000) }
         settle()
+        assertTrue("길게 눌렀는데 도구 막대가 뜨지 않았다: ${TextToolbarProbe.labels(instrumentation)}", TextToolbarProbe.waitFor(instrumentation, setOf(TeamChatText.blockAction)))
+        settle()
         shot("keyboard-group-3-longpress-menu")
-        compose.waitUntil(5_000) { compose.onAllNodesWithText(TeamChatText.copyAction, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        compose.waitUntil(5_000) { compose.onAllNodesWithText(TeamChatText.copyAction, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        assertTrue(TextToolbarProbe.has(instrumentation, TextToolbarProbe.COPY))
+        assertTrue(TextToolbarProbe.has(instrumentation, TeamChatText.reportAction))
+        // 막대 · 고르기는 빈 곳 누름으로 걷는다(뒤로 가기는 막대가 먼저 닫혔으면 화면을 닫는다).
+        tapRow(TeamChatTags.bubble(99))
+        TextToolbarProbe.waitFor(instrumentation, setOf(TeamChatText.blockAction), shown = false)
         settle()
 
         // ① 끌기
@@ -213,8 +217,8 @@ class ChatKeyboardDismissDeviceTest {
     }
 
     private fun waitKeyboard(shown: Boolean, message: String) {
-        val deadline = System.currentTimeMillis() + 8_000
-        while (System.currentTimeMillis() < deadline) {
+        val deadline = SystemClock.uptimeMillis() + 8_000
+        while (SystemClock.uptimeMillis() < deadline) {
             if (keyboardShown() == shown) {
                 settle()
                 return

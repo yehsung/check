@@ -69,6 +69,8 @@ object TeamChatTags {
     fun entry(teamID: String) = "team-chat-entry:$teamID"
     fun bubble(messageID: Long) = "team-chat-bubble:$messageID"
     fun photo(messageID: Long) = "team-chat-photo:$messageID"
+    /** 〔판 13〕 고를 수 있는 글 말풍선(글 · 사진 설명) — TalkBack 동작([복사] · 링크 · [신고] · [차단])이 이 칸에 달린다. */
+    fun text(messageID: Long) = "team-chat-text:$messageID"
     /** 보낸 사람 얼굴(남의 말 묶음 첫 말에만). */
     fun avatar(messageID: Long) = "team-chat-avatar:$messageID"
     /** 보낸 사람 별명(얼굴과 같은 줄에만). */

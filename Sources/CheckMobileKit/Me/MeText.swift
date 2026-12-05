@@ -836,11 +836,16 @@ package enum MeText {
     package static let feedbackReplyBadge = "새 답장"
     package static let feedbackKindLabel = "종류"
 
-    /// "iOS 0.1.0 (1) · iOS 18.2 정보가 함께 전송돼요" — 자동으로 실리는 것을 밝히는 한 줄(맥 `FeedbackText.autoAttachNotice` 의 폰판).
-    /// 진단 줄(실시간·work_tick)은 폰에서 싣지 않는다(SPEC-ios-build §2 D5+D7).
-    package static func feedbackAutoAttach(appVersion: String, osVersion: String) -> String {
-        "\(feedbackVersionLine(appVersion: appVersion, osVersion: osVersion)) 정보가 함께 전송돼요"
+    /// "앱 0.1.0 (1) · iOS 18.2 · 연결 상태 정보가 함께 전송돼요" — 자동으로 실리는 것을 밝히는 한 줄(맥 `FeedbackText.autoAttachNotice` 의 폰판).
+    /// 〔1.0.24 · B49〕 진단 줄(알림 권한 · 알림 기기 · 초인종 — `MeFeedbackDiagnostics`)을 실으면 맥처럼 '연결 상태'를 밝힌다 —
+    /// 몰래 보내지 않는다는 약속이 이 문장이라, 실어 보내는 것이 늘면 문장도 는다. 꼬리("정보가 함께 전송돼요")는 그대로.
+    package static func feedbackAutoAttach(appVersion: String, osVersion: String, includesDiagnostics: Bool = false) -> String {
+        var line = feedbackVersionLine(appVersion: appVersion, osVersion: osVersion)
+        if includesDiagnostics { line += " · \(feedbackDiagnosticsTerm)" }
+        return "\(line) 정보가 함께 전송돼요"
     }
+    /// 맥 `FeedbackText.diagnosticsTerm` 과 같은 말.
+    package static let feedbackDiagnosticsTerm = "연결 상태"
 
     /// "앱 0.1.0 (1) · iOS 18.2" — 서버에 싣는 앱 버전 값은 "iOS 0.1.0 (1)"(맥 제보와 가르는 머리말)이라 운영체제 줄과 'iOS' 가 두 번
     /// 겹쳤다. **보여 줄 때만** 앞의 "iOS " 를 "앱 " 으로 바꾼다(보내는 값은 그대로). 운영체제 값이 없으면 앱 버전만.

@@ -246,7 +246,7 @@ struct MeFeedbackRow: View {
                     }
                     Spacer(minLength: 0)
                 }
-                Text(report.body)
+                Text(MeFeedbackDiagnostics.userText(report.body))
                     .font(.subheadline)
                     .foregroundStyle(MobileTheme.label)
                     .lineLimit(isExpanded ? nil : 3)

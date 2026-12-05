@@ -9,7 +9,9 @@
 //
 // 지키는 것
 // - 같은 열쇠의 동시 요청은 **한 번만** 불러온다(목록 열 줄이 같은 초상을 한꺼번에 청해도 디코드 1회).
-// - 실패한 열쇠는 이 캐시가 사는 동안 다시 묻지 않는다(오프라인에서 줄마다 사진 요청이 쌓이지 않게) — 부르는 쪽은 캐릭터·이니셜로 떨어진다.
+// - 실패한 열쇠는 [retryFailedAfter] 동안 다시 묻지 않는다(오프라인에서 줄마다 사진 요청이 쌓이지 않게) — 부르는 쪽은 캐릭터·이니셜로 떨어진다.
+//   〔판 13 · F14 #d_rAvvx3UVWDZX〕 원격 사진은 60초가 지나면 다음에 그 얼굴을 그릴 때 다시 받는다(아이폰과 같은 60초). 예전엔 앱이 사는 동안
+//   다시 묻지 않아 한 번 못 받은 얼굴이 계속 캐릭터로 남았다. 리소스 그림(초상 · 이모티콘)은 예전처럼 다시 묻지 않는다.
 // - 상한([capacity])을 넘으면 가장 오래 안 쓴 것부터 버린다(그림은 메모리를 먹는다).
 // - 원격 사진은 **이 모듈이 HTTP 를 만들지 않는다**(구조 시험 R3c — 엔진은 앱의 단일 팩토리 파일). 조립이 [AvatarPhotoLoader] 를 넘긴다.
 //   넘기지 않으면 사진 없이 캐릭터 → 이니셜이다(iOS 의 "사진을 못 읽으면 캐릭터").
@@ -29,6 +31,10 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * 열쇠 → 값 LRU 캐시(동시 요청 합치기 · 실패 기억). 값 타입은 제네릭이다 — 시험이 그림 없이(글자로) 규칙을 잰다.
@@ -36,12 +42,23 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 class ArtCache<V : Any>(
     private val capacity: Int = DEFAULT_CAPACITY,
+    /** 실패를 기억하는 시간 — 지나면 다음 요청이 다시 묻는다. 기본은 끝없음(리소스 그림). */
+    private val retryFailedAfter: Duration = Duration.INFINITE,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
     private val loader: suspend (String) -> V?,
 ) {
     private val mutex = Mutex()
     private val values = LinkedHashMap<String, V>(16, 0.75f, true)
     private val inflight = HashMap<String, Deferred<V?>>()
-    private val failed = HashSet<String>()
+    private val failed = HashMap<String, TimeMark>()
+
+    /** 실패가 아직 기억 시간 안인가(지났으면 잊는다). mutex 안에서만 부른다. */
+    private fun stillFailed(key: String): Boolean {
+        val at = failed[key] ?: return false
+        if (retryFailedAfter.isInfinite() || at.elapsedNow() < retryFailedAfter) return true
+        failed.remove(key)
+        return false
+    }
 
     /** 불러온 횟수(시험: 같은 열쇠 동시 요청 = 1). */
     var loadCount: Int = 0
@@ -50,8 +67,11 @@ class ArtCache<V : Any>(
     /** 지금 들고 있는 값(없으면 null — 불러오지 않는다). 다시 그릴 때 깜빡이지 않게 화면이 먼저 본다. */
     fun peek(key: String): V? = values[key]
 
-    /** 실패로 기억된 열쇠인가. */
-    fun hasFailed(key: String): Boolean = key in failed
+    /** 실패로 기억된 열쇠인가(기억 시간이 지났으면 아니다). */
+    fun hasFailed(key: String): Boolean {
+        val at = failed[key] ?: return false
+        return retryFailedAfter.isInfinite() || at.elapsedNow() < retryFailedAfter
+    }
 
     val size: Int get() = values.size
 
@@ -61,7 +81,7 @@ class ArtCache<V : Any>(
         val mine: CompletableDeferred<V?>?
         mutex.withLock {
             values[key]?.let { return it }
-            if (key in failed) return null
+            if (stillFailed(key)) return null
             val running = inflight[key]
             if (running != null) {
                 waiting = running
@@ -86,7 +106,7 @@ class ArtCache<V : Any>(
             mutex.withLock {
                 inflight.remove(key)
                 if (loaded == null) {
-                    failed += key
+                    failed[key] = timeSource.markNow()
                 } else {
                     values[key] = loaded
                     while (values.size > capacity) values.remove(values.keys.first())
@@ -112,7 +132,7 @@ fun interface AvatarPhotoLoader {
  * 화면 그림 한 벌: 착용 캐릭터 초상 · 이모티콘 · 원격 사진. 앱에 하나(조립이 [LocalScreenArt] 로 내려 준다).
  * 시험은 [bundledOnly] 로 사진 없는 판을 쓴다.
  */
-class ScreenArt(photoLoader: AvatarPhotoLoader?) {
+class ScreenArt(photoLoader: AvatarPhotoLoader?, timeSource: TimeSource = TimeSource.Monotonic) {
     /** 리소스 그림(초상 · 이모티콘 — 경로가 열쇠). */
     val bundled: ArtCache<ImageBitmap> = ArtCache(capacity = 48) { path -> CharacterArt.decode(path) }
 
@@ -120,13 +140,16 @@ class ScreenArt(photoLoader: AvatarPhotoLoader?) {
      * 원격 사진(주소가 열쇠). 상한은 그룹 대화방 한 방(정원 80명)의 얼굴이 다 들어가는 [PHOTO_CAPACITY] — 위아래로 스크롤해도 밀려난 얼굴을
      * 다시 받지 않는다. 올리는 사진은 256px(맥 · 안드로이드 · 아이폰 같은 줄이기)이라 한 장 ≈ 256KB, 꽉 차도 ≈ 32MB 다.
      */
-    val photos: ArtCache<ImageBitmap> = ArtCache(capacity = PHOTO_CAPACITY) { url -> photoLoader?.load(url) }
+    val photos: ArtCache<ImageBitmap> = ArtCache(capacity = PHOTO_CAPACITY, retryFailedAfter = PHOTO_RETRY_AFTER, timeSource = timeSource) { url -> photoLoader?.load(url) }
 
     val hasPhotoLoader: Boolean = photoLoader != null
 
     companion object {
         /** 원격 사진 상한(그룹 정원 80명 + 1:1 · 순위 얼굴 여유). */
         const val PHOTO_CAPACITY = 128
+
+        /** 못 받은 원격 사진을 다시 묻기까지(세 기기 규칙: 아이폰 60초 · 안드로이드 60초 · 맥은 화면에 다시 설 때). */
+        val PHOTO_RETRY_AFTER: Duration = 60.seconds
 
         fun bundledOnly(): ScreenArt = ScreenArt(null)
     }

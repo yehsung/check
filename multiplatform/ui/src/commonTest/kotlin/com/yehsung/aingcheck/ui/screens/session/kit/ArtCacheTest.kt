@@ -13,6 +13,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 class ArtCacheTest {
     @Test
@@ -42,6 +44,28 @@ class ArtCacheTest {
         assertTrue(cache.hasFailed("throws"))
         // 오프라인에서 줄마다 사진 요청이 쌓이지 않게 — 다시 묻지 않는다.
         assertNull(cache.get("broken"))
+        assertEquals(2, calls)
+    }
+
+    // 〔판 13 · F14〕 원격 사진은 60초가 지나면 다시 묻는다(아이폰과 같은 60초). 없으면: 한 번 못 받은 얼굴이 앱을 끌 때까지 캐릭터로 남는다.
+    @Test
+    fun failureWithRetryWindowIsAskedAgainAfterTheWindow() = runTest {
+        val clock = TestTimeSource()
+        var calls = 0
+        val cache = ArtCache<String>(capacity = 8, retryFailedAfter = 60.seconds, timeSource = clock) { key -> calls += 1; if (calls == 1) null else "v:$key" }
+        assertNull(cache.get("face"))
+        assertTrue(cache.hasFailed("face"))
+        // 60초 안에는 다시 묻지 않는다(줄마다 요청이 쌓이지 않게).
+        clock += 59.seconds
+        assertNull(cache.get("face"))
+        assertEquals(1, calls)
+        clock += 2.seconds
+        assertFalse(cache.hasFailed("face"))
+        assertEquals("v:face", cache.get("face"))
+        assertEquals(2, calls)
+        // 받은 뒤에는 다시 부르지 않는다.
+        clock += 120.seconds
+        assertEquals("v:face", cache.get("face"))
         assertEquals(2, calls)
     }
 

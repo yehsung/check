@@ -244,7 +244,7 @@ struct GroupHomeView: View {
                         if row.isMe && !showWork {
                             // 근무 보이기를 끈 나 — 서버는 내 줄을 늘 주지만 숫자 대신 회색 한 줄(PR-02 ◇).
                             GroupRow(divider: index == rows.count - 1 ? .none : .inset(MobileTheme.cardPadding)) {
-                                PersonAvatar(name: row.name, colorSeed: row.id, userID: row.id, size: 36)
+                                PersonAvatar(name: row.name, colorSeed: row.id, url: row.avatarURL, userID: row.id, size: 36, characterHint: row.character)
                                 Text("\(GroupsText.meChip) · \(GroupsText.myRowHidden)").font(.subheadline).foregroundStyle(MobileTheme.label2)
                                 Spacer(minLength: 0)
                             }
@@ -617,7 +617,7 @@ struct GroupMembersView: View {
             // 〔1.0.23〕 얼굴 + 이름 칸이 프로필 입구다. ⋯ 메뉴는 이 단추 밖에 둔다(누름이 겹치지 않게). 넘기기 모드에서는 줄 누름을 끈다 —
             // 넘기기 확인 대신 프로필이 뜨면 안 된다.
             HStack(spacing: MobileTheme.space3) {
-                PersonAvatar(name: member.name, colorSeed: member.id, userID: member.id, size: 36)
+                PersonAvatar(name: member.name, colorSeed: member.id, url: member.avatarURL, userID: member.id, size: 36, characterHint: member.character)
                 VStack(alignment: .leading, spacing: 2) {
                     PersonName(member.name, center: member.center, isMe: member.isMe,
                                chips: GroupsRules.roleBadge(member.role).map { [.accent($0)] } ?? [], onTint: member.isMe)

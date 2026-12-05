@@ -22,15 +22,15 @@ struct GamesAlkkagiMatchView: View {
                 if state.phase == .finished {
                     GamesAlkkagiResultCard(outcome: alkkagi.outcome, reason: alkkagi.endReason, rubyDelta: alkkagi.rubyDelta, stake: state.stake)
                 }
-                GamesAlkkagiPlayerRow(name: opponent.displayName, userID: opponent.id, avatarURL: opponent.avatarURL,
-                                      characterID: opponent.characterID, color: state.myColor.opponent,
+                GamesAlkkagiPlayerRow(name: opponent.displayName, userID: opponent.id,
+                                      characterID: opponent.characterID, subject: .opponent, color: state.myColor.opponent,
                                       detail: detail(for: state.myColor.opponent, state: state, missed: state.opponentMissedTurns),
                                       clock: isTurn(state.myColor.opponent, state: state) ? alkkagi : nil)
                 GamesAlkkagiBoardView(model: model, placingPlayer: state.phase == .placing ? state.myColor : nil)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(-1)
-                GamesAlkkagiPlayerRow(name: me.name ?? myPeer.displayName, userID: myPeer.id, avatarURL: myPeer.avatarURL,
-                                      characterID: me.characterID ?? myPeer.characterID, color: state.myColor,
+                GamesAlkkagiPlayerRow(name: me.name ?? myPeer.displayName, userID: myPeer.id,
+                                      characterID: me.characterID ?? myPeer.characterID, subject: .mine, color: state.myColor,
                                       detail: detail(for: state.myColor, state: state, missed: state.myMissedTurns),
                                       clock: isTurn(state.myColor, state: state) ? alkkagi : nil)
                 statusLine(alkkagi: alkkagi, state: state)
@@ -265,7 +265,7 @@ struct GamesAlkkagiWatchView: View {
         parts.append(watch.phase == .placing ? (ready ? AlkkagiPhoneText.readyDone : "숨겨 놓는 중")
                      : AlkkagiPhoneText.stonesLeft(AlkkagiPhoneText.remaining(watch.stones, player)))
         if missed > 0 { parts.append(AlkkagiPhoneText.missedLine(missed, of: watch.forfeitAfter)) }
-        return GamesAlkkagiPlayerRow(name: peer.displayName, userID: peer.id, avatarURL: peer.avatarURL, characterID: peer.characterID,
+        return GamesAlkkagiPlayerRow(name: peer.displayName, userID: peer.id, characterID: peer.characterID, subject: .player,
                                      color: player, detail: parts.joined(separator: " · "),
                                      clock: nil, deadlineMs: active ? watch.deadlineMs : nil, watchStore: alkkagi)
     }
@@ -273,12 +273,14 @@ struct GamesAlkkagiWatchView: View {
 
 // MARK: - 조각
 
-/// 한 사람 줄(아바타 · 이름 · 돌 색 · 남은 돌 · 넘긴 차례 · 차례면 남은 초).
+/// 한 사람 줄(착용 캐릭터 초상 + 돌 배지 · 이름 · 남은 돌 · 넘긴 차례 · 차례면 남은 초) — 판 위 선수는 무대라 캐릭터
+/// (12-06 #d_ZyQZSTg31DEm · 오목 · 뒤집기 · 체스 판 선수 카드와 같다). 표정은 무표정 · 근무 링 없음(J4).
 struct GamesAlkkagiPlayerRow: View {
     let name: String
     let userID: String
-    let avatarURL: String?
     let characterID: String?
+    /// 초상이 읽는 말(내 줄 '내 캐릭터' · 상대 '상대 캐릭터' · 관전 '선수 캐릭터').
+    let subject: CharacterPortrait.Subject
     let color: AlkkagiGame.Player
     let detail: String
     /// 내 판에서 이 사람 차례면 스토어(남은 초를 읽는다).
@@ -290,11 +292,7 @@ struct GamesAlkkagiPlayerRow: View {
     var body: some View {
         let active = clock != nil || deadlineMs != nil
         HStack(spacing: 10) {
-            ZStack(alignment: .bottomTrailing) {
-                PersonAvatar(name: name, colorSeed: userID, url: avatarURL.flatMap(URL.init(string:)), userID: userID, size: 32,
-                             characterHint: characterID)
-                GamesAlkkagiStoneMark(player: color).frame(width: 13, height: 13).offset(x: 3, y: 3)
-            }
+            CharacterPortrait(id: characterID, mood: .plain, size: 32, badge: .stone(isBlack: color == .black), subject: subject)
             VStack(alignment: .leading, spacing: 0) {
                 Text(AlkkagiPhoneText.displayName(name))
                     .font(.subheadline.weight(.semibold))

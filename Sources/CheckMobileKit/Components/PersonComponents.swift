@@ -130,7 +130,8 @@ package struct StatusDot: View {
     }
 }
 
-/// 다른 사람의 아바타: 사진 → 착용 캐릭터 → 이니셜 틴트 원(`AppUserAvatarFace`) + 오른쪽 아래 상태 점.
+/// 줄 얼굴(나 포함 — 12-06 #d_ZyQZSTg31DEm): 사진 → 착용 캐릭터 → 이니셜 틴트 원(`AppUserAvatarFace`) + 오른쪽 아래 상태 점.
+/// 무대 자리는 `CharacterPortrait`.
 ///
 /// - `userID`: 이 사람의 사용자 id — 환경값 `\.appUserCharacters` 에서 착용 캐릭터를 찾는 열쇠. **모든 호출부가 넘긴다**(기본값이 없는
 ///   이유 — 빠뜨리면 그 자리만 이니셜로 남는다). 사람이 아닌 자리(팀 줄 · 부품 견본)만 nil.

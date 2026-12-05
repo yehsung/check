@@ -278,7 +278,7 @@ struct GroupPersonRankRow: View {
     var body: some View {
         RankingsGroupRow(isMine: row.isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (12, 13)) {
             RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: 36)) {
-                RankingsFace(name: row.name, colorSeed: row.id, url: nil, userID: row.id, base: 36, me: nil)
+                RankingsFace(name: row.name, colorSeed: row.id, url: row.avatarURL, userID: row.id, base: 36, characterHint: row.character)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {

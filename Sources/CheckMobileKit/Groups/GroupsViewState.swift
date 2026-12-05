@@ -229,9 +229,13 @@ package struct GroupPersonRankRowState: Equatable, Identifiable, Sendable {
     package var status: Status?
     /// 〔1.0.23 · 덧붙임 1〕 서버 등수(`PersonRankRow.rank` — 동점이면 같은 등수). nil 이면(옛 서버 · 데모) 줄 자리 + 1(`displayRank`).
     package var rank: Int?
+    /// 〔1.0.24 얼굴 규칙 #d_ZyQZSTg31DEm〕 줄 얼굴 사진(서버 `avatar_url` — 빈 글자는 nil). 내 줄도 사진 먼저.
+    package var avatarURL: URL?
+    /// 줄이 실어 온 착용 캐릭터(사진이 없고 표가 이 사람을 모를 때 쓰는 힌트).
+    package var character: String?
 
     package init(id: String, name: String, seconds: Int, role: GroupCardState.Role = .member, isMe: Bool = false, status: Status? = nil,
-                 rank: Int? = nil) {
+                 rank: Int? = nil, avatarURL: URL? = nil, character: String? = nil) {
         self.id = id
         self.name = name
         self.seconds = seconds
@@ -239,6 +243,8 @@ package struct GroupPersonRankRowState: Equatable, Identifiable, Sendable {
         self.isMe = isMe
         self.status = status
         self.rank = rank
+        self.avatarURL = avatarURL
+        self.character = character
     }
 
     /// 화면에 쓰는 등수 — 서버 등수, 없으면 줄 자리 + 1. 그룹 화면 · 순위 탭 · 프로필이 같은 숫자를 쓴다.
@@ -305,12 +311,15 @@ package struct GroupJoinRequestState: Equatable, Identifiable, Sendable {
     package var userID: String
     package var name: String
     package var requestedAt: Date
+    /// 〔1.0.24〕 서버가 실어 주는 착용 캐릭터(그룹 밖이라 사진은 안 온다 — 힌트로 이니셜 깜박임만 막는다).
+    package var character: String?
 
-    package init(id: String, userID: String, name: String, requestedAt: Date) {
+    package init(id: String, userID: String, name: String, requestedAt: Date, character: String? = nil) {
         self.id = id
         self.userID = userID
         self.name = name
         self.requestedAt = requestedAt
+        self.character = character
     }
 }
 
@@ -341,14 +350,21 @@ package struct GroupMemberState: Equatable, Identifiable, Sendable {
     /// 센터 칩(서버가 줄 때만 — 소마 안에서만 준다, RG-01).
     package var center: String?
     package var isSuspended: Bool
+    /// 〔1.0.24 얼굴 규칙 #d_ZyQZSTg31DEm〕 줄 얼굴 사진(보드 `avatar_url` — 빈 글자는 nil). 나도 사진 먼저.
+    package var avatarURL: URL?
+    /// 보드가 실어 온 착용 캐릭터(사진이 없고 표가 이 사람을 모를 때 쓰는 힌트).
+    package var character: String?
 
-    package init(id: String, name: String, role: GroupCardState.Role = .member, isMe: Bool = false, center: String? = nil, isSuspended: Bool = false) {
+    package init(id: String, name: String, role: GroupCardState.Role = .member, isMe: Bool = false, center: String? = nil, isSuspended: Bool = false,
+                 avatarURL: URL? = nil, character: String? = nil) {
         self.id = id
         self.name = name
         self.role = role
         self.isMe = isMe
         self.center = center
         self.isSuspended = isSuspended
+        self.avatarURL = avatarURL
+        self.character = character
     }
 }
 

@@ -105,9 +105,6 @@ struct GamesMeIdentity {
         let name = rawName?.trimmingCharacters(in: .whitespacesAndNewlines)
         return GamesMeIdentity(name: (name?.isEmpty ?? true) ? nil : name, characterID: characterID, mood: mood)
     }
-
-    /// 공용 순위 행 얼굴(`RankRowFace`)에 넘길 짝.
-    var rankFace: (id: String?, mood: CharacterMood) { (characterID, mood) }
 }
 
 extension GomokuUser {
@@ -328,11 +325,13 @@ struct GamesLiveMatchRow: View {
 
     private var faces: some View {
         HStack(spacing: 8) {
-            PersonAvatar(name: live.a.displayName, colorSeed: live.a.id, url: live.a.avatarLink, userID: live.a.id, size: 30)
+            PersonAvatar(name: live.a.displayName, colorSeed: live.a.id, url: live.a.avatarLink, userID: live.a.id, size: 30,
+                         characterHint: live.a.characterID)
             Text("vs")
                 .font(.footnote)
                 .foregroundStyle(MobileTheme.label2)
-            PersonAvatar(name: live.b.displayName, colorSeed: live.b.id, url: live.b.avatarLink, userID: live.b.id, size: 30)
+            PersonAvatar(name: live.b.displayName, colorSeed: live.b.id, url: live.b.avatarLink, userID: live.b.id, size: 30,
+                         characterHint: live.b.characterID)
         }
         .accessibilityHidden(true)
     }

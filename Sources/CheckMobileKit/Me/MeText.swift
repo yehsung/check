@@ -790,9 +790,10 @@ package enum MeText {
     package static let avatarUploading = "올리는 중…"
     /// 사진과 캐릭터 중 무엇이 '나'로 쓰이는지(w14 비평 28).
     /// 사진이 없으면 다른 사람 화면의 내 아바타 자리에 착용 캐릭터가 선다(2026-09-20 — 기본 아바타 = 착용 캐릭터).
-    package static let avatarRoleNote = "사진과 별명은 메시지·순위에서 다른 사람에게 보여요. 사진이 없으면 착용 캐릭터가 대신 보여요."
-    package static let characterRoleTitle = "내 화면에는 캐릭터가 나와요"
-    package static let characterRoleNote = "지금·나 탭, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요."
+    /// 〔1.0.24 얼굴 규칙 #d_ZyQZSTg31DEm〕 "목록·대화는 누구든 사진, 크게 보이는 무대는 캐릭터" — 안드로이드 판 13 과 같은 글.
+    package static let avatarRoleNote = "사진과 별명은 목록·순위·대화에 나와요. 사진이 없거나 같은 그룹이 아닌 사람에게는 착용 캐릭터가 대신 보여요."
+    package static let characterRoleTitle = "크게 보이는 자리에는 캐릭터가 나와요"
+    package static let characterRoleNote = "지금 탭 카드·나 탭·프로필 위·게임 판, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요."
     /// 서버 쿨타임(7일). 맥 `WorkTimerStore.displayNameCooldownSeconds`.
     package static let displayNameCooldownSeconds: TimeInterval = 7 * 24 * 3600
 

@@ -140,7 +140,7 @@ struct GroupInviteSheet: View {
             } else {
                 ForEach(Array(home.requests.enumerated()), id: \.element.id) { index, request in
                     GroupRow(divider: index == home.requests.count - 1 ? .none : .inset(MobileTheme.cardPadding + 48)) {
-                        PersonAvatar(name: request.name, colorSeed: request.userID, userID: request.userID, size: 36)
+                        PersonAvatar(name: request.name, colorSeed: request.userID, userID: request.userID, size: 36, characterHint: request.character)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(request.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)
                             Text(MobileRelativeTime.text(for: request.requestedAt, now: now())).font(.caption).foregroundStyle(MobileTheme.label2)

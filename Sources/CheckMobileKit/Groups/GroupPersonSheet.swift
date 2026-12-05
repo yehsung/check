@@ -203,7 +203,7 @@ struct GroupPersonSheet: View {
     /// 얼굴 + 이름 + 꼬리표(역할 · 센터 · 집중 · 정지/차단).
     private func identity(_ state: GroupProfileState) -> some View {
         HStack(alignment: .center, spacing: MobileTheme.space3) {
-            PersonAvatar(name: state.name, colorSeed: key.userID, url: state.photoURL, userID: key.userID, size: 44)
+            PersonAvatar(name: state.name, colorSeed: key.userID, url: state.photoURL, userID: key.userID, size: 44, characterHint: state.characterID)
                 .accessibilityHidden(true)
             PersonName(state.name, center: state.center, chips: chips(state), font: MobileTheme.sectionTitle)
                 .accessibilityAddTraits(.isHeader)

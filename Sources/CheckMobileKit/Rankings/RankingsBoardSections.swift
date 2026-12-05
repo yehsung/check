@@ -111,7 +111,7 @@ struct RankingsLeagueRow: View {
     var body: some View {
         RankingsGroupRow(isMine: isMyTeam, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (12, 13)) {
             RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: 36)) {
-                RankingsFace(name: entry.name, colorSeed: entry.name, url: nil, userID: nil, base: 36, me: nil)
+                RankingsFace(name: entry.name, colorSeed: entry.name, url: nil, userID: nil, base: 36)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {
@@ -242,7 +242,6 @@ struct RankingsTokenSection: View {
                 }
                 let todayKey = store.todayKey
                 let top = entries.map(\.total).max() ?? 0
-                let me = (id: store.myCharacterID, mood: store.myCharacterMood)
                 InsetGroup {
                     ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                         let isMe = store.myUserID != nil && entry.userID == store.myUserID
@@ -250,7 +249,6 @@ struct RankingsTokenSection: View {
                             rank: index + 1,
                             entry: entry,
                             isMe: isMe,
-                            me: isMe ? me : nil,
                             showsPrivateChip: isMe && store.myTokenUsagePublic == false,
                             todayKey: isCurrent ? todayKey : nil,
                             barFraction: RankingsText.tokenBarFraction(total: entry.total, top: top),
@@ -337,7 +335,6 @@ struct RankingsTokenRow: View {
     let rank: Int
     let entry: TokenBoardEntry
     let isMe: Bool
-    let me: (id: String?, mood: CharacterMood)?
     let showsPrivateChip: Bool
     /// nil 이면 "오늘 +N" 을 그리지 않는다(지난 달).
     let todayKey: String?
@@ -349,7 +346,7 @@ struct RankingsTokenRow: View {
     var body: some View {
         RankingsGroupRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (12, 13)) {
             RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: 36)) {
-                RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: 36, me: me)
+                RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: 36)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {
@@ -482,7 +479,6 @@ struct RankingsMiniGameSection: View {
                 retry: { Task { await store.loadMiniGame() } }
             )
         } else {
-            let me = (id: store.myCharacterID, mood: store.myCharacterMood)
             InsetGroup {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     let isMe = store.myUserID != nil && entry.userID == store.myUserID
@@ -490,7 +486,6 @@ struct RankingsMiniGameSection: View {
                         rank: index + 1,
                         entry: entry,
                         isMe: isMe,
-                        me: isMe ? me : nil,
                         isLast: index == entries.count - 1,
                         metrics: metrics
                     )
@@ -514,7 +509,6 @@ struct RankingsMiniGameSection: View {
                 retry: { Task { await store.loadMiniGameAllTime() } }
             )
         } else {
-            let me = (id: store.myCharacterID, mood: store.myCharacterMood)
             InsetGroup {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     let isMe = store.myUserID != nil && entry.userID == store.myUserID
@@ -522,7 +516,6 @@ struct RankingsMiniGameSection: View {
                         rank: index + 1,
                         entry: entry.rankRowEntry,
                         isMe: isMe,
-                        me: isMe ? me : nil,
                         isLast: index == entries.count - 1,
                         metrics: metrics,
                         dateCaption: entry.dayCaption
@@ -642,7 +635,6 @@ struct RankingsMiniGameRow: View {
     let rank: Int
     let entry: MiniGameBoardEntry
     let isMe: Bool
-    let me: (id: String?, mood: CharacterMood)?
     let isLast: Bool
     let metrics: RankingsScaledMetrics
     /// [역대] 줄의 작은 날짜("9/13" — 그 점수를 처음 낸 날). [오늘] 은 nil.
@@ -652,7 +644,7 @@ struct RankingsMiniGameRow: View {
     var body: some View {
         RankingsGroupRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 30), minHeight: 48, verticalPadding: (7, 7)) {
             RankingsAdaptiveRow(rank: rank, alignment: .center) {
-                RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: 30, me: me)
+                RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: 30)
             } content: {
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) {

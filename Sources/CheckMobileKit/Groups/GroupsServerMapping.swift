@@ -79,13 +79,25 @@ package enum GroupsServerMapping {
     package static func member(_ member: GroupBoardMember, myUserID: String?) -> GroupMemberState {
         let isMe = member.userId == myUserID
         return GroupMemberState(id: member.userId, name: member.displayName ?? "", role: role(member.role),
-                                isMe: isMe, center: member.center, isSuspended: member.suspended && !isMe)
+                                isMe: isMe, center: member.center, isSuspended: member.suspended && !isMe,
+                                avatarURL: personPhotoURL(member.avatarUrl), character: nonEmpty(member.character))
+    }
+
+    /// 사람 사진 주소(서버 `avatar_url` 원문). 빈 글자 · 꼴이 틀린 글자는 nil — 사진 없음(착용 캐릭터로 넘어간다).
+    /// `GroupProfileRules` 의 프로필 아래 작은 얼굴과 같은 식이다.
+    package static func personPhotoURL(_ raw: String?) -> URL? {
+        raw.flatMap { $0.isEmpty ? nil : URL(string: $0) }
+    }
+
+    private static func nonEmpty(_ raw: String?) -> String? {
+        guard let raw, !raw.isEmpty else { return nil }
+        return raw
     }
 
     package static func request(_ request: GroupJoinRequest) -> GroupJoinRequestState? {
         guard let user = request.user else { return nil }
         return GroupJoinRequestState(id: request.requestId, userID: user.userId, name: user.displayName ?? "",
-                                     requestedAt: request.createdAt?.date ?? .distantPast)
+                                     requestedAt: request.createdAt?.date ?? .distantPast, character: nonEmpty(user.character))
     }
 
     /// 그룹 화면 상태. 보드 · 요청을 이번에 못 받았으면 앞 값(`previous`)을 지킨다 — 목록만 새로 읽을 때 멤버 줄이 비지 않게.
@@ -122,7 +134,9 @@ package enum GroupsServerMapping {
             let isMe = row.person.userId == myUserID
             return GroupPersonRankRowState(id: row.person.userId, name: row.person.displayName ?? member?.displayName ?? "",
                                            seconds: max(0, row.weekSeconds ?? 0), role: role(member?.role),
-                                           isMe: isMe, status: live ? status(member, now: now, isMe: isMe) : nil, rank: row.rank)
+                                           isMe: isMe, status: live ? status(member, now: now, isMe: isMe) : nil, rank: row.rank,
+                                           avatarURL: personPhotoURL(row.person.avatarUrl) ?? personPhotoURL(member?.avatarUrl),
+                                           character: nonEmpty(row.person.character) ?? nonEmpty(member?.character))
         }
     }
 

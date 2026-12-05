@@ -905,7 +905,7 @@ package final class NowStore {
     }
 
     /// 내 초상 표정 = 지금 근무 상태(내 카드 → 위젯 스냅숏 → 둘 다 모르면 링 없는 기본 얼굴).
-    /// 순위·게임·탭 막대가 같은 규칙을 쓴다(`GamesMeIdentity` · `RankingsStore.myCharacterMood`).
+    /// 게임 판·탭 막대가 같은 규칙을 쓴다(`GamesMeIdentity`). 순위 내 줄은 12-06부터 사진 먼저라 표정을 쓰지 않는다.
     package var displayedMood: CharacterMood {
         if let card = myCard(now: context.clock.now()) {
             return card.isWorking ? (card.isStale ? .lost : .working) : .off

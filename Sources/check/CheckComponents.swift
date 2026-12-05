@@ -262,8 +262,9 @@ struct TeamMemberRow: View {
     var onBeginEditName: (() -> Void)? = nil
     /// 상태 칩 글자를 바꿔 그린다(그룹 현황의 근무 비공개 줄 — '근무종료'라고 지어내지 않게). nil 이면 지금 칩. 맨 끝 인자다(위와 같은 이유).
     var presenceLabelOverride: String? = nil
-    /// 사람 프로필 카드 열기(2026-12-05). non-nil 이면 얼굴 **밖** 나머지(이름 · 상세줄 · 상태 칩)가 한 단추가 된다 — 내 줄의 얼굴은
-    /// 사진 고르기(`EditableAvatarView`)라 단추에 넣지 않는다. 그림은 1px 도 바뀌지 않는다(`PersonProfileCardTests` 가 잰다). 맨 끝 인자다(위와 같은 이유).
+    /// 사람 프로필 카드 열기(2026-12-05). non-nil 이면 **남의 줄은 줄 전체**(얼굴 · 이름 · 상세줄 · 상태 칩 · 목표 막대)가 한 단추가 된다(인계 3절 표 1행 —
+    /// 12-06 2차 검토 꼭-1: 얼굴이 단추 밖이라 얼굴을 눌러도 카드가 안 떴다). **내 줄**은 얼굴이 사진 고르기(`EditableAvatarView`)라 얼굴 밖 나머지만 단추다.
+    /// 그림은 1px 도 바뀌지 않는다(`PersonProfileCardTests` 가 잰다). 맨 끝 인자다(위와 같은 이유).
     var onOpenProfile: (() -> Void)? = nil
 
     // 아바타 칼럼(26) + 상단 HStack 간격(10). 목표 바를 텍스트 칼럼 시작점부터 그리도록 들여쓸 폭.
@@ -273,25 +274,46 @@ struct TeamMemberRow: View {
     @State private var isNameBadgeHovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 10) {
-                avatar
-                if let onOpenProfile {
-                    // `onTapGesture` 가 아니라 Button(.plain) — 키 창이 아닌 팝업의 첫 클릭도 닿는다(인계 6-4).
-                    Button(action: onOpenProfile) {
-                        detailColumn.contentShape(Rectangle())
+        if let onOpenProfile, !isMe {
+            // 남의 줄 — 얼굴 · 이름 · 목표 막대까지 줄 전체가 한 단추(다른 네 입구처럼 얼굴을 눌러도 뜬다).
+            // `onTapGesture` 가 아니라 Button(.plain) — 키 창이 아닌 팝업의 첫 클릭도 닿는다(인계 6-4).
+            Button(action: onOpenProfile) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 10) {
+                        avatar
+                        detailColumn
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(PersonProfileCopy.openProfile(name))
-                } else {
-                    detailColumn
+                    goalBarRow
                 }
+                .contentShape(Rectangle())
             }
-            if let goalFraction {
-                // 바는 아바타가 아니라 텍스트 칼럼 시작점부터 행 우측 끝까지. 위치가 "이 팀원의 진행률"임을 말한다.
-                GoalBar(fraction: goalFraction)
-                    .padding(.leading, Self.textColumnInset)
+            .buttonStyle(.plain)
+            .accessibilityHint(PersonProfileCopy.openProfile(name))
+        } else {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 10) {
+                    avatar
+                    if let onOpenProfile {
+                        // 내 줄 — 얼굴은 사진 고르기라 단추 밖, 나머지만 단추.
+                        Button(action: onOpenProfile) {
+                            detailColumn.contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(PersonProfileCopy.openProfile(name))
+                    } else {
+                        detailColumn
+                    }
+                }
+                goalBarRow
             }
+        }
+    }
+
+    /// 목표 막대 줄(없으면 비움). 바는 아바타가 아니라 텍스트 칼럼 시작점부터 행 우측 끝까지 — 위치가 "이 팀원의 진행률"임을 말한다.
+    @ViewBuilder private var goalBarRow: some View {
+        if let goalFraction {
+            GoalBar(fraction: goalFraction)
+                .padding(.leading, Self.textColumnInset)
         }
     }
 

@@ -351,8 +351,11 @@ extension WorkTimerStore {
 
     /// 받기 시도 하나의 끝 — 같은 사람 · 같은 그룹인데 그 사이 보드를 받지 못했으면(실패 · 과부하 쉬기 · 백오프 · 426) '받기 끊김'을 적는다.
     /// 30초 박자(`workTickIfPossible`) · 팝업 즉시 새로고침(`refreshTeamStatusOnDemand`) · 지금 길(`refreshTeamStatus`)이 `defer` 로 부른다.
+    /// **취소는 끊김이 아니다**(팝업을 열자마자 닫으면 `.task` 가 취소된다 — 그걸 적으면 다시 열 때 동료가 '연결 끊김'으로 깜박인다, 12-06 2차 검토 권장-1).
+    /// `defer` 는 같은 작업 안에서 돌아 `Task.isCancelled` 가 그 시도의 취소를 안다.
     func endGroupBoardAttempt(_ attempt: GroupBoardAttempt?) {
-        guard let attempt, attempt.generation == sessionGeneration, attempt.teamID == currentTeamID,
+        guard !Task.isCancelled,
+              let attempt, attempt.generation == sessionGeneration, attempt.teamID == currentTeamID,
               attempt.serial == groupBoardReceiptSerial, groupBoardReceivedAt != nil else { return }
         groupBoardMissedAt = clock()
     }

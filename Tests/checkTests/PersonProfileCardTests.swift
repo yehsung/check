@@ -659,6 +659,54 @@ struct PersonProfileStoreTests {
         #expect(store.groupBoardReceivedAt == nil && store.groupBoardMissedAt == nil)
     }
 
+    @Test("홈 줄 — 팝업을 열자마자 닫아 열 때 받기가 취소돼도 '받기 끊김'으로 적지 않는다(다시 열 때 동료가 '연결 끊김'으로 깜박이지 않는다, 12-06 2차 검토 권장-1)")
+    func cancelledFetchIsNotAMiss() async throws {
+        // 열 때 받기(.task)가 서버에 닿은 사이 팝업이 닫힌다 — 가짜 서버가 받기 요청을 받는 순간 그 작업을 취소하고, 보드 없이 끝낸다.
+        final class Closer: @unchecked Sendable {
+            private let lock = NSLock()
+            private var task: Task<Void, Never>?
+            func arm(_ task: Task<Void, Never>) { lock.withLock { self.task = task } }
+            func fire() { lock.withLock { task?.cancel() } }
+        }
+        let closer = Closer()
+        let base = PP.handler(directory: PP.standardDirectory)
+        let store = groupScreenStore("profile-quick-close", bootstrap: F.bootstrap(teamChat: true)) { call, index in
+            if call.rpc == "work_tick_v2" || call.rpc == "team_status_board" {
+                closer.fire()
+                return GroupStoreStubProtocol.Reply(status: 500, body: #"{"message":"closed"}"#)
+            }
+            return base(call, index)
+        }
+        defer { stop(store) }
+        // 보드는 PP.now 에 받았다(시계를 먼저 맞추고 넣는다) — 팝업을 연 것은 받은 지 200초.
+        var clockNow = PP.now
+        store.clock = { clockNow }
+        groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
+        #expect(store.groupBoardReceivedAt == PP.now)
+        clockNow = PP.now.addingTimeInterval(200)
+        let minji = try #require(store.teamMembers.first { $0.id == F.minji })
+        func chip(_ now: Date) -> Int { store.teamMembers.filter { store.displayPresence(of: $0, now: now) == .activeWorking }.count }
+        #expect(chip(clockNow) == 2)
+        let quick = Task { await store.refreshTeamStatusOnDemand() }
+        closer.arm(quick)
+        await quick.value
+        #expect(quick.isCancelled, "받기 작업이 취소되지 않았다(시험 전제)")
+        #expect(GroupStoreStubProtocol.rpcs(host: "profile-quick-close").contains { $0 == "work_tick_v2" || $0 == "team_status_board" },
+                "받기 요청이 나가지 않았다(시험 전제)")
+        #expect(store.groupBoardReceivedAt == PP.now, "취소된 받기가 보드를 받았다(시험 전제)")
+        #expect(store.groupBoardMissedAt == nil, "취소된 받기를 '받기 끊김'으로 적었다")
+        // 다시 연다 — 받은 지 201초, 열 때 받기가 닿기 전에도 근무 중 그대로 · 칩 수 그대로.
+        clockNow = PP.now.addingTimeInterval(201)
+        #expect(store.displayPresence(of: minji, now: clockNow) == .activeWorking, "다시 열자 근무 중인 동료가 '연결 끊김'으로 깜박였다")
+        #expect(chip(clockNow) == 2)
+        // 대조군 — 취소가 아닌 실패(같은 가게 · 같은 길 · 같은 500)는 지금처럼 적는다.
+        let faults = PP.Faults()
+        faults.fail("work_tick_v2", "team_status_board")
+        GroupStoreStubProtocol.register(host: "profile-quick-close", handler: PP.handler(directory: PP.standardDirectory, faults: faults))
+        await store.refreshTeamStatusOnDemand()
+        #expect(store.groupBoardMissedAt == clockNow, "취소가 아닌 실패도 적지 않게 됐다")
+    }
+
     @Test("대화방 옛 글 얼굴 — 고른 그룹을 나갔지만 다른 그룹을 함께 쓰는 사람은 그 그룹 기준 · 기준 보드가 왔는데 그 사람 줄이 없으면 근무 칸을 뺀다('불러오는 중'에 멈추지 않는다, 12-06 검토 H-2)")
     func chatFaceOfLeaverDoesNotHang() async throws {
         // 서준: 아잉 스터디(고른 그룹)를 나갔고 코테 모임을 함께 쓴다(목록 team_ids=[B]). 낯선이: 목록은 아직 아잉 스터디라는데 보드에 줄이 없다.
@@ -1449,7 +1497,17 @@ struct PersonProfileSourceContractTests {
         #expect(menu.contains("onOpenProfile: onOpenProfile.map { open in { open(entry) } }"), "콕 목록 줄")
         #expect(wired(menu, after: "if let onOpenProfile {", within: 80, ["Button(action: onOpenProfile)"]), "콕 목록 줄의 얼굴 · 이름 단추")
         let components = try Self.source("CheckComponents.swift")
-        #expect(wired(components, after: "if let onOpenProfile {", within: 80, ["Button(action: onOpenProfile)"]), "홈 줄의 얼굴 · 이름 단추")
+        #expect(wired(components, after: "if let onOpenProfile {", within: 80, ["Button(action: onOpenProfile)"]), "홈 줄(내 줄)의 이름 단추")
+        // 홈 줄 — 남의 줄은 얼굴 · 이름 · 목표 막대까지 한 단추 안이다(12-06 2차 검토 꼭-1: 얼굴이 단추 밖이라 얼굴을 눌러도 안 떴다).
+        let memberRow = try #require(components.range(of: "struct TeamMemberRow"))
+        let memberRowEnd = components.range(of: "\nstruct ", range: memberRow.upperBound..<components.endIndex)?.lowerBound ?? components.endIndex
+        let memberRowText = components[memberRow.lowerBound..<memberRowEnd]
+        let otherBranch = try #require(memberRowText.range(of: "if let onOpenProfile, !isMe {"), "홈 줄에 '남의 줄은 줄 전체가 단추' 갈래가 없다")
+        let otherButton = try #require(memberRowText.range(of: "Button(action: onOpenProfile) {", range: otherBranch.upperBound..<memberRowText.endIndex))
+        let otherStyle = try #require(memberRowText.range(of: ".buttonStyle(.plain)", range: otherButton.upperBound..<memberRowText.endIndex))
+        let otherLabel = memberRowText[otherButton.upperBound..<otherStyle.lowerBound]
+        #expect(otherLabel.contains("avatar") && otherLabel.contains("detailColumn") && otherLabel.contains("goalBarRow"),
+                "홈 줄 — 남의 얼굴 · 이름 · 목표 막대 가운데 단추 밖에 있는 것이 있다(얼굴을 눌러도 카드가 안 뜬다)")
         let group = try Self.source("CheckGroupScreens.swift")
         #expect(wired(group, after: "Button {", ["store.openPersonProfile(", "userID: member.userId, at: .screen(store.personProfileCurrentGroupReturn)"]), "명단")
         let chat = try Self.source("CheckGroupChatView.swift")

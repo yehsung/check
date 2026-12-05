@@ -210,11 +210,19 @@ private struct GroupLeagueSubtitle: View {
 struct GroupPersonRankingSection: View {
     let groups: GroupsStore
     let groupID: String
+    /// 〔1.0.23〕 줄 → 사람 프로필([메시지 보내기] · 차단).
+    var router: MobileRouter?
+    var messages: MessagesStore?
+    var now: (() -> Date)?
+    @State private var profile: PersonProfileKey?
     private let metrics = RankingsScaledMetrics()
 
     var body: some View {
         content
             .task(id: "\(groupID)#\(groups.personWeeksAgo)") { groups.needs(.rankings) }
+            .sheet(item: $profile) { key in
+                if let router, let now { GroupPersonSheet(groups: groups, key: key, messages: messages, router: router, now: now) }
+            }
     }
 
     @ViewBuilder
@@ -231,7 +239,11 @@ struct GroupPersonRankingSection: View {
             } else {
                 InsetGroup {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        GroupPersonRankRow(rank: index + 1, row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
+                        // 지난 주를 보고 있어도 프로필 타일은 이번 주다(지난 주 줄의 나간 사람이면 프로필이 연 그룹을 다시 고른다).
+                        GroupPersonRankRow(rank: row.displayRank(index: index), row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
+                            .profileTap(router == nil || now == nil ? nil : {
+                                profile = PersonProfileKey(userID: row.id, fallbackName: row.name, groupID: groupID, origin: .rankings, isMe: row.isMe)
+                            })
                     }
                 }
             }

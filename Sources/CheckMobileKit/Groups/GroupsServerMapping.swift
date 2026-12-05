@@ -113,7 +113,7 @@ package enum GroupsServerMapping {
             let isMe = row.person.userId == myUserID
             return GroupPersonRankRowState(id: row.person.userId, name: row.person.displayName ?? member?.displayName ?? "",
                                            seconds: max(0, row.weekSeconds ?? 0), role: role(member?.role),
-                                           isMe: isMe, status: live ? status(member, now: now, isMe: isMe) : nil)
+                                           isMe: isMe, status: live ? status(member, now: now, isMe: isMe) : nil, rank: row.rank)
         }
     }
 

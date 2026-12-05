@@ -55,8 +55,8 @@ struct GroupHomeView: View {
     var messages: MessagesStore?
 
     @State private var showsInvite = false
-    /// 순위 줄을 눌러 연 사람 시트(내 줄은 열지 않는다).
-    @State private var person: GroupPersonRankRowState?
+    /// 순위 줄을 눌러 연 사람 프로필(〔1.0.23〕 내 줄도 — 내 프로필).
+    @State private var person: PersonProfileKey?
     @State private var showsGoal = false
     @State private var didAutoOpen = false
     @State private var wasLoaded = false
@@ -88,12 +88,20 @@ struct GroupHomeView: View {
         }
         .sheet(isPresented: $showsInvite) { GroupInviteSheet(groups: groups, groupID: groupID, now: now) }
         .sheet(isPresented: $showsGoal) { GroupGoalSheet(groups: groups, groupID: groupID) }
-        .sheet(item: $person) { row in GroupPersonSheet(groups: groups, name: row.name, userID: row.id, messages: messages, router: router) }
+        .sheet(item: $person) { key in GroupPersonSheet(groups: groups, key: key, messages: messages, router: router, now: now) }
         #if DEBUG
         .task {
             guard let id = MobileDemoGroups.openPerson() else { return }
             try? await Task.sleep(for: .milliseconds(600))
-            person = groups.personRows(groupID, weeksAgo: 0).first { $0.id == id && !$0.isMe }
+            // 순위 줄에 있으면 그 줄로, 없으면(정지된 사람 등) 멤버 줄로 — 같은 사람의 새 프로필을 연다.
+            if let row = groups.personRows(groupID, weeksAgo: 0).first(where: { $0.id == id }) {
+                person = profileKey(row)
+            } else if let member = groups.home(groupID)?.members.first(where: { $0.id == id }) {
+                person = PersonProfileKey(userID: member.id, fallbackName: member.name, groupID: groupID, origin: .members, isMe: member.isMe)
+            } else if let member = groups.boardMember(groupID, userID: id) {
+                // 보드에만 있는 사람(근무 숨김 데모 줄 등).
+                person = PersonProfileKey(userID: id, fallbackName: member.displayName ?? id, groupID: groupID, origin: .groupHome)
+            }
         }
         #endif
         .task(id: groupID) { groups.needs(.detail(groupID: groupID)) }
@@ -225,25 +233,30 @@ struct GroupHomeView: View {
             let top = rows.first(where: { showWork || !$0.isMe })?.seconds ?? 0
             InsetGroup {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                    if row.isMe && !showWork {
-                        // 근무 보이기를 끈 나 — 서버는 내 줄을 늘 주지만 숫자 대신 회색 한 줄(PR-02 ◇).
-                        GroupRow(divider: index == rows.count - 1 ? .none : .inset(MobileTheme.cardPadding)) {
-                            PersonAvatar(name: row.name, colorSeed: row.id, userID: row.id, size: 36)
-                            Text("\(GroupsText.meChip) · \(GroupsText.myRowHidden)").font(.subheadline).foregroundStyle(MobileTheme.label2)
-                            Spacer(minLength: 0)
+                    // 〔1.0.23〕 모든 줄이 프로필 입구다(내 줄 두 모양 → 내 프로필).
+                    Group {
+                        if row.isMe && !showWork {
+                            // 근무 보이기를 끈 나 — 서버는 내 줄을 늘 주지만 숫자 대신 회색 한 줄(PR-02 ◇).
+                            GroupRow(divider: index == rows.count - 1 ? .none : .inset(MobileTheme.cardPadding)) {
+                                PersonAvatar(name: row.name, colorSeed: row.id, userID: row.id, size: 36)
+                                Text("\(GroupsText.meChip) · \(GroupsText.myRowHidden)").font(.subheadline).foregroundStyle(MobileTheme.label2)
+                                Spacer(minLength: 0)
+                            }
+                        } else {
+                            GroupPersonRankRow(rank: row.displayRank(index: index), row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
                         }
-                    } else if row.isMe {
-                        GroupPersonRankRow(rank: index + 1, row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
-                    } else {
-                        Button { person = row } label: {
-                            GroupPersonRankRow(rank: index + 1, row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
                     }
+                    .profileTap { person = profileKey(row) }
                 }
             }
         }
+    }
+}
+
+extension GroupHomeView {
+    /// 순위 줄 → 프로필 열쇠(연 그룹 = 이 그룹).
+    fileprivate func profileKey(_ row: GroupPersonRankRowState) -> PersonProfileKey {
+        PersonProfileKey(userID: row.id, fallbackName: row.name, groupID: groupID, origin: .groupHome, isMe: row.isMe)
     }
 }
 
@@ -524,8 +537,14 @@ struct GroupMembersView: View {
     let groupID: String
     /// '그룹장 넘기기'로 왔다 — 줄을 누르면 넘기기 확인.
     let picksNewOwner: Bool
+    /// 앱 시계(프로필의 '…째' · 오늘 · 이번 주).
+    let now: () -> Date
+    /// 프로필의 차단 · 차단 여부(메시지 스토어가 차단 관계를 쥔다).
+    var messages: MessagesStore?
 
     @State private var pendingKick: GroupMemberState?
+    /// 〔1.0.23〕 줄을 눌러 연 프로필.
+    @State private var profile: PersonProfileKey?
     @State private var pendingTransfer: GroupMemberState?
     @Environment(\.dismiss) private var dismiss
 
@@ -573,6 +592,7 @@ struct GroupMembersView: View {
         } message: {
             Text(GroupsText.transferBody)
         }
+        .sheet(item: $profile) { key in GroupPersonSheet(groups: groups, key: key, messages: messages, router: router, now: now) }
         .groupToast(groups)
     }
 
@@ -580,15 +600,22 @@ struct GroupMembersView: View {
         let actions = GroupsRules.memberActions(viewer: card, target: member)
         let picks = picksNewOwner && actions.contains(.transferOwner)
         return GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding + 48), isHighlighted: member.isMe) {
-            PersonAvatar(name: member.name, colorSeed: member.id, userID: member.id, size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                PersonName(member.name, center: member.center, isMe: member.isMe,
-                           chips: GroupsRules.roleBadge(member.role).map { [.accent($0)] } ?? [], onTint: member.isMe)
-                if member.isSuspended {
-                    Text(GroupsText.suspendedMember).font(.caption).foregroundStyle(MobileTheme.label2)
+            // 〔1.0.23〕 얼굴 + 이름 칸이 프로필 입구다. ⋯ 메뉴는 이 단추 밖에 둔다(누름이 겹치지 않게). 넘기기 모드에서는 줄 누름을 끈다 —
+            // 넘기기 확인 대신 프로필이 뜨면 안 된다.
+            HStack(spacing: MobileTheme.space3) {
+                PersonAvatar(name: member.name, colorSeed: member.id, userID: member.id, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    PersonName(member.name, center: member.center, isMe: member.isMe,
+                               chips: GroupsRules.roleBadge(member.role).map { [.accent($0)] } ?? [], onTint: member.isMe)
+                    if member.isSuspended {
+                        Text(GroupsText.suspendedMember).font(.caption).foregroundStyle(MobileTheme.label2)
+                    }
                 }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .profileTap(picksNewOwner ? nil : {
+                profile = PersonProfileKey(userID: member.id, fallbackName: member.name, groupID: groupID, origin: .members, isMe: member.isMe)
+            })
             if picks {
                 Button(GroupsText.transferButton) { pendingTransfer = member }
                     .buttonStyle(AingButtonStyle(.tinted, size: .sm))

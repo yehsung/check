@@ -263,6 +263,9 @@ struct V1023RecentThreadsTests {
         let ids = h.store.conversationMessages(for: Self.old).map(\.id)
         #expect(ids == ["old-1", "old-2"], "\(ids)")
         #expect(h.store.conversationItems(for: Self.old).contains { $0.id == "old-2" })
+        // 전체 스위트 부하에서는 배지 셈이 늦게 닿아 0 으로 읽혔다(12-05 실측 → 0, 단독 3/3 초록). 0 인 동안만 기다리고 값은 그대로 잰다
+        // (지난 쪽 받은 말을 안 읽음으로 세면 2 라 여전히 빨강이다).
+        _ = await baseWaitUntil { h.store.badgeCount > 0 }
         #expect(h.store.badgeCount == 1, "지난 쪽의 받은 말이 안 읽음으로 셌다")
         h.store.conversationDidDisappear(token: token)
         h.expectNoForbiddenCalls()

@@ -38,6 +38,10 @@ struct MessagesConversationView: View {
     @State private var lastContainerHeight: Double = 0
     @State private var showsBlockConfirm = false
     @State private var reportTarget: MessagesReportTarget?
+    /// 〔1.0.23〕 머리 얼굴 · 이름표를 눌러 연 사람 프로필.
+    @State private var profile: PersonProfileKey?
+    /// 프로필에서 차단했다 — 프로필이 다 닫힌 뒤 이 대화도 빠져나온다(대화 화면의 차단과 같게).
+    @State private var blockedFromProfile = false
 
     private static let bottomAnchorID = "messages-bottom-anchor"
     /// 크게 보는 사진(폰 1.0.19).
@@ -177,6 +181,7 @@ struct MessagesConversationView: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 MessagesConversationNameplate(header: header, presence: presence, statusMessage: statusMessage, isFocused: peerFocused)
+                    .profileTap(profileOpener(header))
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 MessagesComposerView(store: store, peerID: peerID)
@@ -206,6 +211,7 @@ struct MessagesConversationView: View {
                             .frame(width: MessagesConversationNameplate.avatarSize, height: MessagesConversationNameplate.avatarSize)
                     }
                 }
+                .profileTap(profileOpener(header))
                 .accessibilityHidden(true)
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -231,6 +237,14 @@ struct MessagesConversationView: View {
                 },
                 onClose: { reportTarget = nil }
             )
+        }
+        .sheet(item: $profile, onDismiss: {
+            if blockedFromProfile { dismiss() }
+        }) { key in
+            if let groups = store.context.links.groups {
+                GroupPersonSheet(groups: groups, key: key, messages: store, router: store.context.router, now: { store.context.clock.now() },
+                                 onBlocked: { blockedFromProfile = true })
+            }
         }
         // 사진 크게 보기(폰 1.0.19) · 고른 사진 미리 보기(보내기 전 — 보내는 중엔 밀어 닫기를 막는다).
         .fullScreenCover(item: $photoViewer) { photo in
@@ -267,6 +281,14 @@ struct MessagesConversationView: View {
         }
         .tint(MobileTheme.label)
         .accessibilityLabel(Text(BlockReportText.menuAccessibilityLabel))
+    }
+
+    /// 〔1.0.23〕 머리 얼굴 · 이름표 → 사람 프로필(연 그룹 = 고른 그룹이 겹치면 그것, 아니면 겹치는 첫 그룹 — 없으면 '같은 그룹 아님').
+    /// 그룹 화면 문이 닫혔거나 이름을 모르면 nil — 지금 모습 그대로 눌리지 않는다.
+    private func profileOpener(_ header: MessagesConversationHeader) -> (() -> Void)? {
+        guard header.avatarName != nil, store.context.links.groups?.isVisible == true else { return nil }
+        let name = store.peerName(for: peerID) ?? header.title
+        return { profile = PersonProfileKey(userID: peerID, fallbackName: name, groupID: nil, origin: .conversation) }
     }
 
     /// 시트·신고에 싣는 상대 이름(모르면 대화 머리 글자와 같은 폴백).

@@ -375,7 +375,9 @@ import Testing
         #expect(!tab.contains("teamRoster(now:"))
     }
 
-    @Test("명단 화면: 쓰는 일 · 말 거는 입구 · 주기 조회가 없다")
+    /// 〔1.0.23〕 줄을 누르면 사람 프로필이 뜬다 — 대화는 프로필의 [메시지 보내기]로만 간다(프로필이 차단한 사람을 거른다).
+    /// 그래서 이 파일에는 여전히 말 거는 길(`.message(peerID` · `router.open`)이 없다.
+    @Test("명단 화면: 쓰는 일 · 주기 조회가 없고 · 말은 프로필을 거쳐서만 건다")
     func screenIsReadOnly() throws {
         let screen = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTeamRosterScreen.swift")
         #expect(screen.contains("store.teamRoster(now: now)"))

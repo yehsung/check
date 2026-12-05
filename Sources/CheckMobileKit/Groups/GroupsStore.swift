@@ -142,6 +142,17 @@ package final class GroupsStore {
     // 그룹 화면 · 설정 · 초대 · 내 그룹(명세 3·4·5·8·9). 넘김 뒤 team_mine · team_status_board · team_requests 가 채운다.
     /// 그룹 id → 화면 상태(카드에 없는 것만).
     package private(set) var homes: [String: GroupHomeState] = [:]
+    /// 〔1.0.23 · 사람 프로필〕 받아 둔 그룹 현황(`team_status_board` — `GroupsSync.applyDetail` · 데모가 `applyBoard` 로 넣는다).
+    /// 프로필만 읽는다(사진 · 캐릭터 · 상태 메시지 · 근무 칸). 내가 든 그룹 것뿐이라 보이는 범위가 넓어지지 않는다.
+    /// 비우는 자리 셋: 목록에서 빠짐(`apply(items:cards:)` — 켜기 되돌림의 빈 목록 포함) · 나감 · 해산(`removeGroup`) · 로그아웃(`reset`).
+    package private(set) var boards: [String: GroupBoard] = [:]
+    /// 〔1.0.23 · 덧붙임 2절〕 그 현황을 받은 시각(앱 시계 — 서버 `now` 가 아니다: 기기 시계가 어긋나도 '받은 뒤 흐른 시간'이 맞게).
+    /// 프로필은 60초보다 오래됐으면 다시 받는다(낡은 보드에 흐른 시간을 더해 근무를 부풀리지 않게).
+    package private(set) var boardFetchedAt: [String: Date] = [:]
+    /// 현황 받기가 떠 있는 그룹(겹쳐 부르지 않는다 · 받는 동안 이전 값을 그대로 둔다).
+    package private(set) var boardFetching: Set<String> = []
+    /// 그룹 → 마지막 현황 받기가 실패한 시각(성공하면 지운다). 프로필은 **연 뒤의 실패만** 센다(덧붙임 7 · 그 전 깃발은 세지 않는다).
+    package private(set) var boardFailedAt: [String: Date] = [:]
     /// 내가 보내 승인을 기다리는 요청(`team_mine.requests_out`).
     package private(set) var outgoingRequests: [GroupOutgoingRequestState] = []
     /// 한 사람이 들 수 있는 그룹 수(`limits.teams_max` — GR-01).
@@ -301,6 +312,10 @@ package final class GroupsStore {
         self.cards = Dictionary(cards.map { ($0.groupID, $0) }, uniquingKeysWith: { _, new in new })
         let ids = Set(items.map(\.id))
         homes = homes.filter { ids.contains($0.key) }
+        boards = boards.filter { ids.contains($0.key) }
+        boardFetchedAt = boardFetchedAt.filter { ids.contains($0.key) }
+        boardFailedAt = boardFailedAt.filter { ids.contains($0.key) }
+        boardFetching = boardFetching.filter { ids.contains($0) }
         // 승인 푸시로 연 그룹이 이제 목록에 들어왔으면 그 그룹을 고른다(한 번만).
         let wanted = pendingSelectID.flatMap { id in items.contains(where: { $0.id == id }) ? id : nil }
         if wanted != nil { pendingSelectID = nil }
@@ -547,6 +562,10 @@ package final class GroupsStore {
         leagueWeeksAgo = 0
         personRanking = [:]
         personWeeksAgo = 0
+        boards = [:]
+        boardFetchedAt = [:]
+        boardFailedAt = [:]
+        boardFetching = []
         globalRankOpen = false
         rankSwitches = nil
         rankSwitchesUnavailable = false
@@ -626,6 +645,37 @@ package final class GroupsStore {
     /// 그룹 화면 '이번 주 순위'는 순위 탭의 주 넘기기와 상관없이 늘 이번 주다.
     package func personRows(_ groupID: String, weeksAgo: Int) -> [GroupPersonRankRowState] {
         GroupsRules.sortedPeople(personRanking[Self.personKey(groupID, weeksAgo)] ?? [])
+    }
+
+    /// 그 주 사람별 순위를 받아 두었나(빈 줄과 '아직 안 받음'을 가른다 — 프로필이 받기를 한 번 부탁할지 정한다).
+    package func hasPersonRows(_ groupID: String, weeksAgo: Int) -> Bool {
+        personRanking[Self.personKey(groupID, weeksAgo)] != nil
+    }
+
+    /// 〔1.0.23 · 사람 프로필〕 그룹 현황 한 장을 넣는다(`at` = 받은 시각, 앱 시계). 들지 않은 그룹 · ok 가 아닌 답은 버린다.
+    package func applyBoard(_ groupID: String, _ board: GroupBoard, at: Date) {
+        guard items.contains(where: { $0.id == groupID }), board.status == nil || board.status == .ok else { return }
+        boards[groupID] = board
+        boardFetchedAt[groupID] = at
+        boardFailedAt[groupID] = nil
+    }
+
+    /// 현황 받기를 시작했다(`GroupsSync.refreshDetail`).
+    package func boardFetchStarted(_ groupID: String) {
+        guard items.contains(where: { $0.id == groupID }) else { return }
+        boardFetching.insert(groupID)
+    }
+
+    /// 현황 받기가 끝났다. `failedAt` 이 있으면 실패(답이 없거나 ok 가 아니다) — 받아 둔 현황은 지우지 않는다.
+    package func boardFetchFinished(_ groupID: String, failedAt: Date?) {
+        boardFetching.remove(groupID)
+        guard let failedAt, items.contains(where: { $0.id == groupID }) else { return }
+        boardFailedAt[groupID] = failedAt
+    }
+
+    /// 받아 둔 현황에서 한 사람의 줄.
+    package func boardMember(_ groupID: String, userID: String) -> GroupBoardMember? {
+        boards[groupID]?.members?.first { $0.userId == userID }
     }
 
     /// ‹ › — delta -1 = 한 주 앞으로(과거), +1 = 뒤로(이번 주 쪽). 이번 주 ~ 6주 전 밖으로는 안 간다.
@@ -1067,6 +1117,10 @@ extension GroupsStore {
         items.removeAll { $0.id == groupID }
         cards[groupID] = nil
         homes[groupID] = nil
+        boards[groupID] = nil
+        boardFetchedAt[groupID] = nil
+        boardFailedAt[groupID] = nil
+        boardFetching.remove(groupID)
         chatRows.removeAll { $0.id == groupID }
         roomMessages[groupID] = nil
         for key in personRanking.keys where key.hasPrefix(groupID + "#") { personRanking[key] = nil }

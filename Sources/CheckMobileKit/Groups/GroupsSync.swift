@@ -238,6 +238,8 @@ package final class GroupsSync {
     /// 한 그룹의 현황 · 이번 주 사람별 순위 · (관리자면) 가입 요청.
     package func refreshDetail(_ groupID: String) async {
         guard groups.isVisible, let summary = summaries.first(where: { $0.teamId == groupID }) else { return }
+        // 〔1.0.23 · 덧붙임 2절 · 7〕 프로필이 '받는 중' · '불러오지 못했어요'를 가른다(받아 둔 현황은 실패해도 그대로 둔다).
+        groups.boardFetchStarted(groupID)
         let board = await call { service, session in try await service.fetchGroupBoard(accessToken: session.accessToken, teamID: groupID) } ?? nil
         let ranking = await call { service, session in
             try await service.fetchPersonRanking(accessToken: session.accessToken, teamID: groupID, weekOffset: 0)
@@ -249,6 +251,8 @@ package final class GroupsSync {
             pending = list.map { ($0.items ?? []).compactMap(GroupsServerMapping.request) }
         }
         applyDetail(groupID, board: board, ranking: ranking, requests: pending)
+        let received = board.map { $0.status == nil || $0.status == .ok } ?? false
+        groups.boardFetchFinished(groupID, failedAt: received ? nil : context.clock.now())
     }
 
     /// 현황 한 장을 화면에 놓는다(시험이 바로 부른다). 받은 것만 바꾼다.
@@ -257,6 +261,8 @@ package final class GroupsSync {
         let me = context.session.userID
         if let board, board.status == nil || board.status == .ok {
             boards[groupID] = board
+            // 〔1.0.23 · 사람 프로필〕 화면이 보는 스토어에도 둔다(사진 · 상태 메시지 · 근무 칸 — 이 칸들은 다른 화면 상태에 없다).
+            groups.applyBoard(groupID, board, at: context.clock.now())
             // 〔WP-22〕 고른 그룹(없으면 첫 그룹)의 현황은 지금 탭 명단으로도 넘긴다 — 메시지 근무 판 · 위젯이 정지된 그룹원을 근무 중으로 세지 않게.
             if groupID == (groups.selectedID ?? summaries.first?.teamId) {
                 let boardNow = board.now?.date

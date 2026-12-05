@@ -51,6 +51,9 @@ package final class NowStore {
     package private(set) var hasFinishedRefreshAttempt = false
     package private(set) var directory: [PokeDirectoryRow] = []
     package private(set) var hasLoadedDirectory = false
+    /// 〔1.0.23 · 사람 프로필 덧붙임 8〕 디렉터리만 받기(`loadDirectory`)가 떠 있다 / 마지막으로 실패한 시각(앱 시계 — 프로필은 연 뒤의 실패만 센다).
+    package private(set) var isLoadingDirectory = false
+    package private(set) var directoryFailedAt: Date?
     package private(set) var isRefreshing = false
     /// 한 줄 안내(불러오기 실패). 받아 둔 값은 지우지 않는다.
     package private(set) var notice: String?
@@ -223,6 +226,8 @@ package final class NowStore {
         hasFinishedRefreshAttempt = false
         directory = []
         hasLoadedDirectory = false
+        isLoadingDirectory = false
+        directoryFailedAt = nil
         isRefreshing = false
         notice = nil
         lastRefreshedAt = nil
@@ -364,6 +369,7 @@ package final class NowStore {
             guard stillCurrent() else { return }
             directory = rows
             hasLoadedDirectory = true
+            directoryFailedAt = nil
             // 메시지의 상대 집중 판정은 이 명부가 이긴다 — 서버 거절로 세운 '집중 중' 문구를 상태로 넘길 때다(`MessagesStore.settleFocusNotices`).
             context.links.messages?.settleFocusNotices()
         } catch {
@@ -1024,5 +1030,41 @@ package final class NowStore {
         return (rows.main + rows.old).prefix(Self.widgetTodoLimit).map {
             WidgetSnapshot.TodoPreview(id: $0.id.uuidString.lowercased(), title: $0.title, isCompleted: $0.isDone, carryOverDays: $0.carryOverDays)
         }
+    }
+}
+
+extension NowStore {
+    /// 〔1.0.23 · 사람 프로필 덧붙임 8〕 디렉터리(`app_user_directory`)만 받는다 — 1:1 머리에서 연 프로필이 '같은 그룹 아님'을 가리려는데
+    /// 아직 못 받았을 때. 겹쳐 부르지 않는다. 함수가 없는 서버면 새로고침과 같게 빈 목록으로 '받음'이다.
+    package func loadDirectory() {
+        guard !isLoadingDirectory, context.session.isSignedIn else { return }
+        let generation = context.generation
+        isLoadingDirectory = true
+        let service = context.service
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let rows = try await self.context.withMobileSessionRetry { session in
+                    try await service.fetchPokeDirectory(accessToken: session.accessToken)
+                }
+                guard generation == self.context.generation else { return }
+                self.adoptDirectory(rows)
+            } catch {
+                guard generation == self.context.generation else { return }
+                if MobileDeviceRPC.isMissingFunction(error) {
+                    self.adoptDirectory([])
+                } else {
+                    self.directoryFailedAt = self.context.clock.now()
+                }
+            }
+            self.isLoadingDirectory = false
+        }
+    }
+
+    private func adoptDirectory(_ rows: [PokeDirectoryRow]) {
+        directory = rows
+        hasLoadedDirectory = true
+        directoryFailedAt = nil
+        context.links.messages?.settleFocusNotices()
     }
 }

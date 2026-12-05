@@ -22,7 +22,7 @@ struct GroupDestinationView: View {
         case .settings(let groupID):
             GroupSettingsView(groups: groups, router: router, groupID: groupID, now: now)
         case .members(let groupID, let picksNewOwner):
-            GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner)
+            GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner, now: now, messages: messages)
         case .find:
             GroupFindView(groups: groups, router: router, now: now)
         case .megaphoneFeed(let groupID):
@@ -121,7 +121,8 @@ struct GroupChatRoomView: View {
     /// 〔1.0.22〕 아잉이 이모티콘 시트(1:1 과 같은 여섯 칸).
     @State private var stickerSheetShown = false
     /// 〔1.0.22〕 보내는 사람 사진을 눌렀다 → 그룹 화면과 같은 사람 시트.
-    @State private var person: GroupChatPerson?
+    /// 〔1.0.23〕 보낸 사람 사진을 눌러 연 프로필.
+    @State private var person: PersonProfileKey?
     @State private var pickedPhoto: PhotosPickerItem?
     /// 크게 보는 사진.
     @State private var viewing: MessagePhotoAttachment?
@@ -167,7 +168,7 @@ struct GroupChatRoomView: View {
                                                 onReport: GroupsRules.canReportMessage(message, canReport: groups.canReport)
                                                     ? { reportMessageID = message.id } : nil,
                                                 onOpenSender: message.senderID.map { id in
-                                                    { person = GroupChatPerson(id: id, name: GroupsRules.senderLabel(message)) }
+                                                    { person = PersonProfileKey(userID: id, fallbackName: GroupsRules.senderLabel(message), groupID: groupID, origin: .groupChat) }
                                                 })
                                 .padding(.top, line.startsRun ? 12 : 3)
                                 .id(message.id)
@@ -229,8 +230,8 @@ struct GroupChatRoomView: View {
             if router.visibleGroupChatID == groupID { router.visibleGroupChatID = nil }
             if groups.photoDraft?.groupID == groupID { groups.cancelPhotoDraft() }
         }
-        .sheet(item: $person) { row in
-            GroupPersonSheet(groups: groups, name: row.name, userID: row.id, messages: messageStore, router: router)
+        .sheet(item: $person) { key in
+            GroupPersonSheet(groups: groups, key: key, messages: messageStore, router: router, now: now)
         }
         .sheet(isPresented: $stickerSheetShown) {
             // 이모티콘은 글 한 통(`[아잉:기쁨]`)으로 나간다 — 1:1 과 같은 전선, 서버는 손대지 않는다. 쓰던 글(초안)은 건드리지 않는다.
@@ -414,7 +415,9 @@ private struct GroupChatBubble: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 if line.showsSender {
+                    // 〔1.0.23 덧붙임 5〕 별명 글자도 얼굴처럼 프로필 입구다(36pt 얼굴보다 누르기 쉽다). 탈퇴한 사람(id 없음)은 누름 없음.
                     Text(GroupsRules.senderLabel(message)).font(.caption).foregroundStyle(MobileTheme.label2).lineLimit(1)
+                        .profileTap(onOpenSender)
                 }
                 HStack(alignment: .bottom, spacing: 4) {
                     content
@@ -505,12 +508,6 @@ private struct GroupChatBubble: View {
     private var stamp: some View {
         Text(GroupsRules.clockStamp(message.sentAt)).font(.caption2).foregroundStyle(MobileTheme.label3)
     }
-}
-
-/// 대화방에서 사진을 누른 사람(사람 시트 열쇠).
-struct GroupChatPerson: Identifiable, Equatable {
-    let id: String
-    let name: String
 }
 
 /// 〔1.0.22 · 대표 #d_BsLT4asPOLPq "아이폰부터 먼저 넣기"〕 그룹 대화방 아잉이 이모티콘 시트 — 1:1 시트와 같은 여섯 칸(`MessagesStickerCell`).

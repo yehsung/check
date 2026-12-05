@@ -86,6 +86,12 @@ extension MessagesStore {
 
     /// 차단 목록 조회(`list_blocks`). 화면이 설 때 · 당겨서 새로고침이 부른다.
     /// 서버가 함수를 모르면 **빈 목록 + "아직 준비되지 않았어요"** 다(실패가 아니라 아직이다).
+    /// 〔1.0.23 · 사람 프로필 덧붙임 4〕 1:1 머리에서 연 프로필의 [신고]가 받아졌다 — 프로필을 닫고 이 대화 화면 한 줄로 알린다.
+    package func noteProfileReported(_ text: String) {
+        blockNotice = text
+        blockNoticeIsError = false
+    }
+
     package func loadBlocks(force: Bool = false) {
         guard isSignedIn, !blocksLoading else { return }
         if !force, blocksLoaded { return }

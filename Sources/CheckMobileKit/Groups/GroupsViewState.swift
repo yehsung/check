@@ -193,15 +193,22 @@ package struct GroupPersonRankRowState: Equatable, Identifiable, Sendable {
     package var role: GroupCardState.Role
     package var isMe: Bool
     package var status: Status?
+    /// 〔1.0.23 · 덧붙임 1〕 서버 등수(`PersonRankRow.rank` — 동점이면 같은 등수). nil 이면(옛 서버 · 데모) 줄 자리 + 1(`displayRank`).
+    package var rank: Int?
 
-    package init(id: String, name: String, seconds: Int, role: GroupCardState.Role = .member, isMe: Bool = false, status: Status? = nil) {
+    package init(id: String, name: String, seconds: Int, role: GroupCardState.Role = .member, isMe: Bool = false, status: Status? = nil,
+                 rank: Int? = nil) {
         self.id = id
         self.name = name
         self.seconds = seconds
         self.role = role
         self.isMe = isMe
         self.status = status
+        self.rank = rank
     }
+
+    /// 화면에 쓰는 등수 — 서버 등수, 없으면 줄 자리 + 1. 그룹 화면 · 순위 탭 · 프로필이 같은 숫자를 쓴다.
+    package func displayRank(index: Int) -> Int { rank.map { max(1, $0) } ?? index + 1 }
 }
 
 // MARK: - 그룹 화면 · 설정 · 초대 · 내 그룹(그림 ②③⑥ · 명세 3·4·5·8·9)

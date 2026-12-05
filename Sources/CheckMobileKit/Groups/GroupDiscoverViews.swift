@@ -500,6 +500,10 @@ struct GroupReportSheet: View {
         }
         .presentationDetents([.medium, .large])
         .groupToast(groups)
+        .onAppear {
+            // 캡처용(`-AingCheckDemoReportReason other`) — '기타' 입력칸까지 연 모양을 본다.
+            if MobileDemoGroups.reportReason() == "other" { reason = .other }
+        }
     }
 
     private var title: String {

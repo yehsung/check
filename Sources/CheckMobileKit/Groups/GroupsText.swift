@@ -328,4 +328,26 @@ package enum GroupsText {
     package static let optInSettingsHint = "나 → 설정 → 순위 공개에서도 바꿀 수 있어요"
     /// 순위 공개 스위치 저장 실패(그 칸을 되돌린 뒤 — 안드로이드 판 10 과 같은 글).
     package static let rankSaveFailed = "순위 공개 설정을 저장하지 못했어요 — 잠시 뒤 다시 시도해 주세요"
+
+    // 〔1.0.23 · 사람 프로필(대표 #d_8dQ72Rrka7eq "대결 신청은 빼고 시안대로")〕 — '이번 주' · '이번 주 순위' · '쉬는 중' · '연결 끊김' ·
+    // '이용 정지' · '메시지 보내기' 는 위 글을 그대로 쓴다.
+    package static func profileWorking(_ duration: String) -> String { "근무 중 · \(duration)째" }
+    package static let profileWorkingPlain = "근무 중"
+    /// 덧붙임 6 — 시작 1분 안('0분째'가 아니다).
+    package static let profileWorkingJustStarted = "근무 중 · 방금 시작했어요"
+    /// 덧붙임 7 · 8 — 연 그룹 현황(또는 디렉터리) 받기 실패. 안드로이드와 같은 글.
+    package static let profileLoadFailed = "프로필을 불러오지 못했어요"
+    package static let profileToday = "오늘"
+    package static func profileRank(_ rank: Int) -> String { "\(rank)위" }
+    package static func profileRankOf(_ total: Int) -> String { "\(total)명 중" }
+    package static let profileSharedGroups = "같이 있는 그룹"
+    package static let profileEditMine = "내 프로필 고치기"
+    /// 사람 줄 · 얼굴 · 이름표에 다는 보이스오버 힌트.
+    package static let profileHint = "프로필 보기"
+    package static func profileTodaySpoken(_ duration: String) -> String { "오늘 근무 \(duration)" }
+    package static func profileWeekSpoken(_ duration: String) -> String { "이번 주 근무 \(duration)" }
+    /// 순위 타일 보이스오버 — 어느 그룹 기준인지 함께 읽는다("주말 스터디 이번 주 순위 2위, 8명 중").
+    package static func profileRankSpoken(group: String?, rank: Int, total: Int) -> String {
+        "\(group.map { "\($0) " } ?? "")이번 주 순위 \(rank)위, \(total)명 중"
+    }
 }

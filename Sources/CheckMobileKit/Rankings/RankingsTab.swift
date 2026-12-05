@@ -33,7 +33,8 @@ struct RankingsTab: View {
                                         store.select(board: .league)
                                     }
                                 case .group(let id):
-                                    GroupPersonRankingSection(groups: groups, groupID: id)
+                                    GroupPersonRankingSection(groups: groups, groupID: id, router: router, messages: store.context.links.messages,
+                                                              now: { store.context.clock.now() })
                                 }
                             } else {
                                 RankingsLeagueSection(store: store)
@@ -60,6 +61,8 @@ struct RankingsTab: View {
                     store.context.links.groups?.needs(.rankings)
                     await store.refresh()
                 }
+                // 〔1.0.23〕 사람 프로필에서 신고하면 프로필이 닫히고 '신고를 받았어요'가 이 화면에 뜬다(덧붙임 4).
+                .groupToast(groups)
                 .background(MobileTheme.background.ignoresSafeArea())
                 .navigationTitle(AingTab.rankings.title)
                 .onAppear { RankingsDemoHooks.scrollIfRequested(proxy) }

@@ -118,6 +118,8 @@ enum MobileDemoGroups {
                                    GroupMemberState(id: "d-dana", name: "다나", center: "서울"),
                                    GroupMemberState(id: "d-harin", name: "하린", center: "부산"),
                                    GroupMemberState(id: MobileDemo.userID, name: "지우", isMe: true, center: "서울"),
+                                   // 〔1.0.23 프로필〕 정지된 사람 — 프로필이 '이용 정지' 모양(메시지 단추 없음)으로 선다.
+                                   GroupMemberState(id: "d-suspended", name: "보람", isSuspended: true),
                                ]),
             ])
             store.applyOutgoing([GroupOutgoingRequestState(id: "r-out-algo", groupID: "g-algo", name: "알고리즘 모각코", createdAt: at(60 * 20))])
@@ -149,6 +151,11 @@ enum MobileDemoGroups {
                     ]),
                 ]
             )
+            // 〔1.0.23 · 사람 프로필〕 두 그룹 현황(team_status_board 꼴 JSON → 디코드 — `GroupBoard` 는 CheckCore 밖에서 만들 수 없다).
+            // 프로필만 읽는다(그룹 화면 멤버 목록 · 순위는 위 상태 그대로). 다나 · 하린은 두 보드에 다 들어 '같이 있는 그룹' 칩이 둘이다.
+            for (groupID, json) in [("g-weekend", Self.weekendBoard), ("g-soma", Self.somaBoard)] {
+                if let board = Self.decodeBoard(json) { store.applyBoard(groupID, board, at: MobileClock.demoInstant) }
+            }
             // 순위 공개 스위치: 미니게임만 '전체 순위 공개'를 켜 둔 사람(순위 탭 [전체] × 토큰은 '켜면 보여요' 카드).
             store.globalRankOpen = true
             store.applyRankSwitches(RankVisibility(token: RankSwitchPair(group: true, global: false),
@@ -170,6 +177,54 @@ enum MobileDemoGroups {
         }
     }
 
+    private static func decodeBoard(_ json: String) -> GroupBoard? {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try? decoder.decode(GroupBoard.self, from: Data(json.utf8))
+    }
+
+    /// 주말 스터디 현황(데모 시계 2026-09-17 14:05 KST = 05:05Z). 순위 데모 줄과 상태를 맞췄다 — 다나 근무 중(상태 메시지) · 민준 부그룹장 근무 중 ·
+    /// 하린 쉬는 중 · 서연 집중 · 도윤 끊김. 지금 탭 명단(now 픽스처 UUID — 민트 · 라임 · 보리 · 자두)도 함께 싣는다(지금 탭 입구의 프로필이
+    /// '같은 그룹 아님'으로 떨어지지 않게). 자두는 근무 숨김(`visible: false`).
+    static let weekendBoard = """
+    {"status":"ok","team":{"team_id":"g-weekend","name":"주말 스터디","weekly_goal_hours":20,"member_count":6,"my_role":"owner"},
+     "now":"2026-09-17T05:05:00Z",
+     "members":[
+      {"user_id":"\(MobileDemo.userID)","display_name":"지우","role":"owner","status_message":"이번 주는 20시간 채우기",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T04:20:00Z","today_seconds":9900,"week_seconds":56400}},
+      {"user_id":"d-dana","display_name":"다나","role":"member","character":"aing_rainbow","status_message":"오늘은 디자인 마감 🔥",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T03:45:00Z","today_seconds":20400,"week_seconds":93900}},
+      {"user_id":"d-minjun","display_name":"민준","role":"deputy","character":"shiba",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T04:30:00Z","today_seconds":12600,"week_seconds":81600}},
+      {"user_id":"d-harin","display_name":"하린","role":"member","character":"aing_cake_strawberry","status_message":"점심 먹고 올게요",
+       "work":{"visible":true,"is_working":false,"today_seconds":7200,"week_seconds":43800}},
+      {"user_id":"d-seoyeon","display_name":"서연","role":"member","focus_mode":true,
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T04:50:00Z","today_seconds":5400,"week_seconds":30600}},
+      {"user_id":"d-doyun","display_name":"도윤","role":"member",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T03:00:00Z","stale":true,"today_seconds":7200,"week_seconds":15600}},
+      {"user_id":"d0000000-0000-4000-8000-000000000102","display_name":"민트","role":"member",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T00:55:00Z","today_seconds":15000,"week_seconds":61200}},
+      {"user_id":"d0000000-0000-4000-8000-000000000103","display_name":"라임","role":"member",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T03:30:00Z","today_seconds":5700,"week_seconds":37800}},
+      {"user_id":"d0000000-0000-4000-8000-000000000104","display_name":"보리","role":"member",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T02:00:00Z","stale":true,"today_seconds":10320,"week_seconds":40200}},
+      {"user_id":"d0000000-0000-4000-8000-000000000105","display_name":"자두","role":"member","work":{"visible":false}}]}
+    """
+
+    /// 소마 15기 현황 — 다나(서울 센터) · 하린(부산)은 주말 스터디와 같은 근무 칸(근무는 사람마다 하나다) · 정지된 보람.
+    static let somaBoard = """
+    {"status":"ok","team":{"team_id":"g-soma","name":"소마 15기","weekly_goal_hours":30,"member_count":79,"my_role":"member"},
+     "now":"2026-09-17T05:05:00Z",
+     "members":[
+      {"user_id":"d-dana","display_name":"다나","role":"member","center":"seoul","character":"aing_rainbow","status_message":"오늘은 디자인 마감 🔥",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T03:45:00Z","today_seconds":20400,"week_seconds":93900}},
+      {"user_id":"d-harin","display_name":"하린","role":"member","center":"busan","character":"aing_cake_strawberry","status_message":"점심 먹고 올게요",
+       "work":{"visible":true,"is_working":false,"today_seconds":7200,"week_seconds":43800}},
+      {"user_id":"\(MobileDemo.userID)","display_name":"지우","role":"member","center":"seoul",
+       "work":{"visible":true,"is_working":true,"working_since":"2026-09-17T04:20:00Z","today_seconds":9900,"week_seconds":56400}},
+      {"user_id":"d-suspended","display_name":"보람","role":"member","suspended":true,"work":{"visible":false}}]}
+    """
+
     /// 공개 그룹 목록(데모). 주말 스터디는 내가 든 그룹이라 '내 그룹' 칩, 모각코는 보낸 요청이 있어 '승인 기다리는 중'.
     static let publicGroups = [
         GroupPublicRowState(id: "g-dawn", name: "새벽 커피단", memberCount: 12, weeklyGoalHours: 25),
@@ -185,10 +240,25 @@ enum MobileDemoGroups {
         return arguments[index + 1].lowercased()
     }
 
-    /// `-AingCheckDemoGroupPerson <사용자 id>` — 그룹 화면이 서면 그 사람의 사람 시트를 연다(캡처용).
+    /// `-AingCheckDemoGroupPerson <사용자 id>` — 그룹 화면이 서면 그 사람의 프로필을 연다(캡처용 · 순위 줄에 없으면 멤버 줄로).
     static func openPerson(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
         guard let index = arguments.firstIndex(of: "-AingCheckDemoGroupPerson"), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1]
+    }
+
+    /// `-AingCheckDemoProfileStep report|reportandblock|block` — 데모 프로필이 뜬 뒤 그 걸음(신고 · 신고하고 차단 · 차단 확인)을 바로 연다
+    /// (캡처용 · 작은 화면에서 단추가 화면 안에 서는지 시뮬레이터로 보려고 — 12-06 화면 시험 러너가 디버거 권한에 막혔을 때 쓰는 길).
+    static func profileStep(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard arguments.contains("-AingCheckDemo"), let index = arguments.firstIndex(of: "-AingCheckDemoProfileStep"),
+              arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
+    /// `-AingCheckDemoReportReason other` — 데모 신고 시트가 뜨면 그 사유를 골라 둔다(캡처용 · '기타' 입력칸까지 보려고).
+    static func reportReason(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard arguments.contains("-AingCheckDemo"), let index = arguments.firstIndex(of: "-AingCheckDemoReportReason"),
+              arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
     }
 
     /// `-AingCheckDemoQuietBanner YES` — 데모 확성기 배너를 미룬다(캡처용 — 배너는 저절로 닫히지 않는다).

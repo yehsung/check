@@ -23,6 +23,8 @@ struct NowTab: View {
     @State private var previewCode: String?
     /// 시트가 다 닫힌 뒤 열 다음 화면(닫히는 중에 새 시트를 세우면 뜨지 않는다).
     @State private var afterSheet: NowGroupNext?
+    /// 〔1.0.23〕 근무 중 '우리 팀' 줄을 눌러 연 사람 프로필(시트 상태는 줄이 아니라 탭에 둔다).
+    @State private var profile: PersonProfileKey?
 
     var body: some View {
         let router = store.context.router
@@ -92,6 +94,8 @@ struct NowTab: View {
                     NowTodoSection(store: store)
                     NowWorkingSection(store: store)
                 }
+                // 〔1.0.23〕 그룹 화면 문이 열렸을 때만 '우리 팀' 줄이 프로필 입구다(닫혀 있으면 지금 모습 그대로).
+                .environment(\.openPersonProfile, store.context.links.groups?.isVisible == true ? { profile = $0 } : nil)
                 #if DEBUG
                 .task {
                     guard store.context.isDemo, NowDemoStage.stages().contains("working"), await NowDemoStage.waitForAttempt(store) else { return }
@@ -172,6 +176,12 @@ struct NowTab: View {
                 .sheet(isPresented: Binding(get: { inviteGroupID != nil }, set: { if !$0 { inviteGroupID = nil } })) {
                     if let groups = store.context.links.groups, let id = inviteGroupID {
                         GroupInviteSheet(groups: groups, groupID: id, now: { store.context.clock.now() })
+                    }
+                }
+                .sheet(item: $profile) { key in
+                    if let groups = store.context.links.groups {
+                        GroupPersonSheet(groups: groups, key: key, messages: store.context.links.messages, router: store.context.router,
+                                         now: { store.context.clock.now() })
                     }
                 }
                 .groupToast(store.context.links.groups)
@@ -847,6 +857,8 @@ struct NowWorkingGroup: View {
     let anchorID: String?
     /// 우리 팀 묶음만: [전체 보기].
     var onShowRoster: (() -> Void)? = nil
+    /// 〔1.0.23〕 '우리 팀' 줄 → 사람 프로필(`NowTab` 이 그룹 화면 문이 열렸을 때만 건다). 다른 팀 줄은 지금처럼 말풍선 → 대화.
+    @Environment(\.openPersonProfile) private var openProfile
 
     static let dividerLeading: CGFloat = 64
 
@@ -886,6 +898,7 @@ struct NowWorkingGroup: View {
             NowWorkingRow(person: person, isFocused: focused.contains(person.id), clock: store.context.clock) {
                 store.context.router.open(.message(peerID: person.id))
             }
+            .profileTap(profileAction(person))
             .cardSegmentRow(.of(index: 1 + offset, count: count), dividerLeading: Self.dividerLeading)
         }
     }
@@ -893,6 +906,13 @@ struct NowWorkingGroup: View {
     private var labelText: some View {
         Text(label)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    /// 우리 팀 줄만 프로필 입구(연 그룹 = 고른 그룹 — 지금 탭 명단은 고른 그룹 현황이다).
+    private func profileAction(_ person: NowWorkingPerson) -> (() -> Void)? {
+        guard person.isTeammate, let openProfile else { return nil }
+        let groupID = store.context.links.groups?.selectedID
+        return { openProfile(PersonProfileKey(userID: person.id, fallbackName: person.name, groupID: groupID, origin: .nowTeam)) }
     }
 
     private var countText: some View {

@@ -194,6 +194,8 @@ package struct ReportTargetKind: ServerWord {
     package static let profile = Self(rawValue: "profile")
     package static let duelMatch = Self(rawValue: "duel_match")
     package static let duelRoom = Self(rawValue: "duel_room")
+    /// 그룹 사진 신고(그룹 사진 계약 §4). 인자는 `team_name` 과 같다(`p_team_id` · `p_reason` · `p_detail`).
+    package static let teamPhoto = Self(rawValue: "team_photo")
 }
 
 /// `report_target(p_kind text, p_reason text, p_target_user uuid default null, p_ref text default null,

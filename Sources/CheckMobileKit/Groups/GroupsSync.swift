@@ -35,6 +35,9 @@ package final class GroupsSync {
     /// 순위 공개 스위치를 마지막으로 읽은 때(60초 하한 — 맥 · 안드로이드와 같다).
     private var rankSwitchesReadAt: Date?
     package static let rankSwitchesMinInterval: TimeInterval = 60
+    /// 〔1.0.24 · B43〕 `team` 신호 본문이 말해 준 내 그룹의 끝(그룹 id 소문자 → 까닭). 그 그룹이 목록에서 빠지는 읽기가 한 줄을 고르며 지운다.
+    /// 그룹이 아직 목록에 있어도 지우지 않는다 — 신호보다 먼저 떠난 읽기가 옛 목록을 들고 돌아올 수 있다(그 뒤 한 번 더 읽는다).
+    private var departures: [String: GroupDeparture] = [:]
 
     package init(groups: GroupsStore, context: MobileContext) {
         self.groups = groups
@@ -95,6 +98,40 @@ package final class GroupsSync {
         again = []
         pendingList = nil
         rankSwitchesReadAt = nil
+        departures = [:]
+    }
+
+    /// 〔1.0.24 · B43〕 내 그룹이 끝난 까닭. 내보냄 · 해산은 한 줄을 띄우고, 다른 기기에서 내가 나간 것은 띄우지 않는다.
+    package enum GroupDeparture: Equatable, Sendable { case kicked, disbanded, leftElsewhere }
+
+    /// 〔1.0.24 · B43〕 `team` 신호 본문(`LiveRealtimeTransport.onTeamChange` — 초인종보다 먼저 온다). 적기만 한다 — 다시 읽기는 초인종
+    /// (`handle(.team)`)이 그대로 시키고, 그 읽기에서 그룹이 빠지면 `applyGroups` 가 여기 적힌 까닭으로 한 줄을 고른다.
+    /// 내보냄 · 나감은 **나**일 때만(다른 그룹원 일이면 그룹원 수만 바뀐다). 해산은 그룹원 모두에게 온다.
+    package func noteTeamChange(_ signal: TeamChangeSignal) {
+        guard let teamID = signal.teamId?.lowercased(), !teamID.isEmpty, let change = signal.change else { return }
+        let isMe = signal.userId.map { $0.lowercased() } == context.session.userID?.lowercased() && signal.userId != nil
+        switch change {
+        case .disbanded: departures[teamID] = .disbanded
+        case .kicked where isMe: departures[teamID] = .kicked
+        case .left where isMe: departures[teamID] = .leftElsewhere
+        default: break
+        }
+    }
+
+    /// 〔1.0.24 · B43〕 앞 목록에 있던 그룹이 이번 목록에서 빠졌으면 한 줄(어느 화면이든 한 번). 그룹 모드의 목록끼리만 견준다 —
+    /// legacy 꼴 목록(켜기 되돌림)은 그룹이 다 빠진 것처럼 보이지만 그건 내 그룹의 끝이 아니다. 이 기기에서 내가 나간 · 해산한 그룹은
+    /// 그 자리 안내가 이미 말했으므로 건너뛴다. 신호를 놓쳤으면(백그라운드 · 끊김) 까닭을 모르니 '나가게 됐어요'(해산에도 참인 말).
+    private func noticeDepartures(previous: [GroupSummary], list: GroupList) {
+        guard list.mode?.isGroup == true, !previous.isEmpty else { return }
+        let now = Set(list.groups.map { $0.teamId.lowercased() })
+        var notice: String?
+        for summary in previous where !now.contains(summary.teamId.lowercased()) {
+            let reason = departures.removeValue(forKey: summary.teamId.lowercased())
+            if groups.consumeSelfDeparture(summary.teamId) || reason == .leftElsewhere { continue }
+            let name = summary.name ?? groups.cards[summary.teamId]?.name ?? ""
+            notice = notice ?? (reason == .disbanded ? GroupsText.disbandedNotice(name) : GroupsText.removedNotice(name))
+        }
+        if let notice { groups.departureNotice = notice }
     }
 
     /// 실시간 새 신호 셋(계약 판 1 §5-1). 페이로드는 쓰지 않는다 — 신호는 '다시 읽어라'의 초인종이다.
@@ -232,6 +269,7 @@ package final class GroupsSync {
     package func applyGroups(_ list: GroupList, unread: GroupChatUnreadList?) {
         let me = context.session.userID
         let projectURL = self.projectURL
+        noticeDepartures(previous: summaries, list: list)
         summaries = list.groups
         let unreadByID = Dictionary((unread?.items ?? []).map { ($0.teamId, $0.unread ?? 0) }, uniquingKeysWith: { first, _ in first })
         let mutedByID = Dictionary((unread?.items ?? []).compactMap { item in item.muted.map { (item.teamId, $0) } },

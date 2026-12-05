@@ -124,6 +124,8 @@ package final class MobileRealtimeRunner {
         let link = RealtimeLink(transportAvailable: transport != nil && service.anonKey != nil)
         self.link = link
         self.state = link.state
+        // 〔1.0.24 · B43〕 내보냄 · 해산 한 줄 — `team` 신호 본문을 그룹 동기화에 먼저 넘긴다(다시 읽기는 `.teamSignal` 이 그대로 시킨다).
+        (transport as? LiveRealtimeTransport)?.onTeamChange = { [weak self] signal in self?.groupsSync?.noteTeamChange(signal) }
     }
 
     package func attach(session: MobileSessionStore) {

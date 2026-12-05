@@ -95,6 +95,13 @@ package enum GroupsText {
     package static let roomLoadFailed = "대화를 불러오지 못했어요"
     package static func leftToast(_ name: String) -> String { "\(name)에서 나왔어요" }
     package static let disbandedToast = "해산한 그룹이에요"
+    /// 〔1.0.24 · B43〕 남이 나를 내보냈거나(또는 신호를 놓쳐 까닭을 모름) 그룹이 해산됐다 — 어느 화면에 있든 한 번(안드로이드 WP-08 과 같은 말).
+    package static func removedNotice(_ name: String) -> String {
+        name.isEmpty ? "그룹에서 나가게 됐어요" : "‘\(name)’ 그룹에서 나가게 됐어요"
+    }
+    package static func disbandedNotice(_ name: String) -> String {
+        name.isEmpty ? "그룹이 해산됐어요" : "‘\(name)’ 그룹이 해산됐어요"
+    }
     package static let saveFailed = "저장하지 못했어요 · 잠시 뒤 다시 시도해 주세요"
 
     // 그룹 설정(톱니 · 명세 4)

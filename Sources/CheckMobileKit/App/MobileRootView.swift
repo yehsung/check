@@ -133,6 +133,10 @@ struct MobileTabsView: View {
         .overlay(alignment: .top) {
             MegaphoneBannerOverlay(model: model)
         }
+        // 〔1.0.24 · B43〕 내보내짐 · 해산 한 줄 — 그룹 화면은 그 순간 닫히므로 탭 막대 위에서 어느 화면이든 한 번.
+        .overlay(alignment: .bottom) {
+            GroupDepartureNoticeOverlay(groups: model.groups)
+        }
         // 사람 아바타(사진 → 착용 캐릭터 → 이니셜)가 찾는 캐릭터 한 표 — 탭 다섯과 그 위에 뜨는 시트가 모두 이어받는다.
         .environment(\.appUserCharacters, model.characters.directory)
         // 탭을 바꿀 때 표를 60초 스로틀로 다시 묻는다(새 폴링 없음 — 기존 갱신 시점에 얹는다).

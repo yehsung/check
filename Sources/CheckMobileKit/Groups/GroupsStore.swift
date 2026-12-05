@@ -167,6 +167,16 @@ package final class GroupsStore {
     package private(set) var createAbility: GroupCreateAbility = .allowed
     /// 그룹 화면들이 함께 띄우는 짧은 안내(나가기 · 저장 실패 · 승인 …). 띄운 쪽이 2초 뒤 지운다.
     package var toast: String?
+    /// 〔1.0.24 · B43〕 내 그룹이 목록에서 빠졌다 — 내보내짐 '‘주말 스터디’ 그룹에서 나가게 됐어요' · 해산 '… 그룹이 해산됐어요'.
+    /// 그룹 화면 안내(`toast`)와 따로 둔다: 그룹 화면은 그 순간 닫히므로 탭 막대 위 덮개(`GroupDepartureNoticeOverlay`)가 어느 화면에서든 한 번 그린다.
+    package var departureNotice: String?
+    /// 〔1.0.24 · B43〕 내가 이 기기에서 나가기 · 해산한 그룹 — 목록에서 빠져도 위 한 줄을 띄우지 않는다(`leftToast` · `disbandedToast` 가 이미 말했다).
+    @ObservationIgnored private var selfDepartedIDs: Set<String> = []
+
+    /// 〔1.0.24 · B43〕 목록에서 빠진 그룹이 내가 이 기기에서 나간 · 해산한 것이면 true(한 번 쓰면 지운다 — 다시 들었다 빠지면 그때는 남의 일이다).
+    package func consumeSelfDeparture(_ groupID: String) -> Bool {
+        selfDepartedIDs.remove(groupID) != nil
+    }
     /// 쓰기 → 서버. 11-28 CheckCore 그룹 서비스를 합칠 때 앱 모델이 잇는다. nil 이면 데모 — 서버 없이 바로 성공으로 본다
     /// (켜는 날 문 `groups_ui` 는 넘김 전엔 닫혀 있어 운영 앱이 이 갈래를 타지 않는다).
     @ObservationIgnored package var writeCall: ((GroupWrite) async -> GroupWriteResult)?
@@ -626,6 +636,8 @@ package final class GroupsStore {
         teamsMax = 5
         createAbility = .allowed
         toast = nil
+        departureNotice = nil
+        selfDepartedIDs = []
         defaults?.removeObject(forKey: Self.selectedKey)
         defaults?.removeObject(forKey: Self.rankingsAllKey)
     }
@@ -854,7 +866,10 @@ extension GroupsStore {
     @discardableResult
     package func leave(_ groupID: String) async -> Bool {
         guard let card = cards[groupID] else { return false }
+        // 서버가 지우는 순간 'team' 신호 → 다시 읽기가 이 응답보다 먼저 올 수 있다 — 보내기 전에 적어 둔다(실패면 거둔다).
+        selfDepartedIDs.insert(groupID)
         guard await perform(.leave(groupID: groupID)) == .ok else {
+            selfDepartedIDs.remove(groupID)
             toast = GroupsText.retryLater
             return false
         }
@@ -867,7 +882,9 @@ extension GroupsStore {
     @discardableResult
     package func disband(_ groupID: String) async -> Bool {
         guard let card = cards[groupID], GroupsRules.isOwner(card) else { return false }
+        selfDepartedIDs.insert(groupID)
         guard await perform(.disband(groupID: groupID)) == .ok else {
+            selfDepartedIDs.remove(groupID)
             toast = GroupsText.retryLater
             return false
         }

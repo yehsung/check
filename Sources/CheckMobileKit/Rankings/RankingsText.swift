@@ -261,9 +261,10 @@ package enum RankingsText {
         return "오늘 \(players)명 참여 · \(prizeQuorum)명부터 지급"
     }
 
-    /// "953점" — 자리수 구분 없이(맥 주석: 만점 "1,000점" 방지).
-    package static func score(_ value: Int) -> String {
-        String(value) + "점"
+    /// "953점" — 자리수 구분 없이(맥 주석: 만점 "1,000점" 방지). 언덕만 거리라 "1,985 m"다 — 글자는 코어 한 벌
+    /// (`MiniGameKind.scoreText`)이고 여기서 단위를 다시 적지 않는다(게임 탭 `GamesMiniGameText.score` 와 같은 글자).
+    package static func score(_ value: Int, kind: MiniGameKind) -> String {
+        kind.scoreText(value)
     }
 
     package static func miniGameEmptyText(hasLoaded: Bool, hasFailed: Bool) -> String {
@@ -274,10 +275,11 @@ package enum RankingsText {
 
     /// 순위 행 보이스오버 한 줄: "3위, 민트, 서울센터, 953점, 나".
     /// `dayCaption` 은 [역대] 줄의 날짜("9/13"). 행이 자식을 숨기고 이 한 줄만 읽히므로 여기 안 넣으면 보이스오버에 날짜가 없다.
-    package static func miniGameRowAccessibility(rank: Int, entry: MiniGameBoardEntry, isMe: Bool, dayCaption: String? = nil) -> String {
+    package static func miniGameRowAccessibility(rank: Int, entry: MiniGameBoardEntry, isMe: Bool, kind: MiniGameKind,
+                                                 dayCaption: String? = nil) -> String {
         var parts = ["\(rank)위", entry.name]
         if let center = entry.center { parts.append("\(center)센터") }
-        parts.append(score(entry.bestScore))
+        parts.append(score(entry.bestScore, kind: kind))
         if let dayCaption { parts.append("\(dayCaption) 기록") }
         if isMe { parts.append(meChip) }
         return parts.joined(separator: ", ")

@@ -71,8 +71,11 @@ struct GamesMiniGamePauseTests {
         case .flappy, .timingBar:
             gamesDrive(controller, from: harness.clock.now, frames: 6)
         case .hill:
-            // 폰엔 아직 없는 게임이다(`MiniGameKind.phoneCases` 밖 — 폰 구동기는 언덕 판을 돌리지 않는다).
-            Issue.record("폰에 없는 게임으로 판을 시작했다: \(kind)")
+            // 탭은 출발만 한다(가속 없이는 제자리) — 가속 페달을 밟은 채 1 m 넘게 간다. 페달은 **밟은 채로 둔다**: 정지 · 장면 내림이
+            // 그 눌림을 놓는지까지 이 판으로 잰다(`V1024HillPhoneTests`).
+            controller.setHillPedal(.gas, pressed: true)
+            gamesDrive(controller, from: harness.clock.now, frames: 90)
+            #expect(controller.score >= 1, "전제: 거리가 올라 있다")
         }
         #expect(controller.isPlaying, "전제: 판이 돈다")
         return controller
@@ -114,6 +117,7 @@ struct GamesMiniGamePauseTests {
         gamesDrive(controller, from: Self.start, frames: 6)
         controller.setPauseState(.paused)
         let timing = controller.timing, flappy = controller.flappy, tetris = controller.tetris, crossy = controller.crossy
+        let hill = controller.hill
         let serial = controller.tapSerial
 
         controller.tap()
@@ -124,11 +128,15 @@ struct GamesMiniGamePauseTests {
         controller.moveRightOneCell()
         controller.softDropOneCell()
         controller.hopCrossy(.forward)
+        // 언덕 페달: 얼어 있으면 **누름**은 버린다(놓음만 듣는다 — `setHillPedal`).
+        controller.setHillPedal(.gas, pressed: true)
+        controller.setHillPedal(.brake, pressed: true)
         controller.canvasDragChanged(startLocation: .zero, translation: CGSize(width: 200, height: 0), at: Self.start)
         #expect(controller.canvasDragEnded(translation: .zero, at: Self.start) == false)
 
         #expect(controller.timing == timing && controller.flappy == flappy, "\(kind): 얼어 있는 판이 입력을 받았다")
         #expect(controller.tetris == tetris && controller.crossy == crossy, "\(kind): 얼어 있는 판이 입력을 받았다")
+        #expect(controller.hill == hill, "\(kind): 얼어 있는 언덕 판이 페달을 받았다")
         #expect(controller.tapSerial == serial, "\(kind): 정지 중 햅틱이 울린다")
     }
 
@@ -138,23 +146,25 @@ struct GamesMiniGamePauseTests {
         controller.tap()
         var now = gamesDrive(controller, from: Self.start, frames: 6)
         controller.setPauseState(.paused)
-        let frozen = (controller.timing, controller.flappy, controller.tetris, controller.crossy)
+        let frozen = (controller.timing, controller.flappy, controller.tetris, controller.crossy, controller.hill)
         // 언 뒤 프레임이 **둘 이상** 온다 — 하나면 기준만 잡고 끝나서 가드가 없어도 판이 안 움직인다(뮤테이션 실측).
         now = gamesDrive(controller, from: now.addingTimeInterval(120), frames: 30)
         controller.setPauseState(.resuming(1))
         now = gamesDrive(controller, from: now.addingTimeInterval(1), frames: 30)
         #expect(controller.timing == frozen.0 && controller.flappy == frozen.1, "\(kind): 얼어 있는 판이 움직였다")
         #expect(controller.tetris == frozen.2 && controller.crossy == frozen.3, "\(kind): 얼어 있는 판이 움직였다")
+        #expect(controller.hill == frozen.4, "\(kind): 얼어 있는 언덕 판이 움직였다")
         controller.setPauseState(.none)
 
         now = now.addingTimeInterval(120)
         controller.tick(at: now)   // 풀린 첫 프레임: 그 사이 120초는 dt 가 아니다.
         #expect(controller.timing == frozen.0 && controller.flappy == frozen.1, "\(kind): 멈춘 시간을 물려받았다")
         #expect(controller.tetris == frozen.2 && controller.crossy == frozen.3, "\(kind): 멈춘 시간을 물려받았다")
+        #expect(controller.hill == frozen.4, "\(kind): 멈춘 시간을 물려받았다")
 
         controller.tick(at: now.addingTimeInterval(1.0 / 60.0))
         let moved = controller.timing != frozen.0 || controller.flappy != frozen.1
-            || controller.tetris != frozen.2 || controller.crossy != frozen.3
+            || controller.tetris != frozen.2 || controller.crossy != frozen.3 || controller.hill != frozen.4
         #expect(moved, "\(kind): 풀렸는데 판이 안 돈다")
     }
 

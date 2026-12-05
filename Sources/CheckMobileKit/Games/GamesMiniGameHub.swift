@@ -239,7 +239,10 @@ package final class GamesMiniGameHub {
         exitNoticeIsSticky = false
         seedCounter &+= 1
         let seed = UInt64(truncatingIfNeeded: Int64(context.clock.now().timeIntervalSince1970 * 1000)) &+ seedCounter &* 0x9E37_79B9_7F4A_7C15
-        let controller = GamesPlayController(kind: kind, seed: seed)
+        let controller = GamesPlayController(kind: kind, seed: seed, today: context.clock.now())
+        // 언덕 코스의 날짜(서울)도 주입 시계로 — 데모 · 시험이 날짜를 고정하면 코스도 고정된다(설계서 §2.6).
+        let clock = context.clock
+        controller.courseDate = { clock.now() }
         controller.onStarted = { [weak self] in self?.beginRound(kind: kind) }
         controller.onFinished = { [weak self] score in self?.recordScore(kind: kind, score: score) }
         // 끝이 정해지지 않은 판(길건너)만 판 도중에 토큰을 갈아 끼운다. 나머지는 프레임마다 시간을 재지도 않는다.

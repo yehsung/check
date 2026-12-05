@@ -116,12 +116,13 @@ import Testing
 
     // MARK: - 캔버스·햅틱·접근성
 
-    @Test("햅틱은 네 채널뿐 — 이동 걸음·소프트드롭 걸음에는 serial 이 **없다**")
+    @Test("햅틱은 다섯 채널뿐(테트리스 넷 + 언덕 커피 하나) — 이동 걸음·소프트드롭 걸음 · 페달 누름에는 serial 이 **없다**")
     func thereAreExactlyFourHapticChannels() throws {
         let screen = try IntegrationContractTests.code(Self.screenPath)
-        #expect(screen.components(separatedBy: ".sensoryFeedback(").count == 5, "햅틱 채널이 넷이 아니다")
+        // 1.0.24 후보: 언덕 드라이브의 커피 줍기(`coffeeSerial` — `.light` 한 번)가 다섯째다. 페달 누름은 채널이 없다(연속 입력).
+        #expect(screen.components(separatedBy: ".sensoryFeedback(").count == 6, "햅틱 채널이 다섯이 아니다")
         for trigger in ["controller.tapSerial", "controller.hardDropSerial",
-                        "controller.lineClearSerial", "controller.gameOverSerial"] {
+                        "controller.lineClearSerial", "controller.gameOverSerial", "controller.coffeeSerial"] {
             #expect(screen.contains("trigger: " + trigger), "채널이 빠졌다: \(trigger)")
         }
         // 걸음을 내는 자리(`feed`)는 serial 을 **아예 안 만진다** — L1 소프트드롭이 초당 56회, L5 는 213회다.
@@ -147,8 +148,9 @@ import Testing
     @Test("접근성: 테트리스만 직접 조작 트레잇을 빼고, 액션은 **버튼이 없는 조작 셋**뿐이다")
     func voiceOverGetsMoveActionsButNoDuplicateButtons() throws {
         let screen = try IntegrationContractTests.code(Self.screenPath)
-        // 셀이 15~18pt 인 판에서 눈 없이 겨냥하라는 뜻이라 실질 조작이 불가능하다. 두 게임에는 그대로 둔다.
-        #expect(screen.contains("kind == .tetris ? [] : [.allowsDirectInteraction]"))
+        // 셀이 15~18pt 인 판에서 눈 없이 겨냥하라는 뜻이라 실질 조작이 불가능하다. 언덕(1.0.24 후보)도 빼는데, 조작이 캔버스가
+        // 아니라 아래 페달 둘이라서다. 나머지 셋에는 그대로 둔다.
+        #expect(screen.contains("kind == .tetris || kind == .hill ? [] : [.allowsDirectInteraction]"))
         for action in ["GamesMiniGameText.tetrisMoveLeft", "GamesMiniGameText.tetrisMoveRight",
                        "GamesMiniGameText.tetrisSoftDrop"] {
             #expect(screen.contains("Button(" + action + ")"), "이동 액션이 빠졌다: \(action)")

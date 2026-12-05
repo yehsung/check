@@ -29,6 +29,20 @@ package struct GroupChipItem: Equatable, Identifiable, Sendable {
     }
 }
 
+/// 〔1.0.24 · F03〕 토큰 · 미니게임 순위 요청에 싣는 범위(`p_scope` · `p_team_id`). 둘 다 nil 이면 지금 바이트(legacy —
+/// 서버가 내 그룹 전부로 본다). 맥 `rankArguments` 와 같은 값.
+package struct GroupRankArguments: Equatable, Sendable {
+    package var scope: RankScope?
+    package var teamID: String?
+
+    package init(scope: RankScope?, teamID: String?) {
+        self.scope = scope
+        self.teamID = teamID
+    }
+
+    package static let none = GroupRankArguments(scope: nil, teamID: nil)
+}
+
 /// 지금 탭에서 고른 그룹의 카드(그림 ①: 이름 · 역할 · 인원 · 공개 · 평균 · 근무 중 사람 · [대화방][초대][순위]).
 package struct GroupCardState: Equatable, Sendable {
     package enum Role: Equatable, Sendable { case owner, deputy, member }

@@ -66,6 +66,8 @@ struct RankingsTab: View {
                 .background(MobileTheme.background.ignoresSafeArea())
                 .navigationTitle(AingTab.rankings.title)
                 .onAppear { RankingsDemoHooks.scrollIfRequested(proxy) }
+                // 〔1.0.24 · F03〕 칩([전체] / 그룹)을 바꾸면 토큰 · 미니게임 판을 그 범위로 다시 받는다.
+                .onChange(of: groups?.rankArguments) { _, _ in store.refreshIfStale() }
             }
         }
         .onAppear {

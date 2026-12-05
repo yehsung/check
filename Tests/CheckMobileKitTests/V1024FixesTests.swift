@@ -223,3 +223,114 @@ extension V1024FixesTests {
         #expect(home.contains("Text(GroupsText.nameHiddenNote)"))
     }
 }
+
+extension V1024FixesTests {
+    // MARK: F03 — 토큰 · 미니게임 순위가 고른 그룹 · [전체]를 따른다 (결재 #d_Sn1V8U4nVb3F)
+
+    private static func rankLaunched(_ label: String) async -> PushHarness {
+        let harness = PushHarness(label: label)
+        await harness.launchSignedIn()
+        harness.model.groupsSync?.deactivate()
+        await baseYield(turns: 30)
+        return harness
+    }
+
+    private static func bodies(_ harness: PushHarness, _ rpc: String) -> [String] {
+        baseRequests(host: harness.host).filter { $0.rpcName == rpc }.compactMap(\.bodyText)
+    }
+
+    @Test("F03 규칙: 그룹 화면이 없으면 범위 없음(지금 바이트) · [전체] = global · 그룹 칩 = group + 그 그룹 id")
+    func rankArgumentsRule() {
+        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1024-f03-\(UUID().uuidString)")!)
+        store.apply(items: [GroupChipItem(id: "g-1", name: "주말", memberCount: 3), GroupChipItem(id: "g-2", name: "소마", memberCount: 80)],
+                    cards: [])
+        #expect(store.rankArguments == .none, "legacy 에 범위를 실었다")
+        store.setVisible(true)
+        store.selectRankingGroup("g-2")
+        #expect(store.rankArguments == GroupRankArguments(scope: .group, teamID: "g-2"))
+        store.selectRankingAll()
+        #expect(store.rankArguments == GroupRankArguments(scope: .global, teamID: nil))
+    }
+
+    @Test("F03 순위 탭: 토큰 · 미니게임(오늘 · 어제 1등 · 역대) 요청에 칩의 범위를 싣고, 칩을 바꾸면 신선해도 그 범위로 다시 받는다")
+    func rankingsCarryScope() async throws {
+        let harness = await Self.rankLaunched("v1024-f03-rank")
+        defer { harness.tearDown() }
+        let groups = harness.model.groups
+        let rankings = harness.model.rankings
+        groups.setVisible(true)
+        groups.apply(items: [GroupChipItem(id: "g-w", name: "주말", memberCount: 3)], cards: [])
+        groups.selectRankingGroup("g-w")
+        harness.rpc.mutate {
+            $0["token_usage_board"] = .json("[]")
+            $0["minigame_board"] = .json("[]")
+            $0["minigame_yesterday_winner"] = .json("null")
+            $0["minigame_alltime_board"] = .json("[]")
+        }
+
+        rankings.select(board: .tokens)
+        await rankings.loadTokens()
+        let token = try #require(Self.bodies(harness, "token_usage_board").last)
+        #expect(token.contains(#""p_scope":"group""#) && token.contains(#""p_team_id":"g-w""#), "그룹 칩인데 범위를 싣지 않았다: \(token)")
+
+        let before = Self.bodies(harness, "token_usage_board").count
+        groups.selectRankingAll()
+        rankings.refreshIfStale()   // 화면의 onChange 가 부르는 것
+        #expect(await baseWaitUntil { Self.bodies(harness, "token_usage_board").count > before }, "칩을 [전체]로 바꿨는데 다시 받지 않았다(신선도에 막힘)")
+        let global = try #require(Self.bodies(harness, "token_usage_board").last)
+        #expect(global.contains(#""p_scope":"global""#) && !global.contains("p_team_id\":\"g-w"), "\(global)")
+
+        groups.selectRankingGroup("g-w")
+        rankings.select(board: .minigame)
+        await rankings.loadMiniGame()
+        // 판을 고를 때 떠난 받기와 겹치면 뒤에 떠난 쪽만 어제 1등까지 간다 — 그 요청을 기다린다.
+        #expect(await baseWaitUntil { !Self.bodies(harness, "minigame_yesterday_winner").isEmpty }, "어제 1등을 묻지 않았다")
+        let mini = try #require(Self.bodies(harness, "minigame_board").last)
+        let winner = try #require(Self.bodies(harness, "minigame_yesterday_winner").last)
+        #expect(mini.contains(#""p_scope":"group""#) && mini.contains(#""p_team_id":"g-w""#), "\(mini)")
+        #expect(winner.contains(#""p_scope":"group""#) && winner.contains(#""p_team_id":"g-w""#), "어제 1등이 범위를 따르지 않는다: \(winner)")
+        await rankings.loadMiniGameAllTime()
+        let allTime = try #require(Self.bodies(harness, "minigame_alltime_board").last)
+        #expect(allTime.contains(#""p_scope":"group""#) && allTime.contains(#""p_team_id":"g-w""#), "\(allTime)")
+    }
+
+    @Test("F03 게임 탭: 오늘 순위 · 어제 1등 · 역대도 같은 범위 · 칩이 바뀌면 60초 안이어도 요약을 다시 받는다")
+    func gamesHubCarriesScope() async throws {
+        let harness = await Self.rankLaunched("v1024-f03-games")
+        defer { harness.tearDown() }
+        let groups = harness.model.groups
+        let hub = harness.model.games.miniGames
+        groups.setVisible(true)
+        groups.apply(items: [GroupChipItem(id: "g-w", name: "주말", memberCount: 3)], cards: [])
+        groups.selectRankingAll()
+        harness.rpc.mutate {
+            $0["minigame_board"] = .json("[]")
+            $0["minigame_yesterday_winner"] = .json("null")
+            $0["minigame_alltime_board"] = .json("[]")
+        }
+        let kind = try #require(MiniGameKind.phoneCases.first)
+        await hub.loadBoard(kind, withWinner: true)
+        let mini = try #require(Self.bodies(harness, "minigame_board").last)
+        let winner = try #require(Self.bodies(harness, "minigame_yesterday_winner").last)
+        #expect(mini.contains(#""p_scope":"global""#) && winner.contains(#""p_scope":"global""#), "\(mini) · \(winner)")
+        await hub.performLoadAllTimeBoard(kind)
+        #expect(Self.bodies(harness, "minigame_alltime_board").last?.contains(#""p_scope":"global""#) == true)
+
+        hub.refreshSummariesIfStale()
+        await baseYield(turns: 30)
+        let afterFirst = Self.bodies(harness, "minigame_board").count
+        hub.refreshSummariesIfStale()
+        await baseYield(turns: 30)
+        #expect(Self.bodies(harness, "minigame_board").count == afterFirst, "60초 안에 같은 범위로 또 받았다")
+        groups.selectRankingGroup("g-w")
+        hub.refreshSummariesIfStale()
+        #expect(await baseWaitUntil { Self.bodies(harness, "minigame_board").count > afterFirst }, "칩이 바뀌었는데 요약을 다시 받지 않았다")
+        #expect(Self.bodies(harness, "minigame_board").last?.contains(#""p_team_id":"g-w""#) == true)
+    }
+
+    @Test("F03 배선: 순위 탭이 칩 범위가 바뀌면 다시 받기를 부른다 — 주석을 걷고 본다")
+    func f03Wiring() throws {
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsTab.swift").filter { !$0.isWhitespace }
+        #expect(tab.contains(".onChange(of:groups?.rankArguments){_,_instore.refreshIfStale()}"))
+    }
+}

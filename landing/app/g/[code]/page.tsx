@@ -5,6 +5,8 @@
 //   맥·그 밖: 코드 크게 + 복사 · 'Mac용 다운로드' · 폰 앱 두 스토어(짝 노출 원칙 — memo feedback-ios-android-parity-on-landing).
 // 사생활: 그룹 이름은 본문에만. 제목·미리보기(OG)·검색에는 싣지 않는다(noindex). 캐시하지 않는다(코드는 바뀌고 만료된다).
 // 글꼴: 그룹 이름은 사람이 지은 글자라 웹 글꼴 서브셋에 없을 수 있다 → 시스템 글꼴로 그린다.
+// 그룹 사진: 있으면 이름 위 96px 표지(InvitePhoto — 본문에만, 제목·OG 에는 넣지 않는다). Supabase 공개 주소라 CSP 를 더하면 img-src 에 그 출처.
+// 이름을 가린 그룹: 서버가 name:null + name_hidden 을 준다 → '이름을 가린 그룹'으로 그린다(실패 화면 아님).
 
 import type { Metadata } from "next";
 import { LINKS } from "@/data/fixtures";
@@ -21,6 +23,7 @@ import {
 import { LicensesNav } from "@/components/site/LicensesNav";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { InviteActions } from "./InviteActions";
+import { InvitePhoto } from "./InvitePhoto";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +37,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     title: INVITE_COPY.title,
     description: INVITE_COPY.description,
     robots: { index: false, follow: false },
+    // 초대 코드가 든 이 주소를 사진 서버·스토어 등 바깥에 보내지 않는다(그룹 사진은 배경 그림이라 문서 정책을 따른다).
+    referrer: "no-referrer",
     openGraph: { title: INVITE_COPY.title, description: INVITE_COPY.description, siteName: SITE_NAME, type: "website", locale: "ko_KR" },
     // 루트 레이아웃의 스마트 배너(app-id 만)를 덮어써 이 주소를 앱에 넘긴다(앱이 있으면 배너가 '열기').
     ...(appId ? { itunes: { appId, appArgument: pageUrl } } : {}),
@@ -57,8 +62,13 @@ export default async function GroupInvitePage({ params }: Params) {
 
           {result.status === "ok" ? (
             <>
-              <h1 className="t-h2 mt-3 break-words text-ink-1 [font-family:var(--font-sans)]" data-group-name="">
-                {result.group.name}
+              {result.group.photoUrl ? <InvitePhoto url={result.group.photoUrl} name={result.group.name} /> : null}
+              <h1
+                className={`t-h2 mt-3 break-words [font-family:var(--font-sans)] ${result.group.nameHidden ? "text-ink-3" : "text-ink-1"}`}
+                data-group-name=""
+                {...(result.group.nameHidden ? { "data-name-hidden": "" } : {})}
+              >
+                {result.group.name ?? INVITE_COPY.hiddenName}
               </h1>
               <p className="t-body mt-4">
                 {INVITE_COPY.members(result.group.memberCount)}

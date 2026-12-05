@@ -7,6 +7,8 @@ import {
   INVITE_COPY,
   androidIntentUrl,
   fetchGroupPreview,
+  firstGrapheme,
+  groupPhotoUrl,
   isPlausibleInviteCode,
   normalizeInviteCode,
   parsePreview,
@@ -32,11 +34,11 @@ test('코드 정규화: 서버 lookup_team_by_code 와 같게 공백·하이픈�
 test('응답 해석: ok 는 이름·인원·목표·승인제, 나머지 상태는 그대로, 모양이 틀리면 unavailable', () => {
   assert.deepEqual(parsePreview({ status: 'ok', team: { name: ' 파도 커피단 ', member_count: 7, weekly_goal_hours: 40, join_policy: 'approval', visibility: 'public' } }), {
     status: 'ok',
-    group: { name: '파도 커피단', memberCount: 7, weeklyGoalHours: 40, needsApproval: true },
+    group: { name: '파도 커피단', nameHidden: false, memberCount: 7, weeklyGoalHours: 40, needsApproval: true, photoUrl: null },
   });
   assert.deepEqual(parsePreview({ status: 'ok', team: { name: '종이 공방', member_count: 3, weekly_goal_hours: 0, join_policy: 'open' } }), {
     status: 'ok',
-    group: { name: '종이 공방', memberCount: 3, weeklyGoalHours: null, needsApproval: false },
+    group: { name: '종이 공방', nameHidden: false, memberCount: 3, weeklyGoalHours: null, needsApproval: false, photoUrl: null },
   });
   for (const s of ['not_found', 'expired', 'used_up', 'full', 'not_enabled'] as const) assert.deepEqual(parsePreview({ status: s }), { status: s });
   assert.deepEqual(parsePreview({ status: 'ok', team: { name: '', member_count: 2 } }), { status: 'unavailable' });
@@ -44,6 +46,74 @@ test('응답 해석: ok 는 이름·인원·목표·승인제, 나머지 상태�
   assert.deepEqual(parsePreview({ status: 'weird' }), { status: 'unavailable' });
   assert.deepEqual(parsePreview(null), { status: 'unavailable' });
   assert.deepEqual(parsePreview([{ status: 'ok' }]), { status: 'unavailable' });
+});
+
+const V4 = '3f2b8c1e-9d4a-4c7b-8e21-5a6b7c8d9e0f.jpg';
+
+test('그룹 사진: 꼴이 맞으면 공개 주소, 아니면 null(상태는 ok 그대로)', () => {
+  const team = (photo_path: unknown) => ({ status: 'ok', team: { name: '파도 커피단', member_count: 7, photo_path } });
+  const ok = parsePreview(team(V4), CONFIG.url);
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.status === 'ok' && ok.group.photoUrl, `https://example.supabase.co/storage/v1/object/public/team-photos/${V4}`);
+  const bad: unknown[] = [
+    null, '', 123,
+    V4.toUpperCase(), V4.replace('.jpg', '.png'), V4.replace('.jpg', '.jpeg'),
+    `0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e/${V4}`, `../${V4}`,
+    V4.replace('-4c7b-', '-1c7b-'), V4.replace('-8e21-', '-ce21-'),
+    `${V4}\n`, ` ${V4}`,
+  ];
+  for (const p of bad) {
+    const r = parsePreview(team(p), CONFIG.url);
+    assert.equal(r.status, 'ok', JSON.stringify(p));
+    assert.equal(r.status === 'ok' && r.group.photoUrl, null, JSON.stringify(p));
+  }
+  const noBase = parsePreview(team(V4));
+  assert.equal(noBase.status === 'ok' && noBase.group.photoUrl, null, '서버 주소 없음 → 사진 없음');
+  assert.equal(groupPhotoUrl(null, V4), null);
+});
+
+test('이름을 가린 그룹: name:null + name_hidden 이면 실패가 아니라 이름 없이 ok(F23), name_hidden 없이 비면 unavailable 그대로', () => {
+  const r = parsePreview({ status: 'ok', team: { name: null, name_hidden: true, member_count: 4, join_policy: 'open', photo_path: V4 } }, CONFIG.url);
+  assert.equal(r.status, 'ok');
+  if (r.status !== 'ok') return;
+  assert.equal(r.group.name, null);
+  assert.equal(r.group.nameHidden, true);
+  assert.equal(r.group.memberCount, 4);
+  assert.ok(r.group.photoUrl, '사진은 이름과 따로(가리지 않았으면 보임)');
+  assert.deepEqual(parsePreview({ status: 'ok', team: { name: null, member_count: 4 } }), { status: 'unavailable' });
+  assert.deepEqual(parsePreview({ status: 'ok', team: { name: '', name_hidden: 'true', member_count: 4 } }), { status: 'unavailable' });
+  const named = parsePreview({ status: 'ok', team: { name: '파도 커피단', name_hidden: false, member_count: 7 } });
+  assert.equal(named.status === 'ok' && named.group.nameHidden, false);
+  assert.equal(INVITE_COPY.hiddenName, '이름을 가린 그룹');
+});
+
+test('첫 글자 · 읽는 말: 세 앱과 같은 "<그룹 이름> 그룹 사진", 이름을 가렸으면 "그룹 사진"', () => {
+  assert.equal(firstGrapheme('알고리즘'), '알');
+  assert.equal(firstGrapheme('abc'), 'a');
+  assert.equal(firstGrapheme('👨‍👩‍👧 가족'), '👨‍👩‍👧');
+  assert.equal(firstGrapheme('   '), '');
+  assert.equal(firstGrapheme(null), '');
+  assert.equal(INVITE_COPY.photoLabel('파도 커피단'), '파도 커피단 그룹 사진');
+  assert.equal(INVITE_COPY.photoLabel(null), '그룹 사진');
+});
+
+test('소마 두 상태: 깃발이 켜진 동안은 expired(이름·사진 없음), 끄면 다른 비공개 그룹처럼 ok — 랜딩은 서버 응답대로', async () => {
+  assert.deepEqual(parsePreview({ status: 'expired' }, CONFIG.url), { status: 'expired' });
+  assert.equal(showsCode('expired'), false);
+  const off: PreviewFetch = async () => ({
+    status: 200,
+    json: async () => ({ status: 'ok', team: { name: '비공개 그룹', member_count: 30, weekly_goal_hours: 40, join_policy: 'approval', visibility: 'private', photo_path: V4 } }),
+  });
+  const r = await fetchGroupPreview(off, CONFIG, 'ABCD12');
+  assert.equal(r.status, 'ok');
+  if (r.status !== 'ok') return;
+  assert.equal(r.group.needsApproval, true);
+  assert.ok(r.group.photoUrl?.startsWith(CONFIG.url), '서버 주소로 시작하는 사진 주소');
+  const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  for (const f of ['./group-invite.ts', '../app/g/[code]/page.tsx', '../app/g/[code]/InvitePhoto.tsx']) {
+    const body = strip(src(f));
+    for (const w of ['admin_managed', 'soma', '소마']) assert.equal(body.includes(w), false, `${f}: ${w}`);
+  }
 });
 
 test('서버 부르기: team_preview 에 anon 머리·{p_code}·no-store, 쿠키·사용자 토큰 없음', async () => {
@@ -104,7 +174,7 @@ test('문구: 상태마다 제목·본문이 있고, 랜딩 금지어가 없다'
   for (const s of ['not_found', 'expired', 'used_up', 'full', 'not_enabled', 'unavailable'] as const) {
     assert.ok(INVITE_COPY.status[s].title.length > 0 && INVITE_COPY.status[s].body.length > 0, s);
   }
-  const all = JSON.stringify(INVITE_COPY) + src('../app/g/[code]/page.tsx') + src('../app/g/[code]/InviteActions.tsx');
+  const all = JSON.stringify(INVITE_COPY) + src('../app/g/[code]/page.tsx') + src('../app/g/[code]/InviteActions.tsx') + src('../app/g/[code]/InvitePhoto.tsx');
   for (const w of ['판돈', '센터', '이메일 인증', '도박']) assert.equal(all.includes(w), false, w);
 });
 
@@ -116,6 +186,21 @@ test('페이지 배선: 검색 제외(noindex) · 그룹 이름은 제목·미�
   assert.equal(meta.includes('group.name'), false, '메타에 그룹 이름 없음');
   assert.match(page, /data-group-name=""/);
   assert.match(page, /\[font-family:var\(--font-sans\)\]/);
+  assert.equal(meta.includes('photo'), false, '메타에 그룹 사진 없음');
+  assert.match(page, /result\.group\.photoUrl \? <InvitePhoto /);
+  assert.match(page, /result\.group\.name \?\? INVITE_COPY\.hiddenName/);
+  assert.equal(/from ["']next\/image["']/.test(page), false);
+  const photo = src('../app/g/[code]/InvitePhoto.tsx');
+  for (const must of ['size-24', 'rounded-[28%]', 'role="img"', 'aria-label={INVITE_COPY.photoLabel(name)}', 'backgroundImage']) {
+    assert.ok(photo.includes(must), `InvitePhoto: ${must}`);
+  }
+  // 깨진 사진에 WebKit 이 '?' 표시를 그리지 않게 <img> 를 쓰지 않는다 · 리퍼러는 페이지 정책으로 막는다
+  assert.equal(/<img\b/.test(photo.replace(/\/\/.*$/gm, '')), false, '<img> 없음');
+  assert.match(meta, /referrer: "no-referrer"/);
+  assert.equal(/from ["']next\/image["']/.test(photo), false);
+  assert.equal(photo.includes('"use client"'), false, '서버 컴포넌트(JS 없음)');
+  const box = photo.slice(photo.indexOf('<div'), photo.indexOf('>', photo.indexOf('data-group-photo')));
+  assert.equal(box.includes('aria-hidden'), false, '표지 상자에는 aria-hidden 이 없다(읽는 말이 숨는다)');
 });
 
 test('기기별 벌: 아이폰 App Store · 안드로이드 Play + 앱에서 열기 · 컴퓨터는 Mac 다운로드와 두 스토어(짝 노출)', () => {

@@ -34,6 +34,10 @@ final class GroupChatState {
     var loaded = false
     var loadFailed = false
     var loadingOlder = false
+    /// 지난 글 한 쪽을 못 받았다(2026-12-05 — 단추가 없어져 실패를 [다시 시도] 줄로 보인다). 다시 받기를 시작하면 내린다.
+    var olderFailed = false
+    /// 지난 글을 붙인 직후 위에 맞출 글(붙기 전 맨 위 글 — 안 맞추면 맨 위에 그대로 남아 읽던 자리를 잃는다). `serial` 이 바뀔 때만 뷰가 움직인다.
+    var olderAnchor: GroupChatOlderAnchor?
     /// 작성 칸.
     var draft = ""
     var sending = false
@@ -116,6 +120,8 @@ final class GroupChatState {
         loaded = false
         loadFailed = false
         loadingOlder = false
+        olderFailed = false
+        olderAnchor = nil
         notice = nil
         sending = false
         generation += 1
@@ -153,6 +159,12 @@ final class GroupChatState {
         serverMutedTeamIDs = []
         returnsToPoke = false
     }
+}
+
+/// 지난 글을 붙인 직후 위에 맞출 글(1:1 `MessageOlderScrollAnchor` 의 대화방 짝).
+struct GroupChatOlderAnchor: Equatable, Sendable {
+    let serial: Int
+    let messageID: Int64
 }
 
 // MARK: - 규칙 · 문구(순수 — 시험이 직접 묻는다)
@@ -203,7 +215,9 @@ enum GroupChatCopy {
     static let empty = "아직 글이 없어요. 먼저 인사해 보세요"
     static let placeholder = "그룹에 할 말"
     static let send = "보내기"
-    static let older = "이전 글 더 보기"
+    /// 맨 위 지난 글 줄(2026-12-05 — 단추 없이 위로 올리면 저절로 받는다).
+    static let olderLoading = "이전 글을 불러오는 중…"
+    static let olderFailed = "이전 글을 못 불러왔어요 · 다시 시도"
     static let loading = "불러오는 중…"
     static let failed = "글을 불러오지 못했어요"
     static let retry = "다시 시도"
@@ -336,13 +350,15 @@ extension WorkTimerStore {
         }
     }
 
-    /// [이전 글 더 보기].
+    /// 지난 글 한 쪽(50개). 2026-12-05(#d_omR2QnNVqnc0) 단추가 없어졌다 — 위로 올려 맨 위에 닿거나 · 글이 틀에 다 들어가 올릴 수 없거나 ·
+    /// [다시 시도] 줄을 누르면 대화방 뷰가 부른다(`ChatOlderAutoLoad`). 붙은 글이 있으면 붙기 전 맨 위 글을 위에 맞추라고 알린다(`olderAnchor`).
     func loadOlderGroupChat() async {
         guard showsGroupChat, let teamID = groupChat.teamID, teamID == currentTeamID, !groupChat.loadingOlder else { return }
         guard let before = groupChat.olderCursor?.int64 ?? groupChat.messages.first?.messageId, groupChat.olderCursor != nil else { return }
         let generation = groupChat.generation
         let sessionGen = sessionGeneration
         groupChat.loadingOlder = true
+        if groupChat.olderFailed { groupChat.olderFailed = false }
         defer { if generation == groupChat.generation { groupChat.loadingOlder = false } }
         do {
             let page = try await withSessionRetry { activeSession in
@@ -350,11 +366,22 @@ extension WorkTimerStore {
                                                      limit: GroupChatRules.pageSize)
             }
             guard sessionGen == sessionGeneration, generation == groupChat.generation else { return }
-            guard let page, (page.status ?? .ok) == .ok else { return }
+            guard let page, (page.status ?? .ok) == .ok else {
+                groupChat.olderFailed = true
+                return
+            }
+            // 붙인 뒤 위에 맞출 글 — 붙이기 **직전** 화면 맨 위의 글(그 사이 아래에 새 글이 붙었어도 맨 위는 그대로다).
+            let anchorID = groupChat.messages.first?.messageId
+            let countBefore = groupChat.messages.count
             groupChat.messages = GroupChatRules.merged(groupChat.messages, page.items ?? [])
             groupChat.olderCursor = page.next
+            if groupChat.messages.count > countBefore, let anchorID {
+                groupChat.olderAnchor = GroupChatOlderAnchor(serial: (groupChat.olderAnchor?.serial ?? 0) + 1, messageID: anchorID)
+            }
         } catch {
-            return
+            guard sessionGen == sessionGeneration, generation == groupChat.generation else { return }
+            if case .cancelled = classifyAuthError(error) { return }
+            groupChat.olderFailed = true
         }
     }
 

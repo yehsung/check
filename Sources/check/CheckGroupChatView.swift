@@ -58,6 +58,13 @@ struct GroupChatContent: View {
     var full: Bool = false
 
     private static let bottomID = "group-chat-bottom"
+    private static let scrollSpace = "group-chat-scroll"
+
+    /// 위로 올리면 지난 글을 저절로 받는 판정(2026-12-05 #d_omR2QnNVqnc0 — 1:1 과 같은 `ChatOlderAutoLoad`).
+    @State private var olderAuto = ChatOlderAutoLoad()
+    /// 글 목록 내용 · 틀의 높이(다 들어가 올릴 수 없는가 — 보통 더미라 실측이 곧 참값이다).
+    @State private var contentHeight: CGFloat = 0
+    @State private var viewportHeight: CGFloat = 0
 
     var body: some View {
         let chat = store.groupChat
@@ -118,12 +125,35 @@ struct GroupChatContent: View {
                         messages(chat)
                         Color.clear.frame(height: 1).id(Self.bottomID)
                     }
+                    // 내용의 틀을 스크롤 좌표계로 잰다 — minY 가 곧 −스크롤 위치(맨 위에 닿았나), 높이는 다 들어가는가.
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .named(Self.scrollSpace))
+                    } action: { frame in
+                        contentHeight = frame.height
+                        // 위로 올려 맨 위에 닿았다 → 지난 글 한 쪽(실패도 — 다시 올린 것이 곧 다시 시도다).
+                        if olderAuto.scrolled(distanceFromTop: -frame.minY, canLoad: canLoadOlder(chat, afterFailure: true)) {
+                            loadOlder()
+                        }
+                    }
                 }
+                .coordinateSpace(.named(Self.scrollSpace))
+                .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { viewportHeight = $0 }
                 .defaultScrollAnchor(.bottom)
                 .frame(height: height)
                 .onAppear { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                 .onChange(of: chat.messages.last?.messageId) { _, _ in
                     proxy.scrollTo(Self.bottomID, anchor: .bottom)
+                }
+                // 글이 틀에 다 들어가 올릴 수 없다 → 글 수가 바뀔 때마다 한 쪽(붙은 게 없으면 멈춘다).
+                .onChange(of: fitProbe(chat), initial: true) { _, probe in
+                    guard probe.fits, olderAuto.fits(key: probe.key, canLoad: probe.canLoad) else { return }
+                    loadOlder()
+                }
+                // 지난 글이 위에 붙었다 — 붙기 전 맨 위 글을 위에 맞춘다(1:1 과 같은 수법 — 같은 갱신에서 한 번, 배치가 끝난 다음 차례에 한 번 더).
+                .onChange(of: chat.olderAnchor) { _, next in
+                    guard let id = next?.messageID else { return }
+                    proxy.scrollTo(id, anchor: .top)
+                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: .top) }
                 }
             }
         }
@@ -132,15 +162,9 @@ struct GroupChatContent: View {
     @ViewBuilder
     private func messages(_ chat: GroupChatState) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            // 맨 위 지난 글 줄(2026-12-05 — 단추 없음): 더 있으면 빈자리(닿으면 받는다) · 받는 중 · 실패([다시 시도]).
             if chat.olderCursor != nil, !chat.messages.isEmpty {
-                HStack {
-                    Spacer(minLength: 0)
-                    GroupSmallButton(title: chat.loadingOlder ? GroupChatCopy.loading : GroupChatCopy.older,
-                                     enabled: !chat.loadingOlder) {
-                        Task { @MainActor in await store.loadOlderGroupChat() }
-                    }
-                    Spacer(minLength: 0)
-                }
+                GroupChatOlderRow(loading: chat.loadingOlder, failed: chat.olderFailed, onRetry: loadOlder)
             }
             if chat.messages.isEmpty {
                 emptyState(chat)
@@ -166,6 +190,7 @@ struct GroupChatContent: View {
                             onOpenPhoto: photo.map { photo in { store.openGroupChatPhotoViewer(message, photo: photo) } }
                         )
                         .padding(.top, row.isFirst ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
+                        .id(message.messageId)   // 지난 글을 붙인 뒤 위에 맞추는 표(`olderAnchor`)
                     }
                 }
             }
@@ -199,6 +224,22 @@ struct GroupChatContent: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
+    }
+
+    private func canLoadOlder(_ chat: GroupChatState, afterFailure: Bool) -> Bool {
+        chat.olderCursor != nil && !chat.messages.isEmpty && !chat.loadingOlder && (afterFailure || !chat.olderFailed)
+    }
+
+    private func fitProbe(_ chat: GroupChatState) -> ChatOlderFitProbe {
+        ChatOlderFitProbe(
+            key: "\(chat.teamID ?? "")#\(chat.messages.count)",
+            fits: contentHeight > 0 && viewportHeight > 0 && contentHeight <= viewportHeight + 1,
+            canLoad: canLoadOlder(chat, afterFailure: false)
+        )
+    }
+
+    private func loadOlder() {
+        Task { @MainActor in await store.loadOlderGroupChat() }
     }
 
     /// 남의 글 우클릭 [이 글 신고하기 ▸ 사유](SF-06 — 운영자에게만 간다). 입구가 없으면 nil(메뉴를 달지 않는다).
@@ -627,5 +668,45 @@ struct GroupChatPhotoOverlay: View {
     private func save(_ path: String) {
         guard let data = store.messagePhotoSaveData(path: path) else { return }
         if !MessagePhotoPanels.save(data) { store.groupChat.notice = MessagePhotoText.viewerSaveFailed }
+    }
+}
+
+/// 대화방 맨 위 지난 글 줄(2026-12-05 #d_omR2QnNVqnc0 — 1:1 `MessageOlderHistoryRow` 와 같은 모양 · 같은 높이).
+/// 더 있으면 같은 높이의 빈자리(맨 위에 닿는 순간 받기 시작한다) · 받는 중 · 실패([다시 시도] — 누르면 다시 받는다).
+struct GroupChatOlderRow: View {
+    let loading: Bool
+    let failed: Bool
+    let onRetry: () -> Void
+
+    var body: some View {
+        Group {
+            if loading {
+                Text(GroupChatCopy.olderLoading)
+                    .font(.system(size: 10))
+                    .foregroundStyle(CheckTheme.secondaryText.opacity(0.85))
+                    .lineLimit(1)
+                    .fixedSize()
+            } else if failed {
+                Button(action: onRetry) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 9, weight: .semibold))
+                        Text(GroupChatCopy.olderFailed)
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .foregroundStyle(CheckTheme.pending)
+                    .padding(.horizontal, 10)
+                    .frame(height: 20)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+            } else {
+                Color.clear.accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(height: MessagePanelLayout.olderRowHeight)
     }
 }

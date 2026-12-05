@@ -596,8 +596,10 @@ struct V0367CrossyWiringTests {
     @MainActor
     @Test("MiniGameKind.crossy: 맨 뒤 · rawValue 'crossy' · '길건너 아잉이' · 실재하는 아이콘 · 상한 5000 · 토큰 재사용 = 플래피 · 폰에도 있다(1.0.15)")
     func kindContract() {
-        #expect(MiniGameKind.allCases.last == .crossy, "맨 뒤가 아니다 — 헤더 칩 · 폰 타일 자리가 밀린다")
-        #expect(MiniGameKind.allCases.map(\.rawValue) == ["timing_bar", "flappy", "tetris", "crossy"])
+        // 2026-12-06: 다섯째 `hill` 이 그 뒤에 붙었다. 이 단언의 뜻("길건너가 앞 셋 **뒤**에 붙어 앞 자리를 안 밀었다")은
+        // 넷째 자리로 그대로 잰다 — 맨 뒤인지는 이제 언덕 드라이브 몫이다(V04xxHillDriveMacTests).
+        #expect(MiniGameKind.allCases[3] == .crossy, "넷째가 아니다 — 헤더 칩 · 폰 타일 자리가 밀린다")
+        #expect(MiniGameKind.allCases.map(\.rawValue) == ["timing_bar", "flappy", "tetris", "crossy", "hill"])
         #expect(MiniGameKind(rawValue: "crossy") == .crossy)
         #expect(MiniGameKind.crossy.title == "길건너 아잉이")
         #expect(MiniGameKind.crossy.icon == "figure.walk")

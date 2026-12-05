@@ -1,10 +1,10 @@
 {
   "cases": [
     {
-      "allCases": "timing_bar flappy tetris crossy",
+      "allCases": "timing_bar flappy tetris crossy hill",
       "id": "kinds",
-      "macCases": "timing_bar flappy tetris crossy",
-      "phoneCases": "timing_bar flappy tetris crossy",
+      "macCases": "timing_bar flappy tetris crossy hill",
+      "phoneCases": "timing_bar flappy tetris crossy hill",
       "sharedControlHint": "클릭 또는 스페이스",
       "table": [
         {
@@ -17,6 +17,7 @@
           "rawValue": "timing_bar",
           "roundTokenMidRunRefreshSecondsBits": null,
           "roundTokenReuseSecondsBits": "4092c00000000000",
+          "scoreTexts": "0점|7점|999점|1000점|1985점|10000점|1234567점",
           "title": "타이밍 바"
         },
         {
@@ -29,6 +30,7 @@
           "rawValue": "flappy",
           "roundTokenMidRunRefreshSecondsBits": null,
           "roundTokenReuseSecondsBits": "4092c00000000000",
+          "scoreTexts": "0점|7점|999점|1000점|1985점|10000점|1234567점",
           "title": "플래피 아잉"
         },
         {
@@ -41,6 +43,7 @@
           "rawValue": "tetris",
           "roundTokenMidRunRefreshSecondsBits": null,
           "roundTokenReuseSecondsBits": "4086800000000000",
+          "scoreTexts": "0점|7점|999점|1000점|1985점|10000점|1234567점",
           "title": "테트리스"
         },
         {
@@ -53,7 +56,21 @@
           "rawValue": "crossy",
           "roundTokenMidRunRefreshSecondsBits": "4092c00000000000",
           "roundTokenReuseSecondsBits": "405e000000000000",
+          "scoreTexts": "0점|7점|999점|1000점|1985점|10000점|1234567점",
           "title": "길건너 아잉이"
+        },
+        {
+          "controlHint": "→ · D 가속 · ← · A 브레이크",
+          "howToPlay": "가속·브레이크로 언덕을 넘어 · 머리가 땅에 닿거나 커피가 떨어지면 끝",
+          "icon": "car.side.fill",
+          "id": "hill",
+          "isPhoneSupported": true,
+          "maxScore": 10000,
+          "rawValue": "hill",
+          "roundTokenMidRunRefreshSecondsBits": "4092c00000000000",
+          "roundTokenReuseSecondsBits": "405e000000000000",
+          "scoreTexts": "0 m|7 m|999 m|1,000 m|1,985 m|10,000 m|1,234,567 m",
+          "title": "아잉 언덕 드라이브"
         }
       ]
     },
@@ -150,7 +167,7 @@
   "spec": {
     "canvas": "MiniGameCanvas.transform(in: size, logicalSize: 292×302) → [scale, origin.x, origin.y] 비트",
     "hops": "MiniGameInput() 에 R<방향> = recordHop, Q<since>=<결과> = hops(since:) 를 + 로 이은 것(빈 결과는 빈 글자)",
-    "kinds": "MiniGameKind 표(순서 = allCases = 화면 순서). 글자 칸은 화면 문구 그대로",
+    "kinds": "MiniGameKind 표(순서 = allCases = 화면 순서). 글자 칸은 화면 문구 그대로. scoreTexts = scoreText(n) 을 | 로 이은 것(n = 0 · 7 · 999 · 1000 · 1985 · 10000 · 1234567)",
     "stages": "무대 id · 이름 · 별 수와 고르기(플래피 점수 · 타이밍 라운드 · 테트리스 advance) — 색은 그림의 것이라 싣지 않는다"
   },
   "swiftSources": [

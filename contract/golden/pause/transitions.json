@@ -148,6 +148,10 @@
         {
           "keeps": true,
           "kind": "crossy"
+        },
+        {
+          "keeps": true,
+          "kind": "hill"
         }
       ]
     },

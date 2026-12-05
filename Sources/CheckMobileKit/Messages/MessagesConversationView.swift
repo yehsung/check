@@ -1130,40 +1130,152 @@ struct MessagesPhotoBubble: View {
     }
 }
 
-/// 크게 보기 — 검은 바탕 · 화면에 맞춘 그림 · [닫기]. 저장 버튼은 없다(사진 보관함 쓰기 권한을 묻지 않는다).
+/// 크게 보기 — 검은 바탕 · 화면에 맞춘 그림 · [닫기] · 〔1.0.24 · B03〕 두 손가락 확대(1~5배) · 키운 채 끌기 · 두 번 누르기(2.5배 ↔ 원래) · [저장].
+/// [저장]은 사진 앱에 **넣기만**(추가 전용 허락 — 처음 한 번 묻는다 · 보관함을 읽지 않는다) · 받은 바이트 그대로. 1:1 · 그룹 대화방이 같이 쓴다.
+/// 단추 바탕은 검정 55% — 키운 흰 사진이 단추 뒤를 덮어도 흰 글자가 묻히지 않게(안드로이드 판 13 에서 확인한 자리).
 struct MessagesPhotoViewer: View {
     let photo: MessagePhotoAttachment
     let context: MessagesPhotoBubbleContext
     let onClose: () -> Void
+    @State private var saver = MessagePhotoSaveFlow(authorize: PhotoLibraryAdder.authorize, add: PhotoLibraryAdder.add)
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack {
             Color.black.ignoresSafeArea()
             Group {
                 if let image = context.image(for: photo.path) {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
+                    MessagesZoomablePhoto(image: image)
                 } else if context.state(for: photo.path) == .failed {
                     Text(MessagePhotoText.unavailable).foregroundStyle(.white)
+                        .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
                 } else {
                     ProgressView().tint(.white)
+                        .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(.white.opacity(0.18)))
+            .ignoresSafeArea()
+        }
+        .overlay(alignment: .top) {
+            HStack {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(.black.opacity(0.55)))
+                }
+                .accessibilityLabel(Text(MessagePhotoText.viewerClose))
+                Spacer()
+                if context.image(for: photo.path) != nil {
+                    Button { Task { await save() } } label: {
+                        Group {
+                            if saver.isSaving {
+                                ProgressView().tint(.white).accessibilityLabel(Text(MessagePhotoViewerText.savingLabel))
+                            } else {
+                                Text(MessagePhotoViewerText.save).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            }
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .padding(.horizontal, 12)
+                        .background(Capsule().fill(.black.opacity(0.55)))
+                    }
+                    .disabled(saver.isSaving)
+                }
             }
-            .accessibilityLabel(Text(MessagePhotoText.viewerClose))
-            .padding(.leading, MobileTheme.sideMargin)
+            .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.top, 8)
         }
+        .overlay(alignment: .bottom) {
+            if let notice = saver.notice {
+                Text(notice.text)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(.black.opacity(0.78)))
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
+                    .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
+                    .onChange(of: notice.serial) { _, _ in AccessibilityNotification.Announcement(notice.text).post() }
+            }
+        }
         .onAppear { context.request(photo.path) }
+    }
+
+    /// 받은 바이트 그대로(다시 받기) — 못 받으면 화면 그림을 JPEG 로(보고 있는 그림은 저장된다).
+    private func save() async {
+        let path = photo.path
+        let context = context
+        await saver.save {
+            if let fetch = context.fetchData, let data = try? await fetch(path), !data.isEmpty { return data }
+            return context.image(for: path).flatMap(MessagePhotoJPEG.data)
+        }
+    }
+}
+
+/// 키울 수 있는 그림 — 두 손가락(손가락 사이를 키움) · 키운 채 끌기(밖으로 안 밀림) · 두 번 누르기 · 보이스오버 [확대] · [원래 크기로].
+struct MessagesZoomablePhoto: View {
+    let image: CGImage
+    @State private var zoom = MessagePhotoZoom.identity
+    @State private var pinchStart: MessagePhotoZoom?
+    @State private var dragStart: CGSize?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let container = geometry.size
+            let fitted = MessagePhotoZoomRules.fittedSize(image: CGSize(width: image.width, height: image.height), in: container)
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: fitted.width, height: fitted.height)
+                .scaleEffect(zoom.scale)
+                .offset(zoom.offset)
+                .frame(width: container.width, height: container.height)
+                .contentShape(Rectangle())
+                .gesture(pinch(fitted: fitted, container: container).simultaneously(with: drag(fitted: fitted, container: container)))
+                .onTapGesture(count: 2, coordinateSpace: .local) { location in
+                    let point = CGPoint(x: location.x - container.width / 2, y: location.y - container.height / 2)
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        zoom = MessagePhotoZoomRules.doubleTap(zoom, at: point, fitted: fitted, container: container)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
+                .accessibilityValue(Text(MessagePhotoZoomRules.accessibilityValue(zoom)))
+                .accessibilityAddTraits(.isImage)
+                .accessibilityAction(named: Text(MessagePhotoViewerText.zoomIn)) {
+                    zoom = MessagePhotoZoomRules.stepIn(zoom, fitted: fitted, container: container)
+                }
+                .accessibilityAction(named: Text(MessagePhotoViewerText.zoomReset)) { zoom = .identity }
+        }
+    }
+
+    private func pinch(fitted: CGSize, container: CGSize) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let start = pinchStart ?? zoom
+                if pinchStart == nil { pinchStart = start }
+                let anchor = CGPoint(x: value.startLocation.x - container.width / 2, y: value.startLocation.y - container.height / 2)
+                zoom = MessagePhotoZoomRules.zoom(start, to: start.scale * value.magnification, anchor: anchor, fitted: fitted, container: container)
+            }
+            .onEnded { _ in
+                pinchStart = nil
+                dragStart = nil
+            }
+    }
+
+    private func drag(fitted: CGSize, container: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                // 두 손가락으로 키우는 중엔 끌기가 자리를 정하지 않는다(둘이 다투지 않게).
+                guard pinchStart == nil, zoom.isZoomed else { return }
+                let start = dragStart ?? zoom.offset
+                if dragStart == nil { dragStart = start }
+                zoom.offset = MessagePhotoZoomRules.pan(from: start, by: value.translation, scale: zoom.scale, fitted: fitted, container: container)
+            }
+            .onEnded { _ in dragStart = nil }
     }
 }
 

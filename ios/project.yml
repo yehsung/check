@@ -80,6 +80,8 @@ targets:
         UIBackgroundModes:
           - remote-notification
         ITSAppUsesNonExemptEncryption: false
+        # 〔1.0.24 · B03〕 받은 사진 [저장] — 사진 앱에 넣기만(추가 전용 · 보관함을 읽지 않는다)
+        NSPhotoLibraryAddUsageDescription: 대화에서 받은 사진을 [저장]으로 사진 앱에 넣을 때 씁니다.
         # 120Hz 화면에서 미니게임이 60Hz 에 묶이지 않게(맥의 60Hz 고정 상한 저더 전례 — SPEC-ios §1)
         CADisableMinimumFrameDurationOnPhone: true
         # 딥링크 aingcheck://…(푸시·위젯 — Sources/CheckMobileShared/AingRoute.swift)

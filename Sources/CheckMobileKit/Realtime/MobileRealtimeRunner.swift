@@ -24,7 +24,7 @@ package final class MobileRealtimeRegistration {
 /// 맥 `WorkTimerStoreRealtime.run` 과 갈리는 곳은 넷이다:
 ///  1. `.catchUp`·`.drain` → **take_pokes 가 아니다.** 등록된 `onMessageActivity` 핸들러들을 부른다 — 조용하던 창의
 ///     첫 신호는 **곧바로**(앞쪽), 그 1초 창 안에 또 온 신호들은 창 끝에 **한 번**(뒤쪽 합치기)
-///     (+ `.catchUp` 은 오목·테트리스 `realtimeDidJoin`). take_pokes 는 원자 소비라 폰이 부르면 맥의 말풍선을 훔친다(R3) —
+///     (+ `.catchUp` 은 오목·테트리스 `realtimeDidJoin` · 그룹 대화방 `GroupsSync.handle(.teamChat)` — 12-06). take_pokes 는 원자 소비라 폰이 부르면 맥의 말풍선을 훔친다(R3) —
 ///     그리고 iOS 에서는 서비스에 그 메서드가 **컴파일되지 않는다**(`SupabaseWorkServiceMacOnly.swift`).
 ///  2. `.messageReadSignal` → 등록된 `onMessageRead` 핸들러들(뒤쪽 1초 합치기만 — 앞쪽 즉시 처리는 없다).
 ///  3. `.gomokuSignal` → `GomokuStore.handleSignal()` · `.tetrisSignal` → `TetrisDuelStore.handleSignal()`(1.0.11). · `.rummySignal` → `RummyStore.handleSignal()`(1.0.16).
@@ -252,6 +252,10 @@ package final class MobileRealtimeRunner {
             case .catchUp:
                 // 조인 직후 따라잡기: 소켓이 내려가 있던 동안의 신호는 재생되지 않는다 — 서버 표를 다시 읽는다(조회만).
                 requestMessageActivity(now: now)
+                // 〔12-06〕 그룹 대화방도 같은 자리다(1.0.20 에 team_chat 신호를 붙이며 빠졌다). 끊긴 동안 온 새 글의 team_chat 은 재생되지 않으므로
+                // 그 신호와 같은 문(안 읽은 수 + 보고 있는 방 최근 쪽)을 한 번 두드린다 — 안 그러면 다음 새 글이 올 때까지 예전 글만 보인다.
+                // `.drain` 이 아니라 그룹 문으로 보내는 까닭은 아래 `.teamChatSignal` 가지와 같다. 문이 닫혀 있으면(legacy) 아무것도 안 읽는다.
+                groupsSync?.handle(.teamChat)
                 gomoku?.realtimeDidJoin()
                 // 테트리스도 같은 자리다. 소켓이 내려가 있던 사이에 온 신청·수락·공격 누계는 재생되지 않으므로
                 // 조인 직후 로비를 한 번 긁는다(`catchUp` → `refreshLobby`, 그 응답이 가리키는 판까지).

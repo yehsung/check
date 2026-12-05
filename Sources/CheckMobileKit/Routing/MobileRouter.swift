@@ -30,6 +30,10 @@ package final class MobileRouter {
     package var visibleConversationPeerID: String?
     /// 지금 화면에 떠 있는 그룹 대화방(1.0.20 — 대화방 화면이 표시 · 숨김에 맞춰 적는다). 푸시 코디네이터가 그 방의 team_chat 배너를 숨긴다.
     package var visibleGroupChatID: String?
+    /// 〔12-06〕 떠 있는 그룹 대화방 화면들(뷰 인스턴스 표식 · 선 차례). 같은 방을 다시 열면(알림을 눌러 경로를 비우고 다시 쌓기) 새 화면이
+    /// 옛 화면의 사라짐보다 먼저 선다 — 방 id 만 보고 지우면 방이 떠 있는데 `visibleGroupChatID` 가 nil 이 되어, 새 글 신호 · 앞으로 올 때가
+    /// 그 방을 다시 읽지 않고(예전 글만 보임) 그 방 알림도 숨기지 않았다. 1:1 대화의 `shownConversations` 와 같은 까닭 · 같은 방법.
+    @ObservationIgnored private var shownGroupChats: [(token: UUID, groupID: String)] = []
     /// 여는 라우트를 바꾸는 문(앱 모델이 건다). 지금은 하나 — 그룹 문이 닫혀 있으면 그룹 라우트를 지금 탭으로 접는다(`MobileRouteRules.resolve`).
     /// 푸시 · 링크 · 위젯 · 데모가 모두 `open` 을 지나므로 접는 곳이 여기 하나다.
     @ObservationIgnored package var routeResolver: (@MainActor (AingRoute) -> AingRoute)?
@@ -118,6 +122,20 @@ package final class MobileRouter {
         }
     }
 
+    /// 그룹 대화방 화면이 섰다(`token` = 뷰 인스턴스마다 다른 값).
+    package func groupChatDidAppear(_ groupID: String, token: UUID) {
+        shownGroupChats.removeAll { $0.token == token }
+        shownGroupChats.append((token, groupID))
+        if visibleGroupChatID != groupID { visibleGroupChatID = groupID }
+    }
+
+    /// 그룹 대화방 화면이 내려갔다. 남은 화면이 있으면 마지막으로 선 방이 보이는 방이다.
+    package func groupChatDidDisappear(token: UUID) {
+        shownGroupChats.removeAll { $0.token == token }
+        let current = shownGroupChats.last?.groupID
+        if visibleGroupChatID != current { visibleGroupChatID = current }
+    }
+
     package func push<Value: Hashable>(_ value: Value, on tab: AingTab) {
         var path = paths[tab] ?? NavigationPath()
         path.append(value)
@@ -135,6 +153,7 @@ package final class MobileRouter {
         pendingRoute = [:]
         visibleConversationPeerID = nil
         visibleGroupChatID = nil
+        shownGroupChats = []
     }
 }
 

@@ -118,6 +118,8 @@ struct GroupChatRoomView: View {
 
     @State private var draft = ""
     @State private var toast: String?
+    /// 〔12-06〕 이 화면 인스턴스의 표식 — 같은 방의 새 화면이 옛 화면보다 먼저 서도 '보이는 방'이 지워지지 않게(`MobileRouter.groupChatDidAppear`).
+    @State private var visibilityToken = UUID()
     /// 〔1.0.22〕 아잉이 이모티콘 시트(1:1 과 같은 여섯 칸).
     @State private var stickerSheetShown = false
     /// 〔1.0.22〕 보내는 사람 사진을 눌렀다 → 그룹 화면과 같은 사람 시트.
@@ -223,11 +225,11 @@ struct GroupChatRoomView: View {
             composer
         }
         .background(MobileTheme.background)
-        .onAppear { router.visibleGroupChatID = groupID }
+        .onAppear { router.groupChatDidAppear(groupID, token: visibilityToken) }
         // 방을 열면 최근 글을 서버에서 읽고 읽음으로 둔다(데모면 읽기 함수가 대화방 글을 주지 않아 픽스처 그대로).
         .task(id: groupID) { await groups.loadRoom(groupID, markRead: true) }
         .onDisappear {
-            if router.visibleGroupChatID == groupID { router.visibleGroupChatID = nil }
+            router.groupChatDidDisappear(token: visibilityToken)
             if groups.photoDraft?.groupID == groupID { groups.cancelPhotoDraft() }
         }
         .sheet(item: $person) { key in

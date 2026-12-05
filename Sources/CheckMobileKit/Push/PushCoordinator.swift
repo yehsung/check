@@ -626,7 +626,9 @@ package final class PushCoordinator {
             if let now = context.links.now { notifyWorkCheck(now) }
         case .groupChat:
             // 1.0.20 — 실시간 `team_chat` 신호와 같은 문(안 읽은 수 + 보고 있는 방).
-            context.links.groups?.needs(.groups)
+            // 〔12-06〕 예전엔 `.groups`(내 그룹 목록)를 불러 보고 있는 방을 다시 읽지 않았다 — 그 방 알림은 위에서 숨기므로(.hidden),
+            // 소켓이 끊긴 동안 온 글은 배너도 새 글도 없이 사라졌다. 이제 정말 team_chat 신호와 같은 문이다.
+            context.links.groups?.needs(.chat)
         case .groupJoinRequest, .groupJoinResult:
             // 1.0.20 — 실시간 `team` 신호와 같은 문(내 그룹 · 요청 수 · 방금 승인된 그룹).
             context.links.groups?.needs(.groups)

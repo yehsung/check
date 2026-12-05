@@ -82,6 +82,8 @@ package enum GroupRefresh: Equatable, Sendable {
     case rankings
     /// 내 그룹 목록 · 대화방 안 읽음(당겨서 새로 고침).
     case groups
+    /// 〔12-06〕 대화방 새 글(앞에서 받은 team_chat 푸시) — 실시간 team_chat 신호와 같은 문: 안 읽은 수 + 보고 있는 방 최근 쪽.
+    case chat
     /// 순위 공개 스위치의 지금 값(`my_account.rank` — 설정 화면을 열 때 · 60초 하한).
     case rankSwitches
 }

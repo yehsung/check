@@ -62,6 +62,11 @@ package final class GroupsSync {
 
     /// 로그인 뒤 · 앞으로 올 때. 5분 박자를 건다 — 그 순간의 서버 문은 세션 스토어가 이미 물었다(로그인 직후 · `appDidBecomeActive`).
     /// 박자마다 세션 스토어의 '서버 문 다시 확인'(client_release + app_bootstrap → 막기 판정 — 계약 §7-2 '5분마다')을 시킨다.
+    ///
+    /// 〔12-06 · 대표 "다른거하다가 돌아오면 안떠"〕 대화방을 띄운 채 다른 앱에 갔다 오면 그 방을 **곧바로** 다시 읽는다(team_chat 신호와 같은 문).
+    /// background 동안 소켓이 내려가 그 사이 team_chat 신호는 재생되지 않고, 방 화면의 `onAppear` · `.task` 는 앞으로 올 때 다시 오지 않는다 —
+    /// 여기서 안 읽으면 다음 새 글 신호가 올 때까지 예전 글만 보였다(1.0.20 ~ 1.0.23). 떠 있는 방이 없으면 읽지 않는다(안 읽은 수는
+    /// 앞으로 올 때의 부트 → 내 그룹 길이 맡는다). 소켓이 다시 붙은 뒤의 따라잡기는 실시간 러너 `.catchUp` 이 같은 문을 한 번 더 두드린다.
     package func activate() {
         bootstrapLoop?.cancel()
         bootstrapLoop = Task { [weak self] in
@@ -71,6 +76,7 @@ package final class GroupsSync {
                 await self?.refreshBootstrap()
             }
         }
+        if context.router.visibleGroupChatID != nil { handle(.teamChat) }
     }
 
     package func deactivate() {
@@ -106,6 +112,7 @@ package final class GroupsSync {
         guard groups.isVisible else { return }
         switch refresh {
         case .groups: coalesce("groups") { await $0.refreshGroups() }
+        case .chat: handle(.teamChat)
         case .detail(let id): coalesce("detail:\(id)") { await $0.refreshDetail(id) }
         case .rankings: coalesce("rankings") { await $0.refreshRankings() }
         case .rankSwitches:

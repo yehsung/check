@@ -91,6 +91,8 @@ data class MeDailyMissionRowContent(
             mahjongPlayable: Boolean = false,
             /** 이 앱에서 아잉 줄다리기를 할 수 있다. */
             tugPlayable: Boolean = false,
+            /** 이 앱에서 아잉 윷놀이를 할 수 있다. */
+            yutPlayable: Boolean = false,
         ): MeDailyMissionRowContent {
             val row = mission.row
             val state = row.state
@@ -110,6 +112,7 @@ data class MeDailyMissionRowContent(
                     alkkagiPlayable && mission.game == MeText.GAME_ALKKAGI -> MeText.dailyMissionCaption(mission.game, row.detail, alkkagiPlayable = true)
                     mahjongPlayable && mission.game == MeText.GAME_MAHJONG -> MeText.dailyMissionCaption(mission.game, row.detail, mahjongPlayable = true)
                     tugPlayable && mission.game == MeText.GAME_TUG -> MeText.dailyMissionCaption(mission.game, row.detail, tugPlayable = true)
+                    yutPlayable && mission.game == MeText.GAME_YUT -> MeText.dailyMissionCaption(mission.game, row.detail, yutPlayable = true)
                     else -> row.detail
                 },
                 showsFailure = showsFailure,

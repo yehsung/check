@@ -30,6 +30,8 @@ object GamesBusyText {
         GamesBusyGame.mahjong -> "아잉 마작 판"
         // 아잉 줄다리기(맥 `TugNoticeText` — 박자 당기기 20초 겨루기).
         GamesBusyGame.tug -> "${com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title} 대결"
+        // 아잉 윷놀이(맥 `YutNoticeText` — 1:1 윷판). 받침으로 끝나 뒤에 "이" 가 붙는다.
+        GamesBusyGame.yut -> "${com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title} 판"
     }
 
     /** 다른 판을 두는 중이라 입구가 막혔다 — "오목을 두는 중이에요" · "체스를 두는 중이에요" · "1:1 테트리스 대결 중이에요". */
@@ -39,14 +41,14 @@ object GamesBusyText {
         // 1:1 길건너 · 1:1 알까기도 겨룬다(iOS 1.0.18 — 테트리스와 같은 말).
         GamesBusyGame.tetris, GamesBusyGame.crossyDuel, GamesBusyGame.alkkagi, GamesBusyGame.tug -> "${playing.gameName} 대결 중이에요"
         GamesBusyGame.rummy -> "${playing.gameName} 하는 중이에요"
-        GamesBusyGame.mahjong -> "${playing.gameName}${objectParticle(playing.gameName)} 하는 중이에요"
+        GamesBusyGame.mahjong, GamesBusyGame.yut -> "${playing.gameName}${objectParticle(playing.gameName)} 하는 중이에요"
     }
 
     /** 그 아래 한 줄 — 언제 풀리는지 말한다(막힌 이유만 말하면 사용자가 기다릴 끝을 모른다). [blocked] 가 **막힌 입구**다. */
     fun busyHint(playing: GamesBusyGame, blocked: GamesBusyGame): String {
         val name = blocked.gameName
-        // 아잉 큐브는 신청이 아니라 방에 앉는다.
-        val verb = if (blocked == GamesBusyGame.rummy) "할" else "신청할"
+        // 아잉 큐브 · 아잉 윷놀이는 신청이 아니라 방에 앉는다.
+        val verb = if (blocked == GamesBusyGame.rummy || blocked == GamesBusyGame.yut) "할" else "신청할"
         return "${matchNoun(playing)}이 끝나면 $name${objectParticle(name)} $verb 수 있어요"
     }
 

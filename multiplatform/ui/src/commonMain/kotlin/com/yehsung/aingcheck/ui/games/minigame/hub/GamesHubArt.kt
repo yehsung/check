@@ -367,6 +367,25 @@ fun GamesAlkkagiTabThumbnail(modifier: Modifier = Modifier, side: Dp = 60.dp) = 
     drawStone(Offset(size.width * 0.95f, size.height * 0.14f), r, false)
 }
 
+/** 아잉 윷놀이 썸네일 60 — 한지 빛 말판(네모 + 두 대각선 · 큰 자리 다섯) 위 두 아잉이(파랑 · 주황). 맥 말판 그림과 같은 색. */
+@Composable
+fun GamesYutTabThumbnail(modifier: Modifier = Modifier, side: Dp = 60.dp) = Thumbnail(side, modifier) {
+    drawRect(gamesHex(0xF5EBD6))
+    val i = size.width * 0.18f
+    val s = size.width - i * 2
+    val ink = gamesHex(0x544538)
+    val corners = listOf(Offset(i + s, i + s), Offset(i + s, i), Offset(i, i), Offset(i, i + s))
+    for (k in corners.indices) drawLine(ink, corners[k], corners[(k + 1) % corners.size], 1.5f * density)
+    drawLine(ink, corners[0], corners[2], 1.5f * density)
+    drawLine(ink, corners[1], corners[3], 1.5f * density)
+    for (p in corners + Offset(size.width / 2, size.height / 2)) {
+        drawCircle(gamesHex(0xEDD6B3), size.width * 0.07f, p)
+        drawCircle(ink, size.width * 0.07f, p, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f * density))
+    }
+    drawCircle(gamesHex(0x5494F5), size.width * 0.1f, Offset(i + s * 0.5f, i + s * 0.5f - size.width * 0.02f))
+    drawCircle(gamesHex(0xFA9445), size.width * 0.1f, corners[1])
+}
+
 /** 아잉 줄다리기 썸네일 60 — 저녁 하늘 바닥 위 줄 하나 · 가운데 분홍 리본 · 양 끝 두 아잉이(나 보라 · 상대 주황). 맥 판 그림과 같은 색. */
 @Composable
 fun GamesTugTabThumbnail(modifier: Modifier = Modifier, side: Dp = 60.dp) = Thumbnail(side, modifier) {

@@ -255,7 +255,7 @@ class DesktopRealtimeRunner(
                 RealtimeEffect.RummySignal -> Unit
                 RealtimeEffect.ReversiSignal -> Unit // 아잉 뒤집기는 데스크톱 스토어가 없다 — 일부러 빈 가지(`Drain` 으로 떨어뜨리지 않는다)
                 // 1:1 길건너 · 1:1 알까기 · 아잉 마작(판 8 에 이름이 생긴 신호)도 데스크톱 스토어가 없다 — 빈 가지(`Drain` 으로 떨어뜨리지 않는다).
-                RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.MahjongSignal, RealtimeEffect.TugSignal -> Unit
+                RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.MahjongSignal, RealtimeEffect.TugSignal, RealtimeEffect.YutSignal -> Unit
                 // 확성기 배너(2026-10-30)는 아직 데스크톱 화면이 없다(데스크톱 세션 몫) — 같은 묶음의 `ring` 이 메시지를 갚는다.
                 RealtimeEffect.MegaphoneSignal -> Unit
                 // 〔판 10〕 그룹 개편 신호 셋 — 윈도우는 개편 밖(동결 · 계약 §0-5 6)이라 받을 스토어가 없다. 빈 가지(`Drain` 으로 떨어뜨리면 울릴 때마다

@@ -63,4 +63,7 @@ fun MahjongPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.m
 fun TugPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title, "줄다리기")
 
 @Composable
+fun YutPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title, "윷놀이")
+
+@Composable
 fun StakeSheetPlaceholder(game: String) = PlaceholderScreen("판돈 고르기", "W4-a·b", detail = "game=$game · 판돈 목록은 서버값")

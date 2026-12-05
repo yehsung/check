@@ -77,6 +77,9 @@ sealed interface GamesDestination {
 
     /** 아잉 줄다리기(맥 feat/aing-tug · 대표 #d_xuZ8pQuBpRUh) — 로비 · 연습 · 판 · 결과 · 순위를 **입구 하나**로 연다(1:1 길건너와 같은 구조). */
     data object Tug : GamesDestination
+
+    /** 아잉 윷놀이(맥 feat/aing-yut · 대표 #d_Z2rb2dQABrTX 1:1) — 로비 · 방 · 연습 · 판 · 결과 · 순위를 **입구 하나**로 연다(마작과 같은 방 구조). */
+    data object Yut : GamesDestination
 }
 
 /**
@@ -111,7 +114,10 @@ enum class GamesBusyGame(val rawValue: String) {
     mahjong("mahjong"),
 
     /** 아잉 줄다리기. 서버 `game__busy_users()` 가 줄다리기 pending · active 판까지 본다(초안) — 클라는 아홉 방향을 막는다. 연습은 서버 판이 아니다. */
-    tug("tug");
+    tug("tug"),
+
+    /** 아잉 윷놀이. 서버 `game__busy_users()` 가 윷 방에 앉은 것(joined)과 판 중(playing)을 함께 본다(초안) — 마작처럼 방도 막는다. 연습은 서버 판이 아니다. */
+    yut("yut");
 
     /**
      * 문구 표가 쓰는 이름(Swift `ChessPhoneText.BusyGame.gameName` — 그 표는 W2-d 의 GamesChessText 다).
@@ -129,6 +135,7 @@ enum class GamesBusyGame(val rawValue: String) {
             alkkagi -> "1:1 알까기"
             mahjong -> "아잉 마작"
             tug -> com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title
+            yut -> com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title
         }
 }
 
@@ -217,7 +224,7 @@ class GamesStore(val context: GamesContext) {
     val isAnyMatchScreenVisible: Boolean
         get() {
             if (isGomokuScreenVisible || isChessScreenVisible || isTetrisScreenVisible || isReversiScreenVisible || isCrossyDuelScreenVisible || isAlkkagiScreenVisible ||
-                isMahjongScreenVisible || isTugScreenVisible
+                isMahjongScreenVisible || isTugScreenVisible || isYutScreenVisible
             ) return true
             // 아잉 마작: 이 기기가 연 판을 두는 중이면 다른 탭에서도 미룬다(코어 `defersMegaphoneBanner` — 연습판 · 이 기기 판만, 큐브와 같은 대접).
             if (context.mahjong?.defersMegaphoneBanner == true) return true
@@ -242,6 +249,10 @@ class GamesStore(val context: GamesContext) {
 
     /** 아잉 줄다리기 화면이 떠 있다(로비든 판이든). */
     var isTugScreenVisible: Boolean by mutableStateOf(false)
+        private set
+
+    /** 아잉 윷놀이 화면이 떠 있다(로비든 방이든 판이든). */
+    var isYutScreenVisible: Boolean by mutableStateOf(false)
         private set
 
     /** 1:1 알까기 화면(로비 · 판 · 결과 · 관전 · 연습)이 떠 있다(판 8). */
@@ -376,6 +387,8 @@ class GamesStore(val context: GamesContext) {
         context.mahjong?.presentWindow = { presentMahjongScreen() }
         // 아잉 줄다리기: 수락 · 시작으로 판이 서면 코어가 부른다(20초 판 — 화면이 안 열리면 준비 보고가 늦어 판이 비어 끝난다).
         context.tug?.presentWindow = { presentTugScreen() }
+        // 아잉 윷놀이: 코어가 부르는 자리는 `openWindow` 하나다(초대 말풍선 · 허브 카드). 판 시작은 방 화면이 이미 떠 있어 따로 쌓지 않는다.
+        context.yut?.presentWindow = { presentYutScreen() }
     }
 
     // MARK: 자리 API
@@ -474,6 +487,15 @@ class GamesStore(val context: GamesContext) {
                 tug.refreshLobbyIfStale()
             }
         }
+        // 아잉 윷놀이: 화면이 보이면 가림을 풀고(폴링 · 연습판 컴퓨터) 신호 동기화 한 번, 안 보이면 가벼운 로비(20초 스로틀).
+        context.yut?.let { yut ->
+            if (isYutScreenVisible) {
+                if (yut.isWindowVisible) yut.windowOcclusionDidChange(visible = true) else yut.windowDidShow()
+                yut.handleSignal()
+            } else {
+                yut.refreshLobbyIfStale()
+            }
+        }
         syncIdleTimer()
     }
 
@@ -526,6 +548,8 @@ class GamesStore(val context: GamesContext) {
         context.mahjong?.let { mj -> if (isMahjongScreenVisible && mj.isWindowVisible) mj.windowOcclusionDidChange(visible = false) }
         // 아잉 줄다리기도 가림이다(폴링만 쉰다 — 판은 서버 시계로 흐르고, 결과 카드는 지킨다).
         context.tug?.let { tug -> if (isTugScreenVisible && tug.isWindowVisible) tug.windowOcclusionDidChange(visible = false) }
+        // 아잉 윷놀이도 가림이다(폴링만 쉰다 — 판은 서버 시계로 흐르고 넘기면 서버가 대신 둔다).
+        context.yut?.let { yut -> if (isYutScreenVisible && yut.isWindowVisible) yut.windowOcclusionDidChange(visible = false) }
         syncIdleTimer()
     }
 
@@ -540,6 +564,7 @@ class GamesStore(val context: GamesContext) {
         isAlkkagiScreenVisible = false
         isMahjongScreenVisible = false
         isTugScreenVisible = false
+        isYutScreenVisible = false
         mahjongDismissedMatchID = null
         rummyPersonLeftScreen = false
         rummyFinalBoardMatchID = null
@@ -572,6 +597,9 @@ class GamesStore(val context: GamesContext) {
     /** 코어 아잉 줄다리기 스토어 줄임(= `context.tug`). null = 이 조립에 없다. */
     val tug: com.yehsung.aingcheck.core.stores.tug.TugStore? get() = context.tug
 
+    /** 코어 아잉 윷놀이 스토어 줄임(= `context.yut`). null = 이 조립에 없다. */
+    val yut: com.yehsung.aingcheck.core.stores.yut.YutStore? get() = context.yut
+
     /** 코어 1:1 알까기 스토어 줄임(= `context.alkkagi`, 판 8). */
     val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? get() = context.alkkagi
 
@@ -602,7 +630,9 @@ class GamesStore(val context: GamesContext) {
             // 아잉 마작도 받은 초대가 `mahjong_lobby` 로 온다(초대 수명 10분 · 초인종이 로비를 다시 읽는다 — 큐브와 같은 근거).
             (context.mahjong?.takeIf { it.duelsEnabled }?.visibleInvites?.size ?: 0) +
             // 아잉 줄다리기: 받은 신청이 `tug_lobby` 로 온다(초인종 'tug' 가 로비를 다시 읽는다 · 만료는 코어가 걷는다).
-            (context.tug?.takeIf { it.duelsEnabled }?.visibleInvites?.size ?: 0)
+            (context.tug?.takeIf { it.duelsEnabled }?.visibleInvites?.size ?: 0) +
+            // 아잉 윷놀이: 받은 초대가 `yut_lobby` 로 온다(초인종 'yut' 가 로비를 다시 읽는다 · 10분 만료는 코어가 걷는다). 루비를 걸지 않아 판돈 깃발과 상관없다.
+            (context.yut?.visibleInvites?.size ?: 0)
 
     /** 게임 탭이 보여 주는 루비 잔액 — **공유 미러**를 먼저 읽는다(나 탭 상점 구매가 미러만 적는다). 미러를 모르면 테트리스 코어 값. */
     val rubyBalance: Long? get() = context.sharedRubyBalance ?: context.tetris.rubyBalance
@@ -736,6 +766,18 @@ class GamesStore(val context: GamesContext) {
             return tug.lobby?.me?.activeMatchId != null
         }
 
+    /**
+     * 아잉 윷놀이 자리(사람끼리뿐 — 연습은 서버 판이 아니다). 판 중만이 아니라 **방에 앉은 것**도 센다 — 서버 `game__busy_users()` 가 윷 방 joined 를
+     * 바쁨으로 보므로(마작과 같다), 방에 앉은 채 다른 게임을 신청하면 서버가 busy 로 돌려보낸다. 서버가 말한 내 방 · 진행 판 id 도 본다(같은 계정 다른 기기).
+     */
+    val hasLiveYutMatch: Boolean
+        get() {
+            val yut = context.yut ?: return false
+            if (yut.hasLiveMatch || yut.shownRoom != null) return true
+            val me = yut.lobby?.me ?: return false
+            return me.activeMatchId != null || me.room != null
+        }
+
     /** 1:1 알까기 진행 판(사람끼리뿐 — 연습은 서버 판이 아니다). */
     val hasLiveAlkkagiMatch: Boolean
         get() {
@@ -772,6 +814,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
             if (hasLiveTugMatch) return GamesBusyGame.tug
+            if (hasLiveYutMatch) return GamesBusyGame.yut
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -789,6 +832,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
             if (hasLiveTugMatch) return GamesBusyGame.tug
+            if (hasLiveYutMatch) return GamesBusyGame.yut
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -805,6 +849,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
             if (hasLiveTugMatch) return GamesBusyGame.tug
+            if (hasLiveYutMatch) return GamesBusyGame.yut
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -821,6 +866,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
             if (hasLiveTugMatch) return GamesBusyGame.tug
+            if (hasLiveYutMatch) return GamesBusyGame.yut
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -837,6 +883,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
             if (hasLiveTugMatch) return GamesBusyGame.tug
+            if (hasLiveYutMatch) return GamesBusyGame.yut
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -850,6 +897,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
             if (hasLiveTugMatch) return GamesBusyGame.tug
+            if (hasLiveYutMatch) return GamesBusyGame.yut
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -863,6 +911,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveTugMatch) return GamesBusyGame.tug
+            if (hasLiveYutMatch) return GamesBusyGame.yut
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -879,6 +928,24 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            if (hasLiveYutMatch) return GamesBusyGame.yut
+            return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
+        }
+
+    /**
+     * 아잉 윷놀이 입구(방 만들기 · 참가 · 연습) 막기 — 다른 1:1 중 하나가 흐르면 그 까닭을 먼저 말한다(서버 초안도 `game__busy_users` 로 막는다).
+     * 연습도 막는다 — 줄다리기와 같다(다른 판을 두는 중에 연습을 돌리면 그 판의 차례를 놓친다).
+     */
+    val yutEntryBlock: GamesBusyGame?
+        get() {
+            if (hasLiveGomokuMatch) return GamesBusyGame.gomoku
+            if (hasLiveChessMatch) return GamesBusyGame.chess
+            if (hasLiveTetrisMatch) return GamesBusyGame.tetris
+            if (hasLiveRummyMatch) return GamesBusyGame.rummy
+            if (hasLiveReversiMatch) return GamesBusyGame.reversi
+            if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
+            if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            if (hasLiveTugMatch) return GamesBusyGame.tug
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -892,6 +959,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveTugMatch) return GamesBusyGame.tug
+            if (hasLiveYutMatch) return GamesBusyGame.yut
             return if (hasLiveAlkkagiMatch) GamesBusyGame.alkkagi else null
         }
 
@@ -951,6 +1019,18 @@ class GamesStore(val context: GamesContext) {
             syncTugHiddenPeers()
             context.tug?.refreshLobbyIfStale()
         }
+        // 아잉 윷놀이도 받은 초대 · 내 방 · 진행 판 id 가 `yut_lobby` 로 온다(20초 스로틀).
+        if (context.yut != null) {
+            syncYutHiddenPeers()
+            context.yut?.refreshLobbyIfStale()
+        }
+    }
+
+    /** 차단 거울(맥 `WorkTimerStore` 의 `yut.hiddenPeerIDs = blockHiddenPeerIDs` 와 같은 길). 코어는 소문자 uuid. */
+    fun syncYutHiddenPeers() {
+        val yut = context.yut ?: return
+        val hidden = context.hiddenBlockedPeerIDs.map { it.lowercase() }.toSet()
+        if (yut.hiddenPeerIDs != hidden) yut.hiddenPeerIDs = hidden
     }
 
     /** 차단 거울(맥 `WorkTimerStore` 의 `tug.hiddenPeerIDs = blockHiddenPeerIDs` 와 같은 길). 코어는 소문자 uuid. */
@@ -1208,6 +1288,23 @@ class GamesStore(val context: GamesContext) {
         val tug = context.tug ?: return
         tug.windowDidHide()
         tug.windowDidClose()
+    }
+
+    // MARK: 아잉 윷놀이 화면 수명
+
+    /** [isYutScreenVisible] 을 **먼저** 적는다 — 코어가 `presentWindow` 를 부르면 그 문이 "이미 보인다"를 봐야 화면을 또 쌓지 않는다. */
+    fun yutScreenDidAppear() {
+        val yut = context.yut ?: return
+        isYutScreenVisible = true
+        syncYutHiddenPeers()
+        if (isAppActive) yut.windowDidShow() else yut.scope.launch { yut.refreshAll() }
+    }
+
+    /** 화면을 떠났다. **떠나기는 자리 비움이 아니다** — 진행 중 판은 서버가 15초마다 대신 두고, 끝난 판은 접고, 연습판은 컴퓨터만 멈춘다. */
+    fun yutScreenDidDisappear() {
+        if (!isYutScreenVisible) return
+        isYutScreenVisible = false
+        context.yut?.windowDidClose()
     }
 
     // MARK: 1:1 알까기 화면 수명(판 8 — iOS 1.0.18)
@@ -1469,6 +1566,8 @@ class GamesStore(val context: GamesContext) {
             if (context.crossyDuel?.holdsActivity == true) return true
             // 아잉 줄다리기: 카운트다운 · 20초 판(연습 포함)이 도는 동안 켠다 — 자동잠금이 닿으면 누른 기록 보고가 멎는다.
             if (context.tug?.isPlayingNow == true) return true
+            // 아잉 윷놀이: 화면이 떠 있고 판(연습판 포함)이 도는 동안 켠다(한 결정 15초 — 화면이 꺼지면 서버가 대신 두고 세 번이면 자리 비움이 된다).
+            if (isYutScreenVisible && context.yut?.screen == com.yehsung.aingcheck.core.stores.yut.YutScreen.playing) return true
             // 1:1 알까기: 진행 판(배치 · 조준 · 굴림)이면 어느 화면에 있든 켠다(한 수 30초 — 자동잠금이 닿으면 차례를 놓친다).
             if (hasLiveAlkkagiMatch) return true
             // 아잉 마작: 화면이 떠 있고 판(연습판 포함)이 도는 동안 켠다(한 수 5초 + 예비 — 화면이 꺼지면 자리 비움이 된다).
@@ -1661,6 +1760,12 @@ class GamesStore(val context: GamesContext) {
     private fun presentTugScreen() {
         if (!isAppActive || !context.sessionStore.isSignedIn || isTugScreenVisible || context.tug == null) return
         context.router.present(GamesDestination.Tug)
+    }
+
+    /** 아잉 윷놀이 화면을 연다(코어 `openWindow`). 앱이 앞에 있을 때만 쌓는다. */
+    private fun presentYutScreen() {
+        if (!isAppActive || !context.sessionStore.isSignedIn || isYutScreenVisible || context.yut == null) return
+        context.router.present(GamesDestination.Yut)
     }
 }
 

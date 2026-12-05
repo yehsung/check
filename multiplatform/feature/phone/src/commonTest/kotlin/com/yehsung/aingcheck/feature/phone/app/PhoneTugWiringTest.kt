@@ -51,7 +51,7 @@ class PhoneTugWiringTest {
         "message_history_with_pokes", "message_history_with_reads", "message_history" -> Reply.missingFunction
         "app_user_directory", "message_blocks", "my_blocked_users", "blocked_users" -> Reply.Json("[]")
         "gomoku_lobby", "gomoku_inbox", "tetris_lobby", "chess_lobby", "rummy_lobby", "reversi_lobby", "crossy_duel_lobby", "alkkagi_lobby",
-        "mahjong_lobby" -> Reply.missingFunction
+        "mahjong_lobby", "yut_lobby" -> Reply.missingFunction
         "work_phone_touch" -> Reply.Json("""{"status":"not_working"}""")
         else -> null
     }

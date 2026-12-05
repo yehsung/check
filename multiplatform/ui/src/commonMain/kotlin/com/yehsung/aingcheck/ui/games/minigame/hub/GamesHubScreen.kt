@@ -134,6 +134,7 @@ object GamesHubTags {
     const val REVERSI: String = "games.hub.reversi"
     const val CROSSY_DUEL: String = "games.hub.crossyDuel"
     const val TUG: String = "games.hub.tug"
+    const val YUT: String = "games.hub.yut"
     const val ALKKAGI: String = "games.hub.alkkagi"
     const val MAHJONG: String = "games.hub.mahjong"
 }
@@ -177,6 +178,7 @@ fun GamesHubScreen(
             AlkkagiCard(store, onOpen, Modifier.padding(top = 12.dp))
             MahjongCard(store, onOpen, Modifier.padding(top = 12.dp))
             TugCard(store, onOpen, Modifier.padding(top = 12.dp))
+            YutCard(store, onOpen, Modifier.padding(top = 12.dp))
             TodayRanks(store, art, onOpen, onOpenRankings)
             LiveMatches(facts, now)
         }
@@ -385,6 +387,25 @@ private fun CrossyDuelCard(store: GamesStore, onOpen: (GamesDestination) -> Unit
         if (blockedBy == null) CrossyDuelPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.crossyDuel) ?: "",
         GamesHubTags.CROSSY_DUEL, modifier, { GamesCrossyDuelTabThumbnail() },
     ) { onOpen(GamesDestination.CrossyDuel) }
+}
+
+/** 아잉 윷놀이 카드 — 열째 방향. 루비를 걸지 않아 판돈 깃발과 상관없이 받은 초대를 센다. 스토어가 없는 조립(떼어 내기 깃발 끔)에는 서지 않는다. */
+@Composable
+private fun YutCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
+    val yut = store.yut ?: return
+    val blockedBy = store.yutEntryBlock
+    val incoming = yut.visibleInvites.size
+    val chip = when {
+        blockedBy != null -> GamesBusyText.entryBlock(blockedBy)
+        store.hasLiveYutMatch -> GamesText.activeMatchChip
+        incoming > 0 -> "${com.yehsung.aingcheck.core.stores.yut.YutNoticeText.invitesTitle} $incoming"
+        else -> null
+    }
+    BoardGameCard(
+        com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title, com.yehsung.aingcheck.core.stores.yut.YutNoticeText.cardSubtitle, chip, null, blockedBy != null,
+        if (blockedBy == null) com.yehsung.aingcheck.core.stores.yut.YutNoticeText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.yut) ?: "",
+        GamesHubTags.YUT, modifier, { GamesYutTabThumbnail() },
+    ) { onOpen(GamesDestination.Yut) }
 }
 
 /** 아잉 줄다리기 카드 — 아홉째 방향. 스토어가 없는 조립(떼어 내기 깃발 끔)에는 서지 않는다. */

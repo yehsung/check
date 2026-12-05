@@ -122,6 +122,9 @@ interface GamesContext : GamesMiniGameContext {
 
     /** 아잉 줄다리기. 폰 조립이 넣는다(기본 null — Windows · 시험 조립은 없는 것처럼 돈다). */
     val tug: com.yehsung.aingcheck.core.stores.tug.TugStore? get() = null
+
+    /** 아잉 윷놀이. 폰 조립이 넣는다(기본 null — Windows · 시험 조립은 없는 것처럼 돈다). */
+    val yut: com.yehsung.aingcheck.core.stores.yut.YutStore? get() = null
     val gomoku: GamesGomokuLink
     val chess: GamesBoardGameLink
     val router: GamesRouter

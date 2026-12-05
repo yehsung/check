@@ -165,6 +165,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
     /** 아잉 줄다리기. 떼어 내기 깃발(`AppConfig.tugEnabled`)이 꺼지면 null. */
     val tug: com.yehsung.aingcheck.core.stores.tug.TugStore?
+
+    /** 아잉 윷놀이(1:1 · 루비 없음). 떼어 내기 깃발(`AppConfig.yutEnabled`)이 꺼지면 null. */
+    val yut: com.yehsung.aingcheck.core.stores.yut.YutStore?
     val characters: AppUserCharacterStore
     val push: PhonePushCoordinator
 
@@ -363,6 +366,19 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 override fun realtimeDidJoin() = store.realtimeDidJoin()
             }
         }
+        // 아잉 윷놀이 — 호스트는 위와 같은 하나. 판은 서버 권위(15초 결정 · 넘기면 서버가 대신 둔다) · 연습판만 이 기기 엔진. 판돈이 없어 판돈 깃발과 상관없다.
+        yut = if (env.appConfig.yutEnabled) {
+            com.yehsung.aingcheck.core.stores.yut.YutStore(gomokuHost, scope, clock = { env.clock.now() })
+        } else {
+            null
+        }
+        yut?.let { store ->
+            // 실시간 'yut' 초인종을 받을 자리. 빠지면 받은 초대가 다음 허브 진입(20초 스로틀)까지 안 서고 넘어간 차례를 폴링으로만 안다.
+            realtime.yut = object : RealtimeSignalReceiver {
+                override fun handleSignal() = store.handleSignal()
+                override fun realtimeDidJoin() = store.realtimeDidJoin()
+            }
+        }
         characters = AppUserCharacterStore(context, scope, env.knownCharacterIDs)
         context.gomoku = gomoku
         context.chess = chess
@@ -372,6 +388,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         context.crossyDuel = crossyDuel
         context.alkkagi = alkkagi
         context.tug = tug
+        context.yut = yut
         // 1:1 대기방(판 9 · 아이폰 1.0.19 — 맥 0.3.83 과 같은 코어 스토어 · 서버 duel-rooms). 방에서 선 판은 이 기기가 연 판이다 —
         // 방장(숨이 '시작됨')과 참가자(참가 ok) 모두 그 게임 스토어가 받아(adoptRoomMatch) 원래 길로 판 화면을 연다. 문(서버 duel__capable 의
         // android 갈래)이 닫혀 있으면 로비에 절이 없다.
@@ -500,6 +517,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 val hidden = ids.map { it.lowercase() }.toSet()
                 if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
             }
+            yut?.let { store ->
+                val hidden = ids.map { it.lowercase() }.toSet()
+                if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
+            }
         }
         // 메시지 탭이 실시간 신호를 받는 자리(Swift 는 MessagesStore.init 이 등록했다 — Kotlin 은 조립이 잇는다). `.drain` 은 take_pokes 가 아니라
         // 이 조회다(C§4 #15).
@@ -521,6 +542,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         mahjong?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_MAHJONG) }
         // 아잉 줄다리기 — 서버 `daily_tug` 의 game 값. 코어는 사람 판이 끝났을 때만 부른다(연습판은 서버가 안 센다).
         tug?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_TUG) }
+        // 아잉 윷놀이 — 서버 `daily_yut` 의 game 값. 코어는 사람 판이 끝났을 때만 부른다(연습판 · 무효 판은 서버가 안 센다).
+        yut?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_YUT) }
 
         session.onSignedIn = { sessionDidSignIn() }
         session.onSignedOut = { sessionDidSignOut() }
@@ -787,6 +810,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         mahjong?.reset()
         // 아잉 줄다리기도 같은 사슬이다 — 판 루프 · 보고 · 프레임 소켓이 살아 있으면 로그아웃한 사람의 판에 새 계정 토큰으로 보고가 나간다.
         tug?.reset()
+        // 아잉 윷놀이도 같은 사슬이다 — 연습판 컴퓨터 · 폴링 · 초대 만료 타이머가 살아 있으면 다음 사람 화면에 앞 계정의 방 · 판이 남는다.
+        yut?.reset()
         ruby.rubyBalance = null
         router.reset()
         widgets.forgetCurrent()
@@ -860,5 +885,6 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         const val GAME_ALKKAGI: String = "alkkagi"
         const val GAME_MAHJONG: String = "mahjong"
         const val GAME_TUG: String = "tug"
+        const val GAME_YUT: String = "yut"
     }
 }

@@ -412,13 +412,16 @@ object MeText {
      * 아잉 뒤집기(판 7) 줄은 [reversiPlayable] 일 때만 비운다 — 리버시가 없는 조립(Windows · 떼어 내기 깃발 끔)에서는 서버 글자가 참이다
      * (iOS 1.0.17 `phonePlayableMacFirstGames` = rummy · reversi 와 같은 규칙).
      */
-    fun dailyMissionCaption(game: String, detail: String, reversiPlayable: Boolean = false, crossyDuelPlayable: Boolean = false, alkkagiPlayable: Boolean = false, mahjongPlayable: Boolean = false, tugPlayable: Boolean = false): String =
+    fun dailyMissionCaption(game: String, detail: String, reversiPlayable: Boolean = false, crossyDuelPlayable: Boolean = false, alkkagiPlayable: Boolean = false, mahjongPlayable: Boolean = false, tugPlayable: Boolean = false, yutPlayable: Boolean = false): String =
         if (game == "rummy" || (reversiPlayable && game == GAME_REVERSI) || (crossyDuelPlayable && game == GAME_CROSSY_DUEL) || (alkkagiPlayable && game == GAME_ALKKAGI) ||
-            (mahjongPlayable && game == GAME_MAHJONG) || (tugPlayable && game == GAME_TUG)
+            (mahjongPlayable && game == GAME_MAHJONG) || (tugPlayable && game == GAME_TUG) || (yutPlayable && game == GAME_YUT)
         ) "" else detail
 
     /** 서버 `daily_mission_defs()` 의 아잉 줄다리기 game 값(`daily_tug` — 서버 초안 · 줄 글자 '맥에서 할 수 있어요'). */
     const val GAME_TUG: String = "tug"
+
+    /** 서버 `daily_mission_defs()` 의 아잉 윷놀이 game 값(`daily_yut` — 서버 초안 §10b · 줄 글자 '맥에서 할 수 있어요'). */
+    const val GAME_YUT: String = "yut"
 
     /** 서버 `daily_mission_defs()` 의 1:1 알까기 game 값(`daily_alkkagi` — 판 8). */
     const val GAME_ALKKAGI: String = "alkkagi"
@@ -453,6 +456,8 @@ object MeText {
             "alkkagi" to "circle.hexagongrid.fill",
             // 아잉 줄다리기 — 맥 `TugEntryIcon.symbol` 과 한 벌.
             "tug" to "figure.strengthtraining.functional",
+            // 아잉 윷놀이 — 맥 `YutEntryIcon.symbol` 과 한 벌.
+            "yut" to "circle.grid.cross",
         )
         return table.firstOrNull { it.first == game }?.second ?: missionFallbackIcon
     }

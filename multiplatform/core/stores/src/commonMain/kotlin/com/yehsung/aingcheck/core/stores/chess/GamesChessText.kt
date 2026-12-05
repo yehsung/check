@@ -147,7 +147,10 @@ object ChessPhoneText {
         alkkagi("alkkagi"), mahjong("mahjong"),
 
         /** 아잉 줄다리기(맥 feat/aing-tug · 대표 #d_xuZ8pQuBpRUh). 이름 글자는 코어 `TugNoticeText.title` 한 곳. */
-        tug("tug");
+        tug("tug"),
+
+        /** 아잉 윷놀이(맥 feat/aing-yut · 대표 #d_Z2rb2dQABrTX 1:1). 이름 글자는 코어 `YutNoticeText.title` 한 곳. */
+        yut("yut");
 
         /** 게임 이름("오목" · "체스" · "1:1 테트리스"). */
         val gameName: String
@@ -161,6 +164,7 @@ object ChessPhoneText {
                 alkkagi -> "1:1 알까기"
                 mahjong -> "아잉 마작"
                 tug -> com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title
+                yut -> com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title
             }
 
         /** 진행 중인 판을 가리키는 말. 모두 받침으로 끝나므로 뒤에 "이" 를 붙인다. */
@@ -175,6 +179,7 @@ object ChessPhoneText {
                 alkkagi -> "$gameName 판"
                 mahjong -> "$gameName 판"
                 tug -> "$gameName 대결"
+                yut -> "$gameName 판"
             }
     }
 
@@ -186,7 +191,7 @@ object ChessPhoneText {
         BusyGame.tetris, BusyGame.crossyDuel, BusyGame.alkkagi, BusyGame.tug -> "${playing.gameName} 대결 중이에요"
         // 타일 게임이라 '둔다'가 아니다(아잉 마작도 같은 말 — iOS 1.0.18).
         BusyGame.rummy -> "${playing.gameName} 하는 중이에요"
-        BusyGame.mahjong -> "${playing.gameName}${objectParticle(playing.gameName)} 하는 중이에요"
+        BusyGame.mahjong, BusyGame.yut -> "${playing.gameName}${objectParticle(playing.gameName)} 하는 중이에요"
     }
 
     /**

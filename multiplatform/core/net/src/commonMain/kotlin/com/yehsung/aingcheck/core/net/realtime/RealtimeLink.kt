@@ -74,6 +74,9 @@ object RealtimeLinkConstants {
     const val alkkagiBroadcastEvent = "alkkagi"
     const val mahjongBroadcastEvent = "mahjong"
 
+    /** 아잉 윷놀이 신호(서버 초안 `yut__ring` 의 `realtime.send(…, 'yut', poke_topic(…), true)` 와 문자 그대로 같다 — 맥 `YutWire.broadcastEvent`). */
+    const val yutBroadcastEvent = "yut"
+
     /** 아잉 줄다리기 신호(서버 초안 `tug__ring` 의 `realtime.send(…, 'tug', poke_topic(…), true)` 와 문자 그대로 같다 — 맥 `TugWire.broadcastEvent`). */
     const val tugBroadcastEvent = "tug"
 
@@ -141,6 +144,9 @@ sealed interface RealtimeEffect {
     data object CrossyDuelSignal : RealtimeEffect
     data object AlkkagiSignal : RealtimeEffect
     data object MahjongSignal : RealtimeEffect
+
+    /** 아잉 윷놀이 신호('yut'). 스토어 `handleSignal` 이 직렬화한다. **take_pokes 가 아니다.** 받을 스토어가 없으면 빈 가지. */
+    data object YutSignal : RealtimeEffect
 
     /** 아잉 줄다리기 신호('tug'). 스토어 `handleSignal` 이 직렬화한다. **take_pokes 가 아니다.** 받을 스토어가 없으면 빈 가지. */
     data object TugSignal : RealtimeEffect
@@ -371,6 +377,7 @@ class RealtimeLink(transportAvailable: Boolean = false) {
                     RealtimeLinkConstants.alkkagiBroadcastEvent -> listOf(RealtimeEffect.AlkkagiSignal)
                     RealtimeLinkConstants.crossyDuelBroadcastEvent -> listOf(RealtimeEffect.CrossyDuelSignal)
                     RealtimeLinkConstants.mahjongBroadcastEvent -> listOf(RealtimeEffect.MahjongSignal)
+                    RealtimeLinkConstants.yutBroadcastEvent -> listOf(RealtimeEffect.YutSignal)
                     RealtimeLinkConstants.tugBroadcastEvent -> listOf(RealtimeEffect.TugSignal)
                     // 아잉 뒤집기는 큐브 줄 **앞**에 선다(Swift 와 같은 순서). 이 줄이 없으면 수마다 아래 기본값으로 떨어진다.
                     RealtimeLinkConstants.reversiBroadcastEvent -> listOf(RealtimeEffect.ReversiSignal)

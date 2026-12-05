@@ -144,6 +144,9 @@ class PhoneContext(
     /** 코어 아잉 줄다리기 스토어(호스트는 오목과 같은 하나). null = 이 조립에 없다(떼어 내기 깃발). */
     var tug: com.yehsung.aingcheck.core.stores.tug.TugStore? = null
 
+    /** 코어 아잉 윷놀이 스토어(호스트는 오목과 같은 하나). null = 이 조립에 없다(떼어 내기 깃발). */
+    var yut: com.yehsung.aingcheck.core.stores.yut.YutStore? = null
+
     /** 코어 1:1 알까기 스토어(판 8). null = 이 조립에 없다(떼어 내기 깃발). */
     var alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? = null
 
@@ -232,6 +235,7 @@ class PhoneMeLinks(private val context: PhoneContext) : MeLinks {
     override val alkkagiPlayable: Boolean get() = context.alkkagi != null
     override val mahjongPlayable: Boolean get() = context.mahjong != null
     override val tugPlayable: Boolean get() = context.tug != null
+    override val yutPlayable: Boolean get() = context.yut != null
 
     override fun popMeToRoot() {
         context.router.popToRoot(PhoneTab.me)

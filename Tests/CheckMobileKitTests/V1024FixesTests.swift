@@ -334,3 +334,60 @@ extension V1024FixesTests {
         #expect(tab.contains(".onChange(of:groups?.rankArguments){_,_instore.refreshIfStale()}"))
     }
 }
+
+extension V1024FixesTests {
+    // MARK: F06 — 대결 8종이 그룹 모드를 알아본다 · 오목 채팅 자유 글 · 대결 순위 범위 (결재 #d_jQ7S9XzwRvQy)
+
+    @Test("F06 호스트: 서버 문이 group 이면 대결 8종 모두 group 모드 · 대결 전체 스위치가 꺼졌으면 [전체]에 '켜면 보여요' · 로그아웃이면 legacy")
+    func duelStoresSeeGroupMode() async throws {
+        let harness = PushHarness(label: "v1024-f06-host")
+        await harness.launchSignedIn()
+        harness.model.groupsSync?.deactivate()
+        await baseYield(turns: 30)
+        defer { harness.tearDown() }
+        let m = harness.model
+        func modes() -> [Bool] {
+            [m.gomoku.duelGroup.isGroupMode, m.chess.duelGroup.isGroupMode, m.tetris.duelGroup.isGroupMode, m.rummy.duelGroup.isGroupMode,
+             m.reversi.duelGroup.isGroupMode, m.crossyDuel.duelGroup.isGroupMode, m.alkkagi.duelGroup.isGroupMode, m.mahjong.duelGroup.isGroupMode]
+        }
+        harness.rpc.mutate {
+            $0["app_bootstrap"] = .json(#"{"status":"ok","mode":"group","features":{"groups_ui":true,"global_rank":true}}"#)
+        }
+        await m.session.recheckServerGate(.appConfig)?.value
+        #expect(m.session.bootstrap?.resolvedMode.isGroup == true, "전제: 세션이 group 문을 받았다")
+        #expect(modes() == Array(repeating: true, count: 8), "대결 스토어가 그룹 모드를 모른다: \(modes())")
+
+        m.groups.applyRankSwitches(RankVisibility().setting(.duel, .global, false))
+        m.gomoku.duelGroup.setRankQuery(.global)
+        #expect(m.gomoku.duelGroup.needsRankOptIn, "대결 전체 스위치가 꺼졌는데 [전체] 빈 표를 '아무도 없음'으로 그린다")
+
+        await m.session.signOut()
+        #expect(modes() == Array(repeating: false, count: 8), "로그아웃 뒤에도 앞사람 모드가 남았다")
+    }
+
+    @Test("F06 규칙: [내 그룹] = group(내 그룹 전부) · [전체] = global · 처음(범위 없음)은 [내 그룹]")
+    func duelRankScopeRule() {
+        #expect(DuelRankScopeRules.choice(.legacy) == .myGroups)
+        #expect(DuelRankScopeRules.choice(.group()) == .myGroups && DuelRankScopeRules.choice(.global) == .everyone)
+        #expect(DuelRankScopeRules.query(.myGroups) == .group() && DuelRankScopeRules.query(.everyone) == .global)
+    }
+
+    @Test("F06 배선: 호스트를 그룹 스토어에 잇고 · 오목 채팅은 group 모드면 입력칸 · 키보드 단추 없이 '빠른 문구만' · 순위 여덟에 [내 그룹 | 전체] — 주석을 걷고 본다")
+    func f06Wiring() throws {
+        let model = try IntegrationContractTests.code("Sources/CheckMobileKit/App/MobileAppModel.swift").filter { !$0.isWhitespace }
+        #expect(model.contains("host.groups=self.groups"))
+        let context = try IntegrationContractTests.code("Sources/CheckMobileKit/App/MobileContext.swift").filter { !$0.isWhitespace }
+        #expect(context.contains("extensionMobileGomokuHost:DuelGroupGatesSource{"))
+        let chat = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesGomokuChat.swift").filter { !$0.isWhitespace }
+        #expect(chat.contains("privatevarfreeTextAllowed:Bool{!store.duelGroup.isGroupMode}"))
+        #expect(chat.contains("ifisExpanded{iffreeTextAllowed{composer.padding(.top,6)}elseifstore.chatNotice!=DuelGroupText.quickPhrasesOnly{statusLine(DuelGroupText.quickPhrasesOnly"),
+                "group 모드에서 입력칸이 선다")
+        #expect(chat.contains("ifisCompact,freeTextAllowed{keyboardButton}") && chat.contains("if!isExpanded,freeTextAllowed{keyboardButton}"))
+        let files = ["GamesGomokuRanking", "GamesChessRanking", "GamesTetrisDuelRanking", "GamesReversiRanking", "GamesRummyRanking",
+                     "GamesMahjongScreen", "GamesAlkkagiScreen", "GamesCrossyDuelScreen"]
+        for file in files {
+            let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/\(file).swift").filter { !$0.isWhitespace }
+            #expect(code.contains("DuelRankScopeBar(duelGroup:") && code.contains(".selectRankQuery(query)"), "\(file) 순위에 범위 고르기가 없다")
+        }
+    }
+}

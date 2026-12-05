@@ -164,7 +164,10 @@ struct GamesChessRankingSection: View {
     // MARK: 머리 · 캡션
 
     private var header: some View {
-        SectionHeader(GamesChessText.rankTitle, trailing: headerTrailing, padded: true)
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(GamesChessText.rankTitle, trailing: headerTrailing, padded: true)
+            DuelRankScopeBar(duelGroup: store.duelGroup) { query in Task { await store.selectRankQuery(query) } }
+        }
     }
 
     private var headerTrailing: SectionHeader.Trailing {

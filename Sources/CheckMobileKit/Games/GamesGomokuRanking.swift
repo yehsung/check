@@ -110,7 +110,10 @@ struct GamesGomokuRankingSection: View {
     // MARK: 머리 · 캡션
 
     private var header: some View {
-        SectionHeader(GomokuPhoneText.rankTitle, trailing: headerTrailing, padded: true)
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(GomokuPhoneText.rankTitle, trailing: headerTrailing, padded: true)
+            DuelRankScopeBar(duelGroup: gomoku.duelGroup) { query in Task { await gomoku.selectRankQuery(query) } }
+        }
     }
 
     /// 머리 오른쪽 = 전적 기준 기간. **한 번도 못 받았으면 아무것도 말하지 않는다** — 컷을 모르는데 "전체 기간"은 거짓이다.

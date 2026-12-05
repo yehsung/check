@@ -51,6 +51,9 @@ struct GamesGomokuChatDrawer: View {
     /// 접근성 글자 크기 + 접힘 = **머리 한 줄만**. 최근 말·빠른 문구까지 그리면 서랍이 판과 '내 차례 · 남은 초' 카드를 통째로 덮었다
     /// (w15 검증 medium 6 — AX 실측: 초록 테두리 카드의 윗선만 남았다). 대국에서 가장 중요한 상태가 가려지는 것보다, 말하려면 한 번 펴는 쪽이 낫다.
     private var isCompact: Bool { typeSize.isAccessibilitySize && !isExpanded }
+    /// 〔1.0.24 · F06〕 자유 글을 쓸 수 있나 — legacy 만. group 모드(DU-06)는 빠른 문구만이라 입력칸 · 키보드 단추를 세우지 않는다
+    /// (예전엔 입력칸이 남아 보내면 서버가 거절하고 '잠시 후 다시 시도'가 떴다).
+    private var freeTextAllowed: Bool { !store.duelGroup.isGroupMode }
 
     /// 접힌 서랍에 남기는 최근 말 수 — 글자가 커질수록 줄인다(XL 이상은 한 줄).
     private var collapsedLogCount: Int { typeSize >= .xxLarge ? 1 : 2 }
@@ -68,8 +71,13 @@ struct GamesGomokuChatDrawer: View {
             }
             statusLines
             if isExpanded {
-                composer
-                    .padding(.top, 6)
+                if freeTextAllowed {
+                    composer
+                        .padding(.top, 6)
+                } else if store.chatNotice != DuelGroupText.quickPhrasesOnly {
+                    // 〔1.0.24 · F06〕 group 모드는 빠른 문구만(서버가 자유 글을 거절한다 — 맥 GomokuPanel 과 같다). 입력칸 · 키보드 단추 없음.
+                    statusLine(DuelGroupText.quickPhrasesOnly, tint: MobileTheme.label2)
+                }
             }
         }
         .padding(.horizontal, 14)
@@ -160,7 +168,7 @@ struct GamesGomokuChatDrawer: View {
             .accessibilityHint(isExpanded ? GomokuPhoneText.chatClose : GomokuPhoneText.chatOpen)
             Spacer(minLength: 8)
             // 접혀서 빠른 문구 줄이 없는 동안에도 쓰는 길은 한 번에 — 머리 안으로 들인다.
-            if isCompact { keyboardButton }
+            if isCompact, freeTextAllowed { keyboardButton }
             Button {
                 store.setChatMuted(!store.isMuted)
             } label: {
@@ -279,7 +287,7 @@ struct GamesGomokuChatDrawer: View {
                     }
                 }
                 .scrollIndicators(.hidden)
-                if !isExpanded { keyboardButton }
+                if !isExpanded, freeTextAllowed { keyboardButton }
             }
         }
     }

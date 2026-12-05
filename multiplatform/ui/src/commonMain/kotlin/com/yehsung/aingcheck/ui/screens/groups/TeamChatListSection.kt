@@ -64,6 +64,8 @@ object TeamChatTags {
     const val EMPTY = "team-chat-empty"
     const val REPORT_SHEET = "team-chat-report-sheet"
     const val REPORT_SUBMIT = "team-chat-report-submit"
+    /** 〔판 13〕 올려 읽는 중 새 글이 오면 뜨는 '새 글 N개 ↓' 단추. */
+    const val NEW_MESSAGE_BUTTON = "team-chat-new-message"
     fun row(teamID: String) = "team-chat-row:$teamID"
     fun badge(teamID: String) = "team-chat-badge:$teamID"
     fun entry(teamID: String) = "team-chat-entry:$teamID"

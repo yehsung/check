@@ -13,6 +13,8 @@
 package com.yehsung.aingcheck.ui.screens.groupchat
 
 import com.yehsung.aingcheck.ui.screens.messages.rememberChatKeyboardDismiss
+import com.yehsung.aingcheck.ui.screens.messages.rememberChatBottomFollow
+import com.yehsung.aingcheck.ui.screens.messages.ChatNewMessagesButton
 import com.yehsung.aingcheck.ui.screens.messages.ChatBubbleMarkdown
 import com.yehsung.aingcheck.ui.screens.messages.ChatFormattedText
 import com.yehsung.aingcheck.ui.screens.messages.FormattedBubbleTouch
@@ -432,9 +434,38 @@ private fun RoomList(
     val rows = store.rows(teamID)
     val stickerArt = rememberStickerArt()
     val listState = rememberLazyListState()
-    // 새 글이 아래에 붙으면 바닥으로(바닥 근처에 있을 때만 — 위 글을 읽는 중이면 끌어내리지 않는다).
+    // 〔판 13 · 대표 12-06 "단톡 읽다가 새 글 올라올때 맨밑으로 스크롤 강제로 안 내려가게"〕 바닥 따라가기 = 1:1 과 한 벌(ChatBottomFollow).
+    //   맨 밑 60dp 안이면 새 글을 따라 내려가고, 올려 읽는 중이면 자리를 지키고 '새 글 N개 ↓'(N = 그동안 온 남의 글). 새로 붙은 글 가운데
+    //   내 글이 있으면 언제나 맨 밑으로(글 · 이모티콘 · 사진 — 보낸 뒤 남의 새 글과 함께 받아져도). 예전 '줄 번호 ≤ 1' 판정은 새 글이 둘 넘게
+    //   한꺼번에 오면 맨 밑에 있어도 따라가지 못했다(키 붙잡기로 맨 아래 줄 번호가 0 → k 로 밀린다).
+    //   본 가장 큰 글 id 를 쥔다 — 차단으로 맨 아래 글이 걸러지거나(작아짐) 되살아나도(같음) 새 글이 아니다. 화면을 다녀와도 자리를 지키게 저장한다.
     val newest = rows.lastOrNull()?.messageID
-    LaunchedEffect(newest) { if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
+    val bottom = rememberChatBottomFollow(listState, teamID)
+    val scope = rememberCoroutineScope()
+    var seenNewest by rememberSaveable(teamID) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(newest) {
+        if (newest == null) return@LaunchedEffect
+        val prev = seenNewest
+        if (prev != null && newest <= prev) return@LaunchedEffect
+        seenNewest = newest
+        val now = store.rows(teamID)
+        when {
+            // 방을 처음 열었다 — 맨 밑에서 선다.
+            prev == null -> {
+                bottom.jumped()
+                listState.scrollToItem(0)
+            }
+            // 받은 줄이 통째로 바뀌었다(틈 — 예전 줄이 다 사라짐): 엉뚱한 자리로 튀지 않게 맨 밑에서 다시 선다.
+            now.isNotEmpty() && now.first().messageID > prev -> {
+                bottom.jumped()
+                listState.scrollToItem(0)
+            }
+            else -> {
+                val fresh = now.filter { it.messageID > prev }
+                if (bottom.arrived(fresh.any { it.isMine }, fresh.count { !it.isMine })) listState.animateScrollToItem(0)
+            }
+        }
+    }
     // 〔다음 판 12-05 · 대표 "지난 대화 더보기 버튼을 없애고 … 위로 올려볼려하면 그때 또 과거 대화수 몇개까지만 추가로딩"〕 위 끝에 가까워지면 그 위 한 쪽
     //   (서버 기본 50줄)을 저절로 부른다 — 1:1 과 같은 규칙(MessagesOlderAutoLoad). 뒤집힌 목록이라 지난 쪽은 화면 위에 붙어 읽던 자리가 튀지 않는다.
     //   1:1 과 같이 그려진 목록만 지켜본다(MessagesOlderAutoLoad.nearTopKey) — 위 끝 근처에 새로 들어오거나, 쪽이 붙었는데 아직 위 끝 근처면
@@ -451,47 +482,56 @@ private fun RoomList(
         }
     }
     // 〔판 13〕 키보드가 올라와 있을 때 목록을 아래로 끌거나 빈 곳을 누르면 내린다(ChatKeyboardDismiss — 1:1 대화와 같은 손짓).
-    LazyColumn(
-        modifier.fillMaxSize().then(rememberChatKeyboardDismiss()),
-        state = listState,
-        reverseLayout = true,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.lineGap),
-    ) {
-        items(rows.asReversed(), key = { it.messageID }) { row ->
-            MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile)
-        }
-        // 〔다음 판 12-05〕 글 아닌 줄(빈 방 · 불러오는 중 · 위 끝 줄 · 방 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
-        //   붙잡는다. 방이 불러오는 동안 맨 아래 보이는 줄이 '방 안내'였다가 첫 쪽이 오면, 목록이 그 안내를 붙잡아 맨 위로 뛰고(그 순간 '위 끝 근처'라
-        //   둘째 쪽을 불렀다 — 에뮬레이터 다섯 번 중 한 번) 곧 바닥으로 돌아왔다. 키 없는 줄은 번호로만 남아 바닥 자리를 지킨다.
-        if (store.roomLoaded && rows.isEmpty()) {
-            item {
-                Text(TeamChatText.emptyRoom, style = MaterialTheme.typography.bodyMedium, color = colors.label2,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp).testTag(TeamChatTags.EMPTY))
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().then(rememberChatKeyboardDismiss()),
+            state = listState,
+            reverseLayout = true,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.lineGap),
+        ) {
+            items(rows.asReversed(), key = { it.messageID }) { row ->
+                MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile)
             }
-        }
-        if (!store.roomLoaded) {
-            item {
-                if (!store.gateOpen) {
-                    // 〔검토〕 문이 닫힌 채 방에 남았다(되돌리기 방송 · 오래된 뒤로 쌓기) — 스토어가 부르지 않으니 도는 표시 대신 한 줄.
-                    InlineNotice(TeamChatText.notEnabled, NoticeKind.Info)
-                } else if (store.serverUnavailable) {
-                    Unit // 서버가 not_enabled · 함수 없음으로 답했다 — 입력줄 위 한 줄(스토어 notice)이 이미 말한다. 도는 표시는 세우지 않는다.
-                } else if (store.loadFailed) {
-                    InlineNotice(TeamChatText.loadFailed, NoticeKind.Warning)
-                } else {
-                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            // 〔다음 판 12-05〕 글 아닌 줄(빈 방 · 불러오는 중 · 위 끝 줄 · 방 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
+            //   붙잡는다. 방이 불러오는 동안 맨 아래 보이는 줄이 '방 안내'였다가 첫 쪽이 오면, 목록이 그 안내를 붙잡아 맨 위로 뛰고(그 순간 '위 끝 근처'라
+            //   둘째 쪽을 불렀다 — 에뮬레이터 다섯 번 중 한 번) 곧 바닥으로 돌아왔다. 키 없는 줄은 번호로만 남아 바닥 자리를 지킨다.
+            if (store.roomLoaded && rows.isEmpty()) {
+                item {
+                    Text(TeamChatText.emptyRoom, style = MaterialTheme.typography.bodyMedium, color = colors.label2,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp).testTag(TeamChatTags.EMPTY))
+                }
+            }
+            if (!store.roomLoaded) {
+                item {
+                    if (!store.gateOpen) {
+                        // 〔검토〕 문이 닫힌 채 방에 남았다(되돌리기 방송 · 오래된 뒤로 쌓기) — 스토어가 부르지 않으니 도는 표시 대신 한 줄.
+                        InlineNotice(TeamChatText.notEnabled, NoticeKind.Info)
+                    } else if (store.serverUnavailable) {
+                        Unit // 서버가 not_enabled · 함수 없음으로 답했다 — 입력줄 위 한 줄(스토어 notice)이 이미 말한다. 도는 표시는 세우지 않는다.
+                    } else if (store.loadFailed) {
+                        InlineNotice(TeamChatText.loadFailed, NoticeKind.Warning)
+                    } else {
+                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        }
                     }
                 }
             }
+            // 〔아이폰 1.0.23 0ab82e31 과 맞춤〕 맨 위 줄은 1:1 과 같은 부품 · 같은 글 — 실패면 [다시 시도](누를 때만), 끝이면 '더 이전 대화가 없어요'.
+            val older = store.olderRowState
+            if (older != null && rows.isNotEmpty()) {
+                item { Box(Modifier.testTag(TeamChatTags.OLDER)) { MessagesOlderRow(older, onTap = { store.loadOlder(teamID) }, Modifier.padding(vertical = 4.dp)) } }
+            }
+            item { RoomInfo(store, teamID) }
         }
-        // 〔아이폰 1.0.23 0ab82e31 과 맞춤〕 맨 위 줄은 1:1 과 같은 부품 · 같은 글 — 실패면 [다시 시도](누를 때만), 끝이면 '더 이전 대화가 없어요'.
-        val older = store.olderRowState
-        if (older != null && rows.isNotEmpty()) {
-            item { Box(Modifier.testTag(TeamChatTags.OLDER)) { MessagesOlderRow(older, onTap = { store.loadOlder(teamID) }, Modifier.padding(vertical = 4.dp)) } }
+        // '새 글 N개 ↓' — 목록 줄이 아니라 위에 겹친다(줄로 넣으면 맨 밑 판정 · 저절로 불러오기가 흔들린다).
+        if (bottom.showsButton) {
+            ChatNewMessagesButton(bottom.count, TeamChatTags.NEW_MESSAGE_BUTTON, onTap = {
+                bottom.jumped()
+                scope.launch { listState.animateScrollToItem(0) }
+            }, Modifier.align(Alignment.BottomCenter))
         }
-        item { RoomInfo(store, teamID) }
     }
 }
 

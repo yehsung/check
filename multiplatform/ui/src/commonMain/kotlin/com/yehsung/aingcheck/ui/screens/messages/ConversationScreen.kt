@@ -152,7 +152,6 @@ import kotlin.uuid.Uuid
 /** 대화 화면 글자(Swift 화면 리터럴). */
 object ConversationText {
     const val back = "뒤로"
-    const val newMessageJump = "새 메시지로 이동"
     const val copy = "복사"
     const val sending = "보내는 중"
     const val sent = "보냄"
@@ -445,7 +444,7 @@ private fun Nameplate(
 
 /**
  * 줄 목록. 맨 아래가 첫 항목(reverseLayout). 바닥 따라가기는 코어 MessagesScrollFollow(맥 v0.3.31 M4) 그대로:
- * 바닥 근처면 새 말을 따라 내려가고, 위로 올려 읽는 중이면 끌어내리지 않고 "새 메시지 ↓"를 세운다. 내가 보낸 말(찌르기 포함)은 언제나 따라간다.
+ * 바닥 근처면 새 말을 따라 내려가고, 위로 올려 읽는 중이면 끌어내리지 않고 "새 글 N개 ↓"를 세운다(판 13 — 그룹 대화방과 같은 글). 내가 보낸 말(찌르기 포함)은 언제나 따라간다.
  */
 @Composable
 private fun ConversationList(
@@ -479,27 +478,22 @@ private fun ConversationList(
             MessagesOlderAutoLoad.nearTopKey(info.totalItemsCount, info.visibleItemsInfo.lastOrNull()?.index)
         }.collect { if (MessagesOlderAutoLoad.shouldLoad(it, autoLoads, rowCount)) loadOlder() }
     }
-    val follow = remember { MessagesScrollFollow() }
-    var showsNewButton by remember { mutableStateOf(false) }
-    val density = LocalDensity.current.density
+    // 바닥 따라가기(판 13 — 그룹 대화방과 한 벌 ChatBottomFollow): 올려 읽는 중 새 말이 오면 자리를 지키고 '새 글 N개 ↓'.
+    val bottom = rememberChatBottomFollow(listState)
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(listState) {
-        var lastViewport = 0
-        snapshotFlow { Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.layoutInfo.viewportSize.height to listState.layoutInfo.totalItemsCount) }
-            .collect { (index, offset, sizes) ->
-                val (viewport, count) = sizes
-                val distance = if (index == 0) offset / density.toDouble() else 1e6
-                follow.measured(contentHeight = count.toDouble() + 1.0, distanceToBottom = distance, viewportChanged = viewport != lastViewport)
-                lastViewport = viewport
-                showsNewButton = follow.showsNewMessageButton
-            }
-    }
     val last = items.lastOrNull()
+    val currentItems by androidx.compose.runtime.rememberUpdatedState(items)
+    var seenLastID by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(last?.id) {
         if (last == null) return@LaunchedEffect
-        if (follow.lastItemChanged(last.isMine)) listState.animateScrollToItem(0)
-        showsNewButton = follow.showsNewMessageButton
+        // 직전 마지막 줄 뒤에 붙은 줄들 — 그 가운데 내 것이 있으면 따라가고, 남의 말(말풍선 · 찌르기) 수를 단추 개수에 더한다.
+        // 직전 줄을 못 찾으면(처음 · 보내는 중 자리가 진짜 줄로 바뀜) 마지막 줄 하나로 본다.
+        val now = currentItems
+        val from = seenLastID?.let { id -> now.indexOfFirst { it.id == id } } ?: -1
+        val fresh = if (from >= 0) now.subList(from + 1, now.size) else listOf(last)
+        seenLastID = last.id
+        val arrived = fresh.count { !it.isMine && (it is MessagesConversationItem.bubble || it is MessagesConversationItem.poke) }
+        if (bottom.arrived(fresh.any { it.isMine }, arrived)) listState.animateScrollToItem(0)
     }
 
     Box(modifier.fillMaxSize()) {
@@ -537,23 +531,11 @@ private fun ConversationList(
             }
             item { ExpiryNote(Modifier.padding(top = 8.dp, bottom = 2.dp), centered = true, text = expiryText) }
         }
-        if (showsNewButton) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
-                    .heightIn(min = MessagesScrollFollow.newMessageButtonMinHeight.dp)
-                    .background(colors.glass, CircleShape)
-                    .clickable {
-                        follow.jumpedToBottom()
-                        showsNewButton = false
-                        scope.launch { listState.animateScrollToItem(0) }
-                    }
-                    .semantics { contentDescription = ConversationText.newMessageJump }
-                    .padding(horizontal = 16.dp)
-                    .testTag(MessagesTags.NEW_MESSAGE_BUTTON),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(MessagesScrollFollow.newMessageButtonTitle, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = colors.accent)
-            }
+        if (bottom.showsButton) {
+            ChatNewMessagesButton(bottom.count, MessagesTags.NEW_MESSAGE_BUTTON, onTap = {
+                bottom.jumped()
+                scope.launch { listState.animateScrollToItem(0) }
+            }, Modifier.align(Alignment.BottomCenter))
         }
     }
 }

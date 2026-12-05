@@ -1129,15 +1129,21 @@ object MessagesFocusRules {
 
 /**
  * 대화 스크롤의 **바닥 따라가기**(맥 v0.3.31 M4 `MessageScrollFollow` 와 같은 규칙).
- *  · 바닥 근처에서 보고 있으면 새 말이 오는 대로 따라 내려간다.
- *  · 위로 올려 옛 말을 읽는 중이면 끌어내리지 않는다 — "새 메시지 ↓" 버튼을 세운다.
- *  · 내가 보낸 말은 어디서 보냈든 따라간다.
- *  · **내용이 자라서 멀어진 것은 "위로 올렸다"가 아니다.**
+ *  · 바닥 근처(60dp 안)에서 보고 있으면 새 말이 오는 대로 따라 내려간다.
+ *  · 위로 올려 옛 말을 읽는 중이면 끌어내리지 않는다 — "새 글 N개 ↓" 버튼을 세운다(N = 그동안 온 남의 글 수).
+ *  · 내가 보낸 말은 어디서 보냈든 따라간다(새로 붙은 줄 가운데 하나라도 내 것이면 — 마지막 줄 하나만 보지 않는다).
+ *  · **내용이 자라서 멀어진 것은 "위로 올렸다"가 아니다**(위에 지난 글이 붙거나 키보드로 틀이 줄어도).
+ * 〔판 13 · 대표 12-06 "단톡 읽다가 새 글 올라올때 맨밑으로 스크롤 강제로 안 내려가게 해주세요"〕 1:1 과 그룹 대화방이 이 한 벌을 쓴다(인계
+ * HANDOFF-대화방-손보기.md 6번 — 세 기기 같은 규칙 · 같은 단추 글).
  */
 class MessagesScrollFollow {
     var isNearBottom: Boolean = true
         private set
     var showsNewMessageButton: Boolean = false
+        private set
+
+    /** 바닥을 떠난 뒤 온 남의 글 수(단추 글 "새 글 N개 ↓"). 바닥에 닿거나 단추를 누르거나 내 글로 따라가면 0. */
+    var unseenCount: Int = 0
         private set
     private var lastContentHeight: Double? = null
 
@@ -1149,18 +1155,24 @@ class MessagesScrollFollow {
         if (distanceToBottom <= nearBottomThreshold) {
             isNearBottom = true
             showsNewMessageButton = false
+            unseenCount = 0
         } else if (!grew && !viewportChanged) {
             isNearBottom = false
         }
     }
 
-    /** 마지막 줄이 바뀌었다. 바닥으로 따라가야 하면 true, 못 따라가면 버튼을 세운다. */
-    fun lastItemChanged(isMine: Boolean): Boolean {
+    /**
+     * 아래에 새 줄이 붙었다([arrived] = 그 가운데 남의 글 수 · [isMine] = 그 가운데 내 것이 있다). 바닥으로 따라가야 하면 true,
+     * 못 따라가면 버튼을 세우고 개수를 더한다.
+     */
+    fun lastItemChanged(isMine: Boolean, arrived: Int = 1): Boolean {
         if (isNearBottom || isMine) {
             isNearBottom = true
             showsNewMessageButton = false
+            unseenCount = 0
             return true
         }
+        unseenCount += arrived.coerceAtLeast(0)
         showsNewMessageButton = true
         return false
     }
@@ -1168,11 +1180,28 @@ class MessagesScrollFollow {
     fun jumpedToBottom() {
         isNearBottom = true
         showsNewMessageButton = false
+        unseenCount = 0
     }
 
     companion object {
         const val nearBottomThreshold: Double = 60.0
-        const val newMessageButtonTitle = "새 메시지 ↓"
         const val newMessageButtonMinHeight: Double = MessagesComposerRules.minimumTouchTarget
+
+        /** 단추에 쓰는 개수의 상한 — 넘으면 "99+". */
+        const val countCap: Int = 99
+
+        /** 단추 글: 0 이면 "새 글 ↓", 1~99 "새 글 N개 ↓", 100 부터 "새 글 99+개 ↓"(세 기기 같은 글). */
+        fun newMessageButtonTitle(count: Int): String = when {
+            count <= 0 -> "새 글 ↓"
+            count > countCap -> "새 글 ${countCap}+개 ↓"
+            else -> "새 글 ${count}개 ↓"
+        }
+
+        /** 단추의 TalkBack 이름: "새 글로 이동" · "새 글 N개로 이동". */
+        fun newMessageButtonAccessibility(count: Int): String = when {
+            count <= 0 -> "새 글로 이동"
+            count > countCap -> "새 글 ${countCap}+개로 이동"
+            else -> "새 글 ${count}개로 이동"
+        }
     }
 }

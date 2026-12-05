@@ -34,6 +34,8 @@ package struct GroupOutgoingRequest: Decodable, Equatable, Sendable, Identifiabl
     package var teamId: String?
     package var name: String?
     package var createdAt: ServerInstant?
+    /// 그룹 사진 경로(계약 group-photo-1206 §2-4 · `team_mine.requests_out[].photo_path`). 주소는 `GroupPhoto.url(path:)`.
+    package var photoPath: String?
     package var id: String { requestId }
 
     package init(requestId: String, teamId: String? = nil, name: String? = nil) {
@@ -63,6 +65,16 @@ package struct GroupSummary: Decodable, Equatable, Sendable, Identifiable {
     package var invite: GroupInvite?
     package var pendingRequests: Int?
     package var chatUnread: Int?
+    /// 그룹 사진(계약 group-photo-1206 §2-4 · `team__mine_row`). 경로 꼴은 `GroupPhoto.isValidPath`. 가린 사진이면 서버가 경로를 null 로 준다.
+    package var photoPath: String?
+    /// 운영자가 사진을 가렸다(1.0.23 은 디코드만 — 1.0.24 바꾸기 칸이 쓴다).
+    package var photoHidden: Bool?
+    /// 운영자가 사진 바꾸기를 잠갔다(1.0.23 은 디코드만).
+    package var photoLocked: Bool?
+    /// 지금 사진을 내가 올렸다(`photo_by = 나`, 계약 §8-1-10 — 1.0.24 신고 고르기가 쓴다).
+    package var photoMine: Bool?
+    /// 소마 그룹인가(계약 §8-6 · 키 `is_soma` — 디코드만, 화면에서 쓰는 곳 없음).
+    package var isSoma: Bool?
 
     package var id: String { teamId }
 
@@ -117,14 +129,18 @@ package struct GroupPreview: Decodable, Equatable, Sendable {
     /// 이미 든 그룹인가 — 로그인한 사람에게만 온다(JSON `is_member`). 참이면 만료 · 횟수 다 씀 · 가득 · 운영자 관리여도
     /// `status: ok` 로 온다 → 화면은 '이미 든 그룹이에요 [열기]'(`id` 로 연다 — 이름으로 찾지 않는다).
     package var isMember: Bool?
+    /// 그룹 사진 경로(anon · 비공개 포함 — 계약 group-photo-1206 §2-4). 소마는 서버 깃발이 켜진 동안 `expired` 라 오지 않는다(§8-4).
+    package var photoPath: String?
 
-    // 디코더는 `.convertFromSnakeCase`(ServerTypes 머리말) — JSON `id` · `is_member` 가 아래 두 칸으로 온다.
+    // 디코더는 `.convertFromSnakeCase`(ServerTypes 머리말) — JSON `id` · `is_member` · `photo_path` 가 아래 칸으로 온다.
+    // ★ 손으로 쓴 키 목록이다 — 칸을 더하면 여기도 더한다(빠지면 늘 nil).
     private enum CodingKeys: String, CodingKey {
-        case id, name, memberCount, weeklyGoalHours, joinPolicy, visibility, isMember
+        case id, name, memberCount, weeklyGoalHours, joinPolicy, visibility, isMember, photoPath
     }
 
     package init(id: String? = nil, name: String? = nil, memberCount: Int? = nil, weeklyGoalHours: Int? = nil,
-                 joinPolicy: GroupJoinPolicy? = nil, visibility: GroupVisibility? = nil, isMember: Bool? = nil) {
+                 joinPolicy: GroupJoinPolicy? = nil, visibility: GroupVisibility? = nil, isMember: Bool? = nil,
+                 photoPath: String? = nil) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -132,6 +148,7 @@ package struct GroupPreview: Decodable, Equatable, Sendable {
         self.joinPolicy = joinPolicy
         self.visibility = visibility
         self.isMember = isMember
+        self.photoPath = photoPath
     }
 }
 
@@ -149,6 +166,8 @@ package struct PublicGroupItem: Decodable, Equatable, Sendable, Identifiable {
     package var joinPolicy: GroupJoinPolicy?
     package var weeklyGoalHours: Int?
     package var createdAt: ServerInstant?
+    /// 그룹 사진 경로(계약 group-photo-1206 §2-4 · `team_public_list.items[].photo_path`).
+    package var photoPath: String?
     package var id: String { teamId }
 }
 

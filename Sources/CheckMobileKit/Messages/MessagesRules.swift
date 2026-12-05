@@ -451,11 +451,12 @@ package enum MessagesThreadListRules {
         unreadCounts: [String: Int],
         workingPeerIDs: Set<String>,
         workKnown: Bool,
+        recent: [MessagesRecentThread] = [],
         now: Date,
         calendar: Calendar = MobileRelativeTime.kst
     ) -> [MessagesThreadItem] {
         let unread = MessagesSortRules.combinedUnreadPeerIDs(messages: messageUnreadPeerIDs, pokes: pokeUnreadPeerIDs)
-        let assembled = items(threads: threads, pokes: pokes, chronology: chronology, calendar: calendar)
+        let assembled = items(threads: threads, pokes: pokes, recent: recent, chronology: chronology, calendar: calendar)
         let decorated = assembled.map { item in
             let peer = item.peerUserID
             let isUnread = unread.contains(peer)
@@ -484,7 +485,30 @@ package enum MessagesThreadListRules {
     ///
     /// 들어온 찌르기 배열의 순서를 믿지 않는다: 코어 `MessagePokeLogRules.sorted` 를 지나게 한다
     /// (묶음의 `last` 가 그 대화의 마지막 찌르기여야 미리보기·최근 시각이 맞는다).
+    ///
+    /// `recent`(폰 1.0.23 — `MessagesStoreRecentThreads.swift`): 30일 대화 목록 줄. **24시간 머리 · 찌르기에 없는 상대만** 한 줄씩 더한다
+    /// (머리가 이긴다). 그 줄은 대화 말이 없는 스레드에 서버의 마지막 글 · 시각만 싣는다 — 안 읽음 · 배지는 머리 그대로라 늘 '다 읽음'이다.
     static func items(
+        threads: [MessageThread],
+        pokes: [MessagePokeLogEntry],
+        recent: [MessagesRecentThread] = [],
+        chronology: [String: Int],
+        calendar: Calendar
+    ) -> [MessagesThreadItem] {
+        var result = headItems(threads: threads, pokes: pokes, chronology: chronology, calendar: calendar)
+        guard !recent.isEmpty else { return result }
+        var known = Set(result.map(\.peerUserID))
+        for entry in recent where known.insert(entry.peerUserID).inserted {
+            result.append(draft(
+                thread: entry.thread, pokes: [], lastActivityAt: entry.lastAt,
+                previewText: MessagesListRules.preview(entry.lastBody), lastIsMine: entry.lastIsMine
+            ))
+        }
+        return result
+    }
+
+    /// 24시간 머리(스레드) ∪ 찌르기 기록 → 줄 재료. `items` 만 부른다.
+    private static func headItems(
         threads: [MessageThread],
         pokes: [MessagePokeLogEntry],
         chronology: [String: Int],
@@ -671,7 +695,7 @@ package enum MessagesListRules {
     }
 
     /// 목록 줄 오른쪽 위 시각(시안 B 03): 오늘이면 "13:58"(24시간제 — 대화 말풍선 곁 시각과 같은 글자), 아니면 "어제"·"9월 8일".
-    /// 상대 시각("6분 전")을 쓰지 않는 이유: 대화 화면의 시각과 같은 눈금이어야 줄과 말풍선을 맞춰 읽는다. 보관 창이 24시간이라 "어제"까지만 나온다.
+    /// 상대 시각("6분 전")을 쓰지 않는 이유: 대화 화면의 시각과 같은 눈금이어야 줄과 말풍선을 맞춰 읽는다. 30일 목록 줄(1.0.23)은 "9월 8일"까지 나온다.
     package static func timeText(_ date: Date, now: Date, calendar: Calendar = MobileRelativeTime.kst) -> String {
         if calendar.isDate(date, inSameDayAs: now) {
             return MessageThreadBuilder.clockText(date, calendar: calendar)

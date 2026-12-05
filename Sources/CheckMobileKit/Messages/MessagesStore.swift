@@ -90,6 +90,15 @@ package final class MessagesStore {
     /// 날아가던 응답을 버리는 순번(비우기 · 상대 바꾸기 · 로그아웃이 올린다).
     @ObservationIgnored package internal(set) var olderRequestToken = 0
 
+    // MARK: 30일 대화 목록(폰 1.0.23 — `message_threads` · `MessagesStoreRecentThreads.swift`)
+
+    /// 상대별 30일 안 마지막 글(서버 순서 — 최신 먼저). **목록 줄만** 더한다 — 점 · 배지 · 읽음 처리에 안 들어간다.
+    package internal(set) var recentThreads: [MessagesRecentThread] = []
+    /// nil 모름 · false 함수 없는 서버(로그인이 바뀌기 전까지 안 묻는다) · true.
+    package internal(set) var recentThreadsAvailable: Bool?
+    @ObservationIgnored var recentThreadsFetchedAt: Date?
+    @ObservationIgnored var recentThreadsInFlight = false
+
     // MARK: 메시지 사진(폰 1.0.19 — 맥 0.3.86 `WorkTimerStoreMessagePhotos` 의 폰 짝 · `MessagesStorePhotos.swift`)
 
     /// 상대별 사진 칸 표(메시지 id → 사진 · 설명). 24시간 머리는 사진 칸이 없어 따로 배우고 **그릴 때만** 얹는다.
@@ -265,6 +274,7 @@ package final class MessagesStore {
         megaphoneFeed.reset()
         clearOlderMessages()
         olderAvailable = nil
+        resetRecentThreads()
         resetPhotoState()
         hiddenBlockedPeerIDs = []
         blockedPeople = []
@@ -412,6 +422,8 @@ package final class MessagesStore {
             unreadCounts: unreadCountsByPeer,
             workingPeerIDs: MessagesSortRules.workingPeerIDs(board),
             workKnown: board.isKnown,
+            // 30일 줄(1.0.23) — 24시간 머리 · 찌르기에 없는 상대만(차단 숨김은 뺀 값).
+            recent: recentThreadExtras,
             now: now
         )
     }
@@ -465,6 +477,7 @@ package final class MessagesStore {
     package func peerName(for peerID: String) -> String? {
         if let thread = thread(for: peerID) { return thread.peerName }
         if let poke = visiblePokeLog.last(where: { $0.peerUserID == peerID }) { return poke.peerName }
+        if let recent = recentThread(for: peerID) { return recent.peerName }
         return directory.first { $0.userID == peerID }?.name
     }
 
@@ -478,6 +491,7 @@ package final class MessagesStore {
     package func peerAvatarURL(for peerID: String) -> URL? {
         if let url = thread(for: peerID)?.peerAvatarURL { return url }
         if let url = visiblePokeLog.last(where: { $0.peerUserID == peerID })?.peerAvatarURL { return url }
+        if let url = recentThread(for: peerID)?.peerAvatarURL { return url }
         return directory.first { $0.userID == peerID }?.avatarURL
     }
 
@@ -543,6 +557,9 @@ package final class MessagesStore {
             (canSend, peerDeleted) = (poke.canSend, poke.peerDeleted)
         } else if let message {
             (canSend, peerDeleted) = (message.canSend, message.peerDeleted)
+        } else if let recent = recentThread(for: peerID) {
+            // 머리에 줄이 없는 30일 대화(1.0.23) — 서버 대화 목록이 실어 준 마지막 사실.
+            (canSend, peerDeleted) = (recent.canSend, recent.peerDeleted)
         } else {
             return nil
         }
@@ -714,6 +731,8 @@ package final class MessagesStore {
         if thread(for: peerID) == nil, !directoryLoaded {
             loadDirectory()
         }
+        // 30일 줄로만 아는 상대(머리에 말이 없다)면 지난 쪽 첫 쪽을 한 번 — 빈 대화에 버튼만 서지 않게(1.0.23 ⑥).
+        loadOlderIfOnlyRecent(peerID: peerID)
     }
 
     package func conversationDidDisappear(token: UUID) {
@@ -1042,6 +1061,7 @@ package final class MessagesStore {
                 runtime.historyStaleSerial = nil
             }
             let previousIDs = Set(history.map(\.id))
+            let previousHead = history
             let sorted = loaded.entries.sortedForMessageHistory(serverOrder: loaded.hasReadReceipts ? loaded.serverOrder : nil)
             // 24시간 머리가 미끄러졌으면 지난 쪽을 받은 상대의 빠진 옛 줄을 지난 쪽 끝으로 옮긴다(대화 가운데가 비지 않게 — 1.0.19).
             carryOlderMessagesAcrossHeadSlide(previousHead: threads.flatMap(\.messages), nextHead: sorted)
@@ -1069,6 +1089,8 @@ package final class MessagesStore {
             evaluateReadMarking()
             // 📢 로 시작하는데 확성기인지 아직 모르는 받은 줄 — refresh 한 번 뒤 판정(계약 C3 경합).
             verifyMegaphoneRows()
+            // 30일 대화 목록(1.0.23 ⑤) — 처음 · 간격이 지났을 때 · 머리에서 상대가 통째로 빠졌을 때.
+            refreshRecentThreadsIfDue(headLostPeer: MessagesRecentThreadRules.headLostPeer(previous: previousHead, next: sorted))
         } catch {
             guard generation == context.generation else { return }
             if case .cancelled = AuthErrorRules.classify(error) { return }

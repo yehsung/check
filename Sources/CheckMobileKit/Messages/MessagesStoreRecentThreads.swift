@@ -19,7 +19,7 @@ import Foundation
 //     (확성기는 메시지함 밖이다 — 지난 쪽 ③). 서버가 거르게 되면 이 거름은 할 일이 없어질 뿐이다.
 //  ④ 함수 없는 서버(404 · PGRST202)면 조용히 접는다(지금 목록 그대로). 실패는 지난 값을 둔다(다음 때에 다시).
 //  ⑤ 서버를 부르는 때: 이력이 반영된 뒤 — 처음 · 지난 조회에서 `refreshInterval` 이 지났을 때 · 머리에서 상대가 빠졌을 때(미끄러짐).
-//  ⑥ 그 상대의 대화를 열면 머리에 말이 없으니 지난 쪽 첫 쪽을 한 번 받는다(버튼과 같은 길 `loadOlderMessages` — 빈 대화에 버튼만 서지 않게).
+//  ⑥ 그 상대의 대화를 열면 머리에 말이 없으니 지난 쪽 첫 쪽을 한 번 받는다(`loadOlderOnOpenIfShort` — 머리가 한 쪽보다 적은 모든 대화와 같은 문).
 //  ⑦ 차단해 숨긴 상대는 빼고(머리와 같은 관문), 탈퇴한 상대는 '탈퇴한 사용자'(머리와 같은 이름 규칙).
 
 /// 서버 `message_threads` 한 줄. 서비스 디코더가 `.convertFromSnakeCase` 라 칸 이름은 카멜이다. 칸이 하나 비어도 줄 하나만 버린다(전부 옵셔널).
@@ -205,13 +205,6 @@ extension MessagesStore {
             guard generation == context.generation else { return }
             recentThreadsFetchedAt = context.clock.now()
         }
-    }
-
-    /// 대화를 열 때(⑥): 머리에 그 상대 말이 없고 30일 줄로만 아는 상대면 지난 쪽 첫 쪽을 한 번 받는다.
-    func loadOlderIfOnlyRecent(peerID: String) {
-        guard thread(for: peerID) == nil, recentThread(for: peerID) != nil,
-              olderPages[peerID] == nil, olderHasMore[peerID] == nil else { return }
-        loadOlderMessages(peerID: peerID)
     }
 
     /// 로그아웃 · 계정 전환.

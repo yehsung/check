@@ -380,3 +380,18 @@ package enum GroupsRules {
         return items.map(\.name).joined(separator: " · ") + "  " + "\(items.count)/\(max)"
     }
 }
+
+// MARK: - 〔1.0.23〕 대화방 최근 쪽을 다시 받을 때 남길 앞 글(`GroupsStore.applyRoomPage` · `ChatAutoLoadRules` ③)
+
+extension GroupsRules {
+    /// 최근 쪽(`incoming`, id 오름차순)을 받았을 때 지금 가진 서버 글(`current` 의 양수 id) 가운데 **그대로 둘 앞 글**.
+    /// 둘이 이어질 때만(가진 글의 가장 새 id ≥ 최근 쪽의 가장 옛 id) 최근 쪽보다 옛 글을 남긴다. 이어지지 않거나(그 사이 한 쪽보다 많은 새 글)
+    /// 최근 쪽이 비었으면 남기지 않는다 — 구멍 난 대화를 이어 보이게 하지 않는다.
+    package static func olderKeptOnRefresh(current: [GroupChatMessageState], incoming: [GroupChatMessageState]) -> [GroupChatMessageState] {
+        let server = current.filter { $0.id > 0 }
+        guard let incomingOldest = incoming.map(\.id).min(),
+              let currentNewest = server.map(\.id).max(),
+              currentNewest >= incomingOldest else { return [] }
+        return server.filter { $0.id < incomingOldest }.sorted { $0.id < $1.id }
+    }
+}

@@ -741,12 +741,16 @@ package enum MessagesConversationItem: Identifiable, Equatable {
     case poke(MessagesPokeLogLine)
     case pending(MessagesPendingOutgoing)
 
+    /// 날짜 줄 · 보내는 중 줄 id 머리(지난 글 자리 지키기가 거른다 — `ChatAutoLoadRules.pinCandidate`).
+    package static let dayIDPrefix = "day-"
+    package static let pendingIDPrefix = "pending-"
+
     package var id: String {
         switch self {
-        case .day(let key, _): return "day-\(key)"
+        case .day(let key, _): return "\(Self.dayIDPrefix)\(key)"
         case .bubble(let line): return line.entry.id
         case .poke(let line): return line.id
-        case .pending(let item): return "pending-\(item.id)"
+        case .pending(let item): return "\(Self.pendingIDPrefix)\(item.id)"
         }
     }
 

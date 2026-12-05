@@ -25,6 +25,17 @@ struct MessagesConversationView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var token = UUID()
     @State private var follow = MessagesScrollFollow()
+    /// 〔1.0.23 ⑥〕 사람이 한 번이라도 끌어 봤다 — 그 뒤에만 위치로 지난 글을 저절로 부른다(처음 그림의 위치 0 에 속지 않게).
+    @State private var userScrolled = false
+    /// 〔1.0.23 ③〕 지금 화면 맨 위에 보이는 말의 id(표적은 말 줄 — `scrollTargetLayout` · `onScrollTargetVisibilityChange`).
+    /// 저절로 부를 때 `pinnedID` 로 옮겨 쥔다. (`scrollPosition(id:)` 는 이 화면에서 값이 안 차 맨 첫 말을 쥐었다 — 12-05 UI 시험.)
+    @State private var topVisibleID: String?
+    /// 〔1.0.23 ③〕 지난 쪽을 부를 때 화면 맨 위에 있던 말 — 붙은 뒤 그 말을 다시 맨 위에 둔다(어긋나도 말풍선 하나 안).
+    @State private var pinnedID: String?
+    /// 〔1.0.23 ②〕 스크롤이 멈춰 있다(끄는 중 · 미끄러지는 중이면 부르지 않는다 — 그때 붙이면 자리 맞추기가 먹히지 않았다, 12-05 UI 시험).
+    @State private var scrollIdle = true
+    @State private var lastTopDistance: Double = .infinity
+    @State private var lastContainerHeight: Double = 0
     @State private var showsBlockConfirm = false
     @State private var reportTarget: MessagesReportTarget?
 
@@ -50,8 +61,10 @@ struct MessagesConversationView: View {
                     MessagesExpiryNote(alignment: .center, font: .caption, text: store.expiryNotice)
                         .padding(.top, 8)
                         .padding(.bottom, 2)
-                    // 이전 대화 더 보기(폰 1.0.19 — 메시지 30일 보관). 서버를 부르는 자리는 이 버튼 하나다(코어 · 맥과 같은 규약).
-                    if let older = store.olderRowState(for: peerID) {
+                    // 〔1.0.23 · 대표 12-05〕 '이전 대화 더 보기' 단추는 없다 — 위로 끌어 올리면 저절로 받는다(아래 `onScrollGeometryChange`).
+                    // 맨 위 줄은 받는 중(돌기) · 실패([다시 시도]) · 끝(30일 끝)일 때만 선다. 쉬는 중(`.button`)이면 아무것도 안 그린다.
+                    // 받는 중은 줄이 아니라 떠 있는 표시다(아래 `overlay`) — 줄로 끼우면 그 높이만큼 보던 글이 밀렸다가 돌아왔다.
+                    if ChatAutoLoadRules.showsInlineRow(store.olderRowState(for: peerID)), let older = store.olderRowState(for: peerID) {
                         MessagesOlderRow(state: older) { store.loadOlderMessages(peerID: peerID) }
                             .padding(.bottom, 4)
                     }
@@ -63,10 +76,15 @@ struct MessagesConversationView: View {
                     if items.isEmpty {
                         emptyState
                     }
-                    ForEach(items) { item in
-                        row(item)
-                            .id(item.id)
+                    // 〔1.0.23 ③〕 말 줄만 스크롤 표적이다 — 화면 맨 위에 보이는 **말**(`topVisibleID`)을 재어, 지난 글이 위에 붙은 뒤
+                    // 그 말로 돌아간다. 머리 줄(보관 안내 · 맨 위 줄)이 표적이면 맨 위에서 그 줄을 재어 엉뚱한 곳으로 돌아간다.
+                    VStack(spacing: 3) {
+                        ForEach(items) { item in
+                            row(item)
+                                .id(item.id)
+                        }
                     }
+                    .scrollTargetLayout()
                     Color.clear.frame(height: 1).id(Self.bottomAnchorID)
                 }
                 .padding(.horizontal, 12)
@@ -75,16 +93,33 @@ struct MessagesConversationView: View {
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             // 짧은 대화는 입력칸 쪽(아래)에 붙는다 — 위에 붙이면 마지막 말풍선과 입력칸 사이가 비었다(시안 B 04 는 위가 빈다).
             .defaultScrollAnchor(.bottom, for: .alignment)
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { visible in
+                topVisibleID = ChatAutoLoadRules.pinCandidate(visible)
+            }
+            .overlay(alignment: .top) {
+                if store.olderRowState(for: peerID) == .loading { ChatOlderLoadingBadge() }
+            }
             .scrollDismissesKeyboard(.interactively)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting, !userScrolled { userScrolled = true }
+                scrollIdle = phase == .idle
+                // 멈춘 그 자리가 맨 위 근처면 이때만 부른다(②). 위치가 바뀔 때마다 부르면 쪽이 붙은 그 순간(자리 맞추기 전)의
+                // 옛 거리에 속아 다음 쪽까지 잇달아 불렀고, 그 쪽은 자리 맞추기 없이 붙어 튀었다(12-05 진단 기록).
+                if phase == .idle { autoLoadIfNearTop() }
+            }
             .background(MobileTheme.background.ignoresSafeArea())
             .onScrollGeometryChange(for: ScrollMeasure.self) { geometry in
                 ScrollMeasure(
                     contentHeight: geometry.contentSize.height,
                     distanceToBottom: geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY,
                     containerHeight: geometry.containerSize.height,
-                    bottomInset: geometry.contentInsets.bottom
+                    bottomInset: geometry.contentInsets.bottom,
+                    distanceToTop: geometry.contentOffset.y + geometry.contentInsets.top
                 )
             } action: { old, new in
+                // 〔1.0.23 ②〕 부를지는 스크롤이 멈출 때 본다(`onScrollPhaseChange`) — 여기선 거리만 적는다.
+                lastTopDistance = new.distanceToTop
+                lastContainerHeight = new.containerHeight
                 let viewportChanged = abs(old.containerHeight - new.containerHeight) > 0.5
                     || abs(old.bottomInset - new.bottomInset) > 0.5
                 follow.measured(contentHeight: new.contentHeight, distanceToBottom: new.distanceToBottom, viewportChanged: viewportChanged)
@@ -97,13 +132,16 @@ struct MessagesConversationView: View {
                     }
                 }
             }
-            // 지난 쪽을 붙인 직후 — 붙이기 전 맨 위 말을 다시 위에 맞춘다(읽던 자리를 지킨다).
+            // 〔1.0.23 ③〕 지난 쪽이 붙었다(스토어가 붙일 때만 번호를 올린다) — 부를 때 화면 맨 위에 있던 말을 다시 맨 위에 둔다.
+            // 예전처럼 **내용의** 맨 위 말을 맞추면 저절로 부르는 자리(맨 위에서 한 화면 안)에서 최대 한 화면이 튄다.
+            // (12-05 UI 시험: `defaultScrollAnchor(.bottom, for: .sizeChanges)` · 늘어난 높이만큼 내리기 · `ScrollPosition` id 추적은 모두 20줄 넘게 튀었다.)
             .onChange(of: store.olderScrollAnchor) { _, anchor in
-                guard let anchor else { return }
-                Task { @MainActor in
-                    await Task.yield()
-                    proxy.scrollTo(anchor.messageID, anchor: .top)
-                }
+                guard anchor != nil, let pinned = pinnedID else { return }
+                pinnedID = nil
+                // 같은 갱신 안에서 바로 — 한 박자 미루면(`Task.yield`) 튄 자리가 한 장면 보였다가 돌아왔다(12-05 화면 녹화).
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { proxy.scrollTo(pinned, anchor: .top) }
             }
             .onChange(of: items.last?.id) { _, _ in
                 // 찌르기 줄도 "마지막 줄"이다 — 내가 맥에서 찌른 줄이 들어오면 바닥을 따라간다(`MessagesConversationItem.isMine`).
@@ -262,6 +300,15 @@ struct MessagesConversationView: View {
         #endif
     }
 
+    /// 〔1.0.23 ②③〕 멈춘 자리가 맨 위 근처면 지난 쪽을 부르고, 그때 화면 맨 위의 말을 쥔다.
+    private func autoLoadIfNearTop() {
+        guard ChatAutoLoadRules.shouldLoad(canLoad: store.olderRowState(for: peerID) == .button, userScrolled: userScrolled,
+                                           scrollIdle: scrollIdle, distanceToTop: lastTopDistance, containerHeight: lastContainerHeight)
+        else { return }
+        pinnedID = topVisibleID ?? ChatAutoLoadRules.pinCandidate(store.conversationItems(for: peerID).map(\.id))
+        store.autoLoadOlderIfNeeded(peerID: peerID)
+    }
+
     @ViewBuilder
     private var emptyState: some View {
         let state = MessagesConversationRules.emptyState(loaded: store.historyLoaded, failed: store.historyFailed)
@@ -300,6 +347,8 @@ private struct ScrollMeasure: Equatable {
     var distanceToBottom: Double
     var containerHeight: Double
     var bottomInset: Double
+    /// 〔1.0.23〕 보이는 칸 위 끝 ↔ 내용 맨 위(점). 지난 글 저절로 부르기의 재료.
+    var distanceToTop: Double
 }
 
 /// 머리 아래 유리 이름표(시안 `.b-convo-name`): 이름 15 semibold + "● 근무 중 · 서울" 11pt. 뒤는 바탕색에서 투명으로 녹는 띠라
@@ -910,6 +959,24 @@ struct MessagesPendingBubbleRow: View {
     }
 }
 /// 대화 맨 위 '이전 대화 더 보기' 줄(폰 1.0.19). 받는 중은 돌고 · 실패는 다시 누를 수 있고 · 끝이면 회색 글만.
+/// 〔1.0.23〕 지난 글을 받는 동안 대화 맨 위에 떠 있는 표시(1:1 · 그룹 대화방 한 벌). 줄로 끼우지 않아 보던 글을 밀지 않는다.
+struct ChatOlderLoadingBadge: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text(MessagesOlderRowState.loading.title)
+                .font(.footnote)
+                .foregroundStyle(MobileTheme.label2)
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 30)
+        .background(Capsule().fill(.regularMaterial))
+        .padding(.top, 6)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct MessagesOlderRow: View {
     let state: MessagesOlderRowState
     let action: () -> Void

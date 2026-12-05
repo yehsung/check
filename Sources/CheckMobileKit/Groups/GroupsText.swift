@@ -53,7 +53,6 @@ package enum GroupsText {
     package static let photoLabel = "사진"
     package static let composerPlaceholder = "메시지 보내기"
     package static let resend = "다시 보내기"
-    package static let loadOlder = "앞 글 더 보기"
     package static let sendFailed = "보내지 못했어요"
     /// 대화방 사진(명세 쓰기 칸 · MS-02).
     package static let photoSendFailed = "사진을 보내지 못했어요"

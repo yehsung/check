@@ -7,7 +7,8 @@ import Foundation
 // 규칙(머리가 이긴다 · 앞에 붙이기 · 머리 미끄러짐 · 읽음 따라가기)은 코어 `MessageOlderHistoryRules` 한 곳이다. 이 파일은 맥
 // `WorkTimerStoreMessageOlder` 의 폰 짝으로 같은 다섯 가지를 지킨다:
 //  ① 24시간 머리(`history`)는 그대로 — 지난 쪽은 `olderPages` 에 따로 든다(점 · 읽음 처리 · 모두 읽음에 안 들어간다).
-//  ② 서버를 부르는 자리는 버튼 하나(`loadOlderMessages`) — 대화 열기 · 폴링 · 전송 · 도착에서 부르지 않는다.
+//  ② 서버를 부르는 자리는 `loadOlderMessages` 하나 — 〔1.0.23〕 단추 대신 대화 열기(머리가 한 쪽보다 적을 때)와 위로 끌어 올린 위치가
+//     부른다(`autoLoadOlderIfNeeded` · `ChatAutoLoadRules`). 폴링 · 전송 · 도착에서는 여전히 부르지 않는다.
 //  ③ 쓸 수 있는가는 세 갈래(nil · false · true). 404/PGRST202 면 숨기고, 다음 대화 열기에서 모름으로 되돌린다.
 //  ④ 세대 · 순번 · 상대 가드 — 로그아웃 · 닫기 · 상대 바꾸기 뒤 응답은 버린다.
 //  ⑤ 본문은 사람이 쓴 문장 — 로그 금지.
@@ -59,7 +60,23 @@ extension MessagesStore {
         olderAvailable == true ? MessageNoticeText.storeExpiry : MessageNoticeText.expiry
     }
 
-    /// [이전 대화 더 보기]. 함수가 없거나 · 받는 중이거나 · 서버가 "더 없다"고 했으면 아무것도 안 한다.
+    /// 〔1.0.23 · `ChatAutoLoadRules`〕 저절로 더 부르기 — 화면 위치 신호 · 대화 열기가 이 문 하나를 지난다.
+    /// 맨 위 줄이 '쉬는 중'(`.button`)일 때만 부른다: 받는 중 · 실패(사람이 [다시 시도]) · 끝 · 함수 없음이면 안 부른다(⑤).
+    package func autoLoadOlderIfNeeded(peerID: String) {
+        guard olderRowState(for: peerID) == .button else { return }
+        loadOlderMessages(peerID: peerID)
+    }
+
+    /// 대화를 열 때(① — 1.0.19 ② "버튼으로만"을 대표 12-05 말씀으로 바꿈): 24시간 머리에 이 상대 말이 한 쪽(50)보다 적으면 첫 쪽을 받는다.
+    /// 30일 목록 줄로만 아는 상대(머리에 말이 0)도 여기서 채워진다 — 빈 대화가 서지 않는다.
+    func loadOlderOnOpenIfShort(peerID: String) {
+        let alreadyPaged = olderPages[peerID] != nil || olderHasMore[peerID] != nil
+        let headCount = thread(for: peerID)?.messages.count ?? 0
+        guard ChatAutoLoadRules.loadsFirstPageOnOpen(headCount: headCount, alreadyPaged: alreadyPaged) else { return }
+        autoLoadOlderIfNeeded(peerID: peerID)
+    }
+
+    /// 지난 쪽 받기(저절로 · [다시 시도] 공통). 함수가 없거나 · 받는 중이거나 · 서버가 "더 없다"고 했으면 아무것도 안 한다.
     package func loadOlderMessages(peerID: String) {
         guard canLoadOlderMessages(peerID: peerID) else { return }
         Task { @MainActor [weak self] in await self?.performLoadOlderMessages(peerID: peerID) }

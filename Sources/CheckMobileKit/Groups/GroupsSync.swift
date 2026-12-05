@@ -553,7 +553,8 @@ package final class GroupsSync {
             }
             return .preview(outcome)
         case .chatPage(let groupID, let before):
-            let limit = 50
+            // 한 쪽 50(서버 상한 100) — 1:1 지난 쪽과 같은 수(`ChatAutoLoadRules.pageSize` · 안드로이드도 같은 수).
+            let limit = ChatAutoLoadRules.pageSize
             let page = await call { s, a in try await s.fetchGroupChatPage(accessToken: a.accessToken, teamID: groupID, before: before, limit: limit) } ?? nil
             guard let page, page.status == nil || page.status == .ok else { return .failed }
             let me = context.session.userID

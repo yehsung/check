@@ -127,6 +127,13 @@ struct GroupChatRoomView: View {
     @State private var viewing: MessagePhotoAttachment?
     /// 〔1.0.20〕 신고할 글(길게 누르기 → [이 글 신고하기]).
     @State private var reportMessageID: Int64?
+    /// 〔1.0.23 · `ChatAutoLoadRules` ⑥〕 사람이 한 번이라도 끌어 봤다 — 그 뒤에만 위치로 앞 글을 저절로 부른다.
+    @State private var userScrolled = false
+    /// 〔1.0.23 ③〕 화면 맨 위에 보이는 글(표적은 글 줄 — `scrollTargetLayout`) · 저절로 부를 때 쥔 글(붙은 뒤 그 글을 다시 맨 위에).
+    @State private var topVisibleID: Int64?
+    @State private var pinnedID: Int64?
+    @State private var lastTopDistance: Double = .infinity
+    @State private var lastContainerHeight: Double = 0
 
     var body: some View {
         let row = groups.chatRow(groupID)
@@ -135,9 +142,10 @@ struct GroupChatRoomView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        if groups.roomHasMore.contains(groupID) {
-                            Button(GroupsText.loadOlder) { Task { await groups.loadOlder(groupID) } }
-                                .font(.footnote.weight(.semibold))
+                        // 〔1.0.23 · 대표 12-05〕 '앞 글 더 보기' 단추는 없다 — 위로 끌어 올려 멈추면 저절로 받는다(아래 `onScrollPhaseChange`).
+                        // 맨 위 줄은 실패([다시 시도]) · 끝일 때만 선다(1:1 과 같은 부품 · 같은 글). 받는 중은 떠 있는 표시(`overlay`).
+                        if ChatAutoLoadRules.showsInlineRow(groups.olderRowState(groupID)), let older = groups.olderRowState(groupID) {
+                            MessagesOlderRow(state: older) { Task { await groups.loadOlder(groupID) } }
                                 .padding(.top, 8)
                         }
                         Text(GroupsText.noReadReceipts)
@@ -150,24 +158,66 @@ struct GroupChatRoomView: View {
                         }
                         // 〔1.0.22〕 카톡처럼: 남의 말 묶음의 첫 말에만 사진 · 별명, 같은 분 묶음의 마지막 말에만 시각(공용 `GroupChatRuns` — 맥과 한 벌).
                         let lines = GroupsRules.chatMarks(messages)
-                        ForEach(Array(zip(messages, lines)), id: \.0.id) { message, line in
-                            GroupChatBubble(message: message, line: line, now: now(), photos: groups.photoContext,
-                                            onOpenPhoto: { viewing = $0 },
-                                            onResend: { Task { await groups.resend(groupID, localID: message.id) } },
-                                            onReport: GroupsRules.canReportMessage(message, canReport: groups.canReport)
-                                                ? { reportMessageID = message.id } : nil,
-                                            onOpenSender: message.senderID.map { id in
-                                                { person = GroupChatPerson(id: id, name: GroupsRules.senderLabel(message)) }
-                                            })
-                            .padding(.top, line.startsRun ? 12 : 3)
-                            .id(message.id)
+                        // 〔1.0.23 ③〕 글 줄만 스크롤 표적이다 — 화면 맨 위 글을 재어, 앞 글이 붙은 뒤 그 글로 돌아간다.
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(zip(messages, lines)), id: \.0.id) { message, line in
+                                GroupChatBubble(message: message, line: line, now: now(), photos: groups.photoContext,
+                                                onOpenPhoto: { viewing = $0 },
+                                                onResend: { Task { await groups.resend(groupID, localID: message.id) } },
+                                                onReport: GroupsRules.canReportMessage(message, canReport: groups.canReport)
+                                                    ? { reportMessageID = message.id } : nil,
+                                                onOpenSender: message.senderID.map { id in
+                                                    { person = GroupChatPerson(id: id, name: GroupsRules.senderLabel(message)) }
+                                                })
+                                .padding(.top, line.startsRun ? 12 : 3)
+                                .id(message.id)
+                            }
                         }
+                        .scrollTargetLayout()
                     }
                     .padding(.horizontal, MobileTheme.sideMargin)
                     .padding(.bottom, 12)
                 }
+                // 처음엔 맨 아래(최근 글)부터.
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .onScrollTargetVisibilityChange(idType: Int64.self, threshold: 0.5) { visible in
+                    topVisibleID = visible.first
+                }
+                .overlay(alignment: .top) {
+                    if groups.olderRowState(groupID) == .loading { ChatOlderLoadingBadge() }
+                }
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting, !userScrolled { userScrolled = true }
+                    // 〔1.0.23 ②〕 멈춘 그 자리가 맨 위에서 한 화면 안이면 그 위 한 쪽을 저절로(1:1 과 같은 규칙 — 멈출 때만 본다).
+                    guard phase == .idle,
+                          ChatAutoLoadRules.shouldLoad(canLoad: groups.canAutoLoadOlder(groupID), userScrolled: userScrolled, scrollIdle: true,
+                                                       distanceToTop: lastTopDistance, containerHeight: lastContainerHeight)
+                    else { return }
+                    pinnedID = topVisibleID ?? messages.first?.id
+                    Task {
+                        await groups.loadOlder(groupID)
+                        // 실패면 쥔 글을 놓는다(붙은 게 없다) — 붙었으면 아래 `onChange(of: messages.first?.id)` 가 쓴다.
+                        if groups.olderRowState(groupID) == .failed { pinnedID = nil }
+                    }
+                }
+                .onScrollGeometryChange(for: GroupChatScrollMeasure.self) { geometry in
+                    GroupChatScrollMeasure(distanceToTop: geometry.contentOffset.y + geometry.contentInsets.top,
+                                           containerHeight: geometry.containerSize.height)
+                } action: { _, new in
+                    lastTopDistance = new.distanceToTop
+                    lastContainerHeight = new.containerHeight
+                }
+                // 〔1.0.23 ③〕 앞 글이 위에 붙었다 — 부를 때 화면 맨 위에 있던 글을 다시 맨 위에 둔다(1:1 과 같은 방법 · 같은 까닭).
+                .onChange(of: messages.first?.id) { _, _ in
+                    guard let pinned = pinnedID else { return }
+                    pinnedID = nil
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { proxy.scrollTo(pinned, anchor: .top) }
+                }
                 .onAppear { if let last = messages.last { proxy.scrollTo(last.id, anchor: .bottom) } }
-                .onChange(of: messages.count) { if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
+                // 〔1.0.23〕 맨 아래 글이 바뀔 때만 따라 내려간다 — 예전엔 글 **수**가 바뀌면 내려가서, 앞 글이 위에 붙으면 맨 아래로 튀었다.
+                .onChange(of: messages.last?.id) { if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
             }
             composer
         }
@@ -538,5 +588,10 @@ private struct GroupChatPhotoPreviewSheet: View {
         .presentationDetents([.large])
         .groupToast(groups)
     }
+}
+/// 〔1.0.23〕 대화방 스크롤 재기(지난 글 저절로 부르기 재료).
+private struct GroupChatScrollMeasure: Equatable {
+    var distanceToTop: Double
+    var containerHeight: Double
 }
 #endif

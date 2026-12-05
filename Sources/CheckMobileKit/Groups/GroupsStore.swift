@@ -158,6 +158,10 @@ package final class GroupsStore {
     @ObservationIgnored package var refreshCall: ((GroupRefresh) -> Void)?
     /// 앞 글이 더 있는 방(위로 올리면 더 읽는다).
     package private(set) var roomHasMore: Set<String> = []
+    /// 〔1.0.23 · `ChatAutoLoadRules`〕 앞 글을 받는 중인 방(한 방에 한 번만 — 같은 구간을 두 번 부르지 않는다).
+    package private(set) var roomOlderLoading: Set<String> = []
+    /// 앞 글 받기가 실패한 방 — 저절로 다시 부르지 않는다(맨 위 [다시 시도]를 사람이 누를 때만).
+    package private(set) var roomOlderFailed: Set<String> = []
     // 대화방 사진(MS-02 · 명세 쓰기 칸 — `GroupChatPhotos.swift`).
     /// 사진 그림 캐시(메모리만 · 경로가 열쇠 · 계정이 바뀌면 비움 — 1:1 사진과 같은 부품).
     @ObservationIgnored package let photoImages = MessagesPhotoImageCache()
@@ -439,19 +443,39 @@ package final class GroupsStore {
         }
     }
 
-    /// 서버에서 받은 대화방 글 한 쪽. `before == nil`(최근 쪽)이면 서버 글을 이것으로 바꾸고, 아직 안 닿은 내 글(음수 id)은 뒤에 남긴다.
-    /// 앞 쪽(위로 올려 더 읽기)이면 앞에 붙인다(겹친 id 는 버림).
+    /// 서버에서 받은 대화방 글 한 쪽. 아직 안 닿은 내 글(음수 id)은 늘 뒤에 남긴다.
+    /// - 앞 쪽(위로 올려 더 읽기 · `older`): 앞에 붙인다(겹친 id 는 버림). '더 있음'은 이 쪽이 정한다.
+    /// - 최근 쪽(방 열기 · 새 글 신호): 〔1.0.23〕 최근 쪽이 지금 가진 글과 **이어지면**(가진 글의 가장 새 id ≥ 최근 쪽의 가장 옛 id)
+    ///   그보다 옛 글은 그대로 두고 겹친 구간만 서버 것으로 바꾼다 — 위로 올려 읽던 앞 글이 새 글 한 통에 사라져 자리가 튀지 않게.
+    ///   이어지지 않으면(그 사이 한 쪽보다 많은 새 글) 예전처럼 최근 쪽으로 바꾼다. 옛 글을 남겼으면 '더 있음'은 앞 쪽이 정한 값 그대로다.
     package func applyRoomPage(_ groupID: String, messages: [GroupChatMessageState], hasMore: Bool, older: Bool) {
         let current = roomMessages[groupID] ?? []
         let incoming = messages.sorted { $0.id < $1.id }
         if older {
             let seen = Set(current.map(\.id))
             roomMessages[groupID] = incoming.filter { !seen.contains($0.id) } + current
-        } else {
-            let pending = current.filter { $0.id < 0 }
-            roomMessages[groupID] = incoming + pending
+            if hasMore { roomHasMore.insert(groupID) } else { roomHasMore.remove(groupID) }
+            return
         }
+        let pending = current.filter { $0.id < 0 }
+        let kept = GroupsRules.olderKeptOnRefresh(current: current, incoming: incoming)
+        roomMessages[groupID] = kept + incoming + pending
+        guard kept.isEmpty else { return }
         if hasMore { roomHasMore.insert(groupID) } else { roomHasMore.remove(groupID) }
+    }
+
+    /// 〔1.0.23〕 대화방 맨 위 줄 — 1:1 과 같은 부품 · 같은 글(`MessagesOlderRow`). nil = 줄 없음(데모 · 아직 방을 못 읽음).
+    /// `.button` 은 '쉬는 중'(화면은 아무것도 안 그리고, 위로 올리면 저절로 부른다).
+    package func olderRowState(_ groupID: String) -> MessagesOlderRowState? {
+        guard readCall != nil, roomMessages[groupID] != nil else { return nil }
+        if roomOlderLoading.contains(groupID) { return .loading }
+        if roomOlderFailed.contains(groupID) { return .failed }
+        return roomHasMore.contains(groupID) ? .button : .end
+    }
+
+    /// 〔1.0.23〕 저절로 앞 글을 부를 수 있는 방인가(서버 읽기가 있고 · 더 있고 · 받는 중도 실패도 아님).
+    package func canAutoLoadOlder(_ groupID: String) -> Bool {
+        readCall != nil && roomHasMore.contains(groupID) && !roomOlderLoading.contains(groupID) && !roomOlderFailed.contains(groupID)
     }
 
     /// 방을 열었거나 새 글을 받았다 — 서버 글 가운데 가장 새 id 까지 읽음으로(안 읽은 수 0, 서버 `team_chat_mark_read`).
@@ -472,11 +496,20 @@ package final class GroupsStore {
         if markRead { markRoomRead(groupID) }
     }
 
-    /// 위로 올려 앞 글 더 읽기.
+    /// 위로 올려 앞 글 더 읽기(저절로 · [다시 시도] 공통). 한 방에 한 번만 날아간다 — 받는 중이면 아무것도 안 한다.
+    /// 실패하면 `roomOlderFailed` 에 적는다(저절로 다시 부르지 않는다). 그 사이 방이 비워졌으면(로그아웃) 버린다.
     package func loadOlder(_ groupID: String) async {
-        guard let readCall, roomHasMore.contains(groupID),
+        guard let readCall, roomHasMore.contains(groupID), !roomOlderLoading.contains(groupID),
               let oldest = roomMessages[groupID]?.map(\.id).filter({ $0 > 0 }).min() else { return }
-        guard case .chatPage(let messages, let hasMore) = await readCall(.chatPage(groupID: groupID, before: oldest)) else { return }
+        roomOlderLoading.insert(groupID)
+        roomOlderFailed.remove(groupID)
+        let result = await readCall(.chatPage(groupID: groupID, before: oldest))
+        roomOlderLoading.remove(groupID)
+        guard roomMessages[groupID] != nil else { return }
+        guard case .chatPage(let messages, let hasMore) = result else {
+            roomOlderFailed.insert(groupID)
+            return
+        }
         applyRoomPage(groupID, messages: messages, hasMore: hasMore, older: true)
     }
 
@@ -504,6 +537,8 @@ package final class GroupsStore {
         selectedID = nil
         chatRows = []
         roomMessages = [:]
+        roomOlderLoading = []
+        roomOlderFailed = []
         isVisible = false
         teamChatOpen = false
         megaphoneByGroup = false

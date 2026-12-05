@@ -234,7 +234,7 @@ struct V1023RecentThreadsTests {
         #expect(h.store.recentThread(for: Self.old) == nil && h.store.peerName(for: Self.old) == nil)
     }
 
-    @Test("30일 줄로만 아는 대화를 열면: 이름 · 지난 쪽 첫 쪽(50)을 한 번 받아 말이 보인다 · 머리에 있는 대화는 지금처럼 버튼을 기다린다")
+    @Test("30일 줄로만 아는 대화를 열면: 이름 · 지난 쪽 첫 쪽(50)을 한 번 받아 말이 보인다(빈 대화가 서지 않는다)")
     func openingOldConversationLoadsFirstPage() async throws {
         let base = MessagesHarness.base
         let h = await MessagesHarness.make { server in
@@ -254,13 +254,6 @@ struct V1023RecentThreadsTests {
         func olderCalls(_ peer: String) -> Int {
             h.bodies("message_page").filter { $0.contains("\"p_limit\":50") && $0.contains(peer) }.count
         }
-        // 머리에 있는 대화 — 열기만으로는 지난 쪽을 부르지 않는다(1.0.19 ② 그대로).
-        let headToken = UUID()
-        h.store.conversationDidAppear(peerID: Self.head, token: headToken)
-        await h.settle()
-        #expect(olderCalls(Self.head) == 0, "머리에 있는 대화를 열었는데 지난 쪽을 불렀다")
-        h.store.conversationDidDisappear(token: headToken)
-
         #expect(h.store.peerName(for: Self.old) == "옛 친구")
         let token = UUID()
         h.store.conversationDidAppear(peerID: Self.old, token: token)
@@ -309,7 +302,7 @@ struct V1023RecentThreadsTests {
         let store = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesStore.swift").filter { !$0.isWhitespace }
         #expect(store.contains("recent:recentThreadExtras,"))
         #expect(store.contains("refreshRecentThreadsIfDue(headLostPeer:MessagesRecentThreadRules.headLostPeer(previous:previousHead,next:sorted))"))
-        #expect(store.contains("loadOlderIfOnlyRecent(peerID:peerID)"))
+        #expect(store.contains("loadOlderOnOpenIfShort(peerID:peerID)"))
         #expect(store.contains("resetRecentThreads()"))
         let root = IntegrationContractTests.root
         let dir = root.appendingPathComponent("Sources/CheckMobileKit")

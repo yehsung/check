@@ -731,8 +731,8 @@ package final class MessagesStore {
         if thread(for: peerID) == nil, !directoryLoaded {
             loadDirectory()
         }
-        // 30일 줄로만 아는 상대(머리에 말이 없다)면 지난 쪽 첫 쪽을 한 번 — 빈 대화에 버튼만 서지 않게(1.0.23 ⑥).
-        loadOlderIfOnlyRecent(peerID: peerID)
+        // 〔1.0.23〕 최근 글을 한 쪽만큼 먼저 — 24시간 머리가 한 쪽(50)보다 적으면 지난 쪽 첫 쪽을 받는다(30일 목록 줄로만 아는 상대 포함).
+        loadOlderOnOpenIfShort(peerID: peerID)
     }
 
     package func conversationDidDisappear(token: UUID) {

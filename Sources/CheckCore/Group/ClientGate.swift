@@ -111,9 +111,14 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
         /// 그룹 대화방 굵게 · 제목 스위치(계약 `MARKDOWN-SWITCH-contract.md` · 대표 #d_CJxxRfAyalfw). **참일 때만** 켠다 —
         /// 없음 · null · boolean 아닌 값은 모두 nil(꺼짐)이고, 이 칸 하나 때문에 부트 전체가 못 읽히는 일은 없다(아래 init).
         package var chatGroupFormat: Bool?
+        /// 그룹 사진 바꾸기(키 `team_photo` — 그룹 사진 계약 §2-5). 서버 값이 이미 `group 모드 ∧ server_bundle ≥ N ∧
+        /// app_config.team_photo_enabled` 다. **없거나 false 면 바꾸기 입구를 숨긴다**(보기는 이 값과 상관없다).
+        /// chatGroupFormat 과 같이 너그럽게 읽는다(아래 init) — boolean 이 아니면 꺼짐, 부트 전체를 버리지 않는다.
+        package var teamPhoto: Bool?
 
         package init(groupsUi: Bool? = nil, teamChat: Bool? = nil, globalRank: Bool? = nil, socialLogin: Bool? = nil,
-                     stakeFree: Bool? = nil, personWork: Bool? = nil, avatarFolder: Bool? = nil, chatGroupFormat: Bool? = nil) {
+                     stakeFree: Bool? = nil, personWork: Bool? = nil, avatarFolder: Bool? = nil, chatGroupFormat: Bool? = nil,
+                     teamPhoto: Bool? = nil) {
             self.groupsUi = groupsUi
             self.teamChat = teamChat
             self.globalRank = globalRank
@@ -122,13 +127,15 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             self.personWork = personWork
             self.avatarFolder = avatarFolder
             self.chatGroupFormat = chatGroupFormat
+            self.teamPhoto = teamPhoto
         }
 
         private enum CodingKeys: String, CodingKey {
-            case groupsUi, teamChat, globalRank, socialLogin, stakeFree, personWork, avatarFolder, chatGroupFormat
+            case groupsUi, teamChat, globalRank, socialLogin, stakeFree, personWork, avatarFolder, chatGroupFormat, teamPhoto
         }
 
-        /// 옛 칸은 지금처럼(합성 디코드와 같은 규칙) 읽고, `chatGroupFormat` 만 너그럽게 — boolean 이 아니면 꺼짐(계약 §2-1).
+        /// 옛 칸은 지금처럼(합성 디코드와 같은 규칙) 읽고, `chatGroupFormat` · `teamPhoto` 만 너그럽게 — boolean 이 아니면 꺼짐(계약 §2-1).
+        /// ★ 새 스위치를 더할 때는 CodingKeys 와 이 init **둘 다**에 적는다 — 한쪽만 적으면 그 칸은 늘 nil(꺼짐)로 읽힌다.
         package init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             groupsUi = try c.decodeIfPresent(Bool.self, forKey: .groupsUi)
@@ -139,6 +146,7 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             personWork = try c.decodeIfPresent(Bool.self, forKey: .personWork)
             avatarFolder = try c.decodeIfPresent(Bool.self, forKey: .avatarFolder)
             chatGroupFormat = (try? c.decodeIfPresent(Bool.self, forKey: .chatGroupFormat)) ?? nil
+            teamPhoto = (try? c.decodeIfPresent(Bool.self, forKey: .teamPhoto)) ?? nil
         }
     }
 
@@ -209,6 +217,8 @@ package struct GroupGates: Equatable, Sendable {
     package let chatGroupFormat: Bool
     /// 그룹 대화방 말풍선이 쓸 꾸밈 폭.
     package var groupChatFormat: ChatMarkdownFormat { chatGroupFormat ? .full : .linksOnly }
+    /// 그룹 사진 바꾸기 입구(`features.team_photo`). 칸이 없으면 거짓 — 입구를 숨긴다(그룹장이 `not_enabled` 오류를 보지 않게).
+    package let teamPhoto: Bool
     /// G 전용 동작(빠른 문구만·확성기 그룹 고르기·순위 범위 인자·팀 없는 개인 근무) — 질문 Q13 답 전까지는 모드로 가른다.
     package var isGroupMode: Bool { mode.isGroup }
 
@@ -224,6 +234,7 @@ package struct GroupGates: Equatable, Sendable {
         personWorkKeys = features?.personWork ?? false
         avatarFolder = features?.avatarFolder ?? false
         chatGroupFormat = resolved.resolvedMode.isGroup && features?.chatGroupFormat == true
+        teamPhoto = features?.teamPhoto ?? false
     }
 
     package static let legacy = GroupGates(bootstrap: nil)

@@ -256,6 +256,10 @@ struct PersonProfileCardView: View {
                     .font(.caption)
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(2)
+                Text(PersonProfileCopy.unblockQuestionDetail)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .lineLimit(2)
                 HStack(spacing: 6) {
                     AuthButton(title: PersonProfileCopy.cancel, icon: "xmark") { store.personProfileCancelUnblock() }
                     AuthButton(title: PersonProfileCopy.unblock, icon: "checkmark", prominent: true, action: {
@@ -263,6 +267,12 @@ struct PersonProfileCardView: View {
                     }, tint: CheckTheme.accent)
                 }
             }
+        } else if card.unblocking {
+            // 해제 요청이 날아가는 동안(설정 [차단한 사람] 줄의 '푸는 중…'과 같은 글). 끝나면 모양이 바뀌거나 빨간 줄이 선다.
+            Text(PersonProfileCopy.unblocking)
+                .font(.caption)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else if card.shape == .me {
             AuthButton(title: PersonProfileCopy.editMyProfile, icon: "pencil", prominent: true, action: {
                 // 레일 [설정]과 같은 꼴 — 창 먼저, 팝오버 나중(`WindowTopAnchor.dismissMenuPopover` 주석). 스토어는 카드만 닫는다.

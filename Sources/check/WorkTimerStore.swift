@@ -1701,10 +1701,20 @@ final class WorkTimerStore {
     var personProfile: PersonProfileState?
     /// 카드를 여는 순번(늦게 온 보드 · 순위 · 목록 응답이 다음 카드에 붙지 않게).
     @ObservationIgnored var personProfileSerial = 0
-    /// 고른 그룹 보드를 마지막으로 받아들인 시각(`clock()` — `adoptGroupBoardSnapshot`). 보드를 비우면 함께 비운다. 받은 지 90초가 넘은
-    /// 보드의 남의 근무 중 줄을 '연결 끊김'으로 멈추는 데 쓴다 — 홈 줄 · 근무 중 수 · 사람 프로필 카드가 같이(`groupBoardOverdue(now:)`,
-    /// 덧붙임 M-1 · 결재 #d_BkiIxCt8zPeQ).
-    @ObservationIgnored var groupBoardReceivedAt: Date?
+    /// 고른 그룹 보드를 마지막으로 받아들인 시각(`clock()` — `adoptGroupBoardSnapshot`). 보드를 비우면 함께 비운다. 남의 근무 중 줄을
+    /// '연결 끊김'으로 멈추는 판정(`groupBoardOverdue(now:)`)에 쓴다 — 홈 줄 · 근무 중 수 · 사람 프로필 카드가 같이(덧붙임 M-1 ·
+    /// 결재 #d_BkiIxCt8zPeQ). 값을 바꿀 때마다(받음 · 비움) '그 뒤 받기 실패' 표시를 걷고 받은 차례를 올린다.
+    @ObservationIgnored var groupBoardReceivedAt: Date? {
+        didSet {
+            groupBoardMissedAt = nil
+            groupBoardReceiptSerial &+= 1
+        }
+    }
+    /// 보드를 받은 **뒤** 받기 시도(30초 박자 · 팝업 즉시 새로고침 · 지금 길)가 새 보드 없이 끝난 시각 — 실패 · 과부하 쉬기 · 백오프
+    /// (12-06 검토 H-1). 받기가 잘 되는 동안 근무 밖 박자(약 300초)로 보드가 묵는 것과, 받기가 실제로 끊긴 것을 가른다.
+    @ObservationIgnored var groupBoardMissedAt: Date?
+    /// `groupBoardReceivedAt` 이 바뀐 차례 — 받기 시도 하나가 새 보드를 받았는지 시계 없이 가른다(`endGroupBoardAttempt`).
+    @ObservationIgnored var groupBoardReceiptSerial = 0
     /// 목록(`app_user_directory`)의 `team_ids` — 사람 → 함께 든 그룹(nil = 모름). CheckCore 의 `PokeDirectoryEntry` 에 칸을 더하면
     /// 폰이 같이 쓰는 모델이 바뀌므로 맥 스토어에만 둔다(인계 2-2). `performLoadPokeDirectory` 가 채운다.
     var pokeDirectoryTeamIDs: [String: [String]?] = [:]
@@ -3593,7 +3603,10 @@ final class WorkTimerStore {
     func stopTimerIfIdle() {
         // 내가 근무중이면 티커를 항상 유지한다(12h 확인/마일스톤/라벨 갱신). 팀원 초침만 필요한 경우는
         // 팝오버가 열려 있을 때만 티커를 돌린다 — 숨김 상태에선 매초 재평가가 낭비이므로 정지한다.
-        guard startedAt == nil, !(isMenuPresented && teamMembers.contains(where: { $0.status == .working })) else {
+        // 사람 프로필 카드가 떠 있어도 돌린다 — 다른 그룹 기준 카드는 고른 그룹에 근무 중인 사람이 없어도 근무 줄 · 오늘 · 이번 주 ·
+        // '연결 끊김'이 시계를 따라야 한다(12-06 검토 S-2). 카드를 열고 닫는 자리가 이 함수를 다시 부른다.
+        guard startedAt == nil,
+              !(isMenuPresented && (teamMembers.contains(where: { $0.status == .working }) || personProfile != nil)) else {
             startTimer()
             return
         }

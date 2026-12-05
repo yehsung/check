@@ -243,7 +243,6 @@ struct GroupChatContent: View {
         Task { @MainActor in await store.loadOlderGroupChat() }
     }
 
-    /// 남의 글 우클릭 [이 글 신고하기 ▸ 사유](SF-06 — 운영자에게만 간다). 입구가 없으면 nil(메뉴를 달지 않는다).
     /// 보낸 사람 얼굴의 프로필 열기. 탈퇴(`fromDeleted` · `from == nil`) · 빈 id · 내 글이면 nil(단추가 아니다 — 인계 3-3).
     @MainActor
     static func profileAction(store: WorkTimerStore, message: GroupChatMessage) -> (() -> Void)? {
@@ -255,6 +254,7 @@ struct GroupChatContent: View {
         }
     }
 
+    /// 남의 글 우클릭 [이 글 신고하기 ▸ 사유](SF-06 — 운영자에게만 간다). 입구가 없으면 nil(메뉴를 달지 않는다).
     static func reportAction(store: WorkTimerStore, chat: GroupChatState,
                              message: GroupChatMessage) -> ((ContentReportReason) -> Void)? {
         guard store.offersGroupChatReport(message), let teamID = chat.teamID, let sender = message.from?.userId else { return nil }

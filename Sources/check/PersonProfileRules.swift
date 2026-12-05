@@ -170,7 +170,11 @@ enum PersonProfileCopy {
     static func rankOf(_ count: Int) -> String { "\(count)명 중" }
     static func basis(_ groupName: String) -> String { "\(groupName) 기준" }
     static func openProfile(_ name: String) -> String { "\(name) 프로필" }
-    static func unblockQuestion(_ name: String) -> String { "\(name) 님 차단을 풀까요?" }
+    /// 설정 [차단한 사람] 줄과 같은 글(12-06 검토 — '님 차단을' / '님의 차단을'이 갈렸다).
+    static func unblockQuestion(_ name: String) -> String { BlockReportText.unblockConfirmTitle(name) }
+    static let unblockQuestionDetail = BlockReportText.unblockConfirmMessage
+    /// 해제 요청이 날아가는 동안(설정 줄의 단추 글과 같다).
+    static let unblocking = "푸는 중…"
     static func moreGroups(_ count: Int) -> String { "+\(count)" }
 }
 
@@ -234,9 +238,11 @@ enum PersonProfileRules {
     /// `basisFailed` = 이 카드가 부른 다른 그룹 보드 받기가 실패했고 받은 보드가 없다.
     /// `refreshing`: 카드를 열 때 기준 보드가 60초보다 오래돼 새로 받는 중이다 — 받기가 끝날 때까지 낡은 값을 한 번도 보이지 않는다
     /// (세 기기 표준 · 12-05 밤 — 안드로이드 2차 검토). 열려 있는 동안의 다시 받기는 이 깃발을 세우지 않는다(값을 그대로 둬 깜박이지 않게).
+    /// `basisBoardPresent`: 기준 그룹 보드가 와 있다. 와 있는데 근무 값이 없으면(그 사람 줄이 없다 — 그 그룹을 나갔다) 근무 칸을 뺀다.
+    /// '불러오는 중'은 보드가 아직 안 왔을 때만이다 — 오지 않을 줄을 기다리며 카드를 닫을 때까지 멈춰 있지 않게(12-06 검토 H-2).
     static func workState(shape: PersonProfileShape, groupMode: Bool, workAvailable: Bool, workHidden: Bool,
                           basisKnown: Bool, basisFailed: Bool, directory: PersonProfileDirectoryOutcome,
-                          refreshing: Bool = false) -> PersonProfileWorkState {
+                          refreshing: Bool = false, basisBoardPresent: Bool = false) -> PersonProfileWorkState {
         switch shape {
         case .me, .peer:
             if refreshing { return .loading }
@@ -250,7 +256,7 @@ enum PersonProfileRules {
                 case .ok: return .hidden
                 }
             }
-            return .loading
+            return basisBoardPresent ? .hidden : .loading
         case .unknown:
             guard groupMode else { return .hidden }
             switch directory {
@@ -281,15 +287,16 @@ enum PersonProfileRules {
         return ordered.isEmpty ? nil : ordered
     }
 
-    /// 역할 · 근무 · 순위를 세는 그룹. 홈 · 그룹 화면에서 연 카드는 고른 그룹. 콕 목록 · 1:1 머리는 고른 그룹이 그 사람과
-    /// 겹치면 그것, 아니면 겹치는 첫 그룹(내 그룹 순서). 모르면 nil(근무 칸을 뺀다 — 목록이 오면 다시 고른다).
+    /// 역할 · 근무 · 순위를 세는 그룹. 홈에서 연 카드는 고른 그룹(홈 줄은 늘 고른 그룹 명단이다). 그룹 화면(명단 · 대화방) · 콕 목록 ·
+    /// 1:1 머리는 고른 그룹이 그 사람과 겹치면 그것, 아니면 겹치는 첫 그룹(내 그룹 순서) — 대화방 옛 글에는 이 그룹을 나간 사람도 있다
+    /// (12-06 검토 H-2). 모르면 nil(목록이 오면 다시 고른다).
     static func basisTeamID(anchor: PersonProfileAnchor, isMe: Bool, currentTeamID: String?,
                             onCurrentRoster: Bool, sharedOrdered: [String]?) -> String? {
         if isMe { return currentTeamID }
         switch anchor {
-        case .screen(.home), .screen(.group):
+        case .screen(.home):
             return currentTeamID
-        case .screen(.poke), .messageHeader:
+        case .screen(.group), .screen(.poke), .messageHeader:
             if let current = currentTeamID, onCurrentRoster || sharedOrdered?.contains(current) == true { return current }
             return sharedOrdered?.first
         }

@@ -301,7 +301,7 @@ extension WorkTimerStore {
     // MARK: 현황 줄 덧씌우기(§13-6 K)
 
     /// 현황 한 줄의 보이기 · 오래된 신호. 그룹 화면 문이 열려 있고 그 사람의 보드 원본이 있을 때만(legacy = nil → 지금 판정 그대로).
-    /// 오래된 신호 = 서버가 받은 순간 준 `work.stale` **또는** 받은 지 90초가 넘은 보드의 남의 근무 중 줄(`groupBoardOverdue`).
+    /// 오래된 신호 = 서버가 받은 순간 준 `work.stale` **또는** 받기가 끊긴 보드의 남의 근무 중 줄(`groupBoardOverdue`).
     /// 홈 줄 · 근무 중 수 · 사람 프로필 카드가 모두 이 한 판정을 쓴다 — 같은 사람이 홈과 카드에서 다른 말을 하지 않게
     /// (12-05 결재 #d_BkiIxCt8zPeQ '홈 줄도 함께', 덧붙임 M-1). 내 줄은 내 시계라 빼고 그대로 센다.
     func groupRowOverlay(for userID: String, now: Date) -> (hidden: Bool, stale: Bool)? {
@@ -312,12 +312,49 @@ extension WorkTimerStore {
         return (!visible, visible && work?.isWorking == true && (work?.stale == true || overdue))
     }
 
-    /// 고른 그룹 보드를 받은 지 90초(`TeamMemberStatus.stalePresenceSeconds`)가 넘었는가. 받기가 성공하는 동안은 30초 박자라 넘지 않는다 —
-    /// 받기가 잇달아 실패하거나(망 끊김 · 과부하 쉬기) 잠에서 깬 뒤 첫 받기 전에만 참이다. 그동안 남의 근무 중 줄은 '연결 끊김'으로 멈춘다
-    /// (서버 stale 은 받은 순간의 값이라, 받기가 실패하는 동안 근무를 끝낸 사람이 '근무 중'으로 남고 오늘 시간이 부풀었다).
+    /// 그 사람이 고른 그룹 보드에서 근무를 숨겼는가 — `groupRowOverlay(for:now:).hidden` 과 같은 값이되 **시계를 읽지 않는다**.
+    /// 사람 프로필 카드 몸통이 이것을 쓴다(시각을 넘기면 관찰되는 `displayNow` 를 읽게 돼 카드 전체가 매초 다시 그려진다 — 인계 6-7,
+    /// 12-06 검토 S-1).
+    func groupRowHidden(for userID: String) -> Bool {
+        guard showsGroupScreens, let member = groupBoardMember(userID) else { return false }
+        return member.work?.isVisible != true
+    }
+
+    /// 고른 그룹 보드의 받기가 끊겼는가 — 남의 근무 중 줄을 '연결 끊김'으로 멈출 때. 받은 지 90초(`TeamMemberStatus.stalePresenceSeconds`)가
+    /// 넘었고, 그 뒤 받기 시도가 새 보드 없이 끝났거나(`groupBoardMissedAt` — 망 끊김 · 실패 · 과부하 쉬기) 받은 지 근무 밖 박자 상한
+    /// (`groupBoardQuietCeilingSeconds`)마저 넘었을 때(잠에서 깬 뒤 첫 받기 전)만 참이다.
+    /// 근무 밖에 팝업이 닫혀 있으면 받기는 약 300초마다라, 받기가 잘 되는 동안에도 보드가 90초를 넘긴다 — '받은 지 90초' 하나로 보면
+    /// 팝업을 열 때마다 근무 중인 동료가 잠깐 '연결 끊김'으로 깜박였다(12-06 검토 H-1). 아이폰 · 안드로이드의 '받기가 실패했을 때'와 같은 뜻이다.
     func groupBoardOverdue(now: Date) -> Bool {
         guard let at = groupBoardReceivedAt else { return false }
-        return now.timeIntervalSince(at) > TeamMemberStatus.stalePresenceSeconds
+        let age = now.timeIntervalSince(at)
+        guard age > TeamMemberStatus.stalePresenceSeconds else { return false }
+        return groupBoardMissedAt != nil || age > Self.groupBoardQuietCeilingSeconds
+    }
+
+    /// 근무 밖 박자 상한(초) — 30초 루프의 느린 주기(슬라이스 10개, 슬라이스마다 잠 여유 1/6)에 받기 왕복 여유 두 슬라이스를 더한 410초.
+    /// 이보다 오래 받기 시도조차 없었으면 루프가 멈춰 있었다(맥이 잠들었다) — 첫 받기가 닿기 전까지 '연결 끊김'으로 본다.
+    static let groupBoardQuietCeilingSeconds: TimeInterval =
+        WorkTimerStore.heartbeatIntervalSeconds * 10 * 7 / 6 + WorkTimerStore.heartbeatIntervalSeconds * 2
+
+    /// 고른 그룹 보드 받기 시도 하나의 시작 — 그룹 · 세션 세대 · 받은 차례를 쥔다(개인이면 nil).
+    struct GroupBoardAttempt {
+        let teamID: String
+        let generation: Int
+        let serial: Int
+    }
+
+    func beginGroupBoardAttempt() -> GroupBoardAttempt? {
+        guard let teamID = currentTeamID else { return nil }
+        return GroupBoardAttempt(teamID: teamID, generation: sessionGeneration, serial: groupBoardReceiptSerial)
+    }
+
+    /// 받기 시도 하나의 끝 — 같은 사람 · 같은 그룹인데 그 사이 보드를 받지 못했으면(실패 · 과부하 쉬기 · 백오프 · 426) '받기 끊김'을 적는다.
+    /// 30초 박자(`workTickIfPossible`) · 팝업 즉시 새로고침(`refreshTeamStatusOnDemand`) · 지금 길(`refreshTeamStatus`)이 `defer` 로 부른다.
+    func endGroupBoardAttempt(_ attempt: GroupBoardAttempt?) {
+        guard let attempt, attempt.generation == sessionGeneration, attempt.teamID == currentTeamID,
+              attempt.serial == groupBoardReceiptSerial, groupBoardReceivedAt != nil else { return }
+        groupBoardMissedAt = clock()
     }
 
     /// 현황 줄의 표시 상태. 보이기를 끈 사람은 근무 안 함, 신호가 오래된 사람은 '연결 끊김'(시각은 안 준다 — SF-03, 숫자는 보드 시각에 멈춤).

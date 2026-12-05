@@ -4,6 +4,9 @@ import CheckCore
 @MainActor
 extension WorkTimerStore {
     func refreshTeamStatus() async {
+        // 이 읽기가 고른 그룹 보드를 못 받고 끝나면 '받기 끊김'을 적는다(홈 줄 '연결 끊김' 판정 — 12-06 검토 H-1).
+        let boardAttempt = beginGroupBoardAttempt()
+        defer { endGroupBoardAttempt(boardAttempt) }
         guard session != nil else {
             return
         }
@@ -160,6 +163,9 @@ extension WorkTimerStore {
     /// (away_sync 만 120초 스로틀로), work_tick 으로 바꾸면 그 사용자에게 요청이 오히려 늘어난다. 기존 함수로 보낸다.
     /// 문이 열렸으면(그룹 개편 — 개인 근무) work_tick_v2 가 하트비트 · 내 근무 · away 를 한 건으로 낸다(`workTickRoute`).
     func workTickIfPossible() async -> WorkTickAwayHandoff {
+        // 30초 박자 — 실패 · 과부하 쉬기 · 백오프로 고른 그룹 보드를 못 받고 끝나면 '받기 끊김'을 적는다(12-06 검토 H-1).
+        let boardAttempt = beginGroupBoardAttempt()
+        defer { endGroupBoardAttempt(boardAttempt) }
         let route = workTickRoute
         guard Self.workTickEnabled, let session, route != .none else {
             await sendHeartbeatIfWorking()
@@ -358,6 +364,9 @@ extension WorkTimerStore {
     /// 과부하 게이트도 폴링과 한 벌이다: 백오프 중이면 네트워크를 내지 않고, (b) 실패면 `refreshTeamStatus()` 로 펼치지 않는다
     /// (팝오버를 여닫는 손이 과부하인 서버에 팀 GET 4건씩을 얹지 않게). 화면은 마지막으로 받은 팀 상태 그대로다.
     func refreshTeamStatusOnDemand() async {
+        // 팝업 즉시 새로고침 · 카드를 열 때 새로 받기 — 쉬었거나(held) 못 읽고 끝나면 '받기 끊김'을 적는다(12-06 검토 H-1).
+        let boardAttempt = beginGroupBoardAttempt()
+        defer { endGroupBoardAttempt(boardAttempt) }
         let route = workTickRoute
         guard Self.workTickEnabled, session != nil, route != .none else {
             await refreshTeamStatus()

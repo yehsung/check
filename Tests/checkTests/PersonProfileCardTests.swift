@@ -1,6 +1,7 @@
 import AppKit
 import CheckRenderTestSupport
 import Foundation
+import Observation
 import SwiftUI
 import Testing
 @testable import check
@@ -59,14 +60,14 @@ private enum PP {
 
     /// 기본 가짜 서버 — 목록 · 보드(그룹별) · 순위(그룹별) · 신고 · 차단/해제. `report` 로 신고 답을, `faults` 로 실패를 바꾼다.
     static func handler(directory: String, report: String = #"{"status":"ok","report_id":"r1"}"#,
-                        blocks: String = "[]", faults: Faults? = nil) -> GroupStoreStubProtocol.Handler {
+                        blocks: String = "[]", faults: Faults? = nil, boardA: String? = nil) -> GroupStoreStubProtocol.Handler {
         { call, _ in
             if let faults, faults.isFailing(call.rpc) { return Reply(status: 500, body: #"{"message":"boom"}"#) }
             switch call.rpc {
             case "app_user_directory": return Reply(body: faults?.directory ?? directory)
             case "team_status_board":
                 return (call.json["p_team_id"] as? String) == F.teamB
-                    ? Reply(body: teamBBoard()) : Reply(body: F.studyBoard(now: now, myRole: "owner"))
+                    ? Reply(body: teamBBoard()) : Reply(body: boardA ?? F.studyBoard(now: now, myRole: "owner"))
             case "team_person_ranking":
                 return (call.json["p_team_id"] as? String) == F.teamB
                     ? Reply(body: ranking([(seojun, "서준", 36_000, 1), (F.me, "예성", 3_600, 2)]))
@@ -93,10 +94,10 @@ private enum PP {
 
 @MainActor private func profileStore(_ host: String, directory: String = PP.standardDirectory,
                                      report: String = #"{"status":"ok","report_id":"r1"}"#, blocks: String = "[]",
-                                     faults: PP.Faults? = nil, function: String = #function) -> WorkTimerStore {
+                                     faults: PP.Faults? = nil, boardA: String? = nil, function: String = #function) -> WorkTimerStore {
     let store = groupScreenStore(host, bootstrap: F.bootstrap(teamChat: true), function: function,
-                                 handler: PP.handler(directory: directory, report: report, blocks: blocks, faults: faults))
-    groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
+                                 handler: PP.handler(directory: directory, report: report, blocks: blocks, faults: faults, boardA: boardA))
+    groupScreenSeed(store, mine: PP.mine, board: boardA ?? F.studyBoard(now: PP.now, myRole: "owner"))
     return store
 }
 
@@ -164,16 +165,21 @@ struct PersonProfileRulesTests {
         // 근무 칸 자리 — 기준선(.shown)과 한 칸씩만 다르게.
         func state(_ shape: PersonProfileShape = .peer, group: Bool = true, available: Bool = true, hidden: Bool = false,
                    basisKnown: Bool = true, basisFailed: Bool = false,
-                   directory: PersonProfileDirectoryOutcome = .ok, refreshing: Bool = false) -> PersonProfileWorkState {
+                   directory: PersonProfileDirectoryOutcome = .ok, refreshing: Bool = false,
+                   boardPresent: Bool = false) -> PersonProfileWorkState {
             PersonProfileRules.workState(shape: shape, groupMode: group, workAvailable: available, workHidden: hidden,
                                          basisKnown: basisKnown, basisFailed: basisFailed, directory: directory,
-                                         refreshing: refreshing)
+                                         refreshing: refreshing, basisBoardPresent: boardPresent)
         }
         #expect(state() == .shown)
         #expect(state(refreshing: true) == .loading, "열 때 낡은 보드를 새로 받는 중인데 값을 보였다(세 기기 표준)")
         #expect(state(hidden: true, refreshing: true) == .loading)
         #expect(state(.notPeer, refreshing: true) == .hidden)
         #expect(state(available: false) == .loading, "기준 보드가 아직 없다")
+        #expect(state(available: false, boardPresent: true) == .hidden,
+                "기준 보드가 왔는데 그 사람 줄이 없다(그 그룹을 나갔다) — 카드를 닫을 때까지 '불러오는 중'에 멈췄다(검토 H-2)")
+        #expect(state(available: false, refreshing: true, boardPresent: true) == .loading)
+        #expect(state(available: false, basisFailed: true, boardPresent: true) == .failed)
         #expect(state(available: false, hidden: true) == .hidden, "근무 숨김")
         #expect(state(available: false, basisFailed: true) == .failed)
         #expect(state(available: false, basisKnown: false, directory: .loading) == .loading)
@@ -257,8 +263,14 @@ struct PersonProfileRulesTests {
         #expect(PersonProfileRules.sharedGroupIDs(isMe: false, directoryTeamIDs: ["C", "X"], directoryKnown: true, boardTeamIDs: ["A"], myGroupOrder: order) == ["A", "C"])
         #expect(PersonProfileRules.sharedGroupIDs(isMe: false, directoryTeamIDs: ["C"], directoryKnown: false, boardTeamIDs: ["A"], myGroupOrder: order) == ["A"],
                 "목록을 새로 받기 전에는 목록 값을 섞지 않는다")
-        // 기준 그룹: 홈 · 그룹 화면은 고른 그룹, 콕 · 1:1 머리는 겹치면 고른 그룹 · 아니면 겹치는 첫 그룹.
+        // 기준 그룹: 홈은 고른 그룹. 그룹 화면(명단 · 대화방) · 콕 · 1:1 머리는 겹치면 고른 그룹 · 아니면 겹치는 첫 그룹(12-06 검토 H-2 —
+        // 대화방 옛 글에는 고른 그룹을 나간 사람도 있다).
         #expect(PersonProfileRules.basisTeamID(anchor: .screen(.home), isMe: false, currentTeamID: "A", onCurrentRoster: false, sharedOrdered: ["B"]) == "A")
+        let chat = PersonProfileAnchor.screen(.group(.chat, teamID: "A", returnsToPoke: false))
+        #expect(PersonProfileRules.basisTeamID(anchor: chat, isMe: false, currentTeamID: "A", onCurrentRoster: false, sharedOrdered: ["B"]) == "B",
+                "대화방의 나간 사람을 고른 그룹 기준으로 셌다")
+        #expect(PersonProfileRules.basisTeamID(anchor: chat, isMe: false, currentTeamID: "A", onCurrentRoster: true, sharedOrdered: ["B"]) == "A")
+        #expect(PersonProfileRules.basisTeamID(anchor: chat, isMe: true, currentTeamID: "A", onCurrentRoster: false, sharedOrdered: nil) == "A")
         #expect(PersonProfileRules.basisTeamID(anchor: .screen(.poke), isMe: false, currentTeamID: "A", onCurrentRoster: false, sharedOrdered: ["B", "C"]) == "B")
         #expect(PersonProfileRules.basisTeamID(anchor: .screen(.poke), isMe: false, currentTeamID: "A", onCurrentRoster: true, sharedOrdered: nil) == "A")
         #expect(PersonProfileRules.basisTeamID(anchor: .messageHeader(peerID: "x"), isMe: false, currentTeamID: "A", onCurrentRoster: false, sharedOrdered: nil) == nil)
@@ -541,15 +553,22 @@ struct PersonProfileStoreTests {
         #expect(store.personProfileCard?.workState == .shown)
     }
 
-    @Test("고른 그룹 보드 — 받은 지 90초가 넘으면 남의 근무 중 줄은 '연결 끊김'(오늘 · 이번 주 멈춤) · 내 줄은 그대로 · 새 보드면 다시 근무 중(덧붙임 M-1)")
+    @Test("고른 그룹 보드 — 받기가 실패한 채 받은 지 90초가 넘으면 남의 근무 중 줄은 '연결 끊김'(오늘 · 이번 주 멈춤) · 내 줄은 그대로 · 새 보드면 다시 근무 중(덧붙임 M-1)")
     func currentBoardAgesIntoStale() async throws {
-        let store = profileStore("profile-current-stale")
+        let faults = PP.Faults()
+        let store = profileStore("profile-current-stale", faults: faults)
         defer { stop(store) }
         var clockNow = PP.now
         store.clock = { clockNow }
         groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
         #expect(store.groupBoardReceivedAt == PP.now, "보드를 받아들인 시각을 안 찍었다")
         #expect(await open(store, F.minji, at: .screen(.home)))
+        // 받기 끊김 흉내 — 받은 뒤 30초 박자 하나가 새 보드 없이 끝났다(12-06 검토 H-1: 묵기만 한 보드는 끊김이 아니다 — quietBoardDoesNotFlicker).
+        faults.fail("work_tick_v2", "team_status_board")
+        clockNow = PP.now.addingTimeInterval(30)
+        _ = await store.workTickIfPossible()
+        #expect(store.groupBoardReceivedAt == PP.now && store.groupBoardMissedAt == clockNow)
+        faults.heal("work_tick_v2", "team_status_board")
         let fresh = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(90)))
         #expect(fresh.line == .working(seconds: 7_390))
         let aged = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(91)))
@@ -570,6 +589,167 @@ struct PersonProfileStoreTests {
         // 보드를 비우면 받은 시각도 지운다(그룹 → legacy).
         store.dropGroupListForLegacy()
         #expect(store.groupBoardReceivedAt == nil)
+    }
+
+    @Test("홈 줄 — 근무 밖 박자(약 300초)로 묵기만 한 보드는 '연결 끊김'이 아니다(팝업을 열 때 깜박이지 않는다) · 받기가 새 보드 없이 끝나면 그때 끊김 · 받기 시도조차 없이 근무 밖 박자 상한을 넘으면(잠에서 깸) 첫 받기 전 끊김(12-06 검토 H-1)")
+    func quietBoardDoesNotFlicker() async throws {
+        let faults = PP.Faults()
+        let store = profileStore("profile-quiet-board", faults: faults)
+        defer { stop(store) }
+        var clockNow = PP.now
+        store.clock = { clockNow }
+        groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
+        // 근무 밖 · 팝업 닫힘 — 30초 루프는 느린 박자(약 300초)로 돈다(시험 가게는 팝업이 열린 채로 시작한다).
+        store.isMenuPresented = false
+        #expect(store.startedAt == nil, "근무 중(시험 전제)")
+        #expect(store.pendingItems.isEmpty && !store.refreshLoopIsFast, "느린 박자가 아니다(시험 전제)")
+        let minji = try #require(store.teamMembers.first { $0.id == F.minji })
+        func chip(_ now: Date) -> Int { store.teamMembers.filter { store.displayPresence(of: $0, now: now) == .activeWorking }.count }
+        let working = chip(PP.now)
+        #expect(working == 2)
+        // ⓐ 받은 지 200초에 팝업을 연다 — 시계는 당겨지고(displayNow), 열 때 받기(.task 왕복)는 아직 안 닿았다.
+        clockNow = PP.now.addingTimeInterval(200)
+        store.setMenuPresented(true)
+        #expect(store.displayNow == clockNow)
+        #expect(store.displayPresence(of: minji, now: store.displayNow) == .activeWorking,
+                "받기가 잘 되는데 팝업을 열자 근무 중인 동료가 '연결 끊김'으로 깜박였다")
+        #expect(chip(store.displayNow) == working, "팝업을 열자 '근무 중 N명'이 잠깐 줄었다")
+        // 느린 박자 상한(받은 지 410초)까지도 그대로.
+        let ceiling = WorkTimerStore.groupBoardQuietCeilingSeconds
+        #expect(ceiling == 410)
+        #expect(store.groupRowOverlay(for: F.minji, now: PP.now.addingTimeInterval(ceiling))?.stale == false)
+        // ⓑ 열 때 받기가 새 보드 없이 끝나면 — 그때 '연결 끊김'(근무 중 수에서 빠짐). 내 줄은 그대로.
+        faults.fail("work_tick_v2", "team_status_board")
+        await store.refreshTeamStatusOnDemand()
+        #expect(store.groupBoardReceivedAt == PP.now && store.groupBoardMissedAt == clockNow)
+        if case .staleWorking = store.displayPresence(of: minji, now: clockNow) {} else {
+            Issue.record("열 때 받기가 실패했는데 '근무 중'으로 남았다")
+        }
+        #expect(chip(clockNow) == working - 1)
+        #expect(store.groupRowOverlay(for: F.me, now: clockNow)?.stale == false)
+        // 받기가 다시 되면 바로 근무 중 — 끊김 표시도 걷힌다.
+        faults.heal("work_tick_v2", "team_status_board")
+        await store.refreshTeamStatusOnDemand()
+        #expect(store.groupBoardReceivedAt == clockNow && store.groupBoardMissedAt == nil)
+        #expect(chip(clockNow) == working)
+        // 30초 박자도 같다 — 성공한 박자는 끊김을 적지 않고, 새 보드 없이 끝난 박자는 적는다.
+        store.setMenuPresented(false)
+        clockNow = clockNow.addingTimeInterval(300)
+        _ = await store.workTickIfPossible()
+        #expect(store.groupBoardReceivedAt == clockNow && store.groupBoardMissedAt == nil)
+        faults.fail("work_tick_v2", "team_status_board")
+        clockNow = clockNow.addingTimeInterval(300)
+        _ = await store.workTickIfPossible()
+        #expect(store.groupBoardMissedAt == clockNow, "실패한 30초 박자가 끊김을 적지 않았다")
+        #expect(store.groupRowOverlay(for: F.minji, now: clockNow)?.stale == true)
+        // ⓒ 잠에서 깸 — 받은 뒤 받기 시도조차 없이 상한을 넘었다(루프가 멈춰 있었다). 첫 받기가 닿기 전까지 '연결 끊김'.
+        faults.heal("work_tick_v2", "team_status_board")
+        _ = await store.workTickIfPossible()
+        let received = try #require(store.groupBoardReceivedAt)
+        #expect(received == clockNow && store.groupBoardMissedAt == nil)
+        #expect(store.groupRowOverlay(for: F.minji, now: received.addingTimeInterval(ceiling))?.stale == false)
+        #expect(store.groupRowOverlay(for: F.minji, now: received.addingTimeInterval(ceiling + 1))?.stale == true)
+        #expect(store.groupRowOverlay(for: F.minji, now: received.addingTimeInterval(500))?.stale == true,
+                "잠에서 깬 뒤 첫 받기 전에 낡은 '근무 중'을 보였다")
+        // 보드를 비우면(그룹 → legacy) 끊김 표시도 함께 걷힌다.
+        faults.fail("work_tick_v2", "team_status_board")
+        _ = await store.workTickIfPossible()
+        #expect(store.groupBoardMissedAt != nil)
+        store.dropGroupListForLegacy()
+        #expect(store.groupBoardReceivedAt == nil && store.groupBoardMissedAt == nil)
+    }
+
+    @Test("대화방 옛 글 얼굴 — 고른 그룹을 나갔지만 다른 그룹을 함께 쓰는 사람은 그 그룹 기준 · 기준 보드가 왔는데 그 사람 줄이 없으면 근무 칸을 뺀다('불러오는 중'에 멈추지 않는다, 12-06 검토 H-2)")
+    func chatFaceOfLeaverDoesNotHang() async throws {
+        // 서준: 아잉 스터디(고른 그룹)를 나갔고 코테 모임을 함께 쓴다(목록 team_ids=[B]). 낯선이: 목록은 아직 아잉 스터디라는데 보드에 줄이 없다.
+        let directory = PP.directory([
+            PP.dirRow(F.minji, "민지", working: true, teams: [F.teamA]),
+            PP.dirRow(PP.seojun, "서준", working: true, teams: [F.teamB]),
+            PP.dirRow(PP.stranger, "낯선이", teams: [F.teamA]),
+        ])
+        let store = profileStore("profile-chat-leaver", directory: directory)
+        defer { stop(store) }
+        await store.openGroupChatFromPoke(teamID: F.teamA)
+        let chat = PersonProfileAnchor.screen(store.personProfileCurrentGroupReturn)
+        #expect(store.groupBoardMember(PP.seojun) == nil && store.groupBoardMember(PP.stranger) == nil)
+        #expect(await open(store, PP.seojun, at: chat, seed: PersonProfileSeed(name: "서준")))
+        var card = try #require(store.personProfileCard)
+        #expect(card.shape == .peer)
+        #expect(card.workState == .shown, "나간 사람의 근무 칸이 '\(card.workState)'에 멈췄다")
+        #expect(card.basisCaption == "코테 모임 기준")
+        let work = try #require(store.personProfileWork(now: PP.now.addingTimeInterval(60)))
+        #expect(work.line == .working(seconds: 1_860) && work.todaySeconds == 5_460 && work.weekSeconds == 36_060)
+        // 목록은 아직 고른 그룹이라는데 보드에 줄이 없다 — 오지 않을 줄을 기다리지 않고 근무 칸을 뺀다.
+        #expect(await open(store, PP.stranger, at: chat, seed: PersonProfileSeed(name: "낯선이")))
+        card = try #require(store.personProfileCard)
+        #expect(card.shape == .peer && card.workState == .hidden, "보드에 없는 사람의 근무 칸이 '\(card.workState)'에 멈췄다")
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(store.personProfileCard?.workState == .hidden)
+        // 고른 그룹 사람은 그대로 고른 그룹 기준.
+        #expect(await open(store, F.minji, at: chat))
+        card = try #require(store.personProfileCard)
+        #expect(card.workState == .shown && card.basisCaption == "아잉 스터디 기준")
+    }
+
+    @Test("카드 몸통은 시계를 읽지 않는다 — 시계(displayNow)를 60번 밀어도 카드 값은 다시 계산되지 않고 시계 잎만 60번 따라간다(인계 6-7 · 12-06 검토 S-1)")
+    func cardBodyIgnoresClock() async throws {
+        let store = profileStore("profile-clock-leaf")
+        defer { stop(store) }
+        store.togglePokePanel()
+        for (id, anchor) in [(F.minji, PersonProfileAnchor.screen(.home)), (F.haneul, .screen(.home)), (PP.seojun, .screen(.poke))] {
+            if anchor == .screen(.home), store.isPokePanelVisible { store.togglePokePanel() }
+            if anchor == .screen(.poke), !store.isPokePanelVisible { store.togglePokePanel() }
+            #expect(await open(store, id, at: anchor))
+            #expect(store.personProfileCard != nil)
+            let body = ObservationHits(), leaf = ObservationHits()
+            for _ in 0..<60 {
+                withObservationTracking { _ = store.personProfileCard } onChange: { body.hit() }
+                withObservationTracking { _ = store.personProfileWork(now: store.displayNow) } onChange: { leaf.hit() }
+                store.displayNow = store.displayNow.addingTimeInterval(1)
+            }
+            #expect(body.count == 0, "\(id): 시계가 한 칸 갈 때마다 카드 몸통이 다시 계산됐다(\(body.count)번)")
+            #expect(leaf.count == 60, "\(id): 시계 잎이 시계를 따라가지 않았다(\(leaf.count)번)")
+        }
+    }
+
+    @Test("다른 그룹 기준 카드 — 근무 밖이고 고른 그룹에 근무 중인 사람이 없어도 카드가 떠 있는 동안 초침이 돈다 · 닫으면 다시 선다(12-06 검토 S-2)")
+    func tickerRunsWhileCardOpen() async throws {
+        let quietBoard = F.boardJSON(F.teamA, name: "아잉 스터디", goal: 40, myRole: "owner", now: PP.now, members: [
+            F.boardMember(F.me, "예성", role: "owner", today: 0, week: 3_600),
+            F.boardMember(F.minji, "민지", role: "deputy", today: 1_800, week: 7_200),
+        ])
+        let store = profileStore("profile-ticker")
+        defer { stop(store) }
+        groupScreenSeed(store, mine: PP.mine, board: quietBoard)
+        store.togglePokePanel()
+        store.setMenuPresented(true)
+        #expect(store.startedAt == nil && !store.teamMembers.contains { $0.status == .working })
+        #expect(store.tickerTask == nil, "근무 중인 사람이 없는데 초침이 돈다(시험 전제)")
+        #expect(await open(store, PP.seojun, at: .screen(.poke), seed: PersonProfileSeed(name: "서준")))
+        #expect(store.personProfileCard?.basisCaption == "코테 모임 기준")
+        #expect(store.tickerTask != nil, "다른 그룹 카드가 떠 있는데 초침이 서 있다 — 근무 시간 · 끊김이 팝업을 연 시각에 멈춘다")
+        store.closePersonProfile()
+        #expect(store.tickerTask == nil, "카드를 닫았는데 카드 몫 초침이 남았다")
+    }
+
+    @Test("대화방 얼굴 단추 — 탈퇴 · 보낸 사람 없음 · 빈 id · 내 글은 단추가 아니다 · 남의 글은 대화방 자리에서 그 사람 카드를 연다(12-06 검토 S-3)")
+    func chatProfileActionTable() async throws {
+        let store = profileStore("profile-chat-action")
+        defer { stop(store) }
+        await store.openGroupChatFromPoke(teamID: F.teamA)
+        func message(_ from: String?, deleted: Bool = false) -> GroupChatMessage {
+            let card = from.map { #"{"user_id":"\#($0)","display_name":"민지","avatar_url":null,"character":"aing"}"# } ?? "null"
+            return F.decode(GroupChatMessage.self, #"{"message_id":1,"from":\#(card),"from_deleted":\#(deleted),"body":"안녕"}"#)
+        }
+        #expect(GroupChatContent.profileAction(store: store, message: message(F.minji, deleted: true)) == nil, "탈퇴한 사람")
+        #expect(GroupChatContent.profileAction(store: store, message: message(nil, deleted: true)) == nil, "보낸 사람 없음(탈퇴)")
+        #expect(GroupChatContent.profileAction(store: store, message: message(nil)) == nil, "보낸 사람 없음")
+        #expect(GroupChatContent.profileAction(store: store, message: message("")) == nil, "빈 id")
+        #expect(GroupChatContent.profileAction(store: store, message: message(F.me)) == nil, "내 글")
+        let open = try #require(GroupChatContent.profileAction(store: store, message: message(F.minji)), "남의 글 얼굴이 단추가 아니다")
+        open()
+        let profile = try #require(store.visiblePersonProfile, "얼굴을 눌렀는데 카드가 안 떴다")
+        #expect(profile.userID == F.minji && profile.anchor == .screen(store.personProfileCurrentGroupReturn))
     }
 
     @Test("받는 중 · 받기 실패 · [다시 시도] — 다른 그룹 보드와 순위(덧붙임 M-3)")
@@ -1147,29 +1327,61 @@ struct PersonProfileRenderTests {
         try save("home-card-block-sheet", try settled(CheckMenuView(store: store, previewClipsOverflowList: true, previewPlainTextEditors: true)))
     }
 
-    @Test("모양별 카드 그림(검토용 — CHECK_PROFILE_RENDER_DIR 이 있을 때만 파일)")
+    @Test("모양별 카드 그림(검토용 — CHECK_PROFILE_RENDER_DIR 이 있을 때만 파일) · 그림마다 모양 · 근무 칸을 단언한다(12-06 검토 S-4)")
     func shapesForReview() async throws {
+        let outsider = "00000000-0000-0000-0000-0000000000c5"
+        let paused = "00000000-0000-0000-0000-0000000000c6"
         let directory = PP.directory([
             PP.dirRow(F.minji, "민지", working: true, center: "seoul", status: "오늘은 디자인 마감", teams: [F.teamA, F.teamB]),
             PP.dirRow(PP.seojun, "서준", working: true, teams: [F.teamB]),
-            PP.dirRow(PP.stranger, "낯선이", teams: ["f0000000-0000-0000-0000-00000000000f"]),
+            PP.dirRow(F.junho, "준호", working: true, teams: [F.teamA]),
+            PP.dirRow(F.seoyeon, "하은", teams: [F.teamA]),
+            PP.dirRow(PP.stranger, "낯선이", teams: [F.teamA]),
         ])
-        let store = profileStore("profile-render-shapes", directory: directory)
+        // 아잉 스터디 보드에 정지된 그룹원 한 사람을 더한다(서버는 정지된 남의 근무 칸을 싣지 않는다).
+        let study = F.studyBoard(now: PP.now, myRole: "owner")
+        let pausedRow = F.boardMember(paused, "쉼표", role: "member", visible: false)
+            .replacingOccurrences(of: #""work":"#, with: #""suspended":true,"work":"#)
+        #expect(study.hasSuffix("]}"))
+        let boardA = String(study.dropLast(2)) + "," + pausedRow + "]}"
+        let store = profileStore("profile-render-shapes", directory: directory,
+                                 blocks: #"[{"user_id":"\#(PP.stranger)","display_name":"낯선이"}]"#, boardA: boardA)
         defer { stop(store) }
-        for (name, id, anchor) in [("peer-poke", F.minji, PersonProfileAnchor.screen(.poke)),
-                                   ("other-group", PP.seojun, .screen(.poke)),
-                                   ("not-peer", PP.stranger, .screen(.poke)),
-                                   ("me", F.me, .screen(.poke)),
-                                   ("hidden", F.haneul, .screen(.poke))] {
-            await reopenMenu(store)
-            if !store.isPokePanelVisible { store.togglePokePanel() }
-            #expect(await open(store, id, at: anchor))
-            let card = try #require(store.personProfileCard)
-            store.displayNow = PP.now.addingTimeInterval(600)
-            let view = PersonProfileCardView(store: store, card: card, cap: 10_000, clipsInsteadOfScrolling: true)
-                .appUserAvatarCharacters(from: store)
-            #expect(try pixelHeight(view) <= PersonProfileLayout.maxCardHeight, "\(name) — 자연 높이")
-            try save(name, try settled(CheckMenuView(store: store, previewClipsOverflowList: true, previewPlainTextEditors: true)))
+        let faults = PP.Faults()
+        faults.fail("app_user_directory")
+        let offline = profileStore("profile-render-unknown", faults: faults)
+        defer { stop(offline) }
+        typealias Case = (name: String, store: WorkTimerStore, id: String, seed: String?, shape: PersonProfileShape,
+                          work: PersonProfileWorkState, line: PersonProfileWorkLine?)
+        let cases: [Case] = [
+            ("peer-poke", store, F.minji, nil, .peer, .shown, .working(seconds: 7_900)),
+            ("other-group", store, PP.seojun, "서준", .peer, .shown, .working(seconds: 2_400)),
+            ("resting", store, F.seoyeon, nil, .peer, .shown, .resting),
+            ("stale", store, F.junho, nil, .peer, .shown, .stale),
+            ("hidden", store, F.haneul, nil, .peer, .hidden, nil),
+            ("me", store, F.me, nil, .me, .shown, nil),
+            ("not-peer", store, outsider, "바깥사람", .notPeer, .hidden, nil),
+            ("suspended", store, paused, nil, .suspended, .hidden, nil),
+            ("blocked", store, PP.stranger, nil, .blocked, .hidden, nil),
+            ("unknown", offline, outsider, "바깥사람", .unknown, .failed, nil),
+        ]
+        for item in cases {
+            let target = item.store
+            await reopenMenu(target)
+            if !target.isPokePanelVisible { target.togglePokePanel() }
+            #expect(await open(target, item.id, at: .screen(.poke), seed: PersonProfileSeed(name: item.seed)))
+            if item.shape == .blocked { _ = await settle { target.blocksLoaded } }
+            let card = try #require(target.personProfileCard, "\(item.name) — 카드가 없다")
+            #expect(card.shape == item.shape, "\(item.name) — 그림 이름과 모양이 다르다(\(card.shape))")
+            #expect(card.workState == item.work, "\(item.name) — 근무 칸(\(card.workState))")
+            target.displayNow = PP.now.addingTimeInterval(600)
+            if let line = item.line {
+                #expect(target.personProfileWork(now: target.displayNow)?.line == line, "\(item.name) — 근무 줄")
+            }
+            let view = PersonProfileCardView(store: target, card: card, cap: 10_000, clipsInsteadOfScrolling: true)
+                .appUserAvatarCharacters(from: target)
+            #expect(try pixelHeight(view) <= PersonProfileLayout.maxCardHeight, "\(item.name) — 자연 높이")
+            try save(item.name, try settled(CheckMenuView(store: target, previewClipsOverflowList: true, previewPlainTextEditors: true)))
         }
     }
 }
@@ -1211,6 +1423,43 @@ struct PersonProfileSourceContractTests {
         #expect(menu.range(of: pattern, options: .regularExpression) != nil, "화면 열쇠 배선이 빠졌다")
         let loop = try Self.source("WorkTimerStore.swift")
         #expect(loop.contains("refreshPersonProfileBasisIfDue()"), "다른 그룹 보드 다시 받기가 30초 루프에 없다")
+    }
+
+    @Test("다섯 입구의 누르는 자리가 카드를 연다 — 홈 줄 · 콕 목록 · 명단 · 대화방 얼굴 · 1:1 머리(탈퇴 상대 빼고) · 줄까지 단추가 넘어간다(주석을 걷고 본다, 12-06 검토 S-3)")
+    func entryWiring() throws {
+        /// `anchor` 가 나온 자리마다 뒤 `within` 글자 안에 `needles` 가 모두 있는 곳이 하나라도 있는가.
+        func wired(_ text: String, after anchor: String, within: Int = 320, _ needles: [String]) -> Bool {
+            var start = text.startIndex
+            while let found = text.range(of: anchor, range: start..<text.endIndex) {
+                let end = text.index(found.upperBound, offsetBy: within, limitedBy: text.endIndex) ?? text.endIndex
+                let window = text[found.lowerBound..<end]
+                if needles.allSatisfy({ window.contains($0) }) { return true }
+                start = found.upperBound
+            }
+            return false
+        }
+        let menu = try Self.source("CheckMenuView.swift")
+        #expect(wired(menu, after: "onOpenProfile: {", ["store.openPersonProfile(", "userID: member.id, at: .screen(.home)"]), "홈 줄")
+        #expect(wired(menu, after: "onOpenProfile: { entry in", ["store.openPersonProfile(", "userID: entry.userID, at: .screen(.poke)"]), "콕 목록")
+        // 홈 줄 잎(TeamMemberLiveRow)은 받은 단추를 세 갈래 줄 모두에 넘기고, 콕 목록은 줄마다 그 사람으로 묶는다.
+        let liveRow = try #require(menu.range(of: "struct TeamMemberLiveRow"))
+        let liveRowEnd = menu.range(of: "\nstruct ", range: liveRow.upperBound..<menu.endIndex)?.lowerBound ?? menu.endIndex
+        #expect(menu[liveRow.lowerBound..<liveRowEnd].components(separatedBy: "onOpenProfile: onOpenProfile").count - 1 == 3,
+                "홈 줄 잎이 단추를 줄까지 넘기지 않는 갈래가 있다")
+        #expect(menu.contains("onOpenProfile: onOpenProfile.map { open in { open(entry) } }"), "콕 목록 줄")
+        #expect(wired(menu, after: "if let onOpenProfile {", within: 80, ["Button(action: onOpenProfile)"]), "콕 목록 줄의 얼굴 · 이름 단추")
+        let components = try Self.source("CheckComponents.swift")
+        #expect(wired(components, after: "if let onOpenProfile {", within: 80, ["Button(action: onOpenProfile)"]), "홈 줄의 얼굴 · 이름 단추")
+        let group = try Self.source("CheckGroupScreens.swift")
+        #expect(wired(group, after: "Button {", ["store.openPersonProfile(", "userID: member.userId, at: .screen(store.personProfileCurrentGroupReturn)"]), "명단")
+        let chat = try Self.source("CheckGroupChatView.swift")
+        #expect(chat.contains("onOpenProfile: Self.profileAction(store: store, message: message)"), "대화방 줄에 얼굴 단추를 안 넘긴다")
+        #expect(wired(chat, after: "static func profileAction(", within: 600,
+                      ["store.openPersonProfile(userID: from.userId, at: .screen(store.personProfileCurrentGroupReturn)"]), "대화방 얼굴")
+        #expect(wired(chat, after: "if let onOpenProfile {", within: 80, ["Button(action: onOpenProfile)"]), "대화방 얼굴 단추")
+        let message = try Self.source("CheckMessageView.swift")
+        #expect(wired(message, after: "store.messagePeerReadOnlyBlock(peer) != .peerDeleted {", within: 260,
+                      ["store.openPersonProfile(", "userID: peer, at: .messageHeader(peerID: peer)"]), "1:1 머리(탈퇴 상대는 단추가 아니다)")
     }
 
     @Test("대화 [뒤로]만 backFromMessagePanel — 다른 길은 closeMessagePanel 그대로")
@@ -1260,3 +1509,10 @@ private func profileCodeStrippingComments(_ source: String) -> String {
     return output
 }
 
+/// `withObservationTracking` 의 onChange 가 몇 번 불렸는가(onChange 는 Sendable 닫힘이라 자물쇠로 센다).
+private final class ObservationHits: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func hit() { lock.withLock { value += 1 } }
+    var count: Int { lock.withLock { value } }
+}

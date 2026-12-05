@@ -13,8 +13,8 @@ import Foundation
 // ③ **새 서버 함수는 없다.** 읽기는 이미 있는 `app_user_directory` · `team_status_board` · `team_person_ranking` · `list_blocks` 뿐이고,
 //    다른 그룹 기준이면 같은 함수를 그 그룹 id 로 부른다(같은 그룹원에게 이미 주는 값 — 보이는 범위 그대로). 결과는 카드 상태에만
 //    담고 닫으면 버린다(스토어 `groupState.board` 는 건드리지 않는다). 다른 그룹 보드는 열 때 한 번, 열려 있는 동안 60초마다 다시 받는다
-//    (30초 루프 — 덧붙임 M-2). 받은 지 90초가 넘은 보드의 남의 근무 중 줄은 '연결 끊김'으로 멈춘다(덧붙임 M-1 · M-2 — 고른 그룹은 홈 줄과
-//    같은 판정 `groupRowOverlay(for:now:)`). 세 기기 표준(12-05 밤): 열 때 기준 보드가 60초보다 오래됐으면 새로 받을 때까지 '불러오는 중',
+//    (30초 루프 — 덧붙임 M-2). 받기가 끊긴 보드의 남의 근무 중 줄은 '연결 끊김'으로 멈춘다(덧붙임 M-1 · M-2 — 고른 그룹은 홈 줄과
+//    같은 판정 `groupRowOverlay(for:now:)` = 받은 지 90초 ∧ 그 뒤 받기 실패(또는 근무 밖 박자 상한 초과) — 12-06 검토 H-1). 세 기기 표준(12-05 밤): 열 때 기준 보드가 60초보다 오래됐으면 새로 받을 때까지 '불러오는 중',
 //    받기가 실패하면 저절로 거듭 부르지 않고 [다시 시도]만 기다린다.
 // ⑥ 덧붙임(`.claude/profile-1205/handoff-mac-addendum-1205.md`)이 인계와 어긋나면 덧붙임을 따른다.
 // ④ 세대 가드: 로그아웃 뒤(`sessionGeneration`) · 다음 카드(`serial`) 로 온 응답은 버린다.
@@ -167,6 +167,8 @@ extension WorkTimerStore {
         // 콕 잠금 · 같은 그룹 판정은 **열 때마다 새로 받은 목록**으로 한다(홈에서 연 카드는 목록이 오래전 값일 수 있다 — 인계 2-2 · 4-2).
         if !isMe { loadPersonProfileDirectory(serial: serial) }
         loadPersonProfileBasis()
+        // 카드가 떠 있는 동안 초침을 세운다(다른 그룹 기준 카드의 시간 · 끊김 — 12-06 검토 S-2).
+        stopTimerIfIdle()
         return true
     }
 
@@ -238,6 +240,8 @@ extension WorkTimerStore {
         if profile.unblockPressed { blockedListNotice = nil }
         dismissBlockReportSheet(on: .profile)
         clearBlockReportNotice(on: .profile)
+        // 카드 몫으로 세운 초침이면 내린다(근무 중 · 근무 중인 동료가 있으면 그대로 — `stopTimerIfIdle`).
+        stopTimerIfIdle()
     }
 
     /// ✕ · Esc · 막 누르기(세 길이 이 한 함수를 부른다 — 인계 6-8). 반환값 = 이 누름을 카드가 받았는가(Esc 를 삼킬지).
@@ -447,7 +451,7 @@ extension WorkTimerStore {
         // 근무를 숨긴 남의 상태 메시지는 이 카드가 받은 목록에 있을 때만(덧붙임 M-5).
         let workHidden: Bool = {
             guard let basis else { return false }
-            if basis == currentTeamID { return groupRowOverlay(for: id, now: displayNow)?.hidden == true }
+            if basis == currentTeamID { return groupRowHidden(for: id) }
             return row != nil && row?.work?.isVisible != true
         }()
         let showsStatus = PersonProfileRules.showsStatusMessage(
@@ -460,15 +464,24 @@ extension WorkTimerStore {
         let currentFailed = currentBasis && profile.currentBoardFailedAt.map { failedAt in
             (groupBoardReceivedAt ?? .distantPast) < failedAt
         } == true
+        // 기준 보드가 와 있는가 — 와 있는데 그 사람 줄이 없으면(그 그룹을 나갔다) 근무 칸을 뺀다. '불러오는 중'은 보드가 오기 전만(검토 H-2).
+        let basisBoardPresent: Bool = {
+            guard let basis else { return false }
+            if basis == currentTeamID { return groupState.board != nil || !(isGroupMode && showsGroupScreens) }
+            return profile.basisBoardTeamID == basis && profile.basisBoard != nil
+        }()
         let workState = PersonProfileRules.workState(
             shape: shape, groupMode: isGroupMode, workAvailable: work != nil, workHidden: workHidden,
             basisKnown: basis != nil,
             basisFailed: (basis != nil && !currentBasis && profile.basisBoardFailed) || currentFailed,
             directory: profile.directoryOutcome,
-            refreshing: currentBasis && profile.currentBoardRefreshing
+            refreshing: currentBasis && profile.currentBoardRefreshing,
+            basisBoardPresent: basisBoardPresent
         )
         let showsWork = workState == .shown
-        let showsRetryRow = showsWork && (profile.rankingFailed || (!currentBasis && profile.basisRefreshFailed) || currentFailed)
+        // 값은 있는데 받기 하나가 실패했다(순위 · 다른 그룹 다시 받기 · 고른 그룹 새로 받기 · 이 카드의 목록 — 목록 실패면 '같이 있는 그룹'이 줄어 보인다).
+        let showsRetryRow = showsWork && (profile.rankingFailed || (!currentBasis && profile.basisRefreshFailed) || currentFailed
+            || profile.directoryOutcome == .failed)
         let basisCaption: String? = showsWork && myGroups.count > 1
             ? myGroups.first { $0.teamId == basis }.flatMap { $0.name }.map(PersonProfileCopy.basis)
             : nil
@@ -505,7 +518,7 @@ extension WorkTimerStore {
 
     /// 근무 칸의 원천(시계 없이 고른다). nil = 근무 칸을 뺀다(근무 숨김 · 기준 그룹 모름 · 다른 그룹 보드가 오기 전 · 실패).
     private enum PersonProfileWorkSource {
-        /// 고른 그룹 — 홈 줄과 같은 판정(`displayPresence` · `displayWeeklySeconds` · `displayTodaySeconds` — 받은 지 90초 넘은 보드 포함).
+        /// 고른 그룹 — 홈 줄과 같은 판정(`displayPresence` · `displayWeeklySeconds` · `displayTodaySeconds` — 받기가 끊긴 보드 포함).
         case current(TeamMemberStatus)
         /// 다른 그룹 — 카드가 받은 보드 줄. 끊김은 서버가 받은 순간 준 `work.stale` 또는 받은 지 90초가 넘었는가(덧붙임 M-2).
         case other(TeamMemberStatus, boardNow: Date?, receivedAt: Date?, serverStale: Bool, isMe: Bool, goalSeconds: Int?)
@@ -517,7 +530,7 @@ extension WorkTimerStore {
         let isMe = profile.userID == session?.userID
         if basis == currentTeamID {
             guard let roster, !roster.suspended || isMe else { return nil }
-            if groupRowOverlay(for: roster.id, now: displayNow)?.hidden == true { return nil }
+            if groupRowHidden(for: roster.id) { return nil }
             // 그룹 모드인데 보드 원본이 없는 줄(받기 전)은 그리지 않는다(지어내지 않는다).
             if isGroupMode, showsGroupScreens, row == nil { return nil }
             return .current(roster)
@@ -540,7 +553,7 @@ extension WorkTimerStore {
         case nil:
             return nil
         case .current(let member):
-            // 홈 줄과 **같은 판정**(`displayPresence` · `displayWeeklySeconds` · `displayTodaySeconds` — 받은 지 90초가 넘은 보드의 남의
+            // 홈 줄과 **같은 판정**(`displayPresence` · `displayWeeklySeconds` · `displayTodaySeconds` — 받기가 끊긴 보드의 남의
             // 근무 중 줄은 '연결 끊김'으로 멈춘다, `groupRowOverlay(for:now:)`). 같은 사람이 홈 줄과 카드에서 다른 말을 하지 않는다.
             let line: PersonProfileWorkLine
             switch displayPresence(of: member, now: now) {

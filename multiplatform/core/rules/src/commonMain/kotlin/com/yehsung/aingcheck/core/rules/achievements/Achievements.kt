@@ -1,6 +1,7 @@
 // 원본: Sources/CheckCore/Achievements.swift @ 1b8260d (서비스 래퍼 `extension SupabaseWorkService` 는 net(W1-d) 몫)
 // 원본: Sources/CheckCore/Achievements.swift:152 @ 1ca907fa (streakDays) · :267 (HeaderStreakCopy)
 // 원본: Sources/CheckCore/Achievements.swift @ e4995a3a (캐릭터 보상 미션 characterMissions · achievement_character_claim — 맥 0.3.81)
+// 원본: Sources/CheckCore/Achievements.swift @ b72e9bc0 (기간 이벤트 미션 eventMissions — 맥 0.4.0 · 안드로이드 판 13)
 package com.yehsung.aingcheck.core.rules.achievements
 
 import com.yehsung.aingcheck.core.rules.format.SwiftDecodingError
@@ -47,6 +48,11 @@ data class AchievementStatus(
      * 받기는 루비 미션과 다른 RPC(`achievement_character_claim`)다. 키 없음 · 모양이 틀림 → 빈 목록(루비 미션은 산다).
      */
     val characterMissions: List<Mission> = emptyList(),
+    /**
+     * 기간 이벤트 미션(크리스마스 근무 미션 → 순록 아잉이 — 최상위 `event_missions`, [EventMission]). 키가 없는 서버 · 기간 밖은 빈 목록.
+     * 누적 미션([claimableCount] · [sectionRows])과 **따로** 센다 — 미션 화면 맨 위 묶음이 그리고, 배지는 스토어가 (그릴 수 있는 줄만) 더한다.
+     */
+    val eventMissions: List<EventMission> = emptyList(),
 ) {
     /** 줄 하나가 그리는 상태 — 미달성 → [받기] → 받음, 이 순서로만. */
     enum class RowState { inProgress, claimable, claimed }
@@ -160,6 +166,13 @@ data class AchievementStatus(
     val sectionRows: List<Mission>
         get() = seriesRows + characterMissions.sortedWith(compareBy<Mission> { it.sort }.thenBy(SWIFT_STRING) { it.key })
 
+    /** 이벤트 묶음의 줄(서버 `sort` 순 · 같으면 키 순). */
+    val eventRows: List<EventMission>
+        get() = eventMissions.sortedWith(compareBy<EventMission> { it.sort }.thenBy(SWIFT_STRING) { it.key })
+
+    /** 받을 수 있는 이벤트 줄(이벤트 묶음 머리 "받을 보상 N개"). */
+    val eventClaimable: List<EventMission> get() = eventMissions.filter { it.isClaimable }
+
     fun series(ofKey: String): String? = missions.firstOrNull { it.key == ofKey }?.series
 
     val claimedNowRuby: Long get() = claimedNow.sumOf { it.reward }
@@ -176,8 +189,13 @@ data class AchievementStatus(
         // 캐릭터 보상 줄(맥 0.3.81)도 같은 규약 — 받은 캐릭터 줄에 [받기]가 다시 서지 않게.
         val characterClaimedBefore = LinkedHashMap<String, Mission>()
         for (mission in previous.characterMissions) if (mission.claimed && mission.key !in characterClaimedBefore) characterClaimedBefore[mission.key] = mission
+        // 이벤트 줄도 같은 규약 — 받은 순록 줄에 [받기]가 다시 서지 않게(겹친 받기 · 늦게 온 조회).
+        val eventClaimedBefore = previous.eventMissions.filter { it.claimed }.map { it.key }.toSet()
         return copy(
             daily = mergedDaily,
+            eventMissions = if (eventClaimedBefore.isEmpty()) eventMissions else eventMissions.map { mission ->
+                if (mission.claimed || mission.key !in eventClaimedBefore) mission else mission.markedClaimed()
+            },
             missions = if (claimedBefore.isEmpty()) missions else missions.map { mission ->
                 val before = claimedBefore[mission.key]
                 if (mission.claimed || before == null) mission else mission.markedClaimed(before)
@@ -199,12 +217,15 @@ data class AchievementStatus(
             reportedClaimableRuby: Long? = null, claimedNow: List<Claim> = emptyList(), rubyBalance: Long? = null,
             serverNowMs: Long? = null, daily: DailyMissionStatus? = null, streakDays: Long? = null,
             characterMissions: List<Mission> = emptyList(),
+            eventMissions: List<EventMission> = emptyList(),
         ): AchievementStatus {
             val seen = HashSet<String>()
             val seenCharacter = HashSet<String>()
+            val seenEvent = HashSet<String>()
             return AchievementStatus(launchAtMs, missions.filter { seen.add(it.key) }, reportedClaimableCount, reportedClaimableRuby,
                 claimedNow, rubyBalance, serverNowMs, daily, streakDays,
-                characterMissions.filter { it.characterID != null && seenCharacter.add(it.key) })
+                characterMissions.filter { it.characterID != null && seenCharacter.add(it.key) },
+                eventMissions.filter { seenEvent.add(it.key) })
         }
 
         /** 관대한 디코드(서비스 디코더 — 키는 convertFromSnakeCase). 최상위가 객체가 아니면 [SwiftDecodingError]. */
@@ -223,6 +244,8 @@ data class AchievementStatus(
                 streakDays = AchievementLossy.int(c, "streakDays"),
                 // 캐릭터 보상 미션(맥 0.3.81). 줄 하나가 깨져도 나머지 · 루비 미션은 산다.
                 characterMissions = AchievementLossy.list(c, "characterMissions")?.mapNotNull(::lossyCharacterMission) ?: emptyList(),
+                // 기간 이벤트 미션. 항목 하나가 깨져도 나머지 · 다른 칸은 산다(키가 없거나 배열이 아니면 빈 목록).
+                eventMissions = AchievementLossy.list(c, "eventMissions")?.mapNotNull(EventMission::lossy) ?: emptyList(),
             )
         }
 

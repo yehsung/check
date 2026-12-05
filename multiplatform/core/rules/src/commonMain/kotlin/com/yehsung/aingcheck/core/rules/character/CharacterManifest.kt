@@ -74,20 +74,22 @@ data class CharacterManifest(
         seoul,
         /** 산타 아잉이(맥 0.3.87 크리스마스 선물 · 판 9 부터 정지 초상). 희귀가 아니다. */
         santa,
+        /** 순록 아잉이(맥 0.4.0 크리스마스 근무 미션 보상 · 판 13 부터 정지 초상). 희귀가 아니다. */
+        reindeer,
         ;
 
         /** 희귀(뽑기 전용 내장 — 황금 · 무지개). 확률표 강조 · 결과 연출 · 교환 목록 맨 위가 이 값으로 갈린다. */
         val isRare: Boolean
             get() = when (this) {
                 gold, rainbow -> true
-                standard, cakeStrawberry, cakeChoco, isul, pepero, hwoo, ruby, dev, busan, seoul, santa -> false
+                standard, cakeStrawberry, cakeChoco, isul, pepero, hwoo, ruby, dev, busan, seoul, santa, reindeer -> false
             }
 
         /** 케이크 마감(딸기 · 초코)인가. */
         val isCake: Boolean
             get() = when (this) {
                 cakeStrawberry, cakeChoco -> true
-                standard, gold, rainbow, isul, pepero, hwoo, ruby, dev, busan, seoul, santa -> false
+                standard, gold, rainbow, isul, pepero, hwoo, ruby, dev, busan, seoul, santa, reindeer -> false
             }
 
         companion object {
@@ -105,6 +107,7 @@ data class CharacterManifest(
                 characterID == CharacterCatalog.busanAingID -> busan
                 characterID == CharacterCatalog.seoulAingID -> seoul
                 CharacterCatalog.isSantaAing(characterID) -> santa
+                CharacterCatalog.isReindeerAing(characterID) -> reindeer
                 else -> standard
             }
         }

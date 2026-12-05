@@ -89,19 +89,25 @@ val MeStore.achievementClaimableCount: Int
 val MeStore.achievementClaimableRuby: Long
     get() = if (!achievementsAvailable) 0 else achievements?.claimableRuby ?: 0
 
-/** 지금 받을 수 있는 것 전부의 수 = 일일(날을 넘긴 줄 제외) + 누적 + 이번 주 근무 단계(어느 주든). 배지 · 머리 문구가 같은 수를 말한다. */
+/**
+ * 지금 받을 수 있는 것 전부의 수 = 일일(날을 넘긴 줄 제외) + 누적 + 이번 주 근무 단계(어느 주든) + 이벤트(그릴 수 있는 줄만 — 판 13).
+ * 배지 · 머리 문구가 같은 수를 말한다.
+ */
 val MeStore.missionClaimableCount: Int
-    get() = dailyMissionClaimableCount + achievementClaimableCount + (if (weeklyWorkAvailable) weeklyWork?.pendingCount ?: 0 else 0)
+    get() = dailyMissionClaimableCount + achievementClaimableCount + (if (weeklyWorkAvailable) weeklyWork?.pendingCount ?: 0 else 0) +
+        eventMissionClaimableCount
 
 /** 지금 연속 근무일(지금 탭 칩). null 이면 칩을 숨긴다 — 이 서버가 안 알려 주거나(키 없음 · 출시 순서 자유) 아직 모른다. 값은 지어내지 않는다. */
 val MeStore.streakDays: Long?
     get() = if (!achievementsAvailable || !context.sessionStore.isSignedIn) null else achievements?.streakDays
 
-/** 루트에 [미션] 줄을 세우는가 — 주간·도전 미션 둘 중 하나라도 그릴 것이 있을 때. */
-val MeStore.showsMissionsRow: Boolean get() = showsWeeklyWork || achievementSection != MeAchievementSection.Hidden
+/** 루트에 [미션] 줄을 세우는가 — 주간·도전 미션·이벤트 중 하나라도 그릴 것이 있을 때. */
+val MeStore.showsMissionsRow: Boolean
+    get() = showsWeeklyWork || achievementSection != MeAchievementSection.Hidden || eventMissionRows.isNotEmpty()
 
-/** 미션 화면이 둘 다 못 그리는가(들어간 **뒤** 서버가 기능을 잃을 수 있어 화면이 할 말을 갖는다). */
-val MeStore.missionsPageIsEmpty: Boolean get() = !showsWeeklyWork && achievementSection == MeAchievementSection.Hidden
+/** 미션 화면이 다 못 그리는가(들어간 **뒤** 서버가 기능을 잃을 수 있어 화면이 할 말을 갖는다). */
+val MeStore.missionsPageIsEmpty: Boolean
+    get() = !showsWeeklyWork && achievementSection == MeAchievementSection.Hidden && eventMissionRows.isEmpty()
 
 /** 이 줄의 [받기]가 떠 있는가. 전부 받기가 떠 있으면 낱개 줄도 떠 있는 것으로 본다. */
 fun MeStore.isClaimingAchievement(key: String): Boolean =
@@ -158,6 +164,9 @@ internal suspend fun MeStore.performAchievementsFetch() {
     val claimStamp = writeStamp(MeStore.ACHIEVEMENT_CLAIM_WRITE_KEY)
     achievementsState.isLoading = true
     try {
+        // 이벤트 줄(판 13)은 그릴 수 있는 캐릭터만 남긴다 — 그 재료(초상 목록)를 응답을 옮기기 **전에** 읽어 둔다. 한 번 읽으면 실행 동안 같아
+        // 두 번째부터는 쥔 값이다(왕복 없음). 받기 쪽은 능력 번호를 구하면서 같은 값을 읽는다.
+        drawableCharacterIDs()
         val service = context.service
         val status = try {
             AchievementStatus.decode(context.withSessionRetry { s -> service.achievementsStatusRaw(s.accessToken) })
@@ -343,6 +352,8 @@ fun MeStore.clearMissionClaimFailures() {
     if (achievementClaimFailedKeys.isNotEmpty()) achievementClaimFailedKeys = emptySet()
     if (dailyMissionClaimFailedKeys.isNotEmpty()) dailyMissionClaimFailedKeys = emptySet()
     if (weeklyClaimFailed) weeklyClaimFailed = false
+    if (eventMissionClaimFailures.isNotEmpty()) eventMissionClaimFailures = emptyMap()
+    if (eventMissionNotice != null) eventMissionNotice = null
 }
 
 /** 나 탭을 떠날 때: 연출과 실패 문장을 걷는다. 떠 있는 받기 요청은 끊지 않는다(응답은 화면이 없어도 옮겨진다). */

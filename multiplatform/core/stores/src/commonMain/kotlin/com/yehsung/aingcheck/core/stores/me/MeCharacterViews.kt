@@ -36,7 +36,14 @@ sealed interface MeCharacterTileStatus {
     data class ShardOnly(val shardCost: Long?) : MeCharacterTileStatus
 
     /** 미션 보상으로만 얻는다(개발에 찌든 아잉이 — 폰 1.0.18 · 판 8) — 잠긴 칸 "미션 보상"(맥 `.missionLocked` 와 같은 글자). */
-    data object MissionLocked : MeCharacterTileStatus
+    /**
+     * 미션 보상 잠긴 칸. 글자는 캐릭터마다 다르다(판 13 — 개발 아잉이 "미션 보상" · 순록 아잉이 "크리스마스 이벤트") — 칸을 세우는 자리가
+     * 스토어 `missionLockedStatus(id)` 로 채운다. 기본값은 개발 아잉이 글자(판 8 과 같다).
+     */
+    data class MissionLocked(
+        val caption: String = DevAingMission.lockedCaption,
+        val hint: String = DevAingMission.lockedHint,
+    ) : MeCharacterTileStatus
     data object UnknownPrice : MeCharacterTileStatus
     data object Busy : MeCharacterTileStatus
     data object None : MeCharacterTileStatus
@@ -69,7 +76,7 @@ sealed interface MeCharacterTileStatus {
             is GachaOnly -> Content.Acquire(MeText.gachaTileStatus(shardCost))
             is GiftOnly -> Content.Locked(kind.copy.lockedCaption)
             is ShardOnly -> Content.Acquire(GachaText.shardOnlyPrice(shardCost))
-            MissionLocked -> Content.Locked(DevAingMission.lockedCaption)
+            is MissionLocked -> Content.Locked(caption)
             UnknownPrice -> Content.Text("—", emphasized = false)
             Busy -> Content.Spinner
             None -> Content.Text(" ", emphasized = false)

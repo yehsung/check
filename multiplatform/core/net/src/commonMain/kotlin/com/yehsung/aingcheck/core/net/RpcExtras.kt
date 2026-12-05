@@ -372,6 +372,23 @@ suspend fun SupabaseWorkService.achievementCharacterClaimRaw(accessToken: String
         ),
     )
 
+/**
+ * event_mission_claim(맥 0.4.0 순록 아잉이 · 안드로이드 판 13) — `{"p_key": 키, "p_protocol": 상점 번호}` 둘 다 언제나(서버가 능력 번호로
+ * 그림 없는 클라를 `needs_update` 로 거른다 — 순록은 12). 응답은 상태 모양 + status + claimed_now[].character_id(+ min_protocol) —
+ * rules `EventMissionClaimResponse`. 함수가 없는 서버(적용 전 — PGRST202)는 DatabaseSchemaMissing 으로 throw 한다.
+ */
+suspend fun SupabaseWorkService.eventMissionClaimRaw(accessToken: String, key: String, protocolNumber: Int): JsonElement =
+    decodeRaw(
+        send(
+            SupabaseWorkService.eventMissionClaimPath, "POST", emptyList(),
+            encode(kotlinx.serialization.json.buildJsonObject {
+                put("p_key", kotlinx.serialization.json.JsonPrimitive(key))
+                put("p_protocol", kotlinx.serialization.json.JsonPrimitive(protocolNumber))
+            }),
+            accessToken, null,
+        ),
+    )
+
 /** 오목알 스킨 세 RPC(맥 0.3.81 · 판 8) — 본문은 rules `OmokSkinRequests` 가 만든다(키를 언제나 싣는다). 응답은 rules 가 관대하게 읽는다. */
 suspend fun SupabaseWorkService.omokSkinsStateRaw(accessToken: String, body: JsonElement): JsonElement =
     decodeRaw(send(SupabaseWorkService.omokSkinsStatePath, "POST", emptyList(), encode(body), accessToken, null))

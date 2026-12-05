@@ -128,14 +128,22 @@ private val MEGAPHONE_BODIES = listOf(
  * 〔WP-20〕 배너 `quiet` 는 공용 층 07977584 의 Swift 가 싣는다(Bool, 기본 false) — Kotlin 도 같은 꼴로 맞추고 이 목록에서 뺐다.
  * 〔WP-20 · D5〕 확성기 그룹 대기 칸(`MegaphoneInfoResponse` 의 `teamId` · `teamCooldownSeconds` · `teamCooldownRemainingSeconds`)은 공용 층 72fecd73 의
  * Swift 가 같은 이름으로 싣는다 — 이 목록에서 뺐다.
+ * 〔판 13 · A01〕 `AchievementStatus.eventMissions`(기간 이벤트 미션 — 맥 0.4.0 b72e9bc0 의 Swift 에는 있고, 골든을 만든 이 가지의 Swift 에는 없다).
+ * 이 칸은 null 이 아니라 **빈 목록**이 '없음'이다 — 골든에 키가 없고 Kotlin 값이 빈 배열일 때만 뺀다(항목이 있으면 그대로 빨강).
  */
 private val AHEAD_OF_SWIFT_KEYS = setOf(
-    "streakDays", "isMine", "rank", "visibleMembers", "avgSeconds", "envelopeWeekStart", "minVisible", "nameHidden",
+    "streakDays", "isMine", "rank", "visibleMembers", "avgSeconds", "envelopeWeekStart", "minVisible", "nameHidden", "eventMissions",
 )
+
+/** 빈 목록이 '없음'인 앞선 칸(위 목록의 부분집합). */
+private val AHEAD_OF_SWIFT_EMPTY_LIST_KEYS = setOf("eventMissions")
 
 private fun withoutAheadOfSwiftKeys(got: JsonElement, want: JsonElement?): JsonElement = when (got) {
     is JsonObject -> JsonObject(
-        got.filterNot { (k, v) -> k in AHEAD_OF_SWIFT_KEYS && v is JsonNull && (want as? JsonObject)?.containsKey(k) != true }
+        got.filterNot { (k, v) ->
+            k in AHEAD_OF_SWIFT_KEYS && (v is JsonNull || (k in AHEAD_OF_SWIFT_EMPTY_LIST_KEYS && v is JsonArray && v.isEmpty())) &&
+                (want as? JsonObject)?.containsKey(k) != true
+        }
             .mapValues { (k, v) -> withoutAheadOfSwiftKeys(v, (want as? JsonObject)?.get(k)) },
     )
     is JsonArray -> JsonArray(got.mapIndexed { i, v -> withoutAheadOfSwiftKeys(v, (want as? JsonArray)?.getOrNull(i)) })

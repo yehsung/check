@@ -45,6 +45,13 @@ object MeCharacterCards {
         MeCharacterCard("aing_hwoo", "흑우 아잉이", false, 164, 154, 164, 154),
         MeCharacterCard("aing_ruby", "루비 아잉이", false, 166, 152, 166, 152),
         MeCharacterCard("aing_dev", "개발에 찌든 아잉이", false, 166, 152, 166, 152),
+        // 판 13: 아이폰 1.0.19 생성물(09973950)의 지역 둘 · 산타 카드 — 판 9 가 초상(번호 11)만 싣고 카드를 빠뜨려, 받은 지역 아잉이를 고르기에
+        //   못 세우고 착용값을 아잉으로 접던 구멍을 메운다. 순록(맥 0.4.0 · 번호 12)은 폰 생성물이 아직 없어 맥 초상 `aing_reindeer-neutral.png`
+        //   의 알파 > 8 상자(150 × 171 — 같은 방법으로 잰 산타가 폰 생성물 165 × 173 과 같다)를 직접 잰 값이다.
+        MeCharacterCard("aing_busan", "부산 갈매기 아잉이", false, 164, 162, 164, 162),
+        MeCharacterCard("aing_seoul", "서울의 밤 아잉이", false, 166, 153, 166, 153),
+        MeCharacterCard("aing_santa", "산타 아잉이", false, 165, 173, 165, 173),
+        MeCharacterCard("aing_reindeer", "순록 아잉이", false, 150, 171, 150, 171),
         MeCharacterCard("fox", "여우", false, 444, 512, 187, 216),
         MeCharacterCard("ghost", "유령", false, 504, 512, 213, 216),
         MeCharacterCard("jellyfish", "해파리", false, 444, 512, 187, 216),
@@ -84,12 +91,13 @@ object MeCharacterCards {
         isKnown(id) && (takesDrinkGift || id !in protocolFivePlusIDs)
 
     /**
-     * 상점 번호 5 이상에서만 서버가 싣는 내장(이슬 · 빼빼로 · 흑우 · 루비 · 개발) — 번호 4 플랫폼(Windows v1)은 이들을 모른다(서버가 그 행을
+     * 상점 번호 5 이상에서만 서버가 싣는 내장(이슬 · 빼빼로 · 흑우 · 루비 · 개발 · 지역 둘 · 산타 · 순록) — 번호 4 플랫폼(Windows v1)은 이들을 모른다(서버가 그 행을
      * 가진 사람에게도 안 싣는 상대라, 알면 잠긴 '착용 중' 칸이 선다 — 검토 ISUL-1 과 같은 사정).
      */
     private val protocolFivePlusIDs: Set<String> = (
         CharacterCatalog.drinkGiftBuiltInIDs + CharacterCatalog.peperoGiftBuiltInIDs + CharacterCatalog.shardOnlyBuiltInIDs +
-            CharacterCatalog.shopBuiltInIDs + CharacterCatalog.devBuiltInIDs
+            CharacterCatalog.shopBuiltInIDs + CharacterCatalog.devBuiltInIDs + CharacterCatalog.regionGiftBuiltInIDs +
+            CharacterCatalog.santaGiftBuiltInIDs + CharacterCatalog.eventRewardBuiltInIDs
         ).toSet()
 
     /**

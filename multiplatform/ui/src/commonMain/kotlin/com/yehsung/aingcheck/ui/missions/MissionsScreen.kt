@@ -236,6 +236,8 @@ fun MeMissionsContent(
             .padding(start = AingDimens.sideMargin, end = AingDimens.sideMargin, top = AingDimens.space1, bottom = AingDimens.space6),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
+        // 기간 이벤트(크리스마스 근무 미션 → 순록 아잉이 — 판 13)는 맨 위(맥 0.4.0 과 같은 자리). 기간 밖이면 카드째 없다.
+        MeEventMissionsSection(store, reduceMotion, frozenBurstProgress)
         MeDailyMissionsSection(store, reduceMotion, frozenBurstProgress)
         MeWeeklyWorkCard(store, reduceMotion, frozenBurstProgress)
         MeAchievementsSection(store, reduceMotion, frozenBurstProgress)

@@ -40,6 +40,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -80,13 +81,29 @@ class CharacterShopGoldenTest {
 
     // ---------- gift/catalog ----------
 
+    /**
+     * 〔판 13 · A01〕 골든을 만든 이 가지의 Swift 보다 앞선 내장 — 순록 아잉이(맥 0.4.0 b72e9bc0 `CharacterCatalog.builtInReindeerAing`).
+     * 골든에 그 id 가 없을 때만 Kotlin 쪽에서 빼고 견준다(골든을 다시 만들어 Swift 가 실으면 저절로 아무 일도 안 한다). 뺀 항목은 맥 원본 값으로 따로 고정한다.
+     */
+    private val builtInsAheadOfGolden = listOf(CharacterCatalog.reindeerAingID)
+
     @Test
     fun giftCatalogMatchesSwift() {
         val golden = Golden.load("gift/catalog")
         val builtins = golden.case("builtins")
-        assertJson(builtins["builtIns"], arr(CharacterCatalog.builtIns.map {
-            obj("id" to s(it.id), "displayName" to s(it.displayName), "kind" to s(it.kind.rawValue), "finish" to s(it.finish.name))
-        }), "내장 여섯(표시 순서)")
+        val goldenIDs = builtins.array("builtIns").map { it.jsonObject.string("id") }.toSet()
+        val ahead = builtInsAheadOfGolden.filter { it !in goldenIDs }.toSet()
+        fun row(it: CharacterManifest) = obj("id" to s(it.id), "displayName" to s(it.displayName), "kind" to s(it.kind.rawValue), "finish" to s(it.finish.name))
+        assertJson(builtins["builtIns"], arr(CharacterCatalog.builtIns.filter { it.id !in ahead }.map(::row)), "내장(표시 순서)")
+        // 맥 0.4.0 원본(CharacterCatalog.swift:188-196 · GoldAing.swift Finish.reindeer): 순록은 내장 맨 끝 · 아잉과 같은 3D · 마감 reindeer.
+        assertEquals(CharacterCatalog.reindeerAingID, CharacterCatalog.builtIns.last().id, "내장 끝 = 순록 아잉이(판 13)")
+        assertJson(
+            obj("id" to s("aing_reindeer"), "displayName" to s("순록 아잉이"), "kind" to s("scene3D"), "finish" to s("reindeer")),
+            row(CharacterCatalog.builtIns.last()), "순록 내장 항목 = 맥 0.4.0",
+        )
+        assertFalse(CharacterManifest.Finish.reindeer.isRare, "순록은 희귀가 아니다(맥과 같다)")
+        assertFalse(CharacterCatalog.isGachaOnlyBuiltIn(CharacterCatalog.reindeerAingID), "뽑기 전용 목록에 없다(맥 gachaOnlyBuiltInIDs = 금 · 무지개 · 흑우)")
+        assertFalse(CharacterCatalog.isGiftOnlyBuiltIn(CharacterCatalog.reindeerAingID), "선물 전용도 아니다 — 미션 보상")
         // 병합 접기: 내장 id 의 정본은 와이어(BuiltInCharacterIds, W1-d) — 카탈로그의 내장 차례가 그 목록과 같아야 한다.
         assertEquals(com.yehsung.aingcheck.core.wire.character.BuiltInCharacterIds.builtInIDs, CharacterCatalog.builtIns.map { it.id }, "와이어 내장 id 차례")
         assertEquals(builtins.string("builtInAingID"), CharacterCatalog.builtInAingID)
@@ -106,7 +123,7 @@ class CharacterShopGoldenTest {
         assertEquals(listOf(CharacterCatalog.cakeStrawberryAingID, CharacterCatalog.cakeChocoAingID), CharacterCatalog.birthdayGiftBuiltInIDs, "생일 = 케이크 둘")
         assertEquals(listOf(CharacterCatalog.isulAingID), CharacterCatalog.drinkGiftBuiltInIDs, "술 = 이슬 하나")
         assertEquals(builtins.array("builtIns")[5].jsonObject.string("id"), CharacterCatalog.isulAingID, "이슬 id(여섯째)")
-        assertEquals(builtins.array("builtIns").last().jsonObject.string("id"), CharacterCatalog.santaAingID, "내장 끝 = 산타 아잉이(판 9)")
+        assertEquals(builtins.array("builtIns").last().jsonObject.string("id"), CharacterCatalog.santaAingID, "골든 내장 끝 = 산타 아잉이(판 9 — 순록은 골든보다 앞선다)")
         assertEquals(builtins.string("charactersSubdirectory"), CharacterCatalog.charactersSubdirectory)
         var ids = 0
         for (case in golden.cases.filter { it.string("id").startsWith("id-") }) {
@@ -129,8 +146,9 @@ class CharacterShopGoldenTest {
                 CharacterManifest(id = it.jsonObject.string("id"), displayName = it.jsonObject.string("displayName"), kind = CharacterManifest.Kind.scene3D)
             }
             val catalog = CharacterCatalog.of(manifests)
-            assertJson(case["allIDs"], arr(catalog.allIDs.map(::s)), golden.failure(case.string("id"), "allIDs"))
-            assertJson(case["displayNames"], arr(catalog.allIDs.map { s(catalog.manifest(it)?.displayName ?: "") }), golden.failure(case.string("id"), "내장이 이긴다"))
+            val allIDs = catalog.allIDs.filter { it !in ahead }
+            assertJson(case["allIDs"], arr(allIDs.map(::s)), golden.failure(case.string("id"), "allIDs"))
+            assertJson(case["displayNames"], arr(allIDs.map { s(catalog.manifest(it)?.displayName ?: "") }), golden.failure(case.string("id"), "내장이 이긴다"))
         }
         for ((name, required, halo) in listOf(
             Triple("gold", { p: GoldAingArt.Platform -> GoldAingArt.requiredResourceNames(p) }, GoldAingArt.haloCellResourceNames),

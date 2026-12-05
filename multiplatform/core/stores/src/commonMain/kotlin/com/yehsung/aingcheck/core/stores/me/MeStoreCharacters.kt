@@ -9,7 +9,6 @@ import com.yehsung.aingcheck.core.net.fetchShopState
 import com.yehsung.aingcheck.core.net.setCharacter
 import com.yehsung.aingcheck.core.rules.character.CharacterCatalog
 import com.yehsung.aingcheck.core.rules.character.CharacterSyncDecision
-import com.yehsung.aingcheck.core.rules.character.DevAingMission
 import com.yehsung.aingcheck.core.rules.character.gift.copy
 import com.yehsung.aingcheck.core.rules.format.SharedText
 import com.yehsung.aingcheck.core.rules.gacha.ShopWire
@@ -201,6 +200,16 @@ fun MeStore.isGachaOnly(id: String): Boolean {
  */
 fun MeStore.isMissionLocked(id: String): Boolean = CharacterCatalog.isMissionRewardBuiltIn(id)
 
+/**
+ * 미션 보상 잠긴 칸의 얻는 길(누를 때 안내 · 읽기 이름) — 캐릭터마다(판 13). 개발 아잉이 글자('누적 근무 100시간')를 순록 칸에 쓰면 거짓이다.
+ * 순록은 행사 전 · 중이면 기간과 목표, 끝난 뒤면 지난 행사 보상이라고 말한다(맥 `ReindeerAing.lockedHint` 와 같은 글자).
+ */
+fun MeStore.missionLockedHint(id: String): String = CharacterCatalog.missionRewardLockedHint(id, context.clock.now())
+
+/** 미션 보상 잠긴 칸 상태(글자 둘을 캐릭터마다 채운다). */
+fun MeStore.missionLockedStatus(id: String): MeCharacterTileStatus.MissionLocked =
+    MeCharacterTileStatus.MissionLocked(CharacterCatalog.missionRewardLockedCaption(id), missionLockedHint(id))
+
 /** 조각 교환으로만 얻는 캐릭터인가(흑우 아잉이 — 맥 0.3.78 · 폰 1.0.18). 뽑기 전용 줄에 서되 얻는 길은 "조각 교환 전용". */
 fun MeStore.isShardOnly(id: String): Boolean = CharacterCatalog.isShardOnlyBuiltIn(id)
 
@@ -219,7 +228,7 @@ fun MeStore.selectShopItem(id: String) {
     // 미션 보상(개발에 찌든 아잉이)도 사는 줄 · 뽑는 줄이 아니다 — 선물 칸과 같은 막대(이름 + 얻는 길 · 사기 단추 없음).
     if (isMissionLocked(id)) {
         shopSelection = null
-        shopNotice = DevAingMission.lockedHint
+        shopNotice = missionLockedHint(id)
         shopGiftHintID = id
         return
     }
@@ -327,7 +336,7 @@ fun MeStore.chooseCharacter(id: String) {
     if (!isUnlocked(id)) {
         val name = MeCharacterCards.displayName(id)
         characterNotice = when {
-            isMissionLocked(id) -> DevAingMission.lockedHint
+            isMissionLocked(id) -> missionLockedHint(id)
             isGiftOnly(id) -> giftKind(id).copy.lockedHint
             isGachaOnly(id) -> MeText.lockedAcquireCharacter(id, gachaShardCost(id))
             else -> MeText.lockedCharacter(name)
@@ -362,7 +371,7 @@ fun MeStore.chooseCharacter(id: String) {
                     // 다른 기기에서 소유가 사라졌다 — 상점 상태를 다시 읽어 화면을 사실에 맞춘다.
                     ownedCharacterIDs = ownedCharacterIDs - id
                     characterNotice = when {
-                        isMissionLocked(id) -> DevAingMission.lockedHint
+                        isMissionLocked(id) -> missionLockedHint(id)
                         isGiftOnly(id) -> giftKind(id).copy.lockedHint
                         isGachaOnly(id) -> MeText.gachaCharacterNotOwned
                         else -> MeText.characterNotOwned

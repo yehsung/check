@@ -89,6 +89,8 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.core.rules.character.DevAingMission
 import com.yehsung.aingcheck.core.stores.me.isMissionLocked
+import com.yehsung.aingcheck.core.stores.me.missionLockedHint
+import com.yehsung.aingcheck.core.stores.me.missionLockedStatus
 import com.yehsung.aingcheck.core.stores.me.isShardOnly
 
 object CharacterPickerTags {
@@ -156,12 +158,14 @@ object CharacterPickerRules {
         giftKind: CharacterGiftKind = CharacterGiftKind.birthday,
         missionLocked: Boolean = false,
         shardOnly: Boolean = false,
+        /** 미션 보상 잠긴 칸의 글자(캐릭터마다 — 판 13). 기본은 개발 아잉이 글자. */
+        missionLockedStatus: MeCharacterTileStatus.MissionLocked = MeCharacterTileStatus.MissionLocked(),
     ): MeCharacterTileStatus = when {
         savingThis -> MeCharacterTileStatus.Busy
         isOn -> MeCharacterTileStatus.Equipped
         owned -> MeCharacterTileStatus.Owned
         // 미션 보상(개발에 찌든 아잉이 — 판 8)은 잠긴 칸 "미션 보상".
-        missionLocked -> MeCharacterTileStatus.MissionLocked
+        missionLocked -> missionLockedStatus
         // 고르기에는 가진 사람에게만 서므로(pickerIDs) 거의 닿지 않는다 — 착용값이 소유보다 먼저 도착한 창의 안전망.
         giftOnly -> MeCharacterTileStatus.GiftOnly(giftKind)
         // 조각 교환 전용(흑우 — 판 8)은 "조각 20개로 교환".
@@ -187,7 +191,7 @@ object CharacterPickerRules {
         is MeCharacterTileStatus.GachaOnly -> MeText.gachaTileAccessibility(name, status.shardCost)
         is MeCharacterTileStatus.GiftOnly -> "$name, ${status.kind.copy.lockedCaption}"
         is MeCharacterTileStatus.ShardOnly -> "$name, ${MeText.shardOnlyAcquirePhrase(status.shardCost)}"
-        MeCharacterTileStatus.MissionLocked -> "$name, ${DevAingMission.lockedCaption} — ${DevAingMission.lockedHint}"
+        is MeCharacterTileStatus.MissionLocked -> "$name, ${status.caption} — ${status.hint}"
         MeCharacterTileStatus.UnknownPrice -> "$name, 가격 모름"
         MeCharacterTileStatus.Busy -> "$name, ${MeText.loading}"
         MeCharacterTileStatus.None -> name
@@ -196,9 +200,9 @@ object CharacterPickerRules {
     /** 잠긴 타일 읽기 글자(얻는 길을 말한다). */
     fun lockedLabel(
         name: String, giftOnly: Boolean, gachaOnly: Boolean, shardCost: Long?, giftKind: CharacterGiftKind = CharacterGiftKind.birthday,
-        missionLocked: Boolean = false, shardOnly: Boolean = false,
+        missionLocked: Boolean = false, shardOnly: Boolean = false, missionHint: String = DevAingMission.lockedHint,
     ): String = when {
-        missionLocked -> "$name, 잠김 — ${DevAingMission.lockedHint}"
+        missionLocked -> "$name, 잠김 — $missionHint"
         giftOnly -> "$name, 잠김 — ${giftKind.copy.lockedCaption}"
         gachaOnly -> "$name, 잠김 — ${if (shardOnly) MeText.shardOnlyAcquirePhrase(shardCost) else MeText.gachaAcquirePhrase(shardCost)}"
         else -> "$name, 잠김 — 상점에서 사기"
@@ -310,9 +314,10 @@ private fun PickerTile(store: MeStore, id: String, openGachaMachine: () -> Unit,
         giftKind = store.giftKind(id),
         missionLocked = store.isMissionLocked(id),
         shardOnly = store.isShardOnly(id),
+        missionLockedStatus = store.missionLockedStatus(id),
     )
     val label = if (unlocked) CharacterPickerRules.accessibilityText(name, status)
-    else CharacterPickerRules.lockedLabel(name, giftOnly, gachaOnly, shardCost, store.giftKind(id), store.isMissionLocked(id), store.isShardOnly(id))
+    else CharacterPickerRules.lockedLabel(name, giftOnly, gachaOnly, shardCost, store.giftKind(id), store.isMissionLocked(id), store.isShardOnly(id), store.missionLockedHint(id))
     MeCharacterTile(
         id = id,
         name = name,

@@ -5,6 +5,7 @@
 // 함정(설계서 isul-aing/SPEC.md §2): 케이크 뜻 목록(cakeCharacterIDs)에 이슬을 섞으면 이슬 한 장이 빠진 빌드가 3 으로 떨어져 케이크 선물까지 잃는다.
 // 〔판 10 · WP-17 검토〕 판 8 · 9 가 초상(빼빼로 · 흑우 · 루비 · 개발 · 지역 둘 · 산타)을 더해 지금 APK 의 번호는 산타까지 11 이다(데스크톱 시험
 // CharacterArtPortraitIndexTest 'Android: 산타까지 → 11' 과 같은 값). 판 7 의 '5' 고정은 그때 바뀌지 않아 빨갰다 — 이슬이 실렸다(≥ 5)는 뜻은 그대로 잰다.
+// 〔판 13〕 순록 아잉이 초상을 더해 번호가 12(데스크톱 시험 'Android: 순록까지 → 12' 와 같은 값).
 package com.yehsung.aingcheck.ui.components
 
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -44,7 +45,7 @@ class IsulProtocolPinAndroidTest {
         assertTrue("$drawable", CharacterCatalog.isulAingID in drawable)
         val derived = ShopWire.protocolVersion(drawable)
         assertTrue("실린 초상 $drawable → $derived(이슬이 실렸으면 5 이상)", derived >= ShopWire.isulProtocol)
-        assertEquals("실린 초상 $drawable → $derived", ShopWire.santaProtocol, derived)
+        assertEquals("실린 초상 $drawable → $derived", ShopWire.reindeerProtocol, derived)
         assertTrue(ShopWire.supportsCakeGift(derived))
         assertTrue(ShopWire.supportsDrinkGift(derived))
         assertTrue(CharacterGiftKind.drink.isSupported(derived))

@@ -86,6 +86,7 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.core.stores.me.isMissionLocked
+import com.yehsung.aingcheck.core.stores.me.missionLockedStatus
 import com.yehsung.aingcheck.core.stores.me.isShardOnly
 import com.yehsung.aingcheck.core.stores.me.showsOmokSkins
 
@@ -228,7 +229,7 @@ private fun ShopTile(store: MeStore, id: String, onOpenMachine: () -> Unit) {
         equipped -> MeCharacterTileStatus.Equipped
         owned -> MeCharacterTileStatus.Owned
         // 미션 보상(개발에 찌든 아잉이) — 잠긴 칸 "미션 보상". 서버 행의 gacha_only 는 판매를 막는 표식일 뿐이다.
-        store.isMissionLocked(id) -> MeCharacterTileStatus.MissionLocked
+        store.isMissionLocked(id) -> store.missionLockedStatus(id)
         store.isGiftOnly(id) -> MeCharacterTileStatus.GiftOnly(store.giftKind(id))
         // 조각 교환 전용(흑우) — "조각 20개로 교환"(뽑기에서는 안 나온다).
         store.isShardOnly(id) -> MeCharacterTileStatus.ShardOnly(store.gachaShardCost(id))

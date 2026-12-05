@@ -40,14 +40,16 @@ object BuiltInCharacterIds {
     const val seoulAingID = RegionAingNames.seoulID
     /** 산타 아잉이(맥 0.3.87 · 크리스마스 기간 선물 전용 — `gift_kind = 'santa'` · 번호 11). 판 9 부터 초상을 싣는다. */
     const val santaAingID = SantaAingNames.santaID
+    /** 순록 아잉이(맥 0.4.0 · 크리스마스 근무 미션 보상 — 서버 `min_protocol = 12` · `acquired_via 'event'`). 판 13 부터 초상을 싣는다. */
+    const val reindeerAingID = ReindeerAingNames.reindeerID
 
     /**
-     * 내장 순서(아잉 · 금 · 무지개 · 딸기 · 초코 · 이슬 · 빼빼로 · 흑우 · 루비 · 개발 · 부산 · 서울 · 산타) — 맥 `CharacterCatalog.builtIns` 그대로.
+     * 내장 순서(아잉 · 금 · 무지개 · 딸기 · 초코 · 이슬 · 빼빼로 · 흑우 · 루비 · 개발 · 부산 · 서울 · 산타 · 순록) — 맥 `CharacterCatalog.builtIns` 그대로.
      * 지역 둘은 Android 에 그림이 없어도 목록에는 선다(남이 입은 지역 아잉이 id 를 '모르는 값'으로 접지 않는다 — 그림은 아잉으로 폴백).
      */
     val builtInIDs: List<String> = listOf(
         builtInAingID, goldAingID, rainbowAingID, cakeStrawberryAingID, cakeChocoAingID, isulAingID,
-        peperoAingID, hwooAingID, rubyAingID, devAingID, busanAingID, seoulAingID, santaAingID,
+        peperoAingID, hwooAingID, rubyAingID, devAingID, busanAingID, seoulAingID, santaAingID, reindeerAingID,
     )
 
     fun isGoldAing(id: String?): Boolean = id == goldAingID
@@ -82,10 +84,20 @@ object BuiltInCharacterIds {
     val devBuiltInIDs: List<String> = listOf(devAingID)
 
     /**
-     * 도전 미션 보상으로만 얻는 내장(개발 아잉이). 상점에서 못 사고 뽑기 · 조각 · 선물에도 없다 — 서버 행은 판매를 막으려고 `gacha_only = true` 를
-     * 싣지만 **뽑기 전용이 아니다**(`ShopCharacterRow.isGachaOnly` 가 이 판정으로 거른다 — 케이크와 같은 사정).
+     * 미션 보상으로만 얻는 내장 — 도전 미션(개발 아잉이)과 이벤트 미션(순록 아잉이 — [isEventRewardBuiltIn]). 상점에서 못 사고 뽑기 · 조각 ·
+     * 선물에도 없다 — 서버 행은 판매를 막으려고 `gacha_only = true` 를 싣지만 **뽑기 전용이 아니다**(`ShopCharacterRow.isGachaOnly` 가 이
+     * 판정으로 거른다 — 케이크와 같은 사정). 잠긴 칸의 글자는 캐릭터마다다(rules `CharacterCatalog.missionRewardLockedCaption` · `…Hint`).
      */
-    fun isMissionRewardBuiltIn(id: String?): Boolean = isDevAing(id)
+    fun isMissionRewardBuiltIn(id: String?): Boolean = isDevAing(id) || isEventRewardBuiltIn(id)
+
+    /** 순록 아잉이인가(정확히 `aing_reindeer` 만 — 공백 · 대소문자를 봐주지 않는다). */
+    fun isReindeerAing(id: String?): Boolean = id == reindeerAingID
+
+    /** 기간 이벤트 미션의 보상으로만 얻는 내장인가(순록 아잉이). 미션 보상([isMissionRewardBuiltIn])의 부분집합이다. */
+    fun isEventRewardBuiltIn(id: String?): Boolean = isReindeerAing(id)
+
+    /** 이벤트 미션 보상 내장 — 순록 하나(크리스마스 근무 미션). 상점 번호 12 의 재료다. */
+    val eventRewardBuiltInIDs: List<String> = listOf(reindeerAingID)
 
     fun isCakeAing(id: String?): Boolean = id == cakeStrawberryAingID || id == cakeChocoAingID
 

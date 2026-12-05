@@ -87,7 +87,9 @@ val syncCharacterArt = tasks.register<Sync>("aingcheckSyncCharacterArt") {
     //   상점 번호는 그림 집합에서 파생된다(ShopWire.protocolVersion) — 넷이 다 실려야 9.
     // 판 9(아이폰 1.0.19 맞추기): 지역 아잉이 둘(부산 갈매기 · 서울의 밤 — 우리 센터 선물, 번호 10) · 산타 아잉이(크리스마스 선물, 번호 11)도
     //   맥 원본 그대로(아이폰 1.0.19 의 폰 Portraits 와 바이트까지 같다 — 11-23 cmp). 다섯이 다 실려야 11.
-    for (id in listOf("aing_hwoo", "aing_ruby", "aing_dev", "aing_busan", "aing_seoul", "aing_santa")) {
+    // 판 13(기능 조사 #d_KHHsREmO0EVL A01): 순록 아잉이(크리스마스 근무 미션 보상, 번호 12) — 맥 0.4.0 원본 그대로(b72e9bc0 의
+    //   Sources/check/Resources/aing_reindeer-{neutral,negative}.png 를 이 가지로 가져옴). 산타까지 다 실리고 순록이 실려야 12.
+    for (id in listOf("aing_hwoo", "aing_ruby", "aing_dev", "aing_busan", "aing_seoul", "aing_santa", "aing_reindeer")) {
         from(repoDir.resolve("Sources/check/Resources")) {
             include("$id-neutral.png", "$id-negative.png")
             rename("^$id-(neutral|negative)\\.png$", "portrait-$1.png")

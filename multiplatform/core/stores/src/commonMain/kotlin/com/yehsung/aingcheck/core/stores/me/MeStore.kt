@@ -187,7 +187,11 @@ class MeStore(
             field = value
             resolvedDrawable = null
         }
-    internal var resolvedDrawable: Set<String>? = null
+    /**
+     * 읽어 쥔 그릴 수 있는 id(읽기 전 null). 관찰 상태다 — 이벤트 미션 줄([eventMissionRows])이 이 집합으로 그릴 수 없는 캐릭터의 줄을 거르므로,
+     * 읽기가 끝나면 그 줄이 다시 그려져야 한다.
+     */
+    internal var resolvedDrawable by mutableStateOf<Set<String>?>(null)
 
     /** 서버 착용값(`profiles.character`, 원문). null = 기본(아잉) 또는 아직 모름([equippedLoaded] 로 가른다). */
     var equippedServerID by mutableStateOf<String?>(null)
@@ -309,6 +313,19 @@ class MeStore(
 
     /** 마지막 받기가 실패한 키(실패는 **그 줄 안**에서 말한다). */
     var achievementClaimFailedKeys by mutableStateOf<Set<String>>(emptySet())
+        internal set
+
+    // MARK: 기간 이벤트 미션 (판 13 — 순록 아잉이 · MeStoreEventMissions)
+    /** 떠 있는 이벤트 받기(키) — 누적 · 일일과 **따로 센다**. */
+    var eventMissionClaimsInFlight by mutableStateOf<Set<String>>(emptySet())
+        internal set
+
+    /** 이벤트 받기 실패 · 거절 안내(키 → 그 줄 부제 자리에 띄울 짧은 글 — 어휘마다 다르다, `EventMissionCopy.claimFailure`). */
+    var eventMissionClaimFailures by mutableStateOf<Map<String, String>>(emptyMap())
+        internal set
+
+    /** 이벤트 묶음 아래 안내줄 — 받기 성공("순록 아잉이를 받았어요!…") · 응답 뒤 줄이 사라져 줄이 말할 수 없는 거절. null = 없음. */
+    var eventMissionNotice by mutableStateOf<String?>(null)
         internal set
     var weeklyClaimInFlight by mutableStateOf(false)
         internal set
@@ -586,6 +603,9 @@ class MeStore(
         achievementsAvailable = true
         achievementClaimsInFlight = emptySet()
         achievementClaimFailedKeys = emptySet()
+        eventMissionClaimsInFlight = emptySet()
+        eventMissionClaimFailures = emptyMap()
+        eventMissionNotice = null
         weeklyClaimInFlight = false
         weeklyClaimFailed = false
         dailyMissionsAvailable = true

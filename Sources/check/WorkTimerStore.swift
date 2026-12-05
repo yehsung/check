@@ -385,6 +385,12 @@ final class WorkTimerStore {
             crossyDuel.refreshLobbyIfStale()
             // 1:1 알까기 받은 신청도 같은 자리 · 같은 가벼운 로비(`p_users` false — alkkagi/v2 SPEC §4.3 메뉴 스로틀 30초)다.
             alkkagi.refreshLobbyIfStale()
+            // 아잉 윷놀이 받은 초대도 같은 자리에서 본다 — 폴링이 창이 보일 때만 돌아서, 창을 안 연 사람에게는 이 한 줄과 소켓 신호가
+            // 초대(방 TTL 10분)를 아는 전부다(스로틀은 스토어의 로비 박자 20초).
+            yut.refreshLobbyIfStale()
+            // 아잉 줄다리기 받은 신청도 같은 자리에서 본다 — 폴링이 창이 보일 때만 돌아서, 창을 안 연 사람에게는 이 한 줄과 소켓 신호가
+            // 신청(1분)를 아는 전부다(스로틀은 스토어의 로비 박자 20초).
+            tug.refreshLobbyIfStale()
             // 메시지 요약 + 이력을 60초 스로틀로 한 번 받는다(v0.3.30) — 대화 패널이 안 보여도 받는다: 안 읽음 점과
             // 메뉴바 점이 이력·요약 중 최신 쪽을 기준으로 계산되기 때문이다(unreadMessagePeerIDs).
             refreshMessageActivityOnMenuOpen()
@@ -1441,6 +1447,12 @@ final class WorkTimerStore {
     /// (`CrossyDuelStoreHost = GomokuStoreHost`). 판정·정산은 서버가 하고 판 구동기(`CrossyGame`)만 이 기기에서 돈다.
     let crossyDuel: CrossyDuelStore
     let alkkagi: AlkkagiOnlineStore
+    /// 아잉 윷놀이(1:1 — 내부 이름 yut, 대표 #d_Z2rb2dQABrTX) 스토어. 같은 호스트 프로토콜(`YutStoreHost = GomokuStoreHost`).
+    /// 온라인 판은 서버 state 를 그대로 들고, 혼자 연습판만 로컬 엔진(YutGameState + YutBot)으로 돈다. 루비 판돈 없음.
+    let yut: YutStore
+    /// 아잉 줄다리기(1:1 — 내부 이름 tug) 스토어. 같은 호스트 프로토콜(`TugStoreHost = GomokuStoreHost`).
+    /// 승패 · 루비는 서버 보고로만 정하고, 판 중 줄 힘은 누름 장부 · 방송으로 그린다. 연습판은 TugBot.
+    let tug: TugStore
     /// 1:1 대기방(맥 1:1 여섯 게임 공용 — 방 = 상대 없는 신청). 창 여섯이 `DuelRoomsHub.store` 로 같은 스토어를 본다.
     let duelRooms = DuelRoomStore()
 
@@ -1906,6 +1918,12 @@ final class WorkTimerStore {
             if crossyDuel.hiddenPeerIDs != blockHiddenPeerIDs { crossyDuel.hiddenPeerIDs = blockHiddenPeerIDs }
             // 1:1 알까기도 같은 관계다 — 차단한 사람이 로비·받은 신청·배너·말풍선·메뉴바 점에 남지 않게(길건너 꼴).
             if alkkagi.hiddenPeerIDs != blockHiddenPeerIDs { alkkagi.hiddenPeerIDs = blockHiddenPeerIDs }
+            // 아잉 윷놀이도 같은 관계다 — 차단한 사람이 받은 초대 · 공개 방 · 부를 사람 · 배너 · 말풍선 · 메뉴바 점에 남지 않게(알까기 꼴).
+            let yutHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
+            if yut.hiddenPeerIDs != yutHidden { yut.hiddenPeerIDs = yutHidden }
+            // 아잉 줄다리기도 같은 관계다 — 차단한 사람이 받은 신청 · 신청할 사람 · 배너 · 말풍선 · 메뉴바 점에 남지 않게(알까기 꼴).
+            let tugHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
+            if tug.hiddenPeerIDs != tugHidden { tug.hiddenPeerIDs = tugHidden }
         }
     }
     /// 차단 왕복이 떠 있는 상대(한 번에 하나 — 확인 시트를 지난 동작이다).
@@ -2261,6 +2279,10 @@ final class WorkTimerStore {
         // 1:1 길건너도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.crossyDuel = CrossyDuelStore()
         self.alkkagi = AlkkagiOnlineStore()
+        // 아잉 윷놀이도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
+        self.yut = YutStore()
+        // 아잉 줄다리기도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
+        self.tug = TugStore()
         // 확성기도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.megaphone = MegaphoneStore()
         // 확성기 배너도 같다(2026-10-30). 본 것 기록은 이 앱의 defaults 에 둔다(시험은 격리 스위트).
@@ -2330,6 +2352,8 @@ final class WorkTimerStore {
         mahjong.attach(host: self)
         crossyDuel.attach(host: self)
         alkkagi.attach(host: self)
+        yut.attach(host: self)
+        tug.attach(host: self)
         duelRooms.attach(host: self)
         DuelRoomsHub.store = duelRooms
         duelRooms.rubyBalanceSource = { [weak self] in self?.rubyBalance }
@@ -2361,6 +2385,8 @@ final class WorkTimerStore {
         mahjong.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "mahjong") }
         crossyDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "crossy_duel") }
         alkkagi.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "alkkagi") }
+        yut.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "yut") }
+        tug.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "tug") }
         megaphone.attach(host: self)
         megaphoneBanner.attach(host: self)
         megaphoneFeed.attach(host: self)
@@ -4606,6 +4632,8 @@ extension WorkTimerStore {
         // 1:1 길건너도 같은 이유로 내린다(판 구동기·신청·장부 판·폴링). 빠뜨리면 다음 사람이 앞 계정의 판을 보고 앞 계정의 보고가 새 토큰으로 돈다.
         crossyDuel.reset()
         alkkagi.reset()
+        yut.reset()
+        tug.reset()
         // 확성기 작성 글·요청 id·정보도 계정에 묶인다(v0.3.51). 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         // 확성기 배너의 큐·필터 id·스로틀도 계정에 묶인다(2026-10-30). 남기면 앞 사람이 받은 확성기 id 로 다음 사람의 줄을 거른다.
@@ -4761,6 +4789,8 @@ extension WorkTimerStore {
         mahjong.reset()
         crossyDuel.reset()
         alkkagi.reset()
+        yut.reset()
+        tug.reset()
         megaphone.reset()
         resetMegaphoneBanner()
         megaphoneFeed.reset()

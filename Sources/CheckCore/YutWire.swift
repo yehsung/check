@@ -36,6 +36,7 @@ package nonisolated enum YutWire {
 package nonisolated enum YutRPCStatus: String, Equatable, Hashable, Sendable, Decodable, CaseIterable {
     case ok
     case unauthorized
+    case suspended
     case unsupportedClient = "unsupported_client"
     case outdated
     case invalid

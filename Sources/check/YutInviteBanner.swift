@@ -32,6 +32,24 @@ enum YutInviteText {
         "\(displayName(name))님이 \(gameName) 방에 초대했어요"
     }
 
+    /// 판 시작 말풍선: "OO님과 아잉 윷놀이가 시작됐어요" → 넘치면 이름 없는 꼴.
+    static func matchStartedText(name: String?) -> String {
+        let fallback = "\(gameName)가 시작됐어요"
+        let shortName = OverlayMessageBubble.clippedName((name ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !shortName.isEmpty else { return fallback }
+        let full = "\(shortName)님과 \(gameName)가 시작됐어요"
+        return OverlayMessageBubble.fitsCapsule(full) ? full : fallback
+    }
+
+    /// 내 차례 말풍선: "OO님과 윷놀이 · 내 차례예요" → 넘치면 이름 없는 꼴.
+    static func myTurnText(name: String?) -> String {
+        let fallback = "윷놀이 내 차례예요"
+        let shortName = OverlayMessageBubble.clippedName((name ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !shortName.isEmpty else { return fallback }
+        let full = "\(shortName)님과 윷놀이 · 내 차례예요"
+        return OverlayMessageBubble.fitsCapsule(full) ? full : fallback
+    }
+
     /// 초대 말풍선(3단 줄임 — 마작 · 큐브 말풍선과 같은 접기 규칙): 이름 있는 꼴 → 짧은 꼴 → 이름 없는 꼴.
     static func bubbleText(name: String?) -> String {
         let shortName = OverlayMessageBubble.clippedName(displayName(name))

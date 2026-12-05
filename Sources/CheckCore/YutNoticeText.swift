@@ -53,6 +53,7 @@ package nonisolated enum YutNoticeText {
         switch s {
         case .ok, .stale, .unknown: nil
         case .unauthorized: "다시 로그인해 주세요"
+        case .suspended: DuelGroupText.suspended
         case .unsupportedClient, .outdated: updateRequired
         case .invalid: "지금은 부를 수 없는 사람이에요"
         case .notFound, .roomClosed: "방이 닫혔어요"

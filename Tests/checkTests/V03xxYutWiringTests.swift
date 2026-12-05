@@ -422,10 +422,101 @@ struct V03xxYutWiringTests {
             "yut.presentWindow = { CheckYutWindowController.shared.show() }",
             "yut.dismissWindow = { CheckYutWindowController.shared.close() }",
             "yut.onInviteArrived = { [weak self] room in self?.overlayController?.enqueueYutInvite(room) }",
+            "yut.onAttention = { [weak self] attention in self?.overlayController?.enqueueYutAttention(attention) }",
             "overlayController?.onOpenYut = { [weak self] _ in self?.store.yut.openWindow() }",
             "CheckYutWindowController.shared.close() self?.overlayController?.clearYutInvites() }.start()",
         ] {
             #expect(body.contains(line), "wireYut 에 없다: \(line)")
+        }
+    }
+
+    // MARK: 판 시작 · 내 차례 말풍선
+
+    /// 없으면: 창을 닫아 둔(또는 다른 창에 가린) 사람은 방장이 시작한 것도, 내 차례가 온 것도 모른다 — 한 결정 30초가 지나면 서버가
+    /// 대신 던지다가 자리 비움으로 넘긴다. 창이 보이는데도 말풍선을 내면 화면과 캐릭터가 같은 말을 두 번 한다.
+    @Test
+    func yutStartAndMyTurnSpeakOnlyWhileTheWindowIsAway() throws {
+        let store = ywStore("v03xx-yut-wiring-attention")
+        let yut = store.yut
+        defer { yut.reset() }
+        var heard: [YutAttention] = []
+        yut.onAttention = { heard.append($0) }
+        let started = try ywState("start")              // seq 1 · 내 자리 0 · 차례 0(나)
+        var theirs = started
+        theirs.seq = 2
+        theirs.turnSeat = 1                              // 상대 차례
+        let mine = try ywState("state_move_mine")       // seq 3 · 다시 내 차례
+        let opponent = YutStore.opponentName(in: started)
+        #expect(!opponent.isEmpty, "1:1 상대 이름을 못 읽는다")
+
+        // 창이 닫혀 있다 — 판 시작 한 번, 상대 차례에선 조용, 내 차례로 들어설 때 한 번.
+        yut.applyState(try ywState("state_forming"))
+        #expect(heard.isEmpty, "모이는 방에서 말풍선이 섰다")
+        yut.applyState(started)
+        #expect(heard == [YutAttention(kind: .matchStarted, matchID: started.id, opponentName: opponent)])
+        yut.applyState(started)
+        #expect(heard.count == 1, "같은 판 시작을 두 번 알렸다")
+        yut.applyState(theirs)
+        #expect(heard.count == 1, "상대 차례에 말풍선이 섰다")
+        yut.applyState(mine)
+        #expect(heard.last == YutAttention(kind: .myTurn, matchID: mine.id, opponentName: opponent) && heard.count == 2)
+        #expect(yut.attentionIsCurrent(heard[1]), "막 온 내 차례 알림이 사실이 아니라고 본다")
+
+        // ★ 기준선: 창이 보이고 안 가려졌으면 같은 흐름에서 말하지 않는다 — 가리면 다시 말한다.
+        yut.reset()
+        heard = []
+        yut.windowDidShow()
+        yut.applyState(started)
+        yut.applyState(theirs)
+        yut.applyState(mine)
+        #expect(heard.isEmpty, "창이 보이는데 말풍선을 냈다")
+        #expect(!yut.attentionIsCurrent(YutAttention(kind: .myTurn, matchID: mine.id, opponentName: "")),
+                "창이 보이는데 차례 알림이 사실로 남는다")
+        var theirsAgain = mine
+        theirsAgain.seq = 4
+        theirsAgain.turnSeat = 1
+        var mineAgain = mine
+        mineAgain.seq = 5
+        yut.windowOcclusionDidChange(visible: false)
+        yut.applyState(theirsAgain)
+        yut.applyState(mineAgain)
+        #expect(heard.map(\.kind) == [.myTurn], "가린 창 뒤에서 내 차례를 안 알린다")
+        yut.windowDidHide()
+    }
+
+    /// 없으면(결과): 끝난 판 · 지나간 차례의 말풍선이 뒤늦게 뜨거나, 눌러도 그 판 창이 안 열린다.
+    @Test
+    func aYutAttentionBubbleOpensTheWindowAndStaleOnesAreDropped() throws {
+        let (engine, controller, store) = ywOverlay()
+        defer {
+            controller.clearYutInvites()
+            controller.updateWorking(false)
+            store.yut.reset()
+        }
+        let started = try ywState("start")
+        store.yut.applyState(started)
+        let opponent = YutStore.opponentName(in: started)
+        let attention = YutAttention(kind: .matchStarted, matchID: started.id, opponentName: opponent)
+        controller.enqueueYutAttention(attention)
+        #expect(controller.showPendingYutAttentionBubble())
+        #expect(engine.greetingText == CheckOverlayController.yutAttentionBubbleText(attention))
+        #expect(engine.greetingText?.contains("시작") == true)
+        controller.onOpenYut = { _ in }
+        #expect(controller.yutBubbleMatchID() == started.id, "시작 말풍선을 눌러도 그 판 창을 열 수 없다")
+        engine.greetingText = nil
+        // 끝난 판의 알림은 버린다(기준선: 진행 중일 때는 위에서 떴다).
+        store.yut.applyState(try ywState("state_finished"))
+        controller.enqueueYutAttention(YutAttention(kind: .myTurn, matchID: started.id, opponentName: opponent))
+        #expect(controller.showPendingYutAttentionBubble() == false)
+        #expect(controller.pendingYutAttention == nil, "사실이 아닌 알림이 큐에 남았다")
+        // 문구: 긴 이름도 캡슐 안 · 빈 이름은 이름 없는 꼴 · 루비 없음.
+        for kind in [YutAttention.Kind.matchStarted, .myTurn] {
+            let long = CheckOverlayController.yutAttentionBubbleText(
+                YutAttention(kind: kind, matchID: "m", opponentName: String(repeating: "가", count: 40)))
+            #expect(OverlayMessageBubble.fitsCapsule(long), "긴 이름 말풍선이 넘친다: \(long)")
+            let bare = CheckOverlayController.yutAttentionBubbleText(YutAttention(kind: kind, matchID: "m", opponentName: ""))
+            #expect(bare.contains("윷놀이") && !bare.contains("님"), "빈 이름 꼴: \(bare)")
+            #expect(!long.contains("루비"))
         }
     }
 

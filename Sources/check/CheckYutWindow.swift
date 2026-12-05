@@ -110,6 +110,18 @@ final class CheckYutWindowController: NSObject, NSWindowDelegate {
 
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
 
+    /// 열린 창이 다른 창에 다 가려지면 말풍선 문이 열린다(판 시작 · 내 차례 — 알까기 창과 같은 기준).
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === windowStorage else { return }
+        applyOcclusion(visible: window.occlusionState.contains(.visible))
+    }
+
+    /// 가림 판정을 스토어로 옮긴다(헤드리스 검증 문).
+    func applyOcclusion(visible: Bool) {
+        guard isOpen else { return }
+        store?.windowOcclusionDidChange(visible: visible)
+    }
+
     #if DEBUG
     func discardWindowForTesting() {
         isOpen = false

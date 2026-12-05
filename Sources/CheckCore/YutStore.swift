@@ -73,6 +73,22 @@ package nonisolated struct YutPracticeSession: Equatable, Sendable {
     package var lastOutcome: YutMoveOutcomeSummary?
 }
 
+/// 바깥(앱)에 알릴 일 — 판 시작 · 내 차례(알까기 `AlkkagiAttention` 의 형제). 창이 안 보이거나 가려졌을 때만 낸다.
+package nonisolated struct YutAttention: Equatable, Sendable {
+    package enum Kind: Equatable, Sendable { case matchStarted, myTurn }
+
+    package let kind: Kind
+    package let matchID: String
+    /// 상대 이름(1:1 — 내 자리가 아닌 자리의 사람). 모르면 빈 글자(이름 없는 꼴).
+    package let opponentName: String
+
+    package init(kind: Kind, matchID: String, opponentName: String) {
+        self.kind = kind
+        self.matchID = matchID
+        self.opponentName = opponentName
+    }
+}
+
 /// 화면 강조용 마지막 움직임 요약.
 package nonisolated struct YutMoveOutcomeSummary: Equatable, Sendable {
     package var side: Int
@@ -96,6 +112,8 @@ package final class YutStore {
     package private(set) var updateRequired = false
     package private(set) var serverMissing = false
     package private(set) var isWindowVisible = false
+    /// 열린 창이 다른 창에 다 가려졌다(창 컨트롤러의 가림 통지). 가린 창은 말하지 못하니 말풍선 문이 열린다.
+    package private(set) var isWindowOccluded = false
     /// 서버 시계 − 기기 시계(ms).
     package private(set) var serverClockOffsetMs: Double = 0
     /// 차단해서 화면에서 걷어낸 사람(소문자 user id — 소유자 `blockHiddenPeerIDs` 의 거울). 서버도 다음 조회부터 빼지만 화면은 기다리지 않는다.
@@ -106,6 +124,8 @@ package final class YutStore {
     @ObservationIgnored package var dismissWindow: (() -> Void)?
     @ObservationIgnored package var onMatchFinished: (() -> Void)?
     @ObservationIgnored package var onInviteArrived: ((YutRoom) -> Void)?
+    /// 판 시작 · 내 차례 — 창이 안 보이거나 가려졌을 때만(`attentionDoorIsOpen`). 앱이 캐릭터 말풍선으로 잇는다.
+    @ObservationIgnored package var onAttention: ((YutAttention) -> Void)?
 
     // 시험이 바꾸는 박자.
     @ObservationIgnored package var pollStepSeconds: Double = 2
@@ -121,6 +141,7 @@ package final class YutStore {
     @ObservationIgnored private var signalAgain = false
     @ObservationIgnored private var seenInviteIDs: Set<String> = []
     @ObservationIgnored private var finishedSeen: Set<String> = []
+    @ObservationIgnored private var announcedMatchIDs: Set<String> = []
     @ObservationIgnored private var lastLobbyAt: Date?
     @ObservationIgnored private var inviteExpiryTask: Task<Void, Never>?
 
@@ -247,8 +268,17 @@ package final class YutStore {
         windowDidShow()
     }
 
+    /// 말풍선 문 — 창이 안 보이거나 가려졌다(화면이 이미 말하고 있으면 닫힘).
+    package var attentionDoorIsOpen: Bool { !(isWindowVisible && !isWindowOccluded) }
+
+    /// 창 가림 통지(창 컨트롤러). 보이는 창에서만 뜻이 있다.
+    package func windowOcclusionDidChange(visible: Bool) {
+        isWindowOccluded = isWindowVisible && !visible
+    }
+
     package func windowDidShow() {
         isWindowVisible = true
+        isWindowOccluded = false
         startPolling()
         Task { await refreshAll() }
         resumePracticeBotIfNeeded()
@@ -257,6 +287,7 @@ package final class YutStore {
     /// 최소화 — 폴링 · 컴퓨터만 멈춘다(판은 그대로).
     package func windowDidHide() {
         isWindowVisible = false
+        isWindowOccluded = false
         pollTask?.cancel()
         pollTask = nil
         botTask?.cancel()
@@ -266,6 +297,7 @@ package final class YutStore {
     /// 창 닫힘. 사용자가 닫았고 서버 판이 진행 중이면 자리 비움(Y-15 — 기권 아님). 연습판은 컴퓨터가 멈춘다.
     package func windowDidClose(byUser: Bool) {
         isWindowVisible = false
+        isWindowOccluded = false
         pollTask?.cancel()
         pollTask = nil
         botTask?.cancel()
@@ -502,8 +534,10 @@ package final class YutStore {
             if state.seq < current.seq { return .ignored }
             if !current.isForming, state.isForming { return .ignored }
         }
-        let wasFinished = match?.id == state.id && match?.isFinished == true
+        let old = match?.id == state.id ? match : nil
+        let wasFinished = old?.isFinished == true
         match = state
+        noteAttention(old: old, next: state)
         if state.isClosedRoom {
             match = nil
             Task { await refreshLobby() }
@@ -513,6 +547,36 @@ package final class YutStore {
             if !state.isVoid { onMatchFinished?() }
         }
         return .applied
+    }
+
+    /// 판 시작(판 id 마다 한 번) · 내 차례로 **들어설 때** 한 번. 문이 닫혀 있으면(창이 보이고 안 가려짐) 내지 않는다 —
+    /// 화면이 이미 말한다. 윷 · 모의 덤 던지기처럼 내 차례가 이어지는 동안은 다시 내지 않는다.
+    private func noteAttention(old: YutMatchState?, next: YutMatchState) {
+        guard next.isActive, next.mySeat != nil else { return }
+        let opponent = Self.opponentName(in: next)
+        if announcedMatchIDs.insert(next.id).inserted {
+            if attentionDoorIsOpen {
+                onAttention?(YutAttention(kind: .matchStarted, matchID: next.id, opponentName: opponent))
+            }
+        } else if next.isMyTurn, old?.isMyTurn != true, attentionDoorIsOpen {
+            onAttention?(YutAttention(kind: .myTurn, matchID: next.id, opponentName: opponent))
+        }
+    }
+
+    /// 1:1 상대 이름(내 자리가 아닌 첫 자리). 모르면 빈 글자.
+    package static func opponentName(in state: YutMatchState) -> String {
+        let other = (state.seats ?? []).first { $0.seatNo != state.mySeat }
+        return (other?.user?.displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 알림이 아직 사실인가(순수 판정 — 말풍선을 띄우기 직전에 다시 본다). 같은 판이 진행 중이고 문이 열려 있어야 하며,
+    /// 차례 알림은 아직 내 차례여야 한다.
+    package func attentionIsCurrent(_ attention: YutAttention) -> Bool {
+        guard attentionDoorIsOpen, let match, match.id == attention.matchID, match.isActive else { return false }
+        switch attention.kind {
+        case .matchStarted: return true
+        case .myTurn: return match.isMyTurn
+        }
     }
 
     // MARK: 초인종 · 폴링
@@ -574,6 +638,8 @@ package final class YutStore {
         serverMissing = false
         seenInviteIDs = []
         finishedSeen = []
+        announcedMatchIDs = []
         lastLobbyAt = nil
+        isWindowOccluded = false
     }
 }

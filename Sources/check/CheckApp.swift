@@ -808,6 +808,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         yut.onInviteArrived = { [weak self] room in
             self?.overlayController?.enqueueYutInvite(room)
         }
+        yut.onAttention = { [weak self] attention in self?.overlayController?.enqueueYutAttention(attention) }
         overlayController?.onOpenYut = { [weak self] _ in
             self?.store.yut.openWindow()
         }

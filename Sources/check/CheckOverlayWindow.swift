@@ -341,13 +341,17 @@ final class CheckOverlayController {
     private(set) var pendingAlkkagiAttention: AlkkagiAttention?
     private var alkkagiAttentionTask: Task<Void, Never>?
     private(set) var shownAlkkagiAttention: (text: String, matchID: String)?
-    /// 아잉 윷놀이의 초대 칸 넷(마작 초대 칸의 형제 — 받은 초대가 여러 건일 수 있어 살아 있음은 목록 전체 `visibleInvites` 로 본다).
-    /// 판 시작 · 차례 알림은 아직 없다(초대만).
+    /// 아잉 윷놀이의 같은 일곱 칸(초대 넷은 마작 초대 칸의 형제 — 받은 초대가 여러 건일 수 있어 살아 있음은 목록 전체 `visibleInvites`).
+    /// 알림 셋은 알까기와 형제다 — 판 시작 · 내 차례 둘. 한 결정 30초라 창을 닫아 둔 사람에게 "내 차례" 말풍선이 없으면
+    /// 서버가 대신 던지다가 자리 비움으로 넘긴다.
     private(set) var yutInviteQueue: [YutRoom] = []
     private var yutDrainTask: Task<Void, Never>?
     private(set) var shownYutInvite: (text: String, matchID: String)?
-    /// 아잉 윷놀이 말풍선을 눌렀을 때 열 곳(인자 = 방 id). nil 이면 클릭 자리를 만들지 않는다(배선은 CheckApp).
+    /// 아잉 윷놀이 말풍선을 눌렀을 때 열 곳(인자 = 방 · 판 id). nil 이면 클릭 자리를 만들지 않는다(배선은 CheckApp).
     var onOpenYut: ((String) -> Void)?
+    private(set) var pendingYutAttention: YutAttention?
+    private var yutAttentionTask: Task<Void, Never>?
+    private(set) var shownYutAttention: (text: String, matchID: String)?
 
     // MARK: - 할 일 보드 훅
     //
@@ -2669,6 +2673,8 @@ final class CheckOverlayController {
     func clearYutInvites() {
         yutInviteQueue.removeAll()
         shownYutInvite = nil
+        pendingYutAttention = nil
+        shownYutAttention = nil
     }
 
     /// 큐 맨 앞 초대 1건을 말풍선으로 띄우고 큐에서 뺀다(띄웠으면 true). **못 띄우면 큐를 건드리지 않는다.**
@@ -2719,8 +2725,57 @@ final class CheckOverlayController {
     /// 지금 떠 있는 아잉 윷놀이 말풍선이 열 방 id. 문구와 id 를 **함께** 본다(같은 글자의 다른 말풍선을 이 문으로 열지 않게).
     func yutBubbleMatchID() -> String? {
         guard onOpenYut != nil, !isUltraActive, let text = engine.greetingText else { return nil }
+        if let shown = shownYutAttention, shown.text == text { return shown.matchID }
         if let shown = shownYutInvite, shown.text == text { return shown.matchID }
         return nil
+    }
+
+    /// 시작 · 내 차례 말풍선 문구(순수). 글자는 맥 문구 집 `YutInviteText` 한 곳이다.
+    nonisolated static func yutAttentionBubbleText(_ attention: YutAttention) -> String {
+        switch attention.kind {
+        case .matchStarted: return YutInviteText.matchStartedText(name: attention.opponentName)
+        case .myTurn: return YutInviteText.myTurnText(name: attention.opponentName)
+        }
+    }
+
+    /// 시작 · 차례 알림을 넣고 펌프를 돌린다(가장 최근 것 하나만 — 두 수 전의 "내 차례"는 거짓이다). `YutStore.onAttention` 이 부른다.
+    func enqueueYutAttention(_ attention: YutAttention) {
+        pendingYutAttention = attention
+        drainYutAttentionIfNeeded()
+    }
+
+    /// 기다리는 알림을 띄운다(띄웠으면 true). 띄우기 직전에 스토어로 아직 사실인지 다시 본다 — 아니면 버린다.
+    @discardableResult
+    func showPendingYutAttentionBubble() -> Bool {
+        guard let attention = pendingYutAttention else { return false }
+        guard store.yut.attentionIsCurrent(attention) else {
+            pendingYutAttention = nil
+            return false
+        }
+        guard !isUltraActive, engine.greetingText == nil else { return false }
+        if case .playing = engine.state { return false }
+        let text = Self.yutAttentionBubbleText(attention)
+        if shouldBeVisible && panel.isVisible {
+            guard engine.request(.poked(bubbleText: text)) else { return false }
+        } else {
+            guard beginPeek(.poked(bubbleText: text)) else { return false }
+        }
+        shownYutAttention = (text, attention.matchID)
+        pendingYutAttention = nil
+        return true
+    }
+
+    func drainYutAttentionIfNeeded() {
+        guard yutAttentionTask == nil, pendingYutAttention != nil else { return }
+        let tick = messageBubbleSleep
+        yutAttentionTask = Task { @MainActor [weak self] in
+            while true {
+                guard let self, !Task.isCancelled, self.pendingYutAttention != nil else { break }
+                self.showPendingYutAttentionBubble()
+                await tick(Self.messageBubbleTickSeconds)
+            }
+            self?.yutAttentionTask = nil
+        }
     }
 
     // MARK: - 울트라 찌르기 수신(전체화면 격발 5초)

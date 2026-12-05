@@ -44,6 +44,8 @@ struct MessagesConversationView: View {
     @State private var blockedFromProfile = false
 
     private static let bottomAnchorID = "messages-bottom-anchor"
+    /// 〔1.0.24〕 목록의 보이는 높이 — 글이 적어도 빈 자리 전체가 '누르면 키보드 내림' 칸이 되게.
+    @State private var visibleHeight: CGFloat = 0
     /// 크게 보는 사진(폰 1.0.19).
     @State private var photoViewer: MessagePhotoAttachment?
 
@@ -93,6 +95,8 @@ struct MessagesConversationView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
+                // 〔1.0.24〕 빈 곳 누르면 키보드 내림(짧은 대화는 지금처럼 아래에 붙는다 — 보이는 높이만큼 깔고 아래 정렬).
+                .chatEmptySpaceDismissesKeyboard(minHeight: visibleHeight, alignment: .bottom)
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             // 짧은 대화는 입력칸 쪽(아래)에 붙는다 — 위에 붙이면 마지막 말풍선과 입력칸 사이가 비었다(시안 B 04 는 위가 빈다).
@@ -118,9 +122,11 @@ struct MessagesConversationView: View {
                     distanceToBottom: geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY,
                     containerHeight: geometry.containerSize.height,
                     bottomInset: geometry.contentInsets.bottom,
-                    distanceToTop: geometry.contentOffset.y + geometry.contentInsets.top
+                    distanceToTop: geometry.contentOffset.y + geometry.contentInsets.top,
+                    topInset: geometry.contentInsets.top
                 )
             } action: { old, new in
+                visibleHeight = max(0, new.containerHeight - new.topInset - new.bottomInset)
                 // 〔1.0.23 ②〕 부를지는 스크롤이 멈출 때 본다(`onScrollPhaseChange`) — 여기선 거리만 적는다.
                 lastTopDistance = new.distanceToTop
                 lastContainerHeight = new.containerHeight
@@ -364,6 +370,8 @@ private struct ScrollMeasure: Equatable {
     var bottomInset: Double
     /// 〔1.0.23〕 보이는 칸 위 끝 ↔ 내용 맨 위(점). 지난 글 저절로 부르기의 재료.
     var distanceToTop: Double
+    /// 〔1.0.24〕 보이는 높이 재료(빈 곳 누름 칸).
+    var topInset: Double
 }
 
 /// 머리 아래 유리 이름표(시안 `.b-convo-name`): 이름 15 semibold + "● 근무 중 · 서울" 11pt. 뒤는 바탕색에서 투명으로 녹는 띠라

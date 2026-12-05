@@ -142,6 +142,8 @@ struct GroupChatRoomView: View {
     /// 〔1.0.24 · '새 글 N개 ↓'〕 바닥 따라가기(1:1 과 같은 규칙) · 본 가장 큰 서버 글 id(`GroupsRules.chatArrival`).
     @State private var follow = MessagesScrollFollow()
     @State private var seenMaxID: Int64?
+    /// 〔1.0.24〕 목록의 보이는 높이(빈 곳 누름 칸).
+    @State private var visibleHeight: CGFloat = 0
 
     // 말풍선 길게 누르기 · 얼굴 누르기의 문(한 식에 다 넣으면 iOS 컴파일러가 타입을 못 잰다 — 1.0.24 시뮬레이터 빌드 실측).
     private func reportAction(_ message: GroupChatMessageState) -> (() -> Void)? {
@@ -209,9 +211,13 @@ struct GroupChatRoomView: View {
                     }
                     .padding(.horizontal, MobileTheme.sideMargin)
                     .padding(.bottom, 12)
+                    // 〔1.0.24 · 대표 #72E864D8〕 빈 곳 누르면 키보드 내림(짧은 방은 지금처럼 위에 붙는다).
+                    .chatEmptySpaceDismissesKeyboard(minHeight: visibleHeight, alignment: .top)
                 }
                 // 처음엔 맨 아래(최근 글)부터.
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
+                // 〔1.0.24〕 아래로 끌면 키보드가 손을 따라 내려간다(1:1 과 같다).
+                .scrollDismissesKeyboard(.interactively)
                 .onScrollTargetVisibilityChange(idType: Int64.self, threshold: 0.5) { visible in
                     topVisibleID = visible.first
                 }
@@ -237,8 +243,10 @@ struct GroupChatRoomView: View {
                                            containerHeight: geometry.containerSize.height,
                                            contentHeight: geometry.contentSize.height,
                                            distanceToBottom: geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY,
-                                           bottomInset: geometry.contentInsets.bottom)
+                                           bottomInset: geometry.contentInsets.bottom,
+                                           topInset: geometry.contentInsets.top)
                 } action: { old, new in
+                    visibleHeight = max(0, new.containerHeight - new.topInset - new.bottomInset)
                     lastTopDistance = new.distanceToTop
                     lastContainerHeight = new.containerHeight
                     // 〔1.0.24〕 1:1 과 같은 바닥 판정 — 키보드 · 쓰기 칸으로 틀이 줄어든 것은 '올림'이 아니다(바닥에서 보던 사람은 바닥에 둔다).
@@ -690,5 +698,6 @@ private struct GroupChatScrollMeasure: Equatable {
     var contentHeight: Double
     var distanceToBottom: Double
     var bottomInset: Double
+    var topInset: Double
 }
 #endif

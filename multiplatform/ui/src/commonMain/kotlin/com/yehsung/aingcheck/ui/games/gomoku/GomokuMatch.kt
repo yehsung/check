@@ -63,6 +63,7 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 
 /** 사람 행 표정(Swift `GomokuUser.mood` — 근무 중이면 웃는 얼굴 + 초록 링). */
 internal val GomokuUser.mood: CharacterMood get() = if (isWorking) CharacterMood.Working else CharacterMood.Off
@@ -91,6 +92,7 @@ internal fun GomokuMatchView(games: GamesStore, gomoku: GomokuStore, match: Gomo
                     gomoku = gomoku,
                     characterID = match.opponent.characterID, mood = match.opponent.mood,
                     name = match.opponent.displayName, center = match.opponent.center, isMe = false,
+                    seatUserID = match.opponent.id, mine = false,
                     color = match.myColor.opponent,
                     subtitle = GomokuScreenText.opponentSubtitle(chrome, match.myColor.opponent, match.opponent.isWorking) to colors.label2,
                     isTurn = match.turn == match.myColor.opponent, isAI = chrome.isAI,
@@ -169,6 +171,8 @@ internal fun GomokuPlayerCard(
     subtitle: Pair<String, Color>,
     isTurn: Boolean,
     isAI: Boolean = false,
+    seatUserID: String? = null,
+    mine: Boolean = true,
 ) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(AingDimens.groupRadius)
@@ -180,7 +184,10 @@ internal fun GomokuPlayerCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isAI) GomokuAIPortrait(44.dp, stoneIsBlack = color == GomokuColor.black)
-        else BoardPortrait(characterID, mood, 44.dp, stoneIsBlack = color == GomokuColor.black)
+        else BoardPortrait(
+            characterID, mood, 44.dp, stoneIsBlack = color == GomokuColor.black,
+            userID = seatUserID, subject = if (mine) PortraitSubject.MINE else PortraitSubject.OPPONENT,
+        )
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             BoardPersonName(name, center = center, isMe = isMe)
             Text(

@@ -57,6 +57,7 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 
 /**
  * 관전 판. 위에서부터: 절 머리(+오른쪽 [나가기]) · 두 판 나란히(+ 각 판 아래 이름·숫자) · 상태 상자 · 판돈·관전자 수 · 캡션.
@@ -116,7 +117,7 @@ private fun WatchSide(side: TetrisSpectateSide, cell: Double, modifier: Modifier
         }
         Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GamesPortrait(side.user?.characterID, CharacterMood.Plain, 22.dp)
+                GamesPortrait(side.user?.characterID, CharacterMood.Plain, 22.dp, userID = side.user?.id, subject = PortraitSubject.PLAYER)
                 Text(name, style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Stat(TetrisPhoneText.linesTitle, side.lines, colors.label)

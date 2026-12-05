@@ -13,11 +13,11 @@ import com.yehsung.aingcheck.core.stores.games.GamesStore
 import com.yehsung.aingcheck.ui.games.alkkagi.GamesAlkkagiScreen
 
 @Composable
-fun AlkkagiRoute(store: GamesStore, myUserID: String?, myName: String?, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AlkkagiRoute(store: GamesStore, myUserID: String?, myName: String?, onBack: () -> Unit, modifier: Modifier = Modifier, myCharacterID: String? = null) {
     val alkkagi = store.alkkagi
     if (alkkagi == null) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    GamesAlkkagiScreen(store, alkkagi, myUserID, myName, rememberDisplayRefreshHz(), modifier, onBack, rememberReduceMotion())
+    GamesAlkkagiScreen(store, alkkagi, myUserID, myName, rememberDisplayRefreshHz(), modifier, onBack, rememberReduceMotion(), myCharacterID = myCharacterID)
 }

@@ -15,6 +15,10 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -62,6 +66,14 @@ class ChessScreenFlowTest {
 
     private fun sq(notation: String): ChessSquare = ChessSquare.parse(notation)!!
 
+    /** 12-06 얼굴 규칙: 판 위 초상이 읽는 말(내 자리만 '내 캐릭터'). 합쳐진 카드에 묻히지 않게 풀린 나무에서 센다. */
+    private fun DesktopComposeUiTest.portraits(who: String): Int =
+        onAllNodesWithContentDescription(who, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    private fun DesktopComposeUiTest.robotPortraits(who: String): Int = onAllNodes(
+        hasContentDescription(who, substring = true) and hasAnyAncestor(hasTestTag(ChessScreenTags.robotScreen)), useUnmergedTree = true,
+    ).fetchSemanticsNodes().size
+
     private fun DesktopComposeUiTest.settle(rig: BoardGameRig) {
         waitForIdle()
         rig.settle()
@@ -93,6 +105,7 @@ class ChessScreenFlowTest {
         assertEquals(0L, rig.server.calls.first { it.rpc == "chess_state" }.long("p_since_seq"))
         assertEquals(20, match.legalMoves.size)
         onNodeWithTag(ChessScreenTags.match).assertExists()
+        assertEquals(1 to 1, portraits("내 캐릭터") to portraits("상대 캐릭터"), "판 위 두 초상 — 상대도 '내 캐릭터'로 읽힌다")
         // 입력 2단 — 화면의 판을 눌러서: 말 고르기(e2) → 도착 칸(e4).
         tapSquare(ChessScreenTags.board, sq("e2"), whiteAtBottom = true)
         settle(rig)
@@ -207,6 +220,8 @@ class ChessScreenFlowTest {
         onNodeWithTag("chess-robot-white").performClick()
         settle(rig)
         assertTrue(rig.chess.isAIMatch, "로그인 없이 로봇 판이 안 섰다")
+        // 12-06 얼굴 규칙: 로봇 판 내 카드도 내 캐릭터(옛 판은 말 색 점), 로봇은 상대.
+        assertEquals(1 to 1, robotPortraits("내 캐릭터") to robotPortraits("상대 캐릭터"), "로봇 판 두 카드(아래 로비는 빼고 센다)")
         assertEquals(BoardBackStep.CloseOverlay, ChessBackPlan.step(state, rig.chess))
         assertTrue(state.handleBack(rig.chess))
         waitForIdle()

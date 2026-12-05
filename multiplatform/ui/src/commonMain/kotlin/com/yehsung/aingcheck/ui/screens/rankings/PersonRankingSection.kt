@@ -240,7 +240,7 @@ private fun PersonRow(rank: Int, row: PersonRankRow, isMe: Boolean, me: Rankings
     RankRow(
         rank, isMine = isMe, isLast = isLast, faceBase = 30.dp, minHeight = 48.dp,
         description = RankingsText.peopleRowAccessibility(rank, name, seconds, isMe),
-        face = { RowFace(name, row.person.userId, row.person.avatarUrl, 30.dp, me) },
+        face = { RowFace(name, row.person.userId, row.person.avatarUrl, 30.dp, me, characterHint = row.person.character) },
         content = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NameLine(name, null, if (isMe) listOf(RankingsChip.Me) else emptyList(), Modifier.weight(1f))

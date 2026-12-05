@@ -1,7 +1,8 @@
 // 원본: Sources/CheckMobileKit/Games/GamesMiniGameScreen.swift:482 · GamesComponents.swift:325,329 · GamesGomokuRanking.swift:306-308 · GamesGomokuMatch.swift:486 · GamesChessRanking.swift:355 · GamesChessWatch.swift:296-302 · GamesTetrisDuelRanking.swift:367
 //
-// 소스 계약: 게임 화면이 그리는 사람 얼굴(BoardAvatar · 게임 PersonAvatar)은 **전부** 사진 주소를 넘긴다 — 이름만 넘기면 같은 사람이 로비에선 사진,
-// 순위·관전·결과에선 캐릭터로 갈린다(이 자리들이 그렇게 11곳 있었다). 줄이 착용값을 들고 있으면 그것도 넘긴다(표가 안 찬 세션에서 전원 이니셜이 되지 않게).
+// 소스 계약: 게임 화면의 줄 얼굴(로비·초대·순위·관전 목록·결과 줄 — BoardAvatar · 게임 PersonAvatar)은 **전부** 사진 주소를 넘긴다 — 이름만 넘기면 같은
+// 사람이 로비에선 사진, 순위·관전·결과에선 캐릭터로 갈린다(이 자리들이 그렇게 11곳 있었다). 줄이 착용값을 들고 있으면 그것도 넘긴다(표가 안 찬 세션에서 전원
+// 이니셜이 되지 않게). 판·탁자 위 선수는 BoardPortrait(캐릭터)로 따로 잰다 — 대표 12-06 #d_ZyQZSTg31DEm "목록·대화는 누구든 사진, 크게 보이는 무대는 캐릭터".
 // 주석은 걷어 내고 잰다(기억 source-contract-tests-need-comment-stripping).
 package com.yehsung.aingcheck.ui.games
 
@@ -43,16 +44,66 @@ class GameAvatarCallSiteContractTest {
         assertEquals(emptyList(), all.filter { "url = " !in it.second }.map { "${it.first}: ${it.second}" })
     }
 
-    /** 순위 줄 · 관전 줄 · 결과 줄은 행이 실은 착용값까지 넘긴다(iOS 대응 자리). 미니게임 순위는 서버가 착용값을 싣지 않아 사진만이다. */
+    /**
+     * 줄 얼굴은 행이 실은 착용값까지 넘긴다(12-06 — 테트리스 · 체스 · 오목 로비의 초대 · 상대 고르기 · 접속자 줄 13곳이 빠져 표가 오기 전엔 이니셜이었다).
+     * 미니게임 순위만 서버 행에 착용값이 없어 사진만이다.
+     */
     @Test
-    fun rankingLiveAndResultRowsPassTheCharacterHint() {
-        val rows = calls().filter { (file, call) ->
-            file.endsWith("GomokuRanking.kt") || file.endsWith("ChessRanking.kt") || file.endsWith("GamesTetrisDuelRankingSection.kt") ||
-                file.endsWith("ChessWatch.kt") || file.endsWith("GomokuMatch.kt") || file.endsWith("GamesHubScreen.kt") ||
-                file.endsWith("ReversiRanking.kt") || file.endsWith("ReversiWatch.kt") || "live." in call
-        }
-        // 13 = 판 7 이전 10 + 아잉 뒤집기 순위 줄 1 · 지금 대결 중 두 얼굴 2(iOS GamesReversiRanking.swift:225 · GamesReversiWatch.swift:260-268).
-        assertEquals(13, rows.size, rows.joinToString("\n") { it.second })
+    fun everyGameRowFacePassesTheCharacterHintExceptMiniGameRanking() {
+        val all = calls()
+        val (miniGame, rows) = all.partition { it.first.endsWith("minigame/GamesMiniGameScreen.kt") }
+        assertEquals(1, miniGame.size, "미니게임 순위 줄 얼굴을 못 찾는다")
+        assertTrue(rows.size >= 40, "호출을 못 찾는다(${rows.size}건)")
         assertEquals(emptyList(), rows.filter { "characterHint = " !in it.second }.map { "${it.first}: ${it.second}" })
+    }
+
+    /** [file] 안 `fun [name](` 의 몸통(주석 걷음). */
+    private fun body(file: String, name: String): String {
+        val code = SwiftStyleComments.strip(File(gamesMain, file).readText())
+        val start = Regex("fun $name\\(").find(code)?.range?.first ?: error("$file 에 fun $name( 이 없다")
+        // 매개변수 괄호 짝 끝(기본값 안 괄호 포함) 다음의 첫 '{' 가 몸통 시작이다.
+        var paren = 0
+        var p = code.indexOf('(', start)
+        while (p < code.length) {
+            if (code[p] == '(') paren++
+            if (code[p] == ')' && --paren == 0) break
+            p++
+        }
+        val open = code.indexOf('{', p)
+        var depth = 0
+        var i = open
+        while (i < code.length) {
+            if (code[i] == '{') depth++
+            if (code[i] == '}' && --depth == 0) break
+            i++
+        }
+        return code.substring(open, i + 1)
+    }
+
+    /** 판·탁자 위 선수는 캐릭터(사진 · 이니셜 · 말 색 점 아님) — 알까기 선수 줄 · 마작 자리 카드 · 큐브 자리 카드 · 체스 로봇 판 카드. */
+    @Test
+    fun boardAndTableSeatsDrawTheCharacter() {
+        val seats = listOf(
+            "alkkagi/GamesAlkkagiMatch.kt" to "PlayerRow",
+            "mahjong/GamesMahjongTable.kt" to "SeatCard",
+            "rummy/GamesRummyMatchChrome.kt" to "GamesRummySeatCard",
+            "chess/ChessAIViews.kt" to "RobotPlayerCard",
+        )
+        for ((file, name) in seats) {
+            val code = body(file, name)
+            assertTrue("BoardPortrait(" in code, "$file $name 이 판 위 선수를 캐릭터로 그리지 않는다")
+            for (photo in listOf("PersonAvatar(", "BoardAvatar(", "ChessColorDot(color, 32.dp)")) {
+                assertTrue(photo !in code, "$file $name 이 판 위 선수를 $photo 로 그린다")
+            }
+        }
+    }
+
+    /** 순위 탭의 내 줄도 사진 먼저(공용 아바타) — 캐릭터 초상을 그리지 않는다. */
+    @Test
+    fun rankingsDrawNoCharacterPortraitInRows() {
+        val file = File(mp, "ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/screens/rankings/RankingsScreen.kt")
+        val code = SwiftStyleComments.strip(file.readText())
+        assertTrue("PersonAvatar(" in code, "순위 줄 얼굴을 못 찾는다")
+        assertTrue("CharacterPortrait(" !in code, "순위 줄이 캐릭터 초상을 그린다(12-06 — 내 줄도 사진)")
     }
 }

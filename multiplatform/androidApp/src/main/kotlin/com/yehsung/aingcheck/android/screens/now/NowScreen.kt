@@ -775,7 +775,7 @@ private fun WorkingRow(person: NowWorkingPerson, isFocused: Boolean, now: SwiftD
         Modifier.fillMaxWidth().testTag(NowTags.workingRow(person.id)).opensProfile(onOpenProfile).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp)
     }
     val avatar: @Composable () -> Unit = {
-        PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, 36.dp, status = if (person.isStale) PresenceStatus.pending else PresenceStatus.working)
+        PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, 36.dp, status = if (person.isStale) PresenceStatus.pending else PresenceStatus.working, characterHint = person.character)
     }
     val statusText: @Composable (Int) -> Unit = { lines ->
         person.statusMessage?.let {

@@ -451,7 +451,7 @@ private fun NavGraphBuilder.gamesGraph(
         )
     }
     shellScreen<Dest.Alkkagi> {
-        AlkkagiRoute(store = p.games, myUserID = p.session.userID, myName = p.me.displayName, onBack = { nav.popBackStack() })
+        AlkkagiRoute(store = p.games, myUserID = p.session.userID, myName = p.me.displayName, onBack = { nav.popBackStack() }, myCharacterID = p.me.equippedServerID)
     }
     shellScreen<Dest.Mahjong> {
         MahjongRoute(store = p.games, myName = p.me.displayName, myCharacter = p.me.equippedServerID, onBack = { nav.popBackStack() })

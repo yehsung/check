@@ -117,7 +117,7 @@ class PersonFaceSitesDesktopTest {
         return store
     }
 
-    /** [순위] 탭 토큰 줄: 나 말고 다른 사람은 사진을 청한다(옛 판은 전원 이니셜). */
+    /** [순위] 탭 토큰 줄: 나를 포함해 모두 사진을 청한다(12-06 규칙 — 목록·순위는 나도 사진. 옛 판은 전원 이니셜). */
     @Test
     fun rankingsTokenRowsAskForOtherPeoplesPhotos() = runTest {
         val json = DemoFixture("rankings/rpc.token_usage_board.json").read()
@@ -125,6 +125,18 @@ class PersonFaceSitesDesktopTest {
         val store = rankings(RankingsBoard.tokens) { rpc -> if (rpc == "token_usage_board") withPhotos(json, photo) else null }
         renderRankings(store)
         assertTrue(photo in asked, "토큰 줄이 사진을 청하지 않았다: $asked")
+    }
+
+    /** [순위] 탭 내 줄도 내 사진을 청한다(12-06 #d_ZyQZSTg31DEm — 옛 판은 내 줄만 착용 캐릭터 초상이라 사진을 버렸다). 남의 줄은 사진이 없다. */
+    @Test
+    fun rankingsMyOwnRowAsksForMyPhotoToo() = runTest {
+        val json = DemoFixture("rankings/rpc.token_usage_board.json").read()
+        val mine = "https://example.com/mine.jpg"
+        val me = "d0000000-0000-4000-8000-000000000001"
+        val store = rankings(RankingsBoard.tokens) { rpc -> if (rpc == "token_usage_board") withPhotoFor(json, me, mine) else null }
+        assertEquals(me, store.myUserID, "픽스처의 내 줄이 바뀌었다")
+        renderRankings(store)
+        assertEquals(listOf(mine), asked.toList().distinct(), "내 줄이 내 사진을 청하지 않았다")
     }
 
     /** [순위] 탭 미니게임 줄도 같다. */
@@ -150,6 +162,13 @@ class PersonFaceSitesDesktopTest {
             testScheduler.advanceUntilIdle()
             waitForIdle()
         }
+    }
+
+    /** [userID] 줄의 null 사진만 [photo] 로. */
+    private fun withPhotoFor(json: String, userID: String, photo: String): String {
+        val out = Regex("(\"user_id\"\\s*:\\s*\"$userID\"[^}]*?\"avatar_url\"\\s*:\\s*)null").replace(json) { it.groupValues[1] + "\"$photo\"" }
+        check(out != json) { "$userID 줄을 못 찾았다" }
+        return out
     }
 
     /** 응답의 null 사진을 전부 [photo] 로(픽스처 줄 모양은 그대로). */

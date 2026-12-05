@@ -269,7 +269,7 @@ internal fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate, onOpen: (() ->
     if (stacked) {
         Column(rowModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PersonAvatar(row.name, row.id, row.avatarURL?.absoluteString, 36.dp, status = presence)
+                PersonAvatar(row.name, row.id, row.avatarURL?.absoluteString, 36.dp, status = presence, characterHint = row.character)
                 PersonName(row.name, row.center, Modifier.weight(1f), isMe = row.isMe, stacked = true)
                 if (TeamRosterRowRules.showsSuspendedTag(row)) GroupSuspendedTag()
             }
@@ -278,7 +278,7 @@ internal fun TeamRosterRow(row: NowTeamRosterRow, now: SwiftDate, onOpen: (() ->
         }
     } else {
         Row(rowModifier, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PersonAvatar(row.name, row.id, row.avatarURL?.absoluteString, 36.dp, status = presence)
+            PersonAvatar(row.name, row.id, row.avatarURL?.absoluteString, 36.dp, status = presence, characterHint = row.character)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PersonName(row.name, row.center, Modifier.weight(1f), isMe = row.isMe)

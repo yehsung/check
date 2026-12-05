@@ -71,6 +71,7 @@ import com.yehsung.aingcheck.ui.games.gomoku.BoardButtonKind
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGroup
 import com.yehsung.aingcheck.ui.games.gomoku.BoardNotice
 import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
+import com.yehsung.aingcheck.ui.games.gomoku.BoardGameMe
 import com.yehsung.aingcheck.ui.games.gomoku.BoardRow
 import com.yehsung.aingcheck.ui.games.gomoku.BoardText
 import com.yehsung.aingcheck.ui.games.gomoku.rememberTicker
@@ -79,6 +80,7 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 
 /** 판 한 번을 그리는 값 묶음 — **판 인자가 여기서 한 번 만들어진다**. 판을 읽을 수 없으면(FEN 결함) null. */
 data class ChessRobotBoardInput(
@@ -217,7 +219,7 @@ internal fun ChessRobotEntry(chess: ChessStore, onOpen: () -> Unit) {
 
 /** 로봇과 두는 한 판(덮개). 색을 고르면 **바로 시작**(걸 것이 없어 확인 단계가 없다). 판돈 줄·순위·기보·무승부 제안·대화는 없다. */
 @Composable
-internal fun BoxScope.ChessRobotScreen(chess: ChessStore, state: ChessScreenState, onClose: () -> Unit) {
+internal fun BoxScope.ChessRobotScreen(chess: ChessStore, state: ChessScreenState, onClose: () -> Unit, me: BoardGameMe = BoardGameMe.unknown) {
     val colors = AingTheme.colors
     val chrome = ChessRobotChrome.of(chess)
     // INV-GamesChessAIViews-9c961f34 이식: 창 가시성(`isWindowVisible`)을 **여기서 켜지 않는다** — 체스 화면 수명 훅(게임 탭 스토어)의 것이다. 이 덮개는 체스 화면 안이라
@@ -231,7 +233,7 @@ internal fun BoxScope.ChessRobotScreen(chess: ChessStore, state: ChessScreenStat
         }
         when (chrome.stage) {
             ChessRobotChrome.Stage.colorPick -> RobotColorPick(chess, chrome)
-            ChessRobotChrome.Stage.playing, ChessRobotChrome.Stage.result -> RobotMatch(chess, chrome, state)
+            ChessRobotChrome.Stage.playing, ChessRobotChrome.Stage.result -> RobotMatch(chess, chrome, state, me)
         }
     }
 }
@@ -273,7 +275,7 @@ private fun RobotColorPick(chess: ChessStore, chrome: ChessRobotChrome) {
 }
 
 @Composable
-private fun RobotMatch(chess: ChessStore, chrome: ChessRobotChrome, state: ChessScreenState) {
+private fun RobotMatch(chess: ChessStore, chrome: ChessRobotChrome, state: ChessScreenState, me: BoardGameMe) {
     val colors = AingTheme.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = ChessMatchChrome.side(maxWidth, maxHeight, AingDimens.sideMargin, isLargeText = false, isAccessibilitySize = false)
@@ -290,7 +292,7 @@ private fun RobotMatch(chess: ChessStore, chrome: ChessRobotChrome, state: Chess
                     }
                 }
             }
-            RobotPlayerCard(chess, chrome, isMe = false)
+            RobotPlayerCard(chess, chrome, isMe = false, me = me)
             chrome.board?.let { board ->
                 val match = chess.match
                 @Suppress("UNUSED_VARIABLE") val version = state.flightVersion
@@ -307,7 +309,7 @@ private fun RobotMatch(chess: ChessStore, chrome: ChessRobotChrome, state: Chess
                     )
                 }
             }
-            RobotPlayerCard(chess, chrome, isMe = true)
+            RobotPlayerCard(chess, chrome, isMe = true, me = me)
             if (chrome.stage == ChessRobotChrome.Stage.playing) {
                 Text(chrome.statusLine, style = BoardText.rowSubtitle().copy(fontWeight = if (chrome.isInCheck) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (chrome.isInCheck) colors.danger else colors.label2)
@@ -328,7 +330,7 @@ private fun RobotMatch(chess: ChessStore, chrome: ChessRobotChrome, state: Chess
 }
 
 @Composable
-private fun RobotPlayerCard(chess: ChessStore, chrome: ChessRobotChrome, isMe: Boolean) {
+private fun RobotPlayerCard(chess: ChessStore, chrome: ChessRobotChrome, isMe: Boolean, me: BoardGameMe) {
     val colors = AingTheme.colors
     val human = chrome.humanColor ?: ChessColor.white
     val color = if (isMe) human else human.opponent
@@ -339,8 +341,9 @@ private fun RobotPlayerCard(chess: ChessStore, chrome: ChessRobotChrome, isMe: B
         Modifier.fillMaxWidth().background(colors.surface, shape).border(2.dp, if (isTurn) colors.workingDot else Color.Transparent, shape).padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isMe) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { ChessColorDot(color, 32.dp) }
-        else BoardPortrait(chrome.opponent?.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = null)
+        // 내 카드 = 내 착용 캐릭터(대국 판과 같은 표정 · 돌 배지 — 대표 12-06 #d_ZyQZSTg31DEm, 옛 판은 말 색 점이었다).
+        if (isMe) BoardPortrait(me.characterID, me.mood, 44.dp, stoneIsBlack = color == ChessColor.black)
+        else BoardPortrait(chrome.opponent?.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = null, subject = PortraitSubject.OPPONENT)
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             Text(if (isMe) ChessPhoneText.me else (chrome.opponent?.displayName ?: ChessPhoneText.robotName), style = BoardText.rowTitle(), color = colors.label)
             Text(ChessPhoneText.stoneName(color), style = BoardText.rowSubtitle(), color = colors.label2)

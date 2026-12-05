@@ -303,7 +303,7 @@ fun ChessScreen(
                 }
             }
         }
-        if (state.robotScreenOpen) ChessRobotScreen(chess, state, onClose = { state.robotScreenOpen = false })
+        if (state.robotScreenOpen) ChessRobotScreen(chess, state, onClose = { state.robotScreenOpen = false }, me = me)
         // INV-GamesChessScreen-e7b934ee 이식: 규칙 시트의 TTL 은 **로비 응답이 말한 값**이다(코어 `inviteTTLSeconds` — 없으면 60). 상수를 베껴 넘기면 서버가 TTL 을
         //   바꾼 날 규칙 시트만 옛 숫자를 말한다.
         // '한 사람 한 판' 줄은 이 조립에 있는 게임을 다 말한다(판 7 — 아잉 큐브 · 아잉 뒤집기는 폰 조립에만 있고 아잉 뒤집기는 떼어 내기 깃발을 따른다).
@@ -467,7 +467,7 @@ private fun ChessIncoming(games: GamesStore, chess: ChessStore, state: ChessScre
     BoardGroup {
         Row(Modifier.fillMaxWidth().padding(start = AingDimens.cardPadding, end = AingDimens.cardPadding, top = 14.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically) {
-            BoardAvatar(invite.peer.displayName, invite.peer.id, 44.dp, working = invite.peer.isWorking, url = invite.peer.avatarURL)
+            BoardAvatar(invite.peer.displayName, invite.peer.id, 44.dp, working = invite.peer.isWorking, url = invite.peer.avatarURL, characterHint = invite.peer.characterID)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 BoardPersonName(ChessPhoneText.incomingTitle(invite.peer.displayName), center = invite.peer.center)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -498,7 +498,7 @@ private fun ChessOutgoing(chess: ChessStore) {
     BoardSectionHeader(ChessPhoneText.outgoingTitle)
     BoardGroup {
         BoardRow(minHeight = 56.dp) {
-            BoardAvatar(invite.peer.displayName, invite.peer.id, 36.dp, working = invite.peer.isWorking, url = invite.peer.avatarURL)
+            BoardAvatar(invite.peer.displayName, invite.peer.id, 36.dp, working = invite.peer.isWorking, url = invite.peer.avatarURL, characterHint = invite.peer.characterID)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 Text(ChessPhoneText.outgoingTitle(invite.peer.displayName), style = BoardText.rowTitle(), color = colors.label)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -533,7 +533,7 @@ private fun ChessOpponents(games: GamesStore, chess: ChessStore, roster: GamesLo
                 //   모았다(두 자리가 각자 고르면 한 줄이 같은 문장을 두 번 말하고 근무 중 표시가 사라졌다). 서버 capable 이 null 이면 false(모르는 상대는 불가).
                 val lines = ChessPhoneText.opponentRow(user)
                 BoardRow(divider = index != users.size - 1, dividerInset = AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
-                    BoardAvatar(user.displayName, user.id, 36.dp, working = user.isWorking, url = user.avatarURL)
+                    BoardAvatar(user.displayName, user.id, 36.dp, working = user.isWorking, url = user.avatarURL, characterHint = user.characterID)
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                         BoardPersonName(user.displayName, center = user.center)
                         Text(lines.subtitle, style = BoardText.rowSubtitle(), color = colors.label2)

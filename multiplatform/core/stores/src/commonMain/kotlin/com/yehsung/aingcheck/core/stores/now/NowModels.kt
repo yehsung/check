@@ -329,6 +329,8 @@ data class NowWorkingPerson(
     val lastSeenAt: SwiftDate? = null,
     /** 상태메시지 — 이미 `StatusMessage.display` 를 지난 값(null = 줄을 그리지 않는다). */
     val statusMessage: String? = null,
+    /** 줄이 실은 착용 캐릭터(사진이 없을 때 얼굴 힌트 — 캐릭터 표가 오기 전에도 이니셜이 아니게). 다른 그룹 줄은 null. */
+    val character: String? = null,
 )
 
 /**

@@ -38,9 +38,17 @@ class MacPcWordingTest {
     @Test
     fun phone1016LinesMatch() {
         assertEquals("맥·PC 오버레이, 맥 메뉴바와 울트라 찌르기에 나오는 내 캐릭터예요.", MeText.pickerCaption)
-        assertEquals("지금·나 탭, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요.", MeText.characterRoleNote)
+        assertEquals("지금·나 탭, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요.", MeText.characterRoleNoteText(group = false))
         assertEquals("이 폰에서만 로그아웃돼요. 맥·PC 앱은 그대로예요.", MeText.signOutConfirmMessage)
         assertEquals("되돌릴 수 없어요. 맥·PC 앱도 같이 로그아웃돼요.", MeText.deleteAccountIrreversible)
+    }
+
+    /** 12-06 얼굴 규칙(#d_ZyQZSTg31DEm) 문구 — 아이폰 인계(.claude/face-rule-1206/handoff-ios.md)와 같은 글자. 두 폰이 같은 말을 한다. */
+    @Test
+    fun faceRuleLinesMatchTheIPhone() {
+        assertEquals("사진과 별명은 목록·순위·대화에 나와요. 사진이 없거나 같은 그룹이 아닌 사람에게는 착용 캐릭터가 대신 보여요.", MeText.avatarRoleNoteText(group = true))
+        assertEquals("크게 보이는 자리에는 캐릭터가 나와요", MeText.characterRoleTitleText(group = true))
+        assertEquals("지금 탭 카드·나 탭·프로필 위·게임 판, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요.", MeText.characterRoleNoteText(group = true))
     }
 
     /** Windows 판 두 줄(사용자 답 "Windows 전용 문구 두기") — 자기 화면에서 맥을 말하지 않는다. */

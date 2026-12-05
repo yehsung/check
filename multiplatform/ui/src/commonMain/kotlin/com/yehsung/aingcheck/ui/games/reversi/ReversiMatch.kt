@@ -85,6 +85,7 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 
 /** 표의 **뜻**을 토큰으로 옮기는 한 자리(글자 색). */
 @Composable
@@ -141,6 +142,7 @@ internal fun ReversiMatchView(reversi: ReversiStore, me: BoardGameMe, state: Rev
                     characterID = if (chrome.isAI) ReversiUser.reversiAI.characterID else match.opponent.characterID,
                     mood = if (chrome.isAI) CharacterMood.Plain else if (match.opponent.isWorking) CharacterMood.Working else CharacterMood.Off,
                     name = chrome.opponentName, center = if (chrome.isAI) null else match.opponent.center, isMe = false,
+                    seatUserID = if (chrome.isAI) null else match.opponent.id, mine = false,
                     color = opponentColor,
                     subtitle = GamesReversiMatchChrome.cardSubtitle(opponentColor, match.counts, match.opponentAutoStreak, match.autoAbandonStreak),
                     isTurn = !match.isFinished && match.turn == opponentColor, isAI = chrome.isAI, turnSeconds = chrome.turnSeconds,
@@ -258,6 +260,8 @@ private fun ReversiPlayerCard(
     isTurn: Boolean,
     isAI: Boolean,
     turnSeconds: Int,
+    seatUserID: String? = null,
+    mine: Boolean = true,
 ) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(AingDimens.groupRadius)
@@ -266,7 +270,10 @@ private fun ReversiPlayerCard(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically,
     ) {
-        BoardPortrait(characterID, mood, 44.dp, stoneIsBlack = color == ReversiColor.black)
+        BoardPortrait(
+            characterID, mood, 44.dp, stoneIsBlack = color == ReversiColor.black,
+            userID = seatUserID, subject = if (mine) PortraitSubject.MINE else PortraitSubject.OPPONENT,
+        )
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             BoardPersonName(name, center = center, isMe = isMe)
             Text(subtitle, style = BoardText.digits(BoardText.rowSubtitle()), color = colors.label2)

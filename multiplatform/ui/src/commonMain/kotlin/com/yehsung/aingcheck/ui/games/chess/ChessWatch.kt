@@ -63,6 +63,7 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 
 @Composable
 internal fun ChessWatchSection(chess: ChessStore, state: ChessScreenState, viewportHeight: Dp, columnWidth: Dp) {
@@ -215,7 +216,10 @@ private fun WatchPlayerRow(chess: ChessStore, watch: ChessSpectateState, color: 
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically,
     ) {
         // 표정은 늘 기본(관전 응답에 is_working 키가 없다 — 근무 표정은 단정이다).
-        BoardPortrait(user?.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = if (known) color == ChessColor.black else null)
+        BoardPortrait(
+            user?.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = if (known) color == ChessColor.black else null,
+            userID = user?.id, subject = PortraitSubject.PLAYER,
+        )
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             BoardPersonName(name, center = user?.center)
             if (subtitle != null) Text(subtitle, style = BoardText.rowSubtitle(), color = colors.label2)

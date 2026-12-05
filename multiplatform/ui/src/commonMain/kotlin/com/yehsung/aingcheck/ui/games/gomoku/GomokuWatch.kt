@@ -58,6 +58,7 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 
 /** 관전 첫 화면 세로 예산(Swift `GomokuPhoneWatchBudget` — 기본 글자 dp). 판을 이보다 작게는 줄이지 않는다(관전 판엔 탭이 없어 대국 바닥 240 보다 낮다). */
 internal object GomokuWatchBudget {
@@ -174,7 +175,10 @@ private fun WatchPlayerRow(gomoku: GomokuStore, watch: GomokuSpectateState, colo
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space3),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BoardPortrait(user?.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = if (known) color == GomokuColor.black else null)
+        BoardPortrait(
+            user?.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = if (known) color == GomokuColor.black else null,
+            userID = user?.id, subject = PortraitSubject.PLAYER,
+        )
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             BoardPersonName(name, center = user?.center)
             if (subtitle != null) Text(subtitle, style = BoardText.rowSubtitle(), color = colors.label2)

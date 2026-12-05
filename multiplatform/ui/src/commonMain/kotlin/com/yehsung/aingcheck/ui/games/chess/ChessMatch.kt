@@ -54,6 +54,7 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 
 /** 표의 **뜻**을 토큰으로 옮기는 한 자리(뷰에 색 리터럴을 적지 않는다). */
 @Composable
@@ -92,7 +93,8 @@ internal fun ChessMatchView(chess: ChessStore, me: BoardGameMe, state: ChessScre
                 chrome.result?.let { ChessResultCard(it, me, match.myColor) }
                 ChessPlayerCard(chess, match.opponent.displayName, match.opponent.center, match.opponent.characterID,
                     if (match.opponent.isWorking) CharacterMood.Working else CharacterMood.Off, isMe = false, isRobot = false,
-                    color = match.myColor.opponent, isTurn = !match.isFinished && match.turn == match.myColor.opponent)
+                    color = match.myColor.opponent, isTurn = !match.isFinished && match.turn == match.myColor.opponent,
+                    seatUserID = match.opponent.id, mine = false)
                 if (chrome.drawsBoard) ChessMatchBoard(chess, match, chrome, state, side)
                 ChessPlayerCard(chess, me.name ?: ChessPhoneText.me, null, me.characterID, me.mood, isMe = me.name != null, isRobot = false,
                     color = match.myColor, isTurn = !match.isFinished && match.turn == match.myColor)
@@ -195,14 +197,20 @@ private fun ChessActionBar(chess: ChessStore, match: ChessMatchState, chrome: Ch
 
 /** 플레이어 한 장: 얼굴 · 이름(+센터 · 나) · 색 점 + 색 이름 · **자기 시계**. 차례인 카드만 초록 테두리. 시계가 **둘**인 것이 오목과 가장 다른 점이다. */
 @Composable
-internal fun ChessPlayerCard(chess: ChessStore, name: String, center: String?, characterID: String?, mood: CharacterMood, isMe: Boolean, isRobot: Boolean, color: ChessColor, isTurn: Boolean) {
+internal fun ChessPlayerCard(
+    chess: ChessStore, name: String, center: String?, characterID: String?, mood: CharacterMood, isMe: Boolean, isRobot: Boolean, color: ChessColor, isTurn: Boolean,
+    seatUserID: String? = null, mine: Boolean = true,
+) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Row(
         Modifier.fillMaxWidth().background(colors.surface, shape).border(2.dp, if (isTurn) colors.workingDot else Color.Transparent, shape).padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically,
     ) {
-        BoardPortrait(characterID, mood, 44.dp, stoneIsBlack = color == ChessColor.black)
+        BoardPortrait(
+            characterID, mood, 44.dp, stoneIsBlack = color == ChessColor.black,
+            userID = seatUserID, subject = if (mine) PortraitSubject.MINE else PortraitSubject.OPPONENT,
+        )
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             BoardPersonName(name, center = center, isMe = isMe)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {

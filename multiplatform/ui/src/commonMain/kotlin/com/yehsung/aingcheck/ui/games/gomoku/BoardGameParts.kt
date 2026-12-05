@@ -74,6 +74,8 @@ import com.yehsung.aingcheck.ui.components.CharacterExpression
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.CharacterPortrait
 import com.yehsung.aingcheck.ui.components.PortraitBadge
+import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.core.wire.models.AppUserCharacterDirectory
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberPortraitArt
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
@@ -397,12 +399,35 @@ fun BoardChip(text: String, accent: Boolean = false) {
     )
 }
 
-/** 캐릭터 초상 + 돌 배지(Swift `CharacterPortrait(id:mood:size:badge: .stone)`). [stoneIsBlack] 이 null 이면 배지 없음(색을 모른다). */
+/**
+ * 판·탁자 위 선수 그림(나·남 모두 — 오목·체스·리버시·알까기·마작·큐브·체스 로봇). 캐릭터 초상 + 돌 배지(Swift `CharacterPortrait(id:mood:size:badge: .stone)`).
+ * [stoneIsBlack] 이 null 이면 배지 없음(색을 모른다).
+ * - 남 자리는 [userID] 를 준다 — 캐릭터는 [boardSeatCharacter](표 → 줄 값 → 아잉). 나는 주지 않는다(착용값 그대로, 그릴 수 없으면 아잉).
+ * - [subject]: 읽는 말의 주어(남 자리는 [PortraitSubject.OPPONENT] · [PortraitSubject.PLAYER]).
+ */
 @Composable
-fun BoardPortrait(characterID: String?, mood: CharacterMood, size: Dp, stoneIsBlack: Boolean?, modifier: Modifier = Modifier) {
-    val art = LocalBoardGameArt.current.portrait(characterID ?: FALLBACK_CHARACTER_ID, mood.expression)
-    CharacterPortrait(art, mood, size, modifier, badge = stoneIsBlack?.let { PortraitBadge.Stone(it) } ?: PortraitBadge.None)
+fun BoardPortrait(
+    characterID: String?,
+    mood: CharacterMood,
+    size: Dp,
+    stoneIsBlack: Boolean?,
+    modifier: Modifier = Modifier,
+    userID: String? = null,
+    subject: String = PortraitSubject.MINE,
+) {
+    val id = boardSeatCharacter(LocalAppUserCharacters.current, userID, characterID)
+    val art = LocalBoardGameArt.current.portrait(id, mood.expression)
+    CharacterPortrait(art, mood, size, modifier, badge = stoneIsBlack?.let { PortraitBadge.Stone(it) } ?: PortraitBadge.None, subject = subject)
 }
+
+/**
+ * 판·탁자 위 선수의 캐릭터 한 곳 고르기(대표 12-06 #d_ZyQZSTg31DEm · 판정 J6): 표가 아는 캐릭터([userID] 가 있을 때) → 줄 값 중 이 빌드가
+ * 그릴 수 있는 것 → 아잉. 판 자리는 비우지 않는다(그림 없는 받침 없음 — 목록 얼굴과 달리 모르면 아잉으로 그린다).
+ */
+fun boardSeatCharacter(directory: AppUserCharacterDirectory, userID: String?, rowValue: String?): String =
+    directory.characterID(userID)
+        ?: rowValue?.trim()?.takeIf { it.isNotEmpty() && it in directory.knownIDs }
+        ?: FALLBACK_CHARACTER_ID
 
 // MARK: - 루비 · 판돈 · 관전자 수
 

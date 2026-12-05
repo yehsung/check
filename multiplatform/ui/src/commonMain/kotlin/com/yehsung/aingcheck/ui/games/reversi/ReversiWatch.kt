@@ -65,6 +65,7 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 
 /** 관전 절. `reversi.spectating` 이 모양을 고른다. */
 @Composable
@@ -260,7 +261,10 @@ private fun WatchPlayerRow(reversi: ReversiStore, watch: ReversiSpectating, colo
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically,
     ) {
         // 표정은 늘 기본 — 관전 응답에 근무 칸이 없어 근무 표정을 쓰면 전원이 근무 중으로 보인다.
-        BoardPortrait(user?.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = if (known) color == ReversiColor.black else null)
+        BoardPortrait(
+            user?.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = if (known) color == ReversiColor.black else null,
+            userID = user?.id, subject = PortraitSubject.PLAYER,
+        )
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             BoardPersonName(GamesReversiWatchStatus.displayName(user), center = user?.center)
             if (subtitle != null) Text(subtitle, style = BoardText.digits(BoardText.rowSubtitle()), color = colors.label2)

@@ -441,7 +441,7 @@ private fun WorkingStrip(people: List<MessagesWorkingPerson>, focused: Set<Strin
                     role = Role.Button
                     onClick { onOpen(person.id); true }
                 }.clickable { onOpen(person.id) }) {
-                    PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, 52.dp, status = person.status)
+                    PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, 52.dp, status = person.status, characterHint = person.character)
                 }
             }
             NewConversationTile(onNewConversation)

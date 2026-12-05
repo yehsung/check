@@ -47,6 +47,8 @@ class ScreenSnapshotAndroidTest {
     private val width = 360
     private val fox = RankingsMyFace("fox", CharacterMood.Working)
     private val foxOff = RankingsMyFace("fox", CharacterMood.Off)
+    /** 12-06 얼굴 규칙: 순위 내 줄은 표정을 안 그린다(J7) — 기준선은 착용 캐릭터를 바꾼다. */
+    private val shiba = RankingsMyFace("shiba", CharacterMood.Working)
     private val notifications = FixedNotificationSettings(NotificationPermission.Granted, PushPrefs(message = true, gomokuInvite = true, feedbackReply = false), setOf("chess_invite"))
 
     private fun scene(dark: Boolean, height: Int, w: Int = width, content: @Composable (Modifier) -> Unit): @Composable () -> Unit = {
@@ -66,18 +68,18 @@ class ScreenSnapshotAndroidTest {
     @Test fun rankingsLeagueLight() = league(false)
     @Test fun rankingsLeagueDark() = league(true)
 
-    /** AI 토큰 판(내 행 = 착용 캐릭터 초상 · 나 · 비공개 칩). 기준선 = 내 초상 표정만 다르다(근무 중 ↔ 근무 안 함). */
+    /** AI 토큰 판(내 행 = 공용 얼굴 — 사진 없으면 착용 캐릭터 · 나 · 비공개 칩). 기준선 = 내 착용 캐릭터만 다르다(여우 ↔ 시바). */
     @Test
     fun rankingsTokensLight() {
         val store = ScreenScenes.rankings(RankingsBoard.tokens)
-        check("screens/rankings", "rankings-tokens-light", RANKINGS_H, scene(false, RANKINGS_H) { RankingsScene(store, fox, it) }, scene(false, RANKINGS_H) { RankingsScene(store, foxOff, it) })
+        check("screens/rankings", "rankings-tokens-light", RANKINGS_H, scene(false, RANKINGS_H) { RankingsScene(store, fox, it) }, scene(false, RANKINGS_H) { RankingsScene(store, shiba, it) })
     }
 
     /** 미니게임 판(오늘 순위만 · 어제 1등 · 상품 줄 · 정족수). */
     @Test
     fun rankingsMiniGameDark() {
         val store = ScreenScenes.rankings(RankingsBoard.minigame, MiniGameKind.timingBar)
-        check("screens/rankings", "rankings-minigame-dark", RANKINGS_H, scene(true, RANKINGS_H) { RankingsScene(store, fox, it) }, scene(true, RANKINGS_H) { RankingsScene(store, foxOff, it) })
+        check("screens/rankings", "rankings-minigame-dark", RANKINGS_H, scene(true, RANKINGS_H) { RankingsScene(store, fox, it) }, scene(true, RANKINGS_H) { RankingsScene(store, shiba, it) })
     }
 
     // ---------------------------------------------------------------- 나

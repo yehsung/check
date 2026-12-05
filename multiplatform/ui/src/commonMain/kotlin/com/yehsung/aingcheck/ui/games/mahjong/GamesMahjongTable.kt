@@ -108,7 +108,9 @@ import com.yehsung.aingcheck.core.stores.mahjong.showRoom
 import com.yehsung.aingcheck.core.stores.mahjong.start
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
-import com.yehsung.aingcheck.ui.games.minigame.kit.PersonAvatar
+import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
+import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 import com.yehsung.aingcheck.ui.games.minigame.kit.TNUM
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlin.math.ceil
@@ -333,8 +335,13 @@ private fun SeatCard(
         mine -> myName ?: seat.user?.displayName ?: "나"
         else -> seat.user?.displayName ?: "?"
     }
-    val id = seat.user?.userId ?: "seat-${seat.seatNo}"
     val character = if (mine) myCharacter ?: seat.user?.character else seat.user?.character
+    // 탁자 위 선수 = 캐릭터(대표 12-06 #d_ZyQZSTg31DEm · 판정 J4 무표정 · 링 없음 — 내 자리는 ClockRing 이 따로 둘러싼다).
+    // 남은 표 → 줄 값 → 아잉([boardSeatCharacter]), 연습 봇은 줄 값이 로봇이라 로봇.
+    val face: @Composable (Dp) -> Unit = { size ->
+        if (mine) BoardPortrait(character, CharacterMood.Plain, size, stoneIsBlack = null)
+        else BoardPortrait(character, CharacterMood.Plain, size, stoneIsBlack = null, userID = seat.user?.userId, subject = PortraitSubject.OPPONENT)
+    }
     val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier.fillMaxSize().clip(shape).background(GamesMahjongPalette.panel)
@@ -343,7 +350,7 @@ private fun SeatCard(
     ) {
         when {
             compact -> Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PersonAvatar(name, id, 22.dp, url = seat.user?.avatarUrl, characterHint = character)
+                face(22.dp)
                 Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Score(seat, 15)
                 Chips(seat)
@@ -351,7 +358,7 @@ private fun SeatCard(
             mine -> Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                     ClockRing(mahjong, 44.dp)
-                    PersonAvatar(name, id, 34.dp, url = seat.user?.avatarUrl, characterHint = character)
+                    face(34.dp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Score(seat, 17)
@@ -361,7 +368,7 @@ private fun SeatCard(
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (maxHeight >= 120.dp) {
                     Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-                        PersonAvatar(name, id, 30.dp, url = seat.user?.avatarUrl, characterHint = character)
+                        face(30.dp)
                         Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (isBot) Text(GamesMahjongText.practiceBotTag, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AingTheme.colors.working)
                         Score(seat, 16)
@@ -371,7 +378,7 @@ private fun SeatCard(
                     // 낮은 칸(오른쪽 상대 — 96dp): 아바타 · 이름을 한 줄로 접어 점수 · 칩이 칸 안에 들게 한다(아이폰은 칸 밖으로 넘쳐 보조 단추에 겹쳤다).
                     Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PersonAvatar(name, id, 24.dp, url = seat.user?.avatarUrl, characterHint = character)
+                            face(24.dp)
                             Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Score(seat, 16)

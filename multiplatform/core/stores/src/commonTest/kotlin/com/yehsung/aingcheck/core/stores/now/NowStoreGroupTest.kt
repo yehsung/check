@@ -57,11 +57,11 @@ class GroupNowServer {
                 """"member_count":6,"member_cap":50,"weekly_goal_hours":$goal,"invite":null,"pending_requests":0,"chat_unread":$unread}"""
 
         /** 한 사람 줄(평평 — §13-6 I·K). [work] 가 null 이면 `work.visible=false` + 근무 칸 null. */
-        fun member(id: String, name: String, work: String?, role: String = "member", center: String? = null, status: String? = null): String {
+        fun member(id: String, name: String, work: String?, role: String = "member", center: String? = null, status: String? = null, character: String = "aing"): String {
             val w = work ?: """{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}"""
             val c = center?.let { "\"$it\"" } ?: "null"
             val s = status?.let { "\"$it\"" } ?: "null"
-            return """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"aing","status_message":$s,"role":"$role","center":$c,""" +
+            return """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"$character","status_message":$s,"role":"$role","center":$c,""" +
                 """"focus_mode":false,"badge":null,"work":$w}"""
         }
 
@@ -124,7 +124,7 @@ class NowStoreGroupTest {
                     "g-1",
                     listOf(
                         GroupNowServer.member(me, "나", GroupNowServer.working("2026-09-17T01:20:00Z", 13_500, 86_400), role = "owner"),
-                        GroupNowServer.member("u-mint", "민트", GroupNowServer.working("2026-09-17T00:55:00Z", 15_000, 50_000), center = "seoul", status = "회의 중"),
+                        GroupNowServer.member("u-mint", "민트", GroupNowServer.working("2026-09-17T00:55:00Z", 15_000, 50_000), center = "seoul", status = "회의 중", character = "fox"),
                         GroupNowServer.member("u-lime", "라임", GroupNowServer.working("2026-09-17T03:30:00Z", 5_700, 20_000)),
                         GroupNowServer.member("u-jadu", "자두", GroupNowServer.resting(3_000, 30_000)),
                         GroupNowServer.member("u-hidden", "숨김", null),
@@ -157,6 +157,8 @@ class NowStoreGroupTest {
         assertEquals(listOf("u-mint", "u-lime"), teammates.map { it.id })
         assertEquals("seoul", teammates[0].center)
         assertEquals("회의 중", teammates[0].statusMessage)
+        // 12-06 얼굴 규칙: 줄이 실은 착용값이 근무 중 줄 얼굴 힌트로 닿는다(사진 없는 사람이 표가 오기 전 이니셜이 되지 않게).
+        assertEquals(listOf("fox", "aing"), teammates.map { it.character })
         assertEquals(4 * 3600 + 10 * 60, teammates[0].elapsedSeconds, "경과는 working_since 부터")
         // 둘째 묶음 = 내 다른 그룹 사람(app_user_directory.is_working — 현황에 없는 사람만, 경과 없음).
         val others = people.filter { !it.isTeammate }

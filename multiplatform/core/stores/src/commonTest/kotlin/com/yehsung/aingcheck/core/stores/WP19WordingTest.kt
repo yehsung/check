@@ -39,6 +39,7 @@ class WP19WordingTest {
         NowText.rosterUnavailable(false) to NowText.rosterUnavailable(true),
         NowText.workNeeds(false) to NowText.workNeeds(true),
         MeText.displayNameHelpText(false) to MeText.displayNameHelpText(true),
+        MeText.avatarRoleNoteText(false) to MeText.avatarRoleNoteText(true),
         SignUpText.inviteCodeLabel(false) to SignUpText.inviteCodeLabel(true),
         SignUpText.inviteCodeHelpText(false) to SignUpText.inviteCodeHelpText(true),
         BlockReportText.blockConfirmScopeNoteText(false) to BlockReportText.blockConfirmScopeNoteText(true),
@@ -59,6 +60,10 @@ class WP19WordingTest {
         assertEquals("팀 명단을 불러오지 못했어요", NowText.rosterUnavailable(false))
         assertEquals("팀에 들어가면 근무를 시작할 수 있어요", NowText.workNeeds(false))
         assertEquals("팀 목록과 순위판에 보이는 이름이에요. 한 번 바꾸면 일주일 동안 다시 못 바꿔요.", MeText.displayNameHelpText(false))
+        // 12-06 얼굴 규칙 문구는 그룹 문이 열린 동안만(legacy 는 판 9 프로필 세 줄 그대로).
+        assertEquals("사진과 별명은 메시지·순위에서 다른 사람에게 보여요. 사진이 없으면 착용 캐릭터가 대신 보여요.", MeText.avatarRoleNoteText(false))
+        assertEquals("내 화면에는 캐릭터가 나와요", MeText.characterRoleTitleText(false))
+        assertEquals("지금·나 탭, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요.", MeText.characterRoleNoteText(false))
         assertEquals("순위판·팀 현황의 이름은 그대로 남아요.", BlockReportText.blockConfirmScopeNoteText(false))
         assertEquals("팀 코드 (선택)", SignUpText.inviteCodeLabel(false))
         assertEquals("팀원", NowTeamRosterRules.displayName("  "))

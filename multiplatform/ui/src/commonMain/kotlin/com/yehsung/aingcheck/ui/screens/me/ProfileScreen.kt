@@ -155,7 +155,7 @@ fun ProfileScreen(
                         }
                     }
                 }
-                Text(MeText.avatarRoleNote, style = MaterialTheme.typography.bodySmall, color = colors.label2, textAlign = TextAlign.Center)
+                Text(MeText.avatarRoleNoteText(gate.groupWording), style = MaterialTheme.typography.bodySmall, color = colors.label2, textAlign = TextAlign.Center)
                 AingButton(
                     ProfileScreenRules.pickerTitle(store.isUploadingAvatar),
                     AingButtonKind.Tinted,
@@ -236,7 +236,7 @@ fun ProfileScreen(
             }
         }
 
-        CharacterRoleCard(store, openCharacters)
+        CharacterRoleCard(store, openCharacters, gate.groupWording)
     }
 }
 
@@ -299,9 +299,9 @@ private fun AvatarRemovalCard(store: MeStore, scope: CoroutineScope) {
     }
 }
 
-/** 내 화면에 서는 것은 착용 캐릭터 — 초상 + 한 줄 + [캐릭터 바꾸기]. */
+/** 크게 보이는 무대(지금 카드 · 나 탭 · 프로필 위 · 게임 판)에 서는 것은 착용 캐릭터 — 초상 + 한 줄 + [캐릭터 바꾸기]. */
 @Composable
-private fun CharacterRoleCard(store: MeStore, openCharacters: () -> Unit) {
+private fun CharacterRoleCard(store: MeStore, openCharacters: () -> Unit, group: Boolean) {
     val colors = AingTheme.colors
     Row(
         Modifier
@@ -316,8 +316,8 @@ private fun CharacterRoleCard(store: MeStore, openCharacters: () -> Unit) {
     ) {
         CharacterPortrait(LocalScreenArt.current.portrait(store.equippedCharacterID, null), CharacterMood.Plain, 52.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(MeText.characterRoleTitle, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
-            Text(if (LocalDesktopWording.current) MeText.characterRoleNoteDesktop else MeText.characterRoleNote, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            Text(MeText.characterRoleTitleText(group), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
+            Text(if (LocalDesktopWording.current) MeText.characterRoleNoteDesktop else MeText.characterRoleNoteText(group), style = MaterialTheme.typography.bodySmall, color = colors.label2)
             Text(MeText.changeCharacter, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.accent, modifier = Modifier.padding(top = 2.dp))
         }
         AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 16.dp, tint = colors.label3)

@@ -69,7 +69,9 @@ import com.yehsung.aingcheck.core.wire.games.RummyMatchSeat
 import com.yehsung.aingcheck.core.wire.games.RummyMatchState
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
-import com.yehsung.aingcheck.ui.games.gomoku.BoardAvatar
+import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
+import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 import com.yehsung.aingcheck.ui.games.minigame.kit.TNUM
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
@@ -219,21 +221,30 @@ internal fun GamesRummyZoomButton(model: GamesRummyMatchModel, modifier: Modifie
 
 /** 왼쪽 열 — 상대를 내 다음 차례부터 위에서 아래로 · 내 자리는 맨 아래. **남의 패는 장수만** 보인다. 칸 자리는 값이고 인원과 무관하다(말풍선 닻도 카드다). */
 @Composable
-internal fun GamesRummySeatColumn(rummy: RummyStore, match: RummyMatchState, layout: GamesRummyMatchLayout, now: () -> SwiftDate) {
+internal fun GamesRummySeatColumn(rummy: RummyStore, match: RummyMatchState, layout: GamesRummyMatchLayout, now: () -> SwiftDate, myCharacterID: String? = null) {
     val anchors = LocalGamesRummyReactionAnchors.current
     GamesRummyCappedText(1f) {
         GamesRummySeats.opponents(match).take(GamesRummyMatchLayout.maxOpponentCards).forEachIndexed { index, seat ->
             GamesRummySeatCard(rummy, match, seat, layout.isSeatCardCompact, now, Modifier.atRect(layout.opponentCard(index)).rummyReactionAnchor(anchors, seat.seatNo).testTag(GamesRummyMatchTags.seat(seat.seatNo)))
         }
         GamesRummySeats.mine(match)?.let { seat ->
-            GamesRummySeatCard(rummy, match, seat, layout.isSeatCardCompact, now, Modifier.atRect(layout.mySeatCard).rummyReactionAnchor(anchors, seat.seatNo).testTag(GamesRummyMatchTags.MY_SEAT))
+            GamesRummySeatCard(
+                rummy, match, seat, layout.isSeatCardCompact, now, Modifier.atRect(layout.mySeatCard).rummyReactionAnchor(anchors, seat.seatNo).testTag(GamesRummyMatchTags.MY_SEAT),
+                mine = true, myCharacterID = myCharacterID,
+            )
         }
     }
 }
 
-/** [compact] = 낮은 칸([GamesRummyMatchLayout.isSeatCardCompact]) — 얼굴을 줄여 태그 줄까지 카드 안에 담는다. */
+/**
+ * [compact] = 낮은 칸([GamesRummyMatchLayout.isSeatCardCompact]) — 얼굴을 줄여 태그 줄까지 카드 안에 담는다.
+ * 얼굴은 판 위 선수라 **캐릭터**(대표 12-06 #d_ZyQZSTg31DEm · 판정 J4 무표정 — 차례 링이 따로 있다). 나([mine])는 내 착용값 → 줄 값, 남은 표 → 줄 값 → 아잉.
+ */
 @Composable
-private fun GamesRummySeatCard(rummy: RummyStore, match: RummyMatchState, seat: RummyMatchSeat, compact: Boolean, now: () -> SwiftDate, modifier: Modifier) {
+private fun GamesRummySeatCard(
+    rummy: RummyStore, match: RummyMatchState, seat: RummyMatchSeat, compact: Boolean, now: () -> SwiftDate, modifier: Modifier,
+    mine: Boolean = false, myCharacterID: String? = null,
+) {
     val colors = AingTheme.colors
     val ringDiameter = if (compact) 26.dp else 34.dp
     val isTurn = GamesRummySeats.isTurn(seat, match)
@@ -253,7 +264,8 @@ private fun GamesRummySeatCard(rummy: RummyStore, match: RummyMatchState, seat: 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.size(ringDiameter), contentAlignment = Alignment.Center) {
                 if (isTurn) GamesRummyTurnRing(rummy, GamesRummySeats.turnTotal(match), now, Modifier.size(ringDiameter))
-                BoardAvatar(name, seat.userId.lowercased, ringDiameter - 7.dp, url = seat.avatarUrl, characterHint = seat.character)
+                if (mine) BoardPortrait(myCharacterID ?: seat.character, CharacterMood.Plain, ringDiameter - 7.dp, stoneIsBlack = null)
+                else BoardPortrait(seat.character, CharacterMood.Plain, ringDiameter - 7.dp, stoneIsBlack = null, userID = seat.userId.lowercased, subject = PortraitSubject.OPPONENT)
             }
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {

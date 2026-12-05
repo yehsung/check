@@ -1,7 +1,8 @@
 // 원본: Sources/CheckMobileKit/Components/CharacterPortrait.swift @ 862be0f
 // 원본: Sources/CheckMobileKit/Components/CharacterTabIcon.swift @ 862be0f
 //
-// 캐릭터 초상 — **나를 가리키는 자리에만** 쓴다(지금 상태 카드 · 나 머리 · 순위의 내 행 · 오목 플레이어 · 위젯).
+// 캐릭터 초상 — **크게 보이는 무대에만** 쓴다(지금 탭 내 카드 · 탭 막대 나 · 나 탭 · 프로필 위 · 게임 판·탁자 위 선수(나·남) · 결과 큰 초상).
+// 목록·순위·대화·로비의 작은 얼굴은 나도 PersonAvatar(사진 먼저) — 대표 12-06 #d_ZyQZSTg31DEm.
 // 표정 = 근무 상태: 근무 중 웃음 + 초록 링·발광 · 끊김 웃음 + 앰버 링 · 근무 안 함 시무룩 + 청회색 링 · Plain 은 링 없이 받침만.
 //
 // 기하(iOS 그대로): 받침 원 → 그림은 원 안 88%, 아래로 5% 내려 원으로 자른다 → 틈 링(2, 놓인 면 색) → 상태 링(max(2, 지름×0.04)).
@@ -59,6 +60,7 @@ sealed interface PortraitBadge {
  * - [size]: 원 지름. 탭 막대 25 · 행 32~40 · 카드 52 · 나 머리 68 · 무대 120~140.
  * - [ringGap]: 링과 그림 사이 틈 색 = 초상이 놓인 면(카드 위면 surface, 바탕 위면 background). null 이면 surface.
  * - [framed]: false 면 원·받침·링 없이 그림만(무대의 큰 전신).
+ * - [subject]: 읽는 말의 주어. 내 자리는 기본 '내 캐릭터', 남 자리는 '상대 캐릭터' · '선수 캐릭터'(남을 '내 캐릭터'로 읽지 않는다).
  */
 @Composable
 fun CharacterPortrait(
@@ -69,10 +71,11 @@ fun CharacterPortrait(
     badge: PortraitBadge = PortraitBadge.None,
     ringGap: Color? = null,
     framed: Boolean = true,
+    subject: String = PortraitSubject.MINE,
 ) {
     val colors = AingTheme.colors
     val gapColor = ringGap ?: colors.surface
-    Box(modifier.size(size).semantics { contentDescription = portraitDescription(mood) }) {
+    Box(modifier.size(size).semantics { contentDescription = portraitDescription(mood, subject) }) {
         Canvas(Modifier.size(size)) {
             if (framed) drawFramedPortrait(art, mood, colors, gapColor) else drawArt(art, Offset.Zero, this.size)
         }
@@ -80,11 +83,20 @@ fun CharacterPortrait(
     }
 }
 
-internal fun portraitDescription(mood: CharacterMood): String = when (mood) {
-    CharacterMood.Working -> "내 캐릭터, 근무 중"
-    CharacterMood.Lost -> "내 캐릭터, 연결 끊김"
-    CharacterMood.Off -> "내 캐릭터, 근무 안 함"
-    CharacterMood.Plain -> "내 캐릭터"
+/** 초상이 읽어 주는 말의 주어. */
+object PortraitSubject {
+    const val MINE = "내 캐릭터"
+    /** 대국 · 탁자에서 나와 겨루는 사람. */
+    const val OPPONENT = "상대 캐릭터"
+    /** 관전 판의 두 선수(둘 다 남). */
+    const val PLAYER = "선수 캐릭터"
+}
+
+internal fun portraitDescription(mood: CharacterMood, subject: String = PortraitSubject.MINE): String = when (mood) {
+    CharacterMood.Working -> "$subject, 근무 중"
+    CharacterMood.Lost -> "$subject, 연결 끊김"
+    CharacterMood.Off -> "$subject, 근무 안 함"
+    CharacterMood.Plain -> subject
 }
 
 private fun DrawScope.drawFramedPortrait(art: ImageBitmap?, mood: CharacterMood, colors: AingColors, gapColor: Color) {

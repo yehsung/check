@@ -134,7 +134,7 @@ fun GamesRummyMatchView(
         // 판이 바뀌면(내 차례 끝 · 남의 확정) 끄는 중이던 타일을 거두고 손을 뗄 때까지 무시한다 — 낡은 id 로 놓지 않게. 같은 차례에 seq 만 오른 것(남의 기권)은 안 거둔다.
         LaunchedEffect(match.seq) { model.boardChanged(rummy.editor, rummy.match?.let(RummyEditorKey::of)) }
         if (rememberGamesRummyBoardStands(size)) {
-            GamesRummyMatchContent(rummy, match, size, reduceMotion, onRules, onBack, onReaction, now, model)
+            GamesRummyMatchContent(rummy, match, size, reduceMotion, onRules, onBack, onReaction, now, model, me.characterId)
         } else {
             GamesRummyRotatingView(onBack)
         }
@@ -165,6 +165,7 @@ private fun GamesRummyMatchContent(
     onReaction: () -> Unit,
     now: () -> SwiftDate,
     model: GamesRummyMatchModel,
+    myCharacterID: String?,
 ) {
     val editor = rummy.editor
     val isMyTurn = rummy.isMyTurn && editor != null
@@ -225,7 +226,7 @@ private fun GamesRummyMatchContent(
         Box(Modifier.matchParentSize().testTag(GamesRummyMatchTags.INPUT).rummyTouchInput(model, rummy))
         // 버튼 층.
         GamesRummyNavButtons(onBack, onRules, Modifier.atRect(layout.nav))
-        GamesRummySeatColumn(rummy, match, layout, now)
+        GamesRummySeatColumn(rummy, match, layout, now, myCharacterID = myCharacterID)
         GamesRummyMatchInfo(match, Modifier.atRect(layout.info))
         GamesRummyToolRow(model, onReaction, Modifier.atRect(layout.tools))
         GamesRummyTableControls(

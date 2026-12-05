@@ -6,6 +6,8 @@
 //
 // 뺀 것(판 9 골든 자체가 낡았던 18장 — 82c2b1f5 가 판 8 · 9 화면 바뀜으로 다시 찍음, 글자 '팀'과 무관): 메시지 목록 · 대화 · 집중 칩(android 15) ·
 // 나 탭 근무 리듬 주 넘기기(android me-home 3).
+// 12-06 뺀 것(대표 얼굴 규칙 #d_ZyQZSTg31DEm — 모드와 상관없이 순위 내 줄도 공용 얼굴 · 링 없음, 글자는 그대로): 순위 토큰 · 미니게임 판 넷
+// (android rankings-tokens-light · rankings-minigame-dark, desktop rankings-minigame-alltime-light · dark). legacy 순위 글자는 WP19WordingTest 가 리터럴로 잰다.
 package com.yehsung.aingcheck.android.wording
 
 import java.io.File
@@ -89,12 +91,8 @@ class LegacyPan9GoldenTest {
         "ui/snapshots/screens/rankings/android/rankings-league-dark.png" to "b51577598d0f4de1d7671c9b17f9c84c59b48615",
         "ui/snapshots/screens/rankings/android/rankings-league-light.png" to "718ea979bd41f80b0acd5d8cbd4863d58a19f121",
         "ui/snapshots/screens/rankings/android/rankings-league-sw600dp-light.png" to "f3ad8b90e94d10d73cc823b21396482e44fdd376",
-        "ui/snapshots/screens/rankings/android/rankings-minigame-dark.png" to "6610a4ab4cdfae338b0b695ff45ceb35323ccea3",
-        "ui/snapshots/screens/rankings/android/rankings-tokens-light.png" to "ae2df526c2082cfc3f37962a290fc429892bfb52",
         "ui/snapshots/screens/rankings/desktop/rankings-league-dark.png" to "1fe0806625835aae1951cdc7f55d12a56167ed22",
         "ui/snapshots/screens/rankings/desktop/rankings-league-light.png" to "6b9c451fb354cac9beff1d6b4ae56e6e117f211d",
-        "ui/snapshots/screens/rankings/desktop/rankings-minigame-alltime-dark.png" to "ef8b00d3bf90168aa9ab41d91b435b00b3328a6c",
-        "ui/snapshots/screens/rankings/desktop/rankings-minigame-alltime-light.png" to "763f3b05aa1fc26b47f9823e1c4471ba1994ec86",
         "ui/snapshots/screens/session/android/login-phone-dark.png" to "9dd38dcb30db9ab7ad437c61b53e49d062024234",
         "ui/snapshots/screens/session/android/login-phone-light.png" to "ed1138929d8064ca23b82f71065c612241c355cd",
         "ui/snapshots/screens/session/android/login-sw600dp-light.png" to "188cc7919681baf472111f411aa7c666df5e8c64",

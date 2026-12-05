@@ -79,7 +79,6 @@ import com.yehsung.aingcheck.core.wire.models.MiniGameWinner
 import com.yehsung.aingcheck.core.wire.models.TeamLeaderboardEntry
 import com.yehsung.aingcheck.core.wire.models.TokenBoardEntry
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
-import com.yehsung.aingcheck.ui.components.CharacterPortrait
 import com.yehsung.aingcheck.ui.games.minigame.kit.GamesBoardScopePicker
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -226,15 +225,14 @@ internal fun RankBadge(rank: Int) {
     }
 }
 
-/** 행 얼굴(Swift `RankingsFace`): 나 = 착용 캐릭터 초상(표정 = 상태), 그 밖 = 사진 → 착용 캐릭터 → 이니셜(공용 아바타 판정). */
+/**
+ * 행 얼굴: 나도 남도 공용 아바타(사진 → 착용 캐릭터 → 모를 때만 이니셜) — 대표 12-06 #d_ZyQZSTg31DEm '목록·순위는 나도 사진'.
+ * 내 줄([me])은 내 착용값을, 사람별 줄은 줄이 실은 착용값([characterHint])을 힌트로 넘긴다. 내 줄도 근무 링 · 표정은 달지 않는다(판정 J7 — '나' 칩과
+ * 강조 칠은 줄이 그대로 둔다).
+ */
 @Composable
-internal fun RowFace(name: String, userID: String, url: String?, size: Dp, me: RankingsMyFace?) {
-    if (me != null) {
-        val art = LocalScreenArt.current.portrait(me.characterId ?: DEFAULT_CHARACTER, me.mood)
-        CharacterPortrait(art, me.mood, size, ringGap = AingTheme.colors.accentTint)
-    } else {
-        PersonAvatar(name, userID, url, size)
-    }
+internal fun RowFace(name: String, userID: String, url: String?, size: Dp, me: RankingsMyFace?, characterHint: String? = null) {
+    PersonAvatar(name, userID, url, size, characterHint = if (me != null) me.characterId ?: DEFAULT_CHARACTER else characterHint)
 }
 
 internal const val DEFAULT_CHARACTER = "aing"

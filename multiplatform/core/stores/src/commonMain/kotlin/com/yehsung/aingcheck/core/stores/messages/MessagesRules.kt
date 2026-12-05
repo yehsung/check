@@ -871,6 +871,8 @@ data class MessagesWorkingPerson(
     val avatarURL: SwiftURL?,
     val status: PresenceStatus,
     val center: String?,
+    /** 줄이 실은 착용 캐릭터(얼굴 힌트). 다른 그룹 줄은 null. */
+    val character: String? = null,
 )
 
 /** 메시지 탭이 그리는 사람들의 근무 판. */
@@ -893,7 +895,7 @@ data class MessagesPresenceBoard(
 
 object MessagesPresenceRules {
     /** 지금 탭이 가른 근무 중 한 사람(`NowStore.workingPeople(now)` 의 필요한 칸만). */
-    data class Working(val id: String, val name: String, val avatarURL: SwiftURL?, val center: String?, val isStale: Boolean)
+    data class Working(val id: String, val name: String, val avatarURL: SwiftURL?, val center: String?, val isStale: Boolean, val character: String? = null)
 
     /**
      * 판 만들기. **새 서버 호출이 없다** — 이미 받아 둔 값만 겹친다(뒤가 앞을 덮는다):
@@ -942,7 +944,7 @@ object MessagesPresenceRules {
             val status = if (person.isStale) PresenceStatus.pending else PresenceStatus.working
             val center = person.center ?: peers[person.id]?.center
             peers[person.id] = MessagesPeerPresence(status, center)
-            working += MessagesWorkingPerson(person.id, person.name, person.avatarURL ?: names[person.id]?.second, status, center)
+            working += MessagesWorkingPerson(person.id, person.name, person.avatarURL ?: names[person.id]?.second, status, center, person.character)
         }
         val others = peers
             .filter { (id, presence) -> presence.status == PresenceStatus.working && id !in seen }

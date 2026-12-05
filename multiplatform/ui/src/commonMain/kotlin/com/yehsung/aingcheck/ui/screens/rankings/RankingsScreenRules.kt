@@ -20,7 +20,7 @@ data class RankingsEmptyCardState(val text: String, val showsRetry: Boolean, val
 /** 이름 줄 칩(Swift `RankingsNameLine.Chip`). 〔판 10〕 [PrivateOurs] = 비공개인 내 그룹 줄('우리만 봐요'). */
 enum class RankingsChip { MyTeam, Me, PrivateUsage, PrivateOurs }
 
-/** 순위의 '나' 행 얼굴: 착용 캐릭터 + 표정(= 지금 근무 상태). */
+/** 순위의 '나' 행 착용값(사진이 없거나 표가 안 찼을 때 쓰는 힌트). 순위는 표정을 더 쓰지 않는다(12-06 '목록·순위는 나도 사진') — [mood] 는 만드는 쪽 호환으로 남긴다. */
 data class RankingsMyFace(val characterId: String?, val mood: CharacterMood)
 
 /** 메달(1–3 금은동). 4위부터는 null(숫자만). */
@@ -102,7 +102,7 @@ object RankingsScreenRules {
     }
 
     /**
-     * 순위의 '나' 행 얼굴(Swift `RankingsStore.myCharacterID` · `myCharacterMood`). **새 서버 호출 없음** — 나 탭이 이미 알아 온 값, 모르면 위젯
+     * 순위의 '나' 행 착용값(Swift `RankingsStore.myCharacterID` · `myCharacterMood`). **새 서버 호출 없음** — 나 탭이 이미 알아 온 값, 모르면 위젯
      * 스냅숏의 지난 값(둘 다 없으면 null = 아잉). 표정은 지금 탭 카드 → 없으면 스냅숏 상태 → 모르면 근무 안 함.
      */
     fun myFace(

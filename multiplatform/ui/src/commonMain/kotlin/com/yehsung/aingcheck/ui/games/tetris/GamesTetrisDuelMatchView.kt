@@ -82,7 +82,6 @@ import com.yehsung.aingcheck.core.stores.tetris.rotate
 import com.yehsung.aingcheck.core.stores.tetris.softDropOneCell
 import com.yehsung.aingcheck.core.stores.tetris.tick
 import com.yehsung.aingcheck.core.wire.SwiftDate
-import com.yehsung.aingcheck.ui.components.CharacterArt
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.CharacterPortrait
 import com.yehsung.aingcheck.ui.components.RubyIcon
@@ -106,15 +105,21 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.gomoku.boardSeatCharacter
+import com.yehsung.aingcheck.ui.screens.session.kit.LocalAppUserCharacters
 
 /** 판 구동기가 아직 없을 때(시드를 받기 전) 그릴 빈 판 — 맥 창과 같은 자리표시다. */
 private val placeholderGame: TetrisGame by lazy { TetrisGame(0uL) }
 
-/** 캐릭터 초상(번들에 없는 캐릭터는 아잉으로 접는다 — 폰 CharacterPortrait 와 같은 접기). */
+/** 판 위 남의 캐릭터 초상(표 → 줄 값 → 아잉 — [boardSeatCharacter] 한 규칙). 테트리스 판의 얼굴은 늘 남이라 주어는 상대 · 선수. */
 @Composable
-internal fun GamesPortrait(characterID: String?, mood: CharacterMood, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    val id = characterID?.takeIf { it in CharacterArt.portraitIds } ?: "aing"
-    CharacterPortrait(rememberPortraitArt(id, mood.expression), mood, size, modifier)
+internal fun GamesPortrait(
+    characterID: String?, mood: CharacterMood, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier,
+    userID: String? = null, subject: String = PortraitSubject.OPPONENT,
+) {
+    val id = boardSeatCharacter(LocalAppUserCharacters.current, userID, characterID)
+    CharacterPortrait(rememberPortraitArt(id, mood.expression), mood, size, modifier, subject = subject)
 }
 
 /**
@@ -275,7 +280,7 @@ private fun OpponentRow(tetris: TetrisDuelStore, match: TetrisDuelMatchState, ch
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AingDimens.space1)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GamesPortrait(match.opponent.characterID, if (match.opponent.isWorking) CharacterMood.Working else CharacterMood.Off, 26.dp)
+                GamesPortrait(match.opponent.characterID, if (match.opponent.isWorking) CharacterMood.Working else CharacterMood.Off, 26.dp, userID = match.opponent.id)
                 Text(chrome.opponentName, style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             PresenceLeaf(tetris, match.opponentBoard, chrome.stage)

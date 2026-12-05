@@ -691,7 +691,7 @@ class MessagesStore(
         } ?: emptySet()
         return hidingBlocked(
             MessagesPresenceRules.board(
-                nowWorking = working.map { MessagesPresenceRules.Working(it.id, it.name, it.avatarURL, it.center, it.isStale) },
+                nowWorking = working.map { MessagesPresenceRules.Working(it.id, it.name, it.avatarURL, it.center, it.isStale, it.character) },
                 teamMemberIDs = teamIDs,
                 nowDirectory = nowStore?.let { if (it.hasLoadedDirectory) it.directory else null },
                 messagesDirectory = if (directoryLoaded) directory else null,

@@ -61,7 +61,9 @@ import com.yehsung.aingcheck.core.wire.games.AlkkagiPlayerWire
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
 import com.yehsung.aingcheck.ui.games.gomoku.GomokuBoardInk
-import com.yehsung.aingcheck.ui.games.minigame.kit.PersonAvatar
+import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
+import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.components.PortraitSubject
 import com.yehsung.aingcheck.ui.games.minigame.kit.PillButton
 import com.yehsung.aingcheck.ui.games.minigame.kit.PillKind
 import com.yehsung.aingcheck.ui.games.minigame.kit.PillSize
@@ -100,6 +102,8 @@ fun GamesAlkkagiMatchView(
     modifier: Modifier = Modifier,
     /** 손 안내 횟수를 기억할 앱 설정 저장소(판 9 — 이 기기에서 세 번 쏘면 그만). null 이면 이 판에서만 센다. */
     guidePrefs: com.yehsung.aingcheck.core.foundation.platform.KeyValueStore? = null,
+    /** 내 착용 캐릭터(판 위 내 줄 그림 — 12-06 얼굴 규칙). null 이면 서버가 실은 내 줄 값 → 아잉. */
+    myCharacterID: String? = null,
 ) {
     val model = remember(alkkagi) { GamesAlkkagiBoardModel() }
     LaunchedEffect(alkkagi, model) { model.attachOnline(alkkagi) }
@@ -118,9 +122,9 @@ fun GamesAlkkagiMatchView(
                 StakeLine(stake.toInt(), prefix = AlkkagiPhoneText.stakeTitle, suffix = AlkkagiPhoneText.stakeGainSuffix(stake.toInt()))
             }
             if (state.phase == AlkkagiMatchPhase.finished) GamesAlkkagiResultCard(alkkagi.outcome, alkkagi.endReason, alkkagi.rubyDelta, stake = state.stake)
-            PlayerRow(opponent, null, myColor.opponent, detail(model, myColor.opponent, state, state.opponentMissedTurns), isTurn(myColor.opponent, state), alkkagi)
+            PlayerRow(opponent, null, myColor.opponent, detail(model, myColor.opponent, state, state.opponentMissedTurns), isTurn(myColor.opponent, state), alkkagi, subject = PortraitSubject.OPPONENT)
             GamesAlkkagiBoardView(model, if (state.phase == AlkkagiMatchPhase.placing) myColor else null, refreshHz, reduceMotion)
-            PlayerRow(myPeer, myName, myColor, detail(model, myColor, state, state.myMissedTurns), isTurn(myColor, state), alkkagi)
+            PlayerRow(myPeer, myName, myColor, detail(model, myColor, state, state.myMissedTurns), isTurn(myColor, state), alkkagi, mine = true, myCharacterID = myCharacterID)
             StatusLine(alkkagi, model, state)
             if (state.phase == AlkkagiMatchPhase.placing) GamesAlkkagiPlacementBar(model, state.myReady)
         }
@@ -214,16 +218,23 @@ fun GamesAlkkagiStatusBox(text: String, tint: androidx.compose.ui.graphics.Color
     }
 }
 
-/** 한 사람 줄 — 돌 표시 · 이름 · 돌 수/준비 · 차례면 남은 초. */
+/**
+ * 한 사람 줄 — 선수 그림 · 이름 · 돌 수/준비 · 차례면 남은 초. 판 위아래에 선 선수라 그림은 **캐릭터**(대표 12-06 #d_ZyQZSTg31DEm · 판정 J4 무표정 ·
+ * 링 없음). 나([mine])는 내 착용값, 남은 표 → 줄 값 → 아잉([boardSeatCharacter]).
+ */
 @Composable
-private fun PlayerRow(peer: AlkkagiPeer, name: String?, color: AlkkagiGame.Player, detail: String, active: Boolean, store: AlkkagiOnlineStore?, deadlineMs: Double? = null) {
+private fun PlayerRow(
+    peer: AlkkagiPeer, name: String?, color: AlkkagiGame.Player, detail: String, active: Boolean, store: AlkkagiOnlineStore?, deadlineMs: Double? = null,
+    mine: Boolean = false, myCharacterID: String? = null, subject: String = PortraitSubject.PLAYER,
+) {
     val colors = AingTheme.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).background(if (active) colors.accentTint else colors.surface, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 6.dp).semantics(mergeDescendants = true) { },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        PersonAvatar(peer.displayName, peer.id, 32.dp, url = peer.avatarURL, characterHint = peer.characterID)
+        if (mine) BoardPortrait(myCharacterID ?: peer.characterID, CharacterMood.Plain, 32.dp, stoneIsBlack = null)
+        else BoardPortrait(peer.characterID, CharacterMood.Plain, 32.dp, stoneIsBlack = null, userID = peer.id, subject = subject)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(AlkkagiPhoneText.displayName(name ?: peer.displayName), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

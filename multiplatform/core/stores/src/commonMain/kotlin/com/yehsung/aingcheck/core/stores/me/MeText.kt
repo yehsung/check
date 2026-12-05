@@ -628,9 +628,17 @@ object MeText {
     const val avatarFailed = "사진 업로드 실패"
     const val avatarUnreadable = "사진을 읽지 못했어요 — 다른 사진을 골라 주세요"
     const val avatarUploading = "올리는 중…"
-    const val avatarRoleNote = "사진과 별명은 메시지·순위에서 다른 사람에게 보여요. 사진이 없으면 착용 캐릭터가 대신 보여요."
-    const val characterRoleTitle = "내 화면에는 캐릭터가 나와요"
-    const val characterRoleNote = "지금·나 탭, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요."
+    /** 12-06 얼굴 규칙(#d_ZyQZSTg31DEm) — 아이폰 인계 문구와 같다(.claude/face-rule-1206/handoff-ios.md). 그룹 문이 열린 동안의 글. */
+    const val avatarRoleNote = "사진과 별명은 목록·순위·대화에 나와요. 사진이 없거나 같은 그룹이 아닌 사람에게는 착용 캐릭터가 대신 보여요."
+    const val characterRoleTitle = "크게 보이는 자리에는 캐릭터가 나와요"
+    const val characterRoleNote = "지금 탭 카드·나 탭·프로필 위·게임 판, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요."
+    /** 판 9 글(legacy — 대표 DV-09 #d_rqHKpxTJvoil: 그룹 문이 닫힌 동안은 판 9 와 한 글자도 안 다르다). legacy 서버는 사진을 모두에게 보이므로 옛 글이 맞다. */
+    const val avatarRoleNoteLegacy = "사진과 별명은 메시지·순위에서 다른 사람에게 보여요. 사진이 없으면 착용 캐릭터가 대신 보여요."
+    const val characterRoleTitleLegacy = "내 화면에는 캐릭터가 나와요"
+    const val characterRoleNoteLegacy = "지금·나 탭, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요."
+    fun avatarRoleNoteText(group: Boolean): String = if (group) avatarRoleNote else avatarRoleNoteLegacy
+    fun characterRoleTitleText(group: Boolean): String = if (group) characterRoleTitle else characterRoleTitleLegacy
+    fun characterRoleNoteText(group: Boolean): String = if (group) characterRoleNote else characterRoleNoteLegacy
     /** Windows 판(ui LocalDesktopWording) — 사용자 답 "Windows 전용 문구 두기". */
     const val characterRoleNoteDesktop = "내 기록과 오버레이에서 착용 캐릭터가 나를 대신해요."
 

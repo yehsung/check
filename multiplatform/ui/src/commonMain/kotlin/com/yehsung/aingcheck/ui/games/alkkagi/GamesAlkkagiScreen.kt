@@ -103,6 +103,8 @@ fun GamesAlkkagiScreen(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     reduceMotion: Boolean = false,
+    /** 내 착용 캐릭터(판 위 내 줄 그림). */
+    myCharacterID: String? = null,
 ) {
     DisposableEffect(store) {
         store.alkkagiScreenDidAppear()
@@ -130,7 +132,7 @@ fun GamesAlkkagiScreen(
                     com.yehsung.aingcheck.ui.games.duel.duelSafetyTarget(opponent.id, opponent.displayName, null) { id, name -> com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(id, name, state.id) }
                 } else null
                 GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack, trailing = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } })
-                GamesAlkkagiMatchView(alkkagi, state, myName, refreshHz, reduceMotion, guidePrefs = store.context.keyValueStore)
+                GamesAlkkagiMatchView(alkkagi, state, myName, refreshHz, reduceMotion, guidePrefs = store.context.keyValueStore, myCharacterID = myCharacterID)
             }
             watched != null -> {
                 GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack)

@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -66,6 +67,10 @@ class GomokuScreenFlowTest {
         waitForIdle()
     }
 
+    /** 12-06 얼굴 규칙: 판 위 초상이 읽는 말(내 자리만 '내 캐릭터'). 합쳐진 카드에 묻히지 않게 풀린 나무에서 센다. */
+    private fun DesktopComposeUiTest.portraits(who: String): Int =
+        onAllNodesWithContentDescription(who, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
+
     private fun DesktopComposeUiTest.settle(rig: BoardGameRig) {
         waitForIdle()
         rig.settle()
@@ -104,6 +109,7 @@ class GomokuScreenFlowTest {
         settle(rig)
         assertEquals(true, rig.server.last("gomoku_respond").body["p_accept"]?.jsonPrimitive?.content?.toBoolean())
         onNodeWithTag(GomokuScreenTags.match).assertExists()
+        assertEquals(1 to 1, portraits("내 캐릭터") to portraits("상대 캐릭터"), "판 위 두 초상 — 상대도 '내 캐릭터'로 읽힌다")
 
         var moves = 0
         var states = 0

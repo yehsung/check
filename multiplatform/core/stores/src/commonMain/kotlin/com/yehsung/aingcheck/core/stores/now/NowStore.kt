@@ -1128,6 +1128,7 @@ class NowStore(
                     lastSeenAt = member.lastSeenAt ?: member.updatedAt,
                     // 팀원의 상태메시지도 사람 목록에서 찾는다(팀 상태 조회는 이 칸을 싣지 않는다 — 옛 서버 42703 회피).
                     statusMessage = StatusMessage.display(if (member.isFromGroupBoard) member.statusMessage else entry?.statusMessage),
+                    character = member.character,
                 )
             }
             .sortedWith(::teammateOrder)

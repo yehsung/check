@@ -207,6 +207,9 @@ package final class MessagesStore {
         try? await Task.sleep(for: .seconds(seconds))
     }
 
+    /// 〔1.0.24 · A05〕 1:1 대화마다 알림 끄기(종).
+    package let mutes = MessageMuteStore()
+
     @ObservationIgnored private var runtime = MessagesRuntime()
     @ObservationIgnored private var registrations: [MobileRealtimeRegistration] = []
 
@@ -224,6 +227,8 @@ package final class MessagesStore {
         megaphone.onSent = { [weak self] body, megaphoneID in self?.presentOwnMegaphone(body: body, megaphoneID: megaphoneID) }
         // 〔1.0.20〕 group 모드에서 든 그룹이 없으면 보낼 곳이 없다 — 두 단계(보내기 · 확인)가 같은 문으로 막는다(맥 `megaphoneSendBlockedReason`).
         megaphone.sendBlockedReason = { [weak self] in self?.megaphoneSendBlockedReason }
+        mutes.read = { [weak self] in await self?.readMessageMutes() ?? .failed }
+        mutes.write = { [weak self] peerID, muted in await self?.writeMessageMute(peerID: peerID, muted: muted) ?? .failed }
     }
 
     // MARK: - 자리 API
@@ -272,6 +277,7 @@ package final class MessagesStore {
         directoryFailed = false
         directoryPresenceFilter = .all
         megaphoneFeed.reset()
+        mutes.reset()
         clearOlderMessages()
         olderAvailable = nil
         resetRecentThreads()
@@ -733,6 +739,8 @@ package final class MessagesStore {
         }
         // 〔1.0.23〕 최근 글을 한 쪽만큼 먼저 — 24시간 머리가 한 쪽(50)보다 적으면 지난 쪽 첫 쪽을 받는다(30일 목록 줄로만 아는 상대 포함).
         loadOlderOnOpenIfShort(peerID: peerID)
+        // 〔1.0.24 · A05〕 종 상태 — 대화가 설 때마다 한 번(함수 없음 숨김도 이때 다시 묻는다).
+        refreshMessageMutes()
     }
 
     package func conversationDidDisappear(token: UUID) {

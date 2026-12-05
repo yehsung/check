@@ -211,8 +211,17 @@ struct MessagesConversationView: View {
                 .profileTap(profileOpener(header))
                 .accessibilityHidden(true)
             }
+            // 〔1.0.24 · A05〕 이 대화 알림 끄기 — ⋯ 바로 앞(안드로이드 판 13 과 같은 자리).
+            ToolbarItem(placement: .topBarTrailing) {
+                muteBell
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 moreMenu
+            }
+        }
+        .overlay(alignment: .top) {
+            if let notice = store.mutes.notice {
+                MessageMuteNoticeLine(notice: notice)
             }
         }
         // 차단 확인 — **차단을 부르는 곳은 이 시트 하나다**(메뉴는 열기만 한다).
@@ -259,6 +268,25 @@ struct MessagesConversationView: View {
     }
 
     /// 오른쪽 위 ··· — [신고하기] · [차단하기](파괴적). 메뉴는 **시트만 연다**.
+    /// 〔1.0.24 · A05〕 켜짐 = 종(글자색) · 꺼짐 = 빗금 종(옅은 회색). 읽기 `ok` 전 · 함수 없음 · 탈퇴한 상대 · 나 자신이면 서지 않는다.
+    @ViewBuilder private var muteBell: some View {
+        let mutes = store.mutes
+        if mutes.showsBell(for: peerID, me: store.context.session.userID,
+                           peerDeleted: store.readOnlyBlock(for: peerID) == .peerDeleted) {
+            let muted = mutes.isMuted(peerID)
+            Button {
+                Task { await mutes.toggle(peerID) }
+            } label: {
+                Image(systemName: MessageMuteBell.symbol(muted: muted))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(muted ? MobileTheme.label3 : MobileTheme.label)
+            }
+            .disabled(mutes.isBusy(peerID))
+            .accessibilityLabel(Text(MessageMuteBell.actionLabel(muted: muted)))
+            .accessibilityValue(Text(MessageMuteBell.stateValue(muted: muted)))
+        }
+    }
+
     private var moreMenu: some View {
         Menu {
             Button {

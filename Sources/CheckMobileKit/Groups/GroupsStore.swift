@@ -197,6 +197,10 @@ package final class GroupsStore {
     @ObservationIgnored var photoPrepareToken = 0
     /// 신고 함수가 있나(`report_target` — 없으면 깃발 · 신고 단추를 숨긴다, 명세 7-3).
     package var canReport = false
+    /// 〔1.0.24 · 대표 #d_CJxxRfAyalfw〕 그룹 대화방 말풍선 꾸밈 폭. **이번 실행에 받은 이 계정의 `app_bootstrap`** 이 group ∧ `chat_group_format == true`
+    /// 일 때만 `.full`(굵게 · 제목) — 디스크에 두지 않는다(지난 실행의 '켬'이 남지 않게). 읽기 실패는 값을 건드리지 않는다(켬 유지) · 로그아웃이면 `reset()` 이
+    /// 링크만으로. 계약 `.claude/chat-asks-1206/server/MARKDOWN-SWITCH-contract.md` · 안드로이드 판 13(5eea33ff)과 같은 표.
+    package var chatFormat: ChatMarkdownFormat = .linksOnly
     /// 그룹 대화방 문(`mode == group ∧ groups_ui ∧ team_chat` — 안드로이드 판 10 과 같은 판정). 열려야 나 탭 설정에 '그룹 대화방' 알림 줄이 선다.
     package var teamChatOpen = false
     /// 확성기를 그룹 단위로 다루는가(group 모드 + 그룹 화면 문 — 맥 `megaphoneUsesGroups` 와 같은 술어). 메시지 탭 확성기 작성 · 지난 확성기가 읽는다.
@@ -581,6 +585,7 @@ package final class GroupsStore {
         roomFirstFailed = []
         isVisible = false
         teamChatOpen = false
+        chatFormat = .linksOnly
         megaphoneByGroup = false
         rankingsShowsAll = false
         leagueByWeek = [:]

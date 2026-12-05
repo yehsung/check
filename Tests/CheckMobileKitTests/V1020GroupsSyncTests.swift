@@ -284,9 +284,12 @@ import Testing
         #expect(GroupsText.reportMessageAction == "이 글 신고하기")
 
         let view = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift").filter { !$0.isWhitespace }
-        #expect(view.contains("onReport:GroupsRules.canReportMessage(message,canReport:groups.canReport)?{reportMessageID=message.id}:nil"))
+        // 1.0.24: 문 판정은 `reportAction(_:)` 하나(iOS 컴파일러가 한 식을 못 잰다) · 글 말풍선 [신고]는 편집 메뉴(`reportTitle`) + 보이스오버 동작.
+        #expect(view.contains("GroupsRules.canReportMessage(message,canReport:groups.canReport)?{reportMessageID=message.id}:nil"))
+        #expect(view.contains("onReport:reportAction(message),"))
         #expect(view.contains("GroupReportSheet(groups:groups,target:.chatMessage(groupID:groupID,messageID:id))"))
-        #expect(view.components(separatedBy: "Button(GroupsText.reportMessageAction").count - 1 == 3, "글 · 이모티콘(1.0.22) · 사진 세 자리에 신고가 있어야 한다")
+        #expect(view.contains("reportTitle:GroupsText.reportMessageAction)"), "글 말풍선 편집 메뉴의 신고 글자가 그룹 말이 아니다")
+        #expect(view.components(separatedBy: "Button(GroupsText.reportMessageAction").count - 1 == 3, "이모티콘(1.0.22) · 사진 · 글 보이스오버 세 자리에 신고가 있어야 한다")
     }
 
     @Test("대화방: 열면 최근 쪽을 읽고 마지막 id 까지 읽음 · 보내면 서버 id 로 바뀜 · 실패면 느낌표 → 다시 보내기는 같은 uuid")

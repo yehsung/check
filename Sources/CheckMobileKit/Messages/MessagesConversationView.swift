@@ -680,7 +680,8 @@ final class MessagesBubbleLinkTapGate: NSObject, UIGestureRecognizerDelegate {
 /// 말풍선 글자 + 바탕(시안 `.b-bub`: 16pt · 안쪽 8/13/9 · 반경 19). 보내는 중 자리 말풍선도 같은 모양을 흐리게 쓴다.
 /// 1.0.17: 안쪽 여백은 SwiftUI padding 이 아니라 **글 칸 안**이다(`MessagesBubbleTextLayout.bubbleInsets` — 값은 예전 그대로) —
 /// 여백 띠를 길게 눌러도 고르기 · 편집 메뉴가 뜬다. 바탕(둥근 판)만 SwiftUI 가 그린다.
-private struct MessagesBubbleText: View {
+/// 〔1.0.24〕 그룹 대화방 말풍선도 이 칸이다(안드로이드 판 13 과 같은 고르기 · 링크) — `format` · `onBlock` · `reportTitle` 은 그룹이 넘긴다.
+struct MessagesBubbleText: View {
     static let cornerRadius: CGFloat = 19
 
     let text: String
@@ -690,9 +691,16 @@ private struct MessagesBubbleText: View {
     var onReport: (() -> Void)?
     /// 글 전체를 골라 복사할 때 대신 담을 원문(보이는 글자가 원문과 다른 말풍선 — `MessagesBubbleSelection.wholeCopyRaw`). 평범한 글은 nil.
     var wholeCopyRaw: String?
+    /// 꾸밈 폭 — 1:1 은 늘 `.full`. 그룹은 서버 스위치(`GroupsStore.chatFormat`).
+    var format: ChatMarkdownFormat = .full
+    /// 편집 메뉴의 [차단](그룹 대화방 남의 글만 — 1:1 은 nil).
+    var onBlock: (() -> Void)?
+    /// [신고] 글자 — 1:1 '이 메시지 신고하기' · 그룹 '이 글 신고하기'.
+    var reportTitle: String = BlockReportText.reportMessageAction
 
     var body: some View {
-        MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw)
+        MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw,
+                            format: format, onBlock: onBlock, reportTitle: reportTitle)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                     .fill(isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn)
@@ -737,6 +745,9 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     let isMine: Bool
     var onReport: (() -> Void)?
     var wholeCopyRaw: String?
+    var format: ChatMarkdownFormat = .full
+    var onBlock: (() -> Void)?
+    var reportTitle: String = BlockReportText.reportMessageAction
 
     func makeUIView(context: Context) -> MessagesBubbleTextUIView {
         MessagesBubbleTextUIView()
@@ -746,12 +757,16 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     /// 이 함수를 부르고, 그때마다 글을 박으면 고르던 구간이 날아간다(외관별 색 객체는 매번 새것이라 글 비교로는 못 거른다).
     func updateUIView(_ view: MessagesBubbleTextUIView, context: Context) {
         view.onReport = onReport
+        view.onBlock = onBlock
+        view.reportTitle = reportTitle
         view.wholeCopyRaw = wholeCopyRaw
-        view.show(MessagesBubbleTextUIView.Shown(text: text, isMine: isMine, dynamicTypeSize: context.environment.dynamicTypeSize)) {
+        // 꾸밈 폭도 열쇠다 — 서버가 스위치를 끄면 열린 방의 말풍선도 다음 그리기에서 글자째로 돌아간다(계약 §2-5).
+        view.show(MessagesBubbleTextUIView.Shown(text: text, isMine: isMine, dynamicTypeSize: context.environment.dynamicTypeSize, format: format)) {
             MessagesBubbleMarkdown.attributed(
                 text,
                 fonts: MessagesBubbleMarkdown.fonts(for: context.environment.dynamicTypeSize),
-                colors: MessagesBubbleMarkdown.colors(isMine: isMine)
+                colors: MessagesBubbleMarkdown.colors(isMine: isMine),
+                format: format
             )
         }
     }
@@ -786,6 +801,7 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         let text: String
         let isMine: Bool
         let dynamicTypeSize: DynamicTypeSize
+        var format: ChatMarkdownFormat = .full
     }
 
     /// 그리는 배치 — 이 글 칸의 TextKit 1 틀(어절 끊기 대리자째). 링크 누름도 이 배치로 잰다.
@@ -794,6 +810,10 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     let measure = MessagesBubbleTextLayout.Engine()
     /// 편집 메뉴의 [이 메시지 신고하기]. nil 이면 메뉴에 신고가 없다(내 말풍선 · 보내는 중).
     var onReport: (() -> Void)?
+    /// 편집 메뉴의 [차단](그룹 대화방 남의 글). nil 이면 없다(1:1 · 내 글).
+    var onBlock: (() -> Void)?
+    /// [신고] 글자(1:1 · 그룹이 다르다).
+    var reportTitle = BlockReportText.reportMessageAction
     /// 글 전체를 골라 [복사]하면 대신 담을 원문(그림을 못 읽은 이모티콘의 토큰). nil 이면 보이는 글자다(`MessagesBubbleSelection.copyText`).
     var wholeCopyRaw: String?
 
@@ -910,7 +930,7 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     /// 고른 뒤 뜨는 편집 메뉴. **언제나 메뉴를 돌려준다** — nil 은 "시스템 기본 메뉴"(공유 · 찾아보기 포함)라는 뜻이다.
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         UIMenu(children: MessagesBubbleSelection.menu(suggested: Self.leaves(suggestedActions), report: reportMenuItem(),
-                                                      fallbackCopy: ownCopyMenuItem(range: range)))
+                                                      block: blockMenuItem(), fallbackCopy: ownCopyMenuItem(range: range)))
     }
 
     /// 보험 [복사] — 제안에서 [복사]를 못 알아봤을 때만 메뉴에 선다(`MessagesBubbleSelection.menu` 의 `fallbackCopy`). 이 글 칸의 `copy(_:)` 를
@@ -936,7 +956,7 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     private func reportMenuItem() -> UIMenuElement? {
         guard onReport != nil else { return nil }
         return UIAction(
-            title: BlockReportText.reportMessageAction,
+            title: reportTitle,
             image: UIImage(systemName: MessagesBubbleSelection.reportSymbol),
             attributes: .destructive
         ) { [weak self] _ in
@@ -948,6 +968,17 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         if selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
         _ = resignFirstResponder()
         onReport?()
+    }
+
+    /// 〔1.0.24〕 [차단](그룹 대화방 남의 글 — `onBlock` 이 있을 때). 확인 시트(`MessagesBlockConfirmSheet`)는 부르는 화면이 띄운다.
+    private func blockMenuItem() -> UIMenuElement? {
+        guard onBlock != nil else { return nil }
+        return UIAction(title: GroupsText.block, image: UIImage(systemName: MessagesBubbleSelection.blockSymbol), attributes: .destructive) { [weak self] _ in
+            guard let self else { return }
+            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
+            _ = self.resignFirstResponder()
+            self.onBlock?()
+        }
     }
 
     // MARK: 링크 항목 — 막음(이 칸에는 `.link` · 자료 감지가 없어 불리지 않는다. 생겨도 검사 없는 열기 · 웹 미리보기가 없게)

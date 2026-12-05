@@ -157,6 +157,7 @@ package final class GroupsSync {
         // report_target 은 두 모드 다 있다(§13-6 A) — 다만 신고 단추가 서는 화면은 그룹 화면뿐이라 문을 따라간다.
         groups.canReport = gates.groupsUI
         groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
+        groups.chatFormat = gates.groupChatFormat
         groups.megaphoneByGroup = gates.isGroupMode && gates.groupsUI
         groups.globalRankOpen = gates.isGroupMode && gates.globalRank
         groups.photoOwner = context.session.userID

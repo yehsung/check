@@ -130,6 +130,8 @@ struct GroupChatRoomView: View {
     @State private var viewing: MessagePhotoAttachment?
     /// 〔1.0.20〕 신고할 글(길게 누르기 → [이 글 신고하기]).
     @State private var reportMessageID: Int64?
+    /// 〔1.0.24〕 차단할 사람(말풍선 편집 메뉴 [차단] → 확인 시트 — 1:1 · 프로필과 같은 시트).
+    @State private var blockTarget: GroupChatBlockTarget?
     /// 〔1.0.23 · `ChatAutoLoadRules` ⑥〕 사람이 한 번이라도 끌어 봤다 — 그 뒤에만 위치로 앞 글을 저절로 부른다.
     @State private var userScrolled = false
     /// 〔1.0.23 ③〕 화면 맨 위에 보이는 글(표적은 글 줄 — `scrollTargetLayout`) · 저절로 부를 때 쥔 글(붙은 뒤 그 글을 다시 맨 위에).
@@ -137,6 +139,22 @@ struct GroupChatRoomView: View {
     @State private var pinnedID: Int64?
     @State private var lastTopDistance: Double = .infinity
     @State private var lastContainerHeight: Double = 0
+
+    // 말풍선 길게 누르기 · 얼굴 누르기의 문(한 식에 다 넣으면 iOS 컴파일러가 타입을 못 잰다 — 1.0.24 시뮬레이터 빌드 실측).
+    private func reportAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        GroupsRules.canReportMessage(message, canReport: groups.canReport) ? { reportMessageID = message.id } : nil
+    }
+
+    private func blockAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        let blocked = messageStore?.hiddenBlockedPeerIDs ?? []
+        guard GroupsRules.canBlockSender(message, blockAvailable: messageStore != nil, alreadyBlocked: blocked) else { return nil }
+        return { blockTarget = GroupChatBlockTarget(message) }
+    }
+
+    private func openSenderAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        guard let id = message.senderID else { return nil }
+        return { person = PersonProfileKey(userID: id, fallbackName: GroupsRules.senderLabel(message), groupID: groupID, origin: .groupChat) }
+    }
 
     var body: some View {
         let row = groups.chatRow(groupID)
@@ -176,11 +194,10 @@ struct GroupChatRoomView: View {
                                 GroupChatBubble(message: message, line: line, now: now(), photos: groups.photoContext,
                                                 onOpenPhoto: { viewing = $0 },
                                                 onResend: { Task { await groups.resend(groupID, localID: message.id) } },
-                                                onReport: GroupsRules.canReportMessage(message, canReport: groups.canReport)
-                                                    ? { reportMessageID = message.id } : nil,
-                                                onOpenSender: message.senderID.map { id in
-                                                    { person = PersonProfileKey(userID: id, fallbackName: GroupsRules.senderLabel(message), groupID: groupID, origin: .groupChat) }
-                                                })
+                                                onReport: reportAction(message),
+                                                onOpenSender: openSenderAction(message),
+                                                format: groups.chatFormat,
+                                                onBlock: blockAction(message))
                                 .padding(.top, line.startsRun ? 12 : 3)
                                 .id(message.id)
                             }
@@ -247,6 +264,16 @@ struct GroupChatRoomView: View {
         .sheet(isPresented: $stickerSheetShown) {
             // 이모티콘은 글 한 통(`[아잉:기쁨]`)으로 나간다 — 1:1 과 같은 전선, 서버는 손대지 않는다. 쓰던 글(초안)은 건드리지 않는다.
             GroupChatStickerSheet { sticker in groups.sendSticker(groupID, sticker, now: now()) }
+        }
+        .sheet(item: $blockTarget) { target in
+            MessagesBlockConfirmSheet(
+                peerName: target.name,
+                onConfirm: {
+                    blockTarget = nil
+                    messageStore?.blockPeer(target.userID)
+                },
+                onClose: { blockTarget = nil }
+            )
         }
         .sheet(isPresented: Binding(get: { reportMessageID != nil }, set: { if !$0 { reportMessageID = nil } })) {
             if let id = reportMessageID {
@@ -380,6 +407,19 @@ struct GroupChatRoomView: View {
     }
 }
 
+/// 〔1.0.24〕 말풍선 [차단]이 고른 사람(확인 시트의 이름 · 차단할 id).
+private struct GroupChatBlockTarget: Identifiable {
+    let userID: String
+    let name: String
+    var id: String { userID }
+
+    init?(_ message: GroupChatMessageState) {
+        guard let sender = message.senderID else { return nil }
+        userID = sender
+        name = GroupsRules.senderLabel(message)
+    }
+}
+
 private struct GroupChatBubble: View {
     /// 보내는 사람 사진 한 변(pt). 이어진 말은 이만큼 들여 줄을 맞춘다 — 글자 크기를 따라 키우지 않는다(들여쓰기와 어긋나지 않게).
     static let avatarSide: CGFloat = 36
@@ -394,6 +434,10 @@ private struct GroupChatBubble: View {
     var onReport: (() -> Void)? = nil
     /// 사진을 누르면 사람 시트(nil = 탈퇴 · 모름 — 누를 수 없음).
     var onOpenSender: (() -> Void)? = nil
+    /// 〔1.0.24〕 꾸밈 폭(서버 스위치 — `GroupsStore.chatFormat`). 링크 · 고르기 · 복사는 폭과 상관없다.
+    var format: ChatMarkdownFormat = .linksOnly
+    /// 〔1.0.24〕 남의 글 편집 메뉴 [차단](nil = 세우지 않음).
+    var onBlock: (() -> Void)? = nil
 
     var body: some View {
         if message.isMine { mine } else { theirs }
@@ -468,21 +512,10 @@ private struct GroupChatBubble: View {
                     }
             }
         case .text(let raw):
-            // 그림을 못 읽은 이모티콘은 날것 토큰이 아니라 '아잉이 기쁨'(1:1 과 같은 폴백). 평범한 글은 그대로다.
-            let text = AingStickerText.preview(for: raw)
-            Text(text)
-                .font(.body)
-                .foregroundStyle(message.isMine ? MobileTheme.onAccentFill : MobileTheme.label)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn))
-                .opacity(message.isPending ? 0.6 : 1)
-                .contextMenu {
-                    Button("복사", systemImage: "doc.on.doc") { UIPasteboard.general.string = raw }
-                    if let onReport {
-                        Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
-                    }
-                }
+            // 〔1.0.24 · 안드로이드 판 13 ead00a34 와 같게〕 1:1 과 같은 글 칸 — 길게 눌러 낱말 고르기 · 손잡이 · [복사] · [전체 선택] · [번역]
+            // + 남의 글이면 [이 글 신고하기] · [차단]. 링크는 http · https 만 한 번 눌러 연다. 굵게 · 제목은 서버 스위치가 켜졌을 때만(`format`).
+            // 그림을 못 읽은 이모티콘은 날것 토큰이 아니라 '아잉이 기쁨'(1:1 과 같은 폴백) · 글 전체를 골라 복사하면 원문 토큰.
+            bubbleText(AingStickerText.preview(for: raw), raw: raw, isPending: message.isPending)
         case .photo(let attachment, let caption):
             VStack(alignment: message.isMine ? .trailing : .leading, spacing: 4) {
                 if let attachment, let photos {
@@ -495,12 +528,8 @@ private struct GroupChatBubble: View {
                         .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
                 }
                 if let caption {
-                    Text(caption)
-                        .font(.body)
-                        .foregroundStyle(message.isMine ? MobileTheme.onAccentFill : MobileTheme.label)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn))
+                    // 〔1.0.24〕 사진 설명도 같은 글 칸(1:1 사진 설명과 같다 — 고르기 · 복사 · 링크).
+                    bubbleText(caption, raw: caption, isPending: false)
                 }
             }
             // 받은 사진도 길게 눌러 신고(1:1 사진과 같은 자리 — 가이드라인 1.2).
@@ -518,6 +547,24 @@ private struct GroupChatBubble: View {
 
     private var stamp: some View {
         Text(GroupsRules.clockStamp(message.sentAt)).font(.caption2).foregroundStyle(MobileTheme.label3)
+    }
+
+    /// 글 말풍선 한 장 + 보이스오버. 글 칸은 접근성 요소가 아니라(`MessagesBubbleTextUIView`) **말풍선에만** 읽을 글과 동작을 단다 —
+    /// 줄 전체로 묶지 않는다(보낸 사람 얼굴 · 다시 보내기 단추에 따로 닿아야 한다). 동작: [복사](원문) · 링크마다 '링크 열기: …' · [신고] · [차단].
+    private func bubbleText(_ shown: String, raw: String, isPending: Bool) -> some View {
+        MessagesBubbleText(text: shown, isMine: message.isMine, isPending: isPending, onReport: onReport,
+                           wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: raw), format: format, onBlock: onBlock,
+                           reportTitle: GroupsText.reportMessageAction)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(ChatMarkdown.plainPreview(raw)))
+            .accessibilityAction(named: Text(MessagesBubbleCopy.title)) { MessagesBubbleCopy.copy(raw) }
+            .accessibilityActions {
+                ForEach(MessagesBubbleMarkdown.linkActions(shown, format: format), id: \.self) { link in
+                    Button(link.title) { MessagesBubbleLinkDoor.open(link.url) }
+                }
+                if let onReport { Button(GroupsText.reportMessageAction, action: onReport) }
+                if let onBlock { Button(GroupsText.block, action: onBlock) }
+            }
     }
 }
 

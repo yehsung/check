@@ -39,7 +39,9 @@ package enum MessagesBubbleSelection {
     ///   [복사]를 선택자 `copy:` 인 `UICommand` 로 준다는 데 기댄다 — iOS 26 부터 편집 메뉴 길이 바뀌는 중이라(SDK 27.2 에서
     ///   `editMenuForTextInRange` 가 `…InRanges` 로 대체 예고) 다른 식별자의 `UIAction` 으로 오면 [번역] · [신고]만 남아 기능의 핵심이 빠진다.
     ///   알아봤으면 시스템 것을 그대로 쓴다(이 값은 버린다). 부르는 쪽은 고른 글자가 있을 때만 넘긴다(빈 [복사]가 서지 않게).
-    package static func menu<Element>(suggested: [(name: String, element: Element)], report: Element?, fallbackCopy: Element? = nil) -> [Element] {
+    /// `block`: 〔1.0.24 · 그룹 대화방〕 남의 글이면 [신고] 뒤에 [차단](안드로이드 판 13 과 같은 자리). 1:1 은 nil(머리 ⋯ 에 있다).
+    package static func menu<Element>(suggested: [(name: String, element: Element)], report: Element?, block: Element? = nil,
+                                      fallbackCopy: Element? = nil) -> [Element] {
         var picked: [MenuItem: Element] = [:]
         for (name, element) in suggested {
             guard let item = menuItem(named: name), picked[item] == nil else { continue }
@@ -48,6 +50,7 @@ package enum MessagesBubbleSelection {
         if picked[.copy] == nil, let fallbackCopy { picked[.copy] = fallbackCopy }
         var out = MenuItem.allCases.compactMap { picked[$0] }
         if let report { out.append(report) }
+        if let block { out.append(block) }
         return out
     }
 
@@ -101,4 +104,6 @@ package enum MessagesBubbleSelection {
 
     /// [신고] 그림(이모티콘 말풍선 메뉴 · 글 말풍선 편집 메뉴가 같이 쓴다).
     package static let reportSymbol = "exclamationmark.bubble"
+    /// [차단] 그림(그룹 대화방 편집 메뉴 · 사람 시트와 같은 그림).
+    package static let blockSymbol = "nosign"
 }

@@ -112,9 +112,10 @@ package enum MessagesBubbleMarkdown {
     /// · 링크 글자: `linkKey`(주소) + 링크 색 + 밑줄. 꼬리표 " (호스트)": 꼬리표 색 · 밑줄 없음 · 누름 없음.
     /// · 복사 표시(`ChatMarkdownCopy.linkKey` · `disclosureKey`)를 맥 말풍선과 같은 자리에 싣는다 — 고른 글을 복사할 때
     ///   `ChatMarkdownCopy.text` 가 꼬리표 대신 실제 주소를 담는다(폰 골라 복사 1.0.17 — 글 칸이 이 글을 그대로 들고 `MessagesBubbleSelection.copyText` 로 담는다).
-    package static func attributed(_ shown: String, fonts: Fonts, colors: Colors) -> NSAttributedString {
+    /// `format`: 1:1 은 늘 `.full`. 그룹 대화방은 서버 스위치가 켜졌을 때만 `.full`, 아니면 `.linksOnly`(〔1.0.24〕 `**` · `#` 글자째 · 링크는 그대로).
+    package static func attributed(_ shown: String, fonts: Fonts, colors: Colors, format: ChatMarkdownFormat = .full) -> NSAttributedString {
         let paragraph = MessagesBubbleTextLayout.paragraphStyle()
-        let pieces = ChatMarkdownPieces.pieces(shown)
+        let pieces = ChatMarkdownPieces.pieces(shown, format: format)
         let copyLinks = ChatMarkdownPieces.copyLinks(pieces)
         let result = NSMutableAttributedString()
         for (index, piece) in pieces.enumerated() {
@@ -184,8 +185,8 @@ package enum MessagesBubbleMarkdown {
     package static let openLinkActionPrefix = "링크 열기: "
 
     /// 말풍선 글의 링크들 → 보이스오버 동작(보이는 차례 · 같은 글 · 같은 주소는 한 번).
-    package static func linkActions(_ shown: String) -> [LinkAction] {
-        let pieces = ChatMarkdownPieces.pieces(shown)
+    package static func linkActions(_ shown: String, format: ChatMarkdownFormat = .full) -> [LinkAction] {
+        let pieces = ChatMarkdownPieces.pieces(shown, format: format)
         var out: [LinkAction] = []
         var index = 0
         while index < pieces.count {

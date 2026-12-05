@@ -8,8 +8,9 @@
 package com.yehsung.aingcheck.ui.shop
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -41,12 +42,19 @@ object ResourceMeArt : MeArtSource {
 
 val LocalMeArt = staticCompositionLocalOf<MeArtSource> { ResourceMeArt }
 
-/** 경로 하나의 그림(처음 한 번은 null 일 수 있다 — 시험 창구는 바로 준다). */
+/**
+ * 경로 하나의 그림(처음 한 번은 null 일 수 있다 — 시험 창구는 바로 준다).
+ * 〔판 13 고침〕 그림 칸은 **경로마다 새로** 쥔다. 전에는 `produceState` 의 값 칸이 경로를 열쇠로 갖지 않아(produceState 는 첫 값만 쓰고 칸을
+ * 다시 만들지 않는다), 같은 자리에 다른 캐릭터가 들어오면 앞 캐릭터 그림이 남았고 `value == null` 일 때만 읽어 끝내 바뀌지 않았다 — 상점 격자가
+ * 서버 목록을 받기 전(이 플랫폼이 아는 순서: 아잉 · 황금 · …)과 받은 뒤 자리가 달라지면 '순록 아잉이' 칸에 황금 아잉이 그림이 섰다(에뮬레이터 12-06).
+ * 사고 나서 가진 것이 앞으로 옮겨 갈 때도 같다.
+ */
 @Composable
 fun rememberMeArt(path: String): ImageBitmap? {
     val source = LocalMeArt.current
-    val image by produceState(source.peek(path), path, source) { if (value == null) value = source.load(path) }
-    return image
+    val image = remember(path, source) { mutableStateOf(source.peek(path)) }
+    LaunchedEffect(image) { if (image.value == null) image.value = source.load(path) }
+    return image.value
 }
 
 object MeArtPaths {

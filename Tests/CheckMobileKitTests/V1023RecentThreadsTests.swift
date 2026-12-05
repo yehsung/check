@@ -138,6 +138,8 @@ struct V1023RecentThreadsTests {
         }
         defer { h.tearDown() }
         await loadList(h)
+        // 머리 요약(안 읽음 1)은 30일 목록과 따로 온다 — 부하 때 늦게 와 머리 줄이 '읽음'으로 섞여 들었다(12-06 전체 스위트). 결과를 기다린다.
+        _ = await baseWaitUntil { h.store.badgeCount > 0 }
         let body = try #require(h.bodies(MessagesRecentThreadRules.rpcName).first)
         #expect(body.contains("\"p_limit\":100"), "\(body)")
         let rows = h.store.threadItems(now: h.clock.now)

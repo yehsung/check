@@ -14,9 +14,12 @@ import Foundation
 //  ⑤ 본문은 사람이 쓴 문장 — 로그 금지.
 
 /// 지난 쪽을 붙인 직후 대화가 제자리를 지키게 하는 표(맥 `MessageOlderScrollAnchor` 와 같다).
+/// 〔12-06〕 붙일 때마다 번호가 오른다 — 붙이기 전 화면에 말이 없었어도(30일 목록 줄로만 아는 상대) 올린다. 화면은 이 번호로
+/// '사람이 위에서 불렀으면 그 말을 맨 위에 · 바닥을 보고 있었으면 바닥에'를 정한다(`MessagesConversationView`).
 package struct MessagesOlderScrollAnchor: Equatable, Sendable {
     package let serial: Int
-    package let messageID: String
+    /// 붙이기 직전 맨 위의 말. nil = 그때 말이 없었다.
+    package let messageID: String?
 }
 
 /// 대화 맨 위 줄의 모양(순수). nil = 줄이 없다(함수 없는 서버 · 로그인 전).
@@ -127,9 +130,7 @@ extension MessagesStore {
                 let more = page.hasMore && advanced
                 olderHasMore[peer] = more
                 if added > 0 {
-                    if let anchorID {
-                        olderScrollAnchor = MessagesOlderScrollAnchor(serial: (olderScrollAnchor?.serial ?? 0) + 1, messageID: anchorID)
-                    }
+                    olderScrollAnchor = MessagesOlderScrollAnchor(serial: (olderScrollAnchor?.serial ?? 0) + 1, messageID: anchorID)
                     return
                 }
                 if !more { return }

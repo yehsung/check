@@ -118,6 +118,33 @@ struct V1023ChatAutoLoadTests {
         h.expectNoForbiddenCalls()
     }
 
+    @Test("1:1 — 열 때 받은 첫 지난 쪽도 자리 표 번호를 올린다(머리가 짧을 때 · 머리가 비었을 때) — 화면이 바닥을 지키는 신호(12-06)")
+    func openTimePageBumpsAnchor() async throws {
+        let base = MessagesHarness.base
+        for headCount in [12, 0] {
+            let h = await MessagesHarness.make { server in
+                server.setRows((0..<headCount).map { .received("head-\($0)", from: Self.peer, body: "머리 \($0)", at: -3_000 + $0 * 10, unread: false) })
+                server.override("message_page") { request in
+                    guard request.bodyText.contains("\"p_limit\":50") else { return .json("[]") }
+                    return .json(Self.olderPage(from: 0, count: 28, base: base))
+                }
+            }
+            h.store.listDidAppear()
+            await h.settle()
+            let before = h.store.olderScrollAnchor?.serial ?? 0
+            let token = UUID()
+            h.store.conversationDidAppear(peerID: Self.peer, token: token)
+            await h.settle()
+            _ = await baseWaitUntil { !h.store.olderLoading && h.store.olderScrollAnchor != nil }
+            let anchor = h.store.olderScrollAnchor
+            #expect(anchor != nil && (anchor?.serial ?? 0) > before, "머리 \(headCount): 열 때 붙은 지난 쪽이 자리 표를 안 올렸다")
+            #expect(anchor?.messageID == (headCount == 0 ? nil : "head-0"), "머리 \(headCount): \(String(describing: anchor))")
+            #expect(h.store.conversationMessages(for: Self.peer).last?.id == (headCount == 0 ? "old-0" : "head-\(headCount - 1)"))
+            h.store.conversationDidDisappear(token: token)
+            h.tearDown()
+        }
+    }
+
     @Test("1:1 — 실패(500)면 저절로 다시 부르지 않고 [다시 시도]만 부른다")
     func directFailureNeedsTap() async {
         let base = MessagesHarness.base
@@ -257,6 +284,9 @@ struct V1023ChatAutoLoadTests {
         #expect(direct.contains("ifstore.olderRowState(for:peerID)==.loading{ChatOlderLoadingBadge()}"))
         #expect(direct.contains("if phase == .interacting".filter { !$0.isWhitespace }))
         #expect(!direct.contains("MessageNoticeText.olderButtonTitle"))
+        // 〔12-06〕 열 때 붙은 첫 지난 쪽 — 사람이 부른 게 아니면(pinnedID 없음) 바닥을 보던 사람은 바닥에 둔다.
+        #expect(direct.contains("ifletpinned=pinnedID{pinnedID=nilwithTransaction(transaction){proxy.scrollTo(pinned,anchor:.top)}}elseiffollow.isNearBottom{withTransaction(transaction){proxy.scrollTo(Self.bottomAnchorID,anchor:.bottom)}}"),
+                "열 때 붙은 지난 쪽이 바닥(최신)을 밀어 올린다")
     }
 }
 

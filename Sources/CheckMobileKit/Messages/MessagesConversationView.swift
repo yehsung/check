@@ -140,12 +140,19 @@ struct MessagesConversationView: View {
             // 예전처럼 **내용의** 맨 위 말을 맞추면 저절로 부르는 자리(맨 위에서 한 화면 안)에서 최대 한 화면이 튄다.
             // (12-05 UI 시험: `defaultScrollAnchor(.bottom, for: .sizeChanges)` · 늘어난 높이만큼 내리기 · `ScrollPosition` id 추적은 모두 20줄 넘게 튀었다.)
             .onChange(of: store.olderScrollAnchor) { _, anchor in
-                guard anchor != nil, let pinned = pinnedID else { return }
-                pinnedID = nil
+                guard anchor != nil else { return }
                 // 같은 갱신 안에서 바로 — 한 박자 미루면(`Task.yield`) 튄 자리가 한 장면 보였다가 돌아왔다(12-05 화면 녹화).
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
-                withTransaction(transaction) { proxy.scrollTo(pinned, anchor: .top) }
+                if let pinned = pinnedID {
+                    pinnedID = nil
+                    withTransaction(transaction) { proxy.scrollTo(pinned, anchor: .top) }
+                } else if follow.isNearBottom {
+                    // 〔12-06〕 대화를 열 때 받은 첫 지난 쪽(`loadOlderOnOpenIfShort`)이 위에 붙었다 — 바닥(최신)을 보던 사람은 바닥에 둔다.
+                    // 안 맞추면 스크롤 자리가 위에서 그대로라 붙은 만큼 예전 글 쪽으로 밀려 '돌아오면 예전 글만 보임'이 된다(강제 종료 팀장 인계 12-06).
+                    // 내용이 자라 멀어진 것은 '올림'이 아니라(`MessagesScrollFollow.measured`) 이때 `isNearBottom` 은 붙기 전 값 그대로다.
+                    withTransaction(transaction) { proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom) }
+                }
             }
             .onChange(of: items.last?.id) { _, _ in
                 // 찌르기 줄도 "마지막 줄"이다 — 내가 맥에서 찌른 줄이 들어오면 바닥을 따라간다(`MessagesConversationItem.isMine`).

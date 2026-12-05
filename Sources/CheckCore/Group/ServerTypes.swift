@@ -126,6 +126,8 @@ package struct RPCStatus: ServerWord {
     package static let unknownPlatform = Self(rawValue: "unknown_platform")
     // 대화방(§3-6)
     package static let invalidPhoto = Self(rawValue: "invalid_photo")
+    // 그룹 사진(그룹 사진 계약 §2-2 — `team_photo_begin` 만, `retry_after_seconds` 와 함께). 낱말 끝의 `d` 까지 서버 글자 그대로다.
+    package static let rateLimited = Self(rawValue: "rate_limited")
 
     package var isOK: Bool { self == .ok }
 }
@@ -160,6 +162,8 @@ package struct GroupRole: ServerWord {
     package static let member = Self(rawValue: "member")
 
     package var canEditGoal: Bool { self == .owner || self == .deputy }
+    /// 그룹 사진 바꾸기 · 지우기(그룹 사진 계약 §4). **`adminManaged` 를 보지 않는다**(#d_juIw4xHqPWH9) — 판정은 서버 `forbidden`.
+    package var canEditGroupPhoto: Bool { self == .owner || self == .deputy }
     package var canManageRequests: Bool { self == .owner || self == .deputy }
     package var canEditSettings: Bool { self == .owner }
 }

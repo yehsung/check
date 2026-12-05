@@ -108,9 +108,12 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
         package var personWork: Bool?
         /// 아바타 `<uid>/<무작위>.jpg` 경로 정책(G01 = server_bundle ≥ 1) 여부(◇41). 없거나 false 면 지금 경로.
         package var avatarFolder: Bool?
+        /// 그룹 사진 바꾸기(키 `team_photo` — 그룹 사진 계약 §2-5). 서버 값이 이미 `group 모드 ∧ server_bundle ≥ N ∧
+        /// app_config.team_photo_enabled` 다. **없거나 false 면 바꾸기 입구를 숨긴다**(보기는 이 값과 상관없다).
+        package var teamPhoto: Bool?
 
         package init(groupsUi: Bool? = nil, teamChat: Bool? = nil, globalRank: Bool? = nil, socialLogin: Bool? = nil,
-                     stakeFree: Bool? = nil, personWork: Bool? = nil, avatarFolder: Bool? = nil) {
+                     stakeFree: Bool? = nil, personWork: Bool? = nil, avatarFolder: Bool? = nil, teamPhoto: Bool? = nil) {
             self.groupsUi = groupsUi
             self.teamChat = teamChat
             self.globalRank = globalRank
@@ -118,6 +121,7 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             self.stakeFree = stakeFree
             self.personWork = personWork
             self.avatarFolder = avatarFolder
+            self.teamPhoto = teamPhoto
         }
     }
 
@@ -182,6 +186,8 @@ package struct GroupGates: Equatable, Sendable {
     package let personWorkKeys: Bool
     /// 아바타 새 경로(◇41 `features.avatar_folder`). 칸이 없으면 거짓(지금 경로).
     package let avatarFolder: Bool
+    /// 그룹 사진 바꾸기 입구(`features.team_photo`). 칸이 없으면 거짓 — 입구를 숨긴다(그룹장이 `not_enabled` 오류를 보지 않게).
+    package let teamPhoto: Bool
     /// G 전용 동작(빠른 문구만·확성기 그룹 고르기·순위 범위 인자·팀 없는 개인 근무) — 질문 Q13 답 전까지는 모드로 가른다.
     package var isGroupMode: Bool { mode.isGroup }
 
@@ -196,6 +202,7 @@ package struct GroupGates: Equatable, Sendable {
         stakeFree = features?.stakeFree ?? false
         personWorkKeys = features?.personWork ?? false
         avatarFolder = features?.avatarFolder ?? false
+        teamPhoto = features?.teamPhoto ?? false
     }
 
     package static let legacy = GroupGates(bootstrap: nil)

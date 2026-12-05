@@ -133,6 +133,7 @@ object GamesHubTags {
     const val RUMMY: String = "games.hub.rummy"
     const val REVERSI: String = "games.hub.reversi"
     const val CROSSY_DUEL: String = "games.hub.crossyDuel"
+    const val TUG: String = "games.hub.tug"
     const val ALKKAGI: String = "games.hub.alkkagi"
     const val MAHJONG: String = "games.hub.mahjong"
 }
@@ -175,6 +176,7 @@ fun GamesHubScreen(
             CrossyDuelCard(store, onOpen, Modifier.padding(top = 12.dp))
             AlkkagiCard(store, onOpen, Modifier.padding(top = 12.dp))
             MahjongCard(store, onOpen, Modifier.padding(top = 12.dp))
+            TugCard(store, onOpen, Modifier.padding(top = 12.dp))
             TodayRanks(store, art, onOpen, onOpenRankings)
             LiveMatches(facts, now)
         }
@@ -383,6 +385,25 @@ private fun CrossyDuelCard(store: GamesStore, onOpen: (GamesDestination) -> Unit
         if (blockedBy == null) CrossyDuelPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.crossyDuel) ?: "",
         GamesHubTags.CROSSY_DUEL, modifier, { GamesCrossyDuelTabThumbnail() },
     ) { onOpen(GamesDestination.CrossyDuel) }
+}
+
+/** 아잉 줄다리기 카드 — 아홉째 방향. 스토어가 없는 조립(떼어 내기 깃발 끔)에는 서지 않는다. */
+@Composable
+private fun TugCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
+    val tug = store.tug ?: return
+    val blockedBy = store.tugEntryBlock
+    val incoming = if (tug.duelsEnabled) tug.visibleInvites.size else 0
+    val chip = when {
+        blockedBy != null -> GamesBusyText.entryBlock(blockedBy)
+        store.hasLiveTugMatch -> GamesText.activeMatchChip
+        incoming > 0 -> "${com.yehsung.aingcheck.core.stores.tug.TugNoticeText.incomingHeading} $incoming"
+        else -> null
+    }
+    BoardGameCard(
+        com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title, com.yehsung.aingcheck.core.stores.tug.TugNoticeText.cardSubtitle, chip, null, blockedBy != null,
+        if (blockedBy == null) com.yehsung.aingcheck.core.stores.tug.TugNoticeText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.tug) ?: "",
+        GamesHubTags.TUG, modifier, { GamesTugTabThumbnail() },
+    ) { onOpen(GamesDestination.Tug) }
 }
 
 /** 1:1 알까기 카드(판 8 — iOS 1.0.18 `alkkagiCard`). 일곱째 방향. 스토어가 없는 조립에는 서지 않는다. */

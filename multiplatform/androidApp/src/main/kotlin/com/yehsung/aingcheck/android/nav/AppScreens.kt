@@ -191,6 +191,7 @@ object NavRequests {
                     GamesDestination.CrossyDuel -> Dest.CrossyDuel
                     GamesDestination.Alkkagi -> Dest.Alkkagi
                     GamesDestination.Mahjong -> Dest.Mahjong
+                    GamesDestination.Tug -> Dest.Tug
                     is GamesDestination.MiniGame -> RouteTargets.miniGame(d.kind)?.let { Dest.MiniGame(it.raw) }
                 }
                 dest?.let { nav.navigate(it) { launchSingleTop = true } }

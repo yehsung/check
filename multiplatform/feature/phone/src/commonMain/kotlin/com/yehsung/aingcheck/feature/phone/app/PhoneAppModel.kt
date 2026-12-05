@@ -162,6 +162,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
     /** 아잉 마작(판 8 — 아이폰 1.0.18 맞추기). 떼어 내기 깃발(`AppConfig.mahjongEnabled`)이 꺼지면 null. */
     val mahjong: com.yehsung.aingcheck.core.stores.mahjong.MahjongStore?
+
+    /** 아잉 줄다리기. 떼어 내기 깃발(`AppConfig.tugEnabled`)이 꺼지면 null. */
+    val tug: com.yehsung.aingcheck.core.stores.tug.TugStore?
     val characters: AppUserCharacterStore
     val push: PhonePushCoordinator
 
@@ -341,6 +344,25 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 override fun realtimeDidJoin() = store.requestSync()
             }
         }
+        // 아잉 줄다리기 — 호스트는 위와 같은 하나(루비 미러 · 판돈 깃발 문). 판은 서버 권위 · 프레임(상대 막대)은 표시용.
+        tug = if (env.appConfig.tugEnabled) {
+            com.yehsung.aingcheck.core.stores.tug.TugStore(gomokuHost, scope, clock = { env.clock.now() })
+        } else {
+            null
+        }
+        tug?.let { store ->
+            // 판 표시 프레임(상대 누른 기록). 킬스위치(`check.realtimeEnabled`)는 처음 필요할 때 한 번만 읽는다(길건너와 같은 꼴).
+            val makeSocket = env.frameSocketFactory
+            store.makeFrameChannel = {
+                if (makeSocket == null || !RealtimeFeature.isEnabled(env.prefs.getBoolean(RealtimeFeature.defaultsKey), emptyMap())) null
+                else makeSocket()?.let { com.yehsung.aingcheck.core.stores.tug.SocketTugFrameChannel(it) }
+            }
+            // 실시간 'tug' 초인종을 받을 자리. 빠지면 받은 신청이 다음 허브 진입(30초 스로틀)까지 안 서고 판 시작을 늦게 안다.
+            realtime.tug = object : RealtimeSignalReceiver {
+                override fun handleSignal() = store.handleSignal()
+                override fun realtimeDidJoin() = store.realtimeDidJoin()
+            }
+        }
         characters = AppUserCharacterStore(context, scope, env.knownCharacterIDs)
         context.gomoku = gomoku
         context.chess = chess
@@ -349,6 +371,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         context.reversi = reversi
         context.crossyDuel = crossyDuel
         context.alkkagi = alkkagi
+        context.tug = tug
         // 1:1 대기방(판 9 · 아이폰 1.0.19 — 맥 0.3.83 과 같은 코어 스토어 · 서버 duel-rooms). 방에서 선 판은 이 기기가 연 판이다 —
         // 방장(숨이 '시작됨')과 참가자(참가 ok) 모두 그 게임 스토어가 받아(adoptRoomMatch) 원래 길로 판 화면을 연다. 문(서버 duel__capable 의
         // android 갈래)이 닫혀 있으면 로비에 절이 없다.
@@ -473,6 +496,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 val hidden = ids.mapNotNull { com.yehsung.aingcheck.core.wire.SwiftUUID.parse(it) }.toSet()
                 if (store.hiddenPeerIDs != hidden) store.setHiddenPeers(hidden)
             }
+            tug?.let { store ->
+                val hidden = ids.map { it.lowercase() }.toSet()
+                if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
+            }
         }
         // 메시지 탭이 실시간 신호를 받는 자리(Swift 는 MessagesStore.init 이 등록했다 — Kotlin 은 조립이 잇는다). `.drain` 은 take_pokes 가 아니라
         // 이 조회다(C§4 #15).
@@ -492,6 +519,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         alkkagi?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_ALKKAGI) }
         // 아잉 마작 — 서버 `daily_mahjong` 의 game 값. 코어는 루비 판이 끝났을 때만 부른다(연습판 · 무효 판 제외).
         mahjong?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_MAHJONG) }
+        // 아잉 줄다리기 — 서버 `daily_tug` 의 game 값. 코어는 사람 판이 끝났을 때만 부른다(연습판은 서버가 안 센다).
+        tug?.onMatchFinished = { me.refreshAchievementsAfterGameResult(GAME_TUG) }
 
         session.onSignedIn = { sessionDidSignIn() }
         session.onSignedOut = { sessionDidSignOut() }
@@ -756,6 +785,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         context.duelRooms?.reset()
         // 아잉 마작도 같은 사슬이다 — 연습판 봇 · 깨우기 · 폴링이 살아 있으면 다음 사람 화면에 앞 계정의 방 · 판이 남는다.
         mahjong?.reset()
+        // 아잉 줄다리기도 같은 사슬이다 — 판 루프 · 보고 · 프레임 소켓이 살아 있으면 로그아웃한 사람의 판에 새 계정 토큰으로 보고가 나간다.
+        tug?.reset()
         ruby.rubyBalance = null
         router.reset()
         widgets.forgetCurrent()
@@ -828,5 +859,6 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         const val GAME_CROSSY_DUEL: String = "crossy_duel"
         const val GAME_ALKKAGI: String = "alkkagi"
         const val GAME_MAHJONG: String = "mahjong"
+        const val GAME_TUG: String = "tug"
     }
 }

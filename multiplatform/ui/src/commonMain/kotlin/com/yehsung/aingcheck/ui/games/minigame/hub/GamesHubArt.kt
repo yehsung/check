@@ -367,6 +367,20 @@ fun GamesAlkkagiTabThumbnail(modifier: Modifier = Modifier, side: Dp = 60.dp) = 
     drawStone(Offset(size.width * 0.95f, size.height * 0.14f), r, false)
 }
 
+/** 아잉 줄다리기 썸네일 60 — 저녁 하늘 바닥 위 줄 하나 · 가운데 분홍 리본 · 양 끝 두 아잉이(나 보라 · 상대 주황). 맥 판 그림과 같은 색. */
+@Composable
+fun GamesTugTabThumbnail(modifier: Modifier = Modifier, side: Dp = 60.dp) = Thumbnail(side, modifier) {
+    drawRect(gamesHex(0x1F2430))
+    val ground = size.height * 0.74f
+    drawRect(gamesHex(0x3B4052), Offset(0f, ground), Size(size.width, size.height - ground))
+    val ropeY = size.height * 0.52f
+    drawLine(gamesHex(0xD9B37A), Offset(size.width * 0.16f, ropeY), Offset(size.width * 0.84f, ropeY), 3f * density)
+    drawRoundRect(gamesHex(0xFF5C8F), Offset(size.width * 0.44f, ropeY - size.height * 0.1f), Size(size.width * 0.08f, size.height * 0.2f), CornerRadius(1.5f * density))
+    val r = size.width * 0.13f
+    drawCircle(gamesHex(0xBAA3FF), r, Offset(size.width * 0.15f, ropeY - r * 0.2f))
+    drawCircle(gamesHex(0xFFC978), r, Offset(size.width * 0.85f, ropeY - r * 0.2f))
+}
+
 /** 아잉 마작 썸네일 — 청록 펠트 위에 패 셋(뒷면 하나 · 앞면 둘). 글자 없이 몸체 · 통 · 삭 모양만. */
 @Composable
 fun GamesMahjongTabThumbnail(modifier: Modifier = Modifier, side: Dp = 60.dp) = Thumbnail(side, modifier) {

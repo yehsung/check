@@ -1,0 +1,52 @@
+{
+  "state": {
+    "accepted_at_ms": 1795653954071,
+    "beats": 41,
+    "countdown_ms": 3000,
+    "duration_ms": 20000,
+    "end_at_ms": null,
+    "end_reason": null,
+    "final": null,
+    "finished_at_ms": null,
+    "frames": {
+      "on": true,
+      "topic": "tug:aaaaaaaa-0000-4000-8000-000000000001"
+    },
+    "grace_end_ms": null,
+    "line": 15,
+    "match_id": "aaaaaaaa-0000-4000-8000-000000000001",
+    "me": {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자1",
+      "extras": [],
+      "hits": [],
+      "id": "00000000-0000-4000-8000-000000000001",
+      "last_seen_ms": 1795653954073,
+      "ready": true,
+      "seq": 1
+    },
+    "my_device": null,
+    "opponent": {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자2",
+      "extras": [],
+      "hits": [],
+      "id": "00000000-0000-4000-8000-000000000002",
+      "last_seen_ms": null,
+      "ready": false,
+      "seq": 0
+    },
+    "ready_deadline_ms": 1795653984071,
+    "report_ms": 1000,
+    "result": null,
+    "ruby_balance": 25,
+    "server_now_ms": 1795653954073,
+    "stake": 3,
+    "start_at_ms": null,
+    "status": "active",
+    "winner": null
+  },
+  "status": "ok"
+}

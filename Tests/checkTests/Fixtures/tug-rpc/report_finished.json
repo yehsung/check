@@ -1,0 +1,96 @@
+{
+  "state": {
+    "accepted_at_ms": 1795653938076,
+    "beats": 41,
+    "countdown_ms": 3000,
+    "duration_ms": 20000,
+    "end_at_ms": 1795653962076,
+    "end_reason": "pull",
+    "final": {
+      "decided_beat": 7,
+      "pos": 16
+    },
+    "finished_at_ms": 1795653954078,
+    "frames": null,
+    "grace_end_ms": 1795653965076,
+    "line": 15,
+    "match_id": "aaaaaaaa-0000-4000-8000-000000000001",
+    "me": {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자1",
+      "extras": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "hits": [
+        0,
+        20,
+        -30,
+        55,
+        0,
+        5,
+        10,
+        0,
+        0,
+        0
+      ],
+      "id": "00000000-0000-4000-8000-000000000001",
+      "last_seen_ms": 1795653954077,
+      "ready": true,
+      "seq": 3
+    },
+    "my_device": null,
+    "opponent": {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자2",
+      "extras": [
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "hits": [
+        40,
+        null,
+        -90,
+        150,
+        10,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "id": "00000000-0000-4000-8000-000000000002",
+      "last_seen_ms": 1795653954076,
+      "ready": true,
+      "seq": 3
+    },
+    "ready_deadline_ms": 1795653968076,
+    "report_ms": 1000,
+    "result": "challenger_win",
+    "ruby_balance": 31,
+    "server_now_ms": 1795653954078,
+    "stake": 3,
+    "start_at_ms": 1795653942076,
+    "status": "finished",
+    "winner": "00000000-0000-4000-8000-000000000001"
+  },
+  "status": "ok"
+}

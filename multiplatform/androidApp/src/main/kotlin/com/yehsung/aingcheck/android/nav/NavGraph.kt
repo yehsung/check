@@ -334,6 +334,7 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.CrossyDuel> { CrossyDuelPlaceholder() }
         shellScreen<Dest.Alkkagi> { AlkkagiPlaceholder() }
         shellScreen<Dest.Mahjong> { MahjongPlaceholder() }
+        shellScreen<Dest.Tug> { com.yehsung.aingcheck.android.screens.games.TugPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
 
@@ -452,6 +453,9 @@ private fun NavGraphBuilder.gamesGraph(
     }
     shellScreen<Dest.Mahjong> {
         MahjongRoute(store = p.games, myName = p.me.displayName, myCharacter = p.me.equippedServerID, onBack = { nav.popBackStack() })
+    }
+    shellScreen<Dest.Tug> {
+        com.yehsung.aingcheck.android.screens.games.tug.TugRoute(store = p.games, myUserID = p.session.userID, onBack = { nav.popBackStack() })
     }
     shellScreen<Dest.CrossyDuel> {
         CrossyDuelRoute(

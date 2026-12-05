@@ -119,6 +119,9 @@ interface GamesContext : GamesMiniGameContext {
 
     /** 아잉 마작(판 8). 떼어 내기 깃발(`AppConfig.mahjongEnabled`)이 꺼지면 null. */
     val mahjong: com.yehsung.aingcheck.core.stores.mahjong.MahjongStore? get() = null
+
+    /** 아잉 줄다리기. 폰 조립이 넣는다(기본 null — Windows · 시험 조립은 없는 것처럼 돈다). */
+    val tug: com.yehsung.aingcheck.core.stores.tug.TugStore? get() = null
     val gomoku: GamesGomokuLink
     val chess: GamesBoardGameLink
     val router: GamesRouter

@@ -44,12 +44,16 @@ class SfSymbolCoverageTest {
             "대응표에 빠진 SF 기호 ${missing.size}개(아이콘이면 SfSymbols 에, 기호가 아니면 SfSymbolScan.NOT_SYMBOLS 에):\n" +
                 missing.sorted().joinToString("\n") { "$it  ← ${used.getValue(it).first()}" },
         )
-        val orphan = SfSymbols.toAppIcon.keys - used.keys - SfSymbols.desktopOnly
+        val orphan = SfSymbols.toAppIcon.keys - used.keys - SfSymbols.desktopOnly - SfSymbols.pendingSwift
         assertTrue(orphan.isEmpty(), "Swift 가 더는 쓰지 않는 대응(고아): ${orphan.sorted()}")
         // 데스크톱 전용 이름은 대응표에 있어야 하고, Swift 가 쓰기 시작하면 보통 대응으로 돌린다(목록이 낡지 않게).
         assertTrue(SfSymbols.toAppIcon.keys.containsAll(SfSymbols.desktopOnly), "데스크톱 전용 이름이 대응표에 없다: ${SfSymbols.desktopOnly - SfSymbols.toAppIcon.keys}")
         val nowInSwift = SfSymbols.desktopOnly.intersect(used.keys)
         assertTrue(nowInSwift.isEmpty(), "Swift 가 쓰기 시작한 데스크톱 전용 이름 — SfSymbols.desktopOnly 에서 지운다: $nowInSwift")
+        // 게임 가지를 합쳐 Swift 가 쓰기 시작한 이름은 '아직 Swift 에 없음' 목록에서 지운다(그 뒤로는 보통 대응이다).
+        assertTrue(SfSymbols.toAppIcon.keys.containsAll(SfSymbols.pendingSwift), "Swift 대기 이름이 대응표에 없다: ${SfSymbols.pendingSwift - SfSymbols.toAppIcon.keys}")
+        val pendingNowInSwift = SfSymbols.pendingSwift.intersect(used.keys)
+        assertTrue(pendingNowInSwift.isEmpty(), "Swift 가 쓰기 시작한 대기 이름 — SfSymbols.pendingSwift 에서 지운다: $pendingNowInSwift")
         val shadowing = SfSymbolScan.NOT_SYMBOLS.intersect(SfSymbols.toAppIcon.keys)
         assertTrue(shadowing.isEmpty(), "기호가 아닌 글자 목록이 대응표 이름을 가린다: ${shadowing.sorted()}")
         val staleIndirect = SfSymbolScan.INDIRECT.filter { name -> sources.none { (_, code) -> code.contains("\"$name\"") } }

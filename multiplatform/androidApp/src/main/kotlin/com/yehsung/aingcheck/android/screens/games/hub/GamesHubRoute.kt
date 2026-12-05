@@ -37,6 +37,7 @@ object GamesRoutes {
         GamesDestination.CrossyDuel -> Dest.CrossyDuel
         GamesDestination.Alkkagi -> Dest.Alkkagi
         GamesDestination.Mahjong -> Dest.Mahjong
+        GamesDestination.Tug -> Dest.Tug
     }
 
     /**

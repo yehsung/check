@@ -144,7 +144,10 @@ object ChessPhoneText {
         crossyDuel("crossyDuel"),
 
         /** 1:1 알까기 · 아잉 마작(판 8 — iOS 1.0.18). 마작은 방에 앉아 시작을 기다리는 동안도 이 판이다. */
-        alkkagi("alkkagi"), mahjong("mahjong");
+        alkkagi("alkkagi"), mahjong("mahjong"),
+
+        /** 아잉 줄다리기(맥 feat/aing-tug · 대표 #d_xuZ8pQuBpRUh). 이름 글자는 코어 `TugNoticeText.title` 한 곳. */
+        tug("tug");
 
         /** 게임 이름("오목" · "체스" · "1:1 테트리스"). */
         val gameName: String
@@ -157,6 +160,7 @@ object ChessPhoneText {
                 crossyDuel -> com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.gameName
                 alkkagi -> "1:1 알까기"
                 mahjong -> "아잉 마작"
+                tug -> com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title
             }
 
         /** 진행 중인 판을 가리키는 말. 모두 받침으로 끝나므로 뒤에 "이" 를 붙인다. */
@@ -170,6 +174,7 @@ object ChessPhoneText {
                 crossyDuel -> "${com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.gameName} 대결"
                 alkkagi -> "$gameName 판"
                 mahjong -> "$gameName 판"
+                tug -> "$gameName 대결"
             }
     }
 
@@ -178,7 +183,7 @@ object ChessPhoneText {
         // 아잉 뒤집기도 돌을 **둔다**(iOS 1.0.17 · 맥 `ReversiText` 의 "두기" 낱말과 같다).
         BusyGame.gomoku, BusyGame.chess, BusyGame.reversi -> "${playing.gameName}${objectParticle(playing.gameName)} 두는 중이에요"
         // 1:1 길건너 · 1:1 알까기도 '둔다'가 아니라 겨룬다(iOS 1.0.18 — 테트리스와 같은 말).
-        BusyGame.tetris, BusyGame.crossyDuel, BusyGame.alkkagi -> "${playing.gameName} 대결 중이에요"
+        BusyGame.tetris, BusyGame.crossyDuel, BusyGame.alkkagi, BusyGame.tug -> "${playing.gameName} 대결 중이에요"
         // 타일 게임이라 '둔다'가 아니다(아잉 마작도 같은 말 — iOS 1.0.18).
         BusyGame.rummy -> "${playing.gameName} 하는 중이에요"
         BusyGame.mahjong -> "${playing.gameName}${objectParticle(playing.gameName)} 하는 중이에요"

@@ -503,7 +503,8 @@ private fun ConversationList(
     }
 
     Box(modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        // 〔판 13〕 키보드가 올라와 있을 때 목록을 아래로 끌거나 빈 곳을 누르면 내린다(ChatKeyboardDismiss — 그룹 대화방과 같은 손짓).
+        LazyColumn(Modifier.fillMaxSize().then(rememberChatKeyboardDismiss()), state = listState, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Bottom)) {
             items(items.asReversed(), key = { it.id }) { item ->
                 when (item) {

@@ -12,6 +12,7 @@
 // '아잉이 기쁨' 글자 말풍선. 이모티콘 말풍선도 묶음 · 시각 규칙을 그대로 탄다.
 package com.yehsung.aingcheck.ui.screens.groupchat
 
+import com.yehsung.aingcheck.ui.screens.messages.rememberChatKeyboardDismiss
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
@@ -441,8 +442,9 @@ private fun RoomList(
             if (MessagesOlderAutoLoad.shouldLoad(it, autoLoads, store.rows(teamID).size)) store.loadOlder(teamID)
         }
     }
+    // 〔판 13〕 키보드가 올라와 있을 때 목록을 아래로 끌거나 빈 곳을 누르면 내린다(ChatKeyboardDismiss — 1:1 대화와 같은 손짓).
     LazyColumn(
-        modifier.fillMaxSize(),
+        modifier.fillMaxSize().then(rememberChatKeyboardDismiss()),
         state = listState,
         reverseLayout = true,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),

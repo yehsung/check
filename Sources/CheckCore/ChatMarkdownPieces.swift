@@ -53,9 +53,10 @@ package enum ChatMarkdownPieces {
     }
 
     /// 본문 → 그릴 조각들. **이모티콘 폴백은 부르는 쪽이 먼저 거친다**(`AingStickerText.preview` → 여기).
-    package static func pieces(_ body: String) -> [ChatMarkdownPiece] {
+    /// `format` = 꾸밈 폭(그룹 대화방 스위치 꺼짐이면 `.linksOnly` — `ChatMarkdownFormat`).
+    package static func pieces(_ body: String, format: ChatMarkdownFormat = .full) -> [ChatMarkdownPiece] {
         var out: [ChatMarkdownPiece] = []
-        for (index, line) in ChatMarkdown.parse(body).enumerated() {
+        for (index, line) in ChatMarkdown.parse(body, format: format).enumerated() {
             if index > 0 {
                 out.append(ChatMarkdownPiece(kind: .lineBreak, text: "\n", line: .paragraph, isBold: false, link: nil))
             }

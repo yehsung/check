@@ -32,6 +32,16 @@ import Foundation
 //     `#해시태그` · `- 항목` · `> 인용` 은 그대로 글자다. 홑 `*` · `_` · `~` · `` ` `` · `>` · `-` 는 아예 기호가 아니고,
 //     제목 `#` 은 뒤에 공백을 요구한다. `**` 만 단어 안에서도 켜진다 — `이건**중요**해`(`ChatInlineParser.boldClose`).
 
+/// 〔12-06 · 대표 #d_CJxxRfAyalfw "세 기기 새 판이 다 나온 날 한꺼번에 켜기"〕 무엇까지 꾸미는가.
+/// 그룹 대화방은 글 고르기 · 복사 · 링크를 새 판부터 바로 켜고, 굵게 · 제목만 서버 스위치(`app_bootstrap.features.chat_group_format`)로
+/// 세 기기가 같은 날 켠다(계약 `.claude/chat-asks-1206/server/MARKDOWN-SWITCH-contract.md`). 1:1 은 늘 `.full` 이다.
+package enum ChatMarkdownFormat: Equatable, Sendable {
+    /// 제목 · 굵게 · 링크(지금 1:1 규칙 그대로).
+    case full
+    /// 링크만 — `# ` 줄 머리 · `**` 는 **글자 그대로** 둔다(스위치 꺼짐). 링크 규칙(http·https 만 · 호스트 꼬리표)은 `.full` 과 같다.
+    case linksOnly
+}
+
 /// 한 줄의 종류. **원문 한 줄 = 하나다**(규약 ②).
 package enum ChatMarkdownLineKind: Equatable, Sendable {
     case paragraph
@@ -78,16 +88,17 @@ package enum ChatMarkdown {
     ///
     /// 빈 말풍선은 생기지 않는다: 공백 아닌 글자가 있는 줄은 해석 글자도 비지 않는다(제목은 기호 뒤 내용을 요구하고,
     /// `**` 짝은 한 글자 이상을 감싸고, 링크는 빈 글을 받지 않는다 — 무작위 시험이 잰다).
-    package static func parse(_ body: String) -> [ChatMarkdownLine] {
-        body.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { line(String($0)) }
+    /// `format` 이 `.linksOnly` 면 제목 · 굵게를 보지 않는다(줄은 모두 본문 · `**` 는 글자) — 링크만 받는다.
+    package static func parse(_ body: String, format: ChatMarkdownFormat = .full) -> [ChatMarkdownLine] {
+        body.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { line(String($0), format: format) }
     }
 
     /// 한 줄. 줄 머리 `#` 은 **뒤에 공백이 있어야** 제목이다(규약 ④ — `#해시태그`).
-    static func line(_ row: String) -> ChatMarkdownLine {
+    static func line(_ row: String, format: ChatMarkdownFormat = .full) -> ChatMarkdownLine {
         if row.allSatisfy(\.isWhitespace) { return ChatMarkdownLine(kind: .blank) }
         let chars = Array(row)
-        let parser = ChatInlineParser(chars: chars)
-        let hashes = chars.prefix(while: { $0 == "#" }).count
+        let parser = ChatInlineParser(chars: chars, allowsBold: format == .full)
+        let hashes = format == .full ? chars.prefix(while: { $0 == "#" }).count : 0
         if (1...6).contains(hashes), let start = contentStart(chars, after: hashes) {
             return ChatMarkdownLine(kind: .heading(level: hashes), spans: parser.spans(start..<chars.count))
         }
@@ -214,6 +225,8 @@ package enum ChatMarkdown {
 /// 예전엔 `**a [글](https://x.com/**) b**` 의 닫는 짝을 주소 안에서 찾아 주소가 `https://x.com/` 으로 바뀌었다).
 struct ChatInlineParser {
     let chars: [Character]
+    /// `**굵게**` 를 받는가. `.linksOnly`(그룹 대화방 스위치 꺼짐)면 false — `**` 는 글자다.
+    var allowsBold = true
 
     func spans(
         _ range: Range<Int>,
@@ -258,7 +271,7 @@ struct ChatInlineParser {
                 continue
             }
 
-            if char == "*", let close = boldClose(openAt: index, end: end, allowsLinks: allowsLinks) {
+            if allowsBold, char == "*", let close = boldClose(openAt: index, end: end, allowsLinks: allowsLinks) {
                 flush()
                 out += spans(index + 2..<close, isBold: true, link: link, allowsLinks: allowsLinks)
                 index = close + 2

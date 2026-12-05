@@ -376,27 +376,21 @@ struct CheckMessageView: View {
     private var header: some View {
         HStack(spacing: 8) {
             IconButton(icon: "chevron.left", help: "뒤로", action: onBack)
-            if hasPeer {
-                CheckAvatarView(name: peerName, userID: store.selectedMessagePeerID, avatarURL: store.selectedMessagePeerAvatarURL, size: 22)
-            }
-            // 이름 아래 상대의 상태메시지 한 줄(v0.3.51). **머리 높이를 늘리지 않는다**: 맥의 subheadline(11pt) 한 줄 +
-            // caption2(10pt) 한 줄이 [뒤로] 버튼(27pt) 높이 안에 든다 — 이 패널의 최악 크롬 여유는 12pt 뿐이라(위 부등식 ②)
-            // 머리가 자라면 그만큼 푸터가 잘린다. V0351 이 상태 유무로 패널 높이가 같은지를 그려서 되묻는다.
-            VStack(alignment: .leading, spacing: 0) {
-                Text(hasPeer ? peerName : "메시지")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if hasPeer, let status = store.selectedMessagePeerStatusMessage {
-                    Text(status)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .checkTooltip(status)
-                        .accessibilityLabel("상태메시지: \(status)")
+            // 얼굴 + 이름 · 상태 줄을 누르면 사람 프로필 카드(2026-12-05 인계 3-5). 탈퇴한 상대는 단추가 아니다.
+            // 같은 간격(8)의 HStack 으로 감싸 자리 · 높이가 그대로다(머리 높이를 늘리지 않는다 — V0351).
+            if let peer = store.selectedMessagePeerID, hasPeer, store.messagePeerReadOnlyBlock(peer) != .peerDeleted {
+                Button {
+                    store.openPersonProfile(
+                        userID: peer, at: .messageHeader(peerID: peer),
+                        seed: PersonProfileSeed(name: store.selectedMessagePeerName, avatarURL: store.selectedMessagePeerAvatarURL)
+                    )
+                } label: {
+                    peerIdentity.contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint(PersonProfileCopy.openProfile(peerName))
+            } else {
+                peerIdentity
             }
             // 상대가 집중 중이면 이름 옆 칩 하나(2026-11-03 · 대표 요청 5). 콕찌르기 행의 '집중' 칩과 같은 색이다.
             // **머리 높이를 늘리지 않는다**: caption2 한 줄(≈14pt)이 [뒤로](27pt) 높이 안이다. 폭은 이름이 양보한다(이름은 줄임표로 잘린다).
@@ -420,6 +414,33 @@ struct CheckMessageView: View {
                     case .report: store.openReport(target, surface: .message)
                     case .block: store.openBlockConfirm(target, surface: .message)
                     }
+                }
+            }
+        }
+    }
+
+    /// 상대 얼굴 + 이름 · 상태 줄(1:1 머리). 이름 아래 상대의 상태메시지 한 줄(v0.3.51). **머리 높이를 늘리지 않는다**: 맥의
+    /// subheadline(11pt) 한 줄 + caption2(10pt) 한 줄이 [뒤로] 버튼(27pt) 높이 안에 든다 — 이 패널의 최악 크롬 여유는 12pt 뿐이라
+    /// (위 부등식 ②) 머리가 자라면 그만큼 푸터가 잘린다. V0351 이 상태 유무로 패널 높이가 같은지를 그려서 되묻는다.
+    private var peerIdentity: some View {
+        HStack(spacing: 8) {
+            if hasPeer {
+                CheckAvatarView(name: peerName, userID: store.selectedMessagePeerID, avatarURL: store.selectedMessagePeerAvatarURL, size: 22)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(hasPeer ? peerName : "메시지")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if hasPeer, let status = store.selectedMessagePeerStatusMessage {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .checkTooltip(status)
+                        .accessibilityLabel("상태메시지: \(status)")
                 }
             }
         }

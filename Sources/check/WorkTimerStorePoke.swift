@@ -144,6 +144,9 @@ extension WorkTimerStore {
             // (`PokePanelOrder`) — 안 읽음은 이력 박자마다 바뀌는데, 그때마다 저장 순서를 다시 세우지 않는다.
             let entries = rows.toPokeDirectoryEntries().sortedForPokeDisplay(unreadPeerIDs: [], workKnown: true)
             if pokeDirectory != entries { pokeDirectory = entries }
+            // 함께 든 그룹(사람 프로필 카드 — 2026-12-05). 칸이 없는 옛 서버 · legacy 는 nil(모름)을 그대로 담는다(인계 2-2).
+            let teamIDs = Dictionary(rows.map { ($0.userId, $0.teamIds) }, uniquingKeysWith: { first, _ in first })
+            if pokeDirectoryTeamIDs != teamIDs { pokeDirectoryTeamIDs = teamIDs }
             if !pokeDirectoryLoaded { pokeDirectoryLoaded = true }
             // 지난 쿨타임 엔트리 정리(만료분 제거). displayNow 가 아니라 지금 시각 기준으로 판정한다.
             let now = Date()

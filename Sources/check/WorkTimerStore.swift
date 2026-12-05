@@ -421,6 +421,8 @@ final class WorkTimerStore {
             // 그 자리를 새 버전 안내 같은 다음 순위 배너가 쓴다. 아직 그려지지 못한 배너(더 급한 배너에 밀린
             // 경우)는 키가 소비되지 않아 다음 오픈에서 다시 올라온다.
             if showsRetroBanner { showsRetroBanner = false }
+            // 사람 프로필 카드(2026-12-05)는 '이번 팝오버의 덮개'다 — 다시 열었을 때 낡은 카드가 서지 않게 닫는다(인계 6-9).
+            closePersonProfile()
             // 받기 연출(v0.3.58)은 **그 순간**의 것이다 — 남겨 두면 다시 열 때 새로 그려진 줄이 지난 "+50"을 또 띄운다.
             // 받기 실패 문장도 그 순간의 것이다(다시 열면 화면이 새로 묻는다).
             clearMissionClaimBursts()
@@ -1691,6 +1693,15 @@ final class WorkTimerStore {
     /// 그 제약을 안 만났을 뿐이다). **그 둘 말고 어디서도 대입하지 마라** — 진입 맥락을 바깥에서 바꾸면
     /// [뒤로]가 사용자가 지나온 적 없는 화면으로 간다.
     var messagePanelOrigin: MessagePanelOrigin = .poke
+    /// 사람 프로필 카드(2026-12-05 — 팝업 안 덮개, `WorkTimerStorePersonProfile`). **패널이 아니다** — 높이를 바꾸지 않는
+    /// 덧그림이라 `is…Visible = false` 깃발로 짓지 않는다(패널 깃발 시험 `everyPanelFlagIsCountedInTheTokenRowGate`).
+    /// 화면은 `visiblePersonProfile`(연 화면 열쇠 == 지금 열쇠)로만 그린다.
+    var personProfile: PersonProfileState?
+    /// 카드를 여는 순번(늦게 온 보드 · 순위 · 목록 응답이 다음 카드에 붙지 않게).
+    @ObservationIgnored var personProfileSerial = 0
+    /// 목록(`app_user_directory`)의 `team_ids` — 사람 → 함께 든 그룹(nil = 모름). CheckCore 의 `PokeDirectoryEntry` 에 칸을 더하면
+    /// 폰이 같이 쓰는 모델이 바뀌므로 맥 스토어에만 둔다(인계 2-2). `performLoadPokeDirectory` 가 채운다.
+    var pokeDirectoryTeamIDs: [String: [String]?] = [:]
     /// 최근 12시간 이력(오래된 것 → 최신). **사람이 쓴 문장이다. 로그로 흘리지 마라.**
     var messageHistory: [MessageHistoryEntry] = []
     /// 한 번이라도 성공적으로 받았는가(빈 이력과 로드 전을 가른다 — 제보 목록과 같은 3플래그 규약).
@@ -3955,6 +3966,9 @@ enum UltraPanelOrigin: Equatable, Sendable {
 enum MessagePanelOrigin: Equatable, Sendable {
     case poke
     case overlay
+    /// 사람 프로필 카드의 [메시지 보내기](2026-12-05). [뒤로]가 카드를 연 화면으로 간다 — 콕 목록은 `closeMessagePanel` 이
+    /// 깃발 한 줄로, 그룹 설정 · 대화방은 [뒤로] 전용 `backFromMessagePanel` 이 되살린다(인계 4-1).
+    case profile(PersonProfileReturn)
 }
 
 extension MilestoneTracker {
@@ -4434,6 +4448,9 @@ extension WorkTimerStore {
         //   진입 맥락도 함께 되돌린다: 남겨 두면 다음 계정의 [뒤로]가 앞 사람 맥락의 화면으로 간다.
         isMessagePanelVisible = false
         messagePanelOrigin = .poke
+        // 사람 프로필 카드(2026-12-05)도 계정의 것이다 — 다른 그룹 보드 · 순위 · 목록의 함께 든 그룹까지 걷는다(인계 6-10).
+        personProfile = nil
+        pokeDirectoryTeamIDs = [:]
         messageHistory = []
         messageHistoryLoaded = false
         messageHistoryLoading = false

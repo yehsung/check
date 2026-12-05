@@ -12,7 +12,7 @@ import Foundation
 // MARK: - 화면 갈래
 
 /// 그룹 화면의 쪽. 설정은 언제나 **고른 그룹**의 것이다(다른 그룹 설정은 그 그룹을 고른 뒤 — 명단 · 역할이 고른 그룹 것뿐이라서).
-enum GroupPanelPage: Equatable {
+enum GroupPanelPage: Equatable, Sendable {
     /// 내 그룹 · 기다리는 요청 · (찾기 | 코드 | 만들기).
     case hub(GroupHubMode)
     /// 고른 그룹 설정(내 설정 · 초대 · 받은 요청 · 관리 · 그룹원 · 나가기).
@@ -327,6 +327,26 @@ extension WorkTimerStore {
         let frozenAt = min(now, groupState.board?.now?.date ?? now)
         let weekOpen = max(0, Int(frozenAt.timeIntervalSince(max(since, TeamWeeklyGoal.koreanWeekStart(for: frozenAt)))))
         return member.weeklyDurationSeconds + weekOpen
+    }
+
+    /// 오늘(KST) 근무 초 — 사람 프로필 카드의 '오늘' 타일(2026-12-05, 인계 2-4). 코어 `liveTodayDurationSeconds` 를 쓰지 않는다:
+    /// 자정을 넘긴 세션을 시작부터 통째로 더하고, 보드 줄은 `updatedAt` 이 비어 '연결 끊김'에서도 멈추지 않는다.
+    /// 닫힌 몫은 보드를 받은 시각이 오늘일 때만 쓰고, 열린 몫은 오늘 0시부터 센다. 오래된 신호면 보드 시각에 멈춘다.
+    /// 폰 `NowTimeMath.todaySeconds` 와 같은 식이다(`PersonProfileRules.todaySeconds`).
+    func displayTodaySeconds(of member: TeamMemberStatus, now: Date) -> Int {
+        let working = member.status == .working
+        let openSince = working ? member.currentSessionStartedAt : nil
+        let boardNow = groupState.board?.now?.date
+        if let overlay = groupRowOverlay(for: member.id) {
+            let frozen = overlay.stale && working ? min(now, boardNow ?? now) : nil
+            return PersonProfileRules.todaySeconds(closedToday: member.todayDurationSeconds, fetchedAt: boardNow ?? lastTeamStatusAt,
+                                                   openSince: openSince, openEnd: frozen, now: now)
+        }
+        // 그룹 화면 문이 닫힌 옛 길(legacy): 끊긴 신호의 끝은 마지막 신호 시각이다(지금 `presence(now:)` 판정 그대로).
+        var frozen: Date?
+        if case .staleWorking = member.presence(now: now) { frozen = member.updatedAt }
+        return PersonProfileRules.todaySeconds(closedToday: member.todayDurationSeconds, fetchedAt: lastTeamStatusAt,
+                                               openSince: openSince, openEnd: frozen, now: now)
     }
 
     private func groupStaleFrozenSeconds(_ member: TeamMemberStatus, now: Date) -> Int {

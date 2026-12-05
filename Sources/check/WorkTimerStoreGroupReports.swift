@@ -18,11 +18,14 @@ enum GroupReportTarget: Equatable, Sendable {
     case groupName(teamID: String)
     /// 그룹 대화방 글 한 건 — `p_target_user` 보낸 사람 · `p_ref` 글 id · `p_team_id` 그 방.
     case chatMessage(teamID: String, messageID: Int64, senderID: String)
+    /// 사람 프로필 카드의 사람 신고(2026-12-05) — `p_target_user` 만. 폰 사람 시트(`GroupReportSheet(target: .profile)`)와 같은 길이다.
+    case profile(userID: String)
 
     var kind: ReportTargetKind {
         switch self {
         case .groupName: return .teamName
         case .chatMessage: return .teamChat
+        case .profile: return .profile
         }
     }
 }
@@ -112,6 +115,13 @@ extension WorkTimerStore {
     /// 사유를 고른 그 순간 보낸다(메뉴가 사유를 고르는 자리 — 사유 없이 보내는 길이 없다). 반환 Task 는 시험이 기다리는 손잡이다.
     @discardableResult
     func sendGroupReport(_ target: GroupReportTarget, reason: ContentReportReason) -> Task<Void, Never>? {
+        guard let task = startGroupReport(target, reason: reason) else { return nil }
+        return Task { @MainActor in _ = await task.value }
+    }
+
+    /// 보내고 결과 줄을 세운다. 반환 Task 의 값은 **서버가 받았는가**(`ok`) — 프로필 카드의 [신고하고 차단]이 이것을 보고서야
+    /// 차단 확인 시트로 넘어간다(차단한 뒤에는 서버가 신고를 invalid 로 거절한다 — 인계 4-3).
+    func startGroupReport(_ target: GroupReportTarget, reason: ContentReportReason) -> Task<Bool, Never>? {
         guard showsGroupReportEntries, session != nil, !groupReport.sending else { return nil }
         let generation = sessionGeneration
         groupReport.sending = true
@@ -127,24 +137,32 @@ extension WorkTimerStore {
                         return try await service.reportTarget(accessToken: activeSession.accessToken, kind: target.kind,
                                                               reason: reason.rawValue, targetUserID: senderID,
                                                               ref: String(messageID), teamID: teamID)
+                    case .profile(let userID):
+                        return try await service.reportTarget(accessToken: activeSession.accessToken, kind: target.kind,
+                                                              reason: reason.rawValue, targetUserID: userID)
                     }
                 }
-                guard generation == sessionGeneration else { return }
+                guard generation == sessionGeneration else { return false }
                 guard let response else {
                     groupReport.reportUnavailable = true
                     showGroupReportNotice(GroupReportCopy.unavailable, isError: true)
-                    return
+                    return false
                 }
                 switch response.status ?? .ok {
-                case .ok: showGroupReportNotice(GroupReportCopy.sent, isError: false)
-                case .limitDaily, .flood: showGroupReportNotice(GroupReportCopy.tooMany, isError: true)
+                case .ok:
+                    showGroupReportNotice(GroupReportCopy.sent, isError: false)
+                    return true
+                // `.rateLimit` = 같은 대상 신고 24시간 상한(사람 신고가 처음 만나는 거절 — 2026-12-05 인계 4-3).
+                case .limitDaily, .flood, .rateLimit: showGroupReportNotice(GroupReportCopy.tooMany, isError: true)
                 case .suspended: showGroupReportNotice(GroupReportCopy.suspended, isError: true)
                 default: showGroupReportNotice(GroupReportCopy.failed, isError: true)
                 }
+                return false
             } catch {
-                guard generation == sessionGeneration else { return }
-                if case .cancelled = classifyAuthError(error) { return }
+                guard generation == sessionGeneration else { return false }
+                if case .cancelled = classifyAuthError(error) { return false }
                 showGroupReportNotice(GroupReportCopy.failed, isError: true)
+                return false
             }
         }
     }

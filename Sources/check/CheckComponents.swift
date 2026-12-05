@@ -208,6 +208,35 @@ enum GoalPercentFormatter {
     }
 }
 
+// MARK: - 목표 막대
+
+/// 슬림 진행 바(높이 3pt) + 우측 끝 % 캡션. 달성 시 working, 미달 시 accent 로 채운다(트랙은 기존 게이지 관례).
+/// 팀원 줄(`TeamMemberRow`)과 사람 프로필 카드의 '이번 주' 타일이 같이 쓴다(2026-12-05 — 줄의 private 함수에서 꺼냈다, 그림 그대로).
+struct GoalBar: View {
+    let fraction: Double
+
+    var body: some View {
+        let clamped = min(1, max(0, fraction))
+        HStack(spacing: 6) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(CheckTheme.trackFill)
+                    Capsule()
+                        .fill(fraction >= 1.0 ? CheckTheme.working : CheckTheme.accent)
+                        .frame(width: max(0, proxy.size.width * clamped))
+                }
+            }
+            .frame(height: 3)
+            Text("\(Int((clamped * 100).rounded()))%")
+                .font(.caption2)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .monospacedDigit()
+                .fixedSize()
+        }
+    }
+}
+
 // MARK: - Team member row
 
 struct TeamMemberRow: View {
@@ -233,6 +262,9 @@ struct TeamMemberRow: View {
     var onBeginEditName: (() -> Void)? = nil
     /// 상태 칩 글자를 바꿔 그린다(그룹 현황의 근무 비공개 줄 — '근무종료'라고 지어내지 않게). nil 이면 지금 칩. 맨 끝 인자다(위와 같은 이유).
     var presenceLabelOverride: String? = nil
+    /// 사람 프로필 카드 열기(2026-12-05). non-nil 이면 얼굴 **밖** 나머지(이름 · 상세줄 · 상태 칩)가 한 단추가 된다 — 내 줄의 얼굴은
+    /// 사진 고르기(`EditableAvatarView`)라 단추에 넣지 않는다. 그림은 1px 도 바뀌지 않는다(`PersonProfileCardTests` 가 잰다). 맨 끝 인자다(위와 같은 이유).
+    var onOpenProfile: (() -> Void)? = nil
 
     // 아바타 칼럼(26) + 상단 HStack 간격(10). 목표 바를 텍스트 칼럼 시작점부터 그리도록 들여쓸 폭.
     private static let textColumnInset: CGFloat = 26 + 10
@@ -244,6 +276,28 @@ struct TeamMemberRow: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
                 avatar
+                if let onOpenProfile {
+                    // `onTapGesture` 가 아니라 Button(.plain) — 키 창이 아닌 팝업의 첫 클릭도 닿는다(인계 6-4).
+                    Button(action: onOpenProfile) {
+                        detailColumn.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(PersonProfileCopy.openProfile(name))
+                } else {
+                    detailColumn
+                }
+            }
+            if let goalFraction {
+                // 바는 아바타가 아니라 텍스트 칼럼 시작점부터 행 우측 끝까지. 위치가 "이 팀원의 진행률"임을 말한다.
+                GoalBar(fraction: goalFraction)
+                    .padding(.leading, Self.textColumnInset)
+            }
+        }
+    }
+
+    /// 얼굴 오른쪽 전부(이름 · 상세줄 · 상태 칩). 바깥 HStack 과 같은 간격(10)이라 감싸도 자리가 그대로다.
+    private var detailColumn: some View {
+        HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     // 이름과 편집 배지는 **한 줄**이어야 한다. 예전엔 Text 하나가 VStack 직계 자식이었으므로,
                     // 배지를 그냥 붙이면 세로로 쌓여 58pt 고정 행 안에서 상세줄/보조줄을 밀어낸다.
@@ -285,34 +339,6 @@ struct TeamMemberRow: View {
                 }
                 Spacer(minLength: 6)
                 PresenceChip(presence: presence, labelOverride: presenceLabelOverride)
-            }
-            if let goalFraction {
-                // 바는 아바타가 아니라 텍스트 칼럼 시작점부터 행 우측 끝까지. 위치가 "이 팀원의 진행률"임을 말한다.
-                goalBar(fraction: goalFraction)
-                    .padding(.leading, Self.textColumnInset)
-            }
-        }
-    }
-
-    // 슬림 진행 바(높이 3pt) + 우측 끝 % 캡션. 달성 시 working, 미달 시 accent 로 채운다(트랙은 기존 게이지 관례).
-    private func goalBar(fraction: Double) -> some View {
-        let clamped = min(1, max(0, fraction))
-        return HStack(spacing: 6) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(CheckTheme.trackFill)
-                    Capsule()
-                        .fill(fraction >= 1.0 ? CheckTheme.working : CheckTheme.accent)
-                        .frame(width: max(0, proxy.size.width * clamped))
-                }
-            }
-            .frame(height: 3)
-            Text("\(Int((clamped * 100).rounded()))%")
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .monospacedDigit()
-                .fixedSize()
         }
     }
 
@@ -1027,30 +1053,52 @@ struct AuthButton: View {
     let icon: String
     var prominent: Bool = false
     let action: () -> Void
+    /// 단추 색(2026-12-05 사람 프로필 카드). nil 이면 지금 그림 그대로(초록 채움 · 회색 테두리).
+    /// `prominent` + tint → tint 채움 · 흰 글자, `prominent` 아님 + tint → tint 0.16 바탕 · tint 글자 · 테두리 없음.
+    var tint: Color? = nil
 
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(prominent ? .white : CheckTheme.primaryText)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
-                .background {
-                    if prominent {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(CheckTheme.startGradient)
-                    } else {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.white.opacity(0.06))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.border, lineWidth: 1))
-                    }
-                }
+            AuthButtonFace(title: title, icon: icon, prominent: prominent, tint: tint)
                 .brightness(hovering ? 0.05 : 0)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+    }
+}
+
+/// `AuthButton` 의 얼굴. 막힌 단추를 **제스처 없는 흐린 라벨**로 그릴 때(사람 프로필 카드의 [콕 찌르기])도 같은 모양을 쓴다.
+struct AuthButtonFace: View {
+    let title: String
+    let icon: String
+    var prominent: Bool = false
+    var tint: Color? = nil
+
+    var body: some View {
+        Label(title, systemImage: icon)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(prominent ? .white : (tint ?? CheckTheme.primaryText))
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background {
+                if prominent, let tint {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(tint)
+                } else if prominent {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(CheckTheme.startGradient)
+                } else if let tint {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(tint.opacity(0.16))
+                } else {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.white.opacity(0.06))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.border, lineWidth: 1))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 

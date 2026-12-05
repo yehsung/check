@@ -33,6 +33,9 @@ enum BlockReportSurface: Equatable, Sendable {
     case gomoku
     /// 상점 자리의 지난 확성기 페이지(2026-11-11 — 남의 글 ··· → 신고 · 차단).
     case megaphoneFeed
+    /// 사람 프로필 카드(2026-12-05 — 팝업 안 덮개). 차단 확인 시트가 **카드 자리에** 서고, 차단해도 패널을 바꾸지 않는다
+    /// (카드가 '차단한 사람' 모양으로 바뀐다 — `hideBlockedPeer`).
+    case profile
 }
 
 /// 신고·차단 대상. 사람 하나 · 또는 그 사람이 보낸 **1:1 메시지** 한 건(오목 채팅 줄은 다른 표라 id 를 싣지 않는다).

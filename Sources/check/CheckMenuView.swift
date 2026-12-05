@@ -716,6 +716,17 @@ struct CheckMenuView: View {
                     bodyColumn
                         // 본문은 예전 폭을 그대로 지킨다(contentColumnWidth 주석 참고).
                         .frame(width: Self.contentColumnWidth)
+                        // 사람 프로필 카드(2026-12-05 · #d_ORa7uVpFoKEK)가 떠 있으면 아래 목록은 화면 읽기에서 숨긴다(비쳐 보여야 하므로 opacity 는 그대로).
+                        .accessibilityHidden(store.visiblePersonProfile != nil)
+                        // 사람 프로필 카드 — 본문 열에만 막 + 카드를 덮는다(레일은 덮지 않는다). overlay 라 팝업 높이가 1pt 도 바뀌지 않는다.
+                        // 루트 사슬(툴팁 레이어 · 캐릭터 한 표) **안쪽**이라 말풍선 툴팁 · 캐릭터 얼굴 · 신고 결과 줄이 카드 위에도 선다.
+                        .overlay(alignment: .top) {
+                            PersonProfileOverlay(
+                                store: store,
+                                clipsInsteadOfScrolling: previewClipsOverflowList,
+                                rendersPlainTextEditor: previewPlainTextEditors
+                            )
+                        }
                     CheckMenuSideRail(store: store)
                 }
             } else {
@@ -739,6 +750,9 @@ struct CheckMenuView: View {
             // 팝오버 표시/숨김을 스토어에 알려 티커/폴링 게이팅을 켠다(창 노티 콜백과 수렴 — 멱등이라 중복 무해).
             .onAppear { store.setMenuPresented(true) }
             .onDisappear { store.setMenuPresented(false) }
+            // 사람 프로필 카드는 연 화면(+ 고른 그룹)이 바뀌면 닫힌다 — 그리기는 `visiblePersonProfile` 이 같은 순간 멈추고,
+            // 남은 상태(카드 자리 시트 · 이 카드의 결과 줄)는 여기 **한 곳**이 걷는다(여는 함수마다 닫기 줄을 흩뿌리지 않는다 — 인계 1-1).
+            .onChange(of: store.personProfileScreenKey) { _, _ in store.reconcilePersonProfileWithScreen() }
             .task {
                 await store.activateStoredSession()
             }
@@ -920,7 +934,9 @@ struct CheckMenuView: View {
                             rendersPlainTextEditor: previewPlainTextEditors,
                             clipsOverflowInsteadOfScroll: previewClipsOverflowList,
                             extraChromeHeight: listExtraChromeHeight,
-                            onBack: { store.closeMessagePanel() }
+                            // [뒤로] 전용 — 사람 프로필 카드를 거쳐 온 대화면 카드를 연 그룹 설정 · 대화방으로 돌아간다(2026-12-05 인계 4-1).
+                            // 다른 길(레일 · 다른 패널 · 차단)은 지금처럼 `closeMessagePanel()` 을 부른다.
+                            onBack: { store.backFromMessagePanel() }
                         )
                     } else if store.isFeedbackPanelVisible {
                         // 제보 패널(v0.2.50 — 별도 창에서 내려왔다). 탭 둘(보내기/받은 제보)은 그대로이고
@@ -1050,6 +1066,13 @@ struct CheckMenuView: View {
                             // 쿨타임이 폐지돼 셀 것이 없고, 인라인 작성기는 이력을 두 곳으로 갈랐다.
                             // v0.2.50 부터 그 문이 **창이 아니라 이 팝오버 안의 화면**이다(사용자 지시 1).
                             onOpenMessages: { store.openMessagePanel(peer: $0) },
+                            // 얼굴 · 이름 → 사람 프로필 카드(2026-12-05). 콕 목록 위에 카드가 서고 [뒤로]는 다시 이 목록이다.
+                            onOpenProfile: { entry in
+                                store.openPersonProfile(
+                                    userID: entry.userID, at: .screen(.poke),
+                                    seed: PersonProfileSeed(name: entry.name, avatarURL: entry.avatarURL)
+                                )
+                            },
                             // 안 읽은 것이 있는 상대들. 말풍선 버튼에 점 하나로 붙는다 — 왼쪽 대화 목록이
                             // 사라지면서(v0.2.50) 안 읽음을 말할 자리가 여기밖에 안 남았다.
                             // 시계를 읽지 않는 값이라(도장 비교는 스토어가 끝낸다) 잎으로 가둘 이유가 없다.
@@ -2656,7 +2679,14 @@ private struct TeamPanel: View {
                         member: member,
                         teamGoalSeconds: store.teamGoalSeconds,
                         isMe: isMe,
-                        onPickAvatar: isMe ? { store.updateAvatar(imageData: $0) } : nil
+                        onPickAvatar: isMe ? { store.updateAvatar(imageData: $0) } : nil,
+                        // 사람 프로필 카드(2026-12-05) — 줄을 누르면 이 화면 위에 카드가 선다(내 줄의 얼굴은 사진 고르기 그대로).
+                        onOpenProfile: {
+                            store.openPersonProfile(
+                                userID: member.id, at: .screen(.home),
+                                seed: PersonProfileSeed(name: member.name, avatarURL: member.avatarURL)
+                            )
+                        }
                     )
                     // 행 높이는 계속 상수로 고정한다 — 목록 총 높이가 내용에 따라 흔들리면 창이 700pt 상한을 넘는다.
                     .frame(height: CheckTheme.memberRowHeight)
@@ -2720,6 +2750,8 @@ private struct TeamMemberLiveRow: View {
     let teamGoalSeconds: Int
     let isMe: Bool
     var onPickAvatar: ((Data) -> Void)? = nil
+    /// 사람 프로필 카드 열기(2026-12-05). 정지 · 근무 숨김 · 보통 세 갈래 모두 같은 문이다.
+    var onOpenProfile: (() -> Void)? = nil
     // 별명 편집 진입(onBeginEditName) 통로가 여기 있었다. 설정 창이 별명의 단일 거처가 되면서 걷어냈다 —
     // TeamMemberRow 의 인자는 남아 있지만(그 파일은 이 작업의 소유가 아니다) 아무도 넘기지 않으므로
     // 연필 배지는 어느 행에도 그려지지 않는다.
@@ -2735,7 +2767,8 @@ private struct TeamMemberLiveRow: View {
                 presence: .offWork,
                 primaryDetail: "",
                 isMe: false,
-                presenceLabelOverride: GroupScreenCopy.suspendedChip
+                presenceLabelOverride: GroupScreenCopy.suspendedChip,
+                onOpenProfile: onOpenProfile
             )
         } else if store.groupRowOverlay(for: member.id)?.hidden == true {
             // 이 그룹에 근무를 안 보이는 사람(PR-02 · 차단 사이 · 정지 — 계약 §13-6 K): 이름만 남기고 근무 칸은 지어내지 않는다.
@@ -2747,7 +2780,8 @@ private struct TeamMemberLiveRow: View {
                 primaryDetail: GroupScreenCopy.hiddenWork,
                 isMe: isMe,
                 onPickAvatar: isMe ? onPickAvatar : nil,
-                presenceLabelOverride: GroupScreenCopy.hiddenChip
+                presenceLabelOverride: GroupScreenCopy.hiddenChip,
+                onOpenProfile: onOpenProfile
             )
         } else {
             liveRow(now: now)
@@ -2778,7 +2812,8 @@ private struct TeamMemberLiveRow: View {
                 : member.hasMetWeeklyGoal(goalSeconds: teamGoalSeconds, now: now),
             goalFraction: goalFraction,
             isMe: isMe,
-            onPickAvatar: isMe ? onPickAvatar : nil
+            onPickAvatar: isMe ? onPickAvatar : nil,
+            onOpenProfile: onOpenProfile
         )
     }
 
@@ -4184,6 +4219,8 @@ private struct PokePanel: View {
     //   보내는 곳이 둘이면 이력도 둘로 갈리고, 메시지에는 이제 쿨타임 자체가 없다(찌르기만 60초다).
     //   `messageCooldownRemaining` 을 이 파일에 되살리면 그건 곧 화면에 카운트다운이 돌아온다는 뜻이다.
     var onOpenMessages: (String) -> Void = { _ in }
+    // 사람 프로필 카드 열기(2026-12-05 — 얼굴 · 이름). nil 이면 행은 지금처럼 그림만(렌더 시험의 기본).
+    var onOpenProfile: ((PokeDirectoryEntry) -> Void)? = nil
     // 안 읽은 것이 있는 상대들(스토어 파생값). 말풍선 버튼 위에 점 하나로 붙는다.
     //
     // **왜 지금 생겼나**(v0.2.50): 안 읽음을 말하던 자리는 메시지 창의 왼쪽 대화 목록이었는데 그 목록이
@@ -4447,7 +4484,8 @@ private struct PokePanel: View {
                         onOpenMessages: { onOpenMessages(entry.userID) },
                         unread: PokeRowUnreadMark.of(
                             entry.userID, unreadMessagePeerIDs: unreadMessagePeerIDs, unreadPokePeerIDs: unreadPokePeerIDs
-                        )
+                        ),
+                        onOpenProfile: onOpenProfile.map { open in { open(entry) } }
                     )
                     // 행마다 높이가 다르다(상태메시지가 있으면 62, 없으면 48) — 규칙은 행 쪽 한 곳이다.
                     .frame(height: PokeDirectoryRowView.rowHeight(for: entry))
@@ -4613,6 +4651,8 @@ struct PokeDirectoryRowView: View {
     var onOpenMessages: () -> Void = {}
     /// 이 사람에게서 온 것 중 아직 안 읽은 것(메시지 · v0.3.65 부터 안 본 찌르기)이 있는가. 말풍선 위 점 하나로 그린다.
     var unread: PokeRowUnreadMark = .none
+    /// 얼굴 · 이름을 누르면 사람 프로필 카드(2026-12-05). nil 이면 지금처럼 그림만.
+    var onOpenProfile: (() -> Void)? = nil
 
     // ── 높이(v0.3.51 상태메시지) ──
     /// 상태메시지가 없는 행. v0.3.50 까지의 유일한 높이이고 지금도 상태가 없는 사람은 이 높이 그대로다.
@@ -4635,6 +4675,17 @@ struct PokeDirectoryRowView: View {
     // 좌측 세로 바 색 — 아바타 이니셜과 동일한 이름 해시색(유저별 컬러 포인트).
     private var accentColor: Color { CheckTheme.avatarColor(for: entry.name) }
 
+    /// 얼굴 + 이름(바깥 띠와 같은 간격 10 — 단추로 감싸도 자리가 그대로다).
+    private var identity: some View {
+        HStack(spacing: 10) {
+            CheckAvatarView(name: entry.name, userID: entry.userID, avatarURL: entry.avatarURL, size: 26, center: center)
+            Text(entry.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+        }
+    }
+
     var body: some View {
         #if DEBUG
         let _ = PokePanelRenderProbe.noteRowBody()
@@ -4647,11 +4698,16 @@ struct PokeDirectoryRowView: View {
                 .padding(.vertical, 3)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    CheckAvatarView(name: entry.name, userID: entry.userID, avatarURL: entry.avatarURL, size: 26, center: center)
-                    Text(entry.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
+                    // 얼굴 · 이름만 사람 프로필 카드 단추다(2026-12-05 인계 3-4). 줄 높이 · 콕 · 메시지 단추는 그대로다.
+                    if let onOpenProfile {
+                        Button(action: onOpenProfile) {
+                            identity.contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(PersonProfileCopy.openProfile(entry.name))
+                    } else {
+                        identity
+                    }
                     statusChip
                     Spacer(minLength: 6)
                     // 메시지는 찌르기 **바로 왼쪽**, 같은 30pt 원형이다(같은 자리·같은 무게).

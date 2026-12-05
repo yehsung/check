@@ -1245,31 +1245,48 @@ private struct GroupRosterRow: View {
         let actions = store.groupMemberActions(for: member)
         let expanded = store.groupState.expandedMemberID == member.userId && !actions.isEmpty
         VStack(alignment: .leading, spacing: 6) {
-            Button {
-                if !actions.isEmpty { store.toggleGroupMemberRow(member.userId) }
-            } label: {
-                HStack(spacing: 9) {
-                    CheckAvatarView(name: member.displayName ?? "?", userID: member.userId,
-                                    avatarURL: member.avatarUrl.flatMap(URL.init(string:)), size: 24,
-                                    characterHint: member.character)
-                    Text(member.displayName ?? "알 수 없는 사람")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                    if member.userId == store.session?.userID {
-                        Text("나").font(.caption2.weight(.bold)).foregroundStyle(CheckTheme.accent)
+            // 왼쪽(얼굴 · 이름 · '나' · 역할)은 사람 프로필 카드 열기, 오른쪽 chevron 은 따로 둔 관리 단추 펼치기(2026-12-05 인계 3-2 —
+            // 단추 안에 단추를 넣지 않는다). 펼친 줄은 그대로다.
+            HStack(spacing: 9) {
+                Button {
+                    store.openPersonProfile(
+                        userID: member.userId, at: .screen(store.personProfileCurrentGroupReturn),
+                        seed: PersonProfileSeed(name: member.displayName, avatarURL: member.avatarUrl.flatMap(URL.init(string:)),
+                                                character: member.character)
+                    )
+                } label: {
+                    HStack(spacing: 9) {
+                        CheckAvatarView(name: member.displayName ?? "?", userID: member.userId,
+                                        avatarURL: member.avatarUrl.flatMap(URL.init(string:)), size: 24,
+                                        characterHint: member.character)
+                        Text(member.displayName ?? "알 수 없는 사람")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(CheckTheme.primaryText)
+                            .lineLimit(1)
+                        if member.userId == store.session?.userID {
+                            Text("나").font(.caption2.weight(.bold)).foregroundStyle(CheckTheme.accent)
+                        }
+                        Spacer(minLength: 6)
+                        GroupRoleChip(role: member.role)
                     }
-                    Spacer(minLength: 6)
-                    GroupRoleChip(role: member.role)
-                    if !actions.isEmpty {
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(PersonProfileCopy.openProfile(member.displayName ?? "알 수 없는 사람"))
+                if !actions.isEmpty {
+                    Button {
+                        store.toggleGroupMemberRow(member.userId)
+                    } label: {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(CheckTheme.secondaryText)
+                            .frame(width: 16, height: 24)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(expanded ? "관리 단추 접기" : "관리 단추 펼치기")
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             if expanded {
                 if let confirm = store.groupState.pendingConfirm, confirm == .kick(userID: member.userId)
                     || confirm == .transfer(userID: member.userId) {

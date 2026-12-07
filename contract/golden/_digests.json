@@ -1,5 +1,127 @@
 {
   "goldens": {
+    "bump-soccer/chain": {
+      "file": "4e6c47053d2969afc3dd5e5698dac908f5ab3e754eeb36d73771b7f3071645c6",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba"
+      }
+    },
+    "bump-soccer/constants": {
+      "file": "1df042055cfe3bc69d7ac69314ff18d27a2d18b9f04677b299c1baa62c507938",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerSeat.swift": "66ce545851a22682a2634874e507d764d3c36ba67074d46798f89d0ab351f887",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba"
+      }
+    },
+    "bump-soccer/cpu-vs-cpu": {
+      "file": "5c44f0f20830d41319100adb9468f036831af2885c9c2a29f142e331fc5fcac0",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba"
+      }
+    },
+    "bump-soccer/duel-scripts": {
+      "file": "fc7b4f920c139341991e45fe9ec8a88743100260980e31b59f9949bf2bf37ae0",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba"
+      }
+    },
+    "bump-soccer/isqrt": {
+      "file": "ff1c76d2644d2f3916758420f625ea271359df0e318dbec98725bf3a1597b5e7",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba"
+      }
+    },
+    "bump-soccer/lockstep": {
+      "file": "8883a7a97c92fad1d8edc0ba4b1fb4ac54ec9fa95966ba77e23f8f406e711150",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift": "a854a449611879b8a5a3107fc6ecbc99f7552e04a2e081de075125436ddf768c"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerLockstep.swift": "f46fce65a4c5de85d42df3dae542a1619e2d28217dc7e890bad03e85d43a6b1a",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba",
+        "Sources/CheckCore/LockstepChannel.swift": "b05a43f5405848b26937bdf461f7443b45e45a699a94aada985541d46a892811",
+        "Sources/CheckCore/LockstepSession.swift": "66da6a0b44acde2e0e75299e774ccbeb05983aa8fa01e302311864446127f689"
+      }
+    },
+    "bump-soccer/practice-scripts": {
+      "file": "762c99c4efd2939012ff6ed66d6d481d0c78a7d58f1b02d2ac269b0d35300a0d",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba"
+      }
+    },
+    "bump-soccer/results": {
+      "file": "8981b4904e0e8f2de814d47e0effa2a64b08cf15f930e4eba2be719805e247c7",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerNoticeText.swift": "bf503b03b8929c002548516a0dc1ee194d8b22e6b52eba2a7b47028804f6cce3"
+      }
+    },
+    "bump-soccer/scenes": {
+      "file": "ed3bcd9229e95341b5145d3ff2ecc11261bbac41627411db7f9f1557f64f8164",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba"
+      }
+    },
+    "bump-soccer/state-fields": {
+      "file": "4428e7d32605a5a44205ebc19256aa8cf90735676e3d0b1c7d4e066d46193e91",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift": "d17b7d61206c4c3348d05e5ceae34f08917bd51cb62be7edaf576b78ced6af41"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/BumpSoccerAI.swift": "4c2c6c2945553258c9a317bfe881d65fe241e1677d9ed2d8128c722b7a906144",
+        "Sources/CheckCore/BumpSoccerGame.swift": "e5a136e19948e53fb5fbd8f0363dd161759cab6cedbe48bcffc99b64e4da6b3f",
+        "Sources/CheckCore/BumpSoccerStateFields.swift": "0ba3fa2bdaf5d03c44e454f4cf61f477992e4dd32d5ba1189ef03e70727666ba"
+      }
+    },
+    "bump-soccer/wire": {
+      "file": "21b070c97dd8c4a35635acf20f35bf9b3148d9c3214b5fec1b4a732dd96cd671",
+      "generator": {
+        "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift": "a854a449611879b8a5a3107fc6ecbc99f7552e04a2e081de075125436ddf768c"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/LockstepWire.swift": "6f40680d75188fe4682f241c27e409ff7f238eabe179e13e6ad296149227eb87"
+      }
+    },
     "chess/ai-puzzles": {
       "file": "c3c0867cc950c907d5f3ca6686532398b9d19ad71d21a7b13f0afd6eee2aabce",
       "generator": {

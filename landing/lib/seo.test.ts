@@ -88,11 +88,11 @@ test('TITLE · DESCRIPTION · LLMS_SUMMARY = 승인 문구 글자 그대로 = br
   assert.equal(TITLE, '아잉체크(aing-check): Mac 메뉴바 근무 타이머');
   assert.equal(
     DESCRIPTION,
-    '아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머예요. 근무 시작을 클릭하면 팀원이 근무 중인 걸 보고, Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.',
+    '아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머예요. 근무 시작을 클릭하면 같은 그룹 사람이 근무 중인 걸 보고, Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.',
   );
   assert.equal(
     LLMS_SUMMARY,
-    '아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머로, 팀원이 근무 중인 걸 보고 Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.',
+    '아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머로, 같은 그룹 사람이 근무 중인 걸 보고 Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.',
   );
   assert.ok(S8.includes(`- title: \`${TITLE}\``), '§8 메타 title');
   assert.ok(S8.includes(`- description: \`${DESCRIPTION}\``), '§8 메타 description');

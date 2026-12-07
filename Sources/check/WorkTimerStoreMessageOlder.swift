@@ -12,8 +12,9 @@ import CheckCore
 // ① **24시간 머리(`messageHistory`)는 한 글자도 안 바뀐다.** 지난 쪽은 `messageOlderPages` 에 **따로** 든다 — 머리에 섞이면
 //    읽음 경계 판정이 서버 순서표에 없는 옛 줄을 "마지막 받은 말"로 고르고(점이 영영 안 꺼진다), 24시간 너머의 받은 말이
 //    메뉴바 점을 켠다. 그래서 지난 쪽은 점 · 읽음 처리 · 모두 읽음 · 확성기 판정 보류 · 말풍선 필터 어디에도 안 들어간다.
-// ② **서버를 부르는 자리는 버튼 하나다**(`loadOlderMessages`). 패널 열기 · 폴링 · 전송 · 도착 어디에서도 부르지 않는다 —
-//    기존 요청 수가 그대로이고, 함수가 없는 서버에 매번 헛조회를 내지 않는다.
+// ② **서버를 부르는 자리는 문 하나다**(`loadOlderMessages`). 패널 열기 · 폴링 · 전송 · 도착 어디에서도 부르지 않는다 —
+//    기존 요청 수가 그대로이고, 함수가 없는 서버에 매번 헛조회를 내지 않는다. 2026-12-05(#d_omR2QnNVqnc0)부터 그 문을 여는 것은
+//    단추가 아니라 대화 화면이다 — 위로 올려 맨 위에 닿거나, 대화가 틀에 다 들어가 올릴 수 없을 때(`ChatOlderAutoLoad`).
 // ③ **쓸 수 있는가는 세 갈래다**(nil 모름 · false 없음 · true 있음). 문(min_build)은 없다 — 404/PGRST202 면 숨긴다. 숨김은
 //    **영구히 들지 않는다** — 다음 패널 열기에서 모름으로 되돌린다(db push 는 앱이 떠 있는 동안 끝난다 — `fetchMessageHistoryPreferringReads`
 //    와 같은 판단). 한 번이라도 성공했으면 입력칸 안내가 30일 문장이 된다.
@@ -34,27 +35,30 @@ struct MessageOlderScrollAnchor: Equatable, Sendable {
 }
 
 /// 대화 맨 위 줄의 모양(순수 — 결정적 검증 지점). nil = 줄을 아예 안 그린다(함수 없는 서버 · 상대 없음 · 로그인 전).
+/// 2026-12-05(#d_omR2QnNVqnc0): 단추가 없어졌다 — 더 있으면 줄은 비어 있고(`idle`), 맨 위에 닿으면 저절로 받는다(`ChatOlderAutoLoad`).
 enum MessageOlderRowState: Equatable, Sendable {
-    /// [이전 대화 더 보기]
-    case button
+    /// 더 있다 — 맨 위에 닿으면 저절로 받는다. 줄은 같은 높이의 빈자리다(닿는 순간 '불러오는 중'으로 바뀐다).
+    case idle
     /// 받는 중(눌리지 않는다).
     case loading
-    /// 실패 — 다시 누르면 다시 받는다.
+    /// 실패 — 누르면(또는 내렸다 다시 올리면) 다시 받는다.
     case failed
     /// 서버가 "더 없다"고 했다(30일 끝 · 그 전 말 없음).
     case end
 
     var title: String {
         switch self {
-        case .button: return MessageNoticeText.olderButtonTitle
-        case .loading: return MessageNoticeText.olderLoading
+        case .idle, .loading: return MessageNoticeText.olderLoading
         case .failed: return MessageNoticeText.olderFailed
         case .end: return MessageNoticeText.olderEnd
         }
     }
 
-    /// 누르면 받는가.
-    var isTappable: Bool { self == .button || self == .failed }
+    /// 누르면 받는가([다시 시도]만 — 단추는 없다).
+    var isTappable: Bool { self == .failed }
+
+    /// 위로 올려 맨 위에 닿으면 받는가(실패도 — 사람이 다시 올린 것이 곧 다시 시도다).
+    var loadsOnReachingTop: Bool { self == .idle || self == .failed }
 }
 
 @MainActor
@@ -81,7 +85,7 @@ extension WorkTimerStore {
         if messageOlderLoading { return .loading }
         if messageOlderFailed { return .failed }
         if messageOlderHasMore[peer] == false { return .end }
-        return .button
+        return .idle
     }
 
     /// 입력칸 옆 보관 안내. `message_page` 가 **한 번이라도 성공한 뒤에만** 30일 문장이다 — 모르거나 없는 서버는 예전 24시간 문장
@@ -90,9 +94,9 @@ extension WorkTimerStore {
         messageOlderAvailable == true ? MessageNoticeText.storeExpiry : Self.messageExpiryNotice
     }
 
-    // MARK: 버튼 (서버를 부르는 유일한 자리 — 머리 ②)
+    // MARK: 문 (서버를 부르는 유일한 자리 — 머리 ②)
 
-    /// [이전 대화 더 보기]. 함수가 없거나 · 받는 중이거나 · 서버가 "더 없다"고 했으면 아무것도 안 한다.
+    /// 지난 쪽 한 번(맨 위에 닿음 · 다 들어가는 대화 · [다시 시도]). 함수가 없거나 · 받는 중이거나 · 서버가 "더 없다"고 했으면 아무것도 안 한다.
     func loadOlderMessages() {
         guard canLoadOlderMessages else { return }
         Task { @MainActor in await performLoadOlderMessages() }
@@ -169,7 +173,7 @@ extension WorkTimerStore {
             if case .cancelled = classifyAuthError(error) { return }
             guard isCurrentOlderRequest(generation: generation, token: token, peer: peer) else { return }
             if let serviceError = error as? SupabaseWorkServiceError, Self.isMissingMessageReadFunction(serviceError) {
-                // 함수가 없는 서버 — 버튼을 내린다(다음 패널 열기에서 다시 세운다). 실패([다시 시도])로 그리지 않는다.
+                // 함수가 없는 서버 — 맨 위 줄을 내린다(다음 패널 열기에서 다시 세운다). 실패([다시 시도])로 그리지 않는다.
                 messageOlderAvailable = false
             } else {
                 messageOlderFailed = true

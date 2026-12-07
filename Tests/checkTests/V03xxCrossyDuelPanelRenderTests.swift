@@ -394,9 +394,10 @@ struct V03xxCrossyDuelPanelRenderTests {
         #expect(abs(mine - at40) < 1.5, "내 점이 \(mine) — 로컬 40 자리 \(at40) 가 아니다(서버 38 자리 \(at38))")
     }
 
-    @Test("상대 얼굴은 착용 캐릭터로 — 이니셜(캐릭터 없음)과 갈린다 · 같은 입력 두 장은 같다")
+    @Test("상대 얼굴은 착용 캐릭터로 — 캐릭터를 모를 때(아잉)와 갈린다 · 같은 입력 두 장은 같다")
     func opponentFaceIsTheCharacterNotInitials() throws {
-        // 없으면: 띠의 남의 얼굴이 이니셜로 떨어진다(characterHint 를 안 넘기거나 표 짝이 빠짐, CC-7).
+        // 없으면: 띠의 남의 얼굴이 착용값을 버린다(characterHint 를 안 넘기거나 표 짝이 빠짐, CC-7).
+        // 0.4.4 얼굴 규칙(12-06 #d_ZyQZSTg31DEm): 띠는 무대 — 모르는 사람은 이니셜이 아니라 아잉(판정 J6). 여우 대 아잉으로 갈린다.
         let withCharacter = try cdBand(my: 20, opponent: 70)
         let again = try cdBand(my: 20, opponent: 70)
         let initials = try cdBand(my: 20, opponent: 70, opponentUser: cdUser("민수", 11, character: nil))
@@ -408,7 +409,7 @@ struct V03xxCrossyDuelPanelRenderTests {
         let same = try #require(CheckRenderDiff(a, b))
         let differ = try #require(CheckRenderDiff(a, c))
         #expect(same.looksSame, "같은 입력 두 장이 갈렸다: \(same)")
-        #expect(differ.looksDifferent, "캐릭터 얼굴과 이니셜이 같은 그림이다 — 착용 캐릭터를 안 그린다: \(differ)")
+        #expect(differ.looksDifferent, "여우 얼굴과 아잉(모름)이 같은 그림이다 — 착용 캐릭터를 안 그린다: \(differ)")
     }
 
     // MARK: 겹 · 결과

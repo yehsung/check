@@ -1,0 +1,508 @@
+import Foundation
+
+// 아잉 줄다리기 서버 와이어(tug/SPEC.md §2 · 서버 초안 tug/server/20261201130000_tug.sql §6).
+// 앱 디코더는 `.convertFromSnakeCase` · 인코더는 `.convertToSnakeCase`(SupabaseWorkService) — 칸 이름은 그 변환 뒤 이름이다.
+// 옵셔널 칸이 많다: 서버가 칸을 더해도 옛 앱이 깨지지 않게(계약 §0-4).
+
+package nonisolated enum TugWire {
+    package static let protocolVersion = 1
+
+    package enum RPC: String, CaseIterable, Sendable {
+        case lobby = "tug_lobby"
+        case challenge = "tug_challenge"
+        case cancel = "tug_cancel"
+        case respond = "tug_respond"
+        case report = "tug_report"
+        case state = "tug_state"
+        case resign = "tug_resign"
+        case ranking = "tug_ranking"
+
+        /// 쓰기 · 판정을 돌리는 조회는 교착을 한 번 다시 보낸다(로비 · 순위는 다음 계기가 다시 읽는다).
+        package var retriesDeadlockOnce: Bool { self != .lobby && self != .ranking }
+    }
+
+    /// 실시간 초인종 이벤트 이름(서버 `realtime.send(…, 'tug', poke_topic(…), true)` 와 같은 글자).
+    package static let broadcastEvent = "tug"
+    /// 판 방송 토픽 접두사(서버 `'tug:' || 판 id`).
+    package static let frameTopicPrefix = "tug:"
+}
+
+/// 서버 상태값. 모르는 값은 `.unknown`.
+package nonisolated enum TugRPCStatus: String, Equatable, Hashable, Sendable, Decodable, CaseIterable {
+    case ok
+    case notSignedIn = "not_signed_in"
+    case suspended
+    case unsupportedClient = "unsupported_client"
+    case invalid
+    case blackout
+    case targetFocused = "target_focused"
+    case targetOutdated = "target_outdated"
+    case busy
+    case targetBusy = "target_busy"
+    case alreadyPending = "already_pending"
+    case insufficient
+    case notFound = "not_found"
+    case notPending = "not_pending"
+    case expired
+    case notActive = "not_active"
+    case stale
+    case otherDevice = "other_device"
+    case unknown
+
+    package init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TugRPCStatus(rawValue: raw) ?? .unknown
+    }
+}
+
+/// 판이 끝난 사유(서버 `end_reason`). 모르는 글자는 `.unknown`.
+package nonisolated enum TugEndReason: String, Equatable, Sendable, Decodable {
+    case pull, time, resign, noShow = "no_show", abandoned, void, unknown
+
+    package init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TugEndReason(rawValue: raw) ?? .unknown
+    }
+}
+
+// MARK: - 로비
+
+package nonisolated struct TugPeerRow: Decodable, Equatable, Sendable {
+    package var id: String
+    package var displayName: String?
+    package var character: String?
+
+    package init(id: String, displayName: String? = nil, character: String? = nil) {
+        self.id = id
+        self.displayName = displayName
+        self.character = character
+    }
+}
+
+/// 신청 한 건(받은 것은 `from`, 보낸 것은 `to`).
+package nonisolated struct TugInviteRow: Decodable, Equatable, Sendable, Identifiable {
+    package var matchId: String
+    package var from: TugPeerRow?
+    package var to: TugPeerRow?
+    package var stake: Int
+    package var expiresAtMs: Double?
+
+    package var id: String { matchId }
+    package var peer: TugPeerRow? { from ?? to }
+
+    package init(matchId: String, from: TugPeerRow? = nil, to: TugPeerRow? = nil, stake: Int, expiresAtMs: Double? = nil) {
+        self.matchId = matchId
+        self.from = from
+        self.to = to
+        self.stake = stake
+        self.expiresAtMs = expiresAtMs
+    }
+}
+
+package nonisolated struct TugUserRow: Decodable, Equatable, Sendable, Identifiable {
+    package var id: String
+    package var displayName: String?
+    package var avatarUrl: String?
+    package var character: String?
+    package var isWorking: Bool?
+    package var inMatch: Bool?
+    package var capable: Bool?
+    package var focusMode: Bool?
+
+    package init(id: String, displayName: String? = nil, avatarUrl: String? = nil, character: String? = nil,
+                 isWorking: Bool? = nil, inMatch: Bool? = nil, capable: Bool? = nil, focusMode: Bool? = nil) {
+        self.id = id
+        self.displayName = displayName
+        self.avatarUrl = avatarUrl
+        self.character = character
+        self.isWorking = isWorking
+        self.inMatch = inMatch
+        self.capable = capable
+        self.focusMode = focusMode
+    }
+
+    package var name: String { TugNoticeText.displayName(displayName) }
+    package var canBeChallenged: Bool { (capable ?? false) && !(inMatch ?? false) && !(focusMode ?? false) }
+}
+
+package nonisolated struct TugLobbyMe: Decodable, Equatable, Sendable {
+    package var rubyBalance: Int?
+    package var wins: Int?
+    package var losses: Int?
+    package var draws: Int?
+    package var activeMatchId: String?
+    package var incoming: [TugInviteRow]?
+    package var outgoing: TugInviteRow?
+
+    package init(rubyBalance: Int? = nil, wins: Int? = nil, losses: Int? = nil, draws: Int? = nil, activeMatchId: String? = nil,
+                 incoming: [TugInviteRow]? = nil, outgoing: TugInviteRow? = nil) {
+        self.rubyBalance = rubyBalance
+        self.wins = wins
+        self.losses = losses
+        self.draws = draws
+        self.activeMatchId = activeMatchId
+        self.incoming = incoming
+        self.outgoing = outgoing
+    }
+}
+
+package nonisolated struct TugLobbyResponse: Decodable, Equatable, Sendable {
+    package var status: TugRPCStatus
+    package var serverNowMs: Double?
+    package var stakes: [Int]?
+    package var beats: Int?
+    package var line: Int?
+    package var durationMs: Int?
+    package var me: TugLobbyMe?
+    package var users: [TugUserRow]?
+
+    package init(status: TugRPCStatus, serverNowMs: Double? = nil, stakes: [Int]? = nil, beats: Int? = nil, line: Int? = nil,
+                 durationMs: Int? = nil, me: TugLobbyMe? = nil, users: [TugUserRow]? = nil) {
+        self.status = status
+        self.serverNowMs = serverNowMs
+        self.stakes = stakes
+        self.beats = beats
+        self.line = line
+        self.durationMs = durationMs
+        self.me = me
+        self.users = users
+    }
+
+    /// 규칙 값이 이 앱의 TugRules 와 같은가(다르면 서버가 규칙을 바꾼 것 — 이 앱으로는 두지 않는다).
+    package var rulesMatchApp: Bool {
+        (beats ?? TugRules.beats) == TugRules.beats && (line ?? TugRules.line) == TugRules.line
+            && (durationMs ?? TugRules.durationMs) == TugRules.durationMs
+    }
+}
+
+// MARK: - 판
+
+package nonisolated struct TugPlayerPayload: Decodable, Equatable, Sendable {
+    package var id: String
+    package var displayName: String?
+    package var avatarUrl: String?
+    package var character: String?
+    package var ready: Bool?
+    package var seq: Int?
+    package var hits: [Int?]?
+    package var extras: [Int]?
+    package var lastSeenMs: Double?
+
+    package init(id: String, displayName: String? = nil, avatarUrl: String? = nil, character: String? = nil, ready: Bool? = nil,
+                 seq: Int? = nil, hits: [Int?]? = nil, extras: [Int]? = nil, lastSeenMs: Double? = nil) {
+        self.id = id
+        self.displayName = displayName
+        self.avatarUrl = avatarUrl
+        self.character = character
+        self.ready = ready
+        self.seq = seq
+        self.hits = hits
+        self.extras = extras
+        self.lastSeenMs = lastSeenMs
+    }
+
+    package var name: String { TugNoticeText.displayName(displayName) }
+}
+
+package nonisolated struct TugFinalPayload: Decodable, Equatable, Sendable {
+    /// 끝난 판 줄 자리 — **내 쪽이 +**.
+    package var pos: Int?
+    package var decidedBeat: Int?
+
+    package init(pos: Int? = nil, decidedBeat: Int? = nil) {
+        self.pos = pos
+        self.decidedBeat = decidedBeat
+    }
+}
+
+package nonisolated struct TugFramesRow: Decodable, Equatable, Sendable {
+    package var on: Bool?
+    package var topic: String?
+
+    package init(on: Bool? = nil, topic: String? = nil) {
+        self.on = on
+        self.topic = topic
+    }
+
+    /// 열어도 되는 토픽(켜짐 · `tug:` 로 시작하고 뒤가 빈칸이 아님).
+    package var activeTopic: String? {
+        guard on == true, let topic, topic.hasPrefix(TugWire.frameTopicPrefix), topic.count > TugWire.frameTopicPrefix.count
+        else { return nil }
+        return topic
+    }
+}
+
+package nonisolated struct TugStatePayload: Decodable, Equatable, Sendable {
+    package var matchId: String
+    package var status: String
+    package var stake: Int?
+    package var serverNowMs: Double?
+    package var acceptedAtMs: Double?
+    package var readyDeadlineMs: Double?
+    package var startAtMs: Double?
+    package var endAtMs: Double?
+    package var graceEndMs: Double?
+    package var finishedAtMs: Double?
+    package var beats: Int?
+    package var line: Int?
+    package var durationMs: Int?
+    package var reportMs: Int?
+    package var countdownMs: Int?
+    package var me: TugPlayerPayload?
+    package var opponent: TugPlayerPayload?
+    package var result: String?
+    package var winner: String?
+    package var endReason: TugEndReason?
+    package var final: TugFinalPayload?
+    package var myDevice: String?
+    package var frames: TugFramesRow?
+    package var rubyBalance: Int?
+
+    package init(matchId: String, status: String, stake: Int? = nil, serverNowMs: Double? = nil, acceptedAtMs: Double? = nil,
+                 readyDeadlineMs: Double? = nil, startAtMs: Double? = nil, endAtMs: Double? = nil, graceEndMs: Double? = nil,
+                 finishedAtMs: Double? = nil, beats: Int? = nil, line: Int? = nil, durationMs: Int? = nil, reportMs: Int? = nil,
+                 countdownMs: Int? = nil, me: TugPlayerPayload? = nil, opponent: TugPlayerPayload? = nil, result: String? = nil,
+                 winner: String? = nil, endReason: TugEndReason? = nil, final: TugFinalPayload? = nil, myDevice: String? = nil,
+                 frames: TugFramesRow? = nil, rubyBalance: Int? = nil) {
+        self.matchId = matchId
+        self.status = status
+        self.stake = stake
+        self.serverNowMs = serverNowMs
+        self.acceptedAtMs = acceptedAtMs
+        self.readyDeadlineMs = readyDeadlineMs
+        self.startAtMs = startAtMs
+        self.endAtMs = endAtMs
+        self.graceEndMs = graceEndMs
+        self.finishedAtMs = finishedAtMs
+        self.beats = beats
+        self.line = line
+        self.durationMs = durationMs
+        self.reportMs = reportMs
+        self.countdownMs = countdownMs
+        self.me = me
+        self.opponent = opponent
+        self.result = result
+        self.winner = winner
+        self.endReason = endReason
+        self.final = final
+        self.myDevice = myDevice
+        self.frames = frames
+        self.rubyBalance = rubyBalance
+    }
+
+    package var isPending: Bool { status == "pending" }
+    package var isActive: Bool { status == "active" }
+    package var isFinished: Bool { status == "finished" }
+    package var isClosedInvite: Bool { ["declined", "cancelled", "expired"].contains(status) }
+    package var isOtherDevice: Bool { myDevice == "other" }
+}
+
+package nonisolated struct TugActionResponse: Decodable, Equatable, Sendable {
+    package var status: TugRPCStatus
+    package var matchId: String?
+    package var expiresAtMs: Double?
+    package var serverNowMs: Double?
+    package var stakes: [Int]?
+    package var need: Int?
+    package var have: Int?
+    package var side: String?
+    package var accepted: Bool?
+    package var matchStatus: String?
+    package var state: TugStatePayload?
+
+    package init(status: TugRPCStatus, matchId: String? = nil, expiresAtMs: Double? = nil, serverNowMs: Double? = nil,
+                 stakes: [Int]? = nil, need: Int? = nil, have: Int? = nil, side: String? = nil, accepted: Bool? = nil,
+                 matchStatus: String? = nil, state: TugStatePayload? = nil) {
+        self.status = status
+        self.matchId = matchId
+        self.expiresAtMs = expiresAtMs
+        self.serverNowMs = serverNowMs
+        self.stakes = stakes
+        self.need = need
+        self.have = have
+        self.side = side
+        self.accepted = accepted
+        self.matchStatus = matchStatus
+        self.state = state
+    }
+}
+
+// MARK: - 순위
+
+package nonisolated struct TugRankingRow: Decodable, Equatable, Sendable, Identifiable {
+    package var rank: Int
+    package var id: String
+    package var displayName: String?
+    package var avatarUrl: String?
+    package var character: String?
+    package var wins: Int
+    package var losses: Int
+    package var draws: Int
+    package var points: Int
+
+    package init(rank: Int, id: String, displayName: String? = nil, avatarUrl: String? = nil, character: String? = nil,
+                 wins: Int, losses: Int, draws: Int, points: Int) {
+        self.rank = rank
+        self.id = id
+        self.displayName = displayName
+        self.avatarUrl = avatarUrl
+        self.character = character
+        self.wins = wins
+        self.losses = losses
+        self.draws = draws
+        self.points = points
+    }
+
+    package var name: String { TugNoticeText.displayName(displayName) }
+}
+
+package nonisolated struct TugRankingMe: Decodable, Equatable, Sendable {
+    package var rank: Int?
+    package var wins: Int?
+    package var losses: Int?
+    package var draws: Int?
+    package var points: Int?
+}
+
+package nonisolated struct TugRankingResponse: Decodable, Equatable, Sendable {
+    package var status: TugRPCStatus
+    package var serverNowMs: Double?
+    package var recordSinceMs: Double?
+    package var me: TugRankingMe?
+    package var rows: [TugRankingRow]?
+
+    package init(status: TugRPCStatus, serverNowMs: Double? = nil, recordSinceMs: Double? = nil, me: TugRankingMe? = nil,
+                 rows: [TugRankingRow]? = nil) {
+        self.status = status
+        self.serverNowMs = serverNowMs
+        self.recordSinceMs = recordSinceMs
+        self.me = me
+        self.rows = rows
+    }
+}
+
+// MARK: - 요청 몸
+
+package nonisolated struct TugLobbyRequest: Encodable, Equatable, Sendable {
+    package var pProtocol = TugWire.protocolVersion
+    package var pUsers: Bool
+    package init(pUsers: Bool) { self.pUsers = pUsers }
+}
+
+package nonisolated struct TugChallengeRequest: Encodable, Equatable, Sendable {
+    package var pProtocol = TugWire.protocolVersion
+    package var pOpponent: String
+    package var pStake: Int
+    package init(pOpponent: String, pStake: Int) {
+        self.pOpponent = pOpponent
+        self.pStake = pStake
+    }
+}
+
+package nonisolated struct TugMatchRequest: Encodable, Equatable, Sendable {
+    package var pProtocol = TugWire.protocolVersion
+    package var pMatchId: String
+    package init(pMatchId: String) { self.pMatchId = pMatchId }
+}
+
+package nonisolated struct TugRespondRequest: Encodable, Equatable, Sendable {
+    package var pProtocol = TugWire.protocolVersion
+    package var pMatchId: String
+    package var pAccept: Bool
+    package init(pMatchId: String, pAccept: Bool) {
+        self.pMatchId = pMatchId
+        self.pAccept = pAccept
+    }
+}
+
+/// 보고 — 박자 0 부터의 누계 배열(같은 길이). null = 그 박자는 안 누름.
+package nonisolated struct TugReportRequest: Encodable, Equatable, Sendable {
+    package var pProtocol = TugWire.protocolVersion
+    package var pMatchId: String
+    package var pSeq: Int
+    package var pHits: [Int?]
+    package var pExtras: [Int]
+
+    package init(pMatchId: String, pSeq: Int, pHits: [Int?], pExtras: [Int]) {
+        self.pMatchId = pMatchId
+        self.pSeq = pSeq
+        self.pHits = pHits
+        self.pExtras = pExtras
+    }
+
+    // 배열 안 null 을 지우지 않고 실어야 한다(합성 인코더는 [Int?] 의 nil 을 null 로 적는다 — 명시적으로 둔다).
+    private enum CodingKeys: String, CodingKey { case pProtocol, pMatchId, pSeq, pHits, pExtras }
+    package func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(pProtocol, forKey: .pProtocol)
+        try c.encode(pMatchId, forKey: .pMatchId)
+        try c.encode(pSeq, forKey: .pSeq)
+        var hits = c.nestedUnkeyedContainer(forKey: .pHits)
+        for hit in pHits {
+            if let hit { try hits.encode(hit) } else { try hits.encodeNil() }
+        }
+        try c.encode(pExtras, forKey: .pExtras)
+    }
+}
+
+package nonisolated struct TugRankingRequest: Encodable, Equatable, Sendable {
+    package var pProtocol = TugWire.protocolVersion
+    package var pScope: String?
+    package var pTeamId: String?
+    package init(pScope: String? = nil, pTeamId: String? = nil) {
+        self.pScope = pScope
+        self.pTeamId = pTeamId
+    }
+
+    private enum CodingKeys: String, CodingKey { case pProtocol, pScope, pTeamId }
+    // 범위 · 그룹은 값이 있을 때만 싣는다(계약 §13-6 F '새 키는 값이 있을 때만').
+    package func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(pProtocol, forKey: .pProtocol)
+        try c.encodeIfPresent(pScope, forKey: .pScope)
+        try c.encodeIfPresent(pTeamId, forKey: .pTeamId)
+    }
+}
+
+// MARK: - 호출
+
+extension SupabaseWorkService {
+    package func tugLobby(accessToken: String, users: Bool) async throws -> TugLobbyResponse {
+        try await tugCall(.lobby, body: TugLobbyRequest(pUsers: users), accessToken: accessToken)
+    }
+
+    package func tugChallenge(accessToken: String, opponentID: String, stake: Int) async throws -> TugActionResponse {
+        try await tugCall(.challenge, body: TugChallengeRequest(pOpponent: opponentID, pStake: stake), accessToken: accessToken)
+    }
+
+    package func tugCancel(accessToken: String, matchID: String) async throws -> TugActionResponse {
+        try await tugCall(.cancel, body: TugMatchRequest(pMatchId: matchID), accessToken: accessToken)
+    }
+
+    package func tugRespond(accessToken: String, matchID: String, accept: Bool) async throws -> TugActionResponse {
+        try await tugCall(.respond, body: TugRespondRequest(pMatchId: matchID, pAccept: accept), accessToken: accessToken)
+    }
+
+    package func tugReport(accessToken: String, matchID: String, seq: Int, hits: [Int?], extras: [Int]) async throws -> TugActionResponse {
+        try await tugCall(.report, body: TugReportRequest(pMatchId: matchID, pSeq: seq, pHits: hits, pExtras: extras),
+                          accessToken: accessToken)
+    }
+
+    package func tugState(accessToken: String, matchID: String) async throws -> TugActionResponse {
+        try await tugCall(.state, body: TugMatchRequest(pMatchId: matchID), accessToken: accessToken)
+    }
+
+    package func tugResign(accessToken: String, matchID: String) async throws -> TugActionResponse {
+        try await tugCall(.resign, body: TugMatchRequest(pMatchId: matchID), accessToken: accessToken)
+    }
+
+    package func tugRanking(accessToken: String, scope: String? = nil, teamID: String? = nil) async throws -> TugRankingResponse {
+        try await tugCall(.ranking, body: TugRankingRequest(pScope: scope, pTeamId: teamID), accessToken: accessToken)
+    }
+
+    private func tugCall<Body: Encodable, Response: Decodable>(
+        _ rpc: TugWire.RPC, body: Body, accessToken: String
+    ) async throws -> Response {
+        try await duelRPC(rpc.rawValue, body: body, accessToken: accessToken, retriesDeadlockOnce: rpc.retriesDeadlockOnce)
+    }
+}

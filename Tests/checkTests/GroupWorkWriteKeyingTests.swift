@@ -221,7 +221,9 @@ struct GroupWorkWriteKeyingTests {
         #expect(team[0].queryValue("team_id") == "eq.\(gkTeam)")
         #expect(person[0].query.map(\.name) == ["id", "user_id", "ended_at"])
         #expect(person[0].queryValue("user_id") == "eq.\(gkUser)")
-        #expect(person[0].body == team[0].body, "종료 본문은 키와 무관하게 같아야 한다")
+        // 본문 글자 순서는 사전 순서라 실행마다 다르다(12-07 간헐 빨강) — 풀어서 값으로 비교한다.
+        #expect(NSDictionary(dictionary: person[0].json) == NSDictionary(dictionary: team[0].json) && !team[0].json.isEmpty,
+                "종료 본문은 키와 무관하게 같아야 한다")
         // 닫힌 행 폴백 POST.
         expectOnlyTeamIDDiffers(team[1], person[1])
         #expect(person[1].json["ended_at"] != nil)
@@ -275,7 +277,7 @@ struct GroupWorkWriteKeyingTests {
             #expect(patch.queryValue("id") == "eq.\(gkSession)")
             #expect(patch.queryValue("user_id") == "eq.\(gkUser)")
         }
-        #expect(person[0].body == team[0].body)
+        #expect(NSDictionary(dictionary: person[0].json) == NSDictionary(dictionary: team[0].json) && !team[0].json.isEmpty)
         #expect(team[1].queryValue("on_conflict") == "team_id,user_id")
         #expect(person[1].queryValue("on_conflict") == "user_id")
         expectOnlyTeamIDDiffers(team[1], person[1])

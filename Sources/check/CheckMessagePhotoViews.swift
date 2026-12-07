@@ -28,14 +28,15 @@ enum MessagePhotoPanels {
     static let allowedTypes: [UTType] = [.png, .jpeg, .heic, .tiff, .gif, .webP]
 
     /// 열기 창(팝오버에서 띄워도 된다 — 아바타 고르기가 같은 길이다). 취소면 nil.
-    static func pickFile() -> URL? {
+    /// `message` = 창 안내 글(그룹 사진은 `GroupPhotoCopy.pickerMessage` — 다른 호출부는 기본값 그대로).
+    static func pickFile(message: String = MessagePhotoText.pickerMessage) -> URL? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = allowedTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.prompt = MessagePhotoText.pickerPrompt
-        panel.message = MessagePhotoText.pickerMessage
+        panel.message = message
         guard panel.runModal() == .OK else { return nil }
         return panel.url
     }

@@ -126,6 +126,8 @@ final class WorkTimerStore {
     let groupAccount = GroupAccountState()
     /// 그룹 신고 · 그룹 확성기 내리기 결과(WorkTimerStoreGroupReports — SF-06 · GR-09).
     let groupReport = GroupReportState()
+    /// 그룹 사진 바꾸기(WorkTimerStoreGroupPhoto — 0.4.4).
+    let groupPhoto = GroupPhotoState()
     /// accumulatedSeconds 가 귀속하는 KST 하루의 시작 시각. 대입/가산 지점마다 그 시점의 dayStart 로 스탬프해,
     /// 자정을 넘겨 어제 누적이 오늘 표시를 부풀리거나 새 날 마일스톤을 오발화시키지 않게 한다.
     @ObservationIgnored var accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: Date())
@@ -306,6 +308,8 @@ final class WorkTimerStore {
         if presented {
             // 닫힌 동안 얼어 있던 팝오버 시계를 여는 순간 되맞춘다(티커는 닫힌 팝오버에 이 값을 쓰지 않는다 — M1).
             displayNow = clock()
+            // 닫힌 동안 끝난 [신고하고 차단]의 '신고만 됐다' 알림을 이제 띄운다(4초 타이머가 닫힌 동안 흘러가지 않게 — 덧붙임 M-8).
+            showHeldGroupReportNotice()
             // 감속(60초) 중이던 티커를 1초 주기로 되돌린다 — 안 그러면 최대 60초 동안 초침이 멈춘 팝오버가 보인다.
             restoreTickerCadenceIfSlowed()
             stopTimerIfIdle()
@@ -383,6 +387,12 @@ final class WorkTimerStore {
             crossyDuel.refreshLobbyIfStale()
             // 1:1 알까기 받은 신청도 같은 자리 · 같은 가벼운 로비(`p_users` false — alkkagi/v2 SPEC §4.3 메뉴 스로틀 30초)다.
             alkkagi.refreshLobbyIfStale()
+            // 아잉 윷놀이 받은 초대도 같은 자리에서 본다 — 폴링이 창이 보일 때만 돌아서, 창을 안 연 사람에게는 이 한 줄과 소켓 신호가
+            // 초대(방 TTL 10분)를 아는 전부다(스로틀은 스토어의 로비 박자 20초).
+            yut.refreshLobbyIfStale()
+            // 아잉 줄다리기 받은 신청도 같은 자리에서 본다 — 폴링이 창이 보일 때만 돌아서, 창을 안 연 사람에게는 이 한 줄과 소켓 신호가
+            // 신청(1분)를 아는 전부다(스로틀은 스토어의 로비 박자 20초).
+            tug.refreshLobbyIfStale()
             // 메시지 요약 + 이력을 60초 스로틀로 한 번 받는다(v0.3.30) — 대화 패널이 안 보여도 받는다: 안 읽음 점과
             // 메뉴바 점이 이력·요약 중 최신 쪽을 기준으로 계산되기 때문이다(unreadMessagePeerIDs).
             refreshMessageActivityOnMenuOpen()
@@ -421,6 +431,8 @@ final class WorkTimerStore {
             // 그 자리를 새 버전 안내 같은 다음 순위 배너가 쓴다. 아직 그려지지 못한 배너(더 급한 배너에 밀린
             // 경우)는 키가 소비되지 않아 다음 오픈에서 다시 올라온다.
             if showsRetroBanner { showsRetroBanner = false }
+            // 사람 프로필 카드(2026-12-05)는 '이번 팝오버의 덮개'다 — 다시 열었을 때 낡은 카드가 서지 않게 닫는다(인계 6-9).
+            closePersonProfile()
             // 받기 연출(v0.3.58)은 **그 순간**의 것이다 — 남겨 두면 다시 열 때 새로 그려진 줄이 지난 "+50"을 또 띄운다.
             // 받기 실패 문장도 그 순간의 것이다(다시 열면 화면이 새로 묻는다).
             clearMissionClaimBursts()
@@ -1437,6 +1449,12 @@ final class WorkTimerStore {
     /// (`CrossyDuelStoreHost = GomokuStoreHost`). 판정·정산은 서버가 하고 판 구동기(`CrossyGame`)만 이 기기에서 돈다.
     let crossyDuel: CrossyDuelStore
     let alkkagi: AlkkagiOnlineStore
+    /// 아잉 윷놀이(1:1 — 내부 이름 yut, 대표 #d_Z2rb2dQABrTX) 스토어. 같은 호스트 프로토콜(`YutStoreHost = GomokuStoreHost`).
+    /// 온라인 판은 서버 state 를 그대로 들고, 혼자 연습판만 로컬 엔진(YutGameState + YutBot)으로 돈다. 루비 판돈 없음.
+    let yut: YutStore
+    /// 아잉 줄다리기(1:1 — 내부 이름 tug) 스토어. 같은 호스트 프로토콜(`TugStoreHost = GomokuStoreHost`).
+    /// 승패 · 루비는 서버 보고로만 정하고, 판 중 줄 힘은 누름 장부 · 방송으로 그린다. 연습판은 TugBot.
+    let tug: TugStore
     /// 1:1 대기방(맥 1:1 여섯 게임 공용 — 방 = 상대 없는 신청). 창 여섯이 `DuelRoomsHub.store` 로 같은 스토어를 본다.
     let duelRooms = DuelRoomStore()
 
@@ -1451,6 +1469,8 @@ final class WorkTimerStore {
     /// 지난 확성기(2026-11-11 — 최근 30일 모아 보기). 폰과 같은 코어 스토어다(`MegaphoneFeedStore`). 소유 규약은 `megaphone` 과 같다
     /// (약참조 호스트 · 로그아웃에 reset). 줄은 배너 스토어와 **다른 타입**이라 배너로 다시 뜨지 않는다. 맥 배선은 `WorkTimerStoreMegaphoneFeed.swift`.
     let megaphoneFeed: MegaphoneFeedStore
+    /// 루비 내역(0.4.4 — 기능 조사 A02). 상점 자리의 보기(`WorkTimerStoreRubyLedger`).
+    let rubyLedger: RubyLedgerStore
     /// 배너 예비 새로고침(팝오버 열기 · 폴링 틱)의 60초 스로틀 장부. 실시간 신호·판정 보류는 이 스로틀을 지나지 않는다.
     @ObservationIgnored var megaphoneBannerLastRefreshAt: Date = .distantPast
     /// 배너 미룸의 마지막 값(바뀐 때만 `deferralChanged()` 를 부른다 — `megaphoneBannerDeferralMayHaveChanged`).
@@ -1691,6 +1711,29 @@ final class WorkTimerStore {
     /// 그 제약을 안 만났을 뿐이다). **그 둘 말고 어디서도 대입하지 마라** — 진입 맥락을 바깥에서 바꾸면
     /// [뒤로]가 사용자가 지나온 적 없는 화면으로 간다.
     var messagePanelOrigin: MessagePanelOrigin = .poke
+    /// 사람 프로필 카드(2026-12-05 — 팝업 안 덮개, `WorkTimerStorePersonProfile`). **패널이 아니다** — 높이를 바꾸지 않는
+    /// 덧그림이라 `is…Visible = false` 깃발로 짓지 않는다(패널 깃발 시험 `everyPanelFlagIsCountedInTheTokenRowGate`).
+    /// 화면은 `visiblePersonProfile`(연 화면 열쇠 == 지금 열쇠)로만 그린다.
+    var personProfile: PersonProfileState?
+    /// 카드를 여는 순번(늦게 온 보드 · 순위 · 목록 응답이 다음 카드에 붙지 않게).
+    @ObservationIgnored var personProfileSerial = 0
+    /// 고른 그룹 보드를 마지막으로 받아들인 시각(`clock()` — `adoptGroupBoardSnapshot`). 보드를 비우면 함께 비운다. 남의 근무 중 줄을
+    /// '연결 끊김'으로 멈추는 판정(`groupBoardOverdue(now:)`)에 쓴다 — 홈 줄 · 근무 중 수 · 사람 프로필 카드가 같이(덧붙임 M-1 ·
+    /// 결재 #d_BkiIxCt8zPeQ). 값을 바꿀 때마다(받음 · 비움) '그 뒤 받기 실패' 표시를 걷고 받은 차례를 올린다.
+    @ObservationIgnored var groupBoardReceivedAt: Date? {
+        didSet {
+            groupBoardMissedAt = nil
+            groupBoardReceiptSerial &+= 1
+        }
+    }
+    /// 보드를 받은 **뒤** 받기 시도(30초 박자 · 팝업 즉시 새로고침 · 지금 길)가 새 보드 없이 끝난 시각 — 실패 · 과부하 쉬기 · 백오프
+    /// (12-06 검토 H-1). 받기가 잘 되는 동안 근무 밖 박자(약 300초)로 보드가 묵는 것과, 받기가 실제로 끊긴 것을 가른다.
+    @ObservationIgnored var groupBoardMissedAt: Date?
+    /// `groupBoardReceivedAt` 이 바뀐 차례 — 받기 시도 하나가 새 보드를 받았는지 시계 없이 가른다(`endGroupBoardAttempt`).
+    @ObservationIgnored var groupBoardReceiptSerial = 0
+    /// 목록(`app_user_directory`)의 `team_ids` — 사람 → 함께 든 그룹(nil = 모름). CheckCore 의 `PokeDirectoryEntry` 에 칸을 더하면
+    /// 폰이 같이 쓰는 모델이 바뀌므로 맥 스토어에만 둔다(인계 2-2). `performLoadPokeDirectory` 가 채운다.
+    var pokeDirectoryTeamIDs: [String: [String]?] = [:]
     /// 최근 12시간 이력(오래된 것 → 최신). **사람이 쓴 문장이다. 로그로 흘리지 마라.**
     var messageHistory: [MessageHistoryEntry] = []
     /// 한 번이라도 성공적으로 받았는가(빈 이력과 로드 전을 가른다 — 제보 목록과 같은 3플래그 규약).
@@ -1879,6 +1922,12 @@ final class WorkTimerStore {
             if crossyDuel.hiddenPeerIDs != blockHiddenPeerIDs { crossyDuel.hiddenPeerIDs = blockHiddenPeerIDs }
             // 1:1 알까기도 같은 관계다 — 차단한 사람이 로비·받은 신청·배너·말풍선·메뉴바 점에 남지 않게(길건너 꼴).
             if alkkagi.hiddenPeerIDs != blockHiddenPeerIDs { alkkagi.hiddenPeerIDs = blockHiddenPeerIDs }
+            // 아잉 윷놀이도 같은 관계다 — 차단한 사람이 받은 초대 · 공개 방 · 부를 사람 · 배너 · 말풍선 · 메뉴바 점에 남지 않게(알까기 꼴).
+            let yutHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
+            if yut.hiddenPeerIDs != yutHidden { yut.hiddenPeerIDs = yutHidden }
+            // 아잉 줄다리기도 같은 관계다 — 차단한 사람이 받은 신청 · 신청할 사람 · 배너 · 말풍선 · 메뉴바 점에 남지 않게(알까기 꼴).
+            let tugHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
+            if tug.hiddenPeerIDs != tugHidden { tug.hiddenPeerIDs = tugHidden }
         }
     }
     /// 차단 왕복이 떠 있는 상대(한 번에 하나 — 확인 시트를 지난 동작이다).
@@ -2234,12 +2283,17 @@ final class WorkTimerStore {
         // 1:1 길건너도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.crossyDuel = CrossyDuelStore()
         self.alkkagi = AlkkagiOnlineStore()
+        // 아잉 윷놀이도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
+        self.yut = YutStore()
+        // 아잉 줄다리기도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
+        self.tug = TugStore()
         // 확성기도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.megaphone = MegaphoneStore()
         // 확성기 배너도 같다(2026-10-30). 본 것 기록은 이 앱의 defaults 에 둔다(시험은 격리 스위트).
         self.megaphoneBanner = MegaphoneBannerStore(defaults: defaults)
         // 지난 확성기도 같다(2026-11-11) — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.megaphoneFeed = MegaphoneFeedStore()
+        self.rubyLedger = RubyLedgerStore()
         self.service = service
         self.defaults = defaults
         let resolvedVault = tokenVault ?? Self.defaultTokenVault(defaults: defaults)
@@ -2303,6 +2357,8 @@ final class WorkTimerStore {
         mahjong.attach(host: self)
         crossyDuel.attach(host: self)
         alkkagi.attach(host: self)
+        yut.attach(host: self)
+        tug.attach(host: self)
         duelRooms.attach(host: self)
         DuelRoomsHub.store = duelRooms
         duelRooms.rubyBalanceSource = { [weak self] in self?.rubyBalance }
@@ -2334,9 +2390,12 @@ final class WorkTimerStore {
         mahjong.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "mahjong") }
         crossyDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "crossy_duel") }
         alkkagi.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "alkkagi") }
+        yut.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "yut") }
+        tug.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "tug") }
         megaphone.attach(host: self)
         megaphoneBanner.attach(host: self)
         megaphoneFeed.attach(host: self)
+        rubyLedger.attach(host: self)
         // 실시간 대결 · 미니게임 판 동안 배너를 미룬다(바뀔 때 알리는 쪽은 배너 창 컨트롤러 · 판 장부).
         megaphoneBanner.isBannerDeferred = { [weak self] in self?.isMegaphoneBannerDeferred ?? false }
         // 그룹 알림을 끈 그룹의 확성기(inbox 줄 `quiet`, NT-02)는 큰 배너로 띄우지 않는다 — 받은 기록(지난 확성기)에만 남는다.
@@ -3230,6 +3289,8 @@ final class WorkTimerStore {
             closeGroupPanel()
             isInsightsPanelVisible = false
             loadPokeDirectory()
+            // 맨 위 '그룹 대화방' 묶음의 마지막 글 · 안 읽은 수(12-01) — 60초 하한이라 자주 열어도 한 번이다. 문이 닫혀 있으면 0건.
+            Task { @MainActor in await refreshGroupChatUnreadIfDue() }
             // 패널을 여는 순간 지갑을 한 번 맞춘다. 잔량 배지가 제목 행에 상시 떠 있으므로
             // 낡은 숫자를 그리면 그게 곧 거짓말이다(미션 적립도 이 호출 안에서 일어난다).
             syncUltraWallet(reason: .panelOpen)
@@ -3381,6 +3442,8 @@ final class WorkTimerStore {
         megaphone.close()
         // 지난 확성기 페이지(2026-11-11)도 상점 자리에 선다 — 같이 닫는다(받아 둔 줄은 남는다).
         closeMegaphoneFeed()
+        // 루비 내역(0.4.4)도 상점 자리에 선다 — 같이 닫는다.
+        closeRubyLedger()
         // 뽑기 패널(v0.3.54)도 상점 안에 산다. 결과는 남긴다(다시 열면 방금 무엇이 나왔는지 보인다).
         closeGachaPanel()
     }
@@ -3399,8 +3462,9 @@ final class WorkTimerStore {
         closeFeedbackPanel()
         closeCharacterPanel()
         isShopPanelVisible = true
-        // 상점은 언제나 상점 첫 화면으로 열린다 — 지난 확성기 페이지(2026-11-11)가 남아 있으면 내린다.
+        // 상점은 언제나 상점 첫 화면으로 열린다 — 지난 확성기 페이지(2026-11-11) · 루비 내역(0.4.4)이 남아 있으면 내린다.
         closeMegaphoneFeed()
+        closeRubyLedger()
         isLeaderboardVisible = false
         closeTokenBoard()
         closePokePanel()
@@ -3574,7 +3638,10 @@ final class WorkTimerStore {
     func stopTimerIfIdle() {
         // 내가 근무중이면 티커를 항상 유지한다(12h 확인/마일스톤/라벨 갱신). 팀원 초침만 필요한 경우는
         // 팝오버가 열려 있을 때만 티커를 돌린다 — 숨김 상태에선 매초 재평가가 낭비이므로 정지한다.
-        guard startedAt == nil, !(isMenuPresented && teamMembers.contains(where: { $0.status == .working })) else {
+        // 사람 프로필 카드가 떠 있어도 돌린다 — 다른 그룹 기준 카드는 고른 그룹에 근무 중인 사람이 없어도 근무 줄 · 오늘 · 이번 주 ·
+        // '연결 끊김'이 시계를 따라야 한다(12-06 검토 S-2). 카드를 열고 닫는 자리가 이 함수를 다시 부른다.
+        guard startedAt == nil,
+              !(isMenuPresented && (teamMembers.contains(where: { $0.status == .working }) || personProfile != nil)) else {
             startTimer()
             return
         }
@@ -3818,6 +3885,8 @@ final class WorkTimerStore {
                 await self?.refreshLeaderboardIfVisible()
                 await self?.refreshTokenBoardIfVisible()
                 await self?.refreshPokeDirectoryIfVisible()
+                // 다른 그룹 기준 사람 프로필 카드가 열려 있으면 그 보드를 60초마다 다시 받는다(덧붙임 M-2).
+                self?.refreshPersonProfileBasisIfDue()
                 // 내 월간 토큰 사용량을 변경 게이트+60초 스로틀로 서버에 올린다(팀원 보드 최신화). 대부분 게이트에서 즉시 반환.
                 // 팝오버가 **열려 있으면** 스캔의 소유자는 뷰 루프(CheckMenuView 의 runRefreshLoop)이므로 여기서는
                 // 업로드만 한다. **닫혀 있으면** 그 뷰 루프가 없어 스캔 자체가 돌지 않는다 — 메뉴바를 안 여는 사람은
@@ -3953,6 +4022,9 @@ enum UltraPanelOrigin: Equatable, Sendable {
 enum MessagePanelOrigin: Equatable, Sendable {
     case poke
     case overlay
+    /// 사람 프로필 카드의 [메시지 보내기](2026-12-05). [뒤로]가 카드를 연 화면으로 간다 — 콕 목록은 `closeMessagePanel` 이
+    /// 깃발 한 줄로, 그룹 설정 · 대화방은 [뒤로] 전용 `backFromMessagePanel` 이 되살린다(인계 4-1).
+    case profile(PersonProfileReturn)
 }
 
 extension MilestoneTracker {
@@ -4432,6 +4504,10 @@ extension WorkTimerStore {
         //   진입 맥락도 함께 되돌린다: 남겨 두면 다음 계정의 [뒤로]가 앞 사람 맥락의 화면으로 간다.
         isMessagePanelVisible = false
         messagePanelOrigin = .poke
+        // 사람 프로필 카드(2026-12-05)도 계정의 것이다 — 다른 그룹 보드 · 순위 · 목록의 함께 든 그룹까지 걷는다(인계 6-10).
+        personProfile = nil
+        pokeDirectoryTeamIDs = [:]
+        groupBoardReceivedAt = nil
         messageHistory = []
         messageHistoryLoaded = false
         messageHistoryLoading = false
@@ -4565,12 +4641,15 @@ extension WorkTimerStore {
         // 1:1 길건너도 같은 이유로 내린다(판 구동기·신청·장부 판·폴링). 빠뜨리면 다음 사람이 앞 계정의 판을 보고 앞 계정의 보고가 새 토큰으로 돈다.
         crossyDuel.reset()
         alkkagi.reset()
+        yut.reset()
+        tug.reset()
         // 확성기 작성 글·요청 id·정보도 계정에 묶인다(v0.3.51). 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         // 확성기 배너의 큐·필터 id·스로틀도 계정에 묶인다(2026-10-30). 남기면 앞 사람이 받은 확성기 id 로 다음 사람의 줄을 거른다.
         resetMegaphoneBanner()
         // 지난 확성기 목록·문도 계정에 묶인다(2026-11-11). 남기면 다음 사람이 앞 사람의 목록('내가 보낸' 표시 포함)을 본다.
         megaphoneFeed.reset()
+        rubyLedger.reset()
         // 뽑기 정보·결과·요청 id 도 계정에 묶인다(v0.3.54).
         resetGachaState()
         // 생일 선물(v0.3.66)도 계정에 묶인다 — 앞 사람의 선물 창 · 다시 열기 카드를 다음 사람이 보지 않게.
@@ -4720,9 +4799,12 @@ extension WorkTimerStore {
         mahjong.reset()
         crossyDuel.reset()
         alkkagi.reset()
+        yut.reset()
+        tug.reset()
         megaphone.reset()
         resetMegaphoneBanner()
         megaphoneFeed.reset()
+        rubyLedger.reset()
         resetGachaState()
         resetCakeGiftState()
         startedAt = nil

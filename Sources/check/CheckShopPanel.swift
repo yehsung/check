@@ -329,9 +329,27 @@ struct CheckShopPanel: View {
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
                 Spacer(minLength: 6)
+                // 루비 내역(0.4.4 — 기능 조사 A02)의 문. 잔액 바로 옆이라 '이 숫자가 어떻게 됐나'로 읽힌다.
+                Button(action: { store.openRubyLedger() }) {
+                    Text("\(RubyLedgerText.entry) ›")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CheckTheme.accent)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .checkTooltip(RubyLedgerText.openHint)
+                .accessibilityLabel(RubyLedgerText.openHint)
                 // 진입점이 아니게 됐으므로(레일의 [상점] 칸이 문이다) 잔량은 **여기서** 확인한다.
                 // 그래서 크게 그린다 — 이 화면에서 제일 먼저 읽어야 할 숫자다.
-                RubyBalanceChip(balance: store.rubyBalance, highlighted: true, large: true)
+                // 칩을 눌러도 내역이 열린다(안드로이드 판 13 과 같은 두 문 — 칩 · '루비 내역 ›'). 그림은 그대로.
+                Button(action: { store.openRubyLedger() }) {
+                    RubyBalanceChip(balance: store.rubyBalance, highlighted: true, large: true)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .checkTooltip(RubyLedgerText.openHint)
             }
             PanelDivider()
             // ── 구획 ①: 소모품 ────────────────────────────────────────────────────────────

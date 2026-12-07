@@ -200,6 +200,16 @@ struct MahjongMatchResultCard: View {
     let payload: MahjongStatePayload
     let onToLobby: () -> Void
     let onRematch: () -> Void
+    /// 내 얼굴(앱 배선 값 — 자리 카드와 같은 `me`). 연습판은 서버 자리 줄이 없어 내 줄 사진을 여기서 얻는다.
+    var me: ChessPlayerFace? = nil
+
+    /// 결과 줄 얼굴의 사진(순수). 결과 '줄'은 줄 얼굴이라 **나도 사진 먼저**(12-06 결재 #d_ZyQZSTg31DEm) — 내 줄은 내 사진 →
+    /// 자리 줄 사진, 남의 줄(연습 봇 포함)은 자리 줄 사진 그대로. 코어 연습판 값(아이폰과 같이 씀)은 건드리지 않는다.
+    static func rowAvatarURL(seat: MahjongStateSeat, mySeat: Int?, me: ChessPlayerFace?) -> URL? {
+        let server = seat.user?.avatarUrl.flatMap(URL.init(string:))
+        guard seat.seatNo == mySeat else { return server }
+        return me?.avatarURL ?? server
+    }
 
     var body: some View {
         let seats = (payload.seats ?? []).sorted { ($0.finalRank ?? 9, $0.seatNo) < ($1.finalRank ?? 9, $1.seatNo) }
@@ -214,7 +224,7 @@ struct MahjongMatchResultCard: View {
                 HStack(spacing: 12) {
                     Text(MahjongText.rank(seat.finalRank)).font(.title3.weight(.heavy).monospacedDigit()).frame(width: 46)
                     CheckAvatarView(name: seat.user?.displayName ?? "?", userID: seat.user?.userId,
-                                    avatarURL: seat.user?.avatarUrl.flatMap(URL.init(string:)), size: 36,
+                                    avatarURL: Self.rowAvatarURL(seat: seat, mySeat: payload.mySeat, me: me), size: 36,
                                     characterHint: seat.user?.character)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {

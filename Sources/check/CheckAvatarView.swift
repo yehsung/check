@@ -13,6 +13,12 @@ import CheckCore
 //   ① 올린 사진 → ② 그 사람의 착용 캐릭터(neutral 초상 · 원형) → ③ 캐릭터를 **모를 때만** 이니셜(첫 조회 전 · 표에 없는 사람 ·
 //   이 빌드가 모르는 새 캐릭터). 착용값 null 은 아잉이다. 사진을 불러오는 중이거나 실패하면 이니셜이 아니라 캐릭터로 떨어진다.
 //
+// 자리 규칙(2026-12-06 결재 #d_ZyQZSTg31DEm "목록·대화는 누구든 사진, 크게 보이는 무대는 캐릭터" — 세 기기 공통):
+//   · `CheckAvatarView` 는 **줄 얼굴 전용**이다 — 목록 · 명단 · 순위 · 대화 · 로비 · 결과 줄 · 확성기 · 홈 사람 줄. 나도 예외 없이 사진 먼저.
+//   · **무대**(팝업 머리 · 메뉴바 · 게임 판 · 탁자 · 경주 띠 · 대국 중 상대 카드 · 관전 · 내 전적 · 울트라 콕)는 사진을 보지 않는다 —
+//     둥근 얼굴은 `CheckStageFaceView`(아래, 사진 인자가 아예 없다), 초상 카드는 `CharacterPortrait`. 캐릭터를 모르면 아잉(판정 J6 —
+//     판 자리는 비울 수 없다). 무대 파일에 이 부품이 다시 들어오면 `FaceRuleStageTests` 가 잡는다.
+//
 // 표(`AppUserCharacterDirectory`)는 스토어가 받고(`WorkTimerStoreAvatars.swift`), **창 루트 넷**(팝오버 · 설정 · 미니게임 · 오목)이
 // `appUserAvatarCharacters(from:)` 로 이 환경값에 건다 — 호출부는 **사용자 id** 만 넘긴다. 환경값이 없는 자리(렌더 테스트가 부품만
 // 그릴 때 · 미리보기)는 빈 표 = 지금처럼 이니셜이다.
@@ -76,8 +82,8 @@ private struct AppUserAvatarCharactersScope<Content: View>: View {
 struct CheckAvatarView: View {
     let name: String
     /// 이 사람의 사용자 id — 캐릭터 한 표에서 착용 캐릭터를 찾는 열쇠. **기본값이 없다**: 빠뜨린 호출부는 컴파일이 막는다
-    /// (기본값을 두면 그 자리만 조용히 이니셜로 남는다). 사람이 아닌 자리(팀 리그 줄)와 id 를 모르는 자리만 nil 을 **명시**한다 —
-    /// 어느 자리가 nil 인지는 `V0335AvatarCharacterTests` 의 소스 계약이 센다.
+    /// (기본값을 두면 그 자리만 조용히 이니셜로 남는다). id 를 모르는 자리만 nil 을 **명시**한다 —
+    /// 어느 자리가 nil 인지는 `V0335AvatarCharacterTests` 의 소스 계약이 센다(팀 리그 줄은 0.4.3 부터 그룹 표지 `GroupPhotoBadge`).
     let userID: String?
     var avatarURL: URL? = nil
     var size: CGFloat = 26
@@ -114,6 +120,72 @@ struct AppUserAvatarFace: View {
         } else {
             AppUserAvatarStill(avatar: avatar, name: name, size: size)
         }
+    }
+}
+
+/// 무대 얼굴 — 게임 판 · 탁자 · 경주 띠 위 선수의 둥근 캐릭터 얼굴(12-06 결재 #d_ZyQZSTg31DEm, 머리 주석 '자리 규칙').
+/// **사진 인자가 없다** — 무대 자리에 사진을 넘기는 길을 컴파일러가 막는다. 원 · 받침 · 테두리는 줄 얼굴(`CharacterAvatarFace`)과 같은 그림.
+///
+/// 캐릭터 고르기: ① `characterID`('나' 자리 — 이 맥에서 고른 캐릭터, 팝업 머리 · 내 카드와 같은 출처) → ② 표가 아는 그 사람의 착용값
+/// (표가 이긴다) → ③ 행이 실은 착용값(`characterHint`) → ④ **아잉**(모르는 사람 · 이 빌드가 그리지 못하는 새 캐릭터 — 판정 J6).
+/// 줄 얼굴과 달리 이니셜로 떨어지지 않는다(아잉 초상까지 없는 깨진 번들만 이니셜).
+struct CheckStageFaceView: View {
+    let name: String
+    let userID: String?
+    var size: CGFloat = 26
+    var characterHint: String? = nil
+    /// '나' 자리만 — 이 맥에서 고른 캐릭터 id(`ChessPlayerFace.characterID`). 표보다 앞선다.
+    var characterID: String? = nil
+    /// 화면 읽기 낱말(내 · 상대 · 선수 캐릭터 — 세 기기 같은 낱말). 부르는 자리가 꼭 정한다.
+    let role: StageFaceRole
+    /// 탈퇴한 사람 자리(마작 `seat.deleted`) — 캐릭터가 없으니 아잉을 세우지 않고 지금 모양(이니셜 '탈' · 흐림은 자리 카드가)
+    /// 그대로 둔다(판정 J3). 읽는 말은 자리 카드의 '탈퇴' 글이 한다 — 여기서는 캐릭터 낱말을 붙이지 않는다.
+    var departed: Bool = false
+
+    @Environment(\.appUserCharacters) private var characters
+
+    var body: some View {
+        if departed {
+            AppUserAvatarStill(avatar: .initials, name: name, size: size)
+        } else {
+            let id = Self.stageCharacterID(characters: characters, userID: userID,
+                                           characterHint: characterHint, characterID: characterID)
+            AppUserAvatarStill(avatar: .character(id), name: name, size: size)
+                .stageFaceSpoken(role)
+        }
+    }
+
+    /// 그릴 캐릭터 id(순수 — 시험이 값으로 잰다). 늘 이 빌드가 초상을 그릴 수 있는 id 거나 아잉이다.
+    static func stageCharacterID(characters: AppUserCharacterDirectory, userID: String?,
+                                 characterHint: String?, characterID: String?) -> String {
+        if let mine = CharacterSyncDecision.normalized(characterID), AppUserAvatarArt.knownIDs.contains(mine) { return mine }
+        if case .character(let id) = characters.avatar(for: userID, photoURL: nil, characterHint: characterHint),
+           AppUserAvatarArt.knownIDs.contains(id) {
+            return id
+        }
+        return ChessPlayerFace.fallbackCharacterID
+    }
+}
+
+/// 판 위 캐릭터 얼굴의 화면 읽기 낱말(12-06 안드로이드 판 13 검토 — 세 기기 같은 세 낱말). 누구 얼굴이든 '내 캐릭터'로 읽히지 않게
+/// 부르는 자리가 정한다: 내 자리 · 상대 · 관전하는 두 선수.
+enum StageFaceRole: Equatable {
+    case mine, opponent, player
+
+    var spoken: String {
+        switch self {
+        case .mine: "내 캐릭터"
+        case .opponent: "상대 캐릭터"
+        case .player: "선수 캐릭터"
+        }
+    }
+}
+
+extension View {
+    /// 판 위 캐릭터 얼굴(무대 부품 · 초상)을 한 덩이로 묶어 낱말 하나로 읽힌다. 그림 자체는 장식이라 따로 읽지 않는다.
+    func stageFaceSpoken(_ role: StageFaceRole) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(role.spoken)
     }
 }
 
@@ -420,17 +492,45 @@ final class AvatarImageCache: @unchecked Sendable {
         return image
     }
 
+    /// 지금 받고 있는 주소 → 그 받기(같은 주소를 여러 줄이 동시에 물어도 한 번만 받는다).
+    private let inFlightLock = NSLock()
+    private var inFlight: [URL: Task<NSImage?, Never>] = [:]
+
     /// 캐시 → file URL 동기 로드 → http(s) 비동기 로드 순으로 이미지를 얻는다. 실패 시 nil.
+    ///
+    /// 같은 주소의 받기는 **하나만** 띄운다(12-01 그룹 대화방 — 80명 방에서 처음 열 때 같은 사람 사진을 여러 줄이 한꺼번에 물으면
+    /// 줄 수만큼 내려받던 것을 한 번으로). 받기는 부른 뷰와 떨어져 돌아 줄이 화면 밖으로 나가 취소돼도 끝까지 받아 캐시에 넣는다.
+    /// 실패하면 기억하지 않는다 — 다음에 물으면 다시 받는다.
     func image(for url: URL) async -> NSImage? {
         if let image = synchronousImage(for: url) {
             return image
         }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = NSImage(data: data) else {
-            return nil
+        let task: Task<NSImage?, Never> = inFlightLock.withLock {
+            if let running = inFlight[url] { return running }
+            let started = Task<NSImage?, Never> { [cache] in
+                guard let (data, _) = try? await URLSession.shared.data(from: url),
+                      let image = NSImage(data: data) else {
+                    return nil
+                }
+                cache.setObject(image, forKey: url as NSURL)
+                return image
+            }
+            inFlight[url] = started
+            return started
         }
-        cache.setObject(image, forKey: url as NSURL)
+        let image = await task.value
+        inFlightLock.withLock {
+            if inFlight[url] == task { inFlight[url] = nil }
+        }
         return image
+    }
+
+    /// 지금 받고 있는 주소 수(시험용).
+    var inFlightCount: Int { inFlightLock.withLock { inFlight.count } }
+
+    /// 이미 손에 든 그림을 그 주소로 넣는다 — 렌더 시험이 운영 주소(https)를 받지 않고 '사진 있음' 그림을 그릴 때 쓴다(메모 render-tests-hit-production).
+    func insert(_ image: NSImage, for url: URL) {
+        cache.setObject(image, forKey: url as NSURL)
     }
 }
 

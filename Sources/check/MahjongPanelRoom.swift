@@ -146,10 +146,17 @@ struct MahjongRoomCard: View {
 
     // MARK: 방이 없을 때
 
+    /// 방이 없을 때 탁자의 내 의자. 대국 전 대기 탁자 = 로비 = 줄 얼굴 → **나도 사진 먼저**(12-06 결재 #d_ZyQZSTg31DEm 판정 J1).
+    /// 큐브 빈 탁자(`RummyTableSeating.chairs` 의 solo)와 같은 꼴 — 내 id · 내 사진 · 이 맥의 캐릭터. 개인 모드처럼 사진을 모르면 캐릭터.
+    static func soloChair(me: ChessPlayerFace, myUserID: String?) -> RummyTableChair {
+        RummyTableChair(kind: .person, userID: myUserID.flatMap { UUID(uuidString: $0) }, name: me.name,
+                        avatarURL: me.avatarURL?.absoluteString, character: me.characterID, isMe: true)
+    }
+
     private var emptyContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(MahjongText.createTitle).font(.headline)
-            RummyTableStage(chairs: [RummyTableChair(kind: .person, name: me.name, character: me.characterID, isMe: true)]
+            RummyTableStage(chairs: [Self.soloChair(me: me, myUserID: store.host?.session?.userID)]
                 + Array(repeating: RummyTableChair(kind: .empty, name: MahjongText.emptySeat), count: 3),
                 inviteHint: false) {
                 Text(MahjongText.needFour).font(.callout.weight(.semibold))

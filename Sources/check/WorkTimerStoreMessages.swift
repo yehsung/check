@@ -362,11 +362,16 @@ extension WorkTimerStore {
         // 신고·차단 시트(v0.3.34)도 이 화면의 것이다 — 떠나면 걷는다(레일 · [뒤로] · 다른 패널이 전부 이 문을 지난다).
         // 남기면 다음에 연 **다른 사람의 대화** 자리에 앞사람 시트가 선다(수리 전 실측). 보내던 신고는 결과 한 줄로 돌아온다.
         dismissBlockReportSheet(on: .message)
-        if messagePanelOrigin == .poke {
+        switch messagePanelOrigin {
+        case .poke, .profile(.poke):
             // `togglePokePanel()` 이 아니라 직접 세운다 — 그 토글은 열려 있으면 closePokePanel() 을 타서
             // 아직 안 본 메시지를 소비한다(closeUltraPanel 이 같은 이유로 같은 모양을 쓴다).
             isPokePanelVisible = true
             loadPokeDirectory()
+        case .overlay, .profile(.home), .profile(.group):
+            // 깃발만 내린다. 그룹 설정 · 대화방 되살림은 [뒤로] 전용 `backFromMessagePanel` 몫이다(2026-12-05 인계 4-1) —
+            // 이 문은 다른 패널을 여는 함수들이 **자기 깃발을 세운 뒤** 부르는 곳이라, 여기서 그룹 화면을 열면 방금 선 패널이 내려간다.
+            break
         }
         messagePanelOrigin = .poke
     }

@@ -71,6 +71,7 @@ struct AlkkagiSpectateView: View {
                                    stoneText: detail, isTurn: active, isMe: false) {
             CharacterPortrait(characterID: peer.characterID ?? ReversiPlayerFace.fallbackCharacterID)
                 .frame(width: BoardGameLayout.portraitSize, height: BoardGameLayout.portraitSize)
+                .stageFaceSpoken(.player)
         } message: {
             Text(message)
                 .font(.caption.weight(.semibold))

@@ -18,10 +18,10 @@ import { OG_IMAGE, SITE_NAME, SITE_URL } from "./site.ts";
 export const TITLE = "아잉체크(aing-check): Mac 메뉴바 근무 타이머";
 /** meta description · og/twitter description */
 export const DESCRIPTION =
-  "아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머예요. 근무 시작을 클릭하면 팀원이 근무 중인 걸 보고, Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.";
+  "아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머예요. 근무 시작을 클릭하면 같은 그룹 사람이 근무 중인 걸 보고, Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.";
 /** llms.txt 맨 위 '> ' 한 줄 */
 export const LLMS_SUMMARY =
-  "아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머로, 팀원이 근무 중인 걸 보고 Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.";
+  "아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머로, 같은 그룹 사람이 근무 중인 걸 보고 Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.";
 /** 영문 이름 — 푸터 '아잉체크(aing-check)' 와 title 에 보인다. */
 export const ALT_NAME = "aing-check";
 

@@ -16,13 +16,19 @@ import Observation
 enum GroupReportTarget: Equatable, Sendable {
     /// 그룹 이름(리그 줄 · 공개 그룹 목록). 사람이 아니라 그룹이다 — `p_team_id` 만.
     case groupName(teamID: String)
+    /// 그룹 사진(0.4.4 — CONTRACT §2-6). 인자는 그룹 이름 신고와 같다(`p_team_id` 만), 종류만 `team_photo`.
+    case groupPhoto(teamID: String)
     /// 그룹 대화방 글 한 건 — `p_target_user` 보낸 사람 · `p_ref` 글 id · `p_team_id` 그 방.
     case chatMessage(teamID: String, messageID: Int64, senderID: String)
+    /// 사람 프로필 카드의 사람 신고(2026-12-05) — `p_target_user` 만. 폰 사람 시트(`GroupReportSheet(target: .profile)`)와 같은 길이다.
+    case profile(userID: String)
 
     var kind: ReportTargetKind {
         switch self {
         case .groupName: return .teamName
+        case .groupPhoto: return .teamPhoto
         case .chatMessage: return .teamChat
+        case .profile: return .profile
         }
     }
 }
@@ -35,12 +41,16 @@ struct GroupReportNotice: Equatable, Sendable {
 
 enum GroupReportCopy {
     static let groupNameAction = "그룹 이름 신고하기"
+    /// 그룹 설정 맨 아래 한 줄(0.4.4 — CONTRACT §8-5 ② · 아이폰 `GroupsText.reportGroup` 과 같은 글자).
+    static let groupRowAction = "이 그룹 신고"
     static let chatAction = "이 글 신고하기"
     static let sent = "신고를 보냈어요 · 운영자가 확인해요"
     static let failed = "신고를 못 보냈어요 · 잠시 후 다시 해 주세요"
     static let tooMany = "오늘은 신고를 더 보낼 수 없어요"
     static let suspended = "지금은 신고할 수 없어요"
     static let unavailable = "아직 신고를 받을 수 없어요"
+    /// 사람 프로필 카드 [신고하고 차단] 도중 카드가 닫혀 차단 확인을 못 본 경우(덧붙임 M-8).
+    static let reportedNotBlocked = "신고는 보냈어요 · 차단은 하지 않았어요"
     static let megaphoneHideAction = "그룹에서 내리기"
     static let megaphoneHidden = "이 확성기를 그룹에서 내렸어요"
     static let megaphoneHideForbidden = "그룹장 · 부그룹장만 내릴 수 있어요"
@@ -66,6 +76,8 @@ final class GroupReportState {
     @ObservationIgnored var noticeGeneration = 0
     /// 결과 줄을 몇 초 뒤 걷는가(시험이 줄인다).
     @ObservationIgnored var noticeSeconds: TimeInterval = 4
+    /// 팝업이 닫힌 동안 세운 결과 줄 — 다음에 열 때 띄운다(덧붙임 M-8).
+    var heldNotice: GroupReportNotice?
 
     init() {}
 
@@ -75,6 +87,7 @@ final class GroupReportState {
         megaphoneHideUnavailable = false
         sending = false
         hidingMegaphoneID = nil
+        heldNotice = nil
         noticeGeneration += 1
     }
 }
@@ -90,6 +103,33 @@ extension WorkTimerStore {
     /// 리그 · 공개 목록 줄에 [그룹 이름 신고하기]를 다는가 — 내가 든 그룹이 아닐 때만.
     func offersGroupNameReport(teamID: String) -> Bool {
         showsGroupReportEntries && !teamID.isEmpty && !isMyLeagueRow(teamID)
+    }
+
+    /// 리그 · 공개 목록 줄의 신고 메뉴에 [그룹 사진]을 넣는가 — **남의 그룹 줄에만**(CONTRACT §8-5 ② · §8-7-1),
+    /// 이름 신고 조건과 따로(§8-3 ④ — 이름 가린 줄도 사진이 보이면 선다). 사진 문 · 그 줄에 사진이 보임(가린 사진은 경로가 null).
+    /// 자기 그룹 사진 신고는 그룹 설정 맨 아래 [이 그룹 신고](`offersSelectedGroupPhotoReport`)가 맡는다.
+    func offersGroupPhotoReport(teamID: String, photoPath: String?) -> Bool {
+        showsGroupReportEntries && groupPhotoDoorOpen && !teamID.isEmpty
+            && !isMyLeagueRow(teamID)
+            && GroupPhoto.url(path: photoPath) != nil
+    }
+
+    /// 그룹 설정 맨 아래 [이 그룹 신고] 줄의 [그룹 이름] — 고른 그룹의 그룹원 · 부그룹장(역할 · 소마 상관없음).
+    /// **그룹장은 뺀다**(§8-7-3 — 신고 대상 = 그룹장 = 자기라 서버가 늘 invalid).
+    var offersSelectedGroupNameReport: Bool {
+        showsGroupReportEntries && selectedGroup != nil && selectedGroupRole != .owner
+    }
+
+    /// 그 줄의 [그룹 사진] — 사진 문 · 사진 보임(가린 사진은 경로 null) · 내가 올린 사진 아님(§8-1 ⑩ `photo_mine`).
+    var offersSelectedGroupPhotoReport: Bool {
+        showsGroupReportEntries && selectedGroup != nil && groupPhotoDoorOpen
+            && GroupPhoto.url(path: selectedGroup?.photoPath) != nil && selectedGroup?.photoMine != true
+    }
+
+    /// 그룹 설정 맨 아래 [이 그룹 신고] 줄을 세우는가 — 이름이나 사진 가운데 하나라도 고를 수 있을 때(§8-7-2 · §8-7-3 —
+    /// 사진 문과 상관없이 서고, 그룹장은 사진도 못 고르면 숨는다).
+    var offersSelectedGroupReport: Bool {
+        offersSelectedGroupNameReport || offersSelectedGroupPhotoReport
     }
 
     /// 대화방 글에 [이 글 신고하기]를 다는가 — 남의 글 · 보낸 사람을 알 때 · 가려지지 않은 글.
@@ -112,6 +152,13 @@ extension WorkTimerStore {
     /// 사유를 고른 그 순간 보낸다(메뉴가 사유를 고르는 자리 — 사유 없이 보내는 길이 없다). 반환 Task 는 시험이 기다리는 손잡이다.
     @discardableResult
     func sendGroupReport(_ target: GroupReportTarget, reason: ContentReportReason) -> Task<Void, Never>? {
+        guard let task = startGroupReport(target, reason: reason) else { return nil }
+        return Task { @MainActor in _ = await task.value }
+    }
+
+    /// 보내고 결과 줄을 세운다. 반환 Task 의 값은 **서버가 받았는가**(`ok`) — 프로필 카드의 [신고하고 차단]이 이것을 보고서야
+    /// 차단 확인 시트로 넘어간다(차단한 뒤에는 서버가 신고를 invalid 로 거절한다 — 인계 4-3).
+    func startGroupReport(_ target: GroupReportTarget, reason: ContentReportReason) -> Task<Bool, Never>? {
         guard showsGroupReportEntries, session != nil, !groupReport.sending else { return nil }
         let generation = sessionGeneration
         groupReport.sending = true
@@ -120,31 +167,39 @@ extension WorkTimerStore {
             do {
                 let response = try await withSessionRetry { activeSession in
                     switch target {
-                    case .groupName(let teamID):
+                    case .groupName(let teamID), .groupPhoto(let teamID):
                         return try await service.reportTarget(accessToken: activeSession.accessToken, kind: target.kind,
                                                               reason: reason.rawValue, teamID: teamID)
                     case .chatMessage(let teamID, let messageID, let senderID):
                         return try await service.reportTarget(accessToken: activeSession.accessToken, kind: target.kind,
                                                               reason: reason.rawValue, targetUserID: senderID,
                                                               ref: String(messageID), teamID: teamID)
+                    case .profile(let userID):
+                        return try await service.reportTarget(accessToken: activeSession.accessToken, kind: target.kind,
+                                                              reason: reason.rawValue, targetUserID: userID)
                     }
                 }
-                guard generation == sessionGeneration else { return }
+                guard generation == sessionGeneration else { return false }
                 guard let response else {
                     groupReport.reportUnavailable = true
                     showGroupReportNotice(GroupReportCopy.unavailable, isError: true)
-                    return
+                    return false
                 }
                 switch response.status ?? .ok {
-                case .ok: showGroupReportNotice(GroupReportCopy.sent, isError: false)
-                case .limitDaily, .flood: showGroupReportNotice(GroupReportCopy.tooMany, isError: true)
+                case .ok:
+                    showGroupReportNotice(GroupReportCopy.sent, isError: false)
+                    return true
+                // `.rateLimit` = 같은 대상 신고 24시간 상한(사람 신고가 처음 만나는 거절 — 2026-12-05 인계 4-3).
+                case .limitDaily, .flood, .rateLimit: showGroupReportNotice(GroupReportCopy.tooMany, isError: true)
                 case .suspended: showGroupReportNotice(GroupReportCopy.suspended, isError: true)
                 default: showGroupReportNotice(GroupReportCopy.failed, isError: true)
                 }
+                return false
             } catch {
-                guard generation == sessionGeneration else { return }
-                if case .cancelled = classifyAuthError(error) { return }
+                guard generation == sessionGeneration else { return false }
+                if case .cancelled = classifyAuthError(error) { return false }
                 showGroupReportNotice(GroupReportCopy.failed, isError: true)
+                return false
             }
         }
     }
@@ -188,6 +243,23 @@ extension WorkTimerStore {
     }
 
     // MARK: 결과 줄
+
+    /// 팝업이 열려 있으면 바로, 닫혀 있으면 다음에 열 때 결과 줄을 세운다(닫힌 동안 4초 타이머가 흘러가 못 보게 되지 않게).
+    func showGroupReportNoticeWhenSeen(_ text: String, isError: Bool) {
+        guard !isMenuPresented else {
+            showGroupReportNotice(text, isError: isError)
+            return
+        }
+        groupReport.heldNotice = GroupReportNotice(text: text, isError: isError)
+        groupReport.notice = nil
+    }
+
+    /// 닫힌 동안 남긴 결과 줄을 띄운다(`setMenuPresented(true)` 가 부른다).
+    func showHeldGroupReportNotice() {
+        guard let held = groupReport.heldNotice else { return }
+        groupReport.heldNotice = nil
+        showGroupReportNotice(held.text, isError: held.isError)
+    }
 
     func showGroupReportNotice(_ text: String, isError: Bool) {
         groupReport.notice = GroupReportNotice(text: text, isError: isError)

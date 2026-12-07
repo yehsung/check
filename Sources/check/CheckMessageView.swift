@@ -187,7 +187,7 @@ enum MessagePanelLayout {
     /// 찌르기 기록 한 줄의 높이(pt · v0.3.65). 9pt 글자 한 줄 + 위아래 숨통 — 날짜 구분선(18)보다 낮게 둔다(말이 주인공이다).
     static let pokeLineHeight: CGFloat = 16
 
-    /// 대화 맨 위 [이전 대화 더 보기] 줄의 높이(pt · 2026-11-11). 스크롤 **안의** 첫 줄이다 — 고정 크롬으로 세우면 최악 크롬 여유(12pt)를
+    /// 대화 맨 위 지난 대화 줄(받는 중 · 실패 · 끝 · 빈자리)의 높이(pt · 2026-11-11). 스크롤 **안의** 첫 줄이다 — 고정 크롬으로 세우면 최악 크롬 여유(12pt)를
     /// 넘어 푸터가 잘린다(위 부등식 ②). 틀 추정에는 부르는 쪽이 따로 더한다(`conversationContentHeight(lines:)` 는 줄만 센다).
     static let olderRowHeight: CGFloat = 22
 
@@ -312,6 +312,10 @@ struct CheckMessageView: View {
     /// 맞다(다시 들어오면 뷰가 새로 만들어진다). 스토어에 두면 팝오버를 닫고 열어도 펼친 채로 남는다.
     @State private var stickerGridOpen = false
 
+    /// 빈 대화 자리의 '저절로 지난 대화 받기' 판정(2026-12-05 #d_omR2QnNVqnc0 — `ChatOlderAutoLoad` ②). 24시간 안에 말이 없는 상대는
+    /// 올릴 것이 없으니 열자마자 한 쪽을 받는다(상대마다 한 번 — 실패는 [다시 시도] 줄).
+    @State private var emptyOlderAutoLoad = ChatOlderAutoLoad()
+
     /// 보이스오버·스냅샷 프로브 전용: 그리드를 **펼친 채로 못 박는다**. 앱은 언제나 false 다
     /// (파일 머리 "두 스위치의 기본값이 false 이고 프로덕션에 true 를 주는 자리는 없다"와 같은 규약).
     ///
@@ -372,27 +376,21 @@ struct CheckMessageView: View {
     private var header: some View {
         HStack(spacing: 8) {
             IconButton(icon: "chevron.left", help: "뒤로", action: onBack)
-            if hasPeer {
-                CheckAvatarView(name: peerName, userID: store.selectedMessagePeerID, avatarURL: store.selectedMessagePeerAvatarURL, size: 22)
-            }
-            // 이름 아래 상대의 상태메시지 한 줄(v0.3.51). **머리 높이를 늘리지 않는다**: 맥의 subheadline(11pt) 한 줄 +
-            // caption2(10pt) 한 줄이 [뒤로] 버튼(27pt) 높이 안에 든다 — 이 패널의 최악 크롬 여유는 12pt 뿐이라(위 부등식 ②)
-            // 머리가 자라면 그만큼 푸터가 잘린다. V0351 이 상태 유무로 패널 높이가 같은지를 그려서 되묻는다.
-            VStack(alignment: .leading, spacing: 0) {
-                Text(hasPeer ? peerName : "메시지")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if hasPeer, let status = store.selectedMessagePeerStatusMessage {
-                    Text(status)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .checkTooltip(status)
-                        .accessibilityLabel("상태메시지: \(status)")
+            // 얼굴 + 이름 · 상태 줄을 누르면 사람 프로필 카드(2026-12-05 인계 3-5). 탈퇴한 상대는 단추가 아니다.
+            // 같은 간격(8)의 HStack 으로 감싸 자리 · 높이가 그대로다(머리 높이를 늘리지 않는다 — V0351).
+            if let peer = store.selectedMessagePeerID, hasPeer, store.messagePeerReadOnlyBlock(peer) != .peerDeleted {
+                Button {
+                    store.openPersonProfile(
+                        userID: peer, at: .messageHeader(peerID: peer),
+                        seed: PersonProfileSeed(name: store.selectedMessagePeerName, avatarURL: store.selectedMessagePeerAvatarURL)
+                    )
+                } label: {
+                    peerIdentity.contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint(PersonProfileCopy.openProfile(peerName))
+            } else {
+                peerIdentity
             }
             // 상대가 집중 중이면 이름 옆 칩 하나(2026-11-03 · 대표 요청 5). 콕찌르기 행의 '집중' 칩과 같은 색이다.
             // **머리 높이를 늘리지 않는다**: caption2 한 줄(≈14pt)이 [뒤로](27pt) 높이 안이다. 폭은 이름이 양보한다(이름은 줄임표로 잘린다).
@@ -416,6 +414,33 @@ struct CheckMessageView: View {
                     case .report: store.openReport(target, surface: .message)
                     case .block: store.openBlockConfirm(target, surface: .message)
                     }
+                }
+            }
+        }
+    }
+
+    /// 상대 얼굴 + 이름 · 상태 줄(1:1 머리). 이름 아래 상대의 상태메시지 한 줄(v0.3.51). **머리 높이를 늘리지 않는다**: 맥의
+    /// subheadline(11pt) 한 줄 + caption2(10pt) 한 줄이 [뒤로] 버튼(27pt) 높이 안에 든다 — 이 패널의 최악 크롬 여유는 12pt 뿐이라
+    /// (위 부등식 ②) 머리가 자라면 그만큼 푸터가 잘린다. V0351 이 상태 유무로 패널 높이가 같은지를 그려서 되묻는다.
+    private var peerIdentity: some View {
+        HStack(spacing: 8) {
+            if hasPeer {
+                CheckAvatarView(name: peerName, userID: store.selectedMessagePeerID, avatarURL: store.selectedMessagePeerAvatarURL, size: 22)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(hasPeer ? peerName : "메시지")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if hasPeer, let status = store.selectedMessagePeerStatusMessage {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .checkTooltip(status)
+                        .accessibilityLabel("상태메시지: \(status)")
                 }
             }
         }
@@ -526,7 +551,7 @@ struct CheckMessageView: View {
     private func conversationBody(cap: CGFloat) -> some View {
         // v0.3.65: 메시지 사이에 **찌르기 기록**을 시간 순서로 끼운다(서버가 24시간 안의 것만 내려 주므로 오래된 줄은 저절로 사라진다).
         // 끼움 판정은 코어 `MessageConversationTimeline` 한 곳이다 — 뷰는 자리만 그린다. 찌르기가 없으면 예전 타임라인과 줄 단위로 같다.
-        // 2026-11-11: 메시지는 **지난 쪽 + 24시간 머리**다(`selectedConversationMessages` — [이전 대화 더 보기]로 받은 30일 안의 옛 말이
+        // 2026-11-11: 메시지는 **지난 쪽 + 24시간 머리**다(`selectedConversationMessages` — 위로 올려 받은 30일 안의 옛 말이
         // 머리 앞에 이어진다). 찌르기 기록은 머리 것만이다(서버가 찌르기를 24시간만 둔다 — 늘리지 않았다).
         let messages = store.selectedConversationMessages
         let pokes = store.selectedMessagePokeLog
@@ -536,7 +561,7 @@ struct CheckMessageView: View {
             let lines = MessageConversationTimeline.lines(
                 messages: store.messagePhotoDisplayed(messages), pokes: pokes, chronology: store.messagePokeChronology, now: now
             )
-            // 맨 위 줄([이전 대화 더 보기])은 스크롤 **안의** 첫 줄이라 그 높이를 틀 추정에 더한다(간격 6 포함). 말풍선 산식
+            // 맨 위 줄(지난 대화 받는 중 · 실패 · 끝 — 2026-12-05 부터 단추는 없다)은 스크롤 **안의** 첫 줄이라 그 높이를 틀 추정에 더한다(간격 6 포함). 말풍선 산식
             // (`conversationContentHeight(lines:)`)에 섞지 않는다 — 그 산식은 줄만 센다.
             let natural = max(
                 MessagePanelLayout.minShownConversationHeight,
@@ -562,10 +587,13 @@ struct CheckMessageView: View {
                 // 말풍선 본문은 AppKit 글자 뷰다(끌어 고르기 · 우클릭 신고 — 2026-11-03 ④). 입력칸과 **같은 스냅샷 스위치**로
                 // SwiftUI `Text` 대체 경로를 탄다: 둘 다 "ImageRenderer 가 못 그리는 NSView 를 같은 치수의 SwiftUI 로 바꾼다"는 같은 이유다.
                 rendersPlainText: rendersPlainTextEditor,
-                // [이전 대화 더 보기](2026-11-11) — 모양은 스토어 판정 하나(nil = 함수 없는 서버 · 줄 없음), 누름은 스토어 문 하나.
+                // 지난 대화(2026-11-11 · 12-05 단추 없앰) — 모양은 스토어 판정 하나(nil = 함수 없는 서버 · 줄 없음), 받기는 스토어 문 하나.
+                // 위로 올려 맨 위에 닿거나 · 대화가 틀에 다 들어가 올릴 수 없으면 대화 뷰가 그 문을 연다(`ChatOlderAutoLoad`).
                 olderRow: olderRow,
                 onLoadOlder: { store.loadOlderMessages() },
                 olderAnchor: store.messageOlderScrollAnchor,
+                // 다 들어가는가는 **틀 추정**으로 가른다(게으른 더미의 실측은 처음 몇 번 작게 나온다 — 그걸 믿으면 긴 대화도 열자마자 받는다).
+                fitsWithoutScrolling: natural <= cap,
                 // 사진 말풍선(2026-11-11)이 그림을 받고 크게 보기를 여는 문.
                 photoContext: store.messagePhotoContext
             )
@@ -591,9 +619,14 @@ struct CheckMessageView: View {
             loaded: store.messageHistoryLoaded,
             failed: store.messageHistoryFailed
         )
-        // 24시간 안에 말이 없는 상대라도 30일 안의 대화가 있을 수 있다(2026-11-11) — 빈 자리에서도 [이전 대화 더 보기]를 준다.
-        // 머리를 받은 뒤에만 선다(불러오는 중 · 실패 화면의 할 일은 그 문장이 말한다).
+        // 24시간 안에 말이 없는 상대라도 30일 안의 대화가 있을 수 있다(2026-11-11) — 빈 자리에도 맨 위 줄이 선다.
+        // 머리를 받은 뒤에만 선다(불러오는 중 · 실패 화면의 할 일은 그 문장이 말한다). 2026-12-05: 올릴 것이 없는 자리라 열자마자 한 쪽을 받는다.
         let olderRow = hasPeer && store.messageHistoryLoaded ? store.messageOlderRowState : nil
+        let autoProbe = ChatOlderFitProbe(
+            key: "\(store.selectedMessagePeerID ?? "")#0",
+            fits: true,
+            canLoad: olderRow == .idle && !clipsOverflowInsteadOfScroll
+        )
         return Group {
             if let olderRow {
                 // 그 줄(22 + 간격 6)이 얹히면 가장 좁은 틀(`minConversationHeight` — 배너 · 패치노트 · 목표 편집이 다 뜬 때)을 넘친다.
@@ -609,6 +642,11 @@ struct CheckMessageView: View {
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // 스냅샷(클립 갈래)에서는 받지 않는다 — 그림 시험이 서버를 부르면 안 된다.
+        .onChange(of: autoProbe, initial: true) { _, probe in
+            guard probe.fits, emptyOlderAutoLoad.fits(key: probe.key, canLoad: probe.canLoad) else { return }
+            store.loadOlderMessages()
+        }
     }
 
     private func emptyStack(
@@ -662,13 +700,15 @@ struct MessageConversationView: View {
     /// 렌더 시험·스냅샷 전용: 말풍선 본문을 AppKit 글자 뷰(`ChatBubbleText`) 대신 같은 조각의 SwiftUI `Text` 로 그린다
     /// (`ImageRenderer` 는 NSView 를 못 그린다 — 파일 머리 "ImageRenderer 눈가리개"). **앱은 언제나 false** 다.
     var rendersPlainText: Bool = false
-    /// 맨 위 [이전 대화 더 보기] 줄의 모양(2026-11-11). nil 이면 줄을 안 그린다(함수 없는 서버 · 옛 호출부 — 기본값).
+    /// 맨 위 지난 대화 줄의 모양(2026-11-11 · 12-05 단추 없앰). nil 이면 줄을 안 그린다(함수 없는 서버 · 옛 호출부 — 기본값).
     var olderRow: MessageOlderRowState? = nil
-    /// 그 줄을 눌렀을 때(스토어 `loadOlderMessages` 한 문).
+    /// 지난 쪽 한 번(스토어 `loadOlderMessages` 한 문). 맨 위에 닿음 · 다 들어가는 대화 · [다시 시도]가 부른다(`ChatOlderAutoLoad`).
     var onLoadOlder: (() -> Void)? = nil
     /// 지난 쪽을 붙인 직후 위에 맞출 메시지(번호가 바뀔 때만 움직인다). 붙기 전 맨 위 메시지가 그 자리에 남는다 —
     /// 안 맞추면 내용이 위로 자라는 만큼 화면이 밀리거나(바닥 앵커) 맨 위로 튀어, 읽던 자리를 잃는다.
     var olderAnchor: MessageOlderScrollAnchor? = nil
+    /// 대화가 틀에 다 들어가 올릴 수 없다(부모의 틀 추정 — `natural <= cap`). 그때는 맨 위에 닿을 길이 없으니 저절로 한 쪽을 받는다(12-05).
+    var fitsWithoutScrolling: Bool = false
     /// 사진 말풍선(2026-11-11)이 그림을 받고 크게 보기를 여는 묶음. nil 이면 사진 자리표만 그린다(스냅샷 · 옛 호출부 — 기본값).
     var photoContext: MessagePhotoBubbleContext? = nil
 
@@ -680,6 +720,8 @@ struct MessageConversationView: View {
     /// 스크롤 틀의 높이(pt)와 내용 전체의 틀(스크롤 좌표계 기준 — minY 가 곧 −스크롤 위치).
     @State private var viewportHeight: CGFloat = 0
     @State private var contentFrame: CGRect = .zero
+    /// 위로 올리면 지난 대화를 저절로 받는 판정(2026-12-05 #d_omR2QnNVqnc0 — 규칙은 `ChatOlderAutoLoad` 한 곳).
+    @State private var olderAuto = ChatOlderAutoLoad()
 
     var body: some View {
         if clipsInsteadOfScrolling {
@@ -702,6 +744,10 @@ struct MessageConversationView: View {
                     } action: { frame in
                         contentFrame = frame
                         follow.measured(contentHeight: frame.height, viewportHeight: viewportHeight, contentMaxY: frame.maxY)
+                        // 위로 올려 맨 위에 닿았다 → 지난 쪽 한 번(12-05). minY 가 곧 −스크롤 위치다.
+                        if olderAuto.scrolled(distanceFromTop: -frame.minY, canLoad: olderRow?.loadsOnReachingTop ?? false) {
+                            onLoadOlder?()
+                        }
                     }
                 }
                 .coordinateSpace(.named(MessageScrollFollow.coordinateSpaceName))
@@ -743,13 +789,18 @@ struct MessageConversationView: View {
                 // 마지막 말풍선이 사진을 **늦게** 배웠다(2026-11-11 사진 — 사진 칸은 도착 뒤 따로 묻고 온다: 글 '📷 사진' 한 줄이 사진 말풍선으로
                 // 자란다). 줄 id 는 그대로라 위 트리거가 안 돈다 — 바닥에서 보던 중이면 바닥에 남긴다(macOS 14 에는 `.sizeChanges` 앵커가 없다).
                 // 같은 갱신 안에서 한 번, 배치가 끝난 다음 차례에 한 번 더(게으른 더미가 자란 줄을 아직 안 쟀을 수 있다). **마지막 줄만** 본다 —
-                // [이전 대화 더 보기]가 위에 붙이는 줄은 마지막 줄을 안 바꾼다(아래 위 맞추기와 다투지 않는다).
+                // 지난 쪽이 위에 붙이는 줄은 마지막 줄을 안 바꾼다(아래 위 맞추기와 다투지 않는다).
                 .onChange(of: tailPhotoKey) { _, key in
                     guard key != nil, follow.isNearBottom else { return }
                     scrollToBottom(proxy, animated: false)
                     DispatchQueue.main.async { scrollToBottom(proxy, animated: false) }
                 }
                 .onChange(of: follow) { _, next in onFollowChange?(next) }
+                // 대화가 틀에 다 들어가 올릴 수 없다 → 줄 수가 바뀔 때마다 한 쪽(12-05 — 붙은 게 없으면 멈춘다).
+                .onChange(of: olderFitProbe, initial: true) { _, probe in
+                    guard probe.fits, olderAuto.fits(key: probe.key, canLoad: probe.canLoad) else { return }
+                    onLoadOlder?()
+                }
                 // 지난 쪽이 위에 붙었다(2026-11-11) — 붙기 전 맨 위 메시지를 **애니메이션 없이** 위에 맞춘다. macOS 14 대상이라
                 // `defaultScrollAnchor(_:for: .sizeChanges)` 가 없다 — 직접 맞춘다. 같은 갱신 안에서 한 번, 배치가 끝난 다음 차례에 한 번 더
                 // (LazyVStack 이 새 줄을 아직 안 쟀으면 첫 번째가 옛 높이로 잡힌다). 마지막 줄은 그대로라 바닥 따라가기는 안 움직인다.
@@ -760,6 +811,10 @@ struct MessageConversationView: View {
                 }
             }
         }
+    }
+
+    private var olderFitProbe: ChatOlderFitProbe {
+        ChatOlderFitProbe(key: "\(peerUserID)#\(lines.count)", fits: fitsWithoutScrolling, canLoad: olderRow == .idle)
     }
 
     /// 마지막 줄이 사진 말풍선이면 그 줄과 사진의 열쇠(아니면 nil). 사진 칸이 늦게 와서 같은 줄이 자랄 때만 바뀐다.
@@ -780,8 +835,8 @@ struct MessageConversationView: View {
 
     private var content: some View {
         stacked {
-            // [이전 대화 더 보기](2026-11-11)는 스크롤 **안의 첫 줄**이다 — 위로 올려 옛 말 끝에 닿으면 보이고, 고정 크롬이 아니라
-            // 패널 높이 예산을 안 먹는다. 스냅샷 클립 갈래도 같은 내용을 그린다(짧은 대화면 보인다).
+            // 지난 대화 줄(2026-11-11 · 12-05 단추 없앰)은 스크롤 **안의 첫 줄**이다 — 위로 올려 옛 말 끝에 닿으면 보이고(그 순간 받기 시작),
+            // 고정 크롬이 아니라 패널 높이 예산을 안 먹는다. 스냅샷 클립 갈래도 같은 내용을 그린다(짧은 대화면 보인다).
             if let olderRow {
                 MessageOlderHistoryRow(state: olderRow) { onLoadOlder?() }
             }
@@ -841,6 +896,7 @@ extension MessageConversationView {
         olderRow: MessageOlderRowState? = nil,
         onLoadOlder: (() -> Void)? = nil,
         olderAnchor: MessageOlderScrollAnchor? = nil,
+        fitsWithoutScrolling: Bool = false,
         photoContext: MessagePhotoBubbleContext? = nil
     ) {
         self.init(
@@ -861,6 +917,7 @@ extension MessageConversationView {
             olderRow: olderRow,
             onLoadOlder: onLoadOlder,
             olderAnchor: olderAnchor,
+            fitsWithoutScrolling: fitsWithoutScrolling,
             photoContext: photoContext
         )
     }
@@ -899,7 +956,7 @@ struct MessagePokeLogLine: View {
     }
 }
 
-/// 빈 대화 자리의 한 차림(아이콘 · 제목 · 보조 한 줄 · [다시 시도] · [이전 대화 더 보기]). 부모(`CheckMessageView.emptyState`)가
+/// 빈 대화 자리의 한 차림(아이콘 · 제목 · 보조 한 줄 · [다시 시도] · 지난 대화 줄). 부모(`CheckMessageView.emptyState`)가
 /// 그 줄이 있을 때 차림 셋을 `ViewThatFits` 로 고른다 — 아이콘과 보조 한 줄을 빼는 스위치가 그래서 있다. 기본값은 예전 그림 그대로다.
 /// 아이콘은 **글자와 함께**만 뜻을 갖는다(색·그림만으로 정보를 주지 않는다는 이 저장소의 규약) — 빼더라도 제목은 늘 남는다.
 struct MessagePanelEmptyStack: View {
@@ -941,29 +998,36 @@ struct MessagePanelEmptyStack: View {
     }
 }
 
-/// 대화 맨 위 **[이전 대화 더 보기]** 줄(2026-11-11 — 대표 결정 "메시지 30일로 늘리기 · 앱에 '이전 대화 더 보기' 추가").
+/// 대화 맨 위 **지난 대화** 줄(2026-11-11 — 메시지 30일 보관 · 2026-12-05 대표 #d_omR2QnNVqnc0 "맥도 폰처럼 위로 올리면 저절로 불러오게").
 ///
-/// 가운데 작은 알약 하나다. 모양은 스토어 판정(`MessageOlderRowState`) 하나에서 온다 — 버튼 · 받는 중 · 실패(다시 시도) · 끝.
-/// 받는 중과 끝은 눌리지 않는 글자다(누를 수 없는 것을 버튼으로 그리지 않는다). 높이는 `MessagePanelLayout.olderRowHeight` 하나다
-/// (틀 높이 추정이 같은 값을 더한다). 툴팁은 `.checkTooltip` 이다(시스템 툴팁 금지 — V0325).
+/// 단추는 없다. 더 있으면 같은 높이의 빈자리(`idle` — 닿는 순간 받기 시작해 '불러오는 중'이 된다) · 받는 중 · 실패([다시 시도] — 누르면 다시 받는다) · 끝.
+/// 모양은 스토어 판정(`MessageOlderRowState`) 하나에서 온다. 높이는 `MessagePanelLayout.olderRowHeight` 하나다(틀 높이 추정이 같은 값을 더한다 —
+/// 빈자리도 같은 높이라 받기 전후로 틀이 흔들리지 않는다). 툴팁은 `.checkTooltip` 이다(시스템 툴팁 금지 — V0325).
 struct MessageOlderHistoryRow: View {
     let state: MessageOlderRowState
     let action: () -> Void
 
     var body: some View {
-        Group {
-            if state.isTappable {
-                Button(action: action) { label }
-                    .buttonStyle(.plain)
-                    .checkTooltip(MessageNoticeText.olderTooltip)
-            } else {
-                label
+        if state == .idle {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: MessagePanelLayout.olderRowHeight)
+                .accessibilityHidden(true)
+        } else {
+            Group {
+                if state.isTappable {
+                    Button(action: action) { label }
+                        .buttonStyle(.plain)
+                        .checkTooltip(MessageNoticeText.olderTooltip)
+                } else {
+                    label
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .frame(height: MessagePanelLayout.olderRowHeight)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(state.title)
         }
-        .frame(maxWidth: .infinity, alignment: .center)
-        .frame(height: MessagePanelLayout.olderRowHeight)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(state.title)
     }
 
     private var label: some View {
@@ -987,11 +1051,17 @@ struct MessageOlderHistoryRow: View {
 
     private var foreground: Color {
         switch state {
-        case .button: return CheckTheme.accent
         case .failed: return CheckTheme.pending
-        case .loading, .end: return CheckTheme.secondaryText.opacity(0.85)
+        case .idle, .loading, .end: return CheckTheme.secondaryText.opacity(0.85)
         }
     }
+}
+
+/// 지난 대화를 저절로 받을지 묻는 값(다 들어가는 대화 — `ChatOlderAutoLoad.fits`). 바뀔 때만 판정을 다시 돌린다.
+struct ChatOlderFitProbe: Equatable {
+    let key: String
+    let fits: Bool
+    let canLoad: Bool
 }
 
 /// 대화 스크롤의 **바닥 따라가기** 판정(v0.3.31 M4 — 순수 · 결정적 검증 지점).

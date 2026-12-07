@@ -3041,6 +3041,14 @@ func teamHeaderLeavesRoomForKoreanTeamName() throws {
     #expect(glyphs1 > glyphs3, "버튼이 줄었는데 이름 폭이 안 늘었다 — 예산 계산이 버튼 수를 안 보고 있다")
     #expect(TeamHeaderWidthBudget.fittingKoreanGlyphs(iconButtonCount: 4) < 8)
 
+    // 2026-12-06 그룹 사진 보기(0.4.3): 그룹 모드 이름 ▾ 단추 안 이름 앞 표지(한 변 + 간격)가 이름 몫에서 빠진다.
+    // 표지는 16 이거나(8자 렌더에서 4자 아래로 잘리면) 14 다 — 두 값 밖으로 가지 않는다(CONTRACT §8-3 ⑩).
+    let badge = TeamHeaderWidthBudget.groupBadgeWidth + TeamHeaderWidthBudget.groupBadgeSpacing
+    #expect(abs((budget3 - TeamHeaderWidthBudget.nameWidth(iconButtonCount: 3, groupBadge: true)) - badge) < 0.001)
+    #expect(TeamHeaderWidthBudget.groupBadgeWidth == 16 || TeamHeaderWidthBudget.groupBadgeWidth == 14)
+    #expect(TeamHeaderWidthBudget.fittingKoreanGlyphs(iconButtonCount: 3, groupBadge: true) >= 6,
+            "그룹 모드 머리(키 + 대화방 + 설정 + 표지)에 한글 6자도 안 들어간다")
+
     // 육안 확인: 긴 팀 이름 + 근무중 인원이 많은(칩이 넓은) 최악 조합.
     let now = Date()
     let store = makeTeamStore(members: presenceMembers(now: now), now: now)

@@ -662,8 +662,9 @@ struct V1024HillDuelPhoneRuleTests {
 
     /// G2: 출발 30초가 지난 판에서 앱을 다시 켜면 새 엔진은 출발선에서 손 뗀 채 따라잡다 커피가 떨어져, 판이 다시 켠 자리(서버 거리)에서
     /// 끝난다 — 규칙은 그대로, 판정 알약 · 결과 까닭이 '커피가 떨어졌어요' 대신 '앱을 다시 켜서 이 판은 여기서 멈췄어요'(세 기기 같은 글).
-    /// ★ 기준선 둘: (가) 처음부터 이 앱이 둔 판의 30초 커피 끝은 커피 글 그대로. (나) 출발 20초에 다시 켠 판도 커피 글 그대로(손에 쥔 10초).
-    @Test("(12) 다시 켠 판: 출발 30초 뒤 다시 켜면 판정 알약 · 결과 까닭이 '앱을 다시 켜서…' · 서버 거리 그대로(기준선: 처음부터 둔 판 · 20초에 다시 켠 판)")
+    /// ★ 기준선 넷: (가) 처음부터 이 앱이 둔 판의 30초 커피 끝은 커피 글 그대로. (나) 출발 20초에 다시 켠 판도 커피 글 그대로(손에 쥔 10초).
+    /// (다) 내 커피 끝 · 결승이 서버에 굳은 뒤 다시 켠 판은 다시 켬이 아니다(안드로이드 기준선 (다)와 같은 뜻). (라) 이 앱이 보고를 낸 뒤 지은 엔진도 아니다.
+    @Test("(12) 다시 켠 판: 출발 30초 뒤 다시 켜면 판정 알약 · 결과 까닭이 '앱을 다시 켜서…' · 서버 거리 그대로(기준선: 처음부터 둔 판 · 20초에 다시 켠 판 · 이미 끝난 판 · 이 앱이 낸 판)")
     func relaunchPastCoffeeStopsWithRelaunchLine() throws {
         let clock = HDPClock()
         let relaunch = "앱을 다시 켜서 이 판은 여기서 멈췄어요"
@@ -731,6 +732,42 @@ struct V1024HillDuelPhoneRuleTests {
         #expect(early.game?.endReason == .outOfCoffee && earlyModel.shot.waitingForResult && !earlyModel.shot.stoppedByRelaunch,
                 "다시 켠 뒤 제 손으로 달린 판의 커피 끝을 '다시 켜서 멈춤'으로 그린다")
         #expect(earlyModel.overlay == pill(HillDuelNoticeText.outOfCoffee))
+
+        // ★ (다) 내 판이 서버에서 이미 끝난 뒤 다시 켠 앱(12-07 애플 검토 — 안드로이드 `resumedRun` 기준선 (다)와 같은 뜻): 앞 앱이 출발 31초에
+        // 커피가 정말 떨어져 `p_out` 을 적었다. 출발 40초에 다시 켜도 다시 켠 자리에서 멈춘 판이 아니다 — 커피 글 그대로(알약 · 결과 까닭).
+        let spent = make("relaunch-after-out")
+        let startS = clock.wallMs - 40_000
+        spent.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: startS, stake: 5, meSeq: 12, meDist: 150, opDist: 300, meOutMs: clock.wallMs - 9_000,
+            frames: false)))
+        #expect(spent.game != nil && spent.resumedAtTick == nil, "서버에 이미 굳은 내 커피 끝을 다시 켬으로 봤다")
+        var spentModel = GamesHillDuelMatchModel.make(spent, now: clock.up, myCharacter: nil)
+        for _ in 0..<30 { spentModel = GamesHillDuelMatchModel.make(spent, now: clock.up, myCharacter: nil) }
+        #expect(spent.game?.endReason == .outOfCoffee && spentModel.shot.waitingForResult && !spentModel.shot.stoppedByRelaunch)
+        #expect(spentModel.overlay == pill(HillDuelNoticeText.outOfCoffee), "이미 끝난 판을 다시 켰는데 '앱을 다시 켜서…'라 한다: \(spentModel.overlay)")
+        spent.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: clock.wallMs, startMs: startS, stake: 5, meSeq: 12, meDist: 150, opDist: 300,
+            meOutMs: clock.wallMs - 9_000, opOutMs: clock.wallMs - 200, result: "opponent_win", winner: hdpPeer, reason: "fuel",
+            finalMe: 150, finalOp: 300, frames: false)))
+        let spentDone = GamesHillDuelMatchModel.make(spent, now: clock.up, myCharacter: nil)
+        #expect(spentDone.shot.screen == .finished && !spentDone.shot.stoppedByRelaunch && spentDone.endReason == .fuel)
+        #expect(HillDuelNoticeText.reasonText(.fuel, won: false, stoppedByRelaunch: spentDone.shot.stoppedByRelaunch)
+                == "둘 다 커피가 떨어져 더 멀리 간 쪽이 이겨요")
+        // 내 결승이 서버에 굳은 뒤 다시 켠 앱도 같다(다시 켬 표시 없음).
+        let arrived = make("relaunch-after-goal")
+        arrived.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: startS, meSeq: 14, meDist: 1_000, opDist: 300, meGoalMs: clock.wallMs - 3_000, frames: false)))
+        #expect(arrived.game != nil && arrived.resumedAtTick == nil, "서버에 이미 굳은 내 결승을 다시 켬으로 봤다")
+
+        // ★ (라) 이 앱이 이 판에 보고(준비)를 이미 낸 뒤 엔진을 지은 판 — 같은 앱이라 다시 켬이 아니다(보고 번호를 이 앱이 잇는다).
+        let sent = make("relaunch-sent")
+        sent.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: nil, seed: "null", meReady: false, opReady: false, meSeq: 0, frames: false)))
+        #expect(sent.match != nil && sent.game == nil, "판 번호(seed)를 모르면 엔진을 아직 안 짓는다")
+        sent.lastSentSeq = 1   // 이 앱이 준비(seq 1)를 냈다(`sendReport` 가 적는 값)
+        sent.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 40_000, meSeq: 1, meDist: 0, frames: false)))
+        #expect(sent.game != nil && sent.resumedAtTick == nil, "이 앱이 이미 보고를 낸 판에 '다시 켬' 표시가 섰다")
     }
 
     // MARK: (10) 출발

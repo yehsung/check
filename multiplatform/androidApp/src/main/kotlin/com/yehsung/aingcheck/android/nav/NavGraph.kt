@@ -34,6 +34,8 @@ import com.yehsung.aingcheck.android.screens.games.minigame.MiniGameRoute
 import com.yehsung.aingcheck.android.screens.games.reversi.ReversiDestination
 import com.yehsung.aingcheck.android.screens.games.crossy.CrossyDuelRoute
 import com.yehsung.aingcheck.android.screens.games.alkkagi.AlkkagiRoute
+import com.yehsung.aingcheck.android.screens.games.bumpsoccer.BumpSoccerRoute
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBumpSoccer
 import com.yehsung.aingcheck.android.screens.games.mahjong.MahjongRoute
 import com.yehsung.aingcheck.android.screens.games.rummy.RummyRoute
 import com.yehsung.aingcheck.android.screens.games.tetris.TetrisDuelRoute
@@ -334,6 +336,7 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.CrossyDuel> { CrossyDuelPlaceholder() }
         shellScreen<Dest.Alkkagi> { AlkkagiPlaceholder() }
         shellScreen<Dest.Mahjong> { MahjongPlaceholder() }
+        shellScreen<Dest.BumpSoccer> { com.yehsung.aingcheck.android.screens.games.BumpSoccerPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
 
@@ -393,6 +396,8 @@ private fun NavGraphBuilder.gamesGraph(
             open = openGame,
             onOpenShop = { open(Dest.Shop) },
             onOpenRankings = { navigator.selectTab(AingTab.RANKINGS) },
+            // 박치기 축구 카드(폰만). 그룹 잠금 까닭은 연습 모델 한 곳에서 읽는다(지금 자리만 — 판 14 합칠 때 실제 막힘에 잇는다).
+            bumpSoccer = remember { GamesHubBumpSoccer(lockReason = { app.bumpSoccerPractice.lockReason() }) },
         )
     }
     shellScreen<Dest.MiniGame> {
@@ -458,6 +463,14 @@ private fun NavGraphBuilder.gamesGraph(
             store = p.games,
             myUserID = p.session.userID,
             onBack = { nav.popBackStack() },
+        )
+    }
+    shellScreen<Dest.BumpSoccer> {
+        BumpSoccerRoute(
+            model = app.bumpSoccerPractice,
+            art = app.bumpSoccerArt,
+            onBack = { nav.popBackStack() },
+            onTabBarHidden = onTabBarHidden,
         )
     }
     shellScreen<Dest.Reversi> {

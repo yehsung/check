@@ -99,18 +99,100 @@ class BumpSoccerPracticeTest {
         assertTrue(run.game.bodyL.x <= x0, "정지 전 오른쪽 누름이 이어하기 뒤에도 남았다")
     }
 
-    /** 아무것도 안 하는 사람은 어려움에 진다 — 결과 줄 · 끝난 판은 걸음이 없다. */
+    /**
+     * 끝난 판은 걸음이 없고, 승패 · 결과 줄은 **실제 점수에서** 나온다(맥 V04xxBumpSoccerMacTests `aFinishedMatchStopsTheLoopAndReportsTheOutcome` 와 같은 씨앗 ·
+     * 같은 1/30초 프레임 — 엔진이 비트 같으니 같은 판들이다). 12-07: 씨앗 하나의 승패를 박아 두면 코어가 AI 를 다듬을 때마다 깨진다(K2 뒤 가만히 선 사람이
+     * 어려움을 이기는 씨앗이 있다 — 어려움 컴퓨터의 자책골). 기준선: 가만히 선 사람(어려움 한 판 + 쉬움 씨앗 열여섯)에서 이김 · 짐이 둘 다 나온다 —
+     * 결과를 하나로 박는 결함(늘 짐 · 늘 이김 · 자리 뒤집힘)이면 점수와 어긋나거나 둘 중 하나가 빈다.
+     */
     @Test
-    fun idleHumanLosesAndResultLine() {
-        val run = BumpSoccerPracticeRun(BumpSoccerPracticeLevel.hard, 20_261_208u)
+    fun finishedMatchOutcomeFollowsTheScore() {
+        val frame30: Long = 33_333_333
+        val seed: ULong = 20_261_206u
+        fun play(level: BumpSoccerPracticeLevel, seed: ULong): BumpSoccerPracticeRun {
+            val run = BumpSoccerPracticeRun(level, seed)
+            var frames = 0
+            while (!run.isFinished && frames++ < 20_000) run.advance(frame30)
+            return run
+        }
+        val first = play(BumpSoccerPracticeLevel.hard, seed)
+        assertTrue(first.isFinished && first.game.isOver)
+        assertEquals(0, first.advance(frame30))
+        assertFalse(first.runsFrameLoop)
+        assertFalse(first.showsMeMarker)
+        val seen = mutableSetOf<BumpSoccerOutcome>()
+        val games = listOf(BumpSoccerPracticeLevel.hard to seed) + (0 until 16).map { BumpSoccerPracticeLevel.easy to seed + it.toULong() }
+        for ((level, s) in games) {
+            val done = play(level, s)
+            val expected = when {
+                done.myGoals > done.theirGoals -> BumpSoccerOutcome.win
+                done.myGoals < done.theirGoals -> BumpSoccerOutcome.loss
+                else -> BumpSoccerOutcome.draw
+            }
+            val tag = "${level.rawValue} $s: ${done.myGoals}:${done.theirGoals} ${done.outcome}"
+            assertTrue(done.isFinished, tag)
+            assertEquals(expected, done.outcome, tag)
+            assertTrue(done.resultLine.startsWith(BumpSoccerNoticeText.headline(expected)), "$tag — ${done.resultLine}")
+            done.outcome?.let(seen::add)
+        }
+        // ★ 기준선: 결과를 하나로 박는 결함이면 둘 중 하나가 빈다.
+        assertTrue(BumpSoccerOutcome.win in seen && BumpSoccerOutcome.loss in seen, "이김 · 짐이 둘 다 안 나왔다 — $seen")
+    }
+
+    /**
+     * 앱 내림 · 창 초점 잃음 · 화면 떠남(BumpSoccerRoute 가 부른다): 쥔 ◀ ▶ 를 놓고 판을 정지한다. [이어하기] → 3-2-1 뒤에도 놓기 소식 없이
+     * 몸이 계속 가지 않는다. 기준선: 부르지 않으면 판은 흐르고 쥔 단추가 몸을 계속 민다. 로비 · 결과에서는 판이 그대로다.
+     */
+    @Test
+    fun sceneResignPausesAndReleasesHeldButtons() {
+        fun playing(): BumpSoccerPracticeModel {
+            val model = BumpSoccerPracticeModel(null) { 11u }
+            model.start(BumpSoccerPracticeLevel.easy)
+            repeat(120) { model.advance(frame60) }
+            model.setButton(BumpSoccerButton.right, true)
+            repeat(10) { model.advance(frame60) }
+            return model
+        }
+        // 기준선: 부르지 않으면 판이 흐르고 쥔 오른쪽이 몸을 민다.
+        val control = playing()
+        val c0 = control.run!!.game.bodyL.x
+        repeat(30) { control.advance(frame60) }
+        assertEquals(BumpSoccerPracticeModel.Phase.playing, control.phase)
+        assertTrue(control.run!!.game.bodyL.x > c0, "기준선: 쥔 오른쪽이 몸을 밀지 않는다")
+
+        val model = playing()
+        model.sceneWillResignActive()
+        assertEquals(BumpSoccerPracticeModel.Phase.paused, model.phase, "앱을 내렸는데 판이 멈추지 않았다")
+        val tick = model.run!!.game.tickNo
+        repeat(60) { assertEquals(0, model.advance(frame60)) }
+        assertEquals(tick, model.run!!.game.tickNo)
+        // 이어하기 → 3-2-1 → 30 프레임: 손을 뗀 판(직접 놓고 정지)과 같은 판이어야 한다(몸 관성은 둘 다 같다 — 지문으로 잰다).
+        fun afterResume(m: BumpSoccerPracticeModel, pressAgain: Boolean): String {
+            m.resume()
+            var guard = 0
+            while (m.phase == BumpSoccerPracticeModel.Phase.countdown && guard++ < 1_000) m.advance(frame60)
+            assertEquals(BumpSoccerPracticeModel.Phase.playing, m.phase)
+            if (pressAgain) m.setButton(BumpSoccerButton.right, true)
+            repeat(30) { m.advance(frame60) }
+            return m.run!!.game.fingerprint().toString()
+        }
+        val resigned = afterResume(model, pressAgain = false)
+        val released = playing().also { it.setButton(BumpSoccerButton.right, false); it.pause() }
+        assertEquals(afterResume(released, pressAgain = false), resigned, "앱 내림 전에 쥔 오른쪽이 이어하기 뒤에도 남았다")
+        // 기준선: 이어하기 뒤 오른쪽을 다시 쥐면 판이 달라진다(지문이 입력을 본다).
+        val pressed = playing().also { it.pause() }
+        assertNotEquals(afterResume(pressed, pressAgain = true), resigned)
+
+        // 로비(판 없음) · 결과: 그대로.
+        val lobby = BumpSoccerPracticeModel(null) { 11u }
+        lobby.sceneWillResignActive()
+        assertNull(lobby.run)
+        val finished = BumpSoccerPracticeModel(null) { 11u }
+        finished.start(BumpSoccerPracticeLevel.easy)
         var guard = 0
-        while (!run.isFinished && guard++ < 20_000) run.advance(frame60)
-        assertTrue(run.isFinished)
-        assertEquals(BumpSoccerOutcome.loss, run.outcome)
-        assertEquals("졌어요 · ${run.myGoals} : ${run.theirGoals}", run.resultLine)
-        assertEquals(0, run.advance(frame60))
-        assertFalse(run.runsFrameLoop)
-        assertFalse(run.showsMeMarker)
+        while (finished.phase != BumpSoccerPracticeModel.Phase.finished && guard++ < 20_000) finished.advance(frame60)
+        finished.sceneWillResignActive()
+        assertEquals(BumpSoccerPracticeModel.Phase.finished, finished.phase)
     }
 
     @Test

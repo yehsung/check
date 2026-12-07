@@ -36,6 +36,7 @@ import com.yehsung.aingcheck.core.session.social.SocialSignInStore
 import com.yehsung.aingcheck.core.stores.messages.NaturalKoNameCollation
 import com.yehsung.aingcheck.core.stores.now.NowTodoStorage
 import com.yehsung.aingcheck.android.screens.games.rummy.AndroidRummyArtSource
+import com.yehsung.aingcheck.android.screens.games.bumpsoccer.AndroidBumpSoccerArtSource
 import com.yehsung.aingcheck.core.stores.now.todo.JvmTodoFileSystem
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.feature.phone.app.PhoneAppModel
@@ -237,6 +238,7 @@ class AppContainer(
             primerVisible = pushSystem.isPrimerVisible,
             rummyArtSource = AndroidRummyArtSource({ rummyArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidRummyArtSource.CACHE_DIR)),
             social = socialSignIn,
+            bumpSoccerArtSource = AndroidBumpSoccerArtSource({ bumpSoccerArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidBumpSoccerArtSource.CACHE_DIR)),
         )
     }
 
@@ -258,6 +260,9 @@ class AppContainer(
 
     /** 아잉 큐브 그림 받기(앱의 단일 HTTP 엔진). 큐브 화면을 처음 열 때 만든다. */
     private val rummyArtHttp by lazy { HttpEngineFactory.ktorClient() }
+
+    /** 아잉 박치기 축구 그림 받기(앱의 단일 HTTP 엔진). 박치기 축구 화면을 처음 열 때 만든다. */
+    private val bumpSoccerArtHttp by lazy { HttpEngineFactory.ktorClient() }
 
     private var placeholderShell = false
 

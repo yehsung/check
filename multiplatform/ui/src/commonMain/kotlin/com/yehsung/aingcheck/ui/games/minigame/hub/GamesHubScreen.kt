@@ -42,6 +42,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerLock
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPhoneText
 import com.yehsung.aingcheck.core.stores.chess.ChessPhoneText
 import com.yehsung.aingcheck.core.stores.chess.ChessRecord
 import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
@@ -66,6 +68,8 @@ import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.components.RubyBalanceChip
 import com.yehsung.aingcheck.ui.components.RubyChipStyle
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
+import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerTabThumbnail
+import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerTags
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameArt
 import com.yehsung.aingcheck.ui.games.minigame.kit.AingChip
 import com.yehsung.aingcheck.ui.games.minigame.kit.GroupRow
@@ -135,7 +139,15 @@ object GamesHubTags {
     const val CROSSY_DUEL: String = "games.hub.crossyDuel"
     const val ALKKAGI: String = "games.hub.alkkagi"
     const val MAHJONG: String = "games.hub.mahjong"
+    const val BUMP_SOCCER: String = BumpSoccerTags.CARD
 }
+
+/**
+ * 아잉 박치기 축구 카드 재료 — **폰 조립만 넣는다**(null = 카드 없음: 데스크톱 · Windows 창엔 입구가 없다).
+ * 카드는 다른 판이 흘러도 막지 않는다(아이폰 `bumpSoccerCard` — 연습은 서버 없이 돌고, 1:1 신청 · 수락은 1:1 화면이 들어올 때 화면 안에서 막는다).
+ * [lockReason] = 그룹 잠금 까닭(null = 열림). 지금은 자리만 — 판 14 와 합칠 때 실제 막힘(GameBlocks · `bump_soccer`)에 잇는다.
+ */
+class GamesHubBumpSoccer(val lockReason: () -> String? = { null })
 
 /** 이 빌드 게임 탭에 서는 미니게임(폰 노출 규칙 ∩ 표시 깃발). 타일·오늘 내 순위·새로고침이 **같은 한 목록**을 본다. */
 val hubMiniGames: List<MiniGameKind> get() = MiniGameExposure.visible
@@ -150,6 +162,7 @@ fun GamesHubScreen(
     onOpenShop: () -> Unit,
     onOpenRankings: () -> Unit,
     modifier: Modifier = Modifier,
+    bumpSoccer: GamesHubBumpSoccer? = null,
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
     val colors = AingTheme.colors
@@ -175,6 +188,7 @@ fun GamesHubScreen(
             CrossyDuelCard(store, onOpen, Modifier.padding(top = 12.dp))
             AlkkagiCard(store, onOpen, Modifier.padding(top = 12.dp))
             MahjongCard(store, onOpen, Modifier.padding(top = 12.dp))
+            if (bumpSoccer != null) BumpSoccerHubCard(bumpSoccer, onOpen, Modifier.padding(top = 12.dp))
             TodayRanks(store, art, onOpen, onOpenRankings)
             LiveMatches(facts, now)
         }
@@ -232,12 +246,19 @@ private fun BoardGameCard(
     tag: String,
     modifier: Modifier,
     thumbnail: @Composable () -> Unit,
+    lock: String? = null,
     onClick: () -> Unit,
 ) {
     val colors = AingTheme.colors
+    // 그룹이 막은 게임(지금은 박치기 축구 카드만 넘긴다 — 판 14 ca1993db 와 같은 꼴): 칩 '잠김' + 까닭 한 줄 · 꺾쇠 자리 자물쇠 · 흐림 · 안 눌림.
+    //   바쁨(다른 판이 흐름)보다 앞선다 — 바쁨은 판이 끝나면 풀리지만 막힘은 그룹이 풀 때까지 남는다. 판 14 와 합칠 때 그 쪽 한 벌로 바꾼다.
+    val locked = lock != null
+    val chip = if (locked) BumpSoccerLock.badge else chip
+    val detail = lock ?: detail
+    val disabled = blocked || locked
     InsetGroup(
-        modifier.alpha(if (blocked) 0.55f else 1f)
-            .clickable(enabled = !blocked, role = Role.Button, onClickLabel = openHint, onClick = onClick)
+        modifier.alpha(if (disabled) 0.55f else 1f)
+            .clickable(enabled = !disabled, role = Role.Button, onClickLabel = lock ?: openHint, onClick = onClick)
             .semantics(mergeDescendants = true) { }
             .testTag(tag),
     ) {
@@ -248,12 +269,12 @@ private fun BoardGameCard(
                 Text(subtitle, style = rowSubtitleStyle(), color = colors.label2)
                 if (chip != null || detail != null) {
                     Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (chip != null) AingChip(chip)
+                        if (chip != null) AingChip(chip, tint = if (locked) colors.label2 else colors.accent)
                         if (detail != null) Text(detail, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
                     }
                 }
             }
-            AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
+            AingIcon(if (locked) AppIcon.LockFill else AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
         }
     }
 }
@@ -421,6 +442,18 @@ private fun MahjongCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, m
         if (blockedBy == null) com.yehsung.aingcheck.core.stores.mahjong.GamesMahjongPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.mahjong) ?: "",
         GamesHubTags.MAHJONG, modifier, { GamesMahjongTabThumbnail() },
     ) { onOpen(GamesDestination.Mahjong) }
+}
+
+/**
+ * 아잉 박치기 축구 카드(12-06 — 아이폰 `bumpSoccerCard`). 들어가면 로비 · 컴퓨터와 연습(1:1 은 로비에 '곧 열려요' 자리만 — 1:1 화면이 들어오는 다음 물결에
+ * 같은 입구에 붙는다). 칩 · 보조 줄이 없다(받은 신청이 아직 없다). 그룹이 막았으면 다른 카드와 같은 잠금 꼴([BoardGameCard] lock).
+ */
+@Composable
+internal fun BumpSoccerHubCard(facts: GamesHubBumpSoccer, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
+    BoardGameCard(
+        BumpSoccerPhoneText.title, BumpSoccerPhoneText.cardSubtitle, null, null, false, BumpSoccerPhoneText.cardOpenHint,
+        GamesHubTags.BUMP_SOCCER, modifier, { BumpSoccerTabThumbnail() }, lock = facts.lockReason(),
+    ) { onOpen(GamesDestination.BumpSoccer) }
 }
 
 // MARK: 오늘 내 순위

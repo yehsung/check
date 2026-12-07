@@ -14,6 +14,7 @@ import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.games.GamesStore
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBoardFacts
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBumpSoccer
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubScreen
 import com.yehsung.aingcheck.ui.games.minigame.rememberMiniGameArt
 
@@ -37,6 +38,8 @@ object GamesRoutes {
         GamesDestination.CrossyDuel -> Dest.CrossyDuel
         GamesDestination.Alkkagi -> Dest.Alkkagi
         GamesDestination.Mahjong -> Dest.Mahjong
+        // 아잉 박치기 축구(12-06). 카드는 폰 조립만 세운다(GamesHubBumpSoccer — 데스크톱 · Windows 창엔 입구가 없다).
+        GamesDestination.BumpSoccer -> Dest.BumpSoccer
     }
 
     /**
@@ -70,6 +73,7 @@ fun GamesHubRoute(
     onOpenShop: () -> Unit,
     onOpenRankings: () -> Unit,
     modifier: Modifier = Modifier,
+    bumpSoccer: GamesHubBumpSoccer? = null,
 ) {
     GamesHubScreen(
         store = store,
@@ -80,5 +84,6 @@ fun GamesHubRoute(
         onOpenShop = onOpenShop,
         onOpenRankings = onOpenRankings,
         modifier = modifier,
+        bumpSoccer = bumpSoccer,
     )
 }

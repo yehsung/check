@@ -132,6 +132,15 @@ class BumpSoccerPracticeModel(
         if (run?.pause() == true) version += 1
     }
 
+    /**
+     * 앱 내림 · 창 초점 잃음 · 화면 떠남(아이폰 `scenePhase != .active` · `bumpSoccerScreenDidDisappear` 와 같은 뜻) — 쥔 단추를 놓고 판을 정지한다.
+     * 놓기 소식이 안 올 수 있는 길이라(전화 · 알림 창 · 앱 전환기) 누름을 남기지 않는다. 로비 · 결과 · 이미 정지면 판은 그대로다.
+     */
+    fun sceneWillResignActive() {
+        releaseButtons()
+        pause()
+    }
+
     /** [이어하기] → 3-2-1. */
     fun resume() {
         lastFrameNanos = null

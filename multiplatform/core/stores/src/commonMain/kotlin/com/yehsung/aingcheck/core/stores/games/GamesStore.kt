@@ -74,6 +74,12 @@ sealed interface GamesDestination {
 
     /** 아잉 마작(판 8 — iOS 1.0.18) — 로비 · 방 · 혼자 연습 · 판(가로) · 결과 · 순위를 **입구 하나**로 연다(큐브와 같은 구조). */
     data object Mahjong : GamesDestination
+
+    /**
+     * 아잉 박치기 축구(2026-12-06 — 아이폰 `GamesDestination.bumpSoccer`) — 로비 · 컴퓨터와 연습 판을 **입구 하나**로 연다(화면이 판 유무로 갈아 끼운다).
+     * 이번 물결은 연습만 — 1:1 칸은 로비에 '곧 열려요' 자리만 있고, 1:1 화면이 들어올 때 같은 입구에 붙는다. 데스크톱(Windows) 창에는 입구가 없다.
+     */
+    data object BumpSoccer : GamesDestination
 }
 
 /**

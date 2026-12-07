@@ -21,6 +21,7 @@ import com.yehsung.aingcheck.android.screens.settings.SessionPushSettingsPort
 import com.yehsung.aingcheck.android.widget.rankingsMood
 import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.session.social.SocialSignInStore
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeModel
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.now.NowMyCard
 import com.yehsung.aingcheck.core.stores.now.NowWorkOrigin
@@ -31,6 +32,8 @@ import com.yehsung.aingcheck.feature.phone.push.PhonePushText
 import com.yehsung.aingcheck.feature.phone.routing.PhoneNavRequest
 import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
 import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerArt
+import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerArtSource
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGameMe
 import com.yehsung.aingcheck.ui.games.rummy.GamesRummyArt
 import com.yehsung.aingcheck.ui.games.rummy.GamesRummyArtSource
@@ -63,9 +66,20 @@ class AppScreens(
      * 않은 조립(계측 시험 스텁 — 단추는 꺼진 채).
      */
     val social: SocialSignInStore? = null,
+    /** 아잉 박치기 축구 그림 받기·디스크(AndroidBumpSoccerArtSource). null 이면 벡터만(계측 시험 — 망을 타지 않는다). */
+    bumpSoccerArtSource: BumpSoccerArtSource? = null,
 ) {
     /** 아잉 큐브 그림 저장소(앱에 하나 — 받기는 실행에 한 번). */
     val rummyArt: GamesRummyArt = GamesRummyArt(rummyArtSource)
+
+    /** 아잉 박치기 축구 그림 저장소(앱에 하나 — 받기는 실행에 한 번 · 없는 그림은 벡터). */
+    val bumpSoccerArt: BumpSoccerArt = BumpSoccerArt(bumpSoccerArtSource)
+
+    /**
+     * 아잉 박치기 축구 연습(앱에 하나 — 화면을 떠났다 와도 정지한 판이 남는다 · 세기는 기기 값 `bumpSoccer.practiceLevel`).
+     * 그룹 잠금(`lockReason`)은 지금 자리만(늘 열림) — 판 14 와 합칠 때 실제 막힘(GameBlocks · `bump_soccer`)에 잇는다.
+     */
+    val bumpSoccerPractice: BumpSoccerPracticeModel = BumpSoccerPracticeModel(prefs)
 
     /** 〔판 10 · WP-03〕 내 그룹 소속(고른 그룹 — 지금 탭 칩 · 순위 탭 칩 · 나 탭 '내 그룹' 줄이 함께 읽는다). 앱 모델의 한 벌이다. */
     val groups: com.yehsung.aingcheck.core.stores.groups.GroupsStore get() = phone.groups
@@ -191,6 +205,7 @@ object NavRequests {
                     GamesDestination.CrossyDuel -> Dest.CrossyDuel
                     GamesDestination.Alkkagi -> Dest.Alkkagi
                     GamesDestination.Mahjong -> Dest.Mahjong
+                    GamesDestination.BumpSoccer -> Dest.BumpSoccer
                     is GamesDestination.MiniGame -> RouteTargets.miniGame(d.kind)?.let { Dest.MiniGame(it.raw) }
                 }
                 dest?.let { nav.navigate(it) { launchSingleTop = true } }

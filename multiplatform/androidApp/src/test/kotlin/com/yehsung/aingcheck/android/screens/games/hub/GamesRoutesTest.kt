@@ -33,5 +33,7 @@ class GamesRoutesTest {
         assertEquals(Dest.TetrisDuel, GamesRoutes.destination(GamesDestination.TetrisDuel))
         assertEquals(Dest.Rummy, GamesRoutes.destination(GamesDestination.Rummy))
         assertEquals(Dest.Reversi, GamesRoutes.destination(GamesDestination.Reversi))
+        // 아잉 박치기 축구(12-06) — 카드 · 링크가 같은 한 목적지로(로비 ↔ 연습 판을 한 화면이 갈아 끼운다).
+        assertEquals(Dest.BumpSoccer, GamesRoutes.destination(GamesDestination.BumpSoccer))
     }
 }

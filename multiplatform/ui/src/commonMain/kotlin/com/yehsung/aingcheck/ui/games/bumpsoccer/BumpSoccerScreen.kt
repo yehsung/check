@@ -434,7 +434,8 @@ fun BumpSoccerTabThumbnail(me: ImageBitmap? = null) {
         )
     }
     // 판 가운데 아래쪽만 크게(논리 판 x 86~206 · y 168~292) — 머리 띠 · 골대는 잘려 나간다.
-    Box(Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)).clearAndSetSemantics { }) {
+    // 다른 카드 썸네일과 같은 판(60 · 둥글기 20% — GamesHubArt Thumbnail).
+    Box(Modifier.size(60.dp).clip(RoundedCornerShape(percent = 20)).clearAndSetSemantics { }) {
         Canvas(
             Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(146.dp, 151.dp).offset((-43).dp, (-84).dp),
         ) {

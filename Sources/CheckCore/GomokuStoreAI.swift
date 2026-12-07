@@ -103,6 +103,8 @@ extension GomokuStore {
 
     /// 로비에서 AI 대국을 시작한다. 사람이 고른 색으로 두고, AI 가 흑이면 곧바로 AI 가 생각한다.
     package func startAIMatch(humanColor: GomokuColor) {
+        // 〔GGL〕 컴퓨터 상대 · 연습판은 서버를 거치지 않는다 — 앱만 막을 수 있다(내 그룹이 막았으면 까닭 한 줄만 · 판을 열지 않는다).
+        if let reason = gameBlockHook?.localBlock(GameBlockKey.gomoku) { return setAINotice(reason) }
         guard canStartAIMatch else {
             if match != nil || activeMatchID != nil { setAINotice(GomokuNoticeText.busy) }
             return
@@ -113,6 +115,7 @@ extension GomokuStore {
     /// 결과 화면 [다시 두기] — 같은 색 · 같은 난이도로 새 판.
     package func restartAIMatch() {
         guard isAIMatch, let game = aiGame, game.isFinished else { return }
+        if let reason = gameBlockHook?.localBlock(GameBlockKey.gomoku) { return setAINotice(reason) }
         beginAIGame(humanColor: game.humanColor, difficulty: game.difficulty)
     }
 

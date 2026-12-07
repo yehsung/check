@@ -269,6 +269,12 @@ package final class GameBlockHook {
 
     /// 안내줄 글 하나를 지난다. `GameBlockText.blockedFallback`(= 스토어 글표가 `game_blocked` 에 주는 글)일 때만 이 게임의
     /// 까닭으로 바꾸고 다시 읽기를 부른다 — 앱이 아직 막힘을 모르면 이름 없는 글 그대로. 그 밖의 글은 그대로 돌려준다.
+    /// 서버를 거치지 않는 판(컴퓨터 상대 · 연습)의 막힘 — 막혔으면 까닭 한 줄, 아니면 nil. 서버가 막을 수 없는 판이라 **앱만** 막는다(§3-3).
+    /// 다시 읽기는 부르지 않는다(앱이 이미 아는 값으로 판정한다). 안드로이드 `GameBlockHook.localBlock` 과 같은 문.
+    package func localBlock(_ game: String) -> String? {
+        blocks().reason(game)
+    }
+
     package func resolve(_ text: String?, game: String) -> String? {
         guard text == GameBlockText.blockedFallback else { return text }
         onRefusal()

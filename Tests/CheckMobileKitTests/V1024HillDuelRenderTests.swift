@@ -1004,10 +1004,10 @@ struct V1024HillDuelRenderTests {
 
     // MARK: 12-07 결정 H1 · H4
 
-    /// H1: 판돈 없는 받은 신청은 둘째 줄이 남은 초만('42초 남음' — '판돈 없이' 줄 없음). 판돈 5 카드와 견주면 둘째 줄 한 줄에서만 갈리고,
-    /// 그 줄의 글자 잉크가 훨씬 짧다(옛 '판돈 없이 · 42초 남음'이면 판돈 카드의 절반 남짓 — 이 단언이 빨갛다).
-    /// ★ 기준선: 판돈 5 카드는 같은 자리에 '판돈 5루비 · 이기면 +5 · 42초 남음'.
-    @Test("H1 판돈 없는 받은 신청: 둘째 줄은 남은 초만 — 같은 카드 키 · 둘째 줄만 갈린다(기준선: 판돈 5 카드의 긴 줄)", arguments: HDRScheme.allCases)
+    /// H5: 판돈 없는 받은 신청의 둘째 줄은 다른 대결 게임과 같게 '판돈 없이 · 42초 남음'(앞 물결 H1 의 '42초 남음'만을 바꿈). 판돈 5 카드와
+    /// 견주면 둘째 줄 한 줄에서만 갈리고, 그 줄의 글자 잉크는 판돈 카드 줄의 절반 남짓이다(남은 초만이면 40% 아래 — 이 단언이 빨갛다).
+    /// ★ 기준선: 판돈 5 카드는 같은 자리에 '판돈 5루비 · 이기면 +5 · 42초 남음'(더 긴 줄 — 같은 잉크면 이 단언이 빨갛다).
+    @Test("H5 판돈 없는 받은 신청: 둘째 줄 '판돈 없이 · 42초 남음' — 같은 카드 키 · 둘째 줄만 갈린다(기준선: 판돈 5 카드의 긴 줄)", arguments: HDRScheme.allCases)
     func incomingFreeCard(mode: HDRScheme) throws {
         let now = 1_800_000_000_000.0
         func card(stake: Int) throws -> NSBitmapImageRep {
@@ -1029,13 +1029,15 @@ struct V1024HillDuelRenderTests {
         let diff = hdrDiff(free, paid)
         let top = diff.map(\.y).min() ?? 0, bottom = diff.map(\.y).max() ?? 0
         #expect(diff.count > 100 && bottom - top < 18, "둘째 줄 한 줄에서만 갈려야 한다(\(diff.count) · y \(top)~\(bottom))")
-        // 그 줄의 글자 잉크(카드 바탕에서 먼 픽셀 · 사진 자리 32~76pt 오른쪽 글 칸만) — 남은 초만이면 판돈 카드 줄의 40% 아래.
+        // 그 줄의 글자 잉크(카드 바탕에서 먼 픽셀 · 사진 자리 32~76pt 오른쪽 글 칸만) — '판돈 없이 · 42초 남음'은 판돈 카드 줄의 40~85%
+        // (남은 초만이면 40% 아래 · 판돈 카드와 같은 줄이면 85% 위).
         let surface = hdrHex(MobileThemePalette.surface, mode)
         let band = CGRect(x: 84, y: top - 2, width: hdrPhoneWidth - 84 - 32, height: bottom - top + 4)
         let inkFree = free.count(in: band) { !hdrNear($0, surface, tolerance: 40) }
         let inkPaid = paid.count(in: band) { !hdrNear($0, surface, tolerance: 40) }
-        #expect(inkFree > 50, "판돈 없는 카드에 남은 초 줄이 없다(\(inkFree))")
-        #expect(Double(inkFree) < Double(inkPaid) * 0.4, "판돈 없는 카드의 둘째 줄이 남은 초만이 아니다 — 잉크 \(inkFree) / 판돈 카드 \(inkPaid)")
+        #expect(inkFree > 50, "판돈 없는 카드에 둘째 줄이 없다(\(inkFree))")
+        #expect(Double(inkFree) > Double(inkPaid) * 0.4 && Double(inkFree) < Double(inkPaid) * 0.85,
+                "판돈 없는 카드의 둘째 줄이 '판돈 없이 · 42초 남음' 길이가 아니다 — 잉크 \(inkFree) / 판돈 카드 \(inkPaid)")
     }
 
     /// H4: 3분이 지나 판정을 기다리는 사이 다시 켠 앱 — 판정 알약은 3분 끝 글(다시 켬 글 아님) · 시계 0:00. 판 그림은 '3분 끝'(엔진이 아직

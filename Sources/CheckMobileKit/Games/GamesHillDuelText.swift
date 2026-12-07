@@ -39,16 +39,8 @@ package enum GamesHillDuelText {
 
     // MARK: 신청 줄
 
-    // 받은 신청 카드의 제목 · 둘째 줄은 코어 `HillDuelNoticeText.incomingTitle` · `incomingDetail`(맥 로비 카드와 같은 글 — 12-07 결정 H1).
-    // 아래 두 줄은 보낸 신청 줄('…님의 대답을 기다려요' 아래)만 쓴다.
-    package static func stakeLine(_ stake: Int) -> String {
-        stake <= 0 ? HillDuelNoticeText.noStake : "판돈 \(stake)루비 · 이기면 +\(stake)"
-    }
-    /// " · 42초 남음" — 만료 시각(서버 ms)과 서버 지금(ms)으로. 모르면 빈 글자.
-    package static func expiresSuffix(expiresAtMs: Double?, serverNowMs: Double) -> String {
-        guard let expiresAtMs else { return "" }
-        return " · " + HillDuelNoticeText.expiresIn(Int(((expiresAtMs - serverNowMs) / 1000).rounded(.up)))
-    }
+    // 받은 신청 카드 · 보낸 신청 줄의 둘째 줄('판돈 5루비 · 이기면 +5 · 42초 남음' · 판돈 없으면 '판돈 없이 · 42초 남음')은 코어
+    // `HillDuelNoticeText.inviteDetail` 한 곳이다(이 파일에 있던 보낸 신청 줄 글을 코어로 옮겼다 — 맥 · 안드로이드와 같은 글, 12-07 결정 H5 · H7).
 
     /// 사람 줄 아래 한 줄(맥 로비 `tag(for:)` 와 같은 차례 — 옛 앱 · 대결 중 · 집중 · 근무 · 신청 가능).
     package static func userStatus(_ user: HillDuelUserRow) -> String {

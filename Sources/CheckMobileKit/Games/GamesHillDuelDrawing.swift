@@ -749,10 +749,10 @@ struct GamesHillDuelInviteCard<Avatar: View>: View {
 
     @Environment(\.colorScheme) private var scheme
 
-    /// 제목 '구름빵님의 신청' · 둘째 줄 '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없는 신청은 남은 초만 — 판돈 줄 없음). 코어 한 곳이라
-    /// 맥 로비 카드와 같은 글(12-07 결정 H1 — 이 카드의 글이 세 기기 기준).
+    /// 제목 '구름빵님의 신청' · 둘째 줄 '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없는 신청은 '판돈 없이 · 42초 남음' — 다른 대결 게임과
+    /// 같은 꼴). 코어 한 곳이라 맥 로비 카드와 같은 글(12-07 결정 H1 · H5 — 이 카드의 글이 세 기기 기준).
     var title: String { HillDuelNoticeText.incomingTitle(row.from?.displayName) }
-    var detail: String? { HillDuelNoticeText.incomingDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
+    var detail: String { HillDuelNoticeText.inviteDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -763,11 +763,9 @@ struct GamesHillDuelInviteCard<Avatar: View>: View {
                         .font(.system(.callout, weight: .semibold))
                         .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label, scheme))
                         .lineLimit(1)
-                    if let detail {
-                        Text(detail)
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
-                    }
+                    Text(detail)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
@@ -795,7 +793,8 @@ struct GamesHillDuelInviteCard<Avatar: View>: View {
     }
 }
 
-/// 보낸 신청 한 줄(사진 · "OO님의 대답을 기다려요" · 판돈 · 남은 시간 · [취소]).
+/// 보낸 신청 한 줄(사진 · "OO님의 대답을 기다려요" · 판돈 · 남은 시간 · [취소]). 둘째 줄 '판돈 3루비 · 이기면 +3 · 51초 남음'(판돈 없으면
+/// '판돈 없이 · 51초 남음')은 받은 신청 카드와 같은 코어 한 줄(`HillDuelNoticeText.inviteDetail`) — 맥 · 안드로이드 보낸 신청 줄도 이 글(12-07 결정 H7).
 struct GamesHillDuelOutgoingRow<Avatar: View>: View {
     let row: HillDuelInviteRow
     let serverNowMs: Double
@@ -805,17 +804,18 @@ struct GamesHillDuelOutgoingRow<Avatar: View>: View {
 
     @Environment(\.colorScheme) private var scheme
 
+    var title: String { HillDuelNoticeText.waitingFor(HillDuelNoticeText.displayName(row.to?.displayName)) }
+    var detail: String { HillDuelNoticeText.inviteDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
+
     var body: some View {
-        let name = HillDuelNoticeText.displayName(row.to?.displayName)
         HStack(spacing: 12) {
             avatar
             VStack(alignment: .leading, spacing: 1) {
-                Text(HillDuelNoticeText.waitingFor(name))
+                Text(title)
                     .font(.system(.callout, weight: .semibold))
                     .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label, scheme))
                     .lineLimit(1)
-                Text(GamesHillDuelText.stakeLine(row.stake)
-                     + GamesHillDuelText.expiresSuffix(expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs))
+                Text(detail)
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
             }

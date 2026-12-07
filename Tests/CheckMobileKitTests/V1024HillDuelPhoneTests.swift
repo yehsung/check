@@ -1117,15 +1117,16 @@ struct V1024HillDuelPhoneWiringTests {
     }
 }
 
-// MARK: - 12-07 결정 H1 · H3 · H4(맥 feat/hill-drive-1206 와 같은 코어 — 공용 Swift 코어 글자까지 같음)
+// MARK: - 12-07 결정 H1 · H3 · H4 · H5 · H7(맥 feat/hill-drive-1206 와 같은 코어 — 공용 Swift 코어 글자까지 같음)
 
 @MainActor
-@Suite("언덕 1:1 폰 — 12-07 결정 H1 · H3 · H4(받은 신청 글 · 판 시계 · 3분 뒤 다시 켬)", .serialized)
+@Suite("언덕 1:1 폰 — 12-07 결정 H1 · H3 · H4 · H5 · H7(받은 · 보낸 신청 글 · 판 시계 · 3분 뒤 다시 켬)", .serialized)
 struct V1024HillDuelDecisionTests {
-    /// 없으면(H1): 받은 신청 카드 글이 기기마다 달랐다 — 이 카드(아이폰)의 글이 세 기기 기준이고, 맥 로비 카드도 같은 코어 함수
-    /// (`HillDuelNoticeText.incomingTitle` · `incomingDetail`)로 쓴다. 판돈 없는 신청에 '판돈 없이' 줄이 섰다 → 남은 초만.
+    /// 없으면(H1 · H5): 받은 신청 카드 글이 기기마다 달랐다 — 이 카드(아이폰)의 글이 세 기기 기준이고, 맥 로비 카드도 같은 코어 함수
+    /// (`HillDuelNoticeText.incomingTitle` · `inviteDetail`)로 쓴다. 판돈 없는 신청의 둘째 줄은 다른 대결 게임과 같게 '판돈 없이 · 42초 남음'
+    /// (H5 — 앞 물결의 '42초 남음'만을 바꿈).
     /// ★ 기준선: 판돈 있는 신청은 '판돈 5루비 · 이기면 +5 · 42초 남음'.
-    @Test("H1 받은 신청 카드: '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음' · 판돈 0 은 남은 초만(기준선: 판돈 있는 카드)")
+    @Test("H1 · H5 받은 신청 카드: '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음' · 판돈 0 은 '판돈 없이 · 42초 남음'(기준선: 판돈 있는 카드)")
     func incomingCardText() throws {
         let now = 1_800_000_000_000.0
         func card(stake: Int) throws -> GamesHillDuelInviteCard<EmptyView> {
@@ -1138,12 +1139,37 @@ struct V1024HillDuelDecisionTests {
         }
         let paid = try card(stake: 5), free = try card(stake: 0)
         #expect(paid.title == "구름빵님의 신청" && paid.detail == "판돈 5루비 · 이기면 +5 · 42초 남음",
-                "★ 기준선: 판돈 있는 신청 — \(paid.title) / \(paid.detail ?? "-")")
-        #expect(free.title == "구름빵님의 신청" && free.detail == "42초 남음", "판돈 없는 신청의 둘째 줄: \(free.detail ?? "-")")
-        #expect(!(free.detail ?? "").contains("판돈"), "판돈 없는 신청에 판돈 줄이 섰다")
+                "★ 기준선: 판돈 있는 신청 — \(paid.title) / \(paid.detail)")
+        #expect(free.title == "구름빵님의 신청" && free.detail == "판돈 없이 · 42초 남음", "판돈 없는 신청의 둘째 줄(H5): \(free.detail)")
         // 맥 로비 카드(`HillDuelIncomingCard`)와 같은 코어 한 곳 — 공용 코어 파일이 맥 · 아이폰 글자까지 같다.
         #expect(paid.title == HillDuelNoticeText.incomingTitle("구름빵")
-                && paid.detail == HillDuelNoticeText.incomingDetail(stake: 5, expiresAtMs: now + 41_200, serverNowMs: now))
+                && paid.detail == HillDuelNoticeText.inviteDetail(stake: 5, expiresAtMs: now + 41_200, serverNowMs: now))
+    }
+
+    /// 없으면(H7): 보낸 신청 줄의 판돈 글이 기기마다 달랐다(맥 '3루비' · 안드로이드 '3루비 · 51초 남음') — 이 줄(아이폰)의 꼴
+    /// '판돈 3루비 · 이기면 +3 · 51초 남음'(판돈 없으면 '판돈 없이 · 51초 남음')이 세 기기 기준이고, 글은 받은 신청 카드와 같은 코어 한 줄
+    /// (`HillDuelNoticeText.inviteDetail`)이다. 창 밖 받은 신청 글(H6 — 맥 팝오버 배너 · 안드로이드 칩 · 알림)도 같은 코어의
+    /// '구름빵님의 1:1 언덕 드라이브 신청' / 판돈 한 줄이다(폰에는 창 밖 신청 배너 · 알림이 없다 — 게임 탭 카드 칩 '받은 신청 1' 뿐).
+    /// ★ 기준선: 만료 시각을 모르는 줄은 판돈 한 줄만.
+    @Test("H7 보낸 신청 줄: '판돈 3루비 · 이기면 +3 · 51초 남음' · 판돈 0 은 '판돈 없이 · 51초 남음' · H6 창 밖 글(기준선: 만료 모르면 판돈 줄만)")
+    func outgoingRowText() throws {
+        let now = 1_800_000_000_000.0
+        let lobby = try hdpDecode(HillDuelLobbyResponse.self, hdpLobbyJSON(
+            nowMs: now, outgoing: (id: "cccccccc-0000-4000-8000-0000000000cc", to: "00000000-0000-4000-8000-000000000003", expires: now + 50_200)))
+        var row = try #require(lobby.me?.outgoing)
+        func line(_ row: HillDuelInviteRow) -> GamesHillDuelOutgoingRow<EmptyView> {
+            GamesHillDuelOutgoingRow(row: row, serverNowMs: now, isWorking: false, avatar: EmptyView(), onCancel: {})
+        }
+        #expect(line(row).title == "초코칩님의 대답을 기다려요" && line(row).detail == "판돈 3루비 · 이기면 +3 · 51초 남음",
+                "보낸 신청 줄: \(line(row).detail)")
+        row.stake = 0
+        #expect(line(row).detail == "판돈 없이 · 51초 남음", "판돈 없는 보낸 신청 줄: \(line(row).detail)")
+        row.expiresAtMs = nil
+        #expect(line(row).detail == "판돈 없이", "★ 기준선: 만료 시각을 모르면 판돈 줄만")
+        #expect(HillDuelNoticeText.inviteTitle(name: "구름빵") == "구름빵님의 1:1 언덕 드라이브 신청"
+                && HillDuelNoticeText.inviteSubtitle(stake: 5) == "판돈 5루비 · 이기면 +5" && HillDuelNoticeText.inviteSubtitle(stake: 0) == "판돈 없이")
+        #expect(HillDuelNoticeText.dotReason == "1:1 언덕 드라이브 신청" && GamesHillDuelText.title == HillDuelNoticeText.title,
+                "창 밖 글의 게임 이름이 폰 게임 탭 카드 이름과 다르다")
     }
 
     /// 없으면(H3): 판 화면 '남은 시간'이 엔진 걸음을 따라 내 판이 먼저 끝나면(커피 끝) · 다시 켠 엔진이 따라잡다 멈추면 그 자리에 섰다 —

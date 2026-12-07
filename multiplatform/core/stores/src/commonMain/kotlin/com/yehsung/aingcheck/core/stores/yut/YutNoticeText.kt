@@ -103,6 +103,10 @@ object YutNoticeText {
         YutRPCStatus.notActive -> "판이 끝났어요"
         YutRPCStatus.notYourTurn -> "아직 내 차례가 아니에요"
         YutRPCStatus.illegal -> "그 말은 움직일 수 없어요"
+        // 〔판 14 · CONTRACT-GGL §4-1〕 내가 막힘 = 이름 모를 때의 한 줄(스토어 notice 가 내 blocked_games 의 이름으로 바꾸고 막힘을 다시 읽는다) ·
+        //   상대가 막힘 = 그룹 이름 · 까닭을 넣지 않는다.
+        YutRPCStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        YutRPCStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
     }
 
     /** 상태 줄 한 줄(판 화면 위). */
@@ -121,6 +125,7 @@ object YutNoticeText {
 
     /** 사람 줄 부제 — 서열은 맥 로비 꼬리표와 같다(업데이트 > 대결 중 > 집중 > 근무 · 가능). */
     fun userStatus(user: YutPerson): String = when {
+        user.gameBlocked == true -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.lobbyUserBlocked
         user.capable == false -> "업데이트가 필요해요"
         user.inMatch == true -> "대결 중"
         user.focusMode == true -> "집중 중"

@@ -47,6 +47,8 @@ enum class TugRPCStatus(override val rawValue: String) : SwiftRawValued {
     blackout("blackout"), targetFocused("target_focused"), targetOutdated("target_outdated"), busy("busy"), targetBusy("target_busy"),
     alreadyPending("already_pending"), insufficient("insufficient"), notFound("not_found"), notPending("not_pending"),
     expired("expired"), notActive("not_active"), stale("stale"), otherDevice("other_device"),
+    /** 〔판 14 · CONTRACT-GGL §4-1〕 내가 든 그룹이 이 게임을 막았다 · 상대가 이 게임을 할 수 없다(옛 판은 unknown 으로 접었다). */
+    gameBlocked("game_blocked"), targetGameBlocked("target_game_blocked"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<TugRPCStatus>("TugRPCStatus", entries, unknown)
@@ -139,8 +141,10 @@ data class TugUserRow(
     @SerialName("in_match") val inMatch: Boolean? = null,
     @SerialName("capable") val capable: Boolean? = null,
     @SerialName("focus_mode") val focusMode: Boolean? = null,
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 줄다리기를 못 한다(그 사람 그룹이 막음 — 이름 · 까닭은 없다). 켜짐일 때만 온다. */
+    @SerialName("game_blocked") val gameBlocked: Boolean? = null,
 ) {
-    val canBeChallenged: Boolean get() = (capable ?: false) && !(inMatch ?: false) && !(focusMode ?: false)
+    val canBeChallenged: Boolean get() = (capable ?: false) && !(inMatch ?: false) && !(focusMode ?: false) && gameBlocked != true
 }
 
 @Serializable

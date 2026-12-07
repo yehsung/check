@@ -17,18 +17,22 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PhoneGameBlocksWiringTest {
-    private val teamMine =
-        """{"status":"ok","mode":"group","teams":[{"team_id":"g-1","name":"막기 시험 하나","role":"member","game_blocks":["gomoku"],"invite":null,"pending_requests":0,"chat_unread":0}],""" +
-            """"requests_out":[],"blocked_games":[{"key":"gomoku","team_ids":["g-1"],"team_names":["막기 시험 하나"]}]}"""
+    private fun teamMine(keys: List<String>): String {
+        val blocks = keys.joinToString(",") { "\"$it\"" }
+        val rows = keys.joinToString(",") { """{"key":"$it","team_ids":["g-1"],"team_names":["막기 시험 하나"]}""" }
+        return """{"status":"ok","mode":"group","teams":[{"team_id":"g-1","name":"막기 시험 하나","role":"member","game_blocks":[$blocks],"invite":null,"pending_requests":0,"chat_unread":0}],""" +
+            """"requests_out":[],"blocked_games":[$rows]}"""
+    }
 
-    private fun route(switchOn: Boolean): (RecordedRequest) -> Reply? = { r ->
+    private fun route(switchOn: Boolean, keys: List<String> = listOf("gomoku")): (RecordedRequest) -> Reply? = { r ->
         when {
             r.rpcName == ServerModeFixtures.APP_BOOTSTRAP ->
                 Reply.Json(ServerModeFixtures.appBootstrapGroup.replace("\"features\":{", "\"features\":{\"team_game_blocks\":$switchOn,"))
-            r.rpcName == ServerModeFixtures.TEAM_MINE -> Reply.Json(teamMine)
+            r.rpcName == ServerModeFixtures.TEAM_MINE -> Reply.Json(teamMine(keys))
             r.rpcName == ServerModeFixtures.CLIENT_RELEASE -> null
             r.rpcName == "register_device_fcm" || r.rpcName == "unregister_device" -> null
             r.rpcName != null -> Reply.missingFunction
@@ -50,6 +54,27 @@ class PhoneGameBlocksWiringTest {
         h.app.gomoku.startAIMatch(GomokuColor.black)
         assertFalse(h.app.gomoku.isAIMatch, "막힌 오목의 컴퓨터 판이 열렸다(막힘 문이 게임 스토어에 안 닿았다)")
         assertEquals(reason, h.app.gomoku.notice)
+    }
+
+    // 〔판 14 · 윷놀이 · 줄다리기 합침〕 없으면: 그룹이 두 게임을 막아도 컴퓨터 연습판이 선다(조립이 두 스토어에 막힘 문을 안 줌 — 서버가 못 막는 판).
+    @Test
+    fun yutAndTugPracticeStopAtTheBlock() = runTest {
+        val h = PhoneHarness(this, route = route(switchOn = true, keys = listOf("tug", "yut")))
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        val reason = "막기 시험 하나 그룹이 막아 둔 게임이에요"
+        val tug = h.app.tug!!
+        val yut = h.app.yut!!
+        assertEquals(reason, h.app.games.groupLock(GamesBusyGame.tug))
+        assertEquals(reason, h.app.games.groupLock(GamesBusyGame.yut))
+        tug.startPractice()
+        assertNull(tug.match, "막힌 줄다리기의 연습판이 섰다(막힘 문이 줄다리기 스토어에 안 닿았다)")
+        assertEquals(reason, tug.notice)
+        yut.startPractice()
+        assertNull(yut.practice, "막힌 윷놀이의 연습판이 섰다(막힘 문이 윷놀이 스토어에 안 닿았다)")
+        assertEquals(reason, yut.notice)
+        h.app.gomoku.startAIMatch(GomokuColor.black)
+        assertTrue(h.app.gomoku.isAIMatch, "막지 않은 오목은 그대로")
     }
 
     // 없으면: 켜는 날 전(스위치 꺼짐)에 서버가 혹시 막힘 칸을 실어도 안드로이드만 잠근다.

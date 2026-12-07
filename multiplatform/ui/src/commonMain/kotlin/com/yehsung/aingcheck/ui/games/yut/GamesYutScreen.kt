@@ -7,6 +7,7 @@
 // 루비를 걸지 않는다 — 판돈 깃발과 상관없이 방 · 초대 · 참가가 보인다(대표 #d_Z2rb2dQABrTX).
 package com.yehsung.aingcheck.ui.games.yut
 
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -384,8 +385,8 @@ private fun YutRoomView(yut: YutStore, myUserID: String?) {
                     val id = user.userId ?: return@forEachIndexed
                     val name = YutNoticeText.name(user)
                     val already = yut.invitedUserIDs.contains(id.lowercase()) || members.any { it.user?.userId?.lowercase() == id.lowercase() }
-                    val enabled = !already && user.capable != false && user.inMatch != true && !yut.isWorking && joined < 2
-                    GroupRow(dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+                    val enabled = !already && user.canBeInvited && !yut.isWorking && joined < 2
+                    GroupRow(Modifier.gameBlockedDim(user.gameBlocked == true), dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
                         PersonAvatar(name, id, 36.dp, working = user.isWorking == true, url = user.avatarUrl, characterHint = user.character)
                         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             PersonName(name)

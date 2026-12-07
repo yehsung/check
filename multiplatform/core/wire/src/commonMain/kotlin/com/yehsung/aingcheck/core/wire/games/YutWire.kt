@@ -51,6 +51,8 @@ enum class YutRPCStatus(override val rawValue: String) : SwiftRawValued {
     targetBusy("target_busy"), targetOutdated("target_outdated"), targetFocused("target_focused"), blackout("blackout"),
     notInvited("not_invited"), notEnoughPlayers("not_enough_players"), seatsDropped("seats_dropped"), notActive("not_active"),
     notYourTurn("not_your_turn"), stale("stale"), illegal("illegal"), tooFast("too_fast"),
+    /** 〔판 14 · CONTRACT-GGL §4-1〕 내가 든 그룹이 이 게임을 막았다 · 상대가 이 게임을 할 수 없다(옛 판은 unknown 으로 접었다). */
+    gameBlocked("game_blocked"), targetGameBlocked("target_game_blocked"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<YutRPCStatus>("YutRPCStatus", entries, unknown)
@@ -70,7 +72,12 @@ data class YutPerson(
     @SerialName("is_working") val isWorking: Boolean? = null,
     @SerialName("in_match") val inMatch: Boolean? = null,
     @SerialName("capable") val capable: Boolean? = null,
-)
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 로비 사람 줄 — 이 사람은 윷놀이를 못 한다(그 사람 그룹이 막음). 켜짐일 때만 온다. */
+    @SerialName("game_blocked") val gameBlocked: Boolean? = null,
+) {
+    /** 방장이 이 사람을 부를 수 있나(앱 · 대결 · 그룹 막힘 — 칸이 없으면 막지 않는다). 이미 부른 사람 · 자리 수는 화면이 따로 본다. */
+    val canBeInvited: Boolean get() = capable != false && inMatch != true && gameBlocked != true
+}
 
 @Serializable
 data class YutRoomMember(

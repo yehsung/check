@@ -61,6 +61,7 @@ object TugNoticeText {
 
     /** 사람 줄 부제 — 서열은 맥 로비 꼬리표와 같다(업데이트 > 대결 중 > 집중 > 근무 · 가능). */
     fun userStatus(user: TugUserRow): String = when {
+        user.gameBlocked == true -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.lobbyUserBlocked
         !(user.capable ?: false) -> outdated
         user.inMatch == true -> inMatch
         user.focusMode == true -> focused
@@ -153,5 +154,9 @@ object TugNoticeText {
         TugRPCStatus.expired -> "신청이 만료됐어요"
         TugRPCStatus.notActive -> "이미 끝난 판이에요"
         TugRPCStatus.otherDevice -> otherDevice
+        // 〔판 14 · CONTRACT-GGL §4-1〕 내가 막힘 = 이름 모를 때의 한 줄(스토어 notice 가 내 blocked_games 의 이름으로 바꾸고 막힘을 다시 읽는다) ·
+        //   상대가 막힘 = 그룹 이름 · 까닭을 넣지 않는다.
+        TugRPCStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        TugRPCStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
     }
 }

@@ -52,6 +52,22 @@ class GamesGroupLockTest {
         assertNull(games.miniGameGroupLock(MiniGameKind.timingBar))
     }
 
+    // 〔판 14 · 윷놀이 · 줄다리기 합침〕 없으면: 그룹이 두 게임을 막아도 카드가 열리거나(키 빠짐), 한 게임만 막았는데 다른 게임까지 잠긴다.
+    @Test
+    fun yutAndTugLockByTheirOwnKeys() = runTest {
+        val (h, games) = games()
+        h.gameBlocks = blocks("tug")
+        assertEquals(reason, games.groupLock(GamesBusyGame.tug))
+        assertNull(games.groupLock(GamesBusyGame.yut), "줄다리기만 막았으면 윷놀이는 열린다")
+        h.gameBlocks = blocks("yut")
+        assertEquals(reason, games.groupLock(GamesBusyGame.yut))
+        assertNull(games.groupLock(GamesBusyGame.tug))
+        // 모두 막기(`all`)는 서버가 키마다 펼쳐서 싣는다(§3-3) — 두 키가 함께 오면 둘 다 잠긴다.
+        h.gameBlocks = blocks("yut", "tug")
+        assertEquals(reason, games.groupLock(GamesBusyGame.yut))
+        assertEquals(reason, games.groupLock(GamesBusyGame.tug))
+    }
+
     // 없으면: 판 중에 그룹이 막으면 하던 판으로 돌아갈 입구가 닫혀 판돈 걸린 판을 시간패한다(§4-3 하던 판은 끝까지).
     @Test
     fun anOngoingMatchKeepsItsEntranceOpen() = runTest {

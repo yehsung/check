@@ -12,6 +12,8 @@
 // 판 장부(누름 · 시작 시각)는 관찰 대상이 아니다 — 판 화면은 프레임마다 [snapshot] 한 장을 다시 읽는다.
 package com.yehsung.aingcheck.core.stores.tug
 
+import com.yehsung.aingcheck.core.stores.games.resolveNotice
+import com.yehsung.aingcheck.core.stores.games.localBlock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -171,8 +173,15 @@ class TugStore(
         internal set
     var ranking: TugRankingResponse? by mutableStateOf(null)
         internal set
-    var notice: String? by mutableStateOf(null)
-        internal set
+    /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 연습판 가드). 없으면 판 13 그대로. */
+    var gameBlockHook: com.yehsung.aingcheck.core.stores.games.GameBlockHook? = null
+
+    private var noticeText: String? by mutableStateOf(null)
+
+    /** 안내 한 줄. 〔판 14〕 서버 `game_blocked` 글은 쓰는 순간 내 그룹 이름으로 바뀌고 막힘을 다시 읽는다(다른 게임의 setNotice 와 같은 문). */
+    var notice: String?
+        get() = noticeText
+        internal set(value) { noticeText = gameBlockHook.resolveNotice(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.tug, value) }
     var isWorking: Boolean by mutableStateOf(false)
         internal set
     var updateRequired: Boolean by mutableStateOf(false)
@@ -288,7 +297,7 @@ class TugStore(
         get() = (lobby?.users ?: emptyList()).filter { row ->
             val id = row.id?.lowercase() ?: return@filter false
             !hiddenPeerIDs.contains(id)
-        }
+        }.sortedBy { it.gameBlocked == true } // 〔판 14 · §6-1〕 이 게임을 못 하는 사람은 빼지 않고 맨 뒤로(나머지 차례는 서버 그대로)
     val stakes: List<Long> get() = lobby?.stakes ?: listOf(3, 5, 10)
     val estimatedServerNowMs: Double get() = clock().timeIntervalSince1970 * 1000 + serverClockOffsetMs
     /** 판 중(카운트다운 · 판)인가 — 앱이 다른 알림을 미룰 때 본다. */
@@ -989,6 +998,8 @@ class TugStore(
 
     /** 컴퓨터와 연습(서버 없음 · 전적 · 루비 없음). 3초 카운트다운 뒤 시작. */
     fun startPractice() {
+        // 〔판 14 · 인계 §4 '컴퓨터 상대'〕 컴퓨터 연습판은 서버를 안 거친다 — 그룹이 줄다리기를 막았으면 까닭 한 줄만.
+        gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.tug)?.let { notice = it; return }
         clearMatch()
         val level = practiceLevel
         val seed = practiceSeed()

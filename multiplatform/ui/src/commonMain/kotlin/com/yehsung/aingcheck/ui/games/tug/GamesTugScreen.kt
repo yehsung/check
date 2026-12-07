@@ -7,6 +7,7 @@
 // Android 판돈 깃발(G §8-17 #1): 꺼진 빌드는 [신청] · 판돈 시트 · [수락]을 그리지 않는다(스토어도 같은 깃발로 요청을 막는다). 연습은 언제나 된다.
 package com.yehsung.aingcheck.ui.games.tug
 
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -276,7 +277,7 @@ private fun TugUsers(tug: TugStore, blockedBy: GamesBusyGame?, onChallenge: (Tug
         val id = user.id ?: return@forEachIndexed
         val name = TugNoticeText.displayName(user.displayName)
         val enabled = user.canBeChallenged && blockedBy == null && tug.outgoing == null && !tug.isWorking && !tug.updateRequired
-        GroupRow(dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+        GroupRow(Modifier.gameBlockedDim(user.gameBlocked == true), dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
             PersonAvatar(name, id, 36.dp, working = user.isWorking == true, url = user.avatarUrl, characterHint = user.character)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PersonName(name)

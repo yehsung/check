@@ -11,6 +11,11 @@
 //   그대로 믿어 뒤에서 오는 공을 제 골로 밀어 넣었다(렌더용 단순 봇에게 5:2). 계획은 같은 늦은 공을 늦은 만큼 앞으로 굴려
 //   지금 자리를 어림하고, 그 앞날로 머리 받기 · 차기를 정한다. 단계 1~8 은 원형 그대로. 참조 `scratch-core-fix-*/py/ref03.py` `AI03`.
 //   계획의 난수 순서 = 흔들림(닿음 번호가 바뀐 생각 걸음에만) → 점프(머리로 받을 때만) → 차기(차기 자리에 들 때만). 쫓기 난수는 없다.
+// · K2(12-07 제품 결정 — '어려움'은 어떤 시험 봇에게도 '보통'보다 쉬우면 안 된다): 계획의 '우리 진영 · 다가오는 공' 맞받기 자리를
+//   내려앉는 x 보다 10pt → 19pt 뒤(`planMeet`)로. 10pt 면 공이 몸 뒤쪽(우리 골 쪽)에 닿아 사람 흉내 봇이 '보통'보다 어려움을 더 자주
+//   이겼다(2,000판 × 씨앗 셋: 보통 81 · 84 · 86‰ 대 어려움 107 · 100 · 110‰). 19pt 면 공이 몸 앞에 떨어져 맞받기가 앞으로 간다 —
+//   시험 봇 열세 꼴 모두 어려움 ≤ 보통(사람 흉내 18 · 20 · 26‰). 15pt 는 점프 잦은 변형에서 어긋나고 16pt 는 빠듯해 고른 값이 17~22pt
+//   고원 가운데다. 참조 `scratch-core-k2-*/py/ref04.py`.
 
 /// 연습 세기 셋 → 단계표 2 · 5 · 9(RULES §3).
 package enum BumpSoccerPracticeLevel: String, CaseIterable, Sendable {
@@ -94,6 +99,8 @@ package struct BumpSoccerAI: Equatable, Hashable, Sendable {
     package static let planHeadDY: Int64 = 6 * 256
     /// 지금 차면 몇 걸음 안에 차기 자리에 드나.
     package static let planKickTicks: Int64 = 8
+    /// 우리 진영 · 다가오는 공일 때 서는 자리 = 내려앉는 x + 19pt(K2 — 원형 판단은 10pt). 공이 몸 앞에 떨어진다.
+    package static let planMeet: Int64 = 19 * 256
     /// 우리 골 쪽 바로 뒤(−4pt ~ 36pt) 낮은 공(y < 40pt)을 밀어 넣지 않게 뛰어넘기.
     package static let hopBehindLow: Int64 = -4 * 256
     package static let hopBehindHigh: Int64 = 36 * 256
@@ -269,7 +276,7 @@ extension BumpSoccerGame {
         if lx >= mx - K.pt(6) {
             t = lx + K.pt(14)                   // 내 뒤(우리 골 쪽)로 → 돌아가 막기
         } else if lx > K.pt(146) || now.vx > 0 {
-            t = lx + K.pt(10)                   // 우리 진영 · 다가오는 공 → 앞으로 맞받기
+            t = lx + A.planMeet                 // 우리 진영 · 다가오는 공 → 공이 몸 앞에 떨어지게 서서 맞받기(K2)
         } else {
             t = A.planGuard                     // 상대 진영 공 → 앞자리에서 기다림
         }

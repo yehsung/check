@@ -70,7 +70,7 @@ class GroupPhotoDesktopTest {
     private val repoArt = RepoScreenArt(DesktopSnapshots.DENSITY) { DesktopSnapshots.repoImage(it) }
 
     /** 폰 조립과 같은 꼴(그룹 사진 앞머리 있음). [base] 가 null 이면 Windows · 지금 시험과 같다. */
-    private fun kit(base: String? = "https://x.supabase.co") =
+    private fun kit(base: String? = "https://golden.invalid") =
         KitScreenArt(AvatarPhotoLoader { url -> asked += url; ImageBitmap(4, 4) }, groupPhotoBase = base)
 
     private fun frame(art: KitScreenArt?, content: @Composable () -> Unit): @Composable () -> Unit = {
@@ -102,7 +102,7 @@ class GroupPhotoDesktopTest {
         onAllNodesWithContentDescription("아침반 그룹 사진", useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithContentDescription("저녁반 그룹 사진", useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithContentDescription("밤반 그룹 사진", useUnmergedTree = true).assertCountEquals(0)
-        assertEquals(listOf("https://x.supabase.co/storage/v1/object/public/team-photos/$good"), asked.distinct(), "꼴 틀린 경로는 부르지 않는다")
+        assertEquals(listOf("https://golden.invalid/storage/v1/object/public/team-photos/$good"), asked.distinct(), "꼴 틀린 경로는 부르지 않는다")
     }
 
     @Test

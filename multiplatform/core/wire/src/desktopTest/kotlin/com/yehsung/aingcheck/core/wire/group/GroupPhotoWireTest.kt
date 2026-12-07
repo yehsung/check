@@ -44,10 +44,10 @@ class GroupPhotoWireTest {
 
     @Test
     fun publicUrlNeedsBaseAndShape() {
-        assertEquals("https://x.supabase.co/storage/v1/object/public/team-photos/$good", GroupPhotoPath.publicURL("https://x.supabase.co", good))
+        assertEquals("https://golden.invalid/storage/v1/object/public/team-photos/$good", GroupPhotoPath.publicURL("https://golden.invalid", good))
         assertNull(GroupPhotoPath.publicURL(null, good))
         assertNull(GroupPhotoPath.publicURL("", good))
-        assertNull(GroupPhotoPath.publicURL("https://x.supabase.co", "a/$good"), "꼴 틀리면 짓지 않는다")
+        assertNull(GroupPhotoPath.publicURL("https://golden.invalid", "a/$good"), "꼴 틀리면 짓지 않는다")
         assertEquals("/storage/v1/object/team-photos/$good", GroupPhotoPath.objectEndpoint(good))
         assertEquals(491_520, GroupPhotoPath.maxUploadBytes)
         assertEquals(listOf(85, 80, 75, 70), GroupPhotoPath.qualities)

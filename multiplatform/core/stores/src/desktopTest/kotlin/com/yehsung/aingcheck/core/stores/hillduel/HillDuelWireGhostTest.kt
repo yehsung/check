@@ -183,7 +183,7 @@ class HillDuelWireGhostTest {
         val ghost = HillDuelGhost()
         val took = listOf(
             ghost.receive(f(5, 100, 10_000), 0.0),
-            ghost.receive(f(4, 124, 10_200), 0.2),
+            ghost.receive(f(4, 76, 9_800), 0.2),
             ghost.receive(f(6, 90, 9_000), 0.2),
             ghost.receive(f(7, 124, 10_400, HillGame.DuelStatus.respawning), 0.2),
             ghost.receive(f(8, 148, 10_400, HillGame.DuelStatus.respawning), 0.4),
@@ -204,6 +204,34 @@ class HillDuelWireGhostTest {
         smooth.receive(f(2, 124, 10_400), 0.25)
         smooth.advance(0.25 + 18.0 / 120)
         assertTrue((smooth.pose()?.x ?: 0.0) > 100, "★ 기준선: 같은 상태 두 장은 보간된다")
+    }
+
+    /**
+     * 없으면(12-07 안드로이드 1:1 검토): 상대 앱이 판 중에 죽었다 다시 켜지면 방송 번호(`u`)가 1 부터 다시 센다 — 번호만 보는 유령은 새 번호가
+     * 앞 번호를 넘을 때까지(앞 프로세스가 산 만큼) 모든 장을 버려 '연결 확인 중'에 멈춘다. 걸음이 앞선 장은 번호가 작아도 받는다.
+     * 순서 늦은 장(한 앱의 번호 · 걸음은 같이 는다)은 걸음이 뒤라 그대로 버린다.
+     */
+    @Test
+    fun ghostTakesARestartedSendersFramesOnceItsStepMovesAhead() {
+        val ghost = HillDuelGhost()
+        // 앞 프로세스: 60초(7,200걸음) · 번호 300 까지 보내고 죽었다.
+        assertTrue(ghost.receive(f(299, 7_176, 50_000), 0.0))
+        assertTrue(ghost.receive(f(300, 7_200, 50_200), 0.2))
+        // 다시 켠 앱이 엔진을 출발부터 따라잡는 동안의 장(걸음이 뒤)은 버린다.
+        assertFalse(ghost.receive(f(1, 2_400, 0), 3.0), "따라잡는 중인 뒤 걸음 장을 받았다")
+        assertTrue(ghost.isStale(3.0))
+        // 걸음이 앞선 장은 번호가 작아도 받는다.
+        assertTrue(ghost.receive(f(2, 7_560, 300), 3.2), "다시 켠 상대의 앞선 걸음 장을 버렸다")
+        assertTrue(ghost.receive(f(3, 7_584, 320), 3.4))
+        assertFalse(ghost.isStale(3.5), "유령이 '연결 확인 중'에서 풀려야 한다")
+        assertEquals(3, ghost.latest?.seq)
+        assertEquals(3, ghost.lastSeq, "번호표는 다시 켠 앱의 번호로 이어 간다")
+        // 그 뒤로도 순서 늦은 장은 버린다 — 새 앱의 늦은 장(번호 · 걸음 둘 다 뒤) · 앞 프로세스의 늦은 장(번호는 커도 걸음이 뒤).
+        assertFalse(ghost.receive(f(2, 7_560, 300), 3.5))
+        assertFalse(ghost.receive(f(301, 7_224, 50_400), 3.6), "앞 프로세스의 늦게 온 장을 받았다")
+        // ★ 기준선: 같은 걸음에 번호만 작은 장은 여전히 버린다(받는 것은 걸음이 앞설 때뿐).
+        assertFalse(ghost.receive(f(1, 7_584, 320), 3.7))
+        assertTrue(ghost.receive(f(4, 7_584, 320), 3.8), "끝난 엔진(걸음 멈춤)의 다음 번호 장은 받는다")
     }
 
     @Test

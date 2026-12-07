@@ -9,7 +9,8 @@
 //    3분 유예(grace_end)가 지나면 **판이 finished 가 될 때까지 1초마다 state**(규칙 1 — 계약 §6-5: 두 보고가 같은 순간이면 서버가 판을 못 닫는다).
 //    나가 있는 보고가 3초 넘게 답이 없으면 놓고 새로 낸다 — 늦게 온 옛 답은 번호표로 버린다(규칙 2). 판 상태 묻기는 한 번에 하나(규칙 6).
 //    다른 기기가 두는 판은 쓰기 0 — 화면이 보이면 2초마다 state 만.
-//  · 방송: 200ms마다 한 장(표시 전용). 끊기면 1초 뒤 다시 · 세 번까지. 서버가 frames 를 null 로 주면 닫고 다시 켜지면 연다(규칙 4).
+//  · 방송: 200ms마다 한 장(표시 전용). 끊기면 1초 뒤 다시 · 잇달아 세 번까지, 정책 거절이면 곧바로 접는다 — 접은 채널은 같은 토큰으로
+//    다시 열지 않는다(보고 응답마다 다시 붙던 길 · 12-07 검토). 서버가 frames 를 null 로 주면 닫고 다시 켜지면 연다(규칙 4).
 //    로그인 토큰이 바뀌면 열린 채널에 새 토큰을 민다(규칙 8).
 //  · 안드로이드 더함: 앱이 뒤로 갈 때(ON_STOP) 곧바로 보고 한 번([flushReportNow]).
 package com.yehsung.aingcheck.core.stores.hillduel
@@ -208,7 +209,7 @@ fun HillDuelStore.tick() {
 private fun HillDuelStore.reportStep(g: HillGame, m: HillDuelMatch, now: Double, start: Double) {
     if (reportInFlight) return
     val since = now - lastReportUptime
-    val dist = g.score
+    val dist = reportDistance(g, m)
     val pollDue = now - lastFinalPollUptime >= HillDuelTiming.FINAL_POLL_SECONDS
     when (g.endReason) {
         HillGame.EndReason.goal, HillGame.EndReason.outOfCoffee -> {
@@ -346,8 +347,16 @@ fun HillDuelStore.flushReportNow() {
     if (m.myServerGoal || m.myServerOut) return
     catchUpEngine(now)
     if (g.endReason != null) endReportSent = true
-    sendReport(g.score, g.endReason == HillGame.EndReason.outOfCoffee)
+    sendReport(reportDistance(g, m), g.endReason == HillGame.EndReason.outOfCoffee)
 }
+
+/**
+ * 보고할 거리 — 엔진 거리와 서버에 이미 적힌 내 거리 중 큰 쪽(계약 §4.5 '`p_dist_m` … 줄지 않는다').
+ * 앱이 죽었다 다시 켜지면 엔진은 출발선부터 손 뗀 채 다시 굴러 서버 거리보다 짧다. 그 값을 그대로 보내면 서버 단조 가드(seq 는 앞섰는데
+ * 거리가 줄었다 · 같은 기기)가 `stale` 로 돌려 **적지도 않고 last_seen 도 안 늘린다** — 보고를 1초마다 내도 15초 뒤 침묵 패가 된다
+ * (12-07 안드로이드 1:1 검토 · 맥 · 아이폰도 같은 자리). 평소엔 서버 거리 ≤ 엔진 거리라(시간 하한이 깎을 뿐) 엔진 거리 그대로다.
+ */
+internal fun reportDistance(g: HillGame, m: HillDuelMatch): Int = max(g.score, m.myServerDist)
 
 // MARK: 방송
 
@@ -359,6 +368,12 @@ internal fun HillDuelStore.openFramesIfNeeded() {
     val host = host ?: return
     val session = host.session ?: return
     val apiKey = host.service.anonKey ?: return
+    val gaveUp = framesGaveUpToken
+    if (gaveUp != null) {
+        // 접은 채널은 같은 토큰으로 다시 열지 않는다(다시 열어도 또 거절 — 보고 응답마다 붙었다 끊기던 길). 토큰이 바뀌었으면 한 번 더 열어 본다.
+        if (gaveUp == session.accessToken) return
+        clearFramesGiveUp()
+    }
     if (frameChannel == null) frameChannel = makeFrameChannel()
     val channel = frameChannel ?: return
     frameTopicOpen = topic
@@ -372,8 +387,20 @@ internal fun HillDuelStore.closeFrames() {
     frameChannel?.disconnect()
     frameTopicOpen = null
     framesJoined = false
-    frameRetries = 0
     frameAccessToken = null
+    clearFramesGiveUp()
+}
+
+/** 방송 포기를 푼다 — 잇단 실패 수도 0 으로(서버가 방송을 껐다 켬 · 새 판 · 새 토큰). */
+internal fun HillDuelStore.clearFramesGiveUp() {
+    framesGaveUpToken = null
+    frameRetries = 0
+}
+
+/** 이 판에서 방송을 접는다(같은 토큰으로는 다시 열지 않는다) — 보고는 1초 박자로 끝까지 간다(규칙 3). */
+private fun HillDuelStore.giveUpFrames(token: String?) {
+    framesGaveUpToken = token ?: host?.session?.accessToken ?: ""
+    log("frames given up retries=$frameRetries")
 }
 
 /** 판 중 세션 토큰이 바뀌었으면 열린 채널에 밀어 넣는다(규칙 8 — 안 보내면 옛 토큰이 만료될 때 채널이 닫혀 유령이 끊긴다). 붙은 뒤 · 바뀐 때만. */
@@ -399,13 +426,18 @@ fun HillDuelStore.receiveFrameEvent(event: HillDuelFrameChannelEvent) {
         is HillDuelFrameChannelEvent.Frame -> applyFrame(event.frame)
         is HillDuelFrameChannelEvent.Rejected -> Unit
         is HillDuelFrameChannelEvent.Transport -> when (val t = event.event) {
-            RealtimeTransportEvent.Joined -> framesJoined = true
+            RealtimeTransportEvent.Joined -> {
+                framesJoined = true
+                frameRetries = 0 // '세 번까지'는 잇단 실패 — 붙으면 다시 센다(한 판 3분에 세 번 끊겼다고 남은 판 내내 유령을 잃지 않게).
+            }
             is RealtimeTransportEvent.JoinRejected -> if (t.rejection == RealtimeJoinRejection.Unauthorized) {
-                // 정책이 토픽을 거절했다(서버 스위치 꺼짐 · 판 밖) — 다시 열어도 안 낫는다(보고 1초 간격으로 끝까지 간다).
+                // 정책이 토픽을 거절했다(서버 스위치 꺼짐 · 판 밖) — 같은 토큰으로 다시 열어도 안 낫는다(보고 1초 간격으로 끝까지 간다).
+                val token = frameAccessToken
                 frameChannel?.disconnect()
                 frameTopicOpen = null
                 framesJoined = false
                 frameRetries = HillDuelTiming.FRAME_RETRY_LIMIT
+                giveUpFrames(token)
             } else {
                 retryFrames()
             }
@@ -421,7 +453,11 @@ private fun HillDuelStore.retryFrames() {
     frameTopicOpen = null
     framesJoined = false
     val m = match ?: return
-    if (frameRetries >= HillDuelTiming.FRAME_RETRY_LIMIT || topic == null || m.frameTopic != topic || m.isFinished) return
+    if (topic == null || m.frameTopic != topic || m.isFinished) return
+    if (frameRetries >= HillDuelTiming.FRAME_RETRY_LIMIT) {
+        giveUpFrames(frameAccessToken)
+        return
+    }
     frameRetries += 1
     val generation = resetGeneration
     scope.launch {

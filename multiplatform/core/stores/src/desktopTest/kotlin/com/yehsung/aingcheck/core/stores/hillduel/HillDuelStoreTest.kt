@@ -5,6 +5,8 @@
 // (같은 입력만 견주면 영원히 초록 — 메모 comparison-baseline-must-differ).
 package com.yehsung.aingcheck.core.stores.hillduel
 
+import com.yehsung.aingcheck.core.net.realtime.RealtimeJoinRejection
+import com.yehsung.aingcheck.core.net.realtime.RealtimeTransportEvent
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.stores.gomoku.StubReply
 import com.yehsung.aingcheck.core.stores.gomoku.settle
@@ -332,6 +334,66 @@ class HillDuelStoreTest {
         assertFalse(r.store.broadcastHealthy(r.up), "방송이 닫혔으니 보고는 1초 박자로 돌아간다")
         r.store.applyState(state(6, frames = true))
         assertEquals(2, spy.connects.size, "방송이 다시 켜지면 다시 연다")
+    }
+
+    /**
+     * 없으면(12-07 안드로이드 1:1 검토 · 맥도 같은 자리): 정책이 방송 토픽을 거절해도 보고 응답마다 [HillDuelStore.applyState] 가 채널을 다시 열어
+     * 1초마다 소켓을 새로 붙였다 거절당한다(방송이 없으니 보고가 1초 박자 — 3분 판 내내 180번). 같은 판 · 같은 토큰이면 다시 열지 않고,
+     * 로그인 토큰이 바뀌거나 서버가 방송을 껐다 켜면 한 번 더 열어 본다.
+     */
+    @Test
+    fun rule4_rejectedBroadcastStaysClosedUntilTheTokenOrTheSwitchChanges() = runTest {
+        val r = hdRig()
+        val spy = HdSpyChannel()
+        r.store.makeFrameChannel = { spy }
+        val start = r.wallMs - 5_000
+        fun state(seq: Long, frames: Boolean = true) = hdDecodeState(hdState(nowMs = r.wallMs, startMs = start, meSeq = seq, frames = frames))
+        val unauthorized = HillDuelFrameChannelEvent.Transport(RealtimeTransportEvent.JoinRejected(RealtimeJoinRejection.Unauthorized))
+        r.store.applyState(state(3))
+        assertEquals(1, spy.connects.size)
+        r.store.receiveFrameEvent(unauthorized)
+        assertNull(r.store.frameTopicOpen)
+        for (seq in 4L..8L) r.store.applyState(state(seq)) // 보고 응답 다섯 번(1초 박자)
+        assertEquals(1, spy.connects.size, "거절당한 방송을 보고 응답마다 다시 열었다")
+        assertFalse(r.store.broadcastHealthy(r.up), "방송이 없으니 보고는 1초 박자")
+        // 토큰이 바뀌면 한 번 더 열어 본다(거절이 옛 토큰 탓일 수 있다).
+        r.host.session = SupabaseSession("access-token-2", null, HD_ME)
+        r.store.applyState(state(9))
+        assertEquals(listOf("access-token", "access-token-2"), spy.connectTokens, "새 토큰으로 다시 열어야 한다")
+        r.store.receiveFrameEvent(unauthorized)
+        r.store.applyState(state(10))
+        r.store.applyState(state(11))
+        assertEquals(2, spy.connects.size, "같은 토큰으로 또 열었다")
+        // 서버가 방송을 껐다가(frames null) 다시 켜면 연다(규칙 4).
+        r.store.applyState(state(12, frames = false))
+        assertEquals(2, spy.connects.size)
+        r.store.applyState(state(13))
+        assertEquals(3, spy.connects.size, "서버가 방송을 다시 켰는데 열지 않았다")
+
+        // ★ 기준선: 끊김(Closed)은 1초 뒤 다시 연다 — 붙으면 실패 수를 다시 세어, 잇달아 세 번 실패해야 접는다.
+        val flaky = hdRig()
+        val fs = HdSpyChannel()
+        flaky.store.makeFrameChannel = { fs }
+        flaky.store.applyState(hdDecodeState(hdState(nowMs = flaky.wallMs, startMs = flaky.wallMs - 5_000, meSeq = 3, frames = true)))
+        val joined = HillDuelFrameChannelEvent.Transport(RealtimeTransportEvent.Joined)
+        val closed = HillDuelFrameChannelEvent.Transport(RealtimeTransportEvent.Closed(null))
+        repeat(4) {
+            flaky.store.receiveFrameEvent(joined)
+            flaky.store.receiveFrameEvent(closed)
+            advanceTimeBy(1_100)
+            runCurrent()
+        }
+        assertEquals(5, fs.connects.size, "붙었다 끊기기 네 번 — 매번 다시 열어야 한다(붙으면 다시 센다)")
+        flaky.store.receiveFrameEvent(joined)
+        repeat(4) {
+            flaky.store.receiveFrameEvent(closed)
+            advanceTimeBy(1_100)
+            runCurrent()
+        }
+        assertEquals(8, fs.connects.size, "붙지 못한 채 잇단 끊김은 세 번까지만 다시 연다")
+        assertNotNull(flaky.store.framesGaveUpToken)
+        flaky.store.applyState(hdDecodeState(hdState(nowMs = flaky.wallMs, startMs = flaky.wallMs - 5_000, meSeq = 4, frames = true)))
+        assertEquals(8, fs.connects.size, "접은 방송을 보고 응답이 다시 열었다")
     }
 
     // MARK: 규칙 5 — 문이 닫혀 있으면 받은 신청 · 알림도 숨긴다

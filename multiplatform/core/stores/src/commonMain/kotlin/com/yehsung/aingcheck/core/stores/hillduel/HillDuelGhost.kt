@@ -6,7 +6,8 @@
 //  · 머리가 목표보다 3걸음 넘게 뒤면 1.5배로 따라잡고, 앞서면 0.5배로 늦춘다. 0.6초(72걸음) 넘게 어긋나면 그 자리로 건너뛴다.
 //  · 최신 프레임보다 앞으로는 안 간다(외삽 없음) — 프레임이 끊기면 마지막 자리에 선다.
 //  · 위치는 직선 보간, 각은 짧은 쪽(4096칸 원)으로 보간. **상태가 바뀌는 두 장 사이 · 순간 이동(넘어진 뒤 뒤로)**은 보간하지 않는다.
-//  · 번호(`u`)가 이미 본 것 이하 · 걸음이 거꾸로인 장은 버린다(순서 늦은 프레임).
+//  · 걸음이 거꾸로인 장 · 번호(`u`)가 이미 본 것 이하인데 걸음도 앞서지 않는 장은 버린다(순서 늦은 프레임). 번호가 작아도 걸음이 앞서면
+//    받는다 — 상대 앱을 다시 켜면 번호가 1 부터 다시 센다.
 //  · 마지막 도착이 1초 넘게 지나면 [isStale] — 화면은 유령을 0.2 로 흐리게 하고 '연결 확인 중' 을 띄운다.
 package com.yehsung.aingcheck.core.stores.hillduel
 
@@ -42,11 +43,15 @@ class HillDuelGhost {
 
     val latest: HillDuelFrame? get() = buffer.lastOrNull()?.frame
 
-    /** 프레임 한 장을 받는다. 번호가 이미 본 것 이하 · 걸음이 거꾸로면 버린다(늦게 온 장). 받았으면 true. */
+    /**
+     * 프레임 한 장을 받는다. 걸음이 거꾸로면 버리고, 번호가 이미 본 것 이하인데 걸음도 앞서지 않으면 버린다(늦게 온 장). 받았으면 true.
+     * 번호가 작아도 **걸음이 앞선 장은 받는다** — 상대 앱이 죽었다 다시 켜지면 번호(`u`)가 1 부터 다시 세는데, 번호만 보면 남은 판 내내
+     * 유령이 '연결 확인 중'에 멈춘다(12-07 검토). 다시 켠 엔진은 출발부터 다시 굴러 금방 앞 걸음을 넘는다. 순서 늦은 장은 걸음이 뒤라 그대로 버려진다.
+     */
     fun receive(frame: HillDuelFrame, now: Double): Boolean {
-        if (frame.seq <= lastSeq) return false
         val newest = buffer.lastOrNull()?.frame
         if (newest != null && frame.tick < newest.tick) return false
+        if (frame.seq <= lastSeq && (newest == null || frame.tick <= newest.tick)) return false
         lastSeq = frame.seq
         if (lastStatus == HillGame.DuelStatus.running && frame.status == HillGame.DuelStatus.respawning) crashCount += 1
         lastStatus = frame.status

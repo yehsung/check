@@ -241,6 +241,14 @@ class HillDuelStore(
     var framesJoined: Boolean = false
         internal set
     internal var frameRetries: Int = 0
+
+    /**
+     * 방송을 접은 토큰 — null 이 아니면 이 판에서 방송을 다시 열지 않는다(정책 거절 · 잇단 실패 세 번). 거절 뒤에도 보고 응답마다
+     * [applyState] 가 [openFramesIfNeeded] 를 불러 1초마다 다시 붙고 다시 거절당하던 길을 막는다. 로그인 토큰이 바뀌거나 ·
+     * 서버가 방송을 껐다 켜거나(frames null) · 새 판이면 풀린다.
+     */
+    var framesGaveUpToken: String? = null
+        internal set
     var frameAccessToken: String? = null
         internal set
     private var lastHoldingActivity = false
@@ -797,7 +805,10 @@ class HillDuelStore(
             }
         } else {
             // 규칙 4: 서버가 방송을 끄면(frames null) 채널을 닫는다 — 다시 켜면 [openFramesIfNeeded] 가 연다.
-            if (next.frameTopic == null && frameTopicOpen != null) closeFrames()
+            // 접어 둔 방송(정책 거절 · 잇단 실패)도 서버가 한 번 끄면 풀린다 — 다시 켜졌을 때 열어 본다.
+            if (next.frameTopic == null) {
+                if (frameTopicOpen != null) closeFrames() else clearFramesGiveUp()
+            }
             openFramesIfNeeded()
             ensureLoop()
         }

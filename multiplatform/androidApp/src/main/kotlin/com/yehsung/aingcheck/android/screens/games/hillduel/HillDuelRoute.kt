@@ -1,7 +1,8 @@
 // 원본: Sources/check/CheckHillDuelWindow.swift @ bb540cd4(feat/hill-drive-1206 — 맥 1:1 언덕 창) · 안드로이드 1:1 길건너 껍데기 `CrossyDuelRoute` — Android
 //
 // 1:1 언덕 드라이브 화면의 Android 껍데기(본문은 ui/games/hillduel GamesHillDuelScreen). 셸이 Dest.HillDuel 자리에 둔다.
-// 떼어 내기 깃발(`AppConfig.hillDuelEnabled`)이 꺼진 조립은 `games.hillDuel` 이 null — 닿아도 곧바로 물러난다. 서버 문이 닫혀 있어도(규칙 5) 물러난다.
+// 떼어 내기 깃발(`AppConfig.hillDuelEnabled`)이 꺼진 조립은 `games.hillDuel` 이 null — 닿아도 곧바로 물러난다. 서버 문이 닫혀 있으면(규칙 5)
+// 물러나지 않고 로비가 '업데이트 필요' 한 줄을 띄우며 신청 · 수락을 잠근다(진행 중 판은 문과 무관하게 끝까지 — 문을 올렸다고 판 화면을 빼앗지 않는다).
 // 이 껍데기만 아는 것 — **장면 수명**(Activity, 프로세스 수명보다 700ms 빠르다):
 //  · ON_PAUSE · 창 초점 잃음(알림 창 · 전원 메뉴) → 누르던 페달을 놓고 지금 거리를 곧바로 한 번 보고(코어 sceneWillResignActive).
 //  · ON_STOP → 가림 + 곧바로 보고(코어 appDidEnterBackground — 판은 멈추지 않는다: 서버 시계가 흐르고 15초 침묵이면 패).

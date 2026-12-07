@@ -74,7 +74,7 @@ private class HdrServer(val clock: HdrClock, users: List<String>, val minMsPerM:
         val players = LinkedHashMap<String, Player>()
     }
 
-    data class Report(val user: String, val at: Long, val seq: Long, val dist: Long, val out: Boolean, val written: Boolean)
+    data class Report(val user: String, val at: Long, val seq: Long, val dist: Long, val out: Boolean, val written: Boolean, val stale: Boolean = false)
 
     val goalM = 1_000L
     val limitS = 180L
@@ -184,9 +184,11 @@ private class HdrServer(val clock: HdrClock, users: List<String>, val minMsPerM:
         val m = match
         val p = m?.players?.get(caller)
         if (m == null || m.id != id?.lowercase() || p == null) return obj("status" to "not_found")
-        if (m.status != "active" || seq <= p.seq) {
+        // 서버 ⑧ 단조 가드(계약 §4.5 끝 줄 · hill_duel_report ⑧): seq 는 앞섰는데 거리가 줄면 같은 기기 → stale — 안 적고 last_seen 도 안 늘린다.
+        // 앱을 다시 켜 엔진이 출발부터 다시 구른 뒤 엔진 거리를 그대로 보내면 여기 걸려 침묵 패로 간다(12-07 검토 — 그전 가짜 서버엔 이 가드가 없었다).
+        if (m.status != "active" || seq <= p.seq || dist < p.dist) {
             staleCount += 1
-            reports += Report(caller, now, seq, dist, out, false)
+            reports += Report(caller, now, seq, dist, out, false, stale = true)
             return obj("status" to "stale", "state" to state(caller, now))
         }
         p.seq = seq
@@ -475,5 +477,84 @@ class HillDuelRoundTripTest {
         assertEquals(HillDuelEndReason.disconnect, storeA.match?.endReason)
         // ★ 기준선: A 는 같은 동안 페달을 안 밟아 0 m 인데도 지지 않았다(거리가 아니라 보고가 침묵을 막는다).
         assertEquals(0, storeA.game?.score)
+    }
+
+    /**
+     * 없으면(12-07 안드로이드 1:1 검토): 판 중에 앱이 죽었다 다시 켜지면 새 엔진은 출발선부터 손 뗀 채 다시 굴러 서버에 적힌 거리보다 짧다.
+     * 그 거리를 그대로 보내면 서버 단조 가드가 `stale`(안 적힘 · last_seen 안 늘어남)로 돌려 — 1초마다 보고해도 — 15초 뒤 **침묵 패**가 되고,
+     * 커피가 떨어져도 `p_out` 이 안 적힌다. 계약 §4.5: `p_dist_m` 은 줄지 않는다 · 다시 켜면 `me.seq + 1` 부터.
+     */
+    @Test
+    fun restartedAppKeepsItsServerDistanceAndDoesNotLoseBySilence() = runTest {
+        val clock = HdrClock()
+        val server = HdrServer(clock, listOf(a, b), minMsPerM = 100)
+        val storeA = side(server, clock, a).store
+        val storeB = side(server, clock, b).store
+        storeA.isWindowVisible = true
+        storeA.refreshDoor(force = true)
+        storeA.challenge(b)
+        storeB.isWindowVisible = true
+        storeB.refreshDoor(force = true)
+        storeB.loadLobby(users = true)
+        storeB.respond(storeB.visibleInvites.first().matchId!!, accept = true)
+        settle()
+        storeA.handleSignal()
+        settle()
+        assertTrue(storeA.game != null && storeB.game != null)
+
+        // 둘 다 가속을 밟고 출발 뒤 20초를 달린다.
+        var elapsed = 0.0
+        while (elapsed < 60) {
+            storeA.tick()
+            storeB.tick()
+            if (storeA.acceptsPedals && !storeA.gasHeld) storeA.pedal(gas = true, down = true)
+            if (storeB.acceptsPedals && !storeB.gasHeld) storeB.pedal(gas = true, down = true)
+            settle()
+            val s = storeA.startUptime
+            if (s != null && clock.up - s >= 20) break
+            clock.advance(0.05)
+            elapsed += 0.05
+        }
+        val m = assertNotNull(server.match)
+        val start = assertNotNull(m.startAt)
+        val before = assertNotNull(m.players[b]).dist
+        assertTrue(before > 50, "B 는 20초 동안 서버에 ${before} m 를 적었다")
+        val seqBefore = assertNotNull(m.players[b]).seq
+
+        // B 의 앱이 죽는다(옛 스토어는 더 안 돈다) → 다시 켠 앱: 새 스토어가 로비의 active_match_id 로 판을 되찾는다. 손가락은 아직 안 올렸다.
+        val restartAt = clock.nowMs
+        val revived = side(server, clock, b).store
+        revived.loadLobby(users = true)
+        settle()
+        assertEquals(m.id, revived.match?.id, "다시 켠 앱이 진행 판을 되찾았다")
+        val engine = assertNotNull(revived.game)
+        revived.tick()
+        settle()
+        // ★ 기준선: 다시 켠 엔진의 거리는 서버 거리보다 짧다 — 엔진 거리를 그대로 보냈다면 서버가 stale 로 돌려줬을 값이다.
+        assertTrue(engine.score < before, "다시 켠 엔진 ${engine.score} m · 서버 ${before} m")
+        val firstAfter = assertNotNull(server.reports.firstOrNull { it.user == b && it.at >= restartAt }, "다시 켠 앱이 보고하지 않았다")
+        assertEquals(seqBefore + 1, firstAfter.seq, "다시 켜면 state.me.seq + 1 부터(계약 §4.5)")
+        assertTrue(firstAfter.dist >= before, "다시 켠 앱이 서버 거리보다 짧게 보냈다 — ${firstAfter.dist} < $before")
+
+        // A 는 계속 밟고 · 다시 켠 B 는 손을 안 댄다 → B 는 출발 30초에 커피가 떨어지고 A 가 결승에 먼저 닿는다.
+        while (elapsed < 260 && !(storeA.match?.isFinished == true && revived.match?.isFinished == true)) {
+            storeA.tick()
+            revived.tick()
+            if (storeA.acceptsPedals && !storeA.gasHeld) storeA.pedal(gas = true, down = true)
+            settle()
+            clock.advance(0.05)
+            elapsed += 0.05
+        }
+        val afterRestart = server.reports.filter { it.user == b && it.at >= restartAt }
+        assertEquals(0, afterRestart.count { it.stale }, "다시 켠 앱의 보고가 stale 로 버려졌다 — ${afterRestart.count { it.stale }}번")
+        assertEquals("finished", m.status)
+        assertEquals("goal", m.endReason, "다시 켠 B 가 침묵 패(disconnect)로 판을 닫았다")
+        assertEquals(a, m.winner)
+        val outB = assertNotNull(m.players[b]?.outAt, "다시 켠 B 의 커피 끝(p_out)이 서버에 안 적혔다")
+        assertTrue(abs((outB - start) / 1_000.0 - 30) < 1.5, "B 커피 끝 ${outB - start}ms")
+        assertEquals(before, m.players[b]?.dist, "커피 끝은 서버 거리 그대로 굳는다(줄지 않는다)")
+        assertEquals(HillDuelOutcome.loss, revived.match?.outcome)
+        assertEquals(HillDuelEndReason.goal, revived.match?.endReason)
+        assertEquals(before.toInt(), revived.match?.finalMe)
     }
 }

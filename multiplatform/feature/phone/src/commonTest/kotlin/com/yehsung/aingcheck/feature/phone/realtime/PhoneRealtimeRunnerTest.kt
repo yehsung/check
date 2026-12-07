@@ -34,7 +34,9 @@ class PhoneRealtimeRunnerTest {
         "app_user_directory" -> Reply.Json("[]")
         "message_blocks", "my_blocked_users", "blocked_users" -> Reply.Json("[]")
         // 판 7: 아잉 뒤집기도 조인 따라잡기에서 로비를 한 번 읽는다 — 다른 게임 로비와 같은 대접.
-        "gomoku_lobby", "gomoku_inbox", "tetris_lobby", "chess_lobby", "rummy_lobby", "reversi_lobby", "crossy_duel_lobby", "alkkagi_lobby", "mahjong_lobby", "mahjong_ranking" -> Reply.missingFunction
+        "gomoku_lobby", "gomoku_inbox", "tetris_lobby", "chess_lobby", "rummy_lobby", "reversi_lobby", "crossy_duel_lobby", "alkkagi_lobby", "mahjong_lobby", "mahjong_ranking",
+        // 언덕 드라이브 1:1(12-06): 실시간 조인마다 문(`hill_duel_android_min_build`)을 묻는다 — 없는 서버로 답하면 문이 닫힌 채 로비는 안 나간다.
+        "hill_duel_android_min_build", "hill_duel_lobby" -> Reply.missingFunction
         else -> null
     }
 

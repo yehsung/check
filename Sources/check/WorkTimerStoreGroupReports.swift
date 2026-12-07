@@ -109,7 +109,7 @@ extension WorkTimerStore {
     /// 이름 신고 조건과 따로(§8-3 ④ — 이름 가린 줄도 사진이 보이면 선다). 사진 문 · 그 줄에 사진이 보임(가린 사진은 경로가 null).
     /// 자기 그룹 사진 신고는 그룹 설정 맨 아래 [이 그룹 신고](`offersSelectedGroupPhotoReport`)가 맡는다.
     func offersGroupPhotoReport(teamID: String, photoPath: String?) -> Bool {
-        showsGroupReportEntries && groupGates.teamPhoto && !teamID.isEmpty
+        showsGroupReportEntries && groupPhotoDoorOpen && !teamID.isEmpty
             && !isMyLeagueRow(teamID)
             && GroupPhoto.url(path: photoPath) != nil
     }
@@ -122,7 +122,7 @@ extension WorkTimerStore {
 
     /// 그 줄의 [그룹 사진] — 사진 문 · 사진 보임(가린 사진은 경로 null) · 내가 올린 사진 아님(§8-1 ⑩ `photo_mine`).
     var offersSelectedGroupPhotoReport: Bool {
-        showsGroupReportEntries && selectedGroup != nil && groupGates.teamPhoto
+        showsGroupReportEntries && selectedGroup != nil && groupPhotoDoorOpen
             && GroupPhoto.url(path: selectedGroup?.photoPath) != nil && selectedGroup?.photoMine != true
     }
 

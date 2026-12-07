@@ -449,6 +449,8 @@ extension WorkTimerStore {
         // 패널을 닫았다 다시 열 때 옛 자르기 덮개가 서지 않게(그룹 사진 0.4.4).
         groupPhoto.discardDraft()
         groupPhoto.confirmingRemove = false
+        // 서버가 문을 닫아 칸 대신 남긴 실패 줄은 한 번만 보인다.
+        if groupPhoto.serverClosed { groupPhoto.notice = nil }
         groupState.panelPage = .hub(.find)
     }
 

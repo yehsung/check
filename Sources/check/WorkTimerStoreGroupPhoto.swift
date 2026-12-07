@@ -47,6 +47,10 @@ final class GroupPhotoState {
     /// 사진 칸 한 줄.
     var notice: GroupPhotoNotice?
     var prepareToken = 0
+    /// 서버가 사진 쓰기를 닫았다고 답했다(`not_enabled` · 함수 없음 — 부트 문은 열림이었는데 서버가 끈 경합).
+    /// 이번 로그인 동안 입구(사진 칸 · 사진 신고)를 닫는다 — 아이폰 1.0.24 `teamPhotoOpen = false` 와 같은 반응(12-07 맞춤).
+    /// 로그아웃(`reset`)만 푼다. 다음 부트가 문을 닫아 두면 그대로 닫혀 있다.
+    var serverClosed = false
 
     var busy: Bool { preparing || uploading || removing }
 
@@ -61,6 +65,7 @@ final class GroupPhotoState {
         cropError = nil
         notice = nil
         prepareToken += 1
+        serverClosed = false
     }
 
     func discardDraft() {
@@ -92,6 +97,9 @@ extension GroupPhotoCopy {
     static let removeFailed = "지우지 못했어요. 다시 시도해 주세요"
     /// 자르기 안내(맥).
     static let cropGuide = "끌어서 옮기고, 핀치·휠·밀대로 크기를 맞춰요"
+    /// 덮개 보이스오버 동작 둘(아이폰 1.0.24 자르기 화면과 같은 이름 — 12-07 맞춤).
+    static let fillAction = "꽉 채우기"
+    static let fitAction = "전체 보이기"
     static let cropTitle = "사진 맞추기"
     /// 맥 파일 열기 창 안내.
     static let pickerMessage = "그룹 사진으로 쓸 사진을 고르세요"
@@ -110,10 +118,22 @@ extension GroupPhotoCopy {
 // MARK: - 판정(뷰와 스토어가 같은 하나를 쓴다 — 메모 client-gates-come-in-pairs)
 
 extension WorkTimerStore {
+    /// 그룹 사진 문 — 부트 `features.team_photo` ∧ 서버가 이번 로그인에 닫았다고 답하지 않음(`GroupPhotoState.serverClosed`).
+    /// 사진 칸 · 사진 신고 갈래가 모두 이것 하나를 본다(아이폰 `teamPhotoOpen` 과 같은 자리).
+    var groupPhotoDoorOpen: Bool { groupGates.teamPhoto && !groupPhoto.serverClosed }
+
     /// 설정 맨 위 '그룹 사진' 칸을 그리는가 — group 모드 · 문(team_photo) · 내 역할 그룹장/부그룹장.
     /// 소마(운영자 관리)여도 같다(#d_juIw4xHqPWH9 — 그룹 사진에 소마 예외 없음). 그룹 관리 칸 판정(그룹장 ∧ 소마 아님)을 쓰지 않는다.
     var showsSelectedGroupPhotoSection: Bool {
-        isGroupMode && groupGates.teamPhoto && selectedGroupRole?.canEditGroupPhoto == true
+        isGroupMode && groupPhotoDoorOpen && selectedGroupRole?.canEditGroupPhoto == true
+    }
+
+    /// 서버가 문을 닫아 칸이 사라진 뒤 그 자리에 한 번 남기는 실패 줄("올리지 못했어요…" / "지우지 못했어요…").
+    /// 그룹 패널을 닫으면 지워진다(`closeGroupPanel`).
+    var groupPhotoClosedLine: String? {
+        guard groupPhoto.serverClosed, isGroupMode, selectedGroupRole?.canEditGroupPhoto == true,
+              let notice = groupPhoto.notice, notice.isError else { return nil }
+        return notice.text
     }
 
     /// 정지 계정인가(부트 `me.suspended` — null = 정지 아님). 틀려도 서버가 begin 에서 `suspended` 로 막는다.
@@ -314,7 +334,8 @@ extension WorkTimerStore {
     /// 맥의 옛 그룹 문구(아직 열리지 않은 기능 · 권한이 없어요 · 잠시 후)는 이 흐름에서 쓰지 않는다.
     private func refuseGroupPhoto(_ status: RPCStatus?, reason: String?, teamID: String, removing: Bool) async {
         let failed = removing ? GroupPhotoCopy.removeFailed : GroupPhotoCopy.failed
-        let decision = Self.groupPhotoRefusal(status, reason: reason, failed: failed)
+        let decision = Self.groupPhotoRefusal(status, reason: reason, failed: failed, removing: removing)
+        if decision.closesDoor { groupPhoto.serverClosed = true }
         if decision.rereadMembership {
             let generation = sessionGeneration
             await confirmGroupMembership()
@@ -329,17 +350,21 @@ extension WorkTimerStore {
     }
 
     /// 거절 한 건의 판정(순수 — 시험이 표로 잰다). `status` nil = 함수 없음.
-    nonisolated static func groupPhotoRefusal(_ status: RPCStatus?, reason: String?, failed: String)
-        -> (text: String, closesCrop: Bool, rereadMembership: Bool) {
-        guard let status else { return (failed, true, false) }
+    /// 12-07 아이폰 1.0.24 와 맞춤: ① `rate_limited` 는 덮개를 **열어 둔다**(덮개 안 한 줄) ·
+    /// ② `not_enabled` · 함수 없음(올리기는 `unauthorized` 도)은 실패 한 줄 뒤 **이번 로그인 동안 입구를 닫는다**(`closesDoor`).
+    nonisolated static func groupPhotoRefusal(_ status: RPCStatus?, reason: String?, failed: String, removing: Bool = false)
+        -> (text: String, closesCrop: Bool, rereadMembership: Bool, closesDoor: Bool) {
+        guard let status else { return (failed, true, false, true) }
         switch status {
-        case .notEnabled, .unauthorized: return (failed, true, false)
+        case .notEnabled: return (failed, true, false, true)
+        case .unauthorized: return (failed, true, false, !removing)
         case .forbidden:
             // reason 은 role · photo_locked 둘뿐(소마는 서버가 보지 않는다). 모르면 권한 갈래 — 다시 읽은 값이 스스로 맞춘다.
-            return reason == "photo_locked" ? (GroupPhotoCopy.locked, true, true) : (GroupPhotoCopy.forbiddenRole, true, true)
-        case .suspended: return (GroupPhotoCopy.suspended, true, false)
-        case .rateLimited: return (GroupPhotoCopy.rateLimited, true, false)
-        default: return (failed, false, false)
+            return reason == "photo_locked" ? (GroupPhotoCopy.locked, true, true, false)
+                : (GroupPhotoCopy.forbiddenRole, true, true, false)
+        case .suspended: return (GroupPhotoCopy.suspended, true, false, false)
+        case .rateLimited: return (GroupPhotoCopy.rateLimited, false, false, false)
+        default: return (failed, false, false, false)
         }
     }
 

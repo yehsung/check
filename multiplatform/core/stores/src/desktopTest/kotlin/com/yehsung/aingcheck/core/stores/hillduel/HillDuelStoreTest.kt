@@ -1110,6 +1110,20 @@ class HillDuelStoreTest {
     }
 
     /**
+     * 없으면(H6 — 세 기기 대조 검토): 코어의 창 밖 신청 둘째 줄([HillDuelNoticeText.inviteSubtitle])이 옛 Swift 맥 배너 글('1:1 · 판돈 5루비' ·
+     * '1:1 · 판돈 없이')에 머물러 Swift 코어(맥 7f6c30cf — 아이폰 받은 신청 카드 글에 게임 이름)와 뜻이 갈렸다. 글은 Swift 코어 시험
+     * (`outsideInviteText` · 아이폰 `outgoingRowText`)과 같은 값으로 잰다. ★ 기준선: 판돈 있는 신청의 둘째 줄 = 신청 줄 판돈 글.
+     */
+    @Test
+    fun h6_outsideInviteTextMatchesTheSwiftCore() {
+        assertEquals("구름빵님의 1:1 언덕 드라이브 신청", HillDuelNoticeText.inviteTitle("구름빵"))
+        assertEquals("사용자님의 1:1 언덕 드라이브 신청", HillDuelNoticeText.inviteTitle(" "), "이름이 비면 '사용자'")
+        assertEquals("판돈 5루비 · 이기면 +5", HillDuelNoticeText.inviteSubtitle(5), "★ 기준선: 판돈 있는 신청의 둘째 줄")
+        assertEquals("판돈 없이", HillDuelNoticeText.inviteSubtitle(0), "판돈 없는 창 밖 신청 둘째 줄이 '판돈 없이'가 아니다")
+        assertEquals(HillDuelNoticeText.inviteStake(3), HillDuelNoticeText.inviteSubtitle(3), "창 밖 둘째 줄과 신청 줄 판돈 글이 갈렸다")
+    }
+
+    /**
      * H3 경계(서버 시계 보정): 기기 시계가 서버보다 크게 앞서거나(−1일) 뒤져도(+2시간) 남은 시간은 **서버** 출발 시각 + 3분이다 — 보정이 빠지면 2:20 이
      * 아니라 0:00(기기가 앞섬) · 3:00(기기가 뒤짐)이 선다. 끝난 판은 서버 시각끼리(`finished_at − start_at`)라 기기 시계와 무관하다.
      * 앱의 실제 길(state 조회 → 서버 지금 재기 → 판 들이기)로 잰다. ★ 기준선: 어긋남 0 도 같은 값.

@@ -1,4 +1,4 @@
-// 원본: Sources/CheckCore/HillDuelNoticeText.swift @ bb540cd4 · 24449481(feat/hill-drive-1206 — 유령 칩 ghostChip) — Android
+// 원본: Sources/CheckCore/HillDuelNoticeText.swift @ bb540cd4 · 24449481(feat/hill-drive-1206 — 유령 칩 ghostChip) · 7f6c30cf(H5 · H6 · H7 신청 글) — Android
 //
 // 아잉 언덕 드라이브 1:1 사용자 문구 — **한 곳**(화면 · 카드 칩 · 배지 · 알림이 모두 여기서 읽는다). 맥과 같은 글자다.
 // 다른 것은 조작 줄 하나 — 맥은 키(→ · D / ← · A), 폰은 아래 페달 둘이다(안드로이드 혼자 판 `GamesMiniGameText` 와 같은 말).
@@ -18,7 +18,6 @@ object HillDuelNoticeText {
     const val gameName = "아잉 언덕 드라이브"
     const val tagline = "같은 길 동시 출발 · 1,000 m에 먼저 닿으면 이겨요"
     const val someone = "사용자"
-    const val oneOnOne = "1:1"
 
     // 로비
     const val peopleHeading = "신청할 사람"
@@ -167,9 +166,15 @@ object HillDuelNoticeText {
 
     // 판 밖(12-07 결정 H6 — 화면 밖 받은 신청 글은 아이폰 글이 기준). 안드로이드의 화면 밖 받은 신청 표면은 게임 탭 카드 칩 '받은 신청 1'
     // ([incomingHeading] + 수 — 아이폰 게임 탭 카드 칩과 같은 글 · 카드 제목 [title] 이 게임 이름)과 탭 배지 숫자뿐이다. 신청 알림 · 팝업 배너는 없다
-    // (서버 초안이 언덕 1:1 신청 푸시를 안 보낸다 · 앱 조립이 [HillDuelStore.onInviteArrived] 를 잇지 않는다). [inviteSubtitle] 은 Swift 코어
-    // `bannerSubtitle`(맥 팝업 배너 둘째 줄)과 같은 글이다 — 안드로이드엔 아직 쓰는 곳이 없다.
-    fun inviteSubtitle(stake: Long): String = "$oneOnOne · ${if (stake == 0L) noStake else "판돈 ${stake}루비"}"
+    // (서버 초안이 언덕 1:1 신청 푸시를 안 보낸다 · 앱 조립이 [HillDuelStore.onInviteArrived] 를 잇지 않는다).
+    // 아래 두 줄은 Swift 코어 `inviteTitle` · `inviteSubtitle`(맥 팝오버 배너 · 말풍선 — 아이폰 받은 신청 카드 글에 게임 이름을 넣은 창 밖 글)과
+    // 같은 글자다. 안드로이드엔 아직 쓰는 곳이 없다 — 화면 밖 신청 표면(알림 등)이 생기면 이 글을 쓴다. 메뉴바 점 사유(`dotReason`)는 맥에만 있다.
+
+    /** 창 밖 받은 신청 제목 — '구름빵님의 1:1 언덕 드라이브 신청'(Swift 코어 `inviteTitle`). */
+    fun inviteTitle(name: String?): String = "${displayName(name)}님의 $title 신청"
+
+    /** 창 밖 받은 신청 둘째 줄 — '판돈 5루비 · 이기면 +5' · 판돈 없으면 '판돈 없이'(Swift 코어 `inviteSubtitle` = 신청 줄 판돈 [inviteStake]). */
+    fun inviteSubtitle(stake: Long): String = inviteStake(stake)
     fun displayName(name: String?): String {
         val trimmed = (name ?: "").trim()
         return trimmed.ifEmpty { someone }

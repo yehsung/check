@@ -86,7 +86,7 @@ struct V04xxHillDuelWiringTests {
         let owner = try hwMac("WorkTimerStore.swift")
         for line in ["let hillDuel: HillDuelStore", "self.hillDuel = HillDuelStore()", "hillDuel.attach(host: self)",
                      "hillDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: \"hill_duel\") }",
-                     "alkkagi.refreshLobbyIfStale() hillDuel.refreshLobbyIfStale()",
+                     "tug.refreshLobbyIfStale() hillDuel.refreshLobbyIfStale()",
                      "case .hillDuel: await self.hillDuel.adoptRoomMatch(matchID)"] {
             #expect(owner.contains(line), "소유자 배선이 없다: \(line)")
         }
@@ -108,9 +108,9 @@ struct V04xxHillDuelWiringTests {
         let app = try hwMac("CheckApp.swift")
         #expect(app.contains("hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite"))
         let menu = try hwMac("CheckMenuView.swift")
-        #expect(menu.contains("alkkagiInvite: hasAlkkagiInvite, hillDuelInvite: hasHillDuelInvite"))
+        #expect(menu.contains("alkkagiInvite: hasAlkkagiInvite, yutInvite: hasYutInvite, tugInvite: hasTugInvite, hillDuelInvite: hasHillDuelInvite"))
         #expect(menu.contains("case .hillDuelInvite: return Self.hillDuelInviteBannerHeight"))
-        #expect(hwCount("alkkagiInviteBanner hillDuelInviteBanner", in: menu) == 2, "두 자리(무소속 · 머리 카드 아래) 모두 알까기 뒤")
+        #expect(hwCount("tugInviteBanner hillDuelInviteBanner", in: menu) == 2, "두 자리(무소속 · 머리 카드 아래) 모두 알까기 · 윷 · 줄다리기 뒤")
         #expect(menu.contains("if store.isSignedIn, hillDuelBannerInvite != nil { return .hillDuelInvite }"))
 
         let store = hwStore("v04xx-hill-duel-dot")
@@ -142,7 +142,7 @@ struct V04xxHillDuelWiringTests {
     @Test
     func theMegaphoneBannerWaitsForARace() throws {
         let src = try hwMac("WorkTimerStoreMegaphoneBanner.swift")
-        #expect(src.contains("alkkagiLive: alkkagi.defersMegaphoneBanner) || hillDuel.defersMegaphoneBanner"))
+        #expect(src.contains("alkkagiLive: alkkagi.defersMegaphoneBanner) || yut.defersMegaphoneBanner || tug.defersMegaphoneBanner || hillDuel.defersMegaphoneBanner"))
         let store = hwStore("v04xx-hill-duel-megaphone")
         #expect(!store.isMegaphoneBannerDeferred, "기준선: 판이 없으면 미루지 않는다")
         let up = ProcessInfo.processInfo.systemUptime

@@ -489,7 +489,7 @@ private func avFetches(_ host: String) -> Int {
         #expect(hillDuel.count == 3, "\(hillDuel.map(\.text))")
         for (id, character) in [("userID: person.id,", "characterHint: person.character"),
                                 ("userID: row.from?.id,", "characterHint: row.from?.character"),
-                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
+                                ("userID: row.to?.id,", "characterHint: row.to?.character")] {
             #expect(hillDuel.contains { $0.text.contains(id) && $0.text.contains(character) }, "언덕 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
         }
         let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }

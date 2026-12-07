@@ -107,11 +107,14 @@ class NotificationSpecWp18Test {
         )
         // 라우트 글자가 대문자여도 같은 방이다(서버 id 는 소문자로 접는다).
         assertTrue(NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.TeamChat(TEAM.uppercase())) is PushDecision.Hide)
-        // 기준선: 다른 방 · 메시지 목록 · 같은 그룹 상세 · 뒤(viewing null)면 게시한다.
-        post(NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.TeamChat("t-2")))
-        post(NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.Messages))
-        post(NotificationSpecs.decide(TEAM_CHAT, viewing = AingRoute.Group(TEAM)))
-        post(NotificationSpecs.decide(TEAM_CHAT, viewing = null, isForeground = true))
+        // 기준선: 다른 방 · 메시지 목록 · 같은 그룹 상세 · 라우트 없는 화면은 숨기기만 하지 않는다 — 〔판 14 · B10〕 앞이면 미리보기와 게시할 알림을
+        // 넘긴다(조정자가 앱 안 배너로 띄우거나, 못 띄우면 다리가 게시). 뒤면 바로 게시한다.
+        val background = post(NotificationSpecs.decide(TEAM_CHAT, viewing = null))
+        for (viewing in listOf(AingRoute.TeamChat("t-2"), AingRoute.Messages, AingRoute.Group(TEAM), null)) {
+            val d = NotificationSpecs.decide(TEAM_CHAT, viewing = viewing, isForeground = true) as PushDecision.Hide
+            assertEquals(background, d.fallback)
+            assertEquals(background.body, d.preview?.body)
+        }
     }
 
     /**

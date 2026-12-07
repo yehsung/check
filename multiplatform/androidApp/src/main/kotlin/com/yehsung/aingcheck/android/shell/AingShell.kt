@@ -290,6 +290,13 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
     }
     // 확성기 배너 — 어느 탭이든 위에서 내려온다(iOS TabView .overlay(alignment: .top)). 카드만 손을 받는다.
     MegaphoneBannerOverlay(banner, modifier = Modifier.align(Alignment.TopCenter))
+    // 〔판 14 · B10〕 앞에서 받은 다른 대화 · 방의 새 글 — 확성기 배너와 같은 자리(둘은 차례로 뜬다 — 스토어가 서로 기다린다).
+    MessageBannerOverlay(
+        phone.messageBanner,
+        avatarURL = { peer -> phone.messages.peerAvatarURL(peer) },
+        groupPhotoPath = { team -> phone.teamChat.rooms.firstOrNull { it.teamID.equals(team, ignoreCase = true) }?.photoPath },
+        modifier = Modifier.align(Alignment.TopCenter),
+    )
     // 〔판 14 · B43〕 내보내짐 · 해산 한 줄 — 그룹 화면은 그 순간 닫히므로 어느 탭이든 탭 막대 위에서 한 번(4초 · 눌러 닫기).
     GroupDepartureNoticeOverlay(
         text = phone.groups.departureNotice,

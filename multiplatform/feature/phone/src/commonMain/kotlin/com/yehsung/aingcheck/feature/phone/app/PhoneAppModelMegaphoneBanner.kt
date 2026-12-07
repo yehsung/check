@@ -6,8 +6,11 @@ package com.yehsung.aingcheck.feature.phone.app
 import com.yehsung.aingcheck.core.stores.rummy.defersMegaphoneBanner
 import com.yehsung.aingcheck.feature.phone.messages.MegaphoneBannerPhoneRules
 
-/** 지금 배너를 미뤄야 하는가 — 시트·대화상자 · 오목·체스·테트리스·큐브 화면 · 미니게임 판 진행 중 · 아잉 큐브 판. 스토어의 isBannerDeferred 가 이 값을 본다. */
-val PhoneAppModel.isMegaphoneBannerDeferred: Boolean
+/**
+ * 화면이 바빠 위에서 내려오는 배너를 띄우면 안 되는가 — 시트·대화상자 · 오목·체스·테트리스·큐브 화면 · 미니게임 판 진행 중 · 아잉 큐브 판.
+ * 〔판 14 · B10〕 확성기 배너와 새 글 배너(MessageBannerStore.isScreenBusy)가 같은 판정을 본다.
+ */
+val PhoneAppModel.isInAppBannerScreenBusy: Boolean
     get() = MegaphoneBannerPhoneRules.isDeferred(
         modalPresented = megaphoneModalProbe(),
         matchScreenVisible = games.isAnyMatchScreenVisible,
@@ -15,8 +18,14 @@ val PhoneAppModel.isMegaphoneBannerDeferred: Boolean
         rummyLive = rummy.defersMegaphoneBanner,
     )
 
+/** 지금 확성기 배너를 미뤄야 하는가 — 화면이 바쁘거나 〔판 14 · B10〕 새 글 배너가 떠 있다(차례로). 스토어의 isBannerDeferred 가 이 값을 본다. */
+val PhoneAppModel.isMegaphoneBannerDeferred: Boolean
+    get() = isInAppBannerScreenBusy || messageBanner.current != null
+
 /** 미룸이 바뀌었으면 스토어에 알린다(배너 오버레이가 대결 화면 변화 · 1초 다시 보기에서 부른다). */
 fun PhoneAppModel.syncMegaphoneBannerDeferral() {
+    // 〔판 14 · B10〕 새 글 배너 먼저: 화면이 바빠졌으면 내리고, 확성기가 닫혔으면 기다리던 글을 띄운다.
+    messageBanner.sync()
     val store = megaphoneBanner
     if (!MegaphoneBannerPhoneRules.needsDeferralSync(isMegaphoneBannerDeferred, store.current != null, store.queue.isNotEmpty())) return
     store.deferralChanged()

@@ -170,8 +170,14 @@ object RouteTargets {
     fun content(decision: PushDecision): PhonePushContent? = when (decision) {
         is PushDecision.Post -> content(decision.spec.tap.route, decision.refresh)
         // 앞에서 받은 확성기는 표식을 실어 조정자에 넘긴다(조정자가 앱 배너로 띄운다).
+        // 〔판 14 · B10〕 앞에서 받은 다른 대화 · 방의 새 글은 미리보기를 싣는다(조정자가 앱 안 배너로 — 못 띄우면 다리가 알림을 게시한다).
         is PushDecision.Hide -> content(decision.route, decision.refresh)?.let { content ->
-            if (decision.megaphone != null && content is PhonePushContent.Message) content.copy(megaphone = decision.megaphone) else content
+            when {
+                decision.megaphone != null && content is PhonePushContent.Message -> content.copy(megaphone = decision.megaphone)
+                decision.preview != null && content is PhonePushContent.Message -> content.copy(preview = decision.preview)
+                decision.preview != null && content is PhonePushContent.TeamChat -> content.copy(preview = decision.preview)
+                else -> content
+            }
         }
         is PushDecision.Drop -> null
     }

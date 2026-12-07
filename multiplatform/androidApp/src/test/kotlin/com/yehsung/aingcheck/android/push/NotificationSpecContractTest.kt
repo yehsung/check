@@ -135,9 +135,13 @@ class NotificationSpecContractTest {
     fun viewingTheSameConversationHidesOnlyThatMessage() {
         val peer = "0a11ce00-0000-4000-8000-00000000a501"
         assertEquals(PushDecision.Hide(AingRoute.Message(peer), AingChannel.MESSAGE), decideFor("message", AingRoute.Message(peer)))
-        // 기준선: 다른 대화·다른 화면을 보고 있으면 게시한다.
-        assertTrue(decideFor("message", AingRoute.Message("someone-else")) is PushDecision.Post)
-        assertTrue(decideFor("message", AingRoute.Messages) is PushDecision.Post)
+        // 기준선: 다른 대화·다른 화면을 보고 있으면 숨기기만 하지 않는다 — 〔판 14 · B10〕 앞이면 미리보기와 게시할 알림(뒤에서 게시했을 그것)을 넘긴다.
+        val background = (decideFor("message", null) as PushDecision.Post).spec
+        for (other in listOf(AingRoute.Message("someone-else"), AingRoute.Messages)) {
+            val d = decideFor("message", other) as PushDecision.Hide
+            assertEquals(background, d.fallback)
+            assertEquals(background.title, d.preview?.title)
+        }
         // 메시지가 아닌 종류는 보고 있는 화면과 상관없이 게시한다.
         assertTrue(decideFor("work_check", AingRoute.Now) is PushDecision.Post)
         assertTrue(decideFor("gomoku_invite", AingRoute.GomokuInvite("0f0f0000-0000-4000-8000-00000000f506")) is PushDecision.Post)

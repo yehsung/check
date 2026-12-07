@@ -28,6 +28,9 @@
 //   글자). 보낸 사람 id 는 data `from_user_id`(Q-18 요청 — 아직 안 실림) → FCM collapse_key(`<kind>:<uuid>`) 순으로 찾고, 없으면 `<kind>:<match_id>`
 //   (체스 collapse_key 는 판 id 라 늘 이쪽). [수락] 없이 누르기만(A-17) — 받은 신청 화면(그 게임 로비 — 다른 판이 흐르면 게임 탭 첫 화면)을 연다.
 // - report_admin 은 버린다(A-18 — Android 에 운영 화면이 없다. 채널도 만들지 않는다).
+// - 〔판 14 · B10 · #d_SYtpjKuTFxfA〕 앱이 앞일 때(어느 화면이든) 1:1 · 그룹 대화방 새 글은 **바로 게시하지 않는다** — 미리보기(제목 · 본문)와
+//   게시할 뻔한 알림([PushDecision.Hide.fallback])을 함께 조정자에 넘긴다. 조정자가 앱 안 배너로 띄우면 끝, 화면이 바빠(시트 · 대결 판 …)
+//   못 띄우면(`banner`) 다리(PushBridge)가 그 알림을 그대로 게시한다. 보고 있는 그 대화 · 그 방은 예전처럼 숨기기만 한다(미리보기 없음).
 // - 제목 · 본문은 서버 title · body, 없으면 채널 제목 + 미리보기 · 이름으로 짓는다. id 는 모두 safeId 로 거르고 틀리면 버린다.
 package com.yehsung.aingcheck.android.push
 
@@ -35,6 +38,7 @@ import com.yehsung.aingcheck.android.routing.AingDuelGame
 import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.RouteRequest
 import com.yehsung.aingcheck.feature.phone.push.PhonePushMegaphone
+import com.yehsung.aingcheck.feature.phone.push.PhonePushPreview
 
 /** 알림 버튼 하나. 누르면 앱을 연다(앱을 열지 않는 액션은 두지 않는다 — iOS w10 결정). */
 data class NotificationActionSpec(val id: String, val title: String, val request: RouteRequest)
@@ -61,8 +65,15 @@ sealed interface PushDecision {
     /**
      * 게시하지 않는다 — 앞에서 그 대화를 보고 있다(대화만 다시 읽는다), 또는 **앞에서 받은 확성기**다([megaphone] — 시스템 알림 대신 앱 배너로,
      * Swift PushCoordinator `.hidden` + presentFromPush @ a6791165).
+     * 〔판 14 · B10〕 또는 앞에서 받은 다른 대화 · 방의 새 글이다([preview] — 앱 안 배너로 띄울 글). 조정자가 못 띄우면 [fallback] 을 게시한다.
      */
-    data class Hide(val route: AingRoute, val refresh: AingChannel, val megaphone: PhonePushMegaphone? = null) : PushDecision
+    data class Hide(
+        val route: AingRoute,
+        val refresh: AingChannel,
+        val megaphone: PhonePushMegaphone? = null,
+        val preview: PhonePushPreview? = null,
+        val fallback: NotificationSpec? = null,
+    ) : PushDecision
     /** 게시하지 않는다(모르는 type · id 없음 · 모양 틀림). */
     data class Drop(val reason: String) : PushDecision
 }
@@ -123,7 +134,7 @@ object NotificationSpecs {
                     )
                 }
                 if (viewing == route) return PushDecision.Hide(route, channel)
-                post(channel, title, body, tag = "message-$peer", group = MESSAGE_GROUP, route = route, CATEGORY_MESSAGE)
+                inAppOrPost(isForeground, route, spec(channel, title, body, tag = "message-$peer", group = MESSAGE_GROUP, route = route, CATEGORY_MESSAGE))
             }
             AingChannel.GOMOKU_INVITE -> {
                 val match = safeId(data["match_id"]) ?: return PushDecision.Drop("gomoku_invite 에 match_id 가 없거나 모양이 틀렸다")
@@ -145,10 +156,13 @@ object NotificationSpecs {
                 val route = AingRoute.TeamChat(team)
                 // 앞에서 그 방을 보고 있으면 숨긴다 — 방은 조정자가 다시 읽는다(1:1 대화와 같은 규칙). 다른 방 · 다른 화면이면 게시한다.
                 if ((viewing as? AingRoute.TeamChat)?.teamId?.lowercase() == team) return PushDecision.Hide(route, channel)
-                post(
-                    channel, serverText(data["title"]) ?: serverText(data["team_name"]) ?: channel.title,
-                    serverText(data["body"]) ?: teamChatBody(data),
-                    tag = teamChatTag(team, data), group = TEAM_CHAT_GROUP, route = route, CATEGORY_MESSAGE,
+                inAppOrPost(
+                    isForeground, route,
+                    spec(
+                        channel, serverText(data["title"]) ?: serverText(data["team_name"]) ?: channel.title,
+                        serverText(data["body"]) ?: teamChatBody(data),
+                        tag = teamChatTag(team, data), group = TEAM_CHAT_GROUP, route = route, CATEGORY_MESSAGE,
+                    ),
                 )
             }
             AingChannel.TEAM_JOIN_REQUEST -> {
@@ -269,10 +283,25 @@ object NotificationSpecs {
         group: String?,
         route: AingRoute,
         category: String,
-    ): PushDecision = PushDecision.Post(
-        NotificationSpec(channel, title, body, tag, group, RouteRequest(route), actions = emptyList(), category),
-        refresh = channel,
-    )
+    ): PushDecision = PushDecision.Post(spec(channel, title, body, tag, group, route, category), refresh = channel)
+
+    private fun spec(
+        channel: AingChannel,
+        title: String,
+        body: String,
+        tag: String,
+        group: String?,
+        route: AingRoute,
+        category: String,
+    ): NotificationSpec = NotificationSpec(channel, title, body, tag, group, RouteRequest(route), actions = emptyList(), category)
+
+    /** 〔판 14 · B10〕 앞이면 앱 안 배너 후보(게시할 뻔한 알림을 실어 숨김), 뒤면 게시. 글자는 둘이 같다(배너 = 알림의 제목 · 본문). */
+    private fun inAppOrPost(isForeground: Boolean, route: AingRoute, spec: NotificationSpec): PushDecision =
+        if (isForeground) {
+            PushDecision.Hide(route, spec.channel, preview = PhonePushPreview(spec.title, spec.body), fallback = spec)
+        } else {
+            PushDecision.Post(spec, refresh = spec.channel)
+        }
 
     private fun invite(channel: AingChannel, title: String, body: String, tag: String, route: AingRoute, duelsEnabled: Boolean): PushDecision =
         PushDecision.Post(

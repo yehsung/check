@@ -18,6 +18,7 @@ import com.yehsung.aingcheck.core.stores.me.didReceiveFeedbackReplyPush
 import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerStore
 import com.yehsung.aingcheck.core.wire.models.PushPrefs
 import com.yehsung.aingcheck.feature.phone.app.PhoneContext
+import com.yehsung.aingcheck.feature.phone.messages.MessageBanner
 import com.yehsung.aingcheck.feature.phone.app.rethrowIfOwnCancellation
 import com.yehsung.aingcheck.feature.phone.realtime.RealtimeSignalReceiver
 import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
@@ -613,6 +614,14 @@ class PhonePushCoordinator(
         if (peer != null && isAppActive && visible != null && visible.lowercase() == peer) return PhonePushPresentation.hidden
         // 〔WP-18〕 보고 있는 그룹 대화방의 새 글: 위 refreshStores 가 방을 이어 읽는다 — 알림은 숨긴다(1:1 대화와 같은 규칙).
         if (content is PhonePushContent.TeamChat && isViewingTeamChat(content.teamID)) return PhonePushPresentation.hidden
+        // 〔판 14 · B10 · #d_SYtpjKuTFxfA〕 앞에서 받은 다른 대화 · 방의 새 글(보고 있는 그 대화 · 방은 위에서 숨겼다): 시스템 알림 대신 앱 안 배너.
+        // 화면이 바쁘면(시트 · 대화상자 · 대결 판 · 미니게임 판 · 루미 판) 받지 않는다 — `banner` 를 돌려 다리가 시스템 알림을 게시한다.
+        val preview = content.preview
+        val inApp = context.links.messageBanner
+        if (preview != null && inApp != null && inApp.accepts()) {
+            inApp.present(MessageBanner(content, preview.title, preview.body, context.clock.now()))
+            return PhonePushPresentation.hidden
+        }
         // 근무 확인(0.3.51): 앱이 이미 앞에 있다 = 그 자체가 답이다. 위 refreshStores 가 생존 신호를 바로 보냈다 — "10분 안에 앱을 열면…" 배너를
         // 앱 안에서 띄우면 이미 연 사람에게 열라고 말하게 된다.
         if (content is PhonePushContent.WorkCheck && isAppActive) return PhonePushPresentation.hidden

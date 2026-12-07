@@ -43,7 +43,10 @@ class AingApplication : Application() {
         c.pushSystem.onToken = phone.push::didReceivePushToken
         c.pushSystem.onTokenFailure = phone.push::didFailToRegister
         phone.push.attach(c.pushSystem)
-        PushBridge.start(c.mainScope, c.pushInbox, deliver = { content -> phone.push.didReceive(content) }, token = phone.push::didReceivePushToken)
+        PushBridge.start(
+            c.mainScope, c.pushInbox, deliver = { content -> phone.push.didReceive(content) }, token = phone.push::didReceivePushToken,
+            post = { spec -> c.notificationPoster.post(spec) },
+        )
         // 〔다듬기 3 · DV-09〕 그룹 알림 채널 셋은 그룹 화면 문이 처음 열릴 때 만든다(시작할 때 만들면 legacy 시스템 설정에 '그룹'이 보인다).
         c.mainScope.launch {
             NotificationChannels.followGroupGate(phone.context.serverGate.stateFlow.map { it.groupsOpen }) { NotificationChannels.ensureGroup(this@AingApplication) }

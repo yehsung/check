@@ -74,8 +74,15 @@ enum class PhonePushKind(val rawValue: String, val settingTitle: String, val set
  * 조립이 그 판정(게시 · 숨김)의 라우트를 이 값으로 옮겨 [PhonePushCoordinator.didReceive] 에 넘긴다(파서를 두 벌 두지 않는다).
  */
 sealed interface PhonePushContent {
-    /** [megaphone] — 확성기로 온 메시지면 그 표식(서버 `push_on_message_insert` 의 최상위 `megaphone_id` · 계약 S6). 새 종류를 만들지 않는다. */
-    data class Message(val peerID: String, val megaphone: PhonePushMegaphone? = null) : PhonePushContent
+    /**
+     * [megaphone] — 확성기로 온 메시지면 그 표식(서버 `push_on_message_insert` 의 최상위 `megaphone_id` · 계약 S6). 새 종류를 만들지 않는다.
+     * [preview] — 〔판 14 · B10〕 앱이 앞일 때 받은 글이면 알림이 될 뻔한 제목 · 본문(조정자가 앱 안 배너로 옮긴다).
+     */
+    data class Message(
+        val peerID: String,
+        val megaphone: PhonePushMegaphone? = null,
+        override val preview: PhonePushPreview? = null,
+    ) : PhonePushContent
     data class GomokuInvite(val matchID: String) : PhonePushContent
 
     /** Android 에만(E§6.1). */
@@ -87,8 +94,8 @@ sealed interface PhonePushContent {
     /** 근무 확인(0.3.51). session_id 는 참고값이다 — 여는 곳은 언제나 지금 탭이다. */
     data class WorkCheck(val sessionID: String?) : PhonePushContent
 
-    /** 〔WP-18〕 그룹 대화방 새 글(방 하나에 알림 하나). */
-    data class TeamChat(val teamID: String) : PhonePushContent
+    /** 〔WP-18〕 그룹 대화방 새 글(방 하나에 알림 하나). [preview] — 〔판 14 · B10〕 앞에서 받은 글의 알림 제목 · 본문. */
+    data class TeamChat(val teamID: String, override val preview: PhonePushPreview? = null) : PhonePushContent
 
     /** 〔WP-18〕 내가 관리하는 그룹에 가입 요청(그룹장 · 부그룹장). */
     data class TeamJoinRequest(val teamID: String) : PhonePushContent
@@ -141,7 +148,16 @@ sealed interface PhonePushContent {
 
     /** 메시지 알림이면 보낸 사람(대화 상대). */
     val messagePeerID: String? get() = (this as? Message)?.peerID
+
+    /** 〔판 14 · B10〕 앱 안 배너로 옮길 글(1:1 · 그룹 대화방만 — 나머지는 늘 null). */
+    val preview: PhonePushPreview? get() = null
 }
+
+/**
+ * 〔판 14 · B10 · #d_SYtpjKuTFxfA〕 앱이 앞일 때 받은 1:1 · 그룹 대화방 새 글의 알림 제목 · 본문(1:1 = 보낸 사람 · 글, 그룹 = 그룹 이름 · '이름: 글').
+ * 시스템 알림 대신 앱 안 배너로 옮길 때만 쓴다.
+ */
+data class PhonePushPreview(val title: String, val body: String)
 
 /**
  * 확성기 푸시의 표식과 알림 글(Swift `PushPayload.megaphoneID` + `PushAlert` @ a6791165). 제목 = 보낸 사람 닉네임 · 본문 = 메시지.

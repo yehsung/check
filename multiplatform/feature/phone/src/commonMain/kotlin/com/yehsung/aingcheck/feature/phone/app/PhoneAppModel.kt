@@ -40,6 +40,7 @@ import com.yehsung.aingcheck.core.stores.me.refreshAchievementsAfterGameResult
 import com.yehsung.aingcheck.core.stores.me.streakDays
 import com.yehsung.aingcheck.core.stores.me.weeklyWorkDidChange
 import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerStore
+import com.yehsung.aingcheck.feature.phone.messages.MessageBannerStore
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.stores.now.NowTodoStorage
@@ -180,6 +181,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
     /** 확성기 배너(2026-10-30 — Swift `MobileAppModel.megaphoneBanner` @ a6791165). 셸이 탭 위 오버레이로 [MegaphoneBannerStore.current] 를 그린다. */
     val megaphoneBanner: MegaphoneBannerStore
+
+    /** 〔판 14 · B10 · #d_SYtpjKuTFxfA〕 앞에서 받은 1:1 · 그룹 대화방 새 글의 앱 안 배너. 셸이 확성기 배너와 같은 자리에 그린다(둘은 차례로). */
+    val messageBanner: MessageBannerStore
 
     /** 지금 시트·대화상자가 떠 있는가(셸이 채운다 — 오버레이가 그 밑에 깔리면 미룬다). Swift `megaphoneModalProbe`. */
     var megaphoneModalProbe: () -> Boolean = { false }
@@ -397,6 +401,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 메시지 사진(판 9): 줄이기가 있는 조립(Android)만 [사진] 버튼이 선다.
         messages.photoEncoder = env.photoEncoder
         megaphoneBanner = MegaphoneBannerStore(PhoneMegaphoneHost(context, ruby), scope, env.prefs, clock = { env.clock.now() })
+        messageBanner = MessageBannerStore(scope, clock = { env.clock.now() })
         rankings = RankingsStore(context, scope, env.collation)
         // 〔판 10 · WP-10 검토〕 대결 순위 8종의 [전체] 켜기 안내 — 전체 순위 문이 열렸고 내 대결 '전체 순위 공개'가 꺼졌다고 알면 순위 적재가 묻지 않는다
         // (서버는 빈 배열뿐, §13-6 H). 순위 스위치는 순위 탭 스토어의 한 벌(게임 탭 범위 칸 · 나 탭 설정과 같은 값). 문이 닫히면(legacy) 늘 false — 판 9 그대로.
@@ -461,6 +466,16 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 메시지 스토어에 이 한 줄이 없으면 확성기 줄이 메시지로 남고 요약은 옛 함수다(배너와 메시지함에 두 번 보인다).
         messages.megaphoneBanner = megaphoneBanner
         megaphoneBanner.isBannerDeferred = { isMegaphoneBannerDeferred }
+        // 〔판 14 · B10〕 새 글 배너: 화면 바쁨은 확성기와 같은 판정 · 확성기가 떠 있으면 기다림 · 닫히면 기다리던 확성기를 깨움 · 누르면 그 대화.
+        links.messageBanner = messageBanner
+        messageBanner.isScreenBusy = { isInAppBannerScreenBusy }
+        messageBanner.isBlocked = { megaphoneBanner.current != null }
+        messageBanner.isViewing = { banner ->
+            banner.peerID?.let { peer -> router.visibleConversationPeerID?.equals(peer, ignoreCase = true) } == true ||
+                banner.teamID?.let { team -> teamChat.openTeamID?.equals(team, ignoreCase = true) } == true
+        }
+        messageBanner.onCleared = { syncMegaphoneBannerDeferral() }
+        messageBanner.onOpen = { content -> openRoute(content.target) }
         // 필터가 켜지거나 꺼지면 메시지함이 요약 함수 짝을 다시 맞춘다 — refresh 가 실시간·푸시 어느 길로 왔든(Swift f3360b47).
         megaphoneBanner.onCapabilityChange = { messages.megaphoneFilterDidSettle() }
         realtime.megaphone = {
@@ -815,6 +830,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         now.reset()
         // 배너 스토어가 먼저 — 메시지 스토어의 필터가 앞 계정의 확성기 id 로 다음 계정의 줄을 거르지 않게.
         megaphoneBanner.reset()
+        messageBanner.reset()
         messages.reset()
         rankings.reset()
         games.reset()

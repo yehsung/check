@@ -17,6 +17,12 @@ class PushInbox {
     /** 받은 data 메시지의 판정(게시·숨김·버림). */
     val events: SharedFlow<PushDecision> = decisions.asSharedFlow()
 
+    /**
+     * 〔판 14 · B10〕 판정을 받아 갈 곳(PushBridge)이 붙어 있는가. 없으면(폰 앱 모델을 세우지 않은 시험 프로세스 등) 서비스가 미룬 앞쪽 새 글을
+     * 앱 안 배너로 옮길 길이 없으니 바로 게시한다 — 알림을 잃지 않게.
+     */
+    val hasListener: Boolean get() = decisions.subscriptionCount.value > 0
+
     /** onNewToken 으로 받은 마지막 FCM 토큰(로그인 뒤 등록은 W2-f). */
     val latestToken: StateFlow<String?> = token.asStateFlow()
 

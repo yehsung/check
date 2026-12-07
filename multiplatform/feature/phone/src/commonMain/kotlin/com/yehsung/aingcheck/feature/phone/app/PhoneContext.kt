@@ -54,6 +54,9 @@ class PhoneStoreLinks {
 
     /** 확성기 배너(2026-10-30 — Swift `MobileStoreLinks.megaphoneBanner`). 푸시 조정자가 앱 배너로 옮길 때 본다. */
     var megaphoneBanner: MegaphoneBannerStore? = null
+
+    /** 〔판 14 · B10〕 앞에서 받은 1:1 · 그룹 대화방 새 글의 앱 안 배너. 푸시 조정자가 시스템 알림 대신 옮길 때 본다. */
+    var messageBanner: com.yehsung.aingcheck.feature.phone.messages.MessageBannerStore? = null
     var messages: MessagesStore? = null
 
     /** 〔판 10 · WP-12〕 그룹 대화방 — 메시지 탭 배지에 안 읽은 수를 더한다(알림 끈 방 제외 · 문이 닫히면 0). */

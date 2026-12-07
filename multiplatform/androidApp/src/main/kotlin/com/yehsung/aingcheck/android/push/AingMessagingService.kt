@@ -26,8 +26,17 @@ class AingMessagingService : FirebaseMessagingService() {
                 val posted = c.notificationPoster.post(decision.spec)
                 c.logger.log(LogLevel.INFO, TAG, "push ${decision.spec.channel.id} posted=$posted")
             }
-            is PushDecision.Hide ->
-                c.logger.log(LogLevel.INFO, TAG, "push ${decision.refresh.id} hidden(${if (decision.megaphone != null) "확성기 — 앱 배너" else "보고 있는 대화 · 대화방"})")
+            is PushDecision.Hide -> {
+                val why = when {
+                    decision.megaphone != null -> "확성기 — 앱 배너"
+                    decision.fallback != null -> "앞 — 앱 안 배너 또는 다리가 게시"
+                    else -> "보고 있는 대화 · 대화방"
+                }
+                c.logger.log(LogLevel.INFO, TAG, "push ${decision.refresh.id} hidden($why)")
+                // 〔판 14 · B10〕 받아 갈 다리가 없으면(조정자가 없다) 미룬 알림을 바로 게시한다 — 앱 안 배너로 옮길 길이 없다.
+                val fallback = decision.fallback
+                if (fallback != null && !c.pushInbox.hasListener) c.notificationPoster.post(fallback)
+            }
             is PushDecision.Drop -> c.logger.log(LogLevel.WARN, TAG, "push dropped: ${decision.reason}")
         }
         c.pushInbox.publish(decision)

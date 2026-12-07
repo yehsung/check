@@ -31,8 +31,10 @@ extension BumpSoccerGame: LockstepEngine {
 
 extension LockstepSession where Engine == BumpSoccerGame {
     /// 1:1 화면의 프레임 한 번: 내 입력은 `latch`(화면 방향 → `seat` 로 엔진 방향). 걸음마다 `latch.next()` 를 한 번 부른다
-    /// (새 누름은 첫 걸음에만). **이번 프레임이 W 에 막혀 멈췄으면 끝에 새 누름을 버린다(L1)** — 멈춘 동안(작은 표시 · 가림막)
+    /// (새 누름은 첫 걸음에만). **보이는 멈춤(0.3초 넘어 작은 표시 · 가림막) 중인 프레임이면 끝에 새 누름을 버린다(L1)** — 멈춘 동안
     /// 누른 점프 · 차기가 풀린 직후 첫 걸음에 나가지 않게. 누르고 있기(좌 · 우)는 그대로 이어진다.
+    /// 표시 없는 짧은 멈춤(W 에 한두 프레임 걸림 · 0.3초 안)의 누름은 남겨 풀린 첫 걸음에 낸다 — 사람이 멈춤을 못 본 사이에 누름이
+    /// 말없이 사라지면 안 된다(core-review 잼: 걸리는 대로 버리면 T60 누름 7.5% · T100 39% 가 사라졌다).
     @discardableResult
     package mutating func frame(now: Double, inbox: [LockstepWireFrame] = [], seat: BumpSoccerSeat,
                                 latch: inout BumpSoccerInputLatch) -> LockstepFrameOutput<BumpSoccerEvents> {
@@ -40,8 +42,8 @@ extension LockstepSession where Engine == BumpSoccerGame {
             let i = latch.next()
             return BumpSoccerLockstep.tickInput(seat.engineInput(screenLeft: i.left, screenRight: i.right, jump: i.jump, kick: i.kick))
         }
-        // 0걸음 프레임이라도 멈춤이 이어지는 중(작은 표시 · 가림막)이면 버린다 — 120Hz 넘는 화면은 멈춘 동안에도 0걸음 프레임이 끼어든다.
-        if out.stalled || (out.advanced == 0 && waitLevel(now: now) != .none) { latch.dropPresses() }
+        // 0걸음 프레임이라도 보이는 멈춤 중이면 버린다 — 120Hz 넘는 화면은 멈춘 동안에도 0걸음 프레임이 끼어든다.
+        if waitLevel(now: now) != .none && (out.stalled || out.advanced == 0) { latch.dropPresses() }
         return out
     }
 }

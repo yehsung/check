@@ -443,9 +443,10 @@ struct BumpSoccerLockstepSessionTests {
         // 표준 값: 100pt 어긋남도 4프레임 뒤 1pt 아래 — '3~4프레임'.
         let std = LockstepConfig.standard
         #expect(std.smoothSnapPoints == 64 && std.smoothFastKeepPer60Hz == 0.3 && 100 * pow(std.smoothFastKeepPer60Hz, 4) < 1)
-        // 따라붙기 거리를 4pt 로 낮춰 빠른 갈래를 자주 밟게 한다(되감기 튐 최대가 64pt 를 넘는 판은 모의에서도 드물다).
+        // 따라붙기 거리를 12pt 로 낮춰 빠른 갈래를 밟게 한다(되감기 튐 최대가 64pt 를 넘는 판은 모의에서도 드물다). 4pt 면 어긋남이
+        // 모두 빠른 갈래로만 가 ×0.7 갈래를 안 밟는다(core-review 잼: 4pt 빠름 37 · 보통 0 / 12pt 22 · 29 / 32pt 10 · 51).
         var cfg = LockstepConfig.standard
-        cfg.smoothSnapPoints = 4
+        cfg.smoothSnapPoints = 12
         var p = LockstepPair(config: cfg, script: LockstepScript.brawl(key: 13))
         p.delayAB = 0.12
         p.delayBA = 0.12

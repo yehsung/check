@@ -112,13 +112,14 @@ struct BumpSoccerEngineTests {
     }
 
     /// 판 1 참조(파이썬 `scratch-core-fix-*/py/ref03.py` — 12-07 E1 · E2 · E3 · E4 · 바 기울기)가 낸 대본 29개의 끝: (걸음, 승자, 골 L, 골 R, 끝 지문, 사슬).
+    /// 1:1 8개는 원형 · ref03 을 쓰지 않고 새로 쓴 독립 참조 `scratch-core-review-*/py/rv.py` 도 같은 값을 낸다(다시 고른 셋은 rv.py 값).
     static let pythonScriptFinals: [String: (end: Int64, winner: Int64, gl: Int64, gr: Int64, fp: UInt64, chain: UInt64)] = [
         "duel-idle": (10_998, 3, 0, 0, 0x1021_5682_6f8f_81eb, 0x1212_6313_d826_01c3),
         "duel-brawl-left": (7_143, 1, 5, 4, 0xed4f_ef30_9eaa_3929, 0x5384_e10e_85ec_16d5),
-        "duel-brawl-right": (4_283, 1, 5, 4, 0xd663_3ae9_003d_a534, 0x172d_4a4b_b77f_c375),
-        "duel-drift-time": (5_179, 1, 5, 3, 0x8f26_38f7_278e_1e05, 0xcc47_531d_37db_ba57),
+        "duel-brawl-right": (4_200, 2, 3, 5, 0x4279_2afb_50dc_84bf, 0xafb7_e50e_502c_39d1),
+        "duel-drift-time": (8_233, 1, 4, 3, 0xfdbd_0872_17d4_2125, 0x2eba_3010_6e3a_7955),
         "duel-golden-goal": (7_502, 1, 1, 0, 0xe975_e4d0_a1ba_921e, 0x61da_985a_7a5b_660e),
-        "duel-four-all": (3_826, 2, 2, 5, 0xb847_e29e_a212_2715, 0xb22c_ce29_9781_ab12),
+        "duel-four-all": (9_472, 2, 4, 5, 0x3e62_1f7a_bbc4_0dad, 0xf0a0_cec2_eaf4_d805),
         "duel-jumpy": (4_220, 1, 5, 2, 0xa4a6_43b7_38f3_be5c, 0x1dcb_e450_c55f_5283),
         "duel-own-goal": (7_399, 1, 1, 0, 0xb493_2508_4128_70df, 0xd7d5_9692_6204_037e),
         "practice-idle-easy": (7_628, 2, 0, 2, 0x5dde_63c1_b9e0_8b0d, 0x0f07_798a_a0fa_2272),
@@ -393,17 +394,54 @@ struct BumpSoccerEngineTests {
         }
     }
 
-    @Test("킥오프 회귀 — 10단계끼리 150판: 다시 놓은 뒤 1초 안 '앞 골 넣은 쪽' 연속 득점이 드물다(반대쪽에 놓으면 잦다)")
+    /// 사람 흉내 시험 봇(왼쪽 자리, core-review): 공을 18걸음(0.15초) 늦게 보고 · 4걸음마다 생각 · 가까우면 70% 차기 · 머리 위면 60% 점프.
+    struct HumanLikeBot {
+        private var s: UInt64
+        private var past: [BumpSoccerBall] = []
+        private var held = 0
+        init(seed: UInt64) { s = seed &* 0x2545_F491_4F6C_DD1D | 1 }
+
+        private mutating func below(_ n: UInt64) -> UInt64 {
+            s ^= s << 13
+            s ^= s >> 7
+            s ^= s << 17
+            return s % n
+        }
+
+        mutating func input(_ g: BumpSoccerGame) -> BumpSoccerInput {
+            let u = K.unit
+            let me = g.bodyL
+            past.append(g.ball)
+            if past.count > 40 { past.removeFirst() }
+            let ball = past.count > 18 ? past[past.count - 19] : past[0]
+            var jump = false
+            var kick = false
+            if g.tickNo % 4 == 0 {
+                let target = ball.x - 14 * u
+                held = me.x > target + 4 * u ? 1 : me.x < target - 4 * u ? 2 : 0
+                if abs(ball.x - me.x) < 34 * u && abs(ball.y - me.y) < 30 * u && below(100) < 70 { kick = true }
+                if me.grounded && ball.y > me.y + 26 * u && abs(ball.x - me.x) < 40 * u && below(100) < 60 { jump = true }
+            }
+            return BumpSoccerInput(left: held == 1, right: held == 2, jump: jump, kick: kick)
+        }
+    }
+
+    @Test("킥오프 회귀 — 사람 흉내 봇 대 어려움 150판: 다시 놓은 뒤 1초 안 '앞 골 넣은 쪽' 연속 득점이 드물다(넣은 쪽 앞에 놓으면 잦다)")
     func kickoffRegression() {
+        // 판 1 컴퓨터(9 · 10 단계 앞날 계획)끼리는 덫 자리에서도 연속 득점이 0(core-review 잼 10 대 10: 실제 0/851 · 덫 0/848) —
+        // 기준선이 안 갈라져 사람 흉내 봇 대 어려움으로 잰다(실제 0/980 · 덫 34/984).
         func rate(flip: Bool) -> (quick: Int, goals: Int) {
             var quick = 0
             var goals = 0
             for s in 0..<150 {
-                var g = BumpSoccerGame(rules: .practice, seed: UInt64(5_000 + s * 7_919), cpuLeft: 10, cpuRight: 10)
+                var g = BumpSoccerGame.practice(.hard, seed: UInt64(5_000 + s * 7_919))
+                var bot = HumanLikeBot(seed: UInt64(s + 1))
                 var liveSince: Int64 = -1
                 var prev: Int64 = -1
-                while !g.isOver {
-                    let ev = g.tick(inputL: .none, inputR: .none)
+                var t = 0
+                while !g.isOver && t < 40_000 {
+                    t += 1
+                    let ev = g.tick(inputL: bot.input(g), inputR: .none)
                     // 기준선: 원형의 옛 덫(넣은 쪽 앞에 공)을 시험 쪽에서 흉내 낸다.
                     if flip && ev.contains(.kickoff) && !ev.contains(.goldenStart) && g.lastGoalSide >= 0 && !g.golden {
                         g.ball.x = K.fieldW - g.ball.x
@@ -423,7 +461,7 @@ struct BumpSoccerEngineTests {
         let trap = rate(flip: true)
         #expect(real.goals > 500 && trap.goals > 500)
         #expect(real.quick * 100 < real.goals, "연속 득점 \(real.quick)/\(real.goals) — 1% 를 넘는다")
-        #expect(trap.quick * 10 > trap.goals, "기준선(넣은 쪽 앞) \(trap.quick)/\(trap.goals) — 덫이 덫으로 안 잡힌다")
+        #expect(trap.quick * 50 > trap.goals, "기준선(넣은 쪽 앞) \(trap.quick)/\(trap.goals) — 덫이 덫으로 안 잡힌다(2% 아래)")
     }
 
     // MARK: 물리

@@ -160,7 +160,7 @@ struct BumpSoccerLockstepEdgeTests {
         #expect(abs(e.awaySeconds(seat: 1, now: 6) - 3) < 1e-9, "카운트다운 장 뒤 침묵: \(e.awaySeconds(seat: 1, now: 6))")
     }
 
-    @Test("멈춘 동안 누름 버리기(L1) — W 에 막힌 프레임 끝에 새 누름(점프 · 차기)을 지우고 누르고 있기는 둔다 · 막히지 않은 0걸음 프레임은 다음 걸음까지 남긴다(기준선)")
+    @Test("멈춘 동안 누름 버리기(L1) — 보이는 멈춤(0.3초 넘음) 프레임 끝에 새 누름(점프 · 차기)을 지우고 누르고 있기는 둔다 · 막히지 않은 0걸음 프레임과 표시 없는 짧은 멈춤은 누름을 남긴다")
     func pressesDuringStallAreDropped() {
         // 기준선: 막히지 않은 프레임에서 같은 시각을 다시 부르면 걸음이 0개 — 새 누름은 남아 다음 걸음에 나간다.
         var fresh = Self.session()
@@ -173,14 +173,28 @@ struct BumpSoccerLockstepEdgeTests {
         #expect(go.advanced > 0 && !l0.pendingJump, "다음 걸음에 누름이 안 나갔다")
         #expect(fresh.upcomingEdges(seat: 0).contains { $0.value & 1 != 0 }, "기준선: 점프가 내 새 누름 갈래에 실리지 않았다")
 
-        // 상대 장이 한 장도 안 오면 W(20걸음)에서 선다. 선 동안 누른 점프 · 차기는 그 프레임 끝에 버린다.
+        // 상대 장이 한 장도 안 오면 W(20걸음)에서 선다. 선 지 0.3초 안(표시 없음)에 누른 점프는 남는다 — 사람이 멈춤을 못 봤다.
         var s = Self.session()
         var latch = BumpSoccerInputLatch()
         var t = 0.0
+        var firstStall: Int?
         for i in 1...60 {
             t = Double(i) / 60
-            s.frame(now: t, seat: .left, latch: &latch)
+            if firstStall != nil && !latch.pendingJump { latch.pressJump() }
+            let o = s.frame(now: t, seat: .left, latch: &latch)
+            if firstStall == nil && o.stalled {
+                firstStall = i
+                #expect(s.waitLevel(now: t) == .none)
+                latch.pressJump()
+                let o2 = s.frame(now: t, seat: .left, latch: &latch)
+                #expect(o2.stalled || o2.advanced == 0)
+                #expect(latch.pendingJump, "표시 없는 짧은 멈춤(\(i) 프레임째)에 누름을 버렸다 — 사람은 멈춤을 못 봤다")
+            }
+            if let f = firstStall, s.waitLevel(now: t) != .none {
+                #expect(!latch.pendingJump, "보이는 멈춤(\(i - f) 프레임째)인데 누름이 남았다")
+            }
         }
+        #expect(firstStall != nil, "1초 동안 한 번도 W 에 안 막혔다 — 시험이 공허하다")
         #expect(s.waitLevel(now: t) != .none, "1초 동안 상대 장이 없는데 안 섰다")
         latch.heldRight = true
         latch.pressJump()

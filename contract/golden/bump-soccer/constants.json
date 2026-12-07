@@ -4,14 +4,16 @@
       "ballR": 2048,
       "barMid": 18688,
       "barR": 768,
+      "barSlope": 4,
       "bodyR": 4608,
       "ceiling": 60416,
       "fieldW": 74752,
       "goalDepth": 6144,
+      "goalMouthReach": 512,
       "id": "field",
       "unit": 256,
-      "xMax": 64000,
-      "xMin": 10752
+      "xMax": 64512,
+      "xMin": 10240
     },
     {
       "accel": 60,
@@ -201,6 +203,18 @@
       "keepTicks": 26,
       "keepVX": 200,
       "landHorizon": 90
+    },
+    {
+      "hopBallY": 10240,
+      "hopBehindHigh": 9216,
+      "hopBehindLow": -1024,
+      "id": "ai-plan",
+      "planFrom": 9,
+      "planGuard": 46080,
+      "planHeadDY": 1536,
+      "planHeadTicks": 44,
+      "planKickTicks": 8,
+      "planThink": 4
     },
     {
       "goalFreeze": 1,

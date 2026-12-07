@@ -521,7 +521,11 @@ class HillDuelRoundTripTest {
         assertTrue(before > 50, "B 는 20초 동안 서버에 ${before} m 를 적었다")
         val seqBefore = assertNotNull(m.players[b]).seq
 
-        // B 의 앱이 죽는다(옛 스토어는 더 안 돈다) → 다시 켠 앱: 새 스토어가 로비의 active_match_id 로 판을 되찾는다. 손가락은 아직 안 올렸다.
+        // B 의 앱이 죽는다(옛 스토어는 더 안 돈다) → 1초 뒤 다시 켠 앱: 새 스토어가 로비의 active_match_id 로 판을 되찾는다. 손가락은 아직 안 올렸다.
+        // 다시 뜨는 1초를 흘린다 — 옛 앱의 마지막 보고가 바로 이 순간에 적혔을 수 있어, 같은 순간을 경계로 자르면 옛 보고(앞 번호 · 시간 하한에
+        // 잘리기 전 거리)가 '다시 켠 뒤' 보고에 섞여 seq · 줄지 않음 검사가 제품과 상관없이 빨개진다(맥 04c89848 · 아이폰 같은 시험에서 옛 보고
+        // seq 22 · 246 m 가 첫 장으로 잡혀 빨강). 이 판은 옛 앱 마지막 보고가 경계 50ms 앞이라 초록이었을 뿐 같은 덫(12-07 탐침: 마지막 23000 · 경계 23050).
+        clock.advance(1.0)
         val restartAt = clock.nowMs
         val revived = side(server, clock, b).store
         revived.loadLobby(users = true)

@@ -433,11 +433,11 @@ struct V03xxCrossyDuelWiringTests {
     func theMiniGameWindowOpensTheCrossyDuelWindow() throws {
         // ★ 기준선: 이웃 문(마작)은 있다 — 목록을 읽는 길이 살아 있다.
         #expect(MiniGameDuelDoor.allCases.contains(.mahjong))
-        #expect(MiniGameDuelDoor.allCases.count == 8 && MiniGameDuelDoor.allCases[6] == .crossyDuel)
-        #expect(MiniGameDuelDoor.allCases.last == .alkkagi)
+        #expect(MiniGameDuelDoor.allCases.count == 9 && MiniGameDuelDoor.allCases[6] == .crossyDuel)
+        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.last == .bumpSoccer)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains("check.crossy-duel.window"))
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckCrossyDuelWindowController.frameAutosaveName))
-        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 11)
+        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 12)
         #expect(MiniGameCrossyDuelEntryButton.title == "1:1 길건너")
         #expect(MiniGameCrossyDuelEntryButton.help == "100점에 먼저 닿으면 이기는 1:1 길건너 대결 창을 열어요")
         let panel = try cdwMac("MiniGamePanel.swift")
@@ -445,7 +445,8 @@ struct V03xxCrossyDuelWiringTests {
                                 + "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }"), "일곱째 문이 마작 뒤에 없다")
         #expect(panel.contains("onMahjong: { store.openMahjongFromMiniGame() }, onCrossyDuel: { store.openCrossyDuelFromMiniGame() }"))
         #expect(panel.contains("let onMahjong: () -> Void let onCrossyDuel: () -> Void"), "문을 기본값 없이 받지 않는다")
-        #expect(panel.contains("mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false) {"), "명시 init 맨 뒤 기본값(길건너 뒤 알까기)")
+        #expect(panel.contains("mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, bumpSoccer: Bool = false) {"),
+                "명시 init 맨 뒤 기본값(길건너 뒤 알까기 · 박치기 축구)")
         #expect(panel.contains("crossyDuel: store.crossyDuel.visibleIncoming != nil"))
         #expect(panel.contains("case .mahjong: mahjong case .crossyDuel: crossyDuel"))
         // 결과: 첨자가 제 칸을 읽는다.
@@ -454,7 +455,7 @@ struct V03xxCrossyDuelWiringTests {
         #expect(miniGame.contains("func openCrossyDuelFromMiniGame() { noteMiniGameDuelReturn(.crossyDuel) "
                                     + "crossyDuel.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
                 "1:1 길건너 창을 먼저 띄우고 미니게임 창을 내려야 한다")
-        #expect(miniGame.contains("case gomoku, chess, tetris, rummy, reversi, mahjong, crossyDuel, alkkagi }"))
+        #expect(miniGame.contains("case gomoku, chess, tetris, rummy, reversi, mahjong, crossyDuel, alkkagi, bumpSoccer }"))
     }
 
     /// 없으면(결과): 문을 눌러도 1:1 길건너 창이 안 뜨거나(presentWindow 를 안 부름) 미니게임 창이 남는다 — 실제 `WorkTimerStore` 에서.

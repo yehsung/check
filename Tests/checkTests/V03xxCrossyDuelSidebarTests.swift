@@ -34,7 +34,7 @@ private enum CSB {
     static func sidebar(invites: MiniGameDuelInvites = MiniGameDuelInvites()) -> some View {
         MiniGameSidebar(selected: .flappy, isPlaying: false, isFrozen: false, invites: invites,
                         onSelect: { _ in }, onGomoku: {}, onChess: {}, onTetrisDuel: {}, onRummy: {}, onReversi: {}, onMahjong: {},
-                        onCrossyDuel: {}, onAlkkagi: {}, clipsOverflowInsteadOfScroll: false)
+                        onCrossyDuel: {}, onAlkkagi: {}, onBumpSoccer: {}, clipsOverflowInsteadOfScroll: false)
             .frame(width: layout.sidebarWidth, height: windowHeight, alignment: .top)
             .background(CheckTheme.background)
     }
@@ -121,16 +121,16 @@ struct V03xxCrossyDuelSidebarTests {
         #expect(CSB.layout.sidebarRowHeight == 42 && CSB.layout.sidebarRowSpacing == 4)
         #expect(CSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(CSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
-        #expect(CSB.layout.sidebarDuelRows == 8)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
+        #expect(CSB.layout.sidebarDuelRows == 9)
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .bumpSoccer])
         #expect(CSB.layout.sidebarDuelViewportHeight == 202, "같이 하기 칸은 그대로")
-        #expect(CSB.layout.sidebarDuelRowsHeight == 364, "줄 여덟 = 8×42 + 7×4")
-        #expect(CSB.maxScroll == 178)
-        let lastRowTop = CSB.duelRowsTop + 7 * (CSB.layout.sidebarRowHeight + CSB.layout.sidebarRowSpacing)
+        #expect(CSB.layout.sidebarDuelRowsHeight == 410, "줄 아홉 = 9×42 + 8×4")
+        #expect(CSB.maxScroll == 224)
+        let lastRowTop = CSB.duelRowsTop + 8 * (CSB.layout.sidebarRowHeight + CSB.layout.sidebarRowSpacing)
         #expect(lastRowTop - CSB.maxScroll + CSB.layout.sidebarRowHeight == CSB.viewportBottom - CSB.layout.sidebarDuelFadeHeight,
-                "끝까지 내리면 여덟째 알까기 문 바닥이 흐림 위에 딱 선다")
-        // ★ 기준선: 일곱 문일 때의 끝 거리(132)와 갈린다.
-        #expect(CSB.maxScroll - (CSB.layout.sidebarRowHeight + CSB.layout.sidebarRowSpacing) == 132)
+                "끝까지 내리면 아홉째 박치기 축구 문 바닥이 흐림 위에 딱 선다")
+        // ★ 기준선: 여덟 문일 때의 끝 거리(178)와 갈린다.
+        #expect(CSB.maxScroll - (CSB.layout.sidebarRowHeight + CSB.layout.sidebarRowSpacing) == 178)
     }
 
     /// 없으면: 1:1 길건너 신청이 와도 칸이 굴러갈 목표가 없거나(첨자가 다른 칸을 읽는다) 위쪽 문으로 굴러 일곱째 문 점을 못 본다.

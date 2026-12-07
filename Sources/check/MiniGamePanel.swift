@@ -479,7 +479,9 @@ enum MiniGameSpaceKey {
          // 1:1 길건너 창: 판이 방향키·WASD·스페이스로 뛰는 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 뛸 때 미니게임 모니터가
          // 키를 먼저 삼킨다(CD/SPEC.md §9.5 #17).
          CheckCrossyDuelWindowController.frameAutosaveName,
-         CheckAlkkagiWindowController.frameAutosaveName]
+         CheckAlkkagiWindowController.frameAutosaveName,
+         // 아잉 박치기 축구 창: 판이 방향키 · 스페이스로 도는 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 찰 때 미니게임 모니터가 키를 먼저 삼킨다.
+         CheckBumpSoccerWindowController.frameAutosaveName]
     }
 
     /// 지금 걸려 있는 모니터가 부를 동작. 창 게이트(창 가시성)를 통과했을 때 실행되는 바로 그 클로저다 —
@@ -817,6 +819,7 @@ struct CheckMiniGameWindowView: View {
             onMahjong: { store.openMahjongFromMiniGame() },
             onCrossyDuel: { store.openCrossyDuelFromMiniGame() },
             onAlkkagi: { store.openAlkkagiFromMiniGame() },
+            onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
             clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
         )
     }
@@ -1552,10 +1555,12 @@ struct MiniGameDuelInvites: Equatable {
     var mahjong = false
     var crossyDuel = false
     var alkkagi = false
+    /// 박치기 축구 — 지금은 연습뿐이라 늘 거짓(받은 신청 점은 1:1 갈래가 잇는다).
+    var bumpSoccer = false
 
     /// 새 문의 칸은 **맨 뒤**에 기본값과 함께 붙인다 — 기존 호출(`MiniGameDuelInvites(tetris: true)` 등)이 한 글자도 안 바뀐다.
     init(gomoku: Bool = false, chess: Bool = false, tetris: Bool = false, rummy: Bool = false, reversi: Bool = false,
-         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false) {
+         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, bumpSoccer: Bool = false) {
         self.gomoku = gomoku
         self.chess = chess
         self.tetris = tetris
@@ -1564,6 +1569,7 @@ struct MiniGameDuelInvites: Equatable {
         self.mahjong = mahjong
         self.crossyDuel = crossyDuel
         self.alkkagi = alkkagi
+        self.bumpSoccer = bumpSoccer
     }
 
     @MainActor
@@ -1592,6 +1598,7 @@ extension MiniGameDuelInvites {
         case .mahjong: mahjong
         case .crossyDuel: crossyDuel
         case .alkkagi: alkkagi
+        case .bumpSoccer: bumpSoccer
         }
     }
 
@@ -1716,6 +1723,8 @@ struct MiniGameSidebar: View {
     let onCrossyDuel: () -> Void
     /// 1:1 알까기 문(여덟째).
     let onAlkkagi: () -> Void
+    /// 아잉 박치기 축구 문(아홉째 — 연습은 오프라인에서도 돌아 늘 보인다).
+    let onBumpSoccer: () -> Void
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
 
@@ -1748,6 +1757,7 @@ struct MiniGameSidebar: View {
                     MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }
                     MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }
                     MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
+                    MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
                 }
             }
             .disabled(!doorsOpen)
@@ -1795,6 +1805,8 @@ struct MiniGameSidebarRow: View {
     var opensWindow: Bool = false
     var hasInvite: Bool = false
     var help: String? = nil
+    /// 이름이 글자 칸(약 80pt)보다 길 때 줄여도 되는 하한(1 = 줄이지 않음 · 말줄임). 기본은 1 — 박치기 축구 문('아잉 박치기 축구' 85.5pt)만 낮춘다.
+    var titleMinimumScale: CGFloat = 1
     let action: () -> Void
 
     @Environment(\.isEnabled) private var environmentEnabled
@@ -1811,6 +1823,7 @@ struct MiniGameSidebarRow: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.86))
                     .lineLimit(1)
+                    .minimumScaleFactor(titleMinimumScale)
                 Spacer(minLength: 0)
                 if opensWindow {
                     Image(systemName: "arrow.up.forward.app")
@@ -1987,6 +2000,23 @@ struct MiniGameAlkkagiEntryButton: View {
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: AlkkagiEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
                            hasInvite: hasInvite, help: Self.help, action: action)
+    }
+}
+
+/// 사이드바의 [아잉 박치기 축구] 문(아홉째 — RULES §4.1). 기호는 `soccerball`(앞 문 여덟과 안 겹침), 이름 · 도움말은 박치기 축구 문구 한 곳에서.
+struct MiniGameBumpSoccerEntryButton: View {
+    static let title = BumpSoccerNoticeText.gameName
+    static let help = BumpSoccerPracticeText.sidebarHelp
+    static let icon = "soccerball"
+    /// 이름(13pt 반굵게 85.5pt)이 줄 글자 칸(168 − 여백 15 − 아이콘 30 − 사이 30 − 새 창 표시 13 = 80pt)보다 길다 — 말줄임 대신 최대 10% 줄인다.
+    static let titleMinimumScale: CGFloat = 0.9
+
+    var hasInvite = false
+    let action: () -> Void
+
+    var body: some View {
+        MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
+                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale, action: action)
     }
 }
 

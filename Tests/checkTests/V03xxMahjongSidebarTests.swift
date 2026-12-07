@@ -36,7 +36,7 @@ private enum MSB {
 
     static func sidebar(invites: MiniGameDuelInvites = MiniGameDuelInvites()) -> some View {
         MiniGameSidebar(selected: .flappy, isPlaying: false, isFrozen: false, invites: invites,
-                        onSelect: { _ in }, onGomoku: {}, onChess: {}, onTetrisDuel: {}, onRummy: {}, onReversi: {}, onMahjong: {}, onCrossyDuel: {}, onAlkkagi: {},
+                        onSelect: { _ in }, onGomoku: {}, onChess: {}, onTetrisDuel: {}, onRummy: {}, onReversi: {}, onMahjong: {}, onCrossyDuel: {}, onAlkkagi: {}, onBumpSoccer: {},
                         clipsOverflowInsteadOfScroll: false)
             .frame(width: layout.sidebarWidth, height: windowHeight, alignment: .top)
             .background(CheckTheme.background)
@@ -141,21 +141,21 @@ struct V03xxMahjongSidebarTests {
         #expect(MSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(MSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 1:1 길건너가 일곱째(CD/SPEC.md §9.5 #18) — 마작은 여섯째 그대로다.
-        #expect(MSB.layout.sidebarDuelRows == 8)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
+        #expect(MSB.layout.sidebarDuelRows == 9)
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .bumpSoccer])
         #expect(MiniGameDuelDoor.allCases.firstIndex(of: .mahjong) == 5, "마작이 여섯째 자리가 아니다")
         #expect(MSB.layout.sidebarDuelViewportHeight == 202, "같이 하기 칸은 그대로")
-        #expect(MSB.layout.sidebarDuelRowsHeight == 364, "줄 여덟 = 8×42 + 7×4")
+        #expect(MSB.layout.sidebarDuelRowsHeight == 410, "줄 아홉 = 9×42 + 8×4")
         #expect(MSB.layout.sidebarDuelFadeHeight == 16)
-        #expect(MSB.maxScroll == 178)
+        #expect(MSB.maxScroll == 224)
         let sixthRowTop = MSB.duelRowsTop + 5 * (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing)
         // 마작 초대는 그 줄 바닥이 칸 바닥에 닿을 만큼만 굴린다(70) — 끝까지 내리면 여섯째 문은 흐림 위에 온전히 선다.
         #expect(MSB.mahjongRevealScroll == 70)
         #expect(sixthRowTop - MSB.mahjongRevealScroll + MSB.layout.sidebarRowHeight == MSB.viewportBottom)
         #expect(sixthRowTop - MSB.maxScroll + MSB.layout.sidebarRowHeight <= MSB.viewportBottom - MSB.layout.sidebarDuelFadeHeight,
                 "끝까지 내리면 여섯째 문 바닥이 흐림 위에 선다")
-        // ★ 기준선: 일곱 문일 때의 끝 거리(132)와 갈린다.
-        #expect(MSB.maxScroll - (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing) == 132)
+        // ★ 기준선: 여덟 문일 때의 끝 거리(178)와 갈린다.
+        #expect(MSB.maxScroll - (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing) == 178)
     }
 
     /// 없으면(결과): 칸 안 실제 ScrollView 의 내용이 여섯 줄 + 꼬리가 아니라 끝까지 내려도 여섯째 문(아잉 마작)이 안 보이거나 흐림 밑에 깔린다.

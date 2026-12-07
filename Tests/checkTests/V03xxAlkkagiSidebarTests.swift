@@ -35,7 +35,7 @@ private enum ASB {
     static func sidebar(invites: MiniGameDuelInvites = MiniGameDuelInvites()) -> some View {
         MiniGameSidebar(selected: .flappy, isPlaying: false, isFrozen: false, invites: invites,
                         onSelect: { _ in }, onGomoku: {}, onChess: {}, onTetrisDuel: {}, onRummy: {}, onReversi: {}, onMahjong: {},
-                        onCrossyDuel: {}, onAlkkagi: {}, clipsOverflowInsteadOfScroll: false)
+                        onCrossyDuel: {}, onAlkkagi: {}, onBumpSoccer: {}, clipsOverflowInsteadOfScroll: false)
             .frame(width: layout.sidebarWidth, height: windowHeight, alignment: .top)
             .background(CheckTheme.background)
     }
@@ -119,9 +119,9 @@ struct V03xxAlkkagiSidebarTests {
     /// 이 맥에 없는 기호면 문이 빈 칸으로 그려진다(없는 SF Symbol 은 경고 없이 빈 칸).
     @Test
     func theEighthDoorIsTheOneAlkkagiDoorWithAResolvedIcon() throws {
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
-        #expect(MiniGameDuelDoor.allCases.last == .alkkagi && MiniGameDuelDoor.allCases.count == 8)
-        #expect(ASB.layout.sidebarDuelRows == 8 && ASB.layout.sidebarDuelRowsHeight == 364 && ASB.maxScroll == 178)
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .bumpSoccer])
+        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 9)
+        #expect(ASB.layout.sidebarDuelRows == 9 && ASB.layout.sidebarDuelRowsHeight == 410 && ASB.maxScroll == 224)
         #expect(MiniGameAlkkagiEntryButton.title == AlkkagiText.gameName && MiniGameAlkkagiEntryButton.title == "1:1 알까기")
         #expect(MiniGameAlkkagiEntryButton.help == AlkkagiText.sidebarHelp)
         // 아이콘: 한 출처 · 이 맥에서 실제로 풀린다 · 뒤집기 기호와 겹치지 않는다(DF#3).
@@ -159,7 +159,7 @@ struct V03xxAlkkagiSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(asbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (364 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 여덟 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (410 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 아홉 + 꼬리가 아니다")
         #expect(asbScrolled(scrollView) < 0.5, "신청이 없는데 처음부터 굴러가 있다")
         #expect(ASB.duelTile(7).minY >= ASB.viewportBottom, "여덟째 문이 맨 위에서 이미 칸 안에 있다 — 스크롤할 까닭이 없다")
         func deliver(_ invites: MiniGameDuelInvites) {
@@ -174,11 +174,12 @@ struct V03xxAlkkagiSidebarTests {
         #expect(abs(asbScrolled(scrollView) - ASB.revealScroll(6)) < 0.5,
                 "길건너 신청이 일곱째 줄까지(\(ASB.revealScroll(6)))가 아니라 \(asbScrolled(scrollView)) 굴렀다")
         deliver(MiniGameDuelInvites(gomoku: true, crossyDuel: true, alkkagi: true))
-        #expect(abs(asbScrolled(scrollView) - ASB.maxScroll) < 0.5,
-                "1:1 알까기 신청이 꼬리까지(\(ASB.maxScroll)) 굴러가지 않았다(\(asbScrolled(scrollView)))")
+        // 박치기 축구 문(아홉째)이 뒤에 붙어 알까기는 이제 마지막 문이 아니다 — 꼬리가 아니라 여덟째 줄 바닥까지만 굴린다.
+        #expect(abs(asbScrolled(scrollView) - ASB.revealScroll(7)) < 0.5,
+                "1:1 알까기 신청이 여덟째 줄까지(\(ASB.revealScroll(7))) 굴러가지 않았다(\(asbScrolled(scrollView)))")
         let lit = try asbHostBitmap(host)
-        let eighth = ASB.duelTile(7, scrolled: ASB.maxScroll).insetBy(dx: -6, dy: -6)
-        let seventh = ASB.duelTile(6, scrolled: ASB.maxScroll).insetBy(dx: -6, dy: -6)
+        let eighth = ASB.duelTile(7, scrolled: ASB.revealScroll(7)).insetBy(dx: -6, dy: -6)
+        let seventh = ASB.duelTile(6, scrolled: ASB.revealScroll(7)).insetBy(dx: -6, dy: -6)
         #expect(eighth.maxY <= ASB.viewportBottom, "여덟째 문 자리가 칸 밖이다")
         let litEighth = asbInk(lit, in: eighth, asbRed)
         print("[사이드바] 여덟째 문 점 \(litEighth)px")

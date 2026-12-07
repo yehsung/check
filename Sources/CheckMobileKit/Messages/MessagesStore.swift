@@ -90,6 +90,15 @@ package final class MessagesStore {
     /// 날아가던 응답을 버리는 순번(비우기 · 상대 바꾸기 · 로그아웃이 올린다).
     @ObservationIgnored package internal(set) var olderRequestToken = 0
 
+    // MARK: 30일 대화 목록(폰 1.0.23 — `message_threads` · `MessagesStoreRecentThreads.swift`)
+
+    /// 상대별 30일 안 마지막 글(서버 순서 — 최신 먼저). **목록 줄만** 더한다 — 점 · 배지 · 읽음 처리에 안 들어간다.
+    package internal(set) var recentThreads: [MessagesRecentThread] = []
+    /// nil 모름 · false 함수 없는 서버(로그인이 바뀌기 전까지 안 묻는다) · true.
+    package internal(set) var recentThreadsAvailable: Bool?
+    @ObservationIgnored var recentThreadsFetchedAt: Date?
+    @ObservationIgnored var recentThreadsInFlight = false
+
     // MARK: 메시지 사진(폰 1.0.19 — 맥 0.3.86 `WorkTimerStoreMessagePhotos` 의 폰 짝 · `MessagesStorePhotos.swift`)
 
     /// 상대별 사진 칸 표(메시지 id → 사진 · 설명). 24시간 머리는 사진 칸이 없어 따로 배우고 **그릴 때만** 얹는다.
@@ -137,6 +146,10 @@ package final class MessagesStore {
     package internal(set) var isSendingReport = false
     /// 신고 시트 안 한 줄(실패 이유). 성공하면 시트가 닫히므로 남지 않는다.
     package internal(set) var reportNotice: String?
+    /// 〔1.0.20 · SF-06〕 그룹 확성기 [그룹에서 내리기]가 날아가는 줄(겹쳐 누르기 잠금).
+    package internal(set) var hidingGroupMegaphoneID: String?
+    /// 이 서버에 `team_megaphone_hide` 가 없다고 들었다 — 이 실행 동안 [그룹에서 내리기]를 숨긴다(맥과 같다).
+    package internal(set) var groupMegaphoneHideUnavailable = false
 
     // MARK: 화면 · 입력
 
@@ -209,6 +222,8 @@ package final class MessagesStore {
         registrations.append(context.onMessageRead { [weak self] in self?.realtimeMessageRead() })
         // 보낸 직후 내 화면에 "이렇게 떴어요" 배너 한 번(계약 C2 — 서버 fan-out 에 나는 없으니 중복이 아니다).
         megaphone.onSent = { [weak self] body, megaphoneID in self?.presentOwnMegaphone(body: body, megaphoneID: megaphoneID) }
+        // 〔1.0.20〕 group 모드에서 든 그룹이 없으면 보낼 곳이 없다 — 두 단계(보내기 · 확인)가 같은 문으로 막는다(맥 `megaphoneSendBlockedReason`).
+        megaphone.sendBlockedReason = { [weak self] in self?.megaphoneSendBlockedReason }
     }
 
     // MARK: - 자리 API
@@ -259,6 +274,7 @@ package final class MessagesStore {
         megaphoneFeed.reset()
         clearOlderMessages()
         olderAvailable = nil
+        resetRecentThreads()
         resetPhotoState()
         hiddenBlockedPeerIDs = []
         blockedPeople = []
@@ -273,6 +289,8 @@ package final class MessagesStore {
         blockedListNotice = nil
         isSendingReport = false
         reportNotice = nil
+        hidingGroupMegaphoneID = nil
+        groupMegaphoneHideUnavailable = false
         isListVisible = false
         openConversationPeerID = nil
         drafts = [:]
@@ -404,6 +422,8 @@ package final class MessagesStore {
             unreadCounts: unreadCountsByPeer,
             workingPeerIDs: MessagesSortRules.workingPeerIDs(board),
             workKnown: board.isKnown,
+            // 30일 줄(1.0.23) — 24시간 머리 · 찌르기에 없는 상대만(차단 숨김은 뺀 값).
+            recent: recentThreadExtras,
             now: now
         )
     }
@@ -457,6 +477,7 @@ package final class MessagesStore {
     package func peerName(for peerID: String) -> String? {
         if let thread = thread(for: peerID) { return thread.peerName }
         if let poke = visiblePokeLog.last(where: { $0.peerUserID == peerID }) { return poke.peerName }
+        if let recent = recentThread(for: peerID) { return recent.peerName }
         return directory.first { $0.userID == peerID }?.name
     }
 
@@ -470,6 +491,7 @@ package final class MessagesStore {
     package func peerAvatarURL(for peerID: String) -> URL? {
         if let url = thread(for: peerID)?.peerAvatarURL { return url }
         if let url = visiblePokeLog.last(where: { $0.peerUserID == peerID })?.peerAvatarURL { return url }
+        if let url = recentThread(for: peerID)?.peerAvatarURL { return url }
         return directory.first { $0.userID == peerID }?.avatarURL
     }
 
@@ -514,7 +536,35 @@ package final class MessagesStore {
     ///
     /// 대화 머리처럼 이름을 알 때만 판을 계산하는 자리(`MessagesConversationView` 의 `board`)에 기대지 않는다 — 이름을 모르는 대화에서도 잠금은 같아야 한다.
     package func focusBlock(for peerID: String) -> MessagesFocusBlock? {
-        MessagesFocusRules.block(myFocus: myFocusMode, peerFocused: isPeerFocused(peerID))
+        if let focus = MessagesFocusRules.block(myFocus: myFocusMode, peerFocused: isPeerFocused(peerID)) { return focus }
+        return readOnlyBlock(for: peerID)
+    }
+
+    /// 〔1.0.20 · 계약 §13-7 · 맥 `messagePeerReadOnlyBlock` 과 같은 규칙〕 이 상대와의 1:1 이 읽기만인가 — 이력에서 **서버가 칸을 실어 준
+    /// 가장 최근 줄**이 정한다. 칸이 없는 줄(옛 서버 · 방금 보낸 줄)은 건너뛰고, 그런 줄뿐이면 nil(보낼 수 있음 — legacy 화면 그대로).
+    /// 같은 문(입력칸 [보내기] · 이모티콘 · 사진 · 스토어 가드) · 같은 사유 줄을 쓰려고 집중 막힘과 한 함수로 돌려준다.
+    /// 〔0966faf9〕 찌르기 기록 줄도 같이 본다 — 상대의 마지막 줄이 찌르기이거나 찌르기만 오간 대화에서 읽기만 · 탈퇴를 놓치지 않게
+    /// (맥 `messagePeerReadOnlyBlock` · 안드로이드 `MessagesReachRules.latestCanSend` 와 같은 규칙, 같은 시각이면 메시지 줄).
+    package func readOnlyBlock(for peerID: String) -> MessagesFocusBlock? {
+        guard !peerID.isEmpty else { return nil }
+        let message = history.last(where: { $0.peerUserID == peerID && ($0.canSend != nil || $0.peerDeleted != nil) })
+        let poke = pokeLog
+            .filter { $0.peerUserID == peerID && ($0.canSend != nil || $0.peerDeleted != nil) }
+            .max(by: { $0.createdAt < $1.createdAt })
+        let canSend: Bool?
+        let peerDeleted: Bool?
+        if let poke, message.map({ poke.createdAt > $0.createdAt }) ?? true {
+            (canSend, peerDeleted) = (poke.canSend, poke.peerDeleted)
+        } else if let message {
+            (canSend, peerDeleted) = (message.canSend, message.peerDeleted)
+        } else if let recent = recentThread(for: peerID) {
+            // 머리에 줄이 없는 30일 대화(1.0.23) — 서버 대화 목록이 실어 준 마지막 사실.
+            (canSend, peerDeleted) = (recent.canSend, recent.peerDeleted)
+        } else {
+            return nil
+        }
+        if peerDeleted == true { return .peerDeleted }
+        return canSend == false ? .readOnly : nil
     }
 
     /// 그 사람이 집중 중인가 — 사람 목록 둘(새 대화 시트 · 지금 탭 1분 주기)을 판(`presenceBoard`)과 **같은 겹치기**로 읽는다
@@ -681,6 +731,8 @@ package final class MessagesStore {
         if thread(for: peerID) == nil, !directoryLoaded {
             loadDirectory()
         }
+        // 〔1.0.23〕 최근 글을 한 쪽만큼 먼저 — 24시간 머리가 한 쪽(50)보다 적으면 지난 쪽 첫 쪽을 받는다(30일 목록 줄로만 아는 상대 포함).
+        loadOlderOnOpenIfShort(peerID: peerID)
     }
 
     package func conversationDidDisappear(token: UUID) {
@@ -1009,6 +1061,7 @@ package final class MessagesStore {
                 runtime.historyStaleSerial = nil
             }
             let previousIDs = Set(history.map(\.id))
+            let previousHead = history
             let sorted = loaded.entries.sortedForMessageHistory(serverOrder: loaded.hasReadReceipts ? loaded.serverOrder : nil)
             // 24시간 머리가 미끄러졌으면 지난 쪽을 받은 상대의 빠진 옛 줄을 지난 쪽 끝으로 옮긴다(대화 가운데가 비지 않게 — 1.0.19).
             carryOlderMessagesAcrossHeadSlide(previousHead: threads.flatMap(\.messages), nextHead: sorted)
@@ -1036,6 +1089,8 @@ package final class MessagesStore {
             evaluateReadMarking()
             // 📢 로 시작하는데 확성기인지 아직 모르는 받은 줄 — refresh 한 번 뒤 판정(계약 C3 경합).
             verifyMegaphoneRows()
+            // 30일 대화 목록(1.0.23 ⑤) — 처음 · 간격이 지났을 때 · 머리에서 상대가 통째로 빠졌을 때.
+            refreshRecentThreadsIfDue(headLostPeer: MessagesRecentThreadRules.headLostPeer(previous: previousHead, next: sorted))
         } catch {
             guard generation == context.generation else { return }
             if case .cancelled = AuthErrorRules.classify(error) { return }

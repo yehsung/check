@@ -10,6 +10,8 @@ import SwiftUI
 /// 예전엔 "가입은 맥 앱에서 해요 / 재설정은 맥 앱에서" 두 줄이었다 — 맥이 없는 사용자(앱스토어)가 생긴다(SPEC 작업 B).
 struct MobileLoginView: View {
     let session: MobileSessionStore
+    /// 구글 · 애플 로그인(1.0.20). 문(`session.socialLoginOpen`)이 열렸을 때만 단추가 선다.
+    var social: MobileSocialSignInStore? = nil
     /// 데모 라우트(`signup` · `reset`)로 바로 열 아래 화면. 실제 실행은 nil.
     var initialRoute: MobileAuthRoute? = nil
 
@@ -42,8 +44,13 @@ struct MobileLoginView: View {
     @ViewBuilder
     private func destination(_ route: MobileAuthRoute) -> some View {
         switch route {
-        case .signUp(let createTeam):
-            MobileSignUpView(session: session, createTeam: createTeam)
+        case .signUp:
+            if let social, session.socialLoginOpen {
+                // 켜는 날부터 새 가입은 구글 · 애플로만(계약 §13-5). 이메일은 기존 계정 로그인만 남는다.
+                MobileSocialSignUpView(social: social)
+            } else {
+                MobileSignUpView(session: session)
+            }
         case .signUpConfirm(let email):
             // 미확인 계정의 출구 — 가입 화면을 코드 단계로 연다(들어가면서 코드를 다시 보낸다).
             MobileSignUpView(session: session, confirmEmail: email)
@@ -56,11 +63,24 @@ struct MobileLoginView: View {
     private var loginScreen: some View {
         MobileCenteredScreen {
             VStack(spacing: 0) {
+                // 〔1.0.20 · 명세 10〕 로그아웃 상태에서 초대 링크를 열었다 — 로그인 · 가입하면 그 초대로 이어진다.
+                if let invite = session.signedOutInvite {
+                    MobileInviteBanner(text: invite.bannerText, badgeName: invite.badgeName, photoURL: invite.photoURL)
+                        .padding(.bottom, MobileTheme.space4)
+                }
                 MobileBrandHeader(
                     mood: .working,
                     title: CheckMobileIdentifiers.appDisplayName,
                     message: "맥·PC의 aing-check 와 같은 계정으로 로그인해요"
                 )
+
+                if let social, session.socialLoginOpen {
+                    // 명세 14-1: [애플로 계속하기] · [구글로 계속하기] · "또는 이메일로" · 이메일 로그인.
+                    MobileSocialButtons(social: social)
+                        .padding(.top, MobileTheme.space6)
+                    MobileEmailDivider()
+                        .padding(.top, MobileTheme.space4)
+                }
 
                 InsetGroup {
                     GroupRow(divider: .inset(MobileTheme.cardPadding + iconWidth + MobileTheme.space3), minHeight: MobileLoginMetrics.rowHeight) {
@@ -163,6 +183,11 @@ struct MobileLoginView: View {
 struct MobileUpdateRequiredView: View {
     let minBuild: Int
     let currentBuild: Int
+    /// 〔1.0.20〕 서버 문지기가 거절했을 때(426)의 서버 문구 — 있으면 본문을 그대로 바꾼다(명세 15). nil 이면 지금 글.
+    var serverMessage: String? = nil
+    var isRechecking = false
+    /// [다시 확인] — 되돌리기로 풀렸을 때를 위해(명세 15 ◇). nil 이면 단추를 그리지 않는다.
+    var onRecheck: (() -> Void)? = nil
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -171,14 +196,18 @@ struct MobileUpdateRequiredView: View {
                 MobileBrandHeader(
                     mood: .off,
                     title: MobileSessionText.updateTitle,
-                    message: MobileSessionText.updateBody
+                    message: serverMessage ?? MobileSessionText.updateBody
                 )
                 InsetGroup {
-                    GroupRow(divider: .inset(MobileTheme.cardPadding)) {
+                    // 필요한 빌드를 알 때만(서버가 거절만 하고 최소 빌드를 안 줬으면 지금 빌드 한 줄).
+                    let knowsMinimum = minBuild > currentBuild
+                    GroupRow(divider: knowsMinimum ? .inset(MobileTheme.cardPadding) : .none) {
                         buildRow("지금 빌드", value: "\(currentBuild)")
                     }
-                    GroupRow(divider: .none) {
-                        buildRow("필요한 빌드", value: "\(minBuild) 이상")
+                    if knowsMinimum {
+                        GroupRow(divider: .none) {
+                            buildRow("필요한 빌드", value: "\(minBuild) 이상")
+                        }
                     }
                 }
                 .padding(.top, MobileTheme.space6)
@@ -186,6 +215,10 @@ struct MobileUpdateRequiredView: View {
                     openURL(MobileSessionText.appStoreURL)
                 }
                 .padding(.top, MobileTheme.space4)
+                if let onRecheck {
+                    AingButton(MobileSessionText.updateRecheck, kind: .plain, size: .md, isBusy: isRechecking, action: onRecheck)
+                        .padding(.top, MobileTheme.space2)
+                }
             }
         } footer: {
             EmptyView()
@@ -381,6 +414,40 @@ struct MobileLaunchingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MobileTheme.background.ignoresSafeArea())
+    }
+}
+#endif
+
+#if os(iOS)
+/// 로그인 화면 위 초대 띠(명세 10). 누르는 곳은 없다 — 로그인 · 가입하면 앱이 그 초대 시트로 이어 간다.
+struct MobileInviteBanner: View {
+    let text: String
+    /// 〔그룹 사진 1.0.23 · 계약 §8-3-6〕 사진이 있는 띠만 값이 있다(`MobileSignedOutInvite.badgeName`) — 그때 봉투 자리에 그룹 표지.
+    var badgeName: String? = nil
+    var photoURL: URL? = nil
+
+    var body: some View {
+        // 표지 갈래는 가운데 정렬 — 기준선 정렬이면 글자 없는 28pt 네모의 바닥이 첫 줄 기준선에 붙어 위로 솟는다.
+        HStack(alignment: badgeName == nil ? .firstTextBaseline : .center, spacing: 8) {
+            if let badgeName {
+                // 띠는 .combine 이고 글자에 이미 이름이 있다 — 표지는 숨긴다(계약 §8-3-5).
+                GroupBadgeIcon(name: badgeName, url: photoURL, size: 28).accessibilityHidden(true)
+            } else {
+                Image(systemName: "envelope.open")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(MobileTheme.accent)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(MobileTheme.label)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, MobileTheme.cardPadding)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous).fill(MobileTheme.accentTint))
+        .accessibilityElement(children: .combine)
     }
 }
 #endif

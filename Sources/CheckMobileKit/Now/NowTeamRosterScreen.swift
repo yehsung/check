@@ -10,13 +10,23 @@ import SwiftUI
 /// 서버는 기존 60초 주기와 당겨서 새로고침만 부른다.
 struct NowTeamRosterScreen: View {
     let store: NowStore
+    /// 〔1.0.23〕 줄을 눌러 연 사람 프로필(그룹 화면 문이 열렸을 때만).
+    @State private var profile: PersonProfileKey?
 
     var body: some View {
         TimelineView(.everyMinute) { _ in
             list(now: store.context.clock.now())
         }
-        .navigationTitle(NowText.ourTeam)
+        .navigationTitle(store.worded(NowText.ourTeam))
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $profile) { key in
+            if let groups = store.context.links.groups {
+                GroupPersonSheet(groups: groups, key: key, messages: store.context.links.messages, router: store.context.router,
+                                 now: { store.context.clock.now() })
+            }
+        }
+        // 프로필에서 신고하면 프로필이 닫히고 '신고를 받았어요'가 이 화면에 뜬다(덧붙임 4).
+        .groupToast(store.context.links.groups)
     }
 
     private func list(now: Date) -> some View {
@@ -33,7 +43,7 @@ struct NowTeamRosterScreen: View {
                     Section { LoadingRow().cardSegmentRow(.single) }
                 case .failed:
                     Section {
-                        LoadFailureRow(NowText.teamRosterUnavailable, isRetrying: store.isRefreshing) { store.refresh() }
+                        LoadFailureRow(store.worded(NowText.teamRosterUnavailable), isRetrying: store.isRefreshing) { store.refresh() }
                             .cardSegmentRow(.single)
                     }
                 case .loaded:
@@ -70,7 +80,7 @@ struct NowTeamRosterScreen: View {
         let roster = store.teamRoster(now: now) ?? NowTeamRoster(working: [], resting: [])
         if roster.isEmpty {
             Section {
-                Text(NowText.teamRosterEmpty)
+                Text(store.worded(NowText.teamRosterEmpty))
                     .font(.subheadline)
                     .foregroundStyle(MobileTheme.label2)
                     .cardSegmentRow(.single)
@@ -88,6 +98,7 @@ struct NowTeamRosterScreen: View {
             Section {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { offset, row in
                     NowTeamRosterRowView(row: row, now: now)
+                        .profileTap(profileAction(row))
                         .cardSegmentRow(.of(index: offset, count: rows.count), dividerLeading: NowWorkingGroup.dividerLeading)
                 }
             } header: {
@@ -95,10 +106,18 @@ struct NowTeamRosterScreen: View {
             }
         }
     }
+
+    /// 줄 → 사람 프로필(연 그룹 = 고른 그룹). 문이 닫혀 있으면 nil — 지금처럼 읽기만 한다.
+    private func profileAction(_ row: NowTeamRosterRow) -> (() -> Void)? {
+        guard let groups = store.context.links.groups, groups.isVisible else { return nil }
+        let groupID = groups.selectedID
+        return { profile = PersonProfileKey(userID: row.id, fallbackName: row.name, groupID: groupID, origin: .roster, isMe: row.isMe) }
+    }
 }
 
 /// 명단 한 줄: 얼굴(근무 초록 · 끊김 앰버 · 쉬면 점 없음) · 이름 뒤 센터 · '나' · 오른쪽 주간 누적 / 상태메시지 · 경과(또는 끊김) / 목표 막대.
-/// 읽기 전용이다 — 맥 팀 카드처럼 말 거는 입구가 없다(차단한 사람의 얼굴을 눌러 대화가 열리는 길도 그래서 없다).
+/// 이 화면에는 말 거는 입구가 없다 — 〔1.0.23〕 줄을 누르면 사람 프로필이 뜨고, 대화는 프로필의 [메시지 보내기]로만 간다.
+/// 차단한 사람은 프로필이 '차단한 사람' 모양(메시지 단추 없음)으로 거른다.
 struct NowTeamRosterRowView: View {
     let row: NowTeamRosterRow
     let now: Date

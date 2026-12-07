@@ -221,13 +221,16 @@ struct GamesRummyRoomView: View {
         let primary: Color = onFelt ? .white : MobileTheme.label
         let secondary: Color = onFelt ? .white.opacity(0.82) : MobileTheme.label2
         return VStack(spacing: 3) {
-            HStack(spacing: 4) {
-                RubyIcon(size: 17, scalesWithText: !onFelt)
-                Text(GamesRummyText.potTotal(stake: stake, players: players))
-                    .font(.title3.weight(.heavy))
-                    .monospacedDigit()
-                    .foregroundStyle(primary)
+            if stake > 0 {
+                HStack(spacing: 4) {
+                    RubyIcon(size: 17, scalesWithText: !onFelt)
+                    Text(GamesRummyText.potTotal(stake: stake, players: players))
+                        .font(.title3.weight(.heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(primary)
+                }
             }
+            // 판돈 없는 판(0)은 상금 숫자 · 분배 없이 "판돈 없이" 한 줄(그룹 개편 DU-04).
             Text(GamesRummyText.potFormula(stake: stake, players: players))
                 .font(.caption2.weight(.semibold))
                 .monospacedDigit()

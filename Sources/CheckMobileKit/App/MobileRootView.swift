@@ -25,6 +25,9 @@ public struct MobileRootView: View {
             .onAppear {
                 // 화면 모드는 앱 델리게이트가 창이 생기기 전에 걸었다 — 여기서 한 번 더(앱 타깃이 빠뜨려도 첫 화면에서 걸린다).
                 model.installAppearance()
+                // 구글 로그인 브라우저 창(시스템 시트 — 사람이 단추를 눌렀을 때만 뜬다).
+                if model.social.web == nil { model.social.web = MobileWebAuthenticator() }
+                if model.social.apple == nil { model.social.apple = MobileAppleAuthorizer() }
                 model.start()
                 applyScenePhase(scenePhase)
             }
@@ -56,12 +59,21 @@ public struct MobileRootView: View {
         case .launching:
             MobileLaunchingView()
         case .needsUpdate(let minBuild):
-            MobileUpdateRequiredView(minBuild: minBuild, currentBuild: model.session.appInfo.build)
+            MobileUpdateRequiredView(minBuild: minBuild, currentBuild: model.session.appInfo.build,
+                                     serverMessage: model.session.updateMessage,
+                                     isRechecking: model.session.isRecheckingServerGate) {
+                model.session.recheckServerGate(.manual)
+            }
         case .signedOut:
             // w16: 데모 라우트 `signup` · `signup/create` · `reset` 은 로그인 아래 화면을 바로 연다(앱스토어 스크린샷). 실제 실행은 nil.
-            MobileLoginView(session: model.session, initialRoute: MobileAuthRoute.demo(model.environment.demoRoute))
+            MobileLoginView(session: model.session, social: model.social, initialRoute: MobileAuthRoute.demo(model.environment.demoRoute))
         case .signedIn:
-            MobileTabsView(model: model)
+            if model.profileCompletion.needsProfile {
+                // 소셜 첫 로그인 — 별명 · 나이 · 약관을 정하기 전엔 탭을 열지 않는다(명세 14-3).
+                MobileProfileCompletionView(store: model.profileCompletion)
+            } else {
+                MobileTabsView(model: model)
+            }
         }
     }
 
@@ -135,6 +147,11 @@ struct MobileTabsView: View {
         .sheet(item: cakeGiftSheet) { item in
             MeCakeGiftSheetView(store: model.me, item: item)
         }
+        // 1.0.20 나이 · 약관 한 번 확인(SF-09) — 그룹 모드에서만(값이 들어오는 조건) · 대결 중이면 판이 끝난 뒤로 미룬다(세 기기 같은 규칙,
+        // `GroupConsentRules.shouldPresent`). 닫을 수 없는 전체 화면이라 set 은 받지 않는다.
+        .fullScreenCover(isPresented: consentCover) {
+            GroupConsentScreen(groups: model.groups, me: model.me)
+        }
         // 대국·관전 화면을 떠나 **다른 탭으로** 갔다 — 미뤄 둔 축하 시트의 다음 기회다(요청 없음). 게임 탭 안의 이동(화면이 잠깐
         // 내려갔다 서는 것 포함)은 기다린다 — 그건 판을 떠난 것이 아니다.
         .onChange(of: model.games.isAnyMatchScreenVisible) { _, visible in
@@ -149,6 +166,21 @@ struct MobileTabsView: View {
             guard !Task.isCancelled, model.me.cakeGiftSheet != nil, !model.me.cakeGiftSheetOnScreen else { return }
             model.me.dismissCakeGiftSheet()
         }
+    }
+
+    /// 나이 · 약관 확인 덮개 바인딩. 판이 흐르는 동안(대결 화면 · 화면 꺼짐 방지가 걸린 판)은 세우지 않고, 판이 끝나면 다시 계산돼 선다.
+    private var consentCover: Binding<Bool> {
+        Binding(
+            get: {
+                GroupConsentRules.shouldPresent(
+                    pending: model.groups.consent != nil,
+                    onScreen: model.groups.consentOnScreen,
+                    matchScreenVisible: model.games.isAnyMatchScreenVisible,
+                    liveMatch: model.games.wantsIdleTimerDisabled
+                )
+            },
+            set: { _ in }
+        )
     }
 
     /// 축하 시트 바인딩. **아직 화면에 서기 전에만** 알림 설명 시트(UIKit — `PushNotificationCenterAdapter`)와 대국·관전 화면을 피한다 —

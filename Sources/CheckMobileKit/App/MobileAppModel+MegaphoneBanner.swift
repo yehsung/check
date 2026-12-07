@@ -9,7 +9,11 @@ extension MobileAppModel {
     /// 지금 배너를 미뤄야 하는가 — 시트·풀스크린 커버 · 오목·체스·테트리스 화면 · 아잉 큐브 · 미니게임 판 진행 중.
     /// 스토어의 `isBannerDeferred` 가 이 값을 본다(앱 모델 init 이 건다).
     package var isMegaphoneBannerDeferred: Bool {
-        MegaphoneBannerPhoneRules.isDeferred(
+        #if DEBUG
+        // 캡처 전용(`-AingCheckDemoQuietBanner YES`) — 데모 확성기 배너가 저절로 닫히지 않아 그룹 화면 위를 가린다.
+        if context.isDemo, MobileDemoGroups.quietBanner() { return true }
+        #endif
+        return MegaphoneBannerPhoneRules.isDeferred(
             modalPresented: megaphoneModalProbe(),
             matchScreenVisible: games.isAnyMatchScreenVisible,
             miniGameRoundPlaying: games.miniGames.controller?.isPlaying ?? false

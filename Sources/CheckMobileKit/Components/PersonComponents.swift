@@ -33,16 +33,22 @@ package struct AppUserAvatarFace: View {
     private let name: String
     private let colorSeed: String
     private let size: CGFloat
+    /// 〔1.0.22〕 사진을 캐시로 그린다(`MobileAvatarPhotoCache` — 같은 얼굴이 줄마다 나오는 그룹 대화방). 기본은 지금처럼 `AsyncImage`.
+    private let cachesPhoto: Bool
 
-    package init(avatar: AppUserAvatar, name: String, colorSeed: String? = nil, size: CGFloat) {
+    package init(avatar: AppUserAvatar, name: String, colorSeed: String? = nil, size: CGFloat, cachesPhoto: Bool = false) {
         self.avatar = avatar
         self.name = name
         self.colorSeed = colorSeed ?? name
         self.size = size
+        self.cachesPhoto = cachesPhoto
     }
 
     package var body: some View {
-        if case .photo(let url, _) = avatar {
+        if case .photo(let url, _) = avatar, cachesPhoto {
+            // 받기 전 · 못 받으면 이니셜이 아니라 그 사람의 캐릭터(모르면 이니셜) — 아래 `AsyncImage` 갈래와 같은 대체 그림.
+            MobileCachedAvatarPhoto(url: url) { still(avatar.afterPhotoFailure) }
+        } else if case .photo(let url, _) = avatar {
             AsyncImage(url: url, transaction: Transaction(animation: nil)) { phase in
                 if case .success(let image) = phase {
                     image.resizable().scaledToFill()
@@ -146,6 +152,7 @@ package struct PersonAvatar: View {
     private let baseSize: CGFloat
     private let ringColor: Color
     private let scalesWithText: Bool
+    private let cachesPhoto: Bool
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
     @Environment(\.appUserCharacters) private var characters
 
@@ -158,7 +165,8 @@ package struct PersonAvatar: View {
         size: CGFloat = 32,
         ringColor: Color = MobileTheme.surface,
         scalesWithText: Bool = true,
-        characterHint: String? = nil
+        characterHint: String? = nil,
+        cachesPhoto: Bool = false
     ) {
         self.name = name
         self.colorSeed = colorSeed ?? name
@@ -169,6 +177,7 @@ package struct PersonAvatar: View {
         self.baseSize = size
         self.ringColor = ringColor
         self.scalesWithText = scalesWithText
+        self.cachesPhoto = cachesPhoto
     }
 
     private var size: CGFloat {
@@ -178,7 +187,8 @@ package struct PersonAvatar: View {
     package var body: some View {
         let size = self.size
         ZStack(alignment: .bottomTrailing) {
-            AppUserAvatarFace(avatar: characters.avatar(for: userID, photoURL: url, characterHint: characterHint), name: name, colorSeed: colorSeed, size: size)
+            AppUserAvatarFace(avatar: characters.avatar(for: userID, photoURL: url, characterHint: characterHint), name: name, colorSeed: colorSeed, size: size,
+                              cachesPhoto: cachesPhoto)
                 .frame(width: size, height: size)
                 .clipShape(Circle())
             if let status, status != .off {

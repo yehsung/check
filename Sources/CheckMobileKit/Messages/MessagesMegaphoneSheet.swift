@@ -24,7 +24,20 @@ struct MessagesMegaphoneSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.space3) {
-                    Text(MegaphoneText.explainer)
+                    // 〔1.0.20〕 group 모드 · 그룹 둘 이상: 보낼 그룹 칩(명세 11-5 — 하나면 그 그룹, 없으면 보낼 곳 없음 한 줄).
+                    if store.showsMegaphoneGroupPicker {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(store.megaphoneGroupChoices) { group in
+                                    GroupChip(title: group.name, count: nil, isSelected: group.id == mega.selectedTeamID) {
+                                        store.selectMegaphoneGroup(group.id)
+                                    }
+                                }
+                            }
+                        }
+                        .scrollClipDisabled()
+                    }
+                    Text(store.megaphoneExplainerText)
                         .font(.subheadline)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -73,9 +86,13 @@ struct MessagesMegaphoneSheet: View {
             }
             .sheetCloseButton { dismiss() }
         }
-        .onAppear { mega.open() }
-        // 작성기를 여는 순간(다음 자연스러운 진입) — 닫혔던 '지난 확성기' 문을 모름으로 되돌린다. 요청은 없다(코어 `rearm`).
-        .onAppear { store.megaphoneFeed.rearm() }
+        .onAppear {
+            // 〔1.0.20〕 보낼 그룹을 모드에 맞춘 뒤 연다 — open 이 읽는 정보(`megaphone_info`)가 그 그룹 값이어야 한다.
+            store.syncMegaphoneTeamForMode()
+            mega.open()
+            // 작성기를 여는 순간(다음 자연스러운 진입) — 닫혔던 '지난 확성기' 문을 모름으로 되돌린다. 요청은 없다(코어 `rearm`).
+            store.megaphoneFeed.rearm()
+        }
         .onDisappear { mega.close() }
     }
 
@@ -92,7 +109,7 @@ struct MessagesMegaphoneSheet: View {
             .frame(height: max(editorHeight, 96))
             .disabled(mega.isSending)
             if mega.draft.isEmpty && !isComposing {
-                Text(MegaphoneText.placeholder)
+                Text(store.megaphonePlaceholderText)
                     .font(.body)
                     .foregroundStyle(MobileTheme.label3Text)
                     .padding(.horizontal, MessagesComposerTextView.horizontalInset + 5)
@@ -134,7 +151,7 @@ struct MessagesMegaphoneSheet: View {
                 commitThen { mega.requestSend() }
             }
             // 조합 중이면 켠다(누르면 확정한 뒤 판정한다 — 대화 입력줄과 같은 규칙).
-            .disabled(!(isComposing || mega.canRequestSend))
+            .disabled(store.megaphoneBlockedForPersonal || !(isComposing || mega.canRequestSend))
         }
     }
 

@@ -4,9 +4,10 @@ import SwiftUI
 /// 계정 삭제 시트(앱스토어 5.1.1(v) — 앱 안에서 계정을 지울 수 있어야 한다).
 ///
 /// 위에서 아래로: 머리(✕ · 제목) → 무엇이 지워지는지 한 줄 + 목록 → 되돌릴 수 없음(경고 안내) → 제보는 익명으로 남는다는 한 줄 →
-/// 비밀번호 재입력 → 실패 문구 → [영구 삭제](파괴적 색 · `role: .destructive`). **삭제를 부르는 곳은 이 파일뿐이고, 이 파일 안에서도
+/// 비밀번호 재입력(구글 · 애플로만 든 계정은 '그 공급자로 다시 로그인' 한 줄 — 1.0.20) → 실패 문구 → [영구 삭제](파괴적 색 · `role: .destructive`). **삭제를 부르는 곳은 이 파일뿐이고, 이 파일 안에서도
 /// 버튼 하나뿐이다**(소스 계약 — 키보드 제출 키는 삭제를 부르지 않는다). 설정 화면은 시트만 연다. 도는 중에는 ✕ 를 잠그고 쓸어내려
-/// 닫지 못하게 한다(닫힌 뒤 성공하면 사용자가 왜 로그인 화면인지 모른다).
+/// 닫지 못하게 한다(닫힌 뒤 성공하면 사용자가 왜 로그인 화면인지 모른다). 단 구글 · 애플 다시 확인 창이 떠 있는 동안(서버에 아직 아무것도
+/// 안 보냄)은 ✕ 를 풀어 두고, 누르면 그 창을 닫고 지우지 않는다(1.0.20 · 권고안 ③).
 ///
 /// 불투명 시트(`presentationBackground(surface)`)인 이유는 기권 확인(`AingConfirmSheet`)과 같다 — 알림창은 재질이 뒤 색을 빨아들여
 /// 빨간 글자의 대비가 무너지고 시스템 빨강은 토큰 밖이다. `.large` 하나인 이유: 키보드가 올라오면 중간 높이에서는 버튼이 가려진다.
@@ -21,7 +22,7 @@ struct MeAccountDeletionSheet: View {
         @Bindable var store = store
         VStack(spacing: 0) {
             SheetHeader(MeText.deleteAccountTitle, onClose: close)
-                .disabled(store.isDeletingAccount)
+                .disabled(store.accountDeletionLocksClose)
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                     Text(MeText.deleteAccountLede)
@@ -57,12 +58,17 @@ struct MeAccountDeletionSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
 
-                    passwordField
-                    Text(MeText.deleteAccountPasswordHelp)
-                        .font(.footnote)
-                        .foregroundStyle(MobileTheme.label2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                    if let socialHelp = store.accountDeletionSocialHelp {
+                        // 〔1.0.20〕 구글 · 애플로만 든 계정 — 비밀번호가 없다. [영구 삭제] 가 그 공급자 로그인 창을 연다.
+                        socialReauthRow(socialHelp)
+                    } else {
+                        passwordField
+                        Text(MeText.deleteAccountPasswordHelp)
+                            .font(.footnote)
+                            .foregroundStyle(MobileTheme.label2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                    }
 
                     if let notice = store.accountDeletionNotice {
                         InlineNotice(text: notice, kind: .error)
@@ -91,7 +97,26 @@ struct MeAccountDeletionSheet: View {
         .presentationBackground(MobileTheme.surface)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(store.isDeletingAccount)
+        .task { await store.accountDeletionDidAppear() }
         .onDisappear { store.accountDeletionDidDisappear() }
+    }
+
+    /// 〔1.0.20〕 소셜 계정의 본인 확인 한 줄(비밀번호 칸 자리) — 사람 기호 · 안내 글. 누르는 곳이 아니다(삭제는 [영구 삭제] 하나로만).
+    private func socialReauthRow(_ text: String) -> some View {
+        InsetGroup {
+            GroupRow(divider: .none, minHeight: 52) {
+                Image(systemName: "person.badge.key")
+                    .font(.body)
+                    .foregroundStyle(MobileTheme.label2)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(MobileTheme.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+        }
     }
 
     /// 비밀번호 한 줄(로그인 화면과 같은 입력 그룹 모양 — 자물쇠 기호 · 자리표시 회색).
@@ -123,6 +148,12 @@ struct MeAccountDeletionSheet: View {
     }
 
     private func close() {
+        // 다시 확인 창이 떠 있는 동안의 ✕ = 그만두기(창을 닫고 지우지 않는다 · 권고안 ③). 서버에 보내는 중이면 잠근다.
+        if store.isReauthenticatingForDeletion {
+            store.cancelAccountDeletionReauth()
+            onClose()
+            return
+        }
         guard !store.isDeletingAccount else { return }
         onClose()
     }

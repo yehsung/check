@@ -1,0 +1,252 @@
+#if os(iOS)
+import SwiftUI
+
+/// 그룹 칩 한 개 — 지금 탭과 순위 탭이 같은 모양을 쓴다(명세 12-1 '지금 탭과 같은 칩 모양').
+struct GroupChip: View {
+    let title: String
+    let count: Int?
+    let isSelected: Bool
+    var isAccent = false
+    /// 순위 탭 [전체]의 지구 아이콘.
+    var systemImage: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let systemImage { Image(systemName: systemImage).font(.footnote.weight(.semibold)) }
+                Text(title).font(.subheadline.weight(isSelected ? .semibold : .regular)).lineLimit(1)
+                if let count {
+                    Text("\(count)")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Capsule().fill(isSelected ? MobileTheme.onAccentFill.opacity(0.25) : MobileTheme.fill2))
+                }
+            }
+            .foregroundStyle(isSelected ? MobileTheme.onAccentFill : (isAccent ? MobileTheme.accent : MobileTheme.label))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Capsule().fill(isSelected ? MobileTheme.accentFill : (isAccent ? MobileTheme.accentTint : MobileTheme.surface)))
+            .overlay(Capsule().strokeBorder(isSelected ? Color.clear : MobileTheme.separator, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// 고른 그룹 카드(그림 ①): 그룹 그림 · 이름(▾ 팝업) · 역할 · 둘째 줄 · 근무 중 줄 · [대화방][초대][순위].
+/// 〔1.0.22 · 대표 #d_IfKcSmb5GTMo〕 맨 위 칩 줄을 없애고 **그룹 이름을 누르면 내 그룹 팝업**(맥과 같은 모양 — "밑에 소마 라고 나와있는 부분이
+/// 그냥 그룹 선택창이 되게끔"). 팝업: 내 그룹(체크 = 지금) → 구분선 → '+ 그룹'. 그림 · 둘째 줄 · › 는 그대로 그룹 화면으로 간다.
+struct GroupNowCard: View {
+    let card: GroupCardState
+    /// 팝업 줄(`GroupsRules.pickerEntries`).
+    var picker: [GroupsRules.GroupPickerEntry] = []
+    /// [초대] 단추 — 서버가 초대 코드를 준 사람만(`GroupsRules.showsInvite`).
+    var showsInvite = true
+    var onSelect: (String) -> Void = { _ in }
+    var onAddGroup: () -> Void = {}
+    var onOpen: () -> Void = {}
+    var onChat: () -> Void = {}
+    var onInvite: () -> Void = {}
+    var onRanking: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // 이름 줄만 팝업이다(단추 안에 메뉴를 넣지 않는다 — 누르는 자리가 겹친다). 나머지 머리는 그룹 화면으로.
+            HStack(spacing: 12) {
+                Button(action: onOpen) { GroupBadgeIcon(name: card.name, url: card.photoURL).accessibilityHidden(true) }
+                    .buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        namePicker
+                        if let badge = GroupsRules.roleBadge(card.role) {
+                            Text(badge).font(.caption2.weight(.semibold)).foregroundStyle(MobileTheme.accent)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .overlay(Capsule().strokeBorder(MobileTheme.accentLine, lineWidth: 1))
+                        }
+                    }
+                    Button(action: onOpen) {
+                        Text(GroupsRules.cardSubtitle(card)).font(.footnote).foregroundStyle(MobileTheme.label2).lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer(minLength: 0)
+                Button(action: onOpen) {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(GroupsText.groupScreen))
+            }
+
+            HStack(spacing: 6) {
+                Circle().fill(card.workingNames.isEmpty ? MobileTheme.offWorkDot : MobileTheme.workingDot).frame(width: 8, height: 8)
+                Text(GroupsRules.workingLine(card)).font(.subheadline).foregroundStyle(MobileTheme.label).lineLimit(1)
+            }
+
+            HStack(spacing: 8) {
+                GroupCardButton(title: GroupsText.chatButton, systemImage: "bubble.left", count: card.chatUnread, action: onChat)
+                if card.canInvite && showsInvite {
+                    GroupCardButton(title: GroupsText.inviteButton, systemImage: "person.badge.plus", count: card.pendingRequests, action: onInvite)
+                }
+                GroupCardButton(title: GroupsText.rankingButton, systemImage: "trophy", count: 0, action: onRanking)
+            }
+        }
+        .cardSegmentRow(.single, padding: EdgeInsets(top: 14, leading: MobileTheme.cardPadding, bottom: 14, trailing: MobileTheme.cardPadding))
+    }
+
+    /// 그룹 이름 + ▾ — 누르면 내 그룹 팝업(메뉴처럼 아래로). 팝업이 비면(그룹 0개 · 시험 견본) 이름만.
+    @ViewBuilder private var namePicker: some View {
+        let label = HStack(spacing: 4) {
+            Text(card.name).font(.headline).foregroundStyle(MobileTheme.label).lineLimit(1)
+            if !picker.isEmpty {
+                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(MobileTheme.label2)
+            }
+        }
+        if picker.isEmpty {
+            label
+        } else {
+            Menu {
+                ForEach(Array(picker.enumerated()), id: \.offset) { _, entry in
+                    switch entry {
+                    case .group(let id, let name, let isSelected):
+                        Button { onSelect(id) } label: {
+                            if isSelected { Label(name, systemImage: "checkmark") } else { Text(name) }
+                        }
+                    case .addGroup:
+                        Divider()
+                        Button(GroupsText.addGroupChip, systemImage: "plus", action: onAddGroup)
+                    }
+                }
+            } label: {
+                label.contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(card.name))
+            .accessibilityHint(Text(GroupsText.pickerHint))
+        }
+    }
+}
+
+private struct GroupCardButton: View {
+    let title: String
+    let systemImage: String
+    let count: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: systemImage).font(.footnote.weight(.semibold))
+                Text(title).font(.footnote.weight(.semibold))
+                if count > 0 {
+                    Text("\(count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+                        .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(MobileTheme.badge))
+                }
+            }
+            .foregroundStyle(MobileTheme.accent)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MobileTheme.accentTint))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 그룹은 둥근 네모(사람은 동그라미 — B안 그림 규칙). 이름 첫 글자.
+/// 그룹 표지 — 그룹 사진이 있으면 사진(둥근 네모 · 1px 안쪽 선), 없거나 받는 중 · 못 받으면 첫 글자 네모(계약 group-photo-1206 §1).
+/// 크기와 모양이 같아 사진이 도착해도 줄이 흔들리지 않는다. ★ 여기에 `@State` 칸을 두지 않는다 — private 저장 칸이 있으면
+/// 합성 init 이 private 이 되어 다른 파일에서 못 부른다(받은 그림 상태는 `GroupBadgePhoto` 에 둔다).
+/// 읽는 말: 첫 글자 갈래는 숨김. 사진 갈래만 "<이름> 그룹 사진" — 그러나 이름 글자가 곁에 보이는 자리(1.0.23 열한 자리 모두)는
+/// **부르는 자리에서** `.accessibilityHidden(true)` 를 붙여 이름이 두 번 읽히지 않게 한다(계약 §8-3-5 · §8-5-4).
+struct GroupBadgeIcon: View {
+    let name: String
+    var url: URL? = nil
+    var size: CGFloat = 44
+
+    var body: some View {
+        if let url {
+            GroupBadgePhoto(name: name, url: url, size: size) { letterSquare }
+        } else {
+            letterSquare
+        }
+    }
+
+    private var letterSquare: some View {
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(MobileTheme.accentFill)
+            .frame(width: size, height: size)
+            .overlay(Text(String(name.prefix(1))).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(MobileTheme.onAccentFill))
+            .accessibilityHidden(true)
+    }
+}
+
+/// 그룹 사진 갈래 — `MobileCachedAvatarPhoto` 와 같은 꼴이되 캐시는 `groupPhotos`(216px), 선은 사진에만.
+private struct GroupBadgePhoto<Fallback: View>: View {
+    let name: String
+    let url: URL
+    let size: CGFloat
+    @ViewBuilder let fallback: () -> Fallback
+    /// 받은 그림(주소와 함께 — 같은 줄이 다른 그룹으로 다시 쓰일 때 앞 그림이 남지 않게).
+    @State private var loaded: (url: URL, image: CGImage)?
+
+    var body: some View {
+        Group {
+            if let image = (loaded?.url == url ? loaded?.image : nil) ?? MobileAvatarPhotoCache.groupPhotos.cached(url) {
+                let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Color.black.opacity(0.10), lineWidth: 1))
+                    .accessibilityElement()
+                    .accessibilityLabel(GroupsText.photoBadgeLabel(name))
+                    .accessibilityAddTraits(.isImage)
+            } else {
+                fallback()
+            }
+        }
+        .task(id: url) {
+            guard MobileAvatarPhotoCache.groupPhotos.cached(url) == nil else { return }
+            if let image = await MobileAvatarPhotoCache.groupPhotos.load(url) { loaded = (url, image) }
+        }
+    }
+}
+
+/// 그룹이 0개일 때 그룹 카드 자리(보완 (2)): '혼자서도 돼요' · 코드 넣기 · 공개 그룹 찾기 · 새 그룹 만들기 · '근태 관리용이 아니에요'.
+struct GroupSoloCard: View {
+    var onEnterCode: () -> Void = {}
+    /// nil 이면 '공개 그룹 찾기' 단추를 두지 않는다(목록 함수가 없음 — 명세 7-1).
+    var onFind: (() -> Void)?
+    var onCreate: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(GroupsText.soloTitle).font(.headline).foregroundStyle(MobileTheme.label)
+            ForEach(GroupsText.soloLines, id: \.self) { line in
+                Label(line, systemImage: "checkmark").font(.footnote).foregroundStyle(MobileTheme.label2)
+            }
+            VStack(spacing: 8) {
+                soloButton(GroupsText.enterCode, systemImage: "number", action: onEnterCode)
+                if let onFind { soloButton(GroupsText.findGroup, systemImage: "magnifyingglass", action: onFind) }
+                soloButton(GroupsText.createGroup, systemImage: "plus", action: onCreate)
+            }
+            .padding(.top, 2)
+            Text(GroupsText.notAttendance).font(.caption).foregroundStyle(MobileTheme.label3Text)
+        }
+        .cardSegmentRow(.single, padding: EdgeInsets(top: 14, leading: MobileTheme.cardPadding, bottom: 14, trailing: MobileTheme.cardPadding))
+    }
+
+    private func soloButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(MobileTheme.accent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MobileTheme.accentTint))
+        }
+        .buttonStyle(.plain)
+    }
+}
+#endif

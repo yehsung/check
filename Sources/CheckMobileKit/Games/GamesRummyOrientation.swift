@@ -61,7 +61,12 @@ enum GamesRummyOrientationLock {
                     controller = current.presentedViewController
                 }
             }
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+            // 실패 콜백은 @Sendable 이어야 한다(12-01 강제 종료). SDK 의 errorHandler 블록에 Sendable 표시가 없어, 그냥 `{ error in }` 이면
+            // 이 @MainActor 함수의 격리를 물려받고 Swift 6 이 머리에 메인 실행자 검사를 넣는다. SpringBoard 가 요청을 거절하면(앱이 막
+            // 앞에서 물러나는 중 — 콜드 실행 직후 홈 · 앱 전환 · 잠금) UIKit 은 이 콜백을 BaseBoard 응답 큐(배경)에서 부르고, 검사가
+            // dispatch_assert_queue 로 앱을 죽였다. 여기서는 로그만 남긴다(`logger` 는 격리 없는 enum 의 static · Logger 는 Sendable).
+            // 메인 상태를 만져야 하면 `Task { @MainActor in … }` 로 넘겨라. 계약: V1021OrientationIsolationTests.
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { @Sendable error in
                 logger.error("방향 전환 실패: \(error.localizedDescription, privacy: .public)")
             }
         }

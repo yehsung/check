@@ -21,10 +21,10 @@ package enum CrossyDuelPhoneText {
     package static let focused = "집중 모드"
     package static let available = "대결할 수 있어요"
     package static let stakeTitle = "판돈"
-    package static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }
     package static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     package static let stakePromptCaption = "판돈을 고르세요"
-    package static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 신청하기" }
+    package static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "판돈 없이 신청하기" : "\(stake) 걸고 신청하기" }
     package static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
     package static let incomingTitle = "받은 신청"
     package static func incomingFrom(_ name: String) -> String { "\(name)님의 신청" }
@@ -68,6 +68,8 @@ package enum CrossyDuelPhoneText {
     package static let confirmResign = "기권하기"
     package static let keepPlaying = "계속하기"
     package static let resignWarning = "기권하면 판돈을 잃어요"
+    /// 판돈 없는 판(0)은 "기권하면 이번 판은 져요"(인계 2-3 · 알까기와 같은 말).
+    package static func resignWarning(stake: Int?) -> String { (stake ?? 0) <= 0 ? AlkkagiNoticeText.resignHelp : resignWarning }
     package static let backToLobby = "로비로"
     package static func outcomeTitle(_ outcome: CrossyDuelOutcome?) -> String {
         switch outcome {

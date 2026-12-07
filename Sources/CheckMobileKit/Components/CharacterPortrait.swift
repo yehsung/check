@@ -3,7 +3,8 @@ import CheckMobileShared
 import SwiftUI
 
 /// 캐릭터 초상 — **나를 가리키는 자리에만** 쓴다(지금 상태 카드 · 나 머리 · 순위의 내 행 · 오목 플레이어 · 결과 · 위젯). 다른 사람은
-/// `PersonAvatar`(사진 → 그 사람의 착용 캐릭터 얼굴 `PersonCharacterFace` → 이니셜 — 링·표정 없는 작은 얼굴). 오목 대국만 예외(맥처럼 양쪽 초상).
+/// `PersonAvatar`(사진 → 그 사람의 착용 캐릭터 얼굴 `PersonCharacterFace` → 이니셜 — 링·표정 없는 작은 얼굴). 예외 둘: 오목 대국(맥처럼 양쪽 초상) ·
+/// 사람 프로필 무대(〔1.0.23〕 `GroupPersonSheet` — 시안대로 그 사람의 착용 캐릭터를 크게, 링 없이).
 ///
 /// 표정 = 근무 상태(`CharacterMood`): 근무 중 웃음 + 초록 링·발광 · 연결 끊김 웃음 + 앰버 링 · 근무 안 함 시무룩 + 청회색 링 ·
 /// `.plain` 은 링 없이 받침(surface2)만(상점 미리보기 · 고르기).

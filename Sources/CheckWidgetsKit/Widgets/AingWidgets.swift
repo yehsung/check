@@ -222,9 +222,9 @@ struct AingWorkingNowContent: View {
     var body: some View {
         if let snapshot = entry.snapshot {
             if family == .systemSmall {
-                small(AingWidgetWorking(snapshot.working, limit: AingWidgetLayout.workingSmallFaces), snapshot: snapshot)
+                small(AingWidgetWorking(snapshot.working, limit: AingWidgetLayout.workingSmallFaces, groupWording: snapshot.groupWording == true), snapshot: snapshot)
             } else {
-                medium(AingWidgetWorking(snapshot.working, limit: AingWidgetLayout.workingMediumCells), snapshot: snapshot)
+                medium(AingWidgetWorking(snapshot.working, limit: AingWidgetLayout.workingMediumCells, groupWording: snapshot.groupWording == true), snapshot: snapshot)
             }
         } else {
             AingWidgetSignedOut(family: family, hint: AingWidgetText.signedOutWorkingHint)
@@ -297,10 +297,10 @@ struct AingWorkingNowContent: View {
                     .padding(.top, 6)
                 VStack(alignment: .leading, spacing: 2) {
                     if working.teammateCount > 0 {
-                        Text(AingWidgetText.teammates(working.teammateCount))
+                        Text(AingWidgetText.teammates(working.teammateCount, group: working.groupWording))
                     }
                     if working.otherCount > 0 {
-                        Text(AingWidgetText.otherTeams(working.otherCount))
+                        Text(AingWidgetText.otherTeams(working.otherCount, group: working.groupWording))
                     }
                 }
                 .monospacedDigit()
@@ -342,7 +342,7 @@ struct AingWorkingNowContent: View {
                     ForEach(0..<AingWidgetLayout.workingMediumRows, id: \.self) { row in
                         Group {
                             if column < columns.count, row < columns[column].count {
-                                cell(columns[column][row])
+                                cell(columns[column][row], groupWording: working.groupWording)
                             } else {
                                 Color.clear
                             }
@@ -356,7 +356,7 @@ struct AingWorkingNowContent: View {
         .padding(.vertical, -2)
     }
 
-    private func cell(_ person: WidgetSnapshot.WorkingPerson) -> some View {
+    private func cell(_ person: WidgetSnapshot.WorkingPerson, groupWording: Bool) -> some View {
         let detail = AingWidgetWorking.detail(person, now: entry.date)
         // 이름이 먼저다: 이름 + 경과 시간(센터)이 칸에 다 들어가면 둘 다, 아니면 경과 시간을 빼고 이름만(긴 별명은 이름이 줄어든다).
         // 사이 틈 7 은 셋 사이에만 — Spacer 를 끼우면 틈이 두 번 더 붙어 90pt 칸에서 두 글자 이름이 "…"로 접혔다(실측).
@@ -365,7 +365,7 @@ struct AingWorkingNowContent: View {
             cellLine(person, detail: nil, keepsName: false)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(AingWidgetText.joined([person.name, person.teammate ? AingWidgetText.teammate : nil, detail])))
+        .accessibilityLabel(Text(AingWidgetText.joined([person.name, person.teammate ? AingWidgetText.teammate(group: groupWording) : nil, detail])))
     }
 
     /// `keepsName`: 경과 시간과 함께 설 때는 이름을 줄이지 않는다(재어 본 폭과 실제 배치가 1~2pt 어긋나 "…" 가 되던 것 — 큰 글자 실측).
@@ -406,7 +406,7 @@ struct AingMyTodayContent: View {
             case .me(let me):
                 content(me, snapshot: snapshot)
             case .noTeam:
-                message(AingWidgetText.noTeam, characterID: snapshot.resolvedCharacterID)
+                message(AingWidgetText.noTeam(group: snapshot.groupWording == true), characterID: snapshot.resolvedCharacterID)
             case .noData:
                 message(AingWidgetText.noData, characterID: snapshot.resolvedCharacterID)
             }

@@ -60,7 +60,7 @@ struct MeProfileView: View {
                     Text(MeText.displayNameLabel)
                         .font(.headline)
                         .foregroundStyle(MobileTheme.label)
-                    Text(MeText.displayNameHelp)
+                    Text(store.context.links.groups?.isVisible == true ? MeText.displayNameHelpGroup : MeText.displayNameHelp)
                         .font(.footnote)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)

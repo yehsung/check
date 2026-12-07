@@ -47,25 +47,33 @@ final class PushNotificationCenterAdapter: NSObject, UNUserNotificationCenterDel
     }
 
     // MARK: - UNUserNotificationCenterDelegate
+    //
+    // 〔12-06〕 두 콜백 모두 **완료 처리기 판**이다(`async` 판 아님). 시스템은 이 콜백을 배경 큐에서 부르고, 완료 블록은 메인 스레드에서
+    // 불려야 한다 — 알림 응답의 완료 블록은 장면이 아직 활성이 아니면 UIKit 이 메인 스레드를 단언해 앱을 꺼뜨린다(잠금 화면 · 알림 센터에서
+    // 누른 경우). 시스템 값은 여기서 보내기 가능한 값으로 뽑고, 판단 · 완료는 `PushCompletionRelay` 가 메인 액터에서 한다.
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
         let content = notification.request.content
         let payload = PushPayload(userInfo: content.userInfo)
-        let presentation = await presentation(for: payload, alert: PushAlert(title: content.title, body: content.body))
-        Self.logger.notice("willPresent kind=\(payload?.kind.rawValue ?? "unknown", privacy: .public) presentation=\(String(describing: presentation), privacy: .public)")
-        switch presentation {
-        case .banner: return [.banner, .list, .sound]
-        case .hidden: return []
-        }
+        let alert = PushAlert(title: content.title, body: content.body)
+        PushCompletionRelay.run({ [weak self] () -> PushPresentation in
+            let presentation = self?.presentation(for: payload, alert: alert) ?? .banner
+            Self.logger.notice("willPresent kind=\(payload?.kind.rawValue ?? "unknown", privacy: .public) presentation=\(String(describing: presentation), privacy: .public)")
+            return presentation
+        }, completion: { presentation in
+            completionHandler(Self.options(for: presentation))
+        })
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let content = response.notification.request.content
         let payload = PushPayload(userInfo: content.userInfo)
         let alert = PushAlert(title: content.title, body: content.body)
@@ -73,7 +81,19 @@ final class PushNotificationCenterAdapter: NSObject, UNUserNotificationCenterDel
         // 탭이 아닌 식별자를 탭으로 접었으면(옛 카테고리의 답장 · 읽음 · 거절 등) 표시한다. 식별자 글자는 남기지 않는다.
         let folded = action == .open && response.actionIdentifier != UNNotificationDefaultActionIdentifier
         Self.logger.notice("didReceive kind=\(payload?.kind.rawValue ?? "unknown", privacy: .public) action=\(Self.actionName(action), privacy: .public) folded=\(folded, privacy: .public)")
-        await handle(payload, action: action, alert: alert)
+        PushCompletionRelay.run({ [weak self] () -> Void in
+            guard let self else { return }
+            await self.handle(payload, action: action, alert: alert)
+        }, completion: { _ in
+            completionHandler()
+        })
+    }
+
+    nonisolated static func options(for presentation: PushPresentation) -> UNNotificationPresentationOptions {
+        switch presentation {
+        case .banner: return [.banner, .list, .sound]
+        case .hidden: return []
+        }
     }
 
     nonisolated static func actionName(_ action: PushAction) -> String {

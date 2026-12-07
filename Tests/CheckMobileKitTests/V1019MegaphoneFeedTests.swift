@@ -65,9 +65,10 @@ struct V1019MegaphoneFeedTests {
     func wiring() throws {
         let sheet = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesMegaphoneSheet.swift").filter { !$0.isWhitespace }
         #expect(sheet.contains("ifstore.showsMegaphoneFeedEntry{NavigationLink{MessagesMegaphoneFeedView(store:store)}"))
-        #expect(sheet.contains(".onAppear{store.megaphoneFeed.rearm()}"))
+        // 1.0.20: 작성 시트의 열기는 한 onAppear 안에서 그룹 맞추기 → open → rearm 차례다.
+        #expect(sheet.contains("mega.open()store.megaphoneFeed.rearm()}"))
         let page = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesMegaphoneFeedView.swift").filter { !$0.isWhitespace }
-        #expect(page.contains(".onAppear{feed.open()}") && page.contains(".onDisappear{feed.close()}"))
+        #expect(page.contains("feed.open()}") && page.contains(".onDisappear{feed.close()}"))
         #expect(page.contains("letitems=store.visibleMegaphoneFeed"), "차단한 사람 글을 거르지 않은 목록을 그린다")
         let runner = try IntegrationContractTests.code("Sources/CheckMobileKit/Realtime/MobileRealtimeRunner.swift").filter { !$0.isWhitespace }
         #expect(runner.contains("ifletfeed=megaphoneFeed,feed.isOpen{feed.refresh()}"))

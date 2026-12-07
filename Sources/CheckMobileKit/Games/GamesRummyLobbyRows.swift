@@ -174,7 +174,14 @@ struct GamesRummyTableOptions: View {
         return Button {
             rummy.selectedStake = GamesRummyLobbyPlan.selecting(stake, current: rummy.selectedStake, stakes: stakes)
         } label: {
-            RubyPrice(stake, isShort: !affordable, gemSize: 18, style: .headline)
+            Group {
+                if stake <= 0 {
+                    // 판돈 없는 판(그룹 개편 DU-04): 루비 그림 없이 "판돈 없이".
+                    Text(DuelGroupText.stakeFree).font(.headline).foregroundStyle(MobileTheme.label)
+                } else {
+                    RubyPrice(stake, isShort: !affordable, gemSize: 18, style: .headline)
+                }
+            }
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(shape.fill(isSelected ? MobileTheme.accentTint : tileFill))
                 .overlay(shape.strokeBorder(isSelected ? MobileTheme.accent : Color.clear, lineWidth: 2))

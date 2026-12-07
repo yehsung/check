@@ -24,7 +24,7 @@ extension MeStore {
         // 팀(목표 시간·진행 중 세션 조회)을 아직 모르면 먼저 읽는다 — 실행 직후 멤버십보다 기록이 먼저 오면 목표가 기본값(60시간)으로
         // 굳고 진행 중 세션도 빠졌다(데모 스크린샷 실측). 읽기 GET 한 번이다.
         if context.session.profile?.teamID == nil {
-            await context.session.refreshProfile()
+            await context.session.refreshProfile(joinsRunning: true)
             guard generation == context.generation, isCurrent("records", serial) else { return }
         }
         let teamID = context.session.profile?.teamID

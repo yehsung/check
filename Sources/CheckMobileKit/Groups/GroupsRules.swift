@@ -1,0 +1,404 @@
+import CheckCore
+import Foundation
+
+/// 그룹 화면의 순수 규칙(1.0.20 B안 보완 (5)(6)(7)). 맥 `swift test` 가 잰다.
+package enum GroupsRules {
+    /// 칩이 이보다 많으면 칩 줄 대신 '고른 그룹 이름 한 줄 + 펼침 메뉴'(보완 (6)). 한 사람 그룹 상한은 5(GR-01).
+    package static let chipMenuThreshold = 3
+
+    package static func usesMenu(chipCount: Int) -> Bool { chipCount > chipMenuThreshold }
+
+    /// 고른 그룹 id 를 정한다: 저장한 값이 목록에 있으면 그것, 없으면 처음 든 그룹(목록 첫 줄 — 서버가 처음 든 순서로 준다).
+    /// 그룹이 0개면 nil(= 개인).
+    package static func resolvedSelection(saved: String?, items: [GroupChipItem]) -> String? {
+        if let saved, items.contains(where: { $0.id == saved }) { return saved }
+        return items.first?.id
+    }
+
+    /// 메시지 탭·앱 아이콘 배지에 더할 대화방 안 읽음 — 방 알림을 끈 방과 '이 그룹 알림 끄기'를 켠 그룹은 뺀다(목록 줄 숫자는 그대로 보인다).
+    package static func chatBadge(_ items: [GroupChipItem], notifyMuted: Set<String> = []) -> Int {
+        items.reduce(0) { $0 + ($1.chatMuted || notifyMuted.contains($1.id) ? 0 : max(0, $1.chatUnread)) }
+    }
+
+    /// 메시지 탭 부제 "안 읽은 메시지 N" 에 더할 대화방 안 읽음 — **알림 끈 방도 센다**(그림 ④ 18 · 명세 배지 규칙 ◇).
+    /// 그래서 부제와 탭 배지(알림 끈 방 제외)는 달라질 수 있다 — 배지는 알림, 부제는 실제로 안 읽은 글 수다.
+    package static func chatUnreadAll(_ items: [GroupChipItem]) -> Int {
+        items.reduce(0) { $0 + max(0, $1.chatUnread) }
+    }
+
+    /// 그룹 카드 둘째 줄: "6명 · 공개 · 그룹 평균 15시간 40분"(운영자 관리 그룹은 공개 칸 대신 '운영자 관리').
+    package static func cardSubtitle(_ card: GroupCardState) -> String {
+        var parts = [GroupsText.memberCount(card.memberCount)]
+        parts.append(card.adminManaged ? GroupsText.adminManaged
+                                       : (card.isPublic ? GroupsText.visibilityPublic : GroupsText.visibilityPrivate))
+        if let average = card.averageSeconds { parts.append(GroupsText.groupAverage(hoursMinutes(average))) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "15시간 40분" · "40분" · "0분".
+    package static func hoursMinutes(_ seconds: Int) -> String {
+        let minutes = max(0, seconds) / 60
+        let h = minutes / 60, m = minutes % 60
+        if h == 0 { return "\(m)분" }
+        return m == 0 ? "\(h)시간" : "\(h)시간 \(m)분"
+    }
+
+    /// 카드의 근무 중 줄: "3명 근무 중 · 다나 · 민준 · 나"(이름은 앞 셋까지).
+    package static func workingLine(_ card: GroupCardState) -> String {
+        guard !card.workingNames.isEmpty else { return GroupsText.nobodyWorking }
+        let head = GroupsText.workingCount(card.workingNames.count)
+        return ([head] + card.workingNames.prefix(3)).joined(separator: " · ")
+    }
+
+    package static func roleBadge(_ role: GroupCardState.Role) -> String? {
+        switch role {
+        case .owner: return GroupsText.roleOwner
+        case .deputy: return GroupsText.roleDeputy
+        case .member: return nil
+        }
+    }
+
+    /// 그룹 대화방 묶음 순서: 마지막 글 최근순(글 없는 방은 뒤), 같으면 이름순.
+    package static func sortedChatRows(_ rows: [GroupChatRowState]) -> [GroupChatRowState] {
+        rows.sorted { a, b in
+            switch (a.lastAt, b.lastAt) {
+            case let (x?, y?) where x != y: return x > y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return a.name < b.name
+            }
+        }
+    }
+
+    /// 대화방 글의 보낸 사람 이름(탈퇴한 사람은 "탈퇴한 사용자").
+    package static func senderLabel(_ message: GroupChatMessageState) -> String {
+        message.senderName ?? GroupsText.deletedUser
+    }
+
+    /// 말풍선 옆 시각 "13:40"(KST).
+    package static func clockStamp(_ date: Date) -> String {
+        let parts = MobileRelativeTime.kst.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    // MARK: 지금 탭 그룹 고르기 팝업(1.0.22 · 대표 #d_IfKcSmb5GTMo "아이폰·안드로이드도 맥처럼 바꾸기")
+
+    /// 그룹 카드 이름(▾)을 누르면 뜨는 팝업의 한 줄.
+    package enum GroupPickerEntry: Equatable, Sendable {
+        /// 내 그룹 하나(이름 · 지금 고른 그룹이면 체크).
+        case group(id: String, name: String, isSelected: Bool)
+        /// 맨 아래 '+ 그룹'(만들기 · 코드 넣기 · 찾기 — 내 그룹 시트).
+        case addGroup
+    }
+
+    /// 팝업 줄들: 내 그룹(서버 `team_mine` 순서 그대로) → '+ 그룹'. 그룹이 하나여도 같은 팝업이다(맥 · 안드로이드 같은 순서).
+    /// 그룹이 0개면 팝업이 없다 — 카드 대신 '혼자서도 돼요' 카드가 코드 넣기 · 찾기 · 만들기를 든다.
+    package static func pickerEntries(items: [GroupChipItem], selectedID: String?) -> [GroupPickerEntry] {
+        guard !items.isEmpty else { return [] }
+        return items.map { .group(id: $0.id, name: $0.name, isSelected: $0.id == selectedID) } + [.addGroup]
+    }
+
+    // MARK: 대화방 줄 묶기(1.0.22 · 대표 "보내는 사람 프로필 사진도 … 카톡방 참고")
+
+    /// 화면 상태 → 공용 묶음 재료. **규칙은 CheckCore `GroupChatRuns` 한 벌**(맥 · 아이폰 같이 씀 · 주인 버그 개선 — 바꾸려면 그쪽에).
+    /// 아직 서버에 안 간 내 줄(보내는 중 · 보내지 못함)은 시각을 모르는 말로 넣는다 — 같은 분 묶음에 잇지 않는다(규칙 ②).
+    package static func chatRunInput(_ message: GroupChatMessageState) -> GroupChatRunInput {
+        GroupChatRunInput(senderID: message.senderID, isMine: message.isMine,
+                          sentAt: (message.isPending || message.sendFailed) ? nil : message.sentAt)
+    }
+
+    /// 글 목록(위 → 아래) → 줄마다 사진 · 별명 · 시각 판정(`GroupChatRuns.marks`).
+    package static func chatMarks(_ messages: [GroupChatMessageState]) -> [GroupChatRunMark] {
+        GroupChatRuns.marks(messages.map(chatRunInput))
+    }
+
+    // MARK: 순위 탭(B안 ⑦ · 명세 12)
+
+    /// 순위 줄 오른쪽 숫자: "25시간 07분"(시간이 있으면 분은 두 자리 — 그림 ⑦) · "40분" · "0분".
+    package static func hoursMinutesPadded(_ seconds: Int) -> String {
+        let minutes = max(0, seconds) / 60
+        let h = minutes / 60, m = minutes % 60
+        return h == 0 ? "\(m)분" : "\(h)시간 \(String(format: "%02d", m))분"
+    }
+
+    /// 그룹 리그 순서: 1인당 평균 큰 순, 같으면 이름순.
+    package static func sortedLeague(_ rows: [GroupLeagueRowState]) -> [GroupLeagueRowState] {
+        rows.sorted { $0.averageSeconds != $1.averageSeconds ? $0.averageSeconds > $1.averageSeconds : $0.name < $1.name }
+    }
+
+    /// 사람별 순위 순서: 이번 주 근무 큰 순, 같으면 이름순.
+    package static func sortedPeople(_ rows: [GroupPersonRankRowState]) -> [GroupPersonRankRowState] {
+        rows.sorted { $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.name < $1.name }
+    }
+
+    /// 막대 길이(0…1): 1등 값 대비(그림 ⑦ — 1등 100%, 18시간 25분 73%). 1등이 0 이면 모두 0.
+    package static func barFraction(_ value: Int, top: Int) -> Double {
+        guard top > 0 else { return 0 }
+        return min(1, max(0, Double(value) / Double(top)))
+    }
+
+    /// 리그 줄 둘째 줄 앞부분: "12명" + (근무 중 있으면) "4명 근무 중" / (없으면) "근무 중 없음".
+    package static func leagueWorkingText(_ row: GroupLeagueRowState) -> String {
+        row.workingCount > 0 ? GroupsText.workingCount(row.workingCount) : GroupsText.nobodyWorkingShort
+    }
+
+    /// 사람 줄 둘째 줄(그림 ③): 초록 "지금 1시간 20분째" · "쉬는 중" · "연결 끊김" · "집중". 없으면 nil(줄 없음).
+    package static func personStatusText(_ status: GroupPersonRankRowState.Status?) -> String? {
+        switch status {
+        case .working(let seconds): return GroupsText.workingFor(hoursMinutes(seconds))
+        case .resting: return GroupsText.statusResting
+        case .disconnected: return GroupsText.statusDisconnected
+        case .focus: return GroupsText.statusFocus
+        case nil: return nil
+        }
+    }
+
+    /// 주 넘기기 이름: "이번 주" · "지난주" · "3주 전".
+    package static func weekName(weeksAgo: Int) -> String {
+        switch weeksAgo {
+        case ...0: return GroupsText.thisWeek
+        case 1: return GroupsText.lastWeek
+        default: return GroupsText.weeksAgo(weeksAgo)
+        }
+    }
+
+    /// 리그 · 사람별 순위 빈 글(이번 주 / 지난 주).
+    package static func leagueEmptyText(weeksAgo: Int) -> String {
+        weeksAgo == 0 ? GroupsText.leagueEmptyThisWeek : GroupsText.leagueEmptyPastWeek
+    }
+
+    package static func personEmptyText(weeksAgo: Int) -> String {
+        weeksAgo == 0 ? GroupsText.personEmptyThisWeek : GroupsText.personEmptyPastWeek
+    }
+
+    // MARK: 그룹 화면 · 설정 · 초대 · 내 그룹(명세 3·4·5·8·9)
+
+    /// 그룹장 · 부그룹장(목표 연필 · 코드 바꾸기 · 가입 요청 · 지난 확성기). 운영자 관리 그룹은 관리 칸이 없다.
+    /// 〔1.0.20 · SF-06 · 가이드라인 1.2〕 대화방 글에 [이 글 신고하기]를 다는가 — 신고 문(그룹 화면) · 남의 글 · 서버에 닿은 글(임시 id 는 음수) ·
+    /// 운영자가 가린 글이 아님. 신고는 `report_target('team_chat', p_ref: 글 id, p_team_id)`.
+    package static func canReportMessage(_ message: GroupChatMessageState, canReport: Bool) -> Bool {
+        guard canReport, !message.isMine, !message.isPending, message.id > 0 else { return false }
+        if case .hiddenByOperator = message.kind { return false }
+        return true
+    }
+
+    /// 〔그룹 사진 1.0.23 · 계약 group-photo-1206 §3〕 리그 줄 길게 누르기 [이 그룹 신고]를 다는가 — 신고 문이 열렸고 · 남의 그룹이고 ·
+    /// 운영자가 이름을 가리지 않은 줄(가린 줄은 이름이 null 이라 이름 신고가 뜻이 없다 — 1.0.24 에서 사진이 보이면 [그룹 사진]만, B1-6).
+    /// 안드로이드 `RankingsStore.canReport` 와 같은 판정. 보내기는 지금 길 그대로 `report_target(team_name, p_team_id)`.
+    package static func canReportLeagueRow(_ row: GroupLeagueRowState, canReport: Bool) -> Bool {
+        canReport && !row.isMine && !row.nameHidden
+    }
+
+    package static func canManage(_ card: GroupCardState) -> Bool {
+        !card.adminManaged && card.role != .member
+    }
+
+    /// 그룹장만(이름 · 공개 · 승인 스위치 · 부그룹장 지정 · 넘기기 · 해산).
+    package static func isOwner(_ card: GroupCardState) -> Bool {
+        !card.adminManaged && card.role == .owner
+    }
+
+    /// 초대 입구(그룹 화면 타일 · 지금 탭 카드 [초대])가 서는가 — 서버가 invite 를 준 사람만(명세 8-1 'invite 가 null 이면 입구 없음').
+    package static func showsInvite(_ card: GroupCardState, _ home: GroupHomeState?) -> Bool {
+        guard card.canInvite else { return false }
+        guard let home else { return card.role != .member }
+        return home.invite != nil
+    }
+
+    /// 정보 카드 둘째 줄: "6 / 50명 · 부그룹장 다나"(여럿이면 "부그룹장 다나 외 1").
+    package static func infoLine(_ card: GroupCardState, _ home: GroupHomeState) -> String {
+        var parts = [GroupsText.memberOfLimit(card.memberCount, home.memberLimit)]
+        if let deputies = GroupsText.deputyLine(home.deputyNames) { parts.append(deputies) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 목표 대비 %(0 이상, 반올림 — 100 을 넘을 수 있다). 목표나 평균을 모르면 nil.
+    package static func goalPercent(averageSeconds: Int?, goalHours: Int?) -> Int? {
+        guard let averageSeconds, let goalHours, goalHours > 0 else { return nil }
+        return Int((Double(max(0, averageSeconds)) / Double(goalHours * 3600) * 100).rounded())
+    }
+
+    /// 순위 머리 오른쪽 "● 3명 근무 중" — 지금 근무 중인 줄 수.
+    package static func workingCount(_ rows: [GroupPersonRankRowState]) -> Int {
+        rows.filter { if case .working = $0.status { return true } else { return false } }.count
+    }
+
+    /// 초대 코드 아래 줄: "7일 뒤 만료 · 20번 중 3번 씀" · "만료 없음 · 횟수 제한 없음". 남은 날은 KST 날짜로 센다.
+    package static func inviteUsageLine(_ invite: GroupInviteState, now: Date, calendar: Calendar = MobileRelativeTime.kst) -> String {
+        let expiry: String
+        if let expiresAt = invite.expiresAt, expiresAt <= now {
+            expiry = GroupsText.expired
+        } else if let expiresAt = invite.expiresAt {
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: expiresAt)).day ?? 0
+            expiry = GroupsText.expiresIn(days: days)
+        } else {
+            expiry = GroupsText.noExpiry
+        }
+        let uses = invite.maxUses.map { GroupsText.usesOf(invite.usedCount, $0) } ?? GroupsText.noUseLimit
+        return "\(expiry) · \(uses)"
+    }
+
+    /// 나가기를 눌렀을 때의 갈래(명세 4-3).
+    package static func leaveConfirm(_ card: GroupCardState) -> GroupLeaveConfirm {
+        if card.adminManaged { return .adminManaged }
+        guard card.role == .owner else { return .member }
+        return card.memberCount > 1 ? .ownerMustTransfer : .ownerAlone
+    }
+
+    /// 멤버 화면 ⋯ 메뉴의 관리 동작(명세 4-2). 나 자신 · 운영자 관리 그룹 · 그룹원이 보는 메뉴에는 없다.
+    /// 부그룹장은 일반 그룹원만 내보낼 수 있다(계약 l.414). 정지된 사람은 부그룹장으로 지정하거나 넘길 수 없다.
+    package static func memberActions(viewer: GroupCardState, target: GroupMemberState) -> [GroupMemberAction] {
+        guard !viewer.adminManaged, !target.isMe, target.role != .owner else { return [] }
+        switch viewer.role {
+        case .owner:
+            var actions: [GroupMemberAction] = []
+            if target.role == .deputy {
+                actions.append(.removeDeputy)
+            } else if !target.isSuspended {
+                actions.append(.makeDeputy)
+            }
+            if !target.isSuspended { actions.append(.transferOwner) }
+            actions.append(.kick)
+            return actions
+        case .deputy:
+            return target.role == .member ? [.kick] : []
+        case .member:
+            return []
+        }
+    }
+
+    /// 멤버 화면 줄 순서: 그룹장 → 부그룹장 → 나 → 나머지(이름순).
+    package static func sortedMembers(_ members: [GroupMemberState]) -> [GroupMemberState] {
+        func rank(_ m: GroupMemberState) -> Int {
+            switch m.role {
+            case .owner: return 0
+            case .deputy: return 1
+            case .member: return m.isMe ? 2 : 3
+            }
+        }
+        return members.sorted { rank($0) != rank($1) ? rank($0) < rank($1) : $0.name < $1.name }
+    }
+
+    /// 가입 요청 [승인] 오류 한 줄(명세 9-2). 성공이면 nil.
+    package static func decisionError(_ decision: GroupRequestDecision) -> String? {
+        switch decision {
+        case .ok: return nil
+        case .full: return GroupsText.requestFull
+        case .limitTeams: return GroupsText.requestLimitTeams
+        case .notFound: return GroupsText.requestNotFound
+        case .failed: return GroupsText.retryLater
+        }
+    }
+
+    /// 내 그룹 시트 줄 둘째 줄: "79명 · 비공개 · ● 14명 근무 중"(근무 중이 없으면 그 칸은 뺀다).
+    package static func myGroupLine(_ card: GroupCardState) -> String {
+        var parts = [GroupsText.memberCount(card.memberCount),
+                     card.isPublic ? GroupsText.visibilityPublic : GroupsText.visibilityPrivate]
+        if !card.workingNames.isEmpty { parts.append("● " + GroupsText.workingCount(card.workingNames.count)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 내 그룹 시트 줄 칩: 운영자 관리 / 그룹장 / 부그룹장(그룹원은 없음).
+    package static func myGroupChip(_ card: GroupCardState) -> String? {
+        card.adminManaged ? GroupsText.adminManaged : roleBadge(card.role)
+    }
+
+    /// 그룹을 더할 수 있나(GR-01 — 든 그룹 수가 상한보다 적다). 기다리는 요청은 세지 않는다(서버가 승인 때 다시 잰다).
+    package static func canAddGroup(count: Int, max: Int) -> Bool { count < max }
+
+    /// '새 그룹 만들기' 부제(명세 5).
+    package static func createSubtitle(_ ability: GroupCreateAbility) -> String {
+        switch ability {
+        case .allowed: return GroupsText.createAllowed
+        case .needsSocialAccount: return GroupsText.createNeedsSocial
+        case .suspended: return GroupsText.createSuspended
+        }
+    }
+
+    /// 그룹 이름 칸 검사(1~20자 · 앞뒤 공백 걷음 — 계약 ◇7). 맞으면 걷은 이름, 아니면 nil.
+    package static func validGroupName(_ raw: String) -> String? {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...GroupsText.nameLimit).contains(name.count) else { return nil }
+        return name
+    }
+
+    /// 초대 코드 칸 다듬기: 공백을 걷고 대문자로(코드는 대문자 · 숫자 — 계약 l.419). 비면 nil.
+    package static func normalizedCode(_ raw: String) -> String? {
+        let code = raw.filter { !$0.isWhitespace }.uppercased()
+        return code.isEmpty ? nil : code
+    }
+
+    /// 들어가기 결과 한 줄(명세 9-3).
+    package static func joinText(_ outcome: GroupJoinOutcome, teamsMax: Int) -> String {
+        switch outcome {
+        case .joined(_, let name): return GroupsText.joinedToast(name)
+        case .requested: return GroupsText.requestSent
+        case .alreadyMember: return GroupsText.alreadyMember
+        case .notFound: return GroupsText.joinNotFound
+        case .expired: return GroupsText.joinExpired
+        case .usedUp: return GroupsText.joinUsedUp
+        case .full: return GroupsText.joinFull
+        case .limitTeams: return GroupsText.joinLimitTeams(teamsMax)
+        case .suspended: return GroupsText.suspendedAction
+        case .failed: return GroupsText.retryLater
+        }
+    }
+
+    /// 만들기 실패 한 줄(명세 6 결과). 만들었으면 · 이유 카드로 가는 갈래(not_allowed · suspended)는 nil.
+    package static func createText(_ outcome: GroupCreateOutcome, teamsMax: Int) -> String? {
+        switch outcome {
+        case .created, .notAllowed, .suspended: return nil
+        case .limitTeams: return GroupsText.createLimitTeams(teamsMax)
+        case .limitCreated: return GroupsText.createLimitCreated
+        case .limitDaily: return GroupsText.createLimitDaily
+        case .nameInvalid: return GroupsText.nameInvalid
+        case .failed: return GroupsText.retryLater
+        }
+    }
+
+    /// 링크 미리보기 오류 한 줄(명세 10). 찾았거나 이미 든 그룹이면 nil(시트가 그 상태를 그린다).
+    package static func previewErrorText(_ outcome: GroupPreviewOutcome) -> String? {
+        switch outcome {
+        case .found, .alreadyMember: return nil
+        case .notFound: return GroupsText.previewNotFound
+        case .expired: return GroupsText.joinExpired
+        case .usedUp: return GroupsText.joinUsedUp
+        case .full: return GroupsText.joinFull
+        case .failed: return GroupsText.retryLater
+        }
+    }
+
+    /// 공개 목록 빈 글 — 검색어가 있으면 '찾는 그룹이 없어요…', 없으면 '아직 공개 그룹이 없어요'.
+    package static func publicEmptyText(query: String) -> String {
+        query.isEmpty ? GroupsText.findEmptyAll : GroupsText.findEmptySearch
+    }
+
+    // MARK: 나 탭(보완 4 · 명세 13)
+
+    /// 프로필 카드 소속 줄: 고른 그룹 이름(+ "외 n") · 그룹이 0개면 "그룹 없음".
+    package static func meProfileLine(items: [GroupChipItem], selectedID: String?) -> String {
+        guard let selected = items.first(where: { $0.id == selectedID }) ?? items.first else { return GroupsText.meNoGroups }
+        return GroupsText.meProfileGroup(selected.name, others: items.count - 1)
+    }
+
+    /// '내 그룹' 줄 오른쪽: "소마 15기 · 주말 스터디  2/5" · 0개면 "그룹에 들어 보세요".
+    package static func meRowDetail(items: [GroupChipItem], max: Int) -> String {
+        guard !items.isEmpty else { return GroupsText.meJoinPrompt }
+        return items.map(\.name).joined(separator: " · ") + "  " + "\(items.count)/\(max)"
+    }
+}
+
+// MARK: - 〔1.0.23〕 대화방 최근 쪽을 다시 받을 때 남길 앞 글(`GroupsStore.applyRoomPage` · `ChatAutoLoadRules` ③)
+
+extension GroupsRules {
+    /// 최근 쪽(`incoming`, id 오름차순)을 받았을 때 지금 가진 서버 글(`current` 의 양수 id) 가운데 **그대로 둘 앞 글**.
+    /// 둘이 이어질 때만(가진 글의 가장 새 id ≥ 최근 쪽의 가장 옛 id) 최근 쪽보다 옛 글을 남긴다. 이어지지 않거나(그 사이 한 쪽보다 많은 새 글)
+    /// 최근 쪽이 비었으면 남기지 않는다 — 구멍 난 대화를 이어 보이게 하지 않는다.
+    package static func olderKeptOnRefresh(current: [GroupChatMessageState], incoming: [GroupChatMessageState]) -> [GroupChatMessageState] {
+        let server = current.filter { $0.id > 0 }
+        guard let incomingOldest = incoming.map(\.id).min(),
+              let currentNewest = server.map(\.id).max(),
+              currentNewest >= incomingOldest else { return [] }
+        return server.filter { $0.id < incomingOldest }.sorted { $0.id < $1.id }
+    }
+}

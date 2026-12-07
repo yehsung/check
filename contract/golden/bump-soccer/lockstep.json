@@ -1,0 +1,250 @@
+{
+  "cases": [
+    {
+      "checkpointEvery": 120,
+      "checkpointRepeats": 3,
+      "edgeDelay": 8,
+      "id": "config-standard",
+      "inputDelay": 4,
+      "maxTicksPerFrame": 4,
+      "maxValuesPerRun": 128,
+      "remoteHorizonTicks": 1024,
+      "resyncGapTicks": 60,
+      "rollbackMax": 20,
+      "sendHz": 30,
+      "smoothKeepPer60HzPermille": 700,
+      "smoothSnapPoints": 64,
+      "stallDilateMs": 250,
+      "syncIntervalMs": 500,
+      "syncMaxSlowPerStep": 3,
+      "tickHz": 120,
+      "waitCurtainMs": 1500,
+      "waitHintMs": 300
+    },
+    {
+      "edgeDelay": "8 8 8 8 8 8 8 8 8 9 11 12 13 14 14 14 14",
+      "id": "delays",
+      "inputDelay": "4 4 4 4 4 4 4 4 4 5 7 8 9 10 10 10 10",
+      "rttP90Ms": "0 50 100 120 121 136 137 150 200 250 280 300 301 400 500 1000 5000",
+      "slowLink": "00000000000011111"
+    },
+    {
+      "id": "p90-one",
+      "p90": 7,
+      "samples": "7"
+    },
+    {
+      "id": "p90-ten",
+      "p90": 90,
+      "samples": "50 10 20 30 40 60 70 80 90 1000"
+    },
+    {
+      "id": "p90-twenty",
+      "p90": 18,
+      "samples": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20"
+    },
+    {
+      "id": "p90-five",
+      "p90": 30,
+      "samples": "300 20 25 30 22"
+    },
+    {
+      "game": "bump_soccer",
+      "id": "topic-upper",
+      "matchID": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+      "topic": "ls:bump_soccer:6f9619ff-8b86-d011-b42d-00c04fc964ff"
+    },
+    {
+      "game": "bump_soccer",
+      "id": "topic-lower",
+      "matchID": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+      "topic": "ls:bump_soccer:6f9619ff-8b86-d011-b42d-00c04fc964ff"
+    },
+    {
+      "game": "bump_soccer",
+      "id": "topic-bad-id",
+      "matchID": "not-a-uuid",
+      "topic": ""
+    },
+    {
+      "game": "Bump",
+      "id": "topic-bad-game",
+      "matchID": "6f9619ff-8b86-d011-b42d-00c04fc964ff",
+      "topic": ""
+    },
+    {
+      "accepted": true,
+      "id": "net-standard",
+      "row": "4 8 20 30"
+    },
+    {
+      "accepted": true,
+      "id": "net-wide",
+      "row": "10 14 64 120"
+    },
+    {
+      "accepted": false,
+      "id": "net-d0",
+      "row": "0 8 20 30"
+    },
+    {
+      "accepted": false,
+      "id": "net-de-lt-d",
+      "row": "6 5 20 30"
+    },
+    {
+      "accepted": false,
+      "id": "net-w65",
+      "row": "4 8 65 30"
+    },
+    {
+      "accepted": false,
+      "id": "net-hz0",
+      "row": "4 8 20 0"
+    },
+    {
+      "accepted": false,
+      "id": "net-missing",
+      "row": "4 null 20 30"
+    },
+    {
+      "bothAgree": true,
+      "chain": "0x95a6bba872fbd6c2",
+      "checkpoints": 6,
+      "endTick": 838,
+      "fp": "0x02b99110f13b3cf3",
+      "framesSent": "211 211",
+      "goalTicks": "155 623 838",
+      "goals": "0 3",
+      "id": "pair-0ms",
+      "input": {
+        "delayMs": "0 0",
+        "fps": 60,
+        "net": "4 8 20 30",
+        "scriptKey": 3
+      },
+      "late": "-3 -1 -3 -1",
+      "maxRollbackDepth": "0 0",
+      "reason": "goals",
+      "rollbacks": "0 0",
+      "stallFrames": "0 0",
+      "winner": "R"
+    },
+    {
+      "bothAgree": true,
+      "chain": "0x95a6bba872fbd6c2",
+      "checkpoints": 6,
+      "endTick": 838,
+      "fp": "0x02b99110f13b3cf3",
+      "framesSent": "214 214",
+      "goalTicks": "155 623 838",
+      "goals": "0 3",
+      "id": "pair-50-70ms",
+      "input": {
+        "delayMs": "50 70",
+        "fps": 60,
+        "net": "4 8 20 30",
+        "scriptKey": 3
+      },
+      "late": "4 5 3 5",
+      "maxRollbackDepth": "7 6",
+      "reason": "goals",
+      "rollbacks": "67 77",
+      "stallFrames": "0 0",
+      "winner": "R"
+    },
+    {
+      "bothAgree": true,
+      "chain": "0x95a6bba872fbd6c2",
+      "checkpoints": 6,
+      "endTick": 838,
+      "fp": "0x02b99110f13b3cf3",
+      "framesSent": "218 218",
+      "goalTicks": "155 623 838",
+      "goals": "0 3",
+      "id": "pair-110-130ms",
+      "input": {
+        "delayMs": "110 130",
+        "fps": 60,
+        "net": "4 8 20 30",
+        "scriptKey": 3
+      },
+      "late": "11 12 10 12",
+      "maxRollbackDepth": "14 13",
+      "reason": "goals",
+      "rollbacks": "78 82",
+      "stallFrames": "0 0",
+      "winner": "R"
+    },
+    {
+      "bothAgree": true,
+      "chain": "0x11e5b74f6390a391",
+      "checkpoints": 14,
+      "endTick": 1777,
+      "fp": "0x5fd195b34bcb3757",
+      "framesSent": "472 472",
+      "goalTicks": "260 596 1238 1472 1777",
+      "goals": "3 2",
+      "id": "pair-block-1s",
+      "input": {
+        "blockBAms": "3000 4000",
+        "delayMs": "30 30",
+        "fps": 60,
+        "net": "4 8 20 30",
+        "scriptKey": 5
+      },
+      "late": "-2 1 1 15",
+      "maxRollbackDepth": "13 20",
+      "reason": "goals",
+      "rollbacks": "35 105",
+      "stallFrames": "51 45",
+      "winner": "L"
+    },
+    {
+      "bothAgree": true,
+      "chain": "0x9b6b235588876e5a",
+      "checkpoints": 13,
+      "endTick": 1585,
+      "fp": "0x87e55ab6928615c1",
+      "framesSent": "401 401",
+      "goalTicks": "675 992 1246 1585",
+      "goals": "1 3",
+      "id": "pair-120hz-d6",
+      "input": {
+        "delayMs": "80 80",
+        "fps": 120,
+        "net": "6 10 20 30",
+        "scriptKey": 7
+      },
+      "late": "4 6 4 6",
+      "maxRollbackDepth": "7 7",
+      "reason": "goals",
+      "rollbacks": "137 139",
+      "stallFrames": "0 0",
+      "winner": "R"
+    }
+  ],
+  "equivalence": "bit",
+  "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift",
+  "golden": "bump-soccer/lockstep",
+  "platformSensitive": false,
+  "schema": 1,
+  "spec": {
+    "delays": "need = ceil((rttP90 * sendHz + 1000) * tickHz / (2000 * sendHz)); D = clamp(need - 12, 4, 10); De = D + 4; p90 = sorted[max(0, n*9/10 - 1)]; slow link when p90 > 300 ms",
+    "frame": "each sent frame carries both streams from (peer ack + 1), oldest 128 values; acks = my contig per stream; k = latest checkpoint for 3 frames after it is made; e/h = last peer seq and ms since it arrived; m = round(10 * myLead) where myLead = tick - (peerCur + (now - peerCurAt + rtt/2) * 120), 0 before any rtt sample; rtt = 7/8 EMA of (now - sentAt[echo] - h/1000)",
+    "net-row": "state.net (input_delay, edge_delay, rollback_max, send_hz) accepted when D 1..30, De D..40, W 1..64, Hz 1..120; otherwise the device refuses to start",
+    "outputs": "pair cases: end tick, end fingerprint, chain and checkpoint count (same on both devices = offline replay of the sent inputs), goals L R, winner, reason, confirmed goal ticks on a, and the session counters a b (rollbacks, deepest rollback, frames sent, stalled frames) plus late p50 p95 a then b (ticks, -1 = none)",
+    "pair": "two sessions (seat 0 = a, seat 1 = b), rules practice-short (live 3600, golden 1200, first to 3, intro 60, golden reset), one shared clock now += 1/fps per step starting at 0; each step: hand over queued frames whose release <= now + 1e-9, run a.frame then b.frame with local input = script(k, seat) (bits split as above), queue each outgoing frame (encoded to text and decoded again) with release = now + delay; a blocked direction drops its frames; stop when both sides are final and the peer acked the end tick on both streams",
+    "script": "brawl(key): seg = t / 9; r = mix64(key + 0x9E3779B97F4A7C15 * (2*seg + seat + 1)) (wrapping, SplitMix64 finalizer); dir = (r >> 16) & 1023: < 400 left(1), < 800 right(2), else none; on t % 9 == 0 add jump(4) if ((r >> 26) & 1023) < 250 and kick(8) if ((r >> 36) & 1023) < 350",
+    "session": "per frame: receive peer frames (store first-seen values; never drop late values; rollback to the earliest tick whose used peer value differs) -> rollback (restore state after k0-1, re-run to current tick) -> advance (target = floor(now*120) - slow; at most 4 ticks; stall when k - min(peer contig) > W; time sync every 0.5s: diff = (myLead - peerLead)/2, peerLead clamped to +-W, if diff >= 1 slow += min(int(diff), 3); a stall longer than 0.25s also slows the clock; if target - tick > 60, slow so target = tick + 2) -> confirm (ticks up to min(peer contig, tick): confirmed events, checkpoint at k % 120 == 0 and k <= endTick = fingerprint of state after k folded into the FNV-1a chain, final when the end tick is confirmed) -> send when now >= next send time - 0.5ms (next += 1/sendHz, or now + 1/sendHz after a gap)",
+    "streams": "seat input bits (1 left, 2 right, 4 jump, 8 kick) split: stream 0 = bits & 3 at tick k + D (predict = last known value), stream 1 = bits >> 2 at tick k + De (predict = 0). Ticks 1..D and 1..De are 0 and known on both devices"
+  },
+  "swiftSources": [
+    "Sources/CheckCore/LockstepSession.swift",
+    "Sources/CheckCore/LockstepChannel.swift",
+    "Sources/CheckCore/BumpSoccerLockstep.swift",
+    "Sources/CheckCore/BumpSoccerGame.swift",
+    "Sources/CheckCore/BumpSoccerAI.swift",
+    "Sources/CheckCore/BumpSoccerStateFields.swift"
+  ]
+}

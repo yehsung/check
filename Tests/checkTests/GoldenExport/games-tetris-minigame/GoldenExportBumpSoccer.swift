@@ -2,7 +2,8 @@
 // 원본 엔진: Sources/CheckCore/BumpSoccerGame.swift · BumpSoccerAI.swift · BumpSoccerStateFields.swift ·
 // BumpSoccerSeat.swift(하늘 고르기) · BumpSoccerNoticeText.swift(끝 사유 문구).
 //
-// 쓰는 곳: `contract/golden/bump-soccer/*.json` 여덟 장(계약 폴더 K1 형식 — 머리말 여덟 칸 · 정규 바이트).
+// 쓰는 곳: `contract/golden/bump-soccer/*.json` 열 장(계약 폴더 K1 형식 — 머리말 여덟 칸 · 정규 바이트). 되감기 두 장(wire · lockstep)은
+// `GoldenExportBumpSoccerLockstep.swift` 가 만든다.
 // 영역 이름은 `bump-soccer` 다 — 계약 폴더 이름 규칙(`^[a-z0-9][a-z0-9-]*/…`)이 영역에 밑줄을 받지 않는다(설계서의 `bump_soccer/` 대신).
 // · 비교(기본): 엔진을 **돌려서** 만든 바이트가 저장소 파일과 같아야 초록. 다르면 엔진이 바뀐 것이다 — 엔진 판 번호를 올릴지 먼저 본다.
 // · 쓰기: `CHECK_BUMP_SOCCER_GOLDEN_WRITE=1` 이면 다시 쓰고 **늘 빨강으로 끝난다**(xplat golden-export.sh 의 쓰기 모드와 같은 약속 —
@@ -96,8 +97,8 @@ struct GoldenExportBumpSoccer {
     ]
     static let folder = "contract/golden/bump-soccer"
     static let writeEnv = "CHECK_BUMP_SOCCER_GOLDEN_WRITE"
-    /// 여덟 장 합 예산(설계서 §7.1 어림 80KB).
-    static let budgetBytes = 96 * 1_024
+    /// 열 장 합 예산(설계서 §7.1 어림 80KB + 되감기 두 장).
+    static let budgetBytes = 120 * 1_024
 
     /// K1 머리말 여덟 칸.
     static func document(_ name: String, sources: [String], spec: [String: J], cases: [J]) -> J {
@@ -338,13 +339,15 @@ struct GoldenExportBumpSoccer {
                                           extraSpec: ["match": .string("both seats computer, rules-practice, seed = 77 + s * 104729. Random draw order: left decides before right each live tick")]).canonical,
             "chain.json": chainDoc().canonical,
             "results.json": resultsDoc().canonical,
+            "wire.json": wireDoc().canonical,
+            "lockstep.json": lockstepDoc().canonical,
         ]
     }
 
-    @Test("골든 여덟 장: K1 머리말 여덟 칸 · id 겹침 없음 · 합 96KB 안 · 저장소 파일과 바이트가 같다(쓰기 모드면 다시 쓰고 빨강)")
+    @Test("골든 열 장: K1 머리말 여덟 칸 · id 겹침 없음 · 합 120KB 안 · 저장소 파일과 바이트가 같다(쓰기 모드면 다시 쓰고 빨강)")
     func goldenFilesMatchTheEngine() throws {
         let docs = Self.documents()
-        #expect(docs.count == 8)
+        #expect(docs.count == 10)
         let total = docs.values.reduce(0) { $0 + $1.utf8.count }
         #expect(total < Self.budgetBytes, "골든 합 \(total) 바이트 — 예산 \(Self.budgetBytes)")
         for (name, text) in docs {
@@ -355,6 +358,8 @@ struct GoldenExportBumpSoccer {
             let cases = try #require(parsed["cases"] as? [[String: Any]])
             let ids = cases.compactMap { $0["id"] as? String }
             #expect(ids.count == cases.count && Set(ids).count == ids.count && !ids.isEmpty, "\(name) case id 가 비었거나 겹친다")
+            let gen = try #require(parsed["generator"] as? String)
+            #expect(FileManager.default.fileExists(atPath: CheckCoreSourceLayout.repoRoot.appendingPathComponent(gen).path), "\(name) generator \(gen) 없음")
             for src in parsed["swiftSources"] as? [String] ?? [] {
                 #expect(FileManager.default.fileExists(atPath: CheckCoreSourceLayout.repoRoot.appendingPathComponent(src).path), "\(src) 없음")
             }
@@ -365,7 +370,7 @@ struct GoldenExportBumpSoccer {
         if ProcessInfo.processInfo.environment[Self.writeEnv] == "1" {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             for (name, text) in docs { try Data(text.utf8).write(to: dir.appendingPathComponent(name), options: .atomic) }
-            Issue.record("골든 여덟 장을 다시 썼다 — \(Self.writeEnv) 없이 한 번 더 돌려 비교 모드 초록을 확인하라")
+            Issue.record("골든 열 장을 다시 썼다 — \(Self.writeEnv) 없이 한 번 더 돌려 비교 모드 초록을 확인하라")
             return
         }
         let onDisk = (try? FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".json") }) ?? []

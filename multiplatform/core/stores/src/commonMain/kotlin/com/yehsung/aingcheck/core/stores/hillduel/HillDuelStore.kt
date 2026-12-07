@@ -77,6 +77,11 @@ data class HillDuelMatch(
     val versionsMatchApp: Boolean = true,
     val startAtServerMs: Double? = null,
     val endAtServerMs: Double? = null,
+    /**
+     * 판이 끝난 시각(서버 ms — `finished_at_ms`, 없으면 이 앱이 끝을 처음 본 서버 지금). 끝난 판의 남은 시간은 이 시각의 판 시계에 멈춘다(H3 · G1).
+     * 같은 판이면 앞 값을 들고 간다(끝난 판 state 가 여러 번 와도 시계가 안 움직이게).
+     */
+    val finishedAtServerMs: Double? = null,
     val readyDeadlineServerMs: Double? = null,
     val meReady: Boolean = false,
     val opponentReady: Boolean = false,
@@ -107,6 +112,10 @@ data class HillDuelMatch(
 data class HillDuelSnapshot(
     val screen: HillDuelScreen,
     val countdown: Double? = null,
+    /**
+     * 남은 시간(초) = **판 시계**(H3 — 서버 출발 시각 + 제한 시간 − 지금, 서버 시계 보정). 엔진 시각이 아니다 — 다시 켠 판 · 내 판이 먼저 끝난 판에서도
+     * 상대가 달리는 동안 흐른다. 끝난 판은 판이 끝난 시각의 판 시계(3분 끝이면 0). 출발 전 · 출발 모름은 제한 시간. 판이 없으면(로비) null.
+     */
     val remainingSeconds: Int? = null,
     val myDistance: Int = 0,
     val opponentDistance: Int = 0,
@@ -122,6 +131,8 @@ data class HillDuelSnapshot(
     val ghostStale: Boolean = false,
     /** 내 판이 **다시 켠 자리**에서 끝났다(G2 — [HillDuelStore.stoppedByRestart]). 끝 · 결과 문구가 '커피가 떨어졌어요' 대신 다시 켬을 말한다. */
     val stoppedByRestart: Boolean = false,
+    /** 3분이 이미 지난 뒤(판정 기다림) 앱을 다시 켰다(H4 — [HillDuelStore.resumedAfterTimeUp]). 끝 알약은 다시 켬 글이 아니라 3분 끝 글. */
+    val resumedAfterTimeUp: Boolean = false,
 ) {
     val gap: Int get() = myDistance - opponentDistance
 }
@@ -256,8 +267,16 @@ class HillDuelStore(
      * 내 판이 **다시 켠 자리에서** 끝났다(G2 — 대표 결정 '출발 30초가 지난 판에서 앱을 다시 켜면 그 판은 다시 켠 자리(서버 거리 그대로)에서 끝난다').
      * 다시 켠 엔진이 다시 켠 자리까지 따라잡는 사이에 커피가 떨어졌을 때만 참 — 손 뗀 엔진은 출발 30초에 커피가 떨어지므로 그 뒤에 다시 켜면
      * 엔진은 다시 켠 순간 이미 끝나 있고, 보고는 서버 거리 그대로 `p_out` 으로 굳는다. 다시 켠 뒤 달리다 떨어진 커피는 여느 커피 끝이다.
+     * 다시 켠 자리가 3분 끝 뒤면 거짓이다([resumedAfterTimeUp] — 판은 다시 켬이 아니라 3분으로 끝났다).
      */
     var stoppedByRestart: Boolean = false
+        internal set
+
+    /**
+     * 3분이 지나 판정을 기다리는 사이 앱을 다시 켰다(H4 — 대표 결정): 다시 켠 자리(판 시계)가 출발 + 제한 시간 뒤. 새 엔진은 따라잡는 사이 커피가
+     * 떨어지지만 판은 다시 켬이 아니라 3분 끝으로 끝났다 — 끝 알약이 '다시 켬' 글이 아니라 3분 끝 글이다. 규칙(보고)은 그대로.
+     */
+    var resumedAfterTimeUp: Boolean = false
         internal set
     internal var frameChannel: HillDuelFrameChannel? = null
     var frameTopicOpen: String? = null
@@ -794,6 +813,8 @@ class HillDuelStore(
             val stake = state.stake ?: 0
             next = next.copy(
                 outcome = outcome, endReason = state.endReason,
+                // H3: 끝난 판의 남은 시간은 판이 끝난 시각의 판 시계 — 서버 finished_at, 없으면 이 앱이 끝을 처음 본 서버 지금(같은 판이면 앞 값).
+                finishedAtServerMs = state.finishedAtMs ?: previous?.finishedAtServerMs ?: estimatedServerNowMs,
                 finalMe = (state.final?.meM ?: state.me?.distM)?.toInt(),
                 finalOpponent = (state.final?.opponentM ?: state.opponent?.distM)?.toInt(),
                 rubyDelta = if (outcome != null && state.endReason?.isVoidLike != true) {
@@ -816,6 +837,7 @@ class HillDuelStore(
             resumeUnits = null
             resumeJudged = false
             stoppedByRestart = false
+            resumedAfterTimeUp = false
         }
         val start = state.startAtMs
         if (start != null && startUptime == null) {
@@ -898,6 +920,7 @@ class HillDuelStore(
         resumeUnits = null
         resumeJudged = false
         stoppedByRestart = false
+        resumedAfterTimeUp = false
         connectionTrouble = false
         closeFrames()
     }

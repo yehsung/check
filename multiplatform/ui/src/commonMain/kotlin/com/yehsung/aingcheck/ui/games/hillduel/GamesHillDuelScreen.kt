@@ -314,7 +314,10 @@ internal fun userTag(user: HillDuelUserRow): String? = when {
     else -> null
 }
 
-/** 받은 신청 한 장(수락 · 거절). 길 판 번호가 이 앱과 다르면 수락 자리에 "앱 업데이트 필요". */
+/**
+ * 받은 신청 한 장(수락 · 거절). 길 판 번호가 이 앱과 다르면 수락 자리에 "앱 업데이트 필요".
+ * 글(H1 — 로비 · 결과 화면 다시 하기 자리 같은 카드)은 아이폰 카드 그대로: '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없으면 '판돈 없이 · …').
+ */
 @Composable
 private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: HillDuelInviteRow) {
     val matchID = row.matchId ?: return
@@ -326,9 +329,9 @@ private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: Hill
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
             PersonAvatar(name, row.from?.id ?: matchID, 44.dp, url = row.from?.avatarUrl, characterHint = row.from?.character)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                PersonName(HillDuelNoticeText.inviteTitle(row.from?.displayName))
+                PersonName(HillDuelNoticeText.incomingFrom(row.from?.displayName))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(HillDuelNoticeText.stakeChip(stake), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
+                    Text(HillDuelNoticeText.incomingStakeLine(stake), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
                     row.expiresAtMs?.let { RemainingText(duel, it) }
                 }
             }
@@ -558,7 +561,10 @@ internal fun HillDuelProgressCard(shot: HillDuelSnapshot, opponentName: String, 
     }
 }
 
-/** 남은 시간 글자 — 끝난 판은 엔진이 멈춘 자리, 엔진이 없으면(다른 기기 · 결과만) 0. */
+/**
+ * 남은 시간 글자 — 코어의 판 시계(H3: 서버 출발 + 제한 시간 · 서버 시계 보정 — 엔진이 먼저 서도 · 엔진이 없어도 흐른다). 끝난 판은 판이 끝난 시각의
+ * 판 시계에 멈춘다(G1 · 3분 끝이면 0:00). 판이 없으면(스냅숏에 값이 없으면) 제한 시간.
+ */
 internal fun clock(shot: HillDuelSnapshot, limitS: Int): String {
     val left = shot.remainingSeconds ?: if (shot.screen == HillDuelScreen.finished) 0 else limitS
     return "${left / 60}:" + (left % 60).toString().padStart(2, '0')
@@ -620,7 +626,9 @@ private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: Mini
         val lift = maxHeight * (64f / 354f)
         when (shot.screen) {
             HillDuelScreen.waiting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CenterCard(if (match?.otherDevice == true) HillDuelNoticeText.otherDevice else HillDuelNoticeText.waitingReady, HillDuelNoticeText.getReady)
+                // 다른 기기 판은 이 기기에 엔진이 없어 판 내내 이 겹이다 — '곧 출발해요'를 붙이면 이미 달리는 판에도 거짓말이 된다(H2 · 아이폰 7cc8be12).
+                if (match?.otherDevice == true) CenterCard(HillDuelNoticeText.otherDevice, null)
+                else CenterCard(HillDuelNoticeText.waitingReady, HillDuelNoticeText.getReady)
             }
             HillDuelScreen.countdown -> {
                 // 3-2-1 은 숫자만(아이폰 시안 · 12-07 결정 G4 — 판 아래 '출발 전에 눌러 두면 …' 알약은 안드로이드에만 있어 뺐다).
@@ -654,11 +662,17 @@ private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: Mini
     }
 }
 
-/** 판정을 기다리는 줄(내 끝 이유). 다시 켠 자리에서 끝난 판은 '커피가 떨어졌어요' 대신 다시 켬을 말한다(G2). */
-internal fun waitingLine(shot: HillDuelSnapshot): String = when (shot.myStatus) {
-    HillGame.DuelStatus.finished -> HillDuelNoticeText.finishedLine
-    HillGame.DuelStatus.outOfCoffee -> if (shot.stoppedByRestart) HillDuelNoticeText.restartStopped else HillDuelNoticeText.outOfCoffee
-    HillGame.DuelStatus.running, HillGame.DuelStatus.respawning -> HillDuelNoticeText.timeUpLine
+/**
+ * 판정을 기다리는 줄(내 끝 이유). 다시 켠 자리에서 끝난 판은 '커피가 떨어졌어요' 대신 다시 켬을 말한다(G2).
+ * 3분이 지나 판정을 기다리는 사이 다시 켠 앱은 다시 켬이 아니라 3분 끝 글이다(H4 — 새 엔진이 따라잡다 커피가 떨어져도 판은 3분으로 끝났다).
+ */
+internal fun waitingLine(shot: HillDuelSnapshot): String = when {
+    shot.resumedAfterTimeUp -> HillDuelNoticeText.timeUpLine
+    else -> when (shot.myStatus) {
+        HillGame.DuelStatus.finished -> HillDuelNoticeText.finishedLine
+        HillGame.DuelStatus.outOfCoffee -> if (shot.stoppedByRestart) HillDuelNoticeText.restartStopped else HillDuelNoticeText.outOfCoffee
+        HillGame.DuelStatus.running, HillGame.DuelStatus.respawning -> HillDuelNoticeText.timeUpLine
+    }
 }
 
 @Composable
@@ -829,7 +843,7 @@ private fun HillDuelResultLayer(duel: HillDuelStore, shot: HillDuelSnapshot, gam
             )
         }
         if (games != null && rematch != null) {
-            // 머리 글 없이 카드만(카드 제목이 '…님이 언덕 드라이브 1:1을 신청했어요') — 로비의 받은 신청 카드 그대로(사진 · 판돈 · 남은 초 · [거절] [수락]).
+            // 머리 글 없이 카드만(카드 제목이 '…님의 신청' — H1 아이폰 글) — 로비의 받은 신청 카드 그대로(사진 · 판돈 · 남은 초 · [거절] [수락]).
             InsetGroup(Modifier.testTag(HillDuelTags.REMATCH)) { HillDuelInviteCard(games, duel, rematch) }
         }
     }

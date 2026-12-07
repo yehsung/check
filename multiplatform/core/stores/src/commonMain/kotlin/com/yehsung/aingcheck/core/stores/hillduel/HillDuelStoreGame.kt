@@ -1,4 +1,5 @@
 // 원본: Sources/CheckCore/HillDuelStoreGame.swift @ bb540cd4 · 24449481 · 42bf9774 · 9c0a5c82(feat/hill-drive-1206 — 맥 1:1 검토 고침 · 상대 끝 뒤 멎음은 끊김 아님 · 12-07 결정 G1 · G2 포함) — Android
+//       + 12-07 결정 H3(남은 시간 = 판 시계 · [matchClockSeconds]) · H4(3분 뒤 다시 켠 앱은 3분 끝 글 · [HillDuelStore.resumedAfterTimeUp]) — 세 기기 같은 뜻.
 //
 // 아잉 언덕 드라이브 1:1 판 구동(계약 §6 '앱이 할 일' · §7 방송) — 엔진 시계 · 페달 · 화면 한 장 · 보고 · 방송 · 유령.
 //  · 엔진(규칙 10): 서버 `start_at_ms` 를 단조 시각으로 굳힌 순간([HillDuelStore.startUptime])에 **`action()` 으로만** 출발하고, 그 뒤로는
@@ -56,9 +57,11 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
     val ghostNow = ghost
     var shot = HillDuelSnapshot(
         screen = HillDuelScreen.lobby, opponentCrashes = ghostNow.crashCount, hasGhost = ghostNow.latest != null,
-        ghostStale = ghostNow.isStale(now), stoppedByRestart = stoppedByRestart,
+        ghostStale = ghostNow.isStale(now), stoppedByRestart = stoppedByRestart, resumedAfterTimeUp = resumedAfterTimeUp,
     )
     val m = match ?: return shot
+    // H3: 남은 시간은 판 시계(엔진 시각이 아니다 — 엔진이 먼저 끝나도 · 엔진이 없어도 흐른다).
+    shot = shot.copy(remainingSeconds = matchClockSeconds(m, now))
     val latest = ghostNow.latest
     // 서버에 굳은 상대 끝(결승 · 커피 끝)이 먼저 — 끝난 뒤 1초 방송을 놓쳐 마지막 장이 '달림'이어도 끝은 끝이다(맥 24449481).
     val serverEnd = if (m.opponentGoal) HillGame.DuelStatus.finished else if (m.opponentOut) HillGame.DuelStatus.outOfCoffee else null
@@ -83,7 +86,6 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
         shot = shot.copy(
             myDistance = max(g.score, m.myServerDist), myStatus = g.duelStatus, myCrashes = g.crashCount,
             respawnSeconds = if (g.respawnTicksLeft > 0) ceil(g.respawnTicksLeft.toDouble() / HillGame.stepsPerSecond).toInt() else null,
-            remainingSeconds = g.duelTicksLeft?.let { ceil(it.toDouble() / HillGame.stepsPerSecond).toInt() },
         )
     } else {
         shot = shot.copy(myDistance = m.myServerDist)
@@ -99,8 +101,29 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
     }
     val start = startUptime
     if (start == null || g == null) return shot.copy(screen = HillDuelScreen.waiting)
-    if (now < start) return shot.copy(screen = HillDuelScreen.countdown, countdown = start - now, remainingSeconds = m.limitS)
+    if (now < start) return shot.copy(screen = HillDuelScreen.countdown, countdown = start - now)
     return shot.copy(screen = HillDuelScreen.playing, waitingForResult = g.endReason != null)
+}
+
+/**
+ * 판 시계(H3 — 12-07 결정 · 세 기기 같은 뜻): 남은 시간 = 서버 출발 시각 + 제한 시간 − 지금. 출발 시각은 서버 시계 보정을 거쳐 단조 시각으로
+ * 굳혔다([HillDuelStore.startUptime] — 엔진 출발과 같은 순간). 엔진의 남은 걸음을 읽지 않는다 — 엔진은 내 판이 끝나면(결승 · 커피 끝 · 다시 켠 자리)
+ * 서고, 다른 기기 판엔 없다. 상대가 달리는 동안 실제 남은 시간이 흘러야 한다.
+ * 끝난 판은 판이 끝난 시각(서버 `finished_at_ms`)의 판 시계에 멈춘다(G1 — 결과 카드가 뜨면 안 움직인다 · 3분 끝이면 0). 출발 전(3-2-1) · 출발 모름
+ * (준비 기다림 · 서지 않은 판)은 제한 시간 그대로. 0 … 제한 시간 안으로 자른다.
+ */
+internal fun HillDuelStore.matchClockSeconds(m: HillDuelMatch, now: Double): Int {
+    val limit = m.limitS
+    val left: Double = if (m.isFinished) {
+        val end = m.endAtServerMs ?: m.startAtServerMs?.let { it + limit * 1000.0 } ?: return limit
+        val endedAt = m.finishedAtServerMs ?: return 0
+        (end - endedAt) / 1000
+    } else {
+        val start = startUptime ?: return limit
+        start + limit - now
+    }
+    // 1µs 덜어 올림 — 딱 떨어지는 초(출발 + 2초 = 178)가 부동소수 찌꺼기로 한 칸 올라가지 않게(엔진 걸음 셈과 같은 칸).
+    return ceil(left - 1e-6).toInt().coerceIn(0, limit)
 }
 
 // MARK: 엔진 시계(규칙 10)
@@ -134,12 +157,16 @@ fun HillDuelStore.catchUpEngine(now: Double) {
 /**
  * 다시 켠 판(G2)을 한 번 가른다 — 다시 켠 자리까지 따라잡았거나 그 전에 엔진이 끝났을 때. 그때 엔진이 커피 끝이면 내 판은 다시 켠 자리에서 끝난 것이다
  * (손 뗀 엔진은 출발 30초에 커피가 떨어진다 — 출발 30초 뒤에 다시 켠 판). 보고는 그대로 서버 거리 · `p_out`(규칙은 그대로).
+ * 다시 켠 자리가 3분 끝(출발 + 제한 시간) 뒤면 다시 켬이 아니다(H4) — 판은 이미 3분으로 끝나 판정을 기다리던 중이다([HillDuelStore.resumedAfterTimeUp]).
  */
 private fun HillDuelStore.judgeRestartStop(g: HillGame) {
     val resumeAt = resumeUnits ?: return
     if (resumeJudged || (fedUnits < resumeAt && g.endReason == null)) return
     resumeJudged = true
-    stoppedByRestart = g.endReason == HillGame.EndReason.outOfCoffee
+    val limitUnits = match?.let { it.limitTicks.toLong() * HillGame.unitsPerStep } ?: Long.MAX_VALUE
+    resumedAfterTimeUp = resumeAt >= limitUnits
+    stoppedByRestart = !resumedAfterTimeUp && g.endReason == HillGame.EndReason.outOfCoffee
+    if (resumedAfterTimeUp) log("restarted after the 3 minutes — waiting for the judgement (server ${match?.myServerDist} m)")
     if (stoppedByRestart) log("restarted after the coffee ran out — the run ends where it restarted (server ${match?.myServerDist} m)")
 }
 

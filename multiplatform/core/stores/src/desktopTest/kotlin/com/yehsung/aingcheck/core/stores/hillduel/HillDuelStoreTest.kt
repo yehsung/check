@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.test.Test
@@ -952,6 +953,136 @@ class HillDuelStoreTest {
         assertEquals(HillGame.EndReason.outOfCoffee, alreadyOut.store.game?.endReason)
         assertFalse(alreadyOut.store.stoppedByRestart)
         assertEquals(0, alreadyOut.server.bodies("hill_duel_report").count { it.hdBool("p_out") == true }, "이미 굳은 커피 끝을 또 보냈다")
+    }
+
+    // MARK: H3 — 남은 시간은 판 시계(서버 출발 + 제한 시간 · 서버 시계 보정)다(12-07 결정 · 세 기기)
+
+    /** 엔진이 스스로 센 남은 초(지난 셈 — 엔진이 서면 같이 선다). 기준선 전용. */
+    private fun engineClock(r: HdRig): Int? = r.store.game?.duelTicksLeft?.let { ceil(it.toDouble() / HillGame.stepsPerSecond).toInt() }
+
+    /**
+     * 없으면: 남은 시간이 엔진 걸음이라 내 판이 먼저 끝나면(커피 끝 · 결승 · 다시 켠 자리) 상대가 아직 달리는데 시계가 선다(손 뗀 엔진은 30초에 커피 끝 →
+     * '2:30' 에 굳음) · 다른 기기 판(엔진 없음)은 판 내내 '3:00'. 판 시계는 상대가 달리는 동안 실제 남은 시간을 센다.
+     * ★ 기준선: 같은 판 · 같은 시각에 엔진이 센 남은 초는 150 에 서 있다(이 장면이 결함을 잰다).
+     */
+    @Test
+    fun h3_theClockIsTheMatchClockAfterMyRunEndsAndWithoutAnEngine() = runTest {
+        // (가) 처음부터 이 앱이 돈 판 — 손 떼고 40초(커피는 30초에 떨어졌다), 상대는 달린다.
+        val r = hdRig()
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = null, meReady = false, opReady = false, meSeq = 0)))
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs, meSeq = 1)))
+        repeat(40 * 20) {
+            r.advance(0.05)
+            r.store.catchUpEngine(r.up)
+        }
+        assertEquals(HillGame.EndReason.outOfCoffee, r.store.game?.endReason)
+        assertFalse(r.store.resumedRun || r.store.stoppedByRestart)
+        assertEquals(150, engineClock(r), "★ 기준선: 엔진이 센 남은 초는 커피 끝(30초)에 선다")
+        assertEquals(140, r.store.snapshot(r.up).remainingSeconds, "내 판이 먼저 끝났는데 남은 시간이 판 시계(출발 40초 뒤 = 2:20)가 아니다")
+        r.advance(10.0)
+        r.store.catchUpEngine(r.up)
+        assertEquals(150, engineClock(r))
+        assertEquals(130, r.store.snapshot(r.up).remainingSeconds, "상대가 달리는 동안 남은 시간이 안 흐른다")
+
+        // (나) 출발 40초 뒤 다시 켠 앱 — 다시 켠 자리에서 끝난 판도 시계는 흐른다.
+        val revived = restartRig(startAgoMs = 40_000.0, meSeq = 7, meDist = 120)
+        runLoop(revived, 1.5)
+        assertTrue(revived.store.stoppedByRestart)
+        assertEquals(150, engineClock(revived), "★ 기준선: 다시 켠 엔진은 30초 자리에 섰다")
+        assertEquals(139, revived.store.snapshot(revived.up).remainingSeconds, "다시 켠 판의 남은 시간이 판 시계(출발 41.5초 뒤 = 2:19)가 아니다")
+
+        // (다) 다른 기기가 두는 판(이 기기엔 엔진이 없다) — 판 내내 3:00 이 아니라 판 시계.
+        val watcher = hdRig()
+        watcher.store.applyState(hdDecodeState(hdState(nowMs = watcher.wallMs, startMs = watcher.wallMs - 50_000, myDevice = "other")))
+        assertNull(watcher.store.game, "기준선: 다른 기기 판엔 엔진이 없다")
+        assertEquals(130, watcher.store.snapshot(watcher.up).remainingSeconds)
+        watcher.advance(10.0)
+        assertEquals(120, watcher.store.snapshot(watcher.up).remainingSeconds, "다른 기기 판의 남은 시간이 안 흐른다")
+
+        // ★ 기준선: 출발 전(3-2-1)은 제한 시간 그대로.
+        val countdown = hdRig()
+        countdown.store.applyState(hdDecodeState(hdState(nowMs = countdown.wallMs, startMs = countdown.wallMs + 2_500)))
+        assertEquals(180, countdown.store.snapshot(countdown.up).remainingSeconds)
+    }
+
+    /**
+     * 결과 카드가 뜨면 남은 시간은 멈추되(G1) 그 값은 **판이 끝난 시각의 판 시계**다 — 3분 끝으로 닫힌 판은 0:00, 결승으로 닫힌 판은 그 순간의 남은 시간.
+     * 없으면: 내 커피가 30초에 떨어진 뒤 3분 끝으로 닫힌 판의 결과 카드 뒤 시계가 '2:30'(엔진이 선 자리)이었다.
+     * ★ 기준선: 같은 판 엔진이 센 남은 초는 150.
+     */
+    @Test
+    fun h3_aFinishedMatchFreezesAtTheMatchClockOfItsEnd() = runTest {
+        val r = hdRig()
+        val start = r.wallMs
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = null, meReady = false, opReady = false, meSeq = 0)))
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = start, meSeq = 1)))
+        repeat(60 * 20) {
+            r.advance(0.05)
+            r.store.catchUpEngine(r.up)
+        }
+        r.advance(124.0) // 출발 184초 — 3분 + 유예 3초 뒤 정산
+        r.store.catchUpEngine(r.up)
+        r.store.applyState(
+            hdDecodeState(
+                hdState(
+                    status = "finished", nowMs = r.wallMs, startMs = start, meSeq = 9, meDist = 120, meOutMs = start + 30_000, opDist = 640,
+                    result = "opponent_win", winner = HD_PEER, reason = "time", finalMe = 120, finalOp = 640,
+                ),
+            ),
+        )
+        assertEquals(150, engineClock(r), "★ 기준선: 엔진은 커피 끝(30초)에 섰다")
+        val atEnd = r.store.snapshot(r.up)
+        assertEquals(HillDuelScreen.finished, atEnd.screen)
+        assertEquals(0, atEnd.remainingSeconds, "3분 끝으로 닫힌 판의 결과 뒤 남은 시간이 0:00 이 아니다")
+        r.advance(5.0)
+        assertEquals(0, r.store.snapshot(r.up).remainingSeconds)
+
+        // 결승으로 닫힌 판 — 서버가 닫은 순간(출발 97초 = 1:23)에 선다 · 결과가 늦게 와도 · 5초 뒤에도 그대로.
+        val goal = hdRig()
+        val goalStart = goal.wallMs - 97_000
+        goal.store.applyState(hdDecodeState(hdState(nowMs = goal.wallMs, startMs = goalStart, meSeq = 30, meDist = 900)))
+        goal.advance(2.0) // 결과가 2초 늦게 왔다(서버 finished_at 은 닫은 순간)
+        goal.store.applyState(
+            hdDecodeState(
+                hdState(
+                    status = "finished", nowMs = goalStart + 97_000, startMs = goalStart, meSeq = 31, meDist = 900, opDist = 1_000, opGoalMs = goalStart + 97_000,
+                    result = "opponent_win", winner = HD_PEER, reason = "goal", finalMe = 900, finalOp = 1_000,
+                ),
+            ),
+        )
+        assertEquals(83, goal.store.snapshot(goal.up).remainingSeconds, "결승으로 닫힌 판의 남은 시간이 닫힌 순간의 판 시계가 아니다")
+        goal.advance(5.0)
+        assertEquals(83, goal.store.snapshot(goal.up).remainingSeconds, "결과 카드 뒤 남은 시간이 움직였다")
+    }
+
+    // MARK: H4 — 3분이 지나 판정을 기다리는 사이 다시 켠 앱은 '다시 켬'이 아니라 3분 끝(12-07 결정)
+
+    /**
+     * 없으면: 3분이 지난 뒤(판정 기다림) 앱을 다시 켜면 새 엔진이 따라잡는 사이 커피가 떨어져 끝 알약이 '앱을 다시 켜서 이 판은 여기서 멈췄어요'였다 —
+     * 판은 다시 켬이 아니라 3분으로 끝났다. ★ 기준선: 같은 판을 3분 **전**(출발 178초)에 다시 켜면 다시 켬 그대로.
+     */
+    @Test
+    fun h4_restartAfterTheThreeMinutesIsATimeUpNotARestartStop() = runTest {
+        val late = restartRig(startAgoMs = 181_500.0, meSeq = 40, meDist = 640)
+        assertTrue(late.store.resumedRun, "기준선: 서버에 내 보고가 있는데 이 앱은 아직 안 냈다 — 다시 켬 표시")
+        runLoop(late, 1.5)
+        assertEquals(HillGame.EndReason.outOfCoffee, late.store.game?.endReason, "기준선: 손 뗀 새 엔진은 따라잡는 사이 커피가 떨어진다")
+        assertTrue(late.store.resumedAfterTimeUp, "3분 뒤 다시 켠 앱을 3분 끝으로 안 본다")
+        assertFalse(late.store.stoppedByRestart, "3분 뒤 다시 켠 앱을 다시 켠 자리 끝으로 본다")
+        val shot = late.store.snapshot(late.up)
+        assertTrue(shot.screen == HillDuelScreen.playing && shot.waitingForResult && shot.resumedAfterTimeUp && !shot.stoppedByRestart, "판정 기다림 · 3분 끝 — $shot")
+        assertEquals(0, shot.remainingSeconds, "3분 뒤 다시 켠 판의 남은 시간이 0:00 이 아니다")
+        assertEquals(640, shot.myDistance, "거리는 서버 거리 그대로")
+
+        // ★ 기준선: 3분 전에 다시 켠 앱(출발 178초) — 다시 켠 자리 끝(다시 켬 글).
+        val early = restartRig(startAgoMs = 178_000.0, meSeq = 40, meDist = 640)
+        runLoop(early, 1.5)
+        assertTrue(early.store.stoppedByRestart, "기준선: 3분 전 다시 켠 앱은 다시 켠 자리 끝")
+        assertFalse(early.store.resumedAfterTimeUp)
+        assertFalse(early.store.snapshot(early.up).resumedAfterTimeUp)
+        // 새 판은 표시를 들고 가지 않는다.
+        late.store.applyState(hdDecodeState(hdState(nowMs = late.wallMs, startMs = late.wallMs - 5_000, matchID = "dddddddd-0000-4000-8000-0000000000d2")))
+        assertFalse(late.store.resumedAfterTimeUp, "새 판이 앞 판의 3분 끝 표시를 들고 왔다")
     }
 
     // MARK: 안드로이드 생명주기 — ON_PAUSE · ON_STOP · 돌아옴

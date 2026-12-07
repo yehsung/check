@@ -50,12 +50,15 @@ object HillDuelNoticeText {
     const val cardOpenHint = "1:1 언덕 드라이브 로비를 열어요"
 
     // 판
+    /** 판 중 머리 판돈 칩(맥 판 머리 · 아이폰 판 머리와 같은 말). 받은 신청 카드 줄은 [incomingStakeLine](루비 낱말이 붙는다). */
     fun stakeChip(stake: Long): String = if (stake == 0L) noStake else "판돈 $stake · 이기면 +$stake"
     const val me = "나"
     const val opponentHeading = "상대"
     const val resign = "기권"
     const val backToLobby = "로비로"
     const val waitingReady = "상대를 기다려요"
+
+    /** 준비 기다림 카드의 부제. '다른 기기에서 이 판을 하고 있어요' 카드에는 붙이지 않는다(H2 — 이미 달리는 판에도 거짓말이 된다 · 아이폰 7cc8be12). */
     const val getReady = "곧 출발해요"
     const val go = "출발!"
     const val judging = "판정 중…"
@@ -67,6 +70,7 @@ object HillDuelNoticeText {
     /**
      * 다시 켠 판의 끝 · 결과 문구(G2 — 대표 결정, 세 기기 같은 글). 출발 30초가 지난 판에서 앱을 다시 켜면 새 엔진은 이어 붙일 수 없어
      * 커피가 이미 떨어져 있고 판은 다시 켠 자리(서버 거리 그대로)에서 끝난다 — '커피가 떨어졌어요' 대신 이 말을 쓴다.
+     * 3분이 이미 지난 뒤(판정 기다림) 다시 켠 판은 이 말이 아니라 [timeUpLine](H4 — 판은 3분 끝으로 끝났다).
      */
     const val restartStopped = "앱을 다시 켜서 이 판은 여기서 멈췄어요"
     const val finishedLine = "결승! 상대를 기다려요"
@@ -137,8 +141,15 @@ object HillDuelNoticeText {
     }
     fun rubyDelta(delta: Long): String = if (delta > 0) "+${delta}루비" else if (delta < 0) "${delta}루비" else ""
 
+    // 받은 신청 카드(로비 · 결과 화면 다시 하기 자리 — H1: 아이폰 `GamesHillDuelText.incomingFrom` · `stakeLine` 글 그대로, 세 기기 같은 글)
+
+    /** 카드 제목 — '구름빵님의 신청'. */
+    fun incomingFrom(name: String?): String = "${displayName(name)}님의 신청"
+
+    /** 카드 둘째 줄 앞 — '판돈 5루비 · 이기면 +5'(수수료 0 — 이긴 쪽이 건 만큼 더 받는다). 판돈 없는 판은 판돈 · 이기면 줄 없이 '판돈 없이'. */
+    fun incomingStakeLine(stake: Long): String = if (stake <= 0L) noStake else "판돈 ${stake}루비 · 이기면 +$stake"
+
     // 판 밖(게임 탭 카드 칩 · 배지 · 알림)
-    fun inviteTitle(name: String?): String = "${displayName(name)}님이 언덕 드라이브 1:1을 신청했어요"
     fun inviteSubtitle(stake: Long): String = "$oneOnOne · ${if (stake == 0L) noStake else "판돈 ${stake}루비"}"
     fun displayName(name: String?): String {
         val trimmed = (name ?: "").trim()

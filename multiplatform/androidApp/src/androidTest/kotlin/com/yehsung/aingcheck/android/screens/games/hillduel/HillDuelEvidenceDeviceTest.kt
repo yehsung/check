@@ -347,7 +347,7 @@ class HillDuelEvidenceDeviceTest {
         frames(ms = 400)
         fun rematchScene(name: String) {
             assertTrue("$name: 결과 카드가 사라졌다", exists(HillDuelTags.RESULT) && exists(HillDuelTags.BACK_TO_LOBBY) && hasText(HillDuelNoticeText.won))
-            assertTrue("$name: 다시 하기 카드 제목이 없다", hasText(HillDuelNoticeText.inviteTitle("한결")))
+            assertTrue("$name: 다시 하기 카드 제목이 없다", hasText(HillDuelNoticeText.incomingFrom("한결")))
             compose.onNodeWithTag(HillDuelTags.accept(MATCH2), useUnmergedTree = true).assertIsEnabled()
             compose.onNodeWithTag(HillDuelTags.decline(MATCH2), useUnmergedTree = true).assertIsEnabled()
             assertDarkBars(name, shot(name))

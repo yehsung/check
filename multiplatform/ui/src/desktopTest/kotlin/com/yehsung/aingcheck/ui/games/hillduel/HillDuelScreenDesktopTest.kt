@@ -6,6 +6,11 @@
 package com.yehsung.aingcheck.ui.games.hillduel
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import com.yehsung.aingcheck.ui.games.minigame.kit.GamesHeaderBar
+import com.yehsung.aingcheck.ui.theme.AingTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -96,16 +101,16 @@ class HillDuelScreenDesktopTest {
     private fun state(
         nowMs: Double, startMs: Double?, status: String = "active", result: String? = null, winner: String? = null, reason: String? = null,
         finalMe: Int? = null, finalOp: Int? = null, meDist: Int? = null, opGoalMs: Double? = null, opOutMs: Double? = null, opName: String = "비",
-        meSeq: Long = 1, meReady: Boolean = true, meOutMs: Double? = null, matchID: String = MATCH,
+        meSeq: Long = 1, meReady: Boolean = true, meOutMs: Double? = null, matchID: String = MATCH, myDevice: String = "this",
     ): HillDuelStatePayload = SwiftJson.decode(
         HillDuelStatePayload.serializer(),
-        stateJson(nowMs, startMs, status, result, winner, reason, finalMe, finalOp, meDist, opGoalMs, opOutMs, opName, meSeq, meReady, meOutMs, matchID),
+        stateJson(nowMs, startMs, status, result, winner, reason, finalMe, finalOp, meDist, opGoalMs, opOutMs, opName, meSeq, meReady, meOutMs, matchID, myDevice),
     )
 
     private fun stateJson(
         nowMs: Double, startMs: Double?, status: String = "active", result: String? = null, winner: String? = null, reason: String? = null,
         finalMe: Int? = null, finalOp: Int? = null, meDist: Int? = null, opGoalMs: Double? = null, opOutMs: Double? = null, opName: String = "비",
-        meSeq: Long = 1, meReady: Boolean = true, meOutMs: Double? = null, matchID: String = MATCH,
+        meSeq: Long = 1, meReady: Boolean = true, meOutMs: Double? = null, matchID: String = MATCH, myDevice: String = "this",
     ): String {
         fun q(v: String?) = v?.let { "\"$it\"" } ?: "null"
         fun ms(v: Double?) = v?.toLong()?.toString() ?: "null"
@@ -115,7 +120,7 @@ class HillDuelScreenDesktopTest {
             """"me":{"id":"$ME","display_name":"나","ready":$meReady,"seq":$meSeq,"dist_m":${meDist ?: finalMe ?: 0},"out_at_ms":${ms(meOutMs)}},""" +
             """"opponent":{"id":"$PEER","display_name":"$opName","character":"fox","ready":true,"seq":1,"dist_m":${finalOp ?: 0},""" +
             """"goal_at_ms":${ms(opGoalMs)},"out_at_ms":${ms(opOutMs)}},""" +
-            """"result":${q(result)},"winner":${q(winner)},"end_reason":${q(reason)},"final":$final,"my_device":"this","frames":null,"ruby_balance":23}"""
+            """"result":${q(result)},"winner":${q(winner)},"end_reason":${q(reason)},"final":$final,"my_device":"$myDevice","frames":null,"ruby_balance":23}"""
     }
 
     /** 단조 시계를 시험이 쥔 언덕 1:1 스토어(보고 · 조회는 서버 스텁이 받는다). */
@@ -897,8 +902,9 @@ class HillDuelScreenDesktopTest {
         )
         var w by mutableStateOf(400)
         var ht by mutableStateOf(1_000)
+        var dark by mutableStateOf(false)
         setContent {
-            BoardTestTheme {
+            BoardTestTheme(dark = dark) {
                 Box(Modifier.size(w.dp, ht.dp).testTag("view")) {
                     GamesHillDuelScreen(h.rig.games, h.store, ME, 60, MiniGameArt.empty, Modifier.fillMaxSize(), onBack = {}, fixedNow = h.up)
                 }
@@ -929,7 +935,20 @@ class HillDuelScreenDesktopTest {
             assertTrue(abs(back.height - 40f) < 0.5f, "$label: [로비로] 가 찌그러졌다 — ${back.height}")
             assertTrue(bounds(HillDuelTags.accept(rematch)).bottom <= view.bottom + 0.5f, "$label: [수락] 이 화면 밖이다")
         }
-        onNodeWithText(HillDuelNoticeText.inviteTitle("비"), useUnmergedTree = true).assertExists()
+        // H1: 다시 하기 카드 글도 아이폰 카드 그대로('비님의 신청' / '판돈 3루비 · 이기면 +3') — 옛 '…을 신청했어요' · '판돈 3 · 이기면 +3' 이 아니다.
+        onNodeWithText(HillDuelNoticeText.incomingFrom("비"), useUnmergedTree = true).assertExists()
+        onNodeWithText("판돈 3루비 · 이기면 +3", useUnmergedTree = true).assertExists()
+        assertEquals(0, onAllNodesWithText("신청했어요", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "다시 하기 카드에 옛 제목 글이 남았다")
+        // 두 모드 한 장씩(구성 같음 · 색만 다름 — 대표 상시 규칙) — 폰 크기 360×640.
+        w = 360
+        ht = 640
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("h1-rematch-${if (mode) "dark" else "light"}")
+        }
+        dark = false
+        waitForIdle()
         onNodeWithTag(HillDuelTags.accept(rematch)).performClick()
         settle(h.rig)
         assertEquals(1, h.rig.server.count("hill_duel_respond"))
@@ -944,4 +963,202 @@ class HillDuelScreenDesktopTest {
     }
 
     private fun boardClockMs(): Double = 1_900_000_000_000.0
+
+    // MARK: 12-07 결정 H1~H4 — 렌더는 ui/build/hill-review-h 에(두 모드)
+
+    private fun DesktopComposeUiTest.savePng(name: String) {
+        val out = File(System.getProperty("aingcheck.mpRoot"), "ui/build/hill-review-h").apply { mkdirs() }
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(out, "$name.png"))
+    }
+
+    /** 앱 판 화면 그대로의 틀(`GamesHillDuelScreen` 의 판 갈래 — 어두운 창 바탕 + 어두운 머리 줄). 판 화면만 그리면 바탕이 비어 흰 글자가 안 보인다. */
+    @Composable
+    private fun MatchFrame(store: HillDuelStore, now: Double) {
+        Column(Modifier.fillMaxSize().background(HillDuelPalette.window)) {
+            AingTheme(dark = true) { GamesHeaderBar(HillDuelNoticeText.title, onBack = {}) }
+            GamesHillDuelMatchView(store, 60, MiniGameArt.empty, Modifier.fillMaxSize(), fixedNow = now)
+        }
+    }
+
+    private fun DesktopComposeUiTest.has(text: String): Boolean = onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** 받은 신청 둘(판돈 5 · 판돈 없이) 로비. */
+    private fun twoInviteLobbyJson(nowMs: Double): String =
+        """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":1,"physics_version":1,""" +
+            """"me":{"ruby_balance":20,"wins":0,"losses":0,"draws":0,"active_match_id":null,"incoming":[""" +
+            """{"match_id":"eeeeeeee-0000-4000-8000-000000000001","from":{"id":"$PEER","display_name":"구름빵"},"stake":5,""" +
+            """"expires_at_ms":${nowMs.toLong() + 42_000},"terrain_version":1,"physics_version":1},""" +
+            """{"match_id":"eeeeeeee-0000-4000-8000-000000000002","from":{"id":"00000000-0000-4000-8000-0000000000e3","display_name":"초코칩"},"stake":0,""" +
+            """"expires_at_ms":${nowMs.toLong() + 51_000},"terrain_version":1,"physics_version":1}],"outgoing":null},""" +
+            """"users":[{"id":"$PEER","display_name":"구름빵","capable":true,"is_working":true}]}"""
+
+    /**
+     * H1(12-07 결정): 받은 신청 카드 글은 아이폰 카드 그대로 — '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음', 판돈 없는 신청은 판돈 · 이기면 줄 없이
+     * '판돈 없이 · 51초 남음'. 없으면: 안드로이드만 '구름빵님이 언덕 드라이브 1:1을 신청했어요' / '판돈 5 · 이기면 +5'(루비 낱말 없음)였다.
+     */
+    @Test
+    fun h1_incomingInviteCardReadsLikeTheIPhone() = runDesktopComposeUiTest(400, 760) {
+        val h = hill {
+            respondWith("hill_duel_android_min_build") { _, _ -> "1" }
+            respondWith("hill_duel_lobby") { _, _ -> twoInviteLobbyJson(boardClockMs()) }
+        }
+        h.store.appBuild = { 10 }
+        var dark by mutableStateOf(false)
+        setContent { BoardTestTheme(dark = dark) { GamesHillDuelScreen(h.rig.games, h.store, ME, 60, MiniGameArt.empty, Modifier.fillMaxSize(), onBack = {}, fixedNow = h.up) } }
+        h.rig.scope.launch {
+            h.store.refreshDoor(force = true)
+            h.store.loadLobby(users = true)
+        }
+        settle(h.rig)
+        assertEquals(2, h.store.visibleInvites.size, "기준선: 받은 신청 둘이 보인다")
+        assertTrue(has("구름빵님의 신청") && has("초코칩님의 신청"), "받은 신청 제목이 아이폰 글('…님의 신청')이 아니다")
+        assertTrue(has("판돈 5루비 · 이기면 +5"), "판돈 줄이 아이폰 글('판돈 5루비 · 이기면 +5')이 아니다")
+        assertTrue(has(HillDuelNoticeText.noStake), "판돈 없는 신청에 '판돈 없이'가 없다")
+        assertEquals(0, onAllNodesWithText("이기면 +0", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "판돈 없는 신청에 '이기면 +0' 줄이 섰다")
+        assertEquals(0, onAllNodesWithText("신청했어요", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "옛 제목 글이 남았다")
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("h1-lobby-invites-${if (mode) "dark" else "light"}")
+        }
+        h.rig.close()
+    }
+
+    /**
+     * H2(12-07 결정): '다른 기기에서 이 판을 하고 있어요' 카드에는 '곧 출발해요' 부제가 없다(아이폰 7cc8be12 — 다른 기기 판은 판 내내 이 겹이라 이미 달리는
+     * 판에도 거짓말이 된다). 같은 카드의 남은 시간은 판 시계로 흐른다(H3 — 엔진이 없어도). ★ 기준선: 이 기기 판의 준비 기다림 카드는 부제 그대로.
+     */
+    @Test
+    fun h2_otherDeviceCardHasNoGetReadyLineAndItsClockRuns() = runDesktopComposeUiTest(400, 1100) {
+        val other = hill()
+        val waiting = hill()
+        other.store.applyState(state(other.wallMs, startMs = other.wallMs - 50_000, myDevice = "other"))
+        waiting.store.applyState(state(waiting.wallMs, startMs = null))
+        var shown by mutableStateOf(waiting)
+        var now by mutableStateOf(waiting.up)
+        var dark by mutableStateOf(true)
+        setContent { BoardTestTheme(dark = dark) { MatchFrame(shown.store, now) } }
+        fun show(h: Hill, at: Double) {
+            h.up = at
+            shown = h
+            now = at
+            waitForIdle()
+        }
+        show(waiting, waiting.up)
+        assertTrue(has(HillDuelNoticeText.waitingReady) && has(HillDuelNoticeText.getReady), "★ 기준선: 이 기기 판 준비 기다림 카드는 '곧 출발해요'가 있다")
+        show(other, other.up)
+        assertTrue(has(HillDuelNoticeText.otherDevice), "다른 기기 카드가 없다")
+        assertFalse(has(HillDuelNoticeText.getReady), "다른 기기 카드에 '곧 출발해요'가 남았다")
+        assertNull(other.store.game, "기준선: 다른 기기 판엔 엔진이 없다")
+        assertTrue(has("2:10") && !has("3:00"), "다른 기기 판 남은 시간이 판 시계(출발 50초 뒤 = 2:10)가 아니다")
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("h2-other-device-${if (mode) "dark" else "light"}")
+        }
+        show(other, other.up + 10.0)
+        assertTrue(has("2:00"), "다른 기기 판 남은 시간이 안 흐른다")
+        for (h in listOf(other, waiting)) h.rig.close()
+    }
+
+    /**
+     * H3(12-07 결정): 판 화면 '남은 시간'은 판 시계다 — 내 판이 먼저 끝난 판(손 떼고 30초에 커피 끝) · 출발 40초 뒤 다시 켠 판에서도 상대가 달리는 동안
+     * 실제 남은 시간이 흐른다. 결과 카드가 뜨면 멈추되 그 값은 판이 끝난 시각의 판 시계(3분 끝이면 0:00).
+     * 없으면: 엔진이 커피 끝에 서서 '2:30' 에 굳었고, 3분 끝 결과 뒤에도 '2:30' 이었다. ★ 기준선: 그 자리 엔진이 센 남은 시간은 2:30 이다.
+     */
+    @Test
+    fun h3_clockRunsAfterMyRunEndsAndFreezesAtTheEndOfTheMatch() = runDesktopComposeUiTest(400, 1100) {
+        val first = hill()
+        val revived = hill()
+        // 내 판이 먼저 끝난 판: 준비 전(내 보고 0)에 엔진을 짓고 같은 판이 40초 흘렀다(손 뗌 — 30초에 커피 끝).
+        first.store.applyState(state(first.wallMs, startMs = null, meSeq = 0, meReady = false))
+        first.store.applyState(state(first.wallMs, startMs = first.wallMs - 40_000, meSeq = 6, meDist = 120))
+        // 다시 켠 앱: 서버엔 내 보고 7번 · 120 m · 출발 40초 전.
+        revived.store.applyState(state(revived.wallMs, startMs = revived.wallMs - 40_000, meSeq = 7, meDist = 120))
+        var shown by mutableStateOf(first)
+        var now by mutableStateOf(first.up)
+        var dark by mutableStateOf(true)
+        setContent { BoardTestTheme(dark = dark) { MatchFrame(shown.store, now) } }
+        fun show(h: Hill, at: Double) {
+            repeat(30) { h.store.catchUpEngine(at) }
+            h.up = at
+            shown = h
+            now = at
+            waitForIdle()
+        }
+        fun engineClock(h: Hill): Int = kotlin.math.ceil(assertNotNull(h.store.game?.duelTicksLeft).toDouble() / HillGame.stepsPerSecond).toInt()
+        for ((label, h) in listOf("먼저 끝난 판" to first, "다시 켠 판" to revived)) {
+            val t = h.up
+            show(h, t)
+            assertEquals(HillGame.EndReason.outOfCoffee, h.store.game?.endReason, "$label: 기준선 — 내 판은 커피 끝으로 섰다")
+            assertEquals(150, engineClock(h), "$label: ★ 기준선 — 엔진이 센 남은 시간은 2:30 에 서 있다")
+            assertTrue(has("2:20") && !has("2:30"), "$label: 남은 시간이 판 시계(출발 40초 뒤 = 2:20)가 아니다")
+            show(h, t + 10.0)
+            assertTrue(has("2:10"), "$label: 상대가 달리는 동안 남은 시간이 안 흐른다")
+            if (h === revived) {
+                for (mode in listOf(true, false)) {
+                    dark = mode
+                    waitForIdle()
+                    savePng("h3-restarted-clock-${if (mode) "dark" else "light"}")
+                }
+                dark = true
+            }
+        }
+        // 3분 끝으로 닫힌 판(내 커피는 30초에 떨어졌다) — 결과 카드 뒤 남은 시간 0:00, 5초 뒤에도 그대로.
+        first.store.applyState(
+            state(
+                first.wallMs, startMs = first.wallMs - 184_000, status = "finished", result = "challenger_win", winner = PEER, reason = "time",
+                finalMe = 120, finalOp = 640, meSeq = 9, meOutMs = first.wallMs - 154_000,
+            ),
+        )
+        show(first, first.up)
+        onNodeWithTag(HillDuelTags.RESULT).assertExists()
+        assertEquals(150, engineClock(first), "★ 기준선: 엔진은 2:30 에 서 있다")
+        assertTrue(has("0:00") && !has("2:30"), "3분 끝으로 닫힌 판의 결과 뒤 남은 시간이 0:00 이 아니다")
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("h3-time-result-${if (mode) "dark" else "light"}")
+        }
+        show(first, first.up + 5.0)
+        assertTrue(has("0:00"))
+        for (h in listOf(first, revived)) h.rig.close()
+    }
+
+    /**
+     * H4(12-07 결정): 3분이 지나 판정을 기다리는 사이 앱을 다시 켜면 끝 알약은 '다시 켬' 글이 아니라 3분 끝 글('3분 끝! 판정을 기다려요' · '판정 중…').
+     * 없으면: 새 엔진이 따라잡다 커피가 떨어져 '앱을 다시 켜서 이 판은 여기서 멈췄어요'가 섰다. ★ 기준선: 3분 전(출발 178초)에 다시 켠 앱은 다시 켬 글.
+     */
+    @Test
+    fun h4_relaunchAfterTheThreeMinutesSaysTimeUp() = runDesktopComposeUiTest(400, 1100) {
+        val late = hill()
+        val early = hill()
+        late.store.applyState(state(late.wallMs, startMs = late.wallMs - 181_500, meSeq = 40, meDist = 640))
+        early.store.applyState(state(early.wallMs, startMs = early.wallMs - 178_000, meSeq = 40, meDist = 640))
+        // 처음엔 다른 판을 그려 둔다 — 보여 줄 판을 바꿔야 다시 그린다(같은 판 · 같은 시각이면 따라잡은 엔진을 화면이 모른다).
+        var shown by mutableStateOf(late)
+        var now by mutableStateOf(late.up)
+        var dark by mutableStateOf(true)
+        setContent { BoardTestTheme(dark = dark) { MatchFrame(shown.store, now) } }
+        fun show(h: Hill) {
+            repeat(120) { h.store.catchUpEngine(h.up) }
+            shown = h
+            now = h.up
+            waitForIdle()
+        }
+        show(early)
+        assertTrue(early.store.stoppedByRestart && has(HillDuelNoticeText.restartStopped), "★ 기준선: 3분 전 다시 켠 앱은 다시 켬 글")
+        show(late)
+        assertEquals(HillGame.EndReason.outOfCoffee, late.store.game?.endReason, "기준선: 새 엔진은 따라잡다 커피가 떨어진다")
+        assertTrue(has(HillDuelNoticeText.timeUpLine) && has(HillDuelNoticeText.judging), "3분 뒤 다시 켠 앱의 끝 알약이 3분 끝 글이 아니다")
+        assertFalse(has(HillDuelNoticeText.restartStopped), "3분 뒤 다시 켠 앱에 다시 켬 글이 섰다")
+        assertFalse(has(HillDuelNoticeText.outOfCoffee), "3분 뒤 다시 켠 앱에 커피 글이 섰다")
+        assertTrue(has("0:00"), "3분 뒤 남은 시간이 0:00 이 아니다")
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("h4-relaunch-after-3min-${if (mode) "dark" else "light"}")
+        }
+        for (h in listOf(late, early)) h.rig.close()
+    }
 }

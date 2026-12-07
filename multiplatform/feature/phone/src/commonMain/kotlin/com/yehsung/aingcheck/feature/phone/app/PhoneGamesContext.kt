@@ -68,9 +68,17 @@ class PhoneGamesContext(private val phone: PhoneContext, override val gomoku: Ph
     override val gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks
         get() = phone.links.groups?.gameBlocks ?: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.none
 
-    /** 〔판 14〕 스위치가 켜졌을 때만 team_mine 을 다시 읽는다(게임 탭 열기 · 막힘 거절 — CONTRACT-GGL §5). */
-    override fun refreshGameBlocks() {
-        if (phone.serverGate.state.teamGameBlocksOn) phone.links.groups?.refresh()
+    private var lastBlocksRefresh: Double? = null
+
+    /** 〔판 14〕 스위치가 켜졌을 때만 team_mine 을 다시 읽는다(게임 탭 열기 — 30초에 한 번 · 막힘 거절 — 곧바로 · CONTRACT-GGL §5). */
+    override fun refreshGameBlocks(force: Boolean) {
+        if (!phone.serverGate.state.teamGameBlocksOn) return
+        val groups = phone.links.groups ?: return
+        val now = clock.now().timeIntervalSince1970
+        val last = lastBlocksRefresh
+        if (!force && last != null && now - last < 30.0) return
+        lastBlocksRefresh = now
+        groups.refresh()
     }
 }
 

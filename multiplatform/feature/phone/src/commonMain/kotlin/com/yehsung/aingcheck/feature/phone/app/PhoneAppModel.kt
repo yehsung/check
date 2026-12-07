@@ -643,8 +643,13 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     GamesRouteStep.PopToRoot -> router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games))
                     is GamesRouteStep.Push -> router.open(target)
                 }
+                // 〔판 14〕 그룹이 체스를 막았으면(하던 판 없음) 체스 링크도 첫 화면 — 카드의 자물쇠 · 까닭이 보이는 자리(GamesStore.groupLock).
                 PhoneRouteTarget.ChessLobby, is PhoneRouteTarget.ChessInvite, is PhoneRouteTarget.ChessMatch ->
-                    if (games.chessEntryBlock != null) router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games)) else router.open(target)
+                    if (games.chessEntryBlock != null || games.groupLock(com.yehsung.aingcheck.core.stores.games.GamesBusyGame.chess) != null) {
+                        router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games))
+                    } else {
+                        router.open(target)
+                    }
                 is PhoneRouteTarget.Me -> {
                     router.open(PhoneRouteTarget.Me(MeRoute.Me))
                     if (target.route != MeRoute.Me) me.open(target.route)

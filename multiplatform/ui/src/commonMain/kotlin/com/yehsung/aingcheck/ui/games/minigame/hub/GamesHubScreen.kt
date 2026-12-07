@@ -60,6 +60,7 @@ import com.yehsung.aingcheck.core.stores.reversi.ReversiPhoneText
 import com.yehsung.aingcheck.core.stores.crossy.CrossyDuelPhoneText
 import com.yehsung.aingcheck.core.stores.rummy.GamesRummyCard
 import com.yehsung.aingcheck.core.stores.rummy.RummyPhoneText
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.tetris.GamesTetrisDuelCard
 import com.yehsung.aingcheck.core.stores.tetris.TetrisPhoneText
 import com.yehsung.aingcheck.core.wire.SwiftDate
@@ -203,15 +204,25 @@ private fun MiniGameTiles(store: GamesStore, art: MiniGameArt, onOpen: (GamesDes
 private fun MiniGameTile(store: GamesStore, kind: MiniGameKind, art: MiniGameArt, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
     val hub = store.miniGames
     val colors = AingTheme.colors
-    val line = GamesText.todayLine(hub.myTodayBest(kind), hub.myRank(kind), hub.boards[kind] ?: GamesMiniGameBoard())
+    // 〔판 14〕 그룹이 막은 미니게임: 흐린 타일 + 자물쇠 + 까닭 한 줄(오늘 기록 줄 자리) · 눌러도 열리지 않는다.
+    val lock = store.miniGameGroupLock(kind)
+    val line = lock ?: GamesText.todayLine(hub.myTodayBest(kind), hub.myRank(kind), hub.boards[kind] ?: GamesMiniGameBoard())
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Column(
-        modifier.clip(shape).background(colors.surface, shape)
-            .clickable(role = Role.Button, onClickLabel = "${kind.title} 게임을 열어요") { onOpen(GamesDestination.MiniGame(kind)) }
+        modifier.clip(shape).background(colors.surface, shape).alpha(if (lock != null) 0.55f else 1f)
+            .clickable(enabled = lock == null, role = Role.Button, onClickLabel = lock ?: "${kind.title} 게임을 열어요") { onOpen(GamesDestination.MiniGame(kind)) }
             .semantics(mergeDescendants = true) { }
             .testTag(GamesHubTags.tile(kind)),
     ) {
-        MiniGameTileArt(kind, art, Modifier.fillMaxWidth().height(112.dp))
+        Box {
+            MiniGameTileArt(kind, art, Modifier.fillMaxWidth().height(112.dp))
+            if (lock != null) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(50)).background(colors.surface).padding(6.dp)
+                        .semantics { contentDescription = GameBlockText.lockedBadge },
+                ) { AingIcon(AppIcon.LockFill, contentDescription = null, size = 16.dp, tint = colors.label) }
+            }
+        }
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(kind.title, style = rowTitleStyle(), color = colors.label)
             Text(line, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
@@ -228,6 +239,7 @@ private fun BoardGameCard(
     chip: String?,
     detail: String?,
     blocked: Boolean,
+    lock: String?,
     openHint: String,
     tag: String,
     modifier: Modifier,
@@ -235,9 +247,15 @@ private fun BoardGameCard(
     onClick: () -> Unit,
 ) {
     val colors = AingTheme.colors
+    // 〔판 14 · 그룹 게임 잠그기〕 그룹이 막은 게임: 자물쇠 + 까닭 한 줄 · 눌러도 들어가지 않는다(인계 §4). 바쁨(다른 판이 흐름)보다 앞선다 —
+    //   바쁨은 판이 끝나면 풀리지만 막힘은 그룹이 풀 때까지 남으므로 오래 가는 까닭을 먼저 말한다.
+    val locked = lock != null
+    val chip = if (locked) GameBlockText.lockedBadge else chip
+    val detail = lock ?: detail
+    val disabled = blocked || locked
     InsetGroup(
-        modifier.alpha(if (blocked) 0.55f else 1f)
-            .clickable(enabled = !blocked, role = Role.Button, onClickLabel = openHint, onClick = onClick)
+        modifier.alpha(if (disabled) 0.55f else 1f)
+            .clickable(enabled = !disabled, role = Role.Button, onClickLabel = lock ?: openHint, onClick = onClick)
             .semantics(mergeDescendants = true) { }
             .testTag(tag),
     ) {
@@ -248,12 +266,12 @@ private fun BoardGameCard(
                 Text(subtitle, style = rowSubtitleStyle(), color = colors.label2)
                 if (chip != null || detail != null) {
                     Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (chip != null) AingChip(chip)
+                        if (chip != null) AingChip(chip, tint = if (locked) colors.label2 else colors.accent)
                         if (detail != null) Text(detail, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
                     }
                 }
             }
-            AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
+            AingIcon(if (locked) AppIcon.LockFill else AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
         }
     }
 }
@@ -287,7 +305,7 @@ private fun GomokuCard(store: GamesStore, facts: GamesHubBoardFacts, onOpen: (Ga
         else -> record ?: line
     }
     BoardGameCard(
-        GomokuPhoneText.title, GamesText.gomokuCardSubtitle, chip, detail, blockedBy != null,
+        GomokuPhoneText.title, GamesText.gomokuCardSubtitle, chip, detail, blockedBy != null, store.groupLock(GamesBusyGame.gomoku),
         if (blockedBy == null) "오목 대결 화면을 열어요" else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.gomoku) ?: "",
         GamesHubTags.GOMOKU, modifier, { GamesWoodThumbnail() },
     ) { onOpen(GamesDestination.Gomoku) }
@@ -315,7 +333,7 @@ private fun ChessCard(store: GamesStore, facts: GamesHubBoardFacts, onOpen: (Gam
         else -> record ?: ChessPhoneText.idleLine
     }
     BoardGameCard(
-        ChessPhoneText.title, ChessPhoneText.cardSubtitle, chip, detail, blockedBy != null,
+        ChessPhoneText.title, ChessPhoneText.cardSubtitle, chip, detail, blockedBy != null, store.groupLock(GamesBusyGame.chess),
         if (blockedBy == null) ChessPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.chess) ?: "",
         GamesHubTags.CHESS, modifier, { GamesChessTabThumbnail() },
     ) { onOpen(GamesDestination.Chess) }
@@ -331,7 +349,7 @@ private fun TetrisDuelCard(store: GamesStore, onOpen: (GamesDestination) -> Unit
     //   모른다. GamesTetrisDuelCard.chip·detail 이 막힘에 둘 다 값을 준다(BoardGameCard 는 둘 다 그린다).
     val blockedBy = store.tetrisEntryBlock
     BoardGameCard(
-        TetrisPhoneText.title, TetrisPhoneText.cardSubtitle, GamesTetrisDuelCard.chip(store), GamesTetrisDuelCard.detail(store), blockedBy != null,
+        TetrisPhoneText.title, TetrisPhoneText.cardSubtitle, GamesTetrisDuelCard.chip(store), GamesTetrisDuelCard.detail(store), blockedBy != null, store.groupLock(GamesBusyGame.tetris),
         if (blockedBy == null) TetrisPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.tetris) ?: "",
         GamesHubTags.TETRIS_DUEL, modifier, { GamesTetrisDuelTabThumbnail() },
     ) { onOpen(GamesDestination.TetrisDuel) }
@@ -343,7 +361,7 @@ private fun RummyCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, mod
     if (store.context.rummy == null) return
     val blockedBy = store.rummyEntryBlock
     BoardGameCard(
-        RummyPhoneText.title, RummyPhoneText.cardSubtitle, GamesRummyCard.chip(store), GamesRummyCard.detail(store), blockedBy != null,
+        RummyPhoneText.title, RummyPhoneText.cardSubtitle, GamesRummyCard.chip(store), GamesRummyCard.detail(store), blockedBy != null, store.groupLock(GamesBusyGame.rummy),
         if (blockedBy == null) RummyPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.rummy) ?: "",
         GamesHubTags.RUMMY, modifier, { GamesRummyTabThumbnail() },
     ) { onOpen(GamesDestination.Rummy) }
@@ -358,7 +376,7 @@ private fun ReversiCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, m
     if (store.reversi == null) return
     val blockedBy = store.reversiEntryBlock
     BoardGameCard(
-        ReversiPhoneText.title, ReversiPhoneText.cardSubtitle, GamesReversiCard.chip(store), GamesReversiCard.detail(store), blockedBy != null,
+        ReversiPhoneText.title, ReversiPhoneText.cardSubtitle, GamesReversiCard.chip(store), GamesReversiCard.detail(store), blockedBy != null, store.groupLock(GamesBusyGame.reversi),
         if (blockedBy == null) ReversiPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.reversi) ?: "",
         GamesHubTags.REVERSI, modifier, { GamesReversiTabThumbnail() },
     ) { onOpen(GamesDestination.Reversi) }
@@ -380,7 +398,7 @@ private fun CrossyDuelCard(store: GamesStore, onOpen: (GamesDestination) -> Unit
         else -> null
     }
     BoardGameCard(
-        CrossyDuelPhoneText.title, CrossyDuelPhoneText.cardSubtitle, chip, null, blockedBy != null,
+        CrossyDuelPhoneText.title, CrossyDuelPhoneText.cardSubtitle, chip, null, blockedBy != null, store.groupLock(GamesBusyGame.crossyDuel),
         if (blockedBy == null) CrossyDuelPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.crossyDuel) ?: "",
         GamesHubTags.CROSSY_DUEL, modifier, { GamesCrossyDuelTabThumbnail() },
     ) { onOpen(GamesDestination.CrossyDuel) }
@@ -399,7 +417,7 @@ private fun AlkkagiCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, m
         else -> null
     }
     BoardGameCard(
-        com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiPhoneText.title, com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiPhoneText.cardSubtitle, chip, null, blockedBy != null,
+        com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiPhoneText.title, com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiPhoneText.cardSubtitle, chip, null, blockedBy != null, store.groupLock(GamesBusyGame.alkkagi),
         if (blockedBy == null) com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.alkkagi) ?: "",
         GamesHubTags.ALKKAGI, modifier, { GamesAlkkagiTabThumbnail() },
     ) { onOpen(GamesDestination.Alkkagi) }
@@ -418,7 +436,7 @@ private fun MahjongCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, m
         else -> null
     }
     BoardGameCard(
-        com.yehsung.aingcheck.core.stores.mahjong.GamesMahjongText.title, com.yehsung.aingcheck.core.stores.mahjong.GamesMahjongPhoneText.cardSubtitle, chip, null, blockedBy != null,
+        com.yehsung.aingcheck.core.stores.mahjong.GamesMahjongText.title, com.yehsung.aingcheck.core.stores.mahjong.GamesMahjongPhoneText.cardSubtitle, chip, null, blockedBy != null, store.groupLock(GamesBusyGame.mahjong),
         if (blockedBy == null) com.yehsung.aingcheck.core.stores.mahjong.GamesMahjongPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.mahjong) ?: "",
         GamesHubTags.MAHJONG, modifier, { GamesMahjongTabThumbnail() },
     ) { onOpen(GamesDestination.Mahjong) }
@@ -436,9 +454,11 @@ private fun TodayRanks(store: GamesStore, art: MiniGameArt, onOpen: (GamesDestin
         kinds.forEachIndexed { index, kind ->
             val board = hub.boards[kind] ?: GamesMiniGameBoard()
             val rank = hub.myRank(kind)
+            // 〔판 14〕 막힌 게임 줄은 순위는 그대로 보이되 눌러도 게임이 열리지 않는다(자물쇠 — 까닭은 위 타일에).
+            val lock = store.miniGameGroupLock(kind)
             GroupRow(
                 dividerInset = if (index == kinds.size - 1) null else AingDimens.cardPadding + 30.dp + AingDimens.space3,
-                modifier = Modifier.clickable(role = Role.Button) { onOpen(GamesDestination.MiniGame(kind)) }
+                modifier = Modifier.clickable(enabled = lock == null, role = Role.Button, onClickLabel = lock) { onOpen(GamesDestination.MiniGame(kind)) }
                     .semantics(mergeDescendants = true) { }.testTag(GamesHubTags.rankRow(kind)),
             ) {
                 GamesGameIconSquare(kind, art)
@@ -447,6 +467,7 @@ private fun TodayRanks(store: GamesStore, art: MiniGameArt, onOpen: (GamesDestin
                     Text(GamesText.hubRankSubtitle(board), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
                 }
                 if (rank != null) Box(Modifier.semantics { contentDescription = "내 순위 ${rank}위" }) { RankBadge(rank) }
+                if (lock != null) AingIcon(AppIcon.LockFill, contentDescription = GameBlockText.lockedBadge, size = 16.dp, tint = colors.label3)
             }
         }
     }

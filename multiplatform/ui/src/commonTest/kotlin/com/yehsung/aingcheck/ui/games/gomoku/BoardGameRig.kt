@@ -121,6 +121,9 @@ class BoardGameRig(
     var hiddenBlocked: Set<String> by mutableStateOf(emptySet())
     var sharedRuby: Long? = 100
 
+    /** 〔판 14〕 내게 걸린 그룹 게임 막힘(기본 없음 — 상태 칸이라 바꾸면 화면이 다시 그린다). */
+    var gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks by mutableStateOf(com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.none)
+
     val context: GamesContext = object : GamesContext {
         override val sessionStore: SessionStore get() = this@BoardGameRig.sessionStore
         override val appConfig: AppConfig get() = this@BoardGameRig.appConfig
@@ -134,6 +137,7 @@ class BoardGameRig(
         override val router: GamesRouter get() = this@BoardGameRig.router
         override val hiddenBlockedPeerIDs: Set<String> get() = hiddenBlocked
         override val sharedRubyBalance: Long? get() = sharedRuby
+        override val gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks get() = this@BoardGameRig.gameBlocks
     }
     val games = GamesStore(context)
 

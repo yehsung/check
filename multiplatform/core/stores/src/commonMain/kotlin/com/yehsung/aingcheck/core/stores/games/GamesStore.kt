@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.stores.reversi.ReversiNoticeText
 import com.yehsung.aingcheck.core.stores.reversi.ReversiStore
@@ -841,6 +842,55 @@ class GamesStore(val context: GamesContext) {
             return if (hasLiveAlkkagiMatch) GamesBusyGame.alkkagi else null
         }
 
+    // MARK: 〔판 14〕 그룹 게임 잠그기 (CONTRACT-GGL §4 · §4-3 · 인계 §4 '게임 목록 · 입구')
+
+    /** 막힘 키(§2) — 1:1 테트리스 · 길건너는 혼자 판과 한 키다. */
+    private fun blockKey(game: GamesBusyGame): String = when (game) {
+        GamesBusyGame.gomoku -> GameBlockKeys.gomoku
+        GamesBusyGame.chess -> GameBlockKeys.chess
+        GamesBusyGame.tetris -> GameBlockKeys.tetris
+        GamesBusyGame.rummy -> GameBlockKeys.rummy
+        GamesBusyGame.reversi -> GameBlockKeys.reversi
+        GamesBusyGame.crossyDuel -> GameBlockKeys.crossy
+        GamesBusyGame.alkkagi -> GameBlockKeys.alkkagi
+        GamesBusyGame.mahjong -> GameBlockKeys.mahjong
+    }
+
+    /**
+     * 그 게임에 **하던 판**(사람 판 · 서버가 말한 진행 판 id · 컴퓨터 상대 판 · 앉은 방)이 있는가. 있으면 막혀도 입구를 열어 둔다 —
+     * §4-3 "하던 판은 끝까지"(판이 끝나 목록으로 돌아오면 자물쇠가 선다). 닫는 쪽이 아니라 **여는 쪽**으로 틀리는 것이 맞다: 서버가 새 판은 어차피 막는다.
+     */
+    private fun hasOngoing(game: GamesBusyGame): Boolean = when (game) {
+        GamesBusyGame.gomoku -> hasActiveGomokuMatch
+        GamesBusyGame.chess -> hasActiveChessMatch
+        GamesBusyGame.tetris -> hasLiveTetrisMatch
+        GamesBusyGame.rummy -> hasLiveRummyMatch
+        GamesBusyGame.reversi -> hasLiveReversiMatch || hasLiveReversiAIGame
+        GamesBusyGame.crossyDuel -> hasLiveCrossyDuelMatch
+        GamesBusyGame.alkkagi -> hasLiveAlkkagiMatch
+        GamesBusyGame.mahjong -> hasLiveMahjongSeat
+    }
+
+    /**
+     * 대결 입구가 **그룹 막힘**으로 잠겼으면 까닭 한 줄("○○ 그룹이 막아 둔 게임이에요"), 아니면 null. 스위치가 꺼졌으면 늘 null(판 13 그대로).
+     * 카드(허브) · 딥링크([routeStep]) · 대기방이 **이 값 하나**를 읽는다 — 한 입구만 막으면 남은 입구로 들어가 컴퓨터 상대를 둔다(서버가 못 막는 판).
+     */
+    fun groupLock(game: GamesBusyGame): String? {
+        val blocks = context.gameBlocks
+        if (!blocks.any) return null
+        val reason = blocks.reason(blockKey(game)) ?: return null
+        return if (hasOngoing(game)) null else reason
+    }
+
+    /** 미니게임 타일 · 오늘 내 순위 줄 · 링크가 읽는 잠금(위와 같은 뜻). 얼려 둔 판(정지 카드)이 있으면 열어 둔다 — 그 판은 이미 받은 판 표로 끝낼 수 있다. */
+    fun miniGameGroupLock(kind: MiniGameKind): String? {
+        val blocks = context.gameBlocks
+        if (!blocks.any) return null
+        val reason = blocks.reason(kind.rawValue) ?: return null
+        val hub = miniGames
+        return if (hub.activeKind == kind && hub.controller?.isFrozen == true) null else reason
+    }
+
     /**
      * **로봇 체스 판**이 지금 진행 중인가(끝난 판은 아니다).
      * INV-GamesStore-8001b21f 이식: 서버는 이 판을 **볼 수 없다.** `chess__busy` 는 `chess_matches`·`gomoku_matches` 만 보고 로봇 판은 서버에
@@ -858,6 +908,8 @@ class GamesStore(val context: GamesContext) {
     /** 게임 탭 첫 화면이 보였다: 카드의 오늘 최고·순위 · 받은 신청. */
     fun hubDidAppear() {
         if (!context.sessionStore.isSignedIn) return
+        // 〔판 14 · CONTRACT-GGL §5〕 게임 탭을 열 때 막힘을 새로 읽는다(스위치가 켜졌을 때만 · 조립이 스로틀).
+        context.refreshGameBlocks()
         miniGames.refreshSummariesIfStale()
         context.gomoku.refreshInboxIfStale()
         // 체스는 **받은함 RPC 가 없다** — 받은 신청·진행 중 판·내 전적이 전부 `chess_lobby` 의 `me` 로 온다. 허브에서 한 번 당긴다(30초 스로틀).
@@ -1454,8 +1506,13 @@ class GamesStore(val context: GamesContext) {
      */
     fun routeStep(request: GamesRouteRequest): GamesRouteStep? = when (request) {
         GamesRouteRequest.Games -> GamesRouteStep.PopToRoot
+        // 〔판 14〕 그룹이 막은 게임 링크(푸시 · 위젯)도 화면을 쌓지 않고 첫 화면(자물쇠 + 까닭이 보이는 자리)에 세운다.
         is GamesRouteRequest.MiniGame ->
-            if (MiniGameExposure.isVisible(request.kind)) GamesRouteStep.Push(GamesDestination.MiniGame(request.kind)) else GamesRouteStep.PopToRoot
+            if (MiniGameExposure.isVisible(request.kind) && miniGameGroupLock(request.kind) == null) {
+                GamesRouteStep.Push(GamesDestination.MiniGame(request.kind))
+            } else {
+                GamesRouteStep.PopToRoot
+            }
         GamesRouteRequest.GomokuLobby -> openGomokuRoute(null)
         is GamesRouteRequest.GomokuMatch -> openGomokuRoute(request.matchID)
         is GamesRouteRequest.GomokuInvite -> openGomokuRoute(request.inviteID)
@@ -1470,13 +1527,14 @@ class GamesStore(val context: GamesContext) {
                 GamesRouteRequest.DuelGame.rummy -> rummyEntryBlock to GamesDestination.Rummy.takeIf { context.rummy != null }
                 GamesRouteRequest.DuelGame.mahjong -> mahjongEntryBlock to GamesDestination.Mahjong.takeIf { context.mahjong != null }
             }
-            if (block != null || destination == null) GamesRouteStep.PopToRoot else GamesRouteStep.Push(destination)
+            val locked = groupLock(GamesBusyGame.valueOf(request.game.name)) != null
+            if (block != null || locked || destination == null) GamesRouteStep.PopToRoot else GamesRouteStep.Push(destination)
         }
         GamesRouteRequest.Other -> null
     }
 
     private fun openGomokuRoute(focusID: String?): GamesRouteStep {
-        if (gomokuEntryBlock != null) return blockedGomokuRoute()
+        if (gomokuEntryBlock != null || groupLock(GamesBusyGame.gomoku) != null) return blockedGomokuRoute()
         openGomoku(focusID)
         return GamesRouteStep.Push(GamesDestination.Gomoku)
     }

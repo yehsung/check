@@ -1,0 +1,91 @@
+// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §4-3 · §5 · 인계 §4 '게임 목록 · 입구'
+// 〔판 14 · 그룹 게임 잠그기〕 게임 탭 입구(카드 · 타일 · 링크)가 읽는 한 판정 — GamesStore.groupLock · miniGameGroupLock.
+package com.yehsung.aingcheck.core.stores.games
+
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlocks
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.session.app.AppConfig
+import com.yehsung.aingcheck.core.wire.models.GroupBlockedGame
+import com.yehsung.aingcheck.testkit.mock.RecordedRequest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GamesGroupLockTest {
+    private fun route(r: RecordedRequest): Reply? = when (r.rpcName) {
+        "minigame_board", "minigame_yesterday_winner" -> Reply.Json("[]")
+        "minigame_start_round" -> Reply.Json("""{"status":"ok","token":"t1"}""")
+        "tetris_lobby" -> Reply.Json("""{"status":"ok","users":[],"me":{}}""")
+        else -> if (r.path == "/rest/v1/profiles") Reply.Json("""[{"minigame_public":true}]""") else null
+    }
+
+    private suspend fun TestScope.games(): Pair<StoreHarness, GamesStore> {
+        val h = StoreHarness(this, AppConfig(duelsEnabled = true), route = ::route)
+        h.signIn()
+        return h to GamesStore(h.context)
+    }
+
+    private val reason = "막기 시험 하나 그룹이 막아 둔 게임이에요"
+
+    private fun blocks(vararg keys: String) =
+        GameBlocks.of(true, keys.map { GroupBlockedGame(it, listOf("t1"), listOf("막기 시험 하나")) })
+
+    // 없으면: 그룹이 막은 게임 카드 · 타일이 그대로 열려 컴퓨터 상대(서버가 못 막는 판)를 두거나 · 막지 않은 게임까지 잠긴다.
+    @Test
+    fun blockedGamesLockAndOthersStayOpen() = runTest {
+        val (h, games) = games()
+        assertNull(games.groupLock(GamesBusyGame.gomoku), "막힘 없음 = 판 13 그대로")
+        assertNull(games.miniGameGroupLock(MiniGameKind.flappy))
+
+        h.gameBlocks = blocks("gomoku", "tetris", "flappy", "crossy")
+        assertEquals(reason, games.groupLock(GamesBusyGame.gomoku))
+        assertEquals(reason, games.groupLock(GamesBusyGame.tetris), "1:1 테트리스는 혼자 테트리스와 한 키")
+        assertEquals(reason, games.groupLock(GamesBusyGame.crossyDuel), "1:1 길건너도 crossy 한 키")
+        assertEquals(reason, games.miniGameGroupLock(MiniGameKind.tetris))
+        assertEquals(reason, games.miniGameGroupLock(MiniGameKind.flappy))
+        assertNull(games.groupLock(GamesBusyGame.chess))
+        assertNull(games.groupLock(GamesBusyGame.mahjong))
+        assertNull(games.miniGameGroupLock(MiniGameKind.timingBar))
+    }
+
+    // 없으면: 판 중에 그룹이 막으면 하던 판으로 돌아갈 입구가 닫혀 판돈 걸린 판을 시간패한다(§4-3 하던 판은 끝까지).
+    @Test
+    fun anOngoingMatchKeepsItsEntranceOpen() = runTest {
+        val (h, games) = games()
+        h.gameBlocks = blocks("gomoku", "chess")
+        h.gomoku.holdMatch()
+        assertNull(games.groupLock(GamesBusyGame.gomoku), "사람 판")
+        h.gomoku.holdMatch(ai = true)
+        assertNull(games.groupLock(GamesBusyGame.gomoku), "컴퓨터 판도 끝까지")
+        h.gomoku.holdMatch(finished = true)
+        assertEquals(reason, games.groupLock(GamesBusyGame.gomoku), "끝난 판 = 자물쇠")
+        h.chess.activeMatchID = "cm-1"
+        assertNull(games.groupLock(GamesBusyGame.chess), "서버가 말한 진행 판 id 만 알아도 연다")
+    }
+
+    // 없으면: 푸시 · 위젯 링크가 막힌 게임 화면을 바로 쌓는다(카드만 막고 옆문이 열린다).
+    @Test
+    fun linksToBlockedGamesStopAtTheHub() = runTest {
+        val (h, games) = games()
+        h.gameBlocks = blocks("gomoku", "tetris", "flappy")
+        assertEquals(GamesRouteStep.PopToRoot, games.routeStep(GamesRouteRequest.MiniGame(MiniGameKind.flappy)))
+        assertEquals(GamesRouteStep.PopToRoot, games.routeStep(GamesRouteRequest.GomokuLobby))
+        assertEquals(GamesRouteStep.PopToRoot, games.routeStep(GamesRouteRequest.GomokuInvite("gi-1")))
+        assertEquals(GamesRouteStep.PopToRoot, games.routeStep(GamesRouteRequest.DuelInvite(GamesRouteRequest.DuelGame.tetris, "ti-1")))
+        assertEquals(GamesRouteStep.Push(GamesDestination.MiniGame(MiniGameKind.timingBar)), games.routeStep(GamesRouteRequest.MiniGame(MiniGameKind.timingBar)))
+        h.gameBlocks = GameBlocks.none
+        assertEquals(GamesRouteStep.Push(GamesDestination.Gomoku), games.routeStep(GamesRouteRequest.GomokuLobby))
+    }
+
+    // 없으면: 그룹장이 막거나 푼 뒤 게임 탭을 열어도 옛 자물쇠가 남는다(§5 — 게임 탭을 열 때 team_mine).
+    @Test
+    fun openingTheHubAsksForFreshBlocks() = runTest {
+        val (h, games) = games()
+        games.hubDidAppear()
+        assertEquals(listOf(false), h.blockRefreshes, "게임 탭 열기 = 스로틀 있는 다시 읽기")
+    }
+}

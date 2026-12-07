@@ -307,6 +307,10 @@ class StoreHarness(
     var hiddenBlocked: Set<String> = emptySet()
     var sharedRuby: Long? = null
 
+    /** 〔판 14〕 내게 걸린 그룹 게임 막힘(기본 없음) · 게임 탭이 부른 막힘 다시 읽기(force 값). */
+    var gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks = com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.none
+    val blockRefreshes = mutableListOf<Boolean>()
+
     /** 아잉 큐브 자리. 기본은 비어 있다 — 큐브를 안 재는 시험의 요청 열에 `rummy_lobby` 가 끼지 않게(옵트인). */
     var rummyStore: RummyStore? = null
 
@@ -327,6 +331,8 @@ class StoreHarness(
         override val router: GamesRouter get() = this@StoreHarness.router
         override val hiddenBlockedPeerIDs: Set<String> get() = hiddenBlocked
         override val sharedRubyBalance: Long? get() = sharedRuby
+        override val gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks get() = this@StoreHarness.gameBlocks
+        override fun refreshGameBlocks(force: Boolean) { blockRefreshes += force }
     }
 
     init {

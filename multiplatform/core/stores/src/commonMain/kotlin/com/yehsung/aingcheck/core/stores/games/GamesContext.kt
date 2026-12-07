@@ -144,6 +144,9 @@ interface GamesContext : GamesMiniGameContext {
      */
     val gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks get() = com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.none
 
-    /** 〔판 14〕 막힘을 새로 읽는다(team_mine — 스위치가 켜졌을 때만). 기본은 아무것도 안 함. */
-    fun refreshGameBlocks() {}
+    /**
+     * 〔판 14〕 막힘을 새로 읽는다(team_mine — 스위치가 켜졌을 때만). 기본은 아무것도 안 함.
+     * [force] = 서버가 `game_blocked` 로 거절했다(§5 — 화면이 옛 값을 보고 있었다) → 스로틀 없이 곧바로. 아니면(게임 탭 열기) 조립이 30초에 한 번으로 줄인다.
+     */
+    fun refreshGameBlocks(force: Boolean = false) {}
 }

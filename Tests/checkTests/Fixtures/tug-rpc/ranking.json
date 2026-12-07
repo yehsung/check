@@ -1,0 +1,69 @@
+{
+  "me": {
+    "draws": 0,
+    "losses": 1,
+    "points": 1,
+    "rank": 1,
+    "wins": 2
+  },
+  "record_since_ms": null,
+  "rows": [
+    {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자1",
+      "draws": 0,
+      "id": "00000000-0000-4000-8000-000000000001",
+      "losses": 1,
+      "points": 1,
+      "rank": 1,
+      "wins": 2
+    },
+    {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자3",
+      "draws": 0,
+      "id": "00000000-0000-4000-8000-000000000003",
+      "losses": 0,
+      "points": 1,
+      "rank": 2,
+      "wins": 1
+    },
+    {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자6",
+      "draws": 0,
+      "id": "00000000-0000-4000-8000-000000000006",
+      "losses": 0,
+      "points": 1,
+      "rank": 2,
+      "wins": 1
+    },
+    {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자4",
+      "draws": 1,
+      "id": "00000000-0000-4000-8000-000000000004",
+      "losses": 1,
+      "points": -1,
+      "rank": 4,
+      "wins": 0
+    },
+    {
+      "avatar_url": null,
+      "character": null,
+      "display_name": "시험사용자2",
+      "draws": 1,
+      "id": "00000000-0000-4000-8000-000000000002",
+      "losses": 3,
+      "points": -2,
+      "rank": 5,
+      "wins": 1
+    }
+  ],
+  "server_now_ms": 1795653954079,
+  "status": "ok"
+}

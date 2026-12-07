@@ -193,12 +193,16 @@ struct MegaphoneGroupChips: View {
                 Button {
                     store.selectMegaphoneGroup(group.teamId)
                 } label: {
-                    Text(group.name ?? "그룹")
-                        .font(.caption2.weight(isSelected ? .bold : .semibold))
-                        .lineLimit(1)
-                        .frame(maxWidth: 96)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.secondaryText)
+                    // 그룹 사진(0.4.4 · B-2): 칩 안 표지 12pt — 칩이 단추라 이름 글자만 읽힌다(표지 숨김, CONTRACT §8-3 ⑤).
+                    HStack(spacing: 3) {
+                        GroupPhotoBadge(name: group.name ?? "그룹", url: GroupPhoto.url(path: group.photoPath), size: 12, decorative: true)
+                        Text(group.name ?? "그룹")
+                            .font(.caption2.weight(isSelected ? .bold : .semibold))
+                            .lineLimit(1)
+                            .frame(maxWidth: 96)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.secondaryText)
+                    }
                         .padding(.horizontal, 8)
                         .frame(height: 18)
                         .background(

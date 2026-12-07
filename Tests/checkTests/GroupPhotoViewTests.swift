@@ -164,7 +164,7 @@ struct GroupPhotoWiringTests {
 struct GroupPhotoSourceContractTests {
     private static func sources() throws -> [String: String] { try V0325TooltipTests.strippedSources() }
 
-    @Test("그룹 표지는 모두 GroupPhotoBadge 를 거친다 — 첫 글자 네모(GroupRoomBadge)는 표지 뷰 안 한 곳 · 부르는 자리 열한 곳(A7 두 갈래) · 0.4.3 은 모두 숨김(옆에 이름 글자)")
+    @Test("그룹 표지는 모두 GroupPhotoBadge 를 거친다 — 첫 글자 네모(GroupRoomBadge)는 표지 뷰 안 한 곳 · 부르는 자리 열다섯 곳(A7 두 갈래 · 0.4.4 넷) · 설정 칸 72 만 홀로 선다")
     func everyGroupFaceGoesThroughBadge() throws {
         let sources = try Self.sources()
         let roomBadge = sources.filter { $0.value.contains("GroupRoomBadge(") }.map(\.key).sorted()
@@ -176,13 +176,19 @@ struct GroupPhotoSourceContractTests {
         }
         // A1 대화방 묶음 · A2 패널 머리 · A3 고르기 목록 · A4 허브 내 그룹 · A5 보낸 요청 · A6 공개 줄 · A7 초대 미리보기 두 갈래 ·
         // A8 들어왔어요 · A9 리그 줄 · A10 홈 카드 머리. 0.4.4 에 설정 칸 · 칩 둘 · 지난 확성기 머리가 더해진다.
-        #expect(calls.count == 11, "\(calls.map { "\($0.file): \($0.text)" })")
+        // 0.4.4(인계 7-3 #26-2): 설정 칸 72 · 확성기 칩 · 지난 확성기 머리 · 프로필 '같이 있는 그룹' 칩이 더해져 열다섯.
+        #expect(calls.count == 15, "\(calls.map { "\($0.file): \($0.text)" })")
         let byFile = Dictionary(grouping: calls, by: \.file).mapValues(\.count)
         // A2 · A3 · A4 · A5 · A6 · A7×2 · A8 · A10(이름 ▾ 단추 안) = 그룹 화면 파일 아홉.
-        #expect(byFile == ["CheckGroupChatRooms.swift": 1, "CheckGroupScreens.swift": 9, "CheckComponents.swift": 1], "\(byFile)")
-        for call in calls {
+        #expect(byFile == ["CheckGroupChatRooms.swift": 1, "CheckGroupScreens.swift": 9, "CheckComponents.swift": 1,
+                           "CheckGroupPhotoEditor.swift": 1, "CheckMegaphoneComposer.swift": 1, "CheckMegaphoneFeedPanel.swift": 1,
+                           "CheckPersonProfileCard.swift": 1], "\(byFile)")
+        // 표지가 홀로 서는(읽히는) 자리는 설정 칸 72 하나뿐 — 나머지는 옆에 이름 글자가 보여 숨김(§8-3 ⑤ · §8-5 ④ · §8-7-4).
+        for call in calls where call.file != "CheckGroupPhotoEditor.swift" {
             #expect(call.text.contains("decorative: true"), "\(call.file): \(call.text) — 옆에 이름 글자가 보이는 자리인데 표지를 읽힌다")
         }
+        let editor = calls.filter { $0.file == "CheckGroupPhotoEditor.swift" }
+        #expect(editor.count == 1 && editor.allSatisfy { !$0.text.contains("decorative") && $0.text.contains("size: 72") }, "\(editor)")
     }
 
     @Test("리그 줄은 사람 얼굴이 아니라 그룹 표지 — 사진 주소는 맨 끝 인자로 · 센터 배지는 overlay 그대로")

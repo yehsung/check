@@ -57,6 +57,10 @@ struct CheckMenuView: View {
     var previewFullMissionList: Bool = false
     /// 스냅샷 전용: 받은 1:1 알까기 신청 배너를 강제로 그린다. 앱에서는 store.alkkagi.visibleIncoming 만 읽는다.
     var previewAlkkagiInvite: AlkkagiInvite? = nil
+    /// 스냅샷 전용: 받은 아잉 윷놀이 초대 배너를 강제로 그린다. 앱에서는 store.yut.visibleInvites 만 읽는다.
+    var previewYutInvite: YutRoom? = nil
+    /// 스냅샷 전용: 받은 아잉 줄다리기 신청 배너를 강제로 그린다. 앱에서는 store.tug.visibleInvites 만 읽는다.
+    var previewTugInvite: TugInviteRow? = nil
     /// 스냅샷 전용(2026-11-10): 콕 찌르기 검색 칸에 이 글자를 넣은 채 그린다. 앱에서는 언제나 nil(빈 칸으로 열린다).
     var previewPokeSearchQuery: String? = nil
     // 스냅샷 전용: 팀 카드의 그룹 고르기 목록(이름 ▾)이 펼쳐진 상태로 그린다(클릭을 대신). 앱은 false.
@@ -110,6 +114,10 @@ struct CheckMenuView: View {
         case crossyDuelInvite
         /// 받은 알까기 신청. 기존 신청 배너 순서를 유지하고 길건너 바로 뒤에 둔다.
         case alkkagiInvite
+        /// 받은 **아잉 윷놀이** 초대. 방 TTL 이 10분이라 알까기(60초 신청) 뒤다(밀려도 초대는 서버에 남아 윷놀이 창 로비에서 다시 보인다).
+        case yutInvite
+        /// 받은 **아잉 줄다리기** 신청(1분). 알까기 뒤다(밀려도 신청은 서버에 남아 줄다리기 창 로비에서 다시 보인다).
+        case tugInvite
         /// 지난주 회고 안내(주 1회).
         case retro
         /// 내 제보에 답장이 왔다는 안내(v0.3.14). 회고보다 덜 급한 이유는 회고가 '이번 주에 딱 하루'
@@ -157,6 +165,10 @@ struct CheckMenuView: View {
     static let crossyDuelInviteBannerHeight: CGFloat = 92
     /// 받은 알까기 신청 배너. 기존 대결 배너와 같은 두 줄과 28pt 버튼 행을 쓴다.
     static let alkkagiInviteBannerHeight: CGFloat = 92
+    /// 받은 아잉 윷놀이 초대 배너. `YutInviteBanner` 는 마작 배너를 베낀 **같은 모양**이라 높이도 같다.
+    static let yutInviteBannerHeight: CGFloat = 92
+    /// 받은 아잉 줄다리기 신청 배너. `TugInviteBanner` 는 다른 대결 배너와 **같은 모양**이라 높이도 같다.
+    static let tugInviteBannerHeight: CGFloat = 92
     /// 토큰 소모량 행 높이(pt, spacing 포함).
     static let tokenUsageRowHeight: CGFloat = 53
     /// AI 리밋 카드 높이(pt, spacing 포함 — v0.3.46). **제공자 수에 따라 자란다**: 별도 창을 접고 카드를
@@ -523,6 +535,88 @@ struct CheckMenuView: View {
         }
     }
 
+    /// 팝오버에 띄울 받은 **아잉 윷놀이** 초대(없으면 nil). 마작과 같은 규약: 스토어가 만료 · 내가 앉은 방을 걷은 목록만 읽는다.
+    private var yutBannerInvite: YutRoom? {
+        previewYutInvite ?? store.yut.visibleInvites.first
+    }
+
+    /// 배너 [참가]: 서버 참가 → 윷놀이 창 → 팝오버 닫기(창 먼저, 팝오버 나중 — 다른 게임과 같은 순서). 결과와 상관없이 창을 연다
+    /// (실패 까닭은 창 안내 줄이 말한다). 겹친 누름은 배너가 `isWorking` 으로 막는다.
+    private func joinYutInvite(_ room: YutRoom) {
+        let yut = store.yut
+        Task { @MainActor in
+            await yut.join(roomID: room.id)
+            yut.openWindow()
+            WindowTopAnchor.dismissMenuPopover()
+        }
+    }
+
+    /// 팝오버에 띄울 받은 **아잉 줄다리기** 신청(없으면 nil). 스토어가 만료 · 차단 · 내 판을 걷은 목록만 읽는다.
+    private var tugBannerInvite: TugInviteRow? {
+        previewTugInvite ?? store.tug.visibleInvites.first
+    }
+
+    /// 배너 [참가]: 서버 참가 → 줄다리기 창 → 팝오버 닫기(창 먼저, 팝오버 나중 — 다른 게임과 같은 순서). 결과와 상관없이 창을 연다
+    /// (실패 까닭은 창 안내 줄이 말한다). 겹친 누름은 배너가 `isWorking` 으로 막는다.
+    private func joinTugInvite(_ room: TugInviteRow) {
+        let tug = store.tug
+        Task { @MainActor in
+            await tug.respond(matchID: room.matchId, accept: true)
+            tug.openWindow()
+            WindowTopAnchor.dismissMenuPopover()
+        }
+    }
+
+    private func declineYutInvite(_ room: YutRoom) {
+        let yut = store.yut
+        Task { @MainActor in
+            await yut.decline(roomID: room.id)
+        }
+    }
+
+    private func openYutInvite(_ room: YutRoom) {
+        store.yut.openWindow()
+        WindowTopAnchor.dismissMenuPopover()
+    }
+
+    private func declineTugInvite(_ room: TugInviteRow) {
+        let tug = store.tug
+        Task { @MainActor in
+            await tug.respond(matchID: room.matchId, accept: false)
+        }
+    }
+
+    private func openTugInvite(_ room: TugInviteRow) {
+        store.tug.openWindow()
+        WindowTopAnchor.dismissMenuPopover()
+    }
+
+    @ViewBuilder
+    private var yutInviteBanner: some View {
+        if topBanner == .yutInvite, let room = yutBannerInvite {
+            YutInviteBanner(
+                room: room,
+                isBusy: store.yut.isWorking,
+                onJoin: { joinYutInvite(room) },
+                onDecline: { declineYutInvite(room) },
+                onOpen: { openYutInvite(room) }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var tugInviteBanner: some View {
+        if topBanner == .tugInvite, let room = tugBannerInvite {
+            TugInviteBanner(
+                room: room,
+                isBusy: store.tug.isWorking,
+                onJoin: { joinTugInvite(room) },
+                onDecline: { declineTugInvite(room) },
+                onOpen: { openTugInvite(room) }
+            )
+        }
+    }
+
     /// 받은 오목 신청 배너(v0.3.30 — 헤더 카드 아래 · 무소속 화면 맨 위). 그릴지는 `topBanner` 하나가 정한다 —
     /// 배너는 **한 번에 하나**라는 창 높이 예산(`TopBanner` 주석)은 자리가 옮겨 가도 그대로다.
     /// 남은 초는 배너 안의 **잎**(`GomokuInviteBannerCountdown`)만 읽는다 — 이 프로퍼티가 시계를 읽으면 팝오버 전체가 매초 돈다.
@@ -549,6 +643,8 @@ struct CheckMenuView: View {
         if store.isSignedIn, showsMahjongAwayBanner { return .mahjongAway }
         if store.isSignedIn, crossyDuelBannerInvite != nil { return .crossyDuelInvite }
         if store.isSignedIn, alkkagiBannerInvite != nil { return .alkkagiInvite }
+        if store.isSignedIn, yutBannerInvite != nil { return .yutInvite }
+        if store.isSignedIn, tugBannerInvite != nil { return .tugInvite }
         if store.isSignedIn, store.showsRetroBanner { return .retro }
         // 답장은 새 버전 안내보다 급하다(내가 쓴 글에 온 답이라 사람이 기다리고 있다).
         // 판정은 스토어가 끝내 둔 것을 읽기만 한다 — 위 경고 그대로, 여기서 시각을 비교하지 않는다.
@@ -574,6 +670,8 @@ struct CheckMenuView: View {
         case .mahjongAway: return Self.mahjongAwayBannerHeight
         case .crossyDuelInvite: return Self.crossyDuelInviteBannerHeight
         case .alkkagiInvite: return Self.alkkagiInviteBannerHeight
+        case .yutInvite: return Self.yutInviteBannerHeight
+        case .tugInvite: return Self.tugInviteBannerHeight
         case .retro: return Self.inlineBannerHeight
         // 회고와 같은 InlineActionBanner 한 줄이라 높이도 같다(배너는 동시에 하나뿐이므로 더하지 않는다).
         case .feedbackReply: return Self.inlineBannerHeight
@@ -858,6 +956,8 @@ struct CheckMenuView: View {
                     mahjongAwayBanner
                     crossyDuelInviteBanner
                     alkkagiInviteBanner
+                    yutInviteBanner
+                    tugInviteBanner
                     TeamlessPanel(store: store)
                     FooterBar(store: store)
                 }
@@ -896,6 +996,10 @@ struct CheckMenuView: View {
                     // 받은 1:1 길건너 신청도 **같은 자리**(테트리스와 같은 사정 — 창을 여는 길이 미니게임 창 사이드바 하나뿐이다).
                     crossyDuelInviteBanner
                     alkkagiInviteBanner
+                    // 받은 아잉 윷놀이 초대도 **같은 자리**(마작과 같은 사정 — 창을 여는 길이 사이드바 · 이 배너 · 말풍선뿐이다).
+                    yutInviteBanner
+                    // 받은 아잉 줄다리기 신청도 **같은 자리**(길건너와 같은 사정 — 창을 여는 길이 사이드바 · 이 배너 · 말풍선뿐이다).
+                    tugInviteBanner
                     // v0.2.47 — 자리 비움 [되돌리기] 배너는 없앴다. 최근 30분 안에 자동 마감된 내 세션은
                     // 사용자가 버튼을 누를 필요 없이 복귀가 감지되는 순간 스스로 재개된다
                     // (WorkTimerStore.canResumeRecentlyClosedSession → CheckOverlayController.nudgeAutoStart).
@@ -992,7 +1096,9 @@ struct CheckMenuView: View {
                             clipsOverflowInsteadOfScroll: previewClipsOverflowList,
                             groupWording: store.showsGroupScreens,
                             offersNameReport: { store.offersGroupNameReport(teamID: $0) },
-                            onReportName: { store.sendGroupReport(.groupName(teamID: $0), reason: $1) }
+                            onReportName: { store.sendGroupReport(.groupName(teamID: $0), reason: $1) },
+                            offersPhotoReport: { store.offersGroupPhotoReport(teamID: $0, photoPath: $1) },
+                            onReportPhoto: { store.sendGroupReport(.groupPhoto(teamID: $0), reason: $1) }
                         )
                     } else if store.isTokenBoardVisible {
                         // AI 토큰 순위 페이지(앱 사용자 전체 공개). 리그와 같은 뼈대(뒤로 + 제목 + 고정 행높이 리스트/스크롤).
@@ -1199,6 +1305,14 @@ struct CheckMenuView: View {
                                 clipsOverflowInsteadOfScroll: previewClipsOverflowList,
                                 extraChromeHeight: listExtraChromeHeight,
                                 onBack: { store.closeMegaphoneFeed() }
+                            )
+                        } else if store.isRubyLedgerShowing {
+                            // 루비 내역(0.4.4)도 상점 **안의 보기**다 — 문은 상점 머리의 '내역 ›', [뒤로]는 상점 첫 화면.
+                            CheckRubyLedgerPanel(
+                                store: store,
+                                clipsOverflowInsteadOfScroll: previewClipsOverflowList,
+                                extraChromeHeight: listExtraChromeHeight,
+                                onBack: { store.closeRubyLedger() }
                             )
                         } else {
                             // 상점(v0.3.17). 들어오는 문은 헤더의 루비 잔량 칩 하나뿐이라 [뒤로]가 돌아갈
@@ -1660,13 +1774,22 @@ struct MenuBarStatusLabel: View {
     /// 소스 계약 시험(V03xxAlkkagiWiringTests)이 함께 잰다.
     var hasAlkkagiInvite: Bool = false
 
+    /// 받은 **아잉 윷놀이** 초대가 있다. 같은 사정이고 같은 이유로 **맨 뒤에 선언**한다 — 짝(앱 인자 · 이 칸 · `dotReasons`)을
+    /// 소스 계약 시험(V03xxYutWiringTests)이 함께 잰다.
+    var hasYutInvite: Bool = false
+    /// 받은 **아잉 줄다리기** 신청이 있다. 같은 사정이고 같은 이유로 **맨 뒤에 선언**한다 — 짝(앱 인자 · 이 칸 · `dotReasons`)을
+    /// 소스 계약 시험(V03xxTugWiringTests)이 함께 잰다.
+    var hasTugInvite: Bool = false
+
     /// 점을 켜는 사유들(순수 값). 비어 있으면 점이 없다.
     var dotReasons: MenuBarDotReasons {
         MenuBarDotReasons(
             unreadMessages: hasUnreadMessages, gomokuInvite: hasGomokuInvite, updateAvailable: updateAvailable,
             openReports: hasOpenReports, chessInvite: hasChessInvite, tetrisInvite: hasTetrisInvite,
             rummyInvite: hasRummyInvite, reversiInvite: hasReversiInvite, mahjongInvite: hasMahjongInvite,
-            mahjongAway: hasMahjongAway, crossyDuelInvite: hasCrossyDuelInvite, alkkagiInvite: hasAlkkagiInvite
+            mahjongAway: hasMahjongAway, crossyDuelInvite: hasCrossyDuelInvite, alkkagiInvite: hasAlkkagiInvite,
+            yutInvite: hasYutInvite,
+            tugInvite: hasTugInvite
         )
     }
 
@@ -1809,6 +1932,10 @@ struct MenuBarDotReasons: Equatable, Sendable {
     var crossyDuelInvite: Bool = false
     /// 받은 1:1 알까기 신청이 있다. 같은 이유로 **맨 뒤에 선언**한다(기존 멤버와이즈 호출 보호).
     var alkkagiInvite: Bool = false
+    /// 받은 아잉 윷놀이 초대가 있다. 같은 이유로 **맨 뒤에 선언**한다(기존 멤버와이즈 호출 보호).
+    var yutInvite: Bool = false
+    /// 받은 아잉 줄다리기 신청이 있다. 같은 이유로 **맨 뒤에 선언**한다(기존 멤버와이즈 호출 보호).
+    var tugInvite: Bool = false
 
     static let unreadMessagesText = "새 메시지"
     static let gomokuInviteText = "오목 신청"
@@ -1820,11 +1947,15 @@ struct MenuBarDotReasons: Equatable, Sendable {
     static let mahjongAwayText = MahjongInviteText.awayDotReason
     static let crossyDuelInviteText = CrossyDuelText.dotReason
     static let alkkagiInviteText = AlkkagiText.dotReason
+    static let yutInviteText = YutInviteText.dotReason
+    static let tugInviteText = TugInviteText.dotReason
     static let openReportsText = "처리할 신고"
 
     var isEmpty: Bool {
         !unreadMessages && !gomokuInvite && !chessInvite && !tetrisInvite && !rummyInvite && !reversiInvite && !updateAvailable
             && !openReports && !mahjongInvite && !mahjongAway && !crossyDuelInvite && !alkkagiInvite
+            && !yutInvite
+            && !tugInvite
     }
 
     /// 켜진 사유들의 문구(순서 고정). 하나도 없으면 nil — 점이 없으니 설명할 것도 없다.
@@ -1847,6 +1978,10 @@ struct MenuBarDotReasons: Equatable, Sendable {
         if crossyDuelInvite { parts.append(Self.crossyDuelInviteText) }
         // 1:1 알까기 신청은 길건너 뒤다(팝오버 배너 · 사이드바와 같은 순서).
         if alkkagiInvite { parts.append(Self.alkkagiInviteText) }
+        // 아잉 윷놀이 초대(방 TTL 10분)는 알까기 뒤다(팝오버 배너 · 사이드바와 같은 순서).
+        if yutInvite { parts.append(Self.yutInviteText) }
+        // 아잉 줄다리기 신청(1분)는 알까기 뒤다(팝오버 배너 · 사이드바와 같은 순서).
+        if tugInvite { parts.append(Self.tugInviteText) }
         // 신고는 업데이트보다 급하다(24시간 약속) — 사람이 기다리는 두 사유 다음, 앱 업데이트 앞.
         if openReports { parts.append(Self.openReportsText) }
         if updateAvailable { parts.append(MenuBarStatusLabel.updateDotAccessibilityDescription) }
@@ -2987,6 +3122,9 @@ private struct LeaderboardPanel: View {
     // 그룹 개편(GR-09): 줄 우클릭 [그룹 이름 신고하기]. 판정 · 보내기는 스토어가 한다(legacy = 늘 거짓 — 메뉴 없음).
     var offersNameReport: (String) -> Bool = { _ in false }
     var onReportName: (String, ContentReportReason) -> Void = { _, _ in }
+    // 0.4.4 그룹 사진: 남의 그룹 줄 · 사진이 보일 때 [그룹 사진 신고]. legacy = 늘 거짓(기본값) — 메뉴 없음.
+    var offersPhotoReport: (String, String?) -> Bool = { _, _ in false }
+    var onReportPhoto: (String, ContentReportReason) -> Void = { _, _ in }
     // 재오픈 때 얼어 있던 시계를 되살리기 위한 재평가 트리거(body 첫 줄 주석 참고). 값은 안 쓴다.
     @Environment(\.controlActiveState) private var controlActiveState
 
@@ -3138,8 +3276,10 @@ private struct LeaderboardPanel: View {
                         isMyTeam: entry.id == myTeamID,
                         isMyGroup: myGroupIDs.contains(entry.id),
                         myChipText: groupWording ? "내 그룹" : "우리 팀",
-                        onReport: offersNameReport(entry.id) ? { onReportName(entry.id, $0) } : nil,
-                        now: now, photoURL: GroupPhoto.url(path: entry.photoPath)
+                        // 이름 가린 남의 줄(이름 "")은 [그룹 이름]을 달지 않는다(CONTRACT §8-3 ④ · §8-5 ③).
+                        onReport: !entry.name.isEmpty && offersNameReport(entry.id) ? { onReportName(entry.id, $0) } : nil,
+                        now: now, photoURL: GroupPhoto.url(path: entry.photoPath),
+                        onReportPhoto: offersPhotoReport(entry.id, entry.photoPath) ? { onReportPhoto(entry.id, $0) } : nil
                     )
                         .frame(height: Self.rowHeight)
                 }

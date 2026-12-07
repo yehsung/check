@@ -1,3 +1,4 @@
+import AppKit
 import CheckCore
 import SwiftUI
 
@@ -490,7 +491,18 @@ struct GroupPanel: View {
                 }
             }
         }
+        // 그룹 사진 자르기 덮개(0.4.4) — 패널을 통째로 덮는다. overlay 라 창 높이를 1pt 도 바꾸지 않는다.
+        .opacity(store.visibleGroupPhotoDraft == nil ? 1 : 0)
+        .accessibilityHidden(store.visibleGroupPhotoDraft != nil)
+        .allowsHitTesting(store.visibleGroupPhotoDraft == nil)
         .padding(12)
+        .overlay {
+            if let draft = store.visibleGroupPhotoDraft {
+                GroupPhotoCropOverlay(store: store, draft: draft)
+                    .id(draft.id)
+                    .padding(12)
+            }
+        }
         .pagePanelStyle()
     }
 }
@@ -702,9 +714,12 @@ private struct GroupFindSection: View {
                             item: item,
                             state: rowState(for: item),
                             enabled: !state.actionInFlight && store.joinGroupBlockedReason == nil,
-                            onReport: store.offersGroupNameReport(teamID: item.teamId)
+                            // 이름 가린 남의 줄(이름 null)은 [그룹 이름]을 달지 않는다(CONTRACT §8-3 ④ · §8-5 ③).
+                            onReport: item.name != nil && store.offersGroupNameReport(teamID: item.teamId)
                                 ? { store.sendGroupReport(.groupName(teamID: item.teamId), reason: $0) } : nil,
-                            photoURL: GroupPhoto.url(path: item.photoPath)
+                            photoURL: GroupPhoto.url(path: item.photoPath),
+                            photoOnReport: store.offersGroupPhotoReport(teamID: item.teamId, photoPath: item.photoPath)
+                                ? { store.sendGroupReport(.groupPhoto(teamID: item.teamId), reason: $0) } : nil
                         ) {
                             Task { @MainActor in await store.submitGroupJoinPublic(item.teamId) }
                         }
@@ -737,6 +752,8 @@ private struct PublicGroupRow: View {
     var onReport: ((ContentReportReason) -> Void)? = nil
     /// 그룹 사진 주소(`team_public_list.photo_path` — 0.4.3 그룹 사진 보기). nil 이면 첫 글자 네모(이름 가린 줄은 빈 네모).
     var photoURL: URL? = nil
+    /// 우클릭 [그룹 사진 신고 ▸ 사유](0.4.4 — 남의 그룹 · 사진이 보일 때만). nil 이면 그 칸이 없다.
+    var photoOnReport: ((ContentReportReason) -> Void)? = nil
     let action: () -> Void
 
     var body: some View {
@@ -770,28 +787,129 @@ private struct PublicGroupRow: View {
                 .fill(Color.white.opacity(0.04))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.border, lineWidth: 1))
         )
-        .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport))
+        .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport, photoOnPick: photoOnReport))
     }
 }
 
 /// 우클릭 신고 메뉴 — [제목 ▸ 사유 넷]. 사유를 고르는 그 순간이 보내기다(사유 없이 보내는 길이 없다). `onPick` 이 nil 이면 메뉴를 달지 않는다
 /// (빈 우클릭 메뉴를 세우지 않는다). 그림에는 아무것도 더하지 않는다 — 우클릭 메뉴는 자리를 차지하지 않는다.
+///
+/// 0.4.4 그룹 사진(CONTRACT §8-3 ⑨ — 두 칸 꼴): `photoOnPick` 이 있으면 [그룹 이름 신고 ▸] · [그룹 사진 신고 ▸](이름 가린 줄은 사진 칸만).
+/// 머리글('무엇을 신고할까요?') 꼴은 쓰지 않는다 — 우클릭 메뉴 머리글이 실기에서 글자로 서는지 확인하지 못해, 어느 맥에서도 글자로 서는
+/// 두 칸 꼴 하나만 남겼다(계약이 허락한 꼴 · 설정 줄 팝업 `GroupReportPickPopup` 도 같은 꼴). 사진 칸이 없으면 지금 그대로 한 칸.
 struct GroupReportContextMenu: ViewModifier {
     let title: String
     let onPick: ((ContentReportReason) -> Void)?
+    /// 그룹 사진 신고(0.4.4). **맨 끝 · 기본값** — 지금 부르는 곳(대화방 글 등)은 그대로 컴파일된다.
+    var photoOnPick: ((ContentReportReason) -> Void)? = nil
 
     func body(content: Content) -> some View {
-        if let onPick {
+        if onPick == nil, photoOnPick == nil {
+            content
+        } else {
             content.contextMenu {
-                Menu(title) {
-                    ForEach(ContentReportReason.allCases) { reason in
-                        Button(reason.label) { onPick(reason) }
-                    }
+                if let photoOnPick {
+                    if let onPick { reasonMenu(GroupPhotoCopy.reportNameItem, onPick) }
+                    reasonMenu(GroupPhotoCopy.reportPhotoItem, photoOnPick)
+                } else if let onPick {
+                    reasonMenu(title, onPick)
                 }
             }
-        } else {
-            content
         }
+    }
+
+    private func reasonMenu(_ title: String, _ pick: @escaping (ContentReportReason) -> Void) -> some View {
+        Menu(title) {
+            ForEach(ContentReportReason.allCases) { reason in
+                Button(reason.label) { pick(reason) }
+            }
+        }
+    }
+}
+
+/// 그룹 설정 맨 아래 [이 그룹 신고]의 고르기 — **AppKit 팝업**(SwiftUI `Menu` 는 ImageRenderer 가 노란 상자로 그린다).
+/// 사진을 고를 수 있으면 [그룹 이름 신고 ▸] · [그룹 사진 신고 ▸](우클릭과 같은 두 칸 꼴), 이름만이면 고르기 없이 사유 넷이 곧 이름 신고,
+/// 사진만이면(그룹장 — §8-7-3) [그룹 사진 신고 ▸] 한 칸. 사유를 고른 순간 보낸다.
+enum GroupReportPickPopup {
+    enum Choice: Equatable {
+        case name(ContentReportReason)
+        case photo(ContentReportReason)
+    }
+
+    /// 팝업 줄 하나(시험이 읽는다). `title` 이 nil 이면 하위 메뉴 없이 사유가 바로 선다.
+    struct Row: Equatable {
+        let title: String?
+        let choices: [Choice]
+    }
+
+    static func rows(name: Bool, photo: Bool) -> [Row] {
+        let reasons = ContentReportReason.allCases
+        switch (name, photo) {
+        case (true, true):
+            return [Row(title: GroupPhotoCopy.reportNameItem, choices: reasons.map { .name($0) }),
+                    Row(title: GroupPhotoCopy.reportPhotoItem, choices: reasons.map { .photo($0) })]
+        case (true, false): return [Row(title: nil, choices: reasons.map { .name($0) })]
+        case (false, true): return [Row(title: GroupPhotoCopy.reportPhotoItem, choices: reasons.map { .photo($0) })]
+        case (false, false): return []
+        }
+    }
+
+    static func label(_ choice: Choice) -> String {
+        switch choice {
+        case .name(let reason), .photo(let reason): return reason.label
+        }
+    }
+
+    private final class Target: NSObject {
+        let choices: [Choice]
+        let onSelect: (Choice) -> Void
+
+        init(choices: [Choice], onSelect: @escaping (Choice) -> Void) {
+            self.choices = choices
+            self.onSelect = onSelect
+        }
+
+        @objc func choose(_ sender: NSMenuItem) {
+            guard choices.indices.contains(sender.tag) else { return }
+            onSelect(choices[sender.tag])
+        }
+    }
+
+    @MainActor private static var retained: Target?
+
+    @MainActor
+    static func present(name: Bool, photo: Bool, onSelect: @escaping (Choice) -> Void) {
+        // 시험 실행에서는 띄우지 않는다 — 팝업은 사용자가 고를 때까지 돌아오지 않는다(스위트가 멈춘다).
+        guard !CheckPanelVisibility.isRunningTests else { return }
+        let rows = rows(name: name, photo: photo)
+        guard !rows.isEmpty else { return }
+        var choices: [Choice] = []
+        var items: [NSMenuItem] = []
+        func item(_ choice: Choice) -> NSMenuItem {
+            let entry = NSMenuItem(title: label(choice), action: #selector(Target.choose(_:)), keyEquivalent: "")
+            entry.tag = choices.count
+            choices.append(choice)
+            items.append(entry)
+            return entry
+        }
+        let popup = NSMenu()
+        popup.autoenablesItems = false
+        for row in rows {
+            if let title = row.title {
+                let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                let sub = NSMenu(title: title)
+                sub.autoenablesItems = false
+                for choice in row.choices { sub.addItem(item(choice)) }
+                entry.submenu = sub
+                popup.addItem(entry)
+            } else {
+                for choice in row.choices { popup.addItem(item(choice)) }
+            }
+        }
+        let target = Target(choices: choices, onSelect: onSelect)
+        for entry in items { entry.target = target }
+        retained = target
+        popup.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 }
 
@@ -1071,6 +1189,8 @@ private struct GroupSettingsContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            // 그룹 사진(0.4.4) — 맨 위. 그룹장 · 부그룹장(소마도 같다 — #d_juIw4xHqPWH9)이고 사진 문이 열렸을 때만.
+            if store.showsSelectedGroupPhotoSection { GroupPhotoSection(store: store) }
             mySettings
             inviteSection
             if store.canManageSelectedGroupRequests { requestsSection }
@@ -1081,6 +1201,8 @@ private struct GroupSettingsContent: View {
             }
             if store.canManageSelectedGroupRequests { rosterSection }
             leaveSection
+            // 그룹원의 자기 그룹 신고(0.4.4 — CONTRACT §8-5 ② · §8-7-2 ③). 맨 아래 한 줄.
+            if store.offersSelectedGroupReport { reportRow }
         }
     }
 
@@ -1202,6 +1324,22 @@ private struct GroupSettingsContent: View {
                     GroupDangerButton(title: "그룹 해산", icon: "trash", enabled: !store.groupState.actionInFlight) {
                         store.groupState.pendingConfirm = .disband
                     }
+                }
+            }
+        }
+    }
+}
+
+extension GroupSettingsContent {
+    /// [이 그룹 신고] — 누른 자리에 AppKit 팝업(이름 · 사진 고르기). 보내는 그룹은 누른 때의 고른 그룹.
+    fileprivate var reportRow: some View {
+        GroupSmallButton(title: GroupReportCopy.groupRowAction, danger: true, enabled: !store.groupReport.sending) {
+            guard let teamID = store.selectedGroupID else { return }
+            GroupReportPickPopup.present(name: store.offersSelectedGroupNameReport,
+                                         photo: store.offersSelectedGroupPhotoReport) { choice in
+                switch choice {
+                case .name(let reason): store.sendGroupReport(.groupName(teamID: teamID), reason: reason)
+                case .photo(let reason): store.sendGroupReport(.groupPhoto(teamID: teamID), reason: reason)
                 }
             }
         }

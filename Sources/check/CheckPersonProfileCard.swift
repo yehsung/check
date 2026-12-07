@@ -170,7 +170,7 @@ struct PersonProfileCardView: View {
                 EmptyView()
             }
             if !card.sharedGroupNames.isEmpty {
-                PersonProfileSharedGroups(names: card.sharedGroupNames)
+                PersonProfileSharedGroups(names: card.sharedGroupNames, photoURLs: card.sharedGroupPhotoURLs)
             }
             actions
             if let notice = card.notice {
@@ -454,6 +454,8 @@ private struct PersonProfileWorkSection: View {
 /// 이름표 + 그룹 이름 칩 한 줄. 넘치면 `+N` 으로 줄인다(가장 많이 들어가는 것부터 시험해 보고 고른다).
 private struct PersonProfileSharedGroups: View {
     let names: [String]
+    /// 같은 순서의 그룹 사진 주소(0.4.4 · B-1). 짧으면 모자란 자리는 첫 글자 네모.
+    var photoURLs: [URL?] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -463,11 +465,11 @@ private struct PersonProfileSharedGroups: View {
             ViewThatFits(in: .horizontal) {
                 ForEach(Array(stride(from: names.count, through: 1, by: -1)), id: \.self) { shown in
                     HStack(spacing: 4) {
-                        ForEach(Array(names.prefix(shown).enumerated()), id: \.offset) { _, name in
-                            chip(name)
+                        ForEach(Array(names.prefix(shown).enumerated()), id: \.offset) { index, name in
+                            chip(name, badge: (url: photoURLs.indices.contains(index) ? photoURLs[index] : nil, name: name))
                         }
                         if shown < names.count {
-                            chip(PersonProfileCopy.moreGroups(names.count - shown))
+                            chip(PersonProfileCopy.moreGroups(names.count - shown), badge: nil)
                         }
                     }
                     .fixedSize()
@@ -478,13 +480,19 @@ private struct PersonProfileSharedGroups: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func chip(_ text: String) -> some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(CheckTheme.primaryText)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: 120)
+    /// 그룹 칩 — 표지 12pt(숨김 — 줄이 합쳐 읽고 옆에 이름 글자가 있다, CONTRACT §8-3 ⑤) + 이름. `+N` 칩은 표지 없음.
+    private func chip(_ text: String, badge: (url: URL?, name: String)?) -> some View {
+        HStack(spacing: 3) {
+            if let badge {
+                GroupPhotoBadge(name: badge.name, url: badge.url, size: 12, decorative: true)
+            }
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 120)
+        }
             .padding(.horizontal, 7)
             .frame(height: PersonProfileLayout.chipHeight)
             .background(Capsule().fill(Color.white.opacity(0.08)))

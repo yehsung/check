@@ -446,6 +446,9 @@ extension WorkTimerStore {
         if createdTeamCode != nil { dismissCreatedTeamCode() }
         groupState.resetScreen(keepDrafts: false)
         groupChat.closeRoom()
+        // 패널을 닫았다 다시 열 때 옛 자르기 덮개가 서지 않게(그룹 사진 0.4.4).
+        groupPhoto.discardDraft()
+        groupPhoto.confirmingRemove = false
         groupState.panelPage = .hub(.find)
     }
 

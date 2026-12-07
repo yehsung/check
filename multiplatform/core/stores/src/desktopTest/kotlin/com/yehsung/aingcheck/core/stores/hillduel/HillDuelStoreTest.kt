@@ -1088,22 +1088,25 @@ class HillDuelStoreTest {
     // MARK: 12-07 세 기기 대조 검토 — H1 글 · H3 · H4 경계
 
     /**
-     * 없으면(H1 — 세 기기 대조): 판돈 없는 받은 신청의 둘째 줄이 안드로이드만 '판돈 없이 · 51초 남음'이었다 — 아이폰 · 맥(Swift 코어 `incomingDetail`)은
-     * 판돈 줄 없이 '51초 남음'(결정 '판돈 없으면 판돈 줄 없음'). 글은 Swift 코어 시험(`incomingCardAndWaitingText`)과 같은 값으로 잰다.
-     * ★ 기준선: 판돈 있는 신청은 판돈 줄 + 남은 초.
+     * H5 · H7(12-07 결정 — 앞 물결 H1 의 '판돈 없으면 남은 초만'을 바꿈): 받은 신청 카드 · 보낸 신청 줄의 둘째 줄은 같은 한 줄이다 —
+     * '판돈 5루비 · 이기면 +5 · 42초 남음', 판돈 없는 신청은 다른 대결 게임과 같게 '판돈 없이 · 42초 남음'(H5), 보낸 신청도 아이폰 꼴
+     * '판돈 3루비 · 이기면 +3 · 51초 남음'(H7 — 옛 안드로이드 '3루비 · 51초 남음'). 없으면: 판돈 없는 받은 신청이 '42초 남음'만이었다.
+     * ★ 기준선: 판돈 있는 신청은 앞 물결과 같은 글.
      */
     @Test
-    fun h1_incomingDetailMatchesTheSwiftCore() {
+    fun h5h7_inviteLinesCarryTheStakeWordsEvenWithoutAStake() {
         assertEquals("구름빵님의 신청", HillDuelNoticeText.incomingFrom("구름빵"))
         assertEquals("사용자님의 신청", HillDuelNoticeText.incomingFrom("  "), "이름이 비면 '사용자'")
-        assertEquals("판돈 5루비 · 이기면 +5", HillDuelNoticeText.incomingStake(5), "★ 기준선: 판돈 있는 신청은 판돈 줄이 있다")
-        assertNull(HillDuelNoticeText.incomingStake(0), "판돈 없는 신청에 판돈 줄이 섰다")
+        assertEquals("판돈 5루비 · 이기면 +5", HillDuelNoticeText.inviteStake(5), "★ 기준선: 판돈 있는 신청은 판돈 줄이 있다")
+        assertEquals("판돈 없이", HillDuelNoticeText.inviteStake(0), "판돈 없는 신청의 판돈 글이 '판돈 없이'가 아니다(H5)")
         val now = 1_800_000_000_000.0
-        assertEquals("판돈 5루비 · 이기면 +5 · 42초 남음", HillDuelNoticeText.incomingDetail(5, now + 41_200, now))
-        assertEquals("42초 남음", HillDuelNoticeText.incomingDetail(0, now + 41_200, now), "판돈 없는 신청은 남은 초만('판돈 없이'도 없다)")
-        assertEquals("판돈 5루비 · 이기면 +5", HillDuelNoticeText.incomingDetail(5, null, now))
-        assertNull(HillDuelNoticeText.incomingDetail(0, null, now), "둘 다 없으면 둘째 줄이 없다")
-        assertEquals("0초 남음", HillDuelNoticeText.incomingDetail(0, now - 3_000, now), "지난 신청은 0초(음수 아님)")
+        assertEquals("판돈 5루비 · 이기면 +5 · 42초 남음", HillDuelNoticeText.inviteDetail(5, now + 41_200, now), "★ 기준선")
+        assertEquals("판돈 없이 · 42초 남음", HillDuelNoticeText.inviteDetail(0, now + 41_200, now), "판돈 없는 받은 신청이 다른 대결 게임 꼴이 아니다(H5)")
+        assertEquals("판돈 3루비 · 이기면 +3 · 51초 남음", HillDuelNoticeText.inviteDetail(3, now + 50_001, now), "보낸 신청 줄이 아이폰 꼴이 아니다(H7)")
+        assertEquals("판돈 5루비 · 이기면 +5", HillDuelNoticeText.inviteDetail(5, null, now), "만료 시각을 모르면 판돈 글만")
+        assertEquals("판돈 없이", HillDuelNoticeText.inviteDetail(0, null, now))
+        assertEquals("판돈 없이 · 0초 남음", HillDuelNoticeText.inviteDetail(0, now - 3_000, now), "지난 신청은 0초(음수 아님)")
+        assertEquals(0, HillDuelNoticeText.inviteDetail(0, now + 41_200, now).split("이기면").size - 1, "판돈 없는 신청에 '이기면 +0' 이 섰다")
     }
 
     /**

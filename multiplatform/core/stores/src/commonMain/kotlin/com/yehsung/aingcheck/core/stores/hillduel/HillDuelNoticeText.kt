@@ -51,7 +51,7 @@ object HillDuelNoticeText {
     const val cardOpenHint = "1:1 언덕 드라이브 로비를 열어요"
 
     // 판
-    /** 판 중 머리 판돈 칩(맥 판 머리 · 아이폰 판 머리와 같은 말). 받은 신청 카드 줄은 [incomingStake](루비 낱말이 붙는다). */
+    /** 판 중 머리 판돈 칩(맥 판 머리 · 아이폰 판 머리와 같은 말). 받은 · 보낸 신청 줄은 [inviteStake](루비 낱말이 붙는다). */
     fun stakeChip(stake: Long): String = if (stake == 0L) noStake else "판돈 $stake · 이기면 +$stake"
     const val me = "나"
     const val opponentHeading = "상대"
@@ -142,29 +142,33 @@ object HillDuelNoticeText {
     }
     fun rubyDelta(delta: Long): String = if (delta > 0) "+${delta}루비" else if (delta < 0) "${delta}루비" else ""
 
-    // 받은 신청 카드(로비 · 결과 화면 다시 하기 자리 — H1: 아이폰 카드 글 그대로, 세 기기 같은 글 · Swift 코어 `HillDuelNoticeText.incomingTitle` ·
-    // `incomingStake` · `incomingDetail` 과 같은 글자)
+    // 신청 줄 — 받은 신청 카드(로비 · 결과 화면 다시 하기 자리)와 보낸 신청 줄이 **같은 판돈 글**을 읽는다(세 기기 같은 글 · 아이폰 글이 기준).
+    // 제목은 받은 카드 [incomingFrom]('구름빵님의 신청' — H1) · 보낸 줄 [waitingFor]('초코칩님의 대답을 기다려요').
 
     /** 카드 제목 — '구름빵님의 신청'. */
     fun incomingFrom(name: String?): String = "${displayName(name)}님의 신청"
 
     /**
-     * 카드 판돈 줄 — '판돈 5루비 · 이기면 +5'(수수료 0 — 이긴 쪽이 건 만큼 더 받는다). 판돈 없는 신청(0)은 판돈 줄이 **없다**(null — 12-07 결정 H1
-     * '판돈 없으면 판돈 줄 없음' · '판돈 없이'도 쓰지 않는다 · 아이폰 · 맥과 같은 글).
+     * 신청 줄 판돈 — '판돈 5루비 · 이기면 +5'(수수료 0 — 이긴 쪽이 건 만큼 더 받는다), 판돈 없는 신청(0)은 '판돈 없이'('이기면 +0' 을 만들지 않는다).
+     * 12-07 결정 H5(받은 신청 — 다른 대결 게임과 같은 꼴 '판돈 없이 · 42초 남음') · H7(보낸 신청 — 아이폰 `GamesHillDuelText.stakeLine` 꼴).
      */
-    fun incomingStake(stake: Long): String? = if (stake > 0L) "판돈 ${stake}루비 · 이기면 +$stake" else null
+    fun inviteStake(stake: Long): String = if (stake > 0L) "판돈 ${stake}루비 · 이기면 +$stake" else noStake
 
     /**
-     * 카드 둘째 줄 — 판돈 줄 + ' · 42초 남음'(만료 시각 · 서버 지금은 서버 ms). 판돈 없는 신청은 남은 초만('42초 남음'), 만료 시각도 모르면 null
-     * (둘째 줄 없음). Swift 코어 `incomingDetail(stake:expiresAtMs:serverNowMs:)` 와 같은 셈(남은 초는 올림 · 0 아래는 0).
+     * 신청 줄 둘째 줄 — [inviteStake] + ' · 42초 남음'(만료 시각 · 서버 지금은 서버 ms — 남은 초는 올림 · 0 아래는 0). 만료 시각을 모르면 판돈 글만.
+     * 받은 신청 카드 · 보낸 신청 줄이 둘 다 이 한 줄이다: '판돈 5루비 · 이기면 +5 · 42초 남음' · '판돈 없이 · 42초 남음'(H5 — 앞 물결의 '42초 남음'만을
+     * 바꿈) · 보낸 줄 '판돈 3루비 · 이기면 +3 · 51초 남음'(H7 — 옛 안드로이드 '3루비 · 51초 남음').
      */
-    fun incomingDetail(stake: Long, expiresAtMs: Double?, serverNowMs: Double): String? {
-        val left = expiresAtMs?.let { expiresIn(ceil((it - serverNowMs) / 1000).toInt()) }
-        val parts = listOfNotNull(incomingStake(stake), left)
-        return if (parts.isEmpty()) null else parts.joinToString(" · ")
+    fun inviteDetail(stake: Long, expiresAtMs: Double?, serverNowMs: Double): String {
+        val stakeLine = inviteStake(stake)
+        val left = expiresAtMs ?: return stakeLine
+        return "$stakeLine · ${expiresIn(ceil((left - serverNowMs) / 1000).toInt())}"
     }
 
-    // 판 밖(게임 탭 카드 칩 · 배지 · 알림)
+    // 판 밖(12-07 결정 H6 — 화면 밖 받은 신청 글은 아이폰 글이 기준). 안드로이드의 화면 밖 받은 신청 표면은 게임 탭 카드 칩 '받은 신청 1'
+    // ([incomingHeading] + 수 — 아이폰 게임 탭 카드 칩과 같은 글 · 카드 제목 [title] 이 게임 이름)과 탭 배지 숫자뿐이다. 신청 알림 · 팝업 배너는 없다
+    // (서버 초안이 언덕 1:1 신청 푸시를 안 보낸다 · 앱 조립이 [HillDuelStore.onInviteArrived] 를 잇지 않는다). [inviteSubtitle] 은 Swift 코어
+    // `bannerSubtitle`(맥 팝업 배너 둘째 줄)과 같은 글이다 — 안드로이드엔 아직 쓰는 곳이 없다.
     fun inviteSubtitle(stake: Long): String = "$oneOnOne · ${if (stake == 0L) noStake else "판돈 ${stake}루비"}"
     fun displayName(name: String?): String {
         val trimmed = (name ?: "").trim()

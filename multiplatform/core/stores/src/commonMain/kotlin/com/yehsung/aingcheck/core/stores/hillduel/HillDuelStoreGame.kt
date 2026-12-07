@@ -279,6 +279,10 @@ private fun HillDuelStore.reportStep(g: HillGame, m: HillDuelMatch, now: Double,
     when (g.endReason) {
         HillGame.EndReason.goal, HillGame.EndReason.outOfCoffee -> {
             // 결승 · 커피 끝 — 서버에 굳을 때까지 곧바로(첫 번은 하한 250ms, 다시 보내기는 report_ms) · 굳으면 끝날 때까지 1초마다 state(규칙 1).
+            // H9(12-07 — 서버 초안 · 계약을 읽고 그대로 둠): 판 시계가 3분을 넘은 뒤(3분 뒤 다시 켠 앱 · 돌아온 앱)의 커피 끝(`p_out`)은 결과 까닭을
+            // '커피 끝'으로 못 바꾼다 — 서버 `out_at` 은 그 보고를 적은 서버 시각이고 fuel 판정은 둘 다 `out_at ≤ 끝`일 때만(`hill_duel__due` ③ ·
+            // 계약 §2-3), 끝 + 3초 뒤 보고는 적지도 않는다. 이 앱이 3분을 넘었다고 볼 때 서버는 이미 넘었다(시계 보정은 받은 응답에 적힌
+            // 서버 지금으로 재므로 응답이 오는 길만큼 뒤처지고, 보고는 그 뒤에 닿는다).
             val frozen = m.myServerGoal || m.myServerOut
             val floorSeconds = if (endReportSent) m.reportMs.toDouble() / 1000 else HillDuelTiming.REPORT_FLOOR_SECONDS
             if (!frozen && since >= floorSeconds) {

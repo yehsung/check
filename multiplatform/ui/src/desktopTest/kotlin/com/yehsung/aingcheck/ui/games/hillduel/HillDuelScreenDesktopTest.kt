@@ -982,26 +982,33 @@ class HillDuelScreenDesktopTest {
 
     private fun DesktopComposeUiTest.has(text: String): Boolean = onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** 받은 신청 둘(판돈 5 · 판돈 없이) 로비. */
-    private fun twoInviteLobbyJson(nowMs: Double): String =
-        """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":1,"physics_version":1,""" +
+    /** 받은 신청 둘(판돈 5 · 판돈 없이) 로비. [outgoingStake] 가 있으면 보낸 신청 한 줄(단팥에게 · 33초 남음)도 싣는다. */
+    private fun twoInviteLobbyJson(nowMs: Double, outgoingStake: Int? = null): String {
+        val outgoing = outgoingStake?.let {
+            """{"match_id":"eeeeeeee-0000-4000-8000-000000000009","to":{"id":"00000000-0000-4000-8000-0000000000e4","display_name":"단팥"},"stake":$it,""" +
+                """"expires_at_ms":${nowMs.toLong() + 33_000},"terrain_version":1,"physics_version":1}"""
+        } ?: "null"
+        return """{"status":"ok","server_now_ms":${nowMs.toLong()},"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":1,"physics_version":1,""" +
             """"me":{"ruby_balance":20,"wins":0,"losses":0,"draws":0,"active_match_id":null,"incoming":[""" +
             """{"match_id":"eeeeeeee-0000-4000-8000-000000000001","from":{"id":"$PEER","display_name":"구름빵"},"stake":5,""" +
             """"expires_at_ms":${nowMs.toLong() + 42_000},"terrain_version":1,"physics_version":1},""" +
             """{"match_id":"eeeeeeee-0000-4000-8000-000000000002","from":{"id":"00000000-0000-4000-8000-0000000000e3","display_name":"초코칩"},"stake":0,""" +
-            """"expires_at_ms":${nowMs.toLong() + 51_000},"terrain_version":1,"physics_version":1}],"outgoing":null},""" +
+            """"expires_at_ms":${nowMs.toLong() + 51_000},"terrain_version":1,"physics_version":1}],"outgoing":$outgoing},""" +
             """"users":[{"id":"$PEER","display_name":"구름빵","capable":true,"is_working":true}]}"""
+    }
 
     /**
-     * H1(12-07 결정): 받은 신청 카드 글은 아이폰 카드 그대로 — '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음', 판돈 없는 신청은 판돈 줄 없이
-     * 남은 초만('51초 남음' — 아이폰 · 맥 Swift 코어 `incomingDetail` 과 같은 글). 없으면: 안드로이드만 '구름빵님이 언덕 드라이브 1:1을 신청했어요' /
-     * '판돈 5 · 이기면 +5'(루비 낱말 없음)였고, 그 뒤엔 판돈 없는 신청에 '판돈 없이 · 51초 남음'이 섰다(아이폰 · 맥은 '42초 남음'만 — 12-07 세 기기 검토).
+     * H5 · H7(12-07 결정 — 앞 물결 H1 의 '판돈 없으면 남은 초만'을 바꿈): 받은 신청 카드 제목은 아이폰 그대로('구름빵님의 신청'), 둘째 줄은
+     * '판돈 5루비 · 이기면 +5 · 42초 남음' · 판돈 없는 신청은 다른 대결 게임과 같게 '판돈 없이 · 51초 남음'(H5). 보낸 신청 줄도 같은 꼴
+     * '판돈 3루비 · 이기면 +3 · 33초 남음'(판돈 없으면 '판돈 없이 · 33초 남음' — H7 · 아이폰 보낸 신청 줄).
+     * 없으면: 판돈 없는 받은 신청이 '51초 남음'만, 보낸 신청 줄이 '3루비 · 33초 남음'이었다. ★ 기준선: 판돈 있는 받은 신청은 앞 물결과 같은 글.
      */
     @Test
-    fun h1_incomingInviteCardReadsLikeTheIPhone() = runDesktopComposeUiTest(400, 760) {
+    fun h5h7_lobbyInviteLinesReadLikeTheIPhone() = runDesktopComposeUiTest(400, 900) {
+        var outgoingStake = 3
         val h = hill {
             respondWith("hill_duel_android_min_build") { _, _ -> "1" }
-            respondWith("hill_duel_lobby") { _, _ -> twoInviteLobbyJson(boardClockMs()) }
+            respondWith("hill_duel_lobby") { _, _ -> twoInviteLobbyJson(boardClockMs(), outgoingStake) }
         }
         h.store.appBuild = { 10 }
         var dark by mutableStateOf(false)
@@ -1012,19 +1019,101 @@ class HillDuelScreenDesktopTest {
         }
         settle(h.rig)
         assertEquals(2, h.store.visibleInvites.size, "기준선: 받은 신청 둘이 보인다")
+        assertEquals(3L, h.store.outgoing?.stake, "기준선: 보낸 신청 한 줄(판돈 3)")
         assertTrue(has("구름빵님의 신청") && has("초코칩님의 신청"), "받은 신청 제목이 아이폰 글('…님의 신청')이 아니다")
-        assertTrue(has("판돈 5루비 · 이기면 +5 · 42초 남음"), "판돈 있는 신청의 둘째 줄이 아이폰 글('판돈 5루비 · 이기면 +5 · 42초 남음')이 아니다")
-        assertTrue(has("51초 남음"), "판돈 없는 신청의 둘째 줄이 남은 초만('51초 남음')이 아니다 — 아이폰 · 맥 카드와 다르다")
-        assertEquals(0, onAllNodesWithText(HillDuelNoticeText.noStake, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size,
-            "판돈 없는 신청에 '판돈 없이' 판돈 줄이 섰다(H1 '판돈 없으면 판돈 줄 없음' · 아이폰 · 맥은 '51초 남음'만)")
+        assertTrue(has("판돈 5루비 · 이기면 +5 · 42초 남음"), "★ 기준선: 판돈 있는 신청의 둘째 줄이 아이폰 글이 아니다")
+        assertTrue(has("판돈 없이 · 51초 남음"), "판돈 없는 받은 신청의 둘째 줄이 '판돈 없이 · 51초 남음'이 아니다(H5 — 다른 대결 게임 꼴)")
+        assertFalse(has("51초 남음"), "판돈 없는 받은 신청이 남은 초만('51초 남음')이다 — 앞 물결 글이 남았다(H5)")
+        assertTrue(has("단팥님의 대답을 기다려요"), "기준선: 보낸 신청 줄 제목")
+        assertTrue(has("판돈 3루비 · 이기면 +3 · 33초 남음"), "보낸 신청 줄 판돈 글이 아이폰 꼴('판돈 3루비 · 이기면 +3 · 33초 남음')이 아니다(H7)")
         assertEquals(0, onAllNodesWithText("이기면 +0", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "판돈 없는 신청에 '이기면 +0' 줄이 섰다")
         assertEquals(0, onAllNodesWithText("신청했어요", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "옛 제목 글이 남았다")
         for (mode in listOf(true, false)) {
             dark = mode
             waitForIdle()
-            savePng("h1-lobby-invites-${if (mode) "dark" else "light"}")
+            savePng("h5h7-lobby-invites-${if (mode) "dark" else "light"}")
+        }
+        // 판돈 없는 보낸 신청(H7 — '판돈 없이').
+        outgoingStake = 0
+        h.rig.scope.launch { h.store.loadLobby(users = false) }
+        settle(h.rig)
+        assertEquals(0L, h.store.outgoing?.stake)
+        assertTrue(has("판돈 없이 · 33초 남음"), "판돈 없는 보낸 신청 줄이 '판돈 없이 · 33초 남음'이 아니다(H7)")
+        assertFalse(has("판돈 3루비 · 이기면 +3 · 33초 남음"), "판돈이 바뀐 보낸 신청 줄이 옛 판돈 글을 들고 있다")
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("h7-outgoing-free-${if (mode) "dark" else "light"}")
         }
         h.rig.close()
+    }
+
+    /**
+     * H5(12-07 결정): 결과 화면 다시 하기 자리의 판돈 없는 받은 신청도 로비 카드와 같은 글 '판돈 없이 · 51초 남음'(같은 카드 부품).
+     * ★ 기준선: 결과 카드 · 다시 하기 자리가 선다.
+     */
+    @Test
+    fun h5_rematchCardWithoutAStakeSaysNoStake() = runDesktopComposeUiTest(360, 640) {
+        val h = hill {
+            respondWith("hill_duel_android_min_build") { _, _ -> "1" }
+            // 판돈 없는 신청 하나만(다시 하기 자리는 가장 먼저 온 한 장).
+            respondWith("hill_duel_lobby") { _, _ ->
+                twoInviteLobbyJson(boardClockMs()).replace(Regex("""\{"match_id":"eeeeeeee-0000-4000-8000-000000000001".*?\},\{"match_id":"eeeeeeee-0000-4000-8000-000000000002""""),
+                    """{"match_id":"eeeeeeee-0000-4000-8000-000000000002"""")
+            }
+        }
+        h.store.appBuild = { 10 }
+        h.store.applyState(
+            state(h.wallMs, startMs = h.wallMs - 90_000, status = "finished", result = "challenger_win", winner = ME, reason = "goal", finalMe = 1_000, finalOp = 712),
+        )
+        var dark by mutableStateOf(true)
+        setContent { BoardTestTheme(dark = dark) { GamesHillDuelScreen(h.rig.games, h.store, ME, 60, MiniGameArt.empty, Modifier.fillMaxSize(), onBack = {}, fixedNow = h.up) } }
+        h.rig.scope.launch {
+            h.store.refreshDoor(force = true)
+            h.store.loadLobby(users = true)
+        }
+        settle(h.rig)
+        assertEquals(listOf(0L), h.store.visibleInvites.map { it.stake }, "기준선: 판돈 없는 받은 신청 하나")
+        onNodeWithTag(HillDuelTags.RESULT).assertExists()
+        onNodeWithTag(HillDuelTags.REMATCH).assertExists()
+        assertTrue(has("초코칩님의 신청"), "다시 하기 카드 제목")
+        assertTrue(has("판돈 없이 · 51초 남음"), "다시 하기 카드의 판돈 없는 신청 줄이 '판돈 없이 · 51초 남음'이 아니다(H5)")
+        assertFalse(has("51초 남음"), "다시 하기 카드가 남은 초만이다 — 앞 물결 글(H5)")
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("h5-rematch-free-${if (mode) "dark" else "light"}")
+        }
+        h.rig.close()
+    }
+
+    /**
+     * H8(12-07 결정): 다른 기기에서 하는 판을 지켜보는 화면엔 [기권]이 없다(아이폰 판 머리 [기권]과 같은 문 — 안 끝난 이 기기 판만).
+     * 없으면: 지켜보는 화면 맨 아래에 [기권]이 섰다. ★ 기준선: 같은 시각 이 기기가 두는 판에는 [기권]이 있다.
+     */
+    @Test
+    fun h8_watchingAnotherDevicesRunHasNoResign() = runDesktopComposeUiTest(400, 1100) {
+        val mine = hill()
+        val other = hill()
+        mine.store.applyState(state(mine.wallMs, startMs = mine.wallMs - 50_000, meSeq = 0))
+        other.store.applyState(state(other.wallMs, startMs = other.wallMs - 50_000, myDevice = "other"))
+        var shown by mutableStateOf(mine)
+        var dark by mutableStateOf(true)
+        setContent { BoardTestTheme(dark = dark) { MatchFrame(shown.store, shown.up) } }
+        waitForIdle()
+        assertNotNull(mine.store.game, "기준선: 이 기기 판엔 엔진이 있다")
+        onNodeWithTag(HillDuelTags.RESIGN, useUnmergedTree = true).assertExists() // ★ 기준선: 이 기기 판은 [기권]이 있다.
+        shown = other
+        waitForIdle()
+        assertTrue(has(HillDuelNoticeText.otherDevice), "기준선: 다른 기기 카드")
+        onNodeWithTag(HillDuelTags.RESIGN, useUnmergedTree = true).assertDoesNotExist()
+        assertFalse(has(HillDuelNoticeText.resign), "다른 기기 판을 지켜보는 화면에 [기권] 글이 남았다")
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("h8-other-device-no-resign-${if (mode) "dark" else "light"}")
+        }
+        for (h in listOf(mine, other)) h.rig.close()
     }
 
     /**

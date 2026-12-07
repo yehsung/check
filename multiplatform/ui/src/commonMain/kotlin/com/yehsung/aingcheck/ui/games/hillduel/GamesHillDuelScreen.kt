@@ -42,7 +42,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -317,7 +316,7 @@ internal fun userTag(user: HillDuelUserRow): String? = when {
 /**
  * 받은 신청 한 장(수락 · 거절). 길 판 번호가 이 앱과 다르면 수락 자리에 "앱 업데이트 필요".
  * 글(H1 — 로비 · 결과 화면 다시 하기 자리 같은 카드)은 아이폰 카드 그대로: '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'.
- * 판돈 없는 신청은 판돈 줄 없이 남은 초만('42초 남음' — '판돈 없이'도 쓰지 않는다), 만료 시각도 모르면 둘째 줄이 없다([IncomingDetailText]).
+ * 판돈 없는 신청은 '판돈 없이 · 42초 남음'(H5 — 다른 대결 게임과 같은 꼴), 만료 시각을 모르면 판돈 글만([InviteDetailText]).
  */
 @Composable
 private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: HillDuelInviteRow) {
@@ -331,7 +330,7 @@ private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: Hill
             PersonAvatar(name, row.from?.id ?: matchID, 44.dp, url = row.from?.avatarUrl, characterHint = row.from?.character)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PersonName(HillDuelNoticeText.incomingFrom(row.from?.displayName))
-                IncomingDetailText(duel, stake, row.expiresAtMs)
+                InviteDetailText(duel, stake, row.expiresAtMs)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -353,7 +352,10 @@ private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: Hill
     }
 }
 
-/** 보낸 신청 한 줄(취소). */
+/**
+ * 보낸 신청 한 줄(취소) — '초코칩님의 대답을 기다려요' / '판돈 3루비 · 이기면 +3 · 51초 남음'(판돈 없으면 '판돈 없이 · 51초 남음').
+ * 판돈 글은 받은 신청 카드와 같은 한 줄([InviteDetailText] — 12-07 결정 H7 · 아이폰 보낸 신청 줄 꼴. 옛 안드로이드는 '3루비 · 51초 남음').
+ */
 @Composable
 private fun HillDuelOutgoingRow(duel: HillDuelStore, out: HillDuelInviteRow) {
     val colors = AingTheme.colors
@@ -362,10 +364,7 @@ private fun HillDuelOutgoingRow(duel: HillDuelStore, out: HillDuelInviteRow) {
         PersonAvatar(name, out.to?.id ?: name, 36.dp, url = out.to?.avatarUrl, characterHint = out.to?.character)
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(HillDuelNoticeText.waitingFor(name), style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(HillDuelNoticeText.stake(out.stake ?: 0), style = rowSubtitleStyle(), color = colors.label2)
-                out.expiresAtMs?.let { RemainingText(duel, it) }
-            }
+            InviteDetailText(duel, out.stake ?: 0, out.expiresAtMs)
         }
         PillButton(HillDuelNoticeText.cancel, kind = PillKind.Gray, size = PillSize.Sm, enabled = !duel.isWorking) {
             duel.scope.launch { duel.cancelChallenge() }
@@ -373,27 +372,14 @@ private fun HillDuelOutgoingRow(duel: HillDuelStore, out: HillDuelInviteRow) {
     }
 }
 
-/** " · 42초 남음"(1초마다 — 잎만 다시 그린다). 서버 시각 기준(코어 시계 보정). */
-@Composable
-private fun RemainingText(duel: HillDuelStore, expiresAtMs: Double) {
-    fun seconds(): Int = ceil((expiresAtMs - duel.estimatedServerNowMs) / 1000).toInt()
-    var remaining by remember(expiresAtMs) { mutableIntStateOf(seconds()) }
-    LaunchedEffect(expiresAtMs) {
-        while (true) {
-            remaining = seconds()
-            delay(1000)
-        }
-    }
-    Text(" · " + HillDuelNoticeText.expiresIn(remaining), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
-}
-
 /**
- * 받은 신청 카드 둘째 줄(H1 — 코어 [HillDuelNoticeText.incomingDetail] 한 곳 · 아이폰 · 맥 카드와 같은 글): '판돈 5루비 · 이기면 +5 · 42초 남음',
- * 판돈 없는 신청은 '42초 남음'만, 둘 다 없으면 줄이 없다. 남은 초는 1초마다(잎만 다시 그린다) · 서버 시각 기준(코어 시계 보정).
+ * 신청 줄 둘째 줄 — 받은 신청 카드(로비 · 결과 화면 다시 하기 자리)와 보낸 신청 줄이 같은 한 줄(코어 [HillDuelNoticeText.inviteDetail] 한 곳 · 아이폰 글):
+ * '판돈 5루비 · 이기면 +5 · 42초 남음', 판돈 없으면 '판돈 없이 · 42초 남음'(H5 · H7), 만료 시각을 모르면 판돈 글만.
+ * 남은 초는 1초마다(잎만 다시 그린다) · 서버 시각 기준(코어 시계 보정).
  */
 @Composable
-private fun IncomingDetailText(duel: HillDuelStore, stake: Long, expiresAtMs: Double?) {
-    fun line(): String? = HillDuelNoticeText.incomingDetail(stake, expiresAtMs, duel.estimatedServerNowMs)
+private fun InviteDetailText(duel: HillDuelStore, stake: Long, expiresAtMs: Double?) {
+    fun line(): String = HillDuelNoticeText.inviteDetail(stake, expiresAtMs, duel.estimatedServerNowMs)
     var detail by remember(stake, expiresAtMs) { mutableStateOf(line()) }
     LaunchedEffect(stake, expiresAtMs) {
         if (expiresAtMs == null) return@LaunchedEffect
@@ -402,7 +388,7 @@ private fun IncomingDetailText(duel: HillDuelStore, stake: Long, expiresAtMs: Do
             delay(1000)
         }
     }
-    detail?.let { Text(it, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2) }
+    Text(detail, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
 }
 
 /** 순위(승점 = 이긴 판 − 진 판) — 맥 · 아이폰과 같은 서버(`hill_duel_ranking`). 위 20줄. 범위 막대는 다른 1:1 과 같은 한 벌. */
@@ -735,7 +721,11 @@ internal fun HillDuelPedals(duel: HillDuelStore, width: Dp, enabled: Boolean, ga
     }
 }
 
-/** 아래 카드 줄 — 상대 카드(캐릭터 · 이름 · 상태) · 넘어진 횟수 · 이기는 법 · 조작 · 기권(맥 `HillDuelSideColumn`). */
+/**
+ * 아래 카드 줄 — 상대 카드(캐릭터 · 이름 · 상태) · 넘어진 횟수 · 이기는 법 · 조작 · 기권(맥 `HillDuelSideColumn`).
+ * [기권]은 이 기기가 두는 안 끝난 판에만 있다 — 다른 기기에서 하는 판을 지켜보는 화면엔 없다(12-07 결정 H8 · 아이폰 판 머리 [기권]과 같은 문
+ * `!match.isFinished && !match.otherDevice` — 지켜보는 기기는 쓰기 0 이다).
+ */
 @Composable
 private fun ColumnScope.HillDuelSideCards(duel: HillDuelStore, shot: HillDuelSnapshot, onResign: () -> Unit) {
     val match = duel.match
@@ -766,7 +756,7 @@ private fun ColumnScope.HillDuelSideCards(duel: HillDuelStore, shot: HillDuelSna
         Text(HillDuelNoticeText.controlsLine, style = TextStyle(fontSize = 11.5.sp), color = Color.White)
         Text(HillDuelNoticeText.controlsNote, style = TextStyle(fontSize = 11.5.sp), color = Color.White.copy(alpha = 0.85f))
     }
-    if (shot.screen != HillDuelScreen.finished) {
+    if (shot.screen != HillDuelScreen.finished && match?.otherDevice != true) {
         // 내 판이 끝나 결과를 기다리는 동안(결승 · 커피 끝 · 3분)은 끈다 — 누르면 상대 승으로 닫힌다(결승하고도 지는 실수). 닫기는 기권이 아니다.
         val enabled = match?.isFinished == false && !duel.isWorking && !shot.waitingForResult
         Box(

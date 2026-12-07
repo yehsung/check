@@ -50,11 +50,17 @@ class RubyLedgerRulesTest {
 
     @Test
     fun extraLineUsesOnlyKnownFieldsPerKind() {
+        // 〔판 13 · #d_zSMByzrU7v4y〕 10-22 전 상금 줄은 서버가 fee 를 싣는다 — 그 칸은 읽지 않는다(맥 998c14ce 와 같은 글).
         assertEquals(
-            "2등 · 판돈 5 · 수수료 1",
+            "2등 · 판돈 5",
             extra(row(1, "duel_prize", extra = buildJsonObject { put("stake", 5); put("gross", 9); put("fee", 1); put("rank", 2) })),
         )
-        assertEquals("판돈 5", extra(row(2, "duel_prize", extra = buildJsonObject { put("stake", 5); put("fee", 0) })), "수수료 0 은 뺀다")
+        assertEquals(
+            extra(row(13, "duel_prize", extra = buildJsonObject { put("stake", 5); put("rank", 2) })),
+            extra(row(14, "duel_prize", extra = buildJsonObject { put("stake", 5); put("fee", 1); put("rank", 2) })),
+            "fee 가 있든 없든 같은 글",
+        )
+        assertEquals("판돈 5", extra(row(2, "duel_prize", extra = buildJsonObject { put("stake", 5); put("fee", 0) })))
         assertEquals("판돈 5", extra(row(3, "duel_stake", -5, extra = buildJsonObject { put("stake", 5) })))
         assertEquals("판돈 5", extra(row(4, "duel_refund", 5, extra = buildJsonObject { put("stake", 5) })))
         // 뽑기 · 캐릭터 사기는 맥처럼 label 만(캐릭터 이름을 덧붙이지 않는다).

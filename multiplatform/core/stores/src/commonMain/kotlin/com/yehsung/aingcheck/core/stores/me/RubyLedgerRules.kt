@@ -64,7 +64,8 @@ object RubyLedgerRules {
 
     /**
      * 덧붙임 한 줄(없으면 null) — 계약 표의 kind 만, extra 의 아는 칸만(맥 코어 RubyLedgerDetail 과 같다):
-     *  · duel_prize: 'N등 · 판돈 S · 수수료 F'(있는 것만 · 0 은 뺌)  · duel_stake · duel_refund: '판돈 S'
+     *  · duel_prize: 'N등 · 판돈 S'(있는 것만 · 0 은 뺌 — 〔판 13 · #d_zSMByzrU7v4y〕 `fee` 는 읽지 않는다: 앱 어디에도 그 글자를 두지 않는다 · 맥 998c14ce)
+     *  · duel_stake · duel_refund: '판돈 S'
      *  · megaphone: 'N명에게'  · ultra: 'N개'(2 이상)  · 그 밖(미니게임 상금은 label 이 이미 'N등 상금')은 없음.
      * 숫자는 숫자로 온 것만 — 글자로 온 숫자는 버린다.
      */
@@ -76,7 +77,6 @@ object RubyLedgerRules {
             "duel_prize" -> {
                 long("rank")?.takeIf { it > 0 }?.let { parts += "${it}등" }
                 long("stake")?.takeIf { it > 0 }?.let { parts += "판돈 $it" }
-                long("fee")?.takeIf { it > 0 }?.let { parts += "수수료 $it" }
             }
             "duel_stake", "duel_refund" -> long("stake")?.takeIf { it > 0 }?.let { parts += "판돈 $it" }
             "megaphone" -> long("recipients")?.takeIf { it > 0 }?.let { parts += "${it}명에게" }

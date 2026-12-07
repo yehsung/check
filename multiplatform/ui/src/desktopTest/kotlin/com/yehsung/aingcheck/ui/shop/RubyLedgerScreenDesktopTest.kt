@@ -125,7 +125,7 @@ class RubyLedgerScreenDesktopTest {
             onNodeWithText("오늘").assertExists()
             onNodeWithText("어제").assertExists()
             onNodeWithTag(RubyLedgerTags.row(203)).assertContentDescriptionEquals("울트라 사기, 3개, 12 루비 씀, 잔액 125, 10:54")
-            onNodeWithTag(RubyLedgerTags.row(202)).assertContentDescriptionEquals("1:1 오목 상금, 판돈 5 · 수수료 1, 9 루비 받음, 잔액 137, 09:00")
+            onNodeWithTag(RubyLedgerTags.row(202)).assertContentDescriptionEquals("1:1 오목 상금, 판돈 5, 9 루비 받음, 잔액 137, 09:00")
             onNodeWithTag(RubyLedgerTags.END).assertExists()
         }
         assertEquals(listOf("""{"p_limit":30}"""), ready.pages().map { it.bodyText })

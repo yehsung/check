@@ -152,6 +152,9 @@ class PhoneServerGateTest {
         transport.emit(RealtimeTransportEvent.Opened)
         transport.emit(RealtimeTransportEvent.Joined)
         settleActive()
+        // 〔판 13 · REACTIONS-HIDE-contract §2-4〕 조인 직후 따라잡기가 대화방 자리를 한 번 부른다(끊긴 사이 새 글 · 반응 · 가림 — 안 읽은 수 + 열린 방).
+        assertEquals(listOf("team_chat"), hits, "조인 따라잡기")
+        hits.clear()
         for (name in listOf("team_chat", "team", "app_config", "team")) transport.emit(RealtimeTransportEvent.Broadcast(name))
         assertEquals(listOf("team_chat", "team", "app_config", "team"), hits)
     }

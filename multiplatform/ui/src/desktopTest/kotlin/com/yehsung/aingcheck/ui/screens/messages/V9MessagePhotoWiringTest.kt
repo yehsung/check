@@ -41,7 +41,11 @@ class V9MessagePhotoWiringTest {
         assertTrue(view.contains("if(store.photoEncoder==null)nullelseMessagesPhotoHooks.of(store){photoViewer=it}"), "Windows v1 은 사진 묶음이 없어야 한다")
         assertTrue(view.contains("MessagesPhotoPreviewSheet(store,peerID,draft)"))
         assertTrue(view.contains("confirmValueChange={it!=androidx.compose.material3.SheetValue.Hidden||!store.isSending}"), "보내는 중에 미리 보기를 밀어 닫을 수 있다")
-        assertTrue(view.contains("MessagesPhotoBubble(photo,photoHooks,entry.id,onLongPress=onReport?.let{{menu=true}})"), "받은 사진만 길게 눌러 신고")
+        // 〔판 13 · 반응〕 사진 길게 누르기 메뉴 = 받은 사진의 [신고] · 반응을 달 수 있으면 여섯 칸(내 사진도) — 둘 다 없으면 길게 누르기 없음.
+        assertTrue(
+            view.contains("MessagesPhotoBubble(photo,photoHooks,entry.id,onLongPress=if(onReport!=null||canReact)({menu=true})elsenull)"),
+            "받은 사진은 길게 눌러 신고 · 반응",
+        )
         val photos = code("ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/screens/messages/MessagesPhotoViews.kt")
         // 〔판 13 · B03〕 크게 보기에 [저장]이 생겼다 — 저장 길은 기기 쪽 파일 하나(공용 화면은 MediaStore 를 모른다), 안드로이드 10 이상만(권한 창 없음).
         assertFalse(photos.contains("MediaStore"), "공용 화면이 기기 저장 길을 직접 부른다")

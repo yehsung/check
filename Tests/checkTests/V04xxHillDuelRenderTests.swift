@@ -452,6 +452,19 @@ struct V04xxHillDuelRenderTests {
         let hf = HillFrame(game: game)
         let ghostY = Double(t.origin.y + hf.sy(CGFloat(pose.y)) * t.scale)
         #expect(diff.allSatisfy { $0.y < ghostY }, "칩이 유령보다 아래에 그려졌다(유령 y \(ghostY) · 가장 아래 \(diff.map(\.y).max() ?? -1))")
+
+        // 경계(12-07 검토 F1): 상대 결승 뒤 **내가 결승** — 브레이크를 풀고 밟아 마저 간다(판은 아직 안 닫힘 · 방송은 계속 멎음).
+        // 판정 기다림만 서고 유령은 흐리지 않는다(상대 끝) · 상태는 둘 다 결승.
+        race.store.pedal(gas: false, down: false)
+        race.store.pedal(gas: true, down: true)
+        var waited = 85.36 + 2.6
+        while race.store.game?.endReason == nil, waited < 85.36 + 12 {
+            waited += 0.4
+            race.run(to: waited)
+        }
+        let mine = race.shot
+        #expect(mine.myStatus == .finished && mine.waitingForResult && mine.screen == .playing, "상대 결승 뒤 내가 결승하지 못했다")
+        #expect(mine.opponentStatus == .finished && !mine.ghostStale, "상대 결승 뒤 내 결승: 판정을 기다리는데 유령을 흐린다")
         race.store.reset()
     }
 }

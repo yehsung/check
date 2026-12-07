@@ -918,6 +918,109 @@ struct V04xxHillDuelStoreTests {
         let told = running.snapshot(at: clock.up)
         #expect(told.opponentStatus == status && !told.ghostStale, "서버가 상대 끝을 실었는데 끊김으로 그린다")
     }
+
+    /// 경계(12-07 검토 F1): 상대 결승 직후 **늦게 온 옛 장**(끝 장보다 앞 걸음의 '달림')은 버려져 상대를 '달림'으로 되돌리지 않는다.
+    /// **늦게 온 옛 state**(같은 내 seq · 상대 끝 칸 없음)도 서버에 선 상대 결승을 지우지 않는다 — 끝 장을 놓친 판(마지막 장 '달림')에서
+    /// 지우면 상대가 '달림'으로 돌아가 '연결 확인 중'이 다시 떴다. ★ 기준선: 상대 끝을 알기 전 같은 멎음은 끊김이다.
+    @Test("상대 끝 경계: 늦게 온 옛 장 · 옛 state 가 상대 결승을 되돌리지 않는다(기준선: 끝을 알기 전 멎음은 끊김)")
+    func opponentDoneSurvivesLateOldFrameAndState() throws {
+        let clock = HDSClock()
+        let start = clock.wallMs - 60_000
+        func state(seq: Int, goal: Bool) throws -> HillDuelStatePayload {
+            try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: seq, opDist: 990,
+                                                                  opGoalMs: goal ? clock.wallMs - 500 : nil))
+        }
+        func frame(_ seq: Int, _ tick: Int, _ st: HillGame.DuelStatus) -> HillDuelFrame {
+            HillDuelFrame(seq: seq, tick: tick, xCentimeters: tick * 10, yCentimeters: 0, angle4096: 0, distance: tick / 10, status: st)
+        }
+        // (가) 늦게 온 옛 장: 끝 장까지 받고 1.5초 뒤, 그보다 앞 걸음의 '달림' 장이 늦게 닿는다.
+        let (store, _, _) = hdsMake("done-late-frame", clock: clock) { _, _, _ in nil }
+        store.applyState(try state(seq: 3, goal: false))
+        store.receiveFrameEvent(.frame(frame(1, 7_000, .running)))
+        store.receiveFrameEvent(.frame(frame(3, 7_024, .finished)))
+        clock.advance(1.5)
+        store.receiveFrameEvent(.frame(frame(2, 7_012, .running)))
+        store.advanceGhost(at: clock.up)
+        let late = store.snapshot(at: clock.up)
+        #expect(store.ghost.latest?.status == .finished && store.ghost.isStale(at: clock.up), "늦게 온 옛 장이 최신 장 · 도착 시각을 바꿨다")
+        #expect(late.opponentStatus == .finished && !late.ghostStale, "늦게 온 옛 '달림' 장이 상대를 되돌려 끊김으로 그린다")
+        #expect(store.ghost.pose()?.distance == 702, "유령이 끝 장 자리를 떠났다")
+
+        // (나) 늦게 온 옛 state: 끝 장을 놓친 판(마지막 장 '달림').
+        let (missed, _, _) = hdsMake("done-late-state", clock: clock) { _, _, _ in nil }
+        missed.applyState(try state(seq: 3, goal: false))
+        missed.receiveFrameEvent(.frame(frame(1, 7_000, .running)))
+        missed.receiveFrameEvent(.frame(frame(2, 7_012, .running)))
+        clock.advance(1.5)
+        let before = missed.snapshot(at: clock.up)
+        #expect(before.ghostStale && before.opponentStatus == .running, "★ 기준선: 상대 끝을 알기 전 1.5초 멎음은 끊김이다")
+        missed.applyState(try state(seq: 4, goal: true))     // 보고 응답이 상대 결승을 싣는다
+        #expect(!missed.snapshot(at: clock.up).ghostStale)
+        missed.applyState(try state(seq: 4, goal: false))    // 늦게 온 옛 state(같은 내 seq · 상대 끝 칸 없음)
+        let after = missed.snapshot(at: clock.up)
+        #expect(missed.match?.opponentGoal == true, "늦게 온 옛 state 가 서버에 선 상대 결승을 지웠다")
+        #expect(after.opponentStatus == .finished && !after.ghostStale, "늦게 온 옛 state 로 '연결 확인 중'이 다시 떴다")
+    }
+
+    /// 경계(12-07 검토 F1): 상대 커피 끝(서버 out_at)으로 방송이 멎은 것은 끊김이 아니지만, **내 쪽이 진짜로 끊기면**(보고가 연달아 실패)
+    /// '연결 확인 중'은 선다 — 유령은 흐리지 않고(상대 끝) 알림은 보고 실패(`connectionTrouble` → 판 그림 아래 알약)가 낸다.
+    /// ★ 기준선: 보고 한 번 실패는 아직 띄우지 않는다(두 번 연달아부터).
+    @Test("상대 커피 끝 뒤 진짜 끊김: 내 보고가 두 번 연달아 실패하면 '연결 확인 중'(유령은 안 흐림 · 기준선: 한 번 실패는 아직)")
+    func opponentOutThenMyReportsFail() async throws {
+        let clock = HDSClock()
+        let start = clock.wallMs - 30_000
+        let (store, host, _) = hdsMake("done-out-cut", clock: clock) { rpc, _, _ in
+            rpc == "hill_duel_report" ? GomokuStubProtocol.Reply(status: 500, body: "{\"message\": \"boom\"}") : nil
+        }
+        hdsSetWindow(store, .visible)
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: 5,
+                                                                              opDist: 420, opOutMs: clock.wallMs - 2_000)))
+        store.receiveFrameEvent(.frame(HillDuelFrame(seq: 1, tick: 3_000, xCentimeters: 30_000, yCentimeters: 0, angle4096: 0,
+                                                     distance: 420, status: .outOfCoffee)))
+        clock.advance(1.5)
+        let quiet = store.snapshot(at: clock.up)
+        #expect(!quiet.ghostStale && quiet.opponentStatus == .outOfCoffee && !store.connectionTrouble, "상대 커피 끝 멎음은 끊김이 아니다")
+        store.tick()
+        await hdsWait("첫 보고 실패") { GomokuStubProtocol.count(host: host, rpc: "hill_duel_report") == 1 && !store.reportInFlight }
+        #expect(!store.connectionTrouble, "★ 기준선: 한 번 실패는 아직 띄우지 않는다")
+        clock.advance(1.1)
+        store.tick()
+        await hdsWait("둘째 보고 실패") { GomokuStubProtocol.count(host: host, rpc: "hill_duel_report") == 2 && !store.reportInFlight }
+        let cut = store.snapshot(at: clock.up)
+        #expect(store.connectionTrouble, "내 보고가 두 번 연달아 실패했는데 '연결 확인 중'이 안 선다")
+        #expect(!cut.ghostStale && cut.opponentStatus == .outOfCoffee, "상대 커피 끝 유령은 흐리지 않는다(알림은 보고 실패가 낸다)")
+    }
+
+    /// 경계 — 판 끝(12-07 검토 F1): 3분이 되면 상대 앱도 끝나 1초 방송하고 멎는다. 판정이 닫힐 때까지(끝 + 3초 유예 + 정산) 유령을
+    /// 흐리지 않는다. ★ 기준선: 같은 1.5초 멎음이 3분 전(2:58)이면 끊김이다.
+    @Test("판 끝: 3분이 지나 방송이 멎어도 유령을 흐리지 않는다(기준선: 3분 전 같은 멎음은 끊김)")
+    func timeUpSilenceIsNotStale() throws {
+        let clock = HDSClock()
+        let (store, _, _) = hdsMake("timeup-quiet", clock: clock) { _, _, _ in nil }
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs - 177_000,
+                                                                              opDist: 640)))
+        func catchUp() { for _ in 0..<120 { store.catchUpEngine(at: clock.up) } }
+        func frame(_ seq: Int, seconds: Double) -> HillDuelFrame {
+            let tick = Int(seconds * Double(HillGame.stepsPerSecond))
+            return HillDuelFrame(seq: seq, tick: tick, xCentimeters: tick * 10, yCentimeters: 0, angle4096: 0, distance: 640, status: .running)
+        }
+        store.receiveFrameEvent(.frame(frame(1, seconds: 177)))
+        clock.advance(1.5)                                     // 178.5초
+        catchUp()
+        #expect(store.snapshot(at: clock.up).ghostStale, "★ 기준선: 3분 전 1.5초 멎음은 끊김이다")
+        // 상대는 180초에 끝나 1초 더 보내고(181초까지) 멎는다.
+        var seq = 1
+        for t in stride(from: 179.0, through: 181.0, by: 0.5) {
+            clock.advance(t - (clock.up - store.startUptime!))
+            seq += 1
+            store.receiveFrameEvent(.frame(frame(seq, seconds: min(t, 180))))
+        }
+        clock.advance(1.5)                                     // 182.5초 — 마지막 장 1.5초 뒤
+        catchUp()
+        let shot = store.snapshot(at: clock.up)
+        #expect(store.ghost.isStale(at: clock.up) && store.game?.endReason != nil && shot.waitingForResult)
+        #expect(shot.screen == .playing && !shot.ghostStale, "3분 끝 뒤 판정을 기다리는데 유령을 흐린다")
+    }
 }
 
 // MARK: - 키 규칙(창 전용)

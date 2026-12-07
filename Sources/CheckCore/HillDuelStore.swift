@@ -59,6 +59,7 @@ package nonisolated struct HillDuelMatch: Equatable, Sendable {
     package var myServerOut: Bool
     package var myServerGoal: Bool
     package var opponentServerDist: Int
+    /// 서버에 굳은 상대 끝(goal_at · out_at). 서버에서 한 번 서면 안 지워진다 — 같은 판이면 앞 값을 들고 간다(늦게 온 옛 state 가 끄지 않게).
     package var opponentGoal: Bool
     package var opponentOut: Bool
     package var reportMs: Int
@@ -142,7 +143,7 @@ package nonisolated struct HillDuelSnapshot: Equatable, Sendable {
     package var waitingForResult: Bool
     /// 유령이 있다(프레임을 한 장이라도 받았다).
     package var hasGhost: Bool
-    /// 프레임이 1초 넘게 안 온다 — 유령 흐리게 + '연결 확인 중'. 상대 판이 끝났으면(결승 · 커피 끝) 거짓(방송이 멎는 것이 정상).
+    /// 프레임이 1초 넘게 안 온다 — 유령 흐리게 + '연결 확인 중'. 상대 판이 끝났으면(결승 · 커피 끝 · 3분 끝) 거짓(방송이 멎는 것이 정상).
     package var ghostStale: Bool
 
     /// 나 − 상대(m). 양수면 내가 앞.
@@ -687,7 +688,10 @@ package final class HillDuelStore {
             mySeq: max(state.me?.seq ?? 0, previous?.mySeq ?? 0), myServerDist: state.me?.distM ?? 0,
             myServerOut: state.me?.outAtMs != nil, myServerGoal: state.me?.goalAtMs != nil,
             opponentServerDist: max(state.opponent?.distM ?? 0, previous?.opponentServerDist ?? 0),
-            opponentGoal: state.opponent?.goalAtMs != nil, opponentOut: state.opponent?.outAtMs != nil,
+            // 상대 끝은 줄지 않는다(거리처럼) — 결승 직후 늦게 온 옛 state(같은 내 seq · 상대 끝 없음)가 끝을 지우면 끝 장을 놓친 판에서
+            // 상대가 '달림'으로 돌아가 '연결 확인 중'이 다시 떴다(12-07 검토 F1 경계).
+            opponentGoal: state.opponent?.goalAtMs != nil || (previous?.opponentGoal ?? false),
+            opponentOut: state.opponent?.outAtMs != nil || (previous?.opponentOut ?? false),
             reportMs: state.reportMs ?? 1_000, checkpointMs: state.checkpointMs ?? 3_000, frameMs: state.frameMs ?? 200,
             isFinished: state.isFinished, otherDevice: state.isOtherDevice, frameTopic: state.frames?.activeTopic)
         if state.isFinished {

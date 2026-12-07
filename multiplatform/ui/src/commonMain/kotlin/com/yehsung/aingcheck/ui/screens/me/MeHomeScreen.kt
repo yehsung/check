@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -63,6 +64,7 @@ import com.yehsung.aingcheck.core.stores.me.loadRecords
 import com.yehsung.aingcheck.core.stores.me.missionClaimableCount
 import com.yehsung.aingcheck.core.stores.me.retroForDisplay
 import com.yehsung.aingcheck.core.stores.me.showsMissionsRow
+import com.yehsung.aingcheck.ui.components.AingPullRefresh
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.ContributionAxis
 import com.yehsung.aingcheck.ui.components.ContributionGridCanvas
@@ -111,11 +113,14 @@ fun MeHomeScreen(
     cakeGiftRow: @Composable () -> Unit = {},
     scrollable: Boolean = true,
     myGroups: MeMyGroupsRow? = null,
+    /** 〔판 13 · B04〕 당겨서 새로고침(폰 조립이 넘긴다 — 아이폰 MeTab `.refreshable { refreshRoot() }`). null 이면 당기기 없음(Windows · 스냅숏). */
+    onPullRefresh: (suspend () -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
-    Column(
-        modifier
+    val pull = onPullRefresh?.takeIf { scrollable }
+    AingPullRefresh(pull, modifier) { Column(
+        (if (pull != null) Modifier.fillMaxSize() else modifier)
             .background(colors.background)
             .then(scroll)
             .padding(horizontal = AingDimens.sideMargin)
@@ -137,7 +142,7 @@ fun MeHomeScreen(
         MeGrassCard(store, open, scope, Modifier.testTag(MeAnchor.TokenGrass.tag))
         MeAILimitsCard(store.aiLimits, MeText.retry, onRetry = { scope.launch { store.aiLimits.load() } }, modifier = Modifier.testTag(MeAnchor.AILimits.tag))
         MeMenuGroup(MeHomeRules.menuRows(store.hasUnseenFeedbackReply), open, Modifier.testTag(MeAnchor.Menu.tag))
-    }
+    } }
 }
 
 // ---------------------------------------------------------------- 무대

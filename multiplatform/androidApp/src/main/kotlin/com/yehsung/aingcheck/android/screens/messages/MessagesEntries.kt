@@ -92,7 +92,13 @@ object ReportSubject {
  * 〔판 10 · WP-12〕 [teamChat] 이 있으면 목록 맨 위에 '그룹 대화방' 절(B안) — 문이 닫혔거나(legacy · team_chat 꺼짐) 개인이면 절이 스스로 비고 호출도 없다.
  */
 @Composable
-fun MessagesListEntry(store: MessagesStore, open: (Any) -> Unit, modifier: Modifier = Modifier, teamChat: TeamChatStore? = null) {
+fun MessagesListEntry(
+    store: MessagesStore,
+    open: (Any) -> Unit,
+    modifier: Modifier = Modifier,
+    teamChat: TeamChatStore? = null,
+    groups: com.yehsung.aingcheck.core.stores.groups.GroupsStore? = null,
+) {
     MessagesListScreen(
         store = store,
         onOpen = { peer -> open(Dest.Conversation(peer)) },
@@ -101,6 +107,12 @@ fun MessagesListEntry(store: MessagesStore, open: (Any) -> Unit, modifier: Modif
         modifier = modifier,
         topSection = teamChat?.let { chat -> { TeamChatListSection(chat, onOpen = { teamId -> open(Dest.TeamChat(teamId)) }) } },
         groupChat = teamChat,
+        // 〔판 13 · B04〕 아이폰 MessagesTab `.refreshable { groups.needs(.groups); await store.refreshNow() }` — 내 그룹(대화방 묶음)과 대화 목록.
+        onPullRefresh = {
+            val groupsRead = groups?.takeIf { it.isOpen }?.refresh()
+            store.refreshNow()
+            groupsRead?.join()
+        },
     )
 }
 

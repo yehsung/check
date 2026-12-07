@@ -368,7 +368,7 @@ class TeamChatScreensDesktopTest {
         val entries = code("androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/messages/MessagesEntries.kt")
         assertTrue(entries.contains("TeamChatListSection(chat,onOpen={teamId->open(Dest.TeamChat(teamId))})"))
         val nav = code("androidApp/src/main/kotlin/com/yehsung/aingcheck/android/nav/NavGraph.kt")
-        assertTrue(nav.contains("MessagesListEntry(screens.messages,open,teamChat=groups.app?.phone?.teamChat)"))
+        assertTrue(nav.contains("MessagesListEntry(screens.messages,open,teamChat=groups.app?.phone?.teamChat"), "메시지 탭에 대화방 스토어(판 13 B04 부터 그룹 스토어도 함께 — 당겨서 새로고침)")
         val room = code("androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/groupchat/TeamChatEntries.kt")
         assertTrue(room.contains("ActivityResultContracts.PickVisualMedia()") && room.contains("store.preparePhoto(data?:ByteArray(0),teamId)"))
         val links = code("feature/phone/src/commonMain/kotlin/com/yehsung/aingcheck/feature/phone/app/PhoneContext.kt")

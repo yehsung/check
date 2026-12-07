@@ -41,6 +41,7 @@ import com.yehsung.aingcheck.core.stores.groups.GroupListRules
 import com.yehsung.aingcheck.core.stores.groups.GroupListStore
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.core.stores.groups.teamsLimit
+import com.yehsung.aingcheck.ui.components.AingPullRefresh
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
@@ -106,6 +107,8 @@ fun GroupListScreen(store: GroupListStore, actions: GroupListActions, modifier: 
         onRetry = { groups.refresh() },
         actions = actions,
         modifier = modifier,
+        // 〔판 13 · B04〕 당겨서 새로고침 — 내 그룹 · 보낸 요청(team_mine)을 다시 읽는다. 문이 닫혔으면 당기기 없음.
+        onPullRefresh = if (gate.groupsOpen) ({ groups.refresh()?.join() }) else null,
     )
 }
 
@@ -126,11 +129,13 @@ fun GroupListContent(
     onRetry: () -> Unit,
     actions: GroupListActions,
     modifier: Modifier = Modifier,
+    /** 〔판 13 · B04〕 당겨서 새로고침. null 이면 당기기 없음(스냅숏 · 문 닫힘). */
+    onPullRefresh: (suspend () -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     Column(modifier.fillMaxSize().background(colors.background)) {
         GroupTopBar(GroupListText.listTitle, actions::back, trailing = if (gate.open) GroupListText.listCount(rows.size, teamsMax) else null)
-        Column(
+        AingPullRefresh(onPullRefresh, Modifier.fillMaxSize()) { Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -195,7 +200,7 @@ fun GroupListContent(
                         GroupTags.CREATE, isLast = true, onClick = actions::openCreate)
                 }
             }
-        }
+        } }
     }
 }
 

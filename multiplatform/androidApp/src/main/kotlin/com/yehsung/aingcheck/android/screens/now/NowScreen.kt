@@ -93,6 +93,7 @@ import com.yehsung.aingcheck.core.stores.now.NowWorkOrigin
 import com.yehsung.aingcheck.core.stores.now.NowWorkingPerson
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.ui.components.AingPullRefresh
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.CharacterPortrait
 import com.yehsung.aingcheck.ui.screens.messages.MessagesFocusModeButton
@@ -210,7 +211,13 @@ fun NowScreen(
     val groupsOpen = gate.groupsOpen
     val now = rememberNow(store.context.clock, everySeconds = 1)
     Box(modifier.fillMaxSize().background(colors.background).testTag(NowTags.SCREEN), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8)) {
+        // 〔판 13 · B04〕 아이폰 NowTab `.refreshable { groups.needs(.groups); await store.refreshNow() }` — 내 그룹 · 근무 현황 · 할 일.
+        // 스크롤 칸이 높이를 다 써서 내용이 짧아도 어디서든 당겨진다.
+        AingPullRefresh({
+            val groupsRead = groups?.takeIf { it.isOpen }?.refresh()
+            store.refreshNow()
+            groupsRead?.join()
+        }, Modifier.fillMaxSize()) { Column(Modifier.widthIn(max = READABLE_WIDTH).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8)) {
             Column(Modifier.padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, top = 8.dp, bottom = 4.dp)) {
                 // 〔WP-17 검토〕 제목 오른쪽 위 [집중](B안) — 켬/끔은 set_focus_mode 하나 · 함수 없는 서버(PGRST202)면 단추가 숨는다.
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -261,7 +268,7 @@ fun NowScreen(
                 }
             } else null
             WorkingSection(store, work != null, now, onTalk, onOpenTeamRoster, onOpenProfile = openProfile, canOpen = { personProfile.canOpen(it, groupsOpen) })
-        }
+        } }
         NowUndoToast(store, Modifier.align(Alignment.BottomCenter))
     }
     val request = profileFor

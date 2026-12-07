@@ -43,7 +43,8 @@ fun MeHomeRouteScreen(
         val gate = g.context.serverGate.stateFlow.collectAsState().value
         MeHomeRules.myGroupsRow(gate.groupsOpen, g.groups, g.selectedGroupID)
     }
-    MeHomeScreen(store, presence, open, scope, modifier, stage = stage, cakeGiftRow = cakeGiftRow, myGroups = myGroups)
+    // 〔판 13 · B04〕 아이폰 MeTab `.refreshable { await store.refreshRoot() }` — 머리 · 루비 · 기록 · 미션 · AI 리밋을 신선도와 무관하게.
+    MeHomeScreen(store, presence, open, scope, modifier, stage = stage, cakeGiftRow = cakeGiftRow, myGroups = myGroups, onPullRefresh = { store.refreshRoot() })
 }
 
 /** 나 탭 하위 화면(MeDestination) → 내비 목적지(Dest). 목적지가 아직 없는 화면은 null(보고 — 조립이 Dest 를 더한다). */

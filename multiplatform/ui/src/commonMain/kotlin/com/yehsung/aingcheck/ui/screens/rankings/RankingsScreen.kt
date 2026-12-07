@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -70,6 +71,7 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
 import com.yehsung.aingcheck.core.stores.rankings.isPastWeek
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
+import com.yehsung.aingcheck.ui.components.AingPullRefresh
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
 import com.yehsung.aingcheck.core.wire.CenterLabel
@@ -137,17 +139,21 @@ fun RankingsScreen(
     isPhone: Boolean = false,
     /** 〔다듬기 3〕 사람별 순위 줄(내 줄 빼고)을 누르면 뜨는 사람 시트의 재료(폰 조립). null 이면 줄을 누를 수 없다(Windows · 스냅숏). */
     person: RankingsPersonDeps? = null,
+    /** 〔판 13 · B04〕 당겨서 새로고침(폰 조립이 넘긴다 — 아이폰 RankingsTab `.refreshable`). null 이면 당기기 없음(Windows 플라이아웃 · 스냅숏). */
+    onPullRefresh: (suspend () -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    // 당기기는 스크롤 칸이 있을 때만. 틀이 서면 바깥 [modifier] 는 틀이 받고 스크롤 칸은 틀을 다 채운다(짧은 판에서도 당겨지게).
+    val pull = onPullRefresh?.takeIf { scrollable }
     // 〔판 10〕 문(모드 · 기능) · 내 그룹 · 고른 그룹은 세션 흐름이다 — 읽어 두어야 켜는 날 · 칩 고르기에 화면이 다시 그려진다.
     val gate by store.context.serverGate.stateFlow.collectAsState()
     val profile by store.context.sessionStore.profileFlow.collectAsState()
     // 질의(모드 · 범위 · 그룹)가 바뀌면 보이는 판을 다시 맞춘다(받는 판단은 스토어 한 곳 — 신선하면 아무것도 안 한다).
     val queryKey = listOf(gate.mode, gate.groupsOpen, gate.globalRankOpen, profile?.selectedGroupID, store.board, store.currentScope)
     LaunchedEffect(queryKey) { if (store.isTabVisible) store.refreshIfStale() }
-    Column(
-        modifier.background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin).padding(bottom = AingDimens.space6),
+    AingPullRefresh(pull, modifier) { Column(
+        (if (pull != null) Modifier.fillMaxSize() else modifier).background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin).padding(bottom = AingDimens.space6),
     ) {
         LargeTitle(RankingsScreenText.tabTitle, store.boardSubtitle)
         // 〔판 10〕 B안 맨 위 [전체 | 내 그룹] + 그룹 칩(group · 문이 열렸을 때만 — legacy 는 판 9 화면).
@@ -172,7 +178,7 @@ fun RankingsScreen(
                 RankingsBoard.minigame -> RankingsMiniGameSection(store, me, scope, isPhone)
             }
         }
-    }
+    } }
 }
 
 object RankingsScreenText {

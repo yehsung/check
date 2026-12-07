@@ -286,7 +286,7 @@ private fun NavGraphBuilder.nowGraph(
 
 private fun NavGraphBuilder.messagesGraph(screens: W3aScreenDeps, open: (Any) -> Unit, back: () -> Unit, toList: () -> Unit, groups: GroupNavDeps) =
     navigation<Dest.MessagesGraph>(startDestination = Dest.MessagesList) {
-        shellScreen<Dest.MessagesList> { MessagesListEntry(screens.messages, open, teamChat = groups.app?.phone?.teamChat) } // 〔WP-12〕 맨 위 대화방 절
+        shellScreen<Dest.MessagesList> { MessagesListEntry(screens.messages, open, teamChat = groups.app?.phone?.teamChat, groups = groups.app?.groups) } // 〔WP-12〕 맨 위 대화방 절
         shellScreen<Dest.Conversation> { ConversationEntry(screens.messages, it.toRoute<Dest.Conversation>().peerId, back, toList, profile = groups.profile) }
         dialog<Dest.NewConversationSheet> { NewConversationSheetEntry(screens.messages, open, back) }
         dialog<Dest.MegaphoneSheet> { MegaphoneSheetEntry(screens.messages, screens.rubyBalance(), back) }

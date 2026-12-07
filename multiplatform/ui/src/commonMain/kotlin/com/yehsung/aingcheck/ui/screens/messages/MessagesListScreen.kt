@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -35,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.yehsung.aingcheck.ui.components.AingPullRefresh
 import com.yehsung.aingcheck.ui.screens.groups.GroupListHeader
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
@@ -123,6 +125,8 @@ fun MessagesListScreen(
      * 대화방을 함께 읽음으로 두고, 1:1 묶음에 '1:1 대화' 머리가 붙는다 · 부제의 안 읽은 수에 대화방 몫(알림 끈 방 포함)을 더한다. 없으면 판 10 그대로.
      */
     groupChat: TeamChatStore? = null,
+    /** 〔판 13 · B04〕 당겨서 새로고침(폰 조립이 넘긴다 — 아이폰 MessagesTab `.refreshable`). null 이면 당기기 없음(Windows 플라이아웃 · 스냅숏). */
+    onPullRefresh: (suspend () -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     DisposableEffect(store) {
@@ -145,7 +149,8 @@ fun MessagesListScreen(
     }
 
     Box(modifier.fillMaxSize().background(colors.background).testTag(MessagesTags.LIST_SCREEN), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth()) {
+        // 〔판 13 · B04〕 당기기 틀(없으면 판 12 그대로) — 목록이 짧아도 빈 아래에서 당겨지게 목록 칸이 높이를 다 쓴다.
+        AingPullRefresh(onPullRefresh, Modifier.fillMaxSize()) { LazyColumn(Modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth().then(if (onPullRefresh != null) Modifier.fillMaxHeight() else Modifier)) {
             item("title") {
                 ListTitleBar(
                     subtitle = MessagesListRules.subtitle(store.badgeCount + roomsUnread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
@@ -237,7 +242,7 @@ fun MessagesListScreen(
                     }
                 }
             }
-        }
+        } }
     }
 }
 

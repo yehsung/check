@@ -58,5 +58,7 @@ fun RankingsRouteScreen(
         modifier = modifier,
         isPhone = true,
         person = person,
+        // 〔판 13 · B04〕 아이폰 RankingsTab `.refreshable` — 지금 고른 판을 신선도와 무관하게 다시 읽는다.
+        onPullRefresh = { store.refresh() },
     )
 }

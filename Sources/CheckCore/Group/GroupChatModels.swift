@@ -75,7 +75,40 @@ package struct GroupChatMessage: Decodable, Equatable, Sendable, Identifiable {
     package var createdEpochMs: Int64?
     /// 운영자가 가린 글. body·photo 를 null 로 주는지는 질문 Q33 — 클라는 hidden 이면 본문을 그리지 않는다.
     package var hidden: Bool?
+    /// 〔12-06 A46 · REACTIONS-HIDE-contract §2-1〕 가린 글(`hidden:true`)을 누가 가렸나 — `leader`(그룹장 · 부그룹장) · `admin`(운영자).
+    /// 안 가린 글 · 옛 서버는 nil. 가린 글인데 nil 이거나 모르는 값이면 운영자 가림으로 본다(그룹장이 풀 수 있다고 내세우지 않는 쪽).
+    package var hiddenKind: GroupChatHiddenKind?
     package var id: Int64 { messageId }
+}
+
+/// 〔12-06 A46〕 가린 글의 가린 이(`team_chat__item.hidden_kind`). 서버는 `leader` · `admin` 둘만 준다(`admin_released` 는 안에만 있다).
+package struct GroupChatHiddenKind: ServerWord {
+    package let rawValue: String
+    package init(rawValue: String) { self.rawValue = rawValue }
+    package static let leader = Self(rawValue: "leader")
+    package static let admin = Self(rawValue: "admin")
+}
+
+/// 〔12-06 A46〕 `team_chat_hide(p_team_id, p_message_id, p_hidden)` 답(계약 §2-6). 상태값: ok · unauthorized · not_enabled · suspended ·
+/// forbidden(그룹장 · 부그룹장 아님 · 부그룹장이 그룹장 글) · not_found(그 그룹 글 아님 · 30일 지남) · admin_decided(가리기 — 운영자가 문제없다고 푼 글) ·
+/// admin_hidden(풀기 — 운영자가 가린 글) · invalid(아주 옛 글). 이미 그 상태면 ok + `changed:false`(운영자가 이미 가린 글을 가리면 `hidden_kind:'admin'`).
+package struct GroupChatHideResponse: Decodable, Equatable, Sendable {
+    package var status: RPCStatus?
+    package var messageId: Int64?
+    package var hidden: Bool?
+    package var changed: Bool?
+    package var hiddenKind: GroupChatHiddenKind?
+}
+
+/// 〔12-06 A46〕 `team_chat_items(p_team_id, p_ids)` 답(계약 §2-5) — 받아 둔 글 다시 읽기. items 는 `team_chat_page` 와 같은 모양 · id 내림차순.
+/// **돌려주지 않은 id = 더는 보이지 않는 글**(30일 지남 · 차단 등). 상태값: ok · unauthorized · not_enabled · not_member · invalid(`max_ids`).
+package struct GroupChatItemsResponse: Decodable, Equatable, Sendable {
+    package var status: RPCStatus?
+    package var items: [GroupChatMessage]?
+    package var maxIds: Int?
+
+    /// 한 번에 보낼 수 있는 서로 다른 id 수(서버 상한).
+    package static let maxIDs = 100
 }
 
 /// 사진 칸 모양 미정(질문 Q33). 제안 `{path, width, height}` — 경로로 서명 주소를 받아 GET(SupabaseWorkServicePrivateStorage 길).
@@ -166,6 +199,19 @@ package struct TeamChatPageRequest: Encodable, Sendable {
 package struct TeamChatMarkReadRequest: Encodable, Sendable {
     package let pTeamId: String
     package let pUpTo: Int64
+}
+
+/// 〔12-06 A46〕 `team_chat_hide` — `p_hidden` true 가리기 · false 다시 보이기.
+package struct TeamChatHideRequest: Encodable, Sendable {
+    package let pTeamId: String
+    package let pMessageId: Int64
+    package let pHidden: Bool
+}
+
+/// 〔12-06 A46〕 `team_chat_items` — 서로 다른 id 100개까지.
+package struct TeamChatItemsRequest: Encodable, Sendable {
+    package let pTeamId: String
+    package let pIds: [Int64]
 }
 
 /// 대화방 사진 버킷·경로 규칙(계약 §1 · c:284). 비공개 · 5MB · `<team_id>/<uid>/<uuid>.jpg`(확장자 목록 질문 Q33).

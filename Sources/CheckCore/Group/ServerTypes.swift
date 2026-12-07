@@ -128,6 +128,9 @@ package struct RPCStatus: ServerWord {
     package static let invalidPhoto = Self(rawValue: "invalid_photo")
     // 그룹 사진(그룹 사진 계약 §2-2 — `team_photo_begin` 만, `retry_after_seconds` 와 함께). 낱말 끝의 `d` 까지 서버 글자 그대로다.
     package static let rateLimited = Self(rawValue: "rate_limited")
+    // 대화방 그룹장 가리기(12-06 A46 · REACTIONS-HIDE-contract §2-6) — 가리기: 운영자가 문제없다고 푼 글 / 풀기: 운영자가 가린 글.
+    package static let adminDecided = Self(rawValue: "admin_decided")
+    package static let adminHidden = Self(rawValue: "admin_hidden")
 
     package var isOK: Bool { self == .ok }
 }

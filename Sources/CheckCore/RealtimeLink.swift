@@ -156,6 +156,10 @@ package enum RealtimeLinkConstants {
     package static let teamBroadcastEvent = "team"
     /// 켜는 날 · 되돌리는 날 운영자 방송 `{v, mode, gate}` → `app_bootstrap` 을 다시 읽어 문 · 막기를 다시 판정.
     package static let appConfigBroadcastEvent = "app_config"
+    /// 〔12-06 A46 · REACTIONS-HIDE-contract §2-4〕 대화방 글의 반응 · 가림이 바뀜 `{v, team_id, message_id, what}` → 보고 있는 방의 받아 둔 글을
+    /// `team_chat_items` 로 다시 읽는다. **이름만 둔다** — 링은 이 이름을 아직 가르지 않아 `.drain` 으로 떨어진다(맥 지금 그대로). 아이폰은 러너가
+    /// 그 drain 을 대화방 다시 읽기로 바꾼다(`MobileRealtimeRunner`). 맥이 가르려면 효과를 더하는 것은 맥 담당 몫.
+    package static let teamChatUpdateBroadcastEvent = "team_chat_update"
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

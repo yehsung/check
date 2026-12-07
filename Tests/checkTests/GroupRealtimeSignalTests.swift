@@ -83,8 +83,11 @@ private func rgCount(_ needle: String, in text: String) -> Int { text.components
 
         let runner = rgStripped(try rgRepoFile("Sources/CheckMobileKit/Realtime/MobileRealtimeRunner.swift"))
         let mac = rgStripped(try rgRepoFile("Sources/check/WorkTimerStoreRealtime.swift"))
-        // 폰 러너는 빈 갈래 한 줄 — drain 이 아니다(메시지 조회 · take_pokes 로 새지 않는다). 채울 때는 이 줄을 셋으로 나눈다.
-        #expect(rgCount("case .teamChatSignal, .teamSignal, .appConfigSignal: break ", in: runner) == 1, "폰 러너에 새 신호 빈 갈래가 없다")
+        // 폰 러너는 1.0.20(b6dc1980)부터 셋을 다 채웠다 — 그룹 연결(`groupsSync`)로 보낸다. drain 이 아니다(메시지 조회 · take_pokes 로 새지 않는다).
+        #expect(rgCount("case .teamChatSignal: groupsSync?.handle(.teamChat) "
+                        + "case .teamSignal: groupsSync?.handle(.team) "
+                        + "case .appConfigSignal: groupsSync?.handle(.appConfig) }", in: runner) == 1,
+                "폰 러너의 새 신호 세 갈래가 없다")
         // 맥 스토어는 셋을 다 채웠다(restructure/mac-int 통합): 대화방 → 대화방 스토어, 그룹 바뀜 → 메타(group 모드는 그룹 목록
         // 확정), 운영 설정 → 막기 판정 · 부트 다시 묻기.
         #expect(rgCount("case .teamChatSignal: handleTeamChatSignal() "

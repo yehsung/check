@@ -717,10 +717,12 @@ struct MessagesBubbleText: View {
     var onBlock: (() -> Void)?
     /// [신고] 글자 — 1:1 '이 메시지 신고하기' · 그룹 '이 글 신고하기'.
     var reportTitle: String = BlockReportText.reportMessageAction
+    /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 · 그룹장 · 부그룹장만 — 1:1 은 nil). 확인 창은 부르는 화면이 띄운다.
+    var onHide: (() -> Void)?
 
     var body: some View {
         MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw,
-                            format: format, onBlock: onBlock, reportTitle: reportTitle)
+                            format: format, onBlock: onBlock, reportTitle: reportTitle, onHide: onHide)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                     .fill(isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn)
@@ -768,6 +770,7 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     var format: ChatMarkdownFormat = .full
     var onBlock: (() -> Void)?
     var reportTitle: String = BlockReportText.reportMessageAction
+    var onHide: (() -> Void)?
 
     func makeUIView(context: Context) -> MessagesBubbleTextUIView {
         MessagesBubbleTextUIView()
@@ -778,6 +781,7 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     func updateUIView(_ view: MessagesBubbleTextUIView, context: Context) {
         view.onReport = onReport
         view.onBlock = onBlock
+        view.onHide = onHide
         view.reportTitle = reportTitle
         view.wholeCopyRaw = wholeCopyRaw
         // 꾸밈 폭도 열쇠다 — 서버가 스위치를 끄면 열린 방의 말풍선도 다음 그리기에서 글자째로 돌아간다(계약 §2-5).
@@ -834,6 +838,8 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     var onBlock: (() -> Void)?
     /// [신고] 글자(1:1 · 그룹이 다르다).
     var reportTitle = BlockReportText.reportMessageAction
+    /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 그룹장 · 부그룹장). nil 이면 없다.
+    var onHide: (() -> Void)?
     /// 글 전체를 골라 [복사]하면 대신 담을 원문(그림을 못 읽은 이모티콘의 토큰). nil 이면 보이는 글자다(`MessagesBubbleSelection.copyText`).
     var wholeCopyRaw: String?
 
@@ -950,7 +956,8 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     /// 고른 뒤 뜨는 편집 메뉴. **언제나 메뉴를 돌려준다** — nil 은 "시스템 기본 메뉴"(공유 · 찾아보기 포함)라는 뜻이다.
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         UIMenu(children: MessagesBubbleSelection.menu(suggested: Self.leaves(suggestedActions), report: reportMenuItem(),
-                                                      block: blockMenuItem(), fallbackCopy: ownCopyMenuItem(range: range)))
+                                                      block: blockMenuItem(), fallbackCopy: ownCopyMenuItem(range: range),
+                                                      hide: hideMenuItem()))
     }
 
     /// 보험 [복사] — 제안에서 [복사]를 못 알아봤을 때만 메뉴에 선다(`MessagesBubbleSelection.menu` 의 `fallbackCopy`). 이 글 칸의 `copy(_:)` 를
@@ -998,6 +1005,17 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
             if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
             _ = self.resignFirstResponder()
             self.onBlock?()
+        }
+    }
+
+    /// 〔1.0.24 · A46〕 [가리기](그룹 대화방 그룹장 · 부그룹장 — `onHide` 가 있을 때). 확인 창은 부르는 화면이 띄운다.
+    private func hideMenuItem() -> UIMenuElement? {
+        guard onHide != nil else { return nil }
+        return UIAction(title: GroupsText.hideAction, image: UIImage(systemName: MessagesBubbleSelection.hideSymbol), attributes: .destructive) { [weak self] _ in
+            guard let self else { return }
+            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
+            _ = self.resignFirstResponder()
+            self.onHide?()
         }
     }
 

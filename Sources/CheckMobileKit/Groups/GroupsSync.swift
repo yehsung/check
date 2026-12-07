@@ -99,6 +99,8 @@ package final class GroupsSync {
         pendingList = nil
         rankSwitchesReadAt = nil
         departures = [:]
+        chatUpdateWait?.cancel()
+        chatUpdateWait = nil
     }
 
     /// 〔1.0.24 · B43〕 내 그룹이 끝난 까닭. 내보냄 · 해산은 한 줄을 띄우고, 다른 기기에서 내가 나간 것은 띄우지 않는다.
@@ -135,13 +137,28 @@ package final class GroupsSync {
     }
 
     /// 실시간 새 신호 셋(계약 판 1 §5-1). 페이로드는 쓰지 않는다 — 신호는 '다시 읽어라'의 초인종이다.
-    package enum Signal: Sendable { case teamChat, team, appConfig }
+    /// 〔1.0.24 · A46〕 `teamChatUpdate` = 대화방 글의 가림 · 반응이 바뀜(`team_chat_update` — 러너가 링의 drain 대신 보낸다).
+    package enum Signal: Sendable { case teamChat, team, appConfig, teamChatUpdate }
+
+    /// 〔1.0.24 · A46〕 `team_chat_update` 를 모으는 창(계약 §2-4 '0.3~1초 묶어 한 번' — 여럿이 연달아 누르면 신호가 몰린다). 시험은 줄여 쓴다.
+    package var chatUpdateDelay: Duration = .milliseconds(500)
+    private var chatUpdateWait: Task<Void, Never>?
 
     package func handle(_ signal: Signal) {
         switch signal {
         case .appConfig: Task { await refreshBootstrap(joinsRunning: false) }
         case .team: coalesce("groups") { await $0.refreshGroups() }
         case .teamChat: coalesce("chat") { await $0.refreshChat() }
+        case .teamChatUpdate:
+            // 창이 열려 있으면 그 창이 이 신호까지 갚는다. 창 끝의 읽기가 도는 중에 온 신호는 `coalesce` 가 끝난 뒤 한 번 더로 합친다.
+            guard chatUpdateWait == nil else { return }
+            let delay = chatUpdateDelay
+            chatUpdateWait = Task { [weak self] in
+                try? await Task.sleep(for: delay)
+                guard let self, !Task.isCancelled else { return }
+                self.chatUpdateWait = nil
+                self.coalesce("chatUpdate") { await $0.refreshChatUpdates() }
+            }
         }
     }
 
@@ -196,6 +213,8 @@ package final class GroupsSync {
         groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
         groups.chatFormat = gates.groupChatFormat
         groups.megaphoneByGroup = gates.isGroupMode && gates.groupsUI
+        // 〔1.0.24 · A46〕 [가리기] — 대화방 문 ∧ `features.team_chat_hide`(group 모드에서만 참). 그룹장 · 부그룹장 판정은 화면 규칙.
+        groups.chatHideOpen = groups.teamChatOpen && gates.teamChatHide
         groups.globalRankOpen = gates.isGroupMode && gates.globalRank
         groups.photoOwner = context.session.userID
         // 문이 막 열렸으면 순위 공개 스위치 값도 한 번(순위 탭 '켜면 보여요' 카드 · 설정 줄의 재료).
@@ -340,12 +359,26 @@ package final class GroupsSync {
     /// team_chat 신호 — 안 읽은 수를 다시 읽고, 보고 있는 방이면 그 방 글도.
     package func refreshChat() async {
         guard groups.isVisible else { return }
+        await refreshUnread()
+        if let open = context.router.visibleGroupChatID {
+            await groups.loadRoom(open, markRead: true)
+        }
+    }
+
+    /// 〔1.0.24 · A46〕 team_chat_update — 안 읽은 수 · 목록 미리보기(가린 글은 빠진다 — 마지막 글이 가려지면 줄 글이 바뀐다)를 다시 읽고,
+    /// 보고 있는 방이면 받아 둔 글을 `team_chat_items` 로(첫 쪽이 아니라 — 위로 올려 읽은 앞 글의 가림도 바뀐다).
+    package func refreshChatUpdates() async {
+        guard groups.isVisible else { return }
+        await refreshUnread()
+        if let open = context.router.visibleGroupChatID {
+            await groups.reloadLoadedItems(open)
+        }
+    }
+
+    private func refreshUnread() async {
         if let unread = await call({ service, session in try await service.fetchGroupChatUnread(accessToken: session.accessToken) }) ?? nil {
             groups.applyChat(rows: GroupsServerMapping.chatRows(unread, summaries: summaries, projectURL: projectURL))
             groups.applyUnread(Dictionary((unread.items ?? []).map { ($0.teamId, $0.unread ?? 0) }, uniquingKeysWith: { first, _ in first }))
-        }
-        if let open = context.router.visibleGroupChatID {
-            await groups.loadRoom(open, markRead: true)
         }
     }
 
@@ -410,7 +443,7 @@ package final class GroupsSync {
     package func write(_ write: GroupWrite) async -> GroupWriteResult {
         let result = await perform(write)
         switch (write, result) {
-        case (.chatSend, _), (.chatSendPhoto, _), (.chatMarkRead, _), (.report, _), (.setSwitch, _):
+        case (.chatSend, _), (.chatSendPhoto, _), (.chatMarkRead, _), (.chatHide, _), (.report, _), (.setSwitch, _):
             break
         case (.rotateCode, _):
             // 〔서버 ②〕 답의 초대를 그대로 썼다(옛 서버면 `perform` 이 이미 한 번 다시 읽었다) — 또 읽으면 늦은 옛 값이 새 코드를 덮을 틈만 생긴다.
@@ -530,6 +563,11 @@ package final class GroupsSync {
             return await sendPhoto(groupID: groupID, photoID: photoID, jpeg: jpeg, width: width, height: height, caption: caption)
         case .chatMarkRead(let groupID, let upTo):
             return GroupsServerMapping.plain(await callStatus { s, a in try await s.markGroupChatRead(accessToken: a.accessToken, teamID: groupID, upTo: upTo)?.status })
+        case .chatHide(let groupID, let messageID, let hidden):
+            let answer: GroupChatHideResponse?? = await call { s, a in
+                try await s.hideGroupChatMessage(accessToken: a.accessToken, teamID: groupID, messageID: messageID, hidden: hidden)
+            }
+            return .chatHide(GroupsServerMapping.hideOutcome(answer, hiding: hidden))
         }
     }
 
@@ -619,6 +657,14 @@ package final class GroupsSync {
             let me = context.session.userID
             let items = (page.items ?? []).map { GroupsServerMapping.message($0, myUserID: me, groupID: groupID) }
             return .chatPage(items, hasMore: page.next != nil || items.count >= limit)
+        case .chatItems(let groupID, let ids):
+            let asked = GroupsStore.itemIDs(ids)
+            guard !asked.isEmpty else { return .chatItems([], requested: []) }
+            let response = await call { s, a in try await s.fetchGroupChatItems(accessToken: a.accessToken, teamID: groupID, ids: asked) } ?? nil
+            guard let response, response.status == nil || response.status == .ok else { return .failed }
+            let me = context.session.userID
+            let items = (response.items ?? []).map { GroupsServerMapping.message($0, myUserID: me, groupID: groupID) }
+            return .chatItems(items, requested: asked)
         }
     }
 

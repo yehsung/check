@@ -108,10 +108,11 @@ struct V1024GroupBubbleTests {
         let chat = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift").filter { !$0.isWhitespace }
         #expect(chat.contains("case.text(letraw):bubbleText(AingStickerText.preview(for:raw),raw:raw,isPending:message.isPending)"))
         #expect(chat.contains("iflet caption{bubbleText(caption,raw:caption,isPending:false)}".filter { !$0.isWhitespace }))
-        #expect(chat.contains("MessagesBubbleText(text:shown,isMine:message.isMine,isPending:isPending,onReport:onReport,wholeCopyRaw:MessagesBubbleSelection.wholeCopyRaw(body:raw),format:format,onBlock:onBlock,reportTitle:GroupsText.reportMessageAction)"))
+        #expect(chat.contains("MessagesBubbleText(text:shown,isMine:message.isMine,isPending:isPending,onReport:onReport,wholeCopyRaw:MessagesBubbleSelection.wholeCopyRaw(body:raw),format:format,onBlock:onBlock,reportTitle:GroupsText.reportMessageAction,onHide:onHide)"))
         #expect(!chat.contains("UIPasteboard.general.string=raw}"), "글 말풍선에 옛 길게 누르기 [복사] 메뉴가 남았다")
         #expect(chat.contains(".accessibilityLabel(Text(ChatMarkdown.plainPreview(raw)))"))
-        #expect(chat.contains("onReport:reportAction(message),onOpenSender:openSenderAction(message),format:groups.chatFormat,onBlock:blockAction(message))"))
+        // 〔1.0.24 · A46〕 [가리기] · [다시 보이기]가 뒤에 붙었다(V1024ChatHideTests).
+        #expect(chat.contains("onReport:reportAction(message),onOpenSender:openSenderAction(message),format:groups.chatFormat,onBlock:blockAction(message),onHide:hideAction(message),onUnhide:unhideAction(message))"))
         #expect(chat.contains("guardGroupsRules.canBlockSender(message,blockAvailable:messageStore!=nil,alreadyBlocked:blocked)elsereturnnil}"
                     .replacingOccurrences(of: "elsereturnnil", with: "else{returnnil")))
         #expect(chat.contains("MessagesBlockConfirmSheet(peerName:target.name,onConfirm:{blockTarget=nilmessageStore?.blockPeer(target.userID)}"))

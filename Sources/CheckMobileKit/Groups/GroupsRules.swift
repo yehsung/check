@@ -185,8 +185,7 @@ package enum GroupsRules {
     /// 운영자가 가린 글이 아님. 신고는 `report_target('team_chat', p_ref: 글 id, p_team_id)`.
     package static func canReportMessage(_ message: GroupChatMessageState, canReport: Bool) -> Bool {
         guard canReport, !message.isMine, !message.isPending, message.id > 0 else { return false }
-        if case .hiddenByOperator = message.kind { return false }
-        return true
+        return !message.isHidden
     }
 
     /// 〔1.0.24 · '새 글 N개 ↓' · 안드로이드 판 13 85ba2c81 과 같은 규칙〕 그룹 대화방 끝이 바뀌었을 때 무엇이 새로 붙었나.
@@ -213,8 +212,40 @@ package enum GroupsRules {
     /// 가린 글 아님(가린 글은 기울인 안내 그대로) · 차단할 문(메시지 스토어)이 있다 · 이미 차단해 숨긴 사람이 아니다. 보내는 중은 내 글뿐이라 따로 보지 않는다.
     package static func canBlockSender(_ message: GroupChatMessageState, blockAvailable: Bool, alreadyBlocked: Set<String>) -> Bool {
         guard blockAvailable, !message.isMine, let sender = message.senderID, !sender.isEmpty, !alreadyBlocked.contains(sender) else { return false }
-        if case .hiddenByOperator = message.kind { return false }
-        return true
+        return !message.isHidden
+    }
+
+    /// 〔1.0.24 · A46 · 결재 #d_9xzfoKYshnX2 · REACTIONS-HIDE-contract §2-6〕 말풍선 메뉴에 [가리기]를 다는가 — 서버 문(`features.team_chat_hide`)이 열렸고 ·
+    /// 이 그룹의 그룹장 · 부그룹장이고(운영자가 관리하는 그룹은 아님 — 확성기 내리기와 같은 판정) · 서버에 닿은 글(보내는 중 · 실패 아님) ·
+    /// 아직 가리지 않은 글(글 · 이모티콘 · 사진). 내 글도 가릴 수 있다. **부그룹장은 그룹장 글을 못 가린다**(아는 때만 거른다 — 모르면 서버가 `forbidden`).
+    package static func canHideMessage(_ message: GroupChatMessageState, hideOpen: Bool, card: GroupCardState?, senderRole: GroupRole?) -> Bool {
+        guard hideOpen, let card, canManage(card), message.id > 0, !message.isPending, !message.sendFailed, !message.isHidden else { return false }
+        return !deputyFacesOwner(message, card: card, senderRole: senderRole)
+    }
+
+    /// 〔1.0.24 · A46〕 그룹장 · 부그룹장이 가린 자리표에 [다시 보이기]를 다는가 — 운영자가 가린 자리표에는 메뉴가 없다(서버도 `admin_hidden` 으로 막는다).
+    package static func canUnhideMessage(_ message: GroupChatMessageState, hideOpen: Bool, card: GroupCardState?, senderRole: GroupRole?) -> Bool {
+        guard hideOpen, let card, canManage(card), message.id > 0, case .hiddenByLeader = message.kind else { return false }
+        return !deputyFacesOwner(message, card: card, senderRole: senderRole)
+    }
+
+    /// 부그룹장이 그룹장 글을 마주했나(서버 `forbidden` 과 같은 판정 — 내 글이면 아니다).
+    private static func deputyFacesOwner(_ message: GroupChatMessageState, card: GroupCardState, senderRole: GroupRole?) -> Bool {
+        card.role == .deputy && !message.isMine && senderRole == .owner
+    }
+
+    /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답 → 안내 한 줄. 됐으면 '글을 가렸어요' / '글을 다시 보이게 했어요'.
+    package static func hideText(_ outcome: GroupChatHideOutcome, hiding: Bool) -> String {
+        switch outcome {
+        case .done(let hidden, _): hidden ? GroupsText.messageHiddenToast : GroupsText.messageUnhiddenToast
+        case .forbidden: hiding ? GroupsText.hideForbidden : GroupsText.unhideForbidden
+        case .adminDecided: GroupsText.hideAdminDecided
+        case .adminHidden: GroupsText.unhideAdminHidden
+        case .notFound: GroupsText.hideNotFound
+        case .suspended: GroupsText.suspendedAction
+        case .unavailable: GroupsText.hideUnavailable
+        case .failed: hiding ? GroupsText.hideFailed : GroupsText.unhideFailed
+        }
     }
 
     /// 〔그룹 사진 1.0.23 · 계약 group-photo-1206 §3〕 리그 줄 길게 누르기 [이 그룹 신고]를 다는가 — 신고 문이 열렸고 · 남의 그룹이고 ·

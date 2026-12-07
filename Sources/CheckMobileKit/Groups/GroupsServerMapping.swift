@@ -168,7 +168,8 @@ package enum GroupsServerMapping {
     package static func message(_ message: GroupChatMessage, myUserID: String?, groupID: String? = nil) -> GroupChatMessageState {
         let kind: GroupChatMessageState.Kind
         if message.hidden == true {
-            kind = .hiddenByOperator
+            // 〔1.0.24 · A46〕 그룹장 · 부그룹장이 가린 글만 `hiddenByLeader` — 칸이 없거나(옛 서버) 모르는 값이면 운영자 가림(풀기 메뉴를 세우지 않는 쪽).
+            kind = message.hiddenKind == .leader ? .hiddenByLeader : .hiddenByOperator
         } else if let photo = message.photo {
             var attachment = photo.attachment
             if let groupID, let path = attachment?.path, !GroupChatPhotoPath.belongs(path, toTeam: groupID) { attachment = nil }
@@ -321,6 +322,23 @@ package enum GroupsServerMapping {
         case "ok"?: return .ok
         case "rate_limit"?: return .limited
         case "invalid"?: return .invalid
+        default: return .failed
+        }
+    }
+
+    /// 〔1.0.24 · A46〕 `team_chat_hide` 답 → 화면 갈래. 바깥 nil = 못 닿음(네트워크 · 로그아웃 뒤) · 안쪽 nil = 서버에 함수가 없음(되돌림).
+    /// `not_enabled`(그룹 모드 아님)도 메뉴를 닫는 쪽이다. 모르는 상태 · `invalid` · `unauthorized` 는 실패 한 줄.
+    package static func hideOutcome(_ answer: GroupChatHideResponse??, hiding: Bool) -> GroupChatHideOutcome {
+        guard let reached = answer else { return .failed }
+        guard let response = reached else { return .unavailable }
+        switch response.status ?? .ok {
+        case .ok: return .done(hidden: response.hidden ?? hiding, kind: response.hiddenKind)
+        case .forbidden: return .forbidden
+        case .adminDecided: return .adminDecided
+        case .adminHidden: return .adminHidden
+        case .notFound: return .notFound
+        case .suspended: return .suspended
+        case .notEnabled: return .unavailable
         default: return .failed
         }
     }

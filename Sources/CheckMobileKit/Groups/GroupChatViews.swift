@@ -132,6 +132,8 @@ struct GroupChatRoomView: View {
     @State private var reportMessageID: Int64?
     /// 〔1.0.24〕 차단할 사람(말풍선 편집 메뉴 [차단] → 확인 시트 — 1:1 · 프로필과 같은 시트).
     @State private var blockTarget: GroupChatBlockTarget?
+    /// 〔1.0.24 · A46〕 가리거나 다시 보이게 할 글(메뉴 → 확인 창).
+    @State private var hideTarget: GroupChatHideTarget?
     /// 〔1.0.23 · `ChatAutoLoadRules` ⑥〕 사람이 한 번이라도 끌어 봤다 — 그 뒤에만 위치로 앞 글을 저절로 부른다.
     @State private var userScrolled = false
     /// 〔1.0.23 ③〕 화면 맨 위에 보이는 글(표적은 글 줄 — `scrollTargetLayout`) · 저절로 부를 때 쥔 글(붙은 뒤 그 글을 다시 맨 위에).
@@ -154,6 +156,15 @@ struct GroupChatRoomView: View {
         let blocked = messageStore?.hiddenBlockedPeerIDs ?? []
         guard GroupsRules.canBlockSender(message, blockAvailable: messageStore != nil, alreadyBlocked: blocked) else { return nil }
         return { blockTarget = GroupChatBlockTarget(message) }
+    }
+
+    /// 〔1.0.24 · A46〕 그룹장 · 부그룹장 [가리기] · [다시 보이기](확인 창을 거친다).
+    private func hideAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        groups.canHide(groupID, message) ? { hideTarget = GroupChatHideTarget(messageID: message.id, hiding: true) } : nil
+    }
+
+    private func unhideAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        groups.canUnhide(groupID, message) ? { hideTarget = GroupChatHideTarget(messageID: message.id, hiding: false) } : nil
     }
 
     private func openSenderAction(_ message: GroupChatMessageState) -> (() -> Void)? {
@@ -202,7 +213,9 @@ struct GroupChatRoomView: View {
                                                 onReport: reportAction(message),
                                                 onOpenSender: openSenderAction(message),
                                                 format: groups.chatFormat,
-                                                onBlock: blockAction(message))
+                                                onBlock: blockAction(message),
+                                                onHide: hideAction(message),
+                                                onUnhide: unhideAction(message))
                                 .padding(.top, line.startsRun ? 12 : 3)
                                 .id(message.id)
                             }
@@ -320,6 +333,17 @@ struct GroupChatRoomView: View {
                 },
                 onClose: { blockTarget = nil }
             )
+        }
+        .alert(hideTarget.map { $0.hiding ? GroupsText.hideConfirmTitle : GroupsText.unhideConfirmTitle } ?? "",
+               isPresented: Binding(get: { hideTarget != nil }, set: { if !$0 { hideTarget = nil } })) {
+            Button(hideTarget?.hiding == false ? GroupsText.unhideAction : GroupsText.hideAction, role: hideTarget?.hiding == false ? nil : .destructive) {
+                guard let target = hideTarget else { return }
+                hideTarget = nil
+                Task { await groups.setMessageHidden(groupID, messageID: target.messageID, hidden: target.hiding) }
+            }
+            Button(GroupsText.cancel, role: .cancel) { hideTarget = nil }
+        } message: {
+            Text(hideTarget?.hiding == false ? GroupsText.unhideConfirmBody : GroupsText.hideConfirmBody)
         }
         .sheet(isPresented: Binding(get: { reportMessageID != nil }, set: { if !$0 { reportMessageID = nil } })) {
             if let id = reportMessageID {
@@ -453,6 +477,13 @@ struct GroupChatRoomView: View {
     }
 }
 
+/// 〔1.0.24 · A46〕 [가리기] · [다시 보이기] 확인 창이 다룰 글.
+private struct GroupChatHideTarget: Equatable {
+    let messageID: Int64
+    /// true 가리기 · false 다시 보이기.
+    let hiding: Bool
+}
+
 /// 〔1.0.24〕 말풍선 [차단]이 고른 사람(확인 시트의 이름 · 차단할 id).
 private struct GroupChatBlockTarget: Identifiable {
     let userID: String
@@ -484,6 +515,9 @@ private struct GroupChatBubble: View {
     var format: ChatMarkdownFormat = .linksOnly
     /// 〔1.0.24〕 남의 글 편집 메뉴 [차단](nil = 세우지 않음).
     var onBlock: (() -> Void)? = nil
+    /// 〔1.0.24 · A46〕 그룹장 · 부그룹장 [가리기](글 · 이모티콘 · 사진) · [다시 보이기](그룹장이 가린 자리표). nil = 세우지 않음.
+    var onHide: (() -> Void)? = nil
+    var onUnhide: (() -> Void)? = nil
 
     var body: some View {
         if message.isMine { mine } else { theirs }
@@ -555,6 +589,9 @@ private struct GroupChatBubble: View {
                         if let onReport {
                             Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
                         }
+                        if let onHide {
+                            Button(GroupsText.hideAction, systemImage: MessagesBubbleSelection.hideSymbol, role: .destructive, action: onHide)
+                        }
                     }
             }
         case .text(let raw):
@@ -578,17 +615,36 @@ private struct GroupChatBubble: View {
                     bubbleText(caption, raw: caption, isPending: false)
                 }
             }
-            // 받은 사진도 길게 눌러 신고(1:1 사진과 같은 자리 — 가이드라인 1.2).
+            // 받은 사진도 길게 눌러 신고(1:1 사진과 같은 자리 — 가이드라인 1.2). 〔A46〕 그룹장 · 부그룹장은 [가리기]도.
             .contextMenu {
                 if let onReport {
                     Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
                 }
+                if let onHide {
+                    Button(GroupsText.hideAction, systemImage: MessagesBubbleSelection.hideSymbol, role: .destructive, action: onHide)
+                }
             }
         case .hiddenByOperator:
-            Text(GroupsText.hiddenByOperator).font(.footnote.italic()).foregroundStyle(MobileTheme.label2)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(MobileTheme.separator))
+            hiddenPlaceholder(GroupsText.hiddenByOperator)
+        case .hiddenByLeader:
+            // 〔1.0.24 · A46〕 그룹장 · 부그룹장이 가린 글 — 그룹장 · 부그룹장은 길게 눌러 [다시 보이기](운영자 가림에는 메뉴가 없다).
+            hiddenPlaceholder(GroupsText.hiddenByLeader)
+                .contextMenu {
+                    if let onUnhide {
+                        Button(GroupsText.unhideAction, systemImage: MessagesBubbleSelection.unhideSymbol, action: onUnhide)
+                    }
+                }
+                .accessibilityActions {
+                    if let onUnhide { Button(GroupsText.unhideAction, action: onUnhide) }
+                }
         }
+    }
+
+    /// 가린 글 자리표(기울인 한 줄 · 테두리만 — 운영자 · 그룹장 가림이 같은 모양, 글자만 다르다).
+    private func hiddenPlaceholder(_ text: String) -> some View {
+        Text(text).font(.footnote.italic()).foregroundStyle(MobileTheme.label2)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(MobileTheme.separator))
     }
 
     private var stamp: some View {
@@ -600,7 +656,7 @@ private struct GroupChatBubble: View {
     private func bubbleText(_ shown: String, raw: String, isPending: Bool) -> some View {
         MessagesBubbleText(text: shown, isMine: message.isMine, isPending: isPending, onReport: onReport,
                            wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: raw), format: format, onBlock: onBlock,
-                           reportTitle: GroupsText.reportMessageAction)
+                           reportTitle: GroupsText.reportMessageAction, onHide: onHide)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(ChatMarkdown.plainPreview(raw)))
             .accessibilityAction(named: Text(MessagesBubbleCopy.title)) { MessagesBubbleCopy.copy(raw) }
@@ -609,6 +665,7 @@ private struct GroupChatBubble: View {
                     Button(link.title) { MessagesBubbleLinkDoor.open(link.url) }
                 }
                 if let onReport { Button(GroupsText.reportMessageAction, action: onReport) }
+                if let onHide { Button(GroupsText.hideAction, action: onHide) }
                 if let onBlock { Button(GroupsText.block, action: onBlock) }
             }
     }

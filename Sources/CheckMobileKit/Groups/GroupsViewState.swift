@@ -118,7 +118,9 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
 /// 대화방 글 한 줄(B안 ⑤). 읽음 숫자는 없다(MS-04 — 읽음은 1:1 에만).
 package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
     /// 사진 글: 그릴 수 있는 사진(서버 모양 · 이 방 경로일 때만 — 아니면 nil 자리표) + 설명(있으면).
-    package enum Kind: Equatable, Sendable { case text(String), photo(MessagePhotoAttachment?, caption: String?), hiddenByOperator }
+    /// 〔1.0.24 · A46〕 가린 글은 가린 이로 가른다 — 운영자(`hiddenByOperator`) · 그룹장 · 부그룹장(`hiddenByLeader` — 그룹장 · 부그룹장이 다시 보이게 할 수 있다).
+    /// 둘 다 본문 · 사진이 없는 자리표다(그룹장에게도 본문은 안 보인다 — 계약 §2-1).
+    package enum Kind: Equatable, Sendable { case text(String), photo(MessagePhotoAttachment?, caption: String?), hiddenByOperator, hiddenByLeader }
 
     package let id: Int64
     package var isMine: Bool
@@ -149,6 +151,14 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
         self.senderID = senderID
         self.senderAvatarURL = senderAvatarURL
         self.senderCharacter = senderCharacter
+    }
+
+    /// 가린 글 자리표인가(운영자 · 그룹장 어느 쪽이든).
+    package var isHidden: Bool {
+        switch kind {
+        case .hiddenByOperator, .hiddenByLeader: true
+        case .text, .photo: false
+        }
     }
 }
 

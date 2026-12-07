@@ -36,6 +36,9 @@ import Testing
         let harness = PushHarness(label: "v1020-chat-photo")
         defer { harness.tearDown() }
         await harness.launchSignedIn()
+        // 1.0.20 부터 앞으로 올 때 서버 문 다시 확인(계약 §7-2)이 돈다 — 그 바퀴가 아래 `apply` 뒤에 끝나 기본 스텁 부트로 덮지 않게 먼저 기다린다.
+        await harness.model.session.pendingServerGateCheck?.value
+        await harness.model.session.pendingBootstrap?.value
         harness.model.groupsSync?.deactivate()
         let sync = try #require(harness.model.groupsSync)
         let groups = harness.model.groups

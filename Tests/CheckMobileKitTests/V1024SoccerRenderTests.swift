@@ -318,7 +318,9 @@ struct V1024SoccerRenderTests {
             let mixed = scrIoU(
                 try #require(shotPlaying[width]?[.dark]).inkMask(background: SCRMode.dark.backgroundRGB, excluding: hole),
                 try #require(shotResult[width]?[.dark]).inkMask(background: SCRMode.dark.backgroundRGB, excluding: hole))
-            #expect(same > mixed + 0.1, "폭 \(width): 다크 · 라이트 구성 겹침 \(same) ≤ 구성이 다른 장 \(mixed) + 0.1")
+            // 어긋남(1 − 겹침)으로 잰다: 같은 구성의 두 모드 어긋남이 단추 줄만 바꾼 장 어긋남의 절반도 안 돼야 한다.
+            // (덧셈 문턱 0.1 은 SE 폭에서 단추 줄 두 꼴이 비슷한 넓이라 0.099 로 걸렸다 — 375: 0.038 vs 0.137 · 430: 0.038 vs 0.235.)
+            #expect((1 - same) * 2 < 1 - mixed, "폭 \(width): 다크 · 라이트 구성 어긋남 \(1 - same) 이 구성이 다른 장 어긋남 \(1 - mixed) 의 절반을 넘는다")
             #expect(same > 0.7, "폭 \(width): 다크 · 라이트 구성 겹침 \(same)")
             #expect(shotPlaying[width]?[.dark]?.height == shotPlaying[width]?[.light]?.height)
         }

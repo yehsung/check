@@ -57,9 +57,11 @@ struct V04xxBumpSoccerDuelWiringTests {
                 "소켓 다시 붙음 · 잠 깸 따라잡기가 없다")
         // 대기방 게임 신호로도 센다(방 목록 재조회 — 다른 1:1 게임과 한 줄).
         #expect(realtime.contains(".crossyDuelSignal, .alkkagiSignal, .bumpSoccerSignal: true"))
-        // 폰은 판을 잇기 전이다 — 가지는 비워 두되 drain 으로 떨어뜨리지 않는다(하나만).
+        // 폰(아이폰 가지)은 판을 이었다 — 맥이 비워 두던 가지가 진짜 배선이다(하나만 · drain 으로 떨어뜨리지 않음 · 소켓 다시 붙음 따라잡기).
         let runner = try bswPhoneRunner()
-        #expect(bswCount("case .bumpSoccerSignal", in: runner) == 1 && runner.contains("case .bumpSoccerSignal: break"))
+        #expect(bswCount("case .bumpSoccerSignal", in: runner) == 1 && runner.contains("case .bumpSoccerSignal: bumpSoccer?.handleSignal()"),
+                "폰 초인종 가지가 박치기 축구 스토어를 안 부른다")
+        #expect(runner.contains("bumpSoccer?.realtimeDidJoin()"), "폰 소켓 다시 붙음 따라잡기가 없다")
     }
 
     /// 없으면: 창 · 말풍선 · 배너 · 사이드바 문 중 하나가 안 꽂혀도(스토어 쪽은 옵셔널 닫힘) 시험이 모두 초록이다 — 신청을 받아도

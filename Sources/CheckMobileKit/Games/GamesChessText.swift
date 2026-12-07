@@ -855,9 +855,10 @@ package struct ChessPhoneRuleLine: Identifiable, Equatable, Sendable {
                 title: "한 사람 한 판",
                 // ★ 게임이 다섯이다(1.0.11 1:1 테트리스 · 1.0.16 아잉 큐브 · 1.0.17 아잉 뒤집기). 다섯을 다 말해야 한다: 이름이 빠진 게임은
                 //   사용자가 "그건 되겠지" 하고 눌렀다가 서버 거절을 받는 동안 **두던 판의 시계를 쓴다**.
-                // 1.0.18: 1:1 길건너가 여섯째, 1:1 알까기가 일곱째, 아잉 마작이 여덟째다(조사는 '마작'의 받침을 따라 '은').
+                // 1.0.18: 1:1 길건너가 여섯째, 1:1 알까기가 일곱째, 아잉 마작이 여덟째다. 그다음 판: 아잉 박치기 축구 1:1 이 아홉째
+                // (조사는 '축구'의 받침 없음을 따라 '는').
                 detail: "체스·오목·1:1 테트리스·아잉 큐브·\(ReversiNoticeText.gameName)·\(CrossyDuelNoticeText.gameName)·\(AlkkagiNoticeText.gameName)·"
-                      + "\(MahjongNoticeText.gameName)은 "
+                      + "\(MahjongNoticeText.gameName)·\(BumpSoccerNoticeText.gameName)는 "
                       + "한 번에 한 판만 할 수 있어요. "
                       + "한 판을 하는 중에는 다른 쪽을 신청하거나 수락할 수 없어요.")
         ]

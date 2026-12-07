@@ -142,8 +142,10 @@ import Testing
         }
     }
 
-    @Test("실행 때 한 번만 묻는다 — 포그라운드로 돌아와도 client_release 가 늘지 않는다")
-    func foregroundDoesNotAskAgain() async {
+    /// 1.0.16 때는 "실행 때 한 번만"이었다. 1.0.20(계약 §7-2 · 서버 문 다시 확인)부터 앞으로 올 때마다 client_release 를 다시 묻는다
+    /// — `V1020UpdateGateTests` 가 그 동작을 지킨다. 여기서는 다시 물어도 안내가 그대로이고, 잇단 활성화가 요청을 불리지 않는지만 본다.
+    @Test("앞으로 올 때 다시 물어도 새 버전 안내는 그대로 · 잇단 활성화 셋이 활성화 수보다 많이 묻지 않는다")
+    func foregroundRecheckKeepsTheNotice() async {
         let h = Harness(release: Self.release(latest: 6))
         defer { h.tearDown() }
         let model = h.makeModel()
@@ -154,8 +156,9 @@ import Testing
         model.sceneDidBecomeActive()
         model.sceneDidEnterBackground()
         model.sceneDidBecomeActive()
+        #expect(await baseWaitUntil { h.releaseRequestCount >= 2 }, "앞으로 올 때 판 정보를 다시 묻지 않았다(계약 §7-2)")
         await baseBarrier(model.context.service)
-        #expect(h.releaseRequestCount == 1)
+        #expect(h.releaseRequestCount <= 4, "실행 한 번 + 활성화 셋보다 많이 물었다")
         #expect(model.now.showsUpdateNotice)
     }
 

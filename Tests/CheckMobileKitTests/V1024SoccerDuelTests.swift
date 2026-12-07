@@ -91,7 +91,8 @@ struct V1024SoccerDuelTests {
         #expect(duel.doorOpen && duel.visibleInvites.count == 1, "열린 문인데 받은 신청이 없다 — \(duel.visibleInvites.count)")
         #expect(h.games.badgeCount == 1 && h.games.showsBumpSoccerDuel)
         let row = try #require(duel.visibleInvites.first)
-        #expect(GamesSoccerText.nameWithDevice(BumpSoccerDuelText.displayName(row.peer?.displayName), platform: row.peer?.platform) == "받는사람 · 맥")
+        // 받은 신청의 상대(peer)는 **보낸 사람**(맥 B — 가짜 서버 이름 '도전자')이다. 기기 글자는 그 사람 것('맥').
+        #expect(GamesSoccerText.nameWithDevice(BumpSoccerDuelText.displayName(row.peer?.displayName), platform: row.peer?.platform) == "도전자 · 맥")
 
         #expect(!h.server.requests("bump_soccer_ios_min_build").isEmpty)
         #expect(h.server.requests("bump_soccer_min_build").isEmpty, "폰이 맥 문을 물었다")
@@ -188,6 +189,8 @@ struct V1024SoccerDuelTests {
         await mac.challenge(userID: GamesHarness.userID)
         await phone.refreshDoor(force: true)
         await phone.loadLobby(users: true)
+        // 로그인이 띄운 로비 읽기가 아직 나는 중이면 위 부름은 '한 번 더'만 적고 돌아온다(lobbyInFlight) — 문 시험과 같이 끝까지 기다린다.
+        await h.barrier()
         let invite = try #require(phone.visibleInvites.first, "폰에 받은 신청이 없다")
         #expect(router.path(for: .games).isEmpty)
         await phone.respond(matchID: invite.matchId, accept: true)

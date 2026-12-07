@@ -45,7 +45,8 @@ class VisibleRouteTest {
         val table = listOf(
             // 앞,   알림 상대, 결과
             Triple(true, "p1", "Hide"),
-            Triple(true, "p2", "Post"),
+            // 〔판 14 · B10〕 앞에서 다른 대화의 새 글은 바로 게시하지 않고 앱 안 배너로 넘긴다(못 띄우면 다리가 그 알림을 게시 — fallback).
+            Triple(true, "p2", "InApp"),
             Triple(false, "p1", "Post"),
             Triple(false, "p2", "Post"),
         )
@@ -55,7 +56,7 @@ class VisibleRouteTest {
             v.setForeground(front)
             val decision = NotificationSpecs.decide(mapOf("type" to "message", "peer_id" to peer, "body" to "b"), v.viewing())
             val got = when (decision) {
-                is PushDecision.Hide -> "Hide"
+                is PushDecision.Hide -> if (decision.fallback != null && decision.preview != null) "InApp" else "Hide"
                 is PushDecision.Post -> "Post"
                 is PushDecision.Drop -> "Drop"
             }

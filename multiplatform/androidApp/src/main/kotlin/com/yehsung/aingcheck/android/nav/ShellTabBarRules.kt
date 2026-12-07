@@ -21,6 +21,8 @@ object ShellTabBarRules {
         val boardScreenHides: Boolean = false,
         /** 아잉 큐브 판·결과(`RummyPhase.playing`·`finished`). 로비·방에서는 보인다. */
         val rummyMatch: Boolean = false,
+        /** 1:1 언덕 드라이브 판·결과(`HillDuelStore.match != null` — 화면이 로비 대신 판을 그린다). 로비에서는 보인다. */
+        val hillDuelMatch: Boolean = false,
     )
 
     /** 표 한 줄: 목적지 · iOS 화면(없으면 Android 만의 줄) · 판 상태에 따른 숨김. */
@@ -38,6 +40,10 @@ object ShellTabBarRules {
         Row(Dest.Rummy::class, TabBarPolicy.Screen.rummyMatch) { it.rummyMatch },
         // 아잉 뒤집기 대국·결과(1:1 · 로봇 연습) — 한 수 30초가 서버에서 흐른다. 화면이 알린다(ReversiTabBarPolicy → onTabBarHidden — 로비·관전은 거짓).
         Row(Dest.Reversi::class, TabBarPolicy.Screen.reversiMatch) { it.boardScreenHides },
+        // 1:1 언덕 드라이브 판·결과 — 서버 시계가 흐르고 15초 침묵이면 판돈째 진다. 탭을 잘못 눌러 나가면 안 보이는 채로 판이 간다.
+        // iOS 판 화면 `GamesHillDuelMatchScreen` 이 `.hidesTabBar(for: .miniGamePlay)`(12-07 에뮬레이터 증거: 어두운 판 밑에 밝은 탭 막대가 남아
+        // 아래 카드를 가렸다). 로비(판 없음)는 보인다.
+        Row(Dest.HillDuel::class, TabBarPolicy.Screen.miniGamePlay) { it.hillDuelMatch },
         Row(Dest.Shop::class, TabBarPolicy.Screen.shop) { true },
         Row(Dest.MiniGame::class, TabBarPolicy.Screen.miniGamePlay) { true },
         Row(Dest.GrassDetail::class, TabBarPolicy.Screen.grassDetail) { true },

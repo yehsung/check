@@ -240,6 +240,7 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
         tetrisMatch = phone.games.tetris.match != null,
         boardScreenHides = screenHidesTabBar,
         rummyMatch = rummyPhase == RummyPhase.playing || rummyPhase == RummyPhase.finished,
+        hillDuelMatch = phone.games.hillDuel?.match != null,
     )
     val hideTabBar = screenHidesTabBar || ShellTabBarRules.hidesTabBar(destination, play)
     // 확성기 배너 미룸(iOS MegaphoneBannerModalProbe): 대화상자 목적지(시트 · 알림 권한 설명)나 화면 안에서 직접 띄운 시트·대화상자

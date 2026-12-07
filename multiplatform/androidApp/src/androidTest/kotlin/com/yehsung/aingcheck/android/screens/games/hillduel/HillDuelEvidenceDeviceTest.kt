@@ -5,6 +5,8 @@
 // 그대로 되돌려 줌) · 끝내기 깃발이 서면 finished(상대 기권 · 내가 이김). 상대 유령은 같은 씨앗의 두 번째 엔진을 시험이 밟아 프레임으로 먹인다.
 // 장면: 허브 카드 → 로비 → 3-2-1(가속을 미리 누름 — 값만) → 달리는 중(유령) → 유령 끊김('연결 확인 중') → 결과. 장면마다 로그 표식
 // (HillDuelEvidence: SHOT <이름>)을 찍고 잠시 멈춘다 — 호스트가 그 표식을 보고 `adb exec-out screencap -p` 로 찍는다.
+// 판 중(판 · 끊김 · 결과)엔 탭 막대가 없다(iOS 판 화면 `.hidesTabBar(for: .miniGamePlay)` — 12-07 다시 찍기에서 밝은 탭 막대가 판 밑에 남던 것).
+// 가짜 서버는 계약 §4.5 단조 가드(늦은 seq · seq 는 앞섰는데 거리가 줄면 stale — 안 적힘)를 한다 — 평소 보고가 stale 로 버려지지 않는지도 잰다.
 // 운영 서버 · 운영 DB 를 건드리지 않는다(스텁 서버 · 지어낸 이름).
 package com.yehsung.aingcheck.android.screens.games.hillduel
 
@@ -34,6 +36,7 @@ import com.yehsung.aingcheck.android.screens.messages.StubPeople
 import com.yehsung.aingcheck.android.screens.now.NowTags
 import com.yehsung.aingcheck.android.shell.AingShell
 import com.yehsung.aingcheck.android.shell.ShellPhases
+import com.yehsung.aingcheck.android.shell.ShellTabTags
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelFrame
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
@@ -81,7 +84,12 @@ class HillDuelEvidenceDeviceTest {
         @Volatile var opDist: Long = 0
         @Volatile var finish = false
         @Volatile var reports = 0
+        @Volatile var staleReports = 0
         @Volatile var states = 0
+
+        /** 받은 보고(번호 · 거리 · stale 로 버렸나) — 차례대로. */
+        data class Report(val seq: Long, val dist: Long, val stale: Boolean)
+        val reportLog: MutableList<Report> = java.util.Collections.synchronizedList(ArrayList())
         val startAt: Long? get() = acceptedAt?.plus(3_500)
 
         fun lobby(): String {
@@ -97,7 +105,7 @@ class HillDuelEvidenceDeviceTest {
                 """{"id":"${StubPeople.SORA}","display_name":"소라","character":"aing","is_working":false,"in_match":false,"capable":true,"focus_mode":false}]}"""
         }
 
-        fun state(): String {
+        fun state(status: String = "ok"): String {
             val now = nowMs()
             val start = startAt
             val end = start?.plus(180_000)
@@ -106,7 +114,7 @@ class HillDuelEvidenceDeviceTest {
             val winner = if (done) "\"${StubPeople.ME}\"" else "null"
             val reason = if (done) "\"resign\"" else "null"
             val final = if (done) """{"me_m":$meDist,"opponent_m":$opDist}""" else "null"
-            return """{"status":"ok","state":{"match_id":"$MATCH","status":"${if (done) "finished" else "active"}","stake":3,"seed":$SEED,""" +
+            return """{"status":"$status","state":{"match_id":"$MATCH","status":"${if (done) "finished" else "active"}","stake":3,"seed":$SEED,""" +
                 """"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,"server_now_ms":$now,"accepted_at_ms":$acceptedAt,""" +
                 """"ready_deadline_ms":${acceptedAt?.plus(25_000)},"start_at_ms":$start,"end_at_ms":$end,"grace_end_ms":${end?.plus(3_000)},""" +
                 """"finished_at_ms":${if (done) now else null},"report_ms":1000,"checkpoint_ms":3000,"silence_ms":15000,"countdown_ms":3000,"frame_ms":200,""" +
@@ -126,14 +134,21 @@ class HillDuelEvidenceDeviceTest {
             if (call.field("p_accept") == "true" && book.acceptedAt == null) book.acceptedAt = book.nowMs()
             200 to book.state()
         }
-        "hill_duel_report" -> {
+        "hill_duel_report" -> synchronized(book) {
             book.reports += 1
             val seq = call.field("p_seq")?.toLongOrNull() ?: 0
-            if (seq > book.meSeq) {
+            val dist = call.field("p_dist_m")?.toLongOrNull() ?: book.meDist
+            // 계약 §4.5 단조: 늦은 seq · seq 는 앞섰는데 거리가 줄었다(같은 기기) → stale — 안 적는다(서버 hill_duel_report ⑧).
+            val stale = seq <= book.meSeq || dist < book.meDist
+            book.reportLog += Book.Report(seq, dist, stale)
+            if (stale) {
+                book.staleReports += 1
+                200 to book.state("stale")
+            } else {
                 book.meSeq = seq
-                book.meDist = call.field("p_dist_m")?.toLongOrNull() ?: book.meDist
+                book.meDist = dist
+                200 to book.state()
             }
-            200 to book.state()
         }
         "hill_duel_state" -> {
             book.states += 1
@@ -177,6 +192,7 @@ class HillDuelEvidenceDeviceTest {
         compose.waitForIdle()
         SystemClock.sleep(800)
         compose.waitForIdle()
+        assertTrue("로비(판 없음)인데 탭 막대가 없다", exists(ShellTabTags.BAR))
         shot("lobby")
 
         // 수락 → 3-2-1. 판 화면은 프레임 고리가 돌아 쉬지 않는다 — 시험 시계를 손으로 민다.
@@ -219,6 +235,8 @@ class HillDuelEvidenceDeviceTest {
             assertFalse("프레임이 0.2초마다 오는데 끊김으로 본다", hill.snapshot(hill.uptime()).ghostStale)
         }
         assertTrue("보고가 안 나갔다", book.reports >= 2)
+        assertEquals("평소 보고가 stale 로 버려졌다", 0, book.staleReports)
+        assertFalse("판 중인데 탭 막대가 보인다(iOS 판 화면은 숨긴다)", exists(ShellTabTags.BAR))
         shot("playing")
 
         // 유령 끊김: 다시 2초 먹이며 상대를 0.5초 → 1.5초 앞으로 벌린 뒤(멈춘 유령이 내 차 앞에 남게) 프레임을 끊는다 → 1초 넘으면 흐린 유령 + '연결 확인 중'.
@@ -242,6 +260,7 @@ class HillDuelEvidenceDeviceTest {
             assertFalse("결과에 페달이 밟힌 채 남았다", hill.gasHeld || hill.brakeHeld || game.gasHeld)
         }
         assertTrue(hasText(HillDuelNoticeText.won))
+        assertFalse("결과 카드 밑에 탭 막대가 보인다", exists(ShellTabTags.BAR))
         shot("result")
     }
 

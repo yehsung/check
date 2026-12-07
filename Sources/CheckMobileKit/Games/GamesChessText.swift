@@ -116,6 +116,8 @@ package enum ChessPhoneText {
     ///   말할 수 있는 까닭도 하나다 — 그때 축 하나가 사라지지 않게 하는 자리가 여기다.
     package static func opponentRow(for user: ChessUser) -> OpponentRow {
         let work = user.isWorking ? working : notWorking
+        // 〔GGL §6-1〕 그룹이 막은 사람이 먼저다(그 그룹에 있는 동안 늘 간다 — 이름 · 까닭은 말하지 않는다).
+        if user.gameBlocked { return OpponentRow(subtitle: work, buttonTitle: GameBlockText.lobbyUserBlocked) }
         // 옛 버전이 먼저다: 상대가 앱을 올릴 때까지 신청이 서버에서 거절되는, 가장 오래 가는 막힘이다
         // (`capable` 이 nil 로 와도 false 다 — 모르는 상대는 불가로 그린다).
         if !user.isCapable {

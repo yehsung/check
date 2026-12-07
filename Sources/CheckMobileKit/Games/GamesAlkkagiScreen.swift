@@ -185,6 +185,7 @@ struct GamesAlkkagiScreen: View {
                     .fixedSize()
                     .accessibilityLabel(Text("\(user.displayName)님에게 \(AlkkagiPhoneText.title) \(AlkkagiPhoneText.challenge)"))
                 }
+                .opacity(user.isGameBlocked ? 0.55 : 1)   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게
             }
         }
     }

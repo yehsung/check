@@ -198,6 +198,7 @@ package enum AlkkagiPhoneText {
 
     /// 로비 상대 줄의 아래 줄 · 단추가 설 수 있는가(맥 `AlkkagiOpponentRow.statusLine` 과 같은 서열).
     package static func userStatus(_ user: AlkkagiLobbyUser) -> (subtitle: String, canChallenge: Bool) {
+        if user.isGameBlocked { return (GameBlockText.lobbyUserBlocked, false) }   // 〔GGL §6-1〕 맨 앞
         if !user.isCapable { return (needsUpdate, false) }
         if user.inMatch { return (inMatch, false) }
         if user.isFocused { return (focused, false) }

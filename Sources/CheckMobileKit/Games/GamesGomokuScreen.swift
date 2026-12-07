@@ -394,6 +394,7 @@ private struct GamesGomokuOpponentRow: View {
                 challengeButton
             }
         }
+        .opacity(user.gameBlocked ? 0.55 : 1)   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게
     }
 
     private var avatar: some View {

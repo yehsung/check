@@ -345,7 +345,9 @@ struct GamesMahjongUserRow: View {
 
     var body: some View {
         let mahjong = store.mahjong
-        let locked = user.inMatch == true || user.capable == false || user.focusMode == true
+        // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 칩 하나('이 게임 못 함') + 자물쇠 단추 · 줄째 흐리게.
+        let gameBlocked = user.gameBlocked == true
+        let locked = user.inMatch == true || user.capable == false || user.focusMode == true || gameBlocked
         let id = user.id.uuidString.lowercased()
         let isMember = (mahjong.match?.members?.contains { $0.user?.id?.lowercased() == id } ?? false)
             || (mahjong.lobbyRoom?.seats?.contains { $0.user?.id?.lowercased() == id } ?? false)
@@ -357,10 +359,14 @@ struct GamesMahjongUserRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 PersonName(user.displayName ?? "?")
                 HStack(spacing: 4) {
-                    if user.inMatch == true { GamesMahjongChip(text: GamesMahjongText.inMatchChip, tint: MobileTheme.pending) }
-                    if user.capable == false { GamesMahjongChip(text: GamesMahjongText.outdatedChip, tint: MobileTheme.danger) }
-                    if user.focusMode == true { GamesMahjongChip(text: GamesMahjongText.focusChip, tint: MobileTheme.label2) }
-                    if user.isWorking == true, !locked { GamesMahjongChip(text: GamesMahjongText.workingChip, tint: MobileTheme.working) }
+                    if gameBlocked {
+                        GamesMahjongChip(text: GameBlockText.lobbyUserBlocked, tint: MobileTheme.label2)
+                    } else {
+                        if user.inMatch == true { GamesMahjongChip(text: GamesMahjongText.inMatchChip, tint: MobileTheme.pending) }
+                        if user.capable == false { GamesMahjongChip(text: GamesMahjongText.outdatedChip, tint: MobileTheme.danger) }
+                        if user.focusMode == true { GamesMahjongChip(text: GamesMahjongText.focusChip, tint: MobileTheme.label2) }
+                        if user.isWorking == true, !locked { GamesMahjongChip(text: GamesMahjongText.workingChip, tint: MobileTheme.working) }
+                    }
                 }
             }
             .accessibilityElement(children: .combine)
@@ -381,6 +387,7 @@ struct GamesMahjongUserRow: View {
                 .accessibilityLabel(Text(locked ? GamesMahjongText.lockedLabel : GamesMahjongText.invite))
             }
         }
+        .opacity(user.gameBlocked == true ? 0.55 : 1)   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게
     }
 }
 

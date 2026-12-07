@@ -144,6 +144,8 @@ package enum TetrisPhoneText {
     ///   갈리면 눌리는 버튼이 서버 거절을 받거나, 신청할 수 있는 사람에게 회색 알약이 선다.
     package static func opponentRow(for user: TetrisDuelUser) -> OpponentRow {
         let work = user.isWorking ? working : notWorking
+        // 〔GGL §6-1〕 그룹이 막은 사람이 먼저다(코어 `canBeChallenged` 도 뺀다 — 같은 집합).
+        if user.gameBlocked { return OpponentRow(subtitle: work, buttonTitle: GameBlockText.lobbyUserBlocked) }
         var tail: [String] = []
         let button: String
         if !user.isCapable {

@@ -99,6 +99,7 @@ package enum CrossyDuelPhoneText {
 
     /// 로비 상대 줄의 아래 줄 · 단추 글자.
     package static func userStatus(_ user: CrossyDuelUser) -> (subtitle: String, canChallenge: Bool) {
+        if user.gameBlocked { return (GameBlockText.lobbyUserBlocked, false) }   // 〔GGL §6-1〕 맨 앞
         if !user.isCapable { return (needsUpdate, false) }
         if user.inMatch { return (inMatch, false) }
         if user.isFocused { return (focused, false) }

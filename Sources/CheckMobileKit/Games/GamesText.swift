@@ -431,6 +431,8 @@ package enum GomokuPhoneText {
 
     /// 상대 행 부제(칩 대신 회색 글 — 시안 B 08). 대국 중이면 누구와 두는지(로비의 대결 중 목록에서 찾는다).
     package static func opponentStatus(for user: GomokuUser, liveMatches: [GomokuLiveMatch]) -> String {
+        // 〔GGL §6-1〕 그룹이 막은 사람이 먼저다(그 그룹에 있는 동안 늘 간다 — 이름 · 까닭은 말하지 않는다).
+        if user.gameBlocked { return GameBlockText.lobbyUserBlocked }
         if user.inMatch {
             let partner = liveMatches.first { $0.a.id == user.id || $0.b.id == user.id }
                 .map { $0.a.id == user.id ? $0.b.displayName : $0.a.displayName }

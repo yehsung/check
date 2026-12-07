@@ -1927,6 +1927,7 @@ package enum GamesChessChallengeGate {
     package static func isEnabled(user: ChessUser, store: ChessStore, blockedBy other: GamesBusyGame?) -> Bool {
         other == nil
             && user.isCapable
+            && !user.gameBlocked
             && !user.inMatch
             && store.outgoing == nil
             // ★ `match == nil` 이 **로봇 판까지** 막는 자리다(`GamesStore.hasLiveChessRobotGame` 머리말) —

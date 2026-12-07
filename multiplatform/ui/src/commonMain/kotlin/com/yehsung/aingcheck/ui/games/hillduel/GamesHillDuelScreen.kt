@@ -119,6 +119,7 @@ import com.yehsung.aingcheck.ui.games.minigame.kit.SectionTrailing
 import com.yehsung.aingcheck.ui.games.minigame.kit.TNUM
 import com.yehsung.aingcheck.ui.games.minigame.kit.rowSubtitleStyle
 import com.yehsung.aingcheck.ui.games.minigame.kit.rowTitleStyle
+import com.yehsung.aingcheck.ui.screens.session.kit.noticeLineBreak
 import com.yehsung.aingcheck.ui.screens.session.kit.rememberCharacterFace
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
@@ -836,8 +837,9 @@ internal fun HillDuelResultCard(duel: HillDuelStore, shot: HillDuelSnapshot, den
             match?.endReason?.let { reason ->
                 val line = HillDuelNoticeText.reasonText(reason, won)
                 if (line.isNotEmpty()) {
+                    // 한글 어절 사이에서만 꺾는다(아이폰 결과 카드와 같게 — 안드로이드 기본은 '…간 쪽이 이' / '겨요'처럼 어절 가운데서도 꺾었다 · 12-07 검토).
                     Text(
-                        line, style = TextStyle(fontSize = if (full) 14.sp else 12.sp), color = HillDuelPalette.secondary, textAlign = TextAlign.Center,
+                        line, style = TextStyle(fontSize = if (full) 14.sp else 12.sp).noticeLineBreak(), color = HillDuelPalette.secondary, textAlign = TextAlign.Center,
                         maxLines = if (full) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
                     )
                 }

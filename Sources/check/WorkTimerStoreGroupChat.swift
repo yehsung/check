@@ -34,6 +34,10 @@ final class GroupChatState {
     var loaded = false
     var loadFailed = false
     var loadingOlder = false
+    /// 지난 글 한 쪽을 못 받았다(2026-12-05 — 단추가 없어져 실패를 [다시 시도] 줄로 보인다). 다시 받기를 시작하면 내린다.
+    var olderFailed = false
+    /// 지난 글을 붙인 직후 위에 맞출 글(붙기 전 맨 위 글 — 안 맞추면 맨 위에 그대로 남아 읽던 자리를 잃는다). `serial` 이 바뀔 때만 뷰가 움직인다.
+    var olderAnchor: GroupChatOlderAnchor?
     /// 작성 칸.
     var draft = ""
     var sending = false
@@ -81,6 +85,12 @@ final class GroupChatState {
     var photoSendClosed = false
     /// 사진 줄이기 작업의 순번(취소 · 다른 사진 고르기가 앞 작업의 결과를 버린다).
     @ObservationIgnored var photoPrepareToken = 0
+    // ── 아잉이 이모티콘(12-01 대표 #d_BsLT4asPOLPq "그리고 나머지도 빨리 다 넣어") — 흐름은 `WorkTimerStoreGroupChatStickers.swift` ──
+    /// 이모티콘 여섯 칸이 글 목록 자리에 펼쳐져 있는가(1:1 과 같은 그리드). 방을 닫거나 바꾸면 접는다.
+    var stickerGridOpen = false
+    /// 콕 찌르기 목록의 '그룹 대화방' 줄로 연 방인가(12-01) — [뒤로]가 그 목록으로 돌아간다(`backFromGroupPanel`). 그룹 화면을 닫으면 내린다.
+    @ObservationIgnored var returnsToPoke = false
+
     /// 이 맥이 보낸 글 id — 새 글 말풍선이 '마지막 글이 내 글'을 가른다(그때는 보낸 사람 이름을 쓰지 않는다).
     @ObservationIgnored var sentMessageIDs: Set<Int64> = []
 
@@ -110,6 +120,8 @@ final class GroupChatState {
         loaded = false
         loadFailed = false
         loadingOlder = false
+        olderFailed = false
+        olderAnchor = nil
         notice = nil
         sending = false
         generation += 1
@@ -118,6 +130,7 @@ final class GroupChatState {
         if photoDraft != nil { photoDraft = nil }
         if photoPreparing { photoPreparing = false }
         if photoViewer != nil { photoViewer = nil }
+        if stickerGridOpen { stickerGridOpen = false }
     }
 
     /// 로그아웃 — 계정의 것을 모두 지운다.
@@ -144,7 +157,14 @@ final class GroupChatState {
         bubbleBase = [:]
         serverQuietHours = false
         serverMutedTeamIDs = []
+        returnsToPoke = false
     }
+}
+
+/// 지난 글을 붙인 직후 위에 맞출 글(1:1 `MessageOlderScrollAnchor` 의 대화방 짝).
+struct GroupChatOlderAnchor: Equatable, Sendable {
+    let serial: Int
+    let messageID: Int64
 }
 
 // MARK: - 규칙 · 문구(순수 — 시험이 직접 묻는다)
@@ -195,7 +215,9 @@ enum GroupChatCopy {
     static let empty = "아직 글이 없어요. 먼저 인사해 보세요"
     static let placeholder = "그룹에 할 말"
     static let send = "보내기"
-    static let older = "이전 글 더 보기"
+    /// 맨 위 지난 글 줄(2026-12-05 — 단추 없이 위로 올리면 저절로 받는다).
+    static let olderLoading = "이전 글을 불러오는 중…"
+    static let olderFailed = "이전 글을 못 불러왔어요 · 다시 시도"
     static let loading = "불러오는 중…"
     static let failed = "글을 불러오지 못했어요"
     static let retry = "다시 시도"
@@ -254,6 +276,11 @@ extension WorkTimerStore {
     func groupChatSenderName(_ message: GroupChatMessage) -> String {
         if message.fromDeleted == true { return GroupChatCopy.deletedSender }
         return message.from?.displayName ?? GroupChatCopy.unknownSender
+    }
+
+    /// 글마다 사진 · 별명 · 시각을 붙일지(공용 `GroupChatRuns` — 아이폰과 같은 규칙). 내 글 판정은 `isMyGroupChatMessage` 와 같은 id 를 본다.
+    func groupChatRunMarks(_ messages: [GroupChatMessage]) -> [GroupChatRunMark] {
+        GroupChatRuns.marks(messages, myUserID: session?.userID)
     }
 
     func isMyGroupChatMessage(_ message: GroupChatMessage) -> Bool {
@@ -323,13 +350,15 @@ extension WorkTimerStore {
         }
     }
 
-    /// [이전 글 더 보기].
+    /// 지난 글 한 쪽(50개). 2026-12-05(#d_omR2QnNVqnc0) 단추가 없어졌다 — 위로 올려 맨 위에 닿거나 · 글이 틀에 다 들어가 올릴 수 없거나 ·
+    /// [다시 시도] 줄을 누르면 대화방 뷰가 부른다(`ChatOlderAutoLoad`). 붙은 글이 있으면 붙기 전 맨 위 글을 위에 맞추라고 알린다(`olderAnchor`).
     func loadOlderGroupChat() async {
         guard showsGroupChat, let teamID = groupChat.teamID, teamID == currentTeamID, !groupChat.loadingOlder else { return }
         guard let before = groupChat.olderCursor?.int64 ?? groupChat.messages.first?.messageId, groupChat.olderCursor != nil else { return }
         let generation = groupChat.generation
         let sessionGen = sessionGeneration
         groupChat.loadingOlder = true
+        if groupChat.olderFailed { groupChat.olderFailed = false }
         defer { if generation == groupChat.generation { groupChat.loadingOlder = false } }
         do {
             let page = try await withSessionRetry { activeSession in
@@ -337,11 +366,22 @@ extension WorkTimerStore {
                                                      limit: GroupChatRules.pageSize)
             }
             guard sessionGen == sessionGeneration, generation == groupChat.generation else { return }
-            guard let page, (page.status ?? .ok) == .ok else { return }
+            guard let page, (page.status ?? .ok) == .ok else {
+                groupChat.olderFailed = true
+                return
+            }
+            // 붙인 뒤 위에 맞출 글 — 붙이기 **직전** 화면 맨 위의 글(그 사이 아래에 새 글이 붙었어도 맨 위는 그대로다).
+            let anchorID = groupChat.messages.first?.messageId
+            let countBefore = groupChat.messages.count
             groupChat.messages = GroupChatRules.merged(groupChat.messages, page.items ?? [])
             groupChat.olderCursor = page.next
+            if groupChat.messages.count > countBefore, let anchorID {
+                groupChat.olderAnchor = GroupChatOlderAnchor(serial: (groupChat.olderAnchor?.serial ?? 0) + 1, messageID: anchorID)
+            }
         } catch {
-            return
+            guard sessionGen == sessionGeneration, generation == groupChat.generation else { return }
+            if case .cancelled = classifyAuthError(error) { return }
+            groupChat.olderFailed = true
         }
     }
 
@@ -360,13 +400,21 @@ extension WorkTimerStore {
     /// [보내기]. 같은 글을 다시 보내면(실패 뒤 재시도) 같은 글 id 를 싣는다 — 서버가 두 번 올리지 않는다.
     @discardableResult
     func sendGroupChatDraft() async -> Bool {
-        guard showsGroupChat, let teamID = currentTeamID, !groupChat.sending else { return false }
+        guard showsGroupChat, currentTeamID != nil, !groupChat.sending else { return false }
         let body = GroupChatRules.trimmed(groupChat.draft)
         guard !body.isEmpty else { return false }
         guard GroupChatRules.length(body) <= GroupChatRules.maxLength else {
             groupChat.notice = GroupChatRules.sendMessage(.tooLong)
             return false
         }
+        return await sendGroupChatBody(body, clearsDraft: true)
+    }
+
+    /// 글 한 개를 보내는 문 하나(작성 칸의 글 · 아잉이 이모티콘 토큰). `clearsDraft` 면 보낸 뒤 작성 칸이 아직 그 글일 때 비운다
+    /// (이모티콘은 작성 칸을 건드리지 않는다 — 쓰던 글이 그대로 남는다).
+    @discardableResult
+    func sendGroupChatBody(_ body: String, clearsDraft: Bool) async -> Bool {
+        guard showsGroupChat, let teamID = currentTeamID, !groupChat.sending, !body.isEmpty else { return false }
         let clientID: String
         if groupChat.pendingBody == body, let pending = groupChat.pendingClientMessageID {
             clientID = pending
@@ -400,7 +448,7 @@ extension WorkTimerStore {
                 return false
             }
             if let id = response.messageId { groupChat.sentMessageIDs.insert(id) }
-            if GroupChatRules.trimmed(groupChat.draft) == body { groupChat.draft = "" }
+            if clearsDraft, GroupChatRules.trimmed(groupChat.draft) == body { groupChat.draft = "" }
             if groupChat.teamID == teamID { await loadGroupChat() }
             return true
         } catch {

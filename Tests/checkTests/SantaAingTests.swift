@@ -4,7 +4,7 @@ import Testing
 @testable import check
 @testable import CheckCore
 
-// 산타 아잉이(크리스마스 기간 선물 — 대표 #d_3VZdglOgRABx "산타아잉이는 그냥 주고, 루돌프 아잉이는 따로 이벤트를 기획하자").
+// 산타 아잉이(크리스마스 기간 선물 — 대표 #d_3VZdglOgRABx: 산타 아잉이는 그냥 주고, 순록 아잉이는 따로 이벤트를 기획한다).
 //  ① 코어: 내장 열셋째 · 마감 .santa · 선물 전용(종류 santa — 빼빼로와 같은 기간 선물) · 능력 번호 11 은 지역 두 센터까지 다 그리고 산타도 그릴
 //     때만(판정 자리는 `ShopWire.protocolVersion` 하나) · 팔 접기 · 셰이더 글자 · 장식 조각 · 장식 굽기.
 //  ② 선물 전선: 'santa' 해석(서비스 디코더 = snake → camel) · 번호 10 이하 빌드엔 섞여 와도 안 띄움 · 수령 needs_update(min 11) · 문구(대표 C).
@@ -22,10 +22,11 @@ import Testing
         SantaAingArt.requiredResourceNames(for: .mac).allSatisfy(V0354CoreArtBaseline.macResourceExists)
     }
 
-    @Test("카탈로그: 산타 아잉이는 내장 열셋째(맨 끝) · 마감 .santa · 선물 전용(종류 santa) · 희귀 · 뽑기 · 조각 · 미션 · 지역 아님")
+    @Test("카탈로그: 산타 아잉이는 내장 열셋째 · 마감 .santa · 선물 전용(종류 santa) · 희귀 · 뽑기 · 조각 · 미션 · 지역 아님")
     func catalog() {
-        #expect(CharacterCatalog.builtIns.last?.id == "aing_santa")
-        #expect(CharacterCatalog.builtIns.count == 13)
+        // 순록 아잉이(근무 미션 보상)가 열넷째로 뒤에 붙었다 — 산타의 자리(열셋째)는 그대로다.
+        #expect(CharacterCatalog.builtIns.map(\.id).firstIndex(of: "aing_santa") == 12)
+        #expect(CharacterCatalog.builtIns.count == 14)
         #expect(CharacterCatalog.santaAingID == "aing_santa" && SantaAingArt.characterID == "aing_santa")
         #expect(CharacterCatalog.builtInSantaAing.displayName == "산타 아잉이" && SantaAingArt.displayName == "산타 아잉이")
         #expect(CharacterCatalog.builtInSantaAing.kind == .scene3D)
@@ -33,7 +34,7 @@ import Testing
         #expect(CharacterManifest.Finish(characterID: "aing_santa") == .santa)
         #expect(!CharacterManifest.Finish.santa.isRare && !CharacterManifest.Finish.santa.isCake)
         #expect(CharacterCatalog.isSantaAing("aing_santa"))
-        for near in ["aing_santa ", "AING_SANTA", "santa", "aing_rudolph", "", nil] as [String?] {
+        for near in ["aing_santa ", "AING_SANTA", "santa", "aing_reindeer", "", nil] as [String?] {
             #expect(!CharacterCatalog.isSantaAing(near), "\(String(describing: near))")
         }
         #expect(CharacterCatalog.isGiftOnlyBuiltIn("aing_santa"))
@@ -48,8 +49,9 @@ import Testing
                      CharacterCatalog.regionGiftBuiltInIDs, CharacterCatalog.gachaOnlyBuiltInIDs, CharacterCatalog.shopBuiltInIDs] {
             #expect(!list.contains("aing_santa"), "\(list)")
         }
-        // 루돌프(순록 아잉이)는 이 일에 없다(대표 — 따로 기획).
-        #expect(!CharacterCatalog.builtIns.map(\.id).contains { $0.contains("rudolph") || $0.contains("reindeer") })
+        // 순록 아잉이는 따로 기획한 이벤트 보상이다(대표 #d_NIXcpCrxw7xF) — 크리스마스 선물 뜻 자리 · 선물 종류에 섞이지 않는다.
+        #expect(!CharacterCatalog.santaGiftBuiltInIDs.contains(CharacterCatalog.reindeerAingID)
+                && CharacterCatalog.giftKind(ofBuiltIn: CharacterCatalog.reindeerAingID) == nil)
         // 상점 줄: 선물 전용 — 못 산다 · 뽑기 전용 아님(서버는 not_for_sale 갈래로 gacha_only 도 싣는다).
         let row = ShopCharacterRow(id: "aing_santa", price: 2007, owned: false, gachaOnly: true, giftOnly: true)
         #expect(row.isGiftOnly && !row.isPurchasable && !row.isGachaOnly)
@@ -196,7 +198,7 @@ import Testing
     @Test("종류: 'santa' 원문 정확히 · 내장 = 산타 하나 · 문턱 11 · 초대장 화면 · 다시 열기 기호 · 문구 묶음은 다른 종류와 다르다")
     func kind() {
         #expect(CharacterGiftKind(wireValue: "santa") == .santa && CharacterGiftKind.santa.wireValue == "santa")
-        for odd in ["Santa", " santa", "santa ", "christmas", "rudolph", "산타", "", nil] as [String?] {
+        for odd in ["Santa", " santa", "santa ", "christmas", "reindeer", "산타", "", nil] as [String?] {
             #expect(CharacterGiftKind(wireValue: odd) == nil, "\(String(describing: odd))")
         }
         #expect(CharacterGiftKind.santa.builtInIDs == ["aing_santa"])
@@ -399,15 +401,16 @@ import Testing
         #expect(scene.rootNode.childNode(withName: SantaAingFinish.decorNodeName, recursively: true) == nil)
     }
 
-    @Test("그릴 수 있다: 번들 그대로 산타가 든다 → 능력 번호 11 · 산타가 빠지면 10 · 초상 URL · 192²")
+    @Test("그릴 수 있다: 번들 그대로 산타가 든다 → 능력 번호 11 이상(순록까지 12) · 산타가 빠지면 10 · 초상 URL · 192²")
     func drawable() throws {
         let drawable = CheckMascotAssets.drawableCharacterIDs()
         #expect(drawable.contains(CharacterCatalog.santaAingID), "\(drawable)")
         #expect(SantaAingFinish.isDrawable())
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == ShopWire.santaProtocol)
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.santaProtocol)
+        // 번호는 누적 — 순록 아잉이까지 실린 번들은 12(ReindeerAingMac3DTests). 산타 몫은 '11 이상'.
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) >= ShopWire.santaProtocol)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) >= ShopWire.santaProtocol)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable.filter { $0 != CharacterCatalog.santaAingID }) == ShopWire.regionProtocol)
-        #expect(V0317ShopTests.plainStore().shopProtocolVersion == ShopWire.santaProtocol, "맥 상점 · 선물 조회가 11 을 싣는다")
+        #expect(V0317ShopTests.plainStore().shopProtocolVersion >= ShopWire.santaProtocol, "맥 상점 · 선물 조회가 11 이상을 싣는다")
         #expect(CheckMascotAssets.catalog.portraitURL(for: CharacterCatalog.santaAingID, mood: .neutral)?.lastPathComponent == "aing_santa-neutral.png")
         #expect(CheckMascotAssets.catalog.portraitURL(for: CharacterCatalog.santaAingID, mood: .negative)?.lastPathComponent == "aing_santa-negative.png")
         #expect(CheckMascotAssets.image(for: .neutral, characterID: CharacterCatalog.santaAingID)?.size.width == 192)

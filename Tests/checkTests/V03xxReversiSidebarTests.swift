@@ -42,7 +42,9 @@ private enum RSB {
             layout.sidebarGroupTitleHeight + layout.sidebarGroupTitleSpacing
                 + CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * spacing
         }
-        return group(MiniGameKind.macCases.count) + layout.sidebarGroupSpacing + group(duelRows)
+        // 혼자 하기 묶음은 2026-12-07(아잉 탱크 · 다섯째)부터 두 칸 격자라 **격자 줄 수**(넷 — 여덟 칸 자리)만큼 선다.
+        // 게임 수(다섯)로 세면 혼자 하기가 한 줄 늘어난 셈이 돼 이 기준선이 뜻(같이 하기 줄 수만 바꿔 본 높이)을 잃는다.
+        return group(layout.sidebarSoloGridRows) + layout.sidebarGroupSpacing + group(duelRows)
     }
 
     /// 같이 하기 i 번째 줄의 아이콘 타일 사각형(창 좌표, pt). `scrolled` 만큼 위로 굴린 자리.

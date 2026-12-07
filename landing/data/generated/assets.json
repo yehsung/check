@@ -90,10 +90,10 @@
     "bytes": 30102
   },
   "ios/rankings-league": {
-    "src": "/assets/ios/rankings-league.webp?v=8441e92c",
+    "src": "/assets/ios/rankings-league.webp?v=56e91437",
     "w": 600,
     "h": 1304,
-    "bytes": 34654
+    "bytes": 38430
   },
   "ios/widget-limits-medium": {
     "src": "/assets/ios/widget-limits-medium.webp?v=c7335ec6",
@@ -240,10 +240,10 @@
     "bytes": 17878
   },
   "ui/insights-popover": {
-    "src": "/assets/ui/insights-popover.webp?v=ae551410",
+    "src": "/assets/ui/insights-popover.webp?v=4ccf51f2",
     "w": 828,
     "h": 1390,
-    "bytes": 46496
+    "bytes": 50496
   },
   "ui/league-slice": {
     "src": "/assets/ui/league-slice.webp?v=a7311e4c",
@@ -336,10 +336,10 @@
     "bytes": 28486
   },
   "ui/message-read": {
-    "src": "/assets/ui/message-read.webp?v=23acbb67",
+    "src": "/assets/ui/message-read.webp?v=393206de",
     "w": 828,
     "h": 1206,
-    "bytes": 37126
+    "bytes": 41210
   },
   "ui/message-unread-panel": {
     "src": "/assets/ui/message-unread-panel.webp?v=4aef0f92",
@@ -348,10 +348,10 @@
     "bytes": 28576
   },
   "ui/message-unread": {
-    "src": "/assets/ui/message-unread.webp?v=83431fe4",
+    "src": "/assets/ui/message-unread.webp?v=022baa18",
     "w": 828,
     "h": 1206,
-    "bytes": 37198
+    "bytes": 41298
   },
   "ui/minigame": {
     "src": "/assets/ui/minigame.webp?v=96957e25",
@@ -408,10 +408,10 @@
     "bytes": 39866
   },
   "ui/popover-on": {
-    "src": "/assets/ui/popover-on.webp?v=4336649f",
+    "src": "/assets/ui/popover-on.webp?v=a9a3de6d",
     "w": 828,
-    "h": 1306,
-    "bytes": 41054
+    "h": 1242,
+    "bytes": 40884
   },
   "ui/popover-tick-strip": {
     "src": "/assets/ui/popover-tick-strip.webp?v=ecde05cd",
@@ -420,10 +420,10 @@
     "bytes": 91398
   },
   "ui/popover-working": {
-    "src": "/assets/ui/popover-working.webp?v=ec08003f",
+    "src": "/assets/ui/popover-working.webp?v=632cf141",
     "w": 828,
-    "h": 1306,
-    "bytes": 41442
+    "h": 1242,
+    "bytes": 40774
   },
   "ui/tetris-duel": {
     "src": "/assets/ui/tetris-duel.webp?v=491c065e",
@@ -450,10 +450,10 @@
     "bytes": 43688
   },
   "ui/token-month": {
-    "src": "/assets/ui/token-month.webp?v=dff72885",
+    "src": "/assets/ui/token-month.webp?v=9444ecf3",
     "w": 828,
-    "h": 1364,
-    "bytes": 49270
+    "h": 1296,
+    "bytes": 48884
   },
   "ui/token-slice": {
     "src": "/assets/ui/token-slice.webp?v=5c49e8bc",

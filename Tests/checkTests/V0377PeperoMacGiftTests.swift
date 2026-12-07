@@ -135,9 +135,12 @@ private func ppDrawable(_ protocolVersion: Int) -> [String] {
     let base = WorkTimerStore.bundledDrawableCharacterIDs.filter {
         !ShopWire.peperoCharacterIDs.contains($0) && !ShopWire.isulCharacterIDs.contains($0) && !ShopWire.hwooCharacterIDs.contains($0) && !ShopWire.rubyCharacterIDs.contains($0)
             && !ShopWire.devCharacterIDs.contains($0) && !ShopWire.regionCharacterIDs.contains($0) && !ShopWire.santaCharacterIDs.contains($0)
+            && !ShopWire.reindeerCharacterIDs.contains($0)
     }
     switch protocolVersion {
-    case ShopWire.santaProtocol...: return base + ShopWire.isulCharacterIDs + ShopWire.peperoCharacterIDs + ShopWire.hwooCharacterIDs + ShopWire.rubyCharacterIDs
+    case ShopWire.reindeerProtocol...: return base + ShopWire.isulCharacterIDs + ShopWire.peperoCharacterIDs + ShopWire.hwooCharacterIDs + ShopWire.rubyCharacterIDs
+            + ShopWire.devCharacterIDs + ShopWire.regionCharacterIDs + ShopWire.santaCharacterIDs + ShopWire.reindeerCharacterIDs
+    case ShopWire.santaProtocol: return base + ShopWire.isulCharacterIDs + ShopWire.peperoCharacterIDs + ShopWire.hwooCharacterIDs + ShopWire.rubyCharacterIDs
             + ShopWire.devCharacterIDs + ShopWire.regionCharacterIDs + ShopWire.santaCharacterIDs
     case ShopWire.regionProtocol: return base + ShopWire.isulCharacterIDs + ShopWire.peperoCharacterIDs + ShopWire.hwooCharacterIDs + ShopWire.rubyCharacterIDs
             + ShopWire.devCharacterIDs + ShopWire.regionCharacterIDs

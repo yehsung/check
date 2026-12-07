@@ -54,6 +54,10 @@ import Testing
             // 어떤 플레이든 1.33배 여유다(맥 `V0367CrossyTests` 의 엔진 시험이 그 하한을 값으로 못 박는다).
             // 위 셋은 점수와 시간의 관계가 비선형이라 시뮬이 필요했다.
             return ((0.09 * Double(max(score, 0))) * 10_000).rounded() / 10_000
+        case .tank:
+            // 아잉 탱크(설계서 SPEC-v0.1 §8.2 · 서버 초안): 깬 판 수(점수 ÷ 100000) × 1.9초. 폰엔 아직 없는 게임이라
+            // (`phoneCases` 밖) 이 갈래는 쓰이지 않는다 — switch 가 빠짐없게만.
+            return ((1.9 * Double(max(score, 0) / 100_000)) * 10_000).rounded() / 10_000
         }
     }
 

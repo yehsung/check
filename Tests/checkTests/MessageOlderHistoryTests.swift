@@ -176,7 +176,7 @@ func 이전대화_요청은_네_키를_null까지_싣고_다음_커서는_가장
     #expect(store.messageOlderPages[Fx.peerA]?.map(\.id) == (12..<60).map { moID("o", $0) })
     let cursor = try #require(store.messageOlderCursors[Fx.peerA])
     #expect(cursor == MessagePageCursor(epochMicros: MoFx.micros(200_000 - 12 * 60), id: "o012"))
-    #expect(store.messageOlderRowState == .button)
+    #expect(store.messageOlderRowState == .idle)
 
     // 둘째 누름: 그 커서가 **정수 그대로** 실린다(µs 끝자리까지 — 실수를 지나면 잃는다).
     await store.performLoadOlderMessages()
@@ -327,7 +327,7 @@ func 이전대화_이어_묻기는_한_누름에_상한까지만이고_다음_�
     await store.performLoadOlderMessages()
     #expect(moPage(host).count == limit, "한 누름의 이어 묻기가 상한을 지키지 않았다: \(moPage(host).count)")
     #expect(store.messageOlderPages[Fx.peerA] == nil, "머리와 겹친 줄을 지난 쪽에 들였다")
-    #expect(store.messageOlderRowState == .button, "옛 줄을 아직 못 찾았는데 버튼이 내려갔다")
+    #expect(store.messageOlderRowState == .idle, "옛 줄을 아직 못 찾았는데 버튼이 내려갔다")
     #expect(store.messageOlderCursors[Fx.peerA]?.id == moID("h", 300 - limit * 50))
 
     // 다음 누름: 그 커서에서 잇는다(처음부터 다시 묻지 않는다).
@@ -484,7 +484,7 @@ func 이전대화_지난_쪽을_불러와도_읽음_경계는_머리의_마지�
 
 @MainActor
 @Test(.gomokuDefaultsCleanup)
-func 이전대화_서버를_부르는_자리는_버튼_하나다() async {
+func 이전대화_서버를_부르는_자리는_스토어_문_하나다() async {
     let (store, host) = makeMessageReadStore("older-tap-only") { call, _ in
         switch call.rpc {
         case "message_history_with_reads": return Fx.historyReply([MoFx.head("a1", isMine: false, secondsAgo: 600, unread: false)])
@@ -504,7 +504,7 @@ func 이전대화_서버를_부르는_자리는_버튼_하나다() async {
     store.openMessagePanel(peer: Fx.peerA)
     await messageReadWait { messageReadIdle(store) }
     #expect(moPage(host).isEmpty, "패널 열기 · 새로고침이 이전 대화를 물었다(기존 요청 수가 바뀐다)")
-    #expect(store.messageOlderRowState == .button, "모르는 서버인데 버튼이 안 섰다")
+    #expect(store.messageOlderRowState == .idle, "모르는 서버인데 맨 위 줄이 안 섰다")
     #expect(store.messageExpiryNoticeNow == WorkTimerStore.messageExpiryNotice, "성공 전인데 30일이라고 말한다")
 
     store.loadOlderMessages()
@@ -528,7 +528,7 @@ func 이전대화_함수가_없는_서버면_버튼을_내리고_다음_패널_�
     let (store, host) = makeMessageReadStore("older-missing-404")
     store.openMessagePanel(peer: Fx.peerA)
     await messageReadWait { store.messageHistoryLoaded && messageReadIdle(store) }
-    #expect(store.messageOlderRowState == .button)
+    #expect(store.messageOlderRowState == .idle)
 
     store.loadOlderMessages()
     await messageReadWait { store.messageOlderAvailable == false }
@@ -544,7 +544,7 @@ func 이전대화_함수가_없는_서버면_버튼을_내리고_다음_패널_�
     store.closeMessagePanel()
     store.openMessagePanel(peer: Fx.peerA)
     #expect(store.messageOlderAvailable == nil)
-    #expect(store.messageOlderRowState == .button)
+    #expect(store.messageOlderRowState == .idle)
     #expect(moPage(host).count == 1)
     store.loadOlderMessages()
     await messageReadWait { moPage(host).count == 2 && !store.messageOlderLoading }
@@ -1018,9 +1018,9 @@ func 이전대화_빈_대화의_맨_위_줄은_가장_좁은_틀에도_들어간
     let roomy = min(MessagePanelLayout.conversationHeight(extraChromeHeight: 0), MessagePanelLayout.emptyStateHeight)
     #expect(MessagePanelLayout.conversationHeight(extraChromeHeight: 1_000) == narrow)
     let state = MessagePanelEmptyMessage.state(hasPeer: true, loaded: true, failed: false)
-    let full = moIdealHeight(MessagePanelEmptyStack(state: state, olderRow: .button))
-    let noHint = moIdealHeight(MessagePanelEmptyStack(state: state, olderRow: .button, showsHint: false))
-    let compact = moIdealHeight(MessagePanelEmptyStack(state: state, olderRow: .button, showsSymbol: false, showsHint: false))
+    let full = moIdealHeight(MessagePanelEmptyStack(state: state, olderRow: .idle))
+    let noHint = moIdealHeight(MessagePanelEmptyStack(state: state, olderRow: .idle, showsHint: false))
+    let compact = moIdealHeight(MessagePanelEmptyStack(state: state, olderRow: .idle, showsSymbol: false, showsHint: false))
     // 기준선: 그 줄을 얹은 다 차림은 가장 좁은 틀을 넘친다(그래서 차림을 고른다 — 이 시험이 공허하지 않다는 증거).
     #expect(full > narrow, "다 차림 \(full)pt 가 좁은 틀 \(narrow)pt 에 들어간다 — 기준선이 무너졌다")
     // 가장 좁은 틀에도 들어가는 차림이 있다 — ViewThatFits 가 그것을 고른다(넘쳐 머리 구분선 · 입력칸을 덮지 않는다).
@@ -1064,7 +1064,7 @@ func 이전대화_맨_위_줄은_스크롤_안의_첫_줄이고_틀_높이에_�
 }
 
 @Test
-func 이전대화_전선_이름은_코어_한_파일에만_있고_부르는_자리는_버튼_뒤뿐이다() throws {
+func 이전대화_전선_이름은_코어_한_파일에만_있고_부르는_자리는_스토어_문_뒤뿐이다() throws {
     let root = CheckCoreSourceLayout.macDirectory
     let files = try FileManager.default.checkSourcesContentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".swift") }
     var wire: [String] = []
@@ -1084,7 +1084,7 @@ func 이전대화_전선_이름은_코어_한_파일에만_있고_부르는_자�
     #expect(Set(fetchers) == ["MessageHistoryPaging.swift", "WorkTimerStoreMessageOlder.swift", "WorkTimerStoreMessagePhotos.swift"],
             "서비스를 부르는 자리: \(fetchers)")
     #expect(Set(performers) == ["WorkTimerStoreMessageOlder.swift"], "이전 대화 조회를 부르는 자리: \(performers)")
-    #expect(Set(tappers) == ["CheckMessageView.swift", "WorkTimerStoreMessageOlder.swift"], "버튼 문을 부르는 자리: \(tappers)")
+    #expect(Set(tappers) == ["CheckMessageView.swift", "WorkTimerStoreMessageOlder.swift"], "스토어 문을 부르는 자리(대화 화면 — 맨 위에 닿음 · 짧은 대화 · [다시 시도]): \(tappers)")
     // 새 요약(v3) · 대화 목록(message_threads)은 이번 판에 안 쓴다(오케스트레이터: "안 읽음 점과 읽음 처리는 지금처럼").
     let all = files.map(moSource).joined()
     #expect(!all.contains("message_unread_summary_v3") && !all.contains("message_threads"))
@@ -1100,7 +1100,8 @@ func 이전대화_새_문구는_상수에서_나온다() {
     #expect(MessageNoticeText.olderTooltip.contains("\(MessageNoticeText.storeDays)일"))
     #expect(MessageNoticeText.olderButtonTitle == "이전 대화 더 보기")
     #expect(MessageNoticeText.photoFallbackBody == "📷 사진")
-    #expect(MessageOlderRowState.button.isTappable && MessageOlderRowState.failed.isTappable)
+    // 2026-12-05(#d_omR2QnNVqnc0): 단추가 없어졌다 — 누를 수 있는 것은 [다시 시도]뿐이고, 더 있으면 맨 위에 닿을 때 저절로 받는다.
+    #expect(!MessageOlderRowState.idle.isTappable && MessageOlderRowState.failed.isTappable)
     #expect(!MessageOlderRowState.loading.isTappable && !MessageOlderRowState.end.isTappable)
 }
 
@@ -1175,7 +1176,7 @@ func 이전대화_붙인_뒤에도_읽던_자리가_제자리다() throws {
                 peerUserID: Fx.peerA,
                 lastMessageID: entries.last?.id,
                 readReceiptsAvailable: true,
-                olderRow: .button,
+                olderRow: .idle,
                 onLoadOlder: {},
                 olderAnchor: anchor
             )
@@ -1273,10 +1274,16 @@ func 이전대화_화면_스냅숏() throws {
     store.isMessagePanelVisible = true
     store.selectedMessagePeerID = Fx.peerA
 
-    // ① 모르는 서버 — 대화 맨 위에 [이전 대화 더 보기], 안내는 24시간 그대로.
+    // ① 모르는 서버 — 맨 위 줄은 빈자리다(2026-12-05 단추 없음 — 위로 올려 닿으면 저절로 받는다). 안내는 24시간 그대로.
+    let idle = try moMenuBitmap(store)
+    moSaveShot(idle, name: "msg30-1-idle.png")
+    #expect(Double(idle.pixelsHigh) / 2 <= 700, "팝오버 높이 상한을 넘었다")
+    // 맨 위에 닿아 받는 중 — '이전 대화를 불러오는 중…'.
+    store.messageOlderLoading = true
     let withButton = try moMenuBitmap(store)
-    moSaveShot(withButton, name: "msg30-1-button.png")
-    #expect(Double(withButton.pixelsHigh) / 2 <= 700, "팝오버 높이 상한을 넘었다")
+    moSaveShot(withButton, name: "msg30-1-loading.png")
+    #expect(moLooksDifferent(withButton, idle), "받는 중 줄이 그려지지 않았다(빈자리와 같다)")
+    store.messageOlderLoading = false
 
     // 대조: 함수가 없는 서버 — 줄이 없다.
     store.messageOlderAvailable = false
@@ -1301,18 +1308,20 @@ func 이전대화_화면_스냅숏() throws {
     store.messageOlderHasMore[Fx.peerA] = false
     let end = try moMenuBitmap(store)
     moSaveShot(end, name: "msg30-3-end.png")
-    #expect(moLooksDifferent(end, loaded), "끝 줄이 버튼과 같은 그림이다")
+    #expect(moLooksDifferent(end, loaded), "끝 줄이 빈자리와 같은 그림이다")
 
-    // ④ 24시간 안에 말이 없는 상대 — 빈 자리에도 버튼.
+    // ④ 24시간 안에 말이 없는 상대 — 열자마자 받는다(올릴 것이 없다). 받는 중 줄이 빈 자리에 선다.
     store.messageOlderPages = [:]
     store.messageOlderHasMore = [:]
     store.messageOlderAvailable = nil
     store.messageHistory = []
     store.messageHistoryReadSnapshot = MessageHistoryReadSnapshot(serial: 2, serverOrder: [:])
+    store.messageOlderLoading = true
     let empty = try moMenuBitmap(store)
-    moSaveShot(empty, name: "msg30-4-empty-with-button.png")
+    moSaveShot(empty, name: "msg30-4-empty-loading.png")
+    store.messageOlderLoading = false
     store.messageOlderAvailable = false
     let emptyHidden = try moMenuBitmap(store)
-    #expect(moLooksDifferent(empty, emptyHidden), "빈 대화에 [이전 대화 더 보기]가 안 그려졌다")
+    #expect(moLooksDifferent(empty, emptyHidden), "빈 대화에 받는 중 줄이 안 그려졌다")
     #expect(Double(empty.pixelsHigh) / 2 <= 700)
 }

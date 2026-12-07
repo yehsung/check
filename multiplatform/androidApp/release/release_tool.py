@@ -57,6 +57,32 @@ BASH = "/bin/bash"
 SHOWCASE_LITERALS = ("섹션 제목 20 bold", "행 이름 16 semibold · 부제 13", "3단 글자 label3Text — 끝난 할 일", "보조 글자 label2 — 오늘 3시간 12분 근무")
 # 크기 예산 키(androidApp/release/budget.properties — 바이트). 넘으면 verify 빨강.
 BUDGET_KEYS = ("aabMaxBytes", "apkMaxBytes", "fontMaxBytes")
+# AAB 안 코드 지도(R8 mapping) 자리 — 예산 셈에서 빠지는 유일한 항목(기기로 가지 않는다 · 대표 #d_5JD3HtxWKRDU "크기 셈에서 코드 지도를 빼고").
+AAB_CODE_MAP = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map"
+# 출시 판 그림 자리 — 맥 · 아이폰 PNG 가 무손실 WebP 로 실린다(대표 #d_5JD3HtxWKRDU "그림도 화질 그대로 작은 형식으로", build-logic AingcheckWebpArt).
+WEBP_ART_DIRS = ("assets/composeResources/", "assets/aing-bake/halo/")
+
+
+def art_formats(z, base):
+    """그림 자리(WEBP_ART_DIRS — composeResources 는 files/ 아래만)의 (PNG 수, 손실 WebP 수, 무손실 WebP 수)."""
+    png = lossy = lossless = 0
+    for i in z.infolist():
+        n = i.filename
+        if not n.startswith(base):
+            continue
+        rel = n[len(base):]
+        if not (rel.startswith(WEBP_ART_DIRS[1]) or (rel.startswith(WEBP_ART_DIRS[0]) and "/files/" in rel)):
+            continue
+        low = rel.lower()
+        if low.endswith(".png"):
+            png += 1
+        elif low.endswith(".webp"):
+            head = z.read(n)[:16]
+            if head[:4] == b"RIFF" and head[8:12] == b"WEBP" and head[12:16] == b"VP8L":
+                lossless += 1
+            else:
+                lossy += 1
+    return png, lossy, lossless
 # 업로드 키 기본 자리(G §2-3 W6-a 행). 다른 자리·환경 변수 비밀번호는 경고(영수증 warnings).
 KEY_PLACES = ("secrets-dir", "other", "throwaway")
 PASSWORD_SOURCES = ("keychain", "env", "throwaway")
@@ -683,13 +709,26 @@ def cmd_verify(a):
             with zipfile.ZipFile(path) as z:
                 fonts = [i for i in z.infolist() if i.filename.lower().endswith((".otf", ".ttf"))]
                 sizes[label]["fonts"] = {"files": len(fonts), "bytes": sum(i.file_size for i in fonts), "compressed": sum(i.compress_size for i in fonts)}
+                if label == "aab":
+                    # 코드 지도(R8 mapping)는 Play 가 충돌 기록 풀이에만 쓰고 기기로 보내지 않는다 — 예산 셈에서 뺀다(대표 #d_5JD3HtxWKRDU 12-08).
+                    code_map = sum(i.compress_size for i in z.infolist() if i.filename == AAB_CODE_MAP)
+                    sizes[label]["codeMapCompressed"] = code_map
+                    sizes[label]["budgetBytes"] = len(data) - code_map
+    # ⑤-2 그림 형식(판 14 · #d_5JD3HtxWKRDU): 그림 자리에 PNG 가 남거나 손실 WebP 가 있으면 빨강(화질 그대로 = 무손실만).
+    for label, path in (("aab", a.aab), ("apk", a.apk)):
+        if path:
+            with zipfile.ZipFile(path) as z:
+                png, lossy, lossless = art_formats(z, "base/" if label == "aab" else "")
+            check(f"art.{label}.webpLossless", png == 0 and lossy == 0, f"그림 자리 PNG {png} · 손실 WebP {lossy} · 무손실 WebP {lossless}")
     # ⑥ 크기 예산(G §8-14 Pretendard — 넘으면 빨강. 값은 budget.properties, 바꿀 때는 이유를 그 파일에 적는다)
     budget, berr = read_budget(a.budget)
     if budget is None:
         check("budget.file", False, f"크기 예산 파일을 못 읽었다 — {berr}")
     else:
         if "aab" in sizes:
-            check("budget.aabBytes", sizes["aab"]["bytes"] <= budget["aabMaxBytes"], f"AAB {sizes['aab']['bytes']:,}B ≤ {budget['aabMaxBytes']:,}B")
+            ab = sizes["aab"]
+            check("budget.aabBytes", ab["budgetBytes"] <= budget["aabMaxBytes"],
+                  f"AAB 예산 셈 {ab['budgetBytes']:,}B(파일 {ab['bytes']:,}B − 코드 지도 {ab['codeMapCompressed']:,}B) ≤ {budget['aabMaxBytes']:,}B")
         check("budget.apkBytes", sizes["apk"]["bytes"] <= budget["apkMaxBytes"], f"보편 APK {sizes['apk']['bytes']:,}B ≤ {budget['apkMaxBytes']:,}B")
         font_bytes = max(v["fonts"]["bytes"] for v in sizes.values())
         check("budget.fontBytes", font_bytes <= budget["fontMaxBytes"], f"글꼴(.otf·.ttf) {font_bytes:,}B ≤ {budget['fontMaxBytes']:,}B")

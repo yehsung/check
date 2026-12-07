@@ -127,12 +127,17 @@ abstract class AingcheckStageBakeFiles : DefaultTask() {
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
+    /** 〔판 14 · #d_5JD3HtxWKRDU〕 후광 PNG 를 무손실 WebP 로 바꿔 싣는다(출시 판만 — -Paingcheck.webpArt=true). 읽는 쪽 AssetBakeFiles.readHalo 가 .webp 로 넘어간다. */
+    @get:Input
+    abstract val webpHalo: Property<Boolean>
+
     @TaskAction
     fun copy() {
         val root = outputDir.get().asFile.resolve("aing-bake")
         outputDir.get().asFile.deleteRecursively()
         bakeFiles.asFileTree.visit { if (!isDirectory) copyTo(relativePath.getFile(root)) }
         for (f in haloFiles.files) f.copyTo(root.resolve("halo/${f.name}"), overwrite = true)
+        if (webpHalo.get()) logger.lifecycle("aingcheck: 후광 ${AingcheckWebpArt.convertTree(root.resolve("halo"))} 장을 무손실 WebP 로 바꿨다")
     }
 }
 
@@ -147,6 +152,7 @@ val stageBakeAssets = tasks.register<AingcheckStageBakeFiles>("aingcheckStageBak
         haloFiles.from(fileTree(f.parentFile) { include(f.name) })
     }
     outputDir.set(layout.buildDirectory.dir("generated/aingcheck/stageBake/assets"))
+    webpHalo.set(project.aingcheckWebpArt())
 }
 val stageDeviceTestGoldens = tasks.register<AingcheckStageBakeFiles>("aingcheckStageDeviceTestGoldens") {
     description = "기기 시험이 맞댈 맥 골든(무대 리액션 idle · blink · hit · 공개 한 바퀴 commuteStart)과 판정 무리를 가르는 S 칸 표를 시험 APK 자원 폴더로 모은다(W5-c)."
@@ -156,6 +162,7 @@ val stageDeviceTestGoldens = tasks.register<AingcheckStageBakeFiles>("aingcheckS
         },
     )
     outputDir.set(layout.buildDirectory.dir("generated/aingcheck/stageBake/androidTestResources"))
+    webpHalo.set(false)
 }
 androidComponents {
     onVariants { variant ->

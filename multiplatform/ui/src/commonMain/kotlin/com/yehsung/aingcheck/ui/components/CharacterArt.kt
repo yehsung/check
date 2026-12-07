@@ -94,9 +94,9 @@ object CharacterArt {
         override val takesDrinkGift: Boolean get() = this@CharacterArt.takesDrinkGift
     }
 
-    /** 리소스 바이트(없으면 null — 이 빌드에 그림이 빠졌다는 뜻이다). */
+    /** 리소스 바이트(없으면 null — 이 빌드에 그림이 빠졌다는 뜻이다). Android 출시 판은 PNG 가 같은 이름의 무손실 WebP 로 실린다([PackagedArt]). */
     @OptIn(ExperimentalResourceApi::class)
-    suspend fun readBytesOrNull(path: String): ByteArray? = runCatching { Res.readBytes(path) }.getOrNull()
+    suspend fun readBytesOrNull(path: String): ByteArray? = PackagedArt.firstOrNull(path) { p -> runCatching { Res.readBytes(p) }.getOrNull() }
 
     @OptIn(ExperimentalResourceApi::class)
     suspend fun decode(path: String): ImageBitmap? = readBytesOrNull(path)?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() }

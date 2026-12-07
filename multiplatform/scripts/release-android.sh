@@ -305,6 +305,11 @@ cp "$PLAN" "$OUT/plan.json"
 # 비교값(비밀 아님 — 운영 주소·Firebase 앱 id 셋)은 판정이 끝나면 지운다. 값 파일 원본은 exec-gradle 이 읽자마자 지운다.
 "$PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); json.dump({"expect": d["expect"]}, open(sys.argv[2], "w"))' "$VALUES" "$work/expect.json"
 
+# ---- 출시 판 그림은 무손실 WebP(판 14 · 대표 #d_5JD3HtxWKRDU "그림도 화질 그대로 작은 형식으로") — 이 맥의 libwebp 가 있어야 한다.
+for t in cwebp dwebp; do
+  [[ -x "/opt/homebrew/bin/$t" || -x "/usr/local/bin/$t" ]] || die "$t 이 없다 — 출시 판 그림을 무손실 WebP 로 바꾸려면 libwebp 가 필요하다(brew install webp)"
+done
+
 # ---- Gradle(봉인 · --offline · 일회용 데몬). 낡은 산출물을 먼저 지워 이번 빌드 것만 판정한다.
 AAB_SRC="$MP/androidApp/build/outputs/bundle/release/androidApp-release.aab"
 APK_SRC="$MP/androidApp/build/outputs/apk_from_bundle/release/androidApp-release-universal.apk"
@@ -312,10 +317,10 @@ MAP_SRC="$MP/androidApp/build/outputs/mapping/release/mapping.txt"
 rm -f "$AAB_SRC" "$APK_SRC" "$MAP_SRC"
 if [[ "$MODE" == qa ]]; then
   # QA 시험 판: 보편 APK 만 부른다(AAB 는 산출물로 내지 않는다 — 아래에서 빌드 폴더의 중간 AAB 도 치운다).
-  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon :androidApp:packageReleaseUniversalApk)
+  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon -Paingcheck.webpArt=true :androidApp:packageReleaseUniversalApk)
   log "Gradle: packageReleaseUniversalApk (mode=qa duels=$DUELS aingcheck.qa.forceSocial=true) → $OUT/gradle.log"
 else
-  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon :androidApp:bundleRelease :androidApp:packageReleaseUniversalApk)
+  gradle_cmd=("$MP/gradlew" -p "$MP" --offline --no-daemon -Paingcheck.webpArt=true :androidApp:bundleRelease :androidApp:packageReleaseUniversalApk)
   log "Gradle: bundleRelease + packageReleaseUniversalApk (mode=$MODE duels=$DUELS) → $OUT/gradle.log"
 fi
 started=$(date +%s)

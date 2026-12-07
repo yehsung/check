@@ -20,6 +20,7 @@ import com.yehsung.aingcheck.character.render.QuadCanvas
 import com.yehsung.aingcheck.character.render.RasterFactory
 import com.yehsung.aingcheck.character.render.RgbaImage
 import com.yehsung.aingcheck.character.sprite.SpriteAlphaMask
+import com.yehsung.aingcheck.ui.components.PackagedArt
 import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.floor
@@ -32,7 +33,8 @@ import kotlin.math.floor
 class AssetBakeFiles(private val assets: AssetManager, private val root: String = ROOT) : BakeFiles {
     override fun read(path: String): ByteArray? = open("$root/$path")
 
-    override fun readHalo(fileName: String): ByteArray? = open("$root/$HALO_DIR/$fileName")
+    /** 후광 원본 PNG — 출시 판은 같은 이름의 무손실 WebP 로 실린다(판 14 · #d_5JD3HtxWKRDU · [PackagedArt]). */
+    override fun readHalo(fileName: String): ByteArray? = PackagedArt.firstOrNull("$root/$HALO_DIR/$fileName") { open(it) }
 
     private fun open(path: String): ByteArray? = try {
         assets.open(path).use { it.readBytes() }

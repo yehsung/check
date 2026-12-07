@@ -131,6 +131,23 @@ val syncCharacterArt = tasks.register<Sync>("aingcheckSyncCharacterArt") {
         characters.mkdirs()
         characters.resolve("portraits.txt").writeText(names.joinToString("\n", postfix = "\n"))
     }
+    // 〔판 14 · #d_5JD3HtxWKRDU〕 출시 판(release-android.sh 가 -Paingcheck.webpArt=true)만 files/ 아래 PNG 를 무손실 WebP 로 바꾼다 —
+    // 목록(portraits.txt)은 위에서 PNG 이름으로 먼저 만든다. 읽는 쪽은 CharacterArt.readBytesOrNull → PackagedArt(PNG 이름 → 없으면 .webp).
+    val webpArt = project.aingcheckWebpArt()
+    inputs.property("aingcheck.webpArt", webpArt)
+    doLast {
+        if (webpArt.get()) {
+            val n = AingcheckWebpArt.convertTree(destinationDir.resolve("files"))
+            logger.lifecycle("aingcheck: 그림 $n 장을 무손실 WebP 로 바꿨다(files/)")
+        }
+    }
+}
+
+// 〔판 14 · #d_5JD3HtxWKRDU〕 compose 의 Android 자산 복사(copyAndroidMainComposeResourcesToAndroidAssets)는 앞 빌드의 낡은 파일을 지우지 않는다 —
+// PNG ↔ WebP 를 오가면 두 벌이 실린다(12-08 dryrun 실측: 그림 63장이 PNG · WebP 두 벌 · 보편 APK 가 오히려 커졌다). 복사 전에 그 출력 폴더를 비운다.
+tasks.matching { it.name.endsWith("ComposeResourcesToAndroidAssets") }.configureEach {
+    val staleOutputs = outputs.files
+    doFirst { staleOutputs.files.forEach { it.deleteRecursively() } }
 }
 
 compose.resources {

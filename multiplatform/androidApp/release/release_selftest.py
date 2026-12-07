@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import os
+import random
 import re
 import shutil
 import stat
@@ -695,6 +696,28 @@ def verify_cases(ctx, keyA, keyB):
     verify("R44 글꼴 예산 넘침", plan_prod, vals_prod, dex_prod, budget=budget_file("budget-font.properties", font=50), want_fail=["budget.fontBytes"])
     verify("R45 예산 파일 없음", plan_prod, vals_prod, dex_prod, budget=os.path.join(ctx.root, "no-budget.properties"), want_fail=["budget.file"])
     verify("R46 예산 파일 키 모자람", plan_prod, vals_prod, dex_prod, budget=budget_file("budget-drop.properties", drop="fontMaxBytes"), want_fail=["budget.file"])
+    # 〔판 14 · 12-08 #d_5JD3HtxWKRDU〕 코드 지도만 AAB 예산 셈에서 빠진다. 같은 덩치(잘 안 줄어드는 바이트 ~300KB)를 지도에 넣으면 초록,
+    # 보통 자산에 넣으면 빨강 — 지도 말고 다른 것까지 빼거나(전부 빼기) 지도를 못 빼면(옛 셈) 둘 중 하나가 어긋난다.
+    rnd = random.Random(1208)
+    bulk_hex = "".join(f"{rnd.getrandbits(64):016x}" for _ in range(40_000))
+    big_map = ("com.yehsung.aingcheck.android.shell.MainActivity -> com.yehsung.aingcheck.android.shell.MainActivity:\n"
+               + "".join(f"# {bulk_hex[i:i + 96]}\n" for i in range(0, len(bulk_hex), 96)))
+    verify("R60 큰 코드 지도는 AAB 예산 셈에서 빠짐", plan_prod, vals_prod, dex_prod, mapping=big_map,
+           budget=budget_file("budget-map.properties", aab=150_000))
+    verify("R61 같은 덩치가 보통 자산이면 AAB 예산 넘침", plan_prod, vals_prod, dex_prod,
+           aab_extra={"base/assets/bulk.bin": rnd.randbytes(320_000)}, budget=budget_file("budget-asset.properties", aab=150_000),
+           want_fail=["budget.aabBytes"])
+    # 〔판 14 · #d_5JD3HtxWKRDU〕 그림 자리는 무손실 WebP 만 — PNG 가 남거나(변환이 안 돎) 손실 WebP(화질이 바뀜)면 빨강. 자리 밖 PNG 는 상관없다.
+    art = "assets/composeResources/com.yehsung.aingcheck.ui.resources/files/"
+    webp_ll = b"RIFF\x10\x00\x00\x00WEBPVP8L" + b"\x00" * 8
+    webp_lossy = b"RIFF\x10\x00\x00\x00WEBPVP8 " + b"\x00" * 8
+    verify("R62 그림 자리가 무손실 WebP 면 초록", plan_prod, vals_prod, dex_prod,
+           aab_extra={"base/" + art + "art/ruby.webp": webp_ll, "base/assets/aing-bake/halo/aing_gold-halo.webp": webp_ll},
+           apk_extra={art + "art/ruby.webp": webp_ll, "res/drawable-hdpi-v4/lib_icon.png": b"\x89PNG"})
+    verify("R63 그림 자리에 PNG 가 남음(AAB · 후광)", plan_prod, vals_prod, dex_prod,
+           aab_extra={"base/assets/aing-bake/halo/aing_gold-halo.png": b"\x89PNG"}, want_fail=["art.aab.webpLossless"])
+    verify("R64 그림 자리에 손실 WebP(보편 APK)", plan_prod, vals_prod, dex_prod,
+           apk_extra={art + "stickers/sticker-heart.webp": webp_lossy}, want_fail=["art.apk.webpLossless"])
     # 11-28 QA 시험 판: Play 판(build)의 dex 는 QA 깃발이 꺼져 있어야 초록이다 — 켜진 판은 트랙에 오를 수 없다.
     dex_prod_qa = make_dex(ctx, "prodqa", True, pp["stamp"], prod, qa=True)
     verify("R48 운영 판 dex 에 QA 깃발(QA_FORCE_SOCIAL=true)", plan_prod, vals_prod, dex_prod_qa, want_fail=qa2)

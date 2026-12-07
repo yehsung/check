@@ -788,6 +788,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.start()
     }
 
+    /// 아잉 큐브 창을 닫는다(멱등 — 창이 아직 없으면 아무것도 안 한다). 창 컨트롤러의 공개 표면은 `configure`·`show` 뿐이라
+    /// (설계 §5 — 창 수명은 창 갈래 몫) 창 식별자(`frameAutosaveName`)로 찾아 표준 닫기를 보낸다. 닫기 통지(`windowWillClose`)는
+    /// 창 컨트롤러가 받아 스토어에 '안 보임'을 알린다 — 빨간 점과 같은 길이다.
+    static func closeRummyWindow() {
+        let id = CheckRummyWindowController.frameAutosaveName
+        for window in NSApp.windows where window.frameAutosaveName == id && window.isVisible {
+            window.close()
+        }
+    }
+
+    // (박치기 축구 배선은 `closeRummyWindow` 뒤에 둔다 — 앞 1:1 게임 배선 시험들이 `wireX() {` ~ `closeRummyWindow() {` 를 그 게임 몸으로 읽는다.)
     /// 아잉 박치기 축구 창 배선(연습 12-06 · 1:1 12-07 — 언덕 1:1 `wireHillDuel` 꼴). 스토어 쪽 문이 옵셔널이라 **전부 빠져도 조용히
     /// 초록이다** — 그래서 소스 계약 시험(V04xxBumpSoccerDuelWiringTests)이 줄마다 되묻는다.
     ///   ① 창 `configure(me:duel:)` · 사이드바 문 → `BumpSoccerWindowDoor.present` → 창 · 사람이 닫으면 미니게임 창으로 되돌아오기.
@@ -834,16 +845,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.start()
         let duelActivity = BumpSoccerActivityHold()
         duel.onHoldingActivityChange = { holding in duelActivity.set(holding) }
-    }
-
-    /// 아잉 큐브 창을 닫는다(멱등 — 창이 아직 없으면 아무것도 안 한다). 창 컨트롤러의 공개 표면은 `configure`·`show` 뿐이라
-    /// (설계 §5 — 창 수명은 창 갈래 몫) 창 식별자(`frameAutosaveName`)로 찾아 표준 닫기를 보낸다. 닫기 통지(`windowWillClose`)는
-    /// 창 컨트롤러가 받아 스토어에 '안 보임'을 알린다 — 빨간 점과 같은 길이다.
-    static func closeRummyWindow() {
-        let id = CheckRummyWindowController.frameAutosaveName
-        for window in NSApp.windows where window.frameAutosaveName == id && window.isVisible {
-            window.close()
-        }
     }
 
     /// 설정 창을 여는 표준 AppKit 액션. `NSApp.sendAction(#selector(...), to: nil, from: nil)` 로

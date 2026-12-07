@@ -8,6 +8,8 @@ import UIKit
 struct GroupSheetChrome<Content: View>: View {
     let title: String
     var trailingTitle: String?
+    /// 〔1.0.24 · 프로필 재검토 2차〕 머리 ✕ 를 끈다(신고 보내는 중 — 끌어 닫기만 막던 R-2 의 빈 곳).
+    var closeDisabled = false
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
 
@@ -29,6 +31,7 @@ struct GroupSheetChrome<Content: View>: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .disabled(closeDisabled)
                         .accessibilityLabel(GroupsText.close)
                 }
             }

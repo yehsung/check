@@ -484,7 +484,7 @@ struct GroupReportSheet: View {
     }
 
     var body: some View {
-        GroupSheetChrome(title: title) {
+        GroupSheetChrome(title: title, closeDisabled: isSending) {
             if let resolved {
                 reasons(resolved)
             } else {

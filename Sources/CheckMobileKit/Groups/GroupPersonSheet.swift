@@ -39,6 +39,9 @@ struct GroupPersonSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.appUserCharacters) private var characters
     @Environment(\.scenePhase) private var scenePhase
+    /// 〔1.0.24 · 프로필 재검토 2차〕 앱이 정말 뒤로 갔었나 — 알림 센터 · 제어 센터를 잠깐 내렸다 올리면 `.inactive` 만 지나고
+    /// `.background` 는 안 지난다. 그때까지 연 시각을 다시 두면 '같은 그룹 아님' 프로필이 1분마다 깜박였다.
+    @State private var wasBackground = false
 
     /// 무대 캐릭터 크기 — 나 탭 무대(`MeStageCard.artSize`)와 같다.
     private static let artSize: CGFloat = 132
@@ -67,7 +70,10 @@ struct GroupPersonSheet: View {
         }
         // 시트를 연 채 폰을 잠갔다가 돌아오면 다시 연 것으로 본다 — 60초 넘은 보드는 '불러오는 중'으로(부푼 근무 값을 그리지 않게 · 프로필 검토 R-4).
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { openedAt = now() }
+            let step: GroupProfileRules.SceneStep = phase == .background ? .background : (phase == .active ? .active : .inactive)
+            if let reopenedAt = GroupProfileRules.reopenedAt(step: step, wasBackground: &wasBackground, now: now()) {
+                openedAt = reopenedAt
+            }
         }
         #if DEBUG
         .task {

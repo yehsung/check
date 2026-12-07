@@ -481,6 +481,110 @@ struct V1024HillDuelPhoneRuleTests {
         #expect(told.shot.opponentStatus == status && told.overlay == .none, "서버가 상대 끝을 실었는데 '연결 확인 중'")
     }
 
+    /// 경계(12-07 검토 F1 · 맥 같은 코어): 상대 결승 직후 **늦게 온 옛 장**('달림' · 끝 장보다 앞 걸음)은 버려진다. **늦게 온 옛 state**
+    /// (같은 내 seq · 상대 끝 칸 없음)도 서버에 선 상대 결승을 지우지 않는다 — 끝 장을 놓친 판에서 지우면 '연결 확인 중'이 다시 떴다.
+    /// ★ 기준선: 상대 끝을 알기 전 같은 멎음은 '연결 확인 중'이다.
+    @Test("(9d) 상대 끝 경계: 늦게 온 옛 장 · 옛 state 가 끝을 되돌리지 않는다(기준선: 끝을 알기 전 멎음은 '연결 확인 중')")
+    func opponentDoneSurvivesLateOldFrameAndState() throws {
+        let clock = HDPClock()
+        let start = clock.wallMs - 60_000
+        let trouble = GamesHillDuelOverlay.pills([.init(title: HillDuelNoticeText.connectionTrouble, subtitle: nil, tone: .warning)])
+        func state(seq: Int, goal: Bool) throws -> HillDuelStatePayload {
+            try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: seq, opDist: 990,
+                                                                  opGoalMs: goal ? clock.wallMs - 500 : nil, frames: false))
+        }
+        // (가) 늦게 온 옛 장.
+        let (store, server, _) = hdpMake("done-late-frame", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: server.host) }
+        store.applyState(try state(seq: 3, goal: false))
+        store.applyFrame(hdpFrame(seq: 1, tick: 7_000))
+        store.applyFrame(hdpFrame(seq: 3, tick: 7_024, status: .finished))
+        clock.advance(1.5)
+        store.applyFrame(hdpFrame(seq: 2, tick: 7_012))
+        let late = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+        #expect(store.ghost.latest?.status == .finished && store.ghost.isStale(at: clock.up), "늦게 온 옛 장이 최신 장 · 도착 시각을 바꿨다")
+        #expect(late.shot.opponentStatus == .finished && late.overlay == .none, "늦게 온 옛 '달림' 장으로 '연결 확인 중'")
+        #expect(late.ghost?.distance == 702, "유령이 끝 장 자리를 떠났다")
+
+        // (나) 늦게 온 옛 state — 끝 장을 놓친 판(마지막 장 '달림').
+        let (missed, missedServer, _) = hdpMake("done-late-state", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: missedServer.host) }
+        missed.applyState(try state(seq: 3, goal: false))
+        missed.applyFrame(hdpFrame(seq: 1, tick: 7_000))
+        missed.applyFrame(hdpFrame(seq: 2, tick: 7_012))
+        clock.advance(1.5)
+        #expect(GamesHillDuelMatchModel.make(missed, now: clock.up, myCharacter: nil).overlay == trouble,
+                "★ 기준선: 상대 끝을 알기 전 1.5초 멎음은 '연결 확인 중'")
+        missed.applyState(try state(seq: 4, goal: true))
+        #expect(GamesHillDuelMatchModel.make(missed, now: clock.up, myCharacter: nil).overlay == .none)
+        missed.applyState(try state(seq: 4, goal: false))      // 늦게 온 옛 state
+        let after = GamesHillDuelMatchModel.make(missed, now: clock.up, myCharacter: nil)
+        #expect(missed.match?.opponentGoal == true, "늦게 온 옛 state 가 서버에 선 상대 결승을 지웠다")
+        #expect(after.shot.opponentStatus == .finished && after.overlay == .none && after.opponentStatusLine == "상대 결승",
+                "늦게 온 옛 state 로 '연결 확인 중'이 다시 떴다: \(after.overlay)")
+    }
+
+    /// 경계(12-07 검토 F1): 상대 커피 끝으로 방송이 멎은 것은 끊김이 아니지만, **내 쪽이 진짜로 끊기면**(보고 두 번 연달아 실패) '연결 확인 중'은
+    /// 선다 — 유령은 흐리지 않고(상대 끝) 알약은 보고 실패가 낸다. ★ 기준선: 보고 한 번 실패는 아직 띄우지 않는다.
+    @Test("(9e) 상대 커피 끝 뒤 진짜 끊김: 내 보고가 두 번 연달아 실패하면 '연결 확인 중'(유령은 안 흐림 · 기준선: 한 번 실패는 아직)")
+    func opponentOutThenMyReportsFail() async throws {
+        let clock = HDPClock()
+        let start = clock.wallMs - 30_000
+        let (store, server, _) = hdpMake("done-out-cut", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: server.host) }
+        server.setDefault("hill_duel_report", json: "{\"message\": \"boom\"}", status: 500)
+        store.isWindowVisible = true
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: 5, opDist: 420,
+                                                                              opOutMs: clock.wallMs - 2_000, frames: false)))
+        store.applyFrame(hdpFrame(seq: 1, tick: 3_000, status: .outOfCoffee, distance: 420))
+        clock.advance(1.5)
+        let quiet = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+        #expect(!quiet.shot.ghostStale && quiet.overlay == .none && quiet.opponentStatusLine == "상대 커피 끝", "상대 커피 끝 멎음은 끊김이 아니다")
+        store.tick()
+        #expect(await baseWaitUntil { server.requests("hill_duel_report").count == 1 && !store.reportInFlight })
+        #expect(!store.connectionTrouble, "★ 기준선: 한 번 실패는 아직 띄우지 않는다")
+        clock.advance(1.1)
+        store.tick()
+        #expect(await baseWaitUntil { server.requests("hill_duel_report").count == 2 && !store.reportInFlight })
+        let cut = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+        #expect(store.connectionTrouble && !cut.shot.ghostStale, "상대 커피 끝 유령은 흐리지 않고 알림은 보고 실패가 낸다")
+        #expect(cut.overlay == .pills([.init(title: HillDuelNoticeText.connectionTrouble, subtitle: nil, tone: .warning)]),
+                "내 보고가 두 번 연달아 실패했는데 '연결 확인 중'이 안 선다: \(cut.overlay)")
+    }
+
+    /// 경계 — 판 끝(12-07 검토 F1): 3분이 되면 상대 앱도 끝나 1초 방송하고 멎는다. 판정이 닫힐 때까지 유령을 흐리지 않는다(겹은 '판정 중'만).
+    /// ★ 기준선: 같은 1.5초 멎음이 3분 전(2:58)이면 '연결 확인 중'이다.
+    @Test("(9f) 판 끝: 3분이 지나 방송이 멎어도 유령을 흐리지 않는다 · 겹은 판정 기다림만(기준선: 3분 전 같은 멎음은 '연결 확인 중')")
+    func timeUpSilenceIsNotStale() throws {
+        let clock = HDPClock()
+        let (store, server, _) = hdpMake("timeup-quiet", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: server.host) }
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs - 177_000,
+                                                                              opDist: 640, frames: false)))
+        let perSecond = HillGame.stepsPerSecond
+        store.applyFrame(hdpFrame(seq: 1, tick: 177 * perSecond, distance: 640))
+        clock.advance(1.5)                                       // 178.5초
+        let before = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+        #expect(before.shot.ghostStale, "★ 기준선: 3분 전 1.5초 멎음은 끊김이다")
+        // 상대는 180초에 끝나 1초 더 보내고(181초까지) 멎는다.
+        var seq = 1
+        for t in stride(from: 179.0, through: 181.0, by: 0.5) {
+            clock.advance(t - (clock.up - (store.startUptime ?? clock.up)))
+            seq += 1
+            store.applyFrame(hdpFrame(seq: seq, tick: Int(min(t, 180) * Double(perSecond)), distance: 640))
+        }
+        clock.advance(1.5)                                       // 182.5초
+        var model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+        for _ in 0..<120 where store.game?.endReason == nil { model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil) }
+        #expect(store.ghost.isStale(at: clock.up) && store.game?.endReason != nil && model.shot.waitingForResult)
+        #expect(!model.shot.ghostStale, "3분 끝 뒤 판정을 기다리는데 유령을 흐린다")
+        if case .pills(let pills) = model.overlay {
+            #expect(pills.count == 1 && pills[0].subtitle == HillDuelNoticeText.judging, "겹이 판정 기다림 하나가 아니다: \(pills)")
+        } else {
+            Issue.record("판정 기다림 알약이 없다: \(model.overlay)")
+        }
+    }
+
     // MARK: (10) 출발
 
     @Test("(10) 3-2-1: start_at 전에는 엔진이 안 구르고 페달은 값만 · start_at 에 action() · 그 뒤 벽시계만큼(기준선: 안 밟으면 0 m)")

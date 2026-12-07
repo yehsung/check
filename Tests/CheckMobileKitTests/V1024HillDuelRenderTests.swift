@@ -554,6 +554,21 @@ struct V1024HillDuelRenderTests {
         let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
         let ghostY = Double(t.origin.y + GamesHillFrame(game: model.game).sy(CGFloat(pose.y)) * t.scale)
         #expect(diff.allSatisfy { $0.y < ghostY }, "칩이 유령보다 아래에 그려졌다(유령 y \(ghostY))")
+
+        // 경계(12-07 검토 F1): 상대 결승 뒤 **내가 결승** — 브레이크를 풀고 밟아 마저 간다(판은 아직 안 닫힘 · 방송은 계속 멎음).
+        // 겹은 판정 기다림 하나뿐('연결 확인 중' 없음) · 유령은 흐리지 않는다.
+        race.store.pedal(gas: false, down: false)
+        race.store.pedal(gas: true, down: true)
+        var waited = 85.36 + 2.6
+        while race.store.game?.endReason == nil, waited < 85.36 + 12 {
+            waited += 0.4
+            race.run(to: waited)
+        }
+        let mine = race.model
+        #expect(mine.shot.myStatus == .finished && mine.shot.waitingForResult, "상대 결승 뒤 내가 결승하지 못했다")
+        #expect(mine.shot.opponentStatus == .finished && !mine.shot.ghostStale, "상대 결승 뒤 내 결승: 판정을 기다리는데 유령을 흐린다")
+        #expect(mine.overlay == .pills([.init(title: HillDuelNoticeText.finishedLine, subtitle: HillDuelNoticeText.judging, tone: .plain)]),
+                "상대 결승 뒤 내 결승: 겹이 판정 기다림 하나가 아니다 — \(mine.overlay)")
     }
 
     /// 판 중 머리(진행 카드 윗줄)의 판돈 칩(12-07 검토 F3) — 맥 판 머리 칩과 같은 말 '판돈 5 · 이기면 +5'. 판돈 0 이면 칩이 없다.

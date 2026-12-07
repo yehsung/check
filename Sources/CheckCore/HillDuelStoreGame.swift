@@ -42,6 +42,10 @@ extension HillDuelStore {
         // 상대 판이 끝났으면(결승 · 커피 끝) 방송은 끝난 뒤 1초만 오고 **멎는 것이 정상**이다 — 끊김이 아니다. 흐리게 · '연결 확인 중'을
         // 띄우지 않고 유령은 마지막 자리에 선다(재생 머리는 최신 장을 넘지 않는다). 상태는 화면이 칩으로 말한다(12-07 검토 F1).
         if shot.opponentStatus == .finished || shot.opponentStatus == .outOfCoffee { shot.ghostStale = false }
+        // 3분이 다 됐으면(출발 + limit_s — 두 엔진이 같은 서버 출발 시각으로 돈다) 상대 판도 끝났다. 끝난 뒤 1초 방송하고 멎는 것이
+        // 정상이라 판정이 닫힐 때까지(끝 + 3초 유예 + 정산) 유령을 흐리지 않는다 — 내가 먼저 끝나 기다리는 판도 같다(판 끝 · 12-07 검토 F1 경계).
+        // 칩은 없다(위 시계 0:00 · '판정 중' 알약이 말한다).
+        if let startUptime, now >= startUptime + Double(match.limitS) { shot.ghostStale = false }
         if let game {
             shot.myDistance = max(game.score, match.myServerDist)
             shot.myStatus = game.duelStatus

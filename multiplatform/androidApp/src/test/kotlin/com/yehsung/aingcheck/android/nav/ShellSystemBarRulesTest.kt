@@ -20,4 +20,12 @@ class ShellSystemBarRulesTest {
             assertTrue("$route 는 막대 뒤까지 그리는데 탭 막대가 남는다", ShellTabBarRules.hidesTabBar(route, ShellTabBarRules.Play()))
         }
     }
+
+    // 〔판 14 · B44〕 없으면: 끊긴 동안 뽑기 기계 꼭대기(닫기 단추)를 한 줄이 덮거나, 다른 화면에서 한 줄이 안 뜬다.
+    @Test
+    fun connectionLineOnEveryScreenButTheEdgeToEdgeOnes() {
+        assertTrue(ShellSystemBarRules.showsConnectionLine(offline = true, drawsBehindBars = false))
+        assertFalse("막대 뒤까지 그리는 화면은 덮지 않는다", ShellSystemBarRules.showsConnectionLine(offline = true, drawsBehindBars = true))
+        assertFalse(ShellSystemBarRules.showsConnectionLine(offline = false, drawsBehindBars = false))
+    }
 }

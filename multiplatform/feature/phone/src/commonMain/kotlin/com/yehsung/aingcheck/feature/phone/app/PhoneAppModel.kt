@@ -59,6 +59,7 @@ import com.yehsung.aingcheck.core.wire.models.RankBoardKind
 import com.yehsung.aingcheck.core.wire.models.NoticePlatform
 import com.yehsung.aingcheck.feature.phone.push.PhoneFeedbackDiagnostics
 import com.yehsung.aingcheck.feature.phone.push.PhonePushCoordinator
+import com.yehsung.aingcheck.feature.phone.connectivity.PhoneConnectivity
 import com.yehsung.aingcheck.feature.phone.realtime.PhoneRealtimeRunner
 import com.yehsung.aingcheck.feature.phone.realtime.RealtimeSignalReceiver
 import com.yehsung.aingcheck.feature.phone.routing.PhoneBadges
@@ -137,6 +138,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
     val session: SessionStore
     val router: PhoneRouter = PhoneRouter()
     val realtime: PhoneRealtimeRunner
+
+    /** 〔판 14 · B44〕 망 상태 한 칸(어댑터가 알리고 셸이 '연결 끊김' 한 줄을 그린다). 돌아오면 [networkDidReturn]. */
+    val connectivity: PhoneConnectivity = PhoneConnectivity(environment.scope).also { it.onReturn = { networkDidReturn() } }
     val widgets: WidgetSnapshotWriter
 
     /** 루비 칸 **하나**(오목·체스·테트리스·확성기·나 탭·폰 근무 지갑). */
@@ -624,6 +628,16 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         groups.appDidBecomeActive()
         // 〔WP-12 검토〕 뒤에 있는 동안 실시간이 끊겨 놓친 대화방 신호를 메운다 — 안 읽은 수 + 열린 방 첫 쪽(문이 닫혔으면 호출 0).
         teamChat.appDidBecomeActive()
+    }
+
+    /**
+     * 〔판 14 · B44〕 망이 끊겼다 돌아왔다(연결 칸이 부른다): 앞에 있고 로그인이면 실시간을 바로 다시 붙이고 지금 탭을 바로 새로 받는다
+     * (예전엔 실시간 최대 30초 · 지금 탭 최대 60초를 기다렸다). 뒤에 있으면 앞으로 올 때의 다시 붙기가 맡는다.
+     */
+    fun networkDidReturn() {
+        if (!isSceneActive || !session.isSignedIn) return
+        realtime.networkDidReturn()
+        now.refresh()
     }
 
     fun sceneDidEnterBackground() {

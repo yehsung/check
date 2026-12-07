@@ -33,10 +33,12 @@ import com.yehsung.aingcheck.ui.shop.LiveCharacterPreview
 import com.yehsung.aingcheck.ui.shop.LocalLiveCharacterPreview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import com.yehsung.aingcheck.ui.components.ConnectionLostLine
 import com.yehsung.aingcheck.ui.components.SuspendedBanner
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
@@ -52,10 +54,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.ui.components.LocalGroupWording
 import com.yehsung.aingcheck.ui.components.LocalModalPresence
 import com.yehsung.aingcheck.ui.components.ModalPresence
 import com.yehsung.aingcheck.feature.phone.app.syncMegaphoneBannerDeferral
+import com.yehsung.aingcheck.feature.phone.connectivity.ConnectivityText
 import com.yehsung.aingcheck.feature.phone.messages.MegaphoneBannerPhoneRules
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,6 +72,7 @@ import com.yehsung.aingcheck.android.nav.CurrentDest
 import com.yehsung.aingcheck.android.nav.RoutePlans
 import com.yehsung.aingcheck.android.nav.SessionNavHost
 import com.yehsung.aingcheck.android.nav.ShellNavigator
+import com.yehsung.aingcheck.android.nav.ShellSystemBarRules
 import com.yehsung.aingcheck.android.nav.ShellTabBarRules
 import com.yehsung.aingcheck.android.nav.TabsNavHost
 import com.yehsung.aingcheck.android.routing.AingRoute
@@ -268,11 +273,22 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
     val showsSuspendedBanner = OnboardingGateRules.showsSuspendedBanner(entry?.let { CurrentDest.of(it) }, suspension != null)
     CompositionLocalProvider(LocalModalPresence provides modals) {
     Box(Modifier.fillMaxSize()) {
+    // 〔판 14 · B44〕 끊긴 동안(2초 뒤부터) 모든 화면 위 '연결 끊김' 한 줄 — 정지 띠와 같은 위 막대 자리(내용을 가리지 않고 내린다). 돌아오면 곧바로 사라진다.
+    // 막대 뒤까지 그리는 화면(뽑기 기계)만 뺀다(ShellSystemBarRules.showsConnectionLine).
+    val offline = ShellSystemBarRules.showsConnectionLine(phone.connectivity.showsOfflineLine, ShellSystemBarRules.drawsBehindSystemBars(destination))
     Scaffold(
         topBar = {
-            if (showsSuspendedBanner && suspension != null) {
-                Box(Modifier.fillMaxWidth().background(AingTheme.colors.background).statusBarsPadding()) {
-                    SuspendedBanner(suspension, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2), groupWording = gate.groupWording)
+            if (offline || (showsSuspendedBanner && suspension != null)) {
+                Column(Modifier.fillMaxWidth().background(AingTheme.colors.background).statusBarsPadding()) {
+                    if (offline) {
+                        ConnectionLostLine(
+                            ConnectivityText.offline,
+                            Modifier.padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space1, bottom = if (showsSuspendedBanner) 0.dp else AingDimens.space1),
+                        )
+                    }
+                    if (showsSuspendedBanner && suspension != null) {
+                        SuspendedBanner(suspension, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2), groupWording = gate.groupWording)
+                    }
                 }
             }
         },

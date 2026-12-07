@@ -137,6 +137,9 @@ object HillDuelTags {
     const val RESULT: String = "hillDuel.result"
     const val RESIGN: String = "hillDuel.resign"
     const val BACK_TO_LOBBY: String = "hillDuel.backToLobby"
+
+    /** 결과 화면의 다시 하기 자리(결과를 보는 동안 온 받은 신청 한 장 — 아이폰 7cc8be12 `rematchInvites`). */
+    const val REMATCH: String = "hillDuel.rematch"
     fun challenge(userID: String): String = "hillDuel.challenge.$userID"
     fun accept(matchID: String): String = "hillDuel.accept.$matchID"
     fun decline(matchID: String): String = "hillDuel.decline.$matchID"
@@ -171,7 +174,7 @@ fun GamesHillDuelScreen(
         if (!inMatch) {
             HillDuelLobby(store, duel, myUserID)
         } else {
-            GamesHillDuelMatchView(duel, refreshHz, art, Modifier.fillMaxSize().testTag(HillDuelTags.MATCH), fixedNow)
+            GamesHillDuelMatchView(duel, refreshHz, art, Modifier.fillMaxSize().testTag(HillDuelTags.MATCH), fixedNow, games = store)
         }
     }
 }
@@ -425,9 +428,18 @@ private fun HillDuelRankingSection(duel: HillDuelStore, myUserID: String?) {
  * 판 화면(맥 `HillDuelMatchView` — 어두운 창 바탕). 판 루프는 코어가 돌리고(창과 무관 — 0.02초) 이 화면은 프레임마다 엔진 · 유령을 지금으로
  * 밀어 그린다(먹인 양을 코어가 들고 있어 몇 번 불러도 벽시계만큼만 간다). 위(진행 · 판 · 페달)는 고정, 아래 카드 줄만 스크롤한다 —
  * 페달을 누른 손가락이 스크롤에 뺏기지 않게(혼자 판 배치와 같다).
+ * 끝난 판(G1)은 코어가 엔진 · 유령을 더 밀지 않는다 — 결과 카드 · 받은 신청 초읽기로 다시 그려져도 뒤의 판 그림 · 남은 시간이 그대로다.
+ * [games] 가 있으면(앱 화면) 결과 카드 밑에 다시 하기 자리(결과를 보는 동안 온 받은 신청 한 장 — G3 · 아이폰 7cc8be12)를 세운다.
  */
 @Composable
-fun GamesHillDuelMatchView(duel: HillDuelStore, refreshHz: Int, art: MiniGameArt, modifier: Modifier = Modifier, fixedNow: Double? = null) {
+fun GamesHillDuelMatchView(
+    duel: HillDuelStore,
+    refreshHz: Int,
+    art: MiniGameArt,
+    modifier: Modifier = Modifier,
+    fixedNow: Double? = null,
+    games: GamesStore? = null,
+) {
     val match = duel.match
     val live = match != null && !match.isFinished && fixedNow == null
     var frame by remember { mutableLongStateOf(0L) }
@@ -459,7 +471,7 @@ fun GamesHillDuelMatchView(duel: HillDuelStore, refreshHz: Int, art: MiniGameArt
             }
             if (shot.screen == HillDuelScreen.finished) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)).clickable(enabled = false) { })
-                HillDuelResultLayer(duel, shot)
+                HillDuelResultLayer(duel, shot, games)
             }
         }
     }
@@ -611,6 +623,7 @@ private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: Mini
                 CenterCard(if (match?.otherDevice == true) HillDuelNoticeText.otherDevice else HillDuelNoticeText.waitingReady, HillDuelNoticeText.getReady)
             }
             HillDuelScreen.countdown -> {
+                // 3-2-1 은 숫자만(아이폰 시안 · 12-07 결정 G4 — 판 아래 '출발 전에 눌러 두면 …' 알약은 안드로이드에만 있어 뺐다).
                 val n = ceil(shot.countdown ?: 0.0).toInt()
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
@@ -618,9 +631,6 @@ private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: Mini
                         style = TextStyle(fontSize = 76.sp, fontWeight = FontWeight.Black, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 0f), 12f)),
                         color = Color.White, modifier = Modifier.offset(y = -lift),
                     )
-                }
-                Box(Modifier.fillMaxSize().padding(bottom = 14.dp), contentAlignment = Alignment.BottomCenter) {
-                    Pill(HillDuelNoticeText.pedalsBeforeStart, null, Color.White)
                 }
             }
             HillDuelScreen.playing -> Column(
@@ -644,10 +654,10 @@ private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: Mini
     }
 }
 
-/** 판정을 기다리는 줄(내 끝 이유). */
+/** 판정을 기다리는 줄(내 끝 이유). 다시 켠 자리에서 끝난 판은 '커피가 떨어졌어요' 대신 다시 켬을 말한다(G2). */
 internal fun waitingLine(shot: HillDuelSnapshot): String = when (shot.myStatus) {
     HillGame.DuelStatus.finished -> HillDuelNoticeText.finishedLine
-    HillGame.DuelStatus.outOfCoffee -> HillDuelNoticeText.outOfCoffee
+    HillGame.DuelStatus.outOfCoffee -> if (shot.stoppedByRestart) HillDuelNoticeText.restartStopped else HillDuelNoticeText.outOfCoffee
     HillGame.DuelStatus.running, HillGame.DuelStatus.respawning -> HillDuelNoticeText.timeUpLine
 }
 
@@ -786,27 +796,42 @@ internal enum class HillDuelResultDensity {
  * 낮아지면(가로로 눕힌 폰 · 화면 나누기 — 앱이 방향을 잠그지 않는다) 카드가 판 화면 키에 눌려 [로비로] 단추가 40dp 중 20dp 로 찌그러졌다(320×300).
  * 카드는 하나만 짓는다(같은 글이 두 벌이면 화면 읽기 · 시험이 둘을 본다) — 다 쓴 카드를 재어 넘치면 그리지 않고 다음 장에서 한 칸 촘촘한 것으로.
  * 판 화면 크기 · 글자 배율이 바뀌면 다시 다 쓴 카드부터 잰다.
+ * 다시 하기(G3 · 아이폰 7cc8be12): [games] 가 있고 결과를 보는 동안 받은 신청이 오면 결과 카드 **밑**에 그 한 장(가장 먼저 온 것)을 세운다 —
+ * 판 화면은 탭 막대가 숨어 여기 없으면 로비로 나가기 전엔 안 보인다(60초면 만료). 신청 카드가 제 키를 먼저 갖고 결과 카드는 남은 키에 맞는
+ * 촘촘함을 고른다. 수락하면 코어가 새 판으로 바꿔 이 화면이 그대로 준비 · 3-2-1 로 넘어간다.
  */
 @Composable
-private fun HillDuelResultLayer(duel: HillDuelStore, shot: HillDuelSnapshot) {
-    BoxWithConstraints(Modifier.fillMaxSize().padding(AingDimens.sideMargin), contentAlignment = Alignment.Center) {
-        val fontScale = LocalDensity.current.fontScale
-        var fit by remember(constraints.maxWidth, constraints.maxHeight, fontScale) { mutableStateOf(HillDuelResultDensity.full) }
-        // 이 장에 지은 카드의 촘촘함(재기는 이 값으로 — 상태를 다시 읽으면 다시 짓기 전 같은 카드를 두 번 넘겨 한 칸을 건너뛸 수 있다).
-        val built = fit
-        HillDuelResultCard(
-            duel, shot, built,
-            Modifier.layout { measurable, c ->
-                val natural = measurable.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity))
-                if (natural.height > c.maxHeight && built != HillDuelResultDensity.tight) {
-                    fit = HillDuelResultDensity.entries[built.ordinal + 1] // 넘친다 — 이번 장은 그리지 않고 한 칸 촘촘한 카드로
-                    layout(0, 0) { }
-                } else {
-                    // 맞으면 그대로. 가장 촘촘한 것도 넘치면 제 키로 보고한다 — 부모가 판 화면 키로 줄이며 가운데에 둔다(위아래로 고르게 넘침).
-                    layout(natural.width, natural.height) { natural.place(0, 0) }
-                }
-            },
-        )
+private fun HillDuelResultLayer(duel: HillDuelStore, shot: HillDuelSnapshot, games: GamesStore?) {
+    // 한 장만(가장 먼저 온 것 — 아이폰과 같다). 나머지는 로비의 받은 신청에 있다.
+    val rematch = if (games != null) duel.visibleInvites.firstOrNull() else null
+    Column(
+        Modifier.fillMaxSize().padding(AingDimens.sideMargin),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+    ) {
+        BoxWithConstraints(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+            val fontScale = LocalDensity.current.fontScale
+            var fit by remember(constraints.maxWidth, constraints.maxHeight, fontScale) { mutableStateOf(HillDuelResultDensity.full) }
+            // 이 장에 지은 카드의 촘촘함(재기는 이 값으로 — 상태를 다시 읽으면 다시 짓기 전 같은 카드를 두 번 넘겨 한 칸을 건너뛸 수 있다).
+            val built = fit
+            HillDuelResultCard(
+                duel, shot, built,
+                Modifier.layout { measurable, c ->
+                    val natural = measurable.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity))
+                    if (natural.height > c.maxHeight && built != HillDuelResultDensity.tight) {
+                        fit = HillDuelResultDensity.entries[built.ordinal + 1] // 넘친다 — 이번 장은 그리지 않고 한 칸 촘촘한 카드로
+                        layout(0, 0) { }
+                    } else {
+                        // 맞으면 그대로. 가장 촘촘한 것도 넘치면 제 키로 보고한다 — 부모가 판 화면 키로 줄이며 가운데에 둔다(위아래로 고르게 넘침).
+                        layout(natural.width, natural.height) { natural.place(0, 0) }
+                    }
+                },
+            )
+        }
+        if (games != null && rematch != null) {
+            // 머리 글 없이 카드만(카드 제목이 '…님이 언덕 드라이브 1:1을 신청했어요') — 로비의 받은 신청 카드 그대로(사진 · 판돈 · 남은 초 · [거절] [수락]).
+            InsetGroup(Modifier.testTag(HillDuelTags.REMATCH)) { HillDuelInviteCard(games, duel, rematch) }
+        }
     }
 }
 
@@ -835,7 +860,7 @@ internal fun HillDuelResultCard(duel: HillDuelStore, shot: HillDuelSnapshot, den
         )
         if (!tight) {
             match?.endReason?.let { reason ->
-                val line = HillDuelNoticeText.reasonText(reason, won)
+                val line = HillDuelNoticeText.reasonText(reason, won, stoppedByRestart = shot.stoppedByRestart)
                 if (line.isNotEmpty()) {
                     // 한글 어절 사이에서만 꺾는다(아이폰 결과 카드와 같게 — 안드로이드 기본은 '…간 쪽이 이' / '겨요'처럼 어절 가운데서도 꺾었다 · 12-07 검토).
                     Text(

@@ -4,12 +4,15 @@
 // 문(hill_duel_android_min_build = 1 ≤ 이 앱 build 1) · 로비(받은 신청 하나) · 수락 → active(start_at = 수락 + 3.5초) · 보고 · 상태(seq · 거리를
 // 그대로 되돌려 줌) · 끝내기 깃발이 서면 finished(상대 기권 · 내가 이김). 상대 유령은 같은 씨앗의 두 번째 엔진을 시험이 밟아 프레임으로 먹인다.
 // 장면: 허브 카드 → 로비 → 3-2-1(가속을 미리 누름 — 값만) → 달리는 중(유령) → 유령 끊김('연결 확인 중') → 상대 커피 끝(멎어도 '연결 확인 중' 아님 ·
-// 유령 이름표 옆 '커피 끝' 칩 — 밝은 모드 opdone · 어두운 모드 dark-opdone) → 결과(밝은 result · 어두운 dark-result). 장면마다 로그 표식
+// 유령 이름표 옆 '커피 끝' 칩 — 밝은 모드 opdone · 어두운 모드 dark-opdone) → 결과(밝은 result · 어두운 dark-result) → 결과 뒤 판이 멈춤(G1 —
+// 엔진 걸음 · 남은 시간 · 유령 머리 그대로) → 결과를 보는 동안 온 다시 하기 신청(G3 · 아이폰 7cc8be12 — dark-rematch · rematch). 장면마다 로그 표식
 // (HillDuelEvidence: SHOT <이름>)을 찍고 잠시 멈춘다 — 호스트가 그 표식을 보고 `adb exec-out screencap -p` 로 찍는다.
 // 판 중(판 · 끊김 · 결과)엔 탭 막대가 없다(iOS 판 화면 `.hidesTabBar(for: .miniGamePlay)` — 12-07 다시 찍기에서 밝은 탭 막대가 판 밑에 남던 것).
 // 둘째 시험: 판 중에 앱이 죽었다 다시 켜진다(새 조립 앱 · 같은 가짜 서버) → 로비 active_match_id 로 판을 되찾고 이어 달린다(장면 resume).
 //   가짜 서버는 계약 §4.5 단조 가드(seq 는 앞섰는데 거리가 줄면 stale — 안 적힘)를 한다 — 다시 켠 앱이 엔진 거리(출발부터 다시)를 그대로 보내면
 //   보고가 모두 stale 로 버려져 15초 뒤 침묵 패다(013c9f3e 결함 A). 다시 켠 뒤 stale 0 · 첫 보고 = seq+1 · 거리 ≥ 서버 거리를 잰다.
+// 셋째 시험(G2 · 12-07 결정): 출발 30초가 지난 판에서 다시 켠 앱 — 다시 켠 자리(서버 거리 그대로)에서 끝나고 끝 · 결과 글이 '앱을 다시 켜서 이 판은
+//   여기서 멈췄어요'(restart-end · dark-restart-end · restart-result · dark-restart-result).
 // 막대 자리(12-07 결정 — 판 화면에서는 상태 표시줄 · 내비 막대 자리도 판처럼 어둡게): 사진의 상태 바 · 내비 막대 자리 밝기를 잰다 — 로비(밝은 모드)는 밝고
 //   (기준선) 판 · 결과 · 다시 켠 판은 어둡다. 다시 켠 판의 큰 거리 숫자(서버 거리)는 데스크톱 시험이 그림으로 잰다(HillDuelScreenDesktopTest).
 // 운영 서버 · 운영 DB 를 건드리지 않는다(스텁 서버 · 지어낸 이름).
@@ -21,6 +24,7 @@ import android.util.Log
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -28,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -56,6 +61,7 @@ import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
 import com.yehsung.aingcheck.core.stores.hillduel.acceptsPedals
 import com.yehsung.aingcheck.core.stores.hillduel.applyFrame
 import com.yehsung.aingcheck.core.stores.hillduel.snapshot
+import com.yehsung.aingcheck.core.wire.games.HillDuelEndReason
 import com.yehsung.aingcheck.ui.games.hillduel.HillDuelTags
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedalTags
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
@@ -92,27 +98,36 @@ class HillDuelEvidenceDeviceTest {
     private class Book {
         val base = 1_789_621_500_000L
         val t0 = SystemClock.elapsedRealtime()
-        fun nowMs(): Long = base + (SystemClock.elapsedRealtime() - t0)
+        /** 서버 시계만 앞으로 민다(앱이 꺼진 사이 판 시계가 흐른 것 — 기기 단조 시계는 그대로). */
+        @Volatile var skewMs: Long = 0
+        fun nowMs(): Long = base + (SystemClock.elapsedRealtime() - t0) + skewMs
 
         @Volatile var acceptedAt: Long? = null
         @Volatile var meSeq: Long = 0
         @Volatile var meDist: Long = 0
         @Volatile var opDist: Long = 0
         @Volatile var opOutAt: Long? = null
+        @Volatile var meOutAt: Long? = null
         @Volatile var finish = false
+        @Volatile var finishReason = "resign"
+        @Volatile var winnerID = StubPeople.ME
+
+        /** 결과를 보는 동안 온 다시 하기 신청(G3) — 서면 로비의 받은 신청에 [MATCH2] 한 장. */
+        @Volatile var rematchOffer = false
         @Volatile var reports = 0
         @Volatile var staleReports = 0
         @Volatile var states = 0
 
         /** 받은 보고(번호 · 거리 · stale 로 버렸나) — 차례대로. */
-        data class Report(val seq: Long, val dist: Long, val stale: Boolean)
+        data class Report(val seq: Long, val dist: Long, val stale: Boolean, val out: Boolean = false)
         val reportLog: MutableList<Report> = java.util.Collections.synchronizedList(ArrayList())
         val startAt: Long? get() = acceptedAt?.plus(3_500)
 
         fun lobby(): String {
             val now = nowMs()
-            val incoming = if (acceptedAt == null) {
-                """[{"match_id":"$MATCH","stake":3,"expires_at_ms":${now + 600_000},"terrain_version":1,"physics_version":1,""" +
+            val offered = if (acceptedAt == null) MATCH else if (rematchOffer) MATCH2 else null
+            val incoming = if (offered != null) {
+                """[{"match_id":"$offered","stake":3,"expires_at_ms":${now + 600_000},"terrain_version":1,"physics_version":1,""" +
                     """"from":{"id":"$PEER","display_name":"한결","character":"fox"}}]"""
             } else "[]"
             val active = if (acceptedAt != null && !finish) "\"$MATCH\"" else "null"
@@ -128,14 +143,14 @@ class HillDuelEvidenceDeviceTest {
             val end = start?.plus(180_000)
             val done = finish
             val result = if (done) "\"opponent_win\"" else "null"
-            val winner = if (done) "\"${StubPeople.ME}\"" else "null"
-            val reason = if (done) "\"resign\"" else "null"
+            val winner = if (done) "\"$winnerID\"" else "null"
+            val reason = if (done) "\"$finishReason\"" else "null"
             val final = if (done) """{"me_m":$meDist,"opponent_m":$opDist}""" else "null"
             return """{"status":"$status","state":{"match_id":"$MATCH","status":"${if (done) "finished" else "active"}","stake":3,"seed":$SEED,""" +
                 """"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,"server_now_ms":$now,"accepted_at_ms":$acceptedAt,""" +
                 """"ready_deadline_ms":${acceptedAt?.plus(25_000)},"start_at_ms":$start,"end_at_ms":$end,"grace_end_ms":${end?.plus(3_000)},""" +
                 """"finished_at_ms":${if (done) now else null},"report_ms":1000,"checkpoint_ms":3000,"silence_ms":15000,"countdown_ms":3000,"frame_ms":200,""" +
-                """"me":{"id":"${StubPeople.ME}","display_name":"나","character":"aing","ready":true,"seq":$meSeq,"dist_m":$meDist,"goal_at_ms":null,"out_at_ms":null},""" +
+                """"me":{"id":"${StubPeople.ME}","display_name":"나","character":"aing","ready":true,"seq":$meSeq,"dist_m":$meDist,"goal_at_ms":null,"out_at_ms":$meOutAt},""" +
                 """"opponent":{"id":"$PEER","display_name":"한결","character":"fox","ready":true,"seq":3,"dist_m":$opDist,"goal_at_ms":null,"out_at_ms":$opOutAt},""" +
                 """"result":$result,"winner":$winner,"end_reason":$reason,"final":$final,"my_device":"this","frames":null,"ruby_balance":${if (done) 23 else 17}}}"""
         }
@@ -160,13 +175,15 @@ class HillDuelEvidenceDeviceTest {
             val dist = call.field("p_dist_m")?.toLongOrNull() ?: book.meDist
             // 계약 §4.5 단조: 늦은 seq · seq 는 앞섰는데 거리가 줄었다(같은 기기) → stale — 안 적는다(서버 hill_duel_report ⑧).
             val stale = seq <= book.meSeq || dist < book.meDist
-            book.reportLog += Book.Report(seq, dist, stale)
+            val out = call.field("p_out") == "true"
+            book.reportLog += Book.Report(seq, dist, stale, out)
             if (stale) {
                 book.staleReports += 1
                 200 to book.state("stale")
             } else {
                 book.meSeq = seq
                 book.meDist = dist
+                if (out && book.meOutAt == null) book.meOutAt = book.nowMs() // 커피 끝 — 내 거리가 굳는다(서버 out_at)
                 200 to book.state()
             }
         }
@@ -311,6 +328,34 @@ class HillDuelEvidenceDeviceTest {
         frames(ms = 400)
         assertTrue(exists(HillDuelTags.RESULT) && exists(HillDuelTags.BACK_TO_LOBBY) && hasText(HillDuelNoticeText.won))
         assertDarkBars("결과(어두운 모드)", shot("dark-result"))
+
+        // G1(12-07 결정): 결과 카드가 뜨면 뒤의 판 그림 · 남은 시간이 멈춘다 — 프레임을 더 밀어도 엔진 걸음 · 남은 시간 · 유령 머리가 그대로.
+        val (tickAtResult, clockAtResult, headAtResult) = onMain { Triple(game.tick, hill.snapshot(hill.uptime()).remainingSeconds, hill.ghost.playhead) }
+        frames(ms = 1_500)
+        instrumentation.runOnMainSync {
+            assertEquals("결과 카드 뒤에서 엔진이 더 굴렀다", tickAtResult, game.tick)
+            assertEquals("결과 카드 뒤 남은 시간이 줄었다", clockAtResult, hill.snapshot(hill.uptime()).remainingSeconds)
+            assertEquals("결과 카드 뒤 유령이 더 갔다", headAtResult, hill.ghost.playhead)
+        }
+
+        // G3(12-07 결정 · 아이폰 7cc8be12): 결과를 보는 동안 다시 하기 신청이 온다(초인종 → 로비) — 결과 카드 밑에 받은 신청 한 장([거절] [수락]).
+        // 어두운 모드 한 장 → 같은 장면을 밝은 모드로 한 장(구성이 같아야 한다).
+        assertFalse("기준선: 신청이 오기 전엔 다시 하기 자리가 없다", exists(HillDuelTags.REMATCH))
+        book.rematchOffer = true
+        instrumentation.runOnMainSync { hill.handleSignal() }
+        frames(until = 8_000) { exists(HillDuelTags.REMATCH) && exists(HillDuelTags.accept(MATCH2)) }
+        frames(ms = 400)
+        fun rematchScene(name: String) {
+            assertTrue("$name: 결과 카드가 사라졌다", exists(HillDuelTags.RESULT) && exists(HillDuelTags.BACK_TO_LOBBY) && hasText(HillDuelNoticeText.won))
+            assertTrue("$name: 다시 하기 카드 제목이 없다", hasText(HillDuelNoticeText.inviteTitle("한결")))
+            compose.onNodeWithTag(HillDuelTags.accept(MATCH2), useUnmergedTree = true).assertIsEnabled()
+            compose.onNodeWithTag(HillDuelTags.decline(MATCH2), useUnmergedTree = true).assertIsEnabled()
+            assertDarkBars(name, shot(name))
+        }
+        rematchScene("dark-rematch")
+        instrumentation.runOnMainSync { dark.value = false }
+        frames(ms = 400)
+        rematchScene("rematch")
     }
 
     /**
@@ -368,6 +413,127 @@ class HillDuelEvidenceDeviceTest {
         val (before, seqBefore, logFrom) = synchronized(book) { Triple(book.meDist, book.meSeq, book.reportLog.size) }
         assertTrue("다시 켜기 전 서버 거리가 너무 짧다 — $before m", before >= 20)
         assertEquals("다시 켜기 전 보고가 stale 로 버려졌다", 0, book.staleReports)
+        val revived = relaunch(current)
+        frames(until = 8_000) { onMain { revived.game?.phase == HillGame.Phase.Running && revived.acceptsPedals } }
+        val engineAtRevive = onMain { requireNotNull(revived.game).score }
+        // ★ 기준선: 다시 켠 엔진은 서버 거리보다 짧다 — 엔진 거리를 그대로 보냈다면 서버가 stale 로 버렸을 값이다.
+        assertTrue("다시 켠 엔진($engineAtRevive m)이 서버 거리($before m)보다 짧지 않다 — 이 장면이 결함을 재지 못한다", engineAtRevive < before)
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(center) }
+        repeat(15) {
+            feed(revived, lead = 60)
+            frames(ms = 200)
+        }
+        val after = synchronized(book) { book.reportLog.toList() }.drop(logFrom)
+        assertTrue("다시 켠 앱이 보고하지 않았다", after.size >= 2)
+        assertEquals("다시 켜면 state.me.seq + 1 부터(계약 §4.5)", seqBefore + 1, after.first().seq)
+        assertTrue("다시 켠 앱이 서버 거리보다 짧게 보냈다 — ${after.first().dist} < $before", after.first().dist >= before)
+        assertEquals("다시 켠 앱의 보고가 stale 로 버려졌다 — $after", 0, after.count { it.stale })
+        assertTrue("서버 거리가 줄었다", book.meDist >= before)
+        instrumentation.runOnMainSync {
+            val shotNow = revived.snapshot(revived.uptime())
+            assertTrue("진행 막대가 서버 거리 아래로 내려갔다", shotNow.myDistance >= before.toInt())
+            assertTrue("다시 켠 판이 달리지 않는다", revived.gasHeld && requireNotNull(revived.game).score > engineAtRevive)
+        }
+        assertFalse("다시 켠 판에 탭 막대가 보인다", exists(ShellTabTags.BAR))
+        assertDarkBars("다시 켠 판", shot("resume"))
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
+    }
+
+    /**
+     * 출발 30초가 지난 판에서 앱을 다시 켠다(12-07 결정 G2). 새 엔진은 이어 붙일 수 없어(출발선부터 손 뗀 채) 따라잡는 사이 30초에 커피가 떨어진다 —
+     * 판은 다시 켠 자리(서버 거리 그대로)에서 끝나고(규칙 그대로: 보고 = 서버 거리 · `p_out`), 끝 · 결과 글은 '커피가 떨어졌어요' 대신
+     * '앱을 다시 켜서 이 판은 여기서 멈췄어요'(세 기기 같은 글). 앱이 꺼진 사이 흐른 40초는 가짜 서버 시계만 민다.
+     * 장면: 판정 기다림(restart-end · dark-restart-end) → 결과(restart-result · dark-restart-result) — 두 모드 구성이 같다.
+     */
+    @Test
+    fun restartAfterThirtySecondsEndsTheRunWhereTheAppRestarted() {
+        val first = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = true, extra = ::routes)
+        app = first
+        val current = mutableStateOf(first)
+        compose.setContent {
+            hostView = LocalView.current
+            val a = current.value
+            key(a) {
+                AingTheme(dark = dark.value) {
+                    CompositionLocalProvider(LocalScreenTicking provides false) {
+                        val phase by a.phone.session.phaseFlow.collectAsState()
+                        val flow = remember { a.requests.receiveAsFlow() }
+                        AingShell(ShellPhases.of(phase), flow, onVisibleRoute = {}, onAccept = {}, app = a.screens)
+                    }
+                }
+            }
+        }
+        val hill = signInAndOpenHillDuel(first)
+        compose.waitUntil(20_000) { exists(HillDuelTags.LOBBY) && exists(HillDuelTags.accept(MATCH)) }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(HillDuelTags.accept(MATCH)).performSemanticsAction(SemanticsActions.OnClick)
+        frames(until = 10_000) { exists(HillPedalTags.GAS) && onMain { hill.game != null } }
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(center) }
+        frames(until = 8_000) { onMain { hill.game?.phase == HillGame.Phase.Running } }
+        frames(ms = 4_000)
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
+        frames(ms = 1_200) // 마지막 보고가 서버에 닿게
+
+        instrumentation.runOnMainSync { first.close() }
+        SystemClock.sleep(300)
+        val (before, seqBefore, logFrom) = synchronized(book) { Triple(book.meDist, book.meSeq, book.reportLog.size) }
+        assertTrue("다시 켜기 전 서버 거리가 너무 짧다 — $before m", before >= 20)
+        assertTrue("다시 켜기 전 보고가 없다(다시 켬 표시는 서버 seq 로 가른다)", seqBefore > 0)
+        // 앱이 꺼진 사이 판 시계가 40초 흐른다 — 다시 켜면 출발 45초쯤 지난 판이다(상대는 그동안 서버에 220 m 더 적었다 · 방송은 없다).
+        book.skewMs = 40_000
+        book.opDist = before + 220
+        val revived = relaunch(current)
+        frames(until = 12_000) { onMain { revived.stoppedByRestart && revived.match?.myServerOut == true } }
+        frames(until = 5_000) { hasText(HillDuelNoticeText.restartStopped) }
+        // 따라잡기는 몇 장 만에 끝난다 — 허브 → 판 화면 넘김(흐려지며 겹침)이 다 끝나게 시험 시계를 더 민다(12-07 첫 찍기: 허브가 반쯤 비친 채 찍혔다).
+        frames(ms = 1_500)
+        val after = synchronized(book) { book.reportLog.toList() }.drop(logFrom)
+        assertTrue("다시 켠 앱이 보고하지 않았다", after.isNotEmpty())
+        assertEquals("다시 켜면 state.me.seq + 1 부터(계약 §4.5)", seqBefore + 1, after.first().seq)
+        assertEquals("커피 끝 보고(p_out)는 한 번 — $after", 1, after.count { it.out && !it.stale })
+        assertEquals("다시 켠 자리(서버 거리 그대로)에서 굳어야 한다 — $after", before, after.first { it.out }.dist)
+        assertEquals("다시 켠 앱의 보고가 stale 로 버려졌다 — $after", 0, after.count { it.stale })
+        instrumentation.runOnMainSync {
+            val s = revived.snapshot(revived.uptime())
+            assertTrue("다시 켠 판이 판정 기다림이 아니다 — $s", s.waitingForResult && s.stoppedByRestart)
+            assertEquals("다시 켠 판의 거리는 서버 거리 그대로", before.toInt(), s.myDistance)
+        }
+        fun endScene(name: String) {
+            assertTrue("$name: 다시 켬 글이 없다", hasText(HillDuelNoticeText.restartStopped) && hasText(HillDuelNoticeText.judging))
+            assertFalse("$name: 다시 켠 판에 '커피가 떨어졌어요'가 남았다", hasText(HillDuelNoticeText.outOfCoffee))
+            assertFalse("$name: 다시 켠 판에 탭 막대가 보인다", exists(ShellTabTags.BAR))
+            assertDarkBars(name, shot(name))
+        }
+        endScene("restart-end")
+        instrumentation.runOnMainSync { dark.value = true }
+        frames(ms = 400)
+        endScene("dark-restart-end")
+        instrumentation.runOnMainSync { dark.value = false }
+        frames(ms = 300)
+
+        // 판이 닫힌다(상대도 커피 끝 · 더 멀리 — 둘 다 커피 끝 판정): 결과 까닭 한 줄도 다시 켬.
+        book.opDist = before + 260
+        book.opOutAt = book.nowMs()
+        book.winnerID = PEER
+        book.finishReason = "fuel"
+        book.finish = true
+        frames(until = 8_000) { exists(HillDuelTags.RESULT) }
+        frames(ms = 600)
+        fun resultScene(name: String) {
+            assertTrue("$name: 결과가 아니다", exists(HillDuelTags.RESULT) && hasText(HillDuelNoticeText.lost))
+            assertTrue("$name: 결과 까닭이 다시 켬이 아니다", hasText(HillDuelNoticeText.restartStopped))
+            assertFalse("$name: 결과에 커피 까닭이 남았다", hasText(HillDuelNoticeText.reasonText(HillDuelEndReason.fuel, won = false)))
+            assertTrue("$name: 내 거리가 서버 거리가 아니다", hasText(HillDuelNoticeText.meters(before.toInt())))
+            assertDarkBars(name, shot(name))
+        }
+        resultScene("restart-result")
+        instrumentation.runOnMainSync { dark.value = true }
+        frames(ms = 400)
+        resultScene("dark-restart-result")
+    }
+
+    /** 죽은 앱 대신 새 조립 앱을 켠다(같은 가짜 서버) — 로그인 → 게임 탭 → 로비 `active_match_id` 로 판을 되찾아 판 화면이 선다. */
+    private fun relaunch(current: MutableState<AssembledStubApp>): HillDuelStore {
         val second = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = true, extra = ::routes)
         app = second
         instrumentation.runOnMainSync { current.value = second }
@@ -393,29 +559,7 @@ class HillDuelEvidenceDeviceTest {
             compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performSemanticsAction(SemanticsActions.OnClick)
         }
         frames(until = 20_000) { exists(HillDuelTags.MATCH) && onMain { revived.match?.id == MATCH && revived.game != null } }
-        frames(until = 8_000) { onMain { revived.game?.phase == HillGame.Phase.Running && revived.acceptsPedals } }
-        val engineAtRevive = onMain { requireNotNull(revived.game).score }
-        // ★ 기준선: 다시 켠 엔진은 서버 거리보다 짧다 — 엔진 거리를 그대로 보냈다면 서버가 stale 로 버렸을 값이다.
-        assertTrue("다시 켠 엔진($engineAtRevive m)이 서버 거리($before m)보다 짧지 않다 — 이 장면이 결함을 재지 못한다", engineAtRevive < before)
-        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(center) }
-        repeat(15) {
-            feed(revived, lead = 60)
-            frames(ms = 200)
-        }
-        val after = synchronized(book) { book.reportLog.toList() }.drop(logFrom)
-        assertTrue("다시 켠 앱이 보고하지 않았다", after.size >= 2)
-        assertEquals("다시 켜면 state.me.seq + 1 부터(계약 §4.5)", seqBefore + 1, after.first().seq)
-        assertTrue("다시 켠 앱이 서버 거리보다 짧게 보냈다 — ${after.first().dist} < $before", after.first().dist >= before)
-        assertEquals("다시 켠 앱의 보고가 stale 로 버려졌다 — $after", 0, after.count { it.stale })
-        assertTrue("서버 거리가 줄었다", book.meDist >= before)
-        instrumentation.runOnMainSync {
-            val shotNow = revived.snapshot(revived.uptime())
-            assertTrue("진행 막대가 서버 거리 아래로 내려갔다", shotNow.myDistance >= before.toInt())
-            assertTrue("다시 켠 판이 달리지 않는다", revived.gasHeld && requireNotNull(revived.game).score > engineAtRevive)
-        }
-        assertFalse("다시 켠 판에 탭 막대가 보인다", exists(ShellTabTags.BAR))
-        assertDarkBars("다시 켠 판", shot("resume"))
-        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
+        return revived
     }
 
     /** 로그인 → 게임 탭 → 허브의 언덕 카드('받은 신청 1' 이 선 뒤) → 1:1 언덕 로비. */
@@ -512,6 +656,7 @@ class HillDuelEvidenceDeviceTest {
         const val TAG = "HillDuelEvidence"
         const val HOLD_MS = 5_000L
         const val MATCH = "dddddddd-0000-4000-8000-0000000000d9"
+        const val MATCH2 = "dddddddd-0000-4000-8000-0000000000da"
         const val PEER = StubPeople.HANGYEOL
         const val SEED = 20_261_207L
     }

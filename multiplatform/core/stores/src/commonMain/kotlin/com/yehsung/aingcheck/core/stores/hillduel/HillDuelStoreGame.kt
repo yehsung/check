@@ -53,10 +53,13 @@ object HillDuelTiming {
 // MARK: 화면 한 장
 
 fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
+    // G1: 끝난 판은 끝난 것을 본 순간에 멈춘 그림이다 — 유령 흐림 · 3분 끝 판단도 그 시각으로 굳힌다(결과 카드 뒤 유령이 1초 뒤 흐려지지 않게).
+    val frozen = finishedUptime
+    val t = if (frozen != null) min(now, frozen) else now
     val ghostNow = ghost
     var shot = HillDuelSnapshot(
         screen = HillDuelScreen.lobby, opponentCrashes = ghostNow.crashCount, hasGhost = ghostNow.latest != null,
-        ghostStale = ghostNow.isStale(now),
+        ghostStale = ghostNow.isStale(t), stoppedByRestart = stoppedByRestart,
     )
     val m = match ?: return shot
     val latest = ghostNow.latest
@@ -71,7 +74,7 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
     // 판정이 닫힐 때까지(끝 + 3초 유예 + 정산) 유령을 흐리지 않는다 — 내가 먼저 끝나 기다리는 판도 같다(판 끝 · 맥 42bf9774).
     // 칩은 없다(위 시계 0:00 · '판정 중' 알약이 말한다). 진짜 끊김(내 보고가 두 번 연달아 실패)은 [HillDuelStore.connectionTrouble] 이 따로 낸다.
     val startAt = startUptime
-    if (startAt != null && now >= startAt + m.limitS) stale = false
+    if (startAt != null && t >= startAt + m.limitS) stale = false
     shot = shot.copy(
         goal = m.goalM,
         opponentDistance = min(m.goalM, max(m.opponentServerDist, latest?.distance ?: 0)),
@@ -104,14 +107,18 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
 /**
  * 엔진을 지금(단조 시각)까지 먹인다 — 출발 전이면 아무것도 안 하고, 출발 순간 `action()`. 화면 프레임 · 판 루프가 둘 다 부른다
  * (먹인 양을 들고 있어 몇 번을 불러도 벽시계만큼만 간다).
+ * 끝난 판은 더 먹이지 않는다(G1 — 결과 카드가 뜨면 뒤의 판 그림 · 남은 시간이 멈춘다. 결과 카드 · 받은 신청 초읽기로 화면이 다시 그려져도 차가 안 간다).
+ * 다시 켠 판(G2)은 처음 따라잡는 목표를 다시 켠 자리로 적고, 그 자리까지 따라잡는 사이 커피가 떨어졌는지 한 번 가른다([HillDuelStore.stoppedByRestart]).
  */
 fun HillDuelStore.catchUpEngine(now: Double) {
+    if (match?.isFinished == true) return
     val start = startUptime ?: return
     val g = game ?: return
     if (now < start) return
     if (g.phase == HillGame.Phase.Ready) g.action()
     val unitsPerSecond = (HillGame.stepsPerSecond * HillGame.unitsPerStep).toDouble()
     val target = floor((now - start) * unitsPerSecond).toLong()
+    if (resumedRun && resumeUnits == null) resumeUnits = target
     var budget = HillDuelTiming.MAX_CATCH_UP_UNITS_PER_CALL.toLong()
     while (fedUnits < target && budget > 0 && g.isPlaying) {
         val chunk = min(HillGame.maxStepUnits.toLong(), min(target - fedUnits, budget))
@@ -120,10 +127,24 @@ fun HillDuelStore.catchUpEngine(now: Double) {
         budget -= chunk
     }
     if (!g.isPlaying) fedUnits = max(fedUnits, target)
+    judgeRestartStop(g)
 }
 
-/** 유령 머리를 민다(화면 프레임마다). */
+/**
+ * 다시 켠 판(G2)을 한 번 가른다 — 다시 켠 자리까지 따라잡았거나 그 전에 엔진이 끝났을 때. 그때 엔진이 커피 끝이면 내 판은 다시 켠 자리에서 끝난 것이다
+ * (손 뗀 엔진은 출발 30초에 커피가 떨어진다 — 출발 30초 뒤에 다시 켠 판). 보고는 그대로 서버 거리 · `p_out`(규칙은 그대로).
+ */
+private fun HillDuelStore.judgeRestartStop(g: HillGame) {
+    val resumeAt = resumeUnits ?: return
+    if (resumeJudged || (fedUnits < resumeAt && g.endReason == null)) return
+    resumeJudged = true
+    stoppedByRestart = g.endReason == HillGame.EndReason.outOfCoffee
+    if (stoppedByRestart) log("restarted after the coffee ran out — the run ends where it restarted (server ${match?.myServerDist} m)")
+}
+
+/** 유령 머리를 민다(화면 프레임마다). 끝난 판은 멈춘 그림이라 밀지 않는다(G1). */
 fun HillDuelStore.advanceGhost(now: Double) {
+    if (match?.isFinished == true) return
     ghost.advance(now)
 }
 

@@ -763,6 +763,161 @@ class HillDuelStoreTest {
         assertTrue(shot.screen == HillDuelScreen.playing && !shot.ghostStale, "3분 끝 뒤 판정을 기다리는데 유령을 흐린다")
     }
 
+    // MARK: G1 — 결과 카드가 뜨면 뒤의 판 그림 · 남은 시간이 멈춘다(12-07 결정 · 세 기기)
+
+    /**
+     * 없으면: 끝난 판 화면이 결과 카드 · 받은 신청 초읽기로 다시 그려질 때마다 엔진 · 유령을 지금으로 밀어 — 결과 카드 뒤에서 차가 굴러가고
+     * 남은 시간이 줄고, 끝 무렵 멎은 유령이 1초 뒤 흐려졌다. 끝난 것을 본 순간에 멈춘다(엔진을 더 돌리지 않음).
+     * ★ 기준선: 같은 판이 끝나기 전에는 같은 시각 흐름에 엔진 · 남은 시간 · 유령 머리가 간다.
+     */
+    @Test
+    fun g1_aFinishedMatchFreezesTheEngineTheGhostAndTheClock() = runTest {
+        val r = hdRig()
+        val start = r.wallMs - 2_000
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = start, meSeq = 3)))
+        r.store.pedal(gas = true, down = true)
+        repeat(3) { r.store.catchUpEngine(r.up) }
+        val game = assertNotNull(r.store.game)
+        // ★ 기준선: 판 중 1초 — 엔진 · 남은 시간이 간다.
+        val liveTick = game.tick
+        val liveClock = assertNotNull(r.store.snapshot(r.up).remainingSeconds)
+        r.advance(1.0)
+        r.store.catchUpEngine(r.up)
+        assertEquals(liveTick + HillGame.stepsPerSecond, game.tick, "기준선: 판 중 1초에 120걸음")
+        assertEquals(liveClock - 1, r.store.snapshot(r.up).remainingSeconds, "기준선: 판 중 1초에 남은 시간 1초 줄어듦")
+        // 상대 방송 두 장 — 머리는 첫 장에 선다(250ms 늦춤).
+        r.store.receiveFrameEvent(frameOf(1, 300, 20, HillGame.DuelStatus.running))
+        r.store.receiveFrameEvent(frameOf(2, 324, 21, HillGame.DuelStatus.running))
+        r.store.advanceGhost(r.up)
+        val headAtEnd = assertNotNull(r.store.ghost.playhead)
+        assertTrue(headAtEnd < 324.0, "기준선: 머리가 최신 장 앞에 있어야 멈춤을 잴 수 있다 — $headAtEnd")
+
+        // 서버가 판을 닫는다(상대 기권) — 결과 카드가 뜬다.
+        r.store.applyState(
+            hdDecodeState(
+                hdState(
+                    status = "finished", nowMs = r.wallMs, startMs = start, meSeq = 4, meDist = 12, opDist = 21,
+                    result = "challenger_win", winner = HD_ME, reason = "resign", finalMe = 12, finalOp = 21,
+                ),
+            ),
+        )
+        val tickAtEnd = game.tick
+        val shotAtEnd = r.store.snapshot(r.up)
+        assertEquals(HillDuelScreen.finished, shotAtEnd.screen)
+        assertFalse(shotAtEnd.ghostStale, "끝난 순간 유령은 막 왔다")
+        r.advance(5.0)
+        repeat(5) {
+            r.store.catchUpEngine(r.up)
+            r.store.advanceGhost(r.up)
+        }
+        r.store.pedal(gas = true, down = false) // 손을 떼는 것도 엔진을 밀지 않는다
+        val later = r.store.snapshot(r.up)
+        assertEquals(tickAtEnd, game.tick, "결과 카드 뒤에서 엔진이 더 굴렀다")
+        assertEquals(shotAtEnd.remainingSeconds, later.remainingSeconds, "결과 카드 뒤 남은 시간이 줄었다")
+        assertEquals(headAtEnd, r.store.ghost.playhead, "결과 카드 뒤 유령이 더 갔다")
+        assertFalse(later.ghostStale, "결과 카드 뒤 멈춘 유령이 5초 뒤 흐려졌다(끊김으로 그린다)")
+        assertTrue(r.store.ghost.isStale(r.up), "기준선: 유령 장부 자체는 5초 멎었다")
+    }
+
+    // MARK: G2 — 출발 30초가 지난 판에서 앱을 다시 켜면 다시 켠 자리에서 끝난다(12-07 결정)
+
+    /** 다시 켠 앱 — 서버 장부가 보고를 적어 돌려준다(커피 끝이면 out_at). 판은 안 닫는다. */
+    private fun TestScope.restartRig(startAgoMs: Double, meSeq: Long, meDist: Int, meOutAtAgoMs: Double? = null): HdRig {
+        val r = hdRig()
+        val start = r.wallMs - startAgoMs
+        var seq = meSeq
+        var outAt: Double? = meOutAtAgoMs?.let { r.wallMs - it }
+        r.server.respondWith("hill_duel_report") { body, _ ->
+            seq = max(seq, body.hdLong("p_seq") ?: 0)
+            if (body.hdBool("p_out") == true && outAt == null) outAt = r.wallMs
+            StubReply.Json(hdAction(hdState(nowMs = r.wallMs, startMs = start, meSeq = seq, meDist = meDist, meOutMs = outAt)))
+        }
+        r.server.respondWith("hill_duel_state") { _, _ ->
+            StubReply.Json(hdAction(hdState(nowMs = r.wallMs, startMs = start, meSeq = seq, meDist = meDist, meOutMs = outAt)))
+        }
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = start, meSeq = meSeq, meDist = meDist, meOutMs = outAt)))
+        return r
+    }
+
+    /** 판 루프를 [seconds] 돌린다(0.05초 걸음 — 걸음마다 엔진은 2초까지 따라잡는다). */
+    private fun TestScope.runLoop(r: HdRig, seconds: Double) {
+        var t = 0.0
+        while (t < seconds) {
+            r.store.tick()
+            settle()
+            r.advance(0.05)
+            t += 0.05
+        }
+    }
+
+    /**
+     * 없으면: 출발 30초 뒤에 앱을 다시 켜면 새 엔진(출발선부터 · 손 뗌 — 이어 붙일 수 없다)은 따라잡는 사이 커피가 떨어져 판이 다시 켠 자리
+     * (서버 거리 그대로)에서 끝나는데, 끝 · 결과 문구가 '커피가 떨어졌어요'라 사용자는 왜 멈췄는지 모른다. 규칙은 그대로(보고는 서버 거리 · `p_out`)
+     * 두고 문구만 다시 켬을 말한다. ★ 기준선 셋 — 다시 켬 표시가 서도 다시 켠 자리에서 끝나지 않은 판은 커피 끝 그대로:
+     * (가) 처음부터 이 앱이 돈 판이 손 떼고 40초 · (나) 출발 10초에 다시 켜 이어 달리다 떨어진 커피 · (다) 다시 켜기 전에 서버에 이미 커피 끝이 적힌 판.
+     */
+    @Test
+    fun g2_restartAfterThirtySecondsEndsTheRunWhereItRestarted() = runTest {
+        // (본) 출발 40초 뒤 다시 켠 앱 — 서버엔 내 보고 7번 · 120 m.
+        val r = restartRig(startAgoMs = 40_000.0, meSeq = 7, meDist = 120)
+        assertTrue(r.store.resumedRun, "서버에 내 보고(7번)가 있는데 이 앱은 아직 안 냈다 — 다시 켬 표시")
+        runLoop(r, 1.5)
+        val game = assertNotNull(r.store.game)
+        assertEquals(HillGame.EndReason.outOfCoffee, game.endReason, "손 뗀 새 엔진은 출발 30초에 커피가 떨어진다")
+        assertTrue(r.store.stoppedByRestart, "다시 켠 자리까지 따라잡는 사이 커피가 떨어졌는데 다시 켠 자리 끝으로 안 본다")
+        val shot = r.store.snapshot(r.up)
+        assertTrue(shot.screen == HillDuelScreen.playing && shot.waitingForResult && shot.stoppedByRestart, "판정 기다림 · 다시 켬 끝 — $shot")
+        assertEquals(120, shot.myDistance, "다시 켠 판의 거리는 서버 거리 그대로")
+        val reports = r.server.bodies("hill_duel_report")
+        assertEquals(8L, reports.first().hdLong("p_seq"), "다시 켜면 me.seq + 1 부터")
+        val out = reports.filter { it.hdBool("p_out") == true }
+        assertEquals(1, out.size, "커피 끝은 p_out 한 번 — 규칙은 그대로")
+        assertEquals(120L, out.single().hdLong("p_dist_m"), "다시 켠 자리(서버 거리 그대로)에서 굳는다")
+        assertEquals(true, r.store.match?.myServerOut)
+        assertEquals(HillDuelNoticeText.restartStopped, HillDuelNoticeText.reasonText(HillDuelEndReason.fuel, won = false, stoppedByRestart = true))
+        // 판이 닫혀도(결과) 표시는 남는다 — 결과 카드가 같은 문구를 쓴다.
+        r.store.applyState(
+            hdDecodeState(
+                hdState(
+                    status = "finished", nowMs = r.wallMs, startMs = r.wallMs - 41_500, meSeq = 9, meDist = 120, meOutMs = r.wallMs - 1_000,
+                    result = "challenger_win", winner = HD_PEER, reason = "fuel", finalMe = 120, finalOp = 300,
+                ),
+            ),
+        )
+        assertTrue(r.store.snapshot(r.up).stoppedByRestart)
+
+        // ★ (가) 다시 켜지 않은 판: 준비 전(내 보고 0)에 엔진을 짓고 처음부터 이 앱이 돈다 — 손 떼고 40초면 30초에 커피 끝(다시 켬 아님).
+        val fresh = hdRig()
+        fresh.store.applyState(hdDecodeState(hdState(nowMs = fresh.wallMs, startMs = null, meReady = false, opReady = false, meSeq = 0)))
+        assertFalse(fresh.store.resumedRun, "기준선: 내 보고가 없을 때 지은 엔진은 다시 켬이 아니다")
+        fresh.store.applyState(hdDecodeState(hdState(nowMs = fresh.wallMs, startMs = fresh.wallMs, meSeq = 1)))
+        repeat(40 * 20) {
+            fresh.advance(0.05)
+            fresh.store.catchUpEngine(fresh.up)
+        }
+        assertEquals(HillGame.EndReason.outOfCoffee, fresh.store.game?.endReason)
+        assertFalse(fresh.store.stoppedByRestart, "기준선 (가): 처음부터 돈 판의 커피 끝을 다시 켬으로 본다")
+        assertFalse(fresh.store.snapshot(fresh.up).stoppedByRestart)
+
+        // ★ (나) 출발 10초에 다시 켠 앱: 다시 켠 자리에서는 아직 달린다 — 그 뒤 손 뗀 채 30초에 떨어진 커피는 여느 커피 끝.
+        val early = restartRig(startAgoMs = 10_000.0, meSeq = 3, meDist = 40)
+        assertTrue(early.store.resumedRun)
+        runLoop(early, 1.0)
+        assertNull(early.store.game?.endReason, "기준선 (나): 출발 10초에 다시 켜면 아직 커피가 있다")
+        runLoop(early, 21.0)
+        assertEquals(HillGame.EndReason.outOfCoffee, early.store.game?.endReason)
+        assertFalse(early.store.stoppedByRestart, "기준선 (나): 다시 켠 뒤 달리다 떨어진 커피를 다시 켠 자리 끝으로 본다")
+
+        // ★ (다) 앞 앱이 이미 커피 끝을 낸 판을 다시 켰다(out_at 있음) — 다시 켬 표시가 서지 않는다(판은 앞 앱이 끝냈다).
+        val alreadyOut = restartRig(startAgoMs = 40_000.0, meSeq = 9, meDist = 120, meOutAtAgoMs = 9_000.0)
+        assertFalse(alreadyOut.store.resumedRun, "기준선 (다): 서버에 이미 굳은 내 판을 다시 켬으로 본다")
+        runLoop(alreadyOut, 1.5)
+        assertEquals(HillGame.EndReason.outOfCoffee, alreadyOut.store.game?.endReason)
+        assertFalse(alreadyOut.store.stoppedByRestart)
+        assertEquals(0, alreadyOut.server.bodies("hill_duel_report").count { it.hdBool("p_out") == true }, "이미 굳은 커피 끝을 또 보냈다")
+    }
+
     // MARK: 안드로이드 생명주기 — ON_PAUSE · ON_STOP · 돌아옴
 
     /** 없으면: ON_PAUSE 에 눌린 가속이 굳어 뒤에서 차가 혼자 달린다 · 앱을 쓸어 올려 죽이면 서버가 마지막 거리를 모른다. */

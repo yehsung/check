@@ -120,6 +120,8 @@ data class HillDuelSnapshot(
     val hasGhost: Boolean = false,
     /** 프레임이 1초 넘게 안 온다 — 유령 흐리게 + '연결 확인 중'. 상대 판이 끝났으면(결승 · 커피 끝 · 3분 끝) 거짓(방송이 멎는 것이 정상). */
     val ghostStale: Boolean = false,
+    /** 내 판이 **다시 켠 자리**에서 끝났다(G2 — [HillDuelStore.stoppedByRestart]). 끝 · 결과 문구가 '커피가 떨어졌어요' 대신 다시 켬을 말한다. */
+    val stoppedByRestart: Boolean = false,
 ) {
     val gap: Int get() = myDistance - opponentDistance
 }
@@ -237,6 +239,33 @@ class HillDuelStore(
         internal set
     internal var lastFrameUptime: Double = Double.NEGATIVE_INFINITY
     internal var endedUptime: Double? = null
+
+    /**
+     * 판이 끝난 것을 이 스토어가 처음 본 단조 시각(G1 — 결과 카드가 뜨면 뒤의 판 그림 · 남은 시간을 멈춘다). 끝난 판에서는 엔진 · 유령을 더 밀지 않고
+     * ([catchUpEngine] · [advanceGhost]) 유령 흐림도 이 시각으로 굳힌다([snapshot]). 새 판이면 null.
+     */
+    var finishedUptime: Double? = null
+        internal set
+
+    /**
+     * 다시 켬 표시(G2) — 엔진을 지을 때 이 앱은 이 판에 보고를 하나도 안 냈는데 서버에는 내 보고가 있다(`me.seq > 0` — 첫 보고가 준비)
+     * · 내 판이 서버에서 아직 안 끝났다(결승 · 커피 끝 없음) = 판 중에 앱이 다시 켜졌다. 새 엔진은 출발선부터 손 뗀 채 다시 구른다
+     * (엔진을 이어 붙일 수 없다 — 규칙은 그대로). 보고 번호가 `me.seq + 1` 부터 잇는 것과 같은 사실이다.
+     */
+    var resumedRun: Boolean = false
+        internal set
+
+    /** 다시 켠 엔진이 처음 따라잡은 목표(단위) = 다시 켠 자리. 다시 켠 판이 아니면 null. */
+    internal var resumeUnits: Long? = null
+    internal var resumeJudged: Boolean = false
+
+    /**
+     * 내 판이 **다시 켠 자리에서** 끝났다(G2 — 대표 결정 '출발 30초가 지난 판에서 앱을 다시 켜면 그 판은 다시 켠 자리(서버 거리 그대로)에서 끝난다').
+     * 다시 켠 엔진이 다시 켠 자리까지 따라잡는 사이에 커피가 떨어졌을 때만 참 — 손 뗀 엔진은 출발 30초에 커피가 떨어지므로 그 뒤에 다시 켜면
+     * 엔진은 다시 켠 순간 이미 끝나 있고, 보고는 서버 거리 그대로 `p_out` 으로 굳는다. 다시 켠 뒤 달리다 떨어진 커피는 여느 커피 끝이다.
+     */
+    var stoppedByRestart: Boolean = false
+        internal set
     internal var frameChannel: HillDuelFrameChannel? = null
     var frameTopicOpen: String? = null
         internal set
@@ -789,6 +818,11 @@ class HillDuelStore(
             fedUnits = 0
             engine.setControls(gasHeld, brakeHeld)
             game = engine
+            // 다시 켬 표시(G2) — 이 앱은 아직 보고를 안 냈는데(번호 0) 서버엔 내 보고가 있고 내 판이 안 끝났다.
+            resumedRun = next.mySeq > 0 && lastSentSeq == 0L && !next.myServerOut && !next.myServerGoal
+            resumeUnits = null
+            resumeJudged = false
+            stoppedByRestart = false
         }
         val start = state.startAtMs
         if (start != null && startUptime == null) {
@@ -802,6 +836,8 @@ class HillDuelStore(
             if (!windowWasCurrent) onAttention?.invoke(HillDuelAttention.MatchStarted(id, next.opponentName))
         }
         if (state.isFinished) {
+            // G1: 끝난 것을 처음 본 순간 — 이 뒤로 뒤의 판 그림(엔진 · 유령) · 남은 시간이 멈춘다.
+            if (finishedUptime == null) finishedUptime = uptime()
             closeFrames()
             releasePedals()
             if (previous?.isFinished != true && id !in finishedSeen) {
@@ -866,6 +902,11 @@ class HillDuelStore(
         frameSeq = 0
         lastFrameUptime = Double.NEGATIVE_INFINITY
         endedUptime = null
+        finishedUptime = null
+        resumedRun = false
+        resumeUnits = null
+        resumeJudged = false
+        stoppedByRestart = false
         connectionTrouble = false
         closeFrames()
     }

@@ -44,6 +44,7 @@ import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
 import com.yehsung.aingcheck.core.stores.hillduel.applyFrame
 import com.yehsung.aingcheck.core.stores.hillduel.catchUpEngine
+import com.yehsung.aingcheck.core.stores.hillduel.pedal
 import com.yehsung.aingcheck.core.stores.hillduel.snapshot
 import com.yehsung.aingcheck.core.stores.hillduel.tick
 import com.yehsung.aingcheck.core.wire.SwiftDate
@@ -92,20 +93,26 @@ class HillDuelScreenDesktopTest {
     private fun state(
         nowMs: Double, startMs: Double?, status: String = "active", result: String? = null, winner: String? = null, reason: String? = null,
         finalMe: Int? = null, finalOp: Int? = null, meDist: Int? = null, opGoalMs: Double? = null, opOutMs: Double? = null, opName: String = "비",
-        meSeq: Long = 1,
-    ): HillDuelStatePayload {
+        meSeq: Long = 1, meReady: Boolean = true, meOutMs: Double? = null, matchID: String = MATCH,
+    ): HillDuelStatePayload = SwiftJson.decode(
+        HillDuelStatePayload.serializer(),
+        stateJson(nowMs, startMs, status, result, winner, reason, finalMe, finalOp, meDist, opGoalMs, opOutMs, opName, meSeq, meReady, meOutMs, matchID),
+    )
+
+    private fun stateJson(
+        nowMs: Double, startMs: Double?, status: String = "active", result: String? = null, winner: String? = null, reason: String? = null,
+        finalMe: Int? = null, finalOp: Int? = null, meDist: Int? = null, opGoalMs: Double? = null, opOutMs: Double? = null, opName: String = "비",
+        meSeq: Long = 1, meReady: Boolean = true, meOutMs: Double? = null, matchID: String = MATCH,
+    ): String {
         fun q(v: String?) = v?.let { "\"$it\"" } ?: "null"
         fun ms(v: Double?) = v?.toLong()?.toString() ?: "null"
         val final = if (finalMe != null) """{"me_m":$finalMe,"opponent_m":${finalOp ?: 0}}""" else "null"
-        return SwiftJson.decode(
-            HillDuelStatePayload.serializer(),
-            """{"match_id":"$MATCH","status":"$status","stake":3,"seed":$SEED,"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,""" +
-                """"server_now_ms":${nowMs.toLong()},"start_at_ms":${startMs?.toLong()},"report_ms":1000,"checkpoint_ms":3000,"frame_ms":200,""" +
-                """"me":{"id":"$ME","display_name":"나","ready":true,"seq":$meSeq,"dist_m":${meDist ?: finalMe ?: 0}},""" +
-                """"opponent":{"id":"$PEER","display_name":"$opName","character":"fox","ready":true,"seq":1,"dist_m":${finalOp ?: 0},""" +
-                """"goal_at_ms":${ms(opGoalMs)},"out_at_ms":${ms(opOutMs)}},""" +
-                """"result":${q(result)},"winner":${q(winner)},"end_reason":${q(reason)},"final":$final,"my_device":"this","frames":null,"ruby_balance":23}""",
-        )
+        return """{"match_id":"$matchID","status":"$status","stake":3,"seed":$SEED,"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,""" +
+            """"server_now_ms":${nowMs.toLong()},"start_at_ms":${startMs?.toLong()},"report_ms":1000,"checkpoint_ms":3000,"frame_ms":200,""" +
+            """"me":{"id":"$ME","display_name":"나","ready":$meReady,"seq":$meSeq,"dist_m":${meDist ?: finalMe ?: 0},"out_at_ms":${ms(meOutMs)}},""" +
+            """"opponent":{"id":"$PEER","display_name":"$opName","character":"fox","ready":true,"seq":1,"dist_m":${finalOp ?: 0},""" +
+            """"goal_at_ms":${ms(opGoalMs)},"out_at_ms":${ms(opOutMs)}},""" +
+            """"result":${q(result)},"winner":${q(winner)},"end_reason":${q(reason)},"final":$final,"my_device":"this","frames":null,"ruby_balance":23}"""
     }
 
     /** 단조 시계를 시험이 쥔 언덕 1:1 스토어(보고 · 조회는 서버 스텁이 받는다). */
@@ -460,7 +467,10 @@ class HillDuelScreenDesktopTest {
 
     // MARK: 판 화면 — 3-2-1 페달(규칙 10)
 
-    /** 3-2-1 동안 아래 페달을 누르면 값만 서고(엔진 0걸음) · 출발 뒤 그 가속으로 달린다 · 떼면 놓인다. */
+    /**
+     * 3-2-1 동안 아래 페달을 누르면 값만 서고(엔진 0걸음) · 출발 뒤 그 가속으로 달린다 · 떼면 놓인다.
+     * 3-2-1 겹은 숫자만이다(12-07 결정 G4 — 아이폰 시안엔 판 아래 '출발 전에 눌러 두면 …' 알약이 없다 · 화면 기준은 아이폰).
+     */
     @Test
     fun pedalPressedDuringCountdownOnlySetsTheValue() = runDesktopComposeUiTest(400, 1100) {
         val h = hill()
@@ -469,7 +479,8 @@ class HillDuelScreenDesktopTest {
         setContent { BoardTestTheme(dark = true) { GamesHillDuelMatchView(h.store, 60, MiniGameArt.empty, Modifier.fillMaxSize(), fixedNow = now) } }
         h.up += 1.0
         waitForIdle()
-        onNodeWithText(HillDuelNoticeText.pedalsBeforeStart, useUnmergedTree = true).assertExists()
+        onNodeWithText("2", useUnmergedTree = true).assertExists() // 3-2-1 숫자(출발 3초 전 + 1초)
+        assertEquals(0, onAllNodesWithText("출발 전에", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "3-2-1 에 아이폰에 없는 알약이 남았다")
         onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(center) }
         waitForIdle()
         val game = assertNotNull(h.store.game)
@@ -695,6 +706,172 @@ class HillDuelScreenDesktopTest {
             else assertTrue(card.height < fullHeight - 1f, "$label: 촘촘한 카드가 아니다 — ${card.height} vs $fullHeight")
             assertEquals(1, onAllNodesWithText(HillDuelNoticeText.won, useUnmergedTree = true).fetchSemanticsNodes().size, "$label: 카드가 두 벌이다")
         }
+        h.rig.close()
+    }
+
+    // MARK: G1 — 결과 카드가 뜨면 뒤의 판 그림 · 남은 시간이 멈춘다
+
+    /**
+     * 없으면: 끝난 판 화면이 다시 그려질 때마다(결과 카드 · 받은 신청 초읽기 · 모드 바꿈) 엔진을 지금으로 밀어 결과 카드 뒤에서 차가 굴러가고
+     * 남은 시간이 줄었다. 같은 끝난 판을 5초 뒤 시각으로 다시 그려도 화면 전체가 한 픽셀도 안 바뀐다.
+     * ★ 기준선: 같은 판이 끝나기 전에는 같은 5초에 판 그림 · 남은 시간이 바뀐다.
+     */
+    @Test
+    fun finishedMatchViewIsAStillPicture() = runDesktopComposeUiTest(400, 1100) {
+        val h = hill()
+        h.store.applyState(state(h.wallMs, startMs = h.wallMs - 2_000, meSeq = 3))
+        h.store.pedal(gas = true, down = true)
+        var now by mutableStateOf(h.up)
+        setContent { BoardTestTheme(dark = true) { GamesHillDuelMatchView(h.store, 60, MiniGameArt.empty, Modifier.fillMaxSize(), fixedNow = now) } }
+        fun shot(at: Double): ImageBitmap {
+            repeat(3) { h.store.catchUpEngine(at) }
+            h.up = at
+            now = at
+            waitForIdle()
+            return onRoot().captureToImage()
+        }
+        val t0 = h.up
+        val live0 = shot(t0 + 0.5)
+        val live1 = shot(t0 + 5.5)
+        assertTrue(live1.diff(live0) > 0, "기준선: 판 중 5초면 판 그림 · 남은 시간이 바뀐다")
+        h.store.applyState(
+            state(
+                h.wallMs, startMs = h.wallMs - 7_500, status = "finished", result = "challenger_win", winner = ME, reason = "resign",
+                finalMe = 40, finalOp = 30, meSeq = 9,
+            ),
+        )
+        val end0 = shot(t0 + 5.5)
+        onNodeWithTag(HillDuelTags.RESULT).assertExists()
+        val tick = assertNotNull(h.store.game).tick
+        val end1 = shot(t0 + 10.5)
+        assertEquals(tick, h.store.game?.tick, "결과 카드 뒤에서 엔진이 더 굴렀다")
+        assertEquals(0.0, end1.diff(end0), "결과 카드 뒤 판 그림 · 남은 시간이 5초 사이 바뀌었다")
+        h.rig.close()
+    }
+
+    // MARK: G2 — 출발 30초가 지난 판에서 다시 켠 앱은 다시 켠 자리에서 끝난다
+
+    /**
+     * 없으면: 출발 30초 뒤에 다시 켠 앱은 새 엔진이 따라잡는 사이 커피가 떨어져 다시 켠 자리(서버 거리)에서 끝나는데, 판정 기다림 알약과 결과 까닭이
+     * '커피가 떨어졌어요'였다. 다시 켠 판은 '앱을 다시 켜서 이 판은 여기서 멈췄어요'(세 기기 같은 글).
+     * ★ 기준선: 다시 켜지 않은 판이 같은 40초를 손 떼고 있으면 같은 자리에 커피 끝 글이 그대로 선다.
+     */
+    @Test
+    fun restartedRunSaysItStoppedWhereTheAppRestarted() = runDesktopComposeUiTest(400, 1100) {
+        val revived = hill()
+        val plain = hill()
+        // 다시 켠 앱: 서버엔 내 보고 7번 · 120 m · 출발 40초 전.
+        revived.store.applyState(state(revived.wallMs, startMs = revived.wallMs - 40_000, meSeq = 7, meDist = 120))
+        // 다시 켜지 않은 앱: 준비 전(내 보고 0)에 엔진을 지었고 같은 판이 40초 흘렀다.
+        plain.store.applyState(state(plain.wallMs, startMs = null, meSeq = 0, meReady = false))
+        plain.store.applyState(state(plain.wallMs, startMs = plain.wallMs - 40_000, meSeq = 6, meDist = 120))
+        var shown by mutableStateOf(revived)
+        var now by mutableStateOf(revived.up)
+        setContent { BoardTestTheme(dark = true) { GamesHillDuelMatchView(shown.store, 60, MiniGameArt.empty, Modifier.fillMaxSize(), fixedNow = now) } }
+        fun show(h: Hill) {
+            repeat(30) { h.store.catchUpEngine(h.up) }
+            shown = h
+            now = h.up
+            waitForIdle()
+        }
+        fun has(text: String) = onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        show(plain)
+        assertTrue(has(HillDuelNoticeText.outOfCoffee) && !has(HillDuelNoticeText.restartStopped), "기준선: 다시 켜지 않은 판의 커피 끝은 커피 글")
+        show(revived)
+        assertTrue(revived.store.stoppedByRestart, "출발 40초 뒤 다시 켠 앱이 다시 켠 자리 끝으로 안 섰다")
+        assertTrue(has(HillDuelNoticeText.restartStopped), "다시 켠 판 판정 기다림에 다시 켬 글이 없다")
+        assertFalse(has(HillDuelNoticeText.outOfCoffee), "다시 켠 판에 '커피가 떨어졌어요'가 남았다")
+        assertTrue(has(HillDuelNoticeText.judging))
+
+        // 결과(둘 다 커피 끝 — 상대가 더 멀리): 까닭 한 줄도 다시 켬. ★ 기준선: 다시 켜지 않은 판의 같은 결과는 커피 까닭.
+        for (h in listOf(plain, revived)) {
+            h.store.applyState(
+                state(
+                    h.wallMs, startMs = h.wallMs - 42_000, status = "finished", result = "challenger_win", winner = PEER, reason = "fuel",
+                    finalMe = 120, finalOp = 300, meSeq = 9, meOutMs = h.wallMs - 1_000,
+                ),
+            )
+        }
+        val fuelLine = HillDuelNoticeText.reasonText(HillDuelEndReason.fuel, won = false)
+        show(plain)
+        onNodeWithTag(HillDuelTags.RESULT).assertExists()
+        assertTrue(has(fuelLine) && !has(HillDuelNoticeText.restartStopped), "기준선: 다시 켜지 않은 판의 결과 까닭은 커피")
+        show(revived)
+        assertTrue(has(HillDuelNoticeText.lost) && has(HillDuelNoticeText.restartStopped), "다시 켠 판의 결과 까닭이 다시 켬이 아니다")
+        assertFalse(has(fuelLine), "다시 켠 판 결과에 커피 까닭이 남았다")
+        assertTrue(has(HillDuelNoticeText.meters(120)), "다시 켠 판의 내 거리는 서버 거리 그대로")
+        for (h in listOf(plain, revived)) h.rig.close()
+    }
+
+    // MARK: G3 — 결과를 보는 동안 온 신청(다시 하기) — 아이폰 7cc8be12
+
+    /**
+     * 없으면: 판 화면은 탭 막대가 숨어 결과를 보는 동안 온 신청(다시 하기)이 로비로 나가기 전엔 어디에도 안 보인다(60초면 만료). 결과 카드 밑에
+     * 받은 신청 한 장(거절 · 수락)이 서고, 수락하면 이 화면이 그대로 새 판(준비 기다림)으로 넘어간다. 두 카드는 화면 안에 겹치지 않고 [로비로] 는 40dp.
+     * ★ 기준선: 받은 신청이 없으면 자리도 없다.
+     */
+    @Test
+    fun resultShowsTheRematchInviteAndAcceptingStartsTheNextMatch() = runDesktopComposeUiTest(400, 1100) {
+        val rematch = "eeeeeeee-0000-4000-8000-000000000001"
+        var offer = false
+        val h = hill {
+            respondWith("hill_duel_android_min_build") { _, _ -> "1" }
+            respondWith("hill_duel_lobby") { _, _ ->
+                if (offer) lobbyJson(boardClockMs()) else lobbyJson(boardClockMs()).replace(Regex(""""incoming":\[.*?\],"outgoing""""), """"incoming":[],"outgoing"""")
+            }
+            respondWith("hill_duel_respond") { _, _ ->
+                """{"status":"ok","accepted":true,"state":${stateJson(boardClockMs(), startMs = null, meSeq = 0, meReady = false, matchID = rematch)}}"""
+            }
+        }
+        h.store.appBuild = { 10 }
+        h.store.applyState(
+            state(h.wallMs, startMs = h.wallMs - 90_000, status = "finished", result = "challenger_win", winner = ME, reason = "goal", finalMe = 1_000, finalOp = 712),
+        )
+        var w by mutableStateOf(400)
+        var ht by mutableStateOf(1_000)
+        setContent {
+            BoardTestTheme {
+                Box(Modifier.size(w.dp, ht.dp).testTag("view")) {
+                    GamesHillDuelScreen(h.rig.games, h.store, ME, 60, MiniGameArt.empty, Modifier.fillMaxSize(), onBack = {}, fixedNow = h.up)
+                }
+            }
+        }
+        h.rig.scope.launch { h.store.refreshDoor(force = true) }
+        settle(h.rig)
+        assertTrue(h.store.doorOpen)
+        onNodeWithTag(HillDuelTags.RESULT).assertExists()
+        onNodeWithTag(HillDuelTags.REMATCH).assertDoesNotExist() // ★ 기준선: 받은 신청이 없으면 자리도 없다.
+        // 결과를 보는 동안 다시 하기 신청이 온다(초인종 → 로비).
+        offer = true
+        h.store.handleSignal()
+        settle(h.rig)
+        assertEquals(1, h.store.visibleInvites.size)
+        fun bounds(tag: String): Rect = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        for ((width, height) in listOf(400 to 1_000, 360 to 640, 320 to 568)) {
+            w = width
+            ht = height
+            waitForIdle()
+            val label = "${width}×$height"
+            val view = bounds("view")
+            val card = bounds(HillDuelTags.RESULT)
+            val slot = bounds(HillDuelTags.REMATCH)
+            val back = bounds(HillDuelTags.BACK_TO_LOBBY)
+            assertTrue(slot.top >= card.bottom - 0.5f, "$label: 다시 하기 카드가 결과 카드와 겹친다 — $card / $slot")
+            assertTrue(card.top >= view.top - 0.5f && slot.bottom <= view.bottom + 0.5f, "$label: 결과 · 다시 하기 카드가 화면 밖이다 — $card / $slot / $view")
+            assertTrue(abs(back.height - 40f) < 0.5f, "$label: [로비로] 가 찌그러졌다 — ${back.height}")
+            assertTrue(bounds(HillDuelTags.accept(rematch)).bottom <= view.bottom + 0.5f, "$label: [수락] 이 화면 밖이다")
+        }
+        onNodeWithText(HillDuelNoticeText.inviteTitle("비"), useUnmergedTree = true).assertExists()
+        onNodeWithTag(HillDuelTags.accept(rematch)).performClick()
+        settle(h.rig)
+        assertEquals(1, h.rig.server.count("hill_duel_respond"))
+        val body = h.rig.server.last("hill_duel_respond")
+        assertTrue(body.str("p_match_id") == rematch && body.body["p_accept"].toString() == "true", "수락이 다시 하기 판으로 안 갔다 — ${body.body}")
+        assertEquals(rematch, h.store.match?.id, "수락했는데 새 판으로 안 넘어갔다")
+        waitForIdle()
+        onNodeWithTag(HillDuelTags.RESULT).assertDoesNotExist()
+        onNodeWithTag(HillDuelTags.REMATCH).assertDoesNotExist()
+        onNodeWithText(HillDuelNoticeText.waitingReady, useUnmergedTree = true).assertExists()
         h.rig.close()
     }
 

@@ -63,6 +63,12 @@ object HillDuelNoticeText {
     const val crashPause = "3초 쉬고 조금 뒤에서 다시 출발해요"
     fun respawnIn(seconds: Int): String = "${maxOf(1, seconds)}초 뒤 다시 출발"
     const val outOfCoffee = "커피가 떨어졌어요 · 내 판은 여기까지"
+
+    /**
+     * 다시 켠 판의 끝 · 결과 문구(G2 — 대표 결정, 세 기기 같은 글). 출발 30초가 지난 판에서 앱을 다시 켜면 새 엔진은 이어 붙일 수 없어
+     * 커피가 이미 떨어져 있고 판은 다시 켠 자리(서버 거리 그대로)에서 끝난다 — '커피가 떨어졌어요' 대신 이 말을 쓴다.
+     */
+    const val restartStopped = "앱을 다시 켜서 이 판은 여기서 멈췄어요"
     const val finishedLine = "결승! 상대를 기다려요"
     const val timeUpLine = "3분 끝! 판정을 기다려요"
     fun meters(m: Int): String = "${TokenNumberFormatter.grouped(m.toLong())} m"
@@ -109,16 +115,19 @@ object HillDuelNoticeText {
     /** 폰 조작 줄(아래 페달 둘 — 혼자 판과 같은 말). */
     const val controlsLine = "아래 페달을 누르고 있기 · 오른쪽 가속 · 왼쪽 브레이크"
     const val controlsNote = "넘어지면 3초 쉬고 조금 뒤에서 다시 출발"
-    const val pedalsBeforeStart = "출발 전에 눌러 두면 '출발!'과 함께 달려요"
+    // 3-2-1 동안 판 아래 알약('출발 전에 눌러 두면 …')은 뺐다(12-07 결정 G4 — 아이폰 시안에 없다 · 화면 기준은 아이폰).
 
     // 결과
     const val won = "이겼어요!"
     const val lost = "졌어요"
     const val drew = "비겼어요"
-    fun reasonText(reason: HillDuelEndReason, won: Boolean?): String = when (reason) {
+
+    /** 결과 까닭 한 줄. [stoppedByRestart] = 내 판이 다시 켠 자리에서 끝났다(G2) — 커피 까닭이면 '커피가 떨어졌어요' 대신 [restartStopped]. */
+    fun reasonText(reason: HillDuelEndReason, won: Boolean?, stoppedByRestart: Boolean = false): String = when (reason) {
         HillDuelEndReason.goal -> if (won == false) "상대가 먼저 결승에 닿았어요" else if (won == null) "둘이 같이 결승에 닿았어요" else "먼저 결승에 닿았어요"
         HillDuelEndReason.time -> if (won == null) "3분이 끝났어요 · 같은 거리" else "3분이 끝났어요 · 더 멀리 간 쪽이 이겨요"
-        HillDuelEndReason.fuel -> if (won == null) "둘 다 커피가 떨어졌어요 · 같은 거리" else "둘 다 커피가 떨어져 더 멀리 간 쪽이 이겨요"
+        HillDuelEndReason.fuel -> if (stoppedByRestart) restartStopped
+            else if (won == null) "둘 다 커피가 떨어졌어요 · 같은 거리" else "둘 다 커피가 떨어져 더 멀리 간 쪽이 이겨요"
         HillDuelEndReason.resign -> if (won == true) "상대가 기권했어요" else "기권했어요"
         HillDuelEndReason.disconnect -> if (won == true) "상대 연결이 끊겼어요" else "연결이 오래 끊겨 판이 끝났어요"
         HillDuelEndReason.abandoned -> "상대가 떠났어요"

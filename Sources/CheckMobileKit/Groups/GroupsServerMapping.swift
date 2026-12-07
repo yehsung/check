@@ -117,7 +117,8 @@ package enum GroupsServerMapping {
                               inviteByMembers: summary.inviteByMembers == true,
                               invite: invite(summary.invite),
                               requests: requests ?? previous?.requests ?? [],
-                              members: members)
+                              members: members,
+                              gameBlocks: summary.gameBlocks.map { GameBlockKey.normalized($0.keys) })
     }
 
     package static func outgoing(_ requests: [GroupOutgoingRequest], projectURL: URL? = nil) -> [GroupOutgoingRequestState] {

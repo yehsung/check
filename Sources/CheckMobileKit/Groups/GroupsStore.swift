@@ -39,6 +39,8 @@ package enum GroupWrite: Equatable, Sendable {
     case setGoal(groupID: String, hours: Int)
     /// `team_update{visibility}`.
     case setVisibility(groupID: String, isPublic: Bool)
+    /// 〔1.0.25 · GGL §3-1〕 `team_update{game_blocks}` — §2 차례로 고친 키(`["all"]` · `[]` = 다 풀기). 스위치가 켜졌을 때만 보낸다(꺼짐이면 서버 `invalid`).
+    case setGameBlocks(groupID: String, keys: [String])
     /// `team_join(code)` — 내 그룹 시트의 코드 칸 · 링크 미리보기.
     case join(code: String)
     /// `team_join_public` — 공개 목록 · 미리보기의 [들어가기] / [가입 요청 보내기].
@@ -256,6 +258,10 @@ package final class GroupsStore {
     package private(set) var hidingMessageIDs: Set<Int64> = []
     /// 메뉴를 세울지 — 문이 열렸고 닫히지 않았다.
     package var hideMenuOpen: Bool { chatHideOpen && !chatHideClosed }
+    /// 〔1.0.25 · GGL §1〕 그룹 설정 '막은 게임' 칸의 문 — `features.team_game_blocks`(group 모드에서만 참 · 이번 실행의 부트). 꺼짐이면 칸이 없어 서버를 부르지 않는다.
+    package var gameBlocksOpen = false
+    /// 〔GGL〕 '막은 게임'을 저장하는 중인 그룹(단추를 끄고 겹쳐 보내지 않는다).
+    package private(set) var gameBlocksSavingIDs: Set<String> = []
     /// 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(`groups_ui ∧ features.team_photo` — 이번 실행의 부트). 보기에는 문이 없다.
     /// 서버가 함수를 모르거나 `not_enabled` 면 이번 로그인 동안 닫는다(입구 숨김).
     package var teamPhotoOpen = false
@@ -729,6 +735,8 @@ package final class GroupsStore {
         chatHideOpen = false
         chatHideClosed = false
         hidingMessageIDs = []
+        gameBlocksOpen = false
+        gameBlocksSavingIDs = []
         teamPhotoOpen = false
         photoUploadingIDs = []
         photoRemovingIDs = []
@@ -1172,6 +1180,42 @@ extension GroupsStore {
         }
         cards[groupID]?.isPublic = isPublic
         return true
+    }
+
+    // MARK: 막은 게임(GGL · 1.0.25 — 계약 CONTRACT-GGL §3 · 안드로이드 GroupSettingsStore 와 같은 판정)
+
+    /// '막은 게임' 칸이 서는가 — 문이 열렸고 이 그룹 줄에 칸이 왔다.
+    package func showsGameBlocks(_ groupID: String) -> Bool {
+        gameBlocksOpen && homes[groupID]?.gameBlocks != nil
+    }
+
+    /// 고를 수 있는가 — 그룹장 · 부그룹장(운영자 관리 그룹 아님 · 정지 아님 — 주간 목표와 같은 자리). 아니면 읽기만.
+    package func canEditGameBlocks(_ groupID: String) -> Bool {
+        guard showsGameBlocks(groupID), let card = cards[groupID] else { return false }
+        return GroupsRules.canManage(card) && createAbility != .suspended
+    }
+
+    /// [막은 게임 저장]. 보내는 값은 §2 차례 · 겹침 하나 · 모르는 키 뺌 · `["all"]` · `[]` = 다 풀기. **같은 값이면 부르지 않는다.**
+    /// 됨 = '막은 게임을 저장했어요' · `invalid` = '저장하지 못했어요' · 권한 · 망 실패 = 그룹 설정 다른 칸과 같은 글. 됐으면 `team_mine` 을 다시 읽는다
+    /// (쓰기 뒤 다시 읽기 — 내 그룹이 막은 게임이 내게도 걸리므로 게임 입구 자물쇠가 곧바로 맞는다).
+    @discardableResult
+    package func setGameBlocks(_ groupID: String, keys: [String]) async -> Bool {
+        guard canEditGameBlocks(groupID), !gameBlocksSavingIDs.contains(groupID) else { return false }
+        let next = GameBlockKey.normalized(keys)
+        guard next != (homes[groupID]?.gameBlocks ?? []) else { return false }
+        gameBlocksSavingIDs.insert(groupID)
+        defer { gameBlocksSavingIDs.remove(groupID) }
+        switch await perform(.setGameBlocks(groupID: groupID, keys: next)) {
+        case .ok:
+            homes[groupID]?.gameBlocks = next
+            toast = GameBlockText.saved
+            return true
+        case .invalid:
+            toast = GameBlockText.saveFailed
+        default:
+            toast = GroupsText.retryLater
+        }
+        return false
     }
 
     /// 내 그룹 시트 [들어가기]. 안내를 띄우고, 들어왔거나 이미 든 그룹이면 그 그룹 id 를 돌려준다(부르는 쪽이 그룹 화면을 연다).

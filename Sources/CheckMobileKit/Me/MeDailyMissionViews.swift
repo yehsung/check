@@ -42,7 +42,8 @@ package enum MeDailyMissionSection: Equatable, Sendable {
         guard let daily else { return .hidden }
         let rows = daily.rows(serverNowMs: serverNowMs)
         guard !rows.isEmpty else { return .hidden }
-        let claimable = rows.filter(\.row.isClaimable)
+        // 〔GGL〕 내 그룹이 막은 게임의 줄(`blocked`)은 채웠어도 받을 수 없다 — 받을 수 · 루비에서 뺀다(코어 `Mission.isClaimable`).
+        let claimable = rows.filter(\.isClaimable)
         return .loaded(rows: rows, claimableCount: claimable.count,
                        claimableRuby: claimable.reduce(0) { $0 + $1.row.reward })
     }
@@ -98,15 +99,36 @@ package struct MeDailyMissionRowContent: Equatable, Sendable {
     package let isClaimed: Bool
     /// 줄 전체 보이스오버(누적 줄과 같은 말투).
     package let accessibilityLabel: String
+    /// 〔GGL〕 내 그룹이 막은 게임의 줄 — 자물쇠 · 기호 · 보상 칩 · 막대를 회색으로(받을 수 없는 줄이 받을 줄처럼 보이지 않게).
+    package var isLocked = false
 
     /// 막대 아래 줄에 그릴 것이 있는가. 보조 문장이 비고 오른쪽 값도 없는 줄(받을 수 있는 큐브 줄)은 빈 줄을 세우지 않는다.
     package var showsCaptionLine: Bool { !caption.isEmpty || progress != nil || claimedMark != nil }
 
     /// `failed` = 이 줄의 마지막 받기가 실패했는가(스토어가 센다). **[받기] 가 선 줄에서만** 실패를 말한다 —
     /// 그 사이 다른 기기에서 받았으면 실패는 더 뜻이 없고, 버튼이 없으면 다시 누를 수도 없다.
-    package static func make(mission: DailyMissionStatus.Mission, failed: Bool = false) -> MeDailyMissionRowContent {
+    /// 〔1.0.25 · GGL — 결재 #d_LzkrZT0yEu8U〕 `blockReason` = 이 줄이 막혔을 때의 까닭 한 줄(스토어가 내 그룹 이름으로 만든다).
+    /// 막힌 줄(받지 않은 줄): 게임 기호 자리에 자물쇠 · 보조 문장 = 까닭 · 진행 그대로 · [받기] 없음. 막히기 전에 받은 줄은 '받음' 그대로다.
+    package static func make(mission: DailyMissionStatus.Mission, failed: Bool = false, blockReason: String? = nil) -> MeDailyMissionRowContent {
         let row = mission.row
         let state = row.state
+        if mission.blocked, state != .claimed {
+            let reason = blockReason ?? GameBlockText.blockedFallback
+            return MeDailyMissionRowContent(
+                icon: "lock.fill",
+                title: row.title,
+                rewardChip: MeText.missionReward(row.reward),
+                claimAmount: nil,
+                progress: MeText.missionProgress(row),
+                claimedMark: nil,
+                caption: reason,
+                showsFailure: false,
+                fraction: row.fraction,
+                isClaimed: false,
+                accessibilityLabel: "\(row.title), \(MeText.missionProgress(row)), \(reason)",
+                isLocked: true
+            )
+        }
         let showsFailure = state == .claimable && failed
         return MeDailyMissionRowContent(
             icon: MeText.dailyMissionIcon(game: mission.game),
@@ -211,13 +233,16 @@ struct MeDailyMissionRow: View {
 
     var body: some View {
         let content = MeDailyMissionRowContent.make(mission: mission,
-                                                    failed: store.dailyMissionClaimDidFail(mission.key))
-        let tint = content.isClaimed ? MobileTheme.working : MobileTheme.accent
+                                                    failed: store.dailyMissionClaimDidFail(mission.key),
+                                                    blockReason: store.dailyMissionBlockReason(mission))
+        let tint = content.isLocked ? MobileTheme.label2 : (content.isClaimed ? MobileTheme.working : MobileTheme.accent)
         HStack(alignment: .center, spacing: MobileTheme.space3) {
             icon(content.icon, tint: tint)
             VStack(alignment: .leading, spacing: MobileTheme.space1) {
                 titleLine(content, tint: tint)
                 ProgressBar(content.fraction, style: content.isClaimed ? .done : .accent, thin: true)
+                    .saturation(content.isLocked ? 0 : 1)
+                    .opacity(content.isLocked ? 0.55 : 1)
                     .accessibilityHidden(true)
                 if content.showsCaptionLine { captionLine(content) }
             }

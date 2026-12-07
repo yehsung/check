@@ -402,10 +402,13 @@ package struct GroupHomeState: Equatable, Sendable {
     package var invite: GroupInviteState?
     package var requests: [GroupJoinRequestState]
     package var members: [GroupMemberState]
+    /// 〔1.0.25 · GGL §3-2〕 이 그룹이 막은 게임(`team_mine.teams[].game_blocks` — §2 차례 · 아는 키만 · `["all"]` 이면 모두). nil = 칸 없음(스위치 꺼짐 · 옛 서버).
+    package var gameBlocks: [String]?
 
     package init(groupID: String, memberLimit: Int? = 50, weeklyGoalHours: Int? = nil, prefs: GroupMyPrefs = GroupMyPrefs(),
                  joinNeedsApproval: Bool = false, inviteByMembers: Bool = false, invite: GroupInviteState? = nil,
-                 requests: [GroupJoinRequestState] = [], members: [GroupMemberState] = []) {
+                 requests: [GroupJoinRequestState] = [], members: [GroupMemberState] = [], gameBlocks: [String]? = nil) {
+        self.gameBlocks = gameBlocks
         self.groupID = groupID
         self.memberLimit = memberLimit
         self.weeklyGoalHours = weeklyGoalHours

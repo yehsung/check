@@ -443,9 +443,20 @@ struct GroupSettingsView: View {
                         .font(.footnote).foregroundStyle(MobileTheme.label2)
                         .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
                         .padding(.top, 14)
-                } else if GroupsRules.canManage(card) {
+                }
+                // 〔1.0.25 · GGL §3-1〕 '막은 게임' — 바꿀 수 없는 사람(그룹원 · 운영자 관리 그룹 · 정지)은 여기서 읽기만(안드로이드 판 14 와 같은 자리).
+                if groups.showsGameBlocks(groupID), !groups.canEditGameBlocks(groupID) {
+                    GroupGameBlocksSummaryCard(keys: home.gameBlocks ?? [])
+                        .padding(.top, 22)
+                }
+                if !card.adminManaged, GroupsRules.canManage(card) {
                     SectionHeaderBar(GroupsText.sectionManage) { EmptyView() }
                     manageSection(card, home)
+                    // 〔GGL〕 그룹장 · 부그룹장 — 열다섯 + 모두 막기 + [막은 게임 저장](관리 칸 안 · 주간 목표 뒤).
+                    if groups.canEditGameBlocks(groupID) {
+                        GroupGameBlocksEditor(groups: groups, groupID: groupID, saved: home.gameBlocks ?? [])
+                            .padding(.top, 12)
+                    }
                 }
             }
             .padding(.horizontal, MobileTheme.sideMargin)
@@ -757,6 +768,100 @@ struct GroupMembersView: View {
 
 /// 〔1.0.24 · F07〕 그룹 화면 · 그룹 설정이 아직 현황을 못 받았을 때 — 받는 중이면 '불러오는 중…', 연 뒤 받기가 실패했으면
 /// '그룹을 불러오지 못했어요' + [다시 시도](현황을 다시 부탁한다). 예전엔 실패해도 도는 표시만 남았다.
+// MARK: - 막은 게임(GGL · 1.0.25)
+
+/// 읽기만 보는 사람의 '막은 게임' 칸 — 제목 · 요약 한 줄(없음 · 모두 · 이름들) · 그룹원 안내(안드로이드 `GroupGameBlocksCard(editable = false)`).
+struct GroupGameBlocksSummaryCard: View {
+    let keys: [String]
+
+    var body: some View {
+        InsetGroup {
+            GroupRow(divider: .none, minHeight: MobileTheme.rowHeightTwoLine) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(GameBlockText.settingsTitle).font(.subheadline).foregroundStyle(MobileTheme.label2)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(GameBlockText.settingsSummary(keys)).font(.body).foregroundStyle(MobileTheme.label)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(GameBlockText.settingsMemberNote).font(.footnote).foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
+/// 그룹장 · 부그룹장의 '막은 게임' 칸 — 제목 · 안내 · '모두 막기' · §2 열다섯 체크 · [막은 게임 저장].
+/// '모두 막기'면 낱개를 모두 켠 채 흐리게(풀려면 '모두 막기'를 먼저 끈다 — §2). 같은 값이면 저장 단추가 꺼진다(서버를 부르지 않는다).
+/// 고르는 값은 저장 전까지 이 화면에만 있다 — 저장된 값이 바뀌면(다른 사람이 바꿈 · 다시 읽음) 그 값에서 다시 시작한다.
+struct GroupGameBlocksEditor: View {
+    let groups: GroupsStore
+    let groupID: String
+    let saved: [String]
+
+    @State private var draft: [String]?
+
+    var body: some View {
+        let current = draft ?? saved
+        let allOn = current.contains(GameBlockKey.all)
+        let saving = groups.gameBlocksSavingIDs.contains(groupID)
+        VStack(spacing: 12) {
+            InsetGroup {
+                GroupRow(minHeight: MobileTheme.rowHeightTwoLine) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(GameBlockText.settingsTitle).font(.body).foregroundStyle(MobileTheme.label)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(GameBlockText.settingsLeaderNote).font(.footnote).foregroundStyle(MobileTheme.label2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                checkRow(GameBlockText.settingsAll, detail: GameBlockText.settingsAllDetail, checked: allOn, enabled: !saving, isLast: false) { on in
+                    draft = on ? [GameBlockKey.all] : []
+                }
+                ForEach(Array(GameBlockKey.ordered.enumerated()), id: \.offset) { index, item in
+                    checkRow(item.name, detail: nil, checked: allOn || current.contains(item.key), enabled: !saving && !allOn,
+                             isLast: index == GameBlockKey.ordered.count - 1) { on in
+                        draft = GameBlockKey.normalized(on ? current + [item.key] : current.filter { $0 != item.key })
+                    }
+                }
+            }
+            AingButton(GameBlockText.settingsSave, kind: .tinted, size: .md, fillsWidth: true, isBusy: saving) {
+                let keys = current
+                Task { if await groups.setGameBlocks(groupID, keys: keys) { draft = nil } }
+            }
+            .disabled(saving || GameBlockKey.normalized(current) == saved)
+        }
+        .onChange(of: saved) { draft = nil }
+    }
+
+    /// 줄 전체가 누름 자리 — 끝의 동그라미는 그림만(화면 읽기는 줄 하나를 '선택됨'으로 읽는다).
+    private func checkRow(_ title: String, detail: String?, checked: Bool, enabled: Bool, isLast: Bool,
+                          onChange: @escaping (Bool) -> Void) -> some View {
+        Button { onChange(!checked) } label: {
+            GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding),
+                     minHeight: detail == nil ? MobileTheme.rowHeight : MobileTheme.rowHeightTwoLine) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body).foregroundStyle(enabled ? MobileTheme.label : MobileTheme.label2)
+                    if let detail {
+                        Text(detail).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: MobileTheme.space2)
+                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(checked ? MobileTheme.accent : MobileTheme.label3)
+                    .opacity(enabled ? 1 : 0.55)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityAddTraits(checked ? [.isSelected] : [])
+    }
+}
+
 private struct GroupDetailLoadingView: View {
     let groups: GroupsStore
     let groupID: String

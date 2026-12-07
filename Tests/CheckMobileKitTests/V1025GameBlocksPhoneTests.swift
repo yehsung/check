@@ -19,6 +19,12 @@ struct V1025GameBlocksPhoneTests {
         """
     }
 
+    static func decodeBoot(switchOn: Bool) -> AppBootstrap {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try! decoder.decode(AppBootstrap.self, from: Data(boot(switchOn: switchOn).utf8))
+    }
+
     /// 내 그룹 하나(주말 스터디)가 `keys` 를 막았다. 서버는 `all` 을 키마다 펼쳐 싣는다(§3-3).
     static func teamMine(_ keys: [String]) -> String {
         let list = keys.map { "\"\($0)\"" }.joined(separator: ",")
@@ -200,6 +206,38 @@ struct V1025GameBlocksPhoneTests {
         hub.retryPendingSubmitIfAny()
         await baseYield(turns: 20)
         #expect(Self.count(h, "minigame_start_round") == calls, "막힘을 안 뒤에도 판 표를 두드렸다")
+    }
+
+    // MARK: 일일 미션(결재 #d_LzkrZT0yEu8U — 잠긴 채로 두고 그 루비는 못 받게)
+
+    @Test("일일 미션 — 막힌 줄: 자물쇠 · 까닭 · 진행 그대로 · [받기] 없음 · 받을 수 · 루비 · 배지에서 뺌 · 막히기 전에 받은 줄은 '받음'")
+    func dailyMissionRows() async throws {
+        var json = MeDailyMissionViewTests.dailyJSON(met: ["daily_gomoku", "daily_chess"], claimed: ["daily_flappy"])
+        for key in ["daily_gomoku", "daily_flappy"] {
+            json = json.replacingOccurrences(of: #""key":"\#(key)""#, with: #""key":"\#(key)","blocked":true"#)
+        }
+        let section = try MeDailyMissionViewTests.section(MeDailyMissionViewTests.response(daily: json))
+        #expect(section.claimableCount == 1 && section.claimableRuby == 5, "막힌 줄을 받을 수에 셌다")
+        #expect(!section.showsClaimAll, "받을 것이 하나뿐인데 [모두 받기]")
+        let gomoku = try #require(section.rows.first { $0.key == "daily_gomoku" })
+        let locked = MeDailyMissionRowContent.make(mission: gomoku, blockReason: Self.reason)
+        #expect(locked.icon == "lock.fill" && locked.isLocked && locked.claimAmount == nil && locked.caption == Self.reason)
+        #expect(locked.progress == "1/1" && locked.rewardChip != nil && locked.claimedMark == nil && !locked.showsFailure)
+        #expect(locked.accessibilityLabel.contains(Self.reason))
+        #expect(MeDailyMissionRowContent.make(mission: gomoku).caption == GameBlockText.blockedFallback, "까닭을 모르면 이름 없는 글")
+        let chess = try #require(section.rows.first { $0.key == "daily_chess" })
+        #expect(MeDailyMissionRowContent.make(mission: chess).claimAmount == 5, "기준선: 막지 않은 줄은 [받기]")
+        let flappy = try #require(section.rows.first { $0.key == "daily_flappy" })
+        let claimed = MeDailyMissionRowContent.make(mission: flappy, blockReason: Self.reason)
+        #expect(claimed.isClaimed && claimed.claimedMark != nil && claimed.icon != "lock.fill", "막히기 전에 받은 줄을 잠갔다")
+
+        let h = await Self.launched(blocked: ["gomoku"])
+        defer { h.tearDown() }
+        #expect(h.model.me.dailyMissionBlockReason(gomoku) == Self.reason, "내 그룹 이름이 붙은 까닭")
+        #expect(h.model.me.dailyMissionBlockReason(chess) == nil)
+        let tetrisDuel = DailyMissionStatus.Mission(game: "tetris_duel",
+                                                    row: flappy.row, blocked: true)
+        #expect(h.model.me.dailyMissionBlockReason(tetrisDuel) == GameBlockText.blockedFallback, "앱이 아직 모르는 막힘은 이름 없는 글")
     }
 
     // MARK: 컴퓨터 상대 · 연습(서버를 안 거침 — 앱만 막는다)

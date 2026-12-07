@@ -217,6 +217,8 @@ package final class GroupsSync {
         groups.chatHideOpen = groups.teamChatOpen && gates.teamChatHide
         // 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(보기에는 문이 없다 — 계약 §2-5).
         groups.teamPhotoOpen = gates.groupsUI && gates.teamPhoto
+        // 〔1.0.25 · GGL §1〕 그룹 설정 '막은 게임' 칸 — group 모드 ∧ `features.team_game_blocks`(꺼짐이면 칸이 없어 서버를 부르지 않는다).
+        groups.gameBlocksOpen = gates.groupsUI && gates.teamGameBlocks
         groups.globalRankOpen = gates.isGroupMode && gates.globalRank
         groups.photoOwner = context.session.userID
         // 문이 막 열렸으면 순위 공개 스위치 값도 한 번(순위 탭 '켜면 보여요' 카드 · 설정 줄의 재료).
@@ -522,6 +524,10 @@ package final class GroupsSync {
             let mode = gates.mode
             let set = await call { s, a in try await s.setWeeklyGoal(accessToken: a.accessToken, teamID: groupID, hours: hours, mode: mode) } ?? nil
             return set == nil ? .failed : .ok
+        case .setGameBlocks(let groupID, let keys):
+            return GroupsServerMapping.plain(await callStatus { s, a in
+                try await s.updateGroup(accessToken: a.accessToken, teamID: groupID, patch: GroupPatch(gameBlocks: keys))?.status
+            })
         case .setVisibility(let groupID, let isPublic):
             return GroupsServerMapping.plain(await callStatus { s, a in
                 try await s.updateGroup(accessToken: a.accessToken, teamID: groupID, patch: GroupPatch(visibility: isPublic ? .public : .private))?.status

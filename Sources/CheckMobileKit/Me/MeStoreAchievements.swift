@@ -459,12 +459,19 @@ extension MeStore {
 
     /// 받을 수 있는 일일 줄의 수(절 머리 "받을 보상 N개" · 배지의 일일 몫). 날을 넘긴 줄은 안 센다.
     package var dailyMissionClaimableCount: Int {
-        dailyMissionRows?.filter(\.row.isClaimable).count ?? 0
+        dailyMissionRows?.filter(\.isClaimable).count ?? 0
     }
 
     /// 받을 수 있는 일일 줄의 루비 합.
     package var dailyMissionClaimableRuby: Int {
-        dailyMissionRows?.filter(\.row.isClaimable).reduce(0) { $0 + $1.row.reward } ?? 0
+        dailyMissionRows?.filter(\.isClaimable).reduce(0) { $0 + $1.row.reward } ?? 0
+    }
+
+    /// 〔1.0.25 · GGL〕 막힌 일일 줄의 까닭 한 줄 — 내 막힘 한 값(`team_mine.blocked_games`)의 그룹 이름으로, 아직 모르면 이름 없는 글.
+    /// 막히지 않은 줄은 nil. 게임 이름은 서버 `game` 값(`tetris_duel` · `crossy_duel` 은 코어가 키로 접는다).
+    package func dailyMissionBlockReason(_ mission: DailyMissionStatus.Mission) -> String? {
+        guard mission.blocked else { return nil }
+        return context.session.gameBlocks.reason(mission.game) ?? GameBlockText.blockedFallback
     }
 
     /// 일일 절을 어떻게 그리는가(누적 쪽 `achievementSection` 과 같은 꼴 — 갈림은 **한 곳**에서 고른다).
@@ -565,8 +572,8 @@ extension MeStore {
         let claimable = daily.claimable(serverNowMs: dailyServerNowMs(daily))
         let wanted = key.map { key in claimable.contains { $0.key == key } } ?? !claimable.isEmpty
         guard wanted else {
-            let wasClaimable = key.map { key in daily.mission(key)?.row.isClaimable == true }
-                ?? daily.missions.contains(where: \.row.isClaimable)
+            let wasClaimable = key.map { key in daily.mission(key)?.isClaimable == true }
+                ?? daily.missions.contains(where: \.isClaimable)
             if wasClaimable, daily.hasRolledOver(serverNowMs: dailyServerNowMs(daily)) {
                 noteDailyMissionRollover()
                 retryAchievements()

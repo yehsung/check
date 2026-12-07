@@ -304,7 +304,8 @@ package enum RubyLedgerDetail {
         case "duel_prize":
             if let rank = extra.int("rank"), rank > 0 { parts.append("\(rank)등") }
             if let stake = extra.int("stake"), stake > 0 { parts.append("판돈 \(stake)") }
-            if let fee = extra.int("fee"), fee > 0 { parts.append("수수료 \(fee)") }
+            // `fee` 는 읽지 않는다 — 대표 2026-10-22 "앱 화면 어디에도 그 글자를 남기지 않는다"(10-22 전 상금 줄에만 값이 있다).
+            // 대표 #d_zSMByzrU7v4y(12-07 "글자를 빼고 바로 내기") — 상금 줄은 "2등 · 판돈 5" 까지만. 세 기기 같은 글.
         case "duel_stake", "duel_refund":
             if let stake = extra.int("stake"), stake > 0 { parts.append("판돈 \(stake)") }
         case "megaphone":

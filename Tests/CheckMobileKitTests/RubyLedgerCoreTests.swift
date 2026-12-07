@@ -226,7 +226,7 @@ struct RubyLedgerWireTests {
         #expect(viaService.items.map(\.balanceAfter) == [125, 129, 99])
         #expect(viaService.items.map(\.kstDay) == ["2026-12-06", "2026-12-06", "2026-12-05"])
         #expect(viaService.items[2].game == "gomoku")
-        #expect(viaService.items[2].detail == "판돈 5 · 수수료 2", "상금 줄 덧붙임이 계약 예와 다르다")
+        #expect(viaService.items[2].detail == "판돈 5", "상금 줄 덧붙임 — 서버가 fee 를 실어도 화면엔 판돈까지만(대표 10-22 · #d_zSMByzrU7v4y)")
         #expect(viaService.items[0].detail == nil, "울트라 1개는 덧붙임이 없다")
         #expect(viaService.items[1].detail == nil, "근무 미션은 label 이 다 말한다")
         let second = try #require(try RL.decode(RL.second).page)
@@ -307,6 +307,10 @@ struct RubyLedgerWireTests {
         #expect(RubyLedgerText.reachedEnd == "처음 내역까지 다 봤어요")
         #expect(RubyLedgerDay.heading("2026-12-04", now: rlNow) == "12월 4일 금요일")
         #expect(RubyLedgerDetail.text(kind: "duel_prize", extra: try? JSONDecoder().decode(RubyLedgerExtra.self, from: Data(#"{"rank":1,"stake":5,"fee":0}"#.utf8))) == "1등 · 판돈 5")
+        // 10-22 전 상금 줄(fee > 0)도 판돈까지만 — 기준선: 같은 줄에서 fee 만 바꿔 둘이 같아야 한다(fee 를 읽으면 갈린다).
+        let oldPrize = RubyLedgerDetail.text(kind: "duel_prize", extra: try? JSONDecoder().decode(RubyLedgerExtra.self, from: Data(#"{"rank":2,"stake":5,"gross":10,"fee":1}"#.utf8)))
+        #expect(oldPrize == "2등 · 판돈 5", "상금 줄에 수수료가 붙었다: \(oldPrize ?? "nil")")
+        #expect(oldPrize == RubyLedgerDetail.text(kind: "duel_prize", extra: try? JSONDecoder().decode(RubyLedgerExtra.self, from: Data(#"{"rank":2,"stake":5,"gross":10,"fee":0}"#.utf8))))
         #expect(RubyLedgerDetail.text(kind: "ultra", extra: try? JSONDecoder().decode(RubyLedgerExtra.self, from: Data(#"{"count":1}"#.utf8))) == nil)
         #expect(RubyLedgerDetail.text(kind: "megaphone", extra: try? JSONDecoder().decode(RubyLedgerExtra.self, from: Data(#"{"recipients":"46"}"#.utf8))) == nil, "숫자로 온 것만")
     }

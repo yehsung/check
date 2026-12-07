@@ -786,6 +786,75 @@ struct V1024HillDuelRenderTests {
                 .background(mode.background)
                 .environment(\.colorScheme, mode.scheme), "fit-save"), "14-result-fit-200-\(mode.rawValue)")
     }
+
+    /// 큰 거리 숫자(12-07 결정 · 맥 4392df11 · 안드로이드 ece57fd4 와 같은 뜻): 판 중 앱을 다시 켜면 새 엔진은 출발선부터라 판 그림의
+    /// 큰 숫자가 엔진 거리(16 m), 진행 카드 · 결과 카드는 서버 거리(38 m)였다. 큰 숫자도 '내 거리'(서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종).
+    /// ★ 기준선: 같은 판 · 같은 엔진 · 같은 시각에 **서버 거리만 다른** 두 판 — 큰 숫자 자리(오른쪽 위)만 달라야 한다(엔진 거리를 그리면
+    /// 두 그림이 똑같다). 결과도 같다 — 엔진 없는 끝난 판(다시 켠 앱이 받은 끝난 판)의 큰 숫자 = 결과 카드의 서버 최종.
+    @Test("큰 거리 숫자 = 서버 거리: 다시 켠 판 · 결과(기준선: 서버 거리만 다른 두 판 — 큰 숫자 자리만 갈린다)", arguments: HDRScheme.allCases)
+    func bigDistanceIsTheServerDistance(mode: HDRScheme) throws {
+        var hosts: [String] = []
+        var stores: [HillDuelStore] = []
+        defer {
+            for store in stores { store.reset() }
+            for host in hosts { MobileStubURLProtocol.unregister(host: host) }
+        }
+        func make(_ label: String, advance: Double, _ state: (Double) -> String) throws -> (store: HillDuelStore, clock: HDPClock) {
+            let clock = HDPClock()
+            let (store, server, _) = hdpMake("render-\(label)-\(mode.rawValue)", clock: clock)
+            hosts.append(server.host)
+            stores.append(store)
+            store.applyState(try hdpDecode(HillDuelStatePayload.self, state(clock.wallMs)))
+            clock.advance(advance)
+            for _ in 0..<4 { store.catchUpEngine(at: clock.up) }
+            return (store, clock)
+        }
+        /// 출발 2초 뒤에 다시 켠 앱(새 스토어 · 새 엔진) — 서버에는 `meDist` m 가 적혀 있다. 0.5초 더 흘려 엔진을 따라잡힌다.
+        func resumed(_ label: String, meDist: Int) throws -> (store: HillDuelStore, clock: HDPClock) {
+            try make(label, advance: 0.5) { now in
+                hdpStateJSON(nowMs: now, startMs: now - 2_000, stake: 5, meSeq: meDist > 0 ? 9 : 1, meDist: meDist, frames: false)
+            }
+        }
+        func finished(_ label: String, finalMe: Int) throws -> (store: HillDuelStore, clock: HDPClock) {
+            try make(label, advance: 0) { now in
+                hdpStateJSON(status: "finished", nowMs: now, startMs: now - 90_000, stake: 5, meSeq: 30, meDist: finalMe, opDist: 1_000,
+                             opGoalMs: now - 4_000, result: "opponent_win", winner: hdpPeer, reason: "goal", finalMe: finalMe,
+                             finalOp: 1_000, frames: false)
+            }
+        }
+        func model(_ s: (store: HillDuelStore, clock: HDPClock)) -> GamesHillDuelMatchModel {
+            GamesHillDuelMatchModel.make(s.store, now: s.clock.up, myCharacter: "aing")
+        }
+        // 큰 숫자 자리: 논리 좌표 오른쪽 위(글자 끝 x 282 · 가운데 y 25 — 숫자 25pt · 그림자 한 겹) → 판 그림 칸 좌표.
+        let t = MiniGameProjection(container: hdrStageSize, logicalSize: MiniGameCanvas.logicalSize)
+        let hud = CGRect(x: t.origin.x + 160 * t.scale, y: t.origin.y, width: 132 * t.scale, height: 42 * t.scale)
+        func onlyNumber(_ a: HDRImage, _ b: HDRImage, _ what: String) {
+            let diff = hdrDiff(a, b)
+            #expect(diff.count > 80, "\(what): 서버 거리만 다른 두 판의 큰 숫자가 같다 — 엔진 거리를 그린다(갈린 \(diff.count))")
+            let outside = diff.filter { !hud.contains(CGPoint(x: $0.x, y: $0.y)) }
+            #expect(outside.isEmpty, "\(what): 큰 숫자 자리 밖이 달라졌다(\(outside.count)) — 이 비교가 숫자만 재지 않는다")
+        }
+
+        let fresh = try resumed("bignum-fresh", meDist: 0)
+        let revived = try resumed("bignum-revived", meDist: 38)
+        let engine = try #require(revived.store.game).score
+        #expect(engine < 38, "★ 기준선: 다시 켠 엔진(\(engine) m)이 서버 거리(38 m)보다 짧지 않다 — 이 장면이 결함을 재지 못한다")
+        #expect(try #require(fresh.store.game).score == engine, "두 판의 엔진이 같은 자리가 아니다")
+        let shown = model(revived)
+        #expect(shown.shot.screen == .playing && shown.shot.myDistance == 38, "진행 카드 값이 서버 거리가 아니다(\(shown.shot.myDistance))")
+        #expect(model(fresh).shot.myDistance == engine)
+        onlyNumber(try hdrStage(shown), try hdrStage(model(fresh)), "다시 켠 판")
+        hdrSave(try hdrBitmap(hdrPanel(shown, mode), "resumed"), "15-resumed-server-distance-\(mode.rawValue)")
+
+        // 결과(서버 최종): 엔진 없는 끝난 판 — 결과 카드의 712 m 가 판 그림 큰 숫자에도 선다(★ 기준선 = 서버 최종 0 m 판).
+        let won = try finished("bignum-final", finalMe: 712)
+        let zero = try finished("bignum-zero", finalMe: 0)
+        #expect(won.store.game == nil, "끝난 판을 받은 다시 켠 앱에 엔진이 섰다 — 결과 장면이 엔진 없는 판을 재지 못한다")
+        let final = model(won)
+        #expect(final.shot.screen == .finished && final.shot.myDistance == 712)
+        onlyNumber(try hdrStage(final), try hdrStage(model(zero)), "결과")
+        hdrSave(try hdrBitmap(hdrPanel(final, mode), "result"), "16-result-server-final-\(mode.rawValue)")
+    }
 }
 
 /// 폰 판 화면 한 장(판 화면과 같은 열 · 같은 여백 — 위 4 · 옆 16, 위에서부터 놓인다). 높이는 내비 막대 아래 쓸 수 있는 자리.

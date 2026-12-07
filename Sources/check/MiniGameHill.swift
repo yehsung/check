@@ -890,7 +890,9 @@ enum HillDrawing {
         }
     }
 
-    static func drawHUD(_ c: inout GraphicsContext, palette: HillPalette, game: HillGame, reduceMotion: Bool) {
+    /// 위 화면(커피 막대 · 거리 · 단계 칩 · 다음 커피). `meters` = 오른쪽 위 큰 거리 숫자 — 없으면(혼자 판) 엔진 거리,
+    /// 1:1 판은 진행 막대 · 결과 카드와 같은 '내 거리'(서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종 — `HillDuelDrawing`).
+    static func drawHUD(_ c: inout GraphicsContext, palette: HillPalette, game: HillGame, reduceMotion: Bool, meters: Int? = nil) {
         // 커피 막대 판(118×24).
         let plate = Path(roundedRect: CGRect(x: 10, y: 10, width: 118, height: 24), cornerRadius: 12)
         c.fill(plate, with: .color(Self.plate.color(0.72)))
@@ -912,7 +914,7 @@ enum HillDrawing {
             }
         }
         // 거리(오른쪽 위) — 숫자 25 · 'm' 14, 굵게. 어두운 그림자 한 겹이 밝은 하늘 · 구름 위에서도 글자를 세운다.
-        let number = MiniGameKind.groupedThousands(game.score)
+        let number = MiniGameKind.groupedThousands(meters ?? game.score)
         let distance = Text(number).font(.system(size: 25, weight: .heavy, design: .rounded))
             + Text(" m").font(.system(size: 14, weight: .heavy, design: .rounded))
         let shadowText = c.resolve(distance.foregroundStyle(Color(.sRGB, red: 0.02, green: 0.03, blue: 0.05, opacity: 0.45)))

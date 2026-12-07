@@ -52,11 +52,15 @@ package enum GamesHillDuelPalette {
 // MARK: - 판 그림
 
 /// 1:1 판 그림(맥 `HillDuelDrawing` 을 옮긴 것). 혼자 판 그림의 조각 + 결승 깃발 + 상대 유령.
+/// 큰 거리 숫자(12-07 결정 · 맥 4392df11 · 안드로이드 ece57fd4 와 같은 뜻): `shownDistance` = 진행 카드 · 결과 카드와 같은 '내 거리'
+/// (한 장의 `myDistance` — 서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종). 판 중 앱을 다시 켜면 새 엔진은 출발선부터라
+/// 엔진 거리(16 m)가 진행 막대(38 m)보다 작게 찍혔다.
 enum GamesHillDuelDrawing {
     static let finishPoleHeight: CGFloat = 2.6
 
     static func draw(_ context: inout GraphicsContext, size: CGSize, game: HillGame, goal: Int, ghost: HillDuelGhost.Pose?,
-                     ghostName: String, ghostStale: Bool, ghostStatus: HillGame.DuelStatus? = nil, mascot: Image?) {
+                     ghostName: String, ghostStale: Bool, ghostStatus: HillGame.DuelStatus? = nil, mascot: Image?,
+                     shownDistance: Int) {
         let palette = GamesHillPalette.forDistance(Double(game.score))
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(palette.skyTop.color))
         let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
@@ -74,7 +78,7 @@ enum GamesHillDuelDrawing {
             drawGhost(&c, frame: frame, pose: ghost, name: ghostName, stale: ghostStale, status: ghostStatus, mascot: mascot)
         }
         GamesHillDrawing.drawCar(&c, frame: frame, game: game, mascot: mascot)
-        GamesHillDrawing.drawHUD(&c, palette: palette, game: game, reduceMotion: true)
+        GamesHillDrawing.drawHUD(&c, palette: palette, game: game, reduceMotion: true, meters: shownDistance)
     }
 
     /// 결승(출발 + 결승 m) — 체크 깃발 기둥. 혼자 판의 큰 거리 깃발(높이 46)이 같은 자리에 서므로 그 위로 올린다(맥 12-06 렌더 고침과 같다).
@@ -243,11 +247,13 @@ struct GamesHillDuelStage: View {
         let name = opponentName
         let stale = shot.ghostStale
         let status = shot.opponentStatus
+        let shown = shot.myDistance
         let mascot = GamesHillMascot.image
         ZStack {
             Canvas(rendersAsynchronously: false) { context, size in
+                // 큰 거리 숫자 = 진행 카드 · 결과 카드와 같은 내 거리(서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종 — 12-07 결정).
                 GamesHillDuelDrawing.draw(&context, size: size, game: snapshot, goal: goal, ghost: pose, ghostName: name,
-                                          ghostStale: stale, ghostStatus: status, mascot: mascot)
+                                          ghostStale: stale, ghostStatus: status, mascot: mascot, shownDistance: shown)
             }
             overlayLayer
         }

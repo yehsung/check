@@ -66,7 +66,11 @@ fun MeDailyMissionsSection(store: MeStore, reduceMotion: Boolean = false, frozen
         Column(verticalArrangement = Arrangement.spacedBy(MeAchievementLayout.rowSpacing)) {
             for (mission in section.rows) {
                 val links = store.context.meLinks
-                val content = MeDailyMissionRowContent.make(mission, store.dailyMissionClaimDidFail(mission.key), links.rummyPlayable, links.reversiPlayable, links.crossyDuelPlayable, links.alkkagiPlayable, links.mahjongPlayable)
+                val content = MeDailyMissionRowContent.make(
+                    mission, store.dailyMissionClaimDidFail(mission.key), links.rummyPlayable, links.reversiPlayable, links.crossyDuelPlayable,
+                    links.alkkagiPlayable, links.mahjongPlayable,
+                    blockReason = if (mission.blocked) links.gameBlockReason(mission.game) else null,
+                )
                 MissionRow(
                     modifier = Modifier.testTag(MissionTags.row(mission.key)),
                     icon = missionIcon(content.icon),

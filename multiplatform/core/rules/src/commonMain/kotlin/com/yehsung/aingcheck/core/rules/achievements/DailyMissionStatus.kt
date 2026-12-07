@@ -26,6 +26,11 @@ data class DailyMissionStatus(
         /** 세는 게임(`timing_bar` · `flappy` · `tetris` · `gomoku` · `chess` · `tetris_duel` · `crossy` …). 모르는 값이면 화면이 기본 아이콘. */
         val game: String,
         val row: AchievementStatus.Mission,
+        /**
+         * 〔판 14 · CONTRACT-GGL §7 · #d_LzkrZT0yEu8U〕 내 그룹이 이 게임을 막았다 — 잠긴 채로(자물쇠 + 까닭), [받기] 없음, 진행 표시는 그대로.
+         * 서버 스위치가 켜졌을 때만 칸이 온다(없음 = 거짓). 서버 합계(`claimable_*`)에서도 이미 빠져 있다.
+         */
+        val blocked: Boolean = false,
     ) {
         val id: String get() = row.key
         val key: String get() = row.key
@@ -35,7 +40,10 @@ data class DailyMissionStatus(
             get() = Mission(game, AchievementStatus.Mission.of(
                 key = row.key, series = row.series, tier = row.tier, title = row.title, detail = row.detail, reward = row.reward,
                 target = row.target, progress = 0, achieved = false, claimed = false, achievedAtMs = null, claimedAtMs = null, sort = row.sort,
-            ))
+            ), blocked)
+
+        /** [받기]를 세울 줄 — 채웠고 · 안 받았고 · 막히지 않았다. */
+        val isClaimable: Boolean get() = row.isClaimable && !blocked
 
         /** 받은 것으로 굳힌 사본(같은 날 늦게 온 옛 응답이 받은 줄을 [받기]로 되돌리지 않게). 진행은 목표로 채운다. */
         internal fun markedClaimed(previous: Mission): Mission = Mission(game, AchievementStatus.Mission.of(
@@ -43,7 +51,7 @@ data class DailyMissionStatus(
             target = row.target, progress = row.target, achieved = true, claimed = true,
             achievedAtMs = row.achievedAtMs ?: previous.row.achievedAtMs, claimedAtMs = row.claimedAtMs ?: previous.row.claimedAtMs,
             sort = row.sort,
-        ))
+        ), blocked)
     }
 
     /** 서버 시각에서 이 응답의 하루가 이미 끝났는가. 리셋 시각이나 지금을 모르면 **아니다**. */
@@ -56,7 +64,7 @@ data class DailyMissionStatus(
     /** 화면의 줄 — 하루가 끝났으면 새 날의 모양. */
     fun rows(serverNowMs: Long?): List<Mission> = if (hasRolledOver(serverNowMs)) missions.map { it.freshForNewDay } else missions
 
-    fun claimable(serverNowMs: Long?): List<Mission> = rows(serverNowMs).filter { it.row.isClaimable }
+    fun claimable(serverNowMs: Long?): List<Mission> = rows(serverNowMs).filter { it.isClaimable }
 
     fun claimableCount(serverNowMs: Long?): Int = claimable(serverNowMs).size
 
@@ -132,7 +140,7 @@ data class DailyMissionStatus(
                 achievedAtMs = achievedAtMs,
                 claimedAtMs = claimedAtMs,
                 sort = AchievementLossy.int(c, "sort") ?: Long.MAX_VALUE,
-            ))
+            ), blocked = c.lossyBool("blocked") ?: false)
         }
     }
 }

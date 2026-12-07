@@ -113,6 +113,12 @@ interface MeLinks {
     val mahjongPlayable: Boolean get() = false
 
     /**
+     * 〔판 14 · CONTRACT-GGL §3-3 · §7〕 이 게임(미션의 `game` — `tetris_duel` 같은 1:1 이름도 된다)을 막은 내 그룹의 까닭 한 줄.
+     * 서버가 미션 줄에 `blocked` 를 붙였을 때만 묻는다. 모르면(고리 없음 · 막힘 목록이 아직 옛 값) null — 화면이 이름 없는 한 줄을 쓴다.
+     */
+    fun gameBlockReason(game: String): String? = null
+
+    /**
      * 내가 낀 오목알 스킨(판 8 — 폰 1.0.18 `context.gomoku.aiStoneSkin`). 서버 대국 · 관전은 응답의 `black_skin` · `white_skin` 으로 그리고,
      * **AI 판만** 로컬이라 이 값으로 내 돌을 그린다. 고리가 없으면 아무 일도 안 한다(AI 판은 일반 돌).
      */

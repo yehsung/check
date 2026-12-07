@@ -433,6 +433,9 @@ object MeText {
      * 일일 줄 아이콘 — **게임 이름으로 고른다**. 미니게임은 코어 `MiniGameKind.icon`(길건너 아잉이 줄도 서버가 주면 그대로 선다 — 폰은 거르지
      * 않는다), 1:1 셋은 맥 입구 기호. 모르는 게임은 별.
      */
+    /** 〔판 14 · CONTRACT-GGL §7〕 내 그룹이 막은 게임의 미션 줄 아이콘(게임 기호 자리에 자물쇠). */
+    const val lockedMissionIcon = "lock.fill"
+
     fun dailyMissionIcon(game: String): String {
         MiniGameKind.entries.firstOrNull { it.rawValue == game }?.let { return it.icon }
         val table = listOf(

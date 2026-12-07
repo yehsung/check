@@ -393,9 +393,9 @@ val MeStore.dailyMissionRows: List<DailyMissionStatus.Mission>?
     }
 
 /** 받을 수 있는 일일 줄의 수(날을 넘긴 줄은 안 센다). */
-val MeStore.dailyMissionClaimableCount: Int get() = dailyMissionRows?.count { it.row.isClaimable } ?: 0
+val MeStore.dailyMissionClaimableCount: Int get() = dailyMissionRows?.count { it.isClaimable } ?: 0
 
-val MeStore.dailyMissionClaimableRuby: Long get() = dailyMissionRows?.filter { it.row.isClaimable }?.sumOf { it.row.reward } ?: 0
+val MeStore.dailyMissionClaimableRuby: Long get() = dailyMissionRows?.filter { it.isClaimable }?.sumOf { it.row.reward } ?: 0
 
 /** 일일 절을 어떻게 그리는가 — 받을 수 · 루비는 **줄에서** 센다(날을 넘긴 줄이 빠진 뒤의 수). */
 val MeStore.dailyMissionSection: MeDailyMissionSection
@@ -478,7 +478,7 @@ fun MeStore.claimDailyMission(key: String?) {
     val claimable = daily.claimable(dailyServerNowMs(daily))
     val wanted = if (key != null) claimable.any { it.key == key } else claimable.isNotEmpty()
     if (!wanted) {
-        val wasClaimable = if (key != null) daily.mission(key)?.row?.isClaimable == true else daily.missions.any { it.row.isClaimable }
+        val wasClaimable = if (key != null) daily.mission(key)?.isClaimable == true else daily.missions.any { it.isClaimable }
         if (wasClaimable && daily.hasRolledOver(dailyServerNowMs(daily))) {
             noteDailyMissionRollover()
             retryAchievements()

@@ -149,6 +149,12 @@ object SfSymbols {
         // 판 8 기준선 — 맥 0.3.78~0.3.86 · 폰 1.0.18 이 새로 쓴 기호(알까기 · 마작 · 메시지 사진 · 지난 확성기 · 콕 찌르기 검색 · 지역 선물 등).
         "arrow.up.left.and.arrow.down.right" to AppIcon.OpenInFull,
         "circle.hexagongrid.fill" to AppIcon.BubbleChartFill,
+        // 아잉 줄다리기(맥 `TugEntryIcon.symbol` · 일일 미션 줄). 머티리얼에 같은 그림이 없어 '달리는 사람'(힘 쓰는 몸짓)으로 잇는다.
+        // 아잉 줄다리기 문 · 일일 미션 줄(맥 feat/aing-tug `TugEntryIcon` · 폰 `GamesTugPhoneText.entrySymbol`). [pendingSwift] 참고.
+        "figure.strengthtraining.functional" to AppIcon.DirectionsRunFill,
+        // 아잉 윷놀이 문 · 일일 미션 줄(맥 feat/aing-yut `YutEntryIcon` — 없는 맥이면 circle.grid.3x3 으로 떨어진다). [pendingSwift] 참고.
+        "circle.grid.cross" to AppIcon.AppsFill,
+        "circle.grid.3x3" to AppIcon.AppsFill,
         "clock.arrow.circlepath" to AppIcon.History,
         "eye.slash" to AppIcon.VisibilityOff,
         "heart.fill" to AppIcon.FavoriteFill,
@@ -258,6 +264,12 @@ object SfSymbols {
      * 빨개진다(그때는 여기서 지워 보통 대응으로 돌린다).
      */
     val desktopOnly: Set<String> = setOf("house.fill")
+
+    /**
+     * Swift 쪽 게임 가지(맥 feat/aing-yut-tug · 아이폰 윷놀이 · 줄다리기 가지)에만 있고 이 가지의 Swift 원문(main 바탕)에는 아직 없는 이름 —
+     * 안드로이드 화면이 먼저 쓴다. 가지를 합쳐 Swift 가 쓰기 시작하면 SfSymbolCoverageTest 가 이 목록에서 지우라고 빨개진다(목록이 낡지 않게).
+     */
+    val pendingSwift: Set<String> = setOf("figure.strengthtraining.functional", "circle.grid.cross", "circle.grid.3x3")
 
     fun icon(sfName: String): AppIcon? = toAppIcon[sfName]
 }

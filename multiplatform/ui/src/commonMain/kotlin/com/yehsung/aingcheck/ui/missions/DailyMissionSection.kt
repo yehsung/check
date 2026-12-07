@@ -68,7 +68,7 @@ fun MeDailyMissionsSection(store: MeStore, reduceMotion: Boolean = false, frozen
                 val links = store.context.meLinks
                 val content = MeDailyMissionRowContent.make(
                     mission, store.dailyMissionClaimDidFail(mission.key), links.rummyPlayable, links.reversiPlayable, links.crossyDuelPlayable,
-                    links.alkkagiPlayable, links.mahjongPlayable,
+                    links.alkkagiPlayable, links.mahjongPlayable, links.tugPlayable, links.yutPlayable,
                     blockReason = if (mission.blocked) links.gameBlockReason(mission.game) else null,
                 )
                 MissionRow(
@@ -89,7 +89,7 @@ fun MeDailyMissionsSection(store: MeStore, reduceMotion: Boolean = false, frozen
                     burst = store.dailyClaimBurst(mission.key)?.let { it.serial to it.amount },
                     reduceMotion = reduceMotion,
                     frozenBurstProgress = frozenBurstProgress,
-                    hidesEmptyCaption = links.rummyPlayable || links.reversiPlayable || links.crossyDuelPlayable || links.alkkagiPlayable || links.mahjongPlayable,
+                    hidesEmptyCaption = links.rummyPlayable || links.reversiPlayable || links.crossyDuelPlayable || links.alkkagiPlayable || links.mahjongPlayable || links.tugPlayable || links.yutPlayable,
                 )
             }
         }

@@ -92,6 +92,10 @@ data class MeDailyMissionRowContent(
             alkkagiPlayable: Boolean = false,
             /** 이 앱에서 아잉 마작을 할 수 있다(판 8). */
             mahjongPlayable: Boolean = false,
+            /** 이 앱에서 아잉 줄다리기를 할 수 있다. */
+            tugPlayable: Boolean = false,
+            /** 이 앱에서 아잉 윷놀이를 할 수 있다. */
+            yutPlayable: Boolean = false,
             /** 〔판 14〕 막힌 줄의 까닭(내 `blocked_games` 의 그룹 이름 — 모르면 [GameBlockText.blockedFallback]). 막히지 않은 줄에는 쓰지 않는다. */
             blockReason: String? = null,
         ): MeDailyMissionRowContent {
@@ -130,6 +134,8 @@ data class MeDailyMissionRowContent(
                     crossyDuelPlayable && mission.game == MeText.GAME_CROSSY_DUEL -> MeText.dailyMissionCaption(mission.game, row.detail, crossyDuelPlayable = true)
                     alkkagiPlayable && mission.game == MeText.GAME_ALKKAGI -> MeText.dailyMissionCaption(mission.game, row.detail, alkkagiPlayable = true)
                     mahjongPlayable && mission.game == MeText.GAME_MAHJONG -> MeText.dailyMissionCaption(mission.game, row.detail, mahjongPlayable = true)
+                    tugPlayable && mission.game == MeText.GAME_TUG -> MeText.dailyMissionCaption(mission.game, row.detail, tugPlayable = true)
+                    yutPlayable && mission.game == MeText.GAME_YUT -> MeText.dailyMissionCaption(mission.game, row.detail, yutPlayable = true)
                     else -> row.detail
                 },
                 showsFailure = showsFailure,

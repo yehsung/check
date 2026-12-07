@@ -83,6 +83,11 @@ object Dest {
     @Serializable data object Alkkagi
     /** 아잉 마작(판 8 — 로비 · 방 · 혼자 연습 · 판(가로) · 결과 · 순위 한 화면). */
     @Serializable data object Mahjong
+    /** 아잉 줄다리기(로비 · 연습 · 판 · 결과 · 순위 한 화면). 딥링크 · 푸시 글자가 없다(받은 신청은 탭 배지 · 허브 카드 · 로비 카드로 안다). */
+    @Serializable data object Tug
+
+    /** 아잉 윷놀이(로비 · 방 · 연습 · 판 · 결과 · 순위 한 화면). 딥링크 · 푸시 글자가 없다(받은 초대는 탭 배지 · 허브 카드 · 로비 줄로 안다). */
+    @Serializable data object Yut
     /** 판돈 고르기(오목·체스·테트리스 — 판돈 목록은 서버값). [game] = gomoku·chess·tetris. */
     @Serializable data class StakeSheet(val game: String)
 

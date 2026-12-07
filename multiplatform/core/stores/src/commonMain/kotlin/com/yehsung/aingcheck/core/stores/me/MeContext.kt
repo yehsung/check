@@ -112,6 +112,12 @@ interface MeLinks {
     /** 이 앱에서 아잉 마작을 할 수 있다(판 8) — 일일 미션 줄의 '맥에서' 꼬리를 비운다. */
     val mahjongPlayable: Boolean get() = false
 
+    /** 이 앱에서 아잉 줄다리기를 할 수 있다 — 일일 미션 줄의 '맥에서' 꼬리를 비운다. */
+    val tugPlayable: Boolean get() = false
+
+    /** 이 앱에서 아잉 윷놀이를 할 수 있다 — 일일 미션 줄의 '맥에서' 꼬리를 비운다. */
+    val yutPlayable: Boolean get() = false
+
     /**
      * 〔판 14 · CONTRACT-GGL §3-3 · §7〕 이 게임(미션의 `game` — `tetris_duel` 같은 1:1 이름도 된다)을 막은 내 그룹의 까닭 한 줄.
      * 서버가 미션 줄에 `blocked` 를 붙였을 때만 묻는다. 모르면(고리 없음 · 막힘 목록이 아직 옛 값) null — 화면이 이름 없는 한 줄을 쓴다.

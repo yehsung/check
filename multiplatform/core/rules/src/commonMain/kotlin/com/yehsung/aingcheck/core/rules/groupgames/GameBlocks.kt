@@ -84,9 +84,11 @@ object GameBlockText {
     const val settingsMemberNote = "그룹장 · 부그룹장이 고른 게임은 이 그룹에 있는 동안 할 수 없어요."
     const val settingsNone = "막은 게임이 없어요"
     const val settingsAllOn = "모든 게임을 막아 두었어요"
+    const val settingsAllDetail = "앞으로 더해질 게임까지 막아요"
+    const val settingsSave = "막은 게임 저장"
     const val saved = "막은 게임을 저장했어요"
+    /** 서버 `invalid`(스위치가 그사이 꺼졌거나 모르는 키) — 값은 그대로다. 권한 거절 · 망 실패는 그룹 설정 다른 칸과 같은 글. */
     const val saveFailed = "막은 게임을 저장하지 못했어요 · 잠시 뒤 다시 해 주세요"
-    const val saveForbidden = "그룹장 · 부그룹장만 바꿀 수 있어요"
 
     /**
      * 내게 걸린 막힘의 까닭 한 줄(`game_blocked` · 자물쇠 · 미션 줄 — §3-3 · §4-1). [teamNames] 는 `blocked_games` 의 그 키 줄(내가 든 차례 ·

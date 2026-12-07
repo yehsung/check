@@ -1,0 +1,157 @@
+// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §1 · §2 · §3-1 · 인계 §4 '그룹 설정 화면'
+// 〔판 14 · 그룹 게임 잠그기〕 그룹 설정 '막은 게임' 칸 — 그룹장 · 부그룹장 체크 + '모두 막기' + 저장 · 그룹원 읽기만 · 스위치 꺼짐이면 칸 없음.
+package com.yehsung.aingcheck.ui.screens.groups
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
+import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
+import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.testkit.mock.RecordedRequest
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
+import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.ui.components.DesktopSnapshots
+import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
+import com.yehsung.aingcheck.ui.screens.settingscommon.RepoScreenArt
+import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenHarness
+import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenScene
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+class GroupGameBlocksDesktopTest {
+    @BeforeTest
+    fun headless() {
+        System.setProperty("java.awt.headless", "true")
+    }
+
+    private val repoArt = RepoScreenArt(DesktopSnapshots.DENSITY) { DesktopSnapshots.repoImage(it) }
+
+    private fun frame(content: @Composable () -> Unit): @Composable () -> Unit = {
+        ScreenScene(false, repoArt, Modifier) { Box(Modifier.size(380.dp, 700.dp)) { content() } }
+    }
+
+    private fun row(role: String, blocks: String): String =
+        """{"team_id":"g-1","name":"새벽반","role":"$role","visibility":"private","join_policy":"open","admin_managed":false,"member_count":3,""" +
+            """"member_cap":50,"weekly_goal_hours":40,"joined_at":"2026-12-01T03:00:00+00:00",""" +
+            """"prefs":{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true},"invite":null,"pending_requests":0,"chat_unread":0,""" +
+            """"invite_by_members":false,"game_blocks":$blocks}"""
+
+    private class Rig(val h: ScreenHarness, val store: GroupSettingsStore) {
+        fun patches(): List<String> = h.requests.filter { it.rpcName == "team_update" }.map { it.bodyText }
+    }
+
+    private fun TestScope.rig(role: String, blocks: String = "[]", switchOn: Boolean = true): Rig {
+        val h = ScreenHarness(this, DemoFixtures(emptyList()))
+        h.serverMode = TestServerMode.group
+        val boot = ServerModeFixtures.appBootstrapGroup.replace("\"features\":{", "\"features\":{\"team_game_blocks\":$switchOn,")
+        var saved = blocks
+        h.override = { r: RecordedRequest ->
+            when (r.rpcName) {
+                "team_mine" -> """{"status":"ok","mode":"group","teams":[${row(role, saved)}],"requests_out":[]}"""
+                "app_bootstrap" -> boot
+                "team_update" -> {
+                    saved = Regex("\"game_blocks\":(\\[[^]]*])").find(r.bodyText)!!.groupValues[1]
+                    """{"status":"ok"}"""
+                }
+                else -> null
+            }
+        }
+        h.signIn(DemoFixtures.DEMO_USER)
+        val groups = GroupsStore(h.context, h.storeScope)
+        advanceUntilIdle()
+        groups.refresh()
+        advanceUntilIdle()
+        check(groups.isOpen && groups.groups.size == 1) { "시험 조립: group 문 · 그룹 하나" }
+        return Rig(h, GroupSettingsStore(groups, "g-1"))
+    }
+
+    private val actions = GroupSettingsActions({}, {}, {}, {})
+
+    // 없으면: 그룹장이 고른 게임이 저장되지 않거나(저장 단추 · 체크 줄 · p_patch 한 줄 중 하나가 빠짐) · '모두 막기'를 켜도 낱개가 따로 눌려 섞인 값이 간다.
+    @Test
+    fun leaderTicksGamesSavesAndAllGreysTheRest() = runTest {
+        val r = rig("owner")
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(r.store, actions) }() }
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsNotEnabled()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().assertIsOff().performClick()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.tetris)).performScrollTo().performClick()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().assertIsOn()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled().performClick()
+            waitForIdle()
+        }
+        advanceUntilIdle()
+        assertEquals(1, r.patches().size)
+        assertEquals(true, r.patches()[0].contains(""""p_patch":{"game_blocks":["tetris","gomoku"]}"""), r.patches()[0])
+        assertEquals(listOf("tetris", "gomoku"), r.store.gameBlocks)
+        assertEquals(GameBlockText.saved, r.store.notice)
+
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(r.store, actions) }() }
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.tetris)).performScrollTo().assertIsOn()
+            onNodeWithTag(GroupGameBlockTags.ALL).performScrollTo().assertIsOff().performClick()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().assertIsOn().assertIsNotEnabled()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().performClick()
+            waitForIdle()
+        }
+        advanceUntilIdle()
+        assertEquals(true, r.patches().last().contains(""""p_patch":{"game_blocks":["all"]}"""), r.patches().last())
+    }
+
+    // 없으면: 그룹원에게 체크 · 저장이 서거나(서버 forbidden) · 막은 게임을 볼 길이 없거나 · 스위치가 꺼졌는데 칸이 선다.
+    @Test
+    fun memberReadsOnlyAndSwitchOffHidesTheCard() = runTest {
+        val member = rig("member", blocks = """["gomoku","chess"]""")
+        val memberAll = rig("member", blocks = """["all"]""")
+        val owner = rig("owner", blocks = """["gomoku","chess"]""")
+        val off = rig("owner", blocks = """["gomoku"]""", switchOn = false)
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(member.store, actions) }() }
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals("오목 · 체스")
+            onAllNodesWithTag(GroupGameBlockTags.SAVE).assertCountEquals(0)
+            onAllNodesWithTag(GroupGameBlockTags.ALL).assertCountEquals(0)
+        }
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(memberAll.store, actions) }() }
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals(GameBlockText.settingsAllOn)
+        }
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(owner.store, actions) }() }
+            waitForIdle()
+            onAllNodesWithTag(GroupGameBlockTags.SUMMARY).assertCountEquals(0) // 기준선: 역할만 다름
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertExists()
+        }
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(off.store, actions) }() }
+            waitForIdle()
+            onAllNodesWithTag(GroupGameBlockTags.CARD).assertCountEquals(0)
+        }
+        assertEquals(emptyList(), member.patches() + owner.patches() + off.patches())
+    }
+}

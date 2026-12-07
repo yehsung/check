@@ -14,6 +14,8 @@ import com.yehsung.aingcheck.core.net.removeGroupPhoto
 import com.yehsung.aingcheck.core.net.reportTarget
 import com.yehsung.aingcheck.core.net.setGroupPhoto
 import com.yehsung.aingcheck.core.net.uploadGroupPhoto
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.rules.text.GroupReportRules
 import com.yehsung.aingcheck.core.rules.text.GroupReportTarget
@@ -43,7 +45,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /** 그룹 설정 한 칸의 이름(저장 중 표시 · 덮개). */
-enum class GroupSettingField { Name, Visibility, JoinPolicy, InviteByMembers, WeeklyGoal }
+enum class GroupSettingField { Name, Visibility, JoinPolicy, InviteByMembers, WeeklyGoal, GameBlocks }
 
 /** 〔판 13 · 그룹 사진〕 막 바꾼 사진을 team_mine 이 따라올 때까지 덮는 값. */
 sealed interface GroupPhotoOverlay {
@@ -109,6 +111,18 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
     /** 열 기본값 true(계약 §1-2) — 칸이 없으면 켜짐. */
     val inviteByMembers: Boolean get() = pendingPatch.inviteByMembers ?: summary?.inviteByMembers ?: true
     val weeklyGoalHours: Long? get() = pendingPatch.weeklyGoalHours ?: summary?.weeklyGoalHours
+
+    /**
+     * 〔판 14 · CONTRACT-GGL §2 · §3-1〕 이 그룹이 막아 둔 게임 키(§2 차례 · `["all"]` = 모두 막기 · 빈 목록 = 막힘 없음). 저장 중 · 저장 뒤
+     * team_mine 이 따라오기 전까지는 덮개 값.
+     */
+    val gameBlocks: List<String> get() = GameBlockKeys.normalized(pendingPatch.gameBlocks ?: summary?.gameBlocks)
+
+    /** '막은 게임' 칸을 그리나 — 서버 스위치가 켜졌을 때만(꺼짐이면 서버가 `game_blocks` 를 `invalid` 로 거절한다, §1). */
+    fun gameBlocksShown(gate: ServerGateState): Boolean = gate.teamGameBlocksOn && summary != null
+
+    /** 바꿀 수 있나(그룹장 · 부그룹장 — 주간 목표와 같은 자리, §3-1). 아니면 읽기만. */
+    fun canEditGameBlocks(gate: ServerGateState): Boolean = gameBlocksShown(gate) && permissions(gate).canEditGoal
 
     fun isSaving(field: GroupSettingField): Boolean = field in savingFields
 
@@ -178,7 +192,22 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
         return update(GroupSettingField.WeeklyGoal, GroupPatch(weeklyGoalHours = hours))
     }
 
-    private fun update(field: GroupSettingField, patch: GroupPatch): Job? {
+    /**
+     * 〔판 14 · CONTRACT-GGL §3-1〕 막은 게임 저장 — 고른 키 전부(빈 목록 = 다 풀기 · `all` 이 있으면 `["all"]` 하나). 같은 값이면 부르지 않는다.
+     * 저장되면 서버가 그 그룹 모두에게 `team` 신호를 보내 각자 `team_mine` 을 다시 읽는다(§5).
+     */
+    fun saveGameBlocks(keys: List<String>): Job? {
+        val next = GameBlockKeys.normalized(keys)
+        if (next == gameBlocks) return null
+        return update(GroupSettingField.GameBlocks, GroupPatch(gameBlocks = next), saved = GameBlockText.saved, invalid = GameBlockText.saveFailed)
+    }
+
+    private fun update(
+        field: GroupSettingField,
+        patch: GroupPatch,
+        saved: String = GroupManageText.saved,
+        invalid: String = GroupManageText.invalidValue,
+    ): Job? {
         if (field in savingFields || !isAvailable) return null
         if (isSuspended) {
             say(GroupManageText.suspended, error = true)
@@ -195,7 +224,7 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
             when {
                 status == RPCStatus.ok -> {
                     patch.name?.let { knownName = it }
-                    say(GroupManageText.saved, error = false)
+                    say(saved, error = false)
                     // team_mine 이 새 값을 들고 오면 덮개를 걷는다(다른 사람이 뒤에 바꾼 값이 덮개에 가리지 않게). 다시 읽기 동안 같은 칸을
                     // 또 바꿨으면 그 덮개는 그대로 둔다 · 다시 읽기가 실패해 옛 값만 있으면 저장한 값을 계속 보인다.
                     refreshGroups()?.join()
@@ -209,7 +238,7 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
                     refreshGroups()
                 }
                 status == RPCStatus.nameInvalid -> rollback(field, GroupManageText.nameInvalid)
-                status == RPCStatus.invalid -> rollback(field, GroupManageText.invalidValue)
+                status == RPCStatus.invalid -> rollback(field, invalid)
                 status == RPCStatus.suspended -> rollback(field, GroupManageText.suspended)
                 result is GroupCall.Stale || result is GroupCall.Closed -> pendingPatch = pendingPatch.without(field)
                 else -> rollback(field, failureText(result))
@@ -657,6 +686,7 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
         GroupSettingField.JoinPolicy -> summary?.joinPolicy
         GroupSettingField.InviteByMembers -> summary?.inviteByMembers
         GroupSettingField.WeeklyGoal -> summary?.weeklyGoalHours
+        GroupSettingField.GameBlocks -> GameBlockKeys.normalized(summary?.gameBlocks)
     }
 
     private fun say(text: String, error: Boolean) {
@@ -673,6 +703,7 @@ private fun GroupPatch.merged(other: GroupPatch): GroupPatch = GroupPatch(
     joinPolicy = other.joinPolicy ?: joinPolicy,
     inviteByMembers = other.inviteByMembers ?: inviteByMembers,
     weeklyGoalHours = other.weeklyGoalHours ?: weeklyGoalHours,
+    gameBlocks = other.gameBlocks ?: gameBlocks,
 )
 
 private fun GroupPatch.valueOf(field: GroupSettingField): Any? = when (field) {
@@ -681,6 +712,7 @@ private fun GroupPatch.valueOf(field: GroupSettingField): Any? = when (field) {
     GroupSettingField.JoinPolicy -> joinPolicy
     GroupSettingField.InviteByMembers -> inviteByMembers
     GroupSettingField.WeeklyGoal -> weeklyGoalHours
+    GroupSettingField.GameBlocks -> gameBlocks
 }
 
 private fun GroupPatch.without(field: GroupSettingField): GroupPatch = when (field) {
@@ -689,6 +721,7 @@ private fun GroupPatch.without(field: GroupSettingField): GroupPatch = when (fie
     GroupSettingField.JoinPolicy -> copy(joinPolicy = null)
     GroupSettingField.InviteByMembers -> copy(inviteByMembers = null)
     GroupSettingField.WeeklyGoal -> copy(weeklyGoalHours = null)
+    GroupSettingField.GameBlocks -> copy(gameBlocks = null)
 }
 
 private fun GroupPrefs.valueOf(field: GroupPrefField): Boolean? = when (field) {

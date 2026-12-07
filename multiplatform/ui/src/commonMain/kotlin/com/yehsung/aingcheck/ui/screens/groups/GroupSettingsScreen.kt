@@ -126,6 +126,8 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                 // 정지된 그룹장 · 부그룹장 — 관리 몫을 숨긴 까닭(나가기 · 내 설정은 위에 그대로).
                 InlineNotice(GroupManageText.suspended, NoticeKind.Warning, Modifier.testTag(GroupManageTags.SUSPENDED_NOTE))
             }
+            // 〔판 14 · CONTRACT-GGL §3-1〕 '막은 게임' — 바꿀 수 없는 사람(그룹원 · 운영자 관리 그룹 · 정지)은 여기서 읽기만.
+            if (store.gameBlocksShown(gate) && !store.canEditGameBlocks(gate)) GroupGameBlocksCard(store, editable = false)
             if (permissions.showsManageSection) {
                 Column(Modifier.fillMaxWidth().testTag(GroupManageTags.MANAGE), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
                     SectionTitle(GroupManageText.manageTitle)
@@ -147,6 +149,7 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                         }
                     }
                     if (permissions.canEditGoal) GoalCard(store)
+                    if (store.canEditGameBlocks(gate)) GroupGameBlocksCard(store, editable = true)
                     val rows = buildList<@Composable (Boolean) -> Unit> {
                         if (permissions.canRotateCode || permissions.canShareInvite) {
                             add { last -> GroupNavRow(GroupManageText.rowCode, null, GroupManageTags.ROW_CODE, last, AppIcon.Key, actions.openInvite) }

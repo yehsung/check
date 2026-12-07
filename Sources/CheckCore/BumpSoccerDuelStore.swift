@@ -198,6 +198,11 @@ package final class BumpSoccerDuelStore {
     @ObservationIgnored var reportFailures = 0
     @ObservationIgnored var lastPollUptime: TimeInterval = -.infinity
     @ObservationIgnored var lostStateResigned: Set<String> = []
+    /// 이번 실행에서 **시작 전**(시작 시각 없음 · 아직 안 옴)으로 본 판. 이 판은 시작 시각을 늦게 알아도(카운트다운 중 네트워크가
+    /// 몇 초 멎음) 판 상태를 잃은 것이 아니다 — 상대가 받은 끝을 못 받았으니 걸음 0 부터 다시 보내 준다. 다시 켠 앱만 lost_state 다.
+    @ObservationIgnored var preStartSeen: Set<String> = []
+    /// 이번 실행에서 세션을 세운 판(세션이 사라진 채 다시 오면 판 상태를 잃은 것이다).
+    @ObservationIgnored var sessionStartedIDs: Set<String> = []
     /// 상대가 끝 걸음까지 받았다고 한 때(그 뒤 1초까지만 장을 보낸다).
     @ObservationIgnored var caughtUpUptime: TimeInterval?
     /// 마지막 입력 채널 닫힘(다음 하트비트에 한 번 싣는다 — `p_rt_close`).
@@ -728,12 +733,19 @@ package final class BumpSoccerDuelStore {
 
     /// 세션을 세운다 — 진행 중 · 이 기기 판 · 시작 시각 · 규칙 · 통신 값 · 자리가 다 왔을 때 한 번.
     /// 판 도중 다시 켜진 앱(시작이 `lostStateGraceSeconds` 넘게 지났는데 세션이 없음)은 판 상태를 잃었으니 곧바로
-    /// `resign(lost_state)`(계약 §6-9) — 걸음 0 부터 다시 굴리면 상대와 어긋나 판이 멈춘 채 무효가 된다.
+    /// `resign(lost_state)`(계약 §6-9) — 걸음 0 부터 다시 굴리면 상대와 어긋나 판이 멈춘 채 무효가 된다. 갈래는 `lateStart`.
     func startSessionIfReady(state: BumpSoccerDuelState, sentAt: TimeInterval?) {
-        guard session == nil, let match, !match.isFinished, !match.otherDevice, let startMs = state.startAtMs,
-              let seat = match.seat else { return }
+        guard let match, !match.isFinished, !match.otherDevice else { return }
         let serverNow = state.serverNowMs ?? estimatedServerNowMs
-        if serverNow - startMs > Self.lostStateGraceSeconds * 1_000 {
+        if state.startAtMs.map({ serverNow <= $0 }) ?? true { preStartSeen.insert(match.id) }
+        guard session == nil, let startMs = state.startAtMs, let seat = match.seat else { return }
+        switch Self.lateStart(sinceStartMs: serverNow - startMs, sawPreStart: preStartSeen.contains(match.id),
+                              hadSession: sessionStartedIDs.contains(match.id), finalSent: match.meFinalSent) {
+        case .start:
+            break
+        case .waitResult:
+            return
+        case .resign:
             if lostStateResigned.insert(match.id).inserted {
                 Self.logger.notice("lost state — resign lost_state")
                 Task { [weak self] in await self?.resign(reason: "lost_state") }
@@ -749,9 +761,28 @@ package final class BumpSoccerDuelStore {
         let roundTrip = sentAt.map { max(0, now - $0) } ?? 0
         startClock = LockstepStartClock(startAtMs: Int64(startMs), serverNowMs: Int64(serverNow), receivedAt: now, roundTrip: roundTrip)
         session = BumpSoccerLockstep.session(seat: seat, rules: rules, config: config)
+        sessionStartedIDs.insert(match.id)
         session?.setLink(up: framesJoined, at: startClock?.seconds(localNow: now) ?? 0)
         inbox = pendingInbox
         pendingInbox = []
+    }
+
+    /// 세션 없는 진행 판에 시작 시각이 왔을 때 — 세운다 · 결과만 기다린다 · 기권(lost_state).
+    package enum LateStart: Equatable, Sendable { case start, waitResult, resign }
+
+    /// 순수 판정(시험이 값으로 잰다).
+    ///  · 내 최종 보고가 이미 서버에 있음(`me.final_sent`) → **결과만 기다린다**. 판은 내 쪽에서 끝났고 결과는 서버가 낸다(계약 §6-6
+    ///    "final 뒤에는 finished 까지 state 폴링"). 여기서 기권하면 서버는 판정이 아직이라 곧바로 상대 승 `resign` 으로 닫는다 —
+    ///    이긴 판을 넘긴다. 세션도 세우지 않는다(걸음 0 부터 다시 굴리면 어긋남 깃발로 판을 무효로 만들 수 있다).
+    ///  · 이번 실행에서 시작 전부터 본 판(세션을 세운 적 없음) → 늦게 알아도 **세운다**. 같은 실행이라 판 상태를 잃지 않았고,
+    ///    상대는 내 받은 끝(핑의 [0, 0])을 못 받았으니 걸음 0 부터 다시 보내 준다. 여기서 기권하면 카운트다운 중 네트워크가 몇 초
+    ///    멎은 것만으로 '앱이 다시 켜져 이번 판은 졌어요'가 뜬다.
+    ///  · 그 밖(다시 켜진 앱 · 이번 실행의 세션을 잃음) → 시작 뒤 여유를 넘었으면 기권, 아니면 세운다.
+    package nonisolated static func lateStart(sinceStartMs: Double, sawPreStart: Bool, hadSession: Bool,
+                                              finalSent: Bool) -> LateStart {
+        if finalSent { return .waitResult }
+        if sawPreStart, !hadSession { return .start }
+        return sinceStartMs > lostStateGraceSeconds * 1_000 ? .resign : .start
     }
 
     /// 서버 남은 자리 비움이 줄고 있는가(앞 답보다 작다 — 서버 식은 틈이 4초를 넘은 뒤부터 1초에 1초씩 센다).
@@ -770,9 +801,16 @@ package final class BumpSoccerDuelStore {
         return winner.lowercased() == myID ? .win : .loss
     }
 
+    /// 기권 단추를 켜는가 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든 — 서버 `me.final_sent`)는 끈다.
+    package var canResign: Bool {
+        guard let match, !match.isFinished, !match.otherDevice else { return false }
+        return !finalSent && !match.meFinalSent
+    }
+
     /// 기권(판 중 · 카운트다운 · 느린 연결 대기 중에도 된다). `reason` = nil 또는 `lost_state`.
+    /// 내 최종 보고가 서버에 있으면 내지 않는다 — 판정 전 기권은 곧바로 상대 승으로 닫혀 내 보고(이겼을 수도 있다)를 덮는다.
     package func resign(reason: String? = nil) async {
-        guard let match, !match.isFinished else { return }
+        guard let match, !match.isFinished, !finalSent, !match.meFinalSent else { return }
         let id = match.id
         _ = await act { service, token in try await service.bumpSoccerResign(accessToken: token, matchID: id, reason: reason) }
     }
@@ -994,6 +1032,8 @@ package final class BumpSoccerDuelStore {
         startedSeen = []
         dismissedMatchIDs = []
         lostStateResigned = []
+        preStartSeen = []
+        sessionStartedIDs = []
         lastLobbyAt = nil
         lastOutgoingPollAt = nil
         lastDoorCheckAt = nil

@@ -105,13 +105,15 @@ private final class BSVRace {
     let net: BSDDelivery
     let a: BumpSoccerDuelStore
     let b: BumpSoccerDuelStore
+    /// B 의 가짜 서버 이름(시험이 B 의 요청만 갈라 막을 때).
+    let hostB: String
     private var step = 0
 
     init(_ label: String, seed: Int64 = 20_261_207, lag: Int = 1, liveTicks: Int = 7_200) async throws {
         server = BSDServer(clock: clock, seed: seed, liveTicks: liveTicks)
         net = BSDDelivery(hub: hub, lag: lag)
         (a, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserA, label: "\(label)a")
-        (b, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "\(label)b")
+        (b, _, hostB) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "\(label)b")
         try await bsdAcceptedPair(server, a: a, b: b)
     }
 
@@ -385,6 +387,50 @@ struct V04xxBumpSoccerDuelRenderTests {
         let d = void.diff(normal, in: canvas)
         print("[박치기 1:1 렌더] 무효 머리 글 갈린 픽셀 \(d)")
         #expect(d > 800, "무효 머리 글이 결과 카드에 안 섰다(\(d))")
+        race.finish()
+    }
+
+    /// 내 최종 보고 뒤 다시 켠 앱(검토 12-07): 가운데 카드 '결과 확인 중…' · 기권 단추 꺼짐. 기준선 = 같은 스토어에서 최종 보고 깃발만 끈
+    /// 그림('곧 시작해요' · 기권 켜짐). 이 앱은 세션이 없어 판 그림은 첫 장면이다.
+    @Test("최종 보고 뒤 다시 켠 앱 — '결과 확인 중…' · 기권 꺼짐(기준선: 깃발만 끈 같은 판)", .gomokuDefaultsCleanup)
+    func restartedAfterFinal() async throws {
+        let art = bsvArt(), players = BumpSoccerFaces.players()
+        let race = try await BSVRace("rv-fin", liveTicks: 240)
+        let server = race.server
+        GomokuStubProtocol.register(host: race.hostB) { [server] rpc, body, _ in
+            let kind = ((try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any])?["p_kind"] as? String
+            if rpc == "bump_soccer_report", kind == "final" { return GomokuStubProtocol.Reply(status: 503, body: "{}") }
+            return server.handle(caller: bsdUserB, rpc: rpc, body: body)
+        }
+        let reported = await race.run(steps: 30 * 40, bots: false, until: {
+            !server.calls(bsdUserA, rpc: "bump_soccer_report", kind: "final").isEmpty
+        })
+        #expect(reported, "A 의 최종 보고가 안 나갔다")
+        race.a.reset()
+        race.clock.advance(6)
+        let (revived, _, _) = bsdStore(server: server, clock: race.clock, hub: race.hub, userID: bsdUserA, label: "rv-fin-revived")
+        revived.isWindowVisible = true
+        await revived.refreshDoor(force: true)
+        await revived.loadLobby(users: true)
+        await bsdSettle(server, [revived])
+        #expect(revived.match?.meFinalSent == true && revived.session == nil && revived.screen == .waiting)
+        let checking = try bsvPanel(revived, art: art, players: players, "12-restart-result-checking")
+        var plain = try #require(revived.match)
+        plain.meFinalSent = false
+        revived.match = plain
+        let before = try bsvPanel(revived, art: art, players: players, nil)
+        let L = BumpSoccerWindowLayout.self
+        let card = CGRect(x: canvas.minX + 60, y: canvas.midY - 70, width: canvas.width - 120, height: 140)
+        let resign = CGRect(x: L.contentPadding, y: canvas.minY + L.sideCardHeight + L.sideSpacing, width: L.sideColumnWidth,
+                            height: L.actionRowHeight)
+        let dCard = checking.diff(before, in: card), dResign = checking.diff(before, in: resign)
+        print("[박치기 1:1 렌더] 결과 확인 중 — 카드 갈린 픽셀 \(dCard) · 기권 단추 \(dResign)")
+        #expect(dCard > 1_000, "기다림 줄이 안 바뀌었다(\(dCard))")
+        #expect(dResign > 300, "기권 단추가 안 꺼졌다(\(dResign))")
+        // 왼쪽 사람 칸은 그대로다 — 바뀐 것이 그 둘뿐이다(렌더 첫 장 흔들림 여유 200).
+        let side = CGRect(x: L.contentPadding, y: canvas.minY, width: L.sideColumnWidth, height: L.sideCardHeight)
+        #expect(checking.diff(before, in: side) < 200)
+        revived.reset()
         race.finish()
     }
 }

@@ -50,6 +50,22 @@ package nonisolated enum BumpSoccerDuelText {
     package static func slowDeadline(_ seconds: Int) -> String { "\(max(0, seconds))초 안에 골라 주세요" }
     package static func slowRTT(_ ms: Int64) -> String { "왕복 \(ms)ms" }
     package static let getReady = "곧 시작해요"
+    /// 세션 전 기다림 카드 한 줄(판 화면 가운데). 내 최종 보고가 서버에 있는데 세션이 없으면(그 뒤 앱을 다시 켬) 판은 내 쪽에서
+    /// 끝났고 결과만 기다린다 — '곧 시작해요'가 아니다.
+    package static func waitingLine(_ match: BumpSoccerDuelMatch?) -> String {
+        guard let match else { return connecting }
+        if match.otherDevice { return otherDevice }
+        if match.meFinalSent { return resultChecking }
+        if match.startAtServerMs != nil { return getReady }
+        return match.meReady ? waitingReady : connecting
+    }
+    /// 최종 보고 뒤 결과를 기다리는 카드의 아랫줄(위 '결과 확인 중…' 밑).
+    package static let resultSoon = "판이 끝났어요 · 결과가 곧 나와요"
+    /// 기다림 카드 아랫줄 — 판이 시작된다는 말은 결과를 기다리는 판에는 틀린 말이다.
+    package static func waitingSubline(_ match: BumpSoccerDuelMatch?) -> String? {
+        guard let match else { return nil }
+        return match.meFinalSent ? resultSoon : matchStarted(match.opponentName)
+    }
 
     // 판
     package static let me = "나"

@@ -287,7 +287,7 @@ struct BumpSoccerDuelMatchView: View {
             // 결승 보고 뒤(결과 기다림) · 다른 기기 판에서는 기권을 끈다.
             BumpSoccerActionButton(title: BumpSoccerDuelText.resign, systemImage: "flag.fill",
                                    tint: CheckTheme.offWork, prominent: false,
-                                   enabled: !store.finalSent && !(store.match?.otherDevice ?? false)) {
+                                   enabled: store.canResign) {
                 confirmsResign = true
             }
         }
@@ -415,8 +415,8 @@ struct BumpSoccerDuelCover: View {
                 Text(waitingLine)
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Color.white)
-                if let name = store.match?.opponentName {
-                    Text(BumpSoccerDuelText.matchStarted(name))
+                if let subline = BumpSoccerDuelText.waitingSubline(store.match) {
+                    Text(subline)
                         .font(.system(size: 11))
                         .foregroundStyle(Color.white.opacity(0.7))
                 }
@@ -453,12 +453,7 @@ struct BumpSoccerDuelCover: View {
         }
     }
 
-    private var waitingLine: String {
-        guard let match = store.match else { return BumpSoccerDuelText.connecting }
-        if match.otherDevice { return BumpSoccerDuelText.otherDevice }
-        if match.startAtServerMs != nil { return BumpSoccerDuelText.getReady }
-        return match.meReady ? BumpSoccerDuelText.waitingReady : BumpSoccerDuelText.connecting
-    }
+    private var waitingLine: String { BumpSoccerDuelText.waitingLine(store.match) }
 
     private func centerCard(@ViewBuilder _ content: () -> some View) -> some View {
         ZStack {

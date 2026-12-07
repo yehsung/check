@@ -61,9 +61,12 @@ package nonisolated struct LockstepPinger: Equatable, Sendable {
     }
 
     /// 상대 핑 하나(내 자리에서 온 장 · 핑 아닌 장은 무시).
+    /// 메아리는 **마지막으로 받은** 상대 번호다(가장 큰 번호가 아니라). 상대가 판 전에 앱을 다시 켜면 핑 번호가 1 부터 다시
+    /// 시작하는데, 큰 번호를 붙들면 옛 번호만 메아리쳐 상대의 새 핑 표가 그 번호를 모른다 — 상대는 표본을 하나도 못 모으고
+    /// 8초 뒤 `fallbackRTTMs`(300ms)로 준비해 느린 연결 경고가 꺼진다. 같은 번호 두 번은 처음 받은 때를 둔다.
     package mutating func receive(_ f: LockstepWireFrame, now: Double) {
         guard Self.isPing(f), f.side == 1 - side else { return }
-        if f.seq > lastPeerSeq {
+        if f.seq != lastPeerSeq {
             lastPeerSeq = f.seq
             lastPeerAt = now
         }

@@ -222,6 +222,12 @@ extension WorkTimerStore {
         if case .didWake = event, !realtime.transportAvailable {
             bumpSoccerDuel.systemDidWake()
         }
+        // 박치기 축구 1:1 — 잠들기 직전 `away` 한 번(계약 §6-4 "앱을 내릴 때는 away 를 보낸다"). 서버는 그 시각부터 자리 비움을
+        // 전부 센다(하트비트 틈 셈의 3초 덤 없이). 이 기기가 두는 진행 판 · 세션 · 최종 보고 전이 아니면 스토어가 아무것도 안 한다.
+        // 근무 여부 · 전송자 유무와 무관하다(`handleSleep` 은 근무 가드 앞에서 이 사건을 넣는다).
+        if case .willSleep = event {
+            bumpSoccerDuel.reportAway()
+        }
     }
 
     /// full jitter 의 난수원. 링은 순수해야 하므로 난수는 **주입**이다.

@@ -1,0 +1,708 @@
+import CheckCore
+import CheckMobileShared
+import SwiftUI
+
+// MARK: - 아잉 언덕 드라이브 1:1 — 폰 판 무대(유령 경주 · 대표 #d_BUsrA9tavC4Q · 계약 §7)
+//
+// 맥 `Sources/check/HillDuelPanel.swift`(0e7a0174 · bb540cd4 검토 고침)의 판 그림 · 진행 막대 · 글자 겹 · 결과 카드를 폰에 옮긴 것이다.
+// 판 그림은 혼자 판 그림(`GamesHillDrawing` — 맥 `HillDrawing` 을 옮긴 것)의 조각을 그대로 쓰고 결승 깃발 · 상대 유령만 더한다
+// (맥 `HillDuelDrawing` 과 같은 순서 · 같은 수치: 하늘 → 땅 → 표지 → 커피 → 결승 → **유령**(내 차 뒤) → 내 차 → 위 화면).
+//
+// ── 폰이 맥과 다른 곳 ─────────────────────────────────────────────────────────────────────
+//  · 배치: 맥은 판 그림 오른쪽에 상대 카드 열(210pt)이 선다. 폰은 폭이 없어 **위 진행 카드(두 줄 막대)** → 판 그림(폭 − 32 × 302/292) →
+//    넘어진 횟수 한 줄 → 페달 줄(혼자 판 것 그대로)로 세운다. 상대 이름 · 상태는 진행 카드와 한 줄에 싣는다.
+//  · 진행 카드 · 판 무대 · 결과 카드는 **두 모드 모두 어두운 판**이다(판 하늘이 해질녘 · 밤이라 — 맥 창과 같은 판). 판 밖 글자(넘어진 횟수 ·
+//    경고)만 화면 모드 색(`MobileThemePalette`)을 따른다.
+//  · 얼굴 규칙(12-06): 판 무대(진행 막대 점 · 유령 · 결과)는 **캐릭터**, 로비 · 신청 줄은 **사진**(사진은 호출부가 `PersonAvatar` 로 넣는다).
+//
+// ── 플랫폼 ────────────────────────────────────────────────────────────────────────────────
+// `#if os(iOS)` 가 **없다**(혼자 판 그림과 같은 까닭) — macOS `swift test` 가 이 뷰들을 `ImageRenderer` 로 굽고 픽셀을 잰다
+// (`V1024HillDuelRenderTests`). 스토어 · 라우터 · 폰 부품(`MobileTheme` · `AingButton`)을 읽지 않는다 — 값만 받는다.
+// ⚠️ 반복 애니메이션 · 흐림 필터 · 층 그리기 금지(맥과 같은 규약). 흐리게는 불투명도로만.
+
+// MARK: - 색
+
+package enum GamesHillDuelPalette {
+    /// 상대 유령(계약 §7 `#FFC978`, 불투명도 0.38 · 1초 넘게 안 오면 0.2).
+    static let ghost = GamesHillRGB(hex: 0xFFC978)
+    package static let ghostOpacity: Double = 0.38
+    package static let ghostStaleOpacity: Double = 0.2
+    /// 내 막대 · 내 점(맥 `myBar`).
+    static let myBar = GamesHillRGB(hex: 0x54ABFF)
+    static let running = GamesHillRGB(hex: 0x5EE0A0)
+    static let warning = GamesHillRGB(hex: 0xFF7375)
+    /// 어두운 판(진행 카드 · 결과 카드 · 글자 겹 받침) — 맥 창 바탕과 같은 값.
+    static let board = Color(.sRGB, red: 0.118, green: 0.125, blue: 0.161, opacity: 1)
+    static let boardCard = Color(.sRGB, red: 0.09, green: 0.10, blue: 0.13, opacity: 1)
+    static let boardLine = Color.white.opacity(0.10)
+    static let boardSecondary = Color.white.opacity(0.62)
+
+    /// 유령 불투명도(1초 넘게 프레임이 없으면 흐리게 — 계약 §7).
+    package static func ghostAlpha(stale: Bool) -> Double { stale ? ghostStaleOpacity : ghostOpacity }
+
+    /// 폰 색 토큰(라이트 · 다크 한 쌍)을 지금 화면 모드의 색으로. 판 밖 글자 · 신청 카드가 쓴다(`MobileTheme` 은 iOS 층이라 못 읽는다).
+    static func color(_ pair: MobileThemePalette.Pair, _ scheme: ColorScheme) -> Color {
+        let rgb = scheme == .dark ? pair.dark : pair.light
+        return Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: rgb.alpha)
+    }
+}
+
+// MARK: - 판 그림
+
+/// 1:1 판 그림(맥 `HillDuelDrawing` 을 옮긴 것). 혼자 판 그림의 조각 + 결승 깃발 + 상대 유령.
+enum GamesHillDuelDrawing {
+    static let finishPoleHeight: CGFloat = 2.6
+
+    static func draw(_ context: inout GraphicsContext, size: CGSize, game: HillGame, goal: Int, ghost: HillDuelGhost.Pose?,
+                     ghostName: String, ghostStale: Bool, mascot: Image?) {
+        let palette = GamesHillPalette.forDistance(Double(game.score))
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(palette.skyTop.color))
+        let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
+        var c = context
+        c.translateBy(x: t.origin.x, y: t.origin.y)
+        c.scaleBy(x: t.scale, y: t.scale)
+
+        let frame = GamesHillFrame(game: game)
+        GamesHillDrawing.drawSky(&c, palette: palette, frame: frame)
+        GamesHillDrawing.drawGround(&c, palette: palette, frame: frame, game: game)
+        GamesHillDrawing.drawMarkers(&c, frame: frame, game: game, bestScore: 0)
+        GamesHillDrawing.drawCoffeeCups(&c, frame: frame, game: game)
+        drawFinish(&c, frame: frame, game: game, goal: goal)
+        if let ghost {
+            drawGhost(&c, frame: frame, pose: ghost, name: ghostName, stale: ghostStale, mascot: mascot)
+        }
+        GamesHillDrawing.drawCar(&c, frame: frame, game: game, mascot: mascot)
+        GamesHillDrawing.drawHUD(&c, palette: palette, game: game, reduceMotion: true)
+    }
+
+    /// 결승(출발 + 결승 m) — 체크 깃발 기둥. 혼자 판의 큰 거리 깃발(높이 46)이 같은 자리에 서므로 그 위로 올린다(맥 12-06 렌더 고침과 같다).
+    static func drawFinish(_ c: inout GraphicsContext, frame: GamesHillFrame, game: HillGame, goal: Int) {
+        let rawX = game.car.originX + Int64(goal) * HillFixed.one
+        let x = CGFloat(Double(rawX) / GamesHillFrame.q)
+        let sx = frame.sx(x)
+        guard sx > -40, sx < GamesHillDrawing.logicalWidth + 40 else { return }
+        let ground = CGFloat(Double(game.terrain.ground(at: rawX)) / GamesHillFrame.q)
+        let ppm = frame.ppm
+        let base = frame.point(x, ground)
+        let cell = max(2, 0.22 * ppm)
+        let lift = max(finishPoleHeight * ppm, 46 + 3 * cell + 4)
+        let top = CGPoint(x: base.x, y: base.y - lift)
+        var pole = Path()
+        pole.move(to: base)
+        pole.addLine(to: top)
+        c.stroke(pole, with: .color(.white), style: StrokeStyle(lineWidth: max(1.2, 0.08 * ppm), lineCap: .round))
+        for row in 0..<3 {
+            for col in 0..<5 {
+                let light = (row + col) % 2 == 0
+                c.fill(Path(CGRect(x: top.x + CGFloat(col) * cell, y: top.y + CGFloat(row) * cell, width: cell, height: cell)),
+                       with: .color(light ? .white : Color(.sRGB, red: 0.13, green: 0.14, blue: 0.18, opacity: 1)))
+            }
+        }
+    }
+
+    /// 상대 유령(`#FFC978` · 0.38, 1초 넘게 안 오면 0.2). 바퀴는 서스펜션 없이 고정 자리. 이름표는 차 위 · 판 안에 온전히.
+    static func drawGhost(_ c: inout GraphicsContext, frame: GamesHillFrame, pose: HillDuelGhost.Pose, name: String, stale: Bool,
+                          mascot: Image?) {
+        let ppm = frame.ppm
+        let x = CGFloat(pose.x)
+        let y = CGFloat(pose.y)
+        let sx = frame.sx(x)
+        guard sx > -60, sx < GamesHillDrawing.logicalWidth + 60 else { return }
+        let tint = GamesHillDuelPalette.ghost
+        var g = c
+        g.opacity = GamesHillDuelPalette.ghostAlpha(stale: stale)
+        var b = g
+        b.translateBy(x: sx, y: frame.sy(y))
+        b.rotate(by: .radians(-pose.angle))
+        b.scaleBy(x: ppm, y: -ppm)
+        let q = GamesHillFrame.q
+        let wheelY = CGFloat(Double(HillCar.wheelRadius + HillCar.startWheelGap - HillCar.startBodyLift) / q)
+        let r = GamesHillDrawing.wheelRadius
+        for wx in [CGFloat(Double(HillCar.rearAnchorX) / q), CGFloat(Double(HillCar.frontAnchorX) / q)] {
+            var axle = Path()
+            axle.move(to: CGPoint(x: wx, y: GamesHillDrawing.anchorY))
+            axle.addLine(to: CGPoint(x: wx, y: wheelY))
+            b.stroke(axle, with: .color(tint.color(1)), lineWidth: 0.09)
+            let disc = Path(ellipseIn: CGRect(x: wx - r, y: wheelY - r, width: r * 2, height: r * 2))
+            b.fill(disc, with: .color(tint.color(0.35)))
+            b.stroke(disc, with: .color(tint.color(1)), lineWidth: 0.07)
+            b.fill(Path(ellipseIn: CGRect(x: wx - r * 0.3, y: wheelY - r * 0.3, width: r * 0.6, height: r * 0.6)),
+                   with: .color(tint.color(1)))
+        }
+        if let mascot {
+            var a = b
+            a.scaleBy(x: 1, y: -1)
+            let box = GamesHillDrawing.mascotBox
+            a.draw(mascot, in: CGRect(x: box.minX, y: -box.maxY, width: box.width, height: box.height))
+        }
+        b.fill(GamesHillDrawing.bodyOutline, with: .color(tint.color(0.85)))
+        b.stroke(GamesHillDrawing.bodyOutline, with: .color(tint.color(1)), style: StrokeStyle(lineWidth: 0.07, lineJoin: .round))
+
+        // 이름표(유령보다 진하게 — 누구인지는 흐려도 읽혀야 한다). 판 가장자리에 걸려도 판 안에 온전히 선다.
+        let label = c.resolve(Text(name).font(.system(size: 9.5, weight: .heavy)).foregroundStyle(tint.color(1)))
+        let w = label.measure(in: CGSize(width: 120, height: 20)).width + 14
+        let labelX = min(max(sx, w / 2 + 4), GamesHillDrawing.logicalWidth - w / 2 - 4)
+        let center = CGPoint(x: labelX, y: frame.sy(y) - 1.85 * ppm)
+        var tag = c
+        tag.opacity = stale ? 0.45 : 0.95
+        let pill = Path(roundedRect: CGRect(x: center.x - w / 2, y: center.y - 8, width: w, height: 16), cornerRadius: 8)
+        tag.fill(pill, with: .color(Color(.sRGB, red: 0.07, green: 0.08, blue: 0.11, opacity: 0.75)))
+        tag.stroke(pill, with: .color(tint.color(1)), lineWidth: 1)
+        tag.draw(label, at: center, anchor: .center)
+    }
+}
+
+// MARK: - 글자 겹(3-2-1 · 준비 · 넘어짐 · 판정 · 연결)
+
+/// 판 그림 위 글자 겹 하나 — 화면 한 장(`HillDuelSnapshot`)에서 고른다(맥 `HillDuelStage.overlay` 와 같은 규칙). 순수 값이라 시험이 직접 잰다.
+package enum GamesHillDuelOverlay: Equatable, Sendable {
+    package enum Tone: Equatable, Sendable { case ghost, plain, warning }
+    package struct Pill: Equatable, Sendable {
+        package var title: String
+        package var subtitle: String?
+        package var tone: Tone
+    }
+
+    case none
+    /// 준비 기다림(상대가 화면을 열기 전 · 다른 기기 판).
+    case waiting(title: String, subtitle: String?)
+    /// 3-2-1 · 출발!
+    case countdown(String)
+    /// 달리는 중 아래 알약(넘어짐 3초 · 판정 기다림 · 연결 확인 중).
+    case pills([Pill])
+
+    package static func resolve(shot: HillDuelSnapshot, otherDevice: Bool, connectionTrouble: Bool) -> GamesHillDuelOverlay {
+        switch shot.screen {
+        case .waiting:
+            return .waiting(title: otherDevice ? HillDuelNoticeText.otherDevice : HillDuelNoticeText.waitingReady,
+                            subtitle: HillDuelNoticeText.getReady)
+        case .countdown:
+            let n = Int((shot.countdown ?? 0).rounded(.up))
+            return .countdown(n > 0 ? "\(n)" : HillDuelNoticeText.go)
+        case .playing:
+            var pills: [Pill] = []
+            if let seconds = shot.respawnSeconds {
+                pills.append(Pill(title: HillDuelNoticeText.respawnIn(seconds), subtitle: HillDuelNoticeText.crashPause, tone: .ghost))
+            } else if shot.waitingForResult {
+                pills.append(Pill(title: waitingLine(shot.myStatus), subtitle: HillDuelNoticeText.judging, tone: .plain))
+            }
+            // 유령이 1초 넘게 멎었거나(방송 끊김) 보고가 연달아 실패했다 — '연결 확인 중'(유령은 흐리게 그린다).
+            if (shot.hasGhost && shot.ghostStale && !shot.waitingForResult) || connectionTrouble {
+                pills.append(Pill(title: HillDuelNoticeText.connectionTrouble, subtitle: nil, tone: .warning))
+            }
+            return pills.isEmpty ? .none : .pills(pills)
+        case .finished, .lobby:
+            return .none
+        }
+    }
+
+    static func waitingLine(_ status: HillGame.DuelStatus) -> String {
+        switch status {
+        case .finished: HillDuelNoticeText.finishedLine
+        case .outOfCoffee: HillDuelNoticeText.outOfCoffee
+        case .running, .respawning: HillDuelNoticeText.timeUpLine
+        }
+    }
+}
+
+// MARK: - 판 무대(그림 + 글자 겹)
+
+/// 판 그림 칸. 그리기만 한다 — 엔진 · 유령 · 한 장은 호출부가 같은 시각으로 읽어 넘긴다(화면은 TimelineView · 시험은 고정 시각).
+struct GamesHillDuelStage: View {
+    /// 3-2-1 숫자 · 기다림 카드의 높이(판 그림 높이의 비율). 출발선의 차는 그림 높이의 절반 아래에 선다.
+    static let overlayRise: CGFloat = 0.30
+
+    let game: HillGame
+    let shot: HillDuelSnapshot
+    let ghost: HillDuelGhost.Pose?
+    let opponentName: String
+    let overlay: GamesHillDuelOverlay
+
+    var body: some View {
+        let snapshot = game
+        let goal = shot.goal
+        let pose = ghost
+        let name = opponentName
+        let stale = shot.ghostStale
+        let mascot = GamesHillMascot.image
+        ZStack {
+            Canvas(rendersAsynchronously: false) { context, size in
+                GamesHillDuelDrawing.draw(&context, size: size, game: snapshot, goal: goal, ghost: pose, ghostName: name,
+                                          ghostStale: stale, mascot: mascot)
+            }
+            overlayLayer
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(GamesHillDuelPalette.boardLine, lineWidth: 1))
+        // 판 안 글자는 판 배율을 따른다(혼자 판 캔버스와 같은 상한).
+        .dynamicTypeSize(...DynamicTypeSize.large)
+    }
+
+    @ViewBuilder
+    private var overlayLayer: some View {
+        switch overlay {
+        case .none:
+            EmptyView()
+        case .waiting(let title, let subtitle):
+            // 3-2-1 숫자와 같은 높이(위 30%)에 세운다 — 가운데면 출발선의 차와 아잉이 얼굴을 덮는다(폰 렌더 02 · 12-07).
+            GeometryReader { geo in
+                VStack(spacing: 6) {
+                    Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                    if let subtitle {
+                        Text(subtitle).font(.callout).foregroundStyle(GamesHillDuelPalette.boardSecondary)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20).padding(.vertical, 13)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.58)))
+                .padding(.horizontal, 16)
+                .position(x: geo.size.width / 2, y: geo.size.height * Self.overlayRise)
+            }
+        case .countdown(let text):
+            // 출발선의 차 위로 올린다(가운데면 숫자가 아잉이 얼굴을 덮는다 — 맥 12-06 렌더 03 과 같은 고침).
+            GeometryReader { geo in
+                Text(text)
+                    .font(.system(size: 72, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 6)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .position(x: geo.size.width / 2, y: geo.size.height * Self.overlayRise)
+            }
+        case .pills(let pills):
+            VStack(spacing: 8) {
+                Spacer()
+                ForEach(Array(pills.enumerated()), id: \.offset) { _, pill in
+                    VStack(spacing: 2) {
+                        Text(pill.title).font(.system(size: 13, weight: .heavy)).foregroundStyle(color(pill.tone))
+                        if let sub = pill.subtitle {
+                            Text(sub).font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.8))
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                }
+            }
+            .padding(.bottom, 14)
+        }
+    }
+
+    private func color(_ tone: GamesHillDuelOverlay.Tone) -> Color {
+        switch tone {
+        case .ghost: GamesHillDuelPalette.ghost.color(1)
+        case .plain: .white
+        case .warning: GamesHillDuelPalette.warning.color(1)
+        }
+    }
+}
+
+// MARK: - 위 진행 카드
+
+/// 판 위 진행 카드 — 남은 시간 · 차이 칩 한 줄 + 0~결승 막대 두 줄(나 · 상대, 점은 캐릭터 얼굴) + 체크 깃발 + 거리 둘.
+struct GamesHillDuelProgressCard: View {
+    let shot: HillDuelSnapshot
+    let opponentName: String
+    let myCharacter: String?
+    let opponentCharacter: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(GamesHillDuelText.remainingCaption)
+                    .font(.system(size: 11))
+                    .foregroundStyle(GamesHillDuelPalette.boardSecondary)
+                Text(GamesHillDuelText.clock(shot.remainingSeconds, finished: shot.screen == .finished))
+                    .font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                Spacer(minLength: 6)
+                Text(HillDuelNoticeText.gap(shot.gap))
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(GamesHillDuelPalette.ghost.color(1))
+                    .padding(.horizontal, 9).frame(height: 20)
+                    .background(Capsule().fill(GamesHillDuelPalette.ghost.color(0.14)))
+                    .lineLimit(1)
+            }
+            row(name: HillDuelNoticeText.me, meters: shot.myDistance, color: GamesHillDuelPalette.myBar.color(1),
+                face: myCharacter)
+            row(name: opponentName, meters: shot.opponentDistance, color: GamesHillDuelPalette.ghost.color(1),
+                face: opponentCharacter)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(GamesHillDuelPalette.board)
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(GamesHillDuelPalette.boardLine, lineWidth: 1)))
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .accessibilityElement(children: .combine)
+    }
+
+    static func fraction(_ meters: Int, goal: Int) -> CGFloat {
+        CGFloat(min(max(meters, 0), goal)) / CGFloat(max(goal, 1))
+    }
+
+    private func row(name: String, meters: Int, color: Color, face: String?) -> some View {
+        HStack(spacing: 8) {
+            Text(name)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .frame(width: 48, alignment: .leading)
+            GeometryReader { geo in
+                let width = max(0, geo.size.width - 14)
+                let f = Self.fraction(meters, goal: shot.goal)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.08)).frame(width: width, height: 6)
+                    Capsule().fill(color).frame(width: max(6, width * f), height: 6)
+                    GamesHillDuelCharacterFace(characterID: face, size: 18, ring: color)
+                        .offset(x: max(0, width * f - 9))
+                    GamesHillDuelFinishFlag()
+                        .frame(width: 8, height: 18)
+                        .offset(x: width + 4)
+                }
+                .frame(width: geo.size.width, height: 18, alignment: .leading)
+            }
+            .frame(height: 18)
+            Text(HillDuelNoticeText.meters(meters))
+                .font(.system(size: 11, weight: .heavy).monospacedDigit())
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .frame(width: 58, alignment: .trailing)
+        }
+    }
+}
+
+/// 결승 체크 깃발(세로 띠).
+struct GamesHillDuelFinishFlag: View {
+    var body: some View {
+        Canvas { c, size in
+            let cell = size.width / 2
+            let rows = Int(size.height / cell)
+            for row in 0..<rows {
+                for col in 0..<2 where (row + col) % 2 == 0 {
+                    c.fill(Path(CGRect(x: CGFloat(col) * cell, y: CGFloat(row) * cell, width: cell, height: cell)), with: .color(.white))
+                }
+            }
+            c.stroke(Path(CGRect(origin: .zero, size: size)), with: .color(.white.opacity(0.6)), lineWidth: 0.5)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 판 무대의 얼굴 = **캐릭터**(얼굴 규칙 12-06 — 사진이 아니다). 모르는 id · 빈 값이면 아잉이(`AingCharacterArt.resolvedID`).
+struct GamesHillDuelCharacterFace: View {
+    let characterID: String?
+    let size: CGFloat
+    let ring: Color
+
+    var body: some View {
+        ZStack {
+            Circle().fill(ring.opacity(0.25))
+            if let image = AingCharacterArt.portraitImage(id: AingCharacterArt.resolvedID(characterID), expression: .neutral) {
+                Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFit().padding(size * 0.08)
+            }
+            Circle().stroke(ring, lineWidth: max(1, size * 0.07))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - 결과 카드
+
+/// 결과 카드(판 무대 위 · 어두운 판). 제목 · 끝난 까닭 · 두 거리 · 루비 · [로비로].
+struct GamesHillDuelResultCard: View {
+    let outcome: HillDuelOutcome?
+    let endReason: HillDuelEndReason?
+    let myDistance: Int
+    let opponentDistance: Int
+    let opponentName: String
+    let rubyDelta: Int?
+    let onBack: () -> Void
+
+    var body: some View {
+        let won: Bool? = outcome == .win ? true : (outcome == .loss ? false : nil)
+        VStack(spacing: 10) {
+            Text(Self.title(outcome))
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .foregroundStyle(outcome == .win ? GamesHillDuelPalette.ghost.color(1) : .white)
+            if let endReason {
+                Text(HillDuelNoticeText.reasonText(endReason, won: won))
+                    .font(.callout)
+                    .foregroundStyle(GamesHillDuelPalette.boardSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 22) {
+                meters(HillDuelNoticeText.me, myDistance, color: GamesHillDuelPalette.myBar.color(1))
+                meters(opponentName, opponentDistance, color: GamesHillDuelPalette.ghost.color(1))
+            }
+            if let rubyDelta, rubyDelta != 0 {
+                Text(HillDuelNoticeText.rubyDelta(rubyDelta))
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(rubyDelta > 0 ? GamesHillDuelPalette.running.color(1) : GamesHillDuelPalette.warning.color(1))
+            }
+            Button(action: onBack) {
+                Text(HillDuelNoticeText.backToLobby)
+                    .font(.system(.callout, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22)
+                    .frame(minHeight: 40)
+                    .background(Capsule().fill(GamesHillDuelPalette.myBar.color(1)))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+        }
+        .padding(.horizontal, 28).padding(.vertical, 20)
+        // 불투명 — 뒤 판 그림의 큰 거리 글자가 결과 제목 뒤로 비치지 않게(맥 12-06 렌더 07 고침).
+        .background(RoundedRectangle(cornerRadius: 18).fill(GamesHillDuelPalette.boardCard)
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(GamesHillDuelPalette.boardLine, lineWidth: 1)))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    static func title(_ outcome: HillDuelOutcome?) -> String {
+        switch outcome {
+        case .win: HillDuelNoticeText.won
+        case .loss: HillDuelNoticeText.lost
+        case .draw, nil: HillDuelNoticeText.drew
+        }
+    }
+
+    private func meters(_ who: String, _ value: Int, color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(who).font(.caption).foregroundStyle(color).lineLimit(1)
+            Text(HillDuelNoticeText.meters(value)).font(.system(size: 17, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
+        }
+    }
+}
+
+// MARK: - 판 화면 몸통(진행 카드 + 무대 + 넘어진 횟수 + 페달 줄)
+
+/// 판 화면 한 장에 필요한 값(스토어를 읽지 않는다 — 화면은 TimelineView 안에서 · 시험은 고정 시각에서 만든다).
+struct GamesHillDuelMatchModel {
+    var game: HillGame
+    var shot: HillDuelSnapshot
+    var ghost: HillDuelGhost.Pose?
+    var opponentName: String
+    var myCharacter: String?
+    var opponentCharacter: String?
+    var otherDevice: Bool
+    var connectionTrouble: Bool
+    var gasHeld: Bool
+    var brakeHeld: Bool
+    var acceptsPedals: Bool
+    var outcome: HillDuelOutcome?
+    var endReason: HillDuelEndReason?
+    var rubyDelta: Int?
+
+    var overlay: GamesHillDuelOverlay {
+        GamesHillDuelOverlay.resolve(shot: shot, otherDevice: otherDevice, connectionTrouble: connectionTrouble)
+    }
+
+    /// 지금 시각의 판 한 장(폰 판 화면 · 렌더 시험이 같은 길로 만든다). 그리기 전에 엔진 · 유령을 `now` 로 민다
+    /// (관찰 대상이 아닌 장부만 바뀐다 — 그리기 중 불러도 된다).
+    @MainActor
+    static func make(_ duel: HillDuelStore, now: TimeInterval, myCharacter: String?) -> GamesHillDuelMatchModel {
+        duel.catchUpEngine(at: now)
+        duel.advanceGhost(at: now)
+        let shot = duel.snapshot(at: now)
+        let match = duel.match
+        let game = duel.game ?? HillGame(seed: match?.seed ?? 1, mode: .duelStandard)
+        return GamesHillDuelMatchModel(
+            game: game, shot: shot, ghost: duel.ghost.pose(),
+            opponentName: match?.opponentName ?? HillDuelNoticeText.someone,
+            myCharacter: myCharacter, opponentCharacter: match?.opponentCharacter,
+            otherDevice: match?.otherDevice ?? false, connectionTrouble: duel.connectionTrouble,
+            gasHeld: duel.gasHeld, brakeHeld: duel.brakeHeld, acceptsPedals: duel.acceptsPedals,
+            outcome: match?.outcome, endReason: match?.endReason, rubyDelta: match?.rubyDelta)
+    }
+}
+
+/// 판 화면 몸통. 폭이 판 그림 높이를 정한다(혼자 판과 같은 비율 — 폭 × 302/292).
+struct GamesHillDuelMatchBody: View {
+    let model: GamesHillDuelMatchModel
+    let width: CGFloat
+    let onPedal: (GamesHillPedal, Bool) -> Void
+    let onRelease: () -> Void
+    let onBack: () -> Void
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let height = width * MiniGameCanvas.logicalHeight / MiniGameCanvas.logicalWidth
+        let finished = model.shot.screen == .finished
+        VStack(spacing: 10) {
+            GamesHillDuelProgressCard(shot: model.shot, opponentName: model.opponentName, myCharacter: model.myCharacter,
+                                      opponentCharacter: model.opponentCharacter)
+            ZStack {
+                GamesHillDuelStage(game: model.game, shot: model.shot, ghost: model.ghost, opponentName: model.opponentName,
+                                   overlay: model.overlay)
+                if finished {
+                    Color.black.opacity(0.38)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .allowsHitTesting(false)
+                    GamesHillDuelResultCard(outcome: model.outcome, endReason: model.endReason, myDistance: model.shot.myDistance,
+                                            opponentDistance: model.shot.opponentDistance, opponentName: model.opponentName,
+                                            rubyDelta: model.rubyDelta, onBack: onBack)
+                        .padding(.horizontal, 12)
+                }
+            }
+            .frame(width: width, height: height)
+            Text(GamesHillDuelText.crashes(me: model.shot.myCrashes, opponent: model.shot.opponentCrashes,
+                                           opponentName: model.opponentName))
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !model.otherDevice, !finished {
+                GamesHillPedalRow(gasHeld: model.gasHeld, brakeHeld: model.brakeHeld, onPedal: onPedal, onRelease: onRelease)
+                    // 듣지 않는 페달은 흐리게(준비 기다림 · 판정 기다림). 출발 전 3-2-1 은 듣는다 — 페달 값만 쥐고 출발은 start_at 이 낸다.
+                    .opacity(model.acceptsPedals ? 1 : 0.45)
+            }
+        }
+        .frame(width: width)
+    }
+}
+
+// MARK: - 신청 카드(받은 · 보낸) — 사진은 호출부가 넣는다
+
+/// 폰 버튼 꼴(`AingButtonStyle` 과 같은 수치 — 캡슐 · 높이 40/30 · 누름 44). 이 파일의 신청 카드가 iOS 층 부품을 못 읽어서 둔 거울이다.
+struct GamesHillDuelButtonStyle: ButtonStyle {
+    enum Kind { case filled, gray }
+    let kind: Kind
+    var size: AingButtonMetrics.Size = .md
+    var fillsWidth = false
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let p = MobileThemePalette.self
+        let foreground = !isEnabled ? p.label2 : (kind == .filled ? p.onAccentFill : p.label)
+        let fill = !isEnabled ? p.fill2 : (kind == .filled ? p.accentFill : p.fill)
+        configuration.label
+            .font(size == .sm ? .system(.subheadline, weight: .semibold) : .system(.callout, weight: .semibold))
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(GamesHillDuelPalette.color(foreground, scheme))
+            .padding(.horizontal, size.horizontalPadding)
+            .padding(.vertical, 4)
+            .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: size.height)
+            .background(Capsule().fill(GamesHillDuelPalette.color(fill, scheme)))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .frame(minHeight: AingButtonMetrics.targetHeight(for: size))
+            .contentShape(Rectangle())
+    }
+}
+
+/// 받은 신청 한 장(사진 · 이름 · 판돈 · 남은 시간 · [거절] [수락]). 옛 앱이 만든 신청(길 판 번호가 다르면)은 수락 자리에 '앱 업데이트 필요'.
+struct GamesHillDuelInviteCard<Avatar: View>: View {
+    let row: HillDuelInviteRow
+    let serverNowMs: Double
+    let canAccept: Bool
+    let isWorking: Bool
+    let avatar: Avatar
+    let onAccept: () -> Void
+    let onDecline: () -> Void
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let name = HillDuelNoticeText.displayName(row.from?.displayName)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                avatar
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(GamesHillDuelText.incomingFrom(name))
+                        .font(.system(.callout, weight: .semibold))
+                        .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label, scheme))
+                        .lineLimit(1)
+                    Text(GamesHillDuelText.stakeLine(row.stake)
+                         + GamesHillDuelText.expiresSuffix(expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs))
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 10) {
+                Button(HillDuelNoticeText.decline, action: onDecline)
+                    .buttonStyle(GamesHillDuelButtonStyle(kind: .gray, fillsWidth: true))
+                    .disabled(isWorking)
+                if row.matchesThisApp {
+                    Button(HillDuelNoticeText.accept, action: onAccept)
+                        .buttonStyle(GamesHillDuelButtonStyle(kind: .filled, fillsWidth: true))
+                        .disabled(!canAccept)
+                } else {
+                    Text(HillDuelNoticeText.outdated)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.pending, scheme))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(GamesHillDuelPalette.color(MobileThemePalette.surface, scheme)))
+    }
+}
+
+/// 보낸 신청 한 줄(사진 · "OO님의 대답을 기다려요" · 판돈 · 남은 시간 · [취소]).
+struct GamesHillDuelOutgoingRow<Avatar: View>: View {
+    let row: HillDuelInviteRow
+    let serverNowMs: Double
+    let isWorking: Bool
+    let avatar: Avatar
+    let onCancel: () -> Void
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let name = HillDuelNoticeText.displayName(row.to?.displayName)
+        HStack(spacing: 12) {
+            avatar
+            VStack(alignment: .leading, spacing: 1) {
+                Text(HillDuelNoticeText.waitingFor(name))
+                    .font(.system(.callout, weight: .semibold))
+                    .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label, scheme))
+                    .lineLimit(1)
+                Text(GamesHillDuelText.stakeLine(row.stake)
+                     + GamesHillDuelText.expiresSuffix(expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            Button(HillDuelNoticeText.cancel, action: onCancel)
+                .buttonStyle(GamesHillDuelButtonStyle(kind: .gray, size: .sm))
+                .disabled(isWorking)
+                .fixedSize()
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 60)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(GamesHillDuelPalette.color(MobileThemePalette.surface, scheme)))
+    }
+}
+
+// MARK: - 게임 탭 반 폭 타일 이름
+
+/// 미니게임 타일 이름 — 한 줄에 들어가면 `title`, 아니면 짧은 이름(`shortTitle` — 맥 사이드바 격자와 같은 글자). 반 폭 타일에서
+/// "아잉 언덕 드라이브"가 두 줄로 꺾이던 자리(390pt 폰 · 기본 글자)다. 앞 넷은 두 이름이 같아 바뀌는 것이 없다.
+struct GamesMiniGameTileTitle: View {
+    let kind: MiniGameKind
+    let font: Font
+    let color: Color
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(kind.title).lineLimit(1)
+            Text(kind.shortTitle)
+        }
+        .font(font)
+        .foregroundStyle(color)
+    }
+}

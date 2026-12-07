@@ -1,0 +1,483 @@
+import AppKit
+@testable import CheckCore
+import CheckMobileShared
+import CheckRenderTestSupport
+import Foundation
+import SwiftUI
+import Testing
+@testable import CheckMobileKit
+
+// 언덕 드라이브 1:1 — 폰 **렌더**(신청 · 대기방 · 3-2-1 · 달리는 중 유령 · 넘어짐 · 결승 · 결과 · 유령 끊김) × 다크 · 라이트.
+// 판은 진짜 코어 스토어로 세운다(스텁 host · 네트워크 없음 · 시험이 쥔 시계 · 같은 씨앗의 상대 엔진이 보낸 프레임). 판 화면 몸통은
+// 폰 판 화면과 **같은 함수**(`GamesHillDuelMatchModel.make` → `GamesHillDuelMatchBody`)로 그린다. 픽셀 단언은 값 하나만 바꾼 기준선과
+// 맞대어 그 겹(글자 · 유령 · 단추)이 실제로 그 자리에 그려졌는지 잰다. PNG 는 `CHECK_SNAPSHOT_DIR`/hill/render-ios-duel 에 남긴다.
+// ⚠️ macOS ImageRenderer 는 글자 스타일(.callout · .footnote)을 맥 크기로 잡는다 — 폰보다 글자가 조금 작게 나온다(배치 · 색 · 겹은 같다).
+
+private let hdrSeed: UInt64 = 20_261_206
+private let hdrPhoneWidth: CGFloat = 390
+private let hdrBodyWidth: CGFloat = hdrPhoneWidth - 32
+private let hdrStageSize = CGSize(width: hdrBodyWidth, height: hdrBodyWidth * MiniGameCanvas.logicalHeight / MiniGameCanvas.logicalWidth)
+
+private struct HDRError: Error { let what: String }
+
+/// 상대 엔진(같은 씨앗 · 같은 규칙). `gasAfter` 초 뒤부터 가속을 밟는다.
+private struct HDROpponent {
+    var game = HillGame(seed: hdrSeed, mode: .duelStandard)
+    let gasAfterTicks: Int
+    var seq = 0
+
+    init(gasAfter seconds: Double) {
+        gasAfterTicks = Int((seconds * Double(HillGame.stepsPerSecond)).rounded())
+        game.action()
+    }
+
+    mutating func run(to seconds: Double) {
+        let target = Int(seconds * Double(HillGame.stepsPerSecond))
+        while game.tick < target, game.phase == .running {
+            if game.tick >= gasAfterTicks { game.setControls(gas: true, brake: false) }
+            game.step()
+        }
+    }
+}
+
+/// 한 판: 상태를 받아 3초 카운트다운을 세우고, 0.2초 걸음으로 시계를 밀며 내 엔진을 따라잡고 상대 프레임을 먹인다.
+@MainActor
+private final class HDRRace {
+    let clock = HDPClock()
+    let store: HillDuelStore
+    let host: String
+    let start: Double
+    let myGasAfter: Double?
+    var opponent: HDROpponent
+    private(set) var at: Double
+
+    init(_ label: String, myGasAfter: Double?, opponentGasAfter: Double, opponentReady: Bool = true) throws {
+        let (store, server, _) = hdpMake("render-\(label)", clock: clock)
+        self.store = store
+        host = server.host
+        let nowMs = clock.wallMs
+        let state = try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: nowMs, startMs: opponentReady ? nowMs + 3_000 : nil, stake: 5, opReady: opponentReady, frames: false))
+        start = clock.up + 3
+        at = -3
+        self.myGasAfter = myGasAfter
+        opponent = HDROpponent(gasAfter: opponentGasAfter)
+        store.applyState(state)
+        if myGasAfter == 0 { store.pedal(gas: true, down: true) }   // 3-2-1 동안 밟아 둔다(출발과 함께 간다)
+    }
+
+    func run(to seconds: Double) {
+        while at < seconds - 1e-9 {
+            let next = min(seconds, at + 0.2)
+            clock.advance(next - at)
+            at = next
+            if let gas = myGasAfter, gas > 0, at >= gas, !store.gasHeld { store.pedal(gas: true, down: true) }
+            store.catchUpEngine(at: clock.up)
+            if at >= 0 {
+                opponent.run(to: at)
+                opponent.seq += 1
+                store.applyFrame(HillDuelFrame(game: opponent.game, seq: opponent.seq))
+            }
+        }
+        for _ in 0..<4 { store.catchUpEngine(at: clock.up) }
+        store.advanceGhost(at: clock.up)
+    }
+
+    var model: GamesHillDuelMatchModel { GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: "aing") }
+
+    func finish() {
+        store.reset()
+        MobileStubURLProtocol.unregister(host: host)
+    }
+}
+
+/// 넘어짐이 처음 나는 시각(초) — 같은 씨앗 · 출발부터 가속.
+private func hdrFirstCrashSeconds() -> Double? {
+    var game = HillGame(seed: hdrSeed, mode: .duelStandard)
+    game.setControls(gas: true, brake: false)
+    game.action()
+    while game.phase == .running, game.tick < 180 * HillGame.stepsPerSecond {
+        game.step()
+        if game.respawnTicksLeft > 0 { return Double(game.tick) / Double(HillGame.stepsPerSecond) }
+    }
+    return nil
+}
+
+// MARK: - 그리기 · 픽셀
+
+enum HDRScheme: String, CaseIterable, Sendable {
+    case dark, light
+    var scheme: ColorScheme { self == .dark ? .dark : .light }
+    var background: Color { GamesHillDuelPalette.color(MobileThemePalette.background, scheme) }
+}
+
+/// 굳은 장(첫 두 장은 다른 경로로 구워진다 — 연속 두 장이 같을 때까지, 최소 3장 · 최대 6장).
+@MainActor
+private func hdrBitmap(_ view: some View, _ what: String) throws -> NSBitmapImageRep {
+    var last: Data?
+    var image: NSImage?
+    var passes = 0
+    while passes < 6 {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let next = renderer.nsImage else { break }
+        passes += 1
+        let bytes = next.tiffRepresentation
+        image = next
+        if passes >= 3, bytes == last { break }
+        last = bytes
+    }
+    guard let tiff = image?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { throw HDRError(what: what) }
+    return rep
+}
+
+private func hdrSave(_ bitmap: NSBitmapImageRep, _ name: String) {
+    let base = ProcessInfo.processInfo.environment["CHECK_SNAPSHOT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.temporaryDirectory.appendingPathComponent("check-snapshots", isDirectory: true)
+    let dir = base.appendingPathComponent("hill/render-ios-duel", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    guard let png = bitmap.representation(using: .png, properties: [:]) else { return }
+    try? png.write(to: dir.appendingPathComponent("\(name).png"))
+}
+
+/// 폰 한 화면 폭(390pt)의 판 몸통 — 폰 판 화면과 같은 부품 · 같은 여백.
+@MainActor
+private func hdrPanel(_ model: GamesHillDuelMatchModel, _ mode: HDRScheme) -> some View {
+    GamesHillDuelMatchBody(model: model, width: hdrBodyWidth, onPedal: { _, _ in }, onRelease: {}, onBack: {})
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(width: hdrPhoneWidth)
+        .background(mode.background)
+        .environment(\.colorScheme, mode.scheme)
+}
+
+/// 판 그림 칸 하나(한 장의 값 · 겹을 바꿔 기준선을 만든다).
+@MainActor
+private func hdrStage(_ model: GamesHillDuelMatchModel, overlay: GamesHillDuelOverlay? = nil,
+                      _ edit: (inout HillDuelSnapshot) -> Void = { _ in }) throws -> HDRImage {
+    var shot = model.shot
+    edit(&shot)
+    let view = GamesHillDuelStage(game: model.game, shot: shot, ghost: model.ghost, opponentName: model.opponentName,
+                                  overlay: overlay ?? GamesHillDuelOverlay.resolve(shot: shot, otherDevice: false, connectionTrouble: false))
+        .frame(width: hdrStageSize.width, height: hdrStageSize.height)
+        .environment(\.colorScheme, .dark)
+    return try HDRImage(try hdrBitmap(view, "stage"))
+}
+
+/// sRGB 8비트 픽셀 읽기(좌표는 **pt** — 2배 그림이라 픽셀은 ×2).
+private struct HDRImage {
+    let width: Int
+    let height: Int
+    private let bytes: [UInt8]
+    private let bytesPerRow: Int
+    private let samples: Int
+    private let offset: Int
+
+    init(_ rep: NSBitmapImageRep) throws {
+        let srgb = rep.converting(to: .sRGB, renderingIntent: .default) ?? rep
+        guard srgb.bitsPerSample == 8, !srgb.isPlanar, srgb.samplesPerPixel >= 3, let data = srgb.bitmapData else {
+            throw HDRError(what: "pixel format")
+        }
+        width = srgb.pixelsWide
+        height = srgb.pixelsHigh
+        bytesPerRow = srgb.bytesPerRow
+        samples = srgb.samplesPerPixel
+        offset = srgb.bitmapFormat.contains(.alphaFirst) ? 1 : 0
+        bytes = Array(UnsafeBufferPointer(start: data, count: bytesPerRow * height))
+    }
+
+    func rgb(_ x: Int, _ y: Int) -> (r: Int, g: Int, b: Int) {
+        let i = y * bytesPerRow + x * samples + offset
+        return (Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2]))
+    }
+
+    func count(in rect: CGRect? = nil, _ test: ((r: Int, g: Int, b: Int)) -> Bool) -> Int {
+        let r = rect ?? CGRect(x: 0, y: 0, width: CGFloat(width) / 2, height: CGFloat(height) / 2)
+        let x0 = max(0, Int(r.minX * 2)), x1 = min(width, Int(r.maxX * 2))
+        let y0 = max(0, Int(r.minY * 2)), y1 = min(height, Int(r.maxY * 2))
+        guard x0 < x1, y0 < y1 else { return 0 }
+        var n = 0
+        for y in y0..<y1 { for x in x0..<x1 where test(rgb(x, y)) { n += 1 } }
+        return n
+    }
+}
+
+private typealias HDRDiffPixel = (x: Double, y: Double, a: (r: Int, g: Int, b: Int), b: (r: Int, g: Int, b: Int))
+
+/// 두 그림에서 갈린 픽셀(채널 합 차 > 24) — pt 좌표와 두 그림의 색.
+private func hdrDiff(_ a: HDRImage, _ b: HDRImage) -> [HDRDiffPixel] {
+    guard a.width == b.width, a.height == b.height else { return [] }
+    var out: [HDRDiffPixel] = []
+    for y in 0..<a.height {
+        for x in 0..<a.width {
+            let ca = a.rgb(x, y), cb = b.rgb(x, y)
+            if abs(ca.r - cb.r) + abs(ca.g - cb.g) + abs(ca.b - cb.b) > 24 { out.append((Double(x) / 2, Double(y) / 2, ca, cb)) }
+        }
+    }
+    return out
+}
+
+private func hdrNear(_ c: (r: Int, g: Int, b: Int), _ hex: Int, tolerance: Int) -> Bool {
+    abs(c.r - (hex >> 16 & 0xFF)) <= tolerance && abs(c.g - (hex >> 8 & 0xFF)) <= tolerance && abs(c.b - (hex & 0xFF)) <= tolerance
+}
+
+private func hdrHex(_ pair: MobileThemePalette.Pair, _ mode: HDRScheme) -> Int {
+    let rgb = mode == .dark ? pair.dark : pair.light
+    return Int((rgb.r * 255).rounded()) << 16 | Int((rgb.g * 255).rounded()) << 8 | Int((rgb.b * 255).rounded())
+}
+
+/// 신청 카드의 사진 자리(앱은 `PersonAvatar` — 프로필 사진 · 얼굴 규칙: 목록은 사진). 렌더에선 같은 크기의 둥근 자리.
+private struct HDRAvatar: View {
+    let letter: String
+    var body: some View {
+        Circle().fill(Color(.sRGB, red: 0.55, green: 0.62, blue: 0.72, opacity: 1))
+            .overlay(Text(letter).font(.system(size: 17, weight: .bold)).foregroundStyle(.white))
+            .frame(width: 44, height: 44)
+    }
+}
+
+// MARK: - 시험
+
+@MainActor
+@Suite("언덕 1:1 폰 렌더 — 신청 · 대기방 · 3-2-1 · 유령 · 넘어짐 · 결승 · 결과(다크 · 라이트)", .serialized)
+struct V1024HillDuelRenderTests {
+    /// 신청: 받은 신청 카드(사진 · 판돈 · 남은 시간 · [거절][수락]) + 보낸 신청 줄([취소]). ★ 기준선: 수락을 못 하는 카드(잔액 부족)는
+    /// 같은 자리의 파란 채움이 사라진다.
+    @Test("신청 카드 · 보낸 신청 줄 — 수락 단추만 파란 채움(기준선: 수락 못 하면 회색)", arguments: HDRScheme.allCases)
+    func invite(mode: HDRScheme) throws {
+        let now = 1_800_000_000_000.0
+        let lobby = try hdpDecode(HillDuelLobbyResponse.self, hdpLobbyJSON(
+            nowMs: now, incoming: [(id: "bbbbbbbb-0000-4000-8000-0000000000bb", from: hdpPeer, name: "구름빵", expires: now + 42_000)],
+            outgoing: (id: "cccccccc-0000-4000-8000-0000000000cc", to: "00000000-0000-4000-8000-000000000003", expires: now + 51_000)))
+        let incoming = try #require(lobby.me?.incoming?.first)
+        let outgoing = try #require(lobby.me?.outgoing)
+        func view(canAccept: Bool) -> some View {
+            VStack(spacing: 12) {
+                GamesHillDuelInviteCard(row: incoming, serverNowMs: now, canAccept: canAccept, isWorking: false,
+                                        avatar: HDRAvatar(letter: "구"), onAccept: {}, onDecline: {})
+                GamesHillDuelOutgoingRow(row: outgoing, serverNowMs: now, isWorking: false, avatar: HDRAvatar(letter: "초"), onCancel: {})
+            }
+            .padding(16)
+            .frame(width: hdrPhoneWidth)
+            .background(mode.background)
+            .environment(\.colorScheme, mode.scheme)
+        }
+        let on = try hdrBitmap(view(canAccept: true), "invite")
+        hdrSave(on, "01-invite-\(mode.rawValue)")
+        let off = try hdrBitmap(view(canAccept: false), "invite-baseline")
+        let accent = hdrHex(MobileThemePalette.accentFill, mode)
+        let a = try HDRImage(on), b = try HDRImage(off)
+        let blueOn = a.count { hdrNear($0, accent, tolerance: 10) }, blueOff = b.count { hdrNear($0, accent, tolerance: 10) }
+        #expect(blueOn > 2_000 && blueOff < 50, "수락 단추 파란 채움 — 켬 \(blueOn) · 끔 \(blueOff)")
+        // 카드 바탕은 화면 모드의 surface(라이트 흰 · 다크 #2B2E3D) — 반대 모드 색은 거의 없다.
+        let surface = hdrHex(MobileThemePalette.surface, mode)
+        let other = hdrHex(MobileThemePalette.surface, mode == .dark ? .light : .dark)
+        #expect(a.count { hdrNear($0, surface, tolerance: 3) } > 20_000)
+        #expect(a.count { hdrNear($0, other, tolerance: 3) } < 2_000, "다른 모드의 카드 바탕색이 섞였다")
+    }
+
+    /// 대기방(준비 기다림): 상대가 아직 화면을 안 열었다 — 판 그림 가운데 '상대를 기다려요' 겹 · 페달은 흐리게(아직 안 듣는다).
+    @Test("대기방: 가운데 기다림 겹 · 페달은 흐리다(기준선: 3-2-1 은 페달을 듣는다)", arguments: HDRScheme.allCases)
+    func waitingRoom(mode: HDRScheme) throws {
+        let race = try HDRRace("waiting-\(mode.rawValue)", myGasAfter: nil, opponentGasAfter: 0, opponentReady: false)
+        defer { race.finish() }
+        let model = race.model
+        #expect(model.shot.screen == .waiting && !model.acceptsPedals)
+        guard case .waiting(let title, _) = model.overlay else { Issue.record("기다림 겹이 아니다: \(model.overlay)"); return }
+        #expect(title == HillDuelNoticeText.waitingReady)
+        hdrSave(try hdrBitmap(hdrPanel(model, mode), "waiting"), "02-waiting-room-\(mode.rawValue)")
+        let stage = try hdrStage(model)
+        let plain = try hdrStage(model, overlay: GamesHillDuelOverlay.none)
+        let diff = hdrDiff(stage, plain)
+        let rise = hdrStageSize.height * GamesHillDuelStage.overlayRise
+        let upper = diff.filter { abs($0.x - hdrStageSize.width / 2) < 160 && abs($0.y - rise) < 60 }
+        #expect(diff.count > 1_000 && Double(upper.count) >= Double(diff.count) * 0.95, "기다림 겹이 위쪽에 없다(\(upper.count)/\(diff.count))")
+        // ★ 기준선: 출발선의 차 · 아잉이 얼굴 자리(그림 높이 50~70%)는 비웠다(가운데에 세우면 이 줄이 빨갛다).
+        let carBand = diff.filter { $0.y > hdrStageSize.height * 0.5 && $0.y < hdrStageSize.height * 0.7 }
+        #expect(Double(carBand.count) <= Double(diff.count) * 0.02, "기다림 카드가 출발선의 차를 덮는다(\(carBand.count)/\(diff.count))")
+        #expect(diff.filter { $0.a.r > 225 && $0.a.g > 225 && $0.a.b > 225 }.count > 150, "기다림 글자가 흰색이 아니다")
+        // 페달: 같은 판이 3-2-1 로 넘어가면(듣는다) 페달 줄이 밝아진다.
+        var counting = model
+        counting.acceptsPedals = true
+        let dim = try HDRImage(try hdrBitmap(hdrPanel(model, mode), "dim"))
+        let lit = try HDRImage(try hdrBitmap(hdrPanel(counting, mode), "lit"))
+        #expect(dim.height == lit.height)
+        let pedalBand = CGRect(x: 0, y: CGFloat(dim.height) / 2 - 12 - GamesHillPedalRow.height, width: hdrPhoneWidth,
+                               height: GamesHillPedalRow.height)
+        let changed = hdrDiff(dim, lit).filter { pedalBand.contains(CGPoint(x: $0.x, y: $0.y)) }
+        #expect(changed.count > 2_000, "흐린 페달과 듣는 페달이 같다(갈린 픽셀 \(changed.count))")
+    }
+
+    /// 3-2-1: 시작 2.4초 전 — 스토어가 카운트다운을 고르고, 판 그림 위쪽(출발선의 차 위)에 흰 숫자가 선다.
+    @Test("3-2-1: 흰 숫자가 출발선의 차 위에 선다(기준선: 겹만 끈 같은 장)", arguments: HDRScheme.allCases)
+    func countdown(mode: HDRScheme) throws {
+        let race = try HDRRace("countdown-\(mode.rawValue)", myGasAfter: 0, opponentGasAfter: 0)
+        defer { race.finish() }
+        race.run(to: -2.4)
+        let model = race.model
+        #expect(model.shot.screen == .countdown && model.overlay == .countdown("3") && model.acceptsPedals && model.gasHeld)
+        hdrSave(try hdrBitmap(hdrPanel(model, mode), "countdown"), "03-countdown-\(mode.rawValue)")
+        let diff = hdrDiff(try hdrStage(model), try hdrStage(model, overlay: GamesHillDuelOverlay.none))
+        let band = CGRect(x: hdrStageSize.width / 2 - 70, y: hdrStageSize.height * 0.30 - 55, width: 140, height: 110)
+        let inBand = diff.filter { band.contains(CGPoint(x: $0.x, y: $0.y)) }
+        #expect(inBand.filter { $0.a.r > 225 && $0.a.g > 225 && $0.a.b > 225 }.count > 400, "위쪽 흰 숫자가 없다")
+        #expect(Double(inBand.count) >= Double(diff.count) * 0.9, "숫자가 위쪽이 아닌 곳에 그려졌다(\(inBand.count)/\(diff.count))")
+    }
+
+    /// 달리는 중: 상대 프레임이 오면 유령(#FFC978 · 0.38)이 그 자리에 그려진다 · 1초 넘게 끊기면 흐려지고(0.2) '연결 확인 중'.
+    @Test("달리는 중 유령: 유령 자리 · 따뜻한 색 · 끊기면 흐리게 + '연결 확인 중'(기준선: 유령 뺀 같은 장)", arguments: HDRScheme.allCases)
+    func runningWithGhost(mode: HDRScheme) throws {
+        let crash = try #require(hdrFirstCrashSeconds(), "같은 씨앗 · 가속만으로 3분 안에 안 넘어진다")
+        let at = min(12, crash - 1.5)
+        var chosen: HDRRace?
+        for delay in [0.6, 0.45, 0.3, 0.0] {
+            let race = try HDRRace("running-\(mode.rawValue)-\(Int(delay * 100))", myGasAfter: delay, opponentGasAfter: 0)
+            race.run(to: at)
+            guard let game = race.store.game, let pose = race.store.ghost.pose() else { race.finish(); continue }
+            let frame = GamesHillFrame(game: game)
+            let sx = frame.sx(CGFloat(pose.x)), carX = frame.sx(frame.cx)
+            if sx > 40, sx < GamesHillDrawing.logicalWidth - 40, abs(sx - carX) > 30 { chosen = race; break }
+            race.finish()
+        }
+        let race = try #require(chosen, "유령이 화면 안 · 내 차와 떨어진 자리에 서는 출발 차이를 못 찾았다")
+        defer { race.finish() }
+        let model = race.model
+        #expect(model.shot.screen == .playing && model.shot.hasGhost && !model.shot.ghostStale && model.overlay == .none)
+        #expect(model.shot.opponentDistance > 0 && model.shot.myDistance > 0)
+        hdrSave(try hdrBitmap(hdrPanel(model, mode), "running"), "04-running-ghost-\(mode.rawValue)")
+
+        let withGhost = try hdrStage(model)
+        var bare = model
+        bare.ghost = nil
+        let noGhost = try hdrStage(bare)
+        let diff = hdrDiff(withGhost, noGhost)
+        #expect(diff.count > 400, "유령이 안 그려졌다(갈린 픽셀 \(diff.count))")
+        let warm = diff.filter { ($0.a.r - $0.b.r) > ($0.a.b - $0.b.b) }
+        #expect(Double(warm.count) >= Double(diff.count) * 0.6, "갈린 픽셀이 유령 색이 아니다(\(warm.count)/\(diff.count))")
+        let pose = try #require(model.ghost)
+        let t = MiniGameProjection(container: hdrStageSize, logicalSize: MiniGameCanvas.logicalSize)
+        let expectedX = Double(t.origin.x + GamesHillFrame(game: model.game).sx(CGFloat(pose.x)) * t.scale)
+        let meanX = diff.map(\.x).reduce(0, +) / Double(max(diff.count, 1))
+        #expect(abs(meanX - expectedX) < 45, "유령이 엉뚱한 자리에 그려졌다(가운데 \(meanX) · 기대 \(expectedX))")
+
+        // 끊김: 1.1초 프레임이 없다 → 같은 자리 유령이 흐려지고(0.2) 아래에 '연결 확인 중'(빨강 글자).
+        race.clock.advance(1.1)
+        let staleModel = race.model
+        #expect(staleModel.shot.ghostStale)
+        hdrSave(try hdrBitmap(hdrPanel(staleModel, mode), "stale"), "08-ghost-stale-\(mode.rawValue)")
+        let staleStage = try hdrStage(staleModel, overlay: GamesHillDuelOverlay.none)
+        func strength(_ d: [HDRDiffPixel]) -> Int {
+            d.reduce(0) { $0 + abs($1.a.r - $1.b.r) + abs($1.a.g - $1.b.g) + abs($1.a.b - $1.b.b) }
+        }
+        // 진하기는 **같은 장 · 같은 자리**(유령이 화면 안에 온전히 선 달리는 장)에서 끊김 깃발만 켜고 끈다 — 끊긴 장은 내 차가
+        // 1.1초 더 가서 유령이 화면 밖으로 밀려날 수 있어 자리 탓과 흐림 탓이 섞인다. ★ 기준선: 깃발을 끈 그림(0.38).
+        let dimmed = try hdrStage(model, overlay: GamesHillDuelOverlay.none) { $0.ghostStale = true }
+        let lit = try hdrStage(model, overlay: GamesHillDuelOverlay.none)
+        let fresh = strength(hdrDiff(lit, noGhost)), faded = strength(hdrDiff(dimmed, noGhost))
+        #expect(faded > 0 && Double(fresh) > Double(faded) * 1.4, "끊긴 유령이 흐려지지 않았다(진하기 \(fresh) → \(faded))")
+        let pill = hdrDiff(try hdrStage(staleModel), staleStage)
+        #expect(pill.count > 200 && pill.allSatisfy { $0.y > hdrStageSize.height / 2 }, "'연결 확인 중' 알약이 아래에 없다")
+        #expect(pill.filter { hdrNear($0.a, 0xFF7375, tolerance: 40) }.count > 30, "'연결 확인 중' 글자가 경고 색이 아니다")
+    }
+
+    /// 넘어짐: 스토어가 3초 멈춤을 고르고, 판 그림 아래에 '3초 뒤 다시 출발' 알약이 #FFC978 글자로 선다.
+    @Test("넘어짐: 3초 멈춤 알약이 아래에 유령 색으로(기준선: 멈춤 값만 뺀 같은 장)", arguments: HDRScheme.allCases)
+    func crashPause(mode: HDRScheme) throws {
+        let crash = try #require(hdrFirstCrashSeconds())
+        let race = try HDRRace("crash-\(mode.rawValue)", myGasAfter: 0, opponentGasAfter: 0.3)
+        defer { race.finish() }
+        race.run(to: crash + 0.5)
+        let model = race.model
+        #expect(model.shot.myStatus == .respawning && model.shot.respawnSeconds == 3 && model.shot.myCrashes == 1)
+        hdrSave(try hdrBitmap(hdrPanel(model, mode), "crash"), "05-crash-\(mode.rawValue)")
+        let diff = hdrDiff(try hdrStage(model), try hdrStage(model) { $0.respawnSeconds = nil })
+        #expect(diff.count > 300 && diff.filter { $0.y > hdrStageSize.height / 2 }.count >= diff.count * 95 / 100, "멈춤 알약이 아래에 없다")
+        #expect(diff.filter { hdrNear($0.a, 0xFFC978, tolerance: 40) }.count > 40, "'다시 출발' 글자가 유령 색이 아니다")
+    }
+
+    /// 결승: 1,000 m 에 닿으면 엔진이 멈추고 '판정 중' 알약 · 결승 깃발. 이어서 서버 결과(이김 · +5) → 결과 카드.
+    @Test("결승 → 결과: 판정 알약 · 결승 깃발 · 결과 카드(이김 금색 제목 · +5 초록 — 기준선: 진 카드)", arguments: HDRScheme.allCases)
+    func goalThenResult(mode: HDRScheme) throws {
+        let race = try HDRRace("goal-\(mode.rawValue)", myGasAfter: 0, opponentGasAfter: 0.4)
+        defer { race.finish() }
+        race.run(to: 85.6)
+        let model = race.model
+        #expect(model.shot.waitingForResult && model.shot.myStatus == .finished && model.shot.myDistance == 1_000)
+        #expect(model.shot.opponentDistance < 1_000)
+        hdrSave(try hdrBitmap(hdrPanel(model, mode), "goal"), "06-goal-\(mode.rawValue)")
+        let stage = try hdrStage(model)
+        let diff = hdrDiff(stage, try hdrStage(model) { $0.waitingForResult = false })
+        #expect(diff.count > 300 && diff.allSatisfy { $0.y > hdrStageSize.height / 2 }, "결승 알약이 판 그림 아래에 없다(\(diff.count))")
+        #expect(diff.filter { $0.a.r > 225 && $0.a.g > 225 && $0.a.b > 225 }.count > 40, "결승 글자가 흰색이 아니다")
+        // 결승 깃발: 체크 무늬(흰 · #212430 칸)가 판 그림에 선다. ★ 기준선: 출발 직후 장(결승 900 m 앞)엔 없다.
+        let early = try HDRRace("goal-early-\(mode.rawValue)", myGasAfter: 0, opponentGasAfter: 0.4)
+        defer { early.finish() }
+        early.run(to: 2)
+        let dark = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0x212430, tolerance: 6) }
+        let flagNow = stage.count(dark), flagEarly = try hdrStage(early.model).count(dark)
+        #expect(flagNow > flagEarly + 60, "결승 깃발이 안 보인다(결승 \(flagNow) · 출발 \(flagEarly))")
+
+        let nowMs = race.clock.wallMs
+        race.store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: nowMs, startMs: nowMs - 85_600, stake: 5, meSeq: 99, meDist: 1_000,
+            opDist: model.shot.opponentDistance, meGoalMs: nowMs - 240, result: "challenger_win", winner: hdpMe, reason: "goal",
+            finalMe: 1_000, finalOp: model.shot.opponentDistance, frames: false)))
+        let won = race.model
+        #expect(race.store.match?.outcome == .win && won.rubyDelta == 5 && won.shot.screen == .finished)
+        let wonPanel = try hdrBitmap(hdrPanel(won, mode), "result")
+        hdrSave(wonPanel, "07-result-\(mode.rawValue)")
+
+        let loser = try HDRRace("result-loss-\(mode.rawValue)", myGasAfter: nil, opponentGasAfter: 0)
+        defer { loser.finish() }
+        loser.store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: nowMs, startMs: nowMs - 85_600, stake: 5, meSeq: 99, meDist: model.shot.opponentDistance,
+            opDist: 1_000, result: "opponent_win", winner: hdpPeer, reason: "goal", finalMe: model.shot.opponentDistance,
+            finalOp: 1_000, frames: false)))
+        let lost = loser.model
+        #expect(loser.store.match?.outcome == .loss && lost.rubyDelta == -5)
+        let a = try HDRImage(wonPanel), b = try HDRImage(try hdrBitmap(hdrPanel(lost, mode), "lost"))
+        let gold = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xFFC978, tolerance: 36) }
+        let green = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0x5EE0A0, tolerance: 36) }
+        let red = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xFF7375, tolerance: 36) }
+        // 결과 카드 자리(판 그림 칸)만 센다 — 위 진행 카드의 유령 색 막대는 두 그림에 다 있다.
+        let card = CGRect(x: 16, y: 110, width: hdrBodyWidth, height: hdrStageSize.height)
+        let wonGold = a.count(in: card, gold), lostGold = b.count(in: card, gold)
+        #expect(wonGold > lostGold + 150, "이김 제목이 유령 색이 아니다(이김 \(wonGold) · 짐 \(lostGold))")
+        #expect(a.count(in: card, green) > 20 && b.count(in: card, green) < 5, "+5루비가 초록으로 안 섰다")
+        #expect(b.count(in: card, red) > 20 && a.count(in: card, red) < 5, "-5루비가 빨강으로 안 섰다")
+        // 결과에선 페달 줄이 없다(판이 끝났다) — 같은 판 결승 장보다 그림이 짧다.
+        #expect(wonPanel.pixelsHigh < (try hdrBitmap(hdrPanel(model, mode), "goal-again")).pixelsHigh, "결과 화면에 페달 줄이 남았다")
+    }
+
+    /// 게임 탭 반 폭 타일 이름: 한 줄에 들어가면 긴 이름, 안 들어가면 짧은 이름 '언덕 드라이브'(두 줄로 꺾이지 않는다).
+    @Test("타일 이름: 좁으면 짧은 이름 그림과 같고 넓으면 긴 이름 그림과 같다(기준선: 서로 반대와는 다르다)")
+    func tileTitleFallsBackToShortTitle() throws {
+        #expect(MiniGameKind.hill.shortTitle == "언덕 드라이브" && MiniGameKind.hill.title != MiniGameKind.hill.shortTitle)
+        let font = Font.system(size: 16, weight: .semibold)   // iOS `.callout` 기본 크기(MobileTheme.rowTitle)
+        func image(_ view: some View, width: CGFloat) throws -> CGImage {
+            let renderer = ImageRenderer(content: view.frame(width: width, alignment: .leading).background(Color.white)
+                .environment(\.colorScheme, .light))
+            renderer.scale = 2
+            _ = renderer.cgImage
+            _ = renderer.cgImage
+            return try #require(renderer.cgImage)
+        }
+        func tile(_ width: CGFloat) throws -> CGImage {
+            try image(GamesMiniGameTileTitle(kind: .hill, font: font, color: .black), width: width)
+        }
+        func long(_ width: CGFloat) throws -> CGImage {
+            try image(Text(MiniGameKind.hill.title).lineLimit(1).font(font).foregroundStyle(.black), width: width)
+        }
+        func short(_ width: CGFloat) throws -> CGImage {
+            try image(Text(MiniGameKind.hill.shortTitle).font(font).foregroundStyle(.black), width: width)
+        }
+        let narrow: CGFloat = 110, wide: CGFloat = 220
+        let narrowVsShort = try #require(CheckRenderDiff(try tile(narrow), try short(narrow)))
+        let narrowVsLong = try #require(CheckRenderDiff(try tile(narrow), try long(narrow)))
+        let wideVsLong = try #require(CheckRenderDiff(try tile(wide), try long(wide)))
+        let wideVsShort = try #require(CheckRenderDiff(try tile(wide), try short(wide)))
+        #expect(narrowVsShort.looksSame, "좁은 타일이 짧은 이름이 아니다: \(narrowVsShort)")
+        #expect(narrowVsLong.looksDifferent, "좁은 타일이 긴 이름(잘림)이다: \(narrowVsLong)")
+        #expect(wideVsLong.looksSame, "넓은 타일이 긴 이름이 아니다: \(wideVsLong)")
+        #expect(wideVsShort.looksDifferent, "넓은 타일도 짧은 이름이다: \(wideVsShort)")
+    }
+}

@@ -40,6 +40,12 @@ struct GamesTab: View {
                         .padding(.top, 12)
                     mahjongCard
                         .padding(.top, 12)
+                    // 언덕 드라이브 1:1 — **서버 문(`hill_duel_ios_min_build`)이 열렸을 때만** 선다(능력 협상 ⑥ · 맥 사이드바 문과 같은 규칙).
+                    // 문이 닫혀 있으면 받은 신청 칩 · 탭 배지도 0 이다(코어 `visibleInvites` 가 문을 본다).
+                    if store.hillDuel.doorOpen {
+                        hillDuelCard
+                            .padding(.top, 12)
+                    }
                     todayRanks
                     liveMatches
                 }
@@ -65,6 +71,9 @@ struct GamesTab: View {
                 await store.rummy.refreshLobby()
                 // 아잉 뒤집기도 같다 — 받은 신청·보낸 신청·진행 판 id·전적이 전부 로비 응답이다(허브 조회는 30초 스로틀이라 당긴 것에 답하지 않는다).
                 await store.reversi.refreshLobby()
+                // 언덕 드라이브 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
+                await store.hillDuel.refreshDoor(force: true)
+                if store.hillDuel.doorOpen { await store.hillDuel.loadLobby(users: false) }
             }
             .navigationDestination(for: GamesDestination.self) { destination in
                 switch destination {
@@ -103,6 +112,9 @@ struct GamesTab: View {
                 case .mahjong:
                     // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `mahjongScreenDidDisappear()` 가 돈다).
                     GamesMahjongScreen(store: store)
+                case .hillDuel:
+                    // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `hillDuelScreenDidDisappear()` 가 돌고 페달이 풀린다).
+                    GamesHillDuelScreen(store: store)
                 }
             }
         }
@@ -163,9 +175,8 @@ struct GamesTab: View {
                     .frame(maxWidth: .infinity)
                     .clipped()
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(kind.title)
-                        .font(MobileTheme.rowTitle)
-                        .foregroundStyle(MobileTheme.label)
+                    // 반 폭 타일에서 이름이 두 줄로 꺾이면 짧은 이름(`shortTitle` — 맥 사이드바 격자와 같은 글자 · "언덕 드라이브").
+                    GamesMiniGameTileTitle(kind: kind, font: MobileTheme.rowTitle, color: MobileTheme.label)
                     Text(line)
                         .font(MobileTheme.rowSubtitle)
                         .monospacedDigit()
@@ -496,6 +507,14 @@ struct GamesTab: View {
                  incoming: store.mahjong.visibleInvites.count, incomingTitle: GamesMahjongText.invitesTitle,
                  blockedBy: store.mahjongEntryBlock, blocked: .mahjong, openHint: GamesMahjongPhoneText.cardOpenHint,
                  destination: .mahjong)
+    }
+
+    /// 아잉 언덕 드라이브 1:1 카드(맥 `HillDuelEntryIcon.symbol` 과 같은 그림 — 혼자 판 타일의 차 그림과 갈린다).
+    private var hillDuelCard: some View {
+        duelCard(symbol: GamesHillDuelText.entrySymbol, title: GamesHillDuelText.title, subtitle: GamesHillDuelText.cardSubtitle,
+                 incoming: store.hillDuel.visibleInvites.count, incomingTitle: HillDuelNoticeText.incomingHeading,
+                 blockedBy: store.hillDuelEntryBlock, blocked: .hillDuel, openHint: GamesHillDuelText.cardOpenHint,
+                 destination: .hillDuel)
     }
 
     /// 아이콘 · 제목 · 부제 · 받은 신청 칩 · 꺾쇠 한 줄 카드(길건너 · 알까기가 같은 꼴). 막히면 흐리게 + 언제 풀리는지 힌트.

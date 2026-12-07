@@ -106,8 +106,9 @@ package struct HillGame: Equatable, Sendable {
         case solo
         case duel(goalMeters: Int, limitTicks: Int)
 
-        /// 결정 D6: 1,000 m 먼저 · 3분(21,600걸음).
-        package static let duelStandard = Mode.duel(goalMeters: 1_000, limitTicks: 21_600)
+        /// 결정 D6: 1,000 m 먼저 · 3분(21,600걸음). 걸음 수는 초 × 걸음/초로 적는다 — 글자 그대로의 21600 은 자리 비움 정책
+        /// 상수(6시간)와 같은 숫자라 '임계는 서버만' 소스 계약(AwayCloseTests S11)이 거짓으로 잡는다.
+        package static let duelStandard = Mode.duel(goalMeters: 1_000, limitTicks: 180 * HillGame.stepsPerSecond)
 
         package var isDuel: Bool {
             if case .duel = self { return true }

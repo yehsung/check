@@ -4973,6 +4973,8 @@ extension WorkTimerStore {
             case .reversi: await self.reversi.adoptRoomMatch(matchID)
             case .crossyDuel: await self.crossyDuel.adoptRoomMatch(matchID)
             case .alkkagi: await self.alkkagi.adoptRoomMatch(matchID)
+            // 언덕 드라이브 1:1 맥 배선은 가지 feat/hill-drive-1206(0e7a0174) 몫이다 — 이 폰 가지에서는 맥이 받지 않는다(합칠 때 그쪽 줄로 갈음).
+            case .hillDuel: break
             }
         }
     }

@@ -114,6 +114,33 @@ class NotificationSpecWp18Test {
         post(NotificationSpecs.decide(TEAM_CHAT, viewing = null, isForeground = true))
     }
 
+    /**
+     * 〔판 13 · 멘션 · MENTION-contract §4〕 나를 부른 글은 `mention="true"` — 태그를 글마다(`team_chat_mention:<message_id>` · 서버 collapse_key 와 같은 글자)
+     * 따로 두어 다음 보통 글 알림(방 태그)이 덮지 않는다. 없으면: '○○님이 나를 불렀어요' 가 곧바로 온 다음 글 알림에 갈아 끼워져 사라진다.
+     */
+    @Test
+    fun teamChatMentionGetsItsOwnTagPerMessage() {
+        val mention = TEAM_CHAT + mapOf("mention" to "true", "body" to "보낸사람님이 나를 불렀어요: 회의 3시", "message_id" to "7002")
+        val spec = post(NotificationSpecs.decide(mention, viewing = null))
+        assertEquals("team_chat_mention:7002", spec.tag)
+        assertEquals("보낸사람님이 나를 불렀어요: 회의 3시", spec.body)
+        assertEquals(RouteRequest(AingRoute.TeamChat(TEAM)), spec.tap)
+        assertEquals(NotificationSpecs.TEAM_CHAT_GROUP, spec.group)
+        val next = post(NotificationSpecs.decide(TEAM_CHAT + ("message_id" to "7003"), viewing = null))
+        assertEquals("다음 보통 글은 방 태그 — 멘션 알림과 다르다", "team_chat:$TEAM", next.tag)
+        assertEquals("멘션끼리도 글마다", "team_chat_mention:7004", post(NotificationSpecs.decide(mention + ("message_id" to "7004"), null)).tag)
+        // 모양이 틀리면 옛 판처럼 방 자리로 접는다.
+        assertEquals("team_chat:$TEAM", post(NotificationSpecs.decide(mention - "message_id", null)).tag)
+        assertEquals("team_chat:$TEAM", post(NotificationSpecs.decide(mention + ("message_id" to "../x"), null)).tag)
+        assertEquals("team_chat:$TEAM", post(NotificationSpecs.decide(mention + ("mention" to "false"), null)).tag)
+        assertEquals("team_chat_mention:7002", post(NotificationSpecs.decide(mention + ("mention" to "1"), null)).tag)
+        // 그 방을 보고 있으면 멘션도 숨긴다(방이 다시 읽는다).
+        assertEquals(
+            PushDecision.Hide(AingRoute.TeamChat(TEAM), AingChannel.TEAM_CHAT),
+            NotificationSpecs.decide(mention, viewing = AingRoute.TeamChat(TEAM)),
+        )
+    }
+
     @Test
     fun teamChatTitleAndBodyFallBack() {
         val bare = mapOf("type" to "team_chat", "team_id" to TEAM)

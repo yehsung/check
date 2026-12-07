@@ -744,10 +744,12 @@ internal fun FormattedBubbleTouch(
     touchKey: Any,
     onStickerMenu: (() -> Unit)?,
     onOpen: ((String) -> Unit)?,
+    onMention: ((String) -> Unit)? = null,
     content: @Composable (ChatBubbleTextHit) -> Unit,
 ) {
     val hit = remember { ChatBubbleTextHit() }
     val currentOpen by rememberUpdatedState(onOpen)
+    val currentMention by rememberUpdatedState(onMention)
     val currentMenu by rememberUpdatedState(onStickerMenu)
     val slop = with(LocalDensity.current) { ChatBubbleMarkdown.LINK_TOUCH_SLOP.toPx() }
     Box(
@@ -762,7 +764,14 @@ internal fun FormattedBubbleTouch(
                     },
                     onTap = { position ->
                         val opener = currentOpen
-                        if (opener != null) hit.linkToOpen(position, slop)?.let { opener(it) }
+                        val link = if (opener != null) hit.linkToOpen(position, slop) else null
+                        if (link != null) {
+                            opener?.invoke(link)
+                        } else {
+                            // 〔판 13 · 멘션〕 링크가 아닌 자리의 '@이름' — 그 사람 프로필(링크 문과 따로).
+                            val mention = currentMention
+                            if (mention != null) hit.mentionToOpen(position, slop)?.let { mention(it) }
+                        }
                     },
                 )
             },

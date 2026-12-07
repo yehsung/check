@@ -66,6 +66,10 @@ object TeamChatTags {
     const val REPORT_SUBMIT = "team-chat-report-submit"
     /** 〔판 13〕 올려 읽는 중 새 글이 오면 뜨는 '새 글 N개 ↓' 단추. */
     const val NEW_MESSAGE_BUTTON = "team-chat-new-message"
+    /** 〔판 13 · 멘션〕 입력줄 위 '@' 고르기 목록 · 그 한 줄 · 대화방 줄의 '나를 부른 글' 표시. */
+    const val MENTION_PICKER = "team-chat-mention-picker"
+    fun mentionRow(userID: String) = "team-chat-mention-row:$userID"
+    fun mentionMark(teamID: String) = "team-chat-mention-mark:$teamID"
     fun row(teamID: String) = "team-chat-row:$teamID"
     fun badge(teamID: String) = "team-chat-badge:$teamID"
     fun entry(teamID: String) = "team-chat-entry:$teamID"
@@ -116,7 +120,9 @@ fun TeamChatListSection(store: TeamChatStore, onOpen: (String) -> Unit, modifier
 @Composable
 private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
     val colors = AingTheme.colors
-    val description = TeamChatText.rowAccessibility(room.name, room.unread, room.muted)
+    // 〔판 13 · 멘션〕 안 읽은 글에 나를 부른 글이 있으면 줄 말 끝에 한마디(알림 끈 방도 — 그 방도 불린 글은 알림이 갔다).
+    val description = TeamChatText.rowAccessibility(room.name, room.unread, room.muted) +
+        if (room.mentionsUnread > 0) ", ${TeamChatText.mentionUnreadLabel}" else ""
     Row(
         Modifier
             .fillMaxWidth()
@@ -167,6 +173,13 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
                     room.preview, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                // 〔판 13 · 멘션〕 나를 부른 안 읽은 글 — 수 배지 앞 강조색 '@'(알림 끈 회색 배지 방에서도 강조색).
+                if (room.mentionsUnread > 0) {
+                    Text(
+                        "@", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = colors.accent,
+                        modifier = Modifier.testTag(TeamChatTags.mentionMark(room.teamID)),
+                    )
+                }
                 if (room.unread > 0) UnreadBadge(room.unread, room.muted, Modifier.testTag(TeamChatTags.badge(room.teamID)))
             }
         }

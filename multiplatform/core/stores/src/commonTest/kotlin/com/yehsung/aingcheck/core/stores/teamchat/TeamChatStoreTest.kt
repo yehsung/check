@@ -1174,6 +1174,203 @@ class TeamChatStoreTest {
         return canon(SwiftJson.parse(body)).toString()
     }
 
+    // ---------------------------------------------------------------- 〔판 13 · 멘션〕 MENTION-contract.md · #d_KTgASmLvh9MM
+
+    private fun boardMember(id: String, name: String?): String =
+        """{"user_id":"$id","display_name":${name?.let { "\"$it\"" } ?: "null"},"avatar_url":null,"character":"fox","status_message":null,""" +
+            """"role":"member","center":null,"focus_mode":false,"badge":null,"work":{"visible":true,"is_working":false}}"""
+
+    private fun board(vararg members: String): Reply = Reply.Json(
+        """{"status":"ok","team":{"team_id":"$TEAM_A","name":"우리 팀","weekly_goal_hours":40,"member_count":${members.size},"my_role":"member"},""" +
+            """"members":[${members.joinToString(",")}]}""",
+    )
+
+    // 없으면: 고른 사람이 p_mentions 로 안 가 불린 사람에게 알림이 없거나 · 손으로 친 '@이름' · 지운 이름까지 불리거나 · 멘션 없는 글에도 새 키가 실려
+    //   옛 서버(함수 서명 없음 → 404)에서 모든 글 보내기가 깨진다 · 보낸 뒤 고른 사람이 다음 글로 새어 나간다.
+    @Test
+    fun sendCarriesPickedMentionsOnlyAndForgetsThemAfterOk(): Unit = runTest {
+        var next = 1L
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_status_board" -> board(boardMember(me, "나"), boardMember(OTHER, "가나"), boardMember(THIRD, "민트"))
+                "team_chat_send" -> Reply.Json("""{"status":"ok","message_id":${++next},"mentions":[{"user_id":"$OTHER","start":0,"length":3}]}""")
+                "team_chat_page" -> page(listOf(msg(1)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.loadMentionRoster(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(listOf("가나", "민트"), e.store.mentionCandidates(TEAM_A, "").map { it.name }, "나는 뺀다")
+        val gana = e.store.mentionCandidates(TEAM_A, "가").single()
+        assertTrue(e.store.pickMention(TEAM_A, gana, "@가"))
+        e.store.setDraft("@가나 회의해요 @민트", TEAM_A)
+        assertTrue(e.store.send(TEAM_A))
+        advanceUntilIdle()
+        val sent = e.body(e.last("team_chat_send"))
+        assertEquals(kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(OTHER))), sent["p_mentions"], "고른 사람만(손으로 친 '@민트'는 글자로만)")
+        assertEquals("", e.store.draft(TEAM_A))
+        assertEquals(emptyList(), e.store.pickedMentionsIn(TEAM_A), "보낸 뒤 고른 사람을 비운다")
+        assertNull(e.store.notice)
+
+        e.store.setDraft("@가나 또", TEAM_A)
+        assertTrue(e.store.send(TEAM_A))
+        advanceUntilIdle()
+        assertFalse("p_mentions" in e.body(e.last("team_chat_send")), "고르지 않았으면 키 없음 — 예전 바이트")
+
+        assertTrue(e.store.pickMention(TEAM_A, gana, ""))
+        e.store.setDraft("이름을 지웠어요", TEAM_A)
+        assertTrue(e.store.send(TEAM_A))
+        advanceUntilIdle()
+        assertFalse("p_mentions" in e.body(e.last("team_chat_send")), "고른 뒤 '@가나' 를 지웠으면 싣지 않는다")
+        assertEquals(1, e.count("team_status_board"))
+        e.h.assertClean()
+    }
+
+    // 없으면: 서버가 too_many_mentions 로 거절하면 일반 실패 글이 뜨고(무엇을 고칠지 모름) · 11번째 사람을 고를 수 있어 글 전체가 거절된다.
+    @Test
+    fun tooManyMentionsSaysTheLimitAndPickingStopsAtTen(): Unit = runTest {
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_send" -> Reply.Json("""{"status":"too_many_mentions","max_mentions":10}""")
+                "team_chat_page" -> page(listOf(msg(1)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        var body = ""
+        for (i in 0 until 10) {
+            val c = TeamChatMentionCandidate("u-$i", "사람$i", null, null)
+            assertTrue(e.store.pickMention(TEAM_A, c, body), "$i 번째")
+            body += "@사람$i "
+        }
+        assertFalse(e.store.pickMention(TEAM_A, TeamChatMentionCandidate("u-new", "새사람", null, null), body), "11번째 새 사람은 안 된다")
+        assertEquals(TeamChatText.tooManyMentions, e.store.notice)
+        assertTrue(e.store.pickMention(TEAM_A, TeamChatMentionCandidate("u-3", "사람3", null, null), body), "이미 부른 사람은 된다")
+        e.store.setDraft(body.trim(), TEAM_A)
+        assertTrue(e.store.send(TEAM_A))
+        advanceUntilIdle()
+        assertEquals(10, (e.body(e.last("team_chat_send"))["p_mentions"] as kotlinx.serialization.json.JsonArray).size)
+        assertEquals(TeamChatText.tooManyMentions, e.store.notice, "서버 거절 글")
+        assertEquals(body.trim(), e.store.draft(TEAM_A), "거절이면 글이 남는다")
+        assertEquals(10, e.store.pickedMentionsIn(TEAM_A).size, "고른 사람도 남는다")
+        e.h.assertClean()
+    }
+
+    // 없으면: '@' 를 칠 때마다 명단을 다시 받거나(80명 방) · 그룹원이 바뀌어도(실시간 team 신호) 옛 명단이 남거나 · 방 밖에서 · 문이 닫혀도 부른다 ·
+    //   차단한 사람이 목록에 뜬다(계약 §5).
+    @Test
+    fun rosterLoadsOnceRefreshesAfterGroupsChangeAndHidesBlocked(): Unit = runTest {
+        var members = listOf(boardMember(OTHER, "가나"), boardMember(THIRD, "민트"))
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_status_board" -> board(*members.toTypedArray())
+                "team_chat_page" -> page(listOf(msg(1)))
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        assertNull(e.store.loadMentionRoster(TEAM_A), "방이 열리지 않았으면 부르지 않는다")
+        advanceUntilIdle()
+        assertEquals(0, e.count("team_status_board"))
+        var blockLoads = 0
+        e.store.loadBlockedPeers = { blockLoads += 1 }
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.loadMentionRoster(TEAM_A)
+        e.store.loadMentionRoster(TEAM_A)
+        advanceUntilIdle()
+        e.store.loadMentionRoster(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(1, e.count("team_status_board"), "한 방문에 한 번")
+        assertTrue(blockLoads >= 1, "차단 목록도 받게 한다")
+        e.store.blockedPeerIDs = { setOf(THIRD.uppercase()) }
+        assertEquals(listOf("가나"), e.store.mentionCandidates(TEAM_A, "").map { it.name }, "차단한 사람은 뺀다")
+        members = listOf(boardMember(OTHER, "가나"), boardMember(SECOND_USER, "새 사람"))
+        e.store.teamMembersMayHaveChanged()
+        assertEquals(emptyList(), e.store.mentionCandidates(TEAM_A, ""), "실시간 team 신호 — 옛 명단을 버린다")
+        e.store.loadMentionRoster(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(2, e.count("team_status_board"), "신호 뒤 다음 '@' 에서 다시")
+        assertEquals(listOf("가나", "새 사람"), e.store.mentionCandidates(TEAM_A, "").map { it.name })
+        e.store.close(TEAM_A)
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        e.store.loadMentionRoster(TEAM_A)
+        advanceUntilIdle()
+        assertEquals(3, e.count("team_status_board"), "방을 다시 열면 새로(별명이 바뀌었을 수 있다)")
+        e.store.block(TEAM_A, OTHER, "가나")
+        assertEquals(listOf("새 사람"), e.store.mentionCandidates(TEAM_A, "").map { it.name }, "이 방에서 막 차단한 사람도 뺀다")
+        e.store.reset()
+        assertEquals(emptyMap(), e.store.mentionRoster)
+        assertEquals(emptyMap(), e.store.pickedMentions)
+    }
+
+    // 없으면: 서버가 준 부른 자리 · 나를 부른 글이 줄에 안 실려 강조 · 노란 테두리가 안 서거나, 가린 글 · 내 글에 테두리가 선다.
+    @Test
+    fun rowsCarryValidMentionsAndMentionsMe(): Unit = runTest {
+        val sender = """{"user_id":"$OTHER","display_name":"가나","avatar_url":null,"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null}"""
+        val mine = """{"user_id":"$me","display_name":"나","avatar_url":null,"character":"fox","status_message":null,"focus_mode":null,"center":null,"badge":null}"""
+        val items = listOf(
+            """{"message_id":1,"from":$sender,"body":"@나 회의","mentions":[{"user_id":"$me","start":0,"length":2},{"user_id":"x","start":40,"length":2}],"mentions_me":true,"hidden":false}""",
+            """{"message_id":2,"from":$sender,"body":"가린 글","mentions":[{"user_id":"$me","start":0,"length":2}],"mentions_me":true,"hidden":true}""",
+            """{"message_id":3,"from":$mine,"body":"@가나 안녕","mentions":[{"user_id":"$OTHER","start":0,"length":3}],"mentions_me":true}""",
+            """{"message_id":4,"from":$sender,"body":"옛 서버 글"}""",
+        )
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_page" -> page(items)
+                "team_chat_mark_read" -> ok()
+                else -> null
+            }
+        })
+        e.store.open(TEAM_A)
+        advanceUntilIdle()
+        val rows = e.store.rows(TEAM_A).associateBy { it.messageID }
+        assertEquals(listOf(me), rows.getValue(1).mentions.map { it.userId }, "본문 밖 자리는 버린다")
+        assertTrue(rows.getValue(1).mentionsMe)
+        assertEquals(emptyList(), rows.getValue(2).mentions, "가린 글은 칠하지 않는다")
+        assertFalse(rows.getValue(2).mentionsMe)
+        assertEquals(listOf(OTHER), rows.getValue(3).mentions.map { it.userId })
+        assertFalse(rows.getValue(3).mentionsMe, "내 글엔 테두리 없음")
+        assertEquals(emptyList(), rows.getValue(4).mentions)
+        assertFalse(rows.getValue(4).mentionsMe)
+        e.h.assertClean()
+    }
+
+    // 없으면: 알림 끈 방에서 나를 부른 글이 와도 목록 줄에 아무 표시가 없거나 · 읽은 뒤에도 '@' 가 남는다.
+    @Test
+    fun roomRowsShowUnreadMentionsEvenWhenMuted(): Unit = runTest {
+        var unread = """[{"team_id":"$TEAM_A","unread":3,"mentions_unread":2},{"team_id":"$TEAM_B","unread":1,"mentions_unread":5,"muted":true},""" +
+            """{"team_id":"$TEAM_C","unread":4}]"""
+        val e = make(
+            teamMine = { mine(group(TEAM_A, "에이"), group(TEAM_B, "비", chatMuted = true), group(TEAM_C, "씨")) },
+            route = { r ->
+                when (r.rpcName) {
+                    "team_chat_unread" -> Reply.Json("""{"status":"ok","items":$unread}""")
+                    else -> null
+                }
+            },
+        )
+        e.groups.refresh()
+        advanceUntilIdle()
+        e.store.listDidAppear()
+        advanceUntilIdle()
+        val rooms = e.store.rooms.associateBy { it.teamID }
+        assertEquals(2L, rooms.getValue(TEAM_A).mentionsUnread)
+        assertEquals(1L, rooms.getValue(TEAM_B).mentionsUnread, "알림 끈 방도 · 안 읽은 수를 넘지 않는다")
+        assertEquals(0L, rooms.getValue(TEAM_C).mentionsUnread, "옛 서버(칸 없음)")
+        unread = """[{"team_id":"$TEAM_A","unread":0,"mentions_unread":2}]"""
+        e.store.refreshUnread()
+        advanceUntilIdle()
+        assertEquals(0L, e.store.rooms.first { it.teamID == TEAM_A }.mentionsUnread, "다 읽었으면 없다")
+        e.h.assertClean()
+    }
+
     private companion object {
         const val TEAM_A = "11111111-1111-4111-8111-111111111111"
         const val TEAM_B = "aaaaaaaa-1111-4111-8111-111111111111"

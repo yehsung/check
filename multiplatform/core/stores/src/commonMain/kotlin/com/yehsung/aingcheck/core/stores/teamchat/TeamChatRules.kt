@@ -8,6 +8,7 @@ import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.stores.messages.MessagesTime
 import com.yehsung.aingcheck.core.wire.SwiftISO8601
 import com.yehsung.aingcheck.core.wire.messages.TeamChatPhotoWire
+import com.yehsung.aingcheck.core.wire.models.GroupChatMention
 import com.yehsung.aingcheck.core.wire.models.GroupChatMessage
 import com.yehsung.aingcheck.core.wire.models.MessagePhotoAttachment
 import com.yehsung.aingcheck.core.wire.models.PersonCard
@@ -45,6 +46,13 @@ data class TeamChatRowModel(
     val showsTime: Boolean = true,
     /** 말풍선 옆 시각("13:05" — KST 24시간제). [showsTime] 이고 시각을 알 때만 있다(나머지는 null). */
     val timeText: String? = null,
+    /**
+     * 〔판 13 · 멘션〕 본문에서 부른 자리(서버 `mentions` 가운데 [body] 안에 맞는 것 — [TeamChatMentionRules.validRanges]). 가린 글 · 글 없는 줄은 빈 목록.
+     * 그리는 쪽이 그린 글자 자리로 옮긴다([TeamChatMentionRules.drawnRanges]).
+     */
+    val mentions: List<GroupChatMention> = emptyList(),
+    /** 〔판 13 · 멘션〕 이 글이 나를 불렀다(서버 `mentions_me` — 노란 테두리). 내 글 · 가린 글은 false. */
+    val mentionsMe: Boolean = false,
 ) {
     /** 얼굴 · 별명을 세우는 줄 — 남의 말 묶음의 첫 말에만(내 말은 언제나 없음). 이어진 말은 얼굴 자리만큼 들여 줄을 맞춘다. */
     val showsSender: Boolean get() = !isMine && startsRun
@@ -64,6 +72,8 @@ data class TeamChatRoomRow(
     val memberCount: Long? = null,
     /** 〔판 13 · 그룹 사진〕 team_mine `photo_path`(없거나 가렸으면 null — 첫 글자 네모). */
     val photoPath: String? = null,
+    /** 〔판 13 · 멘션〕 안 읽은 글 가운데 나를 부른 글 수(> 0 이면 줄에 '@' 표시 — 알림 끈 방도). [TeamChatStore.mentionsUnread]. */
+    val mentionsUnread: Long = 0,
 )
 
 object TeamChatRules {
@@ -117,6 +127,8 @@ object TeamChatRules {
             canBlock = !isMine && !deleted,
             senderKey = if (deleted) null else normalizedID(sender?.userId),
             sentAt = sentAt(message),
+            mentions = if (hidden || body == null) emptyList() else TeamChatMentionRules.validRanges(body, message.mentions),
+            mentionsMe = !hidden && !isMine && message.mentionsMe == true,
         )
     }
 

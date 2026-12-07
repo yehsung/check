@@ -3,6 +3,7 @@
 package com.yehsung.aingcheck.core.wire.group
 
 import com.yehsung.aingcheck.core.wire.models.GroupChatLastMessage
+import com.yehsung.aingcheck.core.wire.models.GroupChatMention
 import com.yehsung.aingcheck.core.wire.models.GroupChatPage
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhoto
 import com.yehsung.aingcheck.core.wire.models.GroupChatPhotoPath
@@ -156,9 +157,53 @@ class GroupChatModelsDecodeTest {
             sortedBody(TeamChatSendPhotoRequest.serializer(), TeamChatSendPhotoRequest("t1", "t1/u1/f1.jpg", 640, 480, "설명", "c1")),
         )
         assertEquals("""{"p_body":"안녕","p_client_message_id":"c1","p_team_id":"t1"}""", sortedBody(TeamChatSendRequest.serializer(), TeamChatSendRequest("t1", "안녕", "c1")))
+        // 〔판 13 · 멘션〕 부른 사람이 있을 때만 p_mentions(없으면 키째 빠져 예전 바이트 — 옛 서버도 같은 함수).
+        assertEquals(
+            """{"p_body":"@가 안녕","p_client_message_id":"c1","p_mentions":["u1","u2"],"p_team_id":"t1"}""",
+            sortedBody(TeamChatSendRequest.serializer(), TeamChatSendRequest("t1", "@가 안녕", "c1", listOf("u1", "u2"))),
+        )
         assertEquals("""{"p_team_id":"t1"}""", sortedBody(TeamChatPageRequest.serializer(), TeamChatPageRequest("t1")))
         assertEquals("""{"p_before":120,"p_limit":30,"p_team_id":"t1"}""", sortedBody(TeamChatPageRequest.serializer(), TeamChatPageRequest("t1", 120, 30)))
         assertEquals("""{"p_team_id":"t1","p_up_to":9007199254740993}""", sortedBody(TeamChatMarkReadRequest.serializer(), TeamChatMarkReadRequest("t1", 9_007_199_254_740_993L)))
+    }
+
+    // 없으면(판 13 · 멘션 — MENTION-contract §2 · §3): 부른 자리 · 나를 부른 글 · 안 읽은 멘션 수가 버려져 강조 · 노란 테두리 · '@' 표시가 안 서거나,
+    //   꼴이 틀린 원소 하나 · 옛 서버(칸 없음) · too_many_mentions 가 쪽 · 응답 전체를 깨뜨린다.
+    @Test
+    fun mentionFieldsAreReadLeniently() {
+        val page = decodeWire(
+            GroupChatPage.serializer(),
+            """{"status":"ok","items":[
+              {"message_id":1,"body":"@킹예성 회의 3시 @민 지","mentions":[{"user_id":"u1","start":0,"length":4},{"user_id":"u2","start":12,"length":4},
+                {"user_id":"u3","start":"x","length":2},{"start":1,"length":2},{"user_id":"u4","start":3}],"mentions_me":true},
+              {"message_id":2,"body":"옛 서버"},
+              {"message_id":3,"body":"가림","hidden":true,"mentions":[],"mentions_me":false},
+              {"message_id":4,"body":"꼴이 틀림","mentions":"oops","mentions_me":"yes"}],"next":null}""",
+        )
+        val items = assertNotNull(page.items)
+        assertEquals(listOf(1L, 2L, 3L, 4L), items.map { it.messageId }, "멘션 칸이 깨져도 줄은 남는다")
+        assertEquals(listOf(GroupChatMention("u1", 0, 4), GroupChatMention("u2", 12, 4)), items[0].mentions, "꼴이 틀린 원소만 버린다")
+        assertEquals(true, items[0].mentionsMe)
+        assertEquals(emptyList(), items[1].mentions)
+        assertNull(items[1].mentionsMe)
+        assertEquals(false, items[2].mentionsMe)
+        assertEquals(emptyList(), items[3].mentions)
+        assertNull(items[3].mentionsMe)
+
+        val sent = decodeWire(GroupChatSendResponse.serializer(), """{"status":"ok","message_id":5,"mentions":[{"user_id":"u1","start":0,"length":4}]}""")
+        assertEquals(listOf(GroupChatMention("u1", 0, 4)), sent.mentions)
+        assertEquals(emptyList(), decodeWire(GroupChatSendResponse.serializer(), """{"status":"ok","message_id":5}""").mentions)
+        val tooMany = decodeWire(GroupChatSendResponse.serializer(), """{"status":"too_many_mentions","max_mentions":10}""")
+        assertEquals(RPCStatus.tooManyMentions, RPCStatus.recognized(tooMany.status, RPCStatusWords.teamChatSend))
+
+        val unread = decodeWire(
+            GroupChatUnreadList.serializer(),
+            """{"status":"ok","items":[{"team_id":"t1","unread":3,"mentions_unread":2,"last":{"message_id":9,"preview":"@나","mentions_me":true}},
+              {"team_id":"t2","unread":1},{"team_id":"t3","unread":1,"mentions_unread":"two"}]}""",
+        )
+        val rows = assertNotNull(unread.items)
+        assertEquals(listOf(2L, null, null), rows.map { it.mentionsUnread })
+        assertEquals(true, rows[0].last?.mentionsMe)
     }
 
     // 없으면: 사진 경로가 대문자 uuid 로 만들어져 서버 정책(경로의 team_id·uid 글자 비교)에 막힌다. checkcore 초안 골든과 같은 글자.

@@ -5,6 +5,7 @@ import com.yehsung.aingcheck.core.wire.json.SwiftDecodableSerializer
 import com.yehsung.aingcheck.core.wire.json.SwiftDecoding
 import com.yehsung.aingcheck.core.wire.messages.PrivateStorage
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -36,6 +37,11 @@ data class GroupChatSendResponse(
     val reason: String? = null,
     /** `reason == rate_limited` 일 때 다시 올릴 수 있기까지 초. */
     val retryAfterSeconds: Long? = null,
+    /**
+     * 〔판 13 · 멘션 #d_KTgASmLvh9MM〕 `ok`(새 글 · 멱등 재생 모두)에 붙는 부른 자리(쪽의 [GroupChatMessage.mentions] 와 같은 꼴). 12-06 전 서버 · 다른
+     * 상태값은 빈 배열. 안드로이드는 ok 뒤 첫 쪽을 다시 받아 그 줄로 칠하므로 읽기만 한다. Swift 공용 층에는 아직 없다(Kotlin 먼저).
+     */
+    val mentions: List<GroupChatMention> = emptyList(),
 ) {
     /** 사진 거절 사유(칸이 없으면 null — 옛 서버). Swift `GroupChatSendResponse.photoRefusal` 과 같은 계산 칸(덤프에 안 실린다 — 뒷받침 칸 없음). */
     val photoRefusal: GroupChatPhotoRefusal? get() = GroupChatPhotoRefusal.of(reason, retryAfterSeconds)
@@ -50,6 +56,7 @@ data class GroupChatSendResponse(
                 createdEpochMs = c.lossyBigint("created_epoch_ms"),
                 reason = c.lossyString("reason"),
                 retryAfterSeconds = c.lossyLong("retry_after_seconds"),
+                mentions = c.lossyRows("mentions", GroupChatMention.serializer()).orEmpty(),
             )
         }
     }
@@ -141,6 +148,13 @@ data class GroupChatMessage(
     val createdEpochMs: Long? = null,
     /** 운영자가 가린 글. body·photo 를 null 로 주는지는 Q33 — 클라는 hidden 이면 본문을 그리지 않는다. */
     val hidden: Boolean? = null,
+    /**
+     * 〔판 13 · 멘션 #d_KTgASmLvh9MM · MENTION-contract §2〕 이 글에서 부른 자리(`body` 기준 UTF-16 · start 오름차순). 늘 배열 — 옛 서버 · 가린 글 · 칸이
+     * 깨졌으면 빈 배열. 꼴이 틀린 원소 하나는 그 원소만 버린다(나머지는 칠한다). 탈퇴한 사람은 서버가 빼고 보낸다.
+     */
+    val mentions: List<GroupChatMention> = emptyList(),
+    /** 이 글이 나를 불렀다(노란 테두리). 가린 글은 false. 옛 서버는 null. */
+    val mentionsMe: Boolean? = null,
 ) {
     val id: Long get() = messageId
 
@@ -156,7 +170,23 @@ data class GroupChatMessage(
                 createdAt = c.lossyString("created_at"),
                 createdEpochMs = c.lossyBigint("created_epoch_ms"),
                 hidden = c.lossyBool("hidden"),
+                mentions = c.lossyRows("mentions", GroupChatMention.serializer()).orEmpty(),
+                mentionsMe = c.lossyBool("mentions_me"),
             )
+        }
+    }
+}
+
+/**
+ * 〔판 13 · 멘션〕 글 속 부른 자리 하나 `{user_id, start, length}` — `@` 부터 이름 끝까지, `body` 기준 **UTF-16** 단위(Kotlin String 오프셋 그대로).
+ * 셋 가운데 하나라도 없거나 꼴이 틀리면 이 원소를 버린다(던져서 [lossyRows] 가 걸러 낸다). 범위가 본문 안인지는 그리는 쪽이 본다.
+ */
+@Serializable(with = GroupChatMention.Serializer::class)
+data class GroupChatMention(val userId: String, val start: Int, val length: Int) {
+    object Serializer : SwiftDecodableSerializer<GroupChatMention>("GroupChatMention") {
+        override fun deserialize(decoder: Decoder): GroupChatMention {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupChatMention(userId = c.string("user_id"), start = c.decode("start", Int.serializer()), length = c.decode("length", Int.serializer()))
         }
     }
 }
@@ -197,7 +227,14 @@ data class GroupChatUnreadList(val status: String? = null, val items: List<Group
  * 읽기만 한다. 11-27 전 서버는 키가 없다(null). Swift CheckCore `GroupChatUnreadItem.muted`(6물결)와 같은 이름 · 꼴.
  */
 @Serializable(with = GroupChatUnreadItem.Serializer::class)
-data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null, val last: GroupChatLastMessage? = null, val muted: Boolean? = null) {
+data class GroupChatUnreadItem(
+    val teamId: String,
+    val unread: Long? = null,
+    val last: GroupChatLastMessage? = null,
+    val muted: Boolean? = null,
+    /** 〔판 13 · 멘션 · 계약 §3〕 안 읽은 글(내 글 뺌) 가운데 나를 부른 글 수 — `unread` 와 같은 기준. 알림 끈 방도 센다. 옛 서버는 null. */
+    val mentionsUnread: Long? = null,
+) {
     object Serializer : SwiftDecodableSerializer<GroupChatUnreadItem>("GroupChatUnreadItem") {
         override fun deserialize(decoder: Decoder): GroupChatUnreadItem {
             val c = SwiftDecoding.keyed(decoder)
@@ -206,6 +243,7 @@ data class GroupChatUnreadItem(val teamId: String, val unread: Long? = null, val
                 unread = c.lossyLong("unread"),
                 last = c.lossy("last", GroupChatLastMessage.serializer()),
                 muted = c.lossyBool("muted"),
+                mentionsUnread = c.lossyLong("mentions_unread"),
             )
         }
     }
@@ -228,6 +266,8 @@ data class GroupChatLastMessage(
     val createdAt: String? = null,
     val fromUserId: String? = null,
     val mine: Boolean? = null,
+    /** 〔판 13 · 멘션 · 계약 §3〕 이 마지막 글이 나를 불렀는가. 옛 서버는 null. */
+    val mentionsMe: Boolean? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<GroupChatLastMessage>("GroupChatLastMessage") {
         override fun deserialize(decoder: Decoder): GroupChatLastMessage {
@@ -239,6 +279,7 @@ data class GroupChatLastMessage(
                 createdAt = c.lossyString("created_at"),
                 fromUserId = c.lossyString("from_user_id"),
                 mine = c.lossyBool("mine"),
+                mentionsMe = c.lossyBool("mentions_me"),
             )
         }
     }
@@ -246,12 +287,17 @@ data class GroupChatLastMessage(
 
 // ---------------------------------------------------------------- 요청 본문
 
-/** `team_chat_send(p_team_id, p_body, p_client_message_id)` — 셋 다 기본값 없음. id 는 클라가 만든 uuid(재시도에 같은 값 = 멱등). */
+/**
+ * `team_chat_send(p_team_id, p_body, p_client_message_id[, p_mentions])` — 앞 셋은 기본값 없음. id 는 클라가 만든 uuid(재시도에 같은 값 = 멱등).
+ * 〔판 13 · 멘션 · MENTION-contract §1〕 `p_mentions`(부른 그룹원 id · 서로 다른 것 10개까지)는 **값이 있을 때만** 키를 싣는다 — null 이면 키째 빠져
+ * (SwiftJson `explicitNulls = false`) 멘션 없는 글은 예전과 같은 바이트다. 서버 기본값이 null 이라 같은 함수 · 같은 뜻.
+ */
 @Serializable
 data class TeamChatSendRequest(
     @SerialName("p_team_id") val pTeamId: String,
     @SerialName("p_body") val pBody: String,
     @SerialName("p_client_message_id") val pClientMessageId: String,
+    @SerialName("p_mentions") val pMentions: List<String>? = null,
 )
 
 /**

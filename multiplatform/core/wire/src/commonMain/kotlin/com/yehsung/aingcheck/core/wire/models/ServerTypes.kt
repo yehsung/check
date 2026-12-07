@@ -50,6 +50,9 @@ object RPCStatus {
     const val notText = "not_text"
     const val forbiddenWord = "forbidden_word"
 
+    /** 〔판 13 · 멘션 · MENTION-contract §1〕 `team_chat_send(_photo)` — 서로 다른 `p_mentions` id 가 11개 이상(`max_mentions: 10`). */
+    const val tooManyMentions = "too_many_mentions"
+
     // 그룹 만들기·들어가기·관리(§3-2)
     const val requested = "requested"
     const val alreadyMember = "already_member"
@@ -149,7 +152,7 @@ object RPCStatusWords {
 
     // §3-6 대화방(legacy = not_enabled)
     val teamChatSend: Set<String> =
-        setOf(S.ok, S.notMember, S.tooLong, S.notText, S.forbiddenWord, S.flood, S.blackout, S.suspended, S.notEnabled)
+        setOf(S.ok, S.notMember, S.tooLong, S.notText, S.tooManyMentions, S.forbiddenWord, S.flood, S.blackout, S.suspended, S.notEnabled)
     val teamChatSendPhoto: Set<String> = teamChatSend + S.invalidPhoto
     val teamChatPage: Set<String> = setOf(S.ok, S.notMember, S.notEnabled)
     val teamChatMarkRead: Set<String> = setOf(S.ok, S.notEnabled)

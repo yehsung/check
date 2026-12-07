@@ -8,6 +8,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import com.yehsung.aingcheck.core.rules.text.AingStickerText
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPieces
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatMentionRules
+import com.yehsung.aingcheck.core.wire.models.GroupChatMention
 
 /**
  * 서식 말풍선 본문 = 고르기 칸([SelectableBubbleText]). 이모티콘 폴백을 먼저 지나고(맥 · 아이폰과 같은 순서) 서식은 그 뒤다.
@@ -16,12 +18,24 @@ import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPieces
  * [styles] = false 면 '링크만'(굵게 · 제목을 글자 그대로 — 그룹 대화방의 서버 스위치 `chat_group_format` 꺼짐). 고르기 · 복사 · 링크는 같다.
  */
 @Composable
-internal fun ChatFormattedText(body: String, isMine: Boolean, style: ChatBubbleMarkdown.Style, hit: ChatBubbleTextHit?, styles: Boolean = true) {
+internal fun ChatFormattedText(
+    body: String,
+    isMine: Boolean,
+    style: ChatBubbleMarkdown.Style,
+    hit: ChatBubbleTextHit?,
+    styles: Boolean = true,
+    mentions: List<GroupChatMention> = emptyList(),
+) {
     val bubbleColors = chatBubbleColors(isMine)
     val shown = AingStickerText.preview(body)
     val pieces = remember(shown, styles) { ChatMarkdownPieces.pieces(shown, styles) }
-    val annotated = remember(pieces, bubbleColors, style) {
-        ChatBubbleSelection.marked(ChatBubbleMarkdown.annotated(pieces, bubbleColors, style), pieces)
+    // 〔판 13 · 멘션〕 서버 자리(본문 UTF-16)를 그린 글자 자리로 옮긴다(이모티콘 폴백 · 서식 기호를 지난 뒤 — TeamChatMentionRules.drawnRanges).
+    val drawnMentions = remember(body, pieces, mentions) {
+        if (mentions.isEmpty()) emptyList() else TeamChatMentionRules.drawnRanges(body, ChatMarkdownPieces.drawn(pieces), mentions)
+    }
+    val annotated = remember(pieces, bubbleColors, style, drawnMentions, isMine) {
+        val base = ChatBubbleMarkdown.annotated(pieces, bubbleColors, style)
+        ChatBubbleSelection.marked(ChatBubbleMarkdown.withMentions(base, drawnMentions, bubbleColors, isMine), pieces)
     }
     SideEffect { hit?.text = annotated }
     SelectableBubbleText(annotated, pieces, style.textStyle(pieces), bubbleColors.text, isMine, hit)

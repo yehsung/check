@@ -29,6 +29,7 @@ import com.yehsung.aingcheck.core.stores.gomoku.SessionGomokuHost
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.core.stores.teamchat.noteBlockedFromTeamChat
+import com.yehsung.aingcheck.core.stores.messages.loadBlocks
 import com.yehsung.aingcheck.core.stores.me.DrawableCharacterSource
 import com.yehsung.aingcheck.core.stores.me.MeRoute
 import com.yehsung.aingcheck.core.stores.me.MeStore
@@ -418,6 +419,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         links.messages = messages
         // 〔WP-12 검토〕 대화방에서 막은 사람도 1:1 · 사람 찾기 · 게임 상대 줄에서 같은 순간 걷는다(차단은 앱 전체 일 — 1:1 시트 차단과 같은 결과).
         teamChat.onBlocked = { userID -> messages.noteBlockedFromTeamChat(userID) }
+        // 〔판 13 · 멘션 — 계약 §5〕 '@' 고르기 목록에서 내가 차단한 사람을 뺀다(차단 목록 + 방금 차단해 걷은 사람). 목록을 아직 안 받았으면 받는다.
+        teamChat.blockedPeerIDs = { messages.blockedPeople.map { it.userID }.toSet() + messages.hiddenBlockedPeerIDs }
+        teamChat.loadBlockedPeers = { messages.loadBlocks() }
         links.rankings = rankings
         links.games = games
         links.me = me
@@ -509,7 +513,11 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             }
         }
         // 〔WP-03〕 실시간 'team'(들어옴 · 나감 · 내보냄 · 역할 · 요청 · 승인 · 해산 · 설정) → team_mine 다시 읽기(본문은 버린다 — 계약 §5-1).
-        realtime.team = { groups.handleTeamSignal() }
+        realtime.team = {
+            groups.handleTeamSignal()
+            // 〔판 13 · 멘션 · 계약 §5〕 그룹원이 바뀌었을 수 있다 — '@' 고르기 명단을 다음에 다시 받는다.
+            teamChat.teamMembersMayHaveChanged()
+        }
         // 〔WP-12〕 실시간 'team_chat' → 1초 합치기 → team_chat_unread + 열린 방 이어 읽기(본문은 버린다 — 계약 §5-1).
         realtime.teamChat = { teamChat.handleSignal() }
         // 〔WP-12 검토〕 대화방 문이 열리는 순간(로그인 뒤 app_bootstrap · 켜는 날 app_config · 앞으로 올 때 재확인) 안 읽은 수(+ last)를 한 번 묻는다.

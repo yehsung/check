@@ -173,6 +173,16 @@ internal class ChatBubbleTextHit {
     fun linkToOpen(position: Offset, slop: Float): String? =
         ChatBubbleSelection.linkToOpen(selecting = selectingAtPress || isSelecting(), linkAtTap = linkAt(position, slop))
 
+    /** 〔판 13 · 멘션〕 바깥 상자 좌표 [position] 의 부른 사람 id. 고르는 중이었거나 고르는 중이면 null(링크와 같은 ③). */
+    fun mentionToOpen(position: Offset, slop: Float): String? {
+        if (selectingAtPress || isSelecting()) return null
+        val text = text ?: return null
+        val layout = layout ?: return null
+        val inner = inner?.takeIf { it.isAttached } ?: return null
+        val outer = outer?.takeIf { it.isAttached } ?: return null
+        return ChatBubbleMarkdown.mentionAt(text, layout, inner.localPositionOf(outer, position), slop)
+    }
+
     fun linkAt(position: Offset, slop: Float): String? {
         val text = text ?: return null
         val layout = layout ?: return null

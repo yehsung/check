@@ -17,6 +17,8 @@
 // 〔판 10 · WP-18〕 새 아홉(계약 §5-2 · G07 20261127100700 · 07a 20261127100750 초안 — push-send 가 SQL payload 최상위 키를 data 글자로 옮긴다):
 // - team_chat `{team_id, team_name, message_id, from_display_name, preview}` → 태그 `team_chat:<team_id>`(방 하나에 알림 하나 — 서버 thread_id ·
 //   collapse_key 와 같은 글자) · 묶음 "team_chat" · 누르면 그 방. 앞에서 그 방을 보고 있으면 숨기고 방만 다시 읽는다.
+//   〔판 13 · 멘션 · MENTION-contract §4〕 `mention="true"` 면 태그를 `team_chat_mention:<message_id>`(서버 collapse_key 와 같은 글자)로 따로 둔다 —
+//   다음 글 알림(방 태그)이 '나를 불렀어요' 한 장을 덮지 않게. message_id 가 없거나 숫자가 아니면 방 태그로 접는다(옛 판과 같은 자리).
 // - team_join_request `{team_id, team_name, request_id, requester_display_name}` → 태그 `team_join_request:<team_id>` · 누르면 그 그룹 요청 화면.
 // - team_join_result `{team_id, team_name, approved}` → 태그 `team_join_result:<team_id>` · 글자는 아이폰(PushPayload.route)과 같다: 승인 = `team/<id>`,
 //   거절 · approved 없음 · 모양 틀림 = `teams`(아이폰 flag — 잘못 열어도 해가 없는 쪽). 알림 탭에는 표식(RouteRequest.joinResult)을 실어 앱이 승인은
@@ -146,7 +148,7 @@ object NotificationSpecs {
                 post(
                     channel, serverText(data["title"]) ?: serverText(data["team_name"]) ?: channel.title,
                     serverText(data["body"]) ?: teamChatBody(data),
-                    tag = "team_chat:$team", group = TEAM_CHAT_GROUP, route = route, CATEGORY_MESSAGE,
+                    tag = teamChatTag(team, data), group = TEAM_CHAT_GROUP, route = route, CATEGORY_MESSAGE,
                 )
             }
             AingChannel.TEAM_JOIN_REQUEST -> {
@@ -201,6 +203,13 @@ object NotificationSpecs {
     private fun serverText(raw: String?): String? = raw?.takeIf { it.isNotBlank() }
 
     /** data 의 참거짓 글자(push-send 는 `true`/`false` 로 싣는다). 모양이 틀리면 null. */
+    /** 대화방 알림 태그 — 보통 글은 방 하나에 한 장(`team_chat:<team>`), 나를 부른 글은 글마다 한 장(`team_chat_mention:<message_id>`). */
+    internal fun teamChatTag(team: String, data: Map<String, String>): String {
+        if (flag(data["mention"]) != true) return "team_chat:$team"
+        val message = data["message_id"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= 19 && it.all { c -> c in '0'..'9' } }
+        return if (message != null) "team_chat_mention:$message" else "team_chat:$team"
+    }
+
     private fun flag(raw: String?): Boolean? = when (raw?.trim()?.lowercase()) {
         "true", "1" -> true
         "false", "0" -> false

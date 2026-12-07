@@ -36,6 +36,7 @@ import com.yehsung.aingcheck.core.rules.text.ChatMarkdown
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPiece
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPieces
 import com.yehsung.aingcheck.core.rules.text.TextScalars
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatMention
 import com.yehsung.aingcheck.ui.theme.AingColors
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
@@ -51,6 +52,12 @@ object ChatBubbleText {
 object ChatBubbleMarkdown {
     /** 링크 글자의 주소(값: absoluteString). 누름 판정 · TalkBack 동작이 이 값을 연다([follow] 를 지나서). */
     const val LINK_TAG = "aingcheck.chat.link"
+
+    /**
+     * 〔판 13 · 멘션〕 부른 '@이름' 글자의 사람 id(소문자). 누르면 그 사람 프로필 — 링크 문([follow] · isOpenable)과 **따로** 가는 앱 안 표지다
+     * (사용자가 친 글로는 생기지 않는다 — 서버가 준 자리에만 붙는다).
+     */
+    const val MENTION_TAG = "aingcheck.chat.mention"
 
     /** 제목 글꼴이 글자 크기 설정을 따라 자라는 상한(기본 크기의 배수). 아이폰 AX1 상한(title2 22 → 34pt ≈ 1.5배)의 Android 짝. */
     const val HEADING_FONT_SCALE_CAP = 1.5f
@@ -137,6 +144,26 @@ object ChatBubbleMarkdown {
         }
     }
 
+    /**
+     * 〔판 13 · 멘션 — 모바일 디자인 SCREENS.md '멘션' 제안〕 그린 글 위 부른 자리([mentions] — 그린 글 기준)에 색 · 굵기와 [MENTION_TAG] 를 단다.
+     * 받은 말풍선 = 링크 색(강조색) · 600, 내 말풍선 = 그 말풍선 글 색 그대로 · 700(밑줄 없음 — 밑줄은 링크만). 자리가 글 밖이면 그 조각은 버린다.
+     */
+    fun withMentions(text: AnnotatedString, mentions: List<TeamChatMention>, colors: Colors, isMine: Boolean): AnnotatedString {
+        if (mentions.isEmpty()) return text
+        return buildAnnotatedString {
+            append(text)
+            for (m in mentions) {
+                if (m.start < 0 || m.end > text.length || m.start >= m.end) continue
+                val style = if (isMine) SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle(color = colors.link, fontWeight = FontWeight.SemiBold)
+                addStyle(style, m.start, m.end)
+                addStringAnnotation(MENTION_TAG, m.userID, m.start, m.end)
+            }
+        }
+    }
+
+    /** 글자 배치 위 [position] 의 부른 사람 id(링크와 같은 판정 — 글자 상자 + 손가락 오차). 없으면 null. */
+    fun mentionAt(text: AnnotatedString, layout: TextLayoutResult, position: Offset, slop: Float): String? = tagAt(MENTION_TAG, text, layout, position, slop)
+
     // ---------------------------------------------------------------- 링크 — 여는 문 · TalkBack 동작 · 누름 판정
 
     /**
@@ -182,8 +209,10 @@ object ChatBubbleMarkdown {
      * 글자 배치 [layout] 위 [position](글자 칸 좌표)에 있는 링크의 주소. 링크 구간의 **글자 상자마다** [slop] 만큼 넓혀 손가락이 그 안이면 그 링크다
      * (줄 끝 너머 · 꼬리표 · 링크 아닌 글자는 null — 아이폰 99bd480d 의 "링크 구간의 줄 조각별 상자 + 손가락 오차").
      */
-    fun linkAt(text: AnnotatedString, layout: TextLayoutResult, position: Offset, slop: Float): String? {
-        for (link in text.getStringAnnotations(LINK_TAG, 0, text.length)) {
+    fun linkAt(text: AnnotatedString, layout: TextLayoutResult, position: Offset, slop: Float): String? = tagAt(LINK_TAG, text, layout, position, slop)
+
+    private fun tagAt(tag: String, text: AnnotatedString, layout: TextLayoutResult, position: Offset, slop: Float): String? {
+        for (link in text.getStringAnnotations(tag, 0, text.length)) {
             for (offset in link.start until minOf(link.end, layout.layoutInput.text.length)) {
                 val box = layout.getBoundingBox(offset)
                 if (position.x >= box.left - slop && position.x <= box.right + slop && position.y >= box.top - slop && position.y <= box.bottom + slop) {

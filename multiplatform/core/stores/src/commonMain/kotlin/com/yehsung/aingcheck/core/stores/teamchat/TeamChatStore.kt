@@ -11,6 +11,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorDisposition
 import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.PrivateStorageError
 import com.yehsung.aingcheck.core.net.blockUser
+import com.yehsung.aingcheck.core.net.fetchGroupBoard
 import com.yehsung.aingcheck.core.net.fetchGroupChatPage
 import com.yehsung.aingcheck.core.net.fetchGroupChatPhotoData
 import com.yehsung.aingcheck.core.net.fetchGroupChatUnread
@@ -40,6 +41,7 @@ import com.yehsung.aingcheck.core.stores.messages.serviceErrorFacts
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.messages.TeamChatPhotoWire
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.core.wire.models.GroupBoardMember
 import com.yehsung.aingcheck.core.wire.models.GroupChatMessage
 import com.yehsung.aingcheck.core.wire.models.GroupChatSendResponse
 import com.yehsung.aingcheck.core.wire.models.GroupChatUnreadItem
@@ -113,6 +115,15 @@ class TeamChatStore(
      */
     var onBlocked: ((String) -> Unit)? = null
 
+    /**
+     * 〔판 13 · 멘션 — 계약 §5 '내가 차단한 사람은 앱이 뺀다'〕 내가 차단한 사람(소문자 id). 차단은 1:1 메시지 스토어가 쥐므로 앱 조립이 잇는다
+     * (차단 목록 + 방금 차단해 걷어 낸 사람). 이 방에서 막 차단한 사람([hiddenSenders])은 스토어가 함께 뺀다.
+     */
+    var blockedPeerIDs: () -> Set<String> = { emptySet() }
+
+    /** 〔판 13 · 멘션〕 차단 목록을 아직 안 받았으면 받게 한다(고르기 목록이 설 때 — 앱 조립이 1:1 메시지 스토어의 `loadBlocks()` 에 잇는다). */
+    var loadBlockedPeers: () -> Unit = {}
+
     // ---------------------------------------------------------------- 상태(화면이 읽는다)
 
     /** 문은 열렸는데 서버가 not_enabled · 함수 없음으로 답했다(입구 숨김). */
@@ -172,6 +183,14 @@ class TeamChatStore(
         private set
 
     var drafts: Map<String, String> by mutableStateOf(emptyMap())
+        private set
+
+    /** 〔판 13 · 멘션〕 방마다 고른 사람(초안과 함께 남는다 — 보낸 글이 칸에서 비워질 때 함께 비운다). */
+    var pickedMentions: Map<String, List<TeamChatPickedMention>> by mutableStateOf(emptyMap())
+        private set
+
+    /** 〔판 13 · 멘션〕 방마다 고르기 목록 재료(`team_status_board.members` — 받은 차례 그대로). 처음 '@' 를 쳤을 때 받는다. */
+    var mentionRoster: Map<String, List<GroupBoardMember>> by mutableStateOf(emptyMap())
         private set
     var isSending: Boolean by mutableStateOf(false)
         private set
@@ -233,6 +252,8 @@ class TeamChatStore(
     private val photoBytes = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
     private var photoToken = 0
 
+    private val mentionRosterJobs = HashMap<String, Job>()
+
     // ---------------------------------------------------------------- 파생값
 
     private val isSignedIn: Boolean get() = context.sessionStore.isSignedIn
@@ -288,6 +309,16 @@ class TeamChatStore(
         return maxOf(0L, fresh ?: group(teamID)?.chatUnread ?: 0L)
     }
 
+    /**
+     * 〔판 13 · 멘션 · 계약 §3〕 안 읽은 글 가운데 나를 부른 글 수(`team_chat_unread.mentions_unread`). 안 읽은 수가 0 이면(방을 열어 읽음 · 열린 방) 0,
+     * 그 밖엔 안 읽은 수를 넘지 않는다. 알림 끈 방도 센다(그 방도 불린 글은 알림이 갔다). 옛 서버 · 아직 못 받음은 0.
+     */
+    fun mentionsUnread(teamID: String): Long {
+        val unread = unreadCount(teamID)
+        if (unread <= 0L) return 0L
+        return (ownedUnread[teamID]?.mentionsUnread ?: 0L).coerceIn(0L, unread)
+    }
+
     /** 메시지 탭 맨 위 줄(team_mine 순서). */
     val rooms: List<TeamChatRoomRow>
         get() {
@@ -305,6 +336,7 @@ class TeamChatStore(
                     timeText = last?.createdAt?.let(SwiftISO8601::parse)?.let { MessagesListRules.timeText(it, now) },
                     memberCount = g.memberCount,
                     photoPath = g.photoPath,
+                    mentionsUnread = mentionsUnread(g.teamId),
                 )
             }
         }
@@ -455,6 +487,9 @@ class TeamChatStore(
         roomToken += 1
         pageEpoch += 1
         openTeamID = null
+        // 〔판 13 · 멘션〕 명단은 방문마다 새로(별명 · 그룹원이 바뀌었을 수 있다) — 고른 사람은 초안과 함께 남는다.
+        mentionRosterJobs.remove(teamID)?.cancel()
+        if (mentionRoster.containsKey(teamID)) mentionRoster = mentionRoster - teamID
         messages = emptyList()
         nextBefore = null
         roomLoaded = false
@@ -626,12 +661,85 @@ class TeamChatStore(
                 return false
             }
         }
-        launchSend(teamID, value) {
-            if (MessageBody.sanitized(draft(teamID)) == value) drafts = drafts + (teamID to "")
+        // 〔판 13 · 멘션〕 고른 사람 가운데 그 '@별명' 글자가 남은 사람만(계약 §1 — 손으로 친 '@이름'은 글자로만 간다).
+        val mentions = TeamChatMentionRules.mentionsToSend(value, pickedMentionsIn(teamID))
+        launchSend(teamID, value, mentions) {
+            if (MessageBody.sanitized(draft(teamID)) == value) {
+                drafts = drafts + (teamID to "")
+                pickedMentions = pickedMentions - teamID
+            }
             lastSentBody = value
             sentCount += 1
         }
         return true
+    }
+
+    // ---------------------------------------------------------------- 멘션(@이름) — 계약 MENTION-contract.md
+
+    /** 이 방에서 고른 사람(고른 차례). */
+    fun pickedMentionsIn(teamID: String): List<TeamChatPickedMention> = pickedMentions[teamID].orEmpty()
+
+    /**
+     * 고르기 목록에서 한 사람을 골랐다(입력칸에 `@별명 ` 을 넣는 것은 화면 몫 — [TeamChatMentionRules.insert]). 같은 사람 · 같은 별명은 한 번만 쥔다.
+     * 지금 칸 글([body] — 넣기 **전**)에 이미 10명이 남아 있고 새 사람이면 쥐지 않고 한 줄을 띄운다(false).
+     */
+    fun pickMention(teamID: String, candidate: TeamChatMentionCandidate, body: String): Boolean {
+        val picked = pickedMentionsIn(teamID)
+        if (!TeamChatMentionRules.canPick(body, picked, candidate.userID)) {
+            setNotice(TeamChatText.tooManyMentions, error = true)
+            return false
+        }
+        val entry = TeamChatPickedMention(candidate.userID.trim().lowercase(), candidate.name)
+        if (entry !in picked) pickedMentions = pickedMentions + (teamID to (picked + entry))
+        return true
+    }
+
+    /**
+     * 고르기 목록(계약 §5): 그 방 명단에서 나 · 내가 차단한 사람 · 이 방에서 막 차단한 사람을 빼고 [query] 로 거른다. 명단을 아직 못 받았으면 빈 목록
+     * (화면은 목록을 세우지 않는다 — '@' 는 글자로 남는다).
+     */
+    fun mentionCandidates(teamID: String, query: String): List<TeamChatMentionCandidate> {
+        val excluded = blockedPeerIDs().mapNotNull { it.trim().lowercase().takeIf { id -> id.isNotEmpty() } }.toSet() + hiddenSenders
+        return TeamChatMentionRules.candidates(mentionRoster[teamID].orEmpty(), me, excluded, query)
+    }
+
+    /**
+     * 고르기 목록 명단(`team_status_board`)을 받는다 — 방에 들어와 처음 '@' 를 쳤을 때 한 번(방을 나가면 버린다 — 다음 방문에 새로), 그리고 실시간 `team`
+     * 신호([teamMembersMayHaveChanged] — 그룹원이 바뀌었을 수 있다) 뒤 다음 '@' 에서 다시. 도는 읽기가 있으면 그것을 돌려준다. 실패하면 받아 둔 명단을
+     * 그대로 둔다. 문이 닫혔거나 이 방이 열려 있지 않으면 부르지 않는다. 차단 목록도 아직 안 받았으면 받게 한다.
+     */
+    fun loadMentionRoster(teamID: String): Job? {
+        if (!gateOpen || openTeamID != teamID) return null
+        adoptOwner()
+        loadBlockedPeers()
+        if (mentionRoster.containsKey(teamID)) return null
+        mentionRosterJobs[teamID]?.takeIf { it.isActive }?.let { return it }
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        val job = scope.launch {
+            try {
+                val board = context.withSessionRetry { s -> service.fetchGroupBoard(s.accessToken, teamID) }
+                if (!isCurrent(generation, reset)) return@launch
+                if (board != null && board.status == RPCStatus.ok && openTeamID == teamID) {
+                    mentionRoster = mentionRoster + (teamID to board.members.orEmpty())
+                }
+            } catch (e: Throwable) {
+                // 일시 실패 — 받아 둔 명단(있으면)을 그대로 둔다. 다음 '@' 에서 다시 묻는다.
+            }
+        }
+        mentionRosterJobs[teamID] = job
+        return job
+    }
+
+    /**
+     * 〔판 13 · 멘션 · 계약 §5〕 실시간 `team` 신호(들어옴 · 나감 · 내보냄 · 역할) — 받아 둔 명단을 모두 버린다(도는 읽기도 멈춘다). 다음 '@' 에서 다시 받는다.
+     * 앱 조립이 GroupsStore.handleTeamSignal 과 함께 부른다.
+     */
+    fun teamMembersMayHaveChanged() {
+        mentionRosterJobs.values.forEach { it.cancel() }
+        mentionRosterJobs.clear()
+        if (mentionRoster.isNotEmpty()) mentionRoster = emptyMap()
     }
 
     // ---------------------------------------------------------------- 보내기(아잉이 이모티콘)
@@ -654,7 +762,7 @@ class TeamChatStore(
     }
 
     /** 글 · 이모티콘의 공통 몸통 — 같은 방 · 같은 본문이면 쥔 id 를 다시 쓴다 · ok 뒤 [onOK](글만 초안을 비운다) · 실패는 [sendDidFail]. */
-    private fun launchSend(teamID: String, value: String, onOK: () -> Unit) {
+    private fun launchSend(teamID: String, value: String, mentions: List<String> = emptyList(), onOK: () -> Unit) {
         val id = pendingSend?.takeIf { it.teamID == teamID && it.body == value }?.clientMessageID ?: makeClientID()
         pendingSend = TeamChatPendingSend(teamID, value, id)
         isSending = true
@@ -664,7 +772,7 @@ class TeamChatStore(
         val service = context.service
         scope.launch {
             try {
-                val response = context.withSessionRetry { s -> service.sendGroupChat(s.accessToken, teamID, value, id) }
+                val response = context.withSessionRetry { s -> service.sendGroupChat(s.accessToken, teamID, value, id, mentions) }
                 if (!isCurrent(generation, reset)) return@launch
                 isSending = false
                 settleSend(teamID, response, photo = false)
@@ -1036,6 +1144,10 @@ class TeamChatStore(
         closedTeamID = null
         setNotice(null)
         drafts = emptyMap()
+        pickedMentions = emptyMap()
+        mentionRoster = emptyMap()
+        mentionRosterJobs.values.forEach { it.cancel() }
+        mentionRosterJobs.clear()
         isSending = false
         pendingSend = null
         lastSentBody = null

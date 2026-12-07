@@ -145,6 +145,13 @@ import com.yehsung.aingcheck.ui.screens.session.kit.isComposing
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.text.input.placeCursorAtEnd
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.stateDescription
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatMentionCandidate
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatMentionRules
 
 /** 방 화면 글자(스토어 문구 밖 — 단추 이름 · 낭독). */
 object TeamChatRoomText {
@@ -214,6 +221,19 @@ fun TeamChatRoomScreen(
             }
         }
     } else null
+    // 〔판 13 · 멘션〕 말풍선 속 '@이름' 누르기 — 그 사람 프로필(이름 = 누른 글자에서 '@' 를 뗀 것 · 보낸 때 이름 그대로 · 계약 §2).
+    //   얼굴 재료는 고르기 목록 명단에 있으면 쓴다(없으면 프로필 시트가 스스로 받는다). 그룹을 나간 사람도 지금처럼 그룹 밖 카드로 연다.
+    val openMention: ((String, String) -> Unit)? = if (profile != null && profileGate.groupsOpen) {
+        { userID, name ->
+            if (profile.canOpen(userID, profileGate.groupsOpen)) {
+                val member = store.mentionRoster[teamID]?.firstOrNull { it.userId.trim().lowercase() == userID }
+                profileNotice = null
+                profileFor = PersonProfileRequest(
+                    userID, name, PersonProfileOrigin.TeamChat, teamID, avatarURL = member?.avatarUrl, character = member?.character,
+                )
+            }
+        }
+    } else null
     val photoHooks = remember(store) {
         MessagesPhotoHooks(
             image = { store.photoImage(it) },
@@ -245,6 +265,7 @@ fun TeamChatRoomScreen(
                 onBlock = { blockTarget = it },
                 modifier = Modifier.widthIn(max = READABLE_WIDTH),
                 onOpenProfile = openProfile,
+                onOpenMention = openMention,
             )
             }
         }
@@ -438,6 +459,7 @@ private fun RoomList(
     onBlock: (TeamChatRowModel) -> Unit,
     modifier: Modifier = Modifier,
     onOpenProfile: ((TeamChatRowModel) -> Unit)? = null,
+    onOpenMention: ((String, String) -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     val rows = store.rows(teamID)
@@ -500,7 +522,7 @@ private fun RoomList(
             verticalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.lineGap),
         ) {
             items(rows.asReversed(), key = { it.messageID }) { row ->
-                MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile)
+                MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile, onOpenMention)
             }
             // 〔다음 판 12-05〕 글 아닌 줄(빈 방 · 불러오는 중 · 위 끝 줄 · 방 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
             //   붙잡는다. 방이 불러오는 동안 맨 아래 보이는 줄이 '방 안내'였다가 첫 쪽이 오면, 목록이 그 안내를 붙잡아 맨 위로 뛰고(그 순간 '위 끝 근처'라
@@ -565,6 +587,7 @@ private fun MessageRow(
     onReport: (TeamChatRowModel) -> Unit,
     onBlock: (TeamChatRowModel) -> Unit,
     onOpenProfile: ((TeamChatRowModel) -> Unit)? = null,
+    onOpenMention: ((String, String) -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     var menuOpen by remember(row.messageID) { mutableStateOf(false) }
@@ -623,7 +646,7 @@ private fun MessageRow(
                                 // 가린 글은 토큰이어도 그림으로 그리지 않는다(본문 자리가 이미 '운영자가 가린 글이에요') — 예전 메뉴([차단]만) 그대로.
                                 row.isHidden -> TextBubble(row, longPress)
                                 AingSticker.parse(row.body!!) != null -> StickerBubble(row, stickerArt, longPress)
-                                else -> SelectableTextBubble(row, reportAction, blockAction)
+                                else -> SelectableTextBubble(row, reportAction, blockAction, onOpenMention)
                             }
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -643,7 +666,7 @@ private fun MessageRow(
                     }
                     // 사진에 함께 온 글(다른 기기가 설명을 붙였을 때)은 사진 밑에 따로 — 판 13 부터 글 말풍선과 같은 고르기 칸(예전엔 길게 누르기가 없었다).
                     if (row.photo != null && row.body != null) {
-                        if (row.isHidden) TextBubble(row, null) else SelectableTextBubble(row, reportAction, blockAction)
+                        if (row.isHidden) TextBubble(row, null) else SelectableTextBubble(row, reportAction, blockAction, onOpenMention)
                     }
                 }
                 if (!row.isMine) row.timeText?.let { TimeLabel(it, row.messageID) }
@@ -736,10 +759,22 @@ private fun TextBubble(row: TeamChatRowModel, onLongPress: (() -> Unit)?, text: 
  *  · TalkBack: 말풍선 하나를 한 덩이로 읽고 동작 [복사](원문) · 링크마다 '링크 열기: …' · [신고] · [차단]을 단다(예전 길게 누르기 메뉴를 대신한다).
  */
 @Composable
-private fun SelectableTextBubble(row: TeamChatRowModel, onReport: (() -> Unit)?, onBlock: (() -> Unit)?) {
+private fun SelectableTextBubble(
+    row: TeamChatRowModel,
+    onReport: (() -> Unit)?,
+    onBlock: (() -> Unit)?,
+    onMention: ((String, String) -> Unit)? = null,
+) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(16.dp)
     val body = row.body.orEmpty()
+    // 〔판 13 · 멘션〕 부른 사람(겹침 없이 · 본문 차례) — 누르기 · TalkBack '프로필 보기: @이름'. 이름은 그 글자에서 '@' 를 뗀 것.
+    val mentionTargets = remember(body, row.mentions) {
+        row.mentions.map { it.userId.trim().lowercase() to body.substring(it.start, it.start + it.length) }.distinctBy { it.first }
+    }
+    val mentionTap: ((String) -> Unit)? = onMention?.let { open ->
+        { userID: String -> mentionTargets.firstOrNull { it.first == userID }?.let { open(userID, it.second.removePrefix("@")) } }
+    }
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val open: (String) -> Unit = { address -> ChatBubbleMarkdown.follow(address) { runCatching { uriHandler.openUri(it) } } }
@@ -749,30 +784,48 @@ private fun SelectableTextBubble(row: TeamChatRowModel, onReport: (() -> Unit)?,
     val actions = buildList {
         add(CustomAccessibilityAction(TeamChatText.copyAction) { clipboard.setText(AnnotatedString(body)); true })
         for (link in links) add(CustomAccessibilityAction(link.title) { open(link.address); true })
+        if (onMention != null) {
+            for ((userID, token) in mentionTargets) {
+                add(CustomAccessibilityAction(TeamChatText.mentionProfileActionPrefix + token) { onMention(userID, token.removePrefix("@")); true })
+            }
+        }
         if (onReport != null) add(CustomAccessibilityAction(TeamChatText.reportAction) { onReport(); true })
         if (onBlock != null) add(CustomAccessibilityAction(TeamChatText.blockAction) { onBlock(); true })
     }
     val style = rememberGroupBubbleStyle()
-    FormattedBubbleTouch(body, onStickerMenu = null, onOpen = open) { hit ->
+    FormattedBubbleTouch(body, onStickerMenu = null, onOpen = open, onMention = mentionTap) { hit ->
         Box(
             Modifier
                 .widthIn(max = 260.dp)
                 .background(if (row.isMine) colors.accentFill else colors.surface, shape)
-                .then(if (row.isMine) Modifier else Modifier.hairlineBorder(colors.separator, 16.dp, AingDimens.hairline))
+                // 〔판 13 · 멘션〕 나를 부른 글은 노란 테두리(계약 §2 mentions_me) — 받은 말풍선만(내 글은 나를 부를 수 없다).
+                .then(
+                    when {
+                        row.isMine -> Modifier
+                        row.mentionsMe -> Modifier.hairlineBorder(colors.goldText, 16.dp, MENTION_ME_BORDER)
+                        else -> Modifier.hairlineBorder(colors.separator, 16.dp, AingDimens.hairline)
+                    },
+                )
                 .chatBubbleSelectionMenu(
                     onReport = onReport?.let { report -> { hit.selection?.clear(); report() } },
                     onBlock = onBlock?.let { block -> { hit.selection?.clear(); block() } },
                     reportLabel = TeamChatText.reportAction,
                     blockLabel = TeamChatText.blockAction,
                 )
-                .semantics(mergeDescendants = true) { customActions = actions }
+                .semantics(mergeDescendants = true) {
+                    customActions = actions
+                    if (row.mentionsMe) stateDescription = TeamChatText.mentionsMeState
+                }
                 .testTag(TeamChatTags.text(row.messageID))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            ChatFormattedText(body, row.isMine, style, hit, styles = format)
+            ChatFormattedText(body, row.isMine, style, hit, styles = format, mentions = row.mentions)
         }
     }
 }
+
+/** 〔판 13 · 멘션〕 나를 부른 글 말풍선 테두리 굵기(노란 테두리 — 가는 선보다 또렷하게). */
+private val MENTION_ME_BORDER = 1.5.dp
 
 /**
  * 〔판 13 · 대표 #d_CJxxRfAyalfw "세 기기 새 판이 다 나온 날 한꺼번에 켜기" · 계약 MARKDOWN-SWITCH〕 그룹 글 말풍선에 굵게 · 제목을 그릴까.
@@ -879,6 +932,29 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
     val sendEnabled = ComposerInputRules.sendEnabled(composing, store.canSend(teamID) || sendable, store.isSending, focusBlocked = blocked)
     val looksEnabled = ComposerInputRules.sendLooksEnabled(store.isSending, sendEnabled)
 
+    // 〔판 13 · 멘션 #d_KTgASmLvh9MM〕 커서 앞 '@검색어'면 입력줄 위에 그룹원 고르기 목록(나 · 내가 차단한 사람 뺌 — 계약 §5). 한글 조합 중 글자도
+    //   칸 글자에 들어 있어 그대로 검색어가 된다. 처음 '@' 를 친 순간 명단(team_status_board)을 받는다 — 못 받았으면 목록 없이 글자로 남는다.
+    val selection = state.selection
+    val query = if (!blocked && selection.collapsed) TeamChatMentionRules.activeQuery(text, selection.end) else null
+    val querying = query != null
+    LaunchedEffect(querying, teamID) { if (querying) store.loadMentionRoster(teamID) }
+    val candidates = if (query != null) store.mentionCandidates(teamID, query.text) else emptyList()
+    val picked = store.pickedMentionsIn(teamID)
+    val present = remember(text, picked) { TeamChatMentionRules.mentionsToSend(text, picked).toSet() }
+
+    fun pick(candidate: TeamChatMentionCandidate) {
+        val current = state.text.toString()
+        val at = state.selection
+        val live = if (at.collapsed) TeamChatMentionRules.activeQuery(current, at.end) else null
+        if (live == null || !store.pickMention(teamID, candidate, current)) return
+        val (next, cursor) = TeamChatMentionRules.insert(current, live, candidate.name)
+        // 프로그램 편집 — 한글 조합도 여기서 끝난다(보낸 뒤 칸 비우기와 같은 길). 칸 → 스토어 초안은 BindFieldToStore 가 옮긴다.
+        state.edit {
+            replace(0, length, next)
+            if (cursor >= length) placeCursorAtEnd() else placeCursorBeforeCharAt(cursor)
+        }
+    }
+
     fun send() {
         when (val plan = ComposerInputRules.sendPlan(state.text.toString(), state.isComposing, store.isSending)) {
             ComposerInputRules.SendPlan.None -> Unit
@@ -898,6 +974,9 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (query != null && candidates.isNotEmpty()) {
+            MentionPicker(candidates, limitReached = present.size >= TeamChatMentionRules.maxMentions, present = present, onPick = ::pick)
+        }
         val line = when {
             !gateOf(store).sendEntriesOpen -> TeamChatText.suspended
             else -> store.notice
@@ -962,6 +1041,62 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
 }
 
 private fun gateOf(store: TeamChatStore) = store.context.serverGate
+
+/**
+ * 〔판 13 · 멘션〕 '@' 고르기 목록 — 입력줄 바로 위 둥근 카드(모바일 디자인 SCREENS.md 제안: 반지름 18 · 사람 줄 44(얼굴 28 + 15/500) · 4줄 보이고 넘김).
+ * 이미 10명을 불렀으면 맨 위에 한 줄을 띄우고 새 사람 줄은 흐리게 끈다(이미 부른 사람은 다시 고를 수 있다 — 수가 늘지 않는다).
+ */
+@Composable
+private fun MentionPicker(
+    candidates: List<TeamChatMentionCandidate>,
+    limitReached: Boolean,
+    present: Set<String>,
+    onPick: (TeamChatMentionCandidate) -> Unit,
+) {
+    val colors = AingTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.surface, RoundedCornerShape(MENTION_PICKER_RADIUS))
+            .hairlineBorder(colors.separator, MENTION_PICKER_RADIUS, AingDimens.hairline)
+            .padding(vertical = 4.dp)
+            .testTag(TeamChatTags.MENTION_PICKER),
+    ) {
+        if (limitReached) {
+            Text(
+                TeamChatText.tooManyMentions, style = MaterialTheme.typography.labelSmall, color = colors.label2,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = MENTION_ROW_HEIGHT * MENTION_VISIBLE_ROWS)) {
+            items(candidates, key = { it.userID }) { candidate ->
+                val enabled = !limitReached || candidate.userID in present
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(MENTION_ROW_HEIGHT)
+                        .clickable(enabled = enabled, role = Role.Button) { onPick(candidate) }
+                        .alpha(if (enabled) 1f else 0.4f)
+                        .padding(horizontal = 14.dp)
+                        .testTag(TeamChatTags.mentionRow(candidate.userID)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PersonAvatar(candidate.name, candidate.userID, candidate.avatarURL, 28.dp, characterHint = candidate.character)
+                    Text(
+                        candidate.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                        color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val MENTION_PICKER_RADIUS = 18.dp
+private val MENTION_ROW_HEIGHT = 44.dp
+private const val MENTION_VISIBLE_ROWS = 4
 
 /**
  * 글 신고 시트(report_target 'team_chat') — 〔다듬기 3〕 그룹 길 신고 한 벌([GroupReportSheet]): 제목 '이 글을 신고할까요?' · 이유 넷 ·

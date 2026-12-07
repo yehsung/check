@@ -103,6 +103,21 @@ object TeamChatText {
     //   금칙어 · 정지는 1:1 과 한 글([MessageNoticeText]) — 세 기기 · 두 길이 갈라지지 않게 상수를 가리킨다.
     const val forbiddenWord = MessageNoticeText.forbiddenWord
     const val flood = "너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요"
+
+    /**
+     * 〔판 13 · 멘션 #d_KTgASmLvh9MM〕 한 글에 부를 수 있는 사람 수(10명) — 고르기 목록 위 한 줄과 서버 `too_many_mentions` 가 같은 글자.
+     * 앱이 10명에서 고르기를 막으므로 서버 거절은 거의 오지 않는다(오면 글은 칸에 남는다).
+     */
+    const val tooManyMentions = "한 글에 10명까지 부를 수 있어요"
+
+    /** 〔판 13 · 멘션〕 말풍선 속 '@이름' 을 누르는 TalkBack 동작 이름의 머리(뒤에 '@이름' 글자가 붙는다). */
+    const val mentionProfileActionPrefix = "프로필 보기: "
+
+    /** 〔판 13 · 멘션〕 나를 부른 글(노란 테두리)의 TalkBack 상태 글. */
+    const val mentionsMeState = "나를 불렀어요"
+
+    /** 〔판 13 · 멘션〕 대화방 줄의 안 읽은 '나를 부른 글' 표시(@ 한 글자)의 TalkBack 이름. */
+    const val mentionUnreadLabel = "나를 부른 글이 있어요"
     val blackout: String get() = MessageNoticeText.blackout
     /** 정지 안내(서버 `suspended` · 보내기 입구가 닫힌 쓰기 칸 위 한 줄). 〔다음 판 · 대표 #d_F8gVAH3dMZEJ〕 맥 · 아이폰과 같은 글(1:1 과 한 글). */
     const val suspended = MessageNoticeText.suspended
@@ -155,6 +170,7 @@ object TeamChatText {
             RPCStatus.notEnabled -> TeamChatSendEffect(notice = notEnabled, hidesEntries = true)
             RPCStatus.tooLong -> TeamChatSendEffect(notice = tooLong)
             RPCStatus.notText -> TeamChatSendEffect(notice = notText)
+            RPCStatus.tooManyMentions -> TeamChatSendEffect(notice = tooManyMentions)
             RPCStatus.forbiddenWord -> TeamChatSendEffect(notice = forbiddenWord)
             RPCStatus.flood -> TeamChatSendEffect(notice = flood)
             RPCStatus.blackout -> TeamChatSendEffect(notice = blackout)

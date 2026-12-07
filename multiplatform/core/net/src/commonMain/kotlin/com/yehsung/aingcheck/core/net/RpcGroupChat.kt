@@ -26,11 +26,20 @@ object GroupChatRPCPaths {
     const val teamChatUnread = "/rest/v1/rpc/team_chat_unread"
 }
 
-/** `team_chat_send(p_team_id, p_body, p_client_message_id)` — [clientMessageID] 는 클라가 만든 uuid(재시도에 같은 값). */
-suspend fun SupabaseWorkService.sendGroupChat(accessToken: String, teamID: String, body: String, clientMessageID: String): GroupChatSendResponse? =
+/**
+ * `team_chat_send(p_team_id, p_body, p_client_message_id[, p_mentions])` — [clientMessageID] 는 클라가 만든 uuid(재시도에 같은 값).
+ * 〔판 13 · 멘션〕 [mentions] 가 비면 `p_mentions` 키를 싣지 않는다(예전 바이트 그대로).
+ */
+suspend fun SupabaseWorkService.sendGroupChat(
+    accessToken: String,
+    teamID: String,
+    body: String,
+    clientMessageID: String,
+    mentions: List<String> = emptyList(),
+): GroupChatSendResponse? =
     groupLayerRPC(
         GroupChatRPCPaths.teamChatSend,
-        encode(TeamChatSendRequest.serializer(), TeamChatSendRequest(teamID, body, clientMessageID)),
+        encode(TeamChatSendRequest.serializer(), TeamChatSendRequest(teamID, body, clientMessageID, mentions.takeIf { it.isNotEmpty() })),
         accessToken, GroupChatSendResponse.serializer(),
     )
 

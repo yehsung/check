@@ -18,10 +18,12 @@ import com.yehsung.aingcheck.ui.components.SnapshotPolicy
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsMyFace
 import com.yehsung.aingcheck.ui.theme.AingAppearanceMode
 import java.io.File
+import com.yehsung.aingcheck.core.stores.me.setFollowUpDraft
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.assertNotNull
 import kotlin.test.fail
 
 class ScreenSnapshotDesktopTest {
@@ -124,6 +126,44 @@ class ScreenSnapshotDesktopTest {
             scene(false, FEEDBACK_H) { FeedbackScene(subTyped, it) },
         )
     }
+
+    /**
+     * 〔판 14 · B15〕 이어 쓰기 스위치가 꺼진 운영 지금 모습(옮긴 운영자 줄만 있는 이력을 받은 뒤)은 지금 제보 화면과 **한 점도 다르지 않다** —
+     * 같은 골든 `me-feedback-light` 에 댄다. 이력을 정말 받았는지 먼저 잰다(안 받았으면 이 시험은 아무것도 재지 않는다).
+     */
+    @Test
+    fun feedbackThreadsSwitchedOffLooksLikeToday() {
+        val probe = ScreenScenes.me(subScreens = true, feedbackThreads = ScreenScenes.B15_THREADS_OFF)
+        val held = assertNotNull(probe.feedbackThreads, "이력을 받지 못했다 — 장면이 feedback_threads 를 부르지 않았다")
+        assertFalse(held.followUpOn)
+        assertEquals(1, held.thread(ScreenScenes.FB02)?.lines?.size)
+        val next = fresh { ScreenScenes.me(subScreens = true, feedbackThreads = ScreenScenes.B15_THREADS_OFF) }
+        check(
+            "screens/me", "me-feedback-light", FEEDBACK_H,
+            scene(false, FEEDBACK_H) { FeedbackScene(androidx.compose.runtime.remember { next() }, it) },
+            scene(false, FEEDBACK_H) { FeedbackScene(subTyped, it) },
+        )
+    }
+
+    /**
+     * 〔판 14 · B15〕 스위치를 켠 뒤 fb02 를 펼친 모습: 운영자 답 → 내가 이어 쓴 글 → 운영자 답(오래된 것부터) · 이어 쓰기 칸 · 글자 수 · [이어 쓰기].
+     * 기준선 = 같은 장면에 이어 쓸 글을 적은 것(칸 글 · 글자 수만 바뀐다). 꺼짐과 켜짐의 차이는 `feedbackThreadsSwitchedOffLooksLikeToday` 와 상호작용 시험이 잰다.
+     */
+    private fun feedbackThread(dark: Boolean) {
+        val on = fresh { ScreenScenes.me(subScreens = true, feedbackThreads = ScreenScenes.B15_THREADS_ON).also { it.open(com.yehsung.aingcheck.core.stores.me.MeRoute.Feedback(ScreenScenes.FB02)) } }
+        val typed = ScreenScenes.me(subScreens = true, feedbackThreads = ScreenScenes.B15_THREADS_ON).also {
+            it.open(com.yehsung.aingcheck.core.stores.me.MeRoute.Feedback(ScreenScenes.FB02))
+            it.setFollowUpDraft(ScreenScenes.FB02, "네 기다릴게요")
+        }
+        check(
+            "screens/me", "b15-feedback-thread-${theme(dark)}", FEEDBACK_H,
+            scene(dark, FEEDBACK_H) { FeedbackScene(androidx.compose.runtime.remember { on() }, it) },
+            scene(dark, FEEDBACK_H) { FeedbackScene(typed, it) },
+        )
+    }
+
+    @Test fun feedbackThreadLight() = feedbackThread(false)
+    @Test fun feedbackThreadDark() = feedbackThread(true)
 
     /** 차단한 사람 두 명. 기준선 = 한 명(줄 하나가 빠진다). */
     @Test

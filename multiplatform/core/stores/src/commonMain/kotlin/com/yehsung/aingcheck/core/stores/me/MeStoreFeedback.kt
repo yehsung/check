@@ -102,6 +102,8 @@ suspend fun MeStore.loadFeedback() {
         if (feedbackList != mine) feedbackList = mine
         // 목록 옆 캡처 칩(판 9): 목록이 비어 있지 않으면 **한 번에** 캡처 행을 받는다(새 자동 호출은 이 하나뿐 — 맥 · 아이폰과 같다).
         if (mine.isNotEmpty() && feedbackShotsShown) launch { loadFeedbackShots(mine, generation) }
+        // 답장 이력(판 14 · B15): 같은 자리에서 한 번(캡처와 같은 꼴). 스위치가 꺼져 있으면 화면은 지금과 같다.
+        if (mine.isNotEmpty()) launch { loadFeedbackThreads(mine, generation) }
         feedbackState.hasLoaded = true
         feedbackState.loadedAt = context.clock.now()
         val latest = mine.mapNotNull { it.adminNoteAt }.maxOrNull()

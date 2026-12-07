@@ -8,6 +8,8 @@ package com.yehsung.aingcheck.ui.screens.me
 import com.yehsung.aingcheck.core.stores.me.feedbackDidDisappear
 import com.yehsung.aingcheck.core.stores.me.feedbackDidAppear
 import com.yehsung.aingcheck.core.stores.me.attachFeedbackShots
+import com.yehsung.aingcheck.core.stores.me.followUpDraft
+import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenScenes
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -383,6 +385,80 @@ class MeSubScreensInteractionDesktopTest {
             assertEquals(1, h.calls("/rest/v1/rpc/unblock_user"))
             onNodeWithText("민트").assertDoesNotExist()
             onNodeWithText("노을").assertExists()
+        }
+    }
+
+    // ---------------------------------------------------------------- 판 14 · B15 제보 답장 이력
+
+    /**
+     * 〔판 14 · B15〕 운영 지금 모습(이어 쓰기 꺼짐): 이력은 목록 뒤 한 번 받지만 화면은 지금과 같다 — 펼쳐도 답장 한 줄 · 이어 쓰기 칸 없음 · 못 쓰는 까닭 줄 없음.
+     */
+    @Test
+    fun switchedOffKeepsTodaysReplyAndNoComposer() = runTest {
+        val report = ScreenScenes.FB02
+        val h = signedIn { r -> if (r.path == "/rest/v1/rpc/feedback_threads") ScreenScenes.B15_THREADS_OFF else null }
+        advanceUntilIdle()
+        val store = h.meStore()
+        runComposeUiTest {
+            show { FeedbackScreen(store, h.storeScope) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertTrue(h.calls("/rest/v1/rpc/feedback_list") >= 1)
+            assertEquals(h.calls("/rest/v1/rpc/feedback_list"), h.calls("/rest/v1/rpc/feedback_threads"), "이력은 목록 한 번에 한 번")
+            assertEquals(false, store.feedbackThreads?.followUpOn, "이력을 받았어야 한다(꺼짐)")
+            onNodeWithTag(FeedbackTags.LIST).performScrollToNode(hasTestTag(FeedbackTags.row(report)))
+            onNodeWithTag(FeedbackTags.row(report)).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText("원인을 찾았고", substring = true).assertExists()
+            // 줄 태그는 눌러 접기 영역(자손을 합치는 마디) 안에 있다 — 합치지 않은 나무에서 찾는다(합친 나무에서는 늘 '없음'이라 아무것도 못 잰다).
+            onNodeWithTag(FeedbackTags.row(report), useUnmergedTree = true).assertExists()
+            onNodeWithTag(FeedbackTags.line(102), useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithTag(FeedbackTags.followUp(report), useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithTag(FeedbackTags.FOLLOW_UP_BLOCK, useUnmergedTree = true).assertDoesNotExist()
+            assertEquals(0, h.calls("/rest/v1/rpc/feedback_follow_up"))
+        }
+    }
+
+    /**
+     * 〔판 14 · B15〕 스위치가 켜지면 펼친 제보 아래 이어 쓰기 칸: 빈 칸이면 [이어 쓰기]가 잠긴다(기준선) → 쓰고 누르면 feedback_follow_up 한 번 ·
+     * 서버가 준 줄이 붙고 칸이 빈다. 줄은 오래된 것부터(운영자 · 나 · 운영자 · 방금 쓴 글).
+     */
+    @Test
+    fun switchedOnFollowUpSendsAndAppendsTheLine() = runTest {
+        val report = ScreenScenes.FB02
+        val h = signedIn { r ->
+            when (r.path) {
+                "/rest/v1/rpc/feedback_threads" -> ScreenScenes.B15_THREADS_ON
+                "/rest/v1/rpc/feedback_follow_up" ->
+                    """{"status":"ok","duplicate":false,"reopened":false,"report_status":"doing","line":{"line_id":203,"from":"reporter","body":"네 기다릴게요","created_at":"2026-09-17T02:00:00+00:00"}}"""
+                else -> null
+            }
+        }
+        advanceUntilIdle()
+        val store = h.meStore()
+        runComposeUiTest {
+            show { FeedbackScreen(store, h.storeScope) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(FeedbackTags.LIST).performScrollToNode(hasTestTag(FeedbackTags.row(report)))
+            onNodeWithTag(FeedbackTags.row(report)).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(FeedbackTags.line(201), useUnmergedTree = true).assertExists()
+            onNodeWithTag(FeedbackTags.LIST).performScrollToNode(hasTestTag(FeedbackTags.FOLLOW_UP_SEND))
+            onNodeWithTag(FeedbackTags.FOLLOW_UP_SEND).assertIsNotEnabled()
+            onNodeWithTag(FeedbackTags.FOLLOW_UP_EDITOR).performTextInput("  네 기다릴게요\n")
+            waitForIdle()
+            onNodeWithTag(FeedbackTags.FOLLOW_UP_SEND).assertIsEnabled().performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertEquals(1, h.calls("/rest/v1/rpc/feedback_follow_up"))
+            val body = h.requests.last { it.path == "/rest/v1/rpc/feedback_follow_up" }.bodyText
+            assertEquals("""{"p_report_id":"$report","p_body":"네 기다릴게요"}""", body, "앞뒤 빈칸 · 줄바꿈을 걷어 보낸다")
+            assertEquals(listOf(102L, 201L, 202L, 203L), store.feedbackThreads?.thread(report)?.lines?.map { it.id })
+            assertEquals("", store.followUpDraft(report), "보낸 뒤 칸이 빈다")
+            onNodeWithTag(FeedbackTags.line(203), useUnmergedTree = true).assertExists()
         }
     }
 }

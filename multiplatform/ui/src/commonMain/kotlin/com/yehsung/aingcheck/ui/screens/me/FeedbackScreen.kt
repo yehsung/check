@@ -3,6 +3,8 @@
 // 판정은 스토어(W2-c MeStoreFeedback — canSendFeedback · 초안은 전송 성공에서만 비운다 · 새 답장 점)와 와이어 규칙(FeedbackComposer · FeedbackText)이다.
 // 이 화면은 그리기와 펼침 상태(저장 상태 — 프로세스가 죽어도 펼친 줄이 돌아온다)만 갖는다. 본문은 사용자가 쓴 글이라 어디에도 적지 않는다.
 // 글자 수를 자르지 않는다(조합 중 한글이 깨진다 — E§8). 넘친 초안은 [보내기]가 막는다.
+// 〔판 14 · B15 · #d_M2r92tNfmYOb〕 제보 답장을 주고받는 이력: 서버 이어 쓰기 스위치가 꺼져 있으면 지금과 같다(답장 한 줄 · 입력 칸 없음).
+// 켜지면(또는 이미 이어 쓴 글이 있으면) 답장 · 내 글을 오래된 것부터 줄로 그리고, 펼친 줄 아래에 [이어 쓰기] 칸을 둔다(판정은 FeedbackThreadRules).
 package com.yehsung.aingcheck.ui.screens.me
 
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
@@ -74,6 +76,19 @@ import com.yehsung.aingcheck.core.stores.me.focusedReport
 import com.yehsung.aingcheck.core.stores.me.isUnseenReply
 import com.yehsung.aingcheck.core.stores.me.loadFeedback
 import com.yehsung.aingcheck.core.stores.me.sendFeedback
+import com.yehsung.aingcheck.core.stores.me.canSendFollowUp
+import com.yehsung.aingcheck.core.stores.me.followUpBlockLine
+import com.yehsung.aingcheck.core.stores.me.followUpBodyMax
+import com.yehsung.aingcheck.core.stores.me.followUpDraft
+import com.yehsung.aingcheck.core.stores.me.followUpNotice
+import com.yehsung.aingcheck.core.stores.me.isFollowUpComposerShown
+import com.yehsung.aingcheck.core.stores.me.sendFeedbackFollowUp
+import com.yehsung.aingcheck.core.stores.me.setFollowUpDraft
+import com.yehsung.aingcheck.core.stores.me.shownFeedbackThread
+import com.yehsung.aingcheck.core.wire.models.FeedbackLineAuthor
+import com.yehsung.aingcheck.core.wire.models.FeedbackThread
+import com.yehsung.aingcheck.core.wire.models.FeedbackThreadRules
+import com.yehsung.aingcheck.core.wire.models.FeedbackThreadText
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.FeedbackComposer
 import com.yehsung.aingcheck.core.wire.models.FeedbackKind
@@ -108,6 +123,12 @@ object FeedbackTags {
     const val SHOTS = "feedback-shots"
     const val SHOT_PICK = "feedback-shot-pick"
     const val SHOT_CHIP = "feedback-shot-chip"
+    /** 판 14 · B15 — 주고받은 줄 · 이어 쓰기 칸 · 입력 · 보내기 · 못 쓰는 까닭 한 줄. */
+    fun line(id: Long) = "feedback-line:$id"
+    fun followUp(reportID: String) = "feedback-follow-up:$reportID"
+    const val FOLLOW_UP_EDITOR = "feedback-follow-up-editor"
+    const val FOLLOW_UP_SEND = "feedback-follow-up-send"
+    const val FOLLOW_UP_BLOCK = "feedback-follow-up-block"
 }
 
 /** 내 제보 목록이 비었을 때의 카드(Swift listContent 의 세 갈래). */
@@ -139,6 +160,13 @@ object FeedbackScreenRules {
         val index = list.indexOfFirst { it.id == focusedID }
         return if (index < 0) null else index + 2
     }
+
+    /** 〔판 14 · B15〕 펼친 줄 아래 이어 쓰기 자리(칸 또는 못 쓰는 까닭 한 줄)가 있는가 — 스위치가 꺼져 있으면 없다. */
+    fun hasFollowUpFooter(store: MeStore, reportID: String): Boolean =
+        store.isFollowUpComposerShown(reportID) || store.followUpBlockLine(reportID) != null
+
+    /** 〔판 14 · B15〕 접은 줄에 보일 이력 — 마지막 줄 하나(펼치면 모두). */
+    fun visibleLines(thread: FeedbackThread, expanded: Boolean) = if (expanded) thread.lines else thread.lines.takeLast(1)
 
     /** 펼침 토글(순수 — 저장 상태는 id 목록). */
     fun toggled(expanded: List<String>, id: String): List<String> = if (id in expanded) expanded - id else expanded + id
@@ -203,6 +231,12 @@ fun FeedbackScreen(
                         isFocused = store.focusedReportID == report.id,
                         isUnseenReply = store.isUnseenReply(report),
                         shotCount = store.feedbackShotCount(report.id),
+                        thread = store.shownFeedbackThread(report.id),
+                        footer = if (report.id in expanded && FeedbackScreenRules.hasFollowUpFooter(store, report.id)) {
+                            { FollowUpFooter(store, scope, report.id) }
+                        } else {
+                            null
+                        },
                         toggle = { expanded = FeedbackScreenRules.toggled(expanded, report.id) },
                     )
                 }
@@ -267,7 +301,19 @@ private fun ComposeCard(store: MeStore, scope: CoroutineScope, onPickShots: (() 
 }
 
 @Composable
-private fun FeedbackRow(report: FeedbackReport, now: SwiftDate, isExpanded: Boolean, isFocused: Boolean, isUnseenReply: Boolean, shotCount: Int = 0, toggle: () -> Unit) {
+private fun FeedbackRow(
+    report: FeedbackReport,
+    now: SwiftDate,
+    isExpanded: Boolean,
+    isFocused: Boolean,
+    isUnseenReply: Boolean,
+    shotCount: Int = 0,
+    /** 〔판 14 · B15〕 줄 목록으로 그릴 이력(null 이면 지금처럼 답장 한 줄). */
+    thread: FeedbackThread? = null,
+    /** 〔판 14 · B15〕 펼친 줄 아래 이어 쓰기 자리 — 눌러 접기 영역 **밖**(입력 칸을 누르다 줄이 접히지 않게). */
+    footer: (@Composable () -> Unit)? = null,
+    toggle: () -> Unit,
+) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     val (ink, tint) = statusInk(colors, MeText.feedbackStatusTone(report.status))
@@ -275,54 +321,158 @@ private fun FeedbackRow(report: FeedbackReport, now: SwiftDate, isExpanded: Bool
         Modifier
             .fillMaxWidth()
             .background(colors.surface, shape)
-            .then(if (isFocused) Modifier.border(2.dp, colors.accent, shape) else Modifier)
-            .clickable(role = Role.Button, onClick = toggle)
-            .semantics { stateDescription = if (isExpanded) "눌러서 접기" else "눌러서 펼치기" }
-            .padding(AingDimens.cardPadding)
-            .testTag(FeedbackTags.row(report.id)),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .then(if (isFocused) Modifier.border(2.dp, colors.accent, shape) else Modifier),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AingChipLabel(report.status.label, tint = ink, background = tint)
-            Text(FeedbackScreenRules.headerLine(report, now), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2)
-            // 이 제보에 붙은 화면 캡처 수(판 9 — 0 이면 칩이 없다 · 크게 보기는 맥에만).
-            if (shotCount > 0) {
-                Box(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.testTag(FeedbackTags.SHOT_CHIP)) {
-                    AingIcon(sf("photo", AppIcon.Image), contentDescription = null, size = 12.dp, tint = colors.label2)
-                    Text(FeedbackShotText.chip(shotCount), style = MaterialTheme.typography.labelSmall, color = colors.label2)
-                }
-            }
-        }
-        Text(
-            // 〔판 14 · B49〕 사람 글만 — 기계가 붙인 진단 줄이 내 글처럼 보이지 않게.
-            MeFeedbackDiagnostics.userText(report.body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.label,
-            maxLines = if (isExpanded) Int.MAX_VALUE else 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        FeedbackScreenRules.versionLine(report, isExpanded)?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2)
-        }
-        report.reply?.let { reply ->
-            // 카드 안 카드(파랑 틴트 상자) 대신 왼쪽 선 하나로 답장을 가른다.
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 2.dp)) {
-                Box(Modifier.width(3.dp).fillMaxHeight().background(colors.accentLine, RoundedCornerShape(2.dp)))
-                Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AingIcon(AppIcon.ReplyFill, contentDescription = null, size = 12.dp, tint = colors.label2)
-                        Text(FeedbackText.replyBlockTitle, style = MaterialTheme.typography.labelSmall, color = colors.label2)
-                        if (isUnseenReply) AingChipLabel(MeText.feedbackReplyBadge, tint = colors.accent)
-                        Box(Modifier.weight(1f))
-                        report.adminNoteAt?.let { at ->
-                            Text(FeedbackText.ageText(at, now), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2)
-                        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = toggle)
+                .semantics { stateDescription = if (isExpanded) "눌러서 접기" else "눌러서 펼치기" }
+                .padding(AingDimens.cardPadding)
+                .testTag(FeedbackTags.row(report.id)),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AingChipLabel(report.status.label, tint = ink, background = tint)
+                Text(FeedbackScreenRules.headerLine(report, now), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2)
+                // 이 제보에 붙은 화면 캡처 수(판 9 — 0 이면 칩이 없다 · 크게 보기는 맥에만).
+                if (shotCount > 0) {
+                    Box(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.testTag(FeedbackTags.SHOT_CHIP)) {
+                        AingIcon(sf("photo", AppIcon.Image), contentDescription = null, size = 12.dp, tint = colors.label2)
+                        Text(FeedbackShotText.chip(shotCount), style = MaterialTheme.typography.labelSmall, color = colors.label2)
                     }
-                    Text(reply, style = MaterialTheme.typography.bodyMedium, color = colors.label, maxLines = if (isExpanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(
+                // 〔판 14 · B49〕 사람 글만 — 기계가 붙인 진단 줄이 내 글처럼 보이지 않게.
+                MeFeedbackDiagnostics.userText(report.body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.label,
+                maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FeedbackScreenRules.versionLine(report, isExpanded)?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2)
+            }
+            if (thread == null) {
+                report.reply?.let { reply ->
+                    ReplyLine(FeedbackText.replyBlockTitle, AppIcon.ReplyFill, colors.accentLine, isUnseenReply, report.adminNoteAt, reply, now, isExpanded)
+                }
+            } else {
+                // 〔판 14 · B15〕 주고받은 줄(오래된 것부터 · 접으면 마지막 줄만). '새 답장' 표시는 마지막 운영자 줄에.
+                val lastAdmin = thread.lines.lastOrNull { it.author == FeedbackLineAuthor.Admin }?.id
+                if (!isExpanded && thread.lines.size > 1) {
+                    Text(FeedbackThreadText.lineCount(thread.lines.size), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2)
+                }
+                for (line in FeedbackScreenRules.visibleLines(thread, isExpanded)) {
+                    val mine = line.author == FeedbackLineAuthor.Reporter
+                    ReplyLine(
+                        title = if (mine) FeedbackThreadText.mineTitle else FeedbackThreadText.adminTitle,
+                        icon = if (mine) AppIcon.PersonFill else AppIcon.ReplyFill,
+                        rule = if (mine) colors.label3 else colors.accentLine,
+                        isUnseen = !mine && isUnseenReply && line.id == lastAdmin,
+                        at = line.createdAt,
+                        text = line.body,
+                        now = now,
+                        isExpanded = isExpanded,
+                        modifier = Modifier.testTag(FeedbackTags.line(line.id)),
+                    )
                 }
             }
         }
+        footer?.let { slot ->
+            Column(
+                Modifier.fillMaxWidth().padding(start = AingDimens.cardPadding, end = AingDimens.cardPadding, bottom = AingDimens.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { slot() }
+        }
+    }
+}
+
+/** 답장 한 줄(운영자 답 · 내가 이어 쓴 글) — 카드 안 카드(파랑 틴트 상자) 대신 왼쪽 선 하나로 가른다. */
+@Composable
+private fun ReplyLine(
+    title: String,
+    icon: AppIcon,
+    rule: Color,
+    isUnseen: Boolean,
+    at: SwiftDate?,
+    text: String,
+    now: SwiftDate,
+    isExpanded: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AingTheme.colors
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 2.dp)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(rule, RoundedCornerShape(2.dp)))
+        Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AingIcon(icon, contentDescription = null, size = 12.dp, tint = colors.label2)
+                Text(title, style = MaterialTheme.typography.labelSmall, color = colors.label2)
+                if (isUnseen) AingChipLabel(MeText.feedbackReplyBadge, tint = colors.accent)
+                Box(Modifier.weight(1f))
+                at?.let {
+                    Text(FeedbackText.ageText(it, now), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2)
+                }
+            }
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.label, maxLines = if (isExpanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** 〔판 14 · B15〕 펼친 줄 아래: 못 쓰는 까닭 한 줄 또는 이어 쓰기 칸(글자 수 · 다시 열림 안내 · [이어 쓰기]). 보내기 실패면 글이 남는다. */
+@Composable
+private fun FollowUpFooter(store: MeStore, scope: CoroutineScope, reportID: String) {
+    val colors = AingTheme.colors
+    store.followUpBlockLine(reportID)?.let {
+        Text(it, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2, modifier = Modifier.testTag(FeedbackTags.FOLLOW_UP_BLOCK))
+    }
+    if (!store.isFollowUpComposerShown(reportID)) return
+    val draft = store.followUpDraft(reportID)
+    val max = store.followUpBodyMax
+    val sending = store.feedbackFollowUpSending == reportID.lowercase()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag(FeedbackTags.followUp(reportID))) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .background(colors.fill, RoundedCornerShape(AingDimens.innerRadius))
+                .padding(13.dp),
+        ) {
+            BasicTextField(
+                value = draft,
+                onValueChange = { store.setFollowUpDraft(reportID, it) },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.label),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).testTag(FeedbackTags.FOLLOW_UP_EDITOR).semantics { contentDescription = "이어 쓸 내용" },
+            )
+            if (draft.isEmpty()) Text(FeedbackThreadText.placeholder, style = MaterialTheme.typography.bodyMedium, color = colors.label3Text)
+        }
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val reopens = store.feedbackThreads?.thread(reportID)?.reopens == true
+            Text(
+                if (reopens) FeedbackThreadText.reopensHint else "",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                color = colors.label2,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                FeedbackThreadRules.counterText(draft, max),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                color = if (FeedbackThreadRules.codePoints(draft) > max) colors.pending else colors.label2,
+            )
+        }
+        store.followUpNotice(reportID)?.let { InlineNotice(it, NoticeKind.Warning) }
+        AingButton(
+            if (sending) FeedbackThreadText.sending else FeedbackThreadText.sendAction,
+            AingButtonKind.Tinted,
+            onClick = { scope.launch { store.sendFeedbackFollowUp(reportID) } },
+            enabled = store.canSendFollowUp(reportID),
+            fillsWidth = true,
+            icon = if (sending) null else AppIcon.SendFill,
+            modifier = Modifier.testTag(FeedbackTags.FOLLOW_UP_SEND),
+        )
     }
 }
 

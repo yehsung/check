@@ -159,6 +159,8 @@ object ScreenScenes {
      */
     fun me(
         rubyOverride: Long? = null, settings: Boolean = false, subScreens: Boolean = false, todayShorter: Boolean = false, statusGlyph: String? = null,
+        /** 〔판 14 · B15〕 feedback_threads 응답(null = 데모 서버에 함수 없음 → 404 · 지금처럼). [B15_THREADS_OFF] · [B15_THREADS_ON]. */
+        feedbackThreads: String? = null,
     ): MeStore {
         lateinit var store: MeStore
         runTest {
@@ -166,6 +168,7 @@ object ScreenScenes {
             h.override = { r ->
                 when {
                     r.rpcName == "register_device_fcm" -> REGISTER_OK
+                    feedbackThreads != null && r.rpcName == "feedback_threads" -> feedbackThreads
                     // 장면 폴더(_me-settings)의 공개 설정 — 이 조립은 장면 하나(me)만 고르므로 바늘로 직접 집는다.
                     r.path == "/rest/v1/profiles" && r.query.any { it.second.contains("minigame_public") } ->
                         DemoFixture("me/_me-settings/rest.profiles.get@select=minigame_public.json").read()
@@ -224,6 +227,27 @@ object ScreenScenes {
         }
         return store
     }
+
+    // ---------------------------------------------------------------- 판 14 · B15 제보 답장 이력(데모 제보 셋 fb03 · fb02 · fb01 — me/rpc.feedback_list.json)
+    const val FB02 = "d0000000-0000-4000-8000-00000000fb02"
+
+    /** 운영 지금 모습(12-08): 이어 쓰기 꺼짐 · 답장이 있던 제보마다 옮긴 운영자 줄 하나(답장 칸 그대로 · 시각 = 답 시각). */
+    const val B15_THREADS_OFF = """{"status":"ok","followup_on":false,"body_max":1000,"threads":[
+      {"report_id":"d0000000-0000-4000-8000-00000000fb03","report_status":"open","can_follow_up":false,"block":"off","reopens":false,"lines":[]},
+      {"report_id":"d0000000-0000-4000-8000-00000000fb02","report_status":"doing","can_follow_up":false,"block":"off","reopens":false,"lines":[
+        {"line_id":102,"from":"admin","body":"알려 주셔서 고마워요! 원인을 찾았고 다음 버전에서 고칠게요.","created_at":"2026-09-16T08:00:00+00:00"}]},
+      {"report_id":"d0000000-0000-4000-8000-00000000fb01","report_status":"done","can_follow_up":false,"block":"off","reopens":true,"lines":[
+        {"line_id":101,"from":"admin","body":"반영했어요.","created_at":"2026-09-02T01:00:00+00:00"}]}]}"""
+
+    /** 스위치를 켠 뒤: fb02 에 운영자 답 → 내 글 → 운영자 답(세 줄) · 이어 쓸 수 있음. fb01 은 처리 끝 — 이어 쓰면 다시 열린다. */
+    const val B15_THREADS_ON = """{"status":"ok","followup_on":true,"body_max":1000,"threads":[
+      {"report_id":"d0000000-0000-4000-8000-00000000fb03","report_status":"open","can_follow_up":true,"block":null,"reopens":false,"lines":[]},
+      {"report_id":"d0000000-0000-4000-8000-00000000fb02","report_status":"doing","can_follow_up":true,"block":null,"reopens":false,"lines":[
+        {"line_id":102,"from":"admin","body":"알려 주셔서 고마워요! 원인을 찾았고 다음 버전에서 고칠게요.","created_at":"2026-09-16T08:00:00+00:00"},
+        {"line_id":201,"from":"reporter","body":"고마워요! 다음 버전은 언제쯤 나오나요?","created_at":"2026-09-16T09:10:00+00:00"},
+        {"line_id":202,"from":"admin","body":"이번 주 안에 나와요.","created_at":"2026-09-17T01:00:00+00:00"}]},
+      {"report_id":"d0000000-0000-4000-8000-00000000fb01","report_status":"done","can_follow_up":true,"block":null,"reopens":true,"lines":[
+        {"line_id":101,"from":"admin","body":"반영했어요.","created_at":"2026-09-02T01:00:00+00:00"}]}]}"""
 
     private const val REGISTER_OK = """{"status":"ok","device_id":"dev-1","push_prefs":{"message":true,"gomoku_invite":true,"feedback_reply":false}}"""
 

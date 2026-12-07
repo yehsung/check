@@ -446,6 +446,20 @@ class MeStore(
         internal set
     internal var feedbackShotPrepareSerial = 0
 
+    // 제보 답장 이력(판 14 · B15 — MeStoreFeedbackThreads.kt). null = 이력을 모름(되돌린 서버 · 아직 안 받음) → 지금처럼 답장 한 줄.
+    /** 내 제보들의 주고받은 줄 · 이어 쓰기 스위치(목록 뒤 feedback_threads 한 번). */
+    var feedbackThreads by mutableStateOf<com.yehsung.aingcheck.core.wire.models.FeedbackThreads?>(null)
+        internal set
+    /** 제보 id(소문자)별 이어 쓰기 초안. */
+    var feedbackFollowUpDrafts by mutableStateOf<Map<String, String>>(emptyMap())
+        internal set
+    /** 이어 쓰기를 보내는 중인 제보 id(소문자). */
+    var feedbackFollowUpSending by mutableStateOf<String?>(null)
+        internal set
+    /** 제보 id(소문자)별 이어 쓰기 안내(보내기 실패 등). */
+    var feedbackFollowUpNotices by mutableStateOf<Map<String, String>>(emptyMap())
+        internal set
+
     /** 딥링크·알림이 가리킨 제보 — 목록에서 펼치고 강조한다. */
     var focusedReportID by mutableStateOf<String?>(null)
         internal set
@@ -658,6 +672,10 @@ class MeStore(
         feedbackShotDoorClosed = false
         feedbackShotsByReport = emptyMap()
         feedbackShotPrepareSerial += 1
+        feedbackThreads = null
+        feedbackFollowUpDrafts = emptyMap()
+        feedbackFollowUpSending = null
+        feedbackFollowUpNotices = emptyMap()
         feedbackState.reset()
         feedbackReplyLatestAt = null
         feedbackReplySeenAt = null

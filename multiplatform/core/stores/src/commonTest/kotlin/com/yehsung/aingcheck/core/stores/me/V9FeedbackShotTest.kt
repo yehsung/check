@@ -94,6 +94,8 @@ class V9FeedbackShotTest {
                 r.rpcName == "submit_feedback" -> MeReply.Json("\"$reportID\"")
                 r.rpcName == "feedback_attach_shot" -> MeReply.Json("""{"status":"ok","attachment_id":"a1","duplicate":false}""")
                 r.rpcName == "feedback_list" -> MeReply.Json("""[{"id":"$reportID","user_id":"user-1","kind":"bug","body":"글","status":"open","created_at":"2026-09-17T01:00:00Z"}]""")
+                // 판 14 · B15 — 목록 뒤 답장 이력 한 번(운영 지금 모습: 이어 쓰기 꺼짐).
+                r.rpcName == "feedback_threads" -> MeReply.Json("""{"status":"ok","followup_on":false,"body_max":1000,"threads":[]}""")
                 r.rpcName == "feedback_reply_latest" -> MeReply.Json("null")
                 r.rpcName == "feedback_shots" -> MeReply.Json("""[{"report_id":"$reportID","attachment_id":"a1","path":"user-1/$reportID/x.jpg","width":40,"height":30,"created_epoch_ms":1}]""")
                 r.method == "POST" && r.path.startsWith(shotPrefix) -> MeReply.Json("""{"Key":"ok"}""")

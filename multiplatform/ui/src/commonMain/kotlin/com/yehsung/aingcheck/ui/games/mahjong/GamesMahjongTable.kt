@@ -109,6 +109,7 @@ import com.yehsung.aingcheck.core.stores.mahjong.start
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
 import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
+import com.yehsung.aingcheck.ui.games.minigame.kit.PersonAvatar
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.PortraitSubject
 import com.yehsung.aingcheck.ui.games.minigame.kit.TNUM
@@ -323,6 +324,16 @@ private fun SmallButton(title: String, tint: Color, modifier: Modifier, onClick:
 
 // MARK: - 자리 카드
 
+/**
+ * 판 도중 계정을 지운 사람 자리(서버: user 없음 · deleted 참 — 셋이 판을 계속한다)의 얼굴 = 옛 꼴 그대로 '탈' 이니셜.
+ * 세 기기 공통 판정 J3(판 13 얼굴 규칙 검토 12-06 꼭-1) — 탈퇴한 사람은 캐릭터가 없으니 아잉을 세우지 않는다.
+ * 게임 kit 아바타라 읽는 말이 없다(카드가 '탈퇴' 이름을 읽는다) · 흐림은 카드 alpha 0.55 가 한다 · 색 씨앗 "seat-N" 은 커밋 76214d25 전과 같다.
+ */
+@Composable
+private fun MahjongDeletedSeatFace(name: String, seatNo: Int, size: Dp) {
+    PersonAvatar(name, "seat-$seatNo", size, url = null, characterHint = null)
+}
+
 @Composable
 private fun SeatCard(
     mahjong: MahjongStore, payload: MahjongStatePayload, seat: MahjongStateSeat, mine: Boolean, compact: Boolean = false,
@@ -337,10 +348,13 @@ private fun SeatCard(
     }
     val character = if (mine) myCharacter ?: seat.user?.character else seat.user?.character
     // 탁자 위 선수 = 캐릭터(대표 12-06 #d_ZyQZSTg31DEm · 판정 J4 무표정 · 링 없음 — 내 자리는 ClockRing 이 따로 둘러싼다).
-    // 남은 표 → 줄 값 → 아잉([boardSeatCharacter]), 연습 봇은 줄 값이 로봇이라 로봇.
+    // 남은 표 → 줄 값 → 아잉([boardSeatCharacter]), 연습 봇은 줄 값이 로봇이라 로봇. 판 도중 탈퇴한 자리만 옛 꼴 이니셜([MahjongDeletedSeatFace]).
     val face: @Composable (Dp) -> Unit = { size ->
-        if (mine) BoardPortrait(character, CharacterMood.Plain, size, stoneIsBlack = null)
-        else BoardPortrait(character, CharacterMood.Plain, size, stoneIsBlack = null, userID = seat.user?.userId, subject = PortraitSubject.OPPONENT)
+        when {
+            seat.deleted == true -> MahjongDeletedSeatFace(name, seat.seatNo, size)
+            mine -> BoardPortrait(character, CharacterMood.Plain, size, stoneIsBlack = null)
+            else -> BoardPortrait(character, CharacterMood.Plain, size, stoneIsBlack = null, userID = seat.user?.userId, subject = PortraitSubject.OPPONENT)
+        }
     }
     val shape = RoundedCornerShape(10.dp)
     Box(

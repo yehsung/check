@@ -242,6 +242,7 @@ struct V04xxHillDuelRenderTests {
 
         let clock = HDSClock()
         let store = hrMake("lobby", clock: clock)
+        store.doorOpen = true
         store.lobby = lobby
         let withInvite = try hrBitmap(HillDuelPanel(store: store, clipsListInsteadOfScroll: true), "lobby")
         hrSave(withInvite, "02-invite-lobby")

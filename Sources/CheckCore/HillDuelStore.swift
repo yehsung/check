@@ -213,7 +213,16 @@ package final class HillDuelStore {
     @ObservationIgnored package internal(set) var gasHeld = false
     @ObservationIgnored package internal(set) var brakeHeld = false
     @ObservationIgnored var loopTask: Task<Void, Never>?
-    @ObservationIgnored var reportInFlight = false
+    @ObservationIgnored package internal(set) var reportInFlight = false
+    /// 나가 있는 보고를 낸 단조 시각 — `reportStallSeconds` 넘게 답이 없으면 버리고 새로 낸다(길건너 · 테트리스 꼴).
+    @ObservationIgnored var reportSentUptime: TimeInterval?
+    /// 보고 표 — 버린 보고 · 접은 판 보고의 늦은 답이 지금 나가 있는 보고의 자리를 풀지 못하게.
+    @ObservationIgnored var reportTicket = 0
+    /// 나가 있는 보고가 준비(첫 보고)인가 — 버리면 준비를 다시 낸다.
+    @ObservationIgnored var reportInFlightIsReady = false
+    /// 판 루프가 낸 state 조회의 단조 시각 · 표(조회가 멎어도 1초마다 쌓이지 않게 — 멎은 지 3초가 지나면 새로 낸다).
+    @ObservationIgnored var statePollSentUptime: TimeInterval?
+    @ObservationIgnored var statePollTicket = 0
     @ObservationIgnored var readySent = false
     @ObservationIgnored package internal(set) var lastSentSeq = 0
     @ObservationIgnored package internal(set) var lastReportUptime: TimeInterval = -.infinity
@@ -262,7 +271,10 @@ package final class HillDuelStore {
     package var myUserID: String? { host?.session?.userID.lowercased() }
 
     /// 받은 신청(창 로비 · 메뉴바 점 · 팝오버 배너 · 말풍선 · 사이드바 점이 모두 이것 하나). 지금 내 판 · 차단한 사람은 뺀다.
+    /// **문이 닫혀 있으면 비어 있다**(⑥) — 사이드바 입구가 숨는데 팝오버 배너 · 메뉴바 점 · 말풍선만 남는 길(문이 판 중에 닫힘 ·
+    /// `unsupported_client` · 서버 함수 없음 뒤 남은 옛 로비)을 한 곳에서 막는다.
     package var visibleInvites: [HillDuelInviteRow] {
+        guard doorOpen else { return [] }
         let current = match?.id.lowercased()
         return (lobby?.me?.incoming ?? []).filter { row in
             if let current, row.matchId.lowercased() == current { return false }
@@ -704,6 +716,9 @@ package final class HillDuelStore {
             releasePedals()
             if previous?.isFinished != true, finishedSeen.insert(id).inserted, state.endReason != .void { onMatchFinished?() }
         } else {
+            // 계약 §7 "`state.frames` 가 있을 때만 연다 · null 이 되면 닫는다"(되돌리기 1단계 — 서버 방송 스위치 끔). 열린 채널을
+            // 그대로 두면 이미 붙은 채널로 프레임이 계속 오가 3초 박자가 남는다(서버는 보고만 본다).
+            if next.frameTopic == nil, frameTopicOpen != nil { closeFrames() }
             openFramesIfNeeded()
             ensureLoop()
         }
@@ -747,6 +762,16 @@ package final class HillDuelStore {
         ghost = HillDuelGhost()
         startUptime = nil
         fedUnits = 0
+        // 앞 판에서 밟힌 채 남은 페달이 다음 판 엔진으로 옮겨 가지 않게(새 엔진은 `setControls(gas: gasHeld, …)` 로 태어난다).
+        gasHeld = false
+        brakeHeld = false
+        // 나가 있던 보고 · 조회는 앞 판 것이다 — 표를 넘겨 늦은 답이 새 판의 자리를 풀지 못하게 하고, 새 판 준비는 바로 낼 수 있게.
+        reportTicket &+= 1
+        reportInFlight = false
+        reportSentUptime = nil
+        reportInFlightIsReady = false
+        statePollTicket &+= 1
+        statePollSentUptime = nil
         readySent = false
         lastSentSeq = 0
         lastReportUptime = -.infinity

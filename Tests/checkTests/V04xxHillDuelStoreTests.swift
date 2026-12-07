@@ -64,6 +64,18 @@ private final class HDSBook: @unchecked Sendable {
     }
 }
 
+/// 방송 채널 엿보개 — 연 토픽 · 닫은 수만 센다(소켓 없음).
+@MainActor
+private final class HDSSpyChannel: HillDuelFrameChannel {
+    var onEvent: ((HillDuelFrameChannelEvent) -> Void)?
+    private(set) var connects: [String] = []
+    private(set) var disconnects = 0
+    func connect(url: URL, apiKey: String, accessToken: String, topic: String) { connects.append(topic) }
+    func send(event: String, payload: [String: Any]) {}
+    func pushAccessToken(_ token: String) {}
+    func disconnect() { disconnects += 1 }
+}
+
 /// 스텁 서버 + 스토어. `replies(rpc, 본문, 몇 번째)` 가 nil 이면 `[]`(200).
 @MainActor
 private func hdsMake(_ label: String, clock: HDSClock, build: Int? = 500,
@@ -333,6 +345,7 @@ struct V04xxHillDuelStoreTests {
     func incomingInvitesSurface() async throws {
         let clock = HDSClock()
         let (store, _, _) = hdsMake("incoming", clock: clock) { _, _, _ in nil }
+        store.doorOpen = true
         var arrived: [String] = []
         store.onInviteArrived = { arrived.append($0.matchId) }
         let inviteID = "bbbbbbbb-0000-4000-8000-0000000000bb"
@@ -345,6 +358,13 @@ struct V04xxHillDuelStoreTests {
         #expect(!store.hasIncomingInvite, "차단한 사람의 신청은 표면에서 빠진다")
         store.hiddenPeerIDs = []
         #expect(store.hasIncomingInvite)
+        // 문이 닫히면(판 중 문 닫힘 · unsupported_client · 서버 함수 없음) 남은 옛 로비의 신청도 모든 표면에서 빠진다 — 사이드바 입구와
+        // 같은 문 하나. 없으면: 입구는 숨었는데 팝오버 배너 · 메뉴바 점 · 말풍선이 남아 수락하면 '업데이트해 주세요' 만 돌아온다.
+        store.doorOpen = false
+        #expect(!store.hasIncomingInvite && store.visibleInvites.isEmpty && store.lobby?.me?.incoming?.count == 1,
+                "문이 닫혔는데 받은 신청이 표면에 남았다")
+        store.doorOpen = true
+        #expect(store.hasIncomingInvite, "★ 기준선: 같은 로비 · 문 열림이면 선다")
         clock.advance(61)
         store.pruneExpiredInvites()
         #expect(!store.hasIncomingInvite, "만료된 신청은 걷힌다")
@@ -495,6 +515,8 @@ struct V04xxHillDuelStoreTests {
         while t < 40, endedAt == nil || t < (endedAt ?? 0) + 3 {
             store.tick()
             await hdsWait("보고 왕복") { !store.reportInFlight }
+            // 앱 루프는 걸음마다 0.02초 쉬어 조회가 돌아온다 — 시험 걸음도 루프가 낸 조회가 돌아올 때까지 기다린다.
+            await hdsWait("조회 왕복") { store.statePollSentUptime == nil }
             if endedAt == nil, store.game?.endReason != nil {
                 endedAt = t
                 endDist = store.game?.score
@@ -526,6 +548,159 @@ struct V04xxHillDuelStoreTests {
             let polls = GomokuStubProtocol.count(host: host, rpc: "hill_duel_state")
             #expect((2...4).contains(polls), "굳은 뒤 3초에 state 조회가 \(polls)번 — 1초마다 한 번이어야 한다")
         }
+    }
+
+    /// 없으면: 상대 보고와 같은 순간에 낸 결승 · 끝 보고는 서버가 판을 못 닫고 `active` 로 돌려준다(12-06 경합 실측 12판 중 6~11판) —
+    /// 초인종만 기다리면 결과가 매분 백스톱(최대 약 1분)까지 늦는다. 거꾸로 닫힌 뒤에도 계속 물으면 서버를 두드린다.
+    @Test("계약 §6-5: 끝 보고가 active 로 돌아오면 finished 가 될 때까지 1초마다 state — 닫히면 멈춘다", arguments: ["goal", "time"])
+    func overlappedEndKeepsAskingUntilFinished(kind: String) async throws {
+        let clock = HDSClock()
+        let start = clock.wallMs
+        let goalM = kind == "goal" ? 25 : 1_000
+        let limitS = kind == "time" ? 6 : 180
+        // 다섯째 state 에서야 닫힌다 — 그 앞 넷은 겹쳐서 못 닫힌 active(결승은 적혔다).
+        let closeAt = 4
+        let book = HDSBook()
+        let (store, host, _) = hdsMake("overlap-\(kind)", clock: clock) { rpc, body, index in
+            switch rpc {
+            case "hill_duel_report":
+                book.note(seq: hdsInt(body, "p_seq") ?? 0, dist: hdsInt(body, "p_dist_m") ?? 0, out: false, goal: goalM)
+            case "hill_duel_state":
+                break
+            default:
+                return nil
+            }
+            let s = book.snapshot()
+            let closed = rpc == "hill_duel_state" && index >= closeAt
+            return hdsOK(hdwAction(state: hdwStateJSON(
+                status: closed ? "finished" : "active", nowMs: start, startMs: start, meSeq: s.seq, meDist: s.dist,
+                meGoalMs: s.goal ? start + 1 : nil, result: closed ? "challenger_win" : nil, winner: closed ? hdwMe : nil,
+                reason: closed ? kind : nil, finalMe: closed ? s.dist : nil, finalOp: closed ? 0 : nil, frames: !closed,
+                goalM: goalM, limitS: limitS)))
+        }
+        hdsSetWindow(store, .visible)
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: start, startMs: start, goalM: goalM, limitS: limitS)))
+        store.pedal(gas: true, down: true)
+        var endedAt: Double?
+        var finishedAt: Double?
+        var reportsAfterEndReport: Int?
+        var t = 0.0
+        while t < 40, finishedAt == nil || t < (finishedAt ?? 0) + 3 {
+            store.tick()
+            await hdsWait("보고 왕복") { !store.reportInFlight }
+            await hdsWait("조회 왕복") { store.statePollSentUptime == nil }
+            if endedAt == nil, store.game?.endReason != nil { endedAt = t }
+            if let e = endedAt, reportsAfterEndReport == nil, t >= e + 0.5 {
+                reportsAfterEndReport = GomokuStubProtocol.count(host: host, rpc: "hill_duel_report")
+            }
+            if finishedAt == nil, store.match?.isFinished == true { finishedAt = t }
+            clock.advance(0.05)
+            t += 0.05
+        }
+        let ended = try #require(endedAt, "엔진이 끝나지 않았다")
+        let finished = try #require(finishedAt, "판이 끝나지 않았다 — active 를 받고 묻기를 멈췄다")
+        #expect(store.game?.endReason == (kind == "goal" ? .goal : .timeUp))
+        #expect(store.match?.outcome == .win && store.match?.endReason == (kind == "goal" ? .goal : .time))
+        // 다섯 번(넷은 active · 다섯째 finished) — 닫힌 뒤 3초 동안은 한 번도 더 묻지 않았다.
+        #expect(GomokuStubProtocol.count(host: host, rpc: "hill_duel_state") == closeAt + 1,
+                "state \(GomokuStubProtocol.count(host: host, rpc: "hill_duel_state"))번 — 닫힌 뒤에도 물었거나 덜 물었다")
+        // 1~2초마다: 넷 사이(첫 조회는 끝 직후) → 끝에서 4~8초 안에 닫힌다. 걸음마다(0.05초) 물었다면 0.3초 안에 닫혔다.
+        #expect((3.5...8.5).contains(finished - ended), "끝 뒤 \(finished - ended)초에 닫혔다 — 1~2초마다가 아니다")
+        // 끝 보고가 적힌 뒤로는 보고를 더 내지 않는다(묻기만) — 끝 보고 0.5초 뒤의 수와 마지막 수가 같다.
+        let settled = try #require(reportsAfterEndReport)
+        #expect(GomokuStubProtocol.count(host: host, rpc: "hill_duel_report") == settled, "끝 보고가 적힌 뒤에도 보고를 냈다")
+    }
+
+    /// 없으면: 멎은 보고 하나(망 바뀜 · 반쯤 열린 연결 — 요청 한도 15초 · 전체 30초)가 그동안 모든 보고를 막아 서버가 15초 침묵 패를
+    /// 낸다(길건너 · 테트리스는 3초에 놓는다). 놓을 때 표를 안 바꾸면, 늦게 온 옛 답이 지금 나가 있는 새 보고의 자리를 풀어 겹쳐 보낸다.
+    @Test("멎은 보고는 3초 뒤 놓고 새로 낸다 — 2.9초엔 기다린다 · 늦게 온 옛 답은 나가 있는 보고의 자리를 풀지 않는다")
+    func stalledReportIsAbandonedAfterThreeSeconds() async throws {
+        let clock = HDSClock()
+        let start = clock.wallMs - 10_000
+        let (store, host, _) = hdsMake("stall", clock: clock) { rpc, body, index in
+            guard rpc == "hill_duel_report" else { return nil }
+            let reply = hdwAction(state: hdwStateJSON(nowMs: 1_800_000_000_000, startMs: start, meSeq: hdsInt(body, "p_seq") ?? 0))
+            // 첫 보고는 실제 1.2초 멎는다(가상 시계로는 그 사이 3초 넘게 흐른다) · 둘째는 곧바로 · 셋째는 2.5초 걸린다.
+            return hdsOK(reply, delay: index == 0 ? 1.2 : (index == 2 ? 2.5 : 0))
+        }
+        hdsSetWindow(store, .visible)
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: 5)))
+        let firstSent = Date()
+        store.tick()
+        await hdsWait("첫 보고 나감") { GomokuStubProtocol.count(host: host, rpc: "hill_duel_report") == 1 }
+        #expect(store.reportInFlight)
+        clock.advance(2.9)
+        store.tick()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(GomokuStubProtocol.count(host: host, rpc: "hill_duel_report") == 1 && store.reportInFlight,
+                "★ 기준선: 3초 전엔 나가 있는 보고를 기다린다")
+        clock.advance(0.2)
+        store.tick()
+        await hdsWait("멎은 보고를 놓고 새 보고") { GomokuStubProtocol.count(host: host, rpc: "hill_duel_report") == 2 }
+        await hdsWait("새 보고 왕복") { !store.reportInFlight }
+        #expect(store.match?.mySeq == 7 && !store.connectionTrouble, "멎음 한 번은 연결 문제로 띄우지 않는다")
+        // 셋째 보고(2.5초 걸림)를 낸 채로 첫 보고의 늦은 답(1.2초)이 닿게 둔다.
+        clock.advance(1.1)
+        store.tick()
+        await hdsWait("셋째 보고 나감") { GomokuStubProtocol.count(host: host, rpc: "hill_duel_report") == 3 }
+        let lateArrives = 1.45 - Date().timeIntervalSince(firstSent)
+        if lateArrives > 0 { try await Task.sleep(for: .seconds(lateArrives)) }
+        #expect(store.reportInFlight, "늦게 온 첫 보고의 답이 셋째 보고의 자리를 풀었다")
+        let seqs = GomokuStubProtocol.calls(host: host, rpc: "hill_duel_report").compactMap { hdsInt($0.body, "p_seq") }
+        #expect(seqs == [6, 7, 8], "놓은 뒤 새 보고는 다음 seq — \(seqs)")
+        await hdsWait("셋째 보고 왕복", timeout: 4) { !store.reportInFlight }
+        #expect(store.match?.mySeq == 8)
+    }
+
+    /// 없으면: 되돌리기 1단계(서버 방송 스위치 끔 → `state.frames` null)에도 이미 붙은 채널이 남아 프레임이 오가고 보고가 3초 박자로 남는다.
+    @Test("계약 §7: state.frames 가 null 이 되면 방송을 닫고 · 다시 오면 연다(기준선: 켜진 채 온 state 는 그대로)")
+    func framesNullClosesTheChannel() throws {
+        let clock = HDSClock()
+        let spy = HDSSpyChannel()
+        let (store, _, _) = hdsMake("frames-null", clock: clock) { _, _, _ in nil }
+        store.makeFrameChannel = { spy }
+        let start = clock.wallMs - 5_000
+        func state(seq: Int, frames: Bool) throws -> HillDuelStatePayload {
+            try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: seq, frames: frames))
+        }
+        store.applyState(try state(seq: 3, frames: true))
+        #expect(spy.connects == ["hill_duel:\(hdwMatch)"])
+        store.receiveFrameEvent(.transport(.joined))
+        store.receiveFrameEvent(.frame(HillDuelFrame(seq: 1, tick: 600, xCentimeters: 6_000, yCentimeters: 0, angle4096: 0,
+                                                     distance: 61, status: .running)))
+        #expect(store.broadcastHealthy(at: clock.up))
+        store.applyState(try state(seq: 4, frames: true))
+        #expect(spy.disconnects == 0 && store.framesJoined && spy.connects.count == 1, "★ 기준선: 켜진 채면 그대로 둔다")
+        store.applyState(try state(seq: 5, frames: false))
+        #expect(spy.disconnects == 1 && store.frameTopicOpen == nil && !store.framesJoined, "방송이 꺼졌는데 채널이 남았다")
+        #expect(!store.broadcastHealthy(at: clock.up), "방송이 닫혔으니 보고는 1초 박자로 돌아간다")
+        store.applyState(try state(seq: 6, frames: true))
+        #expect(spy.connects.count == 2, "방송이 다시 켜지면 다시 연다")
+    }
+
+    /// 없으면: 같은 계정의 다른 기기가 두는 판을 보는 창은 보고 응답이 없어, 초인종이 끊기면 판이 끝나도 '다른 기기에서 하고 있어요' 에 멈춘다.
+    @Test("다른 기기 판을 보는 창: 보고 없이 2초마다 state 만 — 창이 닫혀 있으면 묻지 않는다", arguments: [true, false])
+    func otherDeviceWatcherPolls(visible: Bool) async throws {
+        let clock = HDSClock()
+        let (store, host, _) = hdsMake("watch-\(visible)", clock: clock) { rpc, _, _ in
+            rpc == "hill_duel_state"
+                ? hdsOK(hdwAction(state: hdwStateJSON(nowMs: 1_800_000_000_000, startMs: 1_799_999_998_000, myDevice: "other")))
+                : nil
+        }
+        hdsSetWindow(store, visible ? .visible : .closed)
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(startMs: clock.wallMs - 2_000, myDevice: "other")))
+        for _ in 0..<100 {   // 5초
+            store.tick()
+            await hdsWait("조회 왕복") { store.statePollSentUptime == nil }
+            clock.advance(0.05)
+        }
+        let polls = GomokuStubProtocol.count(host: host, rpc: "hill_duel_state")
+        if visible {
+            #expect((2...3).contains(polls), "보는 창은 2초마다 — 5초에 \(polls)번")
+        } else {
+            #expect(polls == 0, "★ 기준선: 창이 닫혀 있으면 묻지 않는다(초인종 몫) — \(polls)번")
+        }
+        #expect(GomokuStubProtocol.count(host: host, rpc: "hill_duel_report") == 0 && store.game == nil, "다른 기기 판은 쓰기 0")
     }
 
     /// 없으면: 끝난 판 · 늦은 seq 응답이 화면을 되돌려(결과 카드가 판 화면으로 돌아감) 보고가 다시 나간다.

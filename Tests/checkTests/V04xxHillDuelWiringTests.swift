@@ -93,6 +93,7 @@ struct V04xxHillDuelWiringTests {
         #expect(hwCount("hillDuel.reset()", in: owner) == 2, "로그아웃 · 계정 전환 두 길에서 모두 내려야 한다")
         // 결과: 실제 소유자에서 로그아웃 길이 판 · 신청을 비운다.
         let store = hwStore("v04xx-hill-duel-owner")
+        store.hillDuel.doorOpen = true
         store.hillDuel.lobby = try hwLobbyWithInvite()
         #expect(store.hillDuel.hasIncomingInvite)
         store.hillDuel.reset()
@@ -119,6 +120,9 @@ struct V04xxHillDuelWiringTests {
         }
         #expect(label().dotReasons.isEmpty, "기준선: 신청이 없으면 점이 없다")
         store.hillDuel.lobby = try hwLobbyWithInvite()
+        // 서버 문이 닫혀 있으면(사이드바 입구가 숨은 동안) 남은 로비의 신청에도 점이 서지 않는다 — 입구와 같은 문 하나.
+        #expect(label().dotReasons.isEmpty, "문이 닫혔는데 메뉴바 점이 섰다")
+        store.hillDuel.doorOpen = true
         #expect(label().dotReasons == MenuBarDotReasons(hillDuelInvite: true))
         #expect(label().dotReasons.accessibilityDescription == HillDuelNoticeText.dotReason)
         // 차단한 사람의 신청은 점을 내린다(소유자의 차단 거울 → 스토어).

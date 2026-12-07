@@ -426,6 +426,8 @@ struct V04xxHillDuelRoundTripTests {
         await storeA.refreshDoor(force: true)
         await storeA.challenge(userID: b)
         storeB.isWindowVisible = true
+        // 앱에서 B 의 창은 문을 읽은 뒤에 로비를 읽는다(`windowDidShow` → refreshDoor → refreshAll) — 문이 닫힌 앱엔 받은 신청이 안 선다.
+        await storeB.refreshDoor(force: true)
         await storeB.loadLobby(users: true)
         let invite = try #require(storeB.visibleInvites.first)
         await storeB.respond(matchID: invite.matchId, accept: true)

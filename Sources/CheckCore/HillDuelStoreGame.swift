@@ -6,7 +6,8 @@ import Foundation
 //    화면이 매 프레임 `catchUpEngine` 을 부르고, 창이 닫혀 있어도 판 루프가 부른다(닫기 ≠ 기권 — 손 뗀 차가 서서 시간이 흐른다).
 //  · 보고: 준비(첫 보고 seq 1 · 0 m, 창이 보일 때만) → 달리는 동안 방송이 붙어 있으면 3초 · 아니면 1초마다(15초 침묵 = 패 —
 //    거리가 안 늘어도 보낸다) → 결승 · 연료 끝은 곧바로(연료 끝은 `p_out`) · 3분이 되면 마지막 거리를 곧바로. 결승 · 연료 끝이
-//    서버에 굳으면 더 보내지 않고 끝날 때까지 1초마다 state.
+//    서버에 굳으면 더 보내지 않고 끝날 때까지 1초마다 state(계약 §6-5). 나가 있는 보고가 3초 넘게 답이 없으면 버리고 새로 낸다.
+//    다른 기기가 두는 판은 쓰기 0 — 창이 보이면 2초마다 state 만.
 //  · 방송: 200ms마다 한 장(표시 전용). 끊기면 1초 뒤 다시 · 세 번까지. 승패는 보고만.
 
 extension HillDuelStore {
@@ -16,6 +17,12 @@ extension HillDuelStore {
     package nonisolated static let maxCatchUpUnitsPerCall = 2 * HillGame.stepsPerSecond * HillGame.unitsPerStep
     /// 보고 하한(서버 250ms) — 끝 보고를 이보다 촘촘히 보내지 않는다.
     package nonisolated static let reportFloorSeconds: TimeInterval = 0.25
+    /// 나가 있는 보고가 이만큼(단조 초) 답이 없으면 버리고 새로 낸다(길건너 `CrossyDuelSession.reportStallSeconds` · 테트리스와 같은 3초).
+    /// 버리지 않으면 멎은 요청 하나(망 바뀜 · 반쯤 열린 연결 — 요청 시간 한도 15초 · 전체 30초)가 그동안 모든 보고를 막아
+    /// 서버가 15초 침묵 패(disconnect)를 낸다. 버린 요청은 끊지 않는다 — 늦게 닿으면 서버가 늦은 seq 로 거른다.
+    package nonisolated static let reportStallSeconds: TimeInterval = 3
+    /// 다른 기기가 두는 판을 보는 창의 state 조회 간격(초) — 보고가 없는 쪽이라 초인종이 끊겨도 판 끝을 보게.
+    package nonisolated static let watchPollSeconds: TimeInterval = 2
 
     // MARK: 화면 한 장
 
@@ -133,24 +140,29 @@ extension HillDuelStore {
 
     /// 판 루프 한 걸음(시험이 직접 부른다).
     package func tick() {
-        guard let match, !match.isFinished, !match.otherDevice else { return }
+        guard let match, !match.isFinished else { return }
         let now = uptime()
+        if match.otherDevice {
+            // 구경만(쓰기 0 — 페달 · 준비 · 보고 없음). 창이 보이면 2초마다 state — 이 기기는 보고 응답이 없어서, 초인종이 끊기면
+            // 판이 끝나도 '다른 기기에서 하고 있어요' 에 멈춰 있었다.
+            if isWindowVisible, !isWindowOccluded, now - lastFinalPollUptime >= Self.watchPollSeconds { pollStateFromLoop(at: now) }
+            return
+        }
+        abandonStalledReportIfNeeded(at: now)
         if !match.meReady {
             // 준비 = 창이 보일 때 첫 보고(seq 1 · 0 m) — 받은 사람이 창을 열지 않고 수락만 한 판이 저 혼자 시작되지 않게.
             if !readySent, isWindowVisible, !reportInFlight {
                 readySent = true
                 sendReport(dist: 0, out: false)
             } else if now - lastFinalPollUptime >= 2 {
-                lastFinalPollUptime = now
-                Task { await refreshState() }
+                pollStateFromLoop(at: now)
             }
             return
         }
         guard let startUptime, game != nil else {
             // 상대 준비 · 시작 시각을 기다린다 — 초인종이 끊긴 기기도 시작을 놓치지 않게 1초마다 조회.
             if now - lastFinalPollUptime >= 1 {
-                lastFinalPollUptime = now
-                Task { await refreshState() }
+                pollStateFromLoop(at: now)
             }
             return
         }
@@ -177,17 +189,18 @@ extension HillDuelStore {
         let pollDue = now - lastFinalPollUptime >= 1
         switch game.endReason {
         case .goal?, .outOfCoffee?:
-            // 결승 · 연료 끝 — 서버에 굳을 때까지 곧바로(첫 번은 하한 250ms, 다시 보내기는 1초) · 굳으면 끝날 때까지 state.
+            // 결승 · 연료 끝 — 서버에 굳을 때까지 곧바로(첫 번은 하한 250ms, 다시 보내기는 1초) · 굳으면 끝날 때까지 1초마다 state
+            // (계약 §6-5: 보고가 상대 보고와 같은 순간이면 서버가 판을 못 닫고 `active` 로 돌려준다 — 다음 호출이 닫는다. 초인종만 기다리지 않는다).
             let frozen = match.myServerGoal || match.myServerOut
             if !frozen, since >= (endReportSent ? Double(match.reportMs) / 1000 : Self.reportFloorSeconds) {
                 endReportSent = true
                 sendReport(dist: dist, out: game.endReason == .outOfCoffee)
             } else if frozen, pollDue {
-                lastFinalPollUptime = now
-                Task { await refreshState() }
+                pollStateFromLoop(at: now)
             }
         case .timeUp?, .crashed?, .courseEnd?, .quit?:
-            // 3분 — 마지막 거리를 곧바로 한 번(끝 + 3초 안), 서버가 덜 적었으면 1초마다 다시. 그 뒤로는 state.
+            // 3분 — 마지막 거리를 곧바로 한 번(끝 + 3초 안), 서버가 덜 적었으면 1초마다 다시. 그 뒤로는 1초마다 state
+            // (계약 §6-5: `grace_end_ms` 가 지나면 finished 가 될 때까지 부른다).
             let graceEnd = startUptime + Double(match.limitS) + 3
             if !endReportSent, since >= Self.reportFloorSeconds {
                 endReportSent = true
@@ -195,8 +208,7 @@ extension HillDuelStore {
             } else if endReportSent, dist > match.myServerDist, now < graceEnd, since >= Double(match.reportMs) / 1000 {
                 sendReport(dist: dist, out: false)
             } else if pollDue {
-                lastFinalPollUptime = now
-                Task { await refreshState() }
+                pollStateFromLoop(at: now)
             }
         case nil:
             // 달리는 중 — 거리가 안 늘어도 보낸다(15초 침묵 = 패). 방송이 **살아 있으면** 3초, 아니면 1초(계약 §7 끝 줄 "방송이 1초 넘게
@@ -207,10 +219,38 @@ extension HillDuelStore {
                 sendReport(dist: dist, out: false)
             } else if now > startUptime + Double(match.limitS) + 1, pollDue {
                 // 엔진은 아직인데 서버 끝이 지났다(시계 어긋남) — 결과를 묻는다.
-                lastFinalPollUptime = now
-                Task { await refreshState() }
+                pollStateFromLoop(at: now)
             }
         }
+    }
+
+    /// 판 루프의 state 조회 — 박자(`lastFinalPollUptime`)를 찍고, 앞 조회가 아직 나가 있으면(멎은 지 3초 전) 새로 내지 않는다
+    /// (망이 멎으면 1초마다 조회가 쌓여 수십 개가 한꺼번에 돌아오던 길). 판정은 응답의 state 만 따른다.
+    func pollStateFromLoop(at now: TimeInterval) {
+        lastFinalPollUptime = now
+        if let sent = statePollSentUptime, now - sent < Self.reportStallSeconds { return }
+        statePollTicket &+= 1
+        let ticket = statePollTicket
+        statePollSentUptime = now
+        Task { [weak self] in
+            await self?.refreshState()
+            guard let self, ticket == self.statePollTicket else { return }
+            self.statePollSentUptime = nil
+        }
+    }
+
+    /// 나가 있는 보고가 `reportStallSeconds` 넘게 답이 없으면 놓는다(요청은 끊지 않는다 — 그 늦은 답은 표가 바뀌어 버려진다).
+    /// 실패 한 번으로 센다. 준비였으면 준비를 다시, 끝 보고였으면 다음 걸음이 같은 끝 보고를 다시 낸다(`lastReportUptime` 이 3초 전이다).
+    func abandonStalledReportIfNeeded(at now: TimeInterval) {
+        guard reportInFlight, let sent = reportSentUptime, now - sent >= Self.reportStallSeconds else { return }
+        reportTicket &+= 1
+        reportInFlight = false
+        reportSentUptime = nil
+        if reportInFlightIsReady { readySent = false }
+        reportInFlightIsReady = false
+        reportFailures += 1
+        if reportFailures >= 2 { connectionTrouble = true }
+        Self.logger.notice("report stalled \(now - sent, format: .fixed(precision: 1))s — abandoned streak=\(self.reportFailures)")
     }
 
     /// 방송이 살아 있는가 — 채널이 붙었고(`framesJoined`) 상대 프레임을 받았고 마지막 장이 1초 안에 왔다(`HillDuelGhost.isStale` 의 반대).
@@ -221,17 +261,26 @@ extension HillDuelStore {
     func sendReport(dist: Int, out: Bool) {
         guard !reportInFlight, let match, !match.otherDevice else { return }
         reportInFlight = true
-        lastReportUptime = uptime()
+        let sentAt = uptime()
+        lastReportUptime = sentAt
+        reportSentUptime = sentAt
+        reportTicket &+= 1
+        let ticket = reportTicket
         let id = match.id
         let seq = max(match.mySeq, lastSentSeq) + 1
         lastSentSeq = seq
         let isReady = !match.meReady
+        reportInFlightIsReady = isReady
         let distance = max(0, dist)
         Task {
             let result = await perform { service, token in
                 try await service.hillDuelReport(accessToken: token, matchID: id, seq: seq, distM: distance, out: out)
             }
+            // 멎어 버린 보고 · 접은 판 보고의 늦은 답 — 자리는 그 뒤에 낸 보고가 쥐고 있다(상태는 다음 보고 · 조회가 다시 싣는다).
+            guard ticket == reportTicket else { return }
             reportInFlight = false
+            reportSentUptime = nil
+            reportInFlightIsReady = false
             guard let result else { return }
             switch result {
             case .failure:

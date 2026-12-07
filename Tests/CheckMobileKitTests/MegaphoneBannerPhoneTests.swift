@@ -190,8 +190,12 @@ import Testing
 
         let plain = try #require(PushPayload(json: Self.megaphonePushJSON(megaphoneID: nil)))
         let alert = PushAlert(title: "확성기님", body: "📢 다 같이 오목!")
-        #expect(h.model.push.presentation(for: plain, alert: alert) == .banner)
-        #expect(banner.current == nil, "표식 없는 메시지 푸시가 앱 배너를 띄웠다(접두는 표식이 아니다)")
+        // 〔1.0.25 · B10〕 표식 없는 메시지는 확성기가 아니라 **새 글 배너**로 간다(시스템 알림 대신 — 예전엔 `.banner`).
+        #expect(h.model.push.presentation(for: plain, alert: alert) == .hidden)
+        #expect(banner.current == nil, "표식 없는 메시지 푸시가 확성기 배너를 띄웠다(접두는 표식이 아니다)")
+        #expect(h.model.messageBanner.current?.peerID == Self.peerMega, "표식 없는 메시지가 새 글 배너로 안 갔다")
+        // 새 글 배너가 떠 있으면 확성기가 차례를 기다린다 — 아래 확성기 줄을 보려고 닫는다.
+        h.model.messageBanner.dismissCurrent()
         await h.settle()
 
         let before = h.count("megaphone_inbox")

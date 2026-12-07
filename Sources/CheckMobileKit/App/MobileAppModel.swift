@@ -38,6 +38,8 @@ public final class MobileAppModel {
     /// 확성기 배너(코어 `MegaphoneBannerStore` — 맥과 한 벌). 메시지함 필터·푸시·실시간·전송 뒤 내 배너가 이 하나를 쓴다.
     /// 호스트는 오목·체스·확성기 작성과 같은 하나(`gomokuHost`). 로그아웃 사슬(`sessionDidSignOut`)에서 비운다.
     package let megaphoneBanner: MegaphoneBannerStore
+    /// 〔1.0.25 · B10〕 앞에서 받은 다른 대화 · 그룹 방 새 글의 앱 안 배너(`MessageBannerStore`). 확성기 배너와 차례로 뜬다. 로그아웃 사슬에서 비운다.
+    package let messageBanner: MessageBannerStore
     /// 시트·풀스크린 커버가 떠 있는가(배너 미룸의 한 갈래 — `isMegaphoneBannerDeferred`). 시험이 바꿔 끼운다.
     @ObservationIgnored package var megaphoneModalProbe: @MainActor () -> Bool = { MegaphoneBannerModalProbe.isModalPresented() }
     /// 화면 모드(기기 설정). `sessionDidSignOut` 의 reset 사슬에 넣지 않는다 — 로그아웃해도 남는다.
@@ -285,6 +287,7 @@ public final class MobileAppModel {
         // 〔1.0.24 · F06〕 대결 8종이 순위 스위치를 읽는 길(모드는 호스트가 세션에서 바로 읽는다).
         host.groups = self.groups
         self.megaphoneBanner = megaphoneBanner
+        self.messageBanner = MessageBannerStore(clock: { clock.now() })
         self.context = context
         self.push = PushCoordinator(context: context)
         self.now = NowStore(context: context)
@@ -309,6 +312,7 @@ public final class MobileAppModel {
         links.games = games
         links.me = me
         links.megaphoneBanner = megaphoneBanner
+        links.messageBanner = messageBanner
         links.groups = groups
         router.routeResolver = { [weak groups] route in
             MobileRouteRules.resolve(route, groupsVisible: groups?.isVisible ?? false)
@@ -337,6 +341,15 @@ public final class MobileAppModel {
         megaphoneBanner.suppressesBanner = { $0.quiet }
         // 배너 미룸(계약 — 폰 배너): 시트·대결 화면·미니게임 판. 바뀌는 순간은 배너 오버레이가 `syncMegaphoneBannerDeferral()` 로 알린다.
         megaphoneBanner.isBannerDeferred = { [weak self] in self?.isMegaphoneBannerDeferred ?? false }
+        // 〔1.0.25 · B10〕 새 글 배너: 화면 바쁨은 확성기와 같은 판정 · 확성기가 떠 있으면 기다림 · 닫히면 기다리던 확성기를 깨움 ·
+        // 누르면 알림을 눌렀을 때와 같은 곳(안드로이드 판 14 `PhoneAppModel` 배선과 같은 다섯 줄).
+        messageBanner.isScreenBusy = { [weak self] in self?.isInAppBannerScreenBusy ?? false }
+        messageBanner.isBlocked = { [weak megaphoneBanner] in megaphoneBanner?.current != nil }
+        messageBanner.isViewing = { [weak router] banner in
+            MobileAppModel.isViewing(banner, conversation: router?.visibleConversationPeerID, groupChat: router?.visibleGroupChatID)
+        }
+        messageBanner.onCleared = { [weak self] in self?.syncMegaphoneBannerDeferral() }
+        messageBanner.onOpen = { [weak router] payload in router?.open(payload.route) }
         // 필터가 켜지거나 꺼지면 메시지함이 요약 함수 짝을 다시 맞춘다 — refresh 가 실시간·푸시 어느 길로 왔든.
         megaphoneBanner.onCapabilityChange = { [weak messages] in messages?.megaphoneFilterDidSettle() }
         // 표가 바뀌면 위젯 근무 중 얼굴도 다시 쓴다(지금 탭이 위젯의 유일한 작성자 — 같은 값이면 쓰기 창구가 건너뛴다).
@@ -539,6 +552,8 @@ public final class MobileAppModel {
         characters.reset()
         // 확성기 배너 줄·필터 id·떠 있는 배너 — 남기면 다음 사람 화면에 앞 사람의 배너가 뜨고 그 id 로 메시지함을 거른다.
         megaphoneBanner.reset()
+        // 〔1.0.25 · B10〕 떠 있는 · 기다리는 새 글 배너 — 남기면 다음 사람 화면에 앞 사람의 새 글이 뜬다.
+        messageBanner.reset()
         // 내 그룹·고른 그룹(저장한 id 포함) — 남기면 다음 사람의 지금 탭·위젯에 앞 사람의 그룹이 선다.
         groupsSync?.reset()
         groups.reset()

@@ -133,6 +133,10 @@ struct MobileTabsView: View {
         .overlay(alignment: .top) {
             MegaphoneBannerOverlay(model: model)
         }
+        // 〔1.0.25 · B10〕 새 글 배너도 같은 자리 · 같은 환경(캐릭터 표) 안쪽 — 확성기 배너와 차례로 뜬다(둘이 함께 서지 않는다).
+        .overlay(alignment: .top) {
+            MessageBannerOverlay(model: model)
+        }
         // 〔1.0.24 · B43〕 내보내짐 · 해산 한 줄 — 그룹 화면은 그 순간 닫히므로 탭 막대 위에서 어느 화면이든 한 번.
         .overlay(alignment: .bottom) {
             GroupDepartureNoticeOverlay(groups: model.groups)

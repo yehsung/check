@@ -142,6 +142,8 @@ package final class MobileStoreLinks {
     package weak var push: PushCoordinator?
     /// 확성기 배너(계약 docs/plan/megaphone-banner-contract.md — 폰). 메시지함 필터(`MessagesStore.visibleHistory`)·푸시·실시간이 이 하나를 본다.
     package weak var megaphoneBanner: MegaphoneBannerStore?
+    /// 〔1.0.25 · B10〕 앞에서 받은 다른 대화 · 그룹 방 새 글의 앱 안 배너. 푸시 조정자가 시스템 알림 대신 여기로 넘긴다.
+    package weak var messageBanner: MessageBannerStore?
     /// 내 그룹·고른 그룹(1.0.20). 메시지 배지에 대화방 안 읽음(알림 끈 방 제외)을 더한다 — 숨김이면 0.
     package weak var groups: GroupsStore?
 

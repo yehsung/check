@@ -24,7 +24,12 @@ struct MegaphoneBannerOverlay: View {
     private var store: MegaphoneBannerStore { model.megaphoneBanner }
 
     var body: some View {
-        let pollKey = MegaphoneBannerPhoneRules.deferralPollKey(currentID: store.current?.id, queueCount: store.queue.count)
+        // 〔1.0.25 · B10〕 새 글 배너가 떠 있거나 기다리는 동안도 고리를 돌린다 — 화면이 바빠지면 내리고, 확성기가 닫히면 기다리던 글을 띄운다.
+        let message = model.messageBanner
+        let pollKey = MegaphoneBannerPhoneRules.deferralPollKey(
+            currentID: store.current?.id,
+            queueCount: store.queue.count + MessageBannerRules.pollWeight(hasCurrent: message.current != nil, hasPending: message.pending != nil)
+        )
         ZStack(alignment: .top) {
             if let banner = store.current {
                 MegaphoneBannerInteractiveCard(
@@ -47,6 +52,8 @@ struct MegaphoneBannerOverlay: View {
             model.syncMegaphoneBannerDeferral()
         }
         .task(id: pollKey) {
+            // 열쇠가 바뀐 그 자리에서 한 번(확성기가 닫힌 순간 기다리던 새 글이 1초를 기다리지 않게 — 안드로이드 셸과 같다).
+            model.syncMegaphoneBannerDeferral()
             guard pollKey != nil else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(MegaphoneBannerPhoneRules.deferralPollSeconds))

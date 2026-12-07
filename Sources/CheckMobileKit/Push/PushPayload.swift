@@ -314,7 +314,7 @@ package struct PushPayload: Equatable, Sendable {
     }
 }
 
-/// 알림에 보이는 글(제목 = 보낸 사람 닉네임 · 본문 = 메시지). 확성기 푸시를 앱 배너로 옮길 때만 쓴다 —
+/// 알림에 보이는 글(제목 = 보낸 사람 닉네임 · 본문 = 메시지). 확성기 푸시 · 〔1.0.25 · B10〕 새 글을 앱 배너로 옮길 때만 쓴다 —
 /// 어댑터가 `UNNotificationContent.title/body` 로 만든다(시험·데모는 `aps.alert` 에서 읽는다).
 package struct PushAlert: Equatable, Sendable {
     package let title: String?

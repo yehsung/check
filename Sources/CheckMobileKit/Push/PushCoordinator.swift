@@ -584,7 +584,7 @@ package final class PushCoordinator {
     // MARK: - 포그라운드 표시
 
     /// 앱이 앞에 있을 때 알림이 왔다(`willPresent`). 해당 스토어를 새로고침하고 보일지 정한다. 모르는 알림은 그대로 보인다.
-    /// `alert` 는 알림의 제목·본문 — 확성기 푸시를 앱 배너로 옮길 때만 쓴다.
+    /// `alert` 는 알림의 제목·본문 — 확성기 푸시 · 〔1.0.25 · B10〕 다른 대화 · 방의 새 글을 앱 배너로 옮길 때만 쓴다.
     package func presentation(for payload: PushPayload?, alert: PushAlert? = nil) -> PushPresentation {
         guard let payload else { return .banner }
         guard context.session.isSignedIn else { return .banner }
@@ -603,6 +603,14 @@ package final class PushCoordinator {
         // 그룹 대화방(1.0.20 · 명세 16 ◇): 지금 보고 있는 그 방의 새 글은 띄우지 않는다(1:1 대화와 같은 규칙).
         if let team = payload.groupChatTeamID, isAppActive,
            let visible = context.router.visibleGroupChatID, visible.lowercased() == team {
+            return .hidden
+        }
+        // 〔1.0.25 · B10 · #d_SYtpjKuTFxfA〕 앞에서 받은 다른 대화 · 방의 새 글(보고 있는 그 대화 · 방은 위에서 숨겼다): 시스템 알림 대신 앱 안 배너.
+        // 화면이 바쁘면(시트 · 풀스크린 커버 · 대결 판 · 미니게임 판) 받지 않는다 — `.banner` 로 시스템 알림을 그대로 보인다(알림을 잃지 않는다).
+        // 제목 · 본문이 없는 알림(모양이 틀림)도 시스템 알림 그대로(안드로이드 판 14 와 같은 갈래).
+        if isAppActive, let inApp = context.links.messageBanner, inApp.accepts(),
+           let banner = MessageBanner.make(payload: payload, alert: alert, receivedAt: context.clock.now()) {
+            inApp.present(banner)
             return .hidden
         }
         // 근무 확인(0.3.51): 앱이 이미 앞에 있다 = 그 자체가 답이다. 위 refreshStores 가 생존 신호를 바로 보냈다 —

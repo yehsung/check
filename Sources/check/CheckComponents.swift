@@ -263,7 +263,9 @@ struct TeamMemberRow: View {
     /// 상태 칩 글자를 바꿔 그린다(그룹 현황의 근무 비공개 줄 — '근무종료'라고 지어내지 않게). nil 이면 지금 칩. 맨 끝 인자다(위와 같은 이유).
     var presenceLabelOverride: String? = nil
     /// 사람 프로필 카드 열기(2026-12-05). non-nil 이면 **남의 줄은 줄 전체**(얼굴 · 이름 · 상세줄 · 상태 칩 · 목표 막대)가 한 단추가 된다(인계 3절 표 1행 —
-    /// 12-06 2차 검토 꼭-1: 얼굴이 단추 밖이라 얼굴을 눌러도 카드가 안 떴다). **내 줄**은 얼굴이 사진 고르기(`EditableAvatarView`)라 얼굴 밖 나머지만 단추다.
+    /// 12-06 2차 검토 꼭-1: 얼굴이 단추 밖이라 얼굴을 눌러도 카드가 안 떴다). 누르는 범위는 58pt 줄 틀 전체다(맥 0.4.5 — 3차 검토 '줄 위아래 띠').
+    /// **내 줄**은 얼굴이 사진 고르기(`EditableAvatarView`)라 **얼굴만** 단추 밖이고, 이름 · 상세줄 · 칩 · 목표 막대는 단추다
+    /// (막대는 얼굴과 다른 줄이라 같은 동작의 단추 둘로 — 3차 검토 '내 줄 목표 막대는 눌리지 않음').
     /// 그림은 1px 도 바뀌지 않는다(`PersonProfileCardTests` 가 잰다). 맨 끝 인자다(위와 같은 이유).
     var onOpenProfile: (() -> Void)? = nil
 
@@ -285,6 +287,8 @@ struct TeamMemberRow: View {
                     }
                     goalBarRow
                 }
+                // 줄 틀(58pt)을 다 채워야 줄 위아래 띠도 눌린다. 줄 틀이 가운데 정렬이라 그림 자리는 그대로다(1px 비교가 잰다).
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -294,7 +298,7 @@ struct TeamMemberRow: View {
                 HStack(spacing: 10) {
                     avatar
                     if let onOpenProfile {
-                        // 내 줄 — 얼굴은 사진 고르기라 단추 밖, 나머지만 단추.
+                        // 내 줄 — 얼굴은 사진 고르기라 단추 밖, 이름 · 상세줄 · 칩은 단추.
                         Button(action: onOpenProfile) {
                             detailColumn.contentShape(Rectangle())
                         }
@@ -304,7 +308,16 @@ struct TeamMemberRow: View {
                         detailColumn
                     }
                 }
-                goalBarRow
+                if let onOpenProfile, goalFraction != nil {
+                    // 내 줄 목표 막대도 같은 카드를 연다. 화면 읽기에는 위 이름 단추 하나로 충분해 이 단추는 숨긴다(같은 말이 두 번 읽히지 않게).
+                    Button(action: onOpenProfile) {
+                        goalBarRow.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHidden(true)
+                } else {
+                    goalBarRow
+                }
             }
         }
     }

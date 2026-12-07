@@ -47,29 +47,29 @@ func 캐릭터_선택기는_관리자에게만_보인다() throws {
     v0316Save(admin, name: "v0316-settings-admin.png")
 }
 
-// MARK: - ② 픽셀로 보이는 선택기 (Picker/Menu 금지)
+// MARK: - ② 팝업 하나(맥 0.4.5)
 
 @MainActor
 @Test
-func 선택기는_노란_상자가_아니라_진짜_칩으로_그려진다() throws {
-    // ImageRenderer 는 Menu·Picker·TextField 를 못 그리고 자리에 (255,204,0) 상자를 박는다.
-    // 그 상자가 하나라도 있으면 이 행은 스냅샷에서 **보이지 않는 것과 같다** — 잘림·겹침을 영영 못 잡는다.
+func 선택기는_팝업_한_줄이고_메뉴_줄마다_이름이_선다() throws {
+    // 맥 0.4.5: 캐릭터가 스무 개를 넘어 칩 줄은 글자가 0폭으로 줄고(한 줄) 칸 계약을 넘었다(흘린 다섯 줄 475pt).
+    // 팝업은 ImageRenderer 가 노란 상자로 그리므로 그림 대신 **줄 높이 · 메뉴 글 · 고르는 길**을 잰다.
     let suite = v0316Suite()
     defer { v0316Drop(suite) }
     let bitmap = try v0316RowBitmap(defaults: suite.defaults)
-
-    #expect(v0316YellowPixelCount(bitmap) == 0,
-            "선택기 자리에 '못 그림' 노란 상자가 있다 — Picker/Menu 로 만들면 스냅샷이 눈이 먼다")
-
-    // 고른 칩은 켜짐 그라디언트(초록→파랑)로 칠해진다. 그 색이 한 톨도 없으면 칩이 전부 회색이거나
-    // 아무것도 안 그려진 것이다 — "무엇을 고르고 있는지 안 보이는 선택기"를 이 한 줄이 막는다.
-    #expect(v0316GaugeTintedPixelCount(bitmap) > 200,
-            "고른 칩의 켜짐 그라디언트가 안 보인다(칠해진 픽셀 \(v0316GaugeTintedPixelCount(bitmap))개)")
-
-    // 행 하나가 창을 잡아먹지 않는지도 함께 잰다(설명 한 줄 + 칩 한 줄).
     let height = CGFloat(bitmap.pixelsHigh) / 2
-    #expect(height <= 90, "선택기 행이 \(height)pt 다 — 한 행이 창 높이 예산을 먹는다")
+    #expect(height <= 60, "선택기 줄이 \(height)pt 다 — 팝업 한 줄이 아니다")
 
+    let catalog = CheckCharacter3DScene.catalog
+    #expect(catalog.allIDs.count > 1, "번들에 캐릭터가 하나뿐이다 — 이 시험은 에셋이 있어야 의미가 있다")
+    #expect(CheckCharacterSettingsRow.title(CharacterCatalog.builtInAingID, catalog: catalog) == "아잉")
+    for id in catalog.allIDs {
+        let title = CheckCharacterSettingsRow.title(id, catalog: catalog)
+        #expect(!title.trimmingCharacters(in: .whitespaces).isEmpty, "\(id): 메뉴 줄 글이 비었다")
+    }
+    // 서로 다른 캐릭터가 같은 글로 보이면 메뉴에서 못 가른다.
+    let titles = catalog.allIDs.map { CheckCharacterSettingsRow.title($0, catalog: catalog) }
+    #expect(Set(titles).count == titles.count, "메뉴에 같은 이름이 둘 있다: \(titles)")
     v0316Save(bitmap, name: "v0316-character-row.png")
 }
 
@@ -285,37 +285,8 @@ private func v0316RowBitmap(defaults: UserDefaults) throws -> NSBitmapImageRep {
         selection: CharacterSelection(defaults: defaults, catalog: catalog),
         broadcast: CharacterSelectionBroadcast()
     )
-    // 카드 안쪽 폭(창 380 − 바깥 여백 14×2 − 카드 여백 12×2). 실제로 놓이는 폭에서 재야 줄바꿈이 같다.
-    return try v0316Bitmap(row.padding(8).background(CheckTheme.panel), width: 328)
-}
-
-/// ImageRenderer 의 "못 그림" 표식(샛노란 상자, 실측 255/204/0) 픽셀 수.
-/// 파랑 성분이 0 인 게 결정적이다 — 다른 주황·노랑 계열은 파랑이 남아 걸리지 않는다.
-private func v0316YellowPixelCount(_ bitmap: NSBitmapImageRep) -> Int {
-    v0316Count(bitmap) { r, g, b in r >= 240 && g >= 195 && b <= 40 }
-}
-
-/// 켜짐 그라디언트(초록→파랑)로 칠해진 픽셀 수. 두 끝 어느 쪽이든 **채도가 분명한 유채색**이라
-/// 이 창의 회색 팔레트(trackFill·panel·border)와 겹치지 않는다.
-private func v0316GaugeTintedPixelCount(_ bitmap: NSBitmapImageRep) -> Int {
-    v0316Count(bitmap) { r, g, b in
-        let maxC = max(r, max(g, b)), minC = min(r, min(g, b))
-        // 회색(채도 낮음)과 흰 글자를 뺀다. 빨강이 가장 센 색은 이 화면에 없다(danger 는 이 행에 안 쓴다).
-        return maxC - minC >= 60 && maxC >= 90 && r < max(g, b)
-    }
-}
-
-private func v0316Count(_ bitmap: NSBitmapImageRep, _ match: (Int, Int, Int) -> Bool) -> Int {
-    guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { return 0 }
-    let bpr = bitmap.bytesPerRow, spp = bitmap.samplesPerPixel
-    var count = 0
-    for y in 0..<bitmap.pixelsHigh {
-        for x in 0..<bitmap.pixelsWide {
-            let o = y * bpr + x * spp
-            if match(Int(data[o]), Int(data[o + 1]), Int(data[o + 2])) { count += 1 }
-        }
-    }
-    return count
+    // 설정 창 칸 폭(맥 0.4.5 — `SettingsPaneTestKit.width` 424). 실제로 놓이는 폭에서 잰다.
+    return try v0316Bitmap(row.background(SettingsLook.background), width: SettingsPaneTestKit.width)
 }
 
 /// 실제로 마운트된 SCNView 의 씬. `makeNSView` 를 직접 부를 방법이 없으므로 호스팅 계층을 세워

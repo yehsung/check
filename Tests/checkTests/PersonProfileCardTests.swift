@@ -739,6 +739,64 @@ struct PersonProfileStoreTests {
         #expect(card.workState == .shown && card.basisCaption == "아잉 스터디 기준")
     }
 
+    @Test("카드를 연 뒤 기준 그룹이 바뀌면(그 사람이 막 고른 그룹을 나감) 다음 박자에 새 기준 보드 · 순위를 한 번 부른다 — '불러오는 중'에 멈추지 않는다 · 실패면 [다시 시도]만 기다린다(12-06 2차 검토 F-1)")
+    func basisChangeAfterOpenLoadsTheNewBasisOnce() async throws {
+        final class BBoard: @unchecked Sendable {
+            private let lock = NSLock()
+            private var count = 0
+            private var failing = false
+            func hit() -> Bool { lock.withLock { count += 1; return failing } }
+            func fail() { lock.withLock { failing = true } }
+            var hits: Int { lock.withLock { count } }
+        }
+        // 서준이 아직 아잉 스터디 보드에 남아 있다(막 나감) — 목록은 이미 코테 모임만.
+        let boardWithSeojun = F.boardJSON(F.teamA, name: "아잉 스터디", goal: 40, myRole: "owner", now: PP.now, members: [
+            F.boardMember(F.me, "예성", role: "owner", today: 0, week: 3_600),
+            F.boardMember(F.minji, "민지", role: "deputy", working: true, since: PP.now.addingTimeInterval(-600), today: 1_800, week: 7_200),
+            F.boardMember(PP.seojun, "서준", role: "member", working: true, since: PP.now.addingTimeInterval(-900), today: 900, week: 900),
+        ])
+        for failB in [false, true] {
+            let counter = BBoard()
+            if failB { counter.fail() }
+            let base = PP.handler(directory: PP.standardDirectory, boardA: boardWithSeojun)
+            let host = failB ? "profile-basis-change-fail" : "profile-basis-change"
+            let store = groupScreenStore(host, bootstrap: F.bootstrap(teamChat: true), handler: { call, extra in
+                if call.rpc == "team_status_board", (call.json["p_team_id"] as? String) == F.teamB, counter.hit() {
+                    return Reply(status: 500, body: #"{"message":"boom"}"#)
+                }
+                return base(call, extra)
+            })
+            defer { stop(store) }
+            groupScreenSeed(store, mine: PP.mine, board: boardWithSeojun)
+            await store.openGroupChatFromPoke(teamID: F.teamA)
+            let chat = PersonProfileAnchor.screen(store.personProfileCurrentGroupReturn)
+            #expect(await open(store, PP.seojun, at: chat, seed: PersonProfileSeed(name: "서준")))
+            #expect(store.personProfileCard?.basisCaption == "아잉 스터디 기준", "전제: 보드에 남아 있는 동안은 고른 그룹 기준")
+            #expect(counter.hits == 0)
+            // 새로 받은 아잉 스터디 보드에는 서준이 없다 → 기준이 코테 모임으로 바뀐다. 30초 박자가 부르는 자리.
+            groupScreenSeed(store, mine: PP.mine, board: F.studyBoard(now: PP.now, myRole: "owner"))
+            store.refreshPersonProfileBasisIfDue()
+            #expect(await settle { store.personProfile.map { $0.basisBoard != nil || $0.basisBoardFailed } ?? false },
+                    "기준이 바뀌었는데 새 기준 보드를 아무도 부르지 않는다")
+            #expect(counter.hits == 1)
+            let card = try #require(store.personProfileCard)
+            if failB {
+                // `.failed` 는 근무 칸 자리에 실패 줄 + [다시 시도](`PersonProfileLoadFailedRow`)를 그린다.
+                #expect(card.workState == .failed, "새 기준 보드 받기가 실패했는데 실패 줄 · [다시 시도]가 없다: \(card.workState)")
+            } else {
+                #expect(card.workState == .shown, "새 기준인데 근무 칸이 '\(card.workState)'")
+                #expect(card.basisCaption == "코테 모임 기준")
+                #expect(await settle { store.personProfile?.rankingLoaded == true })
+                #expect(store.personProfile?.rankingRequested == F.teamB)
+                #expect(store.personProfile?.ranking?.rows?.contains { $0.id == PP.seojun } == true, "순위가 앞 기준(아잉 스터디) 그대로다")
+            }
+            // 다음 박자 — 같은 기준은 다시 부르지 않는다(실패면 [다시 시도]만 기다린다).
+            store.refreshPersonProfileBasisIfDue()
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(counter.hits == 1, "같은 기준 보드를 박자마다 또 부른다")
+        }
+    }
+
     @Test("카드 몸통은 시계를 읽지 않는다 — 시계(displayNow)를 60번 밀어도 카드 값은 다시 계산되지 않고 시계 잎만 60번 따라간다(인계 6-7 · 12-06 검토 S-1)")
     func cardBodyIgnoresClock() async throws {
         let store = profileStore("profile-clock-leaf")
@@ -1270,6 +1328,13 @@ struct PersonProfileRenderTests {
                 "1pt 밀린 줄을 못 잡는 비교다")
         try save("row-plain", plainA)
         try save("row-tappable", plainB)
+        // 내 줄(맥 0.4.5): 목표 막대까지 단추로 감싸도 그림은 그대로.
+        let me = TeamMemberRow(name: "콕콕이", userID: "00000000-0000-0000-0000-0000000000e3", presence: .activeWorking,
+                               primaryDetail: "1시간 · 이번 주 12시간", goalFraction: 0.3, isMe: true, onPickAvatar: { _ in })
+        var meTappable = me
+        meTappable.onOpenProfile = {}
+        let meDiff = diffSummary(try bitmap(row(me)), try bitmap(row(meTappable)), tolerance: tolerance)
+        #expect(meDiff == nil, "내 줄: \(meDiff ?? "")")
         let hidden = TeamMemberRow(name: "하늘", userID: "00000000-0000-0000-0000-0000000000e2", presence: .offWork, primaryDetail: GroupScreenCopy.hiddenWork,
                                    presenceLabelOverride: GroupScreenCopy.hiddenChip)
         var hiddenTappable = hidden
@@ -1453,6 +1518,9 @@ struct PersonProfileSourceContractTests {
         for line in card.split(separator: "\n") where line.contains("menuClockNow") {
             #expect(line.contains("MenuClockLeaf(read:"), "시계를 잎 밖에서 읽었다: \(line)")
         }
+        // 카드 화면은 관찰되는 초침(`displayNow`)을 한 곳도 읽지 않는다 — 읽으면 카드 전체가 매초 다시 그려진다(12-06 2차 검토 '작은 것':
+        // cardBodyIgnoresClock 의 '잎이 시계를 따른다'는 늘 참이라 이 줄이 실제 지킴이다).
+        #expect(!card.contains("displayNow"), "카드 화면이 초침을 직접 읽는다")
     }
 
     @Test("스토어 — closePokePanel 을 부르지 않는다(이미 뜬 메시지 소비) · 새 서버 함수 없음")
@@ -1508,6 +1576,12 @@ struct PersonProfileSourceContractTests {
         let otherLabel = memberRowText[otherButton.upperBound..<otherStyle.lowerBound]
         #expect(otherLabel.contains("avatar") && otherLabel.contains("detailColumn") && otherLabel.contains("goalBarRow"),
                 "홈 줄 — 남의 얼굴 · 이름 · 목표 막대 가운데 단추 밖에 있는 것이 있다(얼굴을 눌러도 카드가 안 뜬다)")
+        #expect(otherLabel.contains(".frame(maxWidth: .infinity, maxHeight: .infinity"), "홈 줄 — 남의 줄 단추가 58pt 줄 틀을 다 채우지 않는다(위아래 띠가 안 눌린다)")
+        // 내 줄 — 얼굴만 단추 밖, 목표 막대도 단추(맥 0.4.5 — 3차 검토).
+        let mine = try #require(memberRowText.range(of: "if let onOpenProfile, goalFraction != nil {", range: otherStyle.upperBound..<memberRowText.endIndex),
+                                "홈 줄 — 내 줄 목표 막대가 단추 밖이다")
+        #expect(memberRowText[mine.upperBound...].prefix(260).contains("Button(action: onOpenProfile) {\n                        goalBarRow"),
+                "홈 줄 — 내 줄 목표 막대 단추가 막대를 감싸지 않는다")
         let group = try Self.source("CheckGroupScreens.swift")
         #expect(wired(group, after: "Button {", ["store.openPersonProfile(", "userID: member.userId, at: .screen(store.personProfileCurrentGroupReturn)"]), "명단")
         let chat = try Self.source("CheckGroupChatView.swift")

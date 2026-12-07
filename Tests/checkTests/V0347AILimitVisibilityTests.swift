@@ -628,7 +628,7 @@ struct V0347AILimitClearingUploadTests {
     /// 세 가지를 한 테스트에서 재는 까닭: 셋이 같은 한 번의 사건("켬 → 끔")에 달려 있고,
     /// 따로 재면 "올라갔지만 키가 다르다" 같은 조합을 못 본다.
     @Test
-    func disablingAProviderClearsItsRowOnceWithTheSameKeySet() async {
+    func disablingAProviderClearsItsRowOnceWithTheSameKeySet() async throws {
         let host = "v0347-clear-once"
         let defaults = vvDefaults()
         let spy = VVRunnerSpy(available: [.claude, .codex])
@@ -647,9 +647,9 @@ struct V0347AILimitClearingUploadTests {
         #expect(limits.pendingClear == [.codex])
         await store.uploadAILimitsIfNeeded(now: vvNow.addingTimeInterval(60))
 
-        let second = try! #require(aiLimitBodies(host: host).last)
+        let second = try #require(aiLimitBodies(host: host).last)
         #expect(aiLimitBodies(host: host).count == 2)
-        let codexRow = try! #require(second.first { $0["provider"] as? String == "codex" })
+        let codexRow = try #require(second.first { $0["provider"] as? String == "codex" })
         for key in ["five_hour_percent", "five_hour_resets_at", "weekly_percent", "weekly_resets_at", "plan_label"] {
             #expect(codexRow[key] is NSNull, "비우는 행의 \(key) 가 null 이 아니다 — 폰이 그 제공자를 계속 보여 준다")
         }
@@ -662,7 +662,7 @@ struct V0347AILimitClearingUploadTests {
         for row in second { #expect(Set(row.keys) == expected) }
         #expect(URLProtocolStub.hasMismatchedObjectKeys(URLProtocolStub.bodies(forHost: host).last!) == false)
         // 켜 둔 제공자의 값 행은 **같은 본문에** 그대로 있다(비우기 때문에 값이 멈추지 않는다).
-        let claudeRow = try! #require(second.first { $0["provider"] as? String == "claude" })
+        let claudeRow = try #require(second.first { $0["provider"] as? String == "claude" })
         #expect(claudeRow["five_hour_percent"] as? Double == 27)
 
         // ★ 한 번이면 된다 — 다음 주기는 같은 빈 행을 다시 올리지 않는다.
@@ -674,7 +674,7 @@ struct V0347AILimitClearingUploadTests {
     /// 마스터를 끄면 **연동된 모든 제공자**가 한 본문에서 비워진다. 올릴 값이 0 건인 바로 그 상태다 —
     /// "묶음이 비었으면 반환"이 비우기보다 앞에 있으면 전체 끄기가 서버에 영원히 닿지 못한다.
     @Test
-    func masterOffClearsEveryLinkedProvider() async {
+    func masterOffClearsEveryLinkedProvider() async throws {
         let host = "v0347-clear-all"
         let defaults = vvDefaults()
         let spy = VVRunnerSpy(available: [.claude, .codex, .antigravity])
@@ -691,7 +691,7 @@ struct V0347AILimitClearingUploadTests {
         #expect(limits.enabledBundle.visibleProviders.isEmpty, "전제: 올릴 값이 하나도 없는 상태다")
         await store.uploadAILimitsIfNeeded(now: vvNow.addingTimeInterval(60))
 
-        let body = try! #require(aiLimitBodies(host: host).last)
+        let body = try #require(aiLimitBodies(host: host).last)
         #expect(body.count == 3, "마스터를 껐는데 비운 행이 \(body.count)개다")
         #expect(Set(body.compactMap { $0["provider"] as? String }) == ["claude", "codex", "antigravity"])
         for row in body {
@@ -704,7 +704,7 @@ struct V0347AILimitClearingUploadTests {
     /// 비우기 업로드가 **실패하면 다음 기회에 다시 시도한다** — 영구히 안 지워지는 조합이 있으면
     /// 그 사람의 폰은 끈 제공자를 계속 보여 준다.
     @Test
-    func failedClearingIsRetriedLater() async {
+    func failedClearingIsRetriedLater() async throws {
         let defaults = vvDefaults()
         let spy = VVRunnerSpy(available: [.claude])
         let limits = AILimitStore(defaults: defaults, clock: { vvNow }, runner: spy.runner())
@@ -723,7 +723,7 @@ struct V0347AILimitClearingUploadTests {
         let healthy = store(host: host, defaults: defaults, aiLimits: limits)
         defer { healthy.session = nil }
         await healthy.uploadAILimitsIfNeeded(now: vvNow.addingTimeInterval(60))
-        let body = try! #require(aiLimitBodies(host: host).last)
+        let body = try #require(aiLimitBodies(host: host).last)
         #expect(body.count == 1)
         #expect(body[0]["provider"] as? String == "claude")
         #expect(body[0]["weekly_percent"] is NSNull)
@@ -736,7 +736,7 @@ struct V0347AILimitClearingUploadTests {
     /// 두 겹으로 막는다: 설정이 다시 켜지는 순간 대기열에서 빠지고(아래 첫 단언), 혹시 섞여 들어와도
     /// 서비스가 접는다(둘째 단언 — 서비스를 직접 불러 섞인 입력을 준다).
     @Test
-    func aProviderIsNeverBothClearedAndUploadedInOneBody() async {
+    func aProviderIsNeverBothClearedAndUploadedInOneBody() async throws {
         let defaults = vvDefaults()
         let spy = VVRunnerSpy(available: [.claude, .codex])
         let limits = AILimitStore(defaults: defaults, clock: { vvNow }, runner: spy.runner())
@@ -750,18 +750,18 @@ struct V0347AILimitClearingUploadTests {
         // 서비스 쪽 안전망: 값 행이 있는 제공자를 비우라고 해도 그 비우는 행은 **버려진다**.
         let host = "v0347-no-double-pk"
         let service = self.service(host: host)
-        try! await service.upsertAILimits(
+        try await service.upsertAILimits(
             accessToken: "t", userID: "me", deviceID: "MAC-V0347",
             bundle: AILimitSnapshotBundle(providers: [vvSnapshot(.claude), vvSnapshot(.codex)]),
             clearedProviders: [.codex, .codex, .antigravity],
             clearedAt: vvNow
         )
-        let body = try! #require(aiLimitBodies(host: host).last)
+        let body = try #require(aiLimitBodies(host: host).last)
         let providers = body.compactMap { $0["provider"] as? String }
         #expect(providers.count == Set(providers).count, "같은 제공자가 한 본문에 두 번 들어갔다: \(providers)")
         #expect(Set(providers) == ["claude", "codex", "antigravity"])
         // 값이 있는 codex 는 **값 행**으로 남았다(비우는 행이 값을 덮지 않았다).
-        let codexRow = try! #require(body.first { $0["provider"] as? String == "codex" })
+        let codexRow = try #require(body.first { $0["provider"] as? String == "codex" })
         #expect(codexRow["five_hour_percent"] as? Double == 27, "비우는 행이 값 행을 밀어냈다")
     }
 
@@ -769,7 +769,7 @@ struct V0347AILimitClearingUploadTests {
     /// 지문이 장부와 똑같을 수 있다(퍼센트·리셋·플랜 그대로 + 관측 칸도 같은 15분 안). 그러면 비우기만
     /// 올라간 채 값이 다시 안 올라가, 맥에는 숫자가 있는데 폰은 빈 채로 남는다.
     @Test
-    func togglingInvalidatesTheUploadLedger() async {
+    func togglingInvalidatesTheUploadLedger() async throws {
         let host = "v0347-ledger-reset"
         let defaults = vvDefaults()
         let spy = VVRunnerSpy(available: [.claude])
@@ -786,7 +786,7 @@ struct V0347AILimitClearingUploadTests {
         store.setAILimitProviderEnabled(.claude, false)
         #expect(store.lastUploadedAILimits == nil, "설정을 바꿨는데 장부가 남았다 — 같은 값이면 다시 안 올라간다")
         await vvSettle(host: host, until: 2)
-        let cleared = try! #require(aiLimitBodies(host: host).last)
+        let cleared = try #require(aiLimitBodies(host: host).last)
         #expect(cleared.first { $0["provider"] as? String == "claude" }?["five_hour_percent"] is NSNull,
                 "끈 그 순간 비우는 행이 올라가지 않았다")
 
@@ -796,8 +796,8 @@ struct V0347AILimitClearingUploadTests {
         #expect(AILimitUploadLedger.fingerprint(limits.enabledBundle) == ledger,
                 "전제: 지문이 그대로다 — 장부를 안 버리면 이 업로드가 걸러지고, 그게 이 테스트의 요점이다")
         await vvSettle(host: host, until: 3)
-        let last = try! #require(aiLimitBodies(host: host).last)
-        let claudeRow = try! #require(last.first { $0["provider"] as? String == "claude" })
+        let last = try #require(aiLimitBodies(host: host).last)
+        let claudeRow = try #require(last.first { $0["provider"] as? String == "claude" })
         #expect(claudeRow["five_hour_percent"] as? Double == 27,
                 "되켠 제공자의 값이 서버에 다시 올라가지 않았다 — 맥에는 숫자가 있는데 폰은 빈 채로 남는다")
         #expect(store.lastUploadedAILimits == ledger)
@@ -894,7 +894,7 @@ struct V0347AILimitClearingUploadTests {
     ///   여기서는 첫 본문이 codex 를 이미 비운 상태라 세대를 무시해도 서버의 **마지막 말**은 같아지고,
     ///   그래서 이 e2e 하나만으로는 그 규칙을 지킬 수 없다(기준선이 갈리지 않는다).
     @Test
-    func reTogglingDuringAnUploadStillReachesTheServer() async {
+    func reTogglingDuringAnUploadStillReachesTheServer() async throws {
         let host = "delayed-v0347-regen"
         let defaults = vvDefaults()
         let spy = VVRunnerSpy(available: [.claude, .codex])
@@ -915,8 +915,8 @@ struct V0347AILimitClearingUploadTests {
         await vvHandOff()
         await limits.uploadInFlight?.value
 
-        let last = try! #require(aiLimitBodies(host: host).last)
-        let codexRow = try! #require(last.first { $0["provider"] as? String == "codex" },
+        let last = try #require(aiLimitBodies(host: host).last)
+        let codexRow = try #require(last.first { $0["provider"] as? String == "codex" },
                                      "비행 중에 다시 끈 제공자가 마지막 본문에 없다 — 그 끄기는 흔적도 없이 사라졌다")
         #expect(codexRow["five_hour_percent"] is NSNull)
         #expect(aiLimitFinalRows(host: host)["codex"]?["weekly_percent"] is NSNull)

@@ -1196,8 +1196,10 @@ enum CheckCharacterPicker {
 
 /// 착용 캐릭터 고르기 줄. **관리자에게만 보인다** — 호출부(프로필 칸)가 `store.ultraUnlimited` 로 가린다.
 ///
-/// ★ 왜 `Picker`/`Menu` 가 아니라 칩 줄인가. `ImageRenderer` 는 `Menu`·`TextField` 를 노란 상자로 그린다 — 피커로 만들면 이 줄은
-///   스냅샷에서 보이지 않는 것과 같다. 칩은 순수 도형+Text 라 그대로 찍힌다.
+/// ★ 맥 0.4.5: 칩 줄 → **팝업 하나**('캐릭터 · 관리자만 ……… 아잉 ▾'). 캐릭터가 스무 개를 넘어 칩 한 줄은 글자가 0폭으로 줄고 뒤가
+///   잘렸고(옛 창부터), 줄을 바꿔 흘리면 다섯 줄이라 프로필 칸이 432pt 계약을 넘는다(475pt 실측). 위젯에 보일 맥 고르개와 같은 꼴이다.
+///   `ImageRenderer` 는 팝업을 노란 상자로 그린다 — 그래서 그림 대신 **고르는 길**(`CheckCharacterPicker.choose`)과 메뉴 줄 글(`title`)을
+///   시험이 따로 잰다(V0316).
 /// ★ 로컬 저장이 이기면 `onChosen` 으로 **서버에도 민다**(definer RPC `set_character`).
 struct CheckCharacterSettingsRow: View {
     let catalog: CharacterCatalog
@@ -1221,59 +1223,49 @@ struct CheckCharacterSettingsRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                SettingsRowLabel(title: SettingsPaneCopy.character)
-                SettingsTag(text: SettingsPaneCopy.adminOnly, tint: SettingsLook.tagAdmin)
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 6) {
+        HStack(spacing: 8) {
+            SettingsRowLabel(title: SettingsPaneCopy.character)
+            SettingsTag(text: SettingsPaneCopy.adminOnly, tint: SettingsLook.tagAdmin)
+            Spacer(minLength: 8)
+            Menu {
+                // 순서의 주인은 카탈로그다(`allIDs` — 아잉 먼저). 여기서 다시 정렬하지 않는다.
                 ForEach(catalog.allIDs, id: \.self) { id in
-                    chip(id)
+                    Button {
+                        pick(id)
+                    } label: {
+                        if id == selectedID {
+                            Label(Self.title(id, catalog: catalog), systemImage: "checkmark")
+                        } else {
+                            Text(Self.title(id, catalog: catalog))
+                        }
+                    }
                 }
-                Spacer(minLength: 0)
+            } label: {
+                Text(Self.title(selectedID, catalog: catalog))
+                    .font(.system(size: 12.5))
+                    .lineLimit(1)
             }
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            .clipped()
+            .menuIndicator(.visible)
+            .fixedSize()
+            .accessibilityLabel(SettingsPaneCopy.character)
+            .accessibilityValue(Self.title(selectedID, catalog: catalog))
         }
-        .settingsRow(vertical: 10)
+        .settingsRow()
         .accessibilityElement(children: .contain)
         .accessibilityHint(SettingsPaneCopy.characterDetail)
     }
 
-    @ViewBuilder
-    private func chip(_ id: String) -> some View {
-        let isOn = id == selectedID
-        Button {
-            if CheckCharacterPicker.choose(id, selection: selection, broadcast: broadcast) {
-                selectedID = id
-                onChosen(id)
-            }
-        } label: {
-            HStack(spacing: 5) {
-                if isOn {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(SettingsLook.accent)
-                        .accessibilityHidden(true)
-                }
-                Text(catalog.manifest(id: id)?.displayName ?? id)
-                    .font(SettingsLook.buttonFont)
-                    .foregroundStyle(isOn ? SettingsLook.primaryText : SettingsLook.navText)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 24)
-            .background(
-                Capsule().fill(Color.white.opacity(0.06))
-                    .overlay(Capsule().strokeBorder(isOn ? SettingsLook.accent : Color.white.opacity(0.10), lineWidth: 1))
-            )
-            .contentShape(Capsule())
+    /// 메뉴 · 단추 글 — 카탈로그 이름(없으면 id).
+    static func title(_ id: String, catalog: CharacterCatalog) -> String {
+        catalog.manifest(id: id)?.displayName ?? id
+    }
+
+    /// 메뉴에서 하나를 골랐다. 저장 · 알림이 이기면 줄 글을 바꾸고 서버에도 민다.
+    private func pick(_ id: String) {
+        if CheckCharacterPicker.choose(id, selection: selection, broadcast: broadcast) {
+            selectedID = id
+            onChosen(id)
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .accessibilityLabel(catalog.manifest(id: id)?.displayName ?? id)
-        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
     }
 }
 

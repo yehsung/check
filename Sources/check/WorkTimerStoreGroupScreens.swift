@@ -306,10 +306,11 @@ extension WorkTimerStore {
     /// (12-05 결재 #d_BkiIxCt8zPeQ '홈 줄도 함께', 덧붙임 M-1). 내 줄은 내 시계라 빼고 그대로 센다.
     func groupRowOverlay(for userID: String, now: Date) -> (hidden: Bool, stale: Bool)? {
         guard showsGroupScreens, let member = groupBoardMember(userID) else { return nil }
+        // 숨김 판정은 `groupRowHidden` 한 곳이다(홈 줄 · 카드 몸통이 갈리지 않게 — 12-06 2차 검토 '작은 것').
+        let hidden = groupRowHidden(for: userID)
         let work = member.work
-        let visible = work?.isVisible == true
         let overdue = userID != session?.userID && groupBoardOverdue(now: now)
-        return (!visible, visible && work?.isWorking == true && (work?.stale == true || overdue))
+        return (hidden, !hidden && work?.isWorking == true && (work?.stale == true || overdue))
     }
 
     /// 그 사람이 고른 그룹 보드에서 근무를 숨겼는가 — `groupRowOverlay(for:now:).hidden` 과 같은 값이되 **시계를 읽지 않는다**.

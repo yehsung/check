@@ -228,6 +228,8 @@ extension WorkTimerStore {
             personProfile?.currentBoardRefreshing = false
             let fresh = groupBoardReceivedAt.map { $0 >= startedAt } ?? false
             personProfile?.currentBoardFailedAt = fresh ? nil : clock()
+            // 새로 받은 보드가 기준을 바꿨을 수 있다(그 사람이 막 그룹을 나감 — 12-06 2차 검토 F-1). 바뀐 기준만 한 번 부른다.
+            loadPersonProfileBasis()
         }
     }
 
@@ -292,6 +294,7 @@ extension WorkTimerStore {
             personProfile?.rankingRequested = basis
             personProfile?.ranking = nil
             personProfile?.rankingLoaded = false
+            personProfile?.rankingFailed = false   // 앞 기준의 실패 줄이 새 기준 위에 남지 않게(F-1)
             fetchPersonProfileRanking(teamID: basis, serial: serial)
         }
         // 고른 그룹 기준(남): 열 때 스토어 보드가 60초보다 오래됐으면(받기 실패 · 과부하 쉬기 · 잠에서 깬 뒤) 한 번 새로 받고, 그때까지
@@ -307,6 +310,7 @@ extension WorkTimerStore {
             personProfile?.basisBoard = nil
             personProfile?.basisBoardTeamID = nil
             personProfile?.basisBoardFailed = false
+            personProfile?.basisRefreshFailed = false   // 앞 기준의 실패 줄을 걷는다(F-1)
             fetchPersonProfileBoard(teamID: basis, serial: serial)
         }
     }
@@ -363,7 +367,16 @@ extension WorkTimerStore {
     /// 다른 그룹 기준 카드가 열려 있는 동안 그 보드를 60초마다 다시 받는다(덧붙임 M-2). 30초 루프가 콕 목록 다시 받기 옆에서 부른다 —
     /// 화면이 다시 그려질 때는 요청이 나가지 않는다. **마지막 받기가 성공한 보드에만** 한다 — 한 번도 못 받았거나 다시 받기가 실패했으면
     /// 실패 줄의 [다시 시도]만 기다린다(세 기기 표준 · 안드로이드 2차 검토 R-1). 받는 중이면 겹쳐 부르지 않는다.
+    ///
+    /// 첫머리(맥 0.4.5 — 12-06 2차 검토 F-1): 카드를 연 뒤 기준이 바뀌었으면(그 사람이 막 그룹을 나가 보드에서 빠짐 · 콕 목록의 그룹이 바뀜)
+    /// 새 기준의 순위 · 보드를 **한 번** 부르고 이번 박자는 끝낸다. 안 그러면 새 기준 보드를 아무도 안 불러 '불러오는 중…'에 멈춘다.
+    /// 요청 칸(`rankingRequested` · `basisBoardRequested`)이 바뀐 기준마다 한 번만 부르게 막고, 실패면 [다시 시도]만 기다린다.
     func refreshPersonProfileBasisIfDue() {
+        if isGroupMode, let profile = visiblePersonProfile, let basis = personProfileBasisTeamID(profile),
+           profile.rankingRequested != basis || (basis != currentTeamID && profile.basisBoardRequested != basis) {
+            loadPersonProfileBasis()
+            return
+        }
         guard isGroupMode, let profile = visiblePersonProfile, let basis = personProfileBasisTeamID(profile),
               basis != currentTeamID, profile.basisBoardRequested == basis, profile.basisBoardTeamID == basis,
               !profile.basisBoardLoading, !profile.basisRefreshFailed,

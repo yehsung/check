@@ -201,7 +201,9 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
     /// 운영 적용 2026-10-27 06:48 KST — 맥 0.3.67 이 그 서버로 점수를 올리고 있으므로 폰이 새로 확인할 것이 없다).
     /// ②·③은 이 판이 같이 냈다(`AingRoute.MiniGame.crossy` · `GamesCrossyCanvas` · `CrossyGestureTracker` ·
     /// `GamesPlayController` 의 여섯 갈래).
-    package static let phoneCases: [MiniGameKind] = [.timingBar, .flappy, .tetris, .crossy]
+    ///
+    /// **폰 1.0.24 — 아잉 탱크를 열었다**(`AingRoute.MiniGame.tank` · `GamesTankStage` 조작 띠 · `GamesPlayController` 의 tank 갈래와 같은 커밋).
+    package static let phoneCases: [MiniGameKind] = [.timingBar, .flappy, .tetris, .crossy, .tank]
 
     /// 폰에서 보이는 게임인가 — `phoneCases` 의 한 줄 판정(폰 화면이 낱낱의 kind 를 거를 때 쓰는 한 곳).
     package var isPhoneSupported: Bool { Self.phoneCases.contains(self) }

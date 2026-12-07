@@ -93,6 +93,9 @@ package enum GamesMiniGameText {
     package static let rubyPrizes = [20, 10, 5]
     /// 상품 정족수. 서버 `minigame_prize_quorum()` 과 짝인 상수(맥 `MiniGamePanel.prizeQuorum`).
     package static let prizeQuorum = 5
+    /// 이 게임에 자정 상금이 있는가 — 아잉 탱크는 상금이 없다(설계서 §8.4 · 결정 D5). 없는 게임에서는 상금 줄을 **숨긴다**(거짓 안내 방지).
+    package static func showsPrize(_ kind: MiniGameKind) -> Bool { kind != .tank }
+
     package static let prizeCaption = "자정에 1·2·3등에게 루비 \(rubyPrizes[0])·\(rubyPrizes[1])·\(rubyPrizes[2])"
     package static let emptyBoard = "아직 기록이 없어요 — 첫 기록의 주인공이 되세요"
     package static let loadingCaption = "불러오는 중…"
@@ -165,8 +168,7 @@ package enum GamesMiniGameText {
         case .timingBar, .flappy: return "지금 그만두면 이번 판 점수는 기록되지 않아요"
         case .tetris: return "지금 그만두면 지금까지 쌓은 점수가 기록돼요"
         case .crossy: return "지금 그만두면 지금까지 간 줄 수가 점수로 기록돼요"
-        // 아잉 탱크(2026-12-07)는 폰에 아직 없다(`phoneCases`) — 망라 switch 를 지키는 자리다. 맥과 같은 뜻
-        // (접으면 그때까지 깬 판을 확정)이라 맥 정지 카드와 같은 글자를 미리 둔다.
+        // 아잉 탱크 — 맥과 같은 뜻(접으면 그때까지 깬 판을 확정) · 맥 정지 카드와 같은 글자.
         case .tank: return "그만두면 여기까지 깬 판이 기록돼요"
         }
     }
@@ -200,7 +202,8 @@ package enum GamesMiniGameText {
         // 둘로 갈린다(쓸기 = 그 방향 한 칸 · 탭 = 앞으로 한 칸). 그 사실을 말하는 자리가 시작 카드뿐이라,
         // 하나만 적으면 쓸기를 모르는 사람은 뒤·좌·우로 갈 길을 영영 못 찾는다.
         case .crossy: return kind.howToPlay + "\n쓸어서 그 방향으로 한 칸 · 탭하면 앞으로 한 칸"
-        case .tank: return kind.howToPlay   // 폰에 없음(위 pauseSubtitle 주석) — 폰 판이 막대 조작 줄을 더한다
+        // 아잉 탱크 — 규칙 줄은 코어 한 벌, 조작 줄만 폰 것(설계서 §7.2 두 막대 + 지뢰 단추).
+        case .tank: return kind.howToPlay + "\n" + GamesTankText.controlHint
         }
     }
 
@@ -233,7 +236,8 @@ package enum GamesMiniGameText {
         // 쓸기·탭이 곧 게임이고 겨냥할 작은 과녁이 없기 때문이다. 그래서 보이스오버 방향 액션을 따로 내지 않고
         // 라벨이 조작 둘을 그대로 말한다.
         case .crossy: return "\(kind.title) 게임 화면 — 탭해서 앞으로 · 쓸어서 그 방향으로"
-        case .tank: return "\(kind.title) 게임 화면"   // 폰에 없음(위 pauseSubtitle 주석)
+        // 탱크는 눈 없이 놀 수 없다(설계서 §7.2) — 판 시작 · 깸 · 맞음만 읽고, 조작 띠가 안내 한 줄을 단다.
+        case .tank: return "\(kind.title) 게임 화면 — \(GamesTankText.voiceOverNotice)"
         }
     }
 

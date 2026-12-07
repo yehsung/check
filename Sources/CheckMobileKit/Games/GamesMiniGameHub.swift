@@ -134,6 +134,11 @@ package final class GamesMiniGameHub {
     package private(set) var activeKind: MiniGameKind?
     /// 열린 화면의 엔진 구동기. 화면마다 새로 만든다.
     package private(set) var controller: GamesPlayController?
+    /// 아잉 탱크 이어하기 자리가 바뀐 횟수(관찰 값 — 시작 카드가 다시 그린다 · `GamesTankHub.swift`).
+    var tankCheckpointRevision = 0
+    /// 그룹이 막아 둔 게임(`team_mine().blocked_games` — nil = 칸 없음 = 막힘 없음). 맥 `miniGameBlockedGames` 와 같은 칸:
+    /// 앱이 값을 넣는 배선(그룹 게임 막기 갈래)이 오면 이 칸 하나만 채우면 탱크 시작 카드 까닭 한 줄 · 시작 막기가 함께 선다.
+    package var miniGameBlockedGames: [GroupGameBlockRow]?
     package private(set) var boards: [MiniGameKind: GamesMiniGameBoard] = [:]
     /// 순위 머리가 보여 주는 판 [오늘 | 역대](맥 0.3.67 → 폰 1.0.15). **허브 하나의 상태다** — 게임마다 기억하지 않는다
     /// (맥 `WorkTimerStore.miniGameBoardScope` 와 같다). 앱이 떠 있는 동안만 기억하고 영속하지 않으며,
@@ -246,6 +251,8 @@ package final class GamesMiniGameHub {
         if kind.roundTokenMidRunRefreshSeconds != nil {
             controller.onRoundKeepAlive = { [weak self] in self?.keepRoundTokenFresh(kind: kind) }
         }
+        // 아잉 탱크 — 시작 카드 값(이어하기 자리 · 최고 · 그룹 막기)과 이어하기 자리 저장(`GamesTankHub.swift`).
+        if kind == .tank { wireTank(controller) }
         self.controller = controller
         loadLocalBest(kind)
         guard context.session.isSignedIn else { return }
@@ -327,6 +334,8 @@ package final class GamesMiniGameHub {
         controller?.abandon()
         controller = nil
         activeKind = nil
+        // 아잉 탱크 이어하기 자리는 계정 · 기기 것이다 — 로그아웃 때 지운다(설계서 §5 · 맥 `clearTankCheckpoint` 와 같은 자리).
+        clearTankCheckpoints()
         boards = [:]
         // 역대 표도 남의 행이라 계정에 묶인다(`boards` 가 통째로 비었다). 신선도 표식만 따로 되돌린다.
         // **보기 선택(`boardScope`)은 그대로 둔다** — 계정이 아니라 이 앱 실행의 것이다(맥과 같은 선택).
@@ -1312,6 +1321,7 @@ package final class GamesMiniGameHub {
         defaults.removeObject(forKey: pendingKey(userID: owner))
         defaults.removeObject(forKey: pauseDraftKey(userID: owner))
         defaults.removeObject(forKey: lostNoticeKey(userID: owner))
+        defaults.removeObject(forKey: tankCheckpointKey(userID: owner))
     }
 
     private var myUserID: String? { context.session.session?.userID.lowercased() }

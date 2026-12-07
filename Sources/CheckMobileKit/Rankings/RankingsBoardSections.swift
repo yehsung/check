@@ -498,7 +498,10 @@ struct RankingsMiniGameSection: View {
             }
         }
 
-        prizeFooter(players: store.knowsMiniGamePlayerCount ? store.miniGamePlayers : nil)
+        // 상금 없는 게임(아잉 탱크 — 설계서 §8.4)은 '자정에 1·2·3등 루비' 줄과 정족수 줄을 숨긴다(거짓 안내 방지).
+        if GamesMiniGameText.showsPrize(store.miniGameKind) {
+            prizeFooter(players: store.knowsMiniGamePlayerCount ? store.miniGamePlayers : nil)
+        }
     }
 
     /// 문구와 [다시 시도] 여부는 스토어 판정 하나에서 온다(이 뷰는 macOS 스위트가 못 잰다). 실패해도 그린 줄이 있으면 줄을 그대로 둔다.

@@ -1697,6 +1697,7 @@ package final class GamesStore {
             case .flappy: kind = .flappy
             case .tetris: kind = .tetris
             case .crossy: kind = .crossy
+            case .tank: kind = .tank
             }
             return .push(.miniGame(kind))
         case .gomokuLobby, .gomokuMatch(matchID: nil):

@@ -16,11 +16,9 @@ package enum GamesMiniGamePausePolicy {
     /// **게임이 늘면 여기서 멈춰 서서 그 게임의 `endRound()` 갈래를 정해라.** 기본 가지를 두지 않는 이유다.
     package static func quittingKeepsTheScore(_ kind: MiniGameKind) -> Bool {
         switch kind {
-        case .tetris, .crossy: return true
+        // 아잉 탱크(폰 1.0.24)는 맥처럼 "그만두면 여기까지 깬 판이 남는다"(설계서 §8.2 `quittingKeepsTheScore` 참).
+        case .tetris, .crossy, .tank: return true
         case .timingBar, .flappy: return false
-        // 아잉 탱크(2026-12-07)는 아직 폰에 없다(`MiniGameKind.phoneCases` 밖) — 폰 `endRound()` 도 버림 갈래다.
-        // 폰판을 만들 때 맥처럼 "깬 판이 남는다"(참)로 같이 바꿔라.
-        case .tank: return false
         }
     }
 

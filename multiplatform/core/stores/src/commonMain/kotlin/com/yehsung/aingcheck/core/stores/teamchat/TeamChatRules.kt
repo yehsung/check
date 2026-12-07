@@ -38,7 +38,10 @@ data class TeamChatRowModel(
     val createdAt: String?,
     /** 길게 누르기 [신고](남의 글 · 가리지 않은 글). 탈퇴한 사람 글도 글 id 로 신고할 수 있다. */
     val canReport: Boolean,
-    /** 길게 누르기 [차단](남의 글 · 보낸 사람이 남아 있을 때). */
+    /**
+     * 길게 누르기 [차단](남의 글 · 보낸 사람이 남아 있을 때). 〔판 14 · 아이폰과 맞추기〕 그룹장 · 부그룹장이 가린 자리표에는 없다 —
+     * 아이폰 1.0.24 처럼 그 자리표 메뉴는 [다시 보이기]뿐이다. 운영자가 가린 자리표는 예전 그대로 [차단]만.
+     */
     val canBlock: Boolean,
     /** 묶음 열쇠 — 보낸 사람 id(앞뒤 공백 걷고 소문자). 탈퇴한 사람(from_deleted · from 없음)은 null = 앞뒤와 묶지 않는다(맥 · 아이폰 규칙 ④). */
     val senderKey: String? = null,
@@ -137,7 +140,7 @@ object TeamChatRules {
             photoUnshowable = photoUnshowable,
             createdAt = message.createdAt,
             canReport = !isMine && !hidden,
-            canBlock = !isMine && !deleted,
+            canBlock = !isMine && !deleted && !byLeader,
             senderKey = if (deleted) null else normalizedID(sender?.userId),
             sentAt = sentAt(message),
             mentions = if (hidden || body == null) emptyList() else TeamChatMentionRules.validRanges(body, message.mentions),

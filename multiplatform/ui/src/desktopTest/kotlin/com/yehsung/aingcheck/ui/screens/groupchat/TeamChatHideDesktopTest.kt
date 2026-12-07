@@ -1,7 +1,7 @@
 // 계약: .claude/chat-asks-1206/server/REACTIONS-HIDE-contract.md §2-6 · 아이폰 인계 .claude/phone-1024/HANDOFF-A46-ios-1206.md §2 · §3
 // 〔판 13 · A46〕 그룹장 · 부그룹장 대화방 글 가리기 화면 — 스텁 서버(ScreenHarness group 모드)로 방을 그려 잰다:
 //  ① 그룹장에게 글 말풍선 동작이 [신고] · [가리기] · [차단] 차례로 서고(내 글은 [가리기]만) · [가리기] → 확인 창(아이폰 글자) → team_chat_hide → 자리표
-//  ② 그룹장이 가린 자리표를 길게 누르면 [다시 보이기] → 확인 창 → team_chat_hide(p_hidden:false) + team_chat_items([id]) → 글이 돌아온다
+//  ② 그룹장이 가린 자리표를 길게 누르면 [다시 보이기]만(판 14 — [차단] 없음, 아이폰과 같게) → 확인 창 → team_chat_hide(p_hidden:false) + team_chat_items([id]) → 글이 돌아온다
 //  ③ 그룹원 · 스위치 꺼짐에는 [가리기]가 없고 요청 0
 package com.yehsung.aingcheck.ui.screens.groupchat
 
@@ -160,6 +160,8 @@ class TeamChatHideDesktopTest {
             settle(this@runTest)
             assertTrue(has(TeamChatTags.unhideItem(3)), "[다시 보이기]")
             assertFalse(has(TeamChatTags.hideItem(3)))
+            // 〔판 14 · 아이폰과 맞추기〕 그 메뉴는 [다시 보이기]뿐 — [차단]이 서지 않는다(아이폰 1.0.24).
+            assertTrue(onAllNodesWithText(TeamChatText.blockAction).fetchSemanticsNodes().isEmpty(), "그룹장 가림 자리표 메뉴에 [차단] 없음")
             onNodeWithTag(TeamChatTags.unhideItem(3)).performClick()
             settle(this@runTest)
             onNodeWithText(TeamChatHideText.unhideConfirmTitle).assertExists()

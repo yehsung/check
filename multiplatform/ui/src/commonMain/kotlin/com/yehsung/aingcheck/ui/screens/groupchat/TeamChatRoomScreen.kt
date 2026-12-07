@@ -693,7 +693,8 @@ private fun MessageRow(
                         }
                         if (row.body != null && row.photo == null) {
                             when {
-                                // 가린 글은 토큰이어도 그림으로 그리지 않는다(본문 자리가 이미 '운영자가 가린 글이에요') — 예전 메뉴([차단]만) 그대로.
+                                // 가린 글은 토큰이어도 그림으로 그리지 않는다(본문 자리가 이미 자리표 글) — 운영자 가림은 예전 메뉴([차단]만),
+                                // 그룹장 가림은 [다시 보이기]만(판 14 · 아이폰과 같게 — row.canBlock 이 거짓).
                                 row.isHidden -> TextBubble(row, longPress)
                                 AingSticker.parse(row.body!!) != null -> StickerBubble(row, stickerArt, longPress)
                                 else -> SelectableTextBubble(row, reportAction, blockAction, onOpenMention, openPicker, hideAction)

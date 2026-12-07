@@ -153,6 +153,9 @@ class TeamChatHideStoreTest {
             assertFalse(e.store.canUnhide(TEAM_A, e.row(id)))
         }
         assertFalse(e.row(1).canReport, "가린 자리표엔 신고가 없다")
+        // 〔판 14 · 아이폰과 맞추기〕 그룹장이 가린 자리표엔 [차단]도 없다(아이폰 1.0.24). 운영자 가림 자리표는 예전 그대로 [차단]만.
+        assertFalse(e.row(1).canBlock, "그룹장 가림 자리표 — [차단] 없음")
+        assertTrue(e.row(2).canBlock, "운영자 가림 자리표 — [차단] 그대로")
         e.h.assertClean()
     }
 

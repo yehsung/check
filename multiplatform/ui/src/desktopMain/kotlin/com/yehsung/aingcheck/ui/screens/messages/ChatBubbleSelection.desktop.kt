@@ -17,4 +17,6 @@ internal actual fun Modifier.chatBubbleSelectionMenu(
     blockLabel: String,
     onReact: (() -> Unit)?,
     reactLabel: String,
+    onHide: (() -> Unit)?,
+    hideLabel: String,
 ): Modifier = this

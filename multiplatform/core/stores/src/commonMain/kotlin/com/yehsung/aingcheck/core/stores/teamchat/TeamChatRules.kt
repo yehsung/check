@@ -6,6 +6,8 @@ package com.yehsung.aingcheck.core.stores.teamchat
 import com.yehsung.aingcheck.core.rules.text.ChatReactionChip
 import com.yehsung.aingcheck.core.rules.text.ChatReactionRules
 import com.yehsung.aingcheck.core.rules.text.MessageThreadBuilder
+import com.yehsung.aingcheck.core.rules.text.TeamChatHideRules
+import com.yehsung.aingcheck.core.rules.text.TeamChatHideText
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.stores.messages.MessagesTime
 import com.yehsung.aingcheck.core.wire.SwiftISO8601
@@ -59,6 +61,8 @@ data class TeamChatRowModel(
     val reactions: List<ChatReactionChip> = emptyList(),
     /** 〔판 13 · 반응〕 반응을 달 수 있는 줄인가(가린 글 자리표 · 보여 줄 수 없는 사진 자리 아님). 문(스위치)은 스토어가 따로 본다. */
     val canReact: Boolean = false,
+    /** 〔판 13 · A46〕 그룹장 · 부그룹장이 가린 자리표(`hidden_kind:'leader'` — '그룹장이 가린 글이에요' · [다시 보이기] 자리). 운영자 가림은 거짓. */
+    val hiddenByLeader: Boolean = false,
 ) {
     /** 얼굴 · 별명을 세우는 줄 — 남의 말 묶음의 첫 말에만(내 말은 언제나 없음). 이어진 말은 얼굴 자리만큼 들여 줄을 맞춘다. */
     val showsSender: Boolean get() = !isMine && startsRun
@@ -113,7 +117,10 @@ object TeamChatRules {
         val hidden = message.hidden == true
         val photo = if (hidden) null else TeamChatPhotoWire.attachment(message.photo)
         val photoUnshowable = !hidden && message.photo != null && photo == null
+        // 〔판 13 · A46〕 그룹장 · 부그룹장이 가린 글은 '그룹장이 가린 글이에요' — 운영자 가림 · 칸 없음 · 모르는 값은 지금 글 그대로.
+        val byLeader = TeamChatHideRules.isLeaderHidden(hidden, message.hiddenKind)
         val body = when {
+            byLeader -> TeamChatHideText.leaderHiddenBody
             hidden -> TeamChatText.hiddenBody
             else -> message.body?.takeIf { it.isNotEmpty() }
         }
@@ -137,6 +144,7 @@ object TeamChatRules {
             mentionsMe = !hidden && !isMine && message.mentionsMe == true,
             reactions = if (hidden) emptyList() else ChatReactionRules.chips(message.reactions),
             canReact = !hidden && !photoUnshowable,
+            hiddenByLeader = byLeader,
         )
     }
 

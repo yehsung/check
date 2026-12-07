@@ -16,9 +16,14 @@ import com.yehsung.aingcheck.core.net.fetchGroupChatItems
 import com.yehsung.aingcheck.core.net.fetchGroupChatPage
 import com.yehsung.aingcheck.core.net.fetchGroupChatReactionPeople
 import com.yehsung.aingcheck.core.net.reactGroupChat
+import com.yehsung.aingcheck.core.net.hideGroupChat
 import com.yehsung.aingcheck.core.rules.text.ChatReactionKind
 import com.yehsung.aingcheck.core.rules.text.ChatReactionRules
 import com.yehsung.aingcheck.core.rules.text.ChatReactionText
+import com.yehsung.aingcheck.core.rules.text.TeamChatHideRules
+import com.yehsung.aingcheck.core.rules.text.TeamChatHideText
+import com.yehsung.aingcheck.core.stores.groups.GroupPermissions
+import com.yehsung.aingcheck.core.wire.models.GroupRole
 import com.yehsung.aingcheck.core.wire.models.ChatReaction
 import com.yehsung.aingcheck.core.wire.models.GroupChatItemsResponse
 import com.yehsung.aingcheck.core.net.fetchGroupChatPhotoData
@@ -247,6 +252,14 @@ class TeamChatStore(
 
     /** 〔판 13 · 반응〕 이번 실행에 반응 문이 닫혔다(`not_enabled` · 함수 없음 404 — 계약 머리 '되돌리기 대비'). */
     var reactionsDoorClosed: Boolean by mutableStateOf(false)
+        private set
+
+    /** 〔판 13 · A46〕 가리기 · 다시 보이기 답을 기다리는 글(그 글의 메뉴를 잠근다). */
+    var hidingIDs: Set<Long> by mutableStateOf(emptySet())
+        private set
+
+    /** 〔판 13 · A46〕 이번 로그인에 가리기 문이 닫혔다(함수 없음 404 · `not_enabled`). */
+    var hideDoorClosed: Boolean by mutableStateOf(false)
         private set
 
     /** 〔판 13 · 반응〕 누른 사람 시트(null = 닫힘). */
@@ -510,6 +523,7 @@ class TeamChatStore(
         if (closedTeamID == teamID) closedTeamID = null
         setNotice(null)
         loadLatest(teamID)
+        prepareHideRoster(teamID)
     }
 
     /**
@@ -988,6 +1002,124 @@ class TeamChatStore(
         return job
     }
 
+    // ---------------------------------------------------------------- 〔판 13 · A46〕 그룹장 · 부그룹장 가리기
+
+    /**
+     * 가리기 문 — 서버 스위치 `team_chat_hide`([ServerGateState.teamChatHideOn] · 이번 실행 부트 · group 모드 · boolean true) ∧ 이번 로그인에 문이
+     * 닫히지 않음(함수 없음 404 · `not_enabled`). 아이폰 1.0.24 와 같다.
+     */
+    val hideOn: Boolean get() = gateOpen && context.serverGate.state.teamChatHideOn && !hideDoorClosed
+
+    /**
+     * 이 방에서 가리기 · 다시 보이기를 할 수 있는 사람인가 — 그 그룹의 그룹장 · 부그룹장 ∧ 운영자 관리 그룹 아님(확성기 내리기와 같은 한 곳
+     * [GroupPermissions.canHideMegaphones]). 정지는 보지 않는다 — 서버 `suspended` 한 줄(아이폰과 같다).
+     */
+    private fun isHideStaff(teamID: String): Boolean {
+        val g = group(teamID) ?: return false
+        return GroupPermissions(role = GroupRole.resolve(g.role), adminManaged = g.adminManaged == true, hasInvite = false).canHideMegaphones
+    }
+
+    /**
+     * 부그룹장 ↔ 그룹장 글: 받아 둔 현황(`team_status_board` 명단 — [mentionRoster])으로 그룹장 글이면 메뉴를 세우지 않는다.
+     * 모르면(명단을 아직 안 받음 · 명단에 없음) 세우고 서버 `forbidden` 한 줄(아이폰과 같다).
+     */
+    private fun deputyOnOwner(teamID: String, row: TeamChatRowModel): Boolean {
+        if (GroupRole.resolve(group(teamID)?.role) != GroupRole.deputy) return false
+        val sender = row.sender?.userId?.lowercase() ?: return false
+        val role = mentionRoster[teamID]?.firstOrNull { it.userId.lowercase() == sender }?.role
+        return GroupRole.resolve(role) == GroupRole.owner
+    }
+
+    /**
+     * 부그룹장이 방을 열면 그룹 명단(`team_status_board` — 멘션 명단과 한 벌)을 한 번 받아 둔다 — 그룹장 글에 [가리기]를 세우지 않으려고.
+     * 그룹장 · 그룹원 · 문 닫힘이면 부르지 않는다. 받지 못하면 메뉴를 세우고 서버 `forbidden` 한 줄([deputyOnOwner]).
+     */
+    private fun prepareHideRoster(teamID: String) {
+        if (!hideOn || GroupRole.resolve(group(teamID)?.role) != GroupRole.deputy || !isHideStaff(teamID)) return
+        loadMentionRoster(teamID)
+    }
+
+    /** [가리기]를 세울까 — 문 · 사람 · 안 가린 글(글 · 이모티콘 · 사진 · 사진 설명 · **내 글도**) · 답을 기다리는 중 아님 · 부그룹장의 그룹장 글 아님. */
+    fun canHide(teamID: String, row: TeamChatRowModel): Boolean =
+        hideOn && openTeamID == teamID && !row.isHidden && row.messageID !in hidingIDs && isHideStaff(teamID) && !deputyOnOwner(teamID, row)
+
+    /** [다시 보이기]를 세울까 — 그룹장이 가린 자리표에만(운영자 가림에는 없음) · 같은 사람 규칙. */
+    fun canUnhide(teamID: String, row: TeamChatRowModel): Boolean =
+        hideOn && openTeamID == teamID && row.hiddenByLeader && row.messageID !in hidingIDs && isHideStaff(teamID) && !deputyOnOwner(teamID, row)
+
+    /**
+     * 확인 창의 [가리기] · [다시 보이기]. 가렸으면 그 자리를 곧바로 자리표로(서버 답의 `hidden_kind` 대로), 다시 보이게 했으면 그 글 하나를
+     * `team_chat_items(p_ids:[id])` 로 다시 받아 본문을 되살린다(본문은 서버만 안다). 결과는 아래 한 줄(아이폰 표 글자).
+     */
+    fun setHidden(teamID: String, messageID: Long, hidden: Boolean): Job? {
+        if (!hideOn || openTeamID != teamID || messageID in hidingIDs || !isHideStaff(teamID)) return null
+        val message = messages.firstOrNull { it.messageId == messageID } ?: return null
+        if (hidden && message.hidden == true) return null
+        if (!hidden && !TeamChatHideRules.isLeaderHidden(message.hidden == true, message.hiddenKind)) return null
+        hidingIDs = hidingIDs + messageID
+        val generation = context.generation
+        val reset = resetGeneration
+        val token = roomToken
+        val service = context.service
+        return scope.launch {
+            val response = try {
+                context.withSessionRetry { s -> service.hideGroupChat(s.accessToken, teamID, messageID, hidden) }
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                hidingIDs = hidingIDs - messageID
+                if (AuthErrorRules.classify(e) != AuthErrorDisposition.cancelled && token == roomToken) {
+                    setNotice(if (hidden) TeamChatHideText.failedHide else TeamChatHideText.failedUnhide, error = true)
+                }
+                return@launch
+            }
+            if (!isCurrent(generation, reset)) return@launch
+            hidingIDs = hidingIDs - messageID
+            val effect = TeamChatHideRules.effect(response?.status, hidden, serverMissing = response == null)
+            if (effect.closesDoor) hideDoorClosed = true
+            val sameRoom = token == roomToken
+            if (!sameRoom) return@launch
+            val ok = response != null && RPCStatus.isOK(response.status)
+            when {
+                ok && hidden -> {
+                    val kind = response?.hiddenKind ?: TeamChatHideRules.leaderKind
+                    messages = messages.map { if (it.messageId == messageID) it.copy(hidden = true, hiddenKind = kind) else it }
+                    reactionOverlay = reactionOverlay - messageID
+                }
+                ok && !hidden -> refetchMessage(teamID, messageID)
+                effect.becomesAdminHidden ->
+                    messages = messages.map { if (it.messageId == messageID) it.copy(hidden = true, hiddenKind = TeamChatHideRules.adminKind) else it }
+            }
+            setNotice(effect.notice, error = effect.isError)
+        }
+    }
+
+    /** 다시 보이게 한 글 하나를 다시 받는다 — 돌려주면 바꾸고, 돌려주지 않으면 그대로(실패도 그대로). 함수가 없으면 첫 쪽 다시 읽기. */
+    private suspend fun refetchMessage(teamID: String, messageID: Long) {
+        if (itemsUnavailable) {
+            loadLatest(teamID)
+            return
+        }
+        val generation = context.generation
+        val reset = resetGeneration
+        val token = roomToken
+        val response = try {
+            context.withSessionRetry { s -> context.service.fetchGroupChatItems(s.accessToken, teamID, listOf(messageID)) }
+        } catch (e: Throwable) {
+            return
+        }
+        if (!isCurrentRoom(generation, reset, token)) return
+        when {
+            response == null -> {
+                itemsUnavailable = true
+                loadLatest(teamID)
+            }
+            RPCStatus.isOK(response.status) -> {
+                val fresh = response.items.orEmpty().firstOrNull { it.messageId == messageID } ?: return
+                messages = messages.map { if (it.messageId == messageID) fresh else it }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- 보내기(아잉이 이모티콘)
 
     /**
@@ -1410,6 +1542,8 @@ class TeamChatStore(
         reactionOverlay = emptyMap()
         reactingIDs = emptySet()
         reactionsDoorClosed = false
+        hidingIDs = emptySet()
+        hideDoorClosed = false
         reactionPeopleJob?.cancel()
         reactionPeopleJob = null
         reactionPeople = null

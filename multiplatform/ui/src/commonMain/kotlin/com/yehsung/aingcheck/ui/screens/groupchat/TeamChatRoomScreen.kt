@@ -125,6 +125,8 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
 import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
+import com.yehsung.aingcheck.ui.screens.groups.ConfirmDialog
+import com.yehsung.aingcheck.core.rules.text.TeamChatHideText
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatTags
 import com.yehsung.aingcheck.ui.screens.messages.BindFieldToStore
 import com.yehsung.aingcheck.ui.screens.messages.ComposerInputRules
@@ -212,6 +214,8 @@ fun TeamChatRoomScreen(
 
     var reportTarget by remember(teamID) { mutableStateOf<TeamChatRowModel?>(null) }
     var blockTarget by remember(teamID) { mutableStateOf<TeamChatRowModel?>(null) }
+    // 〔판 13 · A46〕 확인 창을 띄울 글(글 id · true 가리기 / false 다시 보이기).
+    var hideTarget by remember(teamID) { mutableStateOf<Pair<Long, Boolean>?>(null) }
     var viewer by remember(teamID) { mutableStateOf<MessagePhotoAttachment?>(null) }
     var stickerSheet by remember(teamID) { mutableStateOf(false) }
     // 〔프로필 12-05〕 얼굴 · 별명으로 연 프로필과 그 시트가 돌려준 한 줄(신고를 받았어요 — 차단은 방 알림이 말한다).
@@ -274,6 +278,7 @@ fun TeamChatRoomScreen(
                 modifier = Modifier.widthIn(max = READABLE_WIDTH),
                 onOpenProfile = openProfile,
                 onOpenMention = openMention,
+                onHide = { row, hide -> hideTarget = row.messageID to hide },
             )
             }
         }
@@ -348,6 +353,20 @@ fun TeamChatRoomScreen(
                 )
             }
         }
+    }
+    // 〔판 13 · A46〕 가리기 · 다시 보이기 확인 창 — 아이폰 1.0.24 글자 그대로([가리기]는 빨강 · [다시 보이기]는 강조색 · [취소]).
+    hideTarget?.let { (messageID, hide) ->
+        ConfirmDialog(
+            title = if (hide) TeamChatHideText.hideConfirmTitle else TeamChatHideText.unhideConfirmTitle,
+            body = if (hide) TeamChatHideText.hideConfirmBody else TeamChatHideText.unhideConfirmBody,
+            confirm = if (hide) TeamChatHideText.hideAction else TeamChatHideText.unhideAction,
+            destructive = hide,
+            onConfirm = {
+                hideTarget = null
+                store.setHidden(teamID, messageID, hide)
+            },
+            onDismiss = { hideTarget = null },
+        )
     }
     if (stickerSheet) {
         ModalPresenceMark()
@@ -477,6 +496,7 @@ private fun RoomList(
     onReport: (TeamChatRowModel) -> Unit,
     onBlock: (TeamChatRowModel) -> Unit,
     modifier: Modifier = Modifier,
+    onHide: (TeamChatRowModel, Boolean) -> Unit = { _, _ -> },
     onOpenProfile: ((TeamChatRowModel) -> Unit)? = null,
     onOpenMention: ((String, String) -> Unit)? = null,
 ) {
@@ -541,7 +561,7 @@ private fun RoomList(
             verticalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.lineGap),
         ) {
             items(rows.asReversed(), key = { it.messageID }) { row ->
-                MessageRow(store, teamID, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile, onOpenMention)
+                MessageRow(store, teamID, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile, onOpenMention, onHide)
             }
             // 〔다음 판 12-05〕 글 아닌 줄(빈 방 · 불러오는 중 · 위 끝 줄 · 방 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
             //   붙잡는다. 방이 불러오는 동안 맨 아래 보이는 줄이 '방 안내'였다가 첫 쪽이 오면, 목록이 그 안내를 붙잡아 맨 위로 뛰고(그 순간 '위 끝 근처'라
@@ -608,6 +628,7 @@ private fun MessageRow(
     onBlock: (TeamChatRowModel) -> Unit,
     onOpenProfile: ((TeamChatRowModel) -> Unit)? = null,
     onOpenMention: ((String, String) -> Unit)? = null,
+    onHide: (TeamChatRowModel, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = AingTheme.colors
     var menuOpen by remember(row.messageID) { mutableStateOf(false) }
@@ -621,7 +642,11 @@ private fun MessageRow(
     val canReact = reactionsOn && row.canReact
     var pickerOpen by remember(row.messageID) { mutableStateOf(false) }
     val openPicker: (() -> Unit)? = if (canReact) ({ pickerOpen = true }) else null
-    val hasMenu = canCopy || canReport || row.canBlock || canReact
+    // 〔판 13 · A46〕 그룹장 · 부그룹장 [가리기](안 가린 글 · 내 글도) · [다시 보이기](그룹장이 가린 자리표만) — 문 · 사람 · 줄은 스토어 한 곳.
+    val canHide = store.canHide(teamID, row)
+    val canUnhide = store.canUnhide(teamID, row)
+    val hideAction: (() -> Unit)? = if (canHide) ({ onHide(row, true) }) else null
+    val hasMenu = canCopy || canReport || row.canBlock || canReact || canHide || canUnhide
     // 〔판 13〕 글 말풍선의 도구 막대 끝 항목(남의 글만 — 내 글은 [복사] · [모두 선택]뿐).
     val reportAction: (() -> Unit)? = if (canReport) ({ onReport(row) }) else null
     val blockAction: (() -> Unit)? = if (row.canBlock) ({ onBlock(row) }) else null
@@ -671,7 +696,7 @@ private fun MessageRow(
                                 // 가린 글은 토큰이어도 그림으로 그리지 않는다(본문 자리가 이미 '운영자가 가린 글이에요') — 예전 메뉴([차단]만) 그대로.
                                 row.isHidden -> TextBubble(row, longPress)
                                 AingSticker.parse(row.body!!) != null -> StickerBubble(row, stickerArt, longPress)
-                                else -> SelectableTextBubble(row, reportAction, blockAction, onOpenMention, openPicker)
+                                else -> SelectableTextBubble(row, reportAction, blockAction, onOpenMention, openPicker, hideAction)
                             }
                         }
                         // 〔판 13 · 반응〕 글 도구 막대의 [반응 달기] · TalkBack 동작이 여는 고르개(말풍선 곁 작은 창).
@@ -688,7 +713,7 @@ private fun MessageRow(
                                     menuOpen = false
                                     store.react(teamID, row.messageID, key)
                                 })
-                                if (canCopy || canReport || row.canBlock) HorizontalDivider(color = colors.separator)
+                                if (canCopy || canReport || canHide || row.canBlock) HorizontalDivider(color = colors.separator)
                             }
                             if (canCopy) DropdownMenuItem(text = { Text(TeamChatText.copyAction) }, onClick = {
                                 menuOpen = false
@@ -698,6 +723,23 @@ private fun MessageRow(
                                 menuOpen = false
                                 onReport(row)
                             })
+                            // 〔판 13 · A46〕 [신고] 뒤 · [차단] 앞(아이폰 차례). 가린 자리표엔 [다시 보이기].
+                            if (canHide) DropdownMenuItem(
+                                text = { Text(TeamChatHideText.hideAction) },
+                                onClick = {
+                                    menuOpen = false
+                                    onHide(row, true)
+                                },
+                                modifier = Modifier.testTag(TeamChatTags.hideItem(row.messageID)),
+                            )
+                            if (canUnhide) DropdownMenuItem(
+                                text = { Text(TeamChatHideText.unhideAction) },
+                                onClick = {
+                                    menuOpen = false
+                                    onHide(row, false)
+                                },
+                                modifier = Modifier.testTag(TeamChatTags.unhideItem(row.messageID)),
+                            )
                             if (row.canBlock) DropdownMenuItem(text = { Text(TeamChatText.blockAction) }, onClick = {
                                 menuOpen = false
                                 onBlock(row)
@@ -706,7 +748,7 @@ private fun MessageRow(
                     }
                     // 사진에 함께 온 글(다른 기기가 설명을 붙였을 때)은 사진 밑에 따로 — 판 13 부터 글 말풍선과 같은 고르기 칸(예전엔 길게 누르기가 없었다).
                     if (row.photo != null && row.body != null) {
-                        if (row.isHidden) TextBubble(row, null) else SelectableTextBubble(row, reportAction, blockAction, onOpenMention, openPicker)
+                        if (row.isHidden) TextBubble(row, null) else SelectableTextBubble(row, reportAction, blockAction, onOpenMention, openPicker, hideAction)
                     }
                 }
                 if (!row.isMine) row.timeText?.let { TimeLabel(it, row.messageID) }
@@ -814,6 +856,7 @@ private fun SelectableTextBubble(
     onBlock: (() -> Unit)?,
     onMention: ((String, String) -> Unit)? = null,
     onReact: (() -> Unit)? = null,
+    onHide: (() -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(16.dp)
@@ -842,6 +885,7 @@ private fun SelectableTextBubble(
             }
         }
         if (onReport != null) add(CustomAccessibilityAction(TeamChatText.reportAction) { onReport(); true })
+        if (onHide != null) add(CustomAccessibilityAction(TeamChatHideText.hideAction) { onHide(); true })
         if (onBlock != null) add(CustomAccessibilityAction(TeamChatText.blockAction) { onBlock(); true })
     }
     val style = rememberGroupBubbleStyle()
@@ -864,6 +908,8 @@ private fun SelectableTextBubble(
                     reportLabel = TeamChatText.reportAction,
                     blockLabel = TeamChatText.blockAction,
                     onReact = onReact?.let { react -> { hit.selection?.clear(); react() } },
+                    onHide = onHide?.let { hide -> { hit.selection?.clear(); hide() } },
+                    hideLabel = TeamChatHideText.hideAction,
                 )
                 .semantics(mergeDescendants = true) {
                     customActions = actions

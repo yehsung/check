@@ -77,6 +77,10 @@ object TeamChatTags {
     fun badge(teamID: String) = "team-chat-badge:$teamID"
     fun entry(teamID: String) = "team-chat-entry:$teamID"
     fun bubble(messageID: Long) = "team-chat-bubble:$messageID"
+
+    /** 〔판 13 · A46〕 길게 누르기 메뉴의 [가리기] · [다시 보이기]. */
+    fun hideItem(messageID: Long) = "team-chat-hide:$messageID"
+    fun unhideItem(messageID: Long) = "team-chat-unhide:$messageID"
     fun photo(messageID: Long) = "team-chat-photo:$messageID"
     /** 〔판 13〕 고를 수 있는 글 말풍선(글 · 사진 설명) — TalkBack 동작([복사] · 링크 · [신고] · [차단])이 이 칸에 달린다. */
     fun text(messageID: Long) = "team-chat-text:$messageID"

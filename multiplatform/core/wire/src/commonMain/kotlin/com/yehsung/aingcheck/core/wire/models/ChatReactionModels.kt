@@ -159,3 +159,38 @@ data class MessageReactionsItem(val messageId: String, val reactions: List<ChatR
         }
     }
 }
+
+/**
+ * 〔판 13 · A46〕 `team_chat_hide` 의 답(§2-6): `{status, message_id, hidden, changed, hidden_kind}` — 이미 그 상태면 `changed:false`
+ * (이미 운영자가 가린 글을 가리면 `hidden_kind:'admin'`). 상태값: unauthorized → not_enabled → suspended → forbidden → not_found →
+ * 가리기 admin_decided / 풀기 admin_hidden → ok · 드물게 invalid.
+ */
+@Serializable(with = GroupChatHideResponse.Serializer::class)
+data class GroupChatHideResponse(
+    val status: String? = null,
+    val messageId: Long? = null,
+    val hidden: Boolean? = null,
+    val changed: Boolean? = null,
+    val hiddenKind: String? = null,
+) {
+    object Serializer : SwiftDecodableSerializer<GroupChatHideResponse>("GroupChatHideResponse") {
+        override fun deserialize(decoder: Decoder): GroupChatHideResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupChatHideResponse(
+                status = c.lossyString("status"),
+                messageId = c.lossyLong("message_id"),
+                hidden = c.lossyBool("hidden"),
+                changed = c.lossyBool("changed"),
+                hiddenKind = c.lossyString("hidden_kind"),
+            )
+        }
+    }
+}
+
+/** `team_chat_hide(p_team_id, p_message_id, p_hidden)` — [pHidden] 은 늘 싣는다(true 가리기 · false 다시 보이기 — 서버 기본값에 맡기지 않는다). */
+@Serializable
+data class TeamChatHideRequest(
+    @SerialName("p_team_id") val pTeamId: String,
+    @SerialName("p_message_id") val pMessageId: Long,
+    @SerialName("p_hidden") val pHidden: Boolean,
+)

@@ -48,9 +48,11 @@ internal actual fun Modifier.chatBubbleSelectionMenu(
     blockLabel: String,
     onReact: (() -> Unit)?,
     reactLabel: String,
+    onHide: (() -> Unit)?,
+    hideLabel: String,
 ): Modifier {
     val filtered = filterTextContextMenuComponents { ChatBubbleSelection.keeps(it.key, chatBubbleMenuLabel(it)) }
-    if (onReport == null && onBlock == null && onReact == null) return filtered
+    if (onReport == null && onBlock == null && onReact == null && onHide == null) return filtered
     return filtered.appendTextContextMenuComponents {
         // 〔판 13 · 반응〕 [반응 달기]가 덧붙인 항목의 맨 앞(도구 막대에는 그림 여섯을 넣을 수 없다 — 누르면 고르개 창).
         if (onReact != null) {
@@ -63,6 +65,13 @@ internal actual fun Modifier.chatBubbleSelectionMenu(
             item(key = ChatBubbleSelection.ReportKey, label = reportLabel) {
                 close()
                 onReport()
+            }
+        }
+        // 〔판 13 · A46〕 [가리기]는 [신고] 뒤 · [차단] 앞(아이폰 1.0.24 차례).
+        if (onHide != null) {
+            item(key = ChatBubbleSelection.HideKey, label = hideLabel) {
+                close()
+                onHide()
             }
         }
         if (onBlock != null) {

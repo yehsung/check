@@ -43,6 +43,9 @@ object RPCStatus {
     const val notEnabled = "not_enabled"
     const val suspended = "suspended"
     const val forbidden = "forbidden"
+    // 〔판 13 · A46 · REACTIONS-HIDE §2-6〕 team_chat_hide — 운영자가 문제없다고 푼 글(그룹장이 다시 못 가림) · 운영자가 가린 글(그룹장이 못 풂).
+    const val adminDecided = "admin_decided"
+    const val adminHidden = "admin_hidden"
     const val notMember = "not_member"
     const val flood = "flood"
     const val blackout = "blackout"

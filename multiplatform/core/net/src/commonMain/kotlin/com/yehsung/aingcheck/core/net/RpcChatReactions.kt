@@ -3,11 +3,13 @@
 package com.yehsung.aingcheck.core.net
 
 import com.yehsung.aingcheck.core.wire.models.ChatReactResponse
+import com.yehsung.aingcheck.core.wire.models.GroupChatHideResponse
 import com.yehsung.aingcheck.core.wire.models.GroupChatItemsResponse
 import com.yehsung.aingcheck.core.wire.models.GroupChatReactionPeople
 import com.yehsung.aingcheck.core.wire.models.MessageReactRequest
 import com.yehsung.aingcheck.core.wire.models.MessageReactionsRequest
 import com.yehsung.aingcheck.core.wire.models.MessageReactionsResponse
+import com.yehsung.aingcheck.core.wire.models.TeamChatHideRequest
 import com.yehsung.aingcheck.core.wire.models.TeamChatItemsRequest
 import com.yehsung.aingcheck.core.wire.models.TeamChatReactRequest
 import com.yehsung.aingcheck.core.wire.models.TeamChatReactionPeopleRequest
@@ -19,7 +21,18 @@ object ChatReactionRPCPaths {
     const val teamChatItems = "/rest/v1/rpc/team_chat_items"
     const val messageReact = "/rest/v1/rpc/message_react"
     const val messageReactions = "/rest/v1/rpc/message_reactions"
+
+    /** 〔판 13 · A46〕 그룹장 · 부그룹장 가리기(§2-6). */
+    const val teamChatHide = "/rest/v1/rpc/team_chat_hide"
 }
+
+/** 〔판 13 · A46〕 `team_chat_hide(p_team_id, p_message_id, p_hidden)` — null = 함수 없는 서버(404) → 스토어가 가리기 메뉴를 닫는다. */
+suspend fun SupabaseWorkService.hideGroupChat(accessToken: String, teamID: String, messageID: Long, hidden: Boolean): GroupChatHideResponse? =
+    groupLayerRPC(
+        ChatReactionRPCPaths.teamChatHide,
+        encode(TeamChatHideRequest.serializer(), TeamChatHideRequest(teamID, messageID, hidden)),
+        accessToken, GroupChatHideResponse.serializer(),
+    )
 
 /** `team_chat_react(p_team_id, p_message_id, p_key, p_on)` — `p_on` 은 늘 싣는다(떼기와 달기를 서버 기본값에 맡기지 않는다). */
 suspend fun SupabaseWorkService.reactGroupChat(accessToken: String, teamID: String, messageID: Long, key: String, on: Boolean): ChatReactResponse? =

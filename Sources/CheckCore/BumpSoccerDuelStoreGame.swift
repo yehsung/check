@@ -271,7 +271,7 @@ extension BumpSoccerDuelStore {
         }
         let request = BumpSoccerDuelReportRequest(
             pMatchId: id, pSeq: seq, pKind: kind, pRttMs: kind == .ready ? rtt : nil,
-            pPlatform: kind == .ready ? BumpSoccerDuelWire.platform : nil, beat: beat, pRtClose: close,
+            pPlatform: kind == .ready ? platformName : nil, beat: beat, pRtClose: close,
             pFinal: final.map(BumpSoccerDuelFinalBody.init))
         Task {
             let result = await perform { service, token in try await service.bumpSoccerReport(accessToken: token, request: request) }

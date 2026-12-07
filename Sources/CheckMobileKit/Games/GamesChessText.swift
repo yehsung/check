@@ -159,6 +159,8 @@ package enum ChessPhoneText {
         /// 아잉 마작(폰 1.0.18). 이름 글자는 코어 `MahjongNoticeText.gameName` 한 곳(맥 `MahjongInviteText.gameName` 과 같은 출처).
         /// 방에 앉아 시작을 기다리는 동안도 이 판이다(서버 `game__busy_users` 가 joined 도 본다 — 큐브와 같다).
         case mahjong
+        /// 아잉 박치기 축구 1:1(폰 1.0.24 후보). 이름 글자는 코어 `BumpSoccerNoticeText.gameName` 한 곳(맥과 같은 출처).
+        case bumpSoccer
 
         /// 게임 이름("오목" · "체스" · "1:1 테트리스" · "아잉 큐브" · "아잉 뒤집기").
         package var gameName: String {
@@ -171,6 +173,7 @@ package enum ChessPhoneText {
             case .crossyDuel: return CrossyDuelNoticeText.gameName
             case .alkkagi: return AlkkagiNoticeText.gameName
             case .mahjong: return MahjongNoticeText.gameName
+            case .bumpSoccer: return BumpSoccerNoticeText.gameName
             }
         }
 
@@ -185,6 +188,7 @@ package enum ChessPhoneText {
             case .crossyDuel: return "\(CrossyDuelNoticeText.gameName) 대결"
             case .alkkagi: return "\(AlkkagiNoticeText.gameName) 판"
             case .mahjong: return "\(MahjongNoticeText.gameName) 판"
+            case .bumpSoccer: return "\(BumpSoccerNoticeText.gameName) 대결"
             }
         }
     }
@@ -196,7 +200,7 @@ package enum ChessPhoneText {
         case .gomoku, .chess, .reversi:
             // 아잉 뒤집기도 돌을 **둔다**(맥 `ReversiText` 의 "두기" 낱말과 같다).
             return "\(playing.gameName)\(objectParticle(playing.gameName)) 두는 중이에요"
-        case .tetris, .crossyDuel, .alkkagi:
+        case .tetris, .crossyDuel, .alkkagi, .bumpSoccer:
             // 1:1 길건너 · 1:1 알까기도 '둔다'가 아니라 겨룬다(테트리스와 같은 말 — 맥 `AlkkagiText` 의 낱말도 '대결').
             return "\(playing.gameName) 대결 중이에요"
         case .rummy, .mahjong:

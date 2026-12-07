@@ -46,6 +46,8 @@ package nonisolated struct BumpSoccerDuelMatch: Equatable, Sendable {
     package var opponentName: String = BumpSoccerDuelText.someone
     package var opponentCharacter: String?
     package var opponentAvatarURL: String?
+    /// 상대 기기(`mac` · `ios` · `android` · `windows` — state `opponent.platform`). 상대 카드의 기기 글자(RULES §2.9). 모르면 nil.
+    package var opponentPlatform: String?
     package var seed: Int64?
     package var seat: BumpSoccerSeat?
     package var rules: BumpSoccerDuelRules?
@@ -164,6 +166,10 @@ package final class BumpSoccerDuelStore {
     @ObservationIgnored package var loopStepSeconds: Double = 1.0 / 120.0
     @ObservationIgnored package var doorRecheckSeconds: Double = 600
     @ObservationIgnored package var frameRetryDelaySeconds: TimeInterval = 1
+    /// 문 RPC 이름(⑥). 맥 = `bump_soccer_min_build` · 폰 앱 모델이 `BumpSoccerDuelWire.iosDoorRPC` 로 바꿔 끼운다.
+    @ObservationIgnored package var doorRPCName: String = BumpSoccerDuelWire.doorRPC
+    /// 신청 · 수락 · 준비 보고에 싣는 기기 이름(`p_platform`). 맥 = `mac` · 폰 = `ios`.
+    @ObservationIgnored package var platformName: String = BumpSoccerDuelWire.platform
     @ObservationIgnored package var appBuild: () -> Int? = {
         AppVersionReport.fromInfoDictionary(Bundle.main.infoDictionary)?.build
     }
@@ -431,7 +437,8 @@ package final class BumpSoccerDuelStore {
         let now = clock()
         if !force, let last = lastDoorCheckAt, now.timeIntervalSince(last) < doorRecheckSeconds { return }
         lastDoorCheckAt = now
-        guard let result = await perform({ service, token in try await service.bumpSoccerMinBuild(accessToken: token) }) else {
+        let rpc = doorRPCName
+        guard let result = await perform({ service, token in try await service.bumpSoccerMinBuild(accessToken: token, rpc: rpc) }) else {
             return
         }
         switch result {
@@ -595,8 +602,9 @@ package final class BumpSoccerDuelStore {
     package func challenge(userID: String) async {
         guard match == nil || match?.isFinished == true else { return }
         let stake = selectedStake
+        let platform = platformName
         let response = await act { service, token in
-            try await service.bumpSoccerChallenge(accessToken: token, opponentID: userID, stake: stake)
+            try await service.bumpSoccerChallenge(accessToken: token, opponentID: userID, stake: stake, platform: platform)
         }
         if let stakes = response?.stakes, response?.status == .disputeHold || response?.status == .pairHold || response?.status == .invalid,
            !stakes.isEmpty, !stakes.contains(selectedStake) {
@@ -613,8 +621,9 @@ package final class BumpSoccerDuelStore {
 
     /// 받은 신청 수락 · 거절. 수락이면 창을 연다(배너 · 말풍선 경로도 이것 하나).
     package func respond(matchID: String, accept: Bool) async {
+        let platform = platformName
         let response = await act { service, token in
-            try await service.bumpSoccerRespond(accessToken: token, matchID: matchID, accept: accept)
+            try await service.bumpSoccerRespond(accessToken: token, matchID: matchID, accept: accept, platform: platform)
         }
         if accept, response?.status == .ok { openWindow() }
         await loadLobby(users: false)
@@ -664,6 +673,7 @@ package final class BumpSoccerDuelStore {
         next.opponentName = state.opponent?.name ?? previous?.opponentName ?? BumpSoccerDuelText.someone
         next.opponentCharacter = state.opponent?.character ?? previous?.opponentCharacter
         next.opponentAvatarURL = state.opponent?.avatarUrl ?? previous?.opponentAvatarURL
+        next.opponentPlatform = state.opponent?.platform ?? previous?.opponentPlatform
         next.seed = state.seed ?? previous?.seed
         next.seat = state.seat(myID: myID) ?? previous?.seat
         next.rules = state.rules ?? previous?.rules

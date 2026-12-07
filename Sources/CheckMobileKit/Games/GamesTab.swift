@@ -40,6 +40,12 @@ struct GamesTab: View {
                         .padding(.top, 12)
                     mahjongCard
                         .padding(.top, 12)
+                    // 아잉 박치기 축구(1:1 + 컴퓨터와 연습) — **늘 선다**: 연습은 서버 없이 돈다(RULES §3). 서버 문(`bump_soccer_ios_min_build`)이
+                    // 닫혀 있으면 화면 안 1:1 칸(받은 신청 · 사람 · 대기방)만 숨고, 받은 신청 칩 · 탭 배지도 0 이다(코어 `visibleInvites` 가 문을 본다).
+                    if store.showsBumpSoccerCard {
+                        bumpSoccerCard
+                            .padding(.top, 12)
+                    }
                     todayRanks
                     liveMatches
                 }
@@ -65,6 +71,9 @@ struct GamesTab: View {
                 await store.rummy.refreshLobby()
                 // 아잉 뒤집기도 같다 — 받은 신청·보낸 신청·진행 판 id·전적이 전부 로비 응답이다(허브 조회는 30초 스로틀이라 당긴 것에 답하지 않는다).
                 await store.reversi.refreshLobby()
+                // 박치기 축구 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
+                await store.bumpSoccer.refreshDoor(force: true)
+                if store.bumpSoccer.doorOpen { await store.bumpSoccer.loadLobby(users: false) }
             }
             .navigationDestination(for: GamesDestination.self) { destination in
                 switch destination {
@@ -103,6 +112,9 @@ struct GamesTab: View {
                 case .mahjong:
                     // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `mahjongScreenDidDisappear()` 가 돈다).
                     GamesMahjongScreen(store: store)
+                case .bumpSoccer:
+                    // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `bumpSoccerScreenDidDisappear()` 가 돌고 단추가 풀린다).
+                    GamesSoccerScreen(store: store)
                 }
             }
         }
@@ -496,6 +508,15 @@ struct GamesTab: View {
                  incoming: store.mahjong.visibleInvites.count, incomingTitle: GamesMahjongText.invitesTitle,
                  blockedBy: store.mahjongEntryBlock, blocked: .mahjong, openHint: GamesMahjongPhoneText.cardOpenHint,
                  destination: .mahjong)
+    }
+
+    /// 아잉 박치기 축구 카드(맥 문 기호 `soccerball` 과 같은 그림). **막지 않는다** — 다른 판이 흐르는 동안에도 연습은 되므로
+    /// 입구는 열어 두고, 1:1 신청 · 수락만 화면 안에서 막는다(`bumpSoccerEntryBlock` — 막힌 까닭 두 줄은 로비 머리에).
+    private var bumpSoccerCard: some View {
+        duelCard(symbol: GamesSoccerText.entrySymbol, title: GamesSoccerText.title, subtitle: GamesSoccerText.cardSubtitle,
+                 incoming: store.bumpSoccer.visibleInvites.count, incomingTitle: BumpSoccerDuelText.incomingHeading,
+                 blockedBy: nil, blocked: .bumpSoccer, openHint: GamesSoccerText.cardOpenHint,
+                 destination: .bumpSoccer)
     }
 
     /// 아이콘 · 제목 · 부제 · 받은 신청 칩 · 꺾쇠 한 줄 카드(길건너 · 알까기가 같은 꼴). 막히면 흐리게 + 언제 풀리는지 힌트.

@@ -393,8 +393,14 @@ package final class MahjongStore {
             readyToStart: joined >= 4)
     }
 
-    /// 차단 거울만 거른 사람 목록.
-    package var visibleUsers: [MahjongLobbyUser] { users.filter { !hiddenPeerIDs.contains($0.id) } }
+    /// 차단 거울만 거른 사람 목록. 〔GGL §6-1〕 이 게임을 못 하는 사람(`game_blocked`)은 빼지 않고 **맨 뒤로**(나머지 차례는 서버 그대로).
+    package var visibleUsers: [MahjongLobbyUser] { Self.visibleOrder(users, hidden: hiddenPeerIDs) }
+
+    /// `visibleUsers` 의 순수 판정(시험이 값으로 잰다) — 차단 거울을 거르고, 못 하는 사람을 맨 뒤로.
+    package nonisolated static func visibleOrder(_ users: [MahjongLobbyUser], hidden: Set<UUID>) -> [MahjongLobbyUser] {
+        let shown = users.filter { !hidden.contains($0.id) }
+        return shown.filter { $0.gameBlocked != true } + shown.filter { $0.gameBlocked == true }
+    }
 
     /// 차단 거울 + 내가 앉은 방을 뺀 받은 초대.
     package var visibleInvites: [MahjongRoom] {

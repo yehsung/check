@@ -556,6 +556,59 @@ struct V1024HillDuelRenderTests {
         #expect(diff.allSatisfy { $0.y < ghostY }, "칩이 유령보다 아래에 그려졌다(유령 y \(ghostY))")
     }
 
+    /// 판 중 머리(진행 카드 윗줄)의 판돈 칩(12-07 검토 F3) — 맥 판 머리 칩과 같은 말 '판돈 5 · 이기면 +5'. 판돈 0 이면 칩이 없다.
+    /// ★ 기준선: 판돈만 0 으로 바꾼 같은 장(보라 글자 0 · 갈린 자리는 윗줄뿐). SE 폭(343) · 판돈 10 · '999 m 뒤'(가장 긴 줄)에서도
+    /// 차이 칩은 안 잘린다 — 윗줄의 유령 색 픽셀이 판돈 없는 장과 같다.
+    @Test("판 중 머리: 판돈 칩이 진행 카드 윗줄에 보라 글자로 선다(기준선: 판돈 0 이면 없다 · 카드 키 같음 · SE 가장 긴 줄도 차이 칩 안 잘림)",
+          arguments: HDRScheme.allCases)
+    func stakeChipInHeader(mode: HDRScheme) throws {
+        let race = try HDRRace("stake-\(mode.rawValue)", myGasAfter: 0, opponentGasAfter: 0.3)
+        defer { race.finish() }
+        race.run(to: 4)
+        let staked = race.model
+        #expect(staked.stake == 5 && staked.shot.screen == .playing)
+        var free = staked
+        free.stake = 0
+        func card(_ model: GamesHillDuelMatchModel, width: CGFloat = hdrBodyWidth, save: String? = nil) throws -> HDRImage {
+            let view = GamesHillDuelProgressCard(shot: model.shot, opponentName: model.opponentName, myCharacter: model.myCharacter,
+                                                 opponentCharacter: model.opponentCharacter, stake: model.stake)
+                .frame(width: width)
+                .padding(12)
+                .background(mode.background)
+                .environment(\.colorScheme, mode.scheme)
+            let bitmap = try hdrBitmap(view, "stake-chip")
+            if let save { hdrSave(bitmap, save) }
+            return try HDRImage(bitmap)
+        }
+        let a = try card(staked, save: "12-stake-chip-\(mode.rawValue)"), b = try card(free)
+        #expect(a.width == b.width && a.height == b.height, "칩이 진행 카드 키를 바꿨다")
+        // 윗줄 = 바깥 여백 12 + 카드 여백 10 + 줄(시계 · 칩) — 막대 줄(얼굴 점 — 아잉이 보라가 섞인다)은 55pt 아래에서 시작한다.
+        let rowBottom: CGFloat = 50
+        let top = CGRect(x: 0, y: 0, width: CGFloat(a.width) / 2, height: rowBottom)
+        let purple = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xDB78FF, tolerance: 40) }
+        #expect(a.count(in: top, purple) > 60, "판돈 칩 글자가 보라가 아니다 — \(a.count(in: top, purple))")
+        #expect(b.count(in: top, purple) == 0, "★ 기준선: 판돈 0 이면 칩이 없다")
+        let diff = hdrDiff(a, b)
+        #expect(diff.count > 150 && diff.allSatisfy { $0.y < Double(rowBottom) },
+                "칩이 진행 카드 윗줄 밖에 그려졌다(\(diff.count) · 가장 아래 \(diff.map(\.y).max() ?? -1))")
+
+        // SE 폭 · 판돈 10 · 가장 긴 차이 글자('999 m 뒤') · 3:00 — 차이 칩(유령 색)이 판돈 없는 장과 같다(안 잘림 · 안 줄어듦).
+        var longest = staked
+        longest.stake = 10
+        longest.shot.myDistance = 0
+        longest.shot.opponentDistance = 999
+        longest.shot.remainingSeconds = 180
+        var longestFree = longest
+        longestFree.stake = 0
+        let se = try card(longest, width: 343, save: "12-stake-chip-se-\(mode.rawValue)"), seFree = try card(longestFree, width: 343)
+        let seTop = CGRect(x: 0, y: 0, width: 343 + 24, height: rowBottom)
+        let gold = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xFFC978, tolerance: 40) }
+        let goldStaked = se.count(in: seTop, gold), goldFree = seFree.count(in: seTop, gold)
+        #expect(goldFree > 100 && abs(goldStaked - goldFree) <= goldFree / 50,
+                "SE 가장 긴 줄: 판돈 칩이 차이 칩을 잘랐다(유령 색 \(goldStaked) / 기준선 \(goldFree))")
+        #expect(se.count(in: seTop, purple) > 60, "SE 가장 긴 줄: 판돈 칩이 사라졌다")
+    }
+
     /// 작은 폰: 판 그림만 줄고(비율 그대로) 진행 카드 · 페달 줄 · 경고는 제 키로 화면 안에 선다.
     /// SE(375×667 — 상태 막대 20 · 내비 44 → 603pt)와, iOS 글자가 이 맥 렌더보다 커서 실제로는 더 빠듯한 자리(520pt)를 함께 잰다.
     /// ★ 기준선: 같은 폭 · 넉넉한 높이(900pt)에 그린 같은 장 — 페달 밝힘 픽셀 수 · 경고 글자가 같아야 한다(잘리면 줄어든다).

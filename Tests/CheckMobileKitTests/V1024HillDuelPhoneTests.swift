@@ -781,6 +781,26 @@ struct V1024HillDuelPhoneWiringTests {
         }
     }
 
+    /// 판 중 머리(진행 카드 윗줄)의 판돈 칩 낱말 — 맥 판 머리 칩과 같은 말(12-07 검토 F3).
+    @Test("판 중 머리 판돈 칩: 맥 머리 칩과 같은 말 '판돈 5 · 이기면 +5' · 판돈 0 이면 없다 · 판 모델이 판의 판돈을 싣는다")
+    func stakeChipText() throws {
+        #expect(GamesHillDuelText.stakeChip(5) == "판돈 5 · 이기면 +5")
+        #expect(GamesHillDuelText.stakeChip(5) == HillDuelNoticeText.stakeChip(5), "맥 머리 칩과 같은 말")
+        #expect(GamesHillDuelText.stakeChip(0) == nil, "판돈 0 이면 칩이 없다(맥은 '판돈 없이' — 폰은 숨김)")
+        let clock = HDPClock()
+        let (store, server, _) = hdpMake("stake-chip", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: server.host) }
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs - 1_000, stake: 10,
+                                                                              frames: false)))
+        #expect(GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil).stake == 10)
+        // ★ 기준선: 판돈 없는 판은 0.
+        let (free, freeServer, _) = hdpMake("stake-chip-free", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: freeServer.host) }
+        free.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs - 1_000, stake: 0,
+                                                                             frames: false)))
+        #expect(GamesHillDuelMatchModel.make(free, now: clock.up, myCharacter: nil).stake == 0)
+    }
+
     /// 상대 상태 칩 낱말 — 맥 상대 카드 상태 줄과 같은 낱말. 달리는 중 · 모름은 칩이 없다(차이는 진행 카드가 말한다).
     @Test("상대 상태 칩: 넘어짐 · 커피 끝 · 결승은 '상대 …' · 달리는 중 · 모름은 없음")
     func opponentStatusChipWords() {

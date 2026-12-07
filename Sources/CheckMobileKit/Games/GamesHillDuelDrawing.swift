@@ -36,6 +36,8 @@ package enum GamesHillDuelPalette {
     static let boardCard = Color(.sRGB, red: 0.09, green: 0.10, blue: 0.13, opacity: 1)
     static let boardLine = Color.white.opacity(0.10)
     static let boardSecondary = Color.white.opacity(0.62)
+    /// 판돈 칩 글자(루비 보라 — 맥 판 머리 칩의 마름모와 같은 색). 진행 카드는 두 모드 모두 어두운 판이라 한 색이다.
+    static let stakeChip = Color(.sRGB, red: 0.86, green: 0.47, blue: 1, opacity: 1)
 
     /// 유령 불투명도(1초 넘게 프레임이 없으면 흐리게 — 계약 §7).
     package static func ghostAlpha(stale: Bool) -> Double { stale ? ghostStaleOpacity : ghostOpacity }
@@ -316,12 +318,15 @@ struct GamesHillDuelStage: View {
 
 // MARK: - 위 진행 카드
 
-/// 판 위 진행 카드 — 남은 시간 · 차이 칩 한 줄 + 0~결승 막대 두 줄(나 · 상대, 점은 캐릭터 얼굴) + 체크 깃발 + 거리 둘.
+/// 판 위 진행 카드 — 남은 시간 · (판돈 칩) · 차이 칩 한 줄 + 0~결승 막대 두 줄(나 · 상대, 점은 캐릭터 얼굴) + 체크 깃발 + 거리 둘.
+/// 판돈 칩은 판 화면의 머리 자리(맥은 창 머리 오른쪽 칩 — '판돈 5 · 이기면 +5'). 판돈 0 이면 없다.
+/// 자리가 모자라면 판돈 칩 글자만 조금 준다 — 시계 · 차이 칩은 제 폭을 지킨다(SE 폭 · 판돈 10 · '999 m 뒤'에서도 안 잘린다).
 struct GamesHillDuelProgressCard: View {
     let shot: HillDuelSnapshot
     let opponentName: String
     let myCharacter: String?
     let opponentCharacter: String?
+    var stake: Int = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -332,13 +337,24 @@ struct GamesHillDuelProgressCard: View {
                 Text(GamesHillDuelText.clock(shot.remainingSeconds, finished: shot.screen == .finished))
                     .font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
+                    .fixedSize()
                 Spacer(minLength: 6)
+                if let chip = GamesHillDuelText.stakeChip(stake) {
+                    Text(chip)
+                        .font(.system(size: 11, weight: .heavy))
+                        .foregroundStyle(GamesHillDuelPalette.stakeChip)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 9).frame(height: 20)
+                        .background(Capsule().fill(GamesHillDuelPalette.stakeChip.opacity(0.14)))
+                }
                 Text(HillDuelNoticeText.gap(shot.gap))
                     .font(.system(size: 11, weight: .heavy))
                     .foregroundStyle(GamesHillDuelPalette.ghost.color(1))
                     .padding(.horizontal, 9).frame(height: 20)
                     .background(Capsule().fill(GamesHillDuelPalette.ghost.color(0.14)))
                     .lineLimit(1)
+                    .fixedSize()
             }
             row(name: HillDuelNoticeText.me, meters: shot.myDistance, color: GamesHillDuelPalette.myBar.color(1),
                 face: myCharacter)
@@ -511,6 +527,8 @@ struct GamesHillDuelMatchModel {
     var outcome: HillDuelOutcome?
     var endReason: HillDuelEndReason?
     var rubyDelta: Int?
+    /// 판돈(머리 칩 — 0 이면 칩 없음).
+    var stake: Int = 0
 
     var overlay: GamesHillDuelOverlay {
         GamesHillDuelOverlay.resolve(shot: shot, otherDevice: otherDevice, connectionTrouble: connectionTrouble)
@@ -534,7 +552,7 @@ struct GamesHillDuelMatchModel {
             myCharacter: myCharacter, opponentCharacter: match?.opponentCharacter,
             otherDevice: match?.otherDevice ?? false, connectionTrouble: duel.connectionTrouble,
             gasHeld: duel.gasHeld, brakeHeld: duel.brakeHeld, acceptsPedals: duel.acceptsPedals,
-            outcome: match?.outcome, endReason: match?.endReason, rubyDelta: match?.rubyDelta)
+            outcome: match?.outcome, endReason: match?.endReason, rubyDelta: match?.rubyDelta, stake: match?.stake ?? 0)
     }
 }
 
@@ -553,7 +571,7 @@ struct GamesHillDuelMatchBody: View {
         let finished = model.shot.screen == .finished
         VStack(spacing: 10) {
             GamesHillDuelProgressCard(shot: model.shot, opponentName: model.opponentName, myCharacter: model.myCharacter,
-                                      opponentCharacter: model.opponentCharacter)
+                                      opponentCharacter: model.opponentCharacter, stake: model.stake)
             // 판 그림만 늘고 준다: 넉넉하면 폭 × 302/292, 높이가 모자라면(작은 폰 · 아래 줄이 길어짐) 비율을 지키며 줄어 가운데 선다 —
             // 진행 카드 · 넘어진 횟수 · 페달 줄은 제 키를 지킨다(SE 375×667 에서 페달 줄 · 경고가 화면 밖으로 밀리던 자리).
             GamesHillDuelStage(game: model.game, shot: model.shot, ghost: model.ghost, opponentName: model.opponentName,

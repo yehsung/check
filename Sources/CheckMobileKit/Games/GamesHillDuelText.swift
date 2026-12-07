@@ -70,6 +70,9 @@ package enum GamesHillDuelText {
     /// 판 중 화면 아래 한 줄 — 폰은 앱을 나가면 판 루프가 멎어 보고가 끊기고 15초 침묵으로 **진다**(계약 §6 · 테트리스 폰과 같은 경고).
     package static let leaveWarning = "판 중에 앱을 나가면 판이 멈춰서 15초 뒤에 져요. 대결이 끝날 때까지 앱을 켜 두세요."
     package static let remainingCaption = "남은 시간"
+    /// 판 중 머리(진행 카드 윗줄)의 판돈 칩 — 맥 판 머리 칩과 같은 말('판돈 5 · 이기면 +5' · 코어 `HillDuelNoticeText.stakeChip`).
+    /// 판돈 0(판돈 없는 판)이면 칩이 없다(nil).
+    package static func stakeChip(_ stake: Int) -> String? { stake > 0 ? HillDuelNoticeText.stakeChip(stake) : nil }
     /// 남은 시간 "2:41"(초가 모르면 3:00 — 맥 `HillDuelProgressCard.clock` 과 같은 규칙).
     package static func clock(_ seconds: Int?, finished: Bool) -> String {
         let left = max(0, seconds ?? (finished ? 0 : 180))

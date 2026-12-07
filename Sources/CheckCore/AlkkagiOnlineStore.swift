@@ -353,6 +353,7 @@ package final class AlkkagiOnlineStore {
     /// 가능 = `canBeChallenged`(뒤집기 CK/ReversiPanelLobby.swift:16-28 순서를 스토어 한 곳으로).
     package nonisolated static func sortedForLobby(_ users: [AlkkagiLobbyUser]) -> [AlkkagiLobbyUser] {
         func rank(_ user: AlkkagiLobbyUser) -> Int {
+            if user.isGameBlocked { return 4 }   // 〔GGL〕 못 하는 사람은 맨 뒤
             if user.canBeChallenged { return user.isWorking ? 0 : 1 }
             return user.inMatch ? 2 : 3
         }

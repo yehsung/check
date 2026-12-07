@@ -40,6 +40,9 @@ package nonisolated struct GomokuUser: Identifiable, Equatable, Sendable {
     /// 모르는 값·안 싣는 옛 서버는 nil = 배지 없음이다.
     /// **기본값이 있는 채로 맨 끝에 둔다** — 멤버와이즈 초기화를 쓰는 렌더·스토어 테스트가 그대로 컴파일돼야 한다.
     package var center: String? = nil
+    /// 〔GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 서버 `game_blocked`, 켜짐일 때만 온다 · 없으면 거짓).
+    /// 로비는 빼지 않고 맨 뒤로 · 흐리게 · '이 게임 못 함' · 신청 단추 꺼짐(이름 · 까닭은 말하지 않는다).
+    package var gameBlocked: Bool = false
 }
 
 package nonisolated struct GomokuRecord: Equatable, Sendable { package let wins: Int; package let losses: Int; package let draws: Int }
@@ -2566,13 +2569,15 @@ package final class GomokuStore {
             isWorking: row.isWorking ?? false,
             isCapable: row.capable ?? false,
             inMatch: row.inMatch ?? false,
-            center: CenterLabel.display(row.center)
+            center: CenterLabel.display(row.center),
+            gameBlocked: row.gameBlocked ?? false
         )
     }
 
     /// 로비 정렬: 도전할 수 있는 사람(근무 중·가능·대국 아님) → 근무 중·가능(대국 중) → 근무 중 → 나머지, 그 안은 이름순.
     package nonisolated static func sortedForLobby(_ users: [GomokuUser]) -> [GomokuUser] {
         func rank(_ user: GomokuUser) -> Int {
+            if user.gameBlocked { return 4 }   // 〔GGL〕 못 하는 사람은 맨 뒤
             if user.isWorking && user.isCapable && !user.inMatch { return 0 }
             if user.isWorking && user.isCapable { return 1 }
             if user.isWorking { return 2 }

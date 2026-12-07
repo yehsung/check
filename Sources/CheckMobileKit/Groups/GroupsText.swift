@@ -384,4 +384,38 @@ package enum GroupsText {
     package static func profileRankSpoken(group: String?, rank: Int, total: Int) -> String {
         "\(group.map { "\($0) " } ?? "")이번 주 순위 \(rank)위, \(total)명 중"
     }
+
+    // 〔1.0.24 · 그룹 사진 바꾸기 — 계약 group-photo-1206 §8-2-3 · §8-3-1 · §8-3-2 공통 문구(세 기기 같은 글자)〕
+    package static let photoSection = "그룹 사진"
+    package static let photoChange = "사진 바꾸기"
+    package static let photoRemove = "지우기"
+    package static let photoDone = "완료"
+    package static let photoChanged = "그룹 사진을 바꿨어요"
+    package static let photoRemoved = "그룹 사진을 지웠어요"
+    package static let photoUploading = "사진을 올리는 중…"
+    package static let photoRemoving = "사진을 지우는 중…"
+    package static let photoUnreadable = "이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요"
+    package static let photoForbidden = "그룹장·부그룹장만 바꿀 수 있어요"
+    package static let photoLockedNote = "운영자가 그룹 사진 바꾸기를 잠갔어요"
+    package static let photoHiddenNote = "운영자가 그룹 사진을 가렸어요. 새 사진을 올릴 수 있어요"
+    package static let photoRateLimited = "오늘은 그룹 사진을 더 바꿀 수 없어요"
+    package static let photoFailed = "올리지 못했어요. 다시 시도해 주세요"
+    package static let photoRemoveFailed = "지우지 못했어요. 다시 시도해 주세요"
+    package static let photoRemoveTitle = "그룹 사진을 지울까요?"
+    package static let photoRemoveBody = "첫 글자 표지로 돌아가요"
+    package static let photoCropTitle = "사진 맞추기"
+    package static let photoCropHint = "끌어서 옮기고, 두 손가락으로 크기를 맞춰요"
+    /// 큰 표지(그룹 화면 정보 카드)를 사진 고르기로 감쌌을 때 읽는 이름.
+    package static let photoChangeSpoken = "그룹 사진 바꾸기"
+    /// 자르기 화면 보이스오버 동작(핀치 대신).
+    package static let photoFill = "꽉 채우기"
+    package static let photoFit = "전체 보이기"
+    package static let reportWhichTitle = "무엇을 신고할까요?"
+    package static let reportPickName = "그룹 이름"
+    package static let reportPickPhoto = "그룹 사진"
+    package static let reportPhotoTitle = "그룹 사진을 신고할까요?"
+    /// 신고 깃발 · 리그 줄 보이스오버 동작 — 사진 고르기가 서는 줄.
+    package static let reportGroupFlag = "그룹 신고"
+    /// 이름 가린 리그 · 공개 줄(사진만 신고) — 리그 메뉴 · 공개 깃발 · 공개 미리보기 단추.
+    package static let reportPhotoFlag = "그룹 사진 신고"
 }

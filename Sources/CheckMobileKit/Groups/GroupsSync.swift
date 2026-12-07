@@ -215,6 +215,8 @@ package final class GroupsSync {
         groups.megaphoneByGroup = gates.isGroupMode && gates.groupsUI
         // 〔1.0.24 · A46〕 [가리기] — 대화방 문 ∧ `features.team_chat_hide`(group 모드에서만 참). 그룹장 · 부그룹장 판정은 화면 규칙.
         groups.chatHideOpen = groups.teamChatOpen && gates.teamChatHide
+        // 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(보기에는 문이 없다 — 계약 §2-5).
+        groups.teamPhotoOpen = gates.groupsUI && gates.teamPhoto
         groups.globalRankOpen = gates.isGroupMode && gates.globalRank
         groups.photoOwner = context.session.userID
         // 문이 막 열렸으면 순위 공개 스위치 값도 한 번(순위 탭 '켜면 보여요' 카드 · 설정 줄의 재료).
@@ -448,6 +450,14 @@ package final class GroupsSync {
         case (.rotateCode, _):
             // 〔서버 ②〕 답의 초대를 그대로 썼다(옛 서버면 `perform` 이 이미 한 번 다시 읽었다) — 또 읽으면 늦은 옛 값이 새 코드를 덮을 틈만 생긴다.
             break
+        case (.setGroupPhoto, .groupPhoto(let outcome)), (.removeGroupPhoto, .groupPhoto(let outcome)):
+            // 바뀜 · 잠금 · 권한 거절은 `team_mine` 을 다시 읽어 역할 · 잠금 · 입구를 서버 값으로(맥 · 안드로이드와 같은 반응).
+            switch outcome {
+            case .changed, .locked, .forbidden: coalesce("groups") { await $0.refreshGroups() }
+            default: break
+            }
+        case (.setGroupPhoto, _), (.removeGroupPhoto, _):
+            break
         case (_, .ok), (_, .invite), (_, .join), (_, .create):
             // 그룹 사실이 바뀌는 쓰기 — 목록 · 현황을 서버 값으로 다시 맞춘다.
             coalesce("groups") { await $0.refreshGroups() }
@@ -545,6 +555,8 @@ package final class GroupsSync {
                 switch target {
                 case .group(let groupID):
                     return try await s.reportTarget(accessToken: a.accessToken, kind: .teamName, reason: reason.rawValue, teamID: groupID, detail: detail)
+                case .groupPhoto(let groupID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .teamPhoto, reason: reason.rawValue, teamID: groupID, detail: detail)
                 case .chatMessage(let groupID, let messageID):
                     return try await s.reportTarget(accessToken: a.accessToken, kind: .teamChat, reason: reason.rawValue, ref: String(messageID),
                                                     teamID: groupID, detail: detail)
@@ -568,7 +580,50 @@ package final class GroupsSync {
                 try await s.hideGroupChatMessage(accessToken: a.accessToken, teamID: groupID, messageID: messageID, hidden: hidden)
             }
             return .chatHide(GroupsServerMapping.hideOutcome(answer, hiding: hidden))
+        case .setGroupPhoto(let groupID, let jpeg):
+            return .groupPhoto(await sendGroupPhoto(groupID: groupID, jpeg: jpeg))
+        case .removeGroupPhoto(let groupID):
+            let answer: TeamPhotoWriteResponse?? = await call { s, a in try await s.removeTeamPhoto(accessToken: a.accessToken, teamID: groupID) }
+            guard let reached = answer else { return .groupPhoto(.failed) }
+            guard let response = reached else { return .groupPhoto(.notEnabled) }
+            return .groupPhoto(GroupsServerMapping.photoOutcome(status: response.status, reason: response.reason, team: response.team, projectURL: projectURL))
         }
+    }
+
+    /// 〔1.0.24 · 그룹 사진 바꾸기 — 인계 B3-5〕 begin → 올리기 → set. set 이 `invalid_photo{expired · used}` 면 begin 부터 **한 번만** 다시(새 경로).
+    /// `bad_path` · `missing` · `bad_file` 은 다시 올려도 같은 바이트라 바로 실패. 올리기 409 = 우리 앞 시도가 올린 같은 경로 — set 으로 간다.
+    /// begin 이 함수 없음(`.some(nil)`)이면 `.notEnabled`(입구 숨김), 망 · 세대 바뀜(바깥 nil)이면 `.failed`.
+    private func sendGroupPhoto(groupID: String, jpeg: Data) async -> GroupPhotoOutcome {
+        let service = context.service
+        let projectURL = self.projectURL
+        for attempt in 0..<2 {
+            let answer: TeamPhotoBeginResponse?? = await call { s, a in try await s.beginTeamPhoto(accessToken: a.accessToken, teamID: groupID) }
+            guard let reached = answer else { return .failed }
+            guard let begin = reached else { return .notEnabled }
+            guard begin.status == .ok, let path = begin.path, GroupPhoto.isValidPath(path) else {
+                let outcome = GroupsServerMapping.photoOutcome(status: begin.status, reason: begin.reason, team: nil, projectURL: projectURL)
+                // 'ok' 인데 경로가 틀린 답은 바뀐 것이 아니다.
+                if case .changed = outcome { return .failed }
+                return outcome
+            }
+            let generation = context.generation
+            do {
+                try await context.withMobileSessionRetry { session in
+                    try await service.uploadTeamPhoto(accessToken: session.accessToken, path: path, jpeg: jpeg)
+                }
+            } catch PrivateStorageError.alreadyExists {
+                // 우리 앞 시도가 같은 경로에 올렸다 — 그대로 적는다.
+            } catch {
+                return .failed
+            }
+            guard generation == context.generation else { return .failed }
+            let set: TeamPhotoWriteResponse?? = await call { s, a in try await s.setTeamPhoto(accessToken: a.accessToken, teamID: groupID, path: path) }
+            guard let setReached = set else { return .failed }
+            guard let response = setReached else { return .notEnabled }
+            if response.status == .invalidPhoto, response.reason == "expired" || response.reason == "used", attempt == 0 { continue }
+            return GroupsServerMapping.photoOutcome(status: response.status, reason: response.reason, team: response.team, projectURL: projectURL)
+        }
+        return .failed
     }
 
     /// 대화방 사진 한 장: 올리기(409 = 우리 앞 시도가 올린 우리 파일 — 성공) → `team_chat_send_photo`(같은 id). 사유는 가르지 않는다 —

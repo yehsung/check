@@ -248,11 +248,62 @@ package enum GroupsRules {
         }
     }
 
-    /// 〔그룹 사진 1.0.23 · 계약 group-photo-1206 §3〕 리그 줄 길게 누르기 [이 그룹 신고]를 다는가 — 신고 문이 열렸고 · 남의 그룹이고 ·
-    /// 운영자가 이름을 가리지 않은 줄(가린 줄은 이름이 null 이라 이름 신고가 뜻이 없다 — 1.0.24 에서 사진이 보이면 [그룹 사진]만, B1-6).
-    /// 안드로이드 `RankingsStore.canReport` 와 같은 판정. 보내기는 지금 길 그대로 `report_target(team_name, p_team_id)`.
-    package static func canReportLeagueRow(_ row: GroupLeagueRowState, canReport: Bool) -> Bool {
-        canReport && !row.isMine && !row.nameHidden
+    /// 〔그룹 사진 1.0.24 · 계약 group-photo-1206 §8-3-4 · §8-7-1〕 리그 줄 길게 누르기 신고 입구. 신고 문이 닫혔거나 내 그룹 줄이면 없음.
+    /// 이름이 보이는 남의 줄 = `.group`(지금 [이 그룹 신고] — 사진이 있으면 시트 첫 걸음에서 고른다). 이름 가린 남의 줄은 이름 신고가 뜻이 없어
+    /// 사진 문이 열리고 사진이 보일 때만 `.photoOnly`([그룹 사진 신고]). 1.0.23 의 `canReportLeagueRow` 는 `== .group` 과 같았다.
+    package static func leagueReport(_ row: GroupLeagueRowState, canReport: Bool, photoOpen: Bool) -> GroupLeagueReport? {
+        guard canReport, !row.isMine else { return nil }
+        guard row.nameHidden else { return .group }
+        return photoOpen && row.photoURL != nil ? .photoOnly : nil
+    }
+
+    /// 〔1.0.24 · 계약 §8-5-3 · §8-7-1〕 공개 찾기 줄의 깃발. 내 그룹 줄은 신고 입구가 없다(자기 그룹 신고는 그룹 설정 [이 그룹 신고]로만 —
+    /// 맥 · 안드로이드도 남의 그룹 줄에만). 이름 가린 줄은 사진 문 ∧ 사진 보임일 때만 [그룹 사진 신고], 그 밖은 지금 깃발(`.group`).
+    package static func publicReport(_ row: GroupPublicRowState, canReport: Bool, photoOpen: Bool) -> GroupLeagueReport? {
+        guard canReport, !row.isMember else { return nil }
+        guard row.nameHidden else { return .group }
+        return photoOpen && row.photoURL != nil ? .photoOnly : nil
+    }
+
+    /// 〔1.0.24 · 계약 §8-1-10 · §8-3-17 · §8-7-3〕 그룹 신고(`.group`)에서 고를 수 있는 것.
+    ///  · [그룹 이름]: 그룹장은 못 한다(신고 대상 = 그룹장 = 자기라 서버가 늘 invalid). 남의 그룹(`card` 없음)은 된다.
+    ///  · [그룹 사진]: 사진 문 ∧ 사진 있음(가렸으면 서버가 경로를 null 로 줘 없음) ∧ 내가 올린 사진이 아님(`photo_mine` 하나로 — 역할로 빼지 않는다).
+    /// 둘이면 시트 첫 걸음 '무엇을 신고할까요?', 하나면 그것으로 바로, 없으면 설정 줄을 숨긴다.
+    package static func reportChoices(card: GroupCardState?, photoOpen: Bool, hasPhoto: Bool) -> [GroupReportChoice] {
+        var choices: [GroupReportChoice] = []
+        if card?.role != .owner { choices.append(.name) }
+        if photoReportable(photoMine: card?.photoMine == true, hasPhoto: hasPhoto, gateOpen: photoOpen) { choices.append(.photo) }
+        return choices
+    }
+
+    /// 〔1.0.24〕 [그룹 사진]을 신고할 수 있나(인계 B1-4).
+    package static func photoReportable(photoMine: Bool, hasPhoto: Bool, gateOpen: Bool) -> Bool {
+        gateOpen && hasPhoto && !photoMine
+    }
+
+    /// 〔1.0.24 · 그룹 사진 바꾸기〕 그룹 사진 칸 · 큰 표지 누르기를 여는 역할 — 그룹장 · 부그룹장. **`adminManaged` 를 보지 않는다**
+    /// (#d_juIw4xHqPWH9 — 그룹 사진에는 소마 예외가 없다). `canManage` · `isOwner` 는 소마에서 늘 거짓이라 쓰지 않는다.
+    package static func canEditGroupPhoto(_ card: GroupCardState) -> Bool {
+        card.role == .owner || card.role == .deputy
+    }
+
+    /// 〔1.0.24〕 사진 칸 안내 줄 — 잠금이 가림보다 앞선다. 가림은 경로와 상관없다(계약 §8-3-12 — 가리면 서버가 경로를 늘 null 로 준다).
+    package static func photoNote(locked: Bool, hidden: Bool) -> GroupPhotoNote? {
+        if locked { return .locked }
+        return hidden ? .hidden : nil
+    }
+
+    /// 〔1.0.24〕 바꾸기 · 지우기 결과 한 줄. 실패 글자는 둘이 따로다(계약 §8-3-1 — 지우기 실패에 올리기 실패 글자를 쓰지 않는다).
+    /// 거절(권한 · 잠금 · 정지)은 서버 세 함수가 같은 순서로 거절하므로 같은 글자.
+    package static func photoText(_ outcome: GroupPhotoOutcome, removing: Bool) -> String {
+        switch outcome {
+        case .changed: return removing ? GroupsText.photoRemoved : GroupsText.photoChanged
+        case .forbidden: return GroupsText.photoForbidden
+        case .locked: return GroupsText.photoLockedNote
+        case .suspended: return GroupsText.suspendedAction
+        case .rateLimited: return GroupsText.photoRateLimited
+        case .notEnabled, .failed: return removing ? GroupsText.photoRemoveFailed : GroupsText.photoFailed
+        }
     }
 
     package static func canManage(_ card: GroupCardState) -> Bool {

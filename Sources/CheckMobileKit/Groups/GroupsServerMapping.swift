@@ -67,7 +67,10 @@ package enum GroupsServerMapping {
                               chatUnread: max(0, summary.chatUnread ?? 0),
                               pendingRequests: max(0, summary.pendingRequests ?? 0),
                               photoURL: photoURL(summary.photoPath, projectURL),
-                              nameHidden: summary.nameHidden == true)
+                              nameHidden: summary.nameHidden == true,
+                              photoHidden: summary.photoHidden == true,
+                              photoLocked: summary.photoLocked == true,
+                              photoMine: summary.photoMine == true)
     }
 
     /// 초대 코드 — 코드와 링크(서버 글자 그대로, ◇38)가 다 있어야 입구가 선다.
@@ -230,7 +233,9 @@ package enum GroupsServerMapping {
     package static func publicRow(_ item: PublicGroupItem, projectURL: URL? = nil) -> GroupPublicRowState {
         GroupPublicRowState(id: item.teamId, name: item.name ?? "", memberCount: item.memberCount ?? 0,
                             weeklyGoalHours: item.weeklyGoalHours, isPublic: true, needsApproval: item.joinPolicy == .approval,
-                            photoURL: photoURL(item.photoPath, projectURL))
+                            photoURL: photoURL(item.photoPath, projectURL),
+                            // 〔1.0.24〕 서버는 이름을 가렸을 때만 null 을 준다(계약 §8-5-3 — CheckCore 칸 없이 맥 6-8 과 같은 판정).
+                            nameHidden: item.name == nil)
     }
 
     /// 커서는 화면 쪽에서 글자 하나로 든다(숫자 커서는 숫자 글자로).
@@ -328,6 +333,27 @@ package enum GroupsServerMapping {
 
     /// 〔1.0.24 · A46〕 `team_chat_hide` 답 → 화면 갈래. 바깥 nil = 못 닿음(네트워크 · 로그아웃 뒤) · 안쪽 nil = 서버에 함수가 없음(되돌림).
     /// `not_enabled`(그룹 모드 아님)도 메뉴를 닫는 쪽이다. 모르는 상태 · `invalid` · `unauthorized` 는 실패 한 줄.
+    /// 〔1.0.24 · 그룹 사진 바꾸기〕 `team_photo_begin` · `team_set_photo` · `team_remove_photo` 답 → 화면 갈래(인계 B3-5 표).
+    /// 함수 없음(`optionalRPC` 가 nil)은 부르는 쪽이 `.notEnabled` 로 가른다 — 여기 오는 nil 은 망이라 `.failed`.
+    package static func photoOutcome(status: RPCStatus?, reason: String?, team: GroupSummary?, projectURL: URL?) -> GroupPhotoOutcome {
+        guard let status else { return .failed }
+        switch status {
+        case .ok:
+            return .changed(photoURL: photoURL(team?.photoPath, projectURL), hidden: team?.photoHidden == true,
+                            locked: team?.photoLocked == true, mine: team?.photoMine == true)
+        case .forbidden:
+            return reason == "photo_locked" ? .locked : .forbidden
+        case .suspended:
+            return .suspended
+        case .rateLimited:
+            return .rateLimited
+        case .notEnabled, .unauthorized:
+            return .notEnabled
+        default:
+            return .failed
+        }
+    }
+
     package static func hideOutcome(_ answer: GroupChatHideResponse??, hiding: Bool) -> GroupChatHideOutcome {
         guard let reached = answer else { return .failed }
         guard let response = reached else { return .unavailable }

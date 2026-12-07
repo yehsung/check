@@ -281,8 +281,12 @@ struct GroupPersonSheet: View {
             Text(GroupsText.profileSharedGroups).font(.footnote).foregroundStyle(MobileTheme.label2)
             ForEach(Array(state.sharedGroups.enumerated()), id: \.element.id) { index, item in
                 let leads = index == 0
-                AingChip(text: item.name, tint: leads ? MobileTheme.accent : MobileTheme.label2,
-                         background: leads ? MobileTheme.accentTint : MobileTheme.surface2, size: .small)
+                // 〔1.0.24 · 그룹 사진 B-16〕 칩 앞 16pt 표지(공용 `AingChip` 은 그대로 · 묶음 읽는 말이 이름을 읽어 표지는 숨김).
+                HStack(spacing: 4) {
+                    GroupBadgeIcon(name: item.name, url: item.photoURL, size: 16, outlined: true).accessibilityHidden(true)
+                    AingChip(text: item.name, tint: leads ? MobileTheme.accent : MobileTheme.label2,
+                             background: leads ? MobileTheme.accentTint : MobileTheme.surface2, size: .small)
+                }
             }
         }
         .accessibilityElement(children: .ignore)

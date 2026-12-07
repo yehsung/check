@@ -166,6 +166,13 @@ import sys
 
 # 횟수 `None` = **아직 안 쟀다**(아카이브로 확정한다). 0 이면 막고, 수는 알리기만 한다. 1.0.20 여덟 줄은 11-27 빌드 36 아카이브로 재서 확정.
 want = [
+    # 1.0.24 — 그룹 사진 바꾸기(결재 #d_Wdx0CTVbxgkL · 스위치는 새 웹 관리 뒤 #d_7oTkpPLM8cQ6 — 꺼져 있어도 글자는 바이너리에 있다).
+    # 모두 16B 를 넘는다. 횟수는 아직 안 쟀다 → 1.0.24 아카이브로 재서 박는다. '사진 바꾸기'는 '그룹 사진 바꾸기'(보이스오버) · 잠금 안내에 들어 있어 뺐다.
+    ("그룹 사진을 바꿨어요", None),                                          # 바꾸기 성공 한 줄(`GroupsText.photoChanged`)
+    ("그룹장·부그룹장만 바꿀 수 있어요", None),                                # 역할 거절(`GroupsText.photoForbidden`)
+    ("오늘은 그룹 사진을 더 바꿀 수 없어요", None),                              # 하루 한도(`GroupsText.photoRateLimited`)
+    ("끌어서 옮기고, 두 손가락으로 크기를 맞춰요", None),                          # 자르기 화면 안내(`GroupsText.photoCropHint`)
+    ("그룹 사진을 신고할까요?", None),                                        # 사진 신고 시트 제목(`GroupsText.reportPhotoTitle`)
     # 1.0.23 — 사람 프로필(대표 #d_8dQ72Rrka7eq "대결 신청은 빼고 시안대로") · 그룹 사진 보기. 셋 다 16B 를 넘는다. 횟수는 12-06 Release 빌드 실측 1회 — build 40 아카이브로 다시 확인.
     ("같이 있는 그룹", 1),                                                 # 프로필 같이 있는 그룹 줄(`GroupsText.profileSharedGroups`)
     ("내 프로필 고치기", 1),                                               # 내 줄 프로필 아래 단추(`GroupsText.profileEditMine`)

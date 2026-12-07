@@ -52,6 +52,11 @@ package enum GroupWrite: Equatable, Sendable {
     case chatMarkRead(groupID: String, upTo: Int64)
     /// 〔1.0.24 · A46〕 `team_chat_hide(p_team_id, p_message_id, p_hidden)` — 그룹장 · 부그룹장 가리기(true) · 다시 보이기(false).
     case chatHide(groupID: String, messageID: Int64, hidden: Bool)
+    /// 〔1.0.24 · 그룹 사진 바꾸기〕 `team_photo_begin` → 버킷 `team-photos` 올리기 → `team_set_photo` 를 한 번에(expired · used 면 begin 부터 한 번 더 —
+    /// 세대 검사와 다시 하기 규칙이 `GroupsSync` 한 곳에 있다). `jpeg` 는 384×384 결과(≤ 480KB).
+    case setGroupPhoto(groupID: String, jpeg: Data)
+    /// `team_remove_photo`(첫 글자 표지로). 파일은 앱이 지우지 않는다(청소가 지움).
+    case removeGroupPhoto(groupID: String)
     /// `team_create` — `requestID` 는 만들기 화면을 연 때의 uuid(두 번 눌러도 그룹은 하나 — 계약 l.407).
     case create(GroupCreateDraft, requestID: String)
     /// `report_target(p_kind, p_reason, p_target_user, p_ref, p_team_id, p_detail)`(계약 §13-6 J).
@@ -128,6 +133,8 @@ package enum GroupWriteResult: Equatable, Sendable {
     case chatSent(messageID: Int64, at: Date?)
     /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답.
     case chatHide(GroupChatHideOutcome)
+    /// 〔1.0.24〕 그룹 사진 바꾸기 · 지우기 답.
+    case groupPhoto(GroupPhotoOutcome)
     /// 대화방 사진을 서버가 받지 않았다(G10 `invalid_photo` 사유 · 올리기 거절) — 띄울 한 줄 · 같은 사진을 새 이름으로 다시 보낼지.
     case photoRefused(notice: String, renewID: Bool)
     /// 신고 하루 상한(서버 10건 · rate_limit)에 걸렸다.
@@ -249,6 +256,12 @@ package final class GroupsStore {
     package private(set) var hidingMessageIDs: Set<Int64> = []
     /// 메뉴를 세울지 — 문이 열렸고 닫히지 않았다.
     package var hideMenuOpen: Bool { chatHideOpen && !chatHideClosed }
+    /// 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(`groups_ui ∧ features.team_photo` — 이번 실행의 부트). 보기에는 문이 없다.
+    /// 서버가 함수를 모르거나 `not_enabled` 면 이번 로그인 동안 닫는다(입구 숨김).
+    package var teamPhotoOpen = false
+    /// 올리는 중 · 지우는 중인 그룹(단추를 끄고 진행 글을 보인다 · 겹쳐 보내지 않는다).
+    package private(set) var photoUploadingIDs: Set<String> = []
+    package private(set) var photoRemovingIDs: Set<String> = []
 
     // 공개 그룹 찾기(명세 7-1).
     package private(set) var publicRows: [GroupPublicRowState] = []
@@ -716,6 +729,9 @@ package final class GroupsStore {
         chatHideOpen = false
         chatHideClosed = false
         hidingMessageIDs = []
+        teamPhotoOpen = false
+        photoUploadingIDs = []
+        photoRemovingIDs = []
         rankingsShowsAll = false
         leagueByWeek = [:]
         leagueWeeksAgo = 0
@@ -936,7 +952,7 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .chatSent, .chatHide, .photoRefused, .limited, .invalid, .failed: decision = .failed
+        case .invite, .join, .create, .chatSent, .chatHide, .groupPhoto, .photoRefused, .limited, .invalid, .failed: decision = .failed
         }
         if decision == .ok || decision == .notFound {
             removeRequest(groupID, requestID)
@@ -1058,6 +1074,80 @@ extension GroupsStore {
         if let index = items.firstIndex(where: { $0.id == groupID }) { items[index].name = name }
         if let index = chatRows.firstIndex(where: { $0.id == groupID }) { chatRows[index].name = name }
         return true
+    }
+
+    // MARK: 그룹 사진 바꾸기(1.0.24 — 인계 group-photo-1206/HANDOFF-ios.md B3-6)
+
+    /// 사진 칸 · 큰 표지 누르기가 서는가 — 문 ∧ 그룹장 · 부그룹장(소마도 같다 — `canEditGroupPhoto`).
+    package func canEditGroupPhoto(_ groupID: String) -> Bool {
+        guard teamPhotoOpen, let card = cards[groupID] else { return false }
+        return GroupsRules.canEditGroupPhoto(card)
+    }
+
+    /// 지금 사진을 바꿀 수 있나(잠금 · 정지 · 보내는 중이면 단추를 끈다).
+    package func canChangeGroupPhoto(_ groupID: String) -> Bool {
+        guard canEditGroupPhoto(groupID), let card = cards[groupID], !card.photoLocked, createAbility != .suspended else { return false }
+        return !photoUploadingIDs.contains(groupID) && !photoRemovingIDs.contains(groupID)
+    }
+
+    /// 자르기 화면 [완료] — begin → 올리기 → set. 성공이면 세 자리(카드 · 칩 · 대화방 줄)의 표지를 곧바로 바꾼다.
+    @discardableResult
+    package func setGroupPhoto(_ groupID: String, jpeg: Data) async -> Bool {
+        guard canChangeGroupPhoto(groupID) else { return false }
+        photoUploadingIDs.insert(groupID)
+        let result = await perform(.setGroupPhoto(groupID: groupID, jpeg: jpeg))
+        photoUploadingIDs.remove(groupID)
+        return applyPhoto(groupID, Self.photoOutcome(result), removing: false)
+    }
+
+    /// [지우기] 확인 뒤. 사진이 없으면 보내지 않는다.
+    @discardableResult
+    package func removeGroupPhoto(_ groupID: String) async -> Bool {
+        guard canChangeGroupPhoto(groupID), cards[groupID]?.photoURL != nil else { return false }
+        photoRemovingIDs.insert(groupID)
+        let result = await perform(.removeGroupPhoto(groupID: groupID))
+        photoRemovingIDs.remove(groupID)
+        return applyPhoto(groupID, Self.photoOutcome(result), removing: true)
+    }
+
+    /// 쓰기 답 → 사진 갈래. 데모(`writeCall` 없음 → `.ok`)나 다른 답은 실패로 본다.
+    nonisolated static func photoOutcome(_ result: GroupWriteResult) -> GroupPhotoOutcome {
+        if case .groupPhoto(let outcome) = result { return outcome }
+        return .failed
+    }
+
+    private func applyPhoto(_ groupID: String, _ outcome: GroupPhotoOutcome, removing: Bool) -> Bool {
+        toast = GroupsRules.photoText(outcome, removing: removing)
+        switch outcome {
+        case .changed(let url, let hidden, let locked, let mine):
+            cards[groupID]?.photoURL = url
+            cards[groupID]?.photoHidden = hidden
+            cards[groupID]?.photoLocked = locked
+            cards[groupID]?.photoMine = mine
+            if let index = items.firstIndex(where: { $0.id == groupID }) { items[index].photoURL = url }
+            if let index = chatRows.firstIndex(where: { $0.id == groupID }) { chatRows[index].photoURL = url }
+            return true
+        case .locked:
+            cards[groupID]?.photoLocked = true
+        case .forbidden:
+            // 역할이 바뀌었다 — 목록을 다시 읽어 입구를 서버 값으로(동기화 `write` 도 같은 읽기를 묶는다).
+            needs(.groups)
+        case .notEnabled:
+            teamPhotoOpen = false
+        case .suspended, .rateLimited, .failed:
+            break
+        }
+        return false
+    }
+
+    /// 신고 고르기 재료 — 내 그룹 카드 · 공개 목록 · 리그 줄 가운데 처음 찾은 사진.
+    package func groupPhotoURL(_ id: String) -> URL? {
+        cards[id]?.photoURL ?? publicRows.first { $0.id == id }?.photoURL ?? leagueByWeek.values.joined().first { $0.id == id }?.photoURL
+    }
+
+    /// 그룹 신고(`.group`)에서 고를 수 있는 것(그룹장 · `photo_mine` · 사진 문 — `GroupsRules.reportChoices`).
+    package func reportChoices(_ id: String) -> [GroupReportChoice] {
+        GroupsRules.reportChoices(card: cards[id], photoOpen: teamPhotoOpen, hasPhoto: groupPhotoURL(id) != nil)
     }
 
     /// 목표 시트 [저장](그룹장 · 부그룹장).

@@ -145,7 +145,8 @@ struct V1023ProfileReviewFixTests {
         let report = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupDiscoverViews.swift").filter { !$0.isWhitespace }
         #expect(report.contains("_detent=State(initialValue:startsLarge?.large:.medium)"))
         #expect(report.contains(".presentationDetents([.medium,.large],selection:$detent).interactiveDismissDisabled(isSending)"), "보내는 중에 끌어 닫힌다(R-2)")
-        #expect(report.contains("letsent=awaitgroups.report(target,reason:reason,detail:reason==.other?detail:nil)isSending=falseifsent{dismiss()onSent()}"),
+        // 〔1.0.24 · 그룹 사진〕 그룹 신고는 [그룹 이름] · [그룹 사진] 고르기 뒤의 대상(`resolved`)을 보낸다 — 받은 뒤에만 onSent 인 차례는 그대로.
+        #expect(report.contains("letsent=awaitgroups.report(resolved,reason:reason,detail:reason==.other?detail:nil)isSending=falseifsent{dismiss()onSent()}"),
                 "신고가 받아지기 전에 onSent(= 차단)를 부른다")
 
         let block = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesBlockSheets.swift").filter { !$0.isWhitespace }

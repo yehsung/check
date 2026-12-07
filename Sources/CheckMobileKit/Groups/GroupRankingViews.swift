@@ -20,7 +20,7 @@ struct GroupRankingChipBar: View {
                     HStack(spacing: 8) {
                         allChip(isSelected: scope == .all)
                         ForEach(groups.items) { item in
-                            GroupChip(title: item.name, count: nil, isSelected: scope == .group(item.id)) {
+                            GroupChip(title: item.name, count: nil, isSelected: scope == .group(item.id), badgeName: item.name, badgeURL: item.photoURL) {
                                 groups.selectRankingGroup(item.id)
                             }
                         }
@@ -50,8 +50,13 @@ struct GroupRankingChipBar: View {
                     }
                 }
             } label: {
-                let name = scope.groupID.flatMap { id in groups.items.first { $0.id == id }?.name }
+                let picked = scope.groupID.flatMap { id in groups.items.first { $0.id == id } }
+                let name = picked?.name
                 HStack(spacing: 6) {
+                    // 〔1.0.24 · 그룹 사진 B1-5 · 계약 §8-5-5〕 고른 그룹 이름 앞 16pt 표지(작은 칩과 같은 모양 · 읽는 말은 이름 글자가 맡는다).
+                    if let picked {
+                        GroupBadgeIcon(name: picked.name, url: picked.photoURL, size: 16, outlined: true).accessibilityHidden(true)
+                    }
                     Text(name ?? GroupsText.menuTitle(count: groups.items.count))
                         .font(.subheadline.weight(name == nil ? .regular : .semibold))
                         .lineLimit(1)
@@ -73,15 +78,16 @@ struct GroupLeagueSection: View {
     /// 내 그룹 줄을 누르면 칩이 그 그룹으로, 세그먼트는 [근무](명세 12-3 ◇).
     let onOpenMine: (String) -> Void
     private let metrics = RankingsScaledMetrics()
-    /// 〔그룹 사진 1.0.23 · 계약 §3〕 길게 눌러 [이 그룹 신고]를 고른 남의 그룹. 받으면 시트가 닫히고 토스트는 순위 탭(`.groupToast`)에 뜬다.
-    @State private var reportGroupID: String?
+    /// 〔그룹 사진 1.0.23 · 계약 §3 → 1.0.24 B1-6〕 길게 눌러 고른 신고 대상(남의 그룹 · 이름 가린 줄은 사진만). 받으면 시트가 닫히고
+    /// 토스트는 순위 탭(`.groupToast`)에 뜬다. `GroupReportTarget` 은 Identifiable 이 아니라 `item:` 대신 이 꼴.
+    @State private var reportTarget: GroupReportTarget?
 
     var body: some View {
         content
             // 주를 넘기면(또는 처음 서면) 그 주 리그를 서버에 다시 부탁한다(데모면 버린다).
             .task(id: groups.leagueWeeksAgo) { groups.needs(.rankings) }
-            .sheet(isPresented: Binding(get: { reportGroupID != nil }, set: { if !$0 { reportGroupID = nil } })) {
-                if let id = reportGroupID { GroupReportSheet(groups: groups, target: .group(groupID: id)) }
+            .sheet(isPresented: Binding(get: { reportTarget != nil }, set: { if !$0 { reportTarget = nil } })) {
+                if let reportTarget { GroupReportSheet(groups: groups, target: reportTarget) }
             }
     }
 
@@ -104,15 +110,27 @@ struct GroupLeagueSection: View {
                         let line = GroupLeagueRow(rank: index + 1, row: row, top: top, isLast: index == entries.count - 1, metrics: metrics)
                         if row.isMine {
                             Button { onOpenMine(row.id) } label: { line }.buttonStyle(.plain)
-                        } else if GroupsRules.canReportLeagueRow(row, canReport: groups.canReport) {
-                            // 남의 줄: 길게 누르기 → [이 그룹 신고]. 줄이 한 요소(.ignore)라 VoiceOver 는 같은 이름의 동작으로 닿는다.
-                            line
-                                .contextMenu {
-                                    Button(GroupsText.reportGroup, role: .destructive) { reportGroupID = row.id }
-                                }
-                                .accessibilityAction(named: Text(GroupsText.reportGroup)) { reportGroupID = row.id }
                         } else {
-                            line
+                            switch GroupsRules.leagueReport(row, canReport: groups.canReport, photoOpen: groups.teamPhotoOpen) {
+                            case .group?:
+                                // 남의 줄: 길게 누르기 → [이 그룹 신고]. 줄이 한 요소(.ignore)라 VoiceOver 는 같은 동작으로 닿는다 —
+                                // 사진 고르기가 서는 줄이면 동작 이름은 "그룹 신고"(계약 §8-2-3).
+                                let spoken = groups.reportChoices(row.id).count > 1 ? GroupsText.reportGroupFlag : GroupsText.reportGroup
+                                line
+                                    .contextMenu {
+                                        Button(GroupsText.reportGroup, role: .destructive) { reportTarget = .group(groupID: row.id) }
+                                    }
+                                    .accessibilityAction(named: Text(spoken)) { reportTarget = .group(groupID: row.id) }
+                            case .photoOnly?:
+                                // 이름 가린 남의 줄 · 사진 보임 — [그룹 사진 신고]만(계약 §8-3-4).
+                                line
+                                    .contextMenu {
+                                        Button(GroupsText.reportPhotoFlag, role: .destructive) { reportTarget = .groupPhoto(groupID: row.id) }
+                                    }
+                                    .accessibilityAction(named: Text(GroupsText.reportPhotoFlag)) { reportTarget = .groupPhoto(groupID: row.id) }
+                            case nil:
+                                line
+                            }
                         }
                     }
                 }

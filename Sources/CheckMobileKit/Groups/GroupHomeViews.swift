@@ -1,4 +1,5 @@
 #if os(iOS)
+import PhotosUI
 import SwiftUI
 
 // 그룹 화면(그림 ③ · 명세 3) · 톱니 설정(보완 1 · 명세 4) · 멤버 화면(명세 4-2).
@@ -58,6 +59,8 @@ struct GroupHomeView: View {
     /// 순위 줄을 눌러 연 사람 프로필(〔1.0.23〕 내 줄도 — 내 프로필).
     @State private var person: PersonProfileKey?
     @State private var showsGoal = false
+    /// 〔1.0.24 · 그룹 사진 B1-2〕 큰 표지를 눌러 고른 사진.
+    @State private var pickedPhoto: PhotosPickerItem?
     @State private var didAutoOpen = false
     @State private var wasLoaded = false
     /// 〔1.0.24 · F07〕 연 시각 — 그 뒤의 현황 받기 실패만 실패 줄로 보인다.
@@ -108,6 +111,7 @@ struct GroupHomeView: View {
         }
         #endif
         .task(id: groupID) { groups.needs(.detail(groupID: groupID)) }
+        .groupPhotoFlow(groups: groups, groupID: groupID, picked: $pickedPhoto)
         .onChange(of: card != nil, initial: true) { _, loaded in
             if loaded {
                 wasLoaded = true
@@ -160,7 +164,7 @@ struct GroupHomeView: View {
         InsetGroup {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    GroupBadgeIcon(name: card.name, url: card.photoURL, size: 56).accessibilityHidden(true)
+                    coverBadge(card)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(card.name).font(.title3.weight(.bold)).foregroundStyle(MobileTheme.label).lineLimit(2)
                         HStack(spacing: 6) {
@@ -181,6 +185,23 @@ struct GroupHomeView: View {
                 goalRow(card, home)
             }
             .padding(MobileTheme.cardPadding)
+        }
+    }
+
+    /// 큰 표지(56). 그룹장 · 부그룹장이고 바꿀 수 있으면(문 · 잠금 · 정지) 사진 고르기로 감싼다 — 읽히는 것은 단추 이름 "그룹 사진 바꾸기"뿐.
+    /// 표지 자체는 옆에 이름 글자가 보여 늘 숨김(계약 §8-5-4).
+    @ViewBuilder
+    private func coverBadge(_ card: GroupCardState) -> some View {
+        let name = card.name
+        let url = card.photoURL
+        if groups.canChangeGroupPhoto(groupID) {
+            PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                GroupBadgeIcon(name: name, url: url, size: 56).accessibilityHidden(true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(GroupsText.photoChangeSpoken)
+        } else {
+            GroupBadgeIcon(name: name, url: url, size: 56).accessibilityHidden(true)
         }
     }
 
@@ -346,6 +367,9 @@ struct GroupSettingsView: View {
     @State private var showsRotate = false
     @State private var showsInvite = false
     @State private var showsReport = false
+    /// 〔1.0.24 · 그룹 사진 B1-1〕 [사진 바꾸기]로 고른 사진 · [지우기] 확인.
+    @State private var pickedPhoto: PhotosPickerItem?
+    @State private var showsRemovePhoto = false
     /// 〔1.0.24 · F07〕 연 시각(그룹 화면과 같은 규칙).
     @State private var openedAt: Date?
 
@@ -366,13 +390,21 @@ struct GroupSettingsView: View {
         .sheet(isPresented: $showsRotate) { GroupRotateCodeSheet(groups: groups, groupID: groupID, now: now) }
         .sheet(isPresented: $showsInvite) { GroupInviteSheet(groups: groups, groupID: groupID, now: now) }
         .sheet(isPresented: $showsReport) { GroupReportSheet(groups: groups, target: .group(groupID: groupID)) }
+        .groupPhotoFlow(groups: groups, groupID: groupID, picked: $pickedPhoto)
         .groupToast(groups)
     }
 
     private func content(_ card: GroupCardState, _ home: GroupHomeState) -> some View {
-        ScrollView {
+        // 〔1.0.24 · 계약 §8-7-3〕 그룹장은 자기 그룹 이름을 신고하지 못한다 — 고를 것이 없으면 [이 그룹 신고] 줄을 숨긴다.
+        let showsReportRow = groups.canReport && !groups.reportChoices(groupID).isEmpty
+        let editsPhoto = groups.canEditGroupPhoto(groupID)
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeaderBar(GroupsText.sectionMine, topPadding: 8) { EmptyView() }
+                // 〔1.0.24 · 그룹 사진 B1-1〕 맨 위 — 소마(운영자 관리) 갈래 밖이라 소마 그룹장 · 부그룹장도 본다(#d_juIw4xHqPWH9).
+                if editsPhoto {
+                    photoSection(card)
+                }
+                SectionHeaderBar(GroupsText.sectionMine, topPadding: editsPhoto ? 22 : 8) { EmptyView() }
                 InsetGroup {
                     switchRow(GroupsText.showWorkSwitch, GroupsText.showWorkDetail, isOn: home.prefs.showWork, .showWork)
                     switchRow(GroupsText.notifySwitch, GroupsText.notifyDetail, isOn: home.prefs.notifyMuted, .notifyMuted)
@@ -389,11 +421,11 @@ struct GroupSettingsView: View {
                     navRow(GroupsText.membersRow(card.memberCount, home.memberLimit)) {
                         router.push(GroupDestination.members(groupID: groupID), on: router.selectedTab)
                     }
-                    GroupRow(divider: groups.canReport ? .inset(MobileTheme.cardPadding) : .none) {
+                    GroupRow(divider: showsReportRow ? .inset(MobileTheme.cardPadding) : .none) {
                         Text(card.isPublic ? GroupsText.publicGroup : GroupsText.privateGroup).font(.body).foregroundStyle(MobileTheme.label)
                         Spacer(minLength: 0)
                     }
-                    if groups.canReport {
+                    if showsReportRow {
                         GroupRow(divider: .none) {
                             Button(GroupsText.reportGroup) { showsReport = true }.font(.body).foregroundStyle(MobileTheme.danger)
                             Spacer(minLength: 0)
@@ -424,6 +456,12 @@ struct GroupSettingsView: View {
         } message: {
             Text(leaveMessage(card))
         }
+        .alert(GroupsText.photoRemoveTitle, isPresented: $showsRemovePhoto) {
+            Button(GroupsText.photoRemove, role: .destructive) { Task { await groups.removeGroupPhoto(groupID) } }
+            Button(GroupsText.cancel, role: .cancel) {}
+        } message: {
+            Text(GroupsText.photoRemoveBody)
+        }
         .alert(GroupsText.disbandTitle(card.name), isPresented: $showsDisband) {
             Button(GroupsText.disbandButton, role: .destructive) {
                 Task { if await groups.disband(groupID) { router.popToRoot(router.selectedTab) } }
@@ -439,6 +477,55 @@ struct GroupSettingsView: View {
             Button(GroupsText.cancel, role: .cancel) {}
         } message: {
             Text(card.isPublic ? GroupsText.makePrivateBody : GroupsText.makePublicBody)
+        }
+    }
+
+    /// 〔1.0.24 · 그룹 사진 B1-1〕 72pt 표지 · [사진 바꾸기] · [지우기](사진이 있을 때) · 안내 줄(정지 → 잠금 → 가림). 이 칸에는 그룹 이름 글자가 없어
+    /// 표지가 홀로 "<이름> 그룹 사진"으로 읽히는 아이폰의 유일한 자리다(계약 §8-5-4 — 숨기지 않는다).
+    @ViewBuilder
+    private func photoSection(_ card: GroupCardState) -> some View {
+        let removing = groups.photoRemovingIDs.contains(groupID)
+        let canChange = groups.canChangeGroupPhoto(groupID)
+        let suspended = groups.createAbility == .suspended
+        SectionHeaderBar(GroupsText.photoSection, topPadding: 8) { EmptyView() }
+        InsetGroup {
+            GroupRow(divider: .none) {
+                GroupBadgeIcon(name: card.name, url: card.photoURL, size: 72)
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 8) {
+                    PhotosPicker(selection: $pickedPhoto, matching: .images) { Text(GroupsText.photoChange) }
+                        .buttonStyle(AingButtonStyle(.gray, size: .sm))
+                        .disabled(!canChange)
+                    if card.photoURL != nil {
+                        Button(GroupsText.photoRemove) { showsRemovePhoto = true }
+                            .buttonStyle(AingButtonStyle(.destructive, size: .sm))
+                            .disabled(!canChange)
+                    }
+                }
+            }
+            if removing {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(GroupsText.photoRemoving).font(.footnote).foregroundStyle(MobileTheme.label2)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, MobileTheme.cardPadding)
+                .padding(.bottom, 12)
+            } else if let note = suspended ? GroupsText.suspendedAction : photoNoteText(card) {
+                Text(note).font(.footnote).foregroundStyle(MobileTheme.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, MobileTheme.cardPadding)
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    private func photoNoteText(_ card: GroupCardState) -> String? {
+        switch GroupsRules.photoNote(locked: card.photoLocked, hidden: card.photoHidden) {
+        case .locked?: return GroupsText.photoLockedNote
+        case .hidden?: return GroupsText.photoHiddenNote
+        case nil: return nil
         }
     }
 

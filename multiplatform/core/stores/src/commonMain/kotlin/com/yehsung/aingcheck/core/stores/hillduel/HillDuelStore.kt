@@ -241,13 +241,6 @@ class HillDuelStore(
     internal var endedUptime: Double? = null
 
     /**
-     * 판이 끝난 것을 이 스토어가 처음 본 단조 시각(G1 — 결과 카드가 뜨면 뒤의 판 그림 · 남은 시간을 멈춘다). 끝난 판에서는 엔진 · 유령을 더 밀지 않고
-     * ([catchUpEngine] · [advanceGhost]) 유령 흐림도 이 시각으로 굳힌다([snapshot]). 새 판이면 null.
-     */
-    var finishedUptime: Double? = null
-        internal set
-
-    /**
      * 다시 켬 표시(G2) — 엔진을 지을 때 이 앱은 이 판에 보고를 하나도 안 냈는데 서버에는 내 보고가 있다(`me.seq > 0` — 첫 보고가 준비)
      * · 내 판이 서버에서 아직 안 끝났다(결승 · 커피 끝 없음) = 판 중에 앱이 다시 켜졌다. 새 엔진은 출발선부터 손 뗀 채 다시 구른다
      * (엔진을 이어 붙일 수 없다 — 규칙은 그대로). 보고 번호가 `me.seq + 1` 부터 잇는 것과 같은 사실이다.
@@ -836,8 +829,7 @@ class HillDuelStore(
             if (!windowWasCurrent) onAttention?.invoke(HillDuelAttention.MatchStarted(id, next.opponentName))
         }
         if (state.isFinished) {
-            // G1: 끝난 것을 처음 본 순간 — 이 뒤로 뒤의 판 그림(엔진 · 유령) · 남은 시간이 멈춘다.
-            if (finishedUptime == null) finishedUptime = uptime()
+            // G1: 끝난 판은 이 뒤로 뒤의 판 그림(엔진 · 유령) · 남은 시간이 멈춘다([catchUpEngine] · [advanceGhost] 가 끝난 판을 더 밀지 않는다).
             closeFrames()
             releasePedals()
             if (previous?.isFinished != true && id !in finishedSeen) {
@@ -902,7 +894,6 @@ class HillDuelStore(
         frameSeq = 0
         lastFrameUptime = Double.NEGATIVE_INFINITY
         endedUptime = null
-        finishedUptime = null
         resumedRun = false
         resumeUnits = null
         resumeJudged = false

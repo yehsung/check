@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -61,6 +62,8 @@ import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBoardFactsSnapshot
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubScreen
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
 import kotlinx.coroutines.launch
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -747,6 +750,71 @@ class HillDuelScreenDesktopTest {
         assertEquals(tick, h.store.game?.tick, "결과 카드 뒤에서 엔진이 더 굴렀다")
         assertEquals(0.0, end1.diff(end0), "결과 카드 뒤 판 그림 · 남은 시간이 5초 사이 바뀌었다")
         h.rig.close()
+    }
+
+    /**
+     * G1 경계(12-07 안드로이드 검토) — 끝나기 **전에** 방송이 멎어 흐렸던 유령(상대 연결 끊김으로 닫힌 판)도 결과 카드 뒤에선 흐리지 않는다
+     * (맥 9c0a5c82 · 아이폰 Swift 코어 — 끝난 판 한 장은 유령을 흐리지 않는다). 없으면: 끝난 순간의 흐림이 굳어 결과 카드 뒤 유령이 아이폰보다 흐렸다.
+     * 같은 판 둘 — 마지막 장이 2초 전인 판(멎음)과 0.8초 전인 판(같은 자리 장이 한 번 더 — 산 방송) — 을 같은 시각에 그려 판 그림을 견준다.
+     * ★ 기준선: 판 중에는 둘이 다르다(멎은 쪽 유령이 흐리고 '연결 확인 중'). 결과 카드가 뜨면 두 판 그림이 같다.
+     * 두 모드 화면 한 장씩을 ui/build/hill-review-g1 에 남긴다(구성 같음 · 색만 다름을 눈으로 대조).
+     */
+    @Test
+    fun aGhostThatWentQuietBeforeTheEndIsNotDimmedBehindTheResult() = runDesktopComposeUiTest(400, 1100) {
+        val quiet = hill()
+        val live = hill()
+        val ahead = HillGame(SEED.toULong(), HillGame.Mode.duelStandard)
+        ahead.setControls(gas = true, brake = false)
+        ahead.action()
+        repeat(132) { ahead.step() }
+        val head = HillDuelFrame.of(ahead, 1)
+        for (h in listOf(quiet, live)) {
+            h.store.applyState(state(h.wallMs, startMs = h.wallMs - 2_000, meSeq = 5))
+            h.store.applyFrame(head)
+        }
+        val t0 = quiet.up
+        live.up = t0 + 1.2
+        live.store.applyFrame(head.copy(seq = 2)) // 같은 자리 장이 1.2초 뒤 한 번 더 — 방송이 살아 있다(자세는 같다)
+        var shown by mutableStateOf(quiet)
+        var now by mutableStateOf(t0)
+        var dark by mutableStateOf(true)
+        setContent { BoardTestTheme(dark = dark) { GamesHillDuelMatchView(shown.store, 60, MiniGameArt.empty, Modifier.fillMaxSize(), fixedNow = now) } }
+        fun board(h: Hill, at: Double): ImageBitmap {
+            repeat(3) { h.store.catchUpEngine(at) }
+            h.up = at
+            shown = h
+            now = at
+            waitForIdle()
+            return onNodeWithTag(HillDuelTags.CANVAS).captureToImage()
+        }
+        val at = t0 + 2.0
+        val quietPlaying = board(quiet, at)
+        assertTrue(quiet.store.snapshot(at).ghostStale, "기준선: 마지막 장이 2초 전이면 판 중엔 흐림")
+        val livePlaying = board(live, at)
+        assertFalse(live.store.snapshot(at).ghostStale)
+        assertTrue(quietPlaying.diff(livePlaying) > 0, "★ 기준선: 판 중엔 멎은 유령이 흐려 두 판 그림이 다르다")
+
+        // 서버가 판을 닫는다(상대 연결 끊김 — 내 승). 결과 카드가 뜬다.
+        for (h in listOf(quiet, live)) {
+            h.store.applyState(
+                state(
+                    h.wallMs, startMs = h.wallMs - 2_000, status = "finished", result = "challenger_win", winner = ME, reason = "disconnect",
+                    finalMe = 40, finalOp = 30, meSeq = 6,
+                ),
+            )
+        }
+        val quietEnd = board(quiet, at)
+        onNodeWithTag(HillDuelTags.RESULT).assertExists()
+        val liveEnd = board(live, at)
+        assertEquals(0.0, quietEnd.diff(liveEnd), "끝나기 전에 흐렸던 유령이 결과 카드 뒤에서도 흐리다(아이폰 · 맥은 끝난 판 유령을 흐리지 않는다)")
+        assertEquals(0.0, board(quiet, at + 5.0).diff(quietEnd), "결과 카드 뒤 판 그림이 5초 사이 바뀌었다")
+        val out = File(System.getProperty("aingcheck.mpRoot"), "ui/build/hill-review-g1").apply { mkdirs() }
+        for (mode in listOf(true, false)) {
+            dark = mode
+            board(quiet, at)
+            ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(out, "result-after-quiet-ghost-${if (mode) "dark" else "light"}.png"))
+        }
+        for (h in listOf(quiet, live)) h.rig.close()
     }
 
     // MARK: G2 — 출발 30초가 지난 판에서 다시 켠 앱은 다시 켠 자리에서 끝난다

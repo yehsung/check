@@ -819,6 +819,42 @@ class HillDuelStoreTest {
         assertTrue(r.store.ghost.isStale(r.up), "기준선: 유령 장부 자체는 5초 멎었다")
     }
 
+    /**
+     * G1 경계(12-07 안드로이드 검토) — 끝나기 **전에** 멎어 흐렸던 유령(상대 연결이 끊겨 15초 뒤 닫힌 판)도 결과 카드 뒤에선 흐리지 않는다.
+     * 없으면: 안드로이드는 끝난 순간의 흐림을 굳혀 결과 카드 뒤 유령이 흐린 채 남았다 — 맥 9c0a5c82 · 아이폰 Swift 코어는 끝난 판 한 장을
+     * 흐리지 않는다(`shot.ghostStale = false` — 방송은 이 앱이 닫았다). 화면 기준 아이폰과 같은 뜻으로.
+     * ★ 기준선: 같은 멎음이 판 중에는 흐림이다(끊김).
+     */
+    @Test
+    fun g1_aGhostDimmedBeforeTheEndIsNotDimmedBehindTheResult() = runTest {
+        val r = hdRig()
+        val start = r.wallMs - 20_000
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = start, meSeq = 9)))
+        repeat(20) { r.store.catchUpEngine(r.up) }
+        r.store.receiveFrameEvent(frameOf(1, 2_400, 90, HillGame.DuelStatus.running))
+        r.advance(2.0) // 상대 방송이 2초 멎었다(연결 끊김)
+        r.store.catchUpEngine(r.up)
+        r.store.advanceGhost(r.up)
+        val live = r.store.snapshot(r.up)
+        assertTrue(live.screen == HillDuelScreen.playing && live.hasGhost && live.ghostStale, "★ 기준선: 판 중 2초 멎음은 끊김(흐림) — $live")
+
+        // 서버가 판을 닫는다(상대 연결 끊김 — 내 승). 결과 카드가 뜬다.
+        r.store.applyState(
+            hdDecodeState(
+                hdState(
+                    status = "finished", nowMs = r.wallMs, startMs = start, meSeq = 10, meDist = 120, opDist = 90,
+                    result = "challenger_win", winner = HD_ME, reason = "disconnect", finalMe = 120, finalOp = 90,
+                ),
+            ),
+        )
+        val atEnd = r.store.snapshot(r.up)
+        assertEquals(HillDuelScreen.finished, atEnd.screen)
+        assertTrue(r.store.ghost.isStale(r.up), "기준선: 유령 장부 자체는 멎어 있다")
+        assertFalse(atEnd.ghostStale, "끝나기 전에 흐렸던 유령이 결과 카드 뒤에서도 흐리다(아이폰 · 맥은 끝난 판 유령을 흐리지 않는다)")
+        r.advance(5.0)
+        assertFalse(r.store.snapshot(r.up).ghostStale, "결과 카드 뒤 유령이 5초 뒤 흐려졌다")
+    }
+
     // MARK: G2 — 출발 30초가 지난 판에서 앱을 다시 켜면 다시 켠 자리에서 끝난다(12-07 결정)
 
     /** 다시 켠 앱 — 서버 장부가 보고를 적어 돌려준다(커피 끝이면 out_at). 판은 안 닫는다. */

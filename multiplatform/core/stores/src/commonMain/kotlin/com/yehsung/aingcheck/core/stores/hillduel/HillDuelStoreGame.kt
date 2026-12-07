@@ -1,4 +1,4 @@
-// 원본: Sources/CheckCore/HillDuelStoreGame.swift @ bb540cd4 · 24449481 · 42bf9774(feat/hill-drive-1206 — 맥 1:1 검토 고침 · 상대 끝 뒤 멎음은 끊김 아님 포함) — Android
+// 원본: Sources/CheckCore/HillDuelStoreGame.swift @ bb540cd4 · 24449481 · 42bf9774 · 9c0a5c82(feat/hill-drive-1206 — 맥 1:1 검토 고침 · 상대 끝 뒤 멎음은 끊김 아님 · 12-07 결정 G1 · G2 포함) — Android
 //
 // 아잉 언덕 드라이브 1:1 판 구동(계약 §6 '앱이 할 일' · §7 방송) — 엔진 시계 · 페달 · 화면 한 장 · 보고 · 방송 · 유령.
 //  · 엔진(규칙 10): 서버 `start_at_ms` 를 단조 시각으로 굳힌 순간([HillDuelStore.startUptime])에 **`action()` 으로만** 출발하고, 그 뒤로는
@@ -53,13 +53,10 @@ object HillDuelTiming {
 // MARK: 화면 한 장
 
 fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
-    // G1: 끝난 판은 끝난 것을 본 순간에 멈춘 그림이다 — 유령 흐림 · 3분 끝 판단도 그 시각으로 굳힌다(결과 카드 뒤 유령이 1초 뒤 흐려지지 않게).
-    val frozen = finishedUptime
-    val t = if (frozen != null) min(now, frozen) else now
     val ghostNow = ghost
     var shot = HillDuelSnapshot(
         screen = HillDuelScreen.lobby, opponentCrashes = ghostNow.crashCount, hasGhost = ghostNow.latest != null,
-        ghostStale = ghostNow.isStale(t), stoppedByRestart = stoppedByRestart,
+        ghostStale = ghostNow.isStale(now), stoppedByRestart = stoppedByRestart,
     )
     val m = match ?: return shot
     val latest = ghostNow.latest
@@ -74,7 +71,7 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
     // 판정이 닫힐 때까지(끝 + 3초 유예 + 정산) 유령을 흐리지 않는다 — 내가 먼저 끝나 기다리는 판도 같다(판 끝 · 맥 42bf9774).
     // 칩은 없다(위 시계 0:00 · '판정 중' 알약이 말한다). 진짜 끊김(내 보고가 두 번 연달아 실패)은 [HillDuelStore.connectionTrouble] 이 따로 낸다.
     val startAt = startUptime
-    if (startAt != null && t >= startAt + m.limitS) stale = false
+    if (startAt != null && now >= startAt + m.limitS) stale = false
     shot = shot.copy(
         goal = m.goalM,
         opponentDistance = min(m.goalM, max(m.opponentServerDist, latest?.distance ?: 0)),
@@ -92,8 +89,12 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
         shot = shot.copy(myDistance = m.myServerDist)
     }
     if (m.isFinished) {
+        // G1: 끝난 판의 방송은 이 앱이 닫았다([closeFrames]) — 멎음은 끊김이 아니다. 결과 카드 뒤 유령은 흐리지 않는다: 끝나고 1초 뒤 흐려지지 않고,
+        // 끝나기 전에 멎어 흐렸던 유령(상대 연결 끊김 판)도 결과 카드 뒤에선 제 색이다(맥 9c0a5c82 · 아이폰 Swift 코어 `shot.ghostStale = false` 와 같은 뜻 —
+        // 12-07 안드로이드 검토: 끝난 순간의 흐림을 굳히던 것은 아이폰 화면과 달랐다).
         return shot.copy(
-            screen = HillDuelScreen.finished, myDistance = m.finalMe ?: shot.myDistance, opponentDistance = m.finalOpponent ?: shot.opponentDistance,
+            screen = HillDuelScreen.finished, ghostStale = false,
+            myDistance = m.finalMe ?: shot.myDistance, opponentDistance = m.finalOpponent ?: shot.opponentDistance,
         )
     }
     val start = startUptime

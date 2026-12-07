@@ -1322,6 +1322,50 @@ struct V04xxHillDuelStoreTests {
         #expect(HillDuelNoticeText.endLine(early) == HillDuelNoticeText.relaunchStopped)
         for s in [late, before] { s.reset() }
     }
+
+    /// 없으면(12-07 세 기기 대조 검토 · H3 경계 '서버 시계 보정'): 기기 시계가 서버보다 크게 늦거나(2시간) 빨라도(하루) 남은 시간은 **서버** 출발 시각
+    /// + 3분이다 — 보정이 빠지면 2:20 이 아니라 3:00(기기가 늦음 — 출발이 2시간 뒤로 보인다) · 0:00(기기가 빠름)이 선다. 끝난 판은 서버 시각끼리
+    /// (`finished_at − start_at`)라 기기 시계와 결과가 늦게 닿은 것에 무관하다. 앱의 실제 길(state 조회 → 서버 지금 재기 → 판 들이기)로 잰다.
+    /// 안드로이드 `h3_theMatchClockFollowsTheServerClockWhateverTheDeviceClockSays` 와 같은 장면 · 같은 값. ★ 기준선: 어긋남 0 도 같은 값.
+    @Test("판 시계는 서버 시계: 기기 시계가 2시간 늦거나 하루 빨라도 남은 시간 = 서버 출발 + 3분 · 끝난 판은 서버가 닫은 순간(기준선: 어긋남 0)",
+          arguments: [0.0, 7_200_000.0, -86_400_000.0])
+    func matchClockFollowsTheServerClock(skewMs: Double) async throws {
+        let clock = HDSClock()
+        let serverNow0 = clock.wallMs + skewMs
+        let serverStart = serverNow0 - 40_000
+        let closed = HDSFlag()
+        let (store, _, _) = hdsMake("skew-\(Int(skewMs))", clock: clock) { rpc, _, _ in
+            guard rpc == "hill_duel_state" else { return nil }
+            guard closed.isOn else {
+                return hdsOK(hdwAction(state: hdwStateJSON(nowMs: serverNow0, startMs: serverStart, meSeq: 6, meDist: 120, opDist: 300)))
+            }
+            // 상대가 출발 70.4초에 결승 — 서버가 그 순간 닫았다(결과는 이 앱에 늦게 닿는다).
+            return hdsOK(hdwAction(state: hdwStateJSON(
+                status: "finished", nowMs: serverStart + 70_400, startMs: serverStart, meSeq: 9, meDist: 300, opDist: 1_000,
+                opGoalMs: serverStart + 70_400, result: "opponent_win", winner: hdwPeer, reason: "goal", finalMe: 300, finalOp: 1_000)))
+        }
+        await store.refreshState(matchID: hdwMatch)
+        #expect(store.match?.isFinished == false, "기준선: 진행 중 판을 받았다")
+        #expect(store.snapshot(at: clock.up).remainingSeconds == 140,
+                "남은 시간이 서버 출발 40초 뒤(2:20)가 아니다 — \(store.snapshot(at: clock.up).remainingSeconds ?? -1)")
+        clock.advance(10)
+        #expect(store.snapshot(at: clock.up).remainingSeconds == 130, "10초 뒤 2:10 이 아니다")
+        clock.advance(25)   // 출발 75초
+        closed.turnOn()
+        await store.refreshState(matchID: hdwMatch)
+        let done = store.snapshot(at: clock.up)
+        #expect(done.screen == .finished && done.remainingSeconds == 110,
+                "끝난 판이 서버가 닫은 순간(출발 70.4초 = 1:50)의 판 시계가 아니다 — \(done.remainingSeconds ?? -1)")
+        store.reset()
+    }
+}
+
+/// 스텁 처리기(다른 스레드)가 읽는 켜짐 표시 하나.
+private final class HDSFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var on = false
+    var isOn: Bool { lock.lock(); defer { lock.unlock() }; return on }
+    func turnOn() { lock.lock(); on = true; lock.unlock() }
 }
 
 // MARK: - 키 규칙(창 전용)

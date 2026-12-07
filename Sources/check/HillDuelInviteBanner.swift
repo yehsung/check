@@ -33,12 +33,16 @@ enum HillDuelInviteText {
         return HillDuelNoticeText.dotReason
     }
 
+    /// 판 시작 말풍선의 마지막 접기 — '1:1 언덕 드라이브 출발!'(게임 이름은 코어 `title` 하나 · 아이폰 게임 탭 카드 이름과 같은 차례.
+    /// 옛 '언덕 드라이브 1:1 출발!'은 이름 차례가 거꾸로였다).
+    static var startFallback: String { "\(HillDuelNoticeText.title) \(HillDuelNoticeText.go)" }
+
     /// 판 시작 말풍선(창이 안 보이거나 가려졌을 때만 — 스토어 규칙 1).
     static func startBubbleText(name: String?) -> String {
         let shortName = OverlayMessageBubble.clippedName(HillDuelNoticeText.displayName(name))
         let full = HillDuelNoticeText.matchStarted(shortName)
         if OverlayMessageBubble.fitsCapsule(full) { return full }
-        return "언덕 드라이브 1:1 출발!"
+        return startFallback
     }
 }
 

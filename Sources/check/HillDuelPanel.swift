@@ -25,6 +25,19 @@ enum HillDuelPalette {
     static let chip = Color.white.opacity(0.08)
 }
 
+/// 맥 창 안에만 있는 글 — 아이폰 `GamesHillDuelText` 의 같은 자리 글을 글자 그대로 옮겼다(코어는 그대로).
+enum HillDuelPanelText {
+    /// 로비를 아직 한 번도 못 받은 동안 '신청할 사람' 칸(아이폰 `loadingUsers`).
+    static let loadingUsers = "상대 목록을 불러오고 있어요"
+    /// [기권] 확인 카드 제목(아이폰 `resignWarning`) — 판돈 없는 판은 '기권하면 이 판은 져요'.
+    static func resignWarning(stake: Int?) -> String {
+        guard let stake, stake > 0 else { return "기권하면 이 판은 져요" }
+        return "기권하면 이 판은 지고 판돈 \(stake)루비를 잃어요"
+    }
+    static let confirmResign = "기권하기"
+    static let keepPlaying = "계속하기"
+}
+
 struct HillDuelPanel: View {
     @Bindable var store: HillDuelStore
     /// 렌더 시험이 판 화면을 고정한다(시각 하나 — 엔진 · 유령 · 한 장을 그 시각으로 읽는다).
@@ -109,6 +122,14 @@ struct HillDuelLobbyView: View {
     @Bindable var store: HillDuelStore
     var clipsListInsteadOfScroll = false
 
+    /// '신청할 사람' 칸이 빌 때의 한 줄 — 로비를 못 받았으면 '연결을 확인해 주세요', 아직 한 번도 안 왔으면 '상대 목록을 불러오고 있어요'
+    /// (아이폰과 같은 글 — 창을 막 연 1초 동안 '지금 신청할 수 있는 사람이 없어요'가 먼저 비쳤다), 받은 로비에 사람이 없을 때만 noPeople.
+    var emptyPeopleText: String {
+        if store.lobbyLoadFailed { return HillDuelNoticeText.checkConnection }
+        if store.lobby == nil { return HillDuelPanelText.loadingUsers }
+        return HillDuelNoticeText.noPeople
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             DuelRoomsLobbyColumn(game: .hillDuel) {
@@ -116,7 +137,7 @@ struct HillDuelLobbyView: View {
                     Text(HillDuelNoticeText.peopleHeading).font(.headline)
                     let people = store.visibleUsers
                     if people.isEmpty {
-                        Text(store.lobbyLoadFailed ? HillDuelNoticeText.checkConnection : HillDuelNoticeText.noPeople)
+                        Text(emptyPeopleText)
                             .font(.callout).foregroundStyle(HillDuelPalette.secondary)
                     }
                     peopleList {
@@ -316,6 +337,24 @@ struct HillDuelMatchView: View {
     let now: TimeInterval
     /// TimelineView 의 틱(화면을 매 프레임 다시 그리게 하는 값 — 그리기에는 안 쓴다).
     var tick: Date? = nil
+    /// [기권] 확인 카드를 띄웠는가. 오른쪽 열 [기권]은 바로 기권하지 않고 이것만 켠다 — 카드의 [기권하기]만 `store.resign()`
+    /// (아이폰 판 화면의 기권 확인과 같은 글 · 같은 두 단추 · 창 안 카드 — 새 창 · NSAlert 아님).
+    @State private var confirmingResign: Bool
+
+    /// `confirmingResign` 은 렌더 시험이 카드를 그리려고만 넘긴다(앱은 언제나 false 로 연다).
+    init(store: HillDuelStore, now: TimeInterval, tick: Date? = nil, confirmingResign: Bool = false) {
+        self.store = store
+        self.now = now
+        self.tick = tick
+        _confirmingResign = State(initialValue: confirmingResign)
+    }
+
+    /// 확인 카드를 그리는가 — 띄웠고, 판이 아직 살아 있고(끝 · 결과 기다림이 아니고), 이 기기가 두는 판일 때만.
+    /// 판이 끝나거나 결과를 기다리거나 다른 기기 판이면 [기권] 단추와 같이 숨는다(누를 수 없는 확인을 세우지 않는다).
+    static func showsResignConfirm(requested: Bool, match: HillDuelMatch?, shot: HillDuelSnapshot) -> Bool {
+        guard requested, let match else { return false }
+        return !match.isFinished && !match.otherDevice && shot.screen != .finished && !shot.waitingForResult
+    }
 
     var body: some View {
         // 그리기 전에 엔진 · 유령을 지금으로 민다(관찰 대상이 아닌 장부만 바뀐다 — 그리기 중 불러도 된다).
@@ -323,6 +362,7 @@ struct HillDuelMatchView: View {
         store.advanceGhost(at: now)
         let shot = store.snapshot(at: now)
         let match = store.match
+        let showsConfirm = Self.showsResignConfirm(requested: confirmingResign, match: match, shot: shot)
         return ZStack {
             VStack(alignment: .leading, spacing: 13) {
                 HillDuelHeader(store: store, stake: match?.stake)
@@ -331,15 +371,70 @@ struct HillDuelMatchView: View {
                 HStack(alignment: .top, spacing: 21) {
                     HillDuelStage(store: store, shot: shot, now: now)
                         .frame(width: HillDuelWindowLayout.canvasSize.width, height: HillDuelWindowLayout.canvasSize.height)
-                    HillDuelSideColumn(store: store, shot: shot)
+                    HillDuelSideColumn(store: store, shot: shot, onResign: { confirmingResign = true })
                         .frame(width: HillDuelWindowLayout.sideWidth, height: HillDuelWindowLayout.canvasSize.height)
                 }
             }
             if shot.screen == .finished {
                 Color.black.opacity(0.38).clipShape(RoundedRectangle(cornerRadius: 16)).allowsHitTesting(false)
                 HillDuelResultCard(store: store, shot: shot)
+            } else if showsConfirm {
+                // 판은 멈추지 않는다(1:1 — 상대 차는 계속 간다). 흐린 막은 뒤 판을 누르지 못하게만 받는다.
+                Color.black.opacity(0.38).clipShape(RoundedRectangle(cornerRadius: 16))
+                HillDuelResignConfirmCard(stake: match?.stake, isWorking: store.isWorking,
+                                          onConfirm: {
+                                              confirmingResign = false
+                                              Task { await store.resign() }
+                                          },
+                                          onCancel: { confirmingResign = false })
             }
         }
+        // 판이 바뀌면(다시 하기 · 새 판) 띄워 둔 확인은 접는다 — 옛 판의 확인이 새 판 위에 서지 않게.
+        .onChange(of: match?.id) { _, _ in confirmingResign = false }
+    }
+}
+
+/// [기권] 확인 카드(판 화면 위 · 창 안) — 제목 '기권하면 이 판은 지고 판돈 5루비를 잃어요'(판돈 없으면 '기권하면 이 판은 져요') ·
+/// [기권하기] [계속하기]. 아이폰 판 화면의 기권 확인과 같은 글 · 같은 차례.
+struct HillDuelResignConfirmCard: View {
+    let stake: Int?
+    var isWorking = false
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    static let width: CGFloat = 340
+    var title: String { HillDuelPanelText.resignWarning(stake: stake) }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button(action: onConfirm) {
+                    Text(HillDuelPanelText.confirmResign).font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(HillDuelPalette.warning)
+                        .frame(maxWidth: .infinity).frame(height: 33)
+                        .background(RoundedRectangle(cornerRadius: 10).stroke(HillDuelPalette.warning.opacity(0.7), lineWidth: 1.2))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isWorking)
+                Button(action: onCancel) {
+                    Text(HillDuelPanelText.keepPlaying).font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity).frame(height: 33)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(HillDuelPalette.myBar))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 24).padding(.vertical, 20)
+        .frame(width: Self.width)
+        .background(RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.09, green: 0.10, blue: 0.13))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(HillDuelPalette.cardLine, lineWidth: 1)))
     }
 }
 
@@ -537,6 +632,11 @@ struct HillDuelStage: View {
 struct HillDuelSideColumn: View {
     @Bindable var store: HillDuelStore
     let shot: HillDuelSnapshot
+    /// [기권]을 눌렀을 때 — 판 화면(`HillDuelMatchView`)이 확인 카드를 띄운다. 이 열은 스스로 기권하지 않는다.
+    let onResign: () -> Void
+
+    /// [기권] 단추 — 바로 기권하지 않고 확인 카드만 연다(카드의 [기권하기]만 `store.resign()`).
+    func resignTapped() { onResign() }
 
     var body: some View {
         let match = store.match
@@ -574,7 +674,7 @@ struct HillDuelSideColumn: View {
             // 다른 기기가 두는 판을 지켜보는 창에는 [기권]이 없다(12-07 결정 H8 · 아이폰 판 화면과 같다 — 이 기기는 쓰기 0 이고
             // 서버도 `other_device` 로 거절한다. 누를 수 없는 단추를 세우지 않는다).
             if shot.screen != .finished, match?.otherDevice != true {
-                Button { Task { await store.resign() } } label: {
+                Button { resignTapped() } label: {
                     Text(HillDuelNoticeText.resign).font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(HillDuelPalette.warning)
                         .frame(maxWidth: .infinity).frame(height: 33)

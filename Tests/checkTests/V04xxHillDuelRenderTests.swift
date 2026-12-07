@@ -876,7 +876,7 @@ struct V04xxHillDuelRenderTests {
             #expect(store.match?.otherDevice == (device == "other"))
             let shot = store.snapshot(at: clock.up)
             #expect(!shot.waitingForResult && shot.screen != .finished)
-            return try HRImage(try hrBitmap(HillDuelSideColumn(store: store, shot: shot)
+            return try HRImage(try hrBitmap(HillDuelSideColumn(store: store, shot: shot, onResign: {})
                 .frame(width: HillDuelWindowLayout.sideWidth, height: HillDuelWindowLayout.canvasSize.height)
                 .background(HillDuelPalette.window), "side-\(device)"))
         }
@@ -886,5 +886,121 @@ struct V04xxHillDuelRenderTests {
         let redOther = other.count(in: bottom, reddish), redHere = here.count(in: bottom, reddish)
         #expect(redHere > 150, "★ 기준선: 이 기기 판에 [기권]이 안 그려졌다(\(redHere))")
         #expect(redOther < 5, "다른 기기 판을 지켜보는 창에 [기권]이 섰다(\(redOther))")
+    }
+
+    // MARK: - 아이폰 글 맞춤(⑪ 판 시작 말풍선 · ⑩ 기권 확인 카드 · 로비 불러오는 중)
+
+    /// ⑪ 판 시작 말풍선의 마지막 접기가 아이폰 게임 이름 차례('1:1 언덕 드라이브 출발!' — 코어 title + go)다. 옛 '언덕 드라이브 1:1 출발!'이면 빨갛다.
+    /// ★ 기준선: 짧은 이름은 접지 않고 '구름빵님과 언덕 드라이브가 시작돼요'.
+    @Test
+    func startBubbleFallbackMatchesPhone() {
+        #expect(HillDuelInviteText.startBubbleText(name: "구름빵") == HillDuelNoticeText.matchStarted("구름빵"),
+                "★ 기준선: 짧은 이름의 판 시작 말풍선이 접혔다")
+        #expect(HillDuelInviteText.startFallback == "1:1 언덕 드라이브 출발!", "판 시작 말풍선 접기 글: \(HillDuelInviteText.startFallback)")
+        let long = HillDuelInviteText.startBubbleText(name: String(repeating: "가", count: 60))
+        #expect(long == HillDuelInviteText.startFallback || long.hasSuffix("님과 언덕 드라이브가 시작돼요"), "긴 이름 말풍선: \(long)")
+    }
+
+    /// ⑩ [기권] 확인 카드 글은 아이폰 판 화면과 글자까지 같다 — '기권하면 이 판은 지고 판돈 5루비를 잃어요'(판돈 없으면 '기권하면 이 판은 져요') ·
+    /// [기권하기] [계속하기]. ★ 기준선: 판돈 있는 판의 제목에는 판돈이 든다.
+    @Test
+    func resignConfirmTextMatchesPhone() {
+        let paid = HillDuelResignConfirmCard(stake: 5, onConfirm: {}, onCancel: {})
+        #expect(paid.title == "기권하면 이 판은 지고 판돈 5루비를 잃어요", "★ 기준선: 판돈 있는 확인 제목: \(paid.title)")
+        #expect(HillDuelResignConfirmCard(stake: 0, onConfirm: {}, onCancel: {}).title == "기권하면 이 판은 져요")
+        #expect(HillDuelResignConfirmCard(stake: nil, onConfirm: {}, onCancel: {}).title == "기권하면 이 판은 져요")
+        #expect(HillDuelPanelText.confirmResign == "기권하기" && HillDuelPanelText.keepPlaying == "계속하기")
+    }
+
+    /// ⑩ 오른쪽 열 [기권]은 바로 기권하지 않고 확인 카드만 연다(스토어에 기권 요청이 안 간다). 카드는 살아 있는 이 기기 판에서만 —
+    /// 끝난 판 · 결과 기다림 · 다른 기기 판이면 숨는다. ★ 기준선: 띄운 확인 · 이 기기 판 · 살아 있는 판이면 카드가 선다.
+    @Test
+    func resignGoesThroughConfirmCard() throws {
+        let clock = HDSClock()
+        let store = hrMake("resign-confirm-flow", clock: clock)
+        defer { store.reset() }
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 30_000, stake: 5, meSeq: 9, meDist: 200, opDist: 180, frames: false)))
+        let match = try #require(store.match)
+        let shot = store.snapshot(at: clock.up)
+        var asked = 0
+        HillDuelSideColumn(store: store, shot: shot, onResign: { asked += 1 }).resignTapped()
+        #expect(asked == 1, "[기권]이 확인 카드를 열지 않았다")
+        #expect(!store.isWorking && store.match?.isFinished == false, "[기권]이 확인 없이 기권 요청을 보냈다")
+        #expect(HillDuelMatchView.showsResignConfirm(requested: true, match: match, shot: shot), "★ 기준선: 살아 있는 이 기기 판에 확인 카드가 안 선다")
+        #expect(!HillDuelMatchView.showsResignConfirm(requested: false, match: match, shot: shot))
+        var other = match; other.otherDevice = true
+        #expect(!HillDuelMatchView.showsResignConfirm(requested: true, match: other, shot: shot), "다른 기기 판에 기권 확인이 섰다")
+        var ended = match; ended.isFinished = true
+        #expect(!HillDuelMatchView.showsResignConfirm(requested: true, match: ended, shot: shot), "끝난 판에 기권 확인이 섰다")
+        var waiting = shot; waiting.waitingForResult = true
+        #expect(!HillDuelMatchView.showsResignConfirm(requested: true, match: match, shot: waiting), "결과를 기다리는 판에 기권 확인이 섰다")
+        var finishedShot = shot; finishedShot.screen = .finished
+        #expect(!HillDuelMatchView.showsResignConfirm(requested: true, match: match, shot: finishedShot))
+    }
+
+    /// ⑩ 렌더: 확인을 띄운 판 화면 가운데에 카드([기권하기] 붉은 단추)가 서고, 다른 기기 판에는 띄워도 안 선다. 판돈 없는 카드 제목은
+    /// '기권하면 이 판은 져요'라 판돈 카드 제목 줄의 70% 아래 잉크다. ★ 기준선: 확인을 안 띄운 같은 판 가운데에는 붉은 단추가 없다.
+    @Test
+    func resignConfirmCardRender() throws {
+        let clock = HDSClock()
+        func screen(_ label: String, stake: Int, device: String, confirming: Bool) throws -> NSBitmapImageRep {
+            let store = hrMake("resign-card-\(label)", clock: clock)
+            defer { store.reset() }
+            store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+                nowMs: clock.wallMs, startMs: clock.wallMs - 30_000, stake: stake, meSeq: 9, meDist: 200, opDist: 180, myDevice: device,
+                frames: false)))
+            return try hrBitmap(HillDuelMatchView(store: store, now: clock.up, confirmingResign: confirming)
+                .padding(HillDuelWindowLayout.padding)
+                .frame(width: HillDuelWindowLayout.contentSize.width, height: HillDuelWindowLayout.contentSize.height)
+                .background(HillDuelPalette.window).foregroundStyle(Color.white), "match-\(label)")
+        }
+        let onRep = try screen("on", stake: 5, device: "this", confirming: true)
+        let freeRep = try screen("free", stake: 0, device: "this", confirming: true)
+        hrSave(onRep, "20-resign-confirm")
+        hrSave(freeRep, "20-resign-confirm-free")
+        let on = try HRImage(onRep), off = try HRImage(try screen("off", stake: 5, device: "this", confirming: false))
+        let other = try HRImage(try screen("other", stake: 5, device: "other", confirming: true))
+        // [기권하기] 단추 자리 — 카드(가로 340 · 창 가운데)의 왼쪽 단추(카드 안쪽 여백 24 · 두 단추 사이 10 · 높이 33, 제목 아래).
+        // 가운데 넓은 칸(300×140)으로 세면 오른쪽 열 상대 여우 얼굴(주황)이 붉게 세어져 안 띄운 판도 1,139 였다 — 단추 자리만 센다.
+        let confirmButton = CGRect(x: on.all.midX - 146, y: on.all.midY - 2, width: 141, height: 38)
+        // [기권하기] 붉은색(FF7375 — 초록 · 파랑이 거의 같다). 같은 자리 판 그림의 커피 칩 컵 띠(168,104,60 · 안 띄운 판 65점)는 빼고 센다.
+        let warningRed = { (c: (r: Int, g: Int, b: Int)) in c.r > 150 && c.r - c.g > 60 && abs(c.g - c.b) <= 20 }
+        let redOn = on.count(in: confirmButton, warningRed), redOff = off.count(in: confirmButton, warningRed)
+        let redOther = other.count(in: confirmButton, warningRed)
+        // 12-08 실측: 띄움 1,955 · 안 띄움 0 · 다른 기기 0.
+        #expect(redOff < 60, "★ 기준선: 확인을 안 띄운 판 [기권하기] 자리에 붉은 단추가 있다(\(redOff))")
+        #expect(redOn > 1_000, "확인을 띄운 판 가운데에 [기권하기] 카드가 없다(\(redOn) / 안 띄움 \(redOff))")
+        #expect(redOther < 60, "다른 기기 판에 기권 확인 카드가 섰다(\(redOther))")
+        // 카드 제목 줄 잉크(밝은 글자) — 두 카드만 그려 견준다(판돈 칩이 있는 머리줄은 빼고).
+        func card(_ stake: Int) throws -> HRImage {
+            try HRImage(try hrBitmap(HillDuelResignConfirmCard(stake: stake, onConfirm: {}, onCancel: {})
+                .padding(8).background(HillDuelPalette.window).foregroundStyle(Color.white), "card-\(stake)"))
+        }
+        let paidCard = try card(5), freeCard = try card(0)
+        let titleBand = CGRect(x: 0, y: 8, width: paidCard.all.width, height: 44)
+        let light = { (c: (r: Int, g: Int, b: Int)) in min(c.r, c.g, c.b) > 150 }
+        let inkPaid = paidCard.count(in: titleBand, light), inkFree = freeCard.count(in: titleBand, light)
+        // 12-08 실측: 판돈 5 제목 5,007 · 판돈 없음 2,449(0.49).
+        #expect(inkFree > 1_200 && Double(inkFree) < Double(inkPaid) * 0.7, "판돈 없는 확인 제목이 짧은 한 줄이 아니다 — 잉크 \(inkFree) / \(inkPaid)")
+    }
+
+    /// 로비 '신청할 사람' 칸이 빌 때: 로비를 아직 못 받았으면 '상대 목록을 불러오고 있어요'(아이폰과 같은 글), 못 받아 실패했으면
+    /// '연결을 확인해 주세요', 받은 로비에 사람이 없을 때만 '지금 신청할 수 있는 사람이 없어요'. ★ 기준선: 사람이 있는 로비는 목록이 선다.
+    @Test
+    func lobbyEmptyPeopleText() throws {
+        let clock = HDSClock()
+        let store = hrMake("lobby-empty", clock: clock)
+        defer { store.reset() }
+        let view = HillDuelLobbyView(store: store)
+        #expect(store.lobby == nil && view.emptyPeopleText == "상대 목록을 불러오고 있어요", "로비 받기 전: \(view.emptyPeopleText)")
+        hrSave(try hrBitmap(HillDuelPanel(store: store, clipsListInsteadOfScroll: true), "lobby-loading"), "22-lobby-loading")
+        store.lobbyLoadFailed = true
+        #expect(view.emptyPeopleText == HillDuelNoticeText.checkConnection)
+        store.lobbyLoadFailed = false
+        store.lobby = try hdwDecode(HillDuelLobbyResponse.self, hdwLobbyJSON(nowMs: clock.wallMs, users: false))
+        #expect(store.visibleUsers.isEmpty && view.emptyPeopleText == HillDuelNoticeText.noPeople, "받은 로비에 사람 없음: \(view.emptyPeopleText)")
+        store.lobby = try hdwDecode(HillDuelLobbyResponse.self, hdwLobbyJSON(nowMs: clock.wallMs, users: true))
+        #expect(!store.visibleUsers.isEmpty, "★ 기준선: 사람이 있는 로비에 목록이 안 선다")
     }
 }

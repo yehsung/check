@@ -24,7 +24,7 @@ func hdpStateJSON(status: String = "active", nowMs: Double = 1_800_000_000_000, 
                   result: String? = nil, winner: String? = nil,
                   reason: String? = nil, finalMe: Int? = nil, finalOp: Int? = nil, myDevice: String? = "this", frames: Bool = true,
                   matchID: String = hdpMatch, ruby: Int = 47, goalM: Int = 1_000, limitS: Int = 180, me: String = hdpMe,
-                  opponentCharacter: String = "aing_busan") -> String {
+                  opponentCharacter: String = "aing_busan", finishedMs: Double? = nil) -> String {
     func num(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "null" }
     func str(_ v: String?) -> String { v.map { "\"\($0)\"" } ?? "null" }
     let accepted = nowMs - 5_000
@@ -35,7 +35,7 @@ func hdpStateJSON(status: String = "active", nowMs: Double = 1_800_000_000_000, 
     {"match_id": "\(matchID)", "status": "\(status)", "stake": \(stake), "seed": \(seed), "terrain_version": 1,
      "physics_version": 1, "goal_m": \(goalM), "limit_s": \(limitS), "server_now_ms": \(num(nowMs)), "accepted_at_ms": \(num(accepted)),
      "ready_deadline_ms": \(num(accepted + 30_000)), "start_at_ms": \(num(startMs)), "end_at_ms": \(num(end)),
-     "grace_end_ms": \(num(end.map { $0 + 3_000 })), "finished_at_ms": \(status == "finished" ? num(nowMs) : "null"),
+     "grace_end_ms": \(num(end.map { $0 + 3_000 })), "finished_at_ms": \(status == "finished" ? num(finishedMs ?? nowMs) : "null"),
      "report_ms": 1000, "checkpoint_ms": 3000, "silence_ms": 15000, "countdown_ms": 3000, "frame_ms": 200,
      "me": {"id": "\(me)", "display_name": "시험사용자1", "avatar_url": null, "character": "aing", "ready": \(meReady),
             "seq": \(meSeq), "dist_m": \(meDist), "goal_at_ms": \(num(meGoalMs)), "out_at_ms": \(num(meOutMs)), "last_seen_ms": \(num(nowMs))},
@@ -52,12 +52,12 @@ func hdpAction(_ status: String = "ok", state: String? = nil) -> String {
     return "{\"status\": \"\(status)\", \(body)}"
 }
 
-/// 로비 한 장. `incoming` 은 받은 신청(만료 서버 ms).
+/// 로비 한 장. `incoming` 은 받은 신청(만료 서버 ms · 판돈 `incomingStake`).
 func hdpLobbyJSON(nowMs: Double = 1_800_000_000_000, users: Bool = true, incoming: [(id: String, from: String, name: String, expires: Double)] = [],
-                  outgoing: (id: String, to: String, expires: Double)? = nil, active: String? = nil) -> String {
+                  outgoing: (id: String, to: String, expires: Double)? = nil, active: String? = nil, incomingStake: Int = 5) -> String {
     let inc = incoming.map { row in
         """
-        {"match_id": "\(row.id)", "from": {"id": "\(row.from)", "display_name": "\(row.name)", "character": "aing_busan"}, "stake": 5,
+        {"match_id": "\(row.id)", "from": {"id": "\(row.from)", "display_name": "\(row.name)", "character": "aing_busan"}, "stake": \(incomingStake),
          "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 1, "physics_version": 1}
         """
     }.joined(separator: ",")

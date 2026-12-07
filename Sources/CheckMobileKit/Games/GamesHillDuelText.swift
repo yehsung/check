@@ -39,7 +39,8 @@ package enum GamesHillDuelText {
 
     // MARK: 신청 줄
 
-    package static func incomingFrom(_ name: String) -> String { "\(name)님의 신청" }
+    // 받은 신청 카드의 제목 · 둘째 줄은 코어 `HillDuelNoticeText.incomingTitle` · `incomingDetail`(맥 로비 카드와 같은 글 — 12-07 결정 H1).
+    // 아래 두 줄은 보낸 신청 줄('…님의 대답을 기다려요' 아래)만 쓴다.
     package static func stakeLine(_ stake: Int) -> String {
         stake <= 0 ? HillDuelNoticeText.noStake : "판돈 \(stake)루비 · 이기면 +\(stake)"
     }
@@ -73,7 +74,8 @@ package enum GamesHillDuelText {
     /// 판 중 머리(진행 카드 윗줄)의 판돈 칩 — 맥 판 머리 칩과 같은 말('판돈 5 · 이기면 +5' · 코어 `HillDuelNoticeText.stakeChip`).
     /// 판돈 0(판돈 없는 판)이면 칩이 없다(nil).
     package static func stakeChip(_ stake: Int) -> String? { stake > 0 ? HillDuelNoticeText.stakeChip(stake) : nil }
-    /// 남은 시간 "2:41"(초가 모르면 3:00 — 맥 `HillDuelProgressCard.clock` 과 같은 규칙).
+    /// 남은 시간 "2:41"(초가 모르면 3:00 — 맥 `HillDuelProgressCard.clock` 과 같은 규칙). 초는 코어 판 시계(`HillDuelSnapshot.remainingSeconds`
+    /// — 서버 출발 시각 + 3분 · 12-07 결정 H3)라 내 판이 먼저 끝나도 · 다시 켠 판도 흐르고, 끝난 판은 끝난 시각의 값으로 선다.
     package static func clock(_ seconds: Int?, finished: Bool) -> String {
         let left = max(0, seconds ?? (finished ? 0 : 180))
         return "\(left / 60):" + String(format: "%02d", left % 60)

@@ -1001,6 +1001,63 @@ struct V1024HillDuelRenderTests {
             if status == .outOfCoffee { hdrSave(try boardBitmap(edge, status), "20-ghost-chip-right-edge-\(mode.rawValue)") }
         }
     }
+
+    // MARK: 12-07 결정 H1 · H4
+
+    /// H1: 판돈 없는 받은 신청은 둘째 줄이 남은 초만('42초 남음' — '판돈 없이' 줄 없음). 판돈 5 카드와 견주면 둘째 줄 한 줄에서만 갈리고,
+    /// 그 줄의 글자 잉크가 훨씬 짧다(옛 '판돈 없이 · 42초 남음'이면 판돈 카드의 절반 남짓 — 이 단언이 빨갛다).
+    /// ★ 기준선: 판돈 5 카드는 같은 자리에 '판돈 5루비 · 이기면 +5 · 42초 남음'.
+    @Test("H1 판돈 없는 받은 신청: 둘째 줄은 남은 초만 — 같은 카드 키 · 둘째 줄만 갈린다(기준선: 판돈 5 카드의 긴 줄)", arguments: HDRScheme.allCases)
+    func incomingFreeCard(mode: HDRScheme) throws {
+        let now = 1_800_000_000_000.0
+        func card(stake: Int) throws -> NSBitmapImageRep {
+            let lobby = try hdpDecode(HillDuelLobbyResponse.self, hdpLobbyJSON(
+                nowMs: now, incoming: [(id: "bbbbbbbb-0000-4000-8000-0000000000bb", from: hdpPeer, name: "구름빵", expires: now + 42_000)],
+                incomingStake: stake))
+            let row = try #require(lobby.me?.incoming?.first)
+            return try hdrBitmap(GamesHillDuelInviteCard(row: row, serverNowMs: now, canAccept: true, isWorking: false,
+                                                         avatar: HDRAvatar(letter: "구"), onAccept: {}, onDecline: {})
+                .padding(16)
+                .frame(width: hdrPhoneWidth)
+                .background(mode.background)
+                .environment(\.colorScheme, mode.scheme), "invite-\(stake)")
+        }
+        let freeRep = try card(stake: 0)
+        hdrSave(freeRep, "21-invite-free-\(mode.rawValue)")
+        let free = try HDRImage(freeRep), paid = try HDRImage(try card(stake: 5))
+        #expect(free.width == paid.width && free.height == paid.height, "판돈 없는 카드의 키가 다르다(둘째 줄이 빠졌거나 늘었다)")
+        let diff = hdrDiff(free, paid)
+        let top = diff.map(\.y).min() ?? 0, bottom = diff.map(\.y).max() ?? 0
+        #expect(diff.count > 100 && bottom - top < 18, "둘째 줄 한 줄에서만 갈려야 한다(\(diff.count) · y \(top)~\(bottom))")
+        // 그 줄의 글자 잉크(카드 바탕에서 먼 픽셀 · 사진 자리 32~76pt 오른쪽 글 칸만) — 남은 초만이면 판돈 카드 줄의 40% 아래.
+        let surface = hdrHex(MobileThemePalette.surface, mode)
+        let band = CGRect(x: 84, y: top - 2, width: hdrPhoneWidth - 84 - 32, height: bottom - top + 4)
+        let inkFree = free.count(in: band) { !hdrNear($0, surface, tolerance: 40) }
+        let inkPaid = paid.count(in: band) { !hdrNear($0, surface, tolerance: 40) }
+        #expect(inkFree > 50, "판돈 없는 카드에 남은 초 줄이 없다(\(inkFree))")
+        #expect(Double(inkFree) < Double(inkPaid) * 0.4, "판돈 없는 카드의 둘째 줄이 남은 초만이 아니다 — 잉크 \(inkFree) / 판돈 카드 \(inkPaid)")
+    }
+
+    /// H4: 3분이 지나 판정을 기다리는 사이 다시 켠 앱 — 판정 알약은 3분 끝 글(다시 켬 글 아님) · 시계 0:00. 판 그림은 '3분 끝'(엔진이 아직
+    /// 달리는 중인 3분 끝 장)과 한 픽셀도 안 갈린다. ★ 기준선: 같은 장의 '다시 켜서 멈춤' 알약은 판 그림 아래에서 갈린다.
+    @Test("H4 3분 뒤 다시 켠 판: 판정 알약이 3분 끝 글(기준선: 같은 장의 '앱을 다시 켜서…' 알약)", arguments: HDRScheme.allCases)
+    func relaunchAfterTimeUpPill(mode: HDRScheme) throws {
+        let clock = HDPClock()
+        let (store, server, _) = hdpMake("render-h4-\(mode.rawValue)", clock: clock)
+        defer { store.reset(); MobileStubURLProtocol.unregister(host: server.host) }
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 181_000, stake: 5, meSeq: 60, meDist: 640, opDist: 700, frames: false)))
+        var model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: "aing")
+        for _ in 0..<30 { model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: "aing") }
+        #expect(model.shot.relaunchedAfterTimeUp && model.shot.waitingForResult && model.shot.remainingSeconds == 0 && model.shot.myDistance == 640)
+        hdrSave(try hdrBitmap(hdrPanel(model, mode), "relaunch-after-time-up"), "22-relaunch-after-time-up-\(mode.rawValue)")
+        let stage = try hdrStage(model)
+        let timeUp = try hdrStage(model) { $0.relaunchedAfterTimeUp = false; $0.myStatus = .running }
+        #expect(hdrDiff(stage, timeUp).isEmpty, "알약이 3분 끝 장과 다르다")
+        let relaunch = hdrDiff(stage, try hdrStage(model) { $0.relaunchedAfterTimeUp = false; $0.stoppedByRelaunch = true })
+        #expect(relaunch.count > 200 && relaunch.allSatisfy { $0.y > hdrStageSize.height / 2 },
+                "★ 기준선: 다시 켬 알약은 판 그림 아래에서 갈린다(\(relaunch.count))")
+    }
 }
 
 /// 폰 판 화면 한 장(판 화면과 같은 열 · 같은 여백 — 위 4 · 옆 16, 위에서부터 놓인다). 높이는 내비 막대 아래 쓸 수 있는 자리.

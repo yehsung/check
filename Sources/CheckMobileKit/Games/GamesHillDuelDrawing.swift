@@ -195,9 +195,10 @@ package enum GamesHillDuelOverlay: Equatable, Sendable {
     package static func resolve(shot: HillDuelSnapshot, otherDevice: Bool, connectionTrouble: Bool) -> GamesHillDuelOverlay {
         switch shot.screen {
         case .waiting:
-            // 다른 기기 판은 이 기기에 엔진이 없어 판 내내 이 겹이다 — '곧 출발해요'를 붙이면 이미 달리는 판에도 거짓말이 된다.
-            if otherDevice { return .waiting(title: HillDuelNoticeText.otherDevice, subtitle: nil) }
-            return .waiting(title: HillDuelNoticeText.waitingReady, subtitle: HillDuelNoticeText.getReady)
+            // 다른 기기 판은 이 기기에 엔진이 없어 판 내내 이 겹이다 — '곧 출발해요'를 붙이면 이미 달리는 판에도 거짓말이 된다
+            // (제목 · 부제는 코어 한 곳 — 맥 판 그림과 같은 글 · 12-07 결정 H2).
+            return .waiting(title: HillDuelNoticeText.waitingTitle(otherDevice: otherDevice),
+                            subtitle: HillDuelNoticeText.waitingSubtitle(otherDevice: otherDevice))
         case .countdown:
             let n = Int((shot.countdown ?? 0).rounded(.up))
             return .countdown(n > 0 ? "\(n)" : HillDuelNoticeText.go)
@@ -218,11 +219,10 @@ package enum GamesHillDuelOverlay: Equatable, Sendable {
         }
     }
 
-    /// 판정 기다림 알약의 큰 줄 — 코어 한 곳(맥 판 그림과 같은 글). 다시 켠 자리에서 멈춘 판(`stoppedByRelaunch`)이면 커피 글 대신
-    /// '앱을 다시 켜서 이 판은 여기서 멈췄어요'(12-07 결정 G2 · 맥 9c0a5c82 와 같은 뜻).
-    static func waitingLine(_ shot: HillDuelSnapshot) -> String {
-        HillDuelNoticeText.endLine(shot.myStatus, stoppedByRelaunch: shot.stoppedByRelaunch)
-    }
+    /// 판정 기다림 알약의 큰 줄 — 코어 한 곳(`HillDuelNoticeText.endLine(_:)` — 맥 판 그림과 같은 글). 다시 켠 자리에서 멈춘 판
+    /// (`stoppedByRelaunch`)이면 커피 글 대신 '앱을 다시 켜서 이 판은 여기서 멈췄어요'(12-07 결정 G2), 3분이 지나 판정을 기다리는 사이
+    /// 다시 켠 앱(`relaunchedAfterTimeUp`)이면 3분 끝 글(12-07 결정 H4).
+    static func waitingLine(_ shot: HillDuelSnapshot) -> String { HillDuelNoticeText.endLine(shot) }
 }
 
 // MARK: - 판 무대(그림 + 글자 겹)
@@ -749,20 +749,25 @@ struct GamesHillDuelInviteCard<Avatar: View>: View {
 
     @Environment(\.colorScheme) private var scheme
 
+    /// 제목 '구름빵님의 신청' · 둘째 줄 '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없는 신청은 남은 초만 — 판돈 줄 없음). 코어 한 곳이라
+    /// 맥 로비 카드와 같은 글(12-07 결정 H1 — 이 카드의 글이 세 기기 기준).
+    var title: String { HillDuelNoticeText.incomingTitle(row.from?.displayName) }
+    var detail: String? { HillDuelNoticeText.incomingDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
+
     var body: some View {
-        let name = HillDuelNoticeText.displayName(row.from?.displayName)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 avatar
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(GamesHillDuelText.incomingFrom(name))
+                    Text(title)
                         .font(.system(.callout, weight: .semibold))
                         .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label, scheme))
                         .lineLimit(1)
-                    Text(GamesHillDuelText.stakeLine(row.stake)
-                         + GamesHillDuelText.expiresSuffix(expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs))
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+                    if let detail {
+                        Text(detail)
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)

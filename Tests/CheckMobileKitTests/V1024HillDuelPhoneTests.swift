@@ -1116,3 +1116,144 @@ struct V1024HillDuelPhoneWiringTests {
                 "게임 탭 카드가 문만 본다 — 판 중에 문이 닫히면 판으로 돌아갈 입구가 없다")
     }
 }
+
+// MARK: - 12-07 결정 H1 · H3 · H4(맥 feat/hill-drive-1206 와 같은 코어 — 공용 Swift 코어 글자까지 같음)
+
+@MainActor
+@Suite("언덕 1:1 폰 — 12-07 결정 H1 · H3 · H4(받은 신청 글 · 판 시계 · 3분 뒤 다시 켬)", .serialized)
+struct V1024HillDuelDecisionTests {
+    /// 없으면(H1): 받은 신청 카드 글이 기기마다 달랐다 — 이 카드(아이폰)의 글이 세 기기 기준이고, 맥 로비 카드도 같은 코어 함수
+    /// (`HillDuelNoticeText.incomingTitle` · `incomingDetail`)로 쓴다. 판돈 없는 신청에 '판돈 없이' 줄이 섰다 → 남은 초만.
+    /// ★ 기준선: 판돈 있는 신청은 '판돈 5루비 · 이기면 +5 · 42초 남음'.
+    @Test("H1 받은 신청 카드: '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음' · 판돈 0 은 남은 초만(기준선: 판돈 있는 카드)")
+    func incomingCardText() throws {
+        let now = 1_800_000_000_000.0
+        func card(stake: Int) throws -> GamesHillDuelInviteCard<EmptyView> {
+            let lobby = try hdpDecode(HillDuelLobbyResponse.self, hdpLobbyJSON(
+                nowMs: now, incoming: [(id: "bbbbbbbb-0000-4000-8000-0000000000bb", from: hdpPeer, name: "구름빵", expires: now + 41_200)],
+                incomingStake: stake))
+            let row = try #require(lobby.me?.incoming?.first)
+            return GamesHillDuelInviteCard(row: row, serverNowMs: now, canAccept: true, isWorking: false, avatar: EmptyView(),
+                                           onAccept: {}, onDecline: {})
+        }
+        let paid = try card(stake: 5), free = try card(stake: 0)
+        #expect(paid.title == "구름빵님의 신청" && paid.detail == "판돈 5루비 · 이기면 +5 · 42초 남음",
+                "★ 기준선: 판돈 있는 신청 — \(paid.title) / \(paid.detail ?? "-")")
+        #expect(free.title == "구름빵님의 신청" && free.detail == "42초 남음", "판돈 없는 신청의 둘째 줄: \(free.detail ?? "-")")
+        #expect(!(free.detail ?? "").contains("판돈"), "판돈 없는 신청에 판돈 줄이 섰다")
+        // 맥 로비 카드(`HillDuelIncomingCard`)와 같은 코어 한 곳 — 공용 코어 파일이 맥 · 아이폰 글자까지 같다.
+        #expect(paid.title == HillDuelNoticeText.incomingTitle("구름빵")
+                && paid.detail == HillDuelNoticeText.incomingDetail(stake: 5, expiresAtMs: now + 41_200, serverNowMs: now))
+    }
+
+    /// 없으면(H3): 판 화면 '남은 시간'이 엔진 걸음을 따라 내 판이 먼저 끝나면(커피 끝) · 다시 켠 엔진이 따라잡다 멈추면 그 자리에 섰다 —
+    /// 상대는 아직 달리는데 시계가 2:30 언저리에 멈춰 있었다. 판 화면이 매 장 부르는 길(`GamesHillDuelMatchModel.make`)의 시계 글자로 잰다.
+    /// 끝난 판은 판이 끝난 서버 시각(finished_at)의 값으로 선다(G1) — 받은 시각이 아니다 · 3분 끝이면 0:00.
+    /// ★ 기준선: 같은 장면의 엔진 남은 시간(`duelTicksLeft`)은 커피 끝 자리(2:30 언저리)에 서서 안 움직인다.
+    @Test("H3 판 시계: 내 판이 먼저 끝나도 · 다시 켠 판도 시계가 흐른다 · 끝난 판은 끝난 시각의 값(기준선: 엔진 시계는 커피 끝 자리에 선다)")
+    func phoneClockFollowsTheMatchClock() throws {
+        let clock = HDPClock()
+        var hosts: [String] = []
+        var stores: [HillDuelStore] = []
+        defer {
+            for store in stores { store.reset() }
+            for host in hosts { MobileStubURLProtocol.unregister(host: host) }
+        }
+        func make(_ label: String) -> HillDuelStore {
+            let (store, server, _) = hdpMake(label, clock: clock)
+            hosts.append(server.host)
+            stores.append(store)
+            return store
+        }
+        func screen(_ store: HillDuelStore, frames: Int = 1) -> (model: GamesHillDuelMatchModel, clock: String) {
+            var model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+            for _ in 1..<max(1, frames) { model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil) }
+            return (model, GamesHillDuelText.clock(model.shot.remainingSeconds, finished: model.shot.screen == .finished))
+        }
+        func engineLeft(_ store: HillDuelStore) -> Int? {
+            store.game?.duelTicksLeft.map { Int((Double($0) / Double(HillGame.stepsPerSecond)).rounded(.up)) }
+        }
+        // (가) 처음부터 이 앱이 둔 판 — 손 안 대고 30초에 커피 끝(내 판 끝) · 상대는 아직 달린다.
+        let mine = make("h3-mine")
+        mine.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: nil, meReady: false, opReady: false, meSeq: 0, frames: false)))
+        #expect(screen(mine).clock == "3:00", "출발 전 시계")
+        mine.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs, frames: false)))
+        #expect(mine.resumedAtTick == nil)
+        clock.advance(40)
+        let at40 = screen(mine, frames: 25)
+        #expect(mine.game?.endReason == .outOfCoffee && at40.model.shot.waitingForResult, "내 판이 커피 끝으로 먼저 끝난 장면이어야 한다")
+        let stuck = try #require(engineLeft(mine))
+        #expect(stuck >= 148 && stuck <= 151, "★ 기준선: 엔진 시계는 커피 끝(30초 언저리)에 서 있다 — \(stuck)")
+        #expect(at40.clock == "2:20", "내 판이 먼저 끝나도 판 시계는 흐른다 — \(at40.clock)")
+        clock.advance(20)
+        #expect(screen(mine).clock == "2:00" && engineLeft(mine) == stuck, "상대가 달리는 동안 20초가 흘렀다")
+
+        // (나) 다시 켠 판 — 출발 40초에 켜져 엔진이 따라잡다 30초에 커피가 떨어진다(G2 장면).
+        let revived = make("h3-revived")
+        revived.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 40_000, meSeq: 9, meDist: 120, opDist: 300, frames: false)))
+        let back = screen(revived, frames: 30)
+        #expect(back.model.shot.stoppedByRelaunch && back.clock == "2:20", "다시 켠 판의 시계 — \(back.clock)")
+        #expect(engineLeft(revived) == stuck, "★ 기준선: 다시 켠 엔진 시계는 커피 끝 자리")
+        clock.advance(5)
+        #expect(screen(revived).clock == "2:15")
+
+        // (다) 끝난 판 — 상대가 출발 70.4초에 결승, 이 앱은 72초에 결과를 받았다: 끝난 서버 시각의 시계 1:50(받은 시각이면 1:48).
+        let won = make("h3-finished")
+        let startW = clock.wallMs - 72_000
+        won.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs - 1_600, startMs: startW, opDist: 600, frames: false)))
+        won.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: clock.wallMs, startMs: startW, meSeq: 30, meDist: 600, opDist: 1_000, opGoalMs: startW + 70_400,
+            result: "opponent_win", winner: hdpPeer, reason: "goal", finalMe: 600, finalOp: 1_000, frames: false, finishedMs: startW + 70_400)))
+        let done = screen(won)
+        #expect(done.model.shot.screen == .finished && done.clock == "1:50", "끝난 시각의 시계가 아니다 — \(done.clock)")
+        clock.advance(5)
+        #expect(screen(won).clock == "1:50", "결과 카드 뒤 시계가 흘렀다(G1)")
+
+        // (라) 3분 끝 판(time — 끝 + 3초 유예 뒤 닫힘) → 0:00.
+        let timed = make("h3-time")
+        let startT = clock.wallMs - 185_000
+        timed.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: clock.wallMs, startMs: startT, meSeq: 90, meDist: 640, opDist: 700, result: "opponent_win",
+            winner: hdpPeer, reason: "time", finalMe: 640, finalOp: 700, frames: false, finishedMs: startT + 183_200)))
+        #expect(screen(timed).clock == "0:00")
+    }
+
+    /// 없으면(H4): 3분이 지나 판정을 기다리는 사이 앱을 다시 켜면 다시 켠 엔진이 따라잡다 커피가 떨어져 판정 알약이 '앱을 다시 켜서
+    /// 이 판은 여기서 멈췄어요'(G2 글)였다 — 내 판은 다시 켜기 전에 3분으로 끝났다. 알약은 3분 끝 글 · 시계 0:00 · 따라잡기 전 첫 장부터.
+    /// ★ 기준선: 2:59 에 다시 켠 판(3분 전)은 G2 글 그대로.
+    @Test("H4 3분 뒤 다시 켠 앱: 판정 알약은 '3분 끝! 판정을 기다려요' · 시계 0:00(기준선: 2:59 에 다시 켠 판은 '앱을 다시 켜서…')")
+    func relaunchAfterTimeUpPill() throws {
+        let clock = HDPClock()
+        func pill(_ title: String) -> GamesHillDuelOverlay {
+            .pills([.init(title: title, subtitle: HillDuelNoticeText.judging, tone: .plain)])
+        }
+        let (late, lateServer, _) = hdpMake("h4-181", clock: clock)
+        defer { late.reset(); MobileStubURLProtocol.unregister(host: lateServer.host) }
+        late.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 181_000, meSeq: 60, meDist: 640, opDist: 700, frames: false)))
+        #expect(late.resumedAtTick == 21_720, "다시 켠 순간 = 출발 뒤 181초 — \(late.resumedAtTick ?? -1)")
+        let first = GamesHillDuelMatchModel.make(late, now: clock.up, myCharacter: nil)   // 첫 장 — 엔진은 아직 따라잡는 중
+        #expect(first.shot.screen == .playing && first.shot.waitingForResult && first.overlay == pill("3분 끝! 판정을 기다려요"),
+                "따라잡기 전 첫 장: \(first.overlay)")
+        var model = first
+        for _ in 0..<30 { model = GamesHillDuelMatchModel.make(late, now: clock.up, myCharacter: nil) }
+        #expect(late.game?.endReason == .outOfCoffee, "다시 켠 엔진이 따라잡다 커피가 떨어진 장면이어야 한다")
+        #expect(model.shot.relaunchedAfterTimeUp && !model.shot.stoppedByRelaunch && model.shot.myDistance == 640)
+        #expect(model.overlay == pill(HillDuelNoticeText.timeUpLine), "3분 뒤 다시 켠 앱의 판정 알약: \(model.overlay)")
+        #expect(GamesHillDuelText.clock(model.shot.remainingSeconds, finished: false) == "0:00")
+
+        // ★ 기준선: 2:59 에 다시 켠 판 — 3분 전이라 다시 켠 자리에서 멈춘 판(G2 글) · 시계 0:01.
+        let (early, earlyServer, _) = hdpMake("h4-179", clock: clock)
+        defer { early.reset(); MobileStubURLProtocol.unregister(host: earlyServer.host) }
+        early.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 179_000, meSeq: 60, meDist: 640, opDist: 700, frames: false)))
+        var before = GamesHillDuelMatchModel.make(early, now: clock.up, myCharacter: nil)
+        for _ in 0..<30 { before = GamesHillDuelMatchModel.make(early, now: clock.up, myCharacter: nil) }
+        #expect(early.resumedAtTick == 21_480 && before.shot.stoppedByRelaunch && !before.shot.relaunchedAfterTimeUp)
+        #expect(before.overlay == pill(HillDuelNoticeText.relaunchStopped), "★ 기준선: \(before.overlay)")
+        #expect(GamesHillDuelText.clock(before.shot.remainingSeconds, finished: false) == "0:01")
+    }
+}

@@ -35,6 +35,17 @@ package nonisolated enum HillDuelNoticeText {
     package static let outdated = "앱 업데이트 필요"
     package static func waitingFor(_ name: String) -> String { "\(name)님의 대답을 기다려요" }
     package static func expiresIn(_ seconds: Int) -> String { "\(max(0, seconds))초 남음" }
+    /// 받은 신청 카드(로비 · 폰 결과 화면 다시 하기 자리)의 제목 — '구름빵님의 신청'. 세 기기 같은 글(12-07 결정 H1 · 아이폰 글이 기준).
+    package static func incomingTitle(_ name: String?) -> String { "\(displayName(name))님의 신청" }
+    /// 받은 신청 카드의 판돈 줄 — '판돈 5루비 · 이기면 +5'. 판돈 없는 신청(0)은 판돈 줄이 없다(nil — 12-07 결정 H1).
+    package static func incomingStake(_ stake: Int) -> String? { stake > 0 ? "판돈 \(stake)루비 · 이기면 +\(stake)" : nil }
+    /// 받은 신청 카드 둘째 줄 — 판돈 줄 + ' · 42초 남음'(만료 시각 · 서버 지금은 서버 ms). 판돈 없는 신청은 남은 초만,
+    /// 만료 시각도 모르면 nil(둘째 줄 없음).
+    package static func incomingDetail(stake: Int, expiresAtMs: Double?, serverNowMs: Double) -> String? {
+        let left = expiresAtMs.map { expiresIn(Int((($0 - serverNowMs) / 1000).rounded(.up))) }
+        let parts = [incomingStake(stake), left].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
     package static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
 
     // 판
@@ -45,6 +56,11 @@ package nonisolated enum HillDuelNoticeText {
     package static let backToLobby = "로비로"
     package static let waitingReady = "상대를 기다려요"
     package static let getReady = "곧 출발해요"
+    /// 준비 기다림 겹의 제목 — 같은 계정 다른 기기가 두는 판이면 '다른 기기에서 이 판을 하고 있어요'.
+    package static func waitingTitle(otherDevice: Bool) -> String { otherDevice ? self.otherDevice : waitingReady }
+    /// 준비 기다림 겹의 부제. 다른 기기 판은 **없다**(nil — 12-07 결정 H2 · 아이폰 7cc8be12): 이 기기엔 엔진이 없어 판 내내 이 겹이라
+    /// '곧 출발해요'는 이미 달리는 판에도 붙는 거짓말이 된다.
+    package static func waitingSubtitle(otherDevice: Bool) -> String? { otherDevice ? nil : getReady }
     package static let go = "출발!"
     package static let judging = "판정 중…"
     package static let connectionTrouble = "연결 확인 중"
@@ -63,6 +79,13 @@ package nonisolated enum HillDuelNoticeText {
         case .outOfCoffee: stoppedByRelaunch ? relaunchStopped : outOfCoffee
         case .running, .respawning: timeUpLine
         }
+    }
+    /// 한 장의 끝 알약 큰 줄(맥 판 그림 · 폰 글자 겹이 **이것 하나**를 읽는다). 3분이 지나 판정을 기다리는 사이 다시 켠 앱
+    /// (`relaunchedAfterTimeUp`)은 다시 켠 엔진이 따라잡다 커피가 떨어져도 '다시 켬' · 커피 글이 아니라 3분 끝 글(12-07 결정 H4 —
+    /// 내 판은 다시 켜기 전에 3분으로 끝났다).
+    package static func endLine(_ shot: HillDuelSnapshot) -> String {
+        if shot.relaunchedAfterTimeUp { return timeUpLine }
+        return endLine(shot.myStatus, stoppedByRelaunch: shot.stoppedByRelaunch)
     }
     package static func meters(_ m: Int) -> String { "\(m.formatted(.number.grouping(.automatic))) m" }
     package static func remaining(_ seconds: Int) -> String {

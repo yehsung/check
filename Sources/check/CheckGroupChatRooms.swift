@@ -26,11 +26,10 @@ enum GroupChatRoomsLayout {
         return CGFloat(shown) * rowHeight + CGFloat(shown - 1) * rowSpacing
     }
 
-    /// "방금 / N분 전 / N시간 전 / N일 전"(콕 찌르기 받은 메시지 줄과 같은 눈금 + 하루 넘으면 일).
-    static func ageText(_ date: Date, now: Date) -> String {
-        let seconds = max(0, Int(now.timeIntervalSince(date)))
-        if seconds < 86_400 { return PokeMessageReceiptStrip.ageText(receivedAt: date, now: now) }
-        return "\(seconds / 86_400)일 전"
+    /// 줄 오른쪽 위 시각 — 세 기기 공용 대화 목록 시각(F16 · 12-08 대표 #d_xmRAvukTIJBd · CheckCore `ChatListTime`):
+    /// 오늘 '13:58' · 어제 · 'M월 d일' · 지난해 'yyyy. M. d.'(한국 시각 달력). 예전 '방금 / N분 전 / N일 전'(콕 찌르기 줄 눈금)은 이 자리에서 쓰지 않는다.
+    static func timeText(_ date: Date, now: Date) -> String {
+        ChatListTime.text(date: date, now: now)
     }
 }
 
@@ -124,7 +123,7 @@ struct GroupChatRoomLine: View {
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 3) {
                     if let at = row.lastAt {
-                        Text(GroupChatRoomsLayout.ageText(at, now: now))
+                        Text(GroupChatRoomsLayout.timeText(at, now: now))
                             .font(.system(size: 9).monospacedDigit())
                             .foregroundStyle(CheckTheme.secondaryText.opacity(0.85))
                             .fixedSize()

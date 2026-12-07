@@ -233,8 +233,14 @@ struct GroupChatRoomsTests {
         #expect(GroupChatRoomsLayout.height(rowCount: 0) == 0)
         #expect(GroupChatRoomsLayout.height(rowCount: 1) == CGFloat(60))
         #expect(GroupChatRoomsLayout.height(rowCount: 5) == GroupChatRoomsLayout.height(rowCount: 3))
-        #expect(GroupChatRoomsLayout.ageText(Date(timeIntervalSince1970: 0), now: Date(timeIntervalSince1970: 3 * 86_400 + 5)) == "3일 전")
-        #expect(GroupChatRoomsLayout.ageText(Date(timeIntervalSince1970: 0), now: Date(timeIntervalSince1970: 125)) == "2분 전")
+        // 줄 시각은 세 기기 공용 대화 목록 시각(F16 · `ChatListTime` — 정답표는 `ChatListTimeCasesTests`). 여기서는 이 자리가 그 규칙을 부르는지만 본다.
+        // 1970-01-01 00:00Z = 한국 시각 09:00. 예전 눈금('방금' · 'N분 전' · 'N일 전')이 돌아오면 빨강이다.
+        let at = Date(timeIntervalSince1970: 0)
+        #expect(GroupChatRoomsLayout.timeText(at, now: Date(timeIntervalSince1970: 30)) == "09:00", "오늘 글이 시각(13:58 꼴)이 아니다")
+        #expect(GroupChatRoomsLayout.timeText(at, now: Date(timeIntervalSince1970: 125)) == "09:00")
+        #expect(GroupChatRoomsLayout.timeText(at, now: Date(timeIntervalSince1970: 86_400)) == "어제")
+        #expect(GroupChatRoomsLayout.timeText(at, now: Date(timeIntervalSince1970: 3 * 86_400 + 5)) == "1월 1일")
+        #expect(GroupChatRoomsLayout.timeText(at, now: Date(timeIntervalSince1970: 400 * 86_400)) == "1970. 1. 1.")
     }
 }
 

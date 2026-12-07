@@ -75,4 +75,13 @@ class GomokuGroupBlockTest {
         settle()
         assertEquals(GameBlockText.blockedFallback, store.notice)
     }
+
+    // 〔판 14 · §6-1〕 없으면: 로비에서 그 게임을 못 하는 사람에게 [도전]이 켜져 누르면 그제서야 거절이 뜬다.
+    @Test
+    fun lobbyChallengeGateSkipsPeopleWhoCannotPlayGomoku() = runTest {
+        val (store, _) = rig()
+        val open = GomokuUser("d-1", "가나", null, null, isWorking = true, isCapable = true, inMatch = false)
+        assertTrue(GomokuPhoneChallengeGate.isEnabled(open, store), "기준선: 막힘 없는 사람은 신청할 수 있다")
+        assertFalse(GomokuPhoneChallengeGate.isEnabled(open.copy(isGameBlocked = true), store))
+    }
 }

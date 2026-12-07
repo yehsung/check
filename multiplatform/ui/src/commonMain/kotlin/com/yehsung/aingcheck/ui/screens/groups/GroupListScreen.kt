@@ -4,6 +4,7 @@
 //   (지금 탭 · 순위 탭이 함께 보는 그룹). 문이 닫혀 있으면(legacy) 안내만 그리고 아무것도 부르지 않는다. 정지면 그룹 더하기 입구를 끈다.
 package com.yehsung.aingcheck.ui.screens.groups
 
+import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,7 +88,13 @@ data class GroupPendingRow(
     val teamID: String, val name: String, val isCancelling: Boolean, val photoPath: String? = null,
     /** 〔판 14 · CONTRACT-GGL §3-2〕 보낸 요청 줄의 '○○ 게임을 막아 둔 그룹이에요'. */
     val gameBlocksLine: String? = null,
-)
+) {
+    companion object {
+        fun of(request: GroupOutgoingRequest, isCancelling: Boolean): GroupPendingRow = GroupPendingRow(
+            request.teamId, GroupListRules.requestName(request), isCancelling, request.photoPath, GameBlockText.preJoinLine(request.gameBlocks),
+        )
+    }
+}
 
 /** 스토어 → 화면. 서버 문은 StateFlow 라 모아서 읽는다(켜는 날 app_config 로 문이 열리면 바로 바뀐다). */
 @Composable
@@ -102,7 +109,7 @@ fun GroupListScreen(store: GroupListStore, actions: GroupListActions, modifier: 
     GroupListContent(
         gate = GroupListGate(open = gate.groupsOpen, entriesOpen = gate.groupEntriesOpen, suspended = gate.isSuspended),
         rows = GroupListRules.rows(groups.groups, groups.selectedGroupID, gate.chatOpen),
-        pending = groups.requestsOut.map { GroupPendingRow(it.teamId, GroupListRules.requestName(it), store.isCancelling(it.teamId), it.photoPath, GameBlockText.preJoinLine(it.gameBlocks)) },
+        pending = groups.requestsOut.map { GroupPendingRow.of(it, store.isCancelling(it.teamId)) },
         teamsMax = groups.teamsLimit,
         loadFailed = groups.lastRefreshFailed && groups.hasLoaded,
         cancelNotice = store.notice,

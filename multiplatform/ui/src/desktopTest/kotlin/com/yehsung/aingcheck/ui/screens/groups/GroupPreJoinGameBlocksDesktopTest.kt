@@ -2,6 +2,14 @@
 // 〔판 14 · 그룹 게임 잠그기〕 들기 전 '○○·○○ 게임을 막아 둔 그룹이에요' 한 줄 + 순위 미니게임 메뉴에서 그 그룹이 막은 게임 빼기.
 package com.yehsung.aingcheck.ui.screens.groups
 
+import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
+import com.yehsung.aingcheck.core.wire.models.AppBootstrap
+import com.yehsung.aingcheck.core.session.signup.SignUpStore
+import kotlinx.coroutines.test.runTest
+import com.yehsung.aingcheck.ui.screens.session.TeamJoinFields
+import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
+import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenHarness
+import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.TextFieldState
@@ -30,7 +38,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class GroupPreJoinGameBlocksDesktopTest {
     @BeforeTest
     fun headless() {
@@ -95,5 +103,34 @@ class GroupPreJoinGameBlocksDesktopTest {
         assertEquals(kinds.first(), RankingsScreenRules.miniGameKindFallback(MiniGameKind.timingBar, kinds))
         assertNull(RankingsScreenRules.miniGameKindFallback(kinds.first(), kinds), "보던 게임이 남았으면 그대로")
         assertNull(RankingsScreenRules.miniGameKindFallback(MiniGameKind.tetris, emptyList()), "모두 막았으면 옮길 곳이 없다(안내 한 줄)")
+    }
+
+    // 없으면: '승인 기다리는 중' 줄이 그 그룹이 막은 게임을 말하지 않는다(계약 §3-2 requests_out).
+    @Test
+    fun pendingRequestRowCarriesTheLine() {
+        val request = GroupOutgoingRequest(requestId = "r-1", teamId = "g-9", name = "새벽반", gameBlocks = listOf("chess"))
+        assertEquals("체스 게임을 막아 둔 그룹이에요", GroupPendingRow.of(request, isCancelling = false).gameBlocksLine)
+        assertNull(GroupPendingRow.of(request.copy(gameBlocks = null), isCancelling = false).gameBlocksLine)
+    }
+
+    // 없으면: 로그인 전 초대 코드 미리보기에 막힌 게임 줄이 없다(키만 오는 칸 — 사람 정보 없음).
+    @Test
+    fun signUpCodePreviewCarriesTheLine() = runTest {
+        val h = ScreenHarness(this, DemoFixtures(emptyList()))
+        h.session.serverGate.applyRelease(
+            ClientReleaseResponse(status = "ok", platform = "android", minBuild = 1, mode = "group", gate = "off", features = AppBootstrap.Features()),
+        )
+        val form = SignUpStore(h.session).teamForm
+        runComposeUiTest {
+            setContent { ScreenScene(false, repoArt, Modifier) { Box(Modifier.size(390.dp, 400.dp)) { TeamJoinFields(form, onSubmit = {}) } } }
+            waitForIdle()
+            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertDoesNotExist()
+            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("yut", "tug")) }
+            waitForIdle()
+            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("아잉 윷놀이·아잉 줄다리기 게임을 막아 둔 그룹이에요")
+            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open") }
+            waitForIdle()
+            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertDoesNotExist()
+        }
     }
 }

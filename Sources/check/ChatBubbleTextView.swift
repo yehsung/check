@@ -46,6 +46,11 @@ final class ChatBubbleTextView: NSTextView {
     var rawBody = ""
     /// [이 메시지 신고하기]. nil 이면 메뉴에 신고가 없다(내 말풍선 · 신고 문이 없는 호출부).
     var onReport: (() -> Void)?
+    /// 그룹 대화방 신고(0.4.5) — [이 글 신고하기 ▸ 사유 넷]. 있으면 `onReport` 대신 이 하위 메뉴를 단다(예전 줄 메뉴
+    /// `GroupReportContextMenu` 와 같은 제목 · 같은 사유 순서 — `ContentReportReason.allCases`).
+    var onReportReason: ((ContentReportReason) -> Void)?
+    /// 사유 하위 메뉴의 제목(`GroupReportCopy.chatAction`).
+    var reportReasonTitle = ""
     /// 검사를 지난 링크를 여는 문. 앱은 기본 브라우저다 — **시험은 반드시 갈아 끼운다**(진짜 브라우저가 뜬다).
     var openLink: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// 복사가 쓰는 붙여넣기판. 앱은 일반 붙여넣기판이고, 시험은 이름 붙인 별도 판을 준다(사용자의 붙여넣기판을 덮지 않게).
@@ -90,8 +95,9 @@ final class ChatBubbleTextView: NSTextView {
     }
 
     /// 그릴 글자를 바꾼다. `shown` 은 이모티콘 폴백을 지난 본문이다(마크다운 해석은 `ChatMarkdownText.nsAttributed`).
-    func show(_ shown: String, isMine: Bool) {
-        textStorage?.setAttributedString(ChatMarkdownText.nsAttributed(shown, isMine: isMine))
+    /// `format` — 1:1 은 `.full`, 그룹 대화방은 서버 스위치(꺼지면 링크만).
+    func show(_ shown: String, isMine: Bool, format: ChatMarkdownFormat = .full) {
+        textStorage?.setAttributedString(ChatMarkdownText.nsAttributed(shown, isMine: isMine, format: format))
         typingAttributes = ChatMarkdownText.nsBaseAttributes(isMine: isMine)
         linkTextAttributes = ChatMarkdownText.nsLinkAttributes(isMine: isMine)
         selectedTextAttributes = [.backgroundColor: ChatMarkdownText.nsSelectionColor(isMine: isMine)]
@@ -169,7 +175,20 @@ final class ChatBubbleTextView: NSTextView {
         copy.representedObject = textToCopy
         copy.image = NSImage(systemSymbolName: ChatBubbleMenuText.copySymbol, accessibilityDescription: nil)
         menu.addItem(copy)
-        if onReport != nil {
+        if onReportReason != nil {
+            let report = NSMenuItem(title: reportReasonTitle, action: nil, keyEquivalent: "")
+            report.image = NSImage(systemSymbolName: ChatBubbleMenuText.reportSymbol, accessibilityDescription: nil)
+            let reasons = NSMenu(title: reportReasonTitle)
+            reasons.autoenablesItems = false
+            for reason in ContentReportReason.allCases {
+                let item = NSMenuItem(title: reason.label, action: #selector(reportReasonFromMenu(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = reason.rawValue
+                reasons.addItem(item)
+            }
+            report.submenu = reasons
+            menu.addItem(report)
+        } else if onReport != nil {
             let report = NSMenuItem(
                 title: BlockReportText.reportMessageAction, action: #selector(reportFromMenu(_:)), keyEquivalent: ""
             )
@@ -186,6 +205,11 @@ final class ChatBubbleTextView: NSTextView {
 
     @objc private func reportFromMenu(_ sender: NSMenuItem) {
         onReport?()
+    }
+
+    @objc private func reportReasonFromMenu(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let reason = ContentReportReason(rawValue: raw) else { return }
+        onReportReason?(reason)
     }
 
     /// 메뉴를 묻는 모든 길(우클릭 · 보이스오버의 메뉴 열기)이 이 메뉴를 받는다. **super 를 부르지 않는다** — 기본 구현은
@@ -373,6 +397,11 @@ struct ChatBubbleText: NSViewRepresentable {
     let isMine: Bool
     /// [이 메시지 신고하기]. 받은 말풍선에만 들어온다(`MessageBubbleReportRule`).
     var onReport: (() -> Void)?
+    /// 꾸밈 폭(1:1 `.full` · 그룹 대화방은 서버 스위치).
+    var format: ChatMarkdownFormat = .full
+    /// 그룹 대화방 [이 글 신고하기 ▸ 사유]. 있으면 `onReport` 대신 하위 메뉴.
+    var reportReasonTitle = ""
+    var onReportReason: ((ContentReportReason) -> Void)?
 
     final class Coordinator {
         /// 지금 뷰가 그리는 글자. 같으면 글자를 다시 박지 않는다(고르던 구간이 날아간다).
@@ -384,6 +413,7 @@ struct ChatBubbleText: NSViewRepresentable {
     struct ShownKey: Equatable {
         let shown: String
         let isMine: Bool
+        let format: ChatMarkdownFormat
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -401,11 +431,13 @@ struct ChatBubbleText: NSViewRepresentable {
     private func apply(to view: ChatBubbleTextView, coordinator: Coordinator) {
         view.rawBody = raw
         view.onReport = onReport
-        let key = ShownKey(shown: shown, isMine: isMine)
+        view.onReportReason = onReportReason
+        view.reportReasonTitle = reportReasonTitle
+        let key = ShownKey(shown: shown, isMine: isMine, format: format)
         guard coordinator.shownKey != key else { return }
         coordinator.shownKey = key
         coordinator.measured = [:]
-        view.show(shown, isMine: isMine)
+        view.show(shown, isMine: isMine, format: format)
     }
 
     /// 높이는 **제안된 폭에서 실제로 배치해** 잰다(줄 수 · 제목 크기에 따라 자라고, 폭이 좁으면 접힌다). 여백까지 더한 말풍선 한 장 크기다.

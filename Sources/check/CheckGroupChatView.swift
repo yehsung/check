@@ -75,6 +75,8 @@ struct GroupChatContent: View {
     @State private var seenTeamID: String?
     /// 글 목록의 AppKit 스크롤 뷰(맨 밑 보내기 · 지난 글 붙인 뒤 자리 맞추기 — `GroupChatScrollHandle` 머리 주석).
     @State private var scroller = GroupChatScrollHandle()
+    /// 렌더 시험 · 미리 보기 환경 — 글 말풍선을 SwiftUI `Text` 로 그린다(`GroupChatMessageRow.rendersPlainText`).
+    @Environment(\.groupPlainFieldPreview) private var plainPreview
     /// 따라가기 상태가 바뀔 때마다 알린다(시험 전용 관찰 문 — 앱은 nil · 1:1 `MessageConversationView.onFollowChange` 와 같다).
     var onFollowChange: ((MessageScrollFollow) -> Void)? = nil
 
@@ -231,6 +233,7 @@ struct GroupChatContent: View {
 
     @ViewBuilder
     private func messages(_ chat: GroupChatState) -> some View {
+        let format = store.groupChatFormat
         VStack(alignment: .leading, spacing: 8) {
             // 맨 위 지난 글 줄(2026-12-05 — 단추 없음): 더 있으면 빈자리(닿으면 받는다) · 받는 중 · 실패([다시 시도]).
             if chat.olderCursor != nil, !chat.messages.isEmpty {
@@ -258,7 +261,9 @@ struct GroupChatContent: View {
                             photo: photo,
                             photoContext: photo == nil ? nil : store.groupChatPhotoContext,
                             onOpenPhoto: photo.map { photo in { store.openGroupChatPhotoViewer(message, photo: photo) } },
-                            onOpenProfile: Self.profileAction(store: store, message: message)
+                            onOpenProfile: Self.profileAction(store: store, message: message),
+                            format: format,
+                            rendersPlainText: full || clips || plainPreview
                         )
                         .padding(.top, row.isFirst ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
                         .id(message.messageId)   // 지난 글을 붙인 뒤 위에 맞추는 표(`olderAnchor`)
@@ -363,6 +368,14 @@ enum GroupChatRowLayout {
     static let runGap: CGFloat = 10
     /// 아잉이 이모티콘 그림 한 변(말풍선 없이 그림만) — 맥 1:1(`MessagePanelLayout.stickerSide`) · 아이폰 · 안드로이드와 같은 120.
     static let stickerSide: CGFloat = MessagePanelLayout.stickerSide
+    /// 글 말풍선 여백(좌우 9 · 위아래 6) — 예전 그대로. 고를 수 있는 글자 뷰는 안 여백이 8·5(`ChatBubbleTextLayout.inset`)라 바깥에 남는 몫을 더한다.
+    static let bubbleInset = CGSize(width: 9, height: 6)
+    static let bubbleOuterInset = EdgeInsets(
+        top: bubbleInset.height - ChatBubbleTextLayout.inset.height,
+        leading: bubbleInset.width - ChatBubbleTextLayout.inset.width,
+        bottom: bubbleInset.height - ChatBubbleTextLayout.inset.height,
+        trailing: bubbleInset.width - ChatBubbleTextLayout.inset.width
+    )
 }
 
 /// 글 한 줄.
@@ -384,6 +397,10 @@ struct GroupChatMessageRow: View {
     var onOpenPhoto: (() -> Void)? = nil
     /// 보낸 사람 얼굴을 누르면 사람 프로필 카드(2026-12-05). nil 이면(탈퇴 · 내 글) 지금처럼 그림만.
     var onOpenProfile: (() -> Void)? = nil
+    /// 글 꾸밈 폭(0.4.5 — 서버 스위치 `WorkTimerStore.groupChatFormat`). 기본은 꺼짐과 같은 '링크만'.
+    var format: ChatMarkdownFormat = .linksOnly
+    /// 렌더 시험 · 스냅샷 갈래: 글 말풍선을 AppKit 글자 뷰 대신 같은 조각의 SwiftUI `Text` 로(`ImageRenderer` 는 NSView 를 못 그린다).
+    var rendersPlainText = false
 
     private var clockText: String {
         guard let date = message.createdAt?.date else { return "" }
@@ -473,7 +490,7 @@ struct GroupChatMessageRow: View {
             VStack(alignment: isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
                 if let body = message.body, !body.isEmpty {
                     photoPiece
-                    timed(textBubble { Text(AingStickerText.preview(for: body)).foregroundStyle(isMine ? Color.white : CheckTheme.primaryText) })
+                    timed(bodyBubble(body))
                 } else {
                     timed(photoPiece)
                 }
@@ -486,12 +503,44 @@ struct GroupChatMessageRow: View {
                 .scaledToFit()
                 .frame(width: GroupChatRowLayout.stickerSide, height: GroupChatRowLayout.stickerSide)
         } else {
-            textBubble {
-                // 이모티콘 토큰인데 그림을 못 읽으면 날것(`[아잉:기쁨]`) 대신 이름으로 — 평범한 글은 한 글자도 안 바뀐다.
-                Text(AingStickerText.preview(for: message.body ?? ""))
-                    .foregroundStyle(isMine ? Color.white : CheckTheme.primaryText)
-            }
+            // 이모티콘 토큰인데 그림을 못 읽으면 날것(`[아잉:기쁨]`) 대신 이름으로 — 평범한 글은 한 글자도 안 바뀐다(`bodyBubble`).
+            bodyBubble(message.body ?? "")
         }
+    }
+
+    /// 글 말풍선(0.4.5 — 대표 "그리고 이것들도 추가해야할듯": 글 복사 · 맥 마우스로 끌어 고르기 · 링크 열기). 1:1 과 **같은 부품**
+    /// (`ChatBubbleText` — 끌어 고르기 · ⌘C · 링크 한 번 누름 · 우클릭 [복사], 남의 글은 그 아래 [이 글 신고하기 ▸ 사유 넷]).
+    /// 꾸밈은 서버 스위치(`format`) — 꺼지면 링크만. 바탕 · 모서리 · 크기(여백 9·6)는 예전 글 말풍선 그대로다: 글자 뷰 안 여백이 8·5 라
+    /// 바깥에 1pt 를 더한다(여백 띠의 우클릭 · 끌기는 글자 뷰가 받는다 — `ChatBubbleTextView` 머리 주석). 가린 글은 이 갈래가 아니다(복사 안 함).
+    @ViewBuilder
+    private func bodyBubble(_ body: String) -> some View {
+        let shown = AingStickerText.preview(for: body)
+        if rendersPlainText {
+            textBubble {
+                Text(ChatMarkdownText.attributed(shown, isMine: isMine, format: format))
+                    .foregroundStyle(ChatMarkdownText.bodyColor(isMine: isMine))
+                    .tint(ChatMarkdownText.linkColor(isMine: isMine))
+                    .environment(\.openURL, OpenURLAction(handler: ChatMarkdownText.openAction))
+                    .multilineTextAlignment(.leading)
+            }
+        } else {
+            ChatBubbleText(
+                shown: shown,
+                raw: body,
+                isMine: isMine,
+                format: format,
+                reportReasonTitle: GroupReportCopy.chatAction,
+                onReportReason: onReport
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(GroupChatRowLayout.bubbleOuterInset)
+            .background(bubbleFill)
+        }
+    }
+
+    private var bubbleFill: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(isMine ? CheckTheme.accent.opacity(0.85) : Color.white.opacity(0.08))
     }
 
     /// 사진 한 장(그릴 수 없으면 '사진을 볼 수 없어요' 자리표).
@@ -525,12 +574,9 @@ struct GroupChatMessageRow: View {
         content()
             .font(.caption)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isMine ? CheckTheme.accent.opacity(0.85) : Color.white.opacity(0.08))
-            )
+            .padding(.horizontal, GroupChatRowLayout.bubbleInset.width)
+            .padding(.vertical, GroupChatRowLayout.bubbleInset.height)
+            .background(bubbleFill)
     }
 }
 

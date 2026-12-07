@@ -583,3 +583,105 @@ struct GroupChatFollowViewTests {
         #expect(box.last?.showsNewMessageButton == false && box.last?.unseenCount == 0)
     }
 }
+
+// MARK: - 0.4.5 그룹 대화방 글 말풍선 = 1:1 과 같은 고를 수 있는 말풍선
+// (대표 "그리고 이것들도 추가해야할듯" — 글 복사 · 맥 마우스로 끌어 고르기 · 링크 열기. 인계 HANDOFF-대화방-손보기 맥 1·2·3)
+
+/// 그룹 모드 부트 — `chat_group_format` 칸(값은 JSON 글자 그대로 · nil 이면 칸 없음).
+private func formatBoot(_ format: String?) -> AppBootstrap {
+    let extra = format.map { #","chat_group_format":\#($0)"# } ?? ""
+    return F.decode(AppBootstrap.self, #"{"status":"ok","contract":1,"mode":"group","gate":"off","server_bundle":9,"features":{"groups_ui":true,"person_work":true,"team_chat":true\#(extra)},"me":{"can_create_team":true},"limits":{"teams_max":5,"team_member_cap_default":50}}"#)
+}
+
+@MainActor
+private func bubbleViews(in root: NSView) -> [ChatBubbleTextView] {
+    var found: [ChatBubbleTextView] = []
+    if let bubble = root as? ChatBubbleTextView { found.append(bubble) }
+    for child in root.subviews { found += bubbleViews(in: child) }
+    return found
+}
+
+@MainActor
+@Suite("그룹 대화방 — 고를 수 있는 말풍선 · 우클릭 [복사] · [이 글 신고하기 ▸ 사유] · 꾸밈 스위치", .serialized)
+struct GroupChatSelectableBubbleTests {
+    @Test("꾸밈 폭은 이번 실행이 받은 부트의 chat_group_format 이 참일 때만 제목 · 굵게 — 그 밖(거짓 · 칸 없음 · 글자 \"true\" · 저장한 부트뿐)은 링크만")
+    func formatFollowsThisRunsBootstrap() {
+        let cases: [(String?, ChatMarkdownFormat)] = [("true", .full), ("false", .linksOnly), (nil, .linksOnly), (#""true""#, .linksOnly)]
+        for (index, (value, expected)) in cases.enumerated() {
+            let store = groupScreenStore("group-bubble-format-\(index)", bootstrap: formatBoot(value))
+            defer { groupScreenStopLoops(store) }
+            #expect(store.groupChatFormat == expected, "chat_group_format=\(value ?? "없음") → \(store.groupChatFormat)")
+        }
+        // 첫 답 전(저장한 부트로만 문을 여는 동안)에는 켜지지 않는다 — 1:1 은 이 스위치를 안 본다.
+        let early = groupScreenStore("group-bubble-format-early", bootstrap: formatBoot("true"))
+        defer { groupScreenStopLoops(early) }
+        early.appBootstrap = nil
+        #expect(early.groupChatFormat == .linksOnly)
+    }
+
+    @Test("링크만이면 ** · # 은 친 글자 그대로, 링크는 그대로 링크 — 켜면 굵게(기호 없음)")
+    func linksOnlyKeepsSymbolsButLinks() {
+        let body = "**굵게** 보기 https://example.com/a"
+        let off = ChatMarkdownText.nsAttributed(body, isMine: false, format: .linksOnly)
+        #expect(off.string.contains("**굵게**"))
+        var linked = false
+        off.enumerateAttribute(.link, in: NSRange(location: 0, length: off.length)) { value, _, _ in if value != nil { linked = true } }
+        #expect(linked, "링크만 모드에서 링크가 사라졌다")
+        let on = ChatMarkdownText.nsAttributed(body, isMine: false, format: .full)
+        #expect(!on.string.contains("**") && on.string.contains("굵게"))
+    }
+
+    @Test("방의 글 말풍선은 고를 수 있는 글자 뷰 — 남의 글: [복사] + [이 글 신고하기 ▸ 사유 넷](고르면 그 사유로 신고) · 내 글: [복사]뿐 · 가린 글은 아님")
+    func roomUsesSelectableBubbles() async throws {
+        let host = "group-bubble-room"
+        let rows = [
+            G2.message(401, from: F.minji, name: "민지", body: "**굵게** 보기 https://example.com/a", at: "2026-11-26T03:00:00+00:00"),
+            G2.message(402, from: F.me, name: "나", body: "내 글이에요", at: "2026-11-26T03:01:00+00:00"),
+            G2.message(403, from: F.junho, name: "준호", body: nil, at: "2026-11-26T03:02:00+00:00", hidden: true),
+        ]
+        let store = groupScreenStore(host, bootstrap: formatBoot("false")) { call, _ in
+            switch call.rpc {
+            case "team_chat_page": return GReply(body: G2.page(rows))
+            case "team_chat_mark_read": return GReply(body: #"{"status":"ok"}"#)
+            case "report_target": return GReply(body: #"{"status":"ok","report_id":"r1"}"#)
+            default: return nil
+            }
+        }
+        defer { groupScreenStopLoops(store) }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
+        store.openGroupChat()
+        for _ in 0..<300 where !store.groupChat.loaded {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let view = GroupChatContent(store: store)
+            .frame(width: 360, height: GroupChatLayout.listHeight(extraChromeHeight: 0) + GroupChatLayout.composerHeight
+                   + GroupChatLayout.spacing)
+        let screen = HiddenHost(AnyView(view), width: 360, height: 640)
+        defer { screen.close() }
+        screen.settle(0.3)
+
+        let bubbles = bubbleViews(in: screen.host)
+        #expect(bubbles.count == 2, "글 말풍선 \(bubbles.count)개 — 남의 글 · 내 글 둘(가린 글은 글자 뷰가 아니다)")
+        let theirs = try #require(bubbles.first { $0.string.contains("굵게") })
+        let mine = try #require(bubbles.first { $0.string.contains("내 글이에요") })
+
+        // 서버 스위치가 꺼져 있으면 굵게 기호가 그대로 · 링크는 산다. [복사]는 원문.
+        #expect(theirs.string.contains("**굵게**"))
+        #expect(theirs.rawBody == "**굵게** 보기 https://example.com/a")
+        #expect(theirs.isSelectable && !theirs.isEditable)
+
+        let menu = theirs.bubbleMenu()
+        #expect(menu.items.map(\.title) == ["복사", GroupReportCopy.chatAction])
+        let reasons = try #require(menu.items.last?.submenu)
+        #expect(reasons.items.map(\.title) == ContentReportReason.allCases.map(\.label))
+        reasons.performActionForItem(at: 0)
+        var sent: [String: Any] = [:]
+        for _ in 0..<200 {
+            if let call = GroupStoreStubProtocol.calls(host: host).last(where: { $0.rpc == "report_target" }) { sent = call.json; break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(sent["p_reason"] as? String == ContentReportReason.allCases[0].rawValue, "고른 사유로 신고가 안 갔다: \(sent)")
+
+        #expect(mine.bubbleMenu().items.map(\.title) == ["복사"], "내 글에 신고가 섰다")
+    }
+}

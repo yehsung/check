@@ -133,8 +133,8 @@ struct GroupChatAvatarRowTests {
     @Test("남의 말: 사진이 왼쪽에 서고, 이어 쓴 말은 사진 자리만큼 들여 첫 말풍선 · 별명과 같은 줄에서 시작한다")
     func indentMatchesFirstBubble() throws {
         let message = chatMessage(1, from: F.minji, name: "민지", body: "저는 10시부터 하려고요")
-        let first = try bitmap(GroupChatMessageRow(message: message, isMine: false, senderName: "민지", showsSender: true))
-        let next = try bitmap(GroupChatMessageRow(message: message, isMine: false, senderName: "민지", showsSender: false))
+        let first = try bitmap(GroupChatMessageRow(message: message, isMine: false, senderName: "민지", showsSender: true, rendersPlainText: true))
+        let next = try bitmap(GroupChatMessageRow(message: message, isMine: false, senderName: "민지", showsSender: false, rendersPlainText: true))
         let indent = Int((GroupChatRowLayout.avatarSize + GroupChatRowLayout.avatarGap) * 2)
         // 첫 말: 맨 왼쪽(사진 자리)에 무언가 그려져 있다.
         #expect(firstInkColumn(first) ?? Int.max < 4, "사진이 왼쪽 끝에 없다")
@@ -150,20 +150,20 @@ struct GroupChatAvatarRowTests {
     @Test("시각이 꺼진 줄에는 시각이 없다(남의 말 · 내 말)")
     func timeHidden() throws {
         let theirs = chatMessage(2, from: F.minji, name: "민지", body: "ㅋㅋ")
-        let withTime = try bitmap(GroupChatMessageRow(message: theirs, isMine: false, senderName: "민지", showsSender: false, showsTime: true))
-        let noTime = try bitmap(GroupChatMessageRow(message: theirs, isMine: false, senderName: "민지", showsSender: false, showsTime: false))
+        let withTime = try bitmap(GroupChatMessageRow(message: theirs, isMine: false, senderName: "민지", showsSender: false, showsTime: true, rendersPlainText: true))
+        let noTime = try bitmap(GroupChatMessageRow(message: theirs, isMine: false, senderName: "민지", showsSender: false, showsTime: false, rendersPlainText: true))
         #expect((lastInkColumn(withTime) ?? 0) > (lastInkColumn(noTime) ?? 0) + 10, "남의 말: 시각을 꺼도 오른쪽에 무언가 남았다")
 
         let mine = chatMessage(3, from: F.me, name: "예성", body: "넵")
-        let mineTime = try bitmap(GroupChatMessageRow(message: mine, isMine: true, senderName: "예성", showsTime: true))
-        let mineNoTime = try bitmap(GroupChatMessageRow(message: mine, isMine: true, senderName: "예성", showsTime: false))
+        let mineTime = try bitmap(GroupChatMessageRow(message: mine, isMine: true, senderName: "예성", showsTime: true, rendersPlainText: true))
+        let mineNoTime = try bitmap(GroupChatMessageRow(message: mine, isMine: true, senderName: "예성", showsTime: false, rendersPlainText: true))
         #expect((firstInkColumn(mineTime) ?? Int.max) + 10 < (firstInkColumn(mineNoTime) ?? 0), "내 말: 시각을 꺼도 왼쪽에 무언가 남았다")
     }
 
     @Test("내 말에는 사진이 없다 — 오른쪽 말풍선만")
     func mineHasNoAvatar() throws {
         let mine = chatMessage(4, from: F.me, name: "예성", body: "넵")
-        let rep = try bitmap(GroupChatMessageRow(message: mine, isMine: true, senderName: "예성", showsSender: true))
+        let rep = try bitmap(GroupChatMessageRow(message: mine, isMine: true, senderName: "예성", showsSender: true, rendersPlainText: true))
         #expect((firstInkColumn(rep) ?? 0) > rep.pixelsWide / 2, "내 말 왼쪽에 무언가 그려졌다")
     }
 

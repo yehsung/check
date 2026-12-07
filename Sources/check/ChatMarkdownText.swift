@@ -68,8 +68,9 @@ enum ChatMarkdownText {
     }
 
     /// 본문 → 그릴 조각들. **이모티콘 폴백은 부르는 쪽이 먼저 거친다**(`AingStickerText.preview` → 여기).
-    static func pieces(_ body: String) -> [Piece] {
-        ChatMarkdownPieces.pieces(body).map(Piece.init)
+    /// `format` — 1:1 은 늘 `.full`, 그룹 대화방은 서버 스위치를 따른다(`WorkTimerStore.groupChatFormat`).
+    static func pieces(_ body: String, format: ChatMarkdownFormat = .full) -> [Piece] {
+        ChatMarkdownPieces.pieces(body, format: format).map(Piece.init)
     }
 
     /// 한 줄에 그리는 쪽이 **덧붙이는** 글자 수(호스트 꼬리표). 말풍선 높이 추정이 같은 글자로 세게 한다(코어 `ChatMarkdownPieces.addedCharacters`).
@@ -80,10 +81,10 @@ enum ChatMarkdownText {
     // MARK: SwiftUI — 렌더 시험·스냅샷 대체 경로
 
     /// 본문 → SwiftUI `Text` 에 그릴 글자. 앱의 말풍선은 이것이 아니라 `nsAttributed` 를 그린다(파일 머리 주석).
-    static func attributed(_ body: String, isMine: Bool) -> AttributedString {
+    static func attributed(_ body: String, isMine: Bool, format: ChatMarkdownFormat = .full) -> AttributedString {
         let palette = Palette(isMine: isMine)
         var result = AttributedString()
-        for piece in pieces(body) {
+        for piece in pieces(body, format: format) {
             var text = AttributedString(piece.text)
             switch piece.kind {
             case .span:
@@ -118,11 +119,11 @@ enum ChatMarkdownText {
     ///
     /// SwiftUI 쪽은 본문 색을 `Text` 의 `.foregroundStyle` 이 칠하지만, AppKit 글자 뷰에는 그 수식어가 없으므로 조각마다 색을 박는다
     /// (`textColor` 를 뷰에 주면 꼬리표 색까지 덮는다).
-    static func nsAttributed(_ body: String, isMine: Bool) -> NSAttributedString {
+    static func nsAttributed(_ body: String, isMine: Bool, format: ChatMarkdownFormat = .full) -> NSAttributedString {
         let palette = AppKitPalette(isMine: isMine)
         let paragraph = paragraphStyle
         let result = NSMutableAttributedString()
-        let core = ChatMarkdownPieces.pieces(body)
+        let core = ChatMarkdownPieces.pieces(body, format: format)
         let copyLinks = ChatMarkdownPieces.copyLinks(core)
         for (index, piece) in core.map(Piece.init).enumerated() {
             var attributes: [NSAttributedString.Key: Any] = [

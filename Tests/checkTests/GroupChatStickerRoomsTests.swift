@@ -115,7 +115,7 @@ struct GroupChatStickerTests {
         }
         func render(_ body: String) throws -> NSBitmapImageRep {
             try #require(CheckRenderSettle.bitmap(
-                GroupChatMessageRow(message: message(body), isMine: false, senderName: "민지", showsSender: false)
+                GroupChatMessageRow(message: message(body), isMine: false, senderName: "민지", showsSender: false, rendersPlainText: true)
                     .frame(width: 340).fixedSize(horizontal: false, vertical: true), scale: 2))
         }
         let sticker = try render("[아잉:기쁨]")

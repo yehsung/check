@@ -433,7 +433,7 @@ struct GroupChatPhotoRenderTests {
         let photo = try #require(mine.photo?.attachment)
         let photoWidth = MessagePhotoLayout.bubbleSize(for: photo, isMine: true).width
         func width(_ message: GroupChatMessage) throws -> CGFloat {
-            let row = GroupChatMessageRow(message: message, isMine: true, senderName: "예성", photo: photo)
+            let row = GroupChatMessageRow(message: message, isMine: true, senderName: "예성", photo: photo, rendersPlainText: true)
             let bitmap = try #require(CheckRenderSettle.bitmap(row.fixedSize(), scale: 2))
             return CGFloat(bitmap.pixelsWide) / 2
         }

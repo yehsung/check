@@ -1,0 +1,273 @@
+{
+  "cases": [
+    {
+      "ballR": 2048,
+      "barMid": 18688,
+      "barR": 768,
+      "bodyR": 4608,
+      "ceiling": 60416,
+      "fieldW": 74752,
+      "goalDepth": 6144,
+      "id": "field",
+      "unit": 256,
+      "xMax": 64000,
+      "xMin": 10752
+    },
+    {
+      "accel": 60,
+      "bodyGravity": 27,
+      "id": "body",
+      "jumpBuffer": 6,
+      "jumpV": 936,
+      "move": 360
+    },
+    {
+      "ballGravity": 16,
+      "drag": 1023,
+      "eBar": 640,
+      "eCeiling": 700,
+      "eGround": 700,
+      "eHead": 780,
+      "eWall": 600,
+      "groundFriction": 980,
+      "headLift": 400,
+      "id": "ball",
+      "maxBall": 1152,
+      "restVY": 64,
+      "roll": 1016
+    },
+    {
+      "id": "kick",
+      "kickActive": 12,
+      "kickCool": 36,
+      "kickHigh": "811 -171",
+      "kickLow": "555 853",
+      "kickLowBelow": -512,
+      "kickMid": "853 469",
+      "kickMidBelow": 3584,
+      "kickOffX": 4608,
+      "kickOffY": -1024,
+      "kickR": 3584,
+      "knockVX": 256,
+      "knockVY": 300
+    },
+    {
+      "ball0X": 37376,
+      "ball0Y": 48640,
+      "checkpointEvery": 120,
+      "concedeDX": 14336,
+      "concedeY": 38400,
+      "engineVersion": 1,
+      "goalFreeze": 90,
+      "goldenFreeze": 90,
+      "histSlots": 64,
+      "id": "match",
+      "kickoffWait": 48,
+      "startXL": 17920,
+      "startXR": 56832,
+      "tickHz": 120
+    },
+    {
+      "goldenReset": true,
+      "goldenTicks": 3600,
+      "id": "rules-duel",
+      "introTicks": 60,
+      "liveTicks": 7200,
+      "winGoals": 5
+    },
+    {
+      "goldenReset": true,
+      "goldenTicks": 3600,
+      "id": "rules-practice",
+      "introTicks": 150,
+      "liveTicks": 7200,
+      "winGoals": 5
+    },
+    {
+      "goldenReset": false,
+      "goldenTicks": 3600,
+      "id": "rules-prototype-parity",
+      "introTicks": 0,
+      "liveTicks": 7200,
+      "winGoals": 5
+    },
+    {
+      "aimPt": 40,
+      "id": "rung-1",
+      "jumpPm": 250,
+      "kickPm": 300,
+      "pressPm": 200,
+      "react": 40,
+      "speedPct": 60,
+      "think": 16
+    },
+    {
+      "aimPt": 34,
+      "id": "rung-2",
+      "jumpPm": 330,
+      "kickPm": 380,
+      "pressPm": 260,
+      "react": 34,
+      "speedPct": 66,
+      "think": 14
+    },
+    {
+      "aimPt": 29,
+      "id": "rung-3",
+      "jumpPm": 410,
+      "kickPm": 460,
+      "pressPm": 320,
+      "react": 30,
+      "speedPct": 71,
+      "think": 12
+    },
+    {
+      "aimPt": 24,
+      "id": "rung-4",
+      "jumpPm": 490,
+      "kickPm": 540,
+      "pressPm": 380,
+      "react": 26,
+      "speedPct": 76,
+      "think": 11
+    },
+    {
+      "aimPt": 20,
+      "id": "rung-5",
+      "jumpPm": 560,
+      "kickPm": 610,
+      "pressPm": 440,
+      "react": 23,
+      "speedPct": 80,
+      "think": 10
+    },
+    {
+      "aimPt": 16,
+      "id": "rung-6",
+      "jumpPm": 630,
+      "kickPm": 680,
+      "pressPm": 500,
+      "react": 20,
+      "speedPct": 84,
+      "think": 9
+    },
+    {
+      "aimPt": 13,
+      "id": "rung-7",
+      "jumpPm": 700,
+      "kickPm": 740,
+      "pressPm": 560,
+      "react": 17,
+      "speedPct": 88,
+      "think": 8
+    },
+    {
+      "aimPt": 10,
+      "id": "rung-8",
+      "jumpPm": 760,
+      "kickPm": 800,
+      "pressPm": 620,
+      "react": 15,
+      "speedPct": 92,
+      "think": 8
+    },
+    {
+      "aimPt": 8,
+      "id": "rung-9",
+      "jumpPm": 820,
+      "kickPm": 850,
+      "pressPm": 680,
+      "react": 13,
+      "speedPct": 96,
+      "think": 7
+    },
+    {
+      "aimPt": 6,
+      "id": "rung-10",
+      "jumpPm": 880,
+      "kickPm": 900,
+      "pressPm": 740,
+      "react": 11,
+      "speedPct": 100,
+      "think": 6
+    },
+    {
+      "crossHorizon": 60,
+      "headY": 11264,
+      "home": 57344,
+      "id": "ai",
+      "keepHigh": 27648,
+      "keepLow": 10240,
+      "keepTicks": 26,
+      "keepVX": 200,
+      "landHorizon": 90
+    },
+    {
+      "goalFreeze": 1,
+      "goldenFreeze": 4,
+      "id": "phase-codes",
+      "intro": 3,
+      "kickoffWait": 2,
+      "live": 0
+    },
+    {
+      "draw": 3,
+      "id": "end-codes",
+      "left": 1,
+      "right": 2,
+      "running": 0
+    },
+    {
+      "bump": 262144,
+      "crossbar": 1024,
+      "ended": 65536,
+      "goalL": 2048,
+      "goalR": 4096,
+      "goldenStart": 32768,
+      "id": "event-bits",
+      "jumpL": 1,
+      "jumpR": 2,
+      "kickBallL": 16,
+      "kickBallR": 32,
+      "kickL": 4,
+      "kickR": 8,
+      "kickoff": 16384,
+      "knockL": 64,
+      "knockR": 128,
+      "live": 131072,
+      "ownGoal": 8192,
+      "touchL": 256,
+      "touchR": 512
+    },
+    {
+      "easy": 2,
+      "hard": 9,
+      "id": "practice-levels",
+      "normal": 5
+    },
+    {
+      "duelPicks": "bg_prac_hard bg_prac_normal bg_prac_hard bg_prac_normal bg_prac_normal bg_prac_hard bg_prac_normal bg_prac_normal bg_prac_hard bg_prac_hard bg_prac_normal bg_prac_hard bg_prac_hard bg_prac_normal bg_prac_normal bg_prac_hard",
+      "duelSalt": "0x626f6f6d5f736b79",
+      "duelSeeds": "0 1 2 3 42 77 -1 -2 20261206 1234567890123 9223372036854775807 -9223372036854775808 81985529216486895 -81985529216486895 9007199254740993 31337",
+      "id": "backdrop",
+      "practice": "easy:bg_prac_easy normal:bg_prac_normal hard:bg_prac_hard"
+    }
+  ],
+  "equivalence": "bit",
+  "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+  "golden": "bump-soccer/constants",
+  "platformSensitive": false,
+  "schema": 1,
+  "spec": {
+    "backdrop": "duel: z = seed as UInt64 xor duelSalt; z = mix64(z) (SplitMix64 finalizer); top bit 0 -> bg_prac_normal (dusk), 1 -> bg_prac_hard (night)",
+    "kick": "h = ball.y - body.y; h < kickLowBelow -> kickLow, h < kickMidBelow -> kickMid, else kickHigh; ball.vx = facing*vx + body.vx/2, ball.vy = vy",
+    "rules": "rules-duel is the 1:1 match row default (live_ticks, golden_ticks, win_goals, intro_ticks, golden_reset); rules-practice for practice; rules-prototype-parity is only for the Python prototype comparison",
+    "units": "1pt = 256u, y up, floor y = 0, tick = 1/120 s. All values Int64; division truncates toward zero."
+  },
+  "swiftSources": [
+    "Sources/CheckCore/BumpSoccerGame.swift",
+    "Sources/CheckCore/BumpSoccerAI.swift",
+    "Sources/CheckCore/BumpSoccerStateFields.swift",
+    "Sources/CheckCore/BumpSoccerSeat.swift"
+  ]
+}

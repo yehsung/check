@@ -1,0 +1,47 @@
+{
+  "cases": [
+    {
+      "chain": "0xcbf29ce484222325",
+      "checkpoints": "",
+      "id": "empty"
+    },
+    {
+      "chain": "0xa8c7f832281a39c5",
+      "checkpoints": "0x0000000000000000",
+      "id": "one-zero"
+    },
+    {
+      "chain": "0x8cf51a8bfca3883d",
+      "checkpoints": "0xffffffffffffffff",
+      "id": "one-max"
+    },
+    {
+      "chain": "0xda2bfb225e0d1f05",
+      "checkpoints": "0x0000000000000001 0x0000000000000002 0x0000000000000003",
+      "id": "three"
+    },
+    {
+      "chain": "0x6128b57d5d0b9565",
+      "checkpoints": "0x0000000000000002 0x0000000000000001 0x0000000000000003",
+      "id": "three-swapped"
+    },
+    {
+      "chain": "0xe932c5e16789beee",
+      "checkpoints": "0x68d1fc008ac4fcca 0xb58f959080fa8f1f 0x5e8b143847bb6659 0x9f3901db81a52a9a 0x7436c018f40859e8 0x3f4640a3202c5f05 0x5bfe35465e7f607b 0xf20b2dc12423097f 0xc8a5b9d0b82407bc 0x6f248138469ccaec 0x182e386301e4e610 0x2ce463289219047b 0x2c5cb678b49f4d4f 0x2af6c606472f08e4 0xcc54bace394a449e 0xd63adce94c0d01d4 0x1296f91935841730 0xa0218d05c901ee54 0x8cac50ce2604c17f 0x2b7ad394cc444fd4 0xbbc99a9b4dc5ddb2 0xea6df0a736d8ed4a",
+      "id": "duel-brawl-left"
+    }
+  ],
+  "equivalence": "bit",
+  "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+  "golden": "bump-soccer/chain",
+  "platformSensitive": false,
+  "schema": 1,
+  "spec": {
+    "chain": "start at FNV offset 0xcbf29ce484222325; for each checkpoint fingerprint (ticks 120, 240, ... in order) fold its 8 little-endian bytes: h ^= byte; h *= 0x100000001b3 (wrapping)"
+  },
+  "swiftSources": [
+    "Sources/CheckCore/BumpSoccerGame.swift",
+    "Sources/CheckCore/BumpSoccerAI.swift",
+    "Sources/CheckCore/BumpSoccerStateFields.swift"
+  ]
+}

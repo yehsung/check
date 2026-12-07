@@ -2,6 +2,7 @@
 package com.yehsung.aingcheck.core.wire
 
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
+import com.yehsung.aingcheck.testkit.dump.GoldenAndroidAhead
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenDumpDiff
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
@@ -49,7 +50,8 @@ class WireDecodeGoldenTest {
             } catch (e: Exception) {
                 return null
             }
-            return dumper.dump(value)
+            // 〔판 14 · 그룹 게임 잠그기〕 안드로이드가 먼저 읽는 로비 사람 줄 `game_blocked` 는 Swift 골든에 아직 없다 — 그 칸만 빼고 대조(GoldenAndroidAhead).
+            return GoldenAndroidAhead.strip(dumper.dump(value))
         }
 
         /** 골든 한 벌 대조 → 불일치 문구 목록. */

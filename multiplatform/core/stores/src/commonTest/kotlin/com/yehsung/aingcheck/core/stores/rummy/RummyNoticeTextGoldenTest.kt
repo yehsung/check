@@ -36,7 +36,10 @@ class RummyNoticeTextGoldenTest {
         val cases = of("status")
         // 〔WP-20 · D1〕 `suspended`(정지 — 계약 §13-7 '정지된 사람의 대결 길')는 공용 층 72fecd73 의 Swift `RummyRPCStatus` 에 들어와 골든이 싣는다 —
         // 따로 재던 제외를 걷었다(글자는 `DuelGroupText.suspended` 그대로 아래 표 대조가 잰다).
-        assertEquals(RummyRPCStatus.entries.map { it.rawValue }.toSet(), cases.map { it.string("status") }.toSet(), "status 어휘가 갈렸다")
+        // 〔판 14 · CONTRACT-GGL §4-1〕 `game_blocked` · `target_game_blocked` 는 안드로이드가 먼저 더했다 — Swift `RummyRPCStatus` 에 들어와 골든을 다시 뽑으면
+        //   이 빼기를 걷는다. 두 글자(`RummyNoticeText.status`)는 `GameBlockRefusalTextTest` 가 잰다.
+        val androidAhead = setOf("game_blocked", "target_game_blocked")
+        assertEquals(RummyRPCStatus.entries.map { it.rawValue }.toSet() - androidAhead, cases.map { it.string("status") }.toSet(), "status 어휘가 갈렸다")
         for (case in cases) {
             val status = RummyRPCStatus.entries.first { it.rawValue == case.string("status") }
             val texts = case["texts"]!!.jsonObject

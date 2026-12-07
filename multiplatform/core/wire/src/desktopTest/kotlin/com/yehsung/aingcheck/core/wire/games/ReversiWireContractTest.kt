@@ -279,7 +279,13 @@ class ReversiWireContractTest {
         }
         // 〔판 10 · WP-05〕 `suspended`(정지 — 계약 §3-11 · SF-07)를 unknown 바로 앞에 더했다(맥 대결 묶음은 아직 없음 — 게임 추가에 질문으로 넘김).
         assertEquals(ReversiRPCStatus.suspended, decode(ReversiActionResponse.serializer(), """{"status":"suspended"}""").status)
-        assertEquals(vocabulary + "suspended" + "unknown", ReversiRPCStatus.entries.map { it.rawValue }, "어휘 집합이 맥 ReversiRPCStatus 와 같다(순서까지 · 판 10 덧칸)")
+        // 〔판 14 · CONTRACT-GGL §4-1〕 `game_blocked` · `target_game_blocked`(그룹이 막은 게임)를 unknown 앞에 더했다 — 안드로이드가 먼저, 맥 0.4.6 이 같은 자리에 더한다.
+        assertEquals(ReversiRPCStatus.gameBlocked, decode(ReversiActionResponse.serializer(), """{"status":"game_blocked"}""").status)
+        assertEquals(ReversiRPCStatus.targetGameBlocked, decode(ReversiActionResponse.serializer(), """{"status":"target_game_blocked"}""").status)
+        assertEquals(
+            vocabulary + "suspended" + "game_blocked" + "target_game_blocked" + "unknown", ReversiRPCStatus.entries.map { it.rawValue },
+            "어휘 집합이 맥 ReversiRPCStatus 와 같다(순서까지 · 판 10 · 판 14 덧칸)",
+        )
         val row = decode(ReversiMatchRow.serializer(), """{"status":"paused","end_reason":"timeout_new"}""")
         assertEquals(ReversiMatchStatus.unknown, row.matchStatus)
         assertEquals(ReversiEndReason.unknown, row.endReason)
@@ -495,7 +501,8 @@ class ReversiWireContractTest {
         assertEquals(manifestKeys["lobby"], ReversiLobbyResponse.serializer().fieldNames())
         assertEquals(manifestKeys["lobby_me"], ReversiLobbyMe.serializer().fieldNames())
         // 〔판 10 · 대결 묶음〕 `team_ids` · `badge` 는 그룹 개편 서버(G 묶음)가 더하는 받기만 칸 — 0.3.74 서버 실출력 매니페스트에는 없다(Swift 같은 칸 84769fd8).
-        assertEquals(manifestKeys["lobby_user"], ReversiLobbyUserRow.serializer().fieldNames() - setOf("team_ids", "badge"))
+        // 〔판 14 · CONTRACT-GGL §6-1〕 `game_blocked` 도 같은 받기만 칸(그룹 게임 잠그기 서버가 스위치를 켰을 때만 싣는다).
+        assertEquals(manifestKeys["lobby_user"], ReversiLobbyUserRow.serializer().fieldNames() - setOf("team_ids", "badge", "game_blocked"))
         assertEquals(manifestKeys["lobby_match"], ReversiLobbyMatchRow.serializer().fieldNames())
         assertEquals(manifestKeys["move"]!! - "at_ms", setOf("seq", "color", "kind", "idx", "flipped", "auto"))
     }

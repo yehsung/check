@@ -48,6 +48,7 @@ import com.yehsung.aingcheck.core.stores.messages.MessageEntry
 import com.yehsung.aingcheck.core.stores.messages.MessagesReachRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesReachText
 import com.yehsung.aingcheck.core.stores.messages.MessagesSendBlock
+import com.yehsung.aingcheck.testkit.dump.GoldenAndroidAhead
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
 import kotlinx.serialization.SerializationException
@@ -769,7 +770,8 @@ class WireRequestsGoldenTest {
     private fun resultOf(value: Any?): JsonElement = when (value) {
         null -> JsonObject(mapOf("ok" to JsonNull))
         Unit -> JsonObject(mapOf("ok" to JsonPrimitive("\$void")))
-        else -> JsonObject(mapOf("ok" to scrubLeaves(dumper.dump(value))))
+        // 〔판 14 · 그룹 게임 잠그기〕 로비 사람 줄 `game_blocked` 는 안드로이드가 먼저 읽는다 — Swift 골든에 칸이 생기면 걷는다(GoldenAndroidAhead).
+        else -> JsonObject(mapOf("ok" to scrubLeaves(GoldenAndroidAhead.strip(dumper.dump(value)))))
     }
 
     private fun thrownOf(e: Throwable): JsonElement = JsonObject(

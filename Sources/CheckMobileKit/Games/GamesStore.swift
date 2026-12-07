@@ -160,7 +160,14 @@ package final class GamesStore {
     /// (언덕 `pendingHillDuelPresentID` 와 같은 까닭: 화면이 안 서면 준비 보고가 안 나가고 30초 뒤 no_show 로 닫힌다).
     package private(set) var pendingBumpSoccerPresentID: String?
     /// 컴퓨터와 연습(서버 없음 · 기기에 남는 값은 마지막 세기 하나 — RULES §3). 화면이 사라져도 판은 정지 상태로 남는다(다시 열면 이어하기).
-    @ObservationIgnored package lazy var soccerPractice = GamesSoccerPracticeModel(defaults: context.storage.defaults)
+    /// 연습 입구 잠금(그룹 게임 막기)은 1:1 코어 `practiceLockReason` 한 곳에서 읽는다(맥 `controller.model.lockReason` 과 같은 배선) —
+    /// 로비 단추만 끄면 다른 길(다시 하기 · 시험 · 데모)이 막힌 연습을 연다.
+    @ObservationIgnored package lazy var soccerPractice: GamesSoccerPracticeModel = {
+        let model = GamesSoccerPracticeModel(defaults: self.context.storage.defaults)
+        let duel = self.context.bumpSoccer
+        model.lockReason = { [weak duel] in duel?.practiceLockReason }
+        return model
+    }()
     /// 방장이 방을 떠나려 한다 — 화면이 띄울 "방이 닫혀요" 확인(`rummyDepartureAllowed`).
     package private(set) var rummyDeparturePrompt: RummyCloseDecision?
     /// 수락하면 원래 가려던 곳으로 가는 일.

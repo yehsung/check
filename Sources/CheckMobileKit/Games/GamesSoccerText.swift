@@ -72,8 +72,9 @@ package enum GamesSoccerText {
     // MARK: 로비 하는 법(RULES §5.3 — 앱 내림 줄 포함)
 
     package static let howToHeading = "하는 법"
+    /// 규칙 한 줄('60초 · 먼저 5골 · 같으면 연장 30초' — `BumpSoccerDuelText.tagline`)은 로비 맨 위에 이미 있어 여기 다시 쓰지 않는다
+    /// (같은 화면에 같은 글 두 번 금지 — 12-07 K5 와 같은 규칙).
     package static let howTo: [String] = [
-        BumpSoccerDuelText.tagline,
         "◀ ▶ 는 누르는 동안 움직이고, 점프 · 차기는 누를 때마다 한 번",
         "공을 머리로 받거나 차서 오른쪽 골대에 넣어요",
         "판 중에 앱을 내린 시간이 한 판에 합쳐 15초를 넘으면 져요",

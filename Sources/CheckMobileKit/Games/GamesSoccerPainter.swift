@@ -122,7 +122,9 @@ package struct GamesSoccerScene: Equatable {
         countdownDigit = run.countdownDigit
         if run.isFinished, let outcome = run.outcome {
             result = Result(outcome: outcome, mine: run.myGoals, theirs: run.theirGoals,
-                            reason: BumpSoccerNoticeText.endReason(game.finish.map { BumpSoccerEndReason($0) }, outcome: outcome),
+                            // 숫자('60초' · '5골')는 이 판 엔진 규칙에서(12-07 K5 — 맥 `BumpSoccerScene(run:)` 과 같은 인자).
+                            reason: BumpSoccerNoticeText.endReason(game.finish.map { BumpSoccerEndReason($0) }, outcome: outcome,
+                                                                   rules: game.rules),
                             footnote: BumpSoccerPracticeText.resultFootnote)
         }
     }

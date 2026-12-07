@@ -341,10 +341,12 @@ struct GamesSoccerDuelMatchScreen: View {
         .navigationBarBackButtonHidden(live)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if let match = duel.match, !match.isFinished, !match.otherDevice {
+                // 기권은 코어 `canResign` 하나로 선다 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든 —
+                // 서버 `me.final_sent`)에는 단추 자체가 없다(계약 §6-9 '결과를 기다리는 중만 보인다 · 기권 단추 없음' · K4).
+                if duel.canResign {
                     Button(BumpSoccerDuelText.resign) { confirmingResign = true }
                         .foregroundStyle(MobileTheme.danger)
-                        .disabled(!duel.canResign || duel.isWorking)
+                        .disabled(duel.isWorking)
                 }
             }
         }

@@ -1,3 +1,6 @@
+#if canImport(AppKit)
+import AppKit
+#endif
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -227,5 +230,94 @@ struct V1024SoccerPhoneTests {
         let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
         #expect(tab.contains("blockedBy: nil, blocked: .bumpSoccer"))
         #expect(tab.contains("case .bumpSoccer:") && tab.contains("GamesSoccerScreen(store: store)"))
+        // 12-07 검토: 기권 단추는 코어 `canResign` 하나로 선다(내 final 뒤에는 단추가 없다 — 계약 §6-9). 꺼진 채 보이는 단추 금지.
+        #expect(screen.contains("if duel.canResign {"), "기권 단추가 canResign 으로 서지 않는다")
+        #expect(!screen.contains("!duel.canResign"), "기권 단추가 꺼진 채 보인다(계약 §6-9 '기권 단추 없음')")
+        // 연습 결과 사유도 엔진 규칙에서(12-07 K5 — 연습 규칙이 지금 본판과 같아 글로는 못 가른다: 인자를 잰다).
+        let painter = try code("Sources/CheckMobileKit/Games/GamesSoccerPainter.swift")
+        #expect(painter.contains("rules: game.rules)"), "연습 끝 사유가 엔진 규칙을 안 읽는다")
+    }
+
+    /// 12-07 검토(K5 · RULES §2.13 · §5.4): 폰 1:1 결과 카드도 맥과 같은 값을 읽는다.
+    /// 없으면: 판 행 규칙이 바뀌어도 '60초 끝' · '먼저 5골' 거짓 · 준비 안 함으로 끝난 판에 '0 : 0' · 다시 켠 '—' 판정이 맥과 갈림.
+    @Test("1:1 결과 카드: 판 행 규칙 숫자 · 준비 안 함 · 느린 연결은 점수 줄 숨김 · '—' 는 코어 값 (기준선: 규칙 없으면 60초 · 골 끝은 점수 보임 · 다른 기기 판은 '—' 아님)")
+    func duelResultCardFollowsTheMatchRow() {
+        let wire = BumpSoccerDuelRules(tickHz: 120, liveTicks: 240, goldenTicks: 600, winGoals: 3, introTicks: 60, goldenReset: true,
+                                       capSeconds: 180)
+        let store = BumpSoccerDuelStore()
+        var m = BumpSoccerDuelMatch(id: "00000000-0000-4000-8000-00000000c0de")
+        m.rules = wire
+        m.isFinished = true
+        m.outcome = .win
+        m.endReason = .time
+        m.goalsL = 1
+        m.goalsR = 0
+        m.seat = .left
+        store.match = m
+        func card() -> GamesSoccerScene.Result? { GamesSoccerMatchModel.duelScene(store: store, now: 0).result }
+        #expect(card()?.reason == "2초 끝 — 골이 더 많아요", "1:1 결과가 판 행 규칙을 안 읽는다 — \(card()?.reason ?? "-")")
+        m.endReason = .goals
+        store.match = m
+        #expect(card()?.reason == "먼저 3골을 넣었어요", "\(card()?.reason ?? "-")")
+        // ★ 기준선: 판 행 규칙이 없으면 본판 값.
+        m.rules = nil
+        m.endReason = .time
+        store.match = m
+        #expect(card()?.reason == "60초 끝 — 골이 더 많아요")
+
+        // 판이 열리지 않은 끝은 점수 줄을 숨긴다 · ★ 기준선: 판을 둔 끝은 보인다.
+        for reason in BumpSoccerEndReason.allCases {
+            m.endReason = reason
+            m.outcome = reason == .noShow ? .win : .loss
+            store.match = m
+            let hides = reason == .noShow || reason == .slowLink
+            #expect(card()?.hidesScore == hides, "\(reason.rawValue): 점수 줄 숨김 \(card()?.hidesScore ?? false) ≠ \(hides)")
+        }
+
+        // 다시 켬 — 판 상태 없이 내 final 이 서버에 있다 → '—'(코어 `scoreUnknown` 과 같은 값).
+        m.isFinished = false
+        m.outcome = nil
+        m.endReason = nil
+        m.meFinalSent = true
+        store.match = m
+        var scene = GamesSoccerMatchModel.duelScene(store: store, now: 0)
+        #expect(store.scoreUnknown && scene.scoreUnknown && scene.clockText == BumpSoccerDuelText.unknownScore)
+        #expect(!store.canResign)
+        // ★ 기준선: 다른 기기가 두는 판은 이 기기 '—' 가 아니다(코어 판정 — 폰이 따로 셈하면 여기서 갈린다).
+        m.otherDevice = true
+        store.match = m
+        scene = GamesSoccerMatchModel.duelScene(store: store, now: 0)
+        #expect(!store.scoreUnknown && !scene.scoreUnknown, "다른 기기 판에 '—'")
+        // ★ 기준선: final 전에는 숫자.
+        m.otherDevice = false
+        m.meFinalSent = false
+        store.match = m
+        scene = GamesSoccerMatchModel.duelScene(store: store, now: 0)
+        #expect(!scene.scoreUnknown && scene.clockText != BumpSoccerDuelText.unknownScore && store.canResign)
+    }
+
+    /// 12-07 검토: 로비 맨 위에 규칙 한 줄(`tagline`)이 있다 — 하는 법에 같은 글을 또 쓰면 한 화면에 두 번(K5 '같은 글 반복 금지').
+    @Test("하는 법에 로비 머리 규칙 줄이 다시 없다 · 하는 법 줄끼리도 겹치지 않는다")
+    func howToDoesNotRepeatTheTagline() {
+        #expect(!GamesSoccerText.howTo.contains(BumpSoccerDuelText.tagline), "하는 법이 로비 머리 규칙 줄을 되풀이한다")
+        #expect(Set(GamesSoccerText.howTo).count == GamesSoccerText.howTo.count)
+        #expect(GamesSoccerText.howTo.count >= 3, "★ 기준선: 하는 법이 비었다")
+    }
+
+    /// 12-07 검토: 서버 일일 미션 `daily_bump_soccer`(계약 §10 sort 140)는 폰 '나' 화면에도 내려온다. 표에 없으면 기본 별 — 맥 · 폰 카드와 다른 그림.
+    @Test("일일 미션 박치기 축구 줄: 별이 아니라 게임 카드 기호 · 다른 게임 줄 기호와 안 겹침 · 실재하는 이름 (기준선: 모르는 게임은 별)")
+    func missionIconIsTheEntrySymbol() {
+        let icon = MeText.dailyMissionIcon(game: "bump_soccer")
+        #expect(icon == GamesSoccerText.entrySymbol, "\(icon)")
+        #expect(icon != MeText.missionFallbackIcon)
+        #expect(MeText.dailyMissionIcon(game: "bump_soccer_duel") == MeText.missionFallbackIcon, "★ 기준선: 접두로 접힌다")
+        let others = ["timing_bar", "flappy", "tetris", "gomoku", "chess", "tetris_duel", "rummy", "reversi", "mahjong", "crossy_duel", "alkkagi"]
+            .map { MeText.dailyMissionIcon(game: $0) }
+        #expect(!others.contains(icon), "다른 게임 줄과 같은 기호: \(others)")
+        // 서버 detail 이 '' 라 보조 문장 표에는 아직 없다(계약 §1 — 출시 때 정함).
+        #expect(MeText.dailyMissionCaption(game: "bump_soccer", detail: "") == "")
+        #if canImport(AppKit)
+        #expect(NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil, "없는 SF Symbol: \(icon)")
+        #endif
     }
 }

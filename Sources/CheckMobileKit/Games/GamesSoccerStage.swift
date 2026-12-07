@@ -146,7 +146,11 @@ package struct GamesSoccerMatchModel {
             scene.chipText = BumpSoccerNoticeText.duelChip
             scene.phase = .live
             // 내 최종 보고가 서버에 있는데 판 상태가 없다(앱을 다시 켬 — K4): 0:0 · 1:00 은 틀린 말이다 → '—'.
-            if match.meFinalSent, !match.isFinished { scene.scoreUnknown = true }
+            // 판정은 코어 한 곳(`scoreUnknown` — 맥 `BumpSoccerDuelStage.scene` 과 같은 값)에서 읽는다.
+            if store.scoreUnknown {
+                scene.scoreUnknown = true
+                scene.clockText = BumpSoccerDuelText.unknownScore
+            }
         }
         if match.isFinished {
             scene.goal = nil
@@ -155,17 +159,27 @@ package struct GamesSoccerMatchModel {
             scene.showsMeMarker = false
             scene.scoreUnknown = false
             let outcome = match.outcome ?? .draw
+            // '60초 끝' · '먼저 5골' 의 숫자는 그 판 규칙 값(서버 판 행)에서(12-07 K5 · RULES §2.13 — 맥과 같은 인자).
             let reason = BumpSoccerNoticeText.endReason(match.endReason, outcome: match.outcome, meReady: match.meReady,
                                                          opponentReady: match.opponentReady, stake: match.stake,
-                                                         resignReason: match.endNote)
+                                                         resignReason: match.endNote, rules: match.rules?.engineRules ?? .duel)
             let mine = match.myFinalGoals ?? store.myGoals
             let theirs = match.theirFinalGoals ?? store.theirGoals
             let footnote = BumpSoccerDuelText.resultFootnote(isVoid: match.isVoid, stake: match.stake, delta: match.rubyDelta ?? 0)
-            scene.result = GamesSoccerScene.Result(outcome: outcome, mine: mine, theirs: theirs, reason: reason, footnote: footnote,
-                                                   headline: match.isVoid ? BumpSoccerDuelText.voidHeadline : nil,
-                                                   theirsCaption: BumpSoccerDuelText.opponentShort)
+            var result = GamesSoccerScene.Result(outcome: outcome, mine: mine, theirs: theirs, reason: reason, footnote: footnote,
+                                                 headline: match.isVoid ? BumpSoccerDuelText.voidHeadline : nil,
+                                                 theirsCaption: BumpSoccerDuelText.opponentShort)
+            // 판이 열리지 않은 끝(준비 안 함 · 느린 연결)은 점수 줄을 숨긴다(RULES §2.13 '준비 안 함이면 점수 줄을 숨긴다' · §5.4
+            // '판이 열리지 않음') — 0 : 0 은 둔 적 없는 판의 점수다.
+            result.hidesScore = Self.hidesScore(match.endReason)
+            scene.result = result
         }
         return scene
+    }
+
+    /// 결과 카드 점수 줄을 숨기는 끝 — 판이 열리지 않았다(준비 안 함 `no_show` · 느린 연결 `slow_link`).
+    package static func hidesScore(_ reason: BumpSoccerEndReason?) -> Bool {
+        reason == .noShow || reason == .slowLink
     }
 
     /// 1:1 한 장. 판이 없으면 nil(로비).

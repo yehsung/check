@@ -36,8 +36,12 @@ extension HillDuelStore {
         guard let match else { return shot }
         shot.goal = match.goalM
         shot.opponentDistance = min(match.goalM, max(match.opponentServerDist, ghost.latest?.distance ?? 0))
-        shot.opponentStatus = ghost.latest?.status
-            ?? (match.opponentGoal ? .finished : (match.opponentOut ? .outOfCoffee : nil))
+        // 서버에 굳은 상대 끝(결승 · 커피 끝)이 먼저 — 끝난 뒤 1초 방송을 놓쳐 마지막 장이 '달림'이어도 끝은 끝이다.
+        shot.opponentStatus = (match.opponentGoal ? .finished : (match.opponentOut ? .outOfCoffee : nil))
+            ?? ghost.latest?.status
+        // 상대 판이 끝났으면(결승 · 커피 끝) 방송은 끝난 뒤 1초만 오고 **멎는 것이 정상**이다 — 끊김이 아니다. 흐리게 · '연결 확인 중'을
+        // 띄우지 않고 유령은 마지막 자리에 선다(재생 머리는 최신 장을 넘지 않는다). 상태는 화면이 칩으로 말한다(12-07 검토 F1).
+        if shot.opponentStatus == .finished || shot.opponentStatus == .outOfCoffee { shot.ghostStale = false }
         if let game {
             shot.myDistance = max(game.score, match.myServerDist)
             shot.myStatus = game.duelStatus

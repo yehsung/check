@@ -77,6 +77,15 @@ package nonisolated enum HillDuelNoticeText {
         // gap 은 '나 − 상대' — 상대 쪽에서 읽으면 부호가 뒤집힌다.
         return "\(head) · \(HillDuelNoticeText.gap(-gap))"
     }
+    /// 유령 이름표 옆 칩 — 상대 판이 끝났을 때만(결승 · 커피 끝). 끝난 뒤 방송이 멎어도 유령은 마지막 자리에 서고 이 칩이 까닭을 말한다
+    /// ('연결 확인 중'이 아니다 — 12-07 검토 F1). 달림 · 넘어짐 · 모름은 nil.
+    package static func ghostChip(_ status: HillGame.DuelStatus?) -> String? {
+        switch status {
+        case .finished?: return statGoal
+        case .outOfCoffee?: return statOut
+        case .running?, .respawning?, nil: return nil
+        }
+    }
     /// 끝난 판의 상대 줄 — 굳은 거리(달리는 중 · 넘어짐 같은 마지막 방송 상태는 끝난 판에 맞지 않는다).
     package static func opponentFinal(_ m: Int) -> String { "끝 · \(meters(m))" }
     package static let crashesHeading = "넘어진 횟수"

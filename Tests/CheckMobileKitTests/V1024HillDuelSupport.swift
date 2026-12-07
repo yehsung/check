@@ -20,7 +20,8 @@ func hdpDecode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
 /// 계약 §5 의 `state` 한 장(내 시점). 시각은 서버 ms.
 func hdpStateJSON(status: String = "active", nowMs: Double = 1_800_000_000_000, startMs: Double? = nil, stake: Int = 3,
                   seed: String = "20261206", meReady: Bool = true, opReady: Bool = true, meSeq: Int = 1, meDist: Int = 0,
-                  opDist: Int = 0, meGoalMs: Double? = nil, meOutMs: Double? = nil, result: String? = nil, winner: String? = nil,
+                  opDist: Int = 0, meGoalMs: Double? = nil, meOutMs: Double? = nil, opGoalMs: Double? = nil, opOutMs: Double? = nil,
+                  result: String? = nil, winner: String? = nil,
                   reason: String? = nil, finalMe: Int? = nil, finalOp: Int? = nil, myDevice: String? = "this", frames: Bool = true,
                   matchID: String = hdpMatch, ruby: Int = 47, goalM: Int = 1_000, limitS: Int = 180, me: String = hdpMe,
                   opponentCharacter: String = "aing_busan") -> String {
@@ -39,7 +40,8 @@ func hdpStateJSON(status: String = "active", nowMs: Double = 1_800_000_000_000, 
      "me": {"id": "\(me)", "display_name": "시험사용자1", "avatar_url": null, "character": "aing", "ready": \(meReady),
             "seq": \(meSeq), "dist_m": \(meDist), "goal_at_ms": \(num(meGoalMs)), "out_at_ms": \(num(meOutMs)), "last_seen_ms": \(num(nowMs))},
      "opponent": {"id": "\(hdpPeer)", "display_name": "구름빵", "avatar_url": null, "character": "\(opponentCharacter)",
-            "ready": \(opReady), "seq": 4, "dist_m": \(opDist), "goal_at_ms": null, "out_at_ms": null, "last_seen_ms": \(num(nowMs))},
+            "ready": \(opReady), "seq": 4, "dist_m": \(opDist), "goal_at_ms": \(num(opGoalMs)), "out_at_ms": \(num(opOutMs)),
+            "last_seen_ms": \(num(nowMs))},
      "result": \(str(result)), "winner": \(str(winner)), "end_reason": \(str(reason)), "final": \(final),
      "my_device": \(str(myDevice)), "frames": \(framesJSON), "ruby_balance": \(ruby)}
     """

@@ -142,7 +142,7 @@ package nonisolated struct HillDuelSnapshot: Equatable, Sendable {
     package var waitingForResult: Bool
     /// 유령이 있다(프레임을 한 장이라도 받았다).
     package var hasGhost: Bool
-    /// 프레임이 1초 넘게 안 온다 — 유령 흐리게 + '연결 확인 중'.
+    /// 프레임이 1초 넘게 안 온다 — 유령 흐리게 + '연결 확인 중'. 상대 판이 끝났으면(결승 · 커피 끝) 거짓(방송이 멎는 것이 정상).
     package var ghostStale: Bool
 
     /// 나 − 상대(m). 양수면 내가 앞.

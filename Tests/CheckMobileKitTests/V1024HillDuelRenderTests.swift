@@ -49,6 +49,8 @@ private final class HDRRace {
     let start: Double
     let myGasAfter: Double?
     var opponent: HDROpponent
+    /// 상대 프레임을 먹이는가 — 시험이 중간에 끈다(상대 앱이 끝난 뒤 1초 보내고 멎는 자리).
+    var feedsFrames = true
     private(set) var at: Double
 
     init(_ label: String, myGasAfter: Double?, opponentGasAfter: Double, opponentReady: Bool = true) throws {
@@ -73,7 +75,7 @@ private final class HDRRace {
             at = next
             if let gas = myGasAfter, gas > 0, at >= gas, !store.gasHeld { store.pedal(gas: true, down: true) }
             store.catchUpEngine(at: clock.up)
-            if at >= 0 {
+            if at >= 0, feedsFrames {
                 opponent.run(to: at)
                 opponent.seq += 1
                 store.applyFrame(HillDuelFrame(game: opponent.game, seq: opponent.seq))
@@ -503,6 +505,55 @@ struct V1024HillDuelRenderTests {
         let row = diff.filter { $0.y < pedalTop && $0.y > pedalTop - 50 && $0.x > Double(hdrPhoneWidth) / 2 }
         #expect(diff.count > 150 && row.count >= diff.count * 95 / 100, "칩이 넘어진 횟수 줄 오른쪽에 없다(\(row.count)/\(diff.count))")
         #expect(diff.filter { hdrNear($0.a, 0xFFC978, tolerance: 40) }.count > 30, "칩 글자가 유령 색이 아니다")
+    }
+
+    /// 상대 결승 뒤(12-07 검토 F1 · 맥 08 과 같은 장면): 상대 앱은 끝난 뒤 1초만 방송하고 멎는다 — 아직 달리는 내 판에 '연결 확인 중'이
+    /// 뜨면 안 된다. 유령은 결승선에 흐리지 않고 서고, 이름표 옆 '결승' 칩 · 판 아래 '상대 결승' 칩.
+    /// ★ 기준선 둘: (가) 같은 장을 옛 규칙(흐림 · 상대 달림)으로 그리면 아래에 빨간 '연결 확인 중' 알약. (나) 상대 상태만 '달림'이면 칩 없음.
+    @Test("상대 결승 뒤 방송 멎음: '연결 확인 중' 없음 · 유령 결승선 · '결승' 칩(기준선: 옛 규칙 알약 · 달림이면 칩 없음)",
+          arguments: HDRScheme.allCases)
+    func opponentGoalIsNotStale(mode: HDRScheme) throws {
+        // 둘 다 출발부터 밟다가 나만 결승 조금 전에 브레이크 — 상대는 85.36초에 결승하고 나는 결승 몇 m 앞에 선다.
+        var chosen: HDRRace?
+        for brakeAt in [83.5, 83.6, 83.4, 83.3, 83.7] {
+            let race = try HDRRace("opgoal-\(mode.rawValue)-\(Int(brakeAt * 10))", myGasAfter: 0, opponentGasAfter: 0)
+            race.run(to: brakeAt)
+            race.store.pedal(gas: true, down: false)
+            race.store.pedal(gas: false, down: true)
+            race.run(to: 85.36 + 1.0)                  // 상대: 결승 + 1초 방송
+            race.feedsFrames = false
+            race.run(to: 85.36 + 2.6)                  // 그 뒤 1.6초 멎음
+            let model = race.model
+            guard let pose = model.ghost, model.shot.myStatus != .finished, !model.shot.waitingForResult else { race.finish(); continue }
+            let sx = GamesHillFrame(game: model.game).sx(CGFloat(pose.x))
+            if sx > 40, sx < GamesHillDrawing.logicalWidth - 40 { chosen = race; break }
+            race.finish()
+        }
+        let race = try #require(chosen, "상대 결승 뒤 내 차가 아직 달리고 유령이 화면 안에 서는 브레이크 시각을 못 찾았다")
+        defer { race.finish() }
+        let model = race.model
+        #expect(model.shot.screen == .playing && race.store.ghost.isStale(at: race.clock.up))
+        #expect(model.shot.opponentStatus == .finished && !model.shot.ghostStale && model.overlay == .none, "상대 결승인데 끊김으로 그린다")
+        #expect(model.opponentStatusLine == "상대 결승" && model.shot.opponentDistance == 1_000)
+        hdrSave(try hdrBitmap(hdrPanel(model, mode), "opgoal"), "13-opponent-goal-chip-\(mode.rawValue)")
+
+        let fixed = try hdrStage(model)
+        let old = try hdrStage(model) { $0.ghostStale = true; $0.opponentStatus = .running }     // ★ (가)
+        let plain = try hdrStage(model) { $0.opponentStatus = .running }                         // ★ (나)
+        let size = hdrStageSize
+        // (가): 옛 규칙의 빨간 '연결 확인 중'(판 그림 아래 1/4)이 고친 그림엔 없다 — 해질녘 하늘도 붉어 갈린 픽셀만 센다.
+        let pill = hdrDiff(old, fixed).filter { $0.y > size.height * 0.75 && hdrNear($0.a, 0xFF7375, tolerance: 36) }
+        #expect(pill.count > 40, "옛 규칙의 '연결 확인 중' 알약이 고친 그림에도 있다 · 또는 ★ 기준선이 안 섰다(\(pill.count))")
+        let diff = hdrDiff(fixed, plain)
+        #expect(diff.allSatisfy { $0.y < size.height / 2 }, "고친 그림 아래쪽에 겹이 있다(알약 · 흐림) — 칩만 달라야 한다")
+        // (나): 칩 — 유령 색 바탕(꽉 찬 캡슐)만큼 유령 색 픽셀이 늘고, 갈린 픽셀은 유령 자리 위(이름표 높이)에 있다.
+        let gold = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xFFC978, tolerance: 40) }
+        let goldGain = fixed.count(gold) - plain.count(gold)
+        #expect(diff.count > 150 && goldGain > 600, "'결승' 칩(유령 색 바탕)이 안 그려졌다(갈린 \(diff.count) · 유령 색 +\(goldGain))")
+        let pose = try #require(model.ghost)
+        let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
+        let ghostY = Double(t.origin.y + GamesHillFrame(game: model.game).sy(CGFloat(pose.y)) * t.scale)
+        #expect(diff.allSatisfy { $0.y < ghostY }, "칩이 유령보다 아래에 그려졌다(유령 y \(ghostY))")
     }
 
     /// 작은 폰: 판 그림만 줄고(비율 그대로) 진행 카드 · 페달 줄 · 경고는 제 키로 화면 안에 선다.

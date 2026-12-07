@@ -29,6 +29,9 @@ object MessagesTags {
     const val MUTE_BELL = "conversation-mute-bell"
     const val MUTE_NOTICE = "conversation-mute-notice"
 
+    /** 〔판 13 · 반응〕 1:1 반응 실패 · 문 닫힘 한 줄. */
+    const val REACTION_NOTICE = "conversation-reaction-notice"
+
     const val COMPOSER_FIELD = "composer-field"
     const val SEND = "composer-send"
     const val COUNTER = "composer-counter"

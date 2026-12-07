@@ -12,7 +12,15 @@ import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.net.PrivateStorageError
 import com.yehsung.aingcheck.core.net.blockUser
 import com.yehsung.aingcheck.core.net.fetchGroupBoard
+import com.yehsung.aingcheck.core.net.fetchGroupChatItems
 import com.yehsung.aingcheck.core.net.fetchGroupChatPage
+import com.yehsung.aingcheck.core.net.fetchGroupChatReactionPeople
+import com.yehsung.aingcheck.core.net.reactGroupChat
+import com.yehsung.aingcheck.core.rules.text.ChatReactionKind
+import com.yehsung.aingcheck.core.rules.text.ChatReactionRules
+import com.yehsung.aingcheck.core.rules.text.ChatReactionText
+import com.yehsung.aingcheck.core.wire.models.ChatReaction
+import com.yehsung.aingcheck.core.wire.models.GroupChatItemsResponse
 import com.yehsung.aingcheck.core.net.fetchGroupChatPhotoData
 import com.yehsung.aingcheck.core.net.fetchGroupChatUnread
 import com.yehsung.aingcheck.core.net.markGroupChatRead
@@ -228,6 +236,29 @@ class TeamChatStore(
     var hiddenSenders: Set<String> by mutableStateOf(emptySet())
         private set
     var blockingUserID: String? by mutableStateOf(null)
+
+    /** 〔판 13 · 반응〕 누른 뒤 답을 기다리는 글의 바로 칠한 반응(글 id → 반응). 답이 오면 걷는다. */
+    var reactionOverlay: Map<Long, List<ChatReaction>> by mutableStateOf(emptyMap())
+        private set
+
+    /** 〔판 13 · 반응〕 답을 기다리는 글 id. */
+    var reactingIDs: Set<Long> by mutableStateOf(emptySet())
+        private set
+
+    /** 〔판 13 · 반응〕 이번 실행에 반응 문이 닫혔다(`not_enabled` · 함수 없음 404 — 계약 머리 '되돌리기 대비'). */
+    var reactionsDoorClosed: Boolean by mutableStateOf(false)
+        private set
+
+    /** 〔판 13 · 반응〕 누른 사람 시트(null = 닫힘). */
+    var reactionPeople: TeamChatReactionPeopleState? by mutableStateOf(null)
+        private set
+    private var reactionPeopleJob: Job? = null
+    private var updateJob: Job? = null
+    private var itemsJob: Job? = null
+    private var itemsRerun = false
+
+    /** `team_chat_items` 가 없는 서버(404) — 이번 실행 동안 첫 쪽 다시 읽기로 대신한다. */
+    private var itemsUnavailable = false
         private set
 
     // ---------------------------------------------------------------- 내부 장부
@@ -349,7 +380,11 @@ class TeamChatStore(
         val rows = messages
         val hidden = hiddenSenders
         if (openTeamID != teamID || stateOwner != currentUser()) return emptyList()
-        return TeamChatRules.arrange(rows.filter { m -> m.from?.userId?.let { it.lowercase() !in hidden } ?: true }.map { TeamChatRules.row(it, me) })
+        val overlay = reactionOverlay
+        return TeamChatRules.arrange(
+            rows.filter { m -> m.from?.userId?.let { it.lowercase() !in hidden } ?: true }
+                .map { m -> TeamChatRules.row(overlay[m.messageId]?.let { r -> m.copy(reactions = r) } ?: m, me) },
+        )
     }
 
     fun draft(teamID: String): String = drafts[teamID] ?: ""
@@ -490,6 +525,11 @@ class TeamChatStore(
         // 〔판 13 · 멘션〕 명단은 방문마다 새로(별명 · 그룹원이 바뀌었을 수 있다) — 고른 사람은 초안과 함께 남는다.
         mentionRosterJobs.remove(teamID)?.cancel()
         if (mentionRoster.containsKey(teamID)) mentionRoster = mentionRoster - teamID
+        // 〔판 13 · 반응〕 시트는 방과 함께 닫는다 · 다시 읽기는 멈춘다(답을 기다리는 누름은 답이 오면 스스로 걷힌다).
+        closeReactionPeople()
+        itemsJob?.cancel()
+        itemsJob = null
+        itemsRerun = false
         messages = emptyList()
         nextBefore = null
         roomLoaded = false
@@ -740,6 +780,212 @@ class TeamChatStore(
         mentionRosterJobs.values.forEach { it.cancel() }
         mentionRosterJobs.clear()
         if (mentionRoster.isNotEmpty()) mentionRoster = emptyMap()
+    }
+
+    // ---------------------------------------------------------------- 〔판 13 · 반응 #d_3wiDGkXmO7pY〕 REACTIONS-HIDE-contract §2
+
+    /**
+     * 반응 문(칩 누르기 · [반응 달기] · 칩 길게 누르기): 보내기 입구가 열림(정지 아님) ∧ 서버 스위치 `chat_reactions`([ServerGateState.chatReactionsOn])
+     * ∧ 이번 실행에 문이 닫히지 않음(`not_enabled` · 함수 없음 404). 꺼져 있어도 이미 받은 칩은 그린다(계약 §0 — 누르기만 막는다).
+     */
+    val reactionsOn: Boolean get() = sendOpen && context.serverGate.state.chatReactionsOn && !reactionsDoorClosed
+
+    /** 이 줄에 반응을 달 수 있나(문 · 줄 · 답을 기다리는 중이 아님). */
+    fun canReact(teamID: String, row: TeamChatRowModel): Boolean =
+        reactionsOn && openTeamID == teamID && row.canReact && row.messageID !in reactingIDs
+
+    /** 지금 내 반응 키(바로 칠한 값 먼저) — 고르개가 강조한다. */
+    fun myReactionKey(messageID: Long): String? {
+        val current = reactionOverlay[messageID] ?: messages.firstOrNull { it.messageId == messageID }?.reactions ?: return null
+        return ChatReactionRules.mineKey(current)
+    }
+
+    /**
+     * [key] 를 눌렀다(칩 · 고르개 같은 규칙 — [ChatReactionRules.tap]). 바로 칠하고(서버 답을 기다리지 않음) 답이 오면 답의 반응으로 바꾼다 · 실패면
+     * 되돌리고 한 줄. 한 글에 한 번에 하나만 보낸다(답을 기다리는 동안 그 글의 칩은 눌리지 않는다 — 늦게 온 답이 새 누름을 덮지 않게).
+     */
+    fun react(teamID: String, messageID: Long, key: String): Job? {
+        if (!reactionsOn || openTeamID != teamID || messageID in reactingIDs) return null
+        if (ChatReactionKind.of(key) == null) return null
+        val message = messages.firstOrNull { it.messageId == messageID } ?: return null
+        if (message.hidden == true) return null
+        val tap = ChatReactionRules.tap(reactionOverlay[messageID] ?: message.reactions, key)
+        reactionOverlay = reactionOverlay + (messageID to tap.optimistic)
+        reactingIDs = reactingIDs + messageID
+        val generation = context.generation
+        val reset = resetGeneration
+        val token = roomToken
+        val service = context.service
+        return scope.launch {
+            val response = try {
+                context.withSessionRetry { s -> service.reactGroupChat(s.accessToken, teamID, messageID, tap.key, tap.on) }
+            } catch (e: Throwable) {
+                if (!isCurrent(generation, reset)) return@launch
+                settleReaction(messageID, null)
+                if (AuthErrorRules.classify(e) != AuthErrorDisposition.cancelled && token == roomToken) {
+                    setNotice(if (tap.on) ChatReactionText.failedOn else ChatReactionText.failedOff, error = true)
+                }
+                return@launch
+            }
+            if (!isCurrent(generation, reset)) return@launch
+            val sameRoom = token == roomToken
+            val effect = ChatReactionRules.effect(response?.status, tap.on, serverMissing = response == null)
+            if (effect.closesDoor) reactionsDoorClosed = true
+            val ok = response != null && RPCStatus.isOK(response.status)
+            settleReaction(messageID, if (ok && sameRoom) response?.reactions else null)
+            when {
+                effect.closesRoom -> roomDidCloseNotMember(teamID)
+                effect.notice != null && sameRoom -> setNotice(effect.notice, error = true)
+            }
+            // 없는 글(가려짐 · 30일 · 차단 사이) — 받아 둔 글을 다시 읽어 맞춘다.
+            if (response?.status == RPCStatus.notFound && sameRoom) refreshHeldItems(teamID)
+        }
+    }
+
+    /** 답이 왔다 — 기다림을 풀고 바로 칠한 값을 걷는다. [reactions] 가 있으면(성공) 그 글의 반응을 답으로 바꾼다. */
+    private fun settleReaction(messageID: Long, reactions: List<ChatReaction>?) {
+        reactingIDs = reactingIDs - messageID
+        if (reactions != null) messages = messages.map { if (it.messageId == messageID) it.copy(reactions = reactions) else it }
+        reactionOverlay = reactionOverlay - messageID
+    }
+
+    /** 칩을 길게 눌렀다 — 누른 사람 시트를 열고 `team_chat_reaction_people` 을 한 번 부른다(누를 때마다가 아니라 열 때 한 번). */
+    fun openReactionPeople(teamID: String, messageID: Long, focusKey: String?): Job? {
+        if (!reactionsOn || openTeamID != teamID) return null
+        reactionPeople = TeamChatReactionPeopleState(teamID, messageID, focusKey)
+        return loadReactionPeople()
+    }
+
+    /** 시트의 [다시 불러오기]. */
+    fun retryReactionPeople(): Job? = loadReactionPeople()
+
+    fun closeReactionPeople() {
+        reactionPeopleJob?.cancel()
+        reactionPeopleJob = null
+        reactionPeople = null
+    }
+
+    private fun loadReactionPeople(): Job? {
+        val state = reactionPeople ?: return null
+        reactionPeopleJob?.cancel()
+        reactionPeople = state.copy(loading = true, failed = false)
+        val generation = context.generation
+        val reset = resetGeneration
+        val service = context.service
+        val job = scope.launch {
+            fun stillOpen() = isCurrent(generation, reset) && reactionPeople?.let { it.teamID == state.teamID && it.messageID == state.messageID } == true
+            val response = try {
+                context.withSessionRetry { s -> service.fetchGroupChatReactionPeople(s.accessToken, state.teamID, state.messageID) }
+            } catch (e: Throwable) {
+                if (stillOpen()) reactionPeople = reactionPeople?.copy(loading = false, failed = true)
+                return@launch
+            }
+            if (!stillOpen()) return@launch
+            if (response == null) {
+                // 함수 없는 서버(404) — 문을 닫는다(되돌리기 대비).
+                reactionsDoorClosed = true
+                reactionPeople = null
+                setNotice(ChatReactionText.closed, error = true)
+                return@launch
+            }
+            when (response.status) {
+                RPCStatus.ok -> {
+                    val known = response.items.orEmpty()
+                        .filter { g -> ChatReactionKind.of(g.key) != null && (g.count ?: g.people.size.toLong()) > 0 }
+                        .distinctBy { it.key }
+                        .sortedBy { g -> ChatReactionKind.of(g.key)?.ordinal ?: Int.MAX_VALUE }
+                    reactionPeople = reactionPeople?.copy(loading = false, failed = false, groups = known)
+                }
+                RPCStatus.notEnabled -> {
+                    reactionsDoorClosed = true
+                    reactionPeople = null
+                    setNotice(ChatReactionText.closed, error = true)
+                }
+                RPCStatus.notMember -> {
+                    reactionPeople = null
+                    roomDidCloseNotMember(state.teamID)
+                }
+                RPCStatus.notFound -> {
+                    reactionPeople = null
+                    setNotice(ChatReactionText.notFound, error = true)
+                    refreshHeldItems(state.teamID)
+                }
+                else -> reactionPeople = reactionPeople?.copy(loading = false, failed = true)
+            }
+        }
+        reactionPeopleJob = job
+        return job
+    }
+
+    /**
+     * 실시간 `team_chat_update`(반응 · 가림 — 본문은 버린다). [coalesceSeconds] 합치기 → 안 읽은 수(가림은 수를 바꾼다) + 열린 방의 받아 둔 글 다시 읽기
+     * (계약 §2-4 — 여럿이 연달아 누르면 신호가 몰린다).
+     */
+    fun handleUpdateSignal() {
+        if (!gateOpen) return
+        if (updateJob?.isActive == true) return
+        val generation = context.generation
+        val reset = resetGeneration
+        updateJob = scope.launch {
+            delay((maxOf(0.0, coalesceSeconds) * 1000.0).toLong())
+            if (!isCurrent(generation, reset)) return@launch
+            updateJob = null
+            refreshUnread()
+            openTeamID?.let { refreshHeldItems(it) }
+        }
+    }
+
+    /**
+     * 열린 방의 받아 둔 글(최근 100개)을 `team_chat_items` 로 다시 읽는다 — 돌려준 줄로 바꾸고, **돌려주지 않은 id 는 뺀다**(30일 · 차단 등 — 계약 §2-5).
+     * 받기 전 글 · 보내는 중인 글은 없다(이 방은 낙관 삽입이 없다). 함수가 없는 서버(404)면 이번 실행 동안 첫 쪽 다시 읽기로 대신한다.
+     */
+    fun refreshHeldItems(teamID: String): Job? {
+        if (!gateOpen || openTeamID != teamID || !roomLoaded) return null
+        if (itemsUnavailable) return loadLatest(teamID)
+        itemsJob?.takeIf { it.isActive }?.let {
+            itemsRerun = true
+            return it
+        }
+        val generation = context.generation
+        val reset = resetGeneration
+        val token = roomToken
+        val service = context.service
+        val job = scope.launch {
+            do {
+                itemsRerun = false
+                val ids = messages.map { it.messageId }.distinct().sortedDescending().take(GroupChatItemsResponse.maxIDs)
+                if (ids.isEmpty()) return@launch
+                val response = try {
+                    context.withSessionRetry { s -> service.fetchGroupChatItems(s.accessToken, teamID, ids) }
+                } catch (e: Throwable) {
+                    return@launch
+                }
+                if (!isCurrentRoom(generation, reset, token)) return@launch
+                when {
+                    response == null -> {
+                        itemsUnavailable = true
+                        loadLatest(teamID)
+                        return@launch
+                    }
+                    RPCStatus.isOK(response.status) -> {
+                        val asked = ids.toHashSet()
+                        val got = response.items.orEmpty().associateBy { it.messageId }
+                        messages = messages.mapNotNull { m -> if (m.messageId in asked) got[m.messageId] else m }
+                    }
+                    response.status == RPCStatus.notMember -> {
+                        roomDidCloseNotMember(teamID)
+                        return@launch
+                    }
+                    response.status == RPCStatus.notEnabled -> {
+                        markUnavailable()
+                        return@launch
+                    }
+                    else -> return@launch
+                }
+            } while (itemsRerun && isCurrentRoom(generation, reset, token))
+        }
+        itemsJob = job
+        return job
     }
 
     // ---------------------------------------------------------------- 보내기(아잉이 이모티콘)
@@ -1161,6 +1407,18 @@ class TeamChatStore(
         reportUnavailable = false
         hiddenSenders = emptySet()
         blockingUserID = null
+        reactionOverlay = emptyMap()
+        reactingIDs = emptySet()
+        reactionsDoorClosed = false
+        reactionPeopleJob?.cancel()
+        reactionPeopleJob = null
+        reactionPeople = null
+        updateJob?.cancel()
+        updateJob = null
+        itemsJob?.cancel()
+        itemsJob = null
+        itemsRerun = false
+        itemsUnavailable = false
     }
 
     // ---------------------------------------------------------------- 도우미

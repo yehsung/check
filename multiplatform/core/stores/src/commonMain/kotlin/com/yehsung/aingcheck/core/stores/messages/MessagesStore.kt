@@ -122,11 +122,23 @@ class MessagesStore(
      * `message_mutes_mine` 을 묻지 않고 종도 없다([mutes]).
      */
     perPeerMuteGate: Boolean = false,
+    /**
+     * 〔판 13 · 반응 #d_3wiDGkXmO7pY〕 1:1 메시지 이모지 반응을 켤까. **폰 조립(PhoneAppModel)만 켠다** — Windows v1 동결 조립은 꺼진 채
+     * `message_reactions` 를 묻지 않고 칩 · [반응 달기]도 없다([reactions]).
+     */
+    chatReactionsGate: Boolean = false,
 ) {
     val scope: CoroutineScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
 
     /** 〔판 13 · A05〕 1:1 대화마다 알림 끄기 — 대화 화면이 설 때 한 번 읽고, 종이 바꾼다. */
     val mutes: MessageMuteStore = MessageMuteStore(context, scope, enabled = perPeerMuteGate)
+
+    /** 〔판 13 · 반응〕 1:1 이모지 반응 — 열린 대화의 받아 둔 말만 읽고, 칩 · 고르개가 누른다. */
+    val reactions: MessageReactionStore =
+        MessageReactionStore(context, scope, enabled = chatReactionsGate, heldIDs = { peer -> conversationMessages(peer).map { it.id } })
+
+    /** 이 상대의 말에 반응을 달 수 있는 사이인가(계약 §3-1 '지금 보낼 수 있는 사이' — 정지 · 탈퇴 · 같은 그룹 아님 · 차단이면 아니다). */
+    fun canReactWith(peerID: String): Boolean = sendBlock(peerID) == null && !isHiddenByBlock(peerID)
 
     /** 확성기(📢 1.0.7) 작성 스토어 — 맥과 같은 코어 스토어. 화면은 메시지 탭 위 📢 버튼의 시트. */
     val megaphone: MegaphoneStore = MegaphoneStore(megaphoneHost, scope, clock = { context.clock.now() })
@@ -535,6 +547,7 @@ class MessagesStore(
         megaphoneFeed.reset()
         // 〔판 13 · A05〕 끈 상대도 계정의 값이다.
         mutes.reset()
+        reactions.reset()
         router?.visibleConversationPeerID = null
     }
 
@@ -1147,6 +1160,8 @@ class MessagesStore(
         runtime.shownConversations.removeAll { it.first == token }
         runtime.shownConversations += token to peerID
         openConversationPeerID = peerID
+        // 〔판 13 · 반응〕 다른 상대면 받아 둔 반응을 비운다(읽기는 아래 이력이 오면).
+        reactions.conversationDidAppear(peerID)
         // 사진(판 9): 닫힌 문 · 함수 없음 숨김을 되돌리고, 다른 사람의 사진 상태를 걷고, 사진 칸을 한 번 묻는다.
         armPhotoMeta(peerID)
         syncRouterVisibility()
@@ -1178,6 +1193,10 @@ class MessagesStore(
             clearOlderMessages()
             clearPhotoConversation()
             mutes.conversationDidDisappear()
+            reactions.conversationDidDisappear()
+        } else if (reactions.conversationDidAppear(current)) {
+            // 아래 깔린 다른 상대의 대화로 돌아왔다 — 그 대화의 반응을 다시 읽는다(이력은 이미 받아 둔 채라 기다리지 않는다).
+            reactions.historyDidLoad()
         }
         syncRouterVisibility()
     }
@@ -1481,6 +1500,8 @@ class MessagesStore(
             evaluateReadMarking()
             // 📢 로 시작하는데 확성기인지 아직 모르는 받은 줄 — refresh 한 번 뒤 판정(계약 C3 경합).
             verifyMegaphoneRows()
+            // 〔판 13 · 반응 · 계약 §3-2〕 열린 대화의 받아 둔 최근 100개 반응도 같이 다시 읽는다(24시간 다시 읽기 · 새 말 · 다시 이음).
+            if (openConversationPeerID != null) reactions.historyDidLoad()
         } catch (error: Throwable) {
             if (generation != context.generation) return
             if (AuthErrorRules.classify(error) == AuthErrorDisposition.cancelled) return

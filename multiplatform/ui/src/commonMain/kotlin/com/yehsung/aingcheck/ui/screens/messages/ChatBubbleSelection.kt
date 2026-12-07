@@ -32,6 +32,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.rules.text.ChatReactionText
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownCopy
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPiece
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdownPieces
@@ -45,6 +46,13 @@ object ChatBubbleSelection {
 
     private object ReportMenuKey {
         override fun toString(): String = "ChatBubbleSelection.ReportKey"
+    }
+
+    /** 〔판 13 · 반응〕 [반응 달기] 항목의 열쇠(맨 앞 — [신고] · [차단] 앞). 누르면 이모지 여섯 고르개를 연다. */
+    val ReactKey: Any = ReactMenuKey
+
+    private object ReactMenuKey {
+        override fun toString(): String = "ChatBubbleSelection.ReactKey"
     }
 
     /** [차단] 항목의 열쇠(그룹 대화방의 남의 글 — 메뉴 끝, [신고] 뒤). 판 13. */
@@ -75,7 +83,8 @@ object ChatBubbleSelection {
      * 구분선은 Compose 가 무리 사이에 스스로 두고 거름에 넘기지 않는다(2026-11-04 Robolectric 실측 — [복사] [모두 선택] | [번역] | [신고]).
      */
     fun keeps(key: Any, label: String?): Boolean =
-        key == TextContextMenuKeys.CopyKey || key == TextContextMenuKeys.SelectAllKey || key == ReportKey || key == BlockKey || isTranslate(label)
+        key == TextContextMenuKeys.CopyKey || key == TextContextMenuKeys.SelectAllKey || key == ReactKey || key == ReportKey || key == BlockKey ||
+            isTranslate(label)
 
     /** 그린 글([text] — ChatBubbleMarkdown.annotated(pieces, …))에 조각 표식을 단다. 그림은 바뀌지 않는다(글자 주석일 뿐이다). */
     fun marked(text: AnnotatedString, pieces: List<ChatMarkdownPiece>): AnnotatedString = buildAnnotatedString {
@@ -259,4 +268,6 @@ internal expect fun Modifier.chatBubbleSelectionMenu(
     onBlock: (() -> Unit)? = null,
     reportLabel: String = BlockReportText.reportMessageAction,
     blockLabel: String = TeamChatText.blockAction,
+    onReact: (() -> Unit)? = null,
+    reactLabel: String = ChatReactionText.addAction,
 ): Modifier

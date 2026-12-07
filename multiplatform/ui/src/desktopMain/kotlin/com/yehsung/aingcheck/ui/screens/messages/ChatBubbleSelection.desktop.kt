@@ -15,4 +15,6 @@ internal actual fun Modifier.chatBubbleSelectionMenu(
     onBlock: (() -> Unit)?,
     reportLabel: String,
     blockLabel: String,
+    onReact: (() -> Unit)?,
+    reactLabel: String,
 ): Modifier = this

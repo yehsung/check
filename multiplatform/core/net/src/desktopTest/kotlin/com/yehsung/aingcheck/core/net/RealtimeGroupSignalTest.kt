@@ -40,6 +40,10 @@ class RealtimeGroupSignalTest {
             "team_chat" to listOf<RealtimeEffect>(RealtimeEffect.TeamChatSignal),
             "team" to listOf<RealtimeEffect>(RealtimeEffect.TeamSignal),
             "app_config" to listOf<RealtimeEffect>(RealtimeEffect.AppConfigSignal),
+            // 〔판 13 · 반응 · 가리기 계약 §2-4 · §3-3〕 누를 때마다 drain(메시지 조회)으로 떨어지지 않게.
+            "team_chat_update" to listOf<RealtimeEffect>(RealtimeEffect.TeamChatUpdateSignal),
+            "message_reaction" to listOf<RealtimeEffect>(RealtimeEffect.MessageReactionSignal),
+            "message_reactions" to listOf<RealtimeEffect>(RealtimeEffect.Drain),
             // 이웃 가지는 그대로 · 모르는 이름(비슷한 글자 포함)은 drain.
             "megaphone" to listOf<RealtimeEffect>(RealtimeEffect.MegaphoneSignal),
             "alkkagi" to listOf<RealtimeEffect>(RealtimeEffect.AlkkagiSignal),

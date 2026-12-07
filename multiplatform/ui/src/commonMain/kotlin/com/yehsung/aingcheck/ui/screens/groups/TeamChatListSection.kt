@@ -59,6 +59,9 @@ object TeamChatTags {
     const val COUNTER = "team-chat-counter"
     const val PHOTO_BUTTON = "team-chat-photo-button"
     const val PHOTO_PREVIEW = "team-chat-photo-preview"
+
+    /** 〔판 13 · 반응〕 누른 사람 시트. */
+    const val REACTION_PEOPLE = "team-chat-reaction-people"
     const val PHOTO_PREVIEW_SEND = "team-chat-photo-preview-send"
     const val OLDER = "team-chat-older"
     const val EMPTY = "team-chat-empty"

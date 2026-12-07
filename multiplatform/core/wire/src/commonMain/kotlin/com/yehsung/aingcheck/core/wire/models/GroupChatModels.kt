@@ -155,6 +155,13 @@ data class GroupChatMessage(
     val mentions: List<GroupChatMention> = emptyList(),
     /** 이 글이 나를 불렀다(노란 테두리). 가린 글은 false. 옛 서버는 null. */
     val mentionsMe: Boolean? = null,
+    /**
+     * 〔판 13 · 반응 · REACTIONS-HIDE-contract §2-1〕 달린 반응(내 시점 · 차단 사이 뺀 수). 늘 배열 — 옛 서버 · 가린 글 · 칸이 깨졌으면 빈 배열.
+     * 꼴이 틀린 원소 하나는 그 원소만 버린다. 모르는 키는 화면이 그리지 않는다(core/rules ChatReactionRules.chips).
+     */
+    val reactions: List<ChatReaction> = emptyList(),
+    /** 〔판 13 · A46〕 가린 까닭: `leader`(그룹장 · 부그룹장) · `admin`(운영자) · 안 가린 글은 null. 옛 서버도 null(= 운영자 문구). */
+    val hiddenKind: String? = null,
 ) {
     val id: Long get() = messageId
 
@@ -172,6 +179,8 @@ data class GroupChatMessage(
                 hidden = c.lossyBool("hidden"),
                 mentions = c.lossyRows("mentions", GroupChatMention.serializer()).orEmpty(),
                 mentionsMe = c.lossyBool("mentions_me"),
+                reactions = c.lossyRows("reactions", ChatReaction.serializer()).orEmpty(),
+                hiddenKind = c.lossyString("hidden_kind"),
             )
         }
     }

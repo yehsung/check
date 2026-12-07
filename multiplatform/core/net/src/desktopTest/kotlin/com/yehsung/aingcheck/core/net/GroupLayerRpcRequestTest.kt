@@ -105,6 +105,21 @@ class GroupLayerRpcRequestTest {
         Case("sendGroupChat 멘션", "team_chat_send", """{"p_body":"@가 안녕","p_client_message_id":"c1","p_mentions":["u1"],"p_team_id":"t1"}""") {
             it.sendGroupChat(TOKEN, "t1", "@가 안녕", "c1", listOf("u1"))
         },
+        // 〔판 13 · 반응 REACTIONS-HIDE-contract §2-2 · §2-3 · §2-5 · §3-1 · §3-2〕 p_on 은 떼기 · 달기 모두 늘 싣는다.
+        Case("reactGroupChat 달기", "team_chat_react", """{"p_key":"heart","p_message_id":42,"p_on":true,"p_team_id":"t1"}""") {
+            it.reactGroupChat(TOKEN, "t1", 42, "heart", true)
+        },
+        Case("reactGroupChat 떼기", "team_chat_react", """{"p_key":"heart","p_message_id":42,"p_on":false,"p_team_id":"t1"}""") {
+            it.reactGroupChat(TOKEN, "t1", 42, "heart", false)
+        },
+        Case("fetchGroupChatReactionPeople", "team_chat_reaction_people", """{"p_message_id":42,"p_team_id":"t1"}""") {
+            it.fetchGroupChatReactionPeople(TOKEN, "t1", 42)
+        },
+        Case("fetchGroupChatItems", "team_chat_items", """{"p_ids":[9,8],"p_team_id":"t1"}""") { it.fetchGroupChatItems(TOKEN, "t1", listOf(9, 8)) },
+        Case("reactMessage", "message_react", """{"p_key":"check","p_message_id":"m1","p_on":false}""") { it.reactMessage(TOKEN, "m1", "check", false) },
+        Case("fetchMessageReactions", "message_reactions", """{"p_ids":["m1","m2"],"p_peer":"u2"}""") {
+            it.fetchMessageReactions(TOKEN, "u2", listOf("m1", "m2"))
+        },
         Case("sendGroupChatPhoto 글 없음", "team_chat_send_photo",
             """{"p_client_message_id":"c1","p_height":480,"p_photo_path":"t1/u1/f1.jpg","p_team_id":"t1","p_width":640}""") {
             it.sendGroupChatPhoto(TOKEN, "t1", "t1/u1/f1.jpg", 640, 480, null, "c1")
@@ -158,7 +173,7 @@ class GroupLayerRpcRequestTest {
     // — report_target 은 값 있는 키만(§13-6 J), team_chat_send_photo 의 p_body 도 값 있을 때만(§13-7 · checkcore §8).
     @Test
     fun everyWrapperPostsTheContractPathAndExactBody() = runBlocking<Unit> {
-        assertEquals(50, cases.size, "경우 수(〔WP-20〕 리그 · 사람별 순위 이번 주 둘 더함 · 〔판 13〕 멘션 보내기 둘 더함)")
+        assertEquals(56, cases.size, "경우 수(〔WP-20〕 리그 · 사람별 순위 이번 주 둘 더함 · 〔판 13〕 멘션 보내기 둘 · 반응 여섯 더함)")
         for (case in cases) {
             val router = MockRouter().rpc(case.rpc, StubResponse.Json("""{"status":"ok"}"""))
             val result = case.call(service(router))
@@ -183,8 +198,10 @@ class GroupLayerRpcRequestTest {
             AccountRPCPaths.checkDisplayName, AccountRPCPaths.completeProfile, AccountRPCPaths.confirmAge, AccountRPCPaths.myAccount,
             AccountRPCPaths.setFocusMode, AccountRPCPaths.setRankVisibility, AccountRPCPaths.appNoticeFeed,
             ReportRPCPaths.reportTarget,
+            ChatReactionRPCPaths.teamChatReact, ChatReactionRPCPaths.teamChatReactionPeople, ChatReactionRPCPaths.teamChatItems,
+            ChatReactionRPCPaths.messageReact, ChatReactionRPCPaths.messageReactions,
         )
-        assertEquals(35, constants.toSet().size)
+        assertEquals(40, constants.toSet().size)
         assertEquals(constants.map { it.removePrefix(RecordedRequest.RPC_PREFIX) }.toSet(), cases.map { it.rpc }.toSet())
     }
 

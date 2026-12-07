@@ -166,6 +166,24 @@ data class ServerGateState(
         if (accountID == null) return false
         return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.chatGroupFormat == true
     }
+
+    /**
+     * 〔판 13 · 반응 · 대표 #d_3wiDGkXmO7pY · REACTIONS-HIDE-contract §0〕 반응 칩 누르기 · [반응 달기]를 세울까(그룹 대화방 · 1:1 같은 값).
+     * [chatGroupFormatOn] 과 같은 규칙 — 이번 실행에 받은 이 계정의 app_bootstrap 이 group 모드이고 `features.chat_reactions` 가 참일 때만.
+     * 꺼져 있어도 이미 받은 반응 칩은 그린다(계약 §0 — 누르기만 막는다).
+     */
+    val chatReactionsOn: Boolean get() {
+        val boot = freshBootstrap ?: return false
+        if (accountID == null) return false
+        return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.chatReactions == true
+    }
+
+    /** 〔판 13 · A46〕 그룹장 · 부그룹장 [가리기] 메뉴 문(같은 규칙 — `features.team_chat_hide`). */
+    val teamChatHideOn: Boolean get() {
+        val boot = freshBootstrap ?: return false
+        if (accountID == null) return false
+        return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.teamChatHide == true
+    }
 }
 
 /**

@@ -82,6 +82,14 @@ object RealtimeLinkConstants {
     const val teamChatBroadcastEvent = "team_chat"
     const val teamBroadcastEvent = "team"
     const val appConfigBroadcastEvent = "app_config"
+
+    /**
+     * 〔판 13 · 반응 · 가리기 REACTIONS-HIDE-contract §2-4 · §3-3〕 그룹 글 반응 · 가림이 바뀜(`{v:1, team_id, message_id, what}`) · 1:1 글 반응이 바뀜
+     * (`{v:1, message_id, peer}`). 본문은 지금처럼 버리고 이름만 본다 — 받는 쪽이 보고 있는 방 · 대화의 받아 둔 글을 다시 읽는다. 이 이름들이 없으면
+     * '모르는 이름'(drain)으로 떨어져 누를 때마다 메시지 조회가 한 번 더 나간다.
+     */
+    const val teamChatUpdateBroadcastEvent = "team_chat_update"
+    const val messageReactionBroadcastEvent = "message_reaction"
 }
 
 /** Swift `RealtimeTransportEvent`. */
@@ -148,6 +156,12 @@ sealed interface RealtimeEffect {
 
     /** 〔판 10〕 그룹 변화('team' — 들어옴 · 나감 · 역할 · 요청 · 해산 · 설정) → `team_mine`(+ 보고 있는 현황) 다시 읽기(WP-03). */
     data object TeamSignal : RealtimeEffect
+
+    /** 〔판 13〕 그룹 글 반응 · 가림('team_chat_update') → 열린 방의 받아 둔 글 `team_chat_items` + 안 읽은 수. **take_pokes 가 아니다.** */
+    data object TeamChatUpdateSignal : RealtimeEffect
+
+    /** 〔판 13〕 1:1 글 반응('message_reaction') → 열린 대화의 받아 둔 글 `message_reactions`. **take_pokes 도 메시지 조회도 아니다.** */
+    data object MessageReactionSignal : RealtimeEffect
 
     /** 〔판 10〕 운영자 방송('app_config' — 켜는 날 · 되돌리는 날) → `client_release` + `app_bootstrap` 다시 묻기(세션 재확인). */
     data object AppConfigSignal : RealtimeEffect
@@ -359,6 +373,8 @@ class RealtimeLink(transportAvailable: Boolean = false) {
                     RealtimeLinkConstants.megaphoneBroadcastEvent -> listOf(RealtimeEffect.MegaphoneSignal)
                     // 〔판 10〕 그룹 개편 신호 셋은 확성기 줄 바로 뒤, 알까기 줄 앞(checkcore-group-layer.md §3-6 — Swift 와 같은 자리).
                     RealtimeLinkConstants.teamChatBroadcastEvent -> listOf(RealtimeEffect.TeamChatSignal)
+                    RealtimeLinkConstants.teamChatUpdateBroadcastEvent -> listOf(RealtimeEffect.TeamChatUpdateSignal)
+                    RealtimeLinkConstants.messageReactionBroadcastEvent -> listOf(RealtimeEffect.MessageReactionSignal)
                     RealtimeLinkConstants.teamBroadcastEvent -> listOf(RealtimeEffect.TeamSignal)
                     RealtimeLinkConstants.appConfigBroadcastEvent -> listOf(RealtimeEffect.AppConfigSignal)
                     // 알까기 · 1:1 길건너 · 마작은 뒤집기 줄 **앞**에 선다(Swift 1.0.18 과 같은 순서).

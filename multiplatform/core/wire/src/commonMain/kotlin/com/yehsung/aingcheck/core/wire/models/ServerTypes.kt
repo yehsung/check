@@ -81,6 +81,9 @@ object RPCStatus {
     // 대화방(§3-6)
     const val invalidPhoto = "invalid_photo"
 
+    /** 〔판 13 · 반응 REACTIONS-HIDE-contract §2-2〕 `team_chat_react` · `message_react` — 여섯 키 밖(`keys` 로 허용 키를 준다). */
+    const val invalidKey = "invalid_key"
+
     /**
      * 〔판 13 · 그룹 사진 CONTRACT §2-3〕 `team_photo_begin` 의 하루 한도. **[rateLimit](`rate_limit` — report_target 낱말)과 글자가 다르다** — 그것을 쓰면
      * 한도가 '그 밖' 문구로 샌다.
@@ -157,6 +160,14 @@ object RPCStatusWords {
     val teamChatPage: Set<String> = setOf(S.ok, S.notMember, S.notEnabled)
     val teamChatMarkRead: Set<String> = setOf(S.ok, S.notEnabled)
     val teamChatUnread: Set<String> = setOf(S.ok, S.notEnabled)
+
+    /** 〔판 13 · 반응〕 REACTIONS-HIDE-contract §2-2 · §2-3 · §2-5 · §3-1 · §3-2. */
+    val teamChatReact: Set<String> =
+        setOf(S.ok, S.unauthorized, S.notEnabled, S.invalidKey, S.suspended, S.notMember, S.blackout, S.notFound, S.flood)
+    val teamChatReactionPeople: Set<String> = setOf(S.ok, S.unauthorized, S.notEnabled, S.notMember, S.notFound)
+    val teamChatItems: Set<String> = setOf(S.ok, S.unauthorized, S.notEnabled, S.notMember, S.invalid)
+    val messageReact: Set<String> = setOf(S.ok, S.unauthorized, S.notEnabled, S.invalidKey, S.suspended, S.blackout, S.notFound, S.flood)
+    val messageReactions: Set<String> = setOf(S.ok, S.unauthorized, S.notEnabled, S.invalid)
 }
 
 /** 〔판 13 · 그룹 사진 CONTRACT §2-3 · §8-1 8〕 거절 `reason` 낱말. 모르는 reason 은 '그 밖'으로 접는다. */

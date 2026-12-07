@@ -152,6 +152,8 @@ suspend fun MessagesStore.performLoadOlderMessages(peer: String) {
             if (added > 0) olderPages = olderPages + (peer to next)
             // 사진 칸도 배운다: 이 쪽이 머리와 겹친 줄(머리가 이겨 지난 쪽에서 빠진다)의 사진도 그려지게(맥 · 아이폰과 같다).
             absorbPhotoMeta(page.entries, peer)
+            // 〔판 13 · 반응 · 계약 §3-2〕 이 쪽 말의 반응도 읽는다(100개씩).
+            reactions.olderPageDidLoad(peer, page.entries.map { it.id })
             // 커서는 뒤로만 간다 — 서버가 커서를 무시해 같은 쪽을 다시 줘도 끝없이 묻지 않는다.
             var advanced = false
             val oldest = page.oldestCursor

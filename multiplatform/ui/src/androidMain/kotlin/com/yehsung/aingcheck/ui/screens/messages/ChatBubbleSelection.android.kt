@@ -46,10 +46,19 @@ internal actual fun Modifier.chatBubbleSelectionMenu(
     onBlock: (() -> Unit)?,
     reportLabel: String,
     blockLabel: String,
+    onReact: (() -> Unit)?,
+    reactLabel: String,
 ): Modifier {
     val filtered = filterTextContextMenuComponents { ChatBubbleSelection.keeps(it.key, chatBubbleMenuLabel(it)) }
-    if (onReport == null && onBlock == null) return filtered
+    if (onReport == null && onBlock == null && onReact == null) return filtered
     return filtered.appendTextContextMenuComponents {
+        // 〔판 13 · 반응〕 [반응 달기]가 덧붙인 항목의 맨 앞(도구 막대에는 그림 여섯을 넣을 수 없다 — 누르면 고르개 창).
+        if (onReact != null) {
+            item(key = ChatBubbleSelection.ReactKey, label = reactLabel) {
+                close()
+                onReact()
+            }
+        }
         if (onReport != null) {
             item(key = ChatBubbleSelection.ReportKey, label = reportLabel) {
                 close()

@@ -261,6 +261,8 @@ class DesktopRealtimeRunner(
                 // 〔판 10〕 그룹 개편 신호 셋 — 윈도우는 개편 밖(동결 · 계약 §0-5 6)이라 받을 스토어가 없다. 빈 가지(`Drain` 으로 떨어뜨리면 울릴 때마다
                 // take_pokes 가 한 번 더 나간다). 링에 효과를 더하면 이 빠짐없는 when 이 깨지므로 같은 커밋에서 이 한 줄만 더한다.
                 RealtimeEffect.TeamChatSignal, RealtimeEffect.TeamSignal, RealtimeEffect.AppConfigSignal -> Unit
+                // 〔판 13〕 반응 · 가림 신호 — Windows v1 은 기능 동결이라 받을 화면이 없다(drain 으로 떨어뜨리면 누를 때마다 메시지 조회가 나간다).
+                RealtimeEffect.TeamChatUpdateSignal, RealtimeEffect.MessageReactionSignal -> Unit
                 is RealtimeEffect.PushAccessToken -> transport?.pushAccessToken(effect.token)
                 is RealtimeEffect.ScheduleTokenRefresh -> scheduleTokenRefresh(effect.at, now)
                 is RealtimeEffect.RefreshToken -> startTokenRefresh()

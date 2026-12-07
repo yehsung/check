@@ -99,6 +99,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.AingStickerArtNames
+import com.yehsung.aingcheck.core.rules.text.ChatReactionKind
+import com.yehsung.aingcheck.core.rules.text.ChatReactionText
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatReactionPeopleState
+import com.yehsung.aingcheck.ui.screens.messages.ChatReactionChips
+import com.yehsung.aingcheck.ui.screens.messages.ChatReactionPickerRow
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.heading
 import com.yehsung.aingcheck.core.rules.text.AingStickerText
 import com.yehsung.aingcheck.core.rules.text.MessageBody
 import com.yehsung.aingcheck.core.rules.text.MessageBodyValidation
@@ -351,6 +359,17 @@ fun TeamChatRoomScreen(
             TeamChatStickerSheet(store, teamID, onClose = { stickerSheet = false })
         }
     }
+    // 〔판 13 · 반응〕 칩을 길게 누르면 누른 사람(사진 · 이름) — 목록 밖에서 띄운다.
+    store.reactionPeople?.takeIf { it.teamID == teamID }?.let { people ->
+        ModalPresenceMark()
+        ModalBottomSheet(
+            onDismissRequest = { store.closeReactionPeople() },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surface,
+        ) {
+            TeamChatReactionPeopleSheet(people, onRetry = { store.retryReactionPeople() }, onClose = { store.closeReactionPeople() })
+        }
+    }
     viewer?.let { photo -> MessagesPhotoViewer(photo, photoHooks) { viewer = null } }
     // 시트는 목록 밖에서 띄운다 — 목록의 키 · 스크롤 상태(지난 대화 저절로 불러오기)를 건드리지 않는다.
     val request = profileFor
@@ -522,7 +541,7 @@ private fun RoomList(
             verticalArrangement = Arrangement.spacedBy(TeamChatRowMetrics.lineGap),
         ) {
             items(rows.asReversed(), key = { it.messageID }) { row ->
-                MessageRow(store, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile, onOpenMention)
+                MessageRow(store, teamID, row, stickerArt, onOpenPhoto, onReport, onBlock, onOpenProfile, onOpenMention)
             }
             // 〔다음 판 12-05〕 글 아닌 줄(빈 방 · 불러오는 중 · 위 끝 줄 · 방 안내)에는 키를 주지 않는다 — 키가 있으면 목록이 그 줄을 자리 기준으로
             //   붙잡는다. 방이 불러오는 동안 맨 아래 보이는 줄이 '방 안내'였다가 첫 쪽이 오면, 목록이 그 안내를 붙잡아 맨 위로 뛰고(그 순간 '위 끝 근처'라
@@ -581,6 +600,7 @@ private fun RoomInfo(store: TeamChatStore, teamID: String) {
 @Composable
 private fun MessageRow(
     store: TeamChatStore,
+    teamID: String,
     row: TeamChatRowModel,
     stickerArt: StickerArtState,
     onOpenPhoto: (MessagePhotoAttachment) -> Unit,
@@ -596,7 +616,12 @@ private fun MessageRow(
     val clipboard = LocalClipboardManager.current
     val canCopy = !row.isHidden && row.body != null
     val canReport = row.canReport && !store.reportUnavailable
-    val hasMenu = canCopy || canReport || row.canBlock
+    // 〔판 13 · 반응〕 스위치 · 줄 · 답을 기다리는 중이 아님. 꺼져 있어도 칩은 그린다(누르기만 막는다).
+    val reactionsOn = store.reactionsOn
+    val canReact = reactionsOn && row.canReact
+    var pickerOpen by remember(row.messageID) { mutableStateOf(false) }
+    val openPicker: (() -> Unit)? = if (canReact) ({ pickerOpen = true }) else null
+    val hasMenu = canCopy || canReport || row.canBlock || canReact
     // 〔판 13〕 글 말풍선의 도구 막대 끝 항목(남의 글만 — 내 글은 [복사] · [모두 선택]뿐).
     val reportAction: (() -> Unit)? = if (canReport) ({ onReport(row) }) else null
     val blockAction: (() -> Unit)? = if (row.canBlock) ({ onBlock(row) }) else null
@@ -646,10 +671,25 @@ private fun MessageRow(
                                 // 가린 글은 토큰이어도 그림으로 그리지 않는다(본문 자리가 이미 '운영자가 가린 글이에요') — 예전 메뉴([차단]만) 그대로.
                                 row.isHidden -> TextBubble(row, longPress)
                                 AingSticker.parse(row.body!!) != null -> StickerBubble(row, stickerArt, longPress)
-                                else -> SelectableTextBubble(row, reportAction, blockAction, onOpenMention)
+                                else -> SelectableTextBubble(row, reportAction, blockAction, onOpenMention, openPicker)
                             }
                         }
+                        // 〔판 13 · 반응〕 글 도구 막대의 [반응 달기] · TalkBack 동작이 여는 고르개(말풍선 곁 작은 창).
+                        DropdownMenu(expanded = pickerOpen, onDismissRequest = { pickerOpen = false }) {
+                            ChatReactionPickerRow(row.messageID.toString(), store.myReactionKey(row.messageID), onPick = { key ->
+                                pickerOpen = false
+                                store.react(teamID, row.messageID, key)
+                            })
+                        }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            // 〔판 13 · 반응〕 이모티콘 · 사진 말풍선의 길게 누르기 메뉴 맨 위 여섯 칸 한 줄.
+                            if (canReact) {
+                                ChatReactionPickerRow(row.messageID.toString(), store.myReactionKey(row.messageID), onPick = { key ->
+                                    menuOpen = false
+                                    store.react(teamID, row.messageID, key)
+                                })
+                                if (canCopy || canReport || row.canBlock) HorizontalDivider(color = colors.separator)
+                            }
                             if (canCopy) DropdownMenuItem(text = { Text(TeamChatText.copyAction) }, onClick = {
                                 menuOpen = false
                                 row.body?.let { clipboard.setText(AnnotatedString(it)) }
@@ -666,11 +706,20 @@ private fun MessageRow(
                     }
                     // 사진에 함께 온 글(다른 기기가 설명을 붙였을 때)은 사진 밑에 따로 — 판 13 부터 글 말풍선과 같은 고르기 칸(예전엔 길게 누르기가 없었다).
                     if (row.photo != null && row.body != null) {
-                        if (row.isHidden) TextBubble(row, null) else SelectableTextBubble(row, reportAction, blockAction, onOpenMention)
+                        if (row.isHidden) TextBubble(row, null) else SelectableTextBubble(row, reportAction, blockAction, onOpenMention, openPicker)
                     }
                 }
                 if (!row.isMine) row.timeText?.let { TimeLabel(it, row.messageID) }
             }
+            // 〔판 13 · 반응〕 말풍선 바로 밑 칩(시각은 말풍선 옆에 남는다 — 칩을 바깥 줄에 둔다). 누르면 켜고 끄기 · 길게 누르면 누른 사람.
+            ChatReactionChips(
+                owner = row.messageID.toString(),
+                chips = row.reactions,
+                alignEnd = row.isMine,
+                interactive = canReact,
+                onTap = { key -> store.react(teamID, row.messageID, key) },
+                onPeople = { key -> store.openReactionPeople(teamID, row.messageID, key) },
+            )
         }
     }
 }
@@ -764,6 +813,7 @@ private fun SelectableTextBubble(
     onReport: (() -> Unit)?,
     onBlock: (() -> Unit)?,
     onMention: ((String, String) -> Unit)? = null,
+    onReact: (() -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(16.dp)
@@ -783,6 +833,8 @@ private fun SelectableTextBubble(
     val links = remember(body, format) { ChatBubbleMarkdown.linkActions(AingStickerText.preview(body), styles = format) }
     val actions = buildList {
         add(CustomAccessibilityAction(TeamChatText.copyAction) { clipboard.setText(AnnotatedString(body)); true })
+        // 〔판 13 · 반응〕 [반응 달기] — 고르개를 연다(도구 막대와 같은 자리).
+        if (onReact != null) add(CustomAccessibilityAction(ChatReactionText.addAction) { onReact(); true })
         for (link in links) add(CustomAccessibilityAction(link.title) { open(link.address); true })
         if (onMention != null) {
             for ((userID, token) in mentionTargets) {
@@ -811,6 +863,7 @@ private fun SelectableTextBubble(
                     onBlock = onBlock?.let { block -> { hit.selection?.clear(); block() } },
                     reportLabel = TeamChatText.reportAction,
                     blockLabel = TeamChatText.blockAction,
+                    onReact = onReact?.let { react -> { hit.selection?.clear(); react() } },
                 )
                 .semantics(mergeDescendants = true) {
                     customActions = actions
@@ -1117,5 +1170,72 @@ private fun TeamChatReportSheet(store: TeamChatStore, teamID: String, target: Te
             onSubmit = { reason, detail -> scope.launch { if (store.report(teamID, target, reason, detail)) onDone() } },
             onClose = { if (!store.isReporting) onDone() },
         )
+    }
+}
+
+/** 〔판 13 · 반응 · 계약 §2-3〕 누른 사람 시트 — 키마다 '❤️ 하트 3명' 머리와 사진 · 이름 줄(먼저 누른 사람부터 · 키마다 100명까지 · 차단 사이는 빠짐). 길게 누른 칩의 묶음이 맨 위. */
+@Composable
+private fun TeamChatReactionPeopleSheet(state: TeamChatReactionPeopleState, onRetry: () -> Unit, onClose: () -> Unit) {
+    val colors = AingTheme.colors
+    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp).testTag(TeamChatTags.REACTION_PEOPLE)) {
+        SheetHeader(ChatReactionText.peopleTitle, onClose)
+        when {
+            state.loading -> Row(
+                Modifier.fillMaxWidth().padding(24.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(ChatReactionText.peopleLoading, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+            }
+            state.failed -> Column(
+                Modifier.fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(ChatReactionText.peopleFailed, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                AingButton(ChatReactionText.peopleRetry, onRetry, kind = AingButtonKind.Gray)
+            }
+            else -> {
+                val ordered = state.groups.sortedBy { if (it.key == state.focusKey) 0 else 1 }
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                    for (group in ordered) {
+                        val kind = ChatReactionKind.of(group.key) ?: continue
+                        val count = group.count ?: group.people.size.toLong()
+                        item(key = "h-${group.key}") {
+                            Text(
+                                ChatReactionText.peopleHeader(kind, count),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.label,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 8.dp).semantics { heading() },
+                            )
+                        }
+                        items(group.people, key = { "p-${group.key}-${it.userId}" }) { person ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = AingDimens.sideMargin),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                val name = person.displayName?.takeIf { it.isNotEmpty() } ?: TeamChatText.deletedUser
+                                PersonAvatar(name, person.userId, person.avatarUrl, 32.dp, characterHint = person.character)
+                                Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        val rest = count - group.people.size
+                        if (rest > 0) {
+                            item(key = "m-${group.key}") {
+                                Text(
+                                    ChatReactionText.peopleMore(rest),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.label2,
+                                    modifier = Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -96,6 +96,13 @@ data class AppBootstrap(
          * 보기에는 문이 없다(사진 경로가 오면 그린다). 없는 키 = 꺼짐. 자리 인자로 만드는 시험이 있어 **맨 끝**에 둔다.
          */
         val teamPhoto: Boolean? = null,
+        /**
+         * 〔판 13 · 반응 REACTIONS-HIDE-contract §0〕 `chat_reactions`(그룹 모드 ∧ 서버 스위치 `chat_reactions_on`). 참일 때만 반응 칩 누르기 · [반응 달기]가 선다.
+         * 뜻은 [com.yehsung.aingcheck.core.session.app.ServerGateState.chatReactionsOn]. 자리 인자 시험 때문에 **맨 끝**에 둔다.
+         */
+        val chatReactions: Boolean? = null,
+        /** 〔판 13 · A46〕 `team_chat_hide` — 참이면 그룹장 · 부그룹장에게 [가리기] 메뉴(그룹 모드). 맨 끝. */
+        val teamChatHide: Boolean? = null,
     ) {
         fun toJson(): JsonObject = jsonObjectOfPresent(
             "groups_ui" to groupsUi?.let(::JsonPrimitive),
@@ -107,6 +114,8 @@ data class AppBootstrap(
             "avatar_folder" to avatarFolder?.let(::JsonPrimitive),
             "chat_group_format" to chatGroupFormat?.let(::JsonPrimitive),
             "team_photo" to teamPhoto?.let(::JsonPrimitive),
+            "chat_reactions" to chatReactions?.let(::JsonPrimitive),
+            "team_chat_hide" to teamChatHide?.let(::JsonPrimitive),
         )
 
         object Serializer : KSerializer<Features> {
@@ -123,6 +132,8 @@ data class AppBootstrap(
                     avatarFolder = c.lossyBool("avatar_folder"),
                     chatGroupFormat = c.lossyBool("chat_group_format"),
                     teamPhoto = c.lossyBool("team_photo"),
+                    chatReactions = c.lossyBool("chat_reactions"),
+                    teamChatHide = c.lossyBool("team_chat_hide"),
                 )
             }
             override fun serialize(encoder: Encoder, value: Features) {

@@ -99,6 +99,10 @@ class PhoneRealtimeRunner(
      */
     var teamChat: (() -> Unit)? = null
     var team: (() -> Unit)? = null
+
+    /** 〔판 13 · 반응 · 가리기〕 'team_chat_update' · 'message_reaction' 을 받을 자리(PhoneAppModel 이 잇는다 — 비면 빈 가지). */
+    var teamChatUpdate: (() -> Unit)? = null
+    var messageReaction: (() -> Unit)? = null
     var appConfig: (() -> Unit)? = null
 
     /**
@@ -270,6 +274,8 @@ class PhoneRealtimeRunner(
                 RealtimeEffect.CatchUp -> {
                     // 조인 직후 따라잡기: 소켓이 내려가 있던 동안의 신호는 재생되지 않는다 — 서버 표를 다시 읽는다(조회만).
                     requestMessageActivity(now)
+                    // 〔판 13 · REACTIONS-HIDE-contract §2-4〕 끊긴 사이 놓친 대화방 새 글 · 반응 · 가림 — 안 읽은 수 + 열린 방 첫 쪽(1초 합치기).
+                    teamChat?.invoke()
                     gomoku?.realtimeDidJoin()
                     // INV-MobileRealtimeRunner-b94b3ac4 이식: 테트리스도 같은 자리다 — 판 중에 소켓이 끊겼다 붙으면 그 사이의 방해 줄을 **보고 왕복이
                     //   알려 주기 전에** 받는다(조인 직후 로비를 한 번 긁는다 → 그 응답이 가리키는 판까지).
@@ -313,6 +319,8 @@ class PhoneRealtimeRunner(
                 // 〔판 10〕 그룹 개편 신호 셋 — 이름만 보고 받는 자리를 부른다(비면 빈 가지). take_pokes 도 메시지 조회도 아니다.
                 RealtimeEffect.TeamChatSignal -> teamChat?.invoke()
                 RealtimeEffect.TeamSignal -> team?.invoke()
+                RealtimeEffect.TeamChatUpdateSignal -> teamChatUpdate?.invoke()
+                RealtimeEffect.MessageReactionSignal -> messageReaction?.invoke()
                 RealtimeEffect.AppConfigSignal -> appConfig?.invoke()
                 is RealtimeEffect.PushAccessToken -> transport?.pushAccessToken(effect.token)
                 is RealtimeEffect.ScheduleTokenRefresh -> scheduleTokenRefresh(effect.at, now)

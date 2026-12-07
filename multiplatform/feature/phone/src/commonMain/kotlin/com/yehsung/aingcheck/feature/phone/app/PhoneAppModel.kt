@@ -387,8 +387,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // "기본값이 꺼짐이니 빼도 되겠지"로 지우지 마라 — 이 줄이 없으면 폰에서 상대 '집중' 표시 · 보내기 잠금 · 내 집중 안내가 모두 사라진다.
         // 채팅 서식(판 7 — 제목·굵게·링크)도 폰만 켠다(MessagesStore.chatMarkdown). 이 인자가 빠지면 폰 말풍선이 기호째 보이고 링크가 안 열린다.
         // 〔판 13 · A05〕 1:1 대화마다 알림 끄기(대화 머리 종)도 폰만 켠다(MessagesStore.perPeerMuteGate). 빠지면 종이 서지 않는다.
+        // 〔판 13 · 반응〕 1:1 이모지 반응도 폰만 켠다(MessagesStore.chatReactionsGate). 빠지면 칩 · [반응 달기]가 서지 않는다.
         messages = MessagesStore(
             context, scope, env.collation, megaphoneHost = PhoneMegaphoneHost(context, ruby), focusSendGate = true, chatMarkdown = true, perPeerMuteGate = true,
+            chatReactionsGate = true,
         )
         // 메시지 사진(판 9): 줄이기가 있는 조립(Android)만 [사진] 버튼이 선다.
         messages.photoEncoder = env.photoEncoder
@@ -520,6 +522,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         }
         // 〔WP-12〕 실시간 'team_chat' → 1초 합치기 → team_chat_unread + 열린 방 이어 읽기(본문은 버린다 — 계약 §5-1).
         realtime.teamChat = { teamChat.handleSignal() }
+        // 〔판 13 · 반응 · 가리기 계약 §2-4〕 'team_chat_update' — 열린 방의 받아 둔 글 다시 읽기 + 안 읽은 수(1초 합치기).
+        realtime.teamChatUpdate = { teamChat.handleUpdateSignal() }
+        // 〔판 13 · 반응 계약 §3-3〕 'message_reaction' — 열린 1:1 대화의 받아 둔 최근 100개 반응을 다시 읽는다(닫혀 있으면 아무것도 안 한다).
+        realtime.messageReaction = { messages.reactions.signalArrived() }
         // 〔WP-12 검토〕 대화방 문이 열리는 순간(로그인 뒤 app_bootstrap · 켜는 날 app_config · 앞으로 올 때 재확인) 안 읽은 수(+ last)를 한 번 묻는다.
         // 로그인 직후는 지난 실행의 저장본이 없으면(로그아웃이 지움) 문이 app_bootstrap 뒤에야 열린다 — sessionDidSignIn 만으로는 그 순간을 놓친다.
         // 스토어가 문 · 로그인 · 세대를 다시 보고 겹친 읽기는 하나로 합친다.

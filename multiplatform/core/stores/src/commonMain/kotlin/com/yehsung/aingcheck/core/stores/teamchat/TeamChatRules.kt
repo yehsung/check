@@ -3,6 +3,8 @@
 // 〔판 10 · WP-12〕 그룹 대화방 순수 규칙(스토어 · 화면 · 시험이 같은 답을 낸다).
 package com.yehsung.aingcheck.core.stores.teamchat
 
+import com.yehsung.aingcheck.core.rules.text.ChatReactionChip
+import com.yehsung.aingcheck.core.rules.text.ChatReactionRules
 import com.yehsung.aingcheck.core.rules.text.MessageThreadBuilder
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.stores.messages.MessagesTime
@@ -53,6 +55,10 @@ data class TeamChatRowModel(
     val mentions: List<GroupChatMention> = emptyList(),
     /** 〔판 13 · 멘션〕 이 글이 나를 불렀다(서버 `mentions_me` — 노란 테두리). 내 글 · 가린 글은 false. */
     val mentionsMe: Boolean = false,
+    /** 〔판 13 · 반응〕 말풍선 밑 칩(아는 키 · 수 1 이상 · 서버 차례). 가린 글은 빈 목록. 누른 뒤 답을 기다리는 동안은 바로 칠한 값. */
+    val reactions: List<ChatReactionChip> = emptyList(),
+    /** 〔판 13 · 반응〕 반응을 달 수 있는 줄인가(가린 글 자리표 · 보여 줄 수 없는 사진 자리 아님). 문(스위치)은 스토어가 따로 본다. */
+    val canReact: Boolean = false,
 ) {
     /** 얼굴 · 별명을 세우는 줄 — 남의 말 묶음의 첫 말에만(내 말은 언제나 없음). 이어진 말은 얼굴 자리만큼 들여 줄을 맞춘다. */
     val showsSender: Boolean get() = !isMine && startsRun
@@ -129,6 +135,8 @@ object TeamChatRules {
             sentAt = sentAt(message),
             mentions = if (hidden || body == null) emptyList() else TeamChatMentionRules.validRanges(body, message.mentions),
             mentionsMe = !hidden && !isMine && message.mentionsMe == true,
+            reactions = if (hidden) emptyList() else ChatReactionRules.chips(message.reactions),
+            canReact = !hidden && !photoUnshowable,
         )
     }
 
@@ -175,3 +183,14 @@ object TeamChatRules {
     /** 탭 배지 몫: 알림 끈 방은 뺀다(B안 보완). 음수는 0. */
     fun badge(rooms: List<TeamChatRoomRow>): Int = rooms.filter { !it.muted }.sumOf { maxOf(0L, it.unread) }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
+
+/** 〔판 13 · 반응〕 누른 사람 시트(그룹 — 칩 길게 누르기). [groups] 는 서버 답(아는 키만 · 표 차례). */
+data class TeamChatReactionPeopleState(
+    val teamID: String,
+    val messageID: Long,
+    /** 길게 누른 칩의 키(시트가 그 묶음을 맨 위에 둔다). */
+    val focusKey: String?,
+    val loading: Boolean = true,
+    val failed: Boolean = false,
+    val groups: List<com.yehsung.aingcheck.core.wire.models.GroupChatReactionPeopleGroup> = emptyList(),
+)

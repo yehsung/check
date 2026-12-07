@@ -1074,7 +1074,8 @@ func 이전대화_전선_이름은_코어_한_파일에만_있고_부르는_자�
     for file in files {
         let code = moSource(file)
         // `p_before_us` 는 지난 확성기(megaphone_feed)도 쓰는 키라 이 함수만의 표지가 아니다 — `p_before_id` 로 가린다(0.3.86 합본).
-        if code.contains("message_page") || code.contains("p_before_id") { wire.append(file) }
+        // 0.4.4 루비 내역(`ruby_ledger_page`)도 `p_before_id` 를 쓴다 — 그 함수 이름이 든 파일은 이 전선이 아니다.
+        if code.contains("message_page") || (code.contains("p_before_id") && !code.contains("ruby_ledger_page")) { wire.append(file) }
         if code.contains("fetchMessagePage(") { fetchers.append(file) }
         if code.contains("performLoadOlderMessages(") { performers.append(file) }
         if code.contains("loadOlderMessages()") { tappers.append(file) }

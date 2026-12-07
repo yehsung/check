@@ -381,7 +381,7 @@ struct GroupPhotoEditTests {
         }
     }
 
-    @Test("거절 표 — 잠금 · 권한은 목록을 다시 읽고 덮개를 닫는다 · 한도 · 정지 · 함수 없음 · not_enabled · unauthorized 도 닫는다 · 옛 그룹 문구 없음")
+    @Test("거절 표 — 잠금 · 권한은 목록을 다시 읽고 덮개를 닫는다 · 정지 · 함수 없음 · not_enabled · unauthorized 도 닫는다 · 한도는 덮개 안 한 줄(아이폰 맞춤) · 서버가 닫았다면 이번 로그인 동안 칸 · 사진 신고가 숨는다 · 옛 그룹 문구 없음")
     func refusals() async {
         func run(_ label: String, begin: Reply?, reread: String? = nil) async -> (calls: [String], store: WorkTimerStore) {
             let host = "group-photo-edit-refuse-\(label)"
@@ -413,25 +413,49 @@ struct GroupPhotoEditTests {
         defer { groupScreenStopLoops(unknownReason.store) }
         #expect(unknownReason.store.groupPhoto.notice?.text == GroupPhotoCopy.forbiddenRole && unknownReason.calls.contains("team_mine"))
 
-        let table: [(String, Reply?, String)] = [
-            ("rate", Reply(body: #"{"status":"rate_limited","retry_after_seconds":3600}"#), GroupPhotoCopy.rateLimited),
-            ("suspended", GPE.status("suspended"), "이용이 잠시 멈춘 계정이에요"),
-            ("missing", nil, GroupPhotoCopy.failed),
-            ("not-enabled", GPE.status("not_enabled"), GroupPhotoCopy.failed),
-            ("unauthorized", GPE.status("unauthorized"), GroupPhotoCopy.failed),
+        // 한도(rate_limited) — 아이폰 1.0.24 처럼 덮개를 닫지 않고 덮개 안 한 줄. 사진 칸 줄 · 문은 그대로.
+        let rate = await run("rate", begin: Reply(body: #"{"status":"rate_limited","retry_after_seconds":3600}"#))
+        defer { groupScreenStopLoops(rate.store) }
+        #expect(rate.store.groupPhoto.cropError == GroupPhotoCopy.rateLimited && rate.store.groupPhoto.notice == nil)
+        #expect(rate.store.visibleGroupPhotoDraft != nil && !rate.calls.contains("upload") && !rate.store.groupPhoto.serverClosed)
+        #expect(rate.store.showsSelectedGroupPhotoSection)
+
+        // (이름, 답, 글자, 서버가 문을 닫았나) — 닫으면 칸 · 사진 신고가 숨고 칸 자리에 실패 한 줄만 남는다.
+        let table: [(String, Reply?, String, Bool)] = [
+            ("suspended", GPE.status("suspended"), "이용이 잠시 멈춘 계정이에요", false),
+            ("missing", nil, GroupPhotoCopy.failed, true),
+            ("not-enabled", GPE.status("not_enabled"), GroupPhotoCopy.failed, true),
+            ("unauthorized", GPE.status("unauthorized"), GroupPhotoCopy.failed, true),
         ]
-        for (label, reply, text) in table {
+        for (label, reply, text, closes) in table {
             let result = await run(label, begin: reply)
             defer { groupScreenStopLoops(result.store) }
-            #expect(result.store.groupPhoto.notice == GroupPhotoNotice(text: text, isError: true), "\(label): \(String(describing: result.store.groupPhoto.notice))")
-            #expect(result.store.groupPhoto.draft == nil && !result.calls.contains("upload"), "\(label)")
+            let store = result.store
+            #expect(store.groupPhoto.notice == GroupPhotoNotice(text: text, isError: true), "\(label): \(String(describing: store.groupPhoto.notice))")
+            #expect(store.groupPhoto.draft == nil && !result.calls.contains("upload"), "\(label)")
+            #expect(store.groupPhoto.serverClosed == closes && store.showsSelectedGroupPhotoSection == !closes, "\(label)")
+            #expect(store.groupPhotoClosedLine == (closes ? text : nil), "\(label)")
+            if closes {
+                #expect(!store.groupPhotoDoorOpen && store.groupGates.teamPhoto, "\(label) — 부트 문은 그대로, 이번 로그인만 닫힘")
+                #expect(!store.offersSelectedGroupPhotoReport && !store.offersGroupPhotoReport(teamID: F.teamB, photoPath: GPE.pathA))
+                // 닫힌 뒤 [사진 바꾸기]를 다시 불러도 요청이 나가지 않는다.
+                store.groupPhoto.draft = GPE.draft()
+                await store.commitGroupPhotoCrop(CGRect(x: 200, y: 0, width: 800, height: 800))
+                #expect(GPE.photoCalls("group-photo-edit-refuse-\(label)") == result.calls, "\(label) — 닫힌 뒤 요청")
+                // 패널을 닫으면 실패 줄이 지워지고, 로그아웃이 문을 다시 연다.
+                store.closeGroupPanel()
+                #expect(store.groupPhotoClosedLine == nil && store.groupPhoto.serverClosed)
+                store.resetGroupState()
+                #expect(!store.groupPhoto.serverClosed)
+            }
         }
         // 옛 그룹 문구가 사진 흐름 어디에도 없다(값 · 소스).
         let old = [WorkTimerStore.groupUnavailableMessage, "이 그룹에서 할 수 있는 권한이 없어요", "잠시 후 다시 해 주세요"]
         for status in [RPCStatus.notEnabled, .unauthorized, .forbidden, .suspended, .rateLimited, .invalidPhoto, .invalid, RPCStatus(rawValue: "weird")] {
             for removing in [false, true] {
                 let text = WorkTimerStore.groupPhotoRefusal(status, reason: nil,
-                                                            failed: removing ? GroupPhotoCopy.removeFailed : GroupPhotoCopy.failed).text
+                                                            failed: removing ? GroupPhotoCopy.removeFailed : GroupPhotoCopy.failed,
+                                                            removing: removing).text
                 #expect(!old.contains(text), "\(status.rawValue)")
             }
         }
@@ -496,18 +520,19 @@ struct GroupPhotoEditTests {
         #expect(store.selectedGroup?.photoPath == nil && store.selectedGroup?.chatUnread == 2)
         #expect(store.groupPhoto.notice == GroupPhotoNotice(text: GroupPhotoCopy.removed, isError: false) && !store.groupPhoto.confirmingRemove)
 
-        let table: [(String, Reply?, String)] = [
-            ("missing", nil, GroupPhotoCopy.removeFailed),
-            ("not-enabled", GPE.status("not_enabled"), GroupPhotoCopy.removeFailed),
-            ("unauthorized", GPE.status("unauthorized"), GroupPhotoCopy.removeFailed),
-            ("invalid", GPE.status("invalid"), GroupPhotoCopy.removeFailed),
-            ("weird", GPE.status("weird"), GroupPhotoCopy.removeFailed),
-            ("network", Reply(status: 500, body: "oops"), GroupPhotoCopy.removeFailed),
-            ("locked", GPE.status("forbidden", reason: "photo_locked"), GroupPhotoCopy.locked),
-            ("role", GPE.status("forbidden", reason: "role"), GroupPhotoCopy.forbiddenRole),
-            ("suspended", GPE.status("suspended"), "이용이 잠시 멈춘 계정이에요"),
+        // 넷째 칸 = 서버가 문을 닫았나(아이폰 1.0.24 지우기: not_enabled · 함수 없음만 입구를 숨긴다).
+        let table: [(String, Reply?, String, Bool)] = [
+            ("missing", nil, GroupPhotoCopy.removeFailed, true),
+            ("not-enabled", GPE.status("not_enabled"), GroupPhotoCopy.removeFailed, true),
+            ("unauthorized", GPE.status("unauthorized"), GroupPhotoCopy.removeFailed, false),
+            ("invalid", GPE.status("invalid"), GroupPhotoCopy.removeFailed, false),
+            ("weird", GPE.status("weird"), GroupPhotoCopy.removeFailed, false),
+            ("network", Reply(status: 500, body: "oops"), GroupPhotoCopy.removeFailed, false),
+            ("locked", GPE.status("forbidden", reason: "photo_locked"), GroupPhotoCopy.locked, false),
+            ("role", GPE.status("forbidden", reason: "role"), GroupPhotoCopy.forbiddenRole, false),
+            ("suspended", GPE.status("suspended"), "이용이 잠시 멈춘 계정이에요", false),
         ]
-        for (label, reply, text) in table {
+        for (label, reply, text, closes) in table {
             let failHost = "group-photo-edit-remove-\(label)"
             let failing = photoStore(failHost) { call, _ in
                 call.rpc == "team_remove_photo" ? (reply ?? GroupStoreStubProtocol.missing("team_remove_photo")) : nil
@@ -517,6 +542,8 @@ struct GroupPhotoEditTests {
             await failing.removeSelectedGroupPhoto()
             #expect(failing.groupPhoto.notice == GroupPhotoNotice(text: text, isError: true), "\(label): \(String(describing: failing.groupPhoto.notice))")
             #expect(failing.groupPhoto.notice?.text != GroupPhotoCopy.failed, "\(label) — 지우기에 '올리지 못했어요'")
+            #expect(failing.groupPhoto.serverClosed == closes, "\(label)")
+            #expect(failing.groupPhotoClosedLine == (closes ? text : nil), "\(label)")
         }
     }
 
@@ -633,6 +660,8 @@ struct GroupPhotoEditTests {
         #expect(GroupPhotoCopy.reportNameItem == "그룹 이름 신고" && GroupPhotoCopy.reportPhotoItem == "그룹 사진 신고")
         #expect(GroupReportCopy.groupRowAction == "이 그룹 신고")
         #expect(MessagePhotoText.preparing == "사진을 준비하는 중…" && GroupPhotoCopy.sliderLabel == "크기")
+        // 덮개 보이스오버 동작 — 아이폰 1.0.24 자르기 화면과 같은 이름(12-07 맞춤).
+        #expect(GroupPhotoCopy.fillAction == "꽉 채우기" && GroupPhotoCopy.fitAction == "전체 보이기")
     }
 
     @Test("작은 칩 · 머리(6-10) — 프로필 '같이 있는 그룹' 사진 주소가 이름과 길이 · 순서가 같다 · 확성기 칩 · 지난 확성기 머리는 team_mine 의 사진")
@@ -696,6 +725,14 @@ struct GroupPhotoEditTests {
                 "사진 칸이 맨 위가 아니다")
         let popup = try #require(V0325TooltipTests.between(screens, "enum GroupReportPickPopup", "struct GroupReportToast"))
         #expect(!popup.replacingOccurrences(of: "NSMenu(", with: "").contains("Menu(") && popup.contains("NSMenu()") && popup.contains("guard !CheckPanelVisibility.isRunningTests else { return }"))
+        // 12-07 아이폰 맞춤 — 사진 칸 · 사진 신고 두 갈래가 같은 문(`groupPhotoDoorOpen`) 하나를 본다(서버가 닫으면 함께 숨는다).
+        #expect(gate.contains("groupPhotoDoorOpen") && !gate.contains("groupGates.teamPhoto"))
+        let selectedPhotoReport = try #require(V0325TooltipTests.between(reports, "var offersSelectedGroupPhotoReport: Bool {", "}"))
+        #expect(photoReport.contains("groupPhotoDoorOpen") && selectedPhotoReport.contains("groupPhotoDoorOpen"))
+        #expect(!reports.contains("groupGates.teamPhoto"))
+        // 덮개 판의 보이스오버 동작 둘.
+        #expect(editor.contains(".accessibilityAction(named: GroupPhotoCopy.fillAction)")
+                && editor.contains(".accessibilityAction(named: GroupPhotoCopy.fitAction)"))
         // 엔타이틀먼트는 그대로(읽기 전용 사용자 선택 파일로 충분 — 6-9) — V0351MASPackagingTests 가 키 집합을 못 박는다.
     }
 
@@ -721,6 +758,15 @@ struct GroupPhotoEditTests {
         let off = try shot("owner-switch-off", boot: GPE.boot(teamPhoto: false), GPE.row(role: "owner", path: GPE.pathA))
         defer { groupScreenStopLoops(off.store) }
         #expect(off.rep.pixelsHigh < owner.rep.pixelsHigh, "스위치가 꺼졌는데 사진 칸이 섰다")
+        // 서버가 이번 로그인에 문을 닫음(not_enabled · 함수 없음 — 아이폰 맞춤): 칸은 숨고 실패 한 줄만.
+        let closed = try shot("owner-server-closed", GPE.row(role: "owner", path: GPE.pathA)) {
+            $0.groupPhoto.serverClosed = true
+            $0.groupPhoto.notice = GroupPhotoNotice(text: GroupPhotoCopy.failed, isError: true)
+        }
+        defer { groupScreenStopLoops(closed.store) }
+        #expect(!closed.store.showsSelectedGroupPhotoSection && closed.store.groupPhotoClosedLine == GroupPhotoCopy.failed)
+        #expect(off.rep.pixelsHigh < closed.rep.pixelsHigh && closed.rep.pixelsHigh < owner.rep.pixelsHigh,
+                "닫힌 칸 자리: off \(off.rep.pixelsHigh) · closed \(closed.rep.pixelsHigh) · owner \(owner.rep.pixelsHigh)")
         for (label, row, tweak) in [
             ("locked", GPE.row(role: "owner", path: GPE.pathA, locked: true), { (_: WorkTimerStore) in }),
             ("hidden", GPE.row(role: "owner", path: nil, hidden: true), { _ in }),
@@ -750,6 +796,12 @@ struct GroupPhotoEditTests {
         store.groupPhoto.draft = GPE.draft(width: 1200, height: 600)
         let with = try #require(CheckRenderSettle.bitmap(Self.panel(store, clip: true).fixedSize(), scale: 2))
         try Self.save(with, "crop-overlay")
+        // 한도(rate_limited)는 덮개 안 한 줄로 남는다(아이폰 맞춤) — 긴 글자가 [취소] [완료] 옆에 서는지 그림으로 남긴다.
+        store.groupPhoto.cropError = GroupPhotoCopy.rateLimited
+        let limited = try #require(CheckRenderSettle.bitmap(Self.panel(store, clip: true).fixedSize(), scale: 2))
+        try Self.save(limited, "crop-rate-limited")
+        #expect(limited.pixelsHigh == without.pixelsHigh, "한도 줄이 패널 높이를 바꿨다")
+        store.groupPhoto.cropError = nil
         #expect(with.pixelsHigh == without.pixelsHigh && with.pixelsWide == without.pixelsWide, "덮개가 패널 높이를 바꿨다")
 
         // 덮개만 따로(크기를 정해) — 창 가운데는 그림 그대로(밝은 빨강), 창 밖 그림은 어둡게.

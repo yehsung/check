@@ -335,6 +335,17 @@ struct GroupPhotoCropOverlay: View {
         .accessibilityElement()
         .accessibilityLabel(GroupPhotoCopy.cropTitle)
         .accessibilityHint(GroupPhotoCopy.cropGuide)
+        // 아이폰 1.0.24 와 같은 이름의 동작 둘(12-07 맞춤). 크기 조절은 밀대('크기')가 맡는다.
+        .accessibilityAction(named: GroupPhotoCopy.fillAction) {
+            var next = crop ?? current
+            next.set(scale: next.fillScale, offset: .zero)
+            crop = next
+        }
+        .accessibilityAction(named: GroupPhotoCopy.fitAction) {
+            var next = crop ?? current
+            next.set(scale: next.fitScale, offset: .zero)
+            crop = next
+        }
     }
 
     private func slider(_ current: GroupPhotoCrop) -> some View {

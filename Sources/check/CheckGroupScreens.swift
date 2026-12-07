@@ -1190,7 +1190,15 @@ private struct GroupSettingsContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             // 그룹 사진(0.4.4) — 맨 위. 그룹장 · 부그룹장(소마도 같다 — #d_juIw4xHqPWH9)이고 사진 문이 열렸을 때만.
-            if store.showsSelectedGroupPhotoSection { GroupPhotoSection(store: store) }
+            if store.showsSelectedGroupPhotoSection {
+                GroupPhotoSection(store: store)
+            } else if let closed = store.groupPhotoClosedLine {
+                // 서버가 사진 쓰기를 닫았다고 답한 뒤(아이폰 1.0.24 와 같은 반응) — 칸은 숨고 실패 한 줄만 남는다.
+                Text(closed)
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             mySettings
             inviteSection
             if store.canManageSelectedGroupRequests { requestsSection }

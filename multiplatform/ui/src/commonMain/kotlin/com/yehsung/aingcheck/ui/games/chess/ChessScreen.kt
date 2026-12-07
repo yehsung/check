@@ -149,6 +149,12 @@ class ChessScreenState {
     /** 판에서 말을 끌어 둘 수 있는가(탭은 언제나 된다). 부르는 쪽([ChessScreen] 의 인자)이 켠다 — Windows 는 끈 채다. */
     var boardDragEnabled: Boolean = false
 
+    /**
+     * 〔판 13 · 얼굴 규칙 다듬기〕 로봇 그림을 '내 캐릭터'로 읽지 않는다 — 로봇 입구는 그림을 읽지 않고(줄 제목이 '로봇과 두기'), 색 고르기 카드는 '상대 캐릭터'.
+     * 아이폰 1.0.24 검토 권장-1 과 같은 말. 부르는 쪽([ChessScreen] 의 인자)이 켠다 — Windows 는 기능 동결이라 끈 채(지금 그대로)다.
+     */
+    var robotPortraitReading: Boolean = false
+
     /** 마지막으로 끌어 놓은 수. 그 수가 판에 닿으면 말은 이미 도착 칸에 있으므로 미끄러지지 않는다(Swift `takePendingDrop` 의 화면 몫 — 애니메이션 주인이 화면에 있어서 여기서 잰다). */
     var droppedMove: ChessPendingDrop? = null
 
@@ -249,8 +255,11 @@ fun ChessScreen(
     onTabBarHidden: (Boolean) -> Unit = {},
     /** 판에서 말을 끌어 두기(안드로이드 조립이 켠다). 기본은 탭만이다. */
     boardDragEnabled: Boolean = false,
+    /** 로봇 그림 읽는 말 고침([ChessScreenState.robotPortraitReading] — 안드로이드 조립이 켠다). */
+    robotPortraitReading: Boolean = false,
 ) {
     state.boardDragEnabled = boardDragEnabled
+    state.robotPortraitReading = robotPortraitReading
     val colors = AingTheme.colors
     DisposableEffect(games) {
         // 같은 목적지가 겹쳐 쌓여도 마지막 하나가 내려갈 때만 창을 내린다(오목과 같은 셈 — BoardScreenPresence).
@@ -428,7 +437,7 @@ internal fun ChessLobby(games: GamesStore, chess: ChessStore, roster: GamesLobby
         com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(games.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.chess, messages = games.context.messagesSafety)
         Spacer(Modifier.height(AingDimens.rowSpacing))
         // 로봇과 두기 — 사람 목록 바로 위. 판돈도 순위도 없고 로그인을 보지 않는다.
-        ChessRobotEntry(chess, onOpen = { state.robotScreenOpen = true })
+        ChessRobotEntry(chess, onOpen = { state.robotScreenOpen = true }, portraitSilent = state.robotPortraitReading)
         ChessOpponents(games, chess, roster, onChallenge = { state.stakeTarget = it })
         // 관전("지금 대결 중" 목록 + 관전 판)과 순위는 제자리 절이다.
         ChessWatchSection(chess, state, viewportHeight, columnWidth)

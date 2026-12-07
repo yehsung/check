@@ -61,6 +61,7 @@ sealed interface PortraitBadge {
  * - [ringGap]: 링과 그림 사이 틈 색 = 초상이 놓인 면(카드 위면 surface, 바탕 위면 background). null 이면 surface.
  * - [framed]: false 면 원·받침·링 없이 그림만(무대의 큰 전신).
  * - [subject]: 읽는 말의 주어. 내 자리는 기본 '내 캐릭터', 남 자리는 '상대 캐릭터' · '선수 캐릭터'(남을 '내 캐릭터'로 읽지 않는다).
+ *   null 이면 읽지 않는 꾸밈 그림이다(Swift `.accessibilityHidden(true)` — 줄 제목이 이미 무엇인지 말하는 로봇 입구 등).
  */
 @Composable
 fun CharacterPortrait(
@@ -71,11 +72,11 @@ fun CharacterPortrait(
     badge: PortraitBadge = PortraitBadge.None,
     ringGap: Color? = null,
     framed: Boolean = true,
-    subject: String = PortraitSubject.MINE,
+    subject: String? = PortraitSubject.MINE,
 ) {
     val colors = AingTheme.colors
     val gapColor = ringGap ?: colors.surface
-    Box(modifier.size(size).semantics { contentDescription = portraitDescription(mood, subject) }) {
+    Box(modifier.size(size).then(if (subject != null) Modifier.semantics { contentDescription = portraitDescription(mood, subject) } else Modifier)) {
         Canvas(Modifier.size(size)) {
             if (framed) drawFramedPortrait(art, mood, colors, gapColor) else drawArt(art, Offset.Zero, this.size)
         }

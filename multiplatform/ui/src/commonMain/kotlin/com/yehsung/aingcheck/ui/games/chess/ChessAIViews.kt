@@ -200,14 +200,16 @@ data class ChessRobotChrome(
  *   있으면 입구는 그 판을 다시 연다(색 고르기를 건너뛴다 — 화면이 단계를 고른다).
  */
 @Composable
-internal fun ChessRobotEntry(chess: ChessStore, onOpen: () -> Unit) {
+internal fun ChessRobotEntry(chess: ChessStore, onOpen: () -> Unit, portraitSilent: Boolean = false) {
     val colors = AingTheme.colors
     val chrome = ChessRobotChrome.of(chess)
     val opens = chrome.canStart || chess.isAIMatch
     // Swift `.accessibilityHint(robotNoRecord)` — 기록이 남지 않는 연습이라는 사실을 누름 이름표로.
     BoardGroup(Modifier.testTag(ChessScreenTags.robotEntry).let { if (opens) it.clickable(onClickLabel = ChessPhoneText.robotNoRecord, onClick = onOpen) else it }.semantics(mergeDescendants = true) {}) {
         BoardRow(minHeight = AingDimens.rowHeightTwoLine) {
-            BoardPortrait(ChessUser.chessAI.characterID, CharacterMood.Plain, 36.dp, stoneIsBlack = null, modifier = Modifier.alpha(if (opens) 1f else 0.5f))
+            // 〔판 13 · 얼굴 규칙 다듬기〕 줄 제목이 이미 '로봇과 두기' — 그림은 읽지 않는다('내 캐릭터, 로봇과 두기'로 읽히던 것).
+            BoardPortrait(ChessUser.chessAI.characterID, CharacterMood.Plain, 36.dp, stoneIsBlack = null, modifier = Modifier.alpha(if (opens) 1f else 0.5f),
+                subject = if (portraitSilent) null else PortraitSubject.MINE)
             Column(Modifier.weight(1f)) {
                 Text(ChessPhoneText.robotButton, style = BoardText.rowTitle(), color = if (opens) colors.label else colors.label2)
                 Text(chrome.blockReason ?: ChessPhoneText.robotButtonHelp, style = BoardText.rowSubtitle(), color = colors.label2)
@@ -232,20 +234,22 @@ internal fun BoxScope.ChessRobotScreen(chess: ChessStore, state: ChessScreenStat
             androidx.compose.foundation.layout.Spacer(Modifier.size(AingDimens.minimumTarget))
         }
         when (chrome.stage) {
-            ChessRobotChrome.Stage.colorPick -> RobotColorPick(chess, chrome)
+            ChessRobotChrome.Stage.colorPick -> RobotColorPick(chess, chrome, robotIsOpponent = state.robotPortraitReading)
             ChessRobotChrome.Stage.playing, ChessRobotChrome.Stage.result -> RobotMatch(chess, chrome, state, me)
         }
     }
 }
 
 @Composable
-private fun RobotColorPick(chess: ChessStore, chrome: ChessRobotChrome) {
+private fun RobotColorPick(chess: ChessStore, chrome: ChessRobotChrome, robotIsOpponent: Boolean = false) {
     val colors = AingTheme.colors
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space2, bottom = AingDimens.space4),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
         BoardGroup {
             BoardRow(minHeight = AingDimens.rowHeightTwoLine) {
-                BoardPortrait(ChessUser.chessAI.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = null)
+                // 〔판 13 · 얼굴 규칙 다듬기〕 이 그림은 나와 둘 로봇 — '상대 캐릭터'로 읽는다.
+                BoardPortrait(ChessUser.chessAI.characterID, CharacterMood.Plain, 44.dp, stoneIsBlack = null,
+                    subject = if (robotIsOpponent) PortraitSubject.OPPONENT else PortraitSubject.MINE)
                 Column(Modifier.weight(1f)) {
                     Text(ChessPhoneText.robotPromptTitle, style = BoardText.rowTitle(), color = colors.label)
                     Text(ChessPhoneText.robotPromptCaption, style = BoardText.rowSubtitle(), color = colors.label2)

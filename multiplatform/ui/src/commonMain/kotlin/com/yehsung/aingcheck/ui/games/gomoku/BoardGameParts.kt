@@ -403,7 +403,7 @@ fun BoardChip(text: String, accent: Boolean = false) {
  * 판·탁자 위 선수 그림(나·남 모두 — 오목·체스·리버시·알까기·마작·큐브·체스 로봇). 캐릭터 초상 + 돌 배지(Swift `CharacterPortrait(id:mood:size:badge: .stone)`).
  * [stoneIsBlack] 이 null 이면 배지 없음(색을 모른다).
  * - 남 자리는 [userID] 를 준다 — 캐릭터는 [boardSeatCharacter](표 → 줄 값 → 아잉). 나는 주지 않는다(착용값 그대로, 그릴 수 없으면 아잉).
- * - [subject]: 읽는 말의 주어(남 자리는 [PortraitSubject.OPPONENT] · [PortraitSubject.PLAYER]).
+ * - [subject]: 읽는 말의 주어(남 자리는 [PortraitSubject.OPPONENT] · [PortraitSubject.PLAYER]). null = 읽지 않는 꾸밈 그림(로봇 입구).
  */
 @Composable
 fun BoardPortrait(
@@ -413,7 +413,7 @@ fun BoardPortrait(
     stoneIsBlack: Boolean?,
     modifier: Modifier = Modifier,
     userID: String? = null,
-    subject: String = PortraitSubject.MINE,
+    subject: String? = PortraitSubject.MINE,
 ) {
     val id = boardSeatCharacter(LocalAppUserCharacters.current, userID, characterID)
     val art = LocalBoardGameArt.current.portrait(id, mood.expression)

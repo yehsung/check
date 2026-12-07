@@ -58,7 +58,8 @@ internal fun ReversiAIEntryCard(reversi: ReversiStore, onPlay: () -> Unit) {
             .testTag(ReversiScreenTags.aiEntry),
     ) {
         BoardRow(minHeight = AingDimens.rowHeightTwoLine) {
-            BoardPortrait(ReversiUser.reversiAI.characterID, CharacterMood.Plain, 36.dp, stoneIsBlack = null, modifier = Modifier.alpha(if (entry.canStart) 1f else 0.5f))
+            // 〔판 13 · 얼굴 규칙 다듬기〕 줄 제목이 이미 '로봇과 연습하기' — 그림은 읽지 않는다(아이폰 GamesReversiAI 입구와 같은 말 · 이 카드는 폰에만 있다).
+            BoardPortrait(ReversiUser.reversiAI.characterID, CharacterMood.Plain, 36.dp, stoneIsBlack = null, modifier = Modifier.alpha(if (entry.canStart) 1f else 0.5f), subject = null)
             Column(Modifier.weight(1f)) {
                 Text(ReversiPhoneText.aiButton, style = BoardText.rowTitle(), color = if (entry.canStart) colors.label else colors.label2)
                 Text(entry.caption, style = BoardText.rowSubtitle(), color = colors.label2)

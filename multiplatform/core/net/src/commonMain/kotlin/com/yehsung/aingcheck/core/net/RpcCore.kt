@@ -20,11 +20,9 @@ import com.yehsung.aingcheck.core.wire.models.DisplayNameChangeResponse
 import com.yehsung.aingcheck.core.wire.models.DisplayNameChangedAtRow
 import com.yehsung.aingcheck.core.wire.models.FeedbackKind
 import com.yehsung.aingcheck.core.wire.models.FeedbackListRequest
-import com.yehsung.aingcheck.core.wire.models.FeedbackReplyRequest
 import com.yehsung.aingcheck.core.wire.models.FeedbackReport
 import com.yehsung.aingcheck.core.wire.models.FeedbackReportRow
 import com.yehsung.aingcheck.core.wire.models.FeedbackStatus
-import com.yehsung.aingcheck.core.wire.models.FeedbackStatusRequest
 import com.yehsung.aingcheck.core.wire.models.FeedbackSubmitRequest
 import com.yehsung.aingcheck.core.wire.models.InviteCodeRequest
 import com.yehsung.aingcheck.core.wire.models.InviteCodeRow
@@ -820,26 +818,11 @@ suspend fun SupabaseWorkService.fetchFeedbackList(accessToken: String, status: F
     }
 }
 
-/** INV-SupabaseWorkService-f7a44e64 이식: 상태 바꾸기(답장과 별개의 왕복 — 답장은 [replyFeedback]). */
-suspend fun SupabaseWorkService.setFeedbackStatus(accessToken: String, id: String, status: FeedbackStatus, note: String?) {
-    sendNoBody(
-        "/rest/v1/rpc/set_feedback_status", "POST", emptyList(),
-        encode(FeedbackStatusRequest.serializer(), FeedbackStatusRequest(id, status.rawValue, note)), accessToken, null,
-    )
-}
-
-/** 답장 — 응답 시각을 못 읽으면 지금. */
-suspend fun SupabaseWorkService.replyFeedback(accessToken: String, id: String, note: String): SwiftDate {
-    val data = send("/rest/v1/rpc/reply_feedback", "POST", emptyList(), encode(FeedbackReplyRequest.serializer(), FeedbackReplyRequest(id, note)), accessToken, null)
-    return swiftTry { decode(String.serializer(), data) }?.let(::parseDate) ?: clock()
-}
+// 〔판 14 · B18 · #d_xhSLyCa56MZr〕 옛 운영자 제보 처리 호출(상태 바꾸기 set_feedback_status · 답장 reply_feedback · 미처리 수 feedback_open_count)은
+// 앱에서 걷었다 — 운영자는 웹 관리 화면에서 처리한다. 안드로이드에는 그 화면이 처음부터 없어 부르는 곳이 없었다.
+// 서버 함수는 닫지 않는다(다른 함수가 쓰는 도우미 · 웹 관리가 쓴다). 사용자 쪽 제보 목록 · 답장 알림 시각은 그대로.
 
 suspend fun SupabaseWorkService.fetchFeedbackReplyLatest(accessToken: String): SwiftDate? {
     val data = send("/rest/v1/rpc/feedback_reply_latest", "POST", emptyList(), empty(), accessToken, null)
     return swiftTry { decode(String.serializer(), data) }?.let(::parseDate)
-}
-
-suspend fun SupabaseWorkService.fetchFeedbackOpenCount(accessToken: String): Long {
-    val data = send("/rest/v1/rpc/feedback_open_count", "POST", emptyList(), empty(), accessToken, null)
-    return swiftTry { decode(Long.serializer(), data) } ?: 0
 }

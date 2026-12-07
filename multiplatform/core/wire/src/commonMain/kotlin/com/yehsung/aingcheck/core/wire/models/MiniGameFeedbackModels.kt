@@ -300,19 +300,6 @@ data class FeedbackListRequest(
     @SerialName("p_limit") val pLimit: Long,
 )
 
-@Serializable
-data class FeedbackStatusRequest(
-    @SerialName("p_id") val pId: String,
-    @SerialName("p_status") val pStatus: String,
-    @SerialName("p_note") val pNote: String? = null,
-)
-
-@Serializable
-data class FeedbackReplyRequest(
-    @SerialName("p_id") val pId: String,
-    @SerialName("p_note") val pNote: String,
-)
-
 /** Swift `FeedbackReportRow`: Decodable, Equatable. */
 @Serializable
 data class FeedbackReportRow(

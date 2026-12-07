@@ -49,6 +49,7 @@ import com.yehsung.aingcheck.core.stores.messages.MessagesReachRules
 import com.yehsung.aingcheck.core.stores.messages.MessagesReachText
 import com.yehsung.aingcheck.core.stores.messages.MessagesSendBlock
 import com.yehsung.aingcheck.testkit.dump.GoldenAndroidAhead
+import com.yehsung.aingcheck.testkit.dump.GoldenAndroidRetired
 import com.yehsung.aingcheck.testkit.dump.GoldenDump
 import com.yehsung.aingcheck.testkit.dump.GoldenScrub
 import kotlinx.serialization.SerializationException
@@ -312,11 +313,7 @@ class WireRequestsGoldenTest {
         "submitFeedback" to { s -> s.submitFeedback(t, FeedbackKind.bug, "버튼이 안 눌려요", "1.0.14", "17.6") },
         "fetchFeedbackList" to { s -> s.fetchFeedbackList(t, null, 50) },
         "fetchFeedbackList(status)" to { s -> s.fetchFeedbackList(t, FeedbackStatus.InProgress, 20) },
-        "setFeedbackStatus" to { s -> s.setFeedbackStatus(t, "fb-1", FeedbackStatus.Held, null) },
-        "setFeedbackStatus(note)" to { s -> s.setFeedbackStatus(t, "fb-1", FeedbackStatus.Done, "고쳤어요") },
-        "replyFeedback" to { s -> nowMarked(s.replyFeedback(t, "fb-1", "답장")) },
         "fetchFeedbackReplyLatest" to { s -> s.fetchFeedbackReplyLatest(t) },
-        "fetchFeedbackOpenCount" to { s -> s.fetchFeedbackOpenCount(t) },
         // ---- 차단 · 신고 ----
         "blockUser" to { s -> s.blockUser(t, p) },
         "unblockUser" to { s -> s.unblockUser(t, p) },
@@ -563,11 +560,8 @@ class WireRequestsGoldenTest {
         "appCurrentNotice#error" to { s -> s.appCurrentNotice() },
         "submitFeedback#data" to { s -> s.submitFeedback(t, FeedbackKind.request, "기능 요청", "1.0.14", "17.6") },
         "fetchFeedbackList#data" to { s -> s.fetchFeedbackList(t, null, 50) },
-        "replyFeedback#data" to { s -> nowMarked(s.replyFeedback(t, "fb-1", "답장")) },
-        "replyFeedback#garbage" to { s -> nowMarked(s.replyFeedback(t, "fb-1", "답장")) },
         "signOut#serverError" to { s -> s.signOut(t) },
         "fetchFeedbackReplyLatest#data" to { s -> s.fetchFeedbackReplyLatest(t) },
-        "fetchFeedbackOpenCount#data" to { s -> s.fetchFeedbackOpenCount(t) },
         "fetchBlocks#data" to { s -> s.fetchBlocks(t) },
         "fetchAppUserCharacters#data" to { s -> s.fetchAppUserCharacters(t) },
         "fetchAppUserCharacters#missing" to { s -> s.fetchAppUserCharacters(t) },
@@ -896,6 +890,7 @@ class WireRequestsGoldenTest {
         val golden = Golden.load("wire/requests")
         val problems = mutableListOf<String>()
         val missing = mutableListOf<String>()
+        val retired = mutableListOf<String>()
         // 결과는 **모든** case 를 대조한다(빠지는 case 0). spec.resultOtherLanes 는 결과 타입이 rules·stores 에 있는 case 의 이름표다 —
         // 그 집합이 이 시험의 rules 합성(rulesComposed)과 정확히 같아야 한다(새 case 가 그 이름표로 오면 합성을 더할 때까지 빨강).
         val otherLaneResults = golden.spec.obj("resultOtherLanes").keys
@@ -906,7 +901,7 @@ class WireRequestsGoldenTest {
             val id = c.string("id")
             val call = registry[id]
             if (call == null) {
-                missing += id
+                if (GoldenAndroidRetired.covers(id)) retired += id else missing += id
                 continue
             }
             val script = c.array("responses").map { (it as JsonObject).int("status") to it.string("body") }
@@ -938,13 +933,17 @@ class WireRequestsGoldenTest {
         val excluded = golden.spec.obj("excluded")
         val wronglyPorted = registry.keys.map { it.substringBefore('(').substringBefore('#') }.filter { it in excluded.keys }
         println(
-            "AINGCHECK-G5 cases=${golden.cases.size} ported=${golden.cases.size - missing.size} 미이식=${missing.size} excluded=${excluded.size} " +
+            "AINGCHECK-G5 cases=${golden.cases.size} ported=${golden.cases.size - missing.size} 미이식=${missing.size} 걷음=${retired.size} excluded=${excluded.size} " +
                 "results=$comparedResults otherLaneCompared=$comparedOtherLane skipped=${skippedResults.size} text=RulesWireTextRules problems=${problems.size}",
         )
         assertEquals(otherLaneResults, rulesComposed.keys, "spec.resultOtherLanes 와 rules 합성 case 가 다르다")
         assertEquals(otherLaneResults.size, comparedOtherLane, "resultOtherLanes case 가 결과 대조에서 빠졌다")
         assertTrue(skippedResults.isEmpty(), "결과 칸이 없어 대조하지 못한 case: $skippedResults")
-        assertEquals(golden.cases.size, comparedResults + missing.size, "결과를 대조하지 않은 case 가 있다")
+        assertEquals(golden.cases.size, comparedResults + missing.size + retired.size, "결과를 대조하지 않은 case 가 있다")
+        // 〔판 14 · B18〕 걷은 이름이 골든에서 사라졌으면(맥이 같은 함수를 걷고 골든을 다시 뽑음) 목록을 걷을 때다 — 남겨 두면 다음에 걷는 이름을 가린다.
+        val retiredStale = GoldenAndroidRetired.names - retired.map(GoldenAndroidRetired::base).toSet()
+        assertTrue(retiredStale.isEmpty(), "골든에 없는 걷은 이름 — GoldenAndroidRetired 에서 빼라: $retiredStale")
+        assertTrue(registry.keys.none(GoldenAndroidRetired::covers), "걷은 이름이 레지스트리에 다시 있다: ${registry.keys.filter(GoldenAndroidRetired::covers)}")
         assertTrue(comparedResults >= 214, "결과를 대조한 case 가 적다($comparedResults)")
         assertTrue(missing.isEmpty(), "미이식 ${missing.size}: $missing")
         assertTrue(extra.isEmpty(), "골든에 없는 Kotlin id(오타?): $extra")

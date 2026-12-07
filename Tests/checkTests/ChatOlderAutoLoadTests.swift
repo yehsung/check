@@ -473,3 +473,113 @@ struct ChatOlderAutoLoadGroupRoomTests {
         #expect(store.groupChat.olderCursor == nil)
     }
 }
+
+// MARK: - 0.4.5 그룹 대화방 '새 글 N개 ↓' (대표 12-06 "단톡 읽다가 새 글 올라올때 맨밑으로 스크롤 강제로 안 내려가게 해주세요")
+
+@MainActor
+private final class FollowBox {
+    var last: MessageScrollFollow?
+}
+
+/// 대화방 첫 쪽(다시 읽기마다 지금까지 온 글 전부 — 지난 쪽 커서는 없다: 맨 위에 닿아도 지난 글 받기가 섞이지 않게).
+private final class RoomFeed: @unchecked Sendable {
+    var items: [String] = roomItems(301...330)
+}
+
+@MainActor
+@Suite("그룹 대화방 — 새 글 따라가기 · '새 글 N개 ↓'", .serialized)
+struct GroupChatFollowViewTests {
+    private func open(_ host: String, feed: RoomFeed, box: FollowBox) async throws -> (WorkTimerStore, HiddenHost) {
+        let store = groupScreenStore(host, bootstrap: F.bootstrap(teamChat: true)) { call, _ in
+            switch call.rpc {
+            case "team_chat_page": return GReply(body: G2.page(feed.items))
+            case "team_chat_mark_read": return GReply(body: #"{"status":"ok"}"#)
+            default: return nil
+            }
+        }
+        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "owner")]))
+        store.openGroupChat()
+        for _ in 0..<300 where !store.groupChat.loaded {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let view = GroupChatContent(store: store, onFollowChange: { box.last = $0 })
+            .frame(width: 360, height: GroupChatLayout.listHeight(extraChromeHeight: 0) + GroupChatLayout.composerHeight
+                   + GroupChatLayout.spacing)
+        let screen = HiddenHost(AnyView(view), width: 360, height: 640)
+        return (store, screen)
+    }
+
+    /// 새 글을 서버에 붙이고 다시 읽는다(실시간 신호 뒤 다시 읽기와 같은 문).
+    private func deliver(_ store: WorkTimerStore, _ screen: HiddenHost, feed: RoomFeed, _ rows: [String]) async {
+        feed.items.append(contentsOf: rows)
+        let before = store.groupChat.messages.count
+        await store.loadGroupChat()
+        for _ in 0..<100 where store.groupChat.messages.count < before + rows.count {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        screen.settle(0.3)
+    }
+
+    private func other(_ id: Int) -> String {
+        G2.message(id, from: F.minji, name: "민지", body: "\(id) 번째 새 글이에요", at: "2026-11-26T03:10:00+00:00")
+    }
+
+    private func mine(_ id: Int) -> String {
+        G2.message(id, from: F.me, name: "나", body: "\(id) 내가 보낸 글", at: "2026-11-26T03:10:00+00:00")
+    }
+
+    @Test("맨 밑이면 따라간다 · 올려 읽는 중이면 자리 그대로 + 개수 · 내 글이 섞이면 맨 밑 · 단추 · 방을 비우면 처음으로")
+    func followsAndCounts() async throws {
+        let host = "follow-room"
+        let feed = RoomFeed()
+        let box = FollowBox()
+        let (store, screen) = try await open(host, feed: feed, box: box)
+        defer { groupScreenStopLoops(store); screen.close() }
+        let scrollView = try #require(screen.scrollView(), "대화방에 스크롤 뷰가 없다")
+        #expect(distanceFromBottom(scrollView) <= MessageScrollFollow.nearBottomThreshold, "처음 열었는데 맨 밑이 아니다")
+
+        // ① 맨 밑에서 보는 중 → 남의 새 글 둘이 한꺼번에 와도 따라간다(안드로이드 옛 판정이 놓친 경우).
+        await deliver(store, screen, feed: feed, [other(331), other(332)])
+        #expect(distanceFromBottom(scrollView) <= MessageScrollFollow.nearBottomThreshold,
+                "맨 밑에서 보던 방이 새 글을 안 따라갔다(\(distanceFromBottom(scrollView))pt)")
+        #expect(box.last?.showsNewMessageButton != true)
+
+        // ② 가운데로 올려 읽는 중(맨 위에 닿지 않게) → 남의 글 둘: 끌려 내려가지 않고 읽던 자리가 그대로 · 단추 '2개'.
+        scroll(scrollView, fromTop: 200)
+        screen.settle(0.2)
+        let readingAt = offsetFromTop(scrollView)
+        #expect(box.last?.isNearBottom == false, "올려 읽는 중을 못 들었다")
+        await deliver(store, screen, feed: feed, [other(333), other(334)])
+        #expect(distanceFromBottom(scrollView) > MessageScrollFollow.nearBottomThreshold, "올려 읽는 사람을 맨 밑으로 끌어내렸다")
+        #expect(abs(offsetFromTop(scrollView) - readingAt) <= 4,
+                "읽던 글이 밀렸다(맨 위에서 \(readingAt) → \(offsetFromTop(scrollView))pt)")
+        #expect(box.last?.showsNewMessageButton == true)
+        #expect(box.last?.unseenCount == 2, "단추 개수 \(box.last?.unseenCount ?? -1) — 붙은 남의 글은 2")
+        // 한 묶음 더(하나) → 3.
+        await deliver(store, screen, feed: feed, [other(335)])
+        #expect(box.last?.unseenCount == 3)
+
+        // ③ 올려 둔 채 내가 보낸 글과 남의 글이 한 번에 붙는다(내 글이 마지막이 아니다) → 맨 밑 · 0.
+        await deliver(store, screen, feed: feed, [mine(336), other(337)])
+        #expect(distanceFromBottom(scrollView) <= MessageScrollFollow.nearBottomThreshold, "내 글이 섞였는데 안 따라갔다")
+        #expect(box.last?.showsNewMessageButton == false && box.last?.unseenCount == 0)
+
+        // ④ 다시 올리고 하나 → 스스로 맨 밑에 닿으면 단추가 사라진다.
+        scroll(scrollView, fromTop: 200)
+        screen.settle(0.2)
+        await deliver(store, screen, feed: feed, [other(338)])
+        #expect(box.last?.unseenCount == 1)
+        scrollToBottom(scrollView)
+        screen.settle(0.2)
+        #expect(box.last?.showsNewMessageButton == false && box.last?.unseenCount == 0)
+
+        // ⑤ 올려 둔 채 단추가 선 상태에서 방을 비우면(closeRoom) 단추 · 개수가 처음으로.
+        scroll(scrollView, fromTop: 200)
+        screen.settle(0.2)
+        await deliver(store, screen, feed: feed, [other(339)])
+        #expect(box.last?.showsNewMessageButton == true)
+        store.groupChat.closeRoom()
+        screen.settle(0.2)
+        #expect(box.last?.showsNewMessageButton == false && box.last?.unseenCount == 0)
+    }
+}

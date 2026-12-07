@@ -715,7 +715,7 @@ struct MessageConversationView: View {
     /// 맨 아래로 보낼 앵커. 마지막 말풍선 id 를 쓰지 않는 이유는 그 뒤의 아래 여백까지 보이게 하기 위해서다.
     private static let bottomAnchorID = "message-thread-bottom"
 
-    /// 바닥 따라가기 / "새 메시지 ↓" 판정(v0.3.31 M4). 규칙은 `MessageScrollFollow` 한 곳이다.
+    /// 바닥 따라가기 / "새 글 N개 ↓" 판정(v0.3.31 M4 · 0.4.5 개수). 규칙은 `MessageScrollFollow` 한 곳이다.
     @State private var follow = MessageScrollFollow()
     /// 스크롤 틀의 높이(pt)와 내용 전체의 틀(스크롤 좌표계 기준 — minY 가 곧 −스크롤 위치).
     @State private var viewportHeight: CGFloat = 0
@@ -761,7 +761,7 @@ struct MessageConversationView: View {
                 // 위로 올려 두고 읽는 중에 새 말이 오면 끌어내리지 않고 이 버튼만 띄운다(v0.3.31 M4).
                 .overlay(alignment: .bottom) {
                     if follow.showsNewMessageButton {
-                        MessageNewMessageJumpButton {
+                        MessageNewMessageJumpButton(count: follow.unseenCount) {
                             follow.jumpedToBottom()
                             scrollToBottom(proxy, animated: true)
                         }
@@ -777,12 +777,14 @@ struct MessageConversationView: View {
                     follow.jumpedToBottom()
                     scrollToBottom(proxy, animated: false)
                 }
-                .onChange(of: lastMessageID) { _, _ in
+                .onChange(of: lastMessageID) { oldID, _ in
                     // ★ **애니메이션 없이** 보낸다(v0.3.31 M4). 새 줄이 붙는 바로 그 갱신 안의 애니메이션 스크롤은 도착을 확인할 길이 없었다 —
                     //   화면 밖 호스팅 측정(V0331MessageArrivalViewTests ④)에서 애니메이션 갈래는 위로 올려 둔 대화를 제자리에 두었고, 즉시 갈래는
                     //   바닥에 닿았다(화면 밖이라 애니메이션이 안 도는 것인지 목표가 새 줄 배치 전 높이로 잡힌 것인지는 가르지 못했다).
-                    //   요구가 "바로 뜨게"라, 검증되는 쪽을 쓴다. [새 메시지 ↓] 버튼은 새 줄과 같은 갱신이 아니라 애니메이션을 남겼다.
-                    if follow.lastMessageChanged(isMine: lastMessageIsMine) {
+                    //   요구가 "바로 뜨게"라, 검증되는 쪽을 쓴다. [새 글 N개 ↓] 버튼은 새 줄과 같은 갱신이 아니라 애니메이션을 남겼다.
+                    //   새로 붙은 줄(직전 마지막 줄 뒤)을 통째로 본다 — 하나라도 내 것이면 따라가고, 못 따라가면 남의 글 수를 단추에 더한다(0.4.5).
+                    let arrival = MessageScrollFollow.arrival(lines, after: oldID)
+                    if follow.lastMessageChanged(isMine: arrival.anyMine || lastMessageIsMine, arrived: arrival.count) {
                         scrollToBottom(proxy, animated: false)
                     }
                 }
@@ -1068,7 +1070,7 @@ struct ChatOlderFitProbe: Equatable {
 ///
 /// 사용자 요구: "실제 메신저앱처럼 메시지마다 바로 대화창에 뜨게". 메신저의 두 감각을 그대로 옮긴다:
 ///  · 바닥 근처(`nearBottomThreshold` 안)에서 보고 있으면 새 말이 오는 대로 따라 내려간다.
-///  · 위로 올려 옛 말을 읽는 중이면 **끌어내리지 않는다** — 대신 "새 메시지 ↓" 버튼을 띄우고, 누르거나 스스로 바닥에 닿으면 사라진다.
+///  · 위로 올려 옛 말을 읽는 중이면 **끌어내리지 않는다** — 대신 "새 글 N개 ↓" 버튼을 띄우고, 누르거나 스스로 바닥에 닿으면 사라진다.
 ///  · 내가 보낸 말은 어디서 보냈든 따라간다(방금 친 말이 화면 밖에 붙으면 전송이 실패한 것처럼 보인다).
 ///
 /// ★ **내용이 자라서 멀어진 것은 "위로 올렸다"가 아니다.** 바닥에서 보던 중에 새 말이 붙으면 그 말의 높이만큼 바닥이 멀어진 측정이
@@ -1080,52 +1082,107 @@ struct MessageScrollFollow: Equatable, Sendable {
     /// 스크롤 좌표계 이름(측정 전용).
     static let coordinateSpaceName = "message-conversation-scroll"
 
+    // 〔0.4.5 · 안드로이드 판 13 85ba2c81 · 아이폰 1.0.24 `MessagesScrollFollow` 와 같은 글자 — 대표 12-06
+    //   "단톡 읽다가 새 글 올라올때 맨밑으로 스크롤 강제로 안 내려가게 해주세요"〕 1:1 과 그룹 대화방이 같이 쓴다.
+    /// 단추 글. 0 = 개수 모름.
+    static func newMessageButtonTitle(_ count: Int) -> String {
+        count <= 0 ? "새 글 ↓" : "새 글 \(countText(count))개 ↓"
+    }
+
+    /// 보이스오버가 읽는 단추 이름.
+    static func newMessageButtonAccessibility(_ count: Int) -> String {
+        count <= 0 ? "새 글로 이동" : "새 글 \(countText(count))개로 이동"
+    }
+
+    static func countText(_ count: Int) -> String { count >= 100 ? "99+" : "\(count)" }
+
     private(set) var isNearBottom = true
     private(set) var showsNewMessageButton = false
+    /// 단추가 선 뒤 새로 붙은 **남의** 글 수(단추 글의 N). 바닥에 닿거나 단추를 누르면 0.
+    private(set) var unseenCount = 0
     /// 마지막 측정의 내용 높이(내용이 자랐는지 가르는 기준). nil = 아직 못 쟀다.
     private var lastContentHeight: CGFloat?
+    /// 마지막 측정의 보이는 틀 높이 — 틀이 줄어 바닥이 멀어진 것도 "올림"이 아니다(그룹 대화방은 결과 줄 · 바깥 꾸밈으로 틀이 바뀐다).
+    private var lastViewportHeight: CGFloat?
 
     /// 스크롤 위치·틀·내용이 새로 측정됐다. `contentMaxY` 는 스크롤 좌표계에서 내용 바닥의 y(= 내용 높이 − 스크롤 위치).
     mutating func measured(contentHeight: CGFloat, viewportHeight: CGFloat, contentMaxY: CGFloat) {
         guard viewportHeight > 0, contentHeight > 0 else { return }
         let distance = contentMaxY - viewportHeight
         let grew = lastContentHeight.map { abs($0 - contentHeight) > 0.5 } ?? true
+        let viewportChanged = lastViewportHeight.map { abs($0 - viewportHeight) > 0.5 } ?? true
         lastContentHeight = contentHeight
+        lastViewportHeight = viewportHeight
         if distance <= Self.nearBottomThreshold {
             isNearBottom = true
             showsNewMessageButton = false
-        } else if !grew {
-            // 내용은 그대로인데 바닥이 멀어졌다 = 사람이 위로 올렸다.
+            unseenCount = 0
+        } else if !grew, !viewportChanged {
+            // 내용 · 틀은 그대로인데 바닥이 멀어졌다 = 사람이 위로 올렸다.
             isNearBottom = false
         }
     }
 
-    /// 마지막 말이 바뀌었다. **바닥으로 따라가야 하면 true.** 못 따라가면 버튼을 세운다.
-    mutating func lastMessageChanged(isMine: Bool) -> Bool {
+    /// 새 줄이 붙었다. **바닥으로 따라가야 하면 true.** 못 따라가면 버튼을 세우고 `arrived`(새로 붙은 남의 글 수)를 더한다.
+    /// `isMine` = 새로 붙은 줄 가운데 **하나라도** 내 것(마지막 줄만 보면 '내가 보낸 직후 남의 글이 함께 받아질 때'를 놓친다).
+    mutating func lastMessageChanged(isMine: Bool, arrived: Int = 0) -> Bool {
         if isNearBottom || isMine {
             isNearBottom = true
             showsNewMessageButton = false
+            unseenCount = 0
             return true
         }
         showsNewMessageButton = true
+        unseenCount += max(arrived, 0)
         return false
     }
 
-    /// 코드가 바닥으로 보냈다(처음 열기 · 상대 바꾸기 · 버튼).
+    /// 코드가 바닥으로 보냈다(처음 열기 · 상대 바꾸기 · 그룹 바꾸기 · 버튼).
     mutating func jumpedToBottom() {
         isNearBottom = true
         showsNewMessageButton = false
+        unseenCount = 0
+    }
+
+    /// 1:1 — 직전 마지막 줄(`oldLastID`) 뒤에 붙은 줄들. 남의 말풍선 · 찌르기 줄만 센다(날짜 줄은 안 셈 — 아이폰 `arrival` 과 같은 규칙).
+    /// 옛 마지막 줄이 새 목록에 없으면(목록이 통째로 바뀜) 마지막 줄 하나로 본다(예전 판정).
+    static func arrival(_ lines: [MessageConversationLine], after oldLastID: String?) -> (count: Int, anyMine: Bool) {
+        let fresh: ArraySlice<MessageConversationLine>
+        if let oldLastID, let index = lines.lastIndex(where: { $0.id == oldLastID }) {
+            fresh = lines[(index + 1)...]
+        } else {
+            fresh = lines.suffix(1)
+        }
+        let counted = fresh.filter { line in
+            switch line {
+            case .bubble, .poke: return !line.isMine
+            case .day: return false
+            }
+        }
+        return (counted.count, fresh.contains { $0.isMine })
+    }
+
+    /// 그룹 대화방 — '본 가장 큰 글 번호'(`seenMaxID`)보다 번호가 큰 글들. 지난 글(번호가 작은 쪽)은 절대 세지 않고,
+    /// 차단으로 맨 아래 글이 걸러지거나(작아짐) 되살아나도(같음) 새 글이 아니다(안드로이드 판 13 규칙).
+    /// `isMine` 은 글마다 묻는다(내 사용자 번호 · 이 기기가 보낸 번호).
+    static func groupArrival(
+        _ messages: [GroupChatMessage], after seenMaxID: Int64, isMine: (GroupChatMessage) -> Bool
+    ) -> (count: Int, anyMine: Bool, maxID: Int64?) {
+        let fresh = messages.filter { $0.messageId > seenMaxID }
+        let mine = fresh.map(isMine)
+        return (mine.filter { !$0 }.count, mine.contains(true), fresh.map(\.messageId).max())
     }
 }
 
-/// "새 메시지 ↓" — 위로 올려 둔 대화에 새 말이 왔다는 작은 알약. 누르면 바닥으로 간다.
+/// "새 글 N개 ↓" — 위로 올려 둔 대화에 새 글이 왔다는 작은 알약. 누르면 바닥으로 간다(1:1 · 그룹 대화방이 같이 쓴다).
 struct MessageNewMessageJumpButton: View {
-    static let title = "새 메시지 ↓"
+    /// 단추가 선 뒤 붙은 남의 글 수(0 = 모름 → '새 글 ↓').
+    var count: Int = 0
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(Self.title)
+            Text(MessageScrollFollow.newMessageButtonTitle(count))
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10)
@@ -1134,7 +1191,7 @@ struct MessageNewMessageJumpButton: View {
                 .fixedSize()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("새 메시지로 이동")
+        .accessibilityLabel(MessageScrollFollow.newMessageButtonAccessibility(count))
     }
 }
 

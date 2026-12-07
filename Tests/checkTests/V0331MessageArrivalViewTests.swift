@@ -5,7 +5,7 @@ import Testing
 @testable import check
 @testable import CheckCore
 
-// v0.3.31 M4 — **화면** 쪽: 열린 대화에 새 줄이 재오픈 없이 그려지는가 · 바닥 따라가기 · "새 메시지 ↓".
+// v0.3.31 M4 — **화면** 쪽: 열린 대화에 새 줄이 재오픈 없이 그려지는가 · 바닥 따라가기 · "새 글 N개 ↓"(0.4.5 — 개수).
 //
 // 스토어 규칙은 V0331MessageArrivalTests 가 잰다. 여기는 뷰가 그것을 실제로 쓰는가다 — 스토어가 새 말을 넣어도 뷰가
 // 대화 뷰 생명주기를 안 알리거나(판정이 옛 한 칸으로 돌아감) 스크롤이 새 줄을 화면 밖에 붙이면 사용자에게는 똑같이 "안 뜬다".
@@ -286,7 +286,8 @@ func 바닥에서_보던_대화는_새_말을_따라가고_위로_올려_둔_대
     #expect(box.last?.isNearBottom == false, "위로 올린 스크롤을 따라가기 상태가 못 들었다")
     deliver(v0331Entry("n2", "올려 둔 사이 온 말", secondsAgo: 4))
     #expect(v0331DistanceFromBottom(scrollView) > MessageScrollFollow.nearBottomThreshold, "위로 올려 둔 사람을 바닥으로 끌어내렸다")
-    #expect(box.last?.showsNewMessageButton == true, "위로 올려 둔 대화에 새 말이 왔는데 \"새 메시지 ↓\" 버튼이 안 섰다")
+    #expect(box.last?.showsNewMessageButton == true, "위로 올려 둔 대화에 새 말이 왔는데 \"새 글 N개 ↓\" 버튼이 안 섰다")
+    #expect(box.last?.unseenCount == 1, "남의 말 하나가 왔는데 단추 개수가 \(box.last?.unseenCount ?? -1)")
     // 상태만이 아니라 **그려졌다**: 받은 말풍선만 있는 대화에서 accent 알약이 바닥 띠에 나타난다.
     let withButton = try #require(v0331Bitmap(host))
 
@@ -300,7 +301,7 @@ func 바닥에서_보던_대화는_새_말을_따라가고_위로_올려_둔_대
     let accentWith = v0331AccentPixels(withButton, bottomStripPoints: 40)
     let accentWithout = v0331AccentPixels(withoutButton, bottomStripPoints: 40)
     #expect(accentWith > accentWithout + 1500,
-            "\"새 메시지 ↓\" 버튼이 섰다가 사라지는 것이 화면에 안 그려졌다(바닥 띠 accent: 있음 \(accentWith) · 없음 \(accentWithout))")
+            "\"새 글 N개 ↓\" 버튼이 섰다가 사라지는 것이 화면에 안 그려졌다(바닥 띠 accent: 있음 \(accentWith) · 없음 \(accentWithout))")
 
     // ④ 위로 올려 둔 채 **내가** 보낸 말 → 따라간다.
     v0331ScrollToTop(scrollView)
@@ -350,4 +351,85 @@ func 따라가기_규칙_표() {
     var g = MessageScrollFollow()
     g.measured(contentHeight: 0, viewportHeight: 0, contentMaxY: 900)
     #expect(g.isNearBottom)
+}
+
+// MARK: - 0.4.5 '새 글 N개 ↓' (안드로이드 판 13 85ba2c81 · 아이폰 1.0.24 와 같은 글자 · 대표 12-06)
+
+@Test
+func 새_글_개수_규칙_표() {
+    // 글자 — 세 기기 같은 값.
+    #expect(MessageScrollFollow.newMessageButtonTitle(0) == "새 글 ↓")
+    #expect(MessageScrollFollow.newMessageButtonTitle(1) == "새 글 1개 ↓")
+    #expect(MessageScrollFollow.newMessageButtonTitle(99) == "새 글 99개 ↓")
+    #expect(MessageScrollFollow.newMessageButtonTitle(100) == "새 글 99+개 ↓")
+    #expect(MessageScrollFollow.newMessageButtonAccessibility(0) == "새 글로 이동")
+    #expect(MessageScrollFollow.newMessageButtonAccessibility(3) == "새 글 3개로 이동")
+    #expect(MessageScrollFollow.newMessageButtonAccessibility(250) == "새 글 99+개로 이동")
+
+    var f = MessageScrollFollow()
+    f.measured(contentHeight: 1000, viewportHeight: 200, contentMaxY: 200)
+    f.measured(contentHeight: 1000, viewportHeight: 200, contentMaxY: 700)
+    #expect(!f.isNearBottom)
+    // 올려 둔 채 남의 글 3개가 한 번에 → 3. 다음 묶음 2개 → 5(onChange 횟수가 아니라 붙은 글 수).
+    let three = f.lastMessageChanged(isMine: false, arrived: 3)
+    #expect(!three && f.unseenCount == 3)
+    let two = f.lastMessageChanged(isMine: false, arrived: 2)
+    #expect(!two && f.unseenCount == 5)
+    // 내 글이 섞이면 따라가고 0.
+    let mixed = f.lastMessageChanged(isMine: true, arrived: 4)
+    #expect(mixed)
+    #expect(f.unseenCount == 0 && !f.showsNewMessageButton)
+    // 다시 올리고 하나 → 스스로 바닥에 닿으면 0.
+    f.measured(contentHeight: 1000, viewportHeight: 200, contentMaxY: 700)
+    _ = f.lastMessageChanged(isMine: false, arrived: 1)
+    #expect(f.unseenCount == 1)
+    f.measured(contentHeight: 1000, viewportHeight: 200, contentMaxY: 210)
+    #expect(f.unseenCount == 0 && !f.showsNewMessageButton)
+    // 단추 → 0.
+    f.measured(contentHeight: 1000, viewportHeight: 200, contentMaxY: 700)
+    _ = f.lastMessageChanged(isMine: false, arrived: 2)
+    f.jumpedToBottom()
+    #expect(f.unseenCount == 0 && f.isNearBottom)
+
+    // 틀이 줄어 바닥이 멀어진 것은 "올림"이 아니다(그룹 대화방은 결과 줄 · 바깥 꾸밈으로 틀이 58pt 줄 수 있다).
+    var v = MessageScrollFollow()
+    v.measured(contentHeight: 1000, viewportHeight: 300, contentMaxY: 300)
+    v.measured(contentHeight: 1000, viewportHeight: 220, contentMaxY: 300)
+    #expect(v.isNearBottom, "틀이 줄어든 측정을 사람이 올린 것으로 읽었다 — 바닥에서 보던 사람에게 단추만 뜬다")
+}
+
+private func v045Line(_ id: String, mine: Bool) -> MessageConversationLine {
+    .bubble(MessageHistoryEntry(
+        id: id, peerUserID: "peer", peerName: "민수", peerAvatarURL: nil, body: id,
+        createdAt: Date(timeIntervalSince1970: 1_800_000_000), isMine: mine, readByPeer: nil, isUnread: false
+    ))
+}
+
+@Test
+func 새로_붙은_줄_세기_1대1과_그룹() throws {
+    // 1:1 — 직전 마지막 줄 뒤만 센다 · 날짜 줄은 안 센다 · 하나라도 내 것이면 anyMine.
+    let lines: [MessageConversationLine] = [
+        v045Line("a", mine: false), v045Line("b", mine: false),
+        .day(key: "d2", label: "오늘"), v045Line("c", mine: false), v045Line("d", mine: true), v045Line("e", mine: false),
+    ]
+    let a = MessageScrollFollow.arrival(lines, after: "b")
+    #expect(a.count == 2 && a.anyMine, "날짜 줄을 셌거나 내 글을 놓쳤다(\(a))")
+    let onlyOthers = MessageScrollFollow.arrival(Array(lines.prefix(4)), after: "b")
+    #expect(onlyOthers.count == 1 && !onlyOthers.anyMine)
+    // 옛 마지막 줄이 없으면 마지막 줄 하나로 본다.
+    let unknown = MessageScrollFollow.arrival(lines, after: "zz")
+    #expect(unknown.count == 1 && !unknown.anyMine)
+
+    // 그룹 — '본 가장 큰 번호'보다 큰 글만. 지난 글(작은 번호) · 걸러졌다 되살아난 글(같음)은 새 글이 아니다.
+    func msg(_ id: Int64) throws -> GroupChatMessage {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let user = id == 12 ? "me" : "u\(id)"
+        return try decoder.decode(GroupChatMessage.self, from: Data(#"{"message_id":\#(id),"from":{"user_id":"\#(user)"},"body":"\#(id)"}"#.utf8))
+    }
+    let room = try [msg(3), msg(9), msg(10), msg(11), msg(12), msg(13)]
+    let g = MessageScrollFollow.groupArrival(room, after: 10, isMine: { $0.from?.userId == "me" })
+    #expect(g.count == 2 && g.anyMine && g.maxID == 13)
+    let none = MessageScrollFollow.groupArrival(room, after: 13, isMine: { _ in false })
+    #expect(none.count == 0 && !none.anyMine && none.maxID == nil)
 }

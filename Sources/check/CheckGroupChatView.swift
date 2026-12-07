@@ -65,6 +65,18 @@ struct GroupChatContent: View {
     /// 글 목록 내용 · 틀의 높이(다 들어가 올릴 수 없는가 — 보통 더미라 실측이 곧 참값이다).
     @State private var contentHeight: CGFloat = 0
     @State private var viewportHeight: CGFloat = 0
+    /// 내용 바닥의 y(스크롤 좌표계) — 틀 높이만 바뀐 측정에서도 따라가기 판정을 다시 돌린다.
+    @State private var contentMaxY: CGFloat = 0
+    /// 바닥 따라가기 / '새 글 N개 ↓'(0.4.5 — 대표 12-06 "단톡 읽다가 새 글 올라올때 맨밑으로 스크롤 강제로 안 내려가게").
+    /// 1:1 과 같은 규칙 한 곳(`MessageScrollFollow`). 예전에는 새 글마다 조건 없이 맨 밑으로 갔다.
+    @State private var follow = MessageScrollFollow()
+    /// 이 방에서 본 가장 큰 글 번호 · 그 방(그룹). 차단으로 맨 아래 글이 걸러지거나 되살아나도 새 글로 세지 않는다(안드로이드 판 13 규칙).
+    @State private var seenMaxID: Int64?
+    @State private var seenTeamID: String?
+    /// 글 목록의 AppKit 스크롤 뷰(맨 밑 보내기 · 지난 글 붙인 뒤 자리 맞추기 — `GroupChatScrollHandle` 머리 주석).
+    @State private var scroller = GroupChatScrollHandle()
+    /// 따라가기 상태가 바뀔 때마다 알린다(시험 전용 관찰 문 — 앱은 nil · 1:1 `MessageConversationView.onFollowChange` 와 같다).
+    var onFollowChange: ((MessageScrollFollow) -> Void)? = nil
 
     var body: some View {
         let chat = store.groupChat
@@ -119,43 +131,101 @@ struct GroupChatContent: View {
                 .overlay(alignment: .bottom) { messages(chat).fixedSize(horizontal: false, vertical: true) }
                 .clipped()
         } else {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: true) {
-                    VStack(spacing: 0) {
-                        messages(chat)
-                        Color.clear.frame(height: 1).id(Self.bottomID)
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(spacing: 0) {
+                    messages(chat)
+                    Color.clear.frame(height: 1).id(Self.bottomID)
+                        .background(GroupChatScrollProbe(
+                            handle: scroller,
+                            pinned: follow.isNearBottom,
+                            olderSerial: chat.olderAnchor?.serial
+                        ))
+                }
+                // 글이 틀보다 짧아도 **아래에 붙인다**(메신저의 기본 감각 · 스냅샷 `clips` 갈래와 같은 그림). 예전엔 `.defaultScrollAnchor(.bottom)` 몫.
+                .frame(minHeight: viewportHeight, alignment: .bottom)
+                // 내용의 틀을 스크롤 좌표계로 잰다 — minY 가 곧 −스크롤 위치(맨 위에 닿았나), 높이는 다 들어가는가.
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named(Self.scrollSpace))
+                } action: { frame in
+                    contentHeight = frame.height
+                    contentMaxY = frame.maxY
+                    follow.measured(contentHeight: frame.height, viewportHeight: viewportHeight, contentMaxY: frame.maxY)
+                    // 위로 올려 맨 위에 닿았다 → 지난 글 한 쪽(실패도 — 다시 올린 것이 곧 다시 시도다).
+                    if olderAuto.scrolled(distanceFromTop: -frame.minY, canLoad: canLoadOlder(chat, afterFailure: true)) {
+                        loadOlder()
                     }
-                    // 내용의 틀을 스크롤 좌표계로 잰다 — minY 가 곧 −스크롤 위치(맨 위에 닿았나), 높이는 다 들어가는가.
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .named(Self.scrollSpace))
-                    } action: { frame in
-                        contentHeight = frame.height
-                        // 위로 올려 맨 위에 닿았다 → 지난 글 한 쪽(실패도 — 다시 올린 것이 곧 다시 시도다).
-                        if olderAuto.scrolled(distanceFromTop: -frame.minY, canLoad: canLoadOlder(chat, afterFailure: true)) {
-                            loadOlder()
-                        }
-                    }
-                }
-                .coordinateSpace(.named(Self.scrollSpace))
-                .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { viewportHeight = $0 }
-                .defaultScrollAnchor(.bottom)
-                .frame(height: height)
-                .onAppear { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
-                .onChange(of: chat.messages.last?.messageId) { _, _ in
-                    proxy.scrollTo(Self.bottomID, anchor: .bottom)
-                }
-                // 글이 틀에 다 들어가 올릴 수 없다 → 글 수가 바뀔 때마다 한 쪽(붙은 게 없으면 멈춘다).
-                .onChange(of: fitProbe(chat), initial: true) { _, probe in
-                    guard probe.fits, olderAuto.fits(key: probe.key, canLoad: probe.canLoad) else { return }
-                    loadOlder()
-                }
-                // 지난 글이 위에 붙었다 — 붙기 전 맨 위 글을 위에 맞춘다(1:1 과 같은 수법 — 같은 갱신에서 한 번, 배치가 끝난 다음 차례에 한 번 더).
-                .onChange(of: chat.olderAnchor) { _, next in
-                    guard let id = next?.messageID else { return }
-                    proxy.scrollTo(id, anchor: .top)
-                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: .top) }
                 }
             }
+            .coordinateSpace(.named(Self.scrollSpace))
+            .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in
+                viewportHeight = height
+                follow.measured(contentHeight: contentHeight, viewportHeight: height, contentMaxY: contentMaxY)
+            }
+            // ★ `.defaultScrollAnchor(.bottom)` · `ScrollViewReader.scrollTo` 를 쓰지 않는다(0.4.5 — `GroupChatScrollHandle` 머리 주석).
+            .frame(height: height)
+            // 위로 올려 읽는 중에 남의 글이 오면 끌어내리지 않고 이 단추만(1:1 과 같은 자리 · 목록 틀 바닥 위 6pt).
+            // 사진 · 이모티콘 덮개가 뜨면 목록이 통째로 투명 · 보이스오버 밖이라 단추도 같이 숨는다(위 `list`).
+            .overlay(alignment: .bottom) {
+                if follow.showsNewMessageButton {
+                    MessageNewMessageJumpButton(count: follow.unseenCount) {
+                        follow.jumpedToBottom()
+                        scroller.scrollToBottom(animated: true)
+                    }
+                    .padding(.bottom, 6)
+                }
+            }
+            // 처음 열 때 맨 밑에서(팝업을 닫았다 다시 여는 것도 '처음 열기'다).
+            .onAppear {
+                follow.jumpedToBottom()
+                seenMaxID = chat.messages.last?.messageId
+                seenTeamID = chat.teamID
+                scroller.scrollToBottom()
+            }
+            .onChange(of: chat.messages.last?.messageId) { old, new in
+                followNewMessages(chat, old: old, new: new)
+            }
+            .onChange(of: follow) { _, next in onFollowChange?(next) }
+            .onChange(of: chat.teamID) { _, _ in
+                // 대화방이 떠 있는 채 그룹만 바뀜(찌르기에서 열기 등) — 새 방은 맨 밑에서 · 단추 없음.
+                follow.jumpedToBottom()
+                seenMaxID = nil
+                scroller.scrollToBottom()
+            }
+            // 글이 틀에 다 들어가 올릴 수 없다 → 글 수가 바뀔 때마다 한 쪽(붙은 게 없으면 멈춘다).
+            .onChange(of: fitProbe(chat), initial: true) { _, probe in
+                guard probe.fits, olderAuto.fits(key: probe.key, canLoad: probe.canLoad) else { return }
+                loadOlder()
+            }
+            // 지난 글이 위에 붙은 뒤 읽던 글을 제자리에 두는 일은 `GroupChatScrollProbe(olderSerial:)` 가 한다(붙기 전 바닥까지 거리를 지킨다).
+        }
+    }
+
+    /// 마지막 글 번호가 바뀌었다 — 따라갈지 · 단추에 몇 개를 더할지(0.4.5). 판정은 `MessageScrollFollow` 한 곳이다.
+    ///  · 방이 비었다(closeRoom) → 처음으로. 첫 쪽 도착 · 그룹이 바뀜 → 맨 밑에서.
+    ///  · 그 밖은 '본 가장 큰 번호'보다 큰 글만 새 글이다 — 지난 글(작은 번호)이 위에 붙는 것은 세지 않고, 마지막 글 번호도 안 바꾼다.
+    ///  · 새로 붙은 글 가운데 **하나라도 내 것**(내 사용자 번호 · 이 기기가 보낸 번호)이면 맨 밑으로. 마지막 글만 보면 '보낸 직후 남의 글이 같이 붙을 때'를 놓친다.
+    ///  · 따라가기 = `follow.isNearBottom` 이 참 → 프로브가 '바닥에 붙임'을 켜고, 새 줄이 배치돼 문서가 자라면 AppKit 알림에서 맨 밑으로 옮긴다
+    ///    (`scrollToBottom(expectedHeight:)` — 문서가 아직 옛 높이면 지금은 안 옮긴다).
+    private func followNewMessages(_ chat: GroupChatState, old: Int64?, new: Int64?) {
+        guard let new else {
+            follow.jumpedToBottom()
+            seenMaxID = nil
+            return
+        }
+        guard old != nil, let seen = seenMaxID, seenTeamID == chat.teamID else {
+            follow.jumpedToBottom()
+            seenMaxID = new
+            seenTeamID = chat.teamID
+            scroller.scrollToBottom(expectedHeight: contentHeight)
+            return
+        }
+        let arrival = MessageScrollFollow.groupArrival(chat.messages, after: seen) { message in
+            store.isMyGroupChatMessage(message) || chat.sentMessageIDs.contains(message.messageId)
+        }
+        guard let maxID = arrival.maxID else { return }  // 걸러졌다 되살아난 글 · 작아진 맨 아래 — 새 글이 아니다
+        seenMaxID = max(seen, maxID)
+        if follow.lastMessageChanged(isMine: arrival.anyMine, arrived: arrival.count) {
+            scroller.scrollToBottom(expectedHeight: contentHeight)
         }
     }
 
@@ -730,5 +800,160 @@ struct GroupChatOlderRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .center)
         .frame(height: MessagePanelLayout.olderRowHeight)
+    }
+}
+
+// MARK: - 글 목록 스크롤(0.4.5)
+
+/// 대화방 글 목록의 AppKit 스크롤 뷰를 쥐고 **직접** 움직인다 — 바닥에 붙이기 · 지난 글이 위에 붙은 뒤 읽던 자리 지키기.
+///
+/// ★ 왜 `ScrollViewReader.scrollTo` · `.defaultScrollAnchor(.bottom)` 를 안 쓰나(0.4.5 실측 — 화면 밖 창, 이 맥의 macOS):
+///   SwiftUI 는 `scrollTo` 의 목표를 쥐고 있다가 다음 갱신(새 글 · 읽음 처리 · 불러오는 중 깃발)마다 다시 맞췄다
+///   (`HostingScrollView.updateAnimationTarget` 이 클립 뷰를 맨 밑으로 옮기는 호출 더미를 잡았다). 한 번이라도 맨 밑으로 보낸 뒤에는
+///   위로 올려 읽던 사람이 다음 새 글에 맨 밑으로 끌려갔다 — 고치려던 증상(대표 12-06) 그대로다. 바닥 앵커도 같은 식으로 다시 맞췄다
+///   (클립 뷰를 직접 옮겨도, 휠 이벤트를 보내도 풀리지 않았다). 그래서 이 목록은 AppKit 클립 뷰만 옮기고 SwiftUI 에 목표를 남기지 않는다.
+///
+/// 규칙: `pinned`(= 바닥 근처에서 보는 중)이면 문서 · 틀 크기가 바뀔 때마다 맨 밑으로. 아니면 AppKit 기본(위에서의 거리 그대로 —
+/// 아래에 새 글이 붙어도 읽던 글이 그 자리) · 단, 지난 글이 **위에** 붙은 바퀴만 바닥까지 거리를 지켜 읽던 글을 그 자리에 둔다.
+/// 바닥으로 보내는 일은 SwiftUI 측정(`onGeometryChange`)보다 늦게 오는 AppKit 문서 크기 알림에서 한다 — 측정 때는 문서가 아직 옛 높이다.
+@MainActor
+final class GroupChatScrollHandle {
+    private(set) weak var scrollView: NSScrollView?
+    /// 바닥에 붙임(프로브가 `follow.isNearBottom` 으로 넣는다).
+    private(set) var pinned = true
+    /// 맨 밑으로 보내라는 말이 왔는데 AppKit 문서가 아직 옛 높이다 — 다음 문서 크기 바뀜에서 보낸다(`scrollToBottom(expectedHeight:)`).
+    private var bottomOnNextSize = false
+    /// 지난 글이 위에 붙는 바퀴 — 붙기 전 바닥까지 거리. 다음 문서 크기 바뀜에서 쓰고 지운다.
+    private var keepDistanceFromBottom: CGFloat?
+    private var lastOlderSerial: Int?
+    private var updatedOnce = false
+    /// 단추로 미끄러져 내려가는 중 — 그 사이 크기 바뀜이 애니메이션을 끊지 않게.
+    private var animating = false
+    private var observers: [NSObjectProtocol] = []
+
+    /// 맨 위에서 지금 보이는 곳까지의 거리(pt).
+    var offsetFromTop: CGFloat {
+        guard let (clip, document) = geometry else { return 0 }
+        return document.isFlipped ? clip.bounds.minY : document.frame.height - clip.bounds.maxY
+    }
+
+    /// 보이는 바닥에서 내용 바닥까지(pt — 0 = 맨 밑).
+    var distanceFromBottom: CGFloat {
+        guard let (clip, document) = geometry else { return 0 }
+        return max(0, document.frame.height - clip.bounds.height - offsetFromTop)
+    }
+
+    private var geometry: (clip: NSClipView, document: NSView)? {
+        guard let scrollView, let document = scrollView.documentView else { return nil }
+        return (scrollView.contentView, document)
+    }
+
+    func attach(_ next: NSScrollView) {
+        guard next !== scrollView else { return }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        scrollView = next
+        var watched: [NSView] = [next.contentView]
+        if let document = next.documentView { watched.append(document) }
+        for view in watched {
+            view.postsFrameChangedNotifications = true
+            observers.append(NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification, object: view, queue: nil
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sizeChanged() }
+            })
+        }
+        if pinned { scrollToBottom() }
+    }
+
+    /// 프로브가 갱신마다 넣는다(SwiftUI 갱신 단계 — AppKit 이 문서 크기를 바꾸기 **전**이다). 붙임이 켜지는 것만으로는 옮기지 않는다 —
+    /// 코드가 보내는 길(열기 · 따라가기 · 단추 · 그룹 바뀜)이 따로 옮기고, 사람이 스스로 바닥에 닿아 켜진 것이면 이미 바닥이다.
+    func update(pinned next: Bool, olderSerial: Int?) {
+        if !updatedOnce {
+            // 다시 연 방에 앞 바퀴의 번호가 남아 있다 — 처음 본 번호는 '이번 바퀴'가 아니다(처음 열기는 맨 밑).
+            updatedOnce = true
+            lastOlderSerial = olderSerial
+        } else if olderSerial != lastOlderSerial {
+            if olderSerial != nil { keepDistanceFromBottom = distanceFromBottom }
+            lastOlderSerial = olderSerial
+        }
+        pinned = next
+    }
+
+    private func sizeChanged() {
+        if let keep = keepDistanceFromBottom {
+            keepDistanceFromBottom = nil
+            guard let (clip, document) = geometry else { return }
+            setOffsetFromTop(document.frame.height - clip.bounds.height - keep)
+        } else if bottomOnNextSize || pinned, !animating {
+            bottomOnNextSize = false
+            scrollToBottom()
+        }
+    }
+
+    /// 새 줄을 따라 맨 밑으로. SwiftUI 가 잰 내용 높이(`expectedHeight`)를 AppKit 문서가 아직 못 따라왔으면 **지금 옮기지 않고**
+    /// 문서가 자라는 알림에서 옮긴다. ★ 옛 높이의 바닥으로 먼저 옮기면, 새 높이를 이미 아는 SwiftUI 측정이 그 자리를
+    /// '바닥에서 86pt — 사람이 올렸다'로 읽어 따라가기가 꺼졌다(0.4.5 실측 — 내 글 + 남의 글이 함께 붙을 때 새 글 아래에 멈춤).
+    func scrollToBottom(expectedHeight: CGFloat) {
+        if let document = scrollView?.documentView, abs(document.frame.height - expectedHeight) > 0.5 {
+            bottomOnNextSize = true
+        } else {
+            scrollToBottom()
+        }
+    }
+
+    func setOffsetFromTop(_ offset: CGFloat, animated: Bool = false) {
+        guard let scrollView, let (clip, document) = geometry else { return }
+        let maxOffset = max(0, document.frame.height - clip.bounds.height)
+        let top = min(max(0, offset), maxOffset)
+        let point = NSPoint(x: clip.bounds.minX, y: document.isFlipped ? top : maxOffset - top)
+        guard animated else {
+            clip.scroll(to: point)
+            scrollView.reflectScrolledClipView(clip)
+            return
+        }
+        animating = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.18
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            clip.animator().setBoundsOrigin(point)
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                scrollView.reflectScrolledClipView(clip)
+                self?.animating = false
+                if self?.pinned == true { self?.scrollToBottom() }
+            }
+        }
+    }
+
+    func scrollToBottom(animated: Bool = false) {
+        setOffsetFromTop(.greatestFiniteMagnitude, animated: animated)
+    }
+}
+
+/// 글 목록 안에 숨은 1pt 뷰 — 자기를 감싼 스크롤 뷰를 `GroupChatScrollHandle` 에 알리고, 갱신마다 '바닥에 붙임' · 지난 글 바퀴를 넘긴다.
+private struct GroupChatScrollProbe: NSViewRepresentable {
+    let handle: GroupChatScrollHandle
+    let pinned: Bool
+    let olderSerial: Int?
+
+    final class ProbeView: NSView {
+        var onWindow: ((NSScrollView) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let scrollView = enclosingScrollView { onWindow?(scrollView) }
+        }
+    }
+
+    func makeNSView(context: Context) -> ProbeView {
+        ProbeView()
+    }
+
+    func updateNSView(_ view: ProbeView, context: Context) {
+        let handle = handle
+        view.onWindow = { handle.attach($0) }
+        handle.update(pinned: pinned, olderSerial: olderSerial)
+        if let scrollView = view.enclosingScrollView { handle.attach(scrollView) }
     }
 }

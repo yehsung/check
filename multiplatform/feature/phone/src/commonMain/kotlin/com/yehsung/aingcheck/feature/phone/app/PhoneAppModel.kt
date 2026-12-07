@@ -498,6 +498,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 〔판 14〕 아잉 줄다리기 · 아잉 윷놀이도 같은 문(연습판 막기 · 거절의 그룹 이름).
         tug?.gameBlockHook = blockHook
         yut?.gameBlockHook = blockHook
+        // 〔판 14 · 대표 #d_kYCWMB54nmSW〕 1:1 언덕 드라이브도 같은 문(거절의 그룹 이름 · 받은 신청 수락 막기).
+        hillDuel?.gameBlockHook = blockHook
         context.duelRooms?.gameBlockHook = blockHook
         // 폰 미니게임 일시정지의 주 스위치(iOS 폰 1.0.16 de5c153b). 기본이 꺼짐(Windows 창)이라 이 줄이 없으면 앱을 내리는 순간 판이 끝나고 [이어하기] 가 올 판이 없다 —
         // "기본값이니 지워도 되겠지"로 지우지 마라(PhoneAppModelTest 가 잰다).

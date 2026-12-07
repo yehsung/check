@@ -39,6 +39,8 @@ object HillDuelPhoneText {
 
     /** 사람 줄 아래 한 줄(맥 로비 `tag(for:)` 와 같은 차례 — 옛 앱 · 대결 중 · 집중 · 근무 · 신청 가능). */
     fun userStatus(user: HillDuelUserRow): String = when {
+        // 〔판 14 · CONTRACT-GGL §6-1〕 그 사람 그룹이 언덕을 막았다 — 다른 사유보다 앞선다(1:1 길건너 · 줄다리기와 같은 자리).
+        user.gameBlocked == true -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.lobbyUserBlocked
         user.capable != true -> HillDuelNoticeText.outdated
         user.inMatch == true -> HillDuelNoticeText.inMatch
         user.focusMode == true -> HillDuelNoticeText.focused

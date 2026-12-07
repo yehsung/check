@@ -205,5 +205,9 @@ object HillDuelNoticeText {
         HillDuelRPCStatus.expired -> "신청이 만료됐어요"
         HillDuelRPCStatus.notActive -> "이미 끝난 판이에요"
         HillDuelRPCStatus.otherDevice -> otherDevice
+        // 〔판 14 · CONTRACT-GGL §4-1〕 내가 막힘 = 이름 모를 때의 한 줄(스토어 notice 가 내 blocked_games 의 이름으로 바꾸고 막힘을 다시 읽는다) ·
+        //   상대가 막힘 = 그룹 이름 · 까닭을 넣지 않는다.
+        HillDuelRPCStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        HillDuelRPCStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
     }
 }

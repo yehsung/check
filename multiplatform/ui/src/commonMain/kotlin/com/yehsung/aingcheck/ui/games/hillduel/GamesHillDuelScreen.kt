@@ -96,6 +96,7 @@ import com.yehsung.aingcheck.core.wire.character.BuiltInCharacterIds
 import com.yehsung.aingcheck.core.wire.games.HillDuelInviteRow
 import com.yehsung.aingcheck.core.wire.games.HillDuelUserRow
 import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameArt
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameFrameLoop
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedal
@@ -149,6 +150,8 @@ object HillDuelTags {
     fun challenge(userID: String): String = "hillDuel.challenge.$userID"
     fun accept(matchID: String): String = "hillDuel.accept.$matchID"
     fun decline(matchID: String): String = "hillDuel.decline.$matchID"
+    /** 〔판 14〕 받은 신청 카드의 막힘 줄(자물쇠 + 까닭). */
+    fun inviteBlocked(matchID: String): String = "hillDuel.inviteBlocked.$matchID"
     fun stake(value: Long): String = "hillDuel.stake.$value"
 }
 
@@ -294,7 +297,8 @@ private fun HillDuelUsers(duel: HillDuelStore, blockedBy: GamesBusyGame?, locked
         val id = user.id ?: return@forEachIndexed
         val name = HillDuelNoticeText.displayName(user.displayName)
         val enabled = user.canBeChallenged && blockedBy == null && duel.outgoing == null && !duel.isWorking && !locked
-        GroupRow(dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+        // 〔판 14 · CONTRACT-GGL §6-1〕 이 게임을 못 하는 사람(`game_blocked`)은 줄째 흐리게 · 부제 '이 게임 못 함' · [신청] 꺼짐(스토어가 맨 뒤로 보낸다).
+        GroupRow(Modifier.gameBlockedDim(user.gameBlocked == true), dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
             PersonAvatar(name, id, 36.dp, working = user.isWorking == true, url = user.avatarUrl, characterHint = user.character)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PersonName(name)
@@ -325,6 +329,8 @@ private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: Hill
     val name = HillDuelNoticeText.displayName(row.from?.displayName)
     val canAccept = store.hillDuelEntryBlock == null && !duel.isWorking && !duel.updateRequired && duel.doorOpen &&
         (stake <= 0 || (store.rubyBalance?.let { it >= stake } ?: true))
+    // 〔판 14 · 그룹 게임 잠그기〕 내 그룹이 언덕을 막았으면(아는 막힘 · 수락 때 서버 거절) 카드에 까닭 한 줄 + [거절]만.
+    val blockReason = duel.inviteBlockReason(matchID)
     Column(Modifier.padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
             PersonAvatar(name, row.from?.id ?: matchID, 44.dp, url = row.from?.avatarUrl, characterHint = row.from?.character)
@@ -333,12 +339,21 @@ private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: Hill
                 InviteDetailText(duel, stake, row.expiresAtMs)
             }
         }
+        if (blockReason != null) {
+            Row(
+                Modifier.testTag(HillDuelTags.inviteBlocked(matchID)).semantics(mergeDescendants = true) { },
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.yehsung.aingcheck.ui.icons.AingIcon(com.yehsung.aingcheck.ui.icons.AppIcon.LockFill, contentDescription = null, size = 14.dp, tint = AingTheme.colors.label2)
+                Text(blockReason, style = rowSubtitleStyle(), color = AingTheme.colors.label2)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             PillButton(
                 HillDuelNoticeText.decline, Modifier.weight(1f).testTag(HillDuelTags.decline(matchID)), kind = PillKind.Gray, fillsWidth = true,
                 enabled = !duel.isWorking,
             ) { duel.scope.launch { duel.respond(matchID, accept = false) } }
-            if (duel.duelsEnabled) {
+            if (duel.duelsEnabled && blockReason == null) {
                 if (row.matchesThisApp) {
                     PillButton(
                         HillDuelNoticeText.accept, Modifier.weight(1f).testTag(HillDuelTags.accept(matchID)), kind = PillKind.Filled, fillsWidth = true,

@@ -78,6 +78,8 @@ enum class HillDuelRPCStatus(override val rawValue: String) : SwiftRawValued {
     targetOutdated("target_outdated"), busy("busy"), targetBusy("target_busy"), alreadyPending("already_pending"),
     insufficient("insufficient"), notPending("not_pending"), expired("expired"), notActive("not_active"), stale("stale"),
     otherDevice("other_device"), notFound("not_found"),
+    /** 〔판 14 · CONTRACT-GGL §4-1〕 내가 든 그룹이 이 게임을 막았다 · 상대가 이 게임을 할 수 없다(옛 판은 unknown 으로 접었다). */
+    gameBlocked("game_blocked"), targetGameBlocked("target_game_blocked"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<HillDuelRPCStatus>("HillDuelRPCStatus", entries, unknown)
@@ -182,9 +184,11 @@ data class HillDuelUserRow(
     @SerialName("in_match") val inMatch: Boolean? = null,
     @SerialName("capable") val capable: Boolean? = null,
     @SerialName("focus_mode") val focusMode: Boolean? = null,
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 언덕 드라이브를 못 한다(그 사람 그룹이 막음 — 이름 · 까닭은 없다). 켜짐일 때만 온다. */
+    @SerialName("game_blocked") val gameBlocked: Boolean? = null,
 ) {
     /** 서버 `capable` 이 null 이면 못 하는 사람으로 읽는다(옛 서버 · 빠진 칸). */
-    val canBeChallenged: Boolean get() = (capable ?: false) && !(inMatch ?: false) && !(focusMode ?: false)
+    val canBeChallenged: Boolean get() = (capable ?: false) && !(inMatch ?: false) && !(focusMode ?: false) && gameBlocked != true
 }
 
 @Serializable

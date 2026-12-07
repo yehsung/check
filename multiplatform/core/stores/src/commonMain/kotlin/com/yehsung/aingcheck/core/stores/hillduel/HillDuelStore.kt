@@ -17,6 +17,11 @@ package com.yehsung.aingcheck.core.stores.hillduel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
+import com.yehsung.aingcheck.core.stores.games.GameBlockHook
+import com.yehsung.aingcheck.core.stores.games.localBlock
+import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import com.yehsung.aingcheck.core.foundation.platform.LogLevel
 import com.yehsung.aingcheck.core.foundation.platform.Logger
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
@@ -162,8 +167,19 @@ class HillDuelStore(
         internal set
     var rankingUnavailable: Boolean by mutableStateOf(false)
         internal set
-    var notice: String? by mutableStateOf(null)
-        internal set
+    /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 받은 신청 수락 막기). 없으면 판 13 그대로. */
+    var gameBlockHook: GameBlockHook? = null
+
+    private var noticeText: String? by mutableStateOf(null)
+
+    /** 안내 한 줄. 〔판 14〕 서버 `game_blocked` 글은 쓰는 순간 내 그룹 이름으로 바뀌고 막힘을 다시 읽는다(다른 게임의 setNotice 와 같은 문). */
+    var notice: String?
+        get() = noticeText
+        internal set(value) { noticeText = gameBlockHook.resolveNotice(GameBlockKeys.hill, value) }
+
+    /** 〔판 14 · CONTRACT-GGL §4-2〕 수락하다 서버가 `game_blocked` 로 거절한 받은 신청(소문자 id) — 그 카드는 까닭 + [거절]만 그린다. */
+    var acceptRefusedIDs: Set<String> by mutableStateOf(emptySet())
+        private set
     var isWorking: Boolean by mutableStateOf(false)
         internal set
     var updateRequired: Boolean by mutableStateOf(false)
@@ -360,6 +376,16 @@ class HillDuelStore(
     val outgoing: HillDuelInviteRow? get() = lobby?.me?.outgoing
     val visibleUsers: List<HillDuelUserRow>
         get() = (lobby?.users ?: emptyList()).filter { row -> val id = row.id; id != null && !hiddenPeerIDs.contains(id.lowercase()) }
+            .sortedBy { it.gameBlocked == true } // 〔판 14 · §6-1〕 이 게임을 못 하는 사람은 빼지 않고 맨 뒤로(나머지 차례는 서버 그대로)
+
+    /**
+     * 〔판 14 · 그룹 게임 잠그기〕 받은 신청 카드의 막힘 까닭 — 내 그룹이 언덕을 막은 줄 알면(조립 문) 그 까닭, 이 신청을 수락하다 서버가 `game_blocked` 로
+     * 거절했으면 그 한 줄. 있으면 카드는 까닭 + [거절]만(수락은 서버가 어차피 막는다). 스위치가 꺼졌으면 늘 null(판 13 그대로).
+     */
+    fun inviteBlockReason(matchID: String): String? {
+        gameBlockHook.localBlock(GameBlockKeys.hill)?.let { return it }
+        return if (matchID.lowercase() in acceptRefusedIDs) GameBlockText.blockedFallback else null
+    }
 
     /** 고를 수 있는 판돈(서버 목록 — 그룹 모드면 0 이 끼고, 옛 서버면 3 · 5 · 10). */
     val stakes: List<Long> get() = DuelStakes.offered(lobby?.stakes, stakeFreeOpen)
@@ -743,8 +769,11 @@ class HillDuelStore(
 
     suspend fun respond(matchID: String, accept: Boolean) {
         if (accept && (!doorOpen || !duelsEnabled)) return
+        // 〔판 14〕 막힌 줄 아는 언덕 신청은 수락을 보내지 않는다 — 까닭 한 줄(카드도 [거절]만 그린다).
+        if (accept) inviteBlockReason(matchID)?.let { notice = it; return }
         val response = act { service, token -> service.hillDuelRespond(token, matchID, accept) }
         if (accept && response?.status == HillDuelRPCStatus.ok) openWindow()
+        if (accept && response?.status == HillDuelRPCStatus.gameBlocked) acceptRefusedIDs = acceptRefusedIDs + matchID.lowercase()
         loadLobby(users = false)
     }
 
@@ -1018,6 +1047,7 @@ class HillDuelStore(
         ranking = null
         rankingUnavailable = false
         notice = null
+        acceptRefusedIDs = emptySet()
         isWorking = false
         updateRequired = false
         serverMissing = false

@@ -60,4 +60,31 @@ class MiniGameGroupBlockTest {
         assertEquals(0, h.server.count("minigame_submit_score"))
         assertEquals(named, hub.submitNotice)
     }
+
+    // 〔판 14 · 언덕 합침 — 대표 #d_kYCWMB54nmSW〕 없으면: 언덕 혼자 판만 공용 문을 비껴가 막힌 그룹에서도 판 표를 묻거나 · 서버 거절에 말이 없다.
+    @Test
+    fun hillSoloRoundGoesThroughTheSameDoor() = runTest {
+        val refused = StoreHarness(this, route = route("""{"status":"game_blocked"}"""))
+        refused.signIn()
+        val hub1 = GamesMiniGameHub(refused.context)
+        hub1.openScreen(MiniGameKind.hill)
+        advanceUntilIdle()
+        assertEquals(1, refused.server.count("minigame_start_round"), "기준선: 막힘을 모르면 판 표를 묻는다")
+        assertEquals(GameBlockText.blockedFallback, hub1.submitNotice)
+        assertEquals(listOf(true), refused.blockRefreshes)
+
+        val known = StoreHarness(this, route = route("""{"status":"ok","token":"t1"}"""))
+        known.signIn()
+        known.gameBlocks = GameBlocks.of(true, listOf(GroupBlockedGame("hill", listOf("t1"), listOf("막기 시험 하나"))))
+        val hub2 = GamesMiniGameHub(known.context)
+        hub2.openScreen(MiniGameKind.hill)
+        hub2.beginRound(MiniGameKind.hill)
+        advanceUntilIdle()
+        assertEquals(0, known.server.count("minigame_start_round"))
+        assertEquals(named, hub2.submitNotice)
+        hub2.recordScore(MiniGameKind.hill, 420)
+        advanceUntilIdle()
+        assertEquals(emptyList(), hub2.pendingSubmits)
+        assertEquals(0, known.server.count("minigame_submit_score"))
+    }
 }

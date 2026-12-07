@@ -77,13 +77,32 @@ class PhoneGameBlocksWiringTest {
         assertTrue(h.app.gomoku.isAIMatch, "막지 않은 오목은 그대로")
     }
 
+    // 〔판 14 · 언덕 합침 — 대표 #d_kYCWMB54nmSW〕 없으면: 조립이 언덕 1:1 스토어에 막힘 문을 안 줘 받은 신청 카드에 [수락]이 남고(서버 거절만 받는다) ·
+    //   거절 한 줄에 그룹 이름이 없다. 1:1 카드 · 혼자 타일도 같은 한 값으로 잠긴다.
+    @Test
+    fun hillDuelGetsTheSameBlockDoor() = runTest {
+        val h = PhoneHarness(this, route = route(switchOn = true, keys = listOf("hill")))
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        val reason = "막기 시험 하나 그룹이 막아 둔 게임이에요"
+        val hill = h.app.hillDuel!!
+        assertEquals(reason, h.app.games.groupLock(GamesBusyGame.hillDuel))
+        assertEquals(reason, h.app.games.miniGameGroupLock(com.yehsung.aingcheck.core.rules.minigame.MiniGameKind.hill))
+        assertEquals(reason, hill.inviteBlockReason("eeeeeeee-0000-4000-8000-000000000001"), "막힘 문이 언덕 스토어에 안 닿았다")
+        assertNull(h.app.games.groupLock(GamesBusyGame.gomoku), "막지 않은 오목은 그대로")
+    }
+
     // 없으면: 켜는 날 전(스위치 꺼짐)에 서버가 혹시 막힘 칸을 실어도 안드로이드만 잠근다.
     @Test
     fun switchOffKeepsEverythingOpen() = runTest {
-        val h = PhoneHarness(this, route = route(switchOn = false))
+        val h = PhoneHarness(this, route = route(switchOn = false, keys = listOf("gomoku", "hill")))
         h.serverMode = TestServerMode.group
         h.signIn()
         assertNull(h.app.games.groupLock(GamesBusyGame.gomoku))
         assertNull(h.app.gomoku.gameBlockHook?.reason("gomoku"))
+        // 〔언덕 합침〕 언덕도 꺼짐이면 판 13 그대로 — 카드 · 타일 · 받은 신청 카드 모두 열림.
+        assertNull(h.app.games.groupLock(GamesBusyGame.hillDuel))
+        assertNull(h.app.games.miniGameGroupLock(com.yehsung.aingcheck.core.rules.minigame.MiniGameKind.hill))
+        assertNull(h.app.hillDuel?.inviteBlockReason("eeeeeeee-0000-4000-8000-000000000001"))
     }
 }

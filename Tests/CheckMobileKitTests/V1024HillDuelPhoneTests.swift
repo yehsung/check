@@ -197,6 +197,81 @@ struct V1024HillDuelPhoneRuleTests {
         #expect(spy.connects.count == 2, "방송이 다시 켜지면 다시 연다")
     }
 
+    /// 없으면(12-07 안드로이드 1:1 검토 · 맥 · 아이폰도 같은 자리): 정책이 방송 토픽을 거절해도 보고 응답마다 `applyState` 가 채널을 다시
+    /// 열어 1초마다 소켓을 새로 붙였다 거절당한다(방송이 없으니 보고가 1초 박자 — 3분 판 내내 180번 · 폰은 배터리 · 데이터). 같은 판 ·
+    /// 같은 토큰이면 다시 열지 않고, 로그인 토큰이 바뀌거나 서버가 방송을 껐다 켜면 한 번 더 열어 본다. 끊김은 잇달아 세 번까지만 다시 열고,
+    /// 붙으면 다시 센다.
+    @Test("(4b) 방송 거절 · 잇단 실패 셋이면 접는다 — 보고 응답이 다시 열지 않는다 · 새 토큰 · 방송 껐다 켬이면 다시 연다 · 붙으면 실패 수를 다시 센다")
+    func rejectedBroadcastStaysClosedUntilTheTokenOrTheSwitchChanges() async throws {
+        let clock = HDPClock()
+        let spy = HDPSpyChannel()
+        let (store, server, host) = hdpMake("frames-giveup", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: server.host) }
+        store.makeFrameChannel = { spy }
+        let start = clock.wallMs - 5_000
+        func state(_ seq: Int, frames: Bool = true) throws -> HillDuelStatePayload {
+            try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: seq, frames: frames))
+        }
+        let unauthorized = HillDuelFrameChannelEvent.transport(.joinRejected(.unauthorized))
+        store.applyState(try state(3))
+        #expect(spy.connects.count == 1)
+        store.receiveFrameEvent(unauthorized)
+        #expect(store.frameTopicOpen == nil)
+        for seq in 4...8 { store.applyState(try state(seq)) }   // 보고 응답 다섯 번(1초 박자)
+        #expect(spy.connects.count == 1, "거절당한 방송을 보고 응답마다 다시 열었다 — \(spy.connects.count)번")
+        #expect(!store.broadcastHealthy(at: clock.up), "방송이 없으니 보고는 1초 박자")
+        // 토큰이 바뀌면 한 번 더 열어 본다(거절이 옛 토큰 탓일 수 있다).
+        host.session = SupabaseSession(accessToken: "access-token-2", refreshToken: nil, userID: hdpMe)
+        store.applyState(try state(9))
+        #expect(spy.connects.map(\.token) == ["access-token-1", "access-token-2"], "새 토큰으로 다시 열어야 한다 — \(spy.connects.map(\.token))")
+        store.receiveFrameEvent(unauthorized)
+        store.applyState(try state(10))
+        store.applyState(try state(11))
+        #expect(spy.connects.count == 2, "같은 토큰으로 또 열었다")
+        // 서버가 방송을 껐다가(frames null) 다시 켜면 연다(계약 §7).
+        store.applyState(try state(12, frames: false))
+        #expect(spy.connects.count == 2)
+        store.applyState(try state(13))
+        #expect(spy.connects.count == 3, "서버가 방송을 다시 켰는데 열지 않았다")
+        // 새 판이면 풀린다 — 앞 판에서 같은 토큰으로 접었어도 판이 끝나면 접은 표를 버려, 다음 판의 방송은 연다(같은 토큰 그대로).
+        store.receiveFrameEvent(unauthorized)
+        store.applyState(try state(14))
+        #expect(spy.connects.count == 3, "같은 토큰으로 또 열었다")
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(status: "finished", nowMs: clock.wallMs, startMs: start,
+                                                                              meSeq: 15, result: "draw", reason: "time", frames: false)))
+        #expect(store.framesGaveUpToken == nil, "끝난 판이 접은 표를 들고 있다")
+        let nextMatch = "bbbbbbbb-0000-4000-8000-0000000000bb"
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs + 3_000, meSeq: 1,
+                                                                              matchID: nextMatch)))
+        #expect(spy.connects.count == 4 && spy.connects.last?.topic == "hill_duel:\(nextMatch)",
+                "새 판인데 방송을 열지 않았다 — \(spy.connects.map(\.topic))")
+
+        // ★ 기준선: 끊김(closed)은 잠깐 뒤 다시 연다 — 붙으면 실패 수를 다시 세어, 잇달아 세 번 실패해야 접는다.
+        let flakySpy = HDPSpyChannel()
+        let (flaky, flakyServer, _) = hdpMake("frames-flaky", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: flakyServer.host) }
+        flaky.makeFrameChannel = { flakySpy }
+        flaky.frameRetryDelaySeconds = 0.01
+        flaky.applyState(try state(3))
+        for round in 1...4 {
+            flaky.receiveFrameEvent(.transport(.joined))
+            flaky.receiveFrameEvent(.transport(.closed(code: nil)))
+            #expect(await baseWaitUntil { flakySpy.connects.count == round + 1 }, "붙었다 끊긴 뒤 다시 열지 않았다(\(round)번째)")
+        }
+        #expect(flakySpy.connects.count == 5, "붙었다 끊기기 네 번 — 매번 다시 열어야 한다(붙으면 다시 센다)")
+        flaky.receiveFrameEvent(.transport(.joined))
+        for round in 1...3 {
+            flaky.receiveFrameEvent(.transport(.closed(code: nil)))
+            #expect(await baseWaitUntil { flakySpy.connects.count == 5 + round }, "잇단 끊김 \(round)번째를 다시 열지 않았다")
+        }
+        flaky.receiveFrameEvent(.transport(.closed(code: nil)))
+        await baseYield(turns: 8)
+        #expect(flakySpy.connects.count == 8, "붙지 못한 채 잇단 끊김은 세 번까지만 다시 연다 — \(flakySpy.connects.count)번")
+        #expect(flaky.framesGaveUpToken != nil)
+        flaky.applyState(try state(4))
+        #expect(flakySpy.connects.count == 8, "접은 방송을 보고 응답이 다시 열었다")
+    }
+
     // MARK: (6) 판 상태 묻기는 하나만
 
     /// 없으면: 망이 멎으면 1초마다 state 가 쌓여 수십 개가 한꺼번에 돌아온다.
@@ -298,9 +373,10 @@ struct V1024HillDuelPhoneRuleTests {
         // 머리 = 최신 720 − 30 = 690 → 672(67.2 m)와 696(69.6 m) 사이 69.0 m. ★ 기준선: 늦추지 않으면 72.0 m · 보간 없으면 67.2/69.6.
         #expect(abs(pose.x - 69.0) < 0.001, "유령 x \(pose.x) — 250ms 늦춘 보간이 아니다")
         #expect(pose.x < Double(hdpFrame(seq: 6, tick: 720).xCentimeters) / 100)
-        // 순서 늦은 장(seq 4 — 이미 본 번호)은 더 먼 거리를 실어도 버린다. ★ 기준선: 새 번호(seq 7)는 받는다.
+        // 순서 늦은 장(seq 4 — 이미 본 번호 · 걸음 648 도 최신 720 보다 뒤)은 더 먼 거리를 실어도 버린다. ★ 기준선: 새 번호(seq 7)는 받는다.
+        // (번호가 작아도 걸음이 앞선 장은 받는다 — 다시 켠 상대 · 아래 (9b).)
         let before = store.snapshot(at: clock.up).opponentDistance
-        store.applyFrame(HillDuelFrame(seq: 4, tick: 900, xCentimeters: 90_000, yCentimeters: 0, angle4096: 0, distance: 900, status: .running))
+        store.applyFrame(HillDuelFrame(seq: 4, tick: 648, xCentimeters: 90_000, yCentimeters: 0, angle4096: 0, distance: 900, status: .running))
         #expect(store.snapshot(at: clock.up).opponentDistance == before && store.ghost.lastSeq == 6, "늦은 장을 받았다")
         store.applyFrame(hdpFrame(seq: 7, tick: 744, distance: 300))
         #expect(store.snapshot(at: clock.up).opponentDistance == 300 && store.ghost.lastSeq == 7)
@@ -315,6 +391,48 @@ struct V1024HillDuelPhoneRuleTests {
                 == .pills([.init(title: HillDuelNoticeText.connectionTrouble, subtitle: nil, tone: .warning)]))
         #expect(GamesHillDuelPalette.ghostAlpha(stale: true) == 0.2 && GamesHillDuelPalette.ghostAlpha(stale: false) == 0.38)
         #expect(GamesHillDuelPalette.ghost == GamesHillRGB(hex: 0xFFC978))
+    }
+
+    /// 없으면(12-07 안드로이드 1:1 검토 · 맥 · 아이폰도 같은 자리): 상대 앱이 판 중에 죽었다 다시 켜지면 방송 번호(`u`)가 1 부터 다시 센다 —
+    /// 번호만 보는 유령은 새 번호가 앞 번호를 넘을 때까지 모든 장을 버려 남은 판 내내 '연결 확인 중'에 멈춘다. 걸음이 앞선 장은 번호가 작아도
+    /// 받는다. 순서 늦은 장(한 앱의 번호 · 걸음은 같이 는다)은 걸음이 뒤라 그대로 버린다.
+    @Test("(9b) 다시 켠 상대: 번호가 1 부터여도 걸음이 앞선 장은 받아 '연결 확인 중'이 풀린다 — 뒤 걸음 · 같은 걸음의 낮은 번호 · 앞 프로세스의 늦은 장은 버린다")
+    func ghostTakesARestartedSendersFrames() throws {
+        let clock = HDPClock()
+        let (store, server, _) = hdpMake("ghost-restart", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: server.host) }
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs - 60_000,
+                                                                              frames: false)))
+        /// 한 장을 넣고, 유령이 받았는지(최신 장이 바로 그 장인지).
+        func take(_ frame: HillDuelFrame) -> Bool {
+            store.applyFrame(frame)
+            return store.ghost.latest == frame
+        }
+        // 앞 프로세스: 60초(7,200걸음) · 번호 300 까지 보내고 죽었다.
+        #expect(take(hdpFrame(seq: 299, tick: 7_176)))
+        clock.advance(0.2)
+        #expect(take(hdpFrame(seq: 300, tick: 7_200)))
+        // 다시 켠 앱이 엔진을 출발부터 따라잡는 동안의 장(걸음이 뒤)은 버린다 — 유령은 끊긴 채.
+        clock.advance(2.8)
+        #expect(!take(hdpFrame(seq: 1, tick: 2_400)), "따라잡는 중인 뒤 걸음 장을 받았다")
+        var shot = store.snapshot(at: clock.up)
+        #expect(shot.ghostStale && GamesHillDuelOverlay.resolve(shot: shot, otherDevice: false, connectionTrouble: false)
+                == .pills([.init(title: HillDuelNoticeText.connectionTrouble, subtitle: nil, tone: .warning)]))
+        // 걸음이 앞선 장은 번호가 작아도 받는다.
+        clock.advance(0.2)
+        #expect(take(hdpFrame(seq: 2, tick: 7_560)), "다시 켠 상대의 앞선 걸음 장을 버렸다")
+        clock.advance(0.2)
+        #expect(take(hdpFrame(seq: 3, tick: 7_584)))
+        shot = store.snapshot(at: clock.up)
+        #expect(!shot.ghostStale && GamesHillDuelOverlay.resolve(shot: shot, otherDevice: false, connectionTrouble: false) == .none,
+                "유령이 '연결 확인 중'에서 풀려야 한다")
+        #expect(store.ghost.lastSeq == 3, "번호표는 다시 켠 앱의 번호로 이어 간다")
+        // 그 뒤로도 순서 늦은 장은 버린다 — 새 앱의 늦은 장(번호 · 걸음 둘 다 뒤) · 앞 프로세스의 늦은 장(번호는 커도 걸음이 뒤).
+        #expect(!take(hdpFrame(seq: 2, tick: 7_560)))
+        #expect(!take(hdpFrame(seq: 301, tick: 7_224)), "앞 프로세스의 늦게 온 장을 받았다")
+        // ★ 기준선: 같은 걸음에 번호만 작은 장은 여전히 버린다(받는 것은 걸음이 앞설 때뿐).
+        #expect(!take(hdpFrame(seq: 1, tick: 7_584)))
+        #expect(take(hdpFrame(seq: 4, tick: 7_584)), "끝난 엔진(걸음 멈춤)의 다음 번호 장은 받는다")
     }
 
     // MARK: (10) 출발

@@ -55,7 +55,7 @@ final class HDPRServer: @unchecked Sendable {
     private(set) var staleCount = 0
     private(set) var requestCount = 0
     private(set) var doorReads: [String] = []
-    private(set) var reportLog: [(user: String, at: Int, seq: Int, dist: Int, out: Bool, written: Bool)] = []
+    private(set) var reportLog: [(user: String, at: Int, seq: Int, dist: Int, out: Bool, written: Bool, stale: Bool)] = []
     private(set) var stateLog: [(user: String, at: Int)] = []
 
     init(clock: HDPClock, users: [String], minMsPerM: Int) {
@@ -69,7 +69,7 @@ final class HDPRServer: @unchecked Sendable {
         return (match, ruby, staleCount, requestCount, doorReads)
     }
 
-    func reports() -> [(user: String, at: Int, seq: Int, dist: Int, out: Bool, written: Bool)] {
+    func reports() -> [(user: String, at: Int, seq: Int, dist: Int, out: Bool, written: Bool, stale: Bool)] {
         lock.lock(); defer { lock.unlock() }
         return reportLog
     }
@@ -172,9 +172,12 @@ final class HDPRServer: @unchecked Sendable {
 
     private func report(caller: String, id: String?, seq: Int, dist: Int, out: Bool, now: Int) -> [String: Any] {
         guard var m = match, m.id == id?.lowercased(), var p = m.players[caller] else { return ["status": "not_found"] }
-        guard m.status == "active", seq > p.seq else {
+        // 서버 ⑧ 단조 가드(계약 §4.5 끝 줄 · hill_duel_report ⑧): seq 는 앞섰는데 거리가 줄면 같은 기기 → stale — 안 적고 last_seen 도
+        // 안 늘린다. 앱을 다시 켜 엔진이 출발부터 다시 구른 뒤 엔진 거리를 그대로 보내면 여기 걸려 침묵 패로 간다(12-07 검토 — 그전 가짜
+        // 서버엔 이 가드가 없어 왕복 시험이 못 잡았다).
+        guard m.status == "active", seq > p.seq, dist >= p.dist else {
             staleCount += 1
-            reportLog.append((caller, now, seq, dist, out, false))
+            reportLog.append((caller, now, seq, dist, out, false, true))
             return ["status": "stale", "state": state(for: caller, now: now)]
         }
         p.seq = seq
@@ -199,7 +202,7 @@ final class HDPRServer: @unchecked Sendable {
         }
         m.players[caller] = p
         match = m
-        reportLog.append((caller, now, seq, dist, out, written))
+        reportLog.append((caller, now, seq, dist, out, written, false))
         settle(now: now)
         return ["status": "ok", "state": state(for: caller, now: now)]
     }
@@ -414,7 +417,11 @@ struct V1024HillDuelRoundTripTests {
         #expect(abs((outAtB ?? 0) - 30) < 0.1)
         #expect((m.players[a]?.maxGap ?? .max) <= 1_400 && (m.players[b]?.maxGap ?? .max) <= 1_400,
                 "가장 긴 틈 A \(m.players[a]?.maxGap ?? -1) · B \(m.players[b]?.maxGap ?? -1)ms — 방송이 없으니 1초마다")
-        #expect(final.stale == 0, "seq 는 늘기만 — 서버가 stale 을 \(final.stale)번 돌려줬다")
+        #expect(final.stale == 0, "seq 는 늘기만 · 거리는 줄지 않는다 — 서버가 stale 을 \(final.stale)번 돌려줬다")
+        for user in [a, b] {
+            let sent = server.reports().filter { $0.user == user }.map { $0.dist }
+            #expect(sent == sent.sorted(), "보낸 거리가 줄었다(계약 §4.5) — \(user)")
+        }
 
         let matchA = try #require(storeA.match), matchB = try #require(storeB.match)
         #expect(matchA.outcome == .win && matchA.endReason == .goal && matchA.rubyDelta == 3)
@@ -425,6 +432,86 @@ struct V1024HillDuelRoundTripTests {
         #expect(finishedA == 1 && finishedB == 1, "판 끝 알림(미션 새로 읽기)은 한 번씩")
         #expect(storeA.game?.crashCount == 2, "같은 씨앗 · 같은 입력 = 엔진 시험과 같은 판(넘어짐 둘)")
         #expect(storeA.snapshot(at: clock.up).screen == .finished && !storeA.gasHeld, "끝나면 페달을 놓는다")
+    }
+
+    /// 없으면(12-07 안드로이드 1:1 검토 · 맥 · 아이폰도 같은 자리): 판 중에 앱이 죽었다 다시 켜지면(iOS 는 내린 앱을 시스템이 자주 죽인다)
+    /// 새 엔진은 출발선부터 손 뗀 채 다시 굴러 서버에 적힌 거리보다 짧다. 그 거리를 그대로 보내면 서버 ⑧ 단조 가드가 `stale`(안 적힘 ·
+    /// last_seen 안 늘어남)로 돌려 — 1초마다 보고해도 — 15초 뒤 **침묵 패**가 되고, 커피가 떨어져도 `p_out` 이 안 적힌다.
+    /// 계약 §4.5: `p_dist_m` 은 줄지 않는다 · 다시 켜면 `me.seq + 1` 부터.
+    @Test("다시 켠 앱: 서버에 적힌 거리보다 짧게 보내지 않는다 — stale 0 · 침묵 패 없음 · 커피 끝이 적히고 결승 A 로 닫힌다")
+    func restartedAppKeepsItsServerDistance() async throws {
+        let clock = HDPClock()
+        let a = "0000000a-0000-4000-8000-00000000000a", b = "0000000b-0000-4000-8000-00000000000b"
+        let server = HDPRServer(clock: clock, users: [a, b], minMsPerM: 100)
+        let (storeA, _, hA) = hdprStore(server: server, clock: clock, userID: a, label: "ra")
+        let (storeB, _, hB) = hdprStore(server: server, clock: clock, userID: b, label: "rb")
+        var revivedHost: String?
+        defer {
+            MobileStubURLProtocol.unregister(host: hA)
+            MobileStubURLProtocol.unregister(host: hB)
+            if let revivedHost { MobileStubURLProtocol.unregister(host: revivedHost) }
+        }
+        try await hdprStartMatch(server, a: storeA, b: storeB, bID: b)
+
+        // 둘 다 가속을 밟고 출발 뒤 20초를 달린다.
+        var elapsed = 0.0
+        while elapsed < 60 {
+            storeA.tick()
+            storeB.tick()
+            if storeA.acceptsPedals, !storeA.gasHeld { storeA.pedal(gas: true, down: true) }
+            if storeB.acceptsPedals, !storeB.gasHeld { storeB.pedal(gas: true, down: true) }
+            try await hdprSettle(server, [storeA, storeB])
+            if let s = storeA.startUptime, clock.up - s >= 20 { break }
+            clock.advance(0.05)
+            elapsed += 0.05
+        }
+        let m0 = try #require(server.snapshot().match)
+        let start = try #require(m0.startAt)
+        let before = try #require(m0.players[b]).dist
+        let seqBefore = try #require(m0.players[b]).seq
+        #expect(before > 50, "B 는 20초 동안 서버에 \(before) m 를 적었다")
+
+        // B 의 앱이 죽는다(옛 스토어는 더 안 돈다) → 1초 뒤 다시 켠 앱: 새 스토어가 로비의 active_match_id 로 판을 되찾는다. 손가락은 아직 안 올렸다.
+        // 다시 뜨는 1초를 흘린다 — 옛 앱의 마지막 보고가 바로 이 순간에 적혔을 수 있어, 같은 순간을 경계로 자르면 옛 보고(시간 하한에 잘리기 전
+        // 거리 · 앞 번호)가 '다시 켠 뒤' 보고에 섞인다(12-07 아이폰 검토: 출발 박자에 따라 옛 보고 seq 22 · 246 m 가 첫 장으로 잡혀 빨강).
+        clock.advance(1)
+        let restartAt = Int((clock.wall * 1_000).rounded())
+        let (revived, _, hR) = hdprStore(server: server, clock: clock, userID: b, label: "rb2")
+        revivedHost = hR
+        await revived.refreshDoor(force: true)
+        await revived.loadLobby(users: true)
+        #expect(revived.match?.id == m0.id, "다시 켠 앱이 진행 판을 되찾았다")
+        revived.tick()
+        try await hdprSettle(server, [storeA, revived])
+        let engine = try #require(revived.game)
+        // ★ 기준선: 다시 켠 엔진의 거리는 서버 거리보다 짧다 — 엔진 거리를 그대로 보냈다면 서버가 stale 로 돌려줬을 값이다.
+        #expect(engine.score < before, "다시 켠 엔진 \(engine.score) m · 서버 \(before) m")
+        let firstAfter = try #require(server.reports().first { $0.user == b && $0.at >= restartAt }, "다시 켠 앱이 보고하지 않았다")
+        #expect(firstAfter.seq == seqBefore + 1, "다시 켜면 state.me.seq + 1 부터(계약 §4.5) — \(firstAfter.seq)")
+        #expect(firstAfter.dist >= before, "다시 켠 앱이 서버 거리보다 짧게 보냈다 — \(firstAfter.dist) < \(before)")
+
+        // A 는 계속 밟고 · 다시 켠 B 는 손을 안 댄다 → B 는 출발 30초에 커피가 떨어지고 A 가 결승에 먼저 닿는다.
+        while elapsed < 260, !(storeA.match?.isFinished == true && revived.match?.isFinished == true) {
+            storeA.tick()
+            revived.tick()
+            if storeA.acceptsPedals, !storeA.gasHeld { storeA.pedal(gas: true, down: true) }
+            try await hdprSettle(server, [storeA, revived])
+            clock.advance(0.05)
+            elapsed += 0.05
+        }
+        let afterRestart = server.reports().filter { $0.user == b && $0.at >= restartAt }
+        let staleAfter = afterRestart.filter { $0.stale }.count
+        #expect(staleAfter == 0, "다시 켠 앱의 보고가 stale 로 버려졌다 — \(staleAfter)번")
+        let sent = afterRestart.map { $0.dist }
+        #expect(sent == sent.sorted() && (sent.first ?? 0) >= before, "다시 켠 앱이 보낸 거리가 줄었다 — \(sent.prefix(5))")
+        let m = try #require(server.snapshot().match)
+        #expect(m.status == "finished")
+        #expect(m.endReason == "goal" && m.winner == a, "다시 켠 B 가 침묵 패로 판을 닫았다 — \(m.endReason ?? "-") · \(m.winner ?? "-")")
+        let outB = try #require(m.players[b]?.outAt, "다시 켠 B 의 커피 끝(p_out)이 서버에 안 적혔다")
+        #expect(abs(Double(outB - start) / 1_000 - 30) < 1.5, "B 커피 끝 \(outB - start)ms")
+        #expect(m.players[b]?.dist == before, "커피 끝은 서버 거리 그대로 굳는다(줄지 않는다)")
+        #expect(revived.match?.outcome == .loss && revived.match?.endReason == .goal)
+        #expect(revived.match?.finalMe == before)
     }
 
     /// 폰만의 위험: iOS 는 앱을 내리면 판 루프가 멎는다(보고 0). 계약의 침묵 한도(15초)보다 짧게 다녀오면 살고, 길면 진다 —

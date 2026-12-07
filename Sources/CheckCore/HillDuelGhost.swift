@@ -9,6 +9,8 @@ import Foundation
 //  · 최신 프레임보다 앞으로는 안 간다(외삽 없음) — 프레임이 끊기면 마지막 자리에 선다.
 //  · 위치 x · y 는 직선 보간, 각은 짧은 쪽(4096칸 원)으로 보간. **상태가 바뀌는 두 장 사이 · 순간 이동(넘어진 뒤 4 m 뒤로)**은
 //    보간하지 않고 앞 장을 들고 있다가 뒷 장으로 건너뛴다(유령이 뒤로 미끄러지지 않게).
+//  · 걸음이 거꾸로인 장 · 번호(`u`)가 이미 본 것 이하인데 걸음도 앞서지 않는 장은 버린다(순서 늦은 장). 번호가 작아도 걸음이 앞서면
+//    받는다 — 상대 앱을 다시 켜면 번호가 1 부터 다시 센다.
 //  · 마지막 프레임 도착이 1초 넘게 지나면 `isStale` — 화면은 유령을 0.2 로 흐리게 하고 '연결 확인 중' 을 띄운다.
 //  · 넘어진 횟수는 프레임 상태가 달림(0) → 넘어짐 멈춤(1) 으로 바뀐 수다(표시 전용 — 판정은 서버 거리만).
 
@@ -54,11 +56,15 @@ package struct HillDuelGhost: Equatable, Sendable {
 
     package var latest: HillDuelFrame? { samples.last?.frame }
 
-    /// 프레임 한 장을 받는다. 번호(`u`)가 이미 본 것 이하 · 걸음이 거꾸로면 버린다(늦게 온 장). 받았으면 true.
+    /// 프레임 한 장을 받는다. 걸음이 거꾸로면 버리고, 번호(`u`)가 이미 본 것 이하인데 걸음도 앞서지 않으면 버린다(늦게 온 장). 받았으면 true.
+    /// 번호가 작아도 **걸음이 앞선 장은 받는다** — 상대 앱이 판 중에 죽었다 다시 켜지면 번호가 1 부터 다시 세는데, 번호만 보면 남은 판 내내
+    /// 유령이 '연결 확인 중'에 멈춘다(12-07 안드로이드 검토 · 맥 · 아이폰도 같은 자리). 다시 켠 엔진은 출발부터 다시 굴러 금방 앞 걸음을 넘는다.
+    /// 순서 늦은 장(한 앱의 번호 · 걸음은 같이 는다)은 걸음이 뒤라 그대로 버려진다.
     @discardableResult
     package mutating func receive(_ frame: HillDuelFrame, at now: TimeInterval) -> Bool {
-        guard frame.seq > lastSeq else { return false }
-        if let newest = samples.last?.frame, frame.tick < newest.tick { return false }
+        let newest = samples.last?.frame
+        if let newest, frame.tick < newest.tick { return false }
+        if frame.seq <= lastSeq, frame.tick <= (newest?.tick ?? Int.max) { return false }
         lastSeq = frame.seq
         if lastStatus == .running, frame.status == .respawning { crashCount += 1 }
         lastStatus = frame.status

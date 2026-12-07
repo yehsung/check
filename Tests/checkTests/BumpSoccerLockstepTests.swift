@@ -702,6 +702,7 @@ struct BumpSoccerLockstepSourceTests {
         "Sources/CheckCore/LockstepSession.swift", "Sources/CheckCore/LockstepWire.swift", "Sources/CheckCore/LockstepChannel.swift",
         "Sources/CheckCore/BumpSoccerLockstep.swift", "Tests/checkTests/BumpSoccerLockstepTests.swift",
         "Tests/checkTests/BumpSoccerLockstepTestSupport.swift", "Tests/checkTests/BumpSoccerNetSimTests.swift",
+        "Tests/checkTests/BumpSoccerLockstepEdgeTests.swift",
         "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift",
         "Tests/checkTests/Fixtures/bump-soccer/wire-python-cases.json", "Tests/checkTests/Fixtures/bump-soccer/wire-golden-draft.json",
     ]

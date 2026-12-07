@@ -133,6 +133,52 @@ struct BumpSoccerNetSimTests {
         #expect(SimNet.percentile(bytes, 50) < 160 && (bytes.max() ?? 0) < 400, "장 크기 중앙 \(SimNet.percentile(bytes, 50))")
     }
 
+    /// 파이썬 모의(`soccer/v2/net/netsim.py` 를 고치지 않고 import — 검토 스크래치 `scratch-lockstep-review-a7d2/py/depth_ref.py`)로
+    /// 같은 조건 · 같은 값(D4 · De8 · W20 · 30Hz, 자동 D 없음) 6판씩 잰 되감기 깊이(가까운 순위)와 멈춘 프레임. 파이썬은 사람 대역이
+    /// 원형 컴퓨터라 판 내용은 다르다 — 깊이는 망 지연 · D · 보내기 간격이 정하므로 분포가 같아야 한다.
+    static let pythonDepth: [(cond: String, p50: Int64, p95: Int64, stall: ClosedRange<Double>)] = [
+        ("L30", 2, 5, 0...0.5),          // 파이썬 p50 2 · p95 5 · 최대 8 · 멈춤 0.0%
+        ("L60_l5", 6, 10, 0...1),        // 6 · 10 · 18 · 0.01%
+        ("L100_l10", 12, 18, 1...10),    // 12 · 18 · 20 · 4.42%
+        ("T60", 7, 18, 5...25),          // 7 · 18 · 20 · 12.57%
+    ]
+
+    @Test("파이썬 모의와 같은 조건 · 같은 값 — 되감기 깊이 p50(±1) · p95(±2) · 최대 ≤ W · 멈춘 프레임 범위가 파이썬 기준과 같다")
+    func rollbackDepthsMatchPythonSimulator() {
+        var report: [String] = []
+        for ref in Self.pythonDepth {
+            var stats = LockstepStats()
+            var frames = 0
+            var stalls = 0
+            for seed in UInt64(11)...16 {   // 파이썬과 같은 판 수(6) — Swift 대역 판이 짧아 되감기 수는 파이썬보다 적다
+                let r = SimNet.run(ref.cond, seed: seed)
+                #expect(r.fingerprintMatch && r.chainMatch, "\(ref.cond) 씨앗 \(seed): 갈라졌다")
+                for s in [r.d0.session.stats, r.d1.session.stats] {
+                    for (d, c) in s.rollbackDepthCounts.enumerated() {
+                        if d >= stats.rollbackDepthCounts.count {
+                            stats.rollbackDepthCounts += Array(repeating: 0, count: d - stats.rollbackDepthCounts.count + 1)
+                        }
+                        stats.rollbackDepthCounts[d] += c
+                    }
+                    stats.maxRollbackDepth = max(stats.maxRollbackDepth, s.maxRollbackDepth)
+                    frames += s.frames
+                    stalls += s.stallFrames
+                }
+            }
+            let n = stats.rollbackDepthCounts.reduce(0, +)
+            let p50 = stats.rollbackDepthPercentile(50) ?? -1
+            let p95 = stats.rollbackDepthPercentile(95) ?? -1
+            let stallPct = 100 * Double(stalls) / Double(max(frames, 1))
+            report.append("\(ref.cond) 되감기 \(n) p50 \(p50)(파이썬 \(ref.p50)) p95 \(p95)(파이썬 \(ref.p95)) 최대 \(stats.maxRollbackDepth) 멈춤 \(String(format: "%.2f", stallPct))%")
+            #expect(n > 500, "\(ref.cond): 되감기 \(n) 번 — 분포를 견주기에 적다")
+            #expect(abs(p50 - ref.p50) <= 1, "\(ref.cond): 깊이 p50 \(p50) · 파이썬 \(ref.p50)")
+            #expect(abs(p95 - ref.p95) <= 2, "\(ref.cond): 깊이 p95 \(p95) · 파이썬 \(ref.p95)")
+            #expect(stats.maxRollbackDepth <= 20, "\(ref.cond): 최대 깊이 \(stats.maxRollbackDepth) > W")
+            #expect(ref.stall.contains(stallPct), "\(ref.cond): 멈춘 프레임 \(stallPct)% · 파이썬 범위 \(ref.stall)")
+        }
+        print("[netsim-depth] " + report.joined(separator: "\n[netsim-depth] "))
+    }
+
     @Test("사람 대역이 사람처럼 바꾼다(입력 바뀜 초당 3~30) — 대역이 가만히 있으면 되감기 시험이 공허하다")
     func proxyChangesInputsLikeAPerson() {
         let r = SimNet.run("L30", seed: 9)

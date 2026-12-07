@@ -153,7 +153,8 @@ package enum LockstepDelays {
     package static let slowLinkRTTMs: Int64 = 300
 
     package static func choose(rttP90Ms: Int64, sendHz: Int64 = 30, tickHz: Int64 = 120) -> (input: Int64, edge: Int64) {
-        let rtt = max(0, rttP90Ms)
+        // 왕복은 0…60초로 자른다(D 는 400ms 넘으면 이미 상한 10 — 큰 값의 곱셈이 넘쳐 앱이 죽지 않게).
+        let rtt = min(max(0, rttP90Ms), 60_000)
         let num = (rtt * sendHz + 1_000) * tickHz
         let den = 2_000 * sendHz
         let need = (num + den - 1) / den
@@ -262,8 +263,23 @@ package struct LockstepStats: Equatable, Sendable {
     package var popsOver8 = 0
     /// 내 체크포인트가 상대 것과 달랐던 횟수(0 또는 1 — 처음 한 번만 센다).
     package var desyncs = 0
+    /// 되감기 깊이별 횟수(칸 번호 = 깊이 걸음) — 모의 대조 · 운영 숫자.
+    package var rollbackDepthCounts: [Int] = []
 
     package init() {}
+
+    /// 되감기 깊이 백분위(가까운 순위 — 모의 run_grid `pct` 와 같은 식: 오름차순 ⌈p·n/100⌉ 번째). 되감기가 없으면 nil.
+    package func rollbackDepthPercentile(_ p: Int) -> Int64? {
+        let n = rollbackDepthCounts.reduce(0, +)
+        guard n > 0 else { return nil }
+        let need = max(1, (p * n + 99) / 100)
+        var acc = 0
+        for (depth, c) in rollbackDepthCounts.enumerated() {
+            acc += c
+            if acc >= need { return Int64(depth) }
+        }
+        return Int64(rollbackDepthCounts.count - 1)
+    }
 }
 
 // MARK: - 입력 갈래
@@ -328,6 +344,9 @@ package struct LockstepRemoteStream: Equatable, Sendable {
     }
 
     package func value(_ k: Int64) -> UInt8 { known(k) ?? predict(k) }
+
+    /// 들고 있는 칸 수(메모리 시험용).
+    package var slotCount: Int { values.count }
 
     /// 처음 아는 값이면 적고 true.
     mutating func store(_ t: Int64, _ v: UInt8) -> Bool {
@@ -410,8 +429,11 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     private var linkUp = true
     private var linkDownSince: Double?
     /// 상대 침묵을 재기 시작한 때(상대 새 장 · 내 얼음이 풀린 때 · 내 연결이 돌아온 때) — 내 탓인 틈은 상대 자리 비움으로 안 센다.
+    /// nil 이면 판 시작(0)부터 잰다(서버 `greatest(last_seen_at, start_at)` 꼴 — 처음부터 안 온 상대도 줄어드는 N 을 본다).
     private var peerQuietSince: Double?
     private var awayMe: Double = 0
+    /// 내 자리 비움으로 이미 센 끝 시각 — 연결 끊김과 앱 얼음이 겹친 틈을 두 번 세지 않는다(부르는 순서와 무관).
+    private var awayMeCountedUntil = -Double.infinity
     private var awayPeer: Double = 0
     private var lastResume: Double?
 
@@ -456,6 +478,12 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     /// 상대 입력의 이어진 끝(두 갈래 중 작은 쪽).
     package var remoteContig: Int64 { min(remoteHeld.contig, remoteEdge.contig) }
 
+    /// 들고 있는 칸 수 합(입력 네 갈래 · 쓴 입력 · 상태 고리 · 체크포인트). 판 길이에 비례하고, 멈춰 있는 동안(오래 끊김)은 늘지 않는다.
+    package var retainedSlots: Int {
+        localHeld.values.count + localEdge.values.count + remoteHeld.slotCount + remoteEdge.slotCount + usedHeld.count + usedEdge.count
+            + ring.count + myCheckpoints.count + peerCheckpoints.count
+    }
+
     /// 다가오는 새 누름(준비 동작 그림): 내 것은 정해 둔 미래 걸음, 상대 것은 받아 둔 미래 걸음. (걸음, 값) 오름차순.
     package func upcomingEdges(seat: Int) -> [(tick: Int64, value: UInt8)] {
         var out: [(Int64, UInt8)] = []
@@ -481,18 +509,36 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     /// 가림막(1.5초 넘는 기다림)이 풀린 시각 — 1초 동안 '다시 시작' 표시.
     package var lastResumeAt: Double? { lastResume }
 
-    /// 자리 비움 어림(초). 판정은 서버가 하트비트 도착 간격으로 한다 — 이 값은 화면 N 어림이다.
-    /// 나: 내 연결이 끊긴 동안 + 1.5초 넘게 프레임이 안 돈 틈(앱 얼음). 상대: 내 연결이 살아 있는데 상대 장이 1.5초 넘게 안 온 동안
-    /// (내가 얼었거나 내 연결이 끊겼던 틈은 빼고 — 그 뒤부터 다시 잰다).
+    /// 자리 비움 어림(초). 판정은 서버가 하트비트 도착 간격으로 한다 — 이 값은 화면 N 어림이다. 판 시작(0) 앞은 세지 않는다.
+    /// 나: 내 연결이 끊긴 동안 ∪ 1.5초 넘게 프레임이 안 돈 틈(앱 얼음) — 겹친 몫은 한 번만. 상대: 내 연결이 살아 있는데 상대 장이
+    /// 1.5초 넘게 안 온 동안(내가 얼었거나 내 연결이 끊겼던 틈은 빼고 — 그 뒤부터 다시 잰다. 한 장도 안 왔으면 판 시작부터).
     package func awaySeconds(seat: Int, now: Double) -> Double {
         if seat == side {
             var t = awayMe
-            if let s = linkDownSince { t += max(0, now - s) }
+            if let s = linkDownSince { t += max(0, now - max(s, awayMeCountedUntil, 0)) }
             return t
         }
         var t = awayPeer
-        if linkUp, let base = peerQuietSince, now - base > LockstepWaitLevel.curtainSeconds, final == nil { t += now - base }
+        let base = peerQuietBase
+        if linkUp, final == nil, now - base > LockstepWaitLevel.curtainSeconds { t += now - base }
         return t
+    }
+
+    /// 상대 침묵을 재는 기준 시각(판 시작 앞이면 0).
+    private var peerQuietBase: Double { max(peerQuietSince ?? 0, 0) }
+
+    /// `until` 까지의 상대 침묵(1.5초 넘은 것)을 상대 몫에 접어 넣고 거기서 다시 잰다 — 상대 새 장 · 내 연결 끊김 · 내 얼음 직전에 부른다.
+    private mutating func foldPeerQuiet(until t: Double) {
+        let base = peerQuietBase
+        if linkUp, final == nil, t - base > LockstepWaitLevel.curtainSeconds { awayPeer += t - base }
+        peerQuietSince = max(peerQuietSince ?? t, t)
+    }
+
+    /// 내 자리 비움 한 틈 [a, b] 를 더한다 — 이미 센 끝 · 판 시작 앞은 빼고.
+    private mutating func addAwayMe(from a: Double, to b: Double) {
+        let s = max(a, awayMeCountedUntil, 0)
+        if b > s { awayMe += b - s }
+        awayMeCountedUntil = max(awayMeCountedUntil, b)
     }
 
     /// 상대 입력이 마지막으로 온 뒤 지난 초(아직 한 번도 안 왔으면 nil).
@@ -501,12 +547,14 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     /// 내 연결(판 채널) 상태를 알린다 — 끊긴 동안은 내 자리 비움으로 어림한다.
     package mutating func setLink(up: Bool, at now: Double) {
         if up == linkUp { return }
-        linkUp = up
         if up {
-            if let s = linkDownSince { awayMe += max(0, now - s) }
+            linkUp = true
+            if let s = linkDownSince { addAwayMe(from: s, to: now) }
             linkDownSince = nil
-            if peerQuietSince != nil { peerQuietSince = now }
+            peerQuietSince = now   // 내 연결이 끊겼던 동안은 상대 침묵이 아니다
         } else {
+            foldPeerQuiet(until: now)   // 끊기기 전까지의 상대 침묵은 상대 몫으로 남긴다(아직 linkUp 일 때)
+            linkUp = false
             linkDownSince = now
         }
     }
@@ -538,10 +586,7 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
         }
         stats.framesReceived += 1
         if f.seq > lastPeerSeq {
-            if let base = peerQuietSince, linkUp, now - base > LockstepWaitLevel.curtainSeconds, final == nil {
-                awayPeer += now - base
-            }
-            peerQuietSince = now
+            foldPeerQuiet(until: now)   // 지금까지의 상대 침묵을 접고 여기서 다시 잰다
             lastPeerSeq = f.seq
             lastPeerRecvAt = now
             peerCur = f.cur
@@ -619,9 +664,10 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
         stats.frames += 1
         if let last = lastFrameAt {
             let dt = now - last
-            if dt > LockstepWaitLevel.curtainSeconds && linkUp {
-                awayMe += dt   // 앱이 얼었던 틈
-                if peerQuietSince != nil { peerQuietSince = now }   // 내가 얼었던 동안은 상대 침묵이 아니다
+            if dt > LockstepWaitLevel.curtainSeconds {
+                addAwayMe(from: last, to: now)   // 앱이 얼었던 틈(연결 끊김과 겹친 몫은 한 번만 — setLink 를 먼저 불러도 같다)
+                foldPeerQuiet(until: last)       // 얼기 전까지의 상대 침묵은 상대 몫
+                peerQuietSince = now             // 내가 얼었던 동안은 상대 침묵이 아니다
             }
             if dt > 0 { decaySmoothing(dt: dt) }
         }
@@ -671,6 +717,11 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
         stats.rollbacks += 1
         stats.rollbackTicks += depth
         stats.maxRollbackDepth = max(stats.maxRollbackDepth, depth)
+        let di = Int(depth)
+        if di >= stats.rollbackDepthCounts.count {
+            stats.rollbackDepthCounts += Array(repeating: 0, count: di - stats.rollbackDepthCounts.count + 1)
+        }
+        stats.rollbackDepthCounts[di] += 1
         let post = engine.lockstepSmoothedPoints(mySide: side)
         if smoothOffsets.count != post.count { smoothOffsets = Array(repeating: .zero, count: post.count) }
         for i in 0..<min(pre.count, post.count) {
@@ -760,7 +811,10 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
             if let s = stallSince, now - s >= config.stallDilateSeconds {
                 slow += max(0, target - tick)   // 오래 막히면 시계도 멈춘다(풀린 뒤 혼자 앞서 달려 다시 막히는 것을 막음)
             }
-        } else if let s = stallSince {
+        } else if out.advanced > 0, let s = stallSince {
+            // 멈춤은 **한 걸음이라도 실제로 나아간 프레임**에서만 풀린다. 이번 프레임에 할 걸음이 없었으면(120Hz 타이머 · 144Hz 화면 ·
+            // 프레임 시각 흔들림, 또는 시간 맞추기가 걸음을 늦춘 프레임) 멈춤을 그대로 둔다 — 풀어 버리면 0.25초 시계 멈춤 ·
+            // 0.3초 표시 · 1.5초 가림막이 몇 프레임마다 처음부터 다시 잰다(모의 netsim 은 60Hz 라 이 틈을 못 봤다).
             let d = now - s
             stats.longestStallSeconds = max(stats.longestStallSeconds, d)
             if d >= LockstepWaitLevel.curtainSeconds { lastResume = now }

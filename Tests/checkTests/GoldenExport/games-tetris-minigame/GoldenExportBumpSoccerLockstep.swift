@@ -123,6 +123,8 @@ extension GoldenExportBumpSoccer {
         let delayBAms: Int64
         /// b → a 를 막는 때(ms, [from, until)).
         var blockBA: (Int64, Int64)?
+        /// a → b 를 막는 때(ms, [from, until)) — 한쪽만 막힘(장을 받는 쪽이 시간 맞추기로 걸음을 늦추는 프레임이 생긴다).
+        var blockAB: (Int64, Int64)?
         var fps: Double = 60
         var config: LockstepConfig = .standard
     }
@@ -134,6 +136,9 @@ extension GoldenExportBumpSoccer {
         PairRun(id: "pair-block-1s", key: 5, delayABms: 30, delayBAms: 30, blockBA: (3_000, 4_000)),
         PairRun(id: "pair-120hz-d6", key: 7, delayABms: 80, delayBAms: 80, fps: 120,
                 config: LockstepConfig(inputDelay: 6, edgeDelay: 10, rollbackMax: 20, sendHz: 30)),
+        // 12-07 검토: 할 걸음이 없는 프레임(144Hz 화면 · 시간 맞추기가 늦춘 프레임)은 멈춤을 풀지 않는다 — 0.25초 시계 멈춤 · 가장 긴 멈춤이 이 규칙에 묶인다.
+        PairRun(id: "pair-144hz-block-2s", key: 9, delayABms: 40, delayBAms: 40, blockBA: (3_000, 5_000), fps: 144),
+        PairRun(id: "pair-oneway-ab-2s", key: 11, delayABms: 30, delayBAms: 30, blockAB: (3_000, 5_000)),
     ]
 
     static func runPair(_ p: PairRun) -> LockstepPair {
@@ -142,6 +147,7 @@ extension GoldenExportBumpSoccer {
         pair.delayBA = Double(p.delayBAms) / 1_000
         while pair.now < 200 && !(pair.a.isPeerCaughtUp && pair.b.isPeerCaughtUp) {
             if let b = p.blockBA { pair.blockBA = pair.now * 1_000 >= Double(b.0) && pair.now * 1_000 < Double(b.1) }
+            if let b = p.blockAB { pair.blockAB = pair.now * 1_000 >= Double(b.0) && pair.now * 1_000 < Double(b.1) }
             pair.step()
         }
         return pair
@@ -158,6 +164,7 @@ extension GoldenExportBumpSoccer {
             "net": J.ints([p.config.inputDelay, p.config.edgeDelay, p.config.rollbackMax, p.config.sendHz]),
         ]
         if let b = p.blockBA { input["blockBAms"] = pair(b.0, b.1) }
+        if let b = p.blockAB { input["blockABms"] = pair(b.0, b.1) }
         let fields: [String: J] = [
             "input": .object(input),
             "endTick": .int(fa.endTick), "fp": .hex(fa.fingerprint), "chain": .hex(fa.chain), "checkpoints": .int(Int64(fa.checkpointCount)),
@@ -168,6 +175,7 @@ extension GoldenExportBumpSoccer {
             "maxRollbackDepth": pair(r.a.stats.maxRollbackDepth, r.b.stats.maxRollbackDepth),
             "framesSent": pair(Int64(r.a.stats.framesSent), Int64(r.b.stats.framesSent)),
             "stallFrames": pair(Int64(r.a.stats.stallFrames), Int64(r.b.stats.stallFrames)),
+            "longestStallMs": pair(Int64((r.a.stats.longestStallSeconds * 1_000).rounded()), Int64((r.b.stats.longestStallSeconds * 1_000).rounded())),
             "late": J.ints([fa.lateP50 ?? -1, fa.lateP95 ?? -1, fb.lateP50 ?? -1, fb.lateP95 ?? -1]),
         ]
         return obj(p.id, fields)
@@ -216,13 +224,13 @@ extension GoldenExportBumpSoccer {
         return lockstepDocument("lockstep", sources: ["Sources/CheckCore/LockstepSession.swift", "Sources/CheckCore/LockstepChannel.swift",
                                                      "Sources/CheckCore/BumpSoccerLockstep.swift"] + engineSources, spec: [
             "streams": .string("seat input bits (1 left, 2 right, 4 jump, 8 kick) split: stream 0 = bits & 3 at tick k + D (predict = last known value), stream 1 = bits >> 2 at tick k + De (predict = 0). Ticks 1..D and 1..De are 0 and known on both devices"),
-            "session": .string("per frame: receive peer frames (store first-seen values; never drop late values; rollback to the earliest tick whose used peer value differs) -> rollback (restore state after k0-1, re-run to current tick) -> advance (target = floor(now*120) - slow; at most 4 ticks; stall when k - min(peer contig) > W; time sync every 0.5s: diff = (myLead - peerLead)/2, peerLead clamped to +-W, if diff >= 1 slow += min(int(diff), 3); a stall longer than 0.25s also slows the clock; if target - tick > 60, slow so target = tick + 2) -> confirm (ticks up to min(peer contig, tick): confirmed events, checkpoint at k % 120 == 0 and k <= endTick = fingerprint of state after k folded into the FNV-1a chain, final when the end tick is confirmed) -> send when now >= next send time - 0.5ms (next += 1/sendHz, or now + 1/sendHz after a gap)"),
+            "session": .string("per frame: receive peer frames (store first-seen values; never drop late values; rollback to the earliest tick whose used peer value differs) -> rollback (restore state after k0-1, re-run to current tick) -> advance (target = floor(now*120) - slow; at most 4 ticks; stall when k - min(peer contig) > W; time sync every 0.5s: diff = (myLead - peerLead)/2, peerLead clamped to +-W, if diff >= 1 slow += min(int(diff), 3); a stall longer than 0.25s also slows the clock (slow += target - tick); if target - tick > 60, slow so target = tick + 2; a stall starts at the first frame whose due tick is blocked and ends only at a frame that advanced at least one tick — a frame with no tick due (high refresh rate, or time sync lowered the target) keeps the stall and its start time) -> confirm (ticks up to min(peer contig, tick): confirmed events, checkpoint at k % 120 == 0 and k <= endTick = fingerprint of state after k folded into the FNV-1a chain, final when the end tick is confirmed) -> send when now >= next send time - 0.5ms (next += 1/sendHz, or now + 1/sendHz after a gap)"),
             "frame": .string("each sent frame carries both streams from (peer ack + 1), oldest 128 values; acks = my contig per stream; k = latest checkpoint for 3 frames after it is made; e/h = last peer seq and ms since it arrived; m = round(10 * myLead) where myLead = tick - (peerCur + (now - peerCurAt + rtt/2) * 120), 0 before any rtt sample; rtt = 7/8 EMA of (now - sentAt[echo] - h/1000)"),
             "delays": .string("need = ceil((rttP90 * sendHz + 1000) * tickHz / (2000 * sendHz)); D = clamp(need - 12, 4, 10); De = D + 4; p90 = sorted[max(0, n*9/10 - 1)]; slow link when p90 > 300 ms"),
             "net-row": .string("state.net (input_delay, edge_delay, rollback_max, send_hz) accepted when D 1..30, De D..40, W 1..64, Hz 1..120; otherwise the device refuses to start"),
-            "pair": .string("two sessions (seat 0 = a, seat 1 = b), rules practice-short (live 3600, golden 1200, first to 3, intro 60, golden reset), one shared clock now += 1/fps per step starting at 0; each step: hand over queued frames whose release <= now + 1e-9, run a.frame then b.frame with local input = script(k, seat) (bits split as above), queue each outgoing frame (encoded to text and decoded again) with release = now + delay; a blocked direction drops its frames; stop when both sides are final and the peer acked the end tick on both streams"),
+            "pair": .string("two sessions (seat 0 = a, seat 1 = b), rules practice-short (live 3600, golden 1200, first to 3, intro 60, golden reset), one shared clock now += 1/fps per step starting at 0; each step: hand over queued frames whose release <= now + 1e-9, run a.frame then b.frame with local input = script(k, seat) (bits split as above), queue each outgoing frame (encoded to text and decoded again) with release = now + delay; a blocked direction (blockBAms / blockABms, [from, until) in ms of now) drops its frames; stop when both sides are final and the peer acked the end tick on both streams"),
             "script": .string("brawl(key): seg = t / 9; r = mix64(key + 0x9E3779B97F4A7C15 * (2*seg + seat + 1)) (wrapping, SplitMix64 finalizer); dir = (r >> 16) & 1023: < 400 left(1), < 800 right(2), else none; on t % 9 == 0 add jump(4) if ((r >> 26) & 1023) < 250 and kick(8) if ((r >> 36) & 1023) < 350"),
-            "outputs": .string("pair cases: end tick, end fingerprint, chain and checkpoint count (same on both devices = offline replay of the sent inputs), goals L R, winner, reason, confirmed goal ticks on a, and the session counters a b (rollbacks, deepest rollback, frames sent, stalled frames) plus late p50 p95 a then b (ticks, -1 = none)"),
+            "outputs": .string("pair cases: end tick, end fingerprint, chain and checkpoint count (same on both devices = offline replay of the sent inputs), goals L R, winner, reason, confirmed goal ticks on a, and the session counters a b (rollbacks, deepest rollback, frames sent, stalled frames) plus late p50 p95 a then b (ticks, -1 = none) and the longest stall a b (ms, rounded from seconds = now at the ending frame - now at the stall start)"),
         ], cases: cases)
     }
 }

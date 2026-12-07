@@ -566,6 +566,13 @@ class GamesStore(val context: GamesContext) {
      * 그 자리에서 로비를 읽어 `me.incoming` 을 갈아 끼우고, 60초 만료는 코어 타이머가 `incoming` 에서 걷는다 — 숫자가 30초 스로틀에 묶이지 않는다.
      * 차단 거울·판돈 깃발(§8-17 #1 — 잠긴 빌드는 0)을 거친 값(`visibleIncomingInvites`)을 센다. 스토어가 없는 조립(떼어 내기 깃발 끔)은 판 7 이전 값 그대로다.
      */
+    /**
+     * 〔판 13 · G14〕 받은 **오목** 신청 수 — 게임 탭 오목 카드의 칩 · 한 줄이 쓴다(아이폰 `GamesStore.gomokuIncomingCount` 와 같은 값).
+     * [badgeCount] 는 탭 배지 몫이라 다른 게임 신청까지 센다 — 오목 카드가 그것을 쓰면 뒤집기 신청만 와도 '받은 신청 N건'이라 말한다.
+     */
+    val gomokuIncomingCount: Int
+        get() = context.gomoku.pendingIncomingInviteCount
+
     val badgeCount: Int
         get() = context.gomoku.pendingIncomingInviteCount + (context.rummy?.pendingIncomingInviteCount ?: 0) +
             (context.reversi?.visibleIncomingInvites?.size ?: 0) +

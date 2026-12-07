@@ -262,7 +262,8 @@ private fun gomokuRecordLine(record: GomokuRecord?): String? = record?.let { Gom
 
 @Composable
 private fun GomokuCard(store: GamesStore, facts: GamesHubBoardFacts, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
-    val incoming = store.badgeCount
+    // 〔판 13 · G14〕 오목 신청만 — [GamesStore.badgeCount] 가 아니다(탭 배지에는 큐브 · 뒤집기 · 1:1 신청도 들어간다 · 아이폰 gomokuIncomingCount 와 같다).
+    val incoming = store.gomokuIncomingCount
     val gomoku = store.context.gomoku
     // INV-GamesTab-805914bf 이식: 한 사람 한 판(B8) — **이 방향은 클라밖에 막는 데가 없다.** 서버의 오목 게이트는 체스·테트리스를 모르므로 다른 판이 흐르는 동안
     //   이 카드를 열어 두면 오목 로비의 [수락]으로 오목이 시작되고 판돈이 걸린 판이 조용히 시간패한다. 화면을 **아예 열지 않는 것**이 그 수락을 막는 유일한

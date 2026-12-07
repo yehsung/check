@@ -141,6 +141,8 @@ package enum NowText {
         }
     }
     package static let workStarted = "근무를 시작했어요"
+    /// 시작이 방금 끝낸 근무를 이어 열었다(`work_phone_start` 의 `resumed` — 맥 `WorkTimerStore.quickResumeNotice` 와 같은 글).
+    package static let workResumed = "방금 끝낸 근무에 이어서 기록해요"
     package static let workStopped = "근무를 끝냈어요"
     package static let alreadyWorking = "이미 근무 중이에요"
     package static let alreadyWorkingOnMac = "이미 맥에서 근무 중이에요"
@@ -173,6 +175,11 @@ package enum NowText {
 /// 내 열린 근무를 어디서 열었는가(서버 `work_phone_*` 응답의 origin). 팀 상태 GET 에는 이 칸이 없다 — 공유 select 에 칸을
 /// 더하면 칸이 없는 서버에서 맥·폰 공용 폴링이 400 이 된다(지도 phonework-ios-client). 그래서 폰 RPC 응답으로만 안다.
 package enum NowWorkOrigin: String, Equatable, Sendable {
+    /// `my_work_state.open_session.source`('mac'·'phone'·'windows') — 모르는 값은 `.unknown`(아래 주석과 같은 규칙).
+    package init(source: String?) {
+        self = source.flatMap { NowWorkOrigin(rawValue: $0) } ?? .unknown
+    }
+
     case phone
     case mac
     /// Windows 앱이 연 근무(서버 `phone_work__session_json` 이 `20261101120000` 부터 보낸다).
@@ -205,6 +212,12 @@ package struct NowPhoneSession: Equatable, Sendable {
 // MARK: - 팀 소속
 
 /// `fetchOwnMembership` 의 결과(주 팀 하나).
+/// 〔1.0.21〕 group 모드에서 내 그룹 목록 · 고른 그룹 현황을 이번에 못 받았다(읽기 실패 · 함수가 거절 상태로 답함).
+/// 지금 탭은 받아 둔 값을 두고 '불러오지 못했어요'(당겨서 다시)를 띄운다 — 옛 소속 읽기 실패와 같은 자리.
+package struct NowGroupListUnavailable: Error, Equatable, Sendable {
+    package init() {}
+}
+
 package struct NowMembership: Equatable, Sendable {
     package var teamID: String
     package var teamName: String
@@ -234,6 +247,8 @@ package struct NowMyCard: Equatable, Sendable {
     package var goalHours: Int
     /// 열린 근무를 어디서 열었는가(근무 중일 때만 뜻이 있다). 새 칸은 마지막 — 기본값이 있어 기존 호출부가 그대로 컴파일된다.
     package var origin: NowWorkOrigin = .unknown
+    /// 〔1.0.20〕 목표가 있는가 — group 모드 개인(든 그룹 없음)은 목표가 없다(PR-04). 없으면 주간 줄에 목표 · % · 막대를 두지 않는다.
+    package var hasGoal: Bool = true
 
     package var goalSeconds: Int { max(1, goalHours) * 3600 }
 
@@ -253,7 +268,8 @@ package struct NowMyCard: Equatable, Sendable {
 
     /// "이번 주 24.8시간 · 목표 40시간 · 62%"(SPEC-ios §3.2).
     package var weekLine: String {
-        "이번 주 \(NowFormat.hoursOneDecimal(weekSeconds))시간 · 목표 \(goalHours)시간 · \(percent)%"
+        guard hasGoal else { return "이번 주 \(NowFormat.hoursOneDecimal(weekSeconds))시간" }
+        return "이번 주 \(NowFormat.hoursOneDecimal(weekSeconds))시간 · 목표 \(goalHours)시간 · \(percent)%"
     }
 }
 

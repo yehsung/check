@@ -20,7 +20,7 @@ struct GamesAlkkagiMatchView: View {
             let opponent = state.myColor == .black ? state.white : state.black
             VStack(spacing: MobileTheme.space2) {
                 if state.phase == .finished {
-                    GamesAlkkagiResultCard(outcome: alkkagi.outcome, reason: alkkagi.endReason, rubyDelta: alkkagi.rubyDelta)
+                    GamesAlkkagiResultCard(outcome: alkkagi.outcome, reason: alkkagi.endReason, rubyDelta: alkkagi.rubyDelta, stake: state.stake)
                 }
                 GamesAlkkagiPlayerRow(name: opponent.displayName, userID: opponent.id, avatarURL: opponent.avatarURL,
                                       characterID: opponent.characterID, color: state.myColor.opponent,
@@ -395,10 +395,12 @@ struct GamesAlkkagiResultCard: View {
     let outcome: AlkkagiOutcome?
     let reason: AlkkagiEndReason?
     let rubyDelta: Int?
+    /// 판돈(옛 판 nil). 0 이면 루비 줄을 그리지 않고 사유가 "판돈 없는 판이에요"를 말한다(그룹 개편 DU-04).
+    var stake: Int? = nil
 
     var body: some View {
         let tint: Color = outcome == .win ? MobileTheme.working : (outcome == .loss ? MobileTheme.danger : MobileTheme.label2)
-        let reasonText = AlkkagiNoticeText.endReason(reason, outcome: outcome)
+        let reasonText = AlkkagiNoticeText.endReason(reason, outcome: outcome, stake: stake)
         HStack(spacing: 12) {
             Image(systemName: outcome == .draw ? "equal.circle.fill" : (outcome == .win ? "trophy.fill" : "flag.fill"))
                 .font(.system(size: 22, weight: .bold))
@@ -416,7 +418,7 @@ struct GamesAlkkagiResultCard: View {
                 }
             }
             Spacer(minLength: 4)
-            if let rubyDelta {
+            if let rubyDelta, (stake ?? 1) > 0 {
                 HStack(spacing: 3) {
                     RubyIcon(size: 15)
                     Text(AlkkagiPhoneText.rubyLine(rubyDelta))

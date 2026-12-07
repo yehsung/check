@@ -152,15 +152,21 @@ struct GamesStakeLine: View {
     var gemSize: CGFloat = 14
 
     var body: some View {
-        HStack(spacing: 2) {
-            if let prefix { Text(prefix + " ") }
-            RubyIcon(size: gemSize)
-            Text(suffix.map { "\(stake)" + $0 } ?? "\(stake)")
-                .monospacedDigit()
+        if stake <= 0 {
+            // 판돈 없는 판(그룹 개편 DU-04): 루비 그림 · 숫자 · 꼬리(" · 이기면 +0") 없이 "판돈 없이" 한 낱말. 부르는 쪽 꼬리도 무시한다.
+            Text(DuelGroupText.stakeFree)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            HStack(spacing: 2) {
+                if let prefix { Text(prefix + " ") }
+                RubyIcon(size: gemSize)
+                Text(suffix.map { "\(stake)" + $0 } ?? "\(stake)")
+                    .monospacedDigit()
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(prefix ?? "") 루비 \(stake)\(suffix ?? "")"))
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(prefix ?? "") 루비 \(stake)\(suffix ?? "")"))
     }
 }
 

@@ -46,8 +46,11 @@ package enum AingWidgetText {
     package static func weekLine(_ caption: String) -> String { "\(thisWeek) \(caption)" }
     /// 지금 근무 중 M 왼쪽 기둥 머리(좁은 칸 — "지금"을 뺀다).
     package static let workingShortTitle = "근무 중"
-    package static func teammates(_ count: Int) -> String { "우리 팀 \(count)" }
-    package static func otherTeams(_ count: Int) -> String { "다른 팀 \(count)" }
+    package static func teammates(_ count: Int, group: Bool = false) -> String { "우리 \(group ? "그룹" : "팀") \(count)" }
+    package static func otherTeams(_ count: Int, group: Bool = false) -> String { "다른 \(group ? "그룹" : "팀") \(count)" }
+    /// 〔1.0.20〕 group 모드 글자(앱 `MobileGroupWording` 과 같은 규칙 — legacy 는 위 글자 그대로).
+    package static func teammate(group: Bool) -> String { group ? "우리 그룹" : teammate }
+    package static func noTeam(group: Bool) -> String { group ? "그룹에 들면 보여요" : noTeam }
     package static let workingEmptyTitle = "아직 아무도 없어요"
     package static let workingEmptyHint = "누가 근무를 시작하면 여기에 떠요"
     /// 로그아웃 칸의 둘째 줄 — 어떤 위젯인지 말한다(비평: 5종이 같은 경고 아이콘 한 줄이라 종류를 알 수 없었다).
@@ -342,8 +345,11 @@ package struct AingWidgetWorking: Equatable, Sendable {
     package let hiddenCount: Int
 
     package let teammateCount: Int
+    /// 〔1.0.20〕 group 모드 글자(스냅샷 `groupWording`).
+    package let groupWording: Bool
 
-    package init(_ working: [WidgetSnapshot.WorkingPerson], limit: Int) {
+    package init(_ working: [WidgetSnapshot.WorkingPerson], limit: Int, groupWording: Bool = false) {
+        self.groupWording = groupWording
         let ordered = working.filter(\.teammate) + working.filter { !$0.teammate }
         total = ordered.count
         shown = Array(ordered.prefix(max(0, limit)))
@@ -361,7 +367,7 @@ package struct AingWidgetWorking: Equatable, Sendable {
     /// 지금 근무 중 S 아래 줄 왼쪽 "우리 팀 3 · 외 3명"(우리 팀 0명이면 "외 N명"만, 둘 다 없으면 nil).
     package var smallFooter: String? {
         let text = AingWidgetText.joined([
-            teammateCount > 0 ? AingWidgetText.teammates(teammateCount) : nil,
+            teammateCount > 0 ? AingWidgetText.teammates(teammateCount, group: groupWording) : nil,
             hiddenCount > 0 ? AingWidgetText.morePeople(hiddenCount) : nil,
         ])
         return text.isEmpty ? nil : text

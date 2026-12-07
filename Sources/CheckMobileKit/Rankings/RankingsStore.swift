@@ -297,6 +297,12 @@ package final class RankingsStore {
 
     package func loadLeague() async {
         guard context.session.isSignedIn else { return }
+        // 〔1.0.21 · 대표 #d_5wgKMze9n56e〕 group 모드 순위 탭의 리그는 그룹 리그(`GroupLeagueSection` — `team_league`)가 그린다.
+        // 옛 `team_weekly_leaderboard` 는 켠 뒤 회수됐다 — 부르지 않는다(거절 줄만 남기고 화면엔 안 쓰였다).
+        if context.session.serverMode.isGroup {
+            leagueState.isLoading = false
+            return
+        }
         rollLeagueWeekIfNeeded()                          // 당겨서 새로고침·[다시 시도]는 refreshIfStale 을 안 지난다
         leagueSerial &+= 1
         let serial = leagueSerial

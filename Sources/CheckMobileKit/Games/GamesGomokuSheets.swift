@@ -45,11 +45,11 @@ struct GamesGomokuStakeSheet: View {
                     Group {
                         if typeSize.isAccessibilitySize {
                             VStack(spacing: 10) {
-                                ForEach(GomokuStake.allCases, id: \.rawValue) { stake in stakeOption(stake) }
+                                ForEach(store.offeredStakes, id: \.rawValue) { stake in stakeOption(stake) }
                             }
                         } else {
                             HStack(spacing: 10) {
-                                ForEach(GomokuStake.allCases, id: \.rawValue) { stake in stakeOption(stake) }
+                                ForEach(store.offeredStakes, id: \.rawValue) { stake in stakeOption(stake) }
                             }
                         }
                     }
@@ -64,7 +64,7 @@ struct GamesGomokuStakeSheet: View {
                             } else {
                                 Text("–").font(.footnote).foregroundStyle(MobileTheme.label2)
                             }
-                            if GomokuStake.allCases.contains(where: { !GomokuPhoneStakeSelection.affordable($0, balance: balance) }) {
+                            if store.offeredStakes.contains(where: { !GomokuPhoneStakeSelection.affordable($0, balance: balance) }) {
                                 Text("· " + GomokuPhoneText.stakeShortfall)
                                     .font(.footnote)
                                     .foregroundStyle(MobileTheme.label2)
@@ -109,12 +109,19 @@ struct GamesGomokuStakeSheet: View {
             }
         } label: {
             VStack(spacing: 2) {
-                RubyPrice(stake.rawValue, isShort: !affordable, gemSize: 20, style: .title3)
-                Text(GomokuPhoneText.stakeGain(stake.rawValue))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(affordable ? MobileTheme.label2 : MobileTheme.label3Text)
-                    .fixedSize(horizontal: false, vertical: true)
+                if stake.isFree {
+                    // 판돈 없는 판(그룹 개편 DU-04): 루비 그림 없이 "판돈 없이" 한 낱말 · "이기면 +0" 줄 없음.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(MobileTheme.label)
+                } else {
+                    RubyPrice(stake.rawValue, isShort: !affordable, gemSize: 20, style: .title3)
+                    Text(GomokuPhoneText.stakeGain(stake.rawValue))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(affordable ? MobileTheme.label2 : MobileTheme.label3Text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 72)
@@ -133,7 +140,7 @@ struct GamesGomokuStakeSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityLabel("판돈 루비 \(stake.rawValue)")
+        .accessibilityLabel(stake.isFree ? DuelGroupText.stakeFree : "판돈 루비 \(stake.rawValue)")
         .accessibilityValue(isSelected ? "선택됨" : (affordable ? "" : GomokuPhoneText.stakeShortfall))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

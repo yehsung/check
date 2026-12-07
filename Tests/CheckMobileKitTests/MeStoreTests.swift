@@ -130,7 +130,13 @@ struct MeStoreTests {
         #expect(harness.model.session.isSignedIn)
         #expect(await hold.waitHeld(), "실행 복원이 멤버십을 읽지 않았다")
         #expect(harness.model.session.profile?.teamID == nil, "전제: 멤버십이 아직 안 왔다")
-        await harness.me.loadRecords()
+        // 1.0.20: 기록은 도는 소속 읽기(로그인 직후 — team_mine → 옛 길 memberships)에 합류해 그 답을 기다린다(같은 읽기를 두 번 보내지 않는다).
+        // 그래서 붙잡은 그 읽기를 기록이 기다리기 시작한 뒤 놓는다 — 기록이 기다리지 않고 기본값(60시간)으로 굳으면 아래가 잡는다.
+        async let load: Void = harness.me.loadRecords()
+        await baseYield(turns: 20)
+        #expect(harness.me.retroForDisplay == nil || harness.me.retroForDisplay?.goalSeconds == 40 * 3600, "기록이 소속을 기다리지 않고 먼저 굳었다")
+        hold.release()
+        await load
         let retro = try #require(harness.me.retroForDisplay)
         #expect(retro.goalSeconds == 40 * 3600, "목표가 \(retro.goalSeconds / 3600)시간으로 굳었다")
         #expect(harness.me.retro?.goalSeconds == 40 * 3600)

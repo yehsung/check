@@ -31,6 +31,13 @@ struct MeTab: View {
                     case .missions: MeMissionsView(store: store)
                     }
                 }
+                .navigationDestination(for: GroupDestination.self) { destination in
+                    // 1.0.20 보완 4 — 나 탭 '내 그룹' 줄 → 내 그룹 시트 → 그룹 화면(나 탭 스택에 쌓는다).
+                    if let groups = store.context.links.groups {
+                        GroupDestinationView(destination: destination, groups: groups, router: router, now: { store.context.clock.now() },
+                                             messages: store.context.links.messages)
+                    }
+                }
         }
         .onAppear {
             consumeRoute()
@@ -54,8 +61,21 @@ struct MeTab: View {
 
 struct MeHomeView: View {
     let store: MeStore
+    /// 1.0.20 — '내 그룹' 줄이 여는 내 그룹 시트.
+    @State private var showsMyGroups = false
 
     var body: some View {
+        content
+            .sheet(isPresented: $showsMyGroups) {
+                if let groups = store.context.links.groups {
+                    GroupMyGroupsSheet(groups: groups, onOpenGroup: { id in
+                        store.context.router.push(GroupDestination.home(groupID: id), on: .me)
+                    })
+                }
+            }
+    }
+
+    private var content: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
@@ -74,6 +94,10 @@ struct MeHomeView: View {
                     // v1.0.13 [미션] 줄 — 「이번 주 근무」 카드와 「도전 미션」 절(9줄 ≈ 672pt)이 여기서 루트를
                     // 두 화면 넘게 늘이고 있었다(사용자 지시 2026-10-23). 둘은 미션 화면으로 갔고 여기 남은 것은
                     // 줄 하나다. 자리는 그대로 루비 칩 바로 아래다 — "루비가 어디서 오는가"는 여전히 머리 옆에서 보인다.
+                    if let groups = store.context.links.groups, groups.isVisible {
+                        // 1.0.20 보완 4 — 미션 줄 바로 위 '내 그룹' 한 줄. 켜는 날까지 숨김.
+                        MeMyGroupsRow(groups: groups) { showsMyGroups = true }
+                    }
                     MeMissionsRow(store: store)
                         .id(MeAnchor.missions)
                     // 카드 경계 = 시간 범위 하나. 무대 → 「지난주」(회고 + 근무 리듬) → 「최근 12주」(잔디 두 벌) → 메뉴 순으로
@@ -225,8 +249,13 @@ struct MeStageCard: View {
     }
 
     /// 팀 이름 + 센터 배지(이름 뒤). 한 줄에 안 들어가면 배지를 아래 줄로(잘리지 않게).
+    /// 1.0.20 그룹 모드: 고른 그룹 이름(+ "외 n") · 0개면 "그룹 없음"(명세 13).
     private var teamLine: some View {
-        let team = Text(store.teamName ?? MeText.noTeam)
+        let groups = store.context.links.groups
+        let label = groups.map { $0.isVisible } == true
+            ? GroupsRules.meProfileLine(items: groups?.items ?? [], selectedID: groups?.selectedID)
+            : (store.teamName ?? MeText.noTeam)
+        let team = Text(label)
             .font(.subheadline)
             .foregroundStyle(MobileTheme.label2)
         return ViewThatFits(in: .horizontal) {
@@ -508,5 +537,37 @@ enum MeDemoHooks {
         return arguments[index + 1]
     }
     #endif
+}
+#endif
+
+#if os(iOS)
+/// 나 탭 '내 그룹' 한 줄(1.0.20 보완 4): 아이콘 · "내 그룹" · 오른쪽 "소마 15기 · 주말 스터디  2/5" ›.
+struct MeMyGroupsRow: View {
+    let groups: GroupsStore
+    let action: () -> Void
+
+    var body: some View {
+        InsetGroup {
+            Button(action: action) {
+                GroupRow(divider: .none, minHeight: 50) {
+                    Image(systemName: "person.3.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(MobileTheme.accent))
+                        .accessibilityHidden(true)
+                    Text(GroupsText.myGroupsTitle).font(.body).foregroundStyle(MobileTheme.label).lineLimit(1)
+                    Spacer(minLength: MobileTheme.space2)
+                    Text(GroupsRules.meRowDetail(items: groups.items, max: groups.teamsMax))
+                        .font(.subheadline).foregroundStyle(MobileTheme.label2).lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(MeRowButtonStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+        }
+    }
 }
 #endif

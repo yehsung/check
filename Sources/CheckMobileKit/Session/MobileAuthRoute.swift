@@ -4,7 +4,7 @@ import Foundation
 /// 로그인 뷰의 `NavigationStack` 경로 원소이고, 데모 실행 인자(`-AingCheckDemoRoute signup|signup/create|signup/confirm|reset`)도
 /// 이 값으로 연다. 탭 딥링크(`AingRoute`)와 섞지 않는다 — 저쪽은 로그인 **뒤** 화면이고 라우터가 쥔다.
 package enum MobileAuthRoute: Hashable, Sendable {
-    /// 가입. `createTeam` 이면 팀 만들기 모드로 시작한다(스크린샷용 — 사용자는 항상 코드 입력으로 시작한다, 맥과 같다).
+    /// 가입. `createTeam` 은 옛 스크린샷 주소(`signup/create`)를 읽기 위해 남긴 값이다 — 1.0.20 가입 화면은 팀을 만들지 않아 쓰지 않는다.
     case signUp(createTeam: Bool)
     /// 미확인 계정의 **출구**(SPEC-signup-otp 작업 P): 가입 화면을 코드 입력 단계로 바로 연다 — 들어가면서 코드를 다시 보낸다.
     /// 가입 도중 앱을 닫은 사람은 계정만 만들어진 채 미확인이라, 로그인하면 "이메일 확인 필요" · 다시 가입하면 "이미 가입된 이메일"이

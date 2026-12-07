@@ -263,11 +263,9 @@ import Testing
         let store = MobileSignUpStore(session: session)
 
         // 화면이 읽는 이름 그대로 읽고, **폼 쪽을** 바꾼다 — 사이에 전달만 있고 관찰이 없으면 여기서 잡힌다.
+        // 〔1.0.20〕 가입 화면은 초대 코드 칸만 쓴다(팀 만들기 칸은 '지금' 탭 카드에만 남았다).
         let mutations: [(String, () -> Void)] = [
             ("teamCode", { store.teamForm.teamCode = "AINGTEAM" }),
-            ("isCreateTeamMode", { store.teamForm.isCreateTeamMode = true }),
-            ("createTeamName", { store.teamForm.createTeamName = "새벽 러너스" }),
-            ("createTeamGoalHours", { store.teamForm.createTeamGoalHours = 50 }),
             ("joinPreviewMessage", { store.teamForm.joinPreviewMessage = MobileSignUpText.previewChecking }),
             ("joinPreview", { store.teamForm.joinPreview = TeamJoinPreview(teamID: "t", name: "팀", weeklyGoalHours: 40, memberCount: 2) }),
         ]
@@ -275,9 +273,6 @@ import Testing
             let fired = BaseLockedBox(false)
             withObservationTracking {
                 _ = store.teamCode
-                _ = store.isCreateTeamMode
-                _ = store.createTeamName
-                _ = store.createTeamGoalHours
                 _ = store.joinPreviewMessage
                 _ = store.joinPreview
             } onChange: {
@@ -290,10 +285,8 @@ import Testing
         // 값도 양쪽에서 같은 것을 가리킨다(화면이 쓰면 폼이 받고, 폼이 받으면 화면이 읽는다).
         store.teamCode = "SEOUL123"
         #expect(store.teamForm.teamCode == "SEOUL123")
-        store.teamForm.createTeamGoalHours = 7
-        #expect(store.createTeamGoalHours == 7)
-        #expect(MobileSignUpStore.defaultGoalHours == MobileTeamJoinForm.defaultGoalHours)
-        #expect(MobileSignUpStore.goalHoursRange == MobileTeamJoinForm.goalHoursRange)
+        store.teamForm.joinPreviewMessage = MobileSignUpText.previewMiss
+        #expect(store.joinPreviewMessage == MobileSignUpText.previewMiss)
     }
 
     // MARK: - 모양 · 주인 계약

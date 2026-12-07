@@ -108,6 +108,8 @@ import Testing
         let session = h.makeSession()
         await session.launch()
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         _ = await baseWaitUntil { session.profile?.teamName != nil }
         MobileStubURLProtocol.clearRequests(host: h.host)
 
@@ -143,6 +145,8 @@ import Testing
         let session = h.makeSession()
         await session.launch()
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         _ = await baseWaitUntil { session.profile?.teamName != nil }
 
         offline.mutate { $0 = true }
@@ -171,11 +175,12 @@ import Testing
         #expect(h.requests.last?.queryValue("scope") == "local")
         #expect(!relaunched.hasPendingSignOutCleanup)
 
-        // 갚은 뒤의 active 는 요청을 만들지 않는다.
+        // 갚은 뒤의 active 는 정리 요청을 만들지 않는다(1.0.20: 앞으로 올 때의 판 확인 client_release 한 번만 — 계약 §7-2).
         MobileStubURLProtocol.clearRequests(host: h.host)
         relaunched.appDidBecomeActive()
         await relaunched.pendingSignOutCleanup?.value
-        #expect(h.requests.isEmpty, "\(h.paths())")
+        await relaunched.pendingServerGateCheck?.value
+        #expect(h.paths() == ["rpc/client_release"], "\(h.paths())")
         #expect(MobileForbiddenCalls.violations(in: h.requests).isEmpty)
     }
 
@@ -192,6 +197,8 @@ import Testing
         let session = h.makeSession()
         await session.launch()
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         expired.mutate { $0 = true }
         MobileStubURLProtocol.clearRequests(host: h.host)
 
@@ -201,7 +208,8 @@ import Testing
         MobileStubURLProtocol.clearRequests(host: h.host)
         session.appDidBecomeActive()
         await session.pendingSignOutCleanup?.value
-        #expect(h.requests.isEmpty)
+        await session.pendingServerGateCheck?.value
+        #expect(h.paths() == ["rpc/client_release"], "버린 빚을 다시 두드렸다(판 확인 말고는 요청이 없어야 한다): \(h.paths())")
     }
 
     @Test("빚이 남은 채 같은 계정으로 다시 로그인하면 새 세션의 기기 행을 지우지 않고 옛 세션만 logout?scope=local 한다")
@@ -218,6 +226,8 @@ import Testing
         let session = h.makeSession()
         await session.launch()
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         offline.mutate { $0 = true }
         await session.signOut()
         #expect(session.hasPendingSignOutCleanup)
@@ -228,6 +238,8 @@ import Testing
         #expect(session.phase == .signedIn)
         await session.pendingSignOutCleanup?.value
         await session.pendingDeviceRegistration?.value
+        await session.pendingProfileRefresh?.value
+        await session.pendingBootstrap?.value
         #expect(h.requests.filter { $0.rpcName == "unregister_device" }.isEmpty, "같은 계정의 새 기기 행을 지웠다: \(h.paths())")
         #expect(h.bearers { $0.path == "/auth/v1/logout" } == [old], "옛 세션만 끊는다")
         #expect(h.bearers { $0.rpcName == "register_device" } == [second])
@@ -312,6 +324,36 @@ import Testing
         #expect(model.session.phase == .signedIn)
         #expect(model.router.selectedTab == .now, "실행 때 버렸어야 할 링크가 로그인 뒤에 열렸다")
         #expect(model.router.consumePendingRoute(for: .games) == nil)
+    }
+
+    @Test("그룹 초대 링크(https …/g/<코드>)만은 로그아웃 상태에서도 보관했다가 로그인 뒤 지금 탭으로 연다(1.0.20 · DV-14) — 다른 링크는 그대로 버린다")
+    func groupInviteLinkSurvivesSignedOut() async {
+        let fresh = BaseStub.jwt(exp: MobileClock.demoInstant.addingTimeInterval(3600))
+        let h = makeHarness(label: "invite-link-out", access: nil, responder: Self.server { request in
+            if request.path == "/auth/v1/token" { return BaseStub.authResponse(access: fresh, refresh: "r", userID: "user-1") }
+            return nil
+        })
+        defer { h.tearDown() }
+        let slowRelease = BaseHold.rpc("client_release", host: h.host)
+        let model = h.makeModel()
+        model.start()
+        model.sceneDidBecomeActive()
+        #expect(await slowRelease.waitHeld())
+        #expect(model.session.phase == .launching)
+        // 콜드 스타트: 링크를 눌러 처음 앱을 연 사람 — 복원이 로그아웃으로 끝나도 초대는 남는다.
+        #expect(model.handleOpenURL(URL(string: "https://aing-check.vercel.app/g/K7Q2M9XA")!))
+        #expect(await slowRelease.releaseAndWaitDelivered())
+        #expect(await baseWaitUntil { model.session.phase == .signedOut })
+        #expect(model.router.selectedTab == .now)
+        #expect(!model.handleOpenURL(URL(string: "aingcheck://message/p1")!), "로그아웃 상태에서 남의 대화 링크를 받았다")
+        // 로그인 화면에서 다른 초대 링크를 또 누르면 새 것이 이긴다.
+        #expect(model.handleOpenURL(URL(string: "https://aing-check.vercel.app/g/AB12CD34")!), "로그아웃 상태의 초대 링크를 버렸다")
+
+        await model.session.signIn(email: "a@b.c", password: "pw")
+        #expect(model.session.phase == .signedIn)
+        #expect(model.router.selectedTab == .now)
+        #expect(model.router.consumePendingRoute(for: .now) == .groupInvite(code: "AB12CD34"))
+        #expect(model.router.consumePendingRoute(for: .messages) == nil, "버렸어야 할 대화 링크가 열렸다")
     }
 
     // MARK: - V3 늦게 끝난 옛 실시간 갱신

@@ -20,6 +20,15 @@ struct MessagesBlockConfirmSheet: View {
     let onClose: () -> Void
 
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
+    /// 처음 높이. 프로필 시트 위에서 열 때는 꽉 — 작은 폰(SE) 반쯤 높이에선 [차단하기]가 통째로 밖이다(프로필 검토 1차).
+    @State private var detent: PresentationDetent
+
+    init(peerName: String, startsLarge: Bool = false, onConfirm: @escaping () -> Void, onClose: @escaping () -> Void) {
+        self.peerName = peerName
+        self.onConfirm = onConfirm
+        self.onClose = onClose
+        _detent = State(initialValue: startsLarge ? .large : .medium)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,7 +83,7 @@ struct MessagesBlockConfirmSheet: View {
         }
         .background(MobileTheme.surface.ignoresSafeArea())
         // 큰 글자에서 세 줄이 여섯 줄이 된다 — 중간 높이에서 버튼이 잘리면 사람이 올려서 본다.
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
         .presentationBackground(MobileTheme.surface)
         .presentationDragIndicator(.visible)
     }

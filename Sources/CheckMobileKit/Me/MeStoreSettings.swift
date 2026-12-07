@@ -12,6 +12,8 @@ extension MeStore {
     package func settingsDidAppear() {
         guard context.session.isSignedIn else { return }
         launch { [weak self] in await self?.loadSettings() }
+        // 〔1.0.20〕 그룹 모드면 순위 공개 스위치의 지금 값(`my_account.rank` — 60초 하한). legacy 는 부르지 않는다(판 9 와 같은 호출).
+        if let groups = context.links.groups, groups.isVisible { groups.needs(.rankSwitches) }
     }
 
     package func settingsDidDisappear() {
@@ -69,17 +71,21 @@ extension MeStore {
             miniGamePublicLoadFailed = true
         }
 
-        let code = await attempt { session in
-            try await service.fetchMyInviteCode(accessToken: session.accessToken)
-        }
-        guard generation == context.generation, isCurrent("settings", serial) else { return }
-        switch code {
-        case .success(let value):
-            inviteCode = value
-            inviteCodeLoaded = true
-        case .failure(let error):
-            if AuthErrorRules.classify(error) == .cancelled { return }
-            inviteCodeLoadFailed = true
+        // 〔1.0.21 · 대표 #d_5wgKMze9n56e〕 group 모드는 옛 팀 초대 코드(`my_team_invite_code` — 켠 뒤 회수)를 묻지 않는다.
+        // 그때 설정의 '팀' 칸은 서지 않고(그룹 칸이 대신 — `MeSettingsView`), 초대는 그룹 화면의 초대 링크가 맡는다.
+        if !context.session.serverMode.isGroup {
+            let code = await attempt { session in
+                try await service.fetchMyInviteCode(accessToken: session.accessToken)
+            }
+            guard generation == context.generation, isCurrent("settings", serial) else { return }
+            switch code {
+            case .success(let value):
+                inviteCode = value
+                inviteCodeLoaded = true
+            case .failure(let error):
+                if AuthErrorRules.classify(error) == .cancelled { return }
+                inviteCodeLoadFailed = true
+            }
         }
 
         // 소속 센터 행. 나 탭 머리가 이미 받았으면 묻지 않는다(머리를 건너뛰고 설정만 열리는 길 · 머리의 센터 조회가 실패한 사람을 위한 자리다).
@@ -218,25 +224,75 @@ extension MeStore {
 
     // MARK: 계정 삭제 (앱스토어 5.1.1(v))
 
-    /// [영구 삭제] 를 누를 수 있는가 — 비밀번호를 쳤고 · 도는 중이 아니고 · 로그인 상태. 화면은 이 값으로 버튼을 잠그고,
-    /// `deleteAccount()` 는 같은 조건을 **다시** 본다(비활성만 두면 왜 막혔는지 말할 기회가 없다 — 맥 가입 폼과 같은 이유).
-    package var canDeleteAccount: Bool {
-        !accountDeletionPassword.isEmpty && !isDeletingAccount && context.session.isSignedIn
+    /// 〔1.0.20〕 본인 확인 길(세션 스토어가 고른다 — 비밀번호 · 구글 · 애플).
+    package var accountDeletionMethod: MobileAccountDeletionMethod { context.session.accountDeletionMethod }
+
+    /// 구글 · 애플로만 든 계정이라 비밀번호 대신 재로그인으로 지우는가(그 길이 꽂혀 있을 때만).
+    package var accountDeletionIsSocial: Bool {
+        guard socialReauth != nil, case .social = accountDeletionMethod else { return false }
+        return true
     }
 
-    /// 영구 삭제. 재인증 → RPC → 로컬 정리는 전부 세션 스토어(`MobileSessionStore.deleteAccount`)가 한다 — 나 탭은 문구와 깃발만.
-    /// 성공하면 true(세션이 세대를 올려 `reset()` 이 이미 돌았다 — 초안·깃발은 거기서 비워졌다). 실패하면 로그인 상태 그대로 + 이유 한 줄.
+    /// 소셜 갈래의 본인 확인 줄(비밀번호 칸 자리). 비밀번호 길이면 nil.
+    package var accountDeletionSocialHelp: String? {
+        guard accountDeletionIsSocial, case .social(let provider, _) = accountDeletionMethod else { return nil }
+        return MeText.deleteAccountSocialHelp(provider)
+    }
+
+    /// [영구 삭제] 를 누를 수 있는가 — (비밀번호 길이면) 비밀번호를 쳤고 · 도는 중이 아니고 · 로그인 상태. 화면은 이 값으로 버튼을 잠그고,
+    /// `deleteAccount()` 는 같은 조건을 **다시** 본다(비활성만 두면 왜 막혔는지 말할 기회가 없다 — 맥 가입 폼과 같은 이유).
+    package var canDeleteAccount: Bool {
+        guard !isDeletingAccount, context.session.isSignedIn else { return false }
+        return accountDeletionIsSocial || !accountDeletionPassword.isEmpty
+    }
+
+    /// 시트 ✕ 를 잠글까 — 서버에 지우기를 보내는 몇 초만. 다시 확인 창이 떠 있는 동안 · 창이 닫힌 뒤 코드를 바꾸는 동안은 풀어 둔다
+    /// (누르면 `cancelAccountDeletionReauth`). 판정은 공용 층 한 곳(`AccountDeletionReauth.closeLocked` — 9물결 956374f0).
+    package var accountDeletionLocksClose: Bool {
+        AccountDeletionReauth.closeLocked(isDeleting: isDeletingAccount, reauthenticating: isReauthenticatingForDeletion)
+    }
+
+    /// 〔1.0.20 · 권고안 ③〕 다시 확인 창이 떠 있으면 닫는다 — 흐름은 '다시 로그인을 마치지 않아 지우지 않았어요'로 끝난다. 아니면 아무 일도 없다.
+    package func cancelAccountDeletionReauth() {
+        guard isReauthenticatingForDeletion else { return }
+        socialReauthCancel?()
+    }
+
+    /// 시트가 열렸다 — 로그인 수단을 서버에서 다시 읽는다(`my_account.providers`). 그 전에는 토큰 값으로 이미 고른 길이 보인다.
+    /// 앞서 ✕ 로 다시 확인을 그만두고 닫았으면 그 '취소' 한 줄이 늦게 남을 수 있어 새로 열 때 비운다.
+    package func accountDeletionDidAppear() async {
+        if !isDeletingAccount { accountDeletionNotice = nil }
+        guard context.session.isSignedIn else { return }
+        await context.session.loadAccountDeletionMethod()
+    }
+
+    /// 영구 삭제. 재인증 → RPC → 로컬 정리는 전부 세션 스토어(`MobileSessionStore.deleteAccount` · 구글 · 애플이면 `deleteSocialAccount`)가
+    /// 한다 — 나 탭은 문구와 깃발만. 성공하면 true(세션이 세대를 올려 `reset()` 이 이미 돌았다 — 초안·깃발은 거기서 비워졌다).
+    /// 실패하면 로그인 상태 그대로 + 이유 한 줄.
     @discardableResult
     package func deleteAccount() async -> Bool {
         guard context.session.isSignedIn, !isDeletingAccount else { return false }
-        let password = accountDeletionPassword
-        guard !password.isEmpty else {
-            accountDeletionNotice = MeText.deleteAccountFailure(.passwordRequired)
-            return false
+        let outcome: MobileAccountDeletionOutcome
+        if accountDeletionIsSocial, let reauth = socialReauth {
+            isDeletingAccount = true
+            accountDeletionNotice = nil
+            outcome = await context.session.deleteSocialAccount { [weak self] provider in
+                // 창이 떠 있는 동안만 ✕ 를 풀어 둔다(취소 = 지우지 않음). 창이 닫히면 서버 단계(몇 초)는 지금처럼 잠근다.
+                self?.isReauthenticatingForDeletion = true
+                defer { self?.isReauthenticatingForDeletion = false }
+                return await reauth(provider)
+            }
+        } else {
+            let password = accountDeletionPassword
+            guard !password.isEmpty else {
+                accountDeletionNotice = MeText.deleteAccountFailure(.passwordRequired)
+                return false
+            }
+            isDeletingAccount = true
+            accountDeletionNotice = nil
+            outcome = await context.session.deleteAccount(password: password)
         }
-        isDeletingAccount = true
-        accountDeletionNotice = nil
-        switch await context.session.deleteAccount(password: password) {
+        switch outcome {
         case .deleted:
             return true
         case .failed(let reason):

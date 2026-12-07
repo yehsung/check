@@ -10,6 +10,8 @@
   distribution certificates")으로 실패한다 — 로컬 Apple Distribution 인증서가 키체인에 있어도, signingCertificate 를 줘도 같다.
   그래서 로컬 인증서(Apple Distribution: yesung kim (MQ2KQK37WD), 만료 2027-09-17)와 API 로 만든 App Store 프로파일 둘을 이름으로 묶는다.
   프로파일은 인증서와 같은 날(2027-09-17) 만료된다 — 갱신 때 이름을 같게 유지할 것.
+  2026-11-27: App ID 에 애플 로그인 · Associated Domains 를 켜며(11-26) 'aing check AppStore'(6576S92QN2)가 무효가 되어
+  같은 인증서로 'aing check AppStore 1020'(8PH7DMR8WN)을 새로 만들었다(옛 것은 지우지 않음). 위젯 프로파일은 기능이 안 바뀌어 그대로.
   destination 은 export 만 쓴다(업로드는 별도 단계).
 -->
 <plist version="1.0">
@@ -25,7 +27,7 @@
 	<key>provisioningProfiles</key>
 	<dict>
 		<key>com.yehsung.aingcheck</key>
-		<string>aing check AppStore</string>
+		<string>aing check AppStore 1020</string>
 		<key>com.yehsung.aingcheck.widgets</key>
 		<string>aing check Widgets AppStore</string>
 	</dict>

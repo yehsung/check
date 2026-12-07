@@ -107,7 +107,8 @@ package enum GamesMahjongText {
         return String(format: "평균 %.2f등 · %d판", avg, games)
     }
 
-    package static func stake(_ stake: Int?) -> String { "판돈 \(stake ?? 0)" }
+    /// "판돈 N" · 0(판돈 없는 판)이면 "판돈 없이"(`DuelGroupText.stakeLabel`).
+    package static func stake(_ stake: Int?) -> String { DuelGroupText.stakeLabel(stake ?? 0) }
     package static func seats(_ joined: Int) -> String { "\(joined)/4명" }
     package static func roomOf(_ name: String) -> String { "\(name)님의 방" }
     package static func inviteFrom(_ name: String) -> String { "\(name)님이 초대했어요" }
@@ -172,7 +173,7 @@ package enum GamesMahjongText {
 
     /// 분배 안내(카드 ② — `[3N, N, 0, 0]` 지급, 순수익 +2N · 0 · −N · −N). 실제 분배는 서버, 결과 화면은 서버 값만.
     package static func split(stake: Int) -> String {
-        "1위 +\(stake * 2) · 2위 본전 · 3·4위 −\(stake)"
+        stake <= 0 ? DuelGroupText.stakeFreeMatch : "1위 +\(stake * 2) · 2위 본전 · 3·4위 −\(stake)"
     }
 
     package static func handEnd(_ reason: String?) -> String {

@@ -31,6 +31,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// '소속 없음'을 판정한다. `Me` 에 칸이 하나 늘면 그 센티넬 비교가 리밋 값에 흔들려, 소속 없는 사용자에게
     /// "맥 앱에서 팀에 참여하면 보여요"가 새거나 반대로 안 나온다. 리밋은 팀과 아무 상관이 없으므로 **다른 칸**이다.
     public var aiLimits: AILimitPanel?
+    /// 〔1.0.20〕 그룹 화면이 열린 계정(group 모드)인가 — 위젯 글자 '우리 팀 · 다른 팀'을 '우리 그룹 · 다른 그룹'으로. nil = 옛 스냅샷 · legacy(지금 글자).
+    public var groupWording: Bool?
 
     public init(
         version: Int = WidgetSnapshot.currentVersion,
@@ -39,7 +41,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         working: [WorkingPerson] = [],
         todosPreview: [TodoPreview] = [],
         characterID: String? = nil,
-        aiLimits: AILimitPanel? = nil
+        aiLimits: AILimitPanel? = nil,
+        groupWording: Bool? = nil
     ) {
         self.version = version
         self.generatedAt = generatedAt
@@ -48,6 +51,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         self.todosPreview = todosPreview
         self.characterID = characterID
         self.aiLimits = aiLimits
+        self.groupWording = groupWording
     }
 
     /// 위젯이 세울 캐릭터 id — 이 빌드에 초상이 없는 id·nil 은 아잉(맥 `CharacterSyncDecision` 과 같은 접기).
@@ -303,6 +307,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         // ★ 이 줄을 빼먹으면 **컴파일은 통과하고** 파일에 값이 있어도 영원히 nil 이다(멤버와이즈 왕복 테스트만으론
         //   초록인 채 위젯에 아무것도 안 뜬다). 생 JSON 호환 테스트가 이 줄을 지킨다(`WidgetAILimitsTests`).
         aiLimits = try? c.decodeIfPresent(AILimitPanel.self, forKey: .aiLimits)
+        // 〔1.0.20〕 같은 함정 — 이 줄이 없으면 group 모드 글자가 위젯에 영원히 안 뜬다(`V1020GroupWordingTests` 생 JSON 왕복이 지킨다).
+        groupWording = (try? c.decodeIfPresent(Bool.self, forKey: .groupWording)) ?? nil
     }
 }
 

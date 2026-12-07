@@ -33,7 +33,7 @@ const cmp = (a: YMD, b: YMD) => (a.y - b.y) * 10000 + (a.m - b.m) * 100 + (a.d -
 
 /** 새 판의 시행일 줄이 가리키는 보관한 앞 판 파일 이름(예: privacy-2026-12-01.md). 없으면 null. */
 export function previousVersionFile(doc: string): string | null {
-  const m = /\*\*시행일: [^*]+\*\* · [^\n]*?\]\(((?:privacy|terms)-\d{4}-\d{2}-\d{2})\)이 적용됩니다\./.exec(doc);
+  const m = /\*\*시행일: [^*]+\*\* · [^\n]*?\]\(((?:privacy|terms)-\d{4}-\d{2}-\d{2}(?:-\d+)?)\)이 적용됩니다\./.exec(doc);
   return m ? `${m[1]}.md` : null;
 }
 

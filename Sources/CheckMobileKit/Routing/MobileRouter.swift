@@ -28,6 +28,15 @@ package final class MobileRouter {
     package private(set) var lastOpenedRoute: AingRoute?
     /// 지금 화면에 떠 있는 대화의 상대(메시지 탭이 대화 화면 표시·숨김에 맞춰 적는다). 앱이 background 면 nil 로 본다.
     package var visibleConversationPeerID: String?
+    /// 지금 화면에 떠 있는 그룹 대화방(1.0.20 — 대화방 화면이 표시 · 숨김에 맞춰 적는다). 푸시 코디네이터가 그 방의 team_chat 배너를 숨긴다.
+    package var visibleGroupChatID: String?
+    /// 〔12-06〕 떠 있는 그룹 대화방 화면들(뷰 인스턴스 표식 · 선 차례). 같은 방을 다시 열면(알림을 눌러 경로를 비우고 다시 쌓기) 새 화면이
+    /// 옛 화면의 사라짐보다 먼저 선다 — 방 id 만 보고 지우면 방이 떠 있는데 `visibleGroupChatID` 가 nil 이 되어, 새 글 신호 · 앞으로 올 때가
+    /// 그 방을 다시 읽지 않고(예전 글만 보임) 그 방 알림도 숨기지 않았다. 1:1 대화의 `shownConversations` 와 같은 까닭 · 같은 방법.
+    @ObservationIgnored private var shownGroupChats: [(token: UUID, groupID: String)] = []
+    /// 여는 라우트를 바꾸는 문(앱 모델이 건다). 지금은 하나 — 그룹 문이 닫혀 있으면 그룹 라우트를 지금 탭으로 접는다(`MobileRouteRules.resolve`).
+    /// 푸시 · 링크 · 위젯 · 데모가 모두 `open` 을 지나므로 접는 곳이 여기 하나다.
+    @ObservationIgnored package var routeResolver: (@MainActor (AingRoute) -> AingRoute)?
     /// 떠나도 되는지 묻는 문. true = 지금 간다. false = 확인을 띄웠다 — 수락하면 받은 `resume` 이 원래 가려던 곳으로 간다.
     @ObservationIgnored package var departureGuard: (@MainActor (_ resume: @escaping @MainActor () -> Void) -> Bool)?
     /// 문이 탭 막대를 막은 횟수. 탭 막대가 읽어 **다시 그린다** — 안 그리면 막대만 눌린 탭으로 옮겨 가고 내용은 그대로일 수 있다.
@@ -58,7 +67,8 @@ package final class MobileRouter {
     }
 
     /// 딥링크 열기. 탭을 고르고, 그 탭의 쌓인 화면을 비우고, 탭이 꺼내 갈 라우트를 남긴다.
-    package func open(_ route: AingRoute) {
+    package func open(_ requested: AingRoute) {
+        let route = routeResolver?(requested) ?? requested
         guard departureAllowed({ [weak self] in self?.open(route) }) else { return }
         let tab = route.tab
         selectedTab = tab
@@ -112,6 +122,20 @@ package final class MobileRouter {
         }
     }
 
+    /// 그룹 대화방 화면이 섰다(`token` = 뷰 인스턴스마다 다른 값).
+    package func groupChatDidAppear(_ groupID: String, token: UUID) {
+        shownGroupChats.removeAll { $0.token == token }
+        shownGroupChats.append((token, groupID))
+        if visibleGroupChatID != groupID { visibleGroupChatID = groupID }
+    }
+
+    /// 그룹 대화방 화면이 내려갔다. 남은 화면이 있으면 마지막으로 선 방이 보이는 방이다.
+    package func groupChatDidDisappear(token: UUID) {
+        shownGroupChats.removeAll { $0.token == token }
+        let current = shownGroupChats.last?.groupID
+        if visibleGroupChatID != current { visibleGroupChatID = current }
+    }
+
     package func push<Value: Hashable>(_ value: Value, on tab: AingTab) {
         var path = paths[tab] ?? NavigationPath()
         path.append(value)
@@ -128,6 +152,17 @@ package final class MobileRouter {
         paths = [:]
         pendingRoute = [:]
         visibleConversationPeerID = nil
+        visibleGroupChatID = nil
+        shownGroupChats = []
+    }
+}
+
+/// 라우트를 열기 전에 바꾸는 규칙(순수 — 맥 스위트가 값으로 잰다).
+package enum MobileRouteRules {
+    /// 그룹 문(`groups_ui`)이 닫혀 있으면 그룹 라우트(내 그룹 · 그룹 · 대화방 · 가입 요청)는 지금 탭으로 접는다(안드로이드 판 10 과 같은 규칙).
+    /// 켜는 날 전 · 문을 아직 모르는 냉시동 · 되돌린 뒤에 온 링크가 빈 화면을 열지 않게. 초대 링크(`groupInvite`)는 접지 않는다.
+    package static func resolve(_ route: AingRoute, groupsVisible: Bool) -> AingRoute {
+        route.isGroupRoute && !groupsVisible ? .now : route
     }
 }
 

@@ -86,6 +86,12 @@ extension MessagesStore {
 
     /// 차단 목록 조회(`list_blocks`). 화면이 설 때 · 당겨서 새로고침이 부른다.
     /// 서버가 함수를 모르면 **빈 목록 + "아직 준비되지 않았어요"** 다(실패가 아니라 아직이다).
+    /// 〔1.0.23 · 사람 프로필 덧붙임 4〕 1:1 머리에서 연 프로필의 [신고]가 받아졌다 — 프로필을 닫고 이 대화 화면 한 줄로 알린다.
+    package func noteProfileReported(_ text: String) {
+        blockNotice = text
+        blockNoticeIsError = false
+    }
+
     package func loadBlocks(force: Bool = false) {
         guard isSignedIn, !blocksLoading else { return }
         if !force, blocksLoaded { return }
@@ -156,7 +162,7 @@ extension MessagesStore {
         reportNotice = nil
         let service = context.service
         do {
-            try await context.withMobileSessionRetry { session in
+            let response = try await context.withMobileSessionRetry { session in
                 try await service.reportContent(
                     accessToken: session.accessToken,
                     targetUserID: peerID,
@@ -168,6 +174,11 @@ extension MessagesStore {
             }
             guard generation == context.generation else { return false }
             isSendingReport = false
+            // 〔72fecd73〕 서버가 받지 않은 신고(하루 상한 · 대상 · 길이)를 '접수했어요'로 보이지 않는다 — 시트를 열어 둔 채 이유 한 줄.
+            if let refusal = BlockReportRules.reportRefusalNotice(response) {
+                reportNotice = refusal
+                return false
+            }
             if alsoBlock {
                 // 서버가 이미 차단했다 — 화면도 같은 순간에 걷어낸다(되돌릴 실패가 없다).
                 hiddenBlockedPeerIDs.insert(peerID)

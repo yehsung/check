@@ -320,15 +320,15 @@ package enum ChessPhoneText {
     /// 고를 수 있는 판돈 셋(3 · 5 · 10). 집합의 주인은 서버이고(`stakes`) 앱 값과 갈리면 진실은 거절한 쪽에 있다.
     package static let stakes = ChessStake.allCases.map(\.rawValue)
     /// "5 · 이기면 +5" — 꼬리 숫자는 **순이익**(`DuelFee.winnerNet`)이다. v0.3.54~0.3.63 은 수수료 10% 를 뗀 +2/+4/+8, v0.3.64 부터 수수료 0 이라 +판돈.
-    package static func stakeLine(_ stake: Int) -> String { "\(stake) · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }
     /// " · 이기면 +5"(판돈 5 의 줄 꼬리 — 순이익).
-    package static func stakeGainSuffix(_ stake: Int) -> String { " · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeGainSuffix(_ stake: Int) -> String { stake <= 0 ? "" : " · 이기면 +\(DuelFee.winnerNet(stake: stake))" }
     /// "이기면 +5" — 판돈 칸(타일) 아래 줄. 꼬리(`stakeGainSuffix`)와 달리 **앞 가운뎃점이 없다**.
-    package static func stakeGain(_ stake: Int) -> String { "이기면 +\(DuelFee.winnerNet(stake: stake))" }
+    package static func stakeGain(_ stake: Int) -> String { stake <= 0 ? "" : "이기면 +\(DuelFee.winnerNet(stake: stake))" }
     package static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     package static let stakePromptCaption = "판돈을 고르세요"
-    package static func stakePromptChosen(_ stake: Int) -> String { "판돈 \(stakeLine(stake))" }
-    package static func challengeWithStake(_ stake: Int) -> String { "\(stake) 걸고 도전하기" }
+    package static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
+    package static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "판돈 없이 도전하기" : "\(stake) 걸고 도전하기" }
     /// 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 앱의 다른 화면과 **같은 말**이다.
     package static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
     /// 판돈이 **언제** 빠지는지. 주어가 '수락' 이다 — 오목과 같은 문장(v0.3.64 에 수수료 한 마디를 뺐다).
@@ -438,7 +438,7 @@ package enum ChessPhoneText {
     /// 무승부로 끝난 판에서 **돌려받은 액수**를 말한다(서버 `grant:chess:refund:`).
     /// ±0 만 그리면 "걸었다가 그대로"인지 "잃었는지"를 사용자가 못 가른다 — 돈이 갈리는 자리라 한 줄로 말한다.
     /// 액수가 없는 자리(제안 시트·결과 캡션)는 `stakeRefundOnDraw` 가 쓴다.
-    package static func drawRefund(stake: Int) -> String { "판돈 \(stake) 루비를 돌려받았어요" }
+    package static func drawRefund(stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFreeMatch : "판돈 \(stake) 루비를 돌려받았어요" }
 
     /// 판 전체를 읽는 보이스오버 한 줄(64칸을 하나씩 읽히면 못 쓴다 — 맥과 같은 결정).
     package static func boardAccessibility(ply: Int, turn: ChessColor?, inCheck: Bool) -> String {
@@ -777,7 +777,7 @@ package enum ChessPhoneText {
     /// 남은 초의 보이스오버("남은 시간 42초") — 화면 글자("42초 남음")와 어순이 다르다.
     package static func remainingAccessibility(_ seconds: Double) -> String { "남은 시간 \(remaining(seconds))" }
     /// 판돈 칸의 보이스오버.
-    package static func stakeOptionAccessibility(_ stake: Int) -> String { "판돈 루비 \(stake)" }
+    package static func stakeOptionAccessibility(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 루비 \(stake)" }
     /// 결과 카드의 루비 줄 보이스오버("루비 +5"). 글자는 부호뿐이라(`rubyDelta`) 무엇의 부호인지 말한다.
     package static func rubyDeltaAccessibility(_ text: String) -> String { "루비 \(text)" }
 

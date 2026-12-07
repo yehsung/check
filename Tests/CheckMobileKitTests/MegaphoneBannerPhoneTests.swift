@@ -163,7 +163,12 @@ import Testing
         let invite = try #require(PushPayload(json: Data(#"{"type":"gomoku_invite","match_id":"m-1","megaphone_id":"mg"}"#.utf8)))
         #expect(invite.megaphoneID == nil)
         #expect(PushPayload(content: .gomokuInvite(matchID: "m-1"), megaphoneID: "mg").megaphoneID == nil)
-        #expect(Set(PushKind.allCases.map(\.rawValue)) == ["message", "gomoku_invite", "feedback_reply", "work_check"], "새 PushKind 를 만들었다")
+        // 확성기는 새 종류가 아니다(옵셔널 키). 1.0.20 에 더한 열 종류는 그룹 · 대결 신청이다(계약 §5-2) — 확성기 이름은 없다.
+        #expect(Set(PushKind.allCases.map(\.rawValue)) == [
+            "message", "gomoku_invite", "feedback_reply", "work_check",
+            "team_chat", "team_join_request", "team_join_result", "chess_invite", "tetris_invite", "reversi_invite",
+            "crossy_duel_invite", "alkkagi_invite", "rummy_invite", "mahjong_invite",
+        ], "확성기용 PushKind 를 만들었다")
 
         let object = try #require(try JSONSerialization.jsonObject(with: Self.megaphonePushJSON(megaphoneID: "mg")) as? [String: Any])
         #expect(PushAlert(userInfo: object) == PushAlert(title: "확성기님", body: "📢 다 같이 오목!"))
@@ -389,7 +394,8 @@ import Testing
     func adapterPassesAlert() throws {
         let adapter = try IntegrationContractTests.code("Sources/CheckMobileKit/Push/PushNotificationCenterAdapter.swift")
         #expect(adapter.components(separatedBy: "PushAlert(title: content.title, body: content.body)").count - 1 == 2)
-        #expect(adapter.contains("presentation(for: payload, alert: PushAlert(title: content.title, body: content.body))"))
+        // 〔12-06〕 완료 처리기 판으로 바뀌며 표시 판정은 뽑아 둔 `alert` 를 메인 액터에서 넘긴다(`PushCompletionRelay`).
+        #expect(adapter.contains("self?.presentation(for: payload, alert: alert)"))
         #expect(adapter.contains("model.push.handleResponse(payload, action: action, alert: alert)"))
         #expect(adapter.contains("model?.push.presentation(for: payload, alert: alert)"))
     }

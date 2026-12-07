@@ -26,6 +26,8 @@ final class BSDClock: @unchecked Sendable {
 }
 
 final class BSDServer: @unchecked Sendable {
+    /// 시험 전용: 서버 K4 막음(최종 보고 뒤 기권 거절)을 끈 옛 서버 흉내.
+    var allowsResignAfterFinal = false
     struct Player {
         var readyAt: Int?
         var rtt: Int?
@@ -338,6 +340,10 @@ final class BSDServer: @unchecked Sendable {
         guard var m = match, m.id == id?.lowercased(), m.players[caller] != nil else { return ["status": "not_found"] }
         guard m.status == "active" else { return ["status": "not_active", "state": state(for: caller, now: now)] }
         if let reason, reason != "lost_state" { return ["status": "invalid"] }
+        // 서버 초안 12-07 K4 막음 그대로: 보낸 사람의 final 이 이미 있으면 기권을 받지 않고 state 를 그대로 돌려준다.
+        if m.players[caller]?.final != nil, !allowsResignAfterFinal {
+            return ["status": "final_sent", "state": state(for: caller, now: now)]
+        }
         finish(&m, now: now, winner: caller == m.challenger ? m.opponent : m.challenger, reason: "resign")
         m.endNote = reason
         match = m

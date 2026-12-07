@@ -69,6 +69,9 @@ package nonisolated enum BumpSoccerDuelStatus: String, Equatable, Hashable, Send
     case notActive = "not_active"
     case stale
     case otherDevice = "other_device"
+    /// 기권하려는데 내 최종 보고가 이미 서버에 있음 — 서버가 기권을 받지 않고 state 를 그대로 돌려준다(12-07 K4 · 계약 §4.7 · §6-9).
+    /// 앱은 함께 온 state(`me.final_sent`)로 결과 기다림에 들어간다. 문구 없음.
+    case finalSent = "final_sent"
     case notFound = "not_found"
     case unknown
 

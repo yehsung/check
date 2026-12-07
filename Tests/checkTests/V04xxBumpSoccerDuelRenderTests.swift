@@ -304,6 +304,39 @@ struct V04xxBumpSoccerDuelRenderTests {
         #expect(dusk > night + 0.03, "해질녘 · 밤이 갈리지 않는다(\(dusk) · \(night))")
     }
 
+    /// 판 중 아래 두 칸(12-07 K5): 판 아래 줄은 비고(조작 안내는 오른쪽 아래 칸 하나 — 같은 글 두 번 금지) · 오른쪽 아래 칸은
+    /// '1:1 · 판돈 없이'(머리 칩과 같은 글)가 아니라 연습과 같은 키 모양 조작 안내 · 상대 카드 작은 글자는 상대 기기.
+    /// 기준선 = 같은 창의 연습 판(판 아래 줄에 키 모양 안내가 있다).
+    @Test("판 중 조작 안내는 오른쪽 아래 칸 하나(키 모양) · 판 아래 줄 비움 · 상대 카드 = 상대 기기 — 기준선: 연습 판", .gomokuDefaultsCleanup)
+    func playingControlGuideOnce() async throws {
+        let art = bsvArt(), players = BumpSoccerFaces.players()
+        let race = try await BSVRace("rv-guide", seed: bsvSeed(.dusk))
+        await race.run(steps: 30 * 7, until: { (race.a.matchSeconds(at: race.clock.up) ?? -9) > 3 })
+        #expect(race.a.screen == .playing)
+        #expect(race.a.match?.opponentPlatform == "mac", "상대 기기를 state 에서 못 읽었다")
+        let duel = try bsvPanel(race.a, art: art, players: players, nil)
+        let practice = BumpSoccerPracticeModel(defaults: GomokuTestDefaults.make("bsv-guide"))
+        practice.makeSeed = { 7 }
+        practice.start(.normal)
+        for _ in 0..<60 { practice.advance(nanoseconds: 25_000_000) }
+        let prac = try bsvPanel(nil, model: practice, art: art, players: players, nil)
+        let L = BumpSoccerWindowLayout.self
+        let below = CGRect(x: canvas.minX, y: canvas.maxY + 2, width: canvas.width, height: L.controlRowHeight - 2)
+        let ink = { (c: (Int, Int, Int)) in c.0 + c.1 + c.2 > 3 * 120 }
+        let duelBelow = duel.count(in: below, ink), pracBelow = prac.count(in: below, ink)
+        // 오른쪽 아래 칸 — 연습은 세기 안내 글, 1:1 은 키 모양(키 바탕 · 테가 글자보다 넓게 밝다).
+        let box = CGRect(x: canvas.maxX + L.columnSpacing, y: canvas.minY + L.sideCardHeight + L.sideSpacing,
+                         width: L.sideColumnWidth, height: L.actionRowHeight)
+        // 키 바탕(흰 10% — 평균 밝기 ~68)은 칸 바탕(~48)보다 밝고 글자(~185)보다 어둡다.
+        let keyFill = { (c: (Int, Int, Int)) in (c.0 + c.1 + c.2) / 3 > 58 && (c.0 + c.1 + c.2) / 3 < 82 }
+        let duelKeys = duel.count(in: box.insetBy(dx: 6, dy: 6), keyFill), pracKeys = prac.count(in: box.insetBy(dx: 6, dy: 6), keyFill)
+        print("[박치기 1:1 렌더] 판 아래 줄 글자 1:1 \(duelBelow) · 연습 \(pracBelow) · 오른쪽 아래 칸 키 바탕 1:1 \(duelKeys) · 연습 \(pracKeys)")
+        #expect(pracBelow > 300, "기준선: 연습 판 아래 줄에 조작 안내가 없다(\(pracBelow))")
+        #expect(duelBelow < 20, "1:1 판 아래 줄에 글이 남았다 — 조작 안내가 두 번(\(duelBelow))")
+        #expect(duelKeys > pracKeys + 300, "오른쪽 아래 칸에 키 모양 조작 안내가 없다(\(duelKeys) vs \(pracKeys))")
+        race.finish()
+    }
+
     /// '골!' · 가림막 · 결과: 한 판에서. '골!' 기준선 = 같은 장에서 확정 골 표시만 뺀 그림.
     @Test("골!(확정 뒤) · 결과(정산) — 기준선: 같은 장에서 골 표시만 뺌", .gomokuDefaultsCleanup)
     func goalAndResult() async throws {
@@ -414,10 +447,17 @@ struct V04xxBumpSoccerDuelRenderTests {
         await revived.loadLobby(users: true)
         await bsdSettle(server, [revived])
         #expect(revived.match?.meFinalSent == true && revived.session == nil && revived.screen == .waiting)
+        #expect(revived.scoreUnknown)
+        let unknownScene = BumpSoccerDuelStage.scene(store: revived, now: race.clock.up)
+        #expect(unknownScene.scoreUnknown && unknownScene.clockText == "—", "점수판 · 시계가 '—' 가 아니다(\(unknownScene.clockText))")
         let checking = try bsvPanel(revived, art: art, players: players, "12-restart-result-checking")
         var plain = try #require(revived.match)
         plain.meFinalSent = false
         revived.match = plain
+        // ★ 기준선: 깃발만 끈 같은 판 — 판이 서기 전이라 '0:0 · 1:00' 이 맞다.
+        #expect(!revived.scoreUnknown)
+        let plainScene = BumpSoccerDuelStage.scene(store: revived, now: race.clock.up)
+        #expect(!plainScene.scoreUnknown && plainScene.clockText == "1:00")
         let before = try bsvPanel(revived, art: art, players: players, nil)
         let L = BumpSoccerWindowLayout.self
         let card = CGRect(x: canvas.minX + 60, y: canvas.midY - 70, width: canvas.width - 120, height: 140)
@@ -427,9 +467,15 @@ struct V04xxBumpSoccerDuelRenderTests {
         print("[박치기 1:1 렌더] 결과 확인 중 — 카드 갈린 픽셀 \(dCard) · 기권 단추 \(dResign)")
         #expect(dCard > 1_000, "기다림 줄이 안 바뀌었다(\(dCard))")
         #expect(dResign > 300, "기권 단추가 안 꺼졌다(\(dResign))")
-        // 왼쪽 사람 칸은 그대로다 — 바뀐 것이 그 둘뿐이다(렌더 첫 장 흔들림 여유 200).
-        let side = CGRect(x: L.contentPadding, y: canvas.minY, width: L.sideColumnWidth, height: L.sideCardHeight)
-        #expect(checking.diff(before, in: side) < 200)
+        // 점수판(캔버스 위 가운데) · 옆 카드 골 숫자는 '—' 로 바뀐다(12-07 K5) · 옆 카드 얼굴 · 이름은 그대로(렌더 흔들림 여유 200).
+        let board = CGRect(x: canvas.midX - 40, y: canvas.minY + 6, width: 80, height: 30)
+        let number = CGRect(x: L.contentPadding, y: canvas.minY + 196, width: L.sideColumnWidth, height: 80)
+        let face = CGRect(x: L.contentPadding, y: canvas.minY, width: L.sideColumnWidth, height: 180)
+        let dBoard = checking.diff(before, in: board), dNumber = checking.diff(before, in: number)
+        print("[박치기 1:1 렌더] 모르는 점수 — 점수판 갈린 픽셀 \(dBoard) · 옆 카드 숫자 \(dNumber)")
+        #expect(dBoard > 150, "점수판이 '—' 로 안 바뀌었다(\(dBoard))")
+        #expect(dNumber > 300, "옆 카드 골 숫자가 '—' 로 안 바뀌었다(\(dNumber))")
+        #expect(checking.diff(before, in: face) < 200)
         revived.reset()
         race.finish()
     }

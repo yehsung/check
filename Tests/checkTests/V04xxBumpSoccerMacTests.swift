@@ -351,22 +351,37 @@ struct V04xxBumpSoccerMacTests {
         #expect(run.ticksRun > before, "이어하기 뒤 판이 안 돈다")
     }
 
-    /// 없으면: 끝난 판이 계속 걸음을 먹거나 루프 · App Nap 붙들기가 결과 화면에 남아도 초록이다.
+    /// 없으면: 끝난 판이 계속 걸음을 먹거나 루프 · App Nap 붙들기가 결과 화면에 남아도 초록이다 · 결과가 점수와 따로 놀아도 초록이다.
+    /// (12-07: 판 하나의 승패를 박아 두면 코어가 AI 를 다듬을 때마다 깨진다 — K2 뒤 이 씨앗에서 가만히 선 사람이 어려움을 1:0 으로
+    /// 이긴다(어려움 컴퓨터의 자책골 · 600판 셋에서 2~4%). 그래서 승패는 점수에서 따지고, 이김 · 짐이 둘 다 나오는지로 기준선을 가른다.)
     @Test
     func aFinishedMatchStopsTheLoopAndReportsTheOutcome() {
-        var run = BumpSoccerPracticeRun(level: .hard, seed: bsmSeed)
-        var frames = 0
-        while !run.isFinished && frames < 20_000 {
-            run.advance(nanoseconds: 33_333_333)
-            frames += 1
+        func play(_ level: BumpSoccerPracticeLevel, _ seed: UInt64) -> BumpSoccerPracticeRun {
+            var run = BumpSoccerPracticeRun(level: level, seed: seed)
+            var frames = 0
+            while !run.isFinished && frames < 20_000 {
+                run.advance(nanoseconds: 33_333_333)
+                frames += 1
+            }
+            return run
         }
+        var run = play(.hard, bsmSeed)
         #expect(run.isFinished && run.game.isOver)
         #expect(!run.runsFrameLoop && !run.holdsActivity)
         #expect(run.advance(nanoseconds: 33_333_333) == 0)
-        let outcome = try? #require(run.outcome)
-        // 가만히 선 사람은 어려운 컴퓨터에게 진다(결과가 실제 점수에서 나오는가).
-        #expect(outcome == .loss && run.theirGoals > run.myGoals, "\(run.myGoals):\(run.theirGoals) \(String(describing: outcome))")
-        #expect(run.resultLine.hasPrefix(BumpSoccerNoticeText.headline(.loss)))
+        // 결과는 실제 점수에서 — 가만히 선 사람(어려움 한 판 + 쉬움 씨앗 여럿)은 이기기도 지기도 한다.
+        var seen: Set<BumpSoccerOutcome> = []
+        let games: [(BumpSoccerPracticeLevel, UInt64)] = [(.hard, bsmSeed)] + (0..<16).map { (.easy, bsmSeed &+ UInt64($0)) }
+        for (level, seed) in games {
+            let done = play(level, seed)
+            let expected: BumpSoccerOutcome = done.myGoals > done.theirGoals ? .win : done.myGoals < done.theirGoals ? .loss : .draw
+            #expect(done.isFinished && done.outcome == expected,
+                    "\(level) \(seed): \(done.myGoals):\(done.theirGoals) \(String(describing: done.outcome))")
+            #expect(done.resultLine.hasPrefix(BumpSoccerNoticeText.headline(expected)), "\(done.resultLine)")
+            if let outcome = done.outcome { seen.insert(outcome) }
+        }
+        // ★ 기준선: 결과를 하나로 박는 결함(늘 짐 · 늘 이김)이면 둘 중 하나가 빈다.
+        #expect(seen.contains(.win) && seen.contains(.loss), "이김 · 짐이 둘 다 안 나왔다 — \(seen)")
     }
 
     /// 없으면: 골 뒤 다시 놓기(몸 · 공이 시작 자리로 옮겨짐)를 보간이 판을 가로질러 미끄러뜨려도 초록이다.

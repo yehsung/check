@@ -554,7 +554,8 @@ struct BumpSoccerSideCard: View {
     let face: NSImage?
     let name: String
     let ink: Color
-    let goals: Int64
+    /// 골 수. nil = 모름(1:1 최종 보고 뒤 다시 켠 앱) — 숫자 자리 '—' · 공 다섯은 빈 고리.
+    let goals: Int64?
     let art: BumpSoccerArt
 
     var body: some View {
@@ -602,14 +603,14 @@ struct BumpSoccerSideCard: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(CheckTheme.secondaryText)
                 .padding(.top, 12)
-            Text("\(goals)")
+            Text(goals.map { "\($0)" } ?? BumpSoccerDuelText.unknownScore)
                 .font(.system(size: 46, weight: .heavy, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(ink)
+                .foregroundStyle(goals == nil ? CheckTheme.secondaryText : ink)
                 .frame(height: 52)
             HStack(spacing: 6) {
                 ForEach(0..<5, id: \.self) { i in
-                    if Int64(i) < goals {
+                    if Int64(i) < (goals ?? 0) {
                         BumpSoccerBallIcon(art: art).frame(width: 15, height: 15)
                     } else {
                         Circle().stroke(Color.white.opacity(0.32), lineWidth: 1.5).frame(width: 13, height: 13).frame(width: 15, height: 15)
@@ -657,18 +658,30 @@ struct BumpSoccerActionButton: View {
 /// 판 아래 조작 줄 — '← → 이동 · ↑ 점프 · 스페이스 차기 · esc 정지'.
 struct BumpSoccerControlRow: View {
     var body: some View {
-        HStack(spacing: 5) {
+        BumpSoccerKeyGuide(showsPause: true)
+            .frame(width: BumpSoccerWindowLayout.canvasSize.width, height: BumpSoccerWindowLayout.controlRowHeight, alignment: .bottom)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(BumpSoccerPracticeText.canvasAccessibility)
+    }
+}
+
+/// 조작 안내 한 줄(키 모양 글자) — 연습 판 아래 줄과 1:1 오른쪽 아래 칸이 같은 그림을 쓴다(12-07 K5). 1:1 은 정지가 없다.
+struct BumpSoccerKeyGuide: View {
+    var showsPause: Bool
+    var spacing: CGFloat = 5
+
+    var body: some View {
+        HStack(spacing: spacing) {
             key("←"); key("→"); word(BumpSoccerPracticeText.keyMove)
             dot
             key("↑"); word(BumpSoccerPracticeText.keyJump)
             dot
             key(BumpSoccerPracticeText.spaceKey); word(BumpSoccerPracticeText.keyKick)
-            dot
-            key("esc"); word(BumpSoccerPracticeText.keyPause)
+            if showsPause {
+                dot
+                key("esc"); word(BumpSoccerPracticeText.keyPause)
+            }
         }
-        .frame(width: BumpSoccerWindowLayout.canvasSize.width, height: BumpSoccerWindowLayout.controlRowHeight, alignment: .bottom)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(BumpSoccerPracticeText.canvasAccessibility)
     }
 
     private func key(_ text: String) -> some View {

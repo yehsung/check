@@ -68,6 +68,8 @@ struct BumpSoccerScene: Equatable {
     var effects: [BumpSoccerEffect] = []
     var myGoals: Int64 = 0
     var theirGoals: Int64 = 0
+    /// 점수를 모른다(1:1 최종 보고 뒤 다시 켠 앱) — 점수판 숫자 자리에 '—'(12-07 K5).
+    var scoreUnknown = false
     var clockText = "1:00"
     var clockIsGolden = false
     var chipText = ""
@@ -108,7 +110,8 @@ struct BumpSoccerScene: Equatable {
         countdownDigit = run.countdownDigit
         if run.isFinished, let outcome = run.outcome {
             result = Result(outcome: outcome, mine: run.myGoals, theirs: run.theirGoals,
-                            reason: BumpSoccerNoticeText.endReason(game.finish.map { BumpSoccerEndReason($0) }, outcome: outcome),
+                            reason: BumpSoccerNoticeText.endReason(game.finish.map { BumpSoccerEndReason($0) }, outcome: outcome,
+                                                                   rules: game.rules),
                             footnote: BumpSoccerPracticeText.resultFootnote)
         }
     }
@@ -165,6 +168,7 @@ enum BumpSoccerPainter {
         goals(sprites.goal, scene, &ctx)
         shadows(scene, &ctx)
         drawPlayers(scene, players, &ctx)
+        goalFronts(sprites.goal, &ctx)
         ballTrail(scene, &ctx)
         ball(scene, sprites.ball, &ctx)
         effects(scene, sprites, &ctx)
@@ -258,6 +262,42 @@ enum BumpSoccerPainter {
         }
     }
 
+    /// 골대 앞 조각(경기장 쪽 기둥 · 크로스바 끝 캡 · 아래 캡) — **몸 뒤에 한 번 더**(12-07 K5). 골문 입구에 선 아잉이가 기둥 앞에
+    /// 겹쳐 보이지 않게 기둥이 몸을 가린다. 공은 그 뒤에 그려 늘 보인다. 받은 그림이면 같은 그림을 앞 조각 자리로 잘라 다시 그린다
+    /// (`frontPieceRects` — 시안 goal2 102×240 의 기둥 열 x 82~ · 캡 y ~24 를 잰 값). 그물 · 뒤 기둥 · 땅 막대는 다시 안 그린다.
+    private static func goalFronts(_ image: NSImage?, _ ctx: inout GraphicsContext) {
+        for side in 0...1 {
+            var c = ctx
+            if side == 1 { c.concatenate(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 292, ty: 0)) }
+            if let image {
+                var clipped = c
+                var region = Path()
+                for rect in frontPieceRects() { region.addRect(rect) }
+                clipped.clip(to: region)
+                clipped.draw(Image(nsImage: image).interpolation(.high), in: goalRect())
+            } else {
+                vectorGoalFront(&c)
+            }
+        }
+    }
+
+    /// 받은 골대 그림에서 앞 조각이 차지하는 자리(왼쪽 골대 · 논리 pt). [0] 기둥 + 아래 캡(전체 높이) · [1] 크로스바 끝 캡.
+    static func frontPieceRects() -> [CGRect] {
+        let g = goalRect()
+        let post = CGRect(x: g.minX + g.width * (82.0 / 102.0), y: g.minY, width: g.width * (20.0 / 102.0), height: g.height)
+        let cap = CGRect(x: g.minX + g.width * (77.0 / 102.0), y: g.minY, width: g.width * (25.0 / 102.0), height: g.height * (24.0 / 240.0))
+        return [post, cap]
+    }
+
+    private static func vectorGoalFront(_ c: inout GraphicsContext) {
+        var post = Path()
+        post.move(to: CGPoint(x: 24, y: 205)); post.addLine(to: CGPoint(x: 24, y: 272))
+        c.stroke(post, with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+        // 크로스바 끝 캡(바 오른쪽 끝 8pt).
+        c.fill(Path(roundedRect: CGRect(x: 19, y: 196, width: 8, height: 6), cornerRadius: 3),
+               with: .color(Color(red: 0.91, green: 0.89, blue: 1)))
+    }
+
     private static func vectorGoal(_ c: inout GraphicsContext) {
         c.fill(Path(CGRect(x: 0, y: 202, width: 24, height: 70)), with: .color(.black.opacity(0.20)))
         var net = Path()
@@ -269,9 +309,7 @@ enum BumpSoccerPainter {
         var clipped = c
         clipped.clip(to: Path(CGRect(x: 0, y: 202, width: 24, height: 70)))
         clipped.stroke(net, with: .color(.white.opacity(0.20)), lineWidth: 0.7)
-        var post = Path()
-        post.move(to: CGPoint(x: 24, y: 205)); post.addLine(to: CGPoint(x: 24, y: 272))
-        c.stroke(post, with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+        // 경기장 쪽 기둥은 몸 앞(`vectorGoalFront`)에서만 그린다.
         c.fill(Path(roundedRect: CGRect(x: -4, y: 196, width: 31, height: 6), cornerRadius: 3),
                with: .color(Color(red: 0.91, green: 0.89, blue: 1)))
     }
@@ -545,10 +583,15 @@ enum BumpSoccerPainter {
             ctx.stroke(Path(ellipseIn: rect), with: .color(.white.opacity(0.6)), lineWidth: 0.8)
         }
         let num = Font.system(size: 18, weight: .heavy, design: .rounded)
-        ctx.draw(Text("\(scene.myGoals)").font(num).foregroundColor(.white), at: CGPoint(x: 146 - 11, y: cy), anchor: .center)
-        ctx.draw(Text(":").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundColor(.white.opacity(0.55)),
-                 at: CGPoint(x: 146, y: cy - 1), anchor: .center)
-        ctx.draw(Text("\(scene.theirGoals)").font(num).foregroundColor(.white), at: CGPoint(x: 146 + 11, y: cy), anchor: .center)
+        if scene.scoreUnknown {
+            ctx.draw(Text(BumpSoccerDuelText.unknownScore).font(num).foregroundColor(.white.opacity(0.7)), at: CGPoint(x: 146, y: cy),
+                     anchor: .center)
+        } else {
+            ctx.draw(Text("\(scene.myGoals)").font(num).foregroundColor(.white), at: CGPoint(x: 146 - 11, y: cy), anchor: .center)
+            ctx.draw(Text(":").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundColor(.white.opacity(0.55)),
+                     at: CGPoint(x: 146, y: cy - 1), anchor: .center)
+            ctx.draw(Text("\(scene.theirGoals)").font(num).foregroundColor(.white), at: CGPoint(x: 146 + 11, y: cy), anchor: .center)
+        }
         if !scene.chipText.isEmpty {
             chip(scene.chipText, x: 6, width: chipWidth(scene.chipText, size: 10), fontSize: 10, ink: BumpSoccerInk.ink, &ctx)
         }

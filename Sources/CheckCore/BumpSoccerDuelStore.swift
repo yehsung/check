@@ -46,6 +46,8 @@ package nonisolated struct BumpSoccerDuelMatch: Equatable, Sendable {
     package var opponentName: String = BumpSoccerDuelText.someone
     package var opponentCharacter: String?
     package var opponentAvatarURL: String?
+    /// 상대 기기(`mac` · `ios` · `android` · `windows` — 상대 카드 작은 글자).
+    package var opponentPlatform: String?
     package var seed: Int64?
     package var seat: BumpSoccerSeat?
     package var rules: BumpSoccerDuelRules?
@@ -664,6 +666,7 @@ package final class BumpSoccerDuelStore {
         next.opponentName = state.opponent?.name ?? previous?.opponentName ?? BumpSoccerDuelText.someone
         next.opponentCharacter = state.opponent?.character ?? previous?.opponentCharacter
         next.opponentAvatarURL = state.opponent?.avatarUrl ?? previous?.opponentAvatarURL
+        next.opponentPlatform = state.opponent?.platform ?? previous?.opponentPlatform
         next.seed = state.seed ?? previous?.seed
         next.seat = state.seat(myID: myID) ?? previous?.seat
         next.rules = state.rules ?? previous?.rules
@@ -799,6 +802,13 @@ package final class BumpSoccerDuelStore {
         if result == "draw" { return .draw }
         guard let winner, let myID else { return nil }
         return winner.lowercased() == myID ? .win : .loss
+    }
+
+    /// 점수를 모르는가 — 내 최종 보고가 서버에 있는데 이 실행에는 세션이 없다(최종 보고 뒤 다시 켠 앱 · 결과만 기다림).
+    /// 화면은 점수판 · 시계 · 옆 카드 골 자리를 '—' 로 둔다(12-07 K5 — '0:0 · 1:00' 은 틀린 말이다). 결과가 오면 서버 점수.
+    package var scoreUnknown: Bool {
+        guard let match, !match.isFinished, !match.otherDevice else { return false }
+        return session == nil && match.meFinalSent
     }
 
     /// 기권 단추를 켜는가 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든 — 서버 `me.final_sent`)는 끈다.

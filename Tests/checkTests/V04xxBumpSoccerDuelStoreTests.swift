@@ -407,7 +407,7 @@ struct V04xxBumpSoccerDuelStoreTests {
         let session = LockstepWireFrame(side: 0, seq: 1, cur: 0, lead10: 0, echo: -1, holdMs: 0, acks: [4, 8],
                                         held: LockstepWireRun(start: 1, values: []), edge: LockstepWireRun(start: 1, values: []))
         #expect(!LockstepPinger.isPing(session), "세션 장(받은 끝 ≥ D)을 핑으로 읽었다")
-        // 참을성: 상대가 없으면 8초에 300 으로 낸다 · 그 전엔 nil.
+        // 참을성: 상대가 없으면 8초에 `fallbackRTTMs`(8000 — 느린 연결 문턱 300 위, 12-07 K5)로 낸다 · 그 전엔 nil.
         var lonely = LockstepPinger(side: 0)
         _ = lonely.next(now: 100)
         #expect(lonely.readyRTT(now: 107.9) == nil && lonely.readyRTT(now: 108) == LockstepPinger.fallbackRTTMs)

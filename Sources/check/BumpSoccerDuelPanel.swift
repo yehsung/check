@@ -246,25 +246,28 @@ struct BumpSoccerDuelMatchView: View {
         let layout = BumpSoccerWindowLayout.self
         let match = store.match
         let finished = match?.isFinished ?? false
+        let unknown = store.scoreUnknown
         HStack(alignment: .top, spacing: layout.columnSpacing) {
             VStack(spacing: layout.sideSpacing) {
                 BumpSoccerSideCard(caption: BumpSoccerDuelText.me, badge: nil,
                                    face: CheckMascotAssets.image(for: .neutral, characterID: me.characterID),
                                    name: me.name, ink: BumpSoccerInk.me,
-                                   goals: finished ? (match?.myFinalGoals ?? store.myGoals) : store.myGoals, art: art)
+                                   goals: unknown ? nil : finished ? (match?.myFinalGoals ?? store.myGoals) : store.myGoals, art: art)
                 leftAction
             }
             .frame(width: layout.sideColumnWidth)
             VStack(spacing: 0) {
                 BumpSoccerDuelStage(store: store, art: art, players: players, frameRateMonitor: frameRateMonitor)
-                BumpSoccerDuelControlRow()
+                // 판 아래 줄은 비운다 — 조작 안내는 오른쪽 아래 칸 하나(12-07 K5 · 같은 글 두 번 금지). 캔버스 자리는 연습과 같다.
+                Color.clear.frame(width: layout.canvasSize.width, height: layout.controlRowHeight)
             }
             VStack(spacing: layout.sideSpacing) {
-                BumpSoccerSideCard(caption: BumpSoccerDuelText.opponentHeading, badge: BumpSoccerNoticeText.duelChip,
+                // 상대 카드 작은 글자 = 상대 기기(RULES §2.10). '1:1' 은 머리 칩 · 캔버스 칩에 이미 있다.
+                BumpSoccerSideCard(caption: BumpSoccerDuelText.opponentHeading, badge: BumpSoccerDuelText.platformBadge(match?.opponentPlatform),
                                    face: CheckMascotAssets.image(for: .neutral,
                                                                   characterID: match?.opponentCharacter ?? CharacterCatalog.builtInAingID),
                                    name: match?.opponentName ?? BumpSoccerDuelText.someone, ink: BumpSoccerInk.opponent,
-                                   goals: finished ? (match?.theirFinalGoals ?? store.theirGoals) : store.theirGoals, art: art)
+                                   goals: unknown ? nil : finished ? (match?.theirFinalGoals ?? store.theirGoals) : store.theirGoals, art: art)
                 rightAction
             }
             .frame(width: layout.sideColumnWidth)
@@ -301,24 +304,21 @@ struct BumpSoccerDuelMatchView: View {
                 store.leaveResult()
             }
         } else {
-            Text(BumpSoccerDuelText.oneOnOne + " · " + BumpSoccerDuelText.stake(store.match?.stake ?? 0))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .frame(maxWidth: .infinity)
-                .frame(height: BumpSoccerWindowLayout.actionRowHeight)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.03)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(CheckTheme.border, lineWidth: 1))
+            BumpSoccerDuelControlBox()
         }
     }
 }
 
-/// 1:1 조작 줄 — 정지가 없다('← → 이동 · ↑ 점프 · 스페이스 차기').
-struct BumpSoccerDuelControlRow: View {
+/// 1:1 판 중 오른쪽 아래 칸 — 연습 판과 같은 조작 안내(키 모양 · 정지 없음, 12-07 K5). 판돈 · '1:1' 은 머리 칩에만 있다.
+struct BumpSoccerDuelControlBox: View {
     var body: some View {
-        Text(BumpSoccerDuelText.controlsLine)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(CheckTheme.secondaryText)
-            .frame(width: BumpSoccerWindowLayout.canvasSize.width, height: BumpSoccerWindowLayout.controlRowHeight, alignment: .bottom)
+        BumpSoccerKeyGuide(showsPause: false, spacing: 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: BumpSoccerWindowLayout.actionRowHeight)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.03)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(CheckTheme.border, lineWidth: 1))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(BumpSoccerDuelText.controlsLine)
     }
 }
 
@@ -361,6 +361,11 @@ struct BumpSoccerDuelStage: View {
             scene = BumpSoccerScene(backdrop: match.backdrop, pose: kickoffPose)
             scene.chipText = BumpSoccerNoticeText.duelChip
             scene.phase = .live
+            if store.scoreUnknown {
+                // 최종 보고 뒤 다시 켠 앱 — 판은 끝났는데 점수 · 남은 시간을 모른다(12-07 K5: '0:0 · 1:00' 대신 '—').
+                scene.scoreUnknown = true
+                scene.clockText = BumpSoccerDuelText.unknownScore
+            }
         }
         if match.isFinished {
             scene.goal = nil
@@ -369,7 +374,7 @@ struct BumpSoccerDuelStage: View {
             let outcome = match.outcome ?? .draw
             let reason = BumpSoccerNoticeText.endReason(match.endReason, outcome: match.outcome, meReady: match.meReady,
                                                          opponentReady: match.opponentReady, stake: match.stake,
-                                                         resignReason: match.endNote)
+                                                         resignReason: match.endNote, rules: match.rules?.engineRules ?? .duel)
             let mine = match.myFinalGoals ?? store.myGoals
             let theirs = match.theirFinalGoals ?? store.theirGoals
             let delta = match.rubyDelta ?? 0

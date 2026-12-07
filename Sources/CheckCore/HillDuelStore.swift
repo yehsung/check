@@ -196,6 +196,11 @@ package final class HillDuelStore {
     @ObservationIgnored package var presentWindow: (() -> Void)?
     @ObservationIgnored package var dismissWindow: (() -> Void)?
     @ObservationIgnored package var onMatchFinished: (() -> Void)?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
+    /// 〔GGL §4-3〕 수락했는데 서버가 `game_blocked`(내 그룹이 언덕을 막음)로 거절한 받은 신청 id(소문자). 서버는 신청을 지우지 않는다(만료로 사라짐) —
+    /// 그 카드는 까닭 한 줄(`inviteBlockReason`)을 보이고 [거절]만 남긴다. 상대 쪽 막힘(`target_game_blocked`)은 넣지 않는다(안내줄 한 줄로 끝).
+    package internal(set) var blockedInviteIDs: Set<String> = []
     @ObservationIgnored package var onInviteArrived: ((HillDuelInviteRow) -> Void)?
     @ObservationIgnored package var onMatchStarted: ((HillDuelMatch) -> Void)?
     /// 판 시작 주의 — 창이 안 보이거나 가려졌을 때만 부른다(규칙 1).
@@ -319,8 +324,16 @@ package final class HillDuelStore {
     package var hasIncomingInvite: Bool { !visibleInvites.isEmpty }
     package var outgoing: HillDuelInviteRow? { lobby?.me?.outgoing }
     /// 신청할 사람(차단한 사람은 뺀다).
+    /// 〔GGL §6-1〕 이 게임을 못 하는 사람(`game_blocked`)은 빼지 않고 **맨 뒤**로(서로의 차례는 서버 그대로 — 안정 정렬).
     package var visibleUsers: [HillDuelUserRow] {
-        (lobby?.users ?? []).filter { !hiddenPeerIDs.contains($0.id.lowercased()) }
+        let rows = (lobby?.users ?? []).filter { !hiddenPeerIDs.contains($0.id.lowercased()) }
+        return rows.filter { !$0.isGameBlocked } + rows.filter(\.isGameBlocked)
+    }
+    /// 〔GGL §4-3〕 이 받은 신청의 수락이 `game_blocked` 로 거절됐으면 까닭 한 줄(내 그룹 이름 — 고리가 아직 모르면 이름 없는 글), 아니면 nil.
+    /// 화면은 이 값이 있으면 그 카드에 자물쇠 + 까닭을 보이고 [수락]을 빼 [거절]만 남긴다.
+    package func inviteBlockReason(_ matchID: String) -> String? {
+        guard blockedInviteIDs.contains(matchID.lowercased()) else { return nil }
+        return gameBlockHook?.localBlock(GameBlockKey.hill) ?? GameBlockText.blockedFallback
     }
     /// 판돈 목록 — 서버 값 그대로(그룹 모드면 0 이 들어온다 — M13). 모르면 기본 셋.
     package var stakes: [Int] { lobby?.stakes ?? [3, 5, 10] }
@@ -450,11 +463,17 @@ package final class HillDuelStore {
                 doorOpen = false
             }
             if response.status == .versionMismatch { updateRequired = true }
-            if let line = HillDuelNoticeText.status(response.status) { notice = line } else if response.status == .ok { notice = nil }
+            if let line = statusNotice(response.status) { notice = line } else if response.status == .ok { notice = nil }
             if let state = response.state { applyState(state) }
             if let ruby = response.state?.rubyBalance, let host, host.rubyBalance != ruby { host.rubyBalance = ruby }
             return response
         }
+    }
+
+    /// 서버 상태값 → 안내줄 글(한 문). 〔GGL〕 `game_blocked` 글은 이름 붙은 까닭으로 바꾸고 `team_mine` 을 다시 읽게 한다(고리가 없으면 그대로).
+    func statusNotice(_ status: HillDuelRPCStatus) -> String? {
+        let line = HillDuelNoticeText.status(status)
+        return gameBlockHook.map { $0.resolve(line, game: GameBlockKey.hill) } ?? line
     }
 
     func act(_ operation: @escaping @Sendable (SupabaseWorkService, String) async throws -> HillDuelActionResponse) async
@@ -562,7 +581,7 @@ package final class HillDuelStore {
             return
         }
         guard response.status == .ok else {
-            if let line = HillDuelNoticeText.status(response.status) { notice = line }
+            if let line = statusNotice(response.status) { notice = line }
             return
         }
         serverMissing = false
@@ -662,6 +681,8 @@ package final class HillDuelStore {
             try await service.hillDuelRespond(accessToken: token, matchID: matchID, accept: accept)
         }
         if accept, response?.status == .ok { openWindow() }
+        // 〔GGL §4-3〕 내 그룹이 막아 수락이 거절됐다 — 그 카드는 까닭 + [거절]만(서버는 신청을 지우지 않는다).
+        if accept, response?.status == .gameBlocked { blockedInviteIDs.insert(matchID.lowercased()) }
         await loadLobby(users: false)
     }
 
@@ -944,6 +965,7 @@ package final class HillDuelStore {
         signalRunning = false
         signalAgain = false
         seenInviteIDs = []
+        blockedInviteIDs = []
         finishedSeen = []
         startedSeen = []
         dismissedMatchIDs = []

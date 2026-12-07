@@ -67,6 +67,11 @@ package nonisolated enum HillDuelRPCStatus: String, Equatable, Hashable, Sendabl
     case stale
     case otherDevice = "other_device"
     case notFound = "not_found"
+    /// 〔GGL §4-1〕 **내가** 든 그룹이 이 게임(키 `hill`)을 막았다(그룹 이름은 응답에 없다 — 내 `team_mine.blocked_games` 에서). 켜짐일 때만 온다.
+    /// 신청(`hill_duel_challenge`) · 수락(`hill_duel_respond`)에서. 글은 `GameBlockText` — 받으면 `team_mine` 을 다시 읽는다(스토어 `gameBlockHook`).
+    case gameBlocked = "game_blocked"
+    /// 〔GGL §4-1〕 **상대**(받는 사람 · 수락 때는 신청자)가 이 게임을 할 수 없다 — 글 "상대가 이 게임을 할 수 없어요"(그룹 이름 · 까닭 없음).
+    case targetGameBlocked = "target_game_blocked"
     case unknown
 
     package init(from decoder: any Decoder) throws {
@@ -146,9 +151,13 @@ package nonisolated struct HillDuelUserRow: Decodable, Equatable, Sendable, Iden
     package var inMatch: Bool?
     package var capable: Bool?
     package var focusMode: Bool?
+    /// 〔GGL §6-1〕 이 사람은 이 게임을 못 한다(그가 든 그룹이 막음 — 서버 `game__lobby_mark` · 켜짐일 때만 · 그룹 이름 없음).
+    /// **목록에서 빼지 않는다** — 스토어가 맨 뒤로 보내고(`HillDuelStore.visibleUsers`) 화면은 흐리게 · '이 게임 못 함' · 신청 꺼짐. 칸이 없으면 막지 않음.
+    package var gameBlocked: Bool?
 
     package init(id: String, displayName: String? = nil, avatarUrl: String? = nil, character: String? = nil,
-                 isWorking: Bool? = nil, inMatch: Bool? = nil, capable: Bool? = nil, focusMode: Bool? = nil) {
+                 isWorking: Bool? = nil, inMatch: Bool? = nil, capable: Bool? = nil, focusMode: Bool? = nil,
+                 gameBlocked: Bool? = nil) {
         self.id = id
         self.displayName = displayName
         self.avatarUrl = avatarUrl
@@ -157,11 +166,35 @@ package nonisolated struct HillDuelUserRow: Decodable, Equatable, Sendable, Iden
         self.inMatch = inMatch
         self.capable = capable
         self.focusMode = focusMode
+        self.gameBlocked = gameBlocked
     }
 
     package var name: String { HillDuelNoticeText.displayName(displayName) }
-    /// 서버 `capable` 이 nil 이면 못 하는 사람으로 읽는다(옛 서버 · 빠진 칸).
-    package var canBeChallenged: Bool { (capable ?? false) && !(inMatch ?? false) && !(focusMode ?? false) }
+    /// 〔GGL〕 이 게임을 못 하는 사람인가(칸이 없으면 거짓 — 스위치 꺼짐 · 옛 서버).
+    package var isGameBlocked: Bool { gameBlocked ?? false }
+    /// 서버 `capable` 이 nil 이면 못 하는 사람으로 읽는다(옛 서버 · 빠진 칸). 〔GGL〕 이 게임을 못 하는 사람도 뺀다.
+    package var canBeChallenged: Bool { (capable ?? false) && !(inMatch ?? false) && !(focusMode ?? false) && !isGameBlocked }
+}
+
+extension HillDuelUserRow {
+    private enum CodingKeys: String, CodingKey {
+        case id, displayName, avatarUrl, character, isWorking, inMatch, capable, focusMode, gameBlocked
+    }
+
+    /// 〔GGL〕 `game_blocked` 는 너그럽게 읽는다 — 칸이 없거나 이상한 값이어도 그 칸만 버린다(사람 줄 · 로비 전체를 버리지 않게).
+    /// 다른 칸은 전과 같다(`id` 는 꼭 · 나머지는 있으면).
+    package init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id),
+                  displayName: try c.decodeIfPresent(String.self, forKey: .displayName),
+                  avatarUrl: try c.decodeIfPresent(String.self, forKey: .avatarUrl),
+                  character: try c.decodeIfPresent(String.self, forKey: .character),
+                  isWorking: try c.decodeIfPresent(Bool.self, forKey: .isWorking),
+                  inMatch: try c.decodeIfPresent(Bool.self, forKey: .inMatch),
+                  capable: try c.decodeIfPresent(Bool.self, forKey: .capable),
+                  focusMode: try c.decodeIfPresent(Bool.self, forKey: .focusMode),
+                  gameBlocked: (try? c.decodeIfPresent(Bool.self, forKey: .gameBlocked)) ?? nil)
+    }
 }
 
 package nonisolated struct HillDuelLobbyMe: Decodable, Equatable, Sendable {
@@ -430,14 +463,18 @@ package nonisolated struct HillDuelRankingResponse: Decodable, Equatable, Sendab
     package var recordSinceMs: Double?
     package var me: HillDuelRankingMe?
     package var rows: [HillDuelRankingRow]?
+    /// 〔GGL §6〕 그룹 범위 순위에서 **그 그룹이 언덕을 막았다** — 서버가 `rows=[]` + `blocked:true` 를 준다(켜짐일 때만 · 전체 순위 · 내 기록은 그대로).
+    /// 칸이 없으면 막지 않음(스위치 꺼짐 · 옛 서버).
+    package var blocked: Bool?
 
     package init(status: HillDuelRPCStatus, serverNowMs: Double? = nil, recordSinceMs: Double? = nil, me: HillDuelRankingMe? = nil,
-                 rows: [HillDuelRankingRow]? = nil) {
+                 rows: [HillDuelRankingRow]? = nil, blocked: Bool? = nil) {
         self.status = status
         self.serverNowMs = serverNowMs
         self.recordSinceMs = recordSinceMs
         self.me = me
         self.rows = rows
+        self.blocked = blocked
     }
 }
 

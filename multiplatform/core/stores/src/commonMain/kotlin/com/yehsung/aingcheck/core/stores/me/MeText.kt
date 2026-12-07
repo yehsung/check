@@ -705,8 +705,17 @@ object MeText {
     const val feedbackReplyBadge = "새 답장"
     const val feedbackKindLabel = "종류"
 
-    /** "앱 0.1.0 (1) · Android 15 정보가 함께 전송돼요". 진단 줄은 폰에서 싣지 않는다. */
-    fun feedbackAutoAttach(appVersion: String, osVersion: String): String = "${feedbackVersionLine(appVersion, osVersion)} 정보가 함께 전송돼요"
+    /**
+     * "앱 0.1.0 (1) · Android 15 · 연결 상태 정보가 함께 전송돼요" — 자동으로 실리는 것을 밝히는 한 줄. 〔판 14 · B49〕 진단 줄(알림 권한 · 알림 기기 ·
+     * 초인종 — `MeFeedbackDiagnostics`)을 실으면 맥 · 아이폰처럼 '연결 상태'를 밝힌다(몰래 보내지 않는다는 약속이 이 문장이다). 꼬리는 그대로.
+     */
+    fun feedbackAutoAttach(appVersion: String, osVersion: String, includesDiagnostics: Boolean = false): String {
+        val line = feedbackVersionLine(appVersion, osVersion) + if (includesDiagnostics) " · $feedbackDiagnosticsTerm" else ""
+        return "$line 정보가 함께 전송돼요"
+    }
+
+    /** 맥 `FeedbackText.diagnosticsTerm` · 아이폰과 같은 말. */
+    const val feedbackDiagnosticsTerm = "연결 상태"
 
     /**
      * "앱 0.1.0 (1) · Android 15" — 서버에 싣는 앱 버전 값은 "Android 0.1.0 (1)"(맥 제보와 가르는 머리말)이라 운영체제 줄과 플랫폼 이름이

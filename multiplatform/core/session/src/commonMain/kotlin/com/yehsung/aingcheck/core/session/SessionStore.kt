@@ -795,6 +795,17 @@ class SessionStore(
     /** 시험이 기다릴 수 있게 진행 중 등록을 돌려준다. */
     val pendingDeviceRegistration: Job? get() = registrationJob
 
+    /** 〔판 14 · B49〕 제보 진단 '알림 기기' — 토큰 있음 · 없음과 지금 서명으로 등록된 시각(아니면 null). 토큰 값은 내지 않는다. */
+    val deviceRegistrationStatus: DeviceRegistrationStatus
+        get() {
+            val token = pushToken
+            val current = _session.value
+            val signed = current != null &&
+                prefs.getString(SessionPrefsKeys.deviceRegisteredSignature) == deviceRegistration.signature(current.userID, appInfo, token)
+            val at = if (signed) prefs.getString(SessionPrefsKeys.deviceRegisteredAt)?.toDoubleOrNull()?.let { SwiftDate(it) } else null
+            return DeviceRegistrationStatus(hasToken = token != null, registeredAt = at)
+        }
+
     /**
      * 설치 식별자 — **저장 확인 뒤의 값만** 쓴다(C§4 #41 · 기억 device-identity-must-not-be-invented). 확인 실패(null)면 기기 단위 쓰기
      * (등록·해제·알림 설정)를 하지 않는다. 한 번 확인한 값은 이 실행 동안 붙잡는다.

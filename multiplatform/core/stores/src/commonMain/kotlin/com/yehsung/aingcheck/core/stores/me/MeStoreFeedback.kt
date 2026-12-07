@@ -14,7 +14,7 @@ import com.yehsung.aingcheck.core.wire.models.FeedbackComposer
 import com.yehsung.aingcheck.core.wire.models.FeedbackReport
 import com.yehsung.aingcheck.core.wire.models.FeedbackText
 
-// 제보: 쓰기(`submit_feedback` — 앱 버전 "Android 0.1.0 (1)" · OS 버전, **진단 줄 없음**) · 내 제보 목록과 답장(`feedback_list`) · 답장 배지
+// 제보: 쓰기(`submit_feedback` — 앱 버전 "Android 0.1.0 (1)" · OS 버전 · 〔판 14 · B49〕 본문 뒤 진단 줄 `MeFeedbackDiagnostics`) · 내 제보 목록과 답장(`feedback_list`) · 답장 배지
 // (`feedback_reply_latest` vs 이 계정이 본 시각). 문구는 와이어 `FeedbackText` 그대로(맥과 같은 문장). 초안은 전송 **성공**에서만 비운다.
 // INV-MeStoreFeedback-48426bc1 이식: 제보 본문은 사용자가 쓴 글이다 — 로그·print 금지(이 파일엔 로그 호출이 없다).
 
@@ -27,13 +27,19 @@ val MeStore.canSendFeedback: Boolean
     get() = !isSendingFeedback && context.sessionStore.isSignedIn && FeedbackComposer.isSendable(feedbackDraft, MeGraphemes)
 
 val MeStore.feedbackAutoAttachNotice: String
-    get() = MeText.feedbackAutoAttach(context.appInfo.feedbackAppVersion, context.appInfo.osVersion)
+    get() = MeText.feedbackAutoAttach(context.appInfo.feedbackAppVersion, context.appInfo.osVersion, includesDiagnostics = feedbackDiagnosticsLines.isNotEmpty())
+
+/** 〔판 14 · B49〕 지금 실을 진단 줄(빈 줄은 뺀다). 자리를 꽂지 않았으면 없음. */
+val MeStore.feedbackDiagnosticsLines: List<String>
+    get() = feedbackDiagnostics?.invoke().orEmpty().filter { it.isNotBlank() }
 
 suspend fun MeStore.sendFeedback() {
     if (!context.sessionStore.isSignedIn || isSendingFeedback) return
     val body = FeedbackComposer.normalized(feedbackDraft)
     if (!FeedbackComposer.isSendable(body, MeGraphemes)) return
     val kind = feedbackKind
+    // 진단은 **보낼 수 있는가를 판정한 뒤에** 붙인다(판정은 사용자 글로만 — 버튼과 서버가 다르게 보지 않게). 사용자 글은 자르지 않는다.
+    val sentBody = MeFeedbackDiagnostics.compose(body, feedbackDiagnosticsLines)
     val appVersion = context.appInfo.feedbackAppVersion
     val osVersion = context.appInfo.osVersion
     val generation = context.generation
@@ -44,7 +50,7 @@ suspend fun MeStore.sendFeedback() {
     try {
         val service = context.service
         val returnedID = try {
-            context.withSessionRetry { s -> service.submitFeedback(s.accessToken, kind, body, appVersion, osVersion) }
+            context.withSessionRetry { s -> service.submitFeedback(s.accessToken, kind, sentBody, appVersion, osVersion) }
         } catch (e: Throwable) {
             if (generation != context.generation) return
             if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) return

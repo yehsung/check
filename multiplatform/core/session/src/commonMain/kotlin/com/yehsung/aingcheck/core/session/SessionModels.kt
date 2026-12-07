@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/Session/MobileSessionStore.swift:1-40·428-439·748-812(단계 · 프로필 · 등록 이유 · 삭제 결과 · 문구) @ 1b8260d
 package com.yehsung.aingcheck.core.session
 
+import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.net.SocialProvider
 import com.yehsung.aingcheck.core.wire.models.GroupBlockedGame
@@ -245,3 +246,9 @@ object SessionText {
         ClientPlatform.WINDOWS -> null
     }
 }
+
+/**
+ * 〔판 14 · B49〕 제보 진단 '알림 기기' 재료 — 토큰 **값**은 담지 않는다(있음 · 없음만). [registeredAt] 은 지금 계정 · 판 · 토큰으로
+ * 서버에 등록된 시각(서명이 지금과 다르면 null — 토큰이 바뀐 뒤 아직 못 보냈다 등).
+ */
+data class DeviceRegistrationStatus(val hasToken: Boolean, val registeredAt: SwiftDate?)

@@ -410,6 +410,12 @@ class MeStore(
     // MARK: 제보
     var feedbackKind by mutableStateOf(FeedbackKind.bug)
     var feedbackDraft by mutableStateOf("")
+
+    /**
+     * 〔판 14 · B49〕 제보 뒤에 실을 진단 줄을 만드는 자리(알림 권한 · 알림 기기 · 초인종 — 폰 조립이 꽂는다: 권한 · 실시간은 feature:phone 에 있다).
+     * 비어 있으면(시험 · 데모) 진단 없이 글만 보낸다. 값은 정해진 낱말과 시각뿐이어야 한다([MeFeedbackDiagnostics]).
+     */
+    var feedbackDiagnostics: (() -> List<String>)? = null
     var isSendingFeedback by mutableStateOf(false)
         internal set
     var feedbackNotice by mutableStateOf<String?>(null)

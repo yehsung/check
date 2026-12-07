@@ -56,6 +56,7 @@ import com.yehsung.aingcheck.core.wire.SwiftUUID
 import com.yehsung.aingcheck.core.wire.models.GroupRole
 import com.yehsung.aingcheck.core.wire.models.RankBoardKind
 import com.yehsung.aingcheck.core.wire.models.NoticePlatform
+import com.yehsung.aingcheck.feature.phone.push.PhoneFeedbackDiagnostics
 import com.yehsung.aingcheck.feature.phone.push.PhonePushCoordinator
 import com.yehsung.aingcheck.feature.phone.realtime.PhoneRealtimeRunner
 import com.yehsung.aingcheck.feature.phone.realtime.RealtimeSignalReceiver
@@ -434,6 +435,16 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
         links.push = push
         links.now = now
+        // 〔판 14 · B49〕 제보 진단 줄(알림 권한 · 알림 기기 · 초인종) — 보낼 때 그 순간 값을 읽는다.
+        me.feedbackDiagnostics = {
+            PhoneFeedbackDiagnostics.lines(
+                authorization = push.authorization,
+                device = session.deviceRegistrationStatus,
+                tokenFetchFailed = push.lastRegistrationError != null,
+                realtime = realtime.state,
+                transportAvailable = realtime.transport != null,
+            )
+        }
         links.messages = messages
         // 〔WP-12 검토〕 대화방에서 막은 사람도 1:1 · 사람 찾기 · 게임 상대 줄에서 같은 순간 걷는다(차단은 앱 전체 일 — 1:1 시트 차단과 같은 결과).
         teamChat.onBlocked = { userID -> messages.noteBlockedFromTeamChat(userID) }

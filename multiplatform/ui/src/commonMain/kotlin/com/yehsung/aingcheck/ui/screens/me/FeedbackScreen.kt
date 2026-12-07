@@ -66,6 +66,7 @@ import com.yehsung.aingcheck.core.stores.me.MeLoadState
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.me.canSendFeedback
+import com.yehsung.aingcheck.core.stores.me.MeFeedbackDiagnostics
 import com.yehsung.aingcheck.core.stores.me.feedbackAutoAttachNotice
 import com.yehsung.aingcheck.core.stores.me.feedbackDidAppear
 import com.yehsung.aingcheck.core.stores.me.feedbackDidDisappear
@@ -294,7 +295,8 @@ private fun FeedbackRow(report: FeedbackReport, now: SwiftDate, isExpanded: Bool
             }
         }
         Text(
-            report.body,
+            // 〔판 14 · B49〕 사람 글만 — 기계가 붙인 진단 줄이 내 글처럼 보이지 않게.
+            MeFeedbackDiagnostics.userText(report.body),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.label,
             maxLines = if (isExpanded) Int.MAX_VALUE else 3,

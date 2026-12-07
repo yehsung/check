@@ -114,6 +114,35 @@ class MeSubScreensInteractionDesktopTest {
         }
     }
 
+    /** 〔판 14 · B49〕 내 제보 목록은 사람 글만 — 기계가 붙인 진단 줄(표식 뒤)은 그리지 않는다. 안내 줄은 '연결 상태'를 밝힌다. */
+    @Test
+    fun myReportShowsOnlyTheUserTextAndTheNoticeNamesTheConnectionState() = runTest {
+        var me = ""
+        val body = "알림이 안 와요\n\n— 자동 첨부(연결 상태) —\n알림 권한 거부\n초인종 subscribed"
+        val h = signedIn { r ->
+            if (r.path == "/rest/v1/rpc/feedback_list") {
+                """[{"id":"e0000000-0000-4000-8000-0000000000b9","user_id":"$me","kind":"bug","body":"$body","status":"open","created_at":"2026-12-07T01:00:00Z"}]"""
+            } else {
+                null
+            }
+        }
+        me = h.meStore().context.sessionStore.userID.orEmpty()
+        advanceUntilIdle()
+        val store = h.meStore()
+        store.feedbackDiagnostics = { listOf("알림 권한 거부") }
+        runComposeUiTest {
+            show { FeedbackScreen(store, h.storeScope) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(FeedbackTags.LIST).performScrollToNode(hasTestTag(FeedbackTags.row("e0000000-0000-4000-8000-0000000000b9")))
+            onNodeWithText("알림이 안 와요").assertExists()
+            onNodeWithText("초인종", substring = true).assertDoesNotExist()
+            onNodeWithText("자동 첨부", substring = true).assertDoesNotExist()
+            onNodeWithTag(FeedbackTags.LIST).performScrollToNode(hasTestTag(FeedbackTags.SEND))
+            onNodeWithText("연결 상태 정보가 함께 전송돼요", substring = true).assertExists()
+        }
+    }
+
     /**
      * 판 9 — 제보 화면 캡처(아이폰 1.0.19 V1019FeedbackShotTests.wiring 의 짝). 사진 고르기 자리를 넘긴 Android 껍데기에서만 캡처 줄이 서고,
      * [이미지 고르기]가 그 자리를 부르며, 붙인 동안 경고 한 줄 · 목록 줄에 "캡처 N장" 칩. 기준선 = 고르기 자리가 없는 데스크톱(Windows v1)은 줄도 칩도 없다.

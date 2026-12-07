@@ -82,6 +82,76 @@ enum TankCardLayout {
     static func hit(_ p: CGPoint, checkpoint: Int) -> TankStartChoice.Button? {
         buttonRects(checkpoint: checkpoint).first { $0.rect.contains(p) }?.button
     }
+
+    /// 카드에 **그리는** 단추 칸. 그룹이 막았으면 '지금은 할 수 없어요' 한 칸이 폭을 다 쓴다(12-07 검토 — 이어하기 자리가 열린
+    /// 계정이 막히면 반 폭 단추 + 보이지 않는 오른쪽 칸이 남았다). 막힌 카드는 클릭이 판을 안 켜므로 판정 표와 갈려도 된다.
+    static func drawnButtons(checkpoint: Int, blocked: Bool) -> [(button: TankStartChoice.Button, rect: CGRect)] {
+        buttonRects(checkpoint: blocked ? 1 : checkpoint)
+    }
+}
+
+/// 순위 덮개(허브의 `showsTankRanks`)가 떠 있는 동안 판으로 가는 입력의 규칙(12-07 검토 — 순수 판정, 허브는 이것만 부른다).
+///
+/// 덮개는 판 상자의 오른쪽 2/3 를 가리고 나머지를 어둡게 덮는다. 그 뒤에서 판이 돌면 사람은 못 보는 채 맞는다. 고친 세 길:
+///  ① 3-2-1(`.resuming`) 중에 열어도 멈춘다 — 전에는 `isFrozen` 이 참이라 그냥 열려 카운트다운이 덮개 뒤에서 끝나 판이 돌았다.
+///  ② 덮개가 뜬 동안 게임 창으로 간 ESC 는 **덮개를 닫는다** — 전에는 정지를 풀어(3-2-1) 덮개 뒤에서 판이 돌았다.
+///  ③ 덮개가 뜬 동안 스페이스는 판에 안 간다 — 전에는 시작 · 결과 카드에서 덮개 뒤로 새 판을 켰다.
+enum TankRankSheetGate {
+    /// [순위 보기 ›] 를 열 때 옮길 정지 상태(nil = 그대로). 도는 판은 정지 카드로, 3-2-1 도 정지 카드로 되돌린다.
+    static func pauseOnOpen(isPlaying: Bool, pause: MiniGamePauseState) -> MiniGamePauseState? {
+        guard isPlaying else { return nil }
+        switch pause {
+        case .none, .resuming: return .paused
+        case .paused: return nil
+        }
+    }
+
+    /// 덮개가 떠 있고 ESC 가 게임 창으로 갔으면 참 — 그 ESC 는 덮개를 닫고 정지 · 재개에는 안 간다.
+    static func escapeClosesSheet(showsSheet: Bool, belongsToGame: Bool) -> Bool { showsSheet && belongsToGame }
+
+    /// 스페이스가 판(지뢰 · 시작)으로 가는가 — 덮개가 떠 있으면 안 간다.
+    static func spaceReachesBoard(showsSheet: Bool) -> Bool { !showsSheet }
+}
+
+/// 마우스 누름 걸쇠 — 누름 하나에 클릭(발사 · 시작) 한 번, 그 뒤 끌기는 겨눔만.
+///
+/// 12-07 검토: 전에는 `@State Bool` 하나를 `onEnded` 가 풀었다. 그런데 뗌 없이 온 다음 마우스 다운에는 SwiftUI 가 앞 제스처의
+/// `onEnded` 를 부르지 않는다(체스 판 실측 2026-10-12 — `ChessPlayBoard.isPressing` 주석). 그러면 걸쇠가 잠긴 채 남아 **다음
+/// 클릭 한 번이 사라졌다**(발사 안 됨 · 시작 카드가 안 눌림). 이제 누름의 **시작점**으로 가른다 — 한 제스처 안에서는 시작점이 그대로이고,
+/// 새 누름은 시작점이 다르다. 뗌이 사라진 채 **같은 점**을 또 누르는 경우만 남는다(그때도 그다음 누름은 산다).
+struct TankPressLatch: Equatable {
+    private(set) var start: CGPoint?
+
+    /// 제스처 변화 하나. 새 누름이면 참(클릭 한 번), 같은 누름의 끌기면 거짓.
+    mutating func changed(start s: CGPoint) -> Bool {
+        guard start != s else { return false }
+        start = s
+        return true
+    }
+
+    /// 뗌.
+    mutating func ended() { start = nil }
+}
+
+/// 받은 그림을 칸에 놓는 자리(12-07 검토). 그림 받기 검사는 비율을 넉넉히 받는다(0.4~2.5 — 그림 갈래가 아직 자르지 않아 정확한
+/// 비를 모른다). 그 그림을 정사각 칸에 그대로 늘려 그리면 찌그러진다 — 그래서 **비율 그대로 칸 안에**(가운데) 놓는다.
+/// 바닥 한 장만 판을 **빈틈없이 덮는다**(넘치는 쪽은 판 모양으로 잘린다 — 바닥에 틈이 보이면 안 된다).
+enum TankSpriteFit {
+    static func fit(_ image: CGSize, in rect: CGRect) -> CGRect {
+        guard image.width > 0, image.height > 0, rect.width > 0, rect.height > 0 else { return rect }
+        let k = min(rect.width / image.width, rect.height / image.height)
+        return centered(CGSize(width: image.width * k, height: image.height * k), in: rect)
+    }
+
+    static func fill(_ image: CGSize, in rect: CGRect) -> CGRect {
+        guard image.width > 0, image.height > 0, rect.width > 0, rect.height > 0 else { return rect }
+        let k = max(rect.width / image.width, rect.height / image.height)
+        return centered(CGSize(width: image.width * k, height: image.height * k), in: rect)
+    }
+
+    private static func centered(_ size: CGSize, in rect: CGRect) -> CGRect {
+        CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
+    }
 }
 
 // MARK: - 색(두 모드 — 구성은 한 벌)
@@ -277,7 +347,8 @@ struct TankGameView: View {
     @State private var screen: TankScreen
     @State private var lastTick: Date?
     /// 마우스 다운 걸쇠(DragGesture minimumDistance 0 의 onChanged 는 누르는 동안 계속 온다 — 첫 번만 클릭이다).
-    @State private var pressLatched = false
+    /// 뗌이 사라져도 다음 누름이 살게 시작점으로 가른다(`TankPressLatch`).
+    @State private var press = TankPressLatch()
 
     init(host: MiniGameHost, input: MiniGameInput, checkpoint: Int, blockReason: String?, side: TankSideInfo,
          onCheckpoint: @escaping (Int) -> Void = { _ in }, onShowRanks: @escaping () -> Void = {},
@@ -365,15 +436,17 @@ struct TankGameView: View {
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { value in
-                    if !pressLatched {
-                        pressLatched = true
+                    var next = press
+                    let isNewPress = next.changed(start: value.startLocation)
+                    if next != press { press = next }
+                    if isNewPress {
                         click(at: value.startLocation)
                     } else {
                         // 누른 채 끌면 겨눔만 따라간다(마우스를 누르고 있는 동안은 hover 가 안 온다).
                         hover(value.location)
                     }
                 }
-                .onEnded { _ in pressLatched = false }
+                .onEnded { _ in press.ended() }
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(MiniGameKind.tank.title) 판 — \(MiniGameKind.tank.controlHint)로 조작")
@@ -488,7 +561,7 @@ struct TankBoardPainter {
         if palette.isDark, let floor = sprites[.floor] {
             ctx.drawLayer { layer in
                 layer.clip(to: boardShape)
-                layer.draw(Image(nsImage: floor), in: boardRect)
+                layer.draw(Image(nsImage: floor), in: TankSpriteFit.fill(floor.size, in: boardRect))
             }
         } else {
             ctx.fill(boardShape, with: .color(palette.floor))
@@ -525,7 +598,7 @@ struct TankBoardPainter {
             if let img = sprites[.stickyFloor] {
                 var layer = ctx
                 layer.opacity = fade
-                layer.draw(Image(nsImage: img), in: r)
+                layer.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r))
                 continue
             }
             let blob = Path(roundedRect: r, cornerRadius: 9, style: .continuous)
@@ -564,11 +637,11 @@ struct TankBoardPainter {
             if isBar(0, -1) { r.origin.y -= 2; r.size.height += 2 }
             if isBar(0, 1) { r.size.height += 2 }
             if let img = sprites[.barSolidMid] {
-                ctx.draw(Image(nsImage: img), in: cellRect(c))
+                ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
                 return
             }
         } else if let img = sprites[.blockSolid] {
-            ctx.draw(Image(nsImage: img), in: cellRect(c))
+            ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
             return
         }
         ctx.fill(Path(roundedRect: r.offsetBy(dx: 0, dy: 2.5), cornerRadius: 7, style: .continuous), with: .color(palette.blockShadow))
@@ -585,7 +658,7 @@ struct TankBoardPainter {
         var layer = ctx
         if placing { layer.opacity = 0.45 }
         if let img = sprites[.blockBreak] {
-            layer.draw(Image(nsImage: img), in: cellRect(c))
+            layer.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
         } else {
             layer.fill(Path(roundedRect: r.offsetBy(dx: 0, dy: 2.5), cornerRadius: 7, style: .continuous), with: .color(palette.blockShadow))
             layer.fill(Path(roundedRect: r, cornerRadius: 7, style: .continuous), with: .color(TankColors.sandSide))
@@ -615,7 +688,7 @@ struct TankBoardPainter {
             let kind: TankArt.Kind = m.fuse > TankConst.mineFuse - 30 ? .mine0 : (last ? .mine2 : .mine1)
             let disc = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
             if let img = sprites[kind] {
-                ctx.draw(Image(nsImage: img), in: disc.insetBy(dx: -2, dy: -2))
+                ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: disc.insetBy(dx: -2, dy: -2)))
                 continue
             }
             ctx.fill(Path(ellipseIn: disc.offsetBy(dx: 0, dy: 2)), with: .color(palette.blockShadow))
@@ -659,7 +732,10 @@ struct TankBoardPainter {
             shieldLayer.rotate(by: .radians(TankScreen.angle(ofAim: t.shieldDir) + Double.pi / 2))
             let r = CGRect(x: -s * 0.36, y: -s * 0.74, width: s * 0.72, height: s * 0.24)
             if let img = sprites[.shield] {
-                shieldLayer.draw(Image(nsImage: img), in: r)
+                // 그림은 정사각 칸(ART-UPLOAD 48×48 — 누운 원반 + 투명 여백)이다. 벡터의 납작한 칸(0.72 × 0.24)에 맞추면
+                // 비율을 지키느라 1/3 크기로 줄거나(맞춤) 세로로 찌그러진다(늘림) — 같은 가운데의 정사각 칸에 놓는다.
+                let box = CGRect(x: r.midX - r.width / 2, y: r.midY - r.width / 2, width: r.width, height: r.width)
+                shieldLayer.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: box))
             } else {
                 shieldLayer.fill(Path(ellipseIn: r), with: .color(TankColors.shield))
                 shieldLayer.stroke(Path(ellipseIn: r), with: .color(TankColors.shieldEdge), lineWidth: 1.4)
@@ -677,7 +753,7 @@ struct TankBoardPainter {
         let riderKind: TankArt.Kind = isMe ? (engine.phase == .hit ? .riderMeHurt : .riderMe)
             : (t.kind == .boss ? .riderBoss : (t.kind == .stationary ? .riderEnemySleep : (t.kind == .rammer ? .riderEnemyAngry : .riderEnemy)))
         if let img = sprites[riderKind] ?? (isMe ? nil : sprites[.riderEnemy]) {
-            layer.draw(Image(nsImage: img), in: riderRect)
+            layer.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: riderRect))
         } else if let face = isMe ? meRider : enemyRider {
             layer.draw(face, in: riderRect)
         } else {
@@ -709,7 +785,7 @@ struct TankBoardPainter {
     private func drawHull(_ ctx: inout GraphicsContext, s: CGFloat, isMe: Bool, kind: TankKind) {
         let spriteKind: TankArt.Kind = isMe ? .hullMe : (kind == .boss ? .hullBoss : .hullEnemy)
         if let img = sprites[spriteKind] {
-            ctx.draw(Image(nsImage: img), in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s))
+            ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s)))
         } else {
             let w = s * 0.90, h = s * 0.94
             let tw = w * 0.25
@@ -740,13 +816,13 @@ struct TankBoardPainter {
         switch kind {
         case .sticky:
             let r = CGRect(x: -s * 0.17, y: s * 0.40, width: s * 0.34, height: s * 0.26)
-            if let img = sprites[.propSticky] { ctx.draw(Image(nsImage: img), in: r) } else {
+            if let img = sprites[.propSticky] { ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r)) } else {
                 ctx.fill(Path(roundedRect: r, cornerRadius: 4), with: .color(TankColors.caramel))
                 ctx.stroke(Path(roundedRect: r, cornerRadius: 4), with: .color(TankColors.enOutline), lineWidth: 1)
             }
         case .builder:
             let r = CGRect(x: -s * 0.16, y: s * 0.40, width: s * 0.32, height: s * 0.26)
-            if let img = sprites[.propBlocks] { ctx.draw(Image(nsImage: img), in: r) } else {
+            if let img = sprites[.propBlocks] { ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r)) } else {
                 ctx.fill(Path(roundedRect: r, cornerRadius: 3), with: .color(TankColors.sand))
                 ctx.stroke(Path(roundedRect: r, cornerRadius: 3), with: .color(TankColors.sandSide), lineWidth: 1)
             }
@@ -760,7 +836,9 @@ struct TankBoardPainter {
         guard kind != .rammer else { return }
         let spriteKind: TankArt.Kind = isMe ? .turretMe : (kind == .boss ? .turretBoss : (kind == .triple ? .turretTriple : .turretEnemy))
         if let img = sprites[spriteKind] {
-            ctx.draw(Image(nsImage: img), in: CGRect(x: -s / 2, y: -s * 0.66, width: s, height: s))
+            // 회전축 = 그림 한가운데(차체 그림과 같은 칸 · 같은 가운데 — ART-UPLOAD.md '도는 그림'). 포탑 가운데가 그림 가운데에 있고
+            // 포신은 위로 나간다. 전에는 칸을 0.16 칸 위로 올려 그려, 가운데에 둔 포탑 그림이 겨눔에 따라 차체 둘레를 돌았다.
+            ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s)))
             return
         }
         let turret = isMe ? TankColors.meTurret : TankColors.enTurret
@@ -793,7 +871,7 @@ struct TankBoardPainter {
             let r = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
             let mine = shell.owner == 0
             if let img = sprites[mine ? .shellMe : .shellEnemy] {
-                ctx.draw(Image(nsImage: img), in: r.insetBy(dx: -1.5, dy: -1.5))
+                ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r.insetBy(dx: -1.5, dy: -1.5)))
                 continue
             }
             ctx.fill(Path(ellipseIn: r.offsetBy(dx: 0, dy: 1.5)), with: .color(palette.blockShadow))
@@ -819,7 +897,7 @@ struct TankBoardPainter {
                 if let img = sprites[.fxBoom] {
                     var l = ctx
                     l.opacity = a
-                    l.draw(Image(nsImage: img), in: disc)
+                    l.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: disc))
                 } else {
                     ctx.fill(Path(ellipseIn: disc), with: .color(TankColors.shellEn.opacity(0.55 * a)))
                     let core = disc.insetBy(dx: radius * 0.38, dy: radius * 0.38)
@@ -836,7 +914,7 @@ struct TankBoardPainter {
                 if let img = sprites[.fxHit] {
                     var l = ctx
                     l.opacity = a
-                    l.draw(Image(nsImage: img), in: disc)
+                    l.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: disc))
                 } else {
                     let color = fx.kind == .meHit ? TankColors.meHull : Color.white
                     ctx.fill(Path(ellipseIn: disc), with: .color(color.opacity(0.28 * a)))
@@ -863,8 +941,8 @@ struct TankBoardPainter {
             let ang = Double(i) / Double(count) * 2 * Double.pi + 0.3
             let q = CGPoint(x: p.x + CGFloat(cos(ang)) * reach, y: p.y + CGFloat(sin(ang)) * reach)
             let r = CGRect(x: q.x - 2.5, y: q.y - 2.5, width: 5, height: 5)
-            if i % 2 == 0, let img = sprites[.shardA] { var l = ctx; l.opacity = alpha; l.draw(Image(nsImage: img), in: r.insetBy(dx: -2, dy: -2)); continue }
-            if i % 2 == 1, let img = sprites[.shardB] { var l = ctx; l.opacity = alpha; l.draw(Image(nsImage: img), in: r.insetBy(dx: -2, dy: -2)); continue }
+            if i % 2 == 0, let img = sprites[.shardA] { var l = ctx; l.opacity = alpha; l.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r.insetBy(dx: -2, dy: -2))); continue }
+            if i % 2 == 1, let img = sprites[.shardB] { var l = ctx; l.opacity = alpha; l.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r.insetBy(dx: -2, dy: -2))); continue }
             ctx.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .color(color.opacity(alpha)))
         }
     }
@@ -988,7 +1066,7 @@ struct TankBoardOverlay: View {
         else if result { subtitle = TankResultText.subtitle(score: engine.score, bestAtStart: screen.bestAtStart) }
         else { subtitle = howToPlay }
         let record = result && TankResultText.isRecord(score: engine.score, bestAtStart: screen.bestAtStart)
-        let rects = TankCardLayout.buttonRects(checkpoint: open)
+        let rects = TankCardLayout.drawnButtons(checkpoint: open, blocked: blocked)
         let size = TankCardLayout.size
         let origin = TankCardLayout.origin
         return ZStack(alignment: .topLeading) {

@@ -443,7 +443,7 @@ struct TankMacInputTests {
     @Test("허브 소스 계약: 탱크면 스페이스 = 지뢰 칸 · 이동 누름은 판이 돌고 안 얼었을 때만 · 바뀐 것만 쓴다 · 큰 판 가지")
     func hubWiring() throws {
         let panel = tkSquash(tkStripComments(try tkSource("MiniGamePanel.swift")))
-        #expect(panel.contains("if store.miniGameKind == .tank { input.tankMineCount &+= 1 } else { input.actionCount += 1 }"))
+        #expect(panel.contains("if store.miniGameKind == .tank { guard TankRankSheetGate.spaceReachesBoard(showsSheet: showsTankRanks) else { return } input.tankMineCount &+= 1 } else { input.actionCount += 1 }"))
         #expect(panel.contains("tankSelected: { store.miniGameKind == .tank }"))
         #expect(panel.contains("wantsTankKeys: { store.miniGameKind == .tank && isPlaying && !pauseState.isFrozen }"))
         #expect(panel.contains("MiniGameKeyLatch.apply(stroke, to: &next, isFrozen: pauseState.isFrozen) guard next != input else { return } input = next"))
@@ -451,8 +451,8 @@ struct TankMacInputTests {
         #expect(panel.contains("onCheckpoint: { store.noteTankCheckpoint($0) }"))
         #expect(panel.contains("blockReason: store.miniGameBlockReason(.tank)"))
         #expect(panel.contains("lockedKinds: store.miniGameLockedKinds"))
-        // 순위 덮개를 열면 도는 판을 먼저 멈춘다.
-        #expect(panel.contains("private func openTankRanks() { if isPlaying, !pauseState.isFrozen { togglePause() } showsTankRanks = true }"))
+        // 순위 덮개를 열면 도는 판을 먼저 멈춘다(3-2-1 중이어도 — 12-07 검토, 판정은 `TankRankSheetGate`).
+        #expect(panel.contains("private func openTankRanks() { if let next = TankRankSheetGate.pauseOnOpen(isPlaying: isPlaying, pause: pauseState) { applyPause(next) } showsTankRanks = true }"))
     }
 
     @Test("잎 뷰 소스 계약: 프레임 루프는 판이 돌 때만 · 프로브는 가드 앞 · 정지에 들어가면 놓는다 · 허브 끝내기 토큰을 interrupt 로")
@@ -924,5 +924,169 @@ struct TankMacRenderTests {
         let open = Self.pixel(lobby.dark, board: at)
         let shut = Self.pixel(locked.dark, board: at)
         #expect(abs(open.r - shut.r) + abs(open.g - shut.g) + abs(open.b - shut.b) > 60, "잠긴 시작 카드가 열린 카드와 같다: \(open) \(shut)")
+    }
+}
+
+// MARK: - ⑩ 12-07 까다로운 검토(mac-solo-review)가 고친 자리
+
+@MainActor
+@Suite("아잉 탱크 맥 — 12-07 검토")
+struct TankMacReviewTests {
+    @Test("순위 덮개: 3-2-1 중에 열어도 멈춘다 · 덮개가 뜬 동안 ESC 는 덮개를 닫는다 · 스페이스는 판에 안 간다")
+    func rankSheetGate() {
+        typealias G = TankRankSheetGate
+        // 기준선: 3-2-1 은 '얼어 있음'이다 — 옛 규칙(`isPlaying && !isFrozen` 일 때만 멈춤)은 여기서 아무것도 안 했다.
+        #expect(MiniGamePauseState.resuming(2).isFrozen)
+        #expect(G.pauseOnOpen(isPlaying: true, pause: .resuming(2)) == .paused, "3-2-1 중에 연 덮개 뒤에서 판이 다시 돈다")
+        #expect(G.pauseOnOpen(isPlaying: true, pause: .none) == .paused)
+        #expect(G.pauseOnOpen(isPlaying: true, pause: .paused) == nil, "이미 멈춘 판의 정지 감시를 다시 건다")
+        #expect(G.pauseOnOpen(isPlaying: false, pause: .none) == nil, "시작 · 결과 카드를 얼린다")
+        #expect(G.escapeClosesSheet(showsSheet: true, belongsToGame: true))
+        #expect(!G.escapeClosesSheet(showsSheet: true, belongsToGame: false), "남의 창으로 간 ESC 를 덮개가 훔친다")
+        #expect(!G.escapeClosesSheet(showsSheet: false, belongsToGame: true), "덮개가 없는데 ESC 를 먹는다 — 정지가 죽는다")
+        #expect(!G.spaceReachesBoard(showsSheet: true) && G.spaceReachesBoard(showsSheet: false))
+    }
+
+    @Test("순위 덮개 배선: ESC 는 덮개 닫기가 정지 판정보다 먼저 · 스페이스는 덮개를 본 뒤 지뢰 칸 · 열기는 applyPause")
+    func rankSheetWiring() throws {
+        let panel = tkSquash(tkStripComments(try tkSource("MiniGamePanel.swift")))
+        let install = try #require(panel.range(of: "private func installSpaceKey()"))
+        let escape = try #require(panel.range(of: "onEscape: { eventWindow in", range: install.upperBound..<panel.endIndex))
+        let sheet = try #require(panel.range(of: "if TankRankSheetGate.escapeClosesSheet( showsSheet: showsTankRanks,", range: escape.upperBound..<panel.endIndex))
+        let gate = try #require(panel.range(of: "guard let next = pauseState.escaped(", range: escape.upperBound..<panel.endIndex))
+        #expect(sheet.lowerBound < gate.lowerBound, "ESC 가 덮개보다 정지 재개를 먼저 본다 — 덮개 뒤에서 3-2-1")
+        let between = String(panel[sheet.lowerBound..<gate.lowerBound])
+        #expect(between.contains("MiniGameSpaceKey.strokeBelongsToGame(eventWindow, gameWindow: CheckMiniGameWindowController.shared.currentWindow)"))
+        #expect(between.contains("showsTankRanks = false return true"))
+        #expect(panel.contains("guard TankRankSheetGate.spaceReachesBoard(showsSheet: showsTankRanks) else { return } input.tankMineCount &+= 1"))
+    }
+
+    @Test("누름 걸쇠: 같은 누름의 끌기는 클릭이 아니고 · 뗌이 사라져도 다음 누름(다른 점)은 클릭이다(기준선: 옛 Bool 걸쇠는 놓친다)")
+    func pressLatchSurvivesALostMouseUp() throws {
+        var latch = TankPressLatch()
+        let a = CGPoint(x: 100, y: 80), b = CGPoint(x: 140, y: 60)
+        // (#expect 안에서 mutating 을 부르면 매크로가 값을 복사한다 — 결과를 먼저 받는다.)
+        let first = latch.changed(start: a)
+        let drag1 = latch.changed(start: a), drag2 = latch.changed(start: a)
+        #expect(first, "첫 누름이 클릭이 아니다")
+        #expect(!drag1 && !drag2, "끌기가 클릭으로 센다 — 누르고 있으면 연사")
+        latch.ended()
+        let again = latch.changed(start: a)
+        #expect(again, "뗀 뒤 같은 자리 새 누름이 클릭이 아니다")
+        // 뗌(onEnded)이 안 온 채 다음 누름.
+        let lostUp = latch.changed(start: b)
+        #expect(lostUp, "뗌을 잃은 뒤 다음 누름이 사라졌다")
+        // 기준선 — 12-07 전의 걸쇠(onEnded 만 푼다)는 같은 순서에서 둘째 누름을 놓친다.
+        var old = false
+        func oldChanged() -> Bool { if old { return false }; old = true; return true }
+        #expect(oldChanged() && !oldChanged(), "기준선 전제")
+        // 잎 뷰가 이 걸쇠를 쓴다(옛 Bool 이 남아 있지 않다).
+        let leaf = tkSquash(tkStripComments(try tkSource("MiniGameTank.swift")))
+        #expect(leaf.contains("let isNewPress = next.changed(start: value.startLocation)"))
+        #expect(leaf.contains(".onEnded { _ in press.ended() }"))
+        #expect(!leaf.contains("pressLatched"))
+    }
+
+    @Test("그림 칸: 비율 그대로 칸 안 가운데(늘리지 않는다) · 바닥만 판을 덮는다 · 판 그리기의 모든 그림이 이 길로 · 포탑 회전축 = 그림 가운데")
+    func spriteFit() throws {
+        let cell = CGRect(x: 10, y: 20, width: 34, height: 34)
+        #expect(TankSpriteFit.fit(CGSize(width: 68, height: 68), in: cell) == cell)
+        // 세로 2배(검사는 0.4~2.5 를 받는다) — 늘리면 34×34 로 찌그러진다.
+        let tall = TankSpriteFit.fit(CGSize(width: 68, height: 136), in: cell)
+        #expect(tall == CGRect(x: 18.5, y: 20, width: 17, height: 34), "\(tall)")
+        let wide = TankSpriteFit.fit(CGSize(width: 90, height: 45), in: cell)
+        #expect(abs(wide.width - 34) < 0.001 && abs(wide.height - 17) < 0.001 && abs(wide.midY - cell.midY) < 0.001, "\(wide)")
+        let board = CGRect(x: 17, y: 13, width: 442, height: 374)
+        let floor = TankSpriteFit.fill(CGSize(width: 800, height: 800), in: board)
+        #expect(floor.width >= board.width && floor.height >= board.height && floor.contains(board), "바닥에 틈: \(floor)")
+        #expect(abs(floor.width - floor.height) < 0.001, "바닥 비율이 바뀌었다: \(floor)")
+        #expect(TankSpriteFit.fit(.zero, in: cell) == cell && TankSpriteFit.fill(.zero, in: cell) == cell)
+        // 판 그리기의 그림은 모두 이 길로 간다(한 곳이라도 칸에 그대로 늘리면 그 그림만 찌그러진다).
+        let painter = try tkSource("MiniGameTank.swift").split(separator: "\n").filter { $0.contains("draw(Image(nsImage:") }
+        #expect(painter.count >= 15)
+        for line in painter {
+            #expect(line.contains("TankSpriteFit."), "칸에 그대로 늘려 그린다: \(line)")
+        }
+        #expect(painter.filter { $0.contains("TankSpriteFit.fill(") }.count == 1 && painter.contains { $0.contains("nsImage: floor") && $0.contains(".fill(") })
+        let leaf = tkSquash(tkStripComments(try tkSource("MiniGameTank.swift")))
+        #expect(!leaf.contains("TankSpriteFit.fit(img.size, in: CGRect(x: -s / 2, y: -s * 0.66"), "포탑 그림을 가운데 밖에서 돌린다")
+        #expect(leaf.components(separatedBy: "TankSpriteFit.fit(img.size, in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s))").count - 1 == 2,
+                "차체 · 포탑 그림이 같은 가운데 칸이 아니다")
+    }
+
+    @Test("막힌 카드: 이어하기 자리가 열린 계정이 막히면 '지금은 할 수 없어요' 한 칸이 폭을 다 쓴다(기준선: 안 막히면 둘)")
+    func blockedCardDrawsOneButton() {
+        let open = TankCardLayout.drawnButtons(checkpoint: 6, blocked: false)
+        #expect(open.count == 2 && open.map(\.button) == [.fromStart, .fromCheckpoint])
+        let shut = TankCardLayout.drawnButtons(checkpoint: 6, blocked: true)
+        #expect(shut.count == 1, "막힌 카드에 반 폭 단추 + 빈 칸이 남는다")
+        #expect(shut.first?.rect.width == TankCardLayout.size.width - TankCardLayout.sidePadding * 2)
+        // 판정 표는 그대로다(막힌 카드의 클릭은 판을 안 켠다 — `blocked`).
+        #expect(TankCardLayout.buttonRects(checkpoint: 6).count == 2)
+    }
+
+    @Test("그림 캐시: 200 이 쓰고 다음 요청은 조건부 · 못 쓰는 200 · 다른 400 · 5xx 는 그대로 · 400 not_found · 404 는 지우고 벡터로")
+    func artCacheCycle() throws {
+        let dir = CheckTestScratch.directory("tank-art-cache")
+        let art = TankArt(cacheDirectory: dir, readsCache: true, usesNetwork: false, projectURL: URL(string: "https://example.invalid")!)
+        // 기준선: 아직 아무것도 없다 — 벡터 · 조건 없는 요청.
+        #expect(art.image(.hullMe) == nil)
+        #expect(art.conditionalRequest(.hullMe).value(forHTTPHeaderField: "If-None-Match") == nil)
+        let good = TankMacArtTests.png(width: 68, height: 68)
+        #expect(art.absorb(kind: .hullMe, status: 200, data: good, etag: "\"e1\"", lastModified: "Mon, 07 Dec 2026 00:00:00 GMT") == .replace)
+        #expect(art.image(.hullMe) != nil, "받은 그림을 안 쓴다")
+        let request = art.conditionalRequest(.hullMe)
+        #expect(request.value(forHTTPHeaderField: "If-None-Match") == "\"e1\"")
+        #expect(request.value(forHTTPHeaderField: "If-Modified-Since") == "Mon, 07 Dec 2026 00:00:00 GMT")
+        #expect(request.url?.absoluteString == "https://example.invalid/storage/v1/object/public/game-art/tank/hull_me@2x.png")
+        // 그대로 두는 셋 — 앞 그림이 남는다.
+        #expect(art.absorb(kind: .hullMe, status: 200, data: TankMacArtTests.png(width: 300, height: 20)) == .keep)
+        #expect(art.absorb(kind: .hullMe, status: 400, data: Data(#"{"statusCode":"400","error":"InvalidJWT"}"#.utf8)) == .keep)
+        #expect(art.absorb(kind: .hullMe, status: 502, data: Data()) == .keep)
+        #expect(art.image(.hullMe) != nil && FileManager.default.fileExists(atPath: art.cacheFile(.hullMe).path), "그대로 둘 응답에 캐시를 잃었다")
+        // Storage 의 '없는 개체'(400 + not_found) — 지우고 벡터로.
+        let notFound = Data(#"{"statusCode":"404","error":"not_found","message":"Object not found"}"#.utf8)
+        #expect(art.absorb(kind: .hullMe, status: 400, data: notFound) == .revert)
+        #expect(art.image(.hullMe) == nil, "지운 그림을 계속 그린다")
+        #expect(!FileManager.default.fileExists(atPath: art.cacheFile(.hullMe).path))
+        #expect(art.conditionalRequest(.hullMe).value(forHTTPHeaderField: "If-None-Match") == nil, "지운 그림의 ETag 로 304 를 받아 영영 못 받는다")
+        // 404 도 같다.
+        #expect(art.absorb(kind: .shellMe, status: 200, data: TankMacArtTests.png(width: 24, height: 24)) == .replace)
+        #expect(art.image(.shellMe) != nil)
+        #expect(art.absorb(kind: .shellMe, status: 404, data: Data()) == .revert)
+        #expect(art.image(.shellMe) == nil)
+        // 크기 하한 · 상한(16 · 4096px).
+        #expect(!TankArt.isAcceptable(pixelWidth: 15, pixelHeight: 15, kind: .shellMe) && TankArt.isAcceptable(pixelWidth: 16, pixelHeight: 16, kind: .shellMe))
+        #expect(!TankArt.isAcceptable(pixelWidth: 4097, pixelHeight: 4097, kind: .floor))
+    }
+
+    @Test("점수 제출 실패 → 재시도: 5xx 면 인편으로 남고 '올리는 중' · 백오프 뒤 같은 토큰으로 한 번 더 · 붙으면 안내가 사라진다")
+    func submitFailureIsRetried() async throws {
+        let host = "tank-submit-retry.test"
+        V0367AllTimeURLProtocol.script(host, path: "/rest/v1/rpc/minigame_start_round", game: "tank",
+                                       [.init(status: 200, body: #"{"status":"ok","token":"tok-tank-retry"}"#)])
+        V0367AllTimeURLProtocol.script(host, path: "/rest/v1/rpc/minigame_submit_score", game: "tank",
+                                       [.init(status: 503, body: #"{"message":"upstream"}"#),
+                                        .init(status: 200, body: #"{"status":"ok","best_score":1100500,"plays":1,"improved":true}"#)])
+        let store = tkStore(host: host)
+        store.miniGamePendingRetryDelays = [0.2]
+        store.selectMiniGame(.tank)
+        store.beginMiniGameRound(kind: .tank)
+        #expect(await tkWait { store.hasUsableMiniGameToken(for: .tank) }, "tank 토큰을 못 받았다")
+        let score = TankConst.score(clearedStage: 11, groupTicks: 600)
+        store.recordMiniGameScore(kind: .tank, score: score)
+        // 첫 제출이 5xx — 버리지 않고 남긴다.
+        #expect(await tkWait(5) { V0367AllTimeURLProtocol.calls(host, path: "/rest/v1/rpc/minigame_submit_score").count >= 1 })
+        #expect(await tkWait(5) { store.miniGameSubmitNotice == MiniGameSubmitCopy.pending }, "실패한 제출을 말하지 않는다: \(store.miniGameSubmitNotice ?? "nil")")
+        // 백오프 뒤 다시 — 같은 토큰 · 같은 점수.
+        #expect(await tkWait(10) { !store.hasMiniGamePendingSubmit(for: .tank) && store.miniGameSubmitNotice == nil },
+                "다시 보내 붙지 않았다: \(store.miniGameSubmitNotice ?? "nil")")
+        let submits = V0367AllTimeURLProtocol.calls(host, path: "/rest/v1/rpc/minigame_submit_score").filter { $0.game == "tank" }
+        #expect(submits.count == 2, "제출 \(submits.count)번")
+        for call in submits {
+            let body = try #require(try JSONSerialization.jsonObject(with: Data(call.body.utf8)) as? [String: Any])
+            #expect(body["p_token"] as? String == "tok-tank-retry" && body["p_score"] as? Int == score, "\(call.body)")
+        }
+        #expect(store.miniGameBest(.tank) >= score)
     }
 }

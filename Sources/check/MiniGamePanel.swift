@@ -1175,6 +1175,8 @@ struct CheckMiniGameWindowView: View {
                 // 탱크의 스페이스는 **지뢰**다(시작 · 결과 카드에서는 시작 — 잎 뷰가 가른다). 클릭(발사)과 다른 칸이라
                 // 카운터를 나눈다(설계서 §7.1 ③).
                 if store.miniGameKind == .tank {
+                    // 순위 덮개가 떠 있으면 판에 안 간다(덮개 뒤로 새 판이 켜지면 안 보이는 채 맞는다 — `TankRankSheetGate` ③).
+                    guard TankRankSheetGate.spaceReachesBoard(showsSheet: showsTankRanks) else { return }
                     input.tankMineCount &+= 1
                 } else {
                     input.actionCount += 1
@@ -1197,6 +1199,15 @@ struct CheckMiniGameWindowView: View {
             // 스페이스를 살린 그 관대함의 이유(창을 막 연 순간 키가 아직 안 넘어와 스페이스가 죽었다 —
             // 2026-09-09 제보)는 ESC 에 없다: 창을 막 연 그 순간에는 정지할 판이 아직 없다.
             onEscape: { eventWindow in
+                // 탱크 순위 덮개가 떠 있으면 게임 창으로 간 ESC 는 **덮개를 닫는다** — 정지를 풀면 3-2-1 뒤 덮개 뒤에서 판이 돈다
+                // (`TankRankSheetGate` ②). 남의 창으로 간 ESC 는 아래 게이트와 같이 흘린다.
+                if TankRankSheetGate.escapeClosesSheet(
+                    showsSheet: showsTankRanks,
+                    belongsToGame: MiniGameSpaceKey.strokeBelongsToGame(eventWindow,
+                                                                        gameWindow: CheckMiniGameWindowController.shared.currentWindow)) {
+                    showsTankRanks = false
+                    return true
+                }
                 guard let next = pauseState.escaped(eventWindow: eventWindow,
                                                     gameWindow: CheckMiniGameWindowController.shared.currentWindow,
                                                     isPlaying: isPlaying)
@@ -1285,8 +1296,10 @@ struct CheckMiniGameWindowView: View {
     }
 
     /// [순위 보기 ›] — 판이 돌고 있으면 **먼저 멈춘다**(덮개 뒤에서 판이 돌면 안 된다). 닫아도 저절로 재개하지 않는다(이어하기는 사람 몫).
+    /// 3-2-1(`.resuming`) 중이어도 멈춘다(`TankRankSheetGate` ① — 전에는 `isFrozen` 이라 그냥 열려 카운트다운이 덮개 뒤에서 끝났다).
+    /// 버튼 · ESC 와 같은 적용 함수(`applyPause`)를 밟는다.
     private func openTankRanks() {
-        if isPlaying, !pauseState.isFrozen { togglePause() }
+        if let next = TankRankSheetGate.pauseOnOpen(isPlaying: isPlaying, pause: pauseState) { applyPause(next) }
         showsTankRanks = true
     }
 

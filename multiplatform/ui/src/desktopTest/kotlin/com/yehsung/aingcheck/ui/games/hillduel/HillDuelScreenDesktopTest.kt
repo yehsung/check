@@ -52,6 +52,8 @@ import com.yehsung.aingcheck.core.wire.json.SwiftJson
 import com.yehsung.aingcheck.ui.games.gomoku.BoardGameRig
 import com.yehsung.aingcheck.ui.games.gomoku.BoardTestTheme
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameArt
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillDrawing
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillFrame
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedalTags
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillRGB
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBoardFactsSnapshot
@@ -349,6 +351,49 @@ class HillDuelScreenDesktopTest {
             assertTrue(img.ghostInk() > none.ghostInk() + 150, "$label: 유령 색 바탕 칩이 없다 — ${img.ghostInk()} vs ${none.ghostInk()}")
         }
         assertNotNull(goal.changedRows(out), "결승 · 커피 끝 칩 글이 같다")
+    }
+
+    /**
+     * 없으면(12-07 안드로이드 검토 — 맥 · 아이폰도 이 자리 시험이 없었다): 유령이 판 오른쪽 끝에 걸려 있으면 이름표만 판 안에 가두고 칩을 그 오른쪽에
+     * 붙이면 칩이 판 밖으로 잘린다. 이름표 + 칩 **묶음**을 가둬야 칩이 온전히 선다(`drawGhost` 의 group). 긴 이름(묶음이 넓다)으로
+     * 판 가운데와 오른쪽 끝에서 칩이 더한 유령 색(칩 바탕) 픽셀을 견준다 — 끝에서도 가운데만큼 선다.
+     * ★ 기준선: 오른쪽 끝 자리는 정말 판 끝이다 — 칩 없는 같은 그림에서 유령 차체가 잘려 유령 색이 가운데보다 적다.
+     */
+    @Test
+    fun ghostNameTagAndChipStayWholeAtTheRightEdge() = runDesktopComposeUiTest(400, 400) {
+        val game = HillGame(SEED.toULong(), HillGame.Mode.duelStandard)
+        game.action()
+        repeat(240) { game.step() }
+        val frame = HillFrame(game)
+        fun poseAt(sx: Float) = HillDuelGhost.Pose(
+            x = (frame.camX + (sx - HillGame.screenAnchorX) / frame.ppm).toDouble(), y = frame.cy.toDouble(), angle = 0.0,
+            status = HillGame.DuelStatus.running, distance = 300,
+        )
+        var pose by mutableStateOf(poseAt(170f))
+        var status by mutableStateOf<HillGame.DuelStatus?>(null)
+        setContent {
+            val text = rememberHillTextKit()
+            Canvas(Modifier.size(343.dp, 354.dp).testTag("stage")) {
+                HillDuelDrawing.draw(this, game, 1_000, pose, "아주긴이름을가진상대", false, null, text, ghostStatus = status)
+            }
+        }
+        fun ink(sx: Float, s: HillGame.DuelStatus?): Int {
+            pose = poseAt(sx)
+            status = s
+            waitForIdle()
+            return onNodeWithTag("stage").captureToImage().ghostInk()
+        }
+        val middle = 170f
+        val edge = HillDrawing.logicalWidth - 8f
+        val plainMiddle = ink(middle, null)
+        val plainEdge = ink(edge, null)
+        assertTrue(plainEdge < plainMiddle - 40, "★ 기준선: 오른쪽 끝 유령이 판 밖으로 잘리지 않는다 — 끝 자리가 아니다($plainEdge vs $plainMiddle)")
+        for (s in listOf(HillGame.DuelStatus.finished, HillGame.DuelStatus.outOfCoffee)) {
+            val gainMiddle = ink(middle, s) - plainMiddle
+            val gainEdge = ink(edge, s) - plainEdge
+            assertTrue(gainMiddle > 150, "$s: 가운데 칩이 안 그려졌다($gainMiddle)")
+            assertTrue(gainEdge > gainMiddle * 0.8, "$s: 오른쪽 끝에서 칩이 판 밖으로 잘렸다 — 칩 유령 색 끝 $gainEdge · 가운데 $gainMiddle")
+        }
     }
 
     /**

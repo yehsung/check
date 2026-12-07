@@ -645,13 +645,17 @@ class HillDuelStoreTest {
 
     /**
      * 경계: 상대 결승 직후 **늦게 온 옛 장**(끝 장보다 앞 걸음의 '달림')은 버려져 상대를 '달림'으로 되돌리지 않는다. **늦게 온 옛 state**(같은 내 seq ·
-     * 상대 끝 칸 없음)도 서버에 선 상대 결승을 지우지 않는다 — 끝 장을 놓친 판(마지막 장 '달림')에서 지우면 '연결 확인 중'이 다시 떴다.
+     * 상대 끝 칸 없음)도 서버에 선 상대 결승 · 커피 끝을 지우지 않는다 — 끝 장을 놓친 판(마지막 장 '달림')에서 지우면 '연결 확인 중'이 다시 떴다.
      * ★ 기준선: 상대 끝을 알기 전 같은 멎음은 끊김이다.
      */
     @Test
     fun f1_opponentDoneSurvivesALateOldFrameAndALateOldState() = runTest {
-        fun HdRig.state(seq: Long, goal: Boolean) =
-            hdDecodeState(hdState(nowMs = wallMs, startMs = HD_WALL0 * 1000 - 60_000, meSeq = seq, opDist = 990, opGoalMs = if (goal) wallMs - 500 else null))
+        fun HdRig.state(seq: Long, goal: Boolean, out: Boolean = false) = hdDecodeState(
+            hdState(
+                nowMs = wallMs, startMs = HD_WALL0 * 1000 - 60_000, meSeq = seq, opDist = 990,
+                opGoalMs = if (goal) wallMs - 500 else null, opOutMs = if (out) wallMs - 500 else null,
+            ),
+        )
         // (가) 늦게 온 옛 장: 끝 장까지 받고 1.5초 뒤, 그보다 앞 걸음의 '달림' 장이 늦게 닿는다.
         val r = hdRig()
         r.store.applyState(r.state(3, goal = false))
@@ -682,6 +686,22 @@ class HillDuelStoreTest {
         // 같은 판 안에서만 든다 — 새 판은 앞 판의 상대 끝을 들고 오지 않는다.
         missed.store.applyState(hdDecodeState(hdState(nowMs = missed.wallMs, startMs = missed.wallMs - 5_000, matchID = "dddddddd-0000-4000-8000-0000000000d2")))
         assertEquals(false, missed.store.match?.opponentGoal, "새 판이 앞 판의 상대 결승을 들고 왔다")
+
+        // (다) 커피 끝도 같다(out_at — 결승과 다른 칸이라 따로 든다 · 12-07 안드로이드 검토: 이 칸만 빼도 세 기기 시험이 모두 초록이었다).
+        val ranOut = hdRig()
+        ranOut.store.applyState(ranOut.state(3, goal = false))
+        ranOut.store.receiveFrameEvent(frameOf(1, 7_000, 700, HillGame.DuelStatus.running))
+        ranOut.store.receiveFrameEvent(frameOf(2, 7_012, 701, HillGame.DuelStatus.running))
+        ranOut.advance(1.5)
+        assertTrue(ranOut.store.snapshot(ranOut.up).ghostStale, "★ 기준선: 상대 커피 끝을 알기 전 1.5초 멎음은 끊김이다")
+        ranOut.store.applyState(ranOut.state(4, goal = false, out = true)) // 보고 응답이 상대 커피 끝을 싣는다
+        assertFalse(ranOut.store.snapshot(ranOut.up).ghostStale)
+        ranOut.store.applyState(ranOut.state(4, goal = false)) // 늦게 온 옛 state(같은 내 seq · 상대 끝 칸 없음)
+        val outAfter = ranOut.store.snapshot(ranOut.up)
+        assertEquals(true, ranOut.store.match?.opponentOut, "늦게 온 옛 state 가 서버에 선 상대 커피 끝을 지웠다")
+        assertTrue(outAfter.opponentStatus == HillGame.DuelStatus.outOfCoffee && !outAfter.ghostStale, "늦게 온 옛 state 로 상대 커피 끝이 '연결 확인 중'이 됐다")
+        ranOut.store.applyState(hdDecodeState(hdState(nowMs = ranOut.wallMs, startMs = ranOut.wallMs - 5_000, matchID = "dddddddd-0000-4000-8000-0000000000d2")))
+        assertEquals(false, ranOut.store.match?.opponentOut, "새 판이 앞 판의 상대 커피 끝을 들고 왔다")
     }
 
     /**

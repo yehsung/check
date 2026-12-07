@@ -36,7 +36,8 @@ object BumpSoccerPracticeText {
     const val lobbyTitle = "컴퓨터와 연습"
     const val lobbyLine = cpuName + "과 한 경기 · 루비 · 기록 없이"
     const val lobbyRules = "60초 · 먼저 5골 · 같으면 연장 30초"
-    const val duelSoon = "1:1 대결은 곧 열려요"
+    /** 로비 1:1 줄 오른쪽(왼쪽 이름표가 이미 '1:1' — 같은 글을 한 줄에 두 번 쓰지 않는다 · 12-07 검토). */
+    const val duelSoon = "곧 열려요"
 
     /** 세기 단추 아랫줄(하늘). */
     fun skyName(level: BumpSoccerPracticeLevel): String = when (level) {
@@ -64,10 +65,13 @@ object BumpSoccerPhoneText {
     const val practiceStart = "연습 시작"
     const val pausedHint = "이어하기를 누르면 3-2-1 뒤에 이어 가요"
     const val howToHeading = "하는 법"
+    /**
+     * 규칙 한 줄([BumpSoccerPracticeText.lobbyRules])은 로비 맨 위에 이미 있어 여기 다시 쓰지 않는다(아이폰 944fa620 과 같은 결정 —
+     * 같은 화면에 같은 글 두 번 금지). 아이폰의 '앱을 내린 시간 15초' 줄은 1:1 판 규칙이라 1:1 화면이 들어올 때 함께 붙인다.
+     */
     val howTo: List<String> = listOf(
         "◀ ▶ 는 누르는 동안 움직이고, 점프 · 차기는 누를 때마다 한 번",
         "공을 머리로 받거나 차서 오른쪽 골대에 넣어요",
-        BumpSoccerPracticeText.lobbyRules,
     )
 
     fun levelOption(level: BumpSoccerPracticeLevel): String =

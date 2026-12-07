@@ -1,9 +1,12 @@
 // 원본: Sources/CheckCore/BumpSoccerNoticeText.swift @ fbf6b878(끝 사유 · 결과 문구 — 골든 `bump-soccer/results`)
+//       + feat/bump-soccer-mac-1206 4a04683c(12-07 K5 — '60초 끝' · '먼저 5골' 숫자를 규칙 값에서)
 package com.yehsung.aingcheck.core.stores.bumpsoccer
 
+import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerConst
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerFinish
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerOutcome
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerPracticeLevel
+import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerRules
 import com.yehsung.aingcheck.core.stores.games.DuelGroupText
 
 /** 서버 `end_reason` 어휘(NET §3.4 · RULES §2.13). 모르는 글자는 [unknown]. */
@@ -79,7 +82,19 @@ object BumpSoccerNoticeText {
     private fun refundLine(stake: Int?, paid: String = "판돈을 돌려받았어요"): String =
         if (stake != null && stake <= 0) DuelGroupText.stakeFreeMatch else paid
 
-    /** 결과 카드 둘째 줄(내 기준). 사유를 모르면 빈 문자열. */
+    /**
+     * 판 시계 길이 글('60초') — 규칙 값(`liveTicks` ÷ 걸음 Hz)에서 만든다(12-07 K5 · 맥 4a04683c `clockLength` 그대로).
+     * 나누어떨어지지 않으면 올림.
+     */
+    fun clockLength(rules: BumpSoccerRules): String {
+        val hz = BumpSoccerConst.tickHz
+        return "${(rules.liveTicks + hz - 1) / hz}초"
+    }
+
+    /**
+     * 결과 카드 둘째 줄(내 기준). 사유를 모르면 빈 문자열.
+     * [rules] = 그 판 규칙 — '60초 끝' · '먼저 5골' 의 숫자를 여기서 읽는다(12-07 K5 — 1:1 은 서버 판 행 값, 연습은 엔진 값). 모르면 1:1 본판 값.
+     */
     fun endReason(
         reason: BumpSoccerEndReason?,
         outcome: BumpSoccerOutcome?,
@@ -87,18 +102,19 @@ object BumpSoccerNoticeText {
         opponentReady: Boolean? = null,
         stake: Int? = null,
         resignReason: String? = null,
+        rules: BumpSoccerRules = BumpSoccerRules.duel,
     ): String {
         if (reason == null) return ""
         val free = (stake ?: 1) <= 0
         return when (reason) {
             BumpSoccerEndReason.goals -> when (outcome) {
-                BumpSoccerOutcome.win -> "먼저 5골을 넣었어요"
-                BumpSoccerOutcome.loss -> "상대가 먼저 5골을 넣었어요"
+                BumpSoccerOutcome.win -> "먼저 ${rules.winGoals}골을 넣었어요"
+                BumpSoccerOutcome.loss -> "상대가 먼저 ${rules.winGoals}골을 넣었어요"
                 else -> ""
             }
             BumpSoccerEndReason.time -> when (outcome) {
-                BumpSoccerOutcome.win -> "60초 끝 — 골이 더 많아요"
-                BumpSoccerOutcome.loss -> "60초 끝 — 상대 골이 더 많아요"
+                BumpSoccerOutcome.win -> clockLength(rules) + " 끝 — 골이 더 많아요"
+                BumpSoccerOutcome.loss -> clockLength(rules) + " 끝 — 상대 골이 더 많아요"
                 else -> ""
             }
             BumpSoccerEndReason.golden -> when (outcome) {

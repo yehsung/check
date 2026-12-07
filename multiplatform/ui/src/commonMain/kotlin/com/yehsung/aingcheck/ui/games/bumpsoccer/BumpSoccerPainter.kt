@@ -1,7 +1,8 @@
 // 원본: 아이폰 Sources/CheckMobileKit/Games/GamesSoccerPainter.swift(ios-soccer-1206 작업 중) ← 맥 Sources/check/BumpSoccerPainter.swift @ 8da3fc60
 //
-// 판 그리기(논리 판 292×302). 맥 · 아이폰과 같은 순서 · 같은 수치다: 하늘 → 골대 → 그림자 → 아잉 둘 → 공 꼬리 → 공 → 골대 앞 기둥 ·
-// 크로스바 끝 캡(12-07 K5 — 골문 앞 아잉 몸이 기둥 뒤로 들어가 보이게) → 효과 → 골! → 머리 띠 → 나 ▼ · 시작 · 연장 · 3-2-1 → 결과 카드.
+// 판 그리기(논리 판 292×302). 맥 @ 4a04683c 와 같은 순서 · 같은 수치다: 하늘 → 골대(그물 · 뒤 기둥 · 크로스바) → 그림자 → 아잉 둘 →
+// 골대 앞 조각(경기장 쪽 기둥 · 크로스바 끝 캡 — 12-07 K5, 골문 입구의 아잉 몸이 기둥 뒤로 들어가 보이게) → 공 꼬리 → 공(늘 앞 — 기둥에 가리지 않는다)
+// → 효과 → 골! → 머리 띠 → 나 ▼ · 시작 · 연장 · 3-2-1 → 결과 카드.
 // 그림이 없으면(받기 전 · 시험) 같은 자리에 벡터로 그린다. 판 안 색은 시안 고정 — 어두운 · 밝은 모드가 같다(바깥 칸만 모드 색).
 // ⚠️ 짧은 글자에 그라데이션 없음 · 불투명도를 이징으로 깎지 않음(메모리 short-text-kills-gradients · easing-must-not-drive-opacity).
 package com.yehsung.aingcheck.ui.games.bumpsoccer
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -119,7 +121,7 @@ data class BumpSoccerScene(
                 showsMeMarker = run.showsMeMarker && !paused, countdownDigit = run.countdownDigit,
                 result = if (run.isFinished && outcome != null) Result(
                     outcome, run.myGoals, run.theirGoals,
-                    BumpSoccerNoticeText.endReason(game.finish?.let { BumpSoccerEndReason.of(it) }, outcome),
+                    BumpSoccerNoticeText.endReason(game.finish?.let { BumpSoccerEndReason.of(it) }, outcome, rules = game.rules),
                     BumpSoccerPracticeText.resultFootnote,
                 ) else null,
             )
@@ -157,9 +159,6 @@ object BumpSoccerPainter {
     private const val GOAL_H = 79.3f
     private const val BOARD_W = 124f
 
-    /** 골대 그림에서 '앞 기둥 · 크로스바 끝 캡'이 든 띠(왼쪽 골대 좌표). 몸 앞에 한 번 더 그린다(K5). */
-    private val frontPostStrip = Rect(20.4f, 194.5f, 27.6f, 275.5f)
-
     private fun screenY(engineY: Double): Float = GROUND_Y - engineY.toFloat()
 
     private fun goalRect(): Rect = Rect(Offset(GOAL_X, GOAL_TOP), Size(GOAL_H / (240f / 102f), GOAL_H))
@@ -180,9 +179,9 @@ object BumpSoccerPainter {
             goals(sprites.goal, scene)
             shadows(scene)
             drawPlayers(scene, players)
+            goalFronts(sprites.goal)
             ballTrail(scene)
             ball(scene, sprites.ball)
-            frontPosts(sprites.goal)
             effects(scene, sprites, pen)
             goalShow(scene, sprites, pen)
             header(scene, sprites.board, pen)
@@ -267,28 +266,40 @@ object BumpSoccerPainter {
                 drawLine(Color.White.copy(alpha = 0.20f), Offset(x0 + 70f, 202f), Offset(x0, 272f), 0.7f)
             }
         }
-        vectorFrontPost()
-        crossbarCap()
-    }
-
-    private fun DrawScope.vectorFrontPost() {
-        drawLine(Color.White.copy(alpha = 0.55f), Offset(24f, 205f), Offset(24f, 272f), 1.2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 3f)))
-    }
-
-    private fun DrawScope.crossbarCap() {
+        // 경기장 쪽 기둥은 몸 앞([goalFronts])에서만 그린다(두 번 그리면 반투명 점선이 진해진다).
         drawRoundRect(Color(0.91f, 0.89f, 1f), Offset(-4f, 196f), Size(31f, 6f), CornerRadius(3f))
     }
 
-    /** 앞 기둥 · 크로스바 끝 캡을 몸 · 공 앞에 한 번 더(K5). 그림이면 골대 그림을 앞 띠만 오려 다시, 벡터면 기둥 · 캡만. */
-    private fun DrawScope.frontPosts(picture: ImageBitmap?) {
+    /**
+     * 받은 골대 그림에서 앞 조각이 차지하는 자리(왼쪽 골대 · 논리 pt). [0] 기둥 + 아래 캡(전체 높이) · [1] 크로스바 끝 캡 —
+     * 맥 `frontPieceRects` 그대로(시안 goal2 102×240 의 기둥 열 x 82~ · 캡 y ~24 를 잰 값).
+     */
+    fun frontPieceRects(): List<Rect> {
+        val g = goalRect()
+        val post = Rect(Offset(g.left + g.width * (82f / 102f), g.top), Size(g.width * (20f / 102f), g.height))
+        val cap = Rect(Offset(g.left + g.width * (77f / 102f), g.top), Size(g.width * (25f / 102f), g.height * (24f / 240f)))
+        return listOf(post, cap)
+    }
+
+    /**
+     * 골대 앞 조각(경기장 쪽 기둥 · 크로스바 끝 캡) — **몸 뒤에 한 번 더**(12-07 K5). 골문 입구에 선 아잉이가 기둥 앞에 겹쳐 보이지 않게
+     * 기둥이 몸을 가린다. 공은 그 뒤에 그려 늘 보인다. 받은 그림이면 같은 그림을 앞 조각 자리로 잘라 다시, 벡터면 기둥 · 끝 캡만.
+     */
+    private fun DrawScope.goalFronts(picture: ImageBitmap?) {
         for (side in 0..1) mirrored(side) {
-            clipRect(frontPostStrip.left, frontPostStrip.top, frontPostStrip.right, frontPostStrip.bottom) {
-                if (picture != null) image(picture, goalRect()) else {
-                    vectorFrontPost()
-                    crossbarCap()
-                }
+            if (picture != null) {
+                val region = Path().apply { for (r in frontPieceRects()) addRect(r) }
+                clipPath(region) { image(picture, goalRect()) }
+            } else {
+                vectorGoalFront()
             }
         }
+    }
+
+    private fun DrawScope.vectorGoalFront() {
+        drawLine(Color.White.copy(alpha = 0.55f), Offset(24f, 205f), Offset(24f, 272f), 1.2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 3f)))
+        // 크로스바 끝 캡(바 오른쪽 끝 8pt).
+        drawRoundRect(Color(0.91f, 0.89f, 1f), Offset(19f, 196f), Size(8f, 6f), CornerRadius(3f))
     }
 
     // MARK: 그림자 · 선수

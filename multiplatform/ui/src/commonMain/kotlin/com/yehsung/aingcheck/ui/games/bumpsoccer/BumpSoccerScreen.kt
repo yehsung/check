@@ -1,7 +1,7 @@
 // 원본: 아이폰 Sources/CheckMobileKit/Games/GamesSoccerScreen.swift · GamesSoccerStage.swift(ios-soccer-1206 작업 중) · 시안 .claude/minigames-1206/soccer/mock-phone.png
 //
 // 아잉 박치기 축구 폰 화면(안드로이드 — 이번 물결은 연습까지, 1:1 은 다음 물결).
-//   로비: 머리 [‹ 게임 · 아잉 박치기 축구] · 1:1 자리('1:1 대결은 곧 열려요') · 컴퓨터와 연습(세기 셋 = 하늘 셋 · 잠금 줄 · [연습 시작]) · 하는 법.
+//   로비: 머리 [‹ 게임 · 아잉 박치기 축구] · 규칙 한 줄 · 1:1 자리('1:1' · '곧 열려요') · 컴퓨터와 연습(세기 셋 = 하늘 셋 · 잠금 줄 · [연습 시작]) · 하는 법.
 //   판: 머리 [‹ 게임 · 제목 · 일시정지/이어하기] · 사람 줄 · 캔버스(292:302) · 단추 넷(◀ ▶ 누르고 있기 · 점프 · 차기 닿는 순간) 또는 결과 두 단추 ·
 //       아래 줄('연습 · 기록 없음' · [그만하기]).
 // 어두운 · 밝은 모드는 색 · 질감만 다르고 요소 · 위치 · 순서 · 글은 같다(대표 상시 규칙 — 판 캔버스 안은 시안 색 고정).
@@ -178,7 +178,9 @@ private fun BumpSoccerLobby(model: BumpSoccerPracticeModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(bottom = 24.dp)
             .testTag(BumpSoccerTags.LOBBY),
     ) {
-        Text(BumpSoccerPhoneText.cardSubtitle, style = MaterialTheme.typography.bodyMedium, color = colors.label2, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
+        // 맨 위 줄 = 규칙 한 줄(아이폰 GamesSoccerScreen 머리 줄 `BumpSoccerDuelText.tagline` 과 같은 글 · 같은 자리). 게임 탭 카드 부제
+        // '1:1 대결 · 컴퓨터와 연습도 돼요'는 카드에만 쓴다 — 1:1 이 아직 '곧 열려요'인 이 화면 위에 두면 바로 아래 줄과 말이 어긋난다(12-07 검토).
+        Text(BumpSoccerPracticeText.lobbyRules, style = MaterialTheme.typography.bodyMedium, color = colors.label2, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
         InsetGroup(Modifier.padding(top = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.cardPadding, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(BumpSoccerNoticeText.duelChip, style = rowTitleStyle(), color = colors.label, modifier = Modifier.width(36.dp))
@@ -345,11 +347,18 @@ private fun PadButton(button: BumpSoccerButton, width: androidx.compose.ui.unit.
                     awaitFirstDown(requireUnconsumed = false)
                     down = true
                     onChange(button, true)
-                    waitForUpOrCancellation()
-                    down = false
-                    onChange(button, false)
+                    // 누른 채 단추가 꺼지면(정지 · 3-2-1 · 결과 — pointerInput 이 다시 시작된다) 이 코루틴은 취소된다. 그때도 눌린 모양 ·
+                    // 눌림을 놓는다(안 그러면 이어하기 뒤에도 단추가 눌린 모양으로 남는다).
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        down = false
+                        onChange(button, false)
+                    }
                 }
             }
+            // 꼬리표는 clearAndSetSemantics 앞에 — 뒤(안쪽)에 두면 지워져 시험 · 도구가 단추를 못 찾는다.
+            .testTag(BumpSoccerTags.button(button))
             .clearAndSetSemantics {
                 contentDescription = name
                 role = Role.Button
@@ -358,8 +367,7 @@ private fun PadButton(button: BumpSoccerButton, width: androidx.compose.ui.unit.
                     onChange(button, false)
                     true
                 }
-            }
-            .testTag(BumpSoccerTags.button(button)),
+            },
         contentAlignment = Alignment.Center,
     ) {
         when (button) {

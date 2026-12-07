@@ -66,7 +66,7 @@ struct MobileLoginView: View {
                 // 〔1.0.20 · 명세 10〕 로그아웃 상태에서 초대 링크를 열었다 — 로그인 · 가입하면 그 초대로 이어진다.
                 if let invite = session.signedOutInvite {
                     MobileInviteBanner(text: invite.bannerText, badgeName: invite.badgeName, photoURL: invite.photoURL,
-                                       gameBlocksLine: invite.problem == nil ? invite.gameBlocksLine : nil)
+                                       gameBlocksLine: invite.gameBlocksLine)
                         .padding(.bottom, MobileTheme.space4)
                 }
                 MobileBrandHeader(

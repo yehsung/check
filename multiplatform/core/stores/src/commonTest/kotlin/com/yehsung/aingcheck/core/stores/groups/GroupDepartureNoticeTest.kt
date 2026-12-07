@@ -104,6 +104,38 @@ class GroupDepartureNoticeTest {
         h.assertClean()
     }
 
+    /** 남의 일(다른 그룹원이 나감 · 내보내짐)은 내 까닭을 바꾸지 않는다. 내 id 는 대소문자를 가리지 않는다. */
+    @Test
+    fun someoneElsesEventsDoNotColourMyLineAndMyIdIgnoresCase() = runTest {
+        var rows = listOf(dawn, lunch)
+        val (h, groups) = make({ mine(rows) })
+        // 남이 나갔다 → 적지 않는다. 그 뒤 신호를 놓친 채 내가 빠지면 '나가게 됐어요'(다른 기기에서 내가 나간 것으로 삼키지 않는다).
+        groups.noteTeamChange(TeamChangeSignal("g-2", TeamChangeSignal.left, "someone-else"))
+        rows = listOf(dawn)
+        reread(groups)
+        assertEquals("‘점심반’ 그룹에서 나가게 됐어요", groups.departureNotice, "남의 나감을 내 나감으로 삼켰다")
+        groups.dismissDepartureNotice()
+
+        // 해산이 적힌 뒤 남이 내보내졌다는 신호가 와도 해산 그대로.
+        rows = listOf(dawn, lunch)
+        reread(groups)
+        groups.noteTeamChange(TeamChangeSignal("g-2", TeamChangeSignal.disbanded, null))
+        groups.noteTeamChange(TeamChangeSignal("g-2", TeamChangeSignal.kicked, "someone-else"))
+        rows = listOf(dawn)
+        reread(groups)
+        assertEquals("‘점심반’ 그룹이 해산됐어요", groups.departureNotice, "남의 내보내짐이 해산을 덮었다")
+        groups.dismissDepartureNotice()
+
+        // 다른 기기에서 내가 나감 — 서버가 대문자 id 를 보내도 나다.
+        rows = listOf(dawn, lunch)
+        reread(groups)
+        groups.noteTeamChange(TeamChangeSignal("G-2", TeamChangeSignal.left, me.uppercase()))
+        rows = listOf(dawn)
+        reread(groups)
+        assertNull(groups.departureNotice, "대문자 id 의 나를 남으로 봤다")
+        h.assertClean()
+    }
+
     @Test
     fun aReadThatLeftBeforeTheSignalDoesNotEatTheReason() = runTest {
         var rows = listOf(dawn, lunch)
@@ -151,6 +183,14 @@ class GroupDepartureNoticeTest {
         advanceUntilIdle()
         assertEquals(listOf("g-1"), groups.groups.map { it.teamId }, "전제: 나갔다")
         assertNull(groups.departureNotice, "이 기기에서 내가 나감")
+
+        // 그 표시는 한 번 쓰고 버린다 — 다시 들었다가 남이 내보내면(신호 놓침) 그때는 한 줄이 선다.
+        rows = listOf(dawn, lunch)
+        reread(groups)
+        rows = listOf(dawn)
+        reread(groups)
+        assertEquals("‘점심반’ 그룹에서 나가게 됐어요", groups.departureNotice, "앞의 내 나감 표시가 남아 있다")
+        groups.dismissDepartureNotice()
 
         // 이 기기에서 해산 — 서버 신호(해산)가 와도 띄우지 않는다.
         groups.noteTeamChange(TeamChangeSignal("g-1", TeamChangeSignal.disbanded, null))

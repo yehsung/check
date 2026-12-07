@@ -3,6 +3,7 @@ package com.yehsung.aingcheck.core.session
 
 import com.yehsung.aingcheck.core.foundation.identity.ClientPlatform
 import com.yehsung.aingcheck.core.net.SocialProvider
+import com.yehsung.aingcheck.core.wire.models.GroupBlockedGame
 import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
@@ -46,6 +47,8 @@ data class SessionProfile(
     val selectedGroupID: String? = null,
     /** 내가 낸 대기 중 가입 요청(`team_mine.requests_out` — §13-7). legacy · 옛 길이면 빈 목록. */
     val requestsOut: List<GroupOutgoingRequest> = emptyList(),
+    /** 〔판 14 · CONTRACT-GGL §3-3〕 내게 걸린 게임 막힘 합계(`team_mine.blocked_games`). 스위치 꺼짐 · legacy · 옛 길이면 빈 목록. */
+    val blockedGames: List<GroupBlockedGame> = emptyList(),
     /** 이 세션에서 소속을 한 번이라도 읽었다(빈 목록이 '개인'인지 '아직 모름'인지 가른다). */
     val groupsLoaded: Boolean = false,
     /**

@@ -378,6 +378,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
         push = PhonePushCoordinator(context, isDemo = env.isDemo)
         groups = GroupsStore(context, scope)
+        links.groups = groups
         // 〔WP-12〕 대화방 — 사진 줄이기는 1:1 메시지와 같은 것 · 탭 배지 합은 링크(PhoneStoreLinks.badges) 한 곳.
         teamChat = TeamChatStore(context, groups, scope).also { it.photoEncoder = env.photoEncoder }
         links.teamChat = teamChat

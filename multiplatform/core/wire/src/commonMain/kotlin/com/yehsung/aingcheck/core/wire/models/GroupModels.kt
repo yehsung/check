@@ -11,6 +11,7 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +34,11 @@ data class GroupList(
     val mode: String? = null,
     val teams: List<GroupSummary>? = null,
     val requestsOut: List<GroupOutgoingRequest>? = null,
+    /**
+     * 〔판 14 · 그룹 게임 잠그기 CONTRACT-GGL §3-3〕 내게 걸린 막힘 합계(내가 든 그룹 가운데 하나라도 막은 게임 키마다 한 줄 — `all` 은 서버가 키마다 펼쳐 싣는다).
+     * 서버 스위치가 켜졌을 때만 온다 — 없음 · null = 막힘 없음. 모든 게임 입구가 이 칸 하나를 같이 읽는다.
+     */
+    val blockedGames: List<GroupBlockedGame>? = null,
 ) {
     /** 처음 든 그룹 먼저(서버 순서 그대로). 상한(5)을 가정하지 않는다(Q25). */
     val groups: List<GroupSummary> get() = teams ?: emptyList()
@@ -51,6 +57,30 @@ data class GroupList(
                 mode = c.lossyString("mode"),
                 teams = c.lossyRows("teams", GroupSummary.serializer()),
                 requestsOut = c.lossyRows("requests_out", GroupOutgoingRequest.serializer()),
+                blockedGames = c.lossyRows("blocked_games", GroupBlockedGame.serializer()),
+            )
+        }
+    }
+}
+
+/**
+ * 〔판 14 · CONTRACT-GGL §3-3〕 `team_mine.blocked_games` 한 줄 `{key, team_ids, team_names}`. [key] 가 없는 줄은 버린다.
+ * [teamNames] 의 null = 운영자가 이름을 가린 그룹(그 자리를 지키려고 글자가 아닌 칸도 null 로 남긴다 — [teamIds] 와 같은 차례).
+ */
+@Serializable(with = GroupBlockedGame.Serializer::class)
+data class GroupBlockedGame(
+    val key: String,
+    val teamIds: List<String> = emptyList(),
+    val teamNames: List<String?> = emptyList(),
+) {
+    object Serializer : SwiftDecodableSerializer<GroupBlockedGame>("GroupBlockedGame") {
+        override fun deserialize(decoder: Decoder): GroupBlockedGame {
+            val c = SwiftDecoding.keyed(decoder)
+            val names = (c.raw("team_names") as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+            return GroupBlockedGame(
+                key = c.string("key"),
+                teamIds = c.lossyStrings("team_ids").orEmpty(),
+                teamNames = names.orEmpty(),
             )
         }
     }
@@ -68,6 +98,8 @@ data class GroupOutgoingRequest(
     val createdAt: String? = null,
     /** 〔판 13 · 그룹 사진 CONTRACT §2-4〕 없거나 가렸으면 null. */
     val photoPath: String? = null,
+    /** 〔판 14 · CONTRACT-GGL §3-2〕 그 그룹이 막아 둔 게임 키(가입 요청 화면 한 줄). 스위치가 켜졌을 때만 온다 — 없음 = 막힘 없음. */
+    val gameBlocks: List<String>? = null,
 ) {
     val id: String get() = requestId
 
@@ -80,6 +112,7 @@ data class GroupOutgoingRequest(
                 name = c.lossyString("name"),
                 createdAt = c.lossyString("created_at"),
                 photoPath = c.lossyString("photo_path"),
+                gameBlocks = c.lossyStrings("game_blocks"),
             )
         }
     }
@@ -125,6 +158,11 @@ data class GroupSummary(
     val photoLocked: Boolean? = null,
     /** 지금 사진을 내가 올렸나(`photo_by = 나`, CONTRACT §8-1 10). 신고 고르기에서 [그룹 사진]을 뺄 때만 쓴다. */
     val photoMine: Boolean? = null,
+    /**
+     * 〔판 14 · CONTRACT-GGL §3-2〕 이 그룹이 막아 둔 게임 키(§2 차례 · `["all"]` = 모두 막기). 스위치가 켜졌을 때만 온다 — 없음 = 막힘 없음.
+     * 그룹 설정 '막은 게임' 칸(그룹장 · 부그룹장 바꾸기 · 그룹원 읽기만)과 그 그룹 순위의 막은 게임 숨기기가 읽는다.
+     */
+    val gameBlocks: List<String>? = null,
 ) {
     val id: String get() = teamId
 
@@ -156,6 +194,7 @@ data class GroupSummary(
                 photoHidden = c.lossyBool("photo_hidden"),
                 photoLocked = c.lossyBool("photo_locked"),
                 photoMine = c.lossyBool("photo_mine"),
+                gameBlocks = c.lossyStrings("game_blocks"),
             )
         }
     }
@@ -258,6 +297,8 @@ data class GroupPreview(
     val isMember: Boolean? = null,
     /** 〔판 13 · 그룹 사진 CONTRACT §2-4〕 공개 버킷 `team-photos` 안 경로(`<uuid v4>.jpg`). 없거나 가렸으면 null — 옛 서버도 null. */
     val photoPath: String? = null,
+    /** 〔판 14 · CONTRACT-GGL §3-2〕 그 그룹이 막아 둔 게임 키(미리보기 한 줄 — 로그인 전에도 키만 온다). 없음 = 막힘 없음. */
+    val gameBlocks: List<String>? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<GroupPreview>("GroupPreview") {
         override fun deserialize(decoder: Decoder): GroupPreview {
@@ -272,6 +313,7 @@ data class GroupPreview(
                 id = c.lossyString("id"),
                 isMember = c.lossyBool("is_member"),
                 photoPath = c.lossyString("photo_path"),
+                gameBlocks = c.lossyStrings("game_blocks"),
             )
         }
     }
@@ -312,6 +354,8 @@ data class PublicGroupItem(
     val requested: Boolean? = null,
     /** 〔판 13 · 그룹 사진 CONTRACT §2-4〕 없거나 가렸으면 null. */
     val photoPath: String? = null,
+    /** 〔판 14 · CONTRACT-GGL §3-2〕 그 그룹이 막아 둔 게임 키(공개 목록 줄 한 줄). 없음 = 막힘 없음. */
+    val gameBlocks: List<String>? = null,
 ) {
     val id: String get() = teamId
 
@@ -329,6 +373,7 @@ data class PublicGroupItem(
                 isMember = c.lossyBool("is_member"),
                 requested = c.lossyBool("requested"),
                 photoPath = c.lossyString("photo_path"),
+                gameBlocks = c.lossyStrings("game_blocks"),
             )
         }
     }
@@ -507,8 +552,8 @@ data class GroupPrefsResponse(val status: String? = null, val prefs: GroupPrefs?
 // ---------------------------------------------------------------- 요청 본문(p_* — null 칸은 키째 빠진다 = 서버 기본값)
 
 /**
- * `team_update.p_patch`. 키: name · visibility · join_policy · invite_by_members(그룹장) · weekly_goal_hours(그룹장·부그룹장). null = 안 바꿈.
- * 주간 목표 바꾸기도 이것(`GroupPatch(weeklyGoalHours = N)`).
+ * `team_update.p_patch`. 키: name · visibility · join_policy · invite_by_members(그룹장) · weekly_goal_hours(그룹장·부그룹장) ·
+ * game_blocks(그룹장·부그룹장 — 판 14). null = 안 바꿈. 주간 목표 바꾸기도 이것(`GroupPatch(weeklyGoalHours = N)`).
  */
 @Serializable
 data class GroupPatch(
@@ -517,6 +562,11 @@ data class GroupPatch(
     @SerialName("join_policy") val joinPolicy: String? = null,
     @SerialName("invite_by_members") val inviteByMembers: Boolean? = null,
     @SerialName("weekly_goal_hours") val weeklyGoalHours: Long? = null,
+    /**
+     * 〔판 14 · CONTRACT-GGL §3-1〕 막을 게임 키 배열(§2 키 · `["all"]` = 모두 막기). **빈 배열 `[]` = 다 풀기**(null 과 다르다 — null 은 키째 빠져 안 바꿈).
+     * 서버 스위치가 꺼져 있으면 서버가 `invalid` 로 거절한다 — 화면은 켜졌을 때만 이 칸을 싣는다.
+     */
+    @SerialName("game_blocks") val gameBlocks: List<String>? = null,
 )
 
 /** `{p_team_id}` — team_join_public · team_request_cancel · team_requests · team_leave · team_disband. */

@@ -184,6 +184,16 @@ data class ServerGateState(
         if (accountID == null) return false
         return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.teamChatHide == true
     }
+
+    /**
+     * 〔판 14 · 그룹 게임 잠그기 · 대표 #d_kB9uzStygEhX · CONTRACT-GGL §1〕 '막은 게임' 칸 · 게임 입구 자물쇠 · 미션 자물쇠 문(같은 규칙 —
+     * `features.team_game_blocks`). 꺼져 있으면 서버가 새 칸을 싣지 않고 거절도 없다 — 앱은 지금과 같게 돈다.
+     */
+    val teamGameBlocksOn: Boolean get() {
+        val boot = freshBootstrap ?: return false
+        if (accountID == null) return false
+        return ServerMode.isGroup(ServerMode.resolve(boot.mode)) && boot.features?.teamGameBlocks == true
+    }
 }
 
 /**

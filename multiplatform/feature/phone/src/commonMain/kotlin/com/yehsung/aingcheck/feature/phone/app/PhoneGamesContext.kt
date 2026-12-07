@@ -63,6 +63,15 @@ class PhoneGamesContext(private val phone: PhoneContext, override val gomoku: Ph
     override val messagesSafety: com.yehsung.aingcheck.core.stores.messages.MessagesStore? get() = phone.links.messages
 
     override fun refreshAchievementsAfterGameResult(game: String) = phone.refreshAchievementsAfterGameResult(game)
+
+    /** 〔판 14 · 그룹 게임 잠그기〕 내게 걸린 막힘 — 그룹 소속 스토어의 한 벌(그룹 설정 · 미션과 같은 값). */
+    override val gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks
+        get() = phone.links.groups?.gameBlocks ?: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.none
+
+    /** 〔판 14〕 스위치가 켜졌을 때만 team_mine 을 다시 읽는다(게임 탭 열기 · 막힘 거절 — CONTRACT-GGL §5). */
+    override fun refreshGameBlocks() {
+        if (phone.serverGate.state.teamGameBlocksOn) phone.links.groups?.refresh()
+    }
 }
 
 /**

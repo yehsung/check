@@ -103,6 +103,11 @@ data class AppBootstrap(
         val chatReactions: Boolean? = null,
         /** 〔판 13 · A46〕 `team_chat_hide` — 참이면 그룹장 · 부그룹장에게 [가리기] 메뉴(그룹 모드). 맨 끝. */
         val teamChatHide: Boolean? = null,
+        /**
+         * 〔판 14 · CONTRACT-GGL §1〕 `team_game_blocks`(그룹 모드 ∧ 서버 `app_config.team_game_blocks_on`) — 참일 때만 그룹 설정 '막은 게임' 칸 ·
+         * 게임 입구 자물쇠 · 미션 자물쇠를 그린다. 못 읽음 · 키 없음 · 참/거짓 아님 = 꺼짐. 맨 끝.
+         */
+        val teamGameBlocks: Boolean? = null,
     ) {
         fun toJson(): JsonObject = jsonObjectOfPresent(
             "groups_ui" to groupsUi?.let(::JsonPrimitive),
@@ -116,6 +121,7 @@ data class AppBootstrap(
             "team_photo" to teamPhoto?.let(::JsonPrimitive),
             "chat_reactions" to chatReactions?.let(::JsonPrimitive),
             "team_chat_hide" to teamChatHide?.let(::JsonPrimitive),
+            "team_game_blocks" to teamGameBlocks?.let(::JsonPrimitive),
         )
 
         object Serializer : KSerializer<Features> {
@@ -134,6 +140,7 @@ data class AppBootstrap(
                     teamPhoto = c.lossyBool("team_photo"),
                     chatReactions = c.lossyBool("chat_reactions"),
                     teamChatHide = c.lossyBool("team_chat_hide"),
+                    teamGameBlocks = c.lossyBool("team_game_blocks"),
                 )
             }
             override fun serialize(encoder: Encoder, value: Features) {

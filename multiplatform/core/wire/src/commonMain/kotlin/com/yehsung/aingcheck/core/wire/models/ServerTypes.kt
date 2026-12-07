@@ -46,6 +46,9 @@ object RPCStatus {
     // 〔판 13 · A46 · REACTIONS-HIDE §2-6〕 team_chat_hide — 운영자가 문제없다고 푼 글(그룹장이 다시 못 가림) · 운영자가 가린 글(그룹장이 못 풂).
     const val adminDecided = "admin_decided"
     const val adminHidden = "admin_hidden"
+    // 〔판 14 · CONTRACT-GGL §4-1〕 내가 든 그룹이 이 게임을 막았다 · 상대가 이 게임을 할 수 없다(그룹 이름 · 까닭은 오지 않는다).
+    const val gameBlocked = "game_blocked"
+    const val targetGameBlocked = "target_game_blocked"
     const val notMember = "not_member"
     const val flood = "flood"
     const val blackout = "blackout"

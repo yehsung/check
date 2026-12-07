@@ -60,6 +60,8 @@ class PhoneStoreLinks {
     var teamChat: com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore? = null
     var rankings: RankingsStore? = null
     var games: GamesStore? = null
+    /** 〔판 14 · 그룹 게임 잠그기〕 내 그룹 소속(게임 탭이 막힘 · team_mine 다시 읽기를 빌린다). */
+    var groups: com.yehsung.aingcheck.core.stores.groups.GroupsStore? = null
     var me: MeStore? = null
     var push: PhonePushCoordinator? = null
 

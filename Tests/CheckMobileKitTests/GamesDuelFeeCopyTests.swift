@@ -79,7 +79,11 @@ struct GamesDuelFeeCopyTests {
                                                               includingPropertiesForKeys: nil) else { continue }
             for case let file as URL in walker where file.pathExtension == "swift" {
                 scanned[module, default: 0] += 1
-                if stripComments(try String(contentsOf: file, encoding: .utf8)).contains("수수료") {
+                var text = stripComments(try String(contentsOf: file, encoding: .utf8))
+                if module == "CheckCore", file.lastPathComponent == "RubyLedger.swift" {
+                    text = Self.removingLedgerFeeException(text)
+                }
+                if text.contains("수수료") {
                     offenders.append("\(module)/\(file.lastPathComponent)")
                 }
             }
@@ -91,6 +95,21 @@ struct GamesDuelFeeCopyTests {
         // 기준선: 걷어내기가 주석 안 '수수료' 는 지우고 문자열 안 '수수료' 는 남긴다(둘이 같게 나오면 이 검사는 영원히 초록이다).
         #expect(!stripComments("let a = 1 // 수수료 10%").contains("수수료"))
         #expect(stripComments(#"let a = "(수수료 0% 빼고)""#).contains("수수료"))
+        // 기준선: 예외는 그 한 줄만 걷는다 — 같은 파일에 다른 '수수료' 가 생기면 걸린다.
+        let line = Self.ledgerFeeLine
+        #expect(!Self.removingLedgerFeeException(line).contains("수수료"))
+        #expect(Self.removingLedgerFeeException(line + #"let b = "수수료 0""#).contains("수수료"))
+        #expect(Self.removingLedgerFeeException(line + line).contains("수수료"), "예외 줄이 둘이면 하나만 걷어야 한다")
+    }
+
+    /// 예외 하나: 루비 내역(A02)의 **지난** 상금 줄 덧붙임 "판돈 5 · 수수료 1". 수수료가 있던 2026-10-22 전 줄만 fee > 0 이라
+    /// 그때 실제로 뗀 루비를 사실대로 적는다(서버 계약 `feature-survey-1206/server/A02-ruby-ledger-page-contract.md` 66줄 ·
+    /// 안드로이드 판 13 같은 글). 지금 판돈 문구에는 여전히 '수수료' 가 없다 — 이 한 줄(fee > 0 조건 포함)만 걷는다.
+    static let ledgerFeeLine = #"if let fee = extra.int("fee"), fee > 0 { parts.append("수수료 \(fee)") }"#
+
+    static func removingLedgerFeeException(_ text: String) -> String {
+        guard let range = text.range(of: ledgerFeeLine) else { return text }
+        return text.replacingCharacters(in: range, with: "")
     }
 
     /// 번들 리소스도 앱의 일부다 — `Sources/**` 의 JSON(데모 픽스처)은 `check_CheckMobileKit.bundle` 에 **통째로** 실린다.

@@ -415,7 +415,7 @@ struct HillDuelStage: View {
         return ZStack {
             Canvas(rendersAsynchronously: false) { context, size in
                 HillDuelDrawing.draw(&context, size: size, game: game, goal: shot.goal, ghost: ghostPose, ghostName: name,
-                                     ghostStale: stale, mascot: mascot)
+                                     ghostStale: stale, ghostStatus: shot.opponentStatus, mascot: mascot)
             }
             overlay
         }
@@ -624,7 +624,7 @@ enum HillDuelDrawing {
     static let finishPoleHeight: CGFloat = 2.6
 
     static func draw(_ context: inout GraphicsContext, size: CGSize, game: HillGame, goal: Int, ghost: HillDuelGhost.Pose?,
-                     ghostName: String, ghostStale: Bool, mascot: Image?) {
+                     ghostName: String, ghostStale: Bool, ghostStatus: HillGame.DuelStatus? = nil, mascot: Image?) {
         let palette = HillPalette.forDistance(Double(game.score))
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(palette.skyTop.color))
         let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
@@ -639,7 +639,7 @@ enum HillDuelDrawing {
         HillDrawing.drawCoffeeCups(&c, frame: frame, game: game)
         drawFinish(&c, frame: frame, game: game, goal: goal)
         if let ghost {
-            drawGhost(&c, frame: frame, pose: ghost, name: ghostName, stale: ghostStale, mascot: mascot)
+            drawGhost(&c, frame: frame, pose: ghost, name: ghostName, stale: ghostStale, status: ghostStatus, mascot: mascot)
         }
         HillDrawing.drawCar(&c, frame: frame, game: game, mascot: mascot)
         HillDrawing.drawHUD(&c, palette: palette, game: game, reduceMotion: true)
@@ -676,8 +676,9 @@ enum HillDuelDrawing {
     }
 
     /// 상대 유령(계약 §7 — `#FFC978` · 0.38, 1초 넘게 안 오면 0.2). 바퀴는 서스펜션 없이 고정 자리. 이름표는 차 위.
+    /// 상대 판이 끝났으면(결승 · 커피 끝) 이름표 오른쪽에 그 칩(`HillDuelNoticeText.ghostChip` — 유령 색 바탕 · 어두운 글자)을 붙인다.
     static func drawGhost(_ c: inout GraphicsContext, frame: HillFrame, pose: HillDuelGhost.Pose, name: String, stale: Bool,
-                          mascot: Image?) {
+                          status: HillGame.DuelStatus? = nil, mascot: Image?) {
         let ppm = frame.ppm
         let x = CGFloat(pose.x)
         let y = CGFloat(pose.y)
@@ -718,14 +719,27 @@ enum HillDuelDrawing {
         // 이름표(유령보다 진하게 — 누구인지는 흐려도 읽혀야 한다).
         let label = c.resolve(Text(name).font(.system(size: 9.5, weight: .heavy)).foregroundStyle(tint.color))
         let w = label.measure(in: CGSize(width: 120, height: 20)).width + 14
-        // 유령이 판 가장자리에 걸려도 이름표는 판 안에 온전히 선다(12-06 렌더 05 — 왼쪽 끝에서 이름이 잘렸다).
-        let labelX = min(max(sx, w / 2 + 4), HillDrawing.logicalWidth - w / 2 - 4)
-        let center = CGPoint(x: labelX, y: frame.sy(y) - 1.85 * ppm)
+        let ink = Color(red: 0.07, green: 0.08, blue: 0.11)
+        let chip = HillDuelNoticeText.ghostChip(status).map {
+            c.resolve(Text($0).font(.system(size: 9.5, weight: .heavy)).foregroundStyle(ink))
+        }
+        let chipWidth = chip.map { $0.measure(in: CGSize(width: 120, height: 20)).width + 12 } ?? 0
+        let gap: CGFloat = chip == nil ? 0 : 4
+        let group = w + gap + chipWidth
+        // 유령이 판 가장자리에 걸려도 이름표(+ 칩)는 판 안에 온전히 선다(12-06 렌더 05 — 왼쪽 끝에서 이름이 잘렸다).
+        let groupX = min(max(sx, group / 2 + 4), HillDrawing.logicalWidth - group / 2 - 4)
+        let center = CGPoint(x: groupX - group / 2 + w / 2, y: frame.sy(y) - 1.85 * ppm)
         var tag = c
         tag.opacity = stale ? 0.45 : 0.95
         let pill = Path(roundedRect: CGRect(x: center.x - w / 2, y: center.y - 8, width: w, height: 16), cornerRadius: 8)
-        tag.fill(pill, with: .color(Color(red: 0.07, green: 0.08, blue: 0.11).opacity(0.75)))
+        tag.fill(pill, with: .color(ink.opacity(0.75)))
         tag.stroke(pill, with: .color(tint.color), lineWidth: 1)
         tag.draw(label, at: center, anchor: .center)
+        if let chip {
+            let chipCenter = CGPoint(x: groupX + group / 2 - chipWidth / 2, y: center.y)
+            tag.fill(Path(roundedRect: CGRect(x: chipCenter.x - chipWidth / 2, y: chipCenter.y - 8, width: chipWidth, height: 16),
+                          cornerRadius: 8), with: .color(tint.color))
+            tag.draw(chip, at: chipCenter, anchor: .center)
+        }
     }
 }

@@ -68,7 +68,8 @@ private final class HRRace {
     let start: Double
     let myGasAfter: Double?
     var opponent: HROpponent
-    let feedsFrames: Bool
+    /// 상대 프레임을 먹이는가 — 시험이 중간에 끈다(상대 앱이 끝난 뒤 1초 보내고 멎는 자리).
+    var feedsFrames: Bool
     private(set) var at: Double   // 출발 기준 초(음수 = 카운트다운)
 
     init(_ label: String, myGasAfter: Double?, opponentGasAfter: Double, feedsFrames: Bool = true) throws {
@@ -397,5 +398,60 @@ struct V04xxHillDuelRenderTests {
         #expect(lost.count(in: lost.all, red) > 20 && won.count(in: won.all, red) < 5, "-5루비가 빨강으로 안 섰다")
         race.store.reset()
         loser.reset()
+    }
+
+    /// 상대 결승 뒤(12-07 검토 F1): 상대 앱은 끝난 뒤 1초만 방송하고 멎는다 — 아직 달리는 내 판에 '연결 확인 중'이 뜨면 안 된다.
+    /// 유령은 마지막 자리(결승선)에 흐리지 않고 서고, 이름표 옆에 '결승' 칩(유령 색 바탕)이 붙는다.
+    /// ★ 기준선 둘: (가) 같은 장을 옛 규칙(멎음 = 끊김 — 흐림 · 상대 '달림')으로 그리면 아래에 빨간 '연결 확인 중' 알약이 선다.
+    /// (나) 같은 장에서 상대 상태만 '달림'으로 바꾸면 칩이 없다 — 갈린 픽셀이 칩이고, 이름표 옆 유령 자리 위에 있다.
+    @Test
+    func opponentGoalIsNotStale() throws {
+        // 둘 다 출발부터 밟다가 나만 결승 조금 전에 브레이크 — 상대는 85.36초에 결승하고 나는 결승 몇 m 앞에 선다(83.5초면 999 m ·
+        // 유령은 2~3 m 앞 화면 안). 엔진이 바뀌어도 장면이 서게 몇 시각을 차례로 본다.
+        var chosen: HRRace?
+        for brakeAt in [83.5, 83.6, 83.4, 83.3, 83.7] {
+            let race = try HRRace("opgoal-\(Int(brakeAt * 10))", myGasAfter: 0, opponentGasAfter: 0)
+            race.run(to: brakeAt)
+            race.store.pedal(gas: true, down: false)
+            race.store.pedal(gas: false, down: true)
+            race.run(to: 85.36 + 1.0)                  // 상대: 결승 + 1초 방송
+            race.feedsFrames = false
+            race.run(to: 85.36 + 2.6)                  // 그 뒤 1.6초 멎음
+            guard let game = race.store.game, let pose = race.store.ghost.pose(), race.shot.myStatus != .finished,
+                  !race.shot.waitingForResult else { race.store.reset(); continue }
+            let frame = HillFrame(game: game)
+            let sx = frame.sx(CGFloat(pose.x))
+            if sx > 40, sx < HillDrawing.logicalWidth - 40 { chosen = race; break }
+            race.store.reset()
+        }
+        let race = try #require(chosen, "상대 결승 뒤 내 차가 아직 달리고 유령이 화면 안에 서는 브레이크 시각을 못 찾았다")
+        let shot = race.shot
+        #expect(shot.screen == .playing && !shot.waitingForResult)
+        #expect(race.store.ghost.isStale(at: race.clock.up), "방송이 1초 넘게 멎은 자리여야 한다")
+        #expect(shot.opponentStatus == .finished && !shot.ghostStale, "상대 결승인데 끊김으로 그린다")
+        #expect(race.store.ghost.pose()?.status == .finished && shot.opponentDistance == 1_000)
+        hrSave(try hrPanel(race), "08-opponent-goal-chip")
+
+        let fixed = try HRImage(try hrStage(race))
+        let old = try HRImage(try hrStage(race) { $0.ghostStale = true; $0.opponentStatus = .running })     // ★ (가)
+        let plain = try HRImage(try hrStage(race) { $0.opponentStatus = .running })                         // ★ (나)
+        let size = HillDuelWindowLayout.canvasSize
+        // (가): 옛 규칙의 '연결 확인 중' 빨간 글자(판 그림 아래 1/4)가 고친 그림에는 없다. 해질녘 하늘도 붉어 색만 세면 섞인다 — 갈린 픽셀만 센다.
+        let pill = hrDiff(old, fixed).filter { $0.y > size.height * 0.75 && hrNear($0.a, 0xFF7375, tolerance: 36) }
+        #expect(pill.count > 40, "옛 규칙의 '연결 확인 중' 알약이 고친 그림에도 있다 · 또는 ★ 기준선이 안 섰다(\(pill.count))")
+        let diff = hrDiff(fixed, plain)
+        #expect(diff.allSatisfy { $0.y < size.height / 2 }, "고친 그림 아래쪽에 겹이 있다(알약 · 흐림) — 칩만 달라야 한다")
+        // (나): 칩 — 유령 색 **바탕**(꽉 찬 캡슐)만큼 유령 색 픽셀이 는다(이름표는 어두운 바탕 · 유령 색 글자라 자리만 옮겨도 이만큼 안 는다).
+        // 갈린 픽셀은 유령 자리 위(이름표 높이)에 모여 있다.
+        let goldColor = { (c: (r: Int, g: Int, b: Int)) in hrNear(c, 0xFFC978, tolerance: 40) }
+        let goldGain = fixed.count(in: fixed.all, goldColor) - plain.count(in: plain.all, goldColor)
+        #expect(diff.count > 150 && goldGain > 600, "'결승' 칩(유령 색 바탕)이 안 그려졌다(갈린 \(diff.count) · 유령 색 +\(goldGain))")
+        let game = try #require(race.store.game)
+        let pose = try #require(race.store.ghost.pose())
+        let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
+        let hf = HillFrame(game: game)
+        let ghostY = Double(t.origin.y + hf.sy(CGFloat(pose.y)) * t.scale)
+        #expect(diff.allSatisfy { $0.y < ghostY }, "칩이 유령보다 아래에 그려졌다(유령 y \(ghostY) · 가장 아래 \(diff.map(\.y).max() ?? -1))")
+        race.store.reset()
     }
 }

@@ -873,6 +873,51 @@ struct V04xxHillDuelStoreTests {
         clock.advance(1.5)
         #expect(store.snapshot(at: clock.up).ghostStale, "1초 넘게 안 오면 흐리게")
     }
+
+    /// 없으면: 상대가 결승 · 커피 끝을 내면 그쪽 방송은 끝난 뒤 1초만 오고 멎는다 — 아직 달리는 내 판에 유령이 흐려지고 '연결 확인 중'이
+    /// 뜬다(12-07 검토 F1). 끝난 상대는 끊김이 아니다: 흐리지 않고 마지막 자리에 서고, 상태는 칩(결승 · 커피 끝)이 말한다.
+    /// 끝 장을 놓쳐 마지막 장이 '달림'이어도 서버 state 의 상대 끝(goal_at · out_at)이 먼저다.
+    @Test("상대 끝: 방송이 멎어도 흐리지 않고 칩 — 서버 끝 표가 마지막 장보다 먼저(기준선: 마지막 장이 달림이면 흐림 · 칩 없음)",
+          arguments: [HillGame.DuelStatus.finished, .outOfCoffee])
+    func opponentDoneIsNotStale(status: HillGame.DuelStatus) throws {
+        let clock = HDSClock()
+        let label = status == .finished ? "done-goal" : "done-out"
+        let (store, _, _) = hdsMake(label, clock: clock) { _, _, _ in nil }
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(startMs: clock.wallMs - 60_000, opDist: 600)))
+        func frame(_ seq: Int, _ tick: Int, _ st: HillGame.DuelStatus) -> HillDuelFrame {
+            HillDuelFrame(seq: seq, tick: tick, xCentimeters: tick * 10, yCentimeters: 0, angle4096: 0, distance: 600 + seq, status: st)
+        }
+        // 끝 장(결승 · 커피 끝)까지 받고 1.5초 — 상대 앱은 끝난 뒤 1초만 보내고 멎었다.
+        store.receiveFrameEvent(.frame(frame(1, 7_000, .running)))
+        store.receiveFrameEvent(.frame(frame(2, 7_024, status)))
+        clock.advance(1.5)
+        store.advanceGhost(at: clock.up)
+        let done = store.snapshot(at: clock.up)
+        #expect(store.ghost.isStale(at: clock.up), "유령 장부는 1초 넘게 멎었다(그래도 화면은 끊김이 아니어야 한다)")
+        #expect(done.hasGhost && !done.ghostStale, "끝난 상대 유령이 흐리다 · '연결 확인 중' 자리")
+        #expect(done.opponentStatus == status)
+        #expect(HillDuelNoticeText.ghostChip(done.opponentStatus) == (status == .finished ? "결승" : "커피 끝"), "칩 낱말")
+        let pose = try #require(store.ghost.pose())
+        #expect(pose.status == status && pose.distance == 602, "유령이 마지막 장(끝 장)에 서지 않았다")
+
+        // ★ 기준선: 같은 시각 · 같은 흐름인데 마지막 장이 달림이면 끊김이다(흐림 · 칩 없음).
+        let (running, _, _) = hdsMake(label + "-baseline", clock: clock) { _, _, _ in nil }
+        running.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs - 60_000,
+                                                                                  opDist: 600)))
+        running.receiveFrameEvent(.frame(frame(1, 7_000, .running)))
+        running.receiveFrameEvent(.frame(frame(2, 7_024, .running)))
+        clock.advance(1.5)
+        let cut = running.snapshot(at: clock.up)
+        #expect(cut.ghostStale && cut.opponentStatus == .running && HillDuelNoticeText.ghostChip(cut.opponentStatus) == nil)
+
+        // 서버 끝 표가 먼저: 끝 장을 놓쳐 마지막 장이 달림인데 state 가 상대 끝을 싣는다 → 끝 · 흐리지 않음.
+        let goalMs: Double? = status == .finished ? clock.wallMs - 1_000 : nil
+        let outMs: Double? = status == .outOfCoffee ? clock.wallMs - 1_000 : nil
+        running.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs - 63_000,
+                                                                                  opDist: 620, opGoalMs: goalMs, opOutMs: outMs)))
+        let told = running.snapshot(at: clock.up)
+        #expect(told.opponentStatus == status && !told.ghostStale, "서버가 상대 끝을 실었는데 끊김으로 그린다")
+    }
 }
 
 // MARK: - 키 규칙(창 전용)

@@ -402,7 +402,8 @@ class PhonePushCoordinator(
 
     /** 설명 시트를 띄울 때인가: 로그인 · 앱이 앞 · 권한 미결정 · 시트 없음 · "나중에"에서 7일 지남 · 데모 아님. */
     fun shouldPresentPrimer(status: PhonePushAuthorization): Boolean {
-        if (!session.isSignedIn || !isAppActive || isPrimerPresented) return false
+        // 권한 창을 기다리는 동안(설정 · 첫 안내의 [알림 켜기])은 띄우지 않는다 — 같은 것을 두 번 묻지 않게.
+        if (!session.isSignedIn || !isAppActive || isPrimerPresented || isRequestingAuthorization) return false
         // 큐브 판이 가로로 서 있으면 미룬다(세로용 시트가 가로 판과 차례 시계를 덮는다 — 다음에 앞으로 올 때 다시 판정한다).
         if (context.links.games?.rummyInterfaceOrientation == GamesRummyInterfaceOrientation.landscape) return false
         if (isDemo || status != PhonePushAuthorization.notDetermined) return false
@@ -458,6 +459,37 @@ class PhonePushCoordinator(
         if (!isPrimerPresented || isRequestingAuthorization) return
         stampPrimerDismissed()
         isPrimerPresented = false
+        updateSystemOverlayObservation()
+    }
+
+    /**
+     * 〔판 14 · A04 · #d_L1GVZpIsbMRG〕 처음 쓰는 사람 첫 안내 마지막 장의 [알림 켜기]: 설명 시트 [알림 켜기]와 **같은 권한 창**이다(나 탭 설정의
+     * [알림 켜기]와 같은 길 — [enableNotifications]). 안내가 떠 있는 동안 조정자가 시트를 띄웠거나(탭이 없어 그려지지 않았다) 미뤄 두었으면
+     * **먼저 거둔다** — 안내가 끝나고 탭이 서자마자 같은 것을 또 묻지 않게. 거두기는 첫 멈춤 전에 끝난다(셸이 UNDISPATCHED 로 띄운다).
+     */
+    suspend fun guideAllow() {
+        withdrawPrimerForGuide()
+        enableNotifications()
+    }
+
+    /**
+     * 첫 안내의 [나중에] · [건너뛰기]: 설명 시트 "나중에"와 같다 — 7일 쉰다(사용자가 직접 고른 길). 떠 있던 · 미뤄 둔 시트도 거둔다.
+     * 권한 창을 기다리는 중이면 아무것도 하지 않는다(시트 [나중에]와 같은 가드).
+     */
+    fun guideLater() {
+        if (isRequestingAuthorization) return
+        stampPrimerDismissed()
+        withdrawPrimerForGuide()
+    }
+
+    private fun withdrawPrimerForGuide() {
+        cancelCredentialGrace()
+        awaitsCredentialPrompt = false
+        primerDeferral = null
+        if (isPrimerPresented && !isRequestingAuthorization) {
+            isPrimerPresented = false
+            system?.dismissPermissionPrimer()
+        }
         updateSystemOverlayObservation()
     }
 

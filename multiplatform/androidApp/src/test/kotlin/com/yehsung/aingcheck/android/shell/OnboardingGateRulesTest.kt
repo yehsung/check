@@ -81,6 +81,34 @@ class OnboardingGateRulesTest {
     }
 
     /** B안: 지금 · 나 탭 뿌리에만. 다른 탭 · 하위 화면(제보 포함)에는 띠가 없다. 정지가 아니면 어디에도 없다. */
+    /**
+     * 〔판 14 · A04 · #d_L1GVZpIsbMRG〕 첫 안내는 별명 · 한 번 확인을 마친 **뒤**, 탭 **앞**. 표가 없으면(이미 있던 계정) 곧바로 탭.
+     * 없으면: 별명을 정하기 전에 안내가 끼어들거나, 새 계정이 안내 없이 탭으로 가거나, 이미 쓰던 사람이 안내를 본다.
+     */
+    @Test
+    fun firstRunGuideAfterNameAndTermsBeforeTabs() {
+        assertEquals(OnboardingStep.firstRunGuide, OnboardingGateRules.step(plain, null, hasDisplayNameStep = true, firstRunGuidePending = true))
+        assertEquals(OnboardingStep.tabs, OnboardingGateRules.step(plain, null, hasDisplayNameStep = true, firstRunGuidePending = false))
+        assertEquals(
+            "별명이 먼저",
+            OnboardingStep.displayName, OnboardingGateRules.step(pendingName, null, hasDisplayNameStep = true, firstRunGuidePending = true),
+        )
+        assertEquals(
+            "한 번 확인이 먼저",
+            OnboardingStep.ageTerms, OnboardingGateRules.step(plain, "2026-12-01", hasDisplayNameStep = true, firstRunGuidePending = true),
+        )
+        assertEquals(
+            "첫 서버 문을 기다리는 동안은 기다림 화면",
+            OnboardingStep.loading,
+            OnboardingGateRules.step(plain, null, hasDisplayNameStep = true, awaitingBootstrap = true, firstRunGuidePending = true),
+        )
+        assertEquals(
+            "별명을 마치면 안내",
+            OnboardingStep.firstRunGuide,
+            OnboardingGateRules.step(pendingName, null, hasDisplayNameStep = true, needsProfile = false, firstRunGuidePending = true),
+        )
+    }
+
     @Test
     fun suspendedBannerOnlyOnNowAndMeRoots() {
         assertTrue(OnboardingGateRules.showsSuspendedBanner(Dest.NowHome, suspended = true))

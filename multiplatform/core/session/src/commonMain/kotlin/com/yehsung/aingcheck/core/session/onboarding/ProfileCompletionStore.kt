@@ -201,11 +201,14 @@ class ProfileCompletionStore(private val session: SessionStore) {
         _isSubmitting.value = false
         if (response == null) {
             // 함수 없는 서버(옛 묶음) — 이 단계로 사람을 가두지 않는다(한 번 확인과 같은 규칙 — checkcore §4-1).
+            session.firstRunGuide.markNewAccount(user)
             _settled.value = Settled(user, null)
             return
         }
         val status = response.status
         if (RPCStatus.isOK(status)) {
+            // 〔판 14 · A04〕 구글·애플 첫 로그인(별명 단계는 새 계정에만 선다) — 첫 안내를 이 계정에 한 번. '마침'보다 먼저 적는다(문이 곧바로 다음 단계를 고른다).
+            session.firstRunGuide.markNewAccount(user)
             _settled.value = Settled(user, version)
             session.recheckServerGate(ServerGateRecheckReason.signedIn)
             return

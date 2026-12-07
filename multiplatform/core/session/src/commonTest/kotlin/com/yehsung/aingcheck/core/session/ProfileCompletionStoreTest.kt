@@ -73,8 +73,11 @@ class ProfileCompletionStoreTest {
         assertTrue(store.canSubmit)
         assertEquals(0, h.server.requests.count { it.rpcName == "complete_profile" })
         val boots = h.server.requests.count { it.rpcName == "app_bootstrap" }
+        assertFalse(h.store.firstRunGuide.isPending("user-1"))
         store.submit()!!.join()
         advanceUntilIdle()
+        // 〔판 14 · A04〕 구글·애플 첫 로그인을 마친 새 계정 — 첫 안내를 한 번 본다.
+        assertTrue(h.store.firstRunGuide.isPending("user-1"), "별명 단계를 마친 새 계정에 첫 안내 표")
         val sent = h.server.requests.single { it.rpcName == "complete_profile" }
         assertEquals("""{"p_display_name":"새별명","p_age_confirmed":true,"p_terms_version":"2026-12-01"}""", sent.bodyText)
         assertFalse(store.needsProfile(), "다시 읽기가 아직 pending 이어도 마친 계정은 내린다")
@@ -108,6 +111,7 @@ class ProfileCompletionStoreTest {
             advanceUntilIdle()
             assertEquals(line, store.notice, status)
             assertTrue(store.needsProfile(), "$status: ok 가 아니면 탭을 막은 채")
+            assertFalse(h.store.firstRunGuide.isPending("user-1"), "$status: 마치지 못했으면 첫 안내 표도 없다")
             assertFalse(store.isSubmitting)
             if (status in setOf("taken", "forbidden_word", "impersonation", "invalid")) {
                 assertEquals(line, store.nameLine?.text, "$status: 별명 칸 아래 줄도")
@@ -150,5 +154,6 @@ class ProfileCompletionStoreTest {
         advanceUntilIdle()
         assertFalse(store.needsProfile())
         assertEquals(ProfileCompletionStore.Settled("user-1", null), store.settledFlow.value)
+        assertTrue(h.store.firstRunGuide.isPending("user-1"), "옛 서버라도 별명 단계를 지난 새 계정은 첫 안내를 본다")
     }
 }

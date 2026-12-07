@@ -188,8 +188,12 @@ class RecordingPushSystem(var status: PhonePushAuthorization = PhonePushAuthoriz
     var overlayObserver: ((Boolean) -> Unit)? = null
 
     override suspend fun authorizationStatus(): PhonePushAuthorization = status
+    /** 권한 창이 떠 있는 동안을 시험이 붙잡을 때(null = 곧바로 답). */
+    var requestGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     override suspend fun requestAuthorization(): Boolean {
         calls += "requestAuthorization"
+        requestGate?.await()
         if (status == PhonePushAuthorization.notDetermined) {
             status = if (grantOnRequest) PhonePushAuthorization.authorized else PhonePushAuthorization.denied
         }

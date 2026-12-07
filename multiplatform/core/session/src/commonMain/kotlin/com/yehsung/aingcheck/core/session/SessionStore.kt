@@ -111,6 +111,10 @@ class SessionStore(
     /** 갱신의 단일 주체(프로세스당 하나 — 이 스토어가 쥔다). */
     val refreshCoordinator: SessionRefreshCoordinator = SessionRefreshCoordinator(scope)
 
+    /** 〔판 14 · A04〕 처음 쓰는 사람 첫 안내 — 이 기기에서 새로 가입한 계정에게 한 번(가입 · 별명 단계가 적고 셸의 온보딩 문이 읽는다). */
+    val firstRunGuide: com.yehsung.aingcheck.core.session.onboarding.FirstRunGuideStore =
+        com.yehsung.aingcheck.core.session.onboarding.FirstRunGuideStore(prefs)
+
     private val _phase = MutableStateFlow<SessionPhase>(SessionPhase.Launching)
     private val _session = MutableStateFlow<SupabaseSession?>(null)
     private val _profile = MutableStateFlow<SessionProfile?>(null)

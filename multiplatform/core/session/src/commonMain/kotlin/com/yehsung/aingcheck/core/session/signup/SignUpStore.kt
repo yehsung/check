@@ -551,6 +551,8 @@ class SignUpStore(private val session: SessionStore) {
     /** 로그인 성공과 같은 길(세션 스토어 adoptSignedInSession). 이미 다른 세션이 들어와 있으면 덮지 않는다. */
     private fun adopt(created: SupabaseSession, email: String) {
         if (session.isSignedIn) return
+        // 〔판 14 · A04〕 이 기기에서 새 계정이 생겼다 — 세션을 넘기기 **전에** 적는다(넘기는 순간 온보딩 문이 첫 안내 여부를 읽는다).
+        session.firstRunGuide.markNewAccount(created.userID)
         session.adoptSignedInSession(created, email)
         createdSession = null
         _notice.value = null

@@ -8,6 +8,10 @@
 // 〔판 10 · 대표 #d_OmMkwSxy2YaR〕 ②의 '만 14세가 안 됐어요' 단계(아이폰 GroupConsentScreen 과 같다): [로그아웃] = 보통 로그아웃 ·
 // [계정 삭제] = **지금 있는 계정 삭제 화면**(AccountDeletionRouteScreen — 비밀번호 · 구글·애플 재로그인 갈래 그대로)을 이 문 안에 띄운다
 // (탭 · NavHost 가 아직 없다 — 아이폰도 확인 덮개 위 시트) · [돌아가기] · 시스템 뒤로 = 체크 단계로. 삭제 화면의 ✕ · 뒤로는 under14 단계로 돌아온다.
+// 〔판 14 · A04 · 대표 #d_L1GVZpIsbMRG〕 ③ 처음 쓰는 사람 첫 안내(넘기는 네 장 — 이 기기에서 새로 가입한 계정에게 한 번, FirstRunGuideStore) → ④ 탭.
+// 마지막 장 [알림 켜기] = 알림 설명 시트와 같은 권한 창(PhonePushCoordinator.guideAllow) · [나중에] · [건너뛰기] = 시트 "나중에"(7일 쉼 — guideLater).
+// 안내가 떠 있는 동안 조정자가 띄운 설명 시트는 그 고름으로 거둔다(탭이 서자마자 같은 것을 또 묻지 않게). 별명 단계처럼 대결 중 미루기는 없다 —
+// 안내는 탭이 처음 서기 전에만 서므로 이 기기에 판이 있을 수 없다.
 package com.yehsung.aingcheck.android.shell
 
 import androidx.activity.compose.BackHandler
@@ -37,12 +41,16 @@ import com.yehsung.aingcheck.android.screens.account.AndroidAccountCleanup
 import com.yehsung.aingcheck.android.screens.session.LaunchEntry
 import com.yehsung.aingcheck.core.session.app.ServerGateState
 import com.yehsung.aingcheck.core.session.onboarding.AgeTermsConfirmStore
+import com.yehsung.aingcheck.core.session.onboarding.FirstRunGuideRules
 import com.yehsung.aingcheck.core.session.onboarding.ProfileCompletionStore
 import com.yehsung.aingcheck.core.stores.games.defersOnboardingPrompt
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.signOut
 import com.yehsung.aingcheck.ui.screens.session.AgeTermsConfirmScreen
+import com.yehsung.aingcheck.ui.screens.session.FirstRunGuidePages
+import com.yehsung.aingcheck.ui.screens.session.rememberFirstRunGuideState
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +67,9 @@ enum class OnboardingStep {
 
     /** 만 14세 · 새 약관 판 한 번 확인(`confirm_age`). */
     ageTerms,
+
+    /** 〔판 14 · A04〕 처음 쓰는 사람 첫 안내(넘기는 네 장). */
+    firstRunGuide,
 
     /** 탭. */
     tabs,
@@ -84,10 +95,12 @@ object OnboardingGateRules {
         defersConfirm: Boolean = false,
         confirmShowing: Boolean = false,
         awaitingBootstrap: Boolean = false,
+        firstRunGuidePending: Boolean = false,
     ): OnboardingStep = when {
         hasDisplayNameStep && awaitingBootstrap -> OnboardingStep.loading
         hasDisplayNameStep && needsProfile -> OnboardingStep.displayName
         pendingTermsVersion != null && (confirmShowing || !defersConfirm) -> OnboardingStep.ageTerms
+        firstRunGuidePending -> OnboardingStep.firstRunGuide
         else -> OnboardingStep.tabs
     }
 
@@ -151,10 +164,13 @@ internal fun OnboardingGate(
         }
     }
     val scope = rememberCoroutineScope()
+    val guide = session.firstRunGuide
+    val guidePendingUser by guide.pendingUserFlow.collectAsState()
     val step = OnboardingGateRules.step(
         gate, pending, hasDisplayNameStep = displayNameStep != null,
         needsProfile = profile.needsProfile(gate, profileSettled), defersConfirm = defers, confirmShowing = confirmShowing,
         awaitingBootstrap = awaitingBootstrap,
+        firstRunGuidePending = FirstRunGuideRules.pending(guidePendingUser, gate.accountID),
     )
     SideEffect { confirmShowing = step == OnboardingStep.ageTerms }
     when (step) {
@@ -170,7 +186,39 @@ internal fun OnboardingGate(
             LaunchedEffect(Unit) { onVisibleRoute(null) }
             AgeTermsStep(confirm, pending ?: "", app.phone.me, app.accountCleanup, onSignOut = { scope.launch { app.phone.me.signOut() } })
         }
+        OnboardingStep.firstRunGuide -> {
+            LaunchedEffect(Unit) { onVisibleRoute(null) }
+            val account = gate.accountID
+            FirstRunGuideStep(
+                // 시트 거두기가 첫 멈춤 전에 끝나게(UNDISPATCHED) — 안내가 닫혀 탭이 서는 순간 설명 시트가 남아 있지 않다.
+                onAllow = {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { app.phone.push.guideAllow() }
+                    guide.finish(account)
+                },
+                onLater = {
+                    app.phone.push.guideLater()
+                    guide.finish(account)
+                },
+            )
+        }
         OnboardingStep.tabs -> tabs()
+    }
+}
+
+/** 첫 안내 단계. 시스템 뒤로 = 앞 장(첫 장이면 시스템에 맡긴다 — 앱이 닫혀도 안내는 다음에 다시 선다). [건너뛰기]는 [나중에]와 같다. */
+@Composable
+internal fun FirstRunGuideStep(onAllow: () -> Unit, onLater: () -> Unit) {
+    val state = rememberFirstRunGuideState()
+    val scope = rememberCoroutineScope()
+    BackHandler(enabled = state.currentPage > 0) { scope.launch { state.animateScrollToPage(state.currentPage - 1) } }
+    Box(Modifier.fillMaxSize().background(AingTheme.colors.background)) {
+        FirstRunGuidePages(
+            state,
+            onSkip = onLater,
+            onAllow = onAllow,
+            onLater = onLater,
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+        )
     }
 }
 

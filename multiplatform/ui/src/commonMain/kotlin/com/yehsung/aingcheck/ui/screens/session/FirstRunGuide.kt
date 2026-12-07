@@ -1,5 +1,5 @@
-// 원본: 없음 — 〔판 14 · A04 · #d_GUFyANmhdr3D〕 처음 쓰는 사람에게 탭으로 넘어가기 전 짧은 첫 안내(근무 시작 · 그룹 들기 · 메시지 · 알림 켜기).
-// 두 폰이 같은 글자를 쓴다(아이폰 1.0.25 가 옮긴다). 그림을 대표께 먼저 보이고 고른 모양 하나만 남긴다 — 지금은 두 모양(넘기는 네 장 · 한 장 목록)이 시안이다.
+// 원본: 없음 — 〔판 14 · A04 · 대표 #d_L1GVZpIsbMRG "넘기는 네 장으로 넣기"〕 처음 쓰는 사람에게 탭으로 넘어가기 전 짧은 첫 안내(근무 시작 · 그룹 들기 · 메시지 · 알림 켜기).
+// 두 폰이 같은 글자 · 같은 모양을 쓴다(아이폰 1.0.25 가 옮긴다 — 인계 android-v14-a04-done.md). 한 장에 하나씩, 손가락으로 넘기거나 [다음]을 누른다.
 // 그림은 앱에 이미 있는 캐릭터 초상(LocalScreenArt — 알림 켜기 설명 시트와 같은 부품) · 기호 · 단추만 쓴다. 밝은 · 어두운 모드는 색만 다르고 구성이 같다(#r_HxsSbcUerv2o).
 package com.yehsung.aingcheck.ui.screens.session
 
@@ -15,12 +15,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -32,16 +36,13 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.CharacterPortrait
 import com.yehsung.aingcheck.ui.components.PortraitBadge
-import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.screens.settingscommon.AingButton
 import com.yehsung.aingcheck.ui.screens.settingscommon.AingButtonKind
-import com.yehsung.aingcheck.ui.screens.settingscommon.GroupRow
-import com.yehsung.aingcheck.ui.screens.settingscommon.InsetGroup
 import com.yehsung.aingcheck.ui.screens.settingscommon.LocalScreenArt
-import com.yehsung.aingcheck.ui.screens.settingscommon.RowDivider
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.launch
 
 /** 두 폰 공통 글자(정본). 바꾸면 아이폰 인계에도 같은 글자를 적는다. */
 object FirstRunGuideText {
@@ -58,10 +59,6 @@ object FirstRunGuideText {
     const val next = "다음"
     const val allow = "알림 켜기"
     const val later = "나중에"
-    const val listTitle = "아잉체크는 이렇게 써요"
-    const val listBody = "처음이라면 이 네 가지만 알면 돼요."
-    const val listAllow = "알림 켜고 시작하기"
-    const val listLater = "알림 없이 시작하기"
 
     /** 화면 읽기: "4장 가운데 1장". */
     fun pageLabel(index: Int, count: Int): String = "${count}장 가운데 ${index + 1}장"
@@ -74,17 +71,22 @@ object FirstRunGuideTags {
     const val ALLOW = "first-run-guide-allow"
     const val LATER = "first-run-guide-later"
     const val DOTS = "first-run-guide-dots"
-    fun row(key: String) = "first-run-guide-row:$key"
+    const val PAGER = "first-run-guide-pager"
+    fun page(key: String) = "first-run-guide-page:$key"
 }
 
+/** 넘기는 상태(장 번호를 기억한다 — 화면을 돌려도 같은 장). 셸이 쥐고 시스템 뒤로(앞 장으로)에도 쓴다. */
+@Composable
+fun rememberFirstRunGuideState(initialPage: Int = 0): PagerState =
+    rememberPagerState(initialPage = initialPage.coerceIn(0, FirstRunGuideText.pages.lastIndex)) { FirstRunGuideText.pages.size }
+
 /**
- * 모양 A — 넘기는 네 장. 한 장에 캐릭터 · 제목 · 한두 줄. 위 오른쪽 [건너뛰기], 아래 [다음]. 마지막 장은 [알림 켜기] · [나중에].
- * @param page 0 부터.
+ * 넘기는 네 장. 한 장에 캐릭터 · 제목 · 한두 줄. 위 오른쪽 [건너뛰기], 아래 [다음](손가락으로 넘겨도 된다). 마지막 장은 [알림 켜기] · [나중에].
+ * 세 끝([건너뛰기] · [알림 켜기] · [나중에])은 부르는 쪽이 안내를 닫는다.
  */
 @Composable
 fun FirstRunGuidePages(
-    page: Int,
-    onNext: () -> Unit,
+    state: PagerState,
     onSkip: () -> Unit,
     onAllow: () -> Unit,
     onLater: () -> Unit,
@@ -92,7 +94,8 @@ fun FirstRunGuidePages(
 ) {
     val colors = AingTheme.colors
     val pages = FirstRunGuideText.pages
-    val p = pages[page.coerceIn(0, pages.lastIndex)]
+    val scope = rememberCoroutineScope()
+    val page = state.currentPage.coerceIn(0, pages.lastIndex)
     val last = page >= pages.lastIndex
     Column(modifier.fillMaxSize().background(colors.background).testTag(FirstRunGuideTags.SCREEN)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2), horizontalArrangement = Arrangement.End) {
@@ -101,31 +104,8 @@ fun FirstRunGuidePages(
                 if (!last) AingButton(FirstRunGuideText.skip, AingButtonKind.Plain, onClick = onSkip, modifier = Modifier.testTag(FirstRunGuideTags.SKIP))
             }
         }
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                CharacterPortrait(
-                    LocalScreenArt.current.portrait("aing", null),
-                    p.mood,
-                    132.dp,
-                    badge = PortraitBadge.Symbol(p.icon),
-                    ringGap = colors.background,
-                    framed = false,
-                )
-                Spacer(Modifier.height(AingDimens.space6))
-                Text(
-                    p.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.label,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(AingDimens.space3))
-                Text(p.body, style = MaterialTheme.typography.bodyLarge, color = colors.label2, textAlign = TextAlign.Center)
-            }
+        HorizontalPager(state, Modifier.weight(1f).fillMaxWidth().testTag(FirstRunGuideTags.PAGER)) { index ->
+            GuidePage(pages[index])
         }
         PageDots(page, pages.size)
         Column(
@@ -137,10 +117,48 @@ fun FirstRunGuidePages(
                 AingButton(FirstRunGuideText.allow, AingButtonKind.Filled, onClick = onAllow, fillsWidth = true, modifier = Modifier.widthIn(max = 520.dp).testTag(FirstRunGuideTags.ALLOW))
                 AingButton(FirstRunGuideText.later, AingButtonKind.Plain, onClick = onLater, fillsWidth = true, modifier = Modifier.widthIn(max = 520.dp).testTag(FirstRunGuideTags.LATER))
             } else {
-                AingButton(FirstRunGuideText.next, AingButtonKind.Filled, onClick = onNext, fillsWidth = true, modifier = Modifier.widthIn(max = 520.dp).testTag(FirstRunGuideTags.NEXT))
+                AingButton(
+                    FirstRunGuideText.next,
+                    AingButtonKind.Filled,
+                    // 넘어가는 중에 또 누르면 그다음 장으로(가려는 장 기준).
+                    onClick = { scope.launch { state.animateScrollToPage((state.targetPage + 1).coerceAtMost(pages.lastIndex)) } },
+                    fillsWidth = true,
+                    modifier = Modifier.widthIn(max = 520.dp).testTag(FirstRunGuideTags.NEXT),
+                )
                 // 마지막 장의 두 단추와 높이를 맞춘다 — [다음]이 장마다 같은 자리에 있게.
                 Spacer(Modifier.height(44.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun GuidePage(p: FirstRunGuideText.Page) {
+    val colors = AingTheme.colors
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).testTag(FirstRunGuideTags.page(p.key)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            CharacterPortrait(
+                LocalScreenArt.current.portrait("aing", null),
+                p.mood,
+                132.dp,
+                badge = PortraitBadge.Symbol(p.icon),
+                ringGap = colors.background,
+                framed = false,
+            )
+            Spacer(Modifier.height(AingDimens.space6))
+            Text(
+                p.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.label,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(AingDimens.space3))
+            Text(p.body, style = MaterialTheme.typography.bodyLarge, color = colors.label2, textAlign = TextAlign.Center)
         }
     }
 }
@@ -154,75 +172,6 @@ private fun PageDots(page: Int, count: Int) {
     ) {
         repeat(count) { i ->
             Box(Modifier.size(if (i == page) 8.dp else 6.dp).background(if (i == page) colors.accent else colors.label3, CircleShape))
-        }
-    }
-}
-
-/** 모양 B — 한 장 목록. 캐릭터 · 제목 아래 네 줄(기호 · 제목 · 한 줄), 아래 [알림 켜고 시작하기] · [알림 없이 시작하기]. */
-@Composable
-fun FirstRunGuideList(
-    onAllow: () -> Unit,
-    onLater: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = AingTheme.colors
-    Column(modifier.fillMaxSize().background(colors.background).testTag(FirstRunGuideTags.SCREEN)) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space4),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(AingDimens.space4))
-                CharacterPortrait(
-                    LocalScreenArt.current.portrait("aing", null),
-                    CharacterMood.Working,
-                    88.dp,
-                    ringGap = colors.background,
-                    framed = false,
-                )
-                Spacer(Modifier.height(AingDimens.space4))
-                Text(
-                    FirstRunGuideText.listTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.label,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(AingDimens.space2))
-                Text(FirstRunGuideText.listBody, style = MaterialTheme.typography.bodyLarge, color = colors.label2, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(AingDimens.space6))
-                InsetGroup {
-                    val pages = FirstRunGuideText.pages
-                    pages.forEachIndexed { index, p ->
-                        GroupRow(
-                            divider = if (index == pages.lastIndex) RowDivider.None else RowDivider.Inset(64.dp),
-                            minHeight = 72.dp,
-                            modifier = Modifier.testTag(FirstRunGuideTags.row(p.key)),
-                        ) {
-                            AingIcon(
-                                p.icon,
-                                contentDescription = null,
-                                size = 18.dp,
-                                tint = colors.accent,
-                                modifier = Modifier.size(36.dp).background(colors.accentTint, CircleShape).padding(9.dp),
-                            )
-                            Column(Modifier.weight(1f).padding(vertical = AingDimens.space2), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(p.title, style = MaterialTheme.typography.bodyLarge, color = colors.label)
-                                Text(p.body, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Column(
-            Modifier.fillMaxWidth().background(colors.background).padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space3, bottom = AingDimens.space2),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(AingDimens.space1),
-        ) {
-            AingButton(FirstRunGuideText.listAllow, AingButtonKind.Filled, onClick = onAllow, fillsWidth = true, modifier = Modifier.widthIn(max = 520.dp).testTag(FirstRunGuideTags.ALLOW))
-            AingButton(FirstRunGuideText.listLater, AingButtonKind.Plain, onClick = onLater, fillsWidth = true, modifier = Modifier.widthIn(max = 520.dp).testTag(FirstRunGuideTags.LATER))
         }
     }
 }

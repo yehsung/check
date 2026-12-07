@@ -158,10 +158,15 @@ package struct AchievementStatus: Decodable, Equatable, Sendable {
     /// 캐릭터 보상 미션(v0.3.81 — 최상위 `character_missions`, 지금은 '누적 근무 100시간' → 개발에 찌든 아잉이 한 줄). 키가 없는 서버는 [].
     /// 루비 미션(`missions`)과 따로 온다 — 옛 앱의 [모두 받기]가 그릴 수 없는 캐릭터를 받지 않게 서버가 갈라 둔 것이다.
     package var characterMissions: [Mission]
+    /// 기간 이벤트 미션(크리스마스 근무 미션 → 순록 아잉이 — 최상위 `event_missions`, `EventMissions.swift`). 키가 없는 서버 · 기간 밖은 [].
+    /// 누적 미션(`claimableCount` · `sectionRows`)과 **따로** 센다 — 미션 화면 맨 위 묶음이 그리고, 맥 레일 배지는 스토어가 더한다
+    /// (폰은 이 이벤트를 안 받는다 — 폰 배지가 그릴 수 없는 줄을 세지 않게).
+    package var eventMissions: [EventMission]
 
     package init(launchAtMs: Int? = nil, missions: [Mission] = [], reportedClaimableCount: Int? = nil,
                  reportedClaimableRuby: Int? = nil, claimedNow: [Claim] = [], rubyBalance: Int? = nil, serverNowMs: Int? = nil,
-                 daily: DailyMissionStatus? = nil, streakDays: Int? = nil, characterMissions: [Mission] = []) {
+                 daily: DailyMissionStatus? = nil, streakDays: Int? = nil, characterMissions: [Mission] = [],
+                 eventMissions: [EventMission] = []) {
         var seen = Set<String>()
         self.launchAtMs = launchAtMs
         self.missions = missions.filter { seen.insert($0.key).inserted }
@@ -174,12 +179,15 @@ package struct AchievementStatus: Decodable, Equatable, Sendable {
         self.streakDays = streakDays
         var seenCharacter = Set<String>()
         self.characterMissions = characterMissions.filter { $0.characterID != nil && seenCharacter.insert($0.key).inserted }
+        var seenEvent = Set<String>()
+        self.eventMissions = eventMissions.filter { seenEvent.insert($0.key).inserted }
     }
 
     /// 키는 서비스 디코더의 `.convertFromSnakeCase` 를 거친 **카멜**이다(`claimed_at_ms` → `claimedAtMs`).
     package enum CodingKeys: String, CodingKey {
         case launchAtMs, missions, claimableCount, claimableRuby, claimedNow, rubyBalance, serverNowMs, daily, streakDays
         case characterMissions
+        case eventMissions
     }
 
     package init(from decoder: Decoder) throws {
@@ -197,6 +205,9 @@ package struct AchievementStatus: Decodable, Equatable, Sendable {
             streakDays: c.achievementLossyInt(forKey: .streakDays),
             // 캐릭터 보상 미션(v0.3.81). 줄 하나가 깨져도 나머지 · 루비 미션은 산다.
             characterMissions: (c.achievementLossyList(AchievementLossyCharacterMission.self, forKey: .characterMissions) ?? [])
+                .compactMap(\.mission),
+            // 기간 이벤트 미션. 항목 하나가 깨져도 나머지 · 다른 칸은 산다(키가 없거나 배열이 아니면 []).
+            eventMissions: (c.achievementLossyList(AchievementLossyEventMission.self, forKey: .eventMissions) ?? [])
                 .compactMap(\.mission)
         )
     }
@@ -242,6 +253,14 @@ package struct AchievementStatus: Decodable, Equatable, Sendable {
         seriesRows + characterMissions.sorted { ($0.sort, $0.key) < ($1.sort, $1.key) }
     }
 
+    /// 이벤트 묶음의 줄(서버 `sort` 순 · 같으면 키 순).
+    package var eventRows: [EventMission] {
+        eventMissions.sorted { ($0.sort, $0.key) < ($1.sort, $1.key) }
+    }
+
+    /// 받을 수 있는 이벤트 줄(이벤트 묶음 머리 "받을 보상 N개" · 맥 레일 배지).
+    package var eventClaimable: [EventMission] { eventMissions.filter(\.isClaimable) }
+
     /// 키 → 계열(받기 연출이 어느 줄에 설지 고를 때). 모르는 키는 nil.
     package func series(ofKey key: String) -> String? {
         missions.first { $0.key == key }?.series
@@ -276,6 +295,13 @@ package struct AchievementStatus: Decodable, Equatable, Sendable {
             copy.characterMissions = characterMissions.map { mission in
                 guard !mission.claimed, let before = characterClaimedBefore[mission.key] else { return mission }
                 return mission.markedClaimed(from: before)
+            }
+        }
+        // 이벤트 줄도 같은 규약 — 받은 순록 줄에 [받기]가 다시 서지 않게(겹친 받기 · 늦게 온 조회).
+        let eventClaimedBefore = Set(previous.eventMissions.filter(\.claimed).map(\.key))
+        if !eventClaimedBefore.isEmpty {
+            copy.eventMissions = eventMissions.map { mission in
+                mission.claimed || !eventClaimedBefore.contains(mission.key) ? mission : mission.markedClaimed()
             }
         }
         return copy

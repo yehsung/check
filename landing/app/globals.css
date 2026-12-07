@@ -326,7 +326,7 @@ body { overflow-x:clip; }            /* hidden·auto 금지 — sticky 조상 �
     .hero-pop-col { align-self:flex-end; margin-right:calc(var(--bar-pad) - 48px); }
   }
   @media (min-width:1024px) and (min-height:640px) {
-    .hero { --bezel:20px; --pop-h:clamp(440px, calc(100svh - var(--nav-h) - 176px), 653px);
+    .hero { --bezel:20px; --pop-h:clamp(440px, calc(100svh - var(--nav-h) - 176px), 621px);
       --aing-w:clamp(128px, 19svh, 176px); min-height:max(100svh, 720px); }
     .hero-grid { display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:clamp(40px, 5vw, 96px); align-items:start;
       min-height:calc(max(100svh, 720px) - var(--nav-h)); padding:0 var(--bar-pad) 0 calc(var(--bar-pad) + clamp(8px, 2.6vw, 48px)); }

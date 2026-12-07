@@ -438,7 +438,7 @@ extension WorkTimerStore {
         CheckCharacterPicker.choose(CharacterCatalog.builtInAingID,
                                     selection: selection, broadcast: characterSync.broadcast)
         noteMyEquippedCharacter()
-        syncMessage = Self.revertNotice(for: reverted, rows: shopCharacters)
+        syncMessage = Self.revertNotice(for: reverted, rows: shopCharacters, now: clock())
     }
 
     /// 되돌렸을 때의 문구(순수 — 값으로 검증한다). 상점으로 가는 길을 함께 말한다.
@@ -461,9 +461,16 @@ extension WorkTimerStore {
         (CharacterCatalog.giftKind(ofBuiltIn: id) ?? .birthday).copy(for: id)
     }
 
-    /// 되돌린 캐릭터에 맞는 안내(순수).
-    nonisolated static func revertNotice(for id: String, rows: [ShopCharacterRow]) -> String {
+    /// 미션 보상 캐릭터(개발에 찌든 아잉이 · 순록 아잉이)를 되돌렸을 때. "상점에서 살 수 있어요"는 판매하지 않는 그 캐릭터에 거짓이라
+    /// 얻는 길(`CharacterCatalog.missionRewardLockedHint` — 순록은 날짜로 갈린다)을 말한다.
+    nonisolated static func missionRevertNotice(for id: String, now: Date) -> String {
+        "아직 없는 캐릭터라 기본으로 돌아갔어요 — " + CharacterCatalog.missionRewardLockedHint(id, now: now)
+    }
+
+    /// 되돌린 캐릭터에 맞는 안내(순수). `now` 는 순록의 얻는 길이 날짜로 갈려서 받는다(기간 중 · 끝난 뒤).
+    nonisolated static func revertNotice(for id: String, rows: [ShopCharacterRow], now: Date = Date()) -> String {
         if isGiftOnly(id, rows: rows) { return giftRevertNotice(copy: giftCopy(for: id)) }
+        if CharacterCatalog.isMissionRewardBuiltIn(id) { return missionRevertNotice(for: id, now: now) }
         return isGachaOnly(id, rows: rows) ? gachaOnlyRevertNotice : notOwnedRevertNotice
     }
 
@@ -706,10 +713,10 @@ extension WorkTimerStore {
             shopNotice = Self.alreadyOwnedNotice
             return
         }
-        // 미션 보상(개발에 찌든 아잉이 — v0.3.81)도 **고르지 않는다** — 얻는 길(도전 미션)만 말한다.
+        // 미션 보상(개발에 찌든 아잉이 — v0.3.81 · 순록 아잉이 — 크리스마스 근무 미션)도 **고르지 않는다** — 얻는 길(그 미션)만 말한다.
         if case .character(let id) = selection, CharacterCatalog.isMissionRewardBuiltIn(id) {
             shopSelection = nil
-            shopNotice = DevAingMission.lockedHint
+            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
             return
         }
         // 선물 전용(케이크 아잉이 — v0.3.66 · 이슬 아잉이 — v0.3.74)은 **고르지 않는다** — 가격도 [구매하기]도 없는 잠긴 칸이다.
@@ -784,10 +791,10 @@ extension WorkTimerStore {
             shopNotice = GachaText.acquireHint(for: id)
             return
         }
-        // 미션 보상(v0.3.81 개발 아잉이)도 여기까지 와도 사지 않는다(서버도 `not_for_sale` 로 거절한다).
+        // 미션 보상(v0.3.81 개발 아잉이 · 순록 아잉이)도 여기까지 와도 사지 않는다(서버도 `not_for_sale` 로 거절한다).
         if case .character(let id) = selection, CharacterCatalog.isMissionRewardBuiltIn(id) {
             shopSelection = nil
-            shopNotice = DevAingMission.lockedHint
+            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
             return
         }
         // 선물 전용(v0.3.66 생일 · v0.3.74 술 한잔)도 여기까지 와도 사지 않는다(서버도 `not_for_sale` 로 거절한다).

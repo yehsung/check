@@ -19,7 +19,7 @@ export const FEATURE_COPY: readonly FeatureCopy[] = [
     id: 'f-timer',
     tab: '타이머',
     title: ['한 번 클릭으로 시작하고', '다시 클릭으로 마무리해요'],
-    body: '메뉴바에 오늘 일한 시간이 숫자로 찍히고, 지금 근무 중인 팀원 목록도 함께 보여요.',
+    body: '메뉴바에 오늘 일한 시간이 숫자로 찍히고, 지금 근무 중인 그룹 사람들도 함께 보여요.',
   },
   {
     id: 'f-tokens',
@@ -30,7 +30,7 @@ export const FEATURE_COPY: readonly FeatureCopy[] = [
   {
     id: 'f-message',
     tab: '메시지',
-    title: ['팀원에게 할 말이 있을 땐', '메뉴바에서 바로 보내요'],
+    title: ['그룹 사람에게 할 말이 있을 땐', '메뉴바에서 바로 보내요'],
     body: "메뉴바는 물론 아이폰에서도 1:1 메시지를 전하고, 상대가 읽으면 옆의 '1'이 사라져요.",
   },
   {
@@ -49,7 +49,7 @@ export const FEATURE_COPY: readonly FeatureCopy[] = [
     id: 'f-iphone',
     tab: '아이폰',
     title: ['근무는 맥에서 켜고', '확인은 아이폰에서 해요'],
-    body: '팀 현황·메시지·할 일·게임은 물론 AI 리밋이 몇 % 찼는지도 앱과 홈 화면 위젯에서 봐요.',
+    body: '그룹 현황·메시지·할 일·게임은 물론 AI 리밋이 몇 % 찼는지도 앱과 홈 화면 위젯에서 봐요.',
   },
 ];
 

@@ -5,7 +5,7 @@ import type { ReleaseInfo } from '@/data/fixtures';
 export const HERO_COPY = {
   /** H1 두 줄 */
   h1: ['메뉴바에서 바로 켜는', '근무 타이머'],
-  lead: '근무 시작을 클릭하면 타이머가 돌고, 팀원들도 곧바로 알 수 있어요.',
+  lead: '근무 시작을 클릭하면 타이머가 돌고, 같은 그룹 사람들도 곧바로 알 수 있어요.',
   /** 주 버튼 */
   cta: 'Mac용 다운로드',
   /** brew 알약의 복사 버튼 접근 이름(보이는 글자 '복사' 포함) */

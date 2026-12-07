@@ -208,10 +208,12 @@ private func v67Store(host: String, function: String = #function) -> WorkTimerSt
     return store
 }
 
-/// 조건이 설 때까지 5ms 씩(상한 3초). 섰으면 true.
+/// 조건이 설 때까지 5ms 씩 기다린다(결과 기준 — 서면 바로 돌아온다). 섰으면 true. 상한 30초(전엔 3초): 맥 큰 판 전체 시험처럼
+/// 다른 스위트와 함께 돌면 스텁 응답이 몇 초씩 늦게 닿는다(11-26 · 11-27 병렬 실행에서 3초를 넘겨 거짓 빨강). 이 파일의 기다림은
+/// 모두 '무엇이 일어나기'를 기다리므로 상한이 길어도 건강한 실행은 느려지지 않는다('안 일어남' 확인은 따로 짧게 잔다).
 @MainActor
 @discardableResult
-private func v67Wait(_ timeout: Double = 3, _ condition: @MainActor () -> Bool) async -> Bool {
+private func v67Wait(_ timeout: Double = 30, _ condition: @MainActor () -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
         if condition() { return true }
@@ -220,9 +222,14 @@ private func v67Wait(_ timeout: Double = 3, _ condition: @MainActor () -> Bool) 
     return condition()
 }
 
+/// 역대 표 요청이 끝날 때까지(받음 또는 실패). 상한 안에 안 끝나면 **여기서 한 줄로 알린다** — 그냥 지나가면 뒤 단언이 빈 표를
+/// 보고 엉뚱한 이유로 빨개진다.
 @MainActor
-private func v67Settled(_ store: WorkTimerStore) async {
-    await v67Wait { !store.miniGameAllTimeLoading && (store.miniGameAllTimeLoaded || store.miniGameAllTimeFailed) }
+@discardableResult
+private func v67Settled(_ store: WorkTimerStore, sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
+    let settled = await v67Wait { !store.miniGameAllTimeLoading && (store.miniGameAllTimeLoaded || store.miniGameAllTimeFailed) }
+    if !settled { Issue.record("역대 표 요청이 상한 안에 안 끝났다(받음 · 실패 둘 다 아님)", sourceLocation: sourceLocation) }
+    return settled
 }
 
 // MARK: - ① 전선
@@ -273,6 +280,8 @@ struct V0367AllTimeWireTests {
         #expect(first.bestScore == 99_000_900 && first.bestAt != nil && first.day == "2026-09-13")
         #expect(first.avatarURL?.absoluteString == "https://example.com/1.jpg" && first.center == "서울")
         #expect(first.dayCaption == "9/13")
+        // 색인 전에 개수를 확인한다(줄이 모자라면 시험 프로세스가 죽는 대신 이 시험만 빨갛게).
+        try #require(entries.count == 3, "읽은 줄이 세 개가 아니다: \(entries.map(\.userID))")
         #expect(entries[1].name == "사용자" && entries[1].bestScore == 800 && entries[1].bestAt != nil,
                 "이름 없음은 '사용자' 로, 정수인 소수 점수는 받는다")
         #expect(entries[2].bestAt == nil && entries[2].dayCaption == nil && entries[2].center == nil,
@@ -368,6 +377,8 @@ struct V0367AllTimeStoreTests {
             v67Me, "aaaaaaaa-0000-0000-0000-00000000000a", "aaaaaaaa-0000-0000-0000-00000000000b"
         ], "점수 → 먼저 닿은 날 순으로 다시 서야 한다: \(store.miniGameAllTimeBoard.map(\.name))")
         #expect(store.miniGameAllTimeBoard.map(\.dayCaption) == ["10/1", "9/13", "9/20"])
+        // 색인 전에 개수를 확인한다 — 표가 비면 `[1]` 이 시험 프로세스 전체를 죽여(Index out of range) 뒤 스위트가 아예 안 돈다.
+        try #require(store.miniGameAllTimeBoard.count == 3, "역대 표가 세 줄이 아니다: \(store.miniGameAllTimeBoard.map(\.name))")
         #expect(store.miniGameAllTimeBoard[1].center == "서울")
         #expect(V0367AllTimeURLProtocol.calls(host).map(\.game) == ["timing_bar"])
         // 내 역대 행(950)은 이 계정의 진짜 전체 기간 최고다 — 로컬 "최고 N" 이 따라 올라간다.

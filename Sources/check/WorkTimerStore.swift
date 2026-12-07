@@ -306,6 +306,8 @@ final class WorkTimerStore {
         if presented {
             // 닫힌 동안 얼어 있던 팝오버 시계를 여는 순간 되맞춘다(티커는 닫힌 팝오버에 이 값을 쓰지 않는다 — M1).
             displayNow = clock()
+            // 닫힌 동안 끝난 [신고하고 차단]의 '신고만 됐다' 알림을 이제 띄운다(4초 타이머가 닫힌 동안 흘러가지 않게 — 덧붙임 M-8).
+            showHeldGroupReportNotice()
             // 감속(60초) 중이던 티커를 1초 주기로 되돌린다 — 안 그러면 최대 60초 동안 초침이 멈춘 팝오버가 보인다.
             restoreTickerCadenceIfSlowed()
             stopTimerIfIdle()
@@ -421,6 +423,8 @@ final class WorkTimerStore {
             // 그 자리를 새 버전 안내 같은 다음 순위 배너가 쓴다. 아직 그려지지 못한 배너(더 급한 배너에 밀린
             // 경우)는 키가 소비되지 않아 다음 오픈에서 다시 올라온다.
             if showsRetroBanner { showsRetroBanner = false }
+            // 사람 프로필 카드(2026-12-05)는 '이번 팝오버의 덮개'다 — 다시 열었을 때 낡은 카드가 서지 않게 닫는다(인계 6-9).
+            closePersonProfile()
             // 받기 연출(v0.3.58)은 **그 순간**의 것이다 — 남겨 두면 다시 열 때 새로 그려진 줄이 지난 "+50"을 또 띄운다.
             // 받기 실패 문장도 그 순간의 것이다(다시 열면 화면이 새로 묻는다).
             clearMissionClaimBursts()
@@ -1577,6 +1581,13 @@ final class WorkTimerStore {
     var dailyMissionClaimsInFlight: Set<String> = []
     /// 마지막 받기가 실패한 일일 키(그 줄의 보조 문장 자리가 실패를 말한다 — 누적 줄과 같은 규약).
     var dailyMissionClaimFailedKeys: Set<String> = []
+    // ── 기간 이벤트 미션(크리스마스 근무 미션 → 순록 아잉이 · 응답의 최상위 `event_missions` · `event_mission_claim`) —
+    //    받기 · 배지는 WorkTimerStoreEventMissions.swift.
+    /// 떠 있는 이벤트 받기(키). 같은 키는 한 번에 하나(두 번 눌러도 요청 1건) · 버튼이 흐려진다. 누적 · 일일과 **따로** 센다.
+    var eventMissionClaimsInFlight: Set<String> = []
+    /// 마지막 이벤트 받기가 실패 · 거절된 키 → 그 줄의 부제 자리에 띄울 짧은 안내(어휘마다 — `EventMissionCopy.claimFailure`).
+    /// 그 키의 받기가 실패 아닌 답을 받으면 내려가고, 미션 화면 · 팝오버를 닫으면 비운다(누적 줄과 같은 규약).
+    var eventMissionClaimFailures: [String: String] = [:]
     /// 서버 시계 − 이 맥 시계(밀리초). 마지막 도전 미션 응답의 `server_now_ms` 로 잰다 — 일일 줄의 "하루가 끝났나"를 **서버 시각**으로
     /// 판정하려고(이 맥의 시계가 틀려도 어제 [받기]를 세우지 않게). 화면이 직접 읽지 않는다(`estimatedServerNowMs()`).
     @ObservationIgnored var achievementsServerClockOffsetMs = 0
@@ -1684,6 +1695,29 @@ final class WorkTimerStore {
     /// 그 제약을 안 만났을 뿐이다). **그 둘 말고 어디서도 대입하지 마라** — 진입 맥락을 바깥에서 바꾸면
     /// [뒤로]가 사용자가 지나온 적 없는 화면으로 간다.
     var messagePanelOrigin: MessagePanelOrigin = .poke
+    /// 사람 프로필 카드(2026-12-05 — 팝업 안 덮개, `WorkTimerStorePersonProfile`). **패널이 아니다** — 높이를 바꾸지 않는
+    /// 덧그림이라 `is…Visible = false` 깃발로 짓지 않는다(패널 깃발 시험 `everyPanelFlagIsCountedInTheTokenRowGate`).
+    /// 화면은 `visiblePersonProfile`(연 화면 열쇠 == 지금 열쇠)로만 그린다.
+    var personProfile: PersonProfileState?
+    /// 카드를 여는 순번(늦게 온 보드 · 순위 · 목록 응답이 다음 카드에 붙지 않게).
+    @ObservationIgnored var personProfileSerial = 0
+    /// 고른 그룹 보드를 마지막으로 받아들인 시각(`clock()` — `adoptGroupBoardSnapshot`). 보드를 비우면 함께 비운다. 남의 근무 중 줄을
+    /// '연결 끊김'으로 멈추는 판정(`groupBoardOverdue(now:)`)에 쓴다 — 홈 줄 · 근무 중 수 · 사람 프로필 카드가 같이(덧붙임 M-1 ·
+    /// 결재 #d_BkiIxCt8zPeQ). 값을 바꿀 때마다(받음 · 비움) '그 뒤 받기 실패' 표시를 걷고 받은 차례를 올린다.
+    @ObservationIgnored var groupBoardReceivedAt: Date? {
+        didSet {
+            groupBoardMissedAt = nil
+            groupBoardReceiptSerial &+= 1
+        }
+    }
+    /// 보드를 받은 **뒤** 받기 시도(30초 박자 · 팝업 즉시 새로고침 · 지금 길)가 새 보드 없이 끝난 시각 — 실패 · 과부하 쉬기 · 백오프
+    /// (12-06 검토 H-1). 받기가 잘 되는 동안 근무 밖 박자(약 300초)로 보드가 묵는 것과, 받기가 실제로 끊긴 것을 가른다.
+    @ObservationIgnored var groupBoardMissedAt: Date?
+    /// `groupBoardReceivedAt` 이 바뀐 차례 — 받기 시도 하나가 새 보드를 받았는지 시계 없이 가른다(`endGroupBoardAttempt`).
+    @ObservationIgnored var groupBoardReceiptSerial = 0
+    /// 목록(`app_user_directory`)의 `team_ids` — 사람 → 함께 든 그룹(nil = 모름). CheckCore 의 `PokeDirectoryEntry` 에 칸을 더하면
+    /// 폰이 같이 쓰는 모델이 바뀌므로 맥 스토어에만 둔다(인계 2-2). `performLoadPokeDirectory` 가 채운다.
+    var pokeDirectoryTeamIDs: [String: [String]?] = [:]
     /// 최근 12시간 이력(오래된 것 → 최신). **사람이 쓴 문장이다. 로그로 흘리지 마라.**
     var messageHistory: [MessageHistoryEntry] = []
     /// 한 번이라도 성공적으로 받았는가(빈 이력과 로드 전을 가른다 — 제보 목록과 같은 3플래그 규약).
@@ -3223,6 +3257,8 @@ final class WorkTimerStore {
             closeGroupPanel()
             isInsightsPanelVisible = false
             loadPokeDirectory()
+            // 맨 위 '그룹 대화방' 묶음의 마지막 글 · 안 읽은 수(12-01) — 60초 하한이라 자주 열어도 한 번이다. 문이 닫혀 있으면 0건.
+            Task { @MainActor in await refreshGroupChatUnreadIfDue() }
             // 패널을 여는 순간 지갑을 한 번 맞춘다. 잔량 배지가 제목 행에 상시 떠 있으므로
             // 낡은 숫자를 그리면 그게 곧 거짓말이다(미션 적립도 이 호출 안에서 일어난다).
             syncUltraWallet(reason: .panelOpen)
@@ -3567,7 +3603,10 @@ final class WorkTimerStore {
     func stopTimerIfIdle() {
         // 내가 근무중이면 티커를 항상 유지한다(12h 확인/마일스톤/라벨 갱신). 팀원 초침만 필요한 경우는
         // 팝오버가 열려 있을 때만 티커를 돌린다 — 숨김 상태에선 매초 재평가가 낭비이므로 정지한다.
-        guard startedAt == nil, !(isMenuPresented && teamMembers.contains(where: { $0.status == .working })) else {
+        // 사람 프로필 카드가 떠 있어도 돌린다 — 다른 그룹 기준 카드는 고른 그룹에 근무 중인 사람이 없어도 근무 줄 · 오늘 · 이번 주 ·
+        // '연결 끊김'이 시계를 따라야 한다(12-06 검토 S-2). 카드를 열고 닫는 자리가 이 함수를 다시 부른다.
+        guard startedAt == nil,
+              !(isMenuPresented && (teamMembers.contains(where: { $0.status == .working }) || personProfile != nil)) else {
             startTimer()
             return
         }
@@ -3811,6 +3850,8 @@ final class WorkTimerStore {
                 await self?.refreshLeaderboardIfVisible()
                 await self?.refreshTokenBoardIfVisible()
                 await self?.refreshPokeDirectoryIfVisible()
+                // 다른 그룹 기준 사람 프로필 카드가 열려 있으면 그 보드를 60초마다 다시 받는다(덧붙임 M-2).
+                self?.refreshPersonProfileBasisIfDue()
                 // 내 월간 토큰 사용량을 변경 게이트+60초 스로틀로 서버에 올린다(팀원 보드 최신화). 대부분 게이트에서 즉시 반환.
                 // 팝오버가 **열려 있으면** 스캔의 소유자는 뷰 루프(CheckMenuView 의 runRefreshLoop)이므로 여기서는
                 // 업로드만 한다. **닫혀 있으면** 그 뷰 루프가 없어 스캔 자체가 돌지 않는다 — 메뉴바를 안 여는 사람은
@@ -3946,6 +3987,9 @@ enum UltraPanelOrigin: Equatable, Sendable {
 enum MessagePanelOrigin: Equatable, Sendable {
     case poke
     case overlay
+    /// 사람 프로필 카드의 [메시지 보내기](2026-12-05). [뒤로]가 카드를 연 화면으로 간다 — 콕 목록은 `closeMessagePanel` 이
+    /// 깃발 한 줄로, 그룹 설정 · 대화방은 [뒤로] 전용 `backFromMessagePanel` 이 되살린다(인계 4-1).
+    case profile(PersonProfileReturn)
 }
 
 extension MilestoneTracker {
@@ -4425,6 +4469,10 @@ extension WorkTimerStore {
         //   진입 맥락도 함께 되돌린다: 남겨 두면 다음 계정의 [뒤로]가 앞 사람 맥락의 화면으로 간다.
         isMessagePanelVisible = false
         messagePanelOrigin = .poke
+        // 사람 프로필 카드(2026-12-05)도 계정의 것이다 — 다른 그룹 보드 · 순위 · 목록의 함께 든 그룹까지 걷는다(인계 6-10).
+        personProfile = nil
+        pokeDirectoryTeamIDs = [:]
+        groupBoardReceivedAt = nil
         messageHistory = []
         messageHistoryLoaded = false
         messageHistoryLoading = false
@@ -4528,6 +4576,9 @@ extension WorkTimerStore {
         // 일일 미션 받기(v0.3.64)도 같은 이유로 내린다.
         dailyMissionClaimsInFlight = []
         dailyMissionClaimFailedKeys = []
+        // 이벤트 미션 받기도 같은 이유로 내린다.
+        eventMissionClaimsInFlight = []
+        eventMissionClaimFailures = [:]
         achievementsServerClockOffsetMs = 0
         dailyMissionRolloverNoted = nil
         achievementsRefetchAfterInFlight = false

@@ -1,0 +1,287 @@
+// 원본: 없음 — 언덕 드라이브 1:1 안드로이드 화면 증거(에뮬레이터 · 창 없음). 계약 CONTRACT-hill-duel.md §4 · §6 · §7(유령) · 맥 1:1 판 @ bb540cd4.
+//
+// 조립 셸(AingShell — 진짜 라우트 · 탭 · 허브 · 화면)을 기기 스텁 서버(망 0)로 띄운다. 스텁 위에 **계약을 계산하는 작은 가짜 서버**를 얹는다:
+// 문(hill_duel_android_min_build = 1 ≤ 이 앱 build 1) · 로비(받은 신청 하나) · 수락 → active(start_at = 수락 + 3.5초) · 보고 · 상태(seq · 거리를
+// 그대로 되돌려 줌) · 끝내기 깃발이 서면 finished(상대 기권 · 내가 이김). 상대 유령은 같은 씨앗의 두 번째 엔진을 시험이 밟아 프레임으로 먹인다.
+// 장면: 허브 카드 → 로비 → 3-2-1(가속을 미리 누름 — 값만) → 달리는 중(유령) → 유령 끊김('연결 확인 중') → 결과. 장면마다 로그 표식
+// (HillDuelEvidence: SHOT <이름>)을 찍고 잠시 멈춘다 — 호스트가 그 표식을 보고 `adb exec-out screencap -p` 로 찍는다.
+// 운영 서버 · 운영 DB 를 건드리지 않는다(스텁 서버 · 지어낸 이름).
+package com.yehsung.aingcheck.android.screens.games.hillduel
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.yehsung.aingcheck.android.app.AssembledStubApp
+import com.yehsung.aingcheck.android.screens.messages.StubCall
+import com.yehsung.aingcheck.android.screens.messages.StubPeople
+import com.yehsung.aingcheck.android.screens.now.NowTags
+import com.yehsung.aingcheck.android.shell.AingShell
+import com.yehsung.aingcheck.android.shell.ShellPhases
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelFrame
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelOutcome
+import com.yehsung.aingcheck.core.stores.hillduel.applyFrame
+import com.yehsung.aingcheck.core.stores.hillduel.snapshot
+import com.yehsung.aingcheck.ui.games.hillduel.HillDuelTags
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedalTags
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
+import com.yehsung.aingcheck.ui.screens.session.SessionTags
+import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenTicking
+import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.flow.receiveAsFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class HillDuelEvidenceDeviceTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    private var app: AssembledStubApp? = null
+
+    @After
+    fun tearDown() {
+        instrumentation.runOnMainSync { app?.close() }
+    }
+
+    /** 계약을 계산하는 작은 가짜 서버(한 판). 시각은 기기 단조 시계 기준 서버 ms. 요청은 스텁 서버의 작업 스레드에서 온다 — 칸은 @Volatile/잠금. */
+    private class Book {
+        val base = 1_789_621_500_000L
+        val t0 = SystemClock.elapsedRealtime()
+        fun nowMs(): Long = base + (SystemClock.elapsedRealtime() - t0)
+
+        @Volatile var acceptedAt: Long? = null
+        @Volatile var meSeq: Long = 0
+        @Volatile var meDist: Long = 0
+        @Volatile var opDist: Long = 0
+        @Volatile var finish = false
+        @Volatile var reports = 0
+        @Volatile var states = 0
+        val startAt: Long? get() = acceptedAt?.plus(3_500)
+
+        fun lobby(): String {
+            val now = nowMs()
+            val incoming = if (acceptedAt == null) {
+                """[{"match_id":"$MATCH","stake":3,"expires_at_ms":${now + 600_000},"terrain_version":1,"physics_version":1,""" +
+                    """"from":{"id":"$PEER","display_name":"한결","character":"fox"}}]"""
+            } else "[]"
+            val active = if (acceptedAt != null && !finish) "\"$MATCH\"" else "null"
+            return """{"status":"ok","server_now_ms":$now,"stakes":[3,5,10],"goal_m":1000,"limit_s":180,"terrain_version":1,"physics_version":1,""" +
+                """"me":{"ruby_balance":20,"wins":4,"losses":2,"draws":0,"active_match_id":$active,"incoming":$incoming,"outgoing":null},""" +
+                """"users":[{"id":"$PEER","display_name":"한결","character":"fox","is_working":true,"in_match":${acceptedAt != null},"capable":true,"focus_mode":false},""" +
+                """{"id":"${StubPeople.SORA}","display_name":"소라","character":"aing","is_working":false,"in_match":false,"capable":true,"focus_mode":false}]}"""
+        }
+
+        fun state(): String {
+            val now = nowMs()
+            val start = startAt
+            val end = start?.plus(180_000)
+            val done = finish
+            val result = if (done) "\"opponent_win\"" else "null"
+            val winner = if (done) "\"${StubPeople.ME}\"" else "null"
+            val reason = if (done) "\"resign\"" else "null"
+            val final = if (done) """{"me_m":$meDist,"opponent_m":$opDist}""" else "null"
+            return """{"status":"ok","state":{"match_id":"$MATCH","status":"${if (done) "finished" else "active"}","stake":3,"seed":$SEED,""" +
+                """"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,"server_now_ms":$now,"accepted_at_ms":$acceptedAt,""" +
+                """"ready_deadline_ms":${acceptedAt?.plus(25_000)},"start_at_ms":$start,"end_at_ms":$end,"grace_end_ms":${end?.plus(3_000)},""" +
+                """"finished_at_ms":${if (done) now else null},"report_ms":1000,"checkpoint_ms":3000,"silence_ms":15000,"countdown_ms":3000,"frame_ms":200,""" +
+                """"me":{"id":"${StubPeople.ME}","display_name":"나","character":"aing","ready":true,"seq":$meSeq,"dist_m":$meDist,"goal_at_ms":null,"out_at_ms":null},""" +
+                """"opponent":{"id":"$PEER","display_name":"한결","character":"fox","ready":true,"seq":3,"dist_m":$opDist,"goal_at_ms":null,"out_at_ms":null},""" +
+                """"result":$result,"winner":$winner,"end_reason":$reason,"final":$final,"my_device":"this","frames":null,"ruby_balance":${if (done) 23 else 17}}}"""
+        }
+    }
+
+    private val book = Book()
+
+    private fun routes(call: StubCall): Pair<Int, String>? = when (call.rpc) {
+        "hill_duel_android_min_build" -> 200 to "1"
+        "hill_duel_lobby" -> 200 to book.lobby()
+        "hill_duel_ranking" -> 200 to """{"status":"ok","server_now_ms":${book.nowMs()},"rows":[]}"""
+        "hill_duel_respond" -> {
+            if (call.field("p_accept") == "true" && book.acceptedAt == null) book.acceptedAt = book.nowMs()
+            200 to book.state()
+        }
+        "hill_duel_report" -> {
+            book.reports += 1
+            val seq = call.field("p_seq")?.toLongOrNull() ?: 0
+            if (seq > book.meSeq) {
+                book.meSeq = seq
+                book.meDist = call.field("p_dist_m")?.toLongOrNull() ?: book.meDist
+            }
+            200 to book.state()
+        }
+        "hill_duel_state" -> {
+            book.states += 1
+            200 to book.state()
+        }
+        else -> null
+    }
+
+    @Test
+    fun hubLobbyCountdownGhostResultThroughTheShell() {
+        val a = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = true, extra = ::routes)
+        app = a
+        compose.setContent {
+            AingTheme(dark = false) {
+                CompositionLocalProvider(LocalScreenTicking provides false) {
+                    val phase by a.phone.session.phaseFlow.collectAsState()
+                    val flow = remember { a.requests.receiveAsFlow() }
+                    AingShell(ShellPhases.of(phase), flow, onVisibleRoute = {}, onAccept = {}, app = a.screens)
+                }
+            }
+        }
+        instrumentation.runOnMainSync { a.phone.start() }
+        compose.waitUntil(20_000) { exists(SessionTags.LOGIN_SCREEN) }
+        compose.onNodeWithTag(SessionTags.EMAIL).performTextInput("me@stub.invalid")
+        compose.onNodeWithTag(SessionTags.PASSWORD).performTextInput("pw-123456")
+        compose.onNodeWithTag(SessionTags.SIGN_IN).performClick()
+        compose.waitUntil(20_000) { exists(NowTags.SCREEN) }
+        val hill = requireNotNull(a.phone.hillDuel) { "조립이 언덕 1:1 스토어를 안 만들었다" }
+        assertEquals("문은 이 앱의 판 머리글 build 로 잰다", 1L, hill.appBuild())
+
+        // 게임 탭 → 허브: 문이 열리면(min 1 ≤ build 1) 카드 + '받은 신청 1'.
+        compose.onNodeWithTag("tab:games").performClick()
+        compose.waitUntil(20_000) { exists(GamesHubTags.HILL_DUEL) }
+        compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performScrollTo()
+        compose.waitUntil(20_000) { hasText("${HillDuelNoticeText.incomingHeading} 1") }
+        compose.waitForIdle()
+        shot("hub")
+
+        compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performClick()
+        compose.waitUntil(20_000) { exists(HillDuelTags.LOBBY) && exists(HillDuelTags.accept(MATCH)) }
+        compose.waitForIdle()
+        SystemClock.sleep(800)
+        compose.waitForIdle()
+        shot("lobby")
+
+        // 수락 → 3-2-1. 판 화면은 프레임 고리가 돌아 쉬지 않는다 — 시험 시계를 손으로 민다.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(HillDuelTags.accept(MATCH)).performSemanticsAction(SemanticsActions.OnClick)
+        frames(until = 10_000) { exists(HillPedalTags.GAS) && onMain { hill.game != null } }
+        val game = requireNotNull(hill.game)
+        frames(ms = 900)
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(center) }
+        frames(ms = 200)
+        instrumentation.runOnMainSync {
+            assertTrue("3-2-1 동안 누른 가속이 페달 값에 없다", hill.gasHeld && game.gasHeld)
+            assertEquals("출발 전에 엔진이 굴렀다(규칙 10)", 0, game.tick)
+            assertEquals(HillGame.Phase.Ready, game.phase)
+        }
+        shot("countdown")
+
+        // 출발 — 상대 엔진(같은 씨앗 · 가속 그대로)을 판 시계(start_at 기준)보다 [lead] 걸음 앞에 두고 프레임(seq 오름)으로 먹인다.
+        // 유령은 250ms 늦게 그리므로 0.5초 앞이면 내 차 바로 앞(화면 안)에 선다.
+        frames(until = 8_000) { onMain { game.phase == HillGame.Phase.Running } }
+        val startUptime = requireNotNull(onMain { hill.startUptime })
+        val opponent = HillGame(SEED.toULong(), HillGame.Mode.duelStandard)
+        opponent.setControls(gas = true, brake = false)
+        opponent.action()
+        var seq = 1
+        fun feed(lead: Int) {
+            val target = ((hill.uptime() - startUptime) * 120).toInt() + lead
+            while (opponent.tick < target) opponent.step()
+            book.opDist = opponent.score.toLong()
+            val frame = HillDuelFrame.of(opponent, seq++)
+            instrumentation.runOnMainSync { hill.applyFrame(frame) }
+        }
+        repeat(20) {
+            feed(lead = 60)
+            frames(ms = 200)
+        }
+        instrumentation.runOnMainSync {
+            assertTrue("밟아 둔 가속으로 달리지 않았다", game.score > 0)
+            assertTrue("유령 프레임이 안 들어왔다", hill.snapshot(hill.uptime()).hasGhost)
+            assertFalse("프레임이 0.2초마다 오는데 끊김으로 본다", hill.snapshot(hill.uptime()).ghostStale)
+        }
+        assertTrue("보고가 안 나갔다", book.reports >= 2)
+        shot("playing")
+
+        // 유령 끊김: 다시 2초 먹이며 상대를 0.5초 → 1.5초 앞으로 벌린 뒤(멈춘 유령이 내 차 앞에 남게) 프레임을 끊는다 → 1초 넘으면 흐린 유령 + '연결 확인 중'.
+        repeat(10) {
+            feed(lead = 60 + it * 12)
+            frames(ms = 200)
+        }
+        frames(ms = 1_100)
+        frames(until = 3_000) { hasText(HillDuelNoticeText.connectionTrouble) }
+        instrumentation.runOnMainSync { assertTrue(hill.snapshot(hill.uptime()).ghostStale) }
+        shot("stale")
+
+        // 결과: 손을 떼고 서버가 판을 닫는다(상대 기권) — 다음 보고 응답이 finished 를 싣는다.
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
+        feed(lead = 0)
+        book.finish = true
+        frames(until = 8_000) { exists(HillDuelTags.RESULT) }
+        frames(ms = 600)
+        instrumentation.runOnMainSync {
+            assertEquals(HillDuelOutcome.win, hill.match?.outcome)
+            assertFalse("결과에 페달이 밟힌 채 남았다", hill.gasHeld || hill.brakeHeld || game.gasHeld)
+        }
+        assertTrue(hasText(HillDuelNoticeText.won))
+        shot("result")
+    }
+
+    /** 메인 스레드에서 값 하나를 읽는다(스토어 칸 — 노드 조회는 시험 스레드에서만). */
+    private fun <T> onMain(read: () -> T): T {
+        var value: T? = null
+        instrumentation.runOnMainSync { value = read() }
+        @Suppress("UNCHECKED_CAST")
+        return value as T
+    }
+
+    /** 시험 시계를 프레임 단위로 민다(실시간도 같이 흐르게 16ms 씩 잔다). [condition](시험 스레드)이 서면 멈춘다 — [until] 을 넘기면 실패. */
+    private fun frames(ms: Long = 0, until: Long = 0, condition: (() -> Boolean)? = null) {
+        val limit = if (condition != null) until else ms
+        val end = SystemClock.elapsedRealtime() + limit
+        while (SystemClock.elapsedRealtime() < end) {
+            compose.mainClock.advanceTimeByFrame()
+            SystemClock.sleep(16)
+            if (condition != null && condition()) return
+        }
+        if (condition != null) throw AssertionError("${limit}ms 안에 장면이 서지 않았다")
+    }
+
+    private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun hasText(text: String) = compose.onAllNodesWithText(text, substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** 기기 안 사진을 남기고, 호스트 screencap 용 표식을 찍은 뒤 잠시 멈춘다(그동안 시험 시계를 안 민다 — 화면이 그대로다). */
+    private fun shot(name: String) {
+        val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot()) { "화면을 찍지 못했다" }
+        val dir = File(instrumentation.targetContext.getExternalFilesDir(null), "evidence").apply { mkdirs() }
+        File(dir, "hillduel-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        Log.i(TAG, "SHOT $name")
+        SystemClock.sleep(HOLD_MS)
+    }
+
+    private companion object {
+        const val TAG = "HillDuelEvidence"
+        const val HOLD_MS = 5_000L
+        const val MATCH = "dddddddd-0000-4000-8000-0000000000d9"
+        const val PEER = StubPeople.HANGYEOL
+        const val SEED = 20_261_207L
+    }
+}

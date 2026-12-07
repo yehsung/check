@@ -1,0 +1,614 @@
+// 원본: Tests/checkTests/V04xxHillDuelStoreTests.swift @ bb540cd4(feat/hill-drive-1206 — 맥 1:1 검토 고침 포함) — Android
+//
+// 아잉 언덕 드라이브 1:1 스토어 — 맥 1:1 검토가 찾은 **열 규칙**(작업 지시 (1)~(10))과 안드로이드 생명주기를 **결과로** 잰다.
+// 서버는 DuelStubServer(rpc 별 처리기 · 가상 시간 응답), 시계 둘(벽시계 · 단조)은 시험이 쥔다. 단언마다 값 하나만 바꾼 기준선을 같이 둔다
+// (같은 입력만 견주면 영원히 초록 — 메모 comparison-baseline-must-differ).
+package com.yehsung.aingcheck.core.stores.hillduel
+
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.stores.gomoku.StubReply
+import com.yehsung.aingcheck.core.stores.gomoku.settle
+import com.yehsung.aingcheck.core.wire.SupabaseSession
+import com.yehsung.aingcheck.core.wire.games.HillDuelEndReason
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HillDuelStoreTest {
+    // MARK: 규칙 10 — 출발은 start_at 에 action() 으로만
+
+    /** 없으면: 3-2-1 동안 밟은 가속이 엔진을 먼저 굴려(1:1 은 같은 순간 출발) 한쪽이 몇 m 앞서 나간다 · 또는 밟아 둔 가속을 출발에서 잃는다. */
+    @Test
+    fun rule10_engineStartsOnlyAtStartAtAndPreStartPressOnlySetsThePedal() = runTest {
+        val r = hdRig()
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs + 3_000)))
+        settle()
+        var shot = r.store.snapshot(r.up)
+        assertEquals(HillDuelScreen.countdown, shot.screen)
+        assertTrue(abs((shot.countdown ?: 0.0) - 3.0) < 0.001)
+        assertEquals(180, shot.remainingSeconds)
+        assertTrue(r.store.acceptsPedals, "3-2-1 동안 밟아 둘 수 있다")
+        r.store.pedal(gas = true, down = true)
+        val game = assertNotNull(r.store.game)
+        assertTrue(r.store.gasHeld && game.gasHeld, "출발 전 누름은 페달 값을 바꾼다")
+        r.advance(2.5)
+        r.store.catchUpEngine(r.up)
+        r.store.tick()
+        assertEquals(0, game.tick, "출발 전에는 엔진이 구르지 않는다")
+        assertEquals(HillGame.Phase.Ready, game.phase, "출발 전 누름이 엔진을 출발시켰다")
+        assertEquals(0L, r.store.fedUnits)
+        r.advance(0.5 + 2.0)
+        r.store.catchUpEngine(r.up)
+        assertEquals(240, game.tick, "출발 뒤 2초 = 240걸음")
+        assertTrue(game.phase != HillGame.Phase.Ready)
+        assertTrue(game.score > 0, "카운트다운에 밟은 가속을 첫 걸음부터 들었다")
+        shot = r.store.snapshot(r.up)
+        assertEquals(HillDuelScreen.playing, shot.screen)
+        assertEquals(178, shot.remainingSeconds)
+        r.store.catchUpEngine(r.up)
+        assertEquals(240, game.tick, "같은 시각에 몇 번을 불러도 더 가지 않는다")
+
+        // ★ 기준선: 페달을 안 밟은 같은 판은 같은 2초 뒤에도 0 m(밟은 쪽과 갈린다).
+        val idle = hdRig()
+        idle.store.applyState(hdDecodeState(hdState(nowMs = idle.wallMs, startMs = idle.wallMs + 3_000)))
+        idle.advance(5.0)
+        idle.store.catchUpEngine(idle.up)
+        assertEquals(240, idle.store.game?.tick)
+        assertEquals(0, idle.store.game?.score)
+    }
+
+    /** 시작 시각을 아직 모르는 판(상대 준비 전)은 페달이 듣지 않는다 — 기다리는 동안 눌린 손가락이 엔진에 실리지 않게. */
+    @Test
+    fun rule10_pedalsDoNotListenBeforeTheStartIsKnown() = runTest {
+        val r = hdRig()
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = null, opReady = false)))
+        assertEquals(HillDuelScreen.waiting, r.store.snapshot(r.up).screen)
+        assertFalse(r.store.acceptsPedals)
+        r.store.pedal(gas = true, down = true)
+        assertFalse(r.store.gasHeld, "시작 시각 전 누름이 들어갔다")
+        // ★ 기준선: 시작 시각이 서면 같은 누름이 들어간다.
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs + 3_000, meSeq = 2)))
+        r.store.pedal(gas = true, down = true)
+        assertTrue(r.store.gasHeld)
+    }
+
+    // MARK: 규칙 3 — 방송이 붙어 있을 때만 3초 박자
+
+    /** 없으면: 방송이 없는데도 3초마다만 보내 상대 진행 막대가 3초씩 멈춘다 · 또는 거리가 안 늘면 보고를 멈춰 15초 침묵 패가 된다. */
+    @Test
+    fun rule3_reportCadenceIsThreeSecondsOnlyWhileTheBroadcastIsAlive() = runTest {
+        val r = hdRig()
+        val start = r.wallMs - 1_000
+        r.server.respondWith("hill_duel_report") { body, _ ->
+            StubReply.Json(hdAction(hdState(nowMs = r.wallMs, startMs = start, meSeq = body.hdLong("p_seq") ?: 0)))
+        }
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = start)))
+        settle()
+        var ghostSeq = 0
+        fun run(seconds: Double, ghost: Boolean = false) {
+            var t = 0.0
+            while (t < seconds - 0.0001) {
+                if (ghost && Math.round(t * 10) % 2 == 0L) {
+                    ghostSeq += 1
+                    r.store.receiveFrameEvent(
+                        HillDuelFrameChannelEvent.Frame(
+                            HillDuelFrame(ghostSeq, ghostSeq * 24, ghostSeq * 10L, 0, 0, ghostSeq / 10, HillGame.DuelStatus.running),
+                        ),
+                    )
+                }
+                r.store.tick()
+                settle()
+                r.advance(0.1)
+                t += 0.1
+            }
+        }
+        val before = r.server.count("hill_duel_report")
+        run(6.0)
+        val plain = r.server.count("hill_duel_report") - before
+        assertTrue(plain in 5..7, "방송 없으면 1초마다 — 6초에 ${plain}번")
+        r.store.receiveFrameEvent(HillDuelFrameChannelEvent.Transport(com.yehsung.aingcheck.core.net.realtime.RealtimeTransportEvent.Joined))
+        run(3.0)
+        val joinedNoFrames = r.server.count("hill_duel_report") - before - plain
+        assertTrue(joinedNoFrames in 2..4, "붙었지만 상대 프레임이 없으면 1초마다 — 3초에 ${joinedNoFrames}번")
+        run(9.0, ghost = true)
+        val healthy = r.server.count("hill_duel_report") - before - plain - joinedNoFrames
+        assertTrue(healthy in 2..4, "방송이 살아 있으면 3초마다 — 9초에 ${healthy}번")
+        assertTrue(r.store.broadcastHealthy(r.up))
+        // ★ 대조: 채널은 붙은 채 상대 프레임만 1초 넘게 끊겼다 — 다시 1초마다.
+        run(6.0)
+        val broken = r.server.count("hill_duel_report") - before - plain - joinedNoFrames - healthy
+        assertTrue(r.store.framesJoined && !r.store.broadcastHealthy(r.up))
+        assertTrue(broken in 5..7, "프레임이 1초 넘게 끊기면 1초마다 — 6초에 ${broken}번")
+        val seqs = r.server.bodies("hill_duel_report").mapNotNull { it.hdLong("p_seq") }
+        assertEquals(seqs.sorted(), seqs, "seq 는 늘기만")
+        assertEquals(seqs.size, seqs.toSet().size)
+        assertEquals(0, r.store.game?.score, "페달을 안 밟았다 — 거리 0 인데도 보냈다")
+    }
+
+    // MARK: 규칙 1 — 끝난 뒤에는 finished 가 될 때까지 1~2초마다 state
+
+    /** 서버 장부 — 보고가 남긴 마지막 값(맥 HDSBook). */
+    private class Book(val goalM: Int) {
+        var seq = 0L
+        var dist = 0
+        var out = false
+        var goal = false
+        fun note(seq: Long, dist: Int, out: Boolean) {
+            if (this.out || goal) return
+            this.seq = max(this.seq, seq)
+            this.dist = max(this.dist, min(dist, goalM))
+            this.out = out
+            goal = this.dist >= goalM
+        }
+    }
+
+    private class EndRun(
+        val rig: HdRig,
+        val endedAt: Double?,
+        val finishedAt: Double?,
+        val reportsHalfSecondAfterEnd: Int?,
+        val endDist: Int?,
+        val statesAtFinish: Int?,
+    )
+
+    /** [kind] goal(25 m 결승) · fuel(가만히 — 30초에 커피 끝) · time(6초 판). state 는 [closeAt] 번째(0부터)부터 finished. */
+    private fun TestScope.runToEnd(kind: String, closeAt: Int): EndRun {
+        val r = hdRig()
+        val goalM = if (kind == "goal") 25 else 1_000
+        val limitS = if (kind == "time") 6 else 180
+        val start = r.wallMs
+        val book = Book(goalM)
+        fun reply(closed: Boolean): StubReply = StubReply.Json(
+            hdAction(
+                hdState(
+                    status = if (closed) "finished" else "active", nowMs = r.wallMs, startMs = start, meSeq = book.seq, meDist = book.dist,
+                    meGoalMs = if (book.goal) start + 1 else null, meOutMs = if (book.out) start + 1 else null,
+                    result = if (closed) "challenger_win" else null, winner = if (closed) HD_ME else null,
+                    reason = if (closed) kind else null, finalMe = if (closed) book.dist else null, finalOp = if (closed) 0 else null,
+                    goalM = goalM, limitS = limitS,
+                ),
+            ),
+        )
+        r.server.respondWith("hill_duel_report") { body, _ ->
+            book.note(body.hdLong("p_seq") ?: 0, (body.hdLong("p_dist_m") ?: 0).toInt(), body.hdBool("p_out") ?: false)
+            reply(closed = false)
+        }
+        r.server.respondWith("hill_duel_state") { _, index -> reply(closed = index >= closeAt) }
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = start, startMs = start, goalM = goalM, limitS = limitS)))
+        if (kind != "fuel") r.store.pedal(gas = true, down = true)
+        var endedAt: Double? = null
+        var finishedAt: Double? = null
+        var reportsAfter: Int? = null
+        var endDist: Int? = null
+        var statesAtFinish: Int? = null
+        var t = 0.0
+        while (t < 40 && (finishedAt == null || t < finishedAt + 3) && (closeAt < Int.MAX_VALUE || endedAt == null || t < endedAt + 3)) {
+            r.store.tick()
+            settle()
+            if (endedAt == null && r.store.game?.endReason != null) {
+                endedAt = t
+                endDist = r.store.game?.score
+            }
+            val e = endedAt
+            if (e != null && reportsAfter == null && t >= e + 0.5) reportsAfter = r.server.count("hill_duel_report")
+            if (finishedAt == null && r.store.match?.isFinished == true) {
+                finishedAt = t
+                statesAtFinish = r.server.count("hill_duel_state")
+            }
+            r.advance(0.05)
+            t += 0.05
+        }
+        return EndRun(r, endedAt, finishedAt, reportsAfter, endDist, statesAtFinish)
+    }
+
+    /**
+     * 없으면(계약 §6-5): 상대 보고와 같은 순간에 낸 결승 · 끝 보고는 서버가 판을 못 닫고 active 로 돌려준다 — 초인종만 기다리면 결과가 백스톱(약 1분)까지
+     * 늦는다. 거꾸로 닫힌 뒤에도 계속 물으면 서버를 두드린다.
+     */
+    @Test
+    fun rule1_afterGoalOrTimeUpAskStateEverySecondUntilFinishedThenStop() = runTest {
+        for (kind in listOf("goal", "time")) {
+            val closeAt = 4
+            val run = runToEnd(kind, closeAt)
+            val r = run.rig
+            val ended = assertNotNull(run.endedAt, "$kind: 엔진이 끝나지 않았다")
+            val finished = assertNotNull(run.finishedAt, "$kind: 판이 끝나지 않았다 — active 를 받고 묻기를 멈췄다")
+            assertEquals(if (kind == "goal") HillGame.EndReason.goal else HillGame.EndReason.timeUp, r.store.game?.endReason)
+            assertEquals(HillDuelOutcome.win, r.store.match?.outcome)
+            assertEquals(if (kind == "goal") HillDuelEndReason.goal else HillDuelEndReason.time, r.store.match?.endReason)
+            assertEquals(closeAt + 1, r.server.count("hill_duel_state"), "$kind: 닫힌 뒤에도 물었거나 덜 물었다")
+            assertEquals(run.statesAtFinish, r.server.count("hill_duel_state"), "$kind: 닫힌 뒤 3초 동안 또 물었다")
+            // 1초마다: 넷은 active · 다섯째 finished → 끝에서 4초 남짓. 걸음마다(0.05초) 물었다면 0.3초 안에 닫혔다(기준선이 갈린다).
+            assertTrue(finished - ended in 3.5..8.5, "$kind: 끝 뒤 ${finished - ended}초에 닫혔다 — 1~2초마다가 아니다")
+            assertEquals(run.reportsHalfSecondAfterEnd, r.server.count("hill_duel_report"), "$kind: 끝 보고가 적힌 뒤에도 보고를 냈다")
+            assertFalse(r.store.gasHeld, "$kind: 끝나면 페달을 놓는다")
+        }
+    }
+
+    /** 연료 끝: p_out 으로 곧바로 알리고(침묵 패를 막는다) · 굳은 뒤에는 보고 대신 1초마다 state(3초에 2~4번). */
+    @Test
+    fun rule1_fuelOutReportsOnceWithPOutThenPollsState() = runTest {
+        val run = runToEnd("fuel", Int.MAX_VALUE)
+        val r = run.rig
+        val ended = assertNotNull(run.endedAt)
+        assertEquals(HillGame.EndReason.outOfCoffee, r.store.game?.endReason)
+        assertTrue(abs(ended - 30) < 0.2, "가만히 있으면 30초에 커피가 떨어진다 — $ended")
+        val reports = r.server.bodies("hill_duel_report")
+        assertEquals(true, reports.last().hdBool("p_out"))
+        assertEquals(1, reports.count { it.hdBool("p_out") == true }, "굳은 뒤에도 p_out 보고를 또 냈다")
+        val polls = r.server.count("hill_duel_state")
+        assertTrue(polls in 2..4, "굳은 뒤 3초에 state ${polls}번 — 1초마다 한 번이어야 한다")
+    }
+
+    // MARK: 규칙 2 — 3초 넘게 답이 없는 보고는 놓고 새로, 늦은 답은 번호표로 버린다
+
+    /** 없으면: 멎은 보고 하나가 그동안 모든 보고를 막아 15초 침묵 패 · 놓을 때 번호표를 안 바꾸면 늦게 온 옛 답이 지금 나가 있는 보고의 자리를 푼다. */
+    @Test
+    fun rule2_stalledReportIsAbandonedAfterThreeSecondsAndItsLateAnswerIsIgnored() = runTest {
+        val r = hdRig()
+        val start = r.wallMs - 10_000
+        r.server.respondWith("hill_duel_report") { body, index ->
+            val seq = body.hdLong("p_seq") ?: 0
+            // 첫 보고의 답만 상대 999 m 를 싣는다 — 버려지지 않으면 상대 막대가 튄다.
+            val reply = StubReply.Json(hdAction(hdState(nowMs = r.wallMs, startMs = start, meSeq = seq, opDist = if (index == 0) 999 else 100)))
+            when (index) {
+                0 -> StubReply.Delayed(8.0, reply)
+                2 -> StubReply.Delayed(12.0, reply)
+                else -> reply
+            }
+        }
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = start, meSeq = 5)))
+        settle()
+        assertEquals(1, r.server.count("hill_duel_report"))
+        assertTrue(r.store.reportInFlight)
+        r.advance(2.9)
+        r.store.tick()
+        settle()
+        assertEquals(1, r.server.count("hill_duel_report"), "★ 기준선: 3초 전엔 나가 있는 보고를 기다린다")
+        assertTrue(r.store.reportInFlight)
+        r.advance(0.2)
+        r.store.tick()
+        settle()
+        assertEquals(2, r.server.count("hill_duel_report"), "3초 넘게 멎은 보고를 놓고 새로 내야 한다")
+        assertFalse(r.store.reportInFlight)
+        assertEquals(7L, r.store.match?.mySeq)
+        assertEquals(100, r.store.match?.opponentServerDist)
+        assertFalse(r.store.connectionTrouble, "멎음 한 번은 연결 문제로 띄우지 않는다")
+        // 셋째 보고(12초 걸림)를 낸 채로 첫 보고의 늦은 답(8초)이 닿게 둔다.
+        r.advance(1.1)
+        r.store.tick()
+        settle()
+        assertEquals(3, r.server.count("hill_duel_report"))
+        advanceTimeBy(8_500)
+        runCurrent()
+        assertTrue(r.store.reportInFlight, "늦게 온 첫 보고의 답이 셋째 보고의 자리를 풀었다")
+        assertEquals(100, r.store.match?.opponentServerDist, "버린 답의 상대 거리가 들어왔다")
+        assertEquals(listOf(6L, 7L, 8L), r.server.bodies("hill_duel_report").mapNotNull { it.hdLong("p_seq") })
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertFalse(r.store.reportInFlight)
+        assertEquals(8L, r.store.match?.mySeq)
+    }
+
+    // MARK: 규칙 4 — frames null 이면 채널 닫기 · 다시 오면 열기
+
+    @Test
+    fun rule4_framesNullClosesTheChannelAndReturningFramesReopenIt() = runTest {
+        val r = hdRig()
+        val spy = HdSpyChannel()
+        r.store.makeFrameChannel = { spy }
+        val start = r.wallMs - 5_000
+        fun state(seq: Long, frames: Boolean) = hdDecodeState(hdState(nowMs = r.wallMs, startMs = start, meSeq = seq, frames = frames))
+        r.store.applyState(state(3, frames = true))
+        assertEquals(listOf("hill_duel:$HD_MATCH"), spy.connects)
+        r.store.receiveFrameEvent(HillDuelFrameChannelEvent.Transport(com.yehsung.aingcheck.core.net.realtime.RealtimeTransportEvent.Joined))
+        r.store.receiveFrameEvent(HillDuelFrameChannelEvent.Frame(HillDuelFrame(1, 600, 6_000, 0, 0, 61, HillGame.DuelStatus.running)))
+        assertTrue(r.store.broadcastHealthy(r.up))
+        r.store.applyState(state(4, frames = true))
+        assertEquals(0, spy.disconnects, "★ 기준선: 켜진 채 온 state 는 그대로 둔다")
+        assertTrue(r.store.framesJoined)
+        assertEquals(1, spy.connects.size)
+        r.store.applyState(state(5, frames = false))
+        assertEquals(1, spy.disconnects, "방송이 꺼졌는데 채널이 남았다")
+        assertNull(r.store.frameTopicOpen)
+        assertFalse(r.store.framesJoined)
+        assertFalse(r.store.broadcastHealthy(r.up), "방송이 닫혔으니 보고는 1초 박자로 돌아간다")
+        r.store.applyState(state(6, frames = true))
+        assertEquals(2, spy.connects.size, "방송이 다시 켜지면 다시 연다")
+    }
+
+    // MARK: 규칙 5 — 문이 닫혀 있으면 받은 신청 · 알림도 숨긴다
+
+    /** 없으면: 옛 앱(문 닫힘)이 수락할 수 없는 신청을 배지 · 카드 칩 · 방 칸 · 알림으로 띄운다. */
+    @Test
+    fun rule5_closedDoorHidesInvitesAndTheirAlertsUntilItOpens() = runTest {
+        val r = hdRig(build = 100)
+        var minBuild = 101L
+        r.server.respondWith("hill_duel_android_min_build") { _, _ -> StubReply.Json("$minBuild") }
+        r.server.respondWith("hill_duel_lobby") { _, _ -> StubReply.Json(hdLobby(incoming = 1, nowMs = r.wallMs)) }
+        val arrived = mutableListOf<String>()
+        r.store.onInviteArrived = { arrived += it.matchId ?: "" }
+        r.store.refreshDoor(force = true)
+        assertFalse(r.store.doorOpen, "min 101 > build 100 이면 닫힘")
+        r.store.loadLobby(users = true)
+        assertEquals(1, r.store.lobby?.me?.incoming?.size, "서버 사실은 든다")
+        assertTrue(r.store.visibleInvites.isEmpty(), "문이 닫혔는데 받은 신청이 보인다")
+        assertFalse(r.store.hasIncomingInvite)
+        assertEquals(emptyList(), arrived, "문이 닫혔는데 알림이 울렸다")
+        // 닫힌 문에선 신청 · 수락을 보내지 않는다.
+        r.store.challenge(HD_PEER)
+        r.store.respond("eeeeeeee-0000-4000-8000-000000000000", accept = true)
+        assertEquals(0, r.server.count("hill_duel_challenge"))
+        assertEquals(0, r.server.count("hill_duel_respond"))
+
+        // ★ 기준선: 같은 로비 · 문만 열리면(min 100 ≤ build 100) 보이고, 다음 로비에서 한 번 알린다.
+        minBuild = 100
+        r.store.refreshDoor(force = true)
+        assertTrue(r.store.doorOpen)
+        assertEquals(1, r.store.visibleInvites.size)
+        r.store.loadLobby(users = false)
+        assertEquals(1, arrived.size, "문이 열린 뒤 로비에서 한 번 알린다")
+        r.store.loadLobby(users = false)
+        assertEquals(1, arrived.size, "같은 신청은 한 번만")
+        // 문이 다시 닫히면(서버가 문을 올림) 같은 로비 값에서도 다시 숨는다.
+        minBuild = 101
+        r.store.refreshDoor(force = true)
+        assertFalse(r.store.doorOpen)
+        assertTrue(r.store.visibleInvites.isEmpty())
+
+        // build 를 모르면(머리글 없음) 닫힘.
+        val unknown = hdRig(build = null)
+        unknown.server.respondWith("hill_duel_android_min_build") { _, _ -> StubReply.Json("1") }
+        unknown.store.refreshDoor(force = true)
+        assertFalse(unknown.store.doorOpen, "build 를 모르는데 문이 열렸다")
+        // 서버에 함수가 없으면(PGRST202) 닫힘.
+        val missing = hdRig()
+        missing.server.respondWith("hill_duel_android_min_build") { _, _ -> StubReply.missingFunction("hill_duel_android_min_build") }
+        missing.store.doorOpen = true
+        missing.store.refreshDoor(force = true)
+        assertFalse(missing.store.doorOpen)
+    }
+
+    @Test
+    fun rule5_clientBuildIsReadFromTheAppHeader() {
+        assertEquals(142L, HillDuelStore.parseClientBuild("android/142"))
+        assertEquals(7L, HillDuelStore.parseClientBuild("android/7"))
+        assertNull(HillDuelStore.parseClientBuild(null))
+        assertNull(HillDuelStore.parseClientBuild("android"))
+        assertNull(HillDuelStore.parseClientBuild("android/x"))
+    }
+
+    // MARK: 규칙 6 — 판 상태 묻기는 한 번에 하나
+
+    /** 없으면: 망이 멎으면 1초마다 조회가 쌓여 수십 개가 한꺼번에 돌아온다. */
+    @Test
+    fun rule6_onlyOneStateQueryInFlightAndALateAnswerDoesNotFreeTheNewOne() = runTest {
+        val r = hdRig()
+        r.server.respondWith("hill_duel_state") { _, _ ->
+            StubReply.Delayed(8.0, StubReply.Json(hdAction(hdState(nowMs = r.wallMs, startMs = null, opReady = false))))
+        }
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = null, opReady = false)))
+        settle()
+        assertEquals(1, r.server.count("hill_duel_state"), "상대 준비를 기다리는 동안 state 를 묻는다")
+        for (step in 1..2) {
+            r.advance(1.0)
+            advanceTimeBy(1_000)
+            r.store.tick()
+            runCurrent()
+            assertEquals(1, r.server.count("hill_duel_state"), "${step}초: 앞 조회가 나가 있는데 또 물었다")
+        }
+        r.advance(1.1)
+        advanceTimeBy(1_100)
+        r.store.tick()
+        runCurrent()
+        assertEquals(2, r.server.count("hill_duel_state"), "3초 넘게 멎은 조회는 놓고 새로 묻는다")
+        // 첫 조회의 늦은 답(가상 8초)이 둘째 조회(가상 3.1초에 나감 · 11.1초에 옴)의 자리를 풀지 않는다.
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertNotNull(r.store.statePollSentUptime, "늦게 온 옛 답이 지금 나가 있는 조회의 자리를 풀었다")
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertNull(r.store.statePollSentUptime)
+
+        // ★ 기준선: 답이 곧바로 오면 같은 걸음에서 1초마다 묻는다(3초에 4번).
+        val quick = hdRig()
+        quick.server.respondWith("hill_duel_state") { _, _ ->
+            StubReply.Json(hdAction(hdState(nowMs = quick.wallMs, startMs = null, opReady = false)))
+        }
+        quick.store.isWindowVisible = true
+        quick.store.applyState(hdDecodeState(hdState(nowMs = quick.wallMs, startMs = null, opReady = false)))
+        settle()
+        repeat(3) {
+            quick.advance(1.0)
+            quick.store.tick()
+            settle()
+        }
+        assertEquals(4, quick.server.count("hill_duel_state"))
+    }
+
+    // MARK: 규칙 7 — 새 판 시작 때 앞 판 페달 내림
+
+    @Test
+    fun rule7_aNewMatchReleasesThePreviousMatchPedals() = runTest {
+        val r = hdRig()
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs + 3_000)))
+        r.store.pedal(gas = true, down = true)
+        r.store.pedal(gas = false, down = true)
+        val first = assertNotNull(r.store.game)
+        assertTrue(r.store.gasHeld && r.store.brakeHeld && first.gasHeld)
+        // ★ 기준선: 같은 판의 새 state 는 페달을 그대로 둔다.
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs + 3_000, meSeq = 2)))
+        assertTrue(r.store.gasHeld && first.gasHeld)
+        // 다른 판(새 id)이 서면 — 앞 판에서 누르던 손가락이 새 판 출발에 실리지 않는다.
+        val other = "dddddddd-0000-4000-8000-0000000000d2"
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs + 3_000, matchID = other)))
+        assertEquals(other, r.store.match?.id)
+        val second = assertNotNull(r.store.game)
+        assertNotSame(first, second, "새 판은 새 엔진")
+        assertFalse(r.store.gasHeld || r.store.brakeHeld, "앞 판 페달이 새 판에 남았다")
+        assertFalse(second.gasHeld, "새 엔진이 앞 판 가속을 물려받았다")
+        r.advance(4.0)
+        r.store.catchUpEngine(r.up)
+        assertEquals(0, second.score, "누르지 않은 새 판이 저절로 달렸다")
+    }
+
+    // MARK: 규칙 8 — 로그인 토큰이 바뀌면 방송 채널 토큰도
+
+    @Test
+    fun rule8_aRefreshedLoginTokenIsPushedToTheOpenFrameChannelOnce() = runTest {
+        val r = hdRig()
+        val spy = HdSpyChannel()
+        r.store.makeFrameChannel = { spy }
+        r.server.respondWith("hill_duel_report") { body, _ ->
+            StubReply.Json(hdAction(hdState(nowMs = r.wallMs, startMs = r.wallMs - 1_000, meSeq = body.hdLong("p_seq") ?: 0, frames = true)))
+        }
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs - 1_000, frames = true)))
+        settle()
+        assertEquals(listOf("access-token"), spy.connectTokens)
+        r.store.receiveFrameEvent(HillDuelFrameChannelEvent.Transport(com.yehsung.aingcheck.core.net.realtime.RealtimeTransportEvent.Joined))
+        r.advance(0.25)
+        r.store.tick()
+        settle()
+        assertTrue(spy.sent >= 1, "붙은 채널로 프레임을 보낸다")
+        assertEquals(emptyList(), spy.pushedTokens, "★ 기준선: 토큰이 그대로면 밀지 않는다")
+        r.host.session = SupabaseSession("access-token-2", null, HD_ME)
+        r.advance(0.25)
+        r.store.tick()
+        settle()
+        assertEquals(listOf("access-token-2"), spy.pushedTokens, "바뀐 토큰을 열린 채널에 밀어야 한다")
+        assertEquals("access-token-2", r.store.frameAccessToken)
+        r.advance(0.25)
+        r.store.tick()
+        settle()
+        assertEquals(1, spy.pushedTokens.size, "같은 토큰을 또 밀었다")
+    }
+
+    // MARK: 규칙 9 — 유령(스토어 몫: 순서 늦은 프레임 버림 · 1초 흐림)
+
+    @Test
+    fun rule9_ghostDropsLateFramesAndGoesStaleAfterOneSecond() = runTest {
+        val r = hdRig()
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs - 5_000)))
+        fun frame(seq: Int, tick: Int, d: Int) = HillDuelFrameChannelEvent.Frame(HillDuelFrame(seq, tick, tick * 10L, 0, 0, d, HillGame.DuelStatus.running))
+        r.store.receiveFrameEvent(frame(3, 600, 50))
+        r.store.receiveFrameEvent(frame(2, 576, 48))
+        assertEquals(3, r.store.ghost.latest?.seq, "순서 늦은 장이 들어왔다")
+        assertEquals(1, r.store.ghost.samples.size)
+        r.store.receiveFrameEvent(frame(4, 590, 49))
+        assertEquals(3, r.store.ghost.latest?.seq, "걸음이 거꾸로인 장이 들어왔다")
+        r.store.receiveFrameEvent(frame(5, 624, 52))
+        assertEquals(52, r.store.snapshot(r.up).opponentDistance, "들어간 프레임은 상대 거리를 앞당긴다")
+        r.advance(0.9)
+        assertFalse(r.store.snapshot(r.up).ghostStale, "★ 기준선: 1초 안이면 흐리지 않다")
+        r.advance(0.2)
+        val shot = r.store.snapshot(r.up)
+        assertTrue(shot.hasGhost && shot.ghostStale, "1초 넘게 안 오면 흐리게")
+        r.store.receiveFrameEvent(frame(6, 648, 54))
+        assertFalse(r.store.snapshot(r.up).ghostStale, "다시 오면 풀린다")
+        // 끝난 판에는 넣지 않는다(표시 전용 — 결과 카드 뒤 유령이 움직이지 않게).
+        r.store.applyState(
+            hdDecodeState(hdState(status = "finished", nowMs = r.wallMs, startMs = r.wallMs - 5_000, meSeq = 9, result = "draw", reason = "time", finalMe = 0, finalOp = 54)),
+        )
+        r.store.receiveFrameEvent(frame(7, 672, 56))
+        assertEquals(6, r.store.ghost.latest?.seq)
+    }
+
+    // MARK: 안드로이드 생명주기 — ON_PAUSE · ON_STOP · 돌아옴
+
+    /** 없으면: ON_PAUSE 에 눌린 가속이 굳어 뒤에서 차가 혼자 달린다 · 앱을 쓸어 올려 죽이면 서버가 마지막 거리를 모른다. */
+    @Test
+    fun lifecycle_pauseReleasesPedalsAndFlushesAReportNow() = runTest {
+        val r = hdRig()
+        val start = r.wallMs - 1_000
+        r.server.respondWith("hill_duel_report") { body, _ ->
+            StubReply.Json(hdAction(hdState(nowMs = r.wallMs, startMs = start, meSeq = body.hdLong("p_seq") ?: 0)))
+        }
+        r.server.respondWith("hill_duel_state") { _, _ -> StubReply.Json(hdAction(hdState(nowMs = r.wallMs, startMs = start, meSeq = 1))) }
+        r.server.respondWith("hill_duel_lobby") { _, _ -> StubReply.Json(hdLobby(nowMs = r.wallMs)) }
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = start)))
+        settle()
+        r.store.pedal(gas = true, down = true)
+        val game = assertNotNull(r.store.game)
+        assertTrue(game.gasHeld)
+        r.advance(0.3)
+        val before = r.server.count("hill_duel_report")
+        r.store.sceneWillResignActive()
+        settle()
+        assertFalse(r.store.gasHeld || game.gasHeld, "ON_PAUSE 뒤에도 가속이 눌려 있다")
+        assertEquals(before + 1, r.server.count("hill_duel_report"), "ON_PAUSE 에 곧바로 한 번 보고해야 한다(박자 1초를 기다리지 않는다)")
+        // ON_STOP: 가림 + 곧바로 보고.
+        r.advance(0.3)
+        r.store.appDidEnterBackground()
+        settle()
+        assertTrue(r.store.isWindowOccluded)
+        assertEquals(before + 2, r.server.count("hill_duel_report"))
+        // 돌아옴: 가림을 풀고 상태를 다시 읽는다.
+        val states = r.server.count("hill_duel_state")
+        r.store.appDidBecomeActive(screenVisible = true)
+        settle()
+        assertFalse(r.store.isWindowOccluded)
+        assertTrue(r.server.count("hill_duel_state") > states, "돌아오면 판 상태를 다시 읽는다")
+
+        // ★ 기준선: 3-2-1 중의 ON_PAUSE 는 페달만 놓고 보고하지 않는다(출발 전 거리는 없다).
+        val countdown = hdRig()
+        countdown.store.applyState(hdDecodeState(hdState(nowMs = countdown.wallMs, startMs = countdown.wallMs + 3_000)))
+        countdown.store.pedal(gas = true, down = true)
+        countdown.store.sceneWillResignActive()
+        settle()
+        assertFalse(countdown.store.gasHeld)
+        assertEquals(0, countdown.server.count("hill_duel_report"))
+    }
+
+    /** 화면 숨김 · 닫힘도 페달을 놓는다 — 닫기는 기권이 아니다(진행 판은 남는다). */
+    @Test
+    fun windowCloseReleasesPedalsButKeepsTheMatch() = runTest {
+        val r = hdRig()
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs + 3_000)))
+        r.store.pedal(gas = true, down = true)
+        r.store.windowDidClose()
+        assertFalse(r.store.gasHeld)
+        assertNotNull(r.store.match, "닫기가 판을 접었다")
+        assertEquals(0, r.server.count("hill_duel_resign"))
+    }
+
+    /** 무효 판: no_show 는 루비 0 · void 는 끝 알림 없음(기준선: 결승 판은 알림 한 번). */
+    @Test
+    fun voidMatchesMoveNoRubyAndSkipTheFinishHook() = runTest {
+        for ((reason, expectHook) in listOf("no_show" to 1, "void" to 0, "goal" to 1)) {
+            val r = hdRig()
+            var hooks = 0
+            r.store.onMatchFinished = { hooks += 1 }
+            r.store.applyState(
+                hdDecodeState(
+                    hdState(
+                        status = "finished", nowMs = r.wallMs, startMs = r.wallMs - 10_000, result = if (reason == "goal") "challenger_win" else "draw",
+                        winner = if (reason == "goal") HD_ME else null, reason = reason, finalMe = 10, finalOp = 0,
+                    ),
+                ),
+            )
+            assertEquals(expectHook, hooks, reason)
+            assertEquals(if (reason == "goal") 3L else 0L, r.store.match?.rubyDelta, reason)
+        }
+    }
+}

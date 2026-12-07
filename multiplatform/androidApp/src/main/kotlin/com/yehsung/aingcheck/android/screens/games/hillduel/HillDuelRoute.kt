@@ -1,0 +1,81 @@
+// 원본: Sources/check/CheckHillDuelWindow.swift @ bb540cd4(feat/hill-drive-1206 — 맥 1:1 언덕 창) · 안드로이드 1:1 길건너 껍데기 `CrossyDuelRoute` — Android
+//
+// 1:1 언덕 드라이브 화면의 Android 껍데기(본문은 ui/games/hillduel GamesHillDuelScreen). 셸이 Dest.HillDuel 자리에 둔다.
+// 떼어 내기 깃발(`AppConfig.hillDuelEnabled`)이 꺼진 조립은 `games.hillDuel` 이 null — 닿아도 곧바로 물러난다. 서버 문이 닫혀 있어도(규칙 5) 물러난다.
+// 이 껍데기만 아는 것 — **장면 수명**(Activity, 프로세스 수명보다 700ms 빠르다):
+//  · ON_PAUSE · 창 초점 잃음(알림 창 · 전원 메뉴) → 누르던 페달을 놓고 지금 거리를 곧바로 한 번 보고(코어 sceneWillResignActive).
+//  · ON_STOP → 가림 + 곧바로 보고(코어 appDidEnterBackground — 판은 멈추지 않는다: 서버 시계가 흐르고 15초 침묵이면 패).
+//  · 다시 ON_START → 가림을 풀고 판 · 로비를 다시 읽는다(코어 appDidBecomeActive). 처음 붙을 때 다시 쏘는 ON_START 는 건너뛴다(화면 수명 효과가 이미 읽는다).
+package com.yehsung.aingcheck.android.screens.games.hillduel
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yehsung.aingcheck.android.screens.games.minigame.rememberDisplayRefreshHz
+import com.yehsung.aingcheck.core.stores.games.GamesStore
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
+import com.yehsung.aingcheck.ui.games.hillduel.GamesHillDuelScreen
+import com.yehsung.aingcheck.ui.games.minigame.rememberMiniGameArt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+
+@Composable
+fun HillDuelRoute(
+    store: GamesStore,
+    myUserID: String?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hill = store.hillDuel
+    if (hill == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    HillDuelSceneLifecycle(store, hill)
+    GamesHillDuelScreen(
+        store = store,
+        duel = hill,
+        myUserID = myUserID,
+        refreshHz = rememberDisplayRefreshHz(),
+        art = rememberMiniGameArt(),
+        modifier = modifier,
+        onBack = onBack,
+    )
+}
+
+/** Activity 수명 → 코어 세 자리. 관찰자가 스토어를 바로 부른다(값으로 넘겨 다음 합성을 기다리면 멈춘 Activity 에는 그 프레임이 안 온다). */
+@Composable
+private fun HillDuelSceneLifecycle(store: GamesStore, hill: HillDuelStore) {
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, hill) {
+        var wentBack = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> hill.sceneWillResignActive()
+                Lifecycle.Event.ON_STOP -> {
+                    wentBack = true
+                    hill.appDidEnterBackground()
+                }
+                Lifecycle.Event.ON_START -> if (wentBack) {
+                    wentBack = false
+                    hill.appDidBecomeActive(screenVisible = store.isHillDuelScreenVisible)
+                }
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val window = LocalWindowInfo.current
+    LaunchedEffect(window, hill) {
+        snapshotFlow { window.isWindowFocused }.drop(1).distinctUntilChanged().collect { focused ->
+            if (!focused) hill.sceneWillResignActive()
+        }
+    }
+}

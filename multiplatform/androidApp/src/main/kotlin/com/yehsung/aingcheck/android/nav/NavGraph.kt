@@ -334,6 +334,7 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.CrossyDuel> { CrossyDuelPlaceholder() }
         shellScreen<Dest.Alkkagi> { AlkkagiPlaceholder() }
         shellScreen<Dest.Mahjong> { MahjongPlaceholder() }
+        shellScreen<Dest.HillDuel> { com.yehsung.aingcheck.android.screens.games.HillDuelPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
 
@@ -455,6 +456,13 @@ private fun NavGraphBuilder.gamesGraph(
     }
     shellScreen<Dest.CrossyDuel> {
         CrossyDuelRoute(
+            store = p.games,
+            myUserID = p.session.userID,
+            onBack = { nav.popBackStack() },
+        )
+    }
+    shellScreen<Dest.HillDuel> {
+        com.yehsung.aingcheck.android.screens.games.hillduel.HillDuelRoute(
             store = p.games,
             myUserID = p.session.userID,
             onBack = { nav.popBackStack() },

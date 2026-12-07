@@ -1,0 +1,157 @@
+// 원본: Sources/CheckCore/HillDuelNoticeText.swift @ bb540cd4(feat/hill-drive-1206) — Android
+//
+// 아잉 언덕 드라이브 1:1 사용자 문구 — **한 곳**(화면 · 카드 칩 · 배지 · 알림이 모두 여기서 읽는다). 맥과 같은 글자다.
+// 다른 것은 조작 줄 하나 — 맥은 키(→ · D / ← · A), 폰은 아래 페달 둘이다(안드로이드 혼자 판 `GamesMiniGameText` 와 같은 말).
+// 규칙 글은 설계서 §9 · 대표 결정 #d_BUsrA9tavC4Q(추천대로): 같은 길 동시 출발 · 1,000 m 먼저 또는 3분 뒤 더 멀리 ·
+// 넘어지면 3초 쉬고 조금 뒤에서 다시 · 커피가 떨어지면 내 판은 거기서 끝.
+package com.yehsung.aingcheck.core.stores.hillduel
+
+import com.yehsung.aingcheck.core.rules.format.TokenNumberFormatter
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.stores.games.DuelGroupText
+import com.yehsung.aingcheck.core.wire.games.HillDuelEndReason
+import com.yehsung.aingcheck.core.wire.games.HillDuelRPCStatus
+
+object HillDuelNoticeText {
+    const val title = "1:1 언덕 드라이브"
+    const val gameName = "아잉 언덕 드라이브"
+    const val tagline = "같은 길 동시 출발 · 1,000 m에 먼저 닿으면 이겨요"
+    const val someone = "사용자"
+    const val oneOnOne = "1:1"
+
+    // 로비
+    const val peopleHeading = "신청할 사람"
+    const val noPeople = "지금 신청할 수 있는 사람이 없어요"
+    const val incomingHeading = "받은 신청"
+    const val outgoingHeading = "보낸 신청"
+    const val rankingHeading = "순위"
+    const val rankingEmpty = "아직 순위가 없어요"
+    const val rankingRule = "승점 = 이긴 판 − 진 판"
+    const val howToHeading = "이기는 법"
+    const val howTo = "같은 길을 동시에 출발해요. 1,000 m에 먼저 닿거나, 3분이 지났을 때 더 멀리 간 사람이 이겨요. 상대 차는 반투명 유령으로 보여요."
+    const val stakeHeading = "판돈"
+    const val noStake = "판돈 없이"
+    fun stake(ruby: Long): String = if (ruby == 0L) noStake else "${ruby}루비"
+    const val challenge = "신청"
+    const val accept = "수락"
+    const val decline = "거절"
+    const val cancel = "취소"
+    const val working = "근무 중"
+    const val inMatch = "대결 중"
+    const val focused = "집중 모드"
+    const val outdated = "앱 업데이트 필요"
+    fun waitingFor(name: String): String = "${name}님의 대답을 기다려요"
+    fun expiresIn(seconds: Int): String = "${maxOf(0, seconds)}초 남음"
+    fun record(wins: Long, losses: Long, draws: Long): String = "${wins}승 ${losses}패 ${draws}무"
+    const val stakeNote = "이기면 건 만큼 더 받고, 비기면 돌려받아요"
+
+    /** 폰 로비 · 순위가 처음 불러오는 동안(맥은 빈 칸). */
+    const val loading = "불러오는 중…"
+    const val cardOpenHint = "1:1 언덕 드라이브 로비를 열어요"
+
+    // 판
+    fun stakeChip(stake: Long): String = if (stake == 0L) noStake else "판돈 $stake · 이기면 +$stake"
+    const val me = "나"
+    const val opponentHeading = "상대"
+    const val resign = "기권"
+    const val backToLobby = "로비로"
+    const val waitingReady = "상대를 기다려요"
+    const val getReady = "곧 출발해요"
+    const val go = "출발!"
+    const val judging = "판정 중…"
+    const val connectionTrouble = "연결 확인 중"
+    const val crashPause = "3초 쉬고 조금 뒤에서 다시 출발해요"
+    fun respawnIn(seconds: Int): String = "${maxOf(1, seconds)}초 뒤 다시 출발"
+    const val outOfCoffee = "커피가 떨어졌어요 · 내 판은 여기까지"
+    const val finishedLine = "결승! 상대를 기다려요"
+    const val timeUpLine = "3분 끝! 판정을 기다려요"
+    fun meters(m: Int): String = "${TokenNumberFormatter.grouped(m.toLong())} m"
+    fun remaining(seconds: Int): String {
+        val s = maxOf(0, seconds)
+        return "남은 시간 ${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    }
+    fun gap(meters: Int): String = if (meters == 0) "나란히" else if (meters > 0) "$meters m 앞" else "${-meters} m 뒤"
+    const val statRunning = "달리는 중"
+    const val statCrashed = "넘어짐 · 쉬는 중"
+    const val statOut = "커피 끝"
+    const val statGoal = "결승"
+
+    /** 상대 줄 — gap 은 '나 − 상대'(상대 쪽에서 읽으면 부호가 뒤집힌다). 달리는 중일 때만 간격을 붙인다. */
+    fun opponentStatus(status: HillGame.DuelStatus?, gap: Int?): String {
+        val head = when (status) {
+            HillGame.DuelStatus.respawning -> statCrashed
+            HillGame.DuelStatus.outOfCoffee -> statOut
+            HillGame.DuelStatus.finished -> statGoal
+            HillGame.DuelStatus.running, null -> statRunning
+        }
+        if (gap == null || !(status == HillGame.DuelStatus.running || status == null)) return head
+        return "$head · ${gap(-gap)}"
+    }
+
+    /** 끝난 판의 상대 줄 — 굳은 거리. */
+    fun opponentFinal(m: Int): String = "끝 · ${meters(m)}"
+    const val crashesHeading = "넘어진 횟수"
+    const val winRuleGoal = "1,000 m 먼저"
+    const val winRuleTimeHead = "3분이 지나면"
+    const val winRuleTimeTail = "더 멀리 간 사람"
+    const val winRuleTime = "3분이 지나면 더 멀리 간 사람"
+
+    /** 폰 조작 줄(아래 페달 둘 — 혼자 판과 같은 말). */
+    const val controlsLine = "아래 페달을 누르고 있기 · 오른쪽 가속 · 왼쪽 브레이크"
+    const val controlsNote = "넘어지면 3초 쉬고 조금 뒤에서 다시 출발"
+    const val pedalsBeforeStart = "출발 전에 눌러 두면 '출발!'과 함께 달려요"
+
+    // 결과
+    const val won = "이겼어요!"
+    const val lost = "졌어요"
+    const val drew = "비겼어요"
+    fun reasonText(reason: HillDuelEndReason, won: Boolean?): String = when (reason) {
+        HillDuelEndReason.goal -> if (won == false) "상대가 먼저 결승에 닿았어요" else if (won == null) "둘이 같이 결승에 닿았어요" else "먼저 결승에 닿았어요"
+        HillDuelEndReason.time -> if (won == null) "3분이 끝났어요 · 같은 거리" else "3분이 끝났어요 · 더 멀리 간 쪽이 이겨요"
+        HillDuelEndReason.fuel -> if (won == null) "둘 다 커피가 떨어졌어요 · 같은 거리" else "둘 다 커피가 떨어져 더 멀리 간 쪽이 이겨요"
+        HillDuelEndReason.resign -> if (won == true) "상대가 기권했어요" else "기권했어요"
+        HillDuelEndReason.disconnect -> if (won == true) "상대 연결이 끊겼어요" else "연결이 오래 끊겨 판이 끝났어요"
+        HillDuelEndReason.abandoned -> "상대가 떠났어요"
+        HillDuelEndReason.noShow -> "제때 준비하지 않아 판이 서지 않았어요(루비는 돌려받아요)"
+        HillDuelEndReason.void -> "판이 무효가 됐어요(루비는 돌려받아요)"
+        HillDuelEndReason.unknown -> ""
+    }
+    fun rubyDelta(delta: Long): String = if (delta > 0) "+${delta}루비" else if (delta < 0) "${delta}루비" else ""
+
+    // 판 밖(게임 탭 카드 칩 · 배지 · 알림)
+    fun inviteTitle(name: String?): String = "${displayName(name)}님이 언덕 드라이브 1:1을 신청했어요"
+    fun inviteSubtitle(stake: Long): String = "$oneOnOne · ${if (stake == 0L) noStake else "판돈 ${stake}루비"}"
+    fun displayName(name: String?): String {
+        val trimmed = (name ?: "").trim()
+        return trimmed.ifEmpty { someone }
+    }
+    fun matchStarted(name: String): String = "${name}님과 언덕 드라이브가 시작돼요"
+    const val cardSubtitle = "같은 길 유령 경주 · 1,000 m 또는 3분"
+
+    // 상태값
+    const val checkConnection = "연결을 확인해 주세요"
+    const val updateRequired = "이 앱으로는 아직 1:1 언덕 드라이브를 할 수 없어요"
+    const val versionMismatch = "길 판이 달라요 · 앱을 업데이트해 주세요"
+    const val otherDevice = "다른 기기에서 이 판을 하고 있어요"
+
+    fun status(status: HillDuelRPCStatus): String? = when (status) {
+        HillDuelRPCStatus.ok, HillDuelRPCStatus.stale, HillDuelRPCStatus.unknown -> null
+        HillDuelRPCStatus.notSignedIn -> "로그인이 필요해요"
+        HillDuelRPCStatus.suspended -> DuelGroupText.suspended
+        HillDuelRPCStatus.unsupportedClient -> updateRequired
+        HillDuelRPCStatus.versionMismatch -> versionMismatch
+        HillDuelRPCStatus.invalid -> "신청할 수 없는 상대예요"
+        HillDuelRPCStatus.blackout -> "지금은 신청을 보낼 수 없는 시간이에요"
+        HillDuelRPCStatus.targetFocused -> "상대가 집중 모드예요"
+        HillDuelRPCStatus.targetOutdated -> "상대 앱이 아직 1:1 언덕 드라이브를 몰라요"
+        HillDuelRPCStatus.busy -> "지금 다른 대결 중이에요"
+        HillDuelRPCStatus.targetBusy -> "상대가 다른 대결 중이에요"
+        HillDuelRPCStatus.alreadyPending -> "이미 보낸 신청이 있어요"
+        HillDuelRPCStatus.insufficient -> "루비가 모자라요"
+        HillDuelRPCStatus.notFound -> "없는 신청이에요"
+        HillDuelRPCStatus.notPending -> "이미 끝난 신청이에요"
+        HillDuelRPCStatus.expired -> "신청이 만료됐어요"
+        HillDuelRPCStatus.notActive -> "이미 끝난 판이에요"
+        HillDuelRPCStatus.otherDevice -> otherDevice
+    }
+}

@@ -1,0 +1,820 @@
+// 원본: Sources/check/HillDuelPanel.swift @ bb540cd4(feat/hill-drive-1206 — 맥 1:1 언덕 드라이브 판 화면) — Android
+//       짝: 안드로이드 1:1 길건너 화면 `GamesCrossyDuelScreen`(로비 꼴 · 수명 효과 · 막기 문구) · 혼자 언덕 `HillPedals`(페달 줄).
+//
+// 아잉 언덕 드라이브 1:1 화면 — 로비(받은 신청 · 보낸 신청 · 대기방 · 판돈 · 신청할 사람 · 전적 · 순위)와 판(진행 카드 · 판 그림 · 페달 · 상대 카드 ·
+// 기권 · 결과 카드). 판 화면은 맥과 같은 **어두운 창 바탕 · 같은 색 · 같은 글자**(HillDuelPalette · HillDuelNoticeText)다.
+// 얼굴 규칙(12-06 #d_ZyQZSTg31DEm): 목록 · 순위 · 받은 신청은 **사진**(PersonAvatar — 사진이 없으면 캐릭터 · 이니셜), 판 무대(진행 막대 점 ·
+// 상대 카드 · 유령)는 **캐릭터**.
+// 페달 굳음 막기: 페달 줄이 사라지면(DisposableEffect) · 판이 끝나면(enabled 키) · 앱이 멈추면(Route 의 ON_PAUSE) 둘을 놓는다.
+// 신고 · 차단 메뉴(⋯)는 없다 — 서버 신고 판 확인이 언덕 1:1 을 아직 모른다(계약 §11 범위 밖). 맥 판 화면도 없다.
+package com.yehsung.aingcheck.ui.games.hillduel
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameCanvas
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.stores.games.DuelGroupText
+import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
+import com.yehsung.aingcheck.core.stores.games.GamesBusyText
+import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
+import com.yehsung.aingcheck.core.stores.games.GamesStore
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelOutcome
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelScreen
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelSnapshot
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
+import com.yehsung.aingcheck.core.stores.hillduel.acceptsPedals
+import com.yehsung.aingcheck.core.stores.hillduel.advanceGhost
+import com.yehsung.aingcheck.core.stores.hillduel.catchUpEngine
+import com.yehsung.aingcheck.core.stores.hillduel.pedal
+import com.yehsung.aingcheck.core.stores.hillduel.releasePedals
+import com.yehsung.aingcheck.core.stores.hillduel.snapshot
+import com.yehsung.aingcheck.core.wire.character.BuiltInCharacterIds
+import com.yehsung.aingcheck.core.wire.games.HillDuelInviteRow
+import com.yehsung.aingcheck.core.wire.games.HillDuelUserRow
+import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
+import com.yehsung.aingcheck.ui.games.minigame.MiniGameArt
+import com.yehsung.aingcheck.ui.games.minigame.MiniGameFrameLoop
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedal
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedalLayout
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedalTags
+import com.yehsung.aingcheck.ui.games.minigame.hill.rememberHillTextKit
+import com.yehsung.aingcheck.ui.games.minigame.kit.GamesHeaderBar
+import com.yehsung.aingcheck.ui.games.minigame.kit.GroupRow
+import com.yehsung.aingcheck.ui.games.minigame.kit.InlineNotice
+import com.yehsung.aingcheck.ui.games.minigame.kit.InsetGroup
+import com.yehsung.aingcheck.ui.games.minigame.kit.LoadFailureRow
+import com.yehsung.aingcheck.ui.games.minigame.kit.LoadingRow
+import com.yehsung.aingcheck.ui.games.minigame.kit.NoticeKind
+import com.yehsung.aingcheck.ui.games.minigame.kit.PersonAvatar
+import com.yehsung.aingcheck.ui.games.minigame.kit.PersonName
+import com.yehsung.aingcheck.ui.games.minigame.kit.PillButton
+import com.yehsung.aingcheck.ui.games.minigame.kit.PillKind
+import com.yehsung.aingcheck.ui.games.minigame.kit.PillSize
+import com.yehsung.aingcheck.ui.games.minigame.kit.SectionHeader
+import com.yehsung.aingcheck.ui.games.minigame.kit.SectionTrailing
+import com.yehsung.aingcheck.ui.games.minigame.kit.TNUM
+import com.yehsung.aingcheck.ui.games.minigame.kit.rowSubtitleStyle
+import com.yehsung.aingcheck.ui.games.minigame.kit.rowTitleStyle
+import com.yehsung.aingcheck.ui.screens.session.kit.rememberCharacterFace
+import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+object HillDuelTags {
+    const val LOBBY: String = "hillDuel.lobby"
+    const val MATCH: String = "hillDuel.match"
+    const val CANVAS: String = "hillDuel.canvas"
+    const val RESULT: String = "hillDuel.result"
+    const val RESIGN: String = "hillDuel.resign"
+    const val BACK_TO_LOBBY: String = "hillDuel.backToLobby"
+    fun challenge(userID: String): String = "hillDuel.challenge.$userID"
+    fun accept(matchID: String): String = "hillDuel.accept.$matchID"
+    fun decline(matchID: String): String = "hillDuel.decline.$matchID"
+    fun stake(value: Long): String = "hillDuel.stake.$value"
+}
+
+/**
+ * 1:1 언덕 화면 — 코어 [HillDuelStore] 의 판 유무로 로비 · 판을 갈아 끼운다. 수명 효과는 **스토어 하나에만** 묶는다(1:1 길건너와 같은 까닭 —
+ * 흔들리는 값을 키로 걸면 효과가 다시 서며 DidDisappear 가 돌아 끝난 판이 접힌다).
+ * [fixedNow] 는 렌더 시험이 판 시각을 고정하는 손잡이(앱은 늘 null — 단조 시계).
+ */
+@Composable
+fun GamesHillDuelScreen(
+    store: GamesStore,
+    duel: HillDuelStore,
+    myUserID: String?,
+    refreshHz: Int,
+    art: MiniGameArt,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    fixedNow: Double? = null,
+) {
+    DisposableEffect(store) {
+        store.hillDuelScreenDidAppear()
+        onDispose { store.hillDuelScreenDidDisappear() }
+    }
+    val colors = AingTheme.colors
+    val inMatch = duel.match != null
+    Column(modifier.fillMaxSize().background(if (inMatch) HillDuelPalette.window else colors.background)) {
+        // 판은 어두운 창(맥 1:1 판과 같은 밤) — 머리 줄 글자 · 뒤로 단추도 어두운 바탕 색으로(밝은 테마 글자색이면 검은 바탕에 묻힌다 · 12-07 에뮬레이터 증거).
+        if (inMatch) AingTheme(dark = true) { GamesHeaderBar(HillDuelNoticeText.title, onBack = onBack) } else GamesHeaderBar(HillDuelNoticeText.title, onBack = onBack)
+        if (!inMatch) {
+            HillDuelLobby(store, duel, myUserID)
+        } else {
+            GamesHillDuelMatchView(duel, refreshHz, art, Modifier.fillMaxSize().testTag(HillDuelTags.MATCH), fixedNow)
+        }
+    }
+}
+
+// MARK: - 로비
+
+@Composable
+private fun HillDuelLobby(store: GamesStore, duel: HillDuelStore, myUserID: String?) {
+    val colors = AingTheme.colors
+    val blockedBy = store.hillDuelEntryBlock
+    val locked = !duel.doorOpen || duel.updateRequired
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin)
+            .padding(top = AingDimens.space2, bottom = AingDimens.space6).testTag(HillDuelTags.LOBBY),
+        verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
+    ) {
+        Text(
+            HillDuelNoticeText.tagline, style = MaterialTheme.typography.bodySmall, color = colors.label2,
+            modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin),
+        )
+        duel.notice?.let { InlineNotice(it, kind = NoticeKind.Info) }
+        GamesBusyText.entryBlockNotice(blockedBy, GamesBusyGame.hillDuel)?.let { InlineNotice(it, kind = NoticeKind.Warning) }
+        if (locked) InlineNotice(HillDuelNoticeText.updateRequired, kind = NoticeKind.Error)
+        // 받은 신청(문이 닫히면 코어가 빈 목록을 준다 — 규칙 5).
+        val incoming = duel.visibleInvites
+        if (incoming.isNotEmpty()) {
+            SectionHeader(HillDuelNoticeText.incomingHeading, padded = true)
+            incoming.forEach { row -> InsetGroup { HillDuelInviteCard(store, duel, row) } }
+        }
+        duel.outgoing?.let { out ->
+            SectionHeader(HillDuelNoticeText.outgoingHeading, padded = true)
+            InsetGroup { HillDuelOutgoingRow(duel, out) }
+        }
+        // 1:1 대기방 — 시간이 흐르는 신청 바로 아래 · 사람 목록 위(다른 1:1 과 같은 자리).
+        if (!locked) {
+            com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.hillDuel, messages = store.context.messagesSafety)
+        }
+        SectionHeader(HillDuelNoticeText.stakeHeading, padded = true)
+        HillDuelStakeRow(store, duel)
+        Text(
+            HillDuelNoticeText.stakeNote, style = MaterialTheme.typography.bodySmall, color = colors.label2,
+            modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin),
+        )
+        SectionHeader(DuelGroupText.lobbyTitle(HillDuelNoticeText.peopleHeading, duel.isGroupMode), padded = true)
+        InsetGroup { HillDuelUsers(duel, blockedBy, locked) }
+        SectionHeader(HillDuelNoticeText.howToHeading, padded = true)
+        InsetGroup {
+            Column(Modifier.fillMaxWidth().padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                duel.lobby?.me?.let { me ->
+                    if (me.wins != null) {
+                        Text(
+                            HillDuelNoticeText.record(me.wins ?: 0, me.losses ?: 0, me.draws ?: 0) + (duel.ranking?.me?.rank?.let { " · ${it}등" } ?: ""),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), color = colors.label,
+                        )
+                    }
+                }
+                Text(HillDuelNoticeText.howTo, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                Text("· " + HillDuelNoticeText.controlsLine, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label2)
+                Text("· " + HillDuelNoticeText.controlsNote, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            }
+        }
+        HillDuelRankingSection(duel, myUserID)
+    }
+}
+
+/** 판돈 고르기 줄(맥 `HillDuelChoiceRow` — 서버 목록 · 그룹 모드면 0 '판돈 없이'). 잔액이 모자라는 칸은 흐리다(서버도 막는다). */
+@Composable
+private fun HillDuelStakeRow(store: GamesStore, duel: HillDuelStore) {
+    val colors = AingTheme.colors
+    val balance = store.rubyBalance
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        duel.stakes.forEach { stake ->
+            val affordable = stake <= 0 || (balance?.let { it >= stake } ?: true)
+            val picked = duel.selectedStake == stake
+            val shape = RoundedCornerShape(AingDimens.tileRadius)
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(shape).background(if (picked) colors.accentTint else colors.surface, shape)
+                    .then(if (picked) Modifier.border(1.5.dp, colors.accent, shape) else Modifier)
+                    .clickable(enabled = affordable && !duel.isWorking, role = Role.Button) { duel.selectedStake = stake }
+                    .semantics {
+                        contentDescription = DuelGroupText.stakeAccessibility(stake)
+                        selected = picked
+                    }
+                    .testTag(HillDuelTags.stake(stake)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    HillDuelNoticeText.stake(stake),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium, fontFeatureSettings = TNUM),
+                    color = if (affordable) colors.label else colors.label3Text, maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HillDuelUsers(duel: HillDuelStore, blockedBy: GamesBusyGame?, locked: Boolean) {
+    val colors = AingTheme.colors
+    val users = duel.visibleUsers
+    if (users.isEmpty()) {
+        GroupRow(dividerInset = null) {
+            when {
+                duel.lobbyLoadFailed -> LoadFailureRow(HillDuelNoticeText.checkConnection) { duel.scope.launch { duel.refreshLobby() } }
+                duel.lobby != null -> Text(DuelGroupText.lobbyEmpty(HillDuelNoticeText.noPeople, duel.isGroupMode), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                else -> LoadingRow(HillDuelNoticeText.loading)
+            }
+        }
+        return
+    }
+    users.forEachIndexed { index, user ->
+        val id = user.id ?: return@forEachIndexed
+        val name = HillDuelNoticeText.displayName(user.displayName)
+        val enabled = user.canBeChallenged && blockedBy == null && duel.outgoing == null && !duel.isWorking && !locked
+        GroupRow(dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+            PersonAvatar(name, id, 36.dp, working = user.isWorking == true, url = user.avatarUrl, characterHint = user.character)
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                PersonName(name)
+                userTag(user)?.let { Text(it, style = rowSubtitleStyle(), color = colors.label2) }
+            }
+            if (duel.duelsEnabled) {
+                PillButton(
+                    HillDuelNoticeText.challenge, Modifier.testTag(HillDuelTags.challenge(id)),
+                    kind = if (enabled) PillKind.Tinted else PillKind.Gray, size = PillSize.Sm, enabled = enabled,
+                ) { duel.scope.launch { duel.challenge(id) } }
+            }
+        }
+    }
+}
+
+/** 사람 줄 꼬리(맥 `tag(for:)` 순서 그대로). */
+internal fun userTag(user: HillDuelUserRow): String? = when {
+    user.capable != true -> HillDuelNoticeText.outdated
+    user.inMatch == true -> HillDuelNoticeText.inMatch
+    user.focusMode == true -> HillDuelNoticeText.focused
+    user.isWorking == true -> HillDuelNoticeText.working
+    else -> null
+}
+
+/** 받은 신청 한 장(수락 · 거절). 길 판 번호가 이 앱과 다르면 수락 자리에 "앱 업데이트 필요". */
+@Composable
+private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: HillDuelInviteRow) {
+    val matchID = row.matchId ?: return
+    val stake = row.stake ?: 0
+    val name = HillDuelNoticeText.displayName(row.from?.displayName)
+    val canAccept = store.hillDuelEntryBlock == null && !duel.isWorking && !duel.updateRequired && duel.doorOpen &&
+        (stake <= 0 || (store.rubyBalance?.let { it >= stake } ?: true))
+    Column(Modifier.padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
+            PersonAvatar(name, row.from?.id ?: matchID, 44.dp, url = row.from?.avatarUrl, characterHint = row.from?.character)
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                PersonName(HillDuelNoticeText.inviteTitle(row.from?.displayName))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(HillDuelNoticeText.stakeChip(stake), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
+                    row.expiresAtMs?.let { RemainingText(duel, it) }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillButton(
+                HillDuelNoticeText.decline, Modifier.weight(1f).testTag(HillDuelTags.decline(matchID)), kind = PillKind.Gray, fillsWidth = true,
+                enabled = !duel.isWorking,
+            ) { duel.scope.launch { duel.respond(matchID, accept = false) } }
+            if (duel.duelsEnabled) {
+                if (row.matchesThisApp) {
+                    PillButton(
+                        HillDuelNoticeText.accept, Modifier.weight(1f).testTag(HillDuelTags.accept(matchID)), kind = PillKind.Filled, fillsWidth = true,
+                        enabled = canAccept,
+                    ) { duel.scope.launch { duel.respond(matchID, accept = true) } }
+                } else {
+                    Text(HillDuelNoticeText.outdated, Modifier.weight(1f), style = rowSubtitleStyle(), color = AingTheme.colors.label2, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+/** 보낸 신청 한 줄(취소). */
+@Composable
+private fun HillDuelOutgoingRow(duel: HillDuelStore, out: HillDuelInviteRow) {
+    val colors = AingTheme.colors
+    val name = HillDuelNoticeText.displayName(out.to?.displayName)
+    GroupRow(dividerInset = null, minHeight = 56.dp) {
+        PersonAvatar(name, out.to?.id ?: name, 36.dp, url = out.to?.avatarUrl, characterHint = out.to?.character)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(HillDuelNoticeText.waitingFor(name), style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(HillDuelNoticeText.stake(out.stake ?: 0), style = rowSubtitleStyle(), color = colors.label2)
+                out.expiresAtMs?.let { RemainingText(duel, it) }
+            }
+        }
+        PillButton(HillDuelNoticeText.cancel, kind = PillKind.Gray, size = PillSize.Sm, enabled = !duel.isWorking) {
+            duel.scope.launch { duel.cancelChallenge() }
+        }
+    }
+}
+
+/** " · 42초 남음"(1초마다 — 잎만 다시 그린다). 서버 시각 기준(코어 시계 보정). */
+@Composable
+private fun RemainingText(duel: HillDuelStore, expiresAtMs: Double) {
+    fun seconds(): Int = ceil((expiresAtMs - duel.estimatedServerNowMs) / 1000).toInt()
+    var remaining by remember(expiresAtMs) { mutableIntStateOf(seconds()) }
+    LaunchedEffect(expiresAtMs) {
+        while (true) {
+            remaining = seconds()
+            delay(1000)
+        }
+    }
+    Text(" · " + HillDuelNoticeText.expiresIn(remaining), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
+}
+
+/** 순위(승점 = 이긴 판 − 진 판) — 맥 · 아이폰과 같은 서버(`hill_duel_ranking`). 위 20줄. 범위 막대는 다른 1:1 과 같은 한 벌. */
+@Composable
+private fun HillDuelRankingSection(duel: HillDuelStore, myUserID: String?) {
+    val colors = AingTheme.colors
+    LaunchedEffect(duel) { duel.loadRanking() }
+    SectionHeader(HillDuelNoticeText.rankingHeading, trailing = SectionTrailing.Label(HillDuelNoticeText.rankingRule), padded = true)
+    if (DuelRankScopeBar(duel.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { duel.loadRanking() }) return
+    InsetGroup {
+        val rows = duel.ranking?.rows.orEmpty().take(20)
+        if (rows.isNotEmpty()) {
+            rows.forEachIndexed { index, entry ->
+                val id = entry.id ?: ""
+                val name = HillDuelNoticeText.displayName(entry.displayName)
+                GroupRow(dividerInset = if (index == rows.size - 1) null else AingDimens.cardPadding, minHeight = 48.dp, isHighlighted = id.isNotEmpty() && id.lowercase() == myUserID?.lowercase()) {
+                    Text(
+                        "${entry.rank ?: index + 1}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM),
+                        color = colors.label, modifier = Modifier.width(28.dp), textAlign = TextAlign.Center,
+                    )
+                    PersonAvatar(name, id.ifEmpty { name }, 28.dp, url = entry.avatarUrl, characterHint = entry.character)
+                    PersonName(name, Modifier.weight(1f))
+                    Text(
+                        "${entry.points ?: 0}점", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label2,
+                    )
+                }
+            }
+        } else {
+            GroupRow(dividerInset = null) {
+                Text(
+                    if (duel.ranking == null && !duel.rankingUnavailable) HillDuelNoticeText.loading else HillDuelNoticeText.rankingEmpty,
+                    style = MaterialTheme.typography.bodySmall, color = colors.label2,
+                )
+            }
+        }
+    }
+}
+
+// MARK: - 판
+
+/**
+ * 판 화면(맥 `HillDuelMatchView` — 어두운 창 바탕). 판 루프는 코어가 돌리고(창과 무관 — 0.02초) 이 화면은 프레임마다 엔진 · 유령을 지금으로
+ * 밀어 그린다(먹인 양을 코어가 들고 있어 몇 번 불러도 벽시계만큼만 간다). 위(진행 · 판 · 페달)는 고정, 아래 카드 줄만 스크롤한다 —
+ * 페달을 누른 손가락이 스크롤에 뺏기지 않게(혼자 판 배치와 같다).
+ */
+@Composable
+fun GamesHillDuelMatchView(duel: HillDuelStore, refreshHz: Int, art: MiniGameArt, modifier: Modifier = Modifier, fixedNow: Double? = null) {
+    val match = duel.match
+    val live = match != null && !match.isFinished && fixedNow == null
+    var frame by remember { mutableLongStateOf(0L) }
+    MiniGameFrameLoop(running = live, refreshHz = refreshHz) { frame += 1 }
+    var confirmingResign by remember { mutableStateOf(false) }
+    @Suppress("UNUSED_VARIABLE") val redraw = frame
+    val now = fixedNow ?: duel.uptime()
+    duel.catchUpEngine(now)
+    duel.advanceGhost(now)
+    val shot = duel.snapshot(now)
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, min(density.fontScale, HillPedalLayout.MAX_FONT_SCALE))) {
+        Box(modifier) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = AingDimens.sideMargin)) {
+                val width = maxWidth
+                Column(Modifier.fillMaxSize().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HillDuelMatchHeader(duel, match?.stake)
+                    HillDuelProgressCard(shot, match?.opponentName ?: HillDuelNoticeText.someone, match?.opponentCharacter, match?.limitS ?: 180)
+                    HillDuelStage(duel, shot, art, Modifier.width(width).aspectRatio((MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight).toFloat()))
+                    HillDuelPedals(
+                        duel, width,
+                        enabled = duel.acceptsPedals && !shot.waitingForResult,
+                        gasLit = duel.gasHeld, brakeLit = duel.brakeHeld,
+                    )
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space6), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HillDuelSideCards(duel, shot, onResign = { confirmingResign = true })
+                    }
+                }
+            }
+            if (shot.screen == HillDuelScreen.finished) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)).clickable(enabled = false) { })
+                Box(Modifier.fillMaxSize().padding(AingDimens.sideMargin), contentAlignment = Alignment.Center) { HillDuelResultCard(duel, shot) }
+            }
+        }
+    }
+    if (confirmingResign) {
+        AlertDialog(
+            onDismissRequest = { confirmingResign = false },
+            title = { Text(if ((match?.stake ?: 1) <= 0) DuelGroupText.resignFree else "기권하면 판돈을 잃어요") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingResign = false
+                    duel.scope.launch { duel.resign() }
+                }) { Text(HillDuelNoticeText.resign, color = AingTheme.colors.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmingResign = false }) { Text(HillDuelNoticeText.cancel) } },
+        )
+    }
+}
+
+/** 머리 줄 — 한 줄 규칙 · (판 중) 판돈 칩 또는 알림(맥 `HillDuelHeader` 의 오른쪽). 제목은 위 머리 막대가 말한다. */
+@Composable
+private fun HillDuelMatchHeader(duel: HillDuelStore, stake: Long?) {
+    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            HillDuelNoticeText.tagline, style = TextStyle(fontSize = 11.sp), color = HillDuelPalette.secondary, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        val notice = duel.notice
+        if (notice != null) {
+            Text(notice, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = HillDuelPalette.ghost.color, maxLines = 2, textAlign = TextAlign.End)
+        } else if (stake != null) {
+            Row(
+                Modifier.height(28.dp).background(HillDuelPalette.chip, RoundedCornerShape(14.dp)).border(1.dp, HillDuelPalette.cardLine, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("◆", style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = Color(0.86f, 0.47f, 1f))
+                if (stake <= 0L) {
+                    Text(HillDuelNoticeText.noStake, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                } else {
+                    Text("판돈 $stake · 이기면", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                    Text("+$stake", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Black), color = HillDuelPalette.ghost.color)
+                }
+            }
+        }
+    }
+}
+
+/** 위 진행 카드 — 0~결승 막대 두 줄(나 · 상대) + 체크 깃발 + 거리 둘 + 차이 칩 + 남은 시간(맥 `HillDuelProgressCard`). */
+@Composable
+internal fun HillDuelProgressCard(shot: HillDuelSnapshot, opponentName: String, opponentCharacter: String?, limitS: Int) {
+    val tnum = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Black, fontFeatureSettings = TNUM)
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).background(HillDuelPalette.card, RoundedCornerShape(12.dp))
+            .border(1.dp, HillDuelPalette.cardLine, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.width(36.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(HillDuelNoticeText.me, style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = HillDuelPalette.myBar, maxLines = 1)
+            Text(opponentName, style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = HillDuelPalette.ghost.color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        BoxWithConstraints(Modifier.weight(1f).height(36.dp)) {
+            val barWidth = maxWidth - 12.dp
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                ProgressBar(fraction(shot.myDistance, shot.goal), HillDuelPalette.myBar, barWidth, BuiltInCharacterIds.builtInAingID)
+                ProgressBar(fraction(shot.opponentDistance, shot.goal), HillDuelPalette.ghost.color, barWidth, opponentCharacter ?: BuiltInCharacterIds.builtInAingID)
+            }
+            Canvas(Modifier.offset(x = barWidth + 2.dp, y = 1.dp).size(8.dp, 34.dp)) { HillDuelDrawing.drawFinishStrip(this) }
+        }
+        Column(Modifier.width(54.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(HillDuelNoticeText.meters(shot.myDistance), style = tnum, color = HillDuelPalette.myBar, maxLines = 1)
+            Text(HillDuelNoticeText.meters(shot.opponentDistance), style = tnum, color = HillDuelPalette.ghost.color, maxLines = 1)
+        }
+        Text(
+            HillDuelNoticeText.gap(shot.gap), style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Black), color = HillDuelPalette.ghost.color, maxLines = 1,
+            modifier = Modifier.background(HillDuelPalette.ghost.color(0.14f), RoundedCornerShape(9.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text("남은 시간", style = TextStyle(fontSize = 9.sp), color = HillDuelPalette.secondary, maxLines = 1)
+            Text(
+                clock(shot, limitS), style = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Black, fontFeatureSettings = TNUM),
+                color = Color.White, maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 남은 시간 글자 — 끝난 판은 엔진이 멈춘 자리, 엔진이 없으면(다른 기기 · 결과만) 0. */
+internal fun clock(shot: HillDuelSnapshot, limitS: Int): String {
+    val left = shot.remainingSeconds ?: if (shot.screen == HillDuelScreen.finished) 0 else limitS
+    return "${left / 60}:" + (left % 60).toString().padStart(2, '0')
+}
+
+private fun fraction(meters: Int, goal: Int): Float = min(max(meters, 0), goal).toFloat() / max(goal, 1)
+
+@Composable
+private fun ProgressBar(fraction: Float, color: Color, width: Dp, face: String) {
+    Box(Modifier.width(width).height(15.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(width).height(6.dp).background(Color.White.copy(alpha = 0.08f), CircleShape))
+        Box(Modifier.width(max(6.dp.value, width.value * fraction).dp).height(6.dp).background(color, CircleShape))
+        HillDuelCharacterFace(face, 15.dp, color, Modifier.offset(x = max(0f, width.value * fraction - 7.5f).dp))
+    }
+}
+
+/** 판 무대의 얼굴 = **캐릭터**(얼굴 규칙 12-06). 모르면 아잉이. 둘레 색 0.25 바탕 + 초상 + 둘레 선(맥 `HillDuelCharacterFace`). */
+@Composable
+internal fun HillDuelCharacterFace(characterID: String, size: Dp, ring: Color, modifier: Modifier = Modifier) {
+    val own = rememberCharacterFace(characterID)
+    val fallback = rememberCharacterFace(BuiltInCharacterIds.builtInAingID)
+    val art = own ?: fallback
+    Canvas(modifier.size(size).clearAndSetSemantics { }) {
+        drawCircle(ring.copy(alpha = 0.25f))
+        if (art != null) {
+            val inset = this.size.minDimension * 0.08f
+            val side = this.size.minDimension - inset * 2
+            drawImage(
+                art, IntOffset.Zero, IntSize(art.width, art.height), IntOffset(inset.roundToInt(), inset.roundToInt()),
+                IntSize(side.roundToInt(), side.roundToInt()), filterQuality = FilterQuality.Medium,
+            )
+        }
+        drawCircle(ring, style = Stroke(max(1f, this.size.minDimension * 0.07f)), radius = this.size.minDimension / 2 - 0.5f)
+    }
+}
+
+/** 판 그림 칸 — Canvas + 글자 겹(3-2-1 · 넘어짐 멈춤 · 연결 확인 중 · 판정 중 · 상대 기다림). */
+@Composable
+private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: MiniGameArt, modifier: Modifier) {
+    val text = rememberHillTextKit()
+    val match = duel.match
+    val game = duel.game ?: remember(match?.seed) { HillGame((match?.seed ?: 1L).toULong(), HillGame.Mode.duelStandard) }
+    val pose = duel.ghost.pose()
+    val name = match?.opponentName ?: HillDuelNoticeText.someone
+    val mascot = art.flappySide
+    val shape = RoundedCornerShape(14.dp)
+    BoxWithConstraints(
+        modifier.clip(shape).border(1.dp, HillDuelPalette.cardLine, shape).testTag(HillDuelTags.CANVAS),
+    ) {
+        // 그림만 설명 한 줄로 덮는다 — 위에 뜨는 3-2-1 · 쉬는 중 · '연결 확인 중' 글은 화면 읽기가 읽어야 한다(겹 전체를 덮으면 사라진다).
+        Canvas(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = HillDuelNoticeText.controlsLine }) {
+            HillDuelDrawing.draw(this, game, shot.goal, pose, name, shot.ghostStale, mascot, text)
+        }
+        // 맥 343×354 판에서 3-2-1 을 64 올렸다(출발선의 차 얼굴을 덮지 않게) — 같은 비율.
+        val lift = maxHeight * (64f / 354f)
+        when (shot.screen) {
+            HillDuelScreen.waiting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CenterCard(if (match?.otherDevice == true) HillDuelNoticeText.otherDevice else HillDuelNoticeText.waitingReady, HillDuelNoticeText.getReady)
+            }
+            HillDuelScreen.countdown -> {
+                val n = ceil(shot.countdown ?: 0.0).toInt()
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (n > 0) "$n" else HillDuelNoticeText.go,
+                        style = TextStyle(fontSize = 76.sp, fontWeight = FontWeight.Black, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 0f), 12f)),
+                        color = Color.White, modifier = Modifier.offset(y = -lift),
+                    )
+                }
+                Box(Modifier.fillMaxSize().padding(bottom = 14.dp), contentAlignment = Alignment.BottomCenter) {
+                    Pill(HillDuelNoticeText.pedalsBeforeStart, null, Color.White)
+                }
+            }
+            HillDuelScreen.playing -> Column(
+                Modifier.fillMaxSize().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
+            ) {
+                val respawn = shot.respawnSeconds
+                if (respawn != null) {
+                    Pill(HillDuelNoticeText.respawnIn(respawn), HillDuelNoticeText.crashPause, HillDuelPalette.ghost.color)
+                } else if (shot.waitingForResult) {
+                    Pill(waitingLine(shot), HillDuelNoticeText.judging, Color.White)
+                }
+                if (shot.hasGhost && shot.ghostStale && !shot.waitingForResult) {
+                    Pill(HillDuelNoticeText.connectionTrouble, null, HillDuelPalette.warning)
+                } else if (duel.connectionTrouble) {
+                    Pill(HillDuelNoticeText.connectionTrouble, null, HillDuelPalette.warning)
+                }
+            }
+            HillDuelScreen.finished, HillDuelScreen.lobby -> Unit
+        }
+    }
+}
+
+/** 판정을 기다리는 줄(내 끝 이유). */
+internal fun waitingLine(shot: HillDuelSnapshot): String = when (shot.myStatus) {
+    HillGame.DuelStatus.finished -> HillDuelNoticeText.finishedLine
+    HillGame.DuelStatus.outOfCoffee -> HillDuelNoticeText.outOfCoffee
+    HillGame.DuelStatus.running, HillGame.DuelStatus.respawning -> HillDuelNoticeText.timeUpLine
+}
+
+@Composable
+private fun CenterCard(title: String, sub: String?) {
+    Column(
+        Modifier.background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(14.dp)).padding(horizontal = 20.dp, vertical = 13.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title, style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Color.White, textAlign = TextAlign.Center)
+        if (sub != null) Text(sub, style = TextStyle(fontSize = 14.sp), color = HillDuelPalette.secondary, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Pill(title: String, sub: String?, tint: Color) {
+    Column(
+        Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(title, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Black), color = tint, textAlign = TextAlign.Center)
+        if (sub != null) Text(sub, style = TextStyle(fontSize = 10.5.sp), color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * 1:1 페달 줄 — 혼자 판 페달 그림([HillPedal])을 그대로 쓰고 누름은 코어 [pedal] 로 보낸다(출발 전 누름은 페달 값만 — 규칙 10).
+ * 줄이 사라지면(뒤로 · 결과 · 판 바뀜) 둘을 놓는다(페달 굳음 막기). 밝힘은 코어의 눌림(보이는 것 = 차가 받는 것).
+ */
+@Composable
+internal fun HillDuelPedals(duel: HillDuelStore, width: Dp, enabled: Boolean, gasLit: Boolean, brakeLit: Boolean) {
+    DisposableEffect(duel) { onDispose { duel.releasePedals() } }
+    Row(Modifier.width(width).alpha(if (enabled) 1f else 0.45f), horizontalArrangement = Arrangement.spacedBy(HillPedalLayout.spacing)) {
+        val pedalWidth = ((width - HillPedalLayout.spacing) / 2).coerceAtLeast(0.dp)
+        HillPedal(
+            title = GamesMiniGameText.hillBrakePedal, caption = GamesMiniGameText.hillBrakePedalCaption,
+            accessibility = GamesMiniGameText.hillBrakePedalAccessibility, forward = false,
+            pressed = brakeLit && enabled, enabled = enabled, tag = HillPedalTags.BRAKE, width = pedalWidth,
+        ) { down -> duel.pedal(gas = false, down = down) }
+        HillPedal(
+            title = GamesMiniGameText.hillGasPedal, caption = GamesMiniGameText.hillGasPedalCaption,
+            accessibility = GamesMiniGameText.hillGasPedalAccessibility, forward = true,
+            pressed = gasLit && enabled, enabled = enabled, tag = HillPedalTags.GAS, width = pedalWidth,
+        ) { down -> duel.pedal(gas = true, down = down) }
+    }
+}
+
+/** 아래 카드 줄 — 상대 카드(캐릭터 · 이름 · 상태) · 넘어진 횟수 · 이기는 법 · 조작 · 기권(맥 `HillDuelSideColumn`). */
+@Composable
+private fun ColumnScope.HillDuelSideCards(duel: HillDuelStore, shot: HillDuelSnapshot, onResign: () -> Unit) {
+    val match = duel.match
+    val name = match?.opponentName ?: HillDuelNoticeText.someone
+    DarkCard {
+        Text(HillDuelNoticeText.opponentHeading, style = TextStyle(fontSize = 10.5.sp), color = HillDuelPalette.secondary)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HillDuelCharacterFace(match?.opponentCharacter ?: BuiltInCharacterIds.builtInAingID, 46.dp, HillDuelPalette.ghost.color)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(name, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Black), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(7.dp).background(statusColor(shot), CircleShape))
+                    Text(
+                        if (shot.screen == HillDuelScreen.finished) HillDuelNoticeText.opponentFinal(shot.opponentDistance)
+                        else HillDuelNoticeText.opponentStatus(shot.opponentStatus, if (shot.screen == HillDuelScreen.playing) shot.gap else null),
+                        style = TextStyle(fontSize = 11.5.sp), color = Color.White.copy(alpha = 0.85f), maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+    DarkCard {
+        DarkRow(HillDuelNoticeText.crashesHeading, "${HillDuelNoticeText.me} ${shot.myCrashes} · $name ${shot.opponentCrashes}")
+        DarkRow(HillDuelNoticeText.howToHeading, HillDuelNoticeText.winRuleGoal)
+        DarkRow(HillDuelNoticeText.winRuleTimeHead, HillDuelNoticeText.winRuleTimeTail)
+    }
+    DarkCard {
+        Text(HillDuelNoticeText.controlsLine, style = TextStyle(fontSize = 11.5.sp), color = Color.White)
+        Text(HillDuelNoticeText.controlsNote, style = TextStyle(fontSize = 11.5.sp), color = Color.White.copy(alpha = 0.85f))
+    }
+    if (shot.screen != HillDuelScreen.finished) {
+        // 내 판이 끝나 결과를 기다리는 동안(결승 · 커피 끝 · 3분)은 끈다 — 누르면 상대 승으로 닫힌다(결승하고도 지는 실수). 닫기는 기권이 아니다.
+        val enabled = match?.isFinished == false && !duel.isWorking && !shot.waitingForResult
+        Box(
+            Modifier.fillMaxWidth().height(40.dp).alpha(if (shot.waitingForResult) 0.4f else 1f)
+                .border(1.2.dp, HillDuelPalette.warning.copy(alpha = 0.7f), RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = enabled, role = Role.Button, onClick = onResign).testTag(HillDuelTags.RESIGN),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(HillDuelNoticeText.resign, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = HillDuelPalette.warning)
+        }
+    }
+}
+
+private fun statusColor(shot: HillDuelSnapshot): Color {
+    if (shot.screen == HillDuelScreen.finished) return HillDuelPalette.secondary
+    return when (shot.opponentStatus) {
+        HillGame.DuelStatus.respawning -> HillDuelPalette.ghost.color
+        HillGame.DuelStatus.outOfCoffee -> HillDuelPalette.warning
+        HillGame.DuelStatus.finished -> HillDuelPalette.myBar
+        HillGame.DuelStatus.running, null -> HillDuelPalette.running
+    }
+}
+
+@Composable
+private fun DarkCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(HillDuelPalette.card, RoundedCornerShape(14.dp)).border(1.dp, HillDuelPalette.cardLine, RoundedCornerShape(14.dp))
+            .padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp), content = content,
+    )
+}
+
+@Composable
+private fun DarkRow(left: String, right: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(left, style = TextStyle(fontSize = 11.5.sp), color = HillDuelPalette.secondary, modifier = Modifier.weight(1f), maxLines = 1)
+        Spacer(Modifier.width(6.dp))
+        Text(right, style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 결과 카드(판 화면 위 — 불투명). */
+@Composable
+private fun HillDuelResultCard(duel: HillDuelStore, shot: HillDuelSnapshot) {
+    val match = duel.match
+    val outcome = match?.outcome
+    val won: Boolean? = when (outcome) {
+        HillDuelOutcome.win -> true
+        HillDuelOutcome.loss -> false
+        else -> null
+    }
+    Column(
+        Modifier.background(HillDuelPalette.resultCard, RoundedCornerShape(18.dp)).border(1.dp, HillDuelPalette.cardLine, RoundedCornerShape(18.dp))
+            .padding(horizontal = 30.dp, vertical = 22.dp).testTag(HillDuelTags.RESULT),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            resultTitle(outcome), style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Black),
+            color = if (outcome == HillDuelOutcome.win) HillDuelPalette.ghost.color else Color.White,
+        )
+        match?.endReason?.let { reason ->
+            val line = HillDuelNoticeText.reasonText(reason, won)
+            if (line.isNotEmpty()) Text(line, style = TextStyle(fontSize = 14.sp), color = HillDuelPalette.secondary, textAlign = TextAlign.Center)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            ResultMeters(HillDuelNoticeText.me, shot.myDistance, HillDuelPalette.myBar)
+            ResultMeters(match?.opponentName ?: HillDuelNoticeText.someone, shot.opponentDistance, HillDuelPalette.ghost.color)
+        }
+        val delta = match?.rubyDelta
+        if (delta != null && delta != 0L) {
+            Text(
+                HillDuelNoticeText.rubyDelta(delta), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
+                color = if (delta > 0) HillDuelPalette.running else HillDuelPalette.warning,
+            )
+        }
+        Box(
+            Modifier.padding(top = 4.dp).height(40.dp).background(HillDuelPalette.myBar, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button) { duel.backToLobby() }.padding(horizontal = 22.dp).testTag(HillDuelTags.BACK_TO_LOBBY),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(HillDuelNoticeText.backToLobby, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+        }
+    }
+}
+
+internal fun resultTitle(outcome: HillDuelOutcome?): String = when (outcome) {
+    HillDuelOutcome.win -> HillDuelNoticeText.won
+    HillDuelOutcome.loss -> HillDuelNoticeText.lost
+    HillDuelOutcome.draw, null -> HillDuelNoticeText.drew
+}
+
+@Composable
+private fun ResultMeters(who: String, value: Int, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(who, style = TextStyle(fontSize = 12.sp), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(HillDuelNoticeText.meters(value), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Black, fontFeatureSettings = TNUM), color = Color.White)
+    }
+}

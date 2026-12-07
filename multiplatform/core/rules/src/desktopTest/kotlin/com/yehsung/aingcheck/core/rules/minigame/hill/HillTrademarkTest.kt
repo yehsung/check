@@ -42,12 +42,16 @@ class HillTrademarkTest {
         val found = ArrayList<String>()
         var textFiles = 0
         var sawHillSource = false
+        // 1:1 유령 경주(2026-12-06)도 같은 그물 — 스토어 · 판 그림 · 안드로이드 화면을 지났는지 따로 본다.
+        val duelSources = setOf("/hillduel/HillDuelStore.kt", "/hillduel/HillDuelDrawing.kt", "/hillduel/HillDuelRoute.kt")
+        val sawDuel = HashSet<String>()
         root.walkTopDown()
             .onEnter { it == root || it.name !in skippedDirs }
             .filter { it.isFile }
             .forEach { file ->
                 val relative = file.relativeTo(root).invariantSeparatorsPath
                 if (relative.endsWith("/minigame/hill/HillGame.kt")) sawHillSource = true
+                duelSources.firstOrNull { relative.endsWith(it) }?.let { sawDuel += it }
                 if (hits(relative) > 0) found += "$relative (경로 이름)"
                 if (file.length() > 4L * 1024 * 1024) return@forEach
                 val bytes = file.readBytes()
@@ -60,6 +64,7 @@ class HillTrademarkTest {
         println("[상표 · 새 미니게임] multiplatform/ 글자 파일 $textFiles 개")
         assertTrue(textFiles > 1_000, "글자 파일을 ${textFiles}개만 읽었다 — 훑는 범위가 비었다(경로가 틀렸다)")
         assertTrue(sawHillSource, "언덕 엔진 원문을 못 지났다 — 훑는 범위가 언덕 파일을 빼먹는다")
+        assertEquals(duelSources, sawDuel, "언덕 1:1 원문을 못 지났다 — 훑는 범위가 1:1 파일을 빼먹는다")
         assertTrue(found.isEmpty(), "남의 등록 이름이 있다(대소문자 무시) — 이름 · 문구 · 주석 · 시험 · 자원 이름 어디에도 쓰지 않는다: $found")
     }
 

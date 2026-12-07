@@ -1,0 +1,439 @@
+// 원본: Sources/CheckCore/HillDuelStoreGame.swift @ bb540cd4(feat/hill-drive-1206 — 맥 1:1 검토 고침 포함) — Android
+//
+// 아잉 언덕 드라이브 1:1 판 구동(계약 §6 '앱이 할 일' · §7 방송) — 엔진 시계 · 페달 · 화면 한 장 · 보고 · 방송 · 유령.
+//  · 엔진(규칙 10): 서버 `start_at_ms` 를 단조 시각으로 굳힌 순간([HillDuelStore.startUptime])에 **`action()` 으로만** 출발하고, 그 뒤로는
+//    벽시계만큼 단위를 먹인다(`advance` 는 한 번에 1/30초까지만 받으므로 쪼개 먹인다). 출발 전 누름은 페달 값만 바꾼다(엔진이 1:1 에선
+//    Ready 에서 누름으로 출발하지 않는다). 화면이 매 프레임 [catchUpEngine] 을 부르고, 화면이 닫혀 있어도 판 루프가 부른다.
+//  · 보고: 준비(첫 보고 seq 1 · 0 m, 화면이 보일 때만) → 달리는 동안 **방송이 붙어 있을 때만 3초, 아니면 1초**(규칙 3 — 15초 침묵 = 패,
+//    거리가 안 늘어도 보낸다) → 결승 · 커피 끝은 곧바로(커피 끝은 `p_out`) · 3분이 되면 마지막 거리를 곧바로. 결승 · 커피 끝이 서버에 굳거나
+//    3분 유예(grace_end)가 지나면 **판이 finished 가 될 때까지 1초마다 state**(규칙 1 — 계약 §6-5: 두 보고가 같은 순간이면 서버가 판을 못 닫는다).
+//    나가 있는 보고가 3초 넘게 답이 없으면 놓고 새로 낸다 — 늦게 온 옛 답은 번호표로 버린다(규칙 2). 판 상태 묻기는 한 번에 하나(규칙 6).
+//    다른 기기가 두는 판은 쓰기 0 — 화면이 보이면 2초마다 state 만.
+//  · 방송: 200ms마다 한 장(표시 전용). 끊기면 1초 뒤 다시 · 세 번까지. 서버가 frames 를 null 로 주면 닫고 다시 켜지면 연다(규칙 4).
+//    로그인 토큰이 바뀌면 열린 채널에 새 토큰을 민다(규칙 8).
+//  · 안드로이드 더함: 앱이 뒤로 갈 때(ON_STOP) 곧바로 보고 한 번([flushReportNow]).
+package com.yehsung.aingcheck.core.stores.hillduel
+
+import com.yehsung.aingcheck.core.net.hillDuelReport
+import com.yehsung.aingcheck.core.net.realtime.RealtimeJoinRejection
+import com.yehsung.aingcheck.core.net.realtime.RealtimeTransportEvent
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
+import com.yehsung.aingcheck.core.stores.tetris.DuelCall
+import com.yehsung.aingcheck.core.stores.tetris.delayMillis
+import com.yehsung.aingcheck.core.wire.games.HillDuelRPCStatus
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+object HillDuelTiming {
+    /** 방송이 끊기면 다시 여는 횟수. */
+    const val FRAME_RETRY_LIMIT: Int = 3
+
+    /** 한 번 부를 때 따라잡는 시간의 상한(단위 — 2초). 잠자기에서 깨어난 큰 틈은 여러 걸음에 나눠 메운다. */
+    const val MAX_CATCH_UP_UNITS_PER_CALL: Int = 2 * HillGame.stepsPerSecond * HillGame.unitsPerStep
+
+    /** 보고 하한(서버 250ms) — 끝 보고를 이보다 촘촘히 보내지 않는다. */
+    const val REPORT_FLOOR_SECONDS: Double = 0.25
+
+    /** 나가 있는 보고 · 조회가 이만큼(단조 초) 답이 없으면 놓고 새로 낸다(규칙 2 · 6). */
+    const val REPORT_STALL_SECONDS: Double = 3.0
+
+    /** 다른 기기가 두는 판을 보는 화면의 state 조회 간격(초). */
+    const val WATCH_POLL_SECONDS: Double = 2.0
+
+    /** 판이 끝나기를 기다리는 동안 state 조회 간격(초 — 규칙 1 '1~2초마다'). */
+    const val FINAL_POLL_SECONDS: Double = 1.0
+}
+
+// MARK: 화면 한 장
+
+fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
+    val ghostNow = ghost
+    var shot = HillDuelSnapshot(
+        screen = HillDuelScreen.lobby, opponentCrashes = ghostNow.crashCount, hasGhost = ghostNow.latest != null,
+        ghostStale = ghostNow.isStale(now),
+    )
+    val m = match ?: return shot
+    val latest = ghostNow.latest
+    shot = shot.copy(
+        goal = m.goalM,
+        opponentDistance = min(m.goalM, max(m.opponentServerDist, latest?.distance ?: 0)),
+        opponentStatus = latest?.status ?: if (m.opponentGoal) HillGame.DuelStatus.finished else if (m.opponentOut) HillGame.DuelStatus.outOfCoffee else null,
+    )
+    val g = game
+    if (g != null) {
+        shot = shot.copy(
+            myDistance = max(g.score, m.myServerDist), myStatus = g.duelStatus, myCrashes = g.crashCount,
+            respawnSeconds = if (g.respawnTicksLeft > 0) ceil(g.respawnTicksLeft.toDouble() / HillGame.stepsPerSecond).toInt() else null,
+            remainingSeconds = g.duelTicksLeft?.let { ceil(it.toDouble() / HillGame.stepsPerSecond).toInt() },
+        )
+    } else {
+        shot = shot.copy(myDistance = m.myServerDist)
+    }
+    if (m.isFinished) {
+        return shot.copy(
+            screen = HillDuelScreen.finished, myDistance = m.finalMe ?: shot.myDistance, opponentDistance = m.finalOpponent ?: shot.opponentDistance,
+        )
+    }
+    val start = startUptime
+    if (start == null || g == null) return shot.copy(screen = HillDuelScreen.waiting)
+    if (now < start) return shot.copy(screen = HillDuelScreen.countdown, countdown = start - now, remainingSeconds = m.limitS)
+    return shot.copy(screen = HillDuelScreen.playing, waitingForResult = g.endReason != null)
+}
+
+// MARK: 엔진 시계(규칙 10)
+
+/**
+ * 엔진을 지금(단조 시각)까지 먹인다 — 출발 전이면 아무것도 안 하고, 출발 순간 `action()`. 화면 프레임 · 판 루프가 둘 다 부른다
+ * (먹인 양을 들고 있어 몇 번을 불러도 벽시계만큼만 간다).
+ */
+fun HillDuelStore.catchUpEngine(now: Double) {
+    val start = startUptime ?: return
+    val g = game ?: return
+    if (now < start) return
+    if (g.phase == HillGame.Phase.Ready) g.action()
+    val unitsPerSecond = (HillGame.stepsPerSecond * HillGame.unitsPerStep).toDouble()
+    val target = floor((now - start) * unitsPerSecond).toLong()
+    var budget = HillDuelTiming.MAX_CATCH_UP_UNITS_PER_CALL.toLong()
+    while (fedUnits < target && budget > 0 && g.isPlaying) {
+        val chunk = min(HillGame.maxStepUnits.toLong(), min(target - fedUnits, budget))
+        g.advance(chunk.toInt())
+        fedUnits += chunk
+        budget -= chunk
+    }
+    if (!g.isPlaying) fedUnits = max(fedUnits, target)
+}
+
+/** 유령 머리를 민다(화면 프레임마다). */
+fun HillDuelStore.advanceGhost(now: Double) {
+    ghost.advance(now)
+}
+
+// MARK: 페달
+
+/** 페달이 지금 듣는가 — 내 판이 카운트다운 · 달리는 중이고 이 기기 판일 때. */
+val HillDuelStore.acceptsPedals: Boolean
+    get() {
+        val m = match ?: return false
+        if (m.isFinished || m.otherDevice || game == null || startUptime == null) return false
+        val screen = snapshot(uptime()).screen
+        return screen == HillDuelScreen.countdown || screen == HillDuelScreen.playing
+    }
+
+/** 페달 누름 · 뗌. 뗌은 언제나 받는다. 누름은 [acceptsPedals] 일 때만. 출발 전 누름은 페달 값만 바뀐다(규칙 10). */
+fun HillDuelStore.pedal(gas: Boolean, down: Boolean) {
+    if (down && !acceptsPedals) return
+    catchUpEngine(uptime())
+    if (gas) gasHeld = down else brakeHeld = down
+    game?.setControls(gasHeld, brakeHeld)
+}
+
+/** 모든 출구(화면 숨김 · 닫힘 · ON_PAUSE · 판 끝 · 새 판)에서 — 누르고 있던 둘을 놓는다(멱등, 페달 굳음 막기). */
+fun HillDuelStore.releasePedals() {
+    gasHeld = false
+    brakeHeld = false
+    game?.releaseControls()
+}
+
+// MARK: 판 루프
+
+internal fun HillDuelStore.ensureLoop() {
+    if (loopJob != null) return
+    val m = match ?: return
+    if (m.isFinished) return
+    val generation = resetGeneration
+    loopJob = scope.launch {
+        while (isActive) {
+            if (resetGeneration != generation) return@launch
+            val current = match
+            if (current == null || current.isFinished) {
+                loopJob = null
+                return@launch
+            }
+            tick()
+            delay(delayMillis(loopStepSeconds))
+        }
+    }
+}
+
+/** 판 루프 한 걸음(시험이 직접 부른다). */
+fun HillDuelStore.tick() {
+    val m = match ?: return
+    if (m.isFinished) return
+    val now = uptime()
+    if (m.otherDevice) {
+        // 구경만(쓰기 0). 화면이 보이면 2초마다 state — 이 기기는 보고 응답이 없어서, 초인종이 끊기면 판 끝을 못 본다.
+        if (isWindowVisible && !isWindowOccluded && now - lastFinalPollUptime >= HillDuelTiming.WATCH_POLL_SECONDS) pollStateFromLoop(now)
+        return
+    }
+    abandonStalledReportIfNeeded(now)
+    if (!m.meReady) {
+        // 준비 = 화면이 보일 때 첫 보고(seq 1 · 0 m) — 수락만 하고 화면을 안 연 판이 저 혼자 시작되지 않게.
+        if (!readySent && isWindowVisible && !reportInFlight) {
+            readySent = true
+            sendReport(0, false)
+        } else if (now - lastFinalPollUptime >= 2) {
+            pollStateFromLoop(now)
+        }
+        return
+    }
+    val start = startUptime
+    if (start == null || game == null) {
+        // 상대 준비 · 시작 시각을 기다린다 — 초인종이 끊긴 기기도 시작을 놓치지 않게 1초마다 조회.
+        if (now - lastFinalPollUptime >= 1) pollStateFromLoop(now)
+        return
+    }
+    catchUpEngine(now)
+    ghost.advance(now)
+    val g = game ?: return
+    if (now < start) return
+    if (g.endReason != null && endedUptime == null) {
+        endedUptime = now
+        releasePedals()
+    }
+    // 방송 — 달리는 동안 + 끝난 뒤 1초(상대가 결승 · 커피 끝 상태를 보게).
+    val frameInterval = max(m.frameMs, 50L).toDouble() / 1000
+    val ended = endedUptime
+    if (framesJoined && now - lastFrameUptime >= frameInterval && (ended == null || now - ended < 1)) {
+        lastFrameUptime = now
+        sendFrame(g)
+    }
+    reportStep(g, m, now, start)
+}
+
+private fun HillDuelStore.reportStep(g: HillGame, m: HillDuelMatch, now: Double, start: Double) {
+    if (reportInFlight) return
+    val since = now - lastReportUptime
+    val dist = g.score
+    val pollDue = now - lastFinalPollUptime >= HillDuelTiming.FINAL_POLL_SECONDS
+    when (g.endReason) {
+        HillGame.EndReason.goal, HillGame.EndReason.outOfCoffee -> {
+            // 결승 · 커피 끝 — 서버에 굳을 때까지 곧바로(첫 번은 하한 250ms, 다시 보내기는 report_ms) · 굳으면 끝날 때까지 1초마다 state(규칙 1).
+            val frozen = m.myServerGoal || m.myServerOut
+            val floorSeconds = if (endReportSent) m.reportMs.toDouble() / 1000 else HillDuelTiming.REPORT_FLOOR_SECONDS
+            if (!frozen && since >= floorSeconds) {
+                endReportSent = true
+                sendReport(dist, g.endReason == HillGame.EndReason.outOfCoffee)
+            } else if (frozen && pollDue) {
+                pollStateFromLoop(now)
+            }
+        }
+        HillGame.EndReason.timeUp, HillGame.EndReason.crashed, HillGame.EndReason.courseEnd, HillGame.EndReason.quit -> {
+            // 3분 — 마지막 거리를 곧바로 한 번, 서버가 덜 적었으면 유예 안에서 다시. 그 뒤로는 1초마다 state(계약 §6-5 grace_end 뒤).
+            val graceEnd = start + m.limitS + 3
+            if (!endReportSent && since >= HillDuelTiming.REPORT_FLOOR_SECONDS) {
+                endReportSent = true
+                sendReport(dist, false)
+            } else if (endReportSent && dist > m.myServerDist && now < graceEnd && since >= m.reportMs.toDouble() / 1000) {
+                sendReport(dist, false)
+            } else if (pollDue) {
+                pollStateFromLoop(now)
+            }
+        }
+        null -> {
+            // 달리는 중 — 거리가 안 늘어도 보낸다(15초 침묵 = 패). 방송이 **살아 있으면** 3초, 아니면 1초(규칙 3 · 계약 §7 끝 줄).
+            val interval = (if (broadcastHealthy(now)) m.checkpointMs else m.reportMs).toDouble() / 1000
+            if (since >= interval) {
+                sendReport(dist, false)
+            } else if (now > start + m.limitS + 1 && pollDue) {
+                // 엔진은 아직인데 서버 끝이 지났다(시계 어긋남) — 결과를 묻는다.
+                pollStateFromLoop(now)
+            }
+        }
+    }
+}
+
+/**
+ * 판 루프의 state 조회(규칙 6) — 박자([HillDuelStore.lastFinalPollUptime])를 찍고, 앞 조회가 아직 나가 있으면(멎은 지 3초 전) 새로 내지 않는다
+ * (망이 멎으면 1초마다 조회가 쌓여 수십 개가 한꺼번에 돌아오던 길). 판정은 응답의 state 만 따른다.
+ */
+internal fun HillDuelStore.pollStateFromLoop(now: Double) {
+    lastFinalPollUptime = now
+    val sent = statePollSentUptime
+    if (sent != null && now - sent < HillDuelTiming.REPORT_STALL_SECONDS) return
+    statePollTicket += 1
+    val ticket = statePollTicket
+    statePollSentUptime = now
+    scope.launch {
+        refreshState()
+        if (ticket == statePollTicket) statePollSentUptime = null
+    }
+}
+
+/** 나가 있는 보고가 3초 넘게 답이 없으면 놓는다(규칙 2 — 요청은 끊지 않는다, 그 늦은 답은 번호표가 바뀌어 버려진다). 실패 한 번으로 센다. */
+internal fun HillDuelStore.abandonStalledReportIfNeeded(now: Double) {
+    val sent = reportSentUptime ?: return
+    if (!reportInFlight || now - sent < HillDuelTiming.REPORT_STALL_SECONDS) return
+    reportTicket += 1
+    reportInFlight = false
+    reportSentUptime = null
+    if (reportInFlightIsReady) readySent = false
+    reportInFlightIsReady = false
+    reportFailures += 1
+    if (reportFailures >= 2) connectionTrouble = true
+    log("report stalled ${((now - sent) * 10).toInt() / 10.0}s — abandoned streak=$reportFailures")
+}
+
+/** 방송이 살아 있는가 — 채널이 붙었고 상대 프레임을 받았고 마지막 장이 1초 안에 왔다. */
+fun HillDuelStore.broadcastHealthy(now: Double): Boolean = framesJoined && ghost.latest != null && !ghost.isStale(now)
+
+internal fun HillDuelStore.sendReport(dist: Int, out: Boolean) {
+    if (reportInFlight) return
+    val m = match ?: return
+    if (m.otherDevice) return
+    reportInFlight = true
+    val sentAt = uptime()
+    lastReportUptime = sentAt
+    reportSentUptime = sentAt
+    reportTicket += 1
+    val ticket = reportTicket
+    val id = m.id
+    val seq = max(m.mySeq, lastSentSeq) + 1
+    lastSentSeq = seq
+    val isReady = !m.meReady
+    reportInFlightIsReady = isReady
+    val distance = max(0, dist).toLong()
+    scope.launch {
+        val result = perform { service, token -> service.hillDuelReport(token, id, seq, distance, out) }
+        // 멎어 버린 보고 · 접은 판 보고의 늦은 답 — 자리는 그 뒤에 낸 보고가 쥐고 있다(규칙 2).
+        if (ticket != reportTicket) return@launch
+        reportInFlight = false
+        reportSentUptime = null
+        reportInFlightIsReady = false
+        when (result) {
+            null -> Unit
+            is DuelCall.Failure -> {
+                reportFailures += 1
+                if (reportFailures >= 2) connectionTrouble = true
+                if (isReady) readySent = false
+            }
+            is DuelCall.Success -> {
+                val response = result.value
+                reportFailures = 0
+                connectionTrouble = false
+                noteServerNow(response.state?.serverNowMs ?: response.serverNowMs)
+                when (response.status) {
+                    HillDuelRPCStatus.otherDevice -> notice = HillDuelNoticeText.otherDevice
+                    HillDuelRPCStatus.unsupportedClient -> updateRequired = true
+                    HillDuelRPCStatus.notFound -> if (match?.id == id) {
+                        clearMatch()
+                        return@launch
+                    }
+                    else -> Unit
+                }
+                response.state?.let { applyState(it) }
+                noteRuby(response.state?.rubyBalance)
+            }
+        }
+    }
+}
+
+/**
+ * 앱이 뒤로 갈 때(ON_STOP) 지금 거리를 곧바로 한 번 보낸다 — OS 가 판 루프를 재우기 전에 서버가 마지막 자리를 안다.
+ * 준비 전 · 출발 전 · 다른 기기 판 · 이미 굳은 끝(결승 · 커피 끝)은 보내지 않는다. 나가 있는 보고가 있으면 그것이 같은 일을 한다.
+ */
+fun HillDuelStore.flushReportNow() {
+    val m = match ?: return
+    if (m.isFinished || m.otherDevice || !m.meReady || reportInFlight) return
+    val start = startUptime ?: return
+    val g = game ?: return
+    val now = uptime()
+    if (now < start) return
+    if (m.myServerGoal || m.myServerOut) return
+    catchUpEngine(now)
+    if (g.endReason != null) endReportSent = true
+    sendReport(g.score, g.endReason == HillGame.EndReason.outOfCoffee)
+}
+
+// MARK: 방송
+
+internal fun HillDuelStore.openFramesIfNeeded() {
+    val m = match ?: return
+    if (m.isFinished || m.otherDevice) return
+    val topic = m.frameTopic ?: return
+    if (frameTopicOpen == topic) return
+    val host = host ?: return
+    val session = host.session ?: return
+    val apiKey = host.service.anonKey ?: return
+    if (frameChannel == null) frameChannel = makeFrameChannel()
+    val channel = frameChannel ?: return
+    frameTopicOpen = topic
+    framesJoined = false
+    frameAccessToken = session.accessToken
+    channel.onEvent = { event -> receiveFrameEvent(event) }
+    channel.connect(host.service.projectURL, apiKey, session.accessToken, topic)
+}
+
+internal fun HillDuelStore.closeFrames() {
+    frameChannel?.disconnect()
+    frameTopicOpen = null
+    framesJoined = false
+    frameRetries = 0
+    frameAccessToken = null
+}
+
+/** 판 중 세션 토큰이 바뀌었으면 열린 채널에 밀어 넣는다(규칙 8 — 안 보내면 옛 토큰이 만료될 때 채널이 닫혀 유령이 끊긴다). 붙은 뒤 · 바뀐 때만. */
+internal fun HillDuelStore.pushFrameTokenIfChanged() {
+    if (!framesJoined || frameTopicOpen == null) return
+    val token = host?.session?.accessToken ?: return
+    val used = frameAccessToken ?: return
+    if (token == used) return
+    frameAccessToken = token
+    frameChannel?.pushAccessToken(token)
+}
+
+internal fun HillDuelStore.sendFrame(g: HillGame) {
+    if (frameTopicOpen == null) return
+    val channel = frameChannel ?: return
+    pushFrameTokenIfChanged()
+    frameSeq += 1
+    channel.send(HillDuelFrame.EVENT, HillDuelFrame.of(g, frameSeq).payload)
+}
+
+fun HillDuelStore.receiveFrameEvent(event: HillDuelFrameChannelEvent) {
+    when (event) {
+        is HillDuelFrameChannelEvent.Frame -> applyFrame(event.frame)
+        is HillDuelFrameChannelEvent.Rejected -> Unit
+        is HillDuelFrameChannelEvent.Transport -> when (val t = event.event) {
+            RealtimeTransportEvent.Joined -> framesJoined = true
+            is RealtimeTransportEvent.JoinRejected -> if (t.rejection == RealtimeJoinRejection.Unauthorized) {
+                // 정책이 토픽을 거절했다(서버 스위치 꺼짐 · 판 밖) — 다시 열어도 안 낫는다(보고 1초 간격으로 끝까지 간다).
+                frameChannel?.disconnect()
+                frameTopicOpen = null
+                framesJoined = false
+                frameRetries = HillDuelTiming.FRAME_RETRY_LIMIT
+            } else {
+                retryFrames()
+            }
+            is RealtimeTransportEvent.Closed, RealtimeTransportEvent.HeartbeatTimedOut -> retryFrames()
+            else -> Unit
+        }
+    }
+}
+
+private fun HillDuelStore.retryFrames() {
+    val topic = frameTopicOpen
+    frameChannel?.disconnect()
+    frameTopicOpen = null
+    framesJoined = false
+    val m = match ?: return
+    if (frameRetries >= HillDuelTiming.FRAME_RETRY_LIMIT || topic == null || m.frameTopic != topic || m.isFinished) return
+    frameRetries += 1
+    val generation = resetGeneration
+    scope.launch {
+        delay(1_000)
+        if (resetGeneration != generation) return@launch
+        openFramesIfNeeded()
+    }
+}
+
+/** 상대 방송 한 장(표시 전용) — 진행 중 판에서만 유령에 넣는다. */
+fun HillDuelStore.applyFrame(frame: HillDuelFrame) {
+    val m = match ?: return
+    if (m.isFinished || m.otherDevice) return
+    ghost.receive(frame, uptime())
+}

@@ -31,7 +31,10 @@ enum class DuelRoomGame(val rawValue: String, val title: String) {
     tetris("tetris", "테트리스"),
     reversi("reversi", "아잉 뒤집기"),
     crossyDuel("crossy_duel", "1:1 길건너"),
-    alkkagi("alkkagi", "1:1 알까기");
+    alkkagi("alkkagi", "1:1 알까기"),
+
+    /** 아잉 언덕 드라이브 1:1(2026-12-06 — 서버 `duel_room_open('hill_duel', …)`, 계약 §10). */
+    hillDuel("hill_duel", "1:1 언덕 드라이브");
 
     companion object {
         fun of(raw: String?): DuelRoomGame? = entries.firstOrNull { it.rawValue == raw }

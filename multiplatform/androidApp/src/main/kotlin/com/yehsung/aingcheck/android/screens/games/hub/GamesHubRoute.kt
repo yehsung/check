@@ -37,6 +37,8 @@ object GamesRoutes {
         GamesDestination.CrossyDuel -> Dest.CrossyDuel
         GamesDestination.Alkkagi -> Dest.Alkkagi
         GamesDestination.Mahjong -> Dest.Mahjong
+        // 언덕 드라이브 1:1(2026-12-06). 카드는 스토어가 있고 서버 문이 열렸을 때만 선다(규칙 5).
+        GamesDestination.HillDuel -> Dest.HillDuel
     }
 
     /**

@@ -74,6 +74,9 @@ sealed interface GamesDestination {
 
     /** 아잉 마작(판 8 — iOS 1.0.18) — 로비 · 방 · 혼자 연습 · 판(가로) · 결과 · 순위를 **입구 하나**로 연다(큐브와 같은 구조). */
     data object Mahjong : GamesDestination
+
+    /** 아잉 언덕 드라이브 1:1(2026-12-06) — 로비 · 판(유령 경주) · 결과 · 순위를 **입구 하나**로 연다(1:1 길건너와 같은 구조). */
+    data object HillDuel : GamesDestination
 }
 
 /**
@@ -105,7 +108,10 @@ enum class GamesBusyGame(val rawValue: String) {
 
     /** 1:1 알까기 · 아잉 마작(판 8 — iOS 1.0.18). 마작은 방에 앉은 것(joined)도 바쁨이다. */
     alkkagi("alkkagi"),
-    mahjong("mahjong");
+    mahjong("mahjong"),
+
+    /** 아잉 언덕 드라이브 1:1(2026-12-06). 서버 `game__busy_users()` 가 언덕 active 판까지 본다 — 클라도 다른 입구를 막는다. */
+    hillDuel("hillDuel");
 
     /**
      * 문구 표가 쓰는 이름(Swift `ChessPhoneText.BusyGame.gameName` — 그 표는 W2-d 의 GamesChessText 다).
@@ -122,6 +128,7 @@ enum class GamesBusyGame(val rawValue: String) {
             crossyDuel -> com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.gameName
             alkkagi -> "1:1 알까기"
             mahjong -> "아잉 마작"
+            hillDuel -> com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title
         }
 }
 
@@ -210,7 +217,7 @@ class GamesStore(val context: GamesContext) {
     val isAnyMatchScreenVisible: Boolean
         get() {
             if (isGomokuScreenVisible || isChessScreenVisible || isTetrisScreenVisible || isReversiScreenVisible || isCrossyDuelScreenVisible || isAlkkagiScreenVisible ||
-                isMahjongScreenVisible
+                isMahjongScreenVisible || isHillDuelScreenVisible
             ) return true
             // 아잉 마작: 이 기기가 연 판을 두는 중이면 다른 탭에서도 미룬다(코어 `defersMegaphoneBanner` — 연습판 · 이 기기 판만, 큐브와 같은 대접).
             if (context.mahjong?.defersMegaphoneBanner == true) return true
@@ -232,6 +239,10 @@ class GamesStore(val context: GamesContext) {
 
     /** 1:1 길건너 화면(로비 · 판 · 결과)이 떠 있다(판 8 — iOS 1.0.18). */
     var isCrossyDuelScreenVisible: Boolean by mutableStateOf(false)
+        private set
+
+    /** 언덕 드라이브 1:1 화면(로비 · 판 · 결과)이 떠 있다(2026-12-06). [appDidBecomeActive] · 준비 보고의 문이 이 값으로 갈린다. */
+    var isHillDuelScreenVisible: Boolean by mutableStateOf(false)
         private set
 
     /** 1:1 알까기 화면(로비 · 판 · 결과 · 관전 · 연습)이 떠 있다(판 8). */
@@ -360,6 +371,12 @@ class GamesStore(val context: GamesContext) {
         context.reversi?.presentWindow = { presentReversiScreen() }
         // 1:1 길건너도 **같은 문**이다(판 8 — iOS 1.0.18). 안 물리면 수락·시작이 화면을 못 연다 — 30초 준비 문이 닫히면 판돈이 돌아오지만 판은 안 선다.
         context.crossyDuel?.presentWindow = { presentCrossyDuelScreen() }
+        // 언덕 드라이브 1:1 도 **같은 문**이다(수락 응답 · 판이 처음 서면 코어가 부른다 — 준비 보고는 화면이 보여야 나간다).
+        context.hillDuel?.presentWindow = { presentHillDuelScreen() }
+        // 판을 쥐었다 · 놓았다 → 화면 켜 두기를 다시 잰다(판이 초인종으로 시작되면 화면 수명 계기가 없다).
+        context.hillDuel?.onHoldingActivityChange = { syncIdleTimer() }
+        // 판이 시작되면 화면을 연다(받은 쪽이 화면을 닫고 수락만 했어도 — 준비 보고는 화면이 보여야 나간다).
+        context.hillDuel?.onMatchStarted = { presentHillDuelScreen() }
         // 1:1 알까기: 판이 처음 서면(이 기기든 같은 계정 다른 기기든) 코어가 부른다. 앱이 앞에 있을 때만 화면을 쌓는다.
         context.alkkagi?.presentWindow = { presentAlkkagiScreen() }
         // 아잉 마작: 이 기기가 연 판이 시작되면 코어가 부른다(장부 판만). 앱이 앞에 있을 때만 화면을 쌓는다.
@@ -453,6 +470,11 @@ class GamesStore(val context: GamesContext) {
                 mj.refreshLobbyIfStale()
             }
         }
+        // 언덕 드라이브 1:1: 돌아오면 **상태 다시**(가림을 풀거나 화면을 세우고 신호 한 번 — 판 · 로비 · 보낸 신청). 화면 밖이면 가벼운 로비(문 먼저).
+        context.hillDuel?.let { hill ->
+            hill.appDidBecomeActive(screenVisible = isHillDuelScreenVisible)
+            if (!isHillDuelScreenVisible) hill.refreshLobbyIfStale()
+        }
         syncIdleTimer()
     }
 
@@ -462,6 +484,8 @@ class GamesStore(val context: GamesContext) {
      */
     fun sceneWillResignActive() {
         miniGames.appWillResignActive()
+        // 언덕 드라이브 1:1: 누르고 있던 페달을 놓는다(페달 굳음 막기 — 손가락이 화면을 떠난 사이 차가 혼자 달리지 않게). 판은 멈추지 않는다.
+        context.hillDuel?.sceneWillResignActive()
     }
 
     /** 장면이 앞으로 왔다(ON_RESUME · 프로세스 ON_START). 얼어 있던 판의 상한을 재고 토큰을 챙긴다 — 자동으로 풀지는 않는다. */
@@ -503,6 +527,8 @@ class GamesStore(val context: GamesContext) {
         context.alkkagi?.let { alk -> if (isAlkkagiScreenVisible && alk.isWindowVisible) alk.windowOcclusionDidChange(visible = false) }
         // 아잉 마작도 가림이다(폴링 · 연습판만 멈춘다 — 루비 판은 서버 시계로 흐른다).
         context.mahjong?.let { mj -> if (isMahjongScreenVisible && mj.isWindowVisible) mj.windowOcclusionDidChange(visible = false) }
+        // 언덕 드라이브 1:1: **가림 + 곧바로 보고 한 번**(ON_STOP — 판 루프가 재워지기 전에 지금 거리를 서버에 남긴다). 판은 멈추지 않는다.
+        context.hillDuel?.appDidEnterBackground()
         syncIdleTimer()
     }
 
@@ -516,6 +542,7 @@ class GamesStore(val context: GamesContext) {
         isCrossyDuelScreenVisible = false
         isAlkkagiScreenVisible = false
         isMahjongScreenVisible = false
+        isHillDuelScreenVisible = false
         mahjongDismissedMatchID = null
         rummyPersonLeftScreen = false
         rummyFinalBoardMatchID = null
@@ -548,6 +575,9 @@ class GamesStore(val context: GamesContext) {
     /** 코어 1:1 알까기 스토어 줄임(= `context.alkkagi`, 판 8). */
     val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? get() = context.alkkagi
 
+    /** 코어 언덕 드라이브 1:1 스토어 줄임(= `context.hillDuel`). null = 이 조립에 없다(떼어 내기 깃발 끔 · Windows). */
+    val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore? get() = context.hillDuel
+
     /** 코어 아잉 마작 스토어 줄임(= `context.mahjong`, 판 8). */
     val mahjong: com.yehsung.aingcheck.core.stores.mahjong.MahjongStore? get() = context.mahjong
 
@@ -573,7 +603,9 @@ class GamesStore(val context: GamesContext) {
             (context.crossyDuel?.takeIf { it.duelsEnabled }?.visibleIncomingInvites?.size ?: 0) +
             (context.alkkagi?.takeIf { it.duelsEnabled }?.visibleIncomingInvites?.size ?: 0) +
             // 아잉 마작도 받은 초대가 `mahjong_lobby` 로 온다(초대 수명 10분 · 초인종이 로비를 다시 읽는다 — 큐브와 같은 근거).
-            (context.mahjong?.takeIf { it.duelsEnabled }?.visibleInvites?.size ?: 0)
+            (context.mahjong?.takeIf { it.duelsEnabled }?.visibleInvites?.size ?: 0) +
+            // 언덕 드라이브 1:1: 서버 문이 닫혀 있으면 코어 `visibleInvites` 가 빈 목록이다(규칙 5 — 배지도 같이 숨는다). 판돈 깃발이 꺼진 빌드도 0.
+            (context.hillDuel?.takeIf { it.duelsEnabled }?.visibleInvites?.size ?: 0)
 
     /** 게임 탭이 보여 주는 루비 잔액 — **공유 미러**를 먼저 읽는다(나 탭 상점 구매가 미러만 적는다). 미러를 모르면 테트리스 코어 값. */
     val rubyBalance: Long? get() = context.sharedRubyBalance ?: context.tetris.rubyBalance
@@ -690,6 +722,34 @@ class GamesStore(val context: GamesContext) {
      * **AI 연습 판**이 지금 진행 중인가(끝난 판은 아니다). 서버는 이 판을 볼 수 없다(행이 없다). 코어 `challenge`·`respond` 에는 AI 가드가 없어 1:1 판이
      * 서는 순간 두던 AI 판이 문구 없이 버려진다 — 신청은 [com.yehsung.aingcheck.core.stores.reversi.GamesReversiChallengeGate] 가, 수락은 화면 확인이 막는다.
      */
+    /** 언덕 드라이브 1:1 진행 판. 서버가 말한 id(`active_match_id`) 또는 들고 있는 안 끝난 판. */
+    val hasLiveHillDuelMatch: Boolean
+        get() {
+            val hill = context.hillDuel ?: return false
+            if (hill.lobby?.me?.activeMatchId != null) return true
+            val match = hill.match ?: return false
+            return !match.isFinished
+        }
+
+    /** 언덕 드라이브 1:1 입구 막기(한 사람 한 판) — 다른 판이 흐르면 그 게임. */
+    val hillDuelEntryBlock: GamesBusyGame?
+        get() {
+            if (hasLiveGomokuMatch) return GamesBusyGame.gomoku
+            if (hasLiveChessMatch) return GamesBusyGame.chess
+            if (hasLiveTetrisMatch) return GamesBusyGame.tetris
+            if (hasLiveRummyMatch) return GamesBusyGame.rummy
+            if (hasLiveReversiMatch) return GamesBusyGame.reversi
+            if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
+            if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
+        }
+
+    /**
+     * 게임 탭에 언덕 1:1 입구(카드 · 방 칸)가 서는가(규칙 5) — 스토어가 있고 **서버 문이 열렸을 때만**. 문이 닫히면 카드 · 받은 신청 칩 · 탭 배지 ·
+     * 방 칸이 함께 숨는다(배지는 [badgeCount] 가 코어 `visibleInvites` 로 센다 — 문이 닫히면 빈 목록).
+     */
+    val hillDuelEntryVisible: Boolean get() = context.hillDuel?.doorOpen == true
+
     /** 1:1 길건너 진행 판(사람끼리뿐). 서버가 말한 id 또는 들고 있는 안 끝난 판(판 8 — iOS 1.0.18). */
     val hasLiveCrossyDuelMatch: Boolean
         get() {
@@ -734,6 +794,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            if (hasLiveHillDuelMatch) return GamesBusyGame.hillDuel
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -750,6 +811,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            if (hasLiveHillDuelMatch) return GamesBusyGame.hillDuel
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -765,6 +827,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            if (hasLiveHillDuelMatch) return GamesBusyGame.hillDuel
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -780,6 +843,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            if (hasLiveHillDuelMatch) return GamesBusyGame.hillDuel
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -795,6 +859,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveRummyMatch) return GamesBusyGame.rummy
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            if (hasLiveHillDuelMatch) return GamesBusyGame.hillDuel
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -807,6 +872,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveRummyMatch) return GamesBusyGame.rummy
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveAlkkagiMatch) return GamesBusyGame.alkkagi
+            if (hasLiveHillDuelMatch) return GamesBusyGame.hillDuel
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -819,6 +885,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveRummyMatch) return GamesBusyGame.rummy
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
+            if (hasLiveHillDuelMatch) return GamesBusyGame.hillDuel
             return if (hasLiveMahjongSeat) GamesBusyGame.mahjong else null
         }
 
@@ -831,6 +898,7 @@ class GamesStore(val context: GamesContext) {
             if (hasLiveRummyMatch) return GamesBusyGame.rummy
             if (hasLiveReversiMatch) return GamesBusyGame.reversi
             if (hasLiveCrossyDuelMatch) return GamesBusyGame.crossyDuel
+            if (hasLiveHillDuelMatch) return GamesBusyGame.hillDuel
             return if (hasLiveAlkkagiMatch) GamesBusyGame.alkkagi else null
         }
 
@@ -885,6 +953,18 @@ class GamesStore(val context: GamesContext) {
             syncMahjongHiddenPeers()
             context.mahjong?.refreshLobbyIfStale()
         }
+        // 언덕 드라이브 1:1 도 받은함 RPC 가 없다 — 받은 신청 · 진행 판 id 가 `hill_duel_lobby` 로 온다. 코어가 **문부터** 묻고(10분 스로틀) 닫혀 있으면 로비를 부르지 않는다.
+        if (context.hillDuel != null) {
+            syncHillDuelHiddenPeers()
+            context.hillDuel?.refreshLobbyIfStale()
+        }
+    }
+
+    /** 차단 거울(맥 `WorkTimerStore` 의 `hillDuel.hiddenPeerIDs = blockHiddenPeerIDs` 와 같은 길). 코어는 소문자 uuid. */
+    fun syncHillDuelHiddenPeers() {
+        val hill = context.hillDuel ?: return
+        val hidden = context.hiddenBlockedPeerIDs.map { it.lowercase() }.toSet()
+        if (hill.hiddenPeerIDs != hidden) hill.hiddenPeerIDs = hidden
     }
 
     /** 차단 거울(맥 `WorkTimerStore` 의 `mahjong.setHiddenPeers(…)` 와 같은 길). */
@@ -1112,6 +1192,26 @@ class GamesStore(val context: GamesContext) {
         val duel = context.crossyDuel ?: return
         duel.windowDidHide()
         duel.windowDidClose()
+    }
+
+    // MARK: 언덕 드라이브 1:1 화면 수명(2026-12-06)
+
+    /** [isHillDuelScreenVisible] 을 **먼저** 적는다 — `openWindow` 가 `presentWindow` 를 부르고, 그 문이 "이미 보인다"를 봐야 화면을 또 쌓지 않는다. */
+    fun hillDuelScreenDidAppear() {
+        val hill = context.hillDuel ?: return
+        isHillDuelScreenVisible = true
+        syncHillDuelHiddenPeers()
+        hill.openWindow()
+        if (!isAppActive) hill.windowOcclusionDidChange(visible = false)
+    }
+
+    /** 언덕 1:1 화면이 사라졌다. **닫기는 기권이 아니다** — 진행 중 판은 그대로 흐르고(손 뗀 차가 선다), 끝난 판(결과 카드)은 접는다. 페달은 놓는다. */
+    fun hillDuelScreenDidDisappear() {
+        if (!isHillDuelScreenVisible) return
+        isHillDuelScreenVisible = false
+        val hill = context.hillDuel ?: return
+        hill.windowDidHide()
+        hill.windowDidClose()
     }
 
     // MARK: 1:1 알까기 화면 수명(판 8 — iOS 1.0.18)
@@ -1371,6 +1471,8 @@ class GamesStore(val context: GamesContext) {
             // 1:1 길건너(판 8): 이 기기가 두는 판이 카운트다운 · 달리기 중이면 **어느 화면에 있든** 켠다(코어 `holdsActivity` — 다른 기기 판은 아니다).
             //   자동잠금이 닿으면 판 루프가 재워지고 보고가 멎어 서버가 끊김으로 닫는다.
             if (context.crossyDuel?.holdsActivity == true) return true
+            // 언덕 드라이브 1:1: 이 기기가 두는 안 끝난 판이면 **어느 화면에 있든** 켠다(자동잠금이 닿으면 보고가 멎어 15초 침묵 패 — 다른 기기 판은 아니다).
+            if (context.hillDuel?.holdsActivity == true) return true
             // 1:1 알까기: 진행 판(배치 · 조준 · 굴림)이면 어느 화면에 있든 켠다(한 수 30초 — 자동잠금이 닿으면 차례를 놓친다).
             if (hasLiveAlkkagiMatch) return true
             // 아잉 마작: 화면이 떠 있고 판(연습판 포함)이 도는 동안 켠다(한 수 5초 + 예비 — 화면이 꺼지면 자리 비움이 된다).
@@ -1552,6 +1654,11 @@ class GamesStore(val context: GamesContext) {
     private fun presentAlkkagiScreen() {
         if (!isAppActive || !context.sessionStore.isSignedIn || isAlkkagiScreenVisible || context.alkkagi == null) return
         context.router.present(GamesDestination.Alkkagi)
+    }
+
+    private fun presentHillDuelScreen() {
+        if (!isAppActive || !context.sessionStore.isSignedIn || isHillDuelScreenVisible || context.hillDuel == null) return
+        context.router.present(GamesDestination.HillDuel)
     }
 
     private fun presentCrossyDuelScreen() {

@@ -28,6 +28,7 @@ object GamesBusyText {
         GamesBusyGame.crossyDuel -> "${com.yehsung.aingcheck.core.stores.crossy.CrossyDuelNoticeText.gameName} 대결"
         GamesBusyGame.alkkagi -> "1:1 알까기 판"
         GamesBusyGame.mahjong -> "아잉 마작 판"
+        GamesBusyGame.hillDuel -> "${com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title} 대결"
     }
 
     /** 다른 판을 두는 중이라 입구가 막혔다 — "오목을 두는 중이에요" · "체스를 두는 중이에요" · "1:1 테트리스 대결 중이에요". */
@@ -35,7 +36,7 @@ object GamesBusyText {
         // 아잉 뒤집기도 돌을 **둔다**(iOS 1.0.17 · 맥 `ReversiText` 의 "두기" 낱말과 같다).
         GamesBusyGame.gomoku, GamesBusyGame.chess, GamesBusyGame.reversi -> "${playing.gameName}${objectParticle(playing.gameName)} 두는 중이에요"
         // 1:1 길건너 · 1:1 알까기도 겨룬다(iOS 1.0.18 — 테트리스와 같은 말).
-        GamesBusyGame.tetris, GamesBusyGame.crossyDuel, GamesBusyGame.alkkagi -> "${playing.gameName} 대결 중이에요"
+        GamesBusyGame.tetris, GamesBusyGame.crossyDuel, GamesBusyGame.alkkagi, GamesBusyGame.hillDuel -> "${playing.gameName} 대결 중이에요"
         GamesBusyGame.rummy -> "${playing.gameName} 하는 중이에요"
         GamesBusyGame.mahjong -> "${playing.gameName}${objectParticle(playing.gameName)} 하는 중이에요"
     }

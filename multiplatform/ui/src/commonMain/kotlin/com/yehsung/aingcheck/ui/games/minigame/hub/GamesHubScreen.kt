@@ -135,6 +135,7 @@ object GamesHubTags {
     const val CROSSY_DUEL: String = "games.hub.crossyDuel"
     const val ALKKAGI: String = "games.hub.alkkagi"
     const val MAHJONG: String = "games.hub.mahjong"
+    const val HILL_DUEL: String = "games.hub.hillDuel"
 }
 
 /** 이 빌드 게임 탭에 서는 미니게임(폰 노출 규칙 ∩ 표시 깃발). 타일·오늘 내 순위·새로고침이 **같은 한 목록**을 본다. */
@@ -175,6 +176,7 @@ fun GamesHubScreen(
             CrossyDuelCard(store, onOpen, Modifier.padding(top = 12.dp))
             AlkkagiCard(store, onOpen, Modifier.padding(top = 12.dp))
             MahjongCard(store, onOpen, Modifier.padding(top = 12.dp))
+            HillDuelCard(store, onOpen, Modifier.padding(top = 12.dp))
             TodayRanks(store, art, onOpen, onOpenRankings)
             LiveMatches(facts, now)
         }
@@ -383,6 +385,29 @@ private fun CrossyDuelCard(store: GamesStore, onOpen: (GamesDestination) -> Unit
         if (blockedBy == null) CrossyDuelPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.crossyDuel) ?: "",
         GamesHubTags.CROSSY_DUEL, modifier, { GamesCrossyDuelTabThumbnail() },
     ) { onOpen(GamesDestination.CrossyDuel) }
+}
+
+/**
+ * 1:1 언덕 드라이브 카드(2026-12-06). 스토어가 없는 조립(떼어 내기 깃발 끔 · Windows)과 **서버 문이 닫힌 앱**(규칙 5 — `hill_duel_android_min_build`
+ * 가 이 versionCode 보다 크다)에는 카드가 서지 않는다 — 받은 신청 칩 · 탭 배지 · 방 칸도 함께 숨는다(코어 `visibleInvites` 가 빈 목록).
+ */
+@Composable
+private fun HillDuelCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
+    val hill = store.hillDuel ?: return
+    if (!store.hillDuelEntryVisible) return
+    val blockedBy = store.hillDuelEntryBlock
+    val incoming = if (hill.duelsEnabled) hill.visibleInvites.size else 0
+    val chip = when {
+        blockedBy != null -> GamesBusyText.entryBlock(blockedBy)
+        store.hasLiveHillDuelMatch -> GamesText.activeMatchChip
+        incoming > 0 -> "${com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.incomingHeading} $incoming"
+        else -> null
+    }
+    BoardGameCard(
+        com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title, com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.cardSubtitle, chip, null, blockedBy != null,
+        if (blockedBy == null) com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.hillDuel) ?: "",
+        GamesHubTags.HILL_DUEL, modifier, { GamesHillDuelTabThumbnail() },
+    ) { onOpen(GamesDestination.HillDuel) }
 }
 
 /** 1:1 알까기 카드(판 8 — iOS 1.0.18 `alkkagiCard`). 일곱째 방향. 스토어가 없는 조립에는 서지 않는다. */

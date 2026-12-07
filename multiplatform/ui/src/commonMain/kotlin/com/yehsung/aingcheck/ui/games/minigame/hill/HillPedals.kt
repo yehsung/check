@@ -166,7 +166,7 @@ fun HillPedals(controller: GamesPlayController, width: Dp, frozen: Boolean, modi
  * 죽어 있으면(얼림 · 결과) 보조 기술에도 '사용 중지'라고 알린다 — 단추 역할만 남기면 눌러 볼 수 있는 단추로 읽힌다.
  */
 @Composable
-private fun HillPedal(
+internal fun HillPedal(
     title: String,
     caption: String,
     accessibility: String,

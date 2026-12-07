@@ -119,6 +119,9 @@ interface GamesContext : GamesMiniGameContext {
 
     /** 아잉 마작(판 8). 떼어 내기 깃발(`AppConfig.mahjongEnabled`)이 꺼지면 null. */
     val mahjong: com.yehsung.aingcheck.core.stores.mahjong.MahjongStore? get() = null
+
+    /** 아잉 언덕 드라이브 1:1(2026-12-06). 떼어 내기 깃발(`AppConfig.hillDuelEnabled`)이 꺼지거나 Windows 조립이면 null — 게임 탭은 언덕 1:1 이 없는 것처럼 돈다. */
+    val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore? get() = null
     val gomoku: GamesGomokuLink
     val chess: GamesBoardGameLink
     val router: GamesRouter

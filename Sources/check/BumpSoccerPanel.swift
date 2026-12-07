@@ -131,6 +131,15 @@ final class BumpSoccerPracticeModel {
         }
     }
 
+    /// 수식키(⌘ · ⌃ · ⌥)가 눌림 — 누르고 있던 이동 키를 놓는다(⌘ 동안 뗀 keyUp 은 사라질 수 있다 · `BumpSoccerKeyRule.modifierReleasesHeld`).
+    /// 정지하지 않는다 · 점프 · 차기 새 누름은 그대로 둔다. 눌린 이동 키가 없으면 아무것도 안 쓴다(관찰자를 깨우지 않게).
+    func releaseHeldKeys() {
+        guard !leftKeys.isEmpty || !rightKeys.isEmpty else { return }
+        leftKeys.removeAll()
+        rightKeys.removeAll()
+        mutate { $0.setHeld(left: false, right: false) }
+    }
+
     /// 차기(스페이스 · 캔버스 클릭).
     func kick() { mutate { $0.pressKick() } }
 
@@ -297,7 +306,7 @@ struct BumpSoccerHeader: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle().fill(Color.white.opacity(0.08))
-                Circle().stroke(Color.white.opacity(0.12), lineWidth: 1)
+                Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
                 BumpSoccerBallIcon(art: art).frame(width: 26, height: 26)
             }
             .frame(width: 38, height: 38)
@@ -316,7 +325,7 @@ struct BumpSoccerHeader: View {
                 .padding(.horizontal, 14)
                 .frame(height: 30)
                 .background(Capsule().fill(Color.white.opacity(0.06)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
         }
         .frame(height: BumpSoccerWindowLayout.headerHeight)
     }
@@ -407,7 +416,7 @@ struct BumpSoccerLobby: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: BumpSoccerWindowLayout.bodyHeight, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(CheckTheme.border, lineWidth: 1))
     }
 
     private func levelButton(_ level: BumpSoccerPracticeLevel) -> some View {
@@ -419,7 +428,7 @@ struct BumpSoccerLobby: View {
             HStack(spacing: 12) {
                 Circle()
                     .fill(LinearGradient(colors: [sky.top, sky.band], startPoint: .top, endPoint: .bottom))
-                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(BumpSoccerNoticeText.levelName(level))
@@ -440,7 +449,7 @@ struct BumpSoccerLobby: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(chosen ? BumpSoccerInk.me.opacity(0.14) : Color.white.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(chosen ? BumpSoccerInk.me.opacity(0.55) : CheckTheme.border, lineWidth: 1))
+                .strokeBorder(chosen ? BumpSoccerInk.me.opacity(0.55) : CheckTheme.border, lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -511,7 +520,7 @@ struct BumpSoccerMatchView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: BumpSoccerWindowLayout.actionRowHeight)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.03)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(CheckTheme.border, lineWidth: 1))
         }
     }
 }
@@ -547,7 +556,7 @@ struct BumpSoccerSideCard: View {
             .padding(.top, 12)
             ZStack {
                 Circle().fill(Color.black.opacity(0.22))
-                Circle().stroke(Color.white.opacity(0.10), lineWidth: 1)
+                Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
                 if let face {
                     Image(nsImage: face).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                         .frame(width: 70, height: 70)
@@ -590,7 +599,7 @@ struct BumpSoccerSideCard: View {
         }
         .frame(width: BumpSoccerWindowLayout.sideColumnWidth, height: BumpSoccerWindowLayout.sideCardHeight)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(CheckTheme.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }
@@ -615,7 +624,7 @@ struct BumpSoccerActionButton: View {
             .frame(height: BumpSoccerWindowLayout.actionRowHeight)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(prominent ? tint.opacity(enabled ? 0.85 : 0.35) : tint.opacity(0.14)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(tint.opacity(0.45), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(tint.opacity(0.45), lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -647,7 +656,7 @@ struct BumpSoccerControlRow: View {
             .padding(.horizontal, 4)
             .frame(minWidth: 15, minHeight: 15)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.10)))
-            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
     }
 
     private func word(_ text: String) -> some View {
@@ -731,6 +740,8 @@ struct BumpSoccerPauseCover: View {
     }
 }
 
+// 테두리는 `strokeBorder`(안쪽 한 열)다 — `stroke` 는 모서리 선을 가운데로 걸쳐 1배 모니터에서 두 열에 반 밝기로 번진다(12-07 검토 · 렌더 시험
+// `rendersCrispEdgesAtOneX`). 1.5pt 둘(판 캔버스 연보라 테 · 빈 골 자리 동그라미)은 시안 크기 그대로 걸친다.
 extension View {
     /// 판 캔버스 테두리(모서리 14 · 연보라 테 — 시안).
     func bumpSoccerCanvasFrame() -> some View {

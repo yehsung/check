@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Observation
 import SwiftUI
 import Testing
 @testable import check
@@ -156,6 +157,104 @@ private func bsmPNG(width w: Int, height h: Int) -> Data {
     NSRect(x: 0, y: 0, width: w, height: h).fill()
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
+}
+
+/// 여러 스레드에서 쓰는 값 하나(관찰 콜백이 어느 스레드에서 불렸는가).
+private final class BSMBox<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value { lock.withLock { stored } }
+    func set(_ value: Value) { lock.withLock { stored = value } }
+}
+
+/// 그림 받기 스텁 — 호스트별 응답기(바이트 · ETag · 늦춤 · 끊김) · 받은 요청 기록(방법 · 경로 · If-None-Match · 인증 머리).
+/// 그림 저장소가 **진짜 받기 길**(`session.data(for:)` → `absorb`)을 밟게 한다 — 네트워크는 타지 않는다.
+private final class BSMArtStub: URLProtocol {
+    struct Reply: Sendable {
+        var status = 200
+        var data = Data()
+        var etag: String?
+        var delay: TimeInterval = 0
+        var fails = false
+    }
+
+    struct Seen: Sendable, Equatable {
+        let method: String
+        let path: String
+        let ifNoneMatch: String?
+        let carriesCredential: Bool
+    }
+
+    typealias Handler = @Sendable (_ path: String, _ ifNoneMatch: String?) -> Reply
+
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var handlers: [String: Handler] = [:]
+    private nonisolated(unsafe) static var seenByHost: [String: [Seen]] = [:]
+
+    static func register(host: String, handler: @escaping Handler) {
+        lock.withLock {
+            handlers[host] = handler
+            seenByHost[host] = []
+        }
+    }
+
+    static func seen(host: String) -> [Seen] { lock.withLock { seenByHost[host] ?? [] } }
+
+    static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BSMArtStub.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let host = url.host ?? ""
+        let ifNoneMatch = request.value(forHTTPHeaderField: "If-None-Match")
+        let credential = request.value(forHTTPHeaderField: "Authorization") != nil || request.value(forHTTPHeaderField: "apikey") != nil
+        let seen = Seen(method: request.httpMethod ?? "GET", path: url.path, ifNoneMatch: ifNoneMatch, carriesCredential: credential)
+        let handler: Handler? = Self.lock.withLock {
+            Self.seenByHost[host, default: []].append(seen)
+            return Self.handlers[host]
+        }
+        let reply = handler?(url.path, ifNoneMatch) ?? Reply(status: 404)
+        let job = BSMArtDelivery(proto: self, url: url, reply: reply)
+        if reply.delay > 0 {
+            DispatchQueue.global().asyncAfter(deadline: .now() + reply.delay) { job.run() }
+        } else {
+            job.run()
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+private final class BSMArtDelivery: @unchecked Sendable {
+    let proto: BSMArtStub
+    let url: URL
+    let reply: BSMArtStub.Reply
+
+    init(proto: BSMArtStub, url: URL, reply: BSMArtStub.Reply) {
+        self.proto = proto
+        self.url = url
+        self.reply = reply
+    }
+
+    func run() {
+        if reply.fails {
+            proto.client?.urlProtocol(proto, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        var headers = ["Content-Type": "image/png"]
+        if let etag = reply.etag { headers["ETag"] = etag }
+        let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if !reply.data.isEmpty { proto.client?.urlProtocol(proto, didLoad: reply.data) }
+        proto.client?.urlProtocolDidFinishLoading(proto)
+    }
 }
 
 private func bsmTempDir(_ label: String) -> URL {
@@ -490,6 +589,171 @@ struct V04xxBumpSoccerMacTests {
         store.closeMiniGamePanel()
     }
 
+    // MARK: 12-07 검토 — 키 굳음 · 그림 받기 · 서버 안 부름
+
+    /// 없으면: → 를 누른 채 ⌘ 를 누르고 → 를 뗀 뒤(그 뗌이 사라지는 길) ⌘ 를 떼면 손 뗀 아잉이 혼자 달려도 초록이다. 수식키 사건에서
+    /// `isARepeat` 를 읽어 앱이 죽어도, 수식키 사건을 삼켜 ⌘ 단축키가 죽어도, ⇧ 가 눌림을 놓아 달리다 서도 초록이다.
+    /// 모니터와 같은 길(합성 NSEvent → `stroke(of:)` → `receive`)을 밟고, 기준선 둘(⌘ 없이 누른 채 · ⇧)과 엔진 값으로 맞댄다.
+    @Test(.gomokuDefaultsCleanup)
+    func aCommandPressReleasesHeldMovement() throws {
+        #expect(BumpSoccerKeys.eventMask.contains(.flagsChanged), "모니터가 수식키 사건을 안 받는다")
+        #expect(BumpSoccerKeys.eventMask.contains(.keyUp) && BumpSoccerKeys.eventMask.contains(.keyDown))
+        func event(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags, keyCode: UInt16, isRepeat: Bool = false) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                                          characters: "", charactersIgnoringModifiers: "", isARepeat: isRepeat, keyCode: keyCode))
+        }
+        // ★ 수식키 사건에서 isARepeat 를 읽으면 여기서 예외로 시험 프로세스가 죽는다(빨강).
+        let command = try #require(BumpSoccerKeys.stroke(of: try event(.flagsChanged, [.command], keyCode: 55)))
+        let shift = try #require(BumpSoccerKeys.stroke(of: try event(.flagsChanged, [.shift], keyCode: 56)))
+        let lifted = try #require(BumpSoccerKeys.stroke(of: try event(.flagsChanged, [], keyCode: 55)))
+        #expect(command == .modifiers(releasesHeld: true))
+        #expect(shift == .modifiers(releasesHeld: false) && lifted == .modifiers(releasesHeld: false), "⇧ · 수식키 뗌이 눌림을 놓는다")
+        #expect(BumpSoccerKeyRule.modifierReleasesHeld([.control]) && BumpSoccerKeyRule.modifierReleasesHeld([.option, .shift]))
+        #expect(!BumpSoccerKeyRule.modifierReleasesHeld([.function, .numericPad]) && !BumpSoccerKeyRule.modifierReleasesHeld([.capsLock]),
+                "화살표가 늘 달고 오는 깃발(fn · 숫자판)에 눌림을 놓는다 — 달리다 선다")
+        let repeatDown = try #require(BumpSoccerKeys.stroke(of: try event(.keyDown, [], keyCode: 124, isRepeat: true)))
+        #expect(repeatDown == .key(keyCode: 124, isUp: false, isRepeat: true, hasModifier: false, windowNumber: 0))
+        let commandUp = try #require(BumpSoccerKeys.stroke(of: try event(.keyUp, [.command], keyCode: 124)))
+        #expect(commandUp == .key(keyCode: 124, isUp: true, isRepeat: false, hasModifier: true, windowNumber: 0))
+
+        let held = bsmModel("bsm-mod-held"), withCommand = bsmModel("bsm-mod-cmd"), withShift = bsmModel("bsm-mod-shift")
+        for model in [held, withCommand, withShift] {
+            model.makeSeed = { bsmSeed }
+            model.start(.easy)
+            for _ in 0..<60 { model.advance(nanoseconds: 25_000_000) }   // 시작 연출 지남
+            model.apply(.press(.right, keyCode: 124))
+            for _ in 0..<4 { model.advance(nanoseconds: 25_000_000) }
+        }
+        #expect(held.run?.game.bodyL.vx ?? 0 > 0, "전제: → 를 누르면 달린다")
+        // 수식키 사건은 삼키지 않는다(⌘ 단축키가 살아야 한다) · 정지하지 않는다.
+        #expect(!BumpSoccerKeys.receive(command, eventWindow: nil, gameWindow: nil, model: withCommand), "⌘ 사건을 삼켰다")
+        #expect(!BumpSoccerKeys.receive(shift, eventWindow: nil, gameWindow: nil, model: withShift))
+        #expect(withCommand.rightKeys.isEmpty && withCommand.phase == .playing, "⌘ 가 눌림을 안 놓았다 / 판을 멈췄다")
+        #expect(withShift.rightKeys == [124])
+        for model in [held, withCommand, withShift] {
+            for _ in 0..<4 { model.advance(nanoseconds: 25_000_000) }
+        }
+        let heldVX = held.run?.game.bodyL.vx ?? 0, commandVX = withCommand.run?.game.bodyL.vx ?? -1
+        #expect(heldVX > 0 && commandVX == 0, "⌘ 뒤에도 달린다(⌘ \(commandVX) · 누른 채 \(heldVX))")
+        #expect(withShift.run?.game.fingerprint() == held.run?.game.fingerprint(), "⇧ 가 눌림을 놓았다")
+        #expect(withCommand.run?.game.fingerprint() != held.run?.game.fingerprint())
+    }
+
+    /// 없으면: 느린 받기가 첫 그리기를 막거나, 받은 그림이 안 서거나, 관찰 값이 메인 밖에서 올라 화면이 메인 밖에서 깨거나, 그림 받기가 공개 그림 말고
+    /// 다른 서버 길(rpc · 인증 머리)을 타거나, 다음 실행의 조건부 요청 · 304 · 404 · 끊김 · 모양 틀린 그림이 캐시를 망가뜨려도 초록이다.
+    /// 그림 저장소가 진짜 받기 길(세션 → `absorb`)을 밟는다 — 스텁 프로토콜이라 네트워크는 타지 않는다.
+    @Test
+    func theArtLoaderFetchesSlowlyOffTheDrawingPathAndOnlyPublicArt() async throws {
+        let host = "bsm-art-\(UUID().uuidString.prefix(8))".lowercased()
+        let dir = bsmTempDir("fetch")
+        let sky = bsmPNG(width: 146, height: 151), ball = bsmPNG(width: 48, height: 48), square = bsmPNG(width: 100, height: 100)
+        BSMArtStub.register(host: host) { path, _ in
+            if path.hasSuffix("/bg_prac_normal@2x.png") { return .init(data: sky, etag: "\"s1\"", delay: 0.4) }
+            if path.hasSuffix("/ball@2x.png") { return .init(data: ball, etag: "\"b1\"") }
+            if path.hasSuffix("/board@2x.png") { return .init(data: square) }      // 모양이 틀린 그림
+            if path.hasSuffix("/fx_pong@2x.png") { return .init(fails: true) }    // 끊김
+            return .init(status: 404)
+        }
+        let art = BumpSoccerArt(cacheDirectory: dir, readsCache: true, usesNetwork: true,
+                                projectURL: try #require(URL(string: "http://\(host)")), session: BSMArtStub.session())
+        let bumpedOnMain = BSMBox<Bool?>(nil)
+        withObservationTracking { _ = art.revision.count } onChange: { bumpedOnMain.set(Thread.isMainThread) }
+        #expect(art.pendingRefresh == nil, "그림을 묻기도 전에 받기를 열었다")
+
+        let clock = ContinuousClock()
+        let started = clock.now
+        #expect(art.image(.skyDusk) == nil, "받기 전인데 하늘이 있다")
+        #expect(clock.now - started < .milliseconds(200), "첫 그리기가 느린 받기(0.4초)를 기다렸다")
+        let task = try #require(art.pendingRefresh, "첫 조회가 받기를 안 열었다")
+        _ = art.sprites(for: .dusk)
+        #expect(art.pendingRefresh == task, "받기를 두 번 열었다")
+        await task.value
+        let deadline = clock.now + .seconds(3)
+        while art.revision.count < 2 && clock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(art.revision.count == 2, "바꾼 그림 둘(하늘 · 공)만큼 관찰 값이 안 올랐다(\(art.revision.count))")
+        #expect(bumpedOnMain.value == true, "그림 관찰 값이 메인 밖에서 올랐다(\(String(describing: bumpedOnMain.value)))")
+        #expect(art.image(.skyDusk) != nil && art.image(.ball) != nil, "받은 그림이 안 섰다")
+        #expect(art.image(.board) == nil && art.image(.pong) == nil && art.image(.kick) == nil, "모양 틀림 · 끊김 · 404 가 그림을 세웠다")
+        let seen = BSMArtStub.seen(host: host)
+        #expect(seen.count == BumpSoccerArt.Kind.allCases.count, "받기 \(seen.count) 번(종류 \(BumpSoccerArt.Kind.allCases.count))")
+        #expect(seen.allSatisfy { $0.method == "GET" && $0.path.hasPrefix("/storage/v1/object/public/game-art/bump_soccer/")
+                    && $0.path.hasSuffix("@2x.png") && !$0.carriesCredential },
+                "공개 그림 GET 말고 다른 길을 탔다: \(seen.filter { !$0.path.contains("/game-art/bump_soccer/") }.map(\.path))")
+        #expect(seen.allSatisfy { $0.ifNoneMatch == nil }, "캐시 없는 첫 받기에 조건을 달았다")
+
+        // 공 아이콘(머리글 · 옆 카드)처럼 `image(_:)` 하나만 읽은 화면도 받은 그림이 서면 깨어난다(그 화면은 `sprites(for:)` 를 안 거친다).
+        let iconWoke = BSMBox(false)
+        withObservationTracking { _ = art.image(.kick) } onChange: { iconWoke.set(true) }
+        #expect(art.absorb(kind: .kick, status: 200, data: bsmPNG(width: 128, height: 119)) == .replace)
+        #expect(iconWoke.value, "image(_:) 만 읽은 화면(공 아이콘)이 받은 그림에 안 깨어난다 — 프로세스 내내 벡터로 남는다")
+        #expect(art.image(.kick) != nil)
+
+        // 다음 실행(새 저장소 · 같은 캐시): 캐시에서 바로 그리고, 받은 그림만 조건을 달고, 304 = 그대로 · 404 = 캐시를 지우고 벡터 · 끊김 = 그대로.
+        let host2 = "bsm-art2-\(UUID().uuidString.prefix(8))".lowercased()
+        BSMArtStub.register(host: host2) { path, ifNoneMatch in
+            if path.hasSuffix("/bg_prac_normal@2x.png") { return ifNoneMatch == "\"s1\"" ? .init(status: 304) : .init(data: square) }
+            if path.hasSuffix("/ball@2x.png") { return .init(status: 404) }
+            return .init(fails: true)
+        }
+        let next = BumpSoccerArt(cacheDirectory: dir, readsCache: true, usesNetwork: true,
+                                 projectURL: try #require(URL(string: "http://\(host2)")), session: BSMArtStub.session())
+        #expect(next.image(.skyDusk) != nil && next.image(.ball) != nil, "다음 실행이 캐시에서 바로 안 그린다")
+        await next.pendingRefresh?.value
+        let seen2 = BSMArtStub.seen(host: host2)
+        #expect(seen2.first { $0.path.hasSuffix("/bg_prac_normal@2x.png") }?.ifNoneMatch == "\"s1\"", "하늘 받기에 조건이 없다")
+        #expect(seen2.first { $0.path.hasSuffix("/ball@2x.png") }?.ifNoneMatch == "\"b1\"")
+        #expect(seen2.first { $0.path.hasSuffix("/fx_kick2@2x.png") }?.ifNoneMatch == nil, "ETag 없이 받은 그림에 조건을 달았다")
+        #expect(seen2.first { $0.path.hasSuffix("/fx_dizzy@2x.png") }?.ifNoneMatch == nil, "캐시 없는 그림에 조건을 달았다")
+        #expect(next.image(.kick) != nil, "끊김에 캐시를 버렸다")
+        #expect(next.image(.skyDusk) != nil, "304 에 하늘을 버렸다")
+        #expect(next.image(.ball) == nil && !FileManager.default.fileExists(atPath: next.cacheFile(.ball).path), "404 인데 공 캐시가 남았다")
+    }
+
+    /// 없으면: 연습 한 판(사이드바 문 → 판 → 끝 → 다시 하기 → 그만하기 → 창 닫힘)이 서버를 불러 순위 · 루비 · 미션에 세도 초록이다.
+    /// 스토어는 부름을 적는 스텁 서버에 묶는다. ★ 기준선: 같은 스텁이 그 호스트의 부름을 실제로 센다.
+    @Test(.gomokuDefaultsCleanup)
+    func aWholePracticeMatchNeverCallsTheServer() async throws {
+        let host = "bump-soccer-quiet-\(UUID().uuidString.prefix(8))".lowercased()
+        GomokuStubProtocol.register(host: host) { _, _, _ in nil }
+        let service = SupabaseWorkService(projectURL: try #require(URL(string: "http://\(host)")), anonKey: "anon-test-key",
+                                          session: GomokuStubProtocol.session())
+        let store = WorkTimerStore(service: service, environment: ["CHECK_SUPABASE_ANON_KEY": "anon-test-key"],
+                                   defaults: GomokuTestDefaults.make("bsm-quiet"), workspaceNotifications: nil)
+        BSMRetention.stores.append(store)
+        let model = bsmModel("bsm-quiet-model")
+        model.makeSeed = { bsmSeed }
+        var now: TimeInterval = 500
+        model.uptime = { now }
+        let saved = BumpSoccerWindowDoor.present
+        BumpSoccerWindowDoor.present = { model.start(.hard) }
+        defer { BumpSoccerWindowDoor.present = saved }
+        try await Task.sleep(for: .milliseconds(200))   // 스토어가 만들어지며 여는 일이 있으면 먼저 끝나게
+        let before = GomokuStubProtocol.calls(host: host).count
+
+        store.isMiniGamePanelVisible = true
+        store.openBumpSoccerFromMiniGame()
+        #expect(model.screen == .match && model.run?.level == .hard, "문이 연습 판을 안 열었다")
+        var frames = 0
+        while model.phase != .finished && frames < 30_000 {
+            if frames % 7 == 0 { model.apply(.press(.kick, keyCode: 49)) }
+            model.advance(nanoseconds: 33_333_333)
+            frames += 1
+        }
+        #expect(model.phase == .finished && model.run?.outcome != nil, "판이 안 끝났다(\(frames) 프레임)")
+        now += 2
+        #expect(model.again(), "결과 뒤 [다시 하기]")
+        for _ in 0..<200 { model.advance(nanoseconds: 33_333_333) }
+        model.quit()
+        store.duelWindowDidClose(.bumpSoccer, byUser: false)
+        try await Task.sleep(for: .milliseconds(300))   // 떼어 낸 작업이 부를 틈
+        let during = GomokuStubProtocol.calls(host: host).count - before
+        #expect(during == 0, "연습 한 판이 서버를 \(during) 번 불렀다: \(GomokuStubProtocol.calls(host: host).suffix(during).map(\.rpc))")
+
+        // ★ 기준선: 이 스텁은 그 호스트의 부름을 센다.
+        _ = try? await GomokuStubProtocol.session().data(from: try #require(URL(string: "http://\(host)/rest/v1/rpc/bsm_probe")))
+        #expect(GomokuStubProtocol.count(host: host, rpc: "bsm_probe") == 1, "스텁이 부름을 못 센다 — 위 0 이 아무것도 안 잰다")
+    }
+
     // MARK: 소스 · 상표
 
     /// 없으면: 맥 화면 파일(이름 · 주석 · 문구)에 원작 이름이 끼거나, 판 그리기에 흐림 · 필터 · 리터럴 1/60 · 타이머가 들어와도 초록이다.
@@ -632,4 +896,77 @@ struct V04xxBumpSoccerMacTests {
         print("[박치기 렌더] 잔디 판 중 \(playGrass)px · 정지 \(pausedGrass)px")
         #expect(playGrass > 2_000 && pausedGrass == 0, "정지 가림막이 판을 다 가리지 않는다(\(pausedGrass))")
     }
+
+    /// 없으면: 1배 모니터(외장 FHD 등)에서 카드 · 단추 테두리가 반 픽셀씩 두 열에 걸쳐 반 밝기로 번져(흐린 테) 보여도 초록이다.
+    /// 잣대 = 테 열이 안팎 두 바탕보다 얼마나 밝은가(가장 밝은 열). 같은 색 · 같은 바탕의 기준 카드 둘과 맞댄다.
+    /// ★ 기준선: 1배에서 `stroke`(모서리 선을 가운데로 걸침)는 `strokeBorder`(안쪽 한 열)의 절반쯤 — 이 잣대가 둘을 가른다.
+    @Test(.gomokuDefaultsCleanup)
+    func rendersCrispEdgesAtOneX() throws {
+        let reference = HStack(spacing: 20) {
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+                .frame(width: 60, height: 80)
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(CheckTheme.border, lineWidth: 1))
+                .frame(width: 60, height: 80)
+        }
+        .padding(20)
+        .background(CheckTheme.background)
+        let refRep = try #require(CheckRenderSettle.bitmap(reference, scale: 1))
+        let ref = try #require(BSMPixels(refRep, scale: 1))
+        let straddled = bsmEdgeColumns(ref, y: 60, from: 16, to: 24), inset = bsmEdgeColumns(ref, y: 60, from: 96, to: 104)
+        print("[박치기 1배] 기준선 stroke \(straddled) · strokeBorder \(inset)")
+        #expect(inset.peak >= 20 && Double(straddled.peak) <= Double(inset.peak) * 0.65,
+                "잣대가 걸친 테(\(straddled))와 안쪽 테(\(inset))를 못 가른다")
+        let crisp = { (edge: BSMEdge) in edge.peak >= inset.peak - 4 }
+
+        let art = bsmArt()
+        let players = BumpSoccerFaces.players()
+        let me = ChessPlayerFace(name: "콩이", avatarURL: nil, characterID: ChessPlayerFace.fallbackCharacterID)
+        let model = bsmModel()
+        model.makeSeed = { bsmSeed }
+        model.start(.normal)
+        for _ in 0..<120 { model.advance(nanoseconds: 25_000_000) }
+        let rep = try #require(CheckRenderSettle.bitmap(BumpSoccerPanel(model: model, me: { me }, art: art, players: players), scale: 1))
+        bsmSave(rep, "practice-1x-playing")
+        let px = try #require(BSMPixels(rep, scale: 1))
+        #expect(px.width == 888 && px.height == 470)
+        let layout = BumpSoccerWindowLayout.self
+        let rightCardX = Int(layout.contentPadding + layout.sideColumnWidth * 2 + layout.columnSpacing * 2 + layout.canvasSize.width - layout.sideColumnWidth)
+        let leftCard = bsmEdgeColumns(px, y: 240, from: 16, to: 24)
+        let rightCard = bsmEdgeColumns(px, y: 240, from: rightCardX - 4, to: rightCardX + 4)
+        let hintX = rightCardX
+        let hintY = Int(72 + layout.sideCardHeight + layout.sideSpacing + layout.actionRowHeight / 2)
+        let hint = bsmEdgeColumns(px, y: hintY, from: hintX - 4, to: hintX + 4)
+        print("[박치기 1배] 옆 카드 왼쪽 \(leftCard) · 오른쪽 \(rightCard) · 세기 안내 칸 \(hint)")
+        #expect(crisp(leftCard) && crisp(rightCard), "옆 카드 테가 1배에서 번진다(\(leftCard) · \(rightCard) · 기준 \(inset))")
+        #expect(crisp(hint), "세기 안내 칸 테가 1배에서 번진다(\(hint) · 기준 \(inset))")
+
+        model.quit()
+        let lobbyRep = try #require(CheckRenderSettle.bitmap(BumpSoccerPanel(model: model, me: { me }, art: art, players: players), scale: 1))
+        bsmSave(lobbyRep, "practice-1x-lobby")
+        let lobbyPx = try #require(BSMPixels(lobbyRep, scale: 1))
+        let cardX = Int(layout.contentPadding + layout.canvasSize.width + layout.columnSpacing)
+        let lobbyCard = bsmEdgeColumns(lobbyPx, y: 420, from: cardX - 4, to: cardX + 4)
+        print("[박치기 1배] 로비 카드 \(lobbyCard)")
+        #expect(crisp(lobbyCard), "로비 연습 카드 테가 1배에서 번진다(\(lobbyCard) · 기준 \(inset))")
+    }
+}
+
+/// 1배 렌더의 한 줄(y)에서 세로 테 하나 — 바깥(`x0`) · 안(`x1`) 두 바탕 중 밝은 쪽보다 테 열이 얼마나 더 밝은가(가장 밝은 열 · 0…255)와
+/// 그보다 2 넘게 밝은 열 수. 또렷한 1pt 테 = 한 열에 제 밝기 · 모서리 선을 가운데로 걸친 1pt 테 = 두 열에 반 밝기씩(가장 밝은 열이 절반쯤).
+private func bsmEdgeColumns(_ px: BSMPixels, y: Int, from x0: Int, to x1: Int) -> BSMEdge {
+    func luma(_ x: Int) -> Double {
+        let p = px.rgb(x, y)
+        return 0.299 * Double(p.0) + 0.587 * Double(p.1) + 0.114 * Double(p.2)
+    }
+    let ground = max(luma(x0), luma(x1))
+    let lift = (x0 + 1..<x1).map { luma($0) - ground }
+    return BSMEdge(columns: lift.filter { $0 > 2 }.count, peak: Int((lift.max() ?? 0).rounded()))
+}
+
+private struct BSMEdge: CustomStringConvertible {
+    let columns: Int
+    let peak: Int
+    var description: String { "\(columns)열·밝기 +\(peak)" }
 }

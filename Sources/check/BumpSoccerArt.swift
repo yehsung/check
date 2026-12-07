@@ -94,11 +94,14 @@ final class BumpSoccerArt: @unchecked Sendable {
     let readsCache: Bool
     let usesNetwork: Bool
     let projectURL: URL
+    /// 받는 세션(앱 = `.shared` · 시험 = 스텁 프로토콜 세션 — 느린 받기 · 끊김 · 304 · 404 를 진짜 받기 길로 잰다).
+    let session: URLSession
 
     private let lock = NSLock()
     private var decoded: [Kind: NSImage] = [:]
     private var missing: Set<Kind> = []
     private var refreshStarted = false
+    private var refreshTask: Task<Void, Never>?
     /// 그림이 바뀐 횟수(관찰 값 — 판 화면이 다시 그린다).
     let revision = BumpSoccerArtRevision()
 
@@ -108,11 +111,13 @@ final class BumpSoccerArt: @unchecked Sendable {
     init(cacheDirectory: URL = BumpSoccerArt.defaultCacheDirectory,
          readsCache: Bool = !CheckPanelVisibility.isRunningTests,
          usesNetwork: Bool = !CheckPanelVisibility.isRunningTests,
-         projectURL: URL = SupabaseConfig.projectURL) {
+         projectURL: URL = SupabaseConfig.projectURL,
+         session: URLSession = .shared) {
         self.cacheDirectory = cacheDirectory
         self.readsCache = readsCache
         self.usesNetwork = usesNetwork
         self.projectURL = projectURL
+        self.session = session
     }
 
     // MARK: 위치(순수)
@@ -164,7 +169,10 @@ final class BumpSoccerArt: @unchecked Sendable {
     // MARK: 읽기
 
     /// 이 그림(캐시에 있고 쓸 만하면). 없으면 nil — 그리는 쪽이 벡터로 그린다. 처음 부르면 받기를 연다.
+    /// 관찰 값(`revision`)을 읽는다 — 그림을 그린 화면(머리글 · 옆 카드 공 아이콘 포함)은 받은 그림이 서면 다시 그린다(12-07 검토:
+    /// 공 아이콘은 `sprites(for:)` 를 안 거쳐 첫 받기 뒤에도 프로세스 내내 벡터 공으로 남았다).
     func image(_ kind: Kind) -> NSImage? {
+        _ = revision.count
         defer { refreshIfNeeded() }
         lock.lock()
         defer { lock.unlock() }
@@ -227,8 +235,19 @@ final class BumpSoccerArt: @unchecked Sendable {
         decoded[kind] = nil
         missing.remove(kind)
         lock.unlock()
-        revision.bump()
+        announceChange()
         return outcome
+    }
+
+    /// 관찰 값 올리기는 **메인 스레드에서**(12-07 검토 — 받기는 떼어 낸 작업에서 끝나므로, 그 자리에서 올리면 SwiftUI 관찰자가 메인 밖에서
+    /// 깨어난다. 이슬 그림 `IsulArt` 도 메인에서 올린다). 이미 메인이면(시험이 `absorb` 를 바로 부름) 그 자리에서.
+    private func announceChange() {
+        if Thread.isMainThread {
+            revision.bump()
+        } else {
+            let revision = revision
+            DispatchQueue.main.async { revision.bump() }
+        }
     }
 
     /// 프로세스당 한 번 — 그림을 차례로 조건부 요청한다. 시험 중엔(`usesNetwork` 거짓) 아무것도 안 한다.
@@ -239,13 +258,17 @@ final class BumpSoccerArt: @unchecked Sendable {
         refreshStarted = true
         lock.unlock()
         guard first else { return }
-        Task.detached(priority: .utility) { [self] in
+        let task = Task.detached(priority: .utility) { [self] in
             for kind in Kind.allCases { await self.refresh(kind) }
         }
+        lock.withLock { refreshTask = task }
     }
 
+    /// 지금 도는 받기(시험이 끝을 기다린다). 받기를 안 열었으면 nil.
+    var pendingRefresh: Task<Void, Never>? { lock.withLock { refreshTask } }
+
     private func refresh(_ kind: Kind) async {
-        guard let (data, response) = try? await URLSession.shared.data(for: conditionalRequest(kind)),
+        guard let (data, response) = try? await session.data(for: conditionalRequest(kind)),
               let http = response as? HTTPURLResponse else { return }
         absorb(kind: kind, status: http.statusCode, data: data,
                etag: http.value(forHTTPHeaderField: "ETag"), lastModified: http.value(forHTTPHeaderField: "Last-Modified"))

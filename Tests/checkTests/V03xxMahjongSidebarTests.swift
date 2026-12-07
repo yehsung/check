@@ -165,7 +165,7 @@ struct V03xxMahjongSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(msbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (364 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 여덟 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (410 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 아홉 + 꼬리가 아니다")
         #expect(msbScrolled(scrollView) < 0.5, "초대가 없는데 처음부터 굴러가 있다")
         let top = try msbHostBitmap(host)
         // ★ 기준선: 맨 위에서는 여섯째 문 자리가 칸 바닥 아래(보이지 않음)다.

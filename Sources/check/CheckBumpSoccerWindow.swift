@@ -10,6 +10,7 @@ import SwiftUI
 //   · **키를 잃으면 판이 멈춘다**(`windowDidResignKey` → 정지 — RULES §3 '창이 키를 잃으면 자동 정지'). 연습은 서버 시계가 없는
 //     기기 판이라 사람이 안 보는 동안 흘려보낼 까닭이 없다. 최소화 · 닫기도 같다(닫기 = 그만하기, 묻지 않음).
 //   · **누르고 있는 키가 있다**(←/A · →/D). 그래서 뗌을 늘 받아 놓고, 키를 잃을 때 눌림을 모두 놓는다(남의 창으로 간 뗌을 못 받으므로).
+//     ⌘ · ⌃ · ⌥ 가 눌리는 순간에도 이동 키를 놓는다(⌘ 동안 뗀 keyUp 은 사라질 수 있다 — 12-07 검토 · `modifierReleasesHeld`).
 //   · App Nap 은 판이 도는 동안만 붙든다(`BumpSoccerActivityHold` — 모델 신호를 이 컨트롤러가 직접 잇는다).
 // 사이드바 문 → 이 창: 스토어(`openBumpSoccerFromMiniGame`)가 `BumpSoccerWindowDoor.present` 를 부른다(`CheckApp` 배선 — 시험에서는 nil
 // 이라 창이 안 뜬다).
@@ -294,6 +295,16 @@ enum BumpSoccerKeyRule {
         return nil
     }
 
+    /// 수식키 변화(`.flagsChanged`)가 **누르고 있는 이동 키를 놓게 하는가**(12-07 검토 — 언덕 드라이브 3f0dac96 과 같은 길).
+    ///
+    /// ⌘(· ⌃ · ⌥)가 눌린 동안 뗀 키의 keyUp 은 사라질 수 있다(테트리스 8초 그물 · 언덕 페달이 막은 그 출구). 그러면 ← 를 누른 채 ⌘ 를 누르고
+    /// ← 를 뗀 뒤 ⌘ 를 떼면 눌림이 남아 손 뗀 아잉이 혼자 달린다. 그래서 수식키가 **눌리는 순간** 이동 키를 놓는다 — 대가는 "⌘ 를 눌렀다 떼면
+    /// 다시 눌러야 한다" 하나다(수식키가 붙은 이동 키는 애초에 게임 키가 아니다 — `hasModifier`, ⌘W 보호). ⇧ · fn · Caps Lock 과
+    /// 수식키를 **뗄 때**(빈 깃발)는 놓지 않는다.
+    static func modifierReleasesHeld(_ flags: NSEvent.ModifierFlags) -> Bool {
+        !flags.intersection([.command, .control, .option]).isEmpty
+    }
+
     /// 키 사건 하나. `belongs` = 키가 향한 창이 이 창인가 · `live` = 판 화면이고 판이 안 끝났는가(정지 · 3-2-1 포함).
     /// 반환: 삼키는가 · 판으로 보낼 명령.
     static func handle(keyCode: UInt16, isUp: Bool, isRepeat: Bool, hasModifier: Bool,
@@ -320,21 +331,58 @@ enum BumpSoccerKeys {
 
     static func isInstalled(for candidate: AnyObject) -> Bool { token != nil && owner === candidate }
 
+    /// 모니터가 받는 사건. `.flagsChanged` 는 수식키가 눌리는 순간 이동 키를 놓으려고 받는다(`BumpSoccerKeyRule.modifierReleasesHeld`).
+    static let eventMask: NSEvent.EventTypeMask = [.keyDown, .keyUp, .flagsChanged]
+
+    /// 사건 하나에서 판정에 쓰는 값만 뽑은 것(NSEvent 는 메인 액터 클로저로 못 넘긴다 — Swift 6).
+    enum Stroke: Equatable, Sendable {
+        case key(keyCode: UInt16, isUp: Bool, isRepeat: Bool, hasModifier: Bool, windowNumber: Int)
+        /// 수식키 변화. `releasesHeld` = ⌘ · ⌃ · ⌥ 중 하나가 눌려 있다.
+        case modifiers(releasesHeld: Bool)
+    }
+
+    /// NSEvent → 판정 값. ★ 수식키 사건은 **`isARepeat` 를 읽기 전에** 가른다 — `isARepeat` 은 키 사건(keyDown · keyUp)에서만
+    /// 뜻이 있고 `.flagsChanged` 에서 읽으면 예외로 앱이 죽는다. 키 · 수식키 사건이 아니면 nil(그대로 흘린다).
+    nonisolated static func stroke(of event: NSEvent) -> Stroke? {
+        switch event.type {
+        case .flagsChanged:
+            return .modifiers(releasesHeld: BumpSoccerKeyRule.modifierReleasesHeld(event.modifierFlags))
+        case .keyDown, .keyUp:
+            let isUp = event.type == .keyUp
+            return .key(keyCode: event.keyCode, isUp: isUp, isRepeat: isUp ? false : event.isARepeat,
+                        hasModifier: !event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                        windowNumber: event.windowNumber)
+        default:
+            return nil
+        }
+    }
+
     static func install(owner newOwner: AnyObject, window: @escaping @MainActor () -> NSWindow?,
                         model: @escaping @MainActor () -> BumpSoccerPracticeModel?) {
         remove()
         owner = newOwner
-        token = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
-            let isUp = event.type == .keyUp
-            let keyCode = event.keyCode
-            let hasModifier = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-            let isRepeat = isUp ? false : event.isARepeat
-            let windowNumber = event.windowNumber
+        token = NSEvent.addLocalMonitorForEvents(matching: eventMask) { event in
+            guard let stroke = stroke(of: event) else { return event }
             let consumed = MainActor.assumeIsolated { () -> Bool in
-                handle(keyCode: keyCode, isUp: isUp, isRepeat: isRepeat, hasModifier: hasModifier,
-                       eventWindow: NSApp.window(withWindowNumber: windowNumber), gameWindow: window(), model: model())
+                var eventWindow: NSWindow?
+                if case .key(_, _, _, _, let number) = stroke { eventWindow = NSApp.window(withWindowNumber: number) }
+                return receive(stroke, eventWindow: eventWindow, gameWindow: window(), model: model())
             }
             return consumed ? nil : event
+        }
+    }
+
+    /// 모니터가 뽑은 값 하나를 판정한다(시험이 합성 NSEvent → `stroke(of:)` → 이 문으로 모니터와 같은 길을 밟는다). 반환 = 삼키는가.
+    /// 수식키 사건은 **삼키지 않는다**(⌘ 단축키가 살아야 한다) — 눌림만 놓는다(정지하지 않는다).
+    @discardableResult
+    static func receive(_ stroke: Stroke, eventWindow: NSWindow?, gameWindow: NSWindow?, model: BumpSoccerPracticeModel?) -> Bool {
+        switch stroke {
+        case .modifiers(let releasesHeld):
+            if releasesHeld { model?.releaseHeldKeys() }
+            return false
+        case .key(let keyCode, let isUp, let isRepeat, let hasModifier, _):
+            return handle(keyCode: keyCode, isUp: isUp, isRepeat: isRepeat, hasModifier: hasModifier,
+                          eventWindow: eventWindow, gameWindow: gameWindow, model: model)
         }
     }
 

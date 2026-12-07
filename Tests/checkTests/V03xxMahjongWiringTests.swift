@@ -174,7 +174,7 @@ struct V03xxMahjongWiringTests {
     func theAppWiresEveryMahjongDoor() throws {
         let app = try mwtMac("CheckApp.swift")
         // 1:1 길건너(CD/SPEC.md §9.5 #13)가 마작 뒤·확성기 앞에 선다 — 마작 자리는 그대로 리버시 바로 뒤다.
-        #expect(app.contains("wireRummy() wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireMegaphoneBanner()"),
+        #expect(app.contains("wireRummy() wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireBumpSoccer() wireMegaphoneBanner()"),
                 "wireMahjong() 이 리버시 뒤·확성기 앞(길건너 1:1 앞)이 아니다")
         let body = try #require(mwtBetween(app, "private func wireMahjong() {", "static func closeRummyWindow() {"))
         for line in [

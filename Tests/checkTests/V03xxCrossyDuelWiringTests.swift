@@ -218,7 +218,7 @@ struct V03xxCrossyDuelWiringTests {
     @Test
     func theAppWiresEveryCrossyDuelDoor() throws {
         let app = try cdwMac("CheckApp.swift")
-        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireMegaphoneBanner()"), "wireCrossyDuel() 이 마작 뒤·(알까기)·확성기 앞이 아니다")
+        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireBumpSoccer() wireMegaphoneBanner()"), "wireCrossyDuel() 이 마작 뒤·(알까기 · 박치기 축구)·확성기 앞이 아니다")
         let body = try #require(cdwBetween(app, "private func wireCrossyDuel() {", "static func closeRummyWindow() {"))
         for line in [
             "let crossyDuel = store.crossyDuel crossyDuel.rankingEnabled = true",

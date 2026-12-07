@@ -156,7 +156,7 @@ struct V03xxCrossyDuelSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(csbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (364 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 여덟 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (410 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 아홉 + 꼬리가 아니다")
         #expect(csbScrolled(scrollView) < 0.5, "신청이 없는데 처음부터 굴러가 있다")
         // ★ 기준선: 맨 위에서는 일곱째 문 자리가 칸 바닥 아래(보이지 않음)다.
         #expect(CSB.duelTile(6).minY >= CSB.viewportBottom, "일곱째 문이 맨 위에서 이미 칸 안에 있다 — 스크롤할 까닭이 없다")

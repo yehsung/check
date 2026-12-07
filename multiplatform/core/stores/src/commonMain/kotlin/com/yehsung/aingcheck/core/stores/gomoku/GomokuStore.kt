@@ -220,6 +220,7 @@ class GomokuStore(
                 isCapable = from.capable ?: false,
                 inMatch = from.inMatch ?: false,
                 center = CenterLabel.display(from.center),
+                isGameBlocked = from.gameBlocked ?: false,
             )
         }
 
@@ -229,6 +230,7 @@ class GomokuStore(
          */
         fun sortedForLobby(users: List<GomokuUser>): List<GomokuUser> {
             fun rank(user: GomokuUser): Int = when {
+                user.isGameBlocked -> 3
                 user.isWorking && user.isCapable && !user.inMatch -> 0
                 user.isWorking && user.isCapable -> 1
                 user.isWorking -> 2

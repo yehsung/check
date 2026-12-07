@@ -53,12 +53,14 @@ data class AlkkagiLobbyUser(
     /** 서버 `capable` — 상대 앱이 1:1 알까기 v2 를 안다. */
     val isCapable: Boolean = true,
     val isFocused: Boolean = false,
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 이름 · 까닭은 없다). 신청을 막고 줄을 흐리게. */
+    val isGameBlocked: Boolean = false,
 ) {
     /** [도전] 이 설 수 있는 사람. 보낸 신청이 있어도 켜고 서버 `already_pending` 에 맡긴다. */
-    val canBeChallenged: Boolean get() = isCapable && !inMatch && !isFocused
+    val canBeChallenged: Boolean get() = isCapable && !inMatch && !isFocused && !isGameBlocked
 
     companion object {
-        fun of(w: AlkkagiLobbyUserWire) = AlkkagiLobbyUser(w.id, w.displayName, w.avatarURL, w.characterID, w.isWorking, w.inMatch, w.isCapable, w.isFocused)
+        fun of(w: AlkkagiLobbyUserWire) = AlkkagiLobbyUser(w.id, w.displayName, w.avatarURL, w.characterID, w.isWorking, w.inMatch, w.isCapable, w.isFocused, w.isGameBlocked)
     }
 }
 

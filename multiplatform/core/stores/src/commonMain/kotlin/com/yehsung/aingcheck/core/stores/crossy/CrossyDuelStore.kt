@@ -141,6 +141,7 @@ class CrossyDuelStore(
                 id = id, displayName = row.displayName ?: "", avatarURL = row.avatarUrl, characterID = row.character,
                 isWorking = row.isWorking ?: false, isCapable = row.capable ?: false, inMatch = row.inMatch ?: false,
                 isFocused = row.focusMode ?: false,
+                isGameBlocked = row.gameBlocked ?: false,
             )
         }
 

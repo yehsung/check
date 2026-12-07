@@ -4,6 +4,7 @@
 // 코어 [AlkkagiNoticeText] 한 곳. 낱말은 '대결' · '신청'(대전 · 초대 금지). 루비는 글자로 "루비 N", 그림은 루비 아이콘.
 package com.yehsung.aingcheck.core.stores.alkkagi
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.alkkagi.AlkkagiGame
 import com.yehsung.aingcheck.core.rules.duel.DuelFee
 import com.yehsung.aingcheck.core.stores.tetris.DuelShortfallText
@@ -169,6 +170,7 @@ object AlkkagiPhoneText {
     data class UserStatus(val subtitle: String, val canChallenge: Boolean)
 
     fun userStatus(user: AlkkagiLobbyUser): UserStatus = when {
+        user.isGameBlocked -> UserStatus(GameBlockText.lobbyUserBlocked, false)
         !user.isCapable -> UserStatus(needsUpdate, false)
         user.inMatch -> UserStatus(inMatch, false)
         user.isFocused -> UserStatus(focused, false)

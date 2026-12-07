@@ -53,12 +53,14 @@ data class TetrisDuelUser(
     val inMatch: Boolean,
     /** 집중 모드(서버가 `target_focused` 로 신청을 막는다). */
     val isFocused: Boolean = false,
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 이름 · 까닭은 없다). 신청을 막고 줄을 흐리게. */
+    val isGameBlocked: Boolean = false,
 ) {
     /**
      * [신청] 을 켤 수 있는가 — 서버가 어차피 거절할 상대(구버전 · 대결 중 · 집중)만 끈다.
      * **근무 여부는 보지 않는다**(D1 — 오목·체스처럼 근무 조건이 없다. 클라 근무 선게이트를 만들지 마라).
      */
-    val canBeChallenged: Boolean get() = isCapable && !inMatch && !isFocused
+    val canBeChallenged: Boolean get() = isCapable && !inMatch && !isFocused && !isGameBlocked
 }
 
 data class TetrisDuelRecord(val wins: Int, val losses: Int, val draws: Int)

@@ -87,6 +87,7 @@ object GamesReversiChallengeGate {
             user.isCapable &&
             !user.inMatch &&
             !user.focusMode &&
+            !user.isGameBlocked &&
             store.outgoing == null &&
             store.match == null &&
             // 서버가 진행 중이라 말한 내 판(같은 계정 다른 기기 · 판을 아직 못 읽음) — 신청은 `busy` 로 돌아온다.

@@ -146,6 +146,7 @@ class ReversiStore(
                 id = id, displayName = from.displayName ?: "", avatarURL = from.avatarUrl, characterID = from.character,
                 center = CenterLabel.display(from.center), isWorking = from.isWorking ?: false,
                 isCapable = from.capable ?: false, inMatch = from.inMatch ?: false, focusMode = from.focusMode ?: false,
+                isGameBlocked = from.gameBlocked ?: false,
             )
         }
 
@@ -155,6 +156,7 @@ class ReversiStore(
          */
         fun sortedForLobby(users: List<ReversiUser>): List<ReversiUser> {
             fun rank(user: ReversiUser): Int = when {
+                user.isGameBlocked -> 3
                 user.isWorking && user.isCapable && !user.inMatch && !user.focusMode -> 0
                 user.isWorking && user.isCapable -> 1
                 user.isWorking -> 2

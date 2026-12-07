@@ -4,6 +4,7 @@
 // 판정 · 끝난 까닭 문구는 코어 [CrossyDuelNoticeText] 한 곳에서 받는다.
 package com.yehsung.aingcheck.core.stores.crossy
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.duel.DuelFee
 import com.yehsung.aingcheck.core.stores.tetris.DuelShortfallText
 import kotlin.math.ceil
@@ -107,6 +108,7 @@ object CrossyDuelPhoneText {
     data class UserStatus(val subtitle: String, val canChallenge: Boolean)
 
     fun userStatus(user: CrossyDuelUser): UserStatus = when {
+        user.isGameBlocked -> UserStatus(GameBlockText.lobbyUserBlocked, false)
         !user.isCapable -> UserStatus(needsUpdate, false)
         user.inMatch -> UserStatus(inMatch, false)
         user.isFocused -> UserStatus(focused, false)

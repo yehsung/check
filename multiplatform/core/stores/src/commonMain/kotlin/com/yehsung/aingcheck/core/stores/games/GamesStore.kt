@@ -1647,8 +1647,11 @@ interface GamesChessGateFacts {
 object GamesChessChallengeGate {
     fun isEnabled(
         userIsCapable: Boolean, userInMatch: Boolean, store: GamesChessGateFacts, blockedBy: GamesBusyGame?, duelsEnabled: Boolean,
+        /** 〔판 14 · CONTRACT-GGL §6-1〕 상대가 체스를 못 한다(로비 `game_blocked`). */
+        userGameBlocked: Boolean = false,
     ): Boolean = duelsEnabled &&
         blockedBy == null &&
+        !userGameBlocked &&
         userIsCapable &&
         !userInMatch &&
         !store.hasOutgoing &&

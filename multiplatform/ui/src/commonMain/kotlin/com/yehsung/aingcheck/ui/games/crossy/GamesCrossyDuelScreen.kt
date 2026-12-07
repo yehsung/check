@@ -6,6 +6,7 @@
 // Android 판돈 깃발(G §8-17 #1): 꺼진 빌드는 [신청] · 판돈 시트 · [수락]을 그리지 않는다(스토어도 같은 깃발로 요청을 막는다).
 package com.yehsung.aingcheck.ui.games.crossy
 
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -247,7 +248,7 @@ private fun CrossyDuelUsers(duel: CrossyDuelStore, blockedBy: GamesBusyGame?, on
         val status = CrossyDuelPhoneText.userStatus(user)
         val enabled = status.canChallenge && blockedBy == null && duel.outgoing == null && !duel.isBusy &&
             duel.availability == CrossyDuelAvailability.available
-        GroupRow(dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+        GroupRow(Modifier.gameBlockedDim(user.isGameBlocked), dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
             PersonAvatar(user.displayName, user.id, 36.dp, working = user.isWorking, url = user.avatarURL, characterHint = user.characterID)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PersonName(user.displayName)

@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/Games/GamesChessText.swift @ 1b8260d
 package com.yehsung.aingcheck.core.stores.chess
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.chess.ChessClock
 import com.yehsung.aingcheck.core.rules.chess.ChessColor
 import com.yehsung.aingcheck.core.rules.chess.ChessPieceKind
@@ -108,6 +109,8 @@ object ChessPhoneText {
      */
     fun opponentRow(user: ChessUser): OpponentRow {
         val work = if (user.isWorking) working else notWorking
+        // 〔판 14〕 그룹이 막은 사람이 먼저다(그 그룹에 있는 동안 늘 간다).
+        if (user.isGameBlocked) return OpponentRow(work, GameBlockText.lobbyUserBlocked)
         // 옛 버전이 먼저다: 상대가 앱을 올릴 때까지 신청이 서버에서 거절되는, 가장 오래 가는 막힘이다.
         if (!user.isCapable) return OpponentRow(if (user.inMatch) "$work · $inMatchButton" else work, needsUpdateButton)
         if (user.inMatch) return OpponentRow(work, inMatchButton)

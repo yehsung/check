@@ -8,6 +8,7 @@
 // [수락]을 아예 그리지 않는다(게이트 판정은 core — 요청 0건은 스토어도 같은 깃발로 막는다). 판돈이 생기지 않는 [거절]·관전·순위·전적은 그대로다.
 package com.yehsung.aingcheck.ui.games.tetris
 
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -428,7 +429,7 @@ private fun OpponentRow(store: GamesStore, user: TetrisDuelUser, isLast: Boolean
             }
         }
     }
-    GroupRow(dividerInset = if (isLast) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+    GroupRow(Modifier.gameBlockedDim(user.isGameBlocked), dividerInset = if (isLast) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
         if (stacked) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically) {

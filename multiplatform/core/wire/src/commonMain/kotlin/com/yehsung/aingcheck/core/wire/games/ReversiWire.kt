@@ -184,6 +184,8 @@ data class ReversiLobbyUserRow(
     @SerialName("center") val center: String? = null,
     @SerialName("is_working") val isWorking: Boolean? = null,
     @SerialName("in_match") val inMatch: Boolean? = null,
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 그룹 이름은 없다). 스위치가 켜졌을 때만 온다. */
+    @SerialName("game_blocked") val gameBlocked: Boolean? = null,
     @SerialName("capable") val capable: Boolean? = null,
     @SerialName("focus_mode") val focusMode: Boolean? = null,
     /** 〔판 10 · 대결 묶음〕 받기만: 나와 함께 든 그룹 id(`team_ids` — reach__peers · 그룹 밖 · legacy 는 빈 배열 · 옛 서버는 null). Swift 같은 칸(84769fd8). */

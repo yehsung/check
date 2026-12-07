@@ -6,6 +6,7 @@
 // 큰 글자(글꼴 배율 1.3 이상 — iOS `isAccessibilitySize` 자리)에서는 단추를 글 아래 줄로 내린다(한 줄에 두면 이름이 글자 하나씩 꺾인다 — 오목·체스 실측).
 package com.yehsung.aingcheck.ui.games.reversi
 
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,7 +103,7 @@ internal fun ReversiOpponentRow(games: GamesStore, reversi: ReversiStore, user: 
             }
         }
     }
-    BoardRow(divider = !isLast, dividerInset = AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+    BoardRow(Modifier.gameBlockedDim(user.isGameBlocked), divider = !isLast, dividerInset = AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
         if (reversiLargeFont()) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically) {

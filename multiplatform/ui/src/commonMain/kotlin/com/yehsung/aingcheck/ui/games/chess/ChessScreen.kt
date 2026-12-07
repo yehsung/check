@@ -18,6 +18,7 @@
 // 한 줄로 선다. 판돈 시트의 보내기 문(`GamesChessStakeSend.sendable`)도 깃발을 본다. 로봇 판·관전·순위·무승부 왕복은 그대로다.
 package com.yehsung.aingcheck.ui.games.chess
 
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -541,7 +542,7 @@ private fun ChessOpponents(games: GamesStore, chess: ChessStore, roster: GamesLo
                 // INV-GamesChessScreen-b5847199 이식: **옛 버전 배지는 단추가 쥐고**("업데이트 필요") 부제는 **근무 축**을 쥔다 — 고르는 자리를 `opponentRow(user)` 하나로
                 //   모았다(두 자리가 각자 고르면 한 줄이 같은 문장을 두 번 말하고 근무 중 표시가 사라졌다). 서버 capable 이 null 이면 false(모르는 상대는 불가).
                 val lines = ChessPhoneText.opponentRow(user)
-                BoardRow(divider = index != users.size - 1, dividerInset = AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+                BoardRow(Modifier.gameBlockedDim(user.isGameBlocked), divider = index != users.size - 1, dividerInset = AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
                     BoardAvatar(user.displayName, user.id, 36.dp, working = user.isWorking, url = user.avatarURL, characterHint = user.characterID)
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                         BoardPersonName(user.displayName, center = user.center)
@@ -549,7 +550,7 @@ private fun ChessOpponents(games: GamesStore, chess: ChessStore, roster: GamesLo
                     }
                     // §8-17 #1: 깃발이 꺼지면 단추 자리를 비운다(신청 진입을 숨긴다).
                     if (!chess.duelsLocked) {
-                        val enabled = GamesChessChallengeGate.isEnabled(user.isCapable, user.inMatch, facts, games.chessEntryBlock, duelsEnabled = !chess.duelsLocked)
+                        val enabled = GamesChessChallengeGate.isEnabled(user.isCapable, user.inMatch, facts, games.chessEntryBlock, duelsEnabled = !chess.duelsLocked, userGameBlocked = user.isGameBlocked)
                         if (enabled) {
                             BoardButton(ChessPhoneText.challenge, kind = BoardButtonKind.Tinted, small = true, testTag = ChessScreenTags.challenge(user.id),
                                 hint = ChessPhoneText.challengeHint(user.displayName)) { onChallenge(user) }

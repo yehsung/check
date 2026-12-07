@@ -6,6 +6,8 @@
 // Android 판돈 깃발(G §8-17 #1): 꺼진 빌드는 [방 만들기] · [참가] · [초대] · [시작]을 그리지 않는다(스토어도 막는다). 연습 · 규칙 · 순위는 연다.
 package com.yehsung.aingcheck.ui.games.mahjong
 
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.ui.games.duel.DuelRankScopeBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -381,18 +383,19 @@ private fun Users(store: GamesStore, mahjong: MahjongStore, onCreate: () -> Unit
 @Composable
 private fun UserRow(store: GamesStore, mahjong: MahjongStore, user: MahjongLobbyUser, isLast: Boolean, onCreate: () -> Unit) {
     val colors = AingTheme.colors
-    val locked = user.inMatch == true || user.capable == false || user.focusMode == true
+    val locked = user.inMatch == true || user.capable == false || user.focusMode == true || user.gameBlocked == true
     val id = user.id.lowercased
     val isMember = (mahjong.match?.members?.any { it.user?.id?.lowercase() == id } ?: false) ||
         (mahjong.lobbyRoom?.seats?.any { it.user?.id?.lowercase() == id } ?: false)
     val balance = store.rubyBalance ?: mahjong.rubyBalance?.toLong()
     val short = balance?.let { it < mahjong.selectedStake.rawValue } ?: false
     val inRoom = mahjong.match?.match?.matchStatus == MahjongMatchStatus.forming || mahjong.lobbyRoom != null
-    GroupRow(dividerInset = if (isLast) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+    GroupRow(Modifier.gameBlockedDim(user.gameBlocked == true), dividerInset = if (isLast) null else AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
         PersonAvatar(user.displayName ?: "?", id, 36.dp, working = user.isWorking == true, url = user.avatarUrl, characterHint = user.character)
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             PersonName(user.displayName ?: "?")
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (user.gameBlocked == true) GamesMahjongChip(GameBlockText.lobbyUserBlocked, colors.label2)
                 if (user.inMatch == true) GamesMahjongChip(GamesMahjongText.inMatchChip, colors.pending)
                 if (user.capable == false) GamesMahjongChip(GamesMahjongText.outdatedChip, colors.danger)
                 if (user.focusMode == true) GamesMahjongChip(GamesMahjongText.focusChip, colors.label2)

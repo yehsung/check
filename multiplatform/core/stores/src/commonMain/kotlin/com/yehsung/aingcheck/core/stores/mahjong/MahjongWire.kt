@@ -211,6 +211,8 @@ data class MahjongLobbyUser(
     val inMatch: Boolean? = null,
     val capable: Boolean? = null,
     val focusMode: Boolean? = null,
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 마작을 못 한다(그 사람 그룹이 막음). 켜짐일 때만 온다. */
+    val gameBlocked: Boolean? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<MahjongLobbyUser>("MahjongLobbyUser") {
         override fun deserialize(decoder: Decoder): MahjongLobbyUser {
@@ -218,6 +220,7 @@ data class MahjongLobbyUser(
             return MahjongLobbyUser(
                 c.decode("id", SwiftUUID.Serializer), c.stringIfPresent("display_name"), c.stringIfPresent("avatar_url"), c.stringIfPresent("character"),
                 c.boolIfPresent("is_working"), c.boolIfPresent("in_match"), c.boolIfPresent("capable"), c.boolIfPresent("focus_mode"),
+                c.boolIfPresent("game_blocked"),
             )
         }
     }

@@ -221,6 +221,7 @@ class TetrisDuelStore(
                 isCapable = row.capable ?: false,
                 inMatch = row.inMatch ?: false,
                 isFocused = row.focusMode ?: false,
+                isGameBlocked = row.gameBlocked ?: false,
             )
         }
 

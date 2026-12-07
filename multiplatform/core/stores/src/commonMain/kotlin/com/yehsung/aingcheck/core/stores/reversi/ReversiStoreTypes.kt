@@ -61,6 +61,8 @@ data class ReversiUser(
     val inMatch: Boolean = false,
     /** 집중 모드 — 신청할 수 없다(`target_focused`). */
     val focusMode: Boolean = false,
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 이름 · 까닭은 없다). 신청을 막고 줄을 흐리게. */
+    val isGameBlocked: Boolean = false,
 ) {
     companion object {
         /** AI 상대(화면 값). id 는 uuid 가 아니라 서버 어떤 사람과도 겹치지 않는다(체스 로봇과 같은 얼굴). */

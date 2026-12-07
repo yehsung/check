@@ -45,6 +45,8 @@ data class ChessUser(
     val inMatch: Boolean,
     /** 소속 센터의 **화면 글자**. 서버 어휘 → 글자 변환은 경계 둘(`peerUser`·`user(from:)`)뿐이다. */
     val center: String? = null,
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 이름 · 까닭은 없다). 신청을 막고 줄을 흐리게. */
+    val isGameBlocked: Boolean = false,
 ) {
     val isChessAI: Boolean get() = id == chessAI.id
 

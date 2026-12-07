@@ -4,6 +4,7 @@
 // 버튼을 끄는 판단은 "서버가 어차피 거절할 것"만 본다(구버전 · 게임 중 · 집중 · 가득 참 · 루비 부족). 나머지 거절은 서버 문구(`notice`)가 말한다.
 package com.yehsung.aingcheck.core.stores.rummy
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.rummy.RummyCanvasRect
 import com.yehsung.aingcheck.core.rules.rummy.RummyCloseDecision
 import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
@@ -35,10 +36,13 @@ data class RummyJoinable(val room: RummyRoom, val isInvite: Boolean) {
 
 /** 사람 줄의 상태 칩. 서열은 [GamesRummyLobbyPlan.status] 한 곳. */
 enum class GamesRummyPersonStatus {
+    /** 〔판 14 · CONTRACT-GGL §6-1〕 이 사람은 큐브를 못 한다(그 사람 그룹이 막음 — 이름 · 까닭 없음). */
+    gameBlocked,
     outdated, inMatch, focus, working, resting;
 
     val text: String
         get() = when (this) {
+            gameBlocked -> GameBlockText.lobbyUserBlocked
             outdated -> RummyLobbyPhoneText.statusOutdated
             inMatch -> RummyLobbyPhoneText.statusInMatch
             focus -> RummyLobbyPhoneText.statusFocus
@@ -121,13 +125,14 @@ object GamesRummyLobbyPlan {
     val defaultStakes: List<Long> = listOf(3L, 5L, 10L)
 
     fun people(users: List<RummyLobbyUser>): People = People(
-        ready = users.filter { it.capable != false && it.inMatch != true && it.focusMode != true },
-        busy = users.filter { it.capable != false && (it.inMatch == true || it.focusMode == true) },
+        ready = users.filter { it.capable != false && it.inMatch != true && it.focusMode != true && it.gameBlocked != true },
+        busy = users.filter { it.capable != false && (it.inMatch == true || it.focusMode == true || it.gameBlocked == true) },
         outdated = users.filter { it.capable == false },
     )
 
     /** 상태 칩: 구버전 > 게임 중 > 집중 > 근무 중 > 쉬는 중. */
     fun status(user: RummyLobbyUser): GamesRummyPersonStatus = when {
+        user.gameBlocked == true -> GamesRummyPersonStatus.gameBlocked
         user.capable == false -> GamesRummyPersonStatus.outdated
         user.inMatch == true -> GamesRummyPersonStatus.inMatch
         user.focusMode == true -> GamesRummyPersonStatus.focus
@@ -187,7 +192,7 @@ object GamesRummyLobbyPlan {
     fun personAction(user: RummyLobbyUser, room: RummyRoom?, amHost: Boolean, calling: List<SwiftUUID>, entry: GamesRummyEntry): GamesRummyPersonAction {
         if (user.id in calling) return GamesRummyPersonAction.Tag(RummyPhoneText.calling)
         if (entry.duelsLocked) return GamesRummyPersonAction.Hidden
-        val free = user.capable != false && user.inMatch != true && user.focusMode != true && !entry.isWorking && entry.block == null
+        val free = user.capable != false && user.inMatch != true && user.focusMode != true && user.gameBlocked != true && !entry.isWorking && entry.block == null
         if (room == null) {
             if (entry.availability != RummyAvailability.available || user.capable == false) return GamesRummyPersonAction.Hidden
             return GamesRummyPersonAction.Invite(free)

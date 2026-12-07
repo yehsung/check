@@ -155,7 +155,7 @@ object GomokuPhoneStakeSelection {
  */
 object GomokuPhoneChallengeGate {
     fun isEnabled(user: GomokuUser, store: GomokuStore): Boolean =
-        !store.duelsLocked && user.isCapable && !user.inMatch && store.outgoing == null && store.match == null && !store.isBusy
+        !store.duelsLocked && user.isCapable && !user.inMatch && !user.isGameBlocked && store.outgoing == null && store.match == null && !store.isBusy
 }
 
 /**

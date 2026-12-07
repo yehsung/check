@@ -3,6 +3,7 @@
 
 package com.yehsung.aingcheck.core.stores.tetris
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.duel.DuelFee
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
 import com.yehsung.aingcheck.core.stores.games.GomokuPhoneText
@@ -144,7 +145,10 @@ object TetrisPhoneText {
         val work = if (user.isWorking) working else notWorking
         val tail = mutableListOf<String>()
         val button: String
-        if (!user.isCapable) {
+        if (user.isGameBlocked) {
+            // 〔판 14〕 그룹이 막은 사람 — 버튼이 까닭을 말한다(이름 · 까닭 없이).
+            button = GameBlockText.lobbyUserBlocked
+        } else if (!user.isCapable) {
             button = needsUpdate
             if (user.inMatch) tail += inMatch
             if (user.isFocused) tail += focused

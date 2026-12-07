@@ -9,6 +9,8 @@
 // 스토어가 접은 한 줄(`incomingFoldedNotice` — "앱을 업데이트해야 대결할 수 있어요")로 선다. AI 대국 · 관전 · 순위는 그대로다.
 package com.yehsung.aingcheck.ui.games.gomoku
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -259,7 +261,7 @@ internal fun GomokuOpponentsSection(games: GamesStore, gomoku: GomokuStore, rost
 @Composable
 private fun GomokuOpponentRow(gomoku: GomokuStore, user: GomokuUser, isLast: Boolean, onChallenge: (GomokuUser) -> Unit) {
     val colors = AingTheme.colors
-    BoardRow(Modifier.testTag(GomokuScreenTags.opponent(user.id)), divider = !isLast, dividerInset = AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
+    BoardRow(Modifier.testTag(GomokuScreenTags.opponent(user.id)).gameBlockedDim(user.isGameBlocked), divider = !isLast, dividerInset = AingDimens.cardPadding + 36.dp + AingDimens.space3, minHeight = 56.dp) {
         BoardAvatar(user.displayName, user.id, 36.dp, working = user.isWorking, url = user.avatarURL, characterHint = user.characterID)
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             BoardPersonName(user.displayName, center = user.center)
@@ -270,7 +272,7 @@ private fun GomokuOpponentRow(gomoku: GomokuStore, user: GomokuUser, isLast: Boo
                 BoardButton(GomokuPhoneText.challenge, kind = BoardButtonKind.Tinted, small = true, testTag = GomokuScreenTags.challenge(user.id),
                     hint = GomokuScreenText.challengeHint(user.displayName)) { onChallenge(user) }
             } else {
-                BoardButton(if (user.inMatch) GomokuPhoneText.inMatchButton else GomokuPhoneText.challenge, kind = BoardButtonKind.Gray, small = true, enabled = false,
+                BoardButton(when { user.isGameBlocked -> GameBlockText.lobbyUserBlocked; user.inMatch -> GomokuPhoneText.inMatchButton; else -> GomokuPhoneText.challenge }, kind = BoardButtonKind.Gray, small = true, enabled = false,
                     testTag = GomokuScreenTags.challenge(user.id)) {}
             }
         }

@@ -1,6 +1,7 @@
 // 원본: Sources/CheckMobileKit/Games/GamesReversiText.swift @ ios-1017-int 879c9952(카드 절 1/4 · 판 갈래 2/4 · 로비 갈래 3/4 전부)
 package com.yehsung.aingcheck.core.stores.reversi
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.duel.DuelFee
 import com.yehsung.aingcheck.core.rules.format.SharedText
 import com.yehsung.aingcheck.core.rules.reversi.ReversiPoint
@@ -279,6 +280,9 @@ object ReversiPhoneText {
 
     /** 상대를 지금 신청할 수 없는 까닭. **서열**: 옛 버전(상대가 앱을 올릴 때까지 가장 오래 간다) > 대결 중 > 집중. */
     enum class Lock {
+        /** 〔판 14 · CONTRACT-GGL §6-1〕 상대가 이 게임을 못 한다(그 사람 그룹이 막음 — 이름 · 까닭은 말하지 않는다). 그 그룹에 있는 동안 늘 가므로 맨 앞. */
+        gameBlocked,
+
         /** 상대 앱이 아잉 뒤집기를 모른다(서버 `reversi_capable` 거짓 · **모르면 거짓**). 서버 `reversi_android_min_build` 가 닫힌 동안 안드로이드 상대가 이 갈래다. */
         outdated,
 
@@ -291,6 +295,7 @@ object ReversiPhoneText {
 
     /** 그 사람에게 걸린 까닭 전부(서열 순). 비었으면 신청할 수 있는 상대다. */
     fun locks(user: ReversiUser): List<Lock> = buildList {
+        if (user.isGameBlocked) add(Lock.gameBlocked)
         if (!user.isCapable) add(Lock.outdated)
         if (user.inMatch) add(Lock.inMatch)
         if (user.focusMode) add(Lock.focus)
@@ -309,6 +314,7 @@ object ReversiPhoneText {
     }
 
     fun lockButton(lock: Lock): String = when (lock) {
+        Lock.gameBlocked -> GameBlockText.lobbyUserBlocked
         Lock.outdated -> needsUpdateButton
         Lock.inMatch -> inMatchButton
         Lock.focus -> focusButton
@@ -316,6 +322,7 @@ object ReversiPhoneText {
 
     /** 목록 아래 풀이 한 줄(그 까닭이 목록에 **있을 때만** 선다). 버튼 글자 + 왜 · 언제 풀리는지. 옛 버전 문장은 코어 거절 문구와 같다. */
     fun lockLegend(lock: Lock): String = when (lock) {
+        Lock.gameBlocked -> "${GameBlockText.lobbyUserBlocked} · 지금은 이 게임을 함께 할 수 없는 사람이에요"
         Lock.outdated -> "$needsUpdateButton · ${ReversiNoticeText.targetOutdated} — 상대가 앱을 올리면 신청할 수 있어요"
         Lock.inMatch -> "$inMatchButton · 다른 1:1 판을 두는 중이에요 — 판이 끝나면 신청할 수 있어요"
         Lock.focus -> "$focusButton · 상대가 집중 중이에요 — 집중이 끝나면 신청할 수 있어요"

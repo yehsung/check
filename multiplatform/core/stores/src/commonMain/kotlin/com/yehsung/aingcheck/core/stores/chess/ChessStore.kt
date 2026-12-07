@@ -162,13 +162,14 @@ class ChessStore(
             return ChessUser(
                 id = id, displayName = from.displayName ?: "", avatarURL = from.avatarUrl, characterID = from.character,
                 isWorking = from.isWorking ?: false, isCapable = from.capable ?: false, inMatch = from.inMatch ?: false,
-                center = CenterLabel.display(from.center),
+                center = CenterLabel.display(from.center), isGameBlocked = from.gameBlocked ?: false,
             )
         }
 
         /** 로비 정렬: 도전할 수 있는 사람 → 근무 중·가능(대국 중) → 근무 중 → 나머지, 그 안은 이름순(서버 정렬과 같은 규칙 — 되맞춤). */
         fun sortedForLobby(users: List<ChessUser>): List<ChessUser> {
             fun rank(user: ChessUser): Int = when {
+                user.isGameBlocked -> 3
                 user.isWorking && user.isCapable && !user.inMatch -> 0
                 user.isWorking && user.isCapable -> 1
                 user.isWorking -> 2

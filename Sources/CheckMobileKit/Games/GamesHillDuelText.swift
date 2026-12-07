@@ -44,12 +44,16 @@ package enum GamesHillDuelText {
 
     /// 사람 줄 아래 한 줄(맥 로비 `tag(for:)` 와 같은 차례 — 옛 앱 · 대결 중 · 집중 · 근무 · 신청 가능).
     package static func userStatus(_ user: HillDuelUserRow) -> String {
+        if user.isGameBlocked { return GameBlockText.lobbyUserBlocked }   // 〔GGL §6-1〕 맨 앞 — 이름 · 까닭 없이(1:1 길건너와 같은 자리)
         if !(user.capable ?? false) { return HillDuelNoticeText.outdated }
         if user.inMatch == true { return HillDuelNoticeText.inMatch }
         if user.focusMode == true { return HillDuelNoticeText.focused }
         if user.isWorking == true { return HillDuelNoticeText.working }
         return "신청할 수 있어요"
     }
+
+    /// 〔GGL §6-1〕 이 게임을 못 하는 사람 줄은 흐리게(다른 게임 로비와 같은 0.55) — 신청 단추는 `canBeChallenged` 가 끈다.
+    package static func userOpacity(_ user: HillDuelUserRow) -> Double { user.isGameBlocked ? 0.55 : 1 }
 
     package static func record(wins: Int?, losses: Int?, draws: Int?, rank: Int?) -> String {
         guard let wins else { return "아직 기록이 없어요" }

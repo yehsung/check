@@ -535,7 +535,8 @@ struct GamesTab: View {
     private var hillDuelCard: some View {
         duelCard(symbol: GamesHillDuelText.entrySymbol, title: GamesHillDuelText.title, subtitle: GamesHillDuelText.cardSubtitle,
                  incoming: store.hillDuel.visibleInvites.count, incomingTitle: HillDuelNoticeText.incomingHeading,
-                 blockedBy: store.hillDuelEntryBlock, blocked: .hillDuel, openHint: GamesHillDuelText.cardOpenHint,
+                 blockedBy: store.hillDuelEntryBlock, groupLock: store.duelGroupLock(.hillDuel), blocked: .hillDuel,
+                 openHint: GamesHillDuelText.cardOpenHint,
                  destination: .hillDuel)
     }
 

@@ -746,6 +746,9 @@ struct GamesHillDuelInviteCard<Avatar: View>: View {
     let avatar: Avatar
     let onAccept: () -> Void
     let onDecline: () -> Void
+    /// 〔GGL §4-3〕 수락이 `game_blocked`(내 그룹이 언덕을 막음)로 거절된 신청 — 까닭 한 줄(자물쇠)을 보이고 [수락]을 빼 [거절]만 남긴다
+    /// (`HillDuelStore.inviteBlockReason`). nil 이면 지금과 같다.
+    var blockReason: String? = nil
 
     @Environment(\.colorScheme) private var scheme
 
@@ -770,11 +773,19 @@ struct GamesHillDuelInviteCard<Avatar: View>: View {
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
             }
+            if let blockReason {
+                Label(blockReason, systemImage: "lock.fill")
+                    .font(.footnote)
+                    .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 10) {
                 Button(HillDuelNoticeText.decline, action: onDecline)
                     .buttonStyle(GamesHillDuelButtonStyle(kind: .gray, fillsWidth: true))
                     .disabled(isWorking)
-                if row.matchesThisApp {
+                if blockReason != nil {
+                    // 〔GGL §4-3〕 [거절]만 — 서버가 수락을 거절한다(신청은 만료로 사라진다).
+                } else if row.matchesThisApp {
                     Button(HillDuelNoticeText.accept, action: onAccept)
                         .buttonStyle(GamesHillDuelButtonStyle(kind: .filled, fillsWidth: true))
                         .disabled(!canAccept)
@@ -831,6 +842,37 @@ struct GamesHillDuelOutgoingRow<Avatar: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .fill(GamesHillDuelPalette.color(MobileThemePalette.surface, scheme)))
+    }
+}
+
+// MARK: - 신청할 사람 한 줄
+
+/// 로비 '신청할 사람' 한 줄의 몸통(사진 · 이름 · 상태 · 단추). 사진 · 이름 · 단추는 호출부가 넣는다(폰은 `PersonAvatar` · `PersonName` ·
+/// `AingButton` — iOS 층 부품이라 이 파일이 못 읽는다). 줄 간격은 `GroupRow` 와 같은 12.
+/// 〔GGL §6-1〕 이 게임을 못 하는 사람은 줄째 흐리게(`GamesHillDuelText.userOpacity`) · 상태 글 '이 게임 못 함'(`userStatus` 맨 앞) ·
+/// 단추는 호출부가 `canBeChallenged` 로 끈다. 스토어가 이미 맨 뒤로 보냈다(`HillDuelStore.visibleUsers`).
+struct GamesHillDuelUserLine<Avatar: View, Name: View, Action: View>: View {
+    let user: HillDuelUserRow
+    let avatar: Avatar
+    let name: Name
+    let action: Action
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            avatar
+            VStack(alignment: .leading, spacing: 1) {
+                name
+                Text(GamesHillDuelText.userStatus(user))
+                    .font(.footnote)
+                    .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            action
+        }
+        .opacity(GamesHillDuelText.userOpacity(user))
     }
 }
 

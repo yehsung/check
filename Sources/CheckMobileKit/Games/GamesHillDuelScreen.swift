@@ -103,7 +103,8 @@ struct GamesHillDuelScreen: View {
                                              url: row.from?.avatarUrl.flatMap(URL.init(string:)), userID: row.from?.id, size: 44,
                                              characterHint: row.from?.character),
                         onAccept: { Task { await duel.respond(matchID: row.matchId, accept: true) } },
-                        onDecline: { Task { await duel.respond(matchID: row.matchId, accept: false) } })
+                        onDecline: { Task { await duel.respond(matchID: row.matchId, accept: false) } },
+                        blockReason: duel.inviteBlockReason(row.matchId))
                 }
             }
             if let out = duel.outgoing {
@@ -138,22 +139,18 @@ struct GamesHillDuelScreen: View {
                 let enabled = user.canBeChallenged && blockedBy == nil && duel.outgoing == nil && !duel.isWorking
                     && !duel.updateRequired && duel.match == nil
                 GroupRow(divider: offset == users.count - 1 ? .none : .inset(MobileTheme.cardPadding + 36 + MobileTheme.space3), minHeight: 56) {
-                    PersonAvatar(name: user.name, colorSeed: user.id, status: user.isWorking == true ? .working : nil,
-                                 url: user.avatarUrl.flatMap(URL.init(string:)), userID: user.id, size: 36,
-                                 characterHint: user.character)
-                    VStack(alignment: .leading, spacing: 1) {
-                        PersonName(user.name)
-                        Text(GamesHillDuelText.userStatus(user))
-                            .font(MobileTheme.rowSubtitle)
-                            .foregroundStyle(MobileTheme.label2)
-                    }
-                    .accessibilityElement(children: .combine)
-                    Spacer(minLength: 8)
-                    AingButton(HillDuelNoticeText.challenge, kind: enabled ? .tinted : .gray, size: .sm) {
-                        stakeTarget = user
-                    }
-                    .disabled(!enabled)
-                    .fixedSize()
+                    // 〔GGL §6-1〕 몸통은 플랫폼 없는 한 줄(흐림 0.55 · '이 게임 못 함' — 맥 렌더 시험이 같은 함수를 그린다).
+                    GamesHillDuelUserLine(
+                        user: user,
+                        avatar: PersonAvatar(name: user.name, colorSeed: user.id, status: user.isWorking == true ? .working : nil,
+                                             url: user.avatarUrl.flatMap(URL.init(string:)), userID: user.id, size: 36,
+                                             characterHint: user.character),
+                        name: PersonName(user.name),
+                        action: AingButton(HillDuelNoticeText.challenge, kind: enabled ? .tinted : .gray, size: .sm) {
+                            stakeTarget = user
+                        }
+                        .disabled(!enabled)
+                        .fixedSize())
                 }
             }
         }
@@ -241,7 +238,8 @@ struct GamesHillDuelMatchScreen: View {
                                                  url: row.from?.avatarUrl.flatMap(URL.init(string:)), userID: row.from?.id, size: 44,
                                                  characterHint: row.from?.character),
                             onAccept: { Task { await duel.respond(matchID: row.matchId, accept: true) } },
-                            onDecline: { Task { await duel.respond(matchID: row.matchId, accept: false) } })
+                            onDecline: { Task { await duel.respond(matchID: row.matchId, accept: false) } },
+                            blockReason: duel.inviteBlockReason(row.matchId))
                     }
                 }
             }

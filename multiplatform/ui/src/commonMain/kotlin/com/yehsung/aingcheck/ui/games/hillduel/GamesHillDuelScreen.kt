@@ -82,6 +82,7 @@ import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
 import com.yehsung.aingcheck.core.stores.games.GamesStore
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelOutcome
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelPhoneText
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelScreen
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelSnapshot
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
@@ -135,6 +136,12 @@ object HillDuelTags {
     const val CANVAS: String = "hillDuel.canvas"
     const val RESULT: String = "hillDuel.result"
     const val RESIGN: String = "hillDuel.resign"
+
+    /** 기권 확인 창의 [기권하기]. */
+    const val RESIGN_CONFIRM: String = "hillDuel.resignConfirm"
+
+    /** 판 중 '앱을 나가면 … 져요' 한 줄(이 기기 판 · 안 끝난 판만). */
+    const val LEAVE_WARNING: String = "hillDuel.leaveWarning"
     const val BACK_TO_LOBBY: String = "hillDuel.backToLobby"
 
     /** 결과 화면의 다시 하기 자리(결과를 보는 동안 온 받은 신청 한 장 — 아이폰 7cc8be12 `rematchInvites`). */
@@ -190,8 +197,9 @@ private fun HillDuelLobby(store: GamesStore, duel: HillDuelStore, myUserID: Stri
             .padding(top = AingDimens.space2, bottom = AingDimens.space6).testTag(HillDuelTags.LOBBY),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
+        // 로비 맨 위 한 줄은 아이폰 글(12-07 세 기기 글 맞춤 ②) — 한 줄 규칙(같은 길 동시 출발 …)은 게임 탭 카드 부제가 말한다.
         Text(
-            HillDuelNoticeText.tagline, style = MaterialTheme.typography.bodySmall, color = colors.label2,
+            HillDuelPhoneText.lobbyCaption, style = MaterialTheme.typography.bodySmall, color = colors.label2,
             modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin),
         )
         duel.notice?.let { InlineNotice(it, kind = NoticeKind.Info) }
@@ -222,14 +230,12 @@ private fun HillDuelLobby(store: GamesStore, duel: HillDuelStore, myUserID: Stri
         SectionHeader(HillDuelNoticeText.howToHeading, padded = true)
         InsetGroup {
             Column(Modifier.fillMaxWidth().padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                duel.lobby?.me?.let { me ->
-                    if (me.wins != null) {
-                        Text(
-                            HillDuelNoticeText.record(me.wins ?: 0, me.losses ?: 0, me.draws ?: 0) + (duel.ranking?.me?.rank?.let { " · ${it}등" } ?: ""),
-                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), color = colors.label,
-                        )
-                    }
-                }
+                // 전적 줄은 늘 선다 — 승 수를 모르면 '아직 기록이 없어요'(아이폰 글 · 글 맞춤 ⑤).
+                val me = duel.lobby?.me
+                Text(
+                    HillDuelPhoneText.record(me?.wins, me?.losses, me?.draws, duel.ranking?.me?.rank),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), color = colors.label,
+                )
                 Text(HillDuelNoticeText.howTo, style = MaterialTheme.typography.bodySmall, color = colors.label2)
                 Text("· " + HillDuelNoticeText.controlsLine, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label2)
                 Text("· " + HillDuelNoticeText.controlsNote, style = MaterialTheme.typography.bodySmall, color = colors.label2)
@@ -279,7 +285,7 @@ private fun HillDuelUsers(duel: HillDuelStore, blockedBy: GamesBusyGame?, locked
             when {
                 duel.lobbyLoadFailed -> LoadFailureRow(HillDuelNoticeText.checkConnection) { duel.scope.launch { duel.refreshLobby() } }
                 duel.lobby != null -> Text(DuelGroupText.lobbyEmpty(HillDuelNoticeText.noPeople, duel.isGroupMode), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-                else -> LoadingRow(HillDuelNoticeText.loading)
+                else -> LoadingRow(HillDuelPhoneText.loadingUsers)
             }
         }
         return
@@ -292,7 +298,7 @@ private fun HillDuelUsers(duel: HillDuelStore, blockedBy: GamesBusyGame?, locked
             PersonAvatar(name, id, 36.dp, working = user.isWorking == true, url = user.avatarUrl, characterHint = user.character)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PersonName(name)
-                userTag(user)?.let { Text(it, style = rowSubtitleStyle(), color = colors.label2) }
+                Text(userTag(user), style = rowSubtitleStyle(), color = colors.label2)
             }
             if (duel.duelsEnabled) {
                 PillButton(
@@ -304,14 +310,8 @@ private fun HillDuelUsers(duel: HillDuelStore, blockedBy: GamesBusyGame?, locked
     }
 }
 
-/** 사람 줄 꼬리(맥 `tag(for:)` 순서 그대로). */
-internal fun userTag(user: HillDuelUserRow): String? = when {
-    user.capable != true -> HillDuelNoticeText.outdated
-    user.inMatch == true -> HillDuelNoticeText.inMatch
-    user.focusMode == true -> HillDuelNoticeText.focused
-    user.isWorking == true -> HillDuelNoticeText.working
-    else -> null
-}
+/** 사람 줄 꼬리(맥 `tag(for:)` 순서 그대로) — 막힘 사유가 없으면 '신청할 수 있어요'(아이폰 `userStatus` · 글 맞춤 ④). */
+internal fun userTag(user: HillDuelUserRow): String = HillDuelPhoneText.userStatus(user)
 
 /**
  * 받은 신청 한 장(수락 · 거절). 길 판 번호가 이 앱과 다르면 수락 자리에 "앱 업데이트 필요".
@@ -391,12 +391,15 @@ private fun InviteDetailText(duel: HillDuelStore, stake: Long, expiresAtMs: Doub
     Text(detail, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
 }
 
-/** 순위(승점 = 이긴 판 − 진 판) — 맥 · 아이폰과 같은 서버(`hill_duel_ranking`). 위 20줄. 범위 막대는 다른 1:1 과 같은 한 벌. */
+/**
+ * 순위(승점 = 승 − 패) — 맥 · 아이폰과 같은 서버(`hill_duel_ranking`). 위 20줄. 범위 막대는 다른 1:1 과 같은 한 벌.
+ * 머리 오른쪽 · 줄 끝 '승점 +3' · 불러오는 동안 글은 아이폰 글(12-07 세 기기 글 맞춤 ⑥).
+ */
 @Composable
 private fun HillDuelRankingSection(duel: HillDuelStore, myUserID: String?) {
     val colors = AingTheme.colors
     LaunchedEffect(duel) { duel.loadRanking() }
-    SectionHeader(HillDuelNoticeText.rankingHeading, trailing = SectionTrailing.Label(HillDuelNoticeText.rankingRule), padded = true)
+    SectionHeader(HillDuelNoticeText.rankingHeading, trailing = SectionTrailing.Label(HillDuelPhoneText.rankHelp), padded = true)
     if (DuelRankScopeBar(duel.duelGroup, Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(bottom = 8.dp)) { duel.loadRanking() }) return
     InsetGroup {
         val rows = duel.ranking?.rows.orEmpty().take(20)
@@ -412,14 +415,14 @@ private fun HillDuelRankingSection(duel: HillDuelStore, myUserID: String?) {
                     PersonAvatar(name, id.ifEmpty { name }, 28.dp, url = entry.avatarUrl, characterHint = entry.character)
                     PersonName(name, Modifier.weight(1f))
                     Text(
-                        "${entry.points ?: 0}점", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label2,
+                        HillDuelPhoneText.points(entry.points ?: 0), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label2,
                     )
                 }
             }
         } else {
             GroupRow(dividerInset = null) {
                 Text(
-                    if (duel.ranking == null && !duel.rankingUnavailable) HillDuelNoticeText.loading else HillDuelNoticeText.rankingEmpty,
+                    if (duel.ranking == null && !duel.rankingUnavailable) HillDuelPhoneText.rankLoading else HillDuelNoticeText.rankingEmpty,
                     style = MaterialTheme.typography.bodySmall, color = colors.label2,
                 )
             }
@@ -471,6 +474,14 @@ fun GamesHillDuelMatchView(
                     )
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space6), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         HillDuelSideCards(duel, shot, onResign = { confirmingResign = true })
+                        // 판 중에만(이 기기가 두는 안 끝난 판 — 아이폰 `GamesHillDuelMatchColumn.live` 와 같은 문): 앱을 나가면 지는 경고(글 맞춤 ⑧).
+                        // 결과 겹 · 다른 기기 판을 지켜보는 화면엔 없다(지켜보는 기기는 나가도 판과 무관).
+                        if (match?.otherDevice != true && shot.screen != HillDuelScreen.finished) {
+                            Text(
+                                HillDuelPhoneText.leaveWarning, style = TextStyle(fontSize = 12.sp), color = HillDuelPalette.secondary,
+                                modifier = Modifier.fillMaxWidth().testTag(HillDuelTags.LEAVE_WARNING),
+                            )
+                        }
                     }
                 }
             }
@@ -483,14 +494,15 @@ fun GamesHillDuelMatchView(
     if (confirmingResign) {
         AlertDialog(
             onDismissRequest = { confirmingResign = false },
-            title = { Text(if ((match?.stake ?: 1) <= 0) DuelGroupText.resignFree else "기권하면 판돈을 잃어요") },
+            // 기권 확인(아이폰 `resignWarning` · [기권하기] [계속하기] — 글 맞춤 ⑩): 판돈이 있으면 잃는 루비까지 말한다.
+            title = { Text(HillDuelPhoneText.resignWarning(match?.stake)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingResign = false
                     duel.scope.launch { duel.resign() }
-                }) { Text(HillDuelNoticeText.resign, color = AingTheme.colors.danger) }
+                }, Modifier.testTag(HillDuelTags.RESIGN_CONFIRM)) { Text(HillDuelPhoneText.confirmResign, color = AingTheme.colors.danger) }
             },
-            dismissButton = { TextButton(onClick = { confirmingResign = false }) { Text(HillDuelNoticeText.cancel) } },
+            dismissButton = { TextButton(onClick = { confirmingResign = false }) { Text(HillDuelPhoneText.keepPlaying) } },
         )
     }
 }

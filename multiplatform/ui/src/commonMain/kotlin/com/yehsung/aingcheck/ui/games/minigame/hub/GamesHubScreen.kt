@@ -404,7 +404,7 @@ private fun HillDuelCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, 
         else -> null
     }
     BoardGameCard(
-        com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title, com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.cardSubtitle, chip, null, blockedBy != null,
+        com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title, com.yehsung.aingcheck.core.stores.hillduel.HillDuelPhoneText.cardSubtitle, chip, null, blockedBy != null,
         if (blockedBy == null) com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.hillDuel) ?: "",
         GamesHubTags.HILL_DUEL, modifier, { GamesHillDuelTabThumbnail() },
     ) { onOpen(GamesDestination.HillDuel) }

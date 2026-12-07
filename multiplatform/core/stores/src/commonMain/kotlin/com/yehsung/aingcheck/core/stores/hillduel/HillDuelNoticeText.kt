@@ -45,8 +45,7 @@ object HillDuelNoticeText {
     fun record(wins: Long, losses: Long, draws: Long): String = "${wins}승 ${losses}패 ${draws}무"
     const val stakeNote = "이기면 건 만큼 더 받고, 비기면 돌려받아요"
 
-    /** 폰 로비 · 순위가 처음 불러오는 동안(맥은 빈 칸). */
-    const val loading = "불러오는 중…"
+    // 폰에만 있는 줄(카드 부제 · 로비 안내 · 불러오는 동안 · 순위 승점 · 앱 나가기 경고 · 기권 확인)은 [HillDuelPhoneText](아이폰 글 그대로).
     const val cardOpenHint = "1:1 언덕 드라이브 로비를 열어요"
 
     // 판
@@ -180,7 +179,6 @@ object HillDuelNoticeText {
         return trimmed.ifEmpty { someone }
     }
     fun matchStarted(name: String): String = "${name}님과 언덕 드라이브가 시작돼요"
-    const val cardSubtitle = "같은 길 유령 경주 · 1,000 m 또는 3분"
 
     // 상태값
     const val checkConnection = "연결을 확인해 주세요"

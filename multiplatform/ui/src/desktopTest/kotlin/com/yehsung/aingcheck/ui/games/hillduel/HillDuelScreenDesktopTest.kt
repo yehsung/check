@@ -47,6 +47,8 @@ import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelFrame
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelPhoneText
+import com.yehsung.aingcheck.core.wire.games.HillDuelWire
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
 import com.yehsung.aingcheck.core.stores.hillduel.applyFrame
 import com.yehsung.aingcheck.core.stores.hillduel.catchUpEngine
@@ -170,6 +172,10 @@ class HillDuelScreenDesktopTest {
         settle(h.rig)
         onNodeWithTag(GamesHubTags.HILL_DUEL).performScrollTo().assertExists()
         onNodeWithText("${HillDuelNoticeText.incomingHeading} 1", useUnmergedTree = true).assertExists()
+        // 글 맞춤 ①(12-07 세 기기 대조): 카드 부제는 아이폰 `cardSubtitle` 그대로 — 옛 '같은 길 유령 경주 · 1,000 m 또는 3분'이 아니다.
+        onNodeWithText(HillDuelPhoneText.cardSubtitle, useUnmergedTree = true).assertExists()
+        assertEquals("같은 길 동시 출발 · 1,000 m 먼저 닿으면 이겨요", HillDuelPhoneText.cardSubtitle)
+        assertEquals(0, onAllNodesWithText("유령 경주", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "카드에 옛 부제가 남았다")
         onNodeWithTag(GamesHubTags.HILL_DUEL).performClick()
         assertEquals(listOf<GamesDestination>(GamesDestination.HillDuel), opened)
 
@@ -1256,5 +1262,162 @@ class HillDuelScreenDesktopTest {
             savePng("h4-relaunch-after-3min-${if (mode) "dark" else "light"}")
         }
         for (h in listOf(late, early)) h.rig.close()
+    }
+
+    // MARK: 12-07 세 기기 대조 — 폰 글 맞춤(아이폰 `GamesHillDuelText` 글 그대로 · ①②④⑤⑥⑧⑩)
+
+    /** 폰에만 있는 줄의 글자 — 아이폰 `GamesHillDuelText`(cb7860b4)와 같은 값으로 잰다. 판돈 · 승점 경계(0 · 음수 · 모름)도. */
+    @Test
+    fun textAlign_phoneLinesAreTheIPhoneText() {
+        assertEquals("근무 중이 아니어도 신청하고 받을 수 있어요", HillDuelPhoneText.lobbyCaption)
+        assertEquals("상대 목록을 불러오고 있어요", HillDuelPhoneText.loadingUsers)
+        assertEquals("순위를 불러오고 있어요", HillDuelPhoneText.rankLoading)
+        assertEquals("승점 = 승 − 패", HillDuelPhoneText.rankHelp)
+        assertEquals("판 중에 앱을 나가면 판이 멈춰서 15초 뒤에 져요. 대결이 끝날 때까지 앱을 켜 두세요.", HillDuelPhoneText.leaveWarning)
+        assertEquals("승점 +3", HillDuelPhoneText.points(3))
+        assertEquals("승점 +0", HillDuelPhoneText.points(0), "아이폰 `points(0)` = '승점 +0'")
+        assertEquals("승점 -2", HillDuelPhoneText.points(-2))
+        assertEquals("아직 기록이 없어요", HillDuelPhoneText.record(null, null, null, 4))
+        assertEquals("3승 1패 0무 · 12등", HillDuelPhoneText.record(3, 1, null, 12), "★ 기준선: 승 수가 있으면 전적 · 등수")
+        assertEquals("0승 0패 0무", HillDuelPhoneText.record(0, 0, 0, null))
+        assertEquals("기권하면 이 판은 지고 판돈 5루비를 잃어요", HillDuelPhoneText.resignWarning(5))
+        assertEquals("기권하면 이 판은 져요", HillDuelPhoneText.resignWarning(0))
+        assertEquals("기권하면 이 판은 져요", HillDuelPhoneText.resignWarning(null), "판돈을 모르면 잃는 루비를 말하지 않는다(아이폰 guard)")
+        assertEquals("기권하기" to "계속하기", HillDuelPhoneText.confirmResign to HillDuelPhoneText.keepPlaying)
+    }
+
+    /** 받은 신청 하나 · 사람 둘(근무 중 '비' · 막힘 없는 '초코칩') 로비와 승점 +3 · 0 · −2 순위(나는 2등). */
+    private fun alignLobbyJson(nowMs: Double): String = lobbyJson(nowMs).replace(
+        """"users":[{"id":"$PEER","display_name":"비","capable":true,"is_working":true}]""",
+        """"users":[{"id":"$PEER","display_name":"비","capable":true,"is_working":true},""" +
+            """{"id":"00000000-0000-4000-8000-0000000000e3","display_name":"초코칩","capable":true,"is_working":false}]""",
+    ).also { check(it.contains("초코칩")) { "로비 픽스처 치환이 빗나갔다" } }
+
+    private fun alignRankingJson(nowMs: Double): String =
+        """{"status":"ok","server_now_ms":${nowMs.toLong()},"me":{"rank":2,"wins":0,"losses":0,"draws":0,"points":0},"rows":[""" +
+            """{"rank":1,"id":"$PEER","display_name":"비","wins":3,"losses":0,"draws":0,"points":3},""" +
+            """{"rank":2,"id":"$ME","display_name":"나","wins":0,"losses":0,"draws":0,"points":0},""" +
+            """{"rank":3,"id":"00000000-0000-4000-8000-0000000000e3","display_name":"초코칩","wins":0,"losses":2,"draws":0,"points":-2}]}"""
+
+    /**
+     * 글 맞춤 ②④⑤⑥: 로비 맨 위 '근무 중이 아니어도 신청하고 받을 수 있어요' · 불러오는 동안 '상대 목록을 불러오고 있어요' · '순위를 불러오고 있어요' ·
+     * 전적을 모르면 '아직 기록이 없어요' · 막힘 없는 사람 줄 '신청할 수 있어요' · 순위 머리 '승점 = 승 − 패' · 줄 끝 '승점 +3'.
+     * 없으면: 로비 맨 위가 한 줄 규칙 · 불러오는 동안 '불러오는 중…' · 전적 줄이 없음 · 사람 줄 꼬리 없음 · '승점 = 이긴 판 − 진 판' · '3점'.
+     * ★ 기준선: 근무 중인 사람 줄은 '근무 중', 불러온 전적은 '0승 0패 0무 · 2등'.
+     */
+    @Test
+    fun textAlign_lobbyLinesReadLikeTheIPhone() = runDesktopComposeUiTest(400, 2000) {
+        val h = hill {
+            respondWith("hill_duel_android_min_build") { _, _ -> "1" }
+            respondWith("hill_duel_lobby") { _, _ -> alignLobbyJson(boardClockMs()) }
+            respondWith("hill_duel_ranking") { _, _ -> alignRankingJson(boardClockMs()) }
+        }
+        h.store.appBuild = { 10 }
+        var dark by mutableStateOf(false)
+        setContent { BoardTestTheme(dark = dark) { GamesHillDuelScreen(h.rig.games, h.store, ME, 60, MiniGameArt.empty, Modifier.fillMaxSize(), onBack = {}, fixedNow = h.up) } }
+        waitForIdle()
+        // 불러오기 전(서버 답이 아직 없다 — 스텁 시계를 돌리지 않았다).
+        assertNull(h.store.lobby, "기준선: 로비를 아직 모른다")
+        assertNull(h.store.ranking, "기준선: 순위를 아직 모른다")
+        assertTrue(has(HillDuelPhoneText.loadingUsers), "사람 목록을 불러오는 동안 글이 아이폰 글이 아니다")
+        assertTrue(has(HillDuelPhoneText.rankLoading), "순위를 불러오는 동안 글이 아이폰 글이 아니다")
+        assertTrue(has(HillDuelPhoneText.noRecord), "전적을 모르는데 '아직 기록이 없어요'가 없다")
+        assertFalse(has("불러오는 중…"), "옛 '불러오는 중…'이 남았다")
+        h.rig.scope.launch {
+            h.store.refreshDoor(force = true)
+            h.store.loadLobby(users = true)
+            h.store.loadRanking()
+        }
+        settle(h.rig)
+        waitForIdle()
+        assertTrue(h.store.doorOpen && h.store.lobby != null && h.store.ranking != null, "기준선: 문 · 로비 · 순위를 불러왔다")
+        assertTrue(has(HillDuelPhoneText.lobbyCaption), "로비 맨 위 줄이 아이폰 글이 아니다")
+        assertFalse(has(HillDuelNoticeText.tagline), "로비 맨 위에 옛 한 줄 규칙이 남았다")
+        assertTrue(has(HillDuelNoticeText.working), "★ 기준선: 근무 중인 사람 줄은 '근무 중'")
+        assertTrue(has(HillDuelPhoneText.canChallenge), "막힘 없는 사람 줄 아래 '신청할 수 있어요'가 없다")
+        assertTrue(has("0승 0패 0무 · 2등"), "★ 기준선: 불러온 전적 · 등수")
+        assertFalse(has(HillDuelPhoneText.noRecord), "전적을 불러왔는데 '아직 기록이 없어요'가 남았다")
+        assertFalse(has(HillDuelPhoneText.loadingUsers) || has(HillDuelPhoneText.rankLoading), "불러왔는데 불러오는 글이 남았다")
+        assertTrue(has(HillDuelPhoneText.rankHelp), "순위 머리 오른쪽이 '승점 = 승 − 패'가 아니다")
+        assertFalse(has(HillDuelNoticeText.rankingRule), "순위 머리에 옛 '승점 = 이긴 판 − 진 판'이 남았다")
+        for (line in listOf("승점 +3", "승점 +0", "승점 -2")) assertTrue(has(line), "순위 줄 끝에 '$line'이 없다")
+        assertFalse(has("3점"), "순위 줄 끝에 옛 '3점' 꼴이 남았다")
+        // 두 모드 한 장씩(구성 같음 · 색만 다름 — 대표 상시 규칙).
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("text-align-lobby-${if (mode) "dark" else "light"}")
+        }
+        h.rig.close()
+    }
+
+    /**
+     * 글 맞춤 ⑧⑩: 판 중(이 기기가 두는 안 끝난 판)에만 판 아래 '판 중에 앱을 나가면 … 앱을 켜 두세요.' 한 줄 — 다른 기기 판을 지켜보는 화면 · 결과 겹엔 없다.
+     * 기권 확인은 아이폰 글: 판돈 3이면 '기권하면 이 판은 지고 판돈 3루비를 잃어요', 판돈 없으면 '기권하면 이 판은 져요' · 단추 [기권하기] [계속하기].
+     * [계속하기]는 판을 두고, [기권하기]는 기권을 보낸다.
+     * 없으면: 판 중 경고 줄이 없고 기권 확인이 '기권하면 판돈을 잃어요' · [기권] [취소]였다. ★ 기준선: 이 기기 판에는 경고 줄 · [기권]이 있다.
+     */
+    @Test
+    fun textAlign_leaveWarningOnlyInMyLiveRunAndResignConfirmReadsLikeTheIPhone() = runDesktopComposeUiTest(400, 1100) {
+        val mine = hill()
+        val free = hill()
+        val other = hill()
+        val done = hill()
+        mine.store.applyState(state(mine.wallMs, startMs = mine.wallMs - 50_000, meSeq = 0))
+        free.store.applyState(
+            SwiftJson.decode(HillDuelStatePayload.serializer(), stateJson(free.wallMs, startMs = free.wallMs - 50_000, meSeq = 0).replace("\"stake\":3,", "\"stake\":0,")),
+        )
+        other.store.applyState(state(other.wallMs, startMs = other.wallMs - 50_000, myDevice = "other"))
+        done.store.applyState(
+            state(done.wallMs, startMs = done.wallMs - 90_000, status = "finished", result = "challenger_win", winner = ME, reason = "goal", finalMe = 1_000, finalOp = 712),
+        )
+        assertEquals(3L to 0L, mine.store.match?.stake to free.store.match?.stake, "기준선: 판돈 3 판 · 판돈 없는 판")
+        var shown by mutableStateOf(mine)
+        var dark by mutableStateOf(true)
+        setContent { BoardTestTheme(dark = dark) { MatchFrame(shown.store, shown.up) } }
+        waitForIdle()
+        onNodeWithTag(HillDuelTags.RESIGN, useUnmergedTree = true).assertExists() // ★ 기준선: 이 기기 판.
+        onNodeWithTag(HillDuelTags.LEAVE_WARNING, useUnmergedTree = true).assertExists()
+        assertTrue(has(HillDuelPhoneText.leaveWarning), "판 중인데 앱 나가기 경고가 아이폰 글이 아니다")
+        for (mode in listOf(true, false)) {
+            dark = mode
+            waitForIdle()
+            savePng("text-align-match-leave-warning-${if (mode) "dark" else "light"}")
+        }
+        dark = true
+        waitForIdle()
+        // 기권 확인 — 판돈 3.
+        onNodeWithTag(HillDuelTags.RESIGN).performScrollTo().performClick()
+        waitForIdle()
+        assertTrue(has(HillDuelPhoneText.resignWarning(3)) && has("기권하면 이 판은 지고 판돈 3루비를 잃어요"), "판돈 있는 판의 기권 확인 제목이 아이폰 글이 아니다")
+        assertTrue(has(HillDuelPhoneText.confirmResign) && has(HillDuelPhoneText.keepPlaying), "기권 확인 단추가 [기권하기] [계속하기]가 아니다")
+        assertFalse(has("기권하면 판돈을 잃어요") || has(HillDuelNoticeText.cancel), "기권 확인에 옛 글('기권하면 판돈을 잃어요' · [취소])이 남았다")
+        onNodeWithText(HillDuelPhoneText.keepPlaying).performClick()
+        waitForIdle()
+        assertFalse(has(HillDuelPhoneText.confirmResign), "[계속하기] 뒤에도 기권 확인이 떠 있다")
+        mine.rig.settle()
+        assertEquals(0, mine.rig.server.count(HillDuelWire.RPC.resign), "[계속하기]가 기권을 보냈다")
+        // 판돈 없는 판 — 제목 '기권하면 이 판은 져요', [기권하기]는 기권을 보낸다.
+        shown = free
+        waitForIdle()
+        onNodeWithTag(HillDuelTags.LEAVE_WARNING, useUnmergedTree = true).assertExists()
+        onNodeWithTag(HillDuelTags.RESIGN).performScrollTo().performClick()
+        waitForIdle()
+        assertTrue(has("기권하면 이 판은 져요"), "판돈 없는 판의 기권 확인 제목이 아이폰 글이 아니다")
+        assertFalse(has("루비를 잃어요"), "판돈 없는 판의 기권 확인이 루비를 말한다")
+        onNodeWithTag(HillDuelTags.RESIGN_CONFIRM).performClick()
+        waitForIdle()
+        free.rig.settle()
+        assertEquals(1, free.rig.server.count(HillDuelWire.RPC.resign), "[기권하기]가 기권을 안 보냈다")
+        // 다른 기기 판을 지켜보는 화면 · 결과 겹 — 경고 줄 없음.
+        shown = other
+        waitForIdle()
+        assertTrue(has(HillDuelNoticeText.otherDevice), "기준선: 다른 기기 카드")
+        onNodeWithTag(HillDuelTags.LEAVE_WARNING, useUnmergedTree = true).assertDoesNotExist()
+        shown = done
+        waitForIdle()
+        onNodeWithTag(HillDuelTags.RESULT).assertExists()
+        onNodeWithTag(HillDuelTags.LEAVE_WARNING, useUnmergedTree = true).assertDoesNotExist()
+        for (h in listOf(mine, free, other, done)) h.rig.close()
     }
 }

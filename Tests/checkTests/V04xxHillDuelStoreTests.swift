@@ -716,6 +716,17 @@ struct V04xxHillDuelStoreTests {
         #expect(spy.connects.count == 2)
         store.applyState(try state(13))
         #expect(spy.connects.count == 3, "서버가 방송을 다시 켰는데 열지 않았다")
+        // 새 판이면 풀린다 — 앞 판에서 같은 토큰으로 접었어도 판이 끝나면 접은 표를 버려, 다음 판의 방송은 연다(같은 토큰 그대로).
+        store.receiveFrameEvent(unauthorized)
+        store.applyState(try state(14))
+        #expect(spy.connects.count == 3, "같은 토큰으로 또 열었다")
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(status: "finished", nowMs: clock.wallMs, startMs: start,
+                                                                              meSeq: 15, result: "draw", reason: "time", frames: false)))
+        #expect(store.framesGaveUpToken == nil, "끝난 판이 접은 표를 들고 있다")
+        let nextMatch = "bbbbbbbb-0000-4000-8000-0000000000bb"
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs + 3_000, meSeq: 1,
+                                                                              matchID: nextMatch)))
+        #expect(spy.connects.count == 4 && spy.connects.last == "hill_duel:\(nextMatch)", "새 판인데 방송을 열지 않았다 — \(spy.connects)")
 
         // ★ 기준선: 끊김(closed)은 잠깐 뒤 다시 연다 — 붙으면 실패 수를 다시 세어, 잇달아 세 번 실패해야 접는다.
         let flakySpy = HDSSpyChannel()

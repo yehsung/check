@@ -4,6 +4,7 @@
 //       내 스위치로) · §13-3 ⚑1(상금은 전체 순위 켠 사람끼리) (g1) · WBS WP-10 · layout-B.md(순위 탭 맨 위 [전체 | 내 그룹] · 그룹 칩 = 지금 탭과 함께)
 package com.yehsung.aingcheck.core.stores.rankings
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -396,6 +397,17 @@ class RankingsStore(
     val showsGroupChips: Boolean get() = groupsOpen && currentScope == RankingsScope.group && myGroups.isNotEmpty()
 
     val groupChipsIncludeAll: Boolean get() = board != RankingsBoard.league
+
+    /**
+     * 〔판 14 · CONTRACT-GGL §6-2〕 미니게임 판에서 그룹 칩이 고른 그룹이 막아 둔 게임 — 그 칩에서는 게임 메뉴에서 숨긴다.
+     * '모든 그룹' 칩 · 전체 범위는 숨기지 않는다(서버도 그 범위는 그대로). 칸은 켜짐일 때만 오므로 꺼짐이면 빈 집합.
+     */
+    val miniGameHiddenKinds: Set<MiniGameKind>
+        get() {
+            if (!groupsOpen || scopeFor(RankingsBoard.minigame) != RankingsScope.group || boardGroupFilterAll) return emptySet()
+            val keys = peopleGroup?.gameBlocks ?: return emptySet()
+            return MiniGameKind.entries.filterTo(LinkedHashSet()) { GameBlockKeys.covers(keys, it.rawValue) }
+        }
 
     /** 리그 판이 사람별 순위를 보이는가. */
     val showsPeople: Boolean get() = board == RankingsBoard.league && scopeFor(RankingsBoard.league) == RankingsScope.group

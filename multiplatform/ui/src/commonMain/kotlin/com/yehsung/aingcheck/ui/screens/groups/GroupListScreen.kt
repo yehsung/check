@@ -4,6 +4,7 @@
 //   (지금 탭 · 순위 탭이 함께 보는 그룹). 문이 닫혀 있으면(legacy) 안내만 그리고 아무것도 부르지 않는다. 정지면 그룹 더하기 입구를 끈다.
 package com.yehsung.aingcheck.ui.screens.groups
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -82,7 +83,11 @@ interface GroupListActions {
 data class GroupListGate(val open: Boolean, val entriesOpen: Boolean, val suspended: Boolean)
 
 /** 승인 기다리는 요청 한 줄. */
-data class GroupPendingRow(val teamID: String, val name: String, val isCancelling: Boolean, val photoPath: String? = null)
+data class GroupPendingRow(
+    val teamID: String, val name: String, val isCancelling: Boolean, val photoPath: String? = null,
+    /** 〔판 14 · CONTRACT-GGL §3-2〕 보낸 요청 줄의 '○○ 게임을 막아 둔 그룹이에요'. */
+    val gameBlocksLine: String? = null,
+)
 
 /** 스토어 → 화면. 서버 문은 StateFlow 라 모아서 읽는다(켜는 날 app_config 로 문이 열리면 바로 바뀐다). */
 @Composable
@@ -97,7 +102,7 @@ fun GroupListScreen(store: GroupListStore, actions: GroupListActions, modifier: 
     GroupListContent(
         gate = GroupListGate(open = gate.groupsOpen, entriesOpen = gate.groupEntriesOpen, suspended = gate.isSuspended),
         rows = GroupListRules.rows(groups.groups, groups.selectedGroupID, gate.chatOpen),
-        pending = groups.requestsOut.map { GroupPendingRow(it.teamId, GroupListRules.requestName(it), store.isCancelling(it.teamId), it.photoPath) },
+        pending = groups.requestsOut.map { GroupPendingRow(it.teamId, GroupListRules.requestName(it), store.isCancelling(it.teamId), it.photoPath, GameBlockText.preJoinLine(it.gameBlocks)) },
         teamsMax = groups.teamsLimit,
         loadFailed = groups.lastRefreshFailed && groups.hasLoaded,
         cancelNotice = store.notice,
@@ -172,8 +177,10 @@ fun GroupListContent(
                             GroupRow(dividerInset = if (index == pending.lastIndex) null else AingDimens.cardPadding) {
                                 // 〔판 13 · 그룹 사진 #7〕 모래시계 자리에 흐린 표지(절 제목 '승인 기다리는 중'이 같은 뜻 — 표지 말은 숨김, 옆 이름 글자).
                                 GroupPhotoIcon(request.photoPath, request.name, 32.dp, Modifier.alpha(0.5f))
-                                Text(request.name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(request.name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    request.gameBlocksLine?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.testTag(GroupTags.gameBlocks(request.teamID))) }
+                                }
                                 AingButton(
                                     GroupListText.cancelRequest, { onCancelRequest(request.teamID) }, Modifier.testTag(GroupTags.cancelRequest(request.teamID)),
                                     kind = AingButtonKind.Gray, size = AingButtonSize.Sm, isBusy = request.isCancelling,

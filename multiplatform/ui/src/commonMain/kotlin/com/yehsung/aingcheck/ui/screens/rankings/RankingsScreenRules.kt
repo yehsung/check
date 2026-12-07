@@ -34,6 +34,13 @@ object RankingsScreenRules {
     fun miniGameKinds(isPhone: Boolean = false): List<MiniGameKind> =
         if (isPhone) MiniGameKind.phoneCases else MiniGameKind.phoneCases - MiniGameKind.crossy
 
+    /** 〔판 14 · §6-2〕 고른 그룹이 막은 게임을 뺀 메뉴. */
+    fun miniGameKinds(isPhone: Boolean, hidden: Set<MiniGameKind>): List<MiniGameKind> = miniGameKinds(isPhone).filterNot { it in hidden }
+
+    /** 지금 게임이 메뉴에서 빠졌으면 옮겨 갈 게임(메뉴 첫 게임). 그대로 둘 때 · 메뉴가 비었을 때 null. */
+    fun miniGameKindFallback(current: MiniGameKind, visible: List<MiniGameKind>): MiniGameKind? =
+        if (current in visible) null else visible.firstOrNull()
+
     fun leagueEmpty(state: RankingsLoadState, unfilteredCount: Int, isPastWeek: Boolean, leagueIsEmpty: Boolean, group: Boolean = false): RankingsEmptyCardState =
         RankingsEmptyCardState(
             text = RankingsText.leagueEmpty(state.hasLoaded, state.isLoading, state.hasFailed, unfilteredCount, isPastWeek, group),

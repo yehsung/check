@@ -11,6 +11,9 @@
 // 여기서는 생기지 않는다. 팀 코드 정규화(대문자 · 공백/하이픈 제거)는 **조합 중이 아닐 때만** 칸을 고친다(조합 중 편집은 IME 를 깬다).
 package com.yehsung.aingcheck.ui.screens.session
 
+import androidx.compose.ui.platform.testTag
+import com.yehsung.aingcheck.ui.screens.groups.GroupTags
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -162,6 +165,12 @@ fun TeamJoinFields(form: TeamJoinForm, onSubmit: () -> Unit, modifier: Modifier 
             // 두 흐름을 읽어 구독하고(다시 그리기) 줄 값은 스토어 판정 그대로 쓴다(문구가 요약보다 먼저).
             val line = if (previewMessage.isEmpty() && preview == null && groupPreview == null) null else form.previewLine
             line?.let { InlineNotice(it.text, if (TeamFieldRules.previewIsError(it)) NoticeKind.Error else NoticeKind.Info) }
+            // 〔판 14 · CONTRACT-GGL §3-2〕 로그인 전 초대 미리보기에도 막힌 게임 한 줄(키만 — 사람 정보 없음).
+            if (line?.isSuccess == true) {
+                groupPreview?.let { GameBlockText.preJoinLine(it.gameBlocks) }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = AingTheme.colors.label2, modifier = Modifier.padding(horizontal = 4.dp).testTag(GroupTags.JOIN_GAME_BLOCKS))
+                }
+            }
         }
     }
 }

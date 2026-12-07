@@ -54,6 +54,12 @@ object GameBlockKeys {
     /** 판 · 방 · 미션 이름 → 키: 앞의 `daily_` 와 끝의 `_duel` 을 뗀다(`daily_tetris_duel` → `tetris`, `crossy_duel` → `crossy`). */
     fun keyOf(name: String): String = name.removePrefix("daily_").removeSuffix("_duel")
 
+    /** 〔§6-2〕 한 그룹의 `game_blocks` 가 이 게임을 막는가(`all` 포함). 칸이 없으면(꺼짐 · 옛 서버) 거짓. */
+    fun covers(keys: List<String>?, game: String): Boolean {
+        val shown = normalized(keys)
+        return all in shown || keyOf(game) in shown
+    }
+
     /**
      * 서버 값을 화면 값으로: `all` 이 있으면 `["all"]` 하나(§2 — 서버도 그렇게 바꾼다), 아니면 아는 키만 · 겹침 하나로 · §2 차례.
      * null · 빈 배열 = 빈 목록(막힘 없음).
@@ -84,6 +90,9 @@ object GameBlockText {
     const val settingsMemberNote = "그룹장 · 부그룹장이 고른 게임은 이 그룹에 있는 동안 할 수 없어요."
     const val settingsNone = "막은 게임이 없어요"
     const val settingsAllOn = "모든 게임을 막아 두었어요"
+
+    /** 〔§6-2〕 순위 그룹 칩이 고른 그룹이 미니게임을 모두 막았을 때 순위 자리 한 줄. */
+    const val rankingAllBlocked = "이 그룹은 모든 게임을 막아 두어 순위가 없어요"
     const val settingsAllDetail = "앞으로 더해질 게임까지 막아요"
     const val settingsSave = "막은 게임 저장"
     const val saved = "막은 게임을 저장했어요"

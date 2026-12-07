@@ -6,6 +6,7 @@
 //   [열기]는 서버 id 로 그 그룹 화면, id 가 없으면 그룹 목록([onOpenGroups]).
 package com.yehsung.aingcheck.ui.screens.groups
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -194,6 +195,10 @@ fun GroupJoinContent(
                         // 이미 든 그룹이면 들어오는 방식(승인제) 줄은 뜻이 없다.
                         if (result?.alreadyMember != true) {
                             GroupListText.previewPolicy(preview)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2) }
+                            // 〔판 14 · CONTRACT-GGL §3-2〕 들기 전에 막힌 게임을 안다(켜짐일 때만 칸이 온다 — 없으면 줄 없음).
+                            GameBlockText.preJoinLine(preview.gameBlocks)?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.testTag(GroupTags.JOIN_GAME_BLOCKS))
+                            }
                         }
                     }
                     previewFailure != null -> InlineNotice(previewFailure, NoticeKind.Error)

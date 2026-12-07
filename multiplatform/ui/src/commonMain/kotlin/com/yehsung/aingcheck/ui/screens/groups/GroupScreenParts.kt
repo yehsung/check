@@ -85,6 +85,9 @@ object GroupTags {
 
     const val JOIN_CODE = "group-join-code"
     const val JOIN_PREVIEW = "group-join-preview"
+    /** 〔판 14 · CONTRACT-GGL §3-2〕 가입 전 '○○ 게임을 막아 둔 그룹이에요' 한 줄(미리보기 · 공개 목록 줄 · 보낸 요청 줄). */
+    const val JOIN_GAME_BLOCKS = "group-join-game-blocks"
+    fun gameBlocks(teamID: String) = "group-game-blocks:$teamID"
     const val JOIN_SUBMIT = "group-join-submit"
     const val JOIN_RESULT = "group-join-result"
     const val JOIN_CANCEL = "group-join-cancel"

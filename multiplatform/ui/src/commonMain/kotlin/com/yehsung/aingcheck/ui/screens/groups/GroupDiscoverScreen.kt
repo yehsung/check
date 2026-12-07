@@ -3,6 +3,7 @@
 // 〔판 10 · WP-07〕 공개 그룹 찾기 화면. 판정 · 왕복은 [GroupDiscoverStore], 여기는 그리기와 신고 시트([GroupReportSheet] — 다듬기 3)만.
 package com.yehsung.aingcheck.ui.screens.groups
 
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -80,6 +81,8 @@ data class DiscoverRowModel(
     val photoPath: String? = null,
     /** 〔판 13 · 그룹 사진 §6 자리 1〕 깃발이 고를 것(기본 = 지금 모양: 이름 깃발). 비었으면 깃발이 없다. */
     val reportTargets: List<GroupReportTarget> = listOf(GroupReportTarget.Name),
+    /** 〔판 14 · CONTRACT-GGL §3-2〕 '○○ 게임을 막아 둔 그룹이에요' — 막힘 없음 · 꺼짐이면 null. */
+    val gameBlocksLine: String? = null,
 )
 
 /** 목록 칸 상태(그리기 값). */
@@ -102,6 +105,7 @@ object GroupDiscoverRules {
         isCancelling = isCancelling,
         photoPath = item.photoPath,
         reportTargets = reportTargets,
+        gameBlocksLine = GameBlockText.preJoinLine(item.gameBlocks),
     )
 
     fun body(groupsOpen: Boolean, suspended: Boolean, notEnabled: Boolean, loading: Boolean, failed: Boolean, hasRows: Boolean): DiscoverBody = when {
@@ -292,6 +296,7 @@ private fun DiscoverRowView(
                 if (row.detail.isNotEmpty()) Text(row.detail, style = MaterialTheme.typography.bodySmall, color = colors.label2)
                 if (row.approval) GroupBadge(GroupListText.approvalBadge, colors.label2)
             }
+            row.gameBlocksLine?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.testTag(GroupTags.gameBlocks(row.teamID))) }
             row.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it == GroupListText.requested) colors.accent else colors.danger) }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {

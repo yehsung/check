@@ -6,7 +6,9 @@
 // 장면: 허브 카드 → 로비 → 3-2-1(가속을 미리 누름 — 값만) → 달리는 중(유령) → 유령 끊김('연결 확인 중') → 결과. 장면마다 로그 표식
 // (HillDuelEvidence: SHOT <이름>)을 찍고 잠시 멈춘다 — 호스트가 그 표식을 보고 `adb exec-out screencap -p` 로 찍는다.
 // 판 중(판 · 끊김 · 결과)엔 탭 막대가 없다(iOS 판 화면 `.hidesTabBar(for: .miniGamePlay)` — 12-07 다시 찍기에서 밝은 탭 막대가 판 밑에 남던 것).
-// 가짜 서버는 계약 §4.5 단조 가드(늦은 seq · seq 는 앞섰는데 거리가 줄면 stale — 안 적힘)를 한다 — 평소 보고가 stale 로 버려지지 않는지도 잰다.
+// 둘째 시험: 판 중에 앱이 죽었다 다시 켜진다(새 조립 앱 · 같은 가짜 서버) → 로비 active_match_id 로 판을 되찾고 이어 달린다(장면 resume).
+//   가짜 서버는 계약 §4.5 단조 가드(seq 는 앞섰는데 거리가 줄면 stale — 안 적힘)를 한다 — 다시 켠 앱이 엔진 거리(출발부터 다시)를 그대로 보내면
+//   보고가 모두 stale 로 버려져 15초 뒤 침묵 패다(013c9f3e 결함 A). 다시 켠 뒤 stale 0 · 첫 보고 = seq+1 · 거리 ≥ 서버 거리를 잰다.
 // 운영 서버 · 운영 DB 를 건드리지 않는다(스텁 서버 · 지어낸 이름).
 package com.yehsung.aingcheck.android.screens.games.hillduel
 
@@ -17,6 +19,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -41,6 +45,8 @@ import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelFrame
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelOutcome
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
+import com.yehsung.aingcheck.core.stores.hillduel.acceptsPedals
 import com.yehsung.aingcheck.core.stores.hillduel.applyFrame
 import com.yehsung.aingcheck.core.stores.hillduel.snapshot
 import com.yehsung.aingcheck.ui.games.hillduel.HillDuelTags
@@ -264,6 +270,127 @@ class HillDuelEvidenceDeviceTest {
         shot("result")
     }
 
+    /**
+     * 판 중에 앱이 죽었다 다시 켜진다(013c9f3e 결함 A · 계약 §4.5 '`p_dist_m` 줄지 않는다 · 다시 켜면 `me.seq + 1` 부터').
+     * 새 조립 앱이 같은 가짜 서버에 로그인해 로비 `active_match_id` 로 판을 되찾는다 — 새 엔진은 출발선부터 손 뗀 채 다시 구르므로 서버 거리보다 짧다.
+     * 보고 거리는 서버 거리 아래로 내려가지 않아야 한다(아니면 가짜 서버가 stale 로 버리고 — 실서버면 15초 뒤 침묵 패).
+     */
+    @Test
+    fun restartedAppResumesTheRaceWithoutShrinkingItsDistance() {
+        val first = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = true, extra = ::routes)
+        app = first
+        val current = mutableStateOf(first)
+        compose.setContent {
+            val a = current.value
+            key(a) {
+                AingTheme(dark = false) {
+                    CompositionLocalProvider(LocalScreenTicking provides false) {
+                        val phase by a.phone.session.phaseFlow.collectAsState()
+                        val flow = remember { a.requests.receiveAsFlow() }
+                        AingShell(ShellPhases.of(phase), flow, onVisibleRoute = {}, onAccept = {}, app = a.screens)
+                    }
+                }
+            }
+        }
+        val hill = signInAndOpenHillDuel(first)
+        compose.waitUntil(20_000) { exists(HillDuelTags.LOBBY) && exists(HillDuelTags.accept(MATCH)) }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(HillDuelTags.accept(MATCH)).performSemanticsAction(SemanticsActions.OnClick)
+        frames(until = 10_000) { exists(HillPedalTags.GAS) && onMain { hill.game != null } }
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(center) }
+        frames(until = 8_000) { onMain { hill.game?.phase == HillGame.Phase.Running } }
+        val opponent = HillGame(SEED.toULong(), HillGame.Mode.duelStandard)
+        opponent.setControls(gas = true, brake = false)
+        opponent.action()
+        var seq = 1
+        fun feed(store: HillDuelStore, lead: Int) {
+            val start = requireNotNull(onMain { store.startUptime })
+            val target = ((store.uptime() - start) * 120).toInt() + lead
+            while (opponent.tick < target) opponent.step()
+            book.opDist = opponent.score.toLong()
+            val frame = HillDuelFrame.of(opponent, seq++)
+            instrumentation.runOnMainSync { store.applyFrame(frame) }
+        }
+        repeat(20) {
+            feed(hill, lead = 60)
+            frames(ms = 200)
+        }
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
+        frames(ms = 1_200) // 마지막 보고가 서버에 닿게(방송 없음 — 1초 박자)
+
+        // 앱이 죽는다(판 루프 · 보고가 멈춘다 — 손가락도 없다) → 다시 켠 앱: 새 조립(새 스토어 · 새 엔진)이 같은 가짜 서버에 붙는다.
+        instrumentation.runOnMainSync { first.close() }
+        SystemClock.sleep(300) // 죽기 직전 나간 보고가 있으면 먼저 닿게 — 아래 기준값은 죽은 뒤 서버 값이다.
+        val (before, seqBefore, logFrom) = synchronized(book) { Triple(book.meDist, book.meSeq, book.reportLog.size) }
+        assertTrue("다시 켜기 전 서버 거리가 너무 짧다 — $before m", before >= 20)
+        assertEquals("다시 켜기 전 보고가 stale 로 버려졌다", 0, book.staleReports)
+        val second = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = true, extra = ::routes)
+        app = second
+        instrumentation.runOnMainSync { current.value = second }
+        frames(ms = 300) // 죽은 앱의 판 화면(프레임 고리)이 내려간다 — 시험 시계는 손으로 민다
+        compose.mainClock.autoAdvance = true
+        instrumentation.runOnMainSync { second.phone.start() }
+        compose.waitUntil(20_000) { exists(SessionTags.LOGIN_SCREEN) }
+        compose.onNodeWithTag(SessionTags.EMAIL).performTextInput("me@stub.invalid")
+        compose.onNodeWithTag(SessionTags.PASSWORD).performTextInput("pw-123456")
+        compose.onNodeWithTag(SessionTags.SIGN_IN).performClick()
+        compose.waitUntil(20_000) { exists(NowTags.SCREEN) }
+        // 여기부터 판 화면이 설 수 있다(쉬지 않는 프레임 고리) — 시험 시계를 손으로 민다(자동으로 두면 '한가해질 때까지' 기다림이 끝나지 않는다).
+        compose.mainClock.autoAdvance = false
+        val revived = requireNotNull(second.phone.hillDuel) { "다시 켠 조립이 언덕 1:1 스토어를 안 만들었다" }
+        compose.onNodeWithTag("tab:games").performClick()
+        frames(until = 20_000) { exists(GamesHubTags.HILL_DUEL) || exists(HillDuelTags.MATCH) }
+        // 허브가 로비를 읽어 active_match_id 로 판을 되찾으면 앱이 판 화면을 스스로 연다(GamesStore.presentHillDuelScreen). 안 열리면 허브 카드로 연다.
+        val autoOpened = framesWait(8_000) { exists(HillDuelTags.MATCH) }
+        Log.i(TAG, "revived autoOpened=$autoOpened")
+        if (!autoOpened) {
+            // 시험 시계를 멈춘 채로는 performScrollTo(스크롤 애니메이션 — 프레임을 기다린다)가 끝나지 않는다(12-07 기기에서 8분 멈춤).
+            // 카드는 이미 그려져 있다(위 exists) — 누름 동작을 바로 부른다(첫 시험의 수락 단추와 같은 방식).
+            compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        frames(until = 20_000) { exists(HillDuelTags.MATCH) && onMain { revived.match?.id == MATCH && revived.game != null } }
+        frames(until = 8_000) { onMain { revived.game?.phase == HillGame.Phase.Running && revived.acceptsPedals } }
+        val engineAtRevive = onMain { requireNotNull(revived.game).score }
+        // ★ 기준선: 다시 켠 엔진은 서버 거리보다 짧다 — 엔진 거리를 그대로 보냈다면 서버가 stale 로 버렸을 값이다.
+        assertTrue("다시 켠 엔진($engineAtRevive m)이 서버 거리($before m)보다 짧지 않다 — 이 장면이 결함을 재지 못한다", engineAtRevive < before)
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { down(center) }
+        repeat(15) {
+            feed(revived, lead = 60)
+            frames(ms = 200)
+        }
+        val after = synchronized(book) { book.reportLog.toList() }.drop(logFrom)
+        assertTrue("다시 켠 앱이 보고하지 않았다", after.size >= 2)
+        assertEquals("다시 켜면 state.me.seq + 1 부터(계약 §4.5)", seqBefore + 1, after.first().seq)
+        assertTrue("다시 켠 앱이 서버 거리보다 짧게 보냈다 — ${after.first().dist} < $before", after.first().dist >= before)
+        assertEquals("다시 켠 앱의 보고가 stale 로 버려졌다 — $after", 0, after.count { it.stale })
+        assertTrue("서버 거리가 줄었다", book.meDist >= before)
+        instrumentation.runOnMainSync {
+            val shotNow = revived.snapshot(revived.uptime())
+            assertTrue("진행 막대가 서버 거리 아래로 내려갔다", shotNow.myDistance >= before.toInt())
+            assertTrue("다시 켠 판이 달리지 않는다", revived.gasHeld && requireNotNull(revived.game).score > engineAtRevive)
+        }
+        assertFalse("다시 켠 판에 탭 막대가 보인다", exists(ShellTabTags.BAR))
+        shot("resume")
+        compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
+    }
+
+    /** 로그인 → 게임 탭 → 허브의 언덕 카드('받은 신청 1' 이 선 뒤) → 1:1 언덕 로비. */
+    private fun signInAndOpenHillDuel(a: AssembledStubApp): HillDuelStore {
+        instrumentation.runOnMainSync { a.phone.start() }
+        compose.waitUntil(20_000) { exists(SessionTags.LOGIN_SCREEN) }
+        compose.onNodeWithTag(SessionTags.EMAIL).performTextInput("me@stub.invalid")
+        compose.onNodeWithTag(SessionTags.PASSWORD).performTextInput("pw-123456")
+        compose.onNodeWithTag(SessionTags.SIGN_IN).performClick()
+        compose.waitUntil(20_000) { exists(NowTags.SCREEN) }
+        val hill = requireNotNull(a.phone.hillDuel) { "조립이 언덕 1:1 스토어를 안 만들었다" }
+        compose.onNodeWithTag("tab:games").performClick()
+        compose.waitUntil(20_000) { exists(GamesHubTags.HILL_DUEL) }
+        compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performScrollTo()
+        compose.waitUntil(20_000) { hasText("${HillDuelNoticeText.incomingHeading} 1") }
+        compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performClick()
+        return hill
+    }
+
     /** 메인 스레드에서 값 하나를 읽는다(스토어 칸 — 노드 조회는 시험 스레드에서만). */
     private fun <T> onMain(read: () -> T): T {
         var value: T? = null
@@ -274,14 +401,22 @@ class HillDuelEvidenceDeviceTest {
 
     /** 시험 시계를 프레임 단위로 민다(실시간도 같이 흐르게 16ms 씩 잔다). [condition](시험 스레드)이 서면 멈춘다 — [until] 을 넘기면 실패. */
     private fun frames(ms: Long = 0, until: Long = 0, condition: (() -> Boolean)? = null) {
-        val limit = if (condition != null) until else ms
+        if (condition == null) {
+            framesWait(ms) { false }
+            return
+        }
+        if (!framesWait(until, condition)) throw AssertionError("${until}ms 안에 장면이 서지 않았다")
+    }
+
+    /** [frames] 와 같되 시한을 넘기면 실패 대신 false. */
+    private fun framesWait(limit: Long, condition: () -> Boolean): Boolean {
         val end = SystemClock.elapsedRealtime() + limit
         while (SystemClock.elapsedRealtime() < end) {
             compose.mainClock.advanceTimeByFrame()
             SystemClock.sleep(16)
-            if (condition != null && condition()) return
+            if (condition()) return true
         }
-        if (condition != null) throw AssertionError("${limit}ms 안에 장면이 서지 않았다")
+        return false
     }
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()

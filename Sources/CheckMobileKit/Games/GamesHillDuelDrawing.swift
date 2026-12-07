@@ -442,29 +442,37 @@ struct GamesHillDuelCharacterFace: View {
 // MARK: - 결과 카드
 
 /// 결과 카드(판 무대 위 · 어두운 판). 제목 · 끝난 까닭 · 두 거리 · 루비 · [로비로].
+/// `density` — 판 그림이 줄면(작은 폰 · 큰 글자 · 끝난 판 밑 받은 신청) 결과 겹(`GamesHillDuelResultLayer`)이 판 그림 안에 맞는 것을 고른다:
+/// 다(`full`) → 까닭을 작게 두 줄까지(`compact`) → 까닭 없이 촘촘히(`tight`). 제목 · 두 거리 · 루비 · [로비로]는 늘 있다.
 struct GamesHillDuelResultCard: View {
+    enum Density: CaseIterable { case full, compact, tight }
+
     let outcome: HillDuelOutcome?
     let endReason: HillDuelEndReason?
     let myDistance: Int
     let opponentDistance: Int
     let opponentName: String
     let rubyDelta: Int?
+    var density: Density = .full
     let onBack: () -> Void
 
     var body: some View {
         let won: Bool? = outcome == .win ? true : (outcome == .loss ? false : nil)
-        VStack(spacing: 10) {
+        VStack(spacing: density == .full ? 10 : (density == .compact ? 8 : 6)) {
             Text(Self.title(outcome))
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .font(.system(size: density == .tight ? 24 : 30, weight: .heavy, design: .rounded))
                 .foregroundStyle(outcome == .win ? GamesHillDuelPalette.ghost.color(1) : .white)
-            if let endReason {
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if density != .tight, let endReason {
                 Text(HillDuelNoticeText.reasonText(endReason, won: won))
-                    .font(.callout)
+                    .font(density == .full ? .callout : .footnote)
                     .foregroundStyle(GamesHillDuelPalette.boardSecondary)
                     .multilineTextAlignment(.center)
+                    .lineLimit(density == .full ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 22) {
+            HStack(spacing: density == .tight ? 16 : 22) {
                 meters(HillDuelNoticeText.me, myDistance, color: GamesHillDuelPalette.myBar.color(1))
                 meters(opponentName, opponentDistance, color: GamesHillDuelPalette.ghost.color(1))
             }
@@ -484,9 +492,10 @@ struct GamesHillDuelResultCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.top, 2)
+            .padding(.top, density == .full ? 2 : 0)
         }
-        .padding(.horizontal, 28).padding(.vertical, 20)
+        .padding(.horizontal, density == .full ? 28 : 18)
+        .padding(.vertical, density == .full ? 20 : (density == .compact ? 14 : 10))
         // 불투명 — 뒤 판 그림의 큰 거리 글자가 결과 제목 뒤로 비치지 않게(맥 12-06 렌더 07 고침).
         .background(RoundedRectangle(cornerRadius: 18).fill(GamesHillDuelPalette.boardCard)
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(GamesHillDuelPalette.boardLine, lineWidth: 1)))
@@ -504,8 +513,40 @@ struct GamesHillDuelResultCard: View {
     private func meters(_ who: String, _ value: Int, color: Color) -> some View {
         VStack(spacing: 2) {
             Text(who).font(.caption).foregroundStyle(color).lineLimit(1)
-            Text(HillDuelNoticeText.meters(value)).font(.system(size: 17, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
+            Text(HillDuelNoticeText.meters(value)).font(.system(size: density == .tight ? 15 : 17, weight: .heavy).monospacedDigit())
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
+    }
+}
+
+/// 끝난 판 겹 — 판 그림을 어둡게 덮고 결과 카드를 가운데 세운다. 판 그림의 **겹(overlay)**이라 판 그림 크기를 정하지 않는다(12-07 검토 F2 —
+/// ZStack 형제일 때 판 그림이 '줄지 않는 칸'으로 잡혀 SE 받은 신청 아래 63pt 가 비었다). 대신 판 그림이 결과 카드보다 낮아질 수 있어
+/// (작은 폰 · iOS 큰 글자 · 받은 신청) 판 그림 안에 **맞는 카드**를 고른다(ViewThatFits — 다 → 까닭 작게 → 까닭 없이). 맞는 것이
+/// 없으면 마지막(가장 촘촘한) 것. 고르지 않으면 카드가 판 그림 위아래로 넘쳐 진행 카드 · 넘어진 횟수 줄을 덮었다(12-07 검토 — 520pt).
+struct GamesHillDuelResultLayer: View {
+    let model: GamesHillDuelMatchModel
+    let onBack: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.38)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .allowsHitTesting(false)
+            ViewThatFits(in: .vertical) {
+                ForEach(GamesHillDuelResultCard.Density.allCases, id: \.self) { density in
+                    card(density)
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+    }
+
+    func card(_ density: GamesHillDuelResultCard.Density) -> GamesHillDuelResultCard {
+        GamesHillDuelResultCard(outcome: model.outcome, endReason: model.endReason, myDistance: model.shot.myDistance,
+                                opponentDistance: model.shot.opponentDistance, opponentName: model.opponentName,
+                                rubyDelta: model.rubyDelta, density: density, onBack: onBack)
     }
 }
 
@@ -580,18 +621,9 @@ struct GamesHillDuelMatchBody: View {
                 // 가장 작은 키를 0 높이로 물으면 결과 카드가 0 폭에 꺾인 키(383pt)를 내어 판 그림이 '줄지 않는 칸'(최소 = 최대 355pt)으로
                 // 잡혔다. 그래서 남은 자리를 다 받지 못하고 제 몫만 받아 결과 카드 키(257pt)까지 줄었고, 받지 못한 53pt 는 끝난 판 밑 받은
                 // 신청 카드 아래 빈 자리(사이 10pt 더해 63pt)로 남았다(SE). 겹이면 판 그림은 캔버스 혼자 크기를 정해 남은 자리를 다 받는다.
+                // 카드는 판 그림 안에 맞는 것을 고른다(`GamesHillDuelResultLayer` — 판 그림이 카드보다 낮아지면 위아래로 넘치던 자리).
                 .overlay {
-                    if finished {
-                        ZStack {
-                            Color.black.opacity(0.38)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .allowsHitTesting(false)
-                            GamesHillDuelResultCard(outcome: model.outcome, endReason: model.endReason, myDistance: model.shot.myDistance,
-                                                    opponentDistance: model.shot.opponentDistance, opponentName: model.opponentName,
-                                                    rubyDelta: model.rubyDelta, onBack: onBack)
-                                .padding(.horizontal, 12)
-                        }
-                    }
+                    if finished { GamesHillDuelResultLayer(model: model, onBack: onBack) }
                 }
                 .aspectRatio(MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight, contentMode: .fit)
                 .frame(maxWidth: width, idealHeight: height, maxHeight: height)

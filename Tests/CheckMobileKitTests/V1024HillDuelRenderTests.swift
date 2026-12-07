@@ -679,33 +679,112 @@ struct V1024HillDuelRenderTests {
         let lobby = try hdpDecode(HillDuelLobbyResponse.self, hdpLobbyJSON(
             nowMs: nowMs, incoming: [(id: "bbbbbbbb-0000-4000-8000-0000000000bb", from: hdpPeer, name: "구름빵", expires: nowMs + 55_000)]))
         let row = try #require(lobby.me?.incoming?.first)
-        let width: CGFloat = 375, height: CGFloat = 603
-        let withInvite = try hdrBitmap(hdrScreen(won, width: width, height: height, mode: mode) {
-            VStack(alignment: .leading, spacing: 8) {
-                GamesHillDuelInviteCard(row: row, serverNowMs: nowMs, canAccept: true, isWorking: false, avatar: HDRAvatar(letter: "구"),
-                                        onAccept: {}, onDecline: {})
+        let width: CGFloat = 375
+        // SE(603pt)와, iOS 글자가 이 맥 렌더보다 커서 실제로는 더 빠듯한 자리(520pt — 작은 폰 시험과 같은 대리 높이).
+        // 520pt 에선 판 그림이 결과 카드보다 낮아져 카드가 줄인 꼴(까닭 작게)로 선다 — 판 그림 밖으로 넘치지 않는 것은 아래 판 그림 시험이 잰다.
+        for (height, name) in [(CGFloat(603), "11-result-rematch-se"), (CGFloat(520), "11-result-rematch-tight")] {
+            let withInvite = try hdrBitmap(hdrScreen(won, width: width, height: height, mode: mode) {
+                VStack(alignment: .leading, spacing: 8) {
+                    GamesHillDuelInviteCard(row: row, serverNowMs: nowMs, canAccept: true, isWorking: false, avatar: HDRAvatar(letter: "구"),
+                                            onAccept: {}, onDecline: {})
+                }
+            }, "rematch")
+            hdrSave(withInvite, "\(name)-\(mode.rawValue)")
+            let plain = try hdrBitmap(hdrScreen(won, width: width, height: height, mode: mode) { EmptyView() }, "rematch-base")
+            let a = try HDRImage(withInvite), b = try HDRImage(plain)
+            let accent = hdrHex(MobileThemePalette.accentFill, mode)
+            let blue = a.count { hdrNear($0, accent, tolerance: 10) }
+            #expect(blue > 2_000 && b.count { hdrNear($0, accent, tolerance: 10) } < 50, "\(Int(height))pt: 수락 단추가 화면 안에 없다(\(blue))")
+            // 결과 카드 이김 제목(유령 색 금빛)은 두 장 다 판 그림 칸 안에 있다 — 신청이 판 그림을 줄여도 결과 카드가 밀려나지 않는다.
+            let gold = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xFFC978, tolerance: 36) }
+            let goldWith = a.count(gold), goldPlain = b.count(gold)
+            #expect(goldWith > 150 && Double(goldWith) >= Double(goldPlain) * 0.6, "결과 카드 제목이 줄었다(\(goldWith) / \(goldPlain))")
+            // 신청 카드 아래 빈 자리(12-07 검토 F2): 판 그림이 남는 키를 다 받는다 — 카드 아래 바탕만 남은 띠가 12pt 를 넘지 않는다(열 사이 10pt).
+            // 고치기 전 SE 에서 63pt 비었다 — 결과 카드가 판 그림의 ZStack 형제라 열이 판 그림을 '줄지 않는 칸'으로 재어 제 몫만 주었고,
+            // 판 그림은 결과 카드 키(257pt)까지 줄었다. 결과 카드를 겹(overlay)으로 옮겨 판 그림은 캔버스 혼자 크기를 정한다.
+            let bg = hdrHex(MobileThemePalette.background, mode)
+            var lastInkRow = 0
+            for y in stride(from: a.height - 1, through: 0, by: -1) {
+                if (0..<a.width).contains(where: { !hdrNear(a.rgb($0, y), bg, tolerance: 12) }) { lastInkRow = y; break }
             }
-        }, "rematch")
-        hdrSave(withInvite, "11-result-rematch-se-\(mode.rawValue)")
-        let plain = try hdrBitmap(hdrScreen(won, width: width, height: height, mode: mode) { EmptyView() }, "rematch-base")
-        let a = try HDRImage(withInvite), b = try HDRImage(plain)
-        let accent = hdrHex(MobileThemePalette.accentFill, mode)
-        let blue = a.count { hdrNear($0, accent, tolerance: 10) }
-        #expect(blue > 2_000 && b.count { hdrNear($0, accent, tolerance: 10) } < 50, "수락 단추가 화면 안에 없다(\(blue))")
-        // 결과 카드 이김 제목(유령 색 금빛)은 두 장 다 판 그림 칸 안에 있다 — 신청이 판 그림을 줄여도 결과 카드가 밀려나지 않는다.
-        let gold = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xFFC978, tolerance: 36) }
-        let goldWith = a.count(gold), goldPlain = b.count(gold)
-        #expect(goldWith > 150 && Double(goldWith) >= Double(goldPlain) * 0.6, "결과 카드 제목이 줄었다(\(goldWith) / \(goldPlain))")
-        // 신청 카드 아래 빈 자리(12-07 검토 F2): 판 그림이 남는 키를 다 받는다 — 카드 아래 바탕만 남은 띠가 12pt 를 넘지 않는다(열 사이 10pt).
-        // 고치기 전 SE 에서 63pt 비었다 — 결과 카드가 판 그림의 ZStack 형제라 열이 판 그림을 '줄지 않는 칸'으로 재어 제 몫만 주었고,
-        // 판 그림은 결과 카드 키(257pt)까지 줄었다. 결과 카드를 겹(overlay)으로 옮겨 판 그림은 캔버스 혼자 크기를 정한다.
-        let bg = hdrHex(MobileThemePalette.background, mode)
-        var lastInkRow = 0
-        for y in stride(from: a.height - 1, through: 0, by: -1) {
-            if (0..<a.width).contains(where: { !hdrNear(a.rgb($0, y), bg, tolerance: 12) }) { lastInkRow = y; break }
+            let blank = Double(height) - Double(lastInkRow + 1) / 2
+            #expect(blank <= 12, "\(Int(height))pt: 신청 카드 아래가 \(blank)pt 비었다 — 판 그림이 그 키를 받아야 한다")
         }
-        let blank = Double(height) - Double(lastInkRow + 1) / 2
-        #expect(blank <= 12, "신청 카드 아래가 \(blank)pt 비었다 — 판 그림이 그 키를 받아야 한다")
+    }
+
+    /// 결과 겹(12-07 검토 — F2 겹 옮김의 뒷면): 판 그림이 결과 카드보다 낮아지면(작은 폰 · iOS 큰 글자 · 끝난 판 밑 받은 신청) 카드가
+    /// 판 그림 위아래로 넘쳐 진행 카드 · 넘어진 횟수 줄을 덮었다(맥 렌더 520pt 에서 약 10pt · 480pt 에서 약 35pt). 겹은 판 그림 안에 맞는
+    /// 카드를 고른다 — 넉넉하면 다(까닭 줄 그대로), 낮으면 까닭 작게 · 까닭 없이. 어느 높이에서도 [로비로] 단추가 판 그림 안에 다 선다.
+    /// ★ 기준선: 같은 낮은 판 그림에 다 쓴 카드를 그대로 두면 판 그림 밖에 칠해진 픽셀이 생긴다(넘침을 재는 자가 살아 있다).
+    @Test("결과 겹: 판 그림이 낮아지면 맞는 카드를 고른다 — 판 그림 밖으로 안 넘침 · [로비로] 늘 다 섬(기준선: 다 쓴 카드는 200pt 판 그림 밖으로 넘친다)",
+          arguments: HDRScheme.allCases)
+    func resultCardFitsTheBoard(mode: HDRScheme) throws {
+        let race = try HDRRace("fit-\(mode.rawValue)", myGasAfter: 0, opponentGasAfter: 0.4)
+        defer { race.finish() }
+        race.run(to: 10)
+        let nowMs = race.clock.wallMs
+        race.store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: nowMs, startMs: nowMs - 180_000, stake: 5, meSeq: 99, meDist: 812, opDist: 640,
+            result: "challenger_win", winner: hdpMe, reason: "time", finalMe: 812, finalOp: 640, frames: false)))
+        let won = race.model
+        #expect(won.shot.screen == .finished && won.outcome == .win && won.rubyDelta == 5)
+        let pad: CGFloat = 40, boxWidth: CGFloat = 343
+        let aspect = MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight
+        let layer = GamesHillDuelResultLayer(model: won, onBack: {})
+        /// 판 그림(+ 겹) 하나를 `boxWidth × height` 칸에 비율 맞춰 세우고 둘레 40pt 바탕을 둔다 — 넘친 것은 둘레에 칠해진다.
+        func board(_ height: CGFloat, _ overlay: some View) throws -> HDRImage {
+            let view = GamesHillDuelStage(game: won.game, shot: won.shot, ghost: won.ghost, opponentName: won.opponentName, overlay: won.overlay)
+                .overlay { overlay }
+                .aspectRatio(aspect, contentMode: .fit)
+                .frame(width: boxWidth, height: height)
+                .padding(pad)
+                .background(mode.background)
+                .environment(\.colorScheme, mode.scheme)
+            return try HDRImage(try hdrBitmap(view, "fit-\(Int(height))"))
+        }
+        /// 한 가지 꼴로 굳힌 겹(제품 겹과 같은 어둡게 덮기 · 여백).
+        func fixed(_ density: GamesHillDuelResultCard.Density) -> some View {
+            ZStack {
+                Color.black.opacity(0.38).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                layer.card(density).padding(.horizontal, 12)
+            }
+        }
+        let bg = hdrHex(MobileThemePalette.background, mode)
+        let lobbyBlue = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0x54ABFF, tolerance: 16) }   // [로비로] 채움(내 막대 색)
+        /// 판 그림 칸 밖(둘레)에 칠해진 픽셀 수(바탕색이 아닌 것 — 1pt 여유).
+        func spill(_ img: HDRImage, height: CGFloat) -> Int {
+            let w = min(boxWidth, height * aspect)
+            let inside = CGRect(x: pad + (boxWidth - w) / 2 - 1, y: pad - 1, width: w + 2, height: height + 2)
+            var n = 0
+            for y in 0..<img.height {
+                for x in 0..<img.width where !inside.contains(CGPoint(x: Double(x) / 2, y: Double(y) / 2)) {
+                    if !hdrNear(img.rgb(x, y), bg, tolerance: 12) { n += 1 }
+                }
+            }
+            return n
+        }
+        let roomy = try board(311, layer)
+        let fullBlue = try board(311, fixed(.full)).count(lobbyBlue)
+        #expect(hdrDiff(roomy, try board(311, fixed(.full))).isEmpty, "SE 판 그림(311pt)에선 다 쓴 카드(까닭 줄 그대로)가 서야 한다")
+        #expect(fullBlue > 1_500, "[로비로] 단추가 안 보인다(\(fullBlue))")
+        // ★ 기준선: 다 쓴 카드를 200pt 판 그림에 그대로 두면 둘레로 넘친다.
+        let overflow = spill(try board(200, fixed(.full)), height: 200)
+        #expect(overflow > 400, "★ 기준선이 안 섰다 — 다 쓴 카드가 200pt 에도 들어간다 · 넘침을 못 잰다(\(overflow))")
+        for height in [CGFloat(311), 257, 228, 200, 188] {
+            let img = try board(height, layer)
+            #expect(spill(img, height: height) == 0, "\(Int(height))pt 판 그림 밖으로 결과 카드가 넘쳤다(\(spill(img, height: height)))")
+            #expect(Double(img.count(lobbyBlue)) >= Double(fullBlue) * 0.9, "\(Int(height))pt: [로비로] 단추가 잘렸다(\(img.count(lobbyBlue)) / \(fullBlue))")
+        }
+        // 가장 낮은 판 그림은 까닭 없는 꼴 — 같은 높이의 '까닭 없이' 꼴과 같은 그림.
+        #expect(hdrDiff(try board(188, layer), try board(188, fixed(.tight))).isEmpty, "188pt 판 그림에서 까닭 없는 꼴을 고르지 않았다")
+        hdrSave(try hdrBitmap(GamesHillDuelStage(game: won.game, shot: won.shot, ghost: won.ghost, opponentName: won.opponentName,
+                                                 overlay: won.overlay)
+                .overlay { layer }
+                .aspectRatio(aspect, contentMode: .fit)
+                .frame(width: boxWidth, height: 200)
+                .padding(16)
+                .background(mode.background)
+                .environment(\.colorScheme, mode.scheme), "fit-save"), "14-result-fit-200-\(mode.rawValue)")
     }
 }
 

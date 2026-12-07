@@ -891,6 +891,8 @@ struct V1024HillDuelPhoneWiringTests {
         #expect(GamesHillDuelText.stakeChip(5) == "판돈 5 · 이기면 +5")
         #expect(GamesHillDuelText.stakeChip(5) == HillDuelNoticeText.stakeChip(5), "맥 머리 칩과 같은 말")
         #expect(GamesHillDuelText.stakeChip(0) == nil, "판돈 0 이면 칩이 없다(맥은 '판돈 없이' — 폰은 숨김)")
+        // 그룹 판(판돈 고르기 [0,3,5,10] — 계약 §2)도 같은 칸(`state.stake`)이라 같은 규칙: 3 이면 칩 · 0 이면 없음(12-07 검토).
+        #expect(GamesHillDuelText.stakeChip(3) == "판돈 3 · 이기면 +3" && GamesHillDuelText.stakeChip(10) == "판돈 10 · 이기면 +10")
         let clock = HDPClock()
         let (store, server, _) = hdpMake("stake-chip", clock: clock)
         defer { MobileStubURLProtocol.unregister(host: server.host) }

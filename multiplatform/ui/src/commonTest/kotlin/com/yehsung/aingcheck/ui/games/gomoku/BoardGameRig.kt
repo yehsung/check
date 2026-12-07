@@ -67,6 +67,8 @@ class BoardGameRig(
     duelsEnabled: Boolean = true,
     /** 아잉 뒤집기 스토어를 꽂는가(판 7). 기본은 끔 — 오목·체스 시험의 요청 열이 판 7 이전과 같게(떼어 내기 깃발이 꺼진 조립과 같은 모양). */
     withReversi: Boolean = false,
+    /** 아잉 언덕 드라이브 1:1 스토어를 꽂는가(2026-12-06). 기본은 끔 — 다른 게임 시험의 요청 열이 그대로다. */
+    withHillDuel: Boolean = false,
     configure: RpcStub.() -> Unit = {},
 ) {
     val testScope = TestScope()
@@ -85,6 +87,17 @@ class BoardGameRig(
             it.clock = clock
             it.rankingEnabled = true
             it.spectatorFeaturesEnabled = true
+        }
+    } else {
+        null
+    }
+    /** 언덕 드라이브 1:1(폰 조립과 같은 호스트 하나). 판 루프 · 폴링 박자는 무한(시험이 시각을 쥔다). */
+    val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore? = if (withHillDuel) {
+        com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore(host, scope, clock).also {
+            it.loopStepSeconds = 3_600.0
+            it.pollStepSeconds = 3_600.0
+            it.outgoingPollSeconds = 3_600.0
+            it.lobbyPollSeconds = 3_600.0
         }
     } else {
         null
@@ -134,6 +147,7 @@ class BoardGameRig(
         override val gomoku: GamesGomokuLink get() = gomokuLink
         override val chess: GamesBoardGameLink get() = chessLink
         override val reversi: ReversiStore? get() = this@BoardGameRig.reversi
+        override val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore? get() = this@BoardGameRig.hillDuel
         override val router: GamesRouter get() = this@BoardGameRig.router
         override val hiddenBlockedPeerIDs: Set<String> get() = hiddenBlocked
         override val sharedRubyBalance: Long? get() = sharedRuby

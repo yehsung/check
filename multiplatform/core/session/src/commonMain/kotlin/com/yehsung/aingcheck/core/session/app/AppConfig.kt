@@ -42,6 +42,12 @@ data class AppConfig(
      * 서버 초안이 운영에 오르기 전 판에 섞이면 이 깃발로 뗀다(서버가 없으면 화면은 '준비 중'만 말한다).
      */
     val yutEnabled: Boolean = YUT_ENABLED_DEFAULT,
+    /**
+     * **아잉 언덕 드라이브 1:1 떼어 내기 깃발**(2026-12-06 — 대표 #d_BUsrA9tavC4Q). 끄면 폰 조립이 1:1 언덕 스토어를 만들지 않는다(카드 · 배지 ·
+     * 'hill_duel' 가지 · 입구 막기가 그 전과 같다). 켜져 있어도 입구는 서버 문(`hill_duel_android_min_build`)이 열려야 선다 — 이 깃발은 빌드 축,
+     * 문은 운영 축이다.
+     */
+    val hillDuelEnabled: Boolean = HILL_DUEL_ENABLED_DEFAULT,
 ) {
     companion object {
         /** 기본은 꺼짐이다(§8-17 #1). 켜는 것은 빌드 N 의 조립 지점 몫 — 여기 기본값을 true 로 바꾸지 않는다. */
@@ -64,5 +70,8 @@ data class AppConfig(
 
         /** 기본은 켜짐이다(어느 판에 싣는지는 대표 결재로 정한다 — 이 가지는 그 전까지 main 에 합치지 않는다). */
         const val YUT_ENABLED_DEFAULT: Boolean = true
+
+        /** 기본은 켜짐이다(언덕 1:1). 입구는 서버 문이 따로 가린다. */
+        const val HILL_DUEL_ENABLED_DEFAULT: Boolean = true
     }
 }

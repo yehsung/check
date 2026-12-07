@@ -28,6 +28,8 @@ object MiniGameExposure {
         MiniGameKind.flappy to listOf("flappy/rules", "flappy/scripted"),
         MiniGameKind.tetris to listOf("tetris/rules", "tetris/scripted", "tetris/bags", "tetris/garbage-holes", "tetris/fixtures"),
         MiniGameKind.crossy to listOf("crossy/rules", "crossy/lanes", "crossy/scripted"),
+        // 언덕 드라이브(2026-12-06): 규칙표 · 지형 · 결정성 대본 · 한 판(커피 · 끝 · 카메라 · 사건). `hill/duel-game` 은 1:1 몫이라 뺀다(`duel*`).
+        MiniGameKind.hill to listOf("hill/rules", "hill/terrain", "hill/scripted", "hill/game"),
     )
 
     /** 폰 노출 규칙 ∩ 증거가 있는 게임(입력 순서 = 화면 순서). 시험이 증거 표를 바꿔 넣어 좁혀지는지 잰다. */
@@ -42,9 +44,15 @@ object MiniGameExposure {
     /**
      * 데스크톱(Windows)에 보이는 게임 — 폰에 길건너가 열린 뒤로 폰 노출과 같은 목록이다(W-9 #6 의 데스크톱 전용 넓힘은 이제 일이 없다).
      * 증거 규칙은 같다(증거 골든이 비면 빠진다). 순서는 `MiniGameKind.entries`. 조립([GamesMiniGameHub.visibleKinds])은 이 이름을 그대로 읽는다.
+     *
+     * **Windows v1 동결에서 빠지는 게임**([desktopFrozenOut]): 언덕 드라이브(2026-12-06)는 폰 페달 판만 만들었다 — Windows 키보드 판은 따로 정하기
+     * 전까지 열지 않는다(설계서 §6.4 · 메모 windows-v1-feature-freeze). 안 빼면 동결된 Windows 창에 조작 없는 게임이 뜬다.
      */
     fun desktopVisibleKinds(evidence: Map<MiniGameKind, List<String>> = evidenceGoldens): List<MiniGameKind> =
-        MiniGameKind.entries.filter { it in MiniGameKind.phoneCases && !evidence[it].isNullOrEmpty() }
+        MiniGameKind.entries.filter { it in MiniGameKind.phoneCases && it !in desktopFrozenOut && !evidence[it].isNullOrEmpty() }
+
+    /** Windows v1 동결 때문에 데스크톱에서 빼는 게임(폰에는 보인다). */
+    val desktopFrozenOut: Set<MiniGameKind> = setOf(MiniGameKind.hill)
 
     /** 데스크톱 조립이 허브([GamesMiniGameHub.visibleKinds])에 건네는 목록. */
     val desktopVisible: List<MiniGameKind> = desktopVisibleKinds()

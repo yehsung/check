@@ -164,6 +164,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
     /** 1:1 길건너(판 8 — 아이폰 1.0.18 맞추기). 떼어 내기 깃발(`AppConfig.crossyDuelEnabled`)이 꺼지면 null. */
     val crossyDuel: CrossyDuelStore?
 
+    /** 아잉 언덕 드라이브 1:1(2026-12-06). 떼어 내기 깃발(`AppConfig.hillDuelEnabled`)이 꺼지면 null. 입구는 서버 문이 따로 가린다. */
+    val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore?
+
     /** 1:1 알까기(판 8 — 아이폰 1.0.18 맞추기). 떼어 내기 깃발(`AppConfig.alkkagiEnabled`)이 꺼지면 null. */
     val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore?
 
@@ -322,6 +325,28 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 override fun realtimeDidJoin() = store.realtimeDidJoin()
             }
         }
+        // 아잉 언덕 드라이브 1:1(2026-12-06) — 호스트는 위와 같은 하나(루비 미러 · 판돈 깃발 · 그룹 문). 떼어 내기 깃발이 꺼지면 만들지 않는다.
+        hillDuel = if (env.appConfig.hillDuelEnabled) {
+            com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore(gomokuHost, scope, clock = { env.clock.now() }, logger = env.logger)
+        } else {
+            null
+        }
+        hillDuel?.let { store ->
+            // 문(규칙 5)을 잴 이 앱 build — 판 머리글(`x-aing-client`)을 거꾸로 읽지 않고 앱 신원에서 바로 준다. 머리글을 안 다는 조립(기기 스텁 등)에서
+            // 머리글 읽기는 null → 문이 늘 닫혀 입구가 영영 안 선다(12-07 에뮬레이터 증거 실행에서 잡힘).
+            store.appBuild = { env.appInfo.identity.build }
+            // 판 방송(상대 유령). 킬스위치(`check.realtimeEnabled`)는 처음 필요할 때 한 번만 읽는다(길건너와 같다).
+            val makeSocket = env.frameSocketFactory
+            store.makeFrameChannel = {
+                if (makeSocket == null || !RealtimeFeature.isEnabled(env.prefs.getBoolean(RealtimeFeature.defaultsKey), emptyMap())) null
+                else makeSocket()?.let { com.yehsung.aingcheck.core.stores.hillduel.SocketHillDuelFrameChannel(it) }
+            }
+            // 실시간 'hill_duel' 초인종. 빠지면 받은 신청 · 판 시작 · 정산을 다음 허브 진입까지 늦게 안다.
+            realtime.hillDuel = object : RealtimeSignalReceiver {
+                override fun handleSignal() = store.handleSignal()
+                override fun realtimeDidJoin() = store.realtimeDidJoin()
+            }
+        }
         // 1:1 알까기(판 8) — 서버 스냅숏이 권위인 스토어(호스트는 같은 하나 — 루비 미러 · 판돈 깃발 문).
         alkkagi = if (env.appConfig.alkkagiEnabled) {
             com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore(scope, clock = { env.clock.now() }, collation = env.collation, logger = env.logger)
@@ -396,6 +421,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         context.rummy = rummy
         context.reversi = reversi
         context.crossyDuel = crossyDuel
+        context.hillDuel = hillDuel
         context.alkkagi = alkkagi
         context.tug = tug
         context.yut = yut
@@ -415,6 +441,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.reversi -> reversi?.adoptRoomMatch(matchID)
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.crossyDuel -> crossyDuel?.adoptRoomMatch(matchID)
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi -> alkkagi?.adoptRoomMatch(matchID)
+                    com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.hillDuel -> hillDuel?.adoptRoomMatch(matchID)
                 }
             }
         }
@@ -450,7 +477,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 〔판 10 · WP-10 검토〕 대결 순위 8종의 [전체] 켜기 안내 — 전체 순위 문이 열렸고 내 대결 '전체 순위 공개'가 꺼졌다고 알면 순위 적재가 묻지 않는다
         // (서버는 빈 배열뿐, §13-6 H). 순위 스위치는 순위 탭 스토어의 한 벌(게임 탭 범위 칸 · 나 탭 설정과 같은 값). 문이 닫히면(legacy) 늘 false — 판 9 그대로.
         val duelRankOff = { context.serverGate.globalRankOpen && rankings.switches.knowsGlobalOff(RankBoardKind.duel) }
-        listOfNotNull(gomoku.duelGroup, chess.duelGroup, tetris.duelGroup, rummy.duelGroup, reversi?.duelGroup, crossyDuel?.duelGroup, alkkagi?.duelGroup, mahjong?.duelGroup)
+        listOfNotNull(gomoku.duelGroup, chess.duelGroup, tetris.duelGroup, rummy.duelGroup, reversi?.duelGroup, crossyDuel?.duelGroup, alkkagi?.duelGroup, mahjong?.duelGroup, hillDuel?.duelGroup)
             .forEach { it.globalRankOffKnown = duelRankOff }
         gamesContext = PhoneGamesContext(context, PhoneGomokuLink(gomoku), PhoneChessLink(chess))
         games = GamesStore(gamesContext)
@@ -562,6 +589,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
             }
             alkkagi?.let { store ->
+                val hidden = ids.map { it.lowercase() }.toSet()
+                if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
+            }
+            hillDuel?.let { store ->
                 val hidden = ids.map { it.lowercase() }.toSet()
                 if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
             }
@@ -885,6 +916,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         crossyDuel?.reset()
         // 1:1 알까기도 같은 사슬이다(배선 값 — 서비스 · 호스트 · 주 스위치는 남긴다).
         alkkagi?.reset()
+        // 언덕 드라이브 1:1 도 같은 사슬이다 — 판 루프 · 보고 · 방송 채널이 살아 있으면 로그아웃한 사람의 판에 새 계정 토큰으로 보고가 나간다.
+        hillDuel?.reset()
         // 1:1 대기방도 같은 사슬이다(앞 사람의 방 · 숨 · 목록이 다음 사람 화면에 남지 않게). 서비스 배선은 그대로 둔다.
         context.duelRooms?.reset()
         // 아잉 마작도 같은 사슬이다 — 연습판 봇 · 깨우기 · 폴링이 살아 있으면 다음 사람 화면에 앞 계정의 방 · 판이 남는다.

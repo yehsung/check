@@ -3,6 +3,7 @@
 // 기대값은 Swift 시험의 글자 리터럴 그대로다(RankingsText 상수로 기대값을 쓰지 않는다 — 문구 오타가 거울로 초록이 되지 않게).
 package com.yehsung.aingcheck.core.stores.rankings
 
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.rules.insights.TeamLeagueWeekNavigator
 import com.yehsung.aingcheck.core.session.app.SessionClock
 import com.yehsung.aingcheck.core.stores.messages.NaturalKoNameCollation
@@ -115,8 +116,11 @@ class RankingsTextTest {
         assertEquals("오늘 4명 참여 · 5명부터 지급", RankingsText.quorumCaption(4))
         assertEquals("오늘 5명 참여 · 지급 조건 충족", RankingsText.quorumCaption(5), "정족수 경계(>=)")
         assertEquals("오늘 6명 참여 · 지급 조건 충족", RankingsText.quorumCaption(6))
-        assertEquals("1000점", RankingsText.score(1000))
-        assertEquals("953점", RankingsText.score(953))
+        assertEquals("1000점", RankingsText.score(1000, MiniGameKind.tetris))
+        assertEquals("953점", RankingsText.score(953, MiniGameKind.timingBar))
+        // 언덕 드라이브만 거리 단위(세 자리 쉼표 + " m") — 같은 수가 게임마다 다른 글자다.
+        assertEquals("1,000 m", RankingsText.score(1000, MiniGameKind.hill))
+        assertEquals("953 m", RankingsText.score(953, MiniGameKind.hill))
     }
 
     @Test
@@ -204,7 +208,8 @@ class RankingsTextTest {
     @Test
     fun miniGameRowAccessibility() {
         val entry = MiniGameBoardEntry(userID = "u-a", name = "먼저", avatarURL = null, bestScore = 900, bestAt = null, plays = 3, center = "서울")
-        assertEquals("1위, 먼저, 서울센터, 900점, 나", RankingsText.miniGameRowAccessibility(1, entry, isMe = true))
-        assertEquals("2위, 먼저, 900점", RankingsText.miniGameRowAccessibility(2, entry.copy(center = null), isMe = false))
+        assertEquals("1위, 먼저, 서울센터, 900점, 나", RankingsText.miniGameRowAccessibility(1, entry, isMe = true, kind = MiniGameKind.flappy))
+        assertEquals("2위, 먼저, 900점", RankingsText.miniGameRowAccessibility(2, entry.copy(center = null), isMe = false, kind = MiniGameKind.flappy))
+        assertEquals("2위, 먼저, 900 m", RankingsText.miniGameRowAccessibility(2, entry.copy(center = null), isMe = false, kind = MiniGameKind.hill))
     }
 }

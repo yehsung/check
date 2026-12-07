@@ -52,6 +52,8 @@ class MeTextRulesTest {
         assertEquals("보조", claimed.caption, "버튼이 없는 줄은 실패를 말하지 않는다")
         assertEquals(MeText.missionFallbackIcon, MeText.dailyMissionIcon("새게임"))
         assertEquals("cube.fill", MeText.dailyMissionIcon("rummy"))
+        // 언덕 드라이브 일일 줄(서버 daily_hill)은 코어 MiniGameKind.hill.icon — 맥 · iOS 와 한 벌인 기호(폰은 ui SfSymbols 가 자동차로 잇는다).
+        assertEquals("car.side.fill", MeText.dailyMissionIcon("hill"))
         assertEquals("circle.lefthalf.filled", MeText.dailyMissionIcon("reversi"), "아잉 뒤집기 줄은 맥 ReversiEntryIcon.symbol 과 같은 기호")
     }
 

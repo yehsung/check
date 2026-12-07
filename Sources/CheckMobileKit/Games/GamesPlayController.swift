@@ -123,6 +123,9 @@ package final class GamesPlayController {
         // 길건너는 죽음 연출(`.over`)까지 '돌고 있다'다 — 차·통나무가 계속 흘러야 화면이 안 얼어 보인다
         // (`CrossyGame.isPlaying` 이 그렇게 쓰여 있다). 그래서 프레임 루프도 그때까지 돈다.
         case .crossy: return crossy.isPlaying
+        // 아잉 언덕 드라이브(2026-12-06)는 폰에 아직 없다 — `MiniGameKind.phoneCases` 가 거르므로 이 구동기가 hill 로
+        // 만들어지는 일이 없다. 망라 switch 를 지키려고 '판 없음'으로 답한다(폰 판이 페달과 같이 채운다 — 길건너 946fe00e 꼴).
+        case .hill: return false
         }
     }
 
@@ -136,6 +139,7 @@ package final class GamesPlayController {
         case .flappy: return flappy.score
         case .tetris: return tetris.score
         case .crossy: return crossy.score
+        case .hill: return 0            // 폰에 없음(위 isPlaying 주석)
         }
     }
 
@@ -177,6 +181,8 @@ package final class GamesPlayController {
                 crossy.action()
             }
             if crossy != before { tapSerial &+= 1 }
+        case .hill:
+            break                        // 폰에 없음(위 isPlaying 주석)
         }
         if isPlaying, !wasPlaying {
             reportedFinish = false
@@ -312,7 +318,7 @@ package final class GamesPlayController {
             // 엔진이 뛰는 중 입력을 한 칸만 줄 세우므로 화면이 미리 거를 것은 없다(그건 규칙이다).
             guard let direction = crossyGesture.drag(startLocation: startLocation, translation: translation) else { return }
             hopCrossy(direction)
-        case .timingBar, .flappy:
+        case .timingBar, .flappy, .hill:
             return
         }
     }
@@ -335,7 +341,7 @@ package final class GamesPlayController {
             guard crossyGesture.end(translation: translation, elapsed: elapsed) else { return false }
             tap()
             return true
-        case .timingBar, .flappy:
+        case .timingBar, .flappy, .hill:
             return false
         }
     }
@@ -425,6 +431,8 @@ package final class GamesPlayController {
                 reportedFinish = true
                 onFinished?(crossy.score)
             }
+        case .hill:
+            break                        // 폰에 없음(위 isPlaying 주석)
         }
     }
 
@@ -464,6 +472,8 @@ package final class GamesPlayController {
             // 길건너도 같다 — `CrossyGame.interrupt()` 는 **그 점수로 결과를 확정**한다(그래서 버릴 때 쓰면 안 된다).
             seedSource &+= 0x9E37_79B9
             crossy = CrossyGame(seed: seedSource)
+        case .hill:
+            break                        // 폰에 없음(위 isPlaying 주석)
         }
         return true
     }
@@ -484,7 +494,7 @@ package final class GamesPlayController {
         guard isPlaying else { return .none }
         pauseState = .none
         switch kind {
-        case .timingBar, .flappy:
+        case .timingBar, .flappy, .hill:     // hill: 폰에 없음(위 isPlaying 주석) — isPlaying 이 false 라 위 guard 에서 이미 돌아간다
             return abandon() ? .abandoned : .none
         case .tetris:
             reportedFinish = true

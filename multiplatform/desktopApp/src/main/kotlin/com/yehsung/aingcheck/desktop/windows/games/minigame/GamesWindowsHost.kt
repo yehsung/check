@@ -170,7 +170,8 @@ class MiniGameWindowState(
 
         /** 접어도(창 닫기) 기록이 남는 게임(맥 MiniGamePanel.swift:567-570 PauseState.quittingKeepsTheScore — 길건너는 데스크톱에서 구동, W-9 #6). */
         fun quittingKeepsTheScore(kind: MiniGameKind): Boolean = when (kind) {
-            MiniGameKind.tetris, MiniGameKind.flappy, MiniGameKind.crossy -> true
+            // 언덕 드라이브(2026-12-06)는 Windows v1 동결로 창에 안 뜬다(DesktopMiniGameExposure) — 맥과 같은 뜻(간 거리로 확정)만 둔다.
+            MiniGameKind.tetris, MiniGameKind.flappy, MiniGameKind.crossy, MiniGameKind.hill -> true
             MiniGameKind.timingBar -> false
         }
     }
@@ -276,7 +277,9 @@ class GamesWindowsHost(
  */
 object DesktopMiniGameExposure {
     val visible: List<MiniGameKind> = MiniGameKind.entries.filter { kind ->
-        MiniGameExposure.isVisible(kind) || (kind == MiniGameKind.crossy && !MiniGameExposure.evidenceGoldens[kind].isNullOrEmpty())
+        // Windows v1 동결: 폰에만 연 게임(언덕 드라이브 — 페달 판만 있다)은 증거가 있어도 창에 안 뜬다(MiniGameExposure.desktopFrozenOut).
+        kind !in MiniGameExposure.desktopFrozenOut &&
+            (MiniGameExposure.isVisible(kind) || (kind == MiniGameKind.crossy && !MiniGameExposure.evidenceGoldens[kind].isNullOrEmpty()))
     }
 
     fun isVisible(kind: MiniGameKind): Boolean = kind in visible

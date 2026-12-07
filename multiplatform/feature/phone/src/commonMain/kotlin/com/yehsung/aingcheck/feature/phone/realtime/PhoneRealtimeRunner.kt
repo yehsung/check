@@ -92,6 +92,9 @@ class PhoneRealtimeRunner(
     /** 아잉 윷놀이('yut'). 조립이 스토어로 잇는다. 떼어 내기 깃발이 꺼진 조립은 비워 둔다. */
     var yut: RealtimeSignalReceiver? = null
 
+    /** 아잉 언덕 드라이브 1:1(2026-12-06). 조립이 스토어로 잇는다 — 떼어 내기 깃발이 꺼진 조립은 비워 둔다. */
+    var hillDuel: RealtimeSignalReceiver? = null
+
     /** 1:1 대기방(판 9 · 아이폰 1.0.19) — 여섯 게임 초인종이 오면 내 방이 열려 있을 때 바로 숨을 쉰다(방에 사람이 들어온 신호일 수 있다 · 1초에 한 번). */
     var duelRooms: (() -> Unit)? = null
 
@@ -310,6 +313,8 @@ class PhoneRealtimeRunner(
                     tug?.realtimeDidJoin()
                     // 아잉 윷놀이도 같은 자리다(받은 초대 · 넘어간 차례를 따라잡는다).
                     yut?.realtimeDidJoin()
+                    // 언덕 드라이브 1:1 도 같은 자리다(문 한 번 + 신호 — 받은 신청 60초 · 판 시작을 놓치지 않게).
+                    hillDuel?.realtimeDidJoin()
                 }
                 // INV-MobileRealtimeRunner-8764ac83 이식: take_pokes 가 아니다(R3). 새 메시지가 있다는 신호일 뿐 — 요약·이력 조회로 갚는다
                 //   (PhoneRealtimeRunnerTest 가 진짜 메시지 스토어로 요청을 재서 take_pokes 0 · message_unread_summary 1 을 단언한다).
@@ -338,6 +343,8 @@ class PhoneRealtimeRunner(
                 RealtimeEffect.TugSignal -> tug?.handleSignal()
                 // 아잉 윷놀이: 초대 · 들어옴 · 시작 · 차례 · 끝 초인종. `.drain` 으로 떨어뜨리지 않는다.
                 RealtimeEffect.YutSignal -> yut?.handleSignal()
+                // 언덕 드라이브 1:1: 신청 · 수락 · 준비 · 시작 · 정산 초인종(계약 §8). `.drain` 으로 떨어뜨리면 울릴 때마다 메시지 조회가 나간다.
+                RealtimeEffect.HillDuelSignal -> hillDuel?.handleSignal()
                 // 확성기 배너(Swift MobileRealtimeRunner .megaphoneSignal @ 8b40bd44): 배너 목록 재조회 — **take_pokes 도 메시지 조회도 아니다**
                 //   (확성기 줄의 소비·요약은 같은 묶음의 ring → .drain 이 맡는다). `.drain` 으로 떨어뜨리면 배너가 안 뜬다.
                 RealtimeEffect.MegaphoneSignal -> megaphone?.invoke()
@@ -527,10 +534,10 @@ class PhoneRealtimeRunner(
     }
 
     companion object {
-        /** 대기방이 숨을 쉴 게임 초인종인가(맥 WorkTimerStore.isDuelRoomGameSignal · 아이폰과 같은 여섯). */
+        /** 대기방이 숨을 쉴 게임 초인종인가(맥 WorkTimerStore.isDuelRoomGameSignal · 아이폰과 같은 여섯 + 언덕 드라이브 1:1). */
         fun isDuelRoomGameSignal(effect: RealtimeEffect): Boolean = when (effect) {
             RealtimeEffect.GomokuSignal, RealtimeEffect.ChessSignal, RealtimeEffect.TetrisSignal, RealtimeEffect.ReversiSignal,
-            RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal -> true
+            RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.HillDuelSignal -> true
             else -> false
         }
         const val EFFECT_LOG_LIMIT = 50

@@ -138,6 +138,7 @@ object GamesHubTags {
     const val YUT: String = "games.hub.yut"
     const val ALKKAGI: String = "games.hub.alkkagi"
     const val MAHJONG: String = "games.hub.mahjong"
+    const val HILL_DUEL: String = "games.hub.hillDuel"
 }
 
 /** 이 빌드 게임 탭에 서는 미니게임(폰 노출 규칙 ∩ 표시 깃발). 타일·오늘 내 순위·새로고침이 **같은 한 목록**을 본다. */
@@ -180,6 +181,7 @@ fun GamesHubScreen(
             MahjongCard(store, onOpen, Modifier.padding(top = 12.dp))
             TugCard(store, onOpen, Modifier.padding(top = 12.dp))
             YutCard(store, onOpen, Modifier.padding(top = 12.dp))
+            HillDuelCard(store, onOpen, Modifier.padding(top = 12.dp))
             TodayRanks(store, art, onOpen, onOpenRankings)
             LiveMatches(facts, now)
         }
@@ -210,7 +212,7 @@ private fun MiniGameTile(store: GamesStore, kind: MiniGameKind, art: MiniGameArt
     val colors = AingTheme.colors
     // 〔판 14〕 그룹이 막은 미니게임: 흐린 타일 + 자물쇠 + 까닭 한 줄(오늘 기록 줄 자리) · 눌러도 열리지 않는다.
     val lock = store.miniGameGroupLock(kind)
-    val line = lock ?: GamesText.todayLine(hub.myTodayBest(kind), hub.myRank(kind), hub.boards[kind] ?: GamesMiniGameBoard())
+    val line = lock ?: GamesText.todayLine(hub.myTodayBest(kind), hub.myRank(kind), hub.boards[kind] ?: GamesMiniGameBoard(), kind)
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Column(
         modifier.clip(shape).background(colors.surface, shape).alpha(if (lock != null) 0.55f else 1f)
@@ -446,6 +448,29 @@ private fun TugCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, modif
     ) { onOpen(GamesDestination.Tug) }
 }
 
+/**
+ * 1:1 언덕 드라이브 카드(2026-12-06). 스토어가 없는 조립(떼어 내기 깃발 끔 · Windows)과 **서버 문이 닫힌 앱**(규칙 5 — `hill_duel_android_min_build`
+ * 가 이 versionCode 보다 크다)에는 카드가 서지 않는다 — 받은 신청 칩 · 탭 배지 · 방 칸도 함께 숨는다(코어 `visibleInvites` 가 빈 목록).
+ */
+@Composable
+private fun HillDuelCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
+    val hill = store.hillDuel ?: return
+    if (!store.hillDuelEntryVisible) return
+    val blockedBy = store.hillDuelEntryBlock
+    val incoming = if (hill.duelsEnabled) hill.visibleInvites.size else 0
+    val chip = when {
+        blockedBy != null -> GamesBusyText.entryBlock(blockedBy)
+        store.hasLiveHillDuelMatch -> GamesText.activeMatchChip
+        incoming > 0 -> "${com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.incomingHeading} $incoming"
+        else -> null
+    }
+    BoardGameCard(
+        com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title, com.yehsung.aingcheck.core.stores.hillduel.HillDuelPhoneText.cardSubtitle, chip, null, blockedBy != null, store.groupLock(GamesBusyGame.hillDuel),
+        if (blockedBy == null) com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.hillDuel) ?: "",
+        GamesHubTags.HILL_DUEL, modifier, { GamesHillDuelTabThumbnail() },
+    ) { onOpen(GamesDestination.HillDuel) }
+}
+
 /** 1:1 알까기 카드(판 8 — iOS 1.0.18 `alkkagiCard`). 일곱째 방향. 스토어가 없는 조립에는 서지 않는다. */
 @Composable
 private fun AlkkagiCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
@@ -506,7 +531,7 @@ private fun TodayRanks(store: GamesStore, art: MiniGameArt, onOpen: (GamesDestin
                 GamesGameIconSquare(kind, art)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(kind.title, style = rowTitleStyle(), color = colors.label)
-                    Text(GamesText.hubRankSubtitle(board), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
+                    Text(GamesText.hubRankSubtitle(board, kind), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
                 }
                 if (rank != null) Box(Modifier.semantics { contentDescription = "내 순위 ${rank}위" }) { RankBadge(rank) }
                 if (lock != null) AingIcon(AppIcon.LockFill, contentDescription = GameBlockText.lockedBadge, size = 16.dp, tint = colors.label3)

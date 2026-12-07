@@ -452,12 +452,13 @@ struct GroupSettingsView: View {
                 }
                 if !card.adminManaged, GroupsRules.canManage(card) {
                     SectionHeaderBar(GroupsText.sectionManage) { EmptyView() }
-                    manageSection(card, home)
-                    // 〔GGL〕 그룹장 · 부그룹장 — 열다섯 + 모두 막기 + [막은 게임 저장](관리 칸 안 · 주간 목표 뒤).
+                    // 〔GGL〕 그룹장 · 부그룹장 — 모두 막기 + 열다섯 + [막은 게임 저장]. 관리 목록 **앞**에 둔다 — 목록 끝은 [그룹 해산](위험한 단추)이
+                    // 마지막이어야 해서(안드로이드는 주간 목표 카드 바로 뒤 · 아이폰은 주간 목표가 목록 첫 줄이라 그 바로 앞이 가장 가까운 자리).
                     if groups.canEditGameBlocks(groupID) {
                         GroupGameBlocksEditor(groups: groups, groupID: groupID, saved: home.gameBlocks ?? [])
-                            .padding(.top, 12)
+                            .padding(.bottom, 12)
                     }
+                    manageSection(card, home)
                 }
             }
             .padding(.horizontal, MobileTheme.sideMargin)

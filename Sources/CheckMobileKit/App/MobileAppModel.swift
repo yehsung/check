@@ -359,6 +359,20 @@ public final class MobileAppModel {
         alkkagi.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "alkkagi") }
         // 아잉 마작 — 서버 `daily_mahjong` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "mahjong")` 과 같다). 연습판은 코어가 부르지 않는다.
         mahjong.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "mahjong") }
+        // 〔1.0.25 · 그룹 게임 잠그기(GGL) §5〕 서버가 `game_blocked` 로 거절하면 안내줄 글을 내 그룹 이름이 붙은 까닭으로 바꾸고
+        // `team_mine` 을 곧바로 다시 읽어 자물쇠를 맞춘다(안드로이드 `PhoneAppModel` 의 막힘 문과 같은 자리 — 고리 하나를 스토어 아홉이 같이 쓴다).
+        // 빠지면 이름 없는 글("내 그룹이 막아 둔 게임이에요")만 뜨고 카드 자물쇠는 다음 게임 탭 열기까지 늦는다.
+        let blockHook = GameBlockHook(blocks: { [weak session] in session?.gameBlocks ?? .none },
+                                      onRefusal: { [weak session] in session?.startProfileRefresh(joinsRunning: true) })
+        gomoku.gameBlockHook = blockHook
+        chess.gameBlockHook = blockHook
+        tetris.gameBlockHook = blockHook
+        rummy.gameBlockHook = blockHook
+        reversi.gameBlockHook = blockHook
+        crossyDuel.gameBlockHook = blockHook
+        alkkagi.gameBlockHook = blockHook
+        mahjong.gameBlockHook = blockHook
+        duelRooms.gameBlockHook = blockHook
 
         session.onSignedIn = { [weak self] in self?.sessionDidSignIn() }
         session.onSignedOut = { [weak self] in self?.sessionDidSignOut() }

@@ -293,6 +293,8 @@ package final class GamesStore {
     @ObservationIgnored private var idleTimerSink: (@MainActor (Bool) -> Void)?
     /// 마지막으로 싱크에 넘긴 값(같은 값은 다시 넘기지 않는다). 싱크가 없으면 nil.
     @ObservationIgnored package private(set) var appliedIdleTimerDisabled: Bool?
+    /// 〔GGL〕 게임 탭을 열 때 `team_mine` 을 마지막으로 다시 읽게 한 시각(30초 한 번 — `refreshGameBlocksIfStale`).
+    @ObservationIgnored package private(set) var gameBlocksReadAt: Date?
 
     package init(context: MobileContext) {
         self.context = context
@@ -525,6 +527,7 @@ package final class GamesStore {
 
     package func reset() {
         miniGames.reset()
+        gameBlocksReadAt = nil
         isGomokuScreenVisible = false
         isChessScreenVisible = false
         isTetrisScreenVisible = false
@@ -864,6 +867,77 @@ package final class GamesStore {
         return hasLiveAlkkagiMatch ? .alkkagi : nil
     }
 
+    // MARK: 그룹 게임 잠그기(GGL · 1.0.25 — 계약 CONTRACT-GGL · 글자는 안드로이드 판 14)
+
+    /// 지금 내게 걸린 막힘 한 값(세션 — 스위치 ∧ `team_mine.blocked_games`). 꺼짐 · 로그아웃이면 `.none`.
+    package var gameBlocks: GameBlocks { context.session.gameBlocks }
+
+    /// 대결 카드 · 링크 입구를 내 그룹이 막았으면 까닭 한 줄, 아니면 nil(안드로이드 `GamesStore.groupLock`).
+    /// ★ **하던 판은 끝까지**(§4-3): 그 게임에 하던 판(사람 판 · 서버가 말한 진행 판 id · 컴퓨터 상대 판 · 앉은 방 · 연습판)이 있으면 열어 둔다 —
+    ///   판이 끝나 첫 화면으로 오면 그때 자물쇠가 선다. 다른 판 바쁨(`…EntryBlock`)보다 **앞선다**(카드가 먼저 그린다).
+    package func duelGroupLock(_ game: GamesBusyGame) -> String? {
+        guard let reason = gameBlocks.reason(Self.blockKey(game)) else { return nil }
+        return hasOngoingPlay(game) ? nil : reason
+    }
+
+    /// 미니게임 타일 · 오늘 순위 줄 · 링크 입구의 막힘(까닭 한 줄). 그 게임 화면이 열려 있으면(하던 판) 열어 둔다.
+    package func miniGameGroupLock(_ kind: MiniGameKind) -> String? {
+        guard let reason = gameBlocks.reason(kind.rawValue) else { return nil }
+        return miniGames.activeKind == kind ? nil : reason
+    }
+
+    /// 대결 입구 → 계약 §2 키(빠짐없는 switch — 게임이 늘면 여기가 컴파일 에러로 막는다).
+    package static func blockKey(_ game: GamesBusyGame) -> String {
+        switch game {
+        case .gomoku: return GameBlockKey.gomoku
+        case .chess: return GameBlockKey.chess
+        case .tetris: return GameBlockKey.tetris
+        case .rummy: return GameBlockKey.rummy
+        case .reversi: return GameBlockKey.reversi
+        case .crossyDuel: return GameBlockKey.crossy
+        case .alkkagi: return GameBlockKey.alkkagi
+        case .mahjong: return GameBlockKey.mahjong
+        }
+    }
+
+    /// 링크 대결 이름 → 대결 입구(빠짐없는 switch).
+    package static func busyGame(_ game: AingRoute.DuelGame) -> GamesBusyGame {
+        switch game {
+        case .chess: return .chess
+        case .tetris: return .tetris
+        case .reversi: return .reversi
+        case .crossy: return .crossyDuel
+        case .alkkagi: return .alkkagi
+        case .rummy: return .rummy
+        case .mahjong: return .mahjong
+        }
+    }
+
+    /// 그 게임에 하던 판이 있나(§4-3 — 컴퓨터 상대 · 연습 · 방 자리까지). 카드 한 줄의 '진행 중' 재료와 같은 값을 쓴다.
+    private func hasOngoingPlay(_ game: GamesBusyGame) -> Bool {
+        switch game {
+        case .gomoku: return hasActiveGomokuMatch
+        case .chess: return hasActiveChessMatch
+        case .tetris: return hasActiveTetrisMatch
+        case .rummy: return hasLiveRummyMatch
+        case .reversi: return hasActiveReversiMatch
+        case .crossyDuel: return hasLiveCrossyDuelMatch
+        case .alkkagi: return hasLiveAlkkagiMatch
+        case .mahjong: return hasLiveMahjongSeat || context.mahjong.practice != nil
+        }
+    }
+
+    /// 게임 탭을 열 때 `team_mine` 을 다시 읽는다(§5 — 30초 한 번 · 스위치가 켜졌을 때만). 거절을 받은 때는 고리가 곧바로 다시 읽는다.
+    package func refreshGameBlocksIfStale() {
+        guard context.session.isSignedIn, GroupGates(bootstrap: context.session.bootstrap).teamGameBlocks else { return }
+        let now = context.clock.now()
+        if let last = gameBlocksReadAt, now.timeIntervalSince(last) < Self.gameBlocksReadSeconds { return }
+        gameBlocksReadAt = now
+        context.session.startProfileRefresh(joinsRunning: true)
+    }
+
+    package static let gameBlocksReadSeconds: TimeInterval = 30
+
     /// 지금 아잉 큐브 자리가 있는가 — 다른 게임 입구를 막는 값.
     ///
     /// ★ **방(forming)도 막는다.** 서버 `chess__busy` 가 rummy joined·playing 을 함께 본다(20261103120000 §50 — 그래서 오목·체스·테트리스
@@ -904,6 +978,8 @@ package final class GamesStore {
     /// 게임 탭 첫 화면이 보였다: 카드의 오늘 최고·순위 · 받은 신청.
     package func hubDidAppear() {
         guard context.session.isSignedIn else { return }
+        // 〔GGL §5〕 막힘을 새로 읽는다(30초 한 번 · 켜짐만) — 다른 기기에서 그룹장이 바꾼 것이 카드 자물쇠에 닿는 길.
+        refreshGameBlocksIfStale()
         miniGames.refreshSummariesIfStale()
         context.gomoku.refreshInboxIfStale()
         // 체스는 **받은함 RPC 가 없다**(ChessStore 머리말 ⑪) — 받은 신청·진행 중 판·내 전적이 전부 `chess_lobby`
@@ -1698,17 +1774,20 @@ package final class GamesStore {
             case .tetris: kind = .tetris
             case .crossy: kind = .crossy
             }
+            // 〔GGL〕 막힌 게임 링크 · 알림은 열지 않고 첫 화면에 세운다 — 거기서 타일이 까닭을 말한다(안드로이드 routeStep 과 같다).
+            guard miniGameGroupLock(kind) == nil else { return .popToRoot }
             return .push(.miniGame(kind))
         case .gomokuLobby, .gomokuMatch(matchID: nil):
-            guard gomokuEntryBlock == nil else { return blockedGomokuRoute() }
+            guard gomokuEntryBlock == nil, duelGroupLock(.gomoku) == nil else { return blockedGomokuRoute() }
             openGomoku(focusID: nil)
             return .push(.gomoku)
         case .gomokuInvite(let id), .gomokuMatch(matchID: .some(let id)):
-            guard gomokuEntryBlock == nil else { return blockedGomokuRoute() }
+            guard gomokuEntryBlock == nil, duelGroupLock(.gomoku) == nil else { return blockedGomokuRoute() }
             openGomoku(focusID: id)
             return .push(.gomoku)
         case .duelInvite(let game, _):
-            return Self.duelInviteStep(game, blockedBy: duelEntryBlock(game))
+            return Self.duelInviteStep(game, blockedBy: duelEntryBlock(game),
+                                       groupLocked: duelGroupLock(Self.busyGame(game)) != nil)
         default:
             return nil
         }
@@ -1717,8 +1796,10 @@ package final class GamesStore {
     /// 대결 신청 · 방 초대 링크(1.0.20 푸시 — `<게임>/invite/<판>`) → 그 게임 입구. 받은 신청은 그 로비의 받은 칸이 보인다
     /// (판 id 로 한 줄을 고르는 코어 문이 오목 밖에는 없다 — 화면이 나타나며 로비를 다시 읽는다).
     /// 다른 판이 흐르고 있으면(입구 막힘) 열지 않고 게임 탭 첫 화면에 세운다 — 거기서 그 게임 카드가 까닭을 말한다(오목 링크와 같은 규칙).
-    package static func duelInviteStep(_ game: AingRoute.DuelGame, blockedBy block: GamesBusyGame?) -> GamesRouteStep {
-        guard block == nil else { return .popToRoot }
+    /// 〔GGL〕 내 그룹이 막은 게임(`groupLocked`)도 같다 — 첫 화면의 카드가 자물쇠와 까닭을 말한다.
+    package static func duelInviteStep(_ game: AingRoute.DuelGame, blockedBy block: GamesBusyGame?,
+                                       groupLocked: Bool = false) -> GamesRouteStep {
+        guard block == nil, !groupLocked else { return .popToRoot }
         switch game {
         case .chess: return .push(.chess)
         case .tetris: return .push(.tetrisDuel)

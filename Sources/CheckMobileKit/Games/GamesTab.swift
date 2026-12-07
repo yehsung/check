@@ -154,6 +154,8 @@ struct GamesTab: View {
     private func miniGameTile(_ kind: MiniGameKind) -> some View {
         let hub = store.miniGames
         let line = GamesText.todayLine(best: hub.myTodayBest(kind), rank: hub.myRank(kind), board: hub.boards[kind] ?? GamesMiniGameBoard())
+        // 〔GGL〕 내 그룹이 막은 게임 — 오늘 기록 줄 자리에 자물쇠 + 까닭 · 흐림 · 안 눌림(안드로이드 타일과 같다).
+        let groupLock = store.miniGameGroupLock(kind)
         return Button {
             store.context.router.push(GamesDestination.miniGame(kind), on: .games)
         } label: {
@@ -166,11 +168,18 @@ struct GamesTab: View {
                     Text(kind.title)
                         .font(MobileTheme.rowTitle)
                         .foregroundStyle(MobileTheme.label)
-                    Text(line)
-                        .font(MobileTheme.rowSubtitle)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let groupLock {
+                        Label(groupLock, systemImage: "lock.fill")
+                            .font(MobileTheme.rowSubtitle)
+                            .foregroundStyle(MobileTheme.label2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(line)
+                            .font(MobileTheme.rowSubtitle)
+                            .monospacedDigit()
+                            .foregroundStyle(MobileTheme.label2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 10)
@@ -179,11 +188,13 @@ struct GamesTab: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
             .clipShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
+            .opacity(groupLock == nil ? 1 : 0.55)
             .contentShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("\(kind.title) 게임을 열어요")
+        .disabled(groupLock != nil)
+        .accessibilityHint(groupLock ?? "\(kind.title) 게임을 열어요")
     }
 
     // MARK: 오목 카드
@@ -197,6 +208,8 @@ struct GamesTab: View {
         //   일반 `busy` 문구('이미 진행 중인 대국이 있어요')를 받는다 — 어느 판 때문인지는 이 카드만 말한다.
         //   딥링크로 들어오는 같은 길은 `GamesStore.routeStep` 이 막는다 — 두 입구가 짝이다.
         let blockedBy = store.gomokuEntryBlock
+        // 〔GGL〕 내 그룹이 막은 게임 — 바쁨보다 앞선다(칩 '잠김' · 까닭 한 줄 · 꺾쇠 자리에 자물쇠 · 흐림 · 안 눌림). 하던 판이 있으면 nil.
+        let groupLock = store.duelGroupLock(.gomoku)
         // AI 판은 받은 신청을 가리지 않는다 — 규칙과 까닭은 `GamesText.hubShowsActiveMatch`.
         let active = GamesText.hubShowsActiveMatch(
             active: store.hasActiveGomokuMatch, isAIMatch: gomoku.isAIMatch, incoming: incoming)
@@ -204,12 +217,12 @@ struct GamesTab: View {
             incoming: incoming, hasActiveMatch: active, hasOutgoing: gomoku.outgoing != nil,
             inboxFailed: gomoku.inboxLoadFailed && gomoku.incoming.isEmpty
         )
-        let chip: String? = blockedBy != nil
+        let chip: String? = groupLock != nil ? GameBlockText.lockedBadge : blockedBy != nil
             ? ChessPhoneText.entryBlock(playing: blockedBy?.text)
             : (active ? GamesText.activeMatchChip : (incoming > 0 ? GamesText.incomingChip(incoming) : nil))
         let record = gomoku.record.map { GomokuPhoneText.recordTitle + " " + GomokuPhoneText.record($0) }
         // 칩이 없을 때: 보낸 신청 대기·받은함 실패는 그 한 줄이 먼저, 아니면 전적(모르면 안내 한 줄).
-        let detail: String? = blockedBy != nil
+        let detail: String? = groupLock != nil ? groupLock : blockedBy != nil
             ? ChessPhoneText.entryBlockHint(playing: blockedBy?.text, blocked: .gomoku)
             : (chip != nil ? record : ((gomoku.outgoing != nil || gomoku.inboxLoadFailed) ? line : (record ?? line)))
         return Button {
@@ -233,7 +246,7 @@ struct GamesTab: View {
                         .padding(.top, 3)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: groupLock != nil ? "lock.fill" : "chevron.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MobileTheme.label3)
                         .accessibilityHidden(true)
@@ -241,13 +254,13 @@ struct GamesTab: View {
                 .padding(.horizontal, MobileTheme.cardPadding)
                 .padding(.vertical, 14)
             }
-            .opacity(blockedBy == nil ? 1 : 0.55)
+            .opacity(blockedBy == nil && groupLock == nil ? 1 : 0.55)
             .contentShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .disabled(blockedBy != nil)
-        .accessibilityHint(blockedBy == nil
+        .disabled(blockedBy != nil || groupLock != nil)
+        .accessibilityHint(groupLock != nil ? (groupLock ?? "") : blockedBy == nil
                            ? "오목 대결 화면을 열어요"
                            : (ChessPhoneText.entryBlockHint(playing: blockedBy?.text, blocked: .gomoku) ?? ""))
     }
@@ -262,15 +275,17 @@ struct GamesTab: View {
     private var chessCard: some View {
         let chess = store.chess
         let blockedBy = store.chessEntryBlock
+        // 〔GGL〕 내 그룹이 막은 게임 — 바쁨보다 앞선다(칩 '잠김' · 까닭 한 줄 · 꺾쇠 자리에 자물쇠 · 흐림 · 안 눌림). 하던 판이 있으면 nil.
+        let groupLock = store.duelGroupLock(.chess)
         let incoming = chess.visibleIncoming
         // 로봇 판은 사람의 신청을 가리지 않는다 — 오목 카드와 같은 규칙(`GamesText.hubShowsActiveMatch`).
         let active = GamesText.hubShowsActiveMatch(
             active: store.hasActiveChessMatch, isAIMatch: chess.isAIMatch, incoming: incoming == nil ? 0 : 1)
-        let chip: String? = blockedBy != nil
+        let chip: String? = groupLock != nil ? GameBlockText.lockedBadge : blockedBy != nil
             ? ChessPhoneText.entryBlock(playing: blockedBy?.text)
             : (active ? GamesText.activeMatchChip : (incoming != nil ? ChessPhoneText.incomingChip : nil))
         let record = chess.record.map { ChessPhoneText.recordTitle + " " + ChessPhoneText.record($0) }
-        let detail: String? = blockedBy != nil
+        let detail: String? = groupLock != nil ? groupLock : blockedBy != nil
             ? ChessPhoneText.entryBlockHint(playing: blockedBy?.text, blocked: .chess)
             : (chip != nil ? record : (chess.outgoing != nil ? ChessPhoneText.outgoingLine
                                                             : (record ?? ChessPhoneText.idleLine)))
@@ -295,7 +310,7 @@ struct GamesTab: View {
                         .padding(.top, 3)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: groupLock != nil ? "lock.fill" : "chevron.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MobileTheme.label3)
                         .accessibilityHidden(true)
@@ -303,13 +318,13 @@ struct GamesTab: View {
                 .padding(.horizontal, MobileTheme.cardPadding)
                 .padding(.vertical, 14)
             }
-            .opacity(blockedBy == nil ? 1 : 0.55)
+            .opacity(blockedBy == nil && groupLock == nil ? 1 : 0.55)
             .contentShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .disabled(blockedBy != nil)
-        .accessibilityHint(blockedBy == nil
+        .disabled(blockedBy != nil || groupLock != nil)
+        .accessibilityHint(groupLock != nil ? (groupLock ?? "") : blockedBy == nil
                            ? ChessPhoneText.cardOpenHint
                            : (ChessPhoneText.entryBlockHint(playing: blockedBy?.text, blocked: .chess) ?? ""))
     }
@@ -331,8 +346,10 @@ struct GamesTab: View {
     ///   기다릴 끝을 모른다(폰엔 호버 툴팁이 없다).
     private var tetrisDuelCard: some View {
         let blockedBy = store.tetrisEntryBlock
-        let chip = GamesTetrisDuelCard.chip(store)
-        let detail = GamesTetrisDuelCard.detail(store)
+        // 〔GGL〕 내 그룹이 막은 게임 — 바쁨보다 앞선다(칩 '잠김' · 까닭 한 줄 · 꺾쇠 자리에 자물쇠 · 흐림 · 안 눌림). 하던 판이 있으면 nil.
+        let groupLock = store.duelGroupLock(.tetris)
+        let chip: String? = groupLock != nil ? GameBlockText.lockedBadge : GamesTetrisDuelCard.chip(store)
+        let detail: String? = groupLock ?? GamesTetrisDuelCard.detail(store)
         return Button {
             store.context.router.push(GamesDestination.tetrisDuel, on: .games)
         } label: {
@@ -354,7 +371,7 @@ struct GamesTab: View {
                         .padding(.top, 3)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: groupLock != nil ? "lock.fill" : "chevron.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MobileTheme.label3)
                         .accessibilityHidden(true)
@@ -362,13 +379,13 @@ struct GamesTab: View {
                 .padding(.horizontal, MobileTheme.cardPadding)
                 .padding(.vertical, 14)
             }
-            .opacity(blockedBy == nil ? 1 : 0.55)
+            .opacity(blockedBy == nil && groupLock == nil ? 1 : 0.55)
             .contentShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .disabled(blockedBy != nil)
-        .accessibilityHint(blockedBy == nil
+        .disabled(blockedBy != nil || groupLock != nil)
+        .accessibilityHint(groupLock != nil ? (groupLock ?? "") : blockedBy == nil
                            ? TetrisPhoneText.cardOpenHint
                            : (ChessPhoneText.entryBlockHint(playing: blockedBy?.text, blocked: .tetris) ?? ""))
     }
@@ -380,8 +397,10 @@ struct GamesTab: View {
     /// ★ 칩과 보조 줄의 서열은 `GamesRummyCard` 한 곳이다(여기서 삼항으로 다시 고르면 두 벌이 된다 — 그 판정은 맥 스위트가 값으로 잰다).
     private var rummyCard: some View {
         let blockedBy = store.rummyEntryBlock
-        let chip = GamesRummyCard.chip(store)
-        let detail = GamesRummyCard.detail(store)
+        // 〔GGL〕 내 그룹이 막은 게임 — 바쁨보다 앞선다(칩 '잠김' · 까닭 한 줄 · 꺾쇠 자리에 자물쇠 · 흐림 · 안 눌림). 하던 판이 있으면 nil.
+        let groupLock = store.duelGroupLock(.rummy)
+        let chip: String? = groupLock != nil ? GameBlockText.lockedBadge : GamesRummyCard.chip(store)
+        let detail: String? = groupLock ?? GamesRummyCard.detail(store)
         return Button {
             store.context.router.push(GamesDestination.rummy, on: .games)
         } label: {
@@ -403,7 +422,7 @@ struct GamesTab: View {
                         .padding(.top, 3)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: groupLock != nil ? "lock.fill" : "chevron.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MobileTheme.label3)
                         .accessibilityHidden(true)
@@ -411,13 +430,13 @@ struct GamesTab: View {
                 .padding(.horizontal, MobileTheme.cardPadding)
                 .padding(.vertical, 14)
             }
-            .opacity(blockedBy == nil ? 1 : 0.55)
+            .opacity(blockedBy == nil && groupLock == nil ? 1 : 0.55)
             .contentShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .disabled(blockedBy != nil)
-        .accessibilityHint(blockedBy == nil
+        .disabled(blockedBy != nil || groupLock != nil)
+        .accessibilityHint(groupLock != nil ? (groupLock ?? "") : blockedBy == nil
                            ? GamesRummyText.cardOpenHint
                            : (ChessPhoneText.entryBlockHint(playing: blockedBy?.text, blocked: .rummy) ?? ""))
     }
@@ -430,8 +449,10 @@ struct GamesTab: View {
     /// ★ 막는 방향은 **다섯이다**: 다른 넷 중 하나의 판이 흐르면 이 카드가 막히고(`reversiEntryBlock`), 리버시 판이 흐르면 위 네 카드가 막힌다.
     private var reversiCard: some View {
         let blockedBy = store.reversiEntryBlock
-        let chip = GamesReversiCard.chip(store)
-        let detail = GamesReversiCard.detail(store)
+        // 〔GGL〕 내 그룹이 막은 게임 — 바쁨보다 앞선다(칩 '잠김' · 까닭 한 줄 · 꺾쇠 자리에 자물쇠 · 흐림 · 안 눌림). 하던 판이 있으면 nil.
+        let groupLock = store.duelGroupLock(.reversi)
+        let chip: String? = groupLock != nil ? GameBlockText.lockedBadge : GamesReversiCard.chip(store)
+        let detail: String? = groupLock ?? GamesReversiCard.detail(store)
         return Button {
             store.context.router.push(GamesDestination.reversi, on: .games)
         } label: {
@@ -453,7 +474,7 @@ struct GamesTab: View {
                         .padding(.top, 3)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: groupLock != nil ? "lock.fill" : "chevron.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MobileTheme.label3)
                         .accessibilityHidden(true)
@@ -461,13 +482,13 @@ struct GamesTab: View {
                 .padding(.horizontal, MobileTheme.cardPadding)
                 .padding(.vertical, 14)
             }
-            .opacity(blockedBy == nil ? 1 : 0.55)
+            .opacity(blockedBy == nil && groupLock == nil ? 1 : 0.55)
             .contentShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .disabled(blockedBy != nil)
-        .accessibilityHint(blockedBy == nil
+        .disabled(blockedBy != nil || groupLock != nil)
+        .accessibilityHint(groupLock != nil ? (groupLock ?? "") : blockedBy == nil
                            ? ReversiPhoneText.cardOpenHint
                            : (ChessPhoneText.entryBlockHint(playing: blockedBy?.text, blocked: .reversi) ?? ""))
     }
@@ -478,7 +499,7 @@ struct GamesTab: View {
     private var crossyDuelCard: some View {
         duelCard(symbol: "flag.checkered", title: CrossyDuelPhoneText.title, subtitle: CrossyDuelPhoneText.cardSubtitle,
                  incoming: store.crossyDuel.visibleIncomingInvites.count, incomingTitle: CrossyDuelPhoneText.incomingTitle,
-                 blockedBy: store.crossyDuelEntryBlock, blocked: .crossyDuel, openHint: CrossyDuelPhoneText.cardOpenHint,
+                 blockedBy: store.crossyDuelEntryBlock, groupLock: store.duelGroupLock(.crossyDuel), blocked: .crossyDuel, openHint: CrossyDuelPhoneText.cardOpenHint,
                  destination: .crossyDuel)
     }
 
@@ -486,7 +507,7 @@ struct GamesTab: View {
     private var alkkagiCard: some View {
         duelCard(symbol: AlkkagiPhoneText.entrySymbol, title: AlkkagiPhoneText.title, subtitle: AlkkagiPhoneText.cardSubtitle,
                  incoming: store.alkkagi.visibleIncomingInvites.count, incomingTitle: AlkkagiPhoneText.incomingTitle,
-                 blockedBy: store.alkkagiEntryBlock, blocked: .alkkagi, openHint: AlkkagiPhoneText.cardOpenHint,
+                 blockedBy: store.alkkagiEntryBlock, groupLock: store.duelGroupLock(.alkkagi), blocked: .alkkagi, openHint: AlkkagiPhoneText.cardOpenHint,
                  destination: .alkkagi)
     }
 
@@ -494,13 +515,13 @@ struct GamesTab: View {
     private var mahjongCard: some View {
         duelCard(symbol: GamesMahjongPhoneText.entrySymbol, title: GamesMahjongText.title, subtitle: GamesMahjongPhoneText.cardSubtitle,
                  incoming: store.mahjong.visibleInvites.count, incomingTitle: GamesMahjongText.invitesTitle,
-                 blockedBy: store.mahjongEntryBlock, blocked: .mahjong, openHint: GamesMahjongPhoneText.cardOpenHint,
+                 blockedBy: store.mahjongEntryBlock, groupLock: store.duelGroupLock(.mahjong), blocked: .mahjong, openHint: GamesMahjongPhoneText.cardOpenHint,
                  destination: .mahjong)
     }
 
     /// 아이콘 · 제목 · 부제 · 받은 신청 칩 · 꺾쇠 한 줄 카드(길건너 · 알까기가 같은 꼴). 막히면 흐리게 + 언제 풀리는지 힌트.
     private func duelCard(symbol: String, title: String, subtitle: String, incoming: Int, incomingTitle: String,
-                          blockedBy: GamesBusyGame?, blocked: ChessPhoneText.BusyGame, openHint: String,
+                          blockedBy: GamesBusyGame?, groupLock: String?, blocked: ChessPhoneText.BusyGame, openHint: String,
                           destination: GamesDestination) -> some View {
         Button {
             store.context.router.push(destination, on: .games)
@@ -521,13 +542,20 @@ struct GamesTab: View {
                             .font(MobileTheme.rowSubtitle)
                             .foregroundStyle(MobileTheme.label2)
                             .fixedSize(horizontal: false, vertical: true)
-                        if incoming > 0 {
+                        // 〔GGL〕 내 그룹이 막았으면 받은 신청 칩 대신 '잠김' + 까닭(신청은 [거절]만 남는다 — 서버가 수락을 거절한다).
+                        if let groupLock {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 6) { gomokuChip(GameBlockText.lockedBadge); gomokuDetail(groupLock) }
+                                VStack(alignment: .leading, spacing: 4) { gomokuChip(GameBlockText.lockedBadge); gomokuDetail(groupLock) }
+                            }
+                            .padding(.top, 3)
+                        } else if incoming > 0 {
                             gomokuChip("\(incomingTitle) \(incoming)")
                                 .padding(.top, 3)
                         }
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: groupLock != nil ? "lock.fill" : "chevron.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MobileTheme.label3)
                         .accessibilityHidden(true)
@@ -535,13 +563,13 @@ struct GamesTab: View {
                 .padding(.horizontal, MobileTheme.cardPadding)
                 .padding(.vertical, 14)
             }
-            .opacity(blockedBy == nil ? 1 : 0.55)
+            .opacity(blockedBy == nil && groupLock == nil ? 1 : 0.55)
             .contentShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .disabled(blockedBy != nil)
-        .accessibilityHint(blockedBy == nil
+        .disabled(blockedBy != nil || groupLock != nil)
+        .accessibilityHint(groupLock != nil ? (groupLock ?? "") : blockedBy == nil
                            ? openHint
                            : (ChessPhoneText.entryBlockHint(playing: blockedBy?.text, blocked: blocked) ?? ""))
     }
@@ -581,6 +609,8 @@ struct GamesTab: View {
     private func rankRow(_ kind: MiniGameKind, isLast: Bool) -> some View {
         let hub = store.miniGames
         let board = hub.boards[kind] ?? GamesMiniGameBoard()
+        // 〔GGL〕 막은 게임 줄은 안 눌리고 끝에 자물쇠(순위는 그대로 읽힌다).
+        let groupLock = store.miniGameGroupLock(kind)
         return Button {
             store.context.router.push(GamesDestination.miniGame(kind), on: .games)
         } label: {
@@ -601,11 +631,19 @@ struct GamesTab: View {
                     RankBadge(rank: rank)
                         .accessibilityLabel("내 순위 \(rank)위")
                 }
+                if groupLock != nil {
+                    Image(systemName: "lock.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MobileTheme.label3)
+                        .accessibilityLabel(GameBlockText.lockedBadge)
+                }
             }
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
+        .disabled(groupLock != nil)
+        .accessibilityHint(groupLock ?? "")
     }
 
     // MARK: 지금 대결 중

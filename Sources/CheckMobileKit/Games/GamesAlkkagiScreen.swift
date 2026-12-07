@@ -112,14 +112,25 @@ struct GamesAlkkagiScreen: View {
                                 .foregroundStyle(MobileTheme.label2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        // 〔GGL〕 연습판은 서버를 거치지 않는다 — 내 그룹이 알까기를 막았으면 앱이 막는다(단추 꺼짐 · 도움말 자리에 까닭 한 줄).
+                        let practiceLock = store.gameBlocks.reason(GameBlockKey.alkkagi)
                         AingButton(AlkkagiPhoneText.practiceButton, systemImage: "figure.2", kind: .tinted, size: .md, fillsWidth: true) {
+                            guard store.gameBlocks.reason(GameBlockKey.alkkagi) == nil else { return }
                             practicing = true
                         }
+                        .disabled(practiceLock != nil)
                         .padding(.top, 4)
-                        .accessibilityHint(Text(AlkkagiPhoneText.practiceHelp))
-                        Text(AlkkagiPhoneText.practiceHelp)
-                            .font(.caption)
-                            .foregroundStyle(MobileTheme.label3)
+                        .accessibilityHint(Text(practiceLock ?? AlkkagiPhoneText.practiceHelp))
+                        if let practiceLock {
+                            Label(practiceLock, systemImage: "lock.fill")
+                                .font(.caption)
+                                .foregroundStyle(MobileTheme.label2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text(AlkkagiPhoneText.practiceHelp)
+                                .font(.caption)
+                                .foregroundStyle(MobileTheme.label3)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(MobileTheme.cardPadding)

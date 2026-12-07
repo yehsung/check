@@ -417,6 +417,8 @@ package final class GamesMiniGameHub {
             return
         }
         guard !hasUsableRoundToken(for: kind) else { return }
+        // 〔GGL〕 내 그룹이 막은 게임은 판 표를 묻지 않는다(서버도 주지 않는다 — §4-2). 위 인편 밀기는 그대로다(막히기 전에 받은 판 표는 올린다).
+        guard groupBlockReason(kind) == nil else { return }
         guard roundTokenInFlightKind != kind else { return }
         // 다른 게임의 인편이 토큰을 기다리며 왕복 중이면 비킨다 — 토큰 칸이 하나라 새 요청은 그 응답을 세대 가드로 버리고,
         // 그 인편에는 왕복도 타이머도 안 남아 다음 방아쇠까지 굳는다. 선발급은 급하지 않다: 그 인편의 제출 꼬리가 여기를 다시 부르고, 판 시작도 받는다.
@@ -447,6 +449,8 @@ package final class GamesMiniGameHub {
             retryPendingSubmitIfAny()
             return
         }
+        // 〔GGL〕 막힌 게임은 판 표를 묻지 않는다 — 이 판은 끝나도 올라가지 않는다(`recordScore` 가 까닭을 말한다).
+        guard groupBlockReason(kind) == nil else { return }
         guard roundTokenInFlightKind != kind else { return }
         requestRoundToken(kind: kind)
     }
@@ -472,6 +476,8 @@ package final class GamesMiniGameHub {
            context.clock.now().timeIntervalSince(issued) < limit {
             return
         }
+        // 〔GGL〕 판 도중 막혔으면 갈아 끼우지 않는다(들고 있는 판 표는 그대로 — 막히기 전에 받은 표는 올린다).
+        guard groupBlockReason(kind) == nil else { return }
         Self.logger.notice("round token refreshed mid-run game=\(kind.rawValue, privacy: .public)")
         requestRoundToken(kind: kind)
     }
@@ -501,6 +507,13 @@ package final class GamesMiniGameHub {
             guard requested == roundGeneration else { return }
             guard response.status == "ok", let token = response.token else {
                 Self.logger.notice("round token refused status=\(response.status, privacy: .public) game=\(kind.rawValue, privacy: .public)")
+                // 〔GGL §4-2 · §5〕 내 그룹이 막았다(앱은 아직 몰랐다) — `team_mine` 을 곧바로 다시 읽어 자물쇠를 맞추고,
+                // 판 표를 기다리던 이 게임 인편은 버린다(판 표가 영영 오지 않는다 — 백오프로 두드리지 않는다).
+                if response.isGameBlocked {
+                    context.session.startProfileRefresh(joinsRunning: true)
+                    dropTokenlessPendings(kind: kind, reason: groupBlockReason(kind) ?? GameBlockText.blockedFallback)
+                    return
+                }
                 deferPendingTokenWait(kind: kind)
                 return
             }
@@ -552,6 +565,11 @@ package final class GamesMiniGameHub {
             roundToken = nil
             roundTokenKind = nil
             roundTokenAt = nil
+        } else if let reason = groupBlockReason(kind) {
+            // 〔GGL〕 막힌 게임은 판 표가 오지 않는다 — 인편으로 적지 않고 까닭을 말한다(판 표 없이 끝난 판은 올리지 않는다 · 안드로이드와 같다).
+            submitNotice = reason
+            exitNoticeIsSticky = false
+            return
         } else {
             // 토큰이 없다. **버리지 않는다** — 토큰을 기다리는 인편으로 적는다. 왕복 중인 요청이 있으면 그 응답이 이 인편에 온다.
             Self.logger.notice("submit waiting for token game=\(kind.rawValue, privacy: .public)")
@@ -619,6 +637,11 @@ package final class GamesMiniGameHub {
                     await self.performSubmit(entry: ready)
                 }
             case .requestToken:
+                // 〔GGL〕 막힌 게임의 판 표는 오지 않는다 — 기다리던 인편을 버리고 까닭을 말한다.
+                if let reason = groupBlockReason(kind) {
+                    dropTokenlessPendings(kind: kind, reason: reason)
+                    continue
+                }
                 guard roundTokenInFlightKind != kind else { continue }
                 // 토큰 칸은 하나다 — 다른 게임 판이 도는 중에 받으면 **그 판의 토큰을 치운다.** 그 판이 끝나면(`recordScore`) 다시 민다.
                 if let controller, controller.isPlaying, controller.kind != kind { continue }
@@ -816,6 +839,28 @@ package final class GamesMiniGameHub {
                 if let at = self.pendingSubmits[index].nextRetryAt, at <= next { self.pendingSubmits[index].nextRetryAt = nil }
             }
             self.retryPendingSubmitIfAny(fromTrigger: false)
+        }
+    }
+
+    // MARK: 그룹 게임 잠그기(GGL · 1.0.25)
+
+    /// 내 그룹이 이 게임을 막았으면 까닭 한 줄(세션 한 값 — 스위치 ∧ `team_mine.blocked_games`). 막힌 동안은 판 표를 묻지 않는다.
+    package func groupBlockReason(_ kind: MiniGameKind) -> String? {
+        context.session.gameBlocks.reason(kind.rawValue)
+    }
+
+    /// 판 표를 기다리는(판 표 없이 끝난) 이 게임 인편을 버리고, 그 게임 화면이 열려 있으면 까닭을 말한다.
+    /// 막히기 전에 받은 판 표를 실은 인편은 건드리지 않는다(그대로 올린다 — 서버가 받는다).
+    private func dropTokenlessPendings(kind: MiniGameKind, reason: String) {
+        loadPendingIfNeeded()
+        let gone = Set(pendingSubmits.filter { $0.kind == kind && $0.token == nil }.map(\.id))
+        if !gone.isEmpty {
+            pendingSubmits.removeAll { gone.contains($0.id) }
+            persistPendingSubmits()
+        }
+        if activeKind == kind {
+            submitNotice = reason
+            exitNoticeIsSticky = false
         }
     }
 

@@ -103,6 +103,13 @@ package final class MobileSessionStore {
     /// 〔1.0.20 · 계약 §3-2 · §13-6 B〕 내 그룹 목록(`team_mine` — legacy 에서도 같은 모양. 함수 없는 옛 서버면 memberships 한 줄을
     /// 같은 모양으로). 마지막 성공값. 프로필의 팀 칸(`profile.team…`)은 이 목록의 첫 그룹(처음 든 그룹)에서 끌어낸다.
     package private(set) var groupList: GroupList?
+    /// 〔1.0.25 · 그룹 게임 잠그기(GGL) — 계약 CONTRACT-GGL §3-3〕 내게 걸린 막힘 **한 값**: 스위치(group 모드 ∧ `features.team_game_blocks`) ∧
+    /// `team_mine.blocked_games`. 게임 탭 입구 · 컴퓨터 상대 · 연습 · 혼자 판 · 미션이 모두 이 값을 같이 읽는다(그룹마다 다시 세지 않는다 —
+    /// 안드로이드 `GroupsStore.gameBlocks` 와 같은 자리). 로그아웃이면 없음(두 칸이 함께 비워진다 — `forgetAccountReads`).
+    package var gameBlocks: GameBlocks {
+        guard isSignedIn else { return .none }
+        return .of(switchOn: GroupGates(bootstrap: bootstrap).teamGameBlocks, rows: groupList?.blockedGameRows)
+    }
 
     @ObservationIgnored package let service: SupabaseWorkService
     @ObservationIgnored package let appInfo: MobileAppInfo

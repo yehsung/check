@@ -489,9 +489,10 @@ struct V1024HillDuelPhoneRuleTests {
         let clock = HDPClock()
         let start = clock.wallMs - 60_000
         let trouble = GamesHillDuelOverlay.pills([.init(title: HillDuelNoticeText.connectionTrouble, subtitle: nil, tone: .warning)])
-        func state(seq: Int, goal: Bool) throws -> HillDuelStatePayload {
+        func state(seq: Int, goal: Bool, out: Bool = false) throws -> HillDuelStatePayload {
             try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: seq, opDist: 990,
-                                                                  opGoalMs: goal ? clock.wallMs - 500 : nil, frames: false))
+                                                                  opGoalMs: goal ? clock.wallMs - 500 : nil,
+                                                                  opOutMs: out ? clock.wallMs - 500 : nil, frames: false))
         }
         // (가) 늦게 온 옛 장.
         let (store, server, _) = hdpMake("done-late-frame", clock: clock)
@@ -522,6 +523,29 @@ struct V1024HillDuelPhoneRuleTests {
         #expect(missed.match?.opponentGoal == true, "늦게 온 옛 state 가 서버에 선 상대 결승을 지웠다")
         #expect(after.shot.opponentStatus == .finished && after.overlay == .none && after.opponentStatusLine == "상대 결승",
                 "늦게 온 옛 state 로 '연결 확인 중'이 다시 떴다: \(after.overlay)")
+
+        // (다) 상대 커피 끝도 같다(out_at — 결승과 다른 칸이라 따로 든다 · 12-07 결정 G5 · 맥 9c0a5c82). 안드로이드 검토(999383cb):
+        // 이 칸의 앞 값 들기만 빼도 세 기기 시험이 모두 초록이었다(결승만 쟀다).
+        let (ranOut, ranOutServer, _) = hdpMake("done-late-state-out", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: ranOutServer.host) }
+        ranOut.applyState(try state(seq: 3, goal: false))
+        ranOut.applyFrame(hdpFrame(seq: 1, tick: 7_000))
+        ranOut.applyFrame(hdpFrame(seq: 2, tick: 7_012))
+        clock.advance(1.5)
+        #expect(GamesHillDuelMatchModel.make(ranOut, now: clock.up, myCharacter: nil).overlay == trouble,
+                "★ 기준선: 상대 커피 끝을 알기 전 1.5초 멎음은 '연결 확인 중'")
+        ranOut.applyState(try state(seq: 4, goal: false, out: true))      // 보고 응답이 상대 커피 끝을 싣는다
+        #expect(GamesHillDuelMatchModel.make(ranOut, now: clock.up, myCharacter: nil).overlay == .none)
+        ranOut.applyState(try state(seq: 4, goal: false))                 // 늦게 온 옛 state(같은 내 seq · 상대 끝 칸 없음)
+        let outAfter = GamesHillDuelMatchModel.make(ranOut, now: clock.up, myCharacter: nil)
+        #expect(ranOut.match?.opponentOut == true, "늦게 온 옛 state 가 서버에 선 상대 커피 끝을 지웠다")
+        #expect(outAfter.shot.opponentStatus == .outOfCoffee && outAfter.overlay == .none && outAfter.opponentStatusLine == "상대 커피 끝",
+                "늦게 온 옛 state 로 상대 커피 끝이 '연결 확인 중'이 됐다: \(outAfter.overlay)")
+        // 같은 판 안에서만 든다 — 새 판은 앞 판의 상대 커피 끝을 들고 오지 않는다.
+        ranOut.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 5_000, frames: false, matchID: "dddddddd-0000-4000-8000-0000000000d2")))
+        #expect(ranOut.match?.opponentOut == false, "새 판이 앞 판의 상대 커피 끝을 들고 왔다")
+        ranOut.reset()
     }
 
     /// 경계(12-07 검토 F1): 상대 커피 끝으로 방송이 멎은 것은 끊김이 아니지만, **내 쪽이 진짜로 끊기면**(보고 두 번 연달아 실패) '연결 확인 중'은
@@ -583,6 +607,130 @@ struct V1024HillDuelPhoneRuleTests {
         } else {
             Issue.record("판정 기다림 알약이 없다: \(model.overlay)")
         }
+    }
+
+    // MARK: (11) 판 끝 멈춤 · (12) 다시 켠 판 — 12-07 결정 G1 · G2(맥 9c0a5c82 와 같은 코어)
+
+    /// G1: 결과 카드가 뜨면 뒤의 판 그림 · 남은 시간이 멈춘다 — 폰 판 화면이 매 장 부르는 길(`GamesHillDuelMatchModel.make` — 엔진 ·
+    /// 유령을 `now` 로 민다)을 끝난 뒤 3초 흘려도 엔진 걸음 · 남은 시간 · 유령 머리 · 한 장이 그대로다(유령도 안 흐린다).
+    /// ★ 기준선: 끝나기 전 같은 3초는 엔진 360걸음 · 남은 시간 3초 · 유령 머리가 간다.
+    @Test("(11) 판 끝: 결과 카드 뒤 엔진 · 남은 시간 · 유령 · 한 장이 멈춘다(기준선: 끝나기 전 같은 3초는 간다)")
+    func finishedMatchFreezesTheBoard() throws {
+        let clock = HDPClock()
+        let start = clock.wallMs
+        let (store, server, _) = hdpMake("freeze", clock: clock)
+        defer { store.reset(); MobileStubURLProtocol.unregister(host: server.host) }
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: start, startMs: start, stake: 5, frames: false)))
+        store.pedal(gas: true, down: true)
+        var seq = 0
+        var model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+        /// 0.2초 걸음 — 상대 방송 한 장(`feeds`) · 화면 한 장(엔진 · 유령 밀기).
+        func run(_ seconds: Double, feeds: Bool = true) {
+            for _ in 0..<Int((seconds / 0.2).rounded()) {
+                clock.advance(0.2)
+                if feeds {
+                    seq += 1
+                    store.applyFrame(hdpFrame(seq: seq, tick: seq * 24))
+                }
+                model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+            }
+        }
+        run(5)
+        let tick0 = try #require(store.game?.tick), head0 = try #require(store.ghost.playhead)
+        let left0 = try #require(model.shot.remainingSeconds)
+        run(3)   // ★ 기준선
+        let tick1 = try #require(store.game?.tick), head1 = try #require(store.ghost.playhead)
+        let shot1 = model.shot
+        #expect(tick1 - tick0 == 360 && shot1.remainingSeconds == left0 - 3 && head1 > head0, "★ 기준선: 끝나기 전 3초는 간다")
+        #expect((store.game?.score ?? 0) > 0, "가속을 밟았다")
+
+        // 서버 결과: 상대 기권 — 판이 끝났다(결과 카드). 상대 앱은 닫혀 방송이 멎는다.
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: clock.wallMs, startMs: start, stake: 5, meSeq: 9, meDist: shot1.myDistance,
+            opDist: shot1.opponentDistance, result: "challenger_win", winner: hdpMe, reason: "resign", finalMe: shot1.myDistance,
+            finalOp: shot1.opponentDistance, frames: false)))
+        let done = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+        let pose = try #require(store.game?.pose), score = store.game?.score
+        #expect(done.shot.screen == .finished)
+        run(3, feeds: false)
+        #expect(store.game?.tick == tick1 && store.game?.pose == pose && store.game?.score == score,
+                "결과 카드 뒤에서 엔진이 굴렀다 — \(tick1) → \(store.game?.tick ?? -1)걸음")
+        #expect(store.ghost.playhead == head1, "결과 카드 뒤에서 유령 머리가 움직였다")
+        #expect(model.shot.remainingSeconds == done.shot.remainingSeconds, "결과 카드 뒤 남은 시간이 흘렀다")
+        #expect(model.shot == done.shot && model.ghost == done.ghost, "끝난 뒤 3초에 한 장이 바뀌었다(유령 흐림 · 시계 · 거리)")
+    }
+
+    /// G2: 출발 30초가 지난 판에서 앱을 다시 켜면 새 엔진은 출발선에서 손 뗀 채 따라잡다 커피가 떨어져, 판이 다시 켠 자리(서버 거리)에서
+    /// 끝난다 — 규칙은 그대로, 판정 알약 · 결과 까닭이 '커피가 떨어졌어요' 대신 '앱을 다시 켜서 이 판은 여기서 멈췄어요'(세 기기 같은 글).
+    /// ★ 기준선 둘: (가) 처음부터 이 앱이 둔 판의 30초 커피 끝은 커피 글 그대로. (나) 출발 20초에 다시 켠 판도 커피 글 그대로(손에 쥔 10초).
+    @Test("(12) 다시 켠 판: 출발 30초 뒤 다시 켜면 판정 알약 · 결과 까닭이 '앱을 다시 켜서…' · 서버 거리 그대로(기준선: 처음부터 둔 판 · 20초에 다시 켠 판)")
+    func relaunchPastCoffeeStopsWithRelaunchLine() throws {
+        let clock = HDPClock()
+        let relaunch = "앱을 다시 켜서 이 판은 여기서 멈췄어요"
+        #expect(HillDuelNoticeText.relaunchStopped == relaunch, "세 기기 같은 글")
+        var hosts: [String] = []
+        var stores: [HillDuelStore] = []
+        defer {
+            for store in stores { store.reset() }
+            for host in hosts { MobileStubURLProtocol.unregister(host: host) }
+        }
+        func make(_ label: String) -> HillDuelStore {
+            let (store, server, _) = hdpMake(label, clock: clock)
+            hosts.append(server.host)
+            stores.append(store)
+            return store
+        }
+        func pill(_ title: String) -> GamesHillDuelOverlay {
+            .pills([.init(title: title, subtitle: HillDuelNoticeText.judging, tone: .plain)])
+        }
+        // 출발 40초에 다시 켠 앱 — 서버에는 앞 앱이 적은 내 거리 120 m · seq 9 · 준비.
+        let revived = make("relaunch-40")
+        let startR = clock.wallMs - 40_000
+        revived.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: startR, stake: 5, meSeq: 9, meDist: 120, opDist: 300, frames: false)))
+        #expect(revived.resumedAtTick == 4_800, "'다시 켬' 표시 = 다시 켠 순간이 출발 뒤 40초(4,800걸음) — \(revived.resumedAtTick ?? -1)")
+        var model = GamesHillDuelMatchModel.make(revived, now: clock.up, myCharacter: nil)
+        for _ in 0..<30 { model = GamesHillDuelMatchModel.make(revived, now: clock.up, myCharacter: nil) }
+        #expect(revived.game?.endReason == .outOfCoffee && model.shot.screen == .playing && model.shot.waitingForResult)
+        #expect(model.shot.stoppedByRelaunch, "다시 켠 엔진이 따라잡는 사이 커피가 떨어졌는데 다시 켠 자리에서 멈춘 판으로 안 본다")
+        #expect(model.shot.myDistance == 120, "서버 거리 그대로 — \(model.shot.myDistance)")
+        #expect(model.overlay == pill(relaunch), "판정 알약이 다시 켬 글이 아니다: \(model.overlay)")
+        // 결과(둘 다 커피 끝 — fuel): 까닭도 같은 글 · 거리는 서버 최종.
+        revived.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: clock.wallMs, startMs: startR, stake: 5, meSeq: 10, meDist: 120, opDist: 300,
+            meOutMs: clock.wallMs - 500, opOutMs: clock.wallMs - 200, result: "opponent_win", winner: hdpPeer, reason: "fuel",
+            finalMe: 120, finalOp: 300, frames: false)))
+        let done = GamesHillDuelMatchModel.make(revived, now: clock.up, myCharacter: nil)
+        #expect(done.shot.screen == .finished && done.shot.stoppedByRelaunch && done.shot.myDistance == 120 && done.endReason == .fuel)
+        #expect(HillDuelNoticeText.reasonText(.fuel, won: false, stoppedByRelaunch: done.shot.stoppedByRelaunch) == relaunch)
+        #expect(HillDuelNoticeText.reasonText(.goal, won: false, stoppedByRelaunch: true) == "상대가 먼저 결승에 닿았어요")
+
+        // ★ (가) 처음부터 이 앱이 둔 판: 엔진을 먼저 만들고(준비 전) → 준비 · 출발 → 손 안 대고 30초에 커피 끝.
+        let fresh = make("relaunch-fresh")
+        fresh.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: nil, meReady: false, opReady: false, meSeq: 0, frames: false)))
+        #expect(fresh.game != nil && fresh.resumedAtTick == nil, "처음 받은 판에 '다시 켬' 표시가 섰다")
+        fresh.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs, frames: false)))
+        #expect(fresh.resumedAtTick == nil, "준비 뒤 state 가 '다시 켬' 표시를 세웠다")
+        clock.advance(31)
+        var freshModel = GamesHillDuelMatchModel.make(fresh, now: clock.up, myCharacter: nil)
+        for _ in 0..<20 { freshModel = GamesHillDuelMatchModel.make(fresh, now: clock.up, myCharacter: nil) }
+        #expect(fresh.game?.endReason == .outOfCoffee && freshModel.shot.waitingForResult && !freshModel.shot.stoppedByRelaunch)
+        #expect(freshModel.overlay == pill(HillDuelNoticeText.outOfCoffee), "처음부터 둔 판의 커피 끝 알약: \(freshModel.overlay)")
+
+        // ★ (나) 출발 20초에 다시 켠 판 — 다시 켠 뒤 10초는 손에 쥐었다.
+        let early = make("relaunch-20")
+        early.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 20_000, meSeq: 9, meDist: 80, frames: false)))
+        #expect(early.resumedAtTick == 2_400)
+        for _ in 0..<15 { _ = GamesHillDuelMatchModel.make(early, now: clock.up, myCharacter: nil) }
+        #expect(early.game?.endReason == nil, "다시 켠 순간(20초)엔 아직 커피가 있다")
+        clock.advance(11)
+        var earlyModel = GamesHillDuelMatchModel.make(early, now: clock.up, myCharacter: nil)
+        for _ in 0..<10 { earlyModel = GamesHillDuelMatchModel.make(early, now: clock.up, myCharacter: nil) }
+        #expect(early.game?.endReason == .outOfCoffee && earlyModel.shot.waitingForResult && !earlyModel.shot.stoppedByRelaunch,
+                "다시 켠 뒤 제 손으로 달린 판의 커피 끝을 '다시 켜서 멈춤'으로 그린다")
+        #expect(earlyModel.overlay == pill(HillDuelNoticeText.outOfCoffee))
     }
 
     // MARK: (10) 출발

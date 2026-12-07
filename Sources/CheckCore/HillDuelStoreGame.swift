@@ -4,6 +4,7 @@ import Foundation
 //  · 엔진: 서버 `start_at_ms` 를 단조 시각으로 굳힌 순간(`startUptime`)에 `action()` 으로 출발하고, 그 뒤로는 **벽시계만큼** 단위를 먹인다
 //    (`advance` 는 한 번에 1/30초까지만 받으므로 쪼개 먹인다). 그래서 3분(21,600걸음)이 서버 `end_at` 과 같은 순간에 끝난다.
 //    화면이 매 프레임 `catchUpEngine` 을 부르고, 창이 닫혀 있어도 판 루프가 부른다(닫기 ≠ 기권 — 손 뗀 차가 서서 시간이 흐른다).
+//    판이 끝나면(결과 카드) 엔진 · 유령을 더 먹이지 않는다 — 결과 카드 뒤 판 그림 · 남은 시간이 그 자리에 선다(12-07 결정 G1).
 //  · 보고: 준비(첫 보고 seq 1 · 0 m, 창이 보일 때만) → 달리는 동안 방송이 붙어 있으면 3초 · 아니면 1초마다(15초 침묵 = 패 —
 //    거리가 안 늘어도 보낸다) → 결승 · 연료 끝은 곧바로(연료 끝은 `p_out`) · 3분이 되면 마지막 거리를 곧바로. 결승 · 연료 끝이
 //    서버에 굳으면 더 보내지 않고 끝날 때까지 1초마다 state(계약 §6-5). 나가 있는 보고가 3초 넘게 답이 없으면 버리고 새로 낸다.
@@ -50,6 +51,8 @@ extension HillDuelStore {
             shot.myDistance = max(game.score, match.myServerDist)
             shot.myStatus = game.duelStatus
             shot.myCrashes = game.crashCount
+            // 다시 켠 엔진이 따라잡는 사이(다시 켠 순간의 걸음 안)에 커피가 떨어졌다 — 다시 켠 자리에서 멈춘 판(12-07 결정 G2 · 글만 다르다).
+            if let resumedAtTick, game.endReason == .outOfCoffee, game.tick <= resumedAtTick { shot.stoppedByRelaunch = true }
             if game.respawnTicksLeft > 0 {
                 shot.respawnSeconds = Int((Double(game.respawnTicksLeft) / Double(HillGame.stepsPerSecond)).rounded(.up))
             }
@@ -61,6 +64,8 @@ extension HillDuelStore {
         }
         if match.isFinished {
             shot.screen = .finished
+            // 끝난 판의 방송은 이 앱이 닫았다(`closeFrames`) — 멎음은 끊김이 아니다. 결과 카드 뒤 유령이 1초 뒤 흐려지지 않게(G1 — 판 그림이 선다).
+            shot.ghostStale = false
             if let finalMe = match.finalMe { shot.myDistance = finalMe }
             if let finalOpponent = match.finalOpponent { shot.opponentDistance = finalOpponent }
             return shot
@@ -84,8 +89,10 @@ extension HillDuelStore {
 
     /// 엔진을 지금(단조 시각)까지 먹인다 — 출발 전이면 아무것도 안 하고, 출발 순간 `action()`. 화면 프레임 · 판 루프가 둘 다 부른다
     /// (먹인 양을 들고 있어 몇 번을 불러도 벽시계만큼만 간다). 관찰 대상(`match`)은 건드리지 않는다 — 그리기 중에 불러도 된다.
+    /// **판이 끝나면(결과 카드) 더 먹이지 않는다**(12-07 결정 G1) — 결과 카드 뒤의 판 그림 · 남은 시간이 그 자리에 선다. 먹이면 손 뗀 차가
+    /// 결과 카드 뒤에서 굴러가고 시계가 0:00 까지 흘렀다(결승에 먼저 닿아 이긴 판도 커피 끝까지).
     package func catchUpEngine(at now: TimeInterval) {
-        guard let startUptime, now >= startUptime, var current = game else { return }
+        guard let startUptime, now >= startUptime, match?.isFinished == false, var current = game else { return }
         game = nil  // 소유를 넘겨 받아 제자리에서 고친다(배열 복사 없이).
         defer { game = current }
         if current.phase == .ready { current.action() }
@@ -101,8 +108,9 @@ extension HillDuelStore {
         if !current.isPlaying { fedUnits = max(fedUnits, target) }
     }
 
-    /// 유령 머리를 민다(화면 프레임마다).
+    /// 유령 머리를 민다(화면 프레임마다). 판이 끝나면 엔진처럼 멈춘다(G1 — 결과 카드 뒤 판 그림 한 장이 그대로 선다).
     package func advanceGhost(at now: TimeInterval) {
+        guard match?.isFinished == false else { return }
         ghost.advance(to: now)
     }
 

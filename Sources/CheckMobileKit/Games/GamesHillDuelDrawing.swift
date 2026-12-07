@@ -206,7 +206,7 @@ package enum GamesHillDuelOverlay: Equatable, Sendable {
             if let seconds = shot.respawnSeconds {
                 pills.append(Pill(title: HillDuelNoticeText.respawnIn(seconds), subtitle: HillDuelNoticeText.crashPause, tone: .ghost))
             } else if shot.waitingForResult {
-                pills.append(Pill(title: waitingLine(shot.myStatus), subtitle: HillDuelNoticeText.judging, tone: .plain))
+                pills.append(Pill(title: waitingLine(shot), subtitle: HillDuelNoticeText.judging, tone: .plain))
             }
             // 유령이 1초 넘게 멎었거나(방송 끊김) 보고가 연달아 실패했다 — '연결 확인 중'(유령은 흐리게 그린다).
             if (shot.hasGhost && shot.ghostStale && !shot.waitingForResult) || connectionTrouble {
@@ -218,12 +218,10 @@ package enum GamesHillDuelOverlay: Equatable, Sendable {
         }
     }
 
-    static func waitingLine(_ status: HillGame.DuelStatus) -> String {
-        switch status {
-        case .finished: HillDuelNoticeText.finishedLine
-        case .outOfCoffee: HillDuelNoticeText.outOfCoffee
-        case .running, .respawning: HillDuelNoticeText.timeUpLine
-        }
+    /// 판정 기다림 알약의 큰 줄 — 코어 한 곳(맥 판 그림과 같은 글). 다시 켠 자리에서 멈춘 판(`stoppedByRelaunch`)이면 커피 글 대신
+    /// '앱을 다시 켜서 이 판은 여기서 멈췄어요'(12-07 결정 G2 · 맥 9c0a5c82 와 같은 뜻).
+    static func waitingLine(_ shot: HillDuelSnapshot) -> String {
+        HillDuelNoticeText.endLine(shot.myStatus, stoppedByRelaunch: shot.stoppedByRelaunch)
     }
 }
 
@@ -460,6 +458,8 @@ struct GamesHillDuelResultCard: View {
     let opponentName: String
     let rubyDelta: Int?
     var density: Density = .full
+    /// 다시 켠 자리에서 멈춘 내 판(한 장의 같은 이름 칸) — 커피 까닭이 '앱을 다시 켜서 이 판은 여기서 멈췄어요'(G2).
+    var stoppedByRelaunch = false
     let onBack: () -> Void
 
     var body: some View {
@@ -471,7 +471,7 @@ struct GamesHillDuelResultCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             if density != .tight, let endReason {
-                Text(HillDuelNoticeText.reasonText(endReason, won: won))
+                Text(HillDuelNoticeText.reasonText(endReason, won: won, stoppedByRelaunch: stoppedByRelaunch))
                     .font(density == .full ? .callout : .footnote)
                     .foregroundStyle(GamesHillDuelPalette.boardSecondary)
                     .multilineTextAlignment(.center)
@@ -552,7 +552,8 @@ struct GamesHillDuelResultLayer: View {
     func card(_ density: GamesHillDuelResultCard.Density) -> GamesHillDuelResultCard {
         GamesHillDuelResultCard(outcome: model.outcome, endReason: model.endReason, myDistance: model.shot.myDistance,
                                 opponentDistance: model.shot.opponentDistance, opponentName: model.opponentName,
-                                rubyDelta: model.rubyDelta, density: density, onBack: onBack)
+                                rubyDelta: model.rubyDelta, density: density, stoppedByRelaunch: model.shot.stoppedByRelaunch,
+                                onBack: onBack)
     }
 }
 

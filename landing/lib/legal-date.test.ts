@@ -11,8 +11,9 @@ const TERMS = doc('terms.md');
 const FILES = { privacy: PRIVACY, terms: TERMS, privacyOld: doc(previousVersionFile(PRIVACY)!), termsOld: doc(previousVersionFile(TERMS)!) };
 
 test('시행일 줄이 가리키는 앞 판 파일이 있다(처리방침·약관 각각)', () => {
-  assert.match(previousVersionFile(PRIVACY) ?? '', /^privacy-\d{4}-\d{2}-\d{2}\.md$/);
-  assert.match(previousVersionFile(TERMS) ?? '', /^terms-\d{4}-\d{2}-\d{2}\.md$/);
+  assert.match(previousVersionFile(PRIVACY) ?? '', /^privacy-\d{4}-\d{2}-\d{2}(-\d+)?\.md$/);
+  assert.match(previousVersionFile(TERMS) ?? '', /^terms-\d{4}-\d{2}-\d{2}(-\d+)?\.md$/);
+  assert.equal(previousVersionFile('**시행일: 2026년 12월 7일** · 2026년 12월 6일까지는 [앞 판(2026년 12월 6일 둘째 판)](privacy-2026-12-06-2)이 적용됩니다.'), 'privacy-2026-12-06-2.md');
   assert.equal(previousVersionFile('시행일 줄 없음'), null);
 });
 

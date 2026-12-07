@@ -84,6 +84,19 @@ package nonisolated enum BumpSoccerDuelText {
     package static let resultChecking = "결과 확인 중…"
     package static let resumed = "다시 시작"
     package static let controlsLine = "← → 이동 · ↑ 점프 · 스페이스 차기"
+    /// 상대 카드 작은 글자 — 상대 기기(RULES §2.10 '상대 기기 표시는 처음부터'). 모르는 기기 · 아직 모르면 nil(글자 없음).
+    /// 판 머리 칩('1:1 · 판돈 없이') · 캔버스 칩('1:1')과 같은 글을 세 번 쓰지 않는다(12-07 K5).
+    package static func platformBadge(_ platform: String?) -> String? {
+        switch platform?.lowercased() {
+        case "mac": return "맥"
+        case "ios": return "아이폰"
+        case "android": return "안드로이드"
+        case "windows": return "윈도우"
+        default: return nil
+        }
+    }
+    /// 점수를 모를 때(내 최종 보고 뒤 다시 켠 앱 — 세션이 없다) 점수판 · 시계 · 옆 카드 골 자리 글(12-07 K5: '0:0 · 1:00' 대신).
+    package static let unknownScore = "—"
     /// 시작 연출 아래 띠 글(연습 '살구 아잉 · 보통' 자리).
     package static func introCaption(_ opponentName: String) -> String { "\(displayName(opponentName))님과 1:1" }
 
@@ -126,7 +139,7 @@ package nonisolated enum BumpSoccerDuelText {
     /// (계정의 `blocked_games` 를 아직 못 읽으면 nil → 이름 없는 줄 "그룹이 막아 둔 게임이에요").
     package static func status(_ status: BumpSoccerDuelStatus, gameBlockedLine: String? = nil) -> String? {
         switch status {
-        case .ok, .stale, .notActive, .notFound, .unknown: return nil
+        case .ok, .stale, .notActive, .notFound, .finalSent, .unknown: return nil
         case .notSignedIn: return "다시 로그인해 주세요"
         case .suspended: return "이용이 제한된 계정이에요"
         case .unsupportedClient: return updateRequired

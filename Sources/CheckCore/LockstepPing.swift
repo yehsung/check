@@ -18,8 +18,9 @@ package nonisolated struct LockstepPinger: Equatable, Sendable {
     package static let idleInterval: Double = 0.25
     /// 이만큼 지나도 10개가 안 모이면 모인 것으로 낸다(하나도 없으면 `fallbackRTTMs`).
     package static let patienceSeconds: Double = 8
-    /// 표본이 하나도 없을 때 준비에 싣는 왕복(ms) — 느린 연결 문턱(> 300)에 걸리지 않는 가장 큰 값.
-    package static let fallbackRTTMs: Int64 = 300
+    /// 표본이 하나도 없을 때 준비에 싣는 왕복(ms) — 8초 동안 메아리가 하나도 안 왔으니 왕복은 적어도 8초다(12-07 K5: 느린 연결로
+    /// 보고 경고를 띄운다). 느린 연결 문턱(`> 300`)을 넘고, 서버는 이 값으로 D/De 를 가장 크게(10 · 14) 잡는다. 계약 범위 0~60000 안.
+    package static let fallbackRTTMs = Int64((patienceSeconds * 1_000).rounded())
 
     package let side: Int64
     package private(set) var seq: Int64 = 0
@@ -63,7 +64,7 @@ package nonisolated struct LockstepPinger: Equatable, Sendable {
     /// 상대 핑 하나(내 자리에서 온 장 · 핑 아닌 장은 무시).
     /// 메아리는 **마지막으로 받은** 상대 번호다(가장 큰 번호가 아니라). 상대가 판 전에 앱을 다시 켜면 핑 번호가 1 부터 다시
     /// 시작하는데, 큰 번호를 붙들면 옛 번호만 메아리쳐 상대의 새 핑 표가 그 번호를 모른다 — 상대는 표본을 하나도 못 모으고
-    /// 8초 뒤 `fallbackRTTMs`(300ms)로 준비해 느린 연결 경고가 꺼진다. 같은 번호 두 번은 처음 받은 때를 둔다.
+    /// 8초 뒤 `fallbackRTTMs`(8000ms)로 준비해 연결이 멀쩡한데도 느린 연결 경고가 뜬다. 같은 번호 두 번은 처음 받은 때를 둔다.
     package mutating func receive(_ f: LockstepWireFrame, now: Double) {
         guard Self.isPing(f), f.side == 1 - side else { return }
         if f.seq != lastPeerSeq {

@@ -20,4 +20,23 @@ class ShellSystemBarRulesTest {
             assertTrue("$route 는 막대 뒤까지 그리는데 탭 막대가 남는다", ShellTabBarRules.hidesTabBar(route, ShellTabBarRules.Play()))
         }
     }
+
+    /**
+     * 12-07 결정(언덕 1:1 — 판 화면에서는 상태 표시줄 · 내비 막대 자리도 판처럼 어둡게): 판 · 결과일 때만 셸 여백을 걷는다. 로비(판 없음)는
+     * 밝은 화면이라 셸 여백을 그대로 받는다(기준선 — 같은 목적지 · 판 상태만 다르다). 다른 판 상태(테트리스 판)는 언덕 목적지를 바꾸지 않는다.
+     */
+    @Test
+    fun hillDuelDrawsBehindTheSystemBarsOnlyDuringAMatch() {
+        val playing = ShellTabBarRules.Play(hillDuelMatch = true)
+        assertTrue("언덕 1:1 판인데 셸 여백을 받는다 — 어두운 판 위아래에 밝은 띠", ShellSystemBarRules.drawsBehindSystemBars(Dest.HillDuel::class, playing))
+        assertFalse("언덕 로비가 셸 여백을 잃는다(내용이 상태 바 밑으로)", ShellSystemBarRules.drawsBehindSystemBars(Dest.HillDuel::class, ShellTabBarRules.Play()))
+        assertFalse(ShellSystemBarRules.drawsBehindSystemBars(Dest.HillDuel::class, ShellTabBarRules.Play(tetrisMatch = true)))
+        for (route in listOf(Dest.GamesHome::class, Dest.TetrisDuel::class, Dest.MiniGame::class, Dest.Shop::class)) {
+            assertFalse("$route 가 언덕 판 상태로 셸 여백을 잃는다", ShellSystemBarRules.drawsBehindSystemBars(route, playing))
+        }
+        // 막대 뒤까지 그릴 때는 탭 막대도 숨는다(탭 막대 위에 판을 겹쳐 그리지 않게) — 같은 판 상태로.
+        for (route in ShellSystemBarRules.playDependent) {
+            assertTrue("$route 가 판에서 막대 뒤까지 그리는데 탭 막대가 남는다", ShellTabBarRules.hidesTabBar(route, playing))
+        }
+    }
 }

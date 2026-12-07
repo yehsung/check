@@ -9,12 +9,15 @@
 // 둘째 시험: 판 중에 앱이 죽었다 다시 켜진다(새 조립 앱 · 같은 가짜 서버) → 로비 active_match_id 로 판을 되찾고 이어 달린다(장면 resume).
 //   가짜 서버는 계약 §4.5 단조 가드(seq 는 앞섰는데 거리가 줄면 stale — 안 적힘)를 한다 — 다시 켠 앱이 엔진 거리(출발부터 다시)를 그대로 보내면
 //   보고가 모두 stale 로 버려져 15초 뒤 침묵 패다(013c9f3e 결함 A). 다시 켠 뒤 stale 0 · 첫 보고 = seq+1 · 거리 ≥ 서버 거리를 잰다.
+// 막대 자리(12-07 결정 — 판 화면에서는 상태 표시줄 · 내비 막대 자리도 판처럼 어둡게): 사진의 상태 바 · 내비 막대 자리 밝기를 잰다 — 로비(밝은 모드)는 밝고
+//   (기준선) 판 · 결과 · 다시 켠 판은 어둡다. 다시 켠 판의 큰 거리 숫자(서버 거리)는 데스크톱 시험이 그림으로 잰다(HillDuelScreenDesktopTest).
 // 운영 서버 · 운영 DB 를 건드리지 않는다(스텁 서버 · 지어낸 이름).
 package com.yehsung.aingcheck.android.screens.games.hillduel
 
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -22,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -32,6 +36,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yehsung.aingcheck.android.app.AssembledStubApp
@@ -72,6 +78,9 @@ class HillDuelEvidenceDeviceTest {
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private var app: AssembledStubApp? = null
+
+    /** 셸을 그린 창의 뷰(막대 inset 을 읽는다 — 판 화면의 프레임 고리가 도는 동안 compose.activity 로 묻지 않게 합성에서 쥔다). */
+    @Volatile private var hostView: View? = null
 
     @After
     fun tearDown() {
@@ -168,6 +177,7 @@ class HillDuelEvidenceDeviceTest {
         val a = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = true, extra = ::routes)
         app = a
         compose.setContent {
+            hostView = LocalView.current
             AingTheme(dark = false) {
                 CompositionLocalProvider(LocalScreenTicking provides false) {
                     val phase by a.phone.session.phaseFlow.collectAsState()
@@ -199,7 +209,8 @@ class HillDuelEvidenceDeviceTest {
         SystemClock.sleep(800)
         compose.waitForIdle()
         assertTrue("로비(판 없음)인데 탭 막대가 없다", exists(ShellTabTags.BAR))
-        shot("lobby")
+        val (lobbyTop, _) = barBands(shot("lobby"))
+        assertTrue("기준선: 밝은 모드 로비의 상태 바 자리는 밝다 — $lobbyTop", lobbyTop > 0.7)
 
         // 수락 → 3-2-1. 판 화면은 프레임 고리가 돌아 쉬지 않는다 — 시험 시계를 손으로 민다.
         compose.mainClock.autoAdvance = false
@@ -243,7 +254,7 @@ class HillDuelEvidenceDeviceTest {
         assertTrue("보고가 안 나갔다", book.reports >= 2)
         assertEquals("평소 보고가 stale 로 버려졌다", 0, book.staleReports)
         assertFalse("판 중인데 탭 막대가 보인다(iOS 판 화면은 숨긴다)", exists(ShellTabTags.BAR))
-        shot("playing")
+        assertDarkBars("판", shot("playing"))
 
         // 유령 끊김: 다시 2초 먹이며 상대를 0.5초 → 1.5초 앞으로 벌린 뒤(멈춘 유령이 내 차 앞에 남게) 프레임을 끊는다 → 1초 넘으면 흐린 유령 + '연결 확인 중'.
         repeat(10) {
@@ -267,7 +278,7 @@ class HillDuelEvidenceDeviceTest {
         }
         assertTrue(hasText(HillDuelNoticeText.won))
         assertFalse("결과 카드 밑에 탭 막대가 보인다", exists(ShellTabTags.BAR))
-        shot("result")
+        assertDarkBars("결과", shot("result"))
     }
 
     /**
@@ -281,6 +292,7 @@ class HillDuelEvidenceDeviceTest {
         app = first
         val current = mutableStateOf(first)
         compose.setContent {
+            hostView = LocalView.current
             val a = current.value
             key(a) {
                 AingTheme(dark = false) {
@@ -370,7 +382,7 @@ class HillDuelEvidenceDeviceTest {
             assertTrue("다시 켠 판이 달리지 않는다", revived.gasHeld && requireNotNull(revived.game).score > engineAtRevive)
         }
         assertFalse("다시 켠 판에 탭 막대가 보인다", exists(ShellTabTags.BAR))
-        shot("resume")
+        assertDarkBars("다시 켠 판", shot("resume"))
         compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
     }
 
@@ -422,13 +434,46 @@ class HillDuelEvidenceDeviceTest {
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun hasText(text: String) = compose.onAllNodesWithText(text, substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** 기기 안 사진을 남기고, 호스트 screencap 용 표식을 찍은 뒤 잠시 멈춘다(그동안 시험 시계를 안 민다 — 화면이 그대로다). */
-    private fun shot(name: String) {
+    /** 기기 안 사진을 남기고, 호스트 screencap 용 표식을 찍은 뒤 잠시 멈춘다(그동안 시험 시계를 안 민다 — 화면이 그대로다). 픽셀을 읽을 수 있는 사본을 돌려준다. */
+    private fun shot(name: String): Bitmap {
         val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot()) { "화면을 찍지 못했다" }
         val dir = File(instrumentation.targetContext.getExternalFilesDir(null), "evidence").apply { mkdirs() }
         File(dir, "hillduel-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         Log.i(TAG, "SHOT $name")
         SystemClock.sleep(HOLD_MS)
+        return bitmap.copy(Bitmap.Config.ARGB_8888, false)
+    }
+
+    /**
+     * 화면 사진의 상태 바 자리 · 내비 막대 자리 평균 밝기(0~1). 위는 가로 가운데 40%(왼쪽 시계 · 오른쪽 아이콘 밖), 아래는 양 끝 25%씩(가운데 손잡이 밖).
+     * 막대 높이는 창의 시스템 막대 inset(픽셀 — 사진과 같은 자)으로 잰다.
+     */
+    private fun barBands(bitmap: Bitmap): Pair<Double, Double> {
+        val bars = onMain { requireNotNull(ViewCompat.getRootWindowInsets(requireNotNull(hostView))).getInsets(WindowInsetsCompat.Type.systemBars()) }
+        assertTrue("상태 바 · 내비 막대 높이를 못 읽었다 — $bars", bars.top > 0 && bars.bottom > 0)
+        val w = bitmap.width
+        val h = bitmap.height
+        fun mean(xs: List<Int>, ys: List<Int>): Double {
+            var sum = 0.0
+            for (y in ys) for (x in xs) {
+                val c = bitmap.getPixel(x, y)
+                sum += (0.2126 * ((c shr 16) and 0xFF) + 0.7152 * ((c shr 8) and 0xFF) + 0.0722 * (c and 0xFF)) / 255.0
+            }
+            return sum / (xs.size * ys.size)
+        }
+        val topYs = listOf(bars.top / 4, bars.top / 2, bars.top * 3 / 4)
+        val bottomYs = listOf(h - bars.bottom * 3 / 4, h - bars.bottom / 2, h - bars.bottom / 4)
+        val top = mean((w * 3 / 10 until w * 7 / 10 step 3).toList(), topYs)
+        val bottom = mean((w / 20 until w * 3 / 10 step 3).toList() + (w * 7 / 10 until w * 19 / 20 step 3).toList(), bottomYs)
+        Log.i(TAG, "bars top=${bars.top}px bottom=${bars.bottom}px luma top=$top bottom=$bottom")
+        return top to bottom
+    }
+
+    /** 판 화면이면 상태 바 · 내비 막대 자리도 판 창처럼 어둡다(밝은 모드에서 밝은 띠가 남던 것 — 12-07 결정). */
+    private fun assertDarkBars(scene: String, bitmap: Bitmap) {
+        val (top, bottom) = barBands(bitmap)
+        assertTrue("$scene: 상태 바 자리가 밝은 띠다 — 밝기 $top", top < 0.3)
+        assertTrue("$scene: 내비 막대 자리가 밝은 띠다 — 밝기 $bottom", bottom < 0.3)
     }
 
     private companion object {

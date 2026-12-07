@@ -79,7 +79,7 @@ class HillDuelScreenDesktopTest {
 
     private fun state(
         nowMs: Double, startMs: Double?, status: String = "active", result: String? = null, winner: String? = null, reason: String? = null,
-        finalMe: Int? = null, finalOp: Int? = null,
+        finalMe: Int? = null, finalOp: Int? = null, meDist: Int? = null,
     ): HillDuelStatePayload {
         fun q(v: String?) = v?.let { "\"$it\"" } ?: "null"
         val final = if (finalMe != null) """{"me_m":$finalMe,"opponent_m":${finalOp ?: 0}}""" else "null"
@@ -87,7 +87,7 @@ class HillDuelScreenDesktopTest {
             HillDuelStatePayload.serializer(),
             """{"match_id":"$MATCH","status":"$status","stake":3,"seed":$SEED,"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,""" +
                 """"server_now_ms":${nowMs.toLong()},"start_at_ms":${startMs?.toLong()},"report_ms":1000,"checkpoint_ms":3000,"frame_ms":200,""" +
-                """"me":{"id":"$ME","display_name":"나","ready":true,"seq":1,"dist_m":${finalMe ?: 0}},""" +
+                """"me":{"id":"$ME","display_name":"나","ready":true,"seq":1,"dist_m":${meDist ?: finalMe ?: 0}},""" +
                 """"opponent":{"id":"$PEER","display_name":"비","character":"fox","ready":true,"seq":1,"dist_m":${finalOp ?: 0}},""" +
                 """"result":${q(result)},"winner":${q(winner)},"end_reason":${q(reason)},"final":$final,"my_device":"this","frames":null,"ruby_balance":23}""",
         )
@@ -333,6 +333,69 @@ class HillDuelScreenDesktopTest {
         val (matchHi, _) = titleLuma(HillDuelNoticeText.title)
         assertTrue(matchHi > 0.8, "판 창 제목이 어두운 바탕에 묻힌다 — 가장 밝은 점 $matchHi")
         h.rig.close()
+    }
+
+    // MARK: 큰 거리 숫자 — 서버 거리(12-07 결정)
+
+    /** 판 그림 사진에서 오른쪽 위(큰 거리 숫자 자리 — 너비 오른쪽 45% · 높이 위 15%) 안 · 밖 차이. */
+    private fun ImageBitmap.hudDiff(other: ImageBitmap): Pair<Double, Double> {
+        val a = toPixelMap()
+        val b = other.toPixelMap()
+        assertEquals(a.width, b.width)
+        assertEquals(a.height, b.height)
+        var inside = 0.0
+        var outside = 0.0
+        for (y in 0 until a.height) for (x in 0 until a.width) {
+            val p = a[x, y]
+            val q = b[x, y]
+            val d = (abs(p.red - q.red) + abs(p.green - q.green) + abs(p.blue - q.blue)).toDouble()
+            if (x >= a.width * 0.55 && y <= a.height * 0.15) inside += d else outside += d
+        }
+        return inside to outside
+    }
+
+    /**
+     * 없으면: 판 중 앱을 다시 켜면 새 엔진은 출발선부터라 판 그림의 큰 숫자가 엔진 거리(16 m)로 찍히고 진행 막대는 서버 거리(38 m)다
+     * (12-07 에뮬레이터 resume 장면). 결정: 큰 숫자도 서버 거리(더 큰 쪽). 같은 판 · 같은 엔진 · 서버 거리만 다른 두 판을 그려
+     * 큰 숫자 자리만 달라야 한다(엔진 거리를 그리면 두 그림이 똑같다). 결과 화면도 같다 — 큰 숫자 = 결과 카드의 서버 최종.
+     */
+    @Test
+    fun bigDistanceNumberIsTheServerDistanceAfterARestartAndOnTheResult() = runDesktopComposeUiTest(400, 1100) {
+        val fresh = hill()
+        val revived = hill()
+        fresh.store.applyState(state(fresh.wallMs, startMs = fresh.wallMs - 2_000))
+        revived.store.applyState(state(revived.wallMs, startMs = revived.wallMs - 2_000, meDist = 38))
+        var shown by mutableStateOf(fresh)
+        var now by mutableStateOf(fresh.up)
+        setContent { BoardTestTheme(dark = true) { GamesHillDuelMatchView(shown.store, 60, MiniGameArt.empty, Modifier.fillMaxSize(), fixedNow = now) } }
+        fun shot(h: Hill, at: Double): ImageBitmap {
+            repeat(3) { h.store.catchUpEngine(at) }
+            h.up = at
+            shown = h
+            now = at
+            waitForIdle()
+            return onNodeWithTag(HillDuelTags.CANVAS).captureToImage()
+        }
+        val t = fresh.up + 0.5
+        val base = shot(fresh, t)
+        val resumed = shot(revived, t)
+        val engine = assertNotNull(revived.store.game).score
+        assertTrue(engine < 38, "기준선: 다시 켠 엔진($engine m)이 서버 거리(38 m)보다 짧지 않다 — 이 장면이 결함을 재지 못한다")
+        assertEquals(engine, assertNotNull(fresh.store.game).score, "두 판의 엔진이 같은 자리가 아니다")
+        val (inside, outside) = resumed.hudDiff(base)
+        assertTrue(inside > 0, "다시 켠 판의 큰 숫자가 엔진 거리다 — 서버 거리(38 m)가 아니다")
+        assertEquals(0.0, outside, "큰 숫자 자리 밖이 달라졌다 — 이 비교가 숫자만 재지 않는다")
+
+        // 결과(서버 최종): 엔진이 없는 끝난 판(다시 켠 앱이 끝난 판을 받는다) — 큰 숫자가 결과 카드와 같은 서버 최종이어야 한다.
+        val lost = hill()
+        val won = hill()
+        lost.store.applyState(state(lost.wallMs, startMs = lost.wallMs - 90_000, status = "finished", result = "opponent_win", winner = PEER, reason = "goal", finalMe = 0, finalOp = 1_000))
+        won.store.applyState(state(won.wallMs, startMs = won.wallMs - 90_000, status = "finished", result = "opponent_win", winner = PEER, reason = "goal", finalMe = 712, finalOp = 1_000))
+        val zero = shot(lost, lost.up)
+        val final = shot(won, won.up)
+        val (resultInside, _) = final.hudDiff(zero)
+        assertTrue(resultInside > 0, "결과 화면의 큰 숫자가 서버 최종(712 m)이 아니다")
+        for (h in listOf(fresh, revived, lost, won)) h.rig.close()
     }
 
     // MARK: 결과

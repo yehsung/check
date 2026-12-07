@@ -823,7 +823,11 @@ object HillDrawing {
         HillGame.Phase.Ready, HillGame.Phase.Result -> false
     }
 
-    fun drawHUD(scope: DrawScope, palette: HillPalette, game: HillGame, reduceMotion: Boolean, text: HillTextKit) = with(scope) {
+    /**
+     * 위 화면(커피 막대 · 거리 · 단계 칩 · 다음 커피). [meters] = 오른쪽 위 큰 거리 숫자 — 혼자 판은 엔진 거리,
+     * 1:1 판은 서버 거리와 엔진 거리 중 큰 쪽(HillDuelDrawing — 다시 켠 앱의 엔진은 출발선부터라 서버 거리보다 짧다).
+     */
+    fun drawHUD(scope: DrawScope, palette: HillPalette, game: HillGame, reduceMotion: Boolean, text: HillTextKit, meters: Int = game.score) = with(scope) {
         // 커피 막대 판(118×24).
         drawRoundRect(plate.color(0.72f), Offset(10f, 10f), Size(118f, 24f), CornerRadius(12f))
         drawRoundRect(Color.White.copy(alpha = 0.12f), Offset(10f, 10f), Size(118f, 24f), CornerRadius(12f), style = Stroke(1f))
@@ -842,7 +846,7 @@ object HillDrawing {
         }
         // 거리(오른쪽 위) — 숫자 25 · 'm' 14, 굵게. 어두운 그림자 한 겹이 밝은 하늘 · 구름 위에서도 글자를 세운다.
         val distance = buildAnnotatedString {
-            withStyle(SpanStyle(fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)) { append(MiniGameKind.groupedThousands(game.score.toLong())) }
+            withStyle(SpanStyle(fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)) { append(MiniGameKind.groupedThousands(meters.toLong())) }
             withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)) { append(" m") }
         }
         drawLabel(text.layout(distance, Color(0.02f, 0.03f, 0.05f, 0.45f)), Offset(282f, 26.2f), Anchor.Trailing)

@@ -595,7 +595,8 @@ private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: Mini
     ) {
         // 그림만 설명 한 줄로 덮는다 — 위에 뜨는 3-2-1 · 쉬는 중 · '연결 확인 중' 글은 화면 읽기가 읽어야 한다(겹 전체를 덮으면 사라진다).
         Canvas(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = HillDuelNoticeText.controlsLine }) {
-            HillDuelDrawing.draw(this, game, shot.goal, pose, name, shot.ghostStale, mascot, text)
+            // 큰 거리 숫자 = 진행 막대 · 결과 카드와 같은 내 거리(서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종 — 12-07 결정).
+            HillDuelDrawing.draw(this, game, shot.goal, pose, name, shot.ghostStale, mascot, text, shownDistance = shot.myDistance)
         }
         // 맥 343×354 판에서 3-2-1 을 64 올렸다(출발선의 차 얼굴을 덮지 않게) — 같은 비율.
         val lift = maxHeight * (64f / 354f)

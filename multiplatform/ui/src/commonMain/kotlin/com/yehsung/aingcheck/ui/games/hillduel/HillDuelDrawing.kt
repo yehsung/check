@@ -5,6 +5,8 @@
 // 유령(계약 §7 · 규칙 9): `#FFC978` · 불투명도 0.38, 1초 넘게 프레임이 안 오면 0.2 로 흐리게(글자 '연결 확인 중' 은 화면 겹이 띄운다).
 // 바퀴는 서스펜션 없이 출발 자세의 고정 자리. 이름표는 차 위 1.85 m · 판 가장자리에서도 판 안에 온전히(맥 12-06 렌더 05).
 // 반복 애니메이션 · 흐림 · 레이어 효과 없음(혼자 판 머리말과 같은 규약) — 흐리게는 불투명도로만.
+// 큰 거리 숫자(12-07 결정): 진행 막대 · 결과 카드와 같은 '내 거리'(스냅숏 myDistance = 서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종)를 쓴다 —
+// 판 중 앱을 다시 켜면 새 엔진은 출발선부터라 엔진 거리(16 m)가 막대(38 m)보다 작게 찍혔다(12-07 에뮬레이터 resume 장면).
 package com.yehsung.aingcheck.ui.games.hillduel
 
 import androidx.compose.ui.geometry.CornerRadius
@@ -79,6 +81,7 @@ object HillDuelDrawing {
         ghostStale: Boolean,
         mascot: ImageBitmap?,
         text: HillTextKit,
+        shownDistance: Int = game.score,
     ) = with(scope) {
         val palette = HillPalette.forDistance(game.score.toDouble())
         drawRect(palette.skyTop.color)
@@ -95,7 +98,7 @@ object HillDuelDrawing {
             drawFinish(this, frame, game, goal)
             if (ghost != null) drawGhost(this, frame, ghost, ghostName, ghostStale, mascot, text)
             HillDrawing.drawCar(this, frame, game, mascot)
-            HillDrawing.drawHUD(this, palette, game, true, text)
+            HillDrawing.drawHUD(this, palette, game, true, text, meters = shownDistance)
         }
     }
 

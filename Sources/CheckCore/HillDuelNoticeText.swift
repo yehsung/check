@@ -10,7 +10,6 @@ package nonisolated enum HillDuelNoticeText {
     package static let tagline = "같은 길 동시 출발 · 1,000 m에 먼저 닿으면 이겨요"
     package static let sidebarHelp = "같은 길을 동시에 달리는 1:1 언덕 드라이브 창을 열어요"
     package static let someone = "사용자"
-    package static let oneOnOne = "1:1"
 
     // 로비
     package static let peopleHeading = "신청할 사람"
@@ -37,14 +36,14 @@ package nonisolated enum HillDuelNoticeText {
     package static func expiresIn(_ seconds: Int) -> String { "\(max(0, seconds))초 남음" }
     /// 받은 신청 카드(로비 · 폰 결과 화면 다시 하기 자리)의 제목 — '구름빵님의 신청'. 세 기기 같은 글(12-07 결정 H1 · 아이폰 글이 기준).
     package static func incomingTitle(_ name: String?) -> String { "\(displayName(name))님의 신청" }
-    /// 받은 신청 카드의 판돈 줄 — '판돈 5루비 · 이기면 +5'. 판돈 없는 신청(0)은 판돈 줄이 없다(nil — 12-07 결정 H1).
-    package static func incomingStake(_ stake: Int) -> String? { stake > 0 ? "판돈 \(stake)루비 · 이기면 +\(stake)" : nil }
-    /// 받은 신청 카드 둘째 줄 — 판돈 줄 + ' · 42초 남음'(만료 시각 · 서버 지금은 서버 ms). 판돈 없는 신청은 남은 초만,
-    /// 만료 시각도 모르면 nil(둘째 줄 없음).
-    package static func incomingDetail(stake: Int, expiresAtMs: Double?, serverNowMs: Double) -> String? {
-        let left = expiresAtMs.map { expiresIn(Int((($0 - serverNowMs) / 1000).rounded(.up))) }
-        let parts = [incomingStake(stake), left].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    /// 판돈 한 줄 — '판돈 5루비 · 이기면 +5', 판돈 없는 신청은 '판돈 없이'(다른 대결 게임과 같은 낱말). 받은 신청 카드 · 보낸 신청 줄 ·
+    /// 창 밖 신청 글이 모두 이 한 줄이다(세 기기 같은 글 — 아이폰 글이 기준, 12-07 결정 H5 · H6 · H7).
+    package static func stakeLine(_ stake: Int) -> String { stake > 0 ? "판돈 \(stake)루비 · 이기면 +\(stake)" : noStake }
+    /// 신청 카드 · 줄의 둘째 줄 — 판돈 한 줄 + ' · 42초 남음'(만료 시각 · 서버 지금은 서버 ms). 받은 신청 카드 · 보낸 신청 줄이 같이 쓴다
+    /// (판돈 없는 신청은 '판돈 없이 · 42초 남음' — 12-07 결정 H5). 만료 시각을 모르면 판돈 한 줄만.
+    package static func inviteDetail(stake: Int, expiresAtMs: Double?, serverNowMs: Double) -> String {
+        guard let expiresAtMs else { return stakeLine(stake) }
+        return stakeLine(stake) + " · " + expiresIn(Int(((expiresAtMs - serverNowMs) / 1000).rounded(.up)))
     }
     package static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
 
@@ -151,10 +150,15 @@ package nonisolated enum HillDuelNoticeText {
     }
     package static func rubyDelta(_ delta: Int) -> String { delta > 0 ? "+\(delta)루비" : (delta < 0 ? "\(delta)루비" : "") }
 
-    // 창 밖(메뉴바 점 · 배너 · 말풍선)
-    package static var dotReason: String { "\(gameName) 1:1 신청" }
-    package static func bannerTitle(name: String?) -> String { "\(displayName(name))님이 언덕 드라이브 1:1을 신청했어요" }
-    package static func bannerSubtitle(stake: Int) -> String { "\(oneOnOne) · \(stake == 0 ? noStake : "판돈 \(stake)루비")" }
+    // 창 밖(맥 팝오버 배너 · 메뉴바 점 · 말풍선 · 폰 게임 탭 칩 · 알림) — 게임 화면 밖이라 **게임 이름이 든** 글(12-07 결정 H6).
+    // 아이폰 받은 신청 카드 글이 기준이다: 제목 '구름빵님의 신청'에 게임 이름(`title` — 아이폰 게임 탭 카드 이름과 같다)을 넣고,
+    // 둘째 줄은 판돈 한 줄(`stakeLine`). 남은 초는 넣지 않는다 — 창 밖 글은 1초마다 다시 쓰지 않는다(알림 · 말풍선은 한 번 쓴 글).
+    /// 메뉴바 점 보이스오버 사유 · 말풍선 마지막 접기 — '1:1 언덕 드라이브 신청'(길건너 · 알까기 점 사유와 같은 꼴).
+    package static var dotReason: String { "\(title) 신청" }
+    /// 창 밖 받은 신청 제목 — '구름빵님의 1:1 언덕 드라이브 신청'.
+    package static func inviteTitle(name: String?) -> String { "\(displayName(name))님의 \(title) 신청" }
+    /// 창 밖 받은 신청 둘째 줄 — '판돈 5루비 · 이기면 +5' · 판돈 없으면 '판돈 없이'.
+    package static func inviteSubtitle(stake: Int) -> String { stakeLine(stake) }
     package static func displayName(_ name: String?) -> String {
         let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? someone : trimmed

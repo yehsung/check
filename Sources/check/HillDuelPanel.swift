@@ -146,14 +146,9 @@ struct HillDuelLobbyView: View {
                 if let out = store.outgoing {
                     card {
                         Text(HillDuelNoticeText.outgoingHeading).font(.headline)
-                        HStack(spacing: 8) {
-                            CheckAvatarView(name: HillDuelNoticeText.displayName(out.to?.displayName), userID: out.to?.id,
-                                            avatarURL: out.to?.avatarUrl.flatMap(URL.init(string:)), size: 24,
-                                            characterHint: out.to?.character)
-                            Text(HillDuelNoticeText.waitingFor(HillDuelNoticeText.displayName(out.to?.displayName))).lineLimit(1)
-                            Text(HillDuelNoticeText.stake(out.stake)).font(.caption).foregroundStyle(HillDuelPalette.secondary)
-                            Spacer()
-                            Button(HillDuelNoticeText.cancel) { Task { await store.cancelChallenge() } }.disabled(store.isWorking)
+                        // 보낸 신청도 60초를 산다 — 받은 신청 카드처럼 남은 초를 1초마다 다시 쓴다(폰 보낸 신청 줄과 같은 박자 · 같은 글).
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            HillDuelOutgoingRow(store: store, row: out, serverNowMs: store.estimatedServerNowMs)
                         }
                     }
                 }
@@ -227,8 +222,8 @@ struct HillDuelLobbyView: View {
     }
 }
 
-/// 받은 신청 한 장 — 사진 · '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없는 신청은 남은 초만) · [거절] [수락].
-/// 글은 코어 한 곳(`HillDuelNoticeText.incomingTitle` · `incomingDetail`)이라 아이폰 카드와 같다(12-07 결정 H1). 글 두 줄이 단추 둘과
+/// 받은 신청 한 장 — 사진 · '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없는 신청은 '판돈 없이 · 42초 남음') · [거절] [수락].
+/// 글은 코어 한 곳(`HillDuelNoticeText.incomingTitle` · `inviteDetail`)이라 아이폰 카드와 같다(12-07 결정 H1 · H5). 글 두 줄이 단추 둘과
 /// 한 줄에 서기엔 로비 오른쪽 열(302pt)이 좁아 단추는 아래 줄에 선다(폰 카드와 같은 차례).
 struct HillDuelIncomingCard: View {
     @Bindable var store: HillDuelStore
@@ -236,7 +231,7 @@ struct HillDuelIncomingCard: View {
     let serverNowMs: Double
 
     var title: String { HillDuelNoticeText.incomingTitle(row.from?.displayName) }
-    var detail: String? { HillDuelNoticeText.incomingDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
+    var detail: String { HillDuelNoticeText.inviteDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -245,9 +240,7 @@ struct HillDuelIncomingCard: View {
                                 avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)), size: 30, characterHint: row.from?.character)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).fontWeight(.semibold).lineLimit(1)
-                    if let detail {
-                        Text(detail).font(.caption.monospacedDigit()).foregroundStyle(HillDuelPalette.secondary).lineLimit(1)
-                    }
+                    Text(detail).font(.caption.monospacedDigit()).foregroundStyle(HillDuelPalette.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -263,6 +256,31 @@ struct HillDuelIncomingCard: View {
                     Text(HillDuelNoticeText.outdated).font(.caption).foregroundStyle(HillDuelPalette.ghost.color)
                 }
             }
+        }
+    }
+}
+
+/// 보낸 신청 한 줄 — 사진 · '구름빵님의 대답을 기다려요' / '판돈 3루비 · 이기면 +3 · 51초 남음'(판돈 없으면 '판돈 없이 · 51초 남음') · [취소].
+/// 둘째 줄은 받은 신청 카드와 같은 코어 한 줄(`HillDuelNoticeText.inviteDetail`)이라 아이폰 · 안드로이드 보낸 신청 줄과 같은 글(12-07 결정 H7 —
+/// 옛 맥 줄은 '3루비' 하나였다). 글 두 줄 옆에 [취소] — 폰 줄과 같은 차례.
+struct HillDuelOutgoingRow: View {
+    @Bindable var store: HillDuelStore
+    let row: HillDuelInviteRow
+    let serverNowMs: Double
+
+    var title: String { HillDuelNoticeText.waitingFor(HillDuelNoticeText.displayName(row.to?.displayName)) }
+    var detail: String { HillDuelNoticeText.inviteDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            CheckAvatarView(name: HillDuelNoticeText.displayName(row.to?.displayName), userID: row.to?.id,
+                            avatarURL: row.to?.avatarUrl.flatMap(URL.init(string:)), size: 30, characterHint: row.to?.character)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).fontWeight(.semibold).lineLimit(1)
+                Text(detail).font(.caption.monospacedDigit()).foregroundStyle(HillDuelPalette.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Button(HillDuelNoticeText.cancel) { Task { await store.cancelChallenge() } }.disabled(store.isWorking)
         }
     }
 }
@@ -553,7 +571,9 @@ struct HillDuelSideColumn: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            if shot.screen != .finished {
+            // 다른 기기가 두는 판을 지켜보는 창에는 [기권]이 없다(12-07 결정 H8 · 아이폰 판 화면과 같다 — 이 기기는 쓰기 0 이고
+            // 서버도 `other_device` 로 거절한다. 누를 수 없는 단추를 세우지 않는다).
+            if shot.screen != .finished, match?.otherDevice != true {
                 Button { Task { await store.resign() } } label: {
                     Text(HillDuelNoticeText.resign).font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(HillDuelPalette.warning)

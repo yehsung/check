@@ -673,7 +673,7 @@ struct V04xxHillDuelRenderTests {
     // MARK: 12-07 결정 H1 · H2 · H4
 
     /// 받은 신청 카드(12-07 결정 H1 — 아이폰 글이 기준): 제목 '…님의 신청' 줄 아래에 '판돈 5루비 · 이기면 +5 · 42초 남음' 줄이 선다.
-    /// 판돈 없는 신청은 판돈 줄 없이 남은 초만. 옛 맥 줄은 이름 · '3루비' · 단추가 한 줄이었다.
+    /// 판돈 없는 신청은 '판돈 없이 · 42초 남음'(H5). 옛 맥 줄은 이름 · '3루비' · 단추가 한 줄이었다.
     /// ★ 기준선 둘(같은 카드에서 값 하나씩): 이름만 바꾸면 제목 줄만, 판돈만 0 으로 바꾸면 둘째 줄만 갈린다 — 둘째 줄이 제목 **아래**에 있다.
     @Test
     func incomingCardTitleAboveStakeLine() throws {
@@ -689,7 +689,7 @@ struct V04xxHillDuelRenderTests {
         let free = HillDuelIncomingCard(store: store, row: row(name: "구름빵", stake: 0), serverNowMs: nowMs)
         let renamed = HillDuelIncomingCard(store: store, row: row(name: "솜사탕", stake: 5), serverNowMs: nowMs)
         #expect(paid.title == "구름빵님의 신청" && paid.detail == "판돈 5루비 · 이기면 +5 · 42초 남음")
-        #expect(free.title == "구름빵님의 신청" && free.detail == "42초 남음", "판돈 없는 신청에 판돈 줄이 섰다 — \(free.detail ?? "nil")")
+        #expect(free.title == "구름빵님의 신청" && free.detail == "판돈 없이 · 42초 남음", "판돈 없는 신청의 둘째 줄(H5) — \(free.detail)")
         func card(_ view: HillDuelIncomingCard) throws -> NSBitmapImageRep {
             try hrBitmap(view.frame(width: 276).padding(13).background(HillDuelPalette.window), "incoming-card")
         }
@@ -772,5 +772,104 @@ struct V04xxHillDuelRenderTests {
         #expect(pill.count > 200 && pill.allSatisfy { $0.y > size.height / 2 },
                 "★ 기준선: '3분 뒤 다시 켬'만 끈 장(커피 글)과 알약 자리가 안 갈렸다(\(pill.count))")
         store.reset()
+    }
+
+    // MARK: 12-07 결정 H6 · H7 · H8
+
+    /// 창 밖 받은 신청 글(12-07 결정 H6 — 아이폰 받은 신청 카드 글에 게임 이름): 팝오버 배너 두 줄이 '구름빵님의 1:1 언덕 드라이브 신청' /
+    /// '판돈 5루비 · 이기면 +5'(판돈 없으면 '판돈 없이'), 메뉴바 점 사유 '1:1 언덕 드라이브 신청', 말풍선은 배너 첫 줄과 같은 글
+    /// (긴 이름이면 점 사유 글). 옛 맥 배너는 '…님이 언덕 드라이브 1:1을 신청했어요' / '1:1 · 판돈 5루비'였다.
+    /// ★ 기준선: 판돈만 0 으로 바꾼 배너는 둘째 줄 자리에서만 갈린다(첫 줄 · 단추 줄은 같다) — 그림이 글을 실제로 그린다.
+    @Test
+    func outsideInviteText() throws {
+        func row(name: String?, stake: Int) -> HillDuelInviteRow {
+            HillDuelInviteRow(matchId: "bbbbbbbb-0000-4000-8000-0000000000bb",
+                              from: HillDuelPeerRow(id: hdwPeer, displayName: name, character: "fox"),
+                              stake: stake, expiresAtMs: 1_800_000_041_200, terrainVersion: 1, physicsVersion: 1)
+        }
+        let paid = HillDuelInviteBanner(room: row(name: "구름빵", stake: 5), onJoin: {}, onDecline: {}, onOpen: {})
+        let free = HillDuelInviteBanner(room: row(name: "구름빵", stake: 0), onJoin: {}, onDecline: {}, onOpen: {})
+        #expect(paid.title == "구름빵님의 1:1 언덕 드라이브 신청" && paid.subtitle == "판돈 5루비 · 이기면 +5",
+                "배너 글: \(paid.title) / \(paid.subtitle)")
+        #expect(free.title == "구름빵님의 1:1 언덕 드라이브 신청" && free.subtitle == "판돈 없이", "판돈 없는 배너 둘째 줄: \(free.subtitle)")
+        #expect(HillDuelInviteBanner(room: row(name: " ", stake: 3), onJoin: {}, onDecline: {}).title == "사용자님의 1:1 언덕 드라이브 신청")
+        #expect(HillDuelNoticeText.dotReason == "1:1 언덕 드라이브 신청" && HillDuelInviteText.dotReason == HillDuelNoticeText.dotReason)
+        #expect(HillDuelInviteText.bubbleText(name: "구름빵") == paid.title, "말풍선이 배너 첫 줄과 다르다")
+        #expect(HillDuelInviteText.bubbleText(name: String(repeating: "가", count: 40)).hasSuffix(HillDuelNoticeText.dotReason))
+        func banner(_ view: HillDuelInviteBanner) throws -> NSBitmapImageRep {
+            try hrBitmap(view.frame(width: CheckMenuView.contentColumnWidth).padding(8).background(Color(red: 0.11, green: 0.12, blue: 0.15)),
+                         "banner")
+        }
+        let paidImage = try banner(paid), freeImage = try banner(free)
+        hrSave(paidImage, "18-invite-banner")
+        hrSave(freeImage, "18-invite-banner-free")
+        let height = Double(freeImage.pixelsHigh) / 2 - 16
+        #expect(height <= Double(CheckMenuView.hillDuelInviteBannerHeight) + 1, "판돈 없는 배너가 \(height)pt — 높이 예산을 넘는다")
+        let diff = hrDiff(try HRImage(paidImage), try HRImage(freeImage))
+        let top = diff.map(\.y).min() ?? 0, bottom = diff.map(\.y).max() ?? 0
+        #expect(diff.count > 40 && bottom - top < 16, "★ 기준선: 판돈만 바꾼 배너가 둘째 줄 한 줄에서만 갈려야 한다(\(diff.count) · y \(top)~\(bottom))")
+    }
+
+    /// 보낸 신청 줄(12-07 결정 H7 — 아이폰 꼴): 제목 '받는사람님의 대답을 기다려요' 아래에 '판돈 5루비 · 이기면 +5 · 51초 남음'
+    /// (판돈 없으면 '판돈 없이 · 51초 남음'). 옛 맥 줄은 이름 · '5루비' · [취소]가 한 줄이었다.
+    /// ★ 기준선 둘(같은 줄에서 값 하나씩): 이름만 바꾸면 제목 줄만, 판돈만 0 으로 바꾸면 둘째 줄만 갈린다 — 둘째 줄이 제목 **아래**에 있다.
+    @Test
+    func outgoingRowStakeLine() throws {
+        let clock = HDSClock()
+        let store = hrMake("outgoing-row", clock: clock)
+        let nowMs = clock.wallMs
+        func row(name: String, stake: Int) -> HillDuelInviteRow {
+            HillDuelInviteRow(matchId: "cccccccc-0000-4000-8000-0000000000cc",
+                              to: HillDuelPeerRow(id: hdwPeer, displayName: name, character: "aing"),
+                              stake: stake, expiresAtMs: nowMs + 50_200, terrainVersion: 1, physicsVersion: 1)
+        }
+        let paid = HillDuelOutgoingRow(store: store, row: row(name: "받는사람", stake: 5), serverNowMs: nowMs)
+        let free = HillDuelOutgoingRow(store: store, row: row(name: "받는사람", stake: 0), serverNowMs: nowMs)
+        let renamed = HillDuelOutgoingRow(store: store, row: row(name: "솜사탕", stake: 5), serverNowMs: nowMs)
+        #expect(paid.title == "받는사람님의 대답을 기다려요" && paid.detail == "판돈 5루비 · 이기면 +5 · 51초 남음", "보낸 신청 줄: \(paid.detail)")
+        #expect(free.detail == "판돈 없이 · 51초 남음", "판돈 없는 보낸 신청 줄: \(free.detail)")
+        func line(_ view: HillDuelOutgoingRow) throws -> NSBitmapImageRep {
+            try hrBitmap(view.frame(width: 276).padding(13).background(HillDuelPalette.window), "outgoing-row")
+        }
+        let a = try HRImage(try line(paid))
+        let textColumn = { (d: (x: Double, y: Double, a: (r: Int, g: Int, b: Int), b: (r: Int, g: Int, b: Int))) in d.x >= 48 && d.x < 220 }
+        let titleDiff = hrDiff(a, try HRImage(try line(renamed))).filter(textColumn)
+        let stakeDiff = hrDiff(a, try HRImage(try line(free))).filter(textColumn)
+        #expect(titleDiff.count > 60 && stakeDiff.count > 60, "★ 기준선: 이름 · 판돈만 바꿨는데 줄이 안 갈렸다(\(titleDiff.count) · \(stakeDiff.count))")
+        let titleBottom = titleDiff.map(\.y).max() ?? 0, stakeTop = stakeDiff.map(\.y).min() ?? 0
+        #expect(stakeTop > titleBottom, "판돈 줄이 제목 줄 아래에 따로 서지 않는다(제목 바닥 \(titleBottom) · 판돈 줄 꼭대기 \(stakeTop))")
+        // 로비 그림(보낸 신청 카드가 선 로비) — 사람 눈 확인용.
+        store.doorOpen = true
+        store.lobby = try hdwDecode(HillDuelLobbyResponse.self, hdwLobbyJSON(
+            nowMs: nowMs, outgoing: (id: "cccccccc-0000-4000-8000-0000000000cc", to: hdwPeer, expires: nowMs + 50_200)))
+        #expect(store.outgoing != nil)
+        hrSave(try hrBitmap(HillDuelPanel(store: store, clipsListInsteadOfScroll: true), "lobby-outgoing"), "19-outgoing-lobby")
+        store.reset()
+    }
+
+    /// 다른 기기가 두는 판을 지켜보는 창(12-07 결정 H8 · 아이폰처럼): 오른쪽 열 맨 아래 [기권]이 없다. 붉은 글자 · 테두리를 열 아래 45pt 에서 센다.
+    /// ★ 기준선: 같은 판을 이 기기가 두면 같은 자리에 [기권]이 붉게 선다.
+    @Test
+    func otherDeviceHasNoResign() throws {
+        let clock = HDSClock()
+        func column(device: String) throws -> HRImage {
+            let store = hrMake("resign-\(device)", clock: clock)
+            defer { store.reset() }
+            store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+                nowMs: clock.wallMs, startMs: clock.wallMs - 30_000, stake: 5, meSeq: 9, meDist: 200, opDist: 180, myDevice: device,
+                frames: false)))
+            #expect(store.match?.otherDevice == (device == "other"))
+            let shot = store.snapshot(at: clock.up)
+            #expect(!shot.waitingForResult && shot.screen != .finished)
+            return try HRImage(try hrBitmap(HillDuelSideColumn(store: store, shot: shot)
+                .frame(width: HillDuelWindowLayout.sideWidth, height: HillDuelWindowLayout.canvasSize.height)
+                .background(HillDuelPalette.window), "side-\(device)"))
+        }
+        let other = try column(device: "other"), here = try column(device: "this")
+        let bottom = CGRect(x: 0, y: HillDuelWindowLayout.canvasSize.height - 45, width: HillDuelWindowLayout.sideWidth, height: 45)
+        let reddish = { (c: (r: Int, g: Int, b: Int)) in c.r > 150 && c.r - c.g > 60 && c.r - c.b > 60 }
+        let redOther = other.count(in: bottom, reddish), redHere = here.count(in: bottom, reddish)
+        #expect(redHere > 150, "★ 기준선: 이 기기 판에 [기권]이 안 그려졌다(\(redHere))")
+        #expect(redOther < 5, "다른 기기 판을 지켜보는 창에 [기권]이 섰다(\(redOther))")
     }
 }

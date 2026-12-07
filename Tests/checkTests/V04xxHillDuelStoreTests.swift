@@ -1195,21 +1195,22 @@ struct V04xxHillDuelStoreTests {
 
     // MARK: 12-07 결정 H1 ~ H4
 
-    /// 없으면(12-07 결정 H1 · H2): 받은 신청 카드 글이 기기마다 달랐다(맥 '시험사용자2 · 3루비' · 아이폰 '…님의 신청' · 안드로이드 배너 글) —
-    /// 아이폰 글이 기준. 판돈 없는 신청에 '판돈 없이' 줄이 섰다. 다른 기기 판 겹에 '곧 출발해요'가 붙어 이미 달리는 판에도 거짓말이었다.
-    /// ★ 기준선: 판돈 있는 신청은 판돈 줄이 있다 · 이 기기 판의 준비 기다림은 '곧 출발해요'가 있다.
-    @Test("글: 받은 신청 카드 '…님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음' · 판돈 0 은 판돈 줄 없음 · 다른 기기 겹은 제목만")
+    /// 없으면(12-07 결정 H1 · H2 · H5): 받은 신청 카드 글이 기기마다 달랐다(맥 '시험사용자2 · 3루비' · 아이폰 '…님의 신청' · 안드로이드 배너 글) —
+    /// 아이폰 글이 기준. 판돈 없는 신청의 둘째 줄은 다른 대결 게임과 같게 '판돈 없이 · 42초 남음'(H5 — 앞 물결의 '42초 남음'만을 바꿈).
+    /// 다른 기기 판 겹에 '곧 출발해요'가 붙어 이미 달리는 판에도 거짓말이었다.
+    /// ★ 기준선: 판돈 있는 신청은 '판돈 5루비 · 이기면 +5' 줄 · 이 기기 판의 준비 기다림은 '곧 출발해요'가 있다.
+    @Test("글: 받은 신청 카드 '…님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음' · 판돈 0 은 '판돈 없이 · 42초 남음' · 다른 기기 겹은 제목만")
     func incomingCardAndWaitingText() {
         #expect(HillDuelNoticeText.incomingTitle("구름빵") == "구름빵님의 신청")
         #expect(HillDuelNoticeText.incomingTitle("  ") == "사용자님의 신청", "이름이 비면 '사용자'")
-        #expect(HillDuelNoticeText.incomingStake(5) == "판돈 5루비 · 이기면 +5")
-        #expect(HillDuelNoticeText.incomingStake(0) == nil, "판돈 없는 신청에 판돈 줄이 섰다")
+        #expect(HillDuelNoticeText.stakeLine(5) == "판돈 5루비 · 이기면 +5")
+        #expect(HillDuelNoticeText.stakeLine(0) == "판돈 없이", "판돈 없는 신청의 판돈 줄")
         let now = 1_800_000_000_000.0
-        #expect(HillDuelNoticeText.incomingDetail(stake: 5, expiresAtMs: now + 41_200, serverNowMs: now) == "판돈 5루비 · 이기면 +5 · 42초 남음")
-        #expect(HillDuelNoticeText.incomingDetail(stake: 0, expiresAtMs: now + 41_200, serverNowMs: now) == "42초 남음",
-                "판돈 없는 신청은 남은 초만")
-        #expect(HillDuelNoticeText.incomingDetail(stake: 5, expiresAtMs: nil, serverNowMs: now) == "판돈 5루비 · 이기면 +5")
-        #expect(HillDuelNoticeText.incomingDetail(stake: 0, expiresAtMs: nil, serverNowMs: now) == nil, "둘 다 없으면 둘째 줄이 없다")
+        #expect(HillDuelNoticeText.inviteDetail(stake: 5, expiresAtMs: now + 41_200, serverNowMs: now) == "판돈 5루비 · 이기면 +5 · 42초 남음")
+        #expect(HillDuelNoticeText.inviteDetail(stake: 0, expiresAtMs: now + 41_200, serverNowMs: now) == "판돈 없이 · 42초 남음",
+                "판돈 없는 신청은 '판돈 없이 · 42초 남음'(H5)")
+        #expect(HillDuelNoticeText.inviteDetail(stake: 5, expiresAtMs: nil, serverNowMs: now) == "판돈 5루비 · 이기면 +5")
+        #expect(HillDuelNoticeText.inviteDetail(stake: 0, expiresAtMs: nil, serverNowMs: now) == "판돈 없이", "만료 시각을 모르면 판돈 줄만")
         #expect(HillDuelNoticeText.waitingTitle(otherDevice: true) == "다른 기기에서 이 판을 하고 있어요")
         #expect(HillDuelNoticeText.waitingSubtitle(otherDevice: true) == nil, "다른 기기 판 겹에 '곧 출발해요'가 붙었다")
         #expect(HillDuelNoticeText.waitingTitle(otherDevice: false) == "상대를 기다려요")

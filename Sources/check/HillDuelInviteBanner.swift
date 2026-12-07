@@ -20,17 +20,17 @@ enum HillDuelInviteText {
     static var acceptHelp: String { "신청을 받고 \(gameName) 창을 열어요" }
     static var openHelp: String { "대답하지 않고 \(gameName) 창에서 먼저 봐요" }
 
-    /// 배너 첫 줄: "OO님이 언덕 드라이브 1:1을 신청했어요".
-    static func bannerTitle(name: String?) -> String { HillDuelNoticeText.bannerTitle(name: name) }
+    /// 배너 첫 줄: '구름빵님의 1:1 언덕 드라이브 신청'(코어 `HillDuelNoticeText.inviteTitle` — 세 기기 창 밖 글, 12-07 결정 H6).
+    static func bannerTitle(name: String?) -> String { HillDuelNoticeText.inviteTitle(name: name) }
+    /// 배너 둘째 줄: '판돈 5루비 · 이기면 +5' · 판돈 없으면 '판돈 없이'(코어 `HillDuelNoticeText.inviteSubtitle`).
+    static func bannerSubtitle(stake: Int) -> String { HillDuelNoticeText.inviteSubtitle(stake: stake) }
 
-    /// 신청 말풍선(3단 줄임 — 마작 · 윷 · 줄다리기 말풍선과 같은 접기 규칙): 이름 있는 꼴 → 짧은 꼴 → 이름 없는 꼴.
+    /// 신청 말풍선(접기 — 마작 · 윷 · 줄다리기 말풍선과 같은 규칙): 이름 있는 꼴(배너 첫 줄과 같은 글) → 이름 없는 꼴(메뉴바 점 사유와 같은 글).
     static func bubbleText(name: String?) -> String {
         let shortName = OverlayMessageBubble.clippedName(HillDuelNoticeText.displayName(name))
-        let full = "\(shortName)님이 언덕 드라이브 1:1을 신청했어요"
+        let full = HillDuelNoticeText.inviteTitle(name: shortName)
         if OverlayMessageBubble.fitsCapsule(full) { return full }
-        let short = "\(shortName)님의 언덕 드라이브 신청"
-        if OverlayMessageBubble.fitsCapsule(short) { return short }
-        return "언덕 드라이브 1:1 신청"
+        return HillDuelNoticeText.dotReason
     }
 
     /// 판 시작 말풍선(창이 안 보이거나 가려졌을 때만 — 스토어 규칙 1).
@@ -50,6 +50,11 @@ struct HillDuelInviteBanner: View {
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
 
+    /// 두 줄 — '구름빵님의 1:1 언덕 드라이브 신청' / '판돈 5루비 · 이기면 +5'(판돈 없으면 '판돈 없이'). 아이폰 받은 신청 카드 글에 게임 이름을
+    /// 넣은 창 밖 글(12-07 결정 H6 — 안드로이드 게임 탭 칩 · 알림과 같은 코어 글).
+    var title: String { HillDuelInviteText.bannerTitle(name: room.from?.displayName) }
+    var subtitle: String { HillDuelInviteText.bannerSubtitle(stake: room.stake) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -57,12 +62,12 @@ struct HillDuelInviteBanner: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(CheckTheme.accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(HillDuelInviteText.bannerTitle(name: room.from?.displayName))
+                    Text(title)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(CheckTheme.primaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Text(HillDuelNoticeText.bannerSubtitle(stake: room.stake))
+                    Text(subtitle)
                         .font(.caption2)
                         .foregroundStyle(CheckTheme.secondaryText)
                         .lineLimit(1)

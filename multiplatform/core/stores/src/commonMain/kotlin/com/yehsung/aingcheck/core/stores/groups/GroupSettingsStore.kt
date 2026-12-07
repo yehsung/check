@@ -338,8 +338,12 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
     }
 
     private suspend fun runLeave() {
+        // 〔B43〕 보내기 전에 적는다 — 서버가 지우는 순간 'team' 신호 → 다시 읽기가 이 답보다 먼저 올 수 있다(그때 '나가게 됐어요'를 띄우지 않게).
+        groups.noteSelfDeparture(teamID)
         val result = call { leaveGroup(it, teamID) }
         val response = (result as? GroupCall.Done)?.value
+        // 나가지 못했으면 거둔다(이미 나가 있던 notMember 는 그대로 — 그 그룹은 내가 나가려던 것이다).
+        if (response?.status != RPCStatus.ok && response?.status != RPCStatus.notMember) groups.forgetSelfDeparture(teamID)
         when (response?.status) {
             RPCStatus.ok -> {
                 val disbanded = response.disbanded == true
@@ -426,7 +430,9 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
         isDisbanding = true
         notice = null
         return writeScope.launch {
+            groups.noteSelfDeparture(teamID) // 〔B43〕 runLeave 와 같은 까닭으로 보내기 전에
             val result = call { disbandGroup(it, teamID) }
+            if ((result as? GroupCall.Done)?.value?.status != RPCStatus.ok) groups.forgetSelfDeparture(teamID)
             when ((result as? GroupCall.Done)?.value?.status) {
                 RPCStatus.ok -> finishSelfExit(GroupManageText.disbandedNotice(knownName))
                 RPCStatus.forbidden -> {

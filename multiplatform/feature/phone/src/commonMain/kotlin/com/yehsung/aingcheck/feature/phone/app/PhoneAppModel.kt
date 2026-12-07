@@ -531,6 +531,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             }
         }
         // 〔WP-03〕 실시간 'team'(들어옴 · 나감 · 내보냄 · 역할 · 요청 · 승인 · 해산 · 설정) → team_mine 다시 읽기(본문은 버린다 — 계약 §5-1).
+        // 〔판 14 · B43〕 'team' 본문(내보냄 · 해산 · 나감 — 같은 프레임의 초인종보다 먼저)을 그룹 스토어에 적는다. 다시 읽기는 아래 초인종이 그대로 시킨다.
+        realtime.transport?.onTeamChange = { signal -> groups.noteTeamChange(signal) }
         realtime.team = {
             groups.handleTeamSignal()
             // 〔판 13 · 멘션 · 계약 §5〕 그룹원이 바뀌었을 수 있다 — '@' 고르기 명단을 다음에 다시 받는다.

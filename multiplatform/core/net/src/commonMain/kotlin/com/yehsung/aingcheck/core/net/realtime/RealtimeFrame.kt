@@ -80,6 +80,15 @@ object RealtimeFrame {
         return event to payload
     }
 
+    /**
+     * 〔판 14 · B43〕 이 채널의 `team` 브로드캐스트면 본문([TeamChangeSignal]), 아니면 null. 초인종([decode] — 이름만)과 같은 프레임을 따로 읽는다.
+     */
+    fun decodeTeamChange(text: String, channel: String): TeamChangeSignal? {
+        val (event, payload) = decodeBroadcastPayload(text, channel) ?: return null
+        if (event != RealtimeLinkConstants.teamBroadcastEvent) return null
+        return TeamChangeSignal.decode(payload)
+    }
+
     private fun encode(topic: String, event: String, payload: JsonObject, ref: String, joinRef: String?): String {
         val fields = linkedMapOf<String, JsonElement>(
             "topic" to JsonPrimitive(topic), "event" to JsonPrimitive(event), "payload" to payload, "ref" to JsonPrimitive(ref),

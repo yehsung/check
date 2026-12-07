@@ -81,6 +81,28 @@ class PhoneGroupsWiringTest {
         h.assertClean()
     }
 
+    /** 〔판 14 · B43〕 전송자의 `team` 본문이 그룹 스토어에 닿는다 — 해산 신호 뒤 빠지면 '해산됐어요'(본문이 안 닿으면 '나가게 됐어요'). */
+    @Test
+    fun teamSignalBodyReachesTheDepartureLine() = runTest {
+        val transport = FakeTransport()
+        var rows = listOf(row("g-1", "그룹1"), row("g-2", "그룹2"))
+        val h = PhoneHarness(this, transport = transport) { r ->
+            quiet(r) { Reply.Json("""{"status":"ok","mode":"group","teams":[${rows.joinToString(",")}],"requests_out":[]}""") }
+        }
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        h.app.sceneDidBecomeActive()
+        transport.emit(RealtimeTransportEvent.Opened)
+        transport.emit(RealtimeTransportEvent.Joined)
+        settleActive()
+        assertNull(h.app.groups.departureNotice)
+        rows = listOf(row("g-1", "그룹1"))
+        transport.emitTeam("g-2", "disbanded", null)
+        settleActive()
+        assertEquals("‘그룹2’ 그룹이 해산됐어요", h.app.groups.departureNotice)
+        h.assertClean()
+    }
+
     @Test
     fun appConfigRereadsAfterTheGateRecheck() = runTest {
         val transport = FakeTransport()

@@ -27,6 +27,14 @@ object GroupsText {
      * 고른 그룹이 목록에서 사라졌다(내보내짐 · 해산 · 나감 — WP-08 '그룹에서 나가게 됐어요'와 같은 말).
      * 첫 그룹으로 바꿨으면 그 이름을, 그룹이 없으면 개인으로 돌아왔다고 알린다.
      */
+    /** 〔판 14 · B43〕 남이 나를 내보냈거나(또는 신호를 놓쳐 까닭을 모름) — 어느 화면이든 한 번(아이폰 1.0.24 GroupsText.removedNotice 와 같은 말). */
+    fun removedNotice(name: String?): String =
+        name?.takeIf { it.isNotEmpty() }?.let { "‘$it’ 그룹에서 나가게 됐어요" } ?: "그룹에서 나가게 됐어요"
+
+    /** 〔판 14 · B43〕 그룹이 해산됐다(그룹원 모두 — 아이폰 1.0.24 GroupsText.disbandedNotice 와 같은 말). */
+    fun disbandedNotice(name: String?): String =
+        name?.takeIf { it.isNotEmpty() }?.let { "‘$it’ 그룹이 해산됐어요" } ?: "그룹이 해산됐어요"
+
     fun selectionVanished(vanished: VanishedSelection): String {
         val left = vanished.name?.takeIf { it.isNotEmpty() }?.let { "‘$it’ 그룹에서 나가게 됐어요" } ?: "고른 그룹에서 나가게 됐어요"
         val next = if (vanished.replacementID == null) {

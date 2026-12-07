@@ -290,6 +290,13 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
     }
     // 확성기 배너 — 어느 탭이든 위에서 내려온다(iOS TabView .overlay(alignment: .top)). 카드만 손을 받는다.
     MegaphoneBannerOverlay(banner, modifier = Modifier.align(Alignment.TopCenter))
+    // 〔판 14 · B43〕 내보내짐 · 해산 한 줄 — 그룹 화면은 그 순간 닫히므로 어느 탭이든 탭 막대 위에서 한 번(4초 · 눌러 닫기).
+    GroupDepartureNoticeOverlay(
+        text = phone.groups.departureNotice,
+        tabBarShown = !hideTabBar,
+        onDismiss = { phone.groups.dismissDepartureNotice(it) },
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
     }
     // 생일 선물 고르기 창 — 어느 탭에 있든 뜬다(W4-c §4, 스토어가 대국 · 관전 중엔 스스로 안 띄운다).
     CakeGiftSheetRoute(phone.me)

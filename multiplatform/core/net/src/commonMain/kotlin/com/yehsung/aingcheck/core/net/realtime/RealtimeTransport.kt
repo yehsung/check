@@ -22,6 +22,15 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 interface RealtimeTransport {
     var onEvent: ((RealtimeTransportEvent) -> Unit)?
+
+    /**
+     * 〔판 14 · B43〕 `team` 브로드캐스트 본문([TeamChangeSignal]) — 같은 프레임의 [onEvent](초인종)보다 **먼저** 부른다(그 신호로 도는 다시 읽기가
+     * 까닭을 이미 알게). 기본은 받지 않는다(시험 · 데스크톱 전송자는 그대로 — 초인종만).
+     */
+    var onTeamChange: ((TeamChangeSignal) -> Unit)?
+        get() = null
+        set(@Suppress("UNUSED_PARAMETER") value) {}
+
     fun connect(projectURL: String, apiKey: String, accessToken: String, channel: String, isPrivate: Boolean)
     fun pushAccessToken(token: String)
     fun sendHeartbeat()
@@ -40,6 +49,7 @@ class KtorRealtimeTransport private constructor(
     private val scope: CoroutineScope,
 ) : RealtimeTransport {
     override var onEvent: ((RealtimeTransportEvent) -> Unit)? = null
+    override var onTeamChange: ((TeamChangeSignal) -> Unit)? = null
 
     private var session: DefaultClientWebSocketSession? = null
     private var job: Job? = null
@@ -103,6 +113,7 @@ class KtorRealtimeTransport private constructor(
                     val ch = channel ?: continue
                     val event = RealtimeFrame.decode(text, ch, joinRef) ?: continue
                     if (event == RealtimeTransportEvent.HeartbeatAck) pendingHeartbeat = false
+                    if (event is RealtimeTransportEvent.Broadcast && onTeamChange != null) RealtimeFrame.decodeTeamChange(text, ch)?.let { teamChange(it, gen) }
                     emit(event, gen)
                 }
                 emit(RealtimeTransportEvent.Closed(null), gen)
@@ -165,5 +176,11 @@ class KtorRealtimeTransport private constructor(
     private fun emit(event: RealtimeTransportEvent, gen: Long) {
         if (gen != generation) return
         onEvent?.invoke(event)
+    }
+
+    /** 〔판 14 · B43〕 `team` 본문을 [onTeamChange] 로(받는 쪽이 없으면 풀지도 않는다). 세대가 바뀐 뒤의 프레임은 버린다. */
+    private fun teamChange(signal: TeamChangeSignal, gen: Long) {
+        if (gen != generation) return
+        onTeamChange?.invoke(signal)
     }
 }

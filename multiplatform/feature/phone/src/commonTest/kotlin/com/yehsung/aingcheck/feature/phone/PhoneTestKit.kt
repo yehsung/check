@@ -10,7 +10,9 @@ import com.yehsung.aingcheck.core.foundation.platform.InstallationIdentity
 import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.foundation.platform.SingleInstanceGuard
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
+import com.yehsung.aingcheck.core.net.realtime.RealtimeLinkConstants
 import com.yehsung.aingcheck.core.net.realtime.RealtimeTransport
+import com.yehsung.aingcheck.core.net.realtime.TeamChangeSignal
 import com.yehsung.aingcheck.core.net.realtime.RealtimeTransportEvent
 import com.yehsung.aingcheck.core.rules.text.RulesWireTextRules
 import com.yehsung.aingcheck.core.session.SessionPhase
@@ -216,6 +218,7 @@ class RecordingPushSystem(var status: PhonePushAuthorization = PhonePushAuthoriz
 /** 기록하는 가짜 실시간 전송자(사건은 [emit] 으로 넣는다). */
 class FakeTransport : RealtimeTransport {
     override var onEvent: ((RealtimeTransportEvent) -> Unit)? = null
+    override var onTeamChange: ((TeamChangeSignal) -> Unit)? = null
     val calls = mutableListOf<String>()
     var lastConnect: List<Any?>? = null
 
@@ -228,6 +231,12 @@ class FakeTransport : RealtimeTransport {
     override fun disconnect() { calls += "disconnect" }
 
     fun emit(event: RealtimeTransportEvent) = onEvent?.invoke(event)
+
+    /** 〔B43〕 실제 전송자처럼 `team` 본문을 먼저, 초인종(이름만)을 뒤에. */
+    fun emitTeam(teamID: String?, change: String?, userID: String?) {
+        onTeamChange?.invoke(TeamChangeSignal(teamID, change, userID))
+        onEvent?.invoke(RealtimeTransportEvent.Broadcast(RealtimeLinkConstants.teamBroadcastEvent))
+    }
 }
 
 /**

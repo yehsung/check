@@ -581,6 +581,11 @@ struct GamesHillDuelMatchModel {
         GamesHillDuelOverlay.resolve(shot: shot, otherDevice: otherDevice, connectionTrouble: connectionTrouble)
     }
 
+    /// 페달이 듣는가(밝게 그린다) — 3-2-1 · 달리는 중. 준비 기다림(`acceptsPedals` 거짓)과 **판정 기다림**(내 결승 · 커피 끝 · 3분 뒤 —
+    /// 엔진이 끝나 누름을 안 받는다)은 흐리게. 안드로이드 `HillDuelPedals(enabled = acceptsPedals && !shot.waitingForResult)` 와 같은 뜻
+    /// (12-07 검토: 폰은 `acceptsPedals` 만 봐서 커피 끝 뒤 최대 2분 넘게 판정을 기다리는 동안 안 듣는 페달이 밝게 서 있었다).
+    var pedalsLive: Bool { acceptsPedals && !shot.waitingForResult }
+
     /// 판 아래 줄의 상대 상태 칩(달리는 중이면 nil — 차이는 진행 카드 칩이 말한다).
     var opponentStatusLine: String? { GamesHillDuelText.opponentStatusLine(shot.opponentStatus) }
 
@@ -657,8 +662,8 @@ struct GamesHillDuelMatchBody: View {
             .frame(minHeight: 22)
             if !model.otherDevice, !finished {
                 GamesHillPedalRow(gasHeld: model.gasHeld, brakeHeld: model.brakeHeld, onPedal: onPedal, onRelease: onRelease)
-                    // 듣지 않는 페달은 흐리게(준비 기다림 · 판정 기다림). 출발 전 3-2-1 은 듣는다 — 페달 값만 쥐고 출발은 start_at 이 낸다.
-                    .opacity(model.acceptsPedals ? 1 : 0.45)
+                    // 듣지 않는 페달은 흐리게(준비 기다림 · 판정 기다림 — `pedalsLive`). 출발 전 3-2-1 은 듣는다 — 페달 값만 쥐고 출발은 start_at 이 낸다.
+                    .opacity(model.pedalsLive ? 1 : 0.45)
             }
         }
         .frame(width: width)

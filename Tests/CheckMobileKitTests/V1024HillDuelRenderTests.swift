@@ -402,10 +402,25 @@ struct V1024HillDuelRenderTests {
         let race = try HDRRace("goal-\(mode.rawValue)", myGasAfter: 0, opponentGasAfter: 0.4)
         defer { race.finish() }
         race.run(to: 85.6)
+        // 앱에서는 엔진이 끝난 걸음에 판 루프(`tick`)가 페달을 놓는다(endedUptime → releasePedals) — 판 루프를 안 도는 이 시험도 같게 놓는다.
+        race.store.releasePedals()
         let model = race.model
         #expect(model.shot.waitingForResult && model.shot.myStatus == .finished && model.shot.myDistance == 1_000)
         #expect(model.shot.opponentDistance < 1_000)
-        hdrSave(try hdrBitmap(hdrPanel(model, mode), "goal"), "06-goal-\(mode.rawValue)")
+        let goalPanel = try hdrBitmap(hdrPanel(model, mode), "goal")
+        hdrSave(goalPanel, "06-goal-\(mode.rawValue)")
+        // 판정 기다림의 페달은 흐리다(안 듣는다 — 안드로이드 `enabled = acceptsPedals && !waitingForResult` 와 같은 뜻 · 12-07 검토).
+        // ★ 기준선: 같은 장에서 판정 기다림만 끈 장(달리는 중) — 페달 줄이 밝다. 스토어는 이때도 누름을 '받는다'(엔진이 버릴 뿐).
+        #expect(model.acceptsPedals && !model.pedalsLive, "판정 기다림인데 페달이 듣는 것으로 그려진다")
+        var running = model
+        running.shot.waitingForResult = false
+        #expect(running.pedalsLive)
+        let dimGoal = try HDRImage(goalPanel), litRunning = try HDRImage(try hdrBitmap(hdrPanel(running, mode), "goal-running"))
+        #expect(dimGoal.height == litRunning.height)
+        let pedalBand = CGRect(x: 0, y: CGFloat(dimGoal.height) / 2 - 12 - GamesHillPedalRow.height, width: hdrPhoneWidth,
+                               height: GamesHillPedalRow.height)
+        let pedalChanged = hdrDiff(dimGoal, litRunning).filter { pedalBand.contains(CGPoint(x: $0.x, y: $0.y)) }
+        #expect(pedalChanged.count > 2_000, "판정 기다림 페달이 달리는 중 페달과 같다 — 흐려지지 않았다(갈린 픽셀 \(pedalChanged.count))")
         let stage = try hdrStage(model)
         let diff = hdrDiff(stage, try hdrStage(model) { $0.waitingForResult = false })
         #expect(diff.count > 300 && diff.allSatisfy { $0.y > hdrStageSize.height / 2 }, "결승 알약이 판 그림 아래에 없다(\(diff.count))")

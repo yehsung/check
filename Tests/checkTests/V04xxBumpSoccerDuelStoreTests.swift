@@ -372,7 +372,7 @@ struct V04xxBumpSoccerDuelStoreTests {
     }
 
     /// 없으면: 핑을 세션 장으로 넣어 판이 흔들리거나, 상대가 들고 있던 시간을 빼지 않아 왕복을 부풀려 느린 연결로 잘못 막는다.
-    @Test("핑: 받은 끝 [0,0] 장만 핑 · 메아리에서 상대가 든 시간을 빼 p90 · 10개 전엔 기다림 · 8초면 모인 것으로(없으면 300)")
+    @Test("핑: 받은 끝 [0,0] 장만 핑 · 메아리에서 상대가 든 시간을 빼 p90 · 10개 전엔 기다림 · 상대가 보인 뒤 8초면 모인 것으로(없으면 8000)")
     func pingerMeasuresRoundTrip() throws {
         func measure(dropHold: Bool) -> (rtt: Int64?, readyAt: Double?) {
             var a = LockstepPinger(side: 0), b = LockstepPinger(side: 1)
@@ -407,9 +407,16 @@ struct V04xxBumpSoccerDuelStoreTests {
         let session = LockstepWireFrame(side: 0, seq: 1, cur: 0, lead10: 0, echo: -1, holdMs: 0, acks: [4, 8],
                                         held: LockstepWireRun(start: 1, values: []), edge: LockstepWireRun(start: 1, values: []))
         #expect(!LockstepPinger.isPing(session), "세션 장(받은 끝 ≥ D)을 핑으로 읽었다")
-        // 참을성: 상대가 없으면 8초에 `fallbackRTTMs`(8000 — 느린 연결 문턱 300 위, 12-07 K5)로 낸다 · 그 전엔 nil.
+        // 참을성(12-08): 시계는 상대 핑을 처음 받은 때 연다 — 상대가 안 보이면 몇 초가 지나도 준비를 안 낸다(nil). 상대 핑을 받고
+        // 메아리가 없으면 그로부터 8초에 `fallbackRTTMs`(8000 — 느린 연결 문턱 300 위, 12-07 K5)로 낸다 · 그 전엔 nil.
         var lonely = LockstepPinger(side: 0)
         _ = lonely.next(now: 100)
-        #expect(lonely.readyRTT(now: 107.9) == nil && lonely.readyRTT(now: 108) == LockstepPinger.fallbackRTTMs)
+        #expect(lonely.readyRTT(now: 108) == nil && lonely.readyRTT(now: 119.9) == nil, "상대가 안 보이는데 참을성 시계가 흘렀다")
+        var late = LockstepPinger(side: 1)
+        let lateFirst = late.next(now: 120)
+        let latePing = try #require(lateFirst)
+        lonely.receive(latePing, now: 120)
+        #expect(lonely.startedAt == 120)
+        #expect(lonely.readyRTT(now: 127.9) == nil && lonely.readyRTT(now: 128) == LockstepPinger.fallbackRTTMs)
     }
 }

@@ -362,8 +362,13 @@ struct BumpSoccerDuelStage: View {
             scene.chipText = BumpSoccerNoticeText.duelChip
             scene.phase = .live
             if store.scoreUnknown {
-                // 최종 보고 뒤 다시 켠 앱 — 판은 끝났는데 점수 · 남은 시간을 모른다(12-07 K5: '0:0 · 1:00' 대신 '—').
+                // 최종 보고 뒤 다시 켠 앱 · 다른 기기 판 — 판은 시작됐는데 점수 · 남은 시간을 모른다(12-07 K5: '0:0 · 1:00' 대신 '—').
                 scene.scoreUnknown = true
+                scene.clockText = BumpSoccerDuelText.unknownScore
+            } else if match.isFinished, match.startAtServerMs != nil, let mine = match.myFinalGoals, let theirs = match.theirFinalGoals {
+                // 세션 없이 받은 결과(다시 켠 앱 · 다른 기기 판) — 점수판은 서버 점수, 남은 시간은 모른다(검토 12-07: '0:0 · 1:00' 으로 돌아갔다).
+                scene.myGoals = mine
+                scene.theirGoals = theirs
                 scene.clockText = BumpSoccerDuelText.unknownScore
             }
         }
@@ -379,11 +384,20 @@ struct BumpSoccerDuelStage: View {
             let theirs = match.theirFinalGoals ?? store.theirGoals
             let delta = match.rubyDelta ?? 0
             let footnote = BumpSoccerDuelText.resultFootnote(isVoid: match.isVoid, stake: match.stake, delta: delta)
+            // 판이 열리지 않은 끝(준비 안 함 · 느린 연결)은 점수 줄을 숨긴다(12-08 · 아이폰 `hidesScore` 와 같다 — RULES §2.13
+            // '준비 안 함이면 점수 줄을 숨긴다'). 0 : 0 은 둔 적 없는 판의 점수다.
             scene.result = BumpSoccerScene.Result(outcome: outcome, mine: mine, theirs: theirs, reason: reason, footnote: footnote,
                                                   headline: match.isVoid ? BumpSoccerDuelText.voidHeadline : nil,
-                                                  theirsCaption: BumpSoccerDuelText.opponentShort)
+                                                  theirsCaption: BumpSoccerDuelText.opponentShort, scoreUnknown: store.scoreUnknown,
+                                                  hidesScore: Self.hidesScore(match.endReason))
         }
         return scene
+    }
+
+    /// 결과 카드 점수 줄을 숨기는 끝 — 판이 열리지 않았다(준비 안 함 `no_show` · 느린 연결 `slow_link`). 아이폰
+    /// `GamesSoccerMatchModel.hidesScore` 와 같은 둘.
+    static func hidesScore(_ reason: BumpSoccerEndReason?) -> Bool {
+        reason == .noShow || reason == .slowLink
     }
 
     /// 킥오프 자리(판이 서기 전 · 판 없이 끝난 판의 배경).
@@ -528,8 +542,9 @@ struct BumpSoccerDuelSlowCard: View {
                         Image(systemName: "tortoise.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(CheckTheme.pending)
                         Text(BumpSoccerDuelText.slowTitle).font(.system(size: 16, weight: .heavy)).foregroundStyle(Color.white)
                         Spacer(minLength: 0)
-                        if let rtt = slow?.rttMs ?? store.readyRTTMs {
-                            Text(BumpSoccerDuelText.slowRTT(rtt)).font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        // 잰 왕복이 있을 때만 'ms' · 메아리가 한 번도 없었으면 '응답이 없어요'(12-08).
+                        if let rtt = BumpSoccerDuelText.slowRTTLine(slow?.rttMs ?? store.readyRTTMs) {
+                            Text(rtt).font(.system(size: 10, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(Color.white.opacity(0.65))
                         }
                     }

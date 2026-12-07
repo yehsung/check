@@ -95,6 +95,18 @@ package enum BumpSoccerNoticeText {
         return "\((rules.liveTicks + hz - 1) / hz)초"
     }
 
+    /// 연장 길이 글('30초') — 규칙 값(`goldenTicks` ÷ 걸음 Hz). 나누어떨어지지 않으면 올림.
+    package static func goldenLength(_ rules: BumpSoccerRules) -> String {
+        let hz = Int64(BumpSoccerConst.tickHz)
+        return "\((rules.goldenTicks + hz - 1) / hz)초"
+    }
+
+    /// 머리 소개 한 줄('60초 · 먼저 5골 · 같으면 연장 30초') — 고정 글자가 아니라 그 판 규칙 값에서 만든다(12-08 — 1:1 은 서버 판 행
+    /// 값, 연습은 엔진 값). 서버가 판 행 규칙을 바꾼 날 머리 글과 끝 사유('60초 끝' · '먼저 5골')가 서로 다른 숫자를 말하지 않게.
+    package static func rulesLine(_ rules: BumpSoccerRules) -> String {
+        clockLength(rules) + " · 먼저 \(rules.winGoals)골 · 같으면 연장 " + goldenLength(rules)
+    }
+
     /// 결과 카드 둘째 줄(**내 기준**). 사유를 모르면 빈 문자열.
     /// - Parameters:
     ///   - meReady / opponentReady: 끝난 state 의 준비 여부 — `no_show` 를 가른다(길건너와 같다).

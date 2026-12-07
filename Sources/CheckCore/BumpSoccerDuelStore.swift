@@ -804,11 +804,15 @@ package final class BumpSoccerDuelStore {
         return winner.lowercased() == myID ? .win : .loss
     }
 
-    /// 점수를 모르는가 — 내 최종 보고가 서버에 있는데 이 실행에는 세션이 없다(최종 보고 뒤 다시 켠 앱 · 결과만 기다림).
-    /// 화면은 점수판 · 시계 · 옆 카드 골 자리를 '—' 로 둔다(12-07 K5 — '0:0 · 1:00' 은 틀린 말이다). 결과가 오면 서버 점수.
+    /// 점수를 모르는가 — 판은 시작됐는데 이 실행에 판 세션이 없다(내 최종 보고 뒤 다시 켠 앱 · 판 도중 다시 켜져 기권한 앱 · 다른 기기 판).
+    /// 화면은 점수판 · 시계 · 옆 카드 골 자리 · 결과 카드 점수를 '—' 로 둔다(12-07 K5 — '0:0 · 1:00' 은 틀린 말이다).
+    ///  · 끝난 판은 서버 점수가 있으면 안다(두 보고대로 정산한 판 — 점수판은 서버 점수 · 시계만 '—'). 무효 · 기권 · 자리 비움 패는
+    ///    서버 점수가 없어 '—' 다(검토 12-07: 다시 켠 앱이 결과를 받으면 점수판이 '0:0 · 1:00' 으로 돌아갔다).
+    ///  · 시작 전에 끝난 판(준비 안 함 · 느린 연결 — 시작 시각 없음)은 0:0 이 맞다.
     package var scoreUnknown: Bool {
-        guard let match, !match.isFinished, !match.otherDevice else { return false }
-        return session == nil && match.meFinalSent
+        guard let match, session == nil else { return false }
+        if match.isFinished { return match.startAtServerMs != nil && match.myFinalGoals == nil }
+        return match.meFinalSent || (match.otherDevice && match.startAtServerMs != nil)
     }
 
     /// 기권 단추를 켜는가 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든 — 서버 `me.final_sent`)는 끈다.

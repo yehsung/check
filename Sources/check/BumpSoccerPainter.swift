@@ -47,6 +47,10 @@ struct BumpSoccerScene: Equatable {
         var headline: String? = nil
         /// 점수 밑 상대 이름표(1:1 '상대'). nil 이면 연습 '컴퓨터'.
         var theirsCaption: String? = nil
+        /// 점수를 모른다(1:1 — 판 세션 없이 받은 결과에 서버 점수가 없음) — 두 숫자 자리에 '—'(12-07 K5 · 검토).
+        var scoreUnknown = false
+        /// 점수 줄을 숨긴다(1:1 준비 안 함 · 느린 연결 — 판이 열리지 않았다 · 12-08 · 아이폰과 같다).
+        var hidesScore = false
     }
 
     var backdrop: BumpSoccerBackdrop
@@ -688,17 +692,22 @@ enum BumpSoccerPainter {
             ctx.draw(Text(result.reason).font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.72)),
                      at: CGPoint(x: x + 20, y: top + 59), anchor: .leading)
         }
-        let nx = x + 44
-        let big = Font.system(size: 40, weight: .heavy, design: .rounded)
-        ctx.draw(Text("\(result.mine)").font(big).foregroundColor(BumpSoccerInk.me), at: CGPoint(x: nx, y: top + 100), anchor: .center)
-        ctx.draw(Text(":").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundColor(.white.opacity(0.45)),
-                 at: CGPoint(x: nx + 34, y: top + 98), anchor: .center)
-        ctx.draw(Text("\(result.theirs)").font(big).foregroundColor(BumpSoccerInk.opponent), at: CGPoint(x: nx + 68, y: top + 100),
-                 anchor: .center)
-        let small = Font.system(size: 10.5, weight: .bold)
-        ctx.draw(Text(BumpSoccerPracticeText.meShort).font(small).foregroundColor(.white.opacity(0.6)), at: CGPoint(x: nx, y: top + 127), anchor: .center)
-        ctx.draw(Text(result.theirsCaption ?? BumpSoccerPracticeText.opponentShort).font(small).foregroundColor(.white.opacity(0.6)),
-                 at: CGPoint(x: nx + 68, y: top + 127), anchor: .center)
+        if !result.hidesScore {
+            let nx = x + 44
+            let big = Font.system(size: 40, weight: .heavy, design: .rounded)
+            let mineText = result.scoreUnknown ? BumpSoccerDuelText.unknownScore : "\(result.mine)"
+            let theirsText = result.scoreUnknown ? BumpSoccerDuelText.unknownScore : "\(result.theirs)"
+            ctx.draw(Text(mineText).font(big).foregroundColor(BumpSoccerInk.me), at: CGPoint(x: nx, y: top + 100), anchor: .center)
+            ctx.draw(Text(":").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundColor(.white.opacity(0.45)),
+                     at: CGPoint(x: nx + 34, y: top + 98), anchor: .center)
+            ctx.draw(Text(theirsText).font(big).foregroundColor(BumpSoccerInk.opponent), at: CGPoint(x: nx + 68, y: top + 100),
+                     anchor: .center)
+            let small = Font.system(size: 10.5, weight: .bold)
+            ctx.draw(Text(BumpSoccerPracticeText.meShort).font(small).foregroundColor(.white.opacity(0.6)),
+                     at: CGPoint(x: nx, y: top + 127), anchor: .center)
+            ctx.draw(Text(result.theirsCaption ?? BumpSoccerPracticeText.opponentShort).font(small).foregroundColor(.white.opacity(0.6)),
+                     at: CGPoint(x: nx + 68, y: top + 127), anchor: .center)
+        }
         let stickerRect = CGRect(x: x + w - 84, y: top + 56, width: 64, height: 64)
         if let sticker = players.stickers[result.outcome] {
             ctx.draw(Image(nsImage: sticker).interpolation(.high), in: stickerRect)

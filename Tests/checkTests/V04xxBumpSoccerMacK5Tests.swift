@@ -11,6 +11,8 @@ import Testing
 //  ③ 골대 기둥 · 크로스바 끝 캡은 몸 앞에 그린다(그물은 몸 뒤).
 //  ④ 끝 사유의 '60초 끝' · '먼저 5골' 은 규칙 값에서 만든다.
 //  ⑤ 최종 보고 뒤 다시 켠 앱의 점수판 · 시계는 '0:0 · 1:00' 이 아니라 '—'.
+//  ⑥ (검토 12-07) 판 세션 없이 받은 결과도 — 서버 점수 없는 끝(기권 · 무효)은 점수판 · 결과 카드 · 옆 카드 '—', 서버 점수가 있으면
+//     점수판은 그 점수 · 시계만 '—'. 시작 전에 끝난 판은 '0:0 · 1:00' 그대로.
 // 각 시험의 첫 줄 주석은 "없으면 어떤 결함이 초록으로 통과하는가" 다. 기준선은 같은 받침에서 값 하나만 다르다.
 
 @MainActor
@@ -66,6 +68,22 @@ private struct BK5Pixels {
         }
         return n
     }
+
+    /// 두 그림이 갈린 픽셀 수(채널 차 합 > 60 · 같은 크기 그림끼리).
+    func differs(from other: BK5Pixels, in rect: CGRect) -> Int {
+        let x0 = max(0, Int(rect.minX * 2)), x1 = min(width, Int(rect.maxX * 2))
+        let y0 = max(0, Int(rect.minY * 2)), y1 = min(height, Int(rect.maxY * 2))
+        var n = 0
+        for y in y0..<max(y0, y1) {
+            for x in x0..<max(x0, x1) {
+                let i = (y * width + x) * 4
+                let d = abs(Int(bytes[i]) - Int(other.bytes[i])) + abs(Int(bytes[i + 1]) - Int(other.bytes[i + 1]))
+                    + abs(Int(bytes[i + 2]) - Int(other.bytes[i + 2]))
+                if d > 60 { n += 1 }
+            }
+        }
+        return n
+    }
 }
 
 /// 받은 골대 그림 흉내 — 시안 비(102×240) 빨강 한 장. 앞 조각(기둥 · 캡)이 몸 위에 오면 몸 자리에 빨강이 보인다.
@@ -93,53 +111,96 @@ private func bk5Field(_ scene: BumpSoccerScene, goal: NSImage?) throws -> BK5Pix
     return try BK5Pixels(rep)
 }
 
+/// 1:1 판 창 한 장(오프스크린 · 2배). 이름을 주면 `CHECK_BUMP_SOCCER_DUEL_RENDER_DIR` 에 남긴다(직접 보는 렌더).
+@MainActor
+private func bk5Panel(_ store: BumpSoccerDuelStore, _ name: String?) throws -> BK5Pixels {
+    let me = ChessPlayerFace(name: "도전자", avatarURL: nil, characterID: ChessPlayerFace.fallbackCharacterID)
+    let art: BumpSoccerArt
+    if let dir = ProcessInfo.processInfo.environment["CHECK_BUMP_SOCCER_ART_DIR"] {
+        art = BumpSoccerArt(cacheDirectory: URL(fileURLWithPath: dir, isDirectory: true), readsCache: true, usesNetwork: false)
+    } else {
+        art = BumpSoccerArt(cacheDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("bk5-no-art-\(UUID().uuidString)"),
+                            readsCache: false, usesNetwork: false)
+    }
+    let view = BumpSoccerPanel(model: BumpSoccerPracticeModel(defaults: GomokuTestDefaults.make("bk5-panel")), me: { me }, art: art,
+                               players: BumpSoccerFaces.players(), duel: store)
+        .environment(\.bumpSoccerClipsListInsteadOfScroll, true)
+    let rep = try #require(CheckRenderSettle.bitmap(view, scale: 2))
+    if let name, let dir = ProcessInfo.processInfo.environment["CHECK_BUMP_SOCCER_DUEL_RENDER_DIR"],
+       let png = rep.representation(using: .png, properties: [:]) {
+        try? png.write(to: URL(fileURLWithPath: dir, isDirectory: true).appendingPathComponent("\(name).png"))
+    }
+    return try BK5Pixels(rep)
+}
+
 @MainActor
 @Suite("박치기 축구 맥 K5 · K4 — 메아리 없음 = 느린 연결 · final_sent 엇갈림 · 골대 앞 조각 · 규칙 값 끝 사유 · 모르는 점수 '—'", .serialized)
 struct V04xxBumpSoccerMacK5Tests {
-    /// 없으면: 판 채널이 한 장도 안 건네는 망(방화벽 · 끊김)에서 두 앱이 8초 뒤 300ms(문턱 아래)로 준비해 느린 연결 경고 없이
+    /// 없으면(K5): 상대가 보인 뒤 메아리가 8초 동안 하나도 없는 망에서 두 앱이 300ms(문턱 아래)로 준비해 느린 연결 경고 없이
     /// 3-2-1 로 들어간다 — 판은 시작하자마자 가림막 · 무효로 끝난다.
-    @Test("핑 메아리가 8초 동안 하나도 없음 → 준비 왕복 8000 · 두 화면 느린 연결 카드(기준선: 같은 판 정상 망은 카드 없이 시작)",
+    /// 없으면(12-08): 참을성 시계가 내 첫 핑부터 흘러, 상대가 판 채널에 늦게 들어오면 멀쩡한 연결인데도 상대를 보기 전에 8초가 다 가
+    /// 메아리 없음(8000)으로 준비 → 두 화면에 느린 연결 카드가 선다.
+    @Test("참을성 8초는 상대 핑을 처음 본 뒤부터 — 9초 늦게 들어온 상대 · 멀쩡한 망은 카드 없이 시작(기준선: 같은 늦음 · 메아리만 없는 망은 본 뒤 8초에 준비 8000 · 두 화면 카드 '응답이 없어요')",
           .gomokuDefaultsCleanup)
-    func noEchoWithinEightSecondsWarnsSlowLink() async throws {
+    func patienceStartsWhenThePeerShowsUp() async throws {
         #expect(LockstepPinger.fallbackRTTMs > 300, "메아리 없음이 느린 연결 문턱(300) 아래다 — \(LockstepPinger.fallbackRTTMs)")
-        func race(dropsAll: Bool) async throws -> (slow: Bool, started: Bool, rtt: Int64?, serverRTT: Int?, readyAt: Double?) {
+        let lateSeconds = 9.0
+        func race(echoes: Bool) async throws -> (slow: Bool, started: Bool, rtt: Int64?, serverRTT: Int?, readyAt: Double?,
+                                                  seenAt: Double?, card: String?) {
             let clock = BSDClock()
             let server = BSDServer(clock: clock)
             let hub = MemoryLockstepHub()
             let net = BSDDelivery(hub: hub, lag: 1)
-            let label = dropsAll ? "k5-drop" : "k5-ok"
+            let label = echoes ? "k5-late" : "k5-noecho"
             let (a, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserA, label: "\(label)a")
             let (b, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "\(label)b")
             try await bsdAcceptedPair(server, a: a, b: b)
             let begin = clock.up
             var readyAt: Double?
             var started = false
-            let slow = await bk5Steps(server, clock, [a, b], steps: 30 * 14, deliver: {
-                if dropsAll { hub.deliver(keep: { _ in false }) } else { net.step() }
+            let slow = await bk5Steps(server, clock, [a, b], steps: 30 * 22, deliver: {
+                if clock.up - begin < lateSeconds {
+                    hub.deliver(keep: { _ in false })   // 상대가 아직 판 채널에 없다 — 내 장은 받을 사람 없이 사라진다
+                } else if echoes {
+                    net.step()
+                } else {
+                    // 메아리만 없는 망: 메아리를 실은 핑(e ≥ 1)은 잃는다 — 서로 보이기는 한다(첫 핑은 e = −1).
+                    hub.deliver(keep: { env in
+                        guard case .frame(let f)? = LockstepChannelWire.event(text: env.text, topic: env.topic, joinRef: nil) else { return true }
+                        return !(LockstepPinger.isPing(f) && f.echo >= 1)
+                    })
+                }
             }, until: {
                 if readyAt == nil, a.readySent { readyAt = clock.up - begin }
                 if a.screen == .countdown || a.screen == .playing { started = true }
                 return (a.screen == .slowLink && b.screen == .slowLink) || started
             })
+            let seenAt = a.pinger?.startedAt.map { $0 - begin }
+            let card = BumpSoccerDuelText.slowRTTLine(a.match?.slowLink?.rttMs ?? a.readyRTTMs)
             let result = (slow: slow && !started, started: started, rtt: a.readyRTTMs, serverRTT: server.snapshot().match?.slowRTT,
-                          readyAt: readyAt)
+                          readyAt: readyAt, seenAt: seenAt, card: card)
             a.reset()
             b.reset()
             return result
         }
-        let dropped = try await race(dropsAll: true)
-        print("[박치기 K5] 메아리 없음 — 카드 \(dropped.slow) · 준비 왕복 \(dropped.rtt ?? -1) · 서버 \(dropped.serverRTT ?? -1) · 준비 \(dropped.readyAt ?? -1)초")
+        let late = try await race(echoes: true)
+        print("[박치기 12-08] 늦게 들어온 상대 · 멀쩡한 망 — 시작 \(late.started) · 카드 \(late.slow) · 준비 왕복 \(late.rtt ?? -1) · 본 때 \(late.seenAt ?? -1)초 · 준비 \(late.readyAt ?? -1)초")
+        #expect(late.started && !late.slow, "상대가 늦게 들어왔을 뿐인데 느린 연결 카드가 섰다(준비 왕복 \(late.rtt ?? -1))")
+        #expect((late.rtt ?? 9_999) < 300, "늦게 들어온 상대와의 왕복이 메아리 없음 값이다 — \(late.rtt ?? -1)")
+        #expect((late.seenAt ?? 0) >= lateSeconds - 0.1, "참을성 시계가 상대를 보기 전에 열렸다 — \(late.seenAt ?? -1)초")
+        // ★ 기준선: 같은 짝 · 같은 늦음에서 메아리만 없으면 — 본 뒤 8초에 8000 으로 준비 · 두 화면 느린 연결 카드 · 왕복 자리 '응답이 없어요'.
+        let dropped = try await race(echoes: false)
+        print("[박치기 12-08] 메아리 없음 — 카드 \(dropped.slow) · 준비 왕복 \(dropped.rtt ?? -1) · 서버 \(dropped.serverRTT ?? -1) · 본 때 \(dropped.seenAt ?? -1)초 · 준비 \(dropped.readyAt ?? -1)초 · 카드 글 \(dropped.card ?? "-")")
         #expect(dropped.slow, "메아리가 없는 망에서 느린 연결 카드가 안 섰다")
         #expect(dropped.rtt == LockstepPinger.fallbackRTTMs)
         #expect((dropped.serverRTT ?? 0) > 300, "서버가 느린 연결 왕복을 못 받았다(\(dropped.serverRTT ?? -1))")
-        let readyAt = try #require(dropped.readyAt)
-        #expect(readyAt >= LockstepPinger.patienceSeconds - 0.1 && readyAt < LockstepPinger.patienceSeconds + 1,
-                "준비가 참을성(8초) 언저리가 아니다 — \(readyAt)초")
-        // ★ 기준선: 같은 짝 · 같은 받침에서 망만 정상이면 카드 없이 판이 선다.
-        let healthy = try await race(dropsAll: false)
-        print("[박치기 K5] 정상 망 — 시작 \(healthy.started) · 준비 왕복 \(healthy.rtt ?? -1)")
-        #expect(healthy.started && !healthy.slow, "기준선: 정상 망인데 판이 안 섰다")
-        #expect((healthy.rtt ?? 9_999) < 300)
+        let seenAt = try #require(dropped.seenAt), readyAt = try #require(dropped.readyAt)
+        #expect(seenAt >= lateSeconds - 0.1 && seenAt < lateSeconds + 1, "상대를 본 때가 늦음 언저리가 아니다 — \(seenAt)초")
+        #expect(readyAt - seenAt >= LockstepPinger.patienceSeconds - 0.1 && readyAt - seenAt < LockstepPinger.patienceSeconds + 1,
+                "준비가 본 뒤 참을성(8초) 언저리가 아니다 — 본 때 \(seenAt)초 · 준비 \(readyAt)초")
+        #expect(dropped.card == BumpSoccerDuelText.slowNoEcho, "메아리 없는 카드에 잰 적 없는 숫자를 쓴다 — \(dropped.card ?? "-")")
+        // 잰 왕복은 숫자 그대로(카드 글 기준선) · 값이 없으면 안 그린다.
+        #expect(BumpSoccerDuelText.slowRTTLine(450) == "왕복 450ms" && BumpSoccerDuelText.slowRTTLine(nil) == nil)
     }
 
     /// 없으면(앱): 서버가 `final_sent{state}` 로 기권을 거절해도 앱이 그 state 를 안 받으면 '곧 시작해요' · 기권 단추 켜짐으로 남는다.
@@ -181,11 +242,21 @@ struct V04xxBumpSoccerMacK5Tests {
             clock.advance(6)
             // 다시 켠 A: 서버엔 A 의 최종 보고가 아직 없다 → 기권(lost_state). 그 기권이 닿기 직전에 앞 실행의 최종 보고가 먼저 닿는다.
             let (revived, _, hostR) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserA, label: "\(tag)r")
+            // 기권 답 뒤로는 판 조회를 잠시 막는다(검토 12-07) — 결과 기다림이 기권 답(`final_sent{state}`) 하나로 서는지 잰다.
+            // 막지 않으면 뒤따른 판 조회가 화면을 바로잡아 '기권 답의 state 를 버리는' 결함이 초록으로 지난다(K5 변이 시험에서 살아남음).
+            let resignAnswered = BSDBox(false)
+            let holdState = BSDBox(true)
             GomokuStubProtocol.register(host: hostR) { [server] rpc, body, _ in
                 if rpc == "bump_soccer_resign", let final = heldFinalA.take(nil) {
                     _ = server.handle(caller: bsdUserA, rpc: "bump_soccer_report", body: final)
                 }
-                return server.handle(caller: bsdUserA, rpc: rpc, body: body)
+                if rpc == "bump_soccer_state", resignAnswered.value, holdState.value {
+                    // 막은 조회는 state 없는 답(실패가 아니다 — 503 이면 '연결을 확인해 주세요'가 떠 아래 '글 없음' 판정을 가린다).
+                    return GomokuStubProtocol.Reply(status: 200, body: #"{"status":"stale"}"#)
+                }
+                let reply = server.handle(caller: bsdUserA, rpc: rpc, body: body)
+                if rpc == "bump_soccer_resign" { resignAnswered.value = true }
+                return reply
             }
             revived.isWindowVisible = true
             await revived.refreshDoor(force: true)
@@ -197,7 +268,8 @@ struct V04xxBumpSoccerMacK5Tests {
             let line = BumpSoccerDuelText.waitingLine(revived.match)
             let canResign = revived.canResign
             let unknown = revived.scoreUnknown
-            // B 의 보고가 닿는다 → 판정.
+            // 판 조회를 다시 연다 · B 의 보고가 닿는다 → 판정.
+            holdState.value = false
             blockB.value = false
             await bk5Steps(server, clock, [revived, b], steps: 30 * 10, deliver: { net.step() }, until: {
                 revived.match?.isFinished == true && b.match?.isFinished == true
@@ -309,5 +381,196 @@ struct V04xxBumpSoccerMacK5Tests {
         #expect(T.platformBadge("windows") == "윈도우" && T.platformBadge("MAC") == "맥")
         #expect(T.platformBadge(nil) == nil && T.platformBadge("tv") == nil)
         #expect(T.platformBadge("mac") != BumpSoccerNoticeText.duelChip)
+    }
+
+    /// 없으면: 판 세션 없이 결과를 받은 앱(판 도중 · 최종 보고 뒤 다시 켠 앱 · 다른 기기 판)의 머리 점수판 · 시계가 '0:0 · 1:00' 으로
+    /// 돌아가고, 서버 점수가 없는 끝(기권 · 무효 · 자리 비움 패)은 결과 카드 · 옆 카드까지 '0 : 0' 이라는 거짓 점수를 그린다.
+    @Test("세션 없이 받은 결과 — 서버 점수 없는 끝(lost_state 기권)은 점수판 · 시계 · 결과 카드 '—' · 서버 점수가 있으면 점수판은 그 점수 · 시계 '—'(기준선: 판을 본 앱 · 시작 전에 끝난 판)",
+          .gomokuDefaultsCleanup)
+    func resultWithoutSessionKeepsTheScoreHonest() async throws {
+        let clock = BSDClock()
+        let server = BSDServer(clock: clock)
+        let hub = MemoryLockstepHub()
+        let net = BSDDelivery(hub: hub)
+        let (a, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserA, label: "k5u-a")
+        let (b, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "k5u-b")
+        try await bsdAcceptedPair(server, a: a, b: b)
+        let playing = await bk5Steps(server, clock, [a, b], steps: 30 * 8, deliver: { net.step() }, until: {
+            a.screen == .playing && b.screen == .playing
+        })
+        #expect(playing, "판까지 못 갔다 — \(a.screen)")
+        // B 앱이 판 도중 꺼졌다가 시작 5초를 넘겨 다시 켜진다 → lost_state 기권 → 서버 점수 없는 끝(resign).
+        b.reset()
+        clock.advance(6)
+        let (revived, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "k5u-r")
+        revived.isWindowVisible = true
+        await revived.refreshDoor(force: true)
+        await revived.loadLobby(users: true)
+        await bsdWait("기권 lost_state") { !server.calls(bsdUserB, rpc: "bump_soccer_resign").isEmpty }
+        await bsdSettle(server, [revived])
+        await revived.refreshState()
+        let lost = try #require(revived.match)
+        #expect(lost.isFinished && lost.endReason == .resign && lost.outcome == .loss, "기권으로 안 닫혔다 — \(lost.endReason?.rawValue ?? "-")")
+        #expect(lost.goalsL == nil && lost.startAtServerMs != nil && revived.session == nil)
+        #expect(revived.scoreUnknown, "서버 점수 없는 끝인데 점수를 안다고 한다")
+        let unknown = BumpSoccerDuelStage.scene(store: revived, now: clock.up)
+        #expect(unknown.scoreUnknown && unknown.clockText == BumpSoccerDuelText.unknownScore, "점수판 · 시계 — \(unknown.clockText)")
+        #expect(unknown.result?.scoreUnknown == true, "결과 카드가 '0 : 0' 을 그린다")
+        // 그림: 같은 장면에서 '모름' 깃발만 끈 그림('0:0 · 1:00' · 결과 '0 : 0')과 점수판 · 시계 · 결과 카드 점수 자리가 갈린다.
+        var told = unknown
+        told.scoreUnknown = false
+        told.clockText = "1:00"
+        told.result?.scoreUnknown = false
+        let drawn = try bk5Field(unknown, goal: nil), lie = try bk5Field(told, goal: nil)
+        let board = CGRect(x: 120, y: 6, width: 52, height: 26), clockChip = CGRect(x: 248, y: 4, width: 36, height: 22)
+        let cardScore = CGRect(x: 44, y: 156, width: 112, height: 40)
+        let dBoard = drawn.differs(from: lie, in: board), dClock = drawn.differs(from: lie, in: clockChip)
+        let dCard = drawn.differs(from: lie, in: cardScore)
+        print("[박치기 K5 검토] 세션 없는 결과 — 점수판 갈림 \(dBoard) · 시계 \(dClock) · 결과 카드 점수 \(dCard)")
+        #expect(dBoard > 40 && dClock > 20 && dCard > 150, "'—' 가 안 그려졌다(점수판 \(dBoard) · 시계 \(dClock) · 결과 카드 \(dCard))")
+        revived.resultUnlocked = true
+        let unknownPanel = try bk5Panel(revived, "13-restart-result-unknown")
+
+        // ★ 기준선 ①: 판을 끝까지 본 앱(A — 세션이 있다)은 같은 끝에서도 제 점수 · 시계를 쓴다.
+        let aDone = await bk5Steps(server, clock, [a], steps: 30 * 8, deliver: { net.step() }, until: { a.match?.isFinished == true })
+        #expect(aDone, "A 가 결과를 못 받았다")
+        #expect(a.session != nil && !a.scoreUnknown, "판을 본 앱이 점수를 모른다고 한다")
+        let seen = BumpSoccerDuelStage.scene(store: a, now: clock.up)
+        #expect(!seen.scoreUnknown && seen.clockText != BumpSoccerDuelText.unknownScore && seen.result?.scoreUnknown == false)
+
+        // ★ 기준선 ②: 서버 점수가 있는 끝(두 보고대로 정산) — 세션 없는 앱이라도 점수판 · 결과 카드는 서버 점수, 시계만 '—'.
+        var settled = lost
+        settled.endReason = .goals
+        settled.outcome = .loss
+        settled.goalsL = settled.seat == .right ? 5 : 2
+        settled.goalsR = settled.seat == .right ? 2 : 5
+        revived.match = settled
+        #expect(!revived.scoreUnknown)
+        let known = BumpSoccerDuelStage.scene(store: revived, now: clock.up)
+        #expect(!known.scoreUnknown && known.myGoals == 2 && known.theirGoals == 5, "점수판이 서버 점수가 아니다 — \(known.myGoals):\(known.theirGoals)")
+        #expect(known.clockText == BumpSoccerDuelText.unknownScore, "세션 없는 앱이 남은 시간을 안다고 한다 — \(known.clockText)")
+        #expect(known.result?.scoreUnknown == false && known.result?.mine == 2 && known.result?.theirs == 5)
+        // 옆 카드 골 자리: '—'(모름) 과 서버 점수(2 · 5)가 갈린다(카드 얼굴 · 이름 자리는 같다).
+        let knownPanel = try bk5Panel(revived, "14-restart-result-server-score")
+        let L = BumpSoccerWindowLayout.self
+        let top = L.canvasRect.minY, inner = L.sideColumnWidth - 80
+        let mySide = CGRect(x: L.contentPadding + 40, y: top + 200, width: inner, height: 70)
+        let theirSide = CGRect(x: L.canvasRect.maxX + L.columnSpacing + 40, y: top + 200, width: inner, height: 70)
+        let face = CGRect(x: L.contentPadding + 40, y: top + 40, width: inner, height: 100)
+        let dMine = unknownPanel.differs(from: knownPanel, in: mySide), dTheirs = unknownPanel.differs(from: knownPanel, in: theirSide)
+        let dFace = unknownPanel.differs(from: knownPanel, in: face)
+        print("[박치기 K5 검토] 옆 카드 골 자리 갈림 — 나 \(dMine) · 상대 \(dTheirs) · 얼굴(같아야) \(dFace)")
+        #expect(dMine > 150 && dTheirs > 150, "옆 카드 골 자리가 '—' 와 서버 점수로 안 갈린다(나 \(dMine) · 상대 \(dTheirs))")
+        #expect(dFace < 40, "옆 카드 얼굴까지 바뀌었다 — 칸 고르기가 틀렸다(\(dFace))")
+
+        // ★ 기준선 ③: 시작 전에 끝난 판(준비 안 함 — 시작 시각 없음)은 '0:0 · 1:00' 이 맞다.
+        var early = lost
+        early.startAtServerMs = nil
+        early.endReason = .noShow
+        early.outcome = .draw
+        revived.match = early
+        #expect(!revived.scoreUnknown)
+        let before = BumpSoccerDuelStage.scene(store: revived, now: clock.up)
+        #expect(!before.scoreUnknown && before.clockText == "1:00" && before.myGoals == 0 && before.result?.scoreUnknown == false)
+
+        // ★ 기준선 ④: 다른 기기가 두는 판 — 시작했으면 '—', 시작 전이면 '0:0'.
+        var watching = lost
+        watching.isFinished = false
+        watching.otherDevice = true
+        revived.match = watching
+        #expect(revived.scoreUnknown, "다른 기기 판(시작 뒤) 점수를 안다고 한다")
+        watching.startAtServerMs = nil
+        revived.match = watching
+        #expect(!revived.scoreUnknown)
+        a.reset()
+        revived.reset()
+    }
+
+    /// 없으면(12-08): 준비 안 함 · 느린 연결로 끝난(판이 열리지 않은) 결과 카드가 둔 적 없는 '0 : 0' 을 그린다(아이폰은 숨긴다) ·
+    /// 머리 소개 글이 판 행 규칙과 다른 고정 숫자('60초 · 먼저 5골')를 말한다 · 일일 미션 박치기 축구 줄이 별로 떨어진다.
+    @Test("판이 열리지 않은 끝은 결과 카드 점수 줄을 숨김 · 머리 소개 글은 판 행 규칙 값 · 일일 미션 축구 기호(기준선: 기권 끝 · 본판 규칙 · 이웃 게임)",
+          .gomokuDefaultsCleanup)
+    func notOpenedResultHidesScoreAndHeaderFollowsRules() async throws {
+        let clock = BSDClock()
+        let server = BSDServer(clock: clock)
+        let hub = MemoryLockstepHub()
+        let (a, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserA, label: "k5n-a")
+        let (b, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "k5n-b")
+        try await bsdAcceptedPair(server, a: a, b: b)
+        let base = try #require(a.match)
+
+        // ① 결과 카드 — 준비 안 함 · 느린 연결은 점수 줄(숫자 · 이름표)을 숨긴다. 기준선: 같은 판 기권 끝은 숫자를 그린다.
+        func ended(_ reason: BumpSoccerEndReason) -> BumpSoccerScene {
+            var m = base
+            m.isFinished = true
+            m.startAtServerMs = nil
+            m.endReason = reason
+            m.outcome = reason == .resign ? .win : .draw
+            a.match = m
+            return BumpSoccerDuelStage.scene(store: a, now: clock.up)
+        }
+        let noShow = ended(.noShow), slowEnd = ended(.slowLink), resigned = ended(.resign)
+        #expect(noShow.result?.hidesScore == true && slowEnd.result?.hidesScore == true, "판이 열리지 않은 끝이 점수 줄을 그린다")
+        #expect(resigned.result?.hidesScore == false, "기준선: 기권 끝까지 점수 줄을 숨긴다")
+        var shown = noShow
+        shown.result?.hidesScore = false
+        let cardScore = CGRect(x: 44, y: 156, width: 112, height: 56)
+        let hidden = try bk5Field(noShow, goal: nil), lie = try bk5Field(shown, goal: nil)
+        let dScore = hidden.differs(from: lie, in: cardScore)
+        let headline = CGRect(x: 40, y: 96, width: 150, height: 28)
+        let dHeadline = hidden.differs(from: lie, in: headline)
+        print("[박치기 12-08] 준비 안 함 결과 카드 — 점수 줄 갈림 \(dScore) · 머리 글(같아야) \(dHeadline)")
+        #expect(dScore > 150, "점수 줄이 안 숨었다(\(dScore))")
+        #expect(dHeadline < 20, "점수 줄 말고 머리 글까지 바뀌었다(\(dHeadline))")
+        var noShowMatch = base
+        noShowMatch.isFinished = true
+        noShowMatch.startAtServerMs = nil
+        noShowMatch.endReason = .noShow
+        noShowMatch.outcome = .draw
+        noShowMatch.meReady = true
+        a.match = noShowMatch
+        a.resultUnlocked = true
+        _ = try bk5Panel(a, "16-result-no-show")
+
+        // ② 느린 연결 카드 — 메아리 없음(8000)은 '응답이 없어요'(그림으로 본다).
+        var slow = base
+        slow.slowLink = BumpSoccerDuelSlowLink(rttMs: LockstepPinger.fallbackRTTMs, deadlineMs: nil, me: nil, opponent: nil)
+        a.match = slow
+        #expect(a.screen == .slowLink)
+        _ = try bk5Panel(a, "15-slow-link-no-echo")
+
+        // ③ 머리 소개 글 — 판 행 규칙 값에서. 본판 값은 옛 글과 한 글자도 같고, 다른 규칙이면 다른 숫자.
+        #expect(BumpSoccerNoticeText.rulesLine(.duel) == "60초 · 먼저 5골 · 같으면 연장 30초")
+        #expect(BumpSoccerDuelText.tagline == BumpSoccerNoticeText.rulesLine(.duel))
+        #expect(BumpSoccerPracticeText.lobbyRules == BumpSoccerNoticeText.rulesLine(.practice))
+        let odd = BumpSoccerRules(liveTicks: 10_800, goldenTicks: 2_400, winGoals: 3, introTicks: 60, goldenReset: true)
+        #expect(BumpSoccerNoticeText.rulesLine(odd) == "90초 · 먼저 3골 · 같으면 연장 20초", "\(BumpSoccerNoticeText.rulesLine(odd))")
+        var waiting = base
+        waiting.rules = BumpSoccerDuelRules(tickHz: 120, liveTicks: 10_800, goldenTicks: 2_400, winGoals: 3, introTicks: 60,
+                                            goldenReset: true, capSeconds: 180)
+        a.match = waiting
+        let oddPanel = try bk5Panel(a, nil)
+        waiting.rules = .standard
+        a.match = waiting
+        let standardPanel = try bk5Panel(a, nil)
+        let L = BumpSoccerWindowLayout.self
+        let subtitle = CGRect(x: L.contentPadding + 46, y: L.contentPadding, width: 300, height: L.headerHeight)
+        let board = L.canvasRect
+        // 판 가운데 '연결을 재는 중…' 카드의 돌아가는 고리는 실제 시간으로 돈다 — 두 장의 고리 각도가 달라 규칙과 상관없이 갈린다
+        // (12-08 첫 실행 87 · 260). 고리 칸은 빼고 잰다.
+        let spinner = CGRect(x: board.midX - 23, y: board.minY + 131, width: 46, height: 46)
+        let dSubtitle = oddPanel.differs(from: standardPanel, in: subtitle)
+        let dBoard = oddPanel.differs(from: standardPanel, in: board) - oddPanel.differs(from: standardPanel, in: spinner)
+        print("[박치기 12-08] 머리 소개 글 — 판 행 규칙 바꿈 갈림 \(dSubtitle) · 판(같아야) \(dBoard)")
+        #expect(dSubtitle > 40, "판 행 규칙이 달라도 머리 소개 글이 같다 — 고정 글자다(\(dSubtitle))")
+        #expect(dBoard < 40, "머리 말고 판까지 바뀌었다(\(dBoard))")
+
+        // ④ 일일 미션 줄 기호 — 사이드바 문 · 아이폰 `MeText.dailyMissionIcon` 과 같은 soccerball.
+        #expect(DailyMissionCopy.icon(game: "bump_soccer") == "soccerball")
+        #expect(DailyMissionCopy.icon(game: "bump_soccer") == MiniGameBumpSoccerEntryButton.icon)
+        #expect(DailyMissionCopy.icon(game: "bump_soccer_typo") == AchievementCopy.fallbackIcon, "기준선: 모르는 게임은 별")
+        #expect(NSImage(systemSymbolName: DailyMissionCopy.icon(game: "bump_soccer"), accessibilityDescription: nil) != nil)
+        a.reset()
+        b.reset()
     }
 }

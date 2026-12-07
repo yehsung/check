@@ -1045,6 +1045,10 @@ package final class MobileSessionStore {
             var unblocks = mayUnblock
             var boot = firstBoot
             repeat {
+                // 이 일이 돌기 시작하기 전에 줄 선 요청(로그인 바퀴를 띄운 같은 메인 차례에 앞으로 옴 · [다시 확인] 등)은 이 바퀴에 합친다.
+                // 그냥 지우면 그 요청의 판 정보 묻기가 사라진다(12-07 — 바쁜 전체 시험에서 앞으로 옴의 client_release 가 0번).
+                includeRelease = includeRelease || self.gateQueuedRelease
+                unblocks = unblocks || self.gateQueuedMayUnblock
                 self.gateQueued = false
                 self.gateQueuedRelease = false
                 self.gateQueuedMayUnblock = false

@@ -38,13 +38,17 @@ final class GroupChatState {
     var olderFailed = false
     /// 지난 글을 붙인 직후 위에 맞출 글(붙기 전 맨 위 글 — 안 맞추면 맨 위에 그대로 남아 읽던 자리를 잃는다). `serial` 이 바뀔 때만 뷰가 움직인다.
     var olderAnchor: GroupChatOlderAnchor?
-    /// 작성 칸.
-    var draft = ""
+    /// 작성 칸. 비면 고른 사람도 비운다(보내기 성공 · 사진 보냄 · 사용자가 다 지움 — 모두 이 한 자리).
+    var draft = "" {
+        didSet { if draft.isEmpty, !pickedMentions.isEmpty { pickedMentions = [] } }
+    }
     var sending = false
     /// 작성기 아래 한 줄(거절 · 실패). nil = 없음.
     var notice: String?
     /// 그룹별 안 읽은 수(`team_chat_unread` — 받은 적이 없으면 `team_mine.chat_unread` 를 쓴다).
     var unread: [String: Int] = [:]
+    /// 안 읽은 글 가운데 나를 부른 글 수(멘션 계약 §3 `mentions_unread` — 방 알림을 꺼도 센다). 보고 있는 방 · 읽은 방은 0.
+    var mentionsUnread: [String: Int] = [:]
     /// 그룹별 볼 수 있는 마지막 글(§13-7).
     var last: [String: GroupChatLastMessage] = [:]
     /// 이 서버(또는 모드)에 대화방이 없다고 들었다 — 이 실행 동안 입구를 숨긴다.
@@ -94,6 +98,21 @@ final class GroupChatState {
     /// 이 맥이 보낸 글 id — 새 글 말풍선이 '마지막 글이 내 글'을 가른다(그때는 보낸 사람 이름을 쓰지 않는다).
     @ObservationIgnored var sentMessageIDs: Set<Int64> = []
 
+    // ── '@이름' 부르기(12-06 대표 #d_KTgASmLvh9MM · 맥 0.4.5) — 흐름은 `WorkTimerStoreGroupChatMentions.swift` ──
+    /// 고른 사람 — 초안과 함께 쥔다(보내기 성공이면 비우고 · 거절이면 그대로). 어느 그룹에서 골랐는지는 `pickedMentionsTeamID`.
+    var pickedMentions: [GroupChatPickedMention] = []
+    @ObservationIgnored var pickedMentionsTeamID: String?
+    /// 지금 열린 고르기 목록의 '@검색어'(nil = 닫힘).
+    var mentionQuery: GroupChatMentionQuery?
+    /// 목록에서 ↑ ↓ 로 고른 줄.
+    var mentionHighlight = 0
+    /// 칸 글에 남은 고른 사람(소문자 id · 고른 차례) — 10명 안내 · 흐린 줄의 재료. 바뀔 때만 쓴다.
+    var mentionPresent: [String] = []
+    /// ⎋ · 고른 뒤 닫은 '@검색어'(그 '@' 자리에서 같은 글로 이어 치는 동안은 다시 열지 않는다).
+    @ObservationIgnored var mentionDismissed: GroupChatMentionQuery?
+    /// 작성 칸 손잡이(고른 이름 넣기 · 커서 읽기).
+    @ObservationIgnored let mentionEditor = CheckEditorHandle()
+
     // ── 새 글 말풍선(결정 MS-06 '맥은 말풍선' · NT-02) — 흐름은 `WorkTimerStoreGroupChatBubbles.swift` ──
     /// 띄울 말풍선(방마다 하나 — 같은 방에 연달아 온 글은 한 장으로 묶는다). 캐릭터 쪽(`CheckOverlayController`)이 맨 앞부터 띄우고 뺀다.
     var bubbles: [GroupChatBubble] = []
@@ -131,13 +150,24 @@ final class GroupChatState {
         if photoPreparing { photoPreparing = false }
         if photoViewer != nil { photoViewer = nil }
         if stickerGridOpen { stickerGridOpen = false }
+        closeMentionPicker()
+    }
+
+    /// 고르기 목록만 닫는다(고른 사람 · 초안은 그대로).
+    func closeMentionPicker() {
+        if mentionQuery != nil { mentionQuery = nil }
+        if mentionHighlight != 0 { mentionHighlight = 0 }
+        mentionDismissed = nil
     }
 
     /// 로그아웃 — 계정의 것을 모두 지운다.
     func reset() {
         closeRoom()
         draft = ""
+        pickedMentions = []
+        pickedMentionsTeamID = nil
         unread = [:]
+        mentionsUnread = [:]
         last = [:]
         unavailable = false
         pendingClientMessageID = nil
@@ -204,6 +234,7 @@ enum GroupChatRules {
         case .blackout: return "지금은 조용한 시간이라 보낼 수 없어요"
         case .suspended: return MessageNoticeText.suspended
         case .notEnabled: return WorkTimerStore.groupUnavailableMessage
+        case .tooManyMentions: return GroupChatMentionText.tooMany
         default: return "보내지 못했어요. 잠시 후 다시 해 주세요"
         }
     }
@@ -253,6 +284,17 @@ extension WorkTimerStore {
         guard showsGroupChat, let teamID = currentTeamID else { return 0 }
         if groupChat.teamID == teamID, isGroupPanelVisible { return 0 }
         return groupChatUnread(for: teamID)
+    }
+
+    /// 그 그룹에 나를 부른 안 읽은 글이 있는가(배지 앞 '@' — 방 알림을 꺼 둔 방에도). 안 읽은 글이 없으면 거짓.
+    func groupChatCallsMe(teamID: String) -> Bool {
+        groupChatUnread(for: teamID) > 0 && (groupChat.mentionsUnread[teamID] ?? 0) > 0
+    }
+
+    /// 고른 그룹 대화방 단추 배지 앞 '@'.
+    var selectedGroupChatCallsMe: Bool {
+        guard selectedGroupChatUnread > 0, let teamID = currentTeamID else { return false }
+        return groupChatCallsMe(teamID: teamID)
     }
 
     /// 지금 열린 방이 고른 그룹의 방인가(그룹 화면 `.chat` 쪽이 떠 있다).
@@ -389,6 +431,7 @@ extension WorkTimerStore {
     func markGroupChatReadIfNeeded() async {
         guard showsGroupChat, let teamID = groupChat.teamID, let newest = groupChat.messages.last?.messageId else { return }
         groupChat.unread[teamID] = 0
+        groupChat.mentionsUnread[teamID] = 0
         noteGroupChatReadForBubbles(teamID: teamID, upTo: newest)
         guard (groupChat.markedReadUpTo[teamID] ?? 0) < newest else { return }
         groupChat.markedReadUpTo[teamID] = newest
@@ -407,13 +450,13 @@ extension WorkTimerStore {
             groupChat.notice = GroupChatRules.sendMessage(.tooLong)
             return false
         }
-        return await sendGroupChatBody(body, clearsDraft: true)
+        return await sendGroupChatBody(body, clearsDraft: true, mentions: groupChatMentionsToSend(body))
     }
 
     /// 글 한 개를 보내는 문 하나(작성 칸의 글 · 아잉이 이모티콘 토큰). `clearsDraft` 면 보낸 뒤 작성 칸이 아직 그 글일 때 비운다
     /// (이모티콘은 작성 칸을 건드리지 않는다 — 쓰던 글이 그대로 남는다).
     @discardableResult
-    func sendGroupChatBody(_ body: String, clearsDraft: Bool) async -> Bool {
+    func sendGroupChatBody(_ body: String, clearsDraft: Bool, mentions: [String] = []) async -> Bool {
         guard showsGroupChat, let teamID = currentTeamID, !groupChat.sending, !body.isEmpty else { return false }
         let clientID: String
         if groupChat.pendingBody == body, let pending = groupChat.pendingClientMessageID {
@@ -430,7 +473,7 @@ extension WorkTimerStore {
         do {
             let response = try await withSessionRetry { activeSession in
                 try await service.sendGroupChat(accessToken: activeSession.accessToken, teamID: teamID, body: body,
-                                                clientMessageID: clientID)
+                                                clientMessageID: clientID, mentions: mentions)
             }
             guard sessionGen == sessionGeneration else { return false }
             guard let response else {
@@ -509,13 +552,16 @@ extension WorkTimerStore {
             noteGroupChatUnreadForBubbles(items, fromSignal: fromSignal, now: Date())
             var unread: [String: Int] = [:]
             var last: [String: GroupChatLastMessage] = [:]
+            var mentions: [String: Int] = [:]
             for item in items {
                 // 보고 있는 방은 0 으로 둔다(보고 있는 사이 온 글은 방이 다시 읽으며 커서를 옮긴다). 팝오버만 닫고 방 화면을 남겨 둔
                 // 동안은 보고 있지 않다 — 서버 숫자 그대로(그동안 커서가 안 옮겨진다).
                 unread[item.teamId] = isViewingGroupChat(teamID: item.teamId) ? 0 : max(0, item.unread ?? 0)
                 if let message = item.last { last[item.teamId] = message }
+                mentions[item.teamId] = isViewingGroupChat(teamID: item.teamId) ? 0 : max(0, item.mentionsUnread ?? 0)
             }
             if groupChat.unread != unread { groupChat.unread = unread }
+            if groupChat.mentionsUnread != mentions { groupChat.mentionsUnread = mentions }
             if groupChat.last != last { groupChat.last = last }
         } catch {
             return

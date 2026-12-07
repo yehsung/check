@@ -22,6 +22,8 @@ struct GroupChatRoomRow: Equatable, Identifiable, Sendable {
     var lastAt: Date?
     var unread: Int
     var muted: Bool
+    /// 안 읽은 글 가운데 나를 부른 글이 있다(배지 앞 '@' — 방 알림을 꺼 둔 방에도 · 멘션 계약 §3).
+    var callsMe: Bool = false
     /// 그룹 사진 주소(`team_mine.photo_path` → `GroupPhoto.url(path:)`, 꼴이 틀리면 nil — 0.4.3 그룹 사진 보기). nil 이면 첫 글자 네모.
     var photoURL: URL? = nil
 
@@ -71,6 +73,7 @@ extension WorkTimerStore {
                 lastAt: last?.createdAt?.date,
                 unread: groupChatUnread(for: group.teamId),
                 muted: muted,
+                callsMe: groupChatCallsMe(teamID: group.teamId),
                 photoURL: GroupPhoto.url(path: group.photoPath)
             )
         }
@@ -89,6 +92,7 @@ extension WorkTimerStore {
             let teamID = group.teamId
             guard groupChatUnread(for: teamID) > 0, let newest = groupChat.last[teamID]?.messageId else { continue }
             groupChat.unread[teamID] = 0
+            groupChat.mentionsUnread[teamID] = 0
             noteGroupChatReadForBubbles(teamID: teamID, upTo: newest)
             guard (groupChat.markedReadUpTo[teamID] ?? 0) < newest else { continue }
             groupChat.markedReadUpTo[teamID] = newest

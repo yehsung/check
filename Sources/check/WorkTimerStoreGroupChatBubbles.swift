@@ -54,6 +54,10 @@ struct GroupChatBubble: Equatable, Sendable, Identifiable {
     var arrivedAt: Date
     /// 이때까지는 띄우지 않는다(같은 방 말풍선 사이 간격 — ③).
     var notBefore: Date
+    /// 나를 부른 글이 들었다(⑥ — '○○님이 나를 불렀어요'). 방 알림을 꺼 둔 방에도 뜬다.
+    var callsMe: Bool = false
+    /// 나를 부른 사람(마지막 글이 나를 부른 글일 때만 안다 — 모르면 nil, '나를 부른 글이 있어요').
+    var calledBy: String? = nil
 }
 
 /// 방 하나의 말풍선 기준 — 셈한(알렸거나 알리지 않기로 한) 마지막 글과 그때의 안 읽은 수(①).
@@ -61,6 +65,8 @@ struct GroupChatBubbleBase: Equatable, Sendable {
     /// nil = 모른다(`team_mine.chat_unread` 숫자로만 세운 첫 기준 — 그때는 숫자가 늘어야만 새 글로 본다).
     var lastMessageID: Int64?
     var unread: Int
+    /// 그때의 나를 부른 안 읽은 글 수(`mentions_unread` — ⑥).
+    var mentionsUnread: Int = 0
 }
 
 enum GroupChatBubbleRules {
@@ -93,6 +99,15 @@ extension WorkTimerStore {
         return true
     }
 
+    /// 나를 부른 글 말풍선을 띄워도 되는가(⑥ · 멘션 계약 §3 · 대표 #d_KTgASmLvh9MM '방 알림을 꺼 둬도 불린 사람에게는 알림').
+    /// 방 알림 끔(`chat_muted` · 폰에서 끈 방 알림)은 보지 않는다. 그룹 알림 전부 끔(`notify_muted`) · 집중 모드 · 조용한 시간 · 그 방을 보고 있음은 막는다.
+    func groupChatMentionBubbleAllowed(teamID: String) -> Bool {
+        guard showsGroupChat, !focusMode, myGroupIDs.contains(teamID) else { return false }
+        if let prefs = groupPrefs(for: teamID), prefs.notifyMuted == true { return false }
+        if isViewingGroupChat(teamID: teamID) { return false }
+        return !groupChat.serverQuietHours
+    }
+
     /// 서버가 지난 읽기에서 이 방 말풍선을 막으라고 했다(G10 — 조용한 시간 · 폰에서 끈 방 알림). 말풍선을 세울 때와 띄울 때만 본다(②).
     func groupChatBubbleServerSilenced(teamID: String) -> Bool {
         groupChat.serverQuietHours || groupChat.serverMutedTeamIDs.contains(teamID)
@@ -100,7 +115,7 @@ extension WorkTimerStore {
 
     /// 말풍선을 띄울 수 있는 방이 하나라도 있는가 — 팝오버가 닫혀 있을 때 신호를 읽을 까닭. 서버 칸(조용한 시간 · 방 끔)은 보지 않는다(②).
     var wantsGroupChatBubbleFetch: Bool {
-        myGroups.contains { groupChatBubbleAllowed(teamID: $0.teamId) }
+        myGroups.contains { groupChatBubbleAllowed(teamID: $0.teamId) || groupChatMentionBubbleAllowed(teamID: $0.teamId) }
     }
 
     /// 안 읽은 수를 새로 받았다(모든 읽기 — `fromSignal` 은 실시간 신호가 부른 읽기). 셈한 자리 뒤에 새 글이 있는 방마다
@@ -109,28 +124,34 @@ extension WorkTimerStore {
         for item in items {
             let teamID = item.teamId
             let fresh = max(0, item.unread ?? 0)
+            let mentions = max(0, item.mentionsUnread ?? 0)
             let lastID = item.last?.messageId
             // 처음 보는 방 — 신호 몫이면 `team_mine.chat_unread` 를 첫 기준으로(앱을 켠 뒤 첫 글도 알린다), 아니면 기준만 세운다.
             let teamMineBase = myGroups.first { $0.teamId == teamID }?.chatUnread.map { GroupChatBubbleBase(lastMessageID: nil, unread: max(0, $0)) }
             guard let base = groupChat.bubbleBase[teamID] ?? (fromSignal ? teamMineBase : nil) else {
-                groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: lastID, unread: fresh)
+                groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: lastID, unread: fresh, mentionsUnread: mentions)
                 continue
             }
             // 셈한 자리 뒤에 새 글이 없다 — 숫자만 맞춘다(다른 기기에서 읽음 · 가린 글 · 차단으로 빠진 글).
             guard let last = item.last, let lastID, base.lastMessageID.map({ lastID > $0 }) ?? true else {
                 groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: [base.lastMessageID, lastID].compactMap { $0 }.max(),
-                                                                   unread: fresh)
+                                                                   unread: fresh, mentionsUnread: mentions)
                 continue
             }
             // 새 글이 있다. 보통 읽기는 기준을 옮기지 않는다 — 곧 올 신호 몫 읽기가 셈한다(먼저 담으면 그 읽기가 '증가 없음'을 본다).
             guard fromSignal else { continue }
-            groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: lastID, unread: fresh)
+            groupChat.bubbleBase[teamID] = GroupChatBubbleBase(lastMessageID: lastID, unread: fresh, mentionsUnread: mentions)
             let mine = isMyGroupChatLast(last)
-            guard let added = Self.groupChatBubbleAdded(fresh: fresh, base: base, lastIsMine: mine),
-                  groupChatBubbleAllowed(teamID: teamID), !groupChatBubbleServerSilenced(teamID: teamID) else { continue }
+            let added = Self.groupChatBubbleAdded(fresh: fresh, base: base, lastIsMine: mine)
+            let calledMe = Self.groupChatMentionAdded(mentions: mentions, base: base, lastCallsMe: last.mentionsMe?.value == true)
+            // 나를 부른 글은 방 알림을 꺼 둔 방에도 뜬다(⑥). 보통 새 글은 지금 규칙 그대로(②).
+            let allowed = calledMe ? groupChatMentionBubbleAllowed(teamID: teamID)
+                : (added != nil && groupChatBubbleAllowed(teamID: teamID) && !groupChatBubbleServerSilenced(teamID: teamID))
+            guard allowed else { continue }
             if let at = last.createdAt?.date, now.timeIntervalSince(at) > GroupChatBubbleRules.freshness { continue }
             let sender = mine ? nil : last.fromDisplayName.flatMap { GroupChatRules.trimmed($0).isEmpty ? nil : $0 }
-            enqueueGroupChatBubble(teamID: teamID, sender: sender, added: added, lastID: lastID, now: now)
+            enqueueGroupChatBubble(teamID: teamID, sender: sender, added: added ?? 1, lastID: lastID, now: now,
+                                   calledMe: calledMe, calledBy: last.mentionsMe?.value == true ? sender : nil)
         }
     }
 
@@ -145,6 +166,13 @@ extension WorkTimerStore {
         // 몇 개인지는 모르니 1(수를 띄우지 않는다).
         guard base.lastMessageID != nil, !lastIsMine else { return nil }
         return 1
+    }
+
+    /// 나를 부른 안 읽은 글이 늘었는가(⑥). 기준 글을 모르는 첫 기준(`team_mine` 숫자 — 부른 수가 없다)에서는 마지막 글이 나를
+    /// 부른 글일 때만 — 앱을 켜기 전에 쌓인 옛 부름을 새 부름으로 알리지 않는다.
+    nonisolated static func groupChatMentionAdded(mentions: Int, base: GroupChatBubbleBase, lastCallsMe: Bool) -> Bool {
+        guard mentions > base.mentionsUnread else { return false }
+        return base.lastMessageID != nil || lastCallsMe
     }
 
     /// 마지막 글이 내 글인가 — 서버 `last.mine`(G10)이 정본이다. 칸이 없는 옛 서버만 이 맥이 보낸 글 id, 또는 보낸 사람 이름이
@@ -164,7 +192,8 @@ extension WorkTimerStore {
     }
 
     /// 큐에 넣는다 — 아직 안 뜬 같은 방 말풍선이 있으면 그 장에 묶는다(③).
-    func enqueueGroupChatBubble(teamID: String, sender: String?, added: Int, lastID: Int64, now: Date) {
+    func enqueueGroupChatBubble(teamID: String, sender: String?, added: Int, lastID: Int64, now: Date,
+                                calledMe: Bool = false, calledBy: String? = nil) {
         let name = myGroups.first { $0.teamId == teamID }?.name ?? ""
         var queue = groupChat.bubbles
         if let index = queue.firstIndex(where: { $0.teamID == teamID }) {
@@ -173,12 +202,17 @@ extension WorkTimerStore {
             queue[index].lastMessageID = max(queue[index].lastMessageID, lastID)
             queue[index].arrivedAt = now
             queue[index].groupName = name
+            // 나를 부른 글이 한 번이라도 들면 그 장은 부름 말풍선이다(뒤에 온 보통 글이 덮지 않는다).
+            if calledMe {
+                queue[index].callsMe = true
+                queue[index].calledBy = calledBy
+            }
         } else {
             groupChat.bubbleSerial += 1
             let quietUntil = groupChat.bubbleShownAt[teamID].map { $0.addingTimeInterval(GroupChatBubbleRules.roomQuiet) } ?? now
             queue.append(GroupChatBubble(
                 id: groupChat.bubbleSerial, teamID: teamID, groupName: name, senderName: sender, count: max(1, added),
-                lastMessageID: lastID, arrivedAt: now, notBefore: max(now, quietUntil)
+                lastMessageID: lastID, arrivedAt: now, notBefore: max(now, quietUntil), callsMe: calledMe, calledBy: calledBy
             ))
             if queue.count > GroupChatBubbleRules.queueLimit { queue.removeFirst(queue.count - GroupChatBubbleRules.queueLimit) }
         }
@@ -188,8 +222,9 @@ extension WorkTimerStore {
     /// 지금 띄울 말풍선(없으면 nil). 기다리는 사이 끈 방 · 연 방 · 문 닫힘 · 조용한 시간 · 5분 지난 것은 여기서 버린다(알리지 않는다).
     func nextGroupChatBubble(now: Date = Date()) -> GroupChatBubble? {
         let kept = groupChat.bubbles.filter {
-            now.timeIntervalSince($0.arrivedAt) <= GroupChatBubbleRules.freshness && groupChatBubbleAllowed(teamID: $0.teamID)
-                && !groupChatBubbleServerSilenced(teamID: $0.teamID)
+            now.timeIntervalSince($0.arrivedAt) <= GroupChatBubbleRules.freshness
+                && ($0.callsMe ? groupChatMentionBubbleAllowed(teamID: $0.teamID)
+                    : groupChatBubbleAllowed(teamID: $0.teamID) && !groupChatBubbleServerSilenced(teamID: $0.teamID))
         }
         if kept != groupChat.bubbles { groupChat.bubbles = kept }
         return kept.first { $0.notBefore <= now }

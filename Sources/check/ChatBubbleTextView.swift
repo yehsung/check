@@ -51,6 +51,8 @@ final class ChatBubbleTextView: NSTextView {
     var onReportReason: ((ContentReportReason) -> Void)?
     /// 사유 하위 메뉴의 제목(`GroupReportCopy.chatAction`).
     var reportReasonTitle = ""
+    /// 칠한 '@이름' 을 한 번 눌렀다(그룹 대화방 0.4.5) — 값은 소문자 user id. 글자를 끌어 고르는 중이면 부르지 않는다(누름이 고르기로 간다).
+    var onOpenMention: ((String) -> Void)?
     /// 검사를 지난 링크를 여는 문. 앱은 기본 브라우저다 — **시험은 반드시 갈아 끼운다**(진짜 브라우저가 뜬다).
     var openLink: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// 복사가 쓰는 붙여넣기판. 앱은 일반 붙여넣기판이고, 시험은 이름 붙인 별도 판을 준다(사용자의 붙여넣기판을 덮지 않게).
@@ -96,8 +98,11 @@ final class ChatBubbleTextView: NSTextView {
 
     /// 그릴 글자를 바꾼다. `shown` 은 이모티콘 폴백을 지난 본문이다(마크다운 해석은 `ChatMarkdownText.nsAttributed`).
     /// `format` — 1:1 은 `.full`, 그룹 대화방은 서버 스위치(꺼지면 링크만).
-    func show(_ shown: String, isMine: Bool, format: ChatMarkdownFormat = .full) {
-        textStorage?.setAttributedString(ChatMarkdownText.nsAttributed(shown, isMine: isMine, format: format))
+    func show(_ shown: String, isMine: Bool, format: ChatMarkdownFormat = .full, raw: String = "",
+              mentions: [GroupChatMention] = []) {
+        let text = NSMutableAttributedString(attributedString: ChatMarkdownText.nsAttributed(shown, isMine: isMine, format: format))
+        ChatMarkdownText.applyMentions(to: text, raw: raw, mentions: mentions, isMine: isMine)
+        textStorage?.setAttributedString(text)
         typingAttributes = ChatMarkdownText.nsBaseAttributes(isMine: isMine)
         linkTextAttributes = ChatMarkdownText.nsLinkAttributes(isMine: isMine)
         selectedTextAttributes = [.backgroundColor: ChatMarkdownText.nsSelectionColor(isMine: isMine)]
@@ -235,8 +240,12 @@ final class ChatBubbleTextView: NSTextView {
             return
         }
         let previous = window?.firstResponder
+        // 칠한 '@이름' 위를 눌렀나(누르기 전 자리로 잰다). 한 번 누름이고 끌어 고른 글자가 없으면 그 사람 프로필 —
+        // 끌어 고르는 중 · 두 번 누름(낱말 고르기)은 평소대로 고르기다. 링크는 대리자가 먼저 받는다(링크와 겹친 이름은 칠하지 않는다).
+        let mention = onOpenMention == nil ? nil : mentionUserID(at: convert(event.locationInWindow, from: nil))
         track(event)
         settleFocusAfterClick(previous: previous)
+        if let mention, event.clickCount == 1, selectedRange().length == 0 { onOpenMention?(mention) }
     }
 
     /// ⌃ 를 누른 채 누른 것인가(맥의 우클릭 대용).
@@ -273,6 +282,19 @@ final class ChatBubbleTextView: NSTextView {
     /// 링크를 연다 — **여는 자리에서 스킴을 다시 본다**. 해석이 이미 http·https 만 링크로 만들지만, 이 문을 지나는 값은
     /// 글자 속성에서 온 것이라 해석 밖의 길(붙여넣은 서식 등)이 생겨도 여기서 막힌다. 열었으면 true.
     @discardableResult
+    /// 이 점(뷰 좌표) 아래 글자의 '@이름' user id — 글자 위가 아니면 nil(줄 끝 빈자리 · 여백).
+    func mentionUserID(at point: NSPoint) -> String? {
+        guard let layout = layoutManager, let container = textContainer, let storage = textStorage, storage.length > 0 else { return nil }
+        let origin = textContainerOrigin
+        let local = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        let glyph = layout.glyphIndex(for: local, in: container, fractionOfDistanceThroughGlyph: nil)
+        guard glyph < layout.numberOfGlyphs,
+              layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(local) else { return nil }
+        let index = layout.characterIndexForGlyph(at: glyph)
+        guard index < storage.length else { return nil }
+        return storage.attribute(ChatMarkdownText.mentionKey, at: index, effectiveRange: nil) as? String
+    }
+
     func followLink(_ link: Any) -> Bool {
         guard let url = Self.url(from: link), ChatMarkdown.isOpenable(url) else { return false }
         openLink(url)
@@ -402,6 +424,9 @@ struct ChatBubbleText: NSViewRepresentable {
     /// 그룹 대화방 [이 글 신고하기 ▸ 사유]. 있으면 `onReport` 대신 하위 메뉴.
     var reportReasonTitle = ""
     var onReportReason: ((ContentReportReason) -> Void)?
+    /// 그룹 대화방 '@이름'(본문 `raw` 기준 서버 자리 — 그린 글로 옮겨 칠한다). 1:1 은 빈 목록.
+    var mentions: [GroupChatMention] = []
+    var onOpenMention: ((String) -> Void)?
 
     final class Coordinator {
         /// 지금 뷰가 그리는 글자. 같으면 글자를 다시 박지 않는다(고르던 구간이 날아간다).
@@ -414,6 +439,8 @@ struct ChatBubbleText: NSViewRepresentable {
         let shown: String
         let isMine: Bool
         let format: ChatMarkdownFormat
+        let raw: String
+        let mentions: [GroupChatMention]
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -433,11 +460,12 @@ struct ChatBubbleText: NSViewRepresentable {
         view.onReport = onReport
         view.onReportReason = onReportReason
         view.reportReasonTitle = reportReasonTitle
-        let key = ShownKey(shown: shown, isMine: isMine, format: format)
+        view.onOpenMention = onOpenMention
+        let key = ShownKey(shown: shown, isMine: isMine, format: format, raw: mentions.isEmpty ? "" : raw, mentions: mentions)
         guard coordinator.shownKey != key else { return }
         coordinator.shownKey = key
         coordinator.measured = [:]
-        view.show(shown, isMine: isMine, format: format)
+        view.show(shown, isMine: isMine, format: format, raw: raw, mentions: mentions)
     }
 
     /// 높이는 **제안된 폭에서 실제로 배치해** 잰다(줄 수 · 제목 크기에 따라 자라고, 폭이 좁으면 접힌다). 여백까지 더한 말풍선 한 장 크기다.

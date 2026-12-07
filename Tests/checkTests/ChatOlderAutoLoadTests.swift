@@ -685,3 +685,245 @@ struct GroupChatSelectableBubbleTests {
         #expect(mine.bubbleMenu().items.map(\.title) == ["복사"], "내 글에 신고가 섰다")
     }
 }
+
+// MARK: - 0.4.5 그룹 대화방 '@이름' 부르기(대표 #d_KTgASmLvh9MM "추천안대로 만들기" · 멘션 계약 §1 · §2 · §5)
+// 맥 화면 · 스토어 몫. 공용 규칙은 CheckMobileKitTests/GroupChatMentionRulesTests(안드로이드 판 13 과 같은 답).
+
+@MainActor
+private func mentionEditor(in root: NSView) -> CheckEditorTextView? {
+    if let editor = root as? CheckEditorTextView { return editor }
+    for child in root.subviews { if let found = mentionEditor(in: child) { return found } }
+    return nil
+}
+
+/// 아잉 스터디 보드 — 나(예성) · 민지 · 하늘 · 준호(내가 차단) · 하은 · 별명 없는 사람.
+private func mentionBoard() -> String {
+    let nameless = #"{"user_id":"00000000-0000-0000-0000-0000000000b9","display_name":null,"avatar_url":null,"character":"aing","status_message":null,"role":"member","center":null,"focus_mode":false,"work":null}"#
+    return F.boardJSON(F.teamA, name: "아잉 스터디", goal: 40, myRole: "member", now: Date(), members: [
+        F.boardMember(F.me, "예성", role: "member"), F.boardMember(F.minji, "민지", role: "owner"),
+        F.boardMember(F.haneul, "하늘", role: "member"), F.boardMember(F.junho, "준호", role: "member"),
+        F.boardMember(F.seoyeon, "하은", role: "member"), nameless,
+    ])
+}
+
+/// 부른 자리를 단 서버 글 한 줄(`G2.message` + `mentions` · `mentions_me`).
+private func mentionMessage(_ id: Int, from: String, name: String, body: String, mentions: [(String, Int, Int)],
+                            mentionsMe: Bool, at: String = "2026-11-26T03:00:00+00:00") -> String {
+    let base = G2.message(id, from: from, name: name, body: body, at: at)
+    let list = mentions.map { #"{"user_id":"\#($0.0)","start":\#($0.1),"length":\#($0.2)}"# }.joined(separator: ",")
+    return String(base.dropLast()) + #","mentions":[\#(list)],"mentions_me":\#(mentionsMe)}"#
+}
+
+@MainActor
+private func mentionRoom(_ host: String, rows: [String] = [],
+                         send: @escaping @Sendable () -> String = { #"{"status":"ok","message_id":900}"# }) async -> WorkTimerStore {
+    let store = groupScreenStore(host, bootstrap: formatBoot("true")) { call, _ in
+        switch call.rpc {
+        case "team_chat_page": return GReply(body: G2.page(rows))
+        case "team_chat_mark_read": return GReply(body: #"{"status":"ok"}"#)
+        case "team_chat_send": return GReply(body: send())
+        default: return nil
+        }
+    }
+    groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]), board: mentionBoard())
+    store.blockHiddenPeerIDs = [F.junho]
+    store.openGroupChat()
+    for _ in 0..<300 where !store.groupChat.loaded {
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return store
+}
+
+@MainActor
+private func mentionScreen(_ store: WorkTimerStore) -> HiddenHost {
+    let view = GroupChatContent(store: store)
+        .frame(width: 360, height: GroupChatLayout.listHeight(extraChromeHeight: 0) + GroupChatLayout.composerHeight
+               + GroupChatLayout.spacing)
+    let screen = HiddenHost(AnyView(view), width: 360, height: 640)
+    screen.settle(0.3)
+    return screen
+}
+
+@MainActor
+@Suite("그룹 대화방 '@이름' — 고르기 목록 · 보내기 p_mentions · 말풍선 칠하기 · 누르면 프로필", .serialized)
+struct GroupChatMentionMacTests {
+    @Test("'@' 를 치면 고르기 목록 — 나 · 차단한 사람 · 별명 없는 사람은 빠지고, 검색어로 거른다 · ↓ ↩ 로 고르면 '@별명 ' 이 들어가고 고른 사람에 더해진다")
+    func pickerFiltersAndInserts() async throws {
+        let store = await mentionRoom("mention-picker")
+        defer { groupScreenStopLoops(store) }
+        let screen = mentionScreen(store)
+        defer { screen.close() }
+        let editor = try #require(mentionEditor(in: screen.host))
+        #expect(editor.onCaretChange != nil && editor.onMentionKey != nil, "대화방 칸에 '@' 갈고리가 안 붙었다")
+        #expect(store.groupChat.mentionEditor.textView === editor)
+
+        // 목록이 없을 때 ↓ 는 칸 몫(먹지 않는다).
+        #expect(!store.groupChatMentionKey(.down))
+
+        editor.insertText("회의 @", replacementRange: NSRange(location: NSNotFound, length: 0))
+        screen.settle()
+        #expect(store.groupChat.mentionQuery?.text == "")
+        #expect(store.groupChatMentionPickerShown)
+        #expect(store.groupChatMentionCandidates.map(\.name) == ["민지", "하늘", "하은"], "\(store.groupChatMentionCandidates.map(\.name))")
+
+        editor.insertText("하", replacementRange: NSRange(location: NSNotFound, length: 0))
+        screen.settle()
+        #expect(store.groupChatMentionCandidates.map(\.name) == ["하늘", "하은"])
+        #expect(store.groupChatMentionKey(.down), "목록이 떠 있는데 ↓ 를 안 먹었다")
+        #expect(store.groupChat.mentionHighlight == 1)
+        #expect(store.groupChatMentionKey(.pick))
+        screen.settle()
+        #expect(editor.string == "회의 @하은 ")
+        #expect(editor.selectedRange() == NSRange(location: 7, length: 0), "커서가 넣은 이름 뒤가 아니다: \(editor.selectedRange())")
+        #expect(store.groupChat.draft == "회의 @하은 ")
+        #expect(store.groupChat.pickedMentions == [GroupChatPickedMention(userID: F.seoyeon, name: "하은")])
+        #expect(!store.groupChatMentionPickerShown, "고른 뒤 같은 '@' 로 목록이 다시 떴다")
+
+        // 이어 친 글은 같은 '@' 의 검색어로 읽히지 않는다 · 새 '@' 는 다시 연다.
+        editor.insertText("안녕 @민", replacementRange: NSRange(location: NSNotFound, length: 0))
+        screen.settle()
+        #expect(store.groupChatMentionCandidates.map(\.name) == ["민지"])
+        // ⎋ — 닫고, 같은 '@' 에서 이어 쳐도 닫힌 채.
+        #expect(store.groupChatMentionKey(.dismiss))
+        #expect(!store.groupChatMentionPickerShown)
+        editor.insertText("지", replacementRange: NSRange(location: NSNotFound, length: 0))
+        screen.settle()
+        #expect(!store.groupChatMentionPickerShown, "⎋ 로 닫은 목록이 이어 치자 다시 떴다")
+        #expect(store.groupChat.pickedMentions.count == 1, "손으로 친 '@민지' 가 고른 사람에 들었다")
+
+        // ⌘Z 한 번이면 고르기 전 글로(넣기가 되돌리기에 남는다).
+        #expect(editor.undoManager != nil)
+    }
+
+    @Test("키 — 목록은 꾸밈키 없는 ↑ ↓ ↩ ⇥ ⎋ 만 받는다(⇧↩ · ⌘↩ 는 칸 몫)")
+    func mentionKeysMap() {
+        #expect(CheckEditorTextView.mentionKey(keyCode: 126, flags: []) == .up)
+        #expect(CheckEditorTextView.mentionKey(keyCode: 125, flags: []) == .down)
+        #expect(CheckEditorTextView.mentionKey(keyCode: 36, flags: []) == .pick)
+        #expect(CheckEditorTextView.mentionKey(keyCode: 76, flags: []) == .pick)
+        #expect(CheckEditorTextView.mentionKey(keyCode: 48, flags: []) == .pick)
+        #expect(CheckEditorTextView.mentionKey(keyCode: 53, flags: []) == .dismiss)
+        #expect(CheckEditorTextView.mentionKey(keyCode: 36, flags: [.shift]) == nil)
+        #expect(CheckEditorTextView.mentionKey(keyCode: 36, flags: [.command]) == nil)
+        #expect(CheckEditorTextView.mentionKey(keyCode: 0, flags: []) == nil)
+    }
+
+    @Test("보내기 — 고른 사람 가운데 글에 남은 사람만 p_mentions 로(손으로 친 이름 · 지운 이름 빠짐) · 성공이면 비우고 · too_many_mentions 면 글 · 고른 사람 그대로")
+    func sendCarriesPickedMentions() async throws {
+        let host = "mention-send"
+        let store = await mentionRoom(host)
+        defer { groupScreenStopLoops(store) }
+        let screen = mentionScreen(store)
+        defer { screen.close() }
+        let editor = try #require(mentionEditor(in: screen.host))
+        for name in ["민", "하늘"] {
+            editor.insertText("@\(name)", replacementRange: NSRange(location: NSNotFound, length: 0))
+            screen.settle()
+            #expect(store.groupChatMentionKey(.pick), "\(name) 을 못 골랐다")
+            screen.settle()
+        }
+        editor.insertText("@하은 회의", replacementRange: NSRange(location: NSNotFound, length: 0))
+        screen.settle()
+        #expect(store.groupChat.draft == "@민지 @하늘 @하은 회의")
+        #expect(await store.sendGroupChatDraft())
+        let sent = try #require(GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "team_chat_send" })
+        #expect(sent.json["p_mentions"] as? [String] == [F.minji, F.haneul], "\(sent.body)")
+        #expect(store.groupChat.draft.isEmpty && store.groupChat.pickedMentions.isEmpty, "보낸 뒤 고른 사람이 남았다")
+
+        // 고른 사람이 없으면 키째 없다(옛 바이트).
+        store.groupChat.draft = "그냥 글"
+        #expect(await store.sendGroupChatDraft())
+        let plain = try #require(GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "team_chat_send" })
+        #expect(plain.json["p_mentions"] == nil, "\(plain.body)")
+
+        // 서버 거절(too_many_mentions) — 안내 · 글 · 고른 사람 그대로.
+        let refused = await mentionRoom("mention-send-refused", send: { #"{"status":"too_many_mentions","max_mentions":10}"# })
+        defer { groupScreenStopLoops(refused) }
+        refused.groupChat.draft = "@민지 와"
+        refused.groupChat.pickedMentions = [GroupChatPickedMention(userID: F.minji, name: "민지")]
+        refused.groupChat.pickedMentionsTeamID = F.teamA
+        #expect(!(await refused.sendGroupChatDraft()))
+        #expect(refused.groupChat.notice == "한 글에 10명까지 부를 수 있어요")
+        #expect(refused.groupChat.draft == "@민지 와" && refused.groupChat.pickedMentions.count == 1)
+    }
+
+    @Test("10명이 차면 안내 한 줄 · 새 사람 줄은 못 고른다(이미 부른 사람은 된다)")
+    func tenIsTheLimit() async throws {
+        let store = await mentionRoom("mention-ten")
+        defer { groupScreenStopLoops(store) }
+        let ten = (0..<10).map { GroupChatPickedMention(userID: "00000000-0000-0000-0000-0000000001\(String(format: "%02d", $0))", name: "사람\($0)") }
+        store.groupChat.pickedMentions = ten + [GroupChatPickedMention(userID: F.minji, name: "민지")]
+        store.groupChat.pickedMentionsTeamID = F.teamA
+        let body = ten.map { "@" + $0.name }.joined(separator: " ") + " @"
+        store.groupChatCaretChanged(text: body, caret: body.utf16.count)
+        #expect(store.groupChatMentionsFull)
+        let minji = try #require(store.groupChatMentionCandidates.first { $0.userID == F.minji })
+        #expect(!store.groupChatMentionSelectable(minji), "10명이 찼는데 새 사람을 고를 수 있다")
+        let present = GroupChatMentionCandidate(userID: ten[3].userID, name: ten[3].name)
+        #expect(store.groupChatMentionSelectable(present), "이미 부른 사람을 다시 고를 수 없다")
+    }
+
+    @Test("말풍선 칠하기 — 받은 글은 링크 색 · 반굵게, 내 글은 굵게 · 링크와 겹친 자리는 칠하지 않음 · 칠한 이름을 한 번 누르면 그 사람 프로필, 끌어 고르는 중이면 아님")
+    func bubblesHighlightAndOpenProfile() async throws {
+        let rows = [
+            mentionMessage(501, from: F.minji, name: "민지", body: "**공지** @예성 @하늘 회의", mentions: [(F.me, 7, 3), (F.haneul, 11, 3)],
+                           mentionsMe: true),
+            mentionMessage(502, from: F.me, name: "예성", body: "@민지 네", mentions: [(F.minji, 0, 3)], mentionsMe: false,
+                           at: "2026-11-26T03:01:00+00:00"),
+        ]
+        let store = await mentionRoom("mention-bubbles", rows: rows)
+        defer { groupScreenStopLoops(store) }
+        #expect(store.groupChat.messages.first { $0.messageId == 501 }?.callsMe == true)
+        let screen = mentionScreen(store)
+        defer { screen.close() }
+        let bubbles = bubbleViews(in: screen.host)
+        let theirs = try #require(bubbles.first { $0.string.contains("회의") })
+        let mine = try #require(bubbles.first { $0.string.contains("네") })
+        #expect(theirs.string == "공지 @예성 @하늘 회의", "굵게 스위치를 켠 방 — 기호를 지운 글에 칠한다")
+
+        func mark(_ view: ChatBubbleTextView, _ token: String) -> (id: String?, font: NSFont?, color: NSColor?) {
+            let range = (view.string as NSString).range(of: token)
+            let storage = try! #require(view.textStorage)
+            return (storage.attribute(ChatMarkdownText.mentionKey, at: range.location, effectiveRange: nil) as? String,
+                    storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont,
+                    storage.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor)
+        }
+        let haneul = mark(theirs, "@하늘")
+        #expect(haneul.id == F.haneul)
+        #expect(haneul.font?.fontDescriptor.symbolicTraits.contains(.bold) == true || haneul.font?.fontName.contains("Semibold") == true,
+                "받은 글 이름이 반굵게가 아니다: \(String(describing: haneul.font))")
+        #expect(haneul.color == ChatMarkdownText.AppKitPalette(isMine: false).link)
+        #expect(mark(theirs, "회의").id == nil, "부르지 않은 글자에 표시가 붙었다")
+        let minjiMark = mark(mine, "@민지")
+        #expect(minjiMark.id == F.minji && minjiMark.color == ChatMarkdownText.AppKitPalette(isMine: true).text)
+
+        // 링크와 겹친 자리는 칠하지 않는다(링크가 먼저).
+        let linked = NSMutableAttributedString(attributedString: ChatMarkdownText.nsAttributed("[@민지](https://a.example) 와", isMine: false, format: .full))
+        #expect(ChatMarkdownText.applyMentions(to: linked, raw: "[@민지](https://a.example) 와", mentions: [GroupChatMention(userId: F.minji, start: 1, length: 3)],
+                                               isMine: false).isEmpty)
+
+        // 누르기 — 칠한 '@하늘' 위를 한 번 누르면 하늘 프로필.
+        let layout = try #require(theirs.layoutManager)
+        let container = try #require(theirs.textContainer)
+        let charRange = (theirs.string as NSString).range(of: "@하늘")
+        let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: charRange.location + 1, length: 1), actualCharacterRange: nil)
+        var rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+        rect.origin.x += theirs.textContainerOrigin.x
+        rect.origin.y += theirs.textContainerOrigin.y
+        let point = NSPoint(x: rect.midX, y: rect.midY)
+        #expect(theirs.mentionUserID(at: point) == F.haneul)
+        let inWindow = theirs.convert(point, to: nil)
+        let click = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: inWindow, modifierFlags: [], timestamp: 0,
+                                                    windowNumber: screen.window.windowNumber, context: nil, eventNumber: 0,
+                                                    clickCount: 1, pressure: 1))
+        var tracked = 0
+        theirs.routeMouseDown(click) { _ in tracked += 1 }
+        #expect(tracked == 1)
+        #expect(store.personProfile?.userID == F.haneul, "칠한 이름을 눌렀는데 프로필이 안 열렸다")
+
+        // 끌어 고른 글자가 남았으면 고르기다(프로필을 열지 않는다).
+        store.closePersonProfile()
+        theirs.routeMouseDown(click) { _ in theirs.setSelectedRange(NSRange(location: 0, length: 4)) }
+        #expect(store.personProfile == nil, "글자를 고르는 중인데 프로필이 열렸다")
+    }
+}

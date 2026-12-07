@@ -226,9 +226,11 @@ struct GroupScreens2Tests {
                 : nil
         }
         defer { stop(store) }
-        // 대화방 알림을 끈 방(MS-06 — 알릴 방이 있으면 닫힌 팝오버도 새 글 말풍선을 위해 묶어서 한 번 읽는다: GroupChatBubbleTests).
+        // 그룹 알림을 다 끈 방(NT-02 — 알릴 방이 있으면 닫힌 팝오버도 새 글 말풍선을 위해 묶어서 한 번 읽는다: GroupChatBubbleTests).
+        // 0.4.5 부터 대화방 알림만 끈 방(chat_muted)은 나를 부른 글을 알리려고 닫힌 팝오버에서도 읽는다(멘션 — GroupChatBubbleTests
+        // `mutedRoomsStayQuiet` · `mentionBubbleIgnoresRoomMute`). 요청 0 은 그룹 알림 전부 끔에서 잰다.
         groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")
-            .replacingOccurrences(of: #""chat_muted":false"#, with: #""chat_muted":true"#)]))
+            .replacingOccurrences(of: #""notify_muted":false"#, with: #""notify_muted":true"#)]))
         store.groupChat.signalCoalesceSeconds = 0.05
         func unreadCalls() -> Int { GroupStoreStubProtocol.rpcs(host: host).filter { $0 == "team_chat_unread" }.count }
 

@@ -276,28 +276,82 @@ struct GroupChatBubbleTests {
         #expect(store.groupChat.bubbles.first?.senderName == "하늘", "뒤따른 읽기가 말풍선을 세우지 않았다")
     }
 
-    @Test("끄기 — 방 알림 끄기 · 그룹 알림 끄기(NT-02)면 닫힌 팝오버는 요청 0, 열린 팝오버는 배지만 읽고 말풍선은 없다")
+    @Test("끄기 — 그룹 알림 끄기(NT-02)면 닫힌 팝오버는 요청 0 · 방 알림만 끈 방은 나를 부른 글을 알려야 해서 읽되(0.4.5 멘션) 보통 새 글 말풍선은 없다 · 열린 팝오버는 배지만")
     func mutedRoomsStayQuiet() async {
-        for (label, row) in [("chat", GCB.row(F.teamA, "아잉 스터디", chatMuted: true)),
-                             ("group", GCB.row(F.teamA, "아잉 스터디", notifyMuted: true))] {
+        for (label, row, closedReads) in [("chat", GCB.row(F.teamA, "아잉 스터디", chatMuted: true), true),
+                                          ("group", GCB.row(F.teamA, "아잉 스터디", notifyMuted: true), false)] {
             let host = "gcb-muted-\(label)"
             let store = bubbleStore(host, rows: [row]) { call, _ in
                 call.rpc == "team_chat_unread" ? GCB.unread([GCB.item(F.teamA, unread: 2, last: 401)]) : nil
             }
             defer { groupScreenStopLoops(store) }
-            #expect(!store.groupChatBubbleAllowed(teamID: F.teamA) && !store.wantsGroupChatBubbleFetch, "\(label)")
+            #expect(!store.groupChatBubbleAllowed(teamID: F.teamA), "\(label)")
+            #expect(store.wantsGroupChatBubbleFetch == closedReads, "\(label): 닫힌 팝오버에서 읽을지가 틀렸다")
             for _ in 0..<3 { store.handleTeamChatSignal() }
             await settle(store)
-            #expect(unreadCalls(host) == 0, "\(label): 알림을 끈 방인데 닫힌 팝오버에서 물었다")
-            #expect(store.groupChat.unreadDirty, "\(label): 열 때 다시 읽을 표시를 안 했다")
+            if closedReads {
+                #expect(unreadCalls(host) == 1, "\(label): 방 알림만 끈 방 — 나를 부른 글을 알려면 묶어서 한 번 읽어야 한다")
+            } else {
+                #expect(unreadCalls(host) == 0, "\(label): 알림을 끈 방인데 닫힌 팝오버에서 물었다")
+                #expect(store.groupChat.unreadDirty, "\(label): 열 때 다시 읽을 표시를 안 했다")
+            }
+            #expect(store.groupChat.bubbles.isEmpty, "\(label): 알림을 끈 방에 보통 새 글 말풍선을 세웠다")
 
             store.isMenuPresented = true
             store.handleTeamChatSignal()
             await settle(store)
-            #expect(unreadCalls(host) == 1, "\(label): 열린 팝오버의 배지를 안 읽었다")
+            #expect(unreadCalls(host) == (closedReads ? 2 : 1), "\(label): 열린 팝오버의 배지를 안 읽었다")
             #expect(store.groupChatUnread(for: F.teamA) == 2)
             #expect(store.groupChat.bubbles.isEmpty, "\(label): 알림을 끈 방에 말풍선을 세웠다")
         }
+    }
+
+    @Test("나를 부른 글(0.4.5 멘션) — 방 알림을 꺼 둔 방에도 '<그룹> 대화방: <이름>님이 나를 불렀어요' 한 장 · 배지 앞 '@' · 그룹 알림 전부 끔 · 집중이면 없음 · 앱 켜기 전 옛 부름은 안 알림")
+    func mentionBubbleIgnoresRoomMute() async {
+        func called(_ unread: Int, mentions: Int, last: Int64, callsMe: Bool) -> String {
+            #"{"team_id":"\#(F.teamA)","unread":\#(unread),"mentions_unread":\#(mentions),"last":{"message_id":\#(last),"from_display_name":"민지","preview":"@예성 회의","created_at":"\#(GCB.iso(Date()))","mentions_me":\#(callsMe)}}"#
+        }
+        let replies = MentionReplies()
+        let host = "gcb-mention"
+        let store = bubbleStore(host, rows: [GCB.row(F.teamA, "아잉 스터디", chatMuted: true)]) { call, _ in
+            call.rpc == "team_chat_unread" ? GCB.unread([replies.next()]) : nil
+        }
+        defer { groupScreenStopLoops(store) }
+        #expect(store.groupChatMentionBubbleAllowed(teamID: F.teamA))
+
+        // 앱을 켠 뒤 첫 읽기: 옛 부름(마지막 글은 나를 부르지 않음)은 알리지 않고 기준만 세운다.
+        replies.set(called(3, mentions: 1, last: 400, callsMe: false))
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(store.groupChat.bubbles.isEmpty, "앱을 켜기 전에 쌓인 부름을 새 부름으로 알렸다")
+        #expect(store.groupChatCallsMe(teamID: F.teamA), "배지 앞 '@' 가 없다")
+        #expect(store.groupChatRoomRows.first?.callsMe == true)
+
+        // 새로 불렸다 — 방 알림을 꺼 둔 방인데도 한 장.
+        replies.set(called(4, mentions: 2, last: 401, callsMe: true))
+        store.handleTeamChatSignal()
+        await settle(store)
+        let bubble = store.groupChat.bubbles.first
+        #expect(bubble?.callsMe == true && bubble?.calledBy == "민지", "\(String(describing: bubble))")
+        #expect(plain(CheckOverlayController.groupChatMentionBubbleText(groupName: "아잉 스터디", calledBy: "민지"))
+                == "아잉 스터디 대화방: 민지님이 나를 불렀어요")
+        #expect(CheckOverlayController.groupChatMentionBubbleText(groupName: "아잉 스터디", calledBy: nil) == "아잉 스터디 대화방: 나를 부른 글이 있어요")
+        #expect(store.nextGroupChatBubble() != nil, "기다리던 부름 말풍선을 방 알림 끔으로 버렸다")
+
+        // 보통 새 글(부름 없음)은 방 알림 끔 그대로 조용하다.
+        store.groupChat.bubbles = []
+        replies.set(called(5, mentions: 2, last: 402, callsMe: false))
+        store.handleTeamChatSignal()
+        await settle(store)
+        #expect(store.groupChat.bubbles.isEmpty, "방 알림을 끈 방에 보통 새 글 말풍선을 세웠다")
+
+        // 집중 모드 · 그룹 알림 전부 끔이면 부름도 없다.
+        store.focusMode = true
+        #expect(!store.groupChatMentionBubbleAllowed(teamID: F.teamA))
+        store.focusMode = false
+        let muted = bubbleStore("gcb-mention-group-muted", rows: [GCB.row(F.teamA, "아잉 스터디", notifyMuted: true)])
+        defer { groupScreenStopLoops(muted) }
+        #expect(!muted.groupChatMentionBubbleAllowed(teamID: F.teamA) && !muted.wantsGroupChatBubbleFetch)
     }
 
     @Test("끄기 — 집중 모드면 닫힌 팝오버는 요청 0 · 열린 팝오버는 배지만 읽고 말풍선이 없다 · 기다리던 장도 버린다 · 끄면 그 뒤 글부터(MS-06 · SF-05)")
@@ -602,4 +656,12 @@ struct GroupChatBubbleRenderTests {
             try shot(name, bubbleCard(CheckOverlayController.groupChatBubbleText(groupName: group, senderName: sender, count: count)))
         }
     }
+}
+
+/// 부름 시험의 서버 답 — 차례로 바꿔 끼운다(스텁 처리기는 다른 스레드에서 부른다).
+private final class MentionReplies: @unchecked Sendable {
+    private let lock = NSLock()
+    private var item = ""
+    func set(_ value: String) { lock.lock(); item = value; lock.unlock() }
+    func next() -> String { lock.lock(); defer { lock.unlock() }; return item }
 }

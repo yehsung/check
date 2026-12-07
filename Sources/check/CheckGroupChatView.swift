@@ -31,6 +31,7 @@ struct GroupChatBarButton: View {
 
     var body: some View {
         let unread = store.selectedGroupChatUnread
+        let callsMe = store.selectedGroupChatCallsMe
         Button {
             store.openGroupChat()
         } label: {
@@ -40,13 +41,20 @@ struct GroupChatBarButton: View {
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(Color.white.opacity(hovering ? 0.14 : 0.06)))
                 .overlay(alignment: .topTrailing) {
-                    if unread > 0 { GroupCountBadge(count: unread).offset(x: 5, y: -4) }
+                    if unread > 0 {
+                        HStack(spacing: 1) {
+                            if callsMe { GroupChatCallsMeMark() }
+                            GroupCountBadge(count: unread)
+                        }
+                        .offset(x: 5, y: -4)
+                    }
                 }
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .checkTooltip(GroupChatCopy.buttonHelp)
-        .accessibilityLabel(unread > 0 ? "\(GroupChatCopy.buttonHelp), 안 읽은 글 \(unread)개" : GroupChatCopy.buttonHelp)
+        .accessibilityLabel((unread > 0 ? "\(GroupChatCopy.buttonHelp), 안 읽은 글 \(unread)개" : GroupChatCopy.buttonHelp)
+                            + (callsMe ? GroupChatMentionText.listTail : ""))
     }
 }
 
@@ -115,6 +123,14 @@ struct GroupChatContent: View {
                         RoundedRectangle(cornerRadius: MessagePanelLayout.corner, style: .continuous)
                             .fill(CheckTheme.background)
                     )
+                }
+            }
+            // '@' 고르기 목록(0.4.5) — 입력줄 바로 위. 사진 미리 보기 · 이모티콘 칸이 떠 있으면 서지 않는다(`groupChatMentionPickerShown`).
+            .overlay(alignment: .bottom) {
+                if store.groupChatMentionPickerShown {
+                    GroupChatMentionPicker(store: store)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 2)
                 }
             }
     }
@@ -263,7 +279,8 @@ struct GroupChatContent: View {
                             onOpenPhoto: photo.map { photo in { store.openGroupChatPhotoViewer(message, photo: photo) } },
                             onOpenProfile: Self.profileAction(store: store, message: message),
                             format: format,
-                            rendersPlainText: full || clips || plainPreview
+                            rendersPlainText: full || clips || plainPreview,
+                            onOpenMention: Self.mentionAction(store: store, message: message)
                         )
                         .padding(.top, row.isFirst ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
                         .id(message.messageId)   // 지난 글을 붙인 뒤 위에 맞추는 표(`olderAnchor`)
@@ -326,6 +343,18 @@ struct GroupChatContent: View {
         let seed = PersonProfileSeed(name: from.displayName, avatarURL: from.avatarUrl.flatMap(URL.init(string:)), character: from.character)
         return {
             store.openPersonProfile(userID: from.userId, at: .screen(store.personProfileCurrentGroupReturn), seed: seed)
+        }
+    }
+
+    /// 칠한 '@이름' 누르기 → 그 사람 프로필(계약 §2 — 그룹을 나간 사람은 프로필 화면이 그룹 밖 카드로 연다). 칠할 자리가 없으면 nil.
+    /// 얼굴 · 이름 씨앗은 지금 그룹 보드에서 찾는다(없으면 빈 씨앗 — 프로필 화면이 서버에서 읽는다).
+    static func mentionAction(store: WorkTimerStore, message: GroupChatMessage) -> ((String) -> Void)? {
+        guard !message.mentionRanges.isEmpty else { return nil }
+        return { userID in
+            let member = store.groupChatMentionRoster.first { $0.userId.lowercased() == userID }
+            let seed = PersonProfileSeed(name: member?.displayName, avatarURL: member?.avatarUrl.flatMap(URL.init(string:)),
+                                         character: member?.character)
+            store.openPersonProfile(userID: member?.userId ?? userID, at: .screen(store.personProfileCurrentGroupReturn), seed: seed)
         }
     }
 
@@ -401,6 +430,8 @@ struct GroupChatMessageRow: View {
     var format: ChatMarkdownFormat = .linksOnly
     /// 렌더 시험 · 스냅샷 갈래: 글 말풍선을 AppKit 글자 뷰 대신 같은 조각의 SwiftUI `Text` 로(`ImageRenderer` 는 NSView 를 못 그린다).
     var rendersPlainText = false
+    /// 칠한 '@이름' 을 눌렀다(값 = 소문자 user id) — 그 사람 프로필(0.4.5). nil 이면 칠하기만.
+    var onOpenMention: ((String) -> Void)? = nil
 
     private var clockText: String {
         guard let date = message.createdAt?.date else { return "" }
@@ -515,9 +546,10 @@ struct GroupChatMessageRow: View {
     @ViewBuilder
     private func bodyBubble(_ body: String) -> some View {
         let shown = AingStickerText.preview(for: body)
+        let mentions = message.mentionRanges
         if rendersPlainText {
             textBubble {
-                Text(ChatMarkdownText.attributed(shown, isMine: isMine, format: format))
+                Text(ChatMarkdownText.attributed(shown, isMine: isMine, format: format, raw: body, mentions: mentions))
                     .foregroundStyle(ChatMarkdownText.bodyColor(isMine: isMine))
                     .tint(ChatMarkdownText.linkColor(isMine: isMine))
                     .environment(\.openURL, OpenURLAction(handler: ChatMarkdownText.openAction))
@@ -530,18 +562,32 @@ struct GroupChatMessageRow: View {
                 isMine: isMine,
                 format: format,
                 reportReasonTitle: GroupReportCopy.chatAction,
-                onReportReason: onReport
+                onReportReason: onReport,
+                mentions: mentions,
+                onOpenMention: onOpenMention
             )
             .fixedSize(horizontal: false, vertical: true)
             .padding(GroupChatRowLayout.bubbleOuterInset)
             .background(bubbleFill)
+            .modifier(GroupChatMentionActions(shown: shown, raw: body, mentions: mentions, isMine: isMine, format: format,
+                                              callsMe: callsMe, onOpen: onOpenMention))
         }
     }
 
+    /// 말풍선 바탕. 나를 부른 남의 글(`mentions_me` · 가린 글 아님)은 금색 테두리 1.5(안드로이드와 같은 모양).
     private var bubbleFill: some View {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(isMine ? CheckTheme.accent.opacity(0.85) : Color.white.opacity(0.08))
+            .overlay {
+                if callsMe {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(GroupChatMentionStyle.gold, lineWidth: GroupChatMentionStyle.borderWidth)
+                }
+            }
     }
+
+    /// 나를 부른 남의 글인가(내 글 · 가린 글은 아니다).
+    private var callsMe: Bool { !isMine && message.callsMe }
 
     /// 사진 한 장(그릴 수 없으면 '사진을 볼 수 없어요' 자리표).
     @ViewBuilder
@@ -691,7 +737,11 @@ struct GroupChatComposer: View {
                 canSendNow: { canSendNow },
                 onSend: send,
                 // ⌘V 로 그림 · 그림 파일을 붙이면 사진이 된다(1:1 과 같은 판정 — 글이 함께 실린 판은 글이다).
-                onPasteImage: { pasteboard in store.pasteGroupChatPhoto(from: pasteboard) }
+                onPasteImage: { pasteboard in store.pasteGroupChatPhoto(from: pasteboard) },
+                // '@이름' 고르기(0.4.5) — 칸의 글 · 커서로 '@검색어' 를 찾고, 목록이 떠 있는 동안 ↑ ↓ ↩ ⇥ ⎋ 를 목록에 준다.
+                onCaretChange: { text, caret in store.groupChatCaretChanged(text: text, caret: caret) },
+                onMentionKey: { key in store.groupChatMentionKey(key) },
+                handle: chat.mentionEditor
             )
         }
     }
@@ -738,6 +788,9 @@ struct GroupChatDraftEditor: View {
     var canSendNow: () -> Bool
     var onSend: () -> Void
     var onPasteImage: ((NSPasteboard) -> Bool)?
+    var onCaretChange: ((String, Int) -> Void)? = nil
+    var onMentionKey: ((CheckEditorMentionKey) -> Bool)? = nil
+    var handle: CheckEditorHandle? = nil
 
     /// 뷰에 그려진 글자가 비었는가(조합 중 글자도 '그려진 것') — 안내 글을 숨기는 판정의 재료(`CheckEditorPlaceholder`).
     @State private var renderedEmpty: Bool?
@@ -763,7 +816,10 @@ struct GroupChatDraftEditor: View {
                 canSendNow: canSendNow,
                 onSend: onSend,
                 onRenderedEmptyChange: { renderedEmpty = $0 },
-                onPasteImage: onPasteImage
+                onPasteImage: onPasteImage,
+                onCaretChange: onCaretChange,
+                onMentionKey: onMentionKey,
+                handle: handle
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

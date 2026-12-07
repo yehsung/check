@@ -108,6 +108,60 @@ enum ChatMarkdownText {
     /// 링크 색(`.tint` 와 조각 색 둘 다 이 값). 내 말풍선 바탕이 강조색이라 거기서는 흰색이다.
     static func linkColor(isMine: Bool) -> Color { Palette(isMine: isMine).link }
 
+    /// 그룹 대화방 '@이름' 칠하기(SwiftUI 갈래 — 렌더 시험 · 스냅샷). AppKit 갈래 `applyMentions` 와 같은 자리 · 같은 모양.
+    static func attributed(_ body: String, isMine: Bool, format: ChatMarkdownFormat, raw: String,
+                           mentions: [GroupChatMention]) -> AttributedString {
+        var result = attributed(body, isMine: isMine, format: format)
+        guard !mentions.isEmpty else { return result }
+        // 칠할 자리 · 글자 크기는 AppKit 갈래와 같은 글에서 읽는다(제목 줄의 이름은 제목 크기 그대로).
+        let ns = NSMutableAttributedString(attributedString: nsAttributed(body, isMine: isMine, format: format))
+        let drawn = ns.string
+        for mention in applyMentions(to: ns, raw: raw, mentions: mentions, isMine: isMine) {
+            guard let range = Range(mention.nsRange, in: drawn),
+                  let lower = AttributedString.Index(range.lowerBound, within: result),
+                  let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+            let size = (ns.attribute(.font, at: mention.start, effectiveRange: nil) as? NSFont)?.pointSize ?? baseSize
+            result[lower..<upper].font = Font.system(size: size, weight: isMine ? .bold : .semibold)
+            if !isMine { result[lower..<upper].foregroundColor = Palette(isMine: isMine).link }
+        }
+        return result
+    }
+
+    /// 칠할 자리 — 본문(`raw`) 자리를 그린 글(`drawn`)로 옮기고, 링크와 겹치는 자리는 버린다(링크가 먼저 — 안드로이드와 같다).
+    static func mentionRanges(raw: String, drawn: String, mentions: [GroupChatMention],
+                              linkRanges: [NSRange]) -> [GroupChatDrawnMention] {
+        GroupChatMentionRules.drawnRanges(body: raw, drawn: drawn, mentions: mentions).filter { mention in
+            !linkRanges.contains { NSIntersectionRange($0, mention.nsRange).length > 0 }
+        }
+    }
+
+    /// 부른 자리에 다는 표시(그림에는 안 보인다) — 값은 소문자 user id. 누름 · 보이스오버 동작이 이것으로 사람을 찾는다.
+    static let mentionKey = NSAttributedString.Key("check.groupChatMention")
+
+    /// AppKit 갈래: 그린 글(`nsAttributed` 결과) 위에 '@이름' 을 칠한다. 받은 말풍선 = 링크 색 · 반굵게, 내 말풍선 = 굵게(색 그대로).
+    /// 돌려주는 값 = 칠한 자리(그린 글 기준).
+    @discardableResult
+    static func applyMentions(to text: NSMutableAttributedString, raw: String, mentions: [GroupChatMention],
+                              isMine: Bool) -> [GroupChatDrawnMention] {
+        guard !mentions.isEmpty else { return [] }
+        var links: [NSRange] = []
+        text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if value != nil { links.append(range) }
+        }
+        let ranges = mentionRanges(raw: raw, drawn: text.string, mentions: mentions, linkRanges: links)
+        let palette = AppKitPalette(isMine: isMine)
+        for mention in ranges {
+            let size = (text.attribute(.font, at: mention.start, effectiveRange: nil) as? NSFont)?.pointSize ?? baseSize
+            text.addAttributes([
+                .font: NSFont.systemFont(ofSize: size, weight: isMine ? .bold : .semibold),
+                .foregroundColor: isMine ? palette.text : palette.link,
+                mentionKey: mention.userID,
+                .cursor: NSCursor.pointingHand,
+            ], range: mention.nsRange)
+        }
+        return ranges
+    }
+
     /// 말풍선 링크를 여는 문(SwiftUI 대체 경로). 해석이 이미 http·https 만 링크로 만들지만, **여는 자리에서 한 번 더** 본다.
     static func openAction(_ url: URL) -> OpenURLAction.Result {
         ChatMarkdown.isOpenable(url) ? .systemAction : .discarded

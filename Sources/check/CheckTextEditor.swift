@@ -263,6 +263,67 @@ class CheckEditorTextView: NSTextView {
     /// 대화 입력칸만 준다(제보 · 오목 칸은 nil). ⌘V(`performKeyEquivalent` 의 `paste(nil)`)와 편집 메뉴가 같은 문을 지난다.
     var onPasteImage: ((NSPasteboard) -> Bool)?
 
+    /// 그려진 글자(조합 중 표시 글자 포함)와 커서(UTF-16 · 고른 구간이 있으면 -1)를 알린다 — 그룹 대화방 '@이름' 고르기(0.4.5).
+    /// **다음 턴에 한 번** 알린다(같은 턴에 여러 번 바뀌어도 마지막 값 하나 · 바깥 되쓰기가 SwiftUI 갱신 중에 와도 그 갱신 안에서 상태를 바꾸지 않게).
+    /// 글 · 커서가 그대로면 알리지 않는다. nil = 안 씀(1:1 · 제보 · 오목 칸).
+    var onCaretChange: ((String, Int) -> Void)?
+    /// 고르기 목록이 열린 동안 키를 먼저 받는다(↑ ↓ · ↩ ⇥ · ⎋). true = 먹었다(칸은 그 키를 처리하지 않는다). nil = 안 씀.
+    var onMentionKey: ((CheckEditorMentionKey) -> Bool)?
+    private var caretReportScheduled = false
+    private var lastReportedCaretText: String?
+    private var lastReportedCaret = Int.min
+
+    /// 지금 커서(UTF-16). 고른 구간이 있으면 -1(그때는 '@' 를 찾지 않는다).
+    var caretLocation: Int {
+        let range = selectedRange()
+        return range.length == 0 ? range.location : -1
+    }
+
+    func scheduleCaretReport() {
+        guard onCaretChange != nil, !caretReportScheduled else { return }
+        caretReportScheduled = true
+        Self.onNextRunLoopTurn { [weak self] in
+            MainActor.assumeIsolated { self?.flushCaretReport() }
+        }
+    }
+
+    private func flushCaretReport() {
+        caretReportScheduled = false
+        guard let onCaretChange else { return }
+        let text = string
+        let caret = caretLocation
+        guard text != lastReportedCaretText || caret != lastReportedCaret else { return }
+        lastReportedCaretText = text
+        lastReportedCaret = caret
+        onCaretChange(text, caret)
+    }
+
+    /// 풀로 돌아갈 때 옛 자리의 갈고리 · 마지막 값을 물려주지 않는다.
+    func forgetCaretReports() {
+        onCaretChange = nil
+        onMentionKey = nil
+        lastReportedCaretText = nil
+        lastReportedCaret = Int.min
+    }
+
+    /// 클릭 · 화살표 · 타이핑 · 되쓰기 — 커서가 움직이는 모든 길이 여기를 지난다.
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        scheduleCaretReport()
+    }
+
+    /// 고르기 목록이 열렸을 때 먹는 키인가 — 꾸밈키(⌘ ⌥ ⌃ ⇧)가 없을 때만.
+    nonisolated static func mentionKey(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> CheckEditorMentionKey? {
+        guard flags.intersection([.command, .option, .control, .shift]).isEmpty else { return nil }
+        switch keyCode {
+        case 126: return .up
+        case 125: return .down
+        case 48: return .pick
+        case 53: return .dismiss
+        default: return CheckEditorReturnKey.isReturn(keyCode: keyCode) ? .pick : nil
+        }
+    }
+
     override func paste(_ sender: Any?) {
         if let onPasteImage, onPasteImage(NSPasteboard.general) { return }
         super.paste(sender)
@@ -359,6 +420,16 @@ class CheckEditorTextView: NSTextView {
         //   여는 쪽(`presentMenuPopover`)이 이미 막지만, 이 줄은 **굳지 않게 하는 마지막 방어선**이다:
         //   최악의 경우 앞 글자 몇 개만 날것으로 들어가고 그다음부터 정상 조합된다.
         activateAppForTypedInputIfNeeded()
+        // '@이름' 고르기 목록이 열려 있으면 ↑ ↓ ↩ ⇥ ⎋ 는 목록 몫(그룹 대화방 0.4.5). 조합 중 ↩ · ⇥ 는 고르는 쪽
+        // (`CheckEditorHandle.replace`)이 확정을 먼저 한다. ↩ 를 먹었으면 입력기가 늦게 보내는 줄바꿈도 한 턴 삼킨다.
+        if let onMentionKey,
+           let key = Self.mentionKey(keyCode: event.keyCode, flags: event.modifierFlags.intersection(.deviceIndependentFlagsMask)) {
+            let composing = hasMarkedText()
+            if onMentionKey(key) {
+                if key == .pick, composing { swallowNewlineForOneTurn() }
+                return
+            }
+        }
         guard CheckEditorReturnKey.isReturn(keyCode: event.keyCode) else {
             super.keyDown(with: event)
             return
@@ -621,6 +692,7 @@ class CheckEditorTextView: NSTextView {
     /// 값이 **바뀌었을 때만** 알린다. 매 타자마다 같은 false 를 알리면 SwiftUI 상태가 그만큼 흔들린다.
     func reportRenderedEmptinessIfChanged() {
         reportRenderedTextIfChanged()
+        scheduleCaretReport()
         let value = renderedTextIsEmpty
         guard lastReportedRenderedEmpty != value else { return }
         lastReportedRenderedEmpty = value
@@ -753,6 +825,42 @@ class CheckEditorTextView: NSTextView {
     }
 }
 
+// MARK: - '@이름' 고르기 손잡이(그룹 대화방 0.4.5)
+
+/// 고르기 목록이 먹는 키.
+enum CheckEditorMentionKey: Equatable, Sendable {
+    case up, down, pick, dismiss
+}
+
+/// 바깥(고르기 목록)이 칸의 글 한 구간을 바꾸는 손잡이. 칸이 마운트되면 `apply()` 가 잇는다(약한 참조 — 칸이 내려가면 nil).
+/// 바꾸기는 **되돌리기에 남는다**(⌘Z 한 번이면 고르기 전 '@검색어' 로) — `replaceTextFromOutside` 와 달리 기록을 지우지 않는다.
+@MainActor
+final class CheckEditorHandle {
+    fileprivate(set) weak var textView: CheckEditorTextView?
+
+    init() {}
+
+    /// 칸에 그려진 글자(조합 중 포함)와 커서. 칸이 없으면 nil.
+    var text: String? { textView?.string }
+    var caret: Int? { textView?.caretLocation }
+
+    /// 조합 중이면 먼저 확정한다(그 글자도 '@검색어' 의 일부다).
+    func commitComposition() { textView?.commitComposition() }
+
+    /// `range`(UTF-16)를 `replacement` 로 바꾸고 커서를 `caret` 에 둔다. 칸이 없거나 구간이 글 밖이면 false.
+    @discardableResult
+    func replace(_ range: NSRange, with replacement: String, caret: Int) -> Bool {
+        guard let textView, let storage = textView.textStorage else { return false }
+        guard range.location >= 0, NSMaxRange(range) <= storage.length else { return false }
+        guard textView.shouldChangeText(in: range, replacementString: replacement) else { return false }
+        storage.replaceCharacters(in: range, with: NSAttributedString(string: replacement, attributes: CheckTextEditor.typingAttributes))
+        textView.didChangeText()
+        textView.setSelectedRange(NSRange(location: min(max(caret, 0), storage.length), length: 0))
+        textView.typingAttributes = CheckTextEditor.typingAttributes
+        return true
+    }
+}
+
 // MARK: - SwiftUI 래퍼
 
 /// 입력칸 재사용 풀의 **자리**(키). 소스에서 `CheckTextEditor(...)` 를 쓴 **호출 자리 하나가 자리 하나**다.
@@ -846,6 +954,10 @@ struct CheckTextEditor: View {
     var onRenderedTextChange: ((String) -> Void)?
     /// 붙여넣기 갈고리(2026-11-11 — 메시지 사진) — `CheckEditorTextView.onPasteImage` 주석. 기본 nil(대화 칸만 준다).
     var onPasteImage: ((NSPasteboard) -> Bool)?
+    /// '@이름' 고르기(그룹 대화방만 — 나머지 칸은 nil): 커서 알림 · 목록 키 · 바꾸기 손잡이.
+    var onCaretChange: ((String, Int) -> Void)?
+    var onMentionKey: ((CheckEditorMentionKey) -> Bool)?
+    var handle: CheckEditorHandle?
 
     /// 이 칸이 쓰는 재사용 자리. 기본값은 **이 뷰를 세운 소스 위치**다(아래 `init` 의 `#fileID`/`#line`) —
     /// 그래서 호출부는 **한 글자도 안 바뀌고도** 각자 자기 자리를 갖는다.
@@ -867,6 +979,9 @@ struct CheckTextEditor: View {
         acceptsInput: Bool = true,
         onRenderedTextChange: ((String) -> Void)? = nil,
         onPasteImage: ((NSPasteboard) -> Bool)? = nil,
+        onCaretChange: ((String, Int) -> Void)? = nil,
+        onMentionKey: ((CheckEditorMentionKey) -> Bool)? = nil,
+        handle: CheckEditorHandle? = nil,
         file: String = #fileID,
         line: Int = #line
     ) {
@@ -879,6 +994,9 @@ struct CheckTextEditor: View {
         self.acceptsInput = acceptsInput
         self.onRenderedTextChange = onRenderedTextChange
         self.onPasteImage = onPasteImage
+        self.onCaretChange = onCaretChange
+        self.onMentionKey = onMentionKey
+        self.handle = handle
         self.slot = CheckEditorSlot(id: "\(file):\(line)")
     }
 
@@ -893,6 +1011,9 @@ struct CheckTextEditor: View {
             acceptsInput: acceptsInput,
             onRenderedTextChange: onRenderedTextChange,
             onPasteImage: onPasteImage,
+            onCaretChange: onCaretChange,
+            onMentionKey: onMentionKey,
+            handle: handle,
             slot: slot
         )
             // ★ 스크롤 뷰를 테두리 안쪽으로 물린다. 이 줄을 지우면 넘친 글이 빨간 테두리를 덮고,
@@ -922,6 +1043,9 @@ private struct CheckEditorScrollView: NSViewRepresentable {
     var acceptsInput: Bool
     var onRenderedTextChange: ((String) -> Void)?
     var onPasteImage: ((NSPasteboard) -> Bool)?
+    var onCaretChange: ((String, Int) -> Void)?
+    var onMentionKey: ((CheckEditorMentionKey) -> Bool)?
+    var handle: CheckEditorHandle?
     /// 이 칸의 재사용 자리(호출 자리 하나 = 자리 하나 — `CheckEditorSlot`).
     var slot: CheckEditorSlot
 
@@ -947,6 +1071,8 @@ private struct CheckEditorScrollView: NSViewRepresentable {
             text.onRenderedTextChange = nil
             // 붙여넣기 갈고리도 끊는다 — 다음에 이 칸을 받은 자리(같은 자리뿐이지만)가 옛 대화로 사진을 보내지 않게.
             text.onPasteImage = nil
+            // '@이름' 고르기 갈고리도 끊는다(다음 마운트의 `apply()` 가 다시 잇는다).
+            text.forgetCaretReports()
             // 다음 사람이 옛 글을 물려받지 않게 비운다(내용은 `updateNSView` 가 다시 채운다).
             text.string = ""
             // 내려간 칸이 전송 문의 대상으로 남지 않게 한다(`focusedEditor` 의 마지막 갈래).
@@ -1070,6 +1196,10 @@ private struct CheckEditorScrollView: NSViewRepresentable {
         textView.onRenderedEmptyChange = onRenderedEmptyChange
         textView.onRenderedTextChange = onRenderedTextChange
         textView.onPasteImage = onPasteImage
+        textView.onCaretChange = onCaretChange
+        textView.onMentionKey = onMentionKey
+        if let handle, handle.textView !== textView { handle.textView = textView }
+        if onCaretChange != nil { textView.scheduleCaretReport() }
         // 바뀔 때만 움직인다(포커스 놓기 · 되찾기는 다음 턴 — 그 프로퍼티 주석).
         textView.acceptsInput = acceptsInput
         // 첫 보고는 **다음 턴**에 넘긴다. 이 함수는 `updateNSView` 안에서도 불리므로 여기서 바로 알리면

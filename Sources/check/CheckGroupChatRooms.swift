@@ -130,13 +130,16 @@ struct GroupChatRoomLine: View {
                             .fixedSize()
                     }
                     if row.unread > 0 {
-                        Text(row.unread > 99 ? "99+" : "\(row.unread)")
+                        HStack(spacing: 2) {
+                            if row.callsMe { GroupChatCallsMeMark() }
+                            Text(row.unread > 99 ? "99+" : "\(row.unread)")
                             .font(.system(size: 9, weight: .heavy))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 4)
                             .frame(minWidth: 15, minHeight: 15)
                             .background(Capsule().fill(row.muted ? CheckTheme.secondaryText.opacity(0.6) : CheckTheme.danger))
                             .fixedSize()
+                        }
                     }
                 }
             }
@@ -158,7 +161,7 @@ struct GroupChatRoomLine: View {
         var parts = [GroupChatRoomText.openHelp(row.name), GroupChatRoomText.memberCount(row.memberCount)]
         if row.unread > 0 { parts.append("안 읽은 글 \(row.unread)개") }
         if row.muted { parts.append(GroupChatRoomText.mutedLabel) }
-        return parts.joined(separator: ", ")
+        return parts.joined(separator: ", ") + (row.callsMe ? GroupChatMentionText.listTail : "")
     }
 }
 

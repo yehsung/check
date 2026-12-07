@@ -1515,6 +1515,22 @@ final class CheckOverlayController {
     /// 대화방 말풍선 문구(순수 함수). 두 줄 캡슐에 들어가는 첫 꼴을 쓴다 — 그룹 이름 · 보낸 사람 이름은 메시지 말풍선과 같은
     /// 폭 예산으로 자른다(`OverlayMessageBubble.clippedName`). 묶인 글이 둘 이상이면 이름 대신 수를 말한다.
     /// 줄바꿈은 낱말 사이에서만 — '새 글 · N개'와 '<보낸 사람> 새 글'은 붙는 빈칸(U+00A0)으로 묶어 한 줄에 둔다("새 / 글 7개"로 갈리지 않게).
+    /// 나를 부른 글 말풍선(멘션 계약 §3 — "○○님이 나를 불렀어요"). 부른 사람을 모르면 '나를 부른 글이 있어요'. 캡슐에 들어가는 첫 꼴.
+    nonisolated static func groupChatMentionBubbleText(groupName: String, calledBy: String?) -> String {
+        let trimmedGroup = groupName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let group = OverlayMessageBubble.clippedName(trimmedGroup.isEmpty ? "그룹" : trimmedGroup)
+        let unknown = "나를 부른 글이 있어요"
+        var forms: [String] = []
+        if let calledBy, !calledBy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let called = GroupChatMentionText.calledMe(OverlayMessageBubble.clippedName(calledBy))
+            forms.append("\(group) 대화방: \(called)")
+            forms.append(called)
+        }
+        forms.append("\(group) 대화방: \(unknown)")
+        forms.append(unknown)
+        return forms.first(where: OverlayMessageBubble.fitsCapsule) ?? forms[forms.count - 1]
+    }
+
     nonisolated static func groupChatBubbleText(groupName: String, senderName: String?, count: Int) -> String {
         let glue = "\u{00A0}"
         let newPost = "새\(glue)글"
@@ -1541,7 +1557,9 @@ final class CheckOverlayController {
         guard let bubble = store.nextGroupChatBubble(now: now) else { return false }
         guard !isUltraActive, engine.greetingText == nil else { return false }
         if case .playing = engine.state { return false }
-        let text = Self.groupChatBubbleText(groupName: bubble.groupName, senderName: bubble.senderName, count: bubble.count)
+        let text = bubble.callsMe
+            ? Self.groupChatMentionBubbleText(groupName: bubble.groupName, calledBy: bubble.calledBy)
+            : Self.groupChatBubbleText(groupName: bubble.groupName, senderName: bubble.senderName, count: bubble.count)
         if shouldBeVisible && panel.isVisible {
             guard engine.request(.poked(bubbleText: text)) else { return false }
         } else {

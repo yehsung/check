@@ -116,12 +116,13 @@ import Testing
 
     // MARK: - 캔버스·햅틱·접근성
 
-    @Test("햅틱은 네 채널뿐 — 이동 걸음·소프트드롭 걸음에는 serial 이 **없다**")
+    @Test("햅틱은 네 채널 + 탱크 적 맞힘 하나뿐 — 이동 걸음·소프트드롭 걸음에는 serial 이 **없다**")
     func thereAreExactlyFourHapticChannels() throws {
         let screen = try IntegrationContractTests.code(Self.screenPath)
-        #expect(screen.components(separatedBy: ".sensoryFeedback(").count == 5, "햅틱 채널이 넷이 아니다")
+        // 폰 1.0.24: 아잉 탱크가 적 맞힘(`enemyHitSerial` — 적 쓰러뜨림 · 보스 맞힘 때만 오른다) 채널 하나를 더했다.
+        #expect(screen.components(separatedBy: ".sensoryFeedback(").count == 6, "햅틱 채널이 넷 + 탱크 하나가 아니다")
         for trigger in ["controller.tapSerial", "controller.hardDropSerial",
-                        "controller.lineClearSerial", "controller.gameOverSerial"] {
+                        "controller.lineClearSerial", "controller.gameOverSerial", "controller.enemyHitSerial"] {
             #expect(screen.contains("trigger: " + trigger), "채널이 빠졌다: \(trigger)")
         }
         // 걸음을 내는 자리(`feed`)는 serial 을 **아예 안 만진다** — L1 소프트드롭이 초당 56회, L5 는 213회다.
@@ -262,7 +263,8 @@ import Testing
                                    "캔버스 제스처의 onChanged 를 못 찾았다 — 이 검사가 빈 문자열을 보고 있다")
         let head = try #require(changed.components(separatedBy: ".onEnded").first)
         let consume = try #require(head.range(of: "trackedPlayContact == value.startLocation"))
-        let latch = try #require(head.range(of: "controller.tap()"))
+        // 폰 1.0.24: 시작 래치는 탱크 카드 단추 칸을 함께 넘긴다(`controller.tap(tankHit:)` — 다른 게임은 nil).
+        let latch = try #require(head.range(of: "controller.tap(tankHit: tankHit)"))
         #expect(consume.lowerBound < latch.lowerBound, "소진 표시가 시작 래치 뒤에 있다 — 이미 새 판이 켜진 뒤다")
 
         // B5(같은 뿌리): 시작 래치가 켠 접촉은 `onEnded`(회전)뿐 아니라 **`onChanged`(이동·소프트드롭)도** 삼킨다.

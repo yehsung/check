@@ -18,7 +18,8 @@ package enum GamesText {
     ///
     /// 내 줄이 없을 때 "오늘 기록 없음"은 **순위표를 알 때만**이다(`board.knowsPlayerCount` — 공용 `MobileLoadKnowledge`).
     /// 불러오지 못했으면 실패 문구, 아직 모르면 불러오는 중 — 오프라인에서 "오늘 기록 없음"이라 말하던 결함(통합 검증 E-games).
-    package static func todayLine(best: Int?, rank: Int?, board: GamesMiniGameBoard) -> String {
+    /// 점수 글자는 게임 것(`MiniGameKind.scoreText` — 아잉 탱크는 '13번째 판 · 1:23.4', 나머지는 'N점').
+    package static func todayLine(best: Int?, rank: Int?, board: GamesMiniGameBoard, kind: MiniGameKind = .timingBar) -> String {
         guard let best else {
             switch board.placeholder {
             case .rows, .empty: return GamesMiniGameText.noRankToday
@@ -27,8 +28,8 @@ package enum GamesText {
             }
         }
         // String(...) — 로캘 자리수 구분("1,000")을 붙이지 않는다(맥 게임 표기와 같다).
-        if let rank { return "오늘 최고 " + String(best) + "점 · " + String(rank) + "위" }
-        return "오늘 최고 " + String(best) + "점"
+        if let rank { return "오늘 최고 " + kind.scoreText(best) + " · " + String(rank) + "위" }
+        return "오늘 최고 " + kind.scoreText(best)
     }
 
     /// 허브 카드: 오늘 순위표를 불러오지 못했다(폰).
@@ -69,11 +70,11 @@ package enum GamesText {
     package static func incomingChip(_ count: Int) -> String { "받은 신청 \(count)건" }
 
     /// "오늘 내 순위" 행 부제 — 1등 한 줄과 참여 수("1위 민트별 962점 · 8명 참여"). 순위표를 모르면 불러오는 중·실패를 말한다.
-    package static func hubRankSubtitle(board: GamesMiniGameBoard) -> String {
+    package static func hubRankSubtitle(board: GamesMiniGameBoard, kind: MiniGameKind = .timingBar) -> String {
         switch board.placeholder {
         case .rows:
             guard let leader = board.entries.first else { return GamesMiniGameText.noRankToday }
-            return "1위 " + leader.name + " " + GamesMiniGameText.score(leader.bestScore) + " · \(board.entries.count)명 참여"
+            return "1위 " + leader.name + " " + kind.scoreText(leader.bestScore) + " · \(board.entries.count)명 참여"
         case .empty: return "오늘은 아직 아무도 안 했어요"
         case .failed: return GamesMiniGameText.failedCaption
         case .loading: return GamesMiniGameText.loadingCaption
@@ -208,7 +209,8 @@ package enum GamesMiniGameText {
     }
 
     /// 머리 줄 "최고 N점"(맥 하단 스트립과 같은 표기 — 자리수 구분 없음).
-    package static func bestLine(_ best: Int) -> String { "최고 " + String(best) + "점" }
+    /// 아잉 탱크는 점수 한 정수를 '13번째 판 · 1:23.4' 로 풀어 쓴다(설계서 §15 위험 2 — 그대로 두면 '최고 1399165점').
+    package static func bestLine(_ best: Int, kind: MiniGameKind = .timingBar) -> String { "최고 " + kind.scoreText(best) }
 
     /// 머리 줄 "오늘 N위". 순위표 밖이면 "오늘 기록 없음" — **순위표를 알 때만**. 모르면(불러오는 중·실패) nil 이고 머리 줄에서 뺀다
     /// (실패는 아래 순위 카드가 말한다 — 머리에 "오늘 기록 없음", 아래에 "순위를 불러오지 못했어요"가 함께 뜨던 결함).
@@ -226,6 +228,8 @@ package enum GamesMiniGameText {
 
     /// 순위 행 점수(자리수 구분 없음).
     package static func score(_ value: Int) -> String { String(value) + "점" }
+    /// 순위 행 점수 — 게임 것(아잉 탱크 '13번째 판 · 1:23.4').
+    package static func score(_ value: Int, kind: MiniGameKind) -> String { kind.scoreText(value) }
 
     /// 캔버스 보이스오버. 테트리스만 조작이 다르다(탭 = 시계 회전 · 이동은 액션 · 나머지는 진짜 버튼).
     package static func canvasAccessibility(_ kind: MiniGameKind) -> String {

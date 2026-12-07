@@ -470,7 +470,7 @@ struct RankingsMiniGameSection: View {
         let state = store.miniGameState
         let entries = store.miniGameBoard
         if let winner = store.miniGameWinner {
-            RankingsChampionRow(winner: winner)
+            RankingsChampionRow(winner: winner, kind: store.miniGameKind)
                 .padding(.bottom, 12)
         }
 
@@ -487,6 +487,7 @@ struct RankingsMiniGameSection: View {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     let isMe = store.myUserID != nil && entry.userID == store.myUserID
                     RankingsMiniGameRow(
+                        kind: store.miniGameKind,
                         rank: index + 1,
                         entry: entry,
                         isMe: isMe,
@@ -522,6 +523,7 @@ struct RankingsMiniGameSection: View {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     let isMe = store.myUserID != nil && entry.userID == store.myUserID
                     RankingsMiniGameRow(
+                        kind: store.miniGameKind,
                         rank: index + 1,
                         entry: entry.rankRowEntry,
                         isMe: isMe,
@@ -629,19 +631,22 @@ struct RankingsGameMenu: View {
 /// 어제 1등 한 줄 — **게임 탭과 같은 공용 부품** `ChampionRow`(통합 때 승격, 비평 4a). 순위 탭은 문구와 점수 꾸밈만 넘긴다.
 struct RankingsChampionRow: View {
     let winner: MiniGameWinner
+    /// 점수 글자는 게임 것(아잉 탱크 '13번째 판 · 1:23.4' — 그대로 두면 '1399165점').
+    var kind: MiniGameKind = .timingBar
 
     var body: some View {
         ChampionRow(
             caption: RankingsText.yesterdayChampion,
             name: winner.name,
             center: CenterLabel.serverValue(forDisplay: winner.center),
-            score: RankingsText.score(winner.score),
+            score: kind.scoreText(winner.score),
             awarded: winner.awarded ? RankingsText.rubyPrizes[0] : nil
         )
     }
 }
 
 struct RankingsMiniGameRow: View {
+    let kind: MiniGameKind
     let rank: Int
     let entry: MiniGameBoardEntry
     let isMe: Bool
@@ -685,7 +690,7 @@ struct RankingsMiniGameRow: View {
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            Text(RankingsText.score(entry.bestScore))
+            Text(kind.scoreText(entry.bestScore))
                 .font(MobileTheme.number(.callout, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label)

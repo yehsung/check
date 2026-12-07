@@ -285,6 +285,90 @@ struct V1024TankRenderTests {
         }
     }
 
+    /// 폰 화면 열(`GamesMiniGameScreen` 본문과 같은 셈): 좌우 16 여백 안 폭 · 캔버스 높이 = 폭 × 302/292 · 줄 간격 12 · 조작 띠는 캔버스 **밖 아래**.
+    /// (화면 자체 · 정지 스크림 · 순위 줄은 iOS 전용이라 맥 스위트가 못 굽는다 — 그 셋은 시뮬레이터 캡처로 본다.)
+    private func column(_ screen: TankScreen, status: String, sprites: GamesTankSprites, controls: GamesPlayController,
+                        frozen: Bool, width: CGFloat, mode: TPMode) -> some View {
+        let side: CGFloat = 16, gap: CGFloat = 12   // `MobileTheme.sideMargin` · `rowSpacing`(iOS 전용 토큰 — 값만 옮긴다)
+        let cw = width - side * 2
+        let ch = cw * MiniGameCanvas.logicalHeight / MiniGameCanvas.logicalWidth
+        return VStack(spacing: gap) {
+            Text(status).font(.subheadline).monospacedDigit()
+                .foregroundStyle(mode == .dark ? Color.white.opacity(0.6) : Color.black.opacity(0.55))
+                .frame(width: cw, height: 20)
+            GamesTankCanvas(screen: screen, checkpoint: 6, blockReason: nil, sprites: sprites)
+                .frame(width: cw, height: ch)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            GamesTankControls(controller: controls).frame(width: cw)
+                .opacity(frozen ? 0.35 : 1)
+        }
+        .padding(.horizontal, side)
+        .padding(.vertical, 4)
+        .frame(width: width)
+        .background(mode == .dark ? Color(red: 0.07, green: 0.08, blue: 0.11) : Color(red: 0.96, green: 0.96, blue: 0.98))
+        .environment(\.colorScheme, mode.scheme)
+    }
+
+    /// 판 깸(1초) 장면 — 3번째 판에서 적을 모두 쓰러뜨린 다음 틱.
+    private func clearedScreen() -> TankScreen {
+        var e = TankEngine(seed: 7, startStage: 3)
+        e.start()
+        for _ in 0..<120 where e.phase != .playing { e.tick(0) }
+        for i in e.tanks.indices.dropFirst() { e.tanks[i].alive = false }
+        for _ in 0..<5 where e.phase != .cleared { e.tick(0) }
+        return TankScreen(engine: e)
+    }
+
+    @Test("폰 열 — SE(375) · 큰 폰(430) × 시작 · 판(그림 · 벡터) · 판 깸 · 결과 · 얼린 조작 × 두 모드 — 구성 같음 · SE 에 순위 머리 자리")
+    func phoneColumns() throws {
+        let injected = GamesTankArt.injectedDirectoryFromEnvironment()
+            .map { GamesTankArt(injectedDirectory: $0, readsCache: false, usesNetwork: false).sprites() }
+        let base = tpScreens()
+        let playing = try #require(base.first { $0.name == "playing" }?.screen)
+        let cleared = clearedScreen()
+        #expect(cleared.phase == .cleared, "전제: 판 깸 장면이다")
+        let hud = playing.hud
+        let playingLine = "\(TankScoreText.stageName(hud.stage)) · 목숨 \(hud.lives)"
+        var scenes: [(name: String, screen: TankScreen, status: String, sprites: GamesTankSprites, frozen: Bool)] = [
+            ("start", TankScreen(readyAt: 6), GamesMiniGameText.startAction, injected ?? .vector, false),
+            ("playing-vector", playing, playingLine, .vector, false),
+            ("cleared", cleared, "\(TankScoreText.stageName(cleared.hud.stage)) · 목숨 \(cleared.hud.lives)", injected ?? .vector, false),
+            ("result", try #require(base.first { $0.name == "result" }?.screen),
+             TankResultText.title(score: base.last?.screen.engine.score ?? 0), injected ?? .vector, false),
+            ("frozen", playing, playingLine, injected ?? .vector, true),
+        ]
+        if let injected { scenes.insert(("playing-art", playing, playingLine, injected, false), at: 1) }
+        let controls = tankController()
+        for width in [CGFloat(375), 430] {
+            var inks: [String: Set<Int>] = [:]
+            for scene in scenes {
+                for mode in TPMode.allCases {
+                    let rep = try tpBitmap(column(scene.screen, status: scene.status, sprites: scene.sprites, controls: controls,
+                                                  frozen: scene.frozen, width: width, mode: mode), "\(scene.name)-\(Int(width))-\(mode)")
+                    #expect(rep.pixelsWide == Int(width) * 2)
+                    tpSave(rep, "tank-ios-col-\(Int(width))-\(scene.name)-\(mode.rawValue)")
+                    // 열 높이(pt) + 위 띠(상태 20 + 내비 44) — SE(667)에서 순위 머리(약 40)가 첫 화면에 보이는 자리가 남는다.
+                    let columnHeight = CGFloat(rep.pixelsHigh) / 2
+                    if width == 375 { #expect(columnHeight + 64 + 40 <= 667, "SE 에서 판 + 조작 띠가 순위 머리까지 밀어냈다: \(columnHeight)") }
+                    // 구성 비교는 판만 잰다(조작 띠는 모든 장면이 같아서 기준선까지 끌어올린다).
+                    let cw = width - 32
+                    let canvasOnly = try tpBitmap(GamesTankCanvas(screen: scene.screen, checkpoint: 6, blockReason: nil, sprites: scene.sprites)
+                        .frame(width: cw, height: cw * MiniGameCanvas.logicalHeight / MiniGameCanvas.logicalWidth)
+                        .environment(\.colorScheme, mode.scheme), "canvas-\(scene.name)-\(Int(width))-\(mode)")
+                    inks["\(scene.name)-\(mode.rawValue)"] = tpInk(canvasOnly, floor: mode.floor)
+                }
+            }
+            // 대표 상시 규칙 — 같은 장면의 두 모드 겹침이 구성이 다른 두 장(시작 카드 · 놀이)의 겹침보다 크다.
+            let baseline = tpOverlap(inks["start-dark"] ?? [], inks["playing-vector-dark"] ?? [])
+            for scene in scenes {
+                let same = tpOverlap(inks["\(scene.name)-dark"] ?? [], inks["\(scene.name)-light"] ?? [])
+                #expect(same > baseline + 0.1, "\(Int(width)) \(scene.name): 두 모드 겹침 \(same) · 기준선(시작 vs 놀이) \(baseline)")
+            }
+        }
+        // 손가락 자리: 이동 · 겨눔 막대 104pt · 지뢰 56pt(모두 44pt 이상) · 띠 높이 132.
+        #expect(GamesTankControlLayout.stickDiameter >= 88 && GamesTankControlLayout.mineDiameter >= 44 && GamesTankControlLayout.height == 132)
+    }
+
     @Test("그룹이 막은 시작 카드 — 까닭 한 줄 · '지금은 할 수 없어요' 한 칸")
     func blockedCard() throws {
         let reason = "그룹장이 막아 둔 게임이에요"
@@ -308,6 +392,29 @@ struct V1024TankScreenWiringTests {
             if let r = s.range(of: " // ") { return String(s[..<r.lowerBound]) }
             return s
         }.joined(separator: "\n")
+    }
+
+    @Test("점수 글자 — 탱크는 '13번째 판 · 1:23.4'(머리 최고 · 순위 행 · 어제 1등 · 허브 줄 · 순위 탭) · 다른 게임은 'N점' 그대로")
+    func scoreTextIsTheGames() throws {
+        let score = TankConst.score(clearedStage: 13, groupTicks: 834 * 6)
+        #expect(GamesMiniGameText.bestLine(score, kind: .tank) == "최고 13번째 판 · 1:23.4")
+        #expect(GamesMiniGameText.score(score, kind: .tank) == "13번째 판 · 1:23.4")
+        #expect(GamesMiniGameText.bestLine(0, kind: .tank) == "최고 깬 판 없음")
+        #expect(GamesMiniGameText.bestLine(1985, kind: .tetris) == "최고 1985점" && GamesMiniGameText.score(64, kind: .crossy) == "64점")
+        var board = GamesMiniGameBoard()
+        board.loaded = true
+        board.entries = [MiniGameBoardEntry(userID: "u1", name: "초코칩", avatarURL: nil, bestScore: score, bestAt: nil, plays: 1)]
+        #expect(GamesText.todayLine(best: score, rank: 1, board: board, kind: .tank) == "오늘 최고 13번째 판 · 1:23.4 · 1위")
+        #expect(GamesText.hubRankSubtitle(board: board, kind: .tank).contains("초코칩 13번째 판 · 1:23.4"))
+        // 화면 배선(iOS 전용 — 소스 계약): 탱크 화면 · 순위 탭이 게임 것 글자를 부른다.
+        let screen = try code("Sources/CheckMobileKit/Games/GamesMiniGameScreen.swift")
+        #expect(screen.contains("GamesMiniGameText.bestLine(best, kind: kind)") && screen.contains("GamesMiniGameText.score(entry.bestScore, kind: kind)")
+                && screen.contains("GamesMiniGameText.score(winner.score, kind: kind)"))
+        let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
+        #expect(tab.contains("board: hub.boards[kind] ?? GamesMiniGameBoard(), kind: kind)") && tab.contains("hubRankSubtitle(board: board, kind: kind)"))
+        let rankings = try code("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
+        #expect(rankings.contains("Text(kind.scoreText(entry.bestScore))") && rankings.contains("score: kind.scoreText(winner.score)")
+                && rankings.components(separatedBy: "kind: store.miniGameKind").count == 4)
     }
 
     @Test("판 위 톡이 카드 단추 칸을 구동기에 건넨다 · 조작 띠는 캔버스 밖 아래 · 탱크 캔버스 · 그림 받기")

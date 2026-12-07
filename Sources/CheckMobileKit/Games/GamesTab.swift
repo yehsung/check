@@ -153,7 +153,7 @@ struct GamesTab: View {
 
     private func miniGameTile(_ kind: MiniGameKind) -> some View {
         let hub = store.miniGames
-        let line = GamesText.todayLine(best: hub.myTodayBest(kind), rank: hub.myRank(kind), board: hub.boards[kind] ?? GamesMiniGameBoard())
+        let line = GamesText.todayLine(best: hub.myTodayBest(kind), rank: hub.myRank(kind), board: hub.boards[kind] ?? GamesMiniGameBoard(), kind: kind)
         return Button {
             store.context.router.push(GamesDestination.miniGame(kind), on: .games)
         } label: {
@@ -590,7 +590,7 @@ struct GamesTab: View {
                     Text(kind.title)
                         .font(MobileTheme.rowTitle)
                         .foregroundStyle(MobileTheme.label)
-                    Text(GamesText.hubRankSubtitle(board: board))
+                    Text(GamesText.hubRankSubtitle(board: board, kind: kind))
                         .font(MobileTheme.rowSubtitle)
                         .monospacedDigit()
                         .foregroundStyle(MobileTheme.label2)

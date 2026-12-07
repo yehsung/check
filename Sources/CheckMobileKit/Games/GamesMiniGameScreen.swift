@@ -153,7 +153,7 @@ struct GamesMiniGameScreen: View {
 
     private func bestLabel(_ best: Int) -> some View {
         Label {
-            Text(GamesMiniGameText.bestLine(best)).monospacedDigit()
+            Text(GamesMiniGameText.bestLine(best, kind: kind)).monospacedDigit()
         } icon: {
             // 트로피는 금(순위 메달 색) — 앰버는 연결 끊김·대기 전용이다.
             Image(systemName: "trophy.fill").foregroundStyle(MobileTheme.gold)
@@ -416,7 +416,7 @@ struct GamesMiniGameScreen: View {
                 caption: GamesMiniGameText.yesterdayChampion,
                 name: winner.name,
                 center: CenterLabel.serverValue(forDisplay: winner.center),
-                score: GamesMiniGameText.score(winner.score),
+                score: GamesMiniGameText.score(winner.score, kind: kind),
                 awarded: winner.awarded ? GamesMiniGameText.rubyPrizes[0] : nil
             )
             .padding(.bottom, 12)
@@ -451,7 +451,7 @@ struct GamesMiniGameScreen: View {
             }
         } else {
             ForEach(Array(state.entries.enumerated()), id: \.element.userID) { index, entry in
-                GamesRankRow(store: store, rank: index + 1, entry: entry, isMe: entry.userID == myID,
+                GamesRankRow(kind: kind, store: store, rank: index + 1, entry: entry, isMe: entry.userID == myID,
                              isLast: index == state.entries.count - 1)
             }
         }
@@ -480,7 +480,7 @@ struct GamesMiniGameScreen: View {
             }
         } else {
             ForEach(Array(state.allTime.enumerated()), id: \.element.userID) { index, entry in
-                GamesRankRow(store: store, rank: index + 1, entry: entry.rankRowEntry, isMe: entry.userID == myID,
+                GamesRankRow(kind: kind, store: store, rank: index + 1, entry: entry.rankRowEntry, isMe: entry.userID == myID,
                              isLast: index == state.allTime.count - 1, dateCaption: entry.dayCaption)
             }
         }
@@ -516,13 +516,16 @@ struct GamesMiniGameScreen: View {
         guard let seed = GamesDemoSeed.current(isDemo: store.context.isDemo), let controller = hub.controller else { return }
         switch seed {
         case .playing:
-            controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: false), flappy: GamesDemoSeed.flappy(finished: false))
+            controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: false), flappy: GamesDemoSeed.flappy(finished: false),
+                                         tank: GamesDemoSeed.tankRunning())
             framesFrozen = true
         case .result, .bottom:
-            controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: true), flappy: GamesDemoSeed.flappy(finished: true))
+            controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: true), flappy: GamesDemoSeed.flappy(finished: true),
+                                         tank: GamesDemoSeed.tankResult())
         case .paused, .countdown:
             controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: false), flappy: GamesDemoSeed.flappy(finished: false),
-                                         tetris: GamesDemoSeed.tetrisRunning(), crossy: GamesDemoSeed.crossyRunning())
+                                         tetris: GamesDemoSeed.tetrisRunning(), crossy: GamesDemoSeed.crossyRunning(),
+                                         tank: GamesDemoSeed.tankRunning())
             hub.demoFreeze(seed == .paused ? .paused : .resuming(MiniGamePauseState.countdownStart))
         default:
             break
@@ -538,6 +541,7 @@ struct GamesMiniGameScreen: View {
 /// **[오늘] 과 [역대] 가 이 한 벌을 나눠 쓴다**(맥 `MiniGameRankRow` 와 같은 선택 — 행 뷰를 두 벌로 두면 열 규격이
 /// 언젠가 갈린다). 역대 줄은 `MiniGameAllTimeEntry.rankRowEntry` 로 같은 모양이 되고, 다른 것은 날짜 하나뿐이다.
 private struct GamesRankRow: View {
+    let kind: MiniGameKind
     let store: GamesStore
     let rank: Int
     let entry: MiniGameBoardEntry
@@ -589,7 +593,7 @@ private struct GamesRankRow: View {
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            Text(GamesMiniGameText.score(entry.bestScore))
+            Text(GamesMiniGameText.score(entry.bestScore, kind: kind))
                 .font(MobileTheme.number(.callout, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label)

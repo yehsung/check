@@ -166,25 +166,25 @@ import sys
 
 # 횟수 `None` = **아직 안 쟀다**(아카이브로 확정한다). 0 이면 막고, 수는 알리기만 한다. 1.0.20 여덟 줄은 11-27 빌드 36 아카이브로 재서 확정.
 want = [
-    # 1.0.24 — 나머지 기능마다 한 줄(모두 16B 를 넘는다). 횟수는 1.0.24 아카이브로 재서 박는다.
-    ("이 글을 가릴까요?", None),                                            # A46 그룹장 가리기 확인 제목(`GroupsText.hideConfirmTitle`)
-    ("이 대화 알림을 껐어요", None),                                         # A05 1:1 알림 끄기 안내(`MessageMuteStore.mutedText`)
-    ("사진을 저장했어요", None),                                             # B03 받은 사진 저장(`MessagePhotoViewerText.saved`)
-    ("12/14~12/25 근무 20시간이면 받아요", None),                              # A01 순록 아잉이 잠긴 칸(`ReindeerAingEvent.lockedHintDuring`)
-    ("그룹이 해산됐어요", None),                                              # B43 해산 한 줄(이름 없는 꼴 · 이름 있는 꼴 꼬리)
-    ("— 자동 첨부(연결 상태) —", None),                                       # B49 제보 진단 줄 표식(`MeFeedbackDiagnostics.marker`)
-    ("크게 보이는 자리에는 캐릭터가 나와요", None),                                # 얼굴 규칙 설정 안내(#d_ZyQZSTg31DEm)
-    ("운영자가 이 그룹 이름을 가렸어요 · 그룹 밖에서는 이름이 보이지 않아요", None),      # F25 이름 가린 그룹 안내(`GroupsText.nameHiddenNote`)
+    # 1.0.24 — 나머지 기능마다 한 줄(모두 16B 를 넘는다). 횟수는 12-07 build 41 아카이브 실측(908f6b6e) — '해산' 2회 = 이름 없는 꼴 + 이름 있는 꼴 꼬리.
+    ("이 글을 가릴까요?", 1),                                            # A46 그룹장 가리기 확인 제목(`GroupsText.hideConfirmTitle`)
+    ("이 대화 알림을 껐어요", 1),                                         # A05 1:1 알림 끄기 안내(`MessageMuteStore.mutedText`)
+    ("사진을 저장했어요", 1),                                             # B03 받은 사진 저장(`MessagePhotoViewerText.saved`)
+    ("12/14~12/25 근무 20시간이면 받아요", 1),                              # A01 순록 아잉이 잠긴 칸(`ReindeerAingEvent.lockedHintDuring`)
+    ("그룹이 해산됐어요", 2),                                              # B43 해산 한 줄(이름 없는 꼴 · 이름 있는 꼴 꼬리)
+    ("— 자동 첨부(연결 상태) —", 1),                                       # B49 제보 진단 줄 표식(`MeFeedbackDiagnostics.marker`)
+    ("크게 보이는 자리에는 캐릭터가 나와요", 1),                                # 얼굴 규칙 설정 안내(#d_ZyQZSTg31DEm)
+    ("운영자가 이 그룹 이름을 가렸어요 · 그룹 밖에서는 이름이 보이지 않아요", 1),      # F25 이름 가린 그룹 안내(`GroupsText.nameHiddenNote`)
     # 1.0.24 — 그룹 사진 바꾸기(결재 #d_Wdx0CTVbxgkL · 스위치는 새 웹 관리 뒤 #d_7oTkpPLM8cQ6 — 꺼져 있어도 글자는 바이너리에 있다).
-    # 모두 16B 를 넘는다. 횟수는 아직 안 쟀다 → 1.0.24 아카이브로 재서 박는다. '사진 바꾸기'는 '그룹 사진 바꾸기'(보이스오버) · 잠금 안내에 들어 있어 뺐다.
-    ("그룹 사진을 바꿨어요", None),                                          # 바꾸기 성공 한 줄(`GroupsText.photoChanged`)
-    ("그룹장·부그룹장만 바꿀 수 있어요", None),                                # 역할 거절(`GroupsText.photoForbidden`)
-    ("오늘은 그룹 사진을 더 바꿀 수 없어요", None),                              # 하루 한도(`GroupsText.photoRateLimited`)
-    ("끌어서 옮기고, 두 손가락으로 크기를 맞춰요", None),                          # 자르기 화면 안내(`GroupsText.photoCropHint`)
-    ("그룹 사진을 신고할까요?", None),                                        # 사진 신고 시트 제목(`GroupsText.reportPhotoTitle`)
-    # 1.0.24 — A02 루비 내역(코어 `RubyLedgerText` — 폰이 1.0.24 에서 처음 부른다). 횟수는 아카이브로 잰다.
-    ("아직 루비가 들어오거나 나간 적이 없어요", None),                            # 내역 빈 화면(`RubyLedgerText.empty`)
-    ("처음 내역까지 다 봤어요", None),                                          # 내역 끝 꼬리(`RubyLedgerText.reachedEnd`)
+    # 모두 16B 를 넘는다. 횟수는 12-07 build 41 아카이브 실측. '사진 바꾸기'는 '그룹 사진 바꾸기'(보이스오버) · 잠금 안내에 들어 있어 뺐다.
+    ("그룹 사진을 바꿨어요", 1),                                          # 바꾸기 성공 한 줄(`GroupsText.photoChanged`)
+    ("그룹장·부그룹장만 바꿀 수 있어요", 1),                                # 역할 거절(`GroupsText.photoForbidden`)
+    ("오늘은 그룹 사진을 더 바꿀 수 없어요", 1),                              # 하루 한도(`GroupsText.photoRateLimited`)
+    ("끌어서 옮기고, 두 손가락으로 크기를 맞춰요", 1),                          # 자르기 화면 안내(`GroupsText.photoCropHint`)
+    ("그룹 사진을 신고할까요?", 1),                                        # 사진 신고 시트 제목(`GroupsText.reportPhotoTitle`)
+    # 1.0.24 — A02 루비 내역(코어 `RubyLedgerText` — 폰이 1.0.24 에서 처음 부른다). 횟수는 build 41 아카이브 실측.
+    ("아직 루비가 들어오거나 나간 적이 없어요", 1),                            # 내역 빈 화면(`RubyLedgerText.empty`)
+    ("처음 내역까지 다 봤어요", 1),                                          # 내역 끝 꼬리(`RubyLedgerText.reachedEnd`)
     # 1.0.23 — 사람 프로필(대표 #d_8dQ72Rrka7eq "대결 신청은 빼고 시안대로") · 그룹 사진 보기. 셋 다 16B 를 넘는다. 횟수는 12-06 Release 빌드 실측 1회 — build 40 아카이브로 다시 확인.
     ("같이 있는 그룹", 1),                                                 # 프로필 같이 있는 그룹 줄(`GroupsText.profileSharedGroups`)
     ("내 프로필 고치기", 1),                                               # 내 줄 프로필 아래 단추(`GroupsText.profileEditMine`)
@@ -240,7 +240,7 @@ PY
   echo "${feature_report%$'\n'MISSING:*}"
   feature_found="$(printf '%s\n' "${feature_report%$'\n'MISSING:*}" | grep -c '회' || true)"
   if [[ "$feature_report" == *$'\n'MISSING:* ]]; then
-    report "1.0.20 기능 문구가 앱 바이너리에 없다: ${feature_report##*$'\n'MISSING:}"
+    report "기능 문구가 앱 바이너리에 없다: ${feature_report##*$'\n'MISSING:}"
   fi
 else
   report "앱 바이너리가 없어 기능 문구를 세지 못했다: $app_bin"
@@ -250,4 +250,4 @@ if [[ "$fail" -ne 0 ]]; then
   echo "Release 번들 계약 위반"
   exit 1
 fi
-echo "OK: 픽스처 0 · 금지 문자열 0 · 금지 심볼 0(뒤에서 도는 알림 액션 흔적 포함) · 1.0.20 기능 문구 ${feature_found:-0}/${feature_found:-0} 전부 있음 · 길건너 모델 있음"
+echo "OK: 픽스처 0 · 금지 문자열 0 · 금지 심볼 0(뒤에서 도는 알림 액션 흔적 포함) · 기능 문구 ${feature_found:-0}/${feature_found:-0} 전부 있음 · 길건너 모델 있음"

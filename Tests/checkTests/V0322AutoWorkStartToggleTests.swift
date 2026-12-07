@@ -175,7 +175,8 @@ struct V0322AutoWorkStartToggleTests {
     @Test("설정 창에 자동 근무 시작 스위치가 있고, 자동 근무 종료 스위치는 없다")
     func settingsWindowOffersOnlyTheAutoStartSwitch() throws {
         let source = v0322StrippingComments(try String(contentsOf: v0322SourceURL("CheckSettingsView.swift"), encoding: .utf8))
-        let title = try #require(source.range(of: "title: \"자동 근무 시작\""), "설정 창에 자동 근무 시작 스위치가 없다")
+        let title = try #require(source.range(of: "title: SettingsPaneCopy.autoStart,"), "설정 창에 자동 근무 시작 스위치가 없다")
+        #expect(SettingsPaneCopy.autoStart == "자동 근무 시작")
         let row = source[title.upperBound...].prefix(300)
         #expect(row.contains("isOn: autoWorkStartBinding"))
         #expect(source.contains("get: { store.autoWorkStartEnabled }"))

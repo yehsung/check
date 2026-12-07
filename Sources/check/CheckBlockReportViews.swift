@@ -445,41 +445,7 @@ struct BlockReportSheetView: View {
     }
 }
 
-// MARK: - 설정 → 차단한 사람
-
-/// 설정 '내 정보'의 [차단한 사람] 행. 누르면 설정 본문 자리에 목록이 선다(`CheckBlockedPeopleSettingsPage`).
-/// 목록을 이 창 안에 펼치지 않는 이유: 설정 창은 높이 계약(`CheckSettingsWindowController.defaultContentSize`)을 가진 창이라
-/// 사람 수만큼 자라는 목록을 품으면 맨 아래 항목이 잘린다.
-struct BlockedPeopleSettingsEntryRow: View {
-    let store: WorkTimerStore
-
-    var body: some View {
-        Button {
-            store.openBlockedPeopleSettings()
-        } label: {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(BlockReportText.blockedListTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                    Text(BlockReportText.blockedListMenuDetail)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .accessibilityLabel(BlockReportText.blockedListTitle)
-        .accessibilityHint(BlockReportText.blockedListMenuDetail)
-    }
-}
+// MARK: - 설정 → 차단 · 계정 칸의 차단한 사람 (맥 0.4.5)
 
 /// 차단 목록 화면이 그릴 네 상태(순수 — 결정적 검증 지점). **빈 목록과 로드 전·실패를 가른다**(제보 목록의 3플래그 규약) —
 /// 못 받은 목록을 "차단한 사람이 없어요"라고 말하면 그건 거짓말이다.
@@ -497,13 +463,15 @@ enum BlockedPeoplePageState: Equatable {
     }
 }
 
-/// 설정 → [차단한 사람]. 목록 + [차단 해제](행 안에서 한 번 더 확인). 0명이면 빈 상태 문구.
+/// 설정 → [차단 · 계정] 칸의 '차단한 사람' 묶음(머리 글 + 목록 + [차단 해제]). 0명이면 빈 상태 문구.
+/// 예전엔 설정 본문과 자리를 바꾸는 쪽이었는데, 왼쪽 목차 창(맥 0.4.5)에서는 칸 안에 바로 선다. 여섯 명이 넘으면 **이 묶음만** 스크롤한다
+/// (칸 높이 계약 `SettingsLook.paneHeightBudget` 안에 머문다).
 /// 서버가 아직 차단 RPC 를 모르면(앱이 db push 보다 먼저 나간 창) "고장"이 아니라 **"아직"**이라고 말한다.
 struct CheckBlockedPeopleSettingsPage: View {
     let store: WorkTimerStore
-    /// 이 수를 넘으면 목록이 스크롤한다(행 44pt — 설정 창 높이 안에 머문다).
-    static let maxUnscrolledRows = 8
-    static let rowHeight: CGFloat = 44
+    /// 이 수를 넘으면 목록이 스크롤한다(줄 44pt).
+    static let maxUnscrolledRows = 6
+    static let rowHeight: CGFloat = SettingsLook.rowHeight
 
     private var state: BlockedPeoplePageState {
         BlockedPeoplePageState.of(
@@ -513,36 +481,34 @@ struct CheckBlockedPeopleSettingsPage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                IconButton(icon: "chevron.left", help: "설정으로") { store.closeBlockedPeopleSettings() }
-                Text(BlockReportText.blockedListTitle)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                Spacer(minLength: 6)
-            }
-            Text(BlockReportText.blockedListLede(WorkTimerStore.blockReportPlatform))
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroupHeader(title: headerTitle, tip: SettingsPaneCopy.blockedTip)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(BlockReportText.blockedListLede(WorkTimerStore.blockReportPlatform))
             if let notice = store.blockedListNotice {
                 Text(notice)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.danger)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.error)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 6)
             }
             if store.blocksServerNotReady {
                 Text(BlockReportText.serverNotReady)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.pending)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.warn)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 6)
             }
-            content
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .panelStyle()
+            SettingsGroup { content }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var headerTitle: String {
+        let count = store.blockedPeople.count
+        return count > 0 ? "\(BlockReportText.blockedListTitle) \(count)" : BlockReportText.blockedListTitle
     }
 
     @ViewBuilder
@@ -550,33 +516,37 @@ struct CheckBlockedPeopleSettingsPage: View {
         switch state {
         case .loading:
             Text("불러오는 중…")
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
+                .font(SettingsLook.smallFont)
+                .foregroundStyle(SettingsLook.secondaryText)
                 .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
         case .failed:
             VStack(spacing: 6) {
                 Text(BlockReportText.blockedListFailed)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(SettingsLook.primaryText)
                 PanelRetryButton { store.loadBlocks(force: true) }
             }
             .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
+            .padding(.vertical, 8)
         case .empty:
             VStack(spacing: 5) {
                 Image(systemName: "nosign")
                     .font(.system(size: 20, weight: .light))
-                    .foregroundStyle(CheckTheme.secondaryText.opacity(0.55))
+                    .foregroundStyle(Color(settingsHex: 0x6E6F77))
+                    .accessibilityHidden(true)
                 Text(BlockReportText.blockedEmptyTitle)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SettingsLook.primaryText)
                 Text(BlockReportText.blockedEmptyMessage(WorkTimerStore.blockReportPlatform))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
+            .padding(.horizontal, SettingsLook.rowSide)
+            .padding(.top, 20)
+            .padding(.bottom, 18)
         case .list:
             let people = store.blockedPeople
             if people.count > Self.maxUnscrolledRows {
@@ -591,15 +561,14 @@ struct CheckBlockedPeopleSettingsPage: View {
     private func rows(_ people: [BlockedUser]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
-                if index > 0 { PanelDivider() }
+                if index > 0 { SettingsHairline() }
                 BlockedPersonRow(store: store, person: person)
             }
         }
     }
 }
 
-/// 차단 목록 한 줄: 아바타 · 이름 · 차단한 시각 · [차단 해제]. 해제도 **확인을 지난다** — 목록에서 손이 스쳐 풀리면
-/// 사용자는 그 사실을 영영 모른다(폰 목록과 같은 규칙). 확인은 같은 줄 안에서 뜬다(오목 기권 확인과 같은 맥 관례).
+/// 차단한 사람 한 줄 — [차단 해제]는 이 줄 안에서 한 번 더 묻는다([취소] · [차단 해제]).
 struct BlockedPersonRow: View {
     let store: WorkTimerStore
     let person: BlockedUser
@@ -609,35 +578,34 @@ struct BlockedPersonRow: View {
         let isUnblocking = store.unblockingUserIDs.contains(person.userID)
         HStack(spacing: 10) {
             CheckAvatarView(name: person.name, userID: person.userID, avatarURL: person.avatarURL, size: 28)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(person.name)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
+                    .font(SettingsLook.rowFont)
+                    .foregroundStyle(SettingsLook.primaryText)
                     .lineLimit(1)
                 if confirming {
                     Text(BlockReportText.unblockConfirmMessage)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.pending)
+                        .font(SettingsLook.smallFont)
+                        .foregroundStyle(SettingsLook.warn)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if let at = person.blockedAt {
-                    // 시각을 모르면 이 줄을 그리지 않는다(지어내지 않는다).
                     Text(BlockReportText.blockedAtLine(relative: FeedbackText.ageText(at, now: store.clock())))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
+                        .font(SettingsLook.smallFont)
+                        .foregroundStyle(SettingsLook.secondaryText)
                 }
             }
             Spacer(minLength: 6)
             if confirming {
-                FeedbackSegmentChip(label: BlockReportText.blockCancel, tint: CheckTheme.accent, isSelected: false) {
+                SettingsPillButton(title: BlockReportText.blockCancel) {
                     confirming = false
                 }
-                FeedbackPrimaryButton(label: BlockReportText.unblockConfirm, enabled: !isUnblocking) {
+                SettingsFilledButton(title: BlockReportText.unblockConfirm, enabled: !isUnblocking) {
                     confirming = false
                     store.unblock(person.userID)
                 }
             } else {
-                FeedbackPrimaryButton(
-                    label: isUnblocking ? "푸는 중…" : BlockReportText.unblockAction,
+                SettingsPillButton(
+                    title: isUnblocking ? "푸는 중…" : BlockReportText.unblockAction,
                     enabled: !isUnblocking
                 ) {
                     confirming = true
@@ -645,6 +613,8 @@ struct BlockedPersonRow: View {
                 .checkTooltip(BlockReportText.unblockConfirmTitle(person.name))
             }
         }
+        .padding(.horizontal, SettingsLook.rowSide)
+        .padding(.vertical, 6)
         .frame(minHeight: CheckBlockedPeopleSettingsPage.rowHeight)
     }
 }

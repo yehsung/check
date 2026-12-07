@@ -597,36 +597,46 @@ struct V0351MacAppStoreEditionTests {
 
     // MARK: 설정 창 높이 · 약관 링크
 
-    @Test func 머리_줄_링크는_설정_높이를_한_점도_늘리지_않는다() throws {
-        let signedOut = try v0351SettingsHeight { _ in }
-        let signedIn = try v0351SettingsHeight { store in
+    @Test func 약관_링크_칸은_로그인과_무관하게_칸_계약_안이다() throws {
+        // 맥 0.4.5 왼쪽 목차 창: 처리방침 · 이용약관 두 줄은 '아이폰 · 약관' 칸에 있다(로그인 없이도 열리는 칸).
+        let signedOut = try v0351SettingsHeight(pane: .iphone) { _ in }
+        let signedIn = try v0351SettingsHeight(pane: .iphone) { store in
             store.session = SupabaseSession(accessToken: "a", refreshToken: nil, userID: v0351UserID)
         }
-        // 로그인하면 '내 정보' 머리 줄에 [계정 삭제]가 선다 — 같은 글자 크기의 한 줄이라 높이가 같아야 한다.
-        #expect(signedIn == signedOut, "계정 삭제 링크가 설정 본문을 \(signedIn - signedOut)pt 늘렸다")
-        // 그리고 그 높이가 창 계약(여유 5pt)을 그대로 지킨다(V0340 과 같은 등식 — 머리 줄 링크가 깨면 둘 다 빨개진다).
-        #expect(CheckSettingsWindowController.defaultContentSize.height - (signedOut + AvatarRemovalSettingsRow.maxExtraHeight) == 5)
+        #expect(signedIn == signedOut, "로그인 여부가 약관 칸 높이를 \(signedIn - signedOut)pt 바꿨다")
+        #expect(signedOut <= SettingsPaneTestKit.budget, "아이폰 · 약관 칸 \(signedOut)pt 가 칸 계약을 넘는다")
+        #expect(!SettingsPane.iphone.needsSession, "약관 칸이 로그인을 요구한다 — 로그인 전에는 처리방침을 못 연다")
     }
 
     @Test func 앱스토어_판_설정에만_AI_기록_동의_행이_선다() throws {
-        let dev = try v0351SettingsHeight { _ in }
-        let mas = try v0351SettingsHeight { $0.macEdition = .appStore }
-        #expect(mas > dev, "앱스토어 판 설정에 AI 기록 읽기 행이 안 그려졌다")
-        // 정직한 계약: 앱스토어 판 본문은 창보다 높다 — 그 판은 `ViewThatFits` 의 스크롤 가지로 떨어져 **잘리지 않는다**
-        // (V0347 의 소스 계약이 그 가지와 순서를 지킨다). 창을 키워서 풀 수 없는 이유는 13" 맥북에어 상한(~903pt)이다.
-        #expect(mas + AvatarRemovalSettingsRow.maxExtraHeight > CheckSettingsWindowController.defaultContentSize.height)
+        // 맥 0.4.5 AI 칸 첫 묶음: 개발자 판은 [다른 기기 · 서버 연결] 줄, 앱스토어 판은 그 자리에 [AI 기록 읽기] 동의 줄 —
+        // 줄 하나가 다른 줄 하나로 바뀌므로 높이는 같을 수 있다. 그래서 '그림이 다르다' + 소스의 갈림으로 잰다.
+        let dev = try v0351SettingsHeight(pane: .ai) { _ in }
+        let mas = try v0351SettingsHeight(pane: .ai) { $0.macEdition = .appStore }
+        let devImage = try v0351SettingsBitmap(pane: .ai) { _ in }
+        let masImage = try v0351SettingsBitmap(pane: .ai) { $0.macEdition = .appStore }
+        #expect(devImage.tiffRepresentation != masImage.tiffRepresentation, "앱스토어 판 AI 칸이 개발자 판과 똑같이 그려졌다")
+        let source = try v0351Source("CheckSettingsView.swift")
+        let pane = try #require(source.range(of: "private var aiPane: some View {"))
+        let body = source[pane.upperBound...].prefix(1400)
+        #expect(body.contains("if store.macEdition.asksBeforeReadingAITools {\n                    SettingsSwitchRow(\n                        title: AIToolConsentSettingsText.title"),
+                "앱스토어 판 AI 칸에 AI 기록 읽기 줄이 없다")
+        #expect(body.contains("if !store.macEdition.asksBeforeReadingAITools {"), "다른 기기 연결 줄이 앱스토어 판에서도 선다")
+        #expect(dev <= SettingsPaneTestKit.budget, "개발자 판 AI 칸 \(dev)pt 가 칸 계약을 넘는다")
+        // 맥 0.4.5: 칸에는 스크롤이 없다 — 앱스토어 판 AI 칸도 칸 계약 안에 들어야 잘리지 않는다.
+        #expect(mas <= SettingsPaneTestKit.budget, "앱스토어 판 AI 칸 \(mas)pt 가 칸 계약을 넘는다")
     }
 
     @Test func 계정_삭제_화면은_창_안에_든다() throws {
-        let page = try v0351SettingsHeight { store in
+        let page = try v0351SettingsHeight(pane: .account) { store in
             store.session = SupabaseSession(accessToken: "a", refreshToken: nil, userID: v0351UserID)
             store.openAccountDeletionSettings()
             store.accountDeletionPassword = "pw"
             store.isConfirmingAccountDeletion = true
             store.accountDeletionNotice = AccountDeletionText.serverNotReady
         }
-        #expect(page <= CheckSettingsWindowController.defaultContentSize.height,
-                "계정 삭제 화면(확인 + 실패 문장)이 \(page)pt — 창에서 잘린다")
+        #expect(page <= SettingsPaneTestKit.budget,
+                "계정 삭제 화면(확인 + 실패 문장)이 \(page)pt — 칸에서 잘린다")
     }
 
     @Test func 가입_동의_한_줄의_두_낱말이_약관과_처리방침으로_간다() throws {
@@ -647,8 +657,8 @@ struct V0351MacAppStoreEditionTests {
     // 재야 한다 — 문 넷(설정 머리 줄 링크 둘 · 가입 한 줄 · 첫 실행 배선)은 지워도 높이가 그대로라(머리 줄 링크) 또는 화면을 못 띄워서
     // (가입 폼 · 앱 시작) 다른 테스트가 전부 초록인 채로 사라진다. 그래서 하나는 그림으로(기준선이 다른 두 장), 나머지는 소스로 잰다.
 
-    @Test func 로그인하면_내_정보_머리_줄에_빨간_계정_삭제가_그려진다() throws {
-        // 기준선이 **다른** 두 장: 로그인 전(문 없음)과 뒤(문 있음). 차이는 그 문 하나여야 하고, 그 문은 위험색(빨강) 글자다.
+    @Test func 로그인하면_차단_계정_칸에_빨간_계정_삭제가_그려진다() throws {
+        // 기준선이 **다른** 두 장: 로그인 전(문 잠김 · 흐림)과 뒤(문 열림). 차이는 그 문 하나여야 하고, 그 문은 위험색 테두리 · 글자다.
         let signedOut = try v0351SettingsRedPixels { _ in }
         let signedIn = try v0351SettingsRedPixels { store in
             store.session = SupabaseSession(accessToken: "a", refreshToken: nil, userID: v0351UserID)
@@ -656,48 +666,32 @@ struct V0351MacAppStoreEditionTests {
         // 실측(2026-10-14 · 폭 380 · 2배): 로그인 전 14,252 → 뒤 14,834(+582 = 그 두 낱말). 문을 지우거나(`if false`) 누구에게나
         // 세우거나(`if true`) helper 가 꼬리를 안 그리면 두 값이 같아진다. 문턱 200 은 '낱말 하나 크기의 빨강'이다.
         #expect(signedIn > signedOut + 200,
-                "로그인했는데 '내 정보' 머리 줄에 [계정 삭제]가 안 그려졌다(빨강 \(signedOut) → \(signedIn)px)")
+                "로그인했는데 '차단 · 계정' 칸에 [계정 삭제…]가 안 그려졌다(빨강 \(signedOut) → \(signedIn)px)")
     }
 
-    @Test func 설정_머리_줄의_약관_링크와_계정_삭제_문은_두_판_모두에_있다() throws {
+    @Test func 설정의_약관_링크와_계정_삭제_문은_두_판_모두에_있다() throws {
         let raw = try v0351Source("CheckSettingsView.swift")
         let source = v0351Collapsed(raw)
-        // ① 절 helper 가 꼬리(trailing)를 머리 줄에 **실제로 그린다**(인자만 받고 버리면 아래 배선이 전부 헛돈다).
-        let helper = try #require(v0351Closure(
-            after: "private func section( _ title: String, @ViewBuilder content: () -> some View, @ViewBuilder trailing: () -> some View ) -> some View",
-            in: source), "머리 줄 꼬리를 받는 절 helper 가 없다")
-        #expect(helper.body.contains("Text(title)") && helper.body.contains("trailing()") && helper.body.contains("content()"))
-        let titleAt = try #require(helper.body.range(of: "Text(title)"))
-        let trailingAt = try #require(helper.body.range(of: "trailing()"))
-        let contentAt = try #require(helper.body.range(of: "content()"))
-        #expect(titleAt.upperBound <= trailingAt.lowerBound && trailingAt.upperBound <= contentAt.lowerBound,
-                "꼬리가 머리 줄(제목 옆)이 아닌 자리에 그려진다")
-
-        // ② '일반' 머리 줄 = 개인정보 처리방침 · 이용약관(5.1.1(i)). 여는 줄은 링크 없는 절과 같고, 링크는 절 끝 꼬리 클로저다.
-        #expect(source.components(separatedBy: "section(\"일반\") {").count == 2, "'일반' 절이 정확히 하나가 아니다")
-        let general = try #require(v0351Closure(after: "section(\"일반\")", in: source))
-        let generalTrailing = try #require(v0351TrailingClosure(labeled: "trailing", after: general, in: source),
-                                           "'일반' 절에 머리 줄 꼬리가 없다 — 개인정보 처리방침 · 이용약관 링크가 사라졌다")
-        #expect(generalTrailing.body.contains("SettingsLegalLinks()"))
+        // ① '아이폰 · 약관' 칸 = 설치 QR + 개인정보 처리방침 · 이용약관(5.1.1(i)). 목차 한 칸이라 로그인 전에도 열린다.
+        let iphone = try #require(v0351Closure(after: "private var iphonePane: some View", in: source), "아이폰 · 약관 칸이 없다")
+        #expect(iphone.body.contains("SettingsLegalLinks()"), "약관 칸에 처리방침 · 이용약관 줄이 없다")
         let legal = try #require(v0351Closure(after: "struct SettingsLegalLinks: View", in: source))
         #expect(legal.body.contains("openURL(CheckAppLinks.privacyPolicy)"))
         #expect(legal.body.contains("openURL(CheckAppLinks.termsOfService)"))
 
-        // ③ '내 정보' 머리 줄 = [계정 삭제](5.1.1(v)) — 로그인했을 때만, 누르면 삭제 화면을 연다.
-        //    본문의 첫 행이 별명이라는 것까지 같이 본다(상태메시지 계약이 같은 여는 줄을 붙잡는다 — 그 줄을 바꾸지 않았다는 증거).
-        #expect(source.components(separatedBy: "section(\"내 정보\") {").count == 2, "'내 정보' 절이 정확히 하나가 아니다")
-        let mine = try #require(v0351Closure(after: "section(\"내 정보\")", in: source))
-        #expect(mine.body.hasPrefix("{ DisplayNameSettingsRow(store: store)"), "'내 정보' 본문 첫 행이 별명이 아니다")
-        let mineTrailing = try #require(v0351TrailingClosure(labeled: "trailing", after: mine, in: source),
-                                        "'내 정보' 절에 머리 줄 꼬리가 없다 — [계정 삭제] 문이 사라졌다")
-        let gate = try #require(v0351Closure(after: "if store.session != nil", in: mineTrailing.body),
-                                "[계정 삭제] 문이 로그인 여부로 갈리지 않는다")
-        #expect(gate.body.contains("SettingsHeaderLinkButton( title: AccountDeletionText.entry"))
-        #expect(gate.body.contains("action: { store.openAccountDeletionSettings() }"))
+        // ② '차단 · 계정' 칸 = [계정 삭제…](5.1.1(v)) — 로그인했을 때만 눌리고, 누르면 삭제 화면을 연다.
+        let account = try #require(v0351Closure(after: "private var accountPane: some View", in: source), "차단 · 계정 칸이 없다")
+        #expect(account.body.contains("SettingsRowLabel(title: AccountDeletionText.entry"), "계정 삭제 줄의 이름이 없다")
+        #expect(account.body.contains(
+            "SettingsDangerOutlineButton(title: SettingsPaneCopy.deleteButton, enabled: store.session != nil) { store.openAccountDeletionSettings() }"),
+                "[계정 삭제…] 문이 로그인 여부로 잠기지 않거나 삭제 화면을 안 연다")
+        // 삭제 화면은 같은 칸 자리에 선다(하위 화면).
+        #expect(source.contains("case (.account, .accountDeletion): CheckAccountDeletionSettingsPage(store: store, embedded: true)")
+                || source.contains("CheckAccountDeletionSettingsPage(store: store, embedded: true)"))
 
-        // ④ 두 판 모두에서 컴파일된다(앱스토어 심사가 보는 판이 바로 CHECK_MAS 판이다).
+        // ③ 두 판 모두에서 컴파일된다(앱스토어 심사가 보는 판이 바로 CHECK_MAS 판이다).
         try v0351ExpectIncluded("CheckSettingsView.swift", ["SettingsLegalLinks()", "title: AccountDeletionText.entry",
-                                                            "CheckAccountDeletionSettingsPage(store: store)"])
+                                                            "CheckAccountDeletionSettingsPage(store: store, embedded: true)"])
     }
 
     @Test func 가입_폼에만_약관_동의_한_줄이_선다() throws {
@@ -1045,9 +1039,9 @@ private func v0351Height(_ view: some View, width: CGFloat) -> CGFloat? {
 
 private enum V0351Error: Error { case renderFailed }
 
-/// 설정 창 본문을 폭 하한(380)에서 그린 높이(pt). 다른 높이 스위트(V0340 · V0347)와 같은 시드: 센터 확인 · 단축키 안내 한 줄(가장 높은 상태).
+/// 설정 칸 하나를 실제 폭(424)에서 그린 높이(pt). 다른 높이 스위트(V0340 · V0347)와 같은 시드: 센터 확인 · 단축키 안내 한 줄(가장 높은 상태).
 @MainActor
-private func v0351SettingsHeight(function: String = #function, line: Int = #line,
+private func v0351SettingsHeight(pane: SettingsPane, function: String = #function, line: Int = #line,
                                  _ configure: (WorkTimerStore) -> Void) throws -> CGFloat {
     let store = WorkTimerStore(
         environment: ["CHECK_SUPABASE_ANON_KEY": "anon"],
@@ -1059,15 +1053,26 @@ private func v0351SettingsHeight(function: String = #function, line: Int = #line
     store.workShortcutStatus = .conflict
     configure(store)
     let characters = CheckTestScratch.defaults("chars-L\(line)", function: function)
-    guard let height = v0351Height(
-        CheckSettingsView(store: store, launchAtLoginSeed: false, characterDefaults: characters),
-        width: CheckSettingsView.preferredWidth
-    ) else { throw V0351Error.renderFailed }
-    return height
+    return try SettingsPaneTestKit.height(store, pane, characterDefaults: characters)
 }
 
-/// 설정 창 본문을 그려 **위험색(CheckTheme.danger ≈ 1.0/0.45/0.46) 계열 픽셀**을 센다. 시드는 높이 헬퍼와 같되 단축키 충돌
-/// 안내는 세우지 않는다(그 줄도 빨강이라 기준선을 흐린다). 글자 가장자리의 섞인 색까지 잡도록 '빨강이 초록·파랑보다 확연히 큰' 픽셀로 센다.
+/// 칸 하나를 그린 그림(높이 도우미와 같은 상태 — 서울 센터 · 단축키 겹침).
+@MainActor
+private func v0351SettingsBitmap(pane: SettingsPane, function: String = #function, line: Int = #line,
+                                 _ configure: (WorkTimerStore) -> Void) throws -> NSBitmapImageRep {
+    let store = WorkTimerStore(
+        environment: ["CHECK_SUPABASE_ANON_KEY": "anon"],
+        defaults: CheckTestScratch.defaults("settings-bitmap-L\(line)", function: function),
+        workspaceNotifications: nil
+    )
+    store.myCenterLoaded = true
+    store.myCenter = CenterLabel.seoul
+    configure(store)
+    let characters = CheckTestScratch.defaults("chars-bitmap-L\(line)", function: function)
+    return try SettingsPaneTestKit.bitmap(store, pane, characterDefaults: characters)
+}
+
+/// '차단 · 계정' 칸을 그려 **위험색 계열 픽셀**을 센다. 글자 가장자리의 섞인 색까지 잡도록 '빨강이 초록·파랑보다 확연히 큰' 픽셀로 센다.
 @MainActor
 private func v0351SettingsRedPixels(function: String = #function, line: Int = #line,
                                    _ configure: (WorkTimerStore) -> Void) throws -> Int {
@@ -1078,15 +1083,11 @@ private func v0351SettingsRedPixels(function: String = #function, line: Int = #l
     )
     store.myCenterLoaded = true
     store.myCenter = CenterLabel.seoul
+    store.blocksLoaded = true
     configure(store)
     let characters = CheckTestScratch.defaults("red-chars-L\(line)", function: function)
-    let view = CheckSettingsView(store: store, launchAtLoginSeed: false, characterDefaults: characters)
-        .frame(width: CheckSettingsView.preferredWidth).fixedSize()
-    let renderer = ImageRenderer(content: view)
-    renderer.scale = 2
-    guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
-          let bitmap = NSBitmapImageRep(data: tiff), let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3
-    else { throw V0351Error.renderFailed }
+    let bitmap = try SettingsPaneTestKit.bitmap(store, .account, characterDefaults: characters)
+    guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { throw V0351Error.renderFailed }
     let bpr = bitmap.bytesPerRow, spp = bitmap.samplesPerPixel
     var count = 0
     for y in 0..<bitmap.pixelsHigh {

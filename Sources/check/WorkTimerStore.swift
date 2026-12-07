@@ -1952,10 +1952,10 @@ final class WorkTimerStore {
     var unblockingUserIDs: Set<String> = []
     /// 차단 목록 위 한 줄(해제 실패).
     var blockedListNotice: String?
-    /// 설정 창이 [차단한 사람] 쪽을 보고 있는가(설정 본문과 자리를 바꾼다 — 창 높이 계약을 목록이 먹지 않게).
-    /// **팝오버 패널 깃발(`is…Visible`)이 아니다** — 설정 창 안의 쪽 전환이라 팝오버 자리를 한 톨도 안 먹는다. 그래서 이름도
-    /// 그 규약(`CheckMenuView.subPanelFlagNames` 와 대조하는 테스트가 세는 모양)을 따르지 않는다.
-    var showsBlockedPeopleInSettings = false
+    /// 설정 창 왼쪽 목차에서 고른 칸(맥 0.4.5 · 대표 #d_RGxBcjgxt1Qg "왼쪽 목차 창으로"). 창을 열 때마다 `.profile` 로 돌아간다.
+    /// 차단한 사람 목록은 이제 '차단 · 계정' 칸 안에 바로 선다 — 예전의 쪽 전환 깃발(showsBlockedPeopleInSettings)은 없앴다.
+    /// **팝오버 패널 깃발(`is…Visible`)이 아니다** — 설정 창 안의 칸이라 팝오버 자리를 한 톨도 안 먹는다.
+    var settingsPane: SettingsPane = .profile
 
     // ── 원격 기계 연결(aing-scan, 2026-11) ── 로직은 `WorkTimerStoreScanner.swift`. 계정에 묶인다 — clearPersistedSession 이 비운다.
 

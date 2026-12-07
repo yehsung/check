@@ -198,10 +198,10 @@ func dumpDisplayNameSnapshots() throws {
 
 // MARK: - 픽스처
 
-/// 설정 창 렌더 폭. 창 배선 쪽이 참고하는 값과 같은 상수를 쓴다(여기서 340 같은 팝오버 폭을 쓰면
-/// 설명 한 줄이 접혀 두 줄이 되고, 그 줄바꿈이 색 분기보다 먼저 그림을 흔든다).
+/// 설정 칸 렌더 폭(맥 0.4.5 — 칸 글 폭 424). 창 배선 쪽과 같은 상수를 쓴다(팝오버 폭을 쓰면
+/// 안내 한 줄이 접혀 두 줄이 되고, 그 줄바꿈이 색 분기보다 먼저 그림을 흔든다).
 @MainActor
-private var settingsWidth: CGFloat { CheckSettingsView.preferredWidth }
+private var settingsWidth: CGFloat { SettingsPaneTestKit.width }
 
 /// 별명 행이 특정 안내 상태로 그려진 설정 창.
 /// - notice: 스토어가 세운 사유(중복/길이). nil 이면 뷰가 기본 도움말이나 쿨타임 문구를 고른다.
@@ -211,7 +211,7 @@ private var settingsWidth: CGFloat { CheckSettingsView.preferredWidth }
 /// 테스트가 이 맥의 시스템 상태에 의존하게 된다.
 @MainActor
 private func settingsView(notice: String?, isError: Bool, availableAt: Date? = nil,
-                          label: String = "", function: String = #function) -> CheckSettingsView {
+                          label: String = "", function: String = #function) -> CheckSettingsPaneView {
     let store = WorkTimerStore(
         environment: ["CHECK_SUPABASE_ANON_KEY": "local-test-key"],
         defaults: isolatedRenderDefaults(label, function: function),
@@ -225,7 +225,8 @@ private func settingsView(notice: String?, isError: Bool, availableAt: Date? = n
         store.displayNameAvailableAt = availableAt
         store.isDisplayNameLocked = true
     }
-    return CheckSettingsView(store: store, launchAtLoginSeed: false)
+    // 별명 줄은 프로필 칸에 있다(맥 0.4.5 왼쪽 목차 창).
+    return CheckSettingsPaneView(store: store, pane: .profile, launchAtLoginSeed: false, characterDefaults: store.defaults)
 }
 
 /// 내 행이 실제로 들어 있는 팀 스토어. **내 행이 존재해야** 한다 —

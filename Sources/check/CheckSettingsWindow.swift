@@ -52,64 +52,11 @@ final class CheckSettingsWindowController: NSObject, NSWindowDelegate {
     /// 두면 다음에도 거기서 열려야 한다 — 매번 화면 중앙으로 튀면 듀얼 모니터에서 특히 성가시다.
     static let frameAutosaveName = "check.settingsWindow"
 
-    /// 기본 콘텐츠 크기. 폭은 뷰가 스스로 밝힌 `CheckSettingsView.preferredWidth`(설명 한 줄이 두 줄로
-    /// 접히지 않는 최소치)에 창 여백을 더한 값이다 — **크기를 여기서 따로 정하면 뷰가 문구를 고칠 때마다
-    /// 두 숫자가 조용히 어긋난다.** 높이는 지금 담긴 두 묶음이 잘리지 않는 값이고, 창은 리사이즈된다
-    /// (v0.2.46: '미니게임 순위 공개' 행이 붙어 콘텐츠가 452pt 로 늘어 400 → 470 — RealtimeLinkTests 의 높이 계약이 이 값을 읽는다).
-    ///
-    /// v0.3.13: '소속 센터' 행(읽기 전용)이 붙어 콘텐츠가 **465pt** 가 됐다. 470 은 그대로 둔다 —
-    /// 대신 **폭 하한을 올려서** 그 5pt 를 우연이 아니게 만들었다.
-    ///
-    /// 근거(실측 2026-09-12, 세 상태 loading/미지정/서울 × 별명 안내 세 종류 — 전부 같은 값이었다):
-    /// `320 → 517pt · 360 → 504 · 370 → 491 · 375 → 478 · **380 이상 → 465 고정**`.
-    /// 예전 폭 하한 320 에서는 설명 줄들이 두 줄로 접혀 콘텐츠가 517 까지 자랐고, 470 창에서 잘리는 것은
-    /// **맨 아래 설정 항목 하나가 통째로** 였다(각주 한 줄이 아니다 — 그 각주는 2026-09-10 에 제보로 옮겼다).
-    /// 한때 그 대응으로 470 → 520 을 넣었지만, 그러면 기본 폭에서 아래가 55pt 비고 계약 숫자만 흐려진다.
-    /// 폭 하한을 preferredWidth 로 올리면 **어떤 폭에서도 465** 라 470 이 다시 진짜 계약이 된다.
-    ///
-    /// v0.3.22: '자동 근무 시작' 행(설명 두 줄)이 붙어 콘텐츠가 **533pt** 가 됐다(실측 2026-09-15, 폭 380 — 행 하나 +68).
-    /// 창을 538 로 올렸다 — v0.3.13 과 같은 5pt 여유다. 폭이 넓어지면 줄바꿈이 줄어 콘텐츠는 같거나 작아지므로
-    /// 폭 하한(preferredWidth)에서 잰 값이 곧 계약이다. 높이 테스트 셋(RealtimeLinkTests · V0313 · V0316)이 이 값을 읽는다.
-    ///
-    /// v0.3.23: '근무 시작·종료 단축키' 스위치 + 키캡 기록 행이 붙어 **624pt**(+91) 가 됐다. 이 묶음은 상태에 따라 아래에
-    /// 안내 한 줄(macOS 단축키 겹침 · 등록 실패 · 기록 중 · 기록 거절 — 전부 한 줄)이 더 붙어 **643pt**(+19) 까지 자란다(실측 2026-09-15, 폭 380 — 안내가 있는 상태 전부 같은 값,
-    /// 폭 400 이상에서는 630). 창 계약은 **그 가장 높은 상태**로 잡는다: 643 + 5 = **648**. 등록이 정상이면 아래가 24pt 비지만,
-    /// 정상 상태(624)로 잡으면 겹침·실패 안내가 뜨는 바로 그 순간 맨 아래 '소속 센터' 행의 설명 줄이 잘린다 — 사용자가 설정을
-    /// 고치러 들어온 순간에 화면이 깨지는 셈이다. V0316 이 가장 높은 상태를 이 값과 비교한다.
-    ///
-    /// v0.3.34: '내 정보'에 [차단한 사람] 행(맥 차단·신고)이 붙어 가장 높은 상태가 **698pt**(+55 — 구분선 + 간격 + 두 줄 행,
-    /// 실측 2026-09-20 폭 380)가 됐다. 같은 5pt 여유로 **703**. 목록 자체는 이 본문에 펼치지 않는다 — 행을 누르면 본문 자리에
-    /// 목록이 서서(`CheckBlockedPeopleSettingsPage`) 사람 수가 이 계약을 흔들지 않는다. 저장된 옛 자리(648)로 열리는 사람을 위해
-    /// 열 때 모자라면 채운다(`growForContentIfNeeded`).
-    ///
-    /// v0.3.36: '내 정보'에 [프로필 사진] 행(기본 캐릭터로 되돌리기)이 붙어 전체 렌더가 **753pt**(+55 — 구분선 + 간격 +
-    /// 행, 실측 2026-09-21 폭 380)가 됐다. 그런데 그 행은 **누르면 자란다**: 확인 안내와 "파일이 남았어요" 문구가
-    /// 카드 안쪽 폭(328)에서 두 줄로 접혀 46 → 59pt, 즉 **+13pt**(`AvatarRemovalSettingsRow.maxExtraHeight`).
-    /// 확인 단계는 전체 렌더에 절대 안 나타나므로(누른 뒤에만 존재한다) 가장 높은 상태는 753 + 13 = **766pt** 다.
-    /// 같은 5pt 여유로 **771**. V0336AvatarRemovalTests 가 네 상태를 실제 폭으로 그려 이 값을 되묻는다.
-    ///
-    /// v0.3.40: '일반'에 [아이폰 앱] 설치 QR 행이 붙어 전체 렌더가 **866pt**(+113 — 구분선 1 + 간격 12×2 + QR 판 88, 실측
-    /// 2026-09-28 폭 380)가 됐다. QR 판(72 + 여백 8×2)이 글 열보다 높아 행 높이가 폭에 안 흔들리고, 누르면 자라는 상태도
-    /// 없다. 가장 높은 상태는 여전히 되돌리기 확인까지 연 866 + 13 = **879**, 같은 5pt 여유로 **884**. V0340 이 이 여유
-    /// (정확히 5)를 되묻는다 — 상수를 넉넉히 올려 두면 계약 숫자가 흐려진다.
-    /// 화면 맞춤 참고: 13" MacBook Air(956pt, 메뉴바 빼면 931)에 타이틀바 28 을 더해 912 — 아직 든다. 다음 행부터는 안 든다.
-    ///
-    /// v0.3.51: '내 정보'의 별명 바로 아래에 [상태메시지] 행(제목 + 입력 줄 28 + 안내/카운터 한 줄)이 붙어 전체 렌더가
-    /// **962pt**(+96 — 구분선 1 + 간격 12×2 + 행 71, 실측 2026-10-14 폭 380)가 됐다. 행은 상태에 따라 자라지 않는다(안내 문구가 전부
-    /// 한 줄 · `lineLimit(1)` — V0351 이 가장 긴 문구를 띄운 행과 평소 행이 같은 높이인지 그려서 되묻는다). 가장 높은 상태는 여전히
-    /// 되돌리기 확인을 연 962 + 13 = 975, 같은 5pt 여유로 **980**.
-    /// ★ 예고대로 **이제 노트북 화면에 안 든다**(13" Air 의 콘텐츠 상한 ~903 · 14" 도 넘는다). 그래서 이번에 창 쪽이 바뀌었다:
-    ///   여는 순간 화면보다 크면 화면 높이에서 멈추고(`growForContentIfNeeded` · `keepOnScreen`), 그때 본문은 v0.3.47 의
-    ///   `ViewThatFits` 가 스크롤로 받는다(잘리지 않는다 — AI 리밋을 연동한 맥은 이미 그 상태로 쓰고 있다). 큰 화면에서는 예전처럼
-    ///   스크롤 없이 다 보인다. 이 상수는 여전히 "스크롤 없이 다 보이는 높이"의 계약이고 V0340·V0347 이 5pt 여유를 되묻는다.
-    ///
-    /// 2026-11(aing-scan): '내 정보'의 [AI 토큰 사용량 공개] 아래에 [원격 기계 연결] 행(두 줄 행 — [차단한 사람]과 같은 모양)이 붙어
-    /// 가장 높은 상태가 1030pt(+55 — 구분선 + 간격 + 두 줄 행, 실측 2026-11-07 폭 380)가 됐다. 같은 5pt 여유로 **1035**.
-    /// 목록·명령은 본문에 펼치지 않는다 — 행을 누르면 본문 자리에 선다(`CheckRemoteScannerSettingsPage`).
-    static let defaultContentSize = NSSize(width: CheckSettingsView.preferredWidth + 40, height: 1035)
-    /// 최소 크기. 폭은 뷰가 선언한 하한(`minWidth: Self.preferredWidth`)을 그대로 따른다 — 여기에 뷰가
-    /// 모르는 숫자를 새로 적으면 그 순간 두 하한이 갈리고, 갈리는 쪽이 위 높이 계약을 깬다(바로 위 실측표).
-    static let minContentSize = NSSize(width: CheckSettingsView.preferredWidth, height: 260)
+    /// 콘텐츠 크기 — **680×480 고정**(맥 0.4.5 · 대표 #d_RGxBcjgxt1Qg "왼쪽 목차 창으로"). 크기 조절은 없다.
+    /// 예전 한 기둥 창은 행이 붙을 때마다 높이를 올렸다(470 → 538 → 648 → 703 → 771 → 884 → 980 → 1035, 관리자 1119) —
+    /// 13" 노트북 화면을 넘어 스크롤이 생긴 그 길을 왼쪽 목차 여섯 칸이 끊었다. 이제 계약은 "칸마다 가장 높은 상태가
+    /// `SettingsLook.paneHeightBudget`(432pt) 안에 든다"이고, 칸 높이 시험이 칸 하나씩 그려 그 값을 되묻는다.
+    static let defaultContentSize = NSSize(width: SettingsLook.windowSize.width, height: SettingsLook.windowSize.height)
 
     /// 창을 물릴 재료. **스토어와 콘텐츠를 함께 묶는다** — 따로 두면 스토어만 물리고 콘텐츠는
     /// 플레이스홀더인 채로 배포되는 조합이 만들어진다(그러면 사용자는 빈 창을 본다).
@@ -169,8 +116,9 @@ final class CheckSettingsWindowController: NSObject, NSWindowDelegate {
             // 기본 회색 판이 드러나 창 절반이 다른 앱처럼 보인다.
             AnyView(
                 CheckSettingsView(store: store)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .background(CheckTheme.background)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(SettingsLook.background)
+                    .ignoresSafeArea()
             )
         }
     ) {
@@ -209,13 +157,19 @@ final class CheckSettingsWindowController: NSObject, NSWindowDelegate {
             // `.miniaturizable` 은 **일부러 뺐다.** `LSUIElement` 앱은 Dock 타일이 없어서, 최소화한
             // 설정 창을 되돌리는 길이 Dock 최소화 영역을 뒤지는 것뿐이다("설정 창이 사라졌다").
             // 닫기(창은 살아 있다)와 다시 열기가 이 앱에서 최소화의 자리를 이미 대신한다.
-            styleMask: [.titled, .closable, .resizable],
+            styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = windowTitle
+        // 목차가 신호등 아래까지 차오르게(시스템 설정과 같은 모양): 제목 막대는 투명 · 제목 글은 숨김. 창 제목 값은 그대로 둔다 —
+        // CGWindowList 로 밖에서 셀 때의 표식이다(중복 창 검사).
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = false
         window.identifier = NSUserInterfaceItemIdentifier(frameAutosaveName)
-        window.contentMinSize = minContentSize
+        window.contentMinSize = defaultContentSize
+        window.contentMaxSize = defaultContentSize
         // 우리가 창을 붙들고 재사용하므로(닫기 = orderOut/close 후에도 보존) 닫힘에 딸린 해제가 끼면
         // 다음 `show()` 가 해제된 창을 만진다.
         window.isReleasedWhenClosed = false
@@ -254,7 +208,11 @@ final class CheckSettingsWindowController: NSObject, NSWindowDelegate {
     ///   사용자가 일부러 열어 둔 것이라, 그 판단을 여기 넣으면 두 경로의 뜻이 갈린다.
     func show() {
         guard let window else { return }
-        growForContentIfNeeded(window)
+        fitSavedFrame(window)
+        // 열면 늘 프로필 칸 · 하위 화면 없음(맥 0.4.5 — 가장 자주 바꾸는 상태메시지가 거기 있다).
+        wiring?.store.closeSettingsSubpages()
+        wiring?.store.closeBlockedPeopleSettings()
+        wiring?.store.settingsPane = .profile
         // 열 때마다 전역 단축키를 다시 판정한다(v0.3.23). macOS 단축키와 겹쳐 .conflict 인 사람이 시스템 설정에서 그 단축키를
         // 끄고 돌아와 설정을 다시 열면 여기서 풀린다. 단축키 행의 onAppear 만으로는 안 된다 — 이 창은 닫아도(orderOut) 뷰가
         // 창에 붙은 채라 다시 열 때 onAppear 가 오지 않는다(실측 2026-09-15, 알파 0 테스트 창: show → close → show →
@@ -274,47 +232,18 @@ final class CheckSettingsWindowController: NSObject, NSWindowDelegate {
         armStuckWindowWatchdog()
     }
 
-    /// 관리자에게만 보이는 캐릭터 선택 행이 붙으면 콘텐츠가 **1064pt** 까지 자란다(`CheckSettingsView.adminContentHeight`,
-    /// v0.3.51 — 단축키 안내 한 줄 + 사진 되돌리기 확인이 함께 열린 가장 높은 상태, 설치 QR · 상태메시지 행 포함). 기본 창은 980pt 라 그대로 열면 맨 아래 행이 잘린다.
-    /// 단 **화면보다 크게는 안 키운다**(v0.3.51) — 그때는 본문이 스크롤한다.
-    ///
-    /// **왜 창을 만들 때가 아니라 열 때인가**: `ultraUnlimited` 는 서버가 정하고 세션 동기화로 **늦게 도착한다**.
-    /// 창 생성 시점에 읽으면 첫 실행에서는 아직 false 라 기본 높이로 굳는다.
-    ///
-    /// **v0.3.34 부터 관리자가 아니어도 채운다**: 이 창은 자리를 기억한다(`setFrameUsingName`). 옛 버전에서 648pt 로 저장된 창이
-    /// 그대로 열리면 새로 붙은 맨 아래 [차단한 사람] 행이 잘린다 — 행이 붙을 때마다 사용자가 창을 손으로 늘려야 보이는 셈이다.
-    /// 그래서 일반 사용자는 기본 높이(`defaultContentSize`)까지, 관리자는 관리자 높이까지 **모자랄 때만** 채운다.
-    ///
-    /// **왜 키우기만 하는가**: 사용자가 직접 줄여 둔 창을 우리가 매번 되돌리면 그 조작이 무의미해진다.
-    /// 저장된 자리(`setFrameAutosaveName`)보다 우리가 세게 굴면 안 된다 — 모자랄 때만 채운다.
-    private func growForContentIfNeeded(_ window: NSWindow) {
-        var needed = wiring?.store.ultraUnlimited == true
-            ? CheckSettingsView.adminContentHeight
-            : Self.defaultContentSize.height
-        // ★ v0.3.51: **화면보다 크게 키우지 않는다.** 상태메시지 행이 붙어 기본 높이(980)가 13"·14" 노트북의 화면을 넘었다
-        //   (`defaultContentSize` 머리말). 화면을 넘는 창은 아래 행이 Dock·화면 밖으로 나가 **스크롤로도 못 닿는다** —
-        //   본문이 창 안에서는 다 들어간 것으로 보이기 때문이다(ViewThatFits 가 맨몸 본문을 고른다). 화면 높이에서 멈추면
-        //   본문이 창보다 높아져 ViewThatFits 가 스크롤 쪽으로 떨어진다 — 잘림 대신 스크롤(v0.3.47 이 만든 바로 그 길).
-        let chrome = window.frame.height - window.contentLayoutRect.height
-        let visible = (window.screen ?? NSScreen.main)?.visibleFrame
-        if let visible { needed = min(needed, visible.height - chrome) }
-        guard window.contentLayoutRect.height < needed else {
-            keepOnScreen(window, visible: visible)
-            return
+    /// 저장된 옛 자리(예전 한 기둥 창 420×1035 등)로 열려도 **크기는 680×480** 으로 맞춘다 — 위쪽을 고정하고 아래를 맞춘다.
+    private func fitSavedFrame(_ window: NSWindow) {
+        let target = window.frameRect(forContentRect: NSRect(origin: .zero, size: Self.defaultContentSize)).size
+        if window.frame.size != target {
+            var frame = window.frame
+            frame.origin.y += frame.height - target.height
+            frame.size = target
+            window.setFrame(frame, display: false)
         }
-        var size = window.frame.size
-        size.height += needed - window.contentLayoutRect.height
-        var frame = window.frame
-        // 타이틀바가 위에 있으므로 **위쪽을 고정하고 아래로** 늘린다 — 그래야 창이 화면 위로 튀지 않는다.
-        frame.origin.y -= size.height - frame.size.height
-        frame.size = size
-        window.setFrame(frame, display: false)
-        keepOnScreen(window, visible: visible)
+        keepOnScreen(window, visible: (window.screen ?? NSScreen.main)?.visibleFrame)
     }
 
-    /// 창이 화면(메뉴바·Dock 을 뺀 영역)보다 크거나 아래로 삐져나가 있으면 **안으로 들인다**(v0.3.51).
-    /// 키우는 쪽이 아니라 맞추는 쪽이라 사용자가 고른 크기를 늘리지 않는다 — 화면을 넘는 부분만 깎고, 바닥이 화면 밖이면 위로 올린다.
-    /// 처음 만든 창(980pt)이 작은 화면에서 `center()` 로 놓이거나, 큰 외장 모니터에서 저장된 자리가 노트북 화면으로 옮겨 온 경우가 이 길이다.
     private func keepOnScreen(_ window: NSWindow, visible: NSRect?) {
         guard let visible else { return }
         var frame = window.frame
@@ -329,12 +258,11 @@ final class CheckSettingsWindowController: NSObject, NSWindowDelegate {
     /// **앱은 계속 돈다**(메뉴바 전용 앱이다 — 이 창은 앱의 마지막 창일 뿐 앱의 수명이 아니다).
     func close() {
         endWorkShortcutRecording()
-        // [차단한 사람] 쪽을 보던 채 닫아도 다시 열면 설정 본문부터 보인다(v0.3.34).
+        // 차단 목록 위 한 줄을 접는다 — 다시 열면 프로필 칸부터 보인다(맥 0.4.5).
         wiring?.store.closeBlockedPeopleSettings()
-        // [원격 기계 연결] 쪽도 같다 — 화면에 띄운 연결 코드까지 지운다.
-        wiring?.store.closeRemoteScannerSettings()
-        // [계정 삭제] 쪽도 같다(v0.3.51) — 비밀번호 칸과 2단 확인까지 비운다(삭제 왕복 중이면 스토어가 그대로 둔다).
-        wiring?.store.closeAccountDeletionSettings()
+        // 하위 화면 둘(다른 기기 · 서버 연결 / 계정 삭제)을 닫는다 — 띄운 연결 코드와 비밀번호 칸 · 2단 확인까지 지운다
+        // (삭제 왕복 중이면 스토어가 그대로 둔다).
+        wiring?.store.closeSettingsSubpages()
         // 사진 되돌리기 확인을 연 채 닫아도 다음에 열면 평소 상태다(v0.3.36) — 이 창은 닫아도 뷰가 살아 있다.
         wiring?.store.resetAvatarRemovalRow()
         stuckWindowWatchdog?.cancel()
@@ -349,8 +277,7 @@ final class CheckSettingsWindowController: NSObject, NSWindowDelegate {
         guard (notification.object as AnyObject?) === windowStorage else { return }
         endWorkShortcutRecording()
         wiring?.store.closeBlockedPeopleSettings()
-        wiring?.store.closeRemoteScannerSettings()
-        wiring?.store.closeAccountDeletionSettings()
+        wiring?.store.closeSettingsSubpages()
         wiring?.store.resetAvatarRemovalRow()
         stuckWindowWatchdog?.cancel()
         stuckWindowWatchdog = nil

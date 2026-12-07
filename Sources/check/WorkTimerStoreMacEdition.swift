@@ -107,6 +107,7 @@ extension WorkTimerStore {
     func openAccountDeletionSettings() {
         guard session != nil else { return }
         resetAccountDeletionState()
+        if settingsPane != .account { settingsPane = .account }
         showsAccountDeletionInSettings = true
     }
 

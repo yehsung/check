@@ -990,14 +990,14 @@ struct V0323WorkShortcutTests {
     @Test("설정 화면에 '근무 시작·종료 단축키' 행이 있고, 기록 행은 버튼만으로 만들며 나타날 때 재판정을 요청하고, 기록 세션은 모니터·관찰을 떼고 다시 건다")
     func settingsRowAndRecorderKeepHouseRules() throws {
         let settings = v0323Collapsed(v0323Stripped(try v0323Source("CheckSettingsView.swift")))
-        let autoStart = try #require(settings.range(of: "title: \"자동 근무 시작\""))
-        let row = try #require(
-            settings.range(of: "CheckSettingsToggleRow( title: \"근무 시작·종료 단축키\", detail: \"메뉴바를 열지 않아도 이 키로 근무를 시작하거나 끝내요.\", isOn: workShortcutEnabledBinding ) WorkShortcutRecorderRow(store: store)"),
-            "설정 화면에 '근무 시작·종료 단축키' 스위치와 기록 행이 없다"
-        )
-        let todo = try #require(settings.range(of: "title: \"캐릭터를 눌러 할 일 열기\""))
-        #expect(autoStart.lowerBound < row.lowerBound && row.lowerBound < todo.lowerBound, "단축키 행이 '자동 근무 시작' 다음 자리가 아니다")
-        #expect(settings.contains("get: { store.workShortcutEnabled }, set: { store.setWorkShortcutEnabled($0) }"))
+        // 맥 0.4.5 근무 칸: 스위치 · 키캡 · [기본으로]가 **한 줄**(`WorkShortcutRecorderRow`)이다(시안 '단축키로 시작·종료').
+        let autoStart = try #require(settings.range(of: "title: SettingsPaneCopy.autoStart,"))
+        let row = try #require(settings.range(of: "SettingsHairline() WorkShortcutRecorderRow(store: store)"),
+                               "근무 칸에 '단축키로 시작·종료' 줄이 없다")
+        let todo = try #require(settings.range(of: "title: SettingsPaneCopy.todo,"))
+        #expect(autoStart.lowerBound < row.lowerBound && row.lowerBound < todo.lowerBound, "단축키 줄이 '자동 근무 시작' 다음 자리가 아니다")
+        #expect(SettingsPaneCopy.shortcut == "단축키로 시작·종료")
+        #expect(settings.contains("store.setWorkShortcutEnabled(!isEnabled)"), "줄의 스위치가 스토어 세터로 안 간다")
 
         let rowStart = try #require(settings.range(of: "enum WorkShortcutRecorderNotice: Equatable {"))
         let rowEnd = try #require(settings.range(of: "private struct CenterSettingsRow: View {"))
@@ -1095,7 +1095,8 @@ struct V0323WorkShortcutTests {
         // 키캡 글자(밝은 흰색)가 실제로 찍혔다 — 빈 그림이면 위의 '노란 상자 0' 이 아무것도 증명하지 않는다.
         #expect(v0323Count(idle, v0323IsBright) > 50, "기록 행이 비어 있다")
         // 스위치를 끄면 흐리게: 밝은 흰 글자가 한 톨도 안 남는다.
-        #expect(v0323Count(off, v0323IsBright) == 0, "스위치를 껐는데 키캡이 흐려지지 않았다")
+        // 맥 0.4.5: 줄 이름 · 스위치 손잡이는 늘 밝다 — 키캡 글자만큼(50px 넘게) 밝은 픽셀이 줄어야 한다.
+        #expect(v0323Count(idle, v0323IsBright) - v0323Count(off, v0323IsBright) > 50, "스위치를 껐는데 키캡이 흐려지지 않았다")
 
         // 줄: 할 말이 있는 상태에만 한 줄이 붙고, 그 줄은 언제나 **한 줄**이다(창 높이 계약이 이 높이로 잡혀 있다).
         let idleHeight = idle.pixelsHigh
@@ -1110,12 +1111,14 @@ struct V0323WorkShortcutTests {
         #expect(v0323Count(failed, v0323IsDanger) > 20, "등록 실패 안내가 빨갛지 않다")
         #expect(v0323Count(rejected, v0323IsRetryAmber) > 20, "거절 안내가 주황이 아니다")
         #expect(v0323Count(rejectedSystem, v0323IsRetryAmber) > 20, "macOS 단축키 거절 안내가 주황이 아니다")
-        #expect(v0323Count(recording, v0323IsAccent) > 50, "기록 중 키캡이 파랗게 '듣고 있다'를 말하지 않는다")
-        #expect(v0323Count(idle, v0323IsDanger) == 0 && v0323Count(idle, v0323IsRetryAmber) == 0 && v0323Count(idle, v0323IsAccent) == 0)
+        // 기록 중 키캡은 강조색(라벤더) 테두리 · 글자다. 켜진 스위치도 같은 색이라 정상 상태와의 **차이**로 잰다.
+        #expect(v0323Count(recording, v0323IsAccent) > v0323Count(idle, v0323IsAccent) + 50,
+                "기록 중 키캡이 강조색으로 '듣고 있다'를 말하지 않는다")
+        #expect(v0323Count(idle, v0323IsDanger) == 0 && v0323Count(idle, v0323IsRetryAmber) == 0)
 
-        // [기본값으로] 는 기본값이 아닐 때만: 키캡 오른쪽(110pt 이후)에 글자가 찍힌다.
-        #expect(v0323Count(changed, v0323IsBright, fromX: 220) > 30, "기본값이 아닌데 [기본값으로] 버튼이 없다")
-        #expect(v0323Count(idle, v0323IsBright, fromX: 220) == 0, "기본값인데 [기본값으로] 버튼이 있다")
+        // [기본으로] 는 기본값이 아닐 때만: 줄 이름과 키캡 사이에 밝은 글자 덩어리가 하나 더 선다.
+        #expect(v0323BrightClusters(changed) == v0323BrightClusters(idle) + 1,
+                "기본값이 아닌데 [기본으로] 버튼이 없거나, 기본값인데 있다(덩어리 \(v0323BrightClusters(idle)) → \(v0323BrightClusters(changed)))")
     }
 }
 
@@ -1123,10 +1126,10 @@ struct V0323WorkShortcutTests {
 
 private enum V0323Error: Error { case renderFailed }
 
-/// 기록 행 하나를 카드 안쪽 폭(창 380 − 바깥 여백 14×2 − 카드 여백 12×2 = 328)에서 2배율로 그린다(V0316 행 렌더와 같은 규약).
+/// 기록 줄 하나를 칸 글 폭(424 — 맥 0.4.5)에서 2배율로 그린다(V0316 행 렌더와 같은 규약).
 @MainActor
 private func v0323RowBitmap(_ row: WorkShortcutRecorderRow) throws -> NSBitmapImageRep {
-    let renderer = ImageRenderer(content: row.padding(8).background(CheckTheme.panel).frame(width: 328))
+    let renderer = ImageRenderer(content: row.frame(width: SettingsPaneTestKit.width).background(SettingsLook.background))
     // 배율은 **언제나 명시한다** — 기본값은 주 디스플레이 backingScaleFactor 라 기계마다 갈린다.
     renderer.scale = 2
     guard let image = renderer.nsImage,
@@ -1144,8 +1147,30 @@ private func v0323IsBright(_ r: Int, _ g: Int, _ b: Int) -> Bool { r >= 200 && g
 private func v0323IsDanger(_ r: Int, _ g: Int, _ b: Int) -> Bool { r >= 200 && g <= 150 && b <= 150 && r - g >= 70 }
 /// CheckTheme.pending(255,184,84).
 private func v0323IsRetryAmber(_ r: Int, _ g: Int, _ b: Int) -> Bool { r >= 210 && g >= 140 && g <= 210 && b <= 120 }
-/// CheckTheme.accent(84,171,255).
-private func v0323IsAccent(_ r: Int, _ g: Int, _ b: Int) -> Bool { b >= 200 && r <= 140 && b - r >= 80 }
+/// SettingsLook.accent(201,184,255) — 맥 0.4.5 라벤더.
+private func v0323IsAccent(_ r: Int, _ g: Int, _ b: Int) -> Bool { b >= 200 && b - g >= 45 && b - r >= 30 }
+
+/// 밝은 글자 **덩어리** 수: 밝은 픽셀이 있는 열을 왼쪽부터 훑어, 16px(8pt) 넘게 비면 새 덩어리로 센다.
+/// 낱말 사이(3~4pt)는 한 덩어리, 줄 이름 · [기본으로] · 키캡 · 스위치 손잡이는 서로 다른 덩어리다.
+private func v0323BrightClusters(_ bitmap: NSBitmapImageRep) -> Int {
+    guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { return 0 }
+    let bpr = bitmap.bytesPerRow, spp = bitmap.samplesPerPixel
+    var clusters = 0, gap = Int.max
+    for x in 0..<bitmap.pixelsWide {
+        var lit = false
+        for y in 0..<bitmap.pixelsHigh {
+            let o = y * bpr + x * spp
+            if v0323IsBright(Int(data[o]), Int(data[o + 1]), Int(data[o + 2])) { lit = true; break }
+        }
+        if lit {
+            if gap > 16 { clusters += 1 }
+            gap = 0
+        } else if gap != Int.max {
+            gap += 1
+        }
+    }
+    return clusters
+}
 
 private func v0323Count(_ bitmap: NSBitmapImageRep, _ match: (Int, Int, Int) -> Bool, fromX: Int = 0) -> Int {
     guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { return 0 }

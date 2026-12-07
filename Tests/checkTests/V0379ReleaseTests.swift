@@ -36,5 +36,10 @@ func v0379VersionAndChangelog() throws {
 func v0379RemoteScannerEntryGate() throws {
     #expect(RemoteScannerText.entryTitle == "다른 기기 또는 서버 연결")
     let source = try String(contentsOf: CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources/check/CheckSettingsView.swift"), encoding: .utf8)
-    #expect(source.contains("if !store.macEdition.asksBeforeReadingAITools {\n                    RemoteScannerSettingsEntryRow(store: store)"))
+    // 맥 0.4.5 AI 칸: 줄에 보이는 글은 시안의 짧은 꼴('다른 기기 · 서버 연결'), 보이스오버는 대표 메모의 이름 그대로.
+    let collapsed = source.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    #expect(collapsed.contains("if !store.macEdition.asksBeforeReadingAITools { if store.showsTokenCollectionSwitch { SettingsHairline() } RemoteScannerSettingsEntryRow(store: store)"))
+    #expect(SettingsPaneCopy.remote == "다른 기기 · 서버 연결")
+    let row = try String(contentsOf: CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources/check/CheckRemoteScannerSettings.swift"), encoding: .utf8)
+    #expect(row.contains(".accessibilityLabel(RemoteScannerText.entryTitle)"))
 }

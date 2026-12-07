@@ -579,20 +579,21 @@ struct MacSocialAccountDeletionTests {
         store.openAccountDeletionSettings()
         #expect(store.accountDeletionSocialProvider == .google)
         let characters = CheckTestScratch.defaults("mac-del-social-render-chars")
-        let view = CheckSettingsView(store: store, launchAtLoginSeed: false, characterDefaults: characters)
-            .frame(width: CheckSettingsView.preferredWidth)
+        let view = CheckSettingsPaneView(store: store, pane: .account, launchAtLoginSeed: false, characterDefaults: characters)
+            .frame(width: SettingsPaneTestKit.width)
             .fixedSize()
         let bitmap = try #require(CheckRenderSettle.bitmap(view, scale: 2), "삭제 화면을 못 그렸다")
         let height = CGFloat(bitmap.pixelsHigh) / 2
-        #expect(height > 200 && height <= CheckSettingsWindowController.defaultContentSize.height, "삭제 화면 높이가 이상하다: \(height)")
+        // 맥 0.4.5: 삭제 화면은 '차단 · 계정' 칸의 하위 화면이고, 칸 높이 계약(432pt) 안에 들어야 한다(스크롤 없음).
+        #expect(height > 200 && height <= SettingsPaneTestKit.budget, "삭제 화면 높이가 이상하다: \(height)")
         // 기준선: 같은 화면을 이메일 계정으로 그리면(비밀번호 칸) 다른 그림이어야 한다 — 소셜 갈래가 비밀번호 칸을 그대로 그리면 같아진다.
         let emailStore = socialDeletionStore(host: "mac-del-social-render-email", accessToken: providerToken(["email"]))
         emailStore.myCenterLoaded = true
         emailStore.myCenter = CenterLabel.seoul
         emailStore.openAccountDeletionSettings()
         #expect(emailStore.accountDeletionSocialProvider == nil)
-        let emailView = CheckSettingsView(store: emailStore, launchAtLoginSeed: false, characterDefaults: characters)
-            .frame(width: CheckSettingsView.preferredWidth)
+        let emailView = CheckSettingsPaneView(store: emailStore, pane: .account, launchAtLoginSeed: false, characterDefaults: characters)
+            .frame(width: SettingsPaneTestKit.width)
             .fixedSize()
         let emailBitmap = try #require(CheckRenderSettle.bitmap(emailView, scale: 2))
         #expect(emailBitmap.tiffRepresentation != bitmap.tiffRepresentation, "소셜 계정 삭제 화면이 비밀번호 화면과 같은 그림이다")

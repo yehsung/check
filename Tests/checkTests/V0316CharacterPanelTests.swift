@@ -214,7 +214,7 @@ func 캐릭터_패널은_누구나_연다() throws {
     // 설정 창의 칩 줄은 **관리자 게이트를 그대로 달고 있어야 한다**(관리자용 빠른 경로 — 건드리면
     // V0316CharacterPickerTests 가 빨개진다).
     let settings = cpStripped(try cpSource("CheckSettingsView.swift"))
-    #expect(settings.contains("if store.ultraUnlimited { PanelDivider() CheckCharacterSettingsRow("),
+    #expect(settings.contains("if store.ultraUnlimited { SettingsGroup { CheckCharacterSettingsRow("),
             "설정의 칩 줄에서 관리자 게이트가 사라졌다 — 이번 작업은 그 줄을 건드리지 않는다")
 }
 

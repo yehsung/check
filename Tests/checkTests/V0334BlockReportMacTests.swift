@@ -266,7 +266,7 @@ private func brDrain() async {
         store.blockHiddenPeerIDs = [brPeerA]
         #expect(store.gomoku.hiddenPeerIDs == [brPeerA], "숨김이 오목 스토어에 안 비친다")
         store.openBlockedPeopleSettings()
-        #expect(store.showsBlockedPeopleInSettings)
+        #expect(store.settingsPane == .account, "차단 목록을 열었는데 '차단 · 계정' 칸으로 안 갔다")
         await messageReadWait { store.blocksLoaded }
         #expect(store.blockedPeople.map(\.userID) == [brPeerA])
         #expect(store.blockedPeople.first?.name == "소라")
@@ -284,8 +284,9 @@ private func brDrain() async {
                                           failed: store.blocksFailed, count: store.blockedPeople.count) == .empty,
                 "0명인데 빈 상태 문구가 아니다")
 
+        store.blockedListNotice = "남은 안내"
         store.closeBlockedPeopleSettings()
-        #expect(!store.showsBlockedPeopleInSettings)
+        #expect(store.blockedListNotice == nil, "창을 닫았는데 차단 목록 안내가 남았다")
     }
 
     @Test(.gomokuDefaultsCleanup)
@@ -503,7 +504,7 @@ private func brDrain() async {
 
         // 길 안내만 갈린다 — 맥은 [나] 탭이 없다.
         #expect(WorkTimerStore.blockReportPlatform == .mac)
-        #expect(BlockReportText.blockConfirmUndoNote(.mac) == "설정 → 차단한 사람에서 언제든 풀 수 있어요.")
+        #expect(BlockReportText.blockConfirmUndoNote(.mac) == "설정 → 차단 · 계정에서 언제든 풀 수 있어요.")
         #expect(!BlockReportText.blockConfirmUndoNote(.mac).contains("나 →"))
         #expect(!BlockReportText.blockedListLede(.mac).contains("사람 찾기"), "맥에 없는 표면 이름을 말한다")
         // 맥 확인 시트: 막히는 것 — 메시지 · 콕/울트라 찌르기 · 콕 찌르기 목록(사람 찾기) · 오목 신청.
@@ -519,12 +520,17 @@ private func brDrain() async {
     }
 
     @Test func 설정에_차단한_사람이_있고_목록은_본문_자리를_바꾼다() throws {
+        // 맥 0.4.5: 차단 목록은 '차단 · 계정' 칸의 첫 묶음이다(따로 들어가지 않는다 — 시안 '차단한 사람이 칸 안에 바로 보여요').
         let settings = try brSource("CheckSettingsView.swift")
-        #expect(settings.contains("BlockedPeopleSettingsEntryRow(store: store)"), "설정에 [차단한 사람] 행이 없다")
-        #expect(settings.contains("if store.showsBlockedPeopleInSettings {") && settings.contains("CheckBlockedPeopleSettingsPage(store: store)"))
+        let account = try #require(settings.range(of: "private var accountPane: some View {"), "차단 · 계정 칸이 없다")
+        #expect(settings[account.upperBound...].prefix(200).contains("CheckBlockedPeopleSettingsPage(store: store)"),
+                "차단 · 계정 칸 첫머리에 차단 목록이 없다")
+        #expect(SettingsPane.account.title == "차단 · 계정" && SettingsPane.account.needsSession)
+        // 창을 열면 늘 프로필 칸에서 시작하고, 닫거나 다시 열 때 차단 목록 안내를 지운다.
         let window = try brSource("CheckSettingsWindow.swift")
-        #expect(window.components(separatedBy: "closeBlockedPeopleSettings()").count - 1 == 2,
-                "창을 닫아도 [차단한 사람] 쪽이 남는다(다시 열면 설정 본문이 아니다)")
+        #expect(window.contains("settingsPane = .profile"), "창을 다시 열어도 앞서 보던 칸이 남는다")
+        #expect(window.components(separatedBy: "closeBlockedPeopleSettings()").count - 1 >= 2,
+                "창을 닫아도 차단 목록 안내가 남는다")
         // 네 상태 — 빈 목록과 로드 전·실패를 가른다.
         #expect(BlockedPeoplePageState.of(loaded: false, loading: true, failed: false, count: 0) == .loading)
         #expect(BlockedPeoplePageState.of(loaded: false, loading: false, failed: true, count: 0) == .failed)
@@ -650,33 +656,42 @@ private let brWorstNotes = [
 
     @Test(.gomokuDefaultsCleanup)
     func 설정의_차단한_사람_목록은_빈_상태와_목록을_창_안에_그린다() throws {
+        // 맥 0.4.5 왼쪽 목차 창: 차단 목록은 '차단 · 계정' 칸의 첫 묶음이다. 칸 높이 계약(432pt) 안에 그린다.
         let (store, _) = brStore("render-settings")
-        store.showsBlockedPeopleInSettings = true
+        store.settingsPane = .account
         store.blocksLoaded = true
-        let empty = try brRender(CheckSettingsView(store: store, launchAtLoginSeed: false)
-            .frame(width: CheckSettingsView.preferredWidth))
+        let empty = try brRender(CheckSettingsPaneView(store: store, pane: .account, launchAtLoginSeed: false,
+                                                       characterDefaults: store.defaults)
+            .frame(width: SettingsPaneTestKit.width))
         brSave(empty, name: "v0334-settings-blocked-empty.png")
 
         store.blockedPeople = (0..<3).map { index in
             BlockedUser(userID: "u\(index)", name: ["소라", "도윤", "김수한무김수한무"][index], avatarURL: nil,
                         blockedAt: index == 2 ? nil : MessageReadFixture.now.addingTimeInterval(-Double(index + 1) * 86_400))
         }
-        store.blockedListNotice = BlockReportRules.notice(for: .network, action: .unblock)
-        let list = try brRender(CheckSettingsView(store: store, launchAtLoginSeed: false)
-            .frame(width: CheckSettingsView.preferredWidth))
+        let list = try brRender(CheckSettingsPaneView(store: store, pane: .account, launchAtLoginSeed: false,
+                                                      characterDefaults: store.defaults)
+            .frame(width: SettingsPaneTestKit.width))
         brSave(list, name: "v0334-settings-blocked-list.png")
 
-        for (name, image) in [("빈 목록", empty), ("목록", list)] {
-            #expect(Double(image.pixelsHigh) / 2 <= CheckSettingsWindowController.defaultContentSize.height,
-                    "\(name) 화면이 설정 창 높이를 넘었다")
-            #expect(brYellowPixels(image) == 0, "\(name) 화면에 노란 상자가 있다")
+        // 가장 높은 상태: 스크롤 없이 세우는 마지막 수(여섯 명) + 안내 한 줄.
+        store.blockedPeople = (0..<CheckBlockedPeopleSettingsPage.maxUnscrolledRows).map { index in
+            BlockedUser(userID: "w\(index)", name: "차단한 사람 \(index)", avatarURL: nil,
+                        blockedAt: MessageReadFixture.now.addingTimeInterval(-Double(index + 1) * 86_400))
+        }
+        store.blockedListNotice = BlockReportRules.notice(for: .network, action: .unblock)
+        let worst = try brRender(CheckSettingsPaneView(store: store, pane: .account, launchAtLoginSeed: false,
+                                                       characterDefaults: store.defaults)
+            .frame(width: SettingsPaneTestKit.width))
+        brSave(worst, name: "v0334-settings-blocked-worst.png")
+
+        for (name, image) in [("빈 목록", empty), ("목록", list), ("여섯 명 + 안내", worst)] {
+            #expect(Double(image.pixelsHigh) / 2 <= SettingsPaneTestKit.budget,
+                    "\(name) 칸이 \(Double(image.pixelsHigh) / 2)pt — 칸 계약 \(SettingsPaneTestKit.budget)pt 를 넘었다")
+            #expect(brYellowPixels(image) == 0, "\(name) 칸에 노란 상자가 있다")
         }
         #expect(brDiffers(empty, list), "0명과 3명이 같은 그림이다 — 빈 상태 문구가 목록을 대신한다")
-        // 설정 본문과 자리를 바꾼다 — 본문으로 돌아가면 다른 그림이다.
-        store.closeBlockedPeopleSettings()
-        let settings = try brRender(CheckSettingsView(store: store, launchAtLoginSeed: false)
-            .frame(width: CheckSettingsView.preferredWidth))
-        #expect(brDiffers(settings, list), "[차단한 사람] 쪽이 설정 본문 자리를 안 바꿨다")
+        #expect(brDiffers(list, worst), "세 명과 여섯 명이 같은 그림이다")
     }
 }
 

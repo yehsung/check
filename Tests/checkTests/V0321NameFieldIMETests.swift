@@ -427,7 +427,7 @@ struct V0321NameFieldIMETests {
         let settings = try nfSource("CheckSettingsView.swift")
         #expect(settings.contains(".background(FeedbackReplyWindowAnchor(slot: .settingsDisplayName)"),
                 "설정 창 별명 칸이 자기 창을 확정 문에 안 알린다")
-        #expect(settings.contains(".onSubmit(save)") && settings.contains("Button(action: save)"),
+        #expect(settings.contains(".onSubmit(save)") && settings.contains("SettingsFieldSaveButton(title: \"저장\", action: save)"),
                 "Enter 와 [저장]이 같은 save 를 안 부른다 — ⑤가 재는 길과 버튼 길이 갈린다")
         let save = try #require(settings.range(of: "private func save() {"), "save() 를 못 찾았다")
         let commit = try #require(

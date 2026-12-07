@@ -3,8 +3,8 @@ import SwiftUI
 
 // MARK: - 설정 [원격 기계 연결] — 행(설정 본문) + 쪽(설정 창 본문 자리)
 //
-// 차단 목록과 같은 쪽 전환이다(`showsRemoteScannerInSettings`) — 설정 본문에는 행 하나만 더해지고, 목록·명령은
-// 그 행을 눌렀을 때 창 본문 자리에 선다. 연결 코드는 이 쪽을 떠나면 지운다(closeRemoteScannerSettings).
+// 맥 0.4.5: AI 칸의 입구 줄 하나 + 그 줄을 누르면 AI 칸 자리에 서는 하위 화면(`showsRemoteScannerInSettings`).
+// 연결 코드는 이 화면을 떠나면 지운다(closeRemoteScannerSettings).
 
 struct RemoteScannerSettingsEntryRow: View {
     let store: WorkTimerStore
@@ -14,26 +14,27 @@ struct RemoteScannerSettingsEntryRow: View {
             store.openRemoteScannerSettings()
         } label: {
             HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(RemoteScannerText.entryTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                    Text(RemoteScannerText.entryDetail)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                SettingsRowLabel(title: SettingsPaneCopy.remote)
                 Spacer(minLength: 8)
+                if store.remoteScannerLoaded {
+                    Text(SettingsPaneCopy.remoteCount(store.remoteScannerDevices.count))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(SettingsLook.secondaryText)
+                }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
+                    .foregroundStyle(SettingsLook.secondaryText)
+                    .accessibilityHidden(true)
             }
+            .settingsRow()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .accessibilityLabel(RemoteScannerText.entryTitle)
         .accessibilityHint(RemoteScannerText.entryDetail)
+        // 대수를 보이려고 목록을 한 번 받는다(로그인한 사람만 · 이미 받았으면 그대로).
+        .task { store.loadRemoteScannerDevices() }
     }
 }
 
@@ -49,6 +50,7 @@ enum RemoteScannerPageState: Equatable {
     }
 }
 
+/// AI 칸 › 다른 기기 · 서버 연결(맥 0.4.5 하위 화면). 목차는 그대로, AI 칸 자리에 선다. ‹ 로 AI 칸에 돌아간다.
 struct CheckRemoteScannerSettingsPage: View {
     let store: WorkTimerStore
     var now: () -> Date = { Date() }
@@ -63,83 +65,77 @@ struct CheckRemoteScannerSettingsPage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                IconButton(icon: "chevron.left", help: "설정으로") { store.closeRemoteScannerSettings() }
-                Text(RemoteScannerText.entryTitle)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                Spacer(minLength: 6)
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsSubpageHeader(title: SettingsPaneCopy.remote, backHelp: SettingsPane.ai.title) {
+                store.closeRemoteScannerSettings()
             }
-            Text(RemoteScannerText.lede)
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
+            Text(SettingsPaneCopy.remoteLede)
+                .font(.system(size: 12))
+                .foregroundStyle(SettingsLook.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHint(RemoteScannerText.lede)
+                .padding(.top, 8)
 
-            commandCard
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .panelStyle()
+            SettingsGroup { commandCard.padding(12) }
+                .padding(.top, SettingsLook.groupGap)
 
             if let notice = store.remoteScannerNotice {
                 Text(notice)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.danger)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.error)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
             }
             if store.remoteScannerServerNotReady {
                 Text(RemoteScannerText.serverNotReady)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.pending)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.warn)
+                    .padding(.top, 8)
             }
 
-            Text(RemoteScannerText.listTitle)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .padding(.leading, 2)
-            listContent
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .panelStyle()
+            SettingsGroupHeader(title: RemoteScannerText.listTitle)
+                .padding(.top, 16)
+            SettingsGroup { listContent }
 
             Text(RemoteScannerText.thisMacNote + " " + RemoteScannerText.windowsLater)
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
+                .font(SettingsLook.smallFont)
+                .foregroundStyle(SettingsLook.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder
     private var commandCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             if let code = store.remoteScannerLinkCode {
                 Text(code.command)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(CheckTheme.primaryText)
+                    .foregroundStyle(SettingsLook.primaryText)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(8)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(CheckTheme.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-                HStack(spacing: 8) {
+                    .background(Color.black.opacity(0.34), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                HStack(spacing: 10) {
                     Text(RemoteScannerText.commandHelp + " " + RemoteScannerText.expiry(code.expiresAt, now: now()))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
+                        .font(SettingsLook.smallFont)
+                        .foregroundStyle(SettingsLook.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 6)
-                    RemoteScannerPillButton(title: RemoteScannerText.copy, prominent: false) { store.copyRemoteScannerCommand() }
+                    SettingsPillButton(title: RemoteScannerText.copy) { store.copyRemoteScannerCommand() }
                 }
             } else {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Text(RemoteScannerText.commandHelp)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
+                        .font(SettingsLook.smallFont)
+                        .foregroundStyle(SettingsLook.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 6)
-                    RemoteScannerPillButton(
+                    SettingsFilledButton(
                         title: store.remoteScannerMakingCode ? RemoteScannerText.makingCommand : RemoteScannerText.makeCommand,
-                        prominent: true,
                         enabled: !store.remoteScannerMakingCode && !store.remoteScannerServerNotReady
                     ) {
                         store.makeRemoteScannerLinkCode()
@@ -154,26 +150,27 @@ struct CheckRemoteScannerSettingsPage: View {
         switch state {
         case .loading:
             Text("불러오는 중…")
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .font(SettingsLook.smallFont)
+                .foregroundStyle(SettingsLook.secondaryText)
+                .frame(maxWidth: .infinity, minHeight: SettingsLook.rowHeight)
         case .failed:
-            VStack(spacing: 6) {
+            HStack(spacing: 10) {
                 Text(RemoteScannerText.failed)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                PanelRetryButton { store.loadRemoteScannerDevices(force: true) }
+                    .font(SettingsLook.rowFont)
+                    .foregroundStyle(SettingsLook.primaryText)
+                Spacer(minLength: 8)
+                SettingsPillButton(title: "다시 시도") { store.loadRemoteScannerDevices(force: true) }
             }
-            .frame(maxWidth: .infinity, minHeight: 36)
+            .settingsRow()
         case .empty:
             Text(RemoteScannerText.empty)
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .font(SettingsLook.smallFont)
+                .foregroundStyle(SettingsLook.secondaryText)
+                .frame(maxWidth: .infinity, minHeight: SettingsLook.rowHeight)
         case .list:
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 0) {
                 ForEach(Array(store.remoteScannerDevices.enumerated()), id: \.element.id) { index, device in
-                    if index > 0 { PanelDivider() }
+                    if index > 0 { SettingsHairline() }
                     deviceRow(device)
                 }
             }
@@ -181,66 +178,37 @@ struct CheckRemoteScannerSettingsPage: View {
     }
 
     private func deviceRow(_ device: ScannerDevice) -> some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: device.os.hasPrefix("linux") ? "server.rack" : "desktopcomputer")
+                .font(.system(size: 14))
+                .foregroundStyle(SettingsLook.secondaryText)
+                .frame(width: 20)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
+                    .font(SettingsLook.rowFont)
+                    .foregroundStyle(SettingsLook.primaryText)
                     .lineLimit(1)
                 Text("\(device.kindLabel) · \(RemoteScannerText.lastSeen(device, now: now())) · 이번 달 \(TokenNumberFormatter.compactKorean(device.monthTotal))")
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.secondaryText)
                     .lineLimit(1)
             }
-            Spacer(minLength: 6)
+            Spacer(minLength: 8)
             if store.revokingScannerDeviceIDs.contains(device.id) {
                 Text("끊는 중…")
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.secondaryText)
             } else if confirmingDeviceID == device.id {
-                RemoteScannerPillButton(title: RemoteScannerText.revokeConfirm, prominent: true, danger: true) {
+                SettingsFilledButton(title: RemoteScannerText.revokeConfirm, fill: SettingsLook.dangerFill, textColor: .white) {
                     confirmingDeviceID = nil
                     store.revokeRemoteScanner(device.id)
                 }
             } else {
-                RemoteScannerPillButton(title: RemoteScannerText.revoke, prominent: false) { confirmingDeviceID = device.id }
+                SettingsPillButton(title: RemoteScannerText.revoke) { confirmingDeviceID = device.id }
             }
         }
+        .settingsRow(vertical: 6)
     }
 }
 
-/// 이 쪽의 알약 단추(설정 [저장]과 같은 모양 — 시스템 단추는 렌더 검증에서 그려지지 않는다).
-private struct RemoteScannerPillButton: View {
-    let title: String
-    var prominent: Bool
-    var enabled: Bool = true
-    var danger: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(prominent ? Color.white : CheckTheme.primaryText)
-                .padding(.horizontal, 12)
-                .frame(height: 26)
-                .background {
-                    if prominent && enabled {
-                        if danger {
-                            Capsule().fill(CheckTheme.danger)
-                        } else {
-                            Capsule().fill(CheckTheme.gaugeGradient)
-                        }
-                    } else {
-                        Capsule().fill(CheckTheme.trackFill)
-                            .overlay(Capsule().strokeBorder(CheckTheme.border, lineWidth: 1))
-                    }
-                }
-                .opacity(enabled ? 1 : 0.6)
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .disabled(!enabled)
-        .fixedSize()
-    }
-}

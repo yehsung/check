@@ -184,64 +184,217 @@ struct CheckSettingsToggleRow: View {
     }
 }
 
-// MARK: - AI 리밋 표시 설정 (v0.3.47)
+// MARK: - 왼쪽 목차 창의 줄 (맥 0.4.5)
+//
+// 설명 글은 줄에서 빠져 (?) 말풍선과 접근성 힌트로 갔다(인계 `HANDOFF-A.md` §3). 줄 이름 · 말풍선 글 가운데 줄인 곳은
+// 화면 정본 html 의 글자를 쓰고, 접근성 힌트에는 예전 설명 글 전부(각 상수)를 그대로 단다.
 
-/// 설정 → AI 리밋. 마스터 하나 + **연동된** 제공자마다 한 줄.
-///
-/// ## 마스터를 끄면 하위 줄은 **흐려진다 — 사라지지 않는다**
-/// 근거 셋:
-///  ① 사라지면 스위치 하나를 누르는 순간 절의 높이가 **네 줄씩** 줄어든다. 이 절이 붙은 설정 본문은 이미
-///     창보다 높아 스크롤하는 상태라(`body` 의 ViewThatFits 주석 — 실측 1014~1086pt 대 창 884pt),
-///     하위 줄이 통째로 없어지면 스크롤 길이와 그 아래 내용의 자리가 같이 튄다. 스위치를 누른 사람의
-///     화면이 그 자리에서 움직이는 셈이다.
-///  ② 사라지면 "Claude 만 꺼 두고 Codex 는 켜 뒀다"는 내 선택이 화면에서 지워진다. 마스터를 다시 켤 때
-///     무엇이 켜질지 **미리** 보여 주는 쪽이 정직하다(그래서 하위 줄은 `isProviderOn` 을 그린다 —
-///     마스터를 끈 순간 셋이 전부 꺼진 것처럼 보이는 `isEnabled` 가 아니다).
-///  ③ 흐려짐은 "지금은 못 바꾼다"를 말하고 사라짐은 "그런 설정이 없다"를 말한다. 하위 줄은 없어진 것이
-///     아니라 마스터에 가려진 것이다.
-///
-/// ## 제공자 이름은 `displayName` 이다("Claude Code" 가 아니다)
-/// 승인된 스케치는 `Claude Code` 로 적혀 있었지만, 팝오버 카드·툴팁·폰·위젯이 그 제공자를 부르는 이름은
-/// `AILimitProvider.displayName`(= `Claude`)이다. 설정과 카드가 같은 것을 다른 이름으로 부르면 사용자는
-/// 둘을 **다른 물건**으로 읽는다(`AILimits.swift` 의 displayName 주석과 같은 근거) — 그래서 어휘를 하나로 둔다.
+/// 줄 이름 · 말풍선 · 한 줄 안내(html 정본 `mac-settings-a-detail.html` 의 글자).
+enum SettingsPaneCopy {
+    static let photo = "사진"
+    static let photoTip = "지우면 내 자리에 착용한 캐릭터가 보여요. 올리기는 팝오버 내 자리에서."
+    static let photoAction = "기본 캐릭터로"
+    static let photoConfirm = "지운 사진은 되돌릴 수 없어요"
+    static let name = "별명"
+    static let nameTip = "일주일에 한 번 · 다른 사람과 겹칠 수 없어요"
+    static func nameEditing(_ maxLength: Int) -> String { "\(maxLength)자까지 · ⏎ 로 저장" }
+    static let enterSaves = "⏎ 로 저장돼요."
+    static let center = "소속 센터"
+    static let somaOnly = "소마만"
+    static let character = "캐릭터"
+    static let characterDetail = "오버레이와 메뉴바에 나오는 내 캐릭터예요."
+    static let adminOnly = "관리자만"
+    static let signedOutTitle = "로그인하면 바꿀 수 있어요"
+    static let signedOutDetail = "사진 · 별명 · 상태메시지"
+
+    static let autoStart = "자동 근무 시작"
+    static let autoStartNote = "5분쯤 쓰면"
+    static let autoStartDetail = "컴퓨터를 5분쯤 쓰면 알아서 근무를 시작해요. 끄면 직접 눌러야 해요."
+    static let shortcut = "단축키로 시작·종료"
+    static let shortcutDetail = "메뉴바를 열지 않아도 이 키로 근무를 시작하거나 끝내요."
+    static let shortcutReset = "기본으로"
+    static let launchAtLogin = "로그인할 때 열기"
+    static let launchAtLoginDetail = "맥에 로그인하면 메뉴바에 자동으로 올라와요."
+    static let todo = "캐릭터 누르면 할 일"
+    static let todoTip = "끄면 캐릭터가 콕 반응만 해요"
+    static let todoDetail = "켜면 캐릭터 클릭이 할 일 보드를 열고, 끄면 캐릭터가 콕 반응만 해요."
+
+    static let rankHeader = "내 기록을"
+    static let rankGroup = "내 그룹"
+    static let rankGlobal = "전체"
+    static let rankLegacy = "공개"
+    static let rankToken = "AI 토큰"
+    static let rankMini = "미니게임"
+    static let rankPending = "···"
+    static let rankNote = "전체를 켜면 그룹 밖 사람에게도 별명·캐릭터가 보여요. 하루 상금은 켠 사람끼리."
+    static let legacyTokenDetail = "끄면 AI 토큰 순위판에서 내 사용량이 다른 사람에게 보이지 않아요."
+    static let legacyMiniDetail = "끄면 내 최고기록이 순위표에 안 보이고 올라가지도 않아요."
+
+    static let consentTip = "이 맥의 AI 코딩 도구 기록에서 토큰 숫자만 세요. 끄면 읽지도 올리지도 않아요."
+    static let tokenCollect = "토큰 숫자 모으기"
+    static let tokenCollectTip = "끄면 올리지 않고, 올린 숫자도 지워요"
+    static let remote = "다른 기기 · 서버 연결"
+    static let remoteLede = "다른 컴퓨터의 Claude Code · Codex 토큰 숫자만 이 계정에 올려요. 대화·코드는 보내지 않아요."
+    static func remoteCount(_ count: Int) -> String { count > 0 ? "\(count)대" : "없음" }
+    static let limits = "리밋 보기"
+    static let limitsDetail = "끄면 사용량을 읽지도 올리지도 않아요. 아이폰·위젯에서도 사라져요."
+    static let limitTools = "보일 도구"
+    static let limitsEmpty = "Claude Code · Codex 를 쓰면 여기 생겨요"
+    static let widgetMac = "위젯에 보일 맥"
+    static let widgetMacTip = "아이폰 위젯은 맥 한 대만 보여줘요"
+    static let widgetMacDetail = "아이폰 위젯은 맥 한 대만 보여줘요. 맥 팝오버는 늘 그 맥 자신의 값이에요."
+
+    static let blockedTip = "메시지·콕 찌르기를 주고받을 수 없고, 찌르기 목록과 오목 신청에서도 서로 안 보여요"
+    static let accountHeader = "계정"
+    static let deleteTip = "근무 기록·대화·루비가 모두 지워져요"
+    static let deleteButton = "계정 삭제…"
+
+    static var iphoneApp: String { CheckIOSAppText.settingsTitle }
+    /// 시안의 짧은 한 줄. 검색어 · 최소 iOS 는 공지 카드와 같은 상수에서 받는다(등록명이 바뀌면 함께 바뀐다).
+    static var iphoneDetail: String {
+        "찍거나 앱스토어에서 '\(CheckIOSAppText.storeSearchName)' · \(CheckAppLinks.iosMinimumVersionText)"
+    }
+}
+
+/// 스위치 한 줄(44pt). 이름 왼쪽 · 스위치 오른쪽. 설명(`detail`)은 접근성 힌트, (?) 말풍선은 `tip`.
+struct SettingsSwitchRow: View {
+    let title: String
+    let detail: String
+    var tip: String? = nil
+    var note: String? = nil
+    @Binding var isOn: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            HStack(spacing: 8) {
+                SettingsRowLabel(title: title, tip: tip)
+                if let note {
+                    Text(note)
+                        .font(SettingsLook.smallFont)
+                        .foregroundStyle(SettingsLook.secondaryText)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .toggleStyle(SettingsToggleStyle(reduceMotion: reduceMotion))
+        .settingsRow()
+        .accessibilityHint(detail)
+    }
+}
+
+/// 줄 아래 한 줄 안내(오른쪽 맞춤 · 11.5pt). 저장됨이면 앞에 ✓.
+private struct SettingsRowHint: View {
+    let text: String
+    let color: Color
+    var showsCheck = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if showsCheck {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .font(SettingsLook.smallFont)
+        .foregroundStyle(color)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// 입력칸 테두리(html `.in` · 고치는 중 = 강조색 · 잘못 = 빨강 · 잠김 = 흐림).
+private struct SettingsFieldFrame: ViewModifier {
+    let focused: Bool
+    let error: Bool
+    let disabled: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        content
+            .frame(width: SettingsLook.fieldWidth, height: SettingsLook.fieldHeight)
+            .background(shape.fill(Color.black.opacity(0.28)))
+            .overlay(
+                shape.strokeBorder(
+                    error ? SettingsLook.error : (focused ? SettingsLook.accent : Color.white.opacity(0.10)),
+                    lineWidth: 1
+                )
+            )
+            .shadow(color: focused && !error ? SettingsLook.accent.opacity(0.16) : .clear, radius: 3)
+            .opacity(disabled ? 0.5 : 1)
+    }
+}
+
+/// 입력칸 오른쪽 글자 수(예: 3/12).
+private struct SettingsFieldCounter: View {
+    let text: String
+    let over: Bool
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11).monospacedDigit())
+            .foregroundStyle(over ? SettingsLook.error : Color(settingsHex: 0x7E7F87))
+            .fixedSize()
+    }
+}
+
+/// 입력칸 안 [저장] 작은 알약.
+private struct SettingsFieldSaveButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(SettingsLook.background)
+                .padding(.horizontal, 9)
+                .frame(height: 20)
+                .background(Capsule().fill(SettingsLook.accent))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+    }
+}
+
+// MARK: - AI 리밋 묶음 (v0.3.47 → 0.4.5 칩)
+
+/// AI 칸의 리밋 묶음. 마스터 스위치 · 보일 도구(칩) · 위젯에 보일 맥(맥 두 대 이상). 연동한 도구가 없으면 호출부가 한 줄 안내로 바꾼다.
 private struct AILimitVisibilitySettingsRows: View {
     let store: WorkTimerStore
 
     var body: some View {
-        CheckSettingsToggleRow(
-            title: "AI 사용량 리밋 보기",
-            detail: "끄면 사용량을 읽지도 올리지도 않아요. 아이폰·위젯에서도 사라져요.",
+        SettingsSwitchRow(
+            title: SettingsPaneCopy.limits,
+            detail: SettingsPaneCopy.limitsDetail,
+            tip: SettingsPaneCopy.limitsDetail,
             isOn: masterBinding
         )
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(store.aiLimits.configurableProviders, id: \.self) { provider in
-                AILimitProviderToggleRow(
-                    title: provider.displayName,
-                    isOn: providerBinding(provider)
-                )
+        SettingsHairline()
+        HStack(spacing: 12) {
+            SettingsRowLabel(title: SettingsPaneCopy.limitTools)
+            Spacer(minLength: 8)
+            HStack(spacing: 6) {
+                ForEach(store.aiLimits.configurableProviders, id: \.self) { provider in
+                    AILimitProviderChip(title: provider.displayName, isOn: providerBinding(provider))
+                }
             }
-            Text("연동 안 된 도구는 여기 안 보여요.")
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            .disabled(!store.aiLimits.visibility.masterEnabled)
+            .opacity(store.aiLimits.visibility.masterEnabled ? 1 : 0.4)
         }
-        // 들여쓰기가 "이 줄들은 위 스위치에 딸렸다"를 말하는 유일한 단서다(구분선을 두면 형제로 읽힌다).
-        .padding(.leading, 16)
-        .disabled(!store.aiLimits.visibility.masterEnabled)
-        .opacity(store.aiLimits.visibility.masterEnabled ? 1 : 0.4)
-        // 기기 목록을 **여기서** 받아 온다(이 묶음은 절이 보이는 동안 늘 그려진다). 고르개 줄에 붙이면
-        // 맥이 한 대로 보이는 동안 영영 안 불려, 둘째 맥이 생겨도 고르개가 나타나지 않는다.
+        .settingsRow()
         .task { await store.loadAILimitDevicesIfNeeded() }
-        // 맥이 두 대 이상일 때만 선다. 그 줄은 **형제**다(위 스위치들에 딸린 것이 아니라 다른 질문이다) —
-        // 그래서 들여쓰기 밖이고 구분선으로 가른다.
         if store.aiLimits.showsMainDevicePicker {
-            PanelDivider()
+            SettingsHairline()
             AILimitMainDeviceSettingsRow(store: store)
         }
     }
 
-    /// 두 바인딩 모두 **스토어 세터 한 쌍**으로만 간다(`WorkTimerStoreAILimits`). 여기서 `aiLimits` 를
-    /// 직접 만지면 "끈 순간 서버 행을 비운다"가 설정 화면을 거친 변경에만 빠지고, 그 누락은 조용하다.
     private var masterBinding: Binding<Bool> {
         Binding(
             get: { store.aiLimits.visibility.masterEnabled },
@@ -257,160 +410,110 @@ private struct AILimitVisibilitySettingsRows: View {
     }
 }
 
-/// 하위 줄 — **설명 없이 이름만**. 스위치 모양은 `CheckSettingsToggleRow` 와 같은 스타일을 쓴다(한 절 안에서
-/// 두 종류의 스위치가 되면 그 둘이 다른 종류의 설정처럼 읽힌다).
-///
-/// 설명을 안 붙이는 까닭: 제공자 이름이 곧 설명이고(무엇이 켜지는지는 마스터 줄의 설명이 이미 말했다),
-/// 셋에 두 줄씩 붙으면 그만큼 본문이 더 길어져 설정 창을 더 많이 스크롤하게 된다.
-private struct AILimitProviderToggleRow: View {
+/// 도구 칩 하나(켜면 강조색 테두리 + ✓).
+private struct AILimitProviderChip: View {
     let title: String
     @Binding var isOn: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        Toggle(isOn: $isOn) {
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(CheckTheme.primaryText)
+        Button {
+            isOn.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                if isOn {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(SettingsLook.accent)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(SettingsLook.buttonFont)
+                    .foregroundStyle(isOn ? SettingsLook.primaryText : SettingsLook.navText)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(
+                Capsule().fill(Color.white.opacity(0.06))
+                    .overlay(Capsule().strokeBorder(isOn ? SettingsLook.accent : Color.white.opacity(0.10), lineWidth: 1))
+            )
+            .contentShape(Capsule())
         }
-        .toggleStyle(CheckSettingsToggleStyle(reduceMotion: reduceMotion))
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel(title)
+        .accessibilityValue(isOn ? "켜짐" : "꺼짐")
+        .accessibilityAddTraits(.isToggle)
     }
 }
 
-/// '폰·위젯에 보여줄 맥' 고르개 (v0.3.47).
-///
-/// ## 왜 이 줄이 필요한가
-/// 서버는 이미 `(user_id, device_id, provider)` 로 기기별로 저장하는데 폰·위젯이 "제공자당 최신 하나"로
-/// 접고 있었다. 그 접기가 "맥 A 에서 껐는데 맥 B 값이 이겨 되살아난다"를 만들었다. 폰 카드는 기기별로
-/// 전부 드러내고, **위젯 미디움은 자리가 좁아 한 대만** 그린다 — 그 한 대를 고르는 자리가 여기다.
-///
-/// ## ★ 맥이 **한 대뿐이면 이 줄을 숨긴다**(근거 넷)
-///  ① 고를 것이 없는 고르개는 권한에 대한 거짓말이다. 칩이 하나면 누를 수 있는 유일한 선택이 이미 눌린
-///     상태이고, 그 줄이 하는 말은 "당신은 아무것도 정할 수 없다"뿐이다.
-///  ② 기본값이 이미 그 한 대다(`AILimitMainDeviceRule` — 안 골랐으면 가장 최근에 일한 맥). 그래서 숨겨도
-///     동작이 한 글자도 다르지 않다. 보이든 안 보이든 폰은 같은 맥을 그린다.
-///  ③ 이 창은 높이 계약으로 서 있고(절이 붙은 본문은 이미 창 884pt 보다 높아 스크롤한다 — `body` 주석의
-///     실측표) 리밋을 쓰는 사람 대부분은 맥 한 대다. 그 다수에게 60pt 를 더 스크롤하게 할 값이 ①·② 때문에 0 이다.
-///  ④ 목록을 아직 못 받은 동안(설정 창을 연 직후 · 조회 실패)도 같은 분기로 덮인다 — 빈 고르개가
-///     "내 맥이 하나도 없다"로 읽히는 순간이 아예 없다.
-/// 두 대가 되는 순간 저절로 나타난다(둘째 맥이 행을 올린 뒤 이 창을 다시 열면).
-///
-/// ## ★ `Picker`/`Menu` 가 아니라 도형+Text 버튼이다
-/// 승인된 스케치는 `[ Mac mini ▾ ]` 드롭다운이었지만, 이 저장소의 렌더 검증(`ImageRenderer`)은 `Menu`·
-/// `Picker`·`TextField` 를 **노란 상자**로 그린다 — 그 자리는 픽셀 커버리지가 0 이라 잘림·겹침·색 결함을
-/// 스냅샷이 영영 못 본다(실측: 그래서 한 색 결함이 8일간 안 잡혔다). 도형+Text 는 그대로 찍힌다.
-/// 색 문법은 `CheckCharacterSettingsRow` 와 **같다**(고른 것 = gaugeGradient, 나머지 = trackFill + border).
-///
-/// ## ★★ 칩 한 줄이 아니라 **목록**이다 (v0.3.47 P2 — 실증으로 잡은 결함)
-/// 초안은 칩을 `HStack` 한 줄에 넣고 `frame(maxWidth: 160)` + 말줄임으로 뒀다(줄바꿈도 가로 스크롤도 없다).
-/// 칩이 남는 폭을 나눠 가지므로 글자 자리가 2대 136pt → **3대 81.3** → 4대 53.5 → 5대 36.8 로 줄고,
-/// 꼬리까지 붙은 머리글(`Mac mini (A1B2)` = 95.3pt)은 **3대에서 이미 꼬리부터 잘렸다** — 같은 이름 두 맥이
-/// 글자 그대로 같아져 **고를 수가 없다**(신고된 4대보다 한 대 이르다. 4대에서는 `사무실 iMac` 같은 평범한
-/// 이름조차 못 쓴다). 고르개는 **그 둘을 가르는 것이 존재 이유인 화면**이고, 이름 없는 옛 맥 둘
-/// (`이름 모를 맥 9F8E`/`2B1C`)도 같은 꼴이었다.
-/// 지금은 한 줄에 한 대씩이고, 이름 자리가 **기기 수와 무관하다**(예산·근거는 `AILimitDevicePickerBudget`).
-/// 세로가 자라는 것은 괜찮다 — 이 창의 본문은 v0.3.47 부터 넘치면 스크롤한다(`CheckSettingsView.body`).
-///
-/// ## 이름이 겹치면 식별자 꼬리를 붙인다 — 그 꼬리는 **잘리지 않는 자리**에 있다
-/// 맥 미니 두 대는 시스템 설정 이름이 글자 그대로 같다. 맥들은 서로를 모르므로 가르는 일은 **읽는 쪽**이
-/// 한다(`AILimitDeviceRoster.displayNameParts`) — 겹치지 않는 이름에는 아무것도 붙지 않는다.
-/// ★ 이름(최대 64 스칼라)은 한 줄에 못 드는 날이 있고, 그때 말줄임이 먹는 자리가 **뒤**다. 꼬리를 합쳐 적으면
-///   거기가 바로 꼬리 자리라 두 줄이 글자까지 똑같아진다. 그래서 꼬리는 따로 세우고 `fixedSize` 로 못 박는다
-///   (폰 카드 머리글과 **같은 수리** — `MeAILimitsTable.deviceNameRow`).
+/// 위젯에 보일 맥(맥 두 대 이상). 팝업 하나 — 이름이 같은 두 대는 꼬리 `(A1B2)` 로 갈린다(`menuTitle`).
 struct AILimitMainDeviceSettingsRow: View {
     let store: WorkTimerStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("폰·위젯에 보여줄 맥")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                Text("아이폰 위젯은 맥 한 대만 보여줘요. 맥 팝오버는 늘 그 맥 자신의 값이에요.")
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    // 좁혀도 말줄임 대신 줄바꿈(이 창의 설명 줄 규약).
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        HStack(spacing: 12) {
+            SettingsRowLabel(title: SettingsPaneCopy.widgetMac, tip: SettingsPaneCopy.widgetMacTip)
+            Spacer(minLength: 8)
             devicePicker
         }
+        .settingsRow()
+        .accessibilityElement(children: .contain)
+        .accessibilityHint(SettingsPaneCopy.widgetMacDetail)
     }
 
-    /// 맥 목록. 순서의 주인은 `AILimitDeviceRoster.fold` 다(최근에 일한 순) — 여기서 다시 정렬하면 그 사실이
-    /// 두 곳에 적히고, 갈리는 날 기본 선택과 첫 줄이 조용히 어긋난다.
-    @ViewBuilder
     var devicePicker: some View {
         let names = AILimitDeviceRoster.displayNameParts(store.aiLimits.devices)
         let selected = store.aiLimits.effectiveMainDevice?.deviceID
-        VStack(alignment: .leading, spacing: AILimitDevicePickerBudget.rowGap) {
+        return Menu {
             ForEach(store.aiLimits.devices) { device in
-                deviceRow(
-                    device,
-                    parts: names[device.deviceID] ?? AILimitDeviceNameParts(base: device.baseName, tail: nil),
-                    isOn: device.deviceID == selected
-                )
+                let title = Self.menuTitle(names[device.deviceID]
+                    ?? AILimitDeviceNameParts(base: device.baseName, tail: nil), nameLimit: Self.menuNameLimit)
+                Button {
+                    Task { await store.setAILimitMainDevice(device.deviceID) }
+                } label: {
+                    if device.deviceID == selected {
+                        Label(title, systemImage: "checkmark")
+                    } else {
+                        Text(title)
+                    }
+                }
             }
+        } label: {
+            Text(selectedTitle(names: names, selected: selected))
+                .font(.system(size: 12.5))
+                .lineLimit(1)
         }
+        .menuIndicator(.visible)
+        .fixedSize()
+        .accessibilityLabel(SettingsPaneCopy.widgetMac)
     }
 
-    /// 줄 하나. **스토어 함수 하나로만** 간다(`WorkTimerStoreAILimits.setAILimitMainDevice`) — 여기서
-    /// `aiLimits` 를 직접 만지면 서버에 쓰는 일이 빠지고, 그 누락은 조용하다(설정 창만 바뀌고 폰은 그대로다).
-    @ViewBuilder
-    func deviceRow(_ device: AILimitDevice, parts: AILimitDeviceNameParts, isOn: Bool) -> some View {
-        Button {
-            Task { await store.setAILimitMainDevice(device.deviceID) }
-        } label: {
-            HStack(spacing: AILimitDevicePickerBudget.itemGap) {
-                // 이름은 **이쪽이** 잘린다(겹쳐도 같은 글자다).
-                Text(parts.base)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let tail = parts.tail {
-                    // ★ 꼬리는 자르지 않는다: `fixedSize` 는 "줄이지 마라", `layoutPriority` 는 "먼저 가져가라".
-                    //   하나만 두면 긴 이름 앞에서 꼬리가 눌리거나 `…` 로 바뀐다 — 그 순간 두 줄이 똑같아진다.
-                    Text(AILimitDeviceNameParts.tailText(tail))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .layoutPriority(1)
-                }
-                Spacer(minLength: AILimitDevicePickerBudget.itemGap)
-                // 고른 줄의 표시. **자리는 늘 비워 둔다** — 줄마다 이름 자리가 달라지면 같은 이름 두 대가
-                // 서로 다른 지점에서 잘려, 선택이 바뀔 때마다 그 차이가 사라진다(가르는 단서가 못 된다).
-                Image(systemName: "checkmark")
-                    .font(.caption.weight(.bold))
-                    .frame(width: AILimitDevicePickerBudget.checkWidth)
-                    .opacity(isOn ? 1 : 0)
-                    .accessibilityHidden(true)
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(isOn ? Color.white : CheckTheme.primaryText)
-            .padding(.horizontal, AILimitDevicePickerBudget.rowHorizontalPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: AILimitDevicePickerBudget.rowHeight)
-            .background {
-                if isOn {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(CheckTheme.gaugeGradient)
-                } else {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(CheckTheme.trackFill)
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(CheckTheme.border, lineWidth: 1))
-                }
-            }
+    private func selectedTitle(names: [String: AILimitDeviceNameParts], selected: String?) -> String {
+        guard let selected, let device = store.aiLimits.devices.first(where: { $0.deviceID == selected }) else {
+            return "고르기"
         }
-        .buttonStyle(.plain)
-        // 이름과 꼬리는 그리기 사정으로 나뉘었다 — 듣는 사람에게는 한 이름이다.
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+        return Self.menuTitle(names[selected] ?? AILimitDeviceNameParts(base: device.baseName, tail: nil),
+                              nameLimit: Self.labelNameLimit)
+    }
+
+    /// 단추(고른 맥)에 보일 이름 글자 수 상한. 이름은 64자까지 올 수 있어서(서버 CHECK) 자르지 않으면 단추가 칸 폭을 밀어낸다.
+    static let labelNameLimit = 12
+    /// 메뉴 줄 이름 글자 수 상한(메뉴는 넓어도 되지만 64자 한 줄은 화면을 가로지른다).
+    static let menuNameLimit = 32
+
+    /// 단추 · 메뉴 줄 글: 이름(상한을 넘으면 `…`로 자름) + (쌍둥이면) 꼬리. **꼬리는 자르지 않는다** —
+    /// 같은 이름 두 대를 가르는 것이 이 고르개의 존재 이유다(v0.3.47 P2: 꼬리부터 잘려 두 맥이 똑같이 보이던 결함).
+    static func menuTitle(_ parts: AILimitDeviceNameParts, nameLimit: Int) -> String {
+        let base = parts.base.count > nameLimit
+            ? String(parts.base.prefix(max(1, nameLimit - 1))) + "…"
+            : parts.base
+        guard let tail = parts.tail else { return base }
+        return "\(base) \(AILimitDeviceNameParts.tailText(tail))"
     }
 }
 
-/// 별명 행. **토글이 아니다** — 주 1회 쿨타임과 중복 금지가 걸린 서버 검증 값이라 스위치로 만들 수 없다.
-///
-/// 예전 팝오버 인라인 편집기(v0.2.32 에 삭제)와 달리 **스토어 편집 상태를 공유하지 않는다**:
-/// `store.isEditingDisplayName` / `store.displayNameDraft` 는 팀 목록 행이 폴링 재구성에도 살아남게
-/// 하려고 스토어에 둔 값이라, 설정 창이 그걸 같이 쓰면 설정 창을 여는 것만으로 팝오버의 내 행이
-/// 편집 모드로 바뀐다. 여기서는 로컬 초안을 쓰고, 스토어에는 **규칙(잠금·저장)만** 물어본다.
 /// 별명 설명 한 줄(순수 — 문 두 갈래).
 enum DisplayNameSettingsCopy {
     static func caption(groupWording: Bool) -> String {
@@ -420,97 +523,68 @@ enum DisplayNameSettingsCopy {
     }
 }
 
+/// 별명 줄. **토글이 아니다** — 주 1회 쿨타임과 중복 금지가 걸린 서버 검증 값이다.
+/// 스토어 편집 상태(`isEditingDisplayName`)는 공유하지 않는다 — 로컬 초안을 쓰고 스토어에는 규칙(잠금·저장)만 묻는다.
+/// 고칠 때만 칸 안에 [저장]이 서고, 그 밖에는 글자 수가 선다. 안내 한 줄은 할 말이 있을 때만(고치는 중 · 잠김 · 결과).
 private struct DisplayNameSettingsRow: View {
     let store: WorkTimerStore
 
     @State private var draft = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("별명")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                // 그룹 개편(DV-09): 그룹 화면 문이 열렸으면 '그룹'으로(legacy 는 지금 글자 그대로).
-                Text(DisplayNameSettingsCopy.caption(groupWording: store.showsGroupScreens))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .trailing, spacing: 5) {
+            HStack(spacing: 12) {
+                SettingsRowLabel(title: SettingsPaneCopy.name, tip: SettingsPaneCopy.nameTip)
+                Spacer(minLength: 8)
+                field
             }
-            HStack(spacing: 8) {
-                TextField("별명", text: $draft)
-                    .textFieldStyle(.plain)
-                    .font(.subheadline)
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .tint(CheckTheme.accent)
-                    .lineLimit(1)
-                    .disabled(isFieldDisabled)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(CheckTheme.fieldFill)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(CheckTheme.border, lineWidth: 1)
-                    )
-                    // 여기엔 focusEffectDisabled 를 걸지 않는다 — 입력칸은 커서가 어디 있는지 보여야 쓴다.
-                    // 이 칸이 선 창을 조합 확정 문에 알려 준다(`save()` 첫 줄이 이 창의 조합을 확정한다).
-                    .background(FeedbackReplyWindowAnchor(slot: .settingsDisplayName).frame(width: 0, height: 0))
-                    .onSubmit(save)
-                    .accessibilityLabel("별명")
-                saveButton
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(notice)
-                    .font(.caption2)
-                    // 쿨타임/도움말까지 빨갛게 칠하지 않는다 — 스토어가 "실패 사유인가"를 따로 들고 있다.
-                    .foregroundStyle(isNoticeError ? CheckTheme.danger : CheckTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 6)
-                // 서버는 코드포인트로 센다(char_length). 그래핌으로 세면 클라가 통과시킨 이름을 서버가 거절한다.
-                Text("\(normalizedDraft.unicodeScalars.count)/\(WorkTimerStore.displayNameMaxLength)")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(isOverLength ? CheckTheme.danger : CheckTheme.secondaryText)
-                    .fixedSize()
+            if let hint {
+                SettingsRowHint(text: hint.text, color: hint.color, showsCheck: hint.check)
             }
         }
+        .settingsRow(vertical: 8)
         .onAppear {
             draft = store.displayName
-            // 잠금은 '주 단위' 경계라 티커에 붙이지 않는다 — 창을 여는 이 순간에만 재평가한다(스토어 규약).
             store.refreshDisplayNameLock()
         }
         .onChange(of: store.displayName) { old, new in
-            // 서버가 정규화해 돌려준 값(또는 다른 맥에서 바꾼 값)으로 되맞춘다. 사용자가 이미 고쳐 쓰고
-            // 있는 중이면 건드리지 않는다 — 타이핑 중인 글자를 빼앗지 않기 위한 가드다.
             if normalizedDraft == WorkTimerStore.normalizedDisplayName(old) { draft = new }
         }
     }
 
+    private var field: some View {
+        HStack(spacing: 8) {
+            TextField("별명", text: $draft)
+                .textFieldStyle(.plain)
+                .font(SettingsLook.rowFont)
+                .foregroundStyle(SettingsLook.primaryText)
+                .tint(SettingsLook.accent)
+                .lineLimit(1)
+                .disabled(isFieldDisabled)
+                .focused($focused)
+                .background(FeedbackReplyWindowAnchor(slot: .settingsDisplayName).frame(width: 0, height: 0))
+                .onSubmit(save)
+                .accessibilityLabel("별명")
+                .accessibilityHint(DisplayNameSettingsCopy.caption(groupWording: store.showsGroupScreens))
+            if canSave {
+                saveButton
+            } else {
+                SettingsFieldCounter(
+                    text: "\(normalizedDraft.unicodeScalars.count)/\(WorkTimerStore.displayNameMaxLength)",
+                    over: isOverLength
+                )
+            }
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, canSave ? 4 : 10)
+        .modifier(SettingsFieldFrame(focused: focused, error: isNoticeError, disabled: isFieldDisabled))
+    }
+
     @ViewBuilder
     private var saveButton: some View {
-        Button(action: save) {
-            Text("저장")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .frame(height: 28)
-                .background {
-                    // 저장 가능할 때만 스위치와 같은 그라디언트로 물든다 — 창 안에서 색이 곧 '가능'의 신호다.
-                    if canSave {
-                        Capsule().fill(CheckTheme.gaugeGradient)
-                    } else {
-                        Capsule().fill(CheckTheme.trackFill)
-                            .overlay(Capsule().strokeBorder(CheckTheme.border, lineWidth: 1))
-                    }
-                }
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .disabled(!canSave)
-        .opacity(canSave ? 1 : 0.55)
-        .checkTooltip(store.isDisplayNameLocked ? "일주일에 한 번만 바꿀 수 있어요" : "별명 저장")
+        SettingsFieldSaveButton(title: "저장", action: save)
+            .checkTooltip(store.isDisplayNameLocked ? "일주일에 한 번만 바꿀 수 있어요" : "별명 저장")
     }
 
     private var normalizedDraft: String {
@@ -521,29 +595,40 @@ private struct DisplayNameSettingsRow: View {
         normalizedDraft.unicodeScalars.count > WorkTimerStore.displayNameMaxLength
     }
 
+    private var isDirty: Bool {
+        normalizedDraft != WorkTimerStore.normalizedDisplayName(store.displayName)
+    }
+
     private var isFieldDisabled: Bool {
         store.isDisplayNameLocked || store.isUpdatingDisplayName
     }
 
-    /// 저장 왕복 중에도 잠근다 — 연타로 두 번째 요청이 나가면 쿨타임을 태운 채 실패한다(스토어 주석의 사고).
     private var canSave: Bool {
         guard !isFieldDisabled, !normalizedDraft.isEmpty, !isOverLength else { return false }
-        return normalizedDraft != WorkTimerStore.normalizedDisplayName(store.displayName)
+        return isDirty
     }
 
-    /// 다시 바꿀 수 있는 시각. 서버가 준 값을 우선하고, 없으면 마지막 변경 + 쿨타임으로 계산한다.
     private var unlockDate: Date? {
         store.displayNameAvailableAt
             ?? store.displayNameChangedAt.map { WorkTimerStore.displayNameUnlockDate(changedAt: $0) }
     }
 
-    /// 안내 한 줄 우선순위: 스토어가 세운 사유(중복/길이/쿨타임) > 잠금 안내 > 기본 도움말.
-    private var notice: String {
-        if let stored = store.displayNameNotice { return stored }
-        if store.isDisplayNameLocked, let unlockDate {
-            return WorkTimerStore.displayNameCooldownMessage(availableAt: unlockDate)
+    /// 줄 아래 한 줄. 결과 > 잠김 > 너무 김 > 고치는 중 차례.
+    private var hint: (text: String, color: Color, check: Bool)? {
+        if let stored = store.displayNameNotice {
+            let error = store.isDisplayNameNoticeError
+            return (stored, error ? SettingsLook.error : SettingsLook.ok, !error)
         }
-        return "\(WorkTimerStore.displayNameMaxLength)자까지 · 다른 사람과 겹칠 수 없어요"
+        if store.isDisplayNameLocked, let unlockDate {
+            return (WorkTimerStore.displayNameCooldownMessage(availableAt: unlockDate), SettingsLook.secondaryText, false)
+        }
+        if isOverLength {
+            return (SettingsPaneCopy.nameEditing(WorkTimerStore.displayNameMaxLength), SettingsLook.error, false)
+        }
+        if isDirty {
+            return (SettingsPaneCopy.nameEditing(WorkTimerStore.displayNameMaxLength), SettingsLook.secondaryText, false)
+        }
+        return nil
     }
 
     private var isNoticeError: Bool {
@@ -552,15 +637,9 @@ private struct DisplayNameSettingsRow: View {
     }
 
     private func save() {
-        // ★ **조합을 먼저 확정한다**(`FeedbackReplySend` — 제보 답장 칸과 같은 문). 별명은 한글이라 마지막 음절이
-        //   조합 중인 채로 [저장]·Enter 가 오면 그 음절이 `draft` 에 아직 없다(사용자 신고 2026-09-14: "닉네임
-        //   변경할때 … 마지막 글자 입력 반영 안되는 버그"). 확정은 동기라 바로 아래 `canSave`·`draft` 가 화면에
-        //   보이던 이름 전체를 읽는다. 두 줄의 순서를 바꾸지 마라.
         FeedbackReplySend.commitActiveComposition(slot: .settingsDisplayName)
         guard canSave else { return }
         Task { @MainActor in
-            // 최종 판정자는 서버다. 성공하면 서버가 실제로 저장한 값으로 입력칸을 되맞춘다
-            // (클라 정규화와 한 글자라도 다르면 다음 폴링에서 이름이 눈앞에서 바뀌는 깜빡임이 된다).
             if await store.updateDisplayName(draft) {
                 draft = store.displayName
             }
@@ -568,82 +647,70 @@ private struct DisplayNameSettingsRow: View {
     }
 }
 
-// MARK: - 상태메시지 행 (v0.3.51)
+// MARK: - 상태메시지 줄 (v0.3.51)
 
-/// 상태메시지 행 — 40자 한 줄 · 비우고 저장하면 지운다 · 쿨타임 없음. 별명 행과 같은 관용구다:
-/// **로컬 초안**을 쓰고(스토어 편집 상태를 공유하지 않는다), 스토어에는 규칙(저장)만 묻고, 저장 전에 **한글 조합을 먼저 확정**한다.
-///
-/// 높이는 **한 가지**다: 제목 한 줄 · 입력 줄(28) · 안내/카운터 한 줄. 안내 문구는 전부 한 줄에 들도록 짧게 썼다
-/// (`StatusMessageText` — 카드 안쪽 폭 328 에서 caption2 한 줄). 결과 문구가 바뀌어도 행이 안 자라므로 설정 창 높이 계약이
-/// 상태에 흔들리지 않는다 — V0351 이 가장 긴 문구를 띄운 행과 평소 행의 높이가 같은지를 그려서 되묻는다.
+/// 상태메시지 줄. 별명 줄과 같은 모양이다 — 고칠 때만 칸 안에 [저장](비우면 [지우기]), 그 밖에는 글자 수.
+/// 창을 열 때마다 서버에서 다시 받는다(`CheckSettingsWindowController.show`).
 struct StatusMessageSettingsRow: View {
     let store: WorkTimerStore
 
     @State private var draft = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(StatusMessageText.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(CheckTheme.primaryText)
-            HStack(spacing: 8) {
-                TextField(StatusMessageText.placeholder, text: $draft)
-                    .textFieldStyle(.plain)
-                    .font(.subheadline)
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .tint(CheckTheme.accent)
-                    .lineLimit(1)
-                    .disabled(store.isUpdatingStatusMessage)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(CheckTheme.fieldFill)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(CheckTheme.border, lineWidth: 1)
-                    )
-                    // 이 칸이 선 창을 조합 확정 문에 알려 준다(`save()` 첫 줄이 이 창의 조합을 확정한다).
-                    .background(FeedbackReplyWindowAnchor(slot: .settingsStatusMessage).frame(width: 0, height: 0))
-                    .onSubmit(save)
-                    .accessibilityLabel(StatusMessageText.title)
-                if hasStoredStatus {
-                    clearButton
-                }
-                saveButton
+        VStack(alignment: .trailing, spacing: 5) {
+            HStack(spacing: 12) {
+                SettingsRowLabel(title: StatusMessageText.title)
+                Spacer(minLength: 8)
+                field
             }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(notice)
-                    .font(.caption2)
-                    .foregroundStyle(isNoticeError ? CheckTheme.danger : CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 6)
-                // 서버는 코드포인트로 센다(char_length) — 카운터도 서버와 같은 정규화를 거친 길이다.
-                Text(StatusMessage.counterText(draft))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(isOverLength ? CheckTheme.danger : CheckTheme.secondaryText)
-                    .fixedSize()
+            if let hint {
+                SettingsRowHint(text: hint.text, color: hint.color, showsCheck: hint.check)
             }
         }
+        .settingsRow(vertical: 8)
         .onAppear {
-            // 서버에서 다시 받는 것은 여기가 아니라 창을 열 때마다 도는 `CheckSettingsWindowController.show()` 다
-            // (`refreshMyStatusMessageForSettings`) — 이 onAppear 는 창 수명에 한 번뿐이라, 여기서 받으면 폰에서 바꾼 값을 영영 못 본다.
             draft = store.myStatusMessage ?? ""
         }
         .onChange(of: store.myStatusMessage) { old, new in
-            // 서버가 정규화해 돌려준 값 · 늦게 도착한 내 값 · 창을 열 때 다시 받은 값(폰에서 바꾼 것)으로 되맞춘다.
-            // 사용자가 이미 고쳐 쓰고 있으면 건드리지 않는다.
             if StatusMessage.sanitized(draft) == (old ?? "") { draft = new ?? "" }
         }
     }
 
+    private var field: some View {
+        HStack(spacing: 8) {
+            TextField(StatusMessageText.placeholder, text: $draft)
+                .textFieldStyle(.plain)
+                .font(SettingsLook.rowFont)
+                .foregroundStyle(SettingsLook.primaryText)
+                .tint(SettingsLook.accent)
+                .lineLimit(1)
+                .disabled(store.isUpdatingStatusMessage)
+                .focused($focused)
+                .background(FeedbackReplyWindowAnchor(slot: .settingsStatusMessage).frame(width: 0, height: 0))
+                .onSubmit(save)
+                .accessibilityLabel(StatusMessageText.title)
+                .accessibilityHint(StatusMessageText.hint)
+            if canSave {
+                if isClearing { clearButton } else { saveButton }
+            } else {
+                SettingsFieldCounter(text: StatusMessage.counterText(draft), over: isOverLength)
+            }
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, canSave ? 4 : 10)
+        .modifier(SettingsFieldFrame(focused: focused, error: isNoticeError, disabled: store.isUpdatingStatusMessage))
+    }
+
     private var hasStoredStatus: Bool { store.myStatusMessage != nil }
+
+    /// 칸을 비우고 [지우기]를 누르는 갈래(저장된 상태메시지가 있을 때만).
+    private var isClearing: Bool { hasStoredStatus && StatusMessage.sanitized(draft).isEmpty }
 
     private var isOverLength: Bool { StatusMessage.length(draft) > StatusMessage.maxLength }
 
-    /// 저장할 것이 있는가 — 왕복 중이 아니고 · 길이 안이고 · 지금 값과 다르다(비운 입력은 '지우기'로 다르다).
+    private var isDirty: Bool { StatusMessage.sanitized(draft) != (store.myStatusMessage ?? "") }
+
     private var canSave: Bool {
         guard !store.isUpdatingStatusMessage, !isOverLength else { return false }
         let next: String? = {
@@ -653,11 +720,14 @@ struct StatusMessageSettingsRow: View {
         return next != store.myStatusMessage
     }
 
-    /// 안내 한 줄: 스토어가 세운 결과 > 길이 초과 > 기본 도움말.
-    private var notice: String {
-        if let stored = store.statusMessageNotice { return stored }
-        if isOverLength { return StatusMessageText.tooLong(StatusMessage.maxLength) }
-        return StatusMessageText.hint
+    private var hint: (text: String, color: Color, check: Bool)? {
+        if let stored = store.statusMessageNotice {
+            let error = store.isStatusMessageNoticeError
+            return (stored, error ? SettingsLook.error : SettingsLook.ok, !error)
+        }
+        if isOverLength { return (StatusMessageText.tooLong(StatusMessage.maxLength), SettingsLook.error, false) }
+        if isDirty { return (StatusMessageText.hint, SettingsLook.secondaryText, false) }
+        return nil
     }
 
     private var isNoticeError: Bool {
@@ -667,64 +737,28 @@ struct StatusMessageSettingsRow: View {
 
     @ViewBuilder
     private var saveButton: some View {
-        Button(action: save) {
-            Text(StatusMessageText.save)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .frame(height: 28)
-                .background {
-                    if canSave {
-                        Capsule().fill(CheckTheme.gaugeGradient)
-                    } else {
-                        Capsule().fill(CheckTheme.trackFill)
-                            .overlay(Capsule().strokeBorder(CheckTheme.border, lineWidth: 1))
-                    }
-                }
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .disabled(!canSave)
-        .opacity(canSave ? 1 : 0.55)
-        .checkTooltip("상태메시지 저장")
+        SettingsFieldSaveButton(title: StatusMessageText.save, action: save)
+            .checkTooltip("상태메시지 저장")
     }
 
-    /// [지우기] — 저장된 상태가 있을 때만 선다. 누르면 입력칸을 비우고 곧바로 지운다(되묻지 않는다: 다시 쓰면 그만이다).
     @ViewBuilder
     private var clearButton: some View {
-        Button(action: clear) {
-            Text(StatusMessageText.clear)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(
-                    Capsule().fill(CheckTheme.trackFill)
-                        .overlay(Capsule().strokeBorder(CheckTheme.border, lineWidth: 1))
-                )
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .disabled(store.isUpdatingStatusMessage)
-        .checkTooltip("상태메시지 지우기")
+        SettingsFieldSaveButton(title: StatusMessageText.clear, action: clear)
+            .checkTooltip("상태메시지 지우기")
     }
 
     private func save() {
-        // ★ **조합을 먼저 확정한다**(별명 행과 같은 문). 마지막 한글 음절이 조합 중인 채로 [저장]·Enter 가 오면 그 음절이
-        //   `draft` 에 아직 없다. 확정은 동기라 바로 아래 `canSave`·`draft` 가 화면에 보이던 글 전체를 읽는다. 순서를 바꾸지 마라.
         FeedbackReplySend.commitActiveComposition(slot: .settingsStatusMessage)
         guard canSave else { return }
         let text = draft
         Task { @MainActor in
             if await store.updateStatusMessage(text) {
-                // 서버가 실제로 저장한 값(정규화 결과)으로 입력칸을 되맞춘다.
                 draft = store.myStatusMessage ?? ""
             }
         }
     }
 
     private func clear() {
-        // 조합 중인 글자가 남아 지운 뒤에 다시 튀어나오지 않게 먼저 확정하고 비운다.
         FeedbackReplySend.commitActiveComposition(slot: .settingsStatusMessage)
         draft = ""
         Task { @MainActor in
@@ -732,6 +766,7 @@ struct StatusMessageSettingsRow: View {
         }
     }
 }
+
 
 // MARK: - 프로필 사진 삭제 행 (v0.3.36)
 
@@ -755,137 +790,109 @@ enum AvatarRemovalNoticeTone {
     }
 }
 
-/// 프로필 사진을 지워 기본(착용 캐릭터)으로 되돌리는 행.
-///
-/// **왜 여기인가**(팝오버의 내 아바타 hover 가 아니라): 사진을 올리는 자리는 팀 목록의 내 행이지만, 그 행은
-/// **팀에 속한 사람에게만** 있다. 무소속 사용자도 사진을 올릴 수 있고(설정·가입 경로) 그러면 지울 자리가 없어진다.
-/// 설정 창은 누구에게나 같은 자리에 있다.
-///
-/// **왜 alert/sheet/Menu 가 아닌가**: 이 앱의 맥 화면에는 그 관례가 없다(오목 기권·차단 해제 전부 같은 줄에서
-/// 확인한다). 그래서 `BlockedPersonRow` 의 2단 확인을 그대로 따른다 — 평소 [기본 캐릭터로 되돌리기] →
-/// 누르면 같은 줄이 [취소]+[되돌리기] 로 바뀐다.
-///
-/// **설명 줄이 곧 결과 줄이다**(별명 행 `DisplayNameSettingsRow.notice` 와 같은 규약): 우선순위는
-/// 결과 > 확인 안내 > 기본 설명. 줄을 따로 더 달지 않는 이유는 이 창이 높이 계약을 가진 창이기 때문이다 —
-/// 누르는 순간 줄이 하나 생기면 맨 아래 행이 그만큼 잘린다. 대신 세 문구가 같은 폭에서 **몇 줄이 되는지**를
-/// `V0336AvatarRemovalTests` 가 실제 카드 안쪽 폭으로 그려서 재고, 가장 높은 상태가 창 예산 안인지 단언한다.
-///
-/// **사진 유무를 묻지 않는다**: 행은 늘 보이고(로그인 상태면) 늘 눌린다. 사진이 없으면 스토리지가 404 를 내고
-/// 코어가 그걸 "없다"로 읽은 뒤 표를 null 로 덮는다(`SupabaseWorkService.removeAvatar`) — "없는 걸 지웠다"도
-/// 성공이다. 유무로 잠그면 서버 사진과 화면 사진이 어긋난 사람(캐시·폴링 지연)이 **탈출구를 잃는다**.
-///
-/// **확인 단계는 스토어가 쥔다**(뷰 `@State` 가 아니다): 설정 창은 닫아도 파괴되지 않아서(`orderOut`)
-/// 뷰 로컬이면 확인이 창을 넘어 살아남는다 — 다음에 열면 빨간 [되돌리기]가 이미 무장돼 있다.
-/// 창 컨트롤러가 열 때·닫을 때 `store.resetAvatarRemovalRow()` 로 접는다.
-struct AvatarRemovalSettingsRow: View {
-    /// 이 행이 **평상 상태보다 더 자랄 수 있는 최대치**(pt, 카드 안쪽 폭 328 실측 2026-09-21).
-    ///
-    /// 설명 줄은 한 줄(46pt)이지만 두 문구에서 **두 줄(59pt)** 이 된다: 확인 안내(`confirmDetail`)와
-    /// "파일이 남았어요"(`fileLeftMessage`). 둘 다 사용자가 버튼을 누른 **뒤에야** 나타나므로 설정 화면
-    /// 전체 렌더로는 절대 안 잡힌다 — 전체 렌더는 언제나 평상 상태다. 그래서 창 높이 계약
-    /// (`CheckSettingsWindowController.defaultContentSize` · `CheckSettingsView.adminContentHeight`)은
-    /// **전체 렌더 + 이 값**으로 잡는다. `V0336AvatarRemovalTests` 가 네 상태를 실제 폭으로 그려
-    /// 이 숫자를 되묻고, 열린 상태·닫힌 상태가 둘 다 창 예산 안인지 단언한다.
-    static let maxExtraHeight: CGFloat = 13
+extension AvatarRemovalNoticeTone {
+    /// 설정 창 색표의 같은 갈래(성공 = 초록 · 남음 = 노랑 · 실패 = 빨강).
+    var settingsColor: Color {
+        switch self {
+        case .success: return SettingsLook.ok
+        case .warning: return SettingsLook.warn
+        case .failure: return SettingsLook.error
+        }
+    }
+}
 
+/// 사진 줄 — [기본 캐릭터로] 한 번, 확인 한 번(되돌릴 수 없다). 확인 · 결과는 이 줄 안에서만 바뀐다.
+/// 올리기는 팝오버 내 자리에 있다(말풍선 글).
+struct AvatarRemovalSettingsRow: View {
     let store: WorkTimerStore
 
     var body: some View {
         let isRemoving = store.isRemovingAvatar
         let confirming = store.isConfirmingAvatarRemoval
-        // 로그인 전에는 지울 사진도, 지울 권한도 없다. 눌러도 아무 일이 없는 버튼을 두지 않는다(검토 지적 ⑤).
-        let signedOut = store.session == nil
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(AvatarRemovalText.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                Text(notice)
-                    .font(.caption2)
-                    .foregroundStyle(noticeColor)
-                    .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .center, spacing: 12) {
+            CheckAvatarView(
+                name: store.displayName,
+                userID: store.session?.userID,
+                avatarURL: store.settingsMyAvatarURL,
+                size: 44
+            )
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                SettingsRowLabel(title: SettingsPaneCopy.photo, tip: confirming ? nil : SettingsPaneCopy.photoTip)
+                if let notice {
+                    Text(notice.text)
+                        .font(SettingsLook.smallFont)
+                        .foregroundStyle(notice.color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 8)
             if confirming {
-                FeedbackSegmentChip(label: AvatarRemovalText.cancel, tint: CheckTheme.accent, isSelected: false) {
+                SettingsPillButton(title: AvatarRemovalText.cancel) {
                     store.isConfirmingAvatarRemoval = false
                 }
-                FeedbackPrimaryButton(
-                    label: AvatarRemovalText.confirm,
-                    enabled: !isRemoving,
-                    // 되돌릴 수 없는 동작이라 danger 로 칠한다(차단 확인과 같은 규약).
-                    tint: CheckTheme.danger
+                SettingsFilledButton(
+                    title: AvatarRemovalText.confirm, fill: SettingsLook.dangerFill, textColor: .white,
+                    enabled: !isRemoving
                 ) {
                     store.isConfirmingAvatarRemoval = false
                     store.removeAvatar()
                 }
             } else {
-                FeedbackPrimaryButton(
-                    label: isRemoving ? AvatarRemovalText.inFlight : AvatarRemovalText.action,
-                    enabled: !isRemoving && !signedOut
+                SettingsPillButton(
+                    title: isRemoving ? AvatarRemovalText.inFlight : SettingsPaneCopy.photoAction,
+                    enabled: !isRemoving && store.session != nil
                 ) {
-                    // 누르는 순간 앞선 결과 한 줄을 치운다 — 안 치우면 새 확인 위에 옛 "되돌렸어요"가 남는다.
                     store.avatarRemovalNotice = nil
                     store.isConfirmingAvatarRemoval = true
                 }
-                .checkTooltip(signedOut ? AvatarRemovalText.signedOutMessage : AvatarRemovalText.detail)
+                .checkTooltip(store.session == nil ? AvatarRemovalText.signedOutMessage : AvatarRemovalText.detail)
+                .accessibilityLabel(AvatarRemovalText.action)
             }
         }
+        .settingsRow(vertical: 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AvatarRemovalText.title)
+        .accessibilityHint(AvatarRemovalText.detail)
     }
 
-    /// 한 줄 우선순위: 스토어가 세운 결과 > 로그인 전 안내 > 확인 안내 > 기본 설명(별명 행과 같은 규약).
-    private var notice: String {
-        if let result = store.avatarRemovalNotice { return result }
-        if store.session == nil { return AvatarRemovalText.signedOutMessage }
-        if store.isConfirmingAvatarRemoval { return AvatarRemovalText.confirmDetail }
-        return AvatarRemovalText.detail
-    }
-
-    private var noticeColor: Color {
-        if store.avatarRemovalNotice != nil { return store.avatarRemovalNoticeTone.color }
-        if store.session == nil { return CheckTheme.secondaryText }
-        return store.isConfirmingAvatarRemoval ? CheckTheme.pending : CheckTheme.secondaryText
+    private var notice: (text: String, color: Color)? {
+        if let result = store.avatarRemovalNotice { return (result, store.avatarRemovalNoticeTone.settingsColor) }
+        if store.isConfirmingAvatarRemoval { return (SettingsPaneCopy.photoConfirm, SettingsLook.warn) }
+        return nil
     }
 }
 
-// MARK: - 아이폰 앱 설치 QR 행 (v0.3.40)
+// MARK: - 아이폰 앱 설치 QR (v0.3.40)
 
-/// `[아이폰 앱 / QR 을 찍거나 앱스토어에서 아잉체크 를 검색하세요 · iOS 18 이상]  [QR]`. 소속 센터 행과 같은 골격(제목 +
-/// 설명 왼쪽, 값 오른쪽)에서 값 자리에 QR 판이 선다. 스토어를 받지 않는다 — 읽는 것이 상수 둘(주소·문구)뿐이라 어떤 상태에도
-/// 같은 그림이고, 그래서 창 높이 계약에 **고정 88pt** 로 들어간다(QR 판 = 72 + 여백 8×2, `AvatarRemovalSettingsRow` 처럼
-/// 누르면 자라는 상태가 없다).
-///
-/// 문구는 `CheckIOSAppText` 한 벌에서만 온다 — 검색어(`storeSearchName`)를 바꿀 일이 생기면 그 한 줄이 이 행과 팝오버
-/// 카드 캡션을 함께 바꾼다. 최소 iOS(`CheckAppLinks.iosMinimumVersionText`)를 같이 적는 이유는 구형 아이폰이 QR 을 찍고
-/// **나서** "호환되지 않음"을 만나지 않게 하기 위해서다.
+/// 아이폰 앱 QR 묶음(아이폰 · 약관 칸 맨 위).
 struct IOSAppInstallSettingsRow: View {
-    /// QR 한 변(pt). 팝오버 카드와 같은 값 — 근거는 `AppNoticeCard.qrSide` 주석(가장 촘촘한 맥 화면에서 14.4mm).
     static let qrSide: CGFloat = AppNoticeCard.qrSide
-    /// 주소가 고정이라 그림도 고정이다 — 창을 여닫을 때마다 다시 굽지 않는다.
     private static let qrImage: CGImage? = CheckQRCode.image(for: CheckAppLinks.iosAppStore.absoluteString)
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(CheckIOSAppText.settingsTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                Text(CheckIOSAppText.settingsDetail)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    // 창을 좁혀도 말줄임 대신 줄바꿈한다(이 창의 설명 줄 규약).
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            // 생성이 실패하면(고정 주소라 사실상 없다) 빈 상자 대신 자리를 비운다 — 설명의 검색어가 남은 길이다.
+        HStack(alignment: .center, spacing: 14) {
             if let image = Self.qrImage {
                 CheckQRCodeView(image: image, side: Self.qrSide)
                     .accessibilityLabel("아이폰 앱 설치 QR 코드")
             }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(CheckIOSAppText.settingsTitle)
+                    .font(SettingsLook.rowFont)
+                    .foregroundStyle(SettingsLook.primaryText)
+                Text(SettingsPaneCopy.iphoneDetail)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
+        .padding(12)
         .accessibilityElement(children: .contain)
+        .accessibilityHint(CheckIOSAppText.settingsDetail)
     }
 }
+
 
 // MARK: - 근무 시작·종료 단축키 기록 행 (v0.3.23)
 
@@ -964,15 +971,15 @@ struct WorkShortcutKeycapFace: View {
         shape
             .fill(
                 LinearGradient(
-                    colors: [Color.white.opacity(isPressed ? 0.07 : 0.13), Color.white.opacity(0.05)],
+                    colors: [Color.white.opacity(isPressed ? 0.04 : 0.09), Color.white.opacity(0.05)],
                     startPoint: .top, endPoint: .bottom
                 )
             )
             // 기록 중 테두리·후광은 켜짐 스위치의 도착점 색(accent)과 같은 문법 — "지금 이 칸이 듣고 있다".
-            .overlay(shape.strokeBorder(isRecording ? CheckTheme.accent : CheckTheme.border, lineWidth: isRecording ? 1.5 : 1))
+            .overlay(shape.strokeBorder(isRecording ? SettingsLook.accent : Color.white.opacity(0.12), lineWidth: isRecording ? 1.5 : 1))
             // 키캡의 아랫면. 눌리면 사라져 손끝에 '들어갔다'가 붙는다.
-            .shadow(color: .black.opacity(isPressed ? 0 : 0.40), radius: 0, x: 0, y: 1.5)
-            .shadow(color: CheckTheme.accent.opacity(isRecording ? 0.34 : 0), radius: 6)
+            .shadow(color: .black.opacity(isPressed ? 0 : 0.50), radius: 0, x: 0, y: 1.5)
+            .shadow(color: SettingsLook.accent.opacity(isRecording ? 0.24 : 0), radius: 6)
     }
 }
 
@@ -986,19 +993,13 @@ private struct WorkShortcutKeycapButtonStyle: ButtonStyle {
     }
 }
 
-/// 단축키 기록 행: `[키캡: 지금 조합] [기본값으로]` + 상태 한 줄. 설정 창의 '근무 시작·종료 단축키' 스위치 바로 아래에 붙는다.
-///
-/// ★ **TextField·Picker·Menu 를 쓰지 않는다.** 이 저장소의 렌더 검증(ImageRenderer)은 그 셋을 노란 상자(255,204,0)로
-///   그려, 그 자리는 픽셀 커버리지가 0이 된다 — 키캡이 잘리거나 겹쳐도 스냅샷이 영영 못 본다. 버튼 + 도형 + Text 만 쓴다.
-///   입력도 TextField 로 받지 않는다: 조합 키는 글자가 아니고, 한글 입력 상태에서는 TextField 가 조합 중 글자를 삼킨다.
-///   받는 쪽은 로컬 키 모니터다(`WorkShortcutRecordingSession`).
-///
-/// ★ 기록을 끝내는 문이 **전부** 있어야 한다. 기록 중에는 전역 등록이 내려가 있어서 하나라도 빠지면 전역 단축키가
-///   앱을 다시 켤 때까지 멈춘다: 수락·esc(세션) · 키캡 다시 누름(여기) · 15초 시간 초과 · 앱 비활성(세션) ·
-///   스위치 끄기·사라짐(여기) · 설정 창 닫기(`CheckSettingsWindowController.close()`·`windowWillClose`).
+/// 단축키 줄: 이름 · [기본으로](바꾼 사람만) · 키캡(누르면 새 조합 듣기) · 스위치. 안내 한 줄(듣는 중 · 거절 · 겹침 · 실패)은 이 줄 아래에만.
+/// 키캡을 누르면 기록을 시작하고(`WorkShortcutRecordingSession`), esc 나 다시 누르면 그만둔다.
 struct WorkShortcutRecorderRow: View {
     let store: WorkTimerStore
     let session: WorkShortcutRecordingSession
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(store: WorkTimerStore, session: WorkShortcutRecordingSession = .shared) {
         self.store = store
@@ -1018,34 +1019,28 @@ struct WorkShortcutRecorderRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .trailing, spacing: 5) {
             HStack(spacing: 8) {
-                keycap
+                SettingsRowLabel(title: SettingsPaneCopy.shortcut)
+                Spacer(minLength: 8)
                 if store.workShortcut != .default {
                     resetButton
                 }
-                Spacer(minLength: 0)
+                keycap
+                switchButton
             }
             if let notice {
-                Text(notice.text)
-                    .font(.caption2)
-                    .foregroundStyle(color(for: notice.tone))
-                    // 좁혀도 말줄임 대신 줄바꿈(이 창의 설명 줄 규약).
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingsRowHint(text: notice.text, color: color(for: notice.tone))
             }
         }
-        // 기록이 뷰 밖의 문(창 닫기·시간 초과)으로 끝났으면 모니터도 걷는다(세션의 end 는 멱등).
+        .settingsRow(vertical: 9)
         .onChange(of: store.isRecordingWorkShortcut) { _, recording in
             if !recording { session.end() }
         }
-        // 기록 중에 스위치를 끄면 키캡이 비활성이 되어 '다시 눌러 끝내기'가 막힌다 — 그 순간 여기서 끝낸다.
         .onChange(of: store.workShortcutEnabled) { _, enabled in
             if !enabled { session.end() }
         }
         .onDisappear { session.end() }
-        // 행이 처음 나타날 때 전역 등록을 다시 판정한다. 겹침(.conflict)은 등록 결과가 아니라 그 순간의 시스템 목록으로만 알 수
-        // 있어서, 시스템 설정에서 겹치는 단축키를 끄고 온 사람에게는 누가 다시 물어야 풀린다. 창을 닫았다 다시 열 때는 이 뷰가
-        // 창에 붙은 채라 onAppear 가 다시 오지 않으므로 그 문은 `CheckSettingsWindowController.show()` 가 맡는다(두 곳에서 부르는 이유).
         .onAppear { store.requestWorkShortcutReapply() }
     }
 
@@ -1058,67 +1053,60 @@ struct WorkShortcutRecorderRow: View {
             }
         } label: {
             Text(isRecording ? "새 조합을 누르세요" : store.workShortcut.displayString)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isRecording ? CheckTheme.accent : CheckTheme.primaryText)
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(isRecording ? 0 : 0.7)
+                .foregroundStyle(isRecording ? SettingsLook.accent : SettingsLook.primaryText)
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 12)
-                .frame(minWidth: 92)
-                .frame(height: 28)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
         }
         .buttonStyle(WorkShortcutKeycapButtonStyle(isRecording: isRecording))
-        // 창이 열릴 때 첫 포커스 링이 키캡 위에 사각으로 겹치는 것을 막는다(이 창의 기존 규약 — 스위치 주석).
         .focusEffectDisabled()
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.45)
-        // 기호(⌃⌥⌘)는 VoiceOver 가 제대로 못 읽는다 — 낭독용 문장을 준다.
         .accessibilityLabel(isRecording ? "새 조합을 누르세요" : store.workShortcut.spokenDescription)
         .accessibilityHint(isRecording ? "esc 로 취소해요" : "눌러서 새 조합을 기록해요")
     }
 
     private var resetButton: some View {
-        Button {
-            // 기록 중에 누르면 기록부터 끝낸다 — 안 그러면 기본값이 저장된 뒤에도 전역 등록이 내려가 있다.
+        SettingsPillButton(title: SettingsPaneCopy.shortcutReset, enabled: isEnabled) {
             session.end()
             store.resetWorkShortcut()
-        } label: {
-            Text("기본값으로")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(CheckTheme.primaryText)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 12)
-                .frame(height: 26)
-                .background {
-                    // 캐릭터 칩의 '안 고른' 모양과 같은 문법(trackFill + border).
-                    Capsule().fill(CheckTheme.trackFill)
-                        .overlay(Capsule().strokeBorder(CheckTheme.border, lineWidth: 1))
-                }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.45)
         .checkTooltip("\(WorkShortcut.default.displayString) 로 되돌려요")
         .accessibilityLabel("기본값으로 되돌리기")
         .accessibilityValue(WorkShortcut.default.spokenDescription)
     }
 
+    private var switchButton: some View {
+        Button {
+            store.setWorkShortcutEnabled(!isEnabled)
+        } label: {
+            SettingsSwitchTrack(isOn: isEnabled, reduceMotion: reduceMotion)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel(SettingsPaneCopy.shortcut)
+        .accessibilityValue(isEnabled ? "켜짐" : "꺼짐")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityHint(SettingsPaneCopy.shortcutDetail)
+    }
+
     private func color(for tone: WorkShortcutRecorderNotice.Tone) -> Color {
         switch tone {
-        case .hint: return CheckTheme.secondaryText
-        case .retry: return CheckTheme.pending
-        case .danger: return CheckTheme.danger
+        case .hint: return SettingsLook.secondaryText
+        case .retry: return SettingsLook.warn
+        case .danger: return SettingsLook.error
         }
     }
 }
 
-// MARK: - 소속 센터 행 (v0.3.13) — 읽기 전용
+// MARK: - 소속 센터 줄 (v0.3.13) — 읽기 전용
 
-// 행이 그릴 세 가지 상태(`CenterSettingsRowState`)는 코어 `CenterLabel.swift` 에 있다(폰 나 → 설정도 같은 판정을 쓴다 — 폰 1.0.16).
-
-/// 소속 센터 행. **읽기 전용이다** — 피커도 버튼도 PATCH 도 없다(위 열거형 주석에 근거).
-/// 토글 행과 같은 좌우 구조(제목·설명 열 + 우측 값)라 '내 정보' 카드 안에서 층이 맞는다.
+/// 소속 센터(읽기만). **센터가 있는 사람에게만** 선다 — 앱에 '소마 사람' 표시 값이 없어 `myCenter != nil` 로 가른다(인계 §2 제안).
+/// 센터를 받는 일은 프로필 칸이 한다(줄이 없을 때도 받아야 줄이 생긴다).
 private struct CenterSettingsRow: View {
     let store: WorkTimerStore
 
@@ -1127,32 +1115,23 @@ private struct CenterSettingsRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("소속 센터")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                Text(state.caption)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    // 창을 좁혀도 말줄임 대신 줄바꿈한다(토글 행과 같은 규약).
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        HStack(spacing: 8) {
+            SettingsRowLabel(title: SettingsPaneCopy.center)
+            SettingsTag(text: SettingsPaneCopy.somaOnly, tint: SettingsLook.tagSoma)
             Spacer(minLength: 8)
-            // 값은 절대 줄이지 않는다 — 좁힐 때 접혀야 하는 것은 설명이고 이 두 글자가 아니다.
             Text(state.value)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(CheckTheme.primaryText)
+                .font(.system(size: 12.5))
+                .foregroundStyle(SettingsLook.secondaryText)
                 .lineLimit(1)
                 .fixedSize()
                 .accessibilityLabel("소속 센터 \(state.value)")
         }
-        // 창을 열 때 아직 모르면 여기서 묻는다. 로그인 직후 설정 로드가 blip 으로 실패하면 그 함수는
-        // 래치에 걸려 다시 안 돌아 이 행이 그 세션 내내 '불러오는 중'에 멈춘다 — 여기가 그 복구 경로다.
-        // 이미 알고 있으면 스토어가 즉시 반환하므로 여닫아도 왕복은 늘지 않는다.
-        .task { await store.loadMyCenterIfNeeded() }
+        .settingsRow()
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(state.caption)
     }
 }
+
 
 // MARK: - 착용 캐릭터 (v0.3.15) — 관리자 전용
 
@@ -1215,26 +1194,17 @@ enum CheckCharacterPicker {
     }
 }
 
-/// 착용 캐릭터 선택 행. **관리자에게만 보인다** — 호출부(`CheckSettingsView`)가 `store.ultraUnlimited` 로 가린다.
+/// 착용 캐릭터 고르기 줄. **관리자에게만 보인다** — 호출부(프로필 칸)가 `store.ultraUnlimited` 로 가린다.
 ///
-/// ★ 왜 `Picker`/`Menu` 가 아니라 버튼 줄인가. 이 저장소의 렌더 검증은 `ImageRenderer` 로 잘림·겹침을
-///   픽셀로 보는데, `Menu`·`TextField` 는 그 렌더러에서 **노란 상자**로 그려진다(실측 — 그 자리는 픽셀
-///   커버리지가 0이라 색 결함이 8일간 안 잡혔다). 피커로 만들면 이 행은 스냅샷에서 보이지 않는 것과 같다.
-///   칩(캡슐) 버튼 줄은 순수 도형+Text 라 그대로 찍힌다. 모양은 별명 행의 [저장] 버튼과 같은 문법이다
-///   (고른 것 = gaugeGradient, 나머지 = trackFill + border).
-///
+/// ★ 왜 `Picker`/`Menu` 가 아니라 칩 줄인가. `ImageRenderer` 는 `Menu`·`TextField` 를 노란 상자로 그린다 — 피커로 만들면 이 줄은
+///   스냅샷에서 보이지 않는 것과 같다. 칩은 순수 도형+Text 라 그대로 찍힌다.
 /// ★ 로컬 저장이 이기면 `onChosen` 으로 **서버에도 민다**(definer RPC `set_character`).
-///   `ultraUnlimited` 는 표시 깃발이지 권한이 아니다 — 무엇이 보이는지는 정해도 무엇이 바뀌는지는 서버가 정한다.
 struct CheckCharacterSettingsRow: View {
     let catalog: CharacterCatalog
     let selection: CharacterSelection
-    /// 되그릴 쪽에 알리는 통로. 테스트가 자기 인스턴스를 넣어 전역을 안 건드린다.
     var broadcast: CharacterSelectionBroadcast = .shared
-    /// 저장이 이긴 뒤 한 번. 서버에 밀어 넣는 자리다(`CheckCharacterPanel.onChosen` 과 같은 규약).
     var onChosen: (String) -> Void = { _ in }
 
-    /// 눌린 칩을 즉시 옮기기 위한 로컬 거울. 진짜 값은 `selection` 에 있다 —
-    /// 저장이 **거절되면 여기도 안 움직인다**(화면만 바뀌었다가 조용히 되돌아가는 거짓말을 만들지 않는다).
     @State private var selectedID: String
 
     init(
@@ -1252,22 +1222,11 @@ struct CheckCharacterSettingsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("캐릭터")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                Text("오버레이와 메뉴바에 나오는 내 캐릭터예요.")
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    // 좁혀도 말줄임 대신 줄바꿈(이 창의 설명 줄 규약).
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                SettingsRowLabel(title: SettingsPaneCopy.character)
+                SettingsTag(text: SettingsPaneCopy.adminOnly, tint: SettingsLook.tagAdmin)
+                Spacer(minLength: 0)
             }
-            // 목록 순서의 주인은 카탈로그다(`allIDs` 가 **아잉 먼저**, 나머지는 id 정렬).
-            // 여기서 다시 정렬하면 폴백 대상이 첫 칸이라는 사실이 두 곳에 적히고, 갈리는 날 조용히 어긋난다.
-            // 칩이 줄어들 만큼 줄어도 행 폭을 넘치면(v0.3.77 빼빼로로 내장이 일곱 — 칩 13개) **앞을 붙잡고 뒤를 자른다**: 넘친 HStack 은
-            // 가운데 정렬로 양쪽이 잘려 첫 칸(아잉 — 폴백 대상, 대개 고른 칩)이 통째로 화면 밖으로 밀렸다(V0316 '진짜 칩' 시험이 잡았다).
-            // 넘치지 않을 때의 모양(칩이 '…' 로 줄어 한 줄에 다 선다)은 그대로다. 관리자 전용 행이다(`store.ultraUnlimited`).
-            // minWidth 0 이 핵심이다 — 빼면 틀이 넘친 자식의 폭을 하한으로 삼아 행 전체가 넓어지고 도로 가운데로 밀린다(실측).
             HStack(spacing: 6) {
                 ForEach(catalog.allIDs, id: \.self) { id in
                     chip(id)
@@ -1277,63 +1236,63 @@ struct CheckCharacterSettingsRow: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
         }
+        .settingsRow(vertical: 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityHint(SettingsPaneCopy.characterDetail)
     }
 
     @ViewBuilder
     private func chip(_ id: String) -> some View {
         let isOn = id == selectedID
         Button {
-            // 저장이 이긴 경우에만 칩을 옮긴다.
             if CheckCharacterPicker.choose(id, selection: selection, broadcast: broadcast) {
                 selectedID = id
                 onChosen(id)
             }
         } label: {
-            Text(catalog.manifest(id: id)?.displayName ?? id)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isOn ? Color.white : CheckTheme.primaryText)
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(height: 26)
-                .background {
-                    if isOn {
-                        Capsule().fill(CheckTheme.gaugeGradient)
-                    } else {
-                        Capsule().fill(CheckTheme.trackFill)
-                            .overlay(Capsule().strokeBorder(CheckTheme.border, lineWidth: 1))
-                    }
+            HStack(spacing: 5) {
+                if isOn {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(SettingsLook.accent)
+                        .accessibilityHidden(true)
                 }
+                Text(catalog.manifest(id: id)?.displayName ?? id)
+                    .font(SettingsLook.buttonFont)
+                    .foregroundStyle(isOn ? SettingsLook.primaryText : SettingsLook.navText)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(
+                Capsule().fill(Color.white.opacity(0.06))
+                    .overlay(Capsule().strokeBorder(isOn ? SettingsLook.accent : Color.white.opacity(0.10), lineWidth: 1))
+            )
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        // 창이 열릴 때 첫 포커스 링이 캡슐 위에 사각으로 겹치는 것을 막는다(이 창의 기존 규약).
         .focusEffectDisabled()
         .accessibilityLabel(catalog.manifest(id: id)?.displayName ?? id)
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
     }
 }
 
-// MARK: - Settings window body
+// MARK: - Settings window body (맥 0.4.5 · 왼쪽 목차 · 흑연 유리)
 
-/// 설정 창 본문. **"한 번 정하고 잊는" 것만** 담는다.
-///
-/// 배경: 설정이 팝오버 본문·토큰 순위판·할 일 보드 창·전원 버튼 롱프레스 메뉴 네 군데로 흩어져,
-/// 만든 사람조차 못 찾는 항목이 생겼다(실사용 신고). 여기 모으는 기준은 **빈도**다 —
-/// 집중 모드처럼 하루에도 몇 번 켜고 끄는 것, 보드 배경 진하기처럼 대상을 보면서 조절해야 하는 것은
-/// 일부러 뺐다. 그건 쓰던 자리에 있어야 쓸 수 있다.
+/// 설정 창 콘텐츠 전부 — 왼쪽 목차(`SettingsSidebar`) + 오른쪽 칸(`CheckSettingsPaneView`). 크기는 **680×480 고정**이다
+/// (`SettingsLook.windowSize`). 예전 한 기둥 창의 높이 역사(470 → … → 1035, 관리자 1119)와 `ViewThatFits` 스크롤 대체는
+/// 없어졌다: 칸마다 가장 높은 상태가 432pt(`SettingsLook.paneHeightBudget`) 안에 들고, 시험은 칸 하나씩 그려 그 계약을 잰다.
+/// 실시간 연결 · 근무 박자 진단 두 줄은 v0.2.48 에 제보(`FeedbackDiagnostics` — 제보에 자동으로 붙는 줄)로 옮겼다. 팀원 전원이
+/// 여는 이 창에 다시 두지 않는다.
 struct CheckSettingsView: View {
     let store: WorkTimerStore
 
     /// 렌더 스냅샷 전용 시드. nil 이면 화면에 뜰 때 실제 로그인 항목 상태를 읽는다(앱 경로).
-    /// 값을 주면 SMAppService 를 **한 번도** 건드리지 않는다 — ImageRenderer 검증이 시스템 상태에
-    /// 의존하지 않게 하는 유일한 방법이다(onAppear 는 렌더러에서 도는 보장이 없다).
+    /// 값을 주면 SMAppService 를 **한 번도** 건드리지 않는다.
     private let launchAtLoginSeed: Bool?
 
-    /// 캐릭터 선택을 읽고 쓰는 도메인. 기본값 `.standard` 라 앱 전체(오버레이·메뉴바·미니게임)가 같은
-    /// 선택을 보고, 테스트는 자기 suite 를 넣어 **표준 도메인을 오염시키지 않는다** — 병렬로 도는 다른
-    /// 스위트가 아잉 픽셀을 재고 있어서, 여기서 표준에 쓰면 그쪽이 간헐적으로 빨개진다.
+    /// 캐릭터 선택을 읽고 쓰는 도메인. 시험은 자기 suite 를 넣어 표준 도메인을 오염시키지 않는다.
     private let characterDefaults: UserDefaults
-
-    @State private var launchAtLogin: Bool
 
     init(
         store: WorkTimerStore,
@@ -1343,115 +1302,67 @@ struct CheckSettingsView: View {
         self.store = store
         self.launchAtLoginSeed = launchAtLoginSeed
         self.characterDefaults = characterDefaults
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            SettingsSidebar(store: store)
+            CheckSettingsPaneView(
+                store: store, launchAtLoginSeed: launchAtLoginSeed, characterDefaults: characterDefaults
+            )
+            .padding(.top, SettingsLook.paneTop)
+            .padding(.horizontal, SettingsLook.paneSide)
+            .padding(.bottom, SettingsLook.paneBottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(
+            width: SettingsLook.windowSize.width, height: SettingsLook.windowSize.height, alignment: .topLeading
+        )
+        .background(SettingsLook.background)
+        // 툴팁 말풍선 레이어(v0.3.25) — 설정 창 루트. 창을 채우는 프레임·배경 뒤라 말풍선 자리가 창 전체다.
+        .checkTooltipLayer()
+        .appUserAvatarCharacters(from: store)
+    }
+}
+
+/// 오른쪽 칸 하나(제목 + 묶음). `pane` 을 주면 그 칸을, 안 주면 스토어가 고른 칸을 그린다.
+/// 칸 안 하위 화면(AI › 다른 기기 · 서버 연결 · 차단 · 계정 › 계정 삭제)도 여기서 갈린다 — 목차는 그대로, 오른쪽 자리만 바뀐다.
+/// ★ 시험은 이 뷰를 `SettingsLook.paneContentWidth` 폭으로 칸마다 그려 높이가 `paneHeightBudget`(432) 안인지 잰다.
+struct CheckSettingsPaneView: View {
+    let store: WorkTimerStore
+    private let pane: SettingsPane?
+    private let launchAtLoginSeed: Bool?
+    private let characterDefaults: UserDefaults
+
+    @State private var launchAtLogin: Bool
+
+    init(
+        store: WorkTimerStore,
+        pane: SettingsPane? = nil,
+        launchAtLoginSeed: Bool? = nil,
+        characterDefaults: UserDefaults = .standard
+    ) {
+        self.store = store
+        self.pane = pane
+        self.launchAtLoginSeed = launchAtLoginSeed
+        self.characterDefaults = characterDefaults
         _launchAtLogin = State(initialValue: launchAtLoginSeed ?? false)
     }
 
-    /// 창을 붙일 쪽(창 배선 담당)이 참고할 기본 폭. 설명 한 줄이 두 줄로 접히지 않는 최소치 근처다.
-    static let preferredWidth: CGFloat = 380
-
-    /// **관리자 화면**(캐릭터 선택기가 붙은 상태)의 실측 콘텐츠 높이(pt, preferredWidth 에서) — **가장 높은 상태**로 잰다.
-    ///
-    /// 일반 사용자 화면은 단축키 등록이 정상일 때 624pt, 단축키 안내 한 줄(macOS 단축키 겹침 · 등록 실패 · 기록 중 · 기록 거절)이 보이면 643pt 다
-    /// (v0.3.23 '근무 시작·종료 단축키' 묶음 포함) — 선택기는 `store.ultraUnlimited` 뒤에 있어 한 픽셀도 안 쓴다.
-    /// 관리자에게만 캐릭터 행(칩 한 줄 + 설명 한 줄 + 구분선)이 붙어 **89pt** 가 더 붙는다: 713 / 732(실측 2026-09-15).
-    ///
-    /// 왜 713 이 아니라 732 인가: 설정 창은 관리자에게 열 때 창을 **이 값까지** 키운다(`growForAdminContentIfNeeded`).
-    /// 안내 한 줄이 없는 쪽으로 잡으면 겹침·실패 안내가 뜨는 순간 맨 아래 캐릭터 칩 줄이 19pt 잘린다.
-    ///
-    /// ⚠️ **창 높이 계약(`CheckSettingsWindowController.defaultContentSize.height`)보다 크다.** 그래서 창 쪽이
-    ///    관리자일 때만 열면서 이 값까지 키운다. `V0316CharacterPickerTests` 가 가장 높은 상태를 그려 이 숫자를 되묻는다.
-    ///
-    /// v0.3.34: '내 정보'에 [차단한 사람] 행이 붙어 일반 698 / 관리자 787(둘 다 +55, 실측 2026-09-20). 창 계약은 703 이었다.
-    ///
-    /// v0.3.36: '내 정보'에 [프로필 사진] 행(기본 캐릭터로 되돌리기)이 붙어 전체 렌더가 일반 753 / 관리자 842
-    /// (둘 다 +55, 실측 2026-09-21 폭 380)가 됐다. **여기서 끝이 아니다**: 그 행은 [기본 캐릭터로 되돌리기]를
-    /// 누르면 확인 안내가 두 줄로 접혀 **+13pt** 자란다(`AvatarRemovalSettingsRow.maxExtraHeight`, 실측 카드 안쪽 폭 328 —
-    /// 46 → 59). 확인 단계와 결과 문구는 전체 렌더로는 절대 안 그려지므로(누른 뒤에만 존재한다) 그 13pt 를
-    /// 더한 값이 진짜 최악값이다: 842 + 13 = **855**. 창 계약은 771 이었다.
-    ///
-    /// 더하지 않으면 정확히 이 사고가 난다 — 관리자가 [되돌리기]를 누르는 **그 순간** 맨 아래 캐릭터 칩 줄이 13pt 잘린다.
-    ///
-    /// v0.3.40: '일반'에 [아이폰 앱] 설치 QR 행(`IOSAppInstallSettingsRow`)이 붙어 전체 렌더가 일반 866 / 관리자 955
-    /// (둘 다 **+113** = 구분선 1 + 간격 12×2 + QR 판 88, 실측 2026-09-28 폭 380). 이 행은 누르면 자라는 상태가 없다 —
-    /// 최악값은 여전히 되돌리기 확인의 +13 이라 955 + 13 = **968**. 창 계약은 884 다. V0340 이 같은 등식을 되묻는다.
-    ///
-    /// v0.3.51: '내 정보'의 별명 아래 [상태메시지] 행(`StatusMessageSettingsRow`)이 붙어 전체 렌더가 일반 962 / 관리자 1051
-    /// (둘 다 **+96** = 구분선 1 + 간격 12×2 + 행 71, 실측 2026-10-14 폭 380). 행은 누르거나 결과가 떠도 자라지 않는다(안내 한 줄 고정) —
-    /// 최악값은 되돌리기 확인의 +13 그대로라 1051 + 13 = **1064**. 창 계약은 980 이고, 화면이 그보다 작으면 창이 화면에서 멈추고 본문이 스크롤된다.
-    // 2026-11(aing-scan): [원격 기계 연결] 행 +55 → 1106 + 13 = 1119(실측 2026-11-07 폭 380).
-    static let adminContentHeight: CGFloat = 1119
+    private var current: SettingsPane { pane ?? store.settingsPane }
 
     var body: some View {
         Group {
-            if store.showsBlockedPeopleInSettings {
-                // 설정 → 차단한 사람(v0.3.34). 설정 본문과 **자리를 바꾼다** — 사람 수만큼 자라는 목록을 본문에 펼치면
-                // 이 창의 높이 계약(맨 아래 항목이 안 잘린다)이 사람 수에 묶인다.
-                CheckBlockedPeopleSettingsPage(store: store)
-            } else if store.showsRemoteScannerInSettings {
-                // 설정 → 원격 기계 연결(aing-scan, 2026-11). [차단한 사람]과 같은 자리 바꿈 — 기계 목록·명령이 본문 높이를 먹지 않게.
+            switch (current, store.settingsSubpage) {
+            case (.ai, .remoteScanner?):
                 CheckRemoteScannerSettingsPage(store: store)
-            } else if store.showsAccountDeletionInSettings {
-                // 설정 → 계정 삭제(v0.3.51 — 심사 지침 5.1.1(v)). [차단한 사람]과 같은 자리 바꿈이다: 지워지는 것의 목록 ·
-                // 비밀번호 · 2단 확인을 본문에 펼치면 본문 높이 계약(창 여유 5pt)이 그만큼 흔들린다. 들어가는 문은 '내 정보'
-                // 머리 줄의 [계정 삭제] 하나이고 그 문은 높이를 한 점도 먹지 않는다(`section(_:content:trailing:)`).
-                CheckAccountDeletionSettingsPage(store: store)
-            } else {
-                // ★ 본문은 **들어가면 그대로, 넘치면 스크롤**한다(v0.3.47).
-                //
-                // ## 왜 필요해졌나 — 창이 꽉 찼다
-                // 이 창은 스크롤이 없었고, 그래서 창보다 높아진 콘텐츠는 **잘렸다**. 이 창의 역사가 그 사고의
-                // 기록이다(`CheckSettingsWindowController.defaultContentSize` 머리말: 470 → 538 → 648 → 703 →
-                // 771 → 884, 그리고 "**다음 행부터는 13" 맥북에어에 안 든다**").
-                // v0.3.47 의 'AI 리밋' 절이 그 '다음 행'이었다. 실측(폭 380, 2026-10-07):
-                //   연동 없는 맥 **866pt**(지금과 같다) · 제공자 하나 **1014** · 셋 **1086**. 창은 884 다.
-                // 창 상수를 올려서는 못 푼다 — 13" 맥북에어의 콘텐츠 상한이 ~903pt 라 1086 은 **화면에 안 든다**.
-                // 자리를 아껴 절을 줄이는 길도 없다: 절 뼈대 + 마스터 스위치만으로도 이미 936pt 다.
-                //
-                // ## 왜 `ScrollView` 를 **그냥 감싸지 않았나** (2026-10-07 실증)
-                // 감싸 봤더니 `ImageRenderer` 가 **ScrollView 안을 그리지 않는다**: 높이는 맞게 나오는데
-                // 픽셀이 비어, 설정 창을 그려서 재는 기존 검증 셋이 통째로 무음으로 깨졌다
-                // (`CheckMenuRenderTests` 의 토글 비트맵 차분 · `DisplayNameUITests` 의 PNG 다이제스트 ·
-                //  `V0340` 의 QR 흰 픽셀 수 — 실측 3건 빨강). 그 셋은 이 창의 유일한 그림 그물이라 포기할 수 없다.
-                //
-                // ## 그래서 `ViewThatFits` 다 — **콘텐츠가** 가르고, 테스트 여부가 가르지 않는다
-                // 들어가면 첫 번째(맨몸 본문)가 뽑혀 지금과 **똑같이** 그려지고(그래서 위 그물들이 살아 있다),
-                // 안 들어가면 두 번째(ScrollView)로 떨어져 **잘리는 대신 스크롤된다**.
-                // 잘림은 조용한 손실이다 — 사용자는 그 행이 있는 줄도 모른다. 스크롤은 보이는 어포던스다.
-                // ★ `isRunningTests` 류의 분기로 가르지 **않았다**: 그러면 테스트가 프로덕션과 다른 뷰를 재게 되고,
-                //   그건 이 저장소가 반복해 당한 '모양만 재는 테스트'의 가장 비싼 꼴이다.
-                // ★ [차단한 사람] 쪽은 감싸지 않는다 — 그 화면은 자기 목록을 스스로 스크롤한다(중첩 금지).
-                ViewThatFits(in: .vertical) {
-                    settingsSections
-                    ScrollView(.vertical) { settingsSections }
-                        .scrollBounceBehavior(.basedOnSize)
-                }
+            case (.account, .accountDeletion?):
+                CheckAccountDeletionSettingsPage(store: store, embedded: true)
+            default:
+                paneBody
             }
         }
-        .padding(14)
-        // 창이 늘어나면 같이 늘고, 좁혀도 설명이 뭉개지지 않는 하한을 준다(창 크기는 배선 쪽 소관).
-        // maxHeight 를 열어 두는 것이 핵심이다: 창(648pt)이 콘텐츠보다 높은데 프레임을 콘텐츠 높이로
-        // 두면 배경이 그만큼만 칠해지고 창 아래에 시스템 흰 띠가 남는다. 진단 두 줄이 제보로 옮겨 간
-        // 뒤(2026-09-10) 그 여백은 더 커졌다 — 그래서 이 한 줄은 더 중요해졌다.
-        // 위 정렬(topLeading)은 이 앱의 상단 앵커 규약이기도 하다 — 늘어난 만큼 아래로만 빈다.
-        // ★ 폭 하한이 곧 **높이 계약**이다(v0.3.13 에 배운 것). 예전 하한은 320 이었는데, 그 폭에서는
-        //   설명 줄 여러 개가 두 줄로 접혀 콘텐츠가 폭에 따라 들쭉날쭉했다 —
-        //   실측(2026-09-12, 세 상태 × 별명 안내 세 종류 전부 같은 값):
-        //     320 → 517pt · 360 → 504 · 370 → 491 · 375 → 478 · **380 이상 → 465(고정)**.
-        //   창 높이 계약은 470 하나인데 콘텐츠가 517 까지 자라면 맨 아래 '소속 센터' 행이 통째로 잘린다.
-        //   그래서 하한을 preferredWidth 로 올렸다: 이 폭 위에서는 **어떤 폭에서도 465pt** 라, 높이가
-        //   사용자의 드래그에 따라 달라지지 않는다. 하한을 다시 낮추려면 창 높이부터 다시 재라.
-        //   v0.3.22: '자동 근무 시작' 행이 붙어 폭 380 에서 **533pt**, 창은 538 이었다. 이 행의 설명은 넓은 폭에서
-        //   한 줄로 펴질 수 있어 폭이 커지면 콘텐츠가 같거나 작아진다 — 계약은 여전히 폭 하한에서 잰 값이다.
-        //   v0.3.23: '근무 시작·종료 단축키' 묶음이 붙어 폭 380 에서 624pt, 안내 한 줄이 보이면 **643pt**, 창은 648 이다.
-        .frame(
-            minWidth: Self.preferredWidth, idealWidth: Self.preferredWidth, maxWidth: 520,
-            maxHeight: .infinity, alignment: .topLeading
-        )
-        .background(CheckTheme.background)
-        // 툴팁 말풍선 레이어(v0.3.25) — 설정 창 루트. 창을 채우는 프레임·배경 뒤라 말풍선 자리가 창 전체다.
-        .checkTooltipLayer()
-        // 사람 아바타의 캐릭터 한 표(2026-09-20) — 설정 창 루트(차단한 사람 목록의 아바타가 이 아래다).
-        .appUserAvatarCharacters(from: store)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .onAppear {
             // 시드가 있으면 시스템에 묻지 않는다(렌더/테스트 경로).
             if launchAtLoginSeed == nil {
@@ -1460,213 +1371,216 @@ struct CheckSettingsView: View {
         }
     }
 
-    /// 설정 본문 두 묶음(일반 · 내 정보). `body` 가 [차단한 사람] 쪽과 자리를 바꾼다(v0.3.34).
-    private var settingsSections: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // 머리 줄 오른쪽(절 끝의 `trailing:`): 개인정보 처리방침 · 이용약관(v0.3.51 — 심사 지침 5.1.1(i) "앱 안에서 쉽게
-            // 찾을 수 있게"). 창을 열면 **맨 위**에 보이는 자리이고, 절 제목과 같은 글자 크기의 한 줄이라 본문 높이가 한 점도 늘지 않는다.
-            section("일반") {
-                CheckSettingsToggleRow(
-                    title: "로그인 시 자동 실행",
-                    detail: "맥에 로그인하면 메뉴바에 자동으로 올라와요.",
-                    isOn: launchAtLoginBinding
-                )
-                PanelDivider()
-                // 자동 **종료** 스위치는 일부러 없다(사장님 결정 2026-09-15) — WorkTimerStore.autoWorkStartEnabled 주석.
-                CheckSettingsToggleRow(
-                    title: "자동 근무 시작",
-                    detail: "컴퓨터를 5분쯤 쓰면 알아서 근무를 시작해요. 끄면 직접 눌러야 해요.",
-                    isOn: autoWorkStartBinding
-                )
-                PanelDivider()
-                // 근무 시작·종료 전역 단축키(v0.3.23). 스위치와 기록 행을 한 묶음(간격 8)으로 둔다 — 카드의 행 간격(12)으로
-                // 떨어뜨리면 키캡이 무엇의 키인지 안 읽힌다.
-                VStack(alignment: .leading, spacing: 8) {
-                    CheckSettingsToggleRow(
-                        title: "근무 시작·종료 단축키",
-                        detail: "메뉴바를 열지 않아도 이 키로 근무를 시작하거나 끝내요.",
-                        isOn: workShortcutEnabledBinding
-                    )
-                    WorkShortcutRecorderRow(store: store)
-                }
-                PanelDivider()
-                CheckSettingsToggleRow(
-                    title: "캐릭터를 눌러 할 일 열기",
-                    detail: "켜면 캐릭터 클릭이 할 일 보드를 열고, 끄면 캐릭터가 콕 반응만 해요.",
-                    isOn: todoBinding
-                )
-                PanelDivider()
-                // 아이폰 앱 설치 QR(v0.3.40). **상시 노출**이다 — 팝오버 공지를 닫았어도, 공지가 없어도 여기엔 늘 있다
-                // (사용자 결정: "이후엔 설정에서 계속 설치 링크 QR코드로 찍을 수 있게"). 주소는 공지의 linkURL 이 아니라
-                // `CheckAppLinks.iosAppStore` 다 — 공지는 사라질 수 있고 이 행은 남아야 한다.
-                IOSAppInstallSettingsRow()
-            } trailing: {
-                SettingsLegalLinks()
+    private var paneBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(current.title)
+                .font(SettingsLook.titleFont)
+                .foregroundStyle(SettingsLook.primaryText)
+                .padding(.bottom, SettingsLook.titleGap)
+                .accessibilityAddTraits(.isHeader)
+            switch current {
+            case .profile: profilePane
+            case .work: workPane
+            case .rank: rankPane
+            case .ai: aiPane
+            case .account: accountPane
+            case .iphone: iphonePane
             }
-            // 머리 줄 오른쪽(절 끝의 `trailing:`): [계정 삭제](v0.3.51 — 심사 지침 5.1.1(v)). 로그인했을 때만 선다.
-            // ★ 머리 줄 링크는 **절 끝의 꼬리 클로저**로 단다(`section("…") { 본문 } trailing: { 링크 }`). 여는 줄은 다른 절과 같은
-            //   `section("내 정보") {` 그대로라 이 줄을 붙잡는 다른 계약(V0351 상태메시지의 '별명 바로 아래')과 부딪히지 않는다 —
-            //   이 링크를 떼어 내는 것으로 그 계약을 맞추지 마라(V0351 맥 앱스토어 판이 링크 자리를 되묻는다).
-            section("내 정보") {
-                DisplayNameSettingsRow(store: store)
-                PanelDivider()
-                // 상태메시지(v0.3.51 — 사장님: "설정의 별명 옆에서"). 별명 바로 아래다: 둘 다 남에게 보이는 '나'라서.
-                StatusMessageSettingsRow(store: store)
-                PanelDivider()
-                // 사진을 **지우는** 자리(v0.3.36). 올리는 자리는 팝오버 팀 목록의 내 행이지만 그 행은 팀에 속한
-                // 사람에게만 있다 — 지우기는 무소속 사용자에게도 있어야 해서 설정에 둔다(행 주석 참고).
-                AvatarRemovalSettingsRow(store: store)
-                PanelDivider()
-                // 맥 앱스토어 판만(v0.3.51): AI 도구 기록 읽기 동의 — 첫 실행 안내에서 고른 값을 여기서 바꾼다. 끄면 **읽지도
-                // 올리지도** 않는다(`aiToolDataAllowed`). Developer ID 판에는 이 행이 없다(그 판의 집계는 늘 켜짐이고, 본문 높이도 그대로다).
+        }
+    }
+
+    // MARK: 프로필
+
+    @ViewBuilder
+    private var profilePane: some View {
+        if store.session == nil {
+            signedOutCard
+        } else {
+            VStack(alignment: .leading, spacing: SettingsLook.groupGap) {
+                SettingsGroup {
+                    AvatarRemovalSettingsRow(store: store)
+                    SettingsHairline()
+                    DisplayNameSettingsRow(store: store)
+                    SettingsHairline()
+                    StatusMessageSettingsRow(store: store)
+                }
+                if store.myCenter != nil {
+                    SettingsGroup { CenterSettingsRow(store: store) }
+                }
+                if store.ultraUnlimited {
+                    SettingsGroup {
+                        CheckCharacterSettingsRow(
+                            catalog: CheckCharacter3DScene.catalog,
+                            selection: CharacterSelection(
+                                defaults: characterDefaults,
+                                catalog: CheckCharacter3DScene.catalog
+                            ),
+                            onChosen: { _ in store.pushSelectedCharacter(announcesFailure: true) }
+                        )
+                    }
+                }
+                Text(SettingsPaneCopy.enterSaves)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.secondaryText)
+                    .padding(.horizontal, 2)
+            }
+            // 소속 센터는 줄이 없을 때도 받아야 줄이 생긴다(센터 있는 사람만 줄이 선다).
+            .task { await store.loadMyCenterIfNeeded() }
+        }
+    }
+
+    private var signedOutCard: some View {
+        VStack(spacing: 5) {
+            Image(systemName: "person")
+                .font(.system(size: 18))
+                .foregroundStyle(Color(settingsHex: 0x6E6F77))
+                .padding(.bottom, 3)
+                .accessibilityHidden(true)
+            Text(SettingsPaneCopy.signedOutTitle)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(SettingsLook.primaryText)
+            Text(SettingsPaneCopy.signedOutDetail)
+                .font(SettingsLook.smallFont)
+                .foregroundStyle(SettingsLook.secondaryText)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
+        .settingsGlass()
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: 근무
+
+    private var workPane: some View {
+        SettingsGroup {
+            // 자동 **종료** 스위치는 일부러 없다(사장님 결정 2026-09-15) — WorkTimerStore.autoWorkStartEnabled 주석.
+            SettingsSwitchRow(
+                title: SettingsPaneCopy.autoStart,
+                detail: SettingsPaneCopy.autoStartDetail,
+                note: SettingsPaneCopy.autoStartNote,
+                isOn: autoWorkStartBinding
+            )
+            SettingsHairline()
+            WorkShortcutRecorderRow(store: store)
+            SettingsHairline()
+            SettingsSwitchRow(
+                title: SettingsPaneCopy.launchAtLogin,
+                detail: SettingsPaneCopy.launchAtLoginDetail,
+                isOn: launchAtLoginBinding
+            )
+            SettingsHairline()
+            SettingsSwitchRow(
+                title: SettingsPaneCopy.todo,
+                detail: SettingsPaneCopy.todoDetail,
+                tip: SettingsPaneCopy.todoTip,
+                isOn: todoBinding
+            )
+        }
+    }
+
+    // MARK: 순위 공개
+
+    private var rankPane: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsRankMatrix(
+                store: store,
+                tokenGroup: tokenUsagePublicBinding,
+                miniGroup: miniGamePublicBinding,
+                tokenGlobal: globalRankBinding(.token),
+                miniGlobal: globalRankBinding(.minigame)
+            )
+            if store.showsRankScopePicker {
+                Text(SettingsPaneCopy.rankNote)
+                    .font(SettingsLook.smallFont)
+                    .foregroundStyle(SettingsLook.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
+            }
+        }
+        .task(id: store.showsRankScopePicker) {
+            if store.showsRankScopePicker { await store.loadRankVisibilityIfNeeded() }
+        }
+    }
+
+    // MARK: AI
+
+    private var aiPane: some View {
+        VStack(alignment: .leading, spacing: SettingsLook.groupGap) {
+            SettingsGroup {
                 if store.macEdition.asksBeforeReadingAITools {
-                    CheckSettingsToggleRow(
+                    SettingsSwitchRow(
                         title: AIToolConsentSettingsText.title,
                         detail: AIToolConsentSettingsText.detail,
+                        tip: SettingsPaneCopy.consentTip,
                         isOn: aiToolDataConsentBinding
                     )
-                    PanelDivider()
                 }
-                // 그룹 개편(AI-01): AI 토큰 숫자 모으기 — 첫 실행 '모을까요'의 답을 여기서 바꾼다(group 모드만, legacy 엔 행이 없다).
                 if store.showsTokenCollectionSwitch {
-                    CheckSettingsToggleRow(
-                        title: GroupAccountCopy.consentSettingsTitle,
+                    if store.macEdition.asksBeforeReadingAITools { SettingsHairline() }
+                    SettingsSwitchRow(
+                        title: SettingsPaneCopy.tokenCollect,
                         detail: GroupAccountCopy.consentSettingsDetail,
+                        tip: SettingsPaneCopy.tokenCollectTip,
                         isOn: tokenCollectionBinding
                     )
-                    PanelDivider()
                 }
-                // 그룹 개편(RK-02): group 모드에선 지금 '공개'가 '내 그룹 순위에 보이기'로 이어지고, 아래에 '전체 순위' 스위치가 선다.
-                CheckSettingsToggleRow(
-                    title: store.showsRankScopePicker ? GroupRankCopy.tokenGroupTitle : "AI 토큰 사용량 공개",
-                    detail: store.showsRankScopePicker ? GroupRankCopy.tokenGroupDetail
-                        : "끄면 AI 토큰 순위판에서 내 사용량이 다른 사람에게 보이지 않아요.",
-                    isOn: tokenUsagePublicBinding
-                )
-                .task(id: store.showsRankScopePicker) {
-                    if store.showsRankScopePicker { await store.loadRankVisibilityIfNeeded() }
-                }
-                PanelDivider()
-                if store.showsGlobalRankSwitches {
-                    CheckSettingsToggleRow(
-                        title: GroupRankCopy.tokenGlobalTitle,
-                        detail: GroupRankCopy.tokenGlobalDetail,
-                        isOn: globalRankBinding(.token)
-                    )
-                    PanelDivider()
-                }
-                // 원격 기계 연결(aing-scan, 2026-11 — 대표 결정: "스캐너만 설치해서 계정과 연결"). 토큰 공개 바로 아래 —
-                // 둘 다 'AI 토큰'에 관한 행이다. 누르면 이 창 본문 자리에 명령·목록이 선다(차단한 사람과 같은 쪽 전환).
-                // 앱스토어 판(AI 도구 읽기 동의를 묻는 판)에는 두지 않는다 — 원격 집계는 Developer ID 판의 기능이다.
                 if !store.macEdition.asksBeforeReadingAITools {
+                    if store.showsTokenCollectionSwitch { SettingsHairline() }
                     RemoteScannerSettingsEntryRow(store: store)
-                    PanelDivider()
-                }
-                CheckSettingsToggleRow(
-                    title: store.showsRankScopePicker ? GroupRankCopy.miniGroupTitle : "미니게임 순위 공개",
-                    detail: store.showsRankScopePicker ? GroupRankCopy.miniGroupDetail
-                        : "끄면 내 최고기록이 순위표에 안 보이고 올라가지도 않아요.",
-                    isOn: miniGamePublicBinding
-                )
-                PanelDivider()
-                if store.showsGlobalRankSwitches {
-                    CheckSettingsToggleRow(
-                        title: GroupRankCopy.miniGlobalTitle,
-                        detail: GroupRankCopy.miniGlobalDetail,
-                        isOn: globalRankBinding(.minigame)
-                    )
-                    PanelDivider()
-                }
-                CenterSettingsRow(store: store)
-                PanelDivider()
-                // 설정 → 차단한 사람(v0.3.34). 누르면 이 창의 본문 자리에 목록이 선다(`CheckBlockedPeopleSettingsPage`).
-                // 차단을 **거는** 자리는 대화 화면·오목 채팅의 ··· 이고, 여기는 푸는 자리다(폰: 나 → 설정 → 차단한 사람).
-                BlockedPeopleSettingsEntryRow(store: store)
-                // ★ 관리자에게만 연다(SPEC 2-D). 캐릭터를 파는 **상점이 아직 없다** — 일반 사용자에게
-                //   열면 "가진 적 없는 것을 고를 수 있는" 화면이 되고, 그 순간 이 창이 재화 설계보다
-                //   앞서 나간다. `ultraUnlimited` 는 서버(`profiles.role = 'admin'`)가 말해 준 사실의
-                //   **표시용 사본**이라 판정에는 못 쓰지만, '무엇이 보이는가'를 정하는 데는 이것이 맞다
-                //   (무엇이 바뀌는가는 나중에 서버 definer RPC 가 정한다 — 지금은 로컬 선택뿐이다).
-                if store.ultraUnlimited {
-                    PanelDivider()
-                    CheckCharacterSettingsRow(
-                        catalog: CheckCharacter3DScene.catalog,
-                        selection: CharacterSelection(
-                            defaults: characterDefaults,
-                            catalog: CheckCharacter3DScene.catalog
-                        ),
-                        onChosen: { _ in store.pushSelectedCharacter(announcesFailure: true) }
-                    )
-                }
-            } trailing: {
-                // 지울 계정이 없으면(로그인 전) 문도 없다.
-                if store.session != nil {
-                    SettingsHeaderLinkButton(
-                        title: AccountDeletionText.entry, tint: CheckTheme.danger,
-                        action: { store.openAccountDeletionSettings() }
-                    )
                 }
             }
-            // AI 리밋 표시 설정(v0.3.47 — 사용자 요청: "원하는것만 표시하고, 아예 표시 안할 수도 있게").
-            //
-            // ★ **연동된 도구가 하나도 없으면 절(節) 자체가 없다** — 자동 감지 규약 그대로다(`AILimitStore` 머리말).
-            //   쓰지 않는 사람에게 끌 것도 없는 스위치를 보여 주지 않고, 덕분에 그 사람의 설정 창은 예전과
-            //   **한 픽셀도** 다르지 않다(위 ScrollView 주석의 실측표 — 866pt 그대로).
-            // ★ **맨 아래**다. 이 절은 연동 상태에 따라 생기고 사라지는 유일한 절이라, 가운데 두면 그 사람이
-            //   `Claude Code` 를 지우는 날 아래 두 절이 통째로 위로 올라온다 — 이미 자리를 익힌 행들이 움직인다.
-            if !store.aiLimits.configurableProviders.isEmpty {
-                section("AI 리밋") {
+            SettingsGroup {
+                if store.aiLimits.configurableProviders.isEmpty {
+                    VStack(spacing: 4) {
+                        Text(SettingsPaneCopy.limits)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(SettingsLook.primaryText)
+                        Text(SettingsPaneCopy.limitsEmpty)
+                            .font(SettingsLook.smallFont)
+                            .foregroundStyle(SettingsLook.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .accessibilityElement(children: .combine)
+                } else {
                     AILimitVisibilitySettingsRows(store: store)
                 }
             }
-            // ★ 진단 두 줄(초인종·근무 틱)이 **여기 있었다.** 없어진 게 아니라 제보로 **옮겼다**
-            //   (2026-09-10, 사용자 지적: "이건 뭐야? 왜 넣은 거야? 빼는 게 맞지 않아?").
-            //   다시 만들지 마라 — 진단이 틀렸던 게 아니라 자리가 틀렸다.
-            //
-            //   설정은 팀원 전원이 여는 화면이고, 그들에게 `idle(disabled) · 재연결 0회` 는 읽을 수 없는
-            //   암호문이다. 정작 볼 사람은 운영자인데 신고가 올 때마다 "설정 열어서 하단 두 줄 찍어
-            //   보내주세요"를 부탁해야 했다. 지금은 제보를 보내면 그 두 줄이 본문 뒤에 자동으로 붙어
-            //   운영자 받은함에 **이미 붙어서** 도착한다(FeedbackDiagnostics — WorkTimerStoreFeedback.swift).
-            //   팀원은 "찌르기가 안 와요" 한 줄만 쓰면 되고, 화면은 깨끗해지고 진단은 오히려 잘 된다.
-            //
-            //   되돌리려는 사람이 알아야 할 사실: 이 창은 648pt 이고 콘텐츠는 가장 높은 상태에서 643pt 다(v0.3.23) — 이제는 자리도
-            //   없으니 창 높이부터 다시 재야 한다. 그보다 먼저 없는 것은 이유다.
         }
     }
 
-    @ViewBuilder
-    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        section(title, content: content, trailing: { EmptyView() })
-    }
+    // MARK: 차단 · 계정
 
-    /// 절 하나. 머리 줄 오른쪽(`trailing`)에 **절 제목과 같은 글자 크기**의 링크를 둘 수 있다(v0.3.51) — 같은 크기라 머리 줄
-    /// 높이가 그대로이고, 그래서 본문 높이 계약이 흔들리지 않는다(`V0351MacAppStoreEditionTests` 가 높이를 재 되묻는다).
-    /// 부르는 모양은 `section("제목") { 본문 } trailing: { 링크 }` 다(본문이 먼저 · 링크는 꼬리) — 여는 줄이 링크 없는 절과 같다.
-    @ViewBuilder
-    private func section(
-        _ title: String, @ViewBuilder content: () -> some View, @ViewBuilder trailing: () -> some View
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .padding(.leading, 2)
-                Spacer(minLength: 8)
-                trailing()
+    private var accountPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CheckBlockedPeopleSettingsPage(store: store)
+            SettingsGroupHeader(title: SettingsPaneCopy.accountHeader)
+                .padding(.top, 16)
+            SettingsGroup {
+                HStack(spacing: 12) {
+                    SettingsRowLabel(title: AccountDeletionText.entry, tip: SettingsPaneCopy.deleteTip)
+                    Spacer(minLength: 8)
+                    SettingsDangerOutlineButton(title: SettingsPaneCopy.deleteButton, enabled: store.session != nil) {
+                        store.openAccountDeletionSettings()
+                    }
+                }
+                .settingsRow()
             }
-            VStack(alignment: .leading, spacing: 12) {
-                content()
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .panelStyle()
         }
     }
 
-    /// applyUserToggle 이 **사용자 의도까지** 남긴다. setLaunchAtLoginEnabled 만 부르면 끈 사실이
-    /// 어디에도 안 남아 다음 실행의 자동 등록이 그대로 되켠다(기본값이 켜짐이 된 뒤로 이 경로가 탈출구다).
-    /// 반환값(실상태)을 그대로 대입하는 것도 규약이다 — 권한 등으로 쓰기가 실패하면 스위치가 거짓말한다.
+    // MARK: 아이폰 · 약관
+
+    private var iphonePane: some View {
+        VStack(alignment: .leading, spacing: SettingsLook.groupGap) {
+            SettingsGroup { IOSAppInstallSettingsRow() }
+            SettingsGroup { SettingsLegalLinks() }
+        }
+    }
+
+    // MARK: 바인딩
+
     private var launchAtLoginBinding: Binding<Bool> {
         Binding(
             get: { launchAtLogin },
@@ -1678,15 +1592,6 @@ struct CheckSettingsView: View {
         Binding(
             get: { store.autoWorkStartEnabled },
             set: { store.setAutoWorkStartEnabled($0) }
-        )
-    }
-
-    /// 끄는 순간의 기록 종료는 기록 행이 스스로 한다(`WorkShortcutRecorderRow` 의 onChange) — 여기서 세션을 또 만지면
-    /// 기록을 끝내는 집이 둘이 된다.
-    private var workShortcutEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { store.workShortcutEnabled },
-            set: { store.setWorkShortcutEnabled($0) }
         )
     }
 
@@ -1704,7 +1609,6 @@ struct CheckSettingsView: View {
         )
     }
 
-    /// 그룹 개편(AI-01) — 토큰 모으기 스위치. 서버 값의 미러(`tokenUsageCollect`)를 그리고, 바꾸면 `set_token_collection`.
     private var tokenCollectionBinding: Binding<Bool> {
         Binding(
             get: { store.tokenUsageCollect },
@@ -1712,7 +1616,6 @@ struct CheckSettingsView: View {
         )
     }
 
-    /// 그룹 개편(RK-02) — '전체 순위 공개' 스위치(모르면 꺼짐으로 그린다 — 행은 값을 알 때만 선다).
     private func globalRankBinding(_ board: RankBoardKind) -> Binding<Bool> {
         Binding(
             get: { store.rankGlobalSwitch(board) == true },
@@ -1727,7 +1630,6 @@ struct CheckSettingsView: View {
         )
     }
 
-    /// 맥 앱스토어 판의 AI 기록 읽기 동의(v0.3.51). 쓰는 길은 `setAIToolDataConsent` 하나다(첫 실행 안내와 같은 문).
     private var aiToolDataConsentBinding: Binding<Bool> {
         Binding(
             get: { store.aiToolDataConsent },
@@ -1736,7 +1638,112 @@ struct CheckSettingsView: View {
     }
 }
 
-// MARK: - 설정 머리 줄 링크 (v0.3.51)
+// MARK: - 순위 공개 2×2 표
+
+/// (AI 토큰 · 미니게임) × (내 그룹 · 전체). 전체 열은 서버 값을 받기 전엔 '···'. 그룹 개편 전(legacy)이면 열 하나("공개").
+/// 스위치마다 접근성 이름은 '줄 · 열', 힌트는 예전 줄 설명 글 전부(`GroupRankCopy`).
+private struct SettingsRankMatrix: View {
+    let store: WorkTimerStore
+    let tokenGroup: Binding<Bool>
+    let miniGroup: Binding<Bool>
+    let tokenGlobal: Binding<Bool>
+    let miniGlobal: Binding<Bool>
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let columnWidth: CGFloat = 84
+
+    private var scoped: Bool { store.showsRankScopePicker }
+
+    var body: some View {
+        SettingsGroup {
+            HStack(spacing: 0) {
+                Text(SettingsPaneCopy.rankHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, SettingsLook.rowSide)
+                Text(scoped ? SettingsPaneCopy.rankGroup : SettingsPaneCopy.rankLegacy)
+                    .frame(width: Self.columnWidth)
+                if scoped {
+                    Text(SettingsPaneCopy.rankGlobal)
+                        .frame(width: Self.columnWidth)
+                }
+            }
+            .font(SettingsLook.smallFont)
+            .foregroundStyle(SettingsLook.secondaryText)
+            .frame(height: 32)
+            .accessibilityHidden(true)
+            SettingsHairline()
+            row(
+                symbol: "sparkles", title: SettingsPaneCopy.rankToken,
+                group: tokenGroup,
+                groupDetail: scoped ? GroupRankCopy.tokenGroupDetail : SettingsPaneCopy.legacyTokenDetail,
+                global: tokenGlobal, globalDetail: GroupRankCopy.tokenGlobalDetail
+            )
+            SettingsHairline()
+            row(
+                symbol: "list.bullet", title: SettingsPaneCopy.rankMini,
+                group: miniGroup,
+                groupDetail: scoped ? GroupRankCopy.miniGroupDetail : SettingsPaneCopy.legacyMiniDetail,
+                global: miniGlobal, globalDetail: GroupRankCopy.miniGlobalDetail
+            )
+        }
+    }
+
+    private func row(
+        symbol: String, title: String,
+        group: Binding<Bool>, groupDetail: String,
+        global: Binding<Bool>, globalDetail: String
+    ) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12))
+                    .foregroundStyle(SettingsLook.secondaryText)
+                    .frame(width: 16)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(SettingsLook.rowFont)
+                    .foregroundStyle(SettingsLook.primaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, SettingsLook.rowSide)
+            cellSwitch(group, label: "\(title) · \(scoped ? SettingsPaneCopy.rankGroup : SettingsPaneCopy.rankLegacy)", hint: groupDetail)
+                .frame(width: Self.columnWidth)
+            if scoped {
+                Group {
+                    if store.showsGlobalRankSwitches {
+                        cellSwitch(global, label: "\(title) · \(SettingsPaneCopy.rankGlobal)", hint: globalDetail)
+                    } else {
+                        Text(SettingsPaneCopy.rankPending)
+                            .font(SettingsLook.rowFont)
+                            .foregroundStyle(SettingsLook.secondaryText)
+                            .accessibilityLabel("\(title) · \(SettingsPaneCopy.rankGlobal) 불러오는 중")
+                    }
+                }
+                .frame(width: Self.columnWidth)
+            }
+        }
+        .frame(minHeight: SettingsLook.rowHeight)
+    }
+
+    private func cellSwitch(_ isOn: Binding<Bool>, label: String, hint: String) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            SettingsSwitchTrack(isOn: isOn.wrappedValue, reduceMotion: reduceMotion)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn.wrappedValue ? "켜짐" : "꺼짐")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityHint(hint)
+    }
+}
+
+
+// MARK: - 문구
 
 /// 맥 앱스토어 판 설정의 AI 기록 읽기 동의 행 문구.
 enum AIToolConsentSettingsText {
@@ -1750,40 +1757,37 @@ enum SettingsLegalText {
     static let terms = "이용약관"
 }
 
-/// 절 머리 줄 오른쪽에 서는 작은 링크 하나. **절 제목과 같은 글자**(caption2)라 머리 줄이 자라지 않는다.
-struct SettingsHeaderLinkButton: View {
-    let title: String
-    var tint: Color = CheckTheme.accent
-    let action: () -> Void
+// MARK: - 처리방침 · 이용약관 줄 (v0.3.51 → 0.4.5 아이폰 · 약관 칸)
 
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(tint)
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .accessibilityLabel(title)
-    }
-}
-
-/// '일반' 머리 줄의 [개인정보 처리방침 · 이용약관]. 누르면 기본 브라우저가 GitHub Pages 문서를 연다(폰과 같은 주소).
+/// 처리방침 · 약관 두 줄(누르면 브라우저로). 예전엔 '일반' 머리 줄의 파란 글자 고리였다 — 창을 열면 제일 먼저 걸리던 자리에서
+/// 아이폰 · 약관 칸으로 옮겼다(심사 지침 5.1.1(i) "앱 안에서 쉽게 찾을 수 있게"는 목차 한 칸으로 지킨다).
 struct SettingsLegalLinks: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        HStack(spacing: 6) {
-            SettingsHeaderLinkButton(title: SettingsLegalText.privacy) {
-                openURL(CheckAppLinks.privacyPolicy)
+        linkRow(SettingsLegalText.privacy) { openURL(CheckAppLinks.privacyPolicy) }
+        SettingsHairline()
+        linkRow(SettingsLegalText.terms) { openURL(CheckAppLinks.termsOfService) }
+    }
+
+    private func linkRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(SettingsLook.rowFont)
+                    .foregroundStyle(SettingsLook.primaryText)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(SettingsLook.secondaryText)
+                    .accessibilityHidden(true)
             }
-            Text("·")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .accessibilityHidden(true)
-            SettingsHeaderLinkButton(title: SettingsLegalText.terms) {
-                openURL(CheckAppLinks.termsOfService)
-            }
+            .settingsRow()
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isLink)
     }
 }

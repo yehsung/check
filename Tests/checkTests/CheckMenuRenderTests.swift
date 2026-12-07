@@ -3394,18 +3394,19 @@ func todoSwitchLeftThePopoverAndNowMovesOnlyTheSettingsScreen() throws {
         store.myCenter = CenterLabel.seoul
         // launchAtLoginSeed 를 반드시 준다 — 안 주면 렌더가 실제 로그인 항목(SMAppService)을 읽어
         // 테스트가 이 맥의 시스템 상태에 의존하게 된다.
+        // 맥 0.4.5: 할 일 스위치('캐릭터 누르면 할 일')는 근무 칸에 있다.
         return try renderBitmap(
-            CheckSettingsView(store: store, launchAtLoginSeed: false),
-            width: CheckSettingsView.preferredWidth
+            CheckSettingsPaneView(store: store, pane: .work, launchAtLoginSeed: false, characterDefaults: store.defaults),
+            width: SettingsPaneTestKit.width
         )
     }
     let flip = try #require(
         bitmapDiffBounds(try settings(true), try settings(false), tolerance: 8),
         "설정 화면에서도 그림이 안 바뀌면 이 스위치는 어디에도 없다(먹통 스위치)"
     )
-    // 바뀐 자리는 스위치 하나 크기다(실측 138x102px). 화면 전체가 흔들리면 레이아웃이 밀린 것이다.
-    #expect(flip.maxX - flip.minX <= 180)
-    #expect(flip.maxY - flip.minY <= 120)
+    // 바뀐 자리는 스위치 하나 크기다(32×19pt = 2배 64×38px 안팎). 화면 전체가 흔들리면 레이아웃이 밀린 것이다.
+    #expect(flip.maxX - flip.minX <= 120)
+    #expect(flip.maxY - flip.minY <= 80)
 }
 
 @MainActor
@@ -3446,14 +3447,16 @@ func todoSwitchWordingStillCoversBothStatesAtItsNewHome() throws {
     // 그래서 판정을 함수 호출에서 **설정 창 소스 읽기**로 바꿨다. 지켜야 할 것은 그대로다 —
     // 껐을 때 캐릭터가 어떻게 되는지가 문구에 있어야 하고("캐릭터를 눌러 할 일 열기"만 적혀 있던 시절엔
     // 끄면 무슨 일이 나는지 아무도 몰랐다), 내부 용어("아파하기")가 사용자 문구로 새어 나가면 안 된다.
+    // 맥 0.4.5: 줄 이름은 시안의 '캐릭터 누르면 할 일', 두 상태를 다 말하는 문장은 (?) 말풍선 · 보이스오버 설명으로 갔다.
     let source = try String(contentsOf: checkSettingsViewSourceURL(), encoding: .utf8)
-    let title = try #require(source.range(of: "캐릭터를 눌러 할 일 열기"), "설정 창에 할 일 스위치가 있어야 한다")
-    let detail = String(source[title.upperBound...].prefix(400))
-
+    #expect(source.contains("title: SettingsPaneCopy.todo,"), "설정 창에 할 일 스위치가 있어야 한다")
+    #expect(SettingsPaneCopy.todo == "캐릭터 누르면 할 일")
+    let detail = SettingsPaneCopy.todoDetail
     #expect(detail.contains("켜면"))
     #expect(detail.contains("끄면"))
     #expect(detail.contains("콕 반응만"))
-    #expect(!detail.contains("아파"))
+    #expect(SettingsPaneCopy.todoTip.contains("콕 반응만"), "말풍선이 끈 상태를 말하지 않는다")
+    #expect(!detail.contains("아파") && !SettingsPaneCopy.todoTip.contains("아파"))
 
     // 이 스위치를 실제로 넘기는 자리는 앱 전체에서 설정 창 하나뿐이다(중복 집 금지).
     // 주석을 걷어내고 센다 — 이 저장소는 "왜"를 길게 적는 관례라 설명문에 호출 이름이 자주 나온다.

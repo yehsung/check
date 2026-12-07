@@ -158,10 +158,10 @@ func 설정_QR_행은_공지와_무관하게_항상_있다() throws {
     let bitmap = try v0340SettingsBitmap(admin: false, notice: nil, characterDefaults: suite.defaults)
     #expect(v0340WhitePixelCount(bitmap) > 10_000, "설정에 QR 흰 판이 없다")
 
-    // 행 하나의 높이는 QR 판과 같다(고정 88pt) — 글 열이 판보다 낮아야 창 계약이 폭에 안 흔들린다.
+    // 행 높이는 QR 판이 정한다(판 + 위아래 여백 12×2) — 글 열이 판보다 낮아야 칸 계약이 폭에 안 흔들린다.
     let rowHeight = try #require(v0340Height(IOSAppInstallSettingsRow(), width: v0340CardContentWidth))
-    #expect(rowHeight == CheckQRCodeView.plateSide(for: IOSAppInstallSettingsRow.qrSide),
-            "설치 QR 행이 \(rowHeight)pt — QR 판 \(CheckQRCodeView.plateSide(for: IOSAppInstallSettingsRow.qrSide))pt 여야 한다")
+    let plate = CheckQRCodeView.plateSide(for: IOSAppInstallSettingsRow.qrSide)
+    #expect(rowHeight == plate + 24, "설치 QR 행이 \(rowHeight)pt — QR 판 \(plate)pt + 여백 24 여야 한다")
 
     // 주소는 공지가 아니라 앱스토어 상수다. 문구는 검색어 상수·최소 iOS 상수를 지난다(소스 계약).
     let source = v0340StrippingSwiftComments(try String(contentsOf: v0340SourceURL("CheckSettingsView.swift"), encoding: .utf8))
@@ -171,6 +171,9 @@ func 설정_QR_행은_공지와_무관하게_항상_있다() throws {
     #expect(row.contains("CheckAppLinks.iosAppStore"), "설정 QR 이 앱스토어 상수를 안 읽는다")
     #expect(!row.contains("appNotice") && !row.contains("linkURL"), "설정 QR 이 공지의 주소를 읽는다 — 공지는 사라질 수 있다")
     #expect(row.contains("CheckIOSAppText.settingsDetail") && row.contains("CheckIOSAppText.settingsTitle"))
+    // 시안의 짧은 줄도 검색어 · 최소 iOS 를 상수에서 받는다(맥 0.4.5).
+    #expect(SettingsPaneCopy.iphoneDetail.contains(CheckIOSAppText.storeSearchName))
+    #expect(SettingsPaneCopy.iphoneDetail.contains(CheckAppLinks.iosMinimumVersionText))
     #expect(source.contains("IOSAppInstallSettingsRow()"), "설정 본문에 행이 안 붙었다")
 
     // 문구 자체: 검색어와 최소 iOS 가 **둘 다** 들어 있고, 검색어는 등록명 그대로(띄어쓰기 없음)이며 "아잉" 한 단어가 아니다.
@@ -253,21 +256,15 @@ func QR_판은_그린_크기_그대로_디코딩된다() throws {
 @MainActor
 @Test
 func 설정_창_높이_상수가_설치_QR_행만큼_늘었다() throws {
+    // 맥 0.4.5 왼쪽 목차 창: QR 은 '아이폰 · 약관' 칸에 혼자 있다. 그 칸이 칸 높이 계약(432pt) 안이고,
+    // 프로필 칸(관리자 선택기까지 켠 가장 높은 상태)도 계약 안이다 — 예전 '창 높이 상수를 QR 행만큼 올린다'의 자리.
     let suite = v0340Suite()
     defer { v0340Drop(suite) }
-    let plain = try v0340SettingsHeight(admin: false, notice: nil, characterDefaults: suite.defaults)
-    let admin = try v0340SettingsHeight(admin: true, notice: nil, characterDefaults: suite.defaults)
-
-    // 일반: 가장 높은 상태(단축키 안내 한 줄) + 되돌리기 확인 여유(13)가 창 안에 든다(V0316·V0336 과 같은 계약).
-    #expect(plain + AvatarRemovalSettingsRow.maxExtraHeight <= CheckSettingsWindowController.defaultContentSize.height,
-            "일반 설정 \(plain)pt + 여유 13 이 창 \(CheckSettingsWindowController.defaultContentSize.height)pt 를 넘는다")
-    // 창 여유는 5pt 규약이다 — 상수를 넉넉히 올려 두면 계약 숫자가 흐려진다.
-    #expect(CheckSettingsWindowController.defaultContentSize.height - (plain + AvatarRemovalSettingsRow.maxExtraHeight) == 5,
-            "창 여유가 \(CheckSettingsWindowController.defaultContentSize.height - plain - AvatarRemovalSettingsRow.maxExtraHeight)pt — 5pt 규약")
-    // 관리자: 전체 렌더 + 여유 = 선언값(V0316 의 등식과 같다).
-    #expect(admin + AvatarRemovalSettingsRow.maxExtraHeight == CheckSettingsView.adminContentHeight,
-            "관리자 \(admin)pt + 13 ≠ 선언값 \(CheckSettingsView.adminContentHeight)pt")
-    v0340Save(try v0340SettingsBitmap(admin: true, notice: nil, characterDefaults: suite.defaults), name: "v0340-settings-admin.png")
+    let iphone = try v0340SettingsHeight(admin: false, notice: nil, characterDefaults: suite.defaults)
+    #expect(iphone <= SettingsPaneTestKit.budget, "아이폰 · 약관 칸 \(iphone)pt 가 칸 계약을 넘는다")
+    let admin = try v0340SettingsHeight(admin: true, notice: nil, pane: .profile, characterDefaults: suite.defaults)
+    #expect(admin <= SettingsPaneTestKit.budget, "관리자 프로필 칸 \(admin)pt 가 칸 계약을 넘는다")
+    v0340Save(try v0340SettingsBitmap(admin: false, notice: nil, characterDefaults: suite.defaults), name: "v0340-settings-iphone.png")
 }
 
 // MARK: - 팝오버 상한(카드를 얹은 큰 팀)
@@ -307,8 +304,8 @@ func 공지_화면_코드는_시계를_읽지_않고_공용_크롬을_쓴다() t
 /// 실측(2026-09-28): caption2 로 한 줄에 38자 안팎 · 이 문구는 130자.
 private let v0340ThreeLineBody = "앱스토어에서 아잉체크를 검색하거나 QR 을 찍어 설치해 주세요. 근무 현황과 할 일, 미니게임을 폰에서도 볼 수 있어요. 위젯으로 잠금 화면에서 근무 중인 사람을 바로 확인하고, 알림으로 콕을 받아 보세요. 지금 바로 받아 보세요."
 
-/// 카드 안쪽 폭(설정 창 폭 하한 380 − 바깥 여백 14×2 − 카드 여백 12×2). V0336 과 같은 값.
-private let v0340CardContentWidth: CGFloat = 328
+/// 행이 놓이는 폭(칸 글 폭 424 — `SettingsLook.paneContentWidth`). V0336 과 같은 값.
+@MainActor private var v0340CardContentWidth: CGFloat { SettingsPaneTestKit.width }
 
 private func v0340AppStoreNotice(body: String = "앱스토어에서 아잉체크를 검색하거나 QR 을 찍어 주세요") -> AppNotice {
     v0340Notice(body: body, linkURL: CheckAppLinks.iosAppStore.absoluteString)
@@ -424,34 +421,32 @@ private func v0340PopoverHeight(_ view: CheckMenuView) -> CGFloat? {
     v0340PopoverBitmap(view).map { CGFloat($0.pixelsHigh) / 2 }
 }
 
-/// 설정 화면 전체를 창 폭 하한에서, **가장 높은 상태**(단축키 안내 한 줄 켬)로 그린다 — V0316·V0336 과 같은 규약.
+/// 설정 칸 하나를 실제 폭에서 그린다(기본은 QR 이 있는 '아이폰 · 약관' 칸). 센터 · 단축키 안내까지 켠 가장 높은 상태.
 @MainActor
 private func v0340SettingsBitmap(admin: Bool, notice: AppNotice?, dismissed: Bool = false,
+                                 pane: SettingsPane = .iphone,
                                  characterDefaults: UserDefaults,
                                  function: String = #function, line: Int = #line) throws -> NSBitmapImageRep {
     let store = WorkTimerStore(
         environment: ["CHECK_SUPABASE_ANON_KEY": "anon"],
         defaults: CheckTestScratch.defaults("settings-\(admin)-L\(line)", function: function)
     )
+    store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "v0340-me")
     store.myCenterLoaded = true
     store.myCenter = CenterLabel.seoul
     store.ultraUnlimited = admin
     store.workShortcutStatus = .conflict
     v0340Seed(store, notice: notice)
     if dismissed { store.dismissAppNotice() }
-    // launchAtLoginSeed 를 반드시 준다 — 안 주면 렌더가 실제 로그인 항목(SMAppService)을 읽는다.
-    guard let bitmap = v0340Bitmap(
-        CheckSettingsView(store: store, launchAtLoginSeed: false, characterDefaults: characterDefaults),
-        width: CheckSettingsView.preferredWidth
-    ) else { throw V0340Error.renderFailed }
-    return bitmap
+    return try SettingsPaneTestKit.bitmap(store, pane, characterDefaults: characterDefaults)
 }
 
 @MainActor
 private func v0340SettingsHeight(admin: Bool, notice: AppNotice?, dismissed: Bool = false,
+                                 pane: SettingsPane = .iphone,
                                  characterDefaults: UserDefaults,
                                  function: String = #function, line: Int = #line) throws -> CGFloat {
-    CGFloat(try v0340SettingsBitmap(admin: admin, notice: notice, dismissed: dismissed,
+    CGFloat(try v0340SettingsBitmap(admin: admin, notice: notice, dismissed: dismissed, pane: pane,
                                     characterDefaults: characterDefaults, function: function, line: line).pixelsHigh) / 2
 }
 

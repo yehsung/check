@@ -35,28 +35,13 @@ func 캐릭터_선택기는_관리자에게만_보인다() throws {
     let adminHeight = CGFloat(admin.pixelsHigh) / 2
 
     #expect(adminHeight > plainHeight + 40,
-            "관리자 화면이 \(adminHeight)pt, 일반 \(plainHeight)pt — 선택기 행이 자리를 안 차지했다")
-    // 반대 방향도 못 박는다: 게이트가 사라지면 여기가 아니라 위가 먼저 빨개지지만, 일반 사용자의
-    // 화면 높이가 **예전 그대로**라는 사실을 숫자로 남겨 둬야 회귀가 어느 쪽인지 읽힌다.
-    #expect(plainHeight <= CheckSettingsWindowController.defaultContentSize.height,
-            "일반 사용자 설정 콘텐츠 \(plainHeight)pt 가 창 \(CheckSettingsWindowController.defaultContentSize.height)pt 를 넘었다")
-    // 이 두 렌더는 **가장 높은 상태**다(v0316Store 가 단축키 안내 한 줄 — 충돌 — 을 켠다). 그래서 위 단언이 곧
-    // "안내 한 줄이 떠도 창 안에 든다"는 창 계약(648)이다.
-    // 하한 600 = v0.3.23 실측 643pt 에서 '소속 센터'(55pt → 588) · '자동 근무 시작'(68pt → 575) ·
-    // '근무 시작·종료 단축키' 묶음(91pt + 안내 19pt → 533) 중 한 행이라도 통째로 빠지면 걸리는 값.
-    #expect(plainHeight >= 600, "일반 사용자 화면이 \(plainHeight)pt 뿐이다 — 기존 행이 사라졌는지 보라")
-
-    // ★ 관리자 화면의 높이를 **숫자로 고정한다.** 이 값이 창 계약(648)보다 크다는 사실 자체가 인수인계다 —
-    //   설정 창은 관리자일 때 열면서 창을 이만큼 키운다(`growForAdminContentIfNeeded`). 가장 높은 상태로 재야
-    //   안내 한 줄이 떠도 맨 아래 캐릭터 칩 줄이 안 잘린다. 여기 고정해 두면 선택기가 조용히 더 자라는 회귀도 함께 잡힌다.
-    // v0.3.36: 선언값은 이 렌더보다 **`AvatarRemovalSettingsRow.maxExtraHeight` 만큼 크다.** [프로필 사진] 행은
-    // [기본 캐릭터로 되돌리기]를 누른 뒤에만 확인 안내가 두 줄로 접혀 13pt 자라는데, 그 상태는 이 전체 렌더에
-    // 절대 안 나온다(확인은 누름으로만 열린다). 그래서 계약은 '전체 렌더 + 그 여유'이고, 이 등식이 두 숫자를 묶는다 —
-    // 행이 조용히 더 자라면 V0336 이, 전체 렌더가 자라면 여기가 빨개진다.
-    #expect(adminHeight + AvatarRemovalSettingsRow.maxExtraHeight == CheckSettingsView.adminContentHeight,
-            "관리자 화면이 \(adminHeight)pt + 여유 \(AvatarRemovalSettingsRow.maxExtraHeight)pt 다 — 선언값 \(CheckSettingsView.adminContentHeight)pt 와 갈렸다")
-    #expect(CheckSettingsView.adminContentHeight > CheckSettingsWindowController.defaultContentSize.height,
-            "창이 관리자 화면을 담을 만큼 커졌다면 이 줄과 adminContentHeight 주석을 같이 지워라")
+            "관리자 칸이 \(adminHeight)pt, 일반 \(plainHeight)pt — 선택기 줄이 자리를 안 차지했다")
+    // 맥 0.4.5 왼쪽 목차 창: 선택기는 **프로필 칸**에 선다. 이 두 렌더는 그 칸의 가장 높은 상태다(v0316Store 가 사진 되돌리기 확인 ·
+    // 별명 안내 한 줄 · 소속 센터를 켠다). 관리자 칸도 칸 높이 계약(432pt) 안에 들어야 맨 아래 칩 줄이 안 잘린다.
+    #expect(adminHeight <= SettingsPaneTestKit.budget,
+            "관리자 프로필 칸 \(adminHeight)pt 가 칸 계약 \(SettingsPaneTestKit.budget)pt 를 넘었다")
+    // 하한: 사진 · 별명 · 상태메시지 묶음과 소속 센터 줄이 실제로 자리를 차지한다(한 줄이라도 통째로 빠지면 걸린다).
+    #expect(plainHeight >= 220, "일반 프로필 칸이 \(plainHeight)pt 뿐이다 — 기존 줄이 사라졌는지 보라")
 
     v0316Save(plain, name: "v0316-settings-plain.png")
     v0316Save(admin, name: "v0316-settings-admin.png")
@@ -154,7 +139,7 @@ func 선택기_버튼이_저장_함수를_실제로_부른다() throws {
     // ★ `onChosen(id)` 이 **같은 가지 안**에 있어야 한다 — 저장이 거절됐는데 서버에 밀면
     //   로컬과 서버가 갈린다(내 화면은 옛 캐릭터, 남에게는 새 캐릭터).
     // 관리자 게이트도 소스로 한 번 더 못 박는다(렌더 비교가 흔들려도 이 줄은 정확하다).
-    #expect(source.contains("if store.ultraUnlimited { PanelDivider() CheckCharacterSettingsRow("),
+    #expect(source.contains("if store.ultraUnlimited { SettingsGroup { CheckCharacterSettingsRow("),
             "선택기가 ultraUnlimited 게이트 밖으로 나왔다")
 }
 
@@ -280,12 +265,14 @@ private func v0316SettingsBitmap(admin: Bool, function: String = #function) thro
     defer { v0316Drop(suite) }
     // launchAtLoginSeed 를 반드시 준다 — 안 주면 렌더가 실제 로그인 항목(SMAppService)을 읽어
     // 테스트가 이 맥의 시스템 상태에 의존한다.
-    return try v0316Bitmap(
-        CheckSettingsView(store: v0316Store(admin: admin, function: function),
-                          launchAtLoginSeed: false,
-                          characterDefaults: suite.defaults),
-        width: CheckSettingsView.preferredWidth
-    )
+    let store = v0316Store(admin: admin, function: function)
+    // 프로필 칸은 로그인한 사람에게만 줄을 세운다. 가장 높은 상태로 그린다(되돌리기 확인 + 별명 안내 한 줄).
+    store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "v0316-me")
+    store.displayName = "콕콕이"
+    store.isConfirmingAvatarRemoval = true
+    store.displayNameNotice = "이미 쓰고 있는 별명이에요"
+    store.isDisplayNameNoticeError = true
+    return try SettingsPaneTestKit.bitmap(store, .profile, characterDefaults: suite.defaults)
 }
 
 /// 선택기 행 **하나만** 그린다. 설정 화면 전체에는 별명 입력칸(TextField)이 있어 노란 상자가 이미 있고,

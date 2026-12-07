@@ -1148,39 +1148,37 @@ struct V0347AILimitClearingUploadTests {
 
 // MARK: - ⑤ 설정 화면 배선
 
-@Suite("v0.3.47 — 설정 화면")
+@Suite("v0.3.47 → 0.4.5 — 설정 창 AI 칸")
 @MainActor
 struct V0347AILimitSettingsViewTests {
-    /// 설정 창에 절이 있고, 스위치가 **스토어 세터 한 쌍**으로만 간다.
+    /// 설정 창 AI 칸에 리밋 묶음이 있고, 스위치가 **스토어 세터 한 쌍**으로만 간다.
     ///
     /// 왜 글자로 재는가: 바인딩이 `store.aiLimits` 를 직접 만지면 "끈 순간 서버 행을 비운다"가 설정 화면을
     /// 거친 변경에만 빠지고, 그 누락은 조용하다(화면은 멀쩡하고 폰만 안 바뀐다).
     @Test
     func settingsWindowOffersTheSwitchesAndRoutesThroughTheStore() throws {
         let source = v0347Stripped(try CheckCoreSourceLayout.joinedSplitSource("CheckSettingsView.swift"))
-        let title = try #require(source.range(of: "title: \"AI 사용량 리밋 보기\""), "설정 창에 마스터 스위치가 없다")
+        let title = try #require(source.range(of: "title: SettingsPaneCopy.limits,"), "설정 창에 마스터 스위치가 없다")
         let row = source[title.upperBound...].prefix(400)
         #expect(row.contains("isOn: masterBinding"))
-        #expect(source.contains("section(\"AI 리밋\")"), "절 제목이 없다")
+        #expect(SettingsPaneCopy.limits == "리밋 보기")
         #expect(source.contains("get: { store.aiLimits.visibility.masterEnabled }"))
         #expect(source.contains("set: { store.setAILimitsVisible($0) }"))
         #expect(source.contains("get: { store.aiLimits.visibility.isProviderOn(provider) }"),
-                "하위 줄이 `isEnabled` 를 그린다 — 마스터를 끈 순간 내 제공자 선택이 사라진 것처럼 보인다")
+                "하위 칩이 `isEnabled` 를 그린다 — 마스터를 끈 순간 내 제공자 선택이 사라진 것처럼 보인다")
         #expect(source.contains("set: { store.setAILimitProviderEnabled(provider, $0) }"))
 
-        // 연동 안 된 제공자는 줄을 세우지 않는다(자동 감지 규약) — 그리고 절 자체가 그 목록에 달려 있다.
-        #expect(source.contains("store.aiLimits.configurableProviders"), "연동 목록이 아니라 다른 목록으로 줄을 세운다")
-        #expect(source.contains("if !store.aiLimits.configurableProviders.isEmpty"),
-                "연동된 도구가 없는 사람에게도 절이 보인다 — 끌 것이 없는 스위치다")
+        // 연동 안 된 제공자는 칩을 세우지 않는다(자동 감지 규약). 연동이 하나도 없으면 스위치 대신 빈 안내 한 줄(시안).
+        #expect(source.contains("ForEach(store.aiLimits.configurableProviders, id: \\.self)"), "연동 목록이 아니라 다른 목록으로 칩을 세운다")
+        #expect(source.contains("if store.aiLimits.configurableProviders.isEmpty {"),
+                "연동된 도구가 없는 사람에게도 스위치가 보인다 — 끌 것이 없는 스위치다")
+        #expect(SettingsPaneCopy.limitsEmpty == "Claude Code · Codex 를 쓰면 여기 생겨요")
 
-        // 마스터 off 일 때 하위 줄은 **흐려진다**(사라지지 않는다 — 근거는 뷰 주석).
+        // 마스터 off 일 때 하위 칩은 **흐려진다**(사라지지 않는다).
         #expect(source.contains(".disabled(!store.aiLimits.visibility.masterEnabled)"))
         #expect(source.contains(".opacity(store.aiLimits.visibility.masterEnabled ? 1 : 0.4)"))
 
-        // 세터를 부르는 곳은 설정 화면 하나뿐이다. 두 번째 집이 생기면 두 스위치가 서로 다른 값을 그린다.
-        // v0.3.51: 마스터 세터만 **한 자리 더** 있다 — 맥 앱스토어 판의 AI 기록 읽기 동의(`setAIToolDataConsent`)가 동의를 거둘 때
-        // 리밋 축을 재우고(그 순간 서버 행을 비운다) 다시 줄 때 되살린다. 그 자리도 **같은 세터**를 지나므로 비우기가 빠지지 않는다.
-        // 그 밖의 집은 여전히 없다(제공자 세터는 설정 화면 하나).
+        // 세터를 부르는 곳은 설정 화면 하나뿐이다. 마스터 세터만 맥 앱스토어 판의 AI 기록 읽기 동의(`setAIToolDataConsent`)에 한 자리 더 있다.
         let expectedCalls = ["setAILimitsVisible(": 2, "setAILimitProviderEnabled(": 1]
         for (setter, expected) in expectedCalls {
             let calls = try v0347CountInSources(setter) - (try v0347CountInSources("func \(setter)"))
@@ -1192,61 +1190,31 @@ struct V0347AILimitSettingsViewTests {
                 "동의 스위치가 마스터 세터를 한 자리에서만 불러야 한다")
     }
 
-    /// ★ '폰·위젯에 보여줄 맥' 고르개가 설정 창에 있고, **스토어 함수 하나로만** 간다.
-    ///
-    /// 글자로 재는 까닭은 위 스위치들과 같다: 여기서 `aiLimits` 를 직접 만지면 서버에 쓰는 일이 빠지고
-    /// 그 누락은 조용하다(설정 창만 바뀌고 폰·위젯은 옛 맥을 계속 그린다).
+    /// ★ '위젯에 보일 맥' 고르개가 AI 칸에 있고, **스토어 함수 하나로만** 간다(맥 두 대 이상일 때만).
     @Test
     func settingsWindowOffersTheMainMacPickerAndRoutesThroughTheStore() throws {
         let source = v0347Stripped(try CheckCoreSourceLayout.joinedSplitSource("CheckSettingsView.swift"))
-        #expect(source.contains("Text(\"폰·위젯에 보여줄 맥\")"), "고르개 줄의 제목이 없다")
+        #expect(source.contains("SettingsRowLabel(title: SettingsPaneCopy.widgetMac"), "고르개 줄의 제목이 없다")
+        #expect(SettingsPaneCopy.widgetMac == "위젯에 보일 맥")
         #expect(source.contains("if store.aiLimits.showsMainDevicePicker {"),
                 "맥이 한 대인 사람에게도 고르개가 보인다 — 고를 것이 없는 고르개는 권한에 대한 거짓말이다")
         #expect(source.contains("await store.loadAILimitDevicesIfNeeded()"),
                 "기기 목록을 받아 오는 자리가 없다 — 고르개가 영영 안 나타난다")
         #expect(source.contains("await store.setAILimitMainDevice(device.deviceID)"),
                 "줄이 스토어 함수로 가지 않는다 — 서버에 안 써서 폰이 안 바뀐다")
-        // ★ 이름은 **조각으로** 받는다(v0.3.47 P2). 합친 글자 하나를 받아 그리면 좁은 줄에서 말줄임이
-        //   **꼬리부터** 먹어 같은 이름 두 맥이 글자 그대로 똑같아진다 — 고르개가 가를 수 없는 화면이 된다.
+        // 이름은 **조각으로** 받는다(v0.3.47 P2) — 꼬리를 자르지 않는 글자는 `menuTitle` 이 만든다(V0347AILimitDevicePickerTests).
         #expect(source.contains("AILimitDeviceRoster.displayNameParts(store.aiLimits.devices)"),
                 "이름을 뷰가 직접 만들거나 합친 글자로 받는다 — 겹치는 이름을 가르는 꼬리가 잘릴 자리에 놓인다")
+        #expect(source.contains("nameLimit: Self.menuNameLimit") && source.contains("nameLimit: Self.labelNameLimit"),
+                "메뉴 줄 · 단추 글자가 꼬리를 지키는 `menuTitle` 을 안 지난다")
 
-        // 세터를 부르는 곳은 설정 화면 하나뿐이다(위 두 스위치와 같은 규약).
         let calls = try v0347CountInSources("setAILimitMainDevice(")
             - (try v0347CountInSources("func setAILimitMainDevice("))
         #expect(calls == 1, "setAILimitMainDevice 를 부르는 곳이 한 군데가 아니다")
-
-        // ★ 그 줄은 `Menu`·`Picker`·`TextField` 가 아니다. 이 저장소의 렌더 검증(`ImageRenderer`)은 그 셋을
-        //   **노란 상자**로 그려 그 자리의 픽셀 커버리지가 0 이 된다 — 잘림·겹침·색 결함을 스냅샷이 영영 못 본다.
-        let start = try #require(source.range(of: "struct AILimitMainDeviceSettingsRow"))
-        let row = source[start.lowerBound...].prefix(3_200)
-        for banned in ["Menu {", "Picker(", "TextField("] {
-            #expect(row.contains(banned) == false, "고르개가 렌더 검증에서 노란 상자로 그려지는 조각을 쓴다")
-        }
-        #expect(row.contains("RoundedRectangle(cornerRadius: 8, style: .continuous)"),
-                "줄 배경이 순수 도형이 아니다 — 렌더 검증이 그 자리를 못 본다")
-        #expect(row.contains("CheckTheme.gaugeGradient") && row.contains("CheckTheme.trackFill"),
-                "고른 줄/나머지 줄의 색 문법이 캐릭터 행과 갈렸다")
-
-        // ★★ 칩 한 줄이 아니라 **목록**이다(v0.3.47 P2). 칩을 한 `HStack` 에 밀어 넣으면 기기 수가 늘수록
-        //   칩마다의 폭이 줄어, 4대에서 같은 이름 두 맥이 둘 다 `Mac min…` 으로 떠 **고를 수가 없다**.
-        #expect(row.contains("VStack(alignment: .leading, spacing: AILimitDevicePickerBudget.rowGap)"),
-                "고르개가 세로 목록이 아니다 — 기기 수에 따라 이름 자리가 줄어드는 배치로 돌아갔다")
-        #expect(!row.contains("frame(maxWidth: 160)"),
-                "칩 폭 상한이 남았다 — 한 줄에 여럿을 밀어 넣던 그 배치다")
-        // 꼬리는 **자르지 않는 자리**에 있다(이름만 잘린다).
-        #expect(row.contains("Text(AILimitDeviceNameParts.tailText(tail))"), "꼬리를 따로 세우지 않는다")
-        let tail = try #require(row.range(of: "Text(AILimitDeviceNameParts.tailText(tail))"))
-        let tailBlock = row[tail.upperBound...].prefix(200)
-        #expect(tailBlock.contains(".fixedSize()") && tailBlock.contains(".layoutPriority(1)"),
-                "꼬리가 줄어들거나 나중에 자리를 받는다 — 긴 이름 앞에서 `…` 가 되어 두 줄이 똑같아진다")
     }
 
-    /// ★★ 맥이 **두 대일 때만** 그 줄이 실제로 **그려진다**(높이와 잉크가 같이 늘어난다).
-    ///
-    /// 짝이 필요한 까닭: "두 대면 보인다"만 재면 줄을 통째로 지워도 "한 대면 안 보인다"는 영원히 초록이다
-    /// (기준선이 같은 입력이면 그 테스트는 영원히 초록이다). 그리고 높이만 보면 `ScrollView` 안이 비었을 때처럼
-    /// **자리는 생겼는데 아무것도 안 그려진** 상태를 통과시킨다(2026-10-07 실증) — 그래서 잉크도 같이 센다.
+    /// ★★ 맥이 **두 대일 때만** 그 줄이 실제로 선다(높이와 잉크가 같이 늘어난다).
+    /// 팝업 단추는 `ImageRenderer` 가 노란 상자로 그리지만 자리와 잉크는 생긴다 — 그 차이로 줄의 유무를 잰다.
     @Test
     func theMainMacPickerDrawsOnlyWithTwoMacs() async throws {
         let suite = CheckTestScratch.defaults("v0347-main-mac-render")
@@ -1273,36 +1241,25 @@ struct V0347AILimitSettingsViewTests {
 
         #expect(twoHeight > oneHeight, "맥이 두 대인데 고르개 줄이 그려지지 않았다")
         #expect(twoInk > oneInk, "높이는 늘었는데 잉크가 안 늘었다 — 자리만 생기고 아무것도 안 그려졌다")
+        #expect(twoHeight <= SettingsPaneTestKit.budget, "고르개까지 선 AI 칸 \(twoHeight)pt 가 칸 계약을 넘는다")
     }
 
-    /// ★ **연동된 도구가 없는 사람의 설정 창은 한 픽셀도 안 달라진다.**
-    ///
-    /// 이 창은 스크롤이 없고 높이 계약이 폭 하한에서 잰 **한 값**으로 서 있다
-    /// (`CheckSettingsWindowController.defaultContentSize` · 여유 5pt 규약). 자동 감지로 절을 숨기는 덕분에
-    /// 리밋을 안 쓰는 사람에게는 그 계약이 그대로다 — 그 사실을 여기서 못 박는다(다른 스위트의 높이
-    /// 단언들이 이 전제 위에 서 있다).
+    /// 연동된 도구가 없는 맥: 스위치 대신 빈 안내가 **실제로 그려지고**, 칸 계약 안이다.
     @Test
-    func unlinkedMacKeepsTheSettingsWindowHeightUnchanged() throws {
+    func unlinkedMacShowsTheEmptyNoteInsideTheBudget() throws {
         let suite = CheckTestScratch.defaults("v0347-height")
         let plain = try v0347SettingsHeight(aiLimits: nil, characterDefaults: suite)
-        #expect(plain + AvatarRemovalSettingsRow.maxExtraHeight
-                <= CheckSettingsWindowController.defaultContentSize.height,
-                "연동 없는 설정 \(plain)pt + 여유 13 이 창 \(CheckSettingsWindowController.defaultContentSize.height)pt 를 넘는다")
-        #expect(CheckSettingsWindowController.defaultContentSize.height
-                - (plain + AvatarRemovalSettingsRow.maxExtraHeight) == 5,
-                "창 여유가 5pt 가 아니다 — AI 리밋 절이 연동 없는 맥에도 그려졌다는 뜻이다")
+        #expect(plain <= SettingsPaneTestKit.budget, "연동 없는 AI 칸 \(plain)pt 가 칸 계약을 넘는다")
+        let ink = try v0347SettingsInk(aiLimits: nil, characterDefaults: suite)
+        #expect(ink > 5_000, "연동 없는 AI 칸이 \(ink) 픽셀만 칠하고 비었다 — 빈 안내가 안 그려졌다")
     }
 
-    /// 연동된 제공자가 있으면 절이 **실제로 그려진다**(그리고 제공자 수만큼 자란다).
+    /// 연동된 제공자가 있으면 리밋 줄이 **실제로 그려지고**, 제공자가 셋이어도 칸 계약 안이다(칩은 한 줄).
     ///
-    /// 위 테스트와 짝이다: 이 단언이 없으면 절을 통째로 지워도 위 테스트는 초록이다
-    /// (기준선이 같은 입력이면 그 테스트는 영원히 초록이다).
-    ///
-    /// ★ 그리고 여기서 **스크롤이 필요한 이유가 숫자로** 선다: 연동된 맥의 본문은 창(884pt)보다 높다.
-    ///   예전의 이 창은 넘치는 만큼을 **잘랐고**(스크롤이 없었다), 그 잘림은 조용하다 — 사용자는 그 행이
-    ///   있는 줄도 모른다. 창 상수를 올려서 풀 수도 없다: 13" 맥북에어의 콘텐츠 상한이 ~903pt 다.
+    /// 예전 한 기둥 창은 연동된 맥의 본문이 창보다 높아 `ViewThatFits` + ScrollView 를 뒀다. 이제 칸마다 432pt 안에 들어
+    /// 칸에는 스크롤이 없다 — 그 사실을 여기서 못 박는다(스크롤이 다시 생기면 `ImageRenderer` 가 칸을 빈 그림으로 굽는다).
     @Test
-    func linkedMacNeedsAScrollingBody() async throws {
+    func linkedMacFitsThePaneWithoutScrolling() async throws {
         let suite = CheckTestScratch.defaults("v0347-height-linked")
         let plain = try v0347SettingsHeight(aiLimits: nil, characterDefaults: suite)
 
@@ -1311,50 +1268,20 @@ struct V0347AILimitSettingsViewTests {
         await one.refreshIfDue(now: vvNow)
         #expect(one.configurableProviders == [.claude])
         let withOne = try v0347SettingsHeight(aiLimits: one, characterDefaults: suite)
-        #expect(withOne > plain, "연동이 있는데 절이 안 그려졌다(\(withOne)pt = \(plain)pt)")
+        #expect(withOne > plain, "연동이 있는데 리밋 줄이 안 그려졌다(\(withOne)pt = \(plain)pt)")
 
         let spyThree = VVRunnerSpy(available: Set(AILimitProvider.allCases))
         let three = AILimitStore(defaults: vvDefaults(), clock: { vvNow }, runner: spyThree.runner())
         await three.refreshIfDue(now: vvNow)
         let withThree = try v0347SettingsHeight(aiLimits: three, characterDefaults: suite)
-        #expect(withThree > withOne, "제공자가 셋인데 줄이 하나일 때와 높이가 같다")
+        #expect(withThree <= SettingsPaneTestKit.budget, "제공자 셋 AI 칸 \(withThree)pt 가 칸 계약을 넘는다")
+        let inkOne = try v0347SettingsInk(aiLimits: one, characterDefaults: suite)
+        let inkThree = try v0347SettingsInk(aiLimits: three, characterDefaults: suite)
+        #expect(inkThree > inkOne, "제공자가 셋인데 칩이 하나일 때보다 잉크가 많지 않다(하나 \(inkOne) · 셋 \(inkThree) · 높이 \(withOne)/\(withThree)pt)")
 
-        // 전제: 넘친다. 이 숫자가 창 안으로 들어오는 날이 오면 아래 ScrollView 요구는 과잉이 되므로
-        // 그때 이 단언이 먼저 빨개져 알려 준다(근거가 사라진 장치를 남겨 두지 않는다).
-        let window = CheckSettingsWindowController.defaultContentSize.height
-        #expect(withOne > window,
-                "연동 하나짜리 본문(\(withOne)pt)이 창(\(window)pt) 안에 든다 — 스크롤 근거를 다시 재라")
-
-        // 그래서 본문은 **들어가면 맨몸, 넘치면 ScrollView** 다(`ViewThatFits`). 지우면 그 넘치는 만큼이
-        // 조용히 잘린다 — 사용자는 그 행이 있는 줄도 모른다.
         let source = v0347Stripped(try CheckCoreSourceLayout.joinedSplitSource("CheckSettingsView.swift"))
-        let fits = try #require(source.range(of: "ViewThatFits(in: .vertical)"),
-                                "설정 본문의 ViewThatFits 가 사라졌다 — 넘치는 \(Int(withThree - window))pt 가 잘린다")
-        let branches = source[fits.upperBound...].prefix(240)
-        // 첫 가지가 **맨몸 본문**이어야 한다. 순서가 뒤집히면 ScrollView 가 늘 뽑혀,
-        // `ImageRenderer` 가 그 안을 안 그리는 탓에 이 창의 그림 검증 셋이 통째로 무음으로 깨진다(실측 3건).
-        let plainBranch = try #require(branches.range(of: "settingsSections"))
-        let scrollBranch = try #require(branches.range(of: "ScrollView(.vertical)"),
-                                        "넘칠 때의 대안(ScrollView)이 없다 — ViewThatFits 가 고를 것이 하나뿐이다")
-        #expect(plainBranch.lowerBound < scrollBranch.lowerBound,
-                "ScrollView 가 첫 가지다 — 들어가는 사람에게도 스크롤이 붙고 렌더 검증이 빈 그림을 본다")
-        // 콘텐츠가 들어가는 창에서는 튕김조차 없어야 한다.
-        #expect(branches.contains(".scrollBounceBehavior(.basedOnSize)"))
-        // [차단한 사람] 쪽은 자기 목록을 스스로 스크롤한다 — 중첩 금지.
-        #expect(source.components(separatedBy: "ScrollView(.vertical)").count - 1 == 1,
-                "설정 뷰에 ScrollView 가 둘이다 — 중첩 스크롤은 휠이 어느 쪽을 움직일지 사용자가 못 고른다")
-
-        // ★ 그리고 **들어가는 경우의 그림이 변하지 않았다**: 제약 없이 그리면 맨몸 가지가 뽑혀 예전과 같은
-        //   높이가 나온다(위 `plain == 866` 과 아래 창 여유 5pt 규약이 그 사실이다). ScrollView 를 그냥 감쌌을 때
-        //   이 숫자는 맞는데 픽셀이 비었다 — 그래서 높이만으로는 부족하고, 잉크가 있는지도 본다.
-        let ink = try v0347SettingsInk(aiLimits: nil, characterDefaults: suite)
-        #expect(ink > 10_000, "맨몸 가지가 안 뽑혔다 — 설정 창이 \(ink) 픽셀만 칠하고 비었다")
-
-        // ★ **창 높이에서 어느 가지가 뽑혔는지는 그림으로 가를 수 없다**(2026-10-07 실증).
-        //   `ImageRenderer` 는 높이가 **확정**되면 ScrollView 안을 그린다 — 그러면 스크롤된 화면(맨 위부터)과
-        //   잘린 화면(맨 위부터)이 픽셀로 같다(실측: 잉크 1,342,217 대 1,315,139). 그래서 그 자리는 위의
-        //   소스 계약(가지 둘 · 순서)으로 지키고, 여기서는 **들어가는 경우**만 그림으로 지킨다.
-        //   ScrollView 를 `fixedSize` 아래에 두면(= 가지 순서를 뒤집으면) 바로 위 단언이 빈 그림을 보고 빨개진다.
+        #expect(!source.contains("ScrollView("), "설정 칸에 스크롤이 다시 생겼다 — 칸 그림 검증이 빈 그림을 본다")
+        #expect(!source.contains("ViewThatFits("), "한 기둥 창의 넘침 장치가 남았다")
     }
 }
 
@@ -1362,8 +1289,7 @@ struct V0347AILimitSettingsViewTests {
 
 private enum V0347Error: Error { case renderFailed }
 
-/// 설정 화면을 창 폭 하한에서 **가장 높은 상태**(단축키 안내 한 줄 켬)로 그려 높이를 잰다 —
-/// V0316·V0336·V0340 과 같은 규약이다.
+/// 설정 창 AI 칸을 실제 폭에서 그려 높이를 잰다(맥 0.4.5 — 칸 높이 계약).
 @MainActor
 private func v0347SettingsHeight(
     aiLimits: AILimitStore?,
@@ -1389,26 +1315,14 @@ private func v0347SettingsBitmap(
         workspaceNotifications: nil,
         aiLimits: aiLimits
     )
-    store.myCenterLoaded = true
-    store.myCenter = CenterLabel.seoul
-    store.workShortcutStatus = .conflict
-    let renderer = ImageRenderer(
-        content: CheckSettingsView(store: store, launchAtLoginSeed: false, characterDefaults: characterDefaults)
-            .frame(width: CheckSettingsView.preferredWidth)
-            .fixedSize(horizontal: false, vertical: true)
-    )
-    renderer.scale = 2
-    guard let image = renderer.nsImage,
-          let tiff = image.tiffRepresentation,
-          let bitmap = NSBitmapImageRep(data: tiff) else { throw V0347Error.renderFailed }
-    return bitmap
+    store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "v0347-me")
+    return try SettingsPaneTestKit.bitmap(store, .ai, characterDefaults: characterDefaults)
 }
 
 /// 설정 화면을 그려 **배경색이 아닌 픽셀 수**를 센다(= 실제로 그려진 잉크).
 ///
-/// 왜 높이만으로는 부족한가(2026-10-07 실증): 본문을 `ScrollView` 로 그냥 감쌌을 때 높이는 예전과
-/// 똑같이 866pt 로 나왔는데 **안이 비어 있었다** — `ImageRenderer` 가 ScrollView 내용을 그리지 않는다.
-/// 높이만 보는 단언은 그 상태를 통과시킨다.
+/// 왜 높이만으로는 부족한가(2026-10-07 실증): ScrollView 로 감싼 본문은 높이는 맞는데 **안이 비었다** —
+/// `ImageRenderer` 가 ScrollView 내용을 그리지 않는다. 높이만 보는 단언은 그 상태를 통과시킨다.
 @MainActor
 private func v0347SettingsInk(
     aiLimits: AILimitStore?,
@@ -1419,15 +1333,16 @@ private func v0347SettingsInk(
     let bitmap = try v0347SettingsBitmap(
         aiLimits: aiLimits, characterDefaults: characterDefaults, function: function, line: line)
     guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { return 0 }
-    // 기준점은 왼쪽 위 한 픽셀(= 창 배경). 그 색과 다른 픽셀을 전부 센다 — 특정 색을 적어 두면
-    // 테마가 바뀌는 날 단언이 조용히 공허해진다.
+    // 맥 0.4.5: 줄은 유리 묶음(배경보다 살짝 밝은 면) 위에 선다 — '배경과 다른 픽셀'을 세면 칩이 유리 면을 덮을 뿐이라
+    // 칩 수가 달라도 같은 수가 나온다(12-08 실측: 하나 · 셋 모두 225295). 그래서 **밝은 픽셀**(글자 · 칩 테두리 · 스위치)만 센다.
+    // 기준은 왼쪽 위 한 픽셀(= 창 배경)의 밝기 + 80 — 특정 색을 적어 두면 테마가 바뀌는 날 단언이 조용히 공허해진다.
     let bpr = bitmap.bytesPerRow, spp = bitmap.samplesPerPixel
-    let background = (data[0], data[1], data[2])
+    let floor = Int(max(data[0], data[1], data[2])) + 80
     var ink = 0
     for y in 0..<bitmap.pixelsHigh {
         for x in 0..<bitmap.pixelsWide {
             let offset = y * bpr + x * spp
-            if (data[offset], data[offset + 1], data[offset + 2]) != background { ink += 1 }
+            if Int(max(data[offset], data[offset + 1], data[offset + 2])) > floor { ink += 1 }
         }
     }
     return ink

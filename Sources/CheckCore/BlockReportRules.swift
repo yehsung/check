@@ -64,10 +64,11 @@ package enum BlockReportText {
     package static let blockConfirmScopeNote = "순위판·그룹 현황의 이름은 그대로 남아요."
 
     /// 차단을 푸는 자리(길 안내). 폰은 [나] 탭 안의 설정, 맥은 메뉴바의 설정 창이다.
+    /// 〔맥 0.4.5 · 설정 창 왼쪽 목차 — 대표 #d_RGxBcjgxt1Qg〕 맥 차단 목록은 '차단 · 계정' 칸 안에 바로 선다.
     package static func blockedListPath(_ platform: BlockReportPlatform) -> String {
         switch platform {
         case .phone: return "나 → 설정 → 차단한 사람"
-        case .mac: return "설정 → 차단한 사람"
+        case .mac: return "설정 → 차단 · 계정"
         }
     }
 

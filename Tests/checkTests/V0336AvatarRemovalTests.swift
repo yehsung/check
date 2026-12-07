@@ -516,26 +516,22 @@ func 로그아웃은_되돌리기_행을_처음_상태로_되돌린다() throws 
 @MainActor
 @Test
 func 설정_창은_되돌리기_확인이_열린_상태에서도_예산_안이다() throws {
+    // 맥 0.4.5 왼쪽 목차 창: 사진 줄은 **프로필 칸**에 있고, 계약은 칸 높이(432pt)다. 네 상태 × 관리자 둘을 전부 잰다.
     for admin in [false, true] {
-        let budget = admin
-            ? CheckSettingsView.adminContentHeight
-            : CheckSettingsWindowController.defaultContentSize.height
-
         var heights: [String: CGFloat] = [:]
         for state in V0336RowState.allCases {
             let height = try v0336SettingsHeight(admin: admin, state: state)
             heights[state.label] = height
-            #expect(height <= budget,
-                    "관리자=\(admin) · \(state.label) 상태의 설정 콘텐츠가 \(height)pt 다 — 예산 \(budget)pt 를 넘어 맨 아래 행이 잘린다")
+            #expect(height <= SettingsPaneTestKit.budget,
+                    "관리자=\(admin) · \(state.label) 상태의 프로필 칸이 \(height)pt 다 — 칸 계약 \(SettingsPaneTestKit.budget)pt 를 넘는다")
         }
 
         let plain = try #require(heights[V0336RowState.plain.label])
         let confirming = try #require(heights[V0336RowState.confirming.label])
-        // 닫힌 상태와 열린 상태를 **둘 다** 못 박는다. 열린 쪽만 재면 평상 상태가 조용히 자라도 안 걸리고,
-        // 닫힌 쪽만 재면 앞선 판과 같은 구멍이 다시 열린다.
-        #expect(confirming - plain == AvatarRemovalSettingsRow.maxExtraHeight,
-                "확인을 열면 \(confirming - plain)pt 자란다 — 선언값 \(AvatarRemovalSettingsRow.maxExtraHeight)pt 와 갈렸다(관리자=\(admin))")
-        #expect(plain < confirming, "확인 단계가 평상보다 크지 않다 — 두 상태가 같은 그림이면 이 비교는 아무것도 못 잰다")
+        // 확인 한 줄은 사진(44pt) 옆 이름 아래에 들어가 **줄이 자라지 않는다** — 누르는 순간 아래 줄(별명 · 상태메시지)이
+        // 밀리지 않는다(시안 '줄 하나가 바뀌는 모습': 그 줄 안에서만 바뀐다).
+        #expect(confirming == plain,
+                "확인을 열면 프로필 칸이 \(confirming - plain)pt 자란다(관리자=\(admin)) — 확인 글이 사진 옆에 안 들어갔다")
     }
 }
 
@@ -553,17 +549,10 @@ func 되돌리기_행은_실제_폭에서_네_상태_모두_픽셀로_그려진�
         v0336Save(bitmap, name: "v0336-avatar-row-\(state.fileName).png")
     }
 
-    // 행 단독으로 잰 자람도 선언값과 같아야 한다(전체 렌더와 행 렌더가 같은 사실을 말하는지).
-    // **두 폭에서 잰다**: 계약 폭(창 폭 하한 380 → 카드 안쪽 328)과 **기본 창이 실제로 여는 폭**
-    // (defaultContentSize.width 420 → 카드 안쪽 368). 앞선 판이 312 에서만 재다 놓친 자리라, 여기서는
-    // 사람이 실제로 보는 폭도 함께 못 박는다(둘 다 46 → 59, 실측 2026-09-21).
-    for width in [v0336CardContentWidth, CheckSettingsWindowController.defaultContentSize.width - 14 * 2 - 12 * 2] {
-        let plain = CGFloat(try v0336RowBitmap(state: .plain, width: width).pixelsHigh) / 2
-        let confirming = CGFloat(try v0336RowBitmap(state: .confirming, width: width).pixelsHigh) / 2
-        #expect(confirming - plain == AvatarRemovalSettingsRow.maxExtraHeight,
-                "폭 \(width) 에서 행 단독 자람이 \(confirming - plain)pt 다 — 선언값 \(AvatarRemovalSettingsRow.maxExtraHeight)pt 와 갈렸다")
-        #expect(plain < confirming, "폭 \(width) 에서 두 상태가 같은 높이다 — 이 폭에서는 아무것도 재지 못한다")
-    }
+    // 행 단독으로도 확인 단계가 줄을 키우지 않는다(실제로 놓이는 폭 — 칸 글 폭 424).
+    let plainRow = CGFloat(try v0336RowBitmap(state: .plain).pixelsHigh) / 2
+    let confirmingRow = CGFloat(try v0336RowBitmap(state: .confirming).pixelsHigh) / 2
+    #expect(confirmingRow == plainRow, "행 단독 자람이 \(confirmingRow - plainRow)pt 다 — 확인 글이 사진 옆에 안 들어갔다")
 
     // 설정 화면 전체도 평상·확인 두 장 남긴다(사람이 눈으로 보는 증거).
     v0336Save(try v0336SettingsBitmap(admin: false, state: .plain), name: "v0336-settings-plain.png")
@@ -589,11 +578,14 @@ func 되돌리기_행의_문구는_사진_유무를_묻지_않는다() throws {
     // 이 단언을 빨갛게 만들고, 그러면 설명을 지워야만 초록이 되는 테스트가 된다.
     let source = try CheckCoreSourceLayout.joinedSplitSource("CheckSettingsView.swift")
     let start = try #require(source.range(of: "struct AvatarRemovalSettingsRow: View {"))
-    let end = try #require(source.range(of: "MARK: - 근무 시작", range: start.upperBound..<source.endIndex))
+    let end = try #require(source.range(of: "MARK: - 아이폰 앱 설치 QR", range: start.upperBound..<source.endIndex))
     let body = v0336StrippingSwiftComments(String(source[start.upperBound..<end.lowerBound]))
-    #expect(!body.contains("avatarURL"), "행이 사진 유무를 읽는다 — 사진이 없는 사람의 되돌리기 버튼이 사라진다")
+    // 맥 0.4.5: 줄 머리에 내 사진(44pt)을 **보여 주기만** 한다 — 사진 주소로 줄을 감추거나 단추를 잠그는 갈래는 없어야 한다.
+    #expect(!body.contains("avatarURL =="), "행이 사진 유무로 갈린다 — 사진이 없는 사람의 되돌리기 버튼이 사라진다")
+    #expect(!body.contains("avatarURL !="), "행이 사진 유무로 갈린다 — 사진이 없는 사람의 되돌리기 버튼이 사라진다")
+    #expect(!body.contains("if let url"), "행이 사진 주소를 풀어 갈래를 만든다")
     // 버튼 활성은 왕복 중(isRemovingAvatar)과 **로그인 여부**만 본다. 다른 조건이 붙으면 위 약속이 조용히 깨진다.
-    #expect(body.contains("enabled: !isRemoving && !signedOut"), "되돌리기 버튼의 활성 조건이 바뀌었다")
+    #expect(body.contains("enabled: !isRemoving && store.session != nil"), "되돌리기 버튼의 활성 조건이 바뀌었다")
     // 확인 단계가 뷰 `@State` 로 돌아가면 창을 닫아도 남는다(v0.3.36 검토 지적 ④).
     #expect(!body.contains("@State"),
             "확인 단계가 다시 뷰 로컬 상태가 됐다 — 창을 닫아도 빨간 [되돌리기]가 무장된 채로 남는다")
@@ -661,10 +653,10 @@ private func v0336RenderStore(state: V0336RowState,
     return store
 }
 
-/// 행이 **실제로 놓이는 폭**(설정 카드 안쪽). 창 폭 하한(preferredWidth) − 바깥 여백 14×2 − 카드 여백 12×2.
+/// 행이 **실제로 놓이는 폭**(칸 글 폭 — `SettingsLook.paneContentWidth`).
 /// 숫자를 손으로 적지 않고 계약에서 끌어오는 것이 요점이다 — 여백이 바뀌면 이 값도 따라 움직여야 한다.
 /// (높이 계약은 언제나 **폭 하한**에서 잰다: 폭이 넓어지면 줄바꿈이 줄어 콘텐츠는 같거나 작아진다.)
-@MainActor private var v0336CardContentWidth: CGFloat { CheckSettingsView.preferredWidth - 14 * 2 - 12 * 2 }
+@MainActor private var v0336CardContentWidth: CGFloat { SettingsPaneTestKit.width }
 
 @MainActor
 private func v0336RowBitmap(state: V0336RowState, width: CGFloat? = nil,
@@ -672,7 +664,7 @@ private func v0336RowBitmap(state: V0336RowState, width: CGFloat? = nil,
     let row = AvatarRemovalSettingsRow(store: v0336RenderStore(state: state, function: function))
     // ★ `frame` 은 **행에** 건다. 패딩 바깥에 걸면 행에 남는 폭이 패딩만큼(16pt) 줄어 줄바꿈이 달라진다 —
     //   앞선 판이 확인 단계의 자람을 통째로 놓친 원인이 정확히 이 한 줄이었다.
-    let content = row.frame(width: width ?? v0336CardContentWidth).padding(8).background(CheckTheme.panel)
+    let content = row.frame(width: width ?? v0336CardContentWidth).background(SettingsLook.background)
     let renderer = ImageRenderer(content: content)
     // 배율은 **언제나 명시한다** — 기본값은 주 디스플레이 backingScaleFactor 라 기계마다 갈린다.
     renderer.scale = 2
@@ -683,7 +675,7 @@ private func v0336RowBitmap(state: V0336RowState, width: CGFloat? = nil,
     return bitmap
 }
 
-/// 설정 화면 **전체**를 창 폭 하한에서 그린다(V0316 과 같은 규약 — 단축키 안내 한 줄까지 켠 가장 높은 상태).
+/// 프로필 칸을 실제 폭에서 그린다(V0316 과 같은 규약 — 센터 · 관리자 선택기까지 켠 가장 높은 상태).
 @MainActor
 private func v0336SettingsBitmap(admin: Bool, state: V0336RowState,
                                  function: String = #function) throws -> NSBitmapImageRep {
@@ -701,16 +693,7 @@ private func v0336SettingsBitmap(admin: Bool, state: V0336RowState,
         defaults.removePersistentDomain(forName: suiteName)
         UserDefaults.standard.removeSuite(named: suiteName)
     }
-    let renderer = ImageRenderer(
-        content: CheckSettingsView(store: store, launchAtLoginSeed: false, characterDefaults: defaults)
-            .frame(width: CheckSettingsView.preferredWidth)
-    )
-    renderer.scale = 2
-    guard let image = renderer.nsImage,
-          let tiff = image.tiffRepresentation,
-          let bitmap = NSBitmapImageRep(data: tiff)
-    else { throw V0336RemovalError.renderFailed }
-    return bitmap
+    return try SettingsPaneTestKit.bitmap(store, .profile, characterDefaults: defaults)
 }
 
 @MainActor

@@ -160,13 +160,19 @@ struct AingScanSettingsRenderTests {
     @Test(.gomokuDefaultsCleanup)
     func 원격_기계_쪽은_명령과_목록을_창_안에_그린다() throws {
         let (store, _) = makeMessageReadStore("aing-scan-render")
-        // 쪽 열기 전: 설정 본문에 행이 있다.
-        let settings = try render(CheckSettingsView(store: store, launchAtLoginSeed: false).frame(width: CheckSettingsView.preferredWidth))
+        // 맥 0.4.5 왼쪽 목차 창: 입구 줄은 AI 칸에 있고, 누르면 같은 칸 자리에 하위 화면이 선다(칸 높이 계약 432pt).
+        // 쪽 열기 전: AI 칸에 입구 줄이 있다.
+        let settings = try render(CheckSettingsPaneView(store: store, pane: .ai, launchAtLoginSeed: false,
+                                                        characterDefaults: store.defaults)
+            .frame(width: SettingsPaneTestKit.width))
         MessagePanelSnapshots.save(settings, name: "aing-scan-settings-body.png")
 
-        store.showsRemoteScannerInSettings = true
+        store.openRemoteScannerSettings()
+        #expect(store.settingsPane == .ai && store.settingsSubpage == .remoteScanner)
         store.remoteScannerLoaded = true
-        let empty = try render(CheckSettingsView(store: store, launchAtLoginSeed: false).frame(width: CheckSettingsView.preferredWidth))
+        let empty = try render(CheckSettingsPaneView(store: store, pane: .ai, launchAtLoginSeed: false,
+                                                     characterDefaults: store.defaults)
+            .frame(width: SettingsPaneTestKit.width))
         MessagePanelSnapshots.save(empty, name: "aing-scan-settings-empty.png")
 
         store.remoteScannerLinkCode = ScannerLinkCode(
@@ -182,13 +188,15 @@ struct AingScanSettingsRenderTests {
                           monthTotal: 5_920_000),
         ]
         let list = try render(CheckRemoteScannerSettingsPage(store: store, now: { MessageReadFixture.now })
-            .padding(14).frame(width: CheckSettingsView.preferredWidth).background(CheckTheme.background))
+            .frame(width: SettingsPaneTestKit.width).background(SettingsLook.background))
         MessagePanelSnapshots.save(list, name: "aing-scan-settings-list.png")
 
-        #expect(Double(settings.pixelsHigh) / 2 <= CheckSettingsWindowController.defaultContentSize.height, "설정 본문이 창 높이를 넘었다")
+        #expect(Double(settings.pixelsHigh) / 2 <= SettingsPaneTestKit.budget, "AI 칸이 칸 계약을 넘었다")
+        #expect(empty.pixelsHigh != settings.pixelsHigh || empty.tiffRepresentation != settings.tiffRepresentation,
+                "입구를 눌렀는데 AI 칸 자리가 하위 화면으로 안 바뀌었다")
         // 노란 상자 검사는 새 쪽에만 건다 — 설정 본문의 별명·상태메시지 입력칸(NSTextField)은 원래 렌더러에서 노란 상자다.
         for (name, image) in [("빈 목록", empty), ("명령+목록", list)] {
-            #expect(Double(image.pixelsHigh) / 2 <= CheckSettingsWindowController.defaultContentSize.height, "\(name) 화면이 설정 창 높이를 넘었다")
+            #expect(Double(image.pixelsHigh) / 2 <= SettingsPaneTestKit.budget, "\(name) 화면이 칸 계약을 넘었다")
             #expect(yellowPixels(image) == 0, "\(name) 화면에 노란 상자가 있다(시스템 컨트롤)")
         }
         // 닫으면 연결 코드까지 지운다.

@@ -996,10 +996,8 @@ func 설정창_콘텐츠가_창_높이_안에_들어온다() throws {
         environment: ["CHECK_SUPABASE_ANON_KEY": "anon"],
         defaults: CheckTestScratch.defaults()
     )
-    let renderer = ImageRenderer(
-        content: CheckSettingsView(store: store, launchAtLoginSeed: false)
-            .frame(width: CheckSettingsView.preferredWidth)
-    )
+    // 맥 0.4.5: 창은 왼쪽 목차 680×480 고정이다. 창 그림 하나를 남기고, 계약은 칸마다 잰다(아래).
+    let renderer = ImageRenderer(content: CheckSettingsView(store: store, launchAtLoginSeed: false))
     let image = try #require(renderer.nsImage)
     let size = image.size
     // 사람이 눈으로 볼 그림도 **이 렌더 하나에서** 남긴다(diag-settings.png). 진단 두 줄이 사라진
@@ -1009,10 +1007,16 @@ func 설정창_콘텐츠가_창_높이_안에_들어온다() throws {
     // 빨개진다. 이 파일 것만으로도 그렇다 — 새 테스트가 만든 문제가 아니라 원래 있던 흔들림이다).
     // 그림 하나 때문에 그 확률을 두 배로 만들지 않는다.
     saveSettingsSnapshot(image, name: "diag-settings.png")
-    #expect(size.height <= CheckSettingsWindowController.defaultContentSize.height,
-            "설정 콘텐츠 \(size.height)pt 가 창 \(CheckSettingsWindowController.defaultContentSize.height)pt 를 넘었다")
-    #expect(size.height >= 300,
-            "설정 콘텐츠가 \(size.height)pt 뿐이다 — 진단 각주를 걷어내면서 설정 항목까지 사라졌는지 보라")
+    #expect(size == CGSize(width: CheckSettingsWindowController.defaultContentSize.width,
+                           height: CheckSettingsWindowController.defaultContentSize.height),
+            "설정 창 콘텐츠가 \(size) — 680×480 고정이 아니다")
+    for pane in SettingsPane.allCases {
+        let height = try SettingsPaneTestKit.height(store, pane)
+        #expect(height <= SettingsPaneTestKit.budget, "\(pane.title) 칸 \(height)pt 가 칸 계약 \(SettingsPaneTestKit.budget)pt 를 넘었다")
+    }
+    // 하한: 근무 칸의 네 줄(자동 근무 시작 · 단축키 · 로그인할 때 열기 · 캐릭터 누르면 할 일)이 실제로 자리를 차지한다.
+    let work = try SettingsPaneTestKit.height(store, .work)
+    #expect(work >= 200, "근무 칸이 \(work)pt 뿐이다 — 진단 각주를 걷어내면서 설정 항목까지 사라졌는지 보라")
 }
 
 // MARK: - 헬퍼

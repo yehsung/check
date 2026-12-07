@@ -422,17 +422,16 @@ extension WorkTimerStore {
         }
     }
 
-    /// 설정 → [차단한 사람]을 연다(스로틀 없음 — 사람이 직접 연 화면이다).
+    /// 설정 → [차단 · 계정] 칸을 연다(스로틀 없음 — 사람이 직접 연 화면이다). 목록은 그 칸 안에 바로 선다(맥 0.4.5).
     func openBlockedPeopleSettings() {
         guard session != nil else { return }
-        showsBlockedPeopleInSettings = true
+        if settingsPane != .account { settingsPane = .account }
         blockedListNotice = nil
         loadBlocks(force: true)
     }
 
-    /// 설정 본문으로 돌아간다(설정 창이 닫힐 때도 부른다 — 다시 열면 설정 본문부터 보인다).
+    /// 차단 목록 위 한 줄을 접는다(설정 창이 닫힐 때 부른다 — 다시 열면 프로필 칸부터 보인다).
     func closeBlockedPeopleSettings() {
-        if showsBlockedPeopleInSettings { showsBlockedPeopleInSettings = false }
         if blockedListNotice != nil { blockedListNotice = nil }
     }
 
@@ -489,7 +488,6 @@ extension WorkTimerStore {
         blocksServerNotReady = false
         unblockingUserIDs = []
         blockedListNotice = nil
-        showsBlockedPeopleInSettings = false
     }
 }
 

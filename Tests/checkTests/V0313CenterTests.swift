@@ -519,23 +519,20 @@ func 설정창_콘텐츠는_센터_행이_붙어도_창_안에_있다() throws {
     // **가장 높은 상태로 잰다**: 센터 행의 안내 한 줄이 제일 긴 것이 '미지정'(아직 안 고른 계정)이라
     //   좁은 창에서 두 줄로 접힐 수 있는 유일한 상태다. 고른 상태로만 재면 그 줄바꿈을 영영 못 본다.
     // 이 렌더는 이 파일에 **하나뿐**이다(설정 창 렌더를 늘리면 옆 스위트의 팝오버 비교가 흔들린다는 실측 기록).
+    // 맥 0.4.5 왼쪽 목차 창: 소속 센터 줄은 **프로필 칸**에, **센터가 있는 사람에게만** 선다(인계 §2 — 소마가 아닌 사람에게
+    // "미지정 · 운영자에게 말해 주세요"가 뜨던 것을 걷었다). 그래서 계약은 둘이다: 센터가 있으면 줄이 자리를 차지하고,
+    // 그래도 칸 높이 계약(432pt) 안에 든다 · 센터가 없으면 줄이 없다.
     let store = v0313Store()
+    store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "v0313-me")
     store.myCenterLoaded = true
-    let image = try v0313Bitmap(
-        CheckSettingsView(store: store, launchAtLoginSeed: false)
-            .frame(width: CheckSettingsView.preferredWidth), scale: 2)
+    store.myCenter = nil
+    let without = try SettingsPaneTestKit.height(store, .profile)
+    store.myCenter = CenterLabel.seoul
+    let image = try SettingsPaneTestKit.bitmap(store, .profile)
     let height = CGFloat(image.pixelsHigh) / 2
-    #expect(height <= CheckSettingsWindowController.defaultContentSize.height,
-            "설정 콘텐츠 \(height)pt 가 창 \(CheckSettingsWindowController.defaultContentSize.height)pt 를 넘었다")
-    // 하한은 **센터 행이 실제로 자리를 차지한다**는 증거다. 실측(2026-09-12, preferredWidth 380):
-    //   센터 행 있음 465pt · 행을 빼면 410pt. 그래서 440 은 "행 하나가 통째로 사라졌다"를 정확히 가른다
-    //   (300 같은 헐거운 하한은 섹션 카드가 날아가야 겨우 걸린다 — 그건 이 변경이 답할 질문이 아니다).
-    //   v0.3.22 실측(2026-09-15): '자동 근무 시작' 행이 붙어 533pt. 하한을 500 으로 올렸다.
-    //   v0.3.23 실측(2026-09-15): '근무 시작·종료 단축키' 스위치 + 키캡 기록 행이 붙어 624pt(이 렌더는 단축키 안내 한 줄이
-    //   없는 상태다 — 한 줄이 보이는 가장 높은 상태 643pt 는 V0316 이 창과 비교한다). 하한을 600 으로 올린다 —
-    //   센터 행(55pt)이 빠지면 569, 자동 근무 시작 행(68pt)이 빠지면 556, 단축키 묶음(91pt)이 빠지면 533,
-    //   키캡 기록 행만(36pt) 빠져도 588 이라 전부 걸린다.
-    #expect(height >= 600, "설정 콘텐츠가 \(height)pt 뿐이다 — 소속 센터 행이나 단축키 행이 사라졌는지 보라")
+    #expect(height <= SettingsPaneTestKit.budget,
+            "프로필 칸 \(height)pt 가 칸 계약 \(SettingsPaneTestKit.budget)pt 를 넘었다")
+    #expect(height >= without + 40, "센터가 있는데 줄이 자리를 안 차지했다(\(without) → \(height)pt)")
     v0313Save(image, name: "v0313-settings.png")
 }
 

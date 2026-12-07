@@ -12,6 +12,7 @@ extension WorkTimerStore {
     /// 설정의 [원격 기계 연결] 행을 눌렀다.
     func openRemoteScannerSettings() {
         guard session != nil else { return }
+        if settingsPane != .ai { settingsPane = .ai }
         showsRemoteScannerInSettings = true
         remoteScannerNotice = nil
         loadRemoteScannerDevices(force: true)

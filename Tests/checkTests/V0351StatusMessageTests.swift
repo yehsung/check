@@ -660,7 +660,7 @@ private func smSettingsRowHeight(_ configure: (WorkTimerStore) -> Void, function
         defaults: CheckTestScratch.defaults("sm-row-\(line)", function: function)
     )
     configure(store)
-    let width = CheckSettingsView.preferredWidth - 14 * 2 - 12 * 2   // 카드 안쪽 폭 328
+    let width = SettingsPaneTestKit.width   // 칸 글 폭 424(맥 0.4.5)
     let renderer = ImageRenderer(content: StatusMessageSettingsRow(store: store).frame(width: width).fixedSize())
     renderer.scale = 2
     return try #require(renderer.nsImage?.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))).pixelsHigh
@@ -676,6 +676,8 @@ private func smStripSwiftComments(_ source: String) -> String {
 @MainActor
 @Suite struct V0351SettingsRowTests {
     @Test func 결과_문구가_바뀌어도_행_높이가_같다() throws {
+        // 맥 0.4.5 시안('줄 하나가 바뀌는 모습'): 할 말이 없으면 줄 아래가 비고, 결과가 있으면 **한 줄**이 붙는다.
+        // 그래서 계약은 '결과 문구가 무엇이든(가장 긴 문구까지) 붙는 줄은 늘 한 줄 — 높이가 서로 같다'이다.
         let base = try smSettingsRowHeight { _ in }
         #expect(base > 0)
         let variants: [(String, (WorkTimerStore) -> Void)] = [
@@ -685,8 +687,12 @@ private func smStripSwiftComments(_ source: String) -> String {
             ("40자 초과", { $0.statusMessageNotice = StatusMessageText.tooLong(40); $0.isStatusMessageNoticeError = true }),
             ("저장 중", { $0.isUpdatingStatusMessage = true }),
         ]
+        let noticed = try smSettingsRowHeight { $0.statusMessageNotice = StatusMessageText.network; $0.isStatusMessageNoticeError = true }
+        #expect(noticed > base, "결과 한 줄이 안 붙었다")
         for (name, configure) in variants {
-            #expect(try smSettingsRowHeight(configure) == base, "\(name) 상태에서 행 높이가 바뀌었다 — 설정 창 높이 계약이 흔들린다")
+            let height = try smSettingsRowHeight(configure)
+            #expect(height == base || height == noticed,
+                    "\(name) 상태에서 줄이 \(height)px — 평상 \(base) 도, 한 줄 붙은 \(noticed) 도 아니다(두 줄로 접혔다)")
         }
     }
 
@@ -703,11 +709,11 @@ private func smStripSwiftComments(_ source: String) -> String {
         let commit = try #require(row.range(of: "FeedbackReplySend.commitActiveComposition(slot: .settingsStatusMessage)", range: save.upperBound..<row.endIndex))
         let guardCanSave = try #require(row.range(of: "guard canSave else { return }", range: save.upperBound..<row.endIndex))
         #expect(commit.lowerBound < guardCanSave.lowerBound, "조합 확정이 canSave 판정보다 뒤다 — 마지막 한글 음절이 사라진다")
-        // '내 정보' 절에서 별명 바로 아래.
-        let section = try #require(source.range(of: "section(\"내 정보\") {"))
+        // 프로필 칸에서 별명 바로 아래(맥 0.4.5).
+        let section = try #require(source.range(of: "private var profilePane: some View {"))
         let name = try #require(source.range(of: "DisplayNameSettingsRow(store: store)", range: section.upperBound..<source.endIndex))
         let status = try #require(source.range(of: "StatusMessageSettingsRow(store: store)", range: name.upperBound..<source.endIndex))
         let between = source[name.upperBound..<status.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-        #expect(between == "PanelDivider()", "상태메시지 행이 별명 바로 아래가 아니다: \(between)")
+        #expect(between == "SettingsHairline()", "상태메시지 줄이 별명 바로 아래가 아니다: \(between)")
     }
 }

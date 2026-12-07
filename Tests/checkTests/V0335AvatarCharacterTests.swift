@@ -472,7 +472,13 @@ private func avFetches(_ host: String) -> Int {
         // (테트리스 상대 열 · 큐브/마작 자리 카드 · 길건너 띠 나/상대 · 대국 중 상대 카드)을 무대 부품으로 옮겼다. 65 − 6 = 59.
         // 위 '결과 카드 상대'는 실제로 대국 중 상대 카드였다. 무대 부품 호출은 `FaceRuleStageTests` 가 따로 센다(게임을 더하는 팀과
         // 이 숫자가 병합 때 부딪히지 않게 — 게임 창이 로비 줄을 더하면 이 숫자만 올린다).
-        #expect(avatars.count == 59, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 맥 0.4.5 그룹 대화방 '@이름' 고르기 목록(CheckGroupChatMentionViews.swift)이 한 자리를 더했다(고르기 줄의 그룹원 얼굴). 59 + 1.
+        // 맥 0.4.5 설정 창(왼쪽 목차): 목차 머리 '나' 줄 · 프로필 칸 사진 줄이 내 얼굴을 그린다. 60 + 2 = 62.
+        #expect(avatars.count == 62, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let settingsFaces = avatars.filter { $0.file == "CheckSettingsChrome.swift" || $0.file == "CheckSettingsView.swift" }
+        #expect(settingsFaces.count == 2, "\(settingsFaces.map(\.text))")
+        #expect(settingsFaces.allSatisfy { $0.text.contains("userID: store.session?.userID") && $0.text.contains("avatarURL: store.settingsMyAvatarURL") },
+                "설정 창의 내 얼굴이 내 id · 사진을 안 넘긴다")
         let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,

@@ -778,9 +778,10 @@ struct V0325TooltipTests {
                                              "struct CheckMenuView: View {", "private var bodyColumn: some View {"))
         #expect(menu.contains(".background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) .checkTooltipLayer()"))
         // 설정 창: 창을 채우는 프레임·배경 뒤.
+        // 맥 0.4.5: 창 루트(목차 + 칸)를 680×480 으로 채운 프레임·배경 뒤.
         let settings = try #require(Self.between(sources["CheckSettingsView.swift"] ?? "",
-                                                 "struct CheckSettingsView: View {", "private func section("))
-        #expect(settings.contains(".background(CheckTheme.background) .checkTooltipLayer()"))
+                                                 "struct CheckSettingsView: View {", "struct CheckSettingsPaneView: View {"))
+        #expect(settings.contains(".background(SettingsLook.background) .checkTooltipLayer()"))
         // 할 일 보드: 보드 본체(모서리 clipShape 를 가진 CheckTodoBoardView) 바깥.
         let board = try #require(Self.between(sources["CheckTodoBoardWindow.swift"] ?? "",
                                               "private struct TodoBoardRootView: View {", "final class CheckTodoBoardController {"))

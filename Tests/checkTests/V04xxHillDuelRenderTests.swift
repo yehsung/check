@@ -467,4 +467,70 @@ struct V04xxHillDuelRenderTests {
         #expect(mine.opponentStatus == .finished && !mine.ghostStale, "상대 결승 뒤 내 결승: 판정을 기다리는데 유령을 흐린다")
         race.store.reset()
     }
+
+    /// 큰 거리 숫자(12-07 결정 · 안드로이드 ece57fd4 와 같은 뜻): 판 중 앱을 다시 켜면 새 엔진은 출발선부터라 판 그림의 큰 숫자가
+    /// 엔진 거리(16 m), 진행 막대 · 결과 카드는 서버 거리(38 m)였다. 큰 숫자도 '내 거리'(서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종).
+    /// ★ 기준선: 같은 판 · 같은 엔진 · 같은 시각에 **서버 거리만 다른** 두 판 — 큰 숫자 자리(오른쪽 위)만 달라야 한다(엔진 거리를 그리면
+    /// 두 그림이 똑같다). 결과도 같다 — 엔진 없는 끝난 판(다시 켠 앱이 받은 끝난 판)의 큰 숫자 = 결과 카드의 서버 최종.
+    @Test
+    func bigDistanceIsTheServerDistance() throws {
+        /// 출발 2초 뒤에 다시 켠 앱(새 스토어 · 새 엔진) — 서버에는 `meDist` m 가 적혀 있다. 0.5초 더 흘려 엔진을 따라잡힌다.
+        func resumed(_ label: String, meDist: Int) throws -> (store: HillDuelStore, clock: HDSClock) {
+            let clock = HDSClock()
+            let store = hrMake(label, clock: clock)
+            let nowMs = clock.wallMs
+            store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+                nowMs: nowMs, startMs: nowMs - 2_000, stake: 5, meSeq: meDist > 0 ? 9 : 1, meDist: meDist, opSeq: 1)))
+            clock.advance(0.5)
+            for _ in 0..<4 { store.catchUpEngine(at: clock.up) }
+            return (store, clock)
+        }
+        func finished(_ label: String, finalMe: Int) throws -> (store: HillDuelStore, clock: HDSClock) {
+            let clock = HDSClock()
+            let store = hrMake(label, clock: clock)
+            let nowMs = clock.wallMs
+            store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+                status: "finished", nowMs: nowMs, startMs: nowMs - 90_000, stake: 5, meSeq: 30, meDist: finalMe, opDist: 1_000,
+                opGoalMs: nowMs - 4_000, result: "win", winner: hdwPeer, reason: "goal", finalMe: finalMe, finalOp: 1_000)))
+            return (store, clock)
+        }
+        func stageBitmap(_ s: (store: HillDuelStore, clock: HDSClock)) throws -> NSBitmapImageRep {
+            let view = HillDuelStage(store: s.store, shot: s.store.snapshot(at: s.clock.up), now: s.clock.up)
+                .frame(width: HillDuelWindowLayout.canvasSize.width, height: HillDuelWindowLayout.canvasSize.height)
+            return try hrBitmap(view, "stage")
+        }
+        func stage(_ s: (store: HillDuelStore, clock: HDSClock)) throws -> HRImage { try HRImage(try stageBitmap(s)) }
+        // 큰 숫자 자리: 논리 좌표 오른쪽 위(글자 끝 x 282 · 가운데 y 25 — 숫자 25pt · 그림자 한 겹) → 판 그림 칸 좌표.
+        let size = HillDuelWindowLayout.canvasSize
+        let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
+        let hud = CGRect(x: t.origin.x + 160 * t.scale, y: t.origin.y, width: 132 * t.scale, height: 42 * t.scale)
+        func onlyNumber(_ a: HRImage, _ b: HRImage, _ what: String) {
+            let diff = hrDiff(a, b)
+            #expect(diff.count > 80, "\(what): 서버 거리만 다른 두 판의 큰 숫자가 같다 — 엔진 거리를 그린다(갈린 \(diff.count))")
+            let outside = diff.filter { !hud.contains(CGPoint(x: $0.x, y: $0.y)) }
+            #expect(outside.isEmpty, "\(what): 큰 숫자 자리 밖이 달라졌다(\(outside.count)) — 이 비교가 숫자만 재지 않는다")
+        }
+
+        let fresh = try resumed("bignum-fresh", meDist: 0)
+        let revived = try resumed("bignum-revived", meDist: 38)
+        let engine = try #require(revived.store.game).score
+        #expect(engine < 38, "★ 기준선: 다시 켠 엔진(\(engine) m)이 서버 거리(38 m)보다 짧지 않다 — 이 장면이 결함을 재지 못한다")
+        #expect(try #require(fresh.store.game).score == engine, "두 판의 엔진이 같은 자리가 아니다")
+        let shot = revived.store.snapshot(at: revived.clock.up)
+        #expect(shot.screen == .playing && shot.myDistance == 38, "진행 막대 값이 서버 거리가 아니다(\(shot.myDistance))")
+        #expect(fresh.store.snapshot(at: fresh.clock.up).myDistance == engine)
+        onlyNumber(try stage(revived), try stage(fresh), "다시 켠 판")
+        hrSave(try hrBitmap(HillDuelPanel(store: revived.store, fixedNow: revived.clock.up, clipsListInsteadOfScroll: true), "panel"),
+               "09-resumed-server-distance")
+
+        // 결과(서버 최종): 엔진 없는 끝난 판 — 결과 카드의 712 m 가 판 그림 큰 숫자에도 선다(★ 기준선 = 서버 최종 0 m 판).
+        let won = try finished("bignum-final", finalMe: 712)
+        let zero = try finished("bignum-zero", finalMe: 0)
+        #expect(won.store.game == nil, "끝난 판을 받은 다시 켠 앱에 엔진이 섰다 — 결과 장면이 엔진 없는 판을 재지 못한다")
+        #expect(won.store.snapshot(at: won.clock.up).screen == .finished && won.store.snapshot(at: won.clock.up).myDistance == 712)
+        onlyNumber(try stage(won), try stage(zero), "결과")
+        // 창에서는 결과 카드가 판 그림 위 숫자 자리를 덮는다 — 사람이 보는 사진은 판 그림 칸만.
+        hrSave(try stageBitmap(won), "10-result-server-final-stage")
+        for s in [fresh, revived, won, zero] { s.store.reset() }
+    }
 }

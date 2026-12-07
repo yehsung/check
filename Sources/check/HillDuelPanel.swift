@@ -412,10 +412,12 @@ struct HillDuelStage: View {
         let ghostPose = store.ghost.pose()
         let name = store.match?.opponentName ?? HillDuelNoticeText.someone
         let stale = shot.ghostStale
+        let shown = shot.myDistance
         return ZStack {
             Canvas(rendersAsynchronously: false) { context, size in
+                // 큰 거리 숫자 = 진행 막대 · 결과 카드와 같은 내 거리(서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종 — 12-07 결정).
                 HillDuelDrawing.draw(&context, size: size, game: game, goal: shot.goal, ghost: ghostPose, ghostName: name,
-                                     ghostStale: stale, ghostStatus: shot.opponentStatus, mascot: mascot)
+                                     ghostStale: stale, ghostStatus: shot.opponentStatus, mascot: mascot, shownDistance: shown)
             }
             overlay
         }
@@ -620,11 +622,15 @@ struct HillDuelResultCard: View {
 
 /// 1:1 판 그림. 혼자 판 그림(`HillDrawing`)의 조각을 그대로 쓰고 결승 깃발 · 상대 유령만 더한다.
 /// 순서: 하늘 → 땅 → 표지 → 커피 → 결승 → **유령**(내 차 뒤) → 내 차 → 위 화면.
+/// 큰 거리 숫자(12-07 결정 · 안드로이드 ece57fd4 와 같은 뜻): `shownDistance` = 진행 막대 · 결과 카드와 같은 '내 거리'(한 장의
+/// `myDistance` — 서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종). 판 중 앱을 다시 켜면 새 엔진은 출발선부터라 엔진 거리(16 m)가
+/// 막대(38 m)보다 작게 찍혔다.
 enum HillDuelDrawing {
     static let finishPoleHeight: CGFloat = 2.6
 
     static func draw(_ context: inout GraphicsContext, size: CGSize, game: HillGame, goal: Int, ghost: HillDuelGhost.Pose?,
-                     ghostName: String, ghostStale: Bool, ghostStatus: HillGame.DuelStatus? = nil, mascot: Image?) {
+                     ghostName: String, ghostStale: Bool, ghostStatus: HillGame.DuelStatus? = nil, mascot: Image?,
+                     shownDistance: Int) {
         let palette = HillPalette.forDistance(Double(game.score))
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(palette.skyTop.color))
         let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
@@ -642,7 +648,7 @@ enum HillDuelDrawing {
             drawGhost(&c, frame: frame, pose: ghost, name: ghostName, stale: ghostStale, status: ghostStatus, mascot: mascot)
         }
         HillDrawing.drawCar(&c, frame: frame, game: game, mascot: mascot)
-        HillDrawing.drawHUD(&c, palette: palette, game: game, reduceMotion: true)
+        HillDrawing.drawHUD(&c, palette: palette, game: game, reduceMotion: true, meters: shownDistance)
     }
 
     /// 결승(출발 + 결승 m) — 체크 깃발 기둥.

@@ -423,6 +423,8 @@ struct LeaderboardRow: View {
     /// 그룹 사진 주소(`team_league.rows[].photo_path` → `GroupPhoto.url(path:)` — 0.4.3 그룹 사진 보기). nil 이면 첫 글자 네모.
     /// **맨 끝 인자다** — `V0313CenterTests` 가 부르는 글자의 앞머리를 못 박는다.
     var photoURL: URL? = nil
+    /// 우클릭 [그룹 사진 신고 ▸ 사유](0.4.4 — 남의 그룹 · 사진이 보일 때만). `photoURL` 뒤 맨 끝.
+    var onReportPhoto: ((ContentReportReason) -> Void)? = nil
 
     // 1인당 평균 대비 목표 진행률 게이지(entry.goal 이 평균 기준으로 계산됨).
     private var goal: TeamWeeklyGoal {
@@ -519,7 +521,7 @@ struct LeaderboardRow: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport))
+        .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport, photoOnPick: onReportPhoto))
     }
 
     private var miniGauge: some View {

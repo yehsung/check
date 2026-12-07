@@ -90,6 +90,8 @@ struct PersonProfileCardModel: Equatable {
     let rankLoading: Bool
     /// 같이 있는 그룹 이름(내 그룹 순서). 비면 줄째 뺀다.
     let sharedGroupNames: [String]
+    /// 같은 순서의 그룹 사진 주소(0.4.4 · B-1 — 꼴이 틀리거나 없으면 nil → 첫 글자 네모). `sharedGroupNames` 와 길이가 같다.
+    var sharedGroupPhotoURLs: [URL?] = []
     let poke: PersonProfilePokeState
     let showsMessage: Bool
     let menu: [PersonProfileMenuEntry]
@@ -105,7 +107,7 @@ struct PersonProfileCardModel: Equatable {
             && lhs.characterHint == rhs.characterHint && lhs.shape == rhs.shape && lhs.role == rhs.role && lhs.center == rhs.center
             && lhs.isFocused == rhs.isFocused && lhs.statusMessage == rhs.statusMessage && lhs.workState == rhs.workState && lhs.showsRetryRow == rhs.showsRetryRow
             && lhs.basisCaption == rhs.basisCaption && lhs.rank == rhs.rank && lhs.rankLoading == rhs.rankLoading
-            && lhs.sharedGroupNames == rhs.sharedGroupNames && lhs.poke == rhs.poke && lhs.showsMessage == rhs.showsMessage
+            && lhs.sharedGroupNames == rhs.sharedGroupNames && lhs.sharedGroupPhotoURLs == rhs.sharedGroupPhotoURLs && lhs.poke == rhs.poke && lhs.showsMessage == rhs.showsMessage
             && lhs.menu == rhs.menu && lhs.notice?.text == rhs.notice?.text && lhs.notice?.isError == rhs.notice?.isError
             && lhs.confirmingUnblock == rhs.confirmingUnblock && lhs.unblocking == rhs.unblocking && lhs.isSending == rhs.isSending
     }
@@ -487,7 +489,12 @@ extension WorkTimerStore {
             : nil
 
         let shared = (PersonProfileRules.showsWork(shape) || shape == .unknown) ? personProfileSharedGroupIDs(profile) : nil
-        let sharedNames = (shared ?? []).compactMap { teamID in myGroups.first { $0.teamId == teamID }?.name }
+        // 이름 · 사진 주소를 같은 줄에서 짝으로(이름이 없는 줄은 둘 다 뺀다 — 길이 · 순서가 늘 같다).
+        let sharedRows = (shared ?? []).compactMap { teamID -> (name: String, photo: URL?)? in
+            guard let group = myGroups.first(where: { $0.teamId == teamID }), let name = group.name else { return nil }
+            return (name, GroupPhoto.url(path: group.photoPath))
+        }
+        let sharedNames = sharedRows.map(\.name)
 
         let poke = PersonProfileRules.pokeState(shape, directory: profile.directoryOutcome, entry: entry,
                                                 canPoke: snapshot.isWorking, isMyselfFocused: focusMode)
@@ -509,7 +516,7 @@ extension WorkTimerStore {
             workState: workState, showsRetryRow: showsRetryRow, basisCaption: basisCaption,
             rank: PersonProfileRules.rank(rows: profile.ranking?.rows, userID: id),
             rankLoading: isGroupMode && !profile.rankingLoaded,
-            sharedGroupNames: sharedNames, poke: poke, showsMessage: PersonProfileRules.showsMessage(shape, anchor: profile.anchor),
+            sharedGroupNames: sharedNames, sharedGroupPhotoURLs: sharedRows.map(\.photo), poke: poke, showsMessage: PersonProfileRules.showsMessage(shape, anchor: profile.anchor),
             menu: menu, notice: notice, confirmingUnblock: profile.confirmingUnblock,
             unblocking: unblockingUserIDs.contains(id),
             isSending: groupReport.sending || isSendingReport

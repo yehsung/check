@@ -451,6 +451,7 @@ extension WorkTimerStore {
         groupRank.reset()
         groupAccount.resetForSignOut()
         groupReport.reset()
+        groupPhoto.reset()
         // 그룹 화면도 계정의 것이다 — 다음 사람이 로그인하자마자 앞 사람의 설정 화면이 서지 않게.
         isGroupPanelVisible = false
     }

@@ -1096,7 +1096,9 @@ struct CheckMenuView: View {
                             clipsOverflowInsteadOfScroll: previewClipsOverflowList,
                             groupWording: store.showsGroupScreens,
                             offersNameReport: { store.offersGroupNameReport(teamID: $0) },
-                            onReportName: { store.sendGroupReport(.groupName(teamID: $0), reason: $1) }
+                            onReportName: { store.sendGroupReport(.groupName(teamID: $0), reason: $1) },
+                            offersPhotoReport: { store.offersGroupPhotoReport(teamID: $0, photoPath: $1) },
+                            onReportPhoto: { store.sendGroupReport(.groupPhoto(teamID: $0), reason: $1) }
                         )
                     } else if store.isTokenBoardVisible {
                         // AI 토큰 순위 페이지(앱 사용자 전체 공개). 리그와 같은 뼈대(뒤로 + 제목 + 고정 행높이 리스트/스크롤).
@@ -3120,6 +3122,9 @@ private struct LeaderboardPanel: View {
     // 그룹 개편(GR-09): 줄 우클릭 [그룹 이름 신고하기]. 판정 · 보내기는 스토어가 한다(legacy = 늘 거짓 — 메뉴 없음).
     var offersNameReport: (String) -> Bool = { _ in false }
     var onReportName: (String, ContentReportReason) -> Void = { _, _ in }
+    // 0.4.4 그룹 사진: 남의 그룹 줄 · 사진이 보일 때 [그룹 사진 신고]. legacy = 늘 거짓(기본값) — 메뉴 없음.
+    var offersPhotoReport: (String, String?) -> Bool = { _, _ in false }
+    var onReportPhoto: (String, ContentReportReason) -> Void = { _, _ in }
     // 재오픈 때 얼어 있던 시계를 되살리기 위한 재평가 트리거(body 첫 줄 주석 참고). 값은 안 쓴다.
     @Environment(\.controlActiveState) private var controlActiveState
 
@@ -3271,8 +3276,10 @@ private struct LeaderboardPanel: View {
                         isMyTeam: entry.id == myTeamID,
                         isMyGroup: myGroupIDs.contains(entry.id),
                         myChipText: groupWording ? "내 그룹" : "우리 팀",
-                        onReport: offersNameReport(entry.id) ? { onReportName(entry.id, $0) } : nil,
-                        now: now, photoURL: GroupPhoto.url(path: entry.photoPath)
+                        // 이름 가린 남의 줄(이름 "")은 [그룹 이름]을 달지 않는다(CONTRACT §8-3 ④ · §8-5 ③).
+                        onReport: !entry.name.isEmpty && offersNameReport(entry.id) ? { onReportName(entry.id, $0) } : nil,
+                        now: now, photoURL: GroupPhoto.url(path: entry.photoPath),
+                        onReportPhoto: offersPhotoReport(entry.id, entry.photoPath) ? { onReportPhoto(entry.id, $0) } : nil
                     )
                         .frame(height: Self.rowHeight)
                 }

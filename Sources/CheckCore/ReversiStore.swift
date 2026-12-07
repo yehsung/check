@@ -334,6 +334,9 @@ package nonisolated enum ReversiNoticeText {
         case .targetOutdated: return targetOutdated
         case .busy: return busy
         case .targetBusy: return targetBusy
+        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        case .gameBlocked: return GameBlockText.blockedFallback
+        case .targetGameBlocked: return GameBlockText.targetBlocked
         case .alreadyPending: return "이미 보낸 신청이 있어요"
         case .insufficient: return CheckCoreShared.shortfallNotice(need: need, have: have)
         default: return common(status)
@@ -359,6 +362,9 @@ package nonisolated enum ReversiNoticeText {
         case .invalid: return "받을 수 없는 신청이에요"
         case .busy: return busy
         case .targetBusy: return targetBusy
+        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        case .gameBlocked: return GameBlockText.blockedFallback
+        case .targetGameBlocked: return GameBlockText.targetBlocked
         case .insufficient:
             if side == "challenger" { return "상대의 루비가 모자라요" }
             return CheckCoreShared.shortfallNotice(need: need, have: have)
@@ -495,6 +501,8 @@ package final class ReversiStore {
     /// 서버 응답으로만 갱신(host 에도 반영).
     package internal(set) var rubyBalance: Int?
     package internal(set) var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     /// 요청 비행 중(버튼 잠금).
     package internal(set) var isBusy = false
     /// 지금 판 위에서 뒤집히는 중인 수(그림 전용 — 입력·판정은 이 값을 보지 않는다).
@@ -1588,6 +1596,8 @@ package final class ReversiStore {
 
     /// 안내줄 한 문.
     package func setNotice(_ text: String?) {
+        // 〔GGL〕 `game_blocked` 글은 이름 붙은 까닭으로 바꾸고 `team_mine` 을 다시 읽게 한다(고리가 없으면 그대로).
+        let text = gameBlockHook.map { $0.resolve(text, game: GameBlockKey.reversi) } ?? text
         if notice != text { notice = text }
         if text != passNotice { passNotice = nil }
     }

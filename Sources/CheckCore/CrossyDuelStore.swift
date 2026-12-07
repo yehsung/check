@@ -288,6 +288,8 @@ package final class CrossyDuelStore {
         }
     }
     package internal(set) var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     package internal(set) var isBusy = false
     package internal(set) var isWindowVisible = false
     /// 창이 완전히 가려졌다(판은 계속 흐른다 — 폴링과 말풍선 문만 본다).
@@ -1332,6 +1334,8 @@ package final class CrossyDuelStore {
 
     /// 안내줄 한 문.
     package func setNotice(_ text: String?) {
+        // 〔GGL〕 `game_blocked` 글은 이름 붙은 까닭으로 바꾸고 `team_mine` 을 다시 읽게 한다(고리가 없으면 그대로).
+        let text = gameBlockHook.map { $0.resolve(text, game: GameBlockKey.crossy) } ?? text
         if notice != text { notice = text }
     }
 

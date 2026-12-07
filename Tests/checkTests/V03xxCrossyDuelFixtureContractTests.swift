@@ -236,7 +236,8 @@ struct V03xxCrossyDuelFixtureContractTests {
         #expect(cfcFields(CrossyDuelLobbyMe()) == (try cfcKeys("lobby_me", in: sql)))
         // 그룹 개편 덧칸(계약 §2-1 reach__peers 의 team_ids · person__card 의 badge)은 group 모드 서버만 싣는다 —
         // 길건너 초안(legacy 키 표)에는 없으므로 이 둘만 빼고 같아야 한다. 덧칸이 아닌 칸이 늘거나 줄면 여전히 빨강.
-        let groupAdditiveUserKeys: Set<String> = ["team_ids", "badge"]
+        // 〔GGL · 12-07〕 그룹 게임 잠그기 로비 칸 `game_blocked`(CONTRACT-GGL §6-1 — 켜짐일 때만)도 같은 덧칸이다.
+        let groupAdditiveUserKeys: Set<String> = ["team_ids", "badge", "game_blocked"]
         #expect(cfcFields(CrossyDuelUserRow()).subtracting(groupAdditiveUserKeys) == (try cfcKeys("user", in: sql)))
         #expect(groupAdditiveUserKeys.isSubset(of: cfcFields(CrossyDuelUserRow())))
         #expect(cfcFields(CrossyDuelInviteRow())

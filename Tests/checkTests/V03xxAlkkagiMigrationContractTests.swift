@@ -321,6 +321,10 @@ struct V03xxAlkkagiMigrationContractTests {
             }
         }
         app.remove("unknown")
+        // 〔GGL · 12-07〕 그룹 게임 잠그기 거절 둘(`game_blocked` · `target_game_blocked`)은 정본이 CONTRACT-GGL §4 다 — 서버 파일이
+        // supabase/migrations 밖(.claude/group-game-limit-1207/server)에 있어 초안 · SPEC 표에는 없다. 앱 열거에서만 빼고 잰다.
+        #expect(app.isSuperset(of: ["game_blocked", "target_game_blocked"]))
+        app.subtract(["game_blocked", "target_game_blocked"])
         #expect(app == Self.specStatuses, "앱 열거 ↔ SPEC 어휘: \(app.symmetricDifference(Self.specStatuses).sorted())")
         for word in Self.specStatuses {
             let status = AlkkagiRPCStatus(rawValue: word)

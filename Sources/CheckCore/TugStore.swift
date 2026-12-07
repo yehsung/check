@@ -120,6 +120,8 @@ package final class TugStore {
     package internal(set) var match: TugMatch?
     package internal(set) var ranking: TugRankingResponse?
     package internal(set) var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     package internal(set) var isWorking = false
     package internal(set) var updateRequired = false
     package internal(set) var serverMissing = false
@@ -304,7 +306,9 @@ package final class TugStore {
         case .success(let response):
             noteServerNow(response.serverNowMs ?? response.state?.serverNowMs)
             if response.status == .unsupportedClient { updateRequired = true }
-            if let line = TugNoticeText.status(response.status) { notice = line } else if response.status == .ok { notice = nil }
+            if let line = TugNoticeText.status(response.status) {
+                notice = gameBlockHook.map { $0.resolve(line, game: GameBlockKey.tug) } ?? line
+            } else if response.status == .ok { notice = nil }
             if let state = response.state { applyState(state) }
             if let ruby = response.state?.rubyBalance, let host, host.rubyBalance != ruby { host.rubyBalance = ruby }
             return response

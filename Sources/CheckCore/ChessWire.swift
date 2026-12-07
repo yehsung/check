@@ -61,6 +61,11 @@ package nonisolated enum ChessRPCStatus: String, Equatable, Hashable, Sendable, 
     /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 · 대결 05e — 두 모드 다). 신청 · 수락(수락만 — 거절 · 취소는 열림) · 대기방이
     /// 맨 앞에서 낸다. 문구는 대결 8종 공용 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
     case suspended
+    /// 〔GGL §4-1〕 **내가** 든 그룹이 이 게임을 막았다(그룹 이름은 응답에 없다 — 내 `team_mine.blocked_games` 에서). 켜짐일 때만 온다.
+    /// 기존 문(정지 · 옛 판 · 잘못된 값 · 시간 · 집중 · 상대 옛 판) 뒤, `busy` 앞. 글은 `GameBlockText` — 받으면 `team_mine` 을 다시 읽는다.
+    case gameBlocked = "game_blocked"
+    /// 〔GGL §4-1〕 **상대**가 이 게임을 할 수 없다 — 글 "상대가 이 게임을 할 수 없어요"(그룹 이름 · 까닭 없음).
+    case targetGameBlocked = "target_game_blocked"
     case unknown
 
     package init(from decoder: any Decoder) throws {
@@ -133,6 +138,9 @@ package struct ChessUserRow: Decodable, Equatable, Sendable {
     package var isWorking: Bool?
     package var capable: Bool?
     package var inMatch: Bool?
+    /// 〔GGL §6-1〕 이 사람은 이 게임을 못 한다(그가 든 그룹이 막음 — 켜짐일 때만 · 그룹 이름 없음). **목록에서 빼지 않는다** —
+    /// 화면은 흐리게 · '이 게임 못 함'(`GameBlockText.lobbyUserBlocked`) · 신청 단추를 막는다. 칸이 없으면 막지 않음.
+    package var gameBlocked: Bool?
 }
 
 /// 로비 `me` — 오목에는 없는 `incoming_match_id` 가 있다(이 파일에는 받은함 RPC 가 없다, 머리말).

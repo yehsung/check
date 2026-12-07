@@ -85,6 +85,8 @@ struct V03xxMahjongWireContractTests {
             "not_your_turn", "stale", "illegal", "window_closed", "too_fast", "too_early",
             // 그룹 개편 계약 판 1 §13-7 · 대결 05e(운영 11-26): 부르는 사람이 정지면 초대 · 만들기 · 자리 · 시작이 맨 앞에서 낸다.
             "suspended",
+            // 〔GGL · 12-07〕 그룹 게임 잠그기(CONTRACT-GGL §4-2 — mahjong_create · join · invite · start): 내가 막힘 · 상대가 막힘.
+            "game_blocked", "target_game_blocked",
         ]
         let known = MahjongRPCStatus.allCases.filter { $0 != .unknown }.map(\.rawValue)
         #expect(Set(known) == Set(spec))

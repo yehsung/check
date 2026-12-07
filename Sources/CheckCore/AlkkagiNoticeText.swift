@@ -54,6 +54,9 @@ package nonisolated enum AlkkagiNoticeText {
         case .targetOutdated: return targetOutdated
         case .busy: return busy
         case .targetBusy: return targetBusy
+        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        case .gameBlocked: return GameBlockText.blockedFallback
+        case .targetGameBlocked: return GameBlockText.targetBlocked
         case .alreadyPending: return "이미 보낸 신청이 있어요"
         case .insufficient: return CheckCoreShared.shortfallNotice(need: need, have: have)
         case .unsupportedClient where doorOpen == false: return unavailable
@@ -83,6 +86,9 @@ package nonisolated enum AlkkagiNoticeText {
         case .invalid, .forbidden: return "받을 수 없는 신청이에요"
         case .busy: return busy
         case .targetBusy: return targetBusy
+        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        case .gameBlocked: return GameBlockText.blockedFallback
+        case .targetGameBlocked: return GameBlockText.targetBlocked
         case .targetOutdated: return targetOutdated
         case .insufficient:
             if side == "challenger" { return "상대의 루비가 모자라요" }

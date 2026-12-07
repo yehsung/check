@@ -102,6 +102,9 @@ package nonisolated enum MahjongNoticeText {
         case .suspended: return DuelGroupText.suspended
         case .busy: return "이미 다른 게임 중이에요"
         case .targetBusy: return "상대가 다른 게임 중이에요"
+        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        case .gameBlocked: return GameBlockText.blockedFallback
+        case .targetGameBlocked: return GameBlockText.targetBlocked
         case .targetOutdated: return "상대 앱이 \(gameName)을 아직 몰라요"
         case .targetFocused: return "상대가 집중 모드예요"
         case .insufficient: return CheckCoreShared.shortfallNotice(need: need, have: have)

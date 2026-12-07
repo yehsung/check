@@ -60,6 +60,11 @@ package nonisolated enum YutRPCStatus: String, Equatable, Hashable, Sendable, De
     case stale
     case illegal
     case tooFast = "too_fast"
+    /// 〔GGL §4-1〕 **내가** 든 그룹이 이 게임을 막았다(그룹 이름은 응답에 없다 — 내 `team_mine.blocked_games` 에서). 켜짐일 때만 온다.
+    /// 기존 문(정지 · 옛 판 · 잘못된 값 · 시간 · 집중 · 상대 옛 판) 뒤, `busy` 앞. 글은 `GameBlockText` — 받으면 `team_mine` 을 다시 읽는다.
+    case gameBlocked = "game_blocked"
+    /// 〔GGL §4-1〕 **상대**가 이 게임을 할 수 없다 — 글 "상대가 이 게임을 할 수 없어요"(그룹 이름 · 까닭 없음).
+    case targetGameBlocked = "target_game_blocked"
     case unknown
 
     package init(from decoder: any Decoder) throws {
@@ -81,6 +86,10 @@ package nonisolated struct YutPerson: Decodable, Equatable, Hashable, Sendable {
     package var isWorking: Bool?
     package var inMatch: Bool?
     package var capable: Bool?
+
+    /// 〔GGL §6-1〕 이 사람은 이 게임을 못 한다(그가 든 그룹이 막음 — 켜짐일 때만 · 그룹 이름 없음). **목록에서 빼지 않는다** —
+    /// 화면은 흐리게 · '이 게임 못 함'(`GameBlockText.lobbyUserBlocked`) · 신청 단추를 막는다. 칸이 없으면 막지 않음.
+    package var gameBlocked: Bool?
 
     package init(userId: String?, displayName: String?, character: String? = nil, avatarUrl: String? = nil,
                  isWorking: Bool? = nil, inMatch: Bool? = nil, capable: Bool? = nil, focusMode: Bool? = nil) {

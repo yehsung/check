@@ -108,6 +108,8 @@ package final class YutStore {
     package internal(set) var practice: YutPracticeSession?
     package internal(set) var ranking: YutRankingResponse?
     package internal(set) var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     package private(set) var isWorking = false
     package private(set) var updateRequired = false
     package private(set) var serverMissing = false
@@ -356,7 +358,9 @@ package final class YutStore {
         case .success(let response):
             noteServerNow(response.serverNowMs)
             if response.status == .unsupportedClient || response.status == .outdated { updateRequired = true }
-            if let line = YutNoticeText.status(response.status) { notice = line } else if response.status == .ok { notice = nil }
+            if let line = YutNoticeText.status(response.status) {
+                notice = gameBlockHook.map { $0.resolve(line, game: GameBlockKey.yut) } ?? line
+            } else if response.status == .ok { notice = nil }
             if let state = response.state { applyState(state) }
             return response
         }

@@ -431,6 +431,9 @@ package nonisolated enum GomokuNoticeText {
         case .targetOutdated: return "상대가 앱을 업데이트해야 해요"
         case .busy: return busy
         case .targetBusy: return targetBusy
+        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        case .gameBlocked: return GameBlockText.blockedFallback
+        case .targetGameBlocked: return GameBlockText.targetBlocked
         case .alreadyPending: return "이미 보낸 신청이 있어요"
         case .insufficient: return CheckCoreShared.shortfallNotice(need: need, have: have)
         default: return common(status)
@@ -458,6 +461,9 @@ package nonisolated enum GomokuNoticeText {
         case .targetNotWorking: return "상대가 근무를 끝냈어요"
         case .busy: return busy
         case .targetBusy: return targetBusy
+        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        case .gameBlocked: return GameBlockText.blockedFallback
+        case .targetGameBlocked: return GameBlockText.targetBlocked
         case .insufficient:
             if side == "challenger" { return "상대의 루비가 모자라요" }
             return CheckCoreShared.shortfallNotice(need: need, have: have)
@@ -649,6 +655,8 @@ package final class GomokuStore {
     @ObservationIgnored package private(set) var tapDivergenceCount = 0
     /// 사용자 어휘 안내 한 줄.
     package var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     package var isBusy = false
     package var isWindowVisible = false
     package var isRulesVisible = false
@@ -2343,6 +2351,8 @@ package final class GomokuStore {
 
     /// 안내줄 한 문. `package` 인 이유(0.3.41): 관전 확장이 not_found·준비 중 안내를 여기로 흘린다(순위 실패는 절대 부르지 않는다).
     package func setNotice(_ text: String?) {
+        // 〔GGL〕 `game_blocked` 글은 이름 붙은 까닭으로 바꾸고 `team_mine` 을 다시 읽게 한다(고리가 없으면 그대로).
+        let text = gameBlockHook.map { $0.resolve(text, game: GameBlockKey.gomoku) } ?? text
         if notice != text { notice = text }
     }
 

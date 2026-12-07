@@ -961,6 +961,34 @@ class TeamChatStoreTest {
         assertEquals("어제", e.store.rooms.single().timeText, "1:1 목록과 같은 글꼴(오늘 시:분 · 어제 · 날짜)")
     }
 
+    // 〔판 14 · F16〕 없으면: 그룹 대화방 줄이 1:1 목록과 다른 규칙으로 시각을 쓴다 — 지난해 글에 해가 안 붙거나(9월 16일이 올해처럼) · 기기 시계가 느려
+    // 글 시각이 내일 날짜로 오면 날짜가 서거나 · 올해 지난 날이 'N일 전'으로 선다(세 기기 공용 정답표 Tests/checkTests/Fixtures/chat-list-time/cases.tsv).
+    @Test
+    fun roomRowTimeFollowsTheSharedListRule(): Unit = runTest {
+        var lastAt = ""
+        val e = make(route = { r ->
+            when (r.rpcName) {
+                "team_chat_unread" -> Reply.Json(
+                    """{"status":"ok","items":[{"team_id":"$TEAM_A","unread":1,"last":{"message_id":9,"from_display_name":"가나","preview":"안녕","created_at":"$lastAt"}}]}""",
+                )
+                else -> null
+            }
+        })
+        // 데모 시계 2026-09-17 14:05 KST.
+        for ((at, want) in listOf(
+            "2026-09-17T15:30:00Z" to "00:30", // 한국 시각 9월 18일 00:30 — 기기 시계가 느려 앞선 글: 오늘 시각
+            "2026-09-10T04:58:00Z" to "9월 10일", // 올해 지난 날
+            "2025-09-16T04:58:00Z" to "2025. 9. 16.", // 지난해 — 해 붙임
+            "2025-12-31T15:00:00Z" to "1월 1일", // 한국 시각 2026-01-01 00:00 — 올해 첫날(세계 표준시로는 지난해)
+            "2025-12-31T14:59:59Z" to "2025. 12. 31.", // 한국 시각 2025-12-31 23:59:59 — 지난해 마지막 1초
+        )) {
+            lastAt = at
+            e.store.listDidAppear()
+            advanceUntilIdle()
+            assertEquals(want, e.store.rooms.single().timeText, at)
+        }
+    }
+
     // 〔다음 판 · 아이폰 [모두 읽음]〕 없으면: 메시지 탭 [모두 읽음]이 대화방을 못 읽음으로 두거나 · 안 읽은 게 없는 방까지 부르거나 · 같은 커서를 두 번 보내거나 ·
     // 서버가 거절해도 0 으로 남아 안 읽은 글이 사라진다. 내 글 미리보기는 '나: …' · 줄에 인원.
     @Test

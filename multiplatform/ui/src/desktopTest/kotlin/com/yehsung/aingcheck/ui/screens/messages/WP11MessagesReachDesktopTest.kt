@@ -27,9 +27,13 @@ import com.yehsung.aingcheck.core.stores.me.PhotoEncoding
 import com.yehsung.aingcheck.core.stores.messages.MessagesReachText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.canSendPhoto
+import com.yehsung.aingcheck.core.wire.models.AppUserCharacterDirectory
+import com.yehsung.aingcheck.core.wire.models.AppUserCharacterRow
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
+import com.yehsung.aingcheck.ui.components.CharacterArt
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
+import com.yehsung.aingcheck.ui.screens.session.kit.LocalAppUserCharacters
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenTicking
 import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
 import com.yehsung.aingcheck.ui.screens.settingscommon.RepoScreenArt
@@ -38,14 +42,14 @@ import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenScene
 import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenTestCollation
 import com.yehsung.aingcheck.ui.shop.W4cDesktopSnapshots
 import com.yehsung.aingcheck.ui.theme.AingTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 
 /** 장면 재료: 판 10 두 칸을 싣는 이력 · 명부 · 소속으로 채운 메시지 스토어(폰 조립과 같은 게이트 — 집중 · 사진). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -145,12 +149,22 @@ class WP11MessagesReachDesktopTest {
         System.setProperty("java.awt.headless", "true")
     }
 
-    private fun frame(heightDp: Int, content: @Composable () -> Unit): @Composable () -> Unit = {
+    private fun frame(heightDp: Int, dark: Boolean = false, content: @Composable () -> Unit): @Composable () -> Unit = {
         CompositionLocalProvider(LocalScreenTicking provides false) {
-            ScreenScene(false, art, Modifier.size(W.dp, heightDp.dp)) { modifier ->
+            ScreenScene(dark, art, Modifier.size(W.dp, heightDp.dp)) { modifier ->
                 Box(modifier.background(AingTheme.colors.background)) { content() }
             }
         }
+    }
+
+    /**
+     * 〔판 14 · F16〕 캐릭터 표가 탈퇴한 사람(GONE)의 옛 착용값(아잉)을 아직 안다 — 그래도 탈퇴 얼굴은 '탈' 이니셜이어야 한다
+     * (공용 PersonAvatar 로 그리면 아잉이 선다 · 빈 표면 둘이 같은 그림이라 못 가른다).
+     */
+    private fun knowsGone(content: @Composable () -> Unit): @Composable () -> Unit = {
+        CompositionLocalProvider(
+            LocalAppUserCharacters provides AppUserCharacterDirectory(CharacterArt.portraitIds, listOf(AppUserCharacterRow(WP11Scenes.GONE, null))),
+        ) { content() }
     }
 
     // ---------------------------------------------------------------- 재료
@@ -213,7 +227,7 @@ class WP11MessagesReachDesktopTest {
         )
     }
 
-    /** 탈퇴한 상대: 이름 '탈퇴한 사용자' · 일반 얼굴 · 읽기만 줄. 기준선 = 같은 대화인데 탈퇴 아님(노을 · 같은 그룹). */
+    /** 탈퇴한 상대: 이름 '탈퇴한 사용자' · '탈' 이니셜 원(판 14 · F16) · 읽기만 줄. 기준선 = 같은 대화인데 탈퇴 아님(노을 · 같은 그룹). */
     @Test
     fun conversationDeletedPeerLight() {
         val scene = deletedStore(deleted = true)
@@ -226,7 +240,7 @@ class WP11MessagesReachDesktopTest {
         )
     }
 
-    /** 대화 목록: 읽기만 칩(민트) · 탈퇴한 사용자 줄(일반 얼굴). 기준선 = 민트가 같은 그룹(칩 없음). */
+    /** 대화 목록: 읽기만 칩(민트) · 탈퇴한 사용자 줄('탈' 이니셜 원 — 판 14 · F16). 기준선 = 민트가 같은 그룹(칩 없음). */
     @Test
     fun listReadOnlyAndDeletedRowsLight() {
         val scene = listStore(mintReadOnly = true)
@@ -235,6 +249,34 @@ class WP11MessagesReachDesktopTest {
             "screens/messages", "wp11-list-read-only-deleted-light", W, LIST_H,
             frame(LIST_H) { MessagesListScreen(scene, onOpen = {}, onNewConversation = {}, onMegaphone = {}) },
             frame(LIST_H) { MessagesListScreen(other, onOpen = {}, onNewConversation = {}, onMegaphone = {}) },
+        )
+    }
+
+    /**
+     * 〔판 14 · F16〕 어두운 모드 — 탈퇴한 상대 얼굴('탈' 이니셜 원) · 이름 · 읽기만 줄이 밝은 모드와 같은 자리 · 같은 구성(대표 상시 규칙 #r_HxsSbcUerv2o).
+     * 기준선 = 같은 대화인데 탈퇴 아님.
+     */
+    @Test
+    fun conversationDeletedPeerDark() {
+        val scene = deletedStore(deleted = true)
+        val other = deletedStore(deleted = false)
+        W4cDesktopSnapshots.check(
+            "screens/messages", "f16-conversation-deleted-peer-dark", W, CONVERSATION_H,
+            knowsGone(frame(CONVERSATION_H, dark = true) { ConversationScreen(scene, WP11Scenes.GONE, onBack = {}, composerState = rememberTextFieldState(), onPickPhoto = {}) }),
+            knowsGone(frame(CONVERSATION_H, dark = true) { ConversationScreen(other, WP11Scenes.GONE, onBack = {}, composerState = rememberTextFieldState(), onPickPhoto = {}) }),
+            maxChangedFraction = 0.25,
+        )
+    }
+
+    /** 〔판 14 · F16〕 어두운 모드 대화 목록 — 탈퇴한 사용자 줄의 '탈' 이니셜 원. 기준선 = 민트가 같은 그룹(칩 없음). */
+    @Test
+    fun listReadOnlyAndDeletedRowsDark() {
+        val scene = listStore(mintReadOnly = true)
+        val other = listStore(mintReadOnly = false)
+        W4cDesktopSnapshots.check(
+            "screens/messages", "f16-list-read-only-deleted-dark", W, LIST_H,
+            knowsGone(frame(LIST_H, dark = true) { MessagesListScreen(scene, onOpen = {}, onNewConversation = {}, onMegaphone = {}) }),
+            knowsGone(frame(LIST_H, dark = true) { MessagesListScreen(other, onOpen = {}, onNewConversation = {}, onMegaphone = {}) }),
         )
     }
 

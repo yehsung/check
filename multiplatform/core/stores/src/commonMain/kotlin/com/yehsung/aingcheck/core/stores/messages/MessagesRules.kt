@@ -12,6 +12,7 @@ import com.yehsung.aingcheck.core.rules.text.MessageHistoryReadSnapshot
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
 import com.yehsung.aingcheck.core.rules.text.MessageOptimisticRead
 import com.yehsung.aingcheck.core.rules.text.MessageThread
+import com.yehsung.aingcheck.core.rules.text.ChatListTime
 import com.yehsung.aingcheck.core.rules.text.MessageThreadBuilder
 import com.yehsung.aingcheck.core.rules.text.MessageUnreadRules
 import com.yehsung.aingcheck.core.rules.text.MessageUnreadSummarySnapshot
@@ -686,13 +687,12 @@ object MessagesListRules {
         return words.joinToString(" ")
     }
 
-    /** 목록 줄 오른쪽 위 시각: 오늘이면 "13:58"(24시간제), 아니면 "어제"·"9월 8일". */
-    fun timeText(date: SwiftDate, now: SwiftDate, zone: TimeZone = MessagesTime.kst): String {
-        val d = date.timeIntervalSince1970
-        val n = now.timeIntervalSince1970
-        if (MessagesTime.isSameDay(d, n, zone)) return MessageThreadBuilder.clockText(d, zone)
-        return MessageThreadBuilder.dayLabel(d, n, zone)
-    }
+    /**
+     * 목록 줄 오른쪽 위 시각 — 〔판 14 · F16〕 세 기기 공용 규칙 [ChatListTime] 하나(오늘 · 앞선 시각 "13:58" · "어제" · "9월 8일" · 지난해 "2025. 12. 4.").
+     * 1:1 대화 목록과 그룹 대화방 목록(TeamChatStore)이 함께 부른다.
+     */
+    fun timeText(date: SwiftDate, now: SwiftDate, zone: TimeZone = MessagesTime.kst): String =
+        ChatListTime.text(date.timeIntervalSince1970, now.timeIntervalSince1970, zone)
 
     /** 큰 제목 아래 한 줄("안 읽은 메시지 3"). 0 이면 null. */
     fun subtitle(unreadCount: Int): String? = if (unreadCount > 0) "안 읽은 메시지 $unreadCount" else null

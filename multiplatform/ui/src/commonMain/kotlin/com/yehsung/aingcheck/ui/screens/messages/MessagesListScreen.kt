@@ -348,7 +348,7 @@ fun MessagesThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, 
             .padding(horizontal = AingDimens.cardPadding, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 〔판 10 · WP-11〕 탈퇴한 상대는 사진 · 캐릭터 · 이니셜 없이 일반 기호(이름은 이미 '탈퇴한 사용자').
+        // 〔판 10 · WP-11 → 판 14 · F16〕 탈퇴한 상대는 사진 · 캐릭터 없이 '탈' 이니셜 원(이름은 이미 '탈퇴한 사용자').
         if (row.isPeerDeleted) DeletedPersonAvatar(THREAD_AVATAR)
         else PersonAvatar(row.peerName, row.peerUserID, row.peerAvatarURL, THREAD_AVATAR, status = presence?.status)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

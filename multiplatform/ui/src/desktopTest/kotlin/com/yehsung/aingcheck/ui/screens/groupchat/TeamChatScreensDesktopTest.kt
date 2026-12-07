@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,11 +21,8 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.TeamChatText
 import com.yehsung.aingcheck.core.session.app.ServerGate
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
-import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
-import com.yehsung.aingcheck.ui.screens.messages.MessagesTags
-import com.yehsung.aingcheck.ui.screens.messages.MessagesListScreen
-import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenTestCollation
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
+import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
@@ -32,20 +30,24 @@ import com.yehsung.aingcheck.ui.components.DesktopSnapshots
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatEntryButton
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatListSection
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatTags
+import com.yehsung.aingcheck.ui.screens.messages.MessagesListScreen
+import com.yehsung.aingcheck.ui.screens.messages.MessagesReachTags
+import com.yehsung.aingcheck.ui.screens.messages.MessagesTags
 import com.yehsung.aingcheck.ui.screens.settingscommon.DemoFixtures
 import com.yehsung.aingcheck.ui.screens.settingscommon.RepoScreenArt
 import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenHarness
 import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenScene
+import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenTestCollation
 import com.yehsung.aingcheck.ui.theme.SwiftStyleComments
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
 import java.io.File
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class TeamChatScreensDesktopTest {
@@ -116,6 +118,8 @@ class TeamChatScreensDesktopTest {
             onNodeWithTag(TeamChatTags.ROOM_SCREEN).assertExists()
             onNodeWithText("아잉 데모팀").assertExists()
             onNodeWithText(TeamChatText.deletedUser).assertExists()
+            // 〔판 14 · F16〕 탈퇴한 사람 글의 얼굴은 1:1 과 같은 '탈' 이니셜 부품 하나 — 가나(여우 캐릭터)의 얼굴은 아니다.
+            onAllNodesWithTag(MessagesReachTags.DELETED_AVATAR, useUnmergedTree = true).assertCountEquals(1)
             onNodeWithText("잘 지내요").assertExists()
             onNodeWithText(TeamChatText.hiddenBody).assertExists()
             onNodeWithText("나쁜 말").assertDoesNotExist()

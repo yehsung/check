@@ -780,7 +780,7 @@ private fun TimeLabel(text: String, messageID: Long) {
 }
 
 /**
- * 보낸 사람 얼굴(지름 [TeamChatRowMetrics.avatar]): 탈퇴면 1:1 과 같은 기본 그림([DeletedPersonAvatar]), 그 밖은 공용 [PersonAvatar]
+ * 보낸 사람 얼굴(지름 [TeamChatRowMetrics.avatar]): 탈퇴면 1:1 과 같은 '탈' 이니셜 원([DeletedPersonAvatar] · 판 14 F16), 그 밖은 공용 [PersonAvatar]
  * (올린 사진 → 착용 캐릭터 → 이니셜 — 앱의 다른 사람 줄과 같은 규칙 · 사진은 앱 한 벌 캐시라 80명 방을 스크롤해도 다시 받지 않는다).
  */
 @Composable
@@ -788,7 +788,8 @@ private fun SenderAvatar(row: TeamChatRowModel, onOpen: (() -> Unit)? = null) {
     val sender = row.sender
     val tag = Modifier.testTag(TeamChatTags.avatar(row.messageID)).then(if (sender == null) Modifier else Modifier.opensProfile(onOpen))
     if (sender == null) {
-        DeletedPersonAvatar(TeamChatRowMetrics.avatar, tag)
+        // 줄 표식은 바깥 상자에 — 같은 마디에 두면 부품의 '탈퇴 얼굴' 표식이 가려진다(시험이 세 자리 같은 부품을 표식으로 잰다).
+        Box(tag) { DeletedPersonAvatar(TeamChatRowMetrics.avatar) }
     } else {
         PersonAvatar(row.senderName, sender.userId, sender.avatarUrl, TeamChatRowMetrics.avatar, modifier = tag, characterHint = sender.character)
     }

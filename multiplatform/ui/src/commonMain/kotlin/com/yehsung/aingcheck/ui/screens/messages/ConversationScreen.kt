@@ -207,7 +207,7 @@ fun ConversationScreen(
     // 판은 이름을 알 때만 계산한다(이름 모르는 대화도 잠금은 선다). 내 집중은 칩이 아니라 입력줄 사유 줄이 말한다(칩은 상대의 상태다).
     val peerFocused = store.isPeerFocused(peerID)
     val peerDisplayName = store.peerName(peerID) ?: MessagesConversationHeader.fallbackTitle
-    // 〔판 10 · WP-11〕 탈퇴한 상대: 이름은 '탈퇴한 사용자'(store.peerName) · 얼굴은 일반 기호 · ⋯ 에 [차단] 없음 · 신고 시트에 '차단도 하기' 없음.
+    // 〔판 10 · WP-11〕 탈퇴한 상대: 이름은 '탈퇴한 사용자'(store.peerName) · 얼굴은 '탈' 이니셜 원(판 14 · F16) · ⋯ 에 [차단] 없음 · 신고 시트에 '차단도 하기' 없음.
     val canBlock = store.showsBlockAction(peerID)
     val profileGate by store.context.serverGate.stateFlow.collectAsState()
     val openProfile: (() -> Unit)? =

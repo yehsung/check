@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,9 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.messages.MessagesReachText
-import com.yehsung.aingcheck.ui.icons.AingIcon
-import com.yehsung.aingcheck.ui.icons.AppIcon
-import com.yehsung.aingcheck.ui.screens.session.kit.sf
+import com.yehsung.aingcheck.ui.screens.session.kit.InitialFace
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
@@ -56,14 +53,16 @@ fun ReadOnlyChip(modifier: Modifier = Modifier) {
     }
 }
 
-/** 탈퇴한 사용자의 얼굴 — 사진 · 캐릭터 · 이니셜 없이 회색 원 안 일반 인물 기호(대화 머리의 '이름 모름' 기호와 같은 그림). */
+/**
+ * 탈퇴한 사용자의 얼굴 — 〔판 14 · F16〕 '탈' 이니셜 원(대표 #d_xmRAvukTIJBd "탈퇴한 사람은 '탈' 글자"). 아이폰 · 맥의 목록 · 대화와 마작 판 탈퇴 자리와 같은 모양이다.
+ * 사진 · 캐릭터는 보지 않는다(탈퇴한 사람은 둘 다 없다 — 표에 옛 캐릭터가 남아 있어도 세우지 않는다). 색 씨앗은 이름 '탈퇴한 사용자'(아이폰 `PersonAvatar`
+ * colorSeed 기본 = 이름과 같다). 1:1 대화 목록 줄 · 1:1 대화 머리 · 그룹 대화방 보낸 사람 세 자리가 이 부품 하나를 부른다.
+ */
 @Composable
 fun DeletedPersonAvatar(size: Dp, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
     Box(
         modifier
             .size(size)
-            .background(colors.fill, CircleShape)
             // 표식은 이 블록 안에 둔다(뒤에 단 testTag 는 clearAndSetSemantics 가 지운다).
             .clearAndSetSemantics {
                 contentDescription = MessagesReachText.deletedUser
@@ -71,7 +70,7 @@ fun DeletedPersonAvatar(size: Dp, modifier: Modifier = Modifier) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        AingIcon(sf("person.fill", AppIcon.PersonFill), null, size = size * 0.6f, tint = colors.label3)
+        InitialFace(MessagesReachText.deletedUser, size, colorSeed = MessagesReachText.deletedUser)
     }
 }
 

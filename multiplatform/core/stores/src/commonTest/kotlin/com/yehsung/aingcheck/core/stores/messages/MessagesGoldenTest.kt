@@ -5,6 +5,7 @@ import com.yehsung.aingcheck.core.rules.text.MessageHistoryReadSnapshot
 import com.yehsung.aingcheck.core.rules.text.MessageOptimisticRead
 import com.yehsung.aingcheck.core.rules.text.MessageThreadBuilder
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.rules.text.ChatListTime
 import com.yehsung.aingcheck.core.rules.text.sortedForMessageHistory
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftURL
@@ -34,10 +35,41 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
+
+/**
+ * 〔판 14 · F16 이행〕 대화 목록 시각에서 글 날짜가 지금보다 **뒤**(기기 시계가 느릴 때)인 자리는 세 기기 공용 정답표
+ * (Tests/checkTests/Fixtures/chat-list-time/cases.tsv T14 · T15 — 대표 #d_xmRAvukTIJBd)가 '오늘 시각'으로 정했다. Swift 골든은 F16 전 규칙
+ * (그 날짜 'M월 d일')으로 만들어져 있고 계약 폴더는 손으로 고치지 않는다(contract/README.md). 아이폰이 `ChatListTime` 을 옮기고
+ * scripts/golden-export.sh 로 골든을 다시 만들 때까지 **그 자리만** 새 규칙 값으로 잰다 — 다른 자리는 그대로 Swift 와 같아야 한다.
+ * 자리 수를 못 박는다(store-rules 2 · thread-list 9). 골든이 다시 만들어져 수가 바뀌면 빨강 — 그때 이 이행을 지운다.
+ */
+internal object F16Transition {
+    const val STORE_RULES_SITES = 2
+    const val THREAD_LIST_SITES = 9
+
+    /** (잴 값, 이행 자리인가). 이행 자리 = 글 날짜가 지금보다 뒤 · 골든이 옛 규칙의 날짜 꼴. */
+    fun timeText(golden: String, date: SwiftDate, now: SwiftDate): Pair<String, Boolean> {
+        val d = date.timeIntervalSince1970
+        val n = now.timeIntervalSince1970
+        val ahead = localDate(d) > localDate(n)
+        val old = MessageThreadBuilder.dayLabel(d, n, MessagesTime.kst)
+        return if (ahead && golden == old) ChatListTime.text(d, n, MessagesTime.kst) to true else golden to false
+    }
+
+    /** 이행 자리의 읽는 말 — 골든 끝의 옛 시각 글을 새 값으로 바꾼다(끝이 아니면 이행이 아니다 — 빨강). */
+    fun accessibility(golden: String, oldTime: String, newTime: String): String {
+        assertTrue(golden.endsWith(oldTime), "F16 이행: 읽는 말 끝이 시각 글이 아니다 — $golden")
+        return golden.removeSuffix(oldTime) + newTime
+    }
+
+    private fun localDate(seconds: Double) =
+        kotlin.time.Instant.fromEpochMilliseconds((seconds * 1000).toLong()).toLocalDateTime(MessagesTime.kst).date
+}
 
 /** 골든 칸 읽기(널 허용 칸 · 쌍 배열). */
 internal object G {
@@ -138,6 +170,7 @@ class MessagesGoldenTest {
     fun threadListRowsMatchSwift() {
         val file = Golden.load("messages/thread-list")
         var rowsSeen = 0
+        var f16Sites = 0
         for (c in file.cases) {
             val id = c.string("id")
             if (id == "rank-table") {
@@ -175,16 +208,20 @@ class MessagesGoldenTest {
                 G.check(file, id, "$label.preview", e.string("preview"), row.previewText)
                 G.check(file, id, "$label.lastIsMine", G.bool(e, "lastIsMine"), row.lastIsMine)
                 G.check(file, id, "$label.previewIsPoke", G.bool(e, "previewIsPoke"), row.previewIsPoke)
-                G.check(file, id, "$label.timeText", e.string("timeText"), row.timeText)
+                val (wantTime, f16) = F16Transition.timeText(e.string("timeText"), row.lastActivityAt, G.date(c, "nowBits"))
+                if (f16) f16Sites += 1
+                G.check(file, id, "$label.timeText", wantTime, row.timeText)
                 G.check(file, id, "$label.isUnread", G.bool(e, "isUnread"), row.isUnread)
                 G.check(file, id, "$label.countBadge", G.optString(e, "countBadge"), row.countBadge)
                 G.check(file, id, "$label.group", e.int("group"), row.group)
-                G.check(file, id, "$label.a11y", e.string("a11y"), MessagesThreadListRules.accessibilityText(row, null))
-                G.check(file, id, "$label.a11yPresence", e.string("a11yPresence"), MessagesThreadListRules.accessibilityText(row, "근무 중"))
+                fun said(key: String) = e.string(key).let { if (f16) F16Transition.accessibility(it, e.string("timeText"), wantTime) else it }
+                G.check(file, id, "$label.a11y", said("a11y"), MessagesThreadListRules.accessibilityText(row, null))
+                G.check(file, id, "$label.a11yPresence", said("a11yPresence"), MessagesThreadListRules.accessibilityText(row, "근무 중"))
                 rowsSeen += 1
             }
         }
         assertTrue(rowsSeen >= 30, "골든 줄이 너무 적다($rowsSeen)")
+        assertEquals(F16Transition.THREAD_LIST_SITES, f16Sites, "F16 이행 자리 수가 바뀌었다 — Swift 골든이 F16 을 따라 다시 만들어졌으면 F16Transition 을 지운다")
     }
 
     @Test
@@ -278,6 +315,7 @@ class MessagesGoldenTest {
         val file = Golden.load("messages/store-rules")
         val seen = HashSet<String>()
         var handled = 0
+        var f16Sites = 0
         for (c in file.cases) {
             val id = c.string("id")
             when {
@@ -317,7 +355,9 @@ class MessagesGoldenTest {
                         val o = t.jsonObject
                         val date = G.date(o, "dateBits")
                         val now = G.date(o, "nowBits")
-                        G.check(file, id, "timeText $o", o.string("text"), MessagesListRules.timeText(date, now, kst))
+                        val (wantTime, f16) = F16Transition.timeText(o.string("text"), date, now)
+                        if (f16) f16Sites += 1
+                        G.check(file, id, "timeText $o", wantTime, MessagesListRules.timeText(date, now, kst))
                         G.check(file, id, "relative $o", o.string("relative"), MobileRelativeTime.text(date, now, kst))
                         G.check(file, id, "blockedAt $o", o.string("blockedAt"), BlockReportText.blockedAtLine(date, now))
                     }
@@ -334,6 +374,7 @@ class MessagesGoldenTest {
         }
         assertEquals(file.cases.size, handled, "대조하지 않은 케이스가 있다")
         assertEquals(setOf("badge", "pending", "text", "times", "presence"), seen.toSet(), "골든 갈래가 빠졌다")
+        assertEquals(F16Transition.STORE_RULES_SITES, f16Sites, "F16 이행 자리 수가 바뀌었다 — Swift 골든이 F16 을 따라 다시 만들어졌으면 F16Transition 을 지운다")
     }
 
     private fun checkText(file: GoldenFile, c: JsonObject) {

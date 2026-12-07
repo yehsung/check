@@ -99,6 +99,27 @@ class DuelRoomStore(
         private set
     var notice: String? by mutableStateOf(null)
     var selectedStake: Long by mutableStateOf(5L)
+
+    /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(거절의 그룹 이름 · 다시 읽기). 없으면 이름 없는 한 줄. */
+    var gameBlockHook: com.yehsung.aingcheck.core.stores.games.GameBlockHook? = null
+
+    /**
+     * 열기 · 들어가기 거절 한 줄. 〔판 14 · CONTRACT-GGL §4-2〕 내가 막힘(`game_blocked`) = 내 그룹 이름 + 막힘 다시 읽기 ·
+     * 방장이 막힘(`room_gone` + `host_game_blocked`) = 이름 · 까닭 없는 상대 글.
+     */
+    private fun refusal(game: DuelRoomGame, response: DuelRoomsResponse, stake: Long): String? = when {
+        response.status == DuelRoomStatus.gameBlocked -> {
+            gameBlockHook?.serverRefused()
+            gameBlockHook?.reason(blockKey(game)) ?: DuelRoomText.gameBlocked
+        }
+        response.status == DuelRoomStatus.roomGone && response.reason == "host_game_blocked" -> DuelRoomText.hostGameBlocked
+        else -> DuelRoomText.notice(response.status, response.need ?: stake)
+    }
+
+    private fun blockKey(game: DuelRoomGame): String = when (game) {
+        DuelRoomGame.crossyDuel -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.crossy
+        else -> game.rawValue
+    }
     /** 화면이 그리는 시각(대기 시간 줄) — 목록을 다시 읽을 때마다 바뀐다. */
     var tickMs: Double by mutableStateOf(0.0)
         private set
@@ -154,7 +175,7 @@ class DuelRoomStore(
         try {
             val response = perform(DuelRoomCall.open(game, stake)) ?: return
             if (response.status != DuelRoomStatus.ok) {
-                notice = DuelRoomText.notice(response.status, response.need ?: stake)
+                notice = refusal(game, response, stake)
                 return
             }
             notice = null
@@ -198,7 +219,7 @@ class DuelRoomStore(
             onJoined?.invoke(game, matchID.lowercase())
             return
         }
-        notice = DuelRoomText.notice(response.status, response.need ?: room.stake)
+        notice = refusal(game, response, room.stake)
         if (response.status == DuelRoomStatus.roomGone || response.status == DuelRoomStatus.hostBusy) {
             rooms = rooms + (game to rooms(game).filter { it.id != room.id })
         }

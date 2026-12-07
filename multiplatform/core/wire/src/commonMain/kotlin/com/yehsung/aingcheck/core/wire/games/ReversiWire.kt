@@ -97,6 +97,8 @@ enum class ReversiRPCStatus(override val rawValue: String) : SwiftRawValued {
     autoPlaced("auto_placed"),
     /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
     suspended("suspended"),
+    /** 〔판 14 · CONTRACT-GGL §4-1〕 내가 든 그룹이 이 게임을 막았다 · 상대가 이 게임을 할 수 없다(옛 판은 unknown 으로 접었다). */
+    gameBlocked("game_blocked"), targetGameBlocked("target_game_blocked"),
     unknown("unknown");
 
     object Serializer : SwiftRawEnumSerializer<ReversiRPCStatus>("ReversiRPCStatus", entries, unknown)

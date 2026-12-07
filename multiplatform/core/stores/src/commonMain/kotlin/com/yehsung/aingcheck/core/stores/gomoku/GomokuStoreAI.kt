@@ -1,6 +1,7 @@
 // 원본: Sources/CheckCore/GomokuStoreAI.swift · Sources/CheckCore/GomokuAIGame.swift:212-222·294-304(matchState · GomokuUser.gomokuAI — W1-b 가 스토어 값이라 남긴 몫) @ 1b8260d
 package com.yehsung.aingcheck.core.stores.gomoku
 
+import com.yehsung.aingcheck.core.stores.games.localBlock
 import com.yehsung.aingcheck.core.rules.ai.GomokuAI
 import com.yehsung.aingcheck.core.rules.ai.GomokuAIGame
 import com.yehsung.aingcheck.core.rules.renju.GomokuBoard
@@ -138,6 +139,8 @@ var GomokuStore.aiMoveChooser: GomokuAIMoveChooser
 
 /** 로비에서 AI 대국을 시작한다. 사람이 고른 색으로 두고, AI 가 흑이면 곧바로 AI 가 생각한다. */
 fun GomokuStore.startAIMatch(humanColor: GomokuColor) {
+    // 〔판 14 · 인계 §4 '컴퓨터 상대'〕 서버를 안 거치는 판이라 여기서 막는다(그룹이 오목을 막았으면 까닭 한 줄만).
+    gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.gomoku)?.let { setNotice(it); return }
     if (!canStartAIMatch) {
         if (match != null || activeMatchID != null) setAINotice(GomokuNoticeText.busy)
         return
@@ -149,6 +152,8 @@ fun GomokuStore.startAIMatch(humanColor: GomokuColor) {
 fun GomokuStore.restartAIMatch() {
     val game = aiGame ?: return
     if (!isAIMatch || !game.isFinished) return
+    // 〔판 14〕 하던 판은 끝까지 두었다(§4-3) — 새 판은 막는다.
+    gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.gomoku)?.let { setNotice(it); return }
     beginAIGame(game.humanColor, game.difficulty)
 }
 

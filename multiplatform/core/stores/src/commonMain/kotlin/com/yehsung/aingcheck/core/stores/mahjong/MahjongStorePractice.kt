@@ -7,6 +7,7 @@
 // 시간: '실전처럼 5+20'일 때만 사람 결정 마감을 잰다. '넉넉히'는 론 아닌 울기 프롬프트만 5초 뒤 안내 · 30초 뒤 저절로 넘김.
 package com.yehsung.aingcheck.core.stores.mahjong
 
+import com.yehsung.aingcheck.core.stores.games.localBlock
 import com.yehsung.aingcheck.core.rules.ai.SeededSwiftRandom
 import com.yehsung.aingcheck.core.rules.gacha.ShopWire
 import com.yehsung.aingcheck.core.rules.mahjong.MahjongClaimKind
@@ -30,6 +31,8 @@ import kotlin.time.TimeSource
 /** 연습판을 연다. 루비 판이 진행 중이면 열지 않는다. */
 fun MahjongStore.startPractice(format: MahjongFormat, timed: Boolean) {
     if (match?.match?.matchStatus == MahjongMatchStatus.active) return
+    // 〔판 14 · 인계 §4 '컴퓨터 상대'〕 로봇과 두는 연습판은 서버를 안 거친다 — 그룹이 마작을 막았으면 까닭 한 줄만.
+    gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.mahjong)?.let { setNotice(it); return }
     beginPractice(format, timed)
 }
 

@@ -1,6 +1,7 @@
 // 원본: Sources/CheckCore/TetrisDuelStore.swift:426-1602(스토어) @ 1b8260d · 한 판 한 기기(머리말 ⑩) @ 75c31cd2
 package com.yehsung.aingcheck.core.stores.tetris
 
+import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -1371,9 +1372,13 @@ class TetrisDuelStore(
         }
     }
 
+    /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 컴퓨터 상대 가드). 없으면 판 13 그대로. */
+    var gameBlockHook: com.yehsung.aingcheck.core.stores.games.GameBlockHook? = null
+
     /** 안내줄 한 문(JVM 이름은 [notice] 의 setter 와 겹치지 않게 따로 둔다). */
     @kotlin.jvm.JvmName("updateNotice")
     fun setNotice(text: String?) {
+        val text = gameBlockHook.resolveNotice(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.tetris, text)
         if (notice != text) notice = text
     }
 

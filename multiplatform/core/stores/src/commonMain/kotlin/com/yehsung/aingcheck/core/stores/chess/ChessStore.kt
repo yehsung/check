@@ -1,6 +1,7 @@
 // 원본: Sources/CheckCore/ChessStore.swift:553-2354(스토어 본문) @ 1b8260d
 package com.yehsung.aingcheck.core.stores.chess
 
+import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -1562,10 +1563,14 @@ class ChessStore(
         }
     }
 
+    /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 컴퓨터 상대 가드). 없으면 판 13 그대로. */
+    var gameBlockHook: com.yehsung.aingcheck.core.stores.games.GameBlockHook? = null
+
     /** 안내줄 한 문. 관전 확장이 not_found·준비 중 안내를 여기로 흘린다(순위 실패는 절대 부르지 않는다). */
     // 칸 `notice` 의 JVM 세터(setNotice)와 이름이 겹친다 — Swift 이름을 지키고 JVM 이름만 바꾼다.
     @JvmName("setNoticeIfChanged")
     fun setNotice(text: String?) {
+        val text = gameBlockHook.resolveNotice(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.chess, text)
         if (notice != text) notice = text
     }
 

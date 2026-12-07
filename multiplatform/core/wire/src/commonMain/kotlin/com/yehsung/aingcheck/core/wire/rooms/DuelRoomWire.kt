@@ -86,6 +86,8 @@ enum class DuelRoomStatus(val rawValue: String) {
     notFound("not_found"), roomGone("room_gone"), ownRoom("own_room"), updateRequired("update_required"), hostBusy("host_busy"),
     /** 〔판 10〕 정지된 계정(계약 §3-11 · SF-07). 옛 판은 unknown 으로 접었다. */
     suspended("suspended"),
+    /** 〔판 14 · CONTRACT-GGL §4-2〕 내가 든 그룹이 이 게임을 막았다(방 열기 · 들어가기). 방장이 막히면 `room_gone` + reason `host_game_blocked`. */
+    gameBlocked("game_blocked"),
     unknown("");
 
     companion object {
@@ -202,6 +204,14 @@ object DuelRoomText {
     /** 〔판 10〕 판돈 0 의 이름(대결 8종 `DuelGroupText.stakeFree` 와 같은 글 — '+0' · '루비 0' 을 만들지 않는다). */
     const val stakeFree = "판돈 없이"
 
+    /**
+     * 〔판 14〕 그룹이 막은 게임(이름을 모를 때) — `GameBlockText.blockedFallback` 과 **같은 글**이다(선 모듈은 규칙 모듈을 못 봐서 두 벌 · GameBlocksRulesTest 가 같음을 잰다).
+     */
+    const val gameBlocked = "내 그룹이 막아 둔 게임이에요"
+
+    /** 〔판 14〕 방장이 이 게임을 할 수 없어 방이 닫혔다(`room_gone` · reason `host_game_blocked`) — 상대 쪽 글은 그룹 이름 · 까닭을 넣지 않는다(§4-1). */
+    const val hostGameBlocked = "상대가 이 게임을 할 수 없어 방이 닫혔어요"
+
     /** 〔판 10〕 정지된 계정(대결 8종 `DuelGroupText.suspended` 와 같은 글). */
     const val suspended = "이용이 정지된 계정이라 지금은 대결할 수 없어요"
 
@@ -217,6 +227,8 @@ object DuelRoomText {
         DuelRoomStatus.insufficient -> need?.let { "루비가 모자라요 · 판돈 $it" } ?: "루비가 모자라요"
         DuelRoomStatus.busy -> "대결 중에는 방을 열거나 들어갈 수 없어요"
         DuelRoomStatus.roomGone -> "방이 닫혔어요"
+        // 〔판 14〕 내가 막힘 — 이름은 부르는 쪽이 내 blocked_games 로 바꾼다(DuelRoomStore · GameBlockHook).
+        DuelRoomStatus.gameBlocked -> gameBlocked
         DuelRoomStatus.ownRoom -> "내가 연 방이에요"
         DuelRoomStatus.focused -> "집중 모드를 끄면 들어갈 수 있어요"
         DuelRoomStatus.updateRequired, DuelRoomStatus.unsupportedGame, DuelRoomStatus.unsupportedClient -> "앱을 업데이트하면 방을 쓸 수 있어요"

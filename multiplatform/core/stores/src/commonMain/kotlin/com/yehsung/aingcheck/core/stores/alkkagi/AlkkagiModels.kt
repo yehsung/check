@@ -284,6 +284,10 @@ object AlkkagiNoticeText {
         AlkkagiRPCStatus.notSignedIn -> signInAgain
         // 〔판 10〕 정지된 계정(예전에는 '잠시 후 다시'로 접혔다).
         AlkkagiRPCStatus.suspended -> com.yehsung.aingcheck.core.stores.games.DuelGroupText.suspended
+        // 〔판 14 · CONTRACT-GGL §4-1〕 내가 막힘 = 이름 모를 때의 한 줄(스토어의 setNotice 가 내 blocked_games 의 이름으로 바꾸고 막힘을 다시 읽는다) ·
+        //   상대가 막힘 = 그룹 이름 · 까닭을 넣지 않는다.
+        AlkkagiRPCStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        AlkkagiRPCStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
         else -> tryAgain
     }
 }

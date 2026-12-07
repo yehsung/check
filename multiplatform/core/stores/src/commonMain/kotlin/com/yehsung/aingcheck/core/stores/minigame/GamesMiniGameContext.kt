@@ -18,4 +18,16 @@ interface GamesMiniGameContext : SessionContext {
     val collation: Collation
 
     fun refreshAchievementsAfterGameResult(game: String)
+
+    /**
+     * 〔판 14 · 그룹 게임 잠그기 · CONTRACT-GGL §3-3〕 내게 걸린 막힘(그룹 소속 스토어의 한 벌). 기본 = 막힘 없음(Windows 조립 · 시험 — 판 13 그대로).
+     * 화면이 읽는 동안 바뀌면 다시 그린다(소속 스토어의 상태 칸).
+     */
+    val gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks get() = com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.none
+
+    /**
+     * 〔판 14〕 막힘을 새로 읽는다(team_mine — 스위치가 켜졌을 때만). 기본은 아무것도 안 함.
+     * [force] = 서버가 `game_blocked` 로 거절했다(§5 — 화면이 옛 값을 보고 있었다) → 스로틀 없이 곧바로. 아니면(게임 탭 열기) 조립이 30초에 한 번으로 줄인다.
+     */
+    fun refreshGameBlocks(force: Boolean = false) {}
 }

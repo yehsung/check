@@ -144,7 +144,7 @@ fun GamesAlkkagiScreen(
             }
             else -> {
                 GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack)
-                AlkkagiLobby(store, alkkagi, myUserID, onChallenge = { stakeTarget = it }, onPractice = { practicing = true })
+                AlkkagiLobby(store, alkkagi, myUserID, onChallenge = { stakeTarget = it }, onPractice = { if (!alkkagi.refusePracticeIfBlocked()) practicing = true })
             }
         }
     }

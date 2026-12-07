@@ -404,6 +404,21 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             .forEach { it.globalRankOffKnown = duelRankOff }
         gamesContext = PhoneGamesContext(context, PhoneGomokuLink(gomoku), PhoneChessLink(chess))
         games = GamesStore(gamesContext)
+        // 〔판 14 · 그룹 게임 잠그기〕 게임 스토어 여덟 · 대기방이 한 문으로 막힘을 읽는다(서버 거절의 그룹 이름 · 거절 뒤 곧바로 다시 읽기 · 컴퓨터 상대 가드).
+        //   빠지면 컴퓨터 상대 · 연습판이 막힌 게임에서도 열리고, 거절 한 줄에 그룹 이름이 없다(이름 없는 한 줄은 남는다).
+        val blockHook = object : com.yehsung.aingcheck.core.stores.games.GameBlockHook {
+            override fun reason(key: String): String? = groups.gameBlocks.reason(key)
+            override fun serverRefused() = gamesContext.refreshGameBlocks(force = true)
+        }
+        gomoku.gameBlockHook = blockHook
+        chess.gameBlockHook = blockHook
+        tetris.gameBlockHook = blockHook
+        rummy.gameBlockHook = blockHook
+        reversi?.gameBlockHook = blockHook
+        crossyDuel?.gameBlockHook = blockHook
+        alkkagi?.gameBlockHook = blockHook
+        mahjong?.gameBlockHook = blockHook
+        context.duelRooms?.gameBlockHook = blockHook
         // 폰 미니게임 일시정지의 주 스위치(iOS 폰 1.0.16 de5c153b). 기본이 꺼짐(Windows 창)이라 이 줄이 없으면 앱을 내리는 순간 판이 끝나고 [이어하기] 가 올 판이 없다 —
         // "기본값이니 지워도 되겠지"로 지우지 마라(PhoneAppModelTest 가 잰다).
         games.miniGames.phonePauseRules = true

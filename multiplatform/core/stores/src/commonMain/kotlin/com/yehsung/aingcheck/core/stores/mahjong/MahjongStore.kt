@@ -9,6 +9,7 @@
 // `weak var host` = 강한 참조(세대로 늦은 응답을 버린다). 버림 · 울기 움직임(MahjongMotion)은 맥 탁자 전용이라 옮기지 않았다(폰 탁자는 안 쓴다).
 package com.yehsung.aingcheck.core.stores.mahjong
 
+import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -730,8 +731,12 @@ class MahjongStore(
         setNotice(MahjongNoticeText.updateRequired)
     }
 
+    /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 컴퓨터 상대 가드). 없으면 판 13 그대로. */
+    var gameBlockHook: com.yehsung.aingcheck.core.stores.games.GameBlockHook? = null
+
     /** 안내줄 한 문. */
     fun setNotice(text: String?) {
+        val text = gameBlockHook.resolveNotice(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.mahjong, text)
         if (noticeCell != text) noticeCell = text
     }
 

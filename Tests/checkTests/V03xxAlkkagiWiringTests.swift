@@ -192,7 +192,7 @@ struct V03xxAlkkagiWiringTests {
     @Test
     func theAppWiresEveryAlkkagiDoor() throws {
         let app = try akwMac("CheckApp.swift")
-        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireMegaphoneBanner()"),
+        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireHillDuel() wireMegaphoneBanner()"),
                 "wireAlkkagi() 가 길건너 뒤·확성기 앞이 아니다")
         let body = try #require(akwBetween(app, "private func wireAlkkagi() {", "static func closeRummyWindow() {"))
         for line in [

@@ -142,7 +142,7 @@ struct V03xxMahjongSidebarTests {
         #expect(MSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 1:1 길건너가 일곱째(CD/SPEC.md §9.5 #18) — 마작은 여섯째 그대로다.
         #expect(MSB.layout.sidebarDuelRows == 8)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel])
         #expect(MiniGameDuelDoor.allCases.firstIndex(of: .mahjong) == 5, "마작이 여섯째 자리가 아니다")
         #expect(MSB.layout.sidebarDuelViewportHeight == 202, "같이 하기 칸은 그대로")
         #expect(MSB.layout.sidebarDuelRowsHeight == 364, "줄 여덟 = 8×42 + 7×4")

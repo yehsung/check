@@ -1,0 +1,336 @@
+import Foundation
+
+// 아잉 언덕 드라이브 1:1 판 구동(계약 §6 '앱이 할 일' · §7 방송) — 엔진 시계 · 페달 · 화면 한 장 · 보고 · 방송 · 유령.
+//  · 엔진: 서버 `start_at_ms` 를 단조 시각으로 굳힌 순간(`startUptime`)에 `action()` 으로 출발하고, 그 뒤로는 **벽시계만큼** 단위를 먹인다
+//    (`advance` 는 한 번에 1/30초까지만 받으므로 쪼개 먹인다). 그래서 3분(21,600걸음)이 서버 `end_at` 과 같은 순간에 끝난다.
+//    화면이 매 프레임 `catchUpEngine` 을 부르고, 창이 닫혀 있어도 판 루프가 부른다(닫기 ≠ 기권 — 손 뗀 차가 서서 시간이 흐른다).
+//  · 보고: 준비(첫 보고 seq 1 · 0 m, 창이 보일 때만) → 달리는 동안 방송이 붙어 있으면 3초 · 아니면 1초마다(15초 침묵 = 패 —
+//    거리가 안 늘어도 보낸다) → 결승 · 연료 끝은 곧바로(연료 끝은 `p_out`) · 3분이 되면 마지막 거리를 곧바로. 결승 · 연료 끝이
+//    서버에 굳으면 더 보내지 않고 끝날 때까지 1초마다 state.
+//  · 방송: 200ms마다 한 장(표시 전용). 끊기면 1초 뒤 다시 · 세 번까지. 승패는 보고만.
+
+extension HillDuelStore {
+    /// 방송이 끊기면 다시 여는 횟수.
+    package nonisolated static let frameRetryLimit = 3
+    /// 한 번 부를 때 따라잡는 시간의 상한(단위 — 2초). 잠자기에서 깨어난 큰 틈은 여러 걸음에 나눠 메운다.
+    package nonisolated static let maxCatchUpUnitsPerCall = 2 * HillGame.stepsPerSecond * HillGame.unitsPerStep
+    /// 보고 하한(서버 250ms) — 끝 보고를 이보다 촘촘히 보내지 않는다.
+    package nonisolated static let reportFloorSeconds: TimeInterval = 0.25
+
+    // MARK: 화면 한 장
+
+    package func snapshot(at now: TimeInterval) -> HillDuelSnapshot {
+        var shot = HillDuelSnapshot(screen: .lobby, countdown: nil, remainingSeconds: nil, myDistance: 0, opponentDistance: 0,
+                                    goal: 1_000, myStatus: .running, opponentStatus: nil, respawnSeconds: nil, myCrashes: 0,
+                                    opponentCrashes: ghost.crashCount, waitingForResult: false, hasGhost: ghost.latest != nil,
+                                    ghostStale: ghost.isStale(at: now))
+        guard let match else { return shot }
+        shot.goal = match.goalM
+        shot.opponentDistance = min(match.goalM, max(match.opponentServerDist, ghost.latest?.distance ?? 0))
+        shot.opponentStatus = ghost.latest?.status
+            ?? (match.opponentGoal ? .finished : (match.opponentOut ? .outOfCoffee : nil))
+        if let game {
+            shot.myDistance = max(game.score, match.myServerDist)
+            shot.myStatus = game.duelStatus
+            shot.myCrashes = game.crashCount
+            if game.respawnTicksLeft > 0 {
+                shot.respawnSeconds = Int((Double(game.respawnTicksLeft) / Double(HillGame.stepsPerSecond)).rounded(.up))
+            }
+            if let left = game.duelTicksLeft {
+                shot.remainingSeconds = Int((Double(left) / Double(HillGame.stepsPerSecond)).rounded(.up))
+            }
+        } else {
+            shot.myDistance = match.myServerDist
+        }
+        if match.isFinished {
+            shot.screen = .finished
+            if let finalMe = match.finalMe { shot.myDistance = finalMe }
+            if let finalOpponent = match.finalOpponent { shot.opponentDistance = finalOpponent }
+            return shot
+        }
+        guard let startUptime, game != nil else {
+            shot.screen = .waiting
+            return shot
+        }
+        if now < startUptime {
+            shot.screen = .countdown
+            shot.countdown = startUptime - now
+            shot.remainingSeconds = match.limitS
+            return shot
+        }
+        shot.screen = .playing
+        shot.waitingForResult = game?.endReason != nil
+        return shot
+    }
+
+    // MARK: 엔진 시계
+
+    /// 엔진을 지금(단조 시각)까지 먹인다 — 출발 전이면 아무것도 안 하고, 출발 순간 `action()`. 화면 프레임 · 판 루프가 둘 다 부른다
+    /// (먹인 양을 들고 있어 몇 번을 불러도 벽시계만큼만 간다). 관찰 대상(`match`)은 건드리지 않는다 — 그리기 중에 불러도 된다.
+    package func catchUpEngine(at now: TimeInterval) {
+        guard let startUptime, now >= startUptime, var current = game else { return }
+        game = nil  // 소유를 넘겨 받아 제자리에서 고친다(배열 복사 없이).
+        defer { game = current }
+        if current.phase == .ready { current.action() }
+        let unitsPerSecond = Double(HillGame.stepsPerSecond * HillGame.unitsPerStep)
+        let target = Int(((now - startUptime) * unitsPerSecond).rounded(.down))
+        var budget = Self.maxCatchUpUnitsPerCall
+        while fedUnits < target, budget > 0, current.isPlaying {
+            let chunk = min(HillGame.maxStepUnits, target - fedUnits, budget)
+            current.advance(units: chunk)
+            fedUnits += chunk
+            budget -= chunk
+        }
+        if !current.isPlaying { fedUnits = max(fedUnits, target) }
+    }
+
+    /// 유령 머리를 민다(화면 프레임마다).
+    package func advanceGhost(at now: TimeInterval) {
+        ghost.advance(to: now)
+    }
+
+    // MARK: 페달
+
+    /// 페달이 지금 듣는가 — 내 판이 카운트다운 · 달리는 중이고 이 기기 판일 때.
+    package var acceptsPedals: Bool {
+        guard let match, !match.isFinished, !match.otherDevice, game != nil, startUptime != nil else { return false }
+        let screen = self.screen
+        return screen == .countdown || screen == .playing
+    }
+
+    /// 페달 누름 · 뗌(창 키 모니터). 뗌은 언제나 받는다. 누름은 `acceptsPedals` 일 때만.
+    package func pedal(gas: Bool, down: Bool) {
+        if down, !acceptsPedals { return }
+        catchUpEngine(at: uptime())
+        if gas { gasHeld = down } else { brakeHeld = down }
+        game?.setControls(gas: gasHeld, brake: brakeHeld)
+    }
+
+    /// 모든 출구(창 숨김 · 닫힘 · 키 창 잃음 · 수식키 · 판 끝)에서 — 누르고 있던 둘을 놓는다(멱등).
+    package func releasePedals() {
+        gasHeld = false
+        brakeHeld = false
+        game?.releaseControls()
+    }
+
+    // MARK: 판 루프
+
+    func ensureLoop() {
+        guard loopTask == nil, let match, !match.isFinished else { return }
+        let generation = resetGeneration
+        loopTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.resetGeneration == generation else { return }
+                guard let current = self.match, !current.isFinished else {
+                    self.loopTask = nil
+                    return
+                }
+                self.tick()
+                try? await Task.sleep(for: .seconds(self.loopStepSeconds))
+            }
+        }
+    }
+
+    /// 판 루프 한 걸음(시험이 직접 부른다).
+    package func tick() {
+        guard let match, !match.isFinished, !match.otherDevice else { return }
+        let now = uptime()
+        if !match.meReady {
+            // 준비 = 창이 보일 때 첫 보고(seq 1 · 0 m) — 받은 사람이 창을 열지 않고 수락만 한 판이 저 혼자 시작되지 않게.
+            if !readySent, isWindowVisible, !reportInFlight {
+                readySent = true
+                sendReport(dist: 0, out: false)
+            } else if now - lastFinalPollUptime >= 2 {
+                lastFinalPollUptime = now
+                Task { await refreshState() }
+            }
+            return
+        }
+        guard let startUptime, game != nil else {
+            // 상대 준비 · 시작 시각을 기다린다 — 초인종이 끊긴 기기도 시작을 놓치지 않게 1초마다 조회.
+            if now - lastFinalPollUptime >= 1 {
+                lastFinalPollUptime = now
+                Task { await refreshState() }
+            }
+            return
+        }
+        catchUpEngine(at: now)
+        ghost.advance(to: now)
+        guard now >= startUptime, let game else { return }
+        if game.endReason != nil, endedUptime == nil {
+            endedUptime = now
+            releasePedals()
+        }
+        // 방송 — 달리는 동안 + 끝난 뒤 1초(상대가 결승 · 커피 끝 상태를 보게).
+        let frameInterval = Double(max(match.frameMs, 50)) / 1000
+        if framesJoined, now - lastFrameUptime >= frameInterval, endedUptime.map({ now - $0 < 1 }) ?? true {
+            lastFrameUptime = now
+            sendFrame(game)
+        }
+        reportStep(game: game, match: match, now: now, startUptime: startUptime)
+    }
+
+    private func reportStep(game: HillGame, match: HillDuelMatch, now: TimeInterval, startUptime: TimeInterval) {
+        guard !reportInFlight else { return }
+        let since = now - lastReportUptime
+        let dist = game.score
+        let pollDue = now - lastFinalPollUptime >= 1
+        switch game.endReason {
+        case .goal?, .outOfCoffee?:
+            // 결승 · 연료 끝 — 서버에 굳을 때까지 곧바로(첫 번은 하한 250ms, 다시 보내기는 1초) · 굳으면 끝날 때까지 state.
+            let frozen = match.myServerGoal || match.myServerOut
+            if !frozen, since >= (endReportSent ? Double(match.reportMs) / 1000 : Self.reportFloorSeconds) {
+                endReportSent = true
+                sendReport(dist: dist, out: game.endReason == .outOfCoffee)
+            } else if frozen, pollDue {
+                lastFinalPollUptime = now
+                Task { await refreshState() }
+            }
+        case .timeUp?, .crashed?, .courseEnd?, .quit?:
+            // 3분 — 마지막 거리를 곧바로 한 번(끝 + 3초 안), 서버가 덜 적었으면 1초마다 다시. 그 뒤로는 state.
+            let graceEnd = startUptime + Double(match.limitS) + 3
+            if !endReportSent, since >= Self.reportFloorSeconds {
+                endReportSent = true
+                sendReport(dist: dist, out: false)
+            } else if endReportSent, dist > match.myServerDist, now < graceEnd, since >= Double(match.reportMs) / 1000 {
+                sendReport(dist: dist, out: false)
+            } else if pollDue {
+                lastFinalPollUptime = now
+                Task { await refreshState() }
+            }
+        case nil:
+            // 달리는 중 — 거리가 안 늘어도 보낸다(15초 침묵 = 패). 방송이 **살아 있으면** 3초, 아니면 1초(계약 §7 끝 줄 "방송이 1초 넘게
+            // 끊기면 보고 간격을 1초로"). 살아 있다 = 내 채널이 붙었고 상대 프레임이 1초 안에 왔다 — 내 프레임이 상대에게 닿는지는
+            // 직접 모르니 같은 토픽의 받는 쪽으로 잰다(끊기면 상대 진행 막대가 DB 로만 움직이니 1초로 촘촘히).
+            let interval = Double(broadcastHealthy(at: now) ? match.checkpointMs : match.reportMs) / 1000
+            if since >= interval {
+                sendReport(dist: dist, out: false)
+            } else if now > startUptime + Double(match.limitS) + 1, pollDue {
+                // 엔진은 아직인데 서버 끝이 지났다(시계 어긋남) — 결과를 묻는다.
+                lastFinalPollUptime = now
+                Task { await refreshState() }
+            }
+        }
+    }
+
+    /// 방송이 살아 있는가 — 채널이 붙었고(`framesJoined`) 상대 프레임을 받았고 마지막 장이 1초 안에 왔다(`HillDuelGhost.isStale` 의 반대).
+    package func broadcastHealthy(at now: TimeInterval) -> Bool {
+        framesJoined && ghost.latest != nil && !ghost.isStale(at: now)
+    }
+
+    func sendReport(dist: Int, out: Bool) {
+        guard !reportInFlight, let match, !match.otherDevice else { return }
+        reportInFlight = true
+        lastReportUptime = uptime()
+        let id = match.id
+        let seq = max(match.mySeq, lastSentSeq) + 1
+        lastSentSeq = seq
+        let isReady = !match.meReady
+        let distance = max(0, dist)
+        Task {
+            let result = await perform { service, token in
+                try await service.hillDuelReport(accessToken: token, matchID: id, seq: seq, distM: distance, out: out)
+            }
+            reportInFlight = false
+            guard let result else { return }
+            switch result {
+            case .failure:
+                reportFailures += 1
+                if reportFailures >= 2 { connectionTrouble = true }
+                if isReady { readySent = false }
+            case .success(let response):
+                reportFailures = 0
+                connectionTrouble = false
+                noteServerNow(response.state?.serverNowMs ?? response.serverNowMs)
+                switch response.status {
+                case .otherDevice: notice = HillDuelNoticeText.otherDevice
+                case .unsupportedClient: updateRequired = true
+                case .notFound: if self.match?.id == id { clearMatch() }
+                default: break
+                }
+                if let state = response.state { applyState(state) }
+                if let ruby = response.state?.rubyBalance, let host, host.rubyBalance != ruby { host.rubyBalance = ruby }
+            }
+        }
+    }
+
+    // MARK: 방송
+
+    func openFramesIfNeeded() {
+        guard let match, !match.isFinished, !match.otherDevice, let topic = match.frameTopic, frameTopicOpen != topic,
+              let host, let session = host.session, let apiKey = host.service.anonKey else { return }
+        if frameChannel == nil { frameChannel = makeFrameChannel() }
+        guard let channel = frameChannel else { return }
+        frameTopicOpen = topic
+        framesJoined = false
+        frameAccessToken = session.accessToken
+        channel.onEvent = { [weak self] event in self?.receiveFrameEvent(event) }
+        channel.connect(url: host.service.projectURL, apiKey: apiKey, accessToken: session.accessToken, topic: topic)
+    }
+
+    func closeFrames() {
+        frameChannel?.disconnect()
+        frameTopicOpen = nil
+        framesJoined = false
+        frameRetries = 0
+        frameAccessToken = nil
+    }
+
+    /// 판 중 세션 토큰이 바뀌었으면 열린 채널에 밀어 넣는다(안 보내면 옛 토큰이 만료될 때 채널이 닫혀 유령이 끊긴다 — 길건너 꼴).
+    /// 붙은 뒤에만 · 바뀐 때만 보낸다.
+    func pushFrameTokenIfChanged() {
+        guard framesJoined, frameTopicOpen != nil, let token = host?.session?.accessToken, let used = frameAccessToken,
+              token != used else { return }
+        frameAccessToken = token
+        frameChannel?.pushAccessToken(token)
+    }
+
+    func sendFrame(_ game: HillGame) {
+        guard frameTopicOpen != nil, let channel = frameChannel else { return }
+        pushFrameTokenIfChanged()
+        frameSeq += 1
+        channel.send(event: HillDuelFrame.event, payload: HillDuelFrame(game: game, seq: frameSeq).payload)
+    }
+
+    package func receiveFrameEvent(_ event: HillDuelFrameChannelEvent) {
+        switch event {
+        case .frame(let frame):
+            applyFrame(frame)
+        case .rejected:
+            break
+        case .transport(let transport):
+            switch transport {
+            case .joined:
+                framesJoined = true
+            case .joinRejected(.unauthorized):
+                // 정책이 토픽을 거절했다(서버 스위치 꺼짐 · 판 밖) — 다시 열어도 안 낫는다(보고 1초 간격으로 끝까지 간다).
+                frameChannel?.disconnect()
+                frameTopicOpen = nil
+                framesJoined = false
+                frameRetries = Self.frameRetryLimit
+            case .closed, .joinRejected, .heartbeatTimedOut:
+                let topic = frameTopicOpen
+                frameChannel?.disconnect()
+                frameTopicOpen = nil
+                framesJoined = false
+                guard frameRetries < Self.frameRetryLimit, let topic, match?.frameTopic == topic, match?.isFinished == false
+                else { return }
+                frameRetries += 1
+                let generation = resetGeneration
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    guard let self, self.resetGeneration == generation else { return }
+                    self.openFramesIfNeeded()
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    /// 상대 방송 한 장(표시 전용) — 진행 중 판에서만 유령에 넣는다.
+    package func applyFrame(_ frame: HillDuelFrame) {
+        guard let match, !match.isFinished, !match.otherDevice else { return }
+        ghost.receive(frame, at: uptime())
+    }
+}

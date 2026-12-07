@@ -2597,7 +2597,8 @@ struct AILimitsMacCardContentTests {
                                                          CheckReversiWindowController.frameAutosaveName,
                                                          CheckMahjongWindowController.frameAutosaveName,
                                                          CheckCrossyDuelWindowController.frameAutosaveName,
-                                                         CheckAlkkagiWindowController.frameAutosaveName])
+                                                         CheckAlkkagiWindowController.frameAutosaveName,
+                                                         CheckHillDuelWindowController.frameAutosaveName])
         #expect(!MiniGameSpaceKey.standaloneWindowIDs.contains("check.aiLimitsWindow"))
         // 팝오버가 갱신을 당기는 길은 **남아 있다**(창의 `onOpen` 이 하던 일 — 그게 사라지면 팝오버를 열어도
         // 숫자가 안 갱신된다). 스토어의 5분 하한이 난사를 막는 것도 그대로다.

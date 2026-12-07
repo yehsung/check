@@ -119,8 +119,9 @@ struct V03xxAlkkagiSidebarTests {
     /// 이 맥에 없는 기호면 문이 빈 칸으로 그려진다(없는 SF Symbol 은 경고 없이 빈 칸).
     @Test
     func theEighthDoorIsTheOneAlkkagiDoorWithAResolvedIcon() throws {
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
-        #expect(MiniGameDuelDoor.allCases.last == .alkkagi && MiniGameDuelDoor.allCases.count == 8)
+        // 아홉째 문(언덕 드라이브 1:1)은 서버 문이 열려야 줄이 선다 — 레이아웃 줄 수 · 보이는 마지막 문(알까기)은 그대로다.
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel])
+        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.filter { !$0.needsServerDoor }.last == .alkkagi)
         #expect(ASB.layout.sidebarDuelRows == 8 && ASB.layout.sidebarDuelRowsHeight == 364 && ASB.maxScroll == 178)
         #expect(MiniGameAlkkagiEntryButton.title == AlkkagiText.gameName && MiniGameAlkkagiEntryButton.title == "1:1 알까기")
         #expect(MiniGameAlkkagiEntryButton.help == AlkkagiText.sidebarHelp)

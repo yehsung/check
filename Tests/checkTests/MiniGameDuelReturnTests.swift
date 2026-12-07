@@ -40,6 +40,7 @@ private func mdrEnter(_ store: WorkTimerStore, _ door: MiniGameDuelDoor) {
     case .mahjong: store.openMahjongFromMiniGame()
     case .crossyDuel: store.openCrossyDuelFromMiniGame()
     case .alkkagi: store.openAlkkagiFromMiniGame()
+    case .hillDuel: store.openHillDuelFromMiniGame()
     }
 }
 

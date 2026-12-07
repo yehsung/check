@@ -1,0 +1,145 @@
+import Foundation
+
+// 아잉 언덕 드라이브 1:1 사용자 문구 — **한 곳**(창 · 배너 · 말풍선 · 메뉴바 점이 모두 여기서 읽는다).
+// 규칙 글은 설계서 §9 · 대표 결정 #d_BUsrA9tavC4Q(추천대로): 같은 길 동시 출발 · 1,000 m 먼저 또는 3분 뒤 더 멀리 ·
+// 넘어지면 3초 쉬고 조금 뒤에서 다시 · 커피가 떨어지면 내 판은 거기서 끝.
+
+package nonisolated enum HillDuelNoticeText {
+    package static let title = "1:1 언덕 드라이브"
+    package static let gameName = "아잉 언덕 드라이브"
+    package static let tagline = "같은 길 동시 출발 · 1,000 m에 먼저 닿으면 이겨요"
+    package static let sidebarHelp = "같은 길을 동시에 달리는 1:1 언덕 드라이브 창을 열어요"
+    package static let someone = "사용자"
+    package static let oneOnOne = "1:1"
+
+    // 로비
+    package static let peopleHeading = "신청할 사람"
+    package static let noPeople = "지금 신청할 수 있는 사람이 없어요"
+    package static let incomingHeading = "받은 신청"
+    package static let outgoingHeading = "보낸 신청"
+    package static let rankingHeading = "순위"
+    package static let rankingEmpty = "아직 순위가 없어요"
+    package static let rankingRule = "승점 = 이긴 판 − 진 판"
+    package static let howToHeading = "이기는 법"
+    package static let howTo = "같은 길을 동시에 출발해요. 1,000 m에 먼저 닿거나, 3분이 지났을 때 더 멀리 간 사람이 이겨요. 상대 차는 반투명 유령으로 보여요."
+    package static let stakeHeading = "판돈"
+    package static let noStake = "판돈 없이"
+    package static func stake(_ ruby: Int) -> String { ruby == 0 ? noStake : "\(ruby)루비" }
+    package static let challenge = "신청"
+    package static let accept = "수락"
+    package static let decline = "거절"
+    package static let cancel = "취소"
+    package static let working = "근무 중"
+    package static let inMatch = "대결 중"
+    package static let focused = "집중 모드"
+    package static let outdated = "앱 업데이트 필요"
+    package static func waitingFor(_ name: String) -> String { "\(name)님의 대답을 기다려요" }
+    package static func expiresIn(_ seconds: Int) -> String { "\(max(0, seconds))초 남음" }
+    package static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
+
+    // 판
+    package static func stakeChip(_ stake: Int) -> String { stake == 0 ? noStake : "판돈 \(stake) · 이기면 +\(stake)" }
+    package static let me = "나"
+    package static let opponentHeading = "상대"
+    package static let resign = "기권"
+    package static let backToLobby = "로비로"
+    package static let waitingReady = "상대를 기다려요"
+    package static let getReady = "곧 출발해요"
+    package static let go = "출발!"
+    package static let judging = "판정 중…"
+    package static let connectionTrouble = "연결 확인 중"
+    package static let crashPause = "3초 쉬고 조금 뒤에서 다시 출발해요"
+    package static func respawnIn(_ seconds: Int) -> String { "\(max(1, seconds))초 뒤 다시 출발" }
+    package static let outOfCoffee = "커피가 떨어졌어요 · 내 판은 여기까지"
+    package static let finishedLine = "결승! 상대를 기다려요"
+    package static let timeUpLine = "3분 끝! 판정을 기다려요"
+    package static func meters(_ m: Int) -> String { "\(m.formatted(.number.grouping(.automatic))) m" }
+    package static func remaining(_ seconds: Int) -> String {
+        let s = max(0, seconds)
+        return "남은 시간 \(s / 60):\(String(format: "%02d", s % 60))"
+    }
+    package static func gap(_ meters: Int) -> String {
+        meters == 0 ? "나란히" : (meters > 0 ? "\(meters) m 앞" : "\(-meters) m 뒤")
+    }
+    package static let statRunning = "달리는 중"
+    package static let statCrashed = "넘어짐 · 쉬는 중"
+    package static let statOut = "커피 끝"
+    package static let statGoal = "결승"
+    package static func opponentStatus(_ status: HillGame.DuelStatus?, gap: Int?) -> String {
+        let head: String
+        switch status {
+        case .respawning: head = statCrashed
+        case .outOfCoffee: head = statOut
+        case .finished: head = statGoal
+        case .running, nil: head = statRunning
+        }
+        guard let gap, status == .running || status == nil else { return head }
+        // gap 은 '나 − 상대' — 상대 쪽에서 읽으면 부호가 뒤집힌다.
+        return "\(head) · \(HillDuelNoticeText.gap(-gap))"
+    }
+    /// 끝난 판의 상대 줄 — 굳은 거리(달리는 중 · 넘어짐 같은 마지막 방송 상태는 끝난 판에 맞지 않는다).
+    package static func opponentFinal(_ m: Int) -> String { "끝 · \(meters(m))" }
+    package static let crashesHeading = "넘어진 횟수"
+    package static let winRuleGoal = "1,000 m 먼저"
+    package static let winRuleTime = "3분이 지나면 더 멀리 간 사람"
+    package static let controlsLine = "→ · D 가속 · ← · A 브레이크"
+    package static let controlsNote = "넘어지면 3초 쉬고 조금 뒤에서 다시 출발"
+
+    // 결과
+    package static let won = "이겼어요!"
+    package static let lost = "졌어요"
+    package static let drew = "비겼어요"
+    package static func reasonText(_ reason: HillDuelEndReason, won: Bool?) -> String {
+        switch reason {
+        case .goal: return won == false ? "상대가 먼저 결승에 닿았어요" : (won == nil ? "둘이 같이 결승에 닿았어요" : "먼저 결승에 닿았어요")
+        case .time: return won == nil ? "3분이 끝났어요 · 같은 거리" : "3분이 끝났어요 · 더 멀리 간 쪽이 이겨요"
+        case .fuel: return won == nil ? "둘 다 커피가 떨어졌어요 · 같은 거리" : "둘 다 커피가 떨어져 더 멀리 간 쪽이 이겨요"
+        case .resign: return won == true ? "상대가 기권했어요" : "기권했어요"
+        case .disconnect: return won == true ? "상대 연결이 끊겼어요" : "연결이 오래 끊겨 판이 끝났어요"
+        case .abandoned: return "상대가 떠났어요"
+        case .noShow: return "제때 준비하지 않아 판이 서지 않았어요(루비는 돌려받아요)"
+        case .void: return "판이 무효가 됐어요(루비는 돌려받아요)"
+        case .unknown: return ""
+        }
+    }
+    package static func rubyDelta(_ delta: Int) -> String { delta > 0 ? "+\(delta)루비" : (delta < 0 ? "\(delta)루비" : "") }
+
+    // 창 밖(메뉴바 점 · 배너 · 말풍선)
+    package static var dotReason: String { "\(gameName) 1:1 신청" }
+    package static func bannerTitle(name: String?) -> String { "\(displayName(name))님이 언덕 드라이브 1:1을 신청했어요" }
+    package static func bannerSubtitle(stake: Int) -> String { "\(oneOnOne) · \(stake == 0 ? noStake : "판돈 \(stake)루비")" }
+    package static func displayName(_ name: String?) -> String {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? someone : trimmed
+    }
+    package static func matchStarted(_ name: String) -> String { "\(name)님과 언덕 드라이브가 시작돼요" }
+
+    // 상태값
+    package static let checkConnection = "연결을 확인해 주세요"
+    package static let updateRequired = "이 앱으로는 아직 1:1 언덕 드라이브를 할 수 없어요"
+    package static let versionMismatch = "길 판이 달라요 · 앱을 업데이트해 주세요"
+    package static let otherDevice = "다른 기기에서 이 판을 하고 있어요"
+
+    package static func status(_ status: HillDuelRPCStatus) -> String? {
+        switch status {
+        case .ok, .stale, .unknown: return nil
+        case .notSignedIn: return "로그인이 필요해요"
+        case .suspended: return DuelGroupText.suspended
+        case .unsupportedClient: return updateRequired
+        case .versionMismatch: return versionMismatch
+        case .invalid: return "신청할 수 없는 상대예요"
+        case .blackout: return "지금은 신청을 보낼 수 없는 시간이에요"
+        case .targetFocused: return "상대가 집중 모드예요"
+        case .targetOutdated: return "상대 앱이 아직 1:1 언덕 드라이브를 몰라요"
+        case .busy: return "지금 다른 대결 중이에요"
+        case .targetBusy: return "상대가 다른 대결 중이에요"
+        case .alreadyPending: return "이미 보낸 신청이 있어요"
+        case .insufficient: return "루비가 모자라요"
+        case .notFound: return "없는 신청이에요"
+        case .notPending: return "이미 끝난 신청이에요"
+        case .expired: return "신청이 만료됐어요"
+        case .notActive: return "이미 끝난 판이에요"
+        case .otherDevice: return otherDevice
+        }
+    }
+}

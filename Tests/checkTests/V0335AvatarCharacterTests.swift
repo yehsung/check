@@ -465,7 +465,16 @@ private func avFetches(_ host: String) -> Int {
         // `groupScreens` 필터가 자리마다 그 사람 id 와 착용값을 되묻는다(요청 줄은 그룹 밖 사람이라 별명 · 캐릭터만 온다, 계약 §13-6 I).
         // 그룹 대화방(그룹 개편 M4 화면 2 — CheckGroupChatView.swift)이 한 자리를 더했다(글 줄의 보낸 사람 얼굴). 64 + 1 — 아래
         // `groupChat` 필터가 보낸 사람 id · 사진 · 착용값을 되묻는다(탈퇴한 사람 글은 from 이 null 이라 id 도 nil — 이니셜만).
-        #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 언덕 드라이브 1:1 창 로비(HillDuelPanel.swift)가 세 자리를 더했다(신청할 사람 줄 · 받은 신청 · 보낸 신청). 65 + 3 — 판 무대 ·
+        // 결과는 얼굴 규칙(12-06)대로 캐릭터(HillDuelCharacterFace)라 이 셈에 없다. 아래 `hillDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
+        #expect(avatars.count == 68, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let hillDuel = avatars.filter { $0.file == "HillDuelPanel.swift" }
+        #expect(hillDuel.count == 3, "\(hillDuel.map(\.text))")
+        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
+                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
+                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
+            #expect(hillDuel.contains { $0.text.contains(id) && $0.text.contains(character) }, "언덕 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
+        }
         let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }
         #expect(groupChat.count == 1, "\(groupChat.map(\.text))")
         #expect(groupChat.first.map { $0.text.contains("userID: message.from?.userId") && $0.text.contains("characterHint: message.from?.character") } == true,

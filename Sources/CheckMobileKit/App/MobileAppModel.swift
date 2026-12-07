@@ -226,6 +226,9 @@ public final class MobileAppModel {
                 case .reversi: await reversi?.adoptRoomMatch(matchID)
                 case .crossyDuel: await crossyDuel?.adoptRoomMatch(matchID)
                 case .alkkagi: await alkkagi?.adoptRoomMatch(matchID)
+                case .hillDuel:
+                    // 언덕 드라이브 1:1 은 맥 먼저다(폰은 판을 잇기 전) — 폰 화면엔 이 게임 방 칸이 없어 여기 올 일이 없다.
+                    break
                 }
             }
         }

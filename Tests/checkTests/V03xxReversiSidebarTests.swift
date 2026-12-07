@@ -228,7 +228,7 @@ struct V03xxReversiSidebarTests {
         #expect(RSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 알까기는 맨 아래 여덟째다. 기존 문 순서는 그대로다.
         #expect(RSB.layout.sidebarDuelRows == 8)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel])
 
         let inner = RSB.windowHeight - RSB.layout.contentPadding * 2
         #expect(inner == 442 && RSB.layout.sidebarInnerHeight == inner)
@@ -386,6 +386,7 @@ struct V03xxReversiSidebarTests {
             case .reversi: invites.reversi = true
             case .mahjong: invites.mahjong = true
             case .crossyDuel: invites.crossyDuel = true
+            case .hillDuel: invites.hillDuel = true
             case .alkkagi:
                 #expect(!invites[door])
                 #expect(MiniGameDuelInvites.scrollTarget(from: none, to: invites) == nil)
@@ -410,11 +411,13 @@ struct V03xxReversiSidebarTests {
             "MiniGameReversiEntryButton(hasInvite: invites.reversi) { onReversi() } ",
             "MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() } ",
             "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() } ",
-            "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } }",
+            "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } ",
+            // 언덕 드라이브 1:1 문은 서버 문이 열려야 선다(닫힌 동안 그림은 여덟 문 그대로 — 알까기가 보이는 마지막 문).
+            "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } } }",
         ].joined()
         #expect(panel.contains(order), "기존 같이 하기 문 뒤에 알까기가 마지막으로 서지 않았다")
         // 줄 순서와 저절로 굴리기의 자리표 순서가 같은 목록이다(선언은 합칠 때 다른 파일로 옮겨 가므로 글자가 아니라 값으로 잰다).
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi],
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel],
                 "문 목록 순서가 줄 순서와 다르다")
 
         let alone = CGRect(x: 6, y: (RSB.layout.sidebarRowHeight - RSB.layout.sidebarIconSize) / 2,

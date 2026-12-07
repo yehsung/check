@@ -74,7 +74,9 @@ enum MiniGameWindowLayout {
     /// 줄 왼쪽 아이콘 타일 한 변(옛 칩 아이콘은 caption2 ≈ 12pt 였다).
     static let sidebarIconSize: CGFloat = 30
     /// 사이드바의 같이 하기 문 수 — 문 목록(`MiniGameDuelDoor`) 하나에서 온다.
-    static var sidebarDuelRows: Int { MiniGameDuelDoor.allCases.count }
+    /// 서버 문이 열려야 서는 문(언덕 드라이브 1:1)은 세지 않는다 — 닫힌 동안 그림이 옛 판과 한 점도 다르지 않게. 열리면 한 줄이 스크롤
+    /// 내용에만 더해진다(문 여덟이면 이미 칸을 넘쳐 칸 높이는 그대로다).
+    static var sidebarDuelRows: Int { MiniGameDuelDoor.allCases.filter { !$0.needsServerDoor }.count }
 
     // ── 혼자 하기 두 칸 격자(2026-12-06 — 언덕 드라이브, 대표 #d_BUsrA9tavC4Q "시안과 추천대로") ──────────────
     // 혼자 하기가 다섯째부터 한 줄씩이면 같이 하기 칸이 문 세 줄 남짓으로 줄어든다(설계서 §5.1 D8). 그래서 **두 칸 격자**다:
@@ -587,7 +589,9 @@ enum MiniGameSpaceKey {
          // 1:1 길건너 창: 판이 방향키·WASD·스페이스로 뛰는 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 뛸 때 미니게임 모니터가
          // 키를 먼저 삼킨다(CD/SPEC.md §9.5 #17).
          CheckCrossyDuelWindowController.frameAutosaveName,
-         CheckAlkkagiWindowController.frameAutosaveName]
+         CheckAlkkagiWindowController.frameAutosaveName,
+         // 언덕 드라이브 1:1 창: → · D · ← · A 페달 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 밟을 때 미니게임 모니터가 먼저 삼킨다.
+         CheckHillDuelWindowController.frameAutosaveName]
     }
 
     /// 지금 걸려 있는 모니터가 부를 동작. 창 게이트(창 가시성)를 통과했을 때 실행되는 바로 그 클로저다 —
@@ -967,6 +971,8 @@ struct CheckMiniGameWindowView: View {
             onMahjong: { store.openMahjongFromMiniGame() },
             onCrossyDuel: { store.openCrossyDuelFromMiniGame() },
             onAlkkagi: { store.openAlkkagiFromMiniGame() },
+            showsHillDuel: store.hillDuel.doorOpen,
+            onHillDuel: { store.openHillDuelFromMiniGame() },
             clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
         )
     }
@@ -1723,10 +1729,11 @@ struct MiniGameDuelInvites: Equatable {
     var mahjong = false
     var crossyDuel = false
     var alkkagi = false
+    var hillDuel = false
 
     /// 새 문의 칸은 **맨 뒤**에 기본값과 함께 붙인다 — 기존 호출(`MiniGameDuelInvites(tetris: true)` 등)이 한 글자도 안 바뀐다.
     init(gomoku: Bool = false, chess: Bool = false, tetris: Bool = false, rummy: Bool = false, reversi: Bool = false,
-         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false) {
+         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, hillDuel: Bool = false) {
         self.gomoku = gomoku
         self.chess = chess
         self.tetris = tetris
@@ -1735,6 +1742,7 @@ struct MiniGameDuelInvites: Equatable {
         self.mahjong = mahjong
         self.crossyDuel = crossyDuel
         self.alkkagi = alkkagi
+        self.hillDuel = hillDuel
     }
 
     @MainActor
@@ -1747,7 +1755,9 @@ struct MiniGameDuelInvites: Equatable {
             reversi: store.reversi.visibleIncoming != nil,
             mahjong: store.mahjong.hasIncomingInvite,
             crossyDuel: store.crossyDuel.visibleIncoming != nil,
-            alkkagi: store.alkkagi.visibleIncoming != nil
+            alkkagi: store.alkkagi.visibleIncoming != nil,
+            // 언덕 드라이브 1:1 — 서버 문이 닫혀 있으면 문 줄이 없으니 점도 없다(신청이 와 있을 수 없지만 한 번 더 막는다).
+            hillDuel: store.hillDuel.doorOpen && store.hillDuel.hasIncomingInvite
         )
     }
 }
@@ -1763,14 +1773,16 @@ extension MiniGameDuelInvites {
         case .mahjong: mahjong
         case .crossyDuel: crossyDuel
         case .alkkagi: alkkagi
+        case .hillDuel: hillDuel
         }
     }
 
     /// 같이 하기 칸이 저절로 굴러가 보여 줄 문 — **새로 선** 신청 점 가운데 가장 아래 문(창을 처음 열 때(`old == nil`)는 서 있는 점
     /// 가운데 가장 아래 문). 없으면 nil(굴리지 않는다). 가장 아래인 이유: 위쪽 문은 맨 위 화면에 이미 보이고, 접힘 아래로 숨는 것은
     /// 아래쪽 문이다(대표 결정 C 의 약점 "아래 줄 · 그 신청 점을 놓치기 쉬움"을 메우는 자리).
-    static func scrollTarget(from old: MiniGameDuelInvites?, to new: MiniGameDuelInvites) -> MiniGameDuelDoor? {
-        MiniGameDuelDoor.allCases.last { new[$0] && !(old?[$0] ?? false) }
+    static func scrollTarget(from old: MiniGameDuelInvites?, to new: MiniGameDuelInvites,
+                             hidden: Set<MiniGameDuelDoor> = []) -> MiniGameDuelDoor? {
+        MiniGameDuelDoor.allCases.last { !hidden.contains($0) && new[$0] && !(old?[$0] ?? false) }
     }
 }
 
@@ -1790,7 +1802,11 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
 
     let invites: MiniGameDuelInvites
     var clipsOverflowInsteadOfScroll: Bool = false
+    /// 줄을 세우지 않은 문(서버 문이 닫힌 언덕 드라이브 1:1). 자리표 · 굴리기 대상에서 뺀다 — '마지막 문'은 **보이는** 마지막 문이다.
+    var hiddenDoors: Set<MiniGameDuelDoor> = []
     @ViewBuilder let rows: () -> Rows
+
+    private var shownDoors: [MiniGameDuelDoor] { MiniGameDuelDoor.allCases.filter { !hiddenDoors.contains($0) } }
 
     private typealias L = MiniGameWindowLayout
 
@@ -1813,8 +1829,10 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
                 }
                 .frame(height: L.sidebarDuelViewportHeight)
                 .mask(fade)
-                .onAppear { reveal(MiniGameDuelInvites.scrollTarget(from: nil, to: invites), proxy) }
-                .onChange(of: invites) { old, new in reveal(MiniGameDuelInvites.scrollTarget(from: old, to: new), proxy) }
+                .onAppear { reveal(MiniGameDuelInvites.scrollTarget(from: nil, to: invites, hidden: hiddenDoors), proxy) }
+                .onChange(of: invites) { old, new in
+                    reveal(MiniGameDuelInvites.scrollTarget(from: old, to: new, hidden: hiddenDoors), proxy)
+                }
             }
         }
     }
@@ -1826,7 +1844,7 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
     /// 줄과 같은 자리의 투명 자리표(id = 문).
     private var anchors: some View {
         VStack(spacing: L.sidebarRowSpacing) {
-            ForEach(MiniGameDuelDoor.allCases, id: \.self) { door in
+            ForEach(shownDoors, id: \.self) { door in
                 Color.clear.frame(height: L.sidebarRowHeight).id(door)
             }
         }
@@ -1836,7 +1854,7 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
     /// 마지막 문은 꼬리까지 내려 흐림 위에 온전히 세운다. 다른 문은 최소한만 굴려 문 전체가 보이게 한다(이미 보이면 안 움직인다).
     private func reveal(_ door: MiniGameDuelDoor?, _ proxy: ScrollViewProxy) {
         guard let door else { return }
-        if door == MiniGameDuelDoor.allCases.last {
+        if door == shownDoors.last {
             proxy.scrollTo(Self.tailID, anchor: .bottom)
         } else {
             proxy.scrollTo(door, anchor: nil)
@@ -1887,6 +1905,10 @@ struct MiniGameSidebar: View {
     let onCrossyDuel: () -> Void
     /// 1:1 알까기 문(여덟째).
     let onAlkkagi: () -> Void
+    /// 언덕 드라이브 1:1 문(아홉째) — **서버 문(`hill_duel_min_build`)이 열렸을 때만** 선다(대표 지시 "문이 닫혀 있으면 입구가 안 보이게").
+    /// 시험의 옛 호출(여덟 문)이 그대로 서게 기본값을 둔다 — 앱은 늘 넘긴다.
+    var showsHillDuel: Bool = false
+    var onHillDuel: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
 
@@ -1898,7 +1920,8 @@ struct MiniGameSidebar: View {
             soloGroup
             group(Self.duelTitle) {
                 // 줄 순서 = `MiniGameDuelDoor` 순서(칸이 저절로 굴러갈 때 겨누는 자리가 이 순서로 선다 — 둘이 갈리면 엉뚱한 문으로 간다).
-                MiniGameSidebarDuelViewport(invites: invites, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll) {
+                MiniGameSidebarDuelViewport(invites: invites, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
+                                            hiddenDoors: showsHillDuel ? [] : [.hillDuel]) {
                     MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() }
                     MiniGameChessEntryButton(hasInvite: invites.chess) { onChess() }
                     MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel() }
@@ -1907,6 +1930,9 @@ struct MiniGameSidebar: View {
                     MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }
                     MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }
                     MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
+                    if showsHillDuel {
+                        MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() }
+                    }
                 }
             }
             .disabled(!doorsOpen)

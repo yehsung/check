@@ -295,6 +295,11 @@ extension ChessStore {
 
     /// 로비에서 AI 대국을 시작한다. 사람이 고른 색으로 두고, AI 가 백이면 곧바로 AI 가 생각한다.
     package func startAIMatch(humanColor: ChessColor) {
+        // 〔GGL〕 컴퓨터 상대 · 연습판은 서버를 거치지 않는다 — 앱만 막을 수 있다(내 그룹이 막았으면 까닭 한 줄만 · 판을 열지 않는다).
+        if let reason = gameBlockHook?.localBlock(GameBlockKey.chess) {
+            if notice != reason { notice = reason }
+            return
+        }
         guard canStartAIMatch else {
             if match != nil || activeMatchID != nil { setNotice(ChessNoticeText.busy) }
             return
@@ -305,6 +310,10 @@ extension ChessStore {
     /// 결과 화면 [다시 두기] — 같은 색으로 새 판.
     package func restartAIMatch() {
         guard isAIMatch, let game = aiGame, game.isFinished else { return }
+        if let reason = gameBlockHook?.localBlock(GameBlockKey.chess) {
+            if notice != reason { notice = reason }
+            return
+        }
         beginAIGame(humanColor: game.humanColor)
     }
 

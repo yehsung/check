@@ -249,6 +249,11 @@ extension TugStore {
 
     /// 컴퓨터와 연습(서버 없음 · 전적 · 루비 없음). 3초 카운트다운 뒤 시작.
     package func startPractice() {
+        // 〔GGL〕 컴퓨터 상대 · 연습판은 서버를 거치지 않는다 — 앱만 막을 수 있다(내 그룹이 막았으면 까닭 한 줄만 · 판을 열지 않는다).
+        if let reason = gameBlockHook?.localBlock(GameBlockKey.tug) {
+            notice = reason
+            return
+        }
         clearMatch()
         let level = practiceLevel
         let seed = practiceSeed()

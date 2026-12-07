@@ -6,6 +6,11 @@ import Foundation
 extension YutStore {
     /// 연습판 시작 — 나와 컴퓨터 하나의 1:1(대표 #d_Z2rb2dQABrTX "1대1만"). 규칙 엔진(YutSetup)은 일반형 그대로다.
     package func startPractice() {
+        // 〔GGL〕 컴퓨터 상대 · 연습판은 서버를 거치지 않는다 — 앱만 막을 수 있다(내 그룹이 막았으면 까닭 한 줄만 · 판을 열지 않는다).
+        if let reason = gameBlockHook?.localBlock(GameBlockKey.yut) {
+            notice = reason
+            return
+        }
         botTask?.cancel()
         botTask = nil
         let count = 2

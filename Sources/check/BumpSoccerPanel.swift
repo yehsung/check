@@ -51,6 +51,8 @@ final class BumpSoccerPracticeModel {
     @ObservationIgnored var makeSeed: () -> UInt64 = { UInt64.random(in: 1...UInt64.max) }
     @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     @ObservationIgnored var onHoldingActivityChange: (@MainActor (Bool) -> Void)?
+    /// 연습 입구 잠금 까닭(그룹 게임 막기 — 계정의 `blocked_games` 에 'bump_soccer' · 스위치 켜짐). nil = 열림. 앱 배선이 1:1 스토어에 잇는다.
+    @ObservationIgnored var lockReason: @MainActor () -> String? = { nil }
     @ObservationIgnored private var lastFrame: Date?
     @ObservationIgnored private var resultShownAt: TimeInterval?
     @ObservationIgnored private var unlockTask: Task<Void, Never>?
@@ -77,6 +79,7 @@ final class BumpSoccerPracticeModel {
 
     /// 세기를 골라 바로 한 경기.
     func start(_ chosen: BumpSoccerPracticeLevel) {
+        guard lockReason() == nil else { return }
         if level != chosen { level = chosen }
         defaults.set(chosen.rawValue, forKey: Self.levelKey)
         run = BumpSoccerPracticeRun(level: chosen, seed: makeSeed())
@@ -277,16 +280,25 @@ struct BumpSoccerPanel: View {
     var art: BumpSoccerArt = BumpSoccerArt.current
     /// 판 위 아잉 두 장(시험이 정해 줄 수 있다 — nil 이면 공용 굽기).
     var players: BumpSoccerPlayers?
+    /// 1:1 스토어(앱 배선 · 1:1 시험만 — nil 이면 연습만 도는 창).
+    var duel: BumpSoccerDuelStore?
 
     var body: some View {
         let layout = BumpSoccerWindowLayout.self
         VStack(alignment: .leading, spacing: layout.headerSpacing) {
-            BumpSoccerHeader(art: art)
-            switch model.screen {
-            case .lobby:
-                BumpSoccerLobby(model: model, art: art, players: resolvedPlayers)
-            case .match:
-                BumpSoccerMatchView(model: model, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
+            if let duel, duel.match != nil {
+                // 1:1 판이 서 있으면 연습보다 앞선다(판이 서는 순간 연습은 앱 배선이 접는다).
+                BumpSoccerHeader(art: art, subtitle: BumpSoccerDuelText.tagline,
+                                 chip: BumpSoccerDuelText.oneOnOne + " · " + BumpSoccerDuelText.stake(duel.match?.stake ?? 0))
+                BumpSoccerDuelMatchView(store: duel, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
+            } else {
+                BumpSoccerHeader(art: art)
+                switch model.screen {
+                case .lobby:
+                    BumpSoccerLobby(model: model, art: art, players: resolvedPlayers, duel: duel)
+                case .match:
+                    BumpSoccerMatchView(model: model, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
+                }
             }
         }
         .padding(layout.contentPadding)
@@ -301,6 +313,8 @@ struct BumpSoccerPanel: View {
 /// 머리글 — 공 동그라미 · 이름 · 둘째 줄 · 오른쪽 칩.
 struct BumpSoccerHeader: View {
     let art: BumpSoccerArt
+    var subtitle: String = BumpSoccerPracticeText.subtitle
+    var chip: String = BumpSoccerPracticeText.headerChip
 
     var body: some View {
         HStack(spacing: 12) {
@@ -314,12 +328,12 @@ struct BumpSoccerHeader: View {
                 Text(BumpSoccerNoticeText.gameName)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(CheckTheme.primaryText)
-                Text(BumpSoccerPracticeText.subtitle)
+                Text(subtitle)
                     .font(.system(size: 10))
                     .foregroundStyle(CheckTheme.secondaryText)
             }
             Spacer(minLength: 0)
-            Text(BumpSoccerPracticeText.headerChip)
+            Text(chip)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .padding(.horizontal, 14)
@@ -354,17 +368,14 @@ struct BumpSoccerLobby: View {
     let model: BumpSoccerPracticeModel
     let art: BumpSoccerArt
     let players: BumpSoccerPlayers
+    var duel: BumpSoccerDuelStore?
 
     var body: some View {
         let layout = BumpSoccerWindowLayout.self
         HStack(alignment: .top, spacing: layout.columnSpacing) {
-            if BumpSoccerDuelSlot.isOpen() {
-                // 1:1 갈래가 채울 자리(방 · 사람 · 순위). 서버 문이 닫혀 있으면 이 칸은 아예 없다.
-                Text(BumpSoccerPracticeText.duelSoon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(width: layout.canvasSize.width, height: layout.bodyHeight)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.04)))
+            if BumpSoccerDuelSlot.isOpen(), let duel {
+                // 1:1 칸(받은 신청 · 보낸 신청 · 대기방 · 사람 · 전적). 서버 문이 닫혀 있으면 이 칸은 아예 없다(미리보기 그대로).
+                BumpSoccerDuelLobbyColumn(store: duel)
             } else {
                 preview
             }
@@ -408,6 +419,17 @@ struct BumpSoccerLobby: View {
                 }
             }
             .padding(.top, 18)
+            .disabled(model.lockReason() != nil)
+            .opacity(model.lockReason() != nil ? 0.45 : 1)
+            if let reason = model.lockReason() {
+                // 그룹 게임 막기(내 그룹이 이 게임을 막아 둠 · 스위치 켜짐) — 자물쇠 + 한 줄 까닭(GGL §3-3).
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold))
+                    Text(reason).font(.system(size: 11.5, weight: .semibold)).lineLimit(2)
+                }
+                .foregroundStyle(CheckTheme.pending)
+                .padding(.top, 10)
+            }
             Spacer(minLength: 0)
             Text(BumpSoccerPracticeText.lobbyPick)
                 .font(.system(size: 11, weight: .medium))

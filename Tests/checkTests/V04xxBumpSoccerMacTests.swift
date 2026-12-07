@@ -545,7 +545,9 @@ struct V04xxBumpSoccerMacTests {
         #expect(layout.sidebarDuelRowsHeight + layout.sidebarDuelFadeHeight - layout.sidebarDuelViewportHeight == 224)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckBumpSoccerWindowController.frameAutosaveName))
         #expect(CheckBumpSoccerWindowController.frameAutosaveName == "check.bump-soccer.window")
-        #expect(MiniGameBumpSoccerEntryButton.title == "아잉 박치기 축구")
+        // S1: 사이드바는 짧은 이름(언덕 '언덕 드라이브' 와 같은 kind.shortTitle 꼴) · 창 머리글은 긴 이름.
+        #expect(MiniGameBumpSoccerEntryButton.title == "박치기 축구")
+        #expect(CheckBumpSoccerWindowController.windowTitle == "아잉 박치기 축구")
         #expect(NSImage(systemSymbolName: MiniGameBumpSoccerEntryButton.icon, accessibilityDescription: nil) != nil)
         #expect(MiniGameBumpSoccerEntryButton.icon != AlkkagiEntryIcon.resolved && MiniGameBumpSoccerEntryButton.icon != CrossyDuelEntryIcon.symbol)
         #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(bumpSoccer: true)) == .bumpSoccer)
@@ -555,8 +557,11 @@ struct V04xxBumpSoccerMacTests {
         let room = layout.sidebarRowWidth - 15 - layout.sidebarIconSize - 30 - 13
         let width = (MiniGameBumpSoccerEntryButton.title as NSString)
             .size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
-        #expect(width > room, "★ 기준선: 줄임 없이도 들어간다면 줄임 하한이 필요 없다(\(width) ≤ \(room))")
-        #expect(width * MiniGameBumpSoccerEntryButton.titleMinimumScale <= room, "줄여도 안 들어간다 — 말줄임이 된다(\(width) × 하한 > \(room))")
+        #expect(width <= room, "짧은 이름이 줄이지 않고 들어가야 한다(\(width) > \(room))")
+        #expect(MiniGameBumpSoccerEntryButton.titleMinimumScale == 1, "짧은 이름이라 줄임 하한이 필요 없다")
+        let long = (BumpSoccerNoticeText.gameName as NSString)
+            .size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
+        #expect(long > room, "★ 기준선: 긴 이름은 칸을 넘는다(그래서 짧은 이름 · \(long) ≤ \(room))")
         let alkkagi = (MiniGameAlkkagiEntryButton.title as NSString)
             .size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
         #expect(alkkagi <= room, "이웃 문은 줄이지 않고 들어간다")

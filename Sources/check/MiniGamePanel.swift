@@ -1555,7 +1555,7 @@ struct MiniGameDuelInvites: Equatable {
     var mahjong = false
     var crossyDuel = false
     var alkkagi = false
-    /// 박치기 축구 — 지금은 연습뿐이라 늘 거짓(받은 신청 점은 1:1 갈래가 잇는다).
+    /// 박치기 축구 1:1 받은 신청(서버 문이 열렸을 때만 — `BumpSoccerDuelStore.visibleInvites`).
     var bumpSoccer = false
 
     /// 새 문의 칸은 **맨 뒤**에 기본값과 함께 붙인다 — 기존 호출(`MiniGameDuelInvites(tetris: true)` 등)이 한 글자도 안 바뀐다.
@@ -1582,7 +1582,9 @@ struct MiniGameDuelInvites: Equatable {
             reversi: store.reversi.visibleIncoming != nil,
             mahjong: store.mahjong.hasIncomingInvite,
             crossyDuel: store.crossyDuel.visibleIncoming != nil,
-            alkkagi: store.alkkagi.visibleIncoming != nil
+            alkkagi: store.alkkagi.visibleIncoming != nil,
+            // 박치기 축구 1:1 — 서버 문이 닫혀 있으면 받은 신청이 비어 있다(스토어 `visibleInvites` · 한 번 더 막는다).
+            bumpSoccer: store.bumpSoccerDuel.doorOpen && store.bumpSoccerDuel.hasIncomingInvite
         )
     }
 }
@@ -2005,11 +2007,12 @@ struct MiniGameAlkkagiEntryButton: View {
 
 /// 사이드바의 [아잉 박치기 축구] 문(아홉째 — RULES §4.1). 기호는 `soccerball`(앞 문 여덟과 안 겹침), 이름 · 도움말은 박치기 축구 문구 한 곳에서.
 struct MiniGameBumpSoccerEntryButton: View {
-    static let title = BumpSoccerNoticeText.gameName
+    /// 짧은 이름 '박치기 축구'(S1 — 언덕의 `shortTitle` 꼴: "아잉 " 을 뗀다). 창 머리글 · 순위 · 카드는 여전히 '아잉 박치기 축구'.
+    static let title = BumpSoccerDuelText.shortName
     static let help = BumpSoccerPracticeText.sidebarHelp
     static let icon = "soccerball"
-    /// 이름(13pt 반굵게 85.5pt)이 줄 글자 칸(168 − 여백 15 − 아이콘 30 − 사이 30 − 새 창 표시 13 = 80pt)보다 길다 — 말줄임 대신 최대 10% 줄인다.
-    static let titleMinimumScale: CGFloat = 0.9
+    /// 짧은 이름(13pt 반굵게 약 66pt)은 줄 글자 칸(168 − 여백 15 − 아이콘 30 − 사이 30 − 새 창 표시 13 = 80pt)에 그대로 들어간다 — 줄이지 않는다.
+    static let titleMinimumScale: CGFloat = 1
 
     var hasInvite = false
     let action: () -> Void

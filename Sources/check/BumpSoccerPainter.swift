@@ -43,6 +43,10 @@ struct BumpSoccerScene: Equatable {
         var reason: String
         /// 아래 줄(연습 '연습 · 기록 없음').
         var footnote: String
+        /// 머리 글을 바꿔 쓸 때(1:1 무효 '무효'). nil 이면 결과 글('이겼어요' …).
+        var headline: String? = nil
+        /// 점수 밑 상대 이름표(1:1 '상대'). nil 이면 연습 '컴퓨터'.
+        var theirsCaption: String? = nil
     }
 
     var backdrop: BumpSoccerBackdrop
@@ -634,7 +638,8 @@ enum BumpSoccerPainter {
         case .loss: BumpSoccerInk.loss
         case .draw: BumpSoccerInk.draw
         }
-        ctx.draw(Text(BumpSoccerNoticeText.headline(result.outcome)).font(.system(size: 21, weight: .heavy)).foregroundColor(tint),
+        ctx.draw(Text(result.headline ?? BumpSoccerNoticeText.headline(result.outcome)).font(.system(size: 21, weight: .heavy))
+                    .foregroundColor(result.headline == nil ? tint : BumpSoccerInk.draw),
                  at: CGPoint(x: x + 20, y: top + 35), anchor: .leading)
         if !result.reason.isEmpty {
             ctx.draw(Text(result.reason).font(.system(size: 12, weight: .semibold)).foregroundColor(.white.opacity(0.72)),
@@ -649,7 +654,7 @@ enum BumpSoccerPainter {
                  anchor: .center)
         let small = Font.system(size: 10.5, weight: .bold)
         ctx.draw(Text(BumpSoccerPracticeText.meShort).font(small).foregroundColor(.white.opacity(0.6)), at: CGPoint(x: nx, y: top + 127), anchor: .center)
-        ctx.draw(Text(BumpSoccerPracticeText.opponentShort).font(small).foregroundColor(.white.opacity(0.6)),
+        ctx.draw(Text(result.theirsCaption ?? BumpSoccerPracticeText.opponentShort).font(small).foregroundColor(.white.opacity(0.6)),
                  at: CGPoint(x: nx + 68, y: top + 127), anchor: .center)
         let stickerRect = CGRect(x: x + w - 84, y: top + 56, width: 64, height: 64)
         if let sticker = players.stickers[result.outcome] {

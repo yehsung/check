@@ -2,7 +2,7 @@ import AppKit
 import CheckCore
 import SwiftUI
 
-// MARK: - 아잉 박치기 축구 창 (RULES §5.2 — 888×470 · 지금은 연습만 돈다)
+// MARK: - 아잉 박치기 축구 창 (RULES §5.2 — 888×470 · 연습 + 1:1)
 //
 // 길건너 1:1 창(`CheckCrossyDuelWindow.swift`)의 형제다: 지연 생성 · 멱등 `show()` · 고정 크기(`.resizable` 없음) · `.miniaturizable` ·
 // `hidesOnDeactivate=false` · darkAqua · 시험 알파 0 · 첫 클릭을 받는 호스팅 뷰 · 자기 주사율 모니터 · 창 전용 로컬 키 모니터.
@@ -60,7 +60,8 @@ enum BumpSoccerWindowDoor {
     static var present: (@MainActor () -> Void)?
 }
 
-/// 1:1 자리(로비 왼쪽)가 열렸는가. 서버 문(`bump_soccer` 1:1)을 1:1 갈래가 이어 붙일 때까지 늘 닫힘 — 닫혀 있으면 1:1 칸을 아예 안 그린다.
+/// 1:1 자리(로비 왼쪽)가 열렸는가 — 앱 배선이 서버 문(`BumpSoccerDuelStore.doorOpen` · `bump_soccer_min_build()` ≤ 이 앱 build)에 잇는다.
+/// 기본은 닫힘(시험 · 배선 전) — 닫혀 있으면 1:1 칸을 아예 안 그린다(미리보기 그대로).
 @MainActor
 enum BumpSoccerDuelSlot {
     static var isOpen: @MainActor () -> Bool = { false }
@@ -88,6 +89,8 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
     let activityHold: BumpSoccerActivityHold
 
     private var content: (@MainActor (BumpSoccerPracticeModel, MiniGameFrameRateMonitor) -> AnyView)?
+    /// 1:1 스토어(앱 배선 — nil 이면 연습만). 창 보임 · 가림 · 닫힘 · 키 창 잃음을 이 스토어에도 알린다.
+    private(set) var duel: BumpSoccerDuelStore?
     private var windowStorage: NSWindow?
     private var screenObserver: NSObjectProtocol?
 
@@ -107,10 +110,11 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
 
     // MARK: 배선
 
-    /// 앱 시작 시 1회. `me` = 내 이름 · 착용 캐릭터(왼쪽 카드).
-    func configure(me: @escaping @MainActor () -> ChessPlayerFace = { ChessPlayerFace.fallback }) {
+    /// 앱 시작 시 1회. `me` = 내 이름 · 착용 캐릭터(왼쪽 카드) · `duel` = 1:1 스토어.
+    func configure(me: @escaping @MainActor () -> ChessPlayerFace = { ChessPlayerFace.fallback }, duel: BumpSoccerDuelStore? = nil) {
+        self.duel = duel
         content = { model, monitor in
-            AnyView(BumpSoccerPanel(model: model, me: me, frameRateMonitor: monitor))
+            AnyView(BumpSoccerPanel(model: model, me: me, frameRateMonitor: monitor, duel: duel))
         }
     }
 
@@ -161,6 +165,7 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
         isOpen = true
         frameRateMonitor.update(for: window)
         installKeys()
+        duel?.windowDidShow()
     }
 
     /// 프로그램 닫기(로그아웃 · 계정 전환). 판은 끝난다(연습 — 잃을 것이 없다).
@@ -168,24 +173,40 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
         windowStorage?.orderOut(nil)
         isOpen = false
         model.windowDidClose()
+        duel?.windowDidClose()
         onClosed?(false)
     }
 
+    /// 사람이 닫음 — 연습은 그만하기, **1:1 은 기권이 아니다**(판은 계속 흐르고 장 · 보고도 간다 — 스토어 `windowDidClose`).
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as AnyObject?) === windowStorage else { return }
         isOpen = false
         model.windowDidClose()
+        duel?.windowDidClose()
         onClosed?(true)
     }
 
     func windowDidResignKey(_ notification: Notification) {
         guard (notification.object as AnyObject?) === windowStorage else { return }
         model.windowDidResignKey()
+        duel?.releaseKeys()
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
         guard (notification.object as AnyObject?) === windowStorage else { return }
         model.windowDidResignKey()
+        duel?.windowDidHide()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        guard (notification.object as AnyObject?) === windowStorage, isOpen else { return }
+        duel?.windowDidShow()
+    }
+
+    /// 가려짐 · 다시 보임 — 1:1 스토어의 말풍선 문(규칙 1)과 판 밖 폴링이 이 값을 읽는다.
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === windowStorage, isOpen else { return }
+        duel?.windowOcclusionDidChange(visible: window.occlusionState.contains(.visible))
     }
 
     func windowDidChangeScreen(_ notification: Notification) {
@@ -214,7 +235,8 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
 
     private func installKeys() {
         guard !BumpSoccerKeys.isInstalled(for: self) else { return }
-        BumpSoccerKeys.install(owner: self, window: { [weak self] in self?.windowStorage }, model: { [weak self] in self?.model })
+        BumpSoccerKeys.install(owner: self, window: { [weak self] in self?.windowStorage }, model: { [weak self] in self?.model },
+                               duel: { [weak self] in self?.duel })
     }
 
     #if DEBUG
@@ -358,7 +380,8 @@ enum BumpSoccerKeys {
     }
 
     static func install(owner newOwner: AnyObject, window: @escaping @MainActor () -> NSWindow?,
-                        model: @escaping @MainActor () -> BumpSoccerPracticeModel?) {
+                        model: @escaping @MainActor () -> BumpSoccerPracticeModel?,
+                        duel: @escaping @MainActor () -> BumpSoccerDuelStore? = { nil }) {
         remove()
         owner = newOwner
         token = NSEvent.addLocalMonitorForEvents(matching: eventMask) { event in
@@ -366,7 +389,7 @@ enum BumpSoccerKeys {
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 var eventWindow: NSWindow?
                 if case .key(_, _, _, _, let number) = stroke { eventWindow = NSApp.window(withWindowNumber: number) }
-                return receive(stroke, eventWindow: eventWindow, gameWindow: window(), model: model())
+                return receive(stroke, eventWindow: eventWindow, gameWindow: window(), model: model(), duel: duel())
             }
             return consumed ? nil : event
         }
@@ -375,22 +398,35 @@ enum BumpSoccerKeys {
     /// 모니터가 뽑은 값 하나를 판정한다(시험이 합성 NSEvent → `stroke(of:)` → 이 문으로 모니터와 같은 길을 밟는다). 반환 = 삼키는가.
     /// 수식키 사건은 **삼키지 않는다**(⌘ 단축키가 살아야 한다) — 눌림만 놓는다(정지하지 않는다).
     @discardableResult
-    static func receive(_ stroke: Stroke, eventWindow: NSWindow?, gameWindow: NSWindow?, model: BumpSoccerPracticeModel?) -> Bool {
+    static func receive(_ stroke: Stroke, eventWindow: NSWindow?, gameWindow: NSWindow?, model: BumpSoccerPracticeModel?,
+                        duel: BumpSoccerDuelStore? = nil) -> Bool {
         switch stroke {
         case .modifiers(let releasesHeld):
-            if releasesHeld { model?.releaseHeldKeys() }
+            if releasesHeld {
+                model?.releaseHeldKeys()
+                duel?.releaseHeldMoves()
+            }
             return false
         case .key(let keyCode, let isUp, let isRepeat, let hasModifier, _):
             return handle(keyCode: keyCode, isUp: isUp, isRepeat: isRepeat, hasModifier: hasModifier,
-                          eventWindow: eventWindow, gameWindow: gameWindow, model: model)
+                          eventWindow: eventWindow, gameWindow: gameWindow, model: model, duel: duel)
         }
     }
 
     /// 모니터의 판정 그대로(시험이 합성 NSEvent 없이 밟는 문과 같은 길).
     @discardableResult
+    /// 1:1 판(3-2-1 · 판 — 이 기기 판 · 끝 확정 전)이면 키는 1:1 스토어로 간다(esc 는 삼키기만 — 1:1 에 정지가 없다). 아니면 연습.
     static func handle(keyCode: UInt16, isUp: Bool, isRepeat: Bool = false, hasModifier: Bool = false,
-                       eventWindow: NSWindow?, gameWindow: NSWindow?, model: BumpSoccerPracticeModel?) -> Bool {
+                       eventWindow: NSWindow?, gameWindow: NSWindow?, model: BumpSoccerPracticeModel?,
+                       duel: BumpSoccerDuelStore? = nil) -> Bool {
         let belongs = MiniGameSpaceKey.strokeBelongsToGame(eventWindow, gameWindow: gameWindow)
+        if let duel, duel.match != nil {
+            // 1:1 판이 서 있는 동안 연습 판은 없다(키가 뒤의 연습 모델로 새지 않게 — 결과 · 준비 화면에서도).
+            let result = BumpSoccerKeyRule.handle(keyCode: keyCode, isUp: isUp, isRepeat: isRepeat, hasModifier: hasModifier,
+                                                  belongs: belongs, live: duel.takesKeys || (isUp && belongs))
+            if let command = result.command { duel.apply(command) }
+            return result.consumed
+        }
         let result = BumpSoccerKeyRule.handle(keyCode: keyCode, isUp: isUp, isRepeat: isRepeat, hasModifier: hasModifier,
                                               belongs: belongs, live: model?.takesKeys ?? false)
         if let command = result.command { model?.apply(command) }

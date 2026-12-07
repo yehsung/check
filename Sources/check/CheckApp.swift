@@ -97,7 +97,9 @@ struct CheckApp: App {
             // 때만 돈다). 만료·차단은 스토어가 걷어 이 값을 내린다(라벨은 시계를 안 읽는다).
             hasCrossyDuelInvite: appDelegate.store.crossyDuel.visibleIncoming != nil,
             // 받은 **1:1 알까기** 신청도 같은 점(길건너와 같은 사정). 만료·차단·내 판은 스토어가 걷어 이 값을 내린다(라벨은 시계를 안 읽는다).
-            hasAlkkagiInvite: appDelegate.store.alkkagi.visibleIncoming != nil
+            hasAlkkagiInvite: appDelegate.store.alkkagi.visibleIncoming != nil,
+            // 받은 **박치기 축구 1:1** 신청도 같은 점(알까기 · 언덕과 같은 사정). 만료 · 차단 · 내 판 · 닫힌 문은 스토어가 걷어 이 값을 내린다.
+            hasBumpSoccerInvite: appDelegate.store.bumpSoccerDuel.hasIncomingInvite
         )
     }
 }
@@ -786,20 +788,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.start()
     }
 
-    /// 아잉 박치기 축구 창 배선(12-06 — 연습만). 1:1 갈래가 스토어 · 초대 말풍선 · 판 App Nap 을 더할 자리다.
-    ///   ① 사이드바 문 → `BumpSoccerWindowDoor.present` → 창 · ② 사람이 닫으면 미니게임 창으로 되돌아오기.
-    /// 연습 판의 App Nap 붙들기는 창 컨트롤러가 모델 신호에 직접 잇는다(판이 도는 동안만).
+    /// 아잉 박치기 축구 창 배선(연습 12-06 · 1:1 12-07 — 언덕 1:1 `wireHillDuel` 꼴). 스토어 쪽 문이 옵셔널이라 **전부 빠져도 조용히
+    /// 초록이다** — 그래서 소스 계약 시험(V04xxBumpSoccerDuelWiringTests)이 줄마다 되묻는다.
+    ///   ① 창 `configure(me:duel:)` · 사이드바 문 → `BumpSoccerWindowDoor.present` → 창 · 사람이 닫으면 미니게임 창으로 되돌아오기.
+    ///   ② 1:1 칸 = 서버 문(`BumpSoccerDuelSlot.isOpen` ← `doorOpen`) · 연습 잠금(`lockReason` ← `practiceLockReason` — 그룹 게임 막기).
+    ///   ③ `presentWindow` · `dismissWindow` — 1:1 스토어가 창을 띄우고 닫는 유일한 문.
+    ///   ④ `onInviteArrived` — **창 밖에서 신청을 아는 길**(캐릭터 말풍선 · 팝오버 배너 · 메뉴바 점 · 사이드바 점).
+    ///   ⑤ `onMatchStarted` — 판이 섰다 → 연습을 접고 창을 띄운다(준비 보고는 창이 보일 때만 나가 창이 안 뜨면 30초 뒤 no_show).
+    ///   ⑥ `onAttention` — 창이 안 보이거나 가려졌을 때만 오는 시작 주의 → 말풍선 + 독 튐. ⑦ `onOpenBumpSoccer` — 말풍선 → 창.
+    ///   ⑧ 계정 감시자 — 로그아웃 · 계정 전환에 창을 닫고 말풍선 큐를 비운다(스토어 `reset` 은 소유자가 부른다).
+    ///   ⑨ App Nap — 이 기기가 두는 진행 중 1:1 판 동안 붙든다(`holdsActivity`). 연습 판은 창 컨트롤러가 모델 신호에 직접 잇는다.
+    /// `onMatchFinished`(미션 목록 새로 읽기)는 소유자(WorkTimerStore)가 잇는다.
     private func wireBumpSoccer() {
         let controller = CheckBumpSoccerWindowController.shared
+        let duel = store.bumpSoccerDuel
         controller.configure(me: { [weak self] in
             guard let self else { return ChessPlayerFace.fallback }
             return ChessPlayerFace.me(from: self.store)
-        })
+        }, duel: duel)
         BumpSoccerWindowDoor.present = { CheckBumpSoccerWindowController.shared.show() }
         controller.onClosed = { [weak self] byUser in
             self?.store.duelWindowDidClose(.bumpSoccer, byUser: byUser)
         }
-        // 계정 감시자는 없다 — 연습은 로그아웃 · 오프라인에서도 도는 기기 판이다(RULES §3). 1:1 갈래가 판을 이을 때 더한다.
+        BumpSoccerDuelSlot.isOpen = { [weak duel] in duel?.doorOpen ?? false }
+        controller.model.lockReason = { [weak duel] in duel?.practiceLockReason }
+        duel.presentWindow = { CheckBumpSoccerWindowController.shared.show() }
+        duel.dismissWindow = { CheckBumpSoccerWindowController.shared.close() }
+        duel.onInviteArrived = { [weak self] invite in
+            self?.overlayController?.enqueueBumpSoccerInvite(invite)
+        }
+        duel.onMatchStarted = { [weak duel] _ in
+            CheckBumpSoccerWindowController.shared.model.quit()
+            duel?.openWindow()
+        }
+        duel.onAttention = { [weak self] attention in
+            if !NSApp.isActive { NSApp.requestUserAttention(.criticalRequest) }
+            self?.overlayController?.enqueueBumpSoccerAttention(attention)
+        }
+        overlayController?.onOpenBumpSoccer = { [weak self] _ in
+            self?.store.bumpSoccerDuel.openWindow()
+        }
+        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
+            CheckBumpSoccerWindowController.shared.close()
+            self?.overlayController?.clearBumpSoccerBubbles()
+        }.start()
+        let duelActivity = BumpSoccerActivityHold()
+        duel.onHoldingActivityChange = { holding in duelActivity.set(holding) }
     }
 
     /// 아잉 큐브 창을 닫는다(멱등 — 창이 아직 없으면 아무것도 안 한다). 창 컨트롤러의 공개 표면은 `configure`·`show` 뿐이라

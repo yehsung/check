@@ -218,6 +218,10 @@ extension WorkTimerStore {
         if case .didWake = event, !realtime.transportAvailable {
             alkkagi.systemDidWake()
         }
+        // 박치기 축구 1:1 도 같은 게이트다 — 별도 블록(이웃 깨어남 글자 계약을 그대로 두려고 · 언덕 꼴).
+        if case .didWake = event, !realtime.transportAvailable {
+            bumpSoccerDuel.systemDidWake()
+        }
     }
 
     /// full jitter 의 난수원. 링은 순수해야 하므로 난수는 **주입**이다.
@@ -273,6 +277,8 @@ extension WorkTimerStore {
                 // 1:1 길건너도 같다 — 소켓이 끊긴 사이 온 신청과 시작·정산을 이 한 번이 따라잡는다.
                 crossyDuel.realtimeDidJoin()
                 alkkagi.realtimeDidJoin()
+                // 박치기 축구 1:1 도 같다 — 소켓이 끊긴 사이 온 신청(1분)과 시작 · 정산된 판을 이 한 번이 따라잡는다.
+                bumpSoccerDuel.realtimeDidJoin()
             case .drain:
                 // 근무중 게이트를 지난 뒤에만 소비한다. 여기서 requestDrain 을 무조건 부르면
                 // 집 맥이 회사 맥의 찌르기를 훔친다(위 realtimeMayConsumePokes 주석).
@@ -314,6 +320,9 @@ extension WorkTimerStore {
                 crossyDuel.handleSignal()
             case .alkkagiSignal:
                 alkkagi.handleSignal()
+            case .bumpSoccerSignal:
+                // 박치기 축구 1:1 신호도 조회뿐이다(소비 아님) — 두 맥이 모두 받아도 누구의 것을 훔치지 않아 게이트가 없다.
+                bumpSoccerDuel.handleSignal()
             case .megaphoneSignal:
                 // 확성기 신호(2026-10-30)도 조회뿐이다(소비 아님 — 줄의 소비는 같은 묶음의 `ring` 이 맡는다). 근무 게이트가 없다:
                 // 배너는 근무 밖에서도 뜬다. 스로틀도 없다 — 겹친 호출은 배너 스토어가 하나로 모은다.
@@ -575,7 +584,7 @@ extension WorkTimerStore {
     /// 방을 여는 1:1 여섯 게임의 초인종인가(1:1 대기방 — 방장 기기의 빠른 숨).
     nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
         switch effect {
-        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal: true
+        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal, .bumpSoccerSignal: true
         default: false
         }
     }

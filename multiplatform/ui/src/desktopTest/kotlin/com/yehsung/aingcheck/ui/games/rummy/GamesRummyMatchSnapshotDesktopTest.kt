@@ -59,13 +59,16 @@ internal object GamesRummyMatchScene {
         return h to rummy
     }
 
-    fun frame(dark: Boolean, state: RummyMatchState = state(), w: Int = W, h: Int = H, reduceMotion: Boolean = true, model: GamesRummyMatchModel? = null): @Composable () -> Unit {
+    fun frame(
+        dark: Boolean, state: RummyMatchState = state(), w: Int = W, h: Int = H, reduceMotion: Boolean = true, model: GamesRummyMatchModel? = null,
+        me: RummySeatFace = ME,
+    ): @Composable () -> Unit {
         val (_, rummy) = rig(state)
         return W4cDesktopSnapshots.frame(dark, w, h) {
             if (model != null) {
-                GamesRummyMatchView(rummy, USER, ME, reduceMotion, onRules = {}, onBack = {}, now = { NOW }, modifier = Modifier.fillMaxSize(), model = model)
+                GamesRummyMatchView(rummy, USER, me, reduceMotion, onRules = {}, onBack = {}, now = { NOW }, modifier = Modifier.fillMaxSize(), model = model)
             } else {
-                GamesRummyMatchView(rummy, USER, ME, reduceMotion, onRules = {}, onBack = {}, now = { NOW }, modifier = Modifier.fillMaxSize())
+                GamesRummyMatchView(rummy, USER, me, reduceMotion, onRules = {}, onBack = {}, now = { NOW }, modifier = Modifier.fillMaxSize())
             }
         }
     }

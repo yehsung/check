@@ -221,9 +221,10 @@ fun GamesAlkkagiStatusBox(text: String, tint: androidx.compose.ui.graphics.Color
 /**
  * 한 사람 줄 — 선수 그림 · 이름 · 돌 수/준비 · 차례면 남은 초. 판 위아래에 선 선수라 그림은 **캐릭터**(대표 12-06 #d_ZyQZSTg31DEm · 판정 J4 무표정 ·
  * 링 없음). 나([mine])는 내 착용값, 남은 표 → 줄 값 → 아잉([boardSeatCharacter]).
+ * 〔판 14 · 얼굴 규칙 검토 끝 '알까기 돌 표시'〕 흑 · 백은 오목 · 체스 판 카드와 같은 **초상 배지**(아이폰과 같은 꼴) — 이름 아래 돌 그림은 뺐다(보조 줄 글이 이미 '흑돌 · …').
  */
 @Composable
-private fun PlayerRow(
+internal fun PlayerRow(
     peer: AlkkagiPeer, name: String?, color: AlkkagiGame.Player, detail: String, active: Boolean, store: AlkkagiOnlineStore?, deadlineMs: Double? = null,
     mine: Boolean = false, myCharacterID: String? = null, subject: String = PortraitSubject.PLAYER,
 ) {
@@ -233,14 +234,12 @@ private fun PlayerRow(
             .padding(horizontal = 12.dp, vertical = 6.dp).semantics(mergeDescendants = true) { },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (mine) BoardPortrait(myCharacterID ?: peer.characterID, CharacterMood.Plain, 32.dp, stoneIsBlack = null)
-        else BoardPortrait(peer.characterID, CharacterMood.Plain, 32.dp, stoneIsBlack = null, userID = peer.id, subject = subject)
+        val black = color == AlkkagiGame.Player.black
+        if (mine) BoardPortrait(myCharacterID ?: peer.characterID, CharacterMood.Plain, 32.dp, stoneIsBlack = black)
+        else BoardPortrait(peer.characterID, CharacterMood.Plain, 32.dp, stoneIsBlack = black, userID = peer.id, subject = subject)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(AlkkagiPhoneText.displayName(name ?: peer.displayName), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GamesAlkkagiStoneMark(color, 14.dp)
-                Text(detail, style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1)
-            }
+            Text(detail, style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1)
         }
         if (active && store != null) {
             ClockLeaf { if (deadlineMs != null) max(0.0, (deadlineMs - store.estimatedServerNowMs) / 1000) else store.remainingSeconds }

@@ -98,6 +98,21 @@ class GameAvatarCallSiteContractTest {
         }
     }
 
+    /**
+     * 〔판 14 · 얼굴 규칙 검토 끝 '알까기 돌 표시'〕 알까기 선수 줄의 흑 · 백은 오목 · 체스 판 카드와 같은 초상 배지다(아이폰과 같은 꼴) —
+     * 두 갈래(나 · 상대/관전) 모두 줄의 돌 색을 배지로 넘기고, 이름 아래 돌 그림은 없다.
+     */
+    @Test
+    fun alkkagiPlayerRowsWearTheStoneAsAPortraitBadge() {
+        val code = body("alkkagi/GamesAlkkagiMatch.kt", "PlayerRow")
+        val portraits = Regex("BoardPortrait\\(").findAll(code).count()
+        assertEquals(2, portraits, "나 · 상대 두 갈래 초상을 못 찾는다")
+        assertEquals(0, Regex("stoneIsBlack = null").findAll(code).count(), "알까기 선수 초상이 돌 배지를 안 단다")
+        assertEquals(2, Regex("stoneIsBlack = black").findAll(code).count(), "두 갈래가 같은 돌 색 값을 넘기지 않는다")
+        assertTrue("val black = color == AlkkagiGame.Player.black" in code, "배지 색이 줄의 돌 색이 아니다")
+        assertTrue("GamesAlkkagiStoneMark(" !in code, "이름 아래 돌 그림이 남았다(배지와 겹친다)")
+    }
+
     /** 순위 탭의 내 줄도 사진 먼저(공용 아바타) — 캐릭터 초상을 그리지 않는다. */
     @Test
     fun rankingsDrawNoCharacterPortraitInRows() {

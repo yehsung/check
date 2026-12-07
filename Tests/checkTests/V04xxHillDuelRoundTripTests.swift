@@ -468,7 +468,10 @@ struct V04xxHillDuelRoundTripTests {
         let seqBefore = try #require(m0.players[b]).seq
         #expect(before > 50, "B 는 20초 동안 서버에 \(before) m 를 적었다")
 
-        // B 의 앱이 죽는다(옛 스토어는 더 안 돈다) → 다시 켠 앱: 새 스토어가 로비의 active_match_id 로 판을 되찾는다. 손가락은 아직 안 올렸다.
+        // B 의 앱이 죽는다(옛 스토어는 더 안 돈다) → 1초 뒤 다시 켠 앱: 새 스토어가 로비의 active_match_id 로 판을 되찾는다. 손가락은 아직 안 올렸다.
+        // 다시 뜨는 1초를 흘린다 — 옛 앱의 마지막 보고가 바로 이 순간에 적혔을 수 있어, 같은 순간을 경계로 자르면 옛 보고(시간 하한에 잘리기 전
+        // 거리 · 앞 번호)가 '다시 켠 뒤' 보고에 섞인다(12-07 아이폰 검토: 출발 박자에 따라 옛 보고 seq 22 · 246 m 가 첫 장으로 잡혀 빨강).
+        clock.advance(1)
         let restartAt = clock.nowMs
         let (revived, _) = hdrStore(server: server, clock: clock, userID: b, label: "rb2")
         await revived.refreshDoor(force: true)

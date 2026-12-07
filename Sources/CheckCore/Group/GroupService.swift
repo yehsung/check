@@ -205,8 +205,12 @@ extension SupabaseWorkService {
 
     // MARK: - 대화방 — 공용(legacy = not_enabled)
 
-    package func sendGroupChat(accessToken: String, teamID: String, body: String, clientMessageID: String) async throws -> GroupChatSendResponse? {
-        try await optionalRPC("team_chat_send", body: TeamChatSendRequest(pTeamId: teamID, pBody: body, pClientMessageId: clientMessageID), accessToken: accessToken)
+    /// `mentions` — 부른 그룹원 id(`GroupChatMentionRules.mentionsToSend`). 비면 `p_mentions` 키를 싣지 않는다(옛 바이트 그대로).
+    package func sendGroupChat(accessToken: String, teamID: String, body: String, clientMessageID: String,
+                               mentions: [String] = []) async throws -> GroupChatSendResponse? {
+        try await optionalRPC("team_chat_send", body: TeamChatSendRequest(pTeamId: teamID, pBody: body, pClientMessageId: clientMessageID,
+                                                                          pMentions: mentions.isEmpty ? nil : mentions),
+                              accessToken: accessToken)
     }
 
     /// 사진 글(계약 §13-7 서명). 사진은 먼저 버킷 `team-chat-photos` 의 `GroupChatPhotoPath.objectPath` 에 올리고 그 경로를 싣는다.

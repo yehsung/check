@@ -104,6 +104,8 @@ package struct RPCStatus: ServerWord {
     package static let tooLong = Self(rawValue: "too_long")
     package static let notText = Self(rawValue: "not_text")
     package static let forbiddenWord = Self(rawValue: "forbidden_word")
+    /// 그룹 대화방 한 글에 부른 사람이 10명을 넘음(멘션 계약 §1 · `max_mentions: 10`).
+    package static let tooManyMentions = Self(rawValue: "too_many_mentions")
     // 그룹 들어가기·만들기·관리(§3-2)
     package static let requested = Self(rawValue: "requested")
     package static let alreadyMember = Self(rawValue: "already_member")

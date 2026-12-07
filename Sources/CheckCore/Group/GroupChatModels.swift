@@ -75,7 +75,16 @@ package struct GroupChatMessage: Decodable, Equatable, Sendable, Identifiable {
     package var createdEpochMs: Int64?
     /// 운영자가 가린 글. body·photo 를 null 로 주는지는 질문 Q33 — 클라는 hidden 이면 본문을 그리지 않는다.
     package var hidden: Bool?
+    /// 이 글에서 부른 자리(멘션 계약 §2 — `body` 기준 UTF-16 · 너그럽게 읽음). 옛 서버 · 칸 없음 = nil.
+    package var mentions: GroupChatMentionList?
+    /// 이 글이 나를 불렀다(금색 테두리). 너그럽게 읽음.
+    package var mentionsMe: GroupChatLenientFlag?
     package var id: Int64 { messageId }
+
+    /// 칠할 자리(가린 글은 없음 — 서버도 `[]` 를 준다).
+    package var mentionRanges: [GroupChatMention] { hidden == true ? [] : mentions?.items ?? [] }
+    /// 나를 부른 글인가(가린 글은 아니다).
+    package var callsMe: Bool { hidden != true && mentionsMe?.value == true }
 }
 
 /// 사진 칸 모양 미정(질문 Q33). 제안 `{path, width, height}` — 경로로 서명 주소를 받아 GET(SupabaseWorkServicePrivateStorage 길).
@@ -101,6 +110,8 @@ package struct GroupChatUnreadItem: Decodable, Equatable, Sendable {
     package var last: GroupChatLastMessage?
     /// 이 방 알림을 껐는가(G10 = `chat_muted ∨ notify_muted` — 폰에서 바꾼 끔도 `team_mine` 을 다시 읽지 않고 안다). 옛 서버는 nil.
     package var muted: Bool?
+    /// 안 읽은 글 가운데 나를 부른 글 수(멘션 계약 §3 — 방 알림을 꺼도 센다). 옛 서버 · 숫자 아님 = nil.
+    package var mentionsUnread: Int?
 }
 
 extension GroupChatUnreadItem {
@@ -109,6 +120,7 @@ extension GroupChatUnreadItem {
         case unread
         case last
         case muted
+        case mentionsUnread
     }
 
     /// `last` 에 `message_id` 가 없으면(빠짐 · null) **마지막 글이 없는 것**으로 읽는다 — 계약 §13-7 의 last 는 글 한 줄이고 글은 id 로 가른다
@@ -119,6 +131,7 @@ extension GroupChatUnreadItem {
         unread = try c.decodeIfPresent(Int.self, forKey: .unread)
         last = try c.decodeIfPresent(GroupChatLastMessage.self, forKey: .last).flatMap { $0.messageId == nil ? nil : $0 }
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted)
+        mentionsUnread = (try? c.decodeIfPresent(Int.self, forKey: .mentionsUnread)) ?? nil
     }
 }
 
@@ -135,6 +148,8 @@ package struct GroupChatLastMessage: Decodable, Equatable, Sendable {
     package var fromUserId: String?
     /// 내 글인가(G10 — 다른 기기에서 쓴 내 글도). 옛 서버는 nil → 앱이 이 맥이 보낸 글 id · 별명으로 가른다.
     package var mine: Bool?
+    /// 이 마지막 글이 나를 불렀는가(멘션 계약 §3). 너그럽게 읽음.
+    package var mentionsMe: GroupChatLenientFlag?
 }
 
 // MARK: - 요청 본문
@@ -144,6 +159,8 @@ package struct TeamChatSendRequest: Encodable, Sendable {
     package let pBody: String
     /// (보낸 사람, id) 유일 = 멱등 재전송 안전. 클라가 uuid 를 만들어 재시도에 같은 값.
     package let pClientMessageId: String
+    /// 부른 그룹원 id(멘션 계약 §1 — 서로 다른 10개까지). **고른 사람이 없으면 nil → 키째 빠진다**(옛 바이트 그대로).
+    package var pMentions: [String]? = nil
 }
 
 /// `team_chat_send_photo(p_team_id, p_photo_path, p_width, p_height, p_client_message_id, p_body default null)`(계약 §13-7 서명 고침).

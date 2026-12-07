@@ -235,7 +235,14 @@ package final class HillDuelStore {
     @ObservationIgnored var frameChannel: (any HillDuelFrameChannel)?
     @ObservationIgnored package internal(set) var frameTopicOpen: String?
     @ObservationIgnored package internal(set) var framesJoined = false
-    @ObservationIgnored var frameRetries = 0
+    /// 잇단 방송 실패 수(붙으면 0 으로 — '세 번까지'는 잇달아 끊긴 수다).
+    @ObservationIgnored package internal(set) var frameRetries = 0
+    /// 방송을 접은 토큰 — nil 이 아니면 이 판에서 같은 토큰으로 방송을 다시 열지 않는다(정책 거절 · 잇단 실패 세 번). 거절 뒤에도 보고
+    /// 응답마다 `applyState` 가 `openFramesIfNeeded` 를 불러 1초마다 소켓을 다시 붙였다 거절당하던 길을 막는다(12-07 안드로이드 검토 ·
+    /// 맥 · 아이폰도 같은 자리). 로그인 토큰이 바뀌거나 · 서버가 방송을 껐다 켜거나(frames null) · 새 판이면 풀린다.
+    @ObservationIgnored package internal(set) var framesGaveUpToken: String?
+    /// 끊긴 방송을 다시 여는 데 기다리는 시간(초). 시험이 줄인다.
+    @ObservationIgnored package var frameRetryDelaySeconds: TimeInterval = 1
     /// 방송 채널을 연(또는 마지막으로 밀어 넣은) 세션 토큰 — 판 중 토큰이 바뀌면 `pushFrameTokenIfChanged`.
     @ObservationIgnored package internal(set) var frameAccessToken: String?
     /// App Nap 붙들기 신호(맥 `HillDuelActivityHold` — 길건너 `onHoldingActivityChange` 꼴). 값이 바뀔 때만 부른다.
@@ -718,7 +725,10 @@ package final class HillDuelStore {
         } else {
             // 계약 §7 "`state.frames` 가 있을 때만 연다 · null 이 되면 닫는다"(되돌리기 1단계 — 서버 방송 스위치 끔). 열린 채널을
             // 그대로 두면 이미 붙은 채널로 프레임이 계속 오가 3초 박자가 남는다(서버는 보고만 본다).
-            if next.frameTopic == nil, frameTopicOpen != nil { closeFrames() }
+            // 접어 둔 방송(정책 거절 · 잇단 실패)도 서버가 한 번 끄면 풀린다 — 다시 켜졌을 때 열어 본다.
+            if next.frameTopic == nil {
+                if frameTopicOpen != nil { closeFrames() } else { clearFramesGiveUp() }
+            }
             openFramesIfNeeded()
             ensureLoop()
         }

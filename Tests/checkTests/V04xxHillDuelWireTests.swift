@@ -256,7 +256,7 @@ struct V04xxHillDuelGhostTests {
         var ghost = HillDuelGhost()
         let took = [
             ghost.receive(hdgFrame(5, tick: 100, x: 10_000), at: 0),
-            ghost.receive(hdgFrame(4, tick: 124, x: 10_200), at: 0.2),                    // 낮은 번호는 늦은 장
+            ghost.receive(hdgFrame(4, tick: 76, x: 9_800), at: 0.2),                      // 낮은 번호 · 뒤 걸음은 늦은 장
             ghost.receive(hdgFrame(6, tick: 90, x: 9_000), at: 0.2),                      // 거꾸로 걸음은 버린다
             ghost.receive(hdgFrame(7, tick: 124, x: 10_400, st: .respawning), at: 0.2),
             ghost.receive(hdgFrame(8, tick: 148, x: 10_400, st: .respawning), at: 0.4),
@@ -278,6 +278,34 @@ struct V04xxHillDuelGhostTests {
         smooth.receive(hdgFrame(2, tick: 124, x: 10_400), at: 0.25)
         smooth.advance(to: 0.25 + 18.0 / 120)
         #expect((smooth.pose()?.x ?? 0) > 100)
+    }
+
+    /// 없으면(12-07 안드로이드 1:1 검토 · 맥도 같은 자리): 상대 앱이 판 중에 죽었다 다시 켜지면 방송 번호(`u`)가 1 부터 다시 센다 — 번호만 보는
+    /// 유령은 새 번호가 앞 번호를 넘을 때까지(앞 프로세스가 산 만큼) 모든 장을 버려 '연결 확인 중'에 멈춘다. 걸음이 앞선 장은 번호가 작아도 받는다.
+    /// 순서 늦은 장(한 앱의 번호 · 걸음은 같이 는다)은 걸음이 뒤라 그대로 버린다.
+    @Test("다시 켠 상대: 번호가 1 부터여도 걸음이 앞선 장은 받는다 — 뒤 걸음 · 같은 걸음의 낮은 번호 · 앞 프로세스의 늦은 장은 버린다")
+    func takesARestartedSendersFramesOnceItsStepMovesAhead() {
+        var ghost = HillDuelGhost()
+        // `#expect` 안에서는 mutating 을 못 부른다 — 받기를 함수로 감싼다.
+        func take(_ frame: HillDuelFrame, _ at: TimeInterval) -> Bool { ghost.receive(frame, at: at) }
+        // 앞 프로세스: 60초(7,200걸음) · 번호 300 까지 보내고 죽었다.
+        #expect(take(hdgFrame(299, tick: 7_176, x: 50_000), 0.0))
+        #expect(take(hdgFrame(300, tick: 7_200, x: 50_200), 0.2))
+        // 다시 켠 앱이 엔진을 출발부터 따라잡는 동안의 장(걸음이 뒤)은 버린다.
+        #expect(!take(hdgFrame(1, tick: 2_400, x: 0), 3.0), "따라잡는 중인 뒤 걸음 장을 받았다")
+        #expect(ghost.isStale(at: 3.0))
+        // 걸음이 앞선 장은 번호가 작아도 받는다.
+        #expect(take(hdgFrame(2, tick: 7_560, x: 300), 3.2), "다시 켠 상대의 앞선 걸음 장을 버렸다")
+        #expect(take(hdgFrame(3, tick: 7_584, x: 320), 3.4))
+        #expect(!ghost.isStale(at: 3.5), "유령이 '연결 확인 중'에서 풀려야 한다")
+        #expect(ghost.latest?.seq == 3)
+        #expect(ghost.lastSeq == 3, "번호표는 다시 켠 앱의 번호로 이어 간다")
+        // 그 뒤로도 순서 늦은 장은 버린다 — 새 앱의 늦은 장(번호 · 걸음 둘 다 뒤) · 앞 프로세스의 늦은 장(번호는 커도 걸음이 뒤).
+        #expect(!take(hdgFrame(2, tick: 7_560, x: 300), 3.5))
+        #expect(!take(hdgFrame(301, tick: 7_224, x: 50_400), 3.6), "앞 프로세스의 늦게 온 장을 받았다")
+        // ★ 기준선: 같은 걸음에 번호만 작은 장은 여전히 버린다(받는 것은 걸음이 앞설 때뿐).
+        #expect(!take(hdgFrame(1, tick: 7_584, x: 320), 3.7))
+        #expect(take(hdgFrame(4, tick: 7_584, x: 320), 3.8), "끝난 엔진(걸음 멈춤)의 다음 번호 장은 받는다")
     }
 
     @Test("크게 어긋나면(72걸음 넘게) 그 자리로 건너뛰고, 조금 뒤면 1.5배로 따라잡는다")

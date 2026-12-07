@@ -8,7 +8,9 @@ import Foundation
 //    거리가 안 늘어도 보낸다) → 결승 · 연료 끝은 곧바로(연료 끝은 `p_out`) · 3분이 되면 마지막 거리를 곧바로. 결승 · 연료 끝이
 //    서버에 굳으면 더 보내지 않고 끝날 때까지 1초마다 state(계약 §6-5). 나가 있는 보고가 3초 넘게 답이 없으면 버리고 새로 낸다.
 //    다른 기기가 두는 판은 쓰기 0 — 창이 보이면 2초마다 state 만.
-//  · 방송: 200ms마다 한 장(표시 전용). 끊기면 1초 뒤 다시 · 세 번까지. 승패는 보고만.
+//  · 방송: 200ms마다 한 장(표시 전용). 끊기면 1초 뒤 다시 · 잇달아 세 번까지, 정책 거절이면 곧바로 접는다 — 접은 채널은 같은 토큰으로
+//    다시 열지 않는다(보고 응답마다 다시 붙던 길 · 12-07 검토). 붙으면 실패 수를 다시 센다. 승패는 보고만.
+//  · 보고 거리 = max(엔진 거리, 서버에 적힌 내 거리)(계약 §4.5 '줄지 않는다') — 판 중 앱을 다시 켜면 엔진이 출발선부터 다시 구른다.
 
 extension HillDuelStore {
     /// 방송이 끊기면 다시 여는 횟수.
@@ -185,7 +187,7 @@ extension HillDuelStore {
     private func reportStep(game: HillGame, match: HillDuelMatch, now: TimeInterval, startUptime: TimeInterval) {
         guard !reportInFlight else { return }
         let since = now - lastReportUptime
-        let dist = game.score
+        let dist = Self.reportDistance(game: game, match: match)
         let pollDue = now - lastFinalPollUptime >= 1
         switch game.endReason {
         case .goal?, .outOfCoffee?:
@@ -222,6 +224,14 @@ extension HillDuelStore {
                 pollStateFromLoop(at: now)
             }
         }
+    }
+
+    /// 보고할 거리 — 엔진 거리와 서버에 이미 적힌 내 거리 중 큰 쪽(계약 §4.5 '`p_dist_m` … 줄지 않는다').
+    /// 앱이 죽었다 다시 켜지면 엔진은 출발선부터 손 뗀 채 다시 굴러 서버 거리보다 짧다. 그 값을 그대로 보내면 서버 ⑧ 단조 가드(seq 는
+    /// 앞섰는데 거리가 줄었다 · 같은 기기)가 `stale` 로 돌려 **적지도 않고 last_seen 도 안 늘린다** — 보고를 1초마다 내도 15초 뒤 침묵 패가
+    /// 된다(12-07 안드로이드 1:1 검토 · 맥 · 아이폰도 같은 자리). 평소엔 서버 거리 ≤ 엔진 거리라(시간 하한이 깎을 뿐) 엔진 거리 그대로다.
+    package nonisolated static func reportDistance(game: HillGame, match: HillDuelMatch) -> Int {
+        max(game.score, match.myServerDist)
     }
 
     /// 판 루프의 state 조회 — 박자(`lastFinalPollUptime`)를 찍고, 앞 조회가 아직 나가 있으면(멎은 지 3초 전) 새로 내지 않는다
@@ -308,6 +318,11 @@ extension HillDuelStore {
     func openFramesIfNeeded() {
         guard let match, !match.isFinished, !match.otherDevice, let topic = match.frameTopic, frameTopicOpen != topic,
               let host, let session = host.session, let apiKey = host.service.anonKey else { return }
+        if let gaveUp = framesGaveUpToken {
+            // 접은 채널은 같은 토큰으로 다시 열지 않는다(다시 열어도 또 거절 — 보고 응답마다 붙었다 끊기던 길). 토큰이 바뀌었으면 한 번 더 열어 본다.
+            if gaveUp == session.accessToken { return }
+            clearFramesGiveUp()
+        }
         if frameChannel == nil { frameChannel = makeFrameChannel() }
         guard let channel = frameChannel else { return }
         frameTopicOpen = topic
@@ -321,8 +336,20 @@ extension HillDuelStore {
         frameChannel?.disconnect()
         frameTopicOpen = nil
         framesJoined = false
-        frameRetries = 0
         frameAccessToken = nil
+        clearFramesGiveUp()
+    }
+
+    /// 방송 포기를 푼다 — 잇단 실패 수도 0 으로(서버가 방송을 껐다 켬 · 새 판 · 새 토큰).
+    func clearFramesGiveUp() {
+        framesGaveUpToken = nil
+        frameRetries = 0
+    }
+
+    /// 이 판에서 방송을 접는다(같은 토큰으로는 다시 열지 않는다) — 보고는 1초 박자로 끝까지 간다.
+    private func giveUpFrames(token: String?) {
+        framesGaveUpToken = token ?? host?.session?.accessToken ?? ""
+        Self.logger.notice("frames given up retries=\(self.frameRetries)")
     }
 
     /// 판 중 세션 토큰이 바뀌었으면 열린 채널에 밀어 넣는다(안 보내면 옛 토큰이 만료될 때 채널이 닫혀 유령이 끊긴다 — 길건너 꼴).
@@ -351,23 +378,31 @@ extension HillDuelStore {
             switch transport {
             case .joined:
                 framesJoined = true
+                // '세 번까지'는 잇단 실패 — 붙으면 다시 센다(한 판 3분에 세 번 끊겼다고 남은 판 내내 유령을 잃지 않게).
+                frameRetries = 0
             case .joinRejected(.unauthorized):
-                // 정책이 토픽을 거절했다(서버 스위치 꺼짐 · 판 밖) — 다시 열어도 안 낫는다(보고 1초 간격으로 끝까지 간다).
+                // 정책이 토픽을 거절했다(서버 스위치 꺼짐 · 판 밖) — 같은 토큰으로 다시 열어도 안 낫는다(보고 1초 간격으로 끝까지 간다).
+                let token = frameAccessToken
                 frameChannel?.disconnect()
                 frameTopicOpen = nil
                 framesJoined = false
                 frameRetries = Self.frameRetryLimit
+                giveUpFrames(token: token)
             case .closed, .joinRejected, .heartbeatTimedOut:
                 let topic = frameTopicOpen
                 frameChannel?.disconnect()
                 frameTopicOpen = nil
                 framesJoined = false
-                guard frameRetries < Self.frameRetryLimit, let topic, match?.frameTopic == topic, match?.isFinished == false
-                else { return }
+                guard let topic, match?.frameTopic == topic, match?.isFinished == false else { return }
+                guard frameRetries < Self.frameRetryLimit else {
+                    giveUpFrames(token: frameAccessToken)
+                    return
+                }
                 frameRetries += 1
                 let generation = resetGeneration
+                let delay = frameRetryDelaySeconds
                 Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(1))
+                    try? await Task.sleep(for: .seconds(delay))
                     guard let self, self.resetGeneration == generation else { return }
                     self.openFramesIfNeeded()
                 }

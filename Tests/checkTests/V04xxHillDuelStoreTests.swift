@@ -69,8 +69,12 @@ private final class HDSBook: @unchecked Sendable {
 private final class HDSSpyChannel: HillDuelFrameChannel {
     var onEvent: ((HillDuelFrameChannelEvent) -> Void)?
     private(set) var connects: [String] = []
+    private(set) var connectTokens: [String] = []
     private(set) var disconnects = 0
-    func connect(url: URL, apiKey: String, accessToken: String, topic: String) { connects.append(topic) }
+    func connect(url: URL, apiKey: String, accessToken: String, topic: String) {
+        connects.append(topic)
+        connectTokens.append(accessToken)
+    }
     func send(event: String, payload: [String: Any]) {}
     func pushAccessToken(_ token: String) {}
     func disconnect() { disconnects += 1 }
@@ -676,6 +680,66 @@ struct V04xxHillDuelStoreTests {
         #expect(!store.broadcastHealthy(at: clock.up), "방송이 닫혔으니 보고는 1초 박자로 돌아간다")
         store.applyState(try state(seq: 6, frames: true))
         #expect(spy.connects.count == 2, "방송이 다시 켜지면 다시 연다")
+    }
+
+    /// 없으면(12-07 안드로이드 1:1 검토 · 맥도 같은 자리): 정책이 방송 토픽을 거절해도 보고 응답마다 `applyState` 가 채널을 다시 열어
+    /// 1초마다 소켓을 새로 붙였다 거절당한다(방송이 없으니 보고가 1초 박자 — 3분 판 내내 180번). 같은 판 · 같은 토큰이면 다시 열지 않고,
+    /// 로그인 토큰이 바뀌거나 서버가 방송을 껐다 켜면 한 번 더 열어 본다. 끊김은 잇달아 세 번까지만 다시 열고, 붙으면 다시 센다.
+    @Test("방송 거절 · 잇단 실패 셋이면 접는다 — 보고 응답이 다시 열지 않는다 · 새 토큰 · 방송 껐다 켬이면 다시 연다 · 붙으면 실패 수를 다시 센다")
+    func rejectedBroadcastStaysClosedUntilTheTokenOrTheSwitchChanges() async throws {
+        let clock = HDSClock()
+        let spy = HDSSpyChannel()
+        let (store, _, host) = hdsMake("frames-giveup", clock: clock) { _, _, _ in nil }
+        store.makeFrameChannel = { spy }
+        let start = clock.wallMs - 5_000
+        func state(_ seq: Int, frames: Bool = true) throws -> HillDuelStatePayload {
+            try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: seq, frames: frames))
+        }
+        let unauthorized = HillDuelFrameChannelEvent.transport(.joinRejected(.unauthorized))
+        store.applyState(try state(3))
+        #expect(spy.connects.count == 1)
+        store.receiveFrameEvent(unauthorized)
+        #expect(store.frameTopicOpen == nil)
+        for seq in 4...8 { store.applyState(try state(seq)) }   // 보고 응답 다섯 번(1초 박자)
+        #expect(spy.connects.count == 1, "거절당한 방송을 보고 응답마다 다시 열었다 — \(spy.connects.count)번")
+        #expect(!store.broadcastHealthy(at: clock.up), "방송이 없으니 보고는 1초 박자")
+        // 토큰이 바뀌면 한 번 더 열어 본다(거절이 옛 토큰 탓일 수 있다).
+        host.session = SupabaseSession(accessToken: "access-token-2", refreshToken: nil, userID: hdwMe)
+        store.applyState(try state(9))
+        #expect(spy.connectTokens == ["access-token", "access-token-2"], "새 토큰으로 다시 열어야 한다 — \(spy.connectTokens)")
+        store.receiveFrameEvent(unauthorized)
+        store.applyState(try state(10))
+        store.applyState(try state(11))
+        #expect(spy.connects.count == 2, "같은 토큰으로 또 열었다")
+        // 서버가 방송을 껐다가(frames null) 다시 켜면 연다(계약 §7).
+        store.applyState(try state(12, frames: false))
+        #expect(spy.connects.count == 2)
+        store.applyState(try state(13))
+        #expect(spy.connects.count == 3, "서버가 방송을 다시 켰는데 열지 않았다")
+
+        // ★ 기준선: 끊김(closed)은 잠깐 뒤 다시 연다 — 붙으면 실패 수를 다시 세어, 잇달아 세 번 실패해야 접는다.
+        let flakySpy = HDSSpyChannel()
+        let (flaky, _, _) = hdsMake("frames-flaky", clock: clock) { _, _, _ in nil }
+        flaky.makeFrameChannel = { flakySpy }
+        flaky.frameRetryDelaySeconds = 0.01
+        flaky.applyState(try state(3))
+        for round in 1...4 {
+            flaky.receiveFrameEvent(.transport(.joined))
+            flaky.receiveFrameEvent(.transport(.closed(code: nil)))
+            await hdsWait("다시 열기 \(round)") { flakySpy.connects.count == round + 1 }
+        }
+        #expect(flakySpy.connects.count == 5, "붙었다 끊기기 네 번 — 매번 다시 열어야 한다(붙으면 다시 센다)")
+        flaky.receiveFrameEvent(.transport(.joined))
+        for round in 1...3 {
+            flaky.receiveFrameEvent(.transport(.closed(code: nil)))
+            await hdsWait("잇단 끊김 다시 열기 \(round)") { flakySpy.connects.count == 5 + round }
+        }
+        flaky.receiveFrameEvent(.transport(.closed(code: nil)))
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(flakySpy.connects.count == 8, "붙지 못한 채 잇단 끊김은 세 번까지만 다시 연다 — \(flakySpy.connects.count)번")
+        #expect(flaky.framesGaveUpToken != nil)
+        flaky.applyState(try state(4))
+        #expect(flakySpy.connects.count == 8, "접은 방송을 보고 응답이 다시 열었다")
     }
 
     /// 없으면: 같은 계정의 다른 기기가 두는 판을 보는 창은 보고 응답이 없어, 초인종이 끊기면 판이 끝나도 '다른 기기에서 하고 있어요' 에 멈춘다.

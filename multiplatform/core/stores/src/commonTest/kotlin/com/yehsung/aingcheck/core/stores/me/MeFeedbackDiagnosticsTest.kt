@@ -51,9 +51,12 @@ class MeFeedbackDiagnosticsTest {
         assertEquals(body + attachTwo, two)
         assertTrue(two.length <= FeedbackComposer.maxBodyLength)
 
-        // 한 줄도 못 들어가면 글만 — 사람 글은 자르지 않는다.
+        // 한 줄도 못 들어가면 글만 — 사람 글은 자르지 않는다(자리가 꽉 찬 글 · 넘친 글도 한 글자도 안 바뀐다).
         val long = "가".repeat(FeedbackComposer.maxBodyLength - 5)
         assertEquals(long, MeFeedbackDiagnostics.compose(long, lines))
+        val brim = "가".repeat(FeedbackComposer.maxBodyLength)
+        assertEquals(brim, MeFeedbackDiagnostics.compose(brim, lines))
+        assertEquals(brim, MeFeedbackDiagnostics.compose(brim, emptyList()))
 
         // 피부색 이모지(코드포인트 둘 · 자소 하나)는 서버 기준(코드포인트)으로 잰다 — 진단 때문에 서버가 통째로 거절하지 않게.
         assertEquals(1, MeFeedbackDiagnostics.measured("👍"), "코드포인트 하나(UTF-16 둘)는 하나")

@@ -805,9 +805,16 @@ struct V04xxHillDuelRenderTests {
         hrSave(freeImage, "18-invite-banner-free")
         let height = Double(freeImage.pixelsHigh) / 2 - 16
         #expect(height <= Double(CheckMenuView.hillDuelInviteBannerHeight) + 1, "판돈 없는 배너가 \(height)pt — 높이 예산을 넘는다")
-        let diff = hrDiff(try HRImage(paidImage), try HRImage(freeImage))
+        let a = try HRImage(paidImage), b = try HRImage(freeImage)
+        let diff = hrDiff(a, b)
         let top = diff.map(\.y).min() ?? 0, bottom = diff.map(\.y).max() ?? 0
         #expect(diff.count > 40 && bottom - top < 16, "★ 기준선: 판돈만 바꾼 배너가 둘째 줄 한 줄에서만 갈려야 한다(\(diff.count) · y \(top)~\(bottom))")
+        // 그 줄의 글자 잉크(밝은 회색 글자 — 파란 아이콘은 빠진다): '판돈 없이'는 '판돈 5루비 · 이기면 +5'의 절반 아래다
+        // (배너가 옛 '5루비'류 짧은 판돈 글을 그리면 판돈 줄이 '판돈 없이'보다 짧거나 비슷해 이 단언이 빨갛다).
+        let band = CGRect(x: 0, y: top - 2, width: a.all.width, height: bottom - top + 4)
+        let light = { (c: (r: Int, g: Int, b: Int)) in min(c.r, c.g, c.b) > 110 }
+        let inkPaid = a.count(in: band, light), inkFree = b.count(in: band, light)
+        #expect(inkFree > 20 && Double(inkFree) < Double(inkPaid) * 0.6, "배너 둘째 줄이 판돈 한 줄이 아니다 — 잉크 \(inkFree) / \(inkPaid)")
     }
 
     /// 보낸 신청 줄(12-07 결정 H7 — 아이폰 꼴): 제목 '받는사람님의 대답을 기다려요' 아래에 '판돈 5루비 · 이기면 +5 · 51초 남음'
@@ -838,6 +845,14 @@ struct V04xxHillDuelRenderTests {
         #expect(titleDiff.count > 60 && stakeDiff.count > 60, "★ 기준선: 이름 · 판돈만 바꿨는데 줄이 안 갈렸다(\(titleDiff.count) · \(stakeDiff.count))")
         let titleBottom = titleDiff.map(\.y).max() ?? 0, stakeTop = stakeDiff.map(\.y).min() ?? 0
         #expect(stakeTop > titleBottom, "판돈 줄이 제목 줄 아래에 따로 서지 않는다(제목 바닥 \(titleBottom) · 판돈 줄 꼭대기 \(stakeTop))")
+        // 둘째 줄의 글자 잉크: '판돈 없이 · 51초 남음'은 '판돈 5루비 · 이기면 +5 · 51초 남음'의 40~85%(줄이 옛 '5루비'류 판돈 글이면 빨갛다).
+        let stakeBottom = stakeDiff.map(\.y).max() ?? 0
+        let band = CGRect(x: 48, y: stakeTop - 2, width: 172, height: stakeBottom - stakeTop + 4)
+        let light = { (c: (r: Int, g: Int, b: Int)) in min(c.r, c.g, c.b) > 100 }
+        let freeImage = try HRImage(try line(free))
+        let inkPaid = a.count(in: band, light), inkFree = freeImage.count(in: band, light)
+        #expect(Double(inkFree) > Double(inkPaid) * 0.4 && Double(inkFree) < Double(inkPaid) * 0.85,
+                "보낸 신청 둘째 줄이 판돈 한 줄 + 남은 초가 아니다 — 잉크 \(inkFree) / \(inkPaid)")
         // 로비 그림(보낸 신청 카드가 선 로비) — 사람 눈 확인용.
         store.doorOpen = true
         store.lobby = try hdwDecode(HillDuelLobbyResponse.self, hdwLobbyJSON(

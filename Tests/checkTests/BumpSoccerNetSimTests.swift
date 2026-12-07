@@ -56,11 +56,11 @@ struct BumpSoccerNetSimTests {
             if length >= 5 {
                 // 따라잡기 폭주 없음: 돌아온 뒤에도 프레임당 4걸음 상한 · W 안 되감기.
                 #expect(other.maxRollbackDepth <= 20 && r.d1.session.stats.maxRollbackDepth <= 20)
-                // 자리 비움 어림: 얼은 쪽은 자기 얼음을, 멀쩡한 쪽은 상대 침묵을 센다(판정은 서버 — 어림이 얼음 길이 근처인지만).
+                // 자리 비움 어림(L3 서버 식 — 4초 넘는 틈만 (틈 − 3초)): 얼은 쪽은 자기 얼음을, 멀쩡한 쪽은 상대 침묵을 센다.
                 let me = r.d1.session.awaySeconds(seat: 1, now: 0)
                 let peer = r.d0.session.awaySeconds(seat: 1, now: 0)
-                #expect(abs(me - length) < 1.0, "얼은 기기의 내 자리 비움 어림 \(me)초 · 얼음 \(length)초")
-                #expect(abs(peer - length) < 1.0, "상대 기기의 자리 비움 어림 \(peer)초 · 얼음 \(length)초")
+                #expect(abs(me - (length - 3)) < 1.0, "얼은 기기의 내 자리 비움 어림 \(me)초 · 얼음 \(length)초 → 약 \(length - 3)초")
+                #expect(abs(peer - (length - 3)) < 1.0, "상대 기기의 자리 비움 어림 \(peer)초 · 얼음 \(length)초 → 약 \(length - 3)초")
                 // 얼은 쪽이 상대를 자리 비움으로 세면 안 된다(내가 얼었던 틈은 내 몫).
                 let wrongBlame = r.d1.session.awaySeconds(seat: 0, now: 0)
                 #expect(wrongBlame < 0.5, "얼은 기기가 멀쩡한 상대를 \(wrongBlame)초 자리 비움으로 셌다")

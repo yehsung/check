@@ -50,28 +50,32 @@ struct BumpSoccerEngineTests {
 
     // MARK: 원형 비트 대조
 
-    /// 모의 netsim 기록(`soccer/v2/net/results/inputs_*.txt`): (파일, 끝 걸음, 끝 지문, 골 연출 밖 모든 걸음 지문 접기 — 파이썬 값).
-    static let netsimRecordings: [(file: String, end: Int64, fp: UInt64, masked: UInt64)] = [
-        ("netsim-L100_l10_s2.txt", 3_064, 0xdbb9_cdd5_b336_d79a, 0xab29_1da3_68fc_a688),
-        ("netsim-L30_s4.txt", 2_328, 0x87d7_85fb_fb29_e568, 0xf28e_7c85_1652_0676),
-        ("netsim-L60_l5_s1.txt", 2_978, 0x5121_88b5_95e0_6a4d, 0x8c9a_e44b_099f_f468),
-        ("netsim-T60_s3.txt", 2_624, 0x25fb_be0a_1707_8cda, 0xa61e_a433_17c1_dca5),
+    /// 모의 netsim 기록(`soccer/v2/net/results/inputs_*.txt`): (파일, 머리의 원형 끝 걸음 · 끝 지문 — 기록이 안 바뀌었나만 봄,
+    /// 판 1 엔진(12-07 E1 · E2 · E4 · 바 기울기)으로 같은 입력(다 쓰면 빈 입력)을 끝까지 돌린 끝 걸음 · 끝 지문 · 골 연출 밖 모든 걸음
+    /// 지문 접기 — 파이썬 참조 `scratch-core-fix-*/py/netsim03.py` 값).
+    static let netsimRecordings: [(file: String, protoEnd: Int64, protoFp: UInt64, end: Int64, fp: UInt64, masked: UInt64)] = [
+        ("netsim-L100_l10_s2.txt", 3_064, 0xdbb9_cdd5_b336_d79a, 8_034, 0xd2d6_8408_6841_e93a, 0xe064_316f_d66d_c3cc),
+        ("netsim-L30_s4.txt", 2_328, 0x87d7_85fb_fb29_e568, 1_820, 0xcdb2_e877_ce02_13af, 0x9f89_b9fb_ec04_646c),
+        ("netsim-L60_l5_s1.txt", 2_978, 0x5121_88b5_95e0_6a4d, 2_955, 0xcebb_a36f_2d00_0b09, 0x3831_f1fa_9581_43d4),
+        ("netsim-T60_s3.txt", 2_624, 0x25fb_be0a_1707_8cda, 7_478, 0x41fa_7404_bf0e_24c5, 0x8420_4c16_640e_78b4),
     ]
 
-    @Test("원형 비트 대조 ① — 모의 netsim 기록 입력 4판: 끝 지문 · 골 연출 밖 모든 걸음 지문이 원형과 같다")
+    @Test("원형 시간 비트 대조 ① — 모의 netsim 기록 입력 4판: 끝 지문 · 골 연출 밖 모든 걸음 지문이 판 1 파이썬 참조(원형 + 12-07 규칙)와 같다")
     func prototypeParityOnNetsimRecordings() throws {
         let dir = CheckCoreSourceLayout.repoRoot.appendingPathComponent("Tests/checkTests/Fixtures/bump-soccer", isDirectory: true)
         for rec in Self.netsimRecordings {
             let text = try String(contentsOf: dir.appendingPathComponent(rec.file), encoding: .utf8)
             let lines = text.split(separator: "\n")
             let head = lines[0].split(separator: " ")
-            #expect(Int64(head[0]) == rec.end && UInt64(head[1], radix: 16) == rec.fp, "\(rec.file) 머리가 기준값과 다르다")
+            #expect(Int64(head[0]) == rec.protoEnd && UInt64(head[1], radix: 16) == rec.protoFp, "\(rec.file) 머리가 기록 때 값과 다르다")
             let nums = lines[1].split(separator: " ").map { Int($0)! }
             var g = BumpSoccerGame(rules: .prototypeParity)
             var masked = BumpSoccerFNV()
             var k = 0
-            while !g.isOver && 2 * k + 1 < nums.count {
-                g.tick(inputL: BumpSoccerInput(bits: nums[2 * k]), inputR: BumpSoccerInput(bits: nums[2 * k + 1]))
+            while !g.isOver && k < 40_000 {
+                // 판 1 은 원형과 판이 달라 기록보다 길 수 있다 — 기록을 다 쓰면 빈 입력.
+                let has = 2 * k + 1 < nums.count
+                g.tick(inputL: BumpSoccerInput(bits: has ? nums[2 * k] : 0), inputR: BumpSoccerInput(bits: has ? nums[2 * k + 1] : 0))
                 k += 1
                 if g.phase != .goalFreeze { masked.add(g.fingerprint()) }
             }
@@ -81,14 +85,15 @@ struct BumpSoccerEngineTests {
         }
     }
 
-    @Test("원형 비트 대조 ② — 컴퓨터끼리 거울 200판 × 단계 3 · 7: 승패 · 걸음 합 · 끝 지문(난수 · AI · hist 포함) 접기가 원형과 같다")
+    @Test("원형 시간 비트 대조 ② — 컴퓨터끼리 거울 200판 × 단계 3 · 7: 승패 · 걸음 합 · 끝 지문(난수 · AI · hist 포함) 접기가 판 1 파이썬 참조와 같다")
     func prototypeParityOnMirrorSeeds() {
-        // 원형 `scratch.u6CC/sym.py` 씨앗(77 + s·104729). 부록 A-3 의 94/104/2 · 100/100/0 이 그대로 나와야 한다.
+        // 원형 `scratch.u6CC/sym.py` 씨앗(77 + s·104729). 원형(부록 A-3)은 94/104/2 · 100/100/0 — 판 1(12-07 E1 · E2 · E4 · 바 기울기)
+        // 값은 `scratch-core-fix-*/py/seeds03.py`(대조기 bias 와 승패 · 걸음 합이 같음).
         let expected: [(rules: BumpSoccerRules, rung: Int, w: [Int], ticks: Int64, fold: UInt64)] = [
-            (.prototypeParity, 3, [94, 104, 2], 695_326, 0xd198_fccb_0035_0ac2),
-            (.prototypeParity, 7, [100, 100, 0], 551_312, 0xa563_fc4f_ccc4_539d),
-            (.practice, 3, [89, 110, 1], 723_058, 0xddf0_41ab_2fce_e84e),
-            (.practice, 7, [101, 99, 0], 605_573, 0x0d40_533a_d544_7d5d),
+            (.prototypeParity, 3, [91, 106, 3], 861_079, 0xd2e6_663a_477e_3b2a),
+            (.prototypeParity, 7, [100, 100, 0], 969_796, 0xf1bc_5795_ef53_92ca),
+            (.practice, 3, [97, 103, 0], 873_350, 0xc7dc_3520_e61a_e791),
+            (.practice, 7, [85, 115, 0], 1_067_886, 0xd1ab_0e9b_586c_6b19),
         ]
         for e in expected {
             var w = [0, 0, 0]
@@ -106,40 +111,40 @@ struct BumpSoccerEngineTests {
         }
     }
 
-    /// 판 0.2 참조(파이썬 ref02)가 낸 대본 29개의 끝: (걸음, 승자, 골 L, 골 R, 끝 지문, 사슬).
+    /// 판 1 참조(파이썬 `scratch-core-fix-*/py/ref03.py` — 12-07 E1 · E2 · E3 · E4 · 바 기울기)가 낸 대본 29개의 끝: (걸음, 승자, 골 L, 골 R, 끝 지문, 사슬).
     static let pythonScriptFinals: [String: (end: Int64, winner: Int64, gl: Int64, gr: Int64, fp: UInt64, chain: UInt64)] = [
         "duel-idle": (10_998, 3, 0, 0, 0x1021_5682_6f8f_81eb, 0x1212_6313_d826_01c3),
-        "duel-brawl-left": (2_665, 1, 5, 2, 0x5062_d76e_651e_d48a, 0xe932_c5e1_6789_beee),
-        "duel-brawl-right": (2_154, 2, 2, 5, 0x1194_e3c2_65d6_e499, 0x8d63_37b9_6fd4_c655),
-        "duel-drift-time": (8_233, 1, 4, 3, 0x55f3_a4c1_c657_59e1, 0x58c2_6b5b_3aea_117d),
+        "duel-brawl-left": (7_143, 1, 5, 4, 0xed4f_ef30_9eaa_3929, 0x5384_e10e_85ec_16d5),
+        "duel-brawl-right": (4_283, 1, 5, 4, 0xd663_3ae9_003d_a534, 0x172d_4a4b_b77f_c375),
+        "duel-drift-time": (5_179, 1, 5, 3, 0x8f26_38f7_278e_1e05, 0xcc47_531d_37db_ba57),
         "duel-golden-goal": (7_502, 1, 1, 0, 0xe975_e4d0_a1ba_921e, 0x61da_985a_7a5b_660e),
-        "duel-four-all": (10_335, 2, 4, 5, 0x6455_3619_e8ad_c2b8, 0xe104_6dbe_317a_28b4),
-        "duel-jumpy": (2_935, 2, 3, 5, 0xd2f2_d6b3_aada_d97e, 0x8b60_1292_71b2_7e84),
-        "duel-own-goal": (7_399, 1, 1, 0, 0x4199_6165_df36_7abb, 0x8b41_378e_684c_198b),
-        "practice-idle-easy": (7_950, 2, 1, 2, 0x9a92_b2d2_758d_90fd, 0x340f_f32d_0d2e_4f2c),
-        "practice-idle-normal": (7_527, 2, 3, 5, 0x0038_06c2_7c2d_c8a0, 0xd938_c1be_9fc8_76ce),
-        "practice-idle-hard": (2_560, 2, 3, 5, 0xb11f_c53f_cbb2_5cde, 0xc086_0235_cf78_6b33),
-        "practice-rushR-easy": (7_489, 2, 0, 1, 0x123d_23bb_9d1e_8b2b, 0xc1c4_e115_fe08_3039),
-        "practice-rushR-normal": (7_628, 2, 0, 2, 0x41d7_9cc0_fe42_035b, 0xa06b_733a_e7b8_3719),
-        "practice-rushR-hard": (2_232, 2, 0, 5, 0x3342_a1a2_290e_cfad, 0x0207_ba08_2291_1cda),
-        "practice-brawl-easy": (3_977, 1, 5, 4, 0x5933_a2bc_7074_d5a6, 0x5d1d_cea5_87c6_5b8a),
-        "practice-brawl-normal": (2_673, 2, 3, 5, 0xab51_0ecf_95f3_7031, 0x0304_72cc_6f7c_3485),
-        "practice-brawl-hard": (2_130, 2, 1, 5, 0xc6bc_abd3_5313_efa3, 0xf4b9_0b91_6fed_cc59),
-        "practice-drift-easy": (3_632, 2, 0, 5, 0xd914_85c8_5bc9_766a, 0x1c7f_9b0f_2130_62c4),
-        "practice-drift-normal": (3_634, 2, 3, 5, 0x2f9d_6df1_14be_441a, 0x030c_f9ce_1fa6_2de2),
-        "practice-drift-hard": (2_152, 2, 0, 5, 0xaa13_2bd8_0490_07c8, 0x4233_3423_fde3_59a0),
-        "cpu-1-1-s0": (7_767, 1, 2, 1, 0x44b3_938e_97e1_df00, 0x5756_1c65_5e23_b0a6),
-        "cpu-1-1-s1": (9_320, 2, 0, 1, 0xcc2c_a36d_129d_5069, 0xfeac_2f74_0f4f_f52e),
-        "cpu-1-1-s2": (7_767, 1, 2, 1, 0x1ad3_0a06_ec1b_da8e, 0xd15c_f7ef_bfea_dab2),
-        "cpu-4-7-s0": (3_052, 1, 5, 4, 0x8a72_53d9_3d5a_9efa, 0xfe24_ed96_9bd4_61b2),
-        "cpu-4-7-s1": (1_394, 2, 0, 5, 0xa998_fe48_8898_ec40, 0xe372_3743_1d45_7dc6),
-        "cpu-4-7-s2": (3_468, 2, 2, 5, 0xcd74_55ef_650e_61e1, 0xe1c2_6433_d3c2_ec3b),
-        "cpu-10-10-s0": (3_014, 2, 4, 5, 0x06bc_f2e7_fbaf_2e6b, 0x63cd_02a0_0d04_f227),
-        "cpu-10-10-s1": (3_519, 2, 3, 5, 0x866b_edcf_9671_26c0, 0xf31a_d59f_9360_dd93),
-        "cpu-10-10-s2": (3_537, 2, 4, 5, 0xb240_c44b_b158_dc0f, 0x3cd3_b474_63f5_b337),
+        "duel-four-all": (3_826, 2, 2, 5, 0xb847_e29e_a212_2715, 0xb22c_ce29_9781_ab12),
+        "duel-jumpy": (4_220, 1, 5, 2, 0xa4a6_43b7_38f3_be5c, 0x1dcb_e450_c55f_5283),
+        "duel-own-goal": (7_399, 1, 1, 0, 0xb493_2508_4128_70df, 0xd7d5_9692_6204_037e),
+        "practice-idle-easy": (7_628, 2, 0, 2, 0x5dde_63c1_b9e0_8b0d, 0x0f07_798a_a0fa_2272),
+        "practice-idle-normal": (7_908, 2, 3, 5, 0x72b7_61ca_ba88_fc5f, 0xf1e0_ac27_049b_c922),
+        "practice-idle-hard": (1_430, 2, 0, 5, 0x67e0_a774_71d7_dafe, 0xdaa9_8e07_97a4_4207),
+        "practice-rushR-easy": (7_489, 2, 0, 1, 0xd566_1f48_21c2_0998, 0x039e_cd1d_14af_dc11),
+        "practice-rushR-normal": (7_906, 2, 0, 4, 0x8c53_4629_9216_1198, 0x0908_776b_a669_150f),
+        "practice-rushR-hard": (7_489, 2, 0, 1, 0x4fba_687e_1c32_6a52, 0xd44c_dd52_a63e_93fe),
+        "practice-brawl-easy": (4_343, 1, 5, 3, 0x6406_9f0e_6758_4adb, 0x20ee_6ba4_e03f_1aff),
+        "practice-brawl-normal": (3_873, 2, 2, 5, 0x7237_e5e3_242b_6a84, 0x899d_e58e_864c_7fcf),
+        "practice-brawl-hard": (4_129, 2, 2, 5, 0x273e_3748_73e6_ed32, 0x2ab3_6b95_ac04_8973),
+        "practice-drift-easy": (5_795, 2, 3, 5, 0x63cc_dd13_043a_3708, 0xaa36_cf37_7d0a_5460),
+        "practice-drift-normal": (3_640, 2, 0, 5, 0xb428_5087_84d0_7db3, 0x45ab_91ed_cb71_c958),
+        "practice-drift-hard": (1_865, 2, 1, 5, 0xe23a_fe44_ac9e_dd4a, 0xbb77_c260_77c4_6639),
+        "cpu-1-1-s0": (3_288, 1, 5, 1, 0x477c_431a_e794_0591, 0x5567_15ea_61f1_edde),
+        "cpu-1-1-s1": (9_506, 1, 1, 0, 0x32c6_b6b0_b8d6_b2bf, 0xc7d1_e971_b8c9_cd29),
+        "cpu-1-1-s2": (7_767, 1, 2, 1, 0x5b54_a7f0_8dee_b78a, 0x4634_8b7d_35a0_738d),
+        "cpu-4-7-s0": (6_894, 2, 3, 5, 0x1368_ed17_d970_2146, 0x3970_4e3c_032c_b75f),
+        "cpu-4-7-s1": (2_423, 2, 0, 5, 0x76e1_48a9_3166_5478, 0x785b_b666_2c49_836d),
+        "cpu-4-7-s2": (5_645, 1, 5, 3, 0x1a9f_dce1_2f87_c260, 0x3a9c_425d_9899_1241),
+        "cpu-10-10-s0": (8_045, 1, 3, 2, 0xd98d_2784_502e_aad2, 0x09d5_cbec_0271_8b73),
+        "cpu-10-10-s1": (8_964, 2, 4, 5, 0x0160_017a_a259_b282, 0xde50_bacf_30e9_3c03),
+        "cpu-10-10-s2": (9_418, 1, 3, 2, 0x0bac_8165_127a_6b16, 0x8428_fb55_69fd_0281),
     ]
 
-    @Test("판 0.2 비트 대조 — 대본 29개(1:1 8 · 연습 12 · 컴퓨터끼리 9)의 끝 걸음 · 승자 · 골 · 끝 지문 · 1초 사슬이 파이썬 참조와 같다")
+    @Test("판 1(12-07) 비트 대조 — 대본 29개(1:1 8 · 연습 12 · 컴퓨터끼리 9)의 끝 걸음 · 승자 · 골 · 끝 지문 · 1초 사슬이 파이썬 참조 ref03 과 같다")
     func v02ScriptsMatchThePythonReference() {
         #expect(BumpSoccerScript.allCases.count == Self.pythonScriptFinals.count)
         for c in BumpSoccerScript.allCases {
@@ -311,16 +316,63 @@ struct BumpSoccerEngineTests {
         #expect(!ev.contains(.goalL) && g.goalsL == 0)
     }
 
-    @Test("골 경계 — 크로스바 위로 넘어간 공도 원형대로 골로 센다(판단 대기: 바꾸면 엔진 판 번호 + 골든 다시)")
-    func ballOverTheCrossbarCountsLikeThePrototype() {
-        // 크로스바 윗면(76pt)보다 높이(100pt) 골라인을 넘는 공. 원형 `proto_engine.py` 의 골 판정은 x 만 본다.
-        var g = Self.ballOnly(x: K.goalDepth + K.ballR + 600, y: 100 * 256, vx: -1_000, vy: 0)
-        var scored = false
-        for _ in 0..<30 where !scored {
-            scored = g.tick(inputL: .none, inputR: .none).contains(.goalR)
+    @Test("골 경계(E1) — 크로스바 위로 골라인을 넘은 공은 골이 아니다 · 같은 공이 바 아래로 넘으면 골(기준선)")
+    func ballOverTheCrossbarIsNotAGoal() {
+        // 크로스바 윗면(76pt)보다 높이(100pt) 골라인을 넘는 공과, 같은 x · 속도로 바 아래(30pt)를 지나는 공.
+        var over = Self.ballOnly(x: K.goalDepth + K.ballR + 600, y: 100 * 256, vx: -1_000, vy: 0)
+        var low = Self.ballOnly(x: K.goalDepth + K.ballR + 600, y: 30 * 256, vx: -1_000, vy: 0)
+        var overScored = false
+        var lowScored = false
+        var crossedHigh = false
+        for _ in 0..<30 {
+            overScored = over.tick(inputL: .none, inputR: .none).contains(.goalR) || overScored
+            if over.ball.x + K.ballR <= K.goalDepth && over.ball.y - K.ballR > K.barMid + K.barR { crossedHigh = true }
+            lowScored = low.tick(inputL: .none, inputR: .none).contains(.goalR) || lowScored
         }
-        #expect(scored && g.goalsR == 1, "크로스바 위 공이 골이 아니게 바뀌었다 — 규칙을 바꿨다면 엔진 판 번호를 올려라")
-        #expect(g.ball.y - K.ballR > K.barMid + K.barR, "골 걸음의 공이 크로스바 위에 있어야 이 시험이 그 갈래를 잰다")
+        #expect(crossedHigh, "공이 크로스바 위로 골라인 안까지 넘어가야 이 시험이 그 갈래를 잰다")
+        #expect(!overScored && over.goalsR == 0, "크로스바 위로 넘은 공을 골로 셌다(E1)")
+        #expect(lowScored && low.goalsR == 1, "기준선: 바 아래로 넘은 같은 공은 골이어야 한다")
+    }
+
+    @Test("크로스바 윗면 기울기(E1 짝) — 바 위에 멈춘 공은 경기장 쪽으로 굴러 2초 안에 바를 떠난다(양쪽 대칭)")
+    func ballOnTheCrossbarRollsOffTowardTheField() {
+        #expect(K.barSlope > 0)
+        let top = K.barMid + K.barR + K.ballR
+        for (x, field) in [(K.pt(10), Int64(1)), (K.fieldW - K.pt(10), -1)] {
+            var g = Self.ballOnly(x: x, y: top, vx: 0, vy: 0)
+            var left: Int64?
+            var touchedTop = 0
+            for t in Int64(1)...240 where left == nil {
+                let ev = g.tick(inputL: .none, inputR: .none)
+                if ev.contains(.crossbar) { touchedTop += 1 }
+                let onBar = field > 0 ? g.ball.x - K.ballR < K.goalDepth : g.ball.x + K.ballR > K.fieldW - K.goalDepth
+                if !onBar { left = t }
+            }
+            #expect(touchedTop > 0, "공이 바 윗면에 안 닿았다 — 시험이 그 갈래를 안 잰다")
+            #expect(left != nil, "x \(x)u: 공이 2초 넘게 크로스바 위에 머문다")
+            #expect(g.ball.vx * field > 0, "경기장 쪽이 아니라 \(g.ball.vx) 로 굴렀다")
+            #expect(g.goalsL == 0 && g.goalsR == 0, "바 위 공이 골이 됐다")
+        }
+    }
+
+    @Test("골 입(E4) — 땅에 멈춘 공이 골이 아니면(x > 16pt) 막는 쪽 몸이 닿는다 · 원형 하한 42pt 에 선 몸은 16~18pt 공에 못 닿는다")
+    func defenderReachesEveryBallShortOfTheLine() {
+        #expect(K.xMin == K.pt(40) && K.xMax == K.fieldW - K.pt(40))
+        // 골 아닌 공(x + 8 > 24pt)의 가장 왼쪽 = 16pt + 1u. 원형(몸 42pt)이 못 닿던 16~18pt 를 1u · 반 pt · 1pt · 2pt 로 본다.
+        for x in [K.pt(16) + 1, K.pt(16) + 128, K.pt(17), K.pt(18) - 1, K.pt(18)] {
+            var g = BumpSoccerGame(rules: .prototypeParity)
+            g.ball = BumpSoccerBall(x: x, y: K.ballR, vx: 0, vy: 0)
+            g.bodyL.x = K.pt(60)
+            var touched: Int64?
+            for t in Int64(1)...240 where touched == nil {
+                if g.tick(inputL: BumpSoccerInput(left: true), inputR: .none).contains(.touchL) { touched = t }
+            }
+            #expect(touched != nil, "공 x \(x)u 에 막는 쪽 몸이 못 닿았다(몸 x \(g.bodyL.x)u)")
+            // 기준선: 원형 하한 42pt 에 선 몸과 이 공은 닿는 거리(몸 + 공 26pt) 밖이다 — 하한을 되돌리면 위가 빨개진다.
+            let dx = K.pt(42) - x
+            let dy = K.bodyR - K.ballR
+            #expect(dx * dx + dy * dy >= (K.bodyR + K.ballR) * (K.bodyR + K.ballR))
+        }
     }
 
     @Test("골 연출 — 90걸음 동안 그림은 골 순간 그대로, 끝나는 걸음에 먹은 쪽 앞(L 득점 → 202pt · R 득점 → 90pt, 150pt)으로 되돌림")
@@ -587,44 +639,86 @@ struct BumpSoccerEngineTests {
 
     // MARK: 거울 · 공정
 
-    @Test("거울 — 자리를 바꾸고 입력 좌우를 뒤집은 판은 비트로 거울상이다: 아무도 안 닿는 판은 끝까지, 섞인 판은 순서 탓 걸음 전까지")
+    @Test("거울(E2) — 자리를 바꾸고 입력 좌우를 뒤집은 1:1 판은 끝까지 비트로 거울상이다(두 차기 · 몸싸움 · 공이 두 몸에 다 닿은 걸음 포함)")
     func mirrorRunsAreMirrorImages() {
-        func check(_ c: BumpSoccerScript.Case) -> (agreeTicks: Int64, total: Int64, explained: Bool) {
+        func check(_ c: BumpSoccerScript.Case) -> (agreeTicks: Int64, total: Int64, both: Int, bumps: Int) {
             var a = c.newGame()
             var b = c.newGame()
             var sl = BumpSoccerScript.Stream(key: c.key, seat: 0, phases: c.phases)
             var sr = BumpSoccerScript.Stream(key: c.key, seat: 1, phases: c.phases)
             var t: Int64 = 0
-            while !a.isOver {
+            var both = 0
+            var bumps = 0
+            while !a.isOver && t < 200_000 {
                 t += 1
                 let l = sl.bits(at: t)
                 let r = sr.bits(at: t)
                 let evA = a.tick(inputL: BumpSoccerInput(bits: l), inputR: BumpSoccerInput(bits: r))
-                let evB = b.tick(inputL: BumpSoccerInput(bits: Self.swapLR(r)), inputR: BumpSoccerInput(bits: Self.swapLR(l)))
-                if Self.mirrorFields(a.fingerprintFields()) != b.fingerprintFields() {
-                    // 왼쪽 먼저 처리가 갈라 놓을 수 있는 걸음뿐이어야 한다: 몸싸움, 또는 한쪽 판에서라도 공이 두 몸에 다 닿은 걸음
-                    // (먼저 처리한 몸에 튕긴 공이 둘째 몸에 닿는다 — 거울 판에서는 처리 순서가 반대라 한쪽에만 닿을 수 있다).
-                    let ev = evA.union(evB)
-                    let order = ev.contains(.bump)
-                        || (!ev.intersection([.touchL, .kickBallL, .knockL]).isEmpty && !ev.intersection([.touchR, .kickBallR, .knockR]).isEmpty)
-                    return (t - 1, t, order)
-                }
+                b.tick(inputL: BumpSoccerInput(bits: Self.swapLR(r)), inputR: BumpSoccerInput(bits: Self.swapLR(l)))
+                if !evA.intersection([.touchL, .kickBallL]).isEmpty && !evA.intersection([.touchR, .kickBallR]).isEmpty { both += 1 }
+                if evA.contains(.bump) { bumps += 1 }
+                if Self.mirrorFields(a.fingerprintFields()) != b.fingerprintFields() { return (t - 1, t, both, bumps) }
             }
-            return (t, t, true)
+            return (b.isOver && b.tickNo == a.tickNo ? t : t - 1, t, both, bumps)
         }
         let idle = check(BumpSoccerScript.duelCases[0])
         #expect(idle.agreeTicks == idle.total && idle.total == 10_998, "닿음 없는 판은 끝까지 거울")
-        var longest: Int64 = 0
+        var both = 0
+        var bumps = 0
+        var ticks: Int64 = 0
         for key in UInt64(1)...24 {
             for style in ["brawl", "jumpy", "drift", "rushR"] {
                 let c = BumpSoccerScript.Case(id: "m", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: key,
                                               phases: [BumpSoccerScript.p(BumpSoccerScript.end, style, style)])
                 let r = check(c)
-                #expect(r.explained, "key \(key) \(style): 걸음 \(r.total) 에서 순서 탓이 아닌 갈라짐")
-                longest = max(longest, r.agreeTicks)
+                #expect(r.agreeTicks == r.total, "key \(key) \(style): 걸음 \(r.total) 에서 거울이 갈라졌다(자리 순서 탓 — E2)")
+                both += r.both
+                bumps += r.bumps
+                ticks += r.total
             }
         }
-        #expect(longest > 600, "섞인 판에서 거울이 가장 길게 맞은 걸음 \(longest) — 시험이 비어 있다")
+        // 시험이 그 갈래를 실제로 밟았나: 대조기 기준 96판 54.5만 걸음 · 두 자리 함께 닿음 3,515걸음 · 몸싸움 12.6만 걸음.
+        #expect(both > 1_000 && bumps > 10_000 && ticks > 300_000, "두 자리 함께 닿음 \(both) · 몸싸움 \(bumps) · 걸음 \(ticks)")
+    }
+
+    @Test("연습 어려움(E3) — 맥 렌더 시험의 단순 봇에게 120판 중 79 대 41 로 이긴다 · 쉬움은 32 대 87 로 진다(기준선) · 렌더 장면(씨앗 20_261_208)도 이긴다")
+    func hardBeatsTheRenderBot() {
+        // 맥 렌더 시험 `bsmBot` 과 같은 봇: 지금 상태를 바로 보고 공 왼쪽 뒤 14pt 로 · 가까우면 차기 · 머리 위면 점프(왼쪽 자리).
+        func simpleBot(_ g: BumpSoccerGame) -> BumpSoccerInput {
+            let me = g.bodyL
+            let ball = g.ball
+            let u = K.unit
+            let target = ball.x - 14 * u
+            let kick = abs(ball.x - me.x) < 34 * u && abs(ball.y - me.y) < 30 * u
+            let jump = me.grounded && ball.y > me.y + 26 * u && abs(ball.x - me.x) < 40 * u
+            return BumpSoccerInput(left: me.x > target + 4 * u, right: me.x < target - 4 * u, jump: jump, kick: kick)
+        }
+        func play(_ level: BumpSoccerPracticeLevel, seed: UInt64) -> BumpSoccerGame {
+            var g = BumpSoccerGame.practice(level, seed: seed)
+            var t = 0
+            while !g.isOver && t < 40_000 {
+                t += 1
+                g.tick(inputL: simpleBot(g), inputR: .none)
+            }
+            return g
+        }
+        func table(_ level: BumpSoccerPracticeLevel) -> (bot: Int, cpu: Int) {
+            var bot = 0
+            var cpu = 0
+            for s in 0..<120 {
+                let g = play(level, seed: 20_261_206 &+ UInt64(s) &* 7_919)
+                if g.winner == .left { bot += 1 } else if g.winner == .right { cpu += 1 }
+            }
+            return (bot, cpu)
+        }
+        let hard = table(.hard)
+        let easy = table(.easy)
+        // 대조기(scratch-core-fix-*/sw harness bots) 값: 어려움 봇 41 · 컴 79, 쉬움 봇 87 · 컴 32.
+        #expect(hard.cpu > hard.bot + 20, "어려움이 단순 봇에게 진다: 봇 \(hard.bot) · 컴 \(hard.cpu)")
+        #expect(easy.bot > easy.cpu, "기준선: 쉬움이 단순 봇을 이긴다 — 봇 \(easy.bot) · 컴 \(easy.cpu)")
+        #expect(hard.bot > 0, "어려움이 한 판도 안 진다 — 사람이 이길 여지가 없다")
+        let scene = play(.hard, seed: 20_261_208)
+        #expect(scene.winner == .right, "렌더 장면(어려움)에서 단순 봇이 이겼다 \(scene.goalsL):\(scene.goalsR)")
     }
 
     @Test("공정 — 연습 규칙 · 같은 단계 컴퓨터끼리 600판씩(2 · 5 · 9): 결판 난 판 중 왼쪽 승률 45~55%")

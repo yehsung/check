@@ -108,9 +108,10 @@ struct BumpSoccerLockstepEdgeTests {
                           held: LockstepWireRun(start: 5, values: []), edge: LockstepWireRun(start: 9, values: []))
     }
 
-    @Test("자리 비움 어림 — 연결 끊김과 앱 얼음이 겹친 4초는 부르는 순서와 무관하게 4초 · 판 시작 앞은 안 셈 · 한 장도 안 온 상대는 시작부터")
+    @Test("자리 비움 어림(L3 — 서버 식: 4초 넘는 틈만 (틈 − 3초)) — 연결 끊김과 앱 얼음이 겹친 6초는 순서와 무관하게 한 틈(3초) · 판 시작 앞은 안 셈 · 한 장도 안 온 상대는 시작부터")
     func awayEstimateCountsOverlapOnce() {
-        // 5초에 연결이 끊기며 앱도 멈췄다가 9초에 돌아온다. ① 연결 알림 → 프레임 ② 프레임 → 연결 알림.
+        #expect(LockstepWaitLevel.serverAway(gap: 4) == 0 && LockstepWaitLevel.serverAway(gap: 4.5) == 1.5)
+        // 5초에 연결이 끊기며 앱도 멈췄다가 11초에 돌아온다. ① 연결 알림 → 프레임 ② 프레임 → 연결 알림.
         var first = Self.session()
         var second = Self.session()
         for i in 1...300 {
@@ -121,39 +122,74 @@ struct BumpSoccerLockstepEdgeTests {
         #expect(first.awaySeconds(seat: 0, now: 5) == 0, "기준선: 멀쩡한 5초에 내 자리 비움이 있다")
         first.setLink(up: false, at: 5)
         second.setLink(up: false, at: 5)
-        #expect(abs(first.awaySeconds(seat: 0, now: 7) - 2) < 1e-9, "끊긴 동안(진행 중) 어림")
-        first.setLink(up: true, at: 9)
-        first.frame(now: 9) { _, _ in .none }
-        second.frame(now: 9) { _, _ in .none }
-        second.setLink(up: true, at: 9)
-        let a = first.awaySeconds(seat: 0, now: 9.5)
-        let b = second.awaySeconds(seat: 0, now: 9.5)
-        #expect(abs(a - 4) < 1e-9 && abs(b - 4) < 1e-9, "겹친 4초: 연결 먼저 \(a)초 · 프레임 먼저 \(b)초")
-        // 상대는 처음부터 한 장도 안 보냈다: 내가 끊기기 전 5초는 상대 몫, 내가 끊긴 4초는 상대 몫이 아니다(두 순서 모두 5초).
-        let pa = first.awaySeconds(seat: 1, now: 9.5)
-        let pb = second.awaySeconds(seat: 1, now: 9.5)
-        #expect(abs(pa - 5) < 1e-9 && abs(pb - 5) < 1e-9, "상대 몫: 연결 먼저 \(pa)초 · 프레임 먼저 \(pb)초")
+        #expect(first.awaySeconds(seat: 0, now: 7) == 0, "끊긴 지 2초(4초 안)는 서버도 안 센다")
+        #expect(abs(first.awaySeconds(seat: 0, now: 10) - 2) < 1e-9, "끊긴 지 5초(진행 중) → 5 − 3")
+        first.setLink(up: true, at: 11)
+        first.frame(now: 11) { _, _ in .none }
+        second.frame(now: 11) { _, _ in .none }
+        second.setLink(up: true, at: 11)
+        let a = first.awaySeconds(seat: 0, now: 11.5)
+        let b = second.awaySeconds(seat: 0, now: 11.5)
+        // 두 번 세면 3 + 3 = 6, 틈을 그대로 세면 6.
+        #expect(abs(a - 3) < 1e-9 && abs(b - 3) < 1e-9, "겹친 6초: 연결 먼저 \(a)초 · 프레임 먼저 \(b)초")
+        // 상대는 처음부터 한 장도 안 보냈다: 내가 끊기기 전 5초(→ 2초)는 상대 몫, 내가 끊긴 6초는 상대 몫이 아니다.
+        let pa = first.awaySeconds(seat: 1, now: 11.5)
+        let pb = second.awaySeconds(seat: 1, now: 11.5)
+        #expect(abs(pa - 2) < 1e-9 && abs(pb - 2) < 1e-9, "상대 몫: 연결 먼저 \(pa)초 · 프레임 먼저 \(pb)초")
 
-        // 판 시작 앞(카운트다운)의 끊김은 세지 않는다: −2초에 끊겨 1초에 이어짐 → 1초.
+        // 판 시작 앞(카운트다운)의 끊김은 세지 않는다: −2초에 끊겨 6초에 이어짐 → 틈 6초 → 3초(−2초부터 세면 8 − 3 = 5).
         var c = Self.session()
         c.frame(now: -2.5) { _, _ in .none }
         c.setLink(up: false, at: -2)
-        c.setLink(up: true, at: 1)
-        #expect(abs(c.awaySeconds(seat: 0, now: 1.2) - 1) < 1e-9, "카운트다운 끊김을 셌다: \(c.awaySeconds(seat: 0, now: 1.2))")
+        c.setLink(up: true, at: 6)
+        #expect(abs(c.awaySeconds(seat: 0, now: 6.2) - 3) < 1e-9, "카운트다운 끊김을 셌다: \(c.awaySeconds(seat: 0, now: 6.2))")
 
         // 한 장도 안 온 상대: 판 시작부터 침묵(서버 greatest(last_seen_at, start_at) 꼴). 장이 오면 거기서 다시 잰다.
         var d = Self.session()
         for i in 1...300 { d.frame(now: Double(i) / 60) { _, _ in .none } }
-        #expect(abs(d.awaySeconds(seat: 1, now: 5) - 5) < 1e-9, "안 온 상대 5초: \(d.awaySeconds(seat: 1, now: 5))")
+        #expect(abs(d.awaySeconds(seat: 1, now: 5) - 2) < 1e-9, "안 온 상대 5초 → 2: \(d.awaySeconds(seat: 1, now: 5))")
         d.receive(Self.peerFrame(seq: 1), now: 5)
-        #expect(abs(d.awaySeconds(seat: 1, now: 5.5) - 5) < 1e-9, "장이 온 뒤 0.5초는 침묵이 아니다(1.5초 안)")
-        #expect(abs(d.awaySeconds(seat: 1, now: 8) - 8) < 1e-9, "다시 3초 침묵 → 5 + 3")
+        #expect(abs(d.awaySeconds(seat: 1, now: 5.5) - 2) < 1e-9, "장이 온 뒤 0.5초는 침묵이 아니다")
+        #expect(abs(d.awaySeconds(seat: 1, now: 8) - 2) < 1e-9, "다시 3초 침묵은 서버도 안 센다(4초 안)")
+        #expect(abs(d.awaySeconds(seat: 1, now: 10) - 4) < 1e-9, "다시 5초 침묵 → 2 + 2")
 
-        // 카운트다운 중에만 오고 끊긴 상대: −1초 장은 기준이 아니다(판 시작 0 부터) → 3초에 3초.
+        // 카운트다운 중에만 오고 끊긴 상대: −1초 장은 기준이 아니다(판 시작 0 부터) → 6초에 3초(−1초부터면 4초).
         var e = Self.session()
         e.frame(now: -1) { _, _ in .none }
         e.receive(Self.peerFrame(seq: 1), now: -1)
-        #expect(abs(e.awaySeconds(seat: 1, now: 3) - 3) < 1e-9, "카운트다운 장 뒤 침묵: \(e.awaySeconds(seat: 1, now: 3))")
+        #expect(abs(e.awaySeconds(seat: 1, now: 6) - 3) < 1e-9, "카운트다운 장 뒤 침묵: \(e.awaySeconds(seat: 1, now: 6))")
+    }
+
+    @Test("멈춘 동안 누름 버리기(L1) — W 에 막힌 프레임 끝에 새 누름(점프 · 차기)을 지우고 누르고 있기는 둔다 · 막히지 않은 0걸음 프레임은 다음 걸음까지 남긴다(기준선)")
+    func pressesDuringStallAreDropped() {
+        // 기준선: 막히지 않은 프레임에서 같은 시각을 다시 부르면 걸음이 0개 — 새 누름은 남아 다음 걸음에 나간다.
+        var fresh = Self.session()
+        var l0 = BumpSoccerInputLatch()
+        fresh.frame(now: 1.0 / 60, seat: .left, latch: &l0)
+        l0.pressJump()
+        let idle = fresh.frame(now: 1.0 / 60, seat: .left, latch: &l0)
+        #expect(idle.advanced == 0 && !idle.stalled && l0.pendingJump, "막히지 않은 0걸음 프레임이 누름을 지웠다")
+        let go = fresh.frame(now: 2.0 / 60, seat: .left, latch: &l0)
+        #expect(go.advanced > 0 && !l0.pendingJump, "다음 걸음에 누름이 안 나갔다")
+        #expect(fresh.upcomingEdges(seat: 0).contains { $0.value & 1 != 0 }, "기준선: 점프가 내 새 누름 갈래에 실리지 않았다")
+
+        // 상대 장이 한 장도 안 오면 W(20걸음)에서 선다. 선 동안 누른 점프 · 차기는 그 프레임 끝에 버린다.
+        var s = Self.session()
+        var latch = BumpSoccerInputLatch()
+        var t = 0.0
+        for i in 1...60 {
+            t = Double(i) / 60
+            s.frame(now: t, seat: .left, latch: &latch)
+        }
+        #expect(s.waitLevel(now: t) != .none, "1초 동안 상대 장이 없는데 안 섰다")
+        latch.heldRight = true
+        latch.pressJump()
+        latch.pressKick()
+        let out = s.frame(now: t + 1.0 / 60, seat: .left, latch: &latch)
+        #expect(out.stalled && out.advanced == 0)
+        #expect(!latch.pendingJump && !latch.pendingKick, "멈춘 프레임 끝에 새 누름이 남았다 — 풀린 직후 첫 걸음에 나간다")
+        #expect(latch.heldRight, "누르고 있기까지 놓았다")
+        #expect(!s.upcomingEdges(seat: 0).contains { $0.value != 0 }, "멈춘 동안 누른 것이 새 누름 갈래에 실렸다")
     }
 
     // MARK: 오래 끊김

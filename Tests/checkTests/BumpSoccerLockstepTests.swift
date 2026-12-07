@@ -331,9 +331,9 @@ struct BumpSoccerLockstepSessionTests {
         // 3초 멈춤 동안 시계도 멈췄다: 다시 이어진 뒤 걸음이 벽시계(120/초)보다 약 2.8초 뒤처져 있다(폭주로 메우지 않음).
         let wall = Int64(p.now * 120)
         #expect(wall - p.a.tick > 250, "멈춘 동안 시계가 안 멈췄다(뒤처짐 \(wall - p.a.tick) 걸음)")
-        // 상대 침묵 어림: 3초 언저리.
+        // 상대 침묵 어림(L3 서버 식): 3초 언저리 침묵은 4초 안이라 0(틈을 그대로 세던 옛 어림은 3초 언저리).
         let away = p.a.awaySeconds(seat: 1, now: p.now)
-        #expect(away > 2.5 && away < 3.6, "상대 자리 비움 어림 \(away)")
+        #expect(away == 0, "상대 자리 비움 어림 \(away) — 4초 안 침묵은 서버도 안 센다")
     }
 
     @Test("시간 맞추기 — 한 기기 시계가 0.2초(24걸음) 앞서도 앞선 쪽만 늦춰 두 걸음 차가 줄어든다(늦추지 않으면 앞선 쪽이 W 에 자주 선다)")
@@ -438,27 +438,40 @@ struct BumpSoccerLockstepSessionTests {
         }
     }
 
-    @Test("매끄럽게 — 되감기로 생긴 공 어긋남은 1/60초마다 ×0.7 로 줄고, 64pt 넘으면 바로 옮긴다(엔진 값은 안 건드림)")
-    func smoothingDecaysAndSnaps() {
-        var p = LockstepPair(script: LockstepScript.brawl(key: 13))
+    @Test("매끄럽게(L2) — 되감기로 생긴 공 어긋남은 1/60초마다 ×0.7, 따라붙기 거리를 넘으면 바로 옮기지 않고 ×0.3 으로 3~4프레임에 따라붙는다(엔진 값은 안 건드림)")
+    func smoothingDecaysAndCatchesUpFast() {
+        // 표준 값: 100pt 어긋남도 4프레임 뒤 1pt 아래 — '3~4프레임'.
+        let std = LockstepConfig.standard
+        #expect(std.smoothSnapPoints == 64 && std.smoothFastKeepPer60Hz == 0.3 && 100 * pow(std.smoothFastKeepPer60Hz, 4) < 1)
+        // 따라붙기 거리를 4pt 로 낮춰 빠른 갈래를 자주 밟게 한다(되감기 튐 최대가 64pt 를 넘는 판은 모의에서도 드물다).
+        var cfg = LockstepConfig.standard
+        cfg.smoothSnapPoints = 4
+        var p = LockstepPair(config: cfg, script: LockstepScript.brawl(key: 13))
         p.delayAB = 0.12
         p.delayBA = 0.12
-        var seen: Double = 0
-        var decayed = false
+        var seenAfter: Double = 0
+        var slowFrames = 0
+        var fastFrames = 0
         for _ in 0..<(60 * 20) {
             let before = p.a.smoothOffsets.first.map { ($0.x * $0.x + $0.y * $0.y).squareRoot() } ?? 0
+            let fastBefore = p.a.smoothFast.first ?? false
             let rbBefore = p.a.stats.rollbacks
             p.step()
             let after = p.a.smoothOffsets.first.map { ($0.x * $0.x + $0.y * $0.y).squareRoot() } ?? 0
-            seen = max(seen, after)
-            #expect(after <= 64.0001, "64pt 넘는 어긋남을 미끄러뜨렸다: \(after)")
+            seenAfter = max(seenAfter, after)
             if p.a.stats.rollbacks == rbBefore && before > 1 {
-                // 되감기 없는 프레임: 정확히 0.7 배.
-                #expect(abs(after - before * 0.7) < 1e-6 * max(1, before), "줄어듦 \(before) → \(after)")
-                decayed = true
+                // 되감기 없는 프레임: 정확히 ×0.3(빠른 따라붙기) 또는 ×0.7.
+                let k = fastBefore ? 0.3 : 0.7
+                #expect(abs(after - before * k) < 1e-6 * max(1, before), "줄어듦 \(before) → \(after) (빠름 \(fastBefore))")
+                if fastBefore { fastFrames += 1 } else { slowFrames += 1 }
+                if fastBefore && after < cfg.smoothFastUntilPoints {
+                    #expect(p.a.smoothFast.first == false, "1pt 아래인데 빠른 따라붙기가 안 끝났다")
+                }
             }
         }
-        #expect(seen > 1 && decayed, "어긋남이 생기지 않았다 — 시험이 공허하다(최대 \(seen))")
+        // 옛 규칙(넘으면 0 으로 옮김)이면 프레임 끝 어긋남이 4pt 를 넘을 수 없다.
+        #expect(seenAfter > cfg.smoothSnapPoints, "따라붙기 거리를 넘는 어긋남이 프레임 끝에 남지 않았다(바로 옮겼다) — 최대 \(seenAfter)")
+        #expect(fastFrames > 0 && slowFrames > 0, "빠른 \(fastFrames) · 보통 \(slowFrames) 프레임 — 시험이 두 갈래를 다 안 밟았다")
     }
 
     @Test("보내기는 시간 기준 30Hz — 60Hz · 120Hz · 흔들리는 화면 모두 10초에 약 300장(프레임 둘에 하나로 짜면 120Hz 화면에서 600장)")

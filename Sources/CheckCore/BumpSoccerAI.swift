@@ -7,6 +7,10 @@
 // · **난수를 굴리는 순서와 조건이 결정성의 일부다**: 조건이 참일 때만 굴린다(왼쪽부터 단락 평가).
 //   순서 = 흔들림(닿음 번호가 바뀐 생각 걸음에만) → 쫓기(셋째 갈래일 때만) → 점프 → 골키퍼 점프 → 차기.
 // · 예측은 엔진의 공 환경 함수(`BumpSoccerGame.ballEnvironment`)를 **그대로** 부른다.
+// · E3(12-07): 단계 9 · 10(연습 '어려움')은 원형 판단 대신 **앞날 계획**(`decidePlan`)을 쓴다 — 원형 판단은 늦게 본 공 자리를
+//   그대로 믿어 뒤에서 오는 공을 제 골로 밀어 넣었다(렌더용 단순 봇에게 5:2). 계획은 같은 늦은 공을 늦은 만큼 앞으로 굴려
+//   지금 자리를 어림하고, 그 앞날로 머리 받기 · 차기를 정한다. 단계 1~8 은 원형 그대로. 참조 `scratch-core-fix-*/py/ref03.py` `AI03`.
+//   계획의 난수 순서 = 흔들림(닿음 번호가 바뀐 생각 걸음에만) → 점프(머리로 받을 때만) → 차기(차기 자리에 들 때만). 쫓기 난수는 없다.
 
 /// 연습 세기 셋 → 단계표 2 · 5 · 9(RULES §3).
 package enum BumpSoccerPracticeLevel: String, CaseIterable, Sendable {
@@ -78,6 +82,23 @@ package struct BumpSoccerAI: Equatable, Hashable, Sendable {
     package static let headY: Int64 = 44 * 256
     package static let crossHorizon: Int64 = 60
 
+    // MARK: 앞날 계획(E3 — 단계 9 · 10)
+    /// 이 단계부터 계획을 쓴다.
+    package static let planFrom: Int64 = 9
+    /// 계획 간격(걸음).
+    package static let planThink: Int64 = 4
+    /// 상대 진영 공일 때 서는 자리(오른쪽 기준 180pt — 원형 224pt 보다 앞).
+    package static let planGuard: Int64 = 180 * 256
+    /// 지금 뛰면 몇 걸음 안에 머리로 받나 · 머리 받기로 치는 공 높이(몸 중심 위 6pt 넘게).
+    package static let planHeadTicks: Int64 = 44
+    package static let planHeadDY: Int64 = 6 * 256
+    /// 지금 차면 몇 걸음 안에 차기 자리에 드나.
+    package static let planKickTicks: Int64 = 8
+    /// 우리 골 쪽 바로 뒤(−4pt ~ 36pt) 낮은 공(y < 40pt)을 밀어 넣지 않게 뛰어넘기.
+    package static let hopBehindLow: Int64 = -4 * 256
+    package static let hopBehindHigh: Int64 = 36 * 256
+    package static let hopBallY: Int64 = 40 * 256
+
     /// 공만 굴려 '내려오며 y ≤ 44pt' 첫 x 와 걸음. 없으면 90걸음째 x.
     package static func predictLand(_ start: BumpSoccerBall) -> (x: Int64, ticks: Int64) {
         var b = start
@@ -110,7 +131,11 @@ extension BumpSoccerGame {
         let mx = side == 1 ? me.x : K.fieldW - me.x
         var jump = false
         var kick = false
-        if tickNo % rule.think == 0 {
+        if ai.rung >= BumpSoccerAI.planFrom {
+            if tickNo % BumpSoccerAI.planThink == 0 {
+                (jump, kick) = decidePlan(side: side, ai: &ai, rule: rule)
+            }
+        } else if tickNo % rule.think == 0 {
             let slot = Int(K.floorMod(tickNo - rule.react, Int64(Self.histSlots))) * 4
             var hx = hist[slot]
             let hy = hist[slot + 1]
@@ -173,5 +198,90 @@ extension BumpSoccerGame {
         if side == 0 { swap(&l, &r) }
         if side == 0 { aiL = ai } else { aiR = ai }
         return BumpSoccerInput(left: l, right: r, jump: jump, kick: kick)
+    }
+}
+
+extension BumpSoccerGame {
+    /// E3 앞날 계획(오른쪽 기준). 목표를 고치고 (점프, 차기)를 돌려준다. 걸음마다 한 번만 부른다(`planThink` 간격).
+    mutating func decidePlan(side: Int, ai: inout BumpSoccerAI, rule: BumpSoccerAI.Rung) -> (jump: Bool, kick: Bool) {
+        typealias K = BumpSoccerConst
+        typealias A = BumpSoccerAI
+        let me = side == 0 ? bodyL : bodyR
+        let mx = side == 1 ? me.x : K.fieldW - me.x
+        let mvx = side == 1 ? me.vx : -me.vx
+        let slot = Int(K.floorMod(tickNo - rule.react, Int64(Self.histSlots))) * 4
+        var ball = BumpSoccerBall(x: hist[slot], y: hist[slot + 1], vx: hist[slot + 2], vy: hist[slot + 3])
+        if side == 0 {
+            ball.x = K.fieldW - ball.x
+            ball.vx = -ball.vx
+        }
+        // 늦게 본 공을 늦은 만큼 굴려 '지금' 을 어림한다.
+        for _ in 0..<rule.react { Self.ballEnvironment(&ball) }
+        let now = ball
+        // 앞날 90걸음 한 번에: 내려앉는 x · 뛰면 머리로 받나(그 전에 서 있어도 몸에 닿나) · 차면 차기 자리에 드나.
+        let rs = K.bodyR + K.ballR
+        let kr = K.kickR + K.ballR
+        var landX: Int64 = -1
+        var headLive = me.grounded
+        var headHit = false
+        var plainHit = false
+        var hx = mx
+        var hy = me.y
+        var hvy = K.jumpV
+        var zx = mx - K.kickOffX
+        let zy = me.y + K.kickOffY
+        var kickHit = false
+        for k in 1...A.landHorizon {
+            Self.ballEnvironment(&ball)
+            if landX < 0 && ball.vy < 0 && ball.y <= A.headY { landX = ball.x }
+            if headLive && k <= A.planHeadTicks {
+                hvy -= K.bodyGravity
+                hy += hvy
+                if hy < K.bodyR {
+                    headLive = false
+                } else {
+                    hx = K.clamp(hx + mvx, K.xMin, K.xMax)
+                    let dx = ball.x - hx
+                    let dy = ball.y - hy
+                    if dx * dx + dy * dy < rs * rs && dy > A.planHeadDY {
+                        headHit = true
+                        headLive = false
+                    } else {
+                        let ey = ball.y - me.y
+                        if dx * dx + ey * ey < rs * rs { plainHit = true }
+                    }
+                }
+            }
+            if !kickHit && k <= A.planKickTicks {
+                zx = K.clamp(zx + mvx, K.xMin - K.kickOffX, K.xMax - K.kickOffX)
+                let ax = ball.x - zx
+                let ay = ball.y - zy
+                if ax * ax + ay * ay <= kr * kr { kickHit = true }
+            }
+        }
+        if landX < 0 { landX = ball.x }
+        if touchSerial != ai.seenSerial {
+            ai.seenSerial = touchSerial
+            ai.err = (rng.roll(2 * rule.aimPt + 1) - rule.aimPt) * K.unit
+        }
+        let lx = landX + ai.err
+        var t: Int64
+        if lx >= mx - K.pt(6) {
+            t = lx + K.pt(14)                   // 내 뒤(우리 골 쪽)로 → 돌아가 막기
+        } else if lx > K.pt(146) || now.vx > 0 {
+            t = lx + K.pt(10)                   // 우리 진영 · 다가오는 공 → 앞으로 맞받기
+        } else {
+            t = A.planGuard                     // 상대 진영 공 → 앞자리에서 기다림
+        }
+        ai.target = K.clamp(t, K.xMin, K.xMax)
+        var jump = headHit && !plainHit && rng.roll(1000) < rule.jumpPm
+        if !jump && me.grounded {
+            let behind = now.x - mx
+            if A.hopBehindLow < behind && behind < A.hopBehindHigh && now.y < A.hopBallY && ai.target > mx + K.pt(4) {
+                jump = true
+            }
+        }
+        let kick = kickHit && rng.roll(1000) < rule.kickPm
+        return (jump, kick)
     }
 }

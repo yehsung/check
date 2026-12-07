@@ -108,9 +108,13 @@ package struct LockstepConfig: Equatable, Sendable {
     package var syncMaxSlowPerStep: Int64 = 3
     /// 시간 기준이 이만큼(걸음) 넘게 앞서면(얼음 뒤) 기준을 다시 잡는다.
     package var resyncGapTicks: Int64 = 60
-    /// 그리기 어긋남을 1/60초마다 남기는 비율 · 바로 옮기는 거리(pt).
+    /// 그리기 어긋남을 1/60초마다 남기는 비율.
     package var smoothKeepPer60Hz: Double = 0.7
+    /// 어긋남이 이 거리(pt)를 넘으면 빠르게 따라붙는다(L2 — 바로 옮기지 않고 1/60초마다 `smoothFastKeepPer60Hz` 만 남겨
+    /// 3~4프레임에 닿음). 빠른 따라붙기는 어긋남이 `smoothFastUntilPoints` 아래로 줄면 끝난다. 보이는 것만 — 상태는 그대로.
     package var smoothSnapPoints: Double = 64
+    package var smoothFastKeepPer60Hz: Double = 0.3
+    package var smoothFastUntilPoints: Double = 1
     /// 받아 두는 상대 입력의 앞 한도(지금 걸음 + 이만큼). 넘는 것은 무시한다(다시 온다).
     package var remoteHorizonTicks: Int64 = 1_024
     package var faults: LockstepFaults = .none
@@ -204,6 +208,12 @@ package enum LockstepWaitLevel: Int, Comparable, Sendable {
 
     package static let hintSeconds = 0.3
     package static let curtainSeconds = 1.5
+    /// 서버 자리 비움 식(계약 §2.7 · L3): 하트비트 간격이 `awayGapSeconds` 를 넘으면 (간격 − `awayGraceSeconds`)를 더한다.
+    package static let awayGapSeconds = 4.0
+    package static let awayGraceSeconds = 3.0
+
+    /// 틈 하나(초)가 서버 식으로 몇 초 자리 비움인가.
+    package static func serverAway(gap: Double) -> Double { gap > awayGapSeconds ? gap - awayGraceSeconds : 0 }
 }
 
 /// 프레임 한 번의 결과.
@@ -424,6 +434,8 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
 
     // 그리기 매끄럽게
     package private(set) var smoothOffsets: [LockstepPoint] = []
+    /// 점마다 빠른 따라붙기 중인가(L2).
+    package private(set) var smoothFast: [Bool] = []
 
     // 자리 비움 어림(판정은 서버 — 화면 N 어림용)
     private var linkUp = true
@@ -431,9 +443,10 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     /// 상대 침묵을 재기 시작한 때(상대 새 장 · 내 얼음이 풀린 때 · 내 연결이 돌아온 때) — 내 탓인 틈은 상대 자리 비움으로 안 센다.
     /// nil 이면 판 시작(0)부터 잰다(서버 `greatest(last_seen_at, start_at)` 꼴 — 처음부터 안 온 상대도 줄어드는 N 을 본다).
     private var peerQuietSince: Double?
+    /// 닫힌 내 틈들을 서버 식으로 접은 합.
     private var awayMe: Double = 0
-    /// 내 자리 비움으로 이미 센 끝 시각 — 연결 끊김과 앱 얼음이 겹친 틈을 두 번 세지 않는다(부르는 순서와 무관).
-    private var awayMeCountedUntil = -Double.infinity
+    /// 아직 접지 않은 내 마지막 틈 [시작, 끝] — 연결 끊김과 앱 얼음이 겹친 틈은 하나로 합쳐 한 번만 센다(부르는 순서와 무관).
+    private var meGap: (from: Double, to: Double)?
     private var awayPeer: Double = 0
     private var lastResume: Double?
 
@@ -509,36 +522,54 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     /// 가림막(1.5초 넘는 기다림)이 풀린 시각 — 1초 동안 '다시 시작' 표시.
     package var lastResumeAt: Double? { lastResume }
 
-    /// 자리 비움 어림(초). 판정은 서버가 하트비트 도착 간격으로 한다 — 이 값은 화면 N 어림이다. 판 시작(0) 앞은 세지 않는다.
-    /// 나: 내 연결이 끊긴 동안 ∪ 1.5초 넘게 프레임이 안 돈 틈(앱 얼음) — 겹친 몫은 한 번만. 상대: 내 연결이 살아 있는데 상대 장이
-    /// 1.5초 넘게 안 온 동안(내가 얼었거나 내 연결이 끊겼던 틈은 빼고 — 그 뒤부터 다시 잰다. 한 장도 안 왔으면 판 시작부터).
+    /// 자리 비움 어림(초). 판정은 서버가 하트비트 도착 간격으로 한다 — 이 값은 화면 N 어림이고, **틈마다 서버 식**
+    /// (`LockstepWaitLevel.serverAway` — 4초 넘는 틈만 (틈 − 3초))으로 센다(L3). 판 시작(0) 앞은 세지 않는다.
+    /// 나의 틈: 내 연결이 끊긴 동안 ∪ 1.5초 넘게 프레임이 안 돈 틈(앱 얼음) — 겹친 틈은 하나로. 상대의 틈: 내 연결이 살아 있는데
+    /// 상대 장이 안 온 동안(내가 얼었거나 내 연결이 끊겼던 틈은 빼고 — 그 뒤부터 다시 잰다. 한 장도 안 왔으면 판 시작부터).
     package func awaySeconds(seat: Int, now: Double) -> Double {
         if seat == side {
             var t = awayMe
-            if let s = linkDownSince { t += max(0, now - max(s, awayMeCountedUntil, 0)) }
+            var open = meGap
+            if let s = linkDownSince {
+                let a = max(s, 0)
+                if var g = open, a <= g.to {
+                    g.from = min(g.from, a)
+                    g.to = max(g.to, now)
+                    open = g
+                } else {
+                    if let g = open { t += LockstepWaitLevel.serverAway(gap: g.to - g.from) }
+                    open = now > a ? (a, now) : nil
+                }
+            }
+            if let g = open { t += LockstepWaitLevel.serverAway(gap: g.to - g.from) }
             return t
         }
         var t = awayPeer
-        let base = peerQuietBase
-        if linkUp, final == nil, now - base > LockstepWaitLevel.curtainSeconds { t += now - base }
+        if linkUp, final == nil { t += LockstepWaitLevel.serverAway(gap: now - peerQuietBase) }
         return t
     }
 
     /// 상대 침묵을 재는 기준 시각(판 시작 앞이면 0).
     private var peerQuietBase: Double { max(peerQuietSince ?? 0, 0) }
 
-    /// `until` 까지의 상대 침묵(1.5초 넘은 것)을 상대 몫에 접어 넣고 거기서 다시 잰다 — 상대 새 장 · 내 연결 끊김 · 내 얼음 직전에 부른다.
+    /// `until` 까지의 상대 침묵을 서버 식으로 상대 몫에 접어 넣고 거기서 다시 잰다 — 상대 새 장 · 내 연결 끊김 · 내 얼음 직전에 부른다.
     private mutating func foldPeerQuiet(until t: Double) {
-        let base = peerQuietBase
-        if linkUp, final == nil, t - base > LockstepWaitLevel.curtainSeconds { awayPeer += t - base }
+        if linkUp, final == nil { awayPeer += LockstepWaitLevel.serverAway(gap: t - peerQuietBase) }
         peerQuietSince = max(peerQuietSince ?? t, t)
     }
 
-    /// 내 자리 비움 한 틈 [a, b] 를 더한다 — 이미 센 끝 · 판 시작 앞은 빼고.
+    /// 내 틈 [a, b] 를 더한다(판 시작 앞은 빼고). 아직 접지 않은 틈과 겹치면 합치고, 아니면 그 틈을 서버 식으로 접은 뒤 새로 연다.
     private mutating func addAwayMe(from a: Double, to b: Double) {
-        let s = max(a, awayMeCountedUntil, 0)
-        if b > s { awayMe += b - s }
-        awayMeCountedUntil = max(awayMeCountedUntil, b)
+        let s = max(a, 0)
+        guard b > s else { return }
+        if var g = meGap, s <= g.to {
+            g.from = min(g.from, s)
+            g.to = max(g.to, b)
+            meGap = g
+            return
+        }
+        if let g = meGap { awayMe += LockstepWaitLevel.serverAway(gap: g.to - g.from) }
+        meGap = (s, b)
     }
 
     /// 상대 입력이 마지막으로 온 뒤 지난 초(아직 한 번도 안 왔으면 nil).
@@ -690,10 +721,10 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
         // 3) 확정
         confirm(into: &out)
 
-        // 4) 그리기 어긋남이 너무 크면 바로 옮김
+        // 4) 그리기 어긋남이 너무 크면 빠르게 따라붙기(L2 — 바로 옮기지 않음. 다음 프레임부터 `smoothFastKeepPer60Hz`)
         let snap = config.smoothSnapPoints
         for i in smoothOffsets.indices where (smoothOffsets[i].x * smoothOffsets[i].x + smoothOffsets[i].y * smoothOffsets[i].y) > snap * snap {
-            smoothOffsets[i] = .zero
+            smoothFast[i] = true
         }
 
         // 5) 보내기(시간 기준)
@@ -723,7 +754,10 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
         }
         stats.rollbackDepthCounts[di] += 1
         let post = engine.lockstepSmoothedPoints(mySide: side)
-        if smoothOffsets.count != post.count { smoothOffsets = Array(repeating: .zero, count: post.count) }
+        if smoothOffsets.count != post.count {
+            smoothOffsets = Array(repeating: .zero, count: post.count)
+            smoothFast = Array(repeating: false, count: post.count)
+        }
         for i in 0..<min(pre.count, post.count) {
             smoothOffsets[i].x += pre[i].x - post[i].x
             smoothOffsets[i].y += pre[i].y - post[i].y
@@ -739,9 +773,15 @@ package struct LockstepSession<Engine: LockstepEngine>: Sendable {
     private mutating func decaySmoothing(dt: Double) {
         guard !smoothOffsets.isEmpty else { return }
         let keep = pow(config.smoothKeepPer60Hz, dt * 60)
+        let fastKeep = pow(config.smoothFastKeepPer60Hz, dt * 60)
+        let until = config.smoothFastUntilPoints
         for i in smoothOffsets.indices {
-            smoothOffsets[i].x *= keep
-            smoothOffsets[i].y *= keep
+            let k = smoothFast[i] ? fastKeep : keep
+            smoothOffsets[i].x *= k
+            smoothOffsets[i].y *= k
+            if smoothFast[i] && smoothOffsets[i].x * smoothOffsets[i].x + smoothOffsets[i].y * smoothOffsets[i].y < until * until {
+                smoothFast[i] = false
+            }
         }
     }
 

@@ -10,6 +10,7 @@
 //     점프 = ((r >> 26) & 1023) < pJump · 차기 = ((r >> 36) & 1023) < pKick   — 토막 첫 걸음에만(새 누름)
 //   걸음 t 는 1부터. 국면은 (until, L 꼴, R 꼴) — t ≤ until 인 첫 국면.
 import CheckCore
+import Testing
 
 enum BumpSoccerScript {
     struct Style: Equatable {
@@ -31,7 +32,10 @@ enum BumpSoccerScript {
     ]
 
     static func style(_ name: String) -> Style {
-        guard let s = styles.first(where: { $0.name == name })?.style else { preconditionFailure("모르는 꼴 \(name)") }
+        guard let s = styles.first(where: { $0.name == name })?.style else {
+            Issue.record("모르는 꼴 \(name) — idle 로 돈다")
+            return styles[0].style
+        }
         return s
     }
 
@@ -179,7 +183,10 @@ enum BumpSoccerScript {
         var t: Int64 = 0
         while !run.game.isOver {
             t += 1
-            precondition(t < 200_000, "대본 \(c.id) 이 끝나지 않는다")
+            if t >= 200_000 {
+                Issue.record("대본 \(c.id) 이 끝나지 않는다")
+                break
+            }
             let a = sl.bits(at: t)
             let b = sr.bits(at: t)
             if keepInputs { run.inputs.append((a, b)) }

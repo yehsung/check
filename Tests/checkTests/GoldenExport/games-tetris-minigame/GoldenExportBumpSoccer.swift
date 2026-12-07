@@ -37,7 +37,7 @@ enum BumpSoccerGoldenJSON: Equatable {
         switch v {
         case .bool(let b): out += b ? "true" : "false"
         case .int(let n):
-            precondition(abs(n) < (Int64(1) << 53), "JSON 숫자는 ±2^53 안 — 넘으면 0x 글자로")
+            if abs(n) >= (Int64(1) << 53) { Issue.record("JSON 숫자는 ±2^53 안 — 넘으면 0x 글자로: \(n)") }
             out += String(n)
         case .string(let s): writeString(s, &out)
         case .array(let items):
@@ -122,7 +122,8 @@ struct GoldenExportBumpSoccer {
         var cases: [J] = [
             obj("field", ["unit": .int(K.unit), "fieldW": .int(K.fieldW), "ceiling": .int(K.ceiling), "goalDepth": .int(K.goalDepth),
                           "barMid": .int(K.barMid), "barR": .int(K.barR), "bodyR": .int(K.bodyR), "ballR": .int(K.ballR),
-                          "xMin": .int(K.xMin), "xMax": .int(K.xMax)]),
+                          "xMin": .int(K.xMin), "xMax": .int(K.xMax), "goalMouthReach": .int(K.goalMouthReach),
+                          "barSlope": .int(K.barSlope)]),
             obj("body", ["move": .int(K.move), "accel": .int(K.accel), "jumpV": .int(K.jumpV), "bodyGravity": .int(K.bodyGravity),
                          "jumpBuffer": .int(K.jumpBuffer)]),
             obj("ball", ["ballGravity": .int(K.ballGravity), "drag": .int(K.drag), "maxBall": .int(K.maxBall), "eGround": .int(K.eGround),
@@ -152,6 +153,11 @@ struct GoldenExportBumpSoccer {
                                 "keepHigh": .int(BumpSoccerAI.keepHigh), "keepTicks": .int(BumpSoccerAI.keepTicks),
                                 "landHorizon": .int(BumpSoccerAI.landHorizon), "headY": .int(BumpSoccerAI.headY),
                                 "crossHorizon": .int(BumpSoccerAI.crossHorizon)]))
+        cases.append(obj("ai-plan", ["planFrom": .int(BumpSoccerAI.planFrom), "planThink": .int(BumpSoccerAI.planThink),
+                                     "planGuard": .int(BumpSoccerAI.planGuard), "planHeadTicks": .int(BumpSoccerAI.planHeadTicks),
+                                     "planHeadDY": .int(BumpSoccerAI.planHeadDY), "planKickTicks": .int(BumpSoccerAI.planKickTicks),
+                                     "hopBehindLow": .int(BumpSoccerAI.hopBehindLow), "hopBehindHigh": .int(BumpSoccerAI.hopBehindHigh),
+                                     "hopBallY": .int(BumpSoccerAI.hopBallY)]))
         var phases: [String: J] = [:]
         for p in BumpSoccerPhase.allCases { phases["\(p)"] = .int(p.rawValue) }
         cases.append(obj("phase-codes", phases))

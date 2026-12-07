@@ -7,6 +7,7 @@
 // 엔진 · 세션 · 장 부호화는 앱 코드 그대로다(CheckCore).
 import Foundation
 import CheckCore
+import Testing
 
 /// 모의 난수(SplitMix64). 엔진 밖 — 망 · 사람 대역 · 시계 어긋남에만 쓴다.
 struct SimRandom {
@@ -424,7 +425,10 @@ struct LockstepPair {
 
     /// 장은 늘 글자를 거쳐 건넨다.
     private func roundTrip(_ f: LockstepWireFrame) -> LockstepWireFrame {
-        guard case .success(let g) = LockstepWire.decode(text: LockstepWire.encode(f)) else { preconditionFailure("장 왕복 실패") }
+        guard case .success(let g) = LockstepWire.decode(text: LockstepWire.encode(f)) else {
+            Issue.record("장 왕복 실패 — 글자를 거치지 않은 장을 그대로 건넨다")
+            return f
+        }
         return g
     }
 

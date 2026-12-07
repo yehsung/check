@@ -146,6 +146,13 @@ package struct BumpSoccerInputLatch: Equatable, Sendable {
         pendingKick = false
     }
 
+    /// 새 누름(점프 · 차기)만 버린다 — 누르고 있기는 둔다. 1:1 에서 판이 멈춘(W 에 막힌) 프레임 끝마다 부른다(L1):
+    /// 멈춘 동안 누른 점프 · 차기가 풀린 직후 첫 걸음에 나가지 않게. `BumpSoccerDuelSession.frame(now:inbox:seat:latch:)` 가 부른다.
+    package mutating func dropPresses() {
+        pendingJump = false
+        pendingKick = false
+    }
+
     /// 다음 걸음 입력(화면 방향). 새 누름은 여기서 한 번 쓰고 지운다.
     package mutating func next() -> (left: Bool, right: Bool, jump: Bool, kick: Bool) {
         let out = (heldLeft, heldRight, pendingJump, pendingKick)

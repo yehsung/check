@@ -222,7 +222,13 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
     var screenHidesTabBar by remember { mutableStateOf(false) }
-    LaunchedEffect(entry) { onVisibleRoute(entry?.let { RoutePlans.routeOf(CurrentDest.of(it)) }) }
+    LaunchedEffect(entry) {
+        val route = entry?.let { RoutePlans.routeOf(CurrentDest.of(it)) }
+        onVisibleRoute(route)
+        // 〔판 14 · B10〕 폰 로직도 지금 열린 1:1 대화를 안다(라우터 몫 — 아이폰은 대화 화면이 적는다). 확성기 뒤에서 기다린 새 글 배너가
+        // 그 대화를 보는 중에 뜨지 않게. 알림 숨김(서비스)은 예전처럼 VisibleRoute 를 본다.
+        phone.router.visibleConversationPeerID = (route as? AingRoute.Message)?.peerId
+    }
     // 폰 라우터의 이동 요청(딥링크 · 알림 · 허브 · 나 탭 고리)을 차례로 옮긴다. 일련번호가 바뀔 때마다 깬다(같은 요청이 다시 와도).
     val serial = phone.router.requestSerial
     LaunchedEffect(serial) { phone.router.drainRequests().forEach { NavRequests.apply(it, navController, navigator) } }

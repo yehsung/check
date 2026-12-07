@@ -97,6 +97,36 @@ class PhoneMessageBannerTest {
     }
 
     @Test
+    fun aWaitingBannerForTheConversationNowOpenIsDropped() = runTest {
+        val h = rig()
+        h.app.megaphoneBanner.presentFromPush("g-1", senderName = "보낸이", body = "📢 모두 안녕", senderID = "peer-9")
+        h.app.push.didReceive(dm)
+        assertEquals("peer-2", h.app.messageBanner.pending?.peerID, "전제: 확성기 뒤에서 기다린다")
+        // 기다리는 동안 그 대화를 열었다(셸이 라우터에 적는다 — 대소문자는 가리지 않는다).
+        h.app.router.visibleConversationPeerID = "PEER-2"
+        h.app.megaphoneBanner.dismissCurrent()
+        h.app.syncMegaphoneBannerDeferral()
+        assertNull(h.app.messageBanner.current, "보고 있는 대화의 글을 배너로 띄웠다")
+        h.app.router.visibleConversationPeerID = null
+
+        // 그룹 방도 같다(대화방 스토어가 방 수명으로 적는 값).
+        val r2 = rig()
+        r2.app.megaphoneBanner.presentFromPush("g-2", senderName = "보낸이", body = "📢 둘째", senderID = "peer-9")
+        r2.app.push.didReceive(room)
+        r2.app.teamChat.open("TEAM-7")
+        r2.app.megaphoneBanner.dismissCurrent()
+        r2.app.syncMegaphoneBannerDeferral()
+        assertNull(r2.app.messageBanner.current)
+        // 기준선: 다른 방을 보고 있으면 띄운다.
+        r2.app.teamChat.open("team-8")
+        r2.app.megaphoneBanner.presentFromPush("g-3", senderName = "보낸이", body = "📢 셋째", senderID = "peer-9")
+        r2.app.push.didReceive(room)
+        r2.app.megaphoneBanner.dismissCurrent()
+        r2.app.syncMegaphoneBannerDeferral()
+        assertEquals("team-7", r2.app.messageBanner.current?.teamID)
+    }
+
+    @Test
     fun aMegaphoneWaitsWhileTheChatBannerIsUp() = runTest {
         val h = rig()
         assertFalse(h.app.isMegaphoneBannerDeferred, "기준선: 아무것도 없으면 미루지 않는다")

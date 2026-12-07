@@ -102,7 +102,10 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
     val start = startUptime
     if (start == null || g == null) return shot.copy(screen = HillDuelScreen.waiting)
     if (now < start) return shot.copy(screen = HillDuelScreen.countdown, countdown = start - now)
-    return shot.copy(screen = HillDuelScreen.playing, waitingForResult = g.endReason != null)
+    // 내 엔진이 끝났거나(결승 · 커피 끝 · 3분) 판 시계가 3분을 넘었다 — 엔진이 아직 따라잡는 중이어도(3분 뒤 다시 켠 앱 · 뒤에 있다 돌아온 앱) 내 판은
+    // 끝났다. 시계가 0:00 인데 판정 알약이 없던 틈을 없앤다(H3 · H4 — 맥 · 아이폰 Swift 코어 `clockEnded` 와 같은 뜻).
+    val clockEnded = now >= start + m.limitS
+    return shot.copy(screen = HillDuelScreen.playing, waitingForResult = g.endReason != null || clockEnded)
 }
 
 /**

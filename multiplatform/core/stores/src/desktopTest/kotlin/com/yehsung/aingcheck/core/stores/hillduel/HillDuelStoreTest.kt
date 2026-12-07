@@ -1085,6 +1085,97 @@ class HillDuelStoreTest {
         assertFalse(late.store.resumedAfterTimeUp, "새 판이 앞 판의 3분 끝 표시를 들고 왔다")
     }
 
+    // MARK: 12-07 세 기기 대조 검토 — H1 글 · H3 · H4 경계
+
+    /**
+     * 없으면(H1 — 세 기기 대조): 판돈 없는 받은 신청의 둘째 줄이 안드로이드만 '판돈 없이 · 51초 남음'이었다 — 아이폰 · 맥(Swift 코어 `incomingDetail`)은
+     * 판돈 줄 없이 '51초 남음'(결정 '판돈 없으면 판돈 줄 없음'). 글은 Swift 코어 시험(`incomingCardAndWaitingText`)과 같은 값으로 잰다.
+     * ★ 기준선: 판돈 있는 신청은 판돈 줄 + 남은 초.
+     */
+    @Test
+    fun h1_incomingDetailMatchesTheSwiftCore() {
+        assertEquals("구름빵님의 신청", HillDuelNoticeText.incomingFrom("구름빵"))
+        assertEquals("사용자님의 신청", HillDuelNoticeText.incomingFrom("  "), "이름이 비면 '사용자'")
+        assertEquals("판돈 5루비 · 이기면 +5", HillDuelNoticeText.incomingStake(5), "★ 기준선: 판돈 있는 신청은 판돈 줄이 있다")
+        assertNull(HillDuelNoticeText.incomingStake(0), "판돈 없는 신청에 판돈 줄이 섰다")
+        val now = 1_800_000_000_000.0
+        assertEquals("판돈 5루비 · 이기면 +5 · 42초 남음", HillDuelNoticeText.incomingDetail(5, now + 41_200, now))
+        assertEquals("42초 남음", HillDuelNoticeText.incomingDetail(0, now + 41_200, now), "판돈 없는 신청은 남은 초만('판돈 없이'도 없다)")
+        assertEquals("판돈 5루비 · 이기면 +5", HillDuelNoticeText.incomingDetail(5, null, now))
+        assertNull(HillDuelNoticeText.incomingDetail(0, null, now), "둘 다 없으면 둘째 줄이 없다")
+        assertEquals("0초 남음", HillDuelNoticeText.incomingDetail(0, now - 3_000, now), "지난 신청은 0초(음수 아님)")
+    }
+
+    /**
+     * H3 경계(서버 시계 보정): 기기 시계가 서버보다 크게 앞서거나(−1일) 뒤져도(+2시간) 남은 시간은 **서버** 출발 시각 + 3분이다 — 보정이 빠지면 2:20 이
+     * 아니라 0:00(기기가 앞섬) · 3:00(기기가 뒤짐)이 선다. 끝난 판은 서버 시각끼리(`finished_at − start_at`)라 기기 시계와 무관하다.
+     * 앱의 실제 길(state 조회 → 서버 지금 재기 → 판 들이기)로 잰다. ★ 기준선: 어긋남 0 도 같은 값.
+     */
+    @Test
+    fun h3_theMatchClockFollowsTheServerClockWhateverTheDeviceClockSays() = runTest {
+        for ((label, skewMs) in listOf("어긋남 0(기준선)" to 0.0, "기기가 2시간 늦음" to 7_200_000.0, "기기가 하루 빠름" to -86_400_000.0)) {
+            val r = hdRig()
+            var serverStart = 0.0
+            var finished = false
+            r.server.respondWith("hill_duel_state") { _, _ ->
+                val serverNow = r.wallMs + skewMs
+                if (serverStart == 0.0) serverStart = serverNow - 40_000
+                StubReply.Json(
+                    hdAction(
+                        if (!finished) hdState(nowMs = serverNow, startMs = serverStart, meSeq = 6, meDist = 120, opDist = 300)
+                        else hdState(
+                            status = "finished", nowMs = serverStart + 70_400, startMs = serverStart, meSeq = 9, meDist = 300, opDist = 1_000,
+                            opGoalMs = serverStart + 70_400, result = "opponent_win", winner = HD_PEER, reason = "goal", finalMe = 300, finalOp = 1_000,
+                        ),
+                    ),
+                )
+            }
+            r.store.refreshState(HD_MATCH)
+            assertEquals(140, r.store.snapshot(r.up).remainingSeconds, "$label: 남은 시간이 서버 출발 40초 뒤(2:20)가 아니다")
+            r.advance(10.0)
+            assertEquals(130, r.store.snapshot(r.up).remainingSeconds, "$label: 10초 뒤 2:10 이 아니다")
+            r.advance(25.0) // 출발 75초 — 상대는 70.4초에 결승, 결과는 늦게 닿는다
+            finished = true
+            r.store.refreshState(HD_MATCH)
+            assertEquals(HillDuelScreen.finished, r.store.snapshot(r.up).screen, "$label: 기준선 — 끝난 판")
+            assertEquals(110, r.store.snapshot(r.up).remainingSeconds, "$label: 끝난 판이 서버가 닫은 순간(출발 70.4초 = 1:50)의 판 시계가 아니다")
+        }
+    }
+
+    /**
+     * 없으면(H3 · H4 경계 — 세 기기 대조): 판 시계가 3분을 넘었는데 엔진이 아직 따라잡는 중이면(엔진은 한 번에 2초씩만 따라잡는다) 남은 시간은 0:00 인데
+     * 판정 알약이 없었다 — (가) 3분 뒤 다시 켠 앱의 첫 장 · (나) 2:50 에 뒤로 가 엔진을 먹이지 못하다 3:05 에 돌아온 앱의 첫 장. 맥 · 아이폰(Swift
+     * `clockEnded`)은 첫 장부터 판정 기다림이다. ★ 기준선: 같은 판 엔진은 아직 안 끝났고 · 3분 전(2:50)에 돌아온 장은 판정 기다림이 아니다.
+     */
+    @Test
+    fun h3h4_pastThreeMinutesIsWaitingEvenBeforeTheEngineCatchesUp() = runTest {
+        val late = restartRig(startAgoMs = 181_000.0, meSeq = 40, meDist = 640)
+        val first = late.store.snapshot(late.up)
+        assertNull(late.store.game?.endReason, "★ 기준선: 첫 장은 엔진이 따라잡기 전이다")
+        assertEquals(0, first.remainingSeconds)
+        assertTrue(first.screen == HillDuelScreen.playing && first.waitingForResult, "3분 뒤 다시 켠 앱의 첫 장이 판정 기다림이 아니다 — $first")
+        assertEquals(HillGame.DuelStatus.running, first.myStatus, "기준선: 알약 글은 3분 끝 갈래(달림)")
+
+        val r = hdRig()
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = null, meReady = false, opReady = false, meSeq = 0)))
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs, meSeq = 1)))
+        repeat(10 * 20) {
+            r.advance(0.05)
+            r.store.catchUpEngine(r.up)
+        }
+        assertNull(r.store.game?.endReason, "기준선: 출발 10초 — 엔진은 달린다")
+        r.advance(160.0) // 출발 170초 — 뒤에 있어 엔진을 못 먹였다
+        val before = r.store.snapshot(r.up)
+        assertEquals(10, before.remainingSeconds)
+        assertFalse(before.waitingForResult, "★ 기준선: 3분 전(2:50)에 돌아온 장은 판정 기다림이 아니다")
+        r.advance(15.0) // 출발 185초
+        val back = r.store.snapshot(r.up)
+        assertNull(r.store.game?.endReason, "기준선: 엔진은 아직 출발 10초 자리")
+        assertEquals(0, back.remainingSeconds)
+        assertTrue(back.screen == HillDuelScreen.playing && back.waitingForResult, "3분 뒤에 돌아온 앱의 첫 장이 판정 기다림이 아니다 — $back")
+        assertFalse(back.resumedAfterTimeUp || back.stoppedByRestart, "돌아온 앱은 다시 켬이 아니다")
+    }
+
     // MARK: 안드로이드 생명주기 — ON_PAUSE · ON_STOP · 돌아옴
 
     /** 없으면: ON_PAUSE 에 눌린 가속이 굳어 뒤에서 차가 혼자 달린다 · 앱을 쓸어 올려 죽이면 서버가 마지막 거리를 모른다. */

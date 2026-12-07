@@ -11,6 +11,7 @@ import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.stores.games.DuelGroupText
 import com.yehsung.aingcheck.core.wire.games.HillDuelEndReason
 import com.yehsung.aingcheck.core.wire.games.HillDuelRPCStatus
+import kotlin.math.ceil
 
 object HillDuelNoticeText {
     const val title = "1:1 언덕 드라이브"
@@ -50,7 +51,7 @@ object HillDuelNoticeText {
     const val cardOpenHint = "1:1 언덕 드라이브 로비를 열어요"
 
     // 판
-    /** 판 중 머리 판돈 칩(맥 판 머리 · 아이폰 판 머리와 같은 말). 받은 신청 카드 줄은 [incomingStakeLine](루비 낱말이 붙는다). */
+    /** 판 중 머리 판돈 칩(맥 판 머리 · 아이폰 판 머리와 같은 말). 받은 신청 카드 줄은 [incomingStake](루비 낱말이 붙는다). */
     fun stakeChip(stake: Long): String = if (stake == 0L) noStake else "판돈 $stake · 이기면 +$stake"
     const val me = "나"
     const val opponentHeading = "상대"
@@ -141,13 +142,27 @@ object HillDuelNoticeText {
     }
     fun rubyDelta(delta: Long): String = if (delta > 0) "+${delta}루비" else if (delta < 0) "${delta}루비" else ""
 
-    // 받은 신청 카드(로비 · 결과 화면 다시 하기 자리 — H1: 아이폰 `GamesHillDuelText.incomingFrom` · `stakeLine` 글 그대로, 세 기기 같은 글)
+    // 받은 신청 카드(로비 · 결과 화면 다시 하기 자리 — H1: 아이폰 카드 글 그대로, 세 기기 같은 글 · Swift 코어 `HillDuelNoticeText.incomingTitle` ·
+    // `incomingStake` · `incomingDetail` 과 같은 글자)
 
     /** 카드 제목 — '구름빵님의 신청'. */
     fun incomingFrom(name: String?): String = "${displayName(name)}님의 신청"
 
-    /** 카드 둘째 줄 앞 — '판돈 5루비 · 이기면 +5'(수수료 0 — 이긴 쪽이 건 만큼 더 받는다). 판돈 없는 판은 판돈 · 이기면 줄 없이 '판돈 없이'. */
-    fun incomingStakeLine(stake: Long): String = if (stake <= 0L) noStake else "판돈 ${stake}루비 · 이기면 +$stake"
+    /**
+     * 카드 판돈 줄 — '판돈 5루비 · 이기면 +5'(수수료 0 — 이긴 쪽이 건 만큼 더 받는다). 판돈 없는 신청(0)은 판돈 줄이 **없다**(null — 12-07 결정 H1
+     * '판돈 없으면 판돈 줄 없음' · '판돈 없이'도 쓰지 않는다 · 아이폰 · 맥과 같은 글).
+     */
+    fun incomingStake(stake: Long): String? = if (stake > 0L) "판돈 ${stake}루비 · 이기면 +$stake" else null
+
+    /**
+     * 카드 둘째 줄 — 판돈 줄 + ' · 42초 남음'(만료 시각 · 서버 지금은 서버 ms). 판돈 없는 신청은 남은 초만('42초 남음'), 만료 시각도 모르면 null
+     * (둘째 줄 없음). Swift 코어 `incomingDetail(stake:expiresAtMs:serverNowMs:)` 와 같은 셈(남은 초는 올림 · 0 아래는 0).
+     */
+    fun incomingDetail(stake: Long, expiresAtMs: Double?, serverNowMs: Double): String? {
+        val left = expiresAtMs?.let { expiresIn(ceil((it - serverNowMs) / 1000).toInt()) }
+        val parts = listOfNotNull(incomingStake(stake), left)
+        return if (parts.isEmpty()) null else parts.joinToString(" · ")
+    }
 
     // 판 밖(게임 탭 카드 칩 · 배지 · 알림)
     fun inviteSubtitle(stake: Long): String = "$oneOnOne · ${if (stake == 0L) noStake else "판돈 ${stake}루비"}"

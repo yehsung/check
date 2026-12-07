@@ -937,7 +937,7 @@ class HillDuelScreenDesktopTest {
         }
         // H1: 다시 하기 카드 글도 아이폰 카드 그대로('비님의 신청' / '판돈 3루비 · 이기면 +3') — 옛 '…을 신청했어요' · '판돈 3 · 이기면 +3' 이 아니다.
         onNodeWithText(HillDuelNoticeText.incomingFrom("비"), useUnmergedTree = true).assertExists()
-        onNodeWithText("판돈 3루비 · 이기면 +3", useUnmergedTree = true).assertExists()
+        onNodeWithText("판돈 3루비 · 이기면 +3", substring = true, useUnmergedTree = true).assertExists()
         assertEquals(0, onAllNodesWithText("신청했어요", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "다시 하기 카드에 옛 제목 글이 남았다")
         // 두 모드 한 장씩(구성 같음 · 색만 다름 — 대표 상시 규칙) — 폰 크기 360×640.
         w = 360
@@ -993,8 +993,9 @@ class HillDuelScreenDesktopTest {
             """"users":[{"id":"$PEER","display_name":"구름빵","capable":true,"is_working":true}]}"""
 
     /**
-     * H1(12-07 결정): 받은 신청 카드 글은 아이폰 카드 그대로 — '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음', 판돈 없는 신청은 판돈 · 이기면 줄 없이
-     * '판돈 없이 · 51초 남음'. 없으면: 안드로이드만 '구름빵님이 언덕 드라이브 1:1을 신청했어요' / '판돈 5 · 이기면 +5'(루비 낱말 없음)였다.
+     * H1(12-07 결정): 받은 신청 카드 글은 아이폰 카드 그대로 — '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음', 판돈 없는 신청은 판돈 줄 없이
+     * 남은 초만('51초 남음' — 아이폰 · 맥 Swift 코어 `incomingDetail` 과 같은 글). 없으면: 안드로이드만 '구름빵님이 언덕 드라이브 1:1을 신청했어요' /
+     * '판돈 5 · 이기면 +5'(루비 낱말 없음)였고, 그 뒤엔 판돈 없는 신청에 '판돈 없이 · 51초 남음'이 섰다(아이폰 · 맥은 '42초 남음'만 — 12-07 세 기기 검토).
      */
     @Test
     fun h1_incomingInviteCardReadsLikeTheIPhone() = runDesktopComposeUiTest(400, 760) {
@@ -1012,8 +1013,10 @@ class HillDuelScreenDesktopTest {
         settle(h.rig)
         assertEquals(2, h.store.visibleInvites.size, "기준선: 받은 신청 둘이 보인다")
         assertTrue(has("구름빵님의 신청") && has("초코칩님의 신청"), "받은 신청 제목이 아이폰 글('…님의 신청')이 아니다")
-        assertTrue(has("판돈 5루비 · 이기면 +5"), "판돈 줄이 아이폰 글('판돈 5루비 · 이기면 +5')이 아니다")
-        assertTrue(has(HillDuelNoticeText.noStake), "판돈 없는 신청에 '판돈 없이'가 없다")
+        assertTrue(has("판돈 5루비 · 이기면 +5 · 42초 남음"), "판돈 있는 신청의 둘째 줄이 아이폰 글('판돈 5루비 · 이기면 +5 · 42초 남음')이 아니다")
+        assertTrue(has("51초 남음"), "판돈 없는 신청의 둘째 줄이 남은 초만('51초 남음')이 아니다 — 아이폰 · 맥 카드와 다르다")
+        assertEquals(0, onAllNodesWithText(HillDuelNoticeText.noStake, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size,
+            "판돈 없는 신청에 '판돈 없이' 판돈 줄이 섰다(H1 '판돈 없으면 판돈 줄 없음' · 아이폰 · 맥은 '51초 남음'만)")
         assertEquals(0, onAllNodesWithText("이기면 +0", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "판돈 없는 신청에 '이기면 +0' 줄이 섰다")
         assertEquals(0, onAllNodesWithText("신청했어요", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "옛 제목 글이 남았다")
         for (mode in listOf(true, false)) {
@@ -1140,6 +1143,10 @@ class HillDuelScreenDesktopTest {
         var now by mutableStateOf(late.up)
         var dark by mutableStateOf(true)
         setContent { BoardTestTheme(dark = dark) { MatchFrame(shown.store, now) } }
+        waitForIdle()
+        // 12-07 세 기기 대조: 따라잡기 전 첫 장(엔진은 아직 달림 — 한 번에 2초씩)부터 3분 끝 알약 · 0:00(맥 · 아이폰 Swift `clockEnded` 와 같다).
+        assertNull(late.store.game?.endReason, "★ 기준선: 첫 장은 새 엔진이 따라잡기 전이다")
+        assertTrue(has(HillDuelNoticeText.timeUpLine) && has("0:00"), "3분 뒤 다시 켠 앱의 첫 장(따라잡기 전)에 3분 끝 알약이 없다")
         fun show(h: Hill) {
             repeat(120) { h.store.catchUpEngine(h.up) }
             shown = h

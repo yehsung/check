@@ -316,7 +316,8 @@ internal fun userTag(user: HillDuelUserRow): String? = when {
 
 /**
  * 받은 신청 한 장(수락 · 거절). 길 판 번호가 이 앱과 다르면 수락 자리에 "앱 업데이트 필요".
- * 글(H1 — 로비 · 결과 화면 다시 하기 자리 같은 카드)은 아이폰 카드 그대로: '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없으면 '판돈 없이 · …').
+ * 글(H1 — 로비 · 결과 화면 다시 하기 자리 같은 카드)은 아이폰 카드 그대로: '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'.
+ * 판돈 없는 신청은 판돈 줄 없이 남은 초만('42초 남음' — '판돈 없이'도 쓰지 않는다), 만료 시각도 모르면 둘째 줄이 없다([IncomingDetailText]).
  */
 @Composable
 private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: HillDuelInviteRow) {
@@ -330,10 +331,7 @@ private fun HillDuelInviteCard(store: GamesStore, duel: HillDuelStore, row: Hill
             PersonAvatar(name, row.from?.id ?: matchID, 44.dp, url = row.from?.avatarUrl, characterHint = row.from?.character)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PersonName(HillDuelNoticeText.incomingFrom(row.from?.displayName))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(HillDuelNoticeText.incomingStakeLine(stake), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
-                    row.expiresAtMs?.let { RemainingText(duel, it) }
-                }
+                IncomingDetailText(duel, stake, row.expiresAtMs)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -387,6 +385,24 @@ private fun RemainingText(duel: HillDuelStore, expiresAtMs: Double) {
         }
     }
     Text(" · " + HillDuelNoticeText.expiresIn(remaining), style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2)
+}
+
+/**
+ * 받은 신청 카드 둘째 줄(H1 — 코어 [HillDuelNoticeText.incomingDetail] 한 곳 · 아이폰 · 맥 카드와 같은 글): '판돈 5루비 · 이기면 +5 · 42초 남음',
+ * 판돈 없는 신청은 '42초 남음'만, 둘 다 없으면 줄이 없다. 남은 초는 1초마다(잎만 다시 그린다) · 서버 시각 기준(코어 시계 보정).
+ */
+@Composable
+private fun IncomingDetailText(duel: HillDuelStore, stake: Long, expiresAtMs: Double?) {
+    fun line(): String? = HillDuelNoticeText.incomingDetail(stake, expiresAtMs, duel.estimatedServerNowMs)
+    var detail by remember(stake, expiresAtMs) { mutableStateOf(line()) }
+    LaunchedEffect(stake, expiresAtMs) {
+        if (expiresAtMs == null) return@LaunchedEffect
+        while (true) {
+            detail = line()
+            delay(1000)
+        }
+    }
+    detail?.let { Text(it, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = AingTheme.colors.label2) }
 }
 
 /** 순위(승점 = 이긴 판 − 진 판) — 맥 · 아이폰과 같은 서버(`hill_duel_ranking`). 위 20줄. 범위 막대는 다른 1:1 과 같은 한 벌. */

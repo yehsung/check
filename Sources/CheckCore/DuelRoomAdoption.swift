@@ -46,3 +46,11 @@ extension AlkkagiOnlineStore {
         await refreshLobby()
     }
 }
+
+extension BumpSoccerDuelStore {
+    /// 방에서 선 박치기 축구 판 — 판을 읽고(진행 중 판으로 처음 넘어가면 창을 띄운다) 로비를 가볍게 다시 읽는다.
+    package func adoptRoomMatch(_ matchID: String) async {
+        await refreshState(matchID: matchID)
+        await loadLobby(users: false)
+    }
+}

@@ -468,7 +468,17 @@ private func avFetches(_ host: String) -> Int {
         // 사람 프로필 카드(2026-12-05 — CheckPersonProfileCard.swift)가 한 자리를 더했다(카드 머리 얼굴). 65 + 1 — 아래
         // `profileCard` 필터가 그 사람 id · 착용값을 되묻는다.
         // 0.4.3 그룹 사진 보기(2026-12-06): 팀 리그 줄이 사람 얼굴(CheckAvatarView, userID: nil)에서 그룹 표지(`GroupPhotoBadge`)로 옮겼다. 66 − 1.
-        #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 아잉 박치기 축구 1:1 로비 칸(BumpSoccerDuelPanel.swift)이 세 자리를 더했다(신청할 사람 줄 · 받은 신청 · 보낸 신청). 65 + 3 — 판 무대 ·
+        // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
+        #expect(avatars.count == 68, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" }
+        #expect(bumpSoccerDuel.count == 3, "\(bumpSoccerDuel.map(\.text))")
+        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
+                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
+                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
+            #expect(bumpSoccerDuel.contains { $0.text.contains(id) && $0.text.contains(character) },
+                    "박치기 축구 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
+        }
         let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,

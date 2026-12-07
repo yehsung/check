@@ -192,8 +192,8 @@ struct V03xxAlkkagiWiringTests {
     @Test
     func theAppWiresEveryAlkkagiDoor() throws {
         let app = try akwMac("CheckApp.swift")
-        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireMegaphoneBanner()"),
-                "wireAlkkagi() 가 길건너 뒤·확성기 앞이 아니다")
+        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireBumpSoccer() wireMegaphoneBanner()"),
+                "wireAlkkagi() 가 길건너 뒤·(박치기 축구)·확성기 앞이 아니다")
         let body = try #require(akwBetween(app, "private func wireAlkkagi() {", "static func closeRummyWindow() {"))
         for line in [
             "let alkkagi = store.alkkagi alkkagi.rankingEnabled = true alkkagi.spectatorFeaturesEnabled = true",

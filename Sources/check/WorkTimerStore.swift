@@ -1703,6 +1703,13 @@ final class WorkTimerStore {
     ///
     /// ★ 이 깃발도 `CheckMenuView.isSubPanelOpen` 에 들어가 있어야 한다(위 isFeedbackPanelVisible 과 같은 이유).
     var isMessagePanelVisible = false
+    /// 대화 말풍선 본문 글자 크기(0.4.5 — ⌘+ · ⌘− · ⌘0, 1:1 · 그룹 대화방이 같이 쓴다 · 이 맥에 저장 — `ChatTextSize.swift`).
+    var chatTextSize: ChatTextSize = .standard
+    /// 바꿀 때 목록 위에 잠깐 뜨는 "글자 120%"(1초 남짓 뒤 지운다).
+    var chatTextSizeNotice: ChatTextSizeNotice?
+    @ObservationIgnored var chatTextSizeNoticeTask: Task<Void, Never>?
+    /// 안내가 떠 있는 시간(초). 시험이 줄인다.
+    @ObservationIgnored var chatTextSizeNoticeSeconds: Double = 1.2
     /// 어디서 이 대화로 들어왔는가. [뒤로]가 돌아갈 곳을 정하는 유일한 근거다(울트라 패널과 같은 규약).
     ///
     /// **`private(set)` 이 아닌 이유는 설계가 아니라 파일 경계다** — 이 값을 쓰는 두 곳
@@ -2296,6 +2303,7 @@ final class WorkTimerStore {
         self.rubyLedger = RubyLedgerStore()
         self.service = service
         self.defaults = defaults
+        self.chatTextSize = ChatTextSize.restored(from: defaults)
         let resolvedVault = tokenVault ?? Self.defaultTokenVault(defaults: defaults)
         self.tokenVault = resolvedVault
         self.tokenUsage = tokenUsage

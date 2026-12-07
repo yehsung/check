@@ -116,7 +116,9 @@ enum MessagePanelLayout {
     /// **왜 필요한가**(2026-09-10 스냅샷): 틀을 상한 250pt 로 못 박았더니 말풍선 세 개짜리 대화 위에
     /// 회색 빈 판이 150pt 남았다. 팝오버는 콘텐츠 높이가 곧 창 높이라, 그 여백은 보기 싫은 것을 넘어
     /// **창을 그만큼 길게 만든다**(짧은 대화가 긴 대화만큼 자리를 먹는다).
-    static func conversationContentHeight(_ items: [MessageTimelineItem]) -> CGFloat {
+    /// `textSize` — 대화 글자 크기(⌘+ · ⌘− — `ChatTextSize`, 기본 10). 말풍선이 그리는 크기와 같은 값을 넘긴다(전역 값으로 숨기지 않는다).
+    static func conversationContentHeight(_ items: [MessageTimelineItem],
+                                          textSize: CGFloat = ChatMarkdownText.baseSize) -> CGFloat {
         guard !items.isEmpty else { return 0 }
         var total: CGFloat = 16   // 위아래 padding 8×2
         for (index, item) in items.enumerated() {
@@ -131,7 +133,8 @@ enum MessagePanelLayout {
                 if let photo = entry.photo {
                     total += MessagePhotoLayout.bubbleSize(for: photo, isMine: entry.isMine).height
                     if MessageBody.hasVisibleContent(entry.body) {
-                        total += MessagePhotoLayout.captionSpacing + textBubbleHeight(AingStickerText.preview(for: entry.body))
+                        total += MessagePhotoLayout.captionSpacing
+                            + textBubbleHeight(AingStickerText.preview(for: entry.body), textSize: textSize)
                     }
                     continue
                 }
@@ -147,7 +150,7 @@ enum MessagePanelLayout {
                     continue
                 }
                 // 말풍선이 그리는 것과 **같은 글자**(이모티콘 폴백 → 마크다운)로 센다(`MessageBubbleRow.textBubble`).
-                total += textBubbleHeight(AingStickerText.preview(for: entry.body))
+                total += textBubbleHeight(AingStickerText.preview(for: entry.body), textSize: textSize)
             }
         }
         return total
@@ -162,10 +165,12 @@ enum MessagePanelLayout {
     /// ★ **꾸밈 없는 한 줄 본문은 예전 산식과 같은 값이다**(⌈글자 수 / 15⌉ 줄 × 15pt + 10). 이 함수가 바꾸는 것은
     ///   줄바꿈·제목·링크 꼬리표가 있는 본문뿐이다. 틀려도 잘리지 않는 이유는 위 `conversationContentHeight` 주석 그대로다
     ///   (틀 높이만 정하고 안쪽은 언제나 스크롤이다 · 말풍선 자체는 `fixedSize(vertical:)` 로 줄 수만큼 자란다).
-    static func textBubbleHeight(_ text: String) -> CGFloat {
+    ///
+    /// 글자 크기(`textSize`)를 키우면 줄마다 그 크기 ÷ **고정 10pt** 비율로 센다 — 나누는 값에 배율을 넣으면 비율이 늘 1 이 된다(인계 §8 함정).
+    static func textBubbleHeight(_ text: String, textSize: CGFloat = ChatMarkdownText.baseSize) -> CGFloat {
         var total: CGFloat = 10   // 말풍선 위아래 여백 5×2(`ChatBubbleTextLayout.inset`)
         for line in ChatMarkdown.parse(text) {
-            let scale = Double(ChatMarkdownText.fontSize(for: line.kind) / ChatMarkdownText.baseSize)
+            let scale = Double(ChatMarkdownText.fontSize(for: line.kind, textSize: textSize) / ChatMarkdownText.baseSize)
             let perRow = max(1, Int((Double(charactersPerBubbleLine) / scale).rounded(.down)))
             // 링크 호스트 꼬리표(`[글](주소)` → `글 (호스트)`)는 해석 글자에 없고 그리는 쪽이 붙인다 — 같이 센다.
             // 그리는 쪽이 붙이는 글자는 이것뿐이다(글머리 •·인용 막대는 2026-11-03 대표 결정 "제목·굵게·링크만"으로 걷혔다).
@@ -193,7 +198,8 @@ enum MessagePanelLayout {
 
     /// 대화 줄(찌르기 기록 포함)의 **추정** 자연 높이(pt · v0.3.65). 말풍선·날짜 줄은 위 `conversationContentHeight(_:)` 의 산식을
     /// **그대로 빌린다**(한 줄짜리 타임라인으로 물어 바깥 padding 16 을 뺀다) — 두 산식이 갈리면 빈 회색 판이 생긴다.
-    static func conversationContentHeight(lines: [MessageConversationLine]) -> CGFloat {
+    static func conversationContentHeight(lines: [MessageConversationLine],
+                                          textSize: CGFloat = ChatMarkdownText.baseSize) -> CGFloat {
         guard !lines.isEmpty else { return 0 }
         var total: CGFloat = 16   // 위아래 padding 8×2
         for (index, line) in lines.enumerated() {
@@ -202,7 +208,7 @@ enum MessagePanelLayout {
             case .day(let key, let label):
                 total += conversationContentHeight([.day(key: key, label: label)]) - 16
             case .bubble(let entry):
-                total += conversationContentHeight([.bubble(entry)]) - 16
+                total += conversationContentHeight([.bubble(entry)], textSize: textSize) - 16
             case .poke:
                 total += pokeLineHeight
             }
@@ -565,7 +571,7 @@ struct CheckMessageView: View {
             // (`conversationContentHeight(lines:)`)에 섞지 않는다 — 그 산식은 줄만 센다.
             let natural = max(
                 MessagePanelLayout.minShownConversationHeight,
-                MessagePanelLayout.conversationContentHeight(lines: lines)
+                MessagePanelLayout.conversationContentHeight(lines: lines, textSize: store.chatTextSize.pointSize)
                     + (olderRow == nil ? 0 : MessagePanelLayout.olderRowHeight + 6)
             )
             MessageConversationView(
@@ -597,9 +603,12 @@ struct CheckMessageView: View {
                 // 사진 말풍선(2026-11-11)이 그림을 받고 크게 보기를 여는 문.
                 photoContext: store.messagePhotoContext
             )
+            // 대화 글자 크기(0.4.5 ⌘+ · ⌘−) — 말풍선 본문 · 사진 설명이 이 값으로 그린다(위 틀 추정도 같은 값).
+            .environment(\.chatTextSize, store.chatTextSize.pointSize)
             .frame(height: min(cap, natural))
             .frame(maxWidth: .infinity)
             .background(conversationBackground)
+            .overlay(alignment: .top) { ChatTextSizeNoticeView(notice: store.chatTextSizeNotice) }
         } else {
             emptyState
                 .frame(height: min(cap, MessagePanelLayout.emptyStateHeight))
@@ -722,6 +731,11 @@ struct MessageConversationView: View {
     @State private var contentFrame: CGRect = .zero
     /// 위로 올리면 지난 대화를 저절로 받는 판정(2026-12-05 #d_omR2QnNVqnc0 — 규칙은 `ChatOlderAutoLoad` 한 곳).
     @State private var olderAuto = ChatOlderAutoLoad()
+    /// 대화 글자 크기(0.4.5 — 바뀌면 모든 말풍선 높이가 한꺼번에 바뀐다: 바닥에서 보던 중이면 바닥에 남긴다).
+    @Environment(\.chatTextSize) private var textSize
+    /// 글자 크기를 바꾼 직후 바닥에 붙여 둘 기한. 게으른 더미는 자란 줄을 여러 번에 나눠 재므로(12-07 실측 — 한 번 맞춤 뒤 7pt 남음)
+    /// 그 사이 내용 높이가 바뀔 때마다 다시 맞춘다.
+    @State private var stickToBottomUntil: Date?
 
     var body: some View {
         if clipsInsteadOfScrolling {
@@ -743,6 +757,14 @@ struct MessageConversationView: View {
                         proxy.frame(in: .named(MessageScrollFollow.coordinateSpaceName))
                     } action: { frame in
                         contentFrame = frame
+                        // 글자 크기를 바꾼 직후 — 내용이 다시 재어질 때마다 바닥에서 떠 있으면 다시 붙인다(맞춘 뒤엔 자리 바뀜이 없어 멈춘다).
+                        if let until = stickToBottomUntil {
+                            if Date() >= until {
+                                stickToBottomUntil = nil
+                            } else if frame.maxY - viewportHeight > 0.5 {
+                                proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+                            }
+                        }
                         follow.measured(contentHeight: frame.height, viewportHeight: viewportHeight, contentMaxY: frame.maxY)
                         // 위로 올려 맨 위에 닿았다 → 지난 쪽 한 번(12-05). minY 가 곧 −스크롤 위치다.
                         if olderAuto.scrolled(distanceFromTop: -frame.minY, canLoad: olderRow?.loadsOnReachingTop ?? false) {
@@ -798,6 +820,14 @@ struct MessageConversationView: View {
                     DispatchQueue.main.async { scrollToBottom(proxy, animated: false) }
                 }
                 .onChange(of: follow) { _, next in onFollowChange?(next) }
+                // 글자 크기를 바꿨다(0.4.5 ⌘+ · ⌘−) — 바닥에서 보던 중이면 바닥에 남긴다(사진이 늦게 자랄 때와 같은 두 번 맞춤).
+                // 올려 읽던 중이면 그대로 둔다(macOS 14 에는 `.sizeChanges` 앵커가 없다 — 위에서의 거리가 지켜진다).
+                .onChange(of: textSize) { _, _ in
+                    guard follow.isNearBottom else { return }
+                    stickToBottomUntil = Date().addingTimeInterval(0.6)
+                    scrollToBottom(proxy, animated: false)
+                    DispatchQueue.main.async { scrollToBottom(proxy, animated: false) }
+                }
                 // 대화가 틀에 다 들어가 올릴 수 없다 → 줄 수가 바뀔 때마다 한 쪽(12-05 — 붙은 게 없으면 멈춘다).
                 .onChange(of: olderFitProbe, initial: true) { _, probe in
                     guard probe.fits, olderAuto.fits(key: probe.key, canLoad: probe.canLoad) else { return }
@@ -1226,6 +1256,8 @@ private struct MessageBubbleRow: View {
     var rendersPlainText: Bool = false
     /// 사진 말풍선(2026-11-11)의 그림 · 크게 보기 문. nil 이면 사진 자리표만 그린다.
     var photoContext: MessagePhotoBubbleContext? = nil
+    /// 대화 글자 크기(0.4.5 ⌘+ · ⌘−). 앱 갈래(`ChatBubbleText`)는 같은 환경값을 스스로 읽는다.
+    @Environment(\.chatTextSize) private var chatTextSize
 
     private var clockText: String { MessageThreadBuilder.clockText(entry.createdAt) }
 
@@ -1363,7 +1395,8 @@ private struct MessageBubbleRow: View {
     private var textBubble: some View {
         Group {
             if rendersPlainText {
-                Text(ChatMarkdownText.attributed(AingStickerText.preview(for: entry.body), isMine: entry.isMine))
+                Text(ChatMarkdownText.attributed(AingStickerText.preview(for: entry.body), isMine: entry.isMine,
+                                                 textSize: chatTextSize))
                     .font(.caption)
                     .foregroundStyle(ChatMarkdownText.bodyColor(isMine: entry.isMine))
                     .tint(ChatMarkdownText.linkColor(isMine: entry.isMine))

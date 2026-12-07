@@ -892,6 +892,38 @@ struct ChatBubbleSelectionTests {
         #expect(Double(moved.minY + moved.maxY - base.minY - base.maxY) / 2 > 1, "세로 자리 눈금이 1pt 어긋남을 못 가른다(\(base) → \(moved))")
     }
 
+    /// 대화 글자 크기(0.4.5 ⌘+ · ⌘−)의 **새 크기**(9 · 11 · 12 · 14 · 15pt)에서도 앱 갈래(NSTextView)와 스냅샷 갈래(SwiftUI `Text`)가 같은 틀이다.
+    /// 줄 높이 규칙(`ChatBubbleLineMetrics`)은 10 · 13 · 15 · 17pt 에서만 실측했었다(인계 §8 위험 ②). 크기는 환경값 `chatTextSize` 하나로 두 갈래에 간다.
+    /// 기준선: 14pt 말풍선은 10pt 보다 확실히 높다 — 환경값이 실제로 두 갈래에 닿는다.
+    @Test func 글자_크기를_바꿔도_앱_갈래와_스냅샷_갈래가_같은_틀이다() throws {
+        let bodies = ["안녕하세요", "오늘 회의는 세 시에 시작합니다. 자료는 미리 올려 두었으니 확인 부탁드려요", "## 제목\n본문 한 줄"]
+        let blank = try CBHost(Color.clear, width: MessagePanelLayout.contentWidth, height: 160).bitmap()
+        func render(_ entry: MessageHistoryEntry, plain: Bool, size: CGFloat) throws -> NSBitmapImageRep {
+            let host = CBHost(cbSingleBubble(entry, plain: plain).environment(\.chatTextSize, size),
+                              width: MessagePanelLayout.contentWidth, height: 160)
+            if !plain { try #require(host.bubbles().count == 1, "앱 갈래에 글자 뷰가 없다") }
+            return try host.bitmap()
+        }
+        func ink(_ bitmap: NSBitmapImageRep) throws -> (minX: Int, maxX: Int, minY: Int, maxY: Int) {
+            try #require(cbInk(bitmap, against: blank), "아무것도 안 그려졌다")
+        }
+        for size: CGFloat in [9, 11, 12, 14, 15] {
+            for body in bodies {
+                for isMine in [false, true] {
+                    let entry = cbEntry("b1", body, isMine: isMine)
+                    let app = try ink(render(entry, plain: false, size: size))
+                    let snapshot = try ink(render(entry, plain: true, size: size))
+                    let deltas = [app.minX - snapshot.minX, app.maxX - snapshot.maxX, app.minY - snapshot.minY, app.maxY - snapshot.maxY]
+                    #expect(deltas.allSatisfy { $0 == 0 },
+                            "\(Int(size))pt: 앱 갈래(\(app))와 스냅샷 갈래(\(snapshot))의 틀이 다르다 — \(body.debugDescription) mine=\(isMine) Δ\(deltas)")
+                }
+            }
+        }
+        let small = try ink(render(cbEntry("b1", "안녕하세요", isMine: false), plain: false, size: 10))
+        let large = try ink(render(cbEntry("b1", "안녕하세요", isMine: false), plain: false, size: 14))
+        #expect(large.minY < small.minY - 4, "14pt 말풍선이 10pt 보다 높지 않다 — 크기가 앱 갈래에 안 닿는다(\(small) → \(large))")
+    }
+
     // MARK: ⑦ 강조색 · 보이스오버 · 스크롤
 
     /// 고른 영역 강조가 **파란 내 말풍선에서도 보이고**, 흰 글자가 그 위에서 읽힌다. 받은 말풍선도 같다.

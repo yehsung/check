@@ -43,6 +43,18 @@ enum ChatMarkdownText {
         }
     }
 
+    /// 제목 크기 상한(pt — 글자 크기 150% 에서도 말풍선 폭 190pt 안에서 한글 몇 자는 들어가게).
+    static let maxHeadingSize: CGFloat = 22
+
+    /// 대화 글자 크기(`ChatTextSize` — ⌘+ · ⌘−)를 입힌 크기. 본문은 그 크기 그대로, 제목은 같은 비율로 키우고 정수 pt 로 반올림 · 상한 22.
+    /// 기본 10pt 에서는 위 표와 **같은 값**이다(기존 크기 표 · 높이 추정 시험이 그대로 초록이어야 한다).
+    static func fontSize(for kind: ChatMarkdownLineKind, textSize: CGFloat) -> CGFloat {
+        let base = fontSize(for: kind)
+        guard textSize != baseSize else { return base }
+        guard case .heading = kind else { return textSize }
+        return min(maxHeadingSize, (base * textSize / baseSize).rounded())
+    }
+
     // MARK: 그릴 조각 — 두 그리기가 같이 옮겨 적는 목록
 
     /// 말풍선이 그리는 조각 하나 — 코어 조각(`ChatMarkdownPiece` — 무엇을 그리는가)에 맥 크기(pt)를 입힌 것. 이어 붙이면 말풍선에 보이는 글자 전부다.
@@ -57,11 +69,11 @@ enum ChatMarkdownText {
         let isBold: Bool
         let link: URL?
 
-        /// 코어 조각 → 맥 조각. 줄 사이 "\n" 은 본문 크기다(코어가 `.paragraph` 로 준다).
-        init(_ core: ChatMarkdownPiece) {
+        /// 코어 조각 → 맥 조각. 줄 사이 "\n" 은 본문 크기다(코어가 `.paragraph` 로 준다). `textSize` — 대화 글자 크기(기본 10).
+        init(_ core: ChatMarkdownPiece, textSize: CGFloat = ChatMarkdownText.baseSize) {
             kind = core.kind
             text = core.text
-            size = ChatMarkdownText.fontSize(for: core.line)
+            size = ChatMarkdownText.fontSize(for: core.line, textSize: textSize)
             isBold = core.isBold
             link = core.link
         }
@@ -69,8 +81,8 @@ enum ChatMarkdownText {
 
     /// 본문 → 그릴 조각들. **이모티콘 폴백은 부르는 쪽이 먼저 거친다**(`AingStickerText.preview` → 여기).
     /// `format` — 1:1 은 늘 `.full`, 그룹 대화방은 서버 스위치를 따른다(`WorkTimerStore.groupChatFormat`).
-    static func pieces(_ body: String, format: ChatMarkdownFormat = .full) -> [Piece] {
-        ChatMarkdownPieces.pieces(body, format: format).map(Piece.init)
+    static func pieces(_ body: String, format: ChatMarkdownFormat = .full, textSize: CGFloat = baseSize) -> [Piece] {
+        ChatMarkdownPieces.pieces(body, format: format).map { Piece($0, textSize: textSize) }
     }
 
     /// 한 줄에 그리는 쪽이 **덧붙이는** 글자 수(호스트 꼬리표). 말풍선 높이 추정이 같은 글자로 세게 한다(코어 `ChatMarkdownPieces.addedCharacters`).
@@ -81,10 +93,11 @@ enum ChatMarkdownText {
     // MARK: SwiftUI — 렌더 시험·스냅샷 대체 경로
 
     /// 본문 → SwiftUI `Text` 에 그릴 글자. 앱의 말풍선은 이것이 아니라 `nsAttributed` 를 그린다(파일 머리 주석).
-    static func attributed(_ body: String, isMine: Bool, format: ChatMarkdownFormat = .full) -> AttributedString {
+    static func attributed(_ body: String, isMine: Bool, format: ChatMarkdownFormat = .full,
+                           textSize: CGFloat = baseSize) -> AttributedString {
         let palette = Palette(isMine: isMine)
         var result = AttributedString()
-        for piece in pieces(body, format: format) {
+        for piece in pieces(body, format: format, textSize: textSize) {
             var text = AttributedString(piece.text)
             switch piece.kind {
             case .span:
@@ -110,11 +123,11 @@ enum ChatMarkdownText {
 
     /// 그룹 대화방 '@이름' 칠하기(SwiftUI 갈래 — 렌더 시험 · 스냅샷). AppKit 갈래 `applyMentions` 와 같은 자리 · 같은 모양.
     static func attributed(_ body: String, isMine: Bool, format: ChatMarkdownFormat, raw: String,
-                           mentions: [GroupChatMention]) -> AttributedString {
-        var result = attributed(body, isMine: isMine, format: format)
+                           mentions: [GroupChatMention], textSize: CGFloat = baseSize) -> AttributedString {
+        var result = attributed(body, isMine: isMine, format: format, textSize: textSize)
         guard !mentions.isEmpty else { return result }
         // 칠할 자리 · 글자 크기는 AppKit 갈래와 같은 글에서 읽는다(제목 줄의 이름은 제목 크기 그대로).
-        let ns = NSMutableAttributedString(attributedString: nsAttributed(body, isMine: isMine, format: format))
+        let ns = NSMutableAttributedString(attributedString: nsAttributed(body, isMine: isMine, format: format, textSize: textSize))
         let drawn = ns.string
         for mention in applyMentions(to: ns, raw: raw, mentions: mentions, isMine: isMine) {
             guard let range = Range(mention.nsRange, in: drawn),
@@ -173,13 +186,14 @@ enum ChatMarkdownText {
     ///
     /// SwiftUI 쪽은 본문 색을 `Text` 의 `.foregroundStyle` 이 칠하지만, AppKit 글자 뷰에는 그 수식어가 없으므로 조각마다 색을 박는다
     /// (`textColor` 를 뷰에 주면 꼬리표 색까지 덮는다).
-    static func nsAttributed(_ body: String, isMine: Bool, format: ChatMarkdownFormat = .full) -> NSAttributedString {
+    static func nsAttributed(_ body: String, isMine: Bool, format: ChatMarkdownFormat = .full,
+                             textSize: CGFloat = baseSize) -> NSAttributedString {
         let palette = AppKitPalette(isMine: isMine)
         let paragraph = paragraphStyle
         let result = NSMutableAttributedString()
         let core = ChatMarkdownPieces.pieces(body, format: format)
         let copyLinks = ChatMarkdownPieces.copyLinks(core)
-        for (index, piece) in core.map(Piece.init).enumerated() {
+        for (index, piece) in core.map({ Piece($0, textSize: textSize) }).enumerated() {
             var attributes: [NSAttributedString.Key: Any] = [
                 .font: nsFont(size: piece.size, isBold: piece.isBold),
                 .foregroundColor: palette.text,
@@ -232,9 +246,9 @@ enum ChatMarkdownText {
     }
 
     /// 본문 기본 속성 — 글자 뷰의 `typingAttributes`(끝 줄바꿈 뒤 빈 줄의 높이가 이 글꼴로 정해진다).
-    static func nsBaseAttributes(isMine: Bool) -> [NSAttributedString.Key: Any] {
+    static func nsBaseAttributes(isMine: Bool, textSize: CGFloat = baseSize) -> [NSAttributedString.Key: Any] {
         [
-            .font: nsFont(size: baseSize, isBold: false),
+            .font: nsFont(size: textSize, isBold: false),
             .foregroundColor: AppKitPalette(isMine: isMine).text,
             .paragraphStyle: paragraphStyle,
         ]

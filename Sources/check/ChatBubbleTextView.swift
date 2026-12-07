@@ -99,11 +99,12 @@ final class ChatBubbleTextView: NSTextView {
     /// 그릴 글자를 바꾼다. `shown` 은 이모티콘 폴백을 지난 본문이다(마크다운 해석은 `ChatMarkdownText.nsAttributed`).
     /// `format` — 1:1 은 `.full`, 그룹 대화방은 서버 스위치(꺼지면 링크만).
     func show(_ shown: String, isMine: Bool, format: ChatMarkdownFormat = .full, raw: String = "",
-              mentions: [GroupChatMention] = []) {
-        let text = NSMutableAttributedString(attributedString: ChatMarkdownText.nsAttributed(shown, isMine: isMine, format: format))
+              mentions: [GroupChatMention] = [], textSize: CGFloat = ChatMarkdownText.baseSize) {
+        let text = NSMutableAttributedString(attributedString: ChatMarkdownText.nsAttributed(
+            shown, isMine: isMine, format: format, textSize: textSize))
         ChatMarkdownText.applyMentions(to: text, raw: raw, mentions: mentions, isMine: isMine)
         textStorage?.setAttributedString(text)
-        typingAttributes = ChatMarkdownText.nsBaseAttributes(isMine: isMine)
+        typingAttributes = ChatMarkdownText.nsBaseAttributes(isMine: isMine, textSize: textSize)
         linkTextAttributes = ChatMarkdownText.nsLinkAttributes(isMine: isMine)
         selectedTextAttributes = [.backgroundColor: ChatMarkdownText.nsSelectionColor(isMine: isMine)]
         setSelectedRange(NSRange(location: 0, length: 0))
@@ -427,6 +428,10 @@ struct ChatBubbleText: NSViewRepresentable {
     /// 그룹 대화방 '@이름'(본문 `raw` 기준 서버 자리 — 그린 글로 옮겨 칠한다). 1:1 은 빈 목록.
     var mentions: [GroupChatMention] = []
     var onOpenMention: ((String) -> Void)?
+    /// 대화 글자 크기(0.4.5 ⌘+ · ⌘− — 1:1 패널 · 그룹 대화방 뿌리가 넣는 환경값).
+    /// ★ `context.environment` 로 읽지 않고 **이 뷰의 입력**으로 잡는다: 환경 쪽으로만 읽으면 글자는 다시 박혀도 SwiftUI 가 이 뷰의 크기를
+    ///   다시 묻지 않아(`sizeThatFits`) 15pt 글자가 10pt 때 틀에 갇혔다(12-07 화면 밖 실측 — 40개 가운데 하나만 자람).
+    @Environment(\.chatTextSize) private var textSize
 
     final class Coordinator {
         /// 지금 뷰가 그리는 글자. 같으면 글자를 다시 박지 않는다(고르던 구간이 날아간다).
@@ -441,31 +446,35 @@ struct ChatBubbleText: NSViewRepresentable {
         let format: ChatMarkdownFormat
         let raw: String
         let mentions: [GroupChatMention]
+        /// 대화 글자 크기(⌘+ · ⌘− — 환경값 `chatTextSize`). ★ 키에 꼭 있어야 한다 — 없으면 글자가 같아 다시 박지 않고 잰 크기 캐시도 안 지워
+        /// 키를 눌러도 말풍선이 안 바뀐다(인계 §8 ③).
+        let textSize: CGFloat
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> ChatBubbleTextView {
         let view = ChatBubbleTextView.make()
-        apply(to: view, coordinator: context.coordinator)
+        apply(to: view, coordinator: context.coordinator, textSize: textSize)
         return view
     }
 
     func updateNSView(_ view: ChatBubbleTextView, context: Context) {
-        apply(to: view, coordinator: context.coordinator)
+        apply(to: view, coordinator: context.coordinator, textSize: textSize)
     }
 
-    private func apply(to view: ChatBubbleTextView, coordinator: Coordinator) {
+    private func apply(to view: ChatBubbleTextView, coordinator: Coordinator, textSize: CGFloat) {
         view.rawBody = raw
         view.onReport = onReport
         view.onReportReason = onReportReason
         view.reportReasonTitle = reportReasonTitle
         view.onOpenMention = onOpenMention
-        let key = ShownKey(shown: shown, isMine: isMine, format: format, raw: mentions.isEmpty ? "" : raw, mentions: mentions)
+        let key = ShownKey(shown: shown, isMine: isMine, format: format, raw: mentions.isEmpty ? "" : raw, mentions: mentions,
+                           textSize: textSize)
         guard coordinator.shownKey != key else { return }
         coordinator.shownKey = key
         coordinator.measured = [:]
-        view.show(shown, isMine: isMine, format: format, raw: raw, mentions: mentions)
+        view.show(shown, isMine: isMine, format: format, raw: raw, mentions: mentions, textSize: textSize)
     }
 
     /// 높이는 **제안된 폭에서 실제로 배치해** 잰다(줄 수 · 제목 크기에 따라 자라고, 폭이 좁으면 접힌다). 여백까지 더한 말풍선 한 장 크기다.

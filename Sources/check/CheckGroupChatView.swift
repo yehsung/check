@@ -92,6 +92,9 @@ struct GroupChatContent: View {
         let chat = store.groupChat
         VStack(spacing: GroupChatLayout.spacing) {
             list(chat)
+                // 대화 글자 크기(0.4.5 ⌘+ · ⌘−) — 글 말풍선 · 사진 설명이 이 값으로 그린다. 목록 높이는 고정 예산이라 보이는 글 수만 바뀐다.
+                .environment(\.chatTextSize, store.chatTextSize.pointSize)
+                .overlay(alignment: .top) { ChatTextSizeNoticeView(notice: store.chatTextSizeNotice) }
             GroupChatComposer(store: store)
         }
     }
@@ -203,6 +206,8 @@ struct GroupChatContent: View {
                 followNewMessages(chat, old: old, new: new)
             }
             .onChange(of: follow) { _, next in onFollowChange?(next) }
+            // 글자 크기를 바꿨다(0.4.5 ⌘+ · ⌘−) — 바닥에서 보던 중이면 바닥 붙임이 그대로 맡고, 올려 읽던 중이면 읽던 자리를 지킨다.
+            .onChange(of: store.chatTextSize) { _, _ in scroller.keepReadingSpotForResize() }
             .onChange(of: chat.teamID) { _, _ in
                 // 대화방이 떠 있는 채 그룹만 바뀜(찌르기에서 열기 등) — 새 방은 맨 밑에서 · 단추 없음.
                 follow.jumpedToBottom()
@@ -432,6 +437,8 @@ struct GroupChatMessageRow: View {
     var rendersPlainText = false
     /// 칠한 '@이름' 을 눌렀다(값 = 소문자 user id) — 그 사람 프로필(0.4.5). nil 이면 칠하기만.
     var onOpenMention: ((String) -> Void)? = nil
+    /// 대화 글자 크기(0.4.5 ⌘+ · ⌘−). 앱 갈래(`ChatBubbleText`)는 같은 환경값을 스스로 읽는다.
+    @Environment(\.chatTextSize) private var chatTextSize
 
     private var clockText: String {
         guard let date = message.createdAt?.date else { return "" }
@@ -549,7 +556,8 @@ struct GroupChatMessageRow: View {
         let mentions = message.mentionRanges
         if rendersPlainText {
             textBubble {
-                Text(ChatMarkdownText.attributed(shown, isMine: isMine, format: format, raw: body, mentions: mentions))
+                Text(ChatMarkdownText.attributed(shown, isMine: isMine, format: format, raw: body, mentions: mentions,
+                                                 textSize: chatTextSize))
                     .foregroundStyle(ChatMarkdownText.bodyColor(isMine: isMine))
                     .tint(ChatMarkdownText.linkColor(isMine: isMine))
                     .environment(\.openURL, OpenURLAction(handler: ChatMarkdownText.openAction))
@@ -927,6 +935,9 @@ final class GroupChatScrollHandle {
     private var bottomOnNextSize = false
     /// 지난 글이 위에 붙는 바퀴 — 붙기 전 바닥까지 거리. 다음 문서 크기 바뀜에서 쓰고 지운다.
     private var keepDistanceFromBottom: CGFloat?
+    /// 글자 크기를 바꾼 바퀴(0.4.5 ⌘+ · ⌘−) — 바뀌기 전 틀 가운데가 문서에서 차지한 비율 · 적은 시각. 모든 말풍선이 한꺼번에 자라므로
+    /// 위에서의 거리를 지키면 읽던 글이 밀려난다 — 같은 비율 자리를 틀 가운데에 다시 둔다(추정이지만 글 단위로 크게 어긋나지 않는다).
+    private var keepCenterFraction: (fraction: CGFloat, at: Date)?
     private var lastOlderSerial: Int?
     private var updatedOnce = false
     /// 단추로 미끄러져 내려가는 중 — 그 사이 크기 바뀜이 애니메이션을 끊지 않게.
@@ -982,7 +993,22 @@ final class GroupChatScrollHandle {
         pinned = next
     }
 
+    /// 글자 크기가 바뀌기 직전(SwiftUI 갱신 단계 — 문서는 아직 옛 높이)에 부른다. 바닥에 붙어 있으면 할 일 없음(바닥 붙임이 맡는다).
+    func keepReadingSpotForResize() {
+        guard !pinned, let (clip, document) = geometry, document.frame.height > 0 else { return }
+        let center = offsetFromTop + clip.bounds.height / 2
+        keepCenterFraction = (center / document.frame.height, Date())
+    }
+
     private func sizeChanged() {
+        if let keep = keepCenterFraction {
+            keepCenterFraction = nil
+            // 문서 높이가 안 바뀌어(다 들어가는 짧은 대화) 알림이 늦게 온 것이면 낡은 값이다 — 다른 바뀜(새 글)에 쓰지 않는다.
+            if Date().timeIntervalSince(keep.at) < 1, !pinned, let (clip, document) = geometry {
+                setOffsetFromTop(keep.fraction * document.frame.height - clip.bounds.height / 2)
+                return
+            }
+        }
         if let keep = keepDistanceFromBottom {
             keepDistanceFromBottom = nil
             guard let (clip, document) = geometry else { return }

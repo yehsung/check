@@ -873,7 +873,8 @@ struct ChatMarkdownBubbleTests {
         let view = try cmSource("CheckMessageView.swift")
         let bubble = try #require(cmRegion(view, from: "private var textBubble: some View {", to: "\n    }"))
         // 스냅샷 갈래.
-        #expect(bubble.contains("Text(ChatMarkdownText.attributed(AingStickerText.preview(for: entry.body), isMine: entry.isMine))"))
+        #expect(bubble.contains("Text(ChatMarkdownText.attributed(AingStickerText.preview(for: entry.body), isMine: entry.isMine,"))
+        #expect(bubble.contains("textSize: chatTextSize))"), "스냅샷 갈래가 대화 글자 크기(0.4.5)를 안 받는다")
         #expect(bubble.contains(".environment(\\.openURL, OpenURLAction(handler: ChatMarkdownText.openAction))"),
                 "스냅샷 갈래 링크 문 앞의 스킴 검사가 없다")
         #expect(bubble.contains(".tint(ChatMarkdownText.linkColor(isMine: entry.isMine))"))
@@ -904,7 +905,7 @@ struct ChatMarkdownBubbleTests {
 
         // 틀 높이 추정도 말풍선과 같은 글자(이모티콘 폴백 → 마크다운)로 센다.
         let estimate = try #require(cmRegion(view, from: "static func conversationContentHeight(", to: "\n    }"))
-        #expect(estimate.contains("textBubbleHeight(AingStickerText.preview(for: entry.body))"))
+        #expect(estimate.contains("textBubbleHeight(AingStickerText.preview(for: entry.body), textSize: textSize)"))
     }
 }
 

@@ -145,6 +145,11 @@ package nonisolated struct HillDuelSnapshot: Equatable, Sendable {
     package var hasGhost: Bool
     /// 프레임이 1초 넘게 안 온다 — 유령 흐리게 + '연결 확인 중'. 상대 판이 끝났으면(결승 · 커피 끝 · 3분 끝) 거짓(방송이 멎는 것이 정상).
     package var ghostStale: Bool
+    /// 다시 켠 앱의 내 판이 **다시 켠 자리에서 멈췄다**(12-07 결정 G2) — 다시 켠 엔진이 따라잡는 사이(다시 켠 순간 앞)에 커피가 떨어졌다.
+    /// 출발 30초(커피 한 통)가 지난 판에서 앱을 다시 켜면 늘 이렇다(새 엔진은 출발선에서 손 뗀 채 구른다 — 엔진을 이어 붙일 수 없다).
+    /// 규칙은 그대로(커피 끝 `p_out` · 서버 거리 그대로)이고 **글만** 바뀐다: 끝 알약 · 결과 까닭이 '커피가 떨어졌어요' 대신
+    /// `HillDuelNoticeText.relaunchStopped`. 다시 켠 판인지는 스토어의 '다시 켬' 표시(`HillDuelStore.resumedAtTick`)로 가른다.
+    package var stoppedByRelaunch: Bool = false
 
     /// 나 − 상대(m). 양수면 내가 앞.
     package var gap: Int { myDistance - opponentDistance }
@@ -211,6 +216,11 @@ package final class HillDuelStore {
     @ObservationIgnored package internal(set) var startUptime: TimeInterval?
     /// 출발 뒤 엔진에 먹인 시간(1/120,000초 단위).
     @ObservationIgnored package internal(set) var fedUnits = 0
+    /// '다시 켬' 표시(12-07 결정 G2) — 이 엔진은 **다시 켠 앱**이 만들었다: 엔진을 만드는 순간 서버가 이미 내 준비(`me.ready`)를 안다
+    /// (앞서 돌던 이 앱이 준비 · 보고를 냈다 — 처음 판을 받은 앱은 엔진을 먼저 만들고 그 뒤에 준비를 낸다). 값은 그 순간이 출발 뒤 몇
+    /// 걸음인가(서버 시계 `server_now_ms − start_at_ms` · 출발 전이면 0). 처음부터 이 앱이 둔 판이면 nil. 판을 비우면(`resetRun`) 지운다.
+    /// 다시 켠 엔진이 이 걸음 안(따라잡는 사이)에 커피가 떨어지면 '다시 켠 자리에서 멈춘 판'이다(`HillDuelSnapshot.stoppedByRelaunch`).
+    @ObservationIgnored package internal(set) var resumedAtTick: Int?
     @ObservationIgnored package internal(set) var gasHeld = false
     @ObservationIgnored package internal(set) var brakeHeld = false
     @ObservationIgnored var loopTask: Task<Void, Never>?
@@ -710,6 +720,7 @@ package final class HillDuelStore {
             game = HillGame(seed: seed, mode: .duel(goalMeters: next.goalM, limitTicks: next.limitTicks))
             fedUnits = 0
             game?.setControls(gas: gasHeld, brake: brakeHeld)
+            resumedAtTick = (state.me?.ready ?? false) ? Self.ticksSinceStart(state) : nil
         }
         if let start = state.startAtMs, startUptime == nil {
             let localStartMs = start - serverClockOffsetMs
@@ -738,6 +749,12 @@ package final class HillDuelStore {
         }
         syncHoldingActivity()
         return .applied
+    }
+
+    /// state 가 말하는 지금이 출발 뒤 몇 걸음인가(서버 시계끼리 — 기기 시계 어긋남이 안 섞인다). 출발 전 · 시각 모름이면 0.
+    nonisolated static func ticksSinceStart(_ state: HillDuelStatePayload) -> Int {
+        guard let start = state.startAtMs, let now = state.serverNowMs, now > start else { return 0 }
+        return Int(((now - start) * Double(HillGame.stepsPerSecond) / 1_000).rounded(.down))
     }
 
     nonisolated static func outcome(result: String?, winner: String?, myID: String?) -> HillDuelOutcome? {
@@ -776,6 +793,7 @@ package final class HillDuelStore {
         ghost = HillDuelGhost()
         startUptime = nil
         fedUnits = 0
+        resumedAtTick = nil
         // 앞 판에서 밟힌 채 남은 페달이 다음 판 엔진으로 옮겨 가지 않게(새 엔진은 `setControls(gas: gasHeld, …)` 로 태어난다).
         gasHeld = false
         brakeHeld = false

@@ -42,7 +42,8 @@ struct HillDuelPanel: View {
                 } else if let fixedNow {
                     HillDuelMatchView(store: store, now: fixedNow)
                 } else {
-                    TimelineView(.animation) { context in
+                    // 끝난 판은 그림이 멈춰 있다(G1 — 코어가 엔진 · 유령을 더 안 민다) — 매 화면 주사로 다시 그리지 않는다(폰과 같다).
+                    TimelineView(.animation(minimumInterval: nil, paused: store.match?.isFinished == true)) { context in
                         HillDuelMatchView(store: store, now: store.uptime(), tick: context.date)
                     }
                 }
@@ -459,12 +460,9 @@ struct HillDuelStage: View {
         }
     }
 
+    /// 다시 켠 자리에서 멈춘 판이면 커피 글 대신 '앱을 다시 켜서 이 판은 여기서 멈췄어요'(G2 — 코어 한 곳 · 폰과 같은 글).
     private var waitingLine: String {
-        switch shot.myStatus {
-        case .finished: HillDuelNoticeText.finishedLine
-        case .outOfCoffee: HillDuelNoticeText.outOfCoffee
-        case .running, .respawning: HillDuelNoticeText.timeUpLine
-        }
+        HillDuelNoticeText.endLine(shot.myStatus, stoppedByRelaunch: shot.stoppedByRelaunch)
     }
 
     private func centerCard(_ title: String, sub: String?) -> some View {
@@ -582,7 +580,8 @@ struct HillDuelResultCard: View {
             Text(title(match?.outcome)).font(.system(size: 30, weight: .heavy, design: .rounded))
                 .foregroundStyle(match?.outcome == .win ? HillDuelPalette.ghost.color : .white)
             if let reason = match?.endReason {
-                Text(HillDuelNoticeText.reasonText(reason, won: won)).font(.callout).foregroundStyle(HillDuelPalette.secondary)
+                Text(HillDuelNoticeText.reasonText(reason, won: won, stoppedByRelaunch: shot.stoppedByRelaunch))
+                    .font(.callout).foregroundStyle(HillDuelPalette.secondary)
             }
             HStack(spacing: 18) {
                 meters(HillDuelNoticeText.me, shot.myDistance, color: HillDuelPalette.myBar)

@@ -533,4 +533,140 @@ struct V04xxHillDuelRenderTests {
         hrSave(try stageBitmap(won), "10-result-server-final-stage")
         for s in [fresh, revived, won, zero] { s.store.reset() }
     }
+
+    /// 판 끝(12-07 결정 G1): 결과 카드가 뜨면 뒤의 판 그림 · 남은 시간이 멈춘다 — 끝난 뒤 3초를 흘려도(화면 프레임이 엔진 · 유령을 미는
+    /// 길 그대로) 창 그림이 한 픽셀도 안 바뀐다. 멈추지 않으면 결과 카드 뒤에서 손 뗀 차가 굴러가고 시계가 흘렀다.
+    /// ★ 기준선: 끝나기 전 같은 3초는 창 그림이 바뀐다(차 · 땅 · 시계 · 유령).
+    @Test
+    func finishedBoardStandsStill() throws {
+        let race = try HRRace("freeze", myGasAfter: 0, opponentGasAfter: 0.4)
+        race.run(to: 17)
+        let before = try HRImage(try hrPanel(race))
+        race.run(to: 20)
+        let live = try HRImage(try hrPanel(race))
+        let moving = hrDiff(before, live).count
+        #expect(moving > 2_000, "★ 기준선: 끝나기 전 3초인데 창 그림이 거의 안 바뀌었다(갈린 \(moving))")
+        let shot = race.shot
+        #expect(shot.screen == .playing && !shot.waitingForResult)
+        // 서버 결과: 상대 기권(내 승 +5) — 판이 끝난 순간.
+        let nowMs = race.clock.wallMs
+        race.store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            status: "finished", nowMs: nowMs, startMs: nowMs - 20_000, stake: 5, meSeq: 99, meDist: shot.myDistance,
+            opDist: shot.opponentDistance, result: "challenger_win", winner: hdwMe, reason: "resign",
+            finalMe: shot.myDistance, finalOp: shot.opponentDistance)))
+        let done = race.shot
+        #expect(done.screen == .finished)
+        let atEnd = try hrPanel(race)
+        hrSave(atEnd, "11-finished-board-stands-still")
+        race.run(to: 23)
+        #expect(race.shot == done, "끝난 뒤 3초에 한 장이 바뀌었다")
+        let later = try HRImage(try hrPanel(race))
+        let drift = hrDiff(try HRImage(atEnd), later).count
+        #expect(drift == 0, "끝난 뒤 3초에 결과 카드 뒤 판 그림 · 시계가 움직였다(갈린 \(drift))")
+        race.store.reset()
+    }
+
+    /// 다시 켠 판(12-07 결정 G2): 출발 30초가 지나 다시 켠 앱은 다시 켠 자리(서버 거리)에서 멈춘다 — 판정 알약 · 결과 까닭이 '커피가
+    /// 떨어졌어요' 대신 '앱을 다시 켜서 이 판은 여기서 멈췄어요'. ★ 기준선: 같은 장에서 '다시 켜서 멈춤'만 끈 그림(커피 글) — 알약 자리
+    /// (판 그림 아래)만 갈린다 · 결과 카드는 까닭 줄만 갈린다.
+    @Test
+    func relaunchStoppedLine() throws {
+        let clock = HDSClock()
+        let store = hrMake("relaunch-stop", clock: clock)
+        let nowMs = clock.wallMs
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: nowMs, startMs: nowMs - 40_000, stake: 5, meSeq: 9, meDist: 120, opDist: 260, opSeq: 30)))
+        for _ in 0..<30 { store.catchUpEngine(at: clock.up) }
+        let shot = store.snapshot(at: clock.up)
+        #expect(shot.stoppedByRelaunch && shot.waitingForResult && shot.myStatus == .outOfCoffee && shot.myDistance == 120)
+        hrSave(try hrBitmap(HillDuelPanel(store: store, fixedNow: clock.up, clipsListInsteadOfScroll: true), "panel"),
+               "12-relaunch-stopped")
+        func stage(_ s: HillDuelSnapshot) throws -> HRImage {
+            try HRImage(try hrBitmap(HillDuelStage(store: store, shot: s, now: clock.up)
+                .frame(width: HillDuelWindowLayout.canvasSize.width, height: HillDuelWindowLayout.canvasSize.height), "stage"))
+        }
+        var coffee = shot
+        coffee.stoppedByRelaunch = false
+        let pill = hrDiff(try stage(shot), try stage(coffee))
+        let size = HillDuelWindowLayout.canvasSize
+        #expect(pill.count > 200 && pill.allSatisfy { $0.y > size.height / 2 }, "알약 글이 판 그림 아래에서만 바뀌어야 한다(\(pill.count))")
+
+        // 결과(둘 다 커피 끝 — fuel): 까닭 줄이 같은 글.
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            status: "finished", nowMs: nowMs, startMs: nowMs - 40_000, stake: 5, meSeq: 10, meDist: 120, opDist: 260,
+            meOutMs: nowMs - 500, opOutMs: nowMs - 200, result: "opponent_win", winner: hdwPeer, reason: "fuel",
+            finalMe: 120, finalOp: 260)))
+        let done = store.snapshot(at: clock.up)
+        #expect(done.screen == .finished && done.stoppedByRelaunch && done.myDistance == 120)
+        hrSave(try hrBitmap(HillDuelPanel(store: store, fixedNow: clock.up, clipsListInsteadOfScroll: true), "panel"),
+               "13-relaunch-stopped-result")
+        var coffeeDone = done
+        coffeeDone.stoppedByRelaunch = false
+        func card(_ s: HillDuelSnapshot) throws -> HRImage {
+            try HRImage(try hrBitmap(HillDuelResultCard(store: store, shot: s).frame(width: 460, height: 260), "card"))
+        }
+        let relaunchCard = try card(done), coffeeCard = try card(coffeeDone)
+        let reasonDiff = hrDiff(relaunchCard, coffeeCard)
+        // (카드 폭은 까닭 줄 길이를 따라 바뀐다 — 테두리도 옮겨지므로 갈린 자리는 재지 않고 수만 잰다. 글은 13번 그림으로 직접 본다.)
+        #expect(reasonDiff.count > 100, "결과 까닭 줄이 다시 켬 글로 안 바뀌었다(\(reasonDiff.count))")
+        store.reset()
+    }
+
+    /// 없으면(12-07 안드로이드 검토 999383cb — 맥 시험이 이 자리를 안 쟀다): 유령이 판 오른쪽 끝에 걸려 있으면 이름표만 판 안에 가두고
+    /// 칩을 그 오른쪽에 붙이면 칩이 판 밖으로 잘린다. 이름표 + 칩 **묶음**을 가둬야 칩이 온전히 선다(`drawGhost` 의 group). 긴 이름으로
+    /// 판 가운데와 오른쪽 끝에서 칩이 더한 유령 색(칩 바탕) 픽셀을 견준다 — 끝에서도 가운데만큼 서고, 유령 색은 판 안에서 끝난다.
+    /// ★ 기준선: 오른쪽 끝 자리는 정말 판 끝이다 — 가운데에서 잰 묶음 폭의 절반을 유령 자리에 더하면 판 폭을 넘는다.
+    @Test
+    func ghostNameTagAndChipStayWholeAtTheRightEdge() throws {
+        var game = HillGame(seed: hrSeed, mode: .duelStandard)
+        game.action()
+        for _ in 0..<240 { game.step() }
+        let frame = HillFrame(game: game)
+        let size = HillDuelWindowLayout.canvasSize
+        let t = MiniGameProjection(container: size, logicalSize: MiniGameCanvas.logicalSize)
+        func pose(_ sx: CGFloat) -> HillDuelGhost.Pose {
+            HillDuelGhost.Pose(x: Double(frame.camX + (sx - CGFloat(HillGame.screenAnchorX)) / frame.ppm), y: Double(frame.cy),
+                               angle: 0, status: .running, distance: 300)
+        }
+        let gold = { (c: (r: Int, g: Int, b: Int)) in hrNear(c, 0xFFC978, tolerance: 40) }
+        func boardBitmap(_ sx: CGFloat, _ status: HillGame.DuelStatus?) throws -> NSBitmapImageRep {
+            let view = Canvas(rendersAsynchronously: false) { context, size in
+                HillDuelDrawing.draw(&context, size: size, game: game, goal: 1_000, ghost: pose(sx), ghostName: "아주긴이름을가진상대",
+                                     ghostStale: false, ghostStatus: status, mascot: nil, shownDistance: 0)
+            }
+            .frame(width: size.width, height: size.height)
+            return try hrBitmap(view, "ghost-edge")
+        }
+        func board(_ sx: CGFloat, _ status: HillGame.DuelStatus?) throws -> HRImage { try HRImage(try boardBitmap(sx, status)) }
+        // 이름표 줄(유령 위 1.85 m · 높이 16 논리 px)의 띠 — 판의 다른 금빛(해질녘 · 컵)을 섞지 않는다.
+        let tagY = t.origin.y + (frame.sy(frame.cy) - 1.85 * frame.ppm) * t.scale
+        let tagBand = CGRect(x: 0, y: tagY - 11 * t.scale, width: size.width, height: 22 * t.scale)
+        func goldX(_ img: HRImage) -> (min: Double, max: Double) {
+            var lo = Double.infinity, hi = -Double.infinity
+            for p in img.pixels(in: tagBand) where gold(img.rgb(p.x, p.y)) {
+                lo = min(lo, Double(p.x) / 2)
+                hi = max(hi, Double(p.x) / 2)
+            }
+            return (lo, hi)
+        }
+        let middle: CGFloat = 170
+        let edge = HillDrawing.logicalWidth - 8
+        let plainMiddle = try board(middle, nil), plainEdge = try board(edge, nil)
+        for status in [HillGame.DuelStatus.finished, .outOfCoffee] {
+            let chipMiddle = try board(middle, status), chipEdge = try board(edge, status)
+            let gainMiddle = chipMiddle.count(in: chipMiddle.all, gold) - plainMiddle.count(in: plainMiddle.all, gold)
+            let gainEdge = chipEdge.count(in: chipEdge.all, gold) - plainEdge.count(in: plainEdge.all, gold)
+            // ★ 기준선: 가운데에서 잰 묶음(이름표 + 칩) 폭의 절반을 끝 유령 자리에 더하면 판 폭을 넘는다 — 가두지 않으면 잘리는 자리다.
+            let span = goldX(chipMiddle)
+            let groupWidth = span.max - span.min
+            let edgeX = Double(t.origin.x + edge * t.scale)
+            #expect(edgeX + groupWidth / 2 > Double(size.width) + 20,
+                    "★ 기준선: 끝 자리가 판 끝이 아니다(유령 \(edgeX) + 묶음 반폭 \(groupWidth / 2) · 판 폭 \(size.width))")
+            #expect(gainMiddle > 300, "\(status): 가운데 칩이 안 그려졌다(\(gainMiddle))")
+            #expect(Double(gainEdge) > Double(gainMiddle) * 0.8,
+                    "\(status): 오른쪽 끝에서 칩이 판 밖으로 잘렸다 — 칩 유령 색 끝 \(gainEdge) · 가운데 \(gainMiddle)")
+            #expect(goldX(chipEdge).max < Double(size.width) - 1, "\(status): 유령 색이 판 오른쪽 끝에 닿았다(잘림)")
+            if status == .outOfCoffee { hrSave(try boardBitmap(edge, status), "14-ghost-chip-right-edge") }
+        }
+    }
 }

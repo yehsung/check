@@ -926,9 +926,10 @@ struct V04xxHillDuelStoreTests {
     func opponentDoneSurvivesLateOldFrameAndState() throws {
         let clock = HDSClock()
         let start = clock.wallMs - 60_000
-        func state(seq: Int, goal: Bool) throws -> HillDuelStatePayload {
+        func state(seq: Int, goal: Bool, out: Bool = false) throws -> HillDuelStatePayload {
             try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: start, meSeq: seq, opDist: 990,
-                                                                  opGoalMs: goal ? clock.wallMs - 500 : nil))
+                                                                  opGoalMs: goal ? clock.wallMs - 500 : nil,
+                                                                  opOutMs: out ? clock.wallMs - 500 : nil))
         }
         func frame(_ seq: Int, _ tick: Int, _ st: HillGame.DuelStatus) -> HillDuelFrame {
             HillDuelFrame(seq: seq, tick: tick, xCentimeters: tick * 10, yCentimeters: 0, angle4096: 0, distance: tick / 10, status: st)
@@ -960,6 +961,139 @@ struct V04xxHillDuelStoreTests {
         let after = missed.snapshot(at: clock.up)
         #expect(missed.match?.opponentGoal == true, "늦게 온 옛 state 가 서버에 선 상대 결승을 지웠다")
         #expect(after.opponentStatus == .finished && !after.ghostStale, "늦게 온 옛 state 로 '연결 확인 중'이 다시 떴다")
+
+        // (다) 상대 커피 끝도 같다(out_at — 결승과 다른 칸이라 따로 든다). 12-07 안드로이드 검토(999383cb): 이 칸의 앞 값 들기만 빼도
+        // 세 기기 시험이 모두 초록이었다(결승만 쟀다) — 맥 · 아이폰도 같은 빈자리.
+        let (ranOut, _, _) = hdsMake("done-late-state-out", clock: clock) { _, _, _ in nil }
+        ranOut.applyState(try state(seq: 3, goal: false))
+        ranOut.receiveFrameEvent(.frame(frame(1, 7_000, .running)))
+        ranOut.receiveFrameEvent(.frame(frame(2, 7_012, .running)))
+        clock.advance(1.5)
+        let outBefore = ranOut.snapshot(at: clock.up)
+        #expect(outBefore.ghostStale && outBefore.opponentStatus == .running, "★ 기준선: 상대 커피 끝을 알기 전 1.5초 멎음은 끊김이다")
+        ranOut.applyState(try state(seq: 4, goal: false, out: true))    // 보고 응답이 상대 커피 끝을 싣는다
+        #expect(!ranOut.snapshot(at: clock.up).ghostStale)
+        ranOut.applyState(try state(seq: 4, goal: false))               // 늦게 온 옛 state(같은 내 seq · 상대 끝 칸 없음)
+        let outAfter = ranOut.snapshot(at: clock.up)
+        #expect(ranOut.match?.opponentOut == true, "늦게 온 옛 state 가 서버에 선 상대 커피 끝을 지웠다")
+        #expect(outAfter.opponentStatus == .outOfCoffee && !outAfter.ghostStale, "늦게 온 옛 state 로 상대 커피 끝이 '연결 확인 중'이 됐다")
+        // 같은 판 안에서만 든다 — 새 판은 앞 판의 상대 커피 끝을 들고 오지 않는다.
+        ranOut.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 5_000, matchID: "dddddddd-0000-4000-8000-0000000000d2")))
+        #expect(ranOut.match?.opponentOut == false, "새 판이 앞 판의 상대 커피 끝을 들고 왔다")
+    }
+
+    /// 없으면(12-07 결정 G1): 판이 끝나 결과 카드가 떠도 화면 프레임이 엔진 · 유령을 계속 밀어 결과 카드 뒤에서 손 뗀 차가 굴러가고
+    /// 남은 시간이 흘렀다(유령은 1초 뒤 흐려졌다). 끝나면 엔진 · 남은 시간 · 유령 · 한 장 전부가 끝난 자리에 선다.
+    /// ★ 기준선: 끝나기 전 같은 3초는 엔진 360걸음 · 남은 시간 3초 · 유령 머리가 간다.
+    @Test("판 끝: 결과 카드가 뜨면 엔진 · 남은 시간 · 유령 · 한 장이 멈춘다(기준선: 끝나기 전 같은 3초는 간다)")
+    func finishedMatchFreezesTheBoard() throws {
+        let clock = HDSClock()
+        let start = clock.wallMs
+        let (store, _, _) = hdsMake("freeze", clock: clock) { _, _, _ in nil }
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: start, startMs: start, opDist: 0)))
+        store.pedal(gas: true, down: true)
+        var seq = 0
+        /// 0.2초 걸음 — 상대 프레임 한 장 · 화면 프레임처럼 엔진 · 유령을 민다.
+        func run(_ seconds: Double) {
+            var t = 0.0
+            while t < seconds - 1e-9 {
+                clock.advance(0.2)
+                t += 0.2
+                seq += 1
+                store.receiveFrameEvent(.frame(HillDuelFrame(seq: seq, tick: seq * 24, xCentimeters: seq * 60, yCentimeters: 0,
+                                                             angle4096: 0, distance: seq / 2, status: .running)))
+                store.catchUpEngine(at: clock.up)
+                store.advanceGhost(at: clock.up)
+            }
+        }
+        run(5)
+        let tick0 = try #require(store.game?.tick), head0 = try #require(store.ghost.playhead)
+        let left0 = try #require(store.snapshot(at: clock.up).remainingSeconds)
+        run(3)   // ★ 기준선
+        let tick1 = try #require(store.game?.tick), head1 = try #require(store.ghost.playhead)
+        let shot1 = store.snapshot(at: clock.up)
+        #expect(tick1 - tick0 == 360 && shot1.remainingSeconds == left0 - 3 && head1 > head0, "★ 기준선: 끝나기 전 3초는 간다")
+        #expect((store.game?.score ?? 0) > 0, "가속을 밟았다")
+
+        // 서버 결과: 상대 기권 — 판이 끝났다(결과 카드).
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            status: "finished", nowMs: clock.wallMs, startMs: start, meSeq: 9, meDist: shot1.myDistance, opDist: shot1.opponentDistance,
+            result: "challenger_win", winner: hdwMe, reason: "resign", finalMe: shot1.myDistance, finalOp: shot1.opponentDistance)))
+        let done = store.snapshot(at: clock.up)
+        let pose = try #require(store.game?.pose), score = store.game?.score
+        #expect(done.screen == .finished)
+        run(3)
+        for _ in 0..<8 { store.catchUpEngine(at: clock.up); store.advanceGhost(at: clock.up) }
+        #expect(store.game?.tick == tick1 && store.game?.pose == pose && store.game?.score == score,
+                "결과 카드 뒤에서 엔진이 굴렀다 — \(tick1) → \(store.game?.tick ?? -1)걸음")
+        #expect(store.ghost.playhead == head1, "결과 카드 뒤에서 유령 머리가 움직였다")
+        let later = store.snapshot(at: clock.up)
+        #expect(later.remainingSeconds == done.remainingSeconds, "결과 카드 뒤 남은 시간이 흘렀다")
+        #expect(later == done, "끝난 뒤 3초에 한 장이 바뀌었다(유령 흐림 · 시계 · 거리) — \(done) → \(later)")
+    }
+
+    /// 없으면(12-07 결정 G2): 출발 30초가 지난 판에서 앱을 다시 켜면 새 엔진은 출발선에서 손 뗀 채 따라잡다 30초(커피 한 통)에 커피가
+    /// 떨어져, 판이 다시 켠 자리(서버 거리)에서 끝난다 — 규칙은 그대로인데 끝 알약 · 결과 까닭이 '커피가 떨어졌어요'라 사람은 커피를
+    /// 놓친 줄 안다. 다시 켠 판('다시 켬' 표시 — 엔진을 만들 때 서버가 이미 내 준비를 안다)이 따라잡는 사이 커피가 떨어졌으면
+    /// '앱을 다시 켜서 이 판은 여기서 멈췄어요'. ★ 기준선 둘: (가) 처음부터 이 앱이 둔 판의 30초 커피 끝은 커피 글 그대로.
+    /// (나) 출발 20초에 다시 켠 판은 손에 쥔 10초가 있어 30초 커피 끝은 커피 글 그대로.
+    @Test("다시 켠 판: 출발 30초 뒤 다시 켜면 끝 알약 · 결과 까닭이 '앱을 다시 켜서…' · 서버 거리 그대로(기준선: 처음부터 둔 판 · 20초에 다시 켠 판)")
+    func relaunchPastCoffeeStopsWithRelaunchLine() throws {
+        let clock = HDSClock()
+        let relaunch = "앱을 다시 켜서 이 판은 여기서 멈췄어요"
+        #expect(HillDuelNoticeText.relaunchStopped == relaunch, "세 기기 같은 글")
+        // 출발 40초에 다시 켠 앱 — 서버에는 앞 앱이 적은 내 거리 120 m · seq 9 · 준비.
+        let (revived, _, _) = hdsMake("relaunch-40", clock: clock) { _, _, _ in nil }
+        let startR = clock.wallMs - 40_000
+        revived.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: clock.wallMs, startMs: startR, meSeq: 9, meDist: 120, opDist: 300)))
+        #expect(revived.resumedAtTick == 4_800, "'다시 켬' 표시 = 다시 켠 순간이 출발 뒤 40초(4,800걸음) — \(revived.resumedAtTick ?? -1)")
+        for _ in 0..<30 { revived.catchUpEngine(at: clock.up) }
+        let shot = revived.snapshot(at: clock.up)
+        #expect(revived.game?.endReason == .outOfCoffee && shot.screen == .playing && shot.waitingForResult)
+        #expect(shot.stoppedByRelaunch, "다시 켠 엔진이 따라잡는 사이 커피가 떨어졌는데 다시 켠 자리에서 멈춘 판으로 안 본다")
+        #expect(shot.myDistance == 120, "서버 거리 그대로 — \(shot.myDistance)")
+        #expect(HillDuelNoticeText.endLine(shot.myStatus, stoppedByRelaunch: shot.stoppedByRelaunch) == relaunch)
+        // 결과(둘 다 커피 끝 — fuel): 까닭도 같은 글 · 거리는 서버 최종.
+        revived.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            status: "finished", nowMs: clock.wallMs, startMs: startR, meSeq: 10, meDist: 120, opDist: 300,
+            meOutMs: clock.wallMs - 500, opOutMs: clock.wallMs - 200, result: "opponent_win", winner: hdwPeer, reason: "fuel",
+            finalMe: 120, finalOp: 300)))
+        let done = revived.snapshot(at: clock.up)
+        #expect(done.screen == .finished && done.stoppedByRelaunch && done.myDistance == 120)
+        #expect(HillDuelNoticeText.reasonText(.fuel, won: false, stoppedByRelaunch: done.stoppedByRelaunch) == relaunch)
+        // 커피를 말하지 않는 까닭은 그대로(결승 · 3분).
+        #expect(HillDuelNoticeText.reasonText(.goal, won: false, stoppedByRelaunch: true) == "상대가 먼저 결승에 닿았어요")
+        #expect(HillDuelNoticeText.reasonText(.time, won: false, stoppedByRelaunch: true) == "3분이 끝났어요 · 더 멀리 간 쪽이 이겨요")
+
+        // ★ (가) 처음부터 이 앱이 둔 판: 엔진을 먼저 만들고(준비 전) → 준비 · 출발 → 손 안 대고 30초에 커피 끝.
+        let (fresh, _, _) = hdsMake("relaunch-fresh", clock: clock) { _, _, _ in nil }
+        fresh.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: clock.wallMs, startMs: nil, meReady: false, opReady: false, meSeq: 0)))
+        #expect(fresh.game != nil && fresh.resumedAtTick == nil, "처음 받은 판에 '다시 켬' 표시가 섰다")
+        fresh.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: clock.wallMs, startMs: clock.wallMs, meSeq: 1)))
+        #expect(fresh.resumedAtTick == nil, "준비 뒤 state 가 '다시 켬' 표시를 세웠다")
+        clock.advance(31)
+        for _ in 0..<20 { fresh.catchUpEngine(at: clock.up) }
+        let freshShot = fresh.snapshot(at: clock.up)
+        #expect(fresh.game?.endReason == .outOfCoffee && freshShot.waitingForResult && !freshShot.stoppedByRelaunch)
+        #expect(HillDuelNoticeText.endLine(freshShot.myStatus, stoppedByRelaunch: freshShot.stoppedByRelaunch)
+                == HillDuelNoticeText.outOfCoffee)
+
+        // ★ (나) 출발 20초에 다시 켠 판 — 다시 켠 뒤 10초는 손에 쥐었다.
+        let (early, _, _) = hdsMake("relaunch-20", clock: clock) { _, _, _ in nil }
+        early.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 20_000, meSeq: 9, meDist: 80)))
+        #expect(early.resumedAtTick == 2_400)
+        for _ in 0..<15 { early.catchUpEngine(at: clock.up) }
+        #expect(early.game?.endReason == nil, "다시 켠 순간(20초)엔 아직 커피가 있다")
+        clock.advance(11)
+        for _ in 0..<10 { early.catchUpEngine(at: clock.up) }
+        let earlyShot = early.snapshot(at: clock.up)
+        #expect(early.game?.endReason == .outOfCoffee && earlyShot.waitingForResult && !earlyShot.stoppedByRelaunch,
+                "다시 켠 뒤 제 손으로 달린 판의 커피 끝을 '다시 켜서 멈춤'으로 그린다")
+        for s in [revived, fresh, early] { s.reset() }
     }
 
     /// 경계(12-07 검토 F1): 상대 커피 끝(서버 out_at)으로 방송이 멎은 것은 끊김이 아니지만, **내 쪽이 진짜로 끊기면**(보고가 연달아 실패)

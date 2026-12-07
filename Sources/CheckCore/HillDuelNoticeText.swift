@@ -53,6 +53,17 @@ package nonisolated enum HillDuelNoticeText {
     package static let outOfCoffee = "커피가 떨어졌어요 · 내 판은 여기까지"
     package static let finishedLine = "결승! 상대를 기다려요"
     package static let timeUpLine = "3분 끝! 판정을 기다려요"
+    /// 출발 30초가 지난 판에서 앱을 다시 켜면 그 판은 다시 켠 자리(서버 거리 그대로)에서 끝난다 — 끝 알약 · 결과 까닭이 '커피가 떨어졌어요'
+    /// 대신 이 글(12-07 결정 G2 · 세 기기 같은 글). 규칙은 그대로다(다시 켠 엔진은 출발선부터라 이어 붙일 수 없다).
+    package static let relaunchStopped = "앱을 다시 켜서 이 판은 여기서 멈췄어요"
+    /// 내 판이 끝나 판정을 기다리는 알약의 큰 줄(맥 판 그림 · 폰 글자 겹이 같이 읽는다). `stoppedByRelaunch` = 한 장의 같은 이름 칸.
+    package static func endLine(_ status: HillGame.DuelStatus, stoppedByRelaunch: Bool = false) -> String {
+        switch status {
+        case .finished: finishedLine
+        case .outOfCoffee: stoppedByRelaunch ? relaunchStopped : outOfCoffee
+        case .running, .respawning: timeUpLine
+        }
+    }
     package static func meters(_ m: Int) -> String { "\(m.formatted(.number.grouping(.automatic))) m" }
     package static func remaining(_ seconds: Int) -> String {
         let s = max(0, seconds)
@@ -98,11 +109,15 @@ package nonisolated enum HillDuelNoticeText {
     package static let won = "이겼어요!"
     package static let lost = "졌어요"
     package static let drew = "비겼어요"
-    package static func reasonText(_ reason: HillDuelEndReason, won: Bool?) -> String {
+    /// 결과 카드의 끝난 까닭. `stoppedByRelaunch`(한 장의 같은 이름 칸 — 다시 켠 자리에서 멈춘 내 판)면 커피 까닭(`fuel`)은
+    /// '커피가 떨어졌어요' 대신 `relaunchStopped`(12-07 결정 G2). 다른 까닭(결승 · 3분 · 기권 …)은 커피를 말하지 않아 그대로다.
+    package static func reasonText(_ reason: HillDuelEndReason, won: Bool?, stoppedByRelaunch: Bool = false) -> String {
         switch reason {
         case .goal: return won == false ? "상대가 먼저 결승에 닿았어요" : (won == nil ? "둘이 같이 결승에 닿았어요" : "먼저 결승에 닿았어요")
         case .time: return won == nil ? "3분이 끝났어요 · 같은 거리" : "3분이 끝났어요 · 더 멀리 간 쪽이 이겨요"
-        case .fuel: return won == nil ? "둘 다 커피가 떨어졌어요 · 같은 거리" : "둘 다 커피가 떨어져 더 멀리 간 쪽이 이겨요"
+        case .fuel:
+            if stoppedByRelaunch { return relaunchStopped }
+            return won == nil ? "둘 다 커피가 떨어졌어요 · 같은 거리" : "둘 다 커피가 떨어져 더 멀리 간 쪽이 이겨요"
         case .resign: return won == true ? "상대가 기권했어요" : "기권했어요"
         case .disconnect: return won == true ? "상대 연결이 끊겼어요" : "연결이 오래 끊겨 판이 끝났어요"
         case .abandoned: return "상대가 떠났어요"

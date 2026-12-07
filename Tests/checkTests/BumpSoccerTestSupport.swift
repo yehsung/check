@@ -10,6 +10,7 @@
 //     점프 = ((r >> 26) & 1023) < pJump · 차기 = ((r >> 36) & 1023) < pKick   — 토막 첫 걸음에만(새 누름)
 //   걸음 t 는 1부터. 국면은 (until, L 꼴, R 꼴) — t ≤ until 인 첫 국면.
 import CheckCore
+import Testing
 
 enum BumpSoccerScript {
     struct Style: Equatable {
@@ -31,7 +32,10 @@ enum BumpSoccerScript {
     ]
 
     static func style(_ name: String) -> Style {
-        guard let s = styles.first(where: { $0.name == name })?.style else { preconditionFailure("모르는 꼴 \(name)") }
+        guard let s = styles.first(where: { $0.name == name })?.style else {
+            Issue.record("모르는 꼴 \(name) — idle 로 돈다")
+            return styles[0].style
+        }
         return s
     }
 
@@ -120,15 +124,18 @@ enum BumpSoccerScript {
     static func p(_ until: Int64, _ l: String, _ r: String) -> Phase { Phase(until: until, left: l, right: r) }
 
     /// 1:1 대본 8개 — 끝 갈래가 모두 나오게 골랐다(먼저 5골 L · R / 60초 / 연장 골 / 4:4 → 연장 / 연장 0골 비김 / 자책골).
+    /// 판 1(12-07 E1 · E2 · E4)로 판이 바뀌어 셋을 다시 골랐다(core-review — 독립 참조 `scratch-core-review-*/py/search.py`):
+    /// brawl-right key 1 → 2(5:4 L 승이 되어 R 승 갈래가 비었음) · drift-time 155 → 146(5골 끝이 되어 60초 갈래가 비었음) ·
+    /// four-all key 2 · 2,600 → key 96 · 8,009(2:5 먼저 5골이 되어 4:4 → 연장 갈래가 비었음 — 8,009 = 4:4 골 다음 걸음).
     static let duelCases: [Case] = [
         Case(id: "duel-idle", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 1, phases: [p(end, "idle", "idle")]),
         Case(id: "duel-brawl-left", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 7, phases: [p(end, "brawl", "brawl")]),
-        Case(id: "duel-brawl-right", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 1, phases: [p(end, "brawl", "brawl")]),
-        Case(id: "duel-drift-time", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 155, phases: [p(end, "drift", "drift")]),
+        Case(id: "duel-brawl-right", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 2, phases: [p(end, "brawl", "brawl")]),
+        Case(id: "duel-drift-time", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 146, phases: [p(end, "drift", "drift")]),
         Case(id: "duel-golden-goal", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 2,
              phases: [p(7_398, "idle", "idle"), p(end, "rushR", "idle")]),
-        Case(id: "duel-four-all", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 2,
-             phases: [p(2_600, "brawl", "brawl"), p(8_510, "idle", "idle"), p(end, "jumpy", "jumpy")]),
+        Case(id: "duel-four-all", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 96,
+             phases: [p(8_009, "brawl", "brawl"), p(8_510, "idle", "idle"), p(end, "jumpy", "jumpy")]),
         Case(id: "duel-jumpy", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 2, phases: [p(end, "jumpy", "jumpy")]),
         Case(id: "duel-own-goal", rules: "duel", seed: 0, cpuLeft: nil, cpuRight: nil, key: 2, phases: [p(end, "idle", "rushL")]),
     ]
@@ -179,7 +186,10 @@ enum BumpSoccerScript {
         var t: Int64 = 0
         while !run.game.isOver {
             t += 1
-            precondition(t < 200_000, "대본 \(c.id) 이 끝나지 않는다")
+            if t >= 200_000 {
+                Issue.record("대본 \(c.id) 이 끝나지 않는다")
+                break
+            }
             let a = sl.bits(at: t)
             let b = sr.bits(at: t)
             if keepInputs { run.inputs.append((a, b)) }

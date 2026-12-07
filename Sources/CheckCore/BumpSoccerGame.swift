@@ -1,21 +1,30 @@
 // MARK: - 아잉 박치기 축구 — 정수 엔진(CheckCore, 맥 · 아이폰 공용 · 안드로이드 Kotlin 의 원본)
 //
 // 설계서 `.claude/minigames-1206/soccer/v2/SPEC-v0.2.md` §5(위에 `SPEC-v0.1.md` §5 수치) 그대로다.
-// 수치 원형은 `soccer/v2/net/proto_engine.py`(md5 d783381f…). 원형과 바뀐 것은 판 0.2 의 셋뿐이다:
+// 수치 원형은 `soccer/v2/net/proto_engine.py`(md5 d783381f…). 원형과 바뀐 것은 판 0.2 의 셋:
 //   ① 시작 연출 `introTicks`(1:1 60 · 연습 150 — 원형은 0)
 //   ② 골 뒤 자리 되돌림을 골 연출(90걸음) **끝나는 걸음**에 한다(원형은 골 걸음에 바로 — 그러면 '골!' 동안 공이 골대 안에 안 보인다)
 //   ③ `goldenReset`: 60초 동점이면 '연장!' 90 + 다시 놓기 48 뒤 가운데 킥오프로 연장을 연다(원형은 공을 그대로 둔 채 넘어감)
-// 규칙 값을 `.prototypeParity`(0 · 끔)로 주면 골 연출 걸음 밖의 모든 걸음이 원형과 비트까지 같다(시험 `BumpSoccerEngineTests`).
+// 과 12-07 결정(엔진 판 1 — 출시 전이라 번호는 그대로)의 넷이다:
+//   E1 크로스바 위로 넘어간 공은 골이 아니다(공 중심 y < 크로스바 가운데 73pt 일 때만 골 — 설계서 v0.1 §11). 짝: 바 윗면 기울기
+//      `barSlope`(윗면에 닿은 걸음마다 경기장 쪽으로 4u — 없으면 공이 바 위에 멈춰 판 끝까지 못 꺼낸다)
+//   E2 같은 걸음 두 차기 · 몸싸움 · 공이 두 몸에 다 닿은 걸음은 **자리 순서와 무관하게** 같은 걸음 앞 상태에서 둘 다 판정하고 합친다
+//      (원형은 왼쪽 먼저 — 사람 1:1 거울 판이 갈렸다). 두 자리가 함께 공에 닿으면 마지막 손 없음(−1) · 닿음 번호 +1.
+//   E4 몸이 골라인 안으로 2pt(`goalMouthReach`) 들어간다 — 골라인 앞에 멈춘 공을 막는 쪽이 건드릴 수 있게
+//   (+ E3 연습 컴퓨터 다듬기는 `BumpSoccerAI.swift`)
+// 비트 대조 기준은 원형을 고치지 않고 import 해 위 규칙만 얹은 파이썬 참조 `scratch-core-fix-*/py/ref03.py` 다.
+// 규칙 값을 `.prototypeParity`(0 · 끔 — 원형 시간)로 주면 골 연출 걸음 밖의 모든 걸음이 그 참조의 원형 시간 판과 비트까지 같다.
 //   단 컴퓨터 판의 `hist`(늦게 보기 64칸)만 예외다: 골 연출 동안 적힌 칸이 원형(되돌린 자리)과 달라, 연출이 끝난 뒤 64걸음
-//   안의 지문(hist 포함)은 원형과 다르다. 그 칸은 다시 살아난 뒤(늦음 ≤ 40 < 다시 놓기 48) 컴퓨터가 읽지 않아 판단 · 물리는 같다
-//   (검토 대조: 골 연출 밖 걸음에서 hist 뺀 지문 0곳 다름 · hist 포함 지문은 384 · 320곳 다름).
+//   안의 지문(hist 포함)은 원형과 다르다. 그 칸은 다시 살아난 뒤(늦음 ≤ 40 < 다시 놓기 48) 컴퓨터가 읽지 않아 판단 · 물리는 같다.
 //
 // ── 세 기기 같음의 뿌리 ─────────────────────────────────────────────────────────────────────
 // · 1pt = 256u, y 위로 +, 바닥 y = 0. 걸음 = 1/120초. 모든 값은 `Int64`. 부동소수 · 초월함수 · 벽시계 없음.
 // · 나눗셈은 `/`(0 쪽 자르기 — Swift · Kotlin 같음) 하나뿐이고 곱 · 나눗셈 순서를 원형 글자 그대로 둔다(`a * b / c`).
 //   음수에 `>>` · `%` 를 쓰지 않는다(쓸 곳은 `floorMod` 로). 제곱근은 비트 방식 `isqrt` 만.
 // · 물리 곱은 `*` 라 넘치면 시험 프로세스가 그 자리에서 죽는다(넘침 여유는 시험이 잰다). 지문만 감기 산술(`&*`).
-// · 처리 순서(왼쪽 먼저 · 몸 → 몸끼리 → 공 → 차기 → 공-몸 → 골 → 시계)가 곧 결정성이다. 바꾸면 골든이 바로 갈린다.
+// · 처리 순서(몸 → 몸끼리 → 공 → 차기 → 공-몸 → 골 → 시계)가 곧 결정성이다. 바꾸면 골든이 바로 갈린다.
+//   차기 · 공-몸은 두 자리를 같은 앞 상태에서 판정해 합친다(E2) — 1:1 에는 '왼쪽 먼저'가 없다(거울 판 = 비트 거울).
+//   왼쪽 먼저는 컴퓨터 판단(난수를 L 이 먼저 씀)에만 남는다.
 // · 엔진은 '나'를 모른다 — 늘 자리(L/R) 기준. 화면 뒤집기 · 입력 뒤집기는 `BumpSoccerSeat` 한 겹에서만.
 //
 // ── Kotlin 으로 옮기는 사람에게 ────────────────────────────────────────────────────────────
@@ -35,13 +44,19 @@ package enum BumpSoccerConst {
     package static let goalDepth: Int64 = 24 * 256
     package static let barMid: Int64 = 73 * 256
     package static let barR: Int64 = 3 * 256
+    /// 크로스바 윗면 기울기(u/걸음): 윗면에 닿은 걸음마다 공 vx 를 경기장 쪽으로 이만큼(E1 짝 — 바 위에 멈추지 않게).
+    package static let barSlope: Int64 = 4
     /// 몸(아잉) 맞음 원 반지름.
     package static let bodyR: Int64 = 18 * 256
     /// 공 반지름.
     package static let ballR: Int64 = 8 * 256
-    /// 몸이 갈 수 있는 x(42 ~ 250pt). 몸은 골대 안에 못 들어간다.
-    package static let xMin: Int64 = goalDepth + bodyR
-    package static let xMax: Int64 = fieldW - goalDepth - bodyR
+    /// 몸이 골라인 안으로 들어갈 수 있는 깊이(2pt, 판 1 — 12-07 결정 E4). 원형은 0(몸 x 42pt)이라 땅에 선 공이
+    /// x 16pt 초과 ~ 18pt(골라인 앞 0 ~ 2pt)에 멈추면 골도 아니고 막는 쪽 몸도 못 닿았다(닿는 공 x > 몸 x − 24pt).
+    /// 몸 x 하한 40pt 면 닿는 공 x > 16pt = 골이 아닌 공 전부(1u 까지 — 시험 `defenderReachesEveryBallShortOfTheLine`).
+    package static let goalMouthReach: Int64 = 2 * 256
+    /// 몸이 갈 수 있는 x(40 ~ 252pt).
+    package static let xMin: Int64 = goalDepth + bodyR - goalMouthReach
+    package static let xMax: Int64 = fieldW - goalDepth - bodyR + goalMouthReach
 
     // MARK: 몸
     package static let move: Int64 = 360
@@ -292,7 +307,7 @@ package struct BumpSoccerEvents: OptionSet, Hashable, Sendable {
     package static let ended = BumpSoccerEvents(rawValue: 1 << 16)
     /// 단계 문이 열려 공이 움직이기 시작(시작 연출 · 다시 놓기 끝).
     package static let live = BumpSoccerEvents(rawValue: 1 << 17)
-    /// 몸끼리 부딪힘(몸싸움). 왼쪽 먼저 처리의 치우침이 생길 수 있는 걸음이다(거울 시험이 쓴다).
+    /// 몸끼리 부딪힘(몸싸움). 두 몸을 같은 양 민다(E2 — 거울 판도 비트 거울).
     package static let bump = BumpSoccerEvents(rawValue: 1 << 18)
 }
 
@@ -566,13 +581,11 @@ package struct BumpSoccerGame: Equatable, Sendable {
         // 3) 공 환경
         if Self.ballEnvironment(&b) { lastEvents.insert(.crossbar) }
 
-        // 4) 차기(왼쪽 → 오른쪽)
-        kick(attacker: &a, defender: &d, facing: 1, side: 0, ball: &b)
-        kick(attacker: &d, defender: &a, facing: -1, side: 1, ball: &b)
+        // 4) 차기(두 자리 함께 — E2)
+        kicks(&a, &d, ball: &b)
 
-        // 5) 공-몸(왼쪽 먼저)
-        ballBody(&b, a, side: 0)
-        ballBody(&b, d, side: 1)
+        // 5) 공-몸(두 자리 함께 — E2)
+        ballBodies(&b, a, d)
         if b.y < K.ballR { b.y = K.ballR }
         Self.clampSpeed(&b)
 
@@ -580,13 +593,16 @@ package struct BumpSoccerGame: Equatable, Sendable {
         bodyR = d
         ball = b
 
-        // 6) 골 — 원형 그대로 x 만 본다: 크로스바 위로 골라인을 넘은 공도 골이다(설계서 v0.1 §11 메모 '크로스바 위는 골 아님'과
-        //    다르다 — 판단 대기. 바꾸면 엔진 판 번호 · 골든을 같이 올린다. 시험 `ballOverTheCrossbarCountsLikeThePrototype`).
+        // 6) 골 — 공 전체가 골라인을 넘고 **크로스바 아래**(공 중심 y < 크로스바 가운데)일 때만(E1). 크로스바 위로 넘어간 공은
+        //    그물 위(크로스바 윗면)에 얹히거나 튀어 돌아온다. 골대 안(x ≤ 16pt)에서 공 중심이 62 ~ 84pt 에 있을 수는 없다
+        //    (크로스바 캡슐 + 공 반지름 11pt) — 경계 73pt 는 그 틈 가운데다.
         var scored: Int64 = -1
-        if b.x + K.ballR <= K.goalDepth {
-            scored = 1          // 왼쪽 골대 = 오른쪽 득점
-        } else if b.x - K.ballR >= K.fieldW - K.goalDepth {
-            scored = 0
+        if b.y < K.barMid {
+            if b.x + K.ballR <= K.goalDepth {
+                scored = 1          // 왼쪽 골대 = 오른쪽 득점
+            } else if b.x - K.ballR >= K.fieldW - K.goalDepth {
+                scored = 0
+            }
         }
         if scored >= 0 {
             if scored == 0 { goalsL += 1 } else { goalsR += 1 }
@@ -680,7 +696,8 @@ package struct BumpSoccerGame: Equatable, Sendable {
         return (jumped, kicked)
     }
 
-    /// 몸끼리: 겹친 만큼 반씩 밀고(홀수 나머지는 오른쪽 몸), 다가오는 법선 속도를 반씩 없앤다(안 튕김). 반환: 겹쳤나.
+    /// 몸끼리: 겹친 만큼 **두 몸이 같은 양**(⌈겹침/2⌉ — 홀수면 1u 더 벌어짐) 밀고, 다가오는 법선 속도를 같은 양(rel/2, 0 쪽 자르기)씩
+    /// 없앤다(안 튕김). 원형은 홀수 나머지를 오른쪽 몸에 줬다 — 거울 판이 1u 씩 갈렸다(E2). 반환: 겹쳤나.
     private static func separateBodies(_ a: inout BumpSoccerBody, _ d: inout BumpSoccerBody) -> Bool {
         typealias K = BumpSoccerConst
         let dx = d.x - a.x
@@ -699,18 +716,18 @@ package struct BumpSoccerGame: Equatable, Sendable {
             ny = dy * 1024 / dist
         }
         let pen = reach - dist
-        let h = pen / 2
+        let h = (pen + 1) / 2
         a.x -= nx * h / 1024
         a.y -= ny * h / 1024
-        d.x += nx * (pen - h) / 1024
-        d.y += ny * (pen - h) / 1024
+        d.x += nx * h / 1024
+        d.y += ny * h / 1024
         let rel = ((d.vx - a.vx) * nx + (d.vy - a.vy) * ny) / 1024
         if rel < 0 {
             let hr = rel / 2
             a.vx += hr * nx / 1024
             a.vy += hr * ny / 1024
-            d.vx -= (rel - hr) * nx / 1024
-            d.vy -= (rel - hr) * ny / 1024
+            d.vx -= hr * nx / 1024
+            d.vy -= hr * ny / 1024
         }
         Self.settle(&a)
         Self.settle(&d)
@@ -790,10 +807,16 @@ package struct BumpSoccerGame: Equatable, Sendable {
             b.x = K.fieldW - K.ballR
             if b.vx > 0 { b.vx = -(b.vx * K.eWall / 1024) }
         }
+        // E1 짝: 크로스바 위 공은 골이 아니므로, 윗면(평평한 데 · 공 중심이 바 위)에 닿은 걸음마다 경기장 쪽으로
+        // `barSlope` 민다(윗면이 경기장 쪽으로 기운 것처럼) — 안 그러면 공이 바 위에 멈춰 판 끝까지 아무도 못 꺼낸다.
+        let topL = b.x <= K.goalDepth && b.y > K.barMid
         let leftBarX = K.clamp(b.x, 0, K.goalDepth)
         let hitL = collideStatic(&b, cx: leftBarX, cy: K.barMid, rsum: K.ballR + K.barR, e: K.eBar)
+        if hitL && topL { b.vx += K.barSlope }
+        let topR = b.x >= K.fieldW - K.goalDepth && b.y > K.barMid
         let rightBarX = K.clamp(b.x, K.fieldW - K.goalDepth, K.fieldW)
         let hitR = collideStatic(&b, cx: rightBarX, cy: K.barMid, rsum: K.ballR + K.barR, e: K.eBar)
+        if hitR && topR { b.vx -= K.barSlope }
         return hitL || hitR
     }
 
@@ -807,19 +830,26 @@ package struct BumpSoccerGame: Equatable, Sendable {
         }
     }
 
-    private mutating func touch(side: Int64, kick: Bool) {
+    /// 공에 닿음(마지막 손 · 닿음 번호). 한 자리: 차기는 늘 +1, 몸 닿음은 마지막 손이 바뀔 때만 +1.
+    /// 두 자리가 **같은 걸음 같은 단계**에서 함께 닿으면(차기 둘 · 몸 둘 — E2) 마지막 손 없음(−1) · 번호 +1(자리 순서 무관).
+    private mutating func touch(left: Bool, right: Bool, kick: Bool) {
+        if left && right {
+            touchSerial += 1
+            lastTouch = -1
+            return
+        }
+        guard left || right else { return }
+        let side: Int64 = left ? 0 : 1
         if lastTouch != side || kick { touchSerial += 1 }
         lastTouch = side
     }
 
-    /// 차기 하나: 쿨다운 −1 → 켜짐이면 공 판정 → (아직 안 맞았으면) 상대 몸 판정.
-    private mutating func kick(attacker c: inout BumpSoccerBody, defender o: inout BumpSoccerBody, facing: Int64, side: Int64,
-                               ball b: inout BumpSoccerBall) {
+    /// 차기 판정 하나(상태를 안 바꿈): 쿨다운 · 켜짐을 센 뒤의 몸 `c` 와 같은 걸음 앞 상태의 공 · 상대 몸으로
+    /// (공에 맞은 속도 · 상대 몸에 맞음)을 낸다. 한 번 켜짐에 공 한 번 또는 상대 몸 한 번(공이 먼저).
+    private static func kickProbe(_ c: BumpSoccerBody, active: Bool, other o: BumpSoccerBody, facing: Int64,
+                                  ball b: BumpSoccerBall) -> (ball: (vx: Int64, vy: Int64)?, knock: Bool) {
         typealias K = BumpSoccerConst
-        if c.kickCD > 0 { c.kickCD -= 1 }
-        guard c.kickT > 0 else { return }
-        c.kickT -= 1
-        guard !c.kickHit else { return }
+        guard active else { return (nil, false) }
         let zx = c.x + facing * K.kickOffX
         let zy = c.y + K.kickOffY
         let ddx = b.x - zx
@@ -828,57 +858,109 @@ package struct BumpSoccerGame: Equatable, Sendable {
         if ddx * ddx + ddy * ddy <= ballReach * ballReach {
             let h = b.y - c.y
             let kv = h < K.kickLowBelow ? K.kickLow : h < K.kickMidBelow ? K.kickMid : K.kickHigh
-            b.vx = facing * kv.vx + c.vx / 2
-            b.vy = kv.vy
-            c.kickHit = true
-            touch(side: side, kick: true)
-            lastEvents.insert(side == 0 ? .kickBallL : .kickBallR)
+            return ((facing * kv.vx + c.vx / 2, kv.vy), false)
         }
         let ox = o.x - zx
         let oy = o.y - zy
         let bodyReach = K.kickR + K.bodyR
-        if ox * ox + oy * oy <= bodyReach * bodyReach && !c.kickHit {
-            o.vx += facing * K.knockVX
-            o.vy = max(o.vy, K.knockVY)
-            o.grounded = false
-            c.kickHit = true
-            lastEvents.insert(side == 0 ? .knockL : .knockR)
-        }
+        return (nil, ox * ox + oy * oy <= bodyReach * bodyReach)
     }
 
-    /// 공-몸 원-원 반사(상대 속도, 탄성 780) + 위쪽 법선이면 올림 보정. 닿으면 마지막 손 = 그쪽.
-    private mutating func ballBody(_ b: inout BumpSoccerBall, _ c: BumpSoccerBody, side: Int64) {
+    /// 차기(두 자리 함께): 쿨다운 −1 · 켜짐 −1 → 같은 앞 상태(몸 · 공)에서 두 판정 → 합쳐 적용.
+    /// 공: 한쪽만 맞으면 그 속도 그대로 대입(원형과 같음), 둘 다 맞으면 **두 속도의 합**(속도 상한은 5단계 끝에서).
+    /// 밀치기: 상대 vx += 보는 쪽 × 256, vy = max(vy, 300) — 차는 쪽 공 속도는 밀치기 **전** 몸 vx 로 정한다(원형은 L 의 밀치기가
+    /// R 의 차기 공 속도에 새어 들어갔다).
+    private mutating func kicks(_ a: inout BumpSoccerBody, _ d: inout BumpSoccerBody, ball b: inout BumpSoccerBall) {
+        typealias K = BumpSoccerConst
+        func arm(_ c: inout BumpSoccerBody) -> Bool {
+            if c.kickCD > 0 { c.kickCD -= 1 }
+            guard c.kickT > 0 else { return false }
+            c.kickT -= 1
+            return !c.kickHit
+        }
+        let activeL = arm(&a)
+        let activeR = arm(&d)
+        let l = Self.kickProbe(a, active: activeL, other: d, facing: 1, ball: b)
+        let r = Self.kickProbe(d, active: activeR, other: a, facing: -1, ball: b)
+        if let kl = l.ball, let kr = r.ball {
+            b.vx = kl.vx + kr.vx
+            b.vy = kl.vy + kr.vy
+        } else if let k = l.ball ?? r.ball {
+            b.vx = k.vx
+            b.vy = k.vy
+        }
+        if l.ball != nil || l.knock { a.kickHit = true }
+        if r.ball != nil || r.knock { d.kickHit = true }
+        if l.knock {
+            d.vx += K.knockVX
+            d.vy = max(d.vy, K.knockVY)
+            d.grounded = false
+            lastEvents.insert(.knockL)
+        }
+        if r.knock {
+            a.vx -= K.knockVX
+            a.vy = max(a.vy, K.knockVY)
+            a.grounded = false
+            lastEvents.insert(.knockR)
+        }
+        if l.ball != nil { lastEvents.insert(.kickBallL) }
+        if r.ball != nil { lastEvents.insert(.kickBallR) }
+        touch(left: l.ball != nil, right: r.ball != nil, kick: true)
+    }
+
+    /// 공-몸 판정 하나(상태를 안 바꿈): 원-원 반사(상대 속도, 탄성 780)의 (밀어내기 dx · dy, 속도 바꿈 dvx · dvy, 위쪽 법선?).
+    private static func ballBodyProbe(_ b: BumpSoccerBall, _ c: BumpSoccerBody) -> (px: Int64, py: Int64, dvx: Int64, dvy: Int64, up: Bool)? {
         typealias K = BumpSoccerConst
         let dx = b.x - c.x
         let dy = b.y - c.y
         let d2 = dx * dx + dy * dy
         let rs = K.bodyR + K.ballR
-        guard d2 < rs * rs else { return }
-        var dist = K.isqrt(d2)
+        guard d2 < rs * rs else { return nil }
+        let dist = K.isqrt(d2)
         let nx: Int64
         let ny: Int64
         if dist == 0 {
             nx = 0
             ny = 1024
-            dist = 0
         } else {
             nx = dx * 1024 / dist
             ny = dy * 1024 / dist
         }
         let pen = rs - dist
-        b.x += nx * pen / 1024
-        b.y += ny * pen / 1024
         let rvx = b.vx - c.vx
         let rvy = b.vy - c.vy
         let vn = (rvx * nx + rvy * ny) / 1024
+        var dvx: Int64 = 0
+        var dvy: Int64 = 0
         if vn < 0 {
             let j = vn * (1024 + K.eHead) / 1024
-            b.vx -= j * nx / 1024
-            b.vy -= j * ny / 1024
+            dvx = -(j * nx / 1024)
+            dvy = -(j * ny / 1024)
         }
-        if ny > 512 && b.vy < K.headLift { b.vy = K.headLift }
-        touch(side: side, kick: false)
-        lastEvents.insert(side == 0 ? .touchL : .touchR)
+        return (nx * pen / 1024, ny * pen / 1024, dvx, dvy, ny > 512)
+    }
+
+    /// 공-몸(두 자리 함께): 같은 앞 상태의 공으로 두 몸을 판정하고 밀어내기 · 속도 바꿈을 **더한다** → 어느 쪽이든 위쪽 법선이면
+    /// 올림 보정 vy ≥ 400. 한 몸만 닿으면 원형과 비트까지 같다. 닿으면 마지막 손 = 그쪽(둘 다면 없음).
+    private mutating func ballBodies(_ b: inout BumpSoccerBall, _ a: BumpSoccerBody, _ d: BumpSoccerBody) {
+        typealias K = BumpSoccerConst
+        let l = Self.ballBodyProbe(b, a)
+        let r = Self.ballBodyProbe(b, d)
+        guard l != nil || r != nil else { return }
+        var up = false
+        func apply(_ c: (px: Int64, py: Int64, dvx: Int64, dvy: Int64, up: Bool)) {
+            b.x += c.px
+            b.y += c.py
+            b.vx += c.dvx
+            b.vy += c.dvy
+            up = up || c.up
+        }
+        if let l { apply(l) }
+        if let r { apply(r) }
+        if up && b.vy < K.headLift { b.vy = K.headLift }
+        if l != nil { lastEvents.insert(.touchL) }
+        if r != nil { lastEvents.insert(.touchR) }
+        touch(left: l != nil, right: r != nil, kick: false)
     }
 
     // MARK: 지문

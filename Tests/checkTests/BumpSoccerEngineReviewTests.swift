@@ -1,8 +1,8 @@
 // 아잉 박치기 축구 — 엔진 검토 갈래가 더한 시험(SPEC-v0.2 §5 · §7.3).
 //
-// 기준값은 검토가 **따로 새로 쓴** 파이썬 참조(`soccer/scratch-engine-review-*/py/rv.py` — 원형 `proto_engine.py` 를 고치지 않고
-// import 해 판 0.2 규칙 셋만 얹음, 엔진 갈래의 `ref02.py` 와 다른 코드)가 낸 값이다. 그 참조와 이 엔진은 무작위 대본 30개 ·
-// 아래 장면 16개에서 **모든 걸음** 지문이 같았다(검토 기록 `work/compare1.log`).
+// 장면은 검토가 **따로 새로 쓴** 파이썬 참조(`soccer/scratch-engine-review-*/py/edge.py` · `rv.py`)의 것이다. 판 1(12-07 E1 · E2 ·
+// E3 · E4 · 바 기울기) 끝값은 그 장면 표를 `soccer/scratch-core-fix-*/py/scenes03.py`(ref03)로 다시 돌린 값이다 — over-bar 의
+// 꼭 나올 일만 '크로스바 위 공은 골 아님'(E1)으로 바꿨다. 판 0.2 때는 rv.py 와 무작위 대본 30개 · 장면 16개 모든 걸음이 같았다.
 import Testing
 import CheckCore
 
@@ -37,31 +37,31 @@ struct BumpSoccerEngineReviewTests {
 
     static let scenes: [Scene] = [
         Scene(id: "over-bar", rules: "duel", seed: 0, cpuRight: nil, key: 101, phases: [P.p(200, "idle", "idle"), P.p(P.end, "brawl", "brawl")],
-              set: [("bx", pt(34)), ("by", pt(150)), ("bvx", -700)], fix: [:], must: "goalOverBar",
-              end: 2_600, winner: 2, gl: 4, gr: 5, fp: 0xc7cd_b973_97d3_333c, chain: 0xb8ca_cf7f_5d23_9adb),
+              set: [("bx", pt(34)), ("by", pt(150)), ("bvx", -700)], fix: [:], must: "overBarNoGoal",
+              end: 4_304, winner: 1, gl: 5, gr: 3, fp: 0x0100_5c8f_a4fc_d709, chain: 0x8e72_6af8_5596_d76a),
         Scene(id: "bar-end-left", rules: "duel", seed: 0, cpuRight: nil, key: 102, phases: [P.p(P.end, "drift", "drift")],
               set: [("bx", pt(44)), ("by", pt(76)), ("bvx", -900), ("Lx", pt(120))], fix: [:], must: "barEnd",
-              end: 4_239, winner: 2, gl: 2, gr: 5, fp: 0xc9b7_483f_ddb1_8450, chain: 0x6baa_4133_da56_d186),
+              end: 4_463, winner: 2, gl: 3, gr: 5, fp: 0x31fd_30a3_1041_6eba, chain: 0xd7ef_b682_f1c0_b79d),
         Scene(id: "bar-top", rules: "duel", seed: 0, cpuRight: nil, key: 103, phases: [P.p(600, "idle", "idle"), P.p(P.end, "brawl", "brawl")],
               set: [("bx", pt(20)), ("by", pt(130))], fix: [:], must: "barTop",
-              end: 3_006, winner: 1, gl: 5, gr: 2, fp: 0xe4c3_88c5_d80b_28f8, chain: 0x5931_51e9_26b5_beb4),
+              end: 5_868, winner: 2, gl: 2, gr: 5, fp: 0x8b69_04a2_d022_a043, chain: 0x25cd_2dee_4f7e_fc5d),
         Scene(id: "ceiling", rules: "duel", seed: 0, cpuRight: nil, key: 104, phases: [P.p(P.end, "jumpy", "jumpy")],
               set: [("bx", pt(146)), ("by", pt(200)), ("bvx", 200), ("bvy", 1_100)], fix: [:], must: "ceiling",
-              end: 2_499, winner: 1, gl: 5, gr: 4, fp: 0x21d4_0596_8ac1_f631, chain: 0x2d67_535a_991d_b745),
+              end: 3_495, winner: 2, gl: 1, gr: 5, fp: 0xb169_0216_ce8e_735a, chain: 0x7e9a_5191_c4d1_40b8),
         Scene(id: "wall-left", rules: "duel", seed: 0, cpuRight: nil, key: 105, phases: [P.p(P.end, "brawl", "brawl")],
               set: [("bx", pt(12)), ("by", pt(40)), ("bvx", -1_100)], fix: [:], must: "wall",
-              end: 3_287, winner: 2, gl: 4, gr: 5, fp: 0xd4f2_3ae4_c2c5_ce95, chain: 0xfe65_a32b_9b5b_970f),
+              end: 4_012, winner: 2, gl: 3, gr: 5, fp: 0x8618_4eb5_ae71_b80a, chain: 0x9689_ba3f_5525_7ce1),
         Scene(id: "wall-right", rules: "duel", seed: 0, cpuRight: nil, key: 106, phases: [P.p(P.end, "brawl", "brawl")],
               set: [("bx", pt(281)), ("by", pt(150)), ("bvx", 1_100), ("bvy", 300)], fix: [:], must: "wall",
-              end: 2_325, winner: 2, gl: 3, gr: 5, fp: 0xe981_1845_d197_e5a3, chain: 0x452d_9a10_68f5_589c),
+              end: 5_539, winner: 1, gl: 5, gr: 3, fp: 0x09de_d669_f76a_40d3, chain: 0x3c25_1cf4_d370_eb0d),
         Scene(id: "header", rules: "duel", seed: 0, cpuRight: nil, key: 107, phases: [P.p(300, "idle", "idle"), P.p(P.end, "jumpy", "jumpy")],
               set: [("bx", pt(70) + 37), ("by", pt(140))], fix: [:], must: "header",
-              end: 2_840, winner: 2, gl: 3, gr: 5, fp: 0x5830_dfb6_1cd7_888d, chain: 0xb9d2_357e_33f6_ecee),
+              end: 3_988, winner: 2, gl: 2, gr: 5, fp: 0xbe60_3764_6666_6539, chain: 0x5861_d8f5_cd15_7b38),
         Scene(id: "same-tick-kicks", rules: "duel", seed: 0, cpuRight: nil, key: 108,
               phases: [P.p(300, "idle", "idle"), P.p(P.end, "brawl", "brawl")],
               set: [("Lx", pt(128)), ("Rx", pt(164)), ("bx", pt(146)), ("by", pt(14))],
               fix: [61: (8, 8), 101: (10, 9), 141: (10, 9), 181: (10, 9), 221: (10, 9)], must: "simulKickBall",
-              end: 3_473, winner: 2, gl: 4, gr: 5, fp: 0x7f40_b900_a8ba_4376, chain: 0x9157_48ff_58d1_c7d1),
+              end: 2_421, winner: 2, gl: 2, gr: 5, fp: 0x8171_1eb1_8e94_5cd1, chain: 0xd2d4_193b_b43a_8d63),
         Scene(id: "goal-on-last-tick", rules: "duel", seed: 0, cpuRight: nil, key: 109, phases: [P.p(P.end, "idle", "idle")],
               set: [("clock", 7_199), ("gl", 1), ("gr", 1), ("bx", pt(17) + 1), ("by", pt(30)), ("bvx", -1_000)], fix: [:],
               must: "timeAfterGoal", end: 200, winner: 2, gl: 1, gr: 2, fp: 0xbf93_8b08_a965_5d8a, chain: 0x2d16_7c48_aac8_97d3),
@@ -73,19 +73,19 @@ struct BumpSoccerEngineReviewTests {
               end: 3_848, winner: 3, gl: 2, gr: 2, fp: 0x1da0_ab96_60b0_65da, chain: 0x0f68_3c48_8cc4_9bbe),
         Scene(id: "golden-goal", rules: "duel", seed: 0, cpuRight: nil, key: 112, phases: [P.p(400, "idle", "idle"), P.p(P.end, "rushR", "drift")],
               set: [("clock", 7_100), ("gl", 3), ("gr", 3)], fix: [:], must: "goldenGoal",
-              end: 1_443, winner: 2, gl: 3, gr: 4, fp: 0x5673_3e70_051a_4951, chain: 0xbf74_7ca9_ca77_fc3b),
+              end: 1_445, winner: 2, gl: 3, gr: 4, fp: 0x6719_39ea_3451_d07e, chain: 0x4503_146f_1ee4_ef58),
         Scene(id: "practice-golden", rules: "practice", seed: 99, cpuRight: 9, key: 113, phases: [P.p(P.end, "drift", "idle")],
               set: [("clock", 7_100), ("gl", 1), ("gr", 1)], fix: [:], must: "goldenStart",
-              end: 502, winner: 2, gl: 1, gr: 2, fp: 0x72a6_cd26_d843_f3af, chain: 0xbde0_cf94_729a_e675),
+              end: 562, winner: 2, gl: 1, gr: 2, fp: 0x66d7_a7f3_a570_9adc, chain: 0x6ebe_45c6_3216_19de),
         Scene(id: "ball-at-rest", rules: "duel", seed: 0, cpuRight: nil, key: 114, phases: [P.p(700, "idle", "idle"), P.p(P.end, "drift", "drift")],
               set: [("bx", pt(146)), ("by", pt(8)), ("bvx", 300)], fix: [:], must: "ballAtRest",
-              end: 2_776, winner: 1, gl: 5, gr: 1, fp: 0x6554_bf3c_ad5e_7ee9, chain: 0x6c7f_af11_b9f0_9e51),
+              end: 3_890, winner: 1, gl: 5, gr: 1, fp: 0x6778_1421_061d_e895, chain: 0x9ab3_1a7b_27bc_0112),
         Scene(id: "knock-and-bump", rules: "duel", seed: 0, cpuRight: nil, key: 115, phases: [P.p(P.end, "jumpy", "jumpy")],
               set: [("Lx", pt(130)), ("Rx", pt(150)), ("by", pt(200))], fix: [:], must: "knock",
-              end: 2_239, winner: 1, gl: 5, gr: 2, fp: 0xa02a_026f_23ab_818d, chain: 0x49db_17dd_395f_db58),
+              end: 6_562, winner: 2, gl: 1, gr: 5, fp: 0xb7eb_d8ac_e49a_7b2c, chain: 0xc162_b746_fb4f_5365),
         Scene(id: "prototype-golden-flows", rules: "proto", seed: 0, cpuRight: nil, key: 116, phases: [P.p(P.end, "drift", "drift")],
               set: [("clock", 7_150), ("gl", 1), ("gr", 1)], fix: [:], must: "goldenStart",
-              end: 267, winner: 2, gl: 1, gr: 2, fp: 0x24cd_dd67_ed9a_7a82, chain: 0xa2b6_a187_889d_1ae4),
+              end: 239, winner: 2, gl: 1, gr: 2, fp: 0xcc33_454d_ec68_cbcc, chain: 0x3cf5_c0b1_8ade_f4a6),
     ]
 
     static func newGame(_ s: Scene) -> BumpSoccerGame {
@@ -102,7 +102,7 @@ struct BumpSoccerEngineReviewTests {
             case "clock": g.clock = v
             case "gl": g.goalsL = v
             case "gr": g.goalsR = v
-            default: preconditionFailure("모르는 칸 \(k)")
+            default: Issue.record("모르는 칸 \(k)")
             }
         }
         return g
@@ -114,7 +114,9 @@ struct BumpSoccerEngineReviewTests {
         let goal = ev.contains(.goalL) || ev.contains(.goalR)
         let inGoalArea = b.x <= K.goalDepth || b.x >= K.fieldW - K.goalDepth
         switch must {
-        case "goalOverBar": return goal && b.y - K.ballR > K.barMid + K.barR
+        // E1: 크로스바 위로 골라인 안까지 넘어간 공 — 골이 아니어야 한다(공 중심 y < 73pt 일 때만 골).
+        case "overBarNoGoal":
+            return !goal && (b.x + K.ballR <= K.goalDepth || b.x - K.ballR >= K.fieldW - K.goalDepth) && b.y - K.ballR > K.barMid + K.barR
         case "barEnd": return ev.contains(.crossbar) && !inGoalArea
         case "barTop": return ev.contains(.crossbar) && inGoalArea && b.y > K.barMid
         case "ceiling": return b.y == K.ceiling - K.ballR
@@ -129,7 +131,9 @@ struct BumpSoccerEngineReviewTests {
         case "goldenStart": return ev.contains(.goldenStart)
         case "ballAtRest": return g.phase == .live && b.y == K.ballR && b.vx == 0 && b.vy == 0
         case "knock": return ev.contains(.knockL) || ev.contains(.knockR)
-        default: preconditionFailure("모르는 갈래 \(must)")
+        default:
+            Issue.record("모르는 갈래 \(must)")
+            return false
         }
     }
 

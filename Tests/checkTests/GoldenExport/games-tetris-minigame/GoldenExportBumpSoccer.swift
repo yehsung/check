@@ -2,7 +2,8 @@
 // 원본 엔진: Sources/CheckCore/BumpSoccerGame.swift · BumpSoccerAI.swift · BumpSoccerStateFields.swift ·
 // BumpSoccerSeat.swift(하늘 고르기) · BumpSoccerNoticeText.swift(끝 사유 문구).
 //
-// 쓰는 곳: `contract/golden/bump-soccer/*.json` 여덟 장(계약 폴더 K1 형식 — 머리말 여덟 칸 · 정규 바이트).
+// 쓰는 곳: `contract/golden/bump-soccer/*.json` 열한 장(판 1 경계 장면 scenes.json 포함 · 계약 폴더 K1 형식 — 머리말 여덟 칸 · 정규 바이트). 되감기 두 장(wire · lockstep)은
+// `GoldenExportBumpSoccerLockstep.swift` 가 만든다.
 // 영역 이름은 `bump-soccer` 다 — 계약 폴더 이름 규칙(`^[a-z0-9][a-z0-9-]*/…`)이 영역에 밑줄을 받지 않는다(설계서의 `bump_soccer/` 대신).
 // · 비교(기본): 엔진을 **돌려서** 만든 바이트가 저장소 파일과 같아야 초록. 다르면 엔진이 바뀐 것이다 — 엔진 판 번호를 올릴지 먼저 본다.
 // · 쓰기: `CHECK_BUMP_SOCCER_GOLDEN_WRITE=1` 이면 다시 쓰고 **늘 빨강으로 끝난다**(xplat golden-export.sh 의 쓰기 모드와 같은 약속 —
@@ -36,7 +37,7 @@ enum BumpSoccerGoldenJSON: Equatable {
         switch v {
         case .bool(let b): out += b ? "true" : "false"
         case .int(let n):
-            precondition(abs(n) < (Int64(1) << 53), "JSON 숫자는 ±2^53 안 — 넘으면 0x 글자로")
+            if abs(n) >= (Int64(1) << 53) { Issue.record("JSON 숫자는 ±2^53 안 — 넘으면 0x 글자로: \(n)") }
             out += String(n)
         case .string(let s): writeString(s, &out)
         case .array(let items):
@@ -96,8 +97,9 @@ struct GoldenExportBumpSoccer {
     ]
     static let folder = "contract/golden/bump-soccer"
     static let writeEnv = "CHECK_BUMP_SOCCER_GOLDEN_WRITE"
-    /// 여덟 장 합 예산(설계서 §7.1 어림 80KB).
-    static let budgetBytes = 96 * 1_024
+    /// 열한 장 합 예산(설계서 §7.1 어림 80KB + 되감기 두 장 + 판 1 장면 한 장 — 12-07 core-review 가 120 → 160KB).
+    /// 판 1 칸(barSlope · goalMouthReach · ai-plan)이 늘어 열 장만으로 120KB 를 넘었다. 앱에 싣지 않는 시험 자료다.
+    static let budgetBytes = 160 * 1_024
 
     /// K1 머리말 여덟 칸.
     static func document(_ name: String, sources: [String], spec: [String: J], cases: [J]) -> J {
@@ -121,7 +123,8 @@ struct GoldenExportBumpSoccer {
         var cases: [J] = [
             obj("field", ["unit": .int(K.unit), "fieldW": .int(K.fieldW), "ceiling": .int(K.ceiling), "goalDepth": .int(K.goalDepth),
                           "barMid": .int(K.barMid), "barR": .int(K.barR), "bodyR": .int(K.bodyR), "ballR": .int(K.ballR),
-                          "xMin": .int(K.xMin), "xMax": .int(K.xMax)]),
+                          "xMin": .int(K.xMin), "xMax": .int(K.xMax), "goalMouthReach": .int(K.goalMouthReach),
+                          "barSlope": .int(K.barSlope)]),
             obj("body", ["move": .int(K.move), "accel": .int(K.accel), "jumpV": .int(K.jumpV), "bodyGravity": .int(K.bodyGravity),
                          "jumpBuffer": .int(K.jumpBuffer)]),
             obj("ball", ["ballGravity": .int(K.ballGravity), "drag": .int(K.drag), "maxBall": .int(K.maxBall), "eGround": .int(K.eGround),
@@ -151,6 +154,11 @@ struct GoldenExportBumpSoccer {
                                 "keepHigh": .int(BumpSoccerAI.keepHigh), "keepTicks": .int(BumpSoccerAI.keepTicks),
                                 "landHorizon": .int(BumpSoccerAI.landHorizon), "headY": .int(BumpSoccerAI.headY),
                                 "crossHorizon": .int(BumpSoccerAI.crossHorizon)]))
+        cases.append(obj("ai-plan", ["planFrom": .int(BumpSoccerAI.planFrom), "planThink": .int(BumpSoccerAI.planThink),
+                                     "planGuard": .int(BumpSoccerAI.planGuard), "planHeadTicks": .int(BumpSoccerAI.planHeadTicks),
+                                     "planHeadDY": .int(BumpSoccerAI.planHeadDY), "planKickTicks": .int(BumpSoccerAI.planKickTicks),
+                                     "hopBehindLow": .int(BumpSoccerAI.hopBehindLow), "hopBehindHigh": .int(BumpSoccerAI.hopBehindHigh),
+                                     "hopBallY": .int(BumpSoccerAI.hopBallY)]))
         var phases: [String: J] = [:]
         for p in BumpSoccerPhase.allCases { phases["\(p)"] = .int(p.rawValue) }
         cases.append(obj("phase-codes", phases))
@@ -325,6 +333,29 @@ struct GoldenExportBumpSoccer {
     }
 
     /// 파일 이름 → 정규 글자.
+    /// 판 1 경계 장면(BumpSoccerSceneTests — 기대값은 독립 파이썬 참조와 대조).
+    static func scenesDoc() -> J {
+        let cases = BumpSoccerScenes.all.map { s -> J in
+            let r = BumpSoccerScenes.run(s)
+            let g = r.game
+            return obj(s.id, [
+                "must": .string(s.must),
+                "set": .string((BumpSoccerScenes.live0 + s.set).map { "\($0.0)=\($0.1)" }.joined(separator: " ")),
+                "inputs": .string(s.inputs.map { "\($0.0):\($0.1):\($0.2)" }.joined(separator: " ")),
+                "steps": .int(Int64(r.steps)), "endTick": .int(g.tickNo), "every30": J.hexes(r.every30), "stepFold": .hex(r.stepFold.value),
+                "final": .hex(g.fingerprint()), "finalFields": J.ints(g.fingerprintFields().prefix(32).map { $0 }),
+                "events": .hex(r.events.value), "eventTicks": .int(Int64(r.eventTicks)),
+            ])
+        }
+        return document("scenes", sources: engineSources, spec: [
+            "start": .string("new game: rules rules-duel (constants), seed 0, both seats human; then write each 'name=value' of set in order by state-fields.json name (raw integers, 1pt = 256u). phase=0 phaseLeft=0 skips the intro, so tick 1 is live"),
+            "inputs": .string("'n:L:R' runs: n ticks of engine input bits L and R (1 left, 2 right, 4 jump, 8 kick); stop early when the game ends"),
+            "outputs": .string("steps = ticks run; every30 = fingerprint after steps 30, 60, ...; stepFold = FNV-1a 64 over every tick's fingerprint in order; final, finalFields, events, eventTicks as in duel-scripts"),
+            "must": .string("what the scene covers (E1 ball over the crossbar is no goal, bar-top slope, E2 same-tick double kick / kick+knock / both knocked / bump at distance 0 / odd overlap / ball on both bodies, E4 ball short of the line, endings); checked in BumpSoccerSceneTests, mirrored too"),
+            "reference": .string("expected values were cross-checked against an independent Python reference (core-review rv.py), not only this engine"),
+        ], cases: cases)
+    }
+
     static func documents() -> [String: String] {
         [
             "constants.json": constantsDoc().canonical,
@@ -338,13 +369,16 @@ struct GoldenExportBumpSoccer {
                                           extraSpec: ["match": .string("both seats computer, rules-practice, seed = 77 + s * 104729. Random draw order: left decides before right each live tick")]).canonical,
             "chain.json": chainDoc().canonical,
             "results.json": resultsDoc().canonical,
+            "wire.json": wireDoc().canonical,
+            "lockstep.json": lockstepDoc().canonical,
+            "scenes.json": scenesDoc().canonical,
         ]
     }
 
-    @Test("골든 여덟 장: K1 머리말 여덟 칸 · id 겹침 없음 · 합 96KB 안 · 저장소 파일과 바이트가 같다(쓰기 모드면 다시 쓰고 빨강)")
+    @Test("골든 열한 장: K1 머리말 여덟 칸 · id 겹침 없음 · 합 160KB 안 · 저장소 파일과 바이트가 같다(쓰기 모드면 다시 쓰고 빨강)")
     func goldenFilesMatchTheEngine() throws {
         let docs = Self.documents()
-        #expect(docs.count == 8)
+        #expect(docs.count == 11)
         let total = docs.values.reduce(0) { $0 + $1.utf8.count }
         #expect(total < Self.budgetBytes, "골든 합 \(total) 바이트 — 예산 \(Self.budgetBytes)")
         for (name, text) in docs {
@@ -355,6 +389,8 @@ struct GoldenExportBumpSoccer {
             let cases = try #require(parsed["cases"] as? [[String: Any]])
             let ids = cases.compactMap { $0["id"] as? String }
             #expect(ids.count == cases.count && Set(ids).count == ids.count && !ids.isEmpty, "\(name) case id 가 비었거나 겹친다")
+            let gen = try #require(parsed["generator"] as? String)
+            #expect(FileManager.default.fileExists(atPath: CheckCoreSourceLayout.repoRoot.appendingPathComponent(gen).path), "\(name) generator \(gen) 없음")
             for src in parsed["swiftSources"] as? [String] ?? [] {
                 #expect(FileManager.default.fileExists(atPath: CheckCoreSourceLayout.repoRoot.appendingPathComponent(src).path), "\(src) 없음")
             }
@@ -365,7 +401,7 @@ struct GoldenExportBumpSoccer {
         if ProcessInfo.processInfo.environment[Self.writeEnv] == "1" {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             for (name, text) in docs { try Data(text.utf8).write(to: dir.appendingPathComponent(name), options: .atomic) }
-            Issue.record("골든 여덟 장을 다시 썼다 — \(Self.writeEnv) 없이 한 번 더 돌려 비교 모드 초록을 확인하라")
+            Issue.record("골든 열한 장을 다시 썼다 — \(Self.writeEnv) 없이 한 번 더 돌려 비교 모드 초록을 확인하라")
             return
         }
         let onDisk = (try? FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".json") }) ?? []

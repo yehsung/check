@@ -173,6 +173,9 @@ want = [
     ("오늘은 그룹 사진을 더 바꿀 수 없어요", None),                              # 하루 한도(`GroupsText.photoRateLimited`)
     ("끌어서 옮기고, 두 손가락으로 크기를 맞춰요", None),                          # 자르기 화면 안내(`GroupsText.photoCropHint`)
     ("그룹 사진을 신고할까요?", None),                                        # 사진 신고 시트 제목(`GroupsText.reportPhotoTitle`)
+    # 1.0.24 — A02 루비 내역(코어 `RubyLedgerText` — 폰이 1.0.24 에서 처음 부른다). 횟수는 아카이브로 잰다.
+    ("아직 루비가 들어오거나 나간 적이 없어요", None),                            # 내역 빈 화면(`RubyLedgerText.empty`)
+    ("처음 내역까지 다 봤어요", None),                                          # 내역 끝 꼬리(`RubyLedgerText.reachedEnd`)
     # 1.0.23 — 사람 프로필(대표 #d_8dQ72Rrka7eq "대결 신청은 빼고 시안대로") · 그룹 사진 보기. 셋 다 16B 를 넘는다. 횟수는 12-06 Release 빌드 실측 1회 — build 40 아카이브로 다시 확인.
     ("같이 있는 그룹", 1),                                                 # 프로필 같이 있는 그룹 줄(`GroupsText.profileSharedGroups`)
     ("내 프로필 고치기", 1),                                               # 내 줄 프로필 아래 단추(`GroupsText.profileEditMine`)

@@ -19,6 +19,8 @@ package enum MeDestination: Hashable, Sendable {
     /// (사용자 지시 2026-10-23: "나 탭에 미션들 쭈루룩 다 나열하니까 칸이 너무 길어져"). 딥링크는 두지 않는다
     /// (`.characters`·`.profile` 처럼 push 만 하는 화면이다 — 데모는 `-AingCheckDemoRoute me/missions` 로 연다).
     case missions
+    /// 〔1.0.24 · A02〕 루비 내역 — 상점 '루비 내역 ›' 줄 · 상점 오른쪽 위 잔량 알약이 쌓는다(안드로이드 판 13 · 맥 0.4.4 와 같은 문).
+    case rubyLedger
 }
 
 /// 한 덩어리(머리·기록·상점…)의 불러오기 상태 — 순위 탭과 같은 뜻의 세 깃발 + 마지막 성공 시각.
@@ -44,6 +46,9 @@ package final class MeStore {
     /// AI 구독 리밋(v0.3.45 — **토큰 축과 다른 새 축**). 자기 상태·자기 가드를 가진 작은 스토어다
     /// (`MeAILimitsStore.swift` 머리말: 한 `recordsState` 를 공유하면 "토큰 조회가 실패하면 리밋도 사라진다"가 된다).
     @ObservationIgnored package let aiLimits: AILimitsStore
+    /// 〔1.0.24 · A02〕 본인 루비 내역(코어 `RubyLedgerStore` — 맥 · 안드로이드와 같은 규칙 · 글). host = 오목들과 같은 `MobileGomokuHost`.
+    /// 자동 호출 없음 — 내역 화면이 설 때 · 끝에 닿을 때 · [다시 시도]에서만 읽는다. 상점 칩의 `rubyBalance` 는 건드리지 않는다.
+    @ObservationIgnored package let rubyLedger: RubyLedgerStore
 
     package private(set) var isTabVisible = false
 
@@ -341,6 +346,7 @@ package final class MeStore {
     package init(context: MobileContext) {
         self.context = context
         aiLimits = AILimitsStore(context: context)
+        rubyLedger = RubyLedgerStore(host: context.gomokuHost)
     }
 
     // MARK: - 자리 API
@@ -381,6 +387,7 @@ package final class MeStore {
         inflight.removeAll()
         for key in serials.keys { serials[key, default: 0] &+= 1 }
         aiLimits.reset()
+        rubyLedger.reset()
         displayName = nil
         avatarURL = nil
         centerServerValue = nil

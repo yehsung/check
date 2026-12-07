@@ -103,6 +103,8 @@ struct MeShopView: View {
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                    // 〔1.0.24 · A02〕 루비 내역 문 — 안내 글 바로 아래 한 줄(안드로이드 판 13 과 같은 자리 · 글 "루비 내역 ›").
+                    MeRubyLedgerEntryRow { openLedger() }
                     if store.shopState.hasFailed, !store.shopState.hasLoaded {
                         AingCard {
                             LoadFailureRow(MeText.shopFailed, isRetrying: store.shopState.isLoading) {
@@ -190,9 +192,14 @@ struct MeShopView: View {
     }
 
     /// 오른쪽 위 잔량 — 게임 탭 오른쪽 위와 **같은 공용 부품**(`RubyBalanceChip(.toolbar)`, 통합 때 승격).
-    /// iOS 26 도구 막대가 유리를 스스로 두르는 것(이중 겹침)은 그 부품이 안다. 상점 안이라 누를 곳은 없다.
+    /// iOS 26 도구 막대가 유리를 스스로 두르는 것(이중 겹침)은 그 부품이 안다.
+    /// 〔1.0.24 · A02〕 누르면 루비 내역(안드로이드 판 13 · 맥 0.4.4 와 같다 — 읽는 말 "루비 내역 보기").
     private var balancePill: some View {
-        RubyBalanceChip(store.rubyBalance, style: .toolbar)
+        RubyBalanceChip(store.rubyBalance, style: .toolbar, hint: RubyLedgerText.openHint) { openLedger() }
+    }
+
+    private func openLedger() {
+        store.context.router.push(MeDestination.rubyLedger, on: .me)
     }
 
     private var confirmTitle: String {

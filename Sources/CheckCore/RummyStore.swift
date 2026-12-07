@@ -142,6 +142,8 @@ package final class RummyStore {
     }
     /// 사용자 문구(`RummyNoticeText` 한 곳).
     package internal(set) var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     /// 마지막으로 안 내 루비 잔액(머리말 ⑯). nil = 아직 모름(화면은 "—"). 판 중에도 그대로 남는다.
     package internal(set) var rubyBalance: Int?
     /// 요청 비행 중(버튼 잠금). 작업 상태 전송·폴링은 세우지 않는다 — 사용자가 누른 동작만.
@@ -702,6 +704,8 @@ package final class RummyStore {
 
     /// 안내줄 한 문.
     package func setNotice(_ text: String?) {
+        // 〔GGL〕 `game_blocked` 글은 이름 붙은 까닭으로 바꾸고 `team_mine` 을 다시 읽게 한다(고리가 없으면 그대로).
+        let text = gameBlockHook.map { $0.resolve(text, game: GameBlockKey.rummy) } ?? text
         if notice != text { notice = text }
     }
 

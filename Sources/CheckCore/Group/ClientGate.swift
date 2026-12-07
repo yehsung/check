@@ -115,10 +115,13 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
         /// app_config.team_photo_enabled` 다. **없거나 false 면 바꾸기 입구를 숨긴다**(보기는 이 값과 상관없다).
         /// chatGroupFormat 과 같이 너그럽게 읽는다(아래 init) — boolean 이 아니면 꺼짐, 부트 전체를 버리지 않는다.
         package var teamPhoto: Bool?
+        /// 〔GGL · 1.0.25 / 맥 0.4.6〕 그룹장 · 부그룹장이 고른 게임 잠그기(키 `team_game_blocks` — CONTRACT-GGL §1). 서버 값이 이미
+        /// group 모드일 때만 참이다. 없음 · boolean 아님 · 부트 실패 = 꺼짐(새 칸 · 거절 · 자물쇠 없음). 너그럽게 읽는다(아래 init).
+        package var teamGameBlocks: Bool?
 
         package init(groupsUi: Bool? = nil, teamChat: Bool? = nil, globalRank: Bool? = nil, socialLogin: Bool? = nil,
                      stakeFree: Bool? = nil, personWork: Bool? = nil, avatarFolder: Bool? = nil, chatGroupFormat: Bool? = nil,
-                     teamPhoto: Bool? = nil) {
+                     teamPhoto: Bool? = nil, teamGameBlocks: Bool? = nil) {
             self.groupsUi = groupsUi
             self.teamChat = teamChat
             self.globalRank = globalRank
@@ -128,10 +131,12 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             self.avatarFolder = avatarFolder
             self.chatGroupFormat = chatGroupFormat
             self.teamPhoto = teamPhoto
+            self.teamGameBlocks = teamGameBlocks
         }
 
         private enum CodingKeys: String, CodingKey {
             case groupsUi, teamChat, globalRank, socialLogin, stakeFree, personWork, avatarFolder, chatGroupFormat, teamPhoto
+            case teamGameBlocks
         }
 
         /// 옛 칸은 지금처럼(합성 디코드와 같은 규칙) 읽고, `chatGroupFormat` · `teamPhoto` 만 너그럽게 — boolean 이 아니면 꺼짐(계약 §2-1).
@@ -147,6 +152,7 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             avatarFolder = try c.decodeIfPresent(Bool.self, forKey: .avatarFolder)
             chatGroupFormat = (try? c.decodeIfPresent(Bool.self, forKey: .chatGroupFormat)) ?? nil
             teamPhoto = (try? c.decodeIfPresent(Bool.self, forKey: .teamPhoto)) ?? nil
+            teamGameBlocks = (try? c.decodeIfPresent(Bool.self, forKey: .teamGameBlocks)) ?? nil
         }
     }
 
@@ -219,6 +225,9 @@ package struct GroupGates: Equatable, Sendable {
     package var groupChatFormat: ChatMarkdownFormat { chatGroupFormat ? .full : .linksOnly }
     /// 그룹 사진 바꾸기 입구(`features.team_photo`). 칸이 없으면 거짓 — 입구를 숨긴다(그룹장이 `not_enabled` 오류를 보지 않게).
     package let teamPhoto: Bool
+    /// 〔GGL〕 그룹 게임 잠그기(`features.team_game_blocks`) — group 모드 ∧ 참일 때만. 거짓이면 막힘 · 설정 칸 · 자물쇠가 하나도 없다
+    /// (`GameBlocks.of(switchOn:rows:)` 의 스위치 — 서버도 꺼짐이면 새 칸을 싣지 않는다, CONTRACT-GGL §1).
+    package let teamGameBlocks: Bool
     /// G 전용 동작(빠른 문구만·확성기 그룹 고르기·순위 범위 인자·팀 없는 개인 근무) — 질문 Q13 답 전까지는 모드로 가른다.
     package var isGroupMode: Bool { mode.isGroup }
 
@@ -235,6 +244,7 @@ package struct GroupGates: Equatable, Sendable {
         avatarFolder = features?.avatarFolder ?? false
         chatGroupFormat = resolved.resolvedMode.isGroup && features?.chatGroupFormat == true
         teamPhoto = features?.teamPhoto ?? false
+        teamGameBlocks = resolved.resolvedMode.isGroup && features?.teamGameBlocks == true
     }
 
     package static let legacy = GroupGates(bootstrap: nil)

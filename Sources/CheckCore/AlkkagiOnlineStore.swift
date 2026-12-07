@@ -53,10 +53,13 @@ package nonisolated struct AlkkagiLobbyUser: Identifiable, Equatable, Sendable {
     package let teamIds: [String]?
     /// 그룹 개편(받기만): 'operator' = 운영자 계정(공용 `PersonCard.badge` 와 같은 칸).
     package let badge: String?
+    /// 〔GGL §6-1〕 이 사람은 알까기를 못 한다(그가 든 그룹이 막음 — 켜짐일 때만 · 그룹 이름 없음). 목록에서 빼지 않고 흐리게 ·
+    /// '이 게임 못 함' · [도전] 꺼짐(`canBeChallenged`). 칸이 없으면 거짓.
+    package let isGameBlocked: Bool
 
     package init(id: String, displayName: String, avatarURL: String? = nil, characterID: String? = nil,
                  isWorking: Bool = false, inMatch: Bool = false, isCapable: Bool = true, isFocused: Bool = false,
-                 teamIds: [String]? = nil, badge: String? = nil) {
+                 teamIds: [String]? = nil, badge: String? = nil, isGameBlocked: Bool = false) {
         self.id = id
         self.displayName = displayName
         self.avatarURL = avatarURL
@@ -67,10 +70,11 @@ package nonisolated struct AlkkagiLobbyUser: Identifiable, Equatable, Sendable {
         self.isFocused = isFocused
         self.teamIds = teamIds
         self.badge = badge
+        self.isGameBlocked = isGameBlocked
     }
 
     /// [도전] 이 설 수 있는 사람. 보낸 신청이 있어도 켜고 서버 `already_pending` 에 맡긴다(DF#23).
-    package var canBeChallenged: Bool { isCapable && !inMatch && !isFocused }
+    package var canBeChallenged: Bool { isCapable && !inMatch && !isFocused && !isGameBlocked }
 }
 
 /// 내 전적(가벼운 로비는 덮지 않는다 — `record` null).
@@ -145,6 +149,8 @@ package final class AlkkagiOnlineStore {
     }
     package private(set) var chat: [AlkkagiChatMessage] = []
     package internal(set) var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     package internal(set) var isBusy = false
     package private(set) var isLoading = false
     package private(set) var isSendingChat = false
@@ -802,7 +808,7 @@ package final class AlkkagiOnlineStore {
                 notice = eventNotice
                 self.eventNotice = nil
             } else if case let .set(text) = noticeUpdate(for: call, response: response) {
-                notice = text
+                notice = gameBlockHook.map { $0.resolve(text, game: GameBlockKey.alkkagi) } ?? text
             }
             return response
         } catch {

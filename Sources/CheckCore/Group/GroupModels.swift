@@ -12,14 +12,21 @@ package struct GroupList: Decodable, Equatable, Sendable {
     /// 내가 낸 **대기 중** 가입 요청(계약 판 1 §13-7 11-26 더함) — 앱을 다시 켜도 '승인 기다리는 중'·[요청 거두기]를 그린다.
     /// legacy 는 `[]`, 옛 서버(칸 없음)는 nil.
     package var requestsOut: [GroupOutgoingRequest]?
+    /// 〔GGL §3-3〕 내게 걸린 막힘 합계(`team_mine.blocked_games` — 켜짐일 때만 온다). 없는 키 = 막힘 없음 · `all` 은 키마다 펼쳐 온다.
+    /// **모든 게임 입구가 이 칸 하나를 같이 읽는다** — 화면은 `GameBlocks.of(switchOn:rows: blockedGameRows)` 로.
+    package var blockedGames: GroupBlockedGameList?
 
     package init(status: RPCStatus? = .ok, mode: ServerMode? = .legacy, teams: [GroupSummary]? = [],
-                 requestsOut: [GroupOutgoingRequest]? = nil) {
+                 requestsOut: [GroupOutgoingRequest]? = nil, blockedGames: [GroupBlockedGame]? = nil) {
         self.status = status
         self.mode = mode
         self.teams = teams
         self.requestsOut = requestsOut
+        self.blockedGames = blockedGames.map(GroupBlockedGameList.init)
     }
+
+    /// 막힘 줄(칸이 없으면 nil — 꺼짐 · 옛 서버).
+    package var blockedGameRows: [GroupBlockedGame]? { blockedGames?.rows }
 
     /// 처음 든 그룹 먼저(서버 순서 그대로). 상한(5)을 가정하지 않는다 — 소마가 상한에 드는지 질문 Q25.
     package var groups: [GroupSummary] { teams ?? [] }
@@ -36,6 +43,8 @@ package struct GroupOutgoingRequest: Decodable, Equatable, Sendable, Identifiabl
     package var createdAt: ServerInstant?
     /// 그룹 사진 경로(계약 group-photo-1206 §2-4 · `team_mine.requests_out[].photo_path`). 주소는 `GroupPhoto.url(path:)`.
     package var photoPath: String?
+    /// 〔GGL §3-2〕 그 그룹이 막은 게임(켜짐일 때만) — 가입 요청 줄 한 줄(`GameBlockText.preJoinLine`).
+    package var gameBlocks: GameBlockList?
     package var id: String { requestId }
 
     package init(requestId: String, teamId: String? = nil, name: String? = nil) {
@@ -75,6 +84,9 @@ package struct GroupSummary: Decodable, Equatable, Sendable, Identifiable {
     package var photoMine: Bool?
     /// 소마 그룹인가(계약 §8-6 · 키 `is_soma` — 디코드만, 화면에서 쓰는 곳 없음).
     package var isSoma: Bool?
+    /// 〔GGL §3-2〕 이 그룹이 막은 게임(`team__mine_row.game_blocks` — 켜짐일 때만, 그룹원 모두). 그룹 설정 '막은 게임' 칸 ·
+    /// 그룹 순위에서 막은 게임 칩 숨기기가 읽는다. 화면 값은 `GameBlockKey.normalized(gameBlocks?.keys)`.
+    package var gameBlocks: GameBlockList?
 
     package var id: String { teamId }
 
@@ -131,16 +143,18 @@ package struct GroupPreview: Decodable, Equatable, Sendable {
     package var isMember: Bool?
     /// 그룹 사진 경로(anon · 비공개 포함 — 계약 group-photo-1206 §2-4). 소마는 서버 깃발이 켜진 동안 `expired` 라 오지 않는다(§8-4).
     package var photoPath: String?
+    /// 〔GGL §3-2〕 이 그룹이 막은 게임(켜짐일 때만 · 로그인 전 포함 — 키만, 사람 정보 없음). 미리보기 한 줄(`GameBlockText.preJoinLine`).
+    package var gameBlocks: GameBlockList?
 
     // 디코더는 `.convertFromSnakeCase`(ServerTypes 머리말) — JSON `id` · `is_member` · `photo_path` 가 아래 칸으로 온다.
     // ★ 손으로 쓴 키 목록이다 — 칸을 더하면 여기도 더한다(빠지면 늘 nil).
     private enum CodingKeys: String, CodingKey {
-        case id, name, memberCount, weeklyGoalHours, joinPolicy, visibility, isMember, photoPath
+        case id, name, memberCount, weeklyGoalHours, joinPolicy, visibility, isMember, photoPath, gameBlocks
     }
 
     package init(id: String? = nil, name: String? = nil, memberCount: Int? = nil, weeklyGoalHours: Int? = nil,
                  joinPolicy: GroupJoinPolicy? = nil, visibility: GroupVisibility? = nil, isMember: Bool? = nil,
-                 photoPath: String? = nil) {
+                 photoPath: String? = nil, gameBlocks: [String]? = nil) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -149,6 +163,7 @@ package struct GroupPreview: Decodable, Equatable, Sendable {
         self.visibility = visibility
         self.isMember = isMember
         self.photoPath = photoPath
+        self.gameBlocks = gameBlocks.map(GameBlockList.init)
     }
 }
 
@@ -168,6 +183,8 @@ package struct PublicGroupItem: Decodable, Equatable, Sendable, Identifiable {
     package var createdAt: ServerInstant?
     /// 그룹 사진 경로(계약 group-photo-1206 §2-4 · `team_public_list.items[].photo_path`).
     package var photoPath: String?
+    /// 〔GGL §3-2〕 이 그룹이 막은 게임(켜짐일 때만) — 공개 목록 줄 한 줄(`GameBlockText.preJoinLine`).
+    package var gameBlocks: GameBlockList?
     package var id: String { teamId }
 }
 
@@ -241,21 +258,26 @@ package struct GroupPrefsResponse: Decodable, Equatable, Sendable {
 
 // MARK: - 요청 본문 (p_* — 인코더가 snake_case 로. nil 칸은 키가 빠진다 = 서버 기본값)
 
-/// `team_update.p_patch`. 키: name·visibility·join_policy·invite_by_members(그룹장) · weekly_goal_hours(그룹장·부그룹장).
+/// `team_update.p_patch`. 키: name·visibility·join_policy·invite_by_members(그룹장) · weekly_goal_hours(그룹장·부그룹장) ·
+/// game_blocks(그룹장·부그룹장 — GGL §3-1, **켜짐일 때만 보낸다**: 꺼짐이면 서버가 `invalid`).
 package struct GroupPatch: Encodable, Equatable, Sendable {
     package var name: String?
     package var visibility: GroupVisibility?
     package var joinPolicy: GroupJoinPolicy?
     package var inviteByMembers: Bool?
     package var weeklyGoalHours: Int?
+    /// 〔GGL §3-1〕 막을 게임 키(§2 차례 · 겹침 하나 · 모르는 키 뺌 — `GameBlockKey.normalized`). `["all"]` = 모두 막기 · `[]` = 다 풀기.
+    /// nil 이면 키가 빠진다(안 바꿈).
+    package var gameBlocks: [String]?
 
     package init(name: String? = nil, visibility: GroupVisibility? = nil, joinPolicy: GroupJoinPolicy? = nil,
-                 inviteByMembers: Bool? = nil, weeklyGoalHours: Int? = nil) {
+                 inviteByMembers: Bool? = nil, weeklyGoalHours: Int? = nil, gameBlocks: [String]? = nil) {
         self.name = name
         self.visibility = visibility
         self.joinPolicy = joinPolicy
         self.inviteByMembers = inviteByMembers
         self.weeklyGoalHours = weeklyGoalHours
+        self.gameBlocks = gameBlocks
     }
 }
 

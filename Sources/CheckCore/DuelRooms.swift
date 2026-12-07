@@ -113,6 +113,9 @@ package enum DuelRoomStatus: String, Sendable {
     /// 부르는 사람이 이용 정지다(그룹 개편 계약 판 1 §13-7 · 대결 05e — 두 모드 다). 신청 · 수락(수락만 — 거절 · 취소는 열림) · 대기방이
     /// 맨 앞에서 낸다. 문구는 대결 8종 공용 `DuelGroupText.suspended`(안드로이드 판 10 과 같은 글).
     case suspended
+    /// 〔GGL §4-2〕 `duel_room_open` · `duel_room_join` — **내가** 든 그룹이 이 게임을 막았다(글 `GameBlockText`).
+    /// 방장이 막혔으면 들어가는 쪽은 이것이 아니라 `room_gone` + `reason: "host_game_blocked"` 를 받는다(방이 닫힘).
+    case gameBlocked = "game_blocked"
     case unknown
 }
 
@@ -296,6 +299,8 @@ package enum DuelRoomText {
         case .hostBusy: "방장이 다른 신청을 기다리는 중이에요 · 잠시 뒤에 다시"
         // 내가 이용 정지(§13-7 · 05e — 방 열기 · 들어가기 맨 앞). 방장이 정지면 서버가 방을 닫고 room_gone 을 준다(위 줄).
         case .suspended: DuelGroupText.suspended
+        // 〔GGL §4-2〕 내 그룹이 이 게임을 막았다 — 이름 붙은 까닭은 스토어가 `GameBlockHook` 으로 바꿔 쓴다(여기는 이름 모를 때 글).
+        case .gameBlocked: GameBlockText.blockedFallback
         case .notFound, .stale: "방이 바뀌었어요 · 다시 불러올게요"
         case .invalid, .unauthorized, .unknown: "잠시 뒤에 다시 해 주세요"
         }
@@ -318,6 +323,8 @@ package final class DuelRoomStore {
     package internal(set) var stakes: [Int] = [3, 5, 10]
     package internal(set) var isBusy = false
     package var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     package var selectedStake = 5
 
     /// 루비 잔액(앱 미러 — WorkTimerStore 가 넣는다). [참가] · 판돈 버튼을 미리 막는 데만 쓴다(서버가 다시 잰다).
@@ -363,6 +370,11 @@ package final class DuelRoomStore {
 
     // MARK: 부르기
 
+    /// 〔GGL〕 방 열기 · 들어가기 거절 글 — `game_blocked` 면 이름 붙은 까닭으로 바꾸고 `team_mine` 을 다시 읽게 한다.
+    private func resolveBlock(_ text: String?, game: DuelRoomGame) -> String? {
+        gameBlockHook.map { $0.resolve(text, game: game.rawValue) } ?? text
+    }
+
     package func refresh(_ game: DuelRoomGame) async {
         guard let response = await perform(.list(game)) else { return }
         guard response.status == .ok else { return }
@@ -378,7 +390,7 @@ package final class DuelRoomStore {
         defer { isBusy = false }
         guard let response = await perform(.open(game, stake: stake)) else { return }
         guard response.status == .ok else {
-            notice = DuelRoomText.notice(response.status, need: response.need ?? stake)
+            notice = resolveBlock(DuelRoomText.notice(response.status, need: response.need ?? stake), game: game)
             return
         }
         notice = nil
@@ -408,7 +420,7 @@ package final class DuelRoomStore {
             onJoined?(game, matchID.lowercased())
             return
         }
-        notice = DuelRoomText.notice(response.status, need: response.need ?? room.stake)
+        notice = resolveBlock(DuelRoomText.notice(response.status, need: response.need ?? room.stake), game: game)
         if response.status == .roomGone || response.status == .hostBusy { rooms[game]?.removeAll { $0.id == room.id } }
         await refresh(game)
     }

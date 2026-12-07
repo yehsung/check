@@ -169,7 +169,12 @@ struct V03xxMahjongMigrationContractTests {
         let gateWords = Set(gateBodies.values.flatMap { MMC.matches(pattern, in: $0).compactMap(\.first) })
         #expect(gateWords.contains("suspended"), "기준선: 05e 마작 본문에서 suspended 를 못 읽었다 — 본문 뜨기가 공허하다")
         let sql = tableWords.union(gateWords)
-        let swift = Set(MahjongRPCStatus.allCases.filter { $0 != .unknown }.map(\.rawValue))
+        // 〔GGL · 12-07〕 그룹 게임 잠그기 거절 둘(`game_blocked` · `target_game_blocked`)은 정본이 CONTRACT-GGL §4 다 — 서버 파일이
+        // supabase/migrations 밖(.claude/group-game-limit-1207/server)에 있어 초안 · SPEC 표에는 없다. 앱 열거에서만 빼고 잰다.
+        let ggl: Set<String> = ["game_blocked", "target_game_blocked"]
+        let swiftAll = Set(MahjongRPCStatus.allCases.filter { $0 != .unknown }.map(\.rawValue))
+        #expect(swiftAll.isSuperset(of: ggl))
+        let swift = swiftAll.subtracting(ggl)
         #expect(sql == swift, "SQL 만: \(sql.subtracting(swift).sorted()) · Swift 만: \(swift.subtracting(sql).sorted())")
         #expect(sql.contains("too_early"))
         #expect(gateWords.subtracting(tableWords) == ["suspended"], "05e 가 마작에 새로 낸 글자: \(gateWords.subtracting(tableWords).sorted())")

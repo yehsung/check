@@ -247,6 +247,8 @@ package final class MahjongStore {
     package internal(set) var ranking: MahjongRankingResponse?
     package internal(set) var rankingUnavailable = false
     package internal(set) var notice: String?
+    /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
+    package var gameBlockHook: GameBlockHook?
     /// 방·차례 동작 비행 중(단추 잠금). 더 새 결정 키의 state 가 오면 즉시 풀린다(CC-06).
     package internal(set) var isWorking = false
     /// 울기 답 비행 중 — `isWorking` 과 따로(패스가 막히지 않게, MCL:126). 같은 규칙으로 풀린다.
@@ -778,6 +780,8 @@ extension MahjongStore {
 
     /// 안내줄 한 문(⑤).
     func setNotice(_ text: String?) {
+        // 〔GGL〕 `game_blocked` 글은 이름 붙은 까닭으로 바꾸고 `team_mine` 을 다시 읽게 한다(고리가 없으면 그대로).
+        let text = gameBlockHook.map { $0.resolve(text, game: GameBlockKey.mahjong) } ?? text
         if notice != text { notice = text }
     }
 

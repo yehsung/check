@@ -101,7 +101,9 @@ struct CheckApp: App {
             // 받은 **아잉 윷놀이** 초대도 같은 점(마작과 같은 사정). 만료 · 내가 앉은 방은 스토어가 걷어 이 값을 내린다.
             hasYutInvite: appDelegate.store.yut.hasIncomingInvite,
             // 받은 **아잉 줄다리기** 신청도 같은 점(길건너 · 알까기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
-            hasTugInvite: appDelegate.store.tug.hasIncomingInvite
+            hasTugInvite: appDelegate.store.tug.hasIncomingInvite,
+            // 받은 **언덕 드라이브 1:1** 신청도 같은 점(알까기 · 줄다리기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
+            hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite
         )
     }
 }
@@ -238,6 +240,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wireYut()
         // 아잉 줄다리기 — 창 · 닫기 복귀 · 계정 전환 정리(신청 말풍선은 다음 몫).
         wireTug()
+        // 언덕 드라이브 1:1 — 알까기와 **같은 순서 제약**이다(신청 · 시작 말풍선 큐가 오버레이 컨트롤러에 산다).
+        wireHillDuel()
         // 확성기 배너(2026-10-30) — 받은 확성기를 화면 위 배너로. **오버레이 컨트롤러를 만든 뒤에** 잇는다: 배너는 캐릭터 패널 한 칸 위에
         // 서고, 대결 미룸(위 세 판의 단계)이 이미 배선돼 있어야 첫 확성기가 제자리에 뜬다.
         wireMegaphoneBanner()
@@ -863,6 +867,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for window in NSApp.windows where window.frameAutosaveName == id && window.isVisible {
             window.close()
         }
+    }
+
+    /// 언덕 드라이브 1:1 의 문들을 잇는다(실행당 1회 — 줄다리기 · 알까기 꼴). 스토어 쪽 문이 옵셔널이라 **전부 빠져도 조용히 초록이다** —
+    /// 그래서 소스 계약 시험(V04xxHillDuelWiringTests)이 줄마다 되묻는다.
+    ///   ① 창 `configure(store:)` · ② `presentWindow` · ③ `dismissWindow` — 창을 띄우고 닫는 유일한 문.
+    ///   ④ 창의 onClosed — 사람이 닫으면 미니게임 창으로 돌아온다(미니게임 창에서 들어온 창만).
+    ///   ⑤ `onInviteArrived` — **창 밖에서 신청을 아는 길**(캐릭터 말풍선). 폴링은 창이 보일 때만 돌아서 창을 안 연 사람에게는
+    ///      이 말풍선 · 팝오버 배너 · 메뉴바 점이 신청(1분)을 아는 세 표면이다.
+    ///   ⑥ `onMatchStarted` — 판이 섰다(상대가 수락 · 방 판 · 앱을 다시 켜 진행 중 판을 찾음) → 창을 띄운다. 준비 보고는 창이 보일 때만
+    ///      나가므로 창이 안 뜨면 판이 서지 않고 30초 뒤 무효(no_show · 루비 환불)가 된다.
+    ///   ⑦ `onAttention` — 창이 안 보이거나 가려졌을 때만 오는 시작 주의(스토어 규칙 1) → 말풍선 + 독 튐.
+    ///   ⑧ `onOpenHillDuel` — 말풍선을 눌렀을 때 1:1 창. ⑨ 계정 감시자 — 로그아웃 · 계정 전환에 창을 닫고 말풍선 큐를 비운다.
+    ///   ⑩ App Nap — 이 기기가 두는 진행 중 판 동안 붙든다(`holdsActivity`). 창을 가린 채 보고가 밀리면 서버가 15초 침묵 패를 낸다.
+    /// `onMatchFinished`(미션 목록 새로 읽기)는 소유자(WorkTimerStore)가 잇는다.
+    private func wireHillDuel() {
+        let hillDuel = store.hillDuel
+        CheckHillDuelWindowController.shared.configure(store: hillDuel)
+        hillDuel.presentWindow = { CheckHillDuelWindowController.shared.show() }
+        hillDuel.dismissWindow = { CheckHillDuelWindowController.shared.close() }
+        CheckHillDuelWindowController.shared.onClosed = { [weak self] byUser in
+            self?.store.duelWindowDidClose(.hillDuel, byUser: byUser)
+        }
+        hillDuel.onInviteArrived = { [weak self] invite in
+            self?.overlayController?.enqueueHillDuelInvite(invite)
+        }
+        hillDuel.onMatchStarted = { [weak hillDuel] _ in hillDuel?.openWindow() }
+        hillDuel.onAttention = { [weak self] attention in
+            if !NSApp.isActive { NSApp.requestUserAttention(.criticalRequest) }
+            self?.overlayController?.enqueueHillDuelAttention(attention)
+        }
+        overlayController?.onOpenHillDuel = { [weak self] _ in
+            self?.store.hillDuel.openWindow()
+        }
+        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
+            CheckHillDuelWindowController.shared.close()
+            self?.overlayController?.clearHillDuelBubbles()
+        }.start()
+        let hillDuelActivity = HillDuelActivityHold()
+        hillDuel.onHoldingActivityChange = { holding in hillDuelActivity.set(holding) }
     }
 
     /// 설정 창을 여는 표준 AppKit 액션. `NSApp.sendAction(#selector(...), to: nil, from: nil)` 로

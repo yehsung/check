@@ -231,8 +231,8 @@ func theCharacterBubblesCarryRummyInvitesAndTurns() throws {
 func theMiniGameWindowOpensTheRummyWindow() throws {
     #expect(MiniGameSpaceKey.standaloneWindowIDs.contains("check.rummy.window"))
     #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckRummyWindowController.frameAutosaveName))
-    // 아잉 윷놀이 · 아잉 줄다리기 창까지 열셋이다(큐브 창은 그대로 들어 있다 — 위 두 줄).
-    #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 13)
+    // 아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 창까지 열넷이다(큐브 창은 그대로 들어 있다 — 위 두 줄).
+    #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 14)
 
     // v0.3.69 — 입구가 사이드바 줄이 되며 짧은 이름("큐브")을 떼고 **전체 이름**을 단다(사용자 요구 "좀 더 크게").
     #expect(MiniGameRummyEntryButton.title == "아잉 큐브")

@@ -74,7 +74,36 @@ enum MiniGameWindowLayout {
     /// 줄 왼쪽 아이콘 타일 한 변(옛 칩 아이콘은 caption2 ≈ 12pt 였다).
     static let sidebarIconSize: CGFloat = 30
     /// 사이드바의 같이 하기 문 수 — 문 목록(`MiniGameDuelDoor`) 하나에서 온다.
-    static var sidebarDuelRows: Int { MiniGameDuelDoor.allCases.count }
+    /// 서버 문이 열려야 서는 문(언덕 드라이브 1:1)은 세지 않는다 — 닫힌 동안 그림이 옛 판과 한 점도 다르지 않게. 열리면 한 줄이 스크롤
+    /// 내용에만 더해진다(문 여덟이면 이미 칸을 넘쳐 칸 높이는 그대로다).
+    static var sidebarDuelRows: Int { MiniGameDuelDoor.allCases.filter { !$0.needsServerDoor }.count }
+
+    // ── 혼자 하기 두 칸 격자(2026-12-06 — 언덕 드라이브, 대표 #d_BUsrA9tavC4Q "시안과 추천대로") ──────────────
+    // 혼자 하기가 다섯째부터 한 줄씩이면 같이 하기 칸이 문 세 줄 남짓으로 줄어든다(설계서 §5.1 D8). 그래서 **두 칸 격자**다:
+    // 칸 82×42 · 가로 간격 4(2×82 + 4 = 168 = 줄 폭) · 칸 안은 아이콘 타일 20 위 + 짧은 이름 10.5pt 한 줄.
+    // 격자는 **네 줄(여덟 칸)을 늘 비워 둔다** — 묶음 = 16 + 6 + 4×42 + 3×4 = 202 로, 넷이 한 줄씩이던 때와 같다.
+    // 그래서 같이 하기 칸도 202 그대로고(시안), 박치기 축구·아잉 탱크가 들어와도(일곱) 사이드바가 한 픽셀도 안 움직인다.
+    // 아홉째부터는 줄이 늘고 같이 하기 칸이 줄어든다 — 그때 다시 재고 대표 결정을 받는다(시험이 8 을 못 박는다).
+
+    /// 혼자 하기 격자 열 수.
+    static let sidebarSoloColumns = 2
+    /// 혼자 하기 칸 폭(82) — 두 칸 + 간격이 줄 폭(168)과 같다.
+    static var sidebarSoloCellWidth: CGFloat {
+        (sidebarRowWidth - CGFloat(sidebarSoloColumns - 1) * sidebarRowSpacing) / CGFloat(sidebarSoloColumns)
+    }
+    /// 혼자 하기 칸 안 아이콘 타일 한 변(대결 문 줄의 30 보다 작다 — 칸 높이 42 에 이름까지 세로로 선다).
+    static let sidebarSoloTileSize: CGFloat = 20
+    /// 혼자 하기 칸 안 짧은 이름 글자 크기.
+    static let sidebarSoloTitleSize: CGFloat = 10.5
+    /// 늘 비워 두는 격자 줄 수(= 여덟 칸).
+    static let sidebarSoloReservedRows = 4
+    /// 혼자 하기 격자 줄 수 — 비워 두는 넷과 실제로 필요한 줄 수 중 큰 쪽.
+    static var sidebarSoloGridRows: Int {
+        let needed = (MiniGameKind.macCases.count + sidebarSoloColumns - 1) / sidebarSoloColumns
+        return max(sidebarSoloReservedRows, needed)
+    }
+    /// 혼자 하기 묶음 세로(머리 + 격자). 지금 202.
+    static var sidebarSoloGroupHeight: CGFloat { sidebarGroupHeight(rows: sidebarSoloGridRows) }
 
     /// 줄들만의 세로(머리 빼고).
     static func sidebarRowsHeight(rows: Int) -> CGFloat {
@@ -98,7 +127,7 @@ enum MiniGameWindowLayout {
     /// 같이 하기 칸(스크롤 창) 세로 — 안쪽 높이에서 혼자 하기 묶음 · 묶음 사이 · 같이 하기 머리를 뺀 나머지(202).
     /// 줄이 다 들어가면 줄 높이만큼이다(스크롤 없음).
     static var sidebarDuelViewportHeight: CGFloat {
-        let room = sidebarInnerHeight - sidebarGroupHeight(rows: MiniGameKind.macCases.count) - sidebarGroupSpacing
+        let room = sidebarInnerHeight - sidebarSoloGroupHeight - sidebarGroupSpacing
             - sidebarGroupTitleHeight - sidebarGroupTitleSpacing
         return min(sidebarDuelRowsHeight, room)
     }
@@ -113,7 +142,7 @@ enum MiniGameWindowLayout {
 
     /// 같이 하기(대결 문) 묶음이 서는 자리(창 콘텐츠 좌표 — 렌더 시험이 초록 잉크를 찾는 곳). 머리 + 보이는 칸.
     static var sidebarDuelGroupRect: CGRect {
-        CGRect(x: 0, y: contentPadding + sidebarGroupHeight(rows: MiniGameKind.macCases.count) + sidebarGroupSpacing,
+        CGRect(x: 0, y: contentPadding + sidebarSoloGroupHeight + sidebarGroupSpacing,
                width: sidebarWidth, height: sidebarGroupTitleHeight + sidebarGroupTitleSpacing + sidebarDuelViewportHeight)
     }
 
@@ -121,7 +150,7 @@ enum MiniGameWindowLayout {
     /// 같이 하기 칸은 남은 자리만큼만 서고 넘치는 문은 그 안에서 스크롤되므로, 대결 문이 늘어도 이 값은 442 를 넘지 않는다 —
     /// 혼자 하기 게임이 늘면 여기서 먼저 걸린다(같이 하기 칸이 문 한 줄도 못 담게 줄어든다).
     static var sidebarContentHeight: CGFloat {
-        sidebarGroupHeight(rows: MiniGameKind.macCases.count) + sidebarGroupSpacing
+        sidebarSoloGroupHeight + sidebarGroupSpacing
             + sidebarGroupTitleHeight + sidebarGroupTitleSpacing + sidebarDuelViewportHeight
     }
     /// 게임 열 ↔ 순위 열 사이.
@@ -287,6 +316,44 @@ enum MiniGameSpaceKey {
         }
     }
 
+    /// 언덕 드라이브(2026-12-06)의 **페달** — 누르고 있는 동안만 밟는다.
+    enum Pedal: Equatable, Sendable, CaseIterable {
+        /// 가속(→ · D).
+        case gas
+        /// 브레이크 · 멈춘 뒤엔 뒤로(← · A).
+        case brake
+    }
+
+    /// 페달 한 번의 사건. `isDown == false` 는 **뗌**이고, 게이트와 무관하게 언제나 화면에 전달된다(테트리스 뗌과 같은 규약).
+    struct PedalStroke: Equatable, Sendable {
+        let pedal: Pedal
+        let isDown: Bool
+    }
+
+    /// 언덕 드라이브의 **페달 키** — → · D 가속, ← · A 브레이크. 테트리스 표(`Stroke.key`)·뛰기 표(`hopDirection`)와 **따로** 둔다:
+    /// 같은 → 가 테트리스에선 이동, 길건너에선 오른쪽 한 칸이고 여기선 누르고 있는 가속이다. 테트리스 표는 W·A·S·D 에 계속 nil 이다
+    /// (V0338 · V0367 이 잰다). 이 표의 글자 키(A·D)는 언덕 판이 **게임 창으로 간 키**만 받는 엄격한 게이트 뒤에서만 쓰인다.
+    /// 물리 키 자리(ANSI keyCode)로만 받는다 — 한글 입력 상태에서 A·D 는 'ㅁ'·'ㅇ' 으로 온다.
+    /// → 124 · D 2 · ← 123 · A 0.
+    static func pedal(forKeyCode code: UInt16) -> Pedal? {
+        switch code {
+        case 124, 2: return .gas
+        case 123, 0: return .brake
+        default: return nil
+        }
+    }
+
+    /// 수식키 변화(`.flagsChanged`)가 **페달 둘을 놓게 하는가**(2026-12-06 검토 — 순수 판정).
+    ///
+    /// ⌘(· ⌃ · ⌥)가 눌린 동안 뗀 키의 keyUp 은 사라질 수 있다(테트리스가 8초 그물 `TetrisKeyWatchdog` 을 둔 그 출구).
+    /// 언덕은 그 그물을 못 쓴다 — 가속을 1분 넘게 밟는 것이 정상 플레이라 "오래 눌렸다"로는 굳음을 못 가린다. 그래서
+    /// 수식키가 **눌리는 순간** 페달을 놓는다: → 를 밟은 채 ⌘ 를 누르고 → 를 뗀 뒤 ⌘ 를 떼면, 그 사이 뗌이 사라져도
+    /// 가속이 밟힌 채 남지 않는다(손 뗀 차가 혼자 달리는 굳음). 대가는 "⌘ 를 눌렀다 떼면 다시 밟아야 한다" 하나다 —
+    /// 수식키가 붙은 페달 키는 애초에 게임 키가 아니다(`hasModifier`, ⌘W 보호). ⇧ · fn · Caps Lock 은 놓지 않는다.
+    static func modifierCancelsPedals(_ flags: NSEvent.ModifierFlags) -> Bool {
+        !flags.intersection([.command, .control, .option]).isEmpty
+    }
+
     /// 방향·회전·홀드를 **게임이 받는가**. 스페이스(`yieldsToOtherWindow`)와 정확히 반대 방향의 게이트다.
     ///
     /// v0.3.62 에 **ESC 도 이 판정을 쓴다**(`installSpaceKey` 의 onEscape). 키 상실이 판을 끝내는 대신
@@ -333,6 +400,8 @@ enum MiniGameSpaceKey {
     /// - Parameter onStroke: 조작 키 한 번. **뗌은 게이트와 무관하게 언제나 온다** — 아래 ★★ 참고.
     /// - Parameter wantsHops: 지금 뛰기 키(↑↓←→ · WASD)를 받는가(길건너 아잉이이고 얼어 있지 않을 때 — v0.3.67).
     /// - Parameter onHop: 뛰기 한 번(누름만 — 뛰기는 누름 한 번이 한 칸이라 뗌이 뜻이 없다).
+    /// - Parameter wantsPedals: 지금 페달 키(→·D · ←·A)를 받는가(언덕 드라이브이고 얼어 있지 않을 때 — 2026-12-06).
+    /// - Parameter onPedal: 페달 누름/뗌. **뗌은 게이트와 무관하게 언제나 온다**(테트리스 ★★ 와 같은 이유).
     static func install(shouldConsume: @escaping @MainActor () -> Bool,
                         action: @escaping @MainActor () -> Void,
                         onEscape: @escaping @MainActor (NSWindow?) -> Bool = { _ in false },
@@ -340,14 +409,30 @@ enum MiniGameSpaceKey {
                         wantsStrokes: @escaping @MainActor () -> Bool = { false },
                         onStroke: @escaping @MainActor (Stroke) -> Void = { _ in },
                         wantsHops: @escaping @MainActor () -> Bool = { false },
-                        onHop: @escaping @MainActor (CrossyGame.Direction) -> Void = { _ in }) {
+                        onHop: @escaping @MainActor (CrossyGame.Direction) -> Void = { _ in },
+                        wantsPedals: @escaping @MainActor () -> Bool = { false },
+                        onPedal: @escaping @MainActor (PedalStroke) -> Void = { _ in }) {
         remove()
         armed = action
         armedEscape = onEscape
         armedStroke = onStroke
         armedHop = onHop
+        armedPedal = onPedal
         // `.keyUp` 이 있어야 눌림이 안 굳는다. 스페이스·ESC 는 여전히 keyDown 만 본다(아래 `!isUp` 가드).
-        token = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+        // `.flagsChanged` 는 언덕 페달만 쓴다(2026-12-06 — `modifierCancelsPedals`). 삼키지 않고 늘 그대로 흘린다.
+        token = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { event in
+            // ── 수식키(언덕 페달 놓기) ─────────────────────────────────────────────────────────
+            // ★ 맨 앞이어야 한다 — 아래 `event.isARepeat` 은 키 사건(keyDown · keyUp)에서만 뜻이 있고 수식키 사건에서
+            //   읽으면 예외로 앱이 죽는다. 놓기는 멱등이라 언덕이 아닌 판에서도 아무 일이 없다(화면의 `guard next != input`).
+            if event.type == .flagsChanged {
+                if modifierCancelsPedals(event.modifierFlags) {
+                    MainActor.assumeIsolated {
+                        onPedal(PedalStroke(pedal: .gas, isDown: false))
+                        onPedal(PedalStroke(pedal: .brake, isDown: false))
+                    }
+                }
+                return event
+            }
             let isUp = event.type == .keyUp
             let keyCode = event.keyCode
             let isEscape = keyCode == escapeKeyCode
@@ -360,6 +445,7 @@ enum MiniGameSpaceKey {
             // 창은 번호로 넘긴다 — NSEvent 를 메인 액터 클로저로 보내면 Swift 6 가 데이터 경쟁으로 막는다.
             let windowNumber = event.windowNumber
             let hop = hopDirection(forKeyCode: keyCode)
+            let pedal = pedal(forKeyCode: keyCode)
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 // ── 뛰기(길건너 아잉이 · v0.3.67) ───────────────────────────────────────────────
                 // 테트리스 가지보다 **앞**이다 — ↑↓←→ 가 두 표에 다 있어서, 길건너 판이 받는 동안에는 이쪽이 먹어야 한다
@@ -376,6 +462,29 @@ enum MiniGameSpaceKey {
                     guard !isRepeat else { return true }
                     onHop(hop)
                     return true
+                }
+                // ── 페달(언덕 드라이브 · 2026-12-06) ─────────────────────────────────────────────
+                // 테트리스 가지보다 **앞**이다 — ←·→ 가 두 표에 다 있어서, 언덕 판이 받는 동안에는 이쪽이 먹어야 한다
+                // (`wantsPedals` 는 언덕일 때만 참이라 다른 판에서는 누름이 통째로 지나간다). 게이트는 엄격한 쪽이고
+                // 스페이스 쪽 게이트는 안 쓴다. 뛰기 가지 뒤인 것은 상관없다 — `wantsHops` 와 `wantsPedals` 는 동시에 참일 수 없다.
+                if let pedal {
+                    let belongs = strokeBelongsToGame(NSApp.window(withWindowNumber: windowNumber),
+                                                      gameWindow: gameWindow())
+                    // ★★ 뗌은 **게이트보다 먼저, 무조건** 화면에 알린다(테트리스 가지와 같은 이유) — 게이트 뒤에 두면
+                    //    "→ 를 밟은 채 ESC → → 를 뗌(얼어서 게이트 닫힘) → 이어하기" 에서 가속이 밟힌 채 굳는다.
+                    //    수식키 가드도 뗌에는 안 건다. 화면의 해제는 멱등이라 남의 창에서 온 뗌도 안전하다.
+                    if isUp {
+                        onPedal(PedalStroke(pedal: pedal, isDown: false))
+                        if belongs && wantsPedals() { return true }
+                        // 안 삼켰으면 아래로 흘린다 — ←·→ 의 뗌은 테트리스 가지도 받아야 한다(그쪽 해제도 멱등이다).
+                    } else if wantsPedals() {
+                        guard belongs else { return false }
+                        guard !hasModifier else { return false }
+                        // 누르고 있기는 OS 반복이 아니라 **눌림 상태**다 — 반복은 삼키기만 한다(이미 밟혀 있다).
+                        guard !isRepeat else { return true }
+                        onPedal(PedalStroke(pedal: pedal, isDown: true))
+                        return true
+                    }
                 }
                 // ── 방향·회전·홀드(테트리스) ────────────────────────────────────────────────────
                 // 스페이스 가지보다 **앞**이지만, 이 가지 안에는 `shouldConsume` 도 양보 판정도 넣지 않는다 —
@@ -427,6 +536,7 @@ enum MiniGameSpaceKey {
         armedEscape = nil
         armedStroke = nil
         armedHop = nil
+        armedPedal = nil
     }
 
     /// 이 키를 **다른 창에 양보하는가**(v0.3.30). 순수 판정이라 실제 창으로 잰다.
@@ -481,7 +591,9 @@ enum MiniGameSpaceKey {
          CheckCrossyDuelWindowController.frameAutosaveName,
          CheckAlkkagiWindowController.frameAutosaveName,
          CheckYutWindowController.frameAutosaveName,
-         CheckTugWindowController.frameAutosaveName]
+         CheckTugWindowController.frameAutosaveName,
+         // 언덕 드라이브 1:1 창: → · D · ← · A 페달 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 밟을 때 미니게임 모니터가 먼저 삼킨다.
+         CheckHillDuelWindowController.frameAutosaveName]
     }
 
     /// 지금 걸려 있는 모니터가 부를 동작. 창 게이트(창 가시성)를 통과했을 때 실행되는 바로 그 클로저다 —
@@ -494,6 +606,8 @@ enum MiniGameSpaceKey {
     nonisolated(unsafe) private static var armedStroke: (@MainActor (Stroke) -> Void)?
     /// 같은 모니터가 쥔 뛰기 처리기(v0.3.67).
     nonisolated(unsafe) private static var armedHop: (@MainActor (CrossyGame.Direction) -> Void)?
+    /// 같은 모니터가 쥔 페달 처리기(2026-12-06).
+    nonisolated(unsafe) private static var armedPedal: (@MainActor (PedalStroke) -> Void)?
 
     #if DEBUG
     @MainActor
@@ -513,6 +627,10 @@ enum MiniGameSpaceKey {
     /// 뛰기 발화(v0.3.67) — `fireStrokeForTesting` 과 같은 규약.
     @MainActor
     static func fireHopForTesting(_ direction: CrossyGame.Direction) { armedHop?(direction) }
+
+    /// 페달 발화(2026-12-06) — `fireStrokeForTesting` 과 같은 규약.
+    @MainActor
+    static func firePedalForTesting(_ stroke: PedalStroke) { armedPedal?(stroke) }
     #endif
 }
 
@@ -527,6 +645,8 @@ enum MiniGameSpaceKey {
 ///  ② 누름은 얼어 있으면 안 센다(정지 중 스크림 뒤에서 판이 움직이면 정지가 아니다).
 ///  ③ 정지에 들어가면 눌림을 비운다 — 재개 뒤 계속 누르고 있어도 안 움직인다(3초 카운트다운의 취지와 맞다).
 ///  ④ ⌘ 를 누르는 순간 사라지는 keyUp 은 여기서 못 막는다 — 잎 뷰의 8초 그물(`TetrisKeyWatchdog`)이 맡는다.
+///     언덕 페달은 그 그물을 못 쓴다(가속을 오래 밟는 것이 정상이다) — 모니터가 수식키가 눌리는 순간 페달을 놓는다
+///     (`MiniGameSpaceKey.modifierCancelsPedals`).
 enum MiniGameKeyLatch {
     /// 한 번의 사건을 반영한다.
     static func apply(_ stroke: MiniGameSpaceKey.Stroke, to input: inout MiniGameInput, isFrozen: Bool) {
@@ -552,11 +672,33 @@ enum MiniGameKeyLatch {
         }
     }
 
+    /// 페달 한 번(언덕 드라이브 · 2026-12-06). 규칙은 테트리스 눌림 키와 같다 — 뗌은 언제나, 누름은 얼어 있지 않을 때만.
+    static func apply(_ stroke: MiniGameSpaceKey.PedalStroke, to input: inout MiniGameInput, isFrozen: Bool) {
+        guard stroke.isDown else { return release(stroke.pedal, from: &input) }
+        guard !isFrozen else { return }
+        switch stroke.pedal {
+        case .gas: input.gasHeld = true
+        case .brake: input.brakeHeld = true
+        }
+    }
+
+    /// 페달 뗌(멱등).
+    static func release(_ pedal: MiniGameSpaceKey.Pedal, from input: inout MiniGameInput) {
+        switch pedal {
+        case .gas: input.gasHeld = false
+        case .brake: input.brakeHeld = false
+        }
+    }
+
     /// 눌린 채 판이 끝나는 **모든 출구**가 부르는 한 줄. 카운터는 건드리지 않는다(이미 지나간 사건이다).
+    /// 언덕 페달 둘도 여기서 놓는다(2026-12-06) — 출구 ①~⑩ 이 전부 이 한 줄을 부르므로, 페달을 따로 놓는 자리를
+    /// 출구마다 더하지 않는다(한 자리를 빠뜨리면 다음 판이 혼자 달린다).
     static func releaseAll(_ input: inout MiniGameInput) {
         input.moveLeftHeld = false
         input.moveRightHeld = false
         input.softDropHeld = false
+        input.gasHeld = false
+        input.brakeHeld = false
     }
 }
 
@@ -613,6 +755,8 @@ extension MiniGamePauseState {
         switch kind {
         // 길건너 아잉이(v0.3.67)도 `interrupt()` 가 그 점수로 결과를 확정한다(CrossyGame) — 접어도 기록이 남는다.
         case .tetris, .flappy, .crossy: return true
+        // 언덕 드라이브(2026-12-06)도 `HillGame.interrupt()` 가 그때까지 간 거리로 결과를 확정한다(끝 사유 .quit) — 기록이 남는다.
+        case .hill: return true
         case .timingBar: return false
         }
     }
@@ -758,8 +902,18 @@ struct CheckMiniGameWindowView: View {
             // 다른 창을 클릭하면 아예 끝나버려요"(0.3.61 · build 114). 자동 재개는 하지 않는다: 창이 키를
             // 되찾은 순간에 사람이 화면을 보고 있다는 보장이 없다. [이어하기] 로 3-2-1 뒤 이어서 한다.
             //
+            // ★ 눌림은 판이 안 도는 화면(시작 카드 · 결과)에서도 **먼저** 비운다(2026-12-06 언덕 드라이브 검토). 키를 잃은
+            //   동안의 뗌은 남의 앱으로 가서 이 로컬 모니터가 못 본다. 언덕 페달은 시작 카드에서 밟아 출발해야 해서 판이 안
+            //   도는 결과 화면에서도 누름을 받는다(`wantsPedals`) — 그래서 "결과 화면에서 → 를 누른 채 마우스로 남의 창을 누름
+            //   → 거기서 뗌 → 돌아와 [다시] → ← 를 눌렀다 뗌" 이면 허브에 남은 가속이 엔진에 들어가 손 뗀 차가 혼자 달렸다
+            //   (⌘Tab 은 ⌘ 를 누르는 순간 `modifierCancelsPedals` 가 먼저 놓는다 — 마우스 · 다른 앱이 키를 가져가는 길이 남는다). 해제는 멱등이라
+            //   도는 판이 아래에서 한 번 더 놓아도 같다. 이 줄은 정지 상태 · 정지 감시를 건드리지 않는다(아래 가드의 뜻 그대로).
+            //   눌린 것이 없으면 @State 를 건드리지 않는다(`handleStroke` 와 같은 이유 — 창이 통째로 다시 그려지지 않게).
+            var released = input
+            MiniGameKeyLatch.releaseAll(&released)
+            if released != input { input = released }
             // 할지 말지와 어디로 갈지는 순수 값이 정한다(`PauseState.resigningKey`) — 판이 안 도는 중이거나
-            // 이미 `.paused` 면 nil 이고, 여기서 **아무것도 하지 않는다**(특히 정지 감시를 다시 걸지 않는다).
+            // 이미 `.paused` 면 nil 이고, 여기서 **더 하는 일이 없다**(특히 정지 감시를 다시 걸지 않는다).
             guard let next = pauseState.resigningKey(isPlaying: isPlaying) else { return }
             // 순서는 `togglePause` 와 **정확히 같다**: 카운트다운 Task 를 거두고 → 눌린 키를 놓고 → 상태를
             // 옮기고 → 정지 감시를 건다. 해제가 빠지면 "← 를 누른 채 다른 창을 클릭 → 손을 뗌 → 이어하기" 에서
@@ -821,6 +975,8 @@ struct CheckMiniGameWindowView: View {
             onAlkkagi: { store.openAlkkagiFromMiniGame() },
             onYut: { store.openYutFromMiniGame() },
             onTug: { store.openTugFromMiniGame() },
+            showsHillDuel: store.hillDuel.doorOpen,
+            onHillDuel: { store.openHillDuelFromMiniGame() },
             clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
         )
     }
@@ -832,7 +988,8 @@ struct CheckMiniGameWindowView: View {
                 // String(...) — `Text("\(bestScore)점")` 은 LocalizedStringKey 보간이라 로캘 자리수 구분을
                 // 붙여 만점에서 "최고 1,000점"이 된다. 게임 쪽 표기는 구분 없는 "1000"(총점 헤더·결과 카드)이라
                 // 같은 창에서 표기가 갈린다. 통합에서 셋(여기·챔피언 카드·순위 행)을 한 표기로 맞췄다.
-                Text("최고 " + String(bestScore) + "점").monospacedDigit()
+                // 단위는 게임마다다(2026-12-06 — 언덕은 "최고 1,985 m"). 앞 넷은 `scoreText` 가 지금 글자 그대로("최고 1000점")를 낸다.
+                Text("최고 " + store.miniGameKind.scoreText(bestScore)).monospacedDigit()
             } icon: {
                 Image(systemName: "trophy.fill").foregroundStyle(CheckTheme.pending)
             }
@@ -933,6 +1090,9 @@ struct CheckMiniGameWindowView: View {
                 } else {
                     CheckTheme.fieldFill
                 }
+            case .hill:
+                // 2D Canvas 한 장이라 3D 처럼 내릴 것이 없다(타이밍 바 · 플래피 · 테트리스와 같은 줄).
+                HillGameView(host: host, input: input)
             }
             if pauseState.isFrozen {
                 pauseOverlay
@@ -1011,6 +1171,8 @@ struct CheckMiniGameWindowView: View {
         case .tetris: return "지금 그만두면 지금까지 쌓은 점수가 기록돼요"
         // 길건너도 같은 의미론이다(`CrossyGame.interrupt` 가 그 점수로 확정) — 점수 = 간 가장 앞 줄.
         case .crossy: return "지금 그만두면 지금까지 간 줄 수가 점수로 기록돼요"
+        // 언덕도 같은 의미론이다(`HillGame.interrupt` 가 그때까지 간 거리로 확정) — 점수 = 간 거리(m).
+        case .hill: return "지금 그만두면 지금까지 간 거리가 점수로 기록돼요"
         }
     }
 
@@ -1060,8 +1222,21 @@ struct CheckMiniGameWindowView: View {
             // 판이 도는 중이 아니어도 받는다 — 시작 카드에서 방향키로 바로 시작한다(결과 화면의 방향키는 엔진이 무시한다).
             // 얼어 있으면 안 받는다 — 스크림 뒤에서 판이 뛰면 정지가 아니다(그 키는 남의 창 몫으로 흘러간다).
             wantsHops: { store.miniGameKind == .crossy && !pauseState.isFrozen },
-            onHop: { handleHop($0) }
+            onHop: { handleHop($0) },
+            // 페달은 **언덕 드라이브를 고른 동안만** 받는다. 판이 도는 중이 아니어도 받는다 — 시작 카드에서 → 를 밟으면
+            // 바로 출발한다(결과 화면의 페달은 엔진이 무시한다 — [다시] 는 스페이스·클릭). 얼어 있으면 안 받는다.
+            wantsPedals: { store.miniGameKind == .hill && !pauseState.isFrozen },
+            onPedal: { handlePedal($0) }
         )
+    }
+
+    /// 모니터가 준 페달 누름/뗌. 규칙은 `MiniGameKeyLatch`(순수)에 있고 여기는 배선뿐이다 — 바뀐 게 없으면 `input` 에
+    /// 손대지 않는다(`handleStroke` 와 같은 이유: 남의 창에서 온 뗌이 이 창을 통째로 다시 그리지 않게).
+    private func handlePedal(_ stroke: MiniGameSpaceKey.PedalStroke) {
+        var next = input
+        MiniGameKeyLatch.apply(stroke, to: &next, isFrozen: pauseState.isFrozen)
+        guard next != input else { return }
+        input = next
     }
 
     /// 모니터가 준 뛰기 한 번. **누른 순서 그대로** 적는다(`MiniGameInput.recordHop`) — 잎 뷰는 `hops(since:)` 로
@@ -1272,7 +1447,7 @@ struct CheckMiniGameWindowView: View {
                 .frame(height: MiniGameWindowLayout.headerHeight)
             Color.clear.frame(height: MiniGameWindowLayout.headerSpacing)
             if showsChampionCard, let winner = store.miniGameYesterdayWinner {
-                MiniGameChampionCard(winner: winner, awardedChip: Self.awardedChip)
+                MiniGameChampionCard(winner: winner, awardedChip: Self.awardedChip, kind: store.miniGameKind)
                     .frame(height: MiniGameWindowLayout.championHeight)
                 Color.clear.frame(height: MiniGameWindowLayout.championSpacing)
             }
@@ -1444,7 +1619,8 @@ struct CheckMiniGameWindowView: View {
                         entry: entry.rankRowEntry,
                         center: entry.center,
                         isMe: myUserID != nil && entry.userID == myUserID,
-                        dateCaption: entry.dayCaption
+                        dateCaption: entry.dayCaption,
+                        kind: store.miniGameKind
                     )
                         .frame(height: MiniGameWindowLayout.rowHeight)
                 }
@@ -1455,7 +1631,8 @@ struct CheckMiniGameWindowView: View {
                         rank: index + 1,
                         entry: entry,
                         center: entry.center,
-                        isMe: myUserID != nil && entry.userID == myUserID
+                        isMe: myUserID != nil && entry.userID == myUserID,
+                        kind: store.miniGameKind
                     )
                         .frame(height: MiniGameWindowLayout.rowHeight)
                 }
@@ -1558,10 +1735,11 @@ struct MiniGameDuelInvites: Equatable {
     var alkkagi = false
     var yut = false
     var tug = false
+    var hillDuel = false
 
     /// 새 문의 칸은 **맨 뒤**에 기본값과 함께 붙인다 — 기존 호출(`MiniGameDuelInvites(tetris: true)` 등)이 한 글자도 안 바뀐다.
     init(gomoku: Bool = false, chess: Bool = false, tetris: Bool = false, rummy: Bool = false, reversi: Bool = false,
-         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false) {
+         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false) {
         self.gomoku = gomoku
         self.chess = chess
         self.tetris = tetris
@@ -1572,6 +1750,7 @@ struct MiniGameDuelInvites: Equatable {
         self.alkkagi = alkkagi
         self.yut = yut
         self.tug = tug
+        self.hillDuel = hillDuel
     }
 
     @MainActor
@@ -1586,7 +1765,9 @@ struct MiniGameDuelInvites: Equatable {
             crossyDuel: store.crossyDuel.visibleIncoming != nil,
             alkkagi: store.alkkagi.visibleIncoming != nil,
             yut: store.yut.hasIncomingInvite,
-            tug: store.tug.hasIncomingInvite
+            tug: store.tug.hasIncomingInvite,
+            // 언덕 드라이브 1:1 — 서버 문이 닫혀 있으면 문 줄이 없으니 점도 없다(신청이 와 있을 수 없지만 한 번 더 막는다).
+            hillDuel: store.hillDuel.doorOpen && store.hillDuel.hasIncomingInvite
         )
     }
 }
@@ -1604,14 +1785,16 @@ extension MiniGameDuelInvites {
         case .alkkagi: alkkagi
         case .yut: yut
         case .tug: tug
+        case .hillDuel: hillDuel
         }
     }
 
     /// 같이 하기 칸이 저절로 굴러가 보여 줄 문 — **새로 선** 신청 점 가운데 가장 아래 문(창을 처음 열 때(`old == nil`)는 서 있는 점
     /// 가운데 가장 아래 문). 없으면 nil(굴리지 않는다). 가장 아래인 이유: 위쪽 문은 맨 위 화면에 이미 보이고, 접힘 아래로 숨는 것은
     /// 아래쪽 문이다(대표 결정 C 의 약점 "아래 줄 · 그 신청 점을 놓치기 쉬움"을 메우는 자리).
-    static func scrollTarget(from old: MiniGameDuelInvites?, to new: MiniGameDuelInvites) -> MiniGameDuelDoor? {
-        MiniGameDuelDoor.allCases.last { new[$0] && !(old?[$0] ?? false) }
+    static func scrollTarget(from old: MiniGameDuelInvites?, to new: MiniGameDuelInvites,
+                             hidden: Set<MiniGameDuelDoor> = []) -> MiniGameDuelDoor? {
+        MiniGameDuelDoor.allCases.last { !hidden.contains($0) && new[$0] && !(old?[$0] ?? false) }
     }
 }
 
@@ -1631,7 +1814,11 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
 
     let invites: MiniGameDuelInvites
     var clipsOverflowInsteadOfScroll: Bool = false
+    /// 줄을 세우지 않은 문(서버 문이 닫힌 언덕 드라이브 1:1). 자리표 · 굴리기 대상에서 뺀다 — '마지막 문'은 **보이는** 마지막 문이다.
+    var hiddenDoors: Set<MiniGameDuelDoor> = []
     @ViewBuilder let rows: () -> Rows
+
+    private var shownDoors: [MiniGameDuelDoor] { MiniGameDuelDoor.allCases.filter { !hiddenDoors.contains($0) } }
 
     private typealias L = MiniGameWindowLayout
 
@@ -1654,8 +1841,10 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
                 }
                 .frame(height: L.sidebarDuelViewportHeight)
                 .mask(fade)
-                .onAppear { reveal(MiniGameDuelInvites.scrollTarget(from: nil, to: invites), proxy) }
-                .onChange(of: invites) { old, new in reveal(MiniGameDuelInvites.scrollTarget(from: old, to: new), proxy) }
+                .onAppear { reveal(MiniGameDuelInvites.scrollTarget(from: nil, to: invites, hidden: hiddenDoors), proxy) }
+                .onChange(of: invites) { old, new in
+                    reveal(MiniGameDuelInvites.scrollTarget(from: old, to: new, hidden: hiddenDoors), proxy)
+                }
             }
         }
     }
@@ -1667,7 +1856,7 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
     /// 줄과 같은 자리의 투명 자리표(id = 문).
     private var anchors: some View {
         VStack(spacing: L.sidebarRowSpacing) {
-            ForEach(MiniGameDuelDoor.allCases, id: \.self) { door in
+            ForEach(shownDoors, id: \.self) { door in
                 Color.clear.frame(height: L.sidebarRowHeight).id(door)
             }
         }
@@ -1677,7 +1866,7 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
     /// 마지막 문은 꼬리까지 내려 흐림 위에 온전히 세운다. 다른 문은 최소한만 굴려 문 전체가 보이게 한다(이미 보이면 안 움직인다).
     private func reveal(_ door: MiniGameDuelDoor?, _ proxy: ScrollViewProxy) {
         guard let door else { return }
-        if door == MiniGameDuelDoor.allCases.last {
+        if door == shownDoors.last {
             proxy.scrollTo(Self.tailID, anchor: .bottom)
         } else {
             proxy.scrollTo(door, anchor: nil)
@@ -1732,6 +1921,10 @@ struct MiniGameSidebar: View {
     var onYut: () -> Void = {}
     /// 아잉 줄다리기 문(열째). 시험의 옛 호출(여덟 문)이 그대로 서게 기본값을 둔다 — 앱은 늘 넘긴다.
     var onTug: () -> Void = {}
+    /// 언덕 드라이브 1:1 문(아홉째) — **서버 문(`hill_duel_min_build`)이 열렸을 때만** 선다(대표 지시 "문이 닫혀 있으면 입구가 안 보이게").
+    /// 시험의 옛 호출(여덟 문)이 그대로 서게 기본값을 둔다 — 앱은 늘 넘긴다.
+    var showsHillDuel: Bool = false
+    var onHillDuel: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
 
@@ -1740,22 +1933,11 @@ struct MiniGameSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupSpacing) {
-            group(Self.soloTitle) {
-                ForEach(MiniGameKind.macCases) { kind in
-                    MiniGameSidebarRow(
-                        title: kind.title,
-                        icon: kind.icon,
-                        tint: CheckTheme.accent,
-                        isSelected: kind == selected,
-                        isEnabled: !isPlaying || isFrozen || kind == selected
-                    ) {
-                        onSelect(kind)
-                    }
-                }
-            }
+            soloGroup
             group(Self.duelTitle) {
                 // 줄 순서 = `MiniGameDuelDoor` 순서(칸이 저절로 굴러갈 때 겨누는 자리가 이 순서로 선다 — 둘이 갈리면 엉뚱한 문으로 간다).
-                MiniGameSidebarDuelViewport(invites: invites, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll) {
+                MiniGameSidebarDuelViewport(invites: invites, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
+                                            hiddenDoors: showsHillDuel ? [] : [.hillDuel]) {
                     MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() }
                     MiniGameChessEntryButton(hasInvite: invites.chess) { onChess() }
                     MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel() }
@@ -1766,6 +1948,9 @@ struct MiniGameSidebar: View {
                     MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
                     MiniGameYutEntryButton(hasInvite: invites.yut) { onYut() }
                     MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() }
+                    if showsHillDuel {
+                        MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() }
+                    }
                 }
             }
             .disabled(!doorsOpen)
@@ -1782,16 +1967,113 @@ struct MiniGameSidebar: View {
 
     private func group<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
         VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupTitleSpacing) {
-            Text(title)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .padding(.leading, 4)
-                .frame(height: MiniGameWindowLayout.sidebarGroupTitleHeight)
-                .accessibilityAddTraits(.isHeader)
+            groupTitle(title)
             VStack(spacing: MiniGameWindowLayout.sidebarRowSpacing) {
                 rows()
             }
         }
+    }
+
+    private func groupTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(CheckTheme.secondaryText)
+            .padding(.leading, 4)
+            .frame(height: MiniGameWindowLayout.sidebarGroupTitleHeight)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// 혼자 하기 — **두 칸 격자**(2026-12-06, `MiniGameWindowLayout` 의 격자 주석). 줄 순서 = `macCases` 순서(왼쪽 → 오른쪽,
+    /// 위 → 아래). 비워 둔 칸 자리까지 묶음 높이를 잡아 같이 하기 칸이 늘 같은 y 에서 시작한다(`sidebarSoloGroupHeight`).
+    /// `LazyVGrid` 를 안 쓰는 이유: 칸이 여덟이 상한이라 게으를 것이 없고, 렌더 시험(ImageRenderer)이 그대로 찍는 쪽이 낫다.
+    private var soloGroup: some View {
+        let kinds = MiniGameKind.macCases
+        let columns = MiniGameWindowLayout.sidebarSoloColumns
+        let rows = stride(from: 0, to: kinds.count, by: columns).map { Array(kinds[$0..<min($0 + columns, kinds.count)]) }
+        return VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupTitleSpacing) {
+            groupTitle(Self.soloTitle)
+            VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarRowSpacing) {
+                ForEach(rows, id: \.first) { row in
+                    HStack(spacing: MiniGameWindowLayout.sidebarRowSpacing) {
+                        ForEach(row) { kind in
+                            MiniGameSidebarCell(
+                                kind: kind,
+                                isSelected: kind == selected,
+                                isEnabled: !isPlaying || isFrozen || kind == selected
+                            ) {
+                                onSelect(kind)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: MiniGameWindowLayout.sidebarSoloGroupHeight, alignment: .top)
+    }
+}
+
+/// 사이드바 혼자 하기 **한 칸**(2026-12-06) — 아이콘 타일 20 위 + 짧은 이름(`MiniGameKind.shortTitle`) 10.5pt 한 줄, 82×42.
+///
+/// 색 규칙은 줄(`MiniGameSidebarRow`)과 **같은 숫자**다 — 고른 칸 18% 바탕 + 55% 테두리, 타일 14%(고르면 30%), 마우스 올림 흰 7%.
+/// 갈리면 한 사이드바 안에서 고른 표시가 두 가지로 읽힌다. 보이스오버 이름은 짧은 이름이 아니라 **전체 이름**(`title`)이다.
+/// 시안의 "새" 딱지는 **달지 않는다**(대표 지시 — 언덕 갈래 과제 원문 "'새' 딱지는 넣지 않는다").
+struct MiniGameSidebarCell: View {
+    let kind: MiniGameKind
+    var tint: Color = CheckTheme.accent
+    var isSelected: Bool = false
+    var isEnabled: Bool = true
+    let action: () -> Void
+
+    @Environment(\.isEnabled) private var environmentEnabled
+    @State private var hovering = false
+
+    private var enabled: Bool { isEnabled && environmentEnabled }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
+
+    /// 칸 안 좌우 여백 — 이름이 쓸 수 있는 폭은 칸 폭 − 2 × 이것이다(시험이 이름의 자연 폭을 이 폭과 잰다).
+    static let horizontalPadding: CGFloat = 4
+
+    /// 짧은 이름 글자(글꼴 · 자간만 — 색은 부르는 쪽). 시험이 같은 글자의 자연 폭을 재려고 따로 둔다 —
+    /// `minimumScaleFactor` 가 넘치는 이름을 **조용히** 줄여 그림으로는 안 보이기 때문이다.
+    static func titleText(_ kind: MiniGameKind) -> Text {
+        Text(kind.shortTitle)
+            .font(.system(size: MiniGameWindowLayout.sidebarSoloTitleSize, weight: .semibold))
+            .tracking(-0.2)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(tint.opacity(isSelected ? 0.30 : 0.14))
+                    .frame(width: MiniGameWindowLayout.sidebarSoloTileSize, height: MiniGameWindowLayout.sidebarSoloTileSize)
+                    .overlay(
+                        Image(systemName: kind.icon)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(tint)
+                    )
+                Self.titleText(kind)
+                    .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.82))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .padding(.horizontal, Self.horizontalPadding)
+            .frame(width: MiniGameWindowLayout.sidebarSoloCellWidth, height: MiniGameWindowLayout.sidebarRowHeight)
+            .background(shape.fill(fill))
+            .overlay(shape.stroke(isSelected ? tint.opacity(0.55) : Color.clear, lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(kind.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var fill: Color {
+        if isSelected { return tint.opacity(0.18) }
+        return hovering && enabled ? Color.white.opacity(0.07) : Color.clear
     }
 }
 
@@ -2075,6 +2357,8 @@ private struct MiniGamePauseAction: View {
 private struct MiniGameChampionCard: View {
     let winner: MiniGameWinner
     let awardedChip: String
+    /// 점수 단위를 정하는 게임(2026-12-06 — 언덕은 "3,402 m"). nil 이면 옛 글자("N점")다.
+    var kind: MiniGameKind? = nil
 
     var body: some View {
         // ★ 열 규격은 `MiniGameRankRow` 와 **같은 숫자**다(배지/왕관 22 · 간격 7 · 앞 5 · 뒤 9 ·
@@ -2117,7 +2401,8 @@ private struct MiniGameChampionCard: View {
                     .fixedSize()
             }
             // 자리수 구분을 붙이지 않는다(gameFooter 주석 참고) — 어제 1등이 만점이면 "1,000점"이 된다.
-            Text(String(winner.score) + "점")
+            // 단 언덕은 거리라 "3,402 m"(쉼표 · m)다 — 글자는 `MiniGameKind.scoreText` 한 벌이다.
+            Text(MiniGameRankRow.scoreLabel(winner.score, kind: kind))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .monospacedDigit()
@@ -2162,6 +2447,13 @@ struct MiniGameRankRow: View {
     var isMe: Bool = false
     /// [역대] 행의 작은 날짜("9/13" — 그 점수를 처음 낸 KST 날). nil 이면 칸 자체가 없다(오늘 행).
     var dateCaption: String? = nil
+    /// 점수 단위를 정하는 게임(2026-12-06 — 언덕은 "2,871 m"). nil 이면 옛 글자("N점")다.
+    var kind: MiniGameKind? = nil
+
+    /// 순위 행 · 어제 1등의 점수 글자 한 벌. 게임을 알면 `MiniGameKind.scoreText`(언덕은 "1,985 m"), 모르면 옛 "N점".
+    static func scoreLabel(_ score: Int, kind: MiniGameKind?) -> String {
+        kind?.scoreText(score) ?? String(score) + "점"
+    }
 
     private var medal: Color? { MiniGameMedal.color(rank: rank) }
 
@@ -2196,7 +2488,7 @@ struct MiniGameRankRow: View {
             }
             // String(...) 인 이유: 보간(`"\(entry.bestScore)점"`)은 로캘 자리수 구분을 붙여 만점에서
             // "1,000점"이 된다 — 이 46pt 예산이 재던 글자보다 넓고, 게임 쪽 "1000" 표기와도 갈린다.
-            Text(String(entry.bestScore) + "점")
+            Text(Self.scoreLabel(entry.bestScore, kind: kind))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .monospacedDigit()

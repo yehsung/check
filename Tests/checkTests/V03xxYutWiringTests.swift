@@ -416,7 +416,7 @@ struct V03xxYutWiringTests {
     @Test
     func theAppWiresEveryYutDoor() throws {
         let app = try ywMac("CheckApp.swift")
-        #expect(app.contains("wireAlkkagi() wireYut() wireTug() wireMegaphoneBanner()"), "wireYut() 이 알까기 뒤 · 줄다리기 앞이 아니다")
+        #expect(app.contains("wireAlkkagi() wireYut() wireTug() wireHillDuel() wireMegaphoneBanner()"), "wireYut() 이 알까기 뒤 · 줄다리기 앞이 아니다")
         let body = try #require(ywBetween(app, "private func wireYut() {", "static func closeRummyWindow() {"))
         for line in [
             "yut.presentWindow = { CheckYutWindowController.shared.show() }",

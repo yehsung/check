@@ -41,6 +41,14 @@ extension CrossyDuelStore {
     }
 }
 
+extension HillDuelStore {
+    /// 언덕 드라이브 1:1 은 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 창을 띄운다(줄다리기 꼴).
+    package func adoptRoomMatch(_ matchID: String) async {
+        await refreshState(matchID: matchID)
+        await loadLobby(users: false)
+    }
+}
+
 extension AlkkagiOnlineStore {
     package func adoptRoomMatch(_ matchID: String) async {
         await refreshLobby()

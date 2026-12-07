@@ -19,6 +19,8 @@ import Observation
 /// 방을 열 수 있는 게임(서버 `duel_rooms_games()` 와 같은 글자).
 package enum DuelRoomGame: String, CaseIterable, Sendable, Hashable {
     case gomoku, chess, tetris, reversi, crossyDuel = "crossy_duel", alkkagi
+    /// 아잉 언덕 드라이브 1:1(서버 초안 `duel_rooms_games()` 에 'hill_duel' — 방 판은 서버 지금 판 번호로 서고 옛 앱은 문으로 거른다).
+    case hillDuel = "hill_duel"
 
     /// 사용자에게 보이는 짧은 이름(다른 게임 방을 열어 두었을 때 한 줄에 쓴다).
     package var title: String {
@@ -29,6 +31,7 @@ package enum DuelRoomGame: String, CaseIterable, Sendable, Hashable {
         case .reversi: "아잉 뒤집기"
         case .crossyDuel: "1:1 길건너"
         case .alkkagi: "1:1 알까기"
+        case .hillDuel: "1:1 언덕 드라이브"
         }
     }
 }

@@ -165,6 +165,9 @@ package enum GamesMiniGameText {
         case .timingBar, .flappy: return "지금 그만두면 이번 판 점수는 기록되지 않아요"
         case .tetris: return "지금 그만두면 지금까지 쌓은 점수가 기록돼요"
         case .crossy: return "지금 그만두면 지금까지 간 줄 수가 점수로 기록돼요"
+        // 아잉 언덕 드라이브(2026-12-06)는 폰에 아직 없다(`phoneCases`) — 망라 switch 를 지키는 자리다. 맥과 같은 뜻
+        // (접으면 그때까지 간 거리를 확정)이라 맥 정지 카드와 같은 글자를 미리 둔다.
+        case .hill: return "지금 그만두면 지금까지 간 거리가 점수로 기록돼요"
         }
     }
 
@@ -197,6 +200,7 @@ package enum GamesMiniGameText {
         // 둘로 갈린다(쓸기 = 그 방향 한 칸 · 탭 = 앞으로 한 칸). 그 사실을 말하는 자리가 시작 카드뿐이라,
         // 하나만 적으면 쓸기를 모르는 사람은 뒤·좌·우로 갈 길을 영영 못 찾는다.
         case .crossy: return kind.howToPlay + "\n쓸어서 그 방향으로 한 칸 · 탭하면 앞으로 한 칸"
+        case .hill: return kind.howToPlay   // 폰에 없음(위 pauseSubtitle 주석) — 폰 판이 페달 줄을 더한다
         }
     }
 
@@ -229,6 +233,7 @@ package enum GamesMiniGameText {
         // 쓸기·탭이 곧 게임이고 겨냥할 작은 과녁이 없기 때문이다. 그래서 보이스오버 방향 액션을 따로 내지 않고
         // 라벨이 조작 둘을 그대로 말한다.
         case .crossy: return "\(kind.title) 게임 화면 — 탭해서 앞으로 · 쓸어서 그 방향으로"
+        case .hill: return "\(kind.title) 게임 화면"   // 폰에 없음(위 pauseSubtitle 주석)
         }
     }
 

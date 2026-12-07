@@ -474,7 +474,9 @@ private func avFetches(_ host: String) -> Int {
         // 이 숫자가 병합 때 부딪히지 않게 — 게임 창이 로비 줄을 더하면 이 숫자만 올린다).
         // 맥 0.4.5 그룹 대화방 '@이름' 고르기 목록(CheckGroupChatMentionViews.swift)이 한 자리를 더했다(고르기 줄의 그룹원 얼굴). 59 + 1.
         // 맥 0.4.5 설정 창(왼쪽 목차): 목차 머리 '나' 줄 · 프로필 칸 사진 줄이 내 얼굴을 그린다. 60 + 2 = 62.
-        #expect(avatars.count == 62, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 맥 0.4.6 언덕 드라이브 1:1 창 로비(HillDuelPanel.swift)가 세 자리를 더했다(신청할 사람 줄 · 받은 신청 · 보낸 신청). 62 + 3 = 65 — 판 무대 ·
+        // 결과는 얼굴 규칙(12-06)대로 캐릭터(HillDuelCharacterFace)라 이 셈에 없다. 아래 `hillDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
+        #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let settingsFaces = avatars.filter { $0.file == "CheckSettingsChrome.swift" || $0.file == "CheckSettingsView.swift" }
         #expect(settingsFaces.count == 2, "\(settingsFaces.map(\.text))")
         #expect(settingsFaces.allSatisfy { $0.text.contains("userID: store.session?.userID") && $0.text.contains("avatarURL: store.settingsMyAvatarURL") },
@@ -483,6 +485,13 @@ private func avFetches(_ host: String) -> Int {
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,
                 "프로필 카드가 그 사람 id · 착용값을 안 넘긴다")
+        let hillDuel = avatars.filter { $0.file == "HillDuelPanel.swift" }
+        #expect(hillDuel.count == 3, "\(hillDuel.map(\.text))")
+        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
+                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
+                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
+            #expect(hillDuel.contains { $0.text.contains(id) && $0.text.contains(character) }, "언덕 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
+        }
         let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }
         #expect(groupChat.count == 1, "\(groupChat.map(\.text))")
         #expect(groupChat.first.map { $0.text.contains("userID: message.from?.userId") && $0.text.contains("characterHint: message.from?.character") } == true,

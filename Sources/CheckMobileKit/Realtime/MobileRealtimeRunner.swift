@@ -246,6 +246,9 @@ package final class MobileRealtimeRunner {
             case .tugSignal:
                 // 아잉 줄다리기(맥 먼저 — 폰은 11-29 제출 뒤 판을 잇는다). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
                 break
+            case .hillDuelSignal:
+                // 언덕 드라이브 1:1(맥 먼저 — 폰은 판을 잇기 전). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
+                break
             case .connect(let linkToken):
                 performConnect(linkToken: linkToken)
             case .disconnect:

@@ -119,9 +119,11 @@ struct V03xxAlkkagiSidebarTests {
     /// 이 맥에 없는 기호면 문이 빈 칸으로 그려진다(없는 SF Symbol 은 경고 없이 빈 칸).
     @Test
     func theEighthDoorIsTheOneAlkkagiDoorWithAResolvedIcon() throws {
-        // 아홉째 문(아잉 윷놀이) · 열째 문(아잉 줄다리기)이 뒤에 붙었다 — 알까기는 여덟째 그대로다.
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug])
-        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 10)
+        // 아홉째 문(아잉 윷놀이) · 열째 문(아잉 줄다리기)이 뒤에 붙었다 — 알까기는 여덟째 그대로다. 열한째 문(언덕 드라이브 1:1)은 서버 문이 열려야
+        // 줄이 선다 — 레이아웃 줄 수는 열 그대로다.
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel])
+        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 11)
+        #expect(MiniGameDuelDoor.allCases.filter { !$0.needsServerDoor }.last == .tug)
         #expect(ASB.layout.sidebarDuelRows == 10 && ASB.layout.sidebarDuelRowsHeight == 456 && ASB.maxScroll == 270)
         #expect(MiniGameAlkkagiEntryButton.title == AlkkagiText.gameName && MiniGameAlkkagiEntryButton.title == "1:1 알까기")
         #expect(MiniGameAlkkagiEntryButton.help == AlkkagiText.sidebarHelp)

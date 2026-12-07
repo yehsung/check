@@ -136,7 +136,8 @@ func theMonitorKeepsBothGatesApart() throws {
     let install = try tmInstallBody()
 
     // 뗌이 없으면 눌림이 굳는다.
-    #expect(install.contains("matching: [.keyDown, .keyUp]"), "모니터가 뗌을 안 본다")
+    // 2026-12-06: 언덕 페달이 `.flagsChanged` 를 더 받는다(`modifierCancelsPedals`) — 뜻(뗌을 본다)은 같아 앞머리로 잰다.
+    #expect(install.contains("matching: [.keyDown, .keyUp"), "모니터가 뗌을 안 본다")
 
     // 방향 가지가 **먼저**다(스페이스 게이트가 방향키를 먼저 거르면 모르는 창에서 방향키가 죽는다).
     let directional = try #require(install.range(of: "if let key = stroke {"))
@@ -452,9 +453,13 @@ func theHeaderFitsInThreeHundredFortyFour() throws {
     // 이름 끝을 "…" 로 자른다.
     let room = MiniGameWindowLayout.sidebarRowWidth
     var rows: [(String, Double)] = []
+    // 2026-12-06(언덕 드라이브 · 다섯째) — 혼자 하기는 줄이 아니라 **두 칸 격자**(`MiniGameSidebarCell`, 82×42)라 혼자 게임은
+    // 아래에서 칸 폭으로 잰다(줄 폭으로 재면 쓰지 않는 그림을 재는 셈이다). 대결 문은 여전히 줄이다.
+    let cellRoom = MiniGameWindowLayout.sidebarSoloCellWidth - 2 * MiniGameSidebarCell.horizontalPadding
     for kind in MiniGameKind.macCases {
-        rows.append((kind.title, try tmNaturalWidth(
-            MiniGameSidebarRow(title: kind.title, icon: kind.icon, tint: CheckTheme.accent, isSelected: true) {})))
+        let width = try tmNaturalWidth(MiniGameSidebarCell.titleText(kind))
+        print("[사이드바 칸] \(kind.shortTitle): \(String(format: "%.1f", width))pt / \(cellRoom)pt")
+        #expect(width <= cellRoom, "혼자 하기 칸 '\(kind.shortTitle)' 이 \(width)pt 라 \(cellRoom)pt 칸에서 글자가 줄어든다")
     }
     rows.append((MiniGameGomokuEntryButton.title, try tmNaturalWidth(MiniGameGomokuEntryButton {})))
     rows.append((MiniGameChessEntryButton.title, try tmNaturalWidth(MiniGameChessEntryButton {})))

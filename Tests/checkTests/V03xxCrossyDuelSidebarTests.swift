@@ -122,7 +122,7 @@ struct V03xxCrossyDuelSidebarTests {
         #expect(CSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(CSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         #expect(CSB.layout.sidebarDuelRows == 10)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug])
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel])
         #expect(CSB.layout.sidebarDuelViewportHeight == 202, "같이 하기 칸은 그대로")
         #expect(CSB.layout.sidebarDuelRowsHeight == 456, "줄 열 = 10×42 + 9×4")
         #expect(CSB.maxScroll == 270)

@@ -174,7 +174,7 @@ struct V03xxMahjongWiringTests {
     func theAppWiresEveryMahjongDoor() throws {
         let app = try mwtMac("CheckApp.swift")
         // 1:1 길건너(CD/SPEC.md §9.5 #13)가 마작 뒤·확성기 앞에 선다 — 마작 자리는 그대로 리버시 바로 뒤다.
-        #expect(app.contains("wireRummy() wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireYut() wireTug() wireMegaphoneBanner()"),
+        #expect(app.contains("wireRummy() wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireYut() wireTug() wireHillDuel() wireMegaphoneBanner()"),
                 "wireMahjong() 이 리버시 뒤·확성기 앞(길건너 1:1 앞)이 아니다")
         let body = try #require(mwtBetween(app, "private func wireMahjong() {", "static func closeRummyWindow() {"))
         for line in [
@@ -297,8 +297,8 @@ struct V03xxMahjongWiringTests {
     func theMiniGameWindowOpensTheMahjongWindow() throws {
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains("check.mahjong.window"))
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckMahjongWindowController.frameAutosaveName))
-        // 아잉 윷놀이 · 아잉 줄다리기 창까지 열셋이다.
-        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 13)
+        // 아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 창까지 열넷이다.
+        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 14)
         #expect(MiniGameMahjongEntryButton.title == "아잉 마작")
         #expect(MiniGameMahjongEntryButton.help == "리치 마작 4인 대국 창을 열어요")
         let panel = try mwtMac("MiniGamePanel.swift")
@@ -307,7 +307,7 @@ struct V03xxMahjongWiringTests {
                 + "MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }"), "여섯째 문이 리버시 뒤에 없다")
         #expect(panel.contains("onReversi: { store.openReversiFromMiniGame() }, onMahjong: { store.openMahjongFromMiniGame() }"))
         #expect(panel.contains("let onReversi: () -> Void let onMahjong: () -> Void"), "문을 기본값 없이 받지 않는다")
-        #expect(panel.contains("reversi: Bool = false, mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false) {"),
+        #expect(panel.contains("reversi: Bool = false, mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false) {"),
                 "명시 init 맨 뒤 기본값(마작 뒤에 1:1 길건너 — CD/SPEC.md §9.5 #18)")
         #expect(panel.contains("mahjong: store.mahjong.hasIncomingInvite"))
         #expect(panel.contains("case .reversi: reversi case .mahjong: mahjong"))
@@ -326,8 +326,8 @@ struct V03xxMahjongWiringTests {
         let miniGame = try mwtMac("WorkTimerStoreMiniGame.swift")
         guard miniGame.contains("enum MiniGameDuelDoor") else { return }
         let caseLine = try #require(mwtBetween(miniGame, "enum MiniGameDuelDoor", "}"))
-        // 기존 마작과 길건너 뒤에 1:1 알까기 · 아잉 윷놀이 · 아잉 줄다리기만 덧붙인다.
-        #expect(caseLine.hasSuffix("mahjong, crossyDuel, alkkagi, yut, tug "), "문 목록 끝 순서가 다르다: \(caseLine)")
+        // 기존 마작과 길건너 뒤에 1:1 알까기 · 아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 만 덧붙인다.
+        #expect(caseLine.hasSuffix("mahjong, crossyDuel, alkkagi, yut, tug, hillDuel "), "문 목록 끝 순서가 다르다: \(caseLine)")
         let rummy = try #require(caseLine.range(of: "rummy"))
         let mahjong = try #require(caseLine.range(of: "mahjong"))
         #expect(rummy.upperBound <= mahjong.lowerBound, "mahjong 이 rummy 뒤가 아니다")
@@ -335,7 +335,7 @@ struct V03xxMahjongWiringTests {
         let app = try mwtMac("CheckApp.swift")
         let hook = try #require(app.range(of: "CheckMahjongWindowController.shared.onClosed = {"))
         #expect(String(app[hook.upperBound...].prefix(120)).contains("duelWindowDidClose(.mahjong, byUser: byUser)"))
-        #expect(Array(MiniGameDuelDoor.allCases.suffix(5)) == [.mahjong, .crossyDuel, .alkkagi, .yut, .tug])
+        #expect(Array(MiniGameDuelDoor.allCases.suffix(6)) == [.mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel])
     }
 
     // MARK: #21 확성기 · #22 미션 아이콘

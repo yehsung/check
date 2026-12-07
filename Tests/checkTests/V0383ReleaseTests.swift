@@ -41,7 +41,8 @@ func v0383VersionAndChangelog() throws {
 @MainActor
 func v0383DuelRoomsGate() throws {
     #expect(DuelRoomStore.protocolVersion == 1)
-    #expect(DuelRoomGame.allCases.map(\.rawValue) == ["gomoku", "chess", "tetris", "reversi", "crossy_duel", "alkkagi"])
+    // 언덕 드라이브 1:1(hill_duel)은 이 운영 파일이 아니라 hill_duel 서버 파일이 방 게임 목록에 더한다(아래 sql 단언은 그대로다).
+    #expect(DuelRoomGame.allCases.map(\.rawValue) == ["gomoku", "chess", "tetris", "reversi", "crossy_duel", "alkkagi", "hill_duel"])
     #expect(DuelRoomStore().stakes == [3, 5, 10])
     // 서버는 75초 안 본 방을 목록에서 뺀다 — 숨이 한 번 빠져도 방이 사라지지 않게 그 창 안에 세 번.
     #expect(DuelRoomStore.pingSeconds * 3 <= 75)

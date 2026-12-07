@@ -45,7 +45,9 @@ private enum RSB {
             layout.sidebarGroupTitleHeight + layout.sidebarGroupTitleSpacing
                 + CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * spacing
         }
-        return group(MiniGameKind.macCases.count) + layout.sidebarGroupSpacing + group(duelRows)
+        // 혼자 하기 묶음은 2026-12-06(언덕 드라이브 · 다섯째)부터 두 칸 격자라 **격자 줄 수**(넷 — 여덟 칸 자리)만큼 선다.
+        // 게임 수(다섯)로 세면 혼자 하기가 한 줄 늘어난 셈이 돼 이 기준선이 뜻(같이 하기 줄 수만 바꿔 본 높이)을 잃는다.
+        return group(layout.sidebarSoloGridRows) + layout.sidebarGroupSpacing + group(duelRows)
     }
 
     /// 같이 하기 i 번째 줄의 아이콘 타일 사각형(창 좌표, pt). `scrolled` 만큼 위로 굴린 자리.
@@ -229,7 +231,7 @@ struct V03xxReversiSidebarTests {
         #expect(RSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 알까기는 맨 아래 여덟째다. 기존 문 순서는 그대로다.
         #expect(RSB.layout.sidebarDuelRows == 10)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug])
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel])
 
         let inner = RSB.windowHeight - RSB.layout.contentPadding * 2
         #expect(inner == 442 && RSB.layout.sidebarInnerHeight == inner)
@@ -389,6 +391,7 @@ struct V03xxReversiSidebarTests {
             case .crossyDuel: invites.crossyDuel = true
             case .yut: invites.yut = true
             case .tug: invites.tug = true
+            case .hillDuel: invites.hillDuel = true
             case .alkkagi:
                 #expect(!invites[door])
                 #expect(MiniGameDuelInvites.scrollTarget(from: none, to: invites) == nil)
@@ -415,11 +418,13 @@ struct V03xxReversiSidebarTests {
             "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() } ",
             "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } ",
             "MiniGameYutEntryButton(hasInvite: invites.yut) { onYut() } ",
-            "MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() } }",
+            "MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() } ",
+            // 언덕 드라이브 1:1 문은 서버 문이 열려야 선다(닫힌 동안 그림은 열 문 그대로 — 줄다리기가 보이는 마지막 문).
+            "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } } }",
         ].joined()
         #expect(panel.contains(order), "기존 같이 하기 문 뒤에 알까기가 마지막으로 서지 않았다")
         // 줄 순서와 저절로 굴리기의 자리표 순서가 같은 목록이다(선언은 합칠 때 다른 파일로 옮겨 가므로 글자가 아니라 값으로 잰다).
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug],
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel],
                 "문 목록 순서가 줄 순서와 다르다")
 
         let alone = CGRect(x: 6, y: (RSB.layout.sidebarRowHeight - RSB.layout.sidebarIconSize) / 2,

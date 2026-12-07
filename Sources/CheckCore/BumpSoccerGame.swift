@@ -6,6 +6,9 @@
 //   ② 골 뒤 자리 되돌림을 골 연출(90걸음) **끝나는 걸음**에 한다(원형은 골 걸음에 바로 — 그러면 '골!' 동안 공이 골대 안에 안 보인다)
 //   ③ `goldenReset`: 60초 동점이면 '연장!' 90 + 다시 놓기 48 뒤 가운데 킥오프로 연장을 연다(원형은 공을 그대로 둔 채 넘어감)
 // 규칙 값을 `.prototypeParity`(0 · 끔)로 주면 골 연출 걸음 밖의 모든 걸음이 원형과 비트까지 같다(시험 `BumpSoccerEngineTests`).
+//   단 컴퓨터 판의 `hist`(늦게 보기 64칸)만 예외다: 골 연출 동안 적힌 칸이 원형(되돌린 자리)과 달라, 연출이 끝난 뒤 64걸음
+//   안의 지문(hist 포함)은 원형과 다르다. 그 칸은 다시 살아난 뒤(늦음 ≤ 40 < 다시 놓기 48) 컴퓨터가 읽지 않아 판단 · 물리는 같다
+//   (검토 대조: 골 연출 밖 걸음에서 hist 뺀 지문 0곳 다름 · hist 포함 지문은 384 · 320곳 다름).
 //
 // ── 세 기기 같음의 뿌리 ─────────────────────────────────────────────────────────────────────
 // · 1pt = 256u, y 위로 +, 바닥 y = 0. 걸음 = 1/120초. 모든 값은 `Int64`. 부동소수 · 초월함수 · 벽시계 없음.
@@ -173,6 +176,18 @@ package struct BumpSoccerRules: Equatable, Hashable, Sendable {
     package static let practice = BumpSoccerRules(liveTicks: 7_200, goldenTicks: 3_600, winGoals: 5, introTicks: 150, goldenReset: true)
     /// 원형(`proto_engine.py`) 대조 전용 — 시작 연출 없음 · 연장은 공을 그대로 둔 채. 앱 화면에서 쓰지 않는다.
     package static let prototypeParity = BumpSoccerRules(liveTicks: 7_200, goldenTicks: 3_600, winGoals: 5, introTicks: 0, goldenReset: false)
+
+    /// 판 행(서버 `bump_soccer_matches`)의 규칙 값 → 규칙. 값이 없거나 엔진이 받는 범위 밖이면 nil —
+    /// 서버 값 하나로 앱이 `precondition` 에 죽지 않게 한다(세션은 nil 이면 준비를 거절한다). 범위는 넉넉히:
+    /// 시계 1 … 72,000걸음(10분) · 골 1 … 99 · 시작 연출 0 … 1,200걸음(10초).
+    package static func matchRow(liveTicks: Int64?, goldenTicks: Int64?, winGoals: Int64?, introTicks: Int64?,
+                                 goldenReset: Bool?) -> BumpSoccerRules? {
+        guard let liveTicks, let goldenTicks, let winGoals, let introTicks, let goldenReset,
+              (1...72_000).contains(liveTicks), (1...72_000).contains(goldenTicks), (1...99).contains(winGoals),
+              (0...1_200).contains(introTicks) else { return nil }
+        return BumpSoccerRules(liveTicks: liveTicks, goldenTicks: goldenTicks, winGoals: winGoals, introTicks: introTicks,
+                               goldenReset: goldenReset)
+    }
 }
 
 /// 단계 문. 원시값이 지문 칸 값이다(모의 netsim 의 1 · 2 와 같게 맞춤).
@@ -384,10 +399,11 @@ package struct BumpSoccerGame: Equatable, Sendable {
     package var aiR: BumpSoccerAI
     /// 컴퓨터 눈(늦게 보기)용 공 고리 64칸 × (x, y, vx, vy). 걸음 번호 % 64 자리에 적는다. 컴퓨터가 없는 판은 적지 않는다.
     package var hist: [Int64]
-    // 지문에 안 들어가는 칸(그림 · 결과용 — 되감기 복사에는 들어간다)
+    // 지문에 안 들어가는 칸(그림 · 결과용 — 되감기 복사에는 들어간다). **걸음은 이 칸들을 읽지 않는다**(쓰기만) —
+    // 그래서 지문 칸이 같으면 미래도 같다(시험 `extraFieldsNeverDriveTheFuture`).
     package var ownGoalsL: Int64 = 0
     package var ownGoalsR: Int64 = 0
-    /// 마지막 골을 넣은 자리(−1 없음 · 0 L · 1 R). 골 연출이 끝나는 걸음의 공 자리(먹은 쪽 앞)를 정한다.
+    /// 마지막 골을 넣은 자리(−1 없음 · 0 L · 1 R). '골!' · 자책골 연출용(다시 놓는 자리는 공 x 로 정한다).
     package var lastGoalSide: Int64 = -1
     package var lastGoalOwn = false
     /// 마지막 걸음의 사건.
@@ -495,8 +511,11 @@ package struct BumpSoccerGame: Equatable, Sendable {
             phase = .live
             lastEvents.insert(.live)
         case .goalFreeze:
-            // 먹은 쪽 앞에 공(R 득점 → 왼쪽 앞 · L 득점 → 오른쪽 앞).
-            resetKickoff(toward: lastGoalSide == 1 ? -1 : 1)
+            // 먹은 쪽 앞에 공(R 득점 → 왼쪽 앞 · L 득점 → 오른쪽 앞). 방향은 **지문 칸(공 x)에서** 읽는다:
+            // 골 연출 동안 공은 들어간 골대 안에 서 있다(왼쪽 골 x ≤ 16pt · 오른쪽 골 x ≥ 276pt) — `lastGoalSide` 와 늘 같은 답이지만,
+            // extra 칸(지문 밖)이 미래를 바꾸면 지문 · 사슬이 그 어긋남을 못 본다. extra 칸은 그림용으로만 둔다
+            // (시험 `extraFieldsNeverDriveTheFuture`).
+            resetKickoff(toward: ball.x < BumpSoccerConst.fieldW / 2 ? -1 : 1)
             phase = .kickoffWait
             phaseLeft = BumpSoccerConst.kickoffWait
             lastEvents.insert(.kickoff)

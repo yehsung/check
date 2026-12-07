@@ -5,6 +5,7 @@
 // · `fp`      — 지문에 들어감(모든 판). 순서는 모의 `netsim.fingerprint` 32칸과 같다.
 // · `fpCPU`   — 컴퓨터가 있는 판(연습 · 컴퓨터끼리)만 지문에 들어감: 난수 상태 · AI 셋 × 2 · hist 64 × 4.
 // · `extra`   — 지문에 안 들어가지만 되감기 복사 · 묶기에는 들어가는 칸(자책골 수 · 마지막 골 · 마지막 걸음 사건).
+//               그림용이다 — 걸음은 이 칸을 **읽지 않는다**(지문 칸이 같으면 미래도 같다. 시험 `extraFieldsNeverDriveTheFuture`).
 // 판 설정(`rules` · `cpuLeft` · `cpuRight` · AI `rung`)은 판 동안 안 바뀌므로 칸이 아니다.
 // 새 저장 칸을 더하고 이 표를 안 고치면 시험 `stateFieldTableCoversEveryStoredProperty` 가 빨개진다.
 

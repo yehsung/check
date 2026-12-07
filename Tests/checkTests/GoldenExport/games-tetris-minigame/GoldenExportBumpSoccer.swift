@@ -198,7 +198,7 @@ struct GoldenExportBumpSoccer {
         func count(_ grp: BumpSoccerStateField.Group) -> Int64 { Int64(fields.filter { $0.group == grp }.count) }
         return document("state-fields", sources: engineSources, spec: [
             "order": .string("names/groups/kinds are parallel lists in table order. Fingerprint = FNV-1a 64 over fp fields (all games), then fpCPU fields when any side is a computer; each value as Int64 little-endian 8 bytes. Packing order (Kotlin LongArray) = full table order."),
-            "groups": .string("fp: always fingerprinted (32, same order as netsim.fingerprint) · fpCPU: rng state, AI L/R (err, seenSerial, target), hist 64 x (x, y, vx, vy) · extra: carried in snapshots, not fingerprinted"),
+            "groups": .string("fp: always fingerprinted (32, same order as netsim.fingerprint) · fpCPU: rng state, AI L/R (err, seenSerial, target), hist 64 x (x, y, vx, vy) · extra: carried in snapshots, not fingerprinted, never read by a tick (display only — equal fp/fpCPU fields mean an equal future)"),
             "kinds": .string("i64 signed · bool 0/1 · code enum raw value · u64 unsigned stored as the same bits in Int64"),
         ], cases: [
             obj("table", ["count": .int(Int64(fields.count)), "fp": .int(count(.fp)), "fpCPU": .int(count(.fpCPU)), "extra": .int(count(.extra)),

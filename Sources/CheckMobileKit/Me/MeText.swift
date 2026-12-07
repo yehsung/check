@@ -504,12 +504,14 @@ package enum MeText {
     ///  · 아잉 큐브(`rummy`) — 폰 1.0.16 부터.
     ///  · 아잉 뒤집기(`reversi`) — 폰 1.0.17 부터(대표 답 #d_DdwzmxPClGqk). AI 연습은 미션을 채우지 않는다(서버가 1:1 판만 센다 — 규칙 시트 몫).
     ///  · 1:1 길건너(`crossy_duel`) · 1:1 알까기(`alkkagi`) · 아잉 마작(`mahjong`) — 폰 1.0.18 부터(대표 답 "한 판에 전부" #d_xB6BJcn2nsCq).
+    ///  · 아잉 언덕 드라이브(`hill` — 혼자 판) — 폰 혼자 판(가지 ios-hill-1206)부터. 서버 미션 설명이 '' 든 '맥에서 할 수 있어요' 든 이 폰에서는
+    ///    비우는 것이 맞다(맥 먼저 낸 게임이라 서버가 옛 폰을 위해 '맥에서'를 실을 수 있다 — 12-07 검토).
     package static func dailyMissionCaption(game: String, detail: String) -> String {
         phonePlayableMacFirstGames.contains(game) ? "" : detail
     }
 
     /// 서버가 '맥에서 할 수 있어요'를 싣는 게임 중 **이 폰이 할 수 있는 것**(위 `dailyMissionCaption`). 폰에 게임을 넣는 판에서 여기에 더한다.
-    package static let phonePlayableMacFirstGames: Set<String> = ["rummy", "reversi", "crossy_duel", "alkkagi", "mahjong"]
+    package static let phonePlayableMacFirstGames: Set<String> = ["rummy", "reversi", "crossy_duel", "alkkagi", "mahjong", "hill"]
 
     /// 일일 줄 아이콘(SF Symbol) — **게임 이름으로 고른다**(키가 아니다: 누적 미션의 `gomoku1` 과 일일 `daily_gomoku` 가
     /// 같은 기호를 쓰게). 미니게임 셋은 코어 `MiniGameKind.icon`(게임 화면 · 순위표가 쓰는 그 기호)이고, 1:1 셋은 맥 입구

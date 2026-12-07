@@ -324,7 +324,9 @@ struct RankingsStoreTests {
         #expect(RankingsText.quorumCaption(players: 0) == "오늘은 아직 아무도 안 했어요 · 5명부터 지급")
         #expect(RankingsText.quorumCaption(players: 3) == "오늘 3명 참여 · 5명부터 지급")
         #expect(RankingsText.quorumCaption(players: 5) == "오늘 5명 참여 · 지급 조건 충족")
-        #expect(RankingsText.score(1000) == "1000점")
+        #expect(RankingsText.score(1000, kind: .timingBar) == "1000점")
+        // 언덕만 거리 — 천 단위 쉼표 · 한 칸 · m(맥 순위 행과 같은 글자, `MiniGameKind.scoreText`).
+        #expect(RankingsText.score(1000, kind: .hill) == "1,000 m")
         #expect(RankingsText.prizeCaption == "자정에 1·2·3등에게 루비 20·10·5")
         #expect(RankingsText.awardedChip == "루비 +20 받음")
         #expect(GamesMiniGameText.prizeCaption == RankingsText.prizeCaption && GamesMiniGameText.awardedChip == RankingsText.awardedChip)

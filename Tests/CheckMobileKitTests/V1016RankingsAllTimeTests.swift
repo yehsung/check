@@ -497,10 +497,10 @@ import Testing
     @Test("보이스오버: [역대] 줄은 날짜까지 읽는다 · [오늘] 줄 글자는 그대로다")
     func rowAccessibility() {
         let entry = MiniGameBoardEntry(userID: "u", name: "구름빵", avatarURL: nil, bestScore: 40, bestAt: nil, plays: 0, center: "서울")
-        let today = RankingsText.miniGameRowAccessibility(rank: 1, entry: entry, isMe: true)
-        #expect(today == "1위, 구름빵, 서울센터, \(RankingsText.score(40)), \(RankingsText.meChip)")
-        let allTime = RankingsText.miniGameRowAccessibility(rank: 1, entry: entry, isMe: true, dayCaption: "9/13")
-        #expect(allTime == "1위, 구름빵, 서울센터, \(RankingsText.score(40)), 9/13 기록, \(RankingsText.meChip)")
+        let today = RankingsText.miniGameRowAccessibility(rank: 1, entry: entry, isMe: true, kind: .flappy)
+        #expect(today == "1위, 구름빵, 서울센터, \(RankingsText.score(40, kind: .flappy)), \(RankingsText.meChip)")
+        let allTime = RankingsText.miniGameRowAccessibility(rank: 1, entry: entry, isMe: true, kind: .flappy, dayCaption: "9/13")
+        #expect(allTime == "1위, 구름빵, 서울센터, \(RankingsText.score(40, kind: .flappy)), 9/13 기록, \(RankingsText.meChip)")
     }
 
     @Test("부제는 보는 표를 따른다: [역대] 는 '오늘 · 자정에 마감해요'라 말하지 않는다 · [오늘] 과 다른 판 글자는 그대로다 · 화면이 이 값을 그린다")
@@ -582,7 +582,8 @@ import Testing
         #expect(allTimeBody.contains("store.miniGameAllTimeEmptyText") && allTimeBody.contains("store.miniGameAllTimeShowsRetry"))
         #expect(allTimeBody.contains("GamesMiniGameText.allTimeRuleCaption") && allTimeBody.contains("GamesMiniGameText.allTimeDayCaption"))
         // 보이스오버: 행이 자식을 숨기므로 날짜를 라벨에 넘겨야 한다.
-        #expect(code.contains("isMe: isMe, dayCaption: dateCaption)"), "역대 줄 날짜가 보이스오버에 안 들린다")
+        // (1.0.24 후보: 점수 단위가 게임마다 달라 `kind` 가 같이 간다 — 언덕만 "m".)
+        #expect(code.contains("isMe: isMe, kind: kind, dayCaption: dateCaption)"), "역대 줄 날짜가 보이스오버에 안 들린다")
 
         // 전환을 세우는 자리는 두 화면뿐이고 값은 각자 든다.
         let pickers = try IntegrationContractTests.files(containing: ["GamesBoardScopePicker("], under: "Sources/CheckMobileKit")

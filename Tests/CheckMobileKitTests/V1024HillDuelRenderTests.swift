@@ -628,6 +628,16 @@ struct V1024HillDuelRenderTests {
         let gold = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xFFC978, tolerance: 36) }
         let goldWith = a.count(gold), goldPlain = b.count(gold)
         #expect(goldWith > 150 && Double(goldWith) >= Double(goldPlain) * 0.6, "결과 카드 제목이 줄었다(\(goldWith) / \(goldPlain))")
+        // 신청 카드 아래 빈 자리(12-07 검토 F2): 판 그림이 남는 키를 다 받는다 — 카드 아래 바탕만 남은 띠가 12pt 를 넘지 않는다(열 사이 10pt).
+        // 고치기 전 SE 에서 63pt 비었다 — 결과 카드가 판 그림의 ZStack 형제라 열이 판 그림을 '줄지 않는 칸'으로 재어 제 몫만 주었고,
+        // 판 그림은 결과 카드 키(257pt)까지 줄었다. 결과 카드를 겹(overlay)으로 옮겨 판 그림은 캔버스 혼자 크기를 정한다.
+        let bg = hdrHex(MobileThemePalette.background, mode)
+        var lastInkRow = 0
+        for y in stride(from: a.height - 1, through: 0, by: -1) {
+            if (0..<a.width).contains(where: { !hdrNear(a.rgb($0, y), bg, tolerance: 12) }) { lastInkRow = y; break }
+        }
+        let blank = Double(height) - Double(lastInkRow + 1) / 2
+        #expect(blank <= 12, "신청 카드 아래가 \(blank)pt 비었다 — 판 그림이 그 키를 받아야 한다")
     }
 }
 

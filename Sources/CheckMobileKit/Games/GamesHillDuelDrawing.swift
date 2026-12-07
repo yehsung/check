@@ -556,21 +556,27 @@ struct GamesHillDuelMatchBody: View {
                                       opponentCharacter: model.opponentCharacter)
             // 판 그림만 늘고 준다: 넉넉하면 폭 × 302/292, 높이가 모자라면(작은 폰 · 아래 줄이 길어짐) 비율을 지키며 줄어 가운데 선다 —
             // 진행 카드 · 넘어진 횟수 · 페달 줄은 제 키를 지킨다(SE 375×667 에서 페달 줄 · 경고가 화면 밖으로 밀리던 자리).
-            ZStack {
-                GamesHillDuelStage(game: model.game, shot: model.shot, ghost: model.ghost, opponentName: model.opponentName,
-                                   overlay: model.overlay)
-                if finished {
-                    Color.black.opacity(0.38)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .allowsHitTesting(false)
-                    GamesHillDuelResultCard(outcome: model.outcome, endReason: model.endReason, myDistance: model.shot.myDistance,
-                                            opponentDistance: model.shot.opponentDistance, opponentName: model.opponentName,
-                                            rubyDelta: model.rubyDelta, onBack: onBack)
-                        .padding(.horizontal, 12)
+            GamesHillDuelStage(game: model.game, shot: model.shot, ghost: model.ghost, opponentName: model.opponentName,
+                               overlay: model.overlay)
+                // 결과 카드는 **겹(overlay)** — 판 그림 크기를 정하지 않는다(12-07 검토 F2). ZStack 형제였을 때는 열(VStack)이 판 그림의
+                // 가장 작은 키를 0 높이로 물으면 결과 카드가 0 폭에 꺾인 키(383pt)를 내어 판 그림이 '줄지 않는 칸'(최소 = 최대 355pt)으로
+                // 잡혔다. 그래서 남은 자리를 다 받지 못하고 제 몫만 받아 결과 카드 키(257pt)까지 줄었고, 받지 못한 53pt 는 끝난 판 밑 받은
+                // 신청 카드 아래 빈 자리(사이 10pt 더해 63pt)로 남았다(SE). 겹이면 판 그림은 캔버스 혼자 크기를 정해 남은 자리를 다 받는다.
+                .overlay {
+                    if finished {
+                        ZStack {
+                            Color.black.opacity(0.38)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .allowsHitTesting(false)
+                            GamesHillDuelResultCard(outcome: model.outcome, endReason: model.endReason, myDistance: model.shot.myDistance,
+                                                    opponentDistance: model.shot.opponentDistance, opponentName: model.opponentName,
+                                                    rubyDelta: model.rubyDelta, onBack: onBack)
+                                .padding(.horizontal, 12)
+                        }
+                    }
                 }
-            }
-            .aspectRatio(MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight, contentMode: .fit)
-            .frame(maxWidth: width, idealHeight: height, maxHeight: height)
+                .aspectRatio(MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight, contentMode: .fit)
+                .frame(maxWidth: width, idealHeight: height, maxHeight: height)
             HStack(spacing: 8) {
                 Text(GamesHillDuelText.crashes(me: model.shot.myCrashes, opponent: model.shot.opponentCrashes,
                                                opponentName: model.opponentName))

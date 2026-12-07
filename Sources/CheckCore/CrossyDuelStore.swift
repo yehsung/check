@@ -53,9 +53,14 @@ package nonisolated struct CrossyDuelUser: Identifiable, Equatable, Sendable {
     package let isCapable: Bool
     package let inMatch: Bool
     package let isFocused: Bool
+    /// 〔GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 서버 `game_blocked`, 켜짐일 때만 온다 · 없으면 거짓).
+    /// 로비는 빼지 않고 맨 뒤로 · 흐리게 · '이 게임 못 함' · 신청 단추 꺼짐(이름 · 까닭은 말하지 않는다).
+    package let gameBlocked: Bool
 
     package init(id: String, displayName: String, avatarURL: String? = nil, characterID: String? = nil,
-                 isWorking: Bool = false, isCapable: Bool = true, inMatch: Bool = false, isFocused: Bool = false) {
+                 isWorking: Bool = false, isCapable: Bool = true, inMatch: Bool = false, isFocused: Bool = false,
+                 gameBlocked: Bool = false) {
+        self.gameBlocked = gameBlocked
         self.id = id
         self.displayName = displayName
         self.avatarURL = avatarURL
@@ -66,7 +71,7 @@ package nonisolated struct CrossyDuelUser: Identifiable, Equatable, Sendable {
         self.isFocused = isFocused
     }
 
-    package var canBeChallenged: Bool { isCapable && !inMatch && !isFocused }
+    package var canBeChallenged: Bool { isCapable && !inMatch && !isFocused && !gameBlocked }
 }
 
 /// 내 전적(가벼운 로비는 덮지 않는다 — v1.1 CS-4).
@@ -1456,12 +1461,14 @@ package final class CrossyDuelStore {
             isWorking: row.isWorking ?? false,
             isCapable: row.capable ?? false,
             inMatch: row.inMatch ?? false,
-            isFocused: row.focusMode ?? false)
+            isFocused: row.focusMode ?? false,
+            gameBlocked: row.gameBlocked ?? false)
     }
 
     /// 로비 정렬: 서버 정렬과 같은 규칙(working desc → capable desc → 이름 → 원래 순서)의 되맞춤.
     package nonisolated static func sortedForLobby(_ users: [CrossyDuelUser]) -> [CrossyDuelUser] {
         func rank(_ user: CrossyDuelUser) -> Int {
+            if user.gameBlocked { return 4 }   // 〔GGL〕 못 하는 사람은 맨 뒤
             if user.isWorking && user.isCapable && !user.inMatch { return 0 }
             if user.isWorking && user.isCapable { return 1 }
             if user.isWorking { return 2 }

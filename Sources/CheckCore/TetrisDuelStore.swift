@@ -64,9 +64,13 @@ package nonisolated struct TetrisDuelUser: Identifiable, Equatable, Sendable {
     package let inMatch: Bool
     /// 집중 모드(서버가 `target_focused` 로 신청을 막는다).
     package let isFocused: Bool
+    /// 〔GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 서버 `game_blocked`, 켜짐일 때만 온다 · 없으면 거짓).
+    /// 로비는 빼지 않고 맨 뒤로 · 흐리게 · '이 게임 못 함' · 신청 단추 꺼짐(이름 · 까닭은 말하지 않는다).
+    package let gameBlocked: Bool
 
     package init(id: String, displayName: String, avatarURL: String?, characterID: String?,
-                 isWorking: Bool, isCapable: Bool, inMatch: Bool, isFocused: Bool = false) {
+                 isWorking: Bool, isCapable: Bool, inMatch: Bool, isFocused: Bool = false, gameBlocked: Bool = false) {
+        self.gameBlocked = gameBlocked
         self.id = id
         self.displayName = displayName
         self.avatarURL = avatarURL
@@ -79,7 +83,7 @@ package nonisolated struct TetrisDuelUser: Identifiable, Equatable, Sendable {
 
     /// [신청] 을 켤 수 있는가 — 서버가 어차피 거절할 상대(구버전 · 대결 중 · 집중)만 끈다.
     /// **근무 여부는 보지 않는다**(D1 — 오목·체스처럼 근무 조건이 없다. 클라 근무 선게이트를 만들지 마라).
-    package var canBeChallenged: Bool { isCapable && !inMatch && !isFocused }
+    package var canBeChallenged: Bool { isCapable && !inMatch && !isFocused && !gameBlocked }
 }
 
 package nonisolated struct TetrisDuelRecord: Equatable, Sendable {
@@ -1821,13 +1825,15 @@ package final class TetrisDuelStore {
             isWorking: row.isWorking ?? false,
             isCapable: row.capable ?? false,
             inMatch: row.inMatch ?? false,
-            isFocused: row.focusMode ?? false)
+            isFocused: row.focusMode ?? false,
+            gameBlocked: row.gameBlocked ?? false)
     }
 
     /// 로비 정렬: 도전할 수 있는 근무자 → 근무 중·가능(대결 중) → 근무 중 → 나머지, 그 안은 이름순.
     /// **서버 정렬과 같은 규칙**이라 재정렬이 아니라 되맞춤이다(서버는 working desc → capable desc → 이름 → id).
     package nonisolated static func sortedForLobby(_ users: [TetrisDuelUser]) -> [TetrisDuelUser] {
         func rank(_ user: TetrisDuelUser) -> Int {
+            if user.gameBlocked { return 4 }   // 〔GGL〕 못 하는 사람은 맨 뒤
             if user.isWorking && user.isCapable && !user.inMatch { return 0 }
             if user.isWorking && user.isCapable { return 1 }
             if user.isWorking { return 2 }

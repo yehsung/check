@@ -72,11 +72,15 @@ package nonisolated struct ReversiUser: Identifiable, Equatable, Hashable, Senda
     package var inMatch: Bool
     /// 집중 모드 — 신청할 수 없다(`target_focused`).
     package var focusMode: Bool
+    /// 〔GGL §6-1〕 이 사람은 이 게임을 못 한다(그 사람 그룹이 막음 — 서버 `game_blocked`, 켜짐일 때만 온다 · 없으면 거짓).
+    /// 로비는 빼지 않고 맨 뒤로 · 흐리게 · '이 게임 못 함' · 신청 단추 꺼짐(이름 · 까닭은 말하지 않는다).
+    package var gameBlocked: Bool
 
     package init(
         id: String, displayName: String, avatarURL: String? = nil, characterID: String? = nil, center: String? = nil,
-        isWorking: Bool = false, isCapable: Bool = true, inMatch: Bool = false, focusMode: Bool = false
+        isWorking: Bool = false, isCapable: Bool = true, inMatch: Bool = false, focusMode: Bool = false, gameBlocked: Bool = false
     ) {
+        self.gameBlocked = gameBlocked
         self.id = id
         self.displayName = displayName
         self.avatarURL = avatarURL
@@ -1874,13 +1878,15 @@ package final class ReversiStore {
         return ReversiUser(
             id: id, displayName: row.displayName ?? "", avatarURL: row.avatarUrl, characterID: row.character,
             center: CenterLabel.display(row.center), isWorking: row.isWorking ?? false,
-            isCapable: row.capable ?? false, inMatch: row.inMatch ?? false, focusMode: row.focusMode ?? false)
+            isCapable: row.capable ?? false, inMatch: row.inMatch ?? false, focusMode: row.focusMode ?? false,
+            gameBlocked: row.gameBlocked ?? false)
     }
 
     /// 로비 정렬: 신청할 수 있는 사람(근무·가능·한가·집중 아님) → 근무 중·가능 → 근무 중 → 나머지, 그 안은 서버 순서.
     /// **서버 정렬(working desc → capable desc → 이름 → id)과 같은 줄기**라 재정렬이 아니라 되맞춤이다.
     package nonisolated static func sortedForLobby(_ users: [ReversiUser]) -> [ReversiUser] {
         func rank(_ user: ReversiUser) -> Int {
+            if user.gameBlocked { return 4 }   // 〔GGL〕 못 하는 사람은 맨 뒤
             if user.isWorking && user.isCapable && !user.inMatch && !user.focusMode { return 0 }
             if user.isWorking && user.isCapable { return 1 }
             if user.isWorking { return 2 }

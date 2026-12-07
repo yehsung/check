@@ -3,6 +3,7 @@
 // 장면은 검토가 **따로 새로 쓴** 파이썬 참조(`soccer/scratch-engine-review-*/py/edge.py` · `rv.py`)의 것이다. 판 1(12-07 E1 · E2 ·
 // E3 · E4 · 바 기울기) 끝값은 그 장면 표를 `soccer/scratch-core-fix-*/py/scenes03.py`(ref03)로 다시 돌린 값이다 — over-bar 의
 // 꼭 나올 일만 '크로스바 위 공은 골 아님'(E1)으로 바꿨다. 판 0.2 때는 rv.py 와 무작위 대본 30개 · 장면 16개 모든 걸음이 같았다.
+// 12-07 K2(어려움 맞받기 19pt): 단계 9 가 나오는 practice-golden 한 장면만 `soccer/scratch-core-k2-*/py/scenes03.py`(ref04)로 다시 돌린 값.
 import Testing
 import CheckCore
 
@@ -76,7 +77,7 @@ struct BumpSoccerEngineReviewTests {
               end: 1_445, winner: 2, gl: 3, gr: 4, fp: 0x6719_39ea_3451_d07e, chain: 0x4503_146f_1ee4_ef58),
         Scene(id: "practice-golden", rules: "practice", seed: 99, cpuRight: 9, key: 113, phases: [P.p(P.end, "drift", "idle")],
               set: [("clock", 7_100), ("gl", 1), ("gr", 1)], fix: [:], must: "goldenStart",
-              end: 562, winner: 2, gl: 1, gr: 2, fp: 0x66d7_a7f3_a570_9adc, chain: 0x6ebe_45c6_3216_19de),
+              end: 769, winner: 2, gl: 1, gr: 2, fp: 0x690e_9594_0773_a2de, chain: 0x86ba_3b4e_63f5_6d45),  // K2(ref04) — 전 562 · 0x66d7… · 0x6ebe…
         Scene(id: "ball-at-rest", rules: "duel", seed: 0, cpuRight: nil, key: 114, phases: [P.p(700, "idle", "idle"), P.p(P.end, "drift", "drift")],
               set: [("bx", pt(146)), ("by", pt(8)), ("bvx", 300)], fix: [:], must: "ballAtRest",
               end: 3_890, winner: 1, gl: 5, gr: 1, fp: 0x6778_1421_061d_e895, chain: 0x9ab3_1a7b_27bc_0112),

@@ -111,7 +111,8 @@ struct BumpSoccerEngineTests {
         }
     }
 
-    /// 판 1 참조(파이썬 `scratch-core-fix-*/py/ref03.py` — 12-07 E1 · E2 · E3 · E4 · 바 기울기)가 낸 대본 29개의 끝: (걸음, 승자, 골 L, 골 R, 끝 지문, 사슬).
+    /// 판 1 참조(파이썬 `scratch-core-fix-*/py/ref03.py` — 12-07 E1 · E2 · E3 · E4 · 바 기울기 — 에 K2 맞받기 자리 19pt 만 바꾼
+    /// `scratch-core-k2-*/py/ref04.py`)가 낸 대본 29개의 끝: (걸음, 승자, 골 L, 골 R, 끝 지문, 사슬). K2 로 바뀐 줄은 어려움 연습 넷 · 10 대 10 셋.
     /// 1:1 8개는 원형 · ref03 을 쓰지 않고 새로 쓴 독립 참조 `scratch-core-review-*/py/rv.py` 도 같은 값을 낸다(다시 고른 셋은 rv.py 값).
     static let pythonScriptFinals: [String: (end: Int64, winner: Int64, gl: Int64, gr: Int64, fp: UInt64, chain: UInt64)] = [
         "duel-idle": (10_998, 3, 0, 0, 0x1021_5682_6f8f_81eb, 0x1212_6313_d826_01c3),
@@ -124,28 +125,28 @@ struct BumpSoccerEngineTests {
         "duel-own-goal": (7_399, 1, 1, 0, 0xb493_2508_4128_70df, 0xd7d5_9692_6204_037e),
         "practice-idle-easy": (7_628, 2, 0, 2, 0x5dde_63c1_b9e0_8b0d, 0x0f07_798a_a0fa_2272),
         "practice-idle-normal": (7_908, 2, 3, 5, 0x72b7_61ca_ba88_fc5f, 0xf1e0_ac27_049b_c922),
-        "practice-idle-hard": (1_430, 2, 0, 5, 0x67e0_a774_71d7_dafe, 0xdaa9_8e07_97a4_4207),
+        "practice-idle-hard": (1_397, 2, 0, 5, 0xdcb3_117c_6d95_cc3d, 0xd6b3_ada2_b2f5_e811),
         "practice-rushR-easy": (7_489, 2, 0, 1, 0xd566_1f48_21c2_0998, 0x039e_cd1d_14af_dc11),
         "practice-rushR-normal": (7_906, 2, 0, 4, 0x8c53_4629_9216_1198, 0x0908_776b_a669_150f),
-        "practice-rushR-hard": (7_489, 2, 0, 1, 0x4fba_687e_1c32_6a52, 0xd44c_dd52_a63e_93fe),
+        "practice-rushR-hard": (7_489, 2, 0, 1, 0xd082_67d9_0670_c2fe, 0x34f2_bbc4_2ce1_5045),
         "practice-brawl-easy": (4_343, 1, 5, 3, 0x6406_9f0e_6758_4adb, 0x20ee_6ba4_e03f_1aff),
         "practice-brawl-normal": (3_873, 2, 2, 5, 0x7237_e5e3_242b_6a84, 0x899d_e58e_864c_7fcf),
-        "practice-brawl-hard": (4_129, 2, 2, 5, 0x273e_3748_73e6_ed32, 0x2ab3_6b95_ac04_8973),
+        "practice-brawl-hard": (2_439, 2, 0, 5, 0x719c_e6ef_2bcd_1afe, 0x6ca5_8714_5a4a_36e5),
         "practice-drift-easy": (5_795, 2, 3, 5, 0x63cc_dd13_043a_3708, 0xaa36_cf37_7d0a_5460),
         "practice-drift-normal": (3_640, 2, 0, 5, 0xb428_5087_84d0_7db3, 0x45ab_91ed_cb71_c958),
-        "practice-drift-hard": (1_865, 2, 1, 5, 0xe23a_fe44_ac9e_dd4a, 0xbb77_c260_77c4_6639),
+        "practice-drift-hard": (2_651, 2, 1, 5, 0x2f02_2f05_b3f1_0e95, 0xc738_1ce7_a71c_cb69),
         "cpu-1-1-s0": (3_288, 1, 5, 1, 0x477c_431a_e794_0591, 0x5567_15ea_61f1_edde),
         "cpu-1-1-s1": (9_506, 1, 1, 0, 0x32c6_b6b0_b8d6_b2bf, 0xc7d1_e971_b8c9_cd29),
         "cpu-1-1-s2": (7_767, 1, 2, 1, 0x5b54_a7f0_8dee_b78a, 0x4634_8b7d_35a0_738d),
         "cpu-4-7-s0": (6_894, 2, 3, 5, 0x1368_ed17_d970_2146, 0x3970_4e3c_032c_b75f),
         "cpu-4-7-s1": (2_423, 2, 0, 5, 0x76e1_48a9_3166_5478, 0x785b_b666_2c49_836d),
         "cpu-4-7-s2": (5_645, 1, 5, 3, 0x1a9f_dce1_2f87_c260, 0x3a9c_425d_9899_1241),
-        "cpu-10-10-s0": (8_045, 1, 3, 2, 0xd98d_2784_502e_aad2, 0x09d5_cbec_0271_8b73),
-        "cpu-10-10-s1": (8_964, 2, 4, 5, 0x0160_017a_a259_b282, 0xde50_bacf_30e9_3c03),
-        "cpu-10-10-s2": (9_418, 1, 3, 2, 0x0bac_8165_127a_6b16, 0x8428_fb55_69fd_0281),
+        "cpu-10-10-s0": (8_045, 2, 1, 4, 0x2922_45a6_0b32_661e, 0x762c_4b63_3023_395c),
+        "cpu-10-10-s1": (8_045, 1, 3, 2, 0xe406_b4ff_5272_727a, 0xe15d_12af_b1bc_94ad),
+        "cpu-10-10-s2": (8_323, 2, 3, 4, 0x9b9d_2c93_c95a_583d, 0xe33e_e05b_fd32_540f),
     ]
 
-    @Test("판 1(12-07) 비트 대조 — 대본 29개(1:1 8 · 연습 12 · 컴퓨터끼리 9)의 끝 걸음 · 승자 · 골 · 끝 지문 · 1초 사슬이 파이썬 참조 ref03 과 같다")
+    @Test("판 1(12-07) 비트 대조 — 대본 29개(1:1 8 · 연습 12 · 컴퓨터끼리 9)의 끝 걸음 · 승자 · 골 · 끝 지문 · 1초 사슬이 파이썬 참조 ref04(ref03 + K2)와 같다")
     func v02ScriptsMatchThePythonReference() {
         #expect(BumpSoccerScript.allCases.count == Self.pythonScriptFinals.count)
         for c in BumpSoccerScript.allCases {
@@ -395,11 +396,22 @@ struct BumpSoccerEngineTests {
     }
 
     /// 사람 흉내 시험 봇(왼쪽 자리, core-review): 공을 18걸음(0.15초) 늦게 보고 · 4걸음마다 생각 · 가까우면 70% 차기 · 머리 위면 60% 점프.
+    /// K2 변형(늦음 · 생각 간격 · 차기 · 점프 비율)은 init 인자로 — 기본값이 core-review 봇 그대로다.
     struct HumanLikeBot {
         private var s: UInt64
         private var past: [BumpSoccerBall] = []
         private var held = 0
-        init(seed: UInt64) { s = seed &* 0x2545_F491_4F6C_DD1D | 1 }
+        private let lag: Int
+        private let think: Int64
+        private let kickPct: UInt64
+        private let jumpPct: UInt64
+        init(seed: UInt64, lag: Int = 18, think: Int64 = 4, kickPct: UInt64 = 70, jumpPct: UInt64 = 60) {
+            s = seed &* 0x2545_F491_4F6C_DD1D | 1
+            self.lag = lag
+            self.think = think
+            self.kickPct = kickPct
+            self.jumpPct = jumpPct
+        }
 
         private mutating func below(_ n: UInt64) -> UInt64 {
             s ^= s << 13
@@ -413,23 +425,63 @@ struct BumpSoccerEngineTests {
             let me = g.bodyL
             past.append(g.ball)
             if past.count > 40 { past.removeFirst() }
-            let ball = past.count > 18 ? past[past.count - 19] : past[0]
+            let ball = past.count > lag ? past[past.count - 1 - lag] : past[0]
             var jump = false
             var kick = false
-            if g.tickNo % 4 == 0 {
+            if g.tickNo % think == 0 {
                 let target = ball.x - 14 * u
                 held = me.x > target + 4 * u ? 1 : me.x < target - 4 * u ? 2 : 0
-                if abs(ball.x - me.x) < 34 * u && abs(ball.y - me.y) < 30 * u && below(100) < 70 { kick = true }
-                if me.grounded && ball.y > me.y + 26 * u && abs(ball.x - me.x) < 40 * u && below(100) < 60 { jump = true }
+                if abs(ball.x - me.x) < 34 * u && abs(ball.y - me.y) < 30 * u && below(100) < kickPct { kick = true }
+                if me.grounded && ball.y > me.y + 26 * u && abs(ball.x - me.x) < 40 * u && below(100) < jumpPct { jump = true }
             }
             return BumpSoccerInput(left: held == 1, right: held == 2, jump: jump, kick: kick)
         }
     }
 
+    /// 마구 누르기 시험 봇(왼쪽 자리, core-review): 1~12걸음 토막마다 왼 40% · 오 40% · 없음 20%, 토막 첫 걸음에 점프 25% · 차기 35%.
+    struct MasherBot {
+        private var s: UInt64
+        private var held = 0
+        private var segLeft = 0
+        init(seed: UInt64) { s = seed &* 0x2545_F491_4F6C_DD1D | 1 }
+
+        private mutating func below(_ n: UInt64) -> UInt64 {
+            s ^= s << 13
+            s ^= s >> 7
+            s ^= s << 17
+            return s % n
+        }
+
+        mutating func input(_ g: BumpSoccerGame) -> BumpSoccerInput {
+            if segLeft == 0 {
+                segLeft = Int(1 + below(12))
+                let d = below(1000)
+                held = d < 400 ? 1 : d < 800 ? 2 : 0
+                let jump = below(1000) < 250
+                let kick = below(1000) < 350
+                segLeft -= 1
+                return BumpSoccerInput(left: held == 1, right: held == 2, jump: jump, kick: kick)
+            }
+            segLeft -= 1
+            return BumpSoccerInput(left: held == 1, right: held == 2, jump: false, kick: false)
+        }
+    }
+
+    /// 맥 렌더 시험 `bsmBot` 과 같은 단순 봇: 지금 상태를 바로 보고 공 왼쪽 뒤 14pt 로 · 가까우면 차기 · 머리 위면 점프(왼쪽 자리).
+    static func renderBot(_ g: BumpSoccerGame) -> BumpSoccerInput {
+        let me = g.bodyL
+        let ball = g.ball
+        let u = K.unit
+        let target = ball.x - 14 * u
+        let kick = abs(ball.x - me.x) < 34 * u && abs(ball.y - me.y) < 30 * u
+        let jump = me.grounded && ball.y > me.y + 26 * u && abs(ball.x - me.x) < 40 * u
+        return BumpSoccerInput(left: me.x > target + 4 * u, right: me.x < target - 4 * u, jump: jump, kick: kick)
+    }
+
     @Test("킥오프 회귀 — 사람 흉내 봇 대 어려움 150판: 다시 놓은 뒤 1초 안 '앞 골 넣은 쪽' 연속 득점이 드물다(넣은 쪽 앞에 놓으면 잦다)")
     func kickoffRegression() {
         // 판 1 컴퓨터(9 · 10 단계 앞날 계획)끼리는 덫 자리에서도 연속 득점이 0(core-review 잼 10 대 10: 실제 0/851 · 덫 0/848) —
-        // 기준선이 안 갈라져 사람 흉내 봇 대 어려움으로 잰다(실제 0/980 · 덫 34/984).
+        // 기준선이 안 갈라져 사람 흉내 봇 대 어려움으로 잰다(K2 19pt 대조기 값: 실제 0/936 · 덫 204/909 — K2 전 0/980 · 34/984).
         func rate(flip: Bool) -> (quick: Int, goals: Int) {
             var quick = 0
             var goals = 0
@@ -719,24 +771,14 @@ struct BumpSoccerEngineTests {
         #expect(both > 1_000 && bumps > 10_000 && ticks > 300_000, "두 자리 함께 닿음 \(both) · 몸싸움 \(bumps) · 걸음 \(ticks)")
     }
 
-    @Test("연습 어려움(E3) — 맥 렌더 시험의 단순 봇에게 120판 중 79 대 41 로 이긴다 · 쉬움은 32 대 87 로 진다(기준선) · 렌더 장면(씨앗 20_261_208)도 이긴다")
+    @Test("연습 어려움(E3 · K2) — 맥 렌더 시험의 단순 봇에게 120판 중 81 대 35 로 이긴다 · 쉬움은 32 대 87 로 진다(기준선) · 렌더 장면(씨앗 20_261_208)도 이긴다")
     func hardBeatsTheRenderBot() {
-        // 맥 렌더 시험 `bsmBot` 과 같은 봇: 지금 상태를 바로 보고 공 왼쪽 뒤 14pt 로 · 가까우면 차기 · 머리 위면 점프(왼쪽 자리).
-        func simpleBot(_ g: BumpSoccerGame) -> BumpSoccerInput {
-            let me = g.bodyL
-            let ball = g.ball
-            let u = K.unit
-            let target = ball.x - 14 * u
-            let kick = abs(ball.x - me.x) < 34 * u && abs(ball.y - me.y) < 30 * u
-            let jump = me.grounded && ball.y > me.y + 26 * u && abs(ball.x - me.x) < 40 * u
-            return BumpSoccerInput(left: me.x > target + 4 * u, right: me.x < target - 4 * u, jump: jump, kick: kick)
-        }
         func play(_ level: BumpSoccerPracticeLevel, seed: UInt64) -> BumpSoccerGame {
             var g = BumpSoccerGame.practice(level, seed: seed)
             var t = 0
             while !g.isOver && t < 40_000 {
                 t += 1
-                g.tick(inputL: simpleBot(g), inputR: .none)
+                g.tick(inputL: Self.renderBot(g), inputR: .none)
             }
             return g
         }
@@ -751,12 +793,69 @@ struct BumpSoccerEngineTests {
         }
         let hard = table(.hard)
         let easy = table(.easy)
-        // 대조기(scratch-core-fix-*/sw harness bots) 값: 어려움 봇 41 · 컴 79, 쉬움 봇 87 · 컴 32.
+        // 대조기(scratch-core-k2-*/sw h render120) 값: 어려움 봇 35 · 컴 81(K2 전 41 · 79), 쉬움 봇 87 · 컴 32.
+        // 렌더 장면(씨앗 20_261_208) 어려움은 1:2 컴퓨터 승 64초(K2 전 1:4).
         #expect(hard.cpu > hard.bot + 20, "어려움이 단순 봇에게 진다: 봇 \(hard.bot) · 컴 \(hard.cpu)")
         #expect(easy.bot > easy.cpu, "기준선: 쉬움이 단순 봇을 이긴다 — 봇 \(easy.bot) · 컴 \(easy.cpu)")
         #expect(hard.bot > 0, "어려움이 한 판도 안 진다 — 사람이 이길 여지가 없다")
         let scene = play(.hard, seed: 20_261_208)
         #expect(scene.winner == .right, "렌더 장면(어려움)에서 단순 봇이 이겼다 \(scene.goalsL):\(scene.goalsR)")
+    }
+
+    @Test("연습 어려움(K2) — 어떤 시험 봇에게도 '보통'보다 쉽지 않다: 봇이 어려움을 이긴 판 ≤ 보통을 이긴 판(사람 흉내 300판 · 변형 넷 · 단순 · 마구 100판씩)")
+    func hardIsNeverEasierThanNormal() {
+        // 12-07 제품 결정 K2. 같은 씨앗(판 31_000 + s·7_919 · 봇 s + 1)으로 보통 · 어려움을 돌려 봇이 이긴 판을 센다.
+        // 대조기(scratch-core-k2-*/sw h k2plan) 값 — K2(맞받기 19pt): 사람 흉내 21 · 12 / 늦음 6걸음 20 · 8 / 걸음마다 생각 18 · 3 /
+        //   차기 100% 8 · 3 / 점프 100% 14 · 7 / 단순 65 · 37 / 마구 7 · 0.
+        //   K2 전(10pt): 사람 흉내 21 · **29** / 늦음 6걸음 20 · **28** / 걸음마다 생각 18 · **32** / 차기 100% 8 · **14** — 이 시험이 빨갛다.
+        //   2,000판 × 씨앗 셋 열세 꼴 표는 SPEC-v0.2 §7.1.
+        func wins(_ level: BumpSoccerPracticeLevel, games n: Int, bot: (UInt64) -> (BumpSoccerGame) -> BumpSoccerInput) -> Int {
+            var w = 0
+            for s in 0..<n {
+                var g = BumpSoccerGame.practice(level, seed: UInt64(31_000 + s * 7_919))
+                let next = bot(UInt64(s + 1))
+                var t = 0
+                while !g.isOver && t < 40_000 {
+                    t += 1
+                    g.tick(inputL: next(g), inputR: .none)
+                }
+                if g.winner == .left { w += 1 }
+            }
+            return w
+        }
+        func human(lag: Int = 18, think: Int64 = 4, kick: UInt64 = 70, jump: UInt64 = 60) -> (UInt64) -> (BumpSoccerGame) -> BumpSoccerInput {
+            { seed in
+                var b = HumanLikeBot(seed: seed, lag: lag, think: think, kickPct: kick, jumpPct: jump)
+                return { g in b.input(g) }
+            }
+        }
+        let bots: [(name: String, games: Int, make: (UInt64) -> (BumpSoccerGame) -> BumpSoccerInput)] = [
+            ("사람 흉내", 300, human()),
+            ("사람 흉내 · 늦음 6걸음", 100, human(lag: 6)),
+            ("사람 흉내 · 걸음마다 생각", 100, human(think: 1)),
+            ("사람 흉내 · 차기 100%", 100, human(kick: 100)),
+            ("사람 흉내 · 점프 100%", 100, human(jump: 100)),
+            ("단순(렌더)", 100, { _ in { g in Self.renderBot(g) } }),
+            ("마구 누르기", 100, { seed in
+                var b = MasherBot(seed: seed)
+                return { g in b.input(g) }
+            }),
+        ]
+        var humanNormal = 0
+        var humanHard = 0
+        for bot in bots {
+            let normal = wins(.normal, games: bot.games, bot: bot.make)
+            let hard = wins(.hard, games: bot.games, bot: bot.make)
+            #expect(hard <= normal, "\(bot.name) \(bot.games)판: 어려움을 \(hard)판 · 보통을 \(normal)판 이겼다 — 어려움이 더 쉽다")
+            if bot.name == "사람 흉내" {
+                humanNormal = normal
+                humanHard = hard
+            }
+        }
+        // 기준선: 같은 표가 세기를 실제로 가른다(쉬움 100판 승률 > 보통 300판 승률) · 어려움에도 이길 여지가 있다.
+        let humanEasy = wins(.easy, games: 100, bot: human())
+        #expect(humanEasy * 300 > humanNormal * 100 * 2, "기준선: 사람 흉내가 쉬움 \(humanEasy)/100 · 보통 \(humanNormal)/300 — 세기가 안 갈린다")
+        #expect(humanHard > 0, "사람 흉내가 어려움을 한 판도 못 이긴다 — 이길 여지가 없다")
     }
 
     @Test("공정 — 연습 규칙 · 같은 단계 컴퓨터끼리 600판씩(2 · 5 · 9): 결판 난 판 중 왼쪽 승률 45~55%")

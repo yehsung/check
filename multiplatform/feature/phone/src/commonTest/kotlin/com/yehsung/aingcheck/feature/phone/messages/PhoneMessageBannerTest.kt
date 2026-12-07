@@ -134,11 +134,10 @@ class PhoneMessageBannerTest {
         assertTrue(h.app.isMegaphoneBannerDeferred, "새 글 배너가 떠 있으면 확성기를 미룬다")
         h.app.megaphoneBanner.presentFromPush("g-2", senderName = "보낸이", body = "📢 둘째", senderID = "peer-9")
         assertNull(h.app.megaphoneBanner.current)
+        // 닫는 그 자리에서 확성기 차례를 다시 판단한다 — 셸의 1초 다시 보기나 다른 계기를 기다리지 않는다(onCleared). 그래서 시계를 돌리지 않고 본다.
         h.app.messageBanner.dismissCurrent()
-        runCurrent()
         assertFalse(h.app.isMegaphoneBannerDeferred)
-        h.app.syncMegaphoneBannerDeferral()
-        assertEquals("g-2", h.app.megaphoneBanner.current?.megaphoneID, "새 글 배너가 닫히면 확성기가 이어 뜬다")
+        assertEquals("g-2", h.app.megaphoneBanner.current?.megaphoneID, "새 글 배너가 닫히면 확성기가 바로 이어 뜬다")
     }
 
     @Test
@@ -165,6 +164,19 @@ class PhoneMessageBannerTest {
         h.app.session.signOut()
         advanceUntilIdle()
         assertNull(h.app.messageBanner.current, "로그아웃하면 앞 계정의 배너를 내린다")
+    }
+
+    /** 확성기 뒤에서 기다리던 앞 계정의 새 글이 로그아웃 뒤 다음 계정 화면에 뜨지 않는다(60초 안이라도). */
+    @Test
+    fun signOutDropsTheWaitingBannerToo() = runTest {
+        val h = rig()
+        h.app.megaphoneBanner.presentFromPush("g-1", senderName = "보낸이", body = "📢 모두 안녕", senderID = "peer-9")
+        h.app.push.didReceive(dm)
+        assertEquals("peer-2", h.app.messageBanner.pending?.peerID, "전제: 확성기 뒤에서 기다린다")
+        h.app.session.signOut()
+        advanceUntilIdle()
+        assertNull(h.app.messageBanner.pending, "앞 계정의 기다리던 글이 남았다")
+        assertNull(h.app.messageBanner.current)
     }
 
     @Test

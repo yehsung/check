@@ -55,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -456,7 +458,7 @@ fun GamesHillDuelMatchView(duel: HillDuelStore, refreshHz: Int, art: MiniGameArt
             }
             if (shot.screen == HillDuelScreen.finished) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)).clickable(enabled = false) { })
-                Box(Modifier.fillMaxSize().padding(AingDimens.sideMargin), contentAlignment = Alignment.Center) { HillDuelResultCard(duel, shot) }
+                HillDuelResultLayer(duel, shot)
             }
         }
     }
@@ -596,7 +598,10 @@ private fun HillDuelStage(duel: HillDuelStore, shot: HillDuelSnapshot, art: Mini
         // 그림만 설명 한 줄로 덮는다 — 위에 뜨는 3-2-1 · 쉬는 중 · '연결 확인 중' 글은 화면 읽기가 읽어야 한다(겹 전체를 덮으면 사라진다).
         Canvas(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = HillDuelNoticeText.controlsLine }) {
             // 큰 거리 숫자 = 진행 막대 · 결과 카드와 같은 내 거리(서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종 — 12-07 결정).
-            HillDuelDrawing.draw(this, game, shot.goal, pose, name, shot.ghostStale, mascot, text, shownDistance = shot.myDistance)
+            // 유령 이름표 칩 = 상대 끝(서버 끝 표 먼저 · 없으면 마지막 방송 장 — 코어 스냅숏). 끝난 상대는 흐리지 않는다(12-07 검토 F1).
+            HillDuelDrawing.draw(
+                this, game, shot.goal, pose, name, shot.ghostStale, mascot, text, shownDistance = shot.myDistance, ghostStatus = shot.opponentStatus,
+            )
         }
         // 맥 343×354 판에서 3-2-1 을 64 올렸다(출발선의 차 얼굴을 덮지 않게) — 같은 비율.
         val lift = maxHeight * (64f / 354f)
@@ -762,9 +767,51 @@ private fun DarkRow(left: String, right: String) {
     }
 }
 
-/** 결과 카드(판 화면 위 — 불투명). */
+/** 결과 카드 촘촘함(아이폰 dc12d7d3 `GamesHillDuelResultCard.Density` 와 같은 세 칸). 제목 · 두 거리 · 루비 · [로비로]는 늘 있다. */
+internal enum class HillDuelResultDensity {
+    /** 다 쓴 카드(지금까지의 카드 그대로). */
+    full,
+
+    /** 까닭을 작게 두 줄까지 · 여백 줄임. */
+    compact,
+
+    /** 까닭 없이 촘촘히(제목 · 거리 글자도 작게). */
+    tight,
+}
+
+/**
+ * 끝난 판 겹의 카드 자리 — 판 화면 안에 **맞는 카드**를 고른다(다 → 까닭 작게 → 까닭 없이, 맞는 것이 없으면 가장 촘촘한 것 · 아이폰 dc12d7d3 꼴).
+ * 12-07 검토 F2 재기(데스크톱 · 글자 1.3 상한): 작은 폰 세로(판 화면 320×445dp)에선 다 쓴 카드(288dp)가 넉넉히 들지만, 판 화면이 320dp 보다
+ * 낮아지면(가로로 눕힌 폰 · 화면 나누기 — 앱이 방향을 잠그지 않는다) 카드가 판 화면 키에 눌려 [로비로] 단추가 40dp 중 20dp 로 찌그러졌다(320×300).
+ * 카드는 하나만 짓는다(같은 글이 두 벌이면 화면 읽기 · 시험이 둘을 본다) — 다 쓴 카드를 재어 넘치면 그리지 않고 다음 장에서 한 칸 촘촘한 것으로.
+ * 판 화면 크기 · 글자 배율이 바뀌면 다시 다 쓴 카드부터 잰다.
+ */
 @Composable
-private fun HillDuelResultCard(duel: HillDuelStore, shot: HillDuelSnapshot) {
+private fun HillDuelResultLayer(duel: HillDuelStore, shot: HillDuelSnapshot) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(AingDimens.sideMargin), contentAlignment = Alignment.Center) {
+        val fontScale = LocalDensity.current.fontScale
+        var fit by remember(constraints.maxWidth, constraints.maxHeight, fontScale) { mutableStateOf(HillDuelResultDensity.full) }
+        // 이 장에 지은 카드의 촘촘함(재기는 이 값으로 — 상태를 다시 읽으면 다시 짓기 전 같은 카드를 두 번 넘겨 한 칸을 건너뛸 수 있다).
+        val built = fit
+        HillDuelResultCard(
+            duel, shot, built,
+            Modifier.layout { measurable, c ->
+                val natural = measurable.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity))
+                if (natural.height > c.maxHeight && built != HillDuelResultDensity.tight) {
+                    fit = HillDuelResultDensity.entries[built.ordinal + 1] // 넘친다 — 이번 장은 그리지 않고 한 칸 촘촘한 카드로
+                    layout(0, 0) { }
+                } else {
+                    // 맞으면 그대로. 가장 촘촘한 것도 넘치면 제 키로 보고한다 — 부모가 판 화면 키로 줄이며 가운데에 둔다(위아래로 고르게 넘침).
+                    layout(natural.width, natural.height) { natural.place(0, 0) }
+                }
+            },
+        )
+    }
+}
+
+/** 결과 카드(판 화면 위 — 불투명). [density] 는 [HillDuelResultLayer] 가 판 화면 키에 맞춰 고른다. */
+@Composable
+internal fun HillDuelResultCard(duel: HillDuelStore, shot: HillDuelSnapshot, density: HillDuelResultDensity, modifier: Modifier = Modifier) {
     val match = duel.match
     val outcome = match?.outcome
     val won: Boolean? = when (outcome) {
@@ -772,36 +819,47 @@ private fun HillDuelResultCard(duel: HillDuelStore, shot: HillDuelSnapshot) {
         HillDuelOutcome.loss -> false
         else -> null
     }
+    val full = density == HillDuelResultDensity.full
+    val tight = density == HillDuelResultDensity.tight
     Column(
-        Modifier.background(HillDuelPalette.resultCard, RoundedCornerShape(18.dp)).border(1.dp, HillDuelPalette.cardLine, RoundedCornerShape(18.dp))
-            .padding(horizontal = 30.dp, vertical = 22.dp).testTag(HillDuelTags.RESULT),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.testTag(HillDuelTags.RESULT).background(HillDuelPalette.resultCard, RoundedCornerShape(18.dp))
+            .border(1.dp, HillDuelPalette.cardLine, RoundedCornerShape(18.dp))
+            .padding(horizontal = if (full) 30.dp else if (tight) 18.dp else 20.dp, vertical = if (full) 22.dp else if (tight) 10.dp else 15.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (full) 10.dp else if (tight) 6.dp else 8.dp),
     ) {
         Text(
-            resultTitle(outcome), style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Black),
-            color = if (outcome == HillDuelOutcome.win) HillDuelPalette.ghost.color else Color.White,
+            resultTitle(outcome), style = TextStyle(fontSize = if (tight) 24.sp else 30.sp, fontWeight = FontWeight.Black),
+            color = if (outcome == HillDuelOutcome.win) HillDuelPalette.ghost.color else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        match?.endReason?.let { reason ->
-            val line = HillDuelNoticeText.reasonText(reason, won)
-            if (line.isNotEmpty()) Text(line, style = TextStyle(fontSize = 14.sp), color = HillDuelPalette.secondary, textAlign = TextAlign.Center)
+        if (!tight) {
+            match?.endReason?.let { reason ->
+                val line = HillDuelNoticeText.reasonText(reason, won)
+                if (line.isNotEmpty()) {
+                    Text(
+                        line, style = TextStyle(fontSize = if (full) 14.sp else 12.sp), color = HillDuelPalette.secondary, textAlign = TextAlign.Center,
+                        maxLines = if (full) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            ResultMeters(HillDuelNoticeText.me, shot.myDistance, HillDuelPalette.myBar)
-            ResultMeters(match?.opponentName ?: HillDuelNoticeText.someone, shot.opponentDistance, HillDuelPalette.ghost.color)
+        Row(horizontalArrangement = Arrangement.spacedBy(if (tight) 14.dp else 18.dp)) {
+            ResultMeters(HillDuelNoticeText.me, shot.myDistance, HillDuelPalette.myBar, tight)
+            ResultMeters(match?.opponentName ?: HillDuelNoticeText.someone, shot.opponentDistance, HillDuelPalette.ghost.color, tight)
         }
         val delta = match?.rubyDelta
         if (delta != null && delta != 0L) {
             Text(
-                HillDuelNoticeText.rubyDelta(delta), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
-                color = if (delta > 0) HillDuelPalette.running else HillDuelPalette.warning,
+                HillDuelNoticeText.rubyDelta(delta), style = TextStyle(fontSize = if (tight) 15.sp else 17.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
+                color = if (delta > 0) HillDuelPalette.running else HillDuelPalette.warning, maxLines = 1,
             )
         }
         Box(
-            Modifier.padding(top = 4.dp).height(40.dp).background(HillDuelPalette.myBar, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
+            Modifier.padding(top = if (full) 4.dp else 0.dp).height(40.dp).background(HillDuelPalette.myBar, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.Button) { duel.backToLobby() }.padding(horizontal = 22.dp).testTag(HillDuelTags.BACK_TO_LOBBY),
             contentAlignment = Alignment.Center,
         ) {
-            Text(HillDuelNoticeText.backToLobby, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+            Text(HillDuelNoticeText.backToLobby, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
         }
     }
 }
@@ -813,9 +871,12 @@ internal fun resultTitle(outcome: HillDuelOutcome?): String = when (outcome) {
 }
 
 @Composable
-private fun ResultMeters(who: String, value: Int, color: Color) {
+private fun ResultMeters(who: String, value: Int, color: Color, tight: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(who, style = TextStyle(fontSize = 12.sp), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(HillDuelNoticeText.meters(value), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Black, fontFeatureSettings = TNUM), color = Color.White)
+        Text(
+            HillDuelNoticeText.meters(value), style = TextStyle(fontSize = if (tight) 15.sp else 17.sp, fontWeight = FontWeight.Black, fontFeatureSettings = TNUM),
+            color = Color.White, maxLines = 1,
+        )
     }
 }

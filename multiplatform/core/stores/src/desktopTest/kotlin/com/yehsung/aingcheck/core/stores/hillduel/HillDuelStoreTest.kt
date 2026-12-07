@@ -594,6 +594,155 @@ class HillDuelStoreTest {
         assertEquals(6, r.store.ghost.latest?.seq)
     }
 
+    // MARK: 상대 끝(결승 · 커피 끝 · 3분) 뒤 방송 멎음은 끊김이 아니다 — 12-07 검토 F1(맥 24449481 · 42bf9774 · 아이폰 6e61f22a · 243f4edb 와 같은 뜻)
+
+    private fun frameOf(seq: Int, tick: Int, distance: Int, status: HillGame.DuelStatus) =
+        HillDuelFrameChannelEvent.Frame(HillDuelFrame(seq, tick, tick * 10L, 0, 0, distance, status))
+
+    /**
+     * 없으면: 상대가 결승 · 커피 끝을 내면 그쪽 방송은 끝난 뒤 1초만 오고 멎는다 — 아직 달리는 내 판에 유령이 0.2 로 흐려지고 '연결 확인 중'이
+     * 뜬다. 끝난 상대는 끊김이 아니다: 흐리지 않고 마지막 자리에 서고, 상태는 칩(결승 · 커피 끝)이 말한다. 끝 장을 놓쳐 마지막 장이 '달림'이어도
+     * 서버 state 의 상대 끝(goal_at · out_at)이 먼저다. ★ 기준선: 같은 흐름에 마지막 장이 달림이면 흐림 · 칩 없음.
+     */
+    @Test
+    fun f1_opponentDoneIsNotStaleAndTheServerEndComesFirst() = runTest {
+        for (status in listOf(HillGame.DuelStatus.finished, HillGame.DuelStatus.outOfCoffee)) {
+            val r = hdRig()
+            r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs - 60_000, opDist = 600)))
+            // 끝 장(결승 · 커피 끝)까지 받고 1.5초 — 상대 앱은 끝난 뒤 1초만 보내고 멎었다.
+            r.store.receiveFrameEvent(frameOf(1, 7_000, 601, HillGame.DuelStatus.running))
+            r.store.receiveFrameEvent(frameOf(2, 7_024, 602, status))
+            r.advance(1.5)
+            r.store.advanceGhost(r.up)
+            val done = r.store.snapshot(r.up)
+            assertTrue(r.store.ghost.isStale(r.up), "$status: 유령 장부는 1초 넘게 멎었다(그래도 화면은 끊김이 아니어야 한다)")
+            assertTrue(done.hasGhost && !done.ghostStale, "$status: 끝난 상대 유령이 흐리다 · '연결 확인 중' 자리")
+            assertEquals(status, done.opponentStatus)
+            assertEquals(if (status == HillGame.DuelStatus.finished) "결승" else "커피 끝", HillDuelNoticeText.ghostChip(done.opponentStatus), "칩 낱말")
+            val pose = assertNotNull(r.store.ghost.pose())
+            assertTrue(pose.status == status && pose.distance == 602, "$status: 유령이 마지막 장(끝 장)에 서지 않았다 — $pose")
+
+            // ★ 기준선: 같은 시각 · 같은 흐름인데 마지막 장이 달림이면 끊김이다(흐림 · 칩 없음).
+            val running = hdRig()
+            running.store.applyState(hdDecodeState(hdState(nowMs = running.wallMs, startMs = running.wallMs - 60_000, opDist = 600)))
+            running.store.receiveFrameEvent(frameOf(1, 7_000, 601, HillGame.DuelStatus.running))
+            running.store.receiveFrameEvent(frameOf(2, 7_024, 602, HillGame.DuelStatus.running))
+            running.advance(1.5)
+            val cut = running.store.snapshot(running.up)
+            assertTrue(cut.ghostStale && cut.opponentStatus == HillGame.DuelStatus.running, "기준선: 달림 장 뒤 1.5초 멎음은 끊김")
+            assertNull(HillDuelNoticeText.ghostChip(cut.opponentStatus))
+
+            // 서버 끝 표가 먼저: 끝 장을 놓쳐 마지막 장이 달림인데 state 가 상대 끝을 싣는다 → 끝 · 흐리지 않음.
+            val goalMs = if (status == HillGame.DuelStatus.finished) running.wallMs - 1_000 else null
+            val outMs = if (status == HillGame.DuelStatus.outOfCoffee) running.wallMs - 1_000 else null
+            running.store.applyState(
+                hdDecodeState(hdState(nowMs = running.wallMs, startMs = running.wallMs - 61_500, opDist = 620, opGoalMs = goalMs, opOutMs = outMs)),
+            )
+            val told = running.store.snapshot(running.up)
+            assertTrue(told.opponentStatus == status && !told.ghostStale, "$status: 서버가 상대 끝을 실었는데 끊김으로 그린다 — $told")
+        }
+    }
+
+    /**
+     * 경계: 상대 결승 직후 **늦게 온 옛 장**(끝 장보다 앞 걸음의 '달림')은 버려져 상대를 '달림'으로 되돌리지 않는다. **늦게 온 옛 state**(같은 내 seq ·
+     * 상대 끝 칸 없음)도 서버에 선 상대 결승을 지우지 않는다 — 끝 장을 놓친 판(마지막 장 '달림')에서 지우면 '연결 확인 중'이 다시 떴다.
+     * ★ 기준선: 상대 끝을 알기 전 같은 멎음은 끊김이다.
+     */
+    @Test
+    fun f1_opponentDoneSurvivesALateOldFrameAndALateOldState() = runTest {
+        fun HdRig.state(seq: Long, goal: Boolean) =
+            hdDecodeState(hdState(nowMs = wallMs, startMs = HD_WALL0 * 1000 - 60_000, meSeq = seq, opDist = 990, opGoalMs = if (goal) wallMs - 500 else null))
+        // (가) 늦게 온 옛 장: 끝 장까지 받고 1.5초 뒤, 그보다 앞 걸음의 '달림' 장이 늦게 닿는다.
+        val r = hdRig()
+        r.store.applyState(r.state(3, goal = false))
+        r.store.receiveFrameEvent(frameOf(1, 7_000, 700, HillGame.DuelStatus.running))
+        r.store.receiveFrameEvent(frameOf(3, 7_024, 702, HillGame.DuelStatus.finished))
+        r.advance(1.5)
+        r.store.receiveFrameEvent(frameOf(2, 7_012, 701, HillGame.DuelStatus.running))
+        r.store.advanceGhost(r.up)
+        val late = r.store.snapshot(r.up)
+        assertTrue(r.store.ghost.latest?.status == HillGame.DuelStatus.finished && r.store.ghost.isStale(r.up), "늦게 온 옛 장이 최신 장 · 도착 시각을 바꿨다")
+        assertTrue(late.opponentStatus == HillGame.DuelStatus.finished && !late.ghostStale, "늦게 온 옛 '달림' 장이 상대를 되돌려 끊김으로 그린다")
+        assertEquals(702, r.store.ghost.pose()?.distance, "유령이 끝 장 자리를 떠났다")
+
+        // (나) 늦게 온 옛 state: 끝 장을 놓친 판(마지막 장 '달림').
+        val missed = hdRig()
+        missed.store.applyState(missed.state(3, goal = false))
+        missed.store.receiveFrameEvent(frameOf(1, 7_000, 700, HillGame.DuelStatus.running))
+        missed.store.receiveFrameEvent(frameOf(2, 7_012, 701, HillGame.DuelStatus.running))
+        missed.advance(1.5)
+        val before = missed.store.snapshot(missed.up)
+        assertTrue(before.ghostStale && before.opponentStatus == HillGame.DuelStatus.running, "★ 기준선: 상대 끝을 알기 전 1.5초 멎음은 끊김이다")
+        missed.store.applyState(missed.state(4, goal = true)) // 보고 응답이 상대 결승을 싣는다
+        assertFalse(missed.store.snapshot(missed.up).ghostStale)
+        missed.store.applyState(missed.state(4, goal = false)) // 늦게 온 옛 state(같은 내 seq · 상대 끝 칸 없음)
+        val after = missed.store.snapshot(missed.up)
+        assertEquals(true, missed.store.match?.opponentGoal, "늦게 온 옛 state 가 서버에 선 상대 결승을 지웠다")
+        assertTrue(after.opponentStatus == HillGame.DuelStatus.finished && !after.ghostStale, "늦게 온 옛 state 로 '연결 확인 중'이 다시 떴다")
+        // 같은 판 안에서만 든다 — 새 판은 앞 판의 상대 끝을 들고 오지 않는다.
+        missed.store.applyState(hdDecodeState(hdState(nowMs = missed.wallMs, startMs = missed.wallMs - 5_000, matchID = "dddddddd-0000-4000-8000-0000000000d2")))
+        assertEquals(false, missed.store.match?.opponentGoal, "새 판이 앞 판의 상대 결승을 들고 왔다")
+    }
+
+    /**
+     * 경계: 상대 커피 끝(서버 out_at)으로 방송이 멎은 것은 끊김이 아니지만, **내 쪽이 진짜로 끊기면**(보고가 연달아 실패) '연결 확인 중'은 선다 —
+     * 유령은 흐리지 않고(상대 끝) 알림은 보고 실패(`connectionTrouble` → 판 그림 아래 알약)가 낸다. ★ 기준선: 보고 한 번 실패는 아직 띄우지 않는다.
+     */
+    @Test
+    fun f1_afterTheOpponentRanOutTwoFailedReportsStillSayConnectionCheck() = runTest {
+        val r = hdRig()
+        val start = r.wallMs - 30_000
+        r.server.respondWith("hill_duel_report") { _, _ -> StubReply.Json("""{"message": "boom"}""", 500) }
+        r.store.isWindowVisible = true
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = start, meSeq = 5, opDist = 420, opOutMs = r.wallMs - 2_000)))
+        r.store.receiveFrameEvent(frameOf(1, 3_000, 420, HillGame.DuelStatus.outOfCoffee))
+        settle() // 판 루프 첫 걸음 — 첫 보고(실패)
+        assertEquals(1, r.server.count("hill_duel_report"))
+        assertFalse(r.store.reportInFlight)
+        assertFalse(r.store.connectionTrouble, "★ 기준선: 한 번 실패는 아직 띄우지 않는다")
+        r.advance(1.5)
+        val quiet = r.store.snapshot(r.up)
+        assertTrue(r.store.ghost.isStale(r.up))
+        assertTrue(!quiet.ghostStale && quiet.opponentStatus == HillGame.DuelStatus.outOfCoffee, "상대 커피 끝 멎음은 끊김이 아니다")
+        r.store.tick()
+        settle()
+        assertEquals(2, r.server.count("hill_duel_report"))
+        val cut = r.store.snapshot(r.up)
+        assertTrue(r.store.connectionTrouble, "내 보고가 두 번 연달아 실패했는데 '연결 확인 중'이 안 선다")
+        assertTrue(!cut.ghostStale && cut.opponentStatus == HillGame.DuelStatus.outOfCoffee, "상대 커피 끝 유령은 흐리지 않는다(알림은 보고 실패가 낸다)")
+    }
+
+    /** 경계 — 판 끝: 3분이 되면 상대 앱도 끝나 1초 방송하고 멎는다. 판정이 닫힐 때까지(끝 + 3초 유예 + 정산) 유령을 흐리지 않는다. ★ 기준선: 3분 전(2:58) 같은 멎음은 끊김. */
+    @Test
+    fun f1_silenceAfterTheThreeMinutesIsNotStale() = runTest {
+        val r = hdRig()
+        r.store.applyState(hdDecodeState(hdState(nowMs = r.wallMs, startMs = r.wallMs - 177_000, opDist = 640)))
+        fun catchUp() = repeat(120) { r.store.catchUpEngine(r.up) }
+        fun frame(seq: Int, seconds: Double): HillDuelFrameChannelEvent.Frame {
+            val tick = (seconds * HillGame.stepsPerSecond).toInt()
+            return frameOf(seq, tick, 640, HillGame.DuelStatus.running)
+        }
+        r.store.receiveFrameEvent(frame(1, 177.0))
+        r.advance(1.5) // 178.5초
+        catchUp()
+        assertTrue(r.store.snapshot(r.up).ghostStale, "★ 기준선: 3분 전 1.5초 멎음은 끊김이다")
+        // 상대는 180초에 끝나 1초 더 보내고(181초까지) 멎는다.
+        val startUp = assertNotNull(r.store.startUptime)
+        var seq = 1
+        var t = 179.0
+        while (t <= 181.0) {
+            r.advance(t - (r.up - startUp))
+            seq += 1
+            r.store.receiveFrameEvent(frame(seq, min(t, 180.0)))
+            t += 0.5
+        }
+        r.advance(1.5) // 182.5초 — 마지막 장 1.5초 뒤
+        catchUp()
+        val shot = r.store.snapshot(r.up)
+        assertTrue(r.store.ghost.isStale(r.up) && r.store.game?.endReason != null && shot.waitingForResult)
+        assertTrue(shot.screen == HillDuelScreen.playing && !shot.ghostStale, "3분 끝 뒤 판정을 기다리는데 유령을 흐린다")
+    }
+
     // MARK: 안드로이드 생명주기 — ON_PAUSE · ON_STOP · 돌아옴
 
     /** 없으면: ON_PAUSE 에 눌린 가속이 굳어 뒤에서 차가 혼자 달린다 · 앱을 쓸어 올려 죽이면 서버가 마지막 거리를 모른다. */

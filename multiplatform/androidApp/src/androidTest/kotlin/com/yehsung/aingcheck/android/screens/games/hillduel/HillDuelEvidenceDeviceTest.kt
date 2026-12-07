@@ -3,7 +3,8 @@
 // 조립 셸(AingShell — 진짜 라우트 · 탭 · 허브 · 화면)을 기기 스텁 서버(망 0)로 띄운다. 스텁 위에 **계약을 계산하는 작은 가짜 서버**를 얹는다:
 // 문(hill_duel_android_min_build = 1 ≤ 이 앱 build 1) · 로비(받은 신청 하나) · 수락 → active(start_at = 수락 + 3.5초) · 보고 · 상태(seq · 거리를
 // 그대로 되돌려 줌) · 끝내기 깃발이 서면 finished(상대 기권 · 내가 이김). 상대 유령은 같은 씨앗의 두 번째 엔진을 시험이 밟아 프레임으로 먹인다.
-// 장면: 허브 카드 → 로비 → 3-2-1(가속을 미리 누름 — 값만) → 달리는 중(유령) → 유령 끊김('연결 확인 중') → 결과. 장면마다 로그 표식
+// 장면: 허브 카드 → 로비 → 3-2-1(가속을 미리 누름 — 값만) → 달리는 중(유령) → 유령 끊김('연결 확인 중') → 상대 커피 끝(멎어도 '연결 확인 중' 아님 ·
+// 유령 이름표 옆 '커피 끝' 칩 — 밝은 모드 opdone · 어두운 모드 dark-opdone) → 결과(밝은 result · 어두운 dark-result). 장면마다 로그 표식
 // (HillDuelEvidence: SHOT <이름>)을 찍고 잠시 멈춘다 — 호스트가 그 표식을 보고 `adb exec-out screencap -p` 로 찍는다.
 // 판 중(판 · 끊김 · 결과)엔 탭 막대가 없다(iOS 판 화면 `.hidesTabBar(for: .miniGamePlay)` — 12-07 다시 찍기에서 밝은 탭 막대가 판 밑에 남던 것).
 // 둘째 시험: 판 중에 앱이 죽었다 다시 켜진다(새 조립 앱 · 같은 가짜 서버) → 로비 active_match_id 로 판을 되찾고 이어 달린다(장면 resume).
@@ -97,6 +98,7 @@ class HillDuelEvidenceDeviceTest {
         @Volatile var meSeq: Long = 0
         @Volatile var meDist: Long = 0
         @Volatile var opDist: Long = 0
+        @Volatile var opOutAt: Long? = null
         @Volatile var finish = false
         @Volatile var reports = 0
         @Volatile var staleReports = 0
@@ -134,12 +136,15 @@ class HillDuelEvidenceDeviceTest {
                 """"ready_deadline_ms":${acceptedAt?.plus(25_000)},"start_at_ms":$start,"end_at_ms":$end,"grace_end_ms":${end?.plus(3_000)},""" +
                 """"finished_at_ms":${if (done) now else null},"report_ms":1000,"checkpoint_ms":3000,"silence_ms":15000,"countdown_ms":3000,"frame_ms":200,""" +
                 """"me":{"id":"${StubPeople.ME}","display_name":"나","character":"aing","ready":true,"seq":$meSeq,"dist_m":$meDist,"goal_at_ms":null,"out_at_ms":null},""" +
-                """"opponent":{"id":"$PEER","display_name":"한결","character":"fox","ready":true,"seq":3,"dist_m":$opDist,"goal_at_ms":null,"out_at_ms":null},""" +
+                """"opponent":{"id":"$PEER","display_name":"한결","character":"fox","ready":true,"seq":3,"dist_m":$opDist,"goal_at_ms":null,"out_at_ms":$opOutAt},""" +
                 """"result":$result,"winner":$winner,"end_reason":$reason,"final":$final,"my_device":"this","frames":null,"ruby_balance":${if (done) 23 else 17}}}"""
         }
     }
 
     private val book = Book()
+
+    /** 셸을 감싼 테마의 어두운 모드 — 장면 중에 바꿔 두 모드를 같은 장면으로 찍는다(구성이 같아야 한다 · 대표 상시 규칙). */
+    private val dark = mutableStateOf(false)
 
     private fun routes(call: StubCall): Pair<Int, String>? = when (call.rpc) {
         "hill_duel_android_min_build" -> 200 to "1"
@@ -178,7 +183,7 @@ class HillDuelEvidenceDeviceTest {
         app = a
         compose.setContent {
             hostView = LocalView.current
-            AingTheme(dark = false) {
+            AingTheme(dark = dark.value) {
                 CompositionLocalProvider(LocalScreenTicking provides false) {
                     val phase by a.phone.session.phaseFlow.collectAsState()
                     val flow = remember { a.requests.receiveAsFlow() }
@@ -235,11 +240,11 @@ class HillDuelEvidenceDeviceTest {
         opponent.setControls(gas = true, brake = false)
         opponent.action()
         var seq = 1
-        fun feed(lead: Int) {
+        fun feed(lead: Int, status: HillGame.DuelStatus? = null) {
             val target = ((hill.uptime() - startUptime) * 120).toInt() + lead
             while (opponent.tick < target) opponent.step()
             book.opDist = opponent.score.toLong()
-            val frame = HillDuelFrame.of(opponent, seq++)
+            val frame = HillDuelFrame.of(opponent, seq++).let { if (status == null) it else it.copy(status = status) }
             instrumentation.runOnMainSync { hill.applyFrame(frame) }
         }
         repeat(20) {
@@ -266,6 +271,28 @@ class HillDuelEvidenceDeviceTest {
         instrumentation.runOnMainSync { assertTrue(hill.snapshot(hill.uptime()).ghostStale) }
         shot("stale")
 
+        // 상대 커피 끝(12-07 검토 F1 · 맥 24449481 · 42bf9774 · 아이폰 6e61f22a · 243f4edb 와 같은 뜻): 마지막 장면이 '커피 끝'이고 서버도 out_at 을 싣는다 →
+        // 방송이 1.5초 멎어도 '연결 확인 중' · 흐린 유령이 아니다 — 유령 이름표 옆 '커피 끝' 칩이 까닭을 말한다. 내 보고는 계속 잘 간다(진짜 끊김 아님).
+        // 밝은 모드 한 장 → 같은 장면을 어두운 모드로 한 장(유령이 내 차 앞에 남게 2초 앞에서 다시 멎는다 — 구성이 같아야 한다).
+        fun opponentOutScene(name: String) {
+            book.opOutAt = book.opOutAt ?: book.nowMs()
+            feed(lead = 240, status = HillGame.DuelStatus.outOfCoffee)
+            frames(ms = 1_600)
+            instrumentation.runOnMainSync {
+                val s = hill.snapshot(hill.uptime())
+                assertEquals("서버 out_at · 마지막 장면이 커피 끝인데 상대 상태가 아니다", HillGame.DuelStatus.outOfCoffee, s.opponentStatus)
+                assertFalse("상대가 커피 끝으로 멎었을 뿐인데 흐린 유령(끊김)으로 본다", s.ghostStale)
+                assertFalse("상대 커피 끝 뒤 내 보고는 잘 가는데 끊김으로 본다", hill.connectionTrouble)
+            }
+            assertFalse("상대 커피 끝 뒤 멎음에 '연결 확인 중'이 떴다", hasText(HillDuelNoticeText.connectionTrouble))
+            assertDarkBars(name, shot(name))
+        }
+        opponentOutScene("opdone")
+        instrumentation.runOnMainSync { dark.value = true }
+        opponentOutScene("dark-opdone")
+        instrumentation.runOnMainSync { dark.value = false }
+        frames(ms = 300)
+
         // 결과: 손을 떼고 서버가 판을 닫는다(상대 기권) — 다음 보고 응답이 finished 를 싣는다.
         compose.onNodeWithTag(HillPedalTags.GAS).performTouchInput { up() }
         feed(lead = 0)
@@ -279,6 +306,11 @@ class HillDuelEvidenceDeviceTest {
         assertTrue(hasText(HillDuelNoticeText.won))
         assertFalse("결과 카드 밑에 탭 막대가 보인다", exists(ShellTabTags.BAR))
         assertDarkBars("결과", shot("result"))
+        // 같은 결과 카드를 어두운 모드로(구성이 같아야 한다).
+        instrumentation.runOnMainSync { dark.value = true }
+        frames(ms = 400)
+        assertTrue(exists(HillDuelTags.RESULT) && exists(HillDuelTags.BACK_TO_LOBBY) && hasText(HillDuelNoticeText.won))
+        assertDarkBars("결과(어두운 모드)", shot("dark-result"))
     }
 
     /**

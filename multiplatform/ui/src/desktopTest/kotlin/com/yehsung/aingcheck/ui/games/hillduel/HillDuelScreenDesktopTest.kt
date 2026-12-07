@@ -6,10 +6,18 @@
 package com.yehsung.aingcheck.ui.games.hillduel
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.yehsung.aingcheck.core.wire.games.HillDuelEndReason
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelGhost
 import com.yehsung.aingcheck.ui.games.minigame.hill.rememberHillTextKit
 import androidx.compose.runtime.getValue
@@ -36,6 +44,8 @@ import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
 import com.yehsung.aingcheck.core.stores.hillduel.applyFrame
 import com.yehsung.aingcheck.core.stores.hillduel.catchUpEngine
+import com.yehsung.aingcheck.core.stores.hillduel.snapshot
+import com.yehsung.aingcheck.core.stores.hillduel.tick
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.games.HillDuelStatePayload
 import com.yehsung.aingcheck.core.wire.json.SwiftJson
@@ -79,16 +89,19 @@ class HillDuelScreenDesktopTest {
 
     private fun state(
         nowMs: Double, startMs: Double?, status: String = "active", result: String? = null, winner: String? = null, reason: String? = null,
-        finalMe: Int? = null, finalOp: Int? = null, meDist: Int? = null,
+        finalMe: Int? = null, finalOp: Int? = null, meDist: Int? = null, opGoalMs: Double? = null, opOutMs: Double? = null, opName: String = "비",
+        meSeq: Long = 1,
     ): HillDuelStatePayload {
         fun q(v: String?) = v?.let { "\"$it\"" } ?: "null"
+        fun ms(v: Double?) = v?.toLong()?.toString() ?: "null"
         val final = if (finalMe != null) """{"me_m":$finalMe,"opponent_m":${finalOp ?: 0}}""" else "null"
         return SwiftJson.decode(
             HillDuelStatePayload.serializer(),
             """{"match_id":"$MATCH","status":"$status","stake":3,"seed":$SEED,"terrain_version":1,"physics_version":1,"goal_m":1000,"limit_s":180,""" +
                 """"server_now_ms":${nowMs.toLong()},"start_at_ms":${startMs?.toLong()},"report_ms":1000,"checkpoint_ms":3000,"frame_ms":200,""" +
-                """"me":{"id":"$ME","display_name":"나","ready":true,"seq":1,"dist_m":${meDist ?: finalMe ?: 0}},""" +
-                """"opponent":{"id":"$PEER","display_name":"비","character":"fox","ready":true,"seq":1,"dist_m":${finalOp ?: 0}},""" +
+                """"me":{"id":"$ME","display_name":"나","ready":true,"seq":$meSeq,"dist_m":${meDist ?: finalMe ?: 0}},""" +
+                """"opponent":{"id":"$PEER","display_name":"$opName","character":"fox","ready":true,"seq":1,"dist_m":${finalOp ?: 0},""" +
+                """"goal_at_ms":${ms(opGoalMs)},"out_at_ms":${ms(opOutMs)}},""" +
                 """"result":${q(result)},"winner":${q(winner)},"end_reason":${q(reason)},"final":$final,"my_device":"this","frames":null,"ruby_balance":23}""",
         )
     }
@@ -266,6 +279,140 @@ class HillDuelScreenDesktopTest {
         ghosted.rig.close()
     }
 
+    // MARK: 상대 끝(결승 · 커피 끝) — 유령 이름표 칩 · '연결 확인 중' 끔(12-07 검토 F1 · 맥 24449481 · 42bf9774 · 아이폰 6e61f22a · 243f4edb 와 같은 뜻)
+
+    /** 그림에서 유령 색(#FFC978)에 거의 같은 픽셀 수 — 칩 바탕(유령 색 0.95)이 서면 크게 는다(이름 글자 · 0.38 차체는 거의 안 걸린다). */
+    private fun ImageBitmap.ghostInk(): Int {
+        val map = toPixelMap()
+        var n = 0
+        for (y in 0 until map.height) for (x in 0 until map.width) {
+            val c = map[x, y]
+            if (abs(c.red - 1f) < 0.06f && abs(c.green - 0.788f) < 0.06f && abs(c.blue - 0.47f) < 0.06f) n += 1
+        }
+        return n
+    }
+
+    /** 두 그림이 갈린 줄(y)의 처음 · 끝. 같으면 null. */
+    private fun ImageBitmap.changedRows(other: ImageBitmap): IntRange? {
+        val a = toPixelMap()
+        val b = other.toPixelMap()
+        var lo = Int.MAX_VALUE
+        var hi = -1
+        for (y in 0 until a.height) for (x in 0 until a.width) {
+            val p = a[x, y]
+            val q = b[x, y]
+            if (abs(p.red - q.red) + abs(p.green - q.green) + abs(p.blue - q.blue) > 0.004f) {
+                lo = minOf(lo, y)
+                hi = maxOf(hi, y)
+            }
+        }
+        return if (hi < 0) null else lo..hi
+    }
+
+    /**
+     * 없으면: 상대가 끝나 방송이 멎은 판에서 유령이 왜 서 있는지 말하는 것이 없다(맥 · 아이폰은 이름표 옆 '결승' · '커피 끝' 칩).
+     * 같은 판 · 같은 유령 자리에서 상대 상태만 바꿔 그린다 — 결승 · 커피 끝이면 칩이 서고(유령 색 바탕 픽셀이 는다 · 갈린 픽셀은 이름표 줄에만),
+     * ★ 기준선: 달림 · 넘어짐 · 모름은 칩이 없어 그림이 똑같다.
+     */
+    @Test
+    fun ghostChipSitsBesideTheNameTagOnlyWhenTheOpponentIsDone() = runDesktopComposeUiTest(400, 400) {
+        val game = HillGame(SEED.toULong(), HillGame.Mode.duelStandard)
+        game.action()
+        repeat(240) { game.step() }
+        val ahead = HillGame(SEED.toULong(), HillGame.Mode.duelStandard)
+        ahead.setControls(gas = true, brake = false)
+        ahead.action()
+        repeat(144) { ahead.step() }
+        val pose = HillDuelGhost.pose(HillDuelFrame.of(ahead, 1))
+        var status by mutableStateOf<HillGame.DuelStatus?>(null)
+        setContent {
+            val text = rememberHillTextKit()
+            Canvas(Modifier.size(343.dp, 354.dp).testTag("stage")) {
+                HillDuelDrawing.draw(this, game, 1_000, pose, "비", false, null, text, ghostStatus = status)
+            }
+        }
+        fun shot(s: HillGame.DuelStatus?): ImageBitmap {
+            status = s
+            waitForIdle()
+            return onNodeWithTag("stage").captureToImage()
+        }
+        val none = shot(null)
+        val running = shot(HillGame.DuelStatus.running)
+        val crashed = shot(HillGame.DuelStatus.respawning)
+        val goal = shot(HillGame.DuelStatus.finished)
+        val out = shot(HillGame.DuelStatus.outOfCoffee)
+        assertNull(running.changedRows(none), "★ 기준선: 달리는 상대에 칩이 섰다")
+        assertNull(crashed.changedRows(none), "★ 기준선: 넘어져 쉬는 상대에 칩이 섰다")
+        for ((label, img) in listOf("결승" to goal, "커피 끝" to out)) {
+            val rows = assertNotNull(img.changedRows(none), "$label: 칩이 안 그려졌다")
+            assertTrue(rows.last - rows.first <= 22, "$label: 이름표 줄(16 × 배율) 밖까지 갈렸다 — 줄 ${rows.first}..${rows.last}")
+            assertTrue(img.ghostInk() > none.ghostInk() + 150, "$label: 유령 색 바탕 칩이 없다 — ${img.ghostInk()} vs ${none.ghostInk()}")
+        }
+        assertNotNull(goal.changedRows(out), "결승 · 커피 끝 칩 글이 같다")
+    }
+
+    /**
+     * 없으면(12-07 검토 F1): 상대가 결승 · 커피 끝을 내면 방송은 1초 뒤 멎는다 — 아직 달리는 내 판에 '연결 확인 중'이 떴다. 판 화면으로 잰다:
+     *  · 상대 결승(서버 goal_at + 끝 장) 뒤 1.5초 멎음 → '연결 확인 중' 없음 · 유령 이름표에 칩(유령 색 바탕 픽셀).
+     *  · ★ 기준선: 같은 멎음인데 상대가 달림이면 '연결 확인 중' 하나.
+     *  · 상대 커피 끝 뒤에도 **내 보고가 두 번 연달아 실패**하면 '연결 확인 중'(진짜 끊김) — 한 번 실패는 아직 없음.
+     */
+    @Test
+    fun opponentDoneSilenceIsNotConnectionTroubleButMyFailedReportsAre() = runDesktopComposeUiTest(400, 1100) {
+        val running = hill()
+        val done = hill()
+        val cut = hill() // 보고 rpc 를 안 짠다 — 스텁이 500 으로 돌려준다(보고 실패)
+        running.store.applyState(state(running.wallMs, startMs = running.wallMs - 2_000))
+        done.store.applyState(state(done.wallMs, startMs = done.wallMs - 2_000, opGoalMs = done.wallMs - 100))
+        cut.store.applyState(state(cut.wallMs, startMs = cut.wallMs - 2_000, opOutMs = cut.wallMs - 100, meSeq = 5))
+        val ahead = HillGame(SEED.toULong(), HillGame.Mode.duelStandard)
+        ahead.setControls(gas = true, brake = false)
+        ahead.action()
+        repeat(132) { ahead.step() }
+        val first = HillDuelFrame.of(ahead, 1)
+        repeat(12) { ahead.step() }
+        val second = HillDuelFrame.of(ahead, 2)
+        running.store.applyFrame(first)
+        running.store.applyFrame(second)
+        done.store.applyFrame(first)
+        done.store.applyFrame(second.copy(status = HillGame.DuelStatus.finished))
+        cut.store.applyFrame(first)
+        cut.store.applyFrame(second.copy(status = HillGame.DuelStatus.outOfCoffee))
+        var shown by mutableStateOf(running)
+        var now by mutableStateOf(running.up)
+        setContent { BoardTestTheme(dark = true) { GamesHillDuelMatchView(shown.store, 60, MiniGameArt.empty, Modifier.fillMaxSize(), fixedNow = now) } }
+        fun shot(h: Hill, at: Double): ImageBitmap {
+            repeat(3) { h.store.catchUpEngine(at) }
+            h.up = at
+            shown = h
+            now = at
+            waitForIdle()
+            return onNodeWithTag(HillDuelTags.CANVAS).captureToImage()
+        }
+        fun trouble(): Int = onAllNodesWithText(HillDuelNoticeText.connectionTrouble).fetchSemanticsNodes().size
+        val t0 = running.up
+        val fresh = shot(running, t0 + 0.5)
+        assertEquals(0, trouble())
+        shot(running, t0 + 1.5)
+        assertEquals(1, trouble(), "★ 기준선: 달리는 상대의 방송이 1.5초 멎으면 '연결 확인 중'")
+        val goal = shot(done, t0 + 1.5)
+        assertEquals(0, trouble(), "상대 결승 뒤 방송이 멎었을 뿐인데 '연결 확인 중'이 떴다")
+        assertTrue(goal.ghostInk() > fresh.ghostInk() + 150, "판 화면 유령 이름표에 '결승' 칩(유령 색 바탕)이 없다 — ${goal.ghostInk()} vs ${fresh.ghostInk()}")
+        // 진짜 끊김: 상대 커피 끝 뒤 내 보고가 실패한다.
+        shot(cut, t0 + 1.5)
+        cut.rig.settle() // 판 루프 첫 걸음 — 첫 보고(500)
+        waitForIdle()
+        assertTrue(cut.rig.server.count("hill_duel_report") >= 1)
+        assertEquals(0, trouble(), "★ 기준선: 보고 한 번 실패는 아직 '연결 확인 중'이 아니다")
+        cut.up += 1.1
+        cut.store.tick()
+        cut.rig.settle()
+        shot(cut, cut.up)
+        assertTrue(cut.store.connectionTrouble)
+        assertEquals(1, trouble(), "상대 커피 끝 뒤 내 보고가 두 번 연달아 실패했는데 '연결 확인 중'이 없다")
+        for (h in listOf(running, done, cut)) h.rig.close()
+    }
+
     // MARK: 판 화면 — 3-2-1 페달(규칙 10)
 
     /** 3-2-1 동안 아래 페달을 누르면 값만 서고(엔진 0걸음) · 출발 뒤 그 가속으로 달린다 · 떼면 놓인다. */
@@ -417,6 +564,92 @@ class HillDuelScreenDesktopTest {
         settle(h.rig)
         assertNull(h.store.match, "[로비로] 가 판을 접지 않았다")
         assertTrue(h.rig.server.count("hill_duel_lobby") > lobbies, "로비를 다시 읽는다")
+        h.rig.close()
+    }
+
+    // MARK: 결과 카드 — 판 화면 안에 맞는 카드(12-07 검토 F2 · 아이폰 dc12d7d3 꼴)
+
+    /**
+     * 없으면: 판 화면이 결과 카드보다 낮아지면(가로로 눕힌 폰 · 화면 나누기 — 앱이 방향을 잠그지 않는다) 카드가 판 화면 키에 눌려 [로비로] 단추가
+     * 40dp 중 20dp 로 찌그러졌다(320×300 · 글자 1.3). 크기 · 글자 배율마다 결과 겹의 카드가 판 화면 안에 온전히 서고 [로비로] 가 40dp 다 서는지 잰다:
+     *  · 작은 폰 세로 + 큰 글자(320×445dp 판 화면 · 글자 2.0 → 판 상한 1.3) — 다 쓴 카드 그대로(까닭 글 있음 · 키 = 다 쓴 카드 제 키).
+     *  · 320×300 · 640×284(가로) — 까닭 작게(까닭 글 있음 · 다 쓴 카드보다 낮음). · 320×240 — 까닭 없이 촘촘히.
+     *  · ★ 기준선: 고르지 않고 다 쓴 카드를 같은 320×300 에 두면 [로비로] 가 40dp 보다 찌그러진다.
+     * 카드는 한 벌만 짓는다(제목 글 노드 하나).
+     */
+    @Test
+    fun resultCardPicksTheDensityThatFitsTheMatchView() = runDesktopComposeUiTest(700, 1000) {
+        val h = hill()
+        h.store.applyState(
+            state(
+                h.wallMs, startMs = h.wallMs - 90_000, status = "finished", result = "challenger_win", winner = ME, reason = "fuel",
+                finalMe = 1_000, finalOp = 712, opName = "아주긴이름을가진상대방친구",
+            ),
+        )
+        val reason = HillDuelNoticeText.reasonText(HillDuelEndReason.fuel, won = true)
+        var w by mutableStateOf(320)
+        var ht by mutableStateOf(900)
+        var scale by mutableStateOf(1.3f)
+        var direct by mutableStateOf(true)
+        setContent {
+            BoardTestTheme(dark = true) {
+                val d = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
+                    Box(Modifier.size(w.dp, ht.dp).testTag("view")) {
+                        if (direct) {
+                            // 고르지 않은 다 쓴 카드(지난 배치 — 판 화면 여백 16 안 가운데).
+                            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                                HillDuelResultCard(h.store, h.store.snapshot(h.up), HillDuelResultDensity.full)
+                            }
+                        } else {
+                            GamesHillDuelMatchView(h.store, 60, MiniGameArt.empty, Modifier.fillMaxSize(), fixedNow = h.up)
+                        }
+                    }
+                }
+            }
+        }
+        fun bounds(tag: String): Rect = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        fun hasReason(): Boolean = onAllNodesWithText(reason, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        fun at(width: Int, height: Int, fontScale: Float, plain: Boolean) {
+            w = width
+            ht = height
+            scale = fontScale
+            direct = plain
+            waitForIdle()
+        }
+        /** 다 쓴 카드의 제 키 — 같은 너비 · 넉넉한 판 화면 · 글자 1.3(판 화면 글자 상한). */
+        fun fullHeight(width: Int): Float {
+            at(width, 900, 1.3f, plain = true)
+            return bounds(HillDuelTags.RESULT).height.also { assertTrue(it > 250, "다 쓴 카드 키가 이상하다 — $it") }
+        }
+
+        // ★ 기준선: 다 쓴 카드를 320×300 에 그대로 두면 찌그러진다.
+        at(320, 300, 1.3f, plain = true)
+        assertTrue(bounds(HillDuelTags.BACK_TO_LOBBY).height < 39.5f, "기준선이 결함을 재지 못한다 — 다 쓴 카드가 320×300 에 들어간다")
+
+        data class Case(val width: Int, val height: Int, val fontScale: Float, val reason: Boolean, val full: Boolean)
+        for (c in listOf(
+            Case(320, 445, 2.0f, reason = true, full = true),
+            Case(360, 516, 1.3f, reason = true, full = true),
+            Case(320, 300, 1.3f, reason = true, full = false),
+            Case(640, 284, 1.3f, reason = true, full = false),
+            Case(320, 240, 1.3f, reason = false, full = false),
+        )) {
+            val fullHeight = fullHeight(c.width)
+            at(c.width, c.height, c.fontScale, plain = false)
+            val label = "${c.width}×${c.height} 글자 ${c.fontScale}"
+            val view = bounds("view")
+            val card = bounds(HillDuelTags.RESULT)
+            val button = bounds(HillDuelTags.BACK_TO_LOBBY)
+            assertTrue(card.top >= view.top - 0.5f && card.bottom <= view.bottom + 0.5f, "$label: 결과 카드가 판 화면 위아래로 넘친다 — $card / $view")
+            assertTrue(card.left >= view.left - 0.5f && card.right <= view.right + 0.5f, "$label: 결과 카드가 판 화면 옆으로 넘친다 — $card / $view")
+            assertTrue(abs(button.height - 40f) < 0.5f, "$label: [로비로] 가 찌그러졌다 — ${button.height}")
+            assertTrue(button.top >= card.top && button.bottom <= card.bottom + 0.5f, "$label: [로비로] 가 카드 밖이다")
+            assertEquals(c.reason, hasReason(), "$label: 까닭 글")
+            if (c.full) assertEquals(fullHeight, card.height, 0.5f, "$label: 넉넉한데 다 쓴 카드가 아니다")
+            else assertTrue(card.height < fullHeight - 1f, "$label: 촘촘한 카드가 아니다 — ${card.height} vs $fullHeight")
+            assertEquals(1, onAllNodesWithText(HillDuelNoticeText.won, useUnmergedTree = true).fetchSemanticsNodes().size, "$label: 카드가 두 벌이다")
+        }
         h.rig.close()
     }
 

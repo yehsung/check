@@ -1,9 +1,11 @@
-// 원본: Sources/check/HillDuelPanel.swift `HillDuelPalette` · `HillDuelDrawing` @ bb540cd4(feat/hill-drive-1206 — 맥 1:1 언덕 드라이브) — Android
+// 원본: Sources/check/HillDuelPanel.swift `HillDuelPalette` · `HillDuelDrawing` @ bb540cd4 · 24449481(feat/hill-drive-1206 — 맥 1:1 언덕 드라이브 · 유령 이름표 칩) — Android
 //
 // 1:1 판 그림 — 혼자 판 그림([HillDrawing])의 조각을 그대로 쓰고 결승 깃발 · 상대 유령만 더한다(맥과 같은 순서 · 같은 색 · 같은 크기).
 // 순서: 하늘 → 땅 → 표지 → 커피 → 결승 → **유령**(내 차 뒤) → 내 차 → 위 화면.
 // 유령(계약 §7 · 규칙 9): `#FFC978` · 불투명도 0.38, 1초 넘게 프레임이 안 오면 0.2 로 흐리게(글자 '연결 확인 중' 은 화면 겹이 띄운다).
 // 바퀴는 서스펜션 없이 출발 자세의 고정 자리. 이름표는 차 위 1.85 m · 판 가장자리에서도 판 안에 온전히(맥 12-06 렌더 05).
+// 상대 판이 끝났으면(결승 · 커피 끝) 이름표 오른쪽에 칩(`HillDuelNoticeText.ghostChip` — 유령 색 바탕 · 어두운 글자, 맥 24449481 같은 수치) —
+// 끝난 뒤 방송이 멎어도 유령은 흐리지 않고 마지막 자리에 서며 칩이 까닭을 말한다(12-07 검토 F1). 이름표 + 칩 묶음이 판 안에 온전히 선다.
 // 반복 애니메이션 · 흐림 · 레이어 효과 없음(혼자 판 머리말과 같은 규약) — 흐리게는 불투명도로만.
 // 큰 거리 숫자(12-07 결정): 진행 막대 · 결과 카드와 같은 '내 거리'(스냅숏 myDistance = 서버 거리와 엔진 거리 중 큰 쪽 · 결과면 서버 최종)를 쓴다 —
 // 판 중 앱을 다시 켜면 새 엔진은 출발선부터라 엔진 거리(16 m)가 막대(38 m)보다 작게 찍혔다(12-07 에뮬레이터 resume 장면).
@@ -29,6 +31,7 @@ import com.yehsung.aingcheck.core.rules.minigame.hill.HillCar
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillFixed
 import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.stores.hillduel.HillDuelGhost
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameProjection
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillDrawing
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillFrame
@@ -64,6 +67,9 @@ object HillDuelPalette {
     val flagDark: Color = Color(0.13f, 0.14f, 0.18f)
     val tagBack: Color = Color(0.07f, 0.08f, 0.11f).copy(alpha = 0.75f)
 
+    /** 유령 칩 글자(유령 색 바탕 위 어두운 글자 — 맥 `drawGhost` 의 ink). */
+    val tagInk: Color = Color(0.07f, 0.08f, 0.11f)
+
     /** 유령 불투명도(규칙 9) — 시험이 이 함수를 잰다. */
     fun ghostAlpha(stale: Boolean): Float = if (stale) GHOST_STALE_OPACITY else GHOST_OPACITY
 }
@@ -82,6 +88,7 @@ object HillDuelDrawing {
         mascot: ImageBitmap?,
         text: HillTextKit,
         shownDistance: Int = game.score,
+        ghostStatus: HillGame.DuelStatus? = null,
     ) = with(scope) {
         val palette = HillPalette.forDistance(game.score.toDouble())
         drawRect(palette.skyTop.color)
@@ -96,7 +103,7 @@ object HillDuelDrawing {
             HillDrawing.drawMarkers(this, frame, game, 0L, text)
             HillDrawing.drawCoffeeCups(this, frame, game)
             drawFinish(this, frame, game, goal)
-            if (ghost != null) drawGhost(this, frame, ghost, ghostName, ghostStale, mascot, text)
+            if (ghost != null) drawGhost(this, frame, ghost, ghostName, ghostStale, mascot, text, ghostStatus)
             HillDrawing.drawCar(this, frame, game, mascot)
             HillDrawing.drawHUD(this, palette, game, true, text, meters = shownDistance)
         }
@@ -123,8 +130,14 @@ object HillDuelDrawing {
         }
     }
 
-    /** 상대 유령. 바퀴는 고정 자리(출발 자세) · 차체는 0.85 채움 + 선 · 전부 한 불투명도(0.38 · 끊기면 0.2). 이름표는 더 진하게(0.95 · 0.45). */
-    fun drawGhost(scope: DrawScope, frame: HillFrame, pose: HillDuelGhost.Pose, name: String, stale: Boolean, mascot: ImageBitmap?, text: HillTextKit) = with(scope) {
+    /**
+     * 상대 유령. 바퀴는 고정 자리(출발 자세) · 차체는 0.85 채움 + 선 · 전부 한 불투명도(0.38 · 끊기면 0.2). 이름표는 더 진하게(0.95 · 0.45).
+     * 상대 판이 끝났으면([status] 결승 · 커피 끝) 이름표 오른쪽에 그 칩(유령 색 바탕 · 어두운 글자)을 붙인다(맥 24449481 `drawGhost`).
+     */
+    fun drawGhost(
+        scope: DrawScope, frame: HillFrame, pose: HillDuelGhost.Pose, name: String, stale: Boolean, mascot: ImageBitmap?, text: HillTextKit,
+        status: HillGame.DuelStatus? = null,
+    ) = with(scope) {
         val ppm = frame.ppm
         val x = pose.x.toFloat()
         val y = pose.y.toFloat()
@@ -167,12 +180,22 @@ object HillDuelDrawing {
         val tagAlpha = if (stale) 0.45f else 0.95f
         val label = text.layout(name, 9.5f, FontWeight.Black, tint.color(tagAlpha))
         val w = min(label.size.width.toFloat(), 120f) + 14f
-        val labelX = min(max(sx, w / 2 + 4), HillDrawing.logicalWidth - w / 2 - 4)
-        val center = Offset(labelX, frame.sy(y) - 1.85f * ppm)
+        val chip = HillDuelNoticeText.ghostChip(status)?.let { text.layout(it, 9.5f, FontWeight.Black, HillDuelPalette.tagInk.copy(alpha = tagAlpha)) }
+        val chipWidth = chip?.let { min(it.size.width.toFloat(), 120f) + 12f } ?: 0f
+        val gap = if (chip == null) 0f else 4f
+        val group = w + gap + chipWidth
+        // 유령이 판 가장자리에 걸려도 이름표(+ 칩)는 판 안에 온전히 선다(12-06 렌더 05 — 왼쪽 끝에서 이름이 잘렸다).
+        val groupX = min(max(sx, group / 2 + 4), HillDrawing.logicalWidth - group / 2 - 4)
+        val center = Offset(groupX - group / 2 + w / 2, frame.sy(y) - 1.85f * ppm)
         val pillTopLeft = Offset(center.x - w / 2, center.y - 8f)
         drawRoundRect(HillDuelPalette.tagBack.copy(alpha = 0.75f * tagAlpha), pillTopLeft, Size(w, 16f), CornerRadius(8f))
         drawRoundRect(tint.color(tagAlpha), pillTopLeft, Size(w, 16f), CornerRadius(8f), style = Stroke(1f))
         drawText(label, topLeft = Offset(center.x - label.size.width / 2f, center.y - label.size.height / 2f))
+        if (chip != null) {
+            val chipCenter = Offset(groupX + group / 2 - chipWidth / 2, center.y)
+            drawRoundRect(tint.color(tagAlpha), Offset(chipCenter.x - chipWidth / 2, chipCenter.y - 8f), Size(chipWidth, 16f), CornerRadius(8f))
+            drawText(chip, topLeft = Offset(chipCenter.x - chip.size.width / 2f, chipCenter.y - chip.size.height / 2f))
+        }
     }
 
     /** 결승 체크 깃발(세로 띠 — 진행 카드 끝). */

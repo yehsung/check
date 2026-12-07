@@ -1,4 +1,4 @@
-// 원본: Sources/CheckCore/HillDuelStore.swift @ bb540cd4(feat/hill-drive-1206 — 맥 1:1 언덕 드라이브 · 검토 고침 포함) — Android
+// 원본: Sources/CheckCore/HillDuelStore.swift @ bb540cd4 · 42bf9774(feat/hill-drive-1206 — 맥 1:1 언덕 드라이브 · 검토 고침 · 상대 끝 표 앞 값 들기 포함) — Android
 //
 // 아잉 언덕 드라이브 1:1 유령 경주 스토어 — 로비 · 신청/수락 · 판 상태 · 판 구동(HillDuelStoreGame.kt) · 방송(같은 파일) · 순위.
 // 규약(맥 · 줄다리기 · 1:1 길건너와 같다 — 메모리 duel-store-alert-doorbell-rules 다섯 규칙):
@@ -85,6 +85,7 @@ data class HillDuelMatch(
     val myServerOut: Boolean = false,
     val myServerGoal: Boolean = false,
     val opponentServerDist: Int = 0,
+    /** 서버에 굳은 상대 끝(goal_at · out_at). 서버에서 한 번 서면 안 지워진다 — 같은 판이면 앞 값을 들고 간다(늦게 온 옛 state 가 끄지 않게). */
     val opponentGoal: Boolean = false,
     val opponentOut: Boolean = false,
     val reportMs: Long = 1_000,
@@ -117,6 +118,7 @@ data class HillDuelSnapshot(
     val opponentCrashes: Int = 0,
     val waitingForResult: Boolean = false,
     val hasGhost: Boolean = false,
+    /** 프레임이 1초 넘게 안 온다 — 유령 흐리게 + '연결 확인 중'. 상대 판이 끝났으면(결승 · 커피 끝 · 3분 끝) 거짓(방송이 멎는 것이 정상). */
     val ghostStale: Boolean = false,
 ) {
     val gap: Int get() = myDistance - opponentDistance
@@ -758,7 +760,10 @@ class HillDuelStore(
             mySeq = maxOf(state.me?.seq ?: 0, previous?.mySeq ?: 0), myServerDist = (state.me?.distM ?: 0).toInt(),
             myServerOut = state.me?.outAtMs != null, myServerGoal = state.me?.goalAtMs != null,
             opponentServerDist = maxOf((state.opponent?.distM ?: 0).toInt(), previous?.opponentServerDist ?: 0),
-            opponentGoal = state.opponent?.goalAtMs != null, opponentOut = state.opponent?.outAtMs != null,
+            // 상대 끝은 줄지 않는다(거리처럼) — 결승 직후 늦게 온 옛 state(같은 내 seq · 상대 끝 칸 없음)가 끝을 지우면 끝 장을 놓친 판에서
+            // 상대가 '달림'으로 돌아가 '연결 확인 중'이 다시 떴다(12-07 검토 F1 경계 · 맥 42bf9774).
+            opponentGoal = state.opponent?.goalAtMs != null || (previous?.opponentGoal ?: false),
+            opponentOut = state.opponent?.outAtMs != null || (previous?.opponentOut ?: false),
             reportMs = state.reportMs ?: 1_000, checkpointMs = state.checkpointMs ?: 3_000, frameMs = state.frameMs ?: 200,
             isFinished = state.isFinished, otherDevice = state.isOtherDevice, frameTopic = state.frames?.activeTopic,
         )

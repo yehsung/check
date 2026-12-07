@@ -42,6 +42,7 @@ internal fun hdState(
     meOutMs: Double? = null,
     opDist: Int = 0,
     opGoalMs: Double? = null,
+    opOutMs: Double? = null,
     result: String? = null,
     winner: String? = null,
     reason: String? = null,
@@ -69,7 +70,7 @@ internal fun hdState(
       "me": {"id": "$HD_ME", "display_name": "나", "avatar_url": null, "character": "aing", "ready": $meReady, "seq": $meSeq,
              "dist_m": $meDist, "goal_at_ms": ${num(meGoalMs)}, "out_at_ms": ${num(meOutMs)}, "last_seen_ms": null},
       "opponent": {"id": "$HD_PEER", "display_name": "비", "avatar_url": null, "character": "fox", "ready": $opReady, "seq": 1,
-             "dist_m": $opDist, "goal_at_ms": ${num(opGoalMs)}, "out_at_ms": null, "last_seen_ms": null},
+             "dist_m": $opDist, "goal_at_ms": ${num(opGoalMs)}, "out_at_ms": ${num(opOutMs)}, "last_seen_ms": null},
       "result": ${str(result)}, "winner": ${str(winner)}, "end_reason": ${str(reason)}, "final": $final,
       "my_device": "$myDevice", "frames": $framesRow, "ruby_balance": $ruby}
     """.trimIndent()

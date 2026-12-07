@@ -1,4 +1,4 @@
-// 원본: Sources/CheckCore/HillDuelStoreGame.swift @ bb540cd4(feat/hill-drive-1206 — 맥 1:1 검토 고침 포함) — Android
+// 원본: Sources/CheckCore/HillDuelStoreGame.swift @ bb540cd4 · 24449481 · 42bf9774(feat/hill-drive-1206 — 맥 1:1 검토 고침 · 상대 끝 뒤 멎음은 끊김 아님 포함) — Android
 //
 // 아잉 언덕 드라이브 1:1 판 구동(계약 §6 '앱이 할 일' · §7 방송) — 엔진 시계 · 페달 · 화면 한 장 · 보고 · 방송 · 유령.
 //  · 엔진(규칙 10): 서버 `start_at_ms` 를 단조 시각으로 굳힌 순간([HillDuelStore.startUptime])에 **`action()` 으로만** 출발하고, 그 뒤로는
@@ -60,10 +60,23 @@ fun HillDuelStore.snapshot(now: Double): HillDuelSnapshot {
     )
     val m = match ?: return shot
     val latest = ghostNow.latest
+    // 서버에 굳은 상대 끝(결승 · 커피 끝)이 먼저 — 끝난 뒤 1초 방송을 놓쳐 마지막 장이 '달림'이어도 끝은 끝이다(맥 24449481).
+    val serverEnd = if (m.opponentGoal) HillGame.DuelStatus.finished else if (m.opponentOut) HillGame.DuelStatus.outOfCoffee else null
+    val opponentStatus = serverEnd ?: latest?.status
+    var stale = shot.ghostStale
+    // 상대 판이 끝났으면(결승 · 커피 끝) 방송은 끝난 뒤 1초만 오고 **멎는 것이 정상**이다 — 끊김이 아니다. 흐리게 · '연결 확인 중'을
+    // 띄우지 않고 유령은 마지막 자리에 선다(재생 머리는 최신 장을 넘지 않는다). 상태는 화면이 유령 이름표 칩으로 말한다(12-07 검토 F1).
+    if (opponentStatus == HillGame.DuelStatus.finished || opponentStatus == HillGame.DuelStatus.outOfCoffee) stale = false
+    // 3분이 다 됐으면(출발 + limit_s — 두 엔진이 같은 서버 출발 시각으로 돈다) 상대 판도 끝났다. 끝난 뒤 1초 방송하고 멎는 것이 정상이라
+    // 판정이 닫힐 때까지(끝 + 3초 유예 + 정산) 유령을 흐리지 않는다 — 내가 먼저 끝나 기다리는 판도 같다(판 끝 · 맥 42bf9774).
+    // 칩은 없다(위 시계 0:00 · '판정 중' 알약이 말한다). 진짜 끊김(내 보고가 두 번 연달아 실패)은 [HillDuelStore.connectionTrouble] 이 따로 낸다.
+    val startAt = startUptime
+    if (startAt != null && now >= startAt + m.limitS) stale = false
     shot = shot.copy(
         goal = m.goalM,
         opponentDistance = min(m.goalM, max(m.opponentServerDist, latest?.distance ?: 0)),
-        opponentStatus = latest?.status ?: if (m.opponentGoal) HillGame.DuelStatus.finished else if (m.opponentOut) HillGame.DuelStatus.outOfCoffee else null,
+        opponentStatus = opponentStatus,
+        ghostStale = stale,
     )
     val g = game
     if (g != null) {

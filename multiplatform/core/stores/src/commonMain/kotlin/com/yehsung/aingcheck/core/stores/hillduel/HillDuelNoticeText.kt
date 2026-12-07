@@ -1,4 +1,4 @@
-// 원본: Sources/CheckCore/HillDuelNoticeText.swift @ bb540cd4(feat/hill-drive-1206) — Android
+// 원본: Sources/CheckCore/HillDuelNoticeText.swift @ bb540cd4 · 24449481(feat/hill-drive-1206 — 유령 칩 ghostChip) — Android
 //
 // 아잉 언덕 드라이브 1:1 사용자 문구 — **한 곳**(화면 · 카드 칩 · 배지 · 알림이 모두 여기서 읽는다). 맥과 같은 글자다.
 // 다른 것은 조작 줄 하나 — 맥은 키(→ · D / ← · A), 폰은 아래 페달 둘이다(안드로이드 혼자 판 `GamesMiniGameText` 와 같은 말).
@@ -86,6 +86,16 @@ object HillDuelNoticeText {
         }
         if (gap == null || !(status == HillGame.DuelStatus.running || status == null)) return head
         return "$head · ${gap(-gap)}"
+    }
+
+    /**
+     * 유령 이름표 옆 칩 — 상대 판이 끝났을 때만(결승 · 커피 끝). 끝난 뒤 방송이 멎어도 유령은 마지막 자리에 서고 이 칩이 까닭을 말한다
+     * ('연결 확인 중'이 아니다 — 12-07 검토 F1 · 맥 24449481 `HillDuelNoticeText.ghostChip`). 달림 · 넘어짐 · 모름은 null.
+     */
+    fun ghostChip(status: HillGame.DuelStatus?): String? = when (status) {
+        HillGame.DuelStatus.finished -> statGoal
+        HillGame.DuelStatus.outOfCoffee -> statOut
+        HillGame.DuelStatus.running, HillGame.DuelStatus.respawning, null -> null
     }
 
     /** 끝난 판의 상대 줄 — 굳은 거리. */

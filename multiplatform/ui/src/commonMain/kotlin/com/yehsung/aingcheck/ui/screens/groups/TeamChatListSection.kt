@@ -133,7 +133,8 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 네모 그림(그룹) — 1:1 줄의 둥근 얼굴과 갈린다. 〔다음 판 · 아이폰 GroupBadgeIcon〕 파란 둥근 네모 44dp 안 그룹 이름 첫 글자.
-        GroupBadgeIcon(room.name, 44.dp)
+        // 〔판 13 · 그룹 사진〕 사진이 있으면 사진, 없으면 첫 글자 네모. 줄 말이 이름을 읽으므로 표지 말은 숨긴다(CONTRACT §8-3-5).
+        GroupPhotoIcon(room.photoPath, room.name, 44.dp)
         // 〔다음 판 · 대표 "단체방도 콕/메세지 창으로 위치하게"〕 1:1 대화 줄과 같은 짜임 — 윗줄 이름(+종 꺼짐) · 오른쪽 끝 마지막 글 시각,
         // 아랫줄 마지막 말(이모티콘은 '아잉이 기쁨') · 오른쪽 끝 안 읽은 수.
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

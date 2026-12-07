@@ -41,6 +41,12 @@ object ServerModeFixtures {
      */
     fun withChatGroupFormat(body: String, value: String): String = body.replace("\"features\":{", "\"features\":{\"chat_group_format\":$value,")
 
+    /**
+     * 〔판 13 · 그룹 사진〕 `features.team_photo` 칸을 더한 본문 — 사진 시험만 쓴다. [appBootstrapGroup] 글자는 고치지 않는다(그 재료를 쓰는
+     * 다른 시험 장면에 사진 칸 · 고르기가 갑자기 서지 않게 — HANDOFF-android 8절).
+     */
+    fun withTeamPhoto(body: String, on: Boolean = true): String = body.replace("\"avatar_folder\":true", "\"avatar_folder\":true,\"team_photo\":$on")
+
     /** `set_focus_mode` 가 실린 묶음(G06 — 계약 §10-2). */
     const val FOCUS_BUNDLE: Int = 6
 

@@ -178,6 +178,9 @@ data class SetRankVisibilityRequest(
 object ReportTargetKind {
     const val teamChat = "team_chat"
     const val teamName = "team_name"
+
+    /** 〔판 13 · 그룹 사진 CONTRACT §2-6〕 그룹 사진 신고(본문은 team_name 과 같다 — p_team_id · p_reason · p_detail, p_ref 없음). */
+    const val teamPhoto = "team_photo"
     const val profile = "profile"
     const val duelMatch = "duel_match"
     const val duelRoom = "duel_room"

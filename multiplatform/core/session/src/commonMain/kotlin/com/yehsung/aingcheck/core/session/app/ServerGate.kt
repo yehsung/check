@@ -34,6 +34,8 @@ data class GroupGates(
     val personWorkKeys: Boolean,
     /** 아바타 `<uid>/<무작위>.jpg` 경로(`features.avatar_folder` — ◇41, server_bundle ≥ 6). 없으면 꺼짐 = 지금 `<uid>.jpg`. */
     val avatarFolder: Boolean = false,
+    /** 〔판 13 · 그룹 사진 CONTRACT §2-5〕 `features.team_photo`. 없는 키 = 꺼짐. 바꾸기 입구 · 사진 신고 고르기만 연다(보기에는 문이 없다). */
+    val teamPhoto: Boolean = false,
 ) {
     val isGroupMode: Boolean get() = ServerMode.isGroup(mode)
 
@@ -49,6 +51,7 @@ data class GroupGates(
                 stakeFree = features?.stakeFree == true,
                 personWorkKeys = features?.personWork ?: ServerMode.isGroup(normalized),
                 avatarFolder = features?.avatarFolder == true,
+                teamPhoto = features?.teamPhoto == true,
             )
         }
 
@@ -70,6 +73,12 @@ data class ServerGateState(
     val accountID: String? = null,
     /** [bootstrap] 을 이번 실행에 서버에서 받았는가(false = 저장본 — 막기 판정 ④에는 쓰지 않는다: 지난 실행의 min_build 로 막지 않게). */
     val bootstrapIsFresh: Boolean = false,
+    /**
+     * 〔판 13 · 그룹 사진 — 아이폰 1.0.24 · 맥 0.4.4 `serverClosed` 맞춤〕 문이 열렸다고 읽었는데 서버가 사진 함수에 `not_enabled`(또는 함수 없음)로
+     * 답했다 — 이번 로그인 동안 사진 입구(칸 · 큰 표지 누르기 · 사진 신고)를 닫는다. 그룹장이 같은 실패를 거듭 보지 않게(#d_7oTkpPLM8cQ6).
+     * 새 부트스트랩으로는 풀지 않고 로그아웃 · 다른 계정만 푼다.
+     */
+    val teamPhotoServerClosed: Boolean = false,
 ) {
     /** 로그인했고 이 계정의 app_bootstrap 을 쥐고 있다 — 그 값이 client_release 를 이긴다(◇42). */
     private val boot: AppBootstrap? get() = if (accountID != null) bootstrap else null
@@ -109,6 +118,12 @@ data class ServerGateState(
 
     /** 대화방(입구 · 안 읽은 수 · 대화방 푸시 토글). */
     val chatOpen: Boolean get() = groupsOpen && gates.teamChat
+
+    /**
+     * 〔판 13 · 그룹 사진 CONTRACT §2-5〕 그룹 사진 바꾸기 입구 · 사진 신고 고르기를 열까. 그룹 화면 문이 열렸고 `features.team_photo` 가 참일 때만.
+     * 꺼져 있으면 입구가 아예 없다 — 서버에 부르지 않으니 `not_enabled` 글자도 볼 일이 없다(대표 #d_7oTkpPLM8cQ6). 보기(표지)는 이 값을 보지 않는다.
+     */
+    val teamPhotoOpen: Boolean get() = groupsOpen && gates.teamPhoto && !teamPhotoServerClosed
 
     /** 전체 순위 칸 · '전체 순위 공개' 스위치. */
     val globalRankOpen: Boolean get() = groupsOpen && gates.globalRank
@@ -170,6 +185,7 @@ class ServerGate(private val prefs: KeyValueStore) {
     /** 〔WP-19〕 '그룹' 낱말(뜻은 [ServerGateState.groupWording]). */
     val groupWording: Boolean get() = state.groupWording
     val chatOpen: Boolean get() = state.chatOpen
+    val teamPhotoOpen: Boolean get() = state.teamPhotoOpen
     val globalRankOpen: Boolean get() = state.globalRankOpen
     val stakeFreeOpen: Boolean get() = state.stakeFreeOpen
 
@@ -187,7 +203,7 @@ class ServerGate(private val prefs: KeyValueStore) {
     fun useAccount(userID: String) {
         val current = _state.value
         if (current.accountID == userID) return
-        _state.value = current.copy(accountID = userID, bootstrap = loadCached(userID), bootstrapIsFresh = false)
+        _state.value = current.copy(accountID = userID, bootstrap = loadCached(userID), bootstrapIsFresh = false, teamPhotoServerClosed = false)
     }
 
     /** 이 계정의 `app_bootstrap` 이 2xx 로 왔다 — 마지막 성공값으로 쥐고 저장한다. */
@@ -199,7 +215,12 @@ class ServerGate(private val prefs: KeyValueStore) {
 
     /** 로그아웃·만료 — 계정 값만 비운다(`client_release` 는 anon 이라 남긴다). 저장 칸은 세션이 사용자 칸과 함께 지운다. */
     fun signedOut() {
-        _state.value = _state.value.copy(accountID = null, bootstrap = null, bootstrapIsFresh = false)
+        _state.value = _state.value.copy(accountID = null, bootstrap = null, bootstrapIsFresh = false, teamPhotoServerClosed = false)
+    }
+
+    /** 〔판 13 · 그룹 사진〕 서버가 사진 함수를 닫았다(`not_enabled` · 함수 없음) — 이번 로그인 동안 입구를 닫는다([ServerGateState.teamPhotoServerClosed]). */
+    fun closeTeamPhoto() {
+        _state.value = _state.value.copy(teamPhotoServerClosed = true)
     }
 
     private fun loadCached(userID: String): AppBootstrap? {

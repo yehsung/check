@@ -14,8 +14,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +48,9 @@ import com.yehsung.aingcheck.core.stores.groups.GroupGoalRule
 import com.yehsung.aingcheck.core.stores.groups.GroupLeaveState
 import com.yehsung.aingcheck.core.stores.groups.GroupManageText
 import com.yehsung.aingcheck.core.stores.groups.GroupNameRule
+import com.yehsung.aingcheck.core.stores.groups.GroupPhotoOverlay
+import com.yehsung.aingcheck.core.stores.groups.GroupPhotoText
+import com.yehsung.aingcheck.core.stores.groups.GroupPhotoWork
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingField
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
 import com.yehsung.aingcheck.core.wire.models.GroupRole
@@ -63,6 +78,8 @@ class GroupSettingsActions(
     val openMembers: () -> Unit,
     /** 〔WP-14〕 이 그룹의 지난 확성기(그룹장 · 부그룹장의 [내리기]). null 이면 줄을 세우지 않는다(조립이 없는 시험 · 미리보기). */
     val openMegaphones: (() -> Unit)? = null,
+    /** 〔판 13 · 그룹 사진〕 사진 고르기 길(안드로이드 조립만 — 시험 · 미리보기 · Windows 는 null = '그룹 사진' 칸이 서지 않는다). */
+    val pickGroupPhoto: (() -> Unit)? = null,
 )
 
 /**
@@ -70,6 +87,7 @@ class GroupSettingsActions(
  * 이름 · 공개 · 승인제 · 그룹원 초대 허용(그룹장) · 주간 목표(그룹장 · 부그룹장) · 초대 코드 · 가입 요청 · 그룹원 관리 · 인원 · 해산(그룹장).
  * 나가기: 확인 → `team_leave` → 그룹장이면 '먼저 그룹장을 넘겨 주세요' + 넘길 사람 고르기 → 넘기고 나가기. 해산: 확인('바로 화면·리그에서 빠지고 7일 뒤 지워져요').
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions, modifier: Modifier = Modifier, scrollable: Boolean = true) {
     val colors = AingTheme.colors
@@ -78,11 +96,25 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
     val permissions = store.permissions(gate)
     var confirmingLeave by rememberSaveable { mutableStateOf(false) }
     var confirmingDisband by rememberSaveable { mutableStateOf(false) }
+    var confirmingPhotoRemove by rememberSaveable { mutableStateOf(false) }
+    // 〔판 13 · CONTRACT §8-5-2〕 [이 그룹 신고] 시트 걸음("pick" · team_name · team_photo — null 이면 닫힘).
+    var reporting by rememberSaveable { mutableStateOf<String?>(null) }
+    var reportSending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val pickPhoto = actions.pickGroupPhoto
+    val photoCardShown = pickPhoto != null && store.photoCardShown(gate)
     Column(modifier.fillMaxSize().background(colors.background).testTag(GroupManageTags.SETTINGS)) {
         GroupTopBar(GroupManageText.settingsTitle, actions.onBack)
         if (summary == null) return@Column
         val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(Modifier.fillMaxWidth().then(scroll).then(GroupBodyPadding), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
+            // 〔판 13 · 그룹 사진 #4〕 맨 위 '그룹 사진' 칸 — 사진 문이 열렸고 그룹장 · 부그룹장일 때만(소마도 같다 · '그룹 관리' 칸 밖). 문이 꺼져
+            // 있으면 칸이 없어 서버를 부르지 않는다(대표 #d_7oTkpPLM8cQ6 "그룹장이 눌러도 오류를 보지 않아야 합니다").
+            if (photoCardShown && pickPhoto != null) {
+                GroupPhotoCard(store, gate.isSuspended, store.photoButtonsEnabled(gate), onPick = { store.clearPhotoNotice(); pickPhoto() }) {
+                    confirmingPhotoRemove = true
+                }
+            }
             SectionTitle(GroupManageText.myPrefsTitle)
             GroupMyPrefsSection(store, chatOpen = gate.chatOpen, onLeave = { confirmingLeave = true })
             if (summary.nameHidden == true) {
@@ -90,7 +122,7 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
             }
             if (summary.adminManaged == true) {
                 InlineNotice(GroupManageText.adminManagedNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.ADMIN_NOTE))
-            } else if (gate.isSuspended && GroupRole.resolve(summary.role) != GroupRole.member) {
+            } else if (gate.isSuspended && GroupRole.resolve(summary.role) != GroupRole.member && !photoCardShown) {
                 // 정지된 그룹장 · 부그룹장 — 관리 몫을 숨긴 까닭(나가기 · 내 설정은 위에 그대로).
                 InlineNotice(GroupManageText.suspended, NoticeKind.Warning, Modifier.testTag(GroupManageTags.SUSPENDED_NOTE))
             }
@@ -142,6 +174,24 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                     }
                 }
             }
+            // 〔판 13 · CONTRACT §8-5-2 · §8-7〕 맨 아래 [이 그룹 신고] — 그룹원 누구나(사진 문과 상관없이 · 정지여도 — 시트가 제보 탭 안내를 그린다).
+            // 그룹장은 [그룹 이름]이 빠지므로 사진도 고를 수 없으면 줄이 없다.
+            val reportTargets = store.reportTargets(gate)
+            val firstStep = groupReportFirstStep(reportTargets)
+            if (store.reportAvailable && firstStep != null) {
+                InsetGroup {
+                    GroupNavRow(GroupManageText.reportGroupRow, null, GroupManageTags.ROW_REPORT, isLast = true, icon = AppIcon.Flag) {
+                        store.clearNotice()
+                        reporting = firstStep
+                    }
+                }
+            }
+            // 칸이 사라져(역할이 바뀜) 칸 안 한 줄이 함께 사라질 때 — "그룹장·부그룹장만 바꿀 수 있어요"가 보이게 여기 한 번 그린다.
+            if (!photoCardShown) {
+                store.photoNotice?.let {
+                    InlineNotice(it, if (store.photoNoticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.testTag(GroupPhotoTags.NOTICE))
+                }
+            }
             store.notice?.let { InlineNotice(it, if (store.noticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.testTag(GroupManageTags.NOTICE)) }
         }
     }
@@ -159,6 +209,46 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
         )
     }
     (store.leaveState as? GroupLeaveState.NeedsTransfer)?.let { needs -> SuccessorPicker(store, needs) }
+    if (confirmingPhotoRemove) {
+        ConfirmDialog(
+            title = GroupPhotoText.removeConfirmTitle,
+            body = GroupPhotoText.removeConfirmBody,
+            confirm = GroupPhotoText.removeConfirm,
+            onConfirm = {
+                confirmingPhotoRemove = false
+                store.removePhoto()
+            },
+            onDismiss = { confirmingPhotoRemove = false },
+        )
+    }
+    reporting?.let { step ->
+        ModalPresenceMark()
+        ModalBottomSheet(
+            onDismissRequest = { if (!reportSending) reporting = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = AingTheme.colors.surface,
+        ) {
+            GroupReportFlowSheet(
+                step = step,
+                teamID = store.teamID,
+                quoteName = GroupManageText.displayName(store.name),
+                photoPath = summary?.photoPath,
+                isSending = reportSending,
+                notice = store.notice?.takeIf { store.noticeIsError },
+                suspended = gate.isSuspended,
+                onStep = { reporting = it },
+                onSubmit = { kind, reason, detail ->
+                    reportSending = true
+                    scope.launch {
+                        val sent = store.report(kind, reason, detail)
+                        reportSending = false
+                        if (sent) reporting = null
+                    }
+                },
+                onClose = { reporting = null },
+            )
+        }
+    }
     if (confirmingDisband) {
         ConfirmDialog(
             title = GroupManageText.disbandConfirmTitle(store.name),
@@ -170,6 +260,60 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
             },
             onDismiss = { confirmingDisband = false },
         )
+    }
+}
+
+/**
+ * 〔판 13 · 그룹 사진 CONTRACT §4 · 인계 4-2〕 '그룹 사진' 칸 — 72 표지(홀로 읽히는 유일한 자리 · "<이름> 그룹 사진") · [사진 바꾸기] · [지우기](사진이
+ * 있을 때) · 진행 글 · 안내 줄(정지 → 잠금 → 가림) · 결과 한 줄. 큰 글자 · 360dp 에서 단추가 줄을 넘길 수 있게 FlowRow.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupPhotoCard(store: GroupSettingsStore, suspended: Boolean, enabled: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
+    val colors = AingTheme.colors
+    val summary = store.summary
+    val shown = store.displayPhotoPath
+    AingCard(Modifier.testTag(GroupPhotoTags.CARD)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                GroupPhotoIcon(shown, GroupManageText.displayName(store.name), 72.dp, spoken = true)
+                if (store.photoBusy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    GroupPhotoText.sectionTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.label,
+                    modifier = Modifier.semantics { heading() },
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AingButton(
+                        GroupPhotoText.change, AingButtonKind.Tinted, onClick = onPick, small = true, enabled = enabled,
+                        busy = store.photoWork == GroupPhotoWork.Uploading, modifier = Modifier.testTag(GroupPhotoTags.CHANGE),
+                    )
+                    if (shown != null) {
+                        AingButton(
+                            GroupPhotoText.remove, AingButtonKind.Gray, onClick = onRemove, small = true, enabled = enabled,
+                            busy = store.photoWork == GroupPhotoWork.Removing, modifier = Modifier.testTag(GroupPhotoTags.REMOVE),
+                        )
+                    }
+                }
+            }
+        }
+        store.photoWork?.let {
+            Text(GroupPhotoText.progress(it), style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.testTag(GroupPhotoTags.PROGRESS))
+        }
+        // 안내 줄(관리자에게만 — 이 칸이 관리자에게만 선다): 정지 → 잠금 → 가림. 가림은 경로를 보지 않는다(가린 그룹은 늘 경로 없음 — §8-3-12).
+        // 막 올려 덮개가 '바꿈'인 동안은 가림 줄을 세우지 않는다(서버가 set 때 가림을 비웠는데 다시 읽기 전 summary 에 옛 참이 남는다).
+        val guide = when {
+            suspended -> GroupManageText.suspended to NoticeKind.Warning
+            summary?.photoLocked == true -> GroupPhotoText.locked to NoticeKind.Info
+            summary?.photoHidden == true && store.photoOverlay !is GroupPhotoOverlay.Set -> GroupPhotoText.hidden to NoticeKind.Info
+            else -> null
+        }
+        guide?.let { (text, kind) -> InlineNotice(text, kind, Modifier.testTag(GroupPhotoTags.GUIDE)) }
+        store.photoNotice?.let {
+            InlineNotice(it, if (store.photoNoticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.testTag(GroupPhotoTags.NOTICE))
+        }
     }
 }
 

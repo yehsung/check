@@ -99,6 +99,9 @@ class AingColors private constructor(val isDark: Boolean) {
     /** 보드 글자 후광(맥 todoBoardTextHalo 의 검정 — 세기 · 겹수는 쓰는 쪽이 정한다). */
     val boardTextHalo = AingRgb.hex(0x000000).toColor()
 
+    /** 〔판 13 · 그룹 사진〕 사진 표지 1px 안쪽 선(검정 10% — 라이트·다크 같은 값, 아이폰·맥 같은 선). */
+    val groupPhotoStroke = AingRgb.hex(0x000000).toColor().copy(alpha = 0.10f)
+
     /** 이니셜 원: (글자 색, 원 바탕 색). */
     fun avatar(seed: String): Pair<Color, Color> {
         val ink = AingPalette.avatarInks[AingPalette.avatarIndex(seed)].pick(isDark)

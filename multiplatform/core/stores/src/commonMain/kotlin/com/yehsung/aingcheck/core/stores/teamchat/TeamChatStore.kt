@@ -258,6 +258,9 @@ class TeamChatStore(
 
     fun groupName(teamID: String): String = group(teamID)?.name?.takeIf { it.isNotEmpty() } ?: TeamChatText.unnamedGroup
 
+    /** 〔판 13 · 그룹 사진〕 대화방 머리 표지(team_mine `photo_path` — 없으면 null). */
+    fun groupPhotoPath(teamID: String): String? = group(teamID)?.photoPath
+
     /** 이 방 알림 끔(`chat_muted`) — 방금 바꾼 값은 다음 `team_mine` 까지 덮어 둔다. */
     fun isRoomMuted(teamID: String): Boolean {
         if (muteBase === groupsStore.groups) muteOverrides[teamID]?.let { return it }
@@ -301,6 +304,7 @@ class TeamChatStore(
                     preview = TeamChatText.preview(last?.fromDisplayName, last?.preview, mine = last?.mine == true),
                     timeText = last?.createdAt?.let(SwiftISO8601::parse)?.let { MessagesListRules.timeText(it, now) },
                     memberCount = g.memberCount,
+                    photoPath = g.photoPath,
                 )
             }
         }

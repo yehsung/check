@@ -24,6 +24,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.AingStickerArtNames
+import com.yehsung.aingcheck.core.wire.messages.GroupPhotoPath
 import com.yehsung.aingcheck.ui.components.CharacterArt
 import com.yehsung.aingcheck.ui.components.CharacterExpression
 import kotlinx.coroutines.CompletableDeferred
@@ -132,7 +133,15 @@ fun interface AvatarPhotoLoader {
  * 화면 그림 한 벌: 착용 캐릭터 초상 · 이모티콘 · 원격 사진. 앱에 하나(조립이 [LocalScreenArt] 로 내려 준다).
  * 시험은 [bundledOnly] 로 사진 없는 판을 쓴다.
  */
-class ScreenArt(photoLoader: AvatarPhotoLoader?, timeSource: TimeSource = TimeSource.Monotonic) {
+class ScreenArt(
+    photoLoader: AvatarPhotoLoader?,
+    timeSource: TimeSource = TimeSource.Monotonic,
+    /**
+     * 〔판 13 · 그룹 사진〕 그룹 사진 공개 주소 앞머리(프로젝트 주소). null = 그룹 사진을 받지 않는다 — Windows · 사진 없는 시험 판. 조립이 넘긴다.
+     * 공유 화면은 이 값으로 표지를 그릴지 가른다([com.yehsung.aingcheck.ui.screens.groups.groupPhotosShown]).
+     */
+    val groupPhotoBase: String? = null,
+) {
     /** 리소스 그림(초상 · 이모티콘 — 경로가 열쇠). */
     val bundled: ArtCache<ImageBitmap> = ArtCache(capacity = 48) { path -> CharacterArt.decode(path) }
 
@@ -144,7 +153,20 @@ class ScreenArt(photoLoader: AvatarPhotoLoader?, timeSource: TimeSource = TimeSo
 
     val hasPhotoLoader: Boolean = photoLoader != null
 
+    /**
+     * 〔판 13 · 그룹 사진〕 그룹 사진(주소가 열쇠). 384px 정사각 ≈ 576KB/장이라 [photos](256px 가정)와 따로 둔다 — [GROUP_PHOTO_CAPACITY] 칸이 꽉 차도
+     * ≈ 27MB. 못 받은 사진은 60초 뒤 다시 묻는다(서버가 칸을 먼저 쓰고 파일이 늦게 생겨도 앱을 다시 켤 필요가 없게).
+     */
+    val groupPhotos: ArtCache<ImageBitmap> =
+        ArtCache(capacity = GROUP_PHOTO_CAPACITY, retryFailedAfter = PHOTO_RETRY_AFTER, timeSource = timeSource) { url -> photoLoader?.load(url) }
+
+    /** 그룹 사진 공개 주소(꼴이 틀리거나 앞머리가 없으면 null — 지어내지 않는다). */
+    fun groupPhotoURL(path: String?): String? = GroupPhotoPath.publicURL(groupPhotoBase, path)
+
     companion object {
+        /** 그룹 사진 상한(내 그룹 · 공개 찾기 한 쪽 · 리그 한 주 줄). */
+        const val GROUP_PHOTO_CAPACITY = 48
+
         /** 원격 사진 상한(그룹 정원 80명 + 1:1 · 순위 얼굴 여유). */
         const val PHOTO_CAPACITY = 128
 

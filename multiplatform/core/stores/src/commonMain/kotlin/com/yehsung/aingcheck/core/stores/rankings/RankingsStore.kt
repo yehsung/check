@@ -23,6 +23,7 @@ import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportTarget
 import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
@@ -551,14 +552,26 @@ class RankingsStore(
      * 리그 줄에 신고 깃발을 다는가(group · 서버에 함수가 있음 · 내 그룹 줄 아님 · 이름이 보임 — 운영자가 이미 가린 이름은 신고할 글이 없다).
      * 〔검토〕 가렸는지는 서버 깃발 `name_hidden`([TeamLeaderboardEntry.showsHiddenName] — 깃발이 없을 때만 빈 이름)으로 가른다.
      */
-    fun canReport(entry: TeamLeaderboardEntry): Boolean = groupsOpen && reportAvailable && !isMine(entry) && !entry.showsHiddenName
+    fun canReport(entry: TeamLeaderboardEntry, photoTargets: Boolean = false): Boolean =
+        groupsOpen && reportAvailable && !isMine(entry) && reportTargets(entry, photoTargets).isNotEmpty()
+
+    /**
+     * 〔판 13 · 그룹 사진 CONTRACT §8-3-4 · §8-5-3 · §8-7〕 리그 줄 깃발이 고를 것. 이름 가린 줄은 [그룹 이름]을 빼고 사진이 보이면 [그룹 사진]만.
+     * [photoTargets] 는 화면 매개변수(안드로이드만 켠다 — Windows 는 꺼진 채 지금과 같다). 내 그룹 줄은 [canReport] 가 이미 빼므로 photoMine 은 거짓.
+     */
+    fun reportTargets(entry: TeamLeaderboardEntry, photoTargets: Boolean = false): List<GroupReportTarget> = GroupReportRules.targets(
+        nameReportable = !entry.showsHiddenName,
+        photoPath = entry.photoPath,
+        photoGateOpen = photoTargets && context.serverGate.teamPhotoOpen,
+        photoMine = false,
+    )
 
     /**
      * '그룹 이름 신고' — `report_target('team_name', p_reason, p_team_id[, p_detail])`(기본값 있는 칸은 값이 있을 때만). 보냈으면(ok) true — 시트는 그때만 닫는다.
      * 〔다듬기 3〕 이유는 서버 넷 · '기타'면 직접 적기(200자 — 넘치면 보내지 않음, [GroupReportRules]) · 결과 문구는 [GroupReportText] 표 ·
      * 정지된 계정은 보내지 않는다(시트는 제보 탭 안내). 왕복은 스토어 범위에서 돈다(시트가 닫혀도 결과 한 줄은 선다).
      */
-    suspend fun reportGroupName(teamID: String, reason: ContentReportReason, detail: String = ""): Boolean {
+    suspend fun reportGroupName(teamID: String, reason: ContentReportReason, detail: String = "", kind: String = ReportTargetKind.teamName): Boolean {
         if (!groupsOpen || !reportAvailable) return false
         if (context.serverGate.isSuspended) {
             leagueNotice = BlockReportText.reportSuspended
@@ -575,7 +588,7 @@ class RankingsStore(
         val job = scope.async {
             val message = try {
                 val response = context.withSessionRetry { s ->
-                    context.service.reportTarget(s.accessToken, kind = ReportTargetKind.teamName, teamID = teamID, reason = reason.rawValue, detail = payload)
+                    context.service.reportTarget(s.accessToken, kind = kind, teamID = teamID, reason = reason.rawValue, detail = payload)
                 }
                 if (generation != context.generation) return@async false
                 if (response == null) {

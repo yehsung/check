@@ -182,6 +182,8 @@ data class TeamLeaderboardEntry(
     val avgSeconds: Long? = null,
     /** 〔판 10 · WP-10 검토〕 봉투 `name_hidden`(운영자가 이름을 가림). null = 칸 없음(옛 길 · 옛 봉투) — 그때만 빈 이름으로 가른다. */
     val nameHidden: Boolean? = null,
+    /** 〔판 13 · 그룹 사진〕 봉투 `photo_path`(없거나 가렸으면 null). 옛 길(`team_weekly_leaderboard`)은 늘 null. */
+    val photoPath: String? = null,
 ) {
     /** 1인당 평균(초). 봉투 줄은 서버 값, 옛 길은 총합 ÷ 인원(인원 0 이면 0). 정렬·게이지·% 의 단일 기준. */
     val averageSeconds: Long get() = avgSeconds ?: if (memberCount > 0) totalSeconds / memberCount else 0
@@ -300,6 +302,7 @@ fun LeaguePage.toLeaderboardPage(requestedWeekOffset: Long): TeamLeaderboardPage
                 visibleMembers = row.visibleMembers,
                 avgSeconds = row.avgSeconds,
                 nameHidden = row.nameHidden,
+                photoPath = row.photoPath,
             )
         },
         requestedWeekOffset = requestedWeekOffset,

@@ -60,5 +60,7 @@ fun RankingsRouteScreen(
         person = person,
         // 〔판 13 · B04〕 아이폰 RankingsTab `.refreshable` — 지금 고른 판을 신선도와 무관하게 다시 읽는다.
         onPullRefresh = { store.refresh() },
+        // 〔판 13 · 그룹 사진〕 리그 줄 둥근 네모 · 그룹 칩 · 사람 머리 표지와 사진 신고(Windows 는 넘기지 않아 지금 그대로).
+        groupPhotos = true,
     )
 }

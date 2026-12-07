@@ -116,6 +116,7 @@ import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.core.stores.messages.PresenceStatus
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
 import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
 import com.yehsung.aingcheck.ui.screens.groups.GroupRoleBadge
 import com.yehsung.aingcheck.ui.screens.groups.GroupSuspendedTag
@@ -654,6 +655,8 @@ fun PersonProfileContent(
                                 if (g.isContext) colors.accent else colors.label2,
                                 background = if (g.isContext) colors.accentTint else colors.surface2,
                                 modifier = Modifier.testTag(PersonProfileTags.group(g.teamID)),
+                                // 〔판 13 · 그룹 사진 #13〕 칩 글자 앞 18dp 표지(칩 글자가 그룹 이름 — 표지 말은 숨김).
+                                leading = { GroupPhotoIcon(g.photoPath, g.name, 18.dp) },
                             )
                         }
                     }

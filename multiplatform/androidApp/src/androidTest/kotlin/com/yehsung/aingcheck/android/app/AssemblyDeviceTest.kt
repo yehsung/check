@@ -82,7 +82,13 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /** 조립 앱 한 벌(스텁 서버 · 폰 앱 모델 · 화면 의존). 깃발은 [duelsEnabled] 하나로만 바꾼다. */
-class AssembledStubApp(filesDir: File, duelsEnabled: Boolean, extra: ((StubCall) -> Pair<Int, String>?)? = null) {
+class AssembledStubApp(
+    filesDir: File,
+    duelsEnabled: Boolean,
+    extra: ((StubCall) -> Pair<Int, String>?)? = null,
+    /** 〔판 13 · 그룹 사진〕 그림 받기 · 그룹 사진 앞머리를 시험이 줄 때(기본 = 지금 그대로 · 받기 없음). */
+    screenArt: ScreenArt = ScreenArt(null),
+) {
     val clock = SessionClock.fixed(SessionClock.demoInstant)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val server = DeviceStubServer(clock.now(), extra)
@@ -130,7 +136,7 @@ class AssembledStubApp(filesDir: File, duelsEnabled: Boolean, extra: ((StubCall)
         lifecycle = AppLifecycle(),
         currentBuild = 1,
         accountCleanup = DefaultAndroidAccountCleanup(InstrumentationRegistry.getInstrumentation().targetContext),
-        screenArt = ScreenArt(null),
+        screenArt = screenArt,
     )
     val requests = Channel<RouteRequest>(Channel.BUFFERED)
 

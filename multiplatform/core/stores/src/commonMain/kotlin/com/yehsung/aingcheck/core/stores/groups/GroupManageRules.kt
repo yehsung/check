@@ -63,6 +63,12 @@ data class GroupPermissions(
     /** 톱니 아래 '그룹 관리' 몫(그룹장 · 부그룹장, 운영자 관리 그룹 아님). */
     val showsManageSection: Boolean get() = isStaff
 
+    /**
+     * 〔판 13 · 그룹 사진 CONTRACT §4 · §8-4 · 소마 #d_juIw4xHqPWH9〕 그룹 사진 칸이 서나 — **역할만 본다**. 소마(운영자 관리 켜짐 · 꺼짐 모두)도
+     * 그룹장 · 부그룹장이면 참이고, 정지여도 칸은 선다(단추만 끈다). [isStaff] 를 쓰지 않는다(그것은 소마 · 정지에 거짓이다).
+     */
+    val canEditGroupPhoto: Boolean get() = role == GroupRole.owner || role == GroupRole.deputy
+
     fun canKick(targetRole: String?, isSelf: Boolean): Boolean {
         if (isSelf || !isStaff) return false
         val target = GroupRole.resolve(targetRole)

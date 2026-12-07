@@ -61,7 +61,14 @@ data class GroupList(
  * **team_id 와 request_id 둘 다 필수**(없으면 그 줄만 버린다).
  */
 @Serializable(with = GroupOutgoingRequest.Serializer::class)
-data class GroupOutgoingRequest(val requestId: String, val teamId: String, val name: String? = null, val createdAt: String? = null) {
+data class GroupOutgoingRequest(
+    val requestId: String,
+    val teamId: String,
+    val name: String? = null,
+    val createdAt: String? = null,
+    /** 〔판 13 · 그룹 사진 CONTRACT §2-4〕 없거나 가렸으면 null. */
+    val photoPath: String? = null,
+) {
     val id: String get() = requestId
 
     object Serializer : SwiftDecodableSerializer<GroupOutgoingRequest>("GroupOutgoingRequest") {
@@ -72,6 +79,7 @@ data class GroupOutgoingRequest(val requestId: String, val teamId: String, val n
                 teamId = c.string("team_id"),
                 name = c.lossyString("name"),
                 createdAt = c.lossyString("created_at"),
+                photoPath = c.lossyString("photo_path"),
             )
         }
     }
@@ -107,6 +115,16 @@ data class GroupSummary(
      * 바깥(목록 · 리그)에서는 이름이 null 이다. 아이폰 1.0.24 CheckCore GroupSummary.nameHidden 과 같은 칸. 없는 서버면 null.
      */
     val nameHidden: Boolean? = null,
+    /**
+     * 〔판 13 · 그룹 사진 CONTRACT §2-4〕 공개 버킷 `team-photos` 안 경로(`<uuid v4>.jpg`). 없거나 운영자가 가렸으면 null. 그리기는 이 칸만 본다.
+     */
+    val photoPath: String? = null,
+    /** 운영자가 사진을 가렸나(`photo_hidden_at is not null` — 경로와 상관없다, CONTRACT §8-3-12). 관리자 안내 줄에만 쓴다. */
+    val photoHidden: Boolean? = null,
+    /** 운영자가 사진 바꾸기를 잠갔나. 단추 끄기 · 잠김 안내 줄에 쓴다. */
+    val photoLocked: Boolean? = null,
+    /** 지금 사진을 내가 올렸나(`photo_by = 나`, CONTRACT §8-1 10). 신고 고르기에서 [그룹 사진]을 뺄 때만 쓴다. */
+    val photoMine: Boolean? = null,
 ) {
     val id: String get() = teamId
 
@@ -134,6 +152,10 @@ data class GroupSummary(
                 inviteByMembers = c.lossyBool("invite_by_members"),
                 isSoma = c.lossyBool("is_soma"),
                 nameHidden = c.lossyBool("name_hidden"),
+                photoPath = c.lossyString("photo_path"),
+                photoHidden = c.lossyBool("photo_hidden"),
+                photoLocked = c.lossyBool("photo_locked"),
+                photoMine = c.lossyBool("photo_mine"),
             )
         }
     }
@@ -234,6 +256,8 @@ data class GroupPreview(
      * 운영자 관리여도 `status:"ok"` + `is_member:true` 로 온다 → 앱은 '이미 든 그룹이에요 [열기]'를 [id] 로 연다.
      */
     val isMember: Boolean? = null,
+    /** 〔판 13 · 그룹 사진 CONTRACT §2-4〕 공개 버킷 `team-photos` 안 경로(`<uuid v4>.jpg`). 없거나 가렸으면 null — 옛 서버도 null. */
+    val photoPath: String? = null,
 ) {
     object Serializer : SwiftDecodableSerializer<GroupPreview>("GroupPreview") {
         override fun deserialize(decoder: Decoder): GroupPreview {
@@ -247,6 +271,7 @@ data class GroupPreview(
                 nameHidden = c.lossyBool("name_hidden"),
                 id = c.lossyString("id"),
                 isMember = c.lossyBool("is_member"),
+                photoPath = c.lossyString("photo_path"),
             )
         }
     }
@@ -285,6 +310,8 @@ data class PublicGroupItem(
     val isMember: Boolean? = null,
     /** 내가 낸 대기 중 가입 요청이 있다('승인 기다리는 중'). */
     val requested: Boolean? = null,
+    /** 〔판 13 · 그룹 사진 CONTRACT §2-4〕 없거나 가렸으면 null. */
+    val photoPath: String? = null,
 ) {
     val id: String get() = teamId
 
@@ -301,6 +328,7 @@ data class PublicGroupItem(
                 nameHidden = c.lossyBool("name_hidden"),
                 isMember = c.lossyBool("is_member"),
                 requested = c.lossyBool("requested"),
+                photoPath = c.lossyString("photo_path"),
             )
         }
     }
@@ -403,6 +431,50 @@ data class GroupUpdateResponse(val status: String? = null, val team: GroupSummar
 }
 
 /**
+ * 〔판 13 · 그룹 사진 CONTRACT §2-2〕 `team_photo_begin(p_team_id)` → `{status:'ok', path, expires_at}` · 거절이면 `{status, reason?, retry_after_seconds?}`.
+ * status: ok · unauthorized · not_enabled · forbidden(reason role · photo_locked) · suspended · rate_limited.
+ */
+@Serializable(with = GroupPhotoBeginResponse.Serializer::class)
+data class GroupPhotoBeginResponse(
+    val status: String? = null,
+    val path: String? = null,
+    val expiresAt: String? = null,
+    val reason: String? = null,
+    val retryAfterSeconds: Long? = null,
+) {
+    object Serializer : SwiftDecodableSerializer<GroupPhotoBeginResponse>("GroupPhotoBeginResponse") {
+        override fun deserialize(decoder: Decoder): GroupPhotoBeginResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupPhotoBeginResponse(
+                status = c.lossyString("status"),
+                path = c.lossyString("path"),
+                expiresAt = c.lossyString("expires_at"),
+                reason = c.lossyString("reason"),
+                retryAfterSeconds = c.lossyLong("retry_after_seconds"),
+            )
+        }
+    }
+}
+
+/**
+ * 〔판 13 · 그룹 사진 CONTRACT §2-2〕 `team_set_photo(p_team_id, p_path)` · `team_remove_photo(p_team_id)` → `{status, team: <team_mine 한 줄>}` · 거절이면
+ * `{status, reason?}`. set 의 `invalid_photo.reason` 은 bad_path · missing · used · expired · bad_file.
+ */
+@Serializable(with = GroupPhotoResponse.Serializer::class)
+data class GroupPhotoResponse(val status: String? = null, val team: GroupSummary? = null, val reason: String? = null) {
+    object Serializer : SwiftDecodableSerializer<GroupPhotoResponse>("GroupPhotoResponse") {
+        override fun deserialize(decoder: Decoder): GroupPhotoResponse {
+            val c = SwiftDecoding.keyed(decoder)
+            return GroupPhotoResponse(
+                status = c.lossyString("status"),
+                team = c.lossy("team", GroupSummary.serializer()),
+                reason = c.lossyString("reason"),
+            )
+        }
+    }
+}
+
+/**
  * `team_rotate_code`. status: ok · forbidden · suspended. 답 = `{status, invite_code, invite}`(§13-7 11-26 — §2 표의 `{status, invite_code}` 는 옛 글).
  * 〔판 10 · WP-22〕 [invite] 는 `team_mine.invite` 와 같은 모양(code · link · expires_at · max_uses · uses) — 바꾼 뒤 team_mine 을 다시 읽지 않아도 된다.
  * 옛 서버(칸 없음)면 null.
@@ -450,6 +522,10 @@ data class GroupPatch(
 /** `{p_team_id}` — team_join_public · team_request_cancel · team_requests · team_leave · team_disband. */
 @Serializable
 data class TeamIDRequest(@SerialName("p_team_id") val pTeamId: String)
+
+/** 〔판 13 · 그룹 사진〕 `{p_team_id, p_path}` — team_set_photo(경로는 team_photo_begin 이 준 값 그대로). */
+@Serializable
+data class TeamSetPhotoRequest(@SerialName("p_team_id") val pTeamId: String, @SerialName("p_path") val pPath: String)
 
 /** `{p_code}` — team_preview · team_join. */
 @Serializable

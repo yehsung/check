@@ -9,6 +9,7 @@ package com.yehsung.aingcheck.ui.screens.groups
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -185,7 +186,11 @@ fun GroupJoinContent(
                 when {
                     isChecking -> LoadingRow(GroupListText.checking)
                     preview != null -> AingCard(Modifier.testTag(GroupTags.JOIN_PREVIEW)) {
-                        Text(GroupListText.previewLine(preview), style = MaterialTheme.typography.titleMedium, color = colors.label)
+                        // 〔판 13 · 그룹 사진 #9〕 56 표지 + "그룹 <이름> · N명…" — 옆 글자가 이름을 읽으므로 표지 말은 숨긴다(§8-5-4).
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GroupPhotoIcon(preview.photoPath, GroupListText.name(preview.name, preview.nameHidden), 56.dp)
+                            Text(GroupListText.previewLine(preview), style = MaterialTheme.typography.titleMedium, color = colors.label, modifier = Modifier.weight(1f))
+                        }
                         // 이미 든 그룹이면 들어오는 방식(승인제) 줄은 뜻이 없다.
                         if (result?.alreadyMember != true) {
                             GroupListText.previewPolicy(preview)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2) }

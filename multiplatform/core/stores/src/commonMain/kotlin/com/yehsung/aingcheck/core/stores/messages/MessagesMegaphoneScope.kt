@@ -19,7 +19,10 @@ val MessagesStore.megaphoneScope: MegaphoneScope
         if (!gate.isGroupMode) return MegaphoneScope(groupMode = false, suspended = suspended)
         val profile = context.sessionStore.profile
         val groups = profile?.groups.orEmpty().map { group ->
-            MegaphoneGroupChoice(group.teamId, group.name?.ifEmpty { null } ?: GroupsText.unnamedGroup, group.role, adminManaged = group.adminManaged == true)
+            MegaphoneGroupChoice(
+                group.teamId, group.name?.ifEmpty { null } ?: GroupsText.unnamedGroup, group.role,
+                adminManaged = group.adminManaged == true, photoPath = group.photoPath,
+            )
         }
         return MegaphoneScope(
             groupMode = true,

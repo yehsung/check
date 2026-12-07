@@ -166,15 +166,29 @@ fun LoadingRow(text: String, modifier: Modifier = Modifier) {
 
 /** 작은 칩(11 semibold · 높이 20). [tint] 글자색 · [background] 바탕(null 이면 [tint] 의 옅은 칠). */
 @Composable
-fun AingChipLabel(text: String, tint: Color, background: Color? = null, modifier: Modifier = Modifier) {
+fun AingChipLabel(
+    text: String,
+    tint: Color,
+    background: Color? = null,
+    modifier: Modifier = Modifier,
+    /** 〔판 13 · 그룹 사진 #13〕 글자 앞 그림(프로필 '같이 있는 그룹' 칩의 표지). null 이면 지금 그대로. */
+    leading: (@Composable () -> Unit)? = null,
+) {
     Box(
         modifier
             .background(background ?: tint.copy(alpha = 0.14f), CircleShape)
             .heightIn(min = 20.dp)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(start = if (leading != null) 3.dp else 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Clip)
+        if (leading == null) {
+            Text(text, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Clip)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                leading()
+                Text(text, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Clip)
+            }
+        }
     }
 }
 

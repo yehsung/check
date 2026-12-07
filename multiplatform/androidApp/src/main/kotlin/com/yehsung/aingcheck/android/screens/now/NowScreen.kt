@@ -22,6 +22,7 @@
 package com.yehsung.aingcheck.android.screens.now
 
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -630,6 +632,8 @@ internal fun WorkingSection(
     val groupWording = store.groupsOpen
     val ourLabel = if (store.isGroupMode) store.membership?.teamName ?: NowText.ourLabel(groupWording) else NowText.ourTeam
     val otherLabel = if (store.isGroupMode) NowText.otherGroups else NowText.otherTeams
+    // 〔판 13 · 그룹 사진 #17〕 첫 묶음 머리가 고른 그룹 이름일 때만 표지('이 그룹' · '내 다른 그룹' · legacy '우리 팀'에는 없음).
+    val showsOurIcon = store.isGroupMode && store.membership?.teamName != null
     NowSectionHeader(
         title = NowText.workingTitle(null),
         trailing = if (state == NowLoadState.loaded) NowText.peopleCount(people.size) else null,
@@ -647,13 +651,17 @@ internal fun WorkingSection(
                 }
             }
         } else if (teammates.isNotEmpty() && others.isNotEmpty()) {
-            WorkingGroup(ourLabel, teammates, focused, now, store, onTalk, onShowRoster = showRoster, rowProfile = rowProfile)
+            WorkingGroup(
+                ourLabel, teammates, focused, now, store, onTalk, onShowRoster = showRoster,
+                groupPhotoPath = store.boardGroupPhotoPath, showsGroupIcon = showsOurIcon, rowProfile = rowProfile,
+            )
             WorkingGroup(otherLabel, others, focused, now, store, onTalk, rowProfile = rowProfile)
         } else {
             // 다른 팀 묶음에는 [전체 보기]를 붙이지 않는다 — 우리 팀 명단으로 가는 입구다.
             WorkingGroup(
                 if (teammates.isEmpty()) otherLabel else ourLabel, people, focused, now, store, onTalk,
                 onShowRoster = if (teammates.isEmpty()) null else showRoster,
+                groupPhotoPath = store.boardGroupPhotoPath, showsGroupIcon = showsOurIcon && teammates.isNotEmpty(),
                 rowProfile = rowProfile,
             )
         }
@@ -722,6 +730,9 @@ private fun WorkingGroup(
     store: NowStore,
     onTalk: (String) -> Unit,
     onShowRoster: (() -> Unit)? = null,
+    /** 〔판 13 · 그룹 사진 #17〕 머리 글자 앞 18dp 표지(머리 글자가 그룹 이름 — 표지 말은 숨김). */
+    groupPhotoPath: String? = null,
+    showsGroupIcon: Boolean = false,
     rowProfile: (NowWorkingPerson) -> (() -> Unit)? = { null },
 ) {
     val colors = AingTheme.colors
@@ -734,14 +745,19 @@ private fun WorkingGroup(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (showsGroupIcon) GroupPhotoIcon(groupPhotoPath, label, 18.dp)
                     Text(label, style = headerStyle, color = colors.label2, modifier = Modifier.semantics { heading() })
                     Text(NowText.peopleCount(people.size), style = headerStyle, color = colors.label2)
                 }
                 NowTeamRosterLink(NowText.teamRosterSeeAll, onShowRoster, store.groupsOpen)
             }
         } else {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showsGroupIcon) {
+                    GroupPhotoIcon(groupPhotoPath, label, 18.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(label, style = headerStyle, color = colors.label2, modifier = Modifier.weight(1f).semantics { heading() })
                 Text(NowText.peopleCount(people.size), style = headerStyle, color = colors.label2)
             }

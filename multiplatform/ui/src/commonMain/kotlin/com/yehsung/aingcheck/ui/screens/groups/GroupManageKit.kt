@@ -90,6 +90,9 @@ object GroupManageTags {
     const val ROW_MANAGE_MEMBERS = "group-row-manage-members"
     /** 〔WP-14〕 설정 '확성기 내리기'. */
     const val ROW_MEGAPHONES = "group-row-megaphones"
+
+    /** 〔판 13 · 그룹 사진 CONTRACT §8-5-2〕 그룹 설정 맨 아래 [이 그룹 신고](그룹원 누구나). */
+    const val ROW_REPORT = "group-row-report"
     const val DISBAND = "group-disband"
 
     // 대화상자

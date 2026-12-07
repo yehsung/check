@@ -37,6 +37,8 @@ import com.yehsung.aingcheck.core.rules.text.MegaphoneFeedText
 import com.yehsung.aingcheck.core.rules.text.MegaphoneText
 import com.yehsung.aingcheck.core.stores.messages.MegaphoneGroupChoice
 import com.yehsung.aingcheck.core.stores.messages.MegaphoneStore
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
+import com.yehsung.aingcheck.ui.screens.groups.groupPhotosShown
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
 /** 〔판 10 · WP-14〕 확성기 그룹 조각의 표식(계측 · 스냅숏 시험이 찾는다). */
@@ -72,10 +74,12 @@ internal fun MegaphoneGroupPicker(mega: MegaphoneStore, modifier: Modifier = Mod
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val photos = groupPhotosShown()
                 for (group in scope.groups) {
                     MegaphoneChip(
                         group.name, selected = group.teamID == mega.selectedTeamID, enabled = !locked,
                         tag = MegaphoneGroupTags.choice(group.teamID),
+                        photoPath = group.photoPath.takeIf { photos }, photoShown = photos,
                     ) { mega.selectTeam(group.teamID) }
                 }
             }
@@ -85,7 +89,8 @@ internal fun MegaphoneGroupPicker(mega: MegaphoneStore, modifier: Modifier = Mod
             }
         } else {
             val only: MegaphoneGroupChoice = scope.groups.first()
-            MegaphoneChip(only.name, selected = true, enabled = false, tag = MegaphoneGroupTags.FIXED, onClick = null)
+            val photos = groupPhotosShown()
+            MegaphoneChip(only.name, selected = true, enabled = false, tag = MegaphoneGroupTags.FIXED, photoPath = only.photoPath.takeIf { photos }, photoShown = photos, onClick = null)
         }
     }
 }
@@ -99,8 +104,12 @@ internal fun MegaphoneFeedChips(groups: List<MegaphoneGroupChoice>, selected: St
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MegaphoneChip(MegaphoneFeedText.allGroupsChip, selected = selected == null, enabled = true, tag = MegaphoneGroupTags.FEED_ALL) { onSelect(null) }
+        val photos = groupPhotosShown()
         for (group in groups) {
-            MegaphoneChip(group.name, selected = selected == group.teamID, enabled = true, tag = MegaphoneGroupTags.feedChip(group.teamID)) {
+            MegaphoneChip(
+                group.name, selected = selected == group.teamID, enabled = true, tag = MegaphoneGroupTags.feedChip(group.teamID),
+                photoPath = group.photoPath.takeIf { photos }, photoShown = photos,
+            ) {
                 onSelect(group.teamID)
             }
         }
@@ -109,7 +118,16 @@ internal fun MegaphoneFeedChips(groups: List<MegaphoneGroupChoice>, selected: St
 
 /** 칩 하나(순위 탭 그룹 칩과 같은 모양 — 고른 칩은 채움, 나머지는 테두리). [onClick] 이 null 이면 누를 수 없는 이름표. */
 @Composable
-private fun MegaphoneChip(text: String, selected: Boolean, enabled: Boolean, tag: String, onClick: (() -> Unit)?) {
+private fun MegaphoneChip(
+    text: String,
+    selected: Boolean,
+    enabled: Boolean,
+    tag: String,
+    /** 〔판 13 · 그룹 사진 #14〕 칩 앞 18dp 표지 — [photoShown](앞머리 있음 = 폰)일 때만 그린다(Windows 는 지금 칩 그대로). */
+    photoPath: String? = null,
+    photoShown: Boolean = false,
+    onClick: (() -> Unit)?,
+) {
     val colors = AingTheme.colors
     val shape = CircleShape
     val tap = onClick?.takeIf { enabled }
@@ -122,10 +140,13 @@ private fun MegaphoneChip(text: String, selected: Boolean, enabled: Boolean, tag
         if (tap != null) onClick(label = null) { tap(); true } else disabled()
     }
     val styled = if (selected) base.background(colors.accentFill, shape) else base.background(colors.surface, shape).border(1.dp, colors.separator, shape)
-    Box(styled.padding(horizontal = 14.dp).alpha(if (enabled || selected) 1f else 0.5f), contentAlignment = Alignment.Center) {
-        Text(
-            text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (selected) colors.onAccentFill else colors.label, maxLines = 1,
-        )
+    Box(styled.padding(start = if (photoShown) 8.dp else 14.dp, end = 14.dp).alpha(if (enabled || selected) 1f else 0.5f), contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (photoShown) GroupPhotoIcon(photoPath, text, 18.dp)
+            Text(
+                text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (selected) colors.onAccentFill else colors.label, maxLines = 1,
+            )
+        }
     }
 }

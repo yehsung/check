@@ -40,6 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportTarget
+import com.yehsung.aingcheck.core.stores.groups.GroupListText
+import com.yehsung.aingcheck.core.stores.groups.GroupPhotoText
 import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -60,6 +63,11 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 
 object GroupReportTags {
     const val SHEET = "group-report-sheet"
+
+    // 〔판 13 · 그룹 사진〕 '무엇을 신고할까요?' 고르기
+    const val TARGET_SHEET = "group-report-target-sheet"
+    const val TARGET_NAME = "group-report-target-name"
+    const val TARGET_PHOTO = "group-report-target-photo"
     const val DETAIL = "group-report-detail"
     const val COUNTER = "group-report-counter"
     const val OVERFLOW = "group-report-overflow"
@@ -166,6 +174,90 @@ fun GroupReportSheet(
         }
     }
 }
+
+/**
+ * 〔판 13 · 그룹 사진 CONTRACT §2-6 · §8-2-3〕 '무엇을 신고할까요?' 고르기 걸음 — [그룹 이름] · [그룹 사진] 두 줄. 같은 시트 안에서 걸음만 바뀐다
+ * (부르는 쪽이 고른 [GroupReportTarget] 의 시트로 바꿔 그린다). 사진 줄 표지는 말을 숨긴다(줄 글이 이미 "그룹 사진" — CONTRACT §8-3-5).
+ */
+@Composable
+fun GroupReportTargetSheet(name: String, photoPath: String?, onPick: (GroupReportTarget) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    Column(modifier.fillMaxWidth().background(colors.surface).testTag(GroupReportTags.TARGET_SHEET)) {
+        SheetHeader(GroupPhotoText.reportPickTitle, onClose)
+        Column(Modifier.padding(horizontal = AingDimens.sideMargin).padding(top = 8.dp, bottom = 24.dp)) {
+            InsetGroup(Modifier.background(colors.background, RoundedCornerShape(AingDimens.groupRadius))) {
+                GroupRow(
+                    Modifier.clickable(role = Role.Button) { onPick(GroupReportTarget.Name) }.testTag(GroupReportTags.TARGET_NAME),
+                ) {
+                    AingIcon(AppIcon.Flag, null, size = 22.dp, tint = colors.label2)
+                    Text(GroupPhotoText.reportPickName, style = MaterialTheme.typography.bodyLarge, color = colors.label, modifier = Modifier.weight(1f))
+                    AingIcon(AppIcon.ChevronRight, null, size = 18.dp, tint = colors.label3)
+                }
+                GroupRow(
+                    Modifier.clickable(role = Role.Button) { onPick(GroupReportTarget.Photo) }.testTag(GroupReportTags.TARGET_PHOTO),
+                    dividerInset = null,
+                ) {
+                    GroupPhotoIcon(photoPath, name, 32.dp)
+                    Text(GroupPhotoText.reportPickPhoto, style = MaterialTheme.typography.bodyLarge, color = colors.label, modifier = Modifier.weight(1f))
+                    AingIcon(AppIcon.ChevronRight, null, size = 18.dp, tint = colors.label3)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 〔판 13 · 그룹 사진〕 그룹 신고 시트 한 벌(고르기 걸음 → 이름 · 사진 시트). 공개 찾기 · 리그 · 그룹 설정 세 자리가 같이 쓴다 — 글자 · 순서가 같게.
+ * [step] = `"pick"` · `team_name` · `team_photo`. 이름 시트 글자는 지금 그대로([GroupListText.reportTitle] · [GroupListText.reportBody]),
+ * 사진 시트는 "그룹 사진을 신고할까요?". quote 는 두 시트 모두 그 자리의 이름 글자다.
+ */
+@Composable
+fun GroupReportFlowSheet(
+    step: String,
+    teamID: String,
+    quoteName: String,
+    photoPath: String?,
+    isSending: Boolean,
+    notice: String?,
+    suspended: Boolean,
+    onStep: (String) -> Unit,
+    onSubmit: (kind: String, ContentReportReason, String) -> Unit,
+    onClose: () -> Unit,
+) {
+    when (val target = GroupReportTarget.ofKind(step)) {
+        null -> GroupReportTargetSheet(quoteName, photoPath, onPick = { onStep(it.kind) }, onClose = onClose)
+        else -> {
+            val photo = target == GroupReportTarget.Photo
+            GroupReportSheet(
+                title = if (photo) GroupPhotoText.reportPhotoTitle else GroupListText.reportTitle,
+                isSending = isSending,
+                notice = notice,
+                quote = "‘$quoteName’",
+                lede = if (photo) GroupPhotoText.reportPhotoBody else GroupListText.reportBody,
+                suspended = suspended,
+                key = "${target.kind}:$teamID",
+                onSubmit = { reason, detail -> onSubmit(target.kind, reason, detail) },
+                onClose = onClose,
+            )
+        }
+    }
+}
+
+/** 깃발 읽는 말: 고를 것이 둘 → "그룹 신고", 사진 하나 → "그룹 사진 신고", 이름 하나 → 지금 그대로 "그룹 이름 신고". */
+fun groupReportFlagLabel(targets: List<GroupReportTarget>): String = when {
+    targets.size >= 2 -> GroupPhotoText.reportFlagGroup
+    targets.singleOrNull() == GroupReportTarget.Photo -> GroupPhotoText.reportFlagPhoto
+    else -> GroupListText.reportName
+}
+
+/** 처음 걸음: 둘이면 고르기, 하나면 바로 그 시트. */
+fun groupReportFirstStep(targets: List<GroupReportTarget>): String? = when {
+    targets.isEmpty() -> null
+    targets.size >= 2 -> GROUP_REPORT_PICK
+    else -> targets.single().kind
+}
+
+const val GROUP_REPORT_PICK = "pick"
 
 /**
  * '기타'를 고르면 서는 직접 적기 칸(그룹 길 신고 — 대결 시트의 group 길도 이것을 쓴다). 눈금 'n/200'(1:1 과 같은 유니코드 스칼라 셈) ·

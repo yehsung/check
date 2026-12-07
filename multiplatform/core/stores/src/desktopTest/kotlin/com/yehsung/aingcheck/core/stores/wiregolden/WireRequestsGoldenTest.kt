@@ -40,6 +40,7 @@ import com.yehsung.aingcheck.core.wire.games.RummyLayout
 import com.yehsung.aingcheck.core.wire.games.RummyPoint
 import com.yehsung.aingcheck.core.wire.models.CharacterSyncFetchError
 import com.yehsung.aingcheck.core.wire.models.MessageHistoryEntry
+import com.yehsung.aingcheck.core.wire.models.TeamLeaderboardEntry
 import com.yehsung.aingcheck.core.wire.models.MessageHistoryWithPokes
 import com.yehsung.aingcheck.core.wire.models.MessagePokeLogEntry
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
@@ -743,6 +744,12 @@ class WireRequestsGoldenTest {
         TeamMemberStatus::isFromGroupBoard.name,
     )
 
+    /**
+     * 〔판 13 · 그룹 사진〕 리그 줄 `photoPath` — 공용 층 0a19a600(아이폰 1.0.24 · 맥 0.4.4)의 Swift `TeamLeaderboardEntry.photoPath` 가 같은 이름 ·
+     * 같은 꼴(String? 맨 끝 기본 nil)로 싣는다. 지금 골든은 그보다 앞선 0966faf9 에서 뽑은 것이라 칸이 없다 — 골든을 다시 뽑으면 이 빼기를 걷는다.
+     */
+    private val leaderboardKotlinOnly: Set<String> = setOf(TeamLeaderboardEntry::photoPath.name)
+
     // 〔골든 3부〕 신고 응답 `messageAttached` 빼기 · 찌르기 줄 `canSend` · `fromDeleted` · `peerDeleted` 빼기는 걷었다 — 공용 층 0966faf9 의 Swift
     //   `ContentReportResponse.messageAttached` · `MessagePokeLogEntry` 세 칸(Bool?)이 같은 이름 · 꼴로 싣는다(Kotlin 찌르기 줄의 두 탈퇴 칸도 Boolean? 으로 맞췄다).
 
@@ -752,6 +759,7 @@ class WireRequestsGoldenTest {
             is SwiftURL -> JsonObject(mapOf("\$url" to JsonPrimitive(v.absoluteString)))
             is SwiftUUID -> JsonObject(mapOf("\$uuid" to JsonPrimitive(v.lowercased)))
             is TeamMemberStatus -> JsonObject((baseDumper.dump(v) as JsonObject) - teamMemberKotlinOnly)
+            is TeamLeaderboardEntry -> JsonObject((baseDumper.dump(v) as JsonObject) - leaderboardKotlinOnly)
             // 〔판 10 · WP-20〕 ClientReleaseResponse 의 Kotlin 몫 칸 빼기는 걷었다 — 공용 층 07977584 의 Swift 가 같은 칸(판 10 계약 칸 포함)을 싣는다.
             else -> null
         }

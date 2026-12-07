@@ -97,6 +97,9 @@ class DeviceStubServer(
     private val extra: ((StubCall) -> Pair<Int, String>?)? = null,
 ) {
     val calls = CopyOnWriteArrayList<StubCall>()
+
+    /** 〔판 13 · 그룹 사진〕 Storage 로 올라온 바이트 그대로(경로, 바이트) — 본문 글자([StubCall.body])는 그림 바이트를 잃는다. */
+    val storageUploads = CopyOnWriteArrayList<Pair<String, ByteArray>>()
     private val sent = CopyOnWriteArrayList<Pair<String, String>>() // (상대, 본문)
 
     fun rpcCalls(name: String): List<StubCall> = calls.filter { it.rpc == name }
@@ -153,8 +156,10 @@ class DeviceStubServer(
     }
 
     val engine = MockEngine { request ->
-        val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString() ?: ""
+        val raw = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()
+        val body = raw?.decodeToString() ?: ""
         val call = StubCall(request.method.value, request.url.encodedPath, body)
+        if (raw != null && call.path.startsWith("/storage/v1/object/")) storageUploads += call.path to raw
         calls += call
         val (status, text) = respond(call)
         respond(text, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json"))

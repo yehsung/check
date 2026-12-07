@@ -69,6 +69,48 @@ class ServerGateRulesTest {
         assertFalse(GroupGates.from("group", AppBootstrap.Features()).avatarFolder, "avatar_folder 없음 = 지금 경로")
     }
 
+    // 〔판 13 · 그룹 사진〕 없으면: 스위치가 꺼진 서버에서도 사진 칸 · 고르기가 서서 그룹장이 not_enabled 오류를 본다(#d_7oTkpPLM8cQ6).
+    @Test
+    fun teamPhotoGateNeedsTheSwitchAndTheGroupDoor() {
+        assertTrue(GroupGates.from("group", AppBootstrap.Features(groupsUi = true, teamPhoto = true)).teamPhoto)
+        assertFalse(GroupGates.from("group", AppBootstrap.Features(groupsUi = true, teamPhoto = false)).teamPhoto)
+        assertFalse(GroupGates.from("group", AppBootstrap.Features(groupsUi = true)).teamPhoto, "칸 없음 = 꺼짐")
+        assertFalse(GroupGates.from("group", null).teamPhoto)
+        assertFalse(GroupGates.legacyFallback.teamPhoto)
+        val on = ServerGateState(bootstrap = AppBootstrap(mode = "group", features = AppBootstrap.Features(groupsUi = true, teamPhoto = true)), accountID = "u")
+        assertTrue(on.teamPhotoOpen, "기준선: 그룹 문 + 사진 스위치")
+        val groupsClosed = ServerGateState(bootstrap = AppBootstrap(mode = "group", features = AppBootstrap.Features(groupsUi = false, teamPhoto = true)), accountID = "u")
+        assertFalse(groupsClosed.teamPhotoOpen, "그룹 문이 닫히면 사진 스위치가 켜져도 닫힘")
+        val legacy = ServerGateState(bootstrap = AppBootstrap(mode = "legacy", features = AppBootstrap.Features(groupsUi = true, teamPhoto = true)), accountID = "u")
+        assertFalse(legacy.teamPhotoOpen, "legacy 는 그룹 화면이 없다")
+    }
+
+    // 〔판 13 · 아이폰 1.0.24 · 맥 0.4.4 맞춤〕 없으면: 서버가 사진 함수를 닫아도(`not_enabled`) 다음 부트까지 그룹장이 누를 때마다 같은 실패를 본다 —
+    // 또는 닫힌 값이 다음 계정 · 다음 로그인에 새서 켜진 서버에서도 입구가 안 선다.
+    @Test
+    fun serverClosedPhotoDoorLastsThisLoginOnly() {
+        val photoOn = AppBootstrap(mode = "group", features = AppBootstrap.Features(groupsUi = true, teamPhoto = true))
+        val gate = ServerGate(MemoryPrefs())
+        gate.applyBootstrap("u", photoOn)
+        assertTrue(gate.teamPhotoOpen, "기준선: 켜짐")
+        gate.closeTeamPhoto()
+        assertFalse(gate.teamPhotoOpen, "서버가 닫았다 — 이번 로그인 동안 닫힘")
+        assertTrue(gate.groupsOpen, "그룹 문은 그대로(사진 입구만)")
+        gate.applyBootstrap("u", photoOn)
+        assertFalse(gate.teamPhotoOpen, "새 부트스트랩이 다시 켜짐을 줘도 이번 로그인 동안은 닫힘")
+        gate.useAccount("u")
+        assertFalse(gate.teamPhotoOpen, "같은 계정 다시 쥠 = 그대로")
+        gate.useAccount("v")
+        gate.applyBootstrap("v", photoOn)
+        assertTrue(gate.teamPhotoOpen, "다른 계정은 닫힘을 물려받지 않는다")
+        gate.closeTeamPhoto()
+        gate.signedOut()
+        assertFalse(gate.state.teamPhotoServerClosed, "로그아웃이 닫힘을 지운다(다음 로그인 길이 어느 쪽이든)")
+        gate.useAccount("v")
+        gate.applyBootstrap("v", photoOn)
+        assertTrue(gate.teamPhotoOpen, "로그아웃 뒤 다시 로그인하면 다시 연다")
+    }
+
     @Test
     fun stateDerivesDoorsFromModeAndFeatures() {
         val legacyRelease = ClientReleaseResponse(status = "ok", mode = "legacy", gate = "probe", features = AppBootstrap.Features(socialLogin = true))

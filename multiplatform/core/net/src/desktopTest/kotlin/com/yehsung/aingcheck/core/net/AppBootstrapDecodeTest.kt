@@ -31,6 +31,17 @@ import kotlin.test.assertNull
 class AppBootstrapDecodeTest {
     private fun decode(json: String): AppBootstrap = SwiftJson.decode(AppBootstrap.serializer(), json)
 
+    // 〔판 13 · 그룹 사진〕 없으면: features.team_photo 를 버려 스위치를 켜도 사진 칸이 안 서거나, 형 틀린 값이 켜짐으로 읽힌다.
+    @Test
+    fun teamPhotoSwitchReadsTrueFalseMissingAndWrongShape() {
+        fun features(extra: String) = decode("""{"status":"ok","mode":"group","features":{"groups_ui":true$extra}}""").features
+        assertEquals(true, features(""","team_photo":true""")?.teamPhoto)
+        assertEquals(false, features(""","team_photo":false""")?.teamPhoto)
+        assertNull(features("")?.teamPhoto, "기준선: 칸 없음")
+        assertNull(features(""","team_photo":"true"""")?.teamPhoto, "글자 \"true\" 는 켜짐이 아니다")
+        assertEquals(true, features(""","team_photo":"true"""")?.groupsUi, "형 틀린 칸은 그 칸만")
+    }
+
     /** 계약서 §3-1 예 그대로(legacy). */
     private val legacy = """{"status":"ok","contract":1,"mode":"legacy","gate":"off","switch_at":null,
  "release":{"min_build":0,"latest_build":142,"latest_version":"0.3.89","download_url":null},

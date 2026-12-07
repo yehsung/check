@@ -62,6 +62,8 @@ data class TeamChatRoomRow(
     val timeText: String? = null,
     /** 그룹 인원(team_mine `member_count` — 줄 이름 뒤 'N명'). 모르면 null. */
     val memberCount: Long? = null,
+    /** 〔판 13 · 그룹 사진〕 team_mine `photo_path`(없거나 가렸으면 null — 첫 글자 네모). */
+    val photoPath: String? = null,
 )
 
 object TeamChatRules {

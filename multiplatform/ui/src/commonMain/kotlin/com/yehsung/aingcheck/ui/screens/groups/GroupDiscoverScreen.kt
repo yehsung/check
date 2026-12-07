@@ -64,6 +64,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.READABLE_WIDTH
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.core.rules.text.GroupReportTarget
 import kotlinx.coroutines.launch
 
 /** 공개 목록 한 줄(그리기 값 — 순수). */
@@ -75,13 +76,23 @@ data class DiscoverRowModel(
     val state: PublicGroupRowState,
     val notice: String?,
     val isCancelling: Boolean,
+    /** 〔판 13 · 그룹 사진 #8〕 없거나 가렸으면 null. 자리 인자로 만드는 시험이 있어 맨 끝에 둔다. */
+    val photoPath: String? = null,
+    /** 〔판 13 · 그룹 사진 §6 자리 1〕 깃발이 고를 것(기본 = 지금 모양: 이름 깃발). 비었으면 깃발이 없다. */
+    val reportTargets: List<GroupReportTarget> = listOf(GroupReportTarget.Name),
 )
 
 /** 목록 칸 상태(그리기 값). */
 enum class DiscoverBody { Closed, Suspended, NotEnabled, Loading, Failed, Empty, Rows }
 
 object GroupDiscoverRules {
-    fun row(item: PublicGroupItem, state: PublicGroupRowState, notice: String?, isCancelling: Boolean): DiscoverRowModel = DiscoverRowModel(
+    fun row(
+        item: PublicGroupItem,
+        state: PublicGroupRowState,
+        notice: String?,
+        isCancelling: Boolean,
+        reportTargets: List<GroupReportTarget> = listOf(GroupReportTarget.Name),
+    ): DiscoverRowModel = DiscoverRowModel(
         teamID = item.teamId,
         name = GroupListText.name(item.name, item.nameHidden),
         detail = listOfNotNull(item.memberCount?.let(GroupListText::memberCount), item.weeklyGoalHours?.let(GroupListText::goalPerWeek)).joinToString(" · "),
@@ -89,6 +100,8 @@ object GroupDiscoverRules {
         state = state,
         notice = notice,
         isCancelling = isCancelling,
+        photoPath = item.photoPath,
+        reportTargets = reportTargets,
     )
 
     fun body(groupsOpen: Boolean, suspended: Boolean, notEnabled: Boolean, loading: Boolean, failed: Boolean, hasRows: Boolean): DiscoverBody = when {
@@ -112,9 +125,13 @@ fun GroupDiscoverScreen(store: GroupDiscoverStore, onBack: () -> Unit, modifier:
     }
     val query = rememberStoreField(store.query) { store.queryChanged(it) }
     var reporting by rememberSaveable { mutableStateOf<String?>(null) }
+    // 〔판 13 · 그룹 사진〕 신고 시트 걸음("pick" · team_name · team_photo).
+    var reportStep by rememberSaveable { mutableStateOf<String?>(null) }
     var reportSending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val rows = store.items.map { GroupDiscoverRules.row(it, store.rowState(it), store.rowNotices[it.teamId], store.isCancelling(it.teamId)) }
+    val rows = store.items.map {
+        GroupDiscoverRules.row(it, store.rowState(it), store.rowNotices[it.teamId], store.isCancelling(it.teamId), store.reportTargets(it, gate.teamPhotoOpen))
+    }
     GroupDiscoverContent(
         query = query,
         body = GroupDiscoverRules.body(gate.groupsOpen, gate.isSuspended, store.notEnabled, store.isLoading, store.loadFailed, rows.isNotEmpty()),
@@ -131,16 +148,18 @@ fun GroupDiscoverScreen(store: GroupDiscoverStore, onBack: () -> Unit, modifier:
         onBack = onBack,
         onJoin = { id -> store.items.firstOrNull { it.teamId == id }?.let { store.join(it) } },
         onCancel = { id -> store.items.firstOrNull { it.teamId == id }?.let { store.cancelRequest(it) } },
-        onReport = {
+        onReport = { id ->
             store.dismissNotice()
-            reporting = it
+            reportStep = groupReportFirstStep(rows.firstOrNull { it.teamID == id }?.reportTargets.orEmpty())
+            reporting = id.takeIf { reportStep != null }
         },
         onMore = { store.loadMore() },
         onRetry = { store.reload() },
         modifier = modifier,
     )
     val target = reporting?.let { id -> store.items.firstOrNull { it.teamId == id } }
-    if (target != null) {
+    val step = reportStep
+    if (target != null && step != null) {
         // 〔다듬기 3〕 이유 넷 + '기타' 직접 적기(200자) 시트 — 보냈으면(ok) 닫히고 결과 한 줄은 화면에 선다 · 거절이면 시트에 그 한 줄(아이폰 1.0.20).
         ModalPresenceMark()
         ModalBottomSheet(
@@ -148,18 +167,19 @@ fun GroupDiscoverScreen(store: GroupDiscoverStore, onBack: () -> Unit, modifier:
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = AingTheme.colors.surface,
         ) {
-            GroupReportSheet(
-                title = GroupListText.reportTitle,
+            GroupReportFlowSheet(
+                step = step,
+                teamID = target.teamId,
+                quoteName = GroupListText.name(target.name, target.nameHidden),
+                photoPath = target.photoPath,
                 isSending = reportSending,
                 notice = store.notice?.takeIf { store.noticeIsError },
-                quote = "‘${GroupListText.name(target.name, target.nameHidden)}’",
-                lede = GroupListText.reportBody,
                 suspended = gate.isSuspended,
-                key = "team_name:${target.teamId}",
-                onSubmit = { reason, detail ->
+                onStep = { reportStep = it },
+                onSubmit = { kind, reason, detail ->
                     reportSending = true
                     scope.launch {
-                        val sent = store.report(target, reason, detail)
+                        val sent = store.report(target, reason, detail, kind)
                         reportSending = false
                         if (sent) reporting = null
                     }
@@ -262,7 +282,9 @@ private fun DiscoverRowView(
     onReport: (String) -> Unit,
 ) {
     val colors = AingTheme.colors
-    GroupRow(dividerInset = if (isLast) null else AingDimens.cardPadding, minHeight = AingDimens.rowHeightTwoLine) {
+    // 〔판 13 · 그룹 사진 #8〕 표지 40 — 구분선은 지금처럼 글자 시작에 맞춘다. 표지 말은 숨김(옆 이름 글자 — 이름 가린 줄도 같다, §8-7-4).
+    GroupRow(dividerInset = if (isLast) null else AingDimens.cardPadding + 40.dp + AingDimens.space3, minHeight = AingDimens.rowHeightTwoLine) {
+        GroupPhotoIcon(row.photoPath, row.name, 40.dp)
         Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(row.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -287,8 +309,9 @@ private fun DiscoverRowView(
                 )
             }
         }
-        if (reportAvailable) {
-            IconButton(onClick = { onReport(row.teamID) }, modifier = Modifier.testTag(GroupTags.report(row.teamID)).semantics { contentDescription = GroupListText.reportName }) {
+        if (reportAvailable && row.reportTargets.isNotEmpty()) {
+            val flag = groupReportFlagLabel(row.reportTargets)
+            IconButton(onClick = { onReport(row.teamID) }, modifier = Modifier.testTag(GroupTags.report(row.teamID)).semantics { contentDescription = flag }) {
                 AingIcon(sf("flag", AppIcon.Flag), null, size = 18.dp, tint = colors.label3)
             }
         }

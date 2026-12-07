@@ -9,7 +9,14 @@ import com.yehsung.aingcheck.core.wire.models.GroupRole
 /**
  * 고를 수 있는 그룹 한 줄(내 그룹 — team_mine 순서). [role] 은 서버 낱말 그대로(모르면 그룹원). [adminManaged] 는 운영자 관리 그룹(소마 — MV-02 ⑤).
  */
-data class MegaphoneGroupChoice(val teamID: String, val name: String, val role: String? = null, val adminManaged: Boolean = false) {
+data class MegaphoneGroupChoice(
+    val teamID: String,
+    val name: String,
+    val role: String? = null,
+    val adminManaged: Boolean = false,
+    /** 〔판 13 · 그룹 사진 #14〕 칩 앞 표지(폰만 그린다 — Windows 는 [groupPhotosShown] 거짓). */
+    val photoPath: String? = null,
+) {
     /**
      * 이 그룹의 확성기를 내릴 수 있는가(그룹장 · 부그룹장 — 계약 §3-8 `team_megaphone_hide`, 판정은 서버 `forbidden`). 단추 판정은 그룹 설정 톱니의
      * '확성기 내리기' 줄과 **같은 한 곳**([GroupPermissions.canHideMegaphones])이다 — 운영자 관리 그룹(소마)은 역할과 상관없이 관리 단추가 없다

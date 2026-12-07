@@ -130,6 +130,9 @@ class GroupScreensDesktopTest {
             "screens/groups", "group-list-5-light", W, LIST5_H,
             frame(LIST5_H) { list(GroupListRules.rows(five, "g-2", chatOpen = true), pending = pending) },
             frame(LIST5_H) { list(GroupListRules.rows(five, "g-2", chatOpen = false), pending = pending) },
+            // 〔판 13 · 그룹 사진〕 줄 앞 표지가 폭을 잡아 첫 줄 배지가 두 줄로 접힌다 — 기준선(새 글 배지 없음)은 그 둘째 줄이 빠져
+            //   아래 줄이 모두 올라간다(차이 약 28%). 한 군데(새 글 배지)만 다른 장면은 그대로다.
+            maxChangedFraction = 0.4,
         )
     }
 
@@ -204,9 +207,11 @@ class GroupScreensDesktopTest {
             DiscoverRowModel("p-2", "아잉 디자인", "12명 · 주 30시간", approval = true, state = PublicGroupRowState.Joinable, notice = null, isCancelling = false),
             DiscoverRowModel("p-3", "아잉 새벽반", "4명 · 주 20시간", approval = true, state = PublicGroupRowState.Requested,
                 notice = GroupListText.requested, isCancelling = false),
-            DiscoverRowModel("p-4", "아잉 스터디", "9명 · 주 25시간", approval = false, state = PublicGroupRowState.Member, notice = null, isCancelling = false),
+            // 〔판 13 · 세 기기 맞춤〕 깃발은 스토어가 정한다 — 내 그룹 줄 · 이름 가린 줄(사진 없음)은 깃발 없음(GroupDiscoverStore.reportTargets).
+            DiscoverRowModel("p-4", "아잉 스터디", "9명 · 주 25시간", approval = false, state = PublicGroupRowState.Member, notice = null, isCancelling = false,
+                reportTargets = emptyList()),
             DiscoverRowModel("p-5", GroupListText.hiddenName, "50명 · 주 60시간", approval = false, state = PublicGroupRowState.Joinable,
-                notice = GroupListText.full, isCancelling = false),
+                notice = GroupListText.full, isCancelling = false, reportTargets = emptyList()),
         )
         GroupDiscoverContent(
             query = query, body = DiscoverBody.Rows, rows = rows, loadedQuery = "아잉", notice = null, noticeIsError = false, showWork = null,

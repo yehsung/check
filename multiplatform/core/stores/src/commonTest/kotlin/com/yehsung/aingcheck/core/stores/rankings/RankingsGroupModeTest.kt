@@ -504,4 +504,45 @@ class RankingsGroupModeTest {
         assertEquals(listOf("u-g"), store.tokenBoard.map { it.userID })
         h.assertClean()
     }
+
+    // 〔판 13 · 그룹 사진 §8-3-4 · §8-5-3〕 없으면: 이름을 가린 바깥 그룹의 사진을 신고할 길이 없거나, Windows(사진 신고 꺼짐)의 깃발 판정이 바뀐다.
+    @Test
+    fun leagueReportTargetsAddPhotoOnlyWhenThePhoneAsks() = runTest {
+        val photo = "0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
+        val rows = """{"status":"ok","week_start":"2026-09-14","min_visible":3,"rows":[
+            {"team_id":"g-hidden","name":null,"name_hidden":true,"photo_path":"$photo","visible_members":4,"avg_seconds":7200,"total_seconds":28800,"working_count":1,"weekly_goal_hours":40,"is_mine":false,"rank":1},
+            {"team_id":"g-hidden-nophoto","name":null,"name_hidden":true,"visible_members":4,"avg_seconds":7000,"total_seconds":28000,"working_count":1,"weekly_goal_hours":40,"is_mine":false,"rank":2},
+            {"team_id":"g-both","name":"보이는 그룹","photo_path":"$photo","visible_members":5,"avg_seconds":900,"total_seconds":4500,"working_count":0,"weekly_goal_hours":40,"is_mine":false,"rank":3},
+            {"team_id":"team-1","name":"아잉 데모팀","photo_path":"$photo","visible_members":3,"avg_seconds":600,"total_seconds":1800,"working_count":0,"weekly_goal_hours":40,"is_mine":true,"rank":4}
+        ]}"""
+        val (h, store) = make(TestServerMode.group) { r ->
+            when (r.rpcName) {
+                "app_bootstrap" -> Reply.Json(com.yehsung.aingcheck.testkit.mock.ServerModeFixtures.withTeamPhoto(com.yehsung.aingcheck.testkit.mock.ServerModeFixtures.appBootstrapGroup))
+                "team_league" -> Reply.Json(rows)
+                "my_account" -> Reply.Json("""{"status":"ok","rank":${rank(false)}}""")
+                "report_target" -> Reply.Json("""{"status":"ok","report_id":"r1"}""")
+                else -> null
+            }
+        }
+        store.tabDidAppear()
+        advanceUntilIdle()
+        val byID = store.leagueDisplay.associateBy { it.id }
+        val Name = com.yehsung.aingcheck.core.rules.text.GroupReportTarget.Name
+        val Photo = com.yehsung.aingcheck.core.rules.text.GroupReportTarget.Photo
+        // 폰(photoTargets = true)
+        assertEquals(listOf(Photo), store.reportTargets(byID.getValue("g-hidden"), photoTargets = true), "가린 이름 + 사진 → 사진만")
+        assertTrue(store.canReport(byID.getValue("g-hidden"), photoTargets = true))
+        assertEquals(emptyList(), store.reportTargets(byID.getValue("g-hidden-nophoto"), photoTargets = true), "기준선: 경로만 다름 → 깃발 없음")
+        assertFalse(store.canReport(byID.getValue("g-hidden-nophoto"), photoTargets = true))
+        assertEquals(listOf(Name, Photo), store.reportTargets(byID.getValue("g-both"), photoTargets = true))
+        assertFalse(store.canReport(byID.getValue("team-1"), photoTargets = true), "내 그룹 줄은 여전히 없음")
+        // Windows(기본값) — 지금 그대로.
+        assertFalse(store.canReport(byID.getValue("g-hidden")), "기본값은 사진 신고를 켜지 않는다")
+        assertEquals(listOf(Name), store.reportTargets(byID.getValue("g-both")))
+        // 사진 신고 보내기: 종류 team_photo · 대상 그룹 · p_ref 없음.
+        assertTrue(store.reportGroupName("g-hidden", ContentReportReason.inappropriate, kind = "team_photo"))
+        advanceUntilIdle()
+        assertEquals("""{"p_kind":"team_photo","p_reason":"inappropriate","p_team_id":"g-hidden"}""", h.bodies("report_target").last())
+        h.assertClean()
+    }
 }

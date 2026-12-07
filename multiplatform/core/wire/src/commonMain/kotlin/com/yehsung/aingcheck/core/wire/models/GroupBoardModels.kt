@@ -190,6 +190,8 @@ data class LeagueRow(
      * null 이고, 내 그룹 줄은 이름이 그대로 온다(그룹장이 바꾸게). null = 칸 없음(옛 봉투 · legacy 봉투 일부).
      */
     val nameHidden: Boolean? = null,
+    /** 〔판 13 · 그룹 사진 CONTRACT §2-4〕 없거나 가렸으면 null. */
+    val photoPath: String? = null,
 ) {
     val id: String get() = teamId
 
@@ -208,6 +210,7 @@ data class LeagueRow(
                 rank = c.lossyLong("rank"),
                 participantCount = c.lossyLong("participant_count"),
                 nameHidden = c.lossyBool("name_hidden"),
+                photoPath = c.lossyString("photo_path"),
             )
         }
     }

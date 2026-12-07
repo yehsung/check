@@ -73,7 +73,10 @@ import com.yehsung.aingcheck.core.stores.rankings.isPastWeek
 import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.ui.components.AingPullRefresh
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
-import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupReportFlowSheet
+import com.yehsung.aingcheck.ui.screens.groups.groupReportFirstStep
+import com.yehsung.aingcheck.ui.screens.groups.groupReportFlagLabel
 import com.yehsung.aingcheck.core.wire.CenterLabel
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
@@ -141,6 +144,11 @@ fun RankingsScreen(
     person: RankingsPersonDeps? = null,
     /** 〔판 13 · B04〕 당겨서 새로고침(폰 조립이 넘긴다 — 아이폰 RankingsTab `.refreshable`). null 이면 당기기 없음(Windows 플라이아웃 · 스냅숏). */
     onPullRefresh: (suspend () -> Unit)? = null,
+    /**
+     * 〔판 13 · 그룹 사진〕 그룹 표지(리그 줄 둥근 네모 · 그룹 칩 · 사람 머리)와 리그 깃발의 사진 신고를 켤까. 안드로이드 폰 조립만 켠다 — Windows 는
+     * 꺼진 채 리그 얼굴이 원 그대로다(계약 §8-2-4 · Windows v1 기능 동결).
+     */
+    groupPhotos: Boolean = false,
 ) {
     val colors = AingTheme.colors
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
@@ -158,7 +166,7 @@ fun RankingsScreen(
         LargeTitle(RankingsScreenText.tabTitle, store.boardSubtitle)
         // 〔판 10〕 B안 맨 위 [전체 | 내 그룹] + 그룹 칩(group · 문이 열렸을 때만 — legacy 는 판 9 화면).
         if (store.showsScopePicker) RankingsScopePicker(store, Modifier.padding(top = 12.dp))
-        if (store.showsGroupChips) RankingsGroupChips(store, Modifier.padding(top = 10.dp))
+        if (store.showsGroupChips) RankingsGroupChips(store, Modifier.padding(top = 10.dp), groupPhotos = groupPhotos)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 14.dp)) {
             val boards = RankingsScreenRules.boards
             boards.forEachIndexed { index, board ->
@@ -173,7 +181,8 @@ fun RankingsScreen(
         }
         Box(Modifier.testTag(RankingsTags.SECTION_PREFIX + store.board.rawValue)) {
             when (store.board) {
-                RankingsBoard.league -> if (store.showsPeople) PersonRankingSection(store, me, scope, person) else RankingsLeagueSection(store, scope)
+                RankingsBoard.league ->
+                    if (store.showsPeople) PersonRankingSection(store, me, scope, person, groupPhotos = groupPhotos) else RankingsLeagueSection(store, scope, groupPhotos)
                 RankingsBoard.tokens -> RankingsTokenSection(store, me, scope)
                 RankingsBoard.minigame -> RankingsMiniGameSection(store, me, scope, isPhone)
             }
@@ -191,11 +200,16 @@ object RankingsScreenText {
 
 /** 판 머리(제목 19~20 bold + 오른쪽 부속). 위 18 · 아래 8. */
 @Composable
-internal fun SectionHeader(title: String, trailing: @Composable () -> Unit = {}) {
+internal fun SectionHeader(title: String, leading: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 〔판 13 · 그룹 사진 #21〕 머리 글자 앞 그림(사람별 순위 머리의 그룹 표지만 넘긴다 — 없으면 지금 그대로).
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(8.dp))
+        }
         Text(title, style = MaterialTheme.typography.titleLarge, color = AingTheme.colors.label, modifier = Modifier.weight(1f).semantics { heading() })
         trailing()
     }
@@ -345,7 +359,7 @@ internal fun StepperArrow(icon: AppIcon, label: String, enabled: Boolean, action
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
+private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope, groupPhotos: Boolean = false) {
     val colors = AingTheme.colors
     val now = store.leagueNow
     val page = store.leagueDisplayPage
@@ -353,6 +367,8 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
     val state = store.leagueState
     val isPast = store.isLeaguePastWeek
     var reporting by remember { mutableStateOf<TeamLeaderboardEntry?>(null) }
+    // 〔판 13 · 그룹 사진〕 신고 시트 걸음("pick" · team_name · team_photo).
+    var reportStep by remember { mutableStateOf<String?>(null) }
     var reportSending by remember { mutableStateOf(false) }
     Column {
         SectionHeader(store.leagueTitle) {
@@ -386,38 +402,46 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope) {
             val groupWording = store.groupsOpen
             InsetGroup(if (groupWording) Modifier.clip(RoundedCornerShape(AingDimens.groupRadius)) else Modifier) {
                 entries.forEachIndexed { index, entry ->
+                    val targets = store.reportTargets(entry, groupPhotos)
                     LeagueRow(
                         store.leagueDisplayRank(index, entry), entry, store.isMine(entry), store.isPrivateOurs(entry), index == entries.lastIndex, now,
-                        onReport = if (store.canReport(entry)) ({
+                        onReport = if (store.canReport(entry, groupPhotos)) ({
                             store.dismissLeagueNotice()
+                            reportStep = groupReportFirstStep(targets)
                             reporting = entry
                         }) else null,
                         groupWording = groupWording,
+                        reportLabel = groupReportFlagLabel(targets),
+                        groupPhoto = groupPhotos && groupWording,
                     )
                 }
             }
         }
     }
-    reporting?.let { target ->
-        // 〔다듬기 3〕 공개 찾기와 같은 그룹 이름 신고 시트(이유 넷 · '기타' 직접 적기 200자) — 보냈으면 닫히고 결과는 위 한 줄.
+    val step = reportStep
+    val target = reporting
+    if (target != null && step != null) {
+        // 〔다듬기 3〕 공개 찾기와 같은 그룹 신고 시트(이유 넷 · '기타' 직접 적기 200자) — 보냈으면 닫히고 결과는 위 한 줄.
+        // 〔판 13〕 이름 · 사진 둘이면 '무엇을 신고할까요?' 고르기 먼저, 하나면 그 시트로 바로.
         ModalPresenceMark()
         ModalBottomSheet(
             onDismissRequest = { if (!reportSending) reporting = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surface,
         ) {
-            GroupReportSheet(
-                title = GroupListText.reportTitle,
+            GroupReportFlowSheet(
+                step = step,
+                teamID = target.id,
+                quoteName = RankingsText.leagueName(target),
+                photoPath = target.photoPath,
                 isSending = reportSending,
                 notice = store.leagueNotice?.takeIf { store.leagueNoticeIsError },
-                quote = "‘${RankingsText.leagueName(target)}’",
-                lede = GroupListText.reportBody,
                 suspended = store.context.serverGate.isSuspended,
-                key = "team_name:${target.id}",
-                onSubmit = { reason, detail ->
+                onStep = { reportStep = it },
+                onSubmit = { kind, reason, detail ->
                     reportSending = true
                     scope.launch {
-                        val sent = store.reportGroupName(target.id, reason, detail)
+                        val sent = store.reportGroupName(target.id, reason, detail, kind)
                         reportSending = false
                         if (sent) reporting = null
                     }
@@ -439,14 +463,21 @@ private fun LeagueRow(
     onReport: (() -> Unit)? = null,
     /** 〔WP-19〕 그룹 화면 문이 열렸다 — '내 그룹' 칩 · 센터 칩 없음(RG-01). 닫힌 동안(legacy)은 판 9 줄 그대로('우리 팀' · 센터 칩). */
     groupWording: Boolean = false,
+    /** 〔판 13〕 깃발 읽는 말(TalkBack 동작 · 깃발 두 곳이 같은 값 — 둘 "그룹 신고" · 사진 하나 "그룹 사진 신고" · 이름 하나 "그룹 이름 신고"). */
+    reportLabel: String = GroupListText.reportName,
+    /** 〔판 13 · 그룹 사진 #11〕 얼굴을 그룹 표지(둥근 네모 — 사진 없으면 첫 글자)로. 꺼지면(Windows · legacy) 지금처럼 원. */
+    groupPhoto: Boolean = false,
 ) {
     val colors = AingTheme.colors
     RankRow(
         rank, isMine = isMyTeam, isLast = isLast, faceBase = 36.dp,
         description = RankingsText.leagueRowAccessibility(rank, entry, isMyTeam, now, privateOurs, groupWording),
-        actions = if (onReport != null) listOf(CustomAccessibilityAction(GroupListText.reportName) { onReport(); true }) else emptyList(),
+        actions = if (onReport != null) listOf(CustomAccessibilityAction(reportLabel) { onReport(); true }) else emptyList(),
         // 〔판 10 · 검토〕 운영자가 가린 바깥 그룹 이름(서버 null)은 빈 줄 대신 '이름을 가린 그룹'.
-        face = { InitialAvatar(RankingsText.leagueName(entry), 36.dp) },
+        face = {
+            if (groupPhoto) GroupPhotoIcon(entry.photoPath, RankingsText.leagueName(entry), 36.dp)
+            else InitialAvatar(RankingsText.leagueName(entry), 36.dp)
+        },
         content = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -460,7 +491,7 @@ private fun LeagueRow(
                     if (onReport != null) {
                         Box(
                             Modifier.size(32.dp).clickable(role = Role.Button, onClick = onReport)
-                                .semantics { contentDescription = GroupListText.reportName }.testTag(RankingsTags.REPORT_PREFIX + entry.id),
+                                .semantics { contentDescription = reportLabel }.testTag(RankingsTags.REPORT_PREFIX + entry.id),
                             contentAlignment = Alignment.Center,
                         ) { AingIcon(AppIcon.Flag, contentDescription = null, size = 16.dp, tint = colors.label3) }
                     }

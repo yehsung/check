@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -81,7 +82,7 @@ interface GroupListActions {
 data class GroupListGate(val open: Boolean, val entriesOpen: Boolean, val suspended: Boolean)
 
 /** 승인 기다리는 요청 한 줄. */
-data class GroupPendingRow(val teamID: String, val name: String, val isCancelling: Boolean)
+data class GroupPendingRow(val teamID: String, val name: String, val isCancelling: Boolean, val photoPath: String? = null)
 
 /** 스토어 → 화면. 서버 문은 StateFlow 라 모아서 읽는다(켜는 날 app_config 로 문이 열리면 바로 바뀐다). */
 @Composable
@@ -96,7 +97,7 @@ fun GroupListScreen(store: GroupListStore, actions: GroupListActions, modifier: 
     GroupListContent(
         gate = GroupListGate(open = gate.groupsOpen, entriesOpen = gate.groupEntriesOpen, suspended = gate.isSuspended),
         rows = GroupListRules.rows(groups.groups, groups.selectedGroupID, gate.chatOpen),
-        pending = groups.requestsOut.map { GroupPendingRow(it.teamId, GroupListRules.requestName(it), store.isCancelling(it.teamId)) },
+        pending = groups.requestsOut.map { GroupPendingRow(it.teamId, GroupListRules.requestName(it), store.isCancelling(it.teamId), it.photoPath) },
         teamsMax = groups.teamsLimit,
         loadFailed = groups.lastRefreshFailed && groups.hasLoaded,
         cancelNotice = store.notice,
@@ -169,7 +170,8 @@ fun GroupListContent(
                     InsetGroup {
                         pending.forEachIndexed { index, request ->
                             GroupRow(dividerInset = if (index == pending.lastIndex) null else AingDimens.cardPadding) {
-                                AingIcon(sf("hourglass", AppIcon.HourglassEmpty), null, size = 20.dp, tint = colors.pending)
+                                // 〔판 13 · 그룹 사진 #7〕 모래시계 자리에 흐린 표지(절 제목 '승인 기다리는 중'이 같은 뜻 — 표지 말은 숨김, 옆 이름 글자).
+                                GroupPhotoIcon(request.photoPath, request.name, 32.dp, Modifier.alpha(0.5f))
                                 Text(request.name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 AingButton(
@@ -211,7 +213,8 @@ private fun GroupListRowView(row: GroupListRow, isLast: Boolean, onSelect: () ->
     val colors = AingTheme.colors
     GroupRow(
         Modifier.clickable(role = Role.Button, onClick = onOpen).testTag(GroupTags.row(row.teamID)),
-        dividerInset = if (isLast) null else AingDimens.cardPadding + 44.dp,
+        // 〔판 13 · 그룹 사진 #6〕 구분선은 표지 뒤 이름 글자 시작에서(고르기 44 + 줄 간격 + 표지 40).
+        dividerInset = if (isLast) null else AingDimens.cardPadding + 44.dp + AingDimens.space3 + 40.dp,
         minHeight = AingDimens.rowHeightTwoLine,
     ) {
         Row(
@@ -228,6 +231,8 @@ private fun GroupListRowView(row: GroupListRow, isLast: Boolean, onSelect: () ->
                 null, size = 24.dp, tint = if (row.isSelected) colors.accent else colors.label3,
             )
         }
+        // 〔판 13 · 그룹 사진 #6〕 누름 줄이 말을 합치므로 표지 말은 숨긴다(CONTRACT §8-3-5).
+        GroupPhotoIcon(row.photoPath, row.name, 40.dp)
         Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(row.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -32,6 +32,8 @@ data class GroupListRow(
     /** '새 글 4'(대화방 문이 열렸을 때 · 0 이면 null). */
     val chatUnread: String?,
     val isSelected: Boolean,
+    /** 〔판 13 · 그룹 사진 #6〕 team_mine `photo_path`(없거나 가렸으면 null — 첫 글자 네모). */
+    val photoPath: String? = null,
 )
 
 /** 줄 만들기 규칙(순수 — 시험이 잰다). */
@@ -54,6 +56,7 @@ object GroupListRules {
             pendingRequests = g.pendingRequests?.takeIf { it > 0 && GroupRole.canManageRequests(role) }?.let(GroupListText::pendingRequests),
             chatUnread = g.chatUnread?.takeIf { it > 0 && chatOpen }?.let(GroupListText::chatUnread),
             isSelected = g.teamId == selectedID,
+            photoPath = g.photoPath,
         )
     }
 

@@ -53,6 +53,7 @@ import com.yehsung.aingcheck.core.wire.models.GroupVisibility
 import com.yehsung.aingcheck.core.wire.models.WorkStatus
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatEntryButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
@@ -111,7 +112,13 @@ object NowGroupTags {
 /** 그룹 이름 팝업 한 줄(아이폰 `GroupsRules.GroupPickerEntry` 의 짝 — 구분선은 '+ 그룹' 앞에 화면이 긋는다). */
 sealed interface NowGroupPickerEntry {
     /** 내 그룹 하나 — 이름만(인원 · 안 읽은 수 없음) · 지금 고른 그룹이면 체크. */
-    data class Group(val teamId: String, val name: String, val isSelected: Boolean) : NowGroupPickerEntry
+    data class Group(
+        val teamId: String,
+        val name: String,
+        val isSelected: Boolean,
+        /** 〔판 13 · 그룹 사진 #12〕 줄 앞 24dp 표지(없거나 가렸으면 null — 첫 글자 네모). */
+        val photoPath: String? = null,
+    ) : NowGroupPickerEntry
     /** 맨 아래 '+ 그룹'(내 그룹 화면 — 코드 넣기 · 공개 그룹 찾기 · 새 그룹 만들기 · 보낸 가입 요청). */
     data object AddGroup : NowGroupPickerEntry
 }
@@ -126,7 +133,7 @@ object NowGroupRules {
      */
     fun pickerEntries(groups: List<GroupSummary>, selectedID: String?, entriesOpen: Boolean): List<NowGroupPickerEntry> {
         if (groups.isEmpty()) return emptyList()
-        val rows = groups.map { g -> NowGroupPickerEntry.Group(g.teamId, displayName(g), g.teamId == selectedID) }
+        val rows = groups.map { g -> NowGroupPickerEntry.Group(g.teamId, displayName(g), g.teamId == selectedID, g.photoPath) }
         return if (showsAddGroup(entriesOpen)) rows + NowGroupPickerEntry.AddGroup else rows
     }
 
@@ -203,6 +210,8 @@ private fun NowGroupNamePicker(
                             open = false
                             onSelect(entry.teamId)
                         },
+                        // 〔판 13 · 그룹 사진 #12〕 줄 앞 24dp 표지(줄 글자가 이름 — 표지 말은 숨김).
+                        leadingIcon = { GroupPhotoIcon(entry.photoPath, entry.name, 24.dp) },
                         trailingIcon = if (entry.isSelected) ({ AingIcon(sf("checkmark", AppIcon.Check), null, size = 18.dp, tint = colors.accent) }) else null,
                         modifier = Modifier.testTag(NowGroupTags.pickerItem(entry.teamId)).semantics { selected = entry.isSelected },
                     )
@@ -261,6 +270,8 @@ internal fun NowGroupCard(
                 .padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 〔판 13 · 그룹 사진 #5〕 카드 첫 줄 앞 40dp 표지(누름 줄이 '…그룹 보기'로 말을 합친다 — 표지 말은 숨김).
+            GroupPhotoIcon(group.photoPath, name, 40.dp, Modifier.padding(end = 10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // 〔다음 판〕 이름(▾)만 팝업 — 카드의 나머지(둘째 줄 · 빈 곳)를 누르면 지금처럼 그룹 화면이다.

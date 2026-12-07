@@ -61,6 +61,8 @@ import com.yehsung.aingcheck.core.stores.me.versionLine
 import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.ui.icons.AingIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
+import com.yehsung.aingcheck.ui.screens.groups.groupPhotosShown
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
@@ -141,12 +143,21 @@ object SettingsRules {
             name = name,
             codeText = if (shareable) code ?: "—" else "—",
             shareText = if (shareable) GroupManageText.shareText(group?.name, invite?.link, code) else null,
+            photoPath = group?.photoPath,
+            hasGroup = group != null,
         )
     }
 }
 
 /** 〔WP-19〕 설정 그룹 절의 값(이름 · 코드 칸 · 공유 글 — null 이면 [공유] 단추가 없다). */
-data class GroupInviteRow(val name: String, val codeText: String, val shareText: String?)
+data class GroupInviteRow(
+    val name: String,
+    val codeText: String,
+    val shareText: String?,
+    /** 〔판 13 · 그룹 사진 #16〕 이름 앞 24dp 표지(폰만 — [groupPhotosShown]). 그룹이 없으면 표지 없음([hasGroup]). */
+    val photoPath: String? = null,
+    val hasGroup: Boolean = false,
+)
 
 @Composable
 fun SettingsScreen(
@@ -401,6 +412,8 @@ private fun GroupInviteSection(store: MeStore, actions: SettingsActions, suspend
         SectionTitle(MeText.groupSection)
         InsetGroup {
             GroupRow {
+                // 〔판 13 · 그룹 사진 #16〕 폰만(Windows 는 앞머리가 없어 지금 줄 그대로). 줄 글자가 이름 — 표지 말은 숨김.
+                if (row.hasGroup && groupPhotosShown()) GroupPhotoIcon(row.photoPath, row.name, 24.dp)
                 Text(row.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
             }
             GroupRow(divider = if (row.shareText != null) RowDivider.Card else RowDivider.None) {

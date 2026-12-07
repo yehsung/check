@@ -2,7 +2,9 @@
 // 맞춤: 아이폰 1.0.20(ios-1020-restructure 0227aae8) · restructure-1125/r4/mobile-1126-2344/report-profile-alignment.md
 package com.yehsung.aingcheck.core.rules.text
 
+import com.yehsung.aingcheck.core.wire.messages.GroupPhotoPath
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.core.wire.models.ReportTargetKind
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
 
@@ -90,4 +92,27 @@ object GroupReportRules {
 
     /** 직접 적기 칸 눈금 'n/200'(1:1 신고와 같은 셈 — 유니코드 스칼라). */
     fun counterText(raw: String): String = "${ContentReportDetail.length(raw)}/${ContentReportDetail.maxLength}"
+
+    /**
+     * 〔판 13 · 그룹 사진 CONTRACT §2-6 · §8-5-2 · §8-5-3 · §8-7〕 그룹 신고에서 고를 것. 둘이면 '무엇을 신고할까요?' 고르기, 하나면 그 시트로 바로, 없으면
+     * 입구(깃발 · 줄)를 세우지 않는다.
+     * - [nameReportable] = 이름을 신고할 수 있나(이름 가린 줄 · 그룹장 자기 그룹이면 거짓 — 서버가 늘 invalid).
+     * - [photoGateOpen] = `features.team_photo` 가 열렸고 그 자리가 사진 신고를 받는 자리인가(공개 찾기 · 리그의 내 그룹 줄은 거짓).
+     * - [photoMine] = 그 사진을 내가 올렸다(`team_mine.photo_mine`). 역할로 넓게 빼지 않는다 — 그룹장이 부그룹장이 올린 사진을 신고할 수 있다.
+     */
+    fun targets(nameReportable: Boolean, photoPath: String?, photoGateOpen: Boolean, photoMine: Boolean): List<GroupReportTarget> = buildList {
+        if (nameReportable) add(GroupReportTarget.Name)
+        if (photoGateOpen && GroupPhotoPath.isServerShaped(photoPath) && !photoMine) add(GroupReportTarget.Photo)
+    }
+}
+
+/** 〔판 13 · 그룹 사진〕 그룹 신고의 대상(서버 `p_kind`). */
+enum class GroupReportTarget(val kind: String) {
+    Name(ReportTargetKind.teamName),
+    Photo(ReportTargetKind.teamPhoto),
+    ;
+
+    companion object {
+        fun ofKind(kind: String?): GroupReportTarget? = entries.firstOrNull { it.kind == kind }
+    }
 }

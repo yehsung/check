@@ -91,6 +91,11 @@ data class AppBootstrap(
          * [ServerGateState.chatGroupFormatOn](이번 실행에 받은 app_bootstrap 만 · 저장본 · client_release 는 보지 않는다).
          */
         val chatGroupFormat: Boolean? = null,
+        /**
+         * 〔판 13 · 그룹 사진 CONTRACT §2-5〕 `team_photo`(= app_config.team_photo_enabled). 참일 때만 그룹 사진 바꾸기 입구 · 사진 신고 고르기가 선다.
+         * 보기에는 문이 없다(사진 경로가 오면 그린다). 없는 키 = 꺼짐. 자리 인자로 만드는 시험이 있어 **맨 끝**에 둔다.
+         */
+        val teamPhoto: Boolean? = null,
     ) {
         fun toJson(): JsonObject = jsonObjectOfPresent(
             "groups_ui" to groupsUi?.let(::JsonPrimitive),
@@ -101,6 +106,7 @@ data class AppBootstrap(
             "person_work" to personWork?.let(::JsonPrimitive),
             "avatar_folder" to avatarFolder?.let(::JsonPrimitive),
             "chat_group_format" to chatGroupFormat?.let(::JsonPrimitive),
+            "team_photo" to teamPhoto?.let(::JsonPrimitive),
         )
 
         object Serializer : KSerializer<Features> {
@@ -116,6 +122,7 @@ data class AppBootstrap(
                     personWork = c.lossyBool("person_work"),
                     avatarFolder = c.lossyBool("avatar_folder"),
                     chatGroupFormat = c.lossyBool("chat_group_format"),
+                    teamPhoto = c.lossyBool("team_photo"),
                 )
             }
             override fun serialize(encoder: Encoder, value: Features) {
@@ -235,7 +242,7 @@ data class AppBootstrap(
             gate = GateMode.off,
             features = Features(
                 groupsUi = false, teamChat = false, globalRank = false, socialLogin = false, stakeFree = false,
-                personWork = false, avatarFolder = false,
+                personWork = false, avatarFolder = false, teamPhoto = false,
             ),
         )
     }

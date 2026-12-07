@@ -70,6 +70,7 @@ import com.yehsung.aingcheck.ui.screens.profile.PersonProfileHost
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileRequest
 import com.yehsung.aingcheck.ui.screens.profile.canOpen
 import com.yehsung.aingcheck.ui.screens.groups.GroupPersonSheet
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
 import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
 import com.yehsung.aingcheck.ui.screens.messages.MessagesBlockConfirmSheet
 import com.yehsung.aingcheck.ui.screens.settingscommon.InsetGroup
@@ -97,7 +98,13 @@ private enum class PersonStep { Menu, Report, ReportAndBlock, Block }
 
 /** 사람별 순위 판(리그 판 [내 그룹]). [person] 이 있으면 내 줄이 아닌 줄을 눌러 사람 시트를 연다. */
 @Composable
-internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scope: CoroutineScope, person: RankingsPersonDeps? = null) {
+internal fun PersonRankingSection(
+    store: RankingsStore,
+    me: RankingsMyFace,
+    scope: CoroutineScope,
+    person: RankingsPersonDeps? = null,
+    groupPhotos: Boolean = false,
+) {
     val colors = AingTheme.colors
     val people = store.people
     val group = store.peopleGroup
@@ -107,7 +114,11 @@ internal fun PersonRankingSection(store: RankingsStore, me: RankingsMyFace, scop
     val profile = person?.profile
     var notice by remember { mutableStateOf<String?>(null) }
     Column(Modifier.testTag(RankingsTags.PEOPLE)) {
-        SectionHeader(RankingsText.peopleTitle(group?.name, people.weekKey, people.now)) {
+        // 〔판 13 · 그룹 사진 #21〕 '<그룹 이름> · <주>' 머리 앞 18dp 표지(그룹을 알 때 · 폰만 — Windows 는 groupPhotos 꺼짐). 표지 말은 숨김(머리 글자).
+        val headerIcon: (@Composable () -> Unit)? = if (groupPhotos && group != null) {
+            { GroupPhotoIcon(group.photoPath, group.name?.takeIf { it.isNotEmpty() } ?: RankingsText.scopeGroup, 18.dp) }
+        } else null
+        SectionHeader(RankingsText.peopleTitle(group?.name, people.weekKey, people.now), leading = headerIcon) {
             if (team != null) {
                 PeriodStepper(
                     people.canStepBack, people.canStepForward, RankingsText.previousWeek, RankingsText.nextWeek,
@@ -278,7 +289,7 @@ internal fun RankingsScopePicker(store: RankingsStore, modifier: Modifier = Modi
 
 /** [내 그룹] 아래 그룹 칩(지금 탭과 같은 고른 그룹 — 고르면 지금 탭 칩도 바뀐다). 토큰 · 미니게임은 첫 칩이 '모든 그룹'. */
 @Composable
-internal fun RankingsGroupChips(store: RankingsStore, modifier: Modifier = Modifier) {
+internal fun RankingsGroupChips(store: RankingsStore, modifier: Modifier = Modifier, groupPhotos: Boolean = false) {
     val selected = store.selectedChipGroupID
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -290,13 +301,17 @@ internal fun RankingsGroupChips(store: RankingsStore, modifier: Modifier = Modif
         }
         for (group in store.myGroups) {
             val name = group.name?.takeIf { it.isNotEmpty() } ?: RankingsText.scopeGroup
-            RankingsChipButton(name, selected = selected == group.teamId, tag = RankingsTags.CHIP_PREFIX + group.teamId) { store.selectChip(group.teamId) }
+            // 〔판 13 · 그룹 사진 #15〕 칩 글자 앞 18dp 표지(폰만). 칩이 말을 정하므로 표지 말은 숨김.
+            RankingsChipButton(
+                name, selected = selected == group.teamId, tag = RankingsTags.CHIP_PREFIX + group.teamId,
+                photo = if (groupPhotos) ({ GroupPhotoIcon(group.photoPath, name, 18.dp) }) else null,
+            ) { store.selectChip(group.teamId) }
         }
     }
 }
 
 @Composable
-private fun RankingsChipButton(text: String, selected: Boolean, tag: String, tap: () -> Unit) {
+private fun RankingsChipButton(text: String, selected: Boolean, tag: String, photo: (@Composable () -> Unit)? = null, tap: () -> Unit) {
     val colors = AingTheme.colors
     val shape = CircleShape
     val base = Modifier.heightIn(min = 34.dp).testTag(tag)
@@ -308,11 +323,14 @@ private fun RankingsChipButton(text: String, selected: Boolean, tag: String, tap
             onClick(label = null) { tap(); true }
         }
     val styled = if (selected) base.background(colors.accentFill, shape) else base.background(colors.surface, shape).border(1.dp, colors.separator, shape)
-    Box(styled.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(
-            text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (selected) colors.onAccentFill else colors.label, maxLines = 1,
-        )
+    Box(styled.padding(start = if (photo != null) 8.dp else 14.dp, end = 14.dp), contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            photo?.invoke()
+            Text(
+                text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (selected) colors.onAccentFill else colors.label, maxLines = 1,
+            )
+        }
     }
 }
 

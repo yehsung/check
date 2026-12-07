@@ -76,6 +76,8 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
         val teamId = entry.toRoute<Dest.GroupDetail>().teamId
         val store = rememberGroupStore(groups, teamId, ::GroupSettingsStore)
         GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
+        // 〔판 13 · 그룹 사진〕 큰 표지를 누르면 사진 고르기 → 자르기(칸 조건 · 단추 조건은 화면이 본다 — 스위치가 꺼지면 누를 수 없다).
+        val pickPhoto = rememberGroupPhotoEditor(store)
         GroupInfoScreen(
             store,
             GroupInfoActions(
@@ -86,6 +88,7 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
                 openMembers = { deps.open(Dest.GroupMembers(teamId)) },
                 // [대화방 n] = WP-12 입구 단추(안 읽은 수 · 알림 끈 방 회색 — 대화방 스토어 한 곳). 방은 메시지 탭 그래프의 TeamChat.
                 chatEntry = { TeamChatEntryButton(app.phone.teamChat, teamId) { deps.open(Dest.TeamChat(teamId)) } },
+                pickGroupPhoto = pickPhoto,
             ),
         )
     }
@@ -93,6 +96,8 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
         val teamId = entry.toRoute<Dest.GroupSettings>().teamId
         val store = rememberGroupStore(groups, teamId, ::GroupSettingsStore)
         GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
+        // 〔판 13 · 그룹 사진〕 '그룹 사진' 칸 [사진 바꾸기]. 칸은 `features.team_photo` 가 켜졌을 때만 선다(꺼지면 서버를 부르지 않는다).
+        val pickPhoto = rememberGroupPhotoEditor(store)
         GroupSettingsScreen(
             store,
             GroupSettingsActions(
@@ -101,6 +106,7 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
                 openRequests = { deps.open(Dest.GroupRequests(teamId)) },
                 openMembers = { deps.open(Dest.GroupMembers(teamId)) },
                 openMegaphones = { deps.open(GroupManageDest.Megaphones(teamId)) },
+                pickGroupPhoto = pickPhoto,
             ),
         )
     }

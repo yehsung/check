@@ -12,6 +12,7 @@ import com.yehsung.aingcheck.core.net.joinPublicGroup
 import com.yehsung.aingcheck.core.net.reportTarget
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportTarget
 import com.yehsung.aingcheck.core.rules.text.GroupReportText
 import com.yehsung.aingcheck.core.rules.text.TextScalars
 import com.yehsung.aingcheck.core.wire.models.ContentReportReason
@@ -294,7 +295,24 @@ class GroupDiscoverStore(val groups: GroupsStore, private val debounceMillis: Lo
      * 〔다듬기 3〕 이유는 서버 넷 · '기타'면 직접 적기(200자 — 넘치면 보내지 않음, [GroupReportRules]) · 결과 문구는 [GroupReportText] 표.
      * 왕복은 그룹 스토어 범위에서 돈다(시트가 닫혀도 결과 한 줄은 선다).
      */
-    suspend fun report(item: PublicGroupItem, reason: ContentReportReason, detail: String = ""): Boolean {
+    /**
+     * 〔판 13 · 그룹 사진 CONTRACT §8-5-2 · §8-5-3 · §8-7〕 이 줄에서 신고할 수 있는 것. 이름 가린 줄은 [그룹 이름]을 빼고 사진이 보이면 [그룹 사진]만,
+     * 내 그룹 줄은 사진 신고를 달지 않는다(자기 그룹 신고는 그룹 설정 [이 그룹 신고]로만) — 그래서 남는 사진은 늘 남의 그룹 것이라 photoMine 은 거짓.
+     */
+    fun reportTargets(item: PublicGroupItem, photoGateOpen: Boolean = context.serverGate.teamPhotoOpen): List<GroupReportTarget> =
+        // 〔아이폰 1.0.24 · 맥 0.4.4 맞춤〕 내 그룹 줄에는 깃발이 아예 없다(이름 신고도 — 자기 그룹 신고는 그룹 설정 [이 그룹 신고]로만).
+        if (rowState(item) == PublicGroupRowState.Member) {
+            emptyList()
+        } else {
+            GroupReportRules.targets(
+                nameReportable = item.nameHidden != true,
+                photoPath = item.photoPath,
+                photoGateOpen = photoGateOpen,
+                photoMine = false,
+            )
+        }
+
+    suspend fun report(item: PublicGroupItem, reason: ContentReportReason, detail: String = "", kind: String = ReportTargetKind.teamName): Boolean {
         if (!reportAvailable) return false
         if (context.serverGate.isSuspended) {
             setNotice(BlockReportText.reportSuspended, isError = true)
@@ -310,7 +328,7 @@ class GroupDiscoverStore(val groups: GroupsStore, private val debounceMillis: Lo
         return groups.scope.async {
             val message = try {
                 val response = context.withSessionRetry { s ->
-                    service.reportTarget(s.accessToken, kind = ReportTargetKind.teamName, teamID = item.teamId, reason = reason.rawValue, detail = payload)
+                    service.reportTarget(s.accessToken, kind = kind, teamID = item.teamId, reason = reason.rawValue, detail = payload)
                 }
                 if (generation != context.generation) return@async false
                 if (response == null) {

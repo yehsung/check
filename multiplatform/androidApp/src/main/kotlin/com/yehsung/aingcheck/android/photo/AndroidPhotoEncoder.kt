@@ -40,7 +40,8 @@ object AndroidPhotoEncoder : PhotoEncoding {
         return Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * k).roundToInt()), max(1, (bitmap.height * k).roundToInt()), true)
     }
 
-    private fun rotateByExif(bitmap: Bitmap, data: ByteArray): Bitmap {
+    /** 〔판 13 · 그룹 사진〕 GroupPhotoJpeg 의 API 26~27 길이 다시 쓴다(동작 그대로 — private → internal). */
+    internal fun rotateByExif(bitmap: Bitmap, data: ByteArray): Bitmap {
         val orientation = runCatching { ExifInterface(ByteArrayInputStream(data)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
             .getOrDefault(ExifInterface.ORIENTATION_NORMAL)
         val degrees = when (orientation) {

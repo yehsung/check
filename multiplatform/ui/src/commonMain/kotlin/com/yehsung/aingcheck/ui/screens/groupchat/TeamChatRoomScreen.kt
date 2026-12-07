@@ -115,6 +115,7 @@ import com.yehsung.aingcheck.core.wire.models.MessagePhotoAttachment
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
 import com.yehsung.aingcheck.ui.screens.groups.GroupReportSheet
 import com.yehsung.aingcheck.ui.screens.groups.TeamChatTags
 import com.yehsung.aingcheck.ui.screens.messages.BindFieldToStore
@@ -392,6 +393,8 @@ private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit)
                 .testTag(TeamChatTags.BACK),
             contentAlignment = Alignment.Center,
         ) { AingIcon(AppIcon.ChevronLeft, null, size = 26.dp, tint = colors.label) }
+        // 〔판 13 · 그룹 사진〕 이름 앞 28dp 표지. 바로 옆 이름 글자가 읽으므로 표지 말은 숨긴다(CONTRACT §8-5-4).
+        GroupPhotoIcon(store.groupPhotoPath(teamID), store.groupName(teamID), 28.dp, Modifier.padding(start = 4.dp))
         Text(
             store.groupName(teamID),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),

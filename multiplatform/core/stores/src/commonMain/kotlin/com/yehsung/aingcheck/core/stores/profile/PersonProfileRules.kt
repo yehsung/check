@@ -67,10 +67,17 @@ data class PersonProfileBlocks(
 )
 
 /** 내 그룹 한 칸(이름 · 근무 보이기 · 목표). [GroupSummary] 에서 만든다 — 시험이 손으로 만들 수 있게 평평하게 둔다. */
-data class PersonProfileMyGroup(val teamID: String, val name: String?, val showWork: Boolean = true, val weeklyGoalHours: Long? = null) {
+data class PersonProfileMyGroup(
+    val teamID: String,
+    val name: String?,
+    val showWork: Boolean = true,
+    val weeklyGoalHours: Long? = null,
+    /** 〔판 13 · 그룹 사진〕 team_mine `photo_path`. */
+    val photoPath: String? = null,
+) {
     companion object {
         fun of(summary: GroupSummary): PersonProfileMyGroup =
-            PersonProfileMyGroup(summary.teamId, summary.name, summary.prefs?.showWork != false, summary.weeklyGoalHours)
+            PersonProfileMyGroup(summary.teamId, summary.name, summary.prefs?.showWork != false, summary.weeklyGoalHours, summary.photoPath)
     }
 }
 
@@ -145,7 +152,13 @@ data class PersonProfileTiles(
     val rank: PersonProfileRankTile?,
 )
 
-data class PersonProfileSharedGroup(val teamID: String, val name: String, val isContext: Boolean)
+data class PersonProfileSharedGroup(
+    val teamID: String,
+    val name: String,
+    val isContext: Boolean,
+    /** 〔판 13 · 그룹 사진 #13〕 칩 앞 표지(없거나 가렸으면 null — 첫 글자 네모). */
+    val photoPath: String? = null,
+)
 
 data class PersonProfileModel(
     /** 입구가 프로필을 열 수 있나(게이트 · 탈퇴). 거짓이면 나머지는 읽지 않는다. */
@@ -283,7 +296,7 @@ object PersonProfileRules {
         val ids = (directoryTeamIDs.orEmpty() + listOfNotNull(contextGroupID)).map { it.lowercase() }.toSet()
         val shared = myGroups.filter { it.teamID.lowercase() in ids }
         val (first, rest) = shared.partition { sameID(it.teamID, contextGroupID) }
-        return (first + rest).map { PersonProfileSharedGroup(it.teamID, GroupManageText.displayName(it.name), sameID(it.teamID, contextGroupID)) }
+        return (first + rest).map { PersonProfileSharedGroup(it.teamID, GroupManageText.displayName(it.name), sameID(it.teamID, contextGroupID), it.photoPath) }
     }
 
     fun model(input: PersonProfileInput): PersonProfileModel {

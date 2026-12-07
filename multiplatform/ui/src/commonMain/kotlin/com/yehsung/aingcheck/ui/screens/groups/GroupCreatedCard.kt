@@ -53,7 +53,11 @@ fun GroupCreatedCard(
             AingIcon(sf("checkmark.circle.fill", AppIcon.CheckCircleFill), null, size = 24.dp, tint = colors.working)
             Column(Modifier.weight(1f)) {
                 Text(GroupListText.createdTitle, style = MaterialTheme.typography.titleMedium, color = colors.label)
-                Text("‘$name’", style = MaterialTheme.typography.bodyMedium, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // 〔판 13 · 그룹 사진 #22〕 막 만든 그룹은 사진이 없어 늘 첫 글자 네모(표지가 없던 자리에 새로 넣을 때도 같은 규칙 — 계약 §1).
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GroupPhotoIcon(null, name, 24.dp)
+                    Text("‘$name’", style = MaterialTheme.typography.bodyMedium, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         if (code != null) {

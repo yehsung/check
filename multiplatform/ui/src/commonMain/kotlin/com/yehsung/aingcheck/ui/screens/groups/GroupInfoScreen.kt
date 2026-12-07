@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.groups.GroupManageText
+import com.yehsung.aingcheck.core.stores.groups.GroupPhotoText
 import com.yehsung.aingcheck.core.stores.groups.GroupPrefField
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -52,6 +53,8 @@ class GroupInfoActions(
     val openRequests: () -> Unit,
     val openMembers: () -> Unit,
     val chatEntry: (@Composable () -> Unit)? = null,
+    /** 〔판 13 · 그룹 사진〕 사진 고르기 길(안드로이드 조립만 넘긴다 — 시험 · 미리보기는 null = 큰 표지를 누를 수 없다). */
+    val pickGroupPhoto: (() -> Unit)? = null,
 )
 
 /**
@@ -77,17 +80,33 @@ fun GroupInfoScreen(store: GroupSettingsStore, actions: GroupInfoActions, modifi
         Column(Modifier.fillMaxWidth().then(scroll).then(GroupBodyPadding), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
             ShowWorkLine(store)
             AingCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-                    Text(
-                        GroupManageText.displayName(store.name),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = colors.label,
-                        modifier = Modifier.weight(1f, fill = false),
-                        maxLines = 2,
-                    )
-                    GroupRoleBadge(summary.role, Modifier.testTag(GroupManageTags.ROLE_BADGE), showMember = true)
-                    if (summary.adminManaged == true) {
-                        AingChipLabel(GroupManageText.adminManagedBadge, colors.label2, modifier = Modifier.testTag(GroupManageTags.ADMIN_BADGE))
+                // 〔판 13 · 그룹 사진 #3〕 72dp 큰 표지 + 이름 · 역할 줄. 표지 말은 늘 숨긴다(옆 이름 글자 — CONTRACT §8-5-4). 바꿀 수 있을 때만 눌러
+                // 사진을 고른다 — 그때 단추 말은 이름이 아니라 할 일 '그룹 사진 바꾸기'(이름이 두 번 읽히지 않게).
+                val pick = actions.pickGroupPhoto
+                val canPick = pick != null && store.photoCardShown(gate) && store.photoButtonsEnabled(gate)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
+                    val tap = if (canPick && pick != null) {
+                        Modifier
+                            .clickable(role = Role.Button, onClickLabel = GroupPhotoText.changeAction) { store.clearPhotoNotice(); pick() }
+                            .semantics { contentDescription = GroupPhotoText.changeAction }
+                    } else Modifier
+                    GroupPhotoIcon(store.displayPhotoPath, GroupManageText.displayName(store.name), 72.dp, Modifier.testTag(GroupPhotoTags.INFO_ICON).then(tap))
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AingDimens.space2),
+                    ) {
+                        Text(
+                            GroupManageText.displayName(store.name),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colors.label,
+                            modifier = Modifier.weight(1f, fill = false),
+                            maxLines = 2,
+                        )
+                        GroupRoleBadge(summary.role, Modifier.testTag(GroupManageTags.ROLE_BADGE), showMember = true)
+                        if (summary.adminManaged == true) {
+                            AingChipLabel(GroupManageText.adminManagedBadge, colors.label2, modifier = Modifier.testTag(GroupManageTags.ADMIN_BADGE))
+                        }
                     }
                 }
                 GroupInfoLine(GroupManageText.infoMembers, GroupManageText.membersLine(summary.memberCount, summary.memberCap))
@@ -98,6 +117,13 @@ fun GroupInfoScreen(store: GroupSettingsStore, actions: GroupInfoActions, modifi
                     GroupManageText.infoInviteByMembers,
                     if (store.inviteByMembers) GroupManageText.inviteByMembersOn else GroupManageText.inviteByMembersOff,
                 )
+            }
+            // 〔판 13 · 그룹 사진〕 큰 표지로 올리는 중 · 결과 한 줄은 정보 카드 바로 아래(화면 맨 아래 한 줄은 안 보일 수 있다).
+            store.photoWork?.let {
+                Text(GroupPhotoText.progress(it), style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.testTag(GroupPhotoTags.PROGRESS))
+            }
+            store.photoNotice?.let {
+                InlineNotice(it, if (store.photoNoticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.testTag(GroupPhotoTags.NOTICE))
             }
             if (summary.nameHidden == true) {
                 InlineNotice(GroupManageText.nameHiddenNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.NAME_HIDDEN_NOTE))

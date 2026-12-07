@@ -233,7 +233,7 @@ class AppContainer(
             lifecycle = lifecycle,
             currentBuild = clientIdentity.build.toLong(),
             accountCleanup = DefaultAndroidAccountCleanup(app, pushTokenDeleter = { pushSystem.unregisterForRemoteNotifications() }),
-            screenArt = ScreenArt(AvatarPhotoLoader { url -> photoLoader.load(url) }),
+            screenArt = ScreenArt(AvatarPhotoLoader { url -> photoLoader.load(url) }, groupPhotoBase = ProdConfig.SUPABASE_URL),
             primerVisible = pushSystem.isPrimerVisible,
             rummyArtSource = AndroidRummyArtSource({ rummyArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidRummyArtSource.CACHE_DIR)),
             social = socialSignIn,

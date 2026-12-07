@@ -78,6 +78,12 @@ object RPCStatus {
     // 대화방(§3-6)
     const val invalidPhoto = "invalid_photo"
 
+    /**
+     * 〔판 13 · 그룹 사진 CONTRACT §2-3〕 `team_photo_begin` 의 하루 한도. **[rateLimit](`rate_limit` — report_target 낱말)과 글자가 다르다** — 그것을 쓰면
+     * 한도가 '그 밖' 문구로 샌다.
+     */
+    const val rateLimited = "rate_limited"
+
     /** 계약 §3 공통 상태값(모든 auth RPC 가 낼 수 있음). */
     val common: Set<String> = setOf(ok, unauthorized, invalid, notEnabled, suspended, forbidden, notMember, flood, blackout, tooLong, notText, forbiddenWord)
 
@@ -127,6 +133,11 @@ object RPCStatusWords {
     val teamRotateCode: Set<String> = setOf(S.ok, S.forbidden, S.notEnabled)
     val teamSetMyPrefs: Set<String> = setOf(S.ok, S.notMember, S.notEnabled)
 
+    // 〔판 13 · 그룹 사진 CONTRACT §2-3〕 rate_limited 는 begin 에만, invalid_photo 는 set 에만. remove 의 invalid 는 받아도 해가 없어 넣었다.
+    val teamPhotoBegin: Set<String> = setOf(S.ok, S.unauthorized, S.notEnabled, S.forbidden, S.suspended, S.rateLimited)
+    val teamSetPhoto: Set<String> = setOf(S.ok, S.unauthorized, S.notEnabled, S.forbidden, S.suspended, S.invalid, S.invalidPhoto)
+    val teamRemovePhoto: Set<String> = setOf(S.ok, S.unauthorized, S.notEnabled, S.forbidden, S.suspended, S.invalid)
+
     // §3-8 확성기(새 함수 하나)
     val teamMegaphoneHide: Set<String> = setOf(S.ok, S.forbidden)
 
@@ -143,6 +154,17 @@ object RPCStatusWords {
     val teamChatPage: Set<String> = setOf(S.ok, S.notMember, S.notEnabled)
     val teamChatMarkRead: Set<String> = setOf(S.ok, S.notEnabled)
     val teamChatUnread: Set<String> = setOf(S.ok, S.notEnabled)
+}
+
+/** 〔판 13 · 그룹 사진 CONTRACT §2-3 · §8-1 8〕 거절 `reason` 낱말. 모르는 reason 은 '그 밖'으로 접는다. */
+object GroupPhotoReason {
+    const val role = "role"
+    const val photoLocked = "photo_locked"
+    const val badPath = "bad_path"
+    const val missing = "missing"
+    const val used = "used"
+    const val expired = "expired"
+    const val badFile = "bad_file"
 }
 
 /** `team_mine.mode`(= `app_bootstrap.mode`). **모르는 값·없음 = legacy**(지금 화면 그대로가 안전한 쪽). */

@@ -74,6 +74,8 @@ import com.yehsung.aingcheck.ui.components.RubyChipStyle
 import com.yehsung.aingcheck.ui.components.dotColor
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
+import com.yehsung.aingcheck.ui.screens.groups.groupPhotosShown
 import com.yehsung.aingcheck.ui.screens.settingscommon.AingChipLabel
 import com.yehsung.aingcheck.ui.screens.settingscommon.CenterBadge
 import com.yehsung.aingcheck.ui.screens.settingscommon.GroupRow
@@ -229,6 +231,10 @@ private fun MeMyGroupsLine(row: MeMyGroupsRow, onOpen: () -> Unit, modifier: Mod
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        // 〔판 13 · 그룹 사진 #19〕 폰만(Windows 는 앞머리가 없어 지금 줄 그대로). 누름 줄이 말을 합친다 — 표지 말은 숨김.
+        if (row.showsGroupIcon && groupPhotosShown()) {
+            GroupPhotoIcon(row.photoPath, row.summary, 18.dp, Modifier.padding(end = 4.dp))
+        }
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.label)) { append(row.title) }

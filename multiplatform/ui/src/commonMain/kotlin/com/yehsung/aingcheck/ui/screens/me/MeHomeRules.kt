@@ -21,7 +21,14 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** 〔판 10 · WP-03〕 나 탭 '내 그룹' 줄(B안 — 팀 이름 줄 자리). [title] '내 그룹 3개'(굵게) · [summary] 고른 그룹 이름(길면 말줄임). */
-data class MeMyGroupsRow(val title: String, val summary: String)
+data class MeMyGroupsRow(
+    val title: String,
+    val summary: String,
+    /** 〔판 13 · 그룹 사진 #19〕 줄 앞 18dp 표지(고른 그룹 — 없거나 가렸으면 null · 첫 글자 네모). */
+    val photoPath: String? = null,
+    /** 고른 그룹이 있을 때만 표지(그룹이 없으면 '아직 든 그룹이 없어요' — 표지 없음). 그때 [summary] 가 그 그룹 이름이다(첫 글자 네모의 글자). */
+    val showsGroupIcon: Boolean = false,
+)
 
 /** 기록 덩어리의 세 상태(Swift `ContributionGridPhase`). */
 enum class MeRecordsPhase { Ready, Loading, Failed }
@@ -59,7 +66,10 @@ object MeHomeRules {
     fun myGroupsRow(isOpen: Boolean, groups: List<GroupSummary>, selectedID: String?): MeMyGroupsRow? {
         if (!isOpen) return null
         val selected = groups.firstOrNull { it.teamId == selectedID } ?: groups.firstOrNull()
-        return MeMyGroupsRow(GroupsText.myGroupsTitle(groups.size), GroupsText.myGroupsSummary(selected?.name, groups.size))
+        return MeMyGroupsRow(
+            GroupsText.myGroupsTitle(groups.size), GroupsText.myGroupsSummary(selected?.name, groups.size),
+            photoPath = selected?.photoPath, showsGroupIcon = selected != null,
+        )
     }
 
     /**

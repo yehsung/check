@@ -470,6 +470,9 @@ class NowStore(
     /** 고른 그룹(순위 탭과 같은 값). 개인 · 아직 모름이면 null. */
     val selectedGroup: GroupSummary? get() = context.sessionStore.profile?.selectedGroup
 
+    /** 〔판 13 · 그룹 사진 #17〕 '근무 중' 첫 묶음 머리(고른 그룹 이름) 앞 표지 — 소속과 고른 그룹이 같을 때만(다르면 null · 첫 글자 네모). */
+    val boardGroupPhotoPath: String? get() = selectedGroup?.takeIf { it.teamId == membership?.teamID }?.photoPath
+
     /** group 모드에서 소속을 읽었고 그룹이 없다(개인 — 목표 없는 카드 · 개인 안내 카드 · 근무는 연다). legacy 는 늘 false([hasNoTeam] 이 판 9 몫). */
     val isPersonal: Boolean
         get() {

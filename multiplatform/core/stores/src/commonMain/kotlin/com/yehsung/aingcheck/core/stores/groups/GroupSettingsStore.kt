@@ -7,7 +7,23 @@ package com.yehsung.aingcheck.core.stores.groups
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.net.PrivateStorageError
+import com.yehsung.aingcheck.core.net.beginGroupPhoto
 import com.yehsung.aingcheck.core.net.disbandGroup
+import com.yehsung.aingcheck.core.net.removeGroupPhoto
+import com.yehsung.aingcheck.core.net.reportTarget
+import com.yehsung.aingcheck.core.net.setGroupPhoto
+import com.yehsung.aingcheck.core.net.uploadGroupPhoto
+import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import com.yehsung.aingcheck.core.rules.text.GroupReportRules
+import com.yehsung.aingcheck.core.rules.text.GroupReportTarget
+import com.yehsung.aingcheck.core.rules.text.GroupReportText
+import com.yehsung.aingcheck.core.session.app.ServerGateState
+import com.yehsung.aingcheck.core.wire.messages.GroupPhotoPath
+import com.yehsung.aingcheck.core.wire.models.ContentReportReason
+import com.yehsung.aingcheck.core.wire.models.GroupPhotoReason
+import com.yehsung.aingcheck.core.wire.models.RPCStatusWords
+import com.yehsung.aingcheck.core.wire.models.ReportTargetKind
 import com.yehsung.aingcheck.core.net.fetchGroupBoard
 import com.yehsung.aingcheck.core.net.leaveGroup
 import com.yehsung.aingcheck.core.net.rotateInviteCode
@@ -21,11 +37,19 @@ import com.yehsung.aingcheck.core.wire.models.GroupPrefs
 import com.yehsung.aingcheck.core.wire.models.GroupRole
 import com.yehsung.aingcheck.core.wire.models.GroupVisibility
 import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /** 그룹 설정 한 칸의 이름(저장 중 표시 · 덮개). */
 enum class GroupSettingField { Name, Visibility, JoinPolicy, InviteByMembers, WeeklyGoal }
+
+/** 〔판 13 · 그룹 사진〕 막 바꾼 사진을 team_mine 이 따라올 때까지 덮는 값. */
+sealed interface GroupPhotoOverlay {
+    data class Set(val path: String) : GroupPhotoOverlay
+    data object Removed : GroupPhotoOverlay
+}
 
 /** 그룹별 내 설정 한 칸(나에게만 적용). celebrate 는 두지 않는다(A-26). */
 enum class GroupPrefField { ShowWork, NotifyMuted, ChatMuted }
@@ -384,6 +408,246 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
             }
             isDisbanding = false
         }
+    }
+
+    // ================================================================ 〔판 13〕 그룹 사진(CONTRACT §4 · 인계 HANDOFF-android 4-7)
+
+    /** 막 바꾼 사진(team_mine 이 따라올 때까지). */
+    var photoOverlay: GroupPhotoOverlay? by mutableStateOf(null)
+        private set
+
+    /** 지금 하는 일(진행 글 '사진을 올리는 중…' / '사진을 지우는 중…'). */
+    var photoWork: GroupPhotoWork? by mutableStateOf(null)
+        private set
+
+    val photoBusy: Boolean get() = photoWork != null
+
+    /** 사진 칸 한 줄(결과 · 거절). */
+    var photoNotice: String? by mutableStateOf(null)
+        private set
+
+    var photoNoticeIsError: Boolean by mutableStateOf(false)
+        private set
+
+    /** 그릴 값: 덮개가 있으면 덮개, 없으면 team_mine. */
+    val displayPhotoPath: String?
+        get() = when (val o = photoOverlay) {
+            is GroupPhotoOverlay.Set -> o.path
+            GroupPhotoOverlay.Removed -> null
+            null -> summary?.photoPath
+        }
+
+    /**
+     * 사진 칸이 서나: 사진 문(`features.team_photo`)이 열렸고 그룹장 · 부그룹장이다(소마 · 정지 포함 — 정지는 단추만 끈다). 고르기 길을 조립이
+     * 넘겼는지는 화면이 함께 본다. 문이 꺼져 있으면 칸이 아예 없다 — 서버를 부르지 않으니 `not_enabled` 글자도 볼 일이 없다(#d_7oTkpPLM8cQ6).
+     */
+    fun photoCardShown(gate: ServerGateState): Boolean = gate.teamPhotoOpen && permissions(gate).canEditGroupPhoto
+
+    /** 단추를 누를 수 있나(정지 · 운영자 잠금 · 하는 중이면 끈다). */
+    fun photoButtonsEnabled(gate: ServerGateState): Boolean = !gate.isSuspended && summary?.photoLocked != true && !photoBusy
+
+    /** 고른 파일을 못 읽거나 못 풀었다(자르기 화면을 띄우지 않는다). */
+    fun sayPhotoUnusable() = sayPhoto(GroupPhotoText.unusable, error = true)
+
+    fun clearPhotoNotice() {
+        photoNotice = null
+        photoNoticeIsError = false
+    }
+
+    /**
+     * 올리기: [encode](껍데기가 자른 그림을 JPEG 로 굽는 일)가 바이트를 주면 begin → Storage POST → set → team_mine. 굽기가 null · 빈 바이트 · 480KB
+     * 넘음이면 begin 을 부르지 않고 실패 한 줄. set 이 `invalid_photo`(expired · used)면 **begin 부터 한 번만** 다시.
+     */
+    fun uploadPhoto(onEnd: (GroupPhotoUploadEnd) -> Unit = {}, encode: suspend () -> ByteArray?): Job? {
+        if (photoBusy || !isAvailable) return null
+        if (isSuspended) {
+            sayPhoto(GroupManageText.suspended, error = true)
+            return null
+        }
+        rememberName()
+        photoWork = GroupPhotoWork.Uploading
+        clearPhotoNotice()
+        return writeScope.launch {
+            var end = GroupPhotoUploadEnd.Closed
+            try {
+                end = runUpload(encode)
+            } finally {
+                photoWork = null
+                onEnd(end)
+            }
+        }
+    }
+
+    private suspend fun runUpload(encode: suspend () -> ByteArray?): GroupPhotoUploadEnd {
+        val jpeg = try {
+            encode()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        }
+        if (jpeg == null || jpeg.isEmpty() || jpeg.size > GroupPhotoPath.maxUploadBytes) return failedToUpload()
+        var retried = false
+        while (true) {
+            val begin = call { beginGroupPhoto(it, teamID) }
+            val began = (begin as? GroupCall.Done)?.value
+            val beginStatus = RPCStatus.recognized(began?.status, RPCStatusWords.teamPhotoBegin)
+            if (beginStatus != RPCStatus.ok) return photoRefused(begin, beginStatus, began?.reason, removing = false)
+            val path = began?.path
+            if (path == null || !GroupPhotoPath.isServerShaped(path)) return failedToUpload()
+            when (val upload = call { uploadGroupPhoto(it, path, jpeg) }) {
+                is GroupCall.Done -> Unit
+                // 세션 재시도로 두 번 POST 된 경우 — 이미 올라간 것으로 보고 set 으로 간다.
+                is GroupCall.Failed -> if (upload.error != PrivateStorageError.alreadyExists) return failedToUpload()
+                GroupCall.Stale, GroupCall.Closed -> return GroupPhotoUploadEnd.Closed
+                GroupCall.Missing -> return photoRefused(upload, null, null, removing = false)
+            }
+            val set = call { setGroupPhoto(it, teamID, path) }
+            val response = (set as? GroupCall.Done)?.value
+            val setStatus = RPCStatus.recognized(response?.status, RPCStatusWords.teamSetPhoto)
+            if (setStatus == RPCStatus.ok) {
+                val shown = response?.team?.photoPath?.takeIf(GroupPhotoPath::isServerShaped) ?: path
+                val overlay = GroupPhotoOverlay.Set(shown)
+                photoOverlay = overlay
+                sayPhoto(GroupPhotoText.changed, error = false)
+                refreshGroups()?.join()
+                if (photoOverlay == overlay && caughtUp(summary?.photoPath == shown)) photoOverlay = null
+                return GroupPhotoUploadEnd.Changed
+            }
+            val again = setStatus == RPCStatus.invalidPhoto && (response?.reason == GroupPhotoReason.expired || response?.reason == GroupPhotoReason.used)
+            if (again && !retried) {
+                retried = true
+                continue
+            }
+            return photoRefused(set, setStatus, response?.reason, removing = false)
+        }
+    }
+
+    /** 지우기: `team_remove_photo` 한 번(파일은 서버 청소가 지운다). */
+    fun removePhoto(): Job? {
+        if (photoBusy || !isAvailable) return null
+        if (isSuspended) {
+            sayPhoto(GroupManageText.suspended, error = true)
+            return null
+        }
+        rememberName()
+        photoWork = GroupPhotoWork.Removing
+        clearPhotoNotice()
+        return writeScope.launch {
+            try {
+                val result = call { removeGroupPhoto(it, teamID) }
+                val response = (result as? GroupCall.Done)?.value
+                val status = RPCStatus.recognized(response?.status, RPCStatusWords.teamRemovePhoto)
+                if (status == RPCStatus.ok) {
+                    photoOverlay = GroupPhotoOverlay.Removed
+                    sayPhoto(GroupPhotoText.removed, error = false)
+                    refreshGroups()?.join()
+                    if (photoOverlay == GroupPhotoOverlay.Removed && caughtUp(summary?.photoPath == null)) photoOverlay = null
+                } else {
+                    photoRefused(result, status, response?.reason, removing = true)
+                }
+            } finally {
+                photoWork = null
+            }
+        }
+    }
+
+    /** 올리기 실패 한 줄 — 다시 할 수 있다(자르기 화면이 남는다). */
+    private fun failedToUpload(): GroupPhotoUploadEnd {
+        sayPhoto(GroupPhotoText.uploadFailed, error = true)
+        return GroupPhotoUploadEnd.Retry
+    }
+
+    /**
+     * 거절 · 실패 한 줄(인계 5-1 표). 올리기의 '그 밖'은 "올리지 못했어요…", 지우기의 '그 밖'은 "지우지 못했어요…"(CONTRACT §8-3-1).
+     * 〔아이폰 1.0.24 · 맥 0.4.4 맞춤〕 서버가 닫았으면(`not_enabled` · 함수 없음, 올리기는 `unauthorized` 도) 같은 한 줄 뒤 이번 로그인 동안 입구를 닫는다.
+     */
+    private fun photoRefused(result: GroupCall<*>, status: String?, reason: String?, removing: Boolean): GroupPhotoUploadEnd {
+        val serverClosed = result is GroupCall.Missing || status == RPCStatus.notEnabled || (!removing && status == RPCStatus.unauthorized)
+        return when {
+            result is GroupCall.Stale || result is GroupCall.Closed -> {
+                photoOverlay = null
+                GroupPhotoUploadEnd.Closed
+            }
+            status == RPCStatus.forbidden && reason == GroupPhotoReason.photoLocked -> {
+                sayPhoto(GroupPhotoText.locked, error = true)
+                refreshGroups()
+                GroupPhotoUploadEnd.Closed
+            }
+            status == RPCStatus.forbidden -> {
+                sayPhoto(GroupPhotoText.forbiddenRole, error = true)
+                refreshGroups()
+                GroupPhotoUploadEnd.Closed
+            }
+            status == RPCStatus.suspended -> {
+                sayPhoto(GroupManageText.suspended, error = true)
+                GroupPhotoUploadEnd.Closed
+            }
+            status == RPCStatus.rateLimited -> {
+                sayPhoto(GroupPhotoText.rateLimited, error = true)
+                GroupPhotoUploadEnd.Retry
+            }
+            else -> {
+                sayPhoto(if (removing) GroupPhotoText.removeFailed else GroupPhotoText.uploadFailed, error = true)
+                if (serverClosed) {
+                    context.serverGate.closeTeamPhoto()
+                    GroupPhotoUploadEnd.Closed
+                } else {
+                    GroupPhotoUploadEnd.Retry
+                }
+            }
+        }
+    }
+
+    private fun sayPhoto(text: String, error: Boolean) {
+        photoNotice = text
+        photoNoticeIsError = error
+    }
+
+    // ================================================================ 〔판 13〕 이 그룹 신고(CONTRACT §8-5-2 · §8-7)
+
+    /** 서버에 `report_target` 이 없으면 거짓(줄이 사라진다). */
+    var reportAvailable: Boolean by mutableStateOf(true)
+        private set
+
+    /**
+     * 그룹 설정 맨 아래 [이 그룹 신고]에서 고를 것. 그룹장은 [그룹 이름]을 빼고(대상 = 자기라 서버가 늘 invalid — §8-7-3), [그룹 사진]은 문이
+     * 열렸고 사진이 보이고 내가 올린 것이 아닐 때만. 빈 목록이면 줄을 세우지 않는다.
+     */
+    fun reportTargets(gate: ServerGateState): List<GroupReportTarget> = GroupReportRules.targets(
+        nameReportable = GroupRole.resolve(summary?.role) != GroupRole.owner,
+        photoPath = summary?.photoPath,
+        photoGateOpen = gate.teamPhotoOpen,
+        photoMine = summary?.photoMine == true,
+    )
+
+    /** 신고 보내기(공개 찾기 · 리그와 같은 몸통 · 같은 글자). [kind] 는 team_name · team_photo 둘만. 보냈으면 참. */
+    suspend fun report(kind: String, reason: ContentReportReason, detail: String = ""): Boolean {
+        if (!reportAvailable) return false
+        if (kind != ReportTargetKind.teamName && kind != ReportTargetKind.teamPhoto) return false
+        if (isSuspended) {
+            say(BlockReportText.reportSuspended, error = true)
+            return false
+        }
+        GroupReportRules.overflowNotice(reason, detail)?.let {
+            say(it, error = true)
+            return false
+        }
+        val payload = GroupReportRules.detailPayload(reason, detail)
+        val message = writeScope.async {
+            when (val result = call { reportTarget(it, kind = kind, teamID = teamID, reason = reason.rawValue, detail = payload) }) {
+                is GroupCall.Done -> GroupReportText.result(result.value.status)
+                GroupCall.Missing -> {
+                    reportAvailable = false
+                    GroupReportText.retryLater
+                }
+                is GroupCall.Failed -> groupFailureMessage(result.error, GroupReportText.retryLater)
+                GroupCall.Stale, GroupCall.Closed -> null
+            }
+        }.await() ?: return false
+        val sent = message == GroupReportText.done
+        say(message, error = !sent)
+        return sent
     }
 
     /** team_mine 한 줄의 그 칸(덮개를 걷어도 되는지 견줄 때). */

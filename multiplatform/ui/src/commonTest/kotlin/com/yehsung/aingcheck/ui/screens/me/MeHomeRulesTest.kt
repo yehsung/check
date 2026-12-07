@@ -23,11 +23,16 @@ class MeHomeRulesTest {
         fun g(id: String, name: String?) = com.yehsung.aingcheck.core.wire.models.GroupSummary(teamId = id, name = name)
         val groups = listOf(g("a", "가"), g("b", "나"), g("c", "다"))
         assertNull(MeHomeRules.myGroupsRow(isOpen = false, groups, "b"), "legacy = 팀 이름 줄 그대로")
-        assertEquals(MeMyGroupsRow("내 그룹 3개", "나"), MeHomeRules.myGroupsRow(isOpen = true, groups, "b"))
-        assertEquals(MeMyGroupsRow("내 그룹 1개", "가"), MeHomeRules.myGroupsRow(isOpen = true, groups.take(1), "a"))
-        assertEquals(MeMyGroupsRow("내 그룹 3개", "가"), MeHomeRules.myGroupsRow(isOpen = true, groups, null), "고른 것을 모르면 첫 그룹")
-        assertEquals(MeMyGroupsRow("내 그룹", "아직 든 그룹이 없어요"), MeHomeRules.myGroupsRow(isOpen = true, emptyList(), null))
-        assertEquals(MeMyGroupsRow("내 그룹 1개", "이름 없는 그룹"), MeHomeRules.myGroupsRow(isOpen = true, listOf(g("x", null)), "x"))
+        assertEquals(MeMyGroupsRow("내 그룹 3개", "나", showsGroupIcon = true), MeHomeRules.myGroupsRow(isOpen = true, groups, "b"))
+        assertEquals(MeMyGroupsRow("내 그룹 1개", "가", showsGroupIcon = true), MeHomeRules.myGroupsRow(isOpen = true, groups.take(1), "a"))
+        assertEquals(MeMyGroupsRow("내 그룹 3개", "가", showsGroupIcon = true), MeHomeRules.myGroupsRow(isOpen = true, groups, null), "고른 것을 모르면 첫 그룹")
+        assertEquals(MeMyGroupsRow("내 그룹", "아직 든 그룹이 없어요"), MeHomeRules.myGroupsRow(isOpen = true, emptyList(), null), "그룹이 없으면 표지 없음")
+        assertEquals(MeMyGroupsRow("내 그룹 1개", "이름 없는 그룹", showsGroupIcon = true), MeHomeRules.myGroupsRow(isOpen = true, listOf(g("x", null)), "x"))
+        // 〔판 13 · 그룹 사진 #19〕 고른 그룹의 사진 경로를 싣는다(다른 그룹 것이 아니다).
+        val photo = "0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
+        val withPhoto = listOf(g("a", "가"), g("b", "나").copy(photoPath = photo))
+        assertEquals(photo, MeHomeRules.myGroupsRow(isOpen = true, withPhoto, "b")?.photoPath)
+        assertNull(MeHomeRules.myGroupsRow(isOpen = true, withPhoto, "a")?.photoPath)
     }
 
     @Test

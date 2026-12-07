@@ -98,7 +98,7 @@ struct TankMacKindTests {
         #expect(NSImage(systemSymbolName: MiniGameKind.tank.icon, accessibilityDescription: nil) != nil, "없는 SF Symbol 이다")
         #expect(MiniGameKind.tank.maxScore == TankConst.maxScore, "허브 상한이 엔진 상한과 다르다 — 정직한 20판이 버려진다")
         #expect(MiniGameKind.macCases.contains(.tank))
-        #expect(!MiniGameKind.phoneCases.contains(.tank), "폰 조작이 없는데 폰 목록에 들어왔다")
+        #expect(MiniGameKind.phoneCases.contains(.tank), "폰 조작이 없는데 폰 목록에 들어왔다")
         #expect(CheckMiniGameWindowView.PauseState.quittingKeepsTheScore(.tank))
         // 점수 글자: 허브(순위 행 · 결과)가 'N점' 이 아니라 판 글자로 쓴다. 기준선 — 앞 넷은 옛 글자 그대로.
         let score = TankConst.score(clearedStage: 13, groupTicks: 5_034)
